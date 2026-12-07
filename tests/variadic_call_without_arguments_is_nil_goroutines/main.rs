@@ -247,7 +247,7 @@ pub fn f(xs: Arc<GoCell<Option<Vec<i64>>>>) -> bool {
 pub fn g(prefix: Arc<GoCell<Option<String>>>, ms: Arc<GoCell<Option<Vec<Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<i64>>>>>>>>>>>) -> (i64, bool) {
     let mut ms = Arc::new(GoCell::new((*ms.lock().unwrap()).clone()));
     return (
-        ({ let __len = (*ms.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64,
+        { let __arg_value = ({ let __len = (*ms.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64; __arg_value },
         { let __nil_result = (*ms.lock().unwrap()).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result }
     );
 }

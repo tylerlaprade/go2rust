@@ -1406,14 +1406,14 @@ pub fn new_calc() -> Arc<GoCell<Option<Calc>>> {
 
 pub fn counter() -> (Arc<GoCell<Option<Arc<dyn Fn() -> i64 + Send + Sync>>>>, Arc<GoCell<Option<Arc<dyn Fn() -> () + Send + Sync>>>>) {
     let mut n = Arc::new(GoCell::new(Some(0i64)));
-    let mut n_closure_clone = n.clone(); return (Arc::new(GoCell::new(Some({ let mut n_closure_clone_closure_clone = n_closure_clone.clone(); Arc::new(move || -> i64 {
+    let mut n_closure_clone = n.clone(); return ({ let __arg_value = Arc::new(GoCell::new(Some({ let mut n_closure_clone_closure_clone = n_closure_clone.clone(); Arc::new(move || -> i64 {
         let mut n_closure_clone_closure_clone = n_closure_clone_closure_clone.clone();
         { let mut guard = n_closure_clone_closure_clone.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
         return { let __v = (*n_closure_clone_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v };
-    }) as Arc<dyn Fn() -> i64 + Send + Sync> }))), Arc::new(GoCell::new(Some({ let mut n_closure_clone_closure_clone = n_closure_clone.clone(); Arc::new(move || {
+    }) as Arc<dyn Fn() -> i64 + Send + Sync> }))); __arg_value }, { let __arg_value = Arc::new(GoCell::new(Some({ let mut n_closure_clone_closure_clone = n_closure_clone.clone(); Arc::new(move || {
         let mut n_closure_clone_closure_clone = n_closure_clone_closure_clone.clone();
         { let new_val = 0; *n_closure_clone_closure_clone.lock().unwrap() = Some(new_val); };
-    }) as Arc<dyn Fn() -> () + Send + Sync> }))));
+    }) as Arc<dyn Fn() -> () + Send + Sync> }))); __arg_value });
 }
 
 pub fn grade(score: Arc<GoCell<Option<i64>>>) -> Arc<GoCell<Option<String>>> {

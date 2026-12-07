@@ -1460,7 +1460,7 @@ pub fn error_text(v: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>) -> (bool, 
         std::mem::drop(_ts_guard);
         return (
             true,
-            Arc::new(GoCell::new(Some(format!("{}", err.lock().unwrap().as_ref().unwrap()))))
+            { let __arg_value = Arc::new(GoCell::new(Some(format!("{}", err.lock().unwrap().as_ref().unwrap())))); __arg_value }
         );;
     } else {
         let err = _ts_subject.clone();

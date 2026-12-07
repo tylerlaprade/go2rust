@@ -1446,7 +1446,7 @@ pub fn sl(a: Arc<GoCell<Option<i64>>>, s: Arc<GoCell<Option<Vec<i64>>>>) -> i64 
 }
 
 pub fn pair(x: Arc<GoCell<Option<i64>>>) -> (i64, i64) {
-    (-(({ let __v = (*x.lock().unwrap().as_ref().unwrap()); __v })), { let __v = (*x.lock().unwrap().as_ref().unwrap()).clone(); __v })
+    ({ let __arg_value = -(({ let __v = (*x.lock().unwrap().as_ref().unwrap()); __v })); __arg_value }, { let __v = (*x.lock().unwrap().as_ref().unwrap()).clone(); __v })
 }
 
 fn main() {

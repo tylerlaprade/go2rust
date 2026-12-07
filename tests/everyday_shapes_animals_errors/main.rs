@@ -1552,7 +1552,7 @@ pub fn lookup(m: Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<i64>>>>>>>
     }
     (
         0,
-        Arc::new(GoCell::new(Some(go_error_wrap(format!("lookup failed: {}", match { let __err_handle = Arc::new(GoCell::new(Some(Arc::new(NotFoundError { key: Arc::new(GoCell::new(Some({ let __arg_holder = k.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), ..Default::default() }) as Arc<dyn StdError + Send + Sync>))); let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value } { Some(__wrapped) => format!("{}", __wrapped), None => "%!w(<nil>)".to_string() }), vec![{ let __err_handle = Arc::new(GoCell::new(Some(Arc::new(NotFoundError { key: Arc::new(GoCell::new(Some({ let __arg_holder = k.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), ..Default::default() }) as Arc<dyn StdError + Send + Sync>))); let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }]))))
+        { let __arg_value = Arc::new(GoCell::new(Some(go_error_wrap(format!("lookup failed: {}", match { let __err_handle = Arc::new(GoCell::new(Some(Arc::new(NotFoundError { key: Arc::new(GoCell::new(Some({ let __arg_holder = k.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), ..Default::default() }) as Arc<dyn StdError + Send + Sync>))); let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value } { Some(__wrapped) => format!("{}", __wrapped), None => "%!w(<nil>)".to_string() }), vec![{ let __err_handle = Arc::new(GoCell::new(Some(Arc::new(NotFoundError { key: Arc::new(GoCell::new(Some({ let __arg_holder = k.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), ..Default::default() }) as Arc<dyn StdError + Send + Sync>))); let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }])))); __arg_value }
     )
 }
 
@@ -1734,9 +1734,10 @@ fn main() {
         let __max = __source_cap;
         __seq.reslice3_zeroed(__low, __high, __max)
     }))))));
-    for (__range_index, r) in "h\u{e9}y".to_string().char_indices() {
+    for (__range_index, __range_r) in "h\u{e9}y".to_string().char_indices() {
         let i = __range_index as i64;
-        print!("{}{}{}{}", format!("{}", i), format!("{}", ":".to_string()), format!("{}", (*Arc::new(GoCell::new(Some({ let __code = ((r as i32)) as i64; u32::try_from(__code).ok().and_then(char::from_u32).unwrap_or('\u{fffd}').to_string() }))).lock().unwrap().as_ref().unwrap())), format!("{}", " ".to_string()));
+        let r = __range_r as i32;
+        print!("{}{}{}{}", format!("{}", i), format!("{}", ":".to_string()), format!("{}", (*Arc::new(GoCell::new(Some({ let __code = (r) as i64; u32::try_from(__code).ok().and_then(char::from_u32).unwrap_or('\u{fffd}').to_string() }))).lock().unwrap().as_ref().unwrap())), format!("{}", " ".to_string()));
     }
     println!();
     print!("{}", go_format_plus(false, || { let __go_format_args = [{ let __go_format_arg = Box::new(42i64) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(42i64) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(42i64) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(255i64) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(255i64) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(8i64) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(5i64) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(1234.5678) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(0.000012) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(3.14159) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new(Rect { w: Arc::new(GoCell::new(Some(1.0))), h: Arc::new(GoCell::new(Some(2.0))), ..Default::default() }) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = "%5d|%-5d|%05d|%x|%X|%o|%b|%e|%g|%8.2f|%+v\n".to_string(); go_sprintf(&__go_format, &__go_format_args, false) }));

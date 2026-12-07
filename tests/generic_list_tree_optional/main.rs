@@ -1420,7 +1420,7 @@ impl Tree__string {
 
 impl Optional__int {
     pub fn get(&self) -> (i64, bool) {
-        return ((*self.val.borrow().as_ref().unwrap()), (*self.ok.borrow().as_ref().unwrap()));
+        return ({ let __arg_value = (*self.val.borrow().as_ref().unwrap()); __arg_value }, { let __arg_value = (*self.ok.borrow().as_ref().unwrap()); __arg_value });
     }
 
     pub fn or_else(&self, d: Rc<RefCell<Option<i64>>>) -> i64 {
@@ -1433,7 +1433,7 @@ impl Optional__int {
 
 impl Optional__string {
     pub fn get(&self) -> (Rc<RefCell<Option<String>>>, bool) {
-        return ({ let __return_value_0 = Rc::new(RefCell::new(Some({ let __selector_holder = self.val.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }))); __return_value_0 }, (*self.ok.borrow().as_ref().unwrap()));
+        return ({ let __return_value_0 = Rc::new(RefCell::new(Some({ let __selector_holder = self.val.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }))); __return_value_0 }, { let __arg_value = (*self.ok.borrow().as_ref().unwrap()); __arg_value });
     }
 
     pub fn or_else(&self, d: Rc<RefCell<Option<String>>>) -> Rc<RefCell<Option<String>>> {

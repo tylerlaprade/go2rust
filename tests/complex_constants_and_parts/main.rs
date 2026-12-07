@@ -849,7 +849,7 @@ pub fn parts(x: Rc<RefCell<Option<num::Complex<f64>>>>) -> (f64, f64) {
     if (*re.borrow().as_ref().unwrap()) > 0.0 {
         { let new_val = -((*re.borrow().as_ref().unwrap())); *re.borrow_mut() = Some(new_val); };
     }
-    return ((*re.borrow().as_ref().unwrap()), (*im.borrow().as_ref().unwrap()));
+    return ({ let __arg_value = (*re.borrow().as_ref().unwrap()); __arg_value }, { let __arg_value = (*im.borrow().as_ref().unwrap()); __arg_value });
 }
 
 fn main() {

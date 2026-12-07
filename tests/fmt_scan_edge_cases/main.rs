@@ -214,7 +214,7 @@ impl errReader {
         let mut c = Arc::new(GoCell::new(Some({ let __s = &((*self.s.lock().unwrap().as_ref().unwrap()).clone()); __s.as_bytes()[(*self.i.clone().lock().unwrap().as_ref().unwrap()) as usize] })));
         { let __target = self.i.clone(); let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
         return (
-            (*Arc::new(GoCell::new(Some(({ let __v = (*c.lock().unwrap().as_ref().unwrap()); __v }) as i32))).lock().unwrap().as_ref().unwrap()),
+            { let __arg_value = (*Arc::new(GoCell::new(Some(({ let __v = (*c.lock().unwrap().as_ref().unwrap()); __v }) as i32))).lock().unwrap().as_ref().unwrap()); __arg_value },
             1,
             Arc::new(GoCell::new(None))
         );

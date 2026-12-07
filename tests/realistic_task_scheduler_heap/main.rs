@@ -1888,14 +1888,14 @@ pub fn parse_tasks(src: Arc<GoCell<Option<String>>>) -> (Arc<GoCell<Option<BTree
         if { let __tmp_x = (({ let __len = (*fields.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); let __tmp_y = 4; __tmp_x < __tmp_y } {
         return (
             Arc::new(GoCell::new(None)),
-            Arc::new(GoCell::new(Some(Arc::new(ParseError { line: Arc::new(GoCell::new(Some({ let __tmp_x = i; let __tmp_y = 1; __tmp_x + __tmp_y }))), msg: Arc::new(GoCell::new(Some(format!("want 4+ fields, got {}", ({ let __len = (*fields.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }))))), ..Default::default() }) as Arc<dyn StdError + Send + Sync>)))
+            { let __arg_value = Arc::new(GoCell::new(Some(Arc::new(ParseError { line: Arc::new(GoCell::new(Some({ let __tmp_x = i; let __tmp_y = 1; __tmp_x + __tmp_y }))), msg: Arc::new(GoCell::new(Some(format!("want 4+ fields, got {}", ({ let __len = (*fields.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }))))), ..Default::default() }) as Arc<dyn StdError + Send + Sync>))); __arg_value }
         );
     }
         let (mut id, mut err) = strconv::atoi(Arc::new(GoCell::new(Some({ let __seq = { let __seq_holder = fields.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }))));
         if { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result } {
         return (
             Arc::new(GoCell::new(None)),
-            Arc::new(GoCell::new(Some(Arc::new(ParseError { line: Arc::new(GoCell::new(Some({ let __tmp_x = i; let __tmp_y = 1; __tmp_x + __tmp_y }))), msg: Arc::new(GoCell::new(Some(format!("{}", err.lock().unwrap().as_ref().unwrap())))), ..Default::default() }) as Arc<dyn StdError + Send + Sync>)))
+            { let __arg_value = Arc::new(GoCell::new(Some(Arc::new(ParseError { line: Arc::new(GoCell::new(Some({ let __tmp_x = i; let __tmp_y = 1; __tmp_x + __tmp_y }))), msg: Arc::new(GoCell::new(Some(format!("{}", err.lock().unwrap().as_ref().unwrap())))), ..Default::default() }) as Arc<dyn StdError + Send + Sync>))); __arg_value }
         );
     }
         let mut prio: Arc<GoCell<Option<Priority>>> = Arc::new(GoCell::new(Some(Priority(Arc::new(GoCell::new(Some(0)))))));
@@ -1911,7 +1911,7 @@ pub fn parse_tasks(src: Arc<GoCell<Option<String>>>) -> (Arc<GoCell<Option<BTree
         } else {
             return (
                 Arc::new(GoCell::new(None)),
-                Arc::new(GoCell::new(Some(Arc::new(ParseError { line: Arc::new(GoCell::new(Some({ let __tmp_x = i; let __tmp_y = 1; __tmp_x + __tmp_y }))), msg: Arc::new(GoCell::new(Some(format!("{}{}", "bad priority ".to_string(), (*strconv::quote(Arc::new(GoCell::new(Some({ let __seq = { let __seq_holder = fields.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(2) as usize].clone() })))).lock().unwrap().as_ref().unwrap()))))), ..Default::default() }) as Arc<dyn StdError + Send + Sync>)))
+                { let __arg_value = Arc::new(GoCell::new(Some(Arc::new(ParseError { line: Arc::new(GoCell::new(Some({ let __tmp_x = i; let __tmp_y = 1; __tmp_x + __tmp_y }))), msg: Arc::new(GoCell::new(Some(format!("{}{}", "bad priority ".to_string(), (*strconv::quote(Arc::new(GoCell::new(Some({ let __seq = { let __seq_holder = fields.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(2) as usize].clone() })))).lock().unwrap().as_ref().unwrap()))))), ..Default::default() }) as Arc<dyn StdError + Send + Sync>))); __arg_value }
             );
         }
     }
@@ -1919,7 +1919,7 @@ pub fn parse_tasks(src: Arc<GoCell<Option<String>>>) -> (Arc<GoCell<Option<BTree
         if { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result } {
         return (
             Arc::new(GoCell::new(None)),
-            Arc::new(GoCell::new(Some(Arc::new(ParseError { line: Arc::new(GoCell::new(Some({ let __tmp_x = i; let __tmp_y = 1; __tmp_x + __tmp_y }))), msg: Arc::new(GoCell::new(Some(format!("{}", err.lock().unwrap().as_ref().unwrap())))), ..Default::default() }) as Arc<dyn StdError + Send + Sync>)))
+            { let __arg_value = Arc::new(GoCell::new(Some(Arc::new(ParseError { line: Arc::new(GoCell::new(Some({ let __tmp_x = i; let __tmp_y = 1; __tmp_x + __tmp_y }))), msg: Arc::new(GoCell::new(Some(format!("{}", err.lock().unwrap().as_ref().unwrap())))), ..Default::default() }) as Arc<dyn StdError + Send + Sync>))); __arg_value }
         );
     }
         let mut t = Arc::new(GoCell::new(Some(Task {
@@ -1944,7 +1944,7 @@ pub fn parse_tasks(src: Arc<GoCell<Option<String>>>) -> (Arc<GoCell<Option<BTree
         if { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result } {
         return (
             Arc::new(GoCell::new(None)),
-            Arc::new(GoCell::new(Some(Arc::new(ParseError { line: Arc::new(GoCell::new(Some({ let __tmp_x = i; let __tmp_y = 1; __tmp_x + __tmp_y }))), msg: Arc::new(GoCell::new(Some(format!("{}", err.lock().unwrap().as_ref().unwrap())))), ..Default::default() }) as Arc<dyn StdError + Send + Sync>)))
+            { let __arg_value = Arc::new(GoCell::new(Some(Arc::new(ParseError { line: Arc::new(GoCell::new(Some({ let __tmp_x = i; let __tmp_y = 1; __tmp_x + __tmp_y }))), msg: Arc::new(GoCell::new(Some(format!("{}", err.lock().unwrap().as_ref().unwrap())))), ..Default::default() }) as Arc<dyn StdError + Send + Sync>))); __arg_value }
         );
     }
         { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = (*t.lock().unwrap().as_ref().unwrap()).deps.clone(); let __append_value = dep; let mut __appended: Vec<i64> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *(*t.lock().unwrap().as_ref().unwrap()).deps.lock().unwrap() = __slice_header; };
@@ -1965,7 +1965,7 @@ pub fn schedule(tasks: Arc<GoCell<Option<BTreeMap<i64, Arc<GoCell<Option<Task>>>
         if !ok {
             return (
                 Arc::new(GoCell::new(None)),
-                Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(format!("task {} ({}) depends on unknown task {}", format!("{}", id), format!("{}", (*{ let __field = (*t.lock().unwrap().as_ref().unwrap()).name.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", d)))))))
+                { let __arg_value = Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(format!("task {} ({}) depends on unknown task {}", format!("{}", id), format!("{}", (*{ let __field = (*t.lock().unwrap().as_ref().unwrap()).name.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", d))))))); __arg_value }
             );;
         }
     }
@@ -2009,7 +2009,7 @@ pub fn schedule(tasks: Arc<GoCell<Option<BTreeMap<i64, Arc<GoCell<Option<Task>>>
     if { let __tmp_x = (({ let __len = (*order.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); let __tmp_y = (({ let __len = (*tasks.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); __tmp_x != __tmp_y } {
         return (
             order.clone(),
-            Arc::new(GoCell::new(Some(go_error_wrap(format!("scheduled {} of {}: {}", format!("{}", ({ let __len = (*order.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", ({ let __len = (*tasks.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", match { let __err_handle = { let __err_source = ErrCycle.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value } { Some(__wrapped) => format!("{}", __wrapped), None => "%!w(<nil>)".to_string() })), vec![{ let __err_handle = { let __err_source = ErrCycle.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }]))))
+            { let __arg_value = Arc::new(GoCell::new(Some(go_error_wrap(format!("scheduled {} of {}: {}", format!("{}", ({ let __len = (*order.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", ({ let __len = (*tasks.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", match { let __err_handle = { let __err_source = ErrCycle.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value } { Some(__wrapped) => format!("{}", __wrapped), None => "%!w(<nil>)".to_string() })), vec![{ let __err_handle = { let __err_source = ErrCycle.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }])))); __arg_value }
         );
     }
     return (order.clone(), Arc::new(GoCell::new(None)));

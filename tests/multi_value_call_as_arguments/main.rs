@@ -777,7 +777,7 @@ impl acc {
 }
 
 pub fn divmod(a: Rc<RefCell<Option<i64>>>, b: Rc<RefCell<Option<i64>>>) -> (i64, i64) {
-    (i64::wrapping_div((*a.borrow().as_ref().unwrap()), (*b.borrow().as_ref().unwrap())), i64::wrapping_rem((*a.borrow().as_ref().unwrap()), (*b.borrow().as_ref().unwrap())))
+    ({ let __arg_value = i64::wrapping_div((*a.borrow().as_ref().unwrap()), (*b.borrow().as_ref().unwrap())); __arg_value }, { let __arg_value = i64::wrapping_rem((*a.borrow().as_ref().unwrap()), (*b.borrow().as_ref().unwrap())); __arg_value })
 }
 
 pub fn add(x: Rc<RefCell<Option<i64>>>, y: Rc<RefCell<Option<i64>>>) -> i64 {

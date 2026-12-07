@@ -16141,7 +16141,30 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					}
 				}
 			}
+			// Each value of a tuple is read in a block of its own, as a
+			// call's arguments are, so a guard its read takes ends before
+			// the next value is read: return w.Status, w.Body.String()
+			// reads w twice (docs/core_model.md).
+			tupleElemStart := -1
+			scopeTupleElem := func() {
+				if tupleElemStart < 0 {
+					return
+				}
+				text := out.String()
+				elem := text[tupleElemStart:]
+				var scoped strings.Builder
+				writeCallArgumentValueScoped(&scoped, elem)
+				if scoped.String() != elem {
+					out.Reset()
+					out.WriteString(text[:tupleElemStart])
+					out.WriteString(scoped.String())
+				}
+				tupleElemStart = -1
+			}
 			for i, result := range s.Results {
+				if needsTuple {
+					scopeTupleElem()
+				}
 				if multilineReturnTuple {
 					if i > 0 {
 						out.WriteString(",\n")
@@ -16150,6 +16173,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					out.WriteString("    ")
 				} else if i > 0 {
 					out.WriteString(", ")
+				}
+				if needsTuple {
+					tupleElemStart = out.Len()
 				}
 
 				// Check if this is nil being returned
@@ -16643,6 +16669,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				}
 			}
 
+			if needsTuple {
+				scopeTupleElem()
+			}
 			if recursiveValue != nil {
 				out = recursiveOut
 				out.WriteString(recursiveRet)

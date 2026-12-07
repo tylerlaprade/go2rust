@@ -2837,14 +2837,14 @@ pub fn parse(lines: Arc<GoCell<Option<Vec<String>>>>) -> (Arc<GoCell<Option<BTre
         if !ok {
         return (
             Arc::new(GoCell::new(None)),
-            Arc::new(GoCell::new(Some(Arc::new(ParseError { line: Arc::new(GoCell::new(Some({ let __tmp_x = i; let __tmp_y = 1; __tmp_x + __tmp_y }))), err: { let __err_source = ErrNotFound.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }, ..Default::default() }) as Arc<dyn StdError + Send + Sync>)))
+            { let __arg_value = Arc::new(GoCell::new(Some(Arc::new(ParseError { line: Arc::new(GoCell::new(Some({ let __tmp_x = i; let __tmp_y = 1; __tmp_x + __tmp_y }))), err: { let __err_source = ErrNotFound.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }, ..Default::default() }) as Arc<dyn StdError + Send + Sync>))); __arg_value }
         );
     }
         let (mut n, mut err) = strconv::atoi(strings::trim_space(Arc::new(GoCell::new(Some({ let __arg_holder = v.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))));
         if { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result } {
         return (
             Arc::new(GoCell::new(None)),
-            Arc::new(GoCell::new(Some(Arc::new(ParseError { line: Arc::new(GoCell::new(Some({ let __tmp_x = i; let __tmp_y = 1; __tmp_x + __tmp_y }))), err: { let __err_source = err.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }, ..Default::default() }) as Arc<dyn StdError + Send + Sync>)))
+            { let __arg_value = Arc::new(GoCell::new(Some(Arc::new(ParseError { line: Arc::new(GoCell::new(Some({ let __tmp_x = i; let __tmp_y = 1; __tmp_x + __tmp_y }))), err: { let __err_source = err.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }, ..Default::default() }) as Arc<dyn StdError + Send + Sync>))); __arg_value }
         );
     }
         { let __map_key = { let __map_key_holder = strings::trim_space(Arc::new(GoCell::new(Some({ let __arg_holder = k.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))).clone(); let __map_key_guard = __map_key_holder.lock().unwrap(); let __cloned = (*__map_key_guard.as_ref().unwrap()).clone(); std::mem::drop(__map_key_guard); __cloned }; let __map_value = Arc::new(GoCell::new(Some(n))); (*out.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };

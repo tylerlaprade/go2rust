@@ -835,12 +835,12 @@ impl FMethods for F {
 /// pick returns f in an interface, parenthesized, and a closure that
 /// assigns f afterwards.
 pub fn pick(f: F) -> (Rc<RefCell<Option<Box<dyn runner>>>>, Rc<RefCell<Option<Rc<dyn Fn() -> ()>>>>) {
-    let mut f_closure_clone = f.clone(); (Rc::new(RefCell::new(Some(Box::new(FAsrunner(Rc::new(RefCell::new({ let __func_value = (*f_closure_clone.borrow()).clone(); __func_value })))) as Box<dyn runner>))), Rc::new(RefCell::new(Some({ let mut f_closure_clone_closure_clone = f_closure_clone.clone(); Rc::new(move || {
+    let mut f_closure_clone = f.clone(); ({ let __arg_value = Rc::new(RefCell::new(Some(Box::new(FAsrunner(Rc::new(RefCell::new({ let __func_value = (*f_closure_clone.borrow()).clone(); __func_value })))) as Box<dyn runner>))); __arg_value }, { let __arg_value = Rc::new(RefCell::new(Some({ let mut f_closure_clone_closure_clone = f_closure_clone.clone(); Rc::new(move || {
         let mut f_closure_clone_closure_clone = f_closure_clone_closure_clone.clone();
         { let new_val = Rc::new(move || -> i64 {
         0
     }) as Rc<dyn Fn() -> i64>; *f_closure_clone_closure_clone.borrow_mut() = Some(new_val); };
-    }) as Rc<dyn Fn() -> ()> }))))
+    }) as Rc<dyn Fn() -> ()> }))); __arg_value })
 }
 
 fn main() {

@@ -2095,7 +2095,7 @@ pub fn __slices__binary_search__slice_int__int(x: Arc<GoCell<Option<Vec<i64>>>>,
     }
     return (
         { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v },
-        {
+        { let __arg_value = {
             let __go_cond_0 = { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x < __tmp_y };
             if __go_cond_0 {
                 let __go_cond_1 = {
@@ -2123,7 +2123,7 @@ pub fn __slices__binary_search__slice_int__int(x: Arc<GoCell<Option<Vec<i64>>>>,
             } else {
                 false
             }
-        }
+        }; __arg_value }
     );
 }
 

@@ -945,7 +945,7 @@ pub fn sl(a: Rc<RefCell<Option<i64>>>, s: Rc<RefCell<Option<Vec<i64>>>>) -> i64 
 }
 
 pub fn pair(x: Rc<RefCell<Option<i64>>>) -> (i64, i64) {
-    (-((*x.borrow().as_ref().unwrap())), (*x.borrow().as_ref().unwrap()))
+    ({ let __arg_value = -((*x.borrow().as_ref().unwrap())); __arg_value }, { let __arg_value = (*x.borrow().as_ref().unwrap()); __arg_value })
 }
 
 fn main() {

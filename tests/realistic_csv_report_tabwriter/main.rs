@@ -332,7 +332,7 @@ pub fn load(r: Arc<GoCell<Option<Box<dyn io::r#mod::Reader + Send + Sync>>>>) ->
     if { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result } {
         return (
             Arc::new(GoCell::new(None)),
-            Arc::new(GoCell::new(Some(vec![{ let __err_source = err.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }])))
+            { let __arg_value = Arc::new(GoCell::new(Some(vec![{ let __err_source = err.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }]))); __arg_value }
         );
     }
     let mut col = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<i64>>>>::from([]))));

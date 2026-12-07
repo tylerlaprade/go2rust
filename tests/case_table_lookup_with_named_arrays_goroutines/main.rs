@@ -2189,7 +2189,7 @@ pub fn to(_case: Arc<GoCell<Option<i64>>>, r: Arc<GoCell<Option<i32>>>, caseRang
         let mut cr: Option<GoSliceElemPtr<CaseRange>> = lookup_case_range(Arc::new(GoCell::new(Some({ let __arg_holder = r.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), caseRange.clone());;
         if cr.is_some() {
             return (
-                convert_case(Arc::new(GoCell::new(Some({ let __arg_holder = _case.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some({ let __arg_holder = r.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), GoPtr::slice_elem_opt(cr.clone())),
+                { let __arg_value = convert_case(Arc::new(GoCell::new(Some({ let __arg_holder = _case.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some({ let __arg_holder = r.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), GoPtr::slice_elem_opt(cr.clone())); __arg_value },
                 true
             );;
         }

@@ -7597,7 +7597,7 @@ func paramsOnly(a, b int) (int, int) {
 	if !strings.Contains(rust, "return ((*sum.borrow().as_ref().unwrap()), (*product.borrow().as_ref().unwrap()));") {
 		t.Fatalf("naked return through bare scalar named-returns should keep explicit return for borrow lifetime safety:\n%s", rust)
 	}
-	if !strings.Contains(rust, "((*a.borrow().as_ref().unwrap()) + (*b.borrow().as_ref().unwrap()), (*a.borrow().as_ref().unwrap()) * (*b.borrow().as_ref().unwrap()))\n}") {
+	if !strings.Contains(rust, "({ let __arg_value = (*a.borrow().as_ref().unwrap()) + (*b.borrow().as_ref().unwrap()); __arg_value }, { let __arg_value = (*a.borrow().as_ref().unwrap()) * (*b.borrow().as_ref().unwrap()); __arg_value })\n}") {
 		t.Fatalf("returns that only borrow parameters should still tail-return:\n%s", rust)
 	}
 }
@@ -7632,7 +7632,7 @@ func explicitFromLocals(a, b int) (int, int) {
 }
 `)
 
-	if !strings.Contains(rust, "return ((*x.borrow().as_ref().unwrap()), (*y.borrow().as_ref().unwrap()));") {
+	if !strings.Contains(rust, "return ({ let __arg_value = (*x.borrow().as_ref().unwrap()); __arg_value }, { let __arg_value = (*y.borrow().as_ref().unwrap()); __arg_value });") {
 		t.Fatalf("explicit return reading short-decl wrapped locals must stay an explicit return statement:\n%s", rust)
 	}
 }
@@ -7646,7 +7646,7 @@ func count(input int) (n int, err error) {
 }
 `)
 
-	if !strings.Contains(rust, "return ((*n.borrow().as_ref().unwrap()), Rc::new(RefCell::new(None)));") {
+	if !strings.Contains(rust, "return ({ let __arg_value = (*n.borrow().as_ref().unwrap()); __arg_value }, Rc::new(RefCell::new(None)));") {
 		t.Fatalf("the named result must outlive its return-statement borrow:\n%s", rust)
 	}
 }

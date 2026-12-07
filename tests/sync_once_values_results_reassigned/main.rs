@@ -1203,6 +1203,6 @@ pub fn __sync__once_values__int__error(f: Rc<RefCell<Option<Rc<dyn Fn() -> (i64,
         if !(*valid_closure_clone.borrow().as_ref().unwrap()) {
         { let __panic_value: Box<dyn Any> = { let __any_holder = p_closure_clone.clone(); let __any_guard = __any_holder.borrow(); match __any_guard.as_ref() { Some(__any) => go_any_clone(__any.as_ref()), None => Box::new(GoNilAny) as Box<dyn Any> } }; let __panic_text = format_any(__panic_value.as_ref()); go_panic_value(__panic_value, __panic_text) };
     }
-        return ((*r1_closure_clone.borrow().as_ref().unwrap()), { let __err_source = r2_closure_clone.clone(); let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) });
+        return ({ let __arg_value = (*r1_closure_clone.borrow().as_ref().unwrap()); __arg_value }, { let __err_source = r2_closure_clone.clone(); let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) });
     }) as Rc<dyn Fn() -> (i64, Rc<RefCell<Option<Rc<dyn StdError>>>>)>)));
 }

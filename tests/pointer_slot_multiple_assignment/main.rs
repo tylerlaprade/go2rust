@@ -2092,7 +2092,7 @@ pub fn lookup(k: Arc<GoCell<Option<String>>>) -> (Arc<GoCell<Option<Node>>>, Arc
         );
     }
     (
-        Arc::new(GoCell::new(Some(Node { v: Arc::new(GoCell::new(Some(({ let __len = (*k.lock().unwrap().as_ref().unwrap()).len(); __len }) as i64))), ..Default::default() }))),
+        { let __arg_value = Arc::new(GoCell::new(Some(Node { v: Arc::new(GoCell::new(Some(({ let __len = (*k.lock().unwrap().as_ref().unwrap()).len(); __len }) as i64))), ..Default::default() }))); __arg_value },
         Arc::new(GoCell::new(None))
     )
 }

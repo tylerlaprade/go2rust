@@ -1347,12 +1347,12 @@ impl FMethods for F {
 /// pick returns f in an interface, parenthesized, and a closure that
 /// assigns f afterwards.
 pub fn pick(f: F) -> (Arc<GoCell<Option<Box<dyn runner + Send + Sync>>>>, Arc<GoCell<Option<Arc<dyn Fn() -> () + Send + Sync>>>>) {
-    let mut f_closure_clone = f.clone(); (Arc::new(GoCell::new(Some(Box::new(FAsrunner(Arc::new(GoCell::new({ let __func_value = (*f_closure_clone.lock().unwrap()).clone(); __func_value })))) as Box<dyn runner + Send + Sync>))), Arc::new(GoCell::new(Some({ let mut f_closure_clone_closure_clone = f_closure_clone.clone(); Arc::new(move || {
+    let mut f_closure_clone = f.clone(); ({ let __arg_value = Arc::new(GoCell::new(Some(Box::new(FAsrunner(Arc::new(GoCell::new({ let __func_value = (*f_closure_clone.lock().unwrap()).clone(); __func_value })))) as Box<dyn runner + Send + Sync>))); __arg_value }, { let __arg_value = Arc::new(GoCell::new(Some({ let mut f_closure_clone_closure_clone = f_closure_clone.clone(); Arc::new(move || {
         let mut f_closure_clone_closure_clone = f_closure_clone_closure_clone.clone();
         { let new_val = Arc::new(move || -> i64 {
         0
     }) as Arc<dyn Fn() -> i64 + Send + Sync>; *f_closure_clone_closure_clone.lock().unwrap() = Some(new_val); };
-    }) as Arc<dyn Fn() -> () + Send + Sync> }))))
+    }) as Arc<dyn Fn() -> () + Send + Sync> }))); __arg_value })
 }
 
 fn main() {

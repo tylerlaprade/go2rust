@@ -859,7 +859,7 @@ pub fn join(values: Rc<RefCell<Option<Vec<String>>>>) -> Rc<RefCell<Option<Strin
 }
 
 pub fn triple__int(a: Rc<RefCell<Option<i64>>>, b: Rc<RefCell<Option<i64>>>, c: Rc<RefCell<Option<i64>>>) -> (i64, i64, i64) {
-    ((*a.borrow().as_ref().unwrap()), (*b.borrow().as_ref().unwrap()), (*c.borrow().as_ref().unwrap()))
+    ({ let __arg_value = (*a.borrow().as_ref().unwrap()); __arg_value }, { let __arg_value = (*b.borrow().as_ref().unwrap()); __arg_value }, { let __arg_value = (*c.borrow().as_ref().unwrap()); __arg_value })
 }
 
 pub fn report(first: Rc<RefCell<Option<i64>>>, rest: Rc<RefCell<Option<Vec<i64>>>>) {

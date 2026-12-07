@@ -946,7 +946,7 @@ pub fn find(target: Rc<RefCell<Option<i64>>>) -> (i64, bool) {
         true
     }) as Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> bool>)))) };
     if (*__rf_done_1.borrow().as_ref().unwrap()) {
-        return ((*__rf_result_1_0.borrow().as_ref().unwrap())[(0) as usize].clone(), (*__rf_result_1_1.borrow().as_ref().unwrap())[(0) as usize].clone());
+        return ({ let __arg_value = (*__rf_result_1_0.borrow().as_ref().unwrap())[(0) as usize].clone(); __arg_value }, { let __arg_value = (*__rf_result_1_1.borrow().as_ref().unwrap())[(0) as usize].clone(); __arg_value });
     }
     (-(1), false)
 }

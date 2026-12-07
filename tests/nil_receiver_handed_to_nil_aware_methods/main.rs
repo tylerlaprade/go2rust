@@ -1118,7 +1118,7 @@ impl Location {
         return (Rc::new(RefCell::new(Some("UTC".to_string()))), 0);
     }
         let mut z = Rc::new(RefCell::new(Some((*(*l.borrow().as_ref().unwrap()).zones.borrow().as_ref().unwrap())[(i64::wrapping_rem(((*Rc::new(RefCell::new(Some((*sec.borrow().as_ref().unwrap()) as i64))).borrow().as_ref().unwrap()) as i64), (({ let __len_target = { let __field = (*l.borrow().as_ref().unwrap()).zones.clone(); __field }; let __len_guard = __len_target.borrow(); __len_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }) as i64))) as usize].clone().__go_value_clone())));
-        return ({ let __return_value_0 = Rc::new(RefCell::new(Some({ let __selector_holder = (*z.borrow().as_ref().unwrap()).name.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }))); __return_value_0 }, (*(*z.borrow().as_ref().unwrap()).offset.borrow().as_ref().unwrap()));
+        return ({ let __return_value_0 = Rc::new(RefCell::new(Some({ let __selector_holder = (*z.borrow().as_ref().unwrap()).name.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }))); __return_value_0 }, { let __arg_value = (*(*z.borrow().as_ref().unwrap()).offset.borrow().as_ref().unwrap()); __arg_value });
         } else {
         let mut __self = self.clone();
         { let new_val = __self.get(); let __moved_val = { let __guard = new_val.borrow(); __guard.as_ref().unwrap().clone() }; __self = __moved_val; };
@@ -1126,7 +1126,7 @@ impl Location {
         return (Rc::new(RefCell::new(Some("UTC".to_string()))), 0);
     }
         let mut z = Rc::new(RefCell::new(Some((*__self.zones.borrow().as_ref().unwrap())[(i64::wrapping_rem(((*Rc::new(RefCell::new(Some((*sec.borrow().as_ref().unwrap()) as i64))).borrow().as_ref().unwrap()) as i64), (({ let __len_target = { let __field = __self.zones.clone(); __field }; let __len_guard = __len_target.borrow(); __len_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }) as i64))) as usize].clone().__go_value_clone())));
-        return ({ let __return_value_0 = Rc::new(RefCell::new(Some({ let __selector_holder = (*z.borrow().as_ref().unwrap()).name.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }))); __return_value_0 }, (*(*z.borrow().as_ref().unwrap()).offset.borrow().as_ref().unwrap()));
+        return ({ let __return_value_0 = Rc::new(RefCell::new(Some({ let __selector_holder = (*z.borrow().as_ref().unwrap()).name.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }))); __return_value_0 }, { let __arg_value = (*(*z.borrow().as_ref().unwrap()).offset.borrow().as_ref().unwrap()); __arg_value });
         }
     }
 
@@ -1270,7 +1270,7 @@ pub fn __go_nil_recv_location_lookup(mut l: Rc<RefCell<Option<Location>>>, sec: 
         return (Rc::new(RefCell::new(Some("UTC".to_string()))), 0);
     }
     let mut z = Rc::new(RefCell::new(Some((*(*l.borrow().as_ref().unwrap()).zones.borrow().as_ref().unwrap())[(i64::wrapping_rem(((*Rc::new(RefCell::new(Some((*sec.borrow().as_ref().unwrap()) as i64))).borrow().as_ref().unwrap()) as i64), (({ let __len_target = { let __field = (*l.borrow().as_ref().unwrap()).zones.clone(); __field }; let __len_guard = __len_target.borrow(); __len_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }) as i64))) as usize].clone().__go_value_clone())));
-    return ({ let __return_value_0 = Rc::new(RefCell::new(Some({ let __selector_holder = (*z.borrow().as_ref().unwrap()).name.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }))); __return_value_0 }, (*(*z.borrow().as_ref().unwrap()).offset.borrow().as_ref().unwrap()));
+    return ({ let __return_value_0 = Rc::new(RefCell::new(Some({ let __selector_holder = (*z.borrow().as_ref().unwrap()).name.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }))); __return_value_0 }, { let __arg_value = (*(*z.borrow().as_ref().unwrap()).offset.borrow().as_ref().unwrap()); __arg_value });
 }
 
 pub fn __go_nil_recv_node_len(n: Rc<RefCell<Option<node>>>) -> i64 {

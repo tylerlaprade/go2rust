@@ -911,12 +911,12 @@ pub fn divide(a: Rc<RefCell<Option<f64>>>, b: Rc<RefCell<Option<f64>>>) -> (f64,
     if (*b.borrow().as_ref().unwrap()) == 0.0 {
         return (0.0, Rc::new(RefCell::new(Some(Rc::<dyn StdError>::from(Box::<dyn StdError>::from("division by zero".to_string()))))));
     }
-    ((*a.borrow().as_ref().unwrap()) / (*b.borrow().as_ref().unwrap()), Rc::new(RefCell::new(None)))
+    ({ let __arg_value = (*a.borrow().as_ref().unwrap()) / (*b.borrow().as_ref().unwrap()); __arg_value }, Rc::new(RefCell::new(None)))
 }
 
 pub fn sqrt(x: Rc<RefCell<Option<f64>>>) -> (f64, Rc<RefCell<Option<Rc<dyn StdError>>>>) {
     if (*x.borrow().as_ref().unwrap()) < 0.0 {
-        return (0.0, Rc::new(RefCell::new(Some(Rc::<dyn StdError>::from(Box::<dyn StdError>::from(format!("cannot take square root of negative number: {:.6}", { let __v = (*x.borrow().as_ref().unwrap()).clone(); __v })))))));
+        return (0.0, { let __arg_value = Rc::new(RefCell::new(Some(Rc::<dyn StdError>::from(Box::<dyn StdError>::from(format!("cannot take square root of negative number: {:.6}", { let __v = (*x.borrow().as_ref().unwrap()).clone(); __v })))))); __arg_value });
     }
 
         // Simple approximation
@@ -926,7 +926,7 @@ pub fn sqrt(x: Rc<RefCell<Option<f64>>>) -> (f64, Rc<RefCell<Option<Rc<dyn StdEr
         { let new_val = ((*result.borrow().as_ref().unwrap()) + (*x.borrow().as_ref().unwrap()) / (*result.borrow().as_ref().unwrap())) / 2.0; *result.borrow_mut() = Some(new_val); };
         { let mut guard = i.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
-    return ((*result.borrow().as_ref().unwrap()), Rc::new(RefCell::new(None)));
+    return ({ let __arg_value = (*result.borrow().as_ref().unwrap()); __arg_value }, Rc::new(RefCell::new(None)));
 }
 
 pub fn process_value(val: Rc<RefCell<Option<i64>>>) -> Rc<RefCell<Option<Rc<dyn StdError>>>> {

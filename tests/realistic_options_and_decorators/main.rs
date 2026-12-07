@@ -1492,7 +1492,7 @@ impl memStore {
         if !ok {
         return (
             Arc::new(GoCell::new(Some("".to_string()))),
-            Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(format!("{}{}", "missing ".to_string(), { let __v = (*k.lock().unwrap().as_ref().unwrap()).clone(); __v }))))))
+            { let __arg_value = Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(format!("{}{}", "missing ".to_string(), { let __v = (*k.lock().unwrap().as_ref().unwrap()).clone(); __v })))))); __arg_value }
         );
     }
         return ({ let __owned = v.lock().unwrap().as_ref().unwrap().clone(); Arc::new(GoCell::new(Some(__owned))) }, Arc::new(GoCell::new(None)));

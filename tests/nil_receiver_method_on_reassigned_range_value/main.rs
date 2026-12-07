@@ -774,7 +774,7 @@ impl term {
         if false {
         return (y.clone(), Rc::new(RefCell::new(None)));
     }
-        (Rc::new(RefCell::new(Some(term { v: Rc::new(RefCell::new(Some((*self.v.borrow().as_ref().unwrap()) + (*(*y.borrow().as_ref().unwrap()).v.borrow().as_ref().unwrap())))), ..Default::default() }))), Rc::new(RefCell::new(None)))
+        ({ let __arg_value = Rc::new(RefCell::new(Some(term { v: Rc::new(RefCell::new(Some((*self.v.borrow().as_ref().unwrap()) + (*(*y.borrow().as_ref().unwrap()).v.borrow().as_ref().unwrap())))), ..Default::default() }))); __arg_value }, Rc::new(RefCell::new(None)))
     }
 }
 
@@ -802,5 +802,5 @@ pub fn __go_nil_recv_term_union(x: Rc<RefCell<Option<term>>>, y: Rc<RefCell<Opti
     if { let __nil_result = (*x.borrow()).is_none(); __nil_result } {
         return (y.clone(), Rc::new(RefCell::new(None)));
     }
-    (Rc::new(RefCell::new(Some(term { v: Rc::new(RefCell::new(Some((*(*x.borrow().as_ref().unwrap()).v.borrow().as_ref().unwrap()) + (*(*y.borrow().as_ref().unwrap()).v.borrow().as_ref().unwrap())))), ..Default::default() }))), Rc::new(RefCell::new(None)))
+    ({ let __arg_value = Rc::new(RefCell::new(Some(term { v: Rc::new(RefCell::new(Some((*(*x.borrow().as_ref().unwrap()).v.borrow().as_ref().unwrap()) + (*(*y.borrow().as_ref().unwrap()).v.borrow().as_ref().unwrap())))), ..Default::default() }))); __arg_value }, Rc::new(RefCell::new(None)))
 }

@@ -2077,7 +2077,7 @@ impl Tree__string__int {
     } else if { let __tmp_x = ({ let __v = (*k.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __tmp_y = { let __selector_holder = (*n.lock().unwrap().as_ref().unwrap()).key.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }; __tmp_x > __tmp_y } {
         { let new_val = (*n.lock().unwrap().as_ref().unwrap()).right.clone(); n = new_val; };
     } else {
-        return ((*(*n.lock().unwrap().as_ref().unwrap()).val.lock().unwrap().as_ref().unwrap()), true);
+        return ({ let __arg_value = (*(*n.lock().unwrap().as_ref().unwrap()).val.lock().unwrap().as_ref().unwrap()); __arg_value }, true);
     }
     }
         let mut zero: Arc<GoCell<Option<i64>>> = Arc::new(GoCell::new(Some(0)));
@@ -2422,8 +2422,9 @@ fn main() {
     }) as Arc<dyn Fn() -> (i64, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) + Send + Sync>))));
     println!("{} {} {}", format!("{}", { let __recv = r1.clone(); let __recv_ptr: *const Result__int = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Result__int }; let __result = unsafe { &*__recv_ptr }.or_else(Arc::new(GoCell::new(Some(-1)))); __result }), format!("{}", { let __recv = r2.clone(); let __recv_ptr: *const Result__int = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Result__int }; let __result = unsafe { &*__recv_ptr }.or_else(Arc::new(GoCell::new(Some(-1)))); __result }), format!("{}", { let __text = match (*r2.lock().unwrap().as_ref().unwrap()).err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
     let mut st: Arc<GoCell<Option<Stack__rune>>> = Arc::new(GoCell::new(Some(Default::default())));
-    for (_, c) in "go!".to_string().char_indices() {
-        { let __recv = st.clone(); let __recv_ptr: *mut Stack__rune = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Stack__rune }; let __result = unsafe { &mut *__recv_ptr }.push(Arc::new(GoCell::new(Some(c as i32)))); __result };
+    for (_, __range_c) in "go!".to_string().char_indices() {
+        let c = __range_c as i32;
+        { let __recv = st.clone(); let __recv_ptr: *mut Stack__rune = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Stack__rune }; let __result = unsafe { &mut *__recv_ptr }.push(Arc::new(GoCell::new(Some(c)))); __result };
     }
     loop {
         let (mut c, mut err) = { let __recv = st.clone(); let __recv_ptr: *mut Stack__rune = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Stack__rune }; let __result = unsafe { &mut *__recv_ptr }.pop(); __result };
@@ -2604,7 +2605,7 @@ pub fn __slices__binary_search__slice_int__int(x: Arc<GoCell<Option<Vec<i64>>>>,
     }
     return (
         { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v },
-        {
+        { let __arg_value = {
             let __go_cond_0 = { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x < __tmp_y };
             if __go_cond_0 {
                 let __go_cond_1 = {
@@ -2632,7 +2633,7 @@ pub fn __slices__binary_search__slice_int__int(x: Arc<GoCell<Option<Vec<i64>>>>,
             } else {
                 false
             }
-        }
+        }; __arg_value }
     );
 }
 

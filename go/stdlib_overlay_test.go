@@ -87,7 +87,7 @@ func main() {
 	fmt.Println(q, r)
 }
 `)
-	if !strings.Contains(rust, "return ((*q.borrow().as_ref().unwrap()), (*r.borrow().as_ref().unwrap()));") {
+	if !strings.Contains(rust, "return ({ let __arg_value = (*q.borrow().as_ref().unwrap()); __arg_value }, { let __arg_value = (*r.borrow().as_ref().unwrap()); __arg_value });") {
 		t.Errorf("the return of named results should be an explicit return:\n%s", rust)
 	}
 }

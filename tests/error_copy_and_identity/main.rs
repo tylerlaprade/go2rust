@@ -1221,7 +1221,7 @@ pub fn lookup(key: Rc<RefCell<Option<String>>>) -> (i64, Rc<RefCell<Option<Rc<dy
             return (0, { let __err_source = err.clone(); let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) });;
         }
     }
-    ((*key.borrow().as_ref().unwrap()).len() as i64, Rc::new(RefCell::new(None)))
+    ({ let __arg_value = (*key.borrow().as_ref().unwrap()).len() as i64; __arg_value }, Rc::new(RefCell::new(None)))
 }
 
 pub fn report(mut err: Rc<RefCell<Option<Rc<dyn StdError>>>>) {

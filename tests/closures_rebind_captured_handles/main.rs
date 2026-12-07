@@ -580,7 +580,7 @@ pub fn find(root: Arc<GoCell<Option<Node>>>, name: Arc<GoCell<Option<String>>>) 
     if { let __nil_target = (*__cell_found_1.lock().unwrap().as_ref().unwrap()).v.clone(); let __nil_result = (*__nil_target.lock().unwrap()).is_none(); __nil_result } {
         return (
             Arc::new(GoCell::new(None)),
-            Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(format!("{}{}", "not found: ".to_string(), { let __v = (*name.lock().unwrap().as_ref().unwrap()).clone(); __v }))))))
+            { let __arg_value = Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(format!("{}{}", "not found: ".to_string(), { let __v = (*name.lock().unwrap().as_ref().unwrap()).clone(); __v })))))); __arg_value }
         );
     }
     return ({ let __return_value_0 = (*__cell_found_1.lock().unwrap().as_ref().unwrap()).v.clone(); __return_value_0 }, Arc::new(GoCell::new(None)));

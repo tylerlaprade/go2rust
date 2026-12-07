@@ -1695,7 +1695,7 @@ pub fn parse_stamp(s: Arc<GoCell<Option<String>>>) -> (Arc<GoCell<Option<Stamp>>
         );
     }
     (
-        Arc::new(GoCell::new(Some(Stamp { sec: Arc::new(GoCell::new(Some(({ let __len = (*s.lock().unwrap().as_ref().unwrap()).len(); __len }) as i64))), nsec: Arc::new(GoCell::new(Some(7 as i32))), ..Default::default() }))),
+        { let __arg_value = Arc::new(GoCell::new(Some(Stamp { sec: Arc::new(GoCell::new(Some(({ let __len = (*s.lock().unwrap().as_ref().unwrap()).len(); __len }) as i64))), nsec: Arc::new(GoCell::new(Some(7 as i32))), ..Default::default() }))); __arg_value },
         Arc::new(GoCell::new(None))
     )
 }
@@ -1773,7 +1773,7 @@ pub fn open(name: Arc<GoCell<Option<String>>>) -> (usize, Arc<GoCell<Option<Arc<
         return (0, Arc::new(GoCell::new(Some(Arc::new(syscall::E_N_O_E_N_T) as Arc<dyn StdError + Send + Sync>))));
     }
     (
-        (*Arc::new(GoCell::new(Some(({ let __len = (*name.lock().unwrap().as_ref().unwrap()).len(); __len }) as usize))).lock().unwrap().as_ref().unwrap()),
+        { let __arg_value = (*Arc::new(GoCell::new(Some(({ let __len = (*name.lock().unwrap().as_ref().unwrap()).len(); __len }) as usize))).lock().unwrap().as_ref().unwrap()); __arg_value },
         Arc::new(GoCell::new(None))
     )
 }

@@ -233,7 +233,7 @@ pub fn parse_number(s: Arc<GoCell<Option<String>>>) -> (i64, Arc<GoCell<Option<A
     if { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result } {
         return (
             0,
-            Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(format!("failed to parse '{}': {}", format!("{}", { let __v = (*s.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text })))))))
+            { let __arg_value = Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(format!("failed to parse '{}': {}", format!("{}", { let __v = (*s.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }))))))); __arg_value }
         );
     }
     (num, Arc::new(GoCell::new(None)))

@@ -164,7 +164,7 @@ impl sink {
         let mut p = Arc::new(GoCell::new((*p.lock().unwrap()).clone()));
         { let __target = self.text.clone(); let __rhs = ({ let __s = Arc::new(GoCell::new(Some(String::from_utf8(std::vec::Vec::from((p.lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))); let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }).to_string(); (*__target.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
         return (
-            ({ let __len = (*p.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64,
+            { let __arg_value = ({ let __len = (*p.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64; __arg_value },
             Arc::new(GoCell::new(None))
         );
     }

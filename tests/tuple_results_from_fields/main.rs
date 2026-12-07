@@ -906,7 +906,7 @@ impl node {
 }
 
 pub fn leading(n: Rc<RefCell<Option<node>>>) -> (Rc<RefCell<Option<Vec<i32>>>>, i64) {
-    return ({ let __return_value_0 = (*n.borrow().as_ref().unwrap()).runes.clone(); __return_value_0 }, ({ let __len_target = { let __field = (*n.borrow().as_ref().unwrap()).runes.clone(); __field }; let __len_guard = __len_target.borrow(); __len_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }) as i64);
+    return ({ let __return_value_0 = (*n.borrow().as_ref().unwrap()).runes.clone(); __return_value_0 }, { let __arg_value = ({ let __len_target = { let __field = (*n.borrow().as_ref().unwrap()).runes.clone(); __field }; let __len_guard = __len_target.borrow(); __len_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }) as i64; __arg_value });
 }
 
 pub fn table(n: Rc<RefCell<Option<node>>>) -> (Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>, bool) {

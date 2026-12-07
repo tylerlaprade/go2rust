@@ -1422,7 +1422,7 @@ fn __go_init_globals() {
 
 impl Num {
     pub fn eval(&self, __arg0: Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<f64>>>>>>>) -> (f64, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
-        return ((*self.v.lock().unwrap().as_ref().unwrap()), Arc::new(GoCell::new(None)));
+        return ({ let __arg_value = (*self.v.lock().unwrap().as_ref().unwrap()); __arg_value }, Arc::new(GoCell::new(None)));
     }
 
     pub fn string(&self) -> Arc<GoCell<Option<String>>> {
@@ -1490,7 +1490,7 @@ impl Var {
         if !ok {
         return (
             0.0,
-            Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(format!("undefined: {}", (*self.name.lock().unwrap().as_ref().unwrap())))))))
+            { let __arg_value = Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(format!("undefined: {}", (*self.name.lock().unwrap().as_ref().unwrap()))))))); __arg_value }
         );
     }
         return ({ let __v = (*x.lock().unwrap().as_ref().unwrap()).clone(); __v }, Arc::new(GoCell::new(None)));
@@ -1707,7 +1707,7 @@ impl parser {
             if { let __tmp_x = self.peek(); let __tmp_y = (')' as u8) as u8; __tmp_x != __tmp_y } {
         return (
             Arc::new(GoCell::new(None)),
-            Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(format!("expected ) at {}", (*self.pos.lock().unwrap().as_ref().unwrap())))))))
+            { let __arg_value = Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(format!("expected ) at {}", (*self.pos.lock().unwrap().as_ref().unwrap()))))))); __arg_value }
         );
     }
             { let __target = self.pos.clone(); let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
@@ -1783,13 +1783,13 @@ impl parser {
         { let __target = self.pos.clone(); let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
             return (
-                Arc::new(GoCell::new(Some(Box::new(VarPtr(Arc::new(GoCell::new(Some(Var { name: Arc::new(GoCell::new(Some((*Arc::new(GoCell::new(Some({ let __s = &((*self.src.lock().unwrap().as_ref().unwrap()).clone()); let __low = ({ let __v = (*start.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __high = (*self.pos.clone().lock().unwrap().as_ref().unwrap()) as usize; __s[__low..__high].to_string() }))).lock().unwrap().as_ref().unwrap()).clone()))), ..Default::default() }))).clone())) as Box<dyn Node + Send + Sync>))),
+                { let __arg_value = Arc::new(GoCell::new(Some(Box::new(VarPtr(Arc::new(GoCell::new(Some(Var { name: Arc::new(GoCell::new(Some((*Arc::new(GoCell::new(Some({ let __s = &((*self.src.lock().unwrap().as_ref().unwrap()).clone()); let __low = ({ let __v = (*start.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __high = (*self.pos.clone().lock().unwrap().as_ref().unwrap()) as usize; __s[__low..__high].to_string() }))).lock().unwrap().as_ref().unwrap()).clone()))), ..Default::default() }))).clone())) as Box<dyn Node + Send + Sync>))); __arg_value },
                 Arc::new(GoCell::new(None))
             );
         }
         return (
             Arc::new(GoCell::new(None)),
-            Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(format!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new(c) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __selector_holder = self.pos.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = "unexpected %q at %d".to_string(); go_sprintf(&__go_format, &__go_format_args, true) }))))))
+            { let __arg_value = Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(format!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new(c) as Box<dyn Any + Send + Sync>; __go_format_arg }, { let __go_format_arg = Box::new({ let __selector_holder = self.pos.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = "unexpected %q at %d".to_string(); go_sprintf(&__go_format, &__go_format_args, true) })))))); __arg_value }
         );
     }
 }
@@ -1803,7 +1803,7 @@ pub fn parse(src: Arc<GoCell<Option<String>>>) -> (Arc<GoCell<Option<Box<dyn Nod
     if { let __tmp_x = { let __recv = p.clone(); let __recv_ptr: *mut parser = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut parser }; let __result = unsafe { &mut *__recv_ptr }.peek(); __result }; let __tmp_y = 0 as u8; __tmp_x != __tmp_y } {
         return (
             Arc::new(GoCell::new(None)),
-            Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(format!("trailing input at {}", (*{ let __field = (*p.lock().unwrap().as_ref().unwrap()).pos.clone(); __field }.lock().unwrap().as_ref().unwrap())))))))
+            { let __arg_value = Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(format!("trailing input at {}", (*{ let __field = (*p.lock().unwrap().as_ref().unwrap()).pos.clone(); __field }.lock().unwrap().as_ref().unwrap()))))))); __arg_value }
         );
     }
     return (n.clone(), Arc::new(GoCell::new(None)));

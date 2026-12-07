@@ -1767,7 +1767,7 @@ impl Lines {
     }
         { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = self.got.clone(); let __append_value = (*s.borrow().as_ref().unwrap()).clone(); let mut __appended: Vec<String> = (*__append_target.borrow()).clone().unwrap_or_default(); __appended.push(__append_value); Rc::new(RefCell::new(Some(__appended))) })); *self.got.borrow_mut() = __slice_header; };
         { let __target = self.bytes.clone(); let __rhs = ({ let __len = (*p.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64; let mut guard = __target.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
-        return (({ let __len = (*p.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64, Rc::new(RefCell::new(None)));
+        return ({ let __arg_value = ({ let __len = (*p.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64; __arg_value }, Rc::new(RefCell::new(None)));
     }
 }
 

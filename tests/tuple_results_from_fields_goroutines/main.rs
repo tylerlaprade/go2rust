@@ -1405,7 +1405,7 @@ impl node {
 pub fn leading(n: Arc<GoCell<Option<node>>>) -> (Arc<GoCell<Option<Vec<i32>>>>, i64) {
     return (
         { let __return_value_0 = (*n.lock().unwrap().as_ref().unwrap()).runes.clone(); __return_value_0 },
-        ({ let __len = ({ let __len_target = { let __field = (*n.lock().unwrap().as_ref().unwrap()).runes.clone(); __field }; let __len_guard = __len_target.lock().unwrap(); __len_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }); __len }) as i64
+        { let __arg_value = ({ let __len = ({ let __len_target = { let __field = (*n.lock().unwrap().as_ref().unwrap()).runes.clone(); __field }; let __len_guard = __len_target.lock().unwrap(); __len_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }); __len }) as i64; __arg_value }
     );
 }
 

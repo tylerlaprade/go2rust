@@ -1578,10 +1578,10 @@ pub fn to(_case: Rc<RefCell<Option<i64>>>, r: Rc<RefCell<Option<i32>>>, caseRang
     {
         let mut cr: Option<GoSliceElemPtr<CaseRange>> = lookup_case_range(Rc::new(RefCell::new(Some({ let __arg_holder = r.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))), caseRange.clone());;
         if cr.is_some() {
-            return (convert_case(Rc::new(RefCell::new(Some({ let __arg_holder = _case.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))), Rc::new(RefCell::new(Some({ let __arg_holder = r.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))), GoPtr::slice_elem_opt(cr.clone())), true);;
+            return ({ let __arg_value = convert_case(Rc::new(RefCell::new(Some({ let __arg_holder = _case.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))), Rc::new(RefCell::new(Some({ let __arg_holder = r.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))), GoPtr::slice_elem_opt(cr.clone())); __arg_value }, true);;
         }
     }
-    ((*r.borrow().as_ref().unwrap()), false)
+    ({ let __arg_value = (*r.borrow().as_ref().unwrap()); __arg_value }, false)
 }
 
 fn main() {

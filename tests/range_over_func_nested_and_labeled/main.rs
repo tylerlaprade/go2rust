@@ -798,7 +798,7 @@ pub fn find_pair(target: Rc<RefCell<Option<i64>>>) -> (Rc<RefCell<Option<String>
         true
     }) as Rc<dyn Fn(Rc<RefCell<Option<String>>>, Rc<RefCell<Option<i64>>>) -> bool>))));
     if (*__rf_done_1.borrow().as_ref().unwrap()) {
-        return (Rc::new(RefCell::new(Some((*__rf_result_1_0.borrow().as_ref().unwrap())[(0) as usize].clone()))), (*__rf_result_1_1.borrow().as_ref().unwrap())[(0) as usize].clone());
+        return ({ let __arg_value = Rc::new(RefCell::new(Some((*__rf_result_1_0.borrow().as_ref().unwrap())[(0) as usize].clone()))); __arg_value }, { let __arg_value = (*__rf_result_1_1.borrow().as_ref().unwrap())[(0) as usize].clone(); __arg_value });
     }
     return (name.clone(), (*found.borrow().as_ref().unwrap()));
 }

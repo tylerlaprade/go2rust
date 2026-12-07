@@ -774,14 +774,14 @@ fn main() {
     {
         let mut x = Rc::new(RefCell::new(Some(4i64)));
         let x_closure_clone = x.clone(); let (mut a, mut b) = { let __f_holder = Rc::new(RefCell::new(Some(Rc::new(move |i: Rc<RefCell<Option<i64>>>| -> (i64, i64) {
-        return ((*i.borrow().as_ref().unwrap()), (*x_closure_clone.borrow().as_ref().unwrap()));
+        return ({ let __arg_value = (*i.borrow().as_ref().unwrap()); __arg_value }, { let __arg_value = (*x_closure_clone.borrow().as_ref().unwrap()); __arg_value });
     }) as Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> (i64, i64)>))); let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> (i64, i64)> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some(2)))) };
         println!("{} {}", format!("{}", a), format!("{}", b));
     }
     {
         let mut x = Rc::new(RefCell::new(Some(5i64)));
         let x_closure_clone = x.clone(); { let new_val = Rc::new(move |i: Rc<RefCell<Option<i64>>>| -> (i64, i64) {
-        return ((*i.borrow().as_ref().unwrap()), (*x_closure_clone.borrow().as_ref().unwrap()));
+        return ({ let __arg_value = (*i.borrow().as_ref().unwrap()); __arg_value }, { let __arg_value = (*x_closure_clone.borrow().as_ref().unwrap()); __arg_value });
     }) as Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> (i64, i64)>; *gf.borrow_mut() = Some(new_val); };
     }
     let (mut __go_mv_1_0, mut __go_mv_1_1) = { let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>) -> (i64, i64)> = gf.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some(3)))) };

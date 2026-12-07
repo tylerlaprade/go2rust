@@ -2598,8 +2598,8 @@ pub fn show(k: Arc<GoCell<Option<Key>>>, n: Arc<GoCell<Option<i64>>>) -> Arc<GoC
 
 pub fn pair(k: Arc<GoCell<Option<Key>>>) -> (Arc<GoCell<Option<Key>>>, Arc<GoCell<Option<Key>>>) {
     (
-        Arc::new(GoCell::new(Some(Key(Arc::new(GoCell::new(Some({ let __s = &((*(*k.lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()).clone()); let __high = (1) as usize; __s[..__high].to_string() }))))))),
-        Arc::new(GoCell::new(Some(Key(Arc::new(GoCell::new(Some({ let __s = &((*(*k.lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()).clone()); let __low = (1) as usize; __s[__low..].to_string() })))))))
+        { let __arg_value = Arc::new(GoCell::new(Some(Key(Arc::new(GoCell::new(Some({ let __s = &((*(*k.lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()).clone()); let __high = (1) as usize; __s[..__high].to_string() }))))))); __arg_value },
+        { let __arg_value = Arc::new(GoCell::new(Some(Key(Arc::new(GoCell::new(Some({ let __s = &((*(*k.lock().unwrap().as_ref().unwrap()).0.lock().unwrap().as_ref().unwrap()).clone()); let __low = (1) as usize; __s[__low..].to_string() }))))))); __arg_value }
     )
 }
 

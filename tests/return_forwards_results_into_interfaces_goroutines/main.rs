@@ -1705,7 +1705,7 @@ pub fn rect(w: Arc<GoCell<Option<f64>>>, h: Arc<GoCell<Option<f64>>>) -> (Arc<Go
         );
     }
     (
-        Arc::new(GoCell::new(Some(Rect { w: Arc::new(GoCell::new(Some({ let __arg_holder = w.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), h: Arc::new(GoCell::new(Some({ let __arg_holder = h.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), ..Default::default() }))),
+        { let __arg_value = Arc::new(GoCell::new(Some(Rect { w: Arc::new(GoCell::new(Some({ let __arg_holder = w.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), h: Arc::new(GoCell::new(Some({ let __arg_holder = h.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), ..Default::default() }))); __arg_value },
         Arc::new(GoCell::new(None))
     )
 }
@@ -1731,7 +1731,7 @@ pub fn check(c: Arc<GoCell<Option<i64>>>) -> (i64, Arc<GoCell<Option<MyErr>>>) {
     if { let __tmp_x = { let __v = (*c.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 0; __tmp_x != __tmp_y } {
         return (
             { let __v = (*c.lock().unwrap().as_ref().unwrap()).clone(); __v },
-            Arc::new(GoCell::new(Some(MyErr { code: Arc::new(GoCell::new(Some({ let __arg_holder = c.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), ..Default::default() })))
+            { let __arg_value = Arc::new(GoCell::new(Some(MyErr { code: Arc::new(GoCell::new(Some({ let __arg_holder = c.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), ..Default::default() }))); __arg_value }
         );
     }
     (0, Arc::new(GoCell::new(None)))
@@ -1794,7 +1794,7 @@ fn main() {
     println!("{} {}", format!("{}", n), format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
     let mut f = Arc::new(GoCell::new(Some(Arc::new(move || -> (Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
         let (mut __go_mv_3_0, mut __go_mv_3_1) = rect(Arc::new(GoCell::new(Some(1.0))), Arc::new(GoCell::new(Some(1.0))));
-return (Arc::new(GoCell::new(Some(Box::new({ let __arg_holder = __go_mv_3_0.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }) as Box<dyn Any + Send + Sync>))), { let __err_source = __go_mv_3_1.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) });
+return ({ let __arg_value = Arc::new(GoCell::new(Some(Box::new({ let __arg_holder = __go_mv_3_0.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }) as Box<dyn Any + Send + Sync>))); __arg_value }, { let __err_source = __go_mv_3_1.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) });
     }) as Arc<dyn Fn() -> (Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) + Send + Sync>)));
     let (mut v, mut e) = {
         let __f: Arc<dyn Fn() -> (Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) + Send + Sync> = f.lock().unwrap().as_ref().unwrap().clone();

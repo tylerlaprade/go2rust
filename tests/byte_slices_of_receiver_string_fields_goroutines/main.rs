@@ -219,9 +219,9 @@ impl prefixWriter {
 
     pub fn widths(&self) -> (i64, i64, i64) {
         (
-            ({ let __len = (*Arc::new(GoCell::new(Some({ let __selector_holder = self.prefix.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }.as_bytes().to_go_slice()))).lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64,
-            ({ let __len = (*Arc::new(GoCell::new(Some({ let __selector_holder = self.prefix.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }.chars().map(|c| c as i32).collect::<Vec<_>>()))).lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64,
-            ({ let __len = (*Arc::new(GoCell::new(Some({ let __selector_holder = (*self.cfg.lock().unwrap().as_ref().unwrap()).tag.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }.as_bytes().to_go_slice()))).lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64
+            { let __arg_value = ({ let __len = (*Arc::new(GoCell::new(Some({ let __selector_holder = self.prefix.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }.as_bytes().to_go_slice()))).lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64; __arg_value },
+            { let __arg_value = ({ let __len = (*Arc::new(GoCell::new(Some({ let __selector_holder = self.prefix.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }.chars().map(|c| c as i32).collect::<Vec<_>>()))).lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64; __arg_value },
+            { let __arg_value = ({ let __len = (*Arc::new(GoCell::new(Some({ let __selector_holder = (*self.cfg.lock().unwrap().as_ref().unwrap()).tag.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }.as_bytes().to_go_slice()))).lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64; __arg_value }
         )
     }
 

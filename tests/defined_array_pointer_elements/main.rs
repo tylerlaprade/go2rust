@@ -1881,7 +1881,7 @@ impl digest {
     pub fn write(&mut self, p: Rc<RefCell<Option<Vec<u8>>>>) -> (i64, Rc<RefCell<Option<Rc<dyn StdError>>>>) {
         let mut p = Rc::new(RefCell::new((*p.borrow()).clone()));
         { let new_val = { let __call_result = update(Rc::new(RefCell::new(Some({ let __arg_value = digest(Rc::new(RefCell::new(Some((*(*self).clone().0.borrow().as_ref().unwrap()))))); __arg_value }))), p.clone()); let __value = __call_result.borrow_mut().take().expect("call result"); __value }; let __new_value = new_val.0.borrow_mut().take(); *self.0.borrow_mut() = __new_value; };
-        return (({ let __len = (*p.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64, Rc::new(RefCell::new(None)));
+        return ({ let __arg_value = ({ let __len = (*p.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64; __arg_value }, Rc::new(RefCell::new(None)));
     }
 }
 

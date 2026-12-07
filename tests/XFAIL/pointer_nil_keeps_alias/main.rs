@@ -998,7 +998,7 @@ impl Node {
             n = __tmp_0.clone();
             *count.borrow_mut() = Some(__tmp_1);
         };
-        return ({ let __nil_result = (*n.borrow()).is_none(); __nil_result }, (*count.borrow().as_ref().unwrap()));
+        return ({ let __nil_result = (*n.borrow()).is_none(); __nil_result }, { let __arg_value = (*count.borrow().as_ref().unwrap()); __arg_value });
         } else {
         let mut __self = Rc::new(RefCell::new(Some(self.clone())));
         let mut count = Rc::new(RefCell::new(Some(0i64)));
@@ -1008,7 +1008,7 @@ impl Node {
             __self = __tmp_0;
             *count.borrow_mut() = Some(__tmp_1);
         };
-        return ({ let __self_guard = __self.borrow(); __self_guard.is_none() }, (*count.borrow().as_ref().unwrap()));
+        return ({ let __self_guard = __self.borrow(); __self_guard.is_none() }, { let __arg_value = (*count.borrow().as_ref().unwrap()); __arg_value });
         }
     }
 }
@@ -1155,7 +1155,7 @@ pub fn __go_nil_recv_node_clear_receiver(mut n: Rc<RefCell<Option<Node>>>) -> (b
         n = __tmp_0.clone();
         *count.borrow_mut() = Some(__tmp_1);
     };
-    return ({ let __nil_result = (*n.borrow()).is_none(); __nil_result }, (*count.borrow().as_ref().unwrap()));
+    return ({ let __nil_result = (*n.borrow()).is_none(); __nil_result }, { let __arg_value = (*count.borrow().as_ref().unwrap()); __arg_value });
 }
 
 #[derive(Debug, Clone, Default)]

@@ -1958,7 +1958,7 @@ impl LRU {
         let (mut el, mut ok) = { let __map = { let __map_holder = self.items.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; match __map.as_ref().and_then(|__map| __map.get(&({ let __v = (*key.lock().unwrap().as_ref().unwrap()).clone(); __v }))) { /* MAP_COMMA_OK */ Some(v) => (v.clone(), true), None => (Default::default(), false) } };;
         if ok {
             { let __recv = self.ll.clone(); let __recv_ptr: *mut container_list::r#mod::List = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut container_list::r#mod::List }; let __result = unsafe { &mut *__recv_ptr }.move_to_front(el.clone()); __result };;
-            return ((*(*({
+            return ({ let __arg_value = (*(*({
         let val = (*el.lock().unwrap().as_ref().unwrap()).value.clone();
         let guard = val.lock().unwrap();
         if let Some(ref any_val) = *guard {
@@ -1966,7 +1966,7 @@ impl LRU {
         } else {
             panic!("interface conversion: {} is nil, not {}", "interface {}", "*main.entry")
         }
-    }).lock().unwrap().as_ref().unwrap()).value.lock().unwrap().as_ref().unwrap()), true);;
+    }).lock().unwrap().as_ref().unwrap()).value.lock().unwrap().as_ref().unwrap()); __arg_value }, true);;
         }
     }
         (0, false)

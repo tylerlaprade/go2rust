@@ -246,16 +246,16 @@ pub fn __util__last__string(xs: Rc<RefCell<Option<Vec<String>>>>) -> (Rc<RefCell
     if (({ let __len = (*xs.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64) == (0 as i64) {
         return ({ let __owned = zero.borrow().as_ref().unwrap().clone(); Rc::new(RefCell::new(Some(__owned))) }, false);
     }
-    return (Rc::new(RefCell::new(Some((*xs.borrow().as_ref().unwrap())[((({ let __len = (*xs.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64) - (1 as i64)) as usize].clone()))), true);
+    return ({ let __arg_value = Rc::new(RefCell::new(Some((*xs.borrow().as_ref().unwrap())[((({ let __len = (*xs.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64) - (1 as i64)) as usize].clone()))); __arg_value }, true);
 }
 
 pub fn __util__last__float64(xs: Rc<RefCell<Option<Vec<f64>>>>) -> (f64, bool) {
     let mut xs = Rc::new(RefCell::new((*xs.borrow()).clone()));
     let mut zero: Rc<RefCell<Option<f64>>> = Rc::new(RefCell::new(Some(0.0)));
     if (({ let __len = (*xs.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64) == (0 as i64) {
-        return ((*zero.borrow().as_ref().unwrap()), false);
+        return ({ let __arg_value = (*zero.borrow().as_ref().unwrap()); __arg_value }, false);
     }
-    return ((*xs.borrow().as_ref().unwrap())[((({ let __len = (*xs.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64) - (1 as i64)) as usize].clone(), true);
+    return ({ let __arg_value = (*xs.borrow().as_ref().unwrap())[((({ let __len = (*xs.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64) - (1 as i64)) as usize].clone(); __arg_value }, true);
 }
 
 pub fn __util__count__ptr__task(xs: Rc<RefCell<Option<Vec<Rc<RefCell<Option<Task>>>>>>>, keep: Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<Task>>>) -> bool>>>>) -> i64 {

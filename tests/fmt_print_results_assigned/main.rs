@@ -164,7 +164,7 @@ impl counter {
         let mut p = Arc::new(GoCell::new((*p.lock().unwrap()).clone()));
         { let __target = self.n.clone(); let __rhs = ({ let __len = (*p.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64; let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
         return (
-            ({ let __len = (*p.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64,
+            { let __arg_value = ({ let __len = (*p.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64; __arg_value },
             Arc::new(GoCell::new(None))
         );
     }

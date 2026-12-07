@@ -1236,7 +1236,7 @@ pub fn rect(w: Rc<RefCell<Option<f64>>>, h: Rc<RefCell<Option<f64>>>) -> (Rc<Ref
     if (*w.borrow().as_ref().unwrap()) < 0.0 {
         return (Rc::new(RefCell::new(Some(Rect { w: Rc::new(RefCell::new(Some(0.0))), h: Rc::new(RefCell::new(Some(0.0))) }))), Rc::new(RefCell::new(Some(Rc::<dyn StdError>::from(Box::<dyn StdError>::from("negative".to_string()))))));
     }
-    (Rc::new(RefCell::new(Some(Rect { w: Rc::new(RefCell::new(Some({ let __arg_holder = w.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))), h: Rc::new(RefCell::new(Some({ let __arg_holder = h.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))), ..Default::default() }))), Rc::new(RefCell::new(None)))
+    ({ let __arg_value = Rc::new(RefCell::new(Some(Rect { w: Rc::new(RefCell::new(Some({ let __arg_holder = w.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))), h: Rc::new(RefCell::new(Some({ let __arg_holder = h.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))), ..Default::default() }))); __arg_value }, Rc::new(RefCell::new(None)))
 }
 
 pub fn shape(w: Rc<RefCell<Option<f64>>>, h: Rc<RefCell<Option<f64>>>) -> (Rc<RefCell<Option<Box<dyn Shape>>>>, Rc<RefCell<Option<Rc<dyn StdError>>>>) {
@@ -1255,7 +1255,7 @@ pub fn pair() -> (i64, Rc<RefCell<Option<Vec<String>>>>) {
 
 pub fn check(c: Rc<RefCell<Option<i64>>>) -> (i64, Rc<RefCell<Option<MyErr>>>) {
     if (*c.borrow().as_ref().unwrap()) != 0 {
-        return ((*c.borrow().as_ref().unwrap()), Rc::new(RefCell::new(Some(MyErr { code: Rc::new(RefCell::new(Some({ let __arg_holder = c.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))), ..Default::default() }))));
+        return ({ let __arg_value = (*c.borrow().as_ref().unwrap()); __arg_value }, { let __arg_value = Rc::new(RefCell::new(Some(MyErr { code: Rc::new(RefCell::new(Some({ let __arg_holder = c.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))), ..Default::default() }))); __arg_value });
     }
     (0, Rc::new(RefCell::new(None)))
 }
@@ -1317,7 +1317,7 @@ fn main() {
     println!("{} {}", format!("{}", n), format!("{}", { let __text = match err.borrow().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
     let mut f = Rc::new(RefCell::new(Some(Rc::new(move || -> (Rc<RefCell<Option<Box<dyn Any>>>>, Rc<RefCell<Option<Rc<dyn StdError>>>>) {
         let (mut __go_mv_3_0, mut __go_mv_3_1) = rect(Rc::new(RefCell::new(Some(1.0))), Rc::new(RefCell::new(Some(1.0))));
-return (Rc::new(RefCell::new(Some(Box::new({ let __arg_holder = __go_mv_3_0.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }) as Box<dyn Any>))), { let __err_source = __go_mv_3_1.clone(); let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) });
+return ({ let __arg_value = Rc::new(RefCell::new(Some(Box::new({ let __arg_holder = __go_mv_3_0.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }) as Box<dyn Any>))); __arg_value }, { let __err_source = __go_mv_3_1.clone(); let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) });
     }) as Rc<dyn Fn() -> (Rc<RefCell<Option<Box<dyn Any>>>>, Rc<RefCell<Option<Rc<dyn StdError>>>>)>)));
     let (mut v, mut e) = { let __f: Rc<dyn Fn() -> (Rc<RefCell<Option<Box<dyn Any>>>>, Rc<RefCell<Option<Rc<dyn StdError>>>>)> = f.borrow().as_ref().unwrap().clone(); (__f)() };
     println!("{} {}", format!("{}", match v.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), format!("{}", { let __text = match e.borrow().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));

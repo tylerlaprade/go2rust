@@ -746,7 +746,7 @@ pub fn count(input: Rc<RefCell<Option<i64>>>) -> (i64, Rc<RefCell<Option<Rc<dyn 
     let mut err: Rc<RefCell<Option<Rc<dyn StdError>>>> = Rc::new(RefCell::new(None));
 
     { let new_val = input.borrow().as_ref().unwrap().clone(); *n.borrow_mut() = Some(new_val); };
-    return ((*n.borrow().as_ref().unwrap()), Rc::new(RefCell::new(None)));
+    return ({ let __arg_value = (*n.borrow().as_ref().unwrap()); __arg_value }, Rc::new(RefCell::new(None)));
 }
 
 fn main() {

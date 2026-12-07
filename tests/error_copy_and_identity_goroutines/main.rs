@@ -1661,7 +1661,7 @@ pub fn lookup(key: Arc<GoCell<Option<String>>>) -> (i64, Arc<GoCell<Option<Arc<d
         }
     }
     (
-        ({ let __len = (*key.lock().unwrap().as_ref().unwrap()).len(); __len }) as i64,
+        { let __arg_value = ({ let __len = (*key.lock().unwrap().as_ref().unwrap()).len(); __len }) as i64; __arg_value },
         Arc::new(GoCell::new(None))
     )
 }

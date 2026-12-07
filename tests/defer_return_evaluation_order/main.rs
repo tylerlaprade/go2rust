@@ -1280,7 +1280,7 @@ pub fn pair_result() -> (i64, Rc<RefCell<Option<Rc<dyn StdError>>>>) {
     }) as Rc<dyn Fn() -> ()>))); let __f: Rc<dyn Fn() -> ()> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)() };
     }));
         {
-        let __return_value = ((*n.borrow().as_ref().unwrap()), Rc::new(RefCell::new(Some(Rc::<dyn StdError>::from(Box::<dyn StdError>::from("boom".to_string()))))));
+        let __return_value = ({ let __arg_value = (*n.borrow().as_ref().unwrap()); __arg_value }, Rc::new(RefCell::new(Some(Rc::<dyn StdError>::from(Box::<dyn StdError>::from("boom".to_string()))))));
         // Execute deferred functions
         while let Some(f) = __defer_stack.pop() {
             f();

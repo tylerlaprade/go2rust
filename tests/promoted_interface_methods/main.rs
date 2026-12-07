@@ -751,7 +751,7 @@ impl upper {
     pub fn get(&self, k: Arc<GoCell<Option<String>>>) -> (Arc<GoCell<Option<String>>>, bool) {
         let (mut v, mut ok) = { let __recv = self.logged.clone(); let __recv_ptr: *const logged = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const logged }; let __result = unsafe { &*__recv_ptr }.get(Arc::new(GoCell::new(Some({ let __arg_holder = k.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))); __result };
         return (
-            strings::to_upper(Arc::new(GoCell::new(Some({ let __arg_holder = v.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))),
+            { let __arg_value = strings::to_upper(Arc::new(GoCell::new(Some({ let __arg_holder = v.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))); __arg_value },
             ok
         );
     }

@@ -895,7 +895,7 @@ pub fn kind(x: Rc<RefCell<Option<Box<dyn Any>>>>) -> Rc<RefCell<Option<String>>>
 pub fn pair() -> (i64, i64) {
     let mut u__go_shadowed_nil = Rc::new(RefCell::new(Some(1i64)));
     let mut __go_shadowed_nil_ = Rc::new(RefCell::new(Some(2i64)));
-    return ((*u__go_shadowed_nil.borrow().as_ref().unwrap()), (*__go_shadowed_nil_.borrow().as_ref().unwrap()));
+    return ({ let __arg_value = (*u__go_shadowed_nil.borrow().as_ref().unwrap()); __arg_value }, { let __arg_value = (*__go_shadowed_nil_.borrow().as_ref().unwrap()); __arg_value });
 }
 
 pub fn describe(p: Rc<RefCell<Option<i64>>>) -> Rc<RefCell<Option<String>>> {

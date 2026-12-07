@@ -1662,7 +1662,7 @@ pub fn __slices__binary_search_func__slice_segment__segment__string(x: Arc<GoCel
     }
     return (
         { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v },
-        {
+        { let __arg_value = {
             let __go_cond_0 = { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x < __tmp_y };
             if __go_cond_0 {
                 let __go_cond_1 = {
@@ -1681,7 +1681,7 @@ pub fn __slices__binary_search_func__slice_segment__segment__string(x: Arc<GoCel
             } else {
                 false
             }
-        }
+        }; __arg_value }
     );
 }
 

@@ -2539,7 +2539,7 @@ pub fn __slices__binary_search_func__slice__item___item__int(x: Rc<RefCell<Optio
         { let new_val = h.borrow().as_ref().unwrap().clone(); *j.borrow_mut() = Some(new_val); };
     }
     }
-    return ((*i.borrow().as_ref().unwrap()), (*i.borrow().as_ref().unwrap()) < (*n.borrow().as_ref().unwrap()) && { let __f: Rc<dyn Fn(Rc<RefCell<Option<Item>>>, Rc<RefCell<Option<i64>>>) -> i64> = cmp.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_value = (*x.borrow().as_ref().unwrap())[((*i.borrow().as_ref().unwrap())) as usize].clone().__go_value_clone(); __arg_value }))), Rc::new(RefCell::new(Some({ let __arg_holder = target.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() })))) } == 0);
+    return ({ let __arg_value = (*i.borrow().as_ref().unwrap()); __arg_value }, { let __arg_value = (*i.borrow().as_ref().unwrap()) < (*n.borrow().as_ref().unwrap()) && { let __f: Rc<dyn Fn(Rc<RefCell<Option<Item>>>, Rc<RefCell<Option<i64>>>) -> i64> = cmp.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_value = (*x.borrow().as_ref().unwrap())[((*i.borrow().as_ref().unwrap())) as usize].clone().__go_value_clone(); __arg_value }))), Rc::new(RefCell::new(Some({ let __arg_holder = target.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() })))) } == 0; __arg_value });
 }
 
 pub fn __slices__min_func__slice__item___item(x: Rc<RefCell<Option<Vec<Item>>>>, cmp: Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<Item>>>, Rc<RefCell<Option<Item>>>) -> i64>>>>) -> Rc<RefCell<Option<Item>>> {
@@ -2745,7 +2745,7 @@ pub fn __slices__binary_search___i_ds__int(x: Rc<RefCell<Option<IDs>>>, target: 
         { let new_val = h.borrow().as_ref().unwrap().clone(); *j.borrow_mut() = Some(new_val); };
     }
     }
-    return ((*i.borrow().as_ref().unwrap()), (*i.borrow().as_ref().unwrap()) < (*n.borrow().as_ref().unwrap()) && ({ let __seq_holder = { let __named_slice = x.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }; let __seq_index = ((*i.borrow().as_ref().unwrap())) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() } == (*target.borrow().as_ref().unwrap()) || (__slices_is_na_n__int(Rc::new(RefCell::new(Some({ let __seq_holder = { let __named_slice = x.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }; let __seq_index = ((*i.borrow().as_ref().unwrap())) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() })))) && __slices_is_na_n__int(Rc::new(RefCell::new(Some({ let __arg_holder = target.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() })))))));
+    return ({ let __arg_value = (*i.borrow().as_ref().unwrap()); __arg_value }, { let __arg_value = (*i.borrow().as_ref().unwrap()) < (*n.borrow().as_ref().unwrap()) && ({ let __seq_holder = { let __named_slice = x.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }; let __seq_index = ((*i.borrow().as_ref().unwrap())) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() } == (*target.borrow().as_ref().unwrap()) || (__slices_is_na_n__int(Rc::new(RefCell::new(Some({ let __seq_holder = { let __named_slice = x.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }; let __seq_index = ((*i.borrow().as_ref().unwrap())) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() })))) && __slices_is_na_n__int(Rc::new(RefCell::new(Some({ let __arg_holder = target.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() })))))); __arg_value });
 }
 
 pub fn __slices__clone___i_ds__int(s: Rc<RefCell<Option<IDs>>>) -> Rc<RefCell<Option<IDs>>> {
@@ -3685,11 +3685,11 @@ const maxSwaps: i64 = 4 * 3;
     }
     { let _switch_val = (*swaps.borrow().as_ref().unwrap());
     if _switch_val == (0) {
-            return ((*j.borrow().as_ref().unwrap()), Rc::new(RefCell::new(Some(__slices_sortedHint(Rc::new(RefCell::new(Some(__SLICES_INCREASING_HINT as i64))))))));
+            return ({ let __arg_value = (*j.borrow().as_ref().unwrap()); __arg_value }, Rc::new(RefCell::new(Some(__slices_sortedHint(Rc::new(RefCell::new(Some(__SLICES_INCREASING_HINT as i64))))))));
         } else if _switch_val == (12) {
-            return ((*j.borrow().as_ref().unwrap()), Rc::new(RefCell::new(Some(__slices_sortedHint(Rc::new(RefCell::new(Some(__SLICES_DECREASING_HINT as i64))))))));
+            return ({ let __arg_value = (*j.borrow().as_ref().unwrap()); __arg_value }, Rc::new(RefCell::new(Some(__slices_sortedHint(Rc::new(RefCell::new(Some(__SLICES_DECREASING_HINT as i64))))))));
         } else {
-            return ((*j.borrow().as_ref().unwrap()), Rc::new(RefCell::new(Some(__slices_sortedHint(Rc::new(RefCell::new(Some(__SLICES_UNKNOWN_HINT as i64))))))));
+            return ({ let __arg_value = (*j.borrow().as_ref().unwrap()); __arg_value }, Rc::new(RefCell::new(Some(__slices_sortedHint(Rc::new(RefCell::new(Some(__SLICES_UNKNOWN_HINT as i64))))))));
         }
     }
 }
@@ -3714,11 +3714,11 @@ const maxSwaps: i64 = 4 * 3;
     }
     { let _switch_val = (*swaps.borrow().as_ref().unwrap());
     if _switch_val == (0) {
-            return ((*j.borrow().as_ref().unwrap()), Rc::new(RefCell::new(Some(__slices_sortedHint(Rc::new(RefCell::new(Some(__SLICES_INCREASING_HINT as i64))))))));
+            return ({ let __arg_value = (*j.borrow().as_ref().unwrap()); __arg_value }, Rc::new(RefCell::new(Some(__slices_sortedHint(Rc::new(RefCell::new(Some(__SLICES_INCREASING_HINT as i64))))))));
         } else if _switch_val == (12) {
-            return ((*j.borrow().as_ref().unwrap()), Rc::new(RefCell::new(Some(__slices_sortedHint(Rc::new(RefCell::new(Some(__SLICES_DECREASING_HINT as i64))))))));
+            return ({ let __arg_value = (*j.borrow().as_ref().unwrap()); __arg_value }, Rc::new(RefCell::new(Some(__slices_sortedHint(Rc::new(RefCell::new(Some(__SLICES_DECREASING_HINT as i64))))))));
         } else {
-            return ((*j.borrow().as_ref().unwrap()), Rc::new(RefCell::new(Some(__slices_sortedHint(Rc::new(RefCell::new(Some(__SLICES_UNKNOWN_HINT as i64))))))));
+            return ({ let __arg_value = (*j.borrow().as_ref().unwrap()); __arg_value }, Rc::new(RefCell::new(Some(__slices_sortedHint(Rc::new(RefCell::new(Some(__SLICES_UNKNOWN_HINT as i64))))))));
         }
     }
 }
@@ -4026,7 +4026,7 @@ pub fn __slices_partition_cmp_func__ptr__task(data: Rc<RefCell<Option<Vec<Rc<Ref
             (*__go_lhs_sequence_0.borrow_mut().as_mut().unwrap())[__go_lhs_index_0] = __tmp_0;
             (*__go_lhs_sequence_1.borrow_mut().as_mut().unwrap())[__go_lhs_index_1] = __tmp_1;
         };
-        return ((*j.borrow().as_ref().unwrap()), true);
+        return ({ let __arg_value = (*j.borrow().as_ref().unwrap()); __arg_value }, true);
     }
     {
         let __go_lhs_sequence_0 = data.clone();
@@ -4073,7 +4073,7 @@ pub fn __slices_partition_cmp_func__ptr__task(data: Rc<RefCell<Option<Vec<Rc<Ref
         (*__go_lhs_sequence_0.borrow_mut().as_mut().unwrap())[__go_lhs_index_0] = __tmp_0;
         (*__go_lhs_sequence_1.borrow_mut().as_mut().unwrap())[__go_lhs_index_1] = __tmp_1;
     };
-    return ((*j.borrow().as_ref().unwrap()), false);
+    return ({ let __arg_value = (*j.borrow().as_ref().unwrap()); __arg_value }, false);
 }
 
 pub fn __slices_partition_cmp_func__int(data: Rc<RefCell<Option<Vec<i64>>>>, a: Rc<RefCell<Option<i64>>>, b: Rc<RefCell<Option<i64>>>, pivot: Rc<RefCell<Option<i64>>>, cmp: Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<i64>>>, Rc<RefCell<Option<i64>>>) -> i64>>>>) -> (i64, bool) {
@@ -4109,7 +4109,7 @@ pub fn __slices_partition_cmp_func__int(data: Rc<RefCell<Option<Vec<i64>>>>, a: 
             (*__go_lhs_sequence_0.borrow_mut().as_mut().unwrap())[__go_lhs_index_0] = __tmp_0;
             (*__go_lhs_sequence_1.borrow_mut().as_mut().unwrap())[__go_lhs_index_1] = __tmp_1;
         };
-        return ((*j.borrow().as_ref().unwrap()), true);
+        return ({ let __arg_value = (*j.borrow().as_ref().unwrap()); __arg_value }, true);
     }
     {
         let __go_lhs_sequence_0 = data.clone();
@@ -4156,7 +4156,7 @@ pub fn __slices_partition_cmp_func__int(data: Rc<RefCell<Option<Vec<i64>>>>, a: 
         (*__go_lhs_sequence_0.borrow_mut().as_mut().unwrap())[__go_lhs_index_0] = __tmp_0;
         (*__go_lhs_sequence_1.borrow_mut().as_mut().unwrap())[__go_lhs_index_1] = __tmp_1;
     };
-    return ((*j.borrow().as_ref().unwrap()), false);
+    return ({ let __arg_value = (*j.borrow().as_ref().unwrap()); __arg_value }, false);
 }
 
 pub fn __slices_insertion_sort_ordered___celsius(data: Rc<RefCell<Option<Vec<Celsius>>>>, a: Rc<RefCell<Option<i64>>>, b: Rc<RefCell<Option<i64>>>) {
@@ -4483,11 +4483,11 @@ const maxSwaps: i64 = 4 * 3;
     }
     { let _switch_val = (*swaps.borrow().as_ref().unwrap());
     if _switch_val == (0) {
-            return ((*j.borrow().as_ref().unwrap()), Rc::new(RefCell::new(Some(__slices_sortedHint(Rc::new(RefCell::new(Some(__SLICES_INCREASING_HINT as i64))))))));
+            return ({ let __arg_value = (*j.borrow().as_ref().unwrap()); __arg_value }, Rc::new(RefCell::new(Some(__slices_sortedHint(Rc::new(RefCell::new(Some(__SLICES_INCREASING_HINT as i64))))))));
         } else if _switch_val == (12) {
-            return ((*j.borrow().as_ref().unwrap()), Rc::new(RefCell::new(Some(__slices_sortedHint(Rc::new(RefCell::new(Some(__SLICES_DECREASING_HINT as i64))))))));
+            return ({ let __arg_value = (*j.borrow().as_ref().unwrap()); __arg_value }, Rc::new(RefCell::new(Some(__slices_sortedHint(Rc::new(RefCell::new(Some(__SLICES_DECREASING_HINT as i64))))))));
         } else {
-            return ((*j.borrow().as_ref().unwrap()), Rc::new(RefCell::new(Some(__slices_sortedHint(Rc::new(RefCell::new(Some(__SLICES_UNKNOWN_HINT as i64))))))));
+            return ({ let __arg_value = (*j.borrow().as_ref().unwrap()); __arg_value }, Rc::new(RefCell::new(Some(__slices_sortedHint(Rc::new(RefCell::new(Some(__SLICES_UNKNOWN_HINT as i64))))))));
         }
     }
 }
@@ -4512,11 +4512,11 @@ const maxSwaps: i64 = 4 * 3;
     }
     { let _switch_val = (*swaps.borrow().as_ref().unwrap());
     if _switch_val == (0) {
-            return ((*j.borrow().as_ref().unwrap()), Rc::new(RefCell::new(Some(__slices_sortedHint(Rc::new(RefCell::new(Some(__SLICES_INCREASING_HINT as i64))))))));
+            return ({ let __arg_value = (*j.borrow().as_ref().unwrap()); __arg_value }, Rc::new(RefCell::new(Some(__slices_sortedHint(Rc::new(RefCell::new(Some(__SLICES_INCREASING_HINT as i64))))))));
         } else if _switch_val == (12) {
-            return ((*j.borrow().as_ref().unwrap()), Rc::new(RefCell::new(Some(__slices_sortedHint(Rc::new(RefCell::new(Some(__SLICES_DECREASING_HINT as i64))))))));
+            return ({ let __arg_value = (*j.borrow().as_ref().unwrap()); __arg_value }, Rc::new(RefCell::new(Some(__slices_sortedHint(Rc::new(RefCell::new(Some(__SLICES_DECREASING_HINT as i64))))))));
         } else {
-            return ((*j.borrow().as_ref().unwrap()), Rc::new(RefCell::new(Some(__slices_sortedHint(Rc::new(RefCell::new(Some(__SLICES_UNKNOWN_HINT as i64))))))));
+            return ({ let __arg_value = (*j.borrow().as_ref().unwrap()); __arg_value }, Rc::new(RefCell::new(Some(__slices_sortedHint(Rc::new(RefCell::new(Some(__SLICES_UNKNOWN_HINT as i64))))))));
         }
     }
 }
@@ -4541,11 +4541,11 @@ const maxSwaps: i64 = 4 * 3;
     }
     { let _switch_val = (*swaps.borrow().as_ref().unwrap());
     if _switch_val == (0) {
-            return ((*j.borrow().as_ref().unwrap()), Rc::new(RefCell::new(Some(__slices_sortedHint(Rc::new(RefCell::new(Some(__SLICES_INCREASING_HINT as i64))))))));
+            return ({ let __arg_value = (*j.borrow().as_ref().unwrap()); __arg_value }, Rc::new(RefCell::new(Some(__slices_sortedHint(Rc::new(RefCell::new(Some(__SLICES_INCREASING_HINT as i64))))))));
         } else if _switch_val == (12) {
-            return ((*j.borrow().as_ref().unwrap()), Rc::new(RefCell::new(Some(__slices_sortedHint(Rc::new(RefCell::new(Some(__SLICES_DECREASING_HINT as i64))))))));
+            return ({ let __arg_value = (*j.borrow().as_ref().unwrap()); __arg_value }, Rc::new(RefCell::new(Some(__slices_sortedHint(Rc::new(RefCell::new(Some(__SLICES_DECREASING_HINT as i64))))))));
         } else {
-            return ((*j.borrow().as_ref().unwrap()), Rc::new(RefCell::new(Some(__slices_sortedHint(Rc::new(RefCell::new(Some(__SLICES_UNKNOWN_HINT as i64))))))));
+            return ({ let __arg_value = (*j.borrow().as_ref().unwrap()); __arg_value }, Rc::new(RefCell::new(Some(__slices_sortedHint(Rc::new(RefCell::new(Some(__SLICES_UNKNOWN_HINT as i64))))))));
         }
     }
 }
@@ -4570,11 +4570,11 @@ const maxSwaps: i64 = 4 * 3;
     }
     { let _switch_val = (*swaps.borrow().as_ref().unwrap());
     if _switch_val == (0) {
-            return ((*j.borrow().as_ref().unwrap()), Rc::new(RefCell::new(Some(__slices_sortedHint(Rc::new(RefCell::new(Some(__SLICES_INCREASING_HINT as i64))))))));
+            return ({ let __arg_value = (*j.borrow().as_ref().unwrap()); __arg_value }, Rc::new(RefCell::new(Some(__slices_sortedHint(Rc::new(RefCell::new(Some(__SLICES_INCREASING_HINT as i64))))))));
         } else if _switch_val == (12) {
-            return ((*j.borrow().as_ref().unwrap()), Rc::new(RefCell::new(Some(__slices_sortedHint(Rc::new(RefCell::new(Some(__SLICES_DECREASING_HINT as i64))))))));
+            return ({ let __arg_value = (*j.borrow().as_ref().unwrap()); __arg_value }, Rc::new(RefCell::new(Some(__slices_sortedHint(Rc::new(RefCell::new(Some(__SLICES_DECREASING_HINT as i64))))))));
         } else {
-            return ((*j.borrow().as_ref().unwrap()), Rc::new(RefCell::new(Some(__slices_sortedHint(Rc::new(RefCell::new(Some(__SLICES_UNKNOWN_HINT as i64))))))));
+            return ({ let __arg_value = (*j.borrow().as_ref().unwrap()); __arg_value }, Rc::new(RefCell::new(Some(__slices_sortedHint(Rc::new(RefCell::new(Some(__SLICES_UNKNOWN_HINT as i64))))))));
         }
     }
 }
@@ -5152,7 +5152,7 @@ pub fn __slices_partition_ordered___celsius(data: Rc<RefCell<Option<Vec<Celsius>
             (*__go_lhs_sequence_0.borrow_mut().as_mut().unwrap())[__go_lhs_index_0] = __tmp_0;
             (*__go_lhs_sequence_1.borrow_mut().as_mut().unwrap())[__go_lhs_index_1] = __tmp_1;
         };
-        return ((*j.borrow().as_ref().unwrap()), true);
+        return ({ let __arg_value = (*j.borrow().as_ref().unwrap()); __arg_value }, true);
     }
     {
         let __go_lhs_sequence_0 = data.clone();
@@ -5199,7 +5199,7 @@ pub fn __slices_partition_ordered___celsius(data: Rc<RefCell<Option<Vec<Celsius>
         (*__go_lhs_sequence_0.borrow_mut().as_mut().unwrap())[__go_lhs_index_0] = __tmp_0;
         (*__go_lhs_sequence_1.borrow_mut().as_mut().unwrap())[__go_lhs_index_1] = __tmp_1;
     };
-    return ((*j.borrow().as_ref().unwrap()), false);
+    return ({ let __arg_value = (*j.borrow().as_ref().unwrap()); __arg_value }, false);
 }
 
 pub fn __slices_partition_ordered__int(data: Rc<RefCell<Option<Vec<i64>>>>, a: Rc<RefCell<Option<i64>>>, b: Rc<RefCell<Option<i64>>>, pivot: Rc<RefCell<Option<i64>>>) -> (i64, bool) {
@@ -5235,7 +5235,7 @@ pub fn __slices_partition_ordered__int(data: Rc<RefCell<Option<Vec<i64>>>>, a: R
             (*__go_lhs_sequence_0.borrow_mut().as_mut().unwrap())[__go_lhs_index_0] = __tmp_0;
             (*__go_lhs_sequence_1.borrow_mut().as_mut().unwrap())[__go_lhs_index_1] = __tmp_1;
         };
-        return ((*j.borrow().as_ref().unwrap()), true);
+        return ({ let __arg_value = (*j.borrow().as_ref().unwrap()); __arg_value }, true);
     }
     {
         let __go_lhs_sequence_0 = data.clone();
@@ -5282,7 +5282,7 @@ pub fn __slices_partition_ordered__int(data: Rc<RefCell<Option<Vec<i64>>>>, a: R
         (*__go_lhs_sequence_0.borrow_mut().as_mut().unwrap())[__go_lhs_index_0] = __tmp_0;
         (*__go_lhs_sequence_1.borrow_mut().as_mut().unwrap())[__go_lhs_index_1] = __tmp_1;
     };
-    return ((*j.borrow().as_ref().unwrap()), false);
+    return ({ let __arg_value = (*j.borrow().as_ref().unwrap()); __arg_value }, false);
 }
 
 pub fn __slices_partition_ordered__float64(data: Rc<RefCell<Option<Vec<f64>>>>, a: Rc<RefCell<Option<i64>>>, b: Rc<RefCell<Option<i64>>>, pivot: Rc<RefCell<Option<i64>>>) -> (i64, bool) {
@@ -5318,7 +5318,7 @@ pub fn __slices_partition_ordered__float64(data: Rc<RefCell<Option<Vec<f64>>>>, 
             (*__go_lhs_sequence_0.borrow_mut().as_mut().unwrap())[__go_lhs_index_0] = __tmp_0;
             (*__go_lhs_sequence_1.borrow_mut().as_mut().unwrap())[__go_lhs_index_1] = __tmp_1;
         };
-        return ((*j.borrow().as_ref().unwrap()), true);
+        return ({ let __arg_value = (*j.borrow().as_ref().unwrap()); __arg_value }, true);
     }
     {
         let __go_lhs_sequence_0 = data.clone();
@@ -5365,7 +5365,7 @@ pub fn __slices_partition_ordered__float64(data: Rc<RefCell<Option<Vec<f64>>>>, 
         (*__go_lhs_sequence_0.borrow_mut().as_mut().unwrap())[__go_lhs_index_0] = __tmp_0;
         (*__go_lhs_sequence_1.borrow_mut().as_mut().unwrap())[__go_lhs_index_1] = __tmp_1;
     };
-    return ((*j.borrow().as_ref().unwrap()), false);
+    return ({ let __arg_value = (*j.borrow().as_ref().unwrap()); __arg_value }, false);
 }
 
 pub fn __slices_partition_ordered__string(data: Rc<RefCell<Option<Vec<String>>>>, a: Rc<RefCell<Option<i64>>>, b: Rc<RefCell<Option<i64>>>, pivot: Rc<RefCell<Option<i64>>>) -> (i64, bool) {
@@ -5401,7 +5401,7 @@ pub fn __slices_partition_ordered__string(data: Rc<RefCell<Option<Vec<String>>>>
             (*__go_lhs_sequence_0.borrow_mut().as_mut().unwrap())[__go_lhs_index_0] = __tmp_0;
             (*__go_lhs_sequence_1.borrow_mut().as_mut().unwrap())[__go_lhs_index_1] = __tmp_1;
         };
-        return ((*j.borrow().as_ref().unwrap()), true);
+        return ({ let __arg_value = (*j.borrow().as_ref().unwrap()); __arg_value }, true);
     }
     {
         let __go_lhs_sequence_0 = data.clone();
@@ -5448,7 +5448,7 @@ pub fn __slices_partition_ordered__string(data: Rc<RefCell<Option<Vec<String>>>>
         (*__go_lhs_sequence_0.borrow_mut().as_mut().unwrap())[__go_lhs_index_0] = __tmp_0;
         (*__go_lhs_sequence_1.borrow_mut().as_mut().unwrap())[__go_lhs_index_1] = __tmp_1;
     };
-    return ((*j.borrow().as_ref().unwrap()), false);
+    return ({ let __arg_value = (*j.borrow().as_ref().unwrap()); __arg_value }, false);
 }
 
 pub fn __slices_rotate_cmp_func___item(data: Rc<RefCell<Option<Vec<Item>>>>, a: Rc<RefCell<Option<i64>>>, m: Rc<RefCell<Option<i64>>>, b: Rc<RefCell<Option<i64>>>, cmp: Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<Item>>>, Rc<RefCell<Option<Item>>>) -> i64>>>>) {
@@ -5739,54 +5739,54 @@ pub fn __slices_order2_cmp_func__ptr__task(data: Rc<RefCell<Option<Vec<Rc<RefCel
     let mut data = Rc::new(RefCell::new((*data.borrow()).clone()));
     if { let __f: Rc<dyn Fn(Rc<RefCell<Option<Task>>>, Rc<RefCell<Option<Task>>>) -> i64> = cmp.borrow().as_ref().unwrap().clone(); (__f)((*data.borrow().as_ref().unwrap())[((*b.borrow().as_ref().unwrap())) as usize].clone(), (*data.borrow().as_ref().unwrap())[((*a.borrow().as_ref().unwrap())) as usize].clone()) } < 0 {
         { let mut guard = swaps.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
-        return ((*b.borrow().as_ref().unwrap()), (*a.borrow().as_ref().unwrap()));
+        return ({ let __arg_value = (*b.borrow().as_ref().unwrap()); __arg_value }, { let __arg_value = (*a.borrow().as_ref().unwrap()); __arg_value });
     }
-    ((*a.borrow().as_ref().unwrap()), (*b.borrow().as_ref().unwrap()))
+    ({ let __arg_value = (*a.borrow().as_ref().unwrap()); __arg_value }, { let __arg_value = (*b.borrow().as_ref().unwrap()); __arg_value })
 }
 
 pub fn __slices_order2_cmp_func__int(data: Rc<RefCell<Option<Vec<i64>>>>, a: Rc<RefCell<Option<i64>>>, b: Rc<RefCell<Option<i64>>>, swaps: Rc<RefCell<Option<i64>>>, cmp: Rc<RefCell<Option<Rc<dyn Fn(Rc<RefCell<Option<i64>>>, Rc<RefCell<Option<i64>>>) -> i64>>>>) -> (i64, i64) {
     let mut data = Rc::new(RefCell::new((*data.borrow()).clone()));
     if { let __f: Rc<dyn Fn(Rc<RefCell<Option<i64>>>, Rc<RefCell<Option<i64>>>) -> i64> = cmp.borrow().as_ref().unwrap().clone(); (__f)(Rc::new(RefCell::new(Some({ let __arg_value = (*data.borrow().as_ref().unwrap())[((*b.borrow().as_ref().unwrap())) as usize].clone(); __arg_value }))), Rc::new(RefCell::new(Some({ let __arg_value = (*data.borrow().as_ref().unwrap())[((*a.borrow().as_ref().unwrap())) as usize].clone(); __arg_value })))) } < 0 {
         { let mut guard = swaps.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
-        return ((*b.borrow().as_ref().unwrap()), (*a.borrow().as_ref().unwrap()));
+        return ({ let __arg_value = (*b.borrow().as_ref().unwrap()); __arg_value }, { let __arg_value = (*a.borrow().as_ref().unwrap()); __arg_value });
     }
-    ((*a.borrow().as_ref().unwrap()), (*b.borrow().as_ref().unwrap()))
+    ({ let __arg_value = (*a.borrow().as_ref().unwrap()); __arg_value }, { let __arg_value = (*b.borrow().as_ref().unwrap()); __arg_value })
 }
 
 pub fn __slices_order2_ordered___celsius(data: Rc<RefCell<Option<Vec<Celsius>>>>, a: Rc<RefCell<Option<i64>>>, b: Rc<RefCell<Option<i64>>>, swaps: Rc<RefCell<Option<i64>>>) -> (i64, i64) {
     let mut data = Rc::new(RefCell::new((*data.borrow()).clone()));
     if __cmp__less___celsius(Rc::new(RefCell::new(Some({ let __arg_value = (*data.borrow().as_ref().unwrap())[((*b.borrow().as_ref().unwrap())) as usize].clone(); __arg_value }))), Rc::new(RefCell::new(Some({ let __arg_value = (*data.borrow().as_ref().unwrap())[((*a.borrow().as_ref().unwrap())) as usize].clone(); __arg_value })))) {
         { let mut guard = swaps.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
-        return ((*b.borrow().as_ref().unwrap()), (*a.borrow().as_ref().unwrap()));
+        return ({ let __arg_value = (*b.borrow().as_ref().unwrap()); __arg_value }, { let __arg_value = (*a.borrow().as_ref().unwrap()); __arg_value });
     }
-    ((*a.borrow().as_ref().unwrap()), (*b.borrow().as_ref().unwrap()))
+    ({ let __arg_value = (*a.borrow().as_ref().unwrap()); __arg_value }, { let __arg_value = (*b.borrow().as_ref().unwrap()); __arg_value })
 }
 
 pub fn __slices_order2_ordered__int(data: Rc<RefCell<Option<Vec<i64>>>>, a: Rc<RefCell<Option<i64>>>, b: Rc<RefCell<Option<i64>>>, swaps: Rc<RefCell<Option<i64>>>) -> (i64, i64) {
     let mut data = Rc::new(RefCell::new((*data.borrow()).clone()));
     if __cmp__less__int(Rc::new(RefCell::new(Some({ let __arg_value = (*data.borrow().as_ref().unwrap())[((*b.borrow().as_ref().unwrap())) as usize].clone(); __arg_value }))), Rc::new(RefCell::new(Some({ let __arg_value = (*data.borrow().as_ref().unwrap())[((*a.borrow().as_ref().unwrap())) as usize].clone(); __arg_value })))) {
         { let mut guard = swaps.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
-        return ((*b.borrow().as_ref().unwrap()), (*a.borrow().as_ref().unwrap()));
+        return ({ let __arg_value = (*b.borrow().as_ref().unwrap()); __arg_value }, { let __arg_value = (*a.borrow().as_ref().unwrap()); __arg_value });
     }
-    ((*a.borrow().as_ref().unwrap()), (*b.borrow().as_ref().unwrap()))
+    ({ let __arg_value = (*a.borrow().as_ref().unwrap()); __arg_value }, { let __arg_value = (*b.borrow().as_ref().unwrap()); __arg_value })
 }
 
 pub fn __slices_order2_ordered__float64(data: Rc<RefCell<Option<Vec<f64>>>>, a: Rc<RefCell<Option<i64>>>, b: Rc<RefCell<Option<i64>>>, swaps: Rc<RefCell<Option<i64>>>) -> (i64, i64) {
     let mut data = Rc::new(RefCell::new((*data.borrow()).clone()));
     if __cmp__less__float64(Rc::new(RefCell::new(Some({ let __arg_value = (*data.borrow().as_ref().unwrap())[((*b.borrow().as_ref().unwrap())) as usize].clone(); __arg_value }))), Rc::new(RefCell::new(Some({ let __arg_value = (*data.borrow().as_ref().unwrap())[((*a.borrow().as_ref().unwrap())) as usize].clone(); __arg_value })))) {
         { let mut guard = swaps.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
-        return ((*b.borrow().as_ref().unwrap()), (*a.borrow().as_ref().unwrap()));
+        return ({ let __arg_value = (*b.borrow().as_ref().unwrap()); __arg_value }, { let __arg_value = (*a.borrow().as_ref().unwrap()); __arg_value });
     }
-    ((*a.borrow().as_ref().unwrap()), (*b.borrow().as_ref().unwrap()))
+    ({ let __arg_value = (*a.borrow().as_ref().unwrap()); __arg_value }, { let __arg_value = (*b.borrow().as_ref().unwrap()); __arg_value })
 }
 
 pub fn __slices_order2_ordered__string(data: Rc<RefCell<Option<Vec<String>>>>, a: Rc<RefCell<Option<i64>>>, b: Rc<RefCell<Option<i64>>>, swaps: Rc<RefCell<Option<i64>>>) -> (i64, i64) {
     let mut data = Rc::new(RefCell::new((*data.borrow()).clone()));
     if __cmp__less__string(Rc::new(RefCell::new(Some({ let __arg_value = (*data.borrow().as_ref().unwrap())[((*b.borrow().as_ref().unwrap())) as usize].clone(); __arg_value }))), Rc::new(RefCell::new(Some({ let __arg_value = (*data.borrow().as_ref().unwrap())[((*a.borrow().as_ref().unwrap())) as usize].clone(); __arg_value })))) {
         { let mut guard = swaps.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
-        return ((*b.borrow().as_ref().unwrap()), (*a.borrow().as_ref().unwrap()));
+        return ({ let __arg_value = (*b.borrow().as_ref().unwrap()); __arg_value }, { let __arg_value = (*a.borrow().as_ref().unwrap()); __arg_value });
     }
-    ((*a.borrow().as_ref().unwrap()), (*b.borrow().as_ref().unwrap()))
+    ({ let __arg_value = (*a.borrow().as_ref().unwrap()); __arg_value }, { let __arg_value = (*b.borrow().as_ref().unwrap()); __arg_value })
 }
 
 impl GoValueClone for Item {

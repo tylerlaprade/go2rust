@@ -4848,6 +4848,14 @@ run_xfail_test() {
     run_test "tests/multi_value_call_receiver_order"
 }
 
+@test "multiple_results_read_from_the_same_value" {
+    run_test "tests/multiple_results_read_from_the_same_value"
+}
+
+@test "multiple_results_read_from_the_same_value_goroutines" {
+    run_test "tests/multiple_results_read_from_the_same_value_goroutines"
+}
+
 @test "multiple_returns" {
     run_test "tests/multiple_returns"
 }

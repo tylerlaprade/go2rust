@@ -1501,7 +1501,7 @@ pub fn parse_stamp(s: Rc<RefCell<Option<String>>>) -> (Rc<RefCell<Option<Stamp>>
     if (*s.borrow().as_ref().unwrap()).clone() == "".to_string() {
         return (Rc::new(RefCell::new(Some(Stamp { sec: Rc::new(RefCell::new(Some(0))), nsec: Rc::new(RefCell::new(Some(0))) }))), Rc::new(RefCell::new(Some(Rc::<dyn StdError>::from(Box::<dyn StdError>::from("empty".to_string()))))));
     }
-    (Rc::new(RefCell::new(Some(Stamp { sec: Rc::new(RefCell::new(Some((*s.borrow().as_ref().unwrap()).len() as i64))), nsec: Rc::new(RefCell::new(Some(7 as i32))), ..Default::default() }))), Rc::new(RefCell::new(None)))
+    ({ let __arg_value = Rc::new(RefCell::new(Some(Stamp { sec: Rc::new(RefCell::new(Some((*s.borrow().as_ref().unwrap()).len() as i64))), nsec: Rc::new(RefCell::new(Some(7 as i32))), ..Default::default() }))); __arg_value }, Rc::new(RefCell::new(None)))
 }
 
 /// A case clause declares a variable of an outer one's name.
@@ -1511,7 +1511,7 @@ pub fn split(t: Rc<RefCell<Option<Stamp>>>, d: Rc<RefCell<Option<Duration_>>>) -
             return (0, sec);
         } else {
             let mut sec = Rc::new(RefCell::new(Some(sec as u64)));
-            return ((*sec.borrow().as_ref().unwrap()) >> 1, 0);
+            return ({ let __arg_value = (*sec.borrow().as_ref().unwrap()) >> 1; __arg_value }, 0);
         }
 }
 
@@ -1547,7 +1547,7 @@ pub fn open(name: Rc<RefCell<Option<String>>>) -> (usize, Rc<RefCell<Option<Rc<d
     if (*name.borrow().as_ref().unwrap()).clone() == "".to_string() {
         return (0, Rc::new(RefCell::new(Some(Rc::new(syscall::E_N_O_E_N_T) as Rc<dyn StdError>))));
     }
-    ((*Rc::new(RefCell::new(Some((*name.borrow().as_ref().unwrap()).len() as usize))).borrow().as_ref().unwrap()), Rc::new(RefCell::new(None)))
+    ({ let __arg_value = (*Rc::new(RefCell::new(Some((*name.borrow().as_ref().unwrap()).len() as usize))).borrow().as_ref().unwrap()); __arg_value }, Rc::new(RefCell::new(None)))
 }
 
 pub fn closefd(fd: Rc<RefCell<Option<usize>>>) {
@@ -1575,7 +1575,7 @@ pub fn load(name: Rc<RefCell<Option<String>>>) -> (i64, Rc<RefCell<Option<Rc<dyn
         closefd(Rc::new(RefCell::new(Some(fd_defer_captured))));
     }));
         {
-        let __return_value = ((*Rc::new(RefCell::new(Some(fd as i64))).borrow().as_ref().unwrap()) * 2, Rc::new(RefCell::new(None)));
+        let __return_value = ({ let __arg_value = (*Rc::new(RefCell::new(Some(fd as i64))).borrow().as_ref().unwrap()) * 2; __arg_value }, Rc::new(RefCell::new(None)));
         // Execute deferred functions
         while let Some(f) = __defer_stack.pop() {
             f();

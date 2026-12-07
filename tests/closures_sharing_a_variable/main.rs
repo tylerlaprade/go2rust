@@ -791,14 +791,14 @@ impl std::fmt::Display for handlers {
 
 pub fn counter() -> (Rc<RefCell<Option<Rc<dyn Fn() -> i64>>>>, Rc<RefCell<Option<Rc<dyn Fn() -> ()>>>>) {
     let mut c = Rc::new(RefCell::new(Some(0i64)));
-    let mut c_closure_clone = c.clone(); return (Rc::new(RefCell::new(Some({ let mut c_closure_clone_closure_clone = c_closure_clone.clone(); Rc::new(move || -> i64 {
+    let mut c_closure_clone = c.clone(); return ({ let __arg_value = Rc::new(RefCell::new(Some({ let mut c_closure_clone_closure_clone = c_closure_clone.clone(); Rc::new(move || -> i64 {
         let mut c_closure_clone_closure_clone = c_closure_clone_closure_clone.clone();
         { let mut guard = c_closure_clone_closure_clone.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
         return (*c_closure_clone_closure_clone.borrow().as_ref().unwrap());
-    }) as Rc<dyn Fn() -> i64> }))), Rc::new(RefCell::new(Some({ let mut c_closure_clone_closure_clone = c_closure_clone.clone(); Rc::new(move || {
+    }) as Rc<dyn Fn() -> i64> }))); __arg_value }, { let __arg_value = Rc::new(RefCell::new(Some({ let mut c_closure_clone_closure_clone = c_closure_clone.clone(); Rc::new(move || {
         let mut c_closure_clone_closure_clone = c_closure_clone_closure_clone.clone();
         { let new_val = 0; *c_closure_clone_closure_clone.borrow_mut() = Some(new_val); };
-    }) as Rc<dyn Fn() -> ()> }))));
+    }) as Rc<dyn Fn() -> ()> }))); __arg_value });
 }
 
 pub fn pair() -> (Rc<RefCell<Option<Rc<dyn Fn() -> ()>>>>, Rc<RefCell<Option<Rc<dyn Fn() -> i64>>>>) {

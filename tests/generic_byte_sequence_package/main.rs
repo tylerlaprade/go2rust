@@ -236,7 +236,7 @@ pub fn __seq__atoi__string(mut s: Rc<RefCell<Option<String>>>) -> (i64, Rc<RefCe
         { let new_val = (*x.borrow().as_ref().unwrap()) * 10 + (*Rc::new(RefCell::new(Some((({ let __s = &((*s.borrow().as_ref().unwrap()).clone()); __s.as_bytes()[(0) as usize] } - ('0' as u8))) as i64))).borrow().as_ref().unwrap()); *x.borrow_mut() = Some(new_val); };
         { let new_val = Rc::new(RefCell::new(Some({ let __s = &((*s.borrow().as_ref().unwrap()).clone()); let __low = (1) as usize; __s[__low..].to_string() }))); let __moved_val = { let mut __guard = new_val.borrow_mut(); __guard.take() }; *s.borrow_mut() = __moved_val; };
     }
-    return ((*x.borrow().as_ref().unwrap()), { let __owned = s.borrow().as_ref().unwrap().clone(); Rc::new(RefCell::new(Some(__owned))) });
+    return ({ let __arg_value = (*x.borrow().as_ref().unwrap()); __arg_value }, { let __owned = s.borrow().as_ref().unwrap().clone(); Rc::new(RefCell::new(Some(__owned))) });
 }
 
 pub fn __seq__atoi__slice_byte(mut s: Rc<RefCell<Option<Vec<u8>>>>) -> (i64, Rc<RefCell<Option<Vec<u8>>>>) {
@@ -246,5 +246,5 @@ pub fn __seq__atoi__slice_byte(mut s: Rc<RefCell<Option<Vec<u8>>>>) -> (i64, Rc<
         { let new_val = (*x.borrow().as_ref().unwrap()) * 10 + (*Rc::new(RefCell::new(Some((((*s.borrow().as_ref().unwrap())[(0) as usize].clone() - ('0' as u8))) as i64))).borrow().as_ref().unwrap()); *x.borrow_mut() = Some(new_val); };
         { let __slice_header = GoSliceHeader::go_slice_header(&(Rc::new(RefCell::new(Some({ let __seq_holder = s.clone(); let __seq_guard = __seq_holder.borrow(); let __source_cap = __seq_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0); let mut __seq = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); let __low = (1) as usize; let __high = __seq.len(); let __max = __source_cap; __seq.reslice3_zeroed(__low, __high, __max) }))))); *s.borrow_mut() = __slice_header; };
     }
-    return ((*x.borrow().as_ref().unwrap()), s.clone());
+    return ({ let __arg_value = (*x.borrow().as_ref().unwrap()); __arg_value }, s.clone());
 }

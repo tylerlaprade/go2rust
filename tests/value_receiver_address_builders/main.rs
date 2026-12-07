@@ -342,7 +342,7 @@ impl Point {
         let mut __self = self.__go_value_clone();
         let mut ptr = Arc::new(GoCell::new(Some(__self.clone())));
         { let __target = (*ptr.lock().unwrap().as_ref().unwrap()).x.clone(); let __rhs = (*dx.lock().unwrap().as_ref().unwrap()); let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
-        return (ptr.clone(), (*__self.x.lock().unwrap().as_ref().unwrap()));
+        return (ptr.clone(), { let __arg_value = (*__self.x.lock().unwrap().as_ref().unwrap()); __arg_value });
     }
 }
 

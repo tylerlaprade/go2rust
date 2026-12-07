@@ -245,7 +245,7 @@ pub fn __dep__size__string(v: Rc<RefCell<Option<String>>>) -> i64 {
 }
 
 pub fn __dep__pair__int__float64(a: Rc<RefCell<Option<i64>>>, b: Rc<RefCell<Option<f64>>>) -> (i64, f64) {
-    ((*a.borrow().as_ref().unwrap()), (*b.borrow().as_ref().unwrap()))
+    ({ let __arg_value = (*a.borrow().as_ref().unwrap()); __arg_value }, { let __arg_value = (*b.borrow().as_ref().unwrap()); __arg_value })
 }
 
 pub fn __dep__max__int(a: Rc<RefCell<Option<i64>>>, b: Rc<RefCell<Option<i64>>>) -> i64 {

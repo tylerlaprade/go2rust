@@ -1342,7 +1342,7 @@ pub fn r#move(w: Arc<GoCell<Option<World>>>, args: Arc<GoCell<Option<Vec<String>
     if !ok {
         return (
             Arc::new(GoCell::new(Some("".to_string()))),
-            Arc::new(GoCell::new(Some(go_error_wrap(format!("go {}: {}", format!("{}", { let __seq = { let __seq_holder = args.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }), format!("{}", match { let __err_handle = { let __err_source = ErrNoExit.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value } { Some(__wrapped) => format!("{}", __wrapped), None => "%!w(<nil>)".to_string() })), vec![{ let __err_handle = { let __err_source = ErrNoExit.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }]))))
+            { let __arg_value = Arc::new(GoCell::new(Some(go_error_wrap(format!("go {}: {}", format!("{}", { let __seq = { let __seq_holder = args.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }), format!("{}", match { let __err_handle = { let __err_source = ErrNoExit.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value } { Some(__wrapped) => format!("{}", __wrapped), None => "%!w(<nil>)".to_string() })), vec![{ let __err_handle = { let __err_source = ErrNoExit.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }])))); __arg_value }
         );
     }
     { let new_val = dest.lock().unwrap().as_ref().unwrap().clone(); *(*{ let __base = (*w.lock().unwrap().as_ref().unwrap()).player.clone(); __base }.lock().unwrap().as_ref().unwrap()).room.lock().unwrap() = Some(new_val); };
@@ -1351,12 +1351,12 @@ pub fn r#move(w: Arc<GoCell<Option<World>>>, args: Arc<GoCell<Option<Vec<String>
     if (*{ let __field = (*r.lock().unwrap().as_ref().unwrap()).dark.clone(); __field }.lock().unwrap().as_ref().unwrap()) {
         { let __target = (*{ let __base = (*w.lock().unwrap().as_ref().unwrap()).player.clone(); __base }.lock().unwrap().as_ref().unwrap()).health.clone(); let __rhs = 10; let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() - __rhs); };
         return (
-            Arc::new(GoCell::new(Some(format!("{}. It is dark. (health {})", format!("{}", (*{ let __field = (*r.lock().unwrap().as_ref().unwrap()).name.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", (*(*{ let __base = (*w.lock().unwrap().as_ref().unwrap()).player.clone(); __base }.lock().unwrap().as_ref().unwrap()).health.lock().unwrap().as_ref().unwrap())))))),
+            { let __arg_value = Arc::new(GoCell::new(Some(format!("{}. It is dark. (health {})", format!("{}", (*{ let __field = (*r.lock().unwrap().as_ref().unwrap()).name.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", (*(*{ let __base = (*w.lock().unwrap().as_ref().unwrap()).player.clone(); __base }.lock().unwrap().as_ref().unwrap()).health.lock().unwrap().as_ref().unwrap())))))); __arg_value },
             Arc::new(GoCell::new(None))
         );
     }
     return (
-        Arc::new(GoCell::new(Some(format!("{}. {}", format!("{}", (*{ let __field = (*r.lock().unwrap().as_ref().unwrap()).name.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", (*{ let __field = (*r.lock().unwrap().as_ref().unwrap()).desc.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()))))),
+        { let __arg_value = Arc::new(GoCell::new(Some(format!("{}. {}", format!("{}", (*{ let __field = (*r.lock().unwrap().as_ref().unwrap()).name.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", (*{ let __field = (*r.lock().unwrap().as_ref().unwrap()).desc.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()))))); __arg_value },
         Arc::new(GoCell::new(None))
     );
 }
@@ -1408,7 +1408,7 @@ pub fn take(w: Arc<GoCell<Option<World>>>, args: Arc<GoCell<Option<Vec<String>>>
     } }
     return (
         Arc::new(GoCell::new(Some("".to_string()))),
-        Arc::new(GoCell::new(Some(Arc::new(CommandError { cmd: Arc::new(GoCell::new(Some("take".to_string()))), reason: Arc::new(GoCell::new(Some(format!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new({ let __seq = { let __seq_holder = args.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = "no %q here".to_string(); go_sprintf(&__go_format, &__go_format_args, false) })))), ..Default::default() }) as Arc<dyn StdError + Send + Sync>)))
+        { let __arg_value = Arc::new(GoCell::new(Some(Arc::new(CommandError { cmd: Arc::new(GoCell::new(Some("take".to_string()))), reason: Arc::new(GoCell::new(Some(format!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new({ let __seq = { let __seq_holder = args.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = "no %q here".to_string(); go_sprintf(&__go_format, &__go_format_args, false) })))), ..Default::default() }) as Arc<dyn StdError + Send + Sync>))); __arg_value }
     );
 }
 
@@ -1424,7 +1424,7 @@ pub fn look(w: Arc<GoCell<Option<World>>>, _: Arc<GoCell<Option<Vec<String>>>>) 
         { let new_val = strings::join({ let __field = (*r.lock().unwrap().as_ref().unwrap()).items.clone(); __field }, Arc::new(GoCell::new(Some(", ".to_string())))); let __moved_val = { let mut __guard = new_val.lock().unwrap(); __guard.take() }; *items.lock().unwrap() = __moved_val; };
     }
     return (
-        Arc::new(GoCell::new(Some(format!("{}: exits {}, you see {}", format!("{}", (*{ let __field = (*r.lock().unwrap().as_ref().unwrap()).name.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", format_slice(&exits)), format!("{}", { let __v = (*items.lock().unwrap().as_ref().unwrap()).clone(); __v }))))),
+        { let __arg_value = Arc::new(GoCell::new(Some(format!("{}: exits {}, you see {}", format!("{}", (*{ let __field = (*r.lock().unwrap().as_ref().unwrap()).name.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", format_slice(&exits)), format!("{}", { let __v = (*items.lock().unwrap().as_ref().unwrap()).clone(); __v }))))); __arg_value },
         Arc::new(GoCell::new(None))
     );
 }
