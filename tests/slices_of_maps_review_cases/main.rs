@@ -1047,6 +1047,13 @@ fn go_display_value<T: Display>(__value: &T) -> String {
 #[derive(Debug, Clone, Default)]
 pub struct Tables(pub Rc<RefCell<Option<Vec<Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>>>>>);
 
+impl Display for Tables {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        let __maps = { let __guard = self.0.borrow(); __guard.as_ref().map(|__v| __v.to_vec()).unwrap_or_default() };
+        write!(f, "[{}]", __maps.iter().map(|__m| format_map(__m)).collect::<Vec<_>>().join(" "))
+    }
+}
+
 
 #[derive(Debug, Clone, Default)]
 pub struct row {

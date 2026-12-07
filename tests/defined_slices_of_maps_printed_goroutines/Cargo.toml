@@ -1,0 +1,11 @@
+[package]
+name = "defined_slices_of_maps_printed_goroutines"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "defined_slices_of_maps_printed_goroutines"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

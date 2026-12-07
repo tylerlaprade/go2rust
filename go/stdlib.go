@@ -4283,8 +4283,18 @@ func writeSliceOfMapsPrintArg(out *strings.Builder, arg ast.Expr, elemType types
 		WriteBorrowMethod(out, false)
 		out.WriteString(").as_ref().map(|__v| __v.to_vec()).unwrap_or_default()")
 	} else if formatSliceArgumentIsBareValue(arg) {
-		TranspileExpression(out, arg)
-		out.WriteString(".clone()")
+		if _, named := types.Unalias(typeInfo.GetType(arg)).(*types.Named); named {
+			// A defined slice of maps read out of a field, r.S, is the
+			// newtype's value: the maps are in its cell.
+			out.WriteString("{ let __named_value = ")
+			TranspileExpression(out, arg)
+			out.WriteString("; let __inner_guard = __named_value.0")
+			WriteBorrowMethod(out, false)
+			out.WriteString("; __inner_guard.as_ref().map(|__v| __v.to_vec()).unwrap_or_default() }")
+		} else {
+			TranspileExpression(out, arg)
+			out.WriteString(".clone()")
+		}
 	} else {
 		out.WriteString("(*(")
 		TranspileExpression(out, arg)

@@ -1386,6 +1386,13 @@ impl std::fmt::Display for Row {
 #[derive(Debug, Clone, Default)]
 pub struct Tables(pub Arc<GoCell<Option<Vec<Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<i64>>>>>>>>>>>);
 
+impl Display for Tables {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        let __maps = { let __guard = self.0.lock().unwrap(); __guard.as_ref().map(|__v| __v.to_vec()).unwrap_or_default() };
+        write!(f, "[{}]", __maps.iter().map(|__m| format_map(__m)).collect::<Vec<_>>().join(" "))
+    }
+}
+
 
 impl Row {
 }

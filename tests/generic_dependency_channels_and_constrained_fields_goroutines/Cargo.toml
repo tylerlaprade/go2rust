@@ -1,0 +1,27 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/example_com_genericdepchans_dep",
+    "vendor/go2rust_stdlib_stubs",
+    "vendor/math_bits",
+    "vendor/sort",
+]
+
+[package]
+name = "generic_dependency_channels_and_constrained_fields_goroutines"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "generic_dependency_channels_and_constrained_fields_goroutines"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+example_com_genericdepchans_dep = { path = "vendor/example_com_genericdepchans_dep" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
+math_bits = { path = "vendor/math_bits" }
+sort = { path = "vendor/sort" }

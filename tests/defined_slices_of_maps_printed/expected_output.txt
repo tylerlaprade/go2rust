@@ -1,0 +1,6 @@
+{q1 [map[a:10] map[a:1 b:2]]} [map[a:10] map[a:1 b:2]] 2
+{Name:q1 Rows:[map[a:10] map[a:1 b:2]]} [map[a:10] map[a:1 b:2]]
+[map[a:10] map[a:1 b:2] map[c:3]] 3
+{[map[a:10] map[a:1 b:2] map[c:3]]} [map[a:10] map[a:1 b:2] map[c:3]] map[c:3]
+{[map[on:true] map[]]} [map[on:true] map[]]
+{ []} true

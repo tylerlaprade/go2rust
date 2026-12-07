@@ -1,0 +1,11 @@
+[package]
+name = "defined_slices_of_maps_printed"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "defined_slices_of_maps_printed"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

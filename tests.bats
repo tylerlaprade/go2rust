@@ -2376,6 +2376,14 @@ run_xfail_test() {
     run_test "tests/defined_slice_literals_stored_in_elements_goroutines"
 }
 
+@test "defined_slices_of_maps_printed" {
+    run_test "tests/defined_slices_of_maps_printed"
+}
+
+@test "defined_slices_of_maps_printed_goroutines" {
+    run_test "tests/defined_slices_of_maps_printed_goroutines"
+}
+
 @test "defined_slices_print_sort_and_nest" {
     run_test "tests/defined_slices_print_sort_and_nest"
 }
@@ -3374,6 +3382,14 @@ run_xfail_test() {
 
 @test "generic_comparable_pointer_identity" {
     run_test "tests/generic_comparable_pointer_identity"
+}
+
+@test "generic_dependency_channels_and_constrained_fields" {
+    run_test "tests/generic_dependency_channels_and_constrained_fields"
+}
+
+@test "generic_dependency_channels_and_constrained_fields_goroutines" {
+    run_test "tests/generic_dependency_channels_and_constrained_fields_goroutines"
 }
 
 @test "generic_function_type_alias" {

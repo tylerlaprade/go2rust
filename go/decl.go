@@ -7918,6 +7918,23 @@ func TranspileTypeDecl(out *strings.Builder, typeSpec *ast.TypeSpec, genDecl *as
 				}
 				out.WriteString("    }\n")
 				out.WriteString("}\n")
+			} else if typeDefinitionIsSliceOfDisplayableMaps(typeSpec) {
+				// "type Table []map[string]int" prints each map as fmt
+				// prints a map, [map[a:10]], as a field of a struct too.
+				TrackImport("Display")
+				TrackImport("Formatter")
+				NeedFormatMap()
+
+				out.WriteString("\nimpl Display for ")
+				out.WriteString(rustTypeName)
+				out.WriteString(" {\n")
+				out.WriteString("    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {\n")
+				out.WriteString("        let __maps = { let __guard = self.0")
+				WriteBorrowMethod(out, false)
+				out.WriteString("; __guard.as_ref().map(|__v| __v.to_vec()).unwrap_or_default() };\n")
+				out.WriteString("        write!(f, \"[{}]\", __maps.iter().map(|__m| format_map(__m)).collect::<Vec<_>>().join(\" \"))\n")
+				out.WriteString("    }\n")
+				out.WriteString("}\n")
 			} else if typeDefinitionMapUnderlyingDisplayable(typeSpec) {
 				TrackImport("Display")
 				TrackImport("Formatter")
@@ -8466,6 +8483,37 @@ func writeHiddenScalarDisplayPrefix(out *strings.Builder, typeSpec *ast.TypeSpec
 	}
 	out.WriteString(";\n")
 	out.WriteString("        }\n")
+}
+
+// typeDefinitionIsSliceOfDisplayableMaps reports whether typeSpec is a
+// defined slice of unnamed maps whose keys and values print, "type Table
+// []map[string]int": its elements are the maps' cells, which format_map
+// prints.
+func typeDefinitionIsSliceOfDisplayableMaps(typeSpec *ast.TypeSpec) bool {
+	if typeSpec == nil || typeSpec.Name == nil {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	obj, ok := typeInfo.info.Defs[typeSpec.Name].(*types.TypeName)
+	if !ok {
+		return false
+	}
+	named, ok := types.Unalias(obj.Type()).(*types.Named)
+	if !ok {
+		return false
+	}
+	slice, ok := types.Unalias(named.Underlying()).(*types.Slice)
+	if !ok {
+		return false
+	}
+	mapType, ok := types.Unalias(slice.Elem()).(*types.Map)
+	if !ok {
+		return false
+	}
+	return mapKeyTypeDisplayable(mapType.Key()) && mapValueTypeDisplayable(mapType.Elem())
 }
 
 func typeDefinitionMapUnderlyingDisplayable(typeSpec *ast.TypeSpec) bool {
