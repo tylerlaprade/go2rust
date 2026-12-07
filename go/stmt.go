@@ -7397,7 +7397,29 @@ func writeEmptyInterfaceNamedReturnAssignment(out *strings.Builder, name *ast.Id
 	if resultTyp := typeInfo.GetType(resultType); resultTyp == nil || !isEmptyInterfaceType(resultTyp) {
 		return false
 	}
-	if rhsType := typeInfo.GetType(rhs); rhsType == nil || types.IsInterface(rhsType) {
+	rhsType := typeInfo.GetType(rhs)
+	if rhsType == nil {
+		return false
+	}
+	if isEmptyInterfaceType(rhsType) {
+		// return x, nil with x an interface{} stores x's value in the
+		// result's cell, as result = x does.
+		var handle strings.Builder
+		if !writeEmptyInterfaceHandleClone(&handle, rhs) {
+			return false
+		}
+		NeedAnyHandleCopy()
+		target := RustLocalIdent(name.Name)
+		out.WriteString("if let Some(__shared) = go_any_store(&")
+		out.WriteString(target)
+		out.WriteString(", ")
+		out.WriteString(handle.String())
+		out.WriteString(") { ")
+		out.WriteString(target)
+		out.WriteString(" = __shared; }")
+		return true
+	}
+	if types.IsInterface(rhsType) {
 		return false
 	}
 	out.WriteString("{ let new_val = ")

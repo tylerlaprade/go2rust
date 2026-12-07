@@ -4020,6 +4020,14 @@ run_xfail_test() {
     run_test "tests/interface_values_read_from_maps_are_copies_goroutines"
 }
 
+@test "interface_values_returned_into_named_results" {
+    run_test "tests/interface_values_returned_into_named_results"
+}
+
+@test "interface_values_returned_into_named_results_goroutines" {
+    run_test "tests/interface_values_returned_into_named_results_goroutines"
+}
+
 @test "interfaces_basic" {
     run_test "tests/interfaces_basic"
 }
