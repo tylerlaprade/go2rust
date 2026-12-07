@@ -20985,6 +20985,10 @@ func transpileFuncLitBox(out *strings.Builder, funcLit *ast.FuncLit, resultOverr
 	currentFunctionHasDefer = hasClosureDefer
 	defer func() { currentFunctionHasDefer = oldFunctionHasDefer }()
 	defer enterClosureBody()()
+	// A parameter named as a range variable of the enclosing loop, as in
+	// for _, u := range users { f(func(u User) string { ... }) }, is a
+	// variable of the literal's own, not the range variable.
+	defer shadowRangeLoopVars(funcLitParamNames(funcLit))()
 
 	// Find captured variables
 	captured := capturedVarsForFuncLit(funcLit)

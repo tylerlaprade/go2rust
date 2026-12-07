@@ -6668,6 +6668,14 @@ run_xfail_test() {
     run_test "tests/range_variable_in_interface_goroutines"
 }
 
+@test "range_variables_shadowed_by_closure_parameters" {
+    run_test "tests/range_variables_shadowed_by_closure_parameters"
+}
+
+@test "range_variables_shadowed_by_closure_parameters_goroutines" {
+    run_test "tests/range_variables_shadowed_by_closure_parameters_goroutines"
+}
+
 @test "range_vars_boxed_as_go_types" {
     run_test "tests/range_vars_boxed_as_go_types"
 }

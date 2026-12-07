@@ -3706,15 +3706,23 @@ func shadowRangeLoopVars(names []string) func() {
 	}
 }
 
+// funcLitParamNames lists the names of a func literal's parameters and
+// named results, which shadow the range variables of the loops around it
+// inside the literal.
 func funcLitParamNames(funcLit *ast.FuncLit) []string {
-	if funcLit == nil || funcLit.Type == nil || funcLit.Type.Params == nil {
+	if funcLit == nil || funcLit.Type == nil {
 		return nil
 	}
 	var names []string
-	for _, field := range funcLit.Type.Params.List {
-		for _, name := range field.Names {
-			if name != nil && name.Name != "_" {
-				names = append(names, name.Name)
+	for _, fields := range []*ast.FieldList{funcLit.Type.Params, funcLit.Type.Results} {
+		if fields == nil {
+			continue
+		}
+		for _, field := range fields.List {
+			for _, name := range field.Names {
+				if name != nil && name.Name != "_" {
+					names = append(names, name.Name)
+				}
 			}
 		}
 	}

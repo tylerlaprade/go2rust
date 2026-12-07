@@ -10801,7 +10801,16 @@ func writeNamedReturnDeclarations(out *strings.Builder, fnType *ast.FuncType) {
 				wrote = true
 				continue
 			}
-			out.WriteString(GoTypeToRust(result.Type))
+			resultRustType := GoTypeToRust(result.Type)
+			if name.Name != "_" && strings.HasPrefix(resultRustType, GetOuterWrapperType()+"<") {
+				// The named result is a cell, whatever a variable of the
+				// same name around a func literal is, such as the bare
+				// value of a range loop's variable it shadows.
+				if vt := GetVarTable(); vt != nil {
+					vt.Register(name.Name, &VarInfo{WrapLevel: WrapFull, RustType: resultRustType, Source: SourceLocal})
+				}
+			}
+			out.WriteString(resultRustType)
 			out.WriteString(" = ")
 
 			if t, ok := result.Type.(*ast.Ident); ok && t.Name == "error" {
