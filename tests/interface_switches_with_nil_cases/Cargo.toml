@@ -1,0 +1,11 @@
+[package]
+name = "interface_switches_with_nil_cases"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "interface_switches_with_nil_cases"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

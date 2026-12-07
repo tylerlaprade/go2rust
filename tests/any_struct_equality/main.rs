@@ -1390,7 +1390,7 @@ pub fn classify(v: Rc<RefCell<Option<Box<dyn Any>>>>) -> Rc<RefCell<Option<Strin
             return Rc::new(RefCell::new(Some("origin".to_string())));
         } else if { let __right_holder = Rc::new(RefCell::new(Some(Box::new(Pkg { n: Rc::new(RefCell::new(Some(1))), ..Default::default() }) as Box<dyn Any>))); go_any_eq(&_switch_val, &__right_holder) } {
             return Rc::new(RefCell::new(Some("first".to_string())));
-        } else if (*_switch_val.borrow()).is_none() {
+        } else if (*_switch_val.borrow()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()) {
             return Rc::new(RefCell::new(Some("nil".to_string())));
         }
     }

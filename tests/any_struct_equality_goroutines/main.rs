@@ -1918,7 +1918,7 @@ pub fn classify(v: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>) -> Arc<GoCel
             return Arc::new(GoCell::new(Some("origin".to_string())));
         } else if { let __right_holder = Arc::new(GoCell::new(Some(Box::new(Pkg { n: Arc::new(GoCell::new(Some(1))), ..Default::default() }) as Box<dyn Any + Send + Sync>))); go_any_eq(&_switch_val, &__right_holder) } {
             return Arc::new(GoCell::new(Some("first".to_string())));
-        } else if (*_switch_val.lock().unwrap()).is_none() {
+        } else if (*_switch_val.lock().unwrap()).as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>()) {
             return Arc::new(GoCell::new(Some("nil".to_string())));
         }
     }

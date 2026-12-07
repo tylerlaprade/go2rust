@@ -3900,6 +3900,14 @@ run_xfail_test() {
     run_test "tests/interface_slice_nil_element"
 }
 
+@test "interface_switches_with_nil_cases" {
+    run_test "tests/interface_switches_with_nil_cases"
+}
+
+@test "interface_switches_with_nil_cases_goroutines" {
+    run_test "tests/interface_switches_with_nil_cases_goroutines"
+}
+
 @test "interface_trait_renames_by_owner_dependency" {
     run_test "tests/interface_trait_renames_by_owner_dependency"
 }

@@ -1,0 +1,14 @@
+nil
+small int
+small int
+abc
+other x
+code 7
+other 7
+float
+yes
+other false
+[nil abc nil small int]
+abc nil nil
+nil
+no error

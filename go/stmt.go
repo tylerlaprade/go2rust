@@ -5141,10 +5141,14 @@ func writeSwitchInterfaceCaseComparison(out *strings.Builder, switchVal string, 
 
 func writeSwitchEmptyInterfaceCaseComparison(out *strings.Builder, switchVal string, caseExpr ast.Expr) {
 	if ident, ok := caseExpr.(*ast.Ident); ok && ident.Name == "nil" {
+		// The tag is nil when its cell is empty or holds GoNilAny, the
+		// nil a []any element or a ...any argument carries, as v == nil
+		// finds (writeEmptyInterfaceNilComparison).
+		NeedGoNilAny()
 		out.WriteString("(*")
 		out.WriteString(switchVal)
 		WriteBorrowMethod(out, false)
-		out.WriteString(").is_none()")
+		out.WriteString(").as_ref().map_or(true, |__any| (**__any).is::<GoNilAny>())")
 		return
 	}
 
