@@ -18402,6 +18402,11 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 												if !wroteGoPtrInitializer {
 													out.WriteString(`unimplemented!("GoPtr initializer requires compatible pointer value")`)
 												}
+											} else if inner := unwrapSamePointerConversion(rhs); isSliceElemPtrShortDecl && i == 0 && inner != rhs {
+												// q := (*T)(&s[i]) is q := &s[i].
+												out.WriteString("Some(")
+												TranspileExpression(out, inner)
+												out.WriteString(")")
 											} else if ident, ok := rhs.(*ast.Ident); ok && ident.Name == "nil" {
 												WriteWrappedNone(out)
 											} else if ident, ok := rhs.(*ast.Ident); ok && goSliceCellTemps[ident.Name] && writeWrappedCollectionCopyFromIdent(out, ident, nil) {

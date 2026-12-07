@@ -5963,13 +5963,44 @@ func isArrayElemPtrAssignmentValue(expr ast.Expr) (arrayElemPtrInfo, bool, bool)
 	return arrayElemPtrInfo{}, false, false
 }
 
+// unwrapSamePointerConversion is x for a conversion of x to its own pointer
+// type, (*Config)(&out[i]), as a type parameter's pointer constraint,
+// PT(&out[i]), is for an instance: the value is the same pointer.
+func unwrapSamePointerConversion(expr ast.Expr) ast.Expr {
+	call, ok := unwrapParens(expr).(*ast.CallExpr)
+	if !ok || len(call.Args) != 1 || call.Ellipsis.IsValid() {
+		return expr
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return expr
+	}
+	tv, ok := typeInfo.info.Types[call.Fun]
+	if !ok || !tv.IsType() {
+		return expr
+	}
+	target, ok := types.Unalias(tv.Type).Underlying().(*types.Pointer)
+	if !ok {
+		return expr
+	}
+	argType := typeInfo.GetType(call.Args[0])
+	if argType == nil {
+		return expr
+	}
+	source, ok := types.Unalias(argType).Underlying().(*types.Pointer)
+	if !ok || !types.Identical(target.Elem(), source.Elem()) {
+		return expr
+	}
+	return call.Args[0]
+}
+
 func sliceElemPtrAddressElemRustType(expr ast.Expr) (string, bool) {
 	_, elemRustType, ok := sliceElemPtrAddressElemType(expr)
 	return elemRustType, ok
 }
 
 func sliceElemPtrAddressElemType(expr ast.Expr) (types.Type, string, bool) {
-	unary, ok := unwrapParens(expr).(*ast.UnaryExpr)
+	unary, ok := unwrapParens(unwrapSamePointerConversion(expr)).(*ast.UnaryExpr)
 	if !ok || unary.Op != token.AND {
 		return nil, "", false
 	}

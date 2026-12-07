@@ -1,0 +1,11 @@
+[package]
+name = "slice_element_pointers_converted_to_their_type_goroutines"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "slice_element_pointers_converted_to_their_type_goroutines"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
