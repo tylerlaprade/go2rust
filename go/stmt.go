@@ -15143,14 +15143,21 @@ func writeDeferFuncLiteralArgumentCapture(out *strings.Builder, arg ast.Expr, ex
 			WriteWrapperSuffix(out)
 			return
 		}
+		// A range variable over strings is a reference to the element:
+		// the parameter gets its own copy of the value.
 		WriteWrapperPrefix(out)
-		TranspileExpression(out, arg)
+		if identShadowsRangeVar(ident) || !writeOwnedRangeValue(out, ident) {
+			TranspileExpression(out, arg)
+		}
 		WriteWrapperSuffix(out)
 		return
 	}
 
 	WriteWrapperPrefix(out)
-	if !writeOwnedExpressionValue(out, arg) {
+	if writeLenCapCallArgumentForExpectedType(out, arg, expectedType) {
+		// len and cap are usize, and an int parameter is i64, as in a
+		// call of the literal that is not deferred.
+	} else if !writeOwnedExpressionValue(out, arg) {
 		TranspileExpression(out, arg)
 	}
 	WriteWrapperSuffix(out)

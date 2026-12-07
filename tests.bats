@@ -2196,6 +2196,14 @@ run_xfail_test() {
     run_test "tests/deferred_calls_evaluate_their_receiver_goroutines"
 }
 
+@test "deferred_literal_arguments_of_len_and_range_values" {
+    run_test "tests/deferred_literal_arguments_of_len_and_range_values"
+}
+
+@test "deferred_literal_arguments_of_len_and_range_values_goroutines" {
+    run_test "tests/deferred_literal_arguments_of_len_and_range_values_goroutines"
+}
+
 @test "defined_any_slice_from_dependency" {
     run_test "tests/defined_any_slice_from_dependency"
 }

@@ -1,0 +1,11 @@
+[package]
+name = "deferred_literal_arguments_of_len_and_range_values"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "deferred_literal_arguments_of_len_and_range_values"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
