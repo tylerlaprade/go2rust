@@ -5878,6 +5878,9 @@ func TranspileFunction(out *strings.Builder, fn *ast.FuncDecl, fileSet *token.Fi
 			out.WriteString("\n")
 		}
 	}
+	if hasDefer && hasNamedReturns {
+		defer writeShadowedNamedResultAliases(out, fn.Type, fn.Body)()
+	}
 
 	recoverCatch := shouldWrapDeferPanicRecover(hasDefer)
 	bodyIndent := "    "
@@ -10854,6 +10857,109 @@ func hasNamedReturns(fnType *ast.FuncType) bool {
 	return len(namedReturnIdents(fnType)) > 0
 }
 
+// shadowedNamedResultAliases holds, for a function with deferred calls whose
+// body declares a variable with the name of one of its results, the alias
+// written for each such result, by its name.
+var shadowedNamedResultAliases = map[*ast.FuncType]map[string]*ast.Ident{}
+
+// writeShadowedNamedResultAliases writes an alias of each named result whose
+// name a variable declared in body shadows, as err in fn, err :=
+// eval(x) inside a case: return nil, err2 sets the result, not the variable
+// that shadows it, and the deferred calls read the result. A return names
+// the results through the aliases. It returns the function that forgets
+// them.
+func writeShadowedNamedResultAliases(out *strings.Builder, fnType *ast.FuncType, body *ast.BlockStmt) func() {
+	typeInfo := GetTypeInfo()
+	if fnType == nil || body == nil || typeInfo == nil || typeInfo.info == nil {
+		return func() {}
+	}
+	resultNames := map[string]bool{}
+	for _, name := range namedReturnIdents(fnType) {
+		if name.Name != "_" {
+			resultNames[name.Name] = true
+		}
+	}
+	if len(resultNames) == 0 {
+		return func() {}
+	}
+	shadowed := map[string]bool{}
+	ast.Inspect(body, func(node ast.Node) bool {
+		switch n := node.(type) {
+		case *ast.FuncLit:
+			// A literal's returns are its own.
+			return false
+		case *ast.Ident:
+			if resultNames[n.Name] && typeInfo.info.Defs[n] != nil {
+				shadowed[n.Name] = true
+			}
+		}
+		return true
+	})
+	if len(shadowed) == 0 {
+		return func() {}
+	}
+	aliases := map[string]*ast.Ident{}
+	for _, name := range namedReturnIdents(fnType) {
+		if !shadowed[name.Name] {
+			continue
+		}
+		// The alias is the result to the rest of the translation: it
+		// stands for the result's variable.
+		alias := &ast.Ident{NamePos: name.NamePos, Name: "__named_result_" + name.Name}
+		if obj := typeInfo.info.Defs[name]; obj != nil {
+			typeInfo.info.Uses[alias] = obj
+		}
+		aliases[name.Name] = alias
+		out.WriteString("    let mut ")
+		out.WriteString(RustLocalIdent(alias.Name))
+		out.WriteString(" = ")
+		out.WriteString(RustLocalIdent(name.Name))
+		out.WriteString(".clone();\n")
+		if info := lookupVarInfo(name.Name); info != nil {
+			if vt := GetVarTable(); vt != nil {
+				copied := *info
+				vt.Register(alias.Name, &copied)
+			}
+		}
+	}
+	shadowedNamedResultAliases[fnType] = aliases
+	return func() {
+		for _, alias := range aliases {
+			delete(typeInfo.info.Uses, alias)
+		}
+		delete(shadowedNamedResultAliases, fnType)
+	}
+}
+
+// namedResultsThroughAliases is fnType's named results, and fnType itself,
+// with each result that has an alias from writeShadowedNamedResultAliases
+// named by it.
+func namedResultsThroughAliases(fnType *ast.FuncType) ([]*ast.Ident, *ast.FuncType) {
+	aliases := shadowedNamedResultAliases[fnType]
+	if len(aliases) == 0 {
+		return namedReturnIdents(fnType), fnType
+	}
+	aliased := *fnType
+	results := *fnType.Results
+	results.List = make([]*ast.Field, len(fnType.Results.List))
+	var names []*ast.Ident
+	for i, field := range fnType.Results.List {
+		copied := *field
+		copied.Names = make([]*ast.Ident, len(field.Names))
+		for j, name := range field.Names {
+			if alias, ok := aliases[name.Name]; ok {
+				copied.Names[j] = alias
+			} else {
+				copied.Names[j] = name
+			}
+			names = append(names, copied.Names[j])
+		}
+		results.List[i] = &copied
+	}
+	aliased.Results = &results
+	return names, &aliased
+}
+
 func writeNamedReturnDeclarations(out *strings.Builder, fnType *ast.FuncType) {
 	if fnType == nil || fnType.Results == nil {
 		return
@@ -12307,6 +12413,9 @@ func transpileMethodImplWithVisibility(out *strings.Builder, fn *ast.FuncDecl, a
 		}
 		writeGoSliceParamHeaderCopies(out, fn, "        ")
 		writeNamedReturnDeclarations(out, fn.Type)
+		if hasDefer {
+			defer writeShadowedNamedResultAliases(out, fn.Type, fn.Body)()
+		}
 	}
 
 	restoreLocalSyntaxInfo := pushFunctionLocalSyntaxInfo()

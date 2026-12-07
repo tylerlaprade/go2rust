@@ -16047,7 +16047,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 
 	case *ast.ReturnStmt:
 		if currentFunctionHasDefer && len(s.Results) > 0 && hasNamedReturns(fnType) {
-			names := namedReturnIdents(fnType)
+			// A shadowed result is set and returned through its alias;
+			// the values are still read where the return is.
+			names, aliasedFnType := namedResultsThroughAliases(fnType)
 			blankTemps := make([]string, len(names))
 			out.WriteString("{\n")
 			if len(s.Results) == 1 && len(names) > 1 {
@@ -16075,7 +16077,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				out.WriteString("            f();\n")
 				out.WriteString("        }\n")
 				out.WriteString("        return ")
-				writeNamedReturnValuesWithBlankTemps(out, fnType, blankTemps)
+				writeNamedReturnValuesWithBlankTemps(out, aliasedFnType, blankTemps)
 				out.WriteString(";\n    }")
 				break
 			}
@@ -16118,7 +16120,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 			out.WriteString("            f();\n")
 			out.WriteString("        }\n")
 			out.WriteString("        return ")
-			writeNamedReturnValuesWithBlankTemps(out, fnType, blankTemps)
+			writeNamedReturnValuesWithBlankTemps(out, aliasedFnType, blankTemps)
 			out.WriteString(";\n    }")
 			break
 		}

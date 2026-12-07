@@ -21342,6 +21342,9 @@ func transpileFuncLitBox(out *strings.Builder, funcLit *ast.FuncLit, resultOverr
 	}
 	writeGoSliceParamHeaderCopiesFor(out, funcLit.Type, funcLit.Body, "        ")
 	writeNamedReturnDeclarations(out, funcLit.Type)
+	if hasClosureDefer {
+		defer writeShadowedNamedResultAliases(out, funcLit.Type, funcLit.Body)()
+	}
 	if funcLit.Body != nil {
 		restoreSliceElemPtrCandidates := setSliceElemPtrCandidates(funcLit.Body)
 		defer restoreSliceElemPtrCandidates()

@@ -5168,6 +5168,14 @@ run_xfail_test() {
     run_test "tests/named_pointer_defer_return"
 }
 
+@test "named_results_shadowed_before_deferred_returns" {
+    run_test "tests/named_results_shadowed_before_deferred_returns"
+}
+
+@test "named_results_shadowed_before_deferred_returns_goroutines" {
+    run_test "tests/named_results_shadowed_before_deferred_returns_goroutines"
+}
+
 @test "named_scalar_conversion_method_receiver" {
     run_test "tests/named_scalar_conversion_method_receiver"
 }
