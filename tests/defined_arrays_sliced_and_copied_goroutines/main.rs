@@ -593,6 +593,19 @@ impl Hash_ {
     }
 
     pub fn set_prefix(&self, p: Arc<GoCell<Option<String>>>) -> i64 {
+        if let Some(mut h) = go_take_receiver_handle::<Self>(self as *const Self as usize) {
+        return (*{
+            let _dst_start = 0;
+            let _dst_cell = { let __defined_array = h.clone(); let __defined_array_cell = __defined_array.lock().unwrap().as_ref().unwrap().0.clone(); __defined_array_cell };
+            let _dst_len = (8usize) - _dst_start;
+            let _src = (*p.lock().unwrap().as_ref().unwrap()).clone().as_bytes().to_vec();
+            let _n = std::cmp::min(_dst_len, _src.len());
+            for _i in 0.._n {
+                (*_dst_cell.lock().unwrap().as_mut().unwrap())[_dst_start + _i] = _src[_i].clone();
+            }
+            Arc::new(GoCell::new(Some(_n as i64)))
+        }.lock().unwrap().as_ref().unwrap());
+        } else {
         (*{
             let _dst_start = 0;
             let _dst_cell = self.0.clone();
@@ -604,6 +617,7 @@ impl Hash_ {
             }
             Arc::new(GoCell::new(Some(_n as i64)))
         }.lock().unwrap().as_ref().unwrap())
+        }
     }
 }
 
@@ -667,7 +681,7 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
         wg_defer_captured.done();
     }));;
         let mut r: Arc<GoCell<Option<Record>>> = Arc::new(GoCell::new(Some(Default::default())));;
-        { let __recv = (*r.lock().unwrap().as_ref().unwrap()).i_d.clone(); let __recv_ptr: *const Hash_ = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Hash_ }; let __result = unsafe { &*__recv_ptr }.set_prefix(Arc::new(GoCell::new(Some(w_thread.clone())))); __result };;
+        { let __recv = (*r.lock().unwrap().as_ref().unwrap()).i_d.clone(); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.set_prefix(Arc::new(GoCell::new(Some(w_thread.clone())))); __result };;
         let mut s = Arc::new(GoCell::new(Some({ let __array_cell = { let __defined_array = (*r.lock().unwrap().as_ref().unwrap()).i_d.clone(); let __defined_array_cell = __defined_array.lock().unwrap().as_ref().unwrap().0.clone(); __defined_array_cell }; GoSlice::from_array_arc_cell(&__array_cell, (4) as usize, 8, 8) })));;
         { let __idx = (0) as usize; let __rhs = (*Arc::new(GoCell::new(Some((({ let __tmp_x = 48i64; let __tmp_y = i_thread; __tmp_x + __tmp_y })) as u8))).lock().unwrap().as_ref().unwrap()).clone(); (*s.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };;
         let mut full = sum(Arc::new(GoCell::new(Some(w_thread.clone()))));;

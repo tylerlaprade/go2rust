@@ -7048,6 +7048,14 @@ run_xfail_test() {
     run_test "tests/receivers_assigned_from_call_results_goroutines"
 }
 
+@test "receivers_of_defined_slices_and_maps_returned" {
+    run_test "tests/receivers_of_defined_slices_and_maps_returned"
+}
+
+@test "receivers_of_defined_slices_and_maps_returned_goroutines" {
+    run_test "tests/receivers_of_defined_slices_and_maps_returned_goroutines"
+}
+
 @test "recover_named_type_assertion" {
     run_test "tests/recover_named_type_assertion"
 }

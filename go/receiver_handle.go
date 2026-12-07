@@ -111,7 +111,10 @@ func collectReceiverHandleMethods(files []*ast.File, typeInfo *TypeInfo) {
 }
 
 // receiverHandleStructPointer reports whether typ is a pointer to a named
-// struct type, whose pointer is a handle to the struct's cell.
+// struct type, whose pointer is a handle to the struct's cell, or to a named
+// slice, map, array or basic type, whose pointer is a handle to the cell of
+// its newtype: func (p *Path) Add(x int) *Path { *p = append(*p, x);
+// return p } hands out the caller's Path.
 func receiverHandleStructPointer(typ types.Type) bool {
 	ptr, ok := types.Unalias(typ).(*types.Pointer)
 	if !ok {
@@ -121,8 +124,11 @@ func receiverHandleStructPointer(typ types.Type) bool {
 	if !ok {
 		return false
 	}
-	_, ok = named.Underlying().(*types.Struct)
-	return ok
+	switch named.Underlying().(type) {
+	case *types.Struct, *types.Slice, *types.Map, *types.Array, *types.Basic:
+		return true
+	}
+	return false
 }
 
 // receiverHandleUses reports whether the receiver recv escapes or is
@@ -230,7 +236,27 @@ func receiverUseEscapes(ident *ast.Ident, stack []ast.Node, info *types.Info) (b
 		return false, fn.Origin()
 	case *ast.StarExpr:
 		return false, nil
+	case *ast.IndexExpr:
+		// a[i] through a pointer to an array reads or writes one element
+		// of it, as (*a)[i] does.
+		if unwrapParens(parent.X) == ast.Expr(ident) {
+			return false, nil
+		}
+		return true, nil
+	case *ast.RangeStmt:
+		// for i, v := range a over a pointer to an array reads its
+		// elements.
+		if unwrapParens(parent.X) == ast.Expr(ident) {
+			return false, nil
+		}
+		return true, nil
 	case *ast.CallExpr:
+		// len(a) and cap(a) of a pointer to an array are its length.
+		if fun, ok := unwrapParens(parent.Fun).(*ast.Ident); ok && (fun.Name == "len" || fun.Name == "cap") {
+			if _, builtin := info.Uses[fun].(*types.Builtin); builtin {
+				return false, nil
+			}
+		}
 		// unsafe.Pointer(s) takes the receiver's address, which is the
 		// address of self.
 		if tv, ok := info.Types[parent.Fun]; ok && tv.IsType() {

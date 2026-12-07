@@ -687,8 +687,13 @@ impl TaskQueue {
     }
 
     pub fn update(&self, task: Arc<GoCell<Option<Task>>>, priority: Arc<GoCell<Option<i64>>>) {
+        if let Some(mut q) = go_take_receiver_handle::<Self>(self as *const Self as usize) {
+        { let new_val = priority.lock().unwrap().as_ref().unwrap().clone(); *(*task.lock().unwrap().as_ref().unwrap()).priority.lock().unwrap() = Some(new_val); };
+        container_heap::fix(Arc::new(GoCell::new(Some(Box::new(TaskQueuePtr(q.clone())) as Box<dyn container_heap::r#mod::Interface + Send + Sync>))), Arc::new(GoCell::new(Some({ let __selector_holder = (*task.lock().unwrap().as_ref().unwrap()).index.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }))));
+        } else {
         { let new_val = priority.lock().unwrap().as_ref().unwrap().clone(); *(*task.lock().unwrap().as_ref().unwrap()).priority.lock().unwrap() = Some(new_val); };
         container_heap::fix(Arc::new(GoCell::new(Some(Box::new(TaskQueuePtr(Arc::new(GoCell::new(Some(self.clone()))))) as Box<dyn container_heap::r#mod::Interface + Send + Sync>))), Arc::new(GoCell::new(Some({ let __selector_holder = (*task.lock().unwrap().as_ref().unwrap()).index.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }))));
+        }
     }
 }
 
@@ -1027,7 +1032,7 @@ fn main() {
     container_heap::init(Arc::new(GoCell::new(Some(Box::new(TaskQueuePtr(q.clone().clone())) as Box<dyn container_heap::r#mod::Interface + Send + Sync>))));
     let mut review = Arc::new(GoCell::new(Some(Task { name: Arc::new(GoCell::new(Some("review".to_string()))), priority: Arc::new(GoCell::new(Some(1))), ..Default::default() })));
     container_heap::push(Arc::new(GoCell::new(Some(Box::new(TaskQueuePtr(q.clone().clone())) as Box<dyn container_heap::r#mod::Interface + Send + Sync>))), Arc::new(GoCell::new(Some(Box::new(review.clone()) as Box<dyn Any + Send + Sync>))));
-    { let __recv = q.clone(); let __recv_ptr: *const TaskQueue = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const TaskQueue }; let __result = unsafe { &*__recv_ptr }.update(review.clone(), Arc::new(GoCell::new(Some(5)))); __result };
+    { let __recv = q.clone(); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.update(review.clone(), Arc::new(GoCell::new(Some(5)))); __result };
     while { let __tmp_x = { let __recv = q.clone(); let __recv_ptr: *const TaskQueue = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const TaskQueue }; let __result = unsafe { &*__recv_ptr }.len(); __result }; let __tmp_y = 0; __tmp_x > __tmp_y } {
         let mut task = ({
         let val = container_heap::pop(Arc::new(GoCell::new(Some(Box::new(TaskQueuePtr(q.clone().clone())) as Box<dyn container_heap::r#mod::Interface + Send + Sync>)))).clone();

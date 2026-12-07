@@ -2051,7 +2051,11 @@ impl durationValue {
     }
 
     pub fn string(&self) -> Arc<GoCell<Option<String>>> {
+        if let Some(mut d) = go_take_receiver_handle::<Self>(self as *const Self as usize) {
+        return time::r#mod::Duration_::string(&{ let __recv_value = (*{ let __newtype_source = d.clone(); let __newtype_guard = __newtype_source.lock().unwrap(); match __newtype_guard.as_ref() { Some(__newtype_value) => Arc::new(GoCell::new(Some(time::r#mod::Duration_(__newtype_value.0.clone())))), None => Arc::new(GoCell::new(None::<time::r#mod::Duration_>)) } }.lock().unwrap().as_ref().unwrap()).clone(); __recv_value });
+        } else {
         time::r#mod::Duration_::string(&{ let __recv_value = (*Arc::new(GoCell::new(Some(time::r#mod::Duration_(self.0.clone())))).lock().unwrap().as_ref().unwrap()).clone(); __recv_value })
+        }
     }
 
     pub fn seconds(&self) -> f64 {
@@ -2093,14 +2097,14 @@ fn main() {
         Arc::new(GoCell::new(Some(time::r#mod::Duration_(Arc::new(GoCell::new(Some((3 as i64 * time::SECOND) as i64))))))),
         target.clone()
     );
-    println!("{} {}", format!("{}", (*{ let __recv = dv.clone(); let __recv_ptr: *const durationValue = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const durationValue }; let __result = unsafe { &*__recv_ptr }.string(); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", { let __v = (*target.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+    println!("{} {}", format!("{}", (*{ let __recv = dv.clone(); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.string(); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", { let __v = (*target.lock().unwrap().as_ref().unwrap()).clone(); __v }));
     {
         let mut err = { let __recv = dv.clone(); let __recv_ptr: *mut durationValue = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut durationValue }; let __result = unsafe { &mut *__recv_ptr }.set(Arc::new(GoCell::new(Some("250ms".to_string())))); __result };;
         if { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result } {
             println!("{} {}", format!("{}", "error:".to_string()), format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));;
         }
     }
-    println!("{} {} {}", format!("{}", (*{ let __recv = dv.clone(); let __recv_ptr: *const durationValue = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const durationValue }; let __result = unsafe { &*__recv_ptr }.string(); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", { let __text = match ({ let __recv = dv.clone(); let __recv_ptr: *const durationValue = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const durationValue }; let __result = unsafe { &*__recv_ptr }.get(); __result }).lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }), format!("{}", { let __v = (*target.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+    println!("{} {} {}", format!("{}", (*{ let __recv = dv.clone(); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.string(); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", { let __text = match ({ let __recv = dv.clone(); let __recv_ptr: *const durationValue = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const durationValue }; let __result = unsafe { &*__recv_ptr }.get(); __result }).lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }), format!("{}", { let __v = (*target.lock().unwrap().as_ref().unwrap()).clone(); __v }));
     println!("{} {}", format!("{}", { let __nil_result = (*{ let __recv = dv.clone(); let __recv_ptr: *mut durationValue = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut durationValue }; let __result = unsafe { &mut *__recv_ptr }.set(Arc::new(GoCell::new(Some("soon".to_string())))); __result }.lock().unwrap()).is_some(); __nil_result }), format!("{}", { let __v = (*target.lock().unwrap().as_ref().unwrap()).clone(); __v }));
     let mut local = Arc::new(GoCell::new(Some(durationValue(Arc::new(GoCell::new(Some(time::MINUTE as i64 as i64)))))));
     println!("{} {} {}", format!("{}", time::r#mod::Duration_(Arc::new(GoCell::new(Some({ let __named_value = (*{ let __v = (*local.lock().unwrap().as_ref().unwrap()).clone(); __v }.0.lock().unwrap().as_ref().unwrap()); __named_value } as i64))))), { let __text = go_float_string((durationValue::seconds(&{ let __recv_value = (*local.lock().unwrap().as_ref().unwrap()).clone(); __recv_value })) as f64, false); __text }, format!("{}", (*Arc::new(GoCell::new(Some({ let __named_value = (*{ let __v = (*local.lock().unwrap().as_ref().unwrap()).clone(); __v }.0.lock().unwrap().as_ref().unwrap()); __named_value } as i64))).lock().unwrap().as_ref().unwrap())));

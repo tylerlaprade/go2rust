@@ -816,6 +816,52 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
+thread_local! {
+    static __GO_RECEIVER_HANDLES: std::cell::RefCell<std::vec::Vec<(usize, Box<dyn std::any::Any>)>> = std::cell::RefCell::new(std::vec::Vec::new());
+}
+
+fn go_set_receiver_handle<H: Clone + 'static>(handle: &H, address: usize) {
+    __GO_RECEIVER_HANDLES.with(|__handles| {
+        let mut __handles = __handles.borrow_mut();
+        if __handles.len() >= 4096 {
+            __handles.remove(0);
+        }
+        __handles.push((address, Box::new(handle.clone())));
+    });
+}
+
+fn go_hint_receiver_mut<T: 'static>(handle: &std::rc::Rc<std::cell::RefCell<Option<T>>>) -> *mut T {
+    let __ptr = handle.borrow_mut().as_mut().unwrap() as *mut T;
+    go_set_receiver_handle(handle, __ptr as *const () as usize);
+    __ptr
+}
+
+fn go_hint_receiver<T: 'static>(handle: &std::rc::Rc<std::cell::RefCell<Option<T>>>) -> *const T {
+    let __ptr = handle.borrow().as_ref().unwrap() as *const T;
+    go_set_receiver_handle(handle, __ptr as *const () as usize);
+    __ptr
+}
+
+fn go_receiver_ptr_mut<T>(handle: &std::rc::Rc<std::cell::RefCell<Option<T>>>) -> *mut T {
+    handle.borrow_mut().as_mut().unwrap() as *mut T
+}
+
+fn go_receiver_ptr<T>(handle: &std::rc::Rc<std::cell::RefCell<Option<T>>>) -> *const T {
+    handle.borrow().as_ref().unwrap() as *const T
+}
+
+fn go_take_receiver_handle<T: 'static>(address: usize) -> Option<std::rc::Rc<std::cell::RefCell<Option<T>>>> {
+    __GO_RECEIVER_HANDLES.with(|__handles| {
+        let mut __handles = __handles.borrow_mut();
+        let __at = __handles.iter().rposition(|(__address, __handle)| *__address == address && __handle.is::<std::rc::Rc<std::cell::RefCell<Option<T>>>>())?;
+        // A hint is recorded just before its call's arguments run, so the
+        // hints after this one belong to calls among those arguments, which
+        // have all returned: any still here were never taken.
+        let __handle = __handles.drain(__at..).next()?;
+        __handle.1.downcast::<std::rc::Rc<std::cell::RefCell<Option<T>>>>().ok().map(|__handle| *__handle)
+    })
+}
+
 fn go_float_string(__value: f64, __single: bool) -> String {
     // The names are prefixed: this helper is at the crate root, where a Go
     // package variable of the same name would be a static it cannot shadow.
@@ -1150,11 +1196,19 @@ impl pageBits {
 
 impl pallocBits {
     pub fn mark(&self, i: Rc<RefCell<Option<u64>>>) {
+        if let Some(mut b) = go_take_receiver_handle::<Self>(self as *const Self as usize) {
+        { let __recv = { let __named_array_source = b.clone(); let __named_array_guard = __named_array_source.borrow(); match __named_array_guard.as_ref() { Some(__named_array_value) => Rc::new(RefCell::new(Some(pageBits(__named_array_value.0.clone())))), None => Rc::new(RefCell::new(None::<pageBits>)) } }; let __result = (*__recv.borrow_mut().as_mut().unwrap()).set(Rc::new(RefCell::new(Some({ let __arg_holder = i.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() })))); __result };
+        } else {
         { let __recv = Rc::new(RefCell::new(Some(pageBits(self.0.clone())))); let __result = (*__recv.borrow_mut().as_mut().unwrap()).set(Rc::new(RefCell::new(Some({ let __arg_holder = i.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() })))); __result };
+        }
     }
 
     pub fn has(&self, i: Rc<RefCell<Option<u64>>>) -> bool {
+        if let Some(mut b) = go_take_receiver_handle::<Self>(self as *const Self as usize) {
+        return { let __recv = { let __named_array_source = b.clone(); let __named_array_guard = __named_array_source.borrow(); match __named_array_guard.as_ref() { Some(__named_array_value) => Rc::new(RefCell::new(Some(pageBits(__named_array_value.0.clone())))), None => Rc::new(RefCell::new(None::<pageBits>)) } }; let __result = (*__recv.borrow().as_ref().unwrap()).get(Rc::new(RefCell::new(Some({ let __arg_holder = i.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() })))); __result } == 1 as u64;
+        } else {
         ({ let __recv = Rc::new(RefCell::new(Some(pageBits(self.0.clone())))); let __result = (*__recv.borrow().as_ref().unwrap()).get(Rc::new(RefCell::new(Some({ let __arg_holder = i.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() })))); __result } == 1 as u64)
+        }
     }
 }
 
@@ -1175,11 +1229,11 @@ fn main() {
     { let __map_key = "z".to_string(); let __map_value = Rc::new(RefCell::new(Some(3))); (*{ let __named_map = cm.borrow().as_ref().map(|__named| __named.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_map }.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     println!("{} {} {}", format!("{}", format_map(&{ let __named_map = m.borrow().as_ref().map(|__named| __named.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_map })), format!("{}", { let __named_map_holder = m.clone(); let __named_map_guard = __named_map_holder.borrow(); let __map_holder = __named_map_guard.as_ref().map(|__v| __v.0.clone()); std::mem::drop(__named_map_guard); __map_holder.as_ref().map(|__map_holder| { let __map_guard = __map_holder.borrow(); __map_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }).unwrap_or(0) }), format!("{}", { let __map_holder = { let __named_map = cm.borrow().as_ref().map(|__named| __named.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_map }.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&"y".to_string())).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
     let mut p: Rc<RefCell<Option<pallocBits>>> = Rc::new(RefCell::new(Some(pallocBits(Rc::new(RefCell::new(Some(std::array::from_fn(|_| 0))))))));
-    { let __recv = p.clone(); let __recv_ptr: *const pallocBits = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const pallocBits }; let __result = unsafe { &*__recv_ptr }.mark(Rc::new(RefCell::new(Some(3 as u64)))); __result };
-    { let __recv = p.clone(); let __recv_ptr: *const pallocBits = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const pallocBits }; let __result = unsafe { &*__recv_ptr }.mark(Rc::new(RefCell::new(Some(70 as u64)))); __result };
-    println!("{} {} {} {} {}", format!("{}", { let __recv = p.clone(); let __recv_ptr: *const pallocBits = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const pallocBits }; let __result = unsafe { &*__recv_ptr }.has(Rc::new(RefCell::new(Some(3 as u64)))); __result }), format!("{}", { let __recv = p.clone(); let __recv_ptr: *const pallocBits = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const pallocBits }; let __result = unsafe { &*__recv_ptr }.has(Rc::new(RefCell::new(Some(4 as u64)))); __result }), format!("{}", { let __recv = p.clone(); let __recv_ptr: *const pallocBits = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const pallocBits }; let __result = unsafe { &*__recv_ptr }.has(Rc::new(RefCell::new(Some(70 as u64)))); __result }), format!("{}", (*p.borrow().as_ref().unwrap())), format!("{}", { let __seq_holder = { let __named_array = (*p.borrow().as_ref().unwrap()).0.clone(); __named_array }; let __seq_index = (1) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }));
+    { let __recv = p.clone(); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.mark(Rc::new(RefCell::new(Some(3 as u64)))); __result };
+    { let __recv = p.clone(); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.mark(Rc::new(RefCell::new(Some(70 as u64)))); __result };
+    println!("{} {} {} {} {}", format!("{}", { let __recv = p.clone(); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.has(Rc::new(RefCell::new(Some(3 as u64)))); __result }), format!("{}", { let __recv = p.clone(); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.has(Rc::new(RefCell::new(Some(4 as u64)))); __result }), format!("{}", { let __recv = p.clone(); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.has(Rc::new(RefCell::new(Some(70 as u64)))); __result }), format!("{}", (*p.borrow().as_ref().unwrap())), format!("{}", { let __seq_holder = { let __named_array = (*p.borrow().as_ref().unwrap()).0.clone(); __named_array }; let __seq_index = (1) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }));
     let mut h = Rc::new(RefCell::new(Some(bitsHolder { bits: Rc::new(RefCell::new(Some(pallocBits(Rc::new(RefCell::new(Some(std::array::from_fn(|_| 0)))))))) })));
-    { let __recv = (*h.borrow().as_ref().unwrap()).bits.clone(); let __recv_ptr: *const pallocBits = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const pallocBits }; let __result = unsafe { &*__recv_ptr }.mark(Rc::new(RefCell::new(Some(1 as u64)))); __result };
+    { let __recv = (*h.borrow().as_ref().unwrap()).bits.clone(); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.mark(Rc::new(RefCell::new(Some(1 as u64)))); __result };
     println!("{} {}", format!("{}", { let __seq_holder = { let __named_array = (*(*h.borrow().as_ref().unwrap()).bits.borrow().as_ref().unwrap()).0.clone(); __named_array }; let __seq_index = (0) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }), format!("{}", (*(*h.borrow().as_ref().unwrap()).bits.borrow().as_ref().unwrap()).clone()));
     let mut q = Rc::new(RefCell::new(Some(pageBits(Rc::new(RefCell::new(Some({ let __array_holder = { let __named_array = (*p.borrow().as_ref().unwrap()).0.clone(); __named_array }; let __array_value = (*__array_holder.borrow().as_ref().unwrap()).clone(); __array_value })))))));
     { let __recv = q.clone(); let __recv_ptr: *mut pageBits = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut pageBits }; let __result = unsafe { &mut *__recv_ptr }.set(Rc::new(RefCell::new(Some(5 as u64)))); __result };
@@ -1196,7 +1250,7 @@ fn main() {
     let mut pp = p.clone();
     let mut qp = { let __named_array_source = pp.clone(); let __named_array_guard = __named_array_source.borrow(); match __named_array_guard.as_ref() { Some(__named_array_value) => Rc::new(RefCell::new(Some(pageBits(__named_array_value.0.clone())))), None => Rc::new(RefCell::new(None::<pageBits>)) } };
     { let __recv = qp.clone(); let __recv_ptr: *mut pageBits = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut pageBits }; let __result = unsafe { &mut *__recv_ptr }.set(Rc::new(RefCell::new(Some(9 as u64)))); __result };
-    println!("{}", format!("{}", { let __recv = p.clone(); let __recv_ptr: *const pallocBits = { let __recv_guard = __recv.borrow(); __recv_guard.as_ref().unwrap() as *const pallocBits }; let __result = unsafe { &*__recv_ptr }.has(Rc::new(RefCell::new(Some(9 as u64)))); __result }));
+    println!("{}", format!("{}", { let __recv = p.clone(); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.has(Rc::new(RefCell::new(Some(9 as u64)))); __result }));
 
         // Two conversions of one pointer, and a conversion back, are the same
         // pointer.
