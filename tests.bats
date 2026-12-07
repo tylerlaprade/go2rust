@@ -4324,6 +4324,14 @@ run_xfail_test() {
     run_test "tests/loop_and_switch_init_scopes"
 }
 
+@test "loop_variables_addressed_per_iteration" {
+    run_test "tests/loop_variables_addressed_per_iteration"
+}
+
+@test "loop_variables_addressed_per_iteration_goroutines" {
+    run_test "tests/loop_variables_addressed_per_iteration_goroutines"
+}
+
 @test "main_sibling_mutex_reservation" {
     run_test "tests/main_sibling_mutex_reservation"
 }

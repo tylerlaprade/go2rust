@@ -4827,6 +4827,74 @@ func pushForPost(post ast.Stmt) func() {
 	}
 }
 
+// forPostFreshVars holds, for a loop's post statement, the variables its
+// init declares whose address the body takes: Go 1.22 gives each iteration
+// a variable of its own, declared before the post statement runs and set to
+// the value of the iteration's, so a pointer taken in one iteration keeps
+// that iteration's variable.
+var forPostFreshVars = map[ast.Stmt][]*ast.Ident{}
+
+// forLoopAddressedInitVars lists the variables a for loop's init declares
+// whose address its body takes, &i, so each iteration has its own.
+func forLoopAddressedInitVars(s *ast.ForStmt) []*ast.Ident {
+	assign, ok := s.Init.(*ast.AssignStmt)
+	if !ok || assign.Tok != token.DEFINE || s.Post == nil || s.Body == nil {
+		return nil
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return nil
+	}
+	objs := map[types.Object]*ast.Ident{}
+	for _, lhs := range assign.Lhs {
+		if ident, ok := lhs.(*ast.Ident); ok && ident.Name != "_" {
+			if obj := typeInfo.GetObject(ident); obj != nil {
+				objs[obj] = ident
+			}
+		}
+	}
+	addressed := map[*ast.Ident]bool{}
+	ast.Inspect(s.Body, func(n ast.Node) bool {
+		unary, ok := n.(*ast.UnaryExpr)
+		if !ok || unary.Op != token.AND {
+			return true
+		}
+		if ident, ok := unwrapParens(unary.X).(*ast.Ident); ok {
+			if decl, ok := objs[typeInfo.GetObject(ident)]; ok {
+				addressed[decl] = true
+			}
+		}
+		return true
+	})
+	var out []*ast.Ident
+	for _, lhs := range assign.Lhs {
+		if ident, ok := lhs.(*ast.Ident); ok && addressed[ident] && !isVarBare(ident.Name) {
+			out = append(out, ident)
+		}
+	}
+	return out
+}
+
+// writeForPostStatement writes a loop's post statement, after giving each
+// variable forPostFreshVars lists a new cell holding its value, which the
+// post statement and the next iteration use.
+func writeForPostStatement(out *strings.Builder, post ast.Stmt, fnType *ast.FuncType, fileSet *token.FileSet) {
+	for _, ident := range forPostFreshVars[post] {
+		name := RustIdentForUse(ident)
+		out.WriteString("{ let __next_iteration = ")
+		WriteWrapperPrefix(out)
+		out.WriteString("(*")
+		out.WriteString(name)
+		WriteBorrowMethod(out, false)
+		out.WriteString(".as_ref().unwrap()).clone()")
+		WriteWrapperSuffix(out)
+		out.WriteString("; ")
+		out.WriteString(name)
+		out.WriteString(" = __next_iteration; } ")
+	}
+	TranspileStatementSimple(out, post, fnType, fileSet)
+}
+
 func currentForPost() ast.Stmt {
 	if len(forPostHasPostStack) == 0 || !forPostHasPostStack[len(forPostHasPostStack)-1] {
 		return nil
@@ -19338,6 +19406,10 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 		}
 		out.WriteString(" {\n")
 		popForPost := pushForPost(s.Post)
+		if fresh := forLoopAddressedInitVars(s); len(fresh) > 0 {
+			forPostFreshVars[s.Post] = fresh
+			defer delete(forPostFreshVars, s.Post)
+		}
 		breakTarget := ""
 		if gotoBody {
 			breakTarget = bodyLoopLabel
@@ -19388,7 +19460,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				}
 			}
 			out.WriteString("        ")
-			TranspileStatementSimple(out, s.Post, fnType, fileSet)
+			writeForPostStatement(out, s.Post, fnType, fileSet)
 			out.WriteString("\n")
 		}
 		popContinueTarget()
@@ -20966,13 +21038,13 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 			if s.Label != nil {
 				label := ToSnakeCase(s.Label.Name)
 				if postStmt, ok := labeledLoopPost[label]; ok {
-					TranspileStatementSimple(out, postStmt, fnType, fileSet)
+					writeForPostStatement(out, postStmt, fnType, fileSet)
 					out.WriteString("; ")
 				}
 				out.WriteString("continue '" + label)
 			} else {
 				if postStmt := currentForPost(); postStmt != nil {
-					TranspileStatementSimple(out, postStmt, fnType, fileSet)
+					writeForPostStatement(out, postStmt, fnType, fileSet)
 					out.WriteString("; ")
 				}
 				out.WriteString("continue")
