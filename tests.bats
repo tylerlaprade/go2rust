@@ -8144,6 +8144,14 @@ run_xfail_test() {
     run_test "tests/struct_function_slice_field"
 }
 
+@test "struct_grids_from_empty_array_literals" {
+    run_test "tests/struct_grids_from_empty_array_literals"
+}
+
+@test "struct_grids_from_empty_array_literals_goroutines" {
+    run_test "tests/struct_grids_from_empty_array_literals_goroutines"
+}
+
 @test "struct_literal_omitted_fields" {
     run_test "tests/struct_literal_omitted_fields"
 }

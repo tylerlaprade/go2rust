@@ -10740,6 +10740,25 @@ func structElementZeroNeedsType(elemType types.Type) bool {
 	return collectionElementZeroValue(elemType) == "Default::default()"
 }
 
+// arrayOfStructsZeroNeedsType reports whether elemType is an array, or an
+// array of arrays, of structs whose zero value structElementZeroNeedsType
+// says is written without its type.
+func arrayOfStructsZeroNeedsType(elemType types.Type) bool {
+	array, ok := types.Unalias(elemType).Underlying().(*types.Array)
+	if !ok {
+		return false
+	}
+	inner := array.Elem()
+	for {
+		nested, ok := types.Unalias(inner).Underlying().(*types.Array)
+		if !ok {
+			break
+		}
+		inner = nested.Elem()
+	}
+	return structElementZeroNeedsType(inner)
+}
+
 // collectionElementZeroValue writes the zero value of an element of type
 // elemType in an array or slice: a nil map's handle for an unnamed map type
 // (#318), and the type's zero value otherwise.
@@ -19262,6 +19281,14 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 						out.WriteString("<")
 						out.WriteString(goTypesCollectionElemTypeToRust(elemType))
 						out.WriteString(" as Default>::default()")
+					} else if elemType != nil && allElementsZero && arrayOfStructsZeroNeedsType(elemType) {
+						// [3][3]P{} names [P; 3] the same way: its rows
+						// are arrays of Default::default().
+						out.WriteString("{ let __zero: ")
+						out.WriteString(goTypesCollectionElemTypeToRust(elemType))
+						out.WriteString(" = ")
+						out.WriteString(collectionElementZeroValue(elemType))
+						out.WriteString("; __zero }")
 					} else if elemType != nil {
 						out.WriteString(collectionElementZeroValue(elemType))
 					} else {
