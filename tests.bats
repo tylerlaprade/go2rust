@@ -1324,6 +1324,14 @@ run_xfail_test() {
     run_test "tests/blank_package_variable_initializers"
 }
 
+@test "blank_parallel_assignments_of_nil_values" {
+    run_test "tests/blank_parallel_assignments_of_nil_values"
+}
+
+@test "blank_parallel_assignments_of_nil_values_goroutines" {
+    run_test "tests/blank_parallel_assignments_of_nil_values_goroutines"
+}
+
 @test "blank_range_over_any_slices" {
     run_test "tests/blank_range_over_any_slices"
 }

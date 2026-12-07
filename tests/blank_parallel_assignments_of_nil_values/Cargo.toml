@@ -1,0 +1,11 @@
+[package]
+name = "blank_parallel_assignments_of_nil_values"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "blank_parallel_assignments_of_nil_values"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

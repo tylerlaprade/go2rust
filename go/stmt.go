@@ -17585,7 +17585,17 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 						out.WriteString(indent)
 						out.WriteString("    ")
 						out.WriteString(fmt.Sprintf("let __tmp_%d = ", i))
-						if preparedMapTargets[i].indexExpr != nil {
+						if blank, ok := s.Lhs[i].(*ast.Ident); ok && blank.Name == "_" {
+							// "_, _ = q, err" uses err and reads nothing
+							// from it, as "_ = err" does: reading its
+							// value would stop the program when it is nil.
+							if blankAssignmentOnlyNamesAVariable(rhs) {
+								out.WriteString("&")
+								TranspileExpressionContext(out, rhs, LValue)
+							} else {
+								TranspileExpression(out, rhs)
+							}
+						} else if preparedMapTargets[i].indexExpr != nil {
 							writeParallelMapAssignmentTempValue(out, preparedMapTargets[i].indexExpr, rhs)
 						} else if parallelAssignTargetIsBareChannel(s.Lhs[i]) || parallelAssignTargetIsChannelField(s.Lhs[i]) {
 							// A bare channel variable, or a struct's channel
