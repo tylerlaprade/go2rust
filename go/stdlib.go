@@ -5716,12 +5716,7 @@ func writeSourceSortSlice(out *strings.Builder, call *ast.CallExpr, stable bool)
 	crate := "::" + ctx.PackageMapping["sort"] + "::"
 	intCell := goTypesWrappedRustType(rustIntType())
 	out.WriteString("{ let __sort_target = ")
-	// A value of a defined slice type, "type People []Person", is its
-	// newtype, which holds the slice's handle (#583).
-	if !writeNamedSliceInnerHandleClone(out, call.Args[0]) {
-		TranspileExpressionContext(out, call.Args[0], LValue)
-		out.WriteString(".clone()")
-	}
+	writeSortSliceTarget(out, call.Args[0])
 	out.WriteString("; let __sort_less = ")
 	if !writeFunctionValueHandle(out, call.Args[1]) {
 		TranspileExpression(out, call.Args[1])
@@ -5771,10 +5766,7 @@ func transpileSortSliceIsSorted(out *strings.Builder, call *ast.CallExpr) {
 	}
 	WriteWrapperPrefix(out)
 	out.WriteString("{ let __sort_target = ")
-	if !writeNamedSliceInnerHandleClone(out, call.Args[0]) {
-		TranspileExpressionContext(out, call.Args[0], LValue)
-		out.WriteString(".clone()")
-	}
+	writeSortSliceTarget(out, call.Args[0])
 	out.WriteString("; let __sort_less = ")
 	if !writeFunctionValueHandle(out, call.Args[1]) {
 		TranspileExpression(out, call.Args[1])
@@ -5799,12 +5791,7 @@ func transpileSortSlice(out *strings.Builder, call *ast.CallExpr) {
 		return
 	}
 	out.WriteString("{ let __sort_target = ")
-	// A value of a defined slice type, "type People []Person", is its
-	// newtype, which holds the slice's handle (#583).
-	if !writeNamedSliceInnerHandleClone(out, call.Args[0]) {
-		TranspileExpressionContext(out, call.Args[0], LValue)
-		out.WriteString(".clone()")
-	}
+	writeSortSliceTarget(out, call.Args[0])
 	out.WriteString("; let __sort_less = ")
 	if !writeFunctionValueHandle(out, call.Args[1]) {
 		TranspileExpression(out, call.Args[1])
@@ -5910,6 +5897,27 @@ func writeSortInterfaceMethodArgs(out *strings.Builder, args []string) {
 		}
 		writeSortIndexArg(out, arg)
 	}
+}
+
+// writeSortSliceTarget writes the cell sort.Slice, sort.SliceStable and
+// sort.SliceIsSorted sort through. A value of a defined slice type, "type
+// People []Person", is its newtype, which holds the slice's handle (#583).
+// A range variable over a [][]T holds the element's header bare; the sort
+// goes through a cell of its own holding a copy of the header, which
+// shares the element's backing, so the swaps reach groups[i] as Go's do.
+func writeSortSliceTarget(out *strings.Builder, expr ast.Expr) {
+	if writeNamedSliceInnerHandleClone(out, expr) {
+		return
+	}
+	if ident, ok := bareSliceRangeValue(expr); ok {
+		WriteWrapperPrefix(out)
+		out.WriteString(rustIdentForUseWithCapture(ident))
+		out.WriteString(".clone()")
+		WriteWrapperSuffix(out)
+		return
+	}
+	TranspileExpressionContext(out, expr, LValue)
+	out.WriteString(".clone()")
 }
 
 func writeSortIndexArg(out *strings.Builder, value string) {
@@ -9134,7 +9142,15 @@ func transpileCopy(out *strings.Builder, call *ast.CallExpr) {
 			indent, innerIndent := startCopyBlock(out)
 			out.WriteString(innerIndent)
 			out.WriteString("let mut _dst = ")
-			TranspileExpression(out, call.Args[0])
+			if ident, ok := bareSliceRangeValue(call.Args[0]); ok {
+				// row in "for _, row := range grid" refers to the
+				// element's header; a copy of the header shares its
+				// elements, so the writes reach grid's row.
+				out.WriteString(rustIdentForUseWithCapture(ident))
+				out.WriteString(".clone()")
+			} else {
+				TranspileExpression(out, call.Args[0])
+			}
 			out.WriteString(";\n")
 			out.WriteString(innerIndent)
 			out.WriteString("let _src = ")

@@ -7344,6 +7344,14 @@ run_xfail_test() {
     run_test "tests/slice_reslice_within_capacity"
 }
 
+@test "slice_rows_sorted_through_range_values" {
+    run_test "tests/slice_rows_sorted_through_range_values"
+}
+
+@test "slice_rows_sorted_through_range_values_goroutines" {
+    run_test "tests/slice_rows_sorted_through_range_values_goroutines"
+}
+
 @test "slice_shared_with_package_variable_or_element" {
     run_test "tests/slice_shared_with_package_variable_or_element"
 }
