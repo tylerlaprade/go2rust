@@ -11728,7 +11728,7 @@ func writeLocalInterfaceAnyBox(out *strings.Builder, expr ast.Expr) bool {
 	if !ok || iface.NumMethods() == 0 {
 		return false
 	}
-	candidates := localInterfaceAssertionCandidates(iface, typ)
+	candidates := localInterfaceAnyBoxCandidates(iface, typ)
 	traitObject := rustLocalInterfaceTraitObject(ifaceName)
 	if isBareLocalInterfaceValue(expr) {
 		out.WriteString("{ let __iface_value: " + traitObject + " = ")
@@ -11765,6 +11765,47 @@ func writeLocalInterfaceAnyBox(out *strings.Builder, expr ast.Expr) bool {
 	out.WriteString(rustAnyTraitObject())
 	out.WriteString(" } } } }")
 	return true
+}
+
+// localInterfaceAnyBoxCandidates is the types a value of the interface typ
+// can hold, as localInterfaceAssertionCandidates finds them, with the
+// pointer of each of this package's types that has value methods: the
+// interface holds a *T as T's pointer wrapper too.
+func localInterfaceAnyBoxCandidates(iface *types.Interface, typ types.Type) []localInterfaceAssertionCandidate {
+	candidates := localInterfaceAssertionCandidates(iface, typ)
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.pkg == nil {
+		return candidates
+	}
+	seen := make(map[string]bool, len(candidates))
+	for _, candidate := range candidates {
+		seen[candidate.rustType] = true
+	}
+	var pointers []localInterfaceAssertionCandidate
+	for _, candidate := range candidates {
+		named, ok := types.Unalias(candidate.typ).(*types.Named)
+		if !ok || candidate.external || named.Obj() == nil || named.Obj().Pkg() != typeInfo.pkg {
+			continue
+		}
+		if named.TypeParams().Len() > 0 || named.TypeArgs().Len() > 0 {
+			continue
+		}
+		if _, isFunc := named.Underlying().(*types.Signature); isFunc {
+			// A defined func type gets no pointer wrapper.
+			continue
+		}
+		pointer := types.NewPointer(named)
+		if !types.Implements(pointer, iface) {
+			continue
+		}
+		rustType := localInterfaceAssertionCandidateRustType(named, pointer, typ)
+		if rustType == "" || rustType == candidate.rustType || seen[rustType] {
+			continue
+		}
+		seen[rustType] = true
+		pointers = append(pointers, localInterfaceAssertionCandidate{rustType: rustType, typ: pointer})
+	}
+	return append(candidates, pointers...)
 }
 
 // localInterfaceAnyBoxValue is the value an interface{} holds for a value of

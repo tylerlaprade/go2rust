@@ -18,6 +18,16 @@ macro_rules! print {
         std::io::Write::flush(&mut std::io::stdout()).ok();
     }};
 }
+
+// Go expands a pointer to a struct only when the pointer is the value being
+// printed. Inside a struct or a slice it prints the address. That is also
+// what keeps a value that points back to itself from printing forever.
+fn go_format_any_pointer(nested: bool, address: *const (), is_nil: impl FnOnce() -> bool, expand: impl FnOnce() -> String) -> String {
+    if !nested {
+        return expand();
+    }
+    if is_nil() { "<nil>".to_string() } else { format!("{:p}", address) }
+}
 fn format_slice<T, C>(slice: &Arc<GoCell<Option<C>>>) -> String
 where
     C: AsRef<[T]> + Clone,
@@ -61,6 +71,10 @@ where
 }
 
 fn format_any(value: &(dyn Any + Send + Sync)) -> String {
+    format_any_at(value, false)
+}
+
+fn format_any_at(value: &(dyn Any + Send + Sync), nested: bool) -> String {
     if let Some(v) = value.downcast_ref::<i32>() {
         v.to_string()
     } else if let Some(v) = value.downcast_ref::<i64>() {
@@ -97,10 +111,14 @@ fn format_any(value: &(dyn Any + Send + Sync)) -> String {
         format_slice(v)
     } else if let Some(v) = value.downcast_ref::<Circle>() {
         format!("{}", v)
+    } else if let Some(v) = value.downcast_ref::<CirclePtr>() {
+        match { let __pointee = (*v.0.lock().unwrap()).clone(); __pointee } { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() }
     } else if let Some(v) = value.downcast_ref::<GoNilAny>() {
         "<nil>".to_string()
     } else if let Some(v) = value.downcast_ref::<Rect>() {
         if go_format_plus_active() { format!("{:#}", v) } else { format!("{}", v) }
+    } else if let Some(v) = value.downcast_ref::<RectPtr>() {
+        { let v = &v.0; go_format_any_pointer(nested, Arc::as_ptr(v) as *const (), || v.try_lock().map(|__guard| __guard.is_none()).unwrap_or(false), || match { let __pointee = (*v.lock().unwrap()).clone(); __pointee } { Some(__pointee) => format!("&{}", __pointee), None => "<nil>".to_string() }) }
     } else {
         panic!("go2rust: cannot print this value held in an interface: its type has no formatting case yet")
     }
@@ -300,8 +318,10 @@ fn __go_type_name(val: &dyn Any) -> &'static str {
     if val.is::<Arc<GoCell<Option<Vec<String>>>>>() { return "[]string" }
     if val.is::<Arc<GoCell<Option<Vec<i64>>>>>() { return "[]int" }
     if val.is::<Circle>() { return "main.Circle" }
+    if val.is::<CirclePtr>() { return "*main.Circle" }
     if val.is::<GoNilAny>() { return "<nil>" }
     if val.is::<Rect>() { return "main.Rect" }
+    if val.is::<RectPtr>() { return "*main.Rect" }
     std::any::type_name_of_val(val)
 }
 
@@ -443,6 +463,7 @@ fn go_error_value_eq(e: &Arc<dyn StdError + Send + Sync>, target: &Arc<dyn StdEr
 fn go_format_is_text(__value: &(dyn Any + Send + Sync)) -> bool {
     false
         || __value.is::<Circle>()
+        || __value.is::<CirclePtr>()
 }
 
 // The basic value a newtype such as "type Level int" holds, boxed.
@@ -454,6 +475,9 @@ fn go_format_named_basic_value(__value: &(dyn Any + Send + Sync)) -> Option<Box<
 fn go_format_fields_value(__value: &(dyn Any + Send + Sync)) -> Option<String> {
     if let Some(__v) = __value.downcast_ref::<Rect>() {
         return Some(format!("{:#}", __v));
+    }
+    if let Some(v) = __value.downcast_ref::<RectPtr>() {
+        return Some({ let v = &v.0; match { let __pointee = (*v.lock().unwrap()).clone(); __pointee } { Some(__pointee) => format!("&{:#}", __pointee), None => "<nil>".to_string() } });
     }
     None
 }

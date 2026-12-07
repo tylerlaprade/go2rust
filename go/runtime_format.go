@@ -596,7 +596,7 @@ func generateGoSprintf(out *strings.Builder, spread bool, argIndex bool, anyForm
 		if arm.namedBasic {
 			namedBasicTypes = append(namedBasicTypes, rustType)
 		}
-		if arm.fields {
+		if arm.fields || arm.fieldsExpr != "" {
 			fieldTypes = append(fieldTypes, rustType)
 		}
 		if arm.elements {
@@ -632,11 +632,15 @@ fn go_format_named_basic_value(__value: &` + anyValue + `) -> Option<` + anyBox 
 	}
 	out.WriteString("\n    None\n}\n")
 	// %+v of a struct is its Display asked for the alternate form, which
-	// writes the field names.
+	// writes the field names; of a pointer to one, & and that.
 	out.WriteString(`
 // value as %+v prints it, when it is a struct.
 fn go_format_fields_value(__value: &` + anyValue + `) -> Option<String> {`)
 	for _, rustType := range fieldTypes {
+		if fieldsExpr := anyFormatArms[rustType].fieldsExpr; fieldsExpr != "" {
+			out.WriteString("\n    if let Some(v) = __value.downcast_ref::<" + rustType + ">() {\n        return Some(" + fieldsExpr + ");\n    }")
+			continue
+		}
 		out.WriteString("\n    if let Some(__v) = __value.downcast_ref::<" + rustType + ">() {\n        return Some(format!(\"{:#}\", __v));\n    }")
 	}
 	out.WriteString("\n    None\n}\n")

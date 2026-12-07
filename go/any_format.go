@@ -88,7 +88,10 @@ func anyFormatArmForType(typ types.Type) (anyFormatArm, bool) {
 			writeFormatAnyPointer(&expr)
 			writeCopiedPointeeMatch(&expr, "v", `format!("&{}", __pointee)`)
 			expr.WriteString(")")
-			return anyFormatArm{expr: expr.String(), needsFormatPointer: true}, true
+			// %+v of the pointer is & and the struct with its field names.
+			var fields strings.Builder
+			writeCopiedPointeeMatch(&fields, "v", `format!("&{:#}", __pointee)`)
+			return anyFormatArm{expr: expr.String(), needsFormatPointer: true, fieldsExpr: fields.String()}, true
 		}
 	case *types.Slice:
 		if anyFormatElemImplementsDisplay(t.Elem()) {

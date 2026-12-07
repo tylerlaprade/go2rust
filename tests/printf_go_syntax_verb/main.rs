@@ -1623,6 +1623,9 @@ fn go_format_named_basic_value(__value: &(dyn Any + Send + Sync)) -> Option<Box<
 
 // value as %+v prints it, when it is a struct.
 fn go_format_fields_value(__value: &(dyn Any + Send + Sync)) -> Option<String> {
+    if let Some(v) = __value.downcast_ref::<Arc<GoCell<Option<Square>>>>() {
+        return Some(match { let __pointee = (*v.lock().unwrap()).clone(); __pointee } { Some(__pointee) => format!("&{:#}", __pointee), None => "<nil>".to_string() });
+    }
     if let Some(__v) = __value.downcast_ref::<Point>() {
         return Some(format!("{:#}", __v));
     }

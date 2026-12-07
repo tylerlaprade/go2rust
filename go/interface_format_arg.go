@@ -67,9 +67,9 @@ func writeLocalInterfaceDynamicValueBox(out *strings.Builder, arg ast.Expr) bool
 }
 
 // registerLocalInterfaceImplementerFormatCases gives format_any and %T a
-// case for each type of the package that implements iface. A type whose
-// methods have pointer receivers is held in the interface as its Ptr
-// wrapper, which prints through its Display as the pointer does.
+// case for each type of the package that implements iface. A *T is held in
+// the interface as T's Ptr wrapper, whether T's methods have pointer
+// receivers or value ones.
 func registerLocalInterfaceImplementerFormatCases(iface *types.Interface) {
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || typeInfo.pkg == nil || typeInfo.pkg.Scope() == nil {
@@ -88,10 +88,19 @@ func registerLocalInterfaceImplementerFormatCases(iface *types.Interface) {
 		if _, isInterface := named.Underlying().(*types.Interface); isInterface {
 			continue
 		}
-		if types.Implements(named, iface) {
-			RegisterAnyCloneType(named)
+		if sourceMappedDeclIsPruned(obj) {
+			// Dead code elimination left the type out of the crate.
 			continue
 		}
+		if types.Implements(named, iface) {
+			RegisterAnyCloneType(named)
+			if _, isFunc := named.Underlying().(*types.Signature); isFunc {
+				// A defined func type gets no pointer wrapper.
+				continue
+			}
+		}
+		// A *T is in the interface as T's pointer wrapper, whether its
+		// methods have value receivers or pointer ones.
 		pointer := types.NewPointer(named)
 		if !types.Implements(pointer, iface) {
 			continue
@@ -120,10 +129,20 @@ func registerAnyFormatArm(rustType string, arm anyFormatArm) {
 // localInterfacePointerFormatArm is the format_any case of a pointer held in
 // one of the program's interfaces. A pointer whose type has a String or
 // Error method prints through it, so the case formats the pointee, whose
-// Display calls the method; a nil pointer prints as <nil>. Any other
-// pointer prints through the wrapper's Display, as the pointer does.
+// Display calls the method; a nil pointer prints as <nil>. A pointer to a
+// struct prints as the handle's case does, & and the struct when it is the
+// value printed and its address inside another; the wrapper holds the
+// handle. Any other pointer prints through the wrapper's Display, as the
+// pointer does.
 func localInterfacePointerFormatArm(pointer types.Type) anyFormatArm {
 	if !typeHasGoStringMethod(pointer) && !isConcreteGoErrorValue(pointer) {
+		if arm, ok := anyFormatArmForType(pointer); ok && arm.needsFormatPointer {
+			arm.expr = "{ let v = &v.0; " + arm.expr + " }"
+			if arm.fieldsExpr != "" {
+				arm.fieldsExpr = "{ let v = &v.0; " + arm.fieldsExpr + " }"
+			}
+			return arm
+		}
 		return anyFormatArm{expr: `format!("{}", v)`}
 	}
 	var expr strings.Builder
