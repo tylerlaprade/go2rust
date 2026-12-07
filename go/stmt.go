@@ -14064,13 +14064,13 @@ func mergeMutexGuardsAfterIf(before, thenGuards, elseGuards map[string]string) m
 // goStmtCapturedNameIsEmptyInterface reports whether name, a variable a go
 // statement captures, has an empty interface type, as goFunc's arg does in
 // "go arg.(func())()".
-func goStmtCapturedNameIsEmptyInterface(call *ast.CallExpr, name string) bool {
+func goStmtCapturedNameIsEmptyInterface(node ast.Node, name string) bool {
 	typeInfo := GetTypeInfo()
-	if typeInfo == nil || typeInfo.info == nil || call == nil {
+	if typeInfo == nil || typeInfo.info == nil || node == nil {
 		return false
 	}
 	found := false
-	ast.Inspect(call, func(n ast.Node) bool {
+	ast.Inspect(node, func(n ast.Node) bool {
 		if found {
 			return false
 		}

@@ -1704,6 +1704,14 @@ run_xfail_test() {
     run_test "tests/closures_basic"
 }
 
+@test "closures_capturing_any_range_values" {
+    run_test "tests/closures_capturing_any_range_values"
+}
+
+@test "closures_capturing_any_range_values_goroutines" {
+    run_test "tests/closures_capturing_any_range_values_goroutines"
+}
+
 @test "closures_rebind_captured_handles" {
     run_test "tests/closures_rebind_captured_handles"
 }

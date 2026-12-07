@@ -463,6 +463,16 @@ func (sp *StatementPreprocessor) GenerateCloneStatements(out *strings.Builder, i
 		}
 		out.WriteString(RustLocalIdent(cloneName))
 		out.WriteString(" = ")
+		if !capturesReceiver && closuresCaptureBareAny(info.Closures, varName) {
+			// A bare interface{} value, a range variable of a []any or a
+			// goroutine's copy of one, is the Box<dyn Any> itself, which
+			// has no Clone: the closure gets Go's copy of the value it holds.
+			NeedAnyClone()
+			out.WriteString("go_any_clone(")
+			out.WriteString(RustLocalIdent(sourceName))
+			out.WriteString(".as_ref()); ")
+			continue
+		}
 		if !capturesReceiver && !assignedCaptured[varName] && closuresCaptureLoopVariableValue(info.Closures, varName) {
 			// Each iteration of a three-clause loop has its own variable.
 			writeCapturedValueCopy(out, RustLocalIdent(sourceName))
@@ -472,6 +482,20 @@ func (sp *StatementPreprocessor) GenerateCloneStatements(out *strings.Builder, i
 		writeReceiverCaptureSourceValue(out, sourceName, capturesReceiver)
 		out.WriteString(".clone(); ")
 	}
+}
+
+// closuresCaptureBareAny reports whether name is a bare interface{} value
+// that one of closures captures.
+func closuresCaptureBareAny(closures []*ast.FuncLit, name string) bool {
+	if !isVarBare(name) || !isBareAnyPayloadVar(name) {
+		return false
+	}
+	for _, closure := range closures {
+		if closure != nil && goStmtCapturedNameIsEmptyInterface(closure, name) {
+			return true
+		}
+	}
+	return false
 }
 
 func closuresCaptureLoopVariableValue(closures []*ast.FuncLit, name string) bool {

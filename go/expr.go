@@ -21306,6 +21306,14 @@ func transpileFuncLitBox(out *strings.Builder, funcLit *ast.FuncLit, resultOverr
 			}
 			out.WriteString(RustLocalIdent(captureRenames[varName]))
 			out.WriteString(" = ")
+			// A bare interface{} value, a range variable of a []any or a
+			// goroutine's copy of one, is the Box<dyn Any> itself, which has
+			// no Clone: the closure gets Go's copy of the value it holds.
+			bareAny := !capturesReceiver && isVarBare(varName) && isBareAnyPayloadVar(varName) && goStmtCapturedNameIsEmptyInterface(funcLit, varName)
+			if bareAny {
+				NeedAnyClone()
+				out.WriteString("go_any_clone(")
+			}
 			if sourceName, exists := inlineCaptureSources[varName]; exists {
 				out.WriteString(RustLocalIdent(sourceName))
 			} else if capturesReceiver {
@@ -21313,7 +21321,11 @@ func transpileFuncLitBox(out *strings.Builder, funcLit *ast.FuncLit, resultOverr
 			} else {
 				out.WriteString(RustLocalIdent(varName))
 			}
-			out.WriteString(".clone(); ")
+			if bareAny {
+				out.WriteString(".as_ref()); ")
+			} else {
+				out.WriteString(".clone(); ")
+			}
 		}
 	}
 

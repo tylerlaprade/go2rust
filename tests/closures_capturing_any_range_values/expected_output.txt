@@ -1,0 +1,6 @@
+1
+a
+2.5
+<nil>
+[7]
+0=1 1=a 2=2.5 3=<nil> 4=[7] int string float64 <nil> []int
