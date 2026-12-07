@@ -2360,6 +2360,14 @@ run_xfail_test() {
     run_test "tests/defined_map_conversion_lookups"
 }
 
+@test "defined_map_elements_of_slices" {
+    run_test "tests/defined_map_elements_of_slices"
+}
+
+@test "defined_map_elements_of_slices_goroutines" {
+    run_test "tests/defined_map_elements_of_slices_goroutines"
+}
+
 @test "defined_map_missing_entry" {
     run_test "tests/defined_map_missing_entry"
 }

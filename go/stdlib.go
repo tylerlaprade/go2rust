@@ -1441,7 +1441,7 @@ func transpilePrintArg(out *strings.Builder, arg ast.Expr) {
 		}
 		if typeInfo.IsMap(arg) {
 			writeHandle := func() {
-				if _, _, named := namedMapTypeForExpr(arg); named && !isReceiveExpr(arg) && !isExpressionResultBare(arg) && writeNamedMapInnerHandleClone(out, arg) {
+				if _, _, named := namedMapTypeForExpr(arg); named && !isReceiveExpr(arg) && (!isExpressionResultBare(arg) || namedMapExprIsElementValue(arg)) && writeNamedMapInnerHandleClone(out, arg) {
 					// A value of a defined map type is its newtype: the map's
 					// handle is inside it.
 				} else if ident, ok := arg.(*ast.Ident); ok {

@@ -3502,8 +3502,21 @@ func writeNamedMapInnerHandleClone(out *strings.Builder, expr ast.Expr) bool {
 			return true
 		}
 	}
+	if ident, ok := inner.(*ast.Ident); ok && namedMapExprIsElementValue(ident) {
+		// The value variable of a range over a []Row is the element, the
+		// newtype itself, or a reference to it.
+		name := RustIdentForUse(ident)
+		if currentCaptureRenames != nil {
+			if renamed, exists := currentCaptureRenames[ident.Name]; exists {
+				name = RustLocalIdent(renamed)
+			}
+		}
+		out.WriteString(name)
+		out.WriteString(".0.clone()")
+		return true
+	}
 	_, isLiteral := inner.(*ast.CompositeLit)
-	if isNamedMapConversion(inner) || isNamedCollectionAssertion(inner) || isLiteral {
+	if isNamedMapConversion(inner) || isNamedCollectionAssertion(inner) || isLiteral || namedMapExprIsElementValue(inner) {
 		// counts(m) is the newtype around m's handle, written as it is,
 		// and so are v.(counts) and counts{"a": 1}.
 		out.WriteString("{ let __named_map = ")
@@ -3569,6 +3582,25 @@ func isNamedMapConversion(expr ast.Expr) bool {
 	return named
 }
 
+// namedMapExprIsElementValue reports whether expr is the newtype of a defined
+// map type itself rather than a cell holding it: an element of a slice or an
+// array of the type, rows[i], or the value variable of a range over one.
+func namedMapExprIsElementValue(expr ast.Expr) bool {
+	expr = unwrapParens(expr)
+	if _, _, ok := namedMapTypeForExpr(expr); !ok {
+		return false
+	}
+	switch e := expr.(type) {
+	case *ast.IndexExpr:
+		typeInfo := GetTypeInfo()
+		return typeInfo != nil && (typeInfo.IsSlice(e.X) || typeInfo.IsArray(e.X))
+	case *ast.Ident:
+		varType, isRangeVar := rangeLoopVars[e.Name]
+		return isRangeVar && !isWrappedRangeVarType(varType) && !identShadowsRangeVar(e)
+	}
+	return false
+}
+
 // writeNilTolerantNamedMapInnerHandleClone emits the inner map handle for a
 // named map expression without requiring the named value slot itself to be
 // present. This is for operations like range where Go treats a nil map as
@@ -3577,7 +3609,7 @@ func writeNilTolerantNamedMapInnerHandleClone(out *strings.Builder, expr ast.Exp
 	if _, _, ok := namedMapTypeForExpr(expr); !ok {
 		return false
 	}
-	if isCurrentReceiverNamedCollectionExpr(expr) || isNamedMapConversion(expr) || isNamedCollectionAssertion(expr) {
+	if isCurrentReceiverNamedCollectionExpr(expr) || isNamedMapConversion(expr) || isNamedCollectionAssertion(expr) || namedMapExprIsElementValue(expr) {
 		return writeNamedMapInnerHandleClone(out, expr)
 	}
 	out.WriteString("{ let __named_map_holder = ")
@@ -4768,6 +4800,17 @@ func writeAlreadyWrappedCallArgument(out *strings.Builder, arg ast.Expr) bool {
 						// A range variable over a [][]T holds its slice bare:
 						// the argument takes a cell of its own.
 						if writeBareRangeSliceArgument(out, ident, typ) {
+							return true
+						}
+						// A range variable over a []M of a defined map
+						// type holds the M newtype bare: the argument
+						// takes a cell of its own around a copy of it,
+						// sharing the map.
+						if namedMapExprIsElementValue(ident) {
+							WriteWrapperPrefix(out)
+							out.WriteString(rustIdentForUseWithCapture(ident))
+							out.WriteString(".clone()")
+							WriteWrapperSuffix(out)
 							return true
 						}
 						out.WriteString(rustIdentForUseWithCapture(ident))
@@ -18724,7 +18767,7 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 				keyType, valueType = typeInfo.GetMapTypes(e.X)
 				defaultValue = zeroValueForTypesType(valueType)
 			}
-			if isExpressionResultBare(e.X) && !isNamedMapConversion(e.X) {
+			if isExpressionResultBare(e.X) && !isNamedMapConversion(e.X) && !namedMapExprIsElementValue(e.X) {
 				// e.X is a bare value (e.g., result of another index/map access)
 				// Use RValue context to get the bare map value, then .get() directly
 				TranspileExpression(out, e.X)

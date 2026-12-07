@@ -1,0 +1,5 @@
+1 1 1 2 2 2 5 2
+map[a:1 c:9 seen:1] map[b:5 seen:1] 0 false
+[a c seen]
+0seentrue 0bfalse 1seentrue 1btrue 
+1 0 0
