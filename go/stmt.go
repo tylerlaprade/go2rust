@@ -4725,9 +4725,10 @@ func writeCurrentReceiverDerefAssignment(out *strings.Builder, star *ast.StarExp
 	// value of the receiver's type, as hash/fnv's Reset gives (#643).
 	if !currentReceiverScalarTypeDefinition() || typeInfo == nil || !writeConstExpressionForExpectedNamedInteger(out, rhs, typeInfo.GetType(star)) {
 		_, isCall := unwrapParens(rhs).(*ast.CallExpr)
-		if currentReceiverScalarTypeDefinition() && isCall && !isExpressionResultBare(rhs) {
-			// *d = update(*d, p): the call's result comes in a cell of
-			// its own, which gives up its value.
+		callResultInCell := isCall && !isExpressionResultBare(rhs) && (currentReceiverScalarTypeDefinition() || (typeInfo != nil && typeInfo.ReturnsWrappedValue(rhs)))
+		if callResultInCell {
+			// *d = update(*d, p) and *a = a.WithDeposit(m): the call's
+			// result comes in a cell of its own, which gives up its value.
 			out.WriteString("{ let __call_result = ")
 			TranspileExpression(out, rhs)
 			out.WriteString("; let __value = __call_result")

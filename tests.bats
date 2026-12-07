@@ -6952,6 +6952,14 @@ run_xfail_test() {
     run_test "tests/receiver_self_argument_temps"
 }
 
+@test "receivers_assigned_from_call_results" {
+    run_test "tests/receivers_assigned_from_call_results"
+}
+
+@test "receivers_assigned_from_call_results_goroutines" {
+    run_test "tests/receivers_assigned_from_call_results_goroutines"
+}
+
 @test "recover_named_type_assertion" {
     run_test "tests/recover_named_type_assertion"
 }
