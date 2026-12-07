@@ -5672,6 +5672,14 @@ run_xfail_test() {
     run_test "tests/other_package_struct_values_copied_goroutines"
 }
 
+@test "other_package_structs_as_map_keys" {
+    run_test "tests/other_package_structs_as_map_keys"
+}
+
+@test "other_package_structs_as_map_keys_goroutines" {
+    run_test "tests/other_package_structs_as_map_keys_goroutines"
+}
+
 @test "other_package_variables_assigned_and_read" {
     run_test "tests/other_package_variables_assigned_and_read"
 }

@@ -1,0 +1,29 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/example_com_otherpkgkeysgo_geo",
+    "vendor/example_com_otherpkgkeysgo_index",
+    "vendor/go2rust_stdlib_stubs",
+    "vendor/math_bits",
+    "vendor/sort",
+]
+
+[package]
+name = "other_package_structs_as_map_keys_goroutines"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "other_package_structs_as_map_keys_goroutines"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+example_com_otherpkgkeysgo_geo = { path = "vendor/example_com_otherpkgkeysgo_geo" }
+example_com_otherpkgkeysgo_index = { path = "vendor/example_com_otherpkgkeysgo_index" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
+math_bits = { path = "vendor/math_bits" }
+sort = { path = "vendor/sort" }

@@ -39,6 +39,7 @@ type PackageLoader struct {
 	goPtrArrayFields            map[string]goPtrArrayFieldInfo
 	generatedGoPtrFields        map[string]bool
 	comparableByPackage         map[string]map[string]bool
+	mapKeyByPackage             map[string]map[string]bool
 	pointerComparableByPackage  map[string]map[string]bool
 	concurrencyDetector         *ConcurrencyDetector
 	fileSet                     *token.FileSet
@@ -210,6 +211,7 @@ func NewPackageLoader(workDir string) *PackageLoader {
 		goPtrArrayFields:            make(map[string]goPtrArrayFieldInfo),
 		generatedGoPtrFields:        make(map[string]bool),
 		comparableByPackage:         make(map[string]map[string]bool),
+		mapKeyByPackage:             make(map[string]map[string]bool),
 		pointerComparableByPackage:  make(map[string]map[string]bool),
 	}
 }
@@ -1145,6 +1147,7 @@ func (pl *PackageLoader) TranspileAll() error {
 	// them). Trait defs, impls, and dispatch call sites all consult this.
 	registerInterfaceMethodMutableReceivers(allPackageTypes)
 	pl.comparableByPackage = pl.collectComparableStructTypesByPackage()
+	pl.mapKeyByPackage = pl.collectMapKeyStructTypesByPackage()
 	pl.pointerComparableByPackage = pl.collectPointerComparablePointeeTypesByPackage()
 
 	// Transpile external packages first
@@ -1301,6 +1304,73 @@ func (pl *PackageLoader) collectComparableStructTypesByPackage() map[string]map[
 		}
 	}
 	return result
+}
+
+// collectMapKeyStructTypesByPackage finds the structs that a map of another
+// package keys by, geo.Point in render's map[geo.Point]int, and among the
+// fields of a key, for the package that declares each: its Rust struct needs
+// the equality and the order a key needs, as a key of the package's own maps
+// does.
+func (pl *PackageLoader) collectMapKeyStructTypesByPackage() map[string]map[string]bool {
+	result := make(map[string]map[string]bool)
+	for _, pkgPath := range pl.orderedAllPackagePaths() {
+		pkg := pl.allPackages[pkgPath]
+		if pkg == nil || pkg.TypesInfo == nil || pkg.Types == nil {
+			continue
+		}
+		for _, file := range pkg.Syntax {
+			ast.Inspect(file, func(n ast.Node) bool {
+				mapType, ok := n.(*ast.MapType)
+				if !ok {
+					return true
+				}
+				key := mapKeyTypeFromMapType(&TypeInfo{info: pkg.TypesInfo, pkg: pkg.Types}, mapType)
+				pl.markForeignMapKeyStructs(result, key, pkg.Types, map[types.Type]bool{})
+				return true
+			})
+		}
+	}
+	return result
+}
+
+// markForeignMapKeyStructs walks the key type typ of a map of package
+// from, through arrays and struct fields, and marks each struct that
+// another package of the program declares as a key of that package.
+func (pl *PackageLoader) markForeignMapKeyStructs(result map[string]map[string]bool, typ types.Type, from *types.Package, visited map[types.Type]bool) {
+	if typ == nil {
+		return
+	}
+	typ = types.Unalias(typ)
+	if visited[typ] {
+		return
+	}
+	visited[typ] = true
+	switch t := typ.(type) {
+	case *types.Array:
+		pl.markForeignMapKeyStructs(result, t.Elem(), from, visited)
+	case *types.Struct:
+		for i := 0; i < t.NumFields(); i++ {
+			if t.Field(i).Name() != "_" {
+				pl.markForeignMapKeyStructs(result, t.Field(i).Type(), from, visited)
+			}
+		}
+	case *types.Named:
+		obj := t.Obj()
+		if obj == nil || obj.Pkg() == nil || t.TypeArgs().Len() > 0 {
+			return
+		}
+		if owner := obj.Pkg(); owner != from {
+			declaring := pl.allPackages[owner.Path()]
+			if declaring == nil || declaring.TypesInfo == nil || isStdlibPackage(owner.Path()) && pl.packageMapping[owner.Path()] == "" {
+				return
+			}
+			if result[owner.Path()] == nil {
+				result[owner.Path()] = make(map[string]bool)
+			}
+			markMapKeyStructType(result[owner.Path()], t, &TypeInfo{info: declaring.TypesInfo, pkg: owner})
+		}
+		pl.markForeignMapKeyStructs(result, t.Underlying(), from, visited)
+	}
 }
 
 func (pl *PackageLoader) collectPointerComparablePointeeTypesByPackage() map[string]map[string]bool {
@@ -1606,6 +1676,12 @@ func (pl *PackageLoader) transpilePackage(pkg *packages.Package) error {
 	packageAnalysis := analyzeTranspileFiles(pkg.Syntax, pkgTypeInfo)
 	packageAnalysis.recordCrossPackageInterfaceImpls(pkg.PkgPath)
 	pkgState.MapKeyStructTypes = packageAnalysis.mapKeyStructTypes
+	for name := range pl.mapKeyByPackage[pkg.PkgPath] {
+		if pkgState.MapKeyStructTypes == nil {
+			pkgState.MapKeyStructTypes = make(map[string]bool)
+		}
+		pkgState.MapKeyStructTypes[name] = true
+	}
 	pkgState.ComparableStructTypes = make(map[string]bool)
 	for name := range packageAnalysis.comparableStructTypes {
 		pkgState.ComparableStructTypes[name] = true
