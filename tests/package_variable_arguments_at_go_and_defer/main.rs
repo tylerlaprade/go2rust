@@ -1473,7 +1473,7 @@ fn main() {
         let mut __go_call_arg_4 = { let __owned = total.lock().unwrap().as_ref().unwrap().clone(); Arc::new(GoCell::new(Some(__owned))) };
     let mut __go_call_arg_5 = { let __owned = cfg.lock().unwrap().as_ref().unwrap().__go_value_clone(); Arc::new(GoCell::new(Some(__owned))) };
     let mut __go_call_arg_6 = { let __global_ptr = (*cfgPtr.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr };
-    let __go_call_arg_4_defer_captured = Arc::new(GoCell::new((*__go_call_arg_4.lock().unwrap()).clone())); let __go_call_arg_5_defer_captured = __go_call_arg_5.clone(); let __go_call_arg_6_defer_captured = __go_call_arg_6.clone(); __defer_stack.push(Box::new(move || {
+    let __go_call_arg_4_defer_captured = Arc::new(GoCell::new((*__go_call_arg_4.lock().unwrap()).clone())); let __go_call_arg_5_defer_captured = { let __captured_value = (*__go_call_arg_5.lock().unwrap()).as_ref().map(|__value| __value.__go_value_clone()); Arc::new(GoCell::new(__captured_value)) }; let __go_call_arg_6_defer_captured = __go_call_arg_6.clone(); __defer_stack.push(Box::new(move || {
         show(
             Arc::new(GoCell::new(Some("show".to_string()))),
             Arc::new(GoCell::new(Some({ let __arg_holder = __go_call_arg_4_defer_captured.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))),

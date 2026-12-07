@@ -15392,11 +15392,18 @@ func writeDeferFuncLiteralArgumentCapture(out *strings.Builder, arg ast.Expr, ex
 	if ident, ok := arg.(*ast.Ident); ok && ident.Name != "nil" && ident.Name != "_" {
 		if _, isRangeVar := rangeLoopVars[ident.Name]; !isRangeVar {
 			if _, isLocalConst := localConstants[ident.Name]; !isLocalConst {
+				// The parameter gets Go's copy of the value: a struct's
+				// fields are copied, not shared.
+				copyCall := ".clone()"
+				if call, known := goValueCopyCallForExpr(ident); known {
+					copyCall = call
+				}
 				WriteWrapperPrefix(out)
 				out.WriteString("(*")
 				out.WriteString(RustIdentForUse(ident))
 				WriteBorrowMethod(out, false)
-				out.WriteString(".as_ref().unwrap()).clone()")
+				out.WriteString(".as_ref().unwrap())")
+				out.WriteString(copyCall)
 				WriteWrapperSuffix(out)
 				return
 			}
@@ -21779,7 +21786,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					out.WriteString(".clone(); ")
 					continue
 				}
-				writeCapturedValueCopy(out, source)
+				writeCapturedValueCopyOfType(out, source, capturedNameType(s.Call, varName))
 				out.WriteString("; ")
 				continue
 			}
@@ -21978,12 +21985,17 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				out.WriteString("); ")
 			} else {
 				// A loop variable, or a value passed as an argument: Go copies
-				// it when the go statement runs.
+				// it when the go statement runs, a struct with its fields.
+				copyCall := ".clone()"
+				if typ := capturedNameType(s.Call, varName); typ != nil {
+					copyCall = goValueCopyCallForType(typ)
+				}
 				WriteWrapperPrefix(out)
 				out.WriteString("(*")
 				out.WriteString(source)
 				WriteBorrowMethod(out, false)
-				out.WriteString(".as_ref().unwrap()).clone()")
+				out.WriteString(".as_ref().unwrap())")
+				out.WriteString(copyCall)
 				WriteWrapperSuffix(out)
 				out.WriteString("; ")
 			}
@@ -23094,10 +23106,61 @@ func capturedNameCopiesValue(name string, loopVarNodes []ast.Node, argNodes []as
 		}
 		return true
 	}
-	if obj := find(argNodes); obj != nil && find(otherNodes) == nil && (scalar(obj) || sliceHeader(obj)) {
+	// A struct or array argument is a copy of the value, taken with the
+	// rest of the call's arguments: a later field assignment doesn't reach
+	// it.
+	valueCopy := func(obj types.Object) bool {
+		return goValueCopyCallForType(obj.Type()) != ".clone()"
+	}
+	if obj := find(argNodes); obj != nil && find(otherNodes) == nil && (scalar(obj) || sliceHeader(obj) || valueCopy(obj)) {
 		return true
 	}
 	return false
+}
+
+// capturedNameType is the type of the variable name as call uses it.
+func capturedNameType(call *ast.CallExpr, name string) types.Type {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil || call == nil {
+		return nil
+	}
+	var found types.Type
+	ast.Inspect(call, func(n ast.Node) bool {
+		if found != nil {
+			return false
+		}
+		if ident, ok := n.(*ast.Ident); ok && ident.Name == name {
+			if obj, ok := typeInfo.info.Uses[ident].(*types.Var); ok {
+				found = obj.Type()
+			}
+		}
+		return true
+	})
+	return found
+}
+
+// writeCapturedValueCopyOfType is writeCapturedValueCopy for a value of
+// type typ: a struct or an array of them is copied with Go's copy, so the
+// copy doesn't share the fields' cells.
+func writeCapturedValueCopyOfType(out *strings.Builder, source string, typ types.Type) {
+	copyCall := ".clone()"
+	if typ != nil {
+		copyCall = goValueCopyCallForType(typ)
+	}
+	if copyCall == ".clone()" {
+		writeCapturedValueCopy(out, source)
+		return
+	}
+	out.WriteString("{ let __captured_value = (*")
+	out.WriteString(source)
+	WriteBorrowMethod(out, false)
+	out.WriteString(").as_ref().map(|__value| __value")
+	out.WriteString(copyCall)
+	out.WriteString("); ")
+	WriteWrapperOptionPrefix(out)
+	out.WriteString("__captured_value")
+	WriteWrapperOptionSuffix(out)
+	out.WriteString(" }")
 }
 
 // writeCapturedValueCopy writes a new cell holding a copy of what the cell
@@ -23334,6 +23397,12 @@ func goStmtSharesCapturedVariable(call *ast.CallExpr, name string) bool {
 	if funcLit, ok := call.Fun.(*ast.FuncLit); ok {
 		visit(funcLit.Body, funcLit)
 	}
+	// "go c.Add()" with a pointer method calls (&c).Add: the goroutine
+	// works on c itself.
+	if receiver := goStmtPointerMethodReceiver(call, name); receiver != nil {
+		obj = receiver
+		addressTaken = true
+	}
 	if obj == nil || loopVariableObjects[obj] {
 		return false
 	}
@@ -23346,6 +23415,47 @@ func goStmtSharesCapturedVariable(call *ast.CallExpr, name string) bool {
 		return true
 	}
 	return false
+}
+
+// goStmtPointerMethodReceiver is the variable name when call is name.M(...)
+// and M has a pointer receiver while name is not a pointer: the call takes
+// name's address.
+func goStmtPointerMethodReceiver(call *ast.CallExpr, name string) *types.Var {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return nil
+	}
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return nil
+	}
+	ident, ok := unwrapParens(sel.X).(*ast.Ident)
+	if !ok || ident.Name != name {
+		return nil
+	}
+	obj, isVar := typeInfo.info.Uses[ident].(*types.Var)
+	if !isVar {
+		return nil
+	}
+	if _, isPointer := types.Unalias(obj.Type()).Underlying().(*types.Pointer); isPointer {
+		return nil
+	}
+	selection, ok := typeInfo.info.Selections[sel]
+	if !ok || selection.Kind() != types.MethodVal {
+		return nil
+	}
+	method, ok := selection.Obj().(*types.Func)
+	if !ok {
+		return nil
+	}
+	sig, ok := method.Type().(*types.Signature)
+	if !ok || sig.Recv() == nil {
+		return nil
+	}
+	if _, pointerMethod := types.Unalias(sig.Recv().Type()).(*types.Pointer); !pointerMethod {
+		return nil
+	}
+	return obj
 }
 
 // goStmtCopiesSliceHeader reports whether name, in go f(name), is a slice

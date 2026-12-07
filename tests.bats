@@ -2220,6 +2220,14 @@ run_xfail_test() {
     run_test "tests/defer_statements"
 }
 
+@test "deferred_calls_copy_struct_arguments" {
+    run_test "tests/deferred_calls_copy_struct_arguments"
+}
+
+@test "deferred_calls_copy_struct_arguments_goroutines" {
+    run_test "tests/deferred_calls_copy_struct_arguments_goroutines"
+}
+
 @test "deferred_calls_evaluate_their_receiver" {
     run_test "tests/deferred_calls_evaluate_their_receiver"
 }

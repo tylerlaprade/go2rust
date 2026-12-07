@@ -1896,7 +1896,7 @@ fn main() {
     let mut i = Arc::new(GoCell::new(Some(0i64)));
     while { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 5; __tmp_x < __tmp_y } {
         wg.add(1);
-        let counter_thread = Arc::new(GoCell::new(Some((*counter.lock().unwrap().as_ref().unwrap()).clone()))); let wg_thread = wg.clone(); std::thread::spawn(move || {
+        let counter_thread = counter.clone(); let wg_thread = wg.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         { let __recv = counter_thread.clone(); let __recv_ptr: *mut Counter = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Counter }; let __result = unsafe { &mut *__recv_ptr }.add(wg_thread.clone()); __result };
     })) {
