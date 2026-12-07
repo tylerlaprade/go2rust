@@ -5908,6 +5908,14 @@ run_xfail_test() {
     run_test "tests/package_variable_named_nil"
 }
 
+@test "package_variables_named_like_rust_variants" {
+    run_test "tests/package_variables_named_like_rust_variants"
+}
+
+@test "package_variables_named_like_rust_variants_goroutines" {
+    run_test "tests/package_variables_named_like_rust_variants_goroutines"
+}
+
 @test "package_variadic_import" {
     run_test "tests/package_variadic_import"
 }

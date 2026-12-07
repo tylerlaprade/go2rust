@@ -406,6 +406,19 @@ func rustPackageGlobalName(name string) string {
 			return rustName
 		}
 	}
+	return rustStaticIdent(name)
+}
+
+// rustStaticIdent is the Rust name of the static that holds the
+// package-level variable name. Rust's prelude has Some, None, Ok and Err in
+// the value namespace, where a static is, and patterns such as None => or
+// Err(e) => mean them: a variable so named, var Err = errors.New(...), takes
+// a trailing underscore, as a Rust keyword does.
+func rustStaticIdent(name string) string {
+	switch name {
+	case "Some", "None", "Ok", "Err":
+		return name + "_"
+	}
 	return EscapeRustIdent(name)
 }
 
@@ -2102,7 +2115,7 @@ func crossPackageGlobalIdent(sel *ast.SelectorExpr) (*ast.Ident, bool) {
 	}
 	ctx := GetTranspileContext()
 	crateName := ctx.PackageMapping[goPackageImports[pkgIdent.Name]]
-	ident := &ast.Ident{NamePos: sel.Sel.NamePos, Name: crateName + "::" + EscapeRustIdent(sel.Sel.Name)}
+	ident := &ast.Ident{NamePos: sel.Sel.NamePos, Name: crateName + "::" + rustStaticIdent(sel.Sel.Name)}
 	typeInfo.info.Uses[ident] = obj
 	typeInfo.info.Types[ident] = tv
 	crossPackageGlobalIdents[ident] = true
