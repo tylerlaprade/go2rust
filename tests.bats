@@ -3160,6 +3160,14 @@ run_xfail_test() {
     run_test "tests/func_literal_keyword_params"
 }
 
+@test "func_range_variables_reassigned" {
+    run_test "tests/func_range_variables_reassigned"
+}
+
+@test "func_range_variables_reassigned_goroutines" {
+    run_test "tests/func_range_variables_reassigned_goroutines"
+}
+
 @test "func_type_alias_implements_interface" {
     run_test "tests/func_type_alias_implements_interface"
 }

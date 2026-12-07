@@ -9165,7 +9165,13 @@ func writeBareRangeVarAssignment(out *strings.Builder, lhs ast.Expr, rhs ast.Exp
 	}
 
 	out.WriteString("{ let new_val = ")
-	writeBareCompoundAssignValue(out, rhs, expected)
+	if expected != nil && isFunctionSignatureType(expected) && writeFunctionValueHandle(out, rhs) {
+		// A range variable over a slice of funcs holds a handle, a copy
+		// of the element's: h = twice(h) gives it the handle twice
+		// returns, and leaves the element as it was.
+	} else {
+		writeBareCompoundAssignValue(out, rhs, expected)
+	}
 	out.WriteString("; ")
 	out.WriteString(RustIdentForUse(ident))
 	out.WriteString(" = new_val; }")
