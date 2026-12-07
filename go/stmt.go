@@ -16141,6 +16141,7 @@ func rangeArrayOrSliceElemType(expr ast.Expr) types.Type {
 }
 
 func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncType, fileSet *token.FileSet, comments []*ast.CommentGroup, lastPos *token.Pos, indent string) {
+	substituteCrossPackageGlobals(stmt)
 	if prelude, rewritten, ok := multiValueArgumentStatement(stmt); ok {
 		// g(f()) with a multi-value f: bind f's results, then call g.
 		for i, binding := range prelude {
@@ -17077,6 +17078,12 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 			}
 		}
 		if rewritten, ok := goShiftCompoundAsAssignment(s); ok {
+			TranspileStatement(out, rewritten, fnType, fileSet, comments, lastPos, indent)
+			return
+		}
+		// conf.Names = append(conf.Names, x): a variable of another package
+		// is assigned as one of this package's own.
+		if rewritten, ok := crossPackageGlobalAssignment(s); ok {
 			TranspileStatement(out, rewritten, fnType, fileSet, comments, lastPos, indent)
 			return
 		}
@@ -23852,4 +23859,36 @@ func channelElemIsGoError(ch ast.Expr) bool {
 func isUnshadowedRangeVar(ident *ast.Ident) bool {
 	_, isRangeVar := rangeLoopVars[ident.Name]
 	return isRangeVar && !identShadowsRangeVar(ident)
+}
+
+// crossPackageGlobalAssignment returns s with each target that names a
+// package-level variable of another package, pkg.Var, written as the
+// identifier crossPackageGlobalIdent makes for it, so that the assignment
+// stores into the variable as it stores into one of this package's own.
+// Shifts and the other operators keep their meaning.
+func crossPackageGlobalAssignment(s *ast.AssignStmt) (*ast.AssignStmt, bool) {
+	if s.Tok == token.DEFINE {
+		return nil, false
+	}
+	var lhs []ast.Expr
+	for i, target := range s.Lhs {
+		sel, ok := unwrapParens(target).(*ast.SelectorExpr)
+		if !ok {
+			continue
+		}
+		ident, ok := crossPackageGlobalIdent(sel)
+		if !ok {
+			continue
+		}
+		if lhs == nil {
+			lhs = append([]ast.Expr(nil), s.Lhs...)
+		}
+		lhs[i] = ident
+	}
+	if lhs == nil {
+		return nil, false
+	}
+	rewritten := *s
+	rewritten.Lhs = lhs
+	return &rewritten, true
 }

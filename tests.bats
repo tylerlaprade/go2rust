@@ -5640,6 +5640,14 @@ run_xfail_test() {
     run_test "tests/os_stdout_pointer_variables_goroutines"
 }
 
+@test "other_package_variables_assigned_and_read" {
+    run_test "tests/other_package_variables_assigned_and_read"
+}
+
+@test "other_package_variables_assigned_and_read_goroutines" {
+    run_test "tests/other_package_variables_assigned_and_read_goroutines"
+}
+
 @test "package_any_value_from_caller" {
     run_test "tests/package_any_value_from_caller"
 }

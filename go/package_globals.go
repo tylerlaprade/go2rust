@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strings"
 	"unicode"
+
+	"golang.org/x/tools/go/ast/astutil"
 )
 
 var functionNameOverrides map[*ast.FuncDecl]string
@@ -394,6 +396,11 @@ func registerPackageGlobalNames(globalVars []*ast.GenDecl) {
 }
 
 func rustPackageGlobalName(name string) string {
+	// The name of another package's variable, as crossPackageGlobalIdent
+	// makes it, is already its path in that package's crate.
+	if strings.Contains(name, "::") {
+		return name
+	}
 	if packageGlobalNameOverrides != nil {
 		if rustName, ok := packageGlobalNameOverrides[name]; ok {
 			return rustName
@@ -449,6 +456,9 @@ func isPackageGlobalObjectIdent(ident *ast.Ident) bool {
 	if ident == nil {
 		return false
 	}
+	if crossPackageGlobalIdents[ident] {
+		return true
+	}
 	name := ident.Name
 	if name == "_" {
 		return false
@@ -489,6 +499,19 @@ func packageGlobalPointerIdent(expr ast.Expr) (*ast.Ident, bool) {
 		return nil, false
 	}
 	return ident, true
+}
+
+// anyPackageGlobalPointerIdent is packageGlobalPointerIdent for a pointer
+// variable of this package or, named pkg.Var, of another package the
+// program builds, which crossPackageGlobalIdent writes as one of this
+// package's own.
+func anyPackageGlobalPointerIdent(expr ast.Expr) (*ast.Ident, bool) {
+	if sel, ok := expr.(*ast.SelectorExpr); ok {
+		if ident, ok := crossPackageGlobalIdent(sel); ok {
+			expr = ident
+		}
+	}
+	return packageGlobalPointerIdent(expr)
 }
 
 func registerPackageGlobalGoPtrStorage(name string, elemRustType string) {
@@ -2040,4 +2063,82 @@ func packageGlobalFunctionObjectInit(expr ast.Expr, targetType types.Type) bool 
 		return ok
 	}
 	return false
+}
+
+// crossPackageGlobalIdents holds the identifiers crossPackageGlobalIdent
+// makes, and crossPackageGlobalIdentCache the one made for each selector.
+var (
+	crossPackageGlobalIdents       = map[*ast.Ident]bool{}
+	crossPackageGlobalIdentCache   = map[*ast.SelectorExpr]*ast.Ident{}
+	crossPackageGlobalsSubstituted = map[ast.Stmt]bool{}
+)
+
+// crossPackageGlobalIdent returns, for sel naming a package-level variable
+// of another package whose crate the program builds, pkg.Var, an identifier
+// that stands for the variable as one of this package's own does: go/types
+// gives it the variable, isPackageGlobalIdent holds for it, and its name is
+// the variable's path in the other crate, which rustPackageGlobalName writes
+// as it is. The other package keeps the variable as this one keeps its
+// own, so the lowerings of this package's variables write it.
+func crossPackageGlobalIdent(sel *ast.SelectorExpr) (*ast.Ident, bool) {
+	if sel == nil {
+		return nil, false
+	}
+	if ident, ok := crossPackageGlobalIdentCache[sel]; ok {
+		return ident, true
+	}
+	pkgIdent, ok := sel.X.(*ast.Ident)
+	if !ok || !isPackageSelectorBaseIdent(pkgIdent) || !isPackageVarSelector(sel) || !packageVarSelectorUsesMappedCrate(sel) {
+		return nil, false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return nil, false
+	}
+	obj := typeInfo.GetObject(sel.Sel)
+	tv, ok := typeInfo.info.Types[sel]
+	if obj == nil || !ok {
+		return nil, false
+	}
+	ctx := GetTranspileContext()
+	crateName := ctx.PackageMapping[goPackageImports[pkgIdent.Name]]
+	ident := &ast.Ident{NamePos: sel.Sel.NamePos, Name: crateName + "::" + EscapeRustIdent(sel.Sel.Name)}
+	typeInfo.info.Uses[ident] = obj
+	typeInfo.info.Types[ident] = tv
+	crossPackageGlobalIdents[ident] = true
+	crossPackageGlobalIdentCache[sel] = ident
+	return ident, true
+}
+
+// substituteCrossPackageGlobals replaces, in stmt, each pkg.Var naming a map
+// variable of another package with the identifier crossPackageGlobalIdent
+// makes for it. Such a variable holds the map's handle, which every use
+// reads as it reads one of this package's own: a copy or an argument
+// shares the map.
+func substituteCrossPackageGlobals(stmt ast.Stmt) {
+	if stmt == nil || crossPackageGlobalsSubstituted[stmt] {
+		return
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return
+	}
+	astutil.Apply(stmt, func(c *astutil.Cursor) bool {
+		if inner, ok := c.Node().(ast.Stmt); ok {
+			// The statements inside are done with this one.
+			crossPackageGlobalsSubstituted[inner] = true
+		}
+		sel, ok := c.Node().(*ast.SelectorExpr)
+		if !ok {
+			return true
+		}
+		ident, ok := crossPackageGlobalIdent(sel)
+		if !ok {
+			return true
+		}
+		if packageGlobalIdentIsMapHandle(ident) {
+			c.Replace(ident)
+		}
+		return false
+	}, nil)
 }

@@ -7645,6 +7645,12 @@ func writeLocalConcreteStdlibInterfaceSource(out *strings.Builder, arg ast.Expr)
 	}
 	if sourceType != nil {
 		if _, ok := types.Unalias(sourceType).(*types.Pointer); ok {
+			// A package-level pointer variable holds the pointer in its
+			// cell: the interface takes the pointer.
+			if ident, ok := packageGlobalPointerIdent(arg); ok {
+				writePackageGlobalPointerHandleClone(out, ident)
+				return
+			}
 			if ident, ok := arg.(*ast.Ident); ok {
 				out.WriteString(rustIdentForUseWithCapture(ident))
 				out.WriteString(".clone()")
@@ -17564,7 +17570,14 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 		} else {
 			// Complex expression for X (not just an identifier)
 			fieldInfo := selectorFieldAccessInfo(e)
-			if base, ok := e.X.(*ast.SelectorExpr); ok && isPackageVarSelector(base) && packageVarSelectorUsesMappedCrate(base) {
+			// A field of the struct another package's pointer variable
+			// points at, read as through one of this package's own.
+			if globalIdent, ok := anyPackageGlobalPointerIdent(e.X); ok && crossPackageGlobalIdents[globalIdent] {
+				writePackageGlobalPointerFieldSelector(out, globalIdent, fieldInfo, e, ctx)
+				break
+			}
+			// A field of a struct another package's variable holds.
+			if base, ok := e.X.(*ast.SelectorExpr); ok && isPackageVarSelector(base) && packageVarSelectorUsesMappedCrate(base) && !typeInfoIsPointerExpr(base) {
 				writePackageGlobalStructFieldSelector(out, base, fieldInfo, e, ctx)
 				break
 			}
@@ -18043,7 +18056,7 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 			if writeCurrentReceiverDerefRead(out, e, e.X) {
 				break
 			}
-			if ident, ok := packageGlobalPointerIdent(e.X); ok {
+			if ident, ok := anyPackageGlobalPointerIdent(e.X); ok {
 				writePackageGlobalPointerDerefRead(out, ident, e)
 				break
 			}
@@ -18196,7 +18209,7 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 			if writeUnsafePointerDerefNilComparison(out, e.X, e.Op) {
 				return
 			}
-			if leftIdent, ok := packageGlobalPointerIdent(e.X); ok {
+			if leftIdent, ok := anyPackageGlobalPointerIdent(e.X); ok {
 				writePackageGlobalPointerNilComparison(out, leftIdent, e.Op)
 				return
 			}
@@ -32067,6 +32080,14 @@ func writeEmptyInterfaceNilComparison(out *strings.Builder, expr ast.Expr, op to
 // wait for itself, and kid.parent.left.parent = nil would borrow kid
 // mutably while it is borrowed.
 func writeSelectorPointerBase(out *strings.Builder, x ast.Expr) {
+	// Another package's pointer variable holds the pointer in its cell:
+	// the pointer is read out of it.
+	if sel, ok := unwrapParens(x).(*ast.SelectorExpr); ok && isPackageVarSelector(sel) && packageVarSelectorUsesMappedCrate(sel) {
+		out.WriteString("{ let __base = ")
+		TranspileExpressionContext(out, x, RValue)
+		out.WriteString("; __base }")
+		return
+	}
 	if sel, ok := unwrapParens(x).(*ast.SelectorExpr); ok && isStructFieldSelection(sel) {
 		out.WriteString("{ let __base = ")
 		TranspileExpressionContext(out, x, LValue)

@@ -1,0 +1,6 @@
+[app low up main] 30 true map[app:3 base:1 grown:1 main:7 shared:2] 2 $ HI
+8080 default+app {8080 default+app}
+default+app replaced 0
+replaced@0 local@2
+[low=mix up=MIX] 5
+true 0 map[x:1] $ bye

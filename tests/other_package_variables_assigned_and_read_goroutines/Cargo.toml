@@ -1,0 +1,45 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/example_com_otherpkgvarsgo_app",
+    "vendor/example_com_otherpkgvarsgo_conf",
+    "vendor/go2rust_stdlib_stubs",
+    "vendor/internal_bytealg",
+    "vendor/internal_stringslite",
+    "vendor/io",
+    "vendor/math",
+    "vendor/math_bits",
+    "vendor/sort",
+    "vendor/strconv",
+    "vendor/strings",
+    "vendor/unicode",
+    "vendor/unicode_utf8",
+]
+
+[package]
+name = "other_package_variables_assigned_and_read_goroutines"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "other_package_variables_assigned_and_read_goroutines"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+example_com_otherpkgvarsgo_app = { path = "vendor/example_com_otherpkgvarsgo_app" }
+example_com_otherpkgvarsgo_conf = { path = "vendor/example_com_otherpkgvarsgo_conf" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
+internal_bytealg = { path = "vendor/internal_bytealg" }
+internal_stringslite = { path = "vendor/internal_stringslite" }
+io = { path = "vendor/io" }
+math = { path = "vendor/math" }
+math_bits = { path = "vendor/math_bits" }
+sort = { path = "vendor/sort" }
+strconv = { path = "vendor/strconv" }
+strings = { path = "vendor/strings" }
+unicode = { path = "vendor/unicode" }
+unicode_utf8 = { path = "vendor/unicode_utf8" }
