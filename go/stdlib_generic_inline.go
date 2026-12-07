@@ -161,7 +161,7 @@ type stdlibInliner struct {
 	// are copied (programGenericCopyPrefixes).
 	prefixes      map[string]string
 	program       map[string]bool
-	copyableFuncs map[*types.Func]bool
+	copyableFuncs map[types.Object]bool
 
 	fset      *token.FileSet
 	mainInfo  *types.Info
@@ -346,6 +346,16 @@ func (in *stdlibInliner) rewriteMainExpr(e ast.Expr) (ast.Expr, bool) {
 	if _, ok := in.mainInfo.Uses[pkgIdent].(*types.PkgName); !ok {
 		return nil, false
 	}
+	// util.Stack[int] of another package of the program: the generic
+	// type is copied, with its methods, and the copy is instantiated here
+	// as this package's own generic types are.
+	if typeName, ok := in.mainInfo.Uses[sel.Sel].(*types.TypeName); ok && typeName.Pkg() != nil && in.program[typeName.Pkg().Path()] && isGenericTypeName(typeName) {
+		if !in.copyable(typeName) {
+			return nil, false
+		}
+		in.enqueue(typeName)
+		return &ast.Ident{NamePos: sel.Sel.NamePos, Name: in.prefixes[typeName.Pkg().Path()] + typeName.Name()}, true
+	}
 	fn, ok := in.mainInfo.Uses[sel.Sel].(*types.Func)
 	if !ok || fn.Pkg() == nil {
 		return nil, false
@@ -462,6 +472,9 @@ func (in *stdlibInliner) copyDeclOf(obj types.Object) {
 	}
 	in.copySourceDecl(src, decl)
 	if typeName, ok := obj.(*types.TypeName); ok {
+		if in.program[path] && isGenericTypeName(typeName) {
+			genericCopyTypeOrigins[prefix+typeName.Name()] = [2]string{typeName.Pkg().Name(), typeName.Name()}
+		}
 		for _, method := range src.methods[typeName] {
 			in.copySourceDecl(src, method)
 		}
@@ -566,6 +579,11 @@ func (in *stdlibInliner) reference(obj types.Object, at *ast.Ident) (ast.Expr, b
 func (in *stdlibInliner) programReference(obj types.Object, at *ast.Ident) (ast.Expr, bool) {
 	fn, isFunc := obj.(*types.Func)
 	copied := isFunc && isGenericFunc(fn)
+	// A generic type is copied as a generic function is: the copy of
+	// NewStack[T] returns the copy of Stack[T].
+	if typeName, ok := obj.(*types.TypeName); ok && isGenericTypeName(typeName) {
+		copied = true
+	}
 	if !copied && !obj.Exported() {
 		if _, isVar := obj.(*types.Var); isVar {
 			in.fail("%s.%s is a variable of its package", obj.Pkg().Path(), obj.Name())
@@ -585,7 +603,7 @@ func (in *stdlibInliner) programReference(obj types.Object, at *ast.Ident) (ast.
 // the program, can be copied: a copy of it and of what it reaches is made
 // and thrown away. A function the copy stops at, one that reads a variable
 // of its package, keeps its call, and the other calls are still copied.
-func (in *stdlibInliner) copyable(fn *types.Func) bool {
+func (in *stdlibInliner) copyable(fn types.Object) bool {
 	if ok, seen := in.copyableFuncs[fn]; seen {
 		return ok
 	}
@@ -617,7 +635,7 @@ func (in *stdlibInliner) copyable(fn *types.Func) bool {
 		dry.copyDeclOf(obj)
 	}
 	if in.copyableFuncs == nil {
-		in.copyableFuncs = map[*types.Func]bool{}
+		in.copyableFuncs = map[types.Object]bool{}
 	}
 	in.copyableFuncs[fn] = dry.err == nil
 	if dry.err != nil {
@@ -629,6 +647,16 @@ func (in *stdlibInliner) copyable(fn *types.Func) bool {
 func isGenericFunc(fn *types.Func) bool {
 	sig, ok := fn.Type().(*types.Signature)
 	return ok && sig.TypeParams().Len() > 0
+}
+
+// isGenericTypeName reports whether typeName declares a generic type,
+// type Stack[T any] struct{ ... }.
+func isGenericTypeName(typeName *types.TypeName) bool {
+	if typeName == nil || typeName.IsAlias() {
+		return false
+	}
+	named, ok := typeName.Type().(*types.Named)
+	return ok && named.TypeParams().Len() > 0
 }
 
 // genericCopyPrefixes holds every prefix a copy's name has been given in
@@ -913,12 +941,25 @@ var genericOriginalsOnlyForCopies = map[string]map[string]bool{}
 // genericOriginalKeptForCopies reports whether obj is the generic function
 // of such a package.
 func genericOriginalKeptForCopies(obj types.Object) bool {
+	if typeName, ok := obj.(*types.TypeName); ok {
+		// A generic type written once per instantiation, kept for its
+		// importers as a generic function is.
+		return typeName.Pkg() != nil && isGenericTypeName(typeName) && genericOriginalsOnlyForCopies[typeName.Pkg().Path()][typeName.Name()]
+	}
 	fn, ok := obj.(*types.Func)
-	if !ok || fn.Pkg() == nil || !genericOriginalsOnlyForCopies[fn.Pkg().Path()][fn.Name()] {
+	if !ok || fn.Pkg() == nil {
 		return false
 	}
 	sig, ok := fn.Type().(*types.Signature)
-	return ok && sig.Recv() == nil && sig.TypeParams().Len() > 0
+	if !ok {
+		return false
+	}
+	if sig.Recv() != nil {
+		// A method of such a type.
+		named := receiverNamed(fn)
+		return named != nil && named.Obj() != nil && genericOriginalKeptForCopies(named.Obj())
+	}
+	return genericOriginalsOnlyForCopies[fn.Pkg().Path()][fn.Name()] && sig.TypeParams().Len() > 0
 }
 
 type genericCopyAttempt struct {
@@ -1010,6 +1051,44 @@ func ownGenericFuncsToInstantiate(pkg *packages.Package, loaded map[string]*pack
 			funcs[fn.Name()] = true
 		}
 	}
+	// The package's generic types are written once per instantiation too,
+	// and its importers copy them, unless an importer cannot copy one or a
+	// generic function that stays generic uses it.
+	typeSpecs := map[*types.TypeName]bool{}
+	for _, file := range pkg.Syntax {
+		for _, decl := range file.Decls {
+			gd, ok := decl.(*ast.GenDecl)
+			if !ok || gd.Tok != token.TYPE {
+				continue
+			}
+			for _, spec := range gd.Specs {
+				ts, ok := spec.(*ast.TypeSpec)
+				if !ok || ts.TypeParams == nil || len(ts.TypeParams.List) == 0 {
+					continue
+				}
+				if typeName, ok := pkg.TypesInfo.Defs[ts.Name].(*types.TypeName); ok && isGenericTypeName(typeName) {
+					typeSpecs[typeName] = true
+				}
+			}
+		}
+	}
+	keptTypes := map[*types.TypeName]bool{}
+	for fn := range generic {
+		ast.Inspect(decls[fn], func(n ast.Node) bool {
+			if id, ok := n.(*ast.Ident); ok {
+				if used, ok := pkg.TypesInfo.Uses[id].(*types.TypeName); ok && typeSpecs[used] {
+					keptTypes[used] = true
+				}
+			}
+			return true
+		})
+	}
+	for typeName := range typeSpecs {
+		if keptTypes[typeName] || (typeName.Exported() && !in.copyable(typeName)) {
+			continue
+		}
+		funcs[typeName.Name()] = true
+	}
 	return funcs
 }
 
@@ -1043,6 +1122,22 @@ func keepGenericOriginalsForCopies(pkg *packages.Package, files []*ast.File, imp
 				if fd, ok := decl.(*ast.FuncDecl); ok && fd.Recv == nil && instantiated[fd.Name.Name] {
 					copied.Decls = append(copied.Decls, astCopier{}.copyNode(fd).(ast.Decl))
 				}
+				// A generic type written once per instantiation, and its
+				// methods, for its importers to copy.
+				if fd, ok := decl.(*ast.FuncDecl); ok && fd.Recv != nil && instantiated[genericReceiverTypeName(fd)] {
+					copied.Decls = append(copied.Decls, astCopier{}.copyNode(fd).(ast.Decl))
+				}
+				if gd, ok := decl.(*ast.GenDecl); ok && gd.Tok == token.TYPE {
+					var specs []ast.Spec
+					for _, spec := range gd.Specs {
+						if ts, ok := spec.(*ast.TypeSpec); ok && ts.TypeParams != nil && len(ts.TypeParams.List) > 0 && instantiated[ts.Name.Name] {
+							specs = append(specs, astCopier{}.copyNode(ts).(ast.Spec))
+						}
+					}
+					if len(specs) > 0 {
+						copied.Decls = append(copied.Decls, &ast.GenDecl{Tok: token.TYPE, Lparen: 1, Specs: specs, Rparen: 1})
+					}
+				}
 			}
 		}
 		out[i] = &copied
@@ -1054,11 +1149,42 @@ func keepGenericOriginalsForCopies(pkg *packages.Package, files []*ast.File, imp
 	return out, true
 }
 
+// genericReceiverTypeName is the name of the generic type a method of one
+// is declared on, Stack of func (s *Stack[T]) Push(v T), or "".
+func genericReceiverTypeName(fd *ast.FuncDecl) string {
+	if fd.Recv == nil || len(fd.Recv.List) != 1 {
+		return ""
+	}
+	recv := fd.Recv.List[0].Type
+	if star, ok := recv.(*ast.StarExpr); ok {
+		recv = star.X
+	}
+	switch r := recv.(type) {
+	case *ast.IndexExpr:
+		if id, ok := r.X.(*ast.Ident); ok {
+			return id.Name
+		}
+	case *ast.IndexListExpr:
+		if id, ok := r.X.(*ast.Ident); ok {
+			return id.Name
+		}
+	}
+	return ""
+}
+
 func packageDeclaresGenericFuncs(pkg *packages.Package) bool {
 	for _, file := range pkg.Syntax {
 		for _, decl := range file.Decls {
 			if fd, ok := decl.(*ast.FuncDecl); ok && fd.Recv == nil && fd.Type.TypeParams != nil && len(fd.Type.TypeParams.List) > 0 {
 				return true
+			}
+			// A generic type is written once per instantiation too.
+			if gd, ok := decl.(*ast.GenDecl); ok && gd.Tok == token.TYPE {
+				for _, spec := range gd.Specs {
+					if ts, ok := spec.(*ast.TypeSpec); ok && ts.TypeParams != nil && len(ts.TypeParams.List) > 0 {
+						return true
+					}
+				}
 			}
 		}
 	}

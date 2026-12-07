@@ -43,7 +43,7 @@ func goTypeNameSpelling(typ types.Type, structs bool) (string, bool) {
 			return obj.Name(), true
 		}
 		if name, ok := monoTypeGoName(obj); ok {
-			return obj.Pkg().Name() + "." + name, true
+			return monoTypeGoPackageName(obj) + "." + name, true
 		}
 		return obj.Pkg().Name() + "." + obj.Name(), true
 	case *types.Pointer:

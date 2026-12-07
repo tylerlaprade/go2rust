@@ -651,6 +651,44 @@ impl std::fmt::Display for Task {
 }
 
 
+#[derive(Debug, Clone)]
+pub struct __coll_Pair__string__float64 {
+    pub key: Arc<GoCell<Option<String>>>,
+    pub val: Arc<GoCell<Option<f64>>>,
+}
+
+impl __coll_Pair__string__float64 {
+    pub fn __go_value_clone(&self) -> Self {
+        let __go_clone_0_0 = { let __guard = self.key.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
+        let __go_clone_1_0 = { let __guard = self.val.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
+        Self {
+            key: __go_clone_0_0,
+            val: __go_clone_1_0,
+        }
+    }
+}
+
+
+impl Default for __coll_Pair__string__float64 {
+    fn default() -> Self {
+        let __go_default_0_0 = Arc::new(GoCell::new(Some(String::new())));
+        let __go_default_1_0 = Arc::new(GoCell::new(Some(0.0)));
+        Self {
+            key: __go_default_0_0,
+            val: __go_default_1_0,
+        }
+    }
+}
+
+impl std::fmt::Display for __coll_Pair__string__float64 {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let __go_fmt_0 = format!("{}", (*self.key.lock().unwrap().as_ref().unwrap()));
+        let __go_fmt_1 = go_float_string(((*self.val.lock().unwrap().as_ref().unwrap())) as f64, false);
+        write!(f, "{{{} {}}}", __go_fmt_0, __go_fmt_1)
+    }
+}
+
+
 impl Temp {
 }
 
@@ -871,14 +909,14 @@ pub fn __coll__group_by___task__int(xs: Arc<GoCell<Option<Vec<Task>>>>, key: Arc
     return out.clone();
 }
 
-pub fn __coll__zip__string__float64(ks: Arc<GoCell<Option<Vec<String>>>>, vs: Arc<GoCell<Option<Vec<f64>>>>) -> Arc<GoCell<Option<Vec<example_com_genericcollectionsgo_coll::r#mod::Pair<String, f64>>>>> {
+pub fn __coll__zip__string__float64(ks: Arc<GoCell<Option<Vec<String>>>>, vs: Arc<GoCell<Option<Vec<f64>>>>) -> Arc<GoCell<Option<Vec<__coll_Pair__string__float64>>>> {
     let mut ks = Arc::new(GoCell::new((*ks.lock().unwrap()).clone()));
     let mut vs = Arc::new(GoCell::new((*vs.lock().unwrap()).clone()));
     let mut n = Arc::new(GoCell::new(Some(std::cmp::min((({ let __len = (*ks.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64), (({ let __len = (*vs.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64)))));
-    let mut out: Arc<GoCell<Option<Vec<example_com_genericcollectionsgo_coll::r#mod::Pair<String, f64>>>>> = Arc::new(GoCell::new(Some((0..({ let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize).map(|_| Default::default()).collect::<Vec<example_com_genericcollectionsgo_coll::r#mod::Pair<String, f64>>>())));
+    let mut out: Arc<GoCell<Option<Vec<__coll_Pair__string__float64>>>> = Arc::new(GoCell::new(Some((0..({ let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize).map(|_| Default::default()).collect::<Vec<__coll_Pair__string__float64>>())));
     let mut i = Arc::new(GoCell::new(Some(0i64)));
     while { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x < __tmp_y } {
-        { let __idx = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __rhs = example_com_genericcollectionsgo_coll::r#mod::Pair::<String, f64> { key: Arc::new(GoCell::new(Some({ let __seq = { let __seq_holder = ks.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() }))), val: Arc::new(GoCell::new(Some({ let __seq = { let __seq_holder = vs.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() }))), ..Default::default() }; (*out.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
+        { let __idx = ({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __rhs = __coll_Pair__string__float64 { key: Arc::new(GoCell::new(Some({ let __seq = { let __seq_holder = ks.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() }))), val: Arc::new(GoCell::new(Some({ let __seq = { let __seq_holder = vs.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() }))), ..Default::default() }; (*out.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
         { let mut guard = i.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
     return out.clone();
@@ -910,6 +948,13 @@ pub fn __coll_clamp__int(x: Arc<GoCell<Option<i64>>>, lo: Arc<GoCell<Option<i64>
 }
 
 impl GoValueClone for Task {
+    fn go_value_clone(&self) -> Self {
+        self.__go_value_clone()
+    }
+}
+
+
+impl GoValueClone for __coll_Pair__string__float64 {
     fn go_value_clone(&self) -> Self {
         self.__go_value_clone()
     }

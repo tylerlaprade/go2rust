@@ -3416,6 +3416,14 @@ run_xfail_test() {
     run_test "tests/generic_type_switch_cases_of_type_arguments_goroutines"
 }
 
+@test "generic_types_from_another_package" {
+    run_test "tests/generic_types_from_another_package"
+}
+
+@test "generic_types_from_another_package_goroutines" {
+    run_test "tests/generic_types_from_another_package_goroutines"
+}
+
 @test "generics_basic" {
     run_test "tests/generics_basic"
 }

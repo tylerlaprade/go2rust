@@ -7691,7 +7691,7 @@ func main() {
 	}
 }
 
-func TestCrossPackageGoPtrMethodParamUsesCalleeHelperType(t *testing.T) {
+func TestCrossPackageGenericTypeCopyTakesGoPtrMethodParam(t *testing.T) {
 	tempDir := t.TempDir()
 	writeTestFile(t, filepath.Join(tempDir, "go.mod"), `module example.com/mainmod
 
@@ -7762,27 +7762,22 @@ func main() {
 		t.Fatalf("Generate() error = %v", err)
 	}
 
+	// slot.Pointer is a generic type of another package of the program: its
+	// importer copies it and writes it once per instantiation, so the GoPtr
+	// fact of Store's parameter is the copy's, in worker's own crate (#661).
 	slotRS := mustReadFile(t, filepath.Join(tempDir, "vendor", "example_com_mainmod_slot", "mod.rs"))
-	if !strings.Contains(slotRS, "pub fn store(&mut self, value: GoPtr<T>)") {
-		t.Fatalf("imported generic method should receive the propagated GoPtr param fact:\n%s", slotRS)
-	}
-	if strings.Contains(slotRS, "pub fn store(&mut self, value: Rc<RefCell<Option<T>>>)") ||
-		strings.Contains(slotRS, "pub fn store(&mut self, value: Arc<GoCell<Option<T>>>)") {
-		t.Fatalf("imported generic method should not keep the ordinary pointer wrapper signature:\n%s", slotRS)
+	if strings.Contains(slotRS, "pub struct Pointer") {
+		t.Fatalf("a generic type kept for its importers' copies should write no Rust of its own:\n%s", slotRS)
 	}
 
 	workerRS := mustReadFile(t, filepath.Join(tempDir, "vendor", "example_com_mainmod_worker", "mod.rs"))
-	if strings.Contains(workerRS, ".store(old.clone())") {
-		t.Fatalf("cross-package method call should not pass the caller crate GoPtr directly:\n%s", workerRS)
-	}
 	for _, want := range []string{
-		"match __go_ptr",
-		"example_com_mainmod_slot::GoPtr::nil()",
-		"example_com_mainmod_slot::GoPtr::local(",
-		"example_com_mainmod_slot::GoPtr::slice_elem(",
+		"pub struct __slot_Pointer__entry_int",
+		"pub fn store(&mut self, value: GoPtr<entry__int>)",
+		"Option<__slot_Pointer__entry_int>>>, values: ",
 	} {
 		if !strings.Contains(workerRS, want) {
-			t.Fatalf("cross-package method GoPtr argument should include %q:\n%s", want, workerRS)
+			t.Fatalf("the importer's copy of the generic type should take the GoPtr parameter, %q:\n%s", want, workerRS)
 		}
 	}
 }

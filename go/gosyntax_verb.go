@@ -926,7 +926,7 @@ func goWriteReflectType(b *strings.Builder, t types.Type, depth int) {
 	case *types.Named:
 		obj := x.Obj()
 		if obj.Pkg() != nil {
-			b.WriteString(obj.Pkg().Name())
+			b.WriteString(monoTypeGoPackageName(obj))
 			b.WriteString(".")
 		}
 		if name, ok := monoTypeGoName(obj); ok {

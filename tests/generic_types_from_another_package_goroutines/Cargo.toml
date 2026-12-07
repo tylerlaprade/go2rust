@@ -1,0 +1,27 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/example_com_generictypesgo_kit",
+    "vendor/go2rust_stdlib_stubs",
+    "vendor/math_bits",
+    "vendor/sort",
+]
+
+[package]
+name = "generic_types_from_another_package_goroutines"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "generic_types_from_another_package_goroutines"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+example_com_generictypesgo_kit = { path = "vendor/example_com_generictypesgo_kit" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
+math_bits = { path = "vendor/math_bits" }
+sort = { path = "vendor/sort" }

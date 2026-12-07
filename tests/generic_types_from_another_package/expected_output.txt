@@ -1,0 +1,6 @@
+2 true 1
+pen false
+true false 1
+(k, 3.5) k [a] (1, [a])
+4 true false cup,ink
+kit.Pair[string,float64] *kit.Stack[int] *kit.Index[*main.Item] 3.5

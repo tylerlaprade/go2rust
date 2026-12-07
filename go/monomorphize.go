@@ -128,6 +128,9 @@ func monomorphizeGenericsMatching(path string, files []*ast.File, fset *token.Fi
 	for _, inst := range m.instances {
 		if obj, ok := inst.obj.(*types.TypeName); ok {
 			setMonoTypeGoName(m.pkg, inst.name, goReflectInstanceName(obj, inst.typeArgs))
+			if origin, ok := genericCopyTypeOrigins[obj.Name()]; ok {
+				monoTypeGoPackageNames[m.pkg.Path()+"."+inst.name] = origin[0]
+			}
 		}
 	}
 	return out, true
@@ -145,6 +148,29 @@ func setMonoTypeGoName(pkg *types.Package, name, goName string) {
 	monoTypeGoNames[pkg.Path()+"."+name] = goName
 }
 
+// genericCopyTypeOrigins maps the name of a copy of another package's
+// generic type, __kit_Stack, to the package name and name of the type it
+// is a copy of, kit and Stack, which reflect gives its instances.
+var genericCopyTypeOrigins = map[string][2]string{}
+
+// monoTypeGoPackageNames holds, by package path and written name, the
+// package name reflect gives an instance of a copied generic type: the
+// package the type was copied from.
+var monoTypeGoPackageNames = map[string]string{}
+
+// monoTypeGoPackageName is the name of the package reflect qualifies the
+// package-level type obj with: its own, or for an instance of a copy of
+// another package's generic type, that package's.
+func monoTypeGoPackageName(obj *types.TypeName) string {
+	if obj == nil || obj.Pkg() == nil {
+		return ""
+	}
+	if name, ok := monoTypeGoPackageNames[obj.Pkg().Path()+"."+obj.Name()]; ok {
+		return name
+	}
+	return obj.Pkg().Name()
+}
+
 // monoTypeGoName is the name reflect gives the package-level type obj.
 func monoTypeGoName(obj *types.TypeName) (string, bool) {
 	if obj == nil || obj.Pkg() == nil || obj.Parent() != obj.Pkg().Scope() {
@@ -156,7 +182,11 @@ func monoTypeGoName(obj *types.TypeName) (string, bool) {
 
 func goReflectInstanceName(obj *types.TypeName, typeArgs []types.Type) string {
 	var b strings.Builder
-	b.WriteString(obj.Name())
+	if origin, ok := genericCopyTypeOrigins[obj.Name()]; ok {
+		b.WriteString(origin[1])
+	} else {
+		b.WriteString(obj.Name())
+	}
 	b.WriteString("[")
 	for i, arg := range typeArgs {
 		if i > 0 {
