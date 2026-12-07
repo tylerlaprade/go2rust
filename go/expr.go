@@ -13978,7 +13978,24 @@ func typesStructLiteralName(typ types.Type, structUnder *types.Struct) string {
 	if named, ok := types.Unalias(typ).(*types.Named); ok {
 		return goTypesNamedTypeToRust(named)
 	}
-	return lookupAnonymousStructName(structUnder)
+	if name := lookupAnonymousStructName(structUnder); name != "" {
+		return name
+	}
+	// An element of []Entry{{Name: "a"}}, for the package's own
+	// type Entry = struct{ Name string }, is the struct written for Entry.
+	if name := packageStructAliasName(structUnder); name != "" {
+		return name
+	}
+	// geo.Polar{R: 1}, for type Polar = struct{ R, Theta float64 } in a
+	// package of the program, makes the struct that package writes for it.
+	if alias, ok := typ.(*types.Alias); ok && alias.Obj() != nil && alias.Obj().Pkg() != nil {
+		if typeInfo := GetTypeInfo(); typeInfo != nil && alias.Obj().Pkg() != typeInfo.pkg {
+			if name, ok := importedStructAliasRustName(typ, structUnder); ok {
+				return name
+			}
+		}
+	}
+	return ""
 }
 
 func rustStructLiteralPath(typeName string) string {

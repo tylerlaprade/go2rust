@@ -2045,6 +2045,9 @@ func goTypesTypeToRust(t types.Type) string {
 		if aliasName := packageStructAliasName(ut); aliasName != "" {
 			return aliasName
 		}
+		if rustName, ok := importedStructAliasRustName(t, ut); ok {
+			return rustName
+		}
 		return "/* unknown struct */"
 	case *types.Interface:
 		if ut.NumMethods() == 0 {
@@ -2354,6 +2357,37 @@ func useStubBackedStdlibNamedIntegerInSourceMappedStdlib(named *types.Named) boo
 	}
 	_, ok := externalIntegerRustTypeForNamed(named)
 	return ok
+}
+
+// importedStructAliasRustName is the Rust name of the struct that another
+// package of the program writes for its alias of the unnamed struct type
+// st, geo.Polar for type Polar = struct{ R, Theta float64 } in geo: a value
+// of the type that this package makes or holds is one of that struct. The
+// alias t names its package; a type that lost its alias is looked up in
+// the packages this one imports.
+func importedStructAliasRustName(t types.Type, st *types.Struct) (string, bool) {
+	if alias, ok := t.(*types.Alias); ok && alias.Obj() != nil && alias.Obj().Pkg() != nil {
+		if pkg := alias.Obj().Pkg(); !isStubBackedStdlibPackagePath(pkg.Path()) {
+			if name := packageStructAliasGoName(pkg, st); name != "" {
+				return rustTypeNameForImportedPackagePath(pkg.Path(), name)
+			}
+		}
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.pkg == nil {
+		return "", false
+	}
+	imports := append([]*types.Package(nil), typeInfo.pkg.Imports()...)
+	sort.Slice(imports, func(i, j int) bool { return imports[i].Path() < imports[j].Path() })
+	for _, imp := range imports {
+		if isStubBackedStdlibPackagePath(imp.Path()) {
+			continue
+		}
+		if name := packageStructAliasGoName(imp, st); name != "" {
+			return rustTypeNameForImportedPackagePath(imp.Path(), name)
+		}
+	}
+	return "", false
 }
 
 func rustTypeNameForImportedPackagePath(pkgPath, name string) (string, bool) {

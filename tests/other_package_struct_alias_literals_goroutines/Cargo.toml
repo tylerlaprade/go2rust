@@ -1,0 +1,27 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/example_com_otherpkgaliasgo_shape",
+    "vendor/go2rust_stdlib_stubs",
+    "vendor/math",
+    "vendor/math_bits",
+]
+
+[package]
+name = "other_package_struct_alias_literals_goroutines"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "other_package_struct_alias_literals_goroutines"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+example_com_otherpkgaliasgo_shape = { path = "vendor/example_com_otherpkgaliasgo_shape" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
+math = { path = "vendor/math" }
+math_bits = { path = "vendor/math_bits" }

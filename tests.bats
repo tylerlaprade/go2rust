@@ -5664,6 +5664,14 @@ run_xfail_test() {
     run_test "tests/other_package_constants_of_defined_types_goroutines"
 }
 
+@test "other_package_struct_alias_literals" {
+    run_test "tests/other_package_struct_alias_literals"
+}
+
+@test "other_package_struct_alias_literals_goroutines" {
+    run_test "tests/other_package_struct_alias_literals_goroutines"
+}
+
 @test "other_package_struct_values_copied" {
     run_test "tests/other_package_struct_values_copied"
 }
