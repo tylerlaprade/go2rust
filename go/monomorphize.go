@@ -354,7 +354,7 @@ func (m *monomorphizer) instantiate(obj types.Object, typeArgs []types.Type) str
 			m.fail("instantiation of %s with a type parameter left: %s", obj.Name(), arg)
 			return obj.Name()
 		}
-		if typeStoresSliceInSequence(arg) {
+		if typeStoresSliceInSequence(arg) && !isStdlibGenericCopyName(obj.Name()) {
 			// A slice inside an array or a slice is stored by value in
 			// concrete code, which loses its sharing; the generic code
 			// keeps it.
@@ -396,6 +396,21 @@ func (m *monomorphizer) instantiate(obj types.Object, typeArgs []types.Type) str
 
 // typeStoresSliceInSequence reports whether t has a slice as the element of
 // an array or slice, at any depth.
+// isStdlibGenericCopyName reports whether name is that of a declaration
+// copied from slices, maps, cmp or sync (stdlib_generic_inline.go). An
+// instance of one works on the caller's values the way the caller's own
+// concrete code does, slices.SortFunc on a [][]int as a loop over it would:
+// it has no sharing of its own to keep, and the stubs it would otherwise
+// fall back to store its elements another way.
+func isStdlibGenericCopyName(name string) bool {
+	for _, prefix := range stdlibGenericInlinePrefixes {
+		if strings.HasPrefix(name, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
 func typeStoresSliceInSequence(t types.Type) bool {
 	var visit func(t types.Type, inSequence bool, depth int) bool
 	visit = func(t types.Type, inSequence bool, depth int) bool {

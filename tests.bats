@@ -7588,6 +7588,14 @@ run_xfail_test() {
     run_test "tests/slices_delete"
 }
 
+@test "slices_generics_over_slices_of_slices" {
+    run_test "tests/slices_generics_over_slices_of_slices"
+}
+
+@test "slices_generics_over_slices_of_slices_goroutines" {
+    run_test "tests/slices_generics_over_slices_of_slices_goroutines"
+}
+
 @test "slices_maps_cmp_from_source" {
     run_test "tests/slices_maps_cmp_from_source"
 }
