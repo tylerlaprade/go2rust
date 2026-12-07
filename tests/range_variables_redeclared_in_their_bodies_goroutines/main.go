@@ -42,13 +42,13 @@ func main() {
 	}
 	sort.Strings(keys)
 	fmt.Println(keys, res["RUST"])
+	lens := map[string]int{}
 	for k, v := range map[string][]int{"a": {1}, "b": {2, 3}} {
 		k, v := k, v
 		v = append(v, 9)
-		_ = k
-		fmt.Print(len(v), " ")
+		lens[k] = len(v)
 	}
-	fmt.Println()
+	fmt.Println(lens["a"], lens["b"])
 	total := 0
 	for i := range 5 {
 		i := i * 2

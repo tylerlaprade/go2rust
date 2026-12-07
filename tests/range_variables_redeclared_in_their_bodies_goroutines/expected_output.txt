@@ -1,4 +1,4 @@
 0go 1rust 2zig 
 [GO RUST ZIG] 4
-2 3 
+2 3
 20

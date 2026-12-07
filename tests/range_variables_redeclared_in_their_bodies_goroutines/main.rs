@@ -588,14 +588,14 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
     }
     sort::strings(keys.clone());
     println!("{} {}", format!("{}", format_slice(&keys)), format!("{}", { let __map = { let __map_holder = res.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"RUST".to_string())).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
+    let mut lens = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<i64>>>>::from([]))));
     for (mut k, __range_copy_v) in { let __range_holder = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<Vec<i64>>>>>::from([("a".to_string(), Arc::new(GoCell::new(Some(vec![1i64])))), ("b".to_string(), Arc::new(GoCell::new(Some(vec![2i64, 3i64]))))])))).clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
         let mut v = Arc::new(GoCell::new(__range_copy_v.lock().unwrap().clone()));
         let (mut k, mut v) = (Arc::new(GoCell::new(Some(k.clone()))), { let __tuple_value = Arc::new(GoCell::new(v.lock().unwrap().clone())); __tuple_value });
         { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = v.clone(); let __append_value = 9; let mut __appended: Vec<i64> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *v.lock().unwrap() = __slice_header; };
-        let _ = &k;
-        print!("{}{}", format!("{}", ({ let __len = (*v.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", " ".to_string()));
+        { let __map_key = ({ let __v = (*k.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __map_value = Arc::new(GoCell::new(Some(({ let __len = (*v.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64))); (*lens.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     }
-    println!();
+    println!("{} {}", format!("{}", { let __map = { let __map_holder = lens.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"a".to_string())).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", { let __map = { let __map_holder = lens.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"b".to_string())).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
     let mut total = Arc::new(GoCell::new(Some(0i64)));
     for mut i in 0..((5) as i64) {
         let mut i = Arc::new(GoCell::new(Some({ let __tmp_x = i; let __tmp_y = 2; __tmp_x * __tmp_y })));
