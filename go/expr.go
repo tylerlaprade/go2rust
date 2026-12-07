@@ -15527,6 +15527,13 @@ func writeMapLookupKeyWithMapExpr(out *strings.Builder, mapExpr ast.Expr, index 
 			if writeRangeCharMapKey(out, ident, keyType, "&(", ")") {
 				return
 			}
+			if renamed, ok := captureRenameForIdent(ident); ok && renamed != "" {
+				// m[name] in a goroutine or closure that took a copy of
+				// the range variable name: the copy is the key, owned.
+				out.WriteString("&")
+				out.WriteString(RustLocalIdent(renamed))
+				return
+			}
 			if varType == "ref_value" || strings.HasPrefix(varType, "&") {
 				out.WriteString(RustIdentForUse(ident))
 			} else {

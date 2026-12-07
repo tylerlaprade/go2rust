@@ -1,0 +1,6 @@
+pen 2 true
+cup 5 true
+ink 0 false
+b=beta
+a=alpha
+[1 13]

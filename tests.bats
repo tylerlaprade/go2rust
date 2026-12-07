@@ -4460,6 +4460,14 @@ run_xfail_test() {
     run_test "tests/map_lookup_wrapped_call_key"
 }
 
+@test "map_lookups_by_captured_range_values" {
+    run_test "tests/map_lookups_by_captured_range_values"
+}
+
+@test "map_lookups_by_captured_range_values_goroutines" {
+    run_test "tests/map_lookups_by_captured_range_values_goroutines"
+}
+
 @test "map_named_integer_values" {
     run_test "tests/map_named_integer_values"
 }
