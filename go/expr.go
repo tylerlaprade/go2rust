@@ -1374,7 +1374,9 @@ func writeStringSequenceValue(out *strings.Builder, expr ast.Expr) {
 		TranspileExpression(out, expr)
 		return
 	}
-	if _, ok := expr.(*ast.BinaryExpr); ok {
+	// A concatenation, (a + b)[i] or (a + b)[1:3], is a String value of
+	// its own, in parentheses as Go's syntax has it.
+	if _, ok := unwrapParens(expr).(*ast.BinaryExpr); ok {
 		if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.IsString(expr) {
 			TranspileExpression(out, expr)
 			return

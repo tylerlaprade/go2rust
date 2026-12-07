@@ -1772,6 +1772,14 @@ run_xfail_test() {
     run_test "tests/compound_assignments"
 }
 
+@test "concatenated_strings_indexed_and_sliced" {
+    run_test "tests/concatenated_strings_indexed_and_sliced"
+}
+
+@test "concatenated_strings_indexed_and_sliced_goroutines" {
+    run_test "tests/concatenated_strings_indexed_and_sliced_goroutines"
+}
+
 @test "concrete_error_call_argument" {
     run_test "tests/concrete_error_call_argument"
 }
