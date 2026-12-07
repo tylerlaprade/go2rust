@@ -19874,6 +19874,11 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 		} else if restore != nil {
 			defer restore()
 		}
+		// for v := range ch { v *= 10 }: v is a variable of its own,
+		// declared from the received value at the top of the body.
+		if restore := rewriteChannelRangeChangedValue(s); restore != nil {
+			defer restore()
+		}
 		registerLoopVariables(s)
 		// Track range loop variables so we don't try to unwrap them
 		var keyName, valueName string

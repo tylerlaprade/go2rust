@@ -158,3 +158,115 @@ func rewriteChannelRangeAssignment(s *ast.RangeStmt) (restore func(), needsTypeI
 		s.Body.List = originalBody
 	}, false
 }
+
+// rewriteChannelRangeChangedValue rewrites for v := range ch, whose body
+// assigns v, increments it, takes its address or calls a pointer method on
+// it, as for __go_recv_value_N := range ch { v := __go_recv_value_N; body }.
+// The loop binds each received value as it is, for reading; as a variable
+// declared at the top of the body, v takes every assignment and address a
+// variable does, and is still a new variable each iteration, as in Go. A
+// channel of interfaces, errors or maps already binds a variable of its
+// own. It returns a function that restores the statement.
+func rewriteChannelRangeChangedValue(s *ast.RangeStmt) (restore func()) {
+	if s.Tok != token.DEFINE || s.Key == nil || s.Value != nil || s.Body == nil {
+		return nil
+	}
+	key, ok := s.Key.(*ast.Ident)
+	if !ok || key.Name == "_" {
+		return nil
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil || typeInfo.pkg == nil {
+		return nil
+	}
+	chanType, ok := types.Unalias(typeInfo.GetType(s.X)).Underlying().(*types.Chan)
+	if !ok {
+		return nil
+	}
+	if channelElementFillsNewHandle(s.X) || channelElementIsGoError(s.X) || channelElemIsMapHandle(s.X) {
+		return nil
+	}
+	obj := typeInfo.info.Defs[key]
+	if obj == nil || !blockChangesVariable(s.Body, obj) {
+		return nil
+	}
+	def, use := receiveAssignmentTemp("__go_recv_value_", chanType.Elem(), key.Pos(), identifierNames(s))
+	originalBody := s.Body.List
+	s.Key = def
+	decl := &ast.AssignStmt{Lhs: []ast.Expr{key}, TokPos: key.Pos(), Tok: token.DEFINE, Rhs: []ast.Expr{use}}
+	s.Body.List = append([]ast.Stmt{decl}, originalBody...)
+	return func() {
+		s.Key = key
+		s.Body.List = originalBody
+	}
+}
+
+// blockChangesVariable reports whether body, closures in it included,
+// assigns the variable obj or a field or array element held in it,
+// increments or decrements one, takes the address of one or calls a method
+// with a pointer receiver on one.
+func blockChangesVariable(body *ast.BlockStmt, obj types.Object) bool {
+	typeInfo := GetTypeInfo()
+	if body == nil || obj == nil || typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	// isPartOfVar reports whether expr is the variable or a field or array
+	// element held in it, not reached through a pointer, slice or map.
+	isPartOfVar := func(expr ast.Expr) bool {
+		for {
+			switch e := unwrapParens(expr).(type) {
+			case *ast.Ident:
+				return typeInfo.info.Uses[e] == obj
+			case *ast.SelectorExpr:
+				if _, ptr := types.Unalias(typeInfo.GetType(e.X)).Underlying().(*types.Pointer); ptr {
+					return false
+				}
+				expr = e.X
+			case *ast.IndexExpr:
+				if _, array := types.Unalias(typeInfo.GetType(e.X)).Underlying().(*types.Array); !array {
+					return false
+				}
+				expr = e.X
+			default:
+				return false
+			}
+		}
+	}
+	changed := false
+	ast.Inspect(body, func(n ast.Node) bool {
+		if changed {
+			return false
+		}
+		switch node := n.(type) {
+		case *ast.AssignStmt:
+			if node.Tok != token.DEFINE {
+				for _, lhs := range node.Lhs {
+					if isPartOfVar(lhs) {
+						changed = true
+					}
+				}
+			}
+		case *ast.IncDecStmt:
+			changed = isPartOfVar(node.X)
+		case *ast.UnaryExpr:
+			changed = node.Op == token.AND && isPartOfVar(node.X)
+		case *ast.SelectorExpr:
+			if !isPartOfVar(node.X) {
+				break
+			}
+			sel := typeInfo.info.Selections[node]
+			if sel == nil || sel.Kind() != types.MethodVal {
+				break
+			}
+			if sig, ok := sel.Obj().Type().(*types.Signature); ok && sig.Recv() != nil {
+				if _, ptrRecv := sig.Recv().Type().(*types.Pointer); ptrRecv {
+					if _, valueIsPtr := types.Unalias(typeInfo.GetType(node.X)).Underlying().(*types.Pointer); !valueIsPtr {
+						changed = true
+					}
+				}
+			}
+		}
+		return !changed
+	})
+	return changed
+}

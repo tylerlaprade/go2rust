@@ -1564,6 +1564,14 @@ run_xfail_test() {
     run_test "tests/channel_pointer_send"
 }
 
+@test "channel_range_values_changed_in_their_bodies" {
+    run_test "tests/channel_range_values_changed_in_their_bodies"
+}
+
+@test "channel_range_values_changed_in_their_bodies_goroutines" {
+    run_test "tests/channel_range_values_changed_in_their_bodies_goroutines"
+}
+
 @test "channel_receive_closed" {
     run_test "tests/channel_receive_closed"
 }

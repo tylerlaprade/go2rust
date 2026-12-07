@@ -1394,9 +1394,10 @@ fn main() {
     { let __send_chan = &ch; let __send_value = { let __seq = { let __seq_holder = s.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.__go_value_clone(); __send_chan.send(__send_value); }
     { let __send_chan = &ch; let __send_value = { let __seq = { let __seq_holder = s.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }.__go_value_clone(); __send_chan.send(__send_value); }
     ch.close();
-    for c in ch.clone() {
-        { let __target = c.x.clone(); let __rhs = 1000; let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
-        println!("{} {}", format!("{}", "range over a channel".to_string()), format!("{}", (*c.x.lock().unwrap().as_ref().unwrap())));
+    for __go_recv_value_1 in ch.clone() {
+        let mut c = Arc::new(GoCell::new(Some(__go_recv_value_1)));
+        { let __target = (*c.lock().unwrap().as_ref().unwrap()).x.clone(); let __rhs = 1000; let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+        println!("{} {}", format!("{}", "range over a channel".to_string()), format!("{}", (*{ let __field = (*c.lock().unwrap().as_ref().unwrap()).x.clone(); __field }.lock().unwrap().as_ref().unwrap())));
     }
     println!("{} {} {}", format!("{}", "the slice afterwards".to_string()), format!("{}", (*{ let __seq = { let __seq_holder = s.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.x.lock().unwrap().as_ref().unwrap())), format!("{}", (*{ let __seq = { let __seq_holder = s.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }.x.lock().unwrap().as_ref().unwrap())));
 }
