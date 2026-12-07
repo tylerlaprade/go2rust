@@ -3720,6 +3720,14 @@ run_xfail_test() {
     run_test "tests/imported_interfaces_embedding_two_asserted_goroutines"
 }
 
+@test "imported_pointer_global_nil" {
+    run_test "tests/imported_pointer_global_nil"
+}
+
+@test "imported_pointer_global_nil_goroutines" {
+    run_test "tests/imported_pointer_global_nil_goroutines"
+}
+
 @test "infinite_loop_tuple_return" {
     run_test "tests/infinite_loop_tuple_return"
 }
@@ -6038,6 +6046,14 @@ run_xfail_test() {
 
 @test "parallel_assignment_swaps_slices_and_funcs_goroutines" {
     run_test "tests/parallel_assignment_swaps_slices_and_funcs_goroutines"
+}
+
+@test "parallel_assignments_of_parenthesized_nil" {
+    run_test "tests/parallel_assignments_of_parenthesized_nil"
+}
+
+@test "parallel_assignments_of_parenthesized_nil_goroutines" {
+    run_test "tests/parallel_assignments_of_parenthesized_nil_goroutines"
 }
 
 @test "parallel_decl_from_wrapped_fields" {
@@ -9142,14 +9158,6 @@ run_xfail_test() {
 
 @test "XFAIL: http_client" {
     run_xfail_test "tests/XFAIL/http_client"
-}
-
-@test "XFAIL: imported_pointer_global_nil" {
-    run_xfail_test "tests/XFAIL/imported_pointer_global_nil"
-}
-
-@test "XFAIL: imported_pointer_global_nil_goroutines" {
-    run_xfail_test "tests/XFAIL/imported_pointer_global_nil_goroutines"
 }
 
 @test "XFAIL: invalid_utf8_copy_string" {

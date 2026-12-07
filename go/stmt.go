@@ -12482,6 +12482,10 @@ func writeParallelAssignmentTarget(out *strings.Builder, lhs ast.Expr, tmpName s
 	if ident, ok := lhs.(*ast.Ident); ok && ident.Name == "_" {
 		return
 	}
+	// p, n = (nil), 1 stores nil as p, n = nil, 1 does.
+	if ident, ok := unwrapParens(rhs).(*ast.Ident); ok && ident.Name == "nil" {
+		rhs = ident
+	}
 
 	tmpWrapped := (tempHoldsWrappedValue(rhs) || parallelTempCopiesEmptyInterface(lhs, rhs)) && !parallelTempBoxesIntoEmptyInterface(lhs, rhs)
 	if writeParallelCurrentReceiverAssignmentTarget(out, lhs, tmpName, tmpWrapped) {

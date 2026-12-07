@@ -147,16 +147,16 @@ fn main() {
         let __eq = __both_nil || Arc::ptr_eq(&__left, &__right) || { let __left_id = __left.lock().unwrap().as_ref().map(|__v| Arc::as_ptr(&__v.value) as *const () as usize); let __right_id = __right.lock().unwrap().as_ref().map(|__v| Arc::as_ptr(&__v.value) as *const () as usize); __left_id.is_some() && __left_id == __right_id };
         __eq
     }), format!("{}", __go_print_arg_1)); __go_print_value };
-    *example_com_importedpointer_dep::Current.lock().unwrap() = None;
+    *example_com_importedpointer_dep::Current.lock().unwrap() = Some(Arc::new(GoCell::new(None)));
     let mut cleared = example_com_importedpointer_dep::get();
-    println!("{} {} {}", format!("{}", { let __nil_target = example_com_importedpointer_dep::Current.clone(); let __nil_result = (*__nil_target.lock().unwrap()).is_none(); __nil_result }), format!("{}", { let __nil_result = (*cleared.lock().unwrap()).is_none(); __nil_result }), format!("{}", (*{ let __field = (*original.lock().unwrap().as_ref().unwrap()).value.clone(); __field }.lock().unwrap().as_ref().unwrap())));
+    println!("{} {} {}", format!("{}", { let __slot_guard = example_com_importedpointer_dep::Current.lock().unwrap(); let __not_nil = __slot_guard.as_ref().map(|__ptr| (*__ptr.lock().unwrap()).is_some()).unwrap_or(false); !__not_nil }), format!("{}", { let __nil_result = (*cleared.lock().unwrap()).is_none(); __nil_result }), format!("{}", (*{ let __field = (*original.lock().unwrap().as_ref().unwrap()).value.clone(); __field }.lock().unwrap().as_ref().unwrap())));
     let mut other = { let __global_ptr = (*example_com_importedpointer_dep::Other.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr };
     let mut count = Arc::new(GoCell::new(Some(0i64)));
     {
         let __tmp_0 = (None);
         let __tmp_1 = 1;
-        *example_com_importedpointer_dep::Other.lock().unwrap() = Some(__tmp_0);
+        *example_com_importedpointer_dep::Other.lock().unwrap() = __tmp_0;
         *count.lock().unwrap() = Some(__tmp_1);
     };
-    println!("{} {} {}", format!("{}", { let __nil_target = example_com_importedpointer_dep::Other.clone(); let __nil_result = (*__nil_target.lock().unwrap()).is_none(); __nil_result }), format!("{}", (*{ let __field = (*other.lock().unwrap().as_ref().unwrap()).value.clone(); __field }.lock().unwrap().as_ref().unwrap())), format!("{}", { let __v = (*count.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+    println!("{} {} {}", format!("{}", { let __slot_guard = example_com_importedpointer_dep::Other.lock().unwrap(); let __not_nil = __slot_guard.as_ref().map(|__ptr| (*__ptr.lock().unwrap()).is_some()).unwrap_or(false); !__not_nil }), format!("{}", (*{ let __field = (*other.lock().unwrap().as_ref().unwrap()).value.clone(); __field }.lock().unwrap().as_ref().unwrap())), format!("{}", { let __v = (*count.lock().unwrap().as_ref().unwrap()).clone(); __v }));
 }
