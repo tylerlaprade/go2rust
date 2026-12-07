@@ -1293,9 +1293,27 @@ func isExpressionResultBare(expr ast.Expr) bool {
 	case *ast.UnaryExpr:
 		// A channel holds its slices and maps bare, so <-ch is one.
 		return e.Op == token.ARROW && channelElemIsBareCollection(e)
+	case *ast.TypeAssertExpr:
+		// An interface holds a []any as the slice itself, its elements
+		// copied, so x.([]any) is the slice, not a handle of one.
+		return isBareAnySliceAssertion(e)
 	default:
 		return false
 	}
+}
+
+// isBareAnySliceAssertion reports whether e, x.(T), asserts the unnamed
+// []any, which an interface holds bare.
+func isBareAnySliceAssertion(e *ast.TypeAssertExpr) bool {
+	if e == nil || e.Type == nil {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	slice, ok := types.Unalias(typeInfo.GetType(e.Type)).(*types.Slice)
+	return ok && isEmptyInterfaceType(slice.Elem())
 }
 
 // channelElemIsBareCollection reports whether expr has an unnamed slice or

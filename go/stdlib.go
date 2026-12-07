@@ -7896,6 +7896,14 @@ func transpileAppend(out *strings.Builder, call *ast.CallExpr) {
 				out.WriteString(varName)
 				return
 			}
+			// x.([]any) is the slice itself: append takes a handle of it,
+			// which shares its elements.
+			if assertion, ok := unwrapParens(expr).(*ast.TypeAssertExpr); ok && isBareAnySliceAssertion(assertion) {
+				WriteWrapperPrefix(out)
+				TranspileExpression(out, expr)
+				WriteWrapperSuffix(out)
+				return
+			}
 			switch expr.(type) {
 			case *ast.SelectorExpr, *ast.IndexExpr:
 				TranspileExpressionContext(out, expr, LValue)
