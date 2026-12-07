@@ -2392,6 +2392,14 @@ run_xfail_test() {
     run_test "tests/defined_slice_literals_stored_in_elements_goroutines"
 }
 
+@test "defined_slices_of_anonymous_structs_printed" {
+    run_test "tests/defined_slices_of_anonymous_structs_printed"
+}
+
+@test "defined_slices_of_anonymous_structs_printed_goroutines" {
+    run_test "tests/defined_slices_of_anonymous_structs_printed_goroutines"
+}
+
 @test "defined_slices_of_maps_printed" {
     run_test "tests/defined_slices_of_maps_printed"
 }

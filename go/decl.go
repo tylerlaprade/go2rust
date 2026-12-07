@@ -8394,6 +8394,13 @@ func sequenceDisplayFormatterVisiting(elem types.Type, visiting map[*types.Named
 	if pointerElementHasGeneratedStructDisplay(elem) {
 		return "format_slice", true
 	}
+	// "type Path []struct{ X, Y int }" holds anonymous structs, which have
+	// a generated Display too.
+	if st, ok := elem.(*types.Struct); ok {
+		if _, ok := anonymousStructRustType(st); ok {
+			return "format_slice", true
+		}
+	}
 	// "type Grid [2]Pair" holds Pairs, a defined array whose own Display
 	// prints [{1} {2}] (#402).
 	if named, ok := elem.(*types.Named); ok {
