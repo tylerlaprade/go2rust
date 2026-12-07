@@ -16548,8 +16548,18 @@ func writeNamedIntegerValueReceiverMethodCall(out *strings.Builder, sel *ast.Sel
 	// Arguments that call or receive may change the receiver, so they run
 	// first, as Go's do, and the receiver is read after them.
 	hoistArgs := args.Len() > 0 && sig.Params().Len() > 0 && !sig.Variadic() && argumentsCallOrReceive(call.Args)
+	receiver := recv.String()
 	if hoistArgs {
-		out.WriteString("{ let __method_args = (")
+		out.WriteString("{ ")
+		// A receiver that calls, t.a("1").a(t.b("2")), makes its call
+		// before the arguments make theirs: Go calls in lexical order.
+		if strings.HasPrefix(receiver, "&") && expressionCallsOrReceives(sel.X) {
+			out.WriteString("let __method_recv = ")
+			out.WriteString(strings.TrimPrefix(receiver, "&"))
+			out.WriteString("; ")
+			receiver = "&__method_recv"
+		}
+		out.WriteString("let __method_args = (")
 		out.WriteString(args.String())
 		out.WriteString(",); ")
 	}
@@ -16557,7 +16567,7 @@ func writeNamedIntegerValueReceiverMethodCall(out *strings.Builder, sel *ast.Sel
 	out.WriteString("::")
 	out.WriteString(rustMethodSelectorName(sel))
 	out.WriteString("(")
-	out.WriteString(recv.String())
+	out.WriteString(receiver)
 	if hoistArgs {
 		for i := 0; i < sig.Params().Len(); i++ {
 			out.WriteString(", __method_args.")

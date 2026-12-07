@@ -4700,6 +4700,14 @@ run_xfail_test() {
     run_test "tests/method_case_collision"
 }
 
+@test "method_chains_call_in_order" {
+    run_test "tests/method_chains_call_in_order"
+}
+
+@test "method_chains_call_in_order_goroutines" {
+    run_test "tests/method_chains_call_in_order_goroutines"
+}
+
 @test "method_closure_receiver_capture" {
     run_test "tests/method_closure_receiver_capture"
 }
