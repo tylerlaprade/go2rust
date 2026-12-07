@@ -1708,6 +1708,14 @@ run_xfail_test() {
     run_test "tests/comment_preservation"
 }
 
+@test "complements_of_defined_integers" {
+    run_test "tests/complements_of_defined_integers"
+}
+
+@test "complements_of_defined_integers_goroutines" {
+    run_test "tests/complements_of_defined_integers_goroutines"
+}
+
 @test "complex_constant_literals" {
     run_test "tests/complex_constant_literals"
 }

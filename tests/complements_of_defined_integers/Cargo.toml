@@ -1,0 +1,11 @@
+[package]
+name = "complements_of_defined_integers"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "complements_of_defined_integers"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

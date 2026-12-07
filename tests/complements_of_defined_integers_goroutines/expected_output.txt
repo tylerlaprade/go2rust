@@ -1,0 +1,4 @@
+a rw- --x r--
+b r-x -w- r-x
+c -w- r-x ---
+r-x

@@ -202,6 +202,16 @@ func writeNamedIntegerUnaryPrimitiveExpression(out *strings.Builder, expr *ast.U
 		writeNamedIntegerPrimitiveExpression(out, expr.X)
 		out.WriteString(")")
 		return true
+	case token.XOR:
+		// ^f, the complement of a Flags, is Rust's ! of the integer.
+		var operand strings.Builder
+		if !writeNamedIntegerPrimitiveExpression(&operand, expr.X) {
+			return false
+		}
+		out.WriteString("!(")
+		out.WriteString(operand.String())
+		out.WriteString(")")
+		return true
 	default:
 		return false
 	}
@@ -639,6 +649,34 @@ func shiftOperandEmissionNeedsParens(emission string) bool {
 		}
 	}
 	return false
+}
+
+// writeNamedIntegerComplementValue writes ^f, f a value of a defined
+// integer type declared in the program, as a value of the type: its
+// newtype over the complement of f's integer.
+func writeNamedIntegerComplementValue(out *strings.Builder, expr *ast.UnaryExpr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || expr.Op != token.XOR || isConstantExpression(expr) {
+		return false
+	}
+	named, ok := types.Unalias(typeInfo.GetType(expr)).(*types.Named)
+	if !ok || named.Obj() == nil || !isNamedIntegerType(named) {
+		return false
+	}
+	if _, isTypeDef := LookupTypeDefinition(named.Obj().Name()); !isTypeDef {
+		return false
+	}
+	var primitive strings.Builder
+	if !writeNamedIntegerPrimitiveExpression(&primitive, expr) {
+		return false
+	}
+	out.WriteString(goTypesNamedTypeToRust(named))
+	out.WriteString("(")
+	WriteWrapperPrefix(out)
+	out.WriteString(primitive.String())
+	WriteWrapperSuffix(out)
+	out.WriteString(")")
+	return true
 }
 
 func writeNamedIntegerBitwiseExpression(out *strings.Builder, expr *ast.BinaryExpr) bool {
@@ -17792,6 +17830,11 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 			out.WriteString("-")
 			TranspileExpression(out, e.X)
 		case token.XOR:
+			// ^f of a defined integer, f a Flags, is a Flags, as f | Write
+			// is: the newtype over the complement of the integer.
+			if writeNamedIntegerComplementValue(out, e) {
+				return
+			}
 			// Go's unary ^ is bitwise complement; Rust spells it as !.
 			out.WriteString("!")
 			if !writeRangeIndexAsGoInt(out, e.X) {
