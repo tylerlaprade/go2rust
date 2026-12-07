@@ -138,8 +138,9 @@ impl std::error::Error for GoRuntimeError {}
 
 fn go_runtime_error_payload(__text: String) -> Box<dyn Any + Send + Sync> {
     // The text of a runtime error: Go's starts with "runtime error: ", but
-    // for the few its runtime raises as plain errors.
-    if __text.starts_with("runtime error: ") || matches!(__text.as_str(), "assignment to entry in nil map" | "close of closed channel" | "send on closed channel" | "close of nil channel" | "makechan: size out of range") {
+    // for a failed type assertion's *runtime.TypeAssertionError and the few
+    // its runtime raises as plain errors.
+    if __text.starts_with("runtime error: ") || __text.starts_with("interface conversion: ") || matches!(__text.as_str(), "assignment to entry in nil map" | "close of closed channel" | "send on closed channel" | "close of nil channel" | "makechan: size out of range") {
         Box::new(GoRuntimeError(__text))
     } else {
         Box::new(__text)
@@ -1263,17 +1264,17 @@ fn main() {
     let mut t: Transform = Arc::new(GoCell::new(Some(Arc::new(move |s: Arc<GoCell<Option<String>>>| -> Arc<GoCell<Option<String>>> {
         return Arc::new(GoCell::new(Some(format!("{}{}", { let __v = (*s.lock().unwrap().as_ref().unwrap()).clone(); __v }, "!".to_string()))));
     }) as Arc<dyn Fn(Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<String>>> + Send + Sync>)));
-    for f in vec![Arc::new(GoCell::new({ let __func_value = (*t.lock().unwrap()).clone(); __func_value })), Arc::new(GoCell::new(Some(Arc::new(move |__arg0: Arc<GoCell<Option<String>>>| -> Arc<GoCell<Option<String>>> { strings::to_lower(__arg0) }) as Arc<dyn Fn(Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<String>>> + Send + Sync>)))].iter().cloned() {
+    { let __range_values = vec![Arc::new(GoCell::new({ let __func_value = (*t.lock().unwrap()).clone(); __func_value })), Arc::new(GoCell::new(Some(Arc::new(move |__arg0: Arc<GoCell<Option<String>>>| -> Arc<GoCell<Option<String>>> { strings::to_lower(__arg0) }) as Arc<dyn Fn(Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<String>>> + Send + Sync>)))]; for f in __range_values.iter().cloned() {
         println!("{}", format!("{}", (*{
             let __f: Arc<dyn Fn(Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<String>>> + Send + Sync> = f.lock().unwrap().as_ref().unwrap().clone();
             (__f)(
                 Arc::new(GoCell::new(Some("Hi".to_string())))
             )
         }.lock().unwrap().as_ref().unwrap())));
-    }
+    } }
     let mut wg = WaitGroup::new();
     let mut results = Arc::new(GoCell::new(Some(vec!["".to_string(); (2) as usize])));
-    for (__range_index, f) in vec![Arc::new(GoCell::new(Some(Arc::new(move |__arg0: Arc<GoCell<Option<String>>>| -> Arc<GoCell<Option<String>>> { strings::to_upper(__arg0) }) as Arc<dyn Fn(Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<String>>> + Send + Sync>))), Arc::new(GoCell::new({ let __func_value = (*t.lock().unwrap()).clone(); __func_value }))].iter().cloned().enumerate() {
+    { let __range_values = vec![Arc::new(GoCell::new(Some(Arc::new(move |__arg0: Arc<GoCell<Option<String>>>| -> Arc<GoCell<Option<String>>> { strings::to_upper(__arg0) }) as Arc<dyn Fn(Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<String>>> + Send + Sync>))), Arc::new(GoCell::new({ let __func_value = (*t.lock().unwrap()).clone(); __func_value }))]; for (__range_index, f) in __range_values.iter().cloned().enumerate() {
         let i = __range_index as i64;
         wg.add(1);
         let results_thread = results.clone(); let wg_thread = wg.clone(); let __go_arg_0 = Arc::new(GoCell::new(Some(i))); let __go_arg_1 = f.clone(); std::thread::spawn(move || {
@@ -1322,7 +1323,7 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
         std::process::exit(2);
     }
     });
-    }
+    } }
     wg.wait();
     println!("{}", format!("{}", format_slice(&results)));
 }

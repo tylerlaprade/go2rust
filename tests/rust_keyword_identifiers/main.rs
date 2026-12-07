@@ -771,9 +771,9 @@ impl std::fmt::Display for Branch {
 
 pub fn use_keyword_names(r#fn: Rc<RefCell<Option<i64>>>) -> i64 {
     let mut total = Rc::new(RefCell::new(Some(0i64)));
-    for r#mod in vec![(*r#fn.borrow().as_ref().unwrap()).clone(), 2i64].iter().copied() {
+    { let __range_values = vec![(*r#fn.borrow().as_ref().unwrap()).clone(), 2i64]; for r#mod in __range_values.iter().copied() {
         { let __rhs = r#mod; let mut guard = total.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
-    }
+    } }
     let mut branch = Rc::new(RefCell::new(Some(Branch { r#else: Rc::new(RefCell::new(Some({ let __arg_holder = total.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() }))), ..Default::default() })));
     return (*(*branch.borrow().as_ref().unwrap()).r#else.borrow().as_ref().unwrap());
 }

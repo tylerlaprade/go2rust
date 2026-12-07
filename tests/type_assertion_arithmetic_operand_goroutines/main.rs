@@ -1663,7 +1663,7 @@ fn main() {
     }); let __tmp_y = 10; __tmp_x * __tmp_y }; let mut guard = total.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     } }
     println!("{}", format!("{}", { let __v = (*total.lock().unwrap().as_ref().unwrap()).clone(); __v }));
-    for x in &vec![{ let __err_holder = Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from("boom".to_string()))))).clone(); let __err_guard = __err_holder.lock().unwrap(); match __err_guard.as_ref() { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__err) => Box::new(Arc::new(GoCell::new(Some(__err.clone())))) as Box<dyn Any + Send + Sync> } }, Box::new(7i64) as Box<dyn Any + Send + Sync>] {
+    { let __range_values = vec![{ let __err_holder = Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from("boom".to_string()))))).clone(); let __err_guard = __err_holder.lock().unwrap(); match __err_guard.as_ref() { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__err) => Box::new(Arc::new(GoCell::new(Some(__err.clone())))) as Box<dyn Any + Send + Sync> } }, Box::new(7i64) as Box<dyn Any + Send + Sync>]; for x in __range_values.into_iter() {
         {
         let (mut err, mut ok) = ({
         let val = Arc::new(GoCell::new(Some(go_any_clone(x.as_ref()))));
@@ -1714,5 +1714,5 @@ fn main() {
     };
     }
     }
-    }
+    } }
 }

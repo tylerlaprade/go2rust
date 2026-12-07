@@ -1,0 +1,5 @@
+a! [axya] 4
+17
+map[a:17 b:29]
+p?.. a!?
+1/x1 x/xx two/ytwo y/yy 

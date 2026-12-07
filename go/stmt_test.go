@@ -8088,12 +8088,14 @@ func trace(workProcs, mark, sweep, end, assist, dedicated, fractional, idle, ter
 }
 `)
 
+	// The literal reads the parameters' cells, so it is made before the
+	// loop, which ranges over it.
 	for _, line := range strings.Split(rust, "\n") {
-		if strings.Contains(line, "for (__range_index, ns) in vec![") && strings.Contains(line, ".iter().copied().enumerate()") {
+		if strings.Contains(line, "__range_values = vec![") && strings.Contains(line, ".iter().copied().enumerate()") {
 			t.Fatalf("complex range slice literal should not emit the whole vec on one line:\n%s", rust)
 		}
 	}
-	if !strings.Contains(rust, "for (__range_index, ns) in vec![\n") {
+	if !strings.Contains(rust, "{ let __range_values = vec![\n") || !strings.Contains(rust, "for (__range_index, ns) in __range_values.iter().copied().enumerate()") {
 		t.Fatalf("complex range slice literal should break vec elements across lines:\n%s", rust)
 	}
 }

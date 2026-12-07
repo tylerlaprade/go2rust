@@ -1030,14 +1030,14 @@ fn main() {
     let mut t: Transform = Arc::new(GoCell::new(Some(Arc::new(move |s: Arc<GoCell<Option<String>>>| -> Arc<GoCell<Option<String>>> {
         return Arc::new(GoCell::new(Some(format!("{}{}", { let __v = (*s.lock().unwrap().as_ref().unwrap()).clone(); __v }, "!".to_string()))));
     }) as Arc<dyn Fn(Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<String>>> + Send + Sync>)));
-    for f in vec![Arc::new(GoCell::new({ let __func_value = (*t.lock().unwrap()).clone(); __func_value })), Arc::new(GoCell::new(Some(Arc::new(move |__arg0: Arc<GoCell<Option<String>>>| -> Arc<GoCell<Option<String>>> { strings::to_lower(__arg0) }) as Arc<dyn Fn(Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<String>>> + Send + Sync>)))].iter().cloned() {
+    { let __range_values = vec![Arc::new(GoCell::new({ let __func_value = (*t.lock().unwrap()).clone(); __func_value })), Arc::new(GoCell::new(Some(Arc::new(move |__arg0: Arc<GoCell<Option<String>>>| -> Arc<GoCell<Option<String>>> { strings::to_lower(__arg0) }) as Arc<dyn Fn(Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<String>>> + Send + Sync>)))]; for f in __range_values.iter().cloned() {
         println!("{}", format!("{}", (*{
             let __f: Arc<dyn Fn(Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<String>>> + Send + Sync> = f.lock().unwrap().as_ref().unwrap().clone();
             (__f)(
                 Arc::new(GoCell::new(Some("Hi".to_string())))
             )
         }.lock().unwrap().as_ref().unwrap())));
-    }
+    } }
 }
 
 pub(crate) fn __go_init_all() {

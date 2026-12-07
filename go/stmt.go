@@ -20010,6 +20010,24 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				writeRangeValuesMaterialization(out, s.X, moveEmptyInterfaceRangeValues)
 				rangeValuesVar = "__range_values"
 				closeRangeGuard = true
+			} else if lit, ok := unwrapParens(s.X).(*ast.CompositeLit); ok {
+				// range []string{e.name, "y"}: an element that reads a
+				// cell does it with a temporary guard, and a temporary of
+				// the loop's expression lasts as long as the loop, so the
+				// body could not write the cell. The literal is made
+				// before the loop.
+				var values strings.Builder
+				writeUnwrappedRangeTarget(&values, lit)
+				if text := values.String(); strings.Contains(text, ".lock()") || strings.Contains(text, ".borrow()") {
+					out.WriteString("{ let __range_values = ")
+					out.WriteString(text)
+					out.WriteString("; ")
+					rangeValuesVar = "__range_values"
+					closeRangeGuard = true
+					// The values are the loop's own: an interface{}
+					// element is moved out, not copied from a cell.
+					moveEmptyInterfaceRangeValues = true
+				}
 			}
 		}
 

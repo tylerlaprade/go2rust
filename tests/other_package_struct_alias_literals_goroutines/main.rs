@@ -56,8 +56,9 @@ impl std::error::Error for GoRuntimeError {}
 
 fn go_runtime_error_payload(__text: String) -> Box<dyn Any + Send + Sync> {
     // The text of a runtime error: Go's starts with "runtime error: ", but
-    // for the few its runtime raises as plain errors.
-    if __text.starts_with("runtime error: ") || matches!(__text.as_str(), "assignment to entry in nil map" | "close of closed channel" | "send on closed channel" | "close of nil channel" | "makechan: size out of range") {
+    // for a failed type assertion's *runtime.TypeAssertionError and the few
+    // its runtime raises as plain errors.
+    if __text.starts_with("runtime error: ") || __text.starts_with("interface conversion: ") || matches!(__text.as_str(), "assignment to entry in nil map" | "close of closed channel" | "send on closed channel" | "close of nil channel" | "makechan: size out of range") {
         Box::new(GoRuntimeError(__text))
     } else {
         Box::new(__text)
@@ -510,7 +511,7 @@ fn main() {
     let mut ps: Arc<GoCell<Option<Vec<example_com_otherpkgaliasgo_shape::r#mod::Polar>>>> = Arc::new(GoCell::new(None));
     let mut mu = GoMutex::new();
     let mut wg = WaitGroup::new();
-    for x in &vec![p, ({ let __v = (*q.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), example_com_otherpkgaliasgo_shape::r#mod::Polar { r: Arc::new(GoCell::new(Some(7.0))), ..Default::default() }] {
+    { let __range_values = vec![p, ({ let __v = (*q.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), example_com_otherpkgaliasgo_shape::r#mod::Polar { r: Arc::new(GoCell::new(Some(7.0))), ..Default::default() }]; for x in __range_values.iter() {
         let x = &x.__go_value_clone();
         wg.add(1);
         let mu_thread = mu.clone(); let mut ps_thread = ps.clone(); let wg_thread = wg.clone(); let x_thread = x.clone(); std::thread::spawn(move || {
@@ -554,7 +555,7 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
     }
     });
         wg.wait();
-    }
+    } }
     let mut total = Arc::new(GoCell::new(Some(0.0)));
     { let __range_holder = ps.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for x in __range_values.iter() {
         let x = &x.__go_value_clone();

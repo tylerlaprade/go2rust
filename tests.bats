@@ -6844,6 +6844,14 @@ run_xfail_test() {
     run_test "tests/range_over_integer"
 }
 
+@test "range_over_literals_that_read_variables" {
+    run_test "tests/range_over_literals_that_read_variables"
+}
+
+@test "range_over_literals_that_read_variables_goroutines" {
+    run_test "tests/range_over_literals_that_read_variables_goroutines"
+}
+
 @test "range_over_slice_bounds" {
     run_test "tests/range_over_slice_bounds"
 }

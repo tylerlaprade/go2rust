@@ -729,15 +729,15 @@ fn main() {
     let mut ch = GoChannel::<result>::new_buffered(4 as usize);
     let a_thread = a.clone(); let c_thread = c.clone(); let ch_thread = ch.clone(); let d_thread = d.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        for r in &vec![
-            ({ let __v = (*a_thread.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }),
-            ({ let __v = (*c_thread.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }),
-            ({ let __v = (*d_thread.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }),
-            result { id: Arc::new(GoCell::new(Some(3))), err: Arc::new(GoCell::new(Some(Arc::new(code_(Arc::new(GoCell::new(Some(7 as i64 as i64))))) as Arc<dyn StdError + Send + Sync>))), ..Default::default() },
-        ] {
+        { let __range_values = vec![
+    ({ let __v = (*a_thread.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }),
+    ({ let __v = (*c_thread.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }),
+    ({ let __v = (*d_thread.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }),
+    result { id: Arc::new(GoCell::new(Some(3))), err: Arc::new(GoCell::new(Some(Arc::new(code_(Arc::new(GoCell::new(Some(7 as i64 as i64))))) as Arc<dyn StdError + Send + Sync>))), ..Default::default() },
+]; for r in __range_values.iter() {
         let r = &r.__go_value_clone();
         { let __send_chan = &ch_thread; let __send_value = (*r).__go_value_clone(); __send_chan.send(__send_value); }
-    };
+    } };
         ch_thread.close();;;
     })) {
         let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
