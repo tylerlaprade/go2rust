@@ -4324,6 +4324,14 @@ run_xfail_test() {
     run_test "tests/local_interface_pointer_type_switch"
 }
 
+@test "local_interfaces_holding_other_packages_types" {
+    run_test "tests/local_interfaces_holding_other_packages_types"
+}
+
+@test "local_interfaces_holding_other_packages_types_goroutines" {
+    run_test "tests/local_interfaces_holding_other_packages_types_goroutines"
+}
+
 @test "local_large_fixed_array_zero" {
     run_test "tests/local_large_fixed_array_zero"
 }

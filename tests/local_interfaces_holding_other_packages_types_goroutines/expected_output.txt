@@ -1,0 +1,4 @@
+square(2) 4
+circle(2) 12
+37 square(1) 1
+square cannot grow

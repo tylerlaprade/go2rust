@@ -314,8 +314,18 @@ func (analysis *transpileFileAnalysis) inspect(file *ast.File, typeInfo *TypeInf
 		case *ast.GenDecl:
 			if funcDeclDepth > 0 {
 				analysis.inspectFunctionGenDecl(n)
-			} else {
-				analysis.inspectPackageGenDecl(n, typeInfo)
+			}
+			// var x Iface = dep.T{} gives a local interface a value of a
+			// type another package declares, in a function as at the top
+			// level.
+			analysis.inspectPackageGenDecl(n, typeInfo)
+		case *ast.AssignStmt:
+			analysis.inspectAssignStmt(n, typeInfo)
+		case *ast.SendStmt:
+			if typeInfo != nil {
+				if ch, ok := coreUnderlyingType(typeInfo.GetType(n.Chan)).(*types.Chan); ok {
+					analysis.recordExternalLocalInterfaceArg(ch.Elem(), typeInfo.GetType(n.Value))
+				}
 			}
 		case *ast.TypeAssertExpr:
 			analysis.typeAssertExprs = append(analysis.typeAssertExprs, n)
@@ -397,6 +407,23 @@ func (analysis *transpileFileAnalysis) inspectPackageGenDecl(genDecl *ast.GenDec
 			value := valueSpec.Values[i]
 			analysis.recordExternalLocalInterfaceArg(obj.Type(), typeInfo.GetType(value))
 		}
+	}
+}
+
+// inspectAssignStmt records a value of another package's type assigned to
+// a variable, field or element of a local interface type, x = &dep.T{}.
+func (analysis *transpileFileAnalysis) inspectAssignStmt(assign *ast.AssignStmt, typeInfo *TypeInfo) {
+	if assign == nil || typeInfo == nil || typeInfo.info == nil || len(assign.Lhs) != len(assign.Rhs) {
+		return
+	}
+	if assign.Tok != token.ASSIGN && assign.Tok != token.DEFINE {
+		return
+	}
+	for i, lhs := range assign.Lhs {
+		if ident, ok := lhs.(*ast.Ident); ok && (ident.Name == "_" || assign.Tok == token.DEFINE && typeInfo.info.Defs[ident] != nil) {
+			continue
+		}
+		analysis.recordExternalLocalInterfaceArg(typeInfo.GetType(lhs), typeInfo.GetType(assign.Rhs[i]))
 	}
 }
 

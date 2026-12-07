@@ -1,0 +1,23 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/example_com_localifacesgo_shapes",
+    "vendor/go2rust_stdlib_stubs",
+]
+
+[package]
+name = "local_interfaces_holding_other_packages_types_goroutines"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "local_interfaces_holding_other_packages_types_goroutines"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+example_com_localifacesgo_shapes = { path = "vendor/example_com_localifacesgo_shapes" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
