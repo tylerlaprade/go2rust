@@ -21644,6 +21644,11 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 									// A channel of maps gives the map's handle,
 									// and a closed one a nil map's (#346).
 									out.WriteString(RustIdentForUse(ident))
+								} else if channelElemIsPointerHandle(unary.X) {
+									// A channel of pointers gives the pointer's
+									// handle, which a pointer variable is, and
+									// a closed one a nil pointer's.
+									out.WriteString(RustIdentForUse(ident))
 								} else {
 									WriteWrapperPrefix(out)
 									out.WriteString(RustIdentForUse(ident))

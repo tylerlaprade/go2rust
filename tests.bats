@@ -7552,6 +7552,14 @@ run_xfail_test() {
     run_test "tests/select_operands_once"
 }
 
+@test "select_receives_of_pointers" {
+    run_test "tests/select_receives_of_pointers"
+}
+
+@test "select_receives_of_pointers_goroutines" {
+    run_test "tests/select_receives_of_pointers_goroutines"
+}
+
 @test "select_statements" {
     run_test "tests/select_statements"
 }

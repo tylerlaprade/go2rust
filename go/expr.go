@@ -1345,6 +1345,21 @@ func channelElemIsMapHandle(ch ast.Expr) bool {
 	return ok && isUnnamedMapType(chanType.Elem())
 }
 
+// channelElemIsPointerHandle reports whether ch is a channel of pointers,
+// whose elements are the pointers' handles.
+func channelElemIsPointerHandle(ch ast.Expr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	chanType, ok := types.Unalias(typeInfo.GetType(ch)).Underlying().(*types.Chan)
+	if !ok {
+		return false
+	}
+	_, ok = types.Unalias(chanType.Elem()).Underlying().(*types.Pointer)
+	return ok
+}
+
 // isMapHandleChannelReceive reports whether expr is <-ch from a channel of
 // maps, which gives the received map's handle (#346).
 func isMapHandleChannelReceive(expr ast.Expr) bool {

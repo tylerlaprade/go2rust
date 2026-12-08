@@ -1,0 +1,11 @@
+[package]
+name = "select_receives_of_pointers"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "select_receives_of_pointers"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

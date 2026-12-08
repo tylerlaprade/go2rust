@@ -1,0 +1,5 @@
+true false 7 true
+6 true
+10
+20
+done
