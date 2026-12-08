@@ -8356,6 +8356,14 @@ run_xfail_test() {
     run_test "tests/strings_trim_space_slice_expr"
 }
 
+@test "struct_aliases_passed_compared_and_copied" {
+    run_test "tests/struct_aliases_passed_compared_and_copied"
+}
+
+@test "struct_aliases_passed_compared_and_copied_goroutines" {
+    run_test "tests/struct_aliases_passed_compared_and_copied_goroutines"
+}
+
 @test "struct_compare_literal" {
     run_test "tests/struct_compare_literal"
 }

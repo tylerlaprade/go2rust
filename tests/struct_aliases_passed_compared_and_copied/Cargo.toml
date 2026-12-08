@@ -1,0 +1,11 @@
+[package]
+name = "struct_aliases_passed_compared_and_copied"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "struct_aliases_passed_compared_and_copied"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

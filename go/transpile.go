@@ -1395,6 +1395,10 @@ func markComparableStructType(result map[string]bool, typ types.Type) {
 	if typ == nil {
 		return
 	}
+	if st, ok := types.Unalias(typ).(*types.Struct); ok {
+		markComparablePackageStructAlias(result, st)
+		return
+	}
 	named, ok := types.Unalias(typ).(*types.Named)
 	if !ok {
 		return
@@ -1402,6 +1406,45 @@ func markComparableStructType(result map[string]bool, typ types.Type) {
 	if _, ok := named.Underlying().(*types.Struct); ok {
 		result[named.Obj().Name()] = true
 	}
+}
+
+// markComparablePackageStructAlias marks the struct written for a
+// package-level alias of the unnamed struct type st, type Polar = struct{
+// R, Theta float64 }, as compared, with the structs of the package that its
+// fields hold.
+func markComparablePackageStructAlias(result map[string]bool, st *types.Struct) {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.pkg == nil {
+		return
+	}
+	name := packageStructAliasGoName(typeInfo.pkg, st)
+	if name == "" {
+		return
+	}
+	for i := 0; i < st.NumFields(); i++ {
+		fieldType := types.Unalias(st.Field(i).Type())
+		for {
+			array, ok := fieldType.(*types.Array)
+			if !ok {
+				break
+			}
+			fieldType = types.Unalias(array.Elem())
+		}
+		named, ok := fieldType.(*types.Named)
+		if !ok {
+			continue
+		}
+		if _, isStruct := named.Underlying().(*types.Struct); !isStruct {
+			continue
+		}
+		if named.Obj() == nil || named.Obj().Pkg() != typeInfo.pkg {
+			// Another package's struct has no equality this package can
+			// give it.
+			return
+		}
+		markComparableStructWithFields(result, named, typeInfo.pkg)
+	}
+	result[name] = true
 }
 
 // markComparableStructWithFields marks a struct of the current package as

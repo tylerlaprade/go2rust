@@ -1030,7 +1030,7 @@ func GoTypeToRust(expr ast.Expr) string {
 		// A struct type declared in a function is held in a cell as a
 		// field of an anonymous struct written at the top of the crate,
 		// as the field of another type is.
-		if _, local := topLevelFunctionLocalStructName(ident); IsTypeAlias(ident.Name) && !local {
+		if _, local := topLevelFunctionLocalStructName(ident); IsTypeAlias(ident.Name) && !local && !isPackageStructAliasIdent(ident) {
 			// Type alias - already includes wrapper
 			return baseType
 		}
@@ -1066,6 +1066,33 @@ func GoTypeToRust(expr ast.Expr) string {
 	}
 
 	return baseType
+}
+
+// isPackageStructAliasIdent reports whether ident names a package-level
+// alias of an unnamed struct type, type Polar = struct{ R, Theta float64 },
+// which is written as a struct of its own name: a value of it is held in a
+// cell, as a value of a defined struct type is, not bare as the Rust type
+// alias another alias is written as.
+func isPackageStructAliasIdent(ident *ast.Ident) bool {
+	if ident == nil || IsBareStructAlias(ident.Name) {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	typeName, ok := typeInfo.info.Uses[ident].(*types.TypeName)
+	if !ok {
+		typeName, ok = typeInfo.info.Defs[ident].(*types.TypeName)
+	}
+	if !ok || !typeName.IsAlias() || typeName.Pkg() == nil || typeName.Parent() != typeName.Pkg().Scope() {
+		return false
+	}
+	st, ok := types.Unalias(typeName.Type()).(*types.Struct)
+	if !ok {
+		return false
+	}
+	return packageStructAliasGoName(typeName.Pkg(), st) == ident.Name
 }
 
 func pointerAliasElemTypeToRust(star *ast.StarExpr) (string, bool) {
