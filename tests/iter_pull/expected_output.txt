@@ -1,0 +1,8 @@
+0 true 1 true 2 true | 0 false [stopped at 2 count done -1]
+alpha=0 beta=1 gamma=2 
+{100 2} {3 4} false [{1 2} {3 4}]
+3
+1 true
+recovered: boom in seq
+0 false
+4 count done 10

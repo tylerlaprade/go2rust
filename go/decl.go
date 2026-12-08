@@ -6053,6 +6053,10 @@ func writeRuntimeLinkedFunctionBody(out *strings.Builder, fn *ast.FuncDecl, inde
 			out.WriteString("std::process::exit(2);\n")
 			return true
 		}
+	case "iter":
+		if writeIterCoroHookBody(out, fn, indent) {
+			return true
+		}
 	case "internal/chacha8rand":
 		if fn.Name.Name == "block" {
 			writeChacha8BlockHookBody(out, fn, indent)

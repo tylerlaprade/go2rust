@@ -10556,7 +10556,44 @@ func parallelTempIsNamedSequenceValue(rhs ast.Expr) bool {
 	return ok
 }
 
+// parallelTypeParamIdent reports a variable of a type parameter on the
+// right of a parallel assignment in a generic that stays a Rust generic.
+// Its zero value is the cell with nothing in it, as the generic cannot make
+// one, so its temporary is a cell of its own (writeParallelTypeParamTempValue)
+// that the target takes the value out of, nothing included.
+func parallelTypeParamIdent(rhs ast.Expr) (*ast.Ident, bool) {
+	ident, ok := unwrapParens(rhs).(*ast.Ident)
+	if !ok || ident.Name == "nil" || ident.Name == "_" || isVarBare(ident.Name) {
+		return nil, false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || !isDirectTypeParamType(typeInfo.GetType(ident)) {
+		return nil, false
+	}
+	return ident, true
+}
+
+// writeParallelTypeParamTempValue writes v, ok = v1, true's temporary for
+// v1 of a type parameter: a cell holding a copy of v1's value, or nothing
+// when v1 is the zero value. The bound has GoValueClone, not Clone.
+func writeParallelTypeParamTempValue(out *strings.Builder, ident *ast.Ident) {
+	name := RustIdentForUse(ident)
+	if renamed, exists := currentCaptureRenames[ident.Name]; exists {
+		name = RustLocalIdent(renamed)
+	}
+	NeedGoValueClone()
+	WriteWrapperOptionPrefix(out)
+	out.WriteString("(*")
+	out.WriteString(name)
+	WriteBorrowMethod(out, false)
+	out.WriteString(").as_ref().map(|__go_value| __go_value.go_value_clone())")
+	WriteWrapperOptionSuffix(out)
+}
+
 func tempHoldsWrappedValue(rhs ast.Expr) bool {
+	if _, ok := parallelTypeParamIdent(rhs); ok {
+		return true
+	}
 	// A channel variable is the bare channel, and its temporary a copy of
 	// the handle.
 	if ident, ok := unwrapParens(rhs).(*ast.Ident); ok && isVarBare(ident.Name) {
@@ -13732,6 +13769,10 @@ func parallelMapHandleTargetTakesNil(lhs ast.Expr, rhs ast.Expr) bool {
 
 func writeParallelAssignmentTempValue(out *strings.Builder, rhs ast.Expr) {
 	if writeParallelInterfaceHandleTempValue(out, rhs) {
+		return
+	}
+	if ident, ok := parallelTypeParamIdent(rhs); ok {
+		writeParallelTypeParamTempValue(out, ident)
 		return
 	}
 	if writeParallelHandleTempValue(out, rhs) {

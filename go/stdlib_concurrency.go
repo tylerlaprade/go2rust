@@ -20,6 +20,10 @@ var asyncStdlibFunctions = map[string]bool{
 	"net/http.ServeTLS":          true,
 	"net/http.ListenAndServeTLS": true,
 
+	// iter - Pull runs the sequence as a coroutine, a thread of its own
+	"iter.Pull":  true,
+	"iter.Pull2": true,
+
 	// time - Timer/Ticker callbacks run in goroutines
 	"time.AfterFunc": true,
 	"time.NewTicker": true,

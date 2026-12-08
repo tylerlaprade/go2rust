@@ -294,6 +294,7 @@ func (pl *PackageLoader) LoadWithDependencies(patterns []string) error {
 	}
 
 	pl.collectFileModeSourcePackage()
+	pl.collectIterPullSourcePackages()
 
 	fmt.Fprintf(os.Stderr, "Loaded %d packages with full type information\n", len(pl.allPackages))
 	for _, pkg := range pl.allPackages {
@@ -379,6 +380,44 @@ func sourceFileModeUses(info *types.Info) (usesMode, compatible bool) {
 
 func isFSFileMode(named *types.Named) bool {
 	return named != nil && named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == "io/fs" && named.Obj().Name() == "FileMode"
+}
+
+// collectIterPullSourcePackages translates iter from source, with the
+// internal/race it imports, for a program that calls iter.Pull or Pull2:
+// Go's Pull runs the sequence as a coroutine over runtime hooks
+// (coro_runtime.go), where the stub's Pull did not build. Another program
+// keeps iter's stub, whose Seq types are all strings and the other
+// packages use, so that iter's crate, and the comparisons of interface
+// values in Pull, don't reach it.
+func (pl *PackageLoader) collectIterPullSourcePackages() {
+	if pl.mainPkg == nil || pl.sourceStdlibPackages["iter"] {
+		return
+	}
+	needed := false
+	for path, pkg := range pl.allPackages {
+		if pkg == nil || pkg.TypesInfo == nil || (pkg != pl.mainPkg && isStdlibPackage(path)) {
+			continue
+		}
+		for _, obj := range pkg.TypesInfo.Uses {
+			if fn, ok := obj.(*types.Func); ok && fn.Pkg() != nil && fn.Pkg().Path() == "iter" && (fn.Name() == "Pull" || fn.Name() == "Pull2") {
+				needed = true
+				break
+			}
+		}
+	}
+	if !needed {
+		return
+	}
+	loaded := loadedPackagesByPath(pl.mainPkg)
+	iterPkg := loaded["iter"]
+	if iterPkg == nil {
+		return
+	}
+	pl.sourceStdlibPackages["iter"] = true
+	if loaded["internal/race"] != nil {
+		pl.sourceStdlibPackages["internal/race"] = true
+	}
+	pl.collectAllPackagesFrom(iterPkg, false)
 }
 
 func (pl *PackageLoader) collectFileModeSourcePackage() {

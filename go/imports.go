@@ -196,6 +196,7 @@ type HelperTracker struct {
 	needsGoByteSequence        bool
 	needsGoInteger             bool
 	needsGoTimeRuntime         bool
+	needsGoCoroutine           bool
 	needsGoFips140Indicator    bool
 	needsGoChannelIdentity     bool
 	needsGoChannel             bool
@@ -626,6 +627,9 @@ func (ht *HelperTracker) GenerateHelpers() string {
 	if ht.needsGoTimeRuntime {
 		generateGoTimeRuntime(&result)
 	}
+	if ht.needsGoCoroutine {
+		generateGoCoroutine(&result)
+	}
 
 	if ht.needsGoFips140Indicator {
 		generateGoFips140Indicator(&result)
@@ -807,6 +811,7 @@ func (ht *HelperTracker) HasAny() bool {
 		ht.needsGoByteSequence ||
 		ht.needsGoInteger ||
 		ht.needsGoTimeRuntime ||
+		ht.needsGoCoroutine ||
 		ht.needsGoFips140Indicator ||
 		ht.needsGoChannel ||
 		ht.needsWaitGroup ||
@@ -1032,6 +1037,9 @@ func (ht *HelperTracker) ImportNames() []string {
 	}
 	if ht.needsGoFips140Indicator {
 		add("go_fips140_get_indicator", "go_fips140_set_indicator")
+	}
+	if ht.needsGoCoroutine {
+		add("go_coro_new", "go_coro_switch")
 	}
 	if ht.needsGoTimeRuntime {
 		add("go_time_runtime_nano")

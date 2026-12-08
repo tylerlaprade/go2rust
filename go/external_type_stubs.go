@@ -1446,6 +1446,7 @@ func mergeHelperTracker(dst *HelperTracker, src *HelperTracker) {
 	}
 	dst.needsGoByteSequence = dst.needsGoByteSequence || src.needsGoByteSequence
 	dst.needsGoTimeRuntime = dst.needsGoTimeRuntime || src.needsGoTimeRuntime
+	dst.needsGoCoroutine = dst.needsGoCoroutine || src.needsGoCoroutine
 	dst.needsGoFips140Indicator = dst.needsGoFips140Indicator || src.needsGoFips140Indicator
 	dst.needsGoChannelIdentity = dst.needsGoChannelIdentity || src.needsGoChannelIdentity
 	dst.needsGoChannel = dst.needsGoChannel || src.needsGoChannel

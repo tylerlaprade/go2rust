@@ -4336,6 +4336,14 @@ run_xfail_test() {
     run_test "tests/iota_flags_float_constants_and_local_types_goroutines"
 }
 
+@test "iter_pull" {
+    run_test "tests/iter_pull"
+}
+
+@test "iter_pull_goroutines" {
+    run_test "tests/iter_pull_goroutines"
+}
+
 @test "json_marshal" {
     run_test "tests/json_marshal"
 }

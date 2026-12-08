@@ -396,6 +396,15 @@ func writeFuncValueDefineShadows(out *strings.Builder, lhs []ast.Expr, rhs []ast
 				continue
 			}
 		}
+		if len(rhs) == 1 {
+			if call, ok := unwrapParens(rhs[0]).(*ast.CallExpr); ok {
+				if declared, instantiated, ok := genericFuncResultAdapter(call, i); ok {
+					writeGenericFuncResultAdapter(out, name, declared, instantiated)
+					out.WriteString(";")
+					continue
+				}
+			}
+		}
 		out.WriteString(GetOuterWrapperType())
 		out.WriteString("::new(")
 		out.WriteString(GetInnerWrapperType())
