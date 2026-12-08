@@ -87,11 +87,11 @@ fn go_coro_key<C>(handle: &std::sync::Arc<C>) -> usize {
 
 // newcoro: the coroutine that runs body at the first switch to it.
 fn go_coro_new<C>(handle: &std::sync::Arc<C>, body: Box<dyn FnOnce() + Send>) {
-    let coro = GoCoro {
+    let __coro = GoCoro {
         state: std::sync::Mutex::new(GoCoroState { coro_runs: false, body: Some(body), thread: None, done: false }),
         turn: std::sync::Condvar::new(),
     };
-    go_coro_registry().lock().unwrap_or_else(|e| e.into_inner()).insert(go_coro_key(handle), std::sync::Arc::new(coro));
+    go_coro_registry().lock().unwrap_or_else(|e| e.into_inner()).insert(go_coro_key(handle), std::sync::Arc::new(__coro));
 }
 
 // coroswitch: from the coroutine, give the turn back and wait for the next
@@ -99,14 +99,14 @@ fn go_coro_new<C>(handle: &std::sync::Arc<C>, body: Box<dyn FnOnce() + Send>) {
 // the first time, and wait until it gives the turn back or returns.
 fn go_coro_switch<C>(handle: &std::sync::Arc<C>) {
     let key = go_coro_key(handle);
-    let coro = go_coro_registry().lock().unwrap_or_else(|e| e.into_inner()).get(&key).cloned()
+    let __coro = go_coro_registry().lock().unwrap_or_else(|e| e.into_inner()).get(&key).cloned()
         .unwrap_or_else(|| panic!("coroswitch on exited coroutine"));
-    let mut state = coro.state.lock().unwrap_or_else(|e| e.into_inner());
+    let mut state = __coro.state.lock().unwrap_or_else(|e| e.into_inner());
     if state.thread == Some(std::thread::current().id()) {
         state.coro_runs = false;
-        coro.turn.notify_all();
+        __coro.turn.notify_all();
         while !state.coro_runs {
-            state = coro.turn.wait(state).unwrap_or_else(|e| e.into_inner());
+            state = __coro.turn.wait(state).unwrap_or_else(|e| e.into_inner());
         }
         return;
     }
@@ -115,24 +115,24 @@ fn go_coro_switch<C>(handle: &std::sync::Arc<C>) {
     }
     state.coro_runs = true;
     if let Some(body) = state.body.take() {
-        let runner = coro.clone();
-        let thread = std::thread::Builder::new()
+        let __runner = __coro.clone();
+        let __thread = std::thread::Builder::new()
             .stack_size(64 << 20)
             .spawn(move || {
                 body();
-                let mut state = runner.state.lock().unwrap_or_else(|e| e.into_inner());
+                let mut state = __runner.state.lock().unwrap_or_else(|e| e.into_inner());
                 state.done = true;
                 state.coro_runs = false;
                 go_coro_registry().lock().unwrap_or_else(|e| e.into_inner()).remove(&key);
-                runner.turn.notify_all();
+                __runner.turn.notify_all();
             })
             .expect("coroutine thread");
-        state.thread = Some(thread.thread().id());
+        state.thread = Some(__thread.thread().id());
     } else {
-        coro.turn.notify_all();
+        __coro.turn.notify_all();
     }
     while state.coro_runs {
-        state = coro.turn.wait(state).unwrap_or_else(|e| e.into_inner());
+        state = __coro.turn.wait(state).unwrap_or_else(|e| e.into_inner());
     }
 }
 `)
