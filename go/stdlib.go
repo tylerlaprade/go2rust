@@ -1916,8 +1916,31 @@ func nilAwarePrintMethod(method *types.Func, arg ast.Expr) bool {
 // pointer to a number, a string or a bool as the cell it points to, which
 // fmt prints as an address, or as <nil> for a nil one; reading the pointee
 // panicked on nil. A pointer to an element has no cell of its own, and a
-// GoPtr prints its address through writeGoPtrPointerPrintArg.
+// GoPtr prints its address through writeGoPtrPointerPrintArg. A pointer
+// held in a struct field, or in an element of a slice, an array or a map,
+// is such a cell too: w.P, ps[0], m["k"].
 func scalarPointerVariableHasCell(arg ast.Expr) bool {
+	typeInfo := GetTypeInfo()
+	switch e := unwrapParens(arg).(type) {
+	case *ast.SelectorExpr:
+		return isStructFieldSelection(e) && !generatedGoPtrFieldForSelector(e)
+	case *ast.IndexExpr:
+		if typeInfo == nil {
+			return false
+		}
+		if _, isGoPtrSlice := sliceElemPtrSliceCandidateForExpr(e.X); isGoPtrSlice {
+			return false
+		}
+		container := typeInfo.GetType(e.X)
+		if container == nil {
+			return false
+		}
+		switch types.Unalias(container).Underlying().(type) {
+		case *types.Slice, *types.Array, *types.Map:
+			return true
+		}
+		return false
+	}
 	ident, ok := unwrapParens(arg).(*ast.Ident)
 	if !ok || ident.Name == "nil" {
 		return false
@@ -1925,7 +1948,6 @@ func scalarPointerVariableHasCell(arg ast.Expr) bool {
 	if isArrayElemPtrVar(ident.Name) || isSliceElemPtrVar(ident.Name) || isGoPtrVar(ident.Name) {
 		return false
 	}
-	typeInfo := GetTypeInfo()
 	if typeInfo == nil || typeInfo.info == nil {
 		return false
 	}

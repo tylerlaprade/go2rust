@@ -1,0 +1,4 @@
+<nil> <nil> <nil> <nil> <nil> <nil> <nil>
+<nil> <nil> <nil> <nil>|
+<nil> <nil> [<nil>] 1
+true true true 5 5

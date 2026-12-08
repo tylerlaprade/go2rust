@@ -1,0 +1,11 @@
+[package]
+name = "nil_scalar_pointers_in_fields_print"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "nil_scalar_pointers_in_fields_print"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
