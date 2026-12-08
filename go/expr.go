@@ -6252,6 +6252,18 @@ func writeLocalInterfaceWrappedConstructionInnerValue(out *strings.Builder, arg 
 	if writeNamedIntegerArithmeticPrintValue(out, arg) {
 		return
 	}
+	// x.(T) of a concrete T other than a pointer is T's value itself, which
+	// the assertion copies out of the interface.
+	if assertion, ok := unwrapParens(arg).(*ast.TypeAssertExpr); ok && assertion.Type != nil {
+		if typeInfo := GetTypeInfo(); typeInfo != nil {
+			if t := typeInfo.GetType(arg); t != nil && !types.IsInterface(t) {
+				if _, isPointer := types.Unalias(t).Underlying().(*types.Pointer); !isPointer {
+					TranspileExpression(out, arg)
+					return
+				}
+			}
+		}
+	}
 	// A pointer-typed value (*T) boxed as an interface its pointee implements
 	// must be dereferenced to the pointee before boxing — `impl Iface for T` is
 	// on the value T, not the `Rc/Arc<...<Option<T>>>` handle. A bare expression

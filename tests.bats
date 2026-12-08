@@ -1216,6 +1216,14 @@ run_xfail_test() {
     run_test "tests/asserted_collections_shared_goroutines"
 }
 
+@test "asserted_values_in_interfaces" {
+    run_test "tests/asserted_values_in_interfaces"
+}
+
+@test "asserted_values_in_interfaces_goroutines" {
+    run_test "tests/asserted_values_in_interfaces_goroutines"
+}
+
 @test "assign_through_interface_pointer" {
     run_test "tests/assign_through_interface_pointer"
 }
