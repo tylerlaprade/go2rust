@@ -1845,7 +1845,7 @@ pub fn forms() {
         { let __idx = (i) as usize; let __rhs = { let __tmp_x = i; let __tmp_y = i; __tmp_x * __tmp_y }; (*{ let __named_array = (*arr.lock().unwrap().as_ref().unwrap()).0.clone(); __named_array }.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
     }
     let mut p = arr.clone();
-    { let __range_holder = { let __named_array = (*p.lock().unwrap().as_ref().unwrap()).0.clone(); __named_array }; let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_else(|| std::array::from_fn(|_| Default::default())); std::mem::drop(__range_guard); for (__range_index, v) in __range_values.iter().copied().enumerate() {
+    { let __range_holder = { let __named_array = (*p.lock().unwrap().as_ref().unwrap()).0.clone(); __named_array }; let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_else(|| panic!("runtime error: invalid memory address or nil pointer dereference")); std::mem::drop(__range_guard); for (__range_index, v) in __range_values.iter().copied().enumerate() {
         let i = __range_index as i64;
         print!("{} {}{}", format!("{}", i), format!("{}", v), format!("{}", " ".to_string()));
     } }

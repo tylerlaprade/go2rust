@@ -1,0 +1,7 @@
+45 10
+rangeval true
+index true
+mapwrite true
+sliceread true
+slicewrite true
+goroutine true

@@ -901,7 +901,7 @@ fn main() {
     let mut p = a.clone();
     fill(p.clone());
     println!("{} {} {} {}", format!("{}", 4), format!("{}", 4usize), format!("{}", format_slice(&a)), format!("{}", (*p.borrow().as_ref().unwrap())[(2) as usize].clone()));
-    { let __range_holder = p.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_else(|| std::array::from_fn(|_| Default::default())); std::mem::drop(__range_guard); for (__range_index, v) in __range_values.iter().copied().enumerate() {
+    { let __range_holder = p.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_else(|| panic!("runtime error: invalid memory address or nil pointer dereference")); std::mem::drop(__range_guard); for (__range_index, v) in __range_values.iter().copied().enumerate() {
         let i = __range_index as i64;
         if v > 1 {
         print!("{}{}{}{}", format!("{}", i), format!("{}", ":".to_string()), format!("{}", v), format!("{}", " ".to_string()));

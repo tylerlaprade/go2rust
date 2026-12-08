@@ -5568,6 +5568,14 @@ run_xfail_test() {
     run_test "tests/nil_any_slice_in_interface_goroutines"
 }
 
+@test "nil_array_pointer_range" {
+    run_test "tests/nil_array_pointer_range"
+}
+
+@test "nil_array_pointer_range_goroutines" {
+    run_test "tests/nil_array_pointer_range_goroutines"
+}
+
 @test "nil_basic" {
     run_test "tests/nil_basic"
 }

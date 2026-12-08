@@ -1922,7 +1922,7 @@ pub fn make_slicing(poly: Rc<RefCell<Option<u32>>>) -> Rc<RefCell<Option<slicing
 
 pub fn table_sum(t: Rc<RefCell<Option<Table>>>) -> u32 {
     let mut s: Rc<RefCell<Option<u32>>> = Rc::new(RefCell::new(Some(0)));
-    { let __range_holder = { let __named_array = (*t.borrow().as_ref().unwrap()).0.clone(); __named_array }; let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_else(|| std::array::from_fn(|_| Default::default())); std::mem::drop(__range_guard); for x in __range_values.iter().copied() {
+    { let __range_holder = { let __named_array = (*t.borrow().as_ref().unwrap()).0.clone(); __named_array }; let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_else(|| panic!("runtime error: invalid memory address or nil pointer dereference")); std::mem::drop(__range_guard); for x in __range_values.iter().copied() {
         { let __rhs = x; let mut guard = s.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     } }
     return (*s.borrow().as_ref().unwrap());

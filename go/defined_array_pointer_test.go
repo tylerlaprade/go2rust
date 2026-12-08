@@ -97,7 +97,8 @@ func main() {
 	for _, want := range []string{
 		"let __seq_holder = { let __named_array = ",
 		"__named_array }, (0) as usize)",
-		"unwrap_or_else(|| std::array::from_fn(|_| Default::default()))",
+		// The loop reads the elements through t, as Go does.
+		`unwrap_or_else(|| panic!("runtime error: invalid memory address or nil pointer dereference"))`,
 		"let __call_result = update(",
 	} {
 		if !strings.Contains(rust, want) {

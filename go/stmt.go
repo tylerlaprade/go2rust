@@ -10097,7 +10097,14 @@ func rangeArrayElementIsEmptyInterface(rangeExpr ast.Expr) bool {
 	return ok && isEmptyInterfaceType(array.Elem())
 }
 
-func writeRangeValuesMaterialization(out *strings.Builder, rangeExpr ast.Expr, moveEmptyInterfaceValues bool) {
+// rangeBindsValue reports whether a range statement binds its value
+// variable, which reads each element.
+func rangeBindsValue(s *ast.RangeStmt) bool {
+	ident, ok := s.Value.(*ast.Ident)
+	return s.Value != nil && (!ok || ident.Name != "_")
+}
+
+func writeRangeValuesMaterialization(out *strings.Builder, rangeExpr ast.Expr, moveEmptyInterfaceValues bool, valueBound bool) {
 	if rangeSliceElementIsEmptyInterface(rangeExpr) {
 		if moveEmptyInterfaceValues {
 			out.WriteString("; let __range_values = { let __range_len = __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0); std::mem::drop(__range_guard); let mut __range_values = " + stdVecPath() + "::with_capacity(__range_len); for __range_index in 0..__range_len { let mut __range_guard = __range_holder")
@@ -10146,6 +10153,12 @@ func writeRangeValuesMaterialization(out *strings.Builder, rangeExpr ast.Expr, m
 		return
 	}
 	if rangeExprIsArrayPointer(rangeExpr) {
+		if valueBound {
+			// The loop reads the elements through the pointer, which
+			// panics when it is nil, as in Go.
+			out.WriteString("; let __range_values = __range_guard.as_ref().cloned().unwrap_or_else(|| panic!(\"runtime error: invalid memory address or nil pointer dereference\")); std::mem::drop(__range_guard); ")
+			return
+		}
 		// A nil pointer to an array ranges over the array's length, as
 		// Go does for its indexes; the zero array is built element by
 		// element, as Default is not there past 32 elements.
@@ -20130,7 +20143,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 			writeNamedSliceInnerHandleClone(out, s.X)
 			out.WriteString("; let __range_guard = __range_holder")
 			WriteBorrowMethod(out, false)
-			writeRangeValuesMaterialization(out, s.X, moveEmptyInterfaceRangeValues)
+			writeRangeValuesMaterialization(out, s.X, moveEmptyInterfaceRangeValues, rangeBindsValue(s))
 			rangeValuesVar = "__range_values"
 			closeRangeGuard = true
 		} else if needsSliceValues && !isMap && !isString && isArray && isNamedArrayExpression(s.X) {
@@ -20138,7 +20151,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 			writeNamedArrayInnerHandleClone(out, s.X)
 			out.WriteString("; let __range_guard = __range_holder")
 			WriteBorrowMethod(out, false)
-			writeRangeValuesMaterialization(out, s.X, moveEmptyInterfaceRangeValues)
+			writeRangeValuesMaterialization(out, s.X, moveEmptyInterfaceRangeValues, rangeBindsValue(s))
 			rangeValuesVar = "__range_values"
 			closeRangeGuard = true
 		} else if needsSliceValues && !isMap && !isString && (isSlice || isArray) {
@@ -20153,7 +20166,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 				writeWrappedHandleExpression(out, s.X)
 				out.WriteString(".clone(); let __range_guard = __range_holder")
 				WriteBorrowMethod(out, false)
-				writeRangeValuesMaterialization(out, s.X, moveEmptyInterfaceRangeValues)
+				writeRangeValuesMaterialization(out, s.X, moveEmptyInterfaceRangeValues, rangeBindsValue(s))
 				rangeValuesVar = "__range_values"
 				closeRangeGuard = true
 			} else if lit, ok := unwrapParens(s.X).(*ast.CompositeLit); ok {
