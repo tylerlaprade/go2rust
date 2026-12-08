@@ -3676,6 +3676,14 @@ run_xfail_test() {
     run_test "tests/goroutine_panic_runs_deferred_calls"
 }
 
+@test "goroutine_parameters_set_to_nil" {
+    run_test "tests/goroutine_parameters_set_to_nil"
+}
+
+@test "goroutine_parameters_set_to_nil_goroutines" {
+    run_test "tests/goroutine_parameters_set_to_nil_goroutines"
+}
+
 @test "goroutine_pointer_capture_alias" {
     run_test "tests/goroutine_pointer_capture_alias"
 }

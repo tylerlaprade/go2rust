@@ -22146,7 +22146,15 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					for _, field := range funcLit.Type.Params.List {
 						paramType := GoTypeToRust(field.Type)
 						for _, name := range field.Names {
-							params = append(params, RustLocalIdent(name.Name)+": "+paramType)
+							// A bare parameter the body assigns, as c = nil
+							// turns off a select case on a closed channel,
+							// is a mutable binding; a cell is written
+							// through.
+							mutable := ""
+							if name.Name != "_" && !strings.HasPrefix(paramType, GetOuterWrapperType()+"<") && blockIdentAssigned(funcLit.Body, name.Name) {
+								mutable = "mut "
+							}
+							params = append(params, mutable+RustLocalIdent(name.Name)+": "+paramType)
 						}
 					}
 					out.WriteString(strings.Join(params, ", "))
