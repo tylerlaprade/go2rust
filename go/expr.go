@@ -13691,6 +13691,16 @@ func isBareLocalInterfaceValue(expr ast.Expr) bool {
 	if !ok {
 		return false
 	}
+	// Only an interface value is a box already. A bare range variable of a
+	// struct type is the struct, which is boxed as any concrete value is
+	// (writeConcreteLocalInterfaceValue).
+	if typeInfo := GetTypeInfo(); typeInfo != nil {
+		if typ := typeInfo.GetType(ident); typ != nil && !types.IsInterface(typ) {
+			if _, isTypeParam := types.Unalias(typ).(*types.TypeParam); !isTypeParam {
+				return false
+			}
+		}
+	}
 	if info := lookupVarInfo(ident.Name); info != nil && info.WrapLevel == WrapNone {
 		// A reference to a wrapped value (&Rc<...> / &Arc<...>) is not a bare
 		// interface value — the wrapped form must be dereferenced through its

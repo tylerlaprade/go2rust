@@ -1120,6 +1120,14 @@ run_xfail_test() {
     run_test "tests/append_with_no_values_goroutines"
 }
 
+@test "appended_interface_copies" {
+    run_test "tests/appended_interface_copies"
+}
+
+@test "appended_interface_copies_goroutines" {
+    run_test "tests/appended_interface_copies_goroutines"
+}
+
 @test "arguments_are_copies" {
     run_test "tests/arguments_are_copies"
 }

@@ -2916,8 +2916,9 @@ func collect(ident dep.Ident) []dep.Node {
 	if strings.Contains(mainRS, "return ident.clone();") {
 		t.Fatalf("concrete imported values returned as an imported interface should be boxed, got:\n%s", mainRS)
 	}
-	if !strings.Contains(mainRS, "Box::new((*ident.borrow().as_ref().unwrap()).clone()) as Box<dyn example_com_dep::Node>") &&
-		!strings.Contains(mainRS, "Box::new((*ident.borrow().as_ref().unwrap()).clone()) as Box<dyn example_com_dep::r#mod::Node>") {
+	// The box holds a copy of the struct, as an interface value does.
+	if !strings.Contains(mainRS, "Box::new((*ident.borrow().as_ref().unwrap()).__go_value_clone()) as Box<dyn example_com_dep::Node>") &&
+		!strings.Contains(mainRS, "Box::new((*ident.borrow().as_ref().unwrap()).__go_value_clone()) as Box<dyn example_com_dep::r#mod::Node>") {
 		t.Fatalf("concrete imported values should be boxed at imported interface boundaries, got:\n%s", mainRS)
 	}
 	if strings.Contains(mainRS, "node: Rc::new(RefCell::new(Some(Box::new((*node.borrow().as_ref().unwrap()).clone())") {

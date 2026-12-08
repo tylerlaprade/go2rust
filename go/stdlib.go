@@ -7657,17 +7657,33 @@ func writeConcreteLocalInterfaceValue(out *strings.Builder, expr ast.Expr, expec
 	} else if globalIdent, ok := packageGlobalPointerIdent(expr); ok {
 		writePackageGlobalPointerPointeeClone(out, globalIdent)
 	} else if ident, ok := expr.(*ast.Ident); ok && ident.Name != "_" && ident.Name != "nil" && !isVarBare(ident.Name) {
+		// The interface holds a copy of the variable's value: a struct's
+		// fields get cells of their own, so a later write to the variable
+		// leaves the interface's value alone.
 		out.WriteString("(*")
 		TranspileExpressionContext(out, expr, LValue)
 		WriteBorrowMethod(out, false)
-		out.WriteString(".as_ref().unwrap()).clone()")
+		out.WriteString(".as_ref().unwrap())")
+		out.WriteString(goValueCopyCallForType(sourceType))
+	} else if ident, ok := expr.(*ast.Ident); ok && rangeVarIsUncelled(ident) && writeOwnedRangeValue(out, ident) {
+		// for _, u := range units { ds = append(ds, u) }: a copy of the
+		// element the variable refers to.
 	} else if writeDerefInterfaceValueCopy(out, expr) {
 		// *p goes in as a copy of the value p points to.
 	} else if typeInfo.ReturnsWrappedValue(expr) || typeInfo.IsPointer(expr) {
 		out.WriteString("(*")
 		TranspileExpressionContext(out, expr, LValue)
 		WriteBorrowMethod(out, false)
-		out.WriteString(".as_ref().unwrap()).clone()")
+		out.WriteString(".as_ref().unwrap())")
+		if _, isCall := unwrapParens(expr).(*ast.CallExpr); !isCall && !typeInfo.IsPointer(expr) {
+			// A field read where it is held, as us[0].Base.
+			out.WriteString(goValueCopyCallForType(sourceType))
+		} else {
+			out.WriteString(".clone()")
+		}
+	} else if copyCall, ok := indexedElementValueCopyCall(expr); ok {
+		// An element goes in as a copy of its own.
+		writeExpressionWithGoCopy(out, expr, copyCall)
 	} else {
 		TranspileExpression(out, expr)
 	}
