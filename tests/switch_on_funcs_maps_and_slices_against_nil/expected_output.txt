@@ -1,0 +1,6 @@
+missing
+checked 0
+checked 1
+made map
+no handler;nil map;nil slice;nil ptr;ok
+handler xx;map 1;ptr 3;err bad

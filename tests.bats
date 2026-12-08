@@ -8608,6 +8608,14 @@ run_xfail_test() {
     run_test "tests/switch_nil_case"
 }
 
+@test "switch_on_funcs_maps_and_slices_against_nil" {
+    run_test "tests/switch_on_funcs_maps_and_slices_against_nil"
+}
+
+@test "switch_on_funcs_maps_and_slices_against_nil_goroutines" {
+    run_test "tests/switch_on_funcs_maps_and_slices_against_nil_goroutines"
+}
+
 @test "switch_pointer_identity_concurrent" {
     run_test "tests/switch_pointer_identity_concurrent"
 }

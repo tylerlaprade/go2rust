@@ -5205,6 +5205,34 @@ func switchTagBindingName(body *ast.BlockStmt) string {
 	return name
 }
 
+// switchTagComparesOnlyWithNil reports whether a switch tag is a func, a
+// map or a slice, which Go compares with nil only: every case of the
+// switch is nil.
+func switchTagComparesOnlyWithNil(t types.Type) bool {
+	if t == nil {
+		return false
+	}
+	switch types.Unalias(t).Underlying().(type) {
+	case *types.Signature, *types.Map, *types.Slice:
+		return true
+	}
+	return false
+}
+
+// writeSwitchNilOnlyTag binds whether such a tag is nil, which is all its
+// cases ask.
+func writeSwitchNilOnlyTag(out *strings.Builder, tag ast.Expr) {
+	TranspileExpression(out, &ast.BinaryExpr{X: tag, OpPos: tag.End(), Op: token.EQL, Y: &ast.Ident{NamePos: tag.End(), Name: "nil"}})
+}
+
+func writeSwitchNilOnlyCaseComparison(out *strings.Builder, switchVal string, caseExpr ast.Expr) {
+	if ident, ok := unwrapParens(caseExpr).(*ast.Ident); ok && ident.Name == "nil" {
+		out.WriteString(switchVal)
+		return
+	}
+	out.WriteString(`unimplemented!("a func, map or slice switch case other than nil")`)
+}
+
 func writeSwitchPointerTagHandle(out *strings.Builder, tag ast.Expr) {
 	writePointerHandleExpression(out, tag)
 }
@@ -21161,6 +21189,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 		switchTagIsEmptyInterface := false
 		switchTagIsGoError := false
 		switchTagIsPointer := false
+		switchTagIsNilOnly := false
 		switchTagGoPtrInfo := goPtrResultInfo{}
 		switchTagIsGoPtr := false
 		if s.Tag != nil {
@@ -21174,6 +21203,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 			}
 			if typeInfo := GetTypeInfo(); typeInfo != nil {
 				switchTagIsPointer = typeInfo.IsPointer(s.Tag)
+				switchTagIsNilOnly = switchTagComparesOnlyWithNil(typeInfo.GetType(s.Tag))
 			}
 		}
 
@@ -21189,6 +21219,8 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					writeSwitchInterfaceTagHandle(out, s.Tag, switchTagInterfaceType)
 				} else if switchTagIsGoError {
 					writeSwitchGoErrorTagHandle(out, s.Tag)
+				} else if switchTagIsNilOnly {
+					writeSwitchNilOnlyTag(out, s.Tag)
 				} else if switchTagIsPointer {
 					writeSwitchPointerTagHandle(out, s.Tag)
 				} else {
@@ -21213,6 +21245,8 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 							writeSwitchGoErrorCaseComparison(out, switchVal, expr)
 						} else if switchTagIsGoPtr {
 							writeSwitchGoPtrCaseComparisonForInfo(out, switchVal, expr, switchTagGoPtrInfo)
+						} else if switchTagIsNilOnly {
+							writeSwitchNilOnlyCaseComparison(out, switchVal, expr)
 						} else if switchTagIsPointer {
 							writeSwitchPointerCaseComparison(out, switchVal, expr)
 						} else {
@@ -21315,6 +21349,8 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					writeSwitchInterfaceTagHandle(out, s.Tag, switchTagInterfaceType)
 				} else if switchTagIsGoError {
 					writeSwitchGoErrorTagHandle(out, s.Tag)
+				} else if switchTagIsNilOnly {
+					writeSwitchNilOnlyTag(out, s.Tag)
 				} else if switchTagIsPointer {
 					writeSwitchPointerTagHandle(out, s.Tag)
 				} else {
@@ -21348,6 +21384,8 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 								writeSwitchGoErrorCaseComparison(out, switchVal, expr)
 							} else if switchTagIsGoPtr {
 								writeSwitchGoPtrCaseComparisonForInfo(out, switchVal, expr, switchTagGoPtrInfo)
+							} else if switchTagIsNilOnly {
+								writeSwitchNilOnlyCaseComparison(out, switchVal, expr)
 							} else if switchTagIsPointer {
 								writeSwitchPointerCaseComparison(out, switchVal, expr)
 							} else {
