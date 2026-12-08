@@ -1320,6 +1320,14 @@ run_xfail_test() {
     run_test "tests/blank_imports_side_effects"
 }
 
+@test "blank_methods" {
+    run_test "tests/blank_methods"
+}
+
+@test "blank_methods_goroutines" {
+    run_test "tests/blank_methods_goroutines"
+}
+
 @test "blank_multi_assignment_discard" {
     run_test "tests/blank_multi_assignment_discard"
 }

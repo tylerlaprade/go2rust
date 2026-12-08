@@ -2955,7 +2955,7 @@ func collectPackageMethods(files []*ast.File) map[string][]*ast.FuncDecl {
 		}
 		for _, decl := range file.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
-			if !ok || fn.Recv == nil || len(fn.Recv.List) == 0 {
+			if !ok || fn.Recv == nil || len(fn.Recv.List) == 0 || fn.Name.Name == "_" {
 				continue
 			}
 			recvType := getReceiverType(fn.Recv.List[0].Type)
@@ -4919,6 +4919,11 @@ func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *Type
 	for _, decl := range file.Decls {
 		switch d := decl.(type) {
 		case *ast.FuncDecl:
+			if d.Name.Name == "_" {
+				// A function or method named _ can never be called, and
+				// a type may declare any number of them: none is written.
+				continue
+			}
 			if d.Recv != nil && len(d.Recv.List) > 0 {
 				// This is a method
 				methodName := d.Name.Name

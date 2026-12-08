@@ -734,10 +734,6 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
-pub fn __blank() {
-    std::panic::panic_any(format!("not called"));
-}
-
 fn main() {
     go_install_panic_exit();
     println!("{}", format!("{}", "ok".to_string()));
