@@ -1648,9 +1648,14 @@ func anyPayloadEqKind(typ types.Type) string {
 	if _, ok := anyBoxedHandleRustType(typ); ok {
 		return ""
 	}
-	switch typ.(type) {
+	switch t := typ.(type) {
 	case *types.Named, *types.Array, *types.Struct:
 		if types.Comparable(typ) && !types.IsInterface(typ) {
+			return "value"
+		}
+	case *types.Basic:
+		// go_any_values_eq compares the other basic types itself.
+		if t.Info()&types.IsComplex != 0 {
 			return "value"
 		}
 	}
@@ -1703,6 +1708,10 @@ func anyCloneRustType(typ types.Type) (string, bool) {
 	}
 	if array, ok := typ.(*types.Array); ok && anyArrayHasCloneableScalars(array) {
 		return goTypesTypeToRust(array), true
+	}
+	if basic, ok := typ.(*types.Basic); ok && basic.Info()&types.IsComplex != 0 {
+		// The other basic types have arms of their own in the helpers.
+		return goTypesTypeToRust(basic), true
 	}
 	if st, ok := typ.(*types.Struct); ok {
 		return anonymousStructRustType(st)

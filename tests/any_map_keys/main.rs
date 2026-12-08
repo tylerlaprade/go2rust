@@ -213,6 +213,8 @@ fn go_any_values_eq(left: &(dyn Any + Send + Sync), right: &(dyn Any + Send + Sy
     if let Some(v) = left.downcast_ref::<[f64; 1]>() { return right.downcast_ref::<[f64; 1]>().map_or(false, |r| (&GoAnyEqProbe(v, r)).go_any_eq_probe()); }
     if let Some(v) = left.downcast_ref::<[f64; 2]>() { return right.downcast_ref::<[f64; 2]>().map_or(false, |r| (&GoAnyEqProbe(v, r)).go_any_eq_probe()); }
     if let Some(v) = left.downcast_ref::<[i64; 2]>() { return right.downcast_ref::<[i64; 2]>().map_or(false, |r| (&GoAnyEqProbe(v, r)).go_any_eq_probe()); }
+    if let Some(v) = left.downcast_ref::<num::Complex<f32>>() { return right.downcast_ref::<num::Complex<f32>>().map_or(false, |r| (&GoAnyEqProbe(v, r)).go_any_eq_probe()); }
+    if let Some(v) = left.downcast_ref::<num::Complex<f64>>() { return right.downcast_ref::<num::Complex<f64>>().map_or(false, |r| (&GoAnyEqProbe(v, r)).go_any_eq_probe()); }
     panic!("interface comparison with uncomparable dynamic type")
 }
 
@@ -362,6 +364,8 @@ fn go_any_key_cmp(left: &(dyn Any + Send + Sync), right: &(dyn Any + Send + Sync
     if let Some(v) = left.downcast_ref::<[f64; 1]>() { let r = right.downcast_ref::<[f64; 1]>().unwrap(); return v.go_key_cmp(r); }
     if let Some(v) = left.downcast_ref::<[f64; 2]>() { let r = right.downcast_ref::<[f64; 2]>().unwrap(); return v.go_key_cmp(r); }
     if let Some(v) = left.downcast_ref::<[i64; 2]>() { let r = right.downcast_ref::<[i64; 2]>().unwrap(); return (&&&GoAnyCmpProbe(v, r)).go_any_cmp_probe(); }
+    if let Some(v) = left.downcast_ref::<num::Complex<f32>>() { let r = right.downcast_ref::<num::Complex<f32>>().unwrap(); return (&&&GoAnyCmpProbe(v, r)).go_any_cmp_probe(); }
+    if let Some(v) = left.downcast_ref::<num::Complex<f64>>() { let r = right.downcast_ref::<num::Complex<f64>>().unwrap(); return (&&&GoAnyCmpProbe(v, r)).go_any_cmp_probe(); }
     panic!("runtime error: hash of unhashable type")
 }
 
@@ -477,6 +481,8 @@ fn go_any_try_clone(value: &(dyn Any + Send + Sync)) -> Option<Box<dyn Any + Sen
     if let Some(v) = value.downcast_ref::<[f64; 1]>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<[f64; 2]>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<[i64; 2]>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<num::Complex<f32>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<num::Complex<f64>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     None
 }
 

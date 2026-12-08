@@ -1820,6 +1820,14 @@ run_xfail_test() {
     run_test "tests/complex_print_formatting_goroutines"
 }
 
+@test "complex_values_in_interfaces" {
+    run_test "tests/complex_values_in_interfaces"
+}
+
+@test "complex_values_in_interfaces_goroutines" {
+    run_test "tests/complex_values_in_interfaces_goroutines"
+}
+
 @test "compound_assign_len_int" {
     run_test "tests/compound_assign_len_int"
 }
