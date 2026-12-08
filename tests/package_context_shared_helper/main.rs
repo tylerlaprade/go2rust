@@ -131,10 +131,9 @@ fn main() {
     ::math_bits::__go_init_all();
     ::time::__go_init_all();
 
-    let mut ctx = example_com_contextshared_event::set_exporter(Arc::new(GoCell::new(Some(Arc::new(move |__go_ref_ctx: &(dyn context::r#mod::Context + Send + Sync)| -> Arc<GoCell<Option<Box<dyn context::r#mod::Context + Send + Sync>>>> {
-        let mut ctx = Arc::new(GoCell::new(Some(__go_ref_ctx.__go_clone_box_context())));
+    let mut ctx = example_com_contextshared_event::set_exporter(Arc::new(GoCell::new(Some(Arc::new(move |ctx: Arc<GoCell<Option<Box<dyn context::r#mod::Context + Send + Sync>>>>| -> Arc<GoCell<Option<Box<dyn context::r#mod::Context + Send + Sync>>>> {
         return ctx.clone();
-    }) as Arc<dyn Fn(&(dyn context::r#mod::Context + Send + Sync)) -> Arc<GoCell<Option<Box<dyn context::r#mod::Context + Send + Sync>>>> + Send + Sync>))));
+    }) as Arc<dyn Fn(Arc<GoCell<Option<Box<dyn context::r#mod::Context + Send + Sync>>>>) -> Arc<GoCell<Option<Box<dyn context::r#mod::Context + Send + Sync>>>> + Send + Sync>))));
     let _ = &ctx;
     println!("{}", format!("{}", "compiled".to_string()));
 }

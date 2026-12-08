@@ -3288,6 +3288,14 @@ run_xfail_test() {
     run_test "tests/func_type_method_values_goroutines"
 }
 
+@test "func_types_taking_imported_interfaces" {
+    run_test "tests/func_types_taking_imported_interfaces"
+}
+
+@test "func_types_taking_imported_interfaces_goroutines" {
+    run_test "tests/func_types_taking_imported_interfaces_goroutines"
+}
+
 @test "func_value_argument_reassigned_by_callee" {
     run_test "tests/func_value_argument_reassigned_by_callee"
 }

@@ -2792,13 +2792,15 @@ type Exporter func(dep.Mapper) int
 	}
 
 	mainRS := mustReadFile(t, filepath.Join(tempDir, "main.rs"))
-	if !strings.Contains(mainRS, "&dyn example_com_dep::Mapper") &&
-		!strings.Contains(mainRS, "&dyn example_com_dep::r#mod::Mapper") {
-		t.Fatalf("function type alias should use a trait object for imported interface parameters, got:\n%s", mainRS)
+	// An imported interface parameter is the wrapped handle a func literal
+	// and an unnamed func type of the same signature take too.
+	if !strings.Contains(mainRS, "Option<Box<dyn example_com_dep::Mapper") &&
+		!strings.Contains(mainRS, "Option<Box<dyn example_com_dep::r#mod::Mapper") {
+		t.Fatalf("function type alias should take an imported interface parameter as its wrapped handle, got:\n%s", mainRS)
 	}
-	if strings.Contains(mainRS, "Option<Box<dyn example_com_dep::Mapper") ||
-		strings.Contains(mainRS, "Option<Box<dyn example_com_dep::r#mod::Mapper") {
-		t.Fatalf("function type alias should not wrap imported interface parameters, got:\n%s", mainRS)
+	if strings.Contains(mainRS, "&dyn example_com_dep::Mapper") ||
+		strings.Contains(mainRS, "&dyn example_com_dep::r#mod::Mapper") {
+		t.Fatalf("function type alias should not take an imported interface parameter by reference, got:\n%s", mainRS)
 	}
 	if strings.Contains(mainRS, "Option<example_com_dep::Mapper>") ||
 		strings.Contains(mainRS, "Option<example_com_dep::r#mod::Mapper>") {
@@ -2975,13 +2977,14 @@ func Deliver(exporter Exporter, ev Event) {
 	}
 
 	mainRS := mustReadFile(t, filepath.Join(tempDir, "main.rs"))
-	if !strings.Contains(mainRS, "Rc<dyn Fn(Rc<RefCell<Option<Event>>>, &dyn example_com_dep::Mapper)") &&
-		!strings.Contains(mainRS, "Rc<dyn Fn(Rc<RefCell<Option<Event>>>, &dyn example_com_dep::r#mod::Mapper)") {
-		t.Fatalf("function type alias should keep imported interface params as trait refs, got:\n%s", mainRS)
+	if !strings.Contains(mainRS, "Rc<dyn Fn(Rc<RefCell<Option<Event>>>, Rc<RefCell<Option<Box<dyn example_com_dep::Mapper>>>>)") &&
+		!strings.Contains(mainRS, "Rc<dyn Fn(Rc<RefCell<Option<Event>>>, Rc<RefCell<Option<Box<dyn example_com_dep::r#mod::Mapper>>>>)") {
+		t.Fatalf("function type alias should take imported interface params as wrapped handles, got:\n%s", mainRS)
 	}
-	// The Event parameter is a variable of its own, so it gets a copy of ev.
-	if !strings.Contains(mainRS, "(__f)(Rc::new(RefCell::new(Some({ let __arg_holder = ev.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))), ev.borrow().as_ref().unwrap())") {
-		t.Fatalf("function type call should pass concrete values as imported interface refs, got:\n%s", mainRS)
+	// Each parameter is a variable of its own, so each gets a copy of ev; the
+	// interface one holds it boxed as the imported trait.
+	if !strings.Contains(mainRS, "(__f)(Rc::new(RefCell::new(Some({ let __arg_holder = ev.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))), Rc::new(RefCell::new(Some({ let __arg_value = Box::new({ let __arg_holder = ev.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }) as Box<dyn example_com_dep::") {
+		t.Fatalf("function type call should pass a concrete value as a wrapped imported interface handle, got:\n%s", mainRS)
 	}
 	if !strings.Contains(mainRS, "use std::any::Any;") {
 		t.Fatalf("imported interface impl support should import Any, got:\n%s", mainRS)
@@ -3267,8 +3270,8 @@ func Use(exporter Exporter) {
 	}
 
 	mainRS := mustReadFile(t, filepath.Join(tempDir, "main.rs"))
-	if !strings.Contains(mainRS, "Fn(&(dyn context::r#mod::Context + Send + Sync))") {
-		t.Fatalf("function type alias should take the translated context interface by reference, got:\n%s", mainRS)
+	if !strings.Contains(mainRS, "Fn(Arc<GoCell<Option<Box<dyn context::r#mod::Context + Send + Sync>>>>)") {
+		t.Fatalf("function type alias should take the translated context interface as its wrapped handle, got:\n%s", mainRS)
 	}
 	if strings.Contains(mainRS, "GoContext") || strings.Contains(mainRS, "context_Context") {
 		t.Fatalf("function type alias should not use the old context bridge or stub types, got:\n%s", mainRS)

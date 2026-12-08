@@ -334,7 +334,7 @@ func TestGoTypeToRustParamUsesTypeInfoForImportedInterfaces(t *testing.T) {
 	}
 }
 
-func TestGoTypesFunctionParamUsesBareImportedInterfaceReference(t *testing.T) {
+func TestGoTypesFunctionParamUsesWrappedImportedInterfaceHandle(t *testing.T) {
 	paramType := types.Typ[types.Int]
 	method := types.NewFunc(
 		token.NoPos,
@@ -356,8 +356,9 @@ func TestGoTypesFunctionParamUsesBareImportedInterfaceReference(t *testing.T) {
 	if got, want := goTypesParamTypeToRust(named), "Rc<RefCell<Option<Box<dyn example_com_label::Map>>>>"; got != want {
 		t.Fatalf("goTypesParamTypeToRust(imported interface) = %q, want %q", got, want)
 	}
-	if got, want := goTypesFunctionParamTypeToRust(named), "&dyn example_com_label::Map"; got != want {
-		t.Fatalf("goTypesFunctionParamTypeToRust(imported interface) = %q, want %q", got, want)
+	sig := types.NewSignatureType(nil, nil, nil, types.NewTuple(types.NewVar(token.NoPos, nil, "m", named)), nil, false)
+	if got, want := signatureToBoxDynFn(sig), "Rc<dyn Fn(Rc<RefCell<Option<Box<dyn example_com_label::Map>>>>) -> ()>"; got != want {
+		t.Fatalf("signatureToBoxDynFn(func(imported interface)) = %q, want %q", got, want)
 	}
 }
 
@@ -383,8 +384,9 @@ func TestGoTypesFunctionParamUsesWrappedLocalInterfaceHandle(t *testing.T) {
 	SetTypeInfo(&TypeInfo{pkg: pkg})
 	defer SetTypeInfo(nil)
 
-	if got, want := goTypesFunctionParamTypeToRust(named), "Rc<RefCell<Option<Box<dyn Map>>>>"; got != want {
-		t.Fatalf("goTypesFunctionParamTypeToRust(local interface) = %q, want %q", got, want)
+	sig := types.NewSignatureType(nil, nil, nil, types.NewTuple(types.NewVar(token.NoPos, nil, "m", named)), nil, false)
+	if got, want := signatureToBoxDynFn(sig), "Rc<dyn Fn(Rc<RefCell<Option<Box<dyn Map>>>>) -> ()>"; got != want {
+		t.Fatalf("signatureToBoxDynFn(func(local interface)) = %q, want %q", got, want)
 	}
 }
 

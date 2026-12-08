@@ -1,0 +1,12 @@
+got 3 true
+err: failed fail
+count 7
+err: bad 1
+plain: plain 4
+plain: bad 4
+bad 1
+<nil>
+count 8
+nil context <nil>
+context canceled
+5 <nil> hello

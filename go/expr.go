@@ -5787,48 +5787,6 @@ func writeLocalInterfaceSliceLiteralElement(out *strings.Builder, arg ast.Expr, 
 	return true
 }
 
-func writeLocalInterfaceBareReferenceCallArgument(out *strings.Builder, arg ast.Expr, expected types.Type) bool {
-	if _, ok := transpiledNamedInterfaceTypeNameFromTypes(expected); !ok {
-		return false
-	}
-	if ident, ok := arg.(*ast.Ident); ok {
-		if writeLocalInterfaceConstReferenceCallArgument(out, ident, expected) {
-			return true
-		}
-		if ident.Name == "nil" {
-			out.WriteString(`unimplemented!("nil interface argument requires wrapped interface parameter")`)
-			return true
-		}
-	}
-	typeInfo := GetTypeInfo()
-	if typeInfo == nil {
-		return false
-	}
-	argType := typeInfo.GetType(arg)
-	if argType == nil {
-		out.WriteString(`unimplemented!("type info required to lower interface reference argument")`)
-		return true
-	}
-	if _, ok := transpiledNamedInterfaceTypeNameFromTypes(argType); ok {
-		TranspileExpressionContext(out, arg, LValue)
-		WriteBorrowMethod(out, false)
-		out.WriteString(".as_ref().unwrap().as_ref()")
-		return true
-	}
-	if isBareLocalInterfaceValue(arg) {
-		TranspileExpression(out, arg)
-		return true
-	}
-	if ident, ok := arg.(*ast.Ident); ok && isCurrentReceiverIdent(ident) {
-		out.WriteString(currentReceiverRustName())
-		return true
-	}
-	TranspileExpressionContext(out, arg, LValue)
-	WriteBorrowMethod(out, false)
-	out.WriteString(".as_ref().unwrap()")
-	return true
-}
-
 // functionTypeAliasNameFromTypes returns the Go-side name of typ when it
 // resolves to a named type whose underlying is a function signature AND that
 // name is registered as a function-type alias. Used by interface call-arg
@@ -6560,34 +6518,6 @@ func writeLocalInterfaceConstConcreteValue(out *strings.Builder, arg ast.Expr, e
 		return false
 	}
 	return writeExpressionForExpectedTypesType(out, arg, named)
-}
-
-func writeLocalInterfaceConstReferenceCallArgument(out *strings.Builder, ident *ast.Ident, expected types.Type) bool {
-	if ident == nil || expected == nil {
-		return false
-	}
-	if _, isLocalConst := localConstants[ident.Name]; !isLocalConst && !isConstIdent(ident) {
-		return false
-	}
-	expectedInterface, ok := types.Unalias(expected).Underlying().(*types.Interface)
-	if !ok {
-		return false
-	}
-	typeInfo := GetTypeInfo()
-	if typeInfo == nil {
-		return false
-	}
-	named, ok := types.Unalias(typeInfo.GetType(ident)).(*types.Named)
-	if !ok || !types.Implements(named, expectedInterface) {
-		return false
-	}
-	var value strings.Builder
-	if !writeExpressionForExpectedTypesType(&value, ident, named) {
-		return false
-	}
-	out.WriteString("&")
-	out.WriteString(value.String())
-	return true
 }
 
 func writeLocalInterfaceConstReferenceCallArgumentFromTypeExpr(out *strings.Builder, ident *ast.Ident, expectedExpr ast.Expr) bool {
@@ -20483,7 +20413,7 @@ func writeMethodValueClosureArgument(out *strings.Builder, methodFn *types.Func,
 }
 
 func writePointerMethodValueBox(out *strings.Builder, sel *ast.SelectorExpr, sig *types.Signature) {
-	boxType := signatureToGoParamBoxDynFn(sig)
+	boxType := signatureToBoxDynFn(sig)
 	methodFn := selectedMethodFuncFromTypeInfo(GetTypeInfo(), sel)
 	// A method value bound to the current method's own receiver (`self`) binds a
 	// bare value, not a wrapped Arc/Rc handle; clone it (the clone shares the
@@ -20592,7 +20522,7 @@ func writePointerMethodValueBox(out *strings.Builder, sel *ast.SelectorExpr, sig
 }
 
 func writeMethodExpressionValueBox(out *strings.Builder, sel *ast.SelectorExpr, sig *types.Signature) {
-	boxType := signatureToGoParamBoxDynFn(sig)
+	boxType := signatureToBoxDynFn(sig)
 	if methodExpressionValueBoxShouldUseMultiline(sig) {
 		writeMultilineMethodExpressionValueBox(out, sel, sig, boxType)
 		return
@@ -20861,7 +20791,7 @@ func writeBorrowedMethodExpressionCall(out *strings.Builder, sel *ast.SelectorEx
 }
 
 func writeFunctionValueBox(out *strings.Builder, ident *ast.Ident, sig *types.Signature) {
-	boxType := signatureToGoParamBoxDynFn(sig)
+	boxType := signatureToBoxDynFn(sig)
 	globalFuncVar := isPackageGlobalIdent(ident)
 	if globalFuncVar {
 		// A func-typed package variable is copied where it is read: the
@@ -20956,7 +20886,7 @@ func writeFunctionValueExpressionBox(out *strings.Builder, expr ast.Expr, sig *t
 		writeMethodValueExpressionBox(out, sel, sig)
 		return
 	}
-	boxType := signatureToGoParamBoxDynFn(sig)
+	boxType := signatureToBoxDynFn(sig)
 	out.WriteString(funcValueConstructor() + "move |")
 	params := sig.Params()
 	for i := 0; i < params.Len(); i++ {
@@ -21003,7 +20933,7 @@ func writeMethodValueExpressionBox(out *strings.Builder, sel *ast.SelectorExpr, 
 			sel = rewritten
 		}
 	}
-	boxType := signatureToGoParamBoxDynFn(sig)
+	boxType := signatureToBoxDynFn(sig)
 	out.WriteString("{ let mut __recv = ")
 	writeMethodValueReceiverSnapshot(out, sel.X)
 	out.WriteString("; " + funcValueConstructor() + "move |")
@@ -21379,14 +21309,10 @@ func transpileFuncLitBox(out *strings.Builder, funcLit *ast.FuncLit, resultOverr
 		var params []string
 		paramIndex := 0
 		for _, field := range funcLit.Type.Params.List {
-			_, interfaceRef := funcLitParamInterfaceRef(funcLit, field.Type)
 			for _, name := range field.Names {
 				paramType := funcLitParamTypeToRust(funcLit, field.Type, paramIndex)
 				paramName := RustLocalIdent(name.Name)
-				if interfaceRef && name.Name != "_" {
-					// The body rebinds the reference as the parameter.
-					paramName = RustLocalIdent(funcLitInterfaceRefParamName(name.Name))
-				} else if blockIdentAssigned(funcLit.Body, name.Name) {
+				if blockIdentAssigned(funcLit.Body, name.Name) {
 					paramName = "mut " + paramName
 				}
 				params = append(params, paramName+": "+paramType)
@@ -21497,7 +21423,6 @@ func transpileFuncLitBox(out *strings.Builder, funcLit *ast.FuncLit, resultOverr
 
 	// Body
 	out.WriteString("{\n")
-	writeFuncLitInterfaceRefRebinds(out, funcLit)
 	writeFuncLitMutableCaptureShadows(out, funcLit, captured, captureRenames, assignedInlineCaptures)
 	if hasClosureDefer {
 		out.WriteString("        " + deferStackDecl() + "\n")
@@ -21623,144 +21548,7 @@ func funcLitParamTypeToRust(funcLit *ast.FuncLit, defaultType ast.Expr, paramInd
 		NeedSliceElemPtr()
 		return "GoPtr<" + goPtrResultElemRustType(info) + ">"
 	}
-	if ifaceName, ok := funcLitParamInterfaceRef(funcLit, defaultType); ok {
-		return rustLocalInterfaceParamBare(ifaceName)
-	}
 	return GoTypeToRustParam(defaultType)
-}
-
-// funcLitParamInterfaceRef reports whether a function literal's parameter of
-// type paramType is a reference to the trait object of an interface another
-// package translated, as context.Context: a func type takes such a parameter
-// by reference (goTypesFunctionParamTypeToRust), so the literal does too, and
-// its body rebinds the parameter to a copy of the interface value
-// (writeFuncLitInterfaceRefRebinds).
-func funcLitParamInterfaceRef(funcLit *ast.FuncLit, paramType ast.Expr) (string, bool) {
-	declPkg, ok := funcLitsOfImportedFuncTypes[funcLit]
-	if !ok {
-		return "", false
-	}
-	typeInfo := GetTypeInfo()
-	if typeInfo == nil || paramType == nil {
-		return "", false
-	}
-	typ := typeInfo.GetType(paramType)
-	named, ok := types.Unalias(typ).(*types.Named)
-	if !ok || named.Obj() == nil || named.Obj().Pkg() == nil || named.Obj().Pkg() == declPkg {
-		// The func type's own package takes its own interfaces as their
-		// handles.
-		return "", false
-	}
-	if _, isLocal := localNamedInterfaceTypeNameFromTypes(typ); isLocal {
-		return "", false
-	}
-	return transpiledNamedInterfaceTypeNameFromTypes(typ)
-}
-
-// funcLitsOfImportedFuncTypes are the function literals of the file being
-// written that become a value of a named func type another translated
-// package declares, such as event.Exporter for func(context.Context)
-// context.Context, with the package that declares it. That package writes
-// the type with go/types, taking an interface of a third package by
-// reference (goTypesFunctionParamTypeToRust).
-var funcLitsOfImportedFuncTypes = map[*ast.FuncLit]*types.Package{}
-
-// registerFuncLitsOfImportedFuncTypes finds them: a literal passed as an
-// argument, or assigned, where such a type is expected.
-func registerFuncLitsOfImportedFuncTypes(file *ast.File) {
-	funcLitsOfImportedFuncTypes = map[*ast.FuncLit]*types.Package{}
-	typeInfo := GetTypeInfo()
-	if file == nil || typeInfo == nil || typeInfo.pkg == nil {
-		return
-	}
-	record := func(expr ast.Expr, expected types.Type) {
-		funcLit, ok := unwrapParens(expr).(*ast.FuncLit)
-		if !ok || expected == nil {
-			return
-		}
-		named, ok := types.Unalias(expected).(*types.Named)
-		if !ok || named.Obj() == nil || named.Obj().Pkg() == nil || named.Obj().Pkg() == typeInfo.pkg {
-			return
-		}
-		if _, ok := named.Underlying().(*types.Signature); !ok {
-			return
-		}
-		if isStubBackedStdlibPackagePath(named.Obj().Pkg().Path()) {
-			return
-		}
-		funcLitsOfImportedFuncTypes[funcLit] = named.Obj().Pkg()
-	}
-	ast.Inspect(file, func(node ast.Node) bool {
-		switch n := node.(type) {
-		case *ast.CallExpr:
-			// A call into a stubbed external package has no type.
-			funType := typeInfo.GetType(n.Fun)
-			if funType == nil {
-				return true
-			}
-			sig, ok := funType.Underlying().(*types.Signature)
-			if !ok {
-				return true
-			}
-			for i, arg := range n.Args {
-				var param types.Type
-				switch {
-				case sig.Variadic() && i >= sig.Params().Len()-1:
-					if slice, ok := sig.Params().At(sig.Params().Len() - 1).Type().(*types.Slice); ok {
-						param = slice.Elem()
-					}
-				case i < sig.Params().Len():
-					param = sig.Params().At(i).Type()
-				}
-				record(arg, param)
-			}
-		case *ast.AssignStmt:
-			if len(n.Lhs) == len(n.Rhs) {
-				for i, rhs := range n.Rhs {
-					record(rhs, typeInfo.GetType(n.Lhs[i]))
-				}
-			}
-		}
-		return true
-	})
-}
-
-// funcLitInterfaceRefParamName is the name of the reference parameter that a
-// function literal's body rebinds as the parameter name.
-func funcLitInterfaceRefParamName(name string) string {
-	return "__go_ref_" + name
-}
-
-// writeFuncLitInterfaceRefRebinds rebinds each parameter of funcLit that it
-// takes by reference to a new interface value holding a copy of the value
-// the reference reaches, the parameter's own handle.
-func writeFuncLitInterfaceRefRebinds(out *strings.Builder, funcLit *ast.FuncLit) {
-	if funcLit == nil || funcLit.Type == nil || funcLit.Type.Params == nil {
-		return
-	}
-	for _, field := range funcLit.Type.Params.List {
-		ifaceName, ok := funcLitParamInterfaceRef(funcLit, field.Type)
-		if !ok {
-			continue
-		}
-		for _, name := range field.Names {
-			if name.Name == "_" {
-				continue
-			}
-			rustName := RustLocalIdent(name.Name)
-			out.WriteString("        let mut ")
-			out.WriteString(rustName)
-			out.WriteString(" = ")
-			out.WriteString(GetOuterWrapperType())
-			out.WriteString("::new(")
-			out.WriteString(GetInnerWrapperType())
-			out.WriteString("::new(Some(")
-			out.WriteString(RustLocalIdent(funcLitInterfaceRefParamName(name.Name)))
-			out.WriteString(".__go_clone_box_")
-			out.WriteString(traitMethodSuffix(ifaceName))
-			out.WriteString("())));\n")
-		}
-	}
 }
 
 func funcLitReturnTypeForSlot(defaultType ast.Expr, slot int, overrides map[int]funcLitReturnOverride) string {
@@ -29511,17 +29299,9 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 				continue
 			}
 
-			// Interface arguments match the closure/function param shape. Function
-			// signatures recovered from an AST type expression use wrapped handles;
-			// go/types-only imported interface params use a bare cross-crate trait
-			// reference via goTypesFunctionParamTypeToRust.
+			// Interface arguments are wrapped handles, the shape every func
+			// type takes an interface parameter in (signatureToBoxDynFn).
 			if expectsInterfaceParam {
-				_, isLocalIface := localNamedInterfaceTypeNameFromTypes(expectedArgType)
-				if isClosureCall && !isLocalIface && expectedArgType != nil && paramTypeForArg == nil && functionCallTargetUsesGoTypesFunctionParamShape(call.Fun) {
-					if writeLocalInterfaceBareReferenceCallArgument(out, arg, expectedArgType) {
-						continue
-					}
-				}
 				if expectedArgType != nil {
 					if writeLocalInterfaceReferenceCallArgument(out, arg, expectedArgType) {
 						continue
@@ -30273,21 +30053,6 @@ func writeExpandedMultiResultScalarValue(out *strings.Builder, inner *ast.CallEx
 	fmt.Fprintf(out, "{ let __value = __multi_arg_%d", index)
 	WriteBorrowMethod(out, false)
 	out.WriteString(".as_ref().unwrap().clone(); __value }")
-}
-
-func functionCallTargetUsesGoTypesFunctionParamShape(fun ast.Expr) bool {
-	typeInfo := GetTypeInfo()
-	if typeInfo == nil {
-		return false
-	}
-	typ := typeInfo.GetType(fun)
-	switch typ.(type) {
-	case *types.Named, *types.Alias:
-		_, ok := signatureFromType(typ)
-		return ok
-	default:
-		return false
-	}
 }
 
 func writeExplicitGenericFunctionCallTarget(out *strings.Builder, fun ast.Expr) (string, bool) {

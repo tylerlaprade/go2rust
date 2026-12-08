@@ -4850,7 +4850,6 @@ func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *Type
 		}
 	}
 	registerMapKeyAnonymousStructs(file)
-	registerFuncLitsOfImportedFuncTypes(file)
 	packageGlobalNames = make(map[string]bool)
 	if currentContext != nil && currentContext.Package != nil {
 		if currentContext.Package.PackageGlobalGoPtrElemRust == nil {

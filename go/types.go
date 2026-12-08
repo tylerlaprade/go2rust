@@ -2526,22 +2526,6 @@ func isBareDefinedChannelType(t types.Type) bool {
 	return named.NumMethods() == 0
 }
 
-func goTypesFunctionParamTypeToRust(t types.Type) string {
-	// Imported interfaces stay a bare cross-crate trait reference in closure
-	// types; the func values that cross the crate boundary are bare too, so the
-	// type, the value, and the call site agree. A LOCAL interface instead uses
-	// the wrapped nilable handle that local func values and func-typed params
-	// use (via goTypesParamTypeToRust -> rustLocalInterfaceParam), so a
-	// `func(Node) bool` value converts to a named `type T func(Node) bool`
-	// within the same package, for example go/ast's ast.Inspect / type inspector.
-	if _, isLocal := localNamedInterfaceTypeNameFromTypes(t); !isLocal {
-		if interfaceName, ok := transpiledNamedInterfaceTypeNameFromTypes(t); ok {
-			return rustLocalInterfaceParamBare(interfaceName)
-		}
-	}
-	return goTypesParamTypeToRust(t)
-}
-
 func goTypesNamedFunctionTypeToRust(t types.Type) (string, bool) {
 	named, ok := types.Unalias(t).(*types.Named)
 	if !ok || named.Obj() == nil {
@@ -2687,14 +2671,12 @@ func signatureToGoPtrAwareBoxDynFn(sig *types.Signature, infos map[int]goPtrResu
 }
 
 // signatureToBoxDynFn converts a go/types Signature to a boxed Go function
-// string for go/types-only function shapes.
+// string. Its parameters take the shape generated Go-level parameter
+// declarations take, an interface of any package as its wrapped nilable
+// handle, so a func type written from go/types, one written from its AST type
+// expression, a func literal and the call of a func value all agree, whether
+// the func type is named or not and whichever package declares it.
 func signatureToBoxDynFn(sig *types.Signature) string {
-	return signatureToBoxDynFnWithParamShape(sig, goTypesFunctionParamTypeToRust)
-}
-
-// signatureToGoParamBoxDynFn converts a go/types Signature to a boxed function
-// string that matches generated Go-level function parameter declarations.
-func signatureToGoParamBoxDynFn(sig *types.Signature) string {
 	return signatureToBoxDynFnWithParamShape(sig, goTypesParamTypeToRust)
 }
 
