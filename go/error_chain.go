@@ -580,7 +580,40 @@ func externalErrorChainUnwrapArms() string {
 	return arms.String()
 }
 
-func generateGoErrorChainHelper(out *strings.Builder) {
+// goWrapErrorTypeCode is GoWrapError: the error fmt.Errorf with %w and
+// errors.Join make. VIS makes it and its fields public where the shared
+// stub crate defines it for every crate of the program.
+const goWrapErrorTypeCode = `
+// An error that wraps others: fmt.Errorf with %w, or errors.Join. many is
+// true when it wraps more than one, and then errors.Unwrap does not see it.
+#[derive(Debug)]
+VISstruct GoWrapError {
+    VISmsg: String,
+    VISwrapped: Vec<ERR>,
+    VISmany: bool,
+}
+
+impl std::fmt::Display for GoWrapError {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "{}", self.msg)
+    }
+}
+
+impl StdError for GoWrapError {}
+`
+
+// generateGoWrapErrorType writes GoWrapError for the shared stub crate, so
+// that every crate of a program wraps errors in the same type.
+func generateGoWrapErrorType(out *strings.Builder) {
+	TrackImport("Error")
+	trackWrapperImports()
+	out.WriteString(strings.NewReplacer("VIS", "pub ", "ERR", rustErrorPayloadType()).Replace(goWrapErrorTypeCode))
+}
+
+// generateGoErrorChainHelper writes the helpers fmt.Errorf's %w, errors.Is,
+// As, Unwrap and Join use. When the shared stub crate defines GoWrapError,
+// the crate's helpers use that one instead of defining their own.
+func generateGoErrorChainHelper(out *strings.Builder, wrapErrorShared bool) {
 	errType := rustErrorPayloadType()
 	pointer := rustErrorPointer()
 	externalArms := externalErrorChainUnwrapArms()
@@ -637,24 +670,11 @@ fn go_native_error_is(err: &ERR, target: &ERR) -> bool {
 }
 `
 	}
-	code := `
-// An error that wraps others: fmt.Errorf with %w, or errors.Join. many is
-// true when it wraps more than one, and then errors.Unwrap does not see it.
-#[derive(Debug)]
-struct GoWrapError {
-    msg: String,
-    wrapped: Vec<ERR>,
-    many: bool,
-}
-
-impl std::fmt::Display for GoWrapError {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "{}", self.msg)
-    }
-}
-
-impl StdError for GoWrapError {}
-
+	wrapType := strings.ReplaceAll(goWrapErrorTypeCode, "VIS", "")
+	if wrapErrorShared {
+		wrapType = ""
+	}
+	code := wrapType + `
 fn go_error_wrap(msg: String, wrapped: Vec<Option<ERR>>) -> ERR {
     let many = wrapped.len() > 1;
     PTR::new(GoWrapError { msg, wrapped: wrapped.into_iter().flatten().collect(), many }) as ERR

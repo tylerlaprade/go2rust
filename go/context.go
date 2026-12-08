@@ -1953,6 +1953,11 @@ func NeedGoErrorChain() {
 		TrackImport("Error")
 		trackWrapperImports()
 	}
+	// With a shared stub crate, GoWrapError is defined there, once for
+	// every crate of the program.
+	markSharedStdlibHelper(func(helpers *HelperTracker) {
+		helpers.needsGoWrapErrorType = true
+	})
 }
 
 // NeedGoRuntimePrintFloat marks that a float is printed as the builtin

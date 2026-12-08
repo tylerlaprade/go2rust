@@ -1465,6 +1465,7 @@ func mergeHelperTracker(dst *HelperTracker, src *HelperTracker) {
 	dst.needsGoComplexDisplay = dst.needsGoComplexDisplay || src.needsGoComplexDisplay
 	dst.needsGoFloatSliceDisplay = dst.needsGoFloatSliceDisplay || src.needsGoFloatSliceDisplay
 	dst.needsGoErrorChain = dst.needsGoErrorChain || src.needsGoErrorChain
+	dst.needsGoWrapErrorType = dst.needsGoWrapErrorType || src.needsGoWrapErrorType
 	dst.needsGoErrorValueEq = dst.needsGoErrorValueEq || src.needsGoErrorValueEq
 	dst.needsGoSprintf = dst.needsGoSprintf || src.needsGoSprintf
 	dst.needsGoFmtScan = dst.needsGoFmtScan || src.needsGoFmtScan

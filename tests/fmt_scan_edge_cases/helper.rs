@@ -12,7 +12,6 @@ use crate::{
     GoSliceElemMutRef,
     GoSliceElemPtr,
     GoSliceElemRef,
-    GoWrapError,
     format_slice,
     format_slice_values,
     format_slice_wrapped,

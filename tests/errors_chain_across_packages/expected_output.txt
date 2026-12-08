@@ -1,0 +1,10 @@
+false false false false
+ wrapped: main: %!w(<nil>) false false
+true true false true
+ limit 10 true
+ wrapped: main: limit 10: total 11: too big true false
+true false true false
+ wrapped: main: negative
+got -3 false true
+true true
+true

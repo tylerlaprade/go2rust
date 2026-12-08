@@ -68,23 +68,6 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
-// An error that wraps others: fmt.Errorf with %w, or errors.Join. many is
-// true when it wraps more than one, and then errors.Unwrap does not see it.
-#[derive(Debug)]
-struct GoWrapError {
-    msg: String,
-    wrapped: Vec<Rc<dyn StdError>>,
-    many: bool,
-}
-
-impl std::fmt::Display for GoWrapError {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "{}", self.msg)
-    }
-}
-
-impl StdError for GoWrapError {}
-
 fn go_error_wrap(msg: String, wrapped: Vec<Option<Rc<dyn StdError>>>) -> Rc<dyn StdError> {
     let many = wrapped.len() > 1;
     Rc::new(GoWrapError { msg, wrapped: wrapped.into_iter().flatten().collect(), many }) as Rc<dyn StdError>

@@ -2968,6 +2968,14 @@ run_xfail_test() {
     run_test "tests/errors_as_pointer_errors_from_interface_values_goroutines"
 }
 
+@test "errors_chain_across_packages" {
+    run_test "tests/errors_chain_across_packages"
+}
+
+@test "errors_chain_across_packages_goroutines" {
+    run_test "tests/errors_chain_across_packages_goroutines"
+}
+
 @test "errors_custom" {
     run_test "tests/errors_custom"
 }
@@ -2998,6 +3006,10 @@ run_xfail_test() {
 
 @test "errors_wrap_is_as_unwrap_goroutines" {
     run_test "tests/errors_wrap_is_as_unwrap_goroutines"
+}
+
+@test "errors_wrapped_in_another_package" {
+    run_test "tests/errors_wrapped_in_another_package"
 }
 
 @test "errors_wrapped_through_pointer" {
@@ -9546,10 +9558,6 @@ run_xfail_test() {
 
 @test "XFAIL: error_equality_concrete_goroutines" {
     run_xfail_test "tests/XFAIL/error_equality_concrete_goroutines"
-}
-
-@test "XFAIL: errors_wrapped_in_another_package" {
-    run_xfail_test "tests/XFAIL/errors_wrapped_in_another_package"
 }
 
 @test "XFAIL: exec_cmd_env_process" {

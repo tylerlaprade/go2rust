@@ -289,23 +289,6 @@ fn go_display_value<T: Display>(__value: &T) -> String {
     __value.to_string()
 }
 
-// An error that wraps others: fmt.Errorf with %w, or errors.Join. many is
-// true when it wraps more than one, and then errors.Unwrap does not see it.
-#[derive(Debug)]
-struct GoWrapError {
-    msg: String,
-    wrapped: Vec<Arc<dyn StdError + Send + Sync>>,
-    many: bool,
-}
-
-impl std::fmt::Display for GoWrapError {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "{}", self.msg)
-    }
-}
-
-impl StdError for GoWrapError {}
-
 fn go_error_wrap(msg: String, wrapped: Vec<Option<Arc<dyn StdError + Send + Sync>>>) -> Arc<dyn StdError + Send + Sync> {
     let many = wrapped.len() > 1;
     Arc::new(GoWrapError { msg, wrapped: wrapped.into_iter().flatten().collect(), many }) as Arc<dyn StdError + Send + Sync>

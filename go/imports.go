@@ -191,30 +191,36 @@ type HelperTracker struct {
 	needsAnyEqProbe bool
 	// needsAnyPointerFormatter says a run-time registration of a pointer
 	// type formats it with go_format_any_pointer.
-	needsAnyPointerFormatter     bool
-	needsEmbeddedOwnerRegistry   bool
-	needsGoByteSequence          bool
-	needsGoInteger               bool
-	needsGoTimeRuntime           bool
-	needsGoFips140Indicator      bool
-	needsGoChannelIdentity       bool
-	needsGoChannel               bool
-	needsGoSelectSend            bool
-	needsWaitGroup               bool
-	needsGoMutex                 bool
-	needsGoCond                  bool
-	needsSyncPointerNil          bool // a nil *sync.WaitGroup, *sync.RWMutex or *sync.Once
-	needsGoRWMutex               bool
-	needsGoOnce                  bool
-	needsGoAtomicPointer         bool
-	needsGoAtomicUpdate          bool // a sync/atomic read-modify-write with goroutines
-	needsGoTypeName              bool
-	needsGoFloatString           bool
-	needsGoRuntimePrintFloat     bool
-	needsGoDisplayValue          bool
-	needsGoComplexDisplay        bool // the program has complex numbers
-	needsGoFloatSliceDisplay     bool // a map holds []float64 or []float32 values
-	needsGoErrorChain            bool
+	needsAnyPointerFormatter   bool
+	needsEmbeddedOwnerRegistry bool
+	needsGoByteSequence        bool
+	needsGoInteger             bool
+	needsGoTimeRuntime         bool
+	needsGoFips140Indicator    bool
+	needsGoChannelIdentity     bool
+	needsGoChannel             bool
+	needsGoSelectSend          bool
+	needsWaitGroup             bool
+	needsGoMutex               bool
+	needsGoCond                bool
+	needsSyncPointerNil        bool // a nil *sync.WaitGroup, *sync.RWMutex or *sync.Once
+	needsGoRWMutex             bool
+	needsGoOnce                bool
+	needsGoAtomicPointer       bool
+	needsGoAtomicUpdate        bool // a sync/atomic read-modify-write with goroutines
+	needsGoTypeName            bool
+	needsGoFloatString         bool
+	needsGoRuntimePrintFloat   bool
+	needsGoDisplayValue        bool
+	needsGoComplexDisplay      bool // the program has complex numbers
+	needsGoFloatSliceDisplay   bool // a map holds []float64 or []float32 values
+	needsGoErrorChain          bool
+	// needsGoWrapErrorType asks the shared stub crate for GoWrapError, and
+	// goWrapErrorShared says a crate's error helpers use that one: every
+	// crate of a program then wraps errors in the same type, so errors.Is
+	// in one crate sees through an error another crate wrapped (#514).
+	needsGoWrapErrorType         bool
+	goWrapErrorShared            bool
 	needsGoErrorValueEq          bool
 	needsGoSprintf               bool
 	needsGoFmtScan               bool
@@ -329,6 +335,8 @@ func (ht *HelperTracker) withoutSharedStdlibHelpers() *HelperTracker {
 	// hands the handle to a method of another.
 	helperCopy.needsReceiverHandles = false
 	helperCopy.needsGoAnyPtrKey = false
+	helperCopy.needsGoWrapErrorType = false
+	helperCopy.goWrapErrorShared = true
 	helperCopy.omitGoSlice = true
 	return &helperCopy
 }
@@ -364,6 +372,9 @@ func (ht *HelperTracker) sharedStdlibHelpersOnly() *HelperTracker {
 	}
 	if ht.needsGoTime {
 		helperCopy.needsGoTime = true
+	}
+	if ht.needsGoWrapErrorType {
+		helperCopy.needsGoWrapErrorType = true
 	}
 	if ht.needsGoValueClone {
 		helperCopy.needsAnyClone = true
@@ -676,8 +687,11 @@ func (ht *HelperTracker) GenerateHelpers() string {
 		generateGoRuntimePrintFloatHelper(&result)
 	}
 
+	if ht.needsGoWrapErrorType {
+		generateGoWrapErrorType(&result)
+	}
 	if ht.needsGoErrorChain {
-		generateGoErrorChainHelper(&result)
+		generateGoErrorChainHelper(&result, ht.goWrapErrorShared)
 	}
 	if ht.needsGoErrorValueEq || (ht.needsGoErrorChain && errorValueEqualityArms() != "") {
 		generateGoErrorValueEqHelper(&result)
@@ -807,6 +821,7 @@ func (ht *HelperTracker) HasAny() bool {
 		ht.needsGoRuntimePrintFloat ||
 		ht.needsGoDisplayValue ||
 		ht.needsGoErrorChain ||
+		ht.needsGoWrapErrorType ||
 		ht.needsGoErrorValueEq ||
 		ht.needsBase64 ||
 		ht.needsHexFormat ||
@@ -1065,7 +1080,10 @@ func (ht *HelperTracker) ImportNames() []string {
 		add("go_display_value")
 	}
 	if ht.needsGoErrorChain {
-		add("GoWrapError", "go_error_wrap", "go_errors_join", "go_error_chain", "go_errors_unwrap", "go_errors_is")
+		if !ht.goWrapErrorShared {
+			add("GoWrapError")
+		}
+		add("go_error_wrap", "go_errors_join", "go_error_chain", "go_errors_unwrap", "go_errors_is")
 	}
 	if ht.needsGoErrorValueEq || (ht.needsGoErrorChain && errorValueEqualityArms() != "") {
 		add("go_error_value_eq")
