@@ -1,0 +1,11 @@
+[package]
+name = "slice_element_pointers_in_maps_and_channels"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "slice_element_pointers_in_maps_and_channels"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

@@ -14956,6 +14956,11 @@ func mapFieldNeedsOwnerPackageKey(fieldOwnerPkgPath string, expectedFieldType ty
 }
 
 func writeWrappedMapValue(out *strings.Builder, value ast.Expr, valueExpr ast.Expr, valueType types.Type) {
+	// A map literal of *T cells takes a pointer to a slice element as the
+	// cell m[k] = &s[i] stores (writeMapWrappedValue).
+	if isPointerMapValueType(valueType) && writeUnsupportedSliceElemPointerHandleValue(out, value, "slice element pointer cannot be stored in a map of pointers") {
+		return
+	}
 	if isUnnamedSliceType(valueType) && writeGoSliceFreshCellFromVariable(out, value) {
 		return
 	}

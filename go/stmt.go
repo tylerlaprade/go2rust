@@ -7033,6 +7033,11 @@ func writeMapWrappedValue(out *strings.Builder, expr ast.Expr, valueType types.T
 		return
 	}
 	if isPointerMapValueType(valueType) {
+		// A map whose values are *T cells takes a pointer to a slice
+		// element as the cell a *T field or parameter takes it as.
+		if writeUnsupportedSliceElemPointerHandleValue(out, expr, "slice element pointer cannot be stored in a map of pointers") {
+			return
+		}
 		if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.IsPointer(expr) {
 			writePointerHandleExpression(out, expr)
 			return
@@ -15015,6 +15020,11 @@ func transpileChannelValue(out *strings.Builder, expr ast.Expr) {
 				out.WriteString(".clone()")
 				return
 			case *types.Pointer:
+				// A channel of pointers holds *T cells: a pointer to a slice
+				// element is sent as the cell a *T parameter takes it as.
+				if writeUnsupportedSliceElemPointerHandleValue(out, expr, "slice element pointer cannot be sent on a channel of pointers") {
+					return
+				}
 				// Evaluate the pointer in its own statement. The sender can
 				// block, and the receiver may need the field or global's lock.
 				if ident, ok := unwrapParens(expr).(*ast.Ident); ok {

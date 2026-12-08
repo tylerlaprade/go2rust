@@ -7708,6 +7708,14 @@ run_xfail_test() {
     run_test "tests/slice_element_pointers_converted_to_their_type_goroutines"
 }
 
+@test "slice_element_pointers_in_maps_and_channels" {
+    run_test "tests/slice_element_pointers_in_maps_and_channels"
+}
+
+@test "slice_element_pointers_in_maps_and_channels_goroutines" {
+    run_test "tests/slice_element_pointers_in_maps_and_channels_goroutines"
+}
+
 @test "slice_expr_call_argument" {
     run_test "tests/slice_expr_call_argument"
 }
