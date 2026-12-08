@@ -1,0 +1,11 @@
+[package]
+name = "builtin_min_max_on_named_receivers_goroutines"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "builtin_min_max_on_named_receivers_goroutines"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

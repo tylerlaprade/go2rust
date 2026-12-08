@@ -2698,7 +2698,7 @@ pub fn __slices__max__slice__celsius___celsius(x: Rc<RefCell<Option<Vec<Celsius>
     let mut m = Rc::new(RefCell::new(Some((*x.borrow().as_ref().unwrap())[(0) as usize].clone())));
     let mut i = Rc::new(RefCell::new(Some(1i64)));
     while ((*i.borrow().as_ref().unwrap()) as i64) < (({ let __len = (*x.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64) {
-        { let new_val = Celsius(Rc::new(RefCell::new(Some({ let __l = (*((*m.borrow().as_ref().unwrap())).0.borrow().as_ref().unwrap()).clone(); let __r = (*((*x.borrow().as_ref().unwrap())[((*i.borrow().as_ref().unwrap())) as usize].clone()).0.borrow().as_ref().unwrap()).clone(); if __l.is_nan() || __r.is_nan() { __l + __r } else if __r > __l || (__r == __l && __r.is_sign_positive()) { __r } else { __l } })))); *m.borrow_mut() = Some(new_val); };
+        { let new_val = Celsius(Rc::new(RefCell::new(Some({ let __l = (*(*m.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()); let __r = (*(*x.borrow().as_ref().unwrap())[((*i.borrow().as_ref().unwrap())) as usize].clone().0.borrow().as_ref().unwrap()); if __l.is_nan() || __r.is_nan() { __l + __r } else if __r > __l || (__r == __l && __r.is_sign_positive()) { __r } else { __l } })))); *m.borrow_mut() = Some(new_val); };
         { let mut guard = i.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
     return { let __owned = m.borrow().as_ref().unwrap().clone(); Rc::new(RefCell::new(Some(__owned))) };
@@ -2712,7 +2712,7 @@ pub fn __slices__min__slice__celsius___celsius(x: Rc<RefCell<Option<Vec<Celsius>
     let mut m = Rc::new(RefCell::new(Some((*x.borrow().as_ref().unwrap())[(0) as usize].clone())));
     let mut i = Rc::new(RefCell::new(Some(1i64)));
     while ((*i.borrow().as_ref().unwrap()) as i64) < (({ let __len = (*x.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64) {
-        { let new_val = Celsius(Rc::new(RefCell::new(Some({ let __l = (*((*m.borrow().as_ref().unwrap())).0.borrow().as_ref().unwrap()).clone(); let __r = (*((*x.borrow().as_ref().unwrap())[((*i.borrow().as_ref().unwrap())) as usize].clone()).0.borrow().as_ref().unwrap()).clone(); if __l.is_nan() || __r.is_nan() { __l + __r } else if __r < __l || (__r == __l && __r.is_sign_negative()) { __r } else { __l } })))); *m.borrow_mut() = Some(new_val); };
+        { let new_val = Celsius(Rc::new(RefCell::new(Some({ let __l = (*(*m.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()); let __r = (*(*x.borrow().as_ref().unwrap())[((*i.borrow().as_ref().unwrap())) as usize].clone().0.borrow().as_ref().unwrap()); if __l.is_nan() || __r.is_nan() { __l + __r } else if __r < __l || (__r == __l && __r.is_sign_negative()) { __r } else { __l } })))); *m.borrow_mut() = Some(new_val); };
         { let mut guard = i.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
     return { let __owned = m.borrow().as_ref().unwrap().clone(); Rc::new(RefCell::new(Some(__owned))) };

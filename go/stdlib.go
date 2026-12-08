@@ -7022,6 +7022,18 @@ func writeBuiltinMinMaxNamedArg(out *strings.Builder, arg ast.Expr, basic *types
 			return
 		}
 	}
+	// The value a named number holds, written as arithmetic on it is: a
+	// method's receiver, c in min(c, hi), is already that value, and
+	// behind a Mutex each read lets go of its cell at once.
+	var primitive strings.Builder
+	if basic.Info()&types.IsFloat != 0 && writeNamedFloatPrimitiveExpression(&primitive, arg) {
+		out.WriteString(primitive.String())
+		return
+	}
+	if basic.Info()&types.IsInteger != 0 && writeNamedIntegerPrimitiveExpression(&primitive, arg) {
+		out.WriteString(primitive.String())
+		return
+	}
 	out.WriteString("(*(")
 	writeUnwrappedForFormat(out, arg)
 	out.WriteString(").0")

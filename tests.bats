@@ -1392,6 +1392,14 @@ run_xfail_test() {
     run_test "tests/builtin_min_max_named_and_nan"
 }
 
+@test "builtin_min_max_on_named_receivers" {
+    run_test "tests/builtin_min_max_on_named_receivers"
+}
+
+@test "builtin_min_max_on_named_receivers_goroutines" {
+    run_test "tests/builtin_min_max_on_named_receivers_goroutines"
+}
+
 @test "builtin_print_floats" {
     run_test "tests/builtin_print_floats"
 }
