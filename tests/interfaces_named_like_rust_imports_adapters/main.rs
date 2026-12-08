@@ -1719,7 +1719,7 @@ pub fn reset(mut d: Rc<RefCell<Option<Box<dyn Display_>>>>) -> Rc<RefCell<Option
     let mut d: Rc<RefCell<Option<Box<dyn Display_>>>> = Rc::new(RefCell::new(d.borrow().as_ref().map(|__v| Display_::__go_clone_box_display(__v.as_ref()))));
     let mut d = Rc::new(RefCell::new((*d.borrow()).clone()));
     *d.borrow_mut() = None;
-    return d.clone();
+    return { let __iface_value = d.borrow().clone(); Rc::new(RefCell::new(__iface_value)) };
 }
 
 pub fn keep(mut d: Rc<RefCell<Option<Box<dyn Display_>>>>, other: Rc<RefCell<Option<Box<dyn Display_>>>>) -> Rc<RefCell<Option<Box<dyn Display_>>>> {
@@ -1728,7 +1728,7 @@ pub fn keep(mut d: Rc<RefCell<Option<Box<dyn Display_>>>>, other: Rc<RefCell<Opt
     if { let __nil_result = (*d.borrow()).is_none(); __nil_result } {
         { let __iface_handle = other.clone(); let __iface_value = { let __iface_guard = __iface_handle.borrow(); (*__iface_guard).clone() }; *d.borrow_mut() = __iface_value; };
     }
-    return d.clone();
+    return { let __iface_value = d.borrow().clone(); Rc::new(RefCell::new(__iface_value)) };
 }
 
 pub fn take_alias(a: Alias) -> Rc<RefCell<Option<Box<dyn Any>>>> {

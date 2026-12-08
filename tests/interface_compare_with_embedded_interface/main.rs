@@ -1428,12 +1428,12 @@ impl Outer for pPtr {
 
 pub fn inner_of(tag: Rc<RefCell<Option<String>>>, value: Rc<RefCell<Option<Box<dyn Inner>>>>) -> Rc<RefCell<Option<Box<dyn Inner>>>> {
     print!("{}{}", format!("{}", { let __v = (*tag.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", " ".to_string()));
-    value.clone()
+    { let __iface_value = value.borrow().clone(); Rc::new(RefCell::new(__iface_value)) }
 }
 
 pub fn outer_of(tag: Rc<RefCell<Option<String>>>, value: Rc<RefCell<Option<Box<dyn Outer>>>>) -> Rc<RefCell<Option<Box<dyn Outer>>>> {
     print!("{}{}", format!("{}", { let __v = (*tag.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", " ".to_string()));
-    value.clone()
+    { let __iface_value = value.borrow().clone(); Rc::new(RefCell::new(__iface_value)) }
 }
 
 fn main() {

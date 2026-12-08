@@ -132,7 +132,7 @@ pub fn make_unary_expr() -> Arc<GoCell<Option<Box<dyn go_ast::r#mod::Expr + Send
 
 pub fn make_var_expr() -> Arc<GoCell<Option<Box<dyn go_ast::r#mod::Expr + Send + Sync>>>> {
     let mut expr: Arc<GoCell<Option<Box<dyn go_ast::r#mod::Expr + Send + Sync>>>> = Arc::new(GoCell::new(Some(Box::new(go_ast::r#mod::IdentPtr(go_ast::new_ident(Arc::new(GoCell::new(Some("x".to_string())))).clone())) as Box<dyn go_ast::r#mod::Expr + Send + Sync>)));
-    return expr.clone();
+    return { let __iface_value = expr.lock().unwrap().clone(); Arc::new(GoCell::new(__iface_value)) };
 }
 
 pub fn make_assigned_selector_expr() -> Arc<GoCell<Option<Box<dyn go_ast::r#mod::Expr + Send + Sync>>>> {
@@ -142,7 +142,7 @@ pub fn make_assigned_selector_expr() -> Arc<GoCell<Option<Box<dyn go_ast::r#mod:
         sel: go_ast::new_ident(Arc::new(GoCell::new(Some("Name".to_string())))).clone(),
         ..Default::default()
     }))).clone())) as Box<dyn go_ast::r#mod::Expr + Send + Sync>))); let __iface_value = { let __iface_guard = __iface_handle.lock().unwrap(); (*__iface_guard).clone() }; *expr.lock().unwrap() = __iface_value; };
-    return expr.clone();
+    return { let __iface_value = expr.lock().unwrap().clone(); Arc::new(GoCell::new(__iface_value)) };
 }
 
 pub fn make_expr_slice_len() -> i64 {

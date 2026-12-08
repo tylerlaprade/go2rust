@@ -123,10 +123,13 @@ func isTranspiledInterfaceValue(expr ast.Expr) bool {
 }
 
 // writeInterfaceReturnValueCopy writes the result of "return v" when v is an
-// interface value held in a field, an element or a package variable, and
-// reports whether it did. The caller's variable is its own, so assigning to it
-// must not change the field. A local variable's handle dies with the call and
-// is returned as it is.
+// interface value held in a variable, a field or an element, and reports
+// whether it did. The caller's variable is its own, so assigning to it must
+// not change the place it came from, and a caller that assigns the result to
+// a variable it already has moves the value out of the returned handle. A
+// variable's handle can outlive the call: a parameter's is the caller's
+// argument, a type switch variable's is the switched value's, and a closure
+// can hold any variable's. So every variable is returned as a copy.
 func writeInterfaceReturnValueCopy(out *strings.Builder, result ast.Expr, resultTypeExpr ast.Expr) bool {
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || typeInfo.info == nil || resultTypeExpr == nil {
@@ -143,11 +146,9 @@ func writeInterfaceReturnValueCopy(out *strings.Builder, result ast.Expr, result
 	if !interfaceValueIsStoredInPlace(result) {
 		return false
 	}
-	if ident, ok := unwrapParens(result).(*ast.Ident); ok {
-		v, isVariable := typeInfo.info.Uses[ident].(*types.Var)
-		if !isVariable || v.Pkg() == nil || v.Parent() != v.Pkg().Scope() {
-			return false
-		}
+	if isBareLocalInterfaceValue(unwrapParens(result)) {
+		// A bare value is the variable's own box, not a handle.
+		return false
 	}
 	writeLocalInterfaceValueCopy(out, result)
 	return true

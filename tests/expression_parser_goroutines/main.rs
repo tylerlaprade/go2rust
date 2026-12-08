@@ -1667,7 +1667,7 @@ impl parser {
         loop {
         let mut c = self.peek();
         if { let __tmp_x = c; let __tmp_y = ('+' as u8) as u8; __tmp_x != __tmp_y } && { let __tmp_x = c; let __tmp_y = ('-' as u8) as u8; __tmp_x != __tmp_y } {
-        return (left.clone(), Arc::new(GoCell::new(None)));
+        return ({ let __iface_value = left.lock().unwrap().clone(); Arc::new(GoCell::new(__iface_value)) }, Arc::new(GoCell::new(None)));
     }
         { let __target = self.pos.clone(); let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
         let (mut right, mut err) = self.term();
@@ -1686,7 +1686,7 @@ impl parser {
         loop {
         let mut c = self.peek();
         if { let __tmp_x = c; let __tmp_y = ('*' as u8) as u8; __tmp_x != __tmp_y } && { let __tmp_x = c; let __tmp_y = ('/' as u8) as u8; __tmp_x != __tmp_y } {
-        return (left.clone(), Arc::new(GoCell::new(None)));
+        return ({ let __iface_value = left.lock().unwrap().clone(); Arc::new(GoCell::new(__iface_value)) }, Arc::new(GoCell::new(None)));
     }
         { let __target = self.pos.clone(); let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
         let (mut right, mut err) = self.factor();
@@ -1712,7 +1712,7 @@ impl parser {
         );
     }
             { let __target = self.pos.clone(); let mut guard = __target.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
-            return (n.clone(), Arc::new(GoCell::new(None)));
+            return ({ let __iface_value = n.lock().unwrap().clone(); Arc::new(GoCell::new(__iface_value)) }, Arc::new(GoCell::new(None)));
         } else if { let __tmp_x = c; let __tmp_y = ('0' as u8) as u8; __tmp_x >= __tmp_y } && { let __tmp_x = c; let __tmp_y = ('9' as u8) as u8; __tmp_x <= __tmp_y } {
             let mut start = Arc::new(GoCell::new(Some({ let __selector_holder = self.pos.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned })));
             while {
@@ -1807,7 +1807,7 @@ pub fn parse(src: Arc<GoCell<Option<String>>>) -> (Arc<GoCell<Option<Box<dyn Nod
             { let __arg_value = Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(format!("trailing input at {}", (*{ let __field = (*p.lock().unwrap().as_ref().unwrap()).pos.clone(); __field }.lock().unwrap().as_ref().unwrap()))))))); __arg_value }
         );
     }
-    return (n.clone(), Arc::new(GoCell::new(None)));
+    return ({ let __iface_value = n.lock().unwrap().clone(); Arc::new(GoCell::new(__iface_value)) }, Arc::new(GoCell::new(None)));
 }
 
 fn main() {

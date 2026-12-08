@@ -4593,12 +4593,19 @@ func writeTypeSwitchOriginalBinding(out *strings.Builder, varName string, expr a
 		return
 	}
 	bindingIsBare := isExpressionResultBare(expr)
-	if originalBindingSubject != "" {
-		out.WriteString(originalBindingSubject)
-	} else {
-		TranspileExpressionContext(out, expr, LValue)
+	writeSubject := func() {
+		if originalBindingSubject != "" {
+			out.WriteString(originalBindingSubject)
+		} else {
+			TranspileExpressionContext(out, expr, LValue)
+		}
 	}
-	out.WriteString(".clone();\n")
+	if mutable && !bindingIsBare && writeTypeSwitchInterfaceBindingCopy(out, expr, writeSubject) {
+		out.WriteString(";\n")
+	} else {
+		writeSubject()
+		out.WriteString(".clone();\n")
+	}
 	if vt := GetVarTable(); vt != nil {
 		wrapLevel := WrapFull
 		if bindingIsBare {
@@ -4615,6 +4622,37 @@ func writeTypeSwitchOriginalBinding(out *strings.Builder, varName string, expr a
 		}
 		vt.Register(varName, info)
 	}
+}
+
+// writeTypeSwitchInterfaceBindingCopy writes the variable of a type switch
+// clause that holds the switched interface value itself, when the clause
+// assigns to it: a copy of the value in a handle of its own. The variable is
+// a new one in Go, so assigning to it leaves the switched variable alone.
+func writeTypeSwitchInterfaceBindingCopy(out *strings.Builder, expr ast.Expr, writeSubject func()) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	typ := typeInfo.GetType(expr)
+	if typ == nil {
+		return false
+	}
+	switch {
+	case isEmptyInterfaceType(typ):
+		NeedAnyHandleCopy()
+		out.WriteString("go_any_handle_copy(&")
+		writeSubject()
+		out.WriteString(")")
+		return true
+	case isGoErrorType(typ):
+		writeInterfaceHandleCopy(out, writeSubject)
+		return true
+	}
+	if _, ok := transpiledNamedInterfaceTypeNameFromTypes(typ); ok {
+		writeInterfaceHandleCopy(out, writeSubject)
+		return true
+	}
+	return false
 }
 
 func typeSwitchBareInterfaceSubjectNeedsClone(expr ast.Expr) bool {

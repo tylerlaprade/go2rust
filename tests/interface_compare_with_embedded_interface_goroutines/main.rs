@@ -1944,12 +1944,12 @@ impl Outer for pPtr {
 
 pub fn inner_of(tag: Arc<GoCell<Option<String>>>, value: Arc<GoCell<Option<Box<dyn Inner + Send + Sync>>>>) -> Arc<GoCell<Option<Box<dyn Inner + Send + Sync>>>> {
     print!("{}{}", format!("{}", { let __v = (*tag.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", " ".to_string()));
-    value.clone()
+    { let __iface_value = value.lock().unwrap().clone(); Arc::new(GoCell::new(__iface_value)) }
 }
 
 pub fn outer_of(tag: Arc<GoCell<Option<String>>>, value: Arc<GoCell<Option<Box<dyn Outer + Send + Sync>>>>) -> Arc<GoCell<Option<Box<dyn Outer + Send + Sync>>>> {
     print!("{}{}", format!("{}", { let __v = (*tag.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", " ".to_string()));
-    value.clone()
+    { let __iface_value = value.lock().unwrap().clone(); Arc::new(GoCell::new(__iface_value)) }
 }
 
 fn main() {

@@ -2599,7 +2599,7 @@ impl Parser {
                 __go_cond_3
             }
         } {
-        return (lhs.clone(), Arc::new(GoCell::new(None)));
+        return ({ let __iface_value = lhs.lock().unwrap().clone(); Arc::new(GoCell::new(__iface_value)) }, Arc::new(GoCell::new(None)));
     }
         self.next();
         let mut next = Arc::new(GoCell::new(Some({ let __tmp_x = { let __v = (*pr.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 1; __tmp_x + __tmp_y })));
@@ -2669,7 +2669,7 @@ impl Parser {
             Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from("expected )".to_string())))))
         );
     }
-            return (n.clone(), Arc::new(GoCell::new(None)));
+            return ({ let __iface_value = n.lock().unwrap().clone(); Arc::new(GoCell::new(__iface_value)) }, Arc::new(GoCell::new(None)));
         } else if _switch_val == (TokenKind(Arc::new(GoCell::new(Some(O_P as i64))))) {
             if { let __tmp_x = { let __selector_holder = (*t.lock().unwrap().as_ref().unwrap()).text.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }; let __tmp_y = "-".to_string(); __tmp_x == __tmp_y } {
         let (mut n, mut err) = self.parse_primary();
@@ -2722,7 +2722,7 @@ pub fn parse(line: Arc<GoCell<Option<String>>>) -> (Arc<GoCell<Option<Box<dyn No
             { let __arg_value = Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from(format!("trailing {}", (*{ let __recv = p.clone(); let __recv_ptr: *const Parser = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Parser }; let __result = unsafe { &*__recv_ptr }.peek(); __result }.lock().unwrap().as_ref().unwrap()))))))); __arg_value }
         );
     }
-    return (n.clone(), Arc::new(GoCell::new(None)));
+    return ({ let __iface_value = n.lock().unwrap().clone(); Arc::new(GoCell::new(__iface_value)) }, Arc::new(GoCell::new(None)));
 }
 
 fn main() {

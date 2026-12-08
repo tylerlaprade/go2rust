@@ -132,7 +132,7 @@ fn main() {
     ::time::__go_init_all();
 
     let mut ctx = example_com_contextshared_event::set_exporter(Arc::new(GoCell::new(Some(Arc::new(move |ctx: Arc<GoCell<Option<Box<dyn context::r#mod::Context + Send + Sync>>>>| -> Arc<GoCell<Option<Box<dyn context::r#mod::Context + Send + Sync>>>> {
-        return ctx.clone();
+        return { let __iface_value = ctx.lock().unwrap().clone(); Arc::new(GoCell::new(__iface_value)) };
     }) as Arc<dyn Fn(Arc<GoCell<Option<Box<dyn context::r#mod::Context + Send + Sync>>>>) -> Arc<GoCell<Option<Box<dyn context::r#mod::Context + Send + Sync>>>> + Send + Sync>))));
     let _ = &ctx;
     println!("{}", format!("{}", "compiled".to_string()));

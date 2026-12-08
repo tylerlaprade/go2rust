@@ -18,6 +18,7 @@ What the rule means for the emitters:
 - **A method call** takes the receiver's struct under the cell's lock as a pointer and releases the lock before the method runs. This applies to a method promoted from an embedded field too: its forwarder releases the embedded struct's cell the same way. The raw pointer is a stopgap; the receiver becomes a handle copy in step 2 below.
 - **A method called through an interface value** copies the value out of its cell, a clone of the boxed trait object as Go copies an interface value, before the method runs, whether the value comes from a variable, a field, an element or a call. A recursive evaluator's `kids[i].Eval(e)` can then reach the same element again.
 - **A function value** is taken out of its cell, an `Arc<dyn Fn>` clone, before it is called.
+- **A returned interface variable** is copied into a handle of its own. A parameter's handle is the caller's argument, a type switch variable's is the switched value's, and a closure can hold any variable's, while a caller that assigns the result to a variable it already has moves the value out of the result's handle.
 - **A sync helper in a field**, a `*sync.Cond` or a `sync.WaitGroup`, is cloned out of the struct, a handle on the same state, before its method runs, so `l.cond.Wait()` waits with `l`'s cell free.
 - **A channel send** evaluates the channel and the value first, each in a statement of its own, then sends.
 - **An argument or operand** that reads a cell is evaluated into a temporary before the call or the operation that uses it.

@@ -1535,7 +1535,7 @@ pub fn largest___shape(shapes: Arc<GoCell<Option<Vec<Arc<GoCell<Option<Box<dyn S
     let mut best: Arc<GoCell<Option<Box<dyn Shape + Send + Sync>>>> = Arc::new(GoCell::new(None));
     if { let __tmp_x = (({ let __len = (*shapes.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); let __tmp_y = 0; __tmp_x == __tmp_y } {
         return (
-            best.clone(),
+            { let __iface_value = best.lock().unwrap().clone(); Arc::new(GoCell::new(__iface_value)) },
             Arc::new(GoCell::new(Some(Arc::<dyn StdError + Send + Sync>::from(Box::<dyn StdError + Send + Sync>::from("no shapes".to_string())))))
         );
     }
@@ -1555,7 +1555,7 @@ pub fn largest___shape(shapes: Arc<GoCell<Option<Vec<Arc<GoCell<Option<Box<dyn S
         { let __iface_handle = s.clone(); let __iface_value = { let __iface_guard = __iface_handle.lock().unwrap(); (*__iface_guard).clone() }; *best.lock().unwrap() = __iface_value; };
     }
     }
-    return (best.clone(), Arc::new(GoCell::new(None)));
+    return ({ let __iface_value = best.lock().unwrap().clone(); Arc::new(GoCell::new(__iface_value)) }, Arc::new(GoCell::new(None)));
 }
 
 pub fn largest___circle(shapes: Arc<GoCell<Option<Vec<Circle>>>>) -> (Arc<GoCell<Option<Circle>>>, Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>) {
