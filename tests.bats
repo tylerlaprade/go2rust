@@ -6076,6 +6076,14 @@ run_xfail_test() {
     run_test "tests/package_maps_start_nil_goroutines"
 }
 
+@test "package_method_values" {
+    run_test "tests/package_method_values"
+}
+
+@test "package_method_values_goroutines" {
+    run_test "tests/package_method_values_goroutines"
+}
+
 @test "package_named_const_argument" {
     run_test "tests/package_named_const_argument"
 }

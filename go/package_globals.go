@@ -1994,6 +1994,14 @@ func writePackageGlobalInitValue(out *strings.Builder, expr ast.Expr, targetType
 		out.WriteString(")")
 		return
 	}
+	if sel, ok := expr.(*ast.SelectorExpr); ok && targetType != nil && isTypedMethodValueSelector(sel) {
+		// var get = T{...}.Get: the closure bound to its receiver, as a
+		// local method value is.
+		if sig, ok := types.Unalias(targetType).Underlying().(*types.Signature); ok {
+			writeFunctionValueExpressionBox(out, sel, sig)
+			return
+		}
+	}
 	if writePackageGlobalPointerSelectorHandleInitValue(out, expr, targetType) {
 		return
 	}
@@ -2072,6 +2080,13 @@ func packageGlobalFunctionObjectInit(expr ast.Expr, targetType types.Type) bool 
 		_, ok := typeInfo.GetObject(e).(*types.Func)
 		return ok
 	case *ast.SelectorExpr:
+		// A method value, T{...}.Get, is bound to its receiver: the
+		// expression writes the closure that holds it.
+		if typeInfo.info != nil {
+			if selection, ok := typeInfo.info.Selections[e]; ok && selection.Kind() == types.MethodVal {
+				return false
+			}
+		}
 		_, ok := typeInfo.GetObject(e.Sel).(*types.Func)
 		return ok
 	}
