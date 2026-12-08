@@ -5337,16 +5337,14 @@ func writeGoReflectBoolSetter(out *strings.Builder, targetName string, rustField
 	WriteWrapperSuffix(out)
 }
 
+// reflectTypeName is the text reflect's Type.String gives typ: package
+// names, uint8 for byte, interface {} for any, and a func type's parameters
+// without their names.
 func reflectTypeName(typ types.Type) string {
 	if typ == nil {
 		return ""
 	}
-	return types.TypeString(typ, func(pkg *types.Package) string {
-		if pkg == nil {
-			return ""
-		}
-		return pkg.Name()
-	})
+	return goReflectTypeString(typ)
 }
 
 func writeOwnedStringStdlibArg(out *strings.Builder, arg ast.Expr) {

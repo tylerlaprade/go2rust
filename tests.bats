@@ -7500,6 +7500,14 @@ run_xfail_test() {
     run_test "tests/reflect_structtag_conversion"
 }
 
+@test "reflect_type_names" {
+    run_test "tests/reflect_type_names"
+}
+
+@test "reflect_type_names_goroutines" {
+    run_test "tests/reflect_type_names_goroutines"
+}
+
 @test "reflect_typeof_non_struct" {
     run_test "tests/reflect_typeof_non_struct"
 }

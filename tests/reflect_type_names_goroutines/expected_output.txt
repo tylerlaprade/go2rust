@@ -1,0 +1,4 @@
+func(func(int) bool, ...string) (int, error)
+uint8 map[string][]main.Point []uint8
+true
+[func(func(int) bool, ...string) (int, error) []uint8]
