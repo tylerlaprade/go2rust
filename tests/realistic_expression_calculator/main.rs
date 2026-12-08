@@ -2561,7 +2561,7 @@ impl Node for AssignPtr {
 
 impl Parser {
     pub fn peek(&self) -> Arc<GoCell<Option<Token>>> {
-        Arc::new(GoCell::new(Some({ let __seq = { let __seq_holder = self.toks.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(*self.i.clone().lock().unwrap().as_ref().unwrap()) as usize].clone() })))
+        Arc::new(GoCell::new(Some({ let __seq = { let __seq_holder = self.toks.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(*self.i.clone().lock().unwrap().as_ref().unwrap()) as usize].clone() }.__go_value_clone())))
     }
 
     pub fn next(&mut self) -> Arc<GoCell<Option<Token>>> {

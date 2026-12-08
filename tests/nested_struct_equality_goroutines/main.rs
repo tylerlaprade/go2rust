@@ -1389,7 +1389,7 @@ fn main() {
         w.clone(),
         Arc::new(GoCell::new(Some({ let __arg_value = wrapper { o: Arc::new(GoCell::new(Some({ let __arg_holder = b.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))), name: Arc::new(GoCell::new(Some("b".to_string()))), ..Default::default() }; __arg_value })))
     )), format!("{}", {
-        let __tmp_x = { let __seq = { let __seq_holder = w.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() };
+        let __tmp_x = { let __seq = { let __seq_holder = w.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.__go_value_clone();
         let __tmp_y = wrapper { o: Arc::new(GoCell::new(Some({ let __arg_holder = a.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))), name: Arc::new(GoCell::new(Some("a".to_string()))), ..Default::default() };
         __tmp_x == __tmp_y
     }));

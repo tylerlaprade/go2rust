@@ -935,8 +935,8 @@ fn main() {
         let __go_lhs_index_0 = (0) as usize;
         let __go_lhs_sequence_1 = pts.clone();
         let __go_lhs_index_1 = (1) as usize;
-        let __tmp_0 = (*pts.borrow().as_ref().unwrap())[(1) as usize].clone();
-        let __tmp_1 = (*pts.borrow().as_ref().unwrap())[(0) as usize].clone();
+        let __tmp_0 = (*pts.borrow().as_ref().unwrap())[(1) as usize].clone().__go_value_clone();
+        let __tmp_1 = (*pts.borrow().as_ref().unwrap())[(0) as usize].clone().__go_value_clone();
         (*__go_lhs_sequence_0.borrow_mut().as_mut().unwrap())[__go_lhs_index_0] = __tmp_0;
         (*__go_lhs_sequence_1.borrow_mut().as_mut().unwrap())[__go_lhs_index_1] = __tmp_1;
     };

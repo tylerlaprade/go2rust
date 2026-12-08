@@ -1,0 +1,4 @@
+in [0 0] b in s a s mutated X1 s
+viaPtr copy
+X2 X5
+r0 X6

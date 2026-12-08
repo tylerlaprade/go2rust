@@ -10063,6 +10063,14 @@ func writeOwnedExpressionValue(out *strings.Builder, expr ast.Expr) bool {
 			return true
 		}
 	}
+	// An element of structs, or of arrays of them, is Go's copy of the
+	// element, with cells of its own, as a field's value is above: a
+	// clone would share them, so a later write to the element would reach
+	// the copy.
+	if copyCall, ok := indexedElementValueCopyCall(expr); ok {
+		writeExpressionWithGoCopy(out, expr, copyCall)
+		return true
+	}
 	return false
 }
 
@@ -13893,7 +13901,10 @@ func writeExpressionForExpectedTypesType(out *strings.Builder, value ast.Expr, e
 	if !isConstantExpression(value) && !(namedTypeIsBool(named) && boolOperationExpr(value)) {
 		if typeInfo := GetTypeInfo(); typeInfo != nil {
 			if valueNamed, ok := types.Unalias(typeInfo.GetType(value)).(*types.Named); ok && sameNamedTypeDefinition(valueNamed, named) {
-				if !writeNamedIntegerValueForExpected(out, value, named) {
+				if copyCall, ok := indexedElementValueCopyCall(value); ok {
+					// s[0] of a struct type is a copy of the element.
+					writeExpressionWithGoCopy(out, value, copyCall)
+				} else if !writeNamedIntegerValueForExpected(out, value, named) {
 					TranspileExpression(out, value)
 				}
 				return true
@@ -15236,9 +15247,8 @@ func mapLiteralValueGoCopyCall(value ast.Expr) (string, bool) {
 	default:
 		return "", false
 	}
-	if !expressionNeedsGoValueClone(value) {
-		return "", false
-	}
+	// A struct, or an array of structs: map[string][2]Inner{"x": o.Ins}
+	// stores copies of the array's structs.
 	copyCall, known := goValueCopyCallForExpr(value)
 	if !known || copyCall == ".clone()" {
 		return "", false

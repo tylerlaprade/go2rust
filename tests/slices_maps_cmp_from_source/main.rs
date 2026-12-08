@@ -3415,8 +3415,8 @@ pub fn __slices_insertion_sort_cmp_func___item(data: Rc<RefCell<Option<Vec<Item>
             let __go_lhs_index_0 = ((*j.borrow().as_ref().unwrap())) as usize;
             let __go_lhs_sequence_1 = data.clone();
             let __go_lhs_index_1 = ((*j.borrow().as_ref().unwrap()) - 1) as usize;
-            let __tmp_0 = (*data.borrow().as_ref().unwrap())[((*j.borrow().as_ref().unwrap()) - 1) as usize].clone();
-            let __tmp_1 = (*data.borrow().as_ref().unwrap())[((*j.borrow().as_ref().unwrap())) as usize].clone();
+            let __tmp_0 = (*data.borrow().as_ref().unwrap())[((*j.borrow().as_ref().unwrap()) - 1) as usize].clone().__go_value_clone();
+            let __tmp_1 = (*data.borrow().as_ref().unwrap())[((*j.borrow().as_ref().unwrap())) as usize].clone().__go_value_clone();
             (*__go_lhs_sequence_0.borrow_mut().as_mut().unwrap())[__go_lhs_index_0] = __tmp_0;
             (*__go_lhs_sequence_1.borrow_mut().as_mut().unwrap())[__go_lhs_index_1] = __tmp_1;
         };
@@ -3490,8 +3490,8 @@ pub fn __slices_sym_merge_cmp_func___item(data: Rc<RefCell<Option<Vec<Item>>>>, 
             let __go_lhs_index_0 = ((*k.borrow().as_ref().unwrap())) as usize;
             let __go_lhs_sequence_1 = data.clone();
             let __go_lhs_index_1 = ((*k.borrow().as_ref().unwrap()) + 1) as usize;
-            let __tmp_0 = (*data.borrow().as_ref().unwrap())[((*k.borrow().as_ref().unwrap()) + 1) as usize].clone();
-            let __tmp_1 = (*data.borrow().as_ref().unwrap())[((*k.borrow().as_ref().unwrap())) as usize].clone();
+            let __tmp_0 = (*data.borrow().as_ref().unwrap())[((*k.borrow().as_ref().unwrap()) + 1) as usize].clone().__go_value_clone();
+            let __tmp_1 = (*data.borrow().as_ref().unwrap())[((*k.borrow().as_ref().unwrap())) as usize].clone().__go_value_clone();
             (*__go_lhs_sequence_0.borrow_mut().as_mut().unwrap())[__go_lhs_index_0] = __tmp_0;
             (*__go_lhs_sequence_1.borrow_mut().as_mut().unwrap())[__go_lhs_index_1] = __tmp_1;
         };
@@ -3517,8 +3517,8 @@ pub fn __slices_sym_merge_cmp_func___item(data: Rc<RefCell<Option<Vec<Item>>>>, 
             let __go_lhs_index_0 = ((*k.borrow().as_ref().unwrap())) as usize;
             let __go_lhs_sequence_1 = data.clone();
             let __go_lhs_index_1 = ((*k.borrow().as_ref().unwrap()) - 1) as usize;
-            let __tmp_0 = (*data.borrow().as_ref().unwrap())[((*k.borrow().as_ref().unwrap()) - 1) as usize].clone();
-            let __tmp_1 = (*data.borrow().as_ref().unwrap())[((*k.borrow().as_ref().unwrap())) as usize].clone();
+            let __tmp_0 = (*data.borrow().as_ref().unwrap())[((*k.borrow().as_ref().unwrap()) - 1) as usize].clone().__go_value_clone();
+            let __tmp_1 = (*data.borrow().as_ref().unwrap())[((*k.borrow().as_ref().unwrap())) as usize].clone().__go_value_clone();
             (*__go_lhs_sequence_0.borrow_mut().as_mut().unwrap())[__go_lhs_index_0] = __tmp_0;
             (*__go_lhs_sequence_1.borrow_mut().as_mut().unwrap())[__go_lhs_index_1] = __tmp_1;
         };
@@ -5726,8 +5726,8 @@ pub fn __slices_swap_range_cmp_func___item(data: Rc<RefCell<Option<Vec<Item>>>>,
             let __go_lhs_index_0 = ((*a.borrow().as_ref().unwrap()) + (*i.borrow().as_ref().unwrap())) as usize;
             let __go_lhs_sequence_1 = data.clone();
             let __go_lhs_index_1 = ((*b.borrow().as_ref().unwrap()) + (*i.borrow().as_ref().unwrap())) as usize;
-            let __tmp_0 = (*data.borrow().as_ref().unwrap())[((*b.borrow().as_ref().unwrap()) + (*i.borrow().as_ref().unwrap())) as usize].clone();
-            let __tmp_1 = (*data.borrow().as_ref().unwrap())[((*a.borrow().as_ref().unwrap()) + (*i.borrow().as_ref().unwrap())) as usize].clone();
+            let __tmp_0 = (*data.borrow().as_ref().unwrap())[((*b.borrow().as_ref().unwrap()) + (*i.borrow().as_ref().unwrap())) as usize].clone().__go_value_clone();
+            let __tmp_1 = (*data.borrow().as_ref().unwrap())[((*a.borrow().as_ref().unwrap()) + (*i.borrow().as_ref().unwrap())) as usize].clone().__go_value_clone();
             (*__go_lhs_sequence_0.borrow_mut().as_mut().unwrap())[__go_lhs_index_0] = __tmp_0;
             (*__go_lhs_sequence_1.borrow_mut().as_mut().unwrap())[__go_lhs_index_1] = __tmp_1;
         };

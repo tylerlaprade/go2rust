@@ -17272,6 +17272,10 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 							} else if lit, ok := result.(*ast.BasicLit); ok && lit.Kind == token.STRING {
 								out.WriteString(RustStringLiteral(lit.Value))
 								out.WriteString(".to_string()")
+							} else if copyCall, ok := indexedElementValueCopyCall(result); ok {
+								// return s[0] for a struct element: the
+								// caller's value is a copy of the element.
+								writeExpressionWithGoCopy(out, result, copyCall)
 							} else {
 								TranspileExpression(out, result)
 							}

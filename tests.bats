@@ -8636,6 +8636,14 @@ run_xfail_test() {
     run_test "tests/struct_copy_slice_field_goroutines"
 }
 
+@test "struct_element_copies" {
+    run_test "tests/struct_element_copies"
+}
+
+@test "struct_element_copies_goroutines" {
+    run_test "tests/struct_element_copies_goroutines"
+}
+
 @test "struct_embedding" {
     run_test "tests/struct_embedding"
 }

@@ -1571,7 +1571,7 @@ fn main() {
     {
         let __f: Arc<dyn Fn(Arc<GoCell<Option<seg>>>) -> i64 + Send + Sync> = setFn.lock().unwrap().as_ref().unwrap().clone();
         (__f)(
-            Arc::new(GoCell::new(Some({ let __arg_value = { let __map = { let __map_holder = ms.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"k".to_string())).map(|__v| __v.lock().unwrap().as_ref().unwrap().__go_value_clone()).unwrap_or_else(|| Default::default()) }; __arg_value })))
+            Arc::new(GoCell::new(Some({ let __arg_value = { let __map = { let __map_holder = ms.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"k".to_string())).map(|__v| __v.lock().unwrap().as_ref().unwrap().__go_value_clone()).unwrap_or_else(|| Default::default()) }.__go_value_clone(); __arg_value })))
         )
     };
     set(Arc::new(GoCell::new(Some({ let __arg_value = { let __seq = { let __seq_holder = xs.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.__go_value_clone(); __arg_value }))));

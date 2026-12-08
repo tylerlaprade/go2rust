@@ -1725,7 +1725,7 @@ fn main() {
 
         )
     }; let __go_binary_value = {
-        let __tmp_x = { let __seq = { let __seq_holder = pts.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(__go_cmp_call_27) as usize].clone() };
+        let __tmp_x = { let __seq = { let __seq_holder = pts.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(__go_cmp_call_27) as usize].clone() }.__go_value_clone();
         let __tmp_y = (*__go_cmp_call_28.lock().unwrap().as_ref().unwrap()).clone();
         __tmp_x == __tmp_y
     }; __go_binary_value }), format!("{}", { let __go_cmp_call_29 = {
@@ -1739,7 +1739,7 @@ fn main() {
 
         )
     }; let __go_binary_value = {
-        let __tmp_x = { let __seq = { let __seq_holder = pts.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(__go_cmp_call_29) as usize].clone() };
+        let __tmp_x = { let __seq = { let __seq_holder = pts.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(__go_cmp_call_29) as usize].clone() }.__go_value_clone();
         let __tmp_y = (*__go_cmp_call_30.lock().unwrap().as_ref().unwrap()).clone();
         __tmp_x != __tmp_y
     }; __go_binary_value }));

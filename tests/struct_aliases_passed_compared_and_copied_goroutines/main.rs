@@ -1928,7 +1928,7 @@ let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
     { let new_val = 100.0; *(*base.lock().unwrap().as_ref().unwrap()).r.lock().unwrap() = Some(new_val); };
     wg.wait();
     println!("{} {} {}", format!("{}", format_slice(&results)), format!("{}", {
-        let __tmp_x = { let __seq = { let __seq_holder = results.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() };
+        let __tmp_x = { let __seq = { let __seq_holder = results.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }.__go_value_clone();
         let __tmp_y = Polar { r: Arc::new(GoCell::new(Some(2.0))), theta: Arc::new(GoCell::new(Some(0.5))), ..Default::default() };
         __tmp_x == __tmp_y
     }), format!("{}", { let __v = (*base.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }));
