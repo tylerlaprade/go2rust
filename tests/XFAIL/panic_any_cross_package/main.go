@@ -1,3 +1,6 @@
+// A value a dependency panics with is recovered as itself, and recover
+// in a callback that a dependency runs, not directly deferred by the
+// panicking function, returns nil. The second part still fails (#668).
 package main
 
 import (

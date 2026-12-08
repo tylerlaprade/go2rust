@@ -220,8 +220,14 @@ type HelperTracker struct {
 	// goWrapErrorShared says a crate's error helpers use that one: every
 	// crate of a program then wraps errors in the same type, so errors.Is
 	// in one crate sees through an error another crate wrapped (#514).
-	needsGoWrapErrorType         bool
-	goWrapErrorShared            bool
+	needsGoWrapErrorType bool
+	goWrapErrorShared    bool
+	// needsGoPanicValueSlot asks the shared stub crate for __GO_PANIC_VALUE,
+	// where a program without goroutines keeps the value a panic was raised
+	// with, and goPanicValueSlotShared says a crate's panic helpers use that
+	// one: a value one crate panics with is the value another recovers.
+	needsGoPanicValueSlot        bool
+	goPanicValueSlotShared       bool
 	needsGoErrorValueEq          bool
 	needsGoSprintf               bool
 	needsGoFmtScan               bool
@@ -338,6 +344,8 @@ func (ht *HelperTracker) withoutSharedStdlibHelpers() *HelperTracker {
 	helperCopy.needsGoAnyPtrKey = false
 	helperCopy.needsGoWrapErrorType = false
 	helperCopy.goWrapErrorShared = true
+	helperCopy.needsGoPanicValueSlot = false
+	helperCopy.goPanicValueSlotShared = true
 	helperCopy.omitGoSlice = true
 	return &helperCopy
 }
@@ -376,6 +384,9 @@ func (ht *HelperTracker) sharedStdlibHelpersOnly() *HelperTracker {
 	}
 	if ht.needsGoWrapErrorType {
 		helperCopy.needsGoWrapErrorType = true
+	}
+	if ht.needsGoPanicValueSlot {
+		helperCopy.needsGoPanicValueSlot = true
 	}
 	if ht.needsGoValueClone {
 		helperCopy.needsAnyClone = true
@@ -555,7 +566,7 @@ func (ht *HelperTracker) GenerateHelpers() string {
 	}
 
 	if ht.needsPanicRecover {
-		generatePanicRecoverHelper(&result)
+		generatePanicRecoverHelper(&result, ht.goPanicValueSlotShared)
 	}
 
 	if ht.needsPanicExit {
@@ -694,6 +705,9 @@ func (ht *HelperTracker) GenerateHelpers() string {
 	if ht.needsGoWrapErrorType {
 		generateGoWrapErrorType(&result)
 	}
+	if ht.needsGoPanicValueSlot && !NeedsConcurrentWrapper() {
+		generateGoPanicValueSlot(&result)
+	}
 	if ht.needsGoErrorChain {
 		generateGoErrorChainHelper(&result, ht.goWrapErrorShared)
 	}
@@ -827,6 +841,7 @@ func (ht *HelperTracker) HasAny() bool {
 		ht.needsGoDisplayValue ||
 		ht.needsGoErrorChain ||
 		ht.needsGoWrapErrorType ||
+		(ht.needsGoPanicValueSlot && !NeedsConcurrentWrapper()) ||
 		ht.needsGoErrorValueEq ||
 		ht.needsBase64 ||
 		ht.needsHexFormat ||
@@ -1975,9 +1990,9 @@ impl<T: std::fmt::Display + 'static> std::error::Error for GoPointerError<T> {}
 `)
 }
 
-func generatePanicRecoverHelper(out *strings.Builder) {
+func generatePanicRecoverHelper(out *strings.Builder, panicValueSlotShared bool) {
 	if !NeedsConcurrentWrapper() {
-		generateSingleThreadPanicRecoverHelper(out)
+		generateSingleThreadPanicRecoverHelper(out, panicValueSlotShared)
 		return
 	}
 	TrackImport("Any")
@@ -2218,7 +2233,7 @@ const GO_UNPRINTABLE_PANIC_VALUE: &str = "(unprintable panic value)";
 // The payload of panic("x") is the string. A panic the Rust code raises
 // itself, such as a division by zero or an index out of range, is given the
 // text Go's runtime error has.
-func generateSingleThreadPanicRecoverHelper(out *strings.Builder) {
+func generateSingleThreadPanicRecoverHelper(out *strings.Builder, panicValueSlotShared bool) {
 	TrackImport("Any")
 	TrackImport("Rc")
 	TrackImport("RefCell")
@@ -2230,11 +2245,11 @@ func generateSingleThreadPanicRecoverHelper(out *strings.Builder) {
 	out.WriteString(`
 thread_local! {
     static __GO_RECOVER_PAYLOAD: RefCell<Option<Box<dyn Any + Send>>> = RefCell::new(None);
-    // The value a panic of anything but a string was raised with, which is
-    // not Send and so can't be the panic's payload: the payload is its
-    // text, and recover() gives back the value itself.
-    static __GO_PANIC_VALUE: RefCell<Option<(String, Box<dyn Any>)>> = RefCell::new(None);
-}
+`)
+	if !panicValueSlotShared {
+		out.WriteString(strings.ReplaceAll(goPanicValueSlotText, "VIS", ""))
+	}
+	out.WriteString(`}
 `)
 	out.WriteString("\n")
 	out.WriteString(visibility)
@@ -2357,6 +2372,25 @@ thread_local! {
     __GO_PANIC_HOOK_SILENCE.with(|__depth| __depth.set(__previous));
 }
 `)
+}
+
+// goPanicValueSlotText is the thread-local a program without goroutines
+// keeps a panic's value in, written inside a thread_local! block.
+const goPanicValueSlotText = `    // The value a panic of anything but a string was raised with, which is
+    // not Send and so can't be the panic's payload: the payload is its
+    // text, and recover() gives back the value itself.
+    VISstatic __GO_PANIC_VALUE: RefCell<Option<(String, Box<dyn Any>)>> = RefCell::new(None);
+`
+
+// generateGoPanicValueSlot writes __GO_PANIC_VALUE for the shared stub
+// crate, so that a value one crate of the program panics with is the value
+// another crate recovers.
+func generateGoPanicValueSlot(out *strings.Builder) {
+	TrackImport("Any")
+	TrackImport("RefCell")
+	out.WriteString("\nthread_local! {\n")
+	out.WriteString(strings.ReplaceAll(goPanicValueSlotText, "VIS", "pub "))
+	out.WriteString("}\n")
 }
 
 // writeGoRuntimeError writes GoRuntimeError, the value a recovered runtime

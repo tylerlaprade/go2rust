@@ -147,10 +147,6 @@ fn go_runtime_error_payload(__text: String) -> Box<dyn Any + Send + Sync> {
 
 thread_local! {
     static __GO_RECOVER_PAYLOAD: RefCell<Option<Box<dyn Any + Send>>> = RefCell::new(None);
-    // The value a panic of anything but a string was raised with, which is
-    // not Send and so can't be the panic's payload: the payload is its
-    // text, and recover() gives back the value itself.
-    static __GO_PANIC_VALUE: RefCell<Option<(String, Box<dyn Any>)>> = RefCell::new(None);
 }
 
 fn go_panic_value(__value: Box<dyn Any>, __text: String) -> ! {

@@ -29,7 +29,10 @@ type PackageLoader struct {
 	helperBindingTypeRenames   map[string]map[string]string // import path -> Go type name -> Rust type name (#335)
 	// programFormatsWithPlusV says a package of the program formats with
 	// %+v, so every package's structs learn the field-name form (#330).
-	programFormatsWithPlusV     bool
+	programFormatsWithPlusV bool
+	// programCallsRecover says a package of the program, not of the
+	// standard library, calls recover.
+	programCallsRecover         bool
 	packageStates               map[string]*PackageState
 	sliceElemPtrReturnFuncNames map[string]sliceElemPtrReturnInfo
 	goPtrParamFuncNames         map[string]map[int]string
@@ -1585,7 +1588,18 @@ func (pl *PackageLoader) collectHelperBindingTypeRenames() {
 		if infoFormatsWithPlusV(pkg.TypesInfo) {
 			pl.programFormatsWithPlusV = true
 		}
+		// A panic in one package can be recovered in another: panic(7) in
+		// a dependency, recover().(int) in main.
+		if (pkg == pl.mainPkg || pkg.Module != nil) && infoCallsRecover(pkg.TypesInfo) {
+			pl.programCallsRecover = true
+		}
 	}
+}
+
+// ProgramCallsRecover reports whether a package of the program calls
+// recover.
+func (pl *PackageLoader) ProgramCallsRecover() bool {
+	return pl.programCallsRecover
 }
 
 // ProgramFormatsWithPlusV reports whether a package of the program formats
@@ -1620,6 +1634,7 @@ func (pl *PackageLoader) withEachPackageTypeContext(fn func(*packages.Package)) 
 		session.PackageTypeModuleNames = pl.packageTypeModules
 		session.HelperBindingTypeRenames = pl.helperBindingTypeRenames
 		session.ProgramFormatsWithPlusV = pl.programFormatsWithPlusV
+		session.ProgramCallsRecover = pl.programCallsRecover
 		session.SliceElemPtrReturnFuncNames = pl.sliceElemPtrReturnFuncNames
 		session.GoPtrParamFuncNames = pl.goPtrParamFuncNames
 		session.GoPtrSlotParamFuncNames = pl.goPtrSlotParamFuncNames
@@ -1694,6 +1709,7 @@ func (pl *PackageLoader) transpilePackage(pkg *packages.Package) error {
 	session.PackageTypeModuleNames = pl.packageTypeModules
 	session.HelperBindingTypeRenames = pl.helperBindingTypeRenames
 	session.ProgramFormatsWithPlusV = pl.programFormatsWithPlusV
+	session.ProgramCallsRecover = pl.programCallsRecover
 	session.SliceElemPtrReturnFuncNames = pl.sliceElemPtrReturnFuncNames
 	session.GoPtrParamFuncNames = pl.goPtrParamFuncNames
 	session.GoPtrSlotParamFuncNames = pl.goPtrSlotParamFuncNames

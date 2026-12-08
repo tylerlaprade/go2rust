@@ -6304,6 +6304,14 @@ run_xfail_test() {
     run_test "tests/panic_struct_literal_value"
 }
 
+@test "panic_values_across_packages" {
+    run_test "tests/panic_values_across_packages"
+}
+
+@test "panic_values_across_packages_goroutines" {
+    run_test "tests/panic_values_across_packages_goroutines"
+}
+
 @test "panic_values_recovered_as_themselves" {
     run_test "tests/panic_values_recovered_as_themselves"
 }

@@ -1,0 +1,23 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/example_com_panicacross_dep",
+    "vendor/go2rust_stdlib_stubs",
+]
+
+[package]
+name = "panic_values_across_packages"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "panic_values_across_packages"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+example_com_panicacross_dep = { path = "vendor/example_com_panicacross_dep" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }

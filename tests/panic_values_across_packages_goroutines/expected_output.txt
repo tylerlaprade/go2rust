@@ -1,0 +1,10 @@
+int 7
+string text
+other float64 2.5
+other []int [1 2]
+code 3 code
+pointer 5 pointer
+error step 5: bad input true
+int 42
+no panic
+[code 0 code code 10 code code 20 code]

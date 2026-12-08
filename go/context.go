@@ -32,6 +32,10 @@ type TranspileSession struct {
 	// %+v, so a struct of any package prints with its field names under
 	// it, wherever the %+v is (#330).
 	ProgramFormatsWithPlusV bool
+	// ProgramCallsRecover says a package of the program, its own or one of
+	// its dependencies, calls recover, so a panic in any package raises its
+	// value itself, which recover gives back, and not only its text.
+	ProgramCallsRecover bool
 }
 
 // PackageState holds package-scoped registries that should be shared across files.
@@ -961,6 +965,11 @@ func NeedPanicRecover() {
 		TrackImport("RefCell")
 		trackWrapperImports()
 	}
+	// With a shared stub crate, the slot a panic's value is kept in is
+	// there, once for every crate of the program.
+	markSharedStdlibHelper(func(helpers *HelperTracker) {
+		helpers.needsGoPanicValueSlot = true
+	})
 }
 
 // NeedPanicExit marks that main installs the panic hook that ends the
