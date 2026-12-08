@@ -1405,6 +1405,11 @@ func markComparableStructType(result map[string]bool, typ types.Type) {
 	}
 	if _, ok := named.Underlying().(*types.Struct); ok {
 		result[named.Obj().Name()] = true
+		// Rust equality on the struct needs equality on the structs its
+		// fields hold, as Go's does.
+		if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.pkg != nil && named.Obj().Pkg() == typeInfo.pkg {
+			markComparableStructWithFields(result, named, typeInfo.pkg)
+		}
 	}
 }
 

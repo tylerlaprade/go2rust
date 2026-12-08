@@ -5540,6 +5540,14 @@ run_xfail_test() {
     run_test "tests/nested_struct_array_print_goroutines"
 }
 
+@test "nested_struct_equality" {
+    run_test "tests/nested_struct_equality"
+}
+
+@test "nested_struct_equality_goroutines" {
+    run_test "tests/nested_struct_equality_goroutines"
+}
+
 @test "nested_structures" {
     run_test "tests/nested_structures"
 }
