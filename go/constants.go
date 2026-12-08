@@ -657,6 +657,10 @@ func rustFloatLiteral(lit *ast.BasicLit) (string, bool) {
 	if strings.HasSuffix(text, ".") {
 		text += "0"
 	}
+	// 1.e3: Rust reads a dot with no digit after it before an exponent as
+	// a field access.
+	text = strings.Replace(text, ".e", ".0e", 1)
+	text = strings.Replace(text, ".E", ".0E", 1)
 	return text, true
 }
 

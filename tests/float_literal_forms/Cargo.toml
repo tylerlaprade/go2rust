@@ -1,0 +1,11 @@
+[package]
+name = "float_literal_forms"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "float_literal_forms"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

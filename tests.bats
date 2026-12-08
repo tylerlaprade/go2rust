@@ -3128,6 +3128,14 @@ run_xfail_test() {
     run_test "tests/float_default_format_goroutines"
 }
 
+@test "float_literal_forms" {
+    run_test "tests/float_literal_forms"
+}
+
+@test "float_literal_forms_goroutines" {
+    run_test "tests/float_literal_forms_goroutines"
+}
+
 @test "float_map_keys" {
     run_test "tests/float_map_keys"
 }
