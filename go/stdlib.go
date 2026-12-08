@@ -8455,6 +8455,31 @@ func transpileLen(out *strings.Builder, call *ast.CallExpr) {
 // Go does not evaluate p, so a nil p does not panic (#546). A p with a call
 // or a receive in it, even len(s), is evaluated: its calls are made, an
 // index out of range panics, and so does a nil p.
+func writeConstantArrayPointerCap(out *strings.Builder, call *ast.CallExpr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil || len(call.Args) != 1 {
+		return false
+	}
+	ptr, ok := types.Unalias(typeInfo.GetType(call.Args[0])).Underlying().(*types.Pointer)
+	if !ok {
+		return false
+	}
+	if _, ok := types.Unalias(ptr.Elem()).Underlying().(*types.Array); !ok {
+		return false
+	}
+	tv, ok := typeInfo.info.Types[call]
+	if !ok || tv.Value == nil {
+		return false
+	}
+	length, exact := constant.Int64Val(constant.ToInt(tv.Value))
+	if !exact {
+		return false
+	}
+	out.WriteString(strconv.FormatInt(length, 10))
+	out.WriteString("usize")
+	return true
+}
+
 func writePointedArrayLength(out *strings.Builder, call *ast.CallExpr) bool {
 	if len(call.Args) != 1 {
 		return false
@@ -8939,6 +8964,11 @@ func writeChannelCapacityAsUsize(out *strings.Builder, expr ast.Expr, elemType s
 func transpileCap(out *strings.Builder, call *ast.CallExpr) {
 	if len(call.Args) > 0 {
 		if writePointedArrayLength(out, call) {
+			return
+		}
+		// cap(p) of a pointer to an array is the array's length, a
+		// constant go/types folds, nil pointer or not.
+		if writeConstantArrayPointerCap(out, call) {
 			return
 		}
 		typeInfo := GetTypeInfo()

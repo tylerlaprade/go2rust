@@ -1472,6 +1472,14 @@ run_xfail_test() {
     run_test "tests/cap_of_dereferenced_slice_pointers_goroutines"
 }
 
+@test "cap_of_pointers_to_arrays" {
+    run_test "tests/cap_of_pointers_to_arrays"
+}
+
+@test "cap_of_pointers_to_arrays_goroutines" {
+    run_test "tests/cap_of_pointers_to_arrays_goroutines"
+}
+
 @test "cap_struct_slice_field" {
     run_test "tests/cap_struct_slice_field"
 }
