@@ -6247,6 +6247,11 @@ func writeLocalInterfaceWrappedConstructionInnerValue(out *strings.Builder, arg 
 			}
 		}
 	}
+	// x+1 of a defined integer type is a new value of the type: its
+	// newtype around the number, read from the operands' values.
+	if writeNamedIntegerArithmeticPrintValue(out, arg) {
+		return
+	}
 	// A pointer-typed value (*T) boxed as an interface its pointee implements
 	// must be dereferenced to the pointee before boxing — `impl Iface for T` is
 	// on the value T, not the `Rc/Arc<...<Option<T>>>` handle. A bare expression

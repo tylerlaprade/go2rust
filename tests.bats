@@ -5296,6 +5296,14 @@ run_xfail_test() {
     run_test "tests/named_int_sub_assign"
 }
 
+@test "named_integer_arithmetic_in_interfaces" {
+    run_test "tests/named_integer_arithmetic_in_interfaces"
+}
+
+@test "named_integer_arithmetic_in_interfaces_goroutines" {
+    run_test "tests/named_integer_arithmetic_in_interfaces_goroutines"
+}
+
 @test "named_integer_arithmetic_returns_named" {
     run_test "tests/named_integer_arithmetic_returns_named"
 }
