@@ -6328,11 +6328,17 @@ func writeDerefInterfaceValueCopy(out *strings.Builder, arg ast.Expr) bool {
 		return false
 	}
 	typeInfo := GetTypeInfo()
-	if typeInfo == nil || !typeInfo.IsPointer(star.X) {
+	if typeInfo == nil || !typeInfo.IsPointer(star.X) || typeInfo.IsPointer(star) {
 		return false
 	}
 	ident, ok := unwrapParens(star.X).(*ast.Ident)
-	if !ok || ident.Name == "_" || isVarBare(ident.Name) || isCurrentReceiverIdent(ident) || isSliceElemPtrVar(ident.Name) || isGoPtrVar(ident.Name) {
+	if !ok {
+		// *items[0], *n.next: read as a value, the dereference is Go's
+		// copy of the value the pointer points to, not a cell.
+		TranspileExpression(out, star)
+		return true
+	}
+	if ident.Name == "_" || isVarBare(ident.Name) || isCurrentReceiverIdent(ident) || isSliceElemPtrVar(ident.Name) || isGoPtrVar(ident.Name) {
 		return false
 	}
 	if _, isGlobal := packageGlobalPointerIdent(ident); isGlobal {

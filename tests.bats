@@ -2576,6 +2576,14 @@ run_xfail_test() {
     run_test "tests/deref_value_copies_goroutines"
 }
 
+@test "dereferenced_elements_stored_in_interfaces" {
+    run_test "tests/dereferenced_elements_stored_in_interfaces"
+}
+
+@test "dereferenced_elements_stored_in_interfaces_goroutines" {
+    run_test "tests/dereferenced_elements_stored_in_interfaces_goroutines"
+}
+
 @test "dereferenced_pointer_receiver_arg_order" {
     run_test "tests/dereferenced_pointer_receiver_arg_order"
 }
