@@ -1361,16 +1361,31 @@ func writeAnyBoxInnerValue(out *strings.Builder, expr ast.Expr) {
 	if writeNamedIntegerConstNewtypeValue(out, expr) || writeBasicConstForAnyBox(out, expr) || writeNamedIntegerArithmeticPrintValue(out, expr) {
 		return
 	}
+	// An element goes in as a copy of its own, which shares no field
+	// cell with the element.
+	if copyCall, ok := indexedElementValueCopyCall(expr); ok {
+		TranspileExpression(out, expr)
+		out.WriteString(copyCall)
+		return
+	}
 	if ident, ok := expr.(*ast.Ident); ok && !isConstIdent(ident) {
 		switch ident.Name {
 		case "nil", "true", "false":
 		default:
 			if _, isConst := localConstants[ident.Name]; !isConst {
 				if _, isRange := rangeLoopVars[ident.Name]; !isRange {
+					// A struct variable goes in as Go's copy of it.
+					copyCall := ".clone()"
+					if typeInfo := GetTypeInfo(); typeInfo != nil {
+						if typ := typeInfo.GetType(ident); typ != nil {
+							copyCall = goValueCopyCallForType(typ)
+						}
+					}
 					out.WriteString("(*")
 					out.WriteString(RustIdentForUse(ident))
 					WriteBorrowMethod(out, false)
-					out.WriteString(".as_ref().unwrap()).clone()")
+					out.WriteString(".as_ref().unwrap())")
+					out.WriteString(copyCall)
 					return
 				}
 			}

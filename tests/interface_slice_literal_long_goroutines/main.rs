@@ -1683,10 +1683,10 @@ fn main() {
     started.recv().unwrap_or_default();
     let mut shapes = Arc::new(GoCell::new(Some(vec![
         Arc::new(GoCell::new(Some(Box::new(Rect { w: Arc::new(GoCell::new(Some(3.0))), h: Arc::new(GoCell::new(Some(4.0))), ..Default::default() }) as Box<dyn Shape + Send + Sync>))),
-        Arc::new(GoCell::new(Some(Box::new((*new_square(Arc::new(GoCell::new(Some(2.0)))).lock().unwrap().as_ref().unwrap()).clone()) as Box<dyn Shape + Send + Sync>))),
+        Arc::new(GoCell::new(Some(Box::new((*new_square(Arc::new(GoCell::new(Some(2.0)))).lock().unwrap().as_ref().unwrap()).__go_value_clone()) as Box<dyn Shape + Send + Sync>))),
         Arc::new(GoCell::new(Some(Box::new(Tri { b: Arc::new(GoCell::new(Some(4.0))), h: Arc::new(GoCell::new(Some(5.0))), ..Default::default() }) as Box<dyn Shape + Send + Sync>))),
         Arc::new(GoCell::new(Some(Box::new(Rect { w: Arc::new(GoCell::new(Some(1.0))), h: Arc::new(GoCell::new(Some(2.0))), ..Default::default() }) as Box<dyn Shape + Send + Sync>))),
-        Arc::new(GoCell::new(Some(Box::new((*new_square(Arc::new(GoCell::new(Some(1.5)))).lock().unwrap().as_ref().unwrap()).clone()) as Box<dyn Shape + Send + Sync>))),
+        Arc::new(GoCell::new(Some(Box::new((*new_square(Arc::new(GoCell::new(Some(1.5)))).lock().unwrap().as_ref().unwrap()).__go_value_clone()) as Box<dyn Shape + Send + Sync>))),
     ])));
     let mut total = Arc::new(GoCell::new(Some(0.0)));
     { let __range_holder = shapes.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, s) in __range_values.iter().enumerate() {

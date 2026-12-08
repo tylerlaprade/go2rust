@@ -1380,6 +1380,14 @@ run_xfail_test() {
     run_test "tests/blank_type_declarations"
 }
 
+@test "boxed_element_copies" {
+    run_test "tests/boxed_element_copies"
+}
+
+@test "boxed_element_copies_goroutines" {
+    run_test "tests/boxed_element_copies_goroutines"
+}
+
 @test "break_loop_inside_switch" {
     run_test "tests/break_loop_inside_switch"
 }

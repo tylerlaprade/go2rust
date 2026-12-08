@@ -6296,6 +6296,16 @@ func writeLocalInterfaceWrappedConstructionInnerValue(out *strings.Builder, arg 
 	}
 	if !argIsPointer && isExpressionResultBare(arg) {
 		TranspileExpression(out, arg)
+		switch unwrapParens(arg).(type) {
+		case *ast.IndexExpr, *ast.SelectorExpr:
+			// An element or a field read where it is held: the interface
+			// gets a copy of its own, as above.
+			if argType != nil {
+				if copyCall := goValueCopyCallForType(argType); copyCall != ".clone()" {
+					out.WriteString(copyCall)
+				}
+			}
+		}
 		return
 	}
 	if !argIsPointer {
@@ -6310,7 +6320,15 @@ func writeLocalInterfaceWrappedConstructionInnerValue(out *strings.Builder, arg 
 	out.WriteString("(*")
 	TranspileExpressionContext(out, arg, LValue)
 	WriteBorrowMethod(out, false)
-	out.WriteString(".as_ref().unwrap()).clone()")
+	out.WriteString(".as_ref().unwrap())")
+	if !argIsPointer && argType != nil {
+		// The interface holds a copy of the value: a struct's fields get
+		// cells of their own, so a later write to the field or element it
+		// came from leaves the interface's value alone.
+		out.WriteString(goValueCopyCallForType(argType))
+		return
+	}
+	out.WriteString(".clone()")
 }
 
 // writeDerefInterfaceValueCopy writes *p, put into an interface, as a copy
@@ -10644,6 +10662,10 @@ func writeInterfaceSliceLiteralElementBox(out *strings.Builder, elt ast.Expr, el
 		} else {
 			TranspileExpression(out, elt)
 		}
+	} else if copyCall, ok := indexedElementValueCopyCall(elt); ok && isEmptyInterfaceType(elemType) {
+		// An element goes in as a copy of its own.
+		TranspileExpression(out, elt)
+		out.WriteString(copyCall)
 	} else if isEmptyInterfaceType(elemType) && isCurrentReceiverFieldSelector(elt) && writeOwnedExpressionValue(out, elt) {
 		// A field of the method's receiver goes in as its
 		// value, not as the field's cell.
@@ -11563,11 +11585,40 @@ func writeInterfaceBoxedValueRaw(out *strings.Builder, expr ast.Expr) {
 		// interface value holds its own copy, as in Go: "var x any = s"
 		// inside "for _, s := range list" used to box the reference, which
 		// does not live long enough.
+	} else if copyCall, ok := indexedElementValueCopyCall(expr); ok {
+		// An element read where it is held goes in as a copy of its own,
+		// so a later write to the element leaves the interface alone.
+		if !writeOwnedExpressionValue(out, expr) {
+			writeMaybeUnwrappedExpression(out, expr)
+		}
+		out.WriteString(copyCall)
 	} else if !writeOwnedExpressionValue(out, expr) {
 		writeMaybeUnwrappedExpression(out, expr)
 	}
 	out.WriteString(") as ")
 	out.WriteString(rustAnyTraitObject())
+}
+
+// indexedElementValueCopyCall gives the call that copies the value of
+// expr, an element of a slice, array or map, when a clone of it would share
+// cells with the element: a struct's fields.
+func indexedElementValueCopyCall(expr ast.Expr) (string, bool) {
+	if _, ok := unwrapParens(expr).(*ast.IndexExpr); !ok {
+		return "", false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return "", false
+	}
+	typ := typeInfo.GetType(expr)
+	if typ == nil {
+		return "", false
+	}
+	if _, isPointer := types.Unalias(typ).Underlying().(*types.Pointer); isPointer {
+		return "", false
+	}
+	copyCall := goValueCopyCallForType(typ)
+	return copyCall, copyCall != ".clone()"
 }
 
 // rangeVarIsUncelled reports whether ident is a range variable that is not
@@ -22268,6 +22319,10 @@ func TranspileTypeConversion(out *strings.Builder, call *ast.CallExpr) {
 			out.WriteString(RustIdentForUse(ident))
 			WriteBorrowMethod(out, false)
 			out.WriteString(".as_ref().unwrap()).clone()")
+		} else if copyCall, ok := indexedElementValueCopyCall(arg); ok {
+			// An element goes in as a copy of its own.
+			TranspileExpression(out, arg)
+			out.WriteString(copyCall)
 		} else {
 			var argBuf strings.Builder
 			TranspileExpression(&argBuf, arg)

@@ -1,0 +1,11 @@
+[package]
+name = "boxed_element_copies"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "boxed_element_copies"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
