@@ -8960,6 +8960,14 @@ run_xfail_test() {
     run_test "tests/unexported_field_string_methods_goroutines"
 }
 
+@test "unexported_fields_of_other_packages_stringers" {
+    run_test "tests/unexported_fields_of_other_packages_stringers"
+}
+
+@test "unexported_fields_of_other_packages_stringers_goroutines" {
+    run_test "tests/unexported_fields_of_other_packages_stringers_goroutines"
+}
+
 @test "unexported_fields_print_without_methods" {
     run_test "tests/unexported_fields_print_without_methods"
 }

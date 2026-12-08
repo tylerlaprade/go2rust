@@ -1,0 +1,6 @@
+{:80 5000000000 1.5s 3 March 5 [1000000 120000000000] [1h0m0s] 3}
+{addr::80 timeout:5000000000 Timeout:1.5s month:3 Month:March day:5 backoffs:[1000000 120000000000] Backoffs:[1h0m0s] retries:3}
+{:80 5000000000 1.5s 3 March 5 [1000000 120000000000] [1h0m0s] 3}
+5s March Friday [1ms 2m0s]
+{addr::80 timeout:5000000000 Timeout:1.5s month:3 Month:March day:5 backoffs:[1000000 120000000000] Backoffs:[1h0m0s] retries:3}
+{ 0 0s 0 %!Month(0) 0 [] [] 0}

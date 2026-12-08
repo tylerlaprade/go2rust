@@ -1,0 +1,4 @@
+{name:a took:250000000 Took:250ms weekday:0} Sunday
+{name:b took:500000000 Took:500ms weekday:1} Monday
+{name:c took:750000000 Took:750ms weekday:2} Tuesday
+[{a 250000000 250ms 0} {b 500000000 500ms 1} {c 750000000 750ms 2}]

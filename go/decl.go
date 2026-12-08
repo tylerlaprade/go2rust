@@ -12677,6 +12677,25 @@ func structDisplayFieldHidesMethods(name *ast.Ident, fieldType ast.Expr) (int, i
 		named, ok := typ.(*types.Named)
 		return named, ok && named.Obj() != nil && named.Obj().Pkg() == typeInfo.pkg && named.TypeArgs().Len() == 0
 	}
+	// A defined basic type another translated package declares, as
+	// time.Duration, is the same newtype over its value's cell, so an
+	// unexported field of one prints its number as a local one does.
+	translatedBasicNamed := func(typ types.Type) (*types.Named, bool) {
+		if named, ok := localNamed(typ); ok {
+			return named, true
+		}
+		if _, isAlias := typ.(*types.Alias); isAlias {
+			return nil, false
+		}
+		named, ok := typ.(*types.Named)
+		if !ok || named.Obj() == nil || named.Obj().Pkg() == nil || named.TypeArgs().Len() > 0 || isStubBackedStdlibPackagePath(named.Obj().Pkg().Path()) {
+			return nil, false
+		}
+		if _, isBasic := named.Underlying().(*types.Basic); !isBasic {
+			return nil, false
+		}
+		return named, true
+	}
 	typ := typeInfo.GetType(fieldType)
 	if alias, isAlias := typ.(*types.Alias); isAlias {
 		// A field of an alias of a defined basic type holds that type's
@@ -12718,7 +12737,7 @@ func structDisplayFieldHidesMethods(name *ast.Ident, fieldType ast.Expr) (int, i
 		typ = seq.Elem()
 	}
 	var basic *types.Basic
-	if named, ok := localNamed(typ); ok {
+	if named, ok := translatedBasicNamed(typ); ok {
 		basic, ok = named.Underlying().(*types.Basic)
 		if !ok || (!hasMethod(named) && !sequenceMethod) {
 			return hiddenFieldScalar, 0, false
