@@ -3771,7 +3771,7 @@ func writeTraitMethodSigFromTypes(out *strings.Builder, name string, sig *types.
 	for j := 0; j < params.Len(); j++ {
 		p := params.At(j)
 		pName := p.Name()
-		if pName == "" {
+		if pName == "" || pName == "_" {
 			pName = fmt.Sprintf("_arg%d", j)
 		}
 		out.WriteString(", ")
@@ -4319,7 +4319,7 @@ func writeEmbeddedTraitObjectMethod(out *strings.Builder, method *types.Func, in
 	for j := 0; j < params.Len(); j++ {
 		p := params.At(j)
 		pName := p.Name()
-		if pName == "" {
+		if pName == "" || pName == "_" {
 			pName = fmt.Sprintf("_arg%d", j)
 		}
 		pName = RustLocalIdent(pName)
@@ -4373,7 +4373,7 @@ func writeTraitForwardMethodFromTypes(out *strings.Builder, method *types.Func, 
 	for j := 0; j < params.Len(); j++ {
 		param := params.At(j)
 		paramName := param.Name()
-		if paramName == "" {
+		if paramName == "" || paramName == "_" {
 			paramName = fmt.Sprintf("__arg%d", j)
 		}
 		paramName = RustLocalIdent(paramName)
@@ -4706,7 +4706,7 @@ func writeFunctionTypeInterfaceTraitImpl(out *strings.Builder, funcTypeName, wra
 			param := sig.Params().At(j)
 			out.WriteString(", ")
 			paramName := param.Name()
-			if paramName == "" {
+			if paramName == "" || paramName == "_" {
 				paramName = fmt.Sprintf("__arg%d", j)
 			}
 			out.WriteString(EscapeRustIdent(paramName))
@@ -4738,7 +4738,7 @@ func writeFunctionTypeInterfaceTraitImpl(out *strings.Builder, funcTypeName, wra
 		for j := 0; j < sig.Params().Len(); j++ {
 			out.WriteString(", ")
 			paramName := sig.Params().At(j).Name()
-			if paramName == "" {
+			if paramName == "" || paramName == "_" {
 				paramName = fmt.Sprintf("__arg%d", j)
 			}
 			out.WriteString(EscapeRustIdent(paramName))
@@ -4899,7 +4899,7 @@ func writePointerLocalInterfaceForwardMethodFromTypes(out *strings.Builder, meth
 	for j := 0; j < params.Len(); j++ {
 		param := params.At(j)
 		paramName := param.Name()
-		if paramName == "" {
+		if paramName == "" || paramName == "_" {
 			paramName = fmt.Sprintf("__arg%d", j)
 		}
 		paramName = RustLocalIdent(paramName)

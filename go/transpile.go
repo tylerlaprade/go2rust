@@ -2183,7 +2183,7 @@ func writeAnonymousInterfaceTraitMethodSigFromTypes(out *strings.Builder, method
 	for j := 0; j < params.Len(); j++ {
 		param := params.At(j)
 		paramName := param.Name()
-		if paramName == "" {
+		if paramName == "" || paramName == "_" {
 			paramName = fmt.Sprintf("__arg%d", j)
 		}
 		out.WriteString(", ")

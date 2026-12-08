@@ -3968,6 +3968,14 @@ run_xfail_test() {
     run_test "tests/interface_method_nil_argument"
 }
 
+@test "interface_methods_with_blank_parameters" {
+    run_test "tests/interface_methods_with_blank_parameters"
+}
+
+@test "interface_methods_with_blank_parameters_goroutines" {
+    run_test "tests/interface_methods_with_blank_parameters_goroutines"
+}
+
 @test "interface_methods_with_several_adapters" {
     run_test "tests/interface_methods_with_several_adapters"
 }

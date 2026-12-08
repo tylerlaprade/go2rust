@@ -1,0 +1,4 @@
+ABABAB
+XX [x]
+2
+<nil> [a@b]
