@@ -1412,6 +1412,14 @@ run_xfail_test() {
     run_test "tests/builtin_print_floats"
 }
 
+@test "builtin_print_references" {
+    run_test "tests/builtin_print_references"
+}
+
+@test "builtin_print_references_goroutines" {
+    run_test "tests/builtin_print_references_goroutines"
+}
+
 @test "byte_char_comparisons" {
     run_test "tests/byte_char_comparisons"
 }

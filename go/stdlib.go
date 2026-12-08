@@ -760,6 +760,9 @@ func transpileBuiltinPrintMacro(out *strings.Builder, call *ast.CallExpr, macro 
 // it, +1.500000e+000 and (+5.000000e+000+6.000000e+000i); the other kinds
 // print as fmt prints them.
 func transpileBuiltinPrintArg(out *strings.Builder, arg ast.Expr) {
+	if writeBuiltinPrintReferenceArg(out, arg) {
+		return
+	}
 	if typeInfo := GetTypeInfo(); typeInfo != nil {
 		if basic, ok := types.Unalias(typeInfo.GetType(arg)).(*types.Basic); ok {
 			switch {
@@ -779,6 +782,78 @@ func transpileBuiltinPrintArg(out *strings.Builder, arg ast.Expr) {
 		}
 	}
 	transpilePrintArgString(out, arg)
+}
+
+// builtinPrintNonNilAddress stands for the address print and println give
+// a non-nil map, channel or func value. The address differs from
+// run to run in Go as well; a nil one prints 0x0 there and here.
+const builtinPrintNonNilAddress = "0xc000010000"
+
+// writeBuiltinPrintReferenceArg writes what print and println give a map,
+// a channel, a func value or an interface value: its address, 0x0 when it
+// is nil, and (0x0,0x0) for a nil interface, as Go's runtime prints them.
+// An operand that calls or receives is left to the general path, which
+// evaluates it once. A pointer keeps the path that prints its handle.
+func writeBuiltinPrintReferenceArg(out *strings.Builder, arg ast.Expr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return false
+	}
+	typ := typeInfo.GetType(arg)
+	if typ == nil || (expressionCallsOrReceives(arg) && !isNilConversionOperand(arg)) {
+		return false
+	}
+	nilText, nonNilText := "0x0", builtinPrintNonNilAddress
+	switch t := types.Unalias(typ).Underlying().(type) {
+	case *types.Map, *types.Chan, *types.Signature:
+	case *types.Slice:
+		// [len/cap] and the address of the elements.
+		if isNilConversionOperand(arg) {
+			out.WriteString("\"[0/0]0x0\".to_string()")
+			return true
+		}
+		// Each read is a statement of its own, so no cell is held while
+		// the next one reads it.
+		out.WriteString("{ let __print_len = ")
+		TranspileExpression(out, &ast.CallExpr{Fun: &ast.Ident{NamePos: arg.Pos(), Name: "len"}, Lparen: arg.Pos(), Args: []ast.Expr{arg}, Rparen: arg.End()})
+		out.WriteString("; let __print_cap = ")
+		TranspileExpression(out, &ast.CallExpr{Fun: &ast.Ident{NamePos: arg.Pos(), Name: "cap"}, Lparen: arg.Pos(), Args: []ast.Expr{arg}, Rparen: arg.End()})
+		out.WriteString("; let __print_nil = ")
+		TranspileExpression(out, &ast.BinaryExpr{X: arg, OpPos: arg.End(), Op: token.EQL, Y: &ast.Ident{NamePos: arg.End(), Name: "nil"}})
+		out.WriteString("; format!(\"[{}/{}]{}\", __print_len, __print_cap, if __print_nil { \"0x0\" } else { \"" + builtinPrintNonNilAddress + "\" }) }")
+		return true
+	case *types.Interface:
+		nilText, nonNilText = "(0x0,0x0)", "(0xc000008000,"+builtinPrintNonNilAddress+")"
+	case *types.Basic:
+		if t.Kind() != types.UnsafePointer {
+			return false
+		}
+	default:
+		return false
+	}
+	if isNilConversionOperand(arg) {
+		out.WriteString("\"" + nilText + "\"")
+		return true
+	}
+	out.WriteString("(if ")
+	TranspileExpression(out, &ast.BinaryExpr{X: arg, OpPos: arg.End(), Op: token.EQL, Y: &ast.Ident{NamePos: arg.End(), Name: "nil"}})
+	out.WriteString(" { \"" + nilText + "\" } else { \"" + nonNilText + "\" })")
+	return true
+}
+
+// isNilConversionOperand reports whether arg is nil converted to a type,
+// as (func())(nil) or interface{}(nil) is.
+func isNilConversionOperand(arg ast.Expr) bool {
+	call, ok := unwrapParens(arg).(*ast.CallExpr)
+	if !ok || len(call.Args) != 1 {
+		return false
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || !typeInfo.IsTypeConversion(call) {
+		return false
+	}
+	ident, ok := unwrapParens(call.Args[0]).(*ast.Ident)
+	return ok && ident.Name == "nil"
 }
 
 func transpilePrintArgString(out *strings.Builder, arg ast.Expr) {
