@@ -3940,6 +3940,14 @@ run_xfail_test() {
     run_test "tests/interface_compares_with_itself_goroutines"
 }
 
+@test "interface_conversions_of_constants" {
+    run_test "tests/interface_conversions_of_constants"
+}
+
+@test "interface_conversions_of_constants_goroutines" {
+    run_test "tests/interface_conversions_of_constants_goroutines"
+}
+
 @test "interface_elements_called_recursively" {
     run_test "tests/interface_elements_called_recursively"
 }

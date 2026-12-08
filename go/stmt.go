@@ -1358,7 +1358,7 @@ func writeAnyBoxInnerValue(out *strings.Builder, expr ast.Expr) {
 	}
 	// A constant goes into the interface as a value of its type, and so
 	// does arithmetic on a defined integer, a new value of the type.
-	if writeNamedIntegerConstNewtypeValue(out, expr) || writeIntegerConstForAnyBox(out, expr) || writeNamedIntegerArithmeticPrintValue(out, expr) {
+	if writeNamedIntegerConstNewtypeValue(out, expr) || writeBasicConstForAnyBox(out, expr) || writeNamedIntegerArithmeticPrintValue(out, expr) {
 		return
 	}
 	if ident, ok := expr.(*ast.Ident); ok && !isConstIdent(ident) {

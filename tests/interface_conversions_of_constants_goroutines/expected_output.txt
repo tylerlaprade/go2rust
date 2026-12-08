@@ -1,0 +1,9 @@
+x 2.5 true hello 42 false
+true true true true false
+string float64 bool string int string
+true true
+matched hello
+float 1
+three 3
+1 two true
+2 true

@@ -10588,7 +10588,7 @@ func writeInterfaceSliceLiteralElementBox(out *strings.Builder, elt ast.Expr, el
 		// A value that keeps its handle when boxed keeps it
 		// here too, the same as everywhere else it is stored
 		// in an interface.
-		elementKeepsAnyHandle = writeIntegerConstForAnyBox(out, elt) || writeAnyHandleBoxInnerValue(out, elt) || writeDefinedCollectionOwnedValue(out, elt) || writeNamedIntegerArithmeticPrintValue(out, elt)
+		elementKeepsAnyHandle = writeBasicConstForAnyBox(out, elt) || writeAnyHandleBoxInnerValue(out, elt) || writeDefinedCollectionOwnedValue(out, elt) || writeNamedIntegerArithmeticPrintValue(out, elt)
 	}
 	// If the element is already a wrapped variable, unwrap it first.
 	if elementKeepsAnyHandle {
@@ -11504,7 +11504,7 @@ func writeInterfaceBoxedValueRaw(out *strings.Builder, expr ast.Expr) {
 		return
 	}
 	out.WriteString("Box::new(")
-	if writeNamedIntegerConstNewtypeValue(out, expr) || writeIntegerConstForAnyBox(out, expr) || writeRangeVarForAnyBox(out, expr) {
+	if writeNamedIntegerConstNewtypeValue(out, expr) || writeBasicConstForAnyBox(out, expr) || writeRangeVarForAnyBox(out, expr) {
 		// A constant goes into the interface as a value of its type, and
 		// so does a range variable Rust holds as another type.
 		out.WriteString(") as ")
@@ -22156,6 +22156,10 @@ func TranspileTypeConversion(out *strings.Builder, call *ast.CallExpr) {
 	if basic, ok := types.Unalias(GetTypeInfo().GetType(call.Fun)).(*types.Basic); ok {
 		targetType = basic.Name()
 	}
+	// interface{}(x), written out or through an alias of any, is any(x).
+	if iface, ok := types.Unalias(GetTypeInfo().GetType(call.Fun)).(*types.Interface); ok && iface.Empty() {
+		targetType = "any"
+	}
 	// Map Go types to Rust types and handle the conversion
 	rustType := ""
 	needsCast := true
@@ -22226,14 +22230,14 @@ func TranspileTypeConversion(out *strings.Builder, call *ast.CallExpr) {
 		}
 		// any(x) boxes x the way every other conversion to an interface
 		// does: a value that keeps its handle when boxed keeps it here too.
-		if writeAnyHandleBoxInnerValue(out, arg) || writeDefinedCollectionOwnedValue(out, arg) || writeIntegerConstForAnyBox(out, arg) || writeRangeVarForAnyBox(out, arg) {
+		if writeAnyHandleBoxInnerValue(out, arg) || writeDefinedCollectionOwnedValue(out, arg) || writeBasicConstForAnyBox(out, arg) || writeRangeVarForAnyBox(out, arg) {
 		} else if ident, ok := arg.(*ast.Ident); ok && rangeVarIsUncelled(ident) {
 			// A range variable that has no cell is copied as it is, and a
 			// number, as a range over an integer gives, is its value.
 			if !writeOwnedRangeValue(out, ident) {
 				out.WriteString(rustIdentForUseWithCapture(ident))
 			}
-		} else if ident, ok := arg.(*ast.Ident); ok && ident.Name != "nil" {
+		} else if ident, ok := arg.(*ast.Ident); ok && ident.Name != "nil" && !isConstIdent(ident) {
 			out.WriteString("(*")
 			out.WriteString(RustIdentForUse(ident))
 			WriteBorrowMethod(out, false)
@@ -31649,12 +31653,17 @@ func writeRangeVarForAnyBox(out *strings.Builder, expr ast.Expr) bool {
 	return true
 }
 
-func writeIntegerConstForAnyBox(out *strings.Builder, expr ast.Expr) bool {
+// writeBasicConstForAnyBox writes the value an integer or string constant
+// is boxed as in an interface{}: the value of the constant's Go type.
+func writeBasicConstForAnyBox(out *strings.Builder, expr ast.Expr) bool {
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil || typeInfo.info == nil || expr == nil {
 		return false
 	}
 	tv, ok := typeInfo.info.Types[expr]
+	if ok && tv.Value != nil && tv.Value.Kind() == constant.String {
+		return writeNamedStringConstForAnyBox(out, expr, tv)
+	}
 	if !ok || tv.Value == nil || tv.Value.Kind() != constant.Int {
 		return false
 	}
@@ -31674,6 +31683,28 @@ func writeIntegerConstForAnyBox(out *strings.Builder, expr ast.Expr) bool {
 	}
 	out.WriteString(tv.Value.ExactString())
 	out.WriteString(rustType)
+	return true
+}
+
+// writeNamedStringConstForAnyBox writes a named constant of type string, or
+// an untyped string constant, boxed in an interface{}: a String, as a string
+// variable is boxed. The constant itself is a Rust &'static str.
+func writeNamedStringConstForAnyBox(out *strings.Builder, expr ast.Expr, tv types.TypeAndValue) bool {
+	switch unwrapParens(expr).(type) {
+	case *ast.Ident, *ast.SelectorExpr:
+	default:
+		return false
+	}
+	basic, ok := types.Unalias(tv.Type).(*types.Basic)
+	if !ok || basic.Info()&types.IsString == 0 {
+		return false
+	}
+	var lit strings.Builder
+	if !writeConstStringLiteralValue(&lit, expr) {
+		return false
+	}
+	out.WriteString(lit.String())
+	out.WriteString(".to_string()")
 	return true
 }
 
