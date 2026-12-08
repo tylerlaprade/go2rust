@@ -2820,6 +2820,14 @@ run_xfail_test() {
     run_test "tests/error_map_values"
 }
 
+@test "error_method_collections_printed" {
+    run_test "tests/error_method_collections_printed"
+}
+
+@test "error_method_collections_printed_goroutines" {
+    run_test "tests/error_method_collections_printed_goroutines"
+}
+
 @test "error_method_on_error_field" {
     run_test "tests/error_method_on_error_field"
 }

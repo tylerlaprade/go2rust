@@ -31,9 +31,9 @@ func anyFormatArmForType(typ types.Type) (anyFormatArm, bool) {
 		if anyFormatTypeIsLocalNamedBasic(t) {
 			return anyFormatArm{expr: `format!("{}", v)`, text: typeHasGoStringMethod(t) || isConcreteGoErrorValue(t), namedBasic: true}, true
 		}
-		if anyFormatTypeIsLocalNamedCollection(t) && typeHasGoStringMethod(t) {
-			// A named slice, array or map with a String method: its
-			// Display calls String (DEV-234).
+		if anyFormatTypeIsLocalNamedCollection(t) && (typeHasGoStringMethod(t) || isConcreteGoErrorValue(t)) {
+			// A named slice, array or map with a String or Error method:
+			// its Display calls the method (DEV-234).
 			return anyFormatArm{expr: `format!("{}", v)`, text: true}, true
 		}
 		if anyFormatTypeIsLocalNamedCollection(t) && !isConcreteGoErrorValue(t) && namedCollectionHasGeneratedDisplay(t) {
@@ -47,9 +47,9 @@ func anyFormatArmForType(typ types.Type) (anyFormatArm, bool) {
 		}
 		// fmt calls String only when it returns string itself: a String
 		// that returns a defined string type is no fmt.Stringer.
-		if anyFormatTypeIsLocalNamedCollection(t.Elem()) && typeIsFmtStringer(t) && !isConcreteGoErrorValue(t) {
-			// A pointer to a named slice, array or map with a String
-			// method prints through the method; fmt prints a nil one as
+		if anyFormatTypeIsLocalNamedCollection(t.Elem()) && (typeIsFmtStringer(t) || isConcreteGoErrorValue(t)) {
+			// A pointer to a named slice, array or map with a String or
+			// Error method prints through the method; fmt prints a nil one as
 			// <nil>, since the method cannot be called on it. A
 			// pointer-receiver String is the pointee's __go_pointer_text,
 			// as its Display prints its value (#467).

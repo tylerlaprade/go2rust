@@ -7720,7 +7720,9 @@ func TranspileTypeDecl(out *strings.Builder, typeSpec *ast.TypeSpec, genDecl *as
 				out.WriteString("\n")
 				writeGoPointerTextMethod(out, rustTypeGenerics{}, rustTypeName, typeSpec.Name.Name)
 			}
-			if IsStringerImplType(typeSpec.Name.Name) && !pointerOnlyString {
+			// fmt prints a value with both Error and String through Error,
+			// as a struct's Display does.
+			if IsStringerImplType(typeSpec.Name.Name) && !pointerOnlyString && !IsErrorImplType(typeSpec.Name.Name) {
 				TrackImport("Display")
 				TrackImport("Formatter")
 
