@@ -1021,7 +1021,7 @@ impl std::fmt::Display for term {
 
 
 pub fn under(t: Arc<GoCell<Option<types_Type>>>) -> Arc<GoCell<Option<types_Type>>> {
-    return t.clone();
+    return { let __iface_value = t.lock().unwrap().clone(); Arc::new(GoCell::new(__iface_value)) };
 }
 
 pub fn disjoint(x: Arc<GoCell<Option<term>>>, y: Arc<GoCell<Option<term>>>) -> bool {

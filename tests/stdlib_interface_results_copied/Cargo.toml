@@ -1,0 +1,11 @@
+[package]
+name = "stdlib_interface_results_copied"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "stdlib_interface_results_copied"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

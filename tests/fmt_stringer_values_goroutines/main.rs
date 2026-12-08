@@ -1553,7 +1553,7 @@ pub fn make_celsius(d: Arc<GoCell<Option<i64>>>) -> Arc<GoCell<Option<Celsius>>>
 
 /// Stringer returns its argument as a fmt.Stringer.
 pub fn stringer(v: Arc<GoCell<Option<fmt_Stringer>>>) -> Arc<GoCell<Option<fmt_Stringer>>> {
-    return v.clone();
+    return { let __iface_value = v.lock().unwrap().clone(); Arc::new(GoCell::new(__iface_value)) };
 }
 
 pub fn join(items: Arc<GoCell<Option<Vec<fmt_Stringer>>>>) -> Arc<GoCell<Option<String>>> {

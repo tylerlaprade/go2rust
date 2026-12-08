@@ -8272,6 +8272,14 @@ run_xfail_test() {
     run_test "tests/stdlib_interface_range_value_short_decl"
 }
 
+@test "stdlib_interface_results_copied" {
+    run_test "tests/stdlib_interface_results_copied"
+}
+
+@test "stdlib_interface_results_copied_goroutines" {
+    run_test "tests/stdlib_interface_results_copied_goroutines"
+}
+
 @test "stdlib_interface_return" {
     run_test "tests/stdlib_interface_return"
 }
@@ -9022,6 +9030,14 @@ run_xfail_test() {
 
 @test "type_switch_temporary_subject" {
     run_test "tests/type_switch_temporary_subject"
+}
+
+@test "type_switch_variables_assigned" {
+    run_test "tests/type_switch_variables_assigned"
+}
+
+@test "type_switch_variables_assigned_goroutines" {
+    run_test "tests/type_switch_variables_assigned_goroutines"
 }
 
 @test "typeblock_ptr_to_any_struct" {

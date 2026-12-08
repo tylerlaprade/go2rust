@@ -140,11 +140,16 @@ func writeInterfaceReturnValueCopy(out *strings.Builder, result ast.Expr, result
 	if resultType == nil || declared == nil || !types.Identical(types.Unalias(resultType), types.Unalias(declared)) {
 		return false
 	}
-	if _, ok := transpiledNamedInterfaceTypeNameFromTypes(resultType); !ok {
+	if _, ok := transpiledNamedInterfaceTypeNameFromTypes(resultType); !ok && !isStdlibNamedInterfaceValueType(types.Unalias(resultType)) {
 		return false
 	}
 	if !interfaceValueIsStoredInPlace(result) {
 		return false
+	}
+	if ident, ok := unwrapParens(result).(*ast.Ident); ok && writeWrappedReferenceRangeValueCopy(out, ident) {
+		// A range over a slice of a standard library interface borrows
+		// the element itself, which is copied into a handle.
+		return true
 	}
 	if isBareLocalInterfaceValue(unwrapParens(result)) {
 		// A bare value is the variable's own box, not a handle.

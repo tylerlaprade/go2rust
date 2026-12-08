@@ -1360,7 +1360,7 @@ pub fn make_celsius(d: Rc<RefCell<Option<i64>>>) -> Rc<RefCell<Option<Celsius>>>
 
 /// Stringer returns its argument as a fmt.Stringer.
 pub fn stringer(v: Rc<RefCell<Option<fmt_Stringer>>>) -> Rc<RefCell<Option<fmt_Stringer>>> {
-    v.clone()
+    { let __iface_value = v.borrow().clone(); Rc::new(RefCell::new(__iface_value)) }
 }
 
 pub fn join(items: Rc<RefCell<Option<Vec<fmt_Stringer>>>>) -> Rc<RefCell<Option<String>>> {

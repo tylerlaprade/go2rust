@@ -892,7 +892,7 @@ pub fn as_type(t: Rc<RefCell<Option<types_Type>>>) -> Rc<RefCell<Option<types_Ty
     if ok {
         return { let __arg = ch.clone(); let __converted = { let __arg_guard = __arg.borrow(); let __converted: Option<types_Type> = __arg_guard.as_ref().map(|__v| (*__v).clone().into()); __converted }; Rc::new(RefCell::new(__converted)) };
     }
-    t.clone()
+    { let __iface_value = t.borrow().clone(); Rc::new(RefCell::new(__iface_value)) }
 }
 
 pub fn zero_object() -> Rc<RefCell<Option<types_Object>>> {
@@ -900,7 +900,7 @@ pub fn zero_object() -> Rc<RefCell<Option<types_Object>>> {
     if { let __nil_result = (*obj.borrow()).is_none(); __nil_result } {
         return Rc::new(RefCell::new(None));
     }
-    return obj.clone();
+    return { let __iface_value = obj.borrow().clone(); Rc::new(RefCell::new(__iface_value)) };
 }
 
 fn main() {

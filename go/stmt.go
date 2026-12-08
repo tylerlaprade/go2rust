@@ -4600,7 +4600,7 @@ func writeTypeSwitchOriginalBinding(out *strings.Builder, varName string, expr a
 			TranspileExpressionContext(out, expr, LValue)
 		}
 	}
-	if mutable && !bindingIsBare && writeTypeSwitchInterfaceBindingCopy(out, expr, writeSubject) {
+	if mutable && !bindingIsBare && writeTypeSwitchInterfaceBindingCopy(out, expr, writeSubject, originalBindingSubject != "" && typeSwitchBindingGuardHeld) {
 		out.WriteString(";\n")
 	} else {
 		writeSubject()
@@ -4624,11 +4624,18 @@ func writeTypeSwitchOriginalBinding(out *strings.Builder, varName string, expr a
 	}
 }
 
+// typeSwitchBindingGuardHeld is set while a type switch's clauses are
+// written whose _ts_guard holds the switched value's cell until the clause
+// body starts.
+var typeSwitchBindingGuardHeld bool
+
 // writeTypeSwitchInterfaceBindingCopy writes the variable of a type switch
 // clause that holds the switched interface value itself, when the clause
 // assigns to it: a copy of the value in a handle of its own. The variable is
 // a new one in Go, so assigning to it leaves the switched variable alone.
-func writeTypeSwitchInterfaceBindingCopy(out *strings.Builder, expr ast.Expr, writeSubject func()) bool {
+// When the switch still holds the cell's guard, the copy is taken through
+// the guard: locking the cell again would wait on itself.
+func writeTypeSwitchInterfaceBindingCopy(out *strings.Builder, expr ast.Expr, writeSubject func(), guardHeld bool) bool {
 	typeInfo := GetTypeInfo()
 	if typeInfo == nil {
 		return false
@@ -4637,19 +4644,46 @@ func writeTypeSwitchInterfaceBindingCopy(out *strings.Builder, expr ast.Expr, wr
 	if typ == nil {
 		return false
 	}
+	writeCopy := func() {
+		if !guardHeld {
+			writeInterfaceHandleCopy(out, writeSubject)
+			return
+		}
+		out.WriteString("{ let __iface_value = (*_ts_guard).clone(); ")
+		WriteWrapperOptionPrefix(out)
+		out.WriteString("__iface_value")
+		WriteWrapperOptionSuffix(out)
+		out.WriteString(" }")
+	}
 	switch {
 	case isEmptyInterfaceType(typ):
 		NeedAnyHandleCopy()
-		out.WriteString("go_any_handle_copy(&")
+		if !guardHeld {
+			out.WriteString("go_any_handle_copy(&")
+			writeSubject()
+			out.WriteString(")")
+			return true
+		}
+		// A value whose type has no copy is shared, as go_any_handle_copy
+		// shares it.
+		out.WriteString("{ let __iface_copy = _ts_guard.as_ref().map(|__v| go_any_try_clone(&**__v)); match __iface_copy { None => ")
+		WriteWrapperOptionPrefix(out)
+		out.WriteString("None")
+		WriteWrapperOptionSuffix(out)
+		out.WriteString(", Some(Some(__copy)) => ")
+		WriteWrapperOptionPrefix(out)
+		out.WriteString("Some(__copy)")
+		WriteWrapperOptionSuffix(out)
+		out.WriteString(", Some(None) => ")
 		writeSubject()
-		out.WriteString(")")
+		out.WriteString(".clone() } }")
 		return true
 	case isGoErrorType(typ):
-		writeInterfaceHandleCopy(out, writeSubject)
+		writeCopy()
 		return true
 	}
-	if _, ok := transpiledNamedInterfaceTypeNameFromTypes(typ); ok {
-		writeInterfaceHandleCopy(out, writeSubject)
+	if _, ok := transpiledNamedInterfaceTypeNameFromTypes(typ); ok || isStdlibNamedInterfaceValueType(types.Unalias(typ)) {
+		writeCopy()
 		return true
 	}
 	return false
@@ -8181,6 +8215,9 @@ func writeBlankNamedReturnValue(out *strings.Builder, result ast.Expr, expected 
 		WriteWrapperPrefix(out)
 		writeConcreteErrorBox(out, result)
 		WriteWrapperSuffix(out)
+		return
+	}
+	if writeInterfaceReturnValueCopy(out, result, expected) {
 		return
 	}
 	if writePointerReturnValue(out, result, expected) {
@@ -22494,6 +22531,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 		}
 
 		// Generate if-else chain for type cases
+		previousGuardHeld := typeSwitchBindingGuardHeld
+		typeSwitchBindingGuardHeld = typeSwitchSubjectHasGuard
+		defer func() { typeSwitchBindingGuardHeld = previousGuardHeld }()
 		firstCase := true
 		typeSwitchClauses := make([]*ast.CaseClause, 0, len(s.Body.List))
 		var defaultClause *ast.CaseClause
