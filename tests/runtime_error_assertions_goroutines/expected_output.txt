@@ -1,0 +1,38 @@
+0: nothing | false | <nil>
+  as: false false
+1: runtime error: runtime error: integer divide by zero | true | caught: runtime error: integer divide by zero
+  as: true true
+  found: runtime error: integer divide by zero true
+  direct: false true true
+2: runtime error: runtime error: index out of range [5] with length 3 | true | caught: runtime error: index out of range [5] with length 3
+  as: true true
+  found: runtime error: index out of range [5] with length 3 true
+  direct: false true true
+3: runtime error: assignment to entry in nil map | true | caught: assignment to entry in nil map
+  as: true true
+  found: assignment to entry in nil map true
+  direct: false true true
+4: runtime error: runtime error: invalid memory address or nil pointer dereference | true | caught: runtime error: invalid memory address or nil pointer dereference
+  as: true true
+  found: runtime error: invalid memory address or nil pointer dereference true
+  direct: false true true
+5: error: bad input 7 | false | bad input 7
+  as: false false
+  direct: false true false
+6: error: plain | false | plain
+  as: false false
+  direct: false true false
+7: value: text | false | <nil>
+  as: false false
+8: runtime error: interface conversion: interface {} is string, not int | true | caught: interface conversion: interface {} is string, not int
+  as: true true
+  found: interface conversion: interface {} is string, not int true
+  direct: false true true
+9: runtime error: fault in disk | true | caught: fault in disk
+  as: true true
+  found: fault in disk true
+  direct: false true true
+fault: fault in net
+workers: [false true true]
+must: runtime error: index out of range [5] with length 3
+second: true

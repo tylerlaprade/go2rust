@@ -1378,6 +1378,9 @@ func goTypeToRustBase(expr ast.Expr) string {
 		return "GoChannel<" + elemType + ">"
 	case *ast.SelectorExpr:
 		// Package-qualified types like sync.WaitGroup, sync.Mutex
+		if typeInfo := GetTypeInfo(); typeInfo != nil && isRuntimeErrorInterface(typeInfo.GetType(t)) {
+			return rustErrorPayloadType()
+		}
 		if ident, ok := t.X.(*ast.Ident); ok {
 			if ifaceName, ok := transpiledNamedInterfaceTypeNameFromExpr(t); ok {
 				return rustLocalInterfaceTraitObject(ifaceName)

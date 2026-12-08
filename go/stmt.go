@@ -4545,15 +4545,23 @@ func writeTypeSwitchCaseCondition(out *strings.Builder, typeInfo *TypeInfo, type
 		return
 	}
 	if isEmptyInterfaceType(subjectType) && isErrorInterfaceType(typeInfo.GetType(typeExpr)) {
+		defer enterRuntimeErrorAssertion(typeInfo.GetType(typeExpr))()
 		out.WriteString("_ts_val.and_then(|__v| __v.downcast_ref::<")
 		out.WriteString(rustGoErrorHandleType())
-		out.WriteString(">()).is_some()")
+		out.WriteString(">())")
+		if iface := currentRuntimeErrorAssertion; iface != nil {
+			out.WriteString(".is_some_and(|__h| ")
+			out.WriteString(runtimeErrorHandleTest(iface, "__h"))
+			out.WriteString(")")
+		} else {
+			out.WriteString(".is_some()")
+		}
 		for _, candidate := range goErrorAssertionCandidates(subjectType) {
 			out.WriteString(" || _ts_val.and_then(|__v| __v.downcast_ref::<")
 			out.WriteString(candidate.rustType)
 			out.WriteString(">()).is_some()")
 		}
-		if programAnyRuntimeOpsEnabled() {
+		if programAnyRuntimeOpsEnabled() && currentRuntimeErrorAssertion == nil {
 			NeedGoAnyRuntimeOps()
 			out.WriteString(" || _ts_val.is_some_and(go_registered_any_is_error)")
 		}
@@ -10686,6 +10694,9 @@ func isGoErrorType(typ types.Type) bool {
 		return false
 	}
 	if types.Identical(types.Unalias(typ), types.Unalias(errorObj.Type())) {
+		return true
+	}
+	if isRuntimeErrorInterface(typ) {
 		return true
 	}
 	// Go interfaces are satisfied structurally. A named or anonymous
@@ -22735,9 +22746,12 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 							// handle of its own to the same error, so
 							// assigning to it does not change what the
 							// interface value holds.
+							restoreRuntimeErrorAssertion := enterRuntimeErrorAssertion(typeInfo.GetType(caseClause.List[0]))
 							out.WriteString("if let Some(__err_handle) = _ts_val.and_then(|__v| __v.downcast_ref::<")
 							out.WriteString(handleType)
-							out.WriteString(">()) { ")
+							out.WriteString(">())")
+							writeRuntimeErrorHandleFilter(out)
+							out.WriteString(" { ")
 							writeErrorHandleCopy(out, func() { out.WriteString("__err_handle") })
 							out.WriteString(" }")
 							for _, candidate := range goErrorAssertionCandidates(typeSwitchSubjectType) {
@@ -22747,12 +22761,13 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 								writeGoErrorHandleFromAssertionCandidate(out, candidate)
 								out.WriteString(" }")
 							}
-							if programAnyRuntimeOpsEnabled() {
+							if programAnyRuntimeOpsEnabled() && currentRuntimeErrorAssertion == nil {
 								NeedGoAnyRuntimeOps()
 								out.WriteString(" else if let Some(__registered_error) = _ts_val.and_then(go_registered_any_error) { ")
 								writeErrorHandleFromOptionValue(out, "Some(__registered_error)")
 								out.WriteString(" }")
 							}
+							restoreRuntimeErrorAssertion()
 							out.WriteString(" else { unreachable!(\"type switch error case matched no error payload\") }")
 						} else if handleType, ok := typeSwitchCaseAnyHandleRustType(typeInfo, caseClause.List[0], typeSwitchSubjectType); ok {
 							// The box holds the handle itself, so the case

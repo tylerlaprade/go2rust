@@ -1,0 +1,11 @@
+[package]
+name = "runtime_error_assertions_goroutines"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "runtime_error_assertions_goroutines"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

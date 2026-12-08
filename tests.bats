@@ -7688,6 +7688,14 @@ run_xfail_test() {
     run_test "tests/rune_map_keys_from_string_range_goroutines"
 }
 
+@test "runtime_error_assertions" {
+    run_test "tests/runtime_error_assertions"
+}
+
+@test "runtime_error_assertions_goroutines" {
+    run_test "tests/runtime_error_assertions_goroutines"
+}
+
 @test "runtime_errors_recovered_as_error_values" {
     run_test "tests/runtime_errors_recovered_as_error_values"
 }

@@ -11145,7 +11145,7 @@ func goErrorAssertionCandidates(sourceType types.Type) []localInterfaceAssertion
 		}
 		candidates = filtered
 	}
-	return candidates
+	return filterRuntimeErrorCandidates(candidates)
 }
 
 func writeGoErrorPayloadFromAssertionCandidate(out *strings.Builder, candidate localInterfaceAssertionCandidate) {
@@ -20096,6 +20096,10 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 		}
 		if e.Type != nil {
 			defer enterTypeAssertionCopy(e.Type)()
+			defer enterRuntimeErrorAssertionExpr(e.Type)()
+			if iface, ok := errorSourceRuntimeErrorAssertion(e); ok && writeErrorToRuntimeErrorAssertionValue(out, e, iface) {
+				return
+			}
 			if ifaceName, ok := staticallyKnownInterfaceAssertionRewrapTarget(e); ok {
 				writeStaticallyKnownInterfaceAssertionValue(out, e, ifaceName)
 				return
@@ -26020,7 +26024,7 @@ func writeTypeAssertionExpectBareValue(out *strings.Builder, receiver string, ru
 	if targetIsError {
 		out.WriteString("{ ")
 		if holdsErrorHandle {
-			useRegisteredError := programAnyRuntimeOpsEnabled()
+			useRegisteredError := programAnyRuntimeOpsEnabled() && currentRuntimeErrorAssertion == nil
 			if useRegisteredError {
 				NeedGoAnyRuntimeOps()
 			}
@@ -26028,7 +26032,9 @@ func writeTypeAssertionExpectBareValue(out *strings.Builder, receiver string, ru
 			out.WriteString(receiver)
 			out.WriteString(".downcast_ref::<")
 			out.WriteString(rustGoErrorHandleType())
-			out.WriteString(">() { (*__err_handle")
+			out.WriteString(">()")
+			writeRuntimeErrorHandleFilter(out)
+			out.WriteString(" { (*__err_handle")
 			WriteBorrowMethod(out, false)
 			out.WriteString(").clone().expect(\"type assertion failed\") }")
 			for _, candidate := range goErrorAssertionCandidates(nil) {
@@ -27085,8 +27091,12 @@ func TranspileTypeAssertionCommaOk(out *strings.Builder, e *ast.TypeAssertExpr) 
 		return
 	}
 	defer enterTypeAssertionCopy(e.Type)()
+	defer enterRuntimeErrorAssertionExpr(e.Type)()
 
 	if writeChannelTypeAssertionCommaOk(out, e) {
+		return
+	}
+	if iface, ok := errorSourceRuntimeErrorAssertion(e); ok && writeErrorToRuntimeErrorAssertionCommaOk(out, e, iface) {
 		return
 	}
 
@@ -27449,7 +27459,9 @@ func TranspileTypeAssertionCommaOk(out *strings.Builder, e *ast.TypeAssertExpr) 
 		// not change what the interface value holds.
 		out.WriteString("if let Some(typed_val) = any_val.downcast_ref::<")
 		out.WriteString(rustGoErrorHandleType())
-		out.WriteString(">() {\n")
+		out.WriteString(">()")
+		writeRuntimeErrorHandleFilter(out)
+		out.WriteString(" {\n")
 		out.WriteString("                (")
 		writeErrorHandleCopy(out, func() { out.WriteString("typed_val") })
 		out.WriteString(", true)\n")
@@ -27467,7 +27479,7 @@ func TranspileTypeAssertionCommaOk(out *strings.Builder, e *ast.TypeAssertExpr) 
 			out.WriteString(", true)\n")
 			out.WriteString("            }")
 		}
-		if useRegisteredError {
+		if useRegisteredError && currentRuntimeErrorAssertion == nil {
 			out.WriteString(" else if let Some(__registered_error) = go_registered_any_error(any_val.as_ref()) {\n                (")
 			writeErrorHandleFromOptionValue(out, "Some(__registered_error)")
 			out.WriteString(", true)\n            }")
@@ -28423,6 +28435,10 @@ func transpileCallInOrder(out *strings.Builder, call *ast.CallExpr) {
 		}
 	}
 
+	if sel, ok := call.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "RuntimeError" && len(call.Args) == 0 && typeInfo != nil && isRuntimeErrorInterface(typeInfo.GetType(sel.X)) {
+		writeRuntimeErrorMarkerCall(out, sel.X)
+		return
+	}
 	if sel, ok := call.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "Error" {
 		isErrorReceiver := false
 		if typeInfo != nil && isGoErrorType(typeInfo.GetType(sel.X)) {

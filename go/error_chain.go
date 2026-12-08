@@ -848,6 +848,10 @@ func transpileErrorsAs(out *strings.Builder, call *ast.CallExpr) {
 	if isPointer {
 		held = pointer.Elem()
 	}
+	if iface := runtimeErrorInterfaceOf(held); iface != nil && !isPointer {
+		writeErrorsAsRuntimeErrorTarget(out, err.String(), target, iface)
+		return
+	}
 	if _, isInterface := types.Unalias(held).Underlying().(*types.Interface); isInterface {
 		if isPointer || !writeErrorsAsInterfaceTarget(out, err.String(), target, held) {
 			unsupported("with an interface target is not supported")

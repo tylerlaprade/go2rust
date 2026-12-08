@@ -175,6 +175,7 @@ type HelperTracker struct {
 	needsAnyClone              bool
 	needsAnyHandleCopy         bool
 	needsPanicRecover          bool
+	needsGoRuntimeErrorName    bool
 	needsPanicExit             bool
 	needsGoPointerError        bool
 	needsGoWriteBack           bool
@@ -968,6 +969,9 @@ func (ht *HelperTracker) ImportNames() []string {
 	// imported into the other modules.
 	if ht.needsPanicRecover {
 		add("go_recover", "go_resume_unrecovered_panic", "go_store_panic_payload", "go_take_panic_payload", "go_runtime_error_text", "go_silence_panic_hook", "go_restore_panic_hook")
+	}
+	if ht.needsGoRuntimeErrorName {
+		add("GoRuntimeError")
 	}
 	if ht.needsGoPointerError {
 		add("GoPointerError")
