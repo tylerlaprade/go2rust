@@ -24840,6 +24840,28 @@ func writeNamedBoolUnderlyingValue(out *strings.Builder, arg ast.Expr) bool {
 	if writeNamedBoolCurrentReceiverDerefUnderlyingValue(out, arg, named) {
 		return true
 	}
+	// f && g, f || g and !f of a defined bool type are values of the type
+	// too: the bool inside is the operator on the bools inside, read one at
+	// a time, as gc reads them.
+	switch e := unwrapParens(arg).(type) {
+	case *ast.BinaryExpr:
+		if e.Op == token.LAND || e.Op == token.LOR {
+			out.WriteString("(")
+			writeNamedBoolUnderlyingOperand(out, e.X)
+			out.WriteString(" ")
+			out.WriteString(rustBinaryOp(e.Op))
+			out.WriteString(" ")
+			writeNamedBoolUnderlyingOperand(out, e.Y)
+			out.WriteString(")")
+			return true
+		}
+	case *ast.UnaryExpr:
+		if e.Op == token.NOT {
+			out.WriteString("!")
+			writeNamedBoolUnderlyingOperand(out, e.X)
+			return true
+		}
+	}
 	out.WriteString("(*")
 	if ident, ok := arg.(*ast.Ident); ok && ident.Name != "nil" {
 		if isCurrentReceiverIdent(ident) {
@@ -24866,6 +24888,24 @@ func writeNamedBoolUnderlyingValue(out *strings.Builder, arg ast.Expr) bool {
 	WriteBorrowMethod(out, false)
 	out.WriteString(".as_ref().unwrap())")
 	return true
+}
+
+// writeNamedBoolUnderlyingOperand writes the bool inside an operand of a
+// logical operator on a defined bool type. Behind a Mutex the operand is
+// read in a block of its own, so its guard is dropped before the other
+// operand, which can read the same cell, is read.
+func writeNamedBoolUnderlyingOperand(out *strings.Builder, operand ast.Expr) {
+	var value strings.Builder
+	if !writeNamedBoolUnderlyingValue(&value, operand) {
+		TranspileExpression(&value, operand)
+	}
+	if NeedsConcurrentWrapper() {
+		out.WriteString("{ let __named_bool: bool = ")
+		out.WriteString(value.String())
+		out.WriteString("; __named_bool }")
+		return
+	}
+	out.WriteString(value.String())
 }
 
 func writeNamedBoolCurrentReceiverDerefUnderlyingValue(out *strings.Builder, arg ast.Expr, named *types.Named) bool {

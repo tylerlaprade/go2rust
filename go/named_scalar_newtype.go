@@ -163,6 +163,20 @@ func writeNamedFloatPrimitiveOperand(out *strings.Builder, expr ast.Expr) bool {
 	if value, ok := constExpressionValue(expr); ok && isConstantExpression(expr) {
 		return writeRustFloatLiteral(out, value)
 	}
+	// An operand that is the method's receiver is read under its cell's
+	// lock: behind a Mutex the guard is dropped at once, so s*s reads the
+	// value twice in one statement without locking the cell it already
+	// holds.
+	if ident, ok := unwrapParens(expr).(*ast.Ident); ok && NeedsConcurrentWrapper() && isCurrentReceiverIdent(ident) && currentReceiverScalarTypeDefinition() {
+		var value strings.Builder
+		if !writeNamedFloatPrimitiveExpression(&value, expr) {
+			return false
+		}
+		out.WriteString("{ let __named_float = ")
+		out.WriteString(value.String())
+		out.WriteString("; __named_float }")
+		return true
+	}
 	return writeNamedFloatPrimitiveExpression(out, expr)
 }
 

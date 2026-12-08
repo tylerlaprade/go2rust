@@ -2432,6 +2432,14 @@ run_xfail_test() {
     run_test "tests/defined_over_defined_collections"
 }
 
+@test "defined_scalar_receivers_read_twice" {
+    run_test "tests/defined_scalar_receivers_read_twice"
+}
+
+@test "defined_scalar_receivers_read_twice_goroutines" {
+    run_test "tests/defined_scalar_receivers_read_twice_goroutines"
+}
+
 @test "defined_slice_elements_compared_with_nil" {
     run_test "tests/defined_slice_elements_compared_with_nil"
 }
