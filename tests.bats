@@ -3316,6 +3316,14 @@ run_xfail_test() {
     run_test "tests/fmt_stringer_values_goroutines"
 }
 
+@test "fmt_stringer_widths" {
+    run_test "tests/fmt_stringer_widths"
+}
+
+@test "fmt_stringer_widths_goroutines" {
+    run_test "tests/fmt_stringer_widths_goroutines"
+}
+
 @test "fmt_verbs_that_do_not_fit_the_argument" {
     run_test "tests/fmt_verbs_that_do_not_fit_the_argument"
 }

@@ -1,0 +1,9 @@
+high| low|mi|
+Friday   |[a]
+high| low 9
+oops 7    |     plain|
+  oops 1|1m30s   |
+   mid|Monday|
+low  |  0|Sunday   |
+mid  |  1|Monday   |
+high |  2|Tuesday  |

@@ -61,7 +61,73 @@ func expandedFormat(call *ast.CallExpr, formatIndex int) (string, bool) {
 	if !basicArgsFitVerbs(format, call.Args[formatIndex+1:]) {
 		return "", false
 	}
+	if !methodFormattedArgsTakeNoWidth(format, call.Args[formatIndex+1:]) {
+		return "", false
+	}
 	return format, true
+}
+
+// methodFormattedArgsTakeNoWidth reports whether every argument that fmt
+// prints through its String or Error method, such as a time.Weekday or an
+// error, has a verb with no width or precision. fmt pads and cuts the
+// method's text as it does a string's, "%-9s" of time.Friday is
+// "Friday   ", which go_sprintf does; the Rust format gives the width to
+// the value's Display, which writes the text as it is.
+func methodFormattedArgsTakeNoWidth(quoted string, args []ast.Expr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil {
+		return true
+	}
+	var specs []string
+	parsed := false
+	for index, arg := range args {
+		typ := typeInfo.GetType(arg)
+		if typ == nil || !(typeIsFmtStringer(typ) || isGoErrorType(typ) || isConcreteGoErrorValue(typ)) {
+			continue
+		}
+		if !parsed {
+			format, err := strconv.Unquote(quoted)
+			if err != nil {
+				return false
+			}
+			var ok bool
+			if specs, ok = formatVerbFlagsInOrder(format); !ok {
+				return false
+			}
+			parsed = true
+		}
+		if index >= len(specs) {
+			return false
+		}
+		if strings.ContainsAny(specs[index], "0123456789.") {
+			return false
+		}
+	}
+	return true
+}
+
+// formatVerbFlagsInOrder returns the flags, width and precision of each
+// argument's verb in format, in order: "-9" for "%-9s". A format with an
+// argument index or a * width is not read.
+func formatVerbFlagsInOrder(format string) ([]string, bool) {
+	var specs []string
+	for i := 0; i < len(format); i++ {
+		if format[i] != '%' {
+			continue
+		}
+		i++
+		start := i
+		for i < len(format) && strings.IndexByte("+-# 0123456789.", format[i]) >= 0 {
+			i++
+		}
+		if i >= len(format) || format[i] == '[' || format[i] == '*' {
+			return nil, false
+		}
+		if format[i] != '%' {
+			specs = append(specs, format[start:i])
+		}
+	}
+	return specs, true
 }
 
 // compositeArgsUseDisplay reports whether every slice, array, map or struct
