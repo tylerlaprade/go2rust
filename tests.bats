@@ -6148,6 +6148,14 @@ run_xfail_test() {
     run_test "tests/parallel_assignments_of_parenthesized_nil_goroutines"
 }
 
+@test "parallel_assignments_of_range_values" {
+    run_test "tests/parallel_assignments_of_range_values"
+}
+
+@test "parallel_assignments_of_range_values_goroutines" {
+    run_test "tests/parallel_assignments_of_range_values_goroutines"
+}
+
 @test "parallel_decl_from_wrapped_fields" {
     run_test "tests/parallel_decl_from_wrapped_fields"
 }

@@ -13483,6 +13483,12 @@ func writeParallelAssignmentTempValue(out *strings.Builder, rhs ast.Expr) {
 	if writeOwnedExpressionValue(out, rhs) {
 		return
 	}
+	// best, found = s, true with s a range variable over structs: the
+	// variable is a reference to the element, and the target takes Go's
+	// copy of the value, as best = s does.
+	if ident, ok := unwrapParens(rhs).(*ast.Ident); ok && rangeVarIsUncelled(ident) && writeOwnedRangeValue(out, ident) {
+		return
+	}
 	TranspileExpression(out, rhs)
 }
 

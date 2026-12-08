@@ -1,0 +1,2 @@
+[{1 9 b} {5 20 e}] [1 2] {1 9 changed}
+map[changed:true e:true]
