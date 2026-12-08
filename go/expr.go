@@ -22046,6 +22046,9 @@ func TranspileTypeConversion(out *strings.Builder, call *ast.CallExpr) {
 		return
 	}
 
+	if writeDefinedByteOrRuneSliceFromString(out, call) {
+		return
+	}
 	// Check for []byte(string) and []rune(string) conversions
 	if compLit, ok := call.Fun.(*ast.ArrayType); ok {
 		if compLit.Len == nil { // It's a slice
@@ -24347,6 +24350,62 @@ func writeReflectStructTagConversion(out *strings.Builder, arg ast.Expr) {
 	}
 	WriteWrapperSuffix(out)
 	out.WriteString(" }")
+}
+
+// writeDefinedByteOrRuneSliceFromString writes []Cell(s), with type Cell
+// byte or type Ch rune of this package, as []byte(s) or []rune(s) is: one
+// element for each byte or rune of the string, each in the defined type.
+func writeDefinedByteOrRuneSliceFromString(out *strings.Builder, call *ast.CallExpr) bool {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || len(call.Args) != 1 || !typeInfo.IsTypeConversion(call) {
+		return false
+	}
+	argType, callType := typeInfo.GetType(call.Args[0]), typeInfo.GetType(call)
+	if argType == nil || callType == nil {
+		return false
+	}
+	argBasic, ok := types.Unalias(argType).Underlying().(*types.Basic)
+	if !ok || argBasic.Info()&types.IsString == 0 {
+		return false
+	}
+	slice, ok := types.Unalias(callType).(*types.Slice)
+	if !ok {
+		return false
+	}
+	named, ok := types.Unalias(slice.Elem()).(*types.Named)
+	if !ok || !isNamedIntegerType(named) {
+		return false
+	}
+	if _, external := externalIntegerRustTypeForNamed(named); external {
+		return false
+	}
+	basic, ok := types.Unalias(named.Underlying()).(*types.Basic)
+	if !ok {
+		return false
+	}
+	var wrapped strings.Builder
+	WriteWrapperPrefix(&wrapped)
+	elem := wrapped.String()
+	wrapped.Reset()
+	WriteWrapperSuffix(&wrapped)
+	elemEnd := wrapped.String()
+	name := goTypesNamedTypeToRust(named)
+	switch basic.Kind() {
+	case types.Uint8:
+		WriteWrapperPrefix(out)
+		writeStringConversionSource(out, call.Args[0])
+		out.WriteString(stringBytesMethod(call.Args[0]))
+		out.WriteString(".iter().map(|&__b| " + name + "(" + elem + "__b" + elemEnd + ")).collect::<Vec<_>>()")
+		WriteWrapperSuffix(out)
+		return true
+	case types.Int32:
+		WriteWrapperPrefix(out)
+		writeStringConversionSource(out, call.Args[0])
+		out.WriteString(".chars().map(|__c| " + name + "(" + elem + "__c as i32" + elemEnd + ")).collect::<Vec<_>>()")
+		WriteWrapperSuffix(out)
+		return true
+	}
+	return false
 }
 
 func writeStringConversionSource(out *strings.Builder, arg ast.Expr) {

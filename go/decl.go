@@ -9481,11 +9481,13 @@ func floatConstLiteral(name *ast.Ident, rustType string) (string, bool) {
 	return literal, true
 }
 
-// builtinIntegerConstLiteral gives the value of an integer constant whose
-// expression calls len or cap, as the type checker computed it. The call
-// written in Rust has Rust's type, a usize, where the constant has its
-// own: hash/fnv's marshaledSize32 = len(magic32) + 4 didn't build (#643).
-func builtinIntegerConstLiteral(name *ast.Ident, rustType string, expr ast.Expr) (string, bool) {
+// computedIntegerConstLiteral gives the value of an integer constant, as the
+// type checker computed it, when its expression written in Rust would have
+// another Rust type than the constant's own. A call of len or cap is a
+// usize there: hash/fnv's marshaledSize32 = len(magic32) + 4 didn't build
+// (#643). A rune literal is an i32 there: Wall Cell = '#' with type Cell
+// byte didn't build.
+func computedIntegerConstLiteral(name *ast.Ident, rustType string, expr ast.Expr) (string, bool) {
 	switch rustType {
 	case "i8", "i16", "i32", "i64", "isize", "u8", "u16", "u32", "u64", "usize":
 	default:
@@ -9517,7 +9519,7 @@ func builtinIntegerConstLiteral(name *ast.Ident, rustType string, expr ast.Expr)
 		}
 		return !callsBuiltin
 	})
-	if !callsBuiltin {
+	if !callsBuiltin && (rustType == "i32" || !expressionHasRuneLiteral(expr)) {
 		return "", false
 	}
 	obj, ok := typeInfo.info.Defs[name].(*types.Const)
@@ -9525,6 +9527,18 @@ func builtinIntegerConstLiteral(name *ast.Ident, rustType string, expr ast.Expr)
 		return "", false
 	}
 	return obj.Val().ExactString(), true
+}
+
+// expressionHasRuneLiteral reports whether expr writes a rune literal.
+func expressionHasRuneLiteral(expr ast.Expr) bool {
+	found := false
+	ast.Inspect(expr, func(n ast.Node) bool {
+		if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.CHAR {
+			found = true
+		}
+		return !found
+	})
+	return found
 }
 
 func transpileConstDeclWithCase(out *strings.Builder, genDecl *ast.GenDecl, toUpper bool) {
@@ -9617,7 +9631,7 @@ func transpileConstDeclWithCase(out *strings.Builder, genDecl *ast.GenDecl, toUp
 				// Handle value
 				if isComplexConst {
 					out.WriteString(complexLiteral)
-				} else if literal, ok := builtinIntegerConstLiteral(name, constType, constExpr); ok {
+				} else if literal, ok := computedIntegerConstLiteral(name, constType, constExpr); ok {
 					// "marshaledSize32 = len(magic32) + 4": Rust's len is
 					// a usize; write the value the type checker computed.
 					out.WriteString(literal)

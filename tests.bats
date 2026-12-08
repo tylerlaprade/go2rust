@@ -7544,6 +7544,14 @@ run_xfail_test() {
     run_test "tests/return_string_const"
 }
 
+@test "rune_constants_of_other_types" {
+    run_test "tests/rune_constants_of_other_types"
+}
+
+@test "rune_constants_of_other_types_goroutines" {
+    run_test "tests/rune_constants_of_other_types_goroutines"
+}
+
 @test "rune_escape_literals" {
     run_test "tests/rune_escape_literals"
 }

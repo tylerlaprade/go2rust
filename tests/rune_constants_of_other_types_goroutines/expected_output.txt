@@ -1,0 +1,5 @@
+wall empty gold unknown true 35 $
+3 2 2
+97 98 99 233000 31232 c
+# b 36 main.Cell
+2 3 3
