@@ -1,0 +1,5 @@
+[<nil>] 2
+[<nil>] map[a:<nil>] [<nil> <nil>]
+1 [<nil>] 3
+[<nil> <nil>] true
+2 [<nil> <nil>]

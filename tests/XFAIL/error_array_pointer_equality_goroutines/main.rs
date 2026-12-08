@@ -935,8 +935,8 @@ impl arrayPointerError {
 
 impl Default for arrayPointerError {
     fn default() -> Self {
-        let __go_default_0_0 = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 1, _>(|_| Arc::new(GoCell::new(None))))));
-        let __go_default_1_0 = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 1, _>(|_| std::array::from_fn::<_, 1, _>(|_| Arc::new(GoCell::new(None)))))));
+        let __go_default_0_0 = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 1, _>(|_| Arc::new(GoCell::new(None::<i64>))))));
+        let __go_default_1_0 = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 1, _>(|_| std::array::from_fn::<_, 1, _>(|_| Arc::new(GoCell::new(None::<i64>)))))));
         Self {
             pointers: __go_default_0_0,
             nested: __go_default_1_0,

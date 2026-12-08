@@ -3629,7 +3629,7 @@ fn main() {
     print!("{}\n", (*__go2rust_gosyntax0_23(Arc::new(GoCell::new(Some({ let __arg_holder = r.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() })))).lock().unwrap().as_ref().unwrap()));
     print!("{}\n", (*__go2rust_gosyntax0_43(Arc::new(GoCell::new(Some(Point { x: Arc::new(GoCell::new(Some(3))), y: Arc::new(GoCell::new(Some(4))), ..Default::default() })))).lock().unwrap().as_ref().unwrap()));
     let mut nilPoint: Arc<GoCell<Option<Point>>> = Arc::new(GoCell::new(None));
-    print!("{} {}\n", format!("{}", (*__go2rust_gosyntax0_43(nilPoint.clone()).lock().unwrap().as_ref().unwrap())), format!("{}", (*__go2rust_gosyntax0_44(Arc::new(GoCell::new(Some(vec![Arc::new(GoCell::new(None))])))).lock().unwrap().as_ref().unwrap())));
+    print!("{} {}\n", format!("{}", (*__go2rust_gosyntax0_43(nilPoint.clone()).lock().unwrap().as_ref().unwrap())), format!("{}", (*__go2rust_gosyntax0_44(Arc::new(GoCell::new(Some(vec![Arc::new(GoCell::new(None::<Point>))])))).lock().unwrap().as_ref().unwrap())));
 
     print!("{}|{}|{}\n", format!("{}", (*__go2rust_gosyntax0_45(Arc::new(GoCell::new(Some(Version { major: Arc::new(GoCell::new(Some(1))), minor: Arc::new(GoCell::new(Some(2))), ..Default::default() })))).lock().unwrap().as_ref().unwrap())), format!("{}", (*__go2rust_gosyntax0_46(Arc::new(GoCell::new(Some(vec![Version { major: Arc::new(GoCell::new(Some(2))), minor: Arc::new(GoCell::new(Some(0))), ..Default::default() }])))).lock().unwrap().as_ref().unwrap())), format!("{}", (*__go2rust_gosyntax0_47(Arc::new(GoCell::new(Some(Handle { id: Arc::new(GoCell::new(Some(5))), ..Default::default() })))).lock().unwrap().as_ref().unwrap())));
 

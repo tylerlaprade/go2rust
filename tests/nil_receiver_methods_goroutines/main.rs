@@ -684,7 +684,7 @@ pub fn more() {
     __go_nil_recv_counter_hit(c.clone());
     let mut missing: Arc<GoCell<Option<Counter>>> = Arc::new(GoCell::new(None));
     { let __go_print_arg_1 = __go_nil_recv_counter_hit(c.clone()); let __go_print_arg_2 = __go_nil_recv_counter_hit(missing.clone()); let __go_print_value = println!("{} {} {}", format!("{}", __go_print_arg_1), format!("{}", (*{ let __field = (*c.lock().unwrap().as_ref().unwrap()).hits.clone(); __field }.lock().unwrap().as_ref().unwrap())), format!("{}", __go_print_arg_2)); __go_print_value };
-    let mut cs = Arc::new(GoCell::new(Some(vec![c.clone(), Arc::new(GoCell::new(None)), Arc::new(GoCell::new(Some(Counter { ..Default::default() })))])));
+    let mut cs = Arc::new(GoCell::new(Some(vec![c.clone(), Arc::new(GoCell::new(None::<Counter>)), Arc::new(GoCell::new(Some(Counter { ..Default::default() })))])));
     { let __range_holder = cs.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for x in __range_values.iter() {
         print!("{}{}", format!("{}", __go_nil_recv_counter_hit(x.clone())), format!("{}", " ".to_string()));
     } }

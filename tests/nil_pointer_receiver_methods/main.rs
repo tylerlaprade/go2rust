@@ -1063,7 +1063,7 @@ fn main() {
     { let __iface_handle = Rc::new(RefCell::new(Some(Box::new(ListPtr(l.clone())) as Box<dyn Lener>))); let __iface_value = { let __iface_guard = __iface_handle.borrow(); (*__iface_guard).clone() }; *ln.borrow_mut() = __iface_value; };
     println!("{} {}", format!("{}", __go_nil_recv_list_len(l.clone())), format!("{}", { let __recv = (*ln.borrow().as_ref().unwrap()).clone(); let __result = __recv.len(); __result }));
 
-    let mut ms = Rc::new(RefCell::new(Some([Rc::new(RefCell::new(None)), Rc::new(RefCell::new(None)), Rc::new(RefCell::new(None))])));
+    let mut ms = Rc::new(RefCell::new(Some([Rc::new(RefCell::new(None::<Marker>)), Rc::new(RefCell::new(None::<Marker>)), Rc::new(RefCell::new(None::<Marker>))])));
     { let __range_holder = ms.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().expect("array value"); std::mem::drop(__range_guard); for each in __range_values.iter() {
         print!("{}{}", format!("{}", (*__go_nil_recv_marker_kind(each.clone()).borrow().as_ref().unwrap())), format!("{}", " ".to_string()));
     } }

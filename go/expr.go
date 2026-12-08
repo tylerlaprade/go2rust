@@ -10528,6 +10528,27 @@ func writeNestedCollectionLiteralZero(out *strings.Builder, elemType types.Type)
 	out.WriteString(collectionElementZeroValue(elemType))
 }
 
+// typedNilPointerElement is a nil element of the pointer type elemType that
+// names the type it points to, None::<Addr> in its cell, when the element is
+// that cell: [2]*Addr{} passed straight to fmt.Println is a literal with
+// nothing else to infer the element's type from.
+func typedNilPointerElement(elemType types.Type) (string, bool) {
+	if elemType == nil {
+		return "", false
+	}
+	ptr, ok := types.Unalias(elemType).Underlying().(*types.Pointer)
+	if !ok {
+		return "", false
+	}
+	inner := goTypesTypeToRust(ptr.Elem())
+	if inner == "" || goTypesCollectionElemTypeToRust(elemType) != GetOuterWrapperType()+"<"+GetInnerWrapperType()+"<Option<"+inner+">>>" {
+		return "", false
+	}
+	var none strings.Builder
+	writeTypedWrappedNone(&none, inner)
+	return none.String(), true
+}
+
 // writeNestedCollectionLiteralElement writes an element of a slice or array
 // literal nested in another literal, as {1, "a"} in [][]any{{1, "a"}}: an
 // element of an empty interface type is boxed, as in a []any literal of its
@@ -10870,6 +10891,9 @@ func collectionElementZeroValue(elemType types.Type) string {
 		writeTypedWrappedNone(&none, goTypesTypeToRust(elemType))
 		return none.String()
 	}
+	if nilPointer, ok := typedNilPointerElement(elemType); ok {
+		return nilPointer
+	}
 	return zeroValueForTypesType(elemType)
 }
 
@@ -11017,6 +11041,13 @@ func writeArraySliceLiteralElementValue(out *strings.Builder, expr ast.Expr, ele
 	}
 	if elemType != nil && compositeLiteralElementKeepsHandle(elemType) {
 		if _, ok := types.Unalias(elemType).Underlying().(*types.Pointer); ok {
+			if nilPointer, ok := typedNilPointerElement(elemType); ok && isNilIdentExpr(expr) {
+				// A nil element names its type: []*Addr{nil} passed
+				// straight to fmt.Println is a literal with nothing else
+				// to infer the element's type from.
+				out.WriteString(nilPointer)
+				return true
+			}
 			if writePointerHandleCallArgument(out, expr, elemType) {
 				return true
 			}

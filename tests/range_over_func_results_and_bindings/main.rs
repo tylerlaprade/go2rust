@@ -1174,7 +1174,7 @@ pub fn wanted(r#yield: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<i64>>>, Ar
 
 pub fn first() -> Arc<GoCell<Option<item>>> {
     let mut __rf_done_1: Arc<GoCell<Option<bool>>> = Arc::new(GoCell::new(Some(false)));
-    let mut __rf_result_1_0: Arc<GoCell<Option<[Arc<GoCell<Option<item>>>; 1]>>> = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 1, _>(|_| Arc::new(GoCell::new(None))))));
+    let mut __rf_result_1_0: Arc<GoCell<Option<[Arc<GoCell<Option<item>>>; 1]>>> = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 1, _>(|_| Arc::new(GoCell::new(None::<item>))))));
     let mut __rf_done_1_closure_clone = __rf_done_1.clone(); let __rf_result_1_0_closure_clone = __rf_result_1_0.clone(); items(Arc::new(GoCell::new(Some(Arc::new(move |__rf_param_1_0: Arc<GoCell<Option<item>>>, _: Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<i64>>>>>>>| -> bool {
         let mut __rf_done_1_closure_clone = __rf_done_1_closure_clone.clone();
         let mut p = __rf_param_1_0.clone();

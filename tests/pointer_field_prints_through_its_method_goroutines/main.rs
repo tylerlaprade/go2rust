@@ -1750,7 +1750,7 @@ impl Default for Panel {
     fn default() -> Self {
         let __go_default_0_0 = Arc::new(GoCell::new(None));
         let __go_default_1_0 = Arc::new(GoCell::new(None));
-        let __go_default_2_0 = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 2, _>(|_| Arc::new(GoCell::new(None))))));
+        let __go_default_2_0 = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 2, _>(|_| Arc::new(GoCell::new(None::<Gauge>))))));
         Self {
             by_name: __go_default_0_0,
             list: __go_default_1_0,
@@ -1832,8 +1832,8 @@ fn main() {
     println!("{}", format!("{}", { let __nil_target = (*head.lock().unwrap().as_ref().unwrap()).raw.clone(); let __nil_result = (*__nil_target.lock().unwrap()).is_some(); __nil_result }));
     let mut panel = Arc::new(GoCell::new(Some(Panel {
         by_name: Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<Gauge>>>>::from([("a".to_string(), Arc::new(GoCell::new(Some(Gauge { l: Arc::new(GoCell::new(Some(5))), ..Default::default() }))).clone())])))),
-        list: Arc::new(GoCell::new(Some(vec![Arc::new(GoCell::new(Some(Gauge { l: Arc::new(GoCell::new(Some(6))), ..Default::default() }))), Arc::new(GoCell::new(None))]))),
-        pair: Arc::new(GoCell::new(Some([Arc::new(GoCell::new(Some(Gauge { l: Arc::new(GoCell::new(Some(8))), ..Default::default() }))), Arc::new(GoCell::new(None))]))),
+        list: Arc::new(GoCell::new(Some(vec![Arc::new(GoCell::new(Some(Gauge { l: Arc::new(GoCell::new(Some(6))), ..Default::default() }))), Arc::new(GoCell::new(None::<Gauge>))]))),
+        pair: Arc::new(GoCell::new(Some([Arc::new(GoCell::new(Some(Gauge { l: Arc::new(GoCell::new(Some(8))), ..Default::default() }))), Arc::new(GoCell::new(None::<Gauge>))]))),
         ..Default::default()
     })));
     println!("{}", go_format_plus(false, || format!("{}", { let __v = (*panel.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v })));

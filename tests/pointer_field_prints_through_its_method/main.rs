@@ -1250,7 +1250,7 @@ impl Default for Panel {
     fn default() -> Self {
         let __go_default_0_0 = Rc::new(RefCell::new(None));
         let __go_default_1_0 = Rc::new(RefCell::new(None));
-        let __go_default_2_0 = Rc::new(RefCell::new(Some(std::array::from_fn::<_, 2, _>(|_| Rc::new(RefCell::new(None))))));
+        let __go_default_2_0 = Rc::new(RefCell::new(Some(std::array::from_fn::<_, 2, _>(|_| Rc::new(RefCell::new(None::<Gauge>))))));
         Self {
             by_name: __go_default_0_0,
             list: __go_default_1_0,
@@ -1309,7 +1309,7 @@ fn main() {
     println!("{}", go_format_plus(false, || format!("{}", format_slice(&Rc::new(RefCell::new(Some(vec![Node { name: Rc::new(RefCell::new(Some("n".to_string()))), level: Rc::new(RefCell::new(Some(Gauge { l: Rc::new(RefCell::new(Some(3))), ..Default::default() }))).clone(), ..Default::default() }])))))));
     { let new_val = Rc::new(RefCell::new(Some(plain { x: Rc::new(RefCell::new(Some(1))), ..Default::default() }))).clone(); (*head.borrow_mut().as_mut().unwrap()).raw = new_val; };
     println!("{}", format!("{}", { let __nil_target = (*head.borrow().as_ref().unwrap()).raw.clone(); let __nil_result = (*__nil_target.borrow()).is_some(); __nil_result }));
-    let mut panel = Rc::new(RefCell::new(Some(Panel { by_name: Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<Gauge>>>>::from([("a".to_string(), Rc::new(RefCell::new(Some(Gauge { l: Rc::new(RefCell::new(Some(5))), ..Default::default() }))).clone())])))), list: Rc::new(RefCell::new(Some(vec![Rc::new(RefCell::new(Some(Gauge { l: Rc::new(RefCell::new(Some(6))), ..Default::default() }))), Rc::new(RefCell::new(None))]))), pair: Rc::new(RefCell::new(Some([Rc::new(RefCell::new(Some(Gauge { l: Rc::new(RefCell::new(Some(8))), ..Default::default() }))), Rc::new(RefCell::new(None))]))), ..Default::default() })));
+    let mut panel = Rc::new(RefCell::new(Some(Panel { by_name: Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<Gauge>>>>::from([("a".to_string(), Rc::new(RefCell::new(Some(Gauge { l: Rc::new(RefCell::new(Some(5))), ..Default::default() }))).clone())])))), list: Rc::new(RefCell::new(Some(vec![Rc::new(RefCell::new(Some(Gauge { l: Rc::new(RefCell::new(Some(6))), ..Default::default() }))), Rc::new(RefCell::new(None::<Gauge>))]))), pair: Rc::new(RefCell::new(Some([Rc::new(RefCell::new(Some(Gauge { l: Rc::new(RefCell::new(Some(8))), ..Default::default() }))), Rc::new(RefCell::new(None::<Gauge>))]))), ..Default::default() })));
     println!("{}", go_format_plus(false, || format!("{}", (*panel.borrow().as_ref().unwrap()))));
     print!("{:#}\n", go_format_plus(true, || format!("{:#}", (*panel.borrow().as_ref().unwrap()))));
 }

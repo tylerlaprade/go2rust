@@ -1583,7 +1583,7 @@ fn main() {
     { let __iface_handle = Arc::new(GoCell::new(Some(Box::new(ListPtr(l.clone())) as Box<dyn Lener + Send + Sync>))); let __iface_value = { let __iface_guard = __iface_handle.lock().unwrap(); (*__iface_guard).clone() }; *ln.lock().unwrap() = __iface_value; };
     println!("{} {}", format!("{}", __go_nil_recv_list_len(l.clone())), format!("{}", { let __recv = (*ln.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.len(); __result }));
 
-    let mut ms = Arc::new(GoCell::new(Some([Arc::new(GoCell::new(None)), Arc::new(GoCell::new(None)), Arc::new(GoCell::new(None))])));
+    let mut ms = Arc::new(GoCell::new(Some([Arc::new(GoCell::new(None::<Marker>)), Arc::new(GoCell::new(None::<Marker>)), Arc::new(GoCell::new(None::<Marker>))])));
     { let __range_holder = ms.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().expect("array value"); std::mem::drop(__range_guard); for each in __range_values.iter() {
         print!("{}{}", format!("{}", (*__go_nil_recv_marker_kind(each.clone()).lock().unwrap().as_ref().unwrap())), format!("{}", " ".to_string()));
     } }

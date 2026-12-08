@@ -1854,7 +1854,7 @@ fn main() {
     );
     println!("{}", format!("{}", { let __text = match { let __pointee = (*Arc::new(GoCell::new(Some(List { head: { let __field = (*__cell_head_2.lock().unwrap().as_ref().unwrap()).v.clone(); __field }, ..Default::default() }))).lock().unwrap()).clone(); __pointee } { Some(__value) => __value.__go_pointer_text(), None => "<nil>".to_string() }; __text }));
 
-    let mut arr = Arc::new(GoCell::new(Some([Arc::new(GoCell::new(None)), Arc::new(GoCell::new(None))])));
+    let mut arr = Arc::new(GoCell::new(Some([Arc::new(GoCell::new(None::<LNode>)), Arc::new(GoCell::new(None::<LNode>))])));
     push(
         { let __f_holder = Arc::new(GoCell::new(Some(Arc::new(move |__slot_s19: Arc<GoCell<Option<[Arc<GoCell<Option<LNode>>>; 2]>>>, __slot_i20: Arc<GoCell<Option<i64>>>| -> Arc<GoCell<Option<__ptrSlot_LNode>>> {
         let __slot_i20_closure_clone = __slot_i20.clone(); let __slot_s19_closure_clone = __slot_s19.clone(); return Arc::new(GoCell::new(Some(__ptrSlot_LNode {
@@ -1894,7 +1894,7 @@ fn main() {
         ..Default::default()
     }))).lock().unwrap()).clone(); __pointee } { Some(__value) => __value.__go_pointer_text(), None => "<nil>".to_string() }; __text }), format!("{}", { let __nil_result = (*{ let __seq = { let __seq_holder = arr.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }.lock().unwrap()).is_none(); __nil_result }));
 
-    let mut links = Arc::new(GoCell::new(Some(vec![Arc::new(GoCell::new(None)), Arc::new(GoCell::new(None))])));
+    let mut links = Arc::new(GoCell::new(Some(vec![Arc::new(GoCell::new(None::<LNode>)), Arc::new(GoCell::new(None::<LNode>))])));
     push(
         { let __f_holder = Arc::new(GoCell::new(Some(Arc::new(move |__slot_s25: Arc<GoCell<Option<Vec<Arc<GoCell<Option<LNode>>>>>>>, __slot_i26: Arc<GoCell<Option<i64>>>| -> Arc<GoCell<Option<__ptrSlot_LNode>>> {
         let mut __slot_s25 = Arc::new(GoCell::new((*__slot_s25.lock().unwrap()).clone()));
@@ -1931,7 +1931,7 @@ fn main() {
         })));
     }) as Arc<dyn Fn(Arc<GoCell<Option<Vec<Arc<GoCell<Option<LNode>>>>>>>, Arc<GoCell<Option<i64>>>) -> Arc<GoCell<Option<__ptrSlot_LNode>>> + Send + Sync>))); let __f: Arc<dyn Fn(Arc<GoCell<Option<Vec<Arc<GoCell<Option<LNode>>>>>>>, Arc<GoCell<Option<i64>>>) -> Arc<GoCell<Option<__ptrSlot_LNode>>> + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(links.clone(), Arc::new(GoCell::new(Some(0)))) };
     let mut old = Arc::new(GoCell::new(links.lock().unwrap().clone()));
-    { let __slice_header = GoSliceHeader::go_slice_header(&(Arc::new(GoCell::new(Some(vec![Arc::new(GoCell::new(Some(LNode { v: Arc::new(GoCell::new(Some(2))), ..Default::default() }))), Arc::new(GoCell::new(None))]))))); *links.lock().unwrap() = __slice_header; };
+    { let __slice_header = GoSliceHeader::go_slice_header(&(Arc::new(GoCell::new(Some(vec![Arc::new(GoCell::new(Some(LNode { v: Arc::new(GoCell::new(Some(2))), ..Default::default() }))), Arc::new(GoCell::new(None::<LNode>))]))))); *links.lock().unwrap() = __slice_header; };
     push(Arc::new(GoCell::new(Some({ let __arg_holder = first.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))), Arc::new(GoCell::new(Some(5))));
     println!("{} {}", format!("{}", (*(*{ let __seq = { let __seq_holder = old.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.lock().unwrap().as_ref().unwrap()).v.lock().unwrap().as_ref().unwrap())), format!("{}", (*(*{ let __seq = { let __seq_holder = links.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.lock().unwrap().as_ref().unwrap()).v.lock().unwrap().as_ref().unwrap())));
 

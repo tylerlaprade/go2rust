@@ -2121,7 +2121,7 @@ fn main() {
         { let mut guard = i.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
     println!("{}", format!("{}", { let __v = (*total.lock().unwrap().as_ref().unwrap()).clone(); __v }));
-    let mut ps: Arc<GoCell<Option<[Arc<GoCell<Option<[i64; 3]>>>; 1]>>> = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 1, _>(|_| Arc::new(GoCell::new(None))))));
+    let mut ps: Arc<GoCell<Option<[Arc<GoCell<Option<[i64; 3]>>>; 1]>>> = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 1, _>(|_| Arc::new(GoCell::new(None::<[i64; 3]>))))));
     println!("{}", format!("{}", 3usize));
     let mut n = Arc::new(GoCell::new(Some({ let __array_ptr = counted(Arc::new(GoCell::new(Some([0, 0, 0])))); let __len = (*__array_ptr.lock().unwrap()).as_ref().map(|_| 3usize).unwrap(); __len } as i64)));
     println!("{} {}", format!("{}", { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*calls.lock().unwrap().as_ref().unwrap()).clone(); __v }));

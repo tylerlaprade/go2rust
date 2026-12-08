@@ -1274,7 +1274,7 @@ fn main() {
     }) as Rc<dyn Fn(Rc<RefCell<Option<LNode>>>) -> ()> }))), ..Default::default() }; __arg_value }))), Rc::new(RefCell::new(Some(2))));
     println!("{}", format!("{}", { let __text = match { let __pointee = (*Rc::new(RefCell::new(Some(List { head: { let __field = (*__cell_head_2.borrow().as_ref().unwrap()).v.clone(); __field }, ..Default::default() }))).borrow()).clone(); __pointee } { Some(__value) => __value.__go_pointer_text(), None => "<nil>".to_string() }; __text }));
 
-    let mut arr = Rc::new(RefCell::new(Some([Rc::new(RefCell::new(None)), Rc::new(RefCell::new(None))])));
+    let mut arr = Rc::new(RefCell::new(Some([Rc::new(RefCell::new(None::<LNode>)), Rc::new(RefCell::new(None::<LNode>))])));
     push({ let __f_holder = Rc::new(RefCell::new(Some(Rc::new(move |__slot_s19: Rc<RefCell<Option<[Rc<RefCell<Option<LNode>>>; 2]>>>, __slot_i20: Rc<RefCell<Option<i64>>>| -> Rc<RefCell<Option<__ptrSlot_LNode>>> {
         let __slot_i20_closure_clone = __slot_i20.clone(); let __slot_s19_closure_clone = __slot_s19.clone(); return Rc::new(RefCell::new(Some(__ptrSlot_LNode { get: Rc::new(RefCell::new(Some({ let __slot_i20_closure_clone_closure_clone = __slot_i20_closure_clone.clone(); let __slot_s19_closure_clone_closure_clone = __slot_s19_closure_clone.clone(); Rc::new(move || -> Rc<RefCell<Option<LNode>>> {
         (*__slot_s19_closure_clone_closure_clone.borrow().as_ref().unwrap())[((*__slot_i20_closure_clone_closure_clone.borrow().as_ref().unwrap())) as usize].clone()
@@ -1291,7 +1291,7 @@ fn main() {
     }) as Rc<dyn Fn(Rc<RefCell<Option<[Rc<RefCell<Option<LNode>>>; 2]>>>, Rc<RefCell<Option<i64>>>) -> Rc<RefCell<Option<__ptrSlot_LNode>>>>))); let __f: Rc<dyn Fn(Rc<RefCell<Option<[Rc<RefCell<Option<LNode>>>; 2]>>>, Rc<RefCell<Option<i64>>>) -> Rc<RefCell<Option<__ptrSlot_LNode>>>> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)(arr.clone(), Rc::new(RefCell::new(Some(0)))) }, Rc::new(RefCell::new(Some(8))));
     println!("{} {}", format!("{}", { let __text = match { let __pointee = (*Rc::new(RefCell::new(Some(List { head: (*arr.borrow().as_ref().unwrap())[(0) as usize].clone().clone(), ..Default::default() }))).borrow()).clone(); __pointee } { Some(__value) => __value.__go_pointer_text(), None => "<nil>".to_string() }; __text }), format!("{}", { let __nil_result = (*(*arr.borrow().as_ref().unwrap())[(1) as usize].clone().borrow()).is_none(); __nil_result }));
 
-    let mut links = Rc::new(RefCell::new(Some(vec![Rc::new(RefCell::new(None)), Rc::new(RefCell::new(None))])));
+    let mut links = Rc::new(RefCell::new(Some(vec![Rc::new(RefCell::new(None::<LNode>)), Rc::new(RefCell::new(None::<LNode>))])));
     push({ let __f_holder = Rc::new(RefCell::new(Some(Rc::new(move |__slot_s25: Rc<RefCell<Option<Vec<Rc<RefCell<Option<LNode>>>>>>>, __slot_i26: Rc<RefCell<Option<i64>>>| -> Rc<RefCell<Option<__ptrSlot_LNode>>> {
         let mut __slot_s25 = Rc::new(RefCell::new((*__slot_s25.borrow()).clone()));
         let __slot_i26_closure_clone = __slot_i26.clone(); let __slot_s25_closure_clone = __slot_s25.clone(); return Rc::new(RefCell::new(Some(__ptrSlot_LNode { get: Rc::new(RefCell::new(Some({ let __slot_i26_closure_clone_closure_clone = __slot_i26_closure_clone.clone(); let __slot_s25_closure_clone_closure_clone = __slot_s25_closure_clone.clone(); Rc::new(move || -> Rc<RefCell<Option<LNode>>> {
@@ -1311,7 +1311,7 @@ fn main() {
     }) as Rc<dyn Fn(Rc<RefCell<Option<LNode>>>) -> ()> }))), ..Default::default() })));
     }) as Rc<dyn Fn(Rc<RefCell<Option<Vec<Rc<RefCell<Option<LNode>>>>>>>, Rc<RefCell<Option<i64>>>) -> Rc<RefCell<Option<__ptrSlot_LNode>>>>))); let __f: Rc<dyn Fn(Rc<RefCell<Option<Vec<Rc<RefCell<Option<LNode>>>>>>>, Rc<RefCell<Option<i64>>>) -> Rc<RefCell<Option<__ptrSlot_LNode>>>> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)(links.clone(), Rc::new(RefCell::new(Some(0)))) };
     let mut old = Rc::new(RefCell::new(links.borrow().clone()));
-    { let __slice_header = GoSliceHeader::go_slice_header(&(Rc::new(RefCell::new(Some(vec![Rc::new(RefCell::new(Some(LNode { v: Rc::new(RefCell::new(Some(2))), ..Default::default() }))), Rc::new(RefCell::new(None))]))))); *links.borrow_mut() = __slice_header; };
+    { let __slice_header = GoSliceHeader::go_slice_header(&(Rc::new(RefCell::new(Some(vec![Rc::new(RefCell::new(Some(LNode { v: Rc::new(RefCell::new(Some(2))), ..Default::default() }))), Rc::new(RefCell::new(None::<LNode>))]))))); *links.borrow_mut() = __slice_header; };
     push(Rc::new(RefCell::new(Some({ let __arg_holder = first.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))), Rc::new(RefCell::new(Some(5))));
     println!("{} {}", format!("{}", (*(*(*old.borrow().as_ref().unwrap())[(0) as usize].clone().borrow().as_ref().unwrap()).v.borrow().as_ref().unwrap())), format!("{}", (*(*(*links.borrow().as_ref().unwrap())[(0) as usize].clone().borrow().as_ref().unwrap()).v.borrow().as_ref().unwrap())));
 

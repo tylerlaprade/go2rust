@@ -2256,7 +2256,7 @@ pub struct ItemPair(pub Rc<RefCell<Option<[Rc<RefCell<Option<Item>>>; 2]>>>);
 
 impl Default for ItemPair {
     fn default() -> Self {
-        ItemPair(Rc::new(RefCell::new(Some(std::array::from_fn(|_| Rc::new(RefCell::new(None)))))))
+        ItemPair(Rc::new(RefCell::new(Some(std::array::from_fn(|_| Rc::new(RefCell::new(None::<Item>)))))))
     }
 }
 
@@ -2618,8 +2618,8 @@ fn main() {
     println!("{} {}", go_format_plus(false, || format!("{}", (*h.borrow().as_ref().unwrap()))), go_format_plus(false, || format!("{}", (*h.borrow().as_ref().unwrap()))));
     println!("{}", go_format_plus(false, || format!("{}", { let __text = match { let __pointee = (*h.clone().borrow()).clone(); __pointee } { Some(__value) => __value.__go_pointer_text(), None => "<nil>".to_string() }; __text })));
     println!("{}", go_format_plus(false, || format!("{}", (*h.borrow().as_ref().unwrap()))));
-    let mut list: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new(Items(Rc::new(RefCell::new(Some(vec![it.clone(), Rc::new(RefCell::new(None))])))).clone()) as Box<dyn Any>)));
-    let mut two: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new(ItemPair(Rc::new(RefCell::new(Some([it.clone(), Rc::new(RefCell::new(None))])))).clone()) as Box<dyn Any>)));
+    let mut list: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new(Items(Rc::new(RefCell::new(Some(vec![it.clone(), Rc::new(RefCell::new(None::<Item>))])))).clone()) as Box<dyn Any>)));
+    let mut two: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new(ItemPair(Rc::new(RefCell::new(Some([it.clone(), Rc::new(RefCell::new(None::<Item>))])))).clone()) as Box<dyn Any>)));
     println!("{} {}", go_format_plus(false, || format!("{}", match list.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() })), go_format_plus(false, || format!("{}", match two.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() })));
     print!("{} {}\n", go_format_plus(false, || match list.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), go_format_plus(false, || match two.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }));
 }

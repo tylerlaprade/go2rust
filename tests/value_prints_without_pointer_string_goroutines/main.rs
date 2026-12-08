@@ -2870,7 +2870,7 @@ pub struct ItemPair(pub Arc<GoCell<Option<[Arc<GoCell<Option<Item>>>; 2]>>>);
 
 impl Default for ItemPair {
     fn default() -> Self {
-        ItemPair(Arc::new(GoCell::new(Some(std::array::from_fn(|_| Arc::new(GoCell::new(None)))))))
+        ItemPair(Arc::new(GoCell::new(Some(std::array::from_fn(|_| Arc::new(GoCell::new(None::<Item>)))))))
     }
 }
 
@@ -3250,8 +3250,8 @@ fn main() {
     println!("{} {}", go_format_plus(false, || format!("{}", { let __v = (*h.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v })), go_format_plus(false, || format!("{}", { let __v = (*h.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v })));
     println!("{}", go_format_plus(false, || format!("{}", { let __text = match { let __pointee = (*h.clone().lock().unwrap()).clone(); __pointee } { Some(__value) => __value.__go_pointer_text(), None => "<nil>".to_string() }; __text })));
     println!("{}", go_format_plus(false, || format!("{}", { let __v = (*h.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v })));
-    let mut list: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(GoCell::new(Some(Box::new(Items(Arc::new(GoCell::new(Some(vec![it.clone(), Arc::new(GoCell::new(None))])))).clone()) as Box<dyn Any + Send + Sync>)));
-    let mut two: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(GoCell::new(Some(Box::new(ItemPair(Arc::new(GoCell::new(Some([it.clone(), Arc::new(GoCell::new(None))])))).clone()) as Box<dyn Any + Send + Sync>)));
+    let mut list: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(GoCell::new(Some(Box::new(Items(Arc::new(GoCell::new(Some(vec![it.clone(), Arc::new(GoCell::new(None::<Item>))])))).clone()) as Box<dyn Any + Send + Sync>)));
+    let mut two: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>> = Arc::new(GoCell::new(Some(Box::new(ItemPair(Arc::new(GoCell::new(Some([it.clone(), Arc::new(GoCell::new(None::<Item>))])))).clone()) as Box<dyn Any + Send + Sync>)));
     println!("{} {}", go_format_plus(false, || format!("{}", { let __text = match list.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text })), go_format_plus(false, || format!("{}", { let __text = match two.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text })));
     print!("{} {}\n", format!("{}", go_format_plus(false, || { let __text = match list.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text })), format!("{}", go_format_plus(false, || { let __text = match two.lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text })));
 }

@@ -5500,6 +5500,14 @@ run_xfail_test() {
     run_test "tests/nil_passed_for_defined_collections"
 }
 
+@test "nil_pointer_elements_of_literals" {
+    run_test "tests/nil_pointer_elements_of_literals"
+}
+
+@test "nil_pointer_elements_of_literals_goroutines" {
+    run_test "tests/nil_pointer_elements_of_literals_goroutines"
+}
+
 @test "nil_pointer_fields_print_through_string" {
     run_test "tests/nil_pointer_fields_print_through_string"
 }

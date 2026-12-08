@@ -758,8 +758,8 @@ impl arrayPointerError {
 
 impl Default for arrayPointerError {
     fn default() -> Self {
-        let __go_default_0_0 = Rc::new(RefCell::new(Some(std::array::from_fn::<_, 1, _>(|_| Rc::new(RefCell::new(None))))));
-        let __go_default_1_0 = Rc::new(RefCell::new(Some(std::array::from_fn::<_, 1, _>(|_| std::array::from_fn::<_, 1, _>(|_| Rc::new(RefCell::new(None)))))));
+        let __go_default_0_0 = Rc::new(RefCell::new(Some(std::array::from_fn::<_, 1, _>(|_| Rc::new(RefCell::new(None::<i64>))))));
+        let __go_default_1_0 = Rc::new(RefCell::new(Some(std::array::from_fn::<_, 1, _>(|_| std::array::from_fn::<_, 1, _>(|_| Rc::new(RefCell::new(None::<i64>)))))));
         Self {
             pointers: __go_default_0_0,
             nested: __go_default_1_0,

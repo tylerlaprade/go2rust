@@ -1530,7 +1530,7 @@ fn main() {
         { let mut guard = i.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
     println!("{}", format!("{}", { let __v = (*total.borrow().as_ref().unwrap()).clone(); __v }));
-    let mut ps: Rc<RefCell<Option<[Rc<RefCell<Option<[i64; 3]>>>; 1]>>> = Rc::new(RefCell::new(Some(std::array::from_fn::<_, 1, _>(|_| Rc::new(RefCell::new(None))))));
+    let mut ps: Rc<RefCell<Option<[Rc<RefCell<Option<[i64; 3]>>>; 1]>>> = Rc::new(RefCell::new(Some(std::array::from_fn::<_, 1, _>(|_| Rc::new(RefCell::new(None::<[i64; 3]>))))));
     println!("{}", format!("{}", 3usize));
     let mut n = Rc::new(RefCell::new(Some({ let __array_ptr = counted(Rc::new(RefCell::new(Some([0, 0, 0])))); let __len = (*__array_ptr.borrow()).as_ref().map(|_| 3usize).unwrap(); __len } as i64)));
     println!("{} {}", format!("{}", { let __v = (*n.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*calls.borrow().as_ref().unwrap()).clone(); __v }));
