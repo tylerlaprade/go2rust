@@ -1528,6 +1528,14 @@ run_xfail_test() {
     run_test "tests/channel_error_values"
 }
 
+@test "channel_fields_assigned_from_channel_fields" {
+    run_test "tests/channel_fields_assigned_from_channel_fields"
+}
+
+@test "channel_fields_assigned_from_channel_fields_goroutines" {
+    run_test "tests/channel_fields_assigned_from_channel_fields_goroutines"
+}
+
 @test "channel_from_call_in_package_global" {
     run_test "tests/channel_from_call_in_package_global"
 }

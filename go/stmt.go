@@ -23109,10 +23109,22 @@ func writeChannelAssignmentValue(out *strings.Builder, rhs ast.Expr) {
 		writeChannelExpression(out, rhs)
 		return
 	}
+	// A struct's channel field, p.in, is the channel itself, not a cell:
+	// p.out = p.in copies it as a channel expression reads it.
+	if sel, ok := unwrapParens(rhs).(*ast.SelectorExpr); ok && channelAssignmentRHSNeedsClone(sel) && !selectorBaseIsPackage(sel) {
+		writeChannelExpression(out, rhs)
+		out.WriteString(".clone()")
+		return
+	}
 	TranspileExpression(out, rhs)
 	if channelAssignmentRHSNeedsClone(rhs) {
 		out.WriteString(".clone()")
 	}
+}
+
+func selectorBaseIsPackage(sel *ast.SelectorExpr) bool {
+	ident, ok := unwrapParens(sel.X).(*ast.Ident)
+	return ok && isPackageSelectorBaseIdent(ident)
 }
 
 func channelAssignmentRHSNeedsClone(rhs ast.Expr) bool {

@@ -1,0 +1,11 @@
+[package]
+name = "channel_fields_assigned_from_channel_fields"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "channel_fields_assigned_from_channel_fields"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
