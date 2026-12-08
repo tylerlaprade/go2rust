@@ -1,0 +1,7 @@
+job 1
+sentinel
+<nil> bad
+true
+true
+0
+<nil>

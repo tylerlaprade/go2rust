@@ -5568,6 +5568,14 @@ run_xfail_test() {
     run_test "tests/nil_pointer_receiver_methods_goroutines"
 }
 
+@test "nil_pointers_sent_on_channels" {
+    run_test "tests/nil_pointers_sent_on_channels"
+}
+
+@test "nil_pointers_sent_on_channels_goroutines" {
+    run_test "tests/nil_pointers_sent_on_channels_goroutines"
+}
+
 @test "nil_receiver_handed_to_nil_aware_methods" {
     run_test "tests/nil_receiver_handed_to_nil_aware_methods"
 }

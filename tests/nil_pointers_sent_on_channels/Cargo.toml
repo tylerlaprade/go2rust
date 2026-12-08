@@ -1,0 +1,11 @@
+[package]
+name = "nil_pointers_sent_on_channels"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "nil_pointers_sent_on_channels"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

@@ -12684,13 +12684,38 @@ func prepareSelectOperands(out *strings.Builder, clauses []*ast.CommClause) []se
 			name = freshParallelAssignmentTempName(fmt.Sprintf("__go_select_value_%d", i))
 			operands[i].value = name
 			fmt.Fprintf(out, "let mut %s = Some(", name)
-			if !writeInterfaceChannelSendValue(out, channel, value) && !writeFuncChannelSendValue(out, channel, value) && !writeMapHandleChannelSendValue(out, channel, value) {
+			if !writeNilChannelSendValue(out, channel, value) && !writeInterfaceChannelSendValue(out, channel, value) && !writeFuncChannelSendValue(out, channel, value) && !writeMapHandleChannelSendValue(out, channel, value) {
 				transpileChannelValue(out, value)
 			}
 			out.WriteString(");\n    ")
 		}
 	}
 	return operands
+}
+
+// writeNilChannelSendValue writes nil sent on ch, by a send statement or a
+// select case, as the channel holds its elements.
+func writeNilChannelSendValue(out *strings.Builder, ch ast.Expr, value ast.Expr) bool {
+	ident, ok := unwrapParens(value).(*ast.Ident)
+	if !ok || ident.Name != "nil" {
+		return false
+	}
+	switch {
+	case channelOfBareCollections(ch):
+		// The channel holds its slices and maps bare, and a bare one
+		// cannot be nil: an empty one is sent.
+		out.WriteString("Default::default()")
+	case channelElemIsGoError(ch):
+		// A channel holds its errors bare: nil is the error None.
+		out.WriteString("None")
+	case channelElemIsPointerHandle(ch):
+		// A channel of pointers holds their handles: nil is a nil
+		// pointer's, as a jobs <- nil sentinel sends.
+		WriteWrappedNone(out)
+	default:
+		return false
+	}
+	return true
 }
 
 func freshParallelAssignmentTempName(base string) string {
@@ -16299,13 +16324,8 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 		out.WriteString("; let __send_value = ")
 		// Unwrap the value if it's wrapped
 		typeInfo := GetTypeInfo()
-		if ident, ok := s.Value.(*ast.Ident); ok && ident.Name == "nil" && channelOfBareCollections(s.Chan) {
-			// The channel holds its slices and maps bare, and a bare one
-			// cannot be nil: an empty one is sent.
-			out.WriteString("Default::default()")
-		} else if ident, ok := s.Value.(*ast.Ident); ok && ident.Name == "nil" && channelElemIsGoError(s.Chan) {
-			// A channel holds its errors bare: nil is the error None.
-			out.WriteString("None")
+		if writeNilChannelSendValue(out, s.Chan, s.Value) {
+			// nil, as the channel holds its elements.
 		} else if channelElemIsGoError(s.Chan) && typeInfo != nil && isConcreteGoErrorValue(typeInfo.GetType(s.Value)) && writeGoErrorOptionValue(out, s.Value) {
 			// A value of a type with an Error method, &CodeError{} say, is
 			// sent as the error it converts to.
