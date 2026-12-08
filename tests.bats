@@ -8388,6 +8388,14 @@ run_xfail_test() {
     run_test "tests/strings_trim_space_slice_expr"
 }
 
+@test "struct_aliases_identical_to_spelled_out_structs" {
+    run_test "tests/struct_aliases_identical_to_spelled_out_structs"
+}
+
+@test "struct_aliases_identical_to_spelled_out_structs_goroutines" {
+    run_test "tests/struct_aliases_identical_to_spelled_out_structs_goroutines"
+}
+
 @test "struct_aliases_passed_compared_and_copied" {
     run_test "tests/struct_aliases_passed_compared_and_copied"
 }

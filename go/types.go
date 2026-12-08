@@ -863,6 +863,15 @@ func generateAnonymousStructType(structType *ast.StructType) string {
 	// Check if we've already generated a type for this struct signature
 	sig := getStructSignature(structType)
 	goType := anonymousStructFieldType(structType)
+	// An unnamed struct type that a package-level alias names, type pos =
+	// struct{ x, y int }, is the alias's struct wherever it is spelled out,
+	// as a parameter's struct{ x, y int } is: an alias is the type itself
+	// (#332).
+	if st, ok := types.Unalias(goType).(*types.Struct); ok && goType != nil {
+		if aliasName := packageStructAliasName(st); aliasName != "" {
+			return aliasName
+		}
+	}
 	if typeName := anonymousStructNameForGoType(goType); typeName != "" {
 		anonymousStructTypeMap[sig] = typeName
 	}
@@ -2066,11 +2075,13 @@ func goTypesTypeToRust(t types.Type) string {
 		if named, ok := types.Unalias(t).(*types.Named); ok {
 			return goTypesNamedTypeToRust(named)
 		}
-		if anonName := lookupAnonymousStructName(ut); anonName != "" {
-			return anonName
-		}
+		// The package's alias of the struct type names it before any
+		// anonymous struct of the same type does (#332).
 		if aliasName := packageStructAliasName(ut); aliasName != "" {
 			return aliasName
+		}
+		if anonName := lookupAnonymousStructName(ut); anonName != "" {
+			return anonName
 		}
 		if rustName, ok := importedStructAliasRustName(t, ut); ok {
 			return rustName
