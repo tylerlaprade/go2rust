@@ -6173,6 +6173,12 @@ func writeLocalInterfaceWrappedConstructionInnerValue(out *strings.Builder, arg 
 				out.WriteString(").clone()")
 				return
 			}
+			if varType != "ref_value" && !strings.HasPrefix(varType, "&") {
+				// The loop owns the value, as .iter().cloned() gives it.
+				out.WriteString(varName)
+				out.WriteString(".clone()")
+				return
+			}
 			out.WriteString("(*")
 			out.WriteString(varName)
 			out.WriteString(").clone()")
