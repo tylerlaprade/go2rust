@@ -6800,6 +6800,14 @@ run_xfail_test() {
     run_test "tests/printf_go_syntax_verb_goroutines"
 }
 
+@test "printf_literal_format_arg_counts" {
+    run_test "tests/printf_literal_format_arg_counts"
+}
+
+@test "printf_literal_format_arg_counts_goroutines" {
+    run_test "tests/printf_literal_format_arg_counts_goroutines"
+}
+
 @test "printf_local_interface_values" {
     run_test "tests/printf_local_interface_values"
 }

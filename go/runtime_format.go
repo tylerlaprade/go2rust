@@ -64,7 +64,24 @@ func expandedFormat(call *ast.CallExpr, formatIndex int) (string, bool) {
 	if !methodFormattedArgsTakeNoWidth(format, call.Args[formatIndex+1:]) {
 		return "", false
 	}
+	if !formatArgsMatchVerbs(format, call.Args[formatIndex+1:]) {
+		return "", false
+	}
 	return format, true
+}
+
+// formatArgsMatchVerbs reports whether the format has a verb for each
+// argument and an argument for each verb. fmt writes %!d(MISSING) for a
+// verb with no argument and %!(EXTRA int=3) for an argument with no verb,
+// as go_sprintf does; the Rust format does not build either way. A format
+// whose verbs are not read here, as one with %[2]d or %*d, is left as it is.
+func formatArgsMatchVerbs(quoted string, args []ast.Expr) bool {
+	format, err := strconv.Unquote(quoted)
+	if err != nil {
+		return true
+	}
+	specs, ok := formatVerbFlagsInOrder(format)
+	return !ok || len(specs) == len(args)
 }
 
 // methodFormattedArgsTakeNoWidth reports whether every argument that fmt

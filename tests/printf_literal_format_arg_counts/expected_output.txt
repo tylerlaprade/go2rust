@@ -1,0 +1,9 @@
+1 %!s(MISSING)
+1
+%!(EXTRA int=2)a|"b"|ff
+%!(EXTRA main.Level=high, float64=2.5)none
+%!(EXTRA bool=true)one and %!s(MISSING) /   3.1%!(EXTRA string=x)
+code 404: %!s(MISSING)
+k=%!v(MISSING) k=v %!(EXTRA main.Level=low)
+false %!t(MISSING)
+50%%!(EXTRA int=60)
