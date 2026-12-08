@@ -1,0 +1,11 @@
+[package]
+name = "range_array_values_written"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "range_array_values_written"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

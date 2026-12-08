@@ -6908,6 +6908,14 @@ run_xfail_test() {
     run_test "tests/range_any_slice_materialize"
 }
 
+@test "range_array_values_written" {
+    run_test "tests/range_array_values_written"
+}
+
+@test "range_array_values_written_goroutines" {
+    run_test "tests/range_array_values_written_goroutines"
+}
+
 @test "range_bound_borrow_released" {
     run_test "tests/range_bound_borrow_released"
 }

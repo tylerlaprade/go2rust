@@ -1034,8 +1034,9 @@ fn main() {
     { let __range_holder = { let __named_array = (*b.borrow().as_ref().unwrap()).0.clone(); __named_array }; let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().map(|__v| __v.iter().map(|__e| __e.__go_value_clone()).collect::<Vec<_>>()).unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, row) in __range_values.iter().enumerate() {
         let i = __range_index as i64;
         let row = &row.__go_value_clone();
-        println!("{} {} {}", format!("{}", i), format!("{}", row), format!("{}", { let __seq_holder = { let __named_array = row; __named_array.0.clone() }; let __seq_index = (0) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }));
-        { let __idx = (0) as usize; let __rhs = 99; (*{ let __named_array = row; __named_array.0.clone() }.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
+        let mut row = Rc::new(RefCell::new(Some((*row).clone())));
+        println!("{} {} {}", format!("{}", i), format!("{}", (*row.borrow().as_ref().unwrap())), format!("{}", { let __seq_holder = { let __named_array = (*row.borrow().as_ref().unwrap()).0.clone(); __named_array }; let __seq_index = (0) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }));
+        { let __idx = (0) as usize; let __rhs = 99; (*{ let __named_array = (*row.borrow().as_ref().unwrap()).0.clone(); __named_array }.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     } }
     println!("{} {}", format!("{}", { let __seq_holder = { let __named_array = { let __seq_holder = { let __named_array = (*b.borrow().as_ref().unwrap()).0.clone(); __named_array }; let __seq_index = (0) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }; __named_array.0.clone() }; let __seq_index = (0) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }), format!("{}", { let __seq_holder = { let __named_array = { let __seq_holder = { let __named_array = (*b.borrow().as_ref().unwrap()).0.clone(); __named_array }; let __seq_index = (1) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }; __named_array.0.clone() }; let __seq_index = (0) as usize; let __seq_guard = __seq_holder.borrow(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }));
     print!("{} {}\n", (*b.borrow().as_ref().unwrap()), (*b.borrow().as_ref().unwrap()));
@@ -1046,8 +1047,9 @@ fn main() {
     let mut rows = Rc::new(RefCell::new(Some(vec![Row(Rc::new(RefCell::new(Some([1i64, 1i64, 1i64])))), Row(Rc::new(RefCell::new(Some([2i64, 2i64, 2i64]))))])));
     { let __range_holder = rows.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for r in __range_values.iter() {
         let r = &r.__go_value_clone();
-        { let __idx = (0) as usize; let __rhs = 9; (*{ let __named_array = r; __named_array.0.clone() }.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
-        print!("{}{}", format!("{}", r), format!("{}", " ".to_string()));
+        let mut r = Rc::new(RefCell::new(Some((*r).clone())));
+        { let __idx = (0) as usize; let __rhs = 9; (*{ let __named_array = (*r.borrow().as_ref().unwrap()).0.clone(); __named_array }.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
+        print!("{}{}", format!("{}", (*r.borrow().as_ref().unwrap())), format!("{}", " ".to_string()));
     } }
     println!("{}", format!("{}", format_slice(&rows)));
     type Holder = AnonymousStruct1;

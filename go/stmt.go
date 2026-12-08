@@ -10168,6 +10168,91 @@ func writeRangeValuesMaterialization(out *strings.Builder, rangeExpr ast.Expr, m
 	out.WriteString("; let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); ")
 }
 
+// writeRangeArrayValueCell gives the loop variable of a range over arrays
+// a cell of its own holding its copy of the element, when the body writes
+// one of the array's elements: "for _, row := range grid { row[0] = 1 }"
+// changes the copy, which the loop binds bare. The variable is then an
+// ordinary array variable for the body's writes and reads.
+func writeRangeArrayValueCell(out *strings.Builder, value ast.Expr, body *ast.BlockStmt) {
+	ident, ok := value.(*ast.Ident)
+	if !ok || ident.Name == "_" || body == nil {
+		return
+	}
+	varType, isRange := rangeLoopVars[ident.Name]
+	if !isRange || isWrappedRangeVarType(varType) {
+		return
+	}
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil {
+		return
+	}
+	obj := typeInfo.info.Defs[ident]
+	if obj == nil {
+		return
+	}
+	if _, isArray := types.Unalias(obj.Type()).Underlying().(*types.Array); !isArray {
+		return
+	}
+	if !blockWritesArrayElementOf(typeInfo, body, obj) {
+		return
+	}
+	var owned strings.Builder
+	if !writeOwnedRangeValue(&owned, ident) {
+		return
+	}
+	name := RustLocalIdent(ident.Name)
+	out.WriteString("        let mut ")
+	out.WriteString(name)
+	out.WriteString(" = ")
+	WriteWrapperPrefix(out)
+	out.WriteString(owned.String())
+	WriteWrapperSuffix(out)
+	out.WriteString(";\n")
+	delete(rangeLoopVars, ident.Name)
+	if vt := GetVarTable(); vt != nil {
+		vt.Register(ident.Name, &VarInfo{
+			WrapLevel: WrapFull,
+			RustType:  goTypesTypeToRust(obj.Type()),
+			Source:    SourceLocal,
+			GoType:    obj.Type(),
+		})
+	}
+}
+
+// blockWritesArrayElementOf reports whether body assigns, or increments,
+// an element of the array variable obj: obj[i] = v, obj[i] += v, obj[i]++.
+func blockWritesArrayElementOf(typeInfo *TypeInfo, body *ast.BlockStmt, obj types.Object) bool {
+	writesElement := func(lhs ast.Expr) bool {
+		for {
+			index, ok := unwrapParens(lhs).(*ast.IndexExpr)
+			if !ok {
+				return false
+			}
+			if ident, ok := unwrapParens(index.X).(*ast.Ident); ok {
+				return typeInfo.info.Uses[ident] == obj
+			}
+			lhs = index.X
+		}
+	}
+	found := false
+	ast.Inspect(body, func(n ast.Node) bool {
+		switch st := n.(type) {
+		case *ast.AssignStmt:
+			for _, lhs := range st.Lhs {
+				if writesElement(lhs) {
+					found = true
+				}
+			}
+		case *ast.IncDecStmt:
+			if writesElement(st.X) {
+				found = true
+			}
+		}
+		return !found
+	})
+	return found
+}
+
 // writeRangeValueIterationCopy makes the loop variable of a range over
 // structs Go's copy of its element, at the start of the iteration. It is for
 // the loops that bind the variable to a reference to the element; without
@@ -21128,6 +21213,9 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 		out.WriteString(rangePrelude)
 		if rangeValueBoundByReference {
 			writeRangeValueIterationCopy(out, s.X, s.Value, s.Body)
+		}
+		if !isMap {
+			writeRangeArrayValueCell(out, s.Value, s.Body)
 		}
 		if isMap && valueBindingTemp == "" && !writeMapRangeChannelValue(out, mapValueGoType, s.Value, s.Body) {
 			writeMapRangeValueIterationCopy(out, mapValueGoType, s.Value)
