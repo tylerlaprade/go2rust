@@ -5768,116 +5768,10 @@ func TranspileFunction(out *strings.Builder, fn *ast.FuncDecl, fileSet *token.Fi
 	}
 	writeGoSliceParamHeaderCopies(out, fn, "    ")
 
-	// Declare named return values as mutable variables
-	hasNamedReturns := false
-	if fn.Type.Results != nil {
-		for _, result := range fn.Type.Results.List {
-			if len(result.Names) > 0 {
-				hasNamedReturns = true
-				for _, name := range result.Names {
-					if name.Name == "_" {
-						out.WriteString("    let ")
-					} else {
-						out.WriteString("    let mut ")
-					}
-					out.WriteString(RustLocalIdent(name.Name))
-					out.WriteString(": ")
-					if info, ok := arrayElemPtrCandidateForDecl(name); ok {
-						out.WriteString(arrayElemPtrOptionRustType(info))
-						out.WriteString(" = None;\n")
-						continue
-					}
-					if info, ok := goPtrCandidateForDecl(name); ok {
-						elemRustType := goPtrResultElemRustType(info)
-						registerGoPtrVar(name.Name, elemRustType, nil)
-						out.WriteString("GoPtr<")
-						out.WriteString(elemRustType)
-						out.WriteString("> = GoPtr::nil();\n")
-						continue
-					}
-					out.WriteString(GoTypeToRust(result.Type))
-					// Initialize with wrapped default values
-					out.WriteString(" = ")
-
-					// Special handling for error type
-					if t, ok := result.Type.(*ast.Ident); ok && t.Name == "error" {
-						// error type is wrapped as Rc<RefCell<Option<Box<dyn Error>>>>
-						// We need to write the wrapper manually without the Some()
-						if NeedsConcurrentWrapper() {
-							TrackImport("Arc")
-							TrackImport("Mutex")
-							out.WriteString("Arc::new(GoCell::new(None))")
-						} else {
-							TrackImport("Rc")
-							TrackImport("RefCell")
-							out.WriteString("Rc::new(RefCell::new(None))")
-						}
-						out.WriteString(";\n")
-						continue
-					}
-
-					if _, ok := functionSignatureFromTypeExpr(result.Type); ok {
-						WriteWrappedNone(out)
-						out.WriteString(";\n")
-						continue
-					}
-
-					if isEmptyInterfaceExpr(result.Type) {
-						WriteWrappedNone(out)
-						out.WriteString(";\n")
-						continue
-					}
-
-					if _, ok := transpiledNamedInterfaceTypeNameFromExpr(result.Type); ok {
-						WriteWrappedNone(out)
-						out.WriteString(";\n")
-						continue
-					}
-
-					if writeDirectTypeParamWrappedZeroValue(out, result.Type, "named return zero value") {
-						out.WriteString(";\n")
-						continue
-					}
-
-					if writeNamedReturnNilZeroValueFromTypeInfo(out, result.Type) {
-						out.WriteString(";\n")
-						continue
-					}
-
-					// For all other types
-					WriteWrapperPrefix(out)
-					switch t := result.Type.(type) {
-					case *ast.Ident:
-						switch t.Name {
-						case "string":
-							out.WriteString("String::new()")
-						case "int", "int64", "int32", "int16", "int8":
-							out.WriteString("0")
-						case "uint", "uint64", "uint32", "uint16", "uint8":
-							out.WriteString("0")
-						case "float64", "float32":
-							out.WriteString("0.0")
-						case "bool":
-							out.WriteString("false")
-						default:
-							out.WriteString("Default::default()")
-						}
-					default:
-						out.WriteString("Default::default()")
-					}
-					out.WriteString(")))")
-					out.WriteString(";\n")
-				}
-			}
-		}
-		// Separator after the named-return declarations, but only when we
-		// actually emitted some. Unnamed returns leave the block empty, so
-		// emitting a newline here would leave a blank line at the top of
-		// every function body for no reason.
-		if hasNamedReturns {
-			out.WriteString("\n")
-		}
-	}
+	// Declare named return values as mutable variables, as a method's and
+	// a function literal's are.
+	hasNamedReturns := len(namedReturnIdents(fn.Type)) > 0
+	writeNamedReturnDeclarations(out, fn.Type)
 	if hasDefer && hasNamedReturns {
 		defer writeShadowedNamedResultAliases(out, fn.Type, fn.Body)()
 	}
@@ -10993,6 +10887,13 @@ func writeNamedReturnDeclarations(out *strings.Builder, fnType *ast.FuncType) {
 				continue
 			}
 			resultRustType := GoTypeToRust(result.Type)
+			if name.Name != "_" && isChannelTypeExpr(result.Type) {
+				// A named result of a channel type is the bare channel, as
+				// a channel parameter is.
+				if vt := GetVarTable(); vt != nil {
+					vt.Register(name.Name, &VarInfo{WrapLevel: WrapNone, RustType: resultRustType, Source: SourceLocal})
+				}
+			}
 			if name.Name != "_" && strings.HasPrefix(resultRustType, GetOuterWrapperType()+"<") {
 				// The named result is a cell, whatever a variable of the
 				// same name around a func literal is, such as the bare

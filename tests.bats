@@ -2368,6 +2368,14 @@ run_xfail_test() {
     run_test "tests/defined_byte_slice_conversions_goroutines"
 }
 
+@test "defined_channel_named_results" {
+    run_test "tests/defined_channel_named_results"
+}
+
+@test "defined_channel_named_results_goroutines" {
+    run_test "tests/defined_channel_named_results_goroutines"
+}
+
 @test "defined_channel_types" {
     run_test "tests/defined_channel_types"
 }
