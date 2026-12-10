@@ -50,7 +50,7 @@ A function with several results returns a tuple.
 
 ### 1.2 Variables
 
-Each variable's shape is decided once, at its declaration, from the function it is declared in:
+Every variable is shared at first: correctness comes before making the output smarter. Unwrapping the variables that are never shared is a later step, turned on in one place (`facts.unwrapPlainVariables`) once every program is correct, and measured by the tests. It changes no rule, because each variable's shape is decided once, at its declaration, from the function it is declared in:
 
 - **Shared**, if its address is taken (`&x`, or a pointer-method call on `x`), or a closure captures it and the closure or the function assigns it after the capture. It is declared as `let x = Ptr::new(v);`, a variable of its own on the heap, and every use is a call: `x.load()` reads a copy, `x.store(v)` writes. `&x` is then `x.clone()`.
 - **Plain** otherwise: `let mut x: T = v;` and every use is `x`, or `x.clone()` where Go copies a value that is not `Copy`.
