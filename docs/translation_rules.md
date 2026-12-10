@@ -72,7 +72,9 @@ The unsafe code lives in the runtime, behind these calls. The generated program 
 
 ### 1.4 Evaluation order
 
-Go evaluates calls, method calls, receives and the operands around them left to right. Rust evaluates a call's arguments, an operator's operands and a struct literal's fields left to right too. Every translated expression yields an owned value and holds no lock, so writing operands in Go's order gives Go's order. No rule reorders operands, and none needs a temporary for ordering except assignment (3.3).
+Go evaluates calls, method calls and receives left to right. Rust evaluates a call's arguments, an operator's operands and a struct literal's fields left to right too, so writing operands in Go's order gives Go's order of calls.
+
+The specification leaves open when the other operands (variables, fields, elements, map lookups) are read relative to those calls. gc reads them after every call in the statement: in `m[i()] + f()` it calls `i`, then `f`, then looks `m` up, and in `g(x, h())` it calls `h` before it reads `x`. Rust reads `m` before calling `f`. About 36 fixtures pin gc's order (`*_read_after_*`, `left_operand_reads_after_both_calls`). The rule that matches gc, not yet written: an operator, call or literal whose operands read something before a later operand calls something writes its operands' calls first, into temporaries in order, and its reads after them. It applies only where an operand reads before a later one calls, so `f(x) + 1` stays as it is.
 
 ## 2. Places
 
