@@ -312,3 +312,22 @@ pub fn select(cases: &mut [&mut dyn SelectCase], blocking: bool) -> (i64, bool) 
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A send handed to a waiting receiver is not a deadlock: the
+    /// receiver, woken, is no longer waiting while the sender waits for
+    /// it to take the value. Counting it as waiting made every such
+    /// program die with "all goroutines are asleep".
+    #[test]
+    fn unbuffered_handoff_is_not_a_deadlock() {
+        for _ in 0..200 {
+            let c: Chan<bool> = Chan::make(0);
+            let c2 = c.clone();
+            crate::func::go_spawn(move || c2.send(true));
+            assert!(c.recv2().0);
+        }
+    }
+}
