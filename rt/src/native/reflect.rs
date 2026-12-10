@@ -102,7 +102,7 @@ impl GoType for Kind {
         fn string(v: &Val) -> GoString {
             v.downcast_ref::<Kind>().unwrap().clone().String_()
         }
-        describe_comparable::<Self>("reflect.Kind", "reflect", K::Uint, 8, || vec![Method::new("String", string as fn(&Val) -> GoString)], Parts::None)
+        describe_comparable::<Self>("reflect.Kind", "reflect", K::Uint, 8, || vec![Method::new("String() string", string as fn(&Val) -> GoString)], Parts::None)
     }
 }
 
@@ -133,7 +133,7 @@ impl GoType for ChanDir {
         fn string(v: &Val) -> GoString {
             v.downcast_ref::<ChanDir>().unwrap().clone().String_()
         }
-        describe_comparable::<Self>("reflect.ChanDir", "reflect", K::Int, 8, || vec![Method::new("String", string as fn(&Val) -> GoString)], Parts::None)
+        describe_comparable::<Self>("reflect.ChanDir", "reflect", K::Int, 8, || vec![Method::new("String() string", string as fn(&Val) -> GoString)], Parts::None)
     }
 }
 
@@ -277,6 +277,14 @@ pub trait Type {
     fn NumIn(&self) -> i64;
     fn NumOut(&self) -> i64;
     fn Out(&self, i: i64) -> Iface;
+    fn CanSeq(&self) -> bool;
+    fn CanSeq2(&self) -> bool;
+    fn FieldByIndex(&self, index: Slice<i64>) -> StructField;
+    fn FieldByNameFunc(&self, m: Func<dyn Fn(GoString) -> bool + Send + Sync>) -> (StructField, bool);
+    fn OverflowComplex(&self, x: C128) -> bool;
+    fn OverflowFloat(&self, x: f64) -> bool;
+    fn OverflowInt(&self, x: i64) -> bool;
+    fn OverflowUint(&self, x: u64) -> bool;
 }
 
 impl Type for Iface {
@@ -408,6 +416,74 @@ impl Type for Iface {
     fn Out(&self, _i: i64) -> Iface {
         unsupported("function signatures (Type.Out)")
     }
+    fn CanSeq(&self) -> bool {
+        unsupported("Type.CanSeq")
+    }
+    fn CanSeq2(&self) -> bool {
+        unsupported("Type.CanSeq2")
+    }
+    fn FieldByIndex(&self, index: Slice<i64>) -> StructField {
+        let mut t = type_of(self);
+        let mut f = StructField::zero();
+        for (n, i) in index.to_vec().into_iter().enumerate() {
+            if n > 0 {
+                t = (f.Type.t.is_some()).then(|| type_of(&f.Type)).unwrap_or(t);
+                if t.kind == K::Pointer {
+                    t = (t.elem.unwrap())();
+                }
+            }
+            f = struct_field(t, i);
+        }
+        f.Index = index;
+        f
+    }
+    fn FieldByNameFunc(&self, _m: Func<dyn Fn(GoString) -> bool + Send + Sync>) -> (StructField, bool) {
+        unsupported("Type.FieldByNameFunc")
+    }
+    fn OverflowComplex(&self, x: C128) -> bool {
+        let t = type_of(self);
+        match t.kind {
+            K::Complex64 => overflow_f32(x.re) || overflow_f32(x.im),
+            K::Complex128 => false,
+            _ => panic_str(format!("reflect: OverflowComplex of non-complex type {}", t.name)),
+        }
+    }
+    fn OverflowFloat(&self, x: f64) -> bool {
+        let t = type_of(self);
+        match t.kind {
+            K::Float32 => overflow_f32(x),
+            K::Float64 => false,
+            _ => panic_str(format!("reflect: OverflowFloat of non-float type {}", t.name)),
+        }
+    }
+    fn OverflowInt(&self, x: i64) -> bool {
+        let t = type_of(self);
+        match t.kind {
+            K::Int | K::Int8 | K::Int16 | K::Int32 | K::Int64 => {
+                let bits = t.size * 8;
+                let trunc = (x << (64 - bits)) >> (64 - bits);
+                x != trunc
+            }
+            _ => panic_str(format!("reflect: OverflowInt of non-int type {}", t.name)),
+        }
+    }
+    fn OverflowUint(&self, x: u64) -> bool {
+        let t = type_of(self);
+        match t.kind {
+            K::Uint | K::Uintptr | K::Uint8 | K::Uint16 | K::Uint32 | K::Uint64 => {
+                let bits = t.size * 8;
+                let trunc = (x << (64 - bits)) >> (64 - bits);
+                x != trunc
+            }
+            _ => panic_str(format!("reflect: OverflowUint of non-uint type {}", t.name)),
+        }
+    }
+}
+
+/// Whether a float64 is out of float32's range, as reflect decides.
+fn overflow_f32(x: f64) -> bool {
+    let x = x.abs();
+    x > f32::MAX as f64 && x != f64::INFINITY
 }
 
 // *rtype as an interface value: its descriptor, with the methods of
@@ -436,34 +512,44 @@ impl GoType for rtype {
             8,
             || {
                 let mut ms = rtype_methods!(
-                    "Align" => Align: fn(&Val) -> i64,
-                    "AssignableTo" => AssignableTo: fn(&Val, Iface) -> bool,
-                    "Bits" => Bits: fn(&Val) -> i64,
-                    "ChanDir" => ChanDir: fn(&Val) -> ChanDir,
-                    "Comparable" => Comparable: fn(&Val) -> bool,
-                    "ConvertibleTo" => ConvertibleTo: fn(&Val, Iface) -> bool,
-                    "Elem" => Elem: fn(&Val) -> Iface,
-                    "Field" => Field: fn(&Val, i64) -> StructField,
-                    "FieldAlign" => FieldAlign: fn(&Val) -> i64,
-                    "FieldByName" => FieldByName: fn(&Val, GoString) -> (StructField, bool),
-                    "Implements" => Implements: fn(&Val, Iface) -> bool,
-                    "In" => In: fn(&Val, i64) -> Iface,
-                    "IsVariadic" => IsVariadic: fn(&Val) -> bool,
-                    "Key" => Key: fn(&Val) -> Iface,
-                    "Kind" => Kind: fn(&Val) -> Kind,
-                    "Len" => Len: fn(&Val) -> i64,
-                    "Name" => Name: fn(&Val) -> GoString,
-                    "NumField" => NumField: fn(&Val) -> i64,
-                    "NumIn" => NumIn: fn(&Val) -> i64,
-                    "NumMethod" => NumMethod: fn(&Val) -> i64,
-                    "NumOut" => NumOut: fn(&Val) -> i64,
-                    "Out" => Out: fn(&Val, i64) -> Iface,
-                    "PkgPath" => PkgPath: fn(&Val) -> GoString,
-                    "Size" => Size: fn(&Val) -> u64,
-                    "String" => String_: fn(&Val) -> GoString
+                    "Align() int" => Align: fn(&Val) -> i64,
+                    "AssignableTo(reflect.Type) bool" => AssignableTo: fn(&Val, Iface) -> bool,
+                    "Bits() int" => Bits: fn(&Val) -> i64,
+                    "CanSeq() bool" => CanSeq: fn(&Val) -> bool,
+                    "CanSeq2() bool" => CanSeq2: fn(&Val) -> bool,
+                    "ChanDir() reflect.ChanDir" => ChanDir: fn(&Val) -> ChanDir,
+                    "Comparable() bool" => Comparable: fn(&Val) -> bool,
+                    "ConvertibleTo(reflect.Type) bool" => ConvertibleTo: fn(&Val, Iface) -> bool,
+                    "Elem() reflect.Type" => Elem: fn(&Val) -> Iface,
+                    "Field(int) reflect.StructField" => Field: fn(&Val, i64) -> StructField,
+                    "FieldAlign() int" => FieldAlign: fn(&Val) -> i64,
+                    "FieldByIndex([]int) reflect.StructField" => FieldByIndex: fn(&Val, Slice<i64>) -> StructField,
+                    "FieldByName(string) (reflect.StructField, bool)" => FieldByName: fn(&Val, GoString) -> (StructField, bool),
+                    "FieldByNameFunc(func(string) bool) (reflect.StructField, bool)" => FieldByNameFunc: fn(&Val, Func<dyn Fn(GoString) -> bool + Send + Sync>) -> (StructField, bool),
+                    "Implements(reflect.Type) bool" => Implements: fn(&Val, Iface) -> bool,
+                    "In(int) reflect.Type" => In: fn(&Val, i64) -> Iface,
+                    "IsVariadic() bool" => IsVariadic: fn(&Val) -> bool,
+                    "Key() reflect.Type" => Key: fn(&Val) -> Iface,
+                    "Kind() reflect.Kind" => Kind: fn(&Val) -> Kind,
+                    "Len() int" => Len: fn(&Val) -> i64,
+                    "Name() string" => Name: fn(&Val) -> GoString,
+                    "NumField() int" => NumField: fn(&Val) -> i64,
+                    "NumIn() int" => NumIn: fn(&Val) -> i64,
+                    "NumMethod() int" => NumMethod: fn(&Val) -> i64,
+                    "NumOut() int" => NumOut: fn(&Val) -> i64,
+                    "Out(int) reflect.Type" => Out: fn(&Val, i64) -> Iface,
+                    "OverflowComplex(complex128) bool" => OverflowComplex: fn(&Val, C128) -> bool,
+                    "OverflowFloat(float64) bool" => OverflowFloat: fn(&Val, f64) -> bool,
+                    "OverflowInt(int64) bool" => OverflowInt: fn(&Val, i64) -> bool,
+                    "OverflowUint(uint64) bool" => OverflowUint: fn(&Val, u64) -> bool,
+                    "PkgPath() string" => PkgPath: fn(&Val) -> GoString,
+                    "Size() uintptr" => Size: fn(&Val) -> u64,
+                    "String() string" => String_: fn(&Val) -> GoString
                 );
-                ms.push(Method::new("reflect.common", unexported as fn(&Val)));
-                ms.push(Method::new("reflect.uncommon", unexported as fn(&Val)));
+                // reflect.Type's unexported methods, so that an assertion
+                // to it holds; Method and MethodByName are not here yet.
+                ms.push(Method::new("reflect.common() *internal/abi.Type", unexported as fn(&Val)));
+                ms.push(Method::new("reflect.uncommon() *reflect.uncommonType", unexported as fn(&Val)));
                 ms
             },
             Parts::None,
@@ -649,7 +735,7 @@ impl GoType for StructTag {
             "reflect",
             K::String,
             16,
-            || vec![Method::new("Get", get as fn(&Val, GoString) -> GoString), Method::new("Lookup", lookup as fn(&Val, GoString) -> (GoString, bool))],
+            || vec![Method::new("Get(string) string", get as fn(&Val, GoString) -> GoString), Method::new("Lookup(string) (string, bool)", lookup as fn(&Val, GoString) -> (GoString, bool))],
             Parts::None,
         )
     }
@@ -696,7 +782,7 @@ impl GoType for Value {
         fn string(v: &Val) -> GoString {
             v.downcast_ref::<Value>().unwrap().clone().String_()
         }
-        describe_comparable::<Self>("reflect.Value", "reflect", K::Struct, 24, || vec![Method::new("String", string as fn(&Val) -> GoString)], Parts::None)
+        describe_comparable::<Self>("reflect.Value", "reflect", K::Struct, 24, || vec![Method::new("String() string", string as fn(&Val) -> GoString)], Parts::None)
     }
 }
 

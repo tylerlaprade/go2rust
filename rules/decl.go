@@ -415,7 +415,7 @@ func (e *Emitter) interfaceDecl(name string, it *types.Interface) string {
 		}
 		fmt.Fprintf(&b, "    %s;\n", head)
 		fmt.Fprintf(&impls, "    %s {\n        let f: fn(&Val%s) -> %s = unsafe { std::mem::transmute(self.method(%q)) };\n        f(self.val()%s)\n    }\n",
-			head, prefixComma(ts), res, m.Id(), prefixComma(as))
+			head, prefixComma(ts), res, methodKey(m), prefixComma(as))
 	}
 	b.WriteString("}\n")
 	fmt.Fprintf(&b, "impl %s for Iface {\n%s}\n\n", name, impls.String())

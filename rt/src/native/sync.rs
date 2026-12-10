@@ -95,11 +95,11 @@ pub trait Locker {
 
 impl Locker for Iface {
     fn Lock(&self) {
-        let f: fn(&Val) = unsafe { std::mem::transmute(self.method("Lock")) };
+        let f: fn(&Val) = unsafe { std::mem::transmute(self.method("Lock()")) };
         f(self.val())
     }
     fn Unlock(&self) {
-        let f: fn(&Val) = unsafe { std::mem::transmute(self.method("Unlock")) };
+        let f: fn(&Val) = unsafe { std::mem::transmute(self.method("Unlock()")) };
         f(self.val())
     }
 }
@@ -148,7 +148,7 @@ fn mutex_unlock(r: &Val) {
 fn mutex_trylock(r: &Val) -> bool {
     Mutex::TryLock(recv(r))
 }
-sync_type!(Mutex, "sync.Mutex", [Method::new("Lock", mutex_lock as fn(&Val)), Method::new("TryLock", mutex_trylock as fn(&Val) -> bool), Method::new("Unlock", mutex_unlock as fn(&Val))]);
+sync_type!(Mutex, "sync.Mutex", [Method::new("Lock()", mutex_lock as fn(&Val)), Method::new("TryLock() bool", mutex_trylock as fn(&Val) -> bool), Method::new("Unlock()", mutex_unlock as fn(&Val))]);
 
 // ---- RWMutex: a writer waits for readers to leave, and new readers wait
 // for a waiting writer, as Go's does.
@@ -259,7 +259,7 @@ impl Zero for RLockerOf {
 }
 impl GoType for RLockerOf {
     fn go_type() -> &'static Type {
-        describe::<Self>("*sync.rlocker", "sync", Kind::Pointer, 8, || vec![Method::new("Lock", rlocker_lock as fn(&Val)), Method::new("Unlock", rlocker_unlock as fn(&Val))], crate::go::Parts::None)
+        describe::<Self>("*sync.rlocker", "sync", Kind::Pointer, 8, || vec![Method::new("Lock()", rlocker_lock as fn(&Val)), Method::new("Unlock()", rlocker_unlock as fn(&Val))], crate::go::Parts::None)
     }
 }
 
@@ -275,7 +275,7 @@ fn rw_rlock(r: &Val) {
 fn rw_runlock(r: &Val) {
     RWMutex::RUnlock(recv(r))
 }
-sync_type!(RWMutex, "sync.RWMutex", [Method::new("Lock", rw_lock as fn(&Val)), Method::new("RLock", rw_rlock as fn(&Val)), Method::new("RUnlock", rw_runlock as fn(&Val)), Method::new("Unlock", rw_unlock as fn(&Val))]);
+sync_type!(RWMutex, "sync.RWMutex", [Method::new("Lock()", rw_lock as fn(&Val)), Method::new("RLock()", rw_rlock as fn(&Val)), Method::new("RUnlock()", rw_runlock as fn(&Val)), Method::new("Unlock()", rw_unlock as fn(&Val))]);
 
 // ---- WaitGroup.
 

@@ -332,8 +332,8 @@ fn kind_name(t: &'static Desc) -> &'static str {
 // rtype as an interface value: its descriptor, with the methods of
 // reflectlite.Type for interfaces to call.
 macro_rules! rtype_methods {
-    ($($m:ident: fn(&Val $(, $a:ty)*) -> $r:ty),*) => {
-        vec![$(Method::new(stringify!($m), {
+    ($($go:literal => $m:ident: fn(&Val $(, $a:ty)*) -> $r:ty),*) => {
+        vec![$(Method::new($go, {
             fn w(r: &Val $(, a: $a)*) -> $r {
                 let i = Iface::new(r.downcast_ref::<rtype>().unwrap().clone());
                 Type::$m(&i $(, a as $a)*)
@@ -351,17 +351,23 @@ impl GoType for rtype {
             crate::iface::Kind::Pointer,
             8,
             || {
-                rtype_methods!(
-                    AssignableTo: fn(&Val, Iface) -> bool,
-                    Comparable: fn(&Val) -> bool,
-                    Elem: fn(&Val) -> Iface,
-                    Implements: fn(&Val, Iface) -> bool,
-                    Kind: fn(&Val) -> Kind,
-                    Name: fn(&Val) -> GoString,
-                    PkgPath: fn(&Val) -> GoString,
-                    Size: fn(&Val) -> u64,
-                    String: fn(&Val) -> GoString
-                )
+                fn unexported(_r: &Val) {
+                    panic_str("go2rust: reflectlite.Type's unexported methods are not supported".to_string())
+                }
+                let mut ms = rtype_methods!(
+                    "AssignableTo(internal/reflectlite.Type) bool" => AssignableTo: fn(&Val, Iface) -> bool,
+                    "Comparable() bool" => Comparable: fn(&Val) -> bool,
+                    "Elem() internal/reflectlite.Type" => Elem: fn(&Val) -> Iface,
+                    "Implements(internal/reflectlite.Type) bool" => Implements: fn(&Val, Iface) -> bool,
+                    "Kind() internal/reflectlite.Kind" => Kind: fn(&Val) -> Kind,
+                    "Name() string" => Name: fn(&Val) -> GoString,
+                    "PkgPath() string" => PkgPath: fn(&Val) -> GoString,
+                    "Size() uintptr" => Size: fn(&Val) -> u64,
+                    "String() string" => String: fn(&Val) -> GoString
+                );
+                ms.push(Method::new("internal/reflectlite.common() *internal/abi.Type", unexported as fn(&Val)));
+                ms.push(Method::new("internal/reflectlite.uncommon() *internal/reflectlite.uncommonType", unexported as fn(&Val)));
+                ms
             },
             Parts::None,
         )

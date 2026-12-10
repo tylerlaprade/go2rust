@@ -295,6 +295,14 @@ func hasTypeParam(t types.Type) bool {
 				return true
 			}
 		}
+	case *types.Tuple:
+		for i := 0; i < t.Len(); i++ {
+			if hasTypeParam(t.At(i).Type()) {
+				return true
+			}
+		}
+	case *types.Signature:
+		return hasTypeParam(t.Params()) || hasTypeParam(t.Results())
 	}
 	return false
 }

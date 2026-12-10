@@ -248,7 +248,7 @@ fn as_uptr<T>(p: &Ptr<Pointer<T>>) -> Ptr<UPtr> {
     p.cast::<UPtr>()
 }
 
-fn to_ptr<T>(u: UPtr) -> Ptr<T> {
+fn to_ptr<T: 'static>(u: UPtr) -> Ptr<T> {
     u.to_ptr()
 }
 
@@ -256,7 +256,7 @@ fn from_ptr<T>(p: &Ptr<T>) -> UPtr {
     UPtr::from_ptr(p)
 }
 
-impl<T> Pointer<T> {
+impl<T: 'static> Pointer<T> {
     pub fn Load(p: Ptr<Pointer<T>>) -> Ptr<T> {
         to_ptr(LoadPointer(as_uptr(&p)))
     }

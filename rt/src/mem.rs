@@ -239,7 +239,25 @@ impl UPtr {
     pub fn from_ptr<T>(p: &Ptr<T>) -> UPtr {
         UPtr { p: p.raw() as *mut u8, keep: p.keep().clone() }
     }
-    pub fn to_ptr<T>(&self) -> Ptr<T> {
+    /// The pointer as a *T. In Go every pointer-shaped value is one word,
+    /// and *(*unsafe.Pointer)(unsafe.Pointer(&ch)) reads a channel as a
+    /// pointer; here an unsafe.Pointer is larger than a channel. When the
+    /// memory holds a smaller value than T, an unsafe.Pointer is made of
+    /// its first word, in a new variable; any other T panics.
+    pub fn to_ptr<T: 'static>(&self) -> Ptr<T> {
+        if let Some(k) = &self.keep {
+            let base = Arc::as_ptr(k) as *const u8 as usize;
+            let size = std::mem::size_of_val(&**k);
+            let off = (self.p as usize).wrapping_sub(base);
+            if off < size && off + std::mem::size_of::<T>() > size {
+                if std::any::TypeId::of::<T>() == std::any::TypeId::of::<UPtr>() {
+                    let word = unsafe { *(self.p as *const *mut u8) };
+                    let p = Ptr::new(UPtr { p: word, keep: Some(k.clone()) });
+                    return Ptr { p: p.p as *mut T, keep: p.keep };
+                }
+                panic!("go2rust: an unsafe.Pointer conversion reads a {} from a smaller value", std::any::type_name::<T>());
+            }
+        }
         Ptr::from_raw(self.p as *mut T, self.keep.clone())
     }
     pub fn from_addr(a: u64) -> UPtr {

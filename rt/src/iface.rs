@@ -46,7 +46,9 @@ pub enum Kind {
 /// whose first parameter is the receiver as `&Val`; the caller knows the
 /// rest of its signature and converts it back.
 pub struct Method {
-    /// The method's name, qualified by its package path when unexported.
+    /// The method's key: its name, qualified by its package path when
+    /// unexported, and its signature, as in "Unwrap() []error". Go's
+    /// interfaces match a method by both.
     pub name: &'static str,
     pub f: unsafe fn(),
 }
@@ -78,8 +80,8 @@ pub struct Type {
     pub size: usize,
     /// The methods called through interfaces, sorted by name.
     pub methods: &'static [Method],
-    /// The names of every method in the type's method set, sorted, with
-    /// unexported names qualified by their package path.
+    /// The keys (Method::name) of every method in the type's method set,
+    /// sorted.
     pub mnames: &'static [&'static str],
     /// `==` on two values of the type; None when it is not comparable.
     pub eq: Option<fn(&Val, &Val) -> bool>,
@@ -98,7 +100,7 @@ pub struct Type {
     pub variadic: bool,
     /// A channel's direction: 1 receive, 2 send, 3 both.
     pub chan_dir: u8,
-    /// The method names of an interface type.
+    /// The method keys of an interface type.
     pub imethods: &'static [&'static str],
     /// The Rust size of a value, the stride of an array or slice of it.
     pub rsize: usize,
@@ -132,13 +134,17 @@ pub enum Ops {
 }
 
 impl Type {
-    pub fn method(&'static self, name: &str) -> Option<unsafe fn()> {
-        self.methods.binary_search_by(|m| m.name.cmp(name)).ok().map(|i| self.methods[i].f)
+    /// The method with this key ("Unwrap() []error"). A method of a
+    /// generic type whose signature mentions the type's parameters is
+    /// listed by its name alone, which then stands for any signature.
+    pub fn method(&'static self, key: &str) -> Option<unsafe fn()> {
+        let find = |k: &str| self.methods.binary_search_by(|m| m.name.cmp(k)).ok().map(|i| self.methods[i].f);
+        find(key).or_else(|| find(method_name(key)))
     }
 
-    /// Whether the method set has a method of this name.
-    pub fn has_method(&self, name: &str) -> bool {
-        self.mnames.binary_search(&name).is_ok()
+    /// Whether the method set has the method with this key.
+    pub fn has_method(&self, key: &str) -> bool {
+        self.mnames.binary_search(&key).is_ok() || self.mnames.binary_search(&method_name(key)).is_ok()
     }
 
     /// Whether the method set has every one of these methods.
@@ -333,7 +339,7 @@ impl Iface {
         if self.implements(methods) {
             return self.clone();
         }
-        let missing = self.t.and_then(|t| methods.iter().find(|m| !t.has_method(m)).copied());
+        let missing = self.t.and_then(|t| methods.iter().find(|m| !t.has_method(m)).map(|m| method_name(m)));
         crate::panic::type_assertion(from, self.t, to, missing)
     }
 
@@ -376,5 +382,13 @@ impl GoHash for Iface {
                 None => crate::panic::runtime_error(&format!("hash of unhashable type {}", t.name)),
             },
         }
+    }
+}
+
+/// A method key's name: "Unwrap" of "Unwrap() []error".
+pub fn method_name(key: &str) -> &str {
+    match key.find('(') {
+        Some(i) => &key[..i],
+        None => key,
     }
 }

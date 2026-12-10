@@ -498,7 +498,7 @@ impl Iface {
         if self.implements(methods) {
             return self.clone();
         }
-        let missing = self.t.and_then(|t| methods.iter().find(|m| !t.has_method(m)).copied());
+        let missing = self.t.and_then(|t| methods.iter().find(|m| !t.has_method(m)).map(|m| crate::iface::method_name(m)));
         crate::panic::type_assertion("interface {}", self.t, to, missing)
     }
 
@@ -1208,7 +1208,7 @@ pub trait error {
 
 impl error for Iface {
     fn Error(&self) -> GoString {
-        let f: fn(&Val) -> GoString = unsafe { std::mem::transmute(self.method("Error")) };
+        let f: fn(&Val) -> GoString = unsafe { std::mem::transmute(self.method("Error() string")) };
         f(self.val())
     }
 }

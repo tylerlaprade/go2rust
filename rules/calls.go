@@ -166,7 +166,7 @@ func (e *Emitter) ifaceCall(t types.Type, m *types.Func, recv string, args []str
 		ts = append(ts, e.rustType(sig.Params().At(i).Type()))
 	}
 	return fmt.Sprintf("{ let r = %s; let f: fn(&Val%s) -> %s = unsafe { std::mem::transmute(r.method(%q)) }; f(r.val()%s) }",
-		recv, prefixComma(ts), e.tupleType(sig.Results()), m.Id(), prefixComma(args))
+		recv, prefixComma(ts), e.tupleType(sig.Results()), methodKey(m), prefixComma(args))
 }
 
 // methodOwner is the type whose impl declares a method.

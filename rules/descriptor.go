@@ -43,7 +43,7 @@ func (e *Emitter) goTypeImpls(n *types.Named) string {
 			if args != "" {
 				wname += "::" + args
 			}
-			entries = append(entries, fmt.Sprintf("Method::new(%q, %s as %s)", sel.Obj().Id(), wname, sig))
+			entries = append(entries, fmt.Sprintf("Method::new(%q, %s as %s)", descriptorKey(sel.Obj().(*types.Func)), wname, sig))
 		}
 		sort.Strings(entries)
 		tables[k] = strings.Join(entries, ", ")
@@ -233,4 +233,16 @@ func (e *Emitter) anonStructDecl(st *types.Struct) string {
 	fmt.Fprintf(&b, "impl GoType for %s {\n    fn go_type() -> &'static Type {\n        %s::<Self>(%q, \"\", Kind::Struct, %d, || vec![], %s)\n    }\n}\n",
 		name, describeFn, types.TypeString(st, e.qualifier), e.sizeOrZero(st), e.typeParts(st))
 	return b.String()
+}
+
+// descriptorKey is a method's key in its type's descriptor: methodKey,
+// or the name alone when the signature mentions the type's own type
+// parameters, which a generic impl cannot spell for each instance; the
+// runtime then matches the method by name.
+func descriptorKey(m *types.Func) string {
+	sig := m.Type().(*types.Signature)
+	if sig.RecvTypeParams().Len() > 0 && (hasTypeParam(sig.Params()) || hasTypeParam(sig.Results())) {
+		return m.Id()
+	}
+	return methodKey(m)
 }

@@ -44,10 +44,10 @@ macro_rules! rt_error_type {
             kind: Kind::String,
             size: 16,
             methods: &[
-                Method { name: "Error", f: unsafe { std::mem::transmute::<fn(&Val) -> GoString, unsafe fn()>($err) } },
-                Method { name: "RuntimeError", f: unsafe { std::mem::transmute::<fn(&Val), unsafe fn()>(rterror_marker) } },
+                Method { name: "Error() string", f: unsafe { std::mem::transmute::<fn(&Val) -> GoString, unsafe fn()>($err) } },
+                Method { name: "RuntimeError()", f: unsafe { std::mem::transmute::<fn(&Val), unsafe fn()>(rterror_marker) } },
             ],
-            mnames: &["Error", "RuntimeError"],
+            mnames: &["Error() string", "RuntimeError()"],
             eq: Some(crate::iface::eq_erased::<RtError>),
             hash: None,
             zero: rterror_zero,
@@ -96,8 +96,8 @@ pub static NATIVE_ERROR: Type = Type {
     pkg_path: "",
     kind: Kind::Pointer,
     size: 8,
-    methods: &[Method { name: "Error", f: unsafe { std::mem::transmute::<fn(&Val) -> GoString, unsafe fn()>(native_error_error) } }],
-    mnames: &["Error"],
+    methods: &[Method { name: "Error() string", f: unsafe { std::mem::transmute::<fn(&Val) -> GoString, unsafe fn()>(native_error_error) } }],
+    mnames: &["Error() string"],
     eq: None,
     hash: None,
     zero: rterror_zero,
@@ -316,12 +316,12 @@ pub fn goexit() -> ! {
 /// The text Go prints after "panic: " for a panic value.
 pub fn panic_text(v: &Iface) -> String {
     let Some(t) = v.t else { return "nil".to_string() };
-    if let Some(f) = t.method("Error") {
+    if let Some(f) = t.method("Error() string") {
         let f: fn(&Val) -> GoString = unsafe { std::mem::transmute(f) };
         let s = f(v.val()).to_rust_lossy();
         return s;
     }
-    if let Some(f) = t.method("String") {
+    if let Some(f) = t.method("String() string") {
         let f: fn(&Val) -> GoString = unsafe { std::mem::transmute(f) };
         return f(v.val()).to_rust_lossy();
     }
@@ -348,10 +348,10 @@ pub fn die(g: GoPanic) -> ! {
     let mut s = String::from("panic: ");
     s.push_str(&panic_text(&g.value));
     if let Some(t) = g.value.t {
-        if t.method("RuntimeError").is_some() && t.method("Error").is_some() {
+        if t.method("RuntimeError()").is_some() && t.method("Error() string").is_some() {
             // runtime errors print as they are; others the same.
         }
-        if t.method("Error").is_some() && !std::ptr::eq(t, &ERROR_STRING) && !std::ptr::eq(t, &BOUNDS_ERROR) && t.pkg_path != "runtime" {
+        if t.method("Error() string").is_some() && !std::ptr::eq(t, &ERROR_STRING) && !std::ptr::eq(t, &BOUNDS_ERROR) && t.pkg_path != "runtime" {
             // Go adds the dynamic type only for printanycustomtype values.
         }
     }

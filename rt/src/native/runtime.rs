@@ -161,11 +161,11 @@ pub trait Error {
 
 impl Error for Iface {
     fn Error(&self) -> GoString {
-        let f: fn(&crate::iface::Val) -> GoString = unsafe { std::mem::transmute(self.method("Error")) };
+        let f: fn(&crate::iface::Val) -> GoString = unsafe { std::mem::transmute(self.method("Error() string")) };
         f(self.val())
     }
     fn RuntimeError(&self) {
-        let f: fn(&crate::iface::Val) = unsafe { std::mem::transmute(self.method("RuntimeError")) };
+        let f: fn(&crate::iface::Val) = unsafe { std::mem::transmute(self.method("RuntimeError()")) };
         f(self.val())
     }
 }

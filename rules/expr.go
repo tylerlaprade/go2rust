@@ -476,12 +476,13 @@ func (e *Emitter) typeAssertOk(x *ast.TypeAssertExpr) string {
 	return fmt.Sprintf("%s.assert_ok::<%s>()", v, e.rustType(t))
 }
 
-// methodIDs lists an interface's method names for a dynamic check.
+// methodIDs lists an interface's method keys (methodKey) for a dynamic
+// check.
 func (e *Emitter) methodIDs(t types.Type) string {
 	it := core(t).(*types.Interface)
 	var ids []string
 	for i := 0; i < it.NumMethods(); i++ {
-		ids = append(ids, fmt.Sprintf("%q", it.Method(i).Id()))
+		ids = append(ids, fmt.Sprintf("%q", methodKey(it.Method(i))))
 	}
 	return "&[" + strings.Join(ids, ", ") + "]"
 }
@@ -570,4 +571,36 @@ func (e *Emitter) sameMemory(v string, from, to types.Type) (string, bool) {
 		name = name[:i]
 	}
 	return fmt.Sprintf("{ let %s = %s; %s { %s } }", s, v, name, strings.Join(fields, ", ")), true
+}
+
+// methodKey identifies a method in the runtime's method tables: its name
+// (qualified by its package when unexported) and its signature, as in
+// "Unwrap() []error". Go's interfaces match methods by both, so
+// Unwrap() error and Unwrap() []error are different methods. Types are
+// written with their packages' paths.
+func methodKey(m *types.Func) string {
+	sig := m.Type().(*types.Signature)
+	q := func(p *types.Package) string { return p.Path() }
+	var ps []string
+	for i := 0; i < sig.Params().Len(); i++ {
+		t := sig.Params().At(i).Type()
+		if sig.Variadic() && i == sig.Params().Len()-1 {
+			ps = append(ps, "..."+types.TypeString(t.(*types.Slice).Elem(), q))
+			continue
+		}
+		ps = append(ps, types.TypeString(t, q))
+	}
+	key := m.Id() + "(" + strings.Join(ps, ", ") + ")"
+	var rs []string
+	for i := 0; i < sig.Results().Len(); i++ {
+		rs = append(rs, types.TypeString(sig.Results().At(i).Type(), q))
+	}
+	switch len(rs) {
+	case 0:
+	case 1:
+		key += " " + rs[0]
+	default:
+		key += " (" + strings.Join(rs, ", ") + ")"
+	}
+	return key
 }
