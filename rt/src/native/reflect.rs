@@ -9,8 +9,9 @@
 //! interface value whose dynamic type is *rtype: one word, the address
 //! of a descriptor.
 //!
-//! What is not here yet (reflect.New, Value.Addr, Value.Call, function
-//! signatures) panics loudly, or does not exist and fails to compile.
+//! What is not here yet (Value.Call, function signatures, the types
+//! reflect makes at run time: SliceOf, MapOf, StructOf) panics loudly,
+//! or does not exist and fails to compile.
 
 #![allow(non_snake_case, non_upper_case_globals, non_camel_case_types)]
 
@@ -19,7 +20,7 @@ use std::sync::Arc;
 
 use crate::func::Func;
 use crate::go::{describe, describe_comparable, GoType, Parts};
-use crate::iface::{Field as DescField, GoHash, Iface, Kind as K, Method, Ops, Type as Desc, Val};
+use crate::iface::{Field as DescField, GoHash, Iface, Kind as K, Method, Ops, PtrTo, Type as Desc, Val};
 use crate::mem::{Keep, Ptr, UPtr, Zero};
 use crate::num::{C128, C64};
 use crate::slice::Slice;
@@ -565,12 +566,91 @@ pub fn TypeFor<T: GoType>() -> Iface {
     to_type(Some(T::go_type()))
 }
 
-pub fn PointerTo(_t: Iface) -> Iface {
-    unsupported("PointerTo")
+pub fn PointerTo(t: Iface) -> Iface {
+    to_type(Some((ptr_to(type_of(&t)).typ)()))
 }
 
 pub fn PtrTo(t: Iface) -> Iface {
     PointerTo(t)
+}
+
+// ---- StringHeader and SliceHeader.
+
+/// The first words of a string, which GoString's layout begins with.
+#[derive(Clone, PartialEq)]
+#[repr(C)]
+pub struct StringHeader {
+    pub Data: usize,
+    pub Len: isize,
+}
+
+impl Zero for StringHeader {
+    fn zero() -> Self {
+        StringHeader { Data: 0, Len: 0 }
+    }
+}
+impl GoHash for StringHeader {
+    fn go_hash(&self, h: &mut dyn std::hash::Hasher) {
+        h.write_usize(self.Data);
+        h.write_isize(self.Len);
+    }
+}
+impl GoType for StringHeader {
+    fn go_type() -> &'static Desc {
+        describe_comparable::<Self>(
+            "reflect.StringHeader",
+            "reflect",
+            K::Struct,
+            16,
+            || vec![],
+            Parts::Struct(|| {
+                vec![
+                    DescField::new::<usize>("Data", std::mem::offset_of!(StringHeader, Data), true, false, ""),
+                    DescField::new::<isize>("Len", std::mem::offset_of!(StringHeader, Len), true, false, ""),
+                ]
+            }),
+        )
+    }
+}
+
+/// The first words of a slice, which Slice's layout begins with.
+#[derive(Clone, PartialEq)]
+#[repr(C)]
+pub struct SliceHeader {
+    pub Data: usize,
+    pub Len: isize,
+    pub Cap: isize,
+}
+
+impl Zero for SliceHeader {
+    fn zero() -> Self {
+        SliceHeader { Data: 0, Len: 0, Cap: 0 }
+    }
+}
+impl GoHash for SliceHeader {
+    fn go_hash(&self, h: &mut dyn std::hash::Hasher) {
+        h.write_usize(self.Data);
+        h.write_isize(self.Len);
+        h.write_isize(self.Cap);
+    }
+}
+impl GoType for SliceHeader {
+    fn go_type() -> &'static Desc {
+        describe_comparable::<Self>(
+            "reflect.SliceHeader",
+            "reflect",
+            K::Struct,
+            24,
+            || vec![],
+            Parts::Struct(|| {
+                vec![
+                    DescField::new::<usize>("Data", std::mem::offset_of!(SliceHeader, Data), true, false, ""),
+                    DescField::new::<isize>("Len", std::mem::offset_of!(SliceHeader, Len), true, false, ""),
+                    DescField::new::<isize>("Cap", std::mem::offset_of!(SliceHeader, Cap), true, false, ""),
+                ]
+            }),
+        )
+    }
 }
 
 // ---- StructField and StructTag.
@@ -817,8 +897,9 @@ pub fn Indirect(v: Value) -> Value {
     v.Elem()
 }
 
-/// The zero value of a type, not addressable.
-pub fn Zero(typ: Iface) -> Value {
+/// The zero value of a type, not addressable. (Zero_: the rules' name for
+/// a Go name that is also the runtime's Zero trait.)
+pub fn Zero_(typ: Iface) -> Value {
     if typ.is_nil() {
         panic_str("reflect: Zero(nil)".to_string());
     }
@@ -826,8 +907,35 @@ pub fn Zero(typ: Iface) -> Value {
     boxed(t, (t.zero)(), 0)
 }
 
-pub fn New(_typ: Iface) -> Value {
-    unsupported("New")
+/// The descriptor of `*T`.
+fn ptr_to(t: &'static Desc) -> PtrTo {
+    match t.ptr {
+        Some(p) => p,
+        None => unsupported(&format!("the pointer type of {}", t.name)),
+    }
+}
+
+/// A pointer to a new zero value of a type.
+pub fn New(typ: Iface) -> Value {
+    if typ.is_nil() {
+        panic_str("reflect: New(nil)".to_string());
+    }
+    let p = ptr_to(type_of(&typ));
+    boxed((p.typ)(), (p.new)(), 0)
+}
+
+/// A new map of a type.
+pub fn MakeMap(typ: Iface) -> Value {
+    MakeMapWithSize(typ, 0)
+}
+
+/// A new map of a type, with room for about n entries.
+pub fn MakeMapWithSize(typ: Iface, n: isize) -> Value {
+    let t = type_of(&typ);
+    match t.ops {
+        Ops::Map { make, .. } if t.kind == K::Map => boxed(t, make(n), 0),
+        _ => panic_str("reflect.MakeMapWithSize of non-map type".to_string()),
+    }
 }
 
 pub fn MakeSlice(typ: Iface, len: isize, cap: isize) -> Value {
@@ -1374,13 +1482,163 @@ impl Value {
         }
     }
 
+    /// A pointer to the value, which must be addressable.
     pub fn Addr(self) -> Value {
-        unsupported("Value.Addr")
+        let t = self.must("reflect.Value.Addr");
+        if self.flag & ADDR == 0 {
+            panic_str("reflect.Value.Addr of unaddressable value".to_string());
+        }
+        let p = ptr_to(t);
+        // A Ptr of any element type is laid out as a UPtr.
+        let up = UPtr { p: self.ptr, keep: self.keep.clone() };
+        let v = unsafe { ((p.typ)().boxv)(&up as *const UPtr as *const u8) };
+        boxed((p.typ)(), v, self.flag & RO)
+    }
+
+    pub fn UnsafeAddr(self) -> usize {
+        self.must("reflect.Value.UnsafeAddr");
+        if self.flag & ADDR == 0 {
+            panic_str("reflect.Value.UnsafeAddr of unaddressable value".to_string());
+        }
+        self.ptr as usize
+    }
+
+    /// Sets the value to its type's zero value.
+    pub fn SetZero(self) {
+        let t = self.must_set("SetZero");
+        let z = (t.zero)();
+        unsafe { (t.copy)(self.ptr, Arc::as_ptr(&z) as *const u8) }
+    }
+
+    pub fn SetBytes(self, x: Slice<u8>) {
+        let t = self.must_set("SetBytes");
+        if t.kind != K::Slice || t.elem.map(|e| e().kind) != Some(K::Uint8) {
+            panic_str("reflect.Value.SetBytes of non-byte slice".to_string());
+        }
+        // A named byte slice type is a transparent newtype of Slice<u8>.
+        unsafe { *(self.ptr as *mut Slice<u8>) = x }
+    }
+
+    /// m[key] = elem, or delete(m, key) when elem is the zero Value.
+    pub fn SetMapIndex(self, key: Value, elem: Value) {
+        let t = self.must("reflect.Value.SetMapIndex");
+        let Ops::Map { set, .. } = t.ops else { Self::bad(t, "SetMapIndex") };
+        if self.flag & RO != 0 || key.flag & RO != 0 {
+            panic_str("reflect: reflect.Value.SetMapIndex using value obtained using unexported field".to_string());
+        }
+        let k = assigned(&key, (t.key.unwrap())(), "reflect.Value.SetMapIndex");
+        if elem.typ_.is_none() {
+            unsafe { set(self.ptr, &*k, None) };
+            return;
+        }
+        if elem.flag & RO != 0 {
+            panic_str("reflect: reflect.Value.SetMapIndex using value obtained using unexported field".to_string());
+        }
+        let e = assigned(&elem, (t.elem.unwrap())(), "reflect.Value.SetMapIndex");
+        unsafe { set(self.ptr, &*k, Some(&*e)) };
+    }
+
+    /// Makes room for n more elements in a slice, as Go's growslice
+    /// would, when its capacity is short.
+    pub fn Grow(self, n: isize) {
+        let t = self.must_set("Grow");
+        let Ops::Slice { make } = t.ops else { Self::bad(t, "Grow") };
+        if n < 0 {
+            panic_str("reflect.Value.Grow: negative len".to_string());
+        }
+        let s = unsafe { &*(self.ptr as *const RawSlice) };
+        let len = s.len;
+        if len + n as usize <= s.cap {
+            return;
+        }
+        let e = (t.elem.unwrap())();
+        let cap = crate::slice::grow_cap(len + n as usize, s.cap, e.size, !crate::go::has_pointers(e));
+        let v = make(len as isize, cap as isize);
+        let np = unsafe { (*(Arc::as_ptr(&v) as *const RawSlice)).p };
+        for i in 0..len {
+            unsafe { (e.copy)(np.add(i * e.rsize), s.p.add(i * e.rsize)) }
+        }
+        unsafe { (t.copy)(self.ptr, Arc::as_ptr(&v) as *const u8) }
+    }
+
+    /// v == u, as Go's == compares two values of the same type; values of
+    /// different types are not equal.
+    pub fn Equal(self, u: Value) -> bool {
+        let (mut v, mut u) = (self, u);
+        if v.typ_.map(|t| t.kind) == Some(K::Interface) {
+            v = v.Elem();
+        }
+        if u.typ_.map(|t| t.kind) == Some(K::Interface) {
+            u = u.Elem();
+        }
+        let (Some(vt), Some(ut)) = (v.typ_, u.typ_) else {
+            return v.typ_.is_none() && u.typ_.is_none();
+        };
+        if !crate::iface::same(vt, ut) {
+            return false;
+        }
+        let Some(eq) = vt.eq else {
+            panic_str(format!("reflect.Value.Equal: values of type {} are not comparable", vt.name))
+        };
+        unsafe { eq(&*(vt.boxv)(v.ptr), &*(vt.boxv)(u.ptr)) }
+    }
+
+    /// Whether x does not fit the value's signed integer type.
+    pub fn OverflowInt(self, x: i64) -> bool {
+        let t = self.must("reflect.Value.OverflowInt");
+        match t.kind {
+            K::Int | K::Int8 | K::Int16 | K::Int32 | K::Int64 => {
+                let shift = 64 - t.size * 8;
+                ((x << shift) >> shift) != x
+            }
+            _ => Self::bad(t, "OverflowInt"),
+        }
+    }
+
+    /// Whether x does not fit the value's unsigned integer type.
+    pub fn OverflowUint(self, x: u64) -> bool {
+        let t = self.must("reflect.Value.OverflowUint");
+        match t.kind {
+            K::Uint | K::Uintptr | K::Uint8 | K::Uint16 | K::Uint32 | K::Uint64 => {
+                let shift = 64 - t.size * 8;
+                ((x << shift) >> shift) != x
+            }
+            _ => Self::bad(t, "OverflowUint"),
+        }
+    }
+
+    /// Whether x does not fit the value's float type.
+    pub fn OverflowFloat(self, x: f64) -> bool {
+        let t = self.must("reflect.Value.OverflowFloat");
+        match t.kind {
+            K::Float32 => {
+                let x = x.abs();
+                (f32::MAX as f64) < x && x <= f64::MAX
+            }
+            K::Float64 => false,
+            _ => Self::bad(t, "OverflowFloat"),
+        }
     }
 
     pub fn Convert(self, _t: Iface) -> Value {
         unsupported("Value.Convert")
     }
+}
+
+/// x boxed as a value of type t, as Go's assignment converts it: into an
+/// interface type, boxed as an interface.
+fn assigned(x: &Value, t: &'static Desc, ctx: &str) -> Arc<Val> {
+    let xt = x.must(ctx);
+    if t.kind == K::Interface && xt.kind != K::Interface {
+        if !implements(xt, t) {
+            panic_str(format!("{ctx}: value of type {} is not assignable to type {}", xt.name, t.name));
+        }
+        return Arc::new(Iface::with_type_arc(xt, unsafe { (xt.boxv)(x.ptr) }));
+    }
+    if !crate::iface::same(t, xt) && !(t.kind == K::Interface && xt.kind == K::Interface) {
+        panic_str(format!("{ctx}: value of type {} is not assignable to type {}", xt.name, t.name));
+    }
+    unsafe { (t.boxv)(x.ptr) }
 }
 
 /// A map's entries, each key and value boxed.

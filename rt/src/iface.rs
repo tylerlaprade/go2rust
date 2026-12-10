@@ -111,6 +111,20 @@ pub struct Type {
     pub boxv: unsafe fn(src: *const u8) -> Arc<Val>,
     /// What reflect does to a slice, map or channel of the type.
     pub ops: Ops,
+    /// `*T` and `new(T)`, for reflect.PointerTo, New and Addr.
+    pub ptr: Option<PtrTo>,
+}
+
+/// A type's pointer type, and `new` of the type boxed as that pointer.
+#[derive(Clone, Copy)]
+pub struct PtrTo {
+    pub typ: fn() -> &'static Type,
+    pub new: fn() -> Arc<Val>,
+}
+
+/// `new(T)`, boxed for an interface.
+pub fn new_erased<T: Zero + Send + Sync + 'static>() -> Arc<Val> {
+    Arc::new(crate::mem::Ptr::new(T::zero()))
 }
 
 /// The operations of a slice, map or channel type that reflect needs
@@ -128,6 +142,11 @@ pub enum Ops {
         index: unsafe fn(*const u8, &Val) -> Option<Arc<Val>>,
         /// A new map with the same entries, boxed as the map type.
         clone: unsafe fn(*const u8) -> Arc<Val>,
+        /// `make` of the map type with a size hint.
+        make: fn(isize) -> Arc<Val>,
+        /// `m[k] = v`, or `delete(m, k)` without a value; the key and
+        /// value are boxed as the map's key and element types.
+        set: unsafe fn(*const u8, &Val, Option<&Val>),
     },
     /// The channel at an address: its length and capacity.
     Chan { len: unsafe fn(*const u8) -> isize, cap: unsafe fn(*const u8) -> isize },

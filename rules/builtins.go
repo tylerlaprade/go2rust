@@ -35,8 +35,14 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 		if x.Ellipsis.IsValid() {
 			morePre, moreVal := e.operand(x.Args[1])
 			src := e.under(moreVal, e.typeOf(x.Args[1]))
-			if isString(e.typeOf(x.Args[1])) {
+			mt := e.typeOf(x.Args[1])
+			tp, isTP := types.Unalias(mt).(*types.TypeParam)
+			switch {
+			case isString(mt):
 				src = "Slice::from(" + src + ".as_bytes().to_vec())"
+			case isTP && e.isByteSeq(tp):
+				// append([]byte, s...) where s is []byte or string.
+				src = "GoBytes::to_bytes(&" + src + ")"
 			}
 			return block(append(sPre, morePre...), e.wrap(fmt.Sprintf("%s.append_slice(&%s)", e.under(sVal, st), src), t))
 		}
@@ -58,6 +64,10 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 		src := e.under(sVal, e.typeOf(x.Args[1]))
 		if isString(e.typeOf(x.Args[1])) {
 			return block(append(dPre, sPre...), fmt.Sprintf("copy_string(&%s, &%s)", e.under(dVal, e.typeOf(x.Args[0])), src))
+		}
+		if tp, ok := types.Unalias(e.typeOf(x.Args[1])).(*types.TypeParam); ok && e.isByteSeq(tp) {
+			// copy([]byte, s) where s is []byte or string.
+			src = "GoBytes::to_bytes(&" + src + ")"
 		}
 		return block(append(dPre, sPre...), fmt.Sprintf("copy(&%s, &%s)", e.under(dVal, e.typeOf(x.Args[0])), src))
 	case "delete":

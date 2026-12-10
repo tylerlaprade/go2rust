@@ -1,0 +1,12 @@
+"/x" "a/b" ["a.go" "b.go"] map[x:y] 3 0.5 map[k:[1 s <nil> true]] [1, 2]
+{Path:a Version: Main:true}
+false true
+true false
+"/y" "c" [] map[] -1 0 <nil> 
+<nil> map[a:1 b:2]
+json: cannot unmarshal number 300 into Go struct field .N of type int8
+true false
+map[b:2 c:3] true false
+7 *map[string]int
+2 true 2
+true

@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use crate::chan::{Chan, SelectCase};
-use crate::iface::{box_erased, copy_erased, eq_erased, hash_erased, zero_erased, Field, GoHash, Iface, Kind, Method, Ops, Type, Val};
+use crate::iface::{box_erased, copy_erased, eq_erased, hash_erased, new_erased, zero_erased, Field, GoHash, Iface, Kind, Method, Ops, PtrTo, Type, Val};
 use crate::map::Map;
 use crate::mem::{Ptr, UPtr, Zero};
 use crate::num::{GoInt, C128, C64};
@@ -187,7 +187,7 @@ impl Parts {
 
     /// The parts of `map[K]V`, or of a named type of it.
     pub fn map<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>() -> Parts {
-        Parts::Map(K::go_type, V::go_type, Ops::Map { len: map_len::<K, V>, entries: map_entries::<K, V>, index: map_index::<K, V>, clone: map_clone::<K, V> })
+        Parts::Map(K::go_type, V::go_type, Ops::Map { len: map_len::<K, V>, entries: map_entries::<K, V>, index: map_index::<K, V>, clone: map_clone::<K, V>, make: |n| Arc::new(Map::<K, V>::make(n)), set: map_set::<K, V> })
     }
 
     /// The parts of `chan T`, or of a named type of it.
@@ -246,7 +246,25 @@ fn type_name(name: &'static str, pkg_path: &str) -> &'static str {
     }
 }
 
-fn build<T: GoType + Zero>(name: String, pkg_path: &'static str, kind: Kind, size: usize, methods: Vec<Method>, parts: Parts, eq: Option<fn(&Val, &Val) -> bool>, hash: Option<fn(&Val) -> u64>) -> Type {
+/// `*T` and `new(T)` for T's descriptor.
+fn ptr_of<T: GoType + Zero>() -> Option<PtrTo> {
+    Some(PtrTo { typ: <Ptr<T> as GoType>::go_type, new: new_erased::<T> })
+}
+
+/// The descriptor of `**T`, the pointer type of `*T`'s descriptor. It
+/// has no pointer type of its own, unlike every other descriptor: each
+/// would need the next, without end.
+fn ptr_ptr<T: GoType + Zero>() -> &'static Type {
+    let id = TypeId::of::<Ptr<Ptr<T>>>();
+    if let Some(t) = cached(id) {
+        return t;
+    }
+    let e = <Ptr<T> as GoType>::go_type();
+    let t = build::<Ptr<Ptr<T>>>(format!("*{}", e.name), "", Kind::Pointer, 8, Vec::new(), Parts::Elem(<Ptr<T> as GoType>::go_type), Some(eq_erased::<Ptr<Ptr<T>>>), Some(hash_erased::<Ptr<Ptr<T>>>), None);
+    cache(id, t)
+}
+
+fn build<T: GoType + Zero>(name: String, pkg_path: &'static str, kind: Kind, size: usize, methods: Vec<Method>, parts: Parts, eq: Option<fn(&Val, &Val) -> bool>, hash: Option<fn(&Val) -> u64>, ptr: Option<PtrTo>) -> Type {
     let name: &'static str = Box::leak(name.into_boxed_str());
     let named = type_name(name, pkg_path);
     let (methods, mnames) = sorted(methods);
@@ -293,6 +311,7 @@ fn build<T: GoType + Zero>(name: String, pkg_path: &'static str, kind: Kind, siz
         copy: copy_erased::<T>,
         boxv: box_erased::<T>,
         ops,
+        ptr,
     }
 }
 
@@ -302,7 +321,7 @@ pub fn describe<T: GoType + Zero>(name: &str, pkg_path: &'static str, kind: Kind
     if let Some(t) = cached(id) {
         return t;
     }
-    cache(id, build::<T>(name.to_string(), pkg_path, kind, size, methods(), parts, None, None))
+    cache(id, build::<T>(name.to_string(), pkg_path, kind, size, methods(), parts, None, None, ptr_of::<T>()))
 }
 
 /// The descriptor of a named type Go can compare.
@@ -311,7 +330,7 @@ pub fn describe_comparable<T: GoType + Zero + PartialEq + GoHash>(name: &str, pk
     if let Some(t) = cached(id) {
         return t;
     }
-    cache(id, build::<T>(name.to_string(), pkg_path, kind, size, methods(), parts, Some(eq_erased::<T>), Some(hash_erased::<T>)))
+    cache(id, build::<T>(name.to_string(), pkg_path, kind, size, methods(), parts, Some(eq_erased::<T>), Some(hash_erased::<T>), ptr_of::<T>()))
 }
 
 macro_rules! basic_go_type {
@@ -332,7 +351,7 @@ impl<T: GoType + Zero> GoType for Ptr<T> {
             return t;
         }
         let e = T::go_type();
-        let t = build::<Self>(format!("*{}", e.name), "", Kind::Pointer, 8, T::ptr_methods(), Parts::Elem(T::go_type), Some(eq_erased::<Self>), Some(hash_erased::<Self>));
+        let t = build::<Self>(format!("*{}", e.name), "", Kind::Pointer, 8, T::ptr_methods(), Parts::Elem(T::go_type), Some(eq_erased::<Self>), Some(hash_erased::<Self>), Some(PtrTo { typ: ptr_ptr::<T>, new: new_erased::<Self> }));
         cache(id, t)
     }
 }
@@ -343,7 +362,7 @@ impl<T: GoType + Zero> GoType for Slice<T> {
         if let Some(t) = cached(id) {
             return t;
         }
-        let t = build::<Self>(format!("[]{}", T::go_type().name), "", Kind::Slice, 24, Vec::new(), Parts::slice::<T>(), None, None);
+        let t = build::<Self>(format!("[]{}", T::go_type().name), "", Kind::Slice, 24, Vec::new(), Parts::slice::<T>(), None, None, ptr_of::<Self>());
         cache(id, t)
     }
 }
@@ -354,7 +373,7 @@ impl<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero> GoType for Map<K, 
         if let Some(t) = cached(id) {
             return t;
         }
-        let t = build::<Self>(format!("map[{}]{}", K::go_type().name, V::go_type().name), "", Kind::Map, 8, Vec::new(), Parts::map::<K, V>(), None, None);
+        let t = build::<Self>(format!("map[{}]{}", K::go_type().name, V::go_type().name), "", Kind::Map, 8, Vec::new(), Parts::map::<K, V>(), None, None, ptr_of::<Self>());
         cache(id, t)
     }
 }
@@ -367,7 +386,7 @@ impl<T: GoType + Zero, const N: usize> GoType for [T; N] {
         }
         let e = T::go_type();
         let eq = e.eq.map(|_| array_eq::<T, N> as fn(&Val, &Val) -> bool);
-        let t = build::<Self>(format!("[{}]{}", N, e.name), "", Kind::Array, N * e.size, Vec::new(), Parts::Array(T::go_type, N), eq, None);
+        let t = build::<Self>(format!("[{}]{}", N, e.name), "", Kind::Array, N * e.size, Vec::new(), Parts::Array(T::go_type, N), eq, None, ptr_of::<Self>());
         cache(id, t)
     }
 }
@@ -404,6 +423,15 @@ unsafe fn map_clone<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>(p: 
     }
 }
 
+unsafe fn map_set<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>(p: *const u8, k: &Val, v: Option<&Val>) {
+    let m = &*(p as *const Map<K, V>);
+    let k = k.downcast_ref::<K>().expect("go2rust: reflect: a map key boxed as another type").clone();
+    match v {
+        Some(v) => m.set(k, v.downcast_ref::<V>().expect("go2rust: reflect: a map element boxed as another type").clone()),
+        None => m.delete(&k),
+    }
+}
+
 unsafe fn map_index<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>(p: *const u8, k: &Val) -> Option<Arc<Val>> {
     let k = k.downcast_ref::<K>()?;
     match (*(p as *const Map<K, V>)).get2(k) {
@@ -425,7 +453,7 @@ impl<T: GoType + Zero + Clone + Send + 'static> GoType for Chan<T> {
         if let Some(t) = cached(id) {
             return t;
         }
-        let t = build::<Self>(format!("chan {}", T::go_type().name), "", Kind::Chan, 8, Vec::new(), Parts::chan::<T>(), Some(eq_erased::<Self>), Some(hash_erased::<Self>));
+        let t = build::<Self>(format!("chan {}", T::go_type().name), "", Kind::Chan, 8, Vec::new(), Parts::chan::<T>(), Some(eq_erased::<Self>), Some(hash_erased::<Self>), ptr_of::<Self>());
         cache(id, t)
     }
 }
@@ -438,7 +466,7 @@ impl<F: ?Sized + Send + Sync + 'static> GoType for crate::func::Func<F> {
         }
         // The descriptor names no signature: the Rust type of a function
         // value does not carry Go's parameter names and types.
-        let t = build::<Self>("func".to_string(), "", Kind::Func, 8, Vec::new(), Parts::None, None, None);
+        let t = build::<Self>("func".to_string(), "", Kind::Func, 8, Vec::new(), Parts::None, None, None, ptr_of::<Self>());
         cache(id, t)
     }
 }
@@ -456,7 +484,7 @@ impl GoType for Iface {
         if let Some(t) = cached(id) {
             return t;
         }
-        let t = build::<Self>("interface {}".to_string(), "", Kind::Interface, 16, Vec::new(), Parts::None, Some(eq_erased::<Self>), Some(hash_erased::<Self>));
+        let t = build::<Self>("interface {}".to_string(), "", Kind::Interface, 16, Vec::new(), Parts::None, Some(eq_erased::<Self>), Some(hash_erased::<Self>), ptr_of::<Self>());
         cache(id, t)
     }
 }

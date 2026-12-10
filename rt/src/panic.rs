@@ -64,6 +64,7 @@ macro_rules! rt_error_type {
             copy: crate::iface::copy_erased::<RtError>,
             boxv: crate::iface::box_erased::<RtError>,
             ops: crate::iface::Ops::None,
+            ptr: None,
         };
     };
 }
@@ -114,6 +115,7 @@ pub static NATIVE_ERROR: Type = Type {
     copy: crate::iface::copy_erased::<RtError>,
     boxv: crate::iface::box_erased::<RtError>,
     ops: crate::iface::Ops::None,
+    ptr: None,
 };
 
 /// A runtime error of type runtime.errorString.

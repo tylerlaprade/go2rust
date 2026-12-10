@@ -6,7 +6,9 @@ use crate::mem::Zero;
 
 /// A Go string. Literals point at static bytes; other strings share an
 /// `Arc<[u8]>`, and a substring shares its parent's.
+/// Laid out as reflect.StringHeader begins: the address, then the length.
 #[derive(Clone)]
+#[repr(C)]
 pub struct GoString {
     p: *const u8,
     len: usize,

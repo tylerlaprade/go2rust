@@ -32,6 +32,7 @@ macro_rules! basic {
             copy: copy_erased::<$r>,
             boxv: box_erased::<$r>,
             ops: crate::iface::Ops::None,
+            ptr: Some(crate::iface::PtrTo { typ: <crate::mem::Ptr<$r> as crate::go::GoType>::go_type, new: crate::iface::new_erased::<$r> }),
         };
     };
 }
