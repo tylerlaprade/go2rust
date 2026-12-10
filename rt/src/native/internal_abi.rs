@@ -18,10 +18,10 @@ pub fn Escape<T>(x: T) -> T {
 
 /// A function's entry address in Go's calling conventions, which the
 /// Rust here does not have.
-pub fn FuncPCABI0<F>(_f: F) -> u64 {
+pub fn FuncPCABI0<F>(_f: F) -> usize {
     crate::panic::go_panic(crate::iface::Iface::new(crate::string::GoString::lit("go2rust: abi.FuncPCABI0 is not supported")))
 }
 
-pub fn FuncPCABIInternal<F>(_f: F) -> u64 {
+pub fn FuncPCABIInternal<F>(_f: F) -> usize {
     crate::panic::go_panic(crate::iface::Iface::new(crate::string::GoString::lit("go2rust: abi.FuncPCABIInternal is not supported")))
 }

@@ -28,8 +28,8 @@ Every Go type has one Rust type. `Clone` on any of them is Go's copy.
 | Go | Rust | Notes |
 | --- | --- | --- |
 | `bool` | `bool` | |
-| `int`, `int8` … `int64` | `i64`, `i8` … `i64` | `int` and `uint` are 64-bit, as on amd64. |
-| `uint`, `uint8` … `uint64`, `uintptr` | `u64`, `u8` … `u64`, `u64` | |
+| `int`, `int8` … `int64` | `isize`, `i8` … `i64` | `int` is the machine word, as `isize` is; `int64` is `i64`, so the two stay different types in interfaces and type switches. |
+| `uint`, `uint8` … `uint64`, `uintptr` | `usize`, `u8` … `u64`, `usize` | `uintptr` shares `usize` with `uint` (see 6). |
 | `float32`, `float64` | `f32`, `f64` | |
 | `complex64`, `complex128` | `Complex64`, `Complex128` | Runtime types with Go's arithmetic. |
 | `string` | `GoString` | Immutable bytes, any bytes (not only UTF-8); cloning shares them. |
@@ -304,4 +304,4 @@ These are not decided yet. Each is local, so deciding one does not change any ot
 - **Interface representation** (#605): whether `Iface<dyn I>` stores the descriptor next to the box or the trait exposes it.
 - **Pointer receivers' spelling:** `T::m(&p, a)` is always right. An extension trait per type would allow `p.m(a)`, which reads better.
 - **Rust-style names:** converting `fooBar` to `foo_bar` reads better, but needs a check that no two names in one scope collide.
-- **`int` versus `int64`** (and `uint`, `uint64`, `uintptr`): today they share one Rust type (`i64`, `u64`), which breaks 1.1's "every Go type has one Rust type". An `int64` in an interface prints as `int` with `%T`, and a type switch with `case int:` and `case int64:` takes the first for both. The fix that keeps 1.1 is `int` → `isize` and `uint` → `usize` (Go's `int` is the platform's word, as `isize` is), with `uintptr` a runtime newtype. It touches every rule that writes an `int`, and the runtime's lengths and indexes.
+- **`uintptr` versus `uint`**: both are `usize`, so a `uintptr` in an interface prints as `uint` with `%T`, and a type switch cannot tell them apart. A runtime newtype for `uintptr` would fix it; `uintptr` is rare outside the runtime layer.

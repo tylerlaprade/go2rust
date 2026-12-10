@@ -3,18 +3,18 @@
 use crate::slice::Slice;
 use crate::string::GoString;
 
-fn index_byte(b: &[u8], c: u8) -> i64 {
-    b.iter().position(|&x| x == c).map(|i| i as i64).unwrap_or(-1)
+fn index_byte(b: &[u8], c: u8) -> isize {
+    b.iter().position(|&x| x == c).map(|i| i as isize).unwrap_or(-1)
 }
 
-fn index(a: &[u8], b: &[u8]) -> i64 {
+fn index(a: &[u8], b: &[u8]) -> isize {
     if b.is_empty() {
         return 0;
     }
-    a.windows(b.len()).position(|w| w == b).map(|i| i as i64).unwrap_or(-1)
+    a.windows(b.len()).position(|w| w == b).map(|i| i as isize).unwrap_or(-1)
 }
 
-fn compare(a: &[u8], b: &[u8]) -> i64 {
+fn compare(a: &[u8], b: &[u8]) -> isize {
     match a.cmp(b) {
         std::cmp::Ordering::Less => -1,
         std::cmp::Ordering::Equal => 0,
@@ -22,42 +22,42 @@ fn compare(a: &[u8], b: &[u8]) -> i64 {
     }
 }
 
-pub fn IndexByte(b: Slice<u8>, c: u8) -> i64 {
+pub fn IndexByte(b: Slice<u8>, c: u8) -> isize {
     index_byte(b.as_slice(), c)
 }
-pub fn IndexByteString(s: GoString, c: u8) -> i64 {
+pub fn IndexByteString(s: GoString, c: u8) -> isize {
     index_byte(s.as_bytes(), c)
 }
-pub fn Count(b: Slice<u8>, c: u8) -> i64 {
-    b.as_slice().iter().filter(|&&x| x == c).count() as i64
+pub fn Count(b: Slice<u8>, c: u8) -> isize {
+    b.as_slice().iter().filter(|&&x| x == c).count() as isize
 }
-pub fn CountString(s: GoString, c: u8) -> i64 {
-    s.as_bytes().iter().filter(|&&x| x == c).count() as i64
+pub fn CountString(s: GoString, c: u8) -> isize {
+    s.as_bytes().iter().filter(|&&x| x == c).count() as isize
 }
-pub fn Compare(a: Slice<u8>, b: Slice<u8>) -> i64 {
+pub fn Compare(a: Slice<u8>, b: Slice<u8>) -> isize {
     compare(a.as_slice(), b.as_slice())
 }
 pub fn Equal(a: Slice<u8>, b: Slice<u8>) -> bool {
     a.as_slice() == b.as_slice()
 }
-pub fn Index(a: Slice<u8>, b: Slice<u8>) -> i64 {
+pub fn Index(a: Slice<u8>, b: Slice<u8>) -> isize {
     index(a.as_slice(), b.as_slice())
 }
-pub fn IndexString(a: GoString, b: GoString) -> i64 {
+pub fn IndexString(a: GoString, b: GoString) -> isize {
     index(a.as_bytes(), b.as_bytes())
 }
 
 /// A byte slice of length and capacity n, its contents unspecified (here
 /// zero).
-pub fn MakeNoZero(n: i64) -> Slice<u8> {
+pub fn MakeNoZero(n: isize) -> Slice<u8> {
     Slice::make(n, n)
 }
 
-pub fn abigen_runtime_cmpstring(a: GoString, b: GoString) -> i64 {
+pub fn abigen_runtime_cmpstring(a: GoString, b: GoString) -> isize {
     compare(a.as_bytes(), b.as_bytes())
 }
 
-pub fn abigen_runtime_memequal(a: crate::mem::UPtr, b: crate::mem::UPtr, size: u64) -> bool {
+pub fn abigen_runtime_memequal(a: crate::mem::UPtr, b: crate::mem::UPtr, size: usize) -> bool {
     if size == 0 {
         return true;
     }

@@ -37,17 +37,17 @@ macro_rules! basic {
 }
 
 basic!(BOOL, "bool", Kind::Bool, 1, bool);
-basic!(INT, "int", Kind::Int, 8, i64);
+basic!(INT, "int", Kind::Int, 8, isize);
 basic!(INT8, "int8", Kind::Int8, 1, i8);
 basic!(INT16, "int16", Kind::Int16, 2, i16);
 basic!(INT32, "int32", Kind::Int32, 4, i32);
 basic!(INT64, "int64", Kind::Int64, 8, i64);
-basic!(UINT, "uint", Kind::Uint, 8, u64);
+basic!(UINT, "uint", Kind::Uint, 8, usize);
 basic!(UINT8, "uint8", Kind::Uint8, 1, u8);
 basic!(UINT16, "uint16", Kind::Uint16, 2, u16);
 basic!(UINT32, "uint32", Kind::Uint32, 4, u32);
 basic!(UINT64, "uint64", Kind::Uint64, 8, u64);
-basic!(UINTPTR, "uintptr", Kind::Uintptr, 8, u64);
+basic!(UINTPTR, "uintptr", Kind::Uintptr, 8, usize);
 basic!(FLOAT32, "float32", Kind::Float32, 4, f32);
 basic!(FLOAT64, "float64", Kind::Float64, 8, f64);
 basic!(COMPLEX64, "complex64", Kind::Complex64, 8, C64);

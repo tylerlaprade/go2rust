@@ -3,14 +3,14 @@
 use super::internal_runtime_syscall::{call, nr};
 
 pub fn fcntl(fd: i32, cmd: i32, arg: i32) -> (i32, i32) {
-    match call(nr::FCNTL, &[fd as u64, cmd as u64, arg as u64]) {
+    match call(nr::FCNTL, &[fd as usize, cmd as usize, arg as usize]) {
         Ok(r) => (r as i32, 0),
         Err(e) => (-1, e as i32),
     }
 }
 
 /// The vDSO getrandom is not used: the system call is.
-pub fn vgetrandom(_p: crate::slice::Slice<u8>, _flags: u32) -> (i64, bool) {
+pub fn vgetrandom(_p: crate::slice::Slice<u8>, _flags: u32) -> (isize, bool) {
     (-1, false)
 }
 

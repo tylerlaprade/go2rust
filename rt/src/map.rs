@@ -82,7 +82,7 @@ impl<K, V> PartialEq for Map<K, V> {
 
 impl<K: GoHash + PartialEq + Clone, V: Clone + Zero> Map<K, V> {
     /// `make(map[K]V, hint)`.
-    pub fn make(hint: i64) -> Self {
+    pub fn make(hint: isize) -> Self {
         let cap = if hint > 0 { hint.min(1 << 20) as usize } else { 0 };
         Map { m: Some(Arc::new(GoBox(std::cell::UnsafeCell::new(MapImpl { entries: Vec::with_capacity(cap), index: HashMap::with_capacity(cap), live: 0 })))) }
     }
@@ -96,8 +96,8 @@ impl<K: GoHash + PartialEq + Clone, V: Clone + Zero> Map<K, V> {
         self.m.is_none()
     }
 
-    pub fn len(&self) -> i64 {
-        self.inner().map(|m| m.live as i64).unwrap_or(0)
+    pub fn len(&self) -> isize {
+        self.inner().map(|m| m.live as isize).unwrap_or(0)
     }
 
     /// `m[k]`, or the zero value.
@@ -209,7 +209,7 @@ impl StrIter {
     pub fn new(s: crate::string::GoString) -> Self {
         StrIter { s, pos: 0 }
     }
-    pub fn next(&mut self) -> (bool, i64, i32) {
+    pub fn next(&mut self) -> (bool, isize, i32) {
         let b = self.s.as_bytes();
         if self.pos >= b.len() {
             return (false, 0, 0);
@@ -217,6 +217,6 @@ impl StrIter {
         let (r, n) = crate::string::decode_rune(&b[self.pos..]);
         let i = self.pos;
         self.pos += n;
-        (true, i as i64, r)
+        (true, i as isize, r)
     }
 }

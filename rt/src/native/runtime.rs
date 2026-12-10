@@ -1,28 +1,28 @@
 //! The runtime package's functions that Go programs and the standard
 //! library call.
 
-use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
+use std::sync::atomic::{AtomicIsize, Ordering::SeqCst};
 
 use crate::iface::{GoHash, Iface};
 use crate::mem::{Ptr, Zero};
 use crate::string::GoString;
 
-static MAXPROCS: AtomicI64 = AtomicI64::new(0);
+static MAXPROCS: AtomicIsize = AtomicIsize::new(0);
 
-fn ncpu() -> i64 {
-    std::thread::available_parallelism().map(|n| n.get() as i64).unwrap_or(1)
+fn ncpu() -> isize {
+    std::thread::available_parallelism().map(|n| n.get() as isize).unwrap_or(1)
 }
 
-pub fn NumCPU() -> i64 {
+pub fn NumCPU() -> isize {
     ncpu()
 }
 
 /// GOMAXPROCS reports and sets the setting, which changes nothing here:
 /// every goroutine is a thread.
-pub fn GOMAXPROCS(n: i64) -> i64 {
+pub fn GOMAXPROCS(n: isize) -> isize {
     let mut prev = MAXPROCS.load(SeqCst);
     if prev == 0 {
-        prev = std::env::var("GOMAXPROCS").ok().and_then(|v| v.parse().ok()).filter(|&v: &i64| v > 0).unwrap_or_else(ncpu);
+        prev = std::env::var("GOMAXPROCS").ok().and_then(|v| v.parse().ok()).filter(|&v: &isize| v > 0).unwrap_or_else(ncpu);
     }
     MAXPROCS.store(if n > 0 { n } else { prev }, SeqCst);
     prev
@@ -50,13 +50,13 @@ pub fn Goexit() {
 #[derive(Clone, PartialEq)]
 #[repr(C)]
 pub struct Frame {
-    pub PC: u64,
+    pub PC: usize,
     pub Func: Ptr<Func>,
     pub Function: GoString,
     pub File: GoString,
-    pub Line: i64,
-    pub startLine: i64,
-    pub Entry: u64,
+    pub Line: isize,
+    pub startLine: isize,
+    pub Entry: usize,
     pub funcInfo: funcInfo,
 }
 impl Zero for Frame {
@@ -73,7 +73,7 @@ impl GoHash for Frame {
 #[derive(Clone)]
 #[repr(C)]
 pub struct Frames {
-    pub pcs: crate::slice::Slice<u64>,
+    pub pcs: crate::slice::Slice<usize>,
 }
 impl Zero for Frames {
     fn zero() -> Self {
@@ -117,8 +117,8 @@ pub fn Version() -> GoString {
     GoString::lit("go1.24")
 }
 
-pub fn NumGoroutine() -> i64 {
-    crate::sched::live()
+pub fn NumGoroutine() -> isize {
+    crate::sched::live() as isize
 }
 
 /// A collection collects nothing: memory is freed as it is dropped.
@@ -131,15 +131,15 @@ fn no_stacks(what: &str) -> ! {
     crate::panic::go_panic(Iface::new(GoString::from_str(&format!("go2rust: runtime.{what} is not supported: no Go call stack information"))))
 }
 
-pub fn Callers(_skip: i64, _pc: crate::slice::Slice<u64>) -> i64 {
+pub fn Callers(_skip: isize, _pc: crate::slice::Slice<usize>) -> isize {
     no_stacks("Callers")
 }
 
-pub fn Caller(_skip: i64) -> (u64, GoString, i64, bool) {
+pub fn Caller(_skip: isize) -> (usize, GoString, isize, bool) {
     no_stacks("Caller")
 }
 
-pub fn CallersFrames(_pcs: crate::slice::Slice<u64>) -> Ptr<Frames> {
+pub fn CallersFrames(_pcs: crate::slice::Slice<usize>) -> Ptr<Frames> {
     no_stacks("CallersFrames")
 }
 
@@ -149,7 +149,7 @@ impl Frames {
     }
 }
 
-pub fn Stack(_buf: crate::slice::Slice<u8>, _all: bool) -> i64 {
+pub fn Stack(_buf: crate::slice::Slice<u8>, _all: bool) -> isize {
     no_stacks("Stack")
 }
 

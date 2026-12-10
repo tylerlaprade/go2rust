@@ -98,7 +98,7 @@ fn rand_index(n: usize) -> usize {
 
 impl<T: Clone + Zero + Send + 'static> Chan<T> {
     /// `make(chan T, n)`.
-    pub fn make(n: i64) -> Self {
+    pub fn make(n: isize) -> Self {
         if n < 0 {
             plain_runtime_error("makechan: size out of range")
         }
@@ -114,13 +114,13 @@ impl<T: Clone + Zero + Send + 'static> Chan<T> {
         self.c.as_ref().map(|c| c.cap).unwrap_or(0)
     }
 
-    pub fn len(&self) -> i64 {
+    pub fn len(&self) -> isize {
         let g = sched::lock();
-        self.st(&g).map(|s| s.buf.len() as i64).unwrap_or(0)
+        self.st(&g).map(|s| s.buf.len() as isize).unwrap_or(0)
     }
 
-    pub fn cap(&self) -> i64 {
-        self.cap_() as i64
+    pub fn cap(&self) -> isize {
+        self.cap_() as isize
     }
 
     /// `ch <- v`.
@@ -295,7 +295,7 @@ impl<T: Clone + Zero + Send + 'static> SelectCase for RecvCase<T> {
 
 /// `select`: returns the index of the case chosen, -1 for default, and
 /// for a receive whether it received a value.
-pub fn select(cases: &mut [&mut dyn SelectCase], blocking: bool) -> (i64, bool) {
+pub fn select(cases: &mut [&mut dyn SelectCase], blocking: bool) -> (isize, bool) {
     let mut g = sched::lock();
     loop {
         let ready: Vec<usize> = (0..cases.len()).filter(|&i| cases[i].ready(&g)).collect();
@@ -303,7 +303,7 @@ pub fn select(cases: &mut [&mut dyn SelectCase], blocking: bool) -> (i64, bool) 
             let i = ready[rand_index(ready.len())];
             let (g2, ok) = cases[i].commit(g);
             drop(g2);
-            return (i as i64, ok);
+            return (i as isize, ok);
         }
         if !blocking {
             return (-1, false);

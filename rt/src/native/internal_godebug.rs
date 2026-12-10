@@ -16,9 +16,9 @@ pub fn setUpdate(update: Func<dyn Fn(GoString, GoString) + Send + Sync>) {
     update.get()(GoString::lit(""), GoString::from_vec(env));
 }
 
-pub fn write(fd: u64, p: UPtr, n: i32) -> i32 {
+pub fn write(fd: usize, p: UPtr, n: i32) -> i32 {
     use super::internal_runtime_syscall::{call, nr};
-    match call(nr::WRITE, &[fd, p.p as u64, n as u64]) {
+    match call(nr::WRITE, &[fd, p.p as usize, n as usize]) {
         Ok(r) => r as i32,
         Err(e) => -(e as i32),
     }

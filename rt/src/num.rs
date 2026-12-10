@@ -65,6 +65,8 @@ go_int!(u8, 8);
 go_int!(u16, 16);
 go_int!(u32, 32);
 go_int!(u64, 64);
+go_int!(isize, 64);
+go_int!(usize, 64);
 
 /// A shift count of a signed type: a negative one panics.
 #[inline]

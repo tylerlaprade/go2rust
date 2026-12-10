@@ -90,7 +90,11 @@ func basicType(t *types.Basic) string {
 	switch t.Kind() {
 	case types.Bool, types.UntypedBool:
 		return "bool"
-	case types.Int, types.Int64, types.UntypedInt:
+	case types.Int, types.UntypedInt:
+		// Go's int is the machine's word, as isize is; int64 is i64, a
+		// type of its own (translation_rules.md 1.1).
+		return "isize"
+	case types.Int64:
 		return "i64"
 	case types.Int8:
 		return "i8"
@@ -98,7 +102,9 @@ func basicType(t *types.Basic) string {
 		return "i16"
 	case types.Int32, types.UntypedRune:
 		return "i32"
-	case types.Uint, types.Uint64, types.Uintptr:
+	case types.Uint, types.Uintptr:
+		return "usize"
+	case types.Uint64:
 		return "u64"
 	case types.Uint8:
 		return "u8"

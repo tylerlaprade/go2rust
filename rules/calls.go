@@ -373,6 +373,9 @@ func numericConversion(v string, from, to *types.Basic) string {
 	switch {
 	case to.Info()&types.IsComplex != 0:
 		if from.Info()&types.IsComplex != 0 {
+			if ft == tt {
+				return v
+			}
 			return tt + "::from_other(" + v + ")"
 		}
 		return unsupported("conversion of a real number to complex", v)
@@ -390,7 +393,7 @@ func (e *Emitter) unsafeConversion(v string, from, to types.Type) string {
 	case isPointer(to) && isUnsafePointer(from):
 		return v + ".to_ptr::<" + e.rustType(core(to).(*types.Pointer).Elem()) + ">()"
 	case isUnsafePointer(to) && isIntegerType(core(from)):
-		return "UPtr::from_addr(" + v + " as u64)"
+		return "UPtr::from_addr(" + v + " as usize)"
 	case isIntegerType(core(to)) && isUnsafePointer(from):
 		return "(" + v + ".addr() as " + e.rustType(core(to)) + ")"
 	}

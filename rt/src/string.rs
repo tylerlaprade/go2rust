@@ -69,25 +69,25 @@ impl GoString {
     }
 
     #[inline]
-    pub fn len(&self) -> i64 {
-        self.len as i64
+    pub fn len(&self) -> isize {
+        self.len as isize
     }
 
     /// `s[i]`.
     #[inline]
-    pub fn byte_at(&self, i: i64) -> u8 {
+    pub fn byte_at(&self, i: isize) -> u8 {
         if i < 0 || i as usize >= self.len {
-            crate::panic::index_out_of_range(i, self.len as i64)
+            crate::panic::index_out_of_range(i, self.len as isize)
         }
         unsafe { *self.p.add(i as usize) }
     }
 
     /// `s[lo:hi]`, sharing the bytes.
-    pub fn substr(&self, lo: Option<i64>, hi: Option<i64>) -> GoString {
+    pub fn substr(&self, lo: Option<isize>, hi: Option<isize>) -> GoString {
         let lo = lo.unwrap_or(0);
-        let hi = hi.unwrap_or(self.len as i64);
+        let hi = hi.unwrap_or(self.len as isize);
         if hi < 0 || hi as usize > self.len {
-            crate::panic::slice_bounds_string_hi(hi, self.len as i64)
+            crate::panic::slice_bounds_string_hi(hi, self.len as isize)
         }
         if lo < 0 || lo > hi {
             crate::panic::slice_bounds_lo_hi(lo, hi)
@@ -237,7 +237,7 @@ pub fn to_runes(s: &GoString) -> crate::slice::Slice<i32> {
 }
 
 /// unsafe.String: the `n` bytes at `p`.
-pub fn from_raw(p: *mut u8, n: i64) -> GoString {
+pub fn from_raw(p: *mut u8, n: isize) -> GoString {
     if n < 0 {
         crate::panic::runtime_error("unsafe.String: len out of range")
     }

@@ -104,10 +104,10 @@ func (e *Emitter) rangeStmt(s *ast.RangeStmt) string {
 	case *types.Array:
 		head = fmt.Sprintf("for (%s, %s) in %s.into_iter().enumerate()", k, v, x)
 		kt, vt = types.Typ[types.Int], u.Elem()
-		return e.rangeLoop(s, head, bind(key, "("+k+" as i64)", kt)+bind(val, v, vt), body)
+		return e.rangeLoop(s, head, bind(key, "("+k+" as isize)", kt)+bind(val, v, vt), body)
 	case *types.Pointer:
 		arr := core(u.Elem()).(*types.Array)
-		head = fmt.Sprintf("for %s in 0..%di64", k, arr.Len())
+		head = fmt.Sprintf("for %s in 0..%disize", k, arr.Len())
 		kt = types.Typ[types.Int]
 		vbind := ""
 		if val != nil && !isBlank(val) {

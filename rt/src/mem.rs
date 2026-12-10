@@ -196,10 +196,10 @@ impl<T> Ptr<T> {
 
 impl<T, const N: usize> Ptr<[T; N]> {
     /// `&a[i]` of a pointer to an array.
-    pub fn elem(&self, i: i64) -> Ptr<T> {
+    pub fn elem(&self, i: isize) -> Ptr<T> {
         let p = self.check();
         if i < 0 || i as usize >= N {
-            crate::panic::index_out_of_range(i, N as i64)
+            crate::panic::index_out_of_range(i, N as isize)
         }
         Ptr { p: unsafe { (p as *mut T).add(i as usize) }, keep: self.keep.clone() }
     }
@@ -260,10 +260,10 @@ impl UPtr {
         }
         Ptr::from_raw(self.p as *mut T, self.keep.clone())
     }
-    pub fn from_addr(a: u64) -> UPtr {
+    pub fn from_addr(a: usize) -> UPtr {
         UPtr { p: a as usize as *mut u8, keep: None }
     }
-    pub fn addr(&self) -> u64 {
-        self.p as usize as u64
+    pub fn addr(&self) -> usize {
+        self.p as usize
     }
 }

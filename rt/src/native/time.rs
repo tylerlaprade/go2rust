@@ -39,7 +39,7 @@ pub fn now() -> (i64, i32, i64) {
 struct TimerState {
     when: i64,
     period: i64,
-    f: Func<dyn Fn(Iface, u64, i64) + Send + Sync>,
+    f: Func<dyn Fn(Iface, usize, i64) + Send + Sync>,
     arg: Iface,
     /// Changes on every stop and reset, so a sleeping thread knows its
     /// firing was cancelled.
@@ -102,7 +102,7 @@ fn arm(key: usize, gen: u64, when: i64) {
 
 /// newTimer makes a time.Timer: a zero Timer value of the time package's
 /// type, registered here by its address.
-pub fn newTimer<T: Zero + 'static>(when: i64, period: i64, f: Func<dyn Fn(Iface, u64, i64) + Send + Sync>, arg: Iface, _cp: UPtr) -> Ptr<T> {
+pub fn newTimer<T: Zero + 'static>(when: i64, period: i64, f: Func<dyn Fn(Iface, usize, i64) + Send + Sync>, arg: Iface, _cp: UPtr) -> Ptr<T> {
     let t = Ptr::new(T::zero());
     let key = t.raw() as usize;
     timers(|m| m.insert(key, TimerState { when, period, f, arg, gen: 0, active: true }));

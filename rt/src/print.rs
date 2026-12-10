@@ -29,7 +29,7 @@ pub trait Printable {
 macro_rules! printable_int {
     ($($t:ty),*) => { $(impl Printable for $t { fn print_to(&self, out: &mut Vec<u8>) { out.extend_from_slice(self.to_string().as_bytes()) } })* };
 }
-printable_int!(i8, i16, i32, i64, u8, u16, u32, u64);
+printable_int!(i8, i16, i32, i64, isize, u8, u16, u32, u64, usize);
 
 impl Printable for bool {
     fn print_to(&self, out: &mut Vec<u8>) {
@@ -175,11 +175,13 @@ pub fn print_value(v: &Iface) -> Option<String> {
     let mut out = Vec::new();
     match t.kind {
         Kind::Bool => a.downcast_ref::<bool>()?.print_to(&mut out),
-        Kind::Int | Kind::Int64 => a.downcast_ref::<i64>()?.print_to(&mut out),
+        Kind::Int => a.downcast_ref::<isize>()?.print_to(&mut out),
+        Kind::Int64 => a.downcast_ref::<i64>()?.print_to(&mut out),
         Kind::Int8 => a.downcast_ref::<i8>()?.print_to(&mut out),
         Kind::Int16 => a.downcast_ref::<i16>()?.print_to(&mut out),
         Kind::Int32 => a.downcast_ref::<i32>()?.print_to(&mut out),
-        Kind::Uint | Kind::Uint64 | Kind::Uintptr => a.downcast_ref::<u64>()?.print_to(&mut out),
+        Kind::Uint | Kind::Uintptr => a.downcast_ref::<usize>()?.print_to(&mut out),
+        Kind::Uint64 => a.downcast_ref::<u64>()?.print_to(&mut out),
         Kind::Uint8 => a.downcast_ref::<u8>()?.print_to(&mut out),
         Kind::Uint16 => a.downcast_ref::<u16>()?.print_to(&mut out),
         Kind::Uint32 => a.downcast_ref::<u32>()?.print_to(&mut out),

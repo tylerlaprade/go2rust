@@ -161,7 +161,7 @@ pub enum Bounds {
 
 /// A bounds check failed: x against y, as Go words each case.
 #[cold]
-pub fn bounds(k: Bounds, x: i64, y: i64) -> ! {
+pub fn bounds(k: Bounds, x: isize, y: isize) -> ! {
     let msg = if x < 0 {
         match k {
             Bounds::Index => format!("index out of range [{}]", x),
@@ -189,17 +189,17 @@ pub fn bounds(k: Bounds, x: i64, y: i64) -> ! {
 }
 
 #[cold]
-pub fn index_out_of_range(i: i64, len: i64) -> ! {
+pub fn index_out_of_range(i: isize, len: isize) -> ! {
     bounds(Bounds::Index, i, len)
 }
 
 #[cold]
-pub fn slice_bounds_string_hi(hi: i64, len: i64) -> ! {
+pub fn slice_bounds_string_hi(hi: isize, len: isize) -> ! {
     bounds(Bounds::SliceAlen, hi, len)
 }
 
 #[cold]
-pub fn slice_bounds_lo_hi(lo: i64, hi: i64) -> ! {
+pub fn slice_bounds_lo_hi(lo: isize, hi: isize) -> ! {
     bounds(Bounds::SliceB, lo, hi)
 }
 

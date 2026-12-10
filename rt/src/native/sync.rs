@@ -295,8 +295,8 @@ fn wg_count(w: &Ptr<WaitGroup>) -> &'static std::sync::atomic::AtomicI64 {
 }
 
 impl WaitGroup {
-    pub fn Add(w: Ptr<WaitGroup>, delta: i64) {
-        let n = wg_count(&w).fetch_add(delta, SeqCst) + delta;
+    pub fn Add(w: Ptr<WaitGroup>, delta: isize) {
+        let n = wg_count(&w).fetch_add(delta as i64, SeqCst) + delta as i64;
         if n < 0 {
             crate::panic::go_panic(Iface::new(GoString::lit("sync: negative WaitGroup counter")))
         }
@@ -638,13 +638,13 @@ pub fn runtime_Semacquire(sema: Ptr<u32>) {
     semacquire(&sema)
 }
 
-pub fn runtime_Semrelease(sema: Ptr<u32>, _handoff: bool, _skip: i64) {
+pub fn runtime_Semrelease(sema: Ptr<u32>, _handoff: bool, _skip: isize) {
     semrelease(&sema)
 }
 
 static PINNED: AtomicBool = AtomicBool::new(false);
 
-pub fn runtime_procPin() -> i64 {
+pub fn runtime_procPin() -> isize {
     while PINNED.compare_exchange_weak(false, true, SeqCst, SeqCst).is_err() {
         std::thread::yield_now();
     }

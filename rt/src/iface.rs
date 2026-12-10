@@ -119,18 +119,18 @@ pub struct Type {
 pub enum Ops {
     None,
     /// `make` of the slice type.
-    Slice { make: fn(len: i64, cap: i64) -> Arc<Val> },
+    Slice { make: fn(len: isize, cap: isize) -> Arc<Val> },
     /// The map at an address: its length, its entries (each key and
     /// value boxed), and the value of a key (a boxed key of its type).
     Map {
-        len: unsafe fn(*const u8) -> i64,
+        len: unsafe fn(*const u8) -> isize,
         entries: unsafe fn(*const u8) -> Vec<(Arc<Val>, Arc<Val>)>,
         index: unsafe fn(*const u8, &Val) -> Option<Arc<Val>>,
         /// A new map with the same entries, boxed as the map type.
         clone: unsafe fn(*const u8) -> Arc<Val>,
     },
     /// The channel at an address: its length and capacity.
-    Chan { len: unsafe fn(*const u8) -> i64, cap: unsafe fn(*const u8) -> i64 },
+    Chan { len: unsafe fn(*const u8) -> isize, cap: unsafe fn(*const u8) -> isize },
 }
 
 impl Type {

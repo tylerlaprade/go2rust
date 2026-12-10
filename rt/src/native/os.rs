@@ -13,10 +13,10 @@ pub fn runtime_args() -> Slice<GoString> {
 /// so the default action comes back first.
 pub fn sigpipe() {
     use super::internal_runtime_syscall::{call, nr};
-    const SIGPIPE: u64 = 13;
+    const SIGPIPE: usize = 13;
     // struct sigaction { handler, flags, restorer, mask }, all zero: SIG_DFL.
-    let act = [0u64; 4];
-    let _ = call(nr::RT_SIGACTION, &[SIGPIPE, act.as_ptr() as u64, 0, 8]);
+    let act = [0usize; 4];
+    let _ = call(nr::RT_SIGACTION, &[SIGPIPE, act.as_ptr() as usize, 0, 8]);
     if let Ok(pid) = call(nr::GETPID, &[]) {
         let _ = call(nr::KILL, &[pid, SIGPIPE]);
     }
@@ -35,7 +35,7 @@ pub fn restoreSIGSYS() {}
 /// os.Exit runs the runtime's exit hooks first. Only the runtime's own
 /// packages register them (internal/runtime/exithook, which a translated
 /// program cannot import), so there are none to run.
-pub fn runtime_beforeExit(_exit_code: i64) {}
+pub fn runtime_beforeExit(_exit_code: isize) {}
 
 pub fn runtime_rand() -> u64 {
     super::rand64()

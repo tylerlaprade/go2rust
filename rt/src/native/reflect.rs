@@ -43,8 +43,8 @@ fn same_opt(a: Option<&'static Desc>, b: Option<&'static Desc>) -> bool {
 
 #[derive(Clone, Debug)]
 #[repr(transparent)]
-pub struct Kind(pub u64);
-crate::go_newtype!(Kind, u64, compare, order, number, integer);
+pub struct Kind(pub usize);
+crate::go_newtype!(Kind, usize, compare, order, number, integer);
 
 pub const Invalid: Kind = Kind(0);
 pub const Bool: Kind = Kind(1);
@@ -94,7 +94,7 @@ fn kind_name(t: &'static Desc) -> &'static str {
 }
 
 fn kind_of(t: &'static Desc) -> Kind {
-    Kind(t.kind as u64)
+    Kind(t.kind as usize)
 }
 
 impl GoType for Kind {
@@ -110,8 +110,8 @@ impl GoType for Kind {
 
 #[derive(Clone, Debug)]
 #[repr(transparent)]
-pub struct ChanDir(pub i64);
-crate::go_newtype!(ChanDir, i64, compare, order, number, integer);
+pub struct ChanDir(pub isize);
+crate::go_newtype!(ChanDir, isize, compare, order, number, integer);
 
 pub const RecvDir: ChanDir = ChanDir(1);
 pub const SendDir: ChanDir = ChanDir(2);
@@ -209,7 +209,7 @@ fn is_exported(name: &str) -> bool {
     name.chars().next().is_some_and(|c| c.is_uppercase())
 }
 
-fn struct_field(t: &'static Desc, i: i64) -> StructField {
+fn struct_field(t: &'static Desc, i: isize) -> StructField {
     if t.kind != K::Struct {
         panic_str(format!("reflect: Field of non-struct type {}", t.name));
     }
@@ -219,7 +219,7 @@ fn struct_field(t: &'static Desc, i: i64) -> StructField {
         PkgPath: if f.exported { GoString::new() } else { GoString::lit(t.pkg_path) },
         Type: to_type(Some((f.typ)())),
         Tag: StructTag(GoString::lit(f.tag)),
-        Offset: go_offsets(t)[i as usize] as u64,
+        Offset: go_offsets(t)[i as usize] as usize,
         Index: Slice::from_vec(vec![i]),
         Anonymous: f.embedded,
     }
@@ -252,34 +252,34 @@ fn unsupported(what: &str) -> ! {
 
 /// The operations of reflect.Type, called through the interface.
 pub trait Type {
-    fn Align(&self) -> i64;
-    fn FieldAlign(&self) -> i64;
-    fn NumMethod(&self) -> i64;
+    fn Align(&self) -> isize;
+    fn FieldAlign(&self) -> isize;
+    fn NumMethod(&self) -> isize;
     fn Name(&self) -> GoString;
     fn PkgPath(&self) -> GoString;
-    fn Size(&self) -> u64;
+    fn Size(&self) -> usize;
     fn String_(&self) -> GoString;
     fn Kind(&self) -> Kind;
     fn Implements(&self, u: Iface) -> bool;
     fn AssignableTo(&self, u: Iface) -> bool;
     fn ConvertibleTo(&self, u: Iface) -> bool;
     fn Comparable(&self) -> bool;
-    fn Bits(&self) -> i64;
+    fn Bits(&self) -> isize;
     fn ChanDir(&self) -> ChanDir;
     fn IsVariadic(&self) -> bool;
     fn Elem(&self) -> Iface;
-    fn Field(&self, i: i64) -> StructField;
+    fn Field(&self, i: isize) -> StructField;
     fn FieldByName(&self, name: GoString) -> (StructField, bool);
-    fn In(&self, i: i64) -> Iface;
+    fn In(&self, i: isize) -> Iface;
     fn Key(&self) -> Iface;
-    fn Len(&self) -> i64;
-    fn NumField(&self) -> i64;
-    fn NumIn(&self) -> i64;
-    fn NumOut(&self) -> i64;
-    fn Out(&self, i: i64) -> Iface;
+    fn Len(&self) -> isize;
+    fn NumField(&self) -> isize;
+    fn NumIn(&self) -> isize;
+    fn NumOut(&self) -> isize;
+    fn Out(&self, i: isize) -> Iface;
     fn CanSeq(&self) -> bool;
     fn CanSeq2(&self) -> bool;
-    fn FieldByIndex(&self, index: Slice<i64>) -> StructField;
+    fn FieldByIndex(&self, index: Slice<isize>) -> StructField;
     fn FieldByNameFunc(&self, m: Func<dyn Fn(GoString) -> bool + Send + Sync>) -> (StructField, bool);
     fn OverflowComplex(&self, x: C128) -> bool;
     fn OverflowFloat(&self, x: f64) -> bool;
@@ -288,18 +288,18 @@ pub trait Type {
 }
 
 impl Type for Iface {
-    fn Align(&self) -> i64 {
-        go_align(type_of(self)) as i64
+    fn Align(&self) -> isize {
+        go_align(type_of(self)) as isize
     }
-    fn FieldAlign(&self) -> i64 {
-        go_align(type_of(self)) as i64
+    fn FieldAlign(&self) -> isize {
+        go_align(type_of(self)) as isize
     }
-    fn NumMethod(&self) -> i64 {
+    fn NumMethod(&self) -> isize {
         let t = type_of(self);
         if t.kind == K::Interface {
-            return t.imethods.len() as i64;
+            return t.imethods.len() as isize;
         }
-        t.mnames.iter().filter(|m| is_exported(m)).count() as i64
+        t.mnames.iter().filter(|m| is_exported(m)).count() as isize
     }
     fn Name(&self) -> GoString {
         GoString::lit(type_of(self).named)
@@ -311,8 +311,8 @@ impl Type for Iface {
         }
         GoString::lit(t.pkg_path)
     }
-    fn Size(&self) -> u64 {
-        type_of(self).size as u64
+    fn Size(&self) -> usize {
+        type_of(self).size as usize
     }
     fn String_(&self) -> GoString {
         GoString::lit(type_of(self).name)
@@ -338,10 +338,10 @@ impl Type for Iface {
     fn Comparable(&self) -> bool {
         type_of(self).eq.is_some()
     }
-    fn Bits(&self) -> i64 {
+    fn Bits(&self) -> isize {
         let t = type_of(self);
         match t.kind {
-            K::Int | K::Int8 | K::Int16 | K::Int32 | K::Int64 | K::Uint | K::Uint8 | K::Uint16 | K::Uint32 | K::Uint64 | K::Uintptr | K::Float32 | K::Float64 | K::Complex64 | K::Complex128 => (t.size * 8) as i64,
+            K::Int | K::Int8 | K::Int16 | K::Int32 | K::Int64 | K::Uint | K::Uint8 | K::Uint16 | K::Uint32 | K::Uint64 | K::Uintptr | K::Float32 | K::Float64 | K::Complex64 | K::Complex128 => (t.size * 8) as isize,
             _ => panic_str(format!("reflect: Bits of non-arithmetic Type {}", t.name)),
         }
     }
@@ -350,7 +350,7 @@ impl Type for Iface {
         if t.kind != K::Chan {
             panic_str(format!("reflect: ChanDir of non-chan type {}", t.name));
         }
-        ChanDir(t.chan_dir as i64)
+        ChanDir(t.chan_dir as isize)
     }
     fn IsVariadic(&self) -> bool {
         unsupported("function signatures (Type.IsVariadic)")
@@ -362,7 +362,7 @@ impl Type for Iface {
             _ => panic_str(format!("reflect: Elem of invalid type {}", t.name)),
         }
     }
-    fn Field(&self, i: i64) -> StructField {
+    fn Field(&self, i: isize) -> StructField {
         struct_field(type_of(self), i)
     }
     fn FieldByName(&self, name: GoString) -> (StructField, bool) {
@@ -373,17 +373,17 @@ impl Type for Iface {
                 let mut ft = t;
                 let mut f = StructField::zero();
                 for (n, i) in path.iter().enumerate() {
-                    f = struct_field(ft, *i as i64);
+                    f = struct_field(ft, *i as isize);
                     if n + 1 < path.len() {
                         ft = (ft.fields[*i].typ)();
                     }
                 }
-                f.Index = Slice::from_vec(path.iter().map(|i| *i as i64).collect());
+                f.Index = Slice::from_vec(path.iter().map(|i| *i as isize).collect());
                 (f, true)
             }
         }
     }
-    fn In(&self, _i: i64) -> Iface {
+    fn In(&self, _i: isize) -> Iface {
         unsupported("function signatures (Type.In)")
     }
     fn Key(&self) -> Iface {
@@ -393,27 +393,27 @@ impl Type for Iface {
             _ => panic_str(format!("reflect: Key of non-map type {}", t.name)),
         }
     }
-    fn Len(&self) -> i64 {
+    fn Len(&self) -> isize {
         let t = type_of(self);
         if t.kind != K::Array {
             panic_str(format!("reflect: Len of non-array type {}", t.name));
         }
-        t.len as i64
+        t.len as isize
     }
-    fn NumField(&self) -> i64 {
+    fn NumField(&self) -> isize {
         let t = type_of(self);
         if t.kind != K::Struct {
             panic_str(format!("reflect: NumField of non-struct type {}", t.name));
         }
-        t.fields.len() as i64
+        t.fields.len() as isize
     }
-    fn NumIn(&self) -> i64 {
+    fn NumIn(&self) -> isize {
         unsupported("function signatures (Type.NumIn)")
     }
-    fn NumOut(&self) -> i64 {
+    fn NumOut(&self) -> isize {
         unsupported("function signatures (Type.NumOut)")
     }
-    fn Out(&self, _i: i64) -> Iface {
+    fn Out(&self, _i: isize) -> Iface {
         unsupported("function signatures (Type.Out)")
     }
     fn CanSeq(&self) -> bool {
@@ -422,7 +422,7 @@ impl Type for Iface {
     fn CanSeq2(&self) -> bool {
         unsupported("Type.CanSeq2")
     }
-    fn FieldByIndex(&self, index: Slice<i64>) -> StructField {
+    fn FieldByIndex(&self, index: Slice<isize>) -> StructField {
         let mut t = type_of(self);
         let mut f = StructField::zero();
         for (n, i) in index.to_vec().into_iter().enumerate() {
@@ -512,38 +512,38 @@ impl GoType for rtype {
             8,
             || {
                 let mut ms = rtype_methods!(
-                    "Align() int" => Align: fn(&Val) -> i64,
+                    "Align() int" => Align: fn(&Val) -> isize,
                     "AssignableTo(reflect.Type) bool" => AssignableTo: fn(&Val, Iface) -> bool,
-                    "Bits() int" => Bits: fn(&Val) -> i64,
+                    "Bits() int" => Bits: fn(&Val) -> isize,
                     "CanSeq() bool" => CanSeq: fn(&Val) -> bool,
                     "CanSeq2() bool" => CanSeq2: fn(&Val) -> bool,
                     "ChanDir() reflect.ChanDir" => ChanDir: fn(&Val) -> ChanDir,
                     "Comparable() bool" => Comparable: fn(&Val) -> bool,
                     "ConvertibleTo(reflect.Type) bool" => ConvertibleTo: fn(&Val, Iface) -> bool,
                     "Elem() reflect.Type" => Elem: fn(&Val) -> Iface,
-                    "Field(int) reflect.StructField" => Field: fn(&Val, i64) -> StructField,
-                    "FieldAlign() int" => FieldAlign: fn(&Val) -> i64,
-                    "FieldByIndex([]int) reflect.StructField" => FieldByIndex: fn(&Val, Slice<i64>) -> StructField,
+                    "Field(int) reflect.StructField" => Field: fn(&Val, isize) -> StructField,
+                    "FieldAlign() int" => FieldAlign: fn(&Val) -> isize,
+                    "FieldByIndex([]int) reflect.StructField" => FieldByIndex: fn(&Val, Slice<isize>) -> StructField,
                     "FieldByName(string) (reflect.StructField, bool)" => FieldByName: fn(&Val, GoString) -> (StructField, bool),
                     "FieldByNameFunc(func(string) bool) (reflect.StructField, bool)" => FieldByNameFunc: fn(&Val, Func<dyn Fn(GoString) -> bool + Send + Sync>) -> (StructField, bool),
                     "Implements(reflect.Type) bool" => Implements: fn(&Val, Iface) -> bool,
-                    "In(int) reflect.Type" => In: fn(&Val, i64) -> Iface,
+                    "In(int) reflect.Type" => In: fn(&Val, isize) -> Iface,
                     "IsVariadic() bool" => IsVariadic: fn(&Val) -> bool,
                     "Key() reflect.Type" => Key: fn(&Val) -> Iface,
                     "Kind() reflect.Kind" => Kind: fn(&Val) -> Kind,
-                    "Len() int" => Len: fn(&Val) -> i64,
+                    "Len() int" => Len: fn(&Val) -> isize,
                     "Name() string" => Name: fn(&Val) -> GoString,
-                    "NumField() int" => NumField: fn(&Val) -> i64,
-                    "NumIn() int" => NumIn: fn(&Val) -> i64,
-                    "NumMethod() int" => NumMethod: fn(&Val) -> i64,
-                    "NumOut() int" => NumOut: fn(&Val) -> i64,
-                    "Out(int) reflect.Type" => Out: fn(&Val, i64) -> Iface,
+                    "NumField() int" => NumField: fn(&Val) -> isize,
+                    "NumIn() int" => NumIn: fn(&Val) -> isize,
+                    "NumMethod() int" => NumMethod: fn(&Val) -> isize,
+                    "NumOut() int" => NumOut: fn(&Val) -> isize,
+                    "Out(int) reflect.Type" => Out: fn(&Val, isize) -> Iface,
                     "OverflowComplex(complex128) bool" => OverflowComplex: fn(&Val, C128) -> bool,
                     "OverflowFloat(float64) bool" => OverflowFloat: fn(&Val, f64) -> bool,
                     "OverflowInt(int64) bool" => OverflowInt: fn(&Val, i64) -> bool,
                     "OverflowUint(uint64) bool" => OverflowUint: fn(&Val, u64) -> bool,
                     "PkgPath() string" => PkgPath: fn(&Val) -> GoString,
-                    "Size() uintptr" => Size: fn(&Val) -> u64,
+                    "Size() uintptr" => Size: fn(&Val) -> usize,
                     "String() string" => String_: fn(&Val) -> GoString
                 );
                 // reflect.Type's unexported methods, so that an assertion
@@ -581,8 +581,8 @@ pub struct StructField {
     pub PkgPath: GoString,
     pub Type: Iface,
     pub Tag: StructTag,
-    pub Offset: u64,
-    pub Index: Slice<i64>,
+    pub Offset: usize,
+    pub Index: Slice<isize>,
     pub Anonymous: bool,
 }
 
@@ -612,8 +612,8 @@ impl GoType for StructField {
                     DescField::new::<GoString>("PkgPath", std::mem::offset_of!(StructField, PkgPath), true, false, ""),
                     DescField::new::<Iface>("Type", std::mem::offset_of!(StructField, Type), true, false, ""),
                     DescField::new::<StructTag>("Tag", std::mem::offset_of!(StructField, Tag), true, false, ""),
-                    DescField::new::<u64>("Offset", std::mem::offset_of!(StructField, Offset), true, false, ""),
-                    DescField::new::<Slice<i64>>("Index", std::mem::offset_of!(StructField, Index), true, false, ""),
+                    DescField::new::<usize>("Offset", std::mem::offset_of!(StructField, Offset), true, false, ""),
+                    DescField::new::<Slice<isize>>("Index", std::mem::offset_of!(StructField, Index), true, false, ""),
                     DescField::new::<bool>("Anonymous", std::mem::offset_of!(StructField, Anonymous), true, false, ""),
                 ]
             }),
@@ -830,7 +830,7 @@ pub fn New(_typ: Iface) -> Value {
     unsupported("New")
 }
 
-pub fn MakeSlice(typ: Iface, len: i64, cap: i64) -> Value {
+pub fn MakeSlice(typ: Iface, len: isize, cap: isize) -> Value {
     let t = type_of(&typ);
     match t.ops {
         Ops::Slice { make } if t.kind == K::Slice => {
@@ -851,7 +851,7 @@ pub fn MakeSlice(typ: Iface, len: i64, cap: i64) -> Value {
 
 /// Copies elements from src into dst, a slice or an addressable array,
 /// as the built-in copy does.
-pub fn Copy(dst: Value, src: Value) -> i64 {
+pub fn Copy(dst: Value, src: Value) -> isize {
     let dt = dst.must("reflect.Copy");
     let st = src.must("reflect.Copy");
     let (dp, dn) = match dt.kind {
@@ -884,11 +884,11 @@ pub fn Copy(dst: Value, src: Value) -> i64 {
     for (i, v) in vals.iter().enumerate() {
         unsafe { (de.copy)(dp.add(i * de.rsize), Arc::as_ptr(v) as *const u8) }
     }
-    n as i64
+    n as isize
 }
 
 /// A function that swaps the elements i and j of a slice.
-pub fn Swapper(slice: Iface) -> Func<dyn Fn(i64, i64) + Send + Sync> {
+pub fn Swapper(slice: Iface) -> Func<dyn Fn(isize, isize) + Send + Sync> {
     let v = ValueOf(slice);
     let t = match v.typ_ {
         Some(t) if t.kind == K::Slice => t,
@@ -897,7 +897,7 @@ pub fn Swapper(slice: Iface) -> Func<dyn Fn(i64, i64) + Send + Sync> {
     let size = (t.elem.unwrap())().rsize;
     let s = unsafe { &*(v.ptr as *const RawSlice) };
     let (p, len, keep) = (s.p as usize, s.len, s.keep.clone());
-    Func::from(move |i: i64, j: i64| {
+    Func::from(move |i: isize, j: isize| {
         let _ = &keep;
         if i < 0 || j < 0 || i as usize >= len || j as usize >= len {
             panic_str("reflect: slice index out of range".to_string());
@@ -1031,35 +1031,35 @@ impl Value {
         }
     }
 
-    pub fn Len(self) -> i64 {
+    pub fn Len(self) -> isize {
         let t = self.must("reflect.Value.Len");
         unsafe {
             match (t.kind, t.ops) {
-                (K::Slice, _) => (*(self.ptr as *const RawSlice)).len as i64,
-                (K::Array, _) => t.len as i64,
+                (K::Slice, _) => (*(self.ptr as *const RawSlice)).len as isize,
+                (K::Array, _) => t.len as isize,
                 (K::String, _) => (*(self.ptr as *const GoString)).len(),
                 (K::Map, Ops::Map { len, .. }) => len(self.ptr),
                 (K::Chan, Ops::Chan { len, .. }) => len(self.ptr),
-                (K::Pointer, _) if (t.elem.unwrap())().kind == K::Array => (t.elem.unwrap())().len as i64,
+                (K::Pointer, _) if (t.elem.unwrap())().kind == K::Array => (t.elem.unwrap())().len as isize,
                 _ => Self::bad(t, "Len"),
             }
         }
     }
 
-    pub fn Cap(self) -> i64 {
+    pub fn Cap(self) -> isize {
         let t = self.must("reflect.Value.Cap");
         unsafe {
             match (t.kind, t.ops) {
-                (K::Slice, _) => (*(self.ptr as *const RawSlice)).cap as i64,
-                (K::Array, _) => t.len as i64,
+                (K::Slice, _) => (*(self.ptr as *const RawSlice)).cap as isize,
+                (K::Array, _) => t.len as isize,
                 (K::Chan, Ops::Chan { cap, .. }) => cap(self.ptr),
-                (K::Pointer, _) if (t.elem.unwrap())().kind == K::Array => (t.elem.unwrap())().len as i64,
+                (K::Pointer, _) if (t.elem.unwrap())().kind == K::Array => (t.elem.unwrap())().len as isize,
                 _ => Self::bad(t, "Cap"),
             }
         }
     }
 
-    pub fn Index(self, i: i64) -> Value {
+    pub fn Index(self, i: isize) -> Value {
         let t = self.must("reflect.Value.Index");
         match t.kind {
             K::Slice => {
@@ -1088,15 +1088,15 @@ impl Value {
         }
     }
 
-    pub fn NumField(self) -> i64 {
+    pub fn NumField(self) -> isize {
         let t = self.must("reflect.Value.NumField");
         if t.kind != K::Struct {
             Self::bad(t, "NumField");
         }
-        t.fields.len() as i64
+        t.fields.len() as isize
     }
 
-    pub fn Field(self, i: i64) -> Value {
+    pub fn Field(self, i: isize) -> Value {
         let t = self.must("reflect.Value.Field");
         if t.kind != K::Struct {
             Self::bad(t, "Field");
@@ -1116,7 +1116,7 @@ impl Value {
             Some(path) => {
                 let mut v = self;
                 for i in path {
-                    v = v.Field(i as i64);
+                    v = v.Field(i as isize);
                 }
                 v
             }
@@ -1174,17 +1174,17 @@ impl Value {
                 }
                 K::String => (*(self.ptr as *const GoString)).len() == 0,
                 K::Pointer | K::UnsafePointer | K::Map | K::Chan | K::Func | K::Interface | K::Slice => self.word() == 0,
-                K::Array => (0..t.len as i64).all(|i| self.clone().Index(i).IsZero()),
-                K::Struct => (0..t.fields.len() as i64).all(|i| self.clone().Field(i).IsZero()),
+                K::Array => (0..t.len as isize).all(|i| self.clone().Index(i).IsZero()),
+                K::Struct => (0..t.fields.len() as isize).all(|i| self.clone().Field(i).IsZero()),
                 K::Invalid => Self::bad(t, "IsZero"),
             }
         }
     }
 
-    pub fn Pointer(self) -> u64 {
+    pub fn Pointer(self) -> usize {
         let t = self.must("reflect.Value.Pointer");
         match t.kind {
-            K::Pointer | K::UnsafePointer | K::Map | K::Chan | K::Func | K::Slice => self.word() as u64,
+            K::Pointer | K::UnsafePointer | K::Map | K::Chan | K::Func | K::Slice => self.word() as usize,
             _ => Self::bad(t, "Pointer"),
         }
     }
@@ -1226,7 +1226,7 @@ impl Value {
     }
 
     /// v[i:j] of a slice.
-    pub fn Slice_(self, i: i64, j: i64) -> Value {
+    pub fn Slice_(self, i: isize, j: isize) -> Value {
         let t = self.must("reflect.Value.Slice");
         if t.kind != K::Slice {
             unsupported("Value.Slice of a non-slice");
@@ -1333,7 +1333,7 @@ impl Value {
         }
     }
 
-    pub fn SetLen(self, n: i64) {
+    pub fn SetLen(self, n: isize) {
         let t = self.must_set("SetLen");
         if t.kind != K::Slice {
             Self::bad(t, "SetLen");
@@ -1345,7 +1345,7 @@ impl Value {
         s.len = n as usize;
     }
 
-    pub fn NumMethod(self) -> i64 {
+    pub fn NumMethod(self) -> isize {
         let t = self.must("reflect.Value.NumMethod");
         Type::NumMethod(&to_type(Some(t)))
     }
@@ -1398,7 +1398,7 @@ fn map_entries(v: &Value, t: &'static Desc) -> Vec<(Value, Value)> {
 pub struct MapIter {
     pub m: Value,
     pub entries: Vec<(Value, Value)>,
-    pub i: i64,
+    pub i: isize,
 }
 
 impl Zero for MapIter {
@@ -1414,7 +1414,7 @@ impl MapIter {
             if it.i == -1 {
                 it.entries = map_entries(&it.m, t);
             }
-            if it.i + 1 > it.entries.len() as i64 {
+            if it.i + 1 > it.entries.len() as isize {
                 panic_str("MapIter.Next called on exhausted iterator".to_string());
             }
             it.i += 1;
@@ -1474,7 +1474,7 @@ fn deep_equal(a: &Value, b: &Value, seen: &mut HashSet<(usize, usize, usize)>) -
         }
     }
     match t.kind {
-        K::Array => (0..t.len as i64).all(|i| deep_equal(&a.clone().Index(i), &b.clone().Index(i), seen)),
+        K::Array => (0..t.len as isize).all(|i| deep_equal(&a.clone().Index(i), &b.clone().Index(i), seen)),
         K::Slice => {
             if (a.word() == 0) != (b.word() == 0) {
                 return false;
@@ -1500,7 +1500,7 @@ fn deep_equal(a: &Value, b: &Value, seen: &mut HashSet<(usize, usize, usize)>) -
             }
             deep_equal(&a.clone().Elem(), &b.clone().Elem(), seen)
         }
-        K::Struct => (0..t.fields.len() as i64).all(|i| deep_equal(&a.clone().Field(i), &b.clone().Field(i), seen)),
+        K::Struct => (0..t.fields.len() as isize).all(|i| deep_equal(&a.clone().Field(i), &b.clone().Field(i), seen)),
         K::Map => {
             if (a.word() == 0) != (b.word() == 0) {
                 return false;

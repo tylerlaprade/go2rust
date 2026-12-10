@@ -3,11 +3,11 @@
 use crate::slice::Slice;
 use crate::string::GoString;
 
-pub fn Getpagesize() -> i64 {
+pub fn Getpagesize() -> isize {
     4096
 }
 
-pub fn rawSyscallNoError(trap: u64, a1: u64, a2: u64, a3: u64) -> (u64, u64) {
+pub fn rawSyscallNoError(trap: usize, a1: usize, a2: usize, a3: usize) -> (usize, usize) {
     unsafe { super::internal_runtime_syscall::raw(trap, a1, a2, a3, 0, 0, 0) }
 }
 
@@ -34,7 +34,7 @@ fn unsupported(what: &str) -> ! {
 }
 
 /// os.Exit: the program ends now, its output written.
-pub fn Exit(code: i64) {
+pub fn Exit(code: isize) {
     crate::print::flush_stdout();
     std::process::exit(code as i32)
 }
@@ -65,15 +65,15 @@ pub fn hasWaitingReaders(_rw: crate::mem::Ptr<super::sync::RWMutex>) -> bool {
     unsupported("hasWaitingReaders")
 }
 
-pub fn rawVforkSyscall<E>(_trap: u64, _a1: u64, _a2: u64, _a3: u64) -> (u64, E) {
+pub fn rawVforkSyscall<E>(_trap: usize, _a1: usize, _a2: usize, _a3: usize) -> (usize, E) {
     unsupported("rawVforkSyscall: starting processes")
 }
 
-pub fn runtime_doAllThreadsSyscall(_trap: u64, _a1: u64, _a2: u64, _a3: u64, _a4: u64, _a5: u64, _a6: u64) -> (u64, u64, u64) {
+pub fn runtime_doAllThreadsSyscall(_trap: usize, _a1: usize, _a2: usize, _a3: usize, _a4: usize, _a5: usize, _a6: usize) -> (usize, usize, usize) {
     unsupported("AllThreadsSyscall")
 }
 
-pub fn cgocaller(_f: crate::mem::UPtr, _args: crate::slice::Slice<u64>) -> u64 {
+pub fn cgocaller(_f: crate::mem::UPtr, _args: crate::slice::Slice<usize>) -> usize {
     unsupported("cgocaller")
 }
 

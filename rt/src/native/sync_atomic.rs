@@ -3,7 +3,7 @@
 //! Every Go pointer is a raw address, so an atomic operation is the
 //! processor's atomic instruction on that address, as in Go.
 
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicPtr, AtomicU32, AtomicU64, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicPtr, AtomicU32, AtomicU64, AtomicUsize, Ordering::SeqCst};
 use std::sync::Mutex;
 
 use crate::go::{describe_comparable, GoType, Parts};
@@ -48,7 +48,7 @@ int_funcs!(i32, AtomicI32, pub fn AddInt32, pub fn CompareAndSwapInt32, pub fn L
 int_funcs!(i64, AtomicI64, pub fn AddInt64, pub fn CompareAndSwapInt64, pub fn LoadInt64, pub fn StoreInt64, pub fn SwapInt64, pub fn AndInt64, pub fn OrInt64);
 int_funcs!(u32, AtomicU32, pub fn AddUint32, pub fn CompareAndSwapUint32, pub fn LoadUint32, pub fn StoreUint32, pub fn SwapUint32, pub fn AndUint32, pub fn OrUint32);
 int_funcs!(u64, AtomicU64, pub fn AddUint64, pub fn CompareAndSwapUint64, pub fn LoadUint64, pub fn StoreUint64, pub fn SwapUint64, pub fn AndUint64, pub fn OrUint64);
-int_funcs!(u64, AtomicU64, pub fn AddUintptr, pub fn CompareAndSwapUintptr, pub fn LoadUintptr, pub fn StoreUintptr, pub fn SwapUintptr, pub fn AndUintptr, pub fn OrUintptr);
+int_funcs!(usize, AtomicUsize, pub fn AddUintptr, pub fn CompareAndSwapUintptr, pub fn LoadUintptr, pub fn StoreUintptr, pub fn SwapUintptr, pub fn AndUintptr, pub fn OrUintptr);
 
 // unsafe.Pointer: the address changes atomically; the keepalive that goes
 // with it is kept beside it under a lock, so a load never sees an address
@@ -179,7 +179,7 @@ int_type!(Int32, "atomic.Int32", 4, i32, AtomicI32);
 int_type!(Int64, "atomic.Int64", 8, i64, AtomicI64);
 int_type!(Uint32, "atomic.Uint32", 4, u32, AtomicU32);
 int_type!(Uint64, "atomic.Uint64", 8, u64, AtomicU64);
-int_type!(Uintptr, "atomic.Uintptr", 8, u64, AtomicU64);
+int_type!(Uintptr, "atomic.Uintptr", 8, usize, AtomicUsize);
 
 #[derive(Clone, Default, PartialEq)]
 #[repr(C)]

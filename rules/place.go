@@ -111,13 +111,14 @@ func (e *Emitter) indexPlace(x *ast.IndexExpr) (pre []string, root, path string)
 	return nil, unsupported("index place", x), ""
 }
 
-// asInt converts an index to i64, whatever integer type it has.
+// asInt converts an index or a length to int (isize), whatever integer
+// type it has.
 func (e *Emitter) asInt(v string, x ast.Expr) string {
 	t := e.typeOf(x)
-	if b, ok := core(t).(*types.Basic); ok && (b.Kind() == types.Int || b.Kind() == types.UntypedInt || b.Kind() == types.Int64) {
+	if b, ok := core(t).(*types.Basic); ok && (b.Kind() == types.Int || b.Kind() == types.UntypedInt) {
 		return e.under(v, t)
 	}
-	return "(" + e.under(v, t) + " as i64)"
+	return "(" + e.under(v, t) + " as isize)"
 }
 
 // readPlace reads a copy of the value at a place.

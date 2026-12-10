@@ -68,7 +68,7 @@ func intLit(v constant.Value, b *types.Basic) string {
 	if i, ok := constant.Int64Val(v); ok {
 		if i < 0 {
 			if i == math.MinInt64 {
-				return "i64::MIN"
+				return t + "::MIN"
 			}
 			return fmt.Sprintf("(%d%s)", i, t)
 		}

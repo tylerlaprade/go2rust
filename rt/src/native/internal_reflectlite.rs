@@ -104,7 +104,7 @@ fn to_type(t: Option<&'static Desc>) -> Iface {
 pub trait Type {
     fn Name(&self) -> GoString;
     fn PkgPath(&self) -> GoString;
-    fn Size(&self) -> u64;
+    fn Size(&self) -> usize;
     fn Kind(&self) -> Kind;
     fn Implements(&self, u: Iface) -> bool;
     fn AssignableTo(&self, u: Iface) -> bool;
@@ -125,8 +125,8 @@ impl Type for Iface {
         }
         GoString::lit(t.pkg_path)
     }
-    fn Size(&self) -> u64 {
-        type_of(self).size as u64
+    fn Size(&self) -> usize {
+        type_of(self).size as usize
     }
     fn Kind(&self) -> Kind {
         kind(type_of(self))
@@ -290,13 +290,13 @@ impl Value {
         unsafe { (t.copy)(self.p, x.p) }
     }
 
-    pub fn Len(self) -> i64 {
+    pub fn Len(self) -> isize {
         use crate::iface::Kind as K;
         let t = must(&self);
         match t.kind {
-            K::Slice => unsafe { *(self.p as *const usize).add(1) as i64 },
+            K::Slice => unsafe { *(self.p as *const usize).add(1) as isize },
             K::String => unsafe { (*(self.p as *const GoString)).len() },
-            K::Array => t.len as i64,
+            K::Array => t.len as isize,
             _ => panic_str(format!("reflect: call of reflect.Value.Len on {} Value", kind_name(t))),
         }
     }
@@ -362,7 +362,7 @@ impl GoType for rtype {
                     "Kind() internal/reflectlite.Kind" => Kind: fn(&Val) -> Kind,
                     "Name() string" => Name: fn(&Val) -> GoString,
                     "PkgPath() string" => PkgPath: fn(&Val) -> GoString,
-                    "Size() uintptr" => Size: fn(&Val) -> u64,
+                    "Size() uintptr" => Size: fn(&Val) -> usize,
                     "String() string" => String_: fn(&Val) -> GoString
                 );
                 ms.push(Method::new("internal/reflectlite.common() *internal/abi.Type", unexported as fn(&Val)));
@@ -376,6 +376,6 @@ impl GoType for rtype {
 
 /// A function that swaps the elements i and j of a slice, for
 /// sort.Slice.
-pub fn Swapper(slice: Iface) -> crate::func::Func<dyn Fn(i64, i64) + Send + Sync> {
+pub fn Swapper(slice: Iface) -> crate::func::Func<dyn Fn(isize, isize) + Send + Sync> {
     super::reflect::Swapper(slice)
 }

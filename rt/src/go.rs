@@ -50,7 +50,7 @@ macro_rules! under_identity {
         })*
     };
 }
-under_identity!(bool, i8, i16, i32, i64, u8, u16, u32, u64, f32, f64, C64, C128, GoString, UPtr, Iface);
+under_identity!(bool, i8, i16, i32, i64, isize, u8, u16, u32, u64, usize, f32, f64, C64, C128, GoString, UPtr, Iface);
 impl<T> GoUnder for Slice<T> {
     type Under = Slice<T>;
     fn under(self) -> Self { self }
@@ -109,8 +109,8 @@ macro_rules! go_num_int {
         })*
     };
 }
-go_num_int!(true, i8, i16, i32, i64);
-go_num_int!(false, u8, u16, u32, u64);
+go_num_int!(true, i8, i16, i32, i64, isize);
+go_num_int!(false, u8, u16, u32, u64, usize);
 macro_rules! go_num_float {
     ($($t:ty),*) => {
         $(impl GoNum for $t {
@@ -323,7 +323,7 @@ macro_rules! basic_go_type {
         })*
     };
 }
-basic_go_type!(bool => BOOL, i8 => INT8, i16 => INT16, i32 => INT32, i64 => INT, u8 => UINT8, u16 => UINT16, u32 => UINT32, u64 => UINT, f32 => FLOAT32, f64 => FLOAT64, C64 => COMPLEX64, C128 => COMPLEX128, GoString => STRING, UPtr => UNSAFE_POINTER);
+basic_go_type!(bool => BOOL, i8 => INT8, i16 => INT16, i32 => INT32, isize => INT, i64 => INT64, u8 => UINT8, u16 => UINT16, u32 => UINT32, usize => UINT, u64 => UINT64, f32 => FLOAT32, f64 => FLOAT64, C64 => COMPLEX64, C128 => COMPLEX128, GoString => STRING, UPtr => UNSAFE_POINTER);
 
 impl<T: GoType + Zero> GoType for Ptr<T> {
     fn go_type() -> &'static Type {
@@ -372,7 +372,7 @@ impl<T: GoType + Zero, const N: usize> GoType for [T; N] {
     }
 }
 
-unsafe fn map_len<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>(p: *const u8) -> i64 {
+unsafe fn map_len<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>(p: *const u8) -> isize {
     (*(p as *const Map<K, V>)).len()
 }
 
@@ -536,7 +536,7 @@ macro_rules! arith_int {
         })*
     };
 }
-arith_int!(i8, i16, i32, i64, u8, u16, u32, u64);
+arith_int!(i8, i16, i32, i64, isize, u8, u16, u32, u64, usize);
 
 impl GoArith for f64 {
     fn div(self, b: Self) -> Self {
@@ -589,8 +589,8 @@ macro_rules! shift_signed {
 macro_rules! shift_unsigned {
     ($($t:ty),*) => { $(impl ShiftCount for $t { fn count(self) -> u64 { self as u64 } })* };
 }
-shift_signed!(i8, i16, i32, i64);
-shift_unsigned!(u8, u16, u32, u64);
+shift_signed!(i8, i16, i32, i64, isize);
+shift_unsigned!(u8, u16, u32, u64, usize);
 
 pub fn go_shl<T: GoInt, S: ShiftCount>(x: T, s: S) -> T {
     x.go_shl(s.count())
@@ -624,8 +624,8 @@ macro_rules! float_to_int {
         })*
     };
 }
-float_to_int!(f64 => i8, i16, i32, i64, u8, u16, u32);
-float_to_int!(f32 => i8, i16, i32, i64, u8, u16, u32);
+float_to_int!(f64 => i8, i16, i32, i64, isize, u8, u16, u32);
+float_to_int!(f32 => i8, i16, i32, i64, isize, u8, u16, u32);
 impl FloatToInt<u64> for f64 {
     fn to_int(self) -> u64 {
         if self < 9223372036854775808.0 {
@@ -638,6 +638,16 @@ impl FloatToInt<u64> for f64 {
 impl FloatToInt<u64> for f32 {
     fn to_int(self) -> u64 {
         (self as f64).to_int()
+    }
+}
+impl FloatToInt<usize> for f64 {
+    fn to_int(self) -> usize {
+        FloatToInt::<u64>::to_int(self) as usize
+    }
+}
+impl FloatToInt<usize> for f32 {
+    fn to_int(self) -> usize {
+        FloatToInt::<u64>::to_int(self as f64) as usize
     }
 }
 
@@ -659,7 +669,7 @@ impl GoMinMax for GoString {}
 macro_rules! minmax_int {
     ($($t:ty),*) => { $(impl GoMinMax for $t {})* };
 }
-minmax_int!(i8, i16, i32, i64, u8, u16, u32, u64);
+minmax_int!(i8, i16, i32, i64, isize, u8, u16, u32, u64, usize);
 impl GoMinMax for f64 {
     fn is_nan_(&self) -> bool {
         self.is_nan()
@@ -706,9 +716,9 @@ pub fn go_max<T: GoMinMax>(a: T, b: T) -> T {
 }
 
 /// An array index, checked as Go checks it.
-pub fn go_index(i: i64, len: usize) -> usize {
+pub fn go_index(i: isize, len: usize) -> usize {
     if i < 0 || i as usize >= len {
-        crate::panic::index_out_of_range(i, len as i64)
+        crate::panic::index_out_of_range(i, len as isize)
     }
     i as usize
 }
@@ -760,7 +770,7 @@ impl<T> Slice<T> {
     }
 
     /// A pointer to element i, bounds-checked.
-    pub fn elem_ptr(&self, i: i64) -> Ptr<T> {
+    pub fn elem_ptr(&self, i: isize) -> Ptr<T> {
         self.index_addr(i)
     }
 }
@@ -791,7 +801,7 @@ pub fn has_pointers(t: &Type) -> bool {
 impl<T: Clone> Slice<T> {
     /// The slice's elements in order, with the length fixed when ranging
     /// starts, as Go's range is.
-    pub fn range(&self) -> impl Iterator<Item = (i64, T)> + '_ {
+    pub fn range(&self) -> impl Iterator<Item = (isize, T)> + '_ {
         let n = self.len();
         (0..n).map(move |i| (i, self.get(i)))
     }
@@ -812,7 +822,7 @@ impl<K: GoHash + PartialEq + Clone + Zero, V: Clone + Zero> Map<K, V> {
     }
 
     pub fn from(kvs: Vec<(K, V)>) -> Self {
-        let m = Map::make(kvs.len() as i64);
+        let m = Map::make(kvs.len() as isize);
         for (k, v) in kvs {
             m.set(k, v);
         }
@@ -845,7 +855,7 @@ impl<K: GoHash + PartialEq + Clone + Zero, V: Clone + Zero> Map<K, V> {
 // ---- Channels (3.9, 3.14).
 
 impl<T: Clone + Zero + Send + 'static> Chan<T> {
-    pub fn new(n: i64) -> Self {
+    pub fn new(n: isize) -> Self {
         Chan::make(n)
     }
 
@@ -915,7 +925,7 @@ impl<T: Clone + Zero + Send + 'static> OwnedCase for crate::chan::RecvCase<T> {
 
 /// `select`: the index of the case chosen, and for a receive the value
 /// and whether it came from a send; -1 for the default.
-pub fn select(mut cases: Vec<Box<dyn OwnedCase>>, has_default: bool) -> (i64, (Received, bool)) {
+pub fn select(mut cases: Vec<Box<dyn OwnedCase>>, has_default: bool) -> (isize, (Received, bool)) {
     let (i, ok) = {
         let mut refs: Vec<&mut dyn SelectCase> = cases.iter_mut().map(|c| c.case()).collect();
         crate::chan::select(&mut refs, !has_default)
@@ -948,7 +958,7 @@ impl GoString {
 
     /// The string's runes with their byte offsets, U+FFFD for each byte
     /// that does not begin a valid encoding, as Go's range gives them.
-    pub fn runes(&self) -> impl Iterator<Item = (i64, i32)> + '_ {
+    pub fn runes(&self) -> impl Iterator<Item = (isize, i32)> + '_ {
         let b = self.as_bytes();
         let mut i = 0usize;
         std::iter::from_fn(move || {
@@ -956,13 +966,13 @@ impl GoString {
                 return None;
             }
             let (r, n) = crate::string::decode_rune(&b[i..]);
-            let at = i as i64;
+            let at = i as isize;
             i += n;
             Some((at, r))
         })
     }
 
-    pub fn from_raw(p: Ptr<u8>, n: i64) -> GoString {
+    pub fn from_raw(p: Ptr<u8>, n: isize) -> GoString {
         crate::string::from_raw(p.raw(), n)
     }
 
@@ -1150,7 +1160,7 @@ pub trait GoNeg {
 macro_rules! go_neg_int {
     ($($t:ty),*) => { $(impl GoNeg for $t { fn go_neg(self) -> Self { self.wrapping_neg() } })* };
 }
-go_neg_int!(i8, i16, i32, i64, u8, u16, u32, u64);
+go_neg_int!(i8, i16, i32, i64, isize, u8, u16, u32, u64, usize);
 impl GoNeg for f64 {
     fn go_neg(self) -> Self {
         -self
@@ -1178,9 +1188,9 @@ pub fn go_neg<T: GoNeg>(v: T) -> T {
 
 /// A string or a byte slice, as generic code over both reads it.
 pub trait GoBytes: Sized {
-    fn len(&self) -> i64;
-    fn byte_at(&self, i: i64) -> u8;
-    fn slice(&self, lo: Option<i64>, hi: Option<i64>, max: Option<i64>) -> Self;
+    fn len(&self) -> isize;
+    fn byte_at(&self, i: isize) -> u8;
+    fn slice(&self, lo: Option<isize>, hi: Option<isize>, max: Option<isize>) -> Self;
     fn to_go_string(&self) -> GoString;
     fn to_bytes(&self) -> Slice<u8>;
     fn from_go_string(s: GoString) -> Self;
@@ -1188,13 +1198,13 @@ pub trait GoBytes: Sized {
 }
 
 impl GoBytes for GoString {
-    fn len(&self) -> i64 {
+    fn len(&self) -> isize {
         GoString::len(self)
     }
-    fn byte_at(&self, i: i64) -> u8 {
+    fn byte_at(&self, i: isize) -> u8 {
         GoString::byte_at(self, i)
     }
-    fn slice(&self, lo: Option<i64>, hi: Option<i64>, _max: Option<i64>) -> Self {
+    fn slice(&self, lo: Option<isize>, hi: Option<isize>, _max: Option<isize>) -> Self {
         self.substr(lo, hi)
     }
     fn to_go_string(&self) -> GoString {
@@ -1212,13 +1222,13 @@ impl GoBytes for GoString {
 }
 
 impl GoBytes for Slice<u8> {
-    fn len(&self) -> i64 {
+    fn len(&self) -> isize {
         Slice::len(self)
     }
-    fn byte_at(&self, i: i64) -> u8 {
+    fn byte_at(&self, i: isize) -> u8 {
         self.get(i)
     }
-    fn slice(&self, lo: Option<i64>, hi: Option<i64>, max: Option<i64>) -> Self {
+    fn slice(&self, lo: Option<isize>, hi: Option<isize>, max: Option<isize>) -> Self {
         Slice::slice(self, lo, hi, max)
     }
     fn to_go_string(&self) -> GoString {
@@ -1255,7 +1265,7 @@ impl crate::mem::UPtr {
     }
 
     /// unsafe.Add.
-    pub fn add(&self, n: i64) -> crate::mem::UPtr {
+    pub fn add(&self, n: isize) -> crate::mem::UPtr {
         crate::mem::UPtr { p: self.p.wrapping_offset(n as isize), keep: self.keep.clone() }
     }
 }
@@ -1271,7 +1281,7 @@ impl<T: Zero> Slice<T> {
 
 impl<T: 'static> Slice<T> {
     /// unsafe.Slice(p, n).
-    pub fn from_raw_ptr(p: Ptr<T>, n: i64) -> Slice<T> {
+    pub fn from_raw_ptr(p: Ptr<T>, n: isize) -> Slice<T> {
         if p.is_nil() {
             if n != 0 {
                 crate::panic::plain_runtime_error("unsafe.Slice: ptr is nil and len is not zero")

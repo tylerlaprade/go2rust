@@ -25,7 +25,7 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 			at = core(p.Elem())
 		}
 		if a, ok := at.(*types.Array); ok {
-			return fmt.Sprintf("{ let _ = %s; %di64 }", arg(0), a.Len())
+			return fmt.Sprintf("{ let _ = %s; %disize }", arg(0), a.Len())
 		}
 		return argU(0) + "." + name + "()"
 	case "append":
@@ -115,11 +115,11 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 		at := e.typeOf(x.Args[0])
 		if hasTypeParam(at) {
 			// A size that depends on type arguments is known at run time.
-			return fmt.Sprintf("(<%s as GoType>::go_type().size as u64)", e.rustType(at))
+			return fmt.Sprintf("<%s as GoType>::go_type().size", e.rustType(at))
 		}
-		return fmt.Sprintf("%du64", e.sizeof(at))
+		return fmt.Sprintf("%dusize", e.sizeof(at))
 	case "unsafe.Alignof":
-		return fmt.Sprintf("%du64", types.SizesFor("gc", "amd64").Alignof(e.typeOf(x.Args[0])))
+		return fmt.Sprintf("%dusize", types.SizesFor("gc", "amd64").Alignof(e.typeOf(x.Args[0])))
 	case "unsafe.String":
 		return fmt.Sprintf("GoString::from_raw(%s, %s)", arg(0), e.asInt(arg(1), x.Args[1]))
 	case "unsafe.StringData":
@@ -129,7 +129,7 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 	case "unsafe.SliceData":
 		return fmt.Sprintf("%s.data()", arg(0))
 	case "unsafe.Add":
-		return fmt.Sprintf("%s.add(%s as i64)", arg(0), arg(1))
+		return fmt.Sprintf("%s.add(%s as isize)", arg(0), arg(1))
 	}
 	return unsupported("builtin "+name, x)
 }
