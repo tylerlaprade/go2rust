@@ -1,6 +1,6 @@
 # The core model: cells, pointers and interface values
 
-This is the design that the translator's representation of Go values is moving to. It replaces case-by-case fixes with a few rules that hold everywhere. The proposals behind it are #610 (cells and pointers) and #605 (interface values). Tyler's original plan, in the deleted `FUTURE_IMPROVEMENTS.md` (ff6ebf6d8), had the same order: correctness first, with every variable in `Arc<Mutex<…>>`, then escape analysis to narrow where cells are needed.
+This is the design that the translator's representation of Go values is moving to. It replaces case-by-case fixes with a few rules that hold everywhere. It is what lets each Go construct have one local translation ([translation_rules.md](translation_rules.md)): when every value has one Rust shape, a construct's rule never needs to ask what surrounds it. It also keeps the output readable, since only the state that Go actually shares ends up in cells. The proposals behind it are #610 (cells and pointers) and #605 (interface values). Tyler's original plan, in the deleted `FUTURE_IMPROVEMENTS.md` (ff6ebf6d8), had the same order: correctness first, with every variable in `Arc<Mutex<…>>`, then escape analysis to narrow where cells are needed.
 
 ## Cells
 

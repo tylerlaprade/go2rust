@@ -1,0 +1,287 @@
+# Translation rules
+
+This is the specification the emitter follows: one rule for each Go construct. Each rule says what the construct becomes in Rust. It may depend on the construct's own types, from `go/types`, and on its own operands. It never depends on what surrounds the construct: whether it sits inside a call, an assignment, a closure or a goroutine. A program is translated by applying these rules to its syntax tree, and the result is right because each piece is right on its own.
+
+Two things make that possible, and they come first: every Go value has one Rust shape, and every access to shared state is a single call that finishes before anything else runs. With those, the rules below compose, and no combination needs a rule of its own.
+
+If a program fails, the fix is to one of these rules, or to a shape. A fix that checks what surrounds a construct is not allowed (see AGENTS.md, "One local rule per construct").
+
+The output is meant to be read and maintained by people (AGENTS.md, "The output is for people"): it keeps the program's packages, files, types, functions, names, comments and control flow.
+
+## 1. Shapes
+
+### 1.1 Types
+
+Every Go type has one Rust type. `Clone` on any of them is Go's copy.
+
+| Go | Rust | Notes |
+| --- | --- | --- |
+| `bool` | `bool` | |
+| `int`, `int8` … `int64` | `i64`, `i8` … `i64` | `int` and `uint` are 64-bit, as on amd64. |
+| `uint`, `uint8` … `uint64`, `uintptr` | `u64`, `u8` … `u64`, `u64` | |
+| `float32`, `float64` | `f32`, `f64` | |
+| `complex64`, `complex128` | `Complex64`, `Complex128` | Runtime types with Go's arithmetic. |
+| `string` | `GoString` | Immutable bytes, any bytes (not only UTF-8); cloning shares them. |
+| `[N]T` | `[T; N]` | A value: assigning copies it. |
+| `[]T` | `Slice<T>` | A handle: backing array, offset, length, capacity. Copies share the array. |
+| `map[K]V` | `Map<K, V>` | A handle; copies share the map. nil is a handle to no map. |
+| `*T` | `Ptr<T>` | One pointer type for every pointee: a variable, a field, an element. |
+| `chan T` | `Chan<T>` | A handle. |
+| `func(A, B) R` | `Func<dyn Fn(A, B) -> R>` | A shared closure; nil is no closure. |
+| `struct{…}` | a Rust `struct` | Plain fields. `PartialEq` and `Hash` when Go can compare it. |
+| a named type `T` of a struct | `pub struct T { … }` | |
+| a named type `T` of a non-struct | `pub struct T(pub U)` | A newtype, so `T` can have methods of its own. |
+| interface `I` | `Iface<dyn I>` | `I` becomes a Rust trait (see 4.6); the value also carries its Go type. |
+| `any`, `interface{}` | `Any` | An interface with no methods. |
+| type parameter `T` | a Rust type parameter | Bounds from the constraint (see 4.8). |
+
+A function with several results returns a tuple.
+
+### 1.2 Variables
+
+Each variable's shape is decided once, at its declaration, from the function it is declared in:
+
+- **Shared**, if its address is taken (`&x`, or a pointer-method call on `x`), or a closure captures it and the closure or the function assigns it after the capture. It is declared as `let x = Cell::new(v);` and every use is a call: `x.get()` reads a copy, `x.set(v)` writes.
+- **Plain** otherwise: `let mut x: T = v;` and every use is `x`, or `x.clone()` where Go copies a value that is not `Copy`.
+
+A use never decides the shape; it only follows it. Package variables are always shared: other packages and goroutines reach them. Parameters and results follow the same rule as locals, with a shared parameter copied into a cell at the top of the function.
+
+`Cell<T>` is `Arc<Mutex<T>>` underneath, in every program, with or without goroutines. After this analysis, a `Cell` in the output marks exactly the state Go shares, which is what a person refactoring the Rust needs to see.
+
+### 1.3 The one invariant
+
+A cell, a slice's backing array, a map and a pointee are reached only through calls that take their lock, do one read or one write of an already-computed value, and release the lock before they return: `get`, `set`, `with(|x| …)`, `update(|x| …)`. The closure passed to `with` or `update` contains only field and element projections and moves; it never calls translated code.
+
+So no lock is ever held while other code runs. A statement's temporaries cannot keep a lock alive, two locks are never held at once, and a goroutine never waits on a channel or a `sync.Mutex` while holding a cell. Every rule below can rely on this, so none of them needs to look at its neighbors.
+
+### 1.4 Evaluation order
+
+Go evaluates calls, method calls, receives and the operands around them left to right. Rust evaluates a call's arguments, an operator's operands and a struct literal's fields left to right too. Every translated expression yields an owned value and holds no lock, so writing operands in Go's order gives Go's order. No rule reorders operands, and none needs a temporary for ordering except assignment (3.3).
+
+## 2. Places
+
+A place is something Go can assign to or take the address of. Places are built from a root and a chain of projections:
+
+| Go | Root or projection |
+| --- | --- |
+| `x` (plain) | root: the Rust variable |
+| `x` (shared) | root: the cell |
+| `*p` | root: the pointer's target |
+| `s[i]` (slice) | root: element `i` of `s`'s array, bounds-checked as Go does |
+| `a[i]` (array) | projection of `a`'s place |
+| `v.f` | projection of `v`'s place (through embedded fields as `go/types`' selection says) |
+| `p.f` with `p` a pointer | `(*p).f` |
+
+Three operations use a place, each with one rule:
+
+- **Read:** `place.with(|v| v.path.clone())`, or just `x.path.clone()` for a plain root.
+- **Write:** evaluate the value first, then `place.update(|v| v.path = value)`, or `x.path = value` for a plain root.
+- **Address** (`&place`): a `Ptr` to the root with the projection: `Ptr::to(&cell)`, `ptr.field(|s| &mut s.f)`, `slice.elem_ptr(i)`.
+
+A chain that crosses several roots, as `p.next.next.val` does, reads each intermediate pointer as a value and applies the rule to the last one. That is the same rule applied to each step, not a rule for the combination.
+
+## 3. Statements
+
+### 3.1 Declarations
+
+- `var x T` → `let mut x: T = T::zero();` or `let x = Cell::new(T::zero());` (1.2).
+- `x := e` → `let mut x = e;` or `let x = Cell::new(e);`.
+- `const N = 10` → `const N: i64 = 10;` keeping the name; uses refer to `N`. `go/types` gives each constant's value and type. An untyped constant used as another type is written as a literal of that type.
+- `type T …` → a struct, newtype or trait (1.1), with the type's doc comment.
+- `iota`: the constant's value from `go/types`, keeping the declaration's names.
+
+### 3.2 Expression statements, `++`, `--`
+
+- `f(x)` → `f(x);`
+- `x++` → the write rule with value `read + 1` (wrapping), `x--` likewise.
+
+### 3.3 Assignment
+
+- `place = e`: the write rule.
+- `place op= e`: evaluate the place's operands once (the container, the index), then write `read op e`.
+- `a, b = e1, e2`: evaluate every operand on both sides into `let` temporaries in Go's order, then write each place in order. This is Go's two-phase rule, and it is what makes `a, b = b, a` swap.
+- `a, b = f()`: `let (t1, t2) = f();` then write each.
+- `v, ok = m[k]`, `v, ok = x.(T)`, `v, ok = <-ch`: the comma-ok form of the expression (4.3, 4.6, 4.10) returns a tuple.
+- `_ = e`: `let _ = e;`
+
+### 3.4 `if`
+
+`if init; cond { … } else { … }` → `{ init; if cond { … } else { … } }`, the outer block only when there is an `init`.
+
+### 3.5 `for`
+
+- `for cond { … }` → `while cond { … }`.
+- `for { … }` → `loop { … }`.
+- `for init; cond; post { body }` → `{ init; while cond { body; post } }`, with `continue` written as a jump to `post`: the body is a labeled block, `'body: { … }`, and `continue` is `break 'body`.
+- Since Go 1.22 each iteration has its own loop variable. A plain loop variable already behaves that way. A shared one is copied into a fresh cell at the top of each iteration and copied back before `post`.
+
+### 3.6 `range`
+
+The range expression is evaluated once, as Go does.
+
+| Go | Rust |
+| --- | --- |
+| `for i, v := range s` (slice) | `for (i, v) in s.range()`: length fixed at the start, `v` a copy of each element as it is reached |
+| `for i, v := range a` (array) | over a copy of the array, as Go copies it |
+| `for i, r := range str` | `for (i, r) in str.runes()`: byte offsets, U+FFFD for invalid bytes |
+| `for k, v := range m` | `for (k, v) in m.range()`: Go's rules for entries added or deleted while ranging |
+| `for v := range ch` | `while let Some(v) = ch.recv_until_closed()` |
+| `for i := range n` | `for i in 0..n` |
+| `for x := range seq` (a function) | `seq(Func::new(move |x| { body; true }))`, with `break` returning `false` |
+
+The loop variables follow 1.2 and 3.5.
+
+### 3.7 `switch`
+
+- An expression switch evaluates its tag once: `let tag = e;`. Without `fallthrough` it becomes `if tag == a || tag == b { … } else if … else { default }`, or a `match` when every case is a constant. Cases are tested in order, the default last, as Go does.
+- With `fallthrough`, the cases become a sequence of blocks guarded by a flag: `let mut fall = false; if fall || tag == a { fall = false; …; fall = true /* fallthrough */ } …`.
+- `break` inside a switch leaves the switch: the switch is a labeled block, `'sw: { … }`, and `break` is `break 'sw`.
+
+### 3.8 Type switch
+
+`switch v := x.(type) { case A: … case B, C: … case nil: … default: … }` → `let x = e;` then a chain of `if let Some(v) = x.downcast::<A>() { … }`. In a case with several types, or the default, `v` is `x` itself. `case nil` tests `x.is_nil()`.
+
+### 3.9 `select`
+
+`select { case v := <-c1: … case c2 <- e: … default: … }` → evaluate every channel and every value to send, in source order, then `match select(&[c1.recv_case(), c2.send_case(e)], has_default) { (0, v) => …, (1, _) => …, _ => default }`. The runtime chooses uniformly among ready cases, as Go does.
+
+### 3.10 `break`, `continue`, labels, `goto`
+
+- `break` and `continue` → the same; a Go label `L:` on a loop → a Rust label `'L:`.
+- `goto`: a function that uses `goto` has its body split at its labels into blocks run by a `loop { match block { … } }`. Only such functions get this form.
+
+### 3.11 `return`
+
+- `return e1, e2` → `return (e1, e2);`.
+- With named results, `return` alone returns the current values of the result variables, and `return e1, e2` assigns them first. Results are variables under 1.2, so a deferred closure that changes one changes what the caller gets.
+
+### 3.12 `defer`, `panic`, `recover`
+
+- A function with a `defer` runs its body inside `defer_scope(|defers| { … })`.
+- `defer f(a, b)` evaluates `f`, `a` and `b` now and pushes `move || f(a, b)` onto `defers`.
+- On return, or while a panic unwinds, `defer_scope` runs the deferred calls last-in first-out.
+- `panic(v)` → `go_panic(v)`, which unwinds with `v` as its payload.
+- `recover()` → `recover()`: inside a deferred call made while a panic unwinds, it stops the panic and returns its value. Elsewhere it returns nil. The function then returns normally with its results' current values.
+- A panic that leaves `main`, or any goroutine, prints Go's message and exits with status 2.
+
+### 3.13 `go`
+
+`go f(a, b)` evaluates `f`, `a` and `b` now, then runs `f(a, b)` on a new thread: `go_spawn(move || f(a, b))`. Every shape is `Send`, so nothing else changes. A program ends when `main` returns.
+
+### 3.14 Channel send
+
+`ch <- v` → `ch.send(v)`: blocks as Go does; panics on a closed channel; blocks forever on a nil one.
+
+## 4. Expressions
+
+### 4.1 Names, literals and constants
+
+- A local, parameter or package name → its Rust name, read per 1.2.
+- Basic literals → Rust literals of the type `go/types` gives: `1i64`, `2.5f64`, `'x' as i32`, `GoString::from("…")`.
+- A constant expression → its value from `go/types`, or the named constant it names.
+
+### 4.2 Composite literals
+
+- `T{f: v, …}` → `T { f: v, …, other: zero() }`, every field present.
+- `[]T{a, b}` → `Slice::from(vec![a, b])`, `[N]T{…}` → `[a, b, …]`, keyed elements placed at their indexes.
+- `map[K]V{k: v}` → `Map::from([(k, v)])`.
+- `&T{…}` → `Ptr::new(T { … })`, a new variable.
+
+### 4.3 Index, slice
+
+- `s[i]` on a slice, array or string → the place read (2), bounds-checked with Go's message: `index out of range [5] with length 3`.
+- `m[k]` → `m.get(&k)`, the zero value when absent; `v, ok := m[k]` → `m.get_ok(&k)`.
+- `s[lo:hi:max]` → `s.slice(lo, hi, max)`, sharing the array, with Go's bounds checks. On a string, `str.slice(lo, hi)` shares the bytes. On an array, the slice shares the array: the array must be a place, and is shared (1.2: slicing takes its address).
+- `f[T]`, an instantiation → `f::<T>`.
+
+### 4.4 Selectors
+
+- `x.f` → the place read (2), through embedded fields as `go/types`' selection says.
+- `pkg.Name` → `pkg::name`.
+- A method value `x.M`, not called → a `Func` that captures the receiver as Go does: a copy for a value receiver, the pointer for a pointer receiver.
+- A method expression `T.M` → a `Func` taking the receiver as its first argument.
+
+### 4.5 Calls
+
+- `f(a, b)` → `f(a, b)`, arguments copied where Go copies (`a.clone()` for a value that is not `Copy`).
+- `f(a, xs...)` → `f(a, xs)`; `f(a, b, c)` to a variadic `...T` → `f(a, Slice::from(vec![b, c]))`.
+- `g(f())` with `f` returning several results → `{ let (r1, r2) = f(); g(r1, r2) }`.
+- A call of a function value → `f.call((a, b))`, panicking on a nil function as Go does.
+- A method call `x.M(a)`:
+  - value receiver → `T::m(x_read, a)` (the receiver is a copy);
+  - pointer receiver → `T::m(&x_ptr, a)`: `&x` per 2 when `x` is addressable, which makes `x` shared (1.2);
+  - through an interface → `x.m(a)` on the trait object (4.6), panicking on nil.
+
+### 4.6 Interfaces
+
+- A Go interface `I` becomes a trait `I` with its methods. Every named type implements the traits of the interfaces it satisfies, as a generated `impl I for T` that calls `T`'s methods.
+- An interface value is `Iface<dyn I>`: the boxed value with its Go type descriptor. A value enters an interface where `go/types` records an implicit conversion (an assignment, an argument, a return, a send, a composite literal element), as `Iface::new(v)`.
+- `x.(T)` → `x.downcast::<T>()` or Go's panic, `interface conversion: …`; `v, ok := x.(T)` → `x.downcast_ok::<T>()`. To an interface type: `x.cast::<dyn J>()`.
+- `==` compares the descriptors, then the values; comparing uncomparable values panics as Go does.
+- `fmt`'s `%v` and `%T`, and `reflect`, read the descriptor.
+
+### 4.7 Operators
+
+| Go | Rust |
+| --- | --- |
+| `+ - *` on integers | `wrapping_add`, `wrapping_sub`, `wrapping_mul` |
+| `/ %` on integers | `go_div`, `go_rem`: truncation, and Go's panic on division by zero |
+| `<< >>` | `go_shl`, `go_shr`: a count at or past the width gives 0 (or -1 for a negative signed value shifted right); a negative count panics |
+| `&^` | `a & !b` |
+| `+` on strings | `a.concat(&b)` |
+| `== !=` | `==`, `!=` under Go's equality; a slice, map or function only against nil: `.is_nil()` |
+| `< <= > >=` | the same (strings compare by bytes) |
+| `&& \|\| !` | the same |
+| unary `-`, `^` | `wrapping_neg`, `!` |
+| `<-ch` | `ch.recv()`; `v, ok := <-ch` → `ch.recv_ok()` |
+| `*p` | the place read (2), panicking on nil with Go's message |
+| `&x` | the address rule (2) |
+
+### 4.8 Conversions
+
+`T(x)` by the kinds of the two types:
+
+- numeric to numeric → `x as R`, with Go's results for floats out of range;
+- integer to `string` → the rune's UTF-8 encoding; `string(bytes)`, `[]byte(s)`, `string(runes)`, `[]rune(s)` → copies;
+- between a named type and its underlying type, or two named types of one underlying type → unwrap and wrap the newtype: `T(x.0)`;
+- to an interface → `Iface::new(x)` (4.6);
+- `unsafe.Pointer` and `uintptr` → the runtime's pointer conversions.
+
+Type parameters: a generic function becomes a Rust generic function. `any` has no bound, `comparable` is `GoEq`, and a constraint listing types (`~int | ~float64`) becomes a runtime trait with the operations those types share.
+
+### 4.9 Function literals
+
+`func(a A) R { body }` → `Func::new(move |a: A| -> R { body })`. Each captured plain variable is copied into the closure where the closure is created; each captured shared variable is a cell handle, cloned. 1.2 makes the two cases the only ones.
+
+### 4.10 Builtins
+
+| Go | Rust |
+| --- | --- |
+| `len(x)`, `cap(x)` | `x.len()`, `x.cap()`: 0 for nil |
+| `append(s, a, b)` | `s.append(&[a, b])`: grows capacity as Go's runtime does, so sharing after append matches Go |
+| `append(s, t...)` | `s.append_slice(&t)` |
+| `copy(dst, src)` | `copy(&dst, &src)`, overlap-safe |
+| `make([]T, n, c)`, `make(map[K]V)`, `make(chan T, n)` | `Slice::make(n, c)`, `Map::new()`, `Chan::new(n)` |
+| `new(T)` | `Ptr::new(T::zero())` |
+| `delete(m, k)`, `clear(x)` | `m.delete(&k)`, `x.clear()` |
+| `close(ch)` | `ch.close()` |
+| `min`, `max` | `go_min`, `go_max` (Go's rules for NaN and -0) |
+| `complex`, `real`, `imag` | the runtime's complex functions |
+| `panic`, `recover` | 3.12 |
+| `print`, `println` | write to standard error, as Go does |
+
+## 5. Packages and files
+
+- A Go module becomes a Rust crate; each package a module; each `.go` file a `.rs` file of that module, in the same order.
+- Doc comments become `///` comments; other comments stay where they were.
+- Names keep their spelling. An exported name is `pub`. A Go name that is a Rust keyword gets the `r#` prefix.
+- Standard library packages are translated from their Go source like any other package, except the native tier, which is hand-written Rust (docs/stdlib_boundary.md).
+
+## 6. Open choices
+
+These are not decided yet. Each is local, so deciding one does not change any other rule.
+
+- **Interface representation** (#605): whether `Iface<dyn I>` stores the descriptor next to the box or the trait exposes it.
+- **Pointer receivers' spelling:** `T::m(&p, a)` is always right. An extension trait per type would allow `p.m(a)`, which reads better.
+- **Rust-style names:** converting `fooBar` to `foo_bar` reads better, but needs a check that no two names in one scope collide.
+- **Whether `Cell` keeps an `Option` inside** for nil (#610).
