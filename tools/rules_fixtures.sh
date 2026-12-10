@@ -49,17 +49,21 @@ for name in "$@"; do
         count[translate]=$(( ${count[translate]:-0} + 1 ))
         continue
     fi
-    if ! (cd "$out" && CARGO_TARGET_DIR="$work/target" cargo build -q -j "$jobs" > "$log/build.txt" 2>&1); then
+    if ! (cd "$out" && CARGO_INCREMENTAL=0 CARGO_TARGET_DIR="$work/target" cargo build -q -j "$jobs" > "$log/build.txt" 2>&1); then
         echo "$name build"
         count[build]=$(( ${count[build]:-0} + 1 ))
         continue
     fi
-    exe="$work/target/debug/$(sed -n 's/^name = "\(.*\)"/\1/p' "$out/Cargo.toml" | head -1)"
+    crate=$(sed -n 's/^name = "\(.*\)"/\1/p' "$out/Cargo.toml" | head -1)
+    exe="$work/target/debug/$crate"
     stdin=/dev/null
     [ -f "$src/stdin.txt" ] && stdin="$src/stdin.txt"
     got=$(cd "$src" && timeout 30 "$exe" < "$stdin" 2>&1)
     status=$?
     printf '%s\n' "$got" > "$log/got.txt"
+    # The program's binaries: only the standard library's crates are
+    # worth keeping between fixtures.
+    rm -f -- "${work:?}/target/debug/${crate:?}" "${work:?}/target/debug/${crate:?}.d" "${work:?}/target/debug/deps/${crate//-/_}"-*
     if [ "$status" -eq "$want_status" ] && [ "$(printf '%s\n' "$got" | strip_trace)" = "$(strip_trace < "$src/expected_output.txt")" ]; then
         echo "$name ok"
         count[ok]=$(( ${count[ok]:-0} + 1 ))

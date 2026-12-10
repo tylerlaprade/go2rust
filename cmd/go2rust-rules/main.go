@@ -6,10 +6,12 @@
 package main
 
 import (
+	"crypto/sha256"
 	"flag"
 	"fmt"
 	"go/types"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -149,12 +151,11 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	f := facts.Compute(p.TypesInfo, p.Syntax)
 	e := rules.New(f, p.Types)
 	var mods []string
+	files := map[string]string{}
 	for i, file := range p.Syntax {
 		name := moduleName(p.CompiledGoFiles[i])
 		mods = append(mods, name)
-		if err := os.WriteFile(filepath.Join(dir, name+".rs"), []byte(e.File(file)), 0o644); err != nil {
-			return "", err
-		}
+		files[name+".rs"] = e.File(file)
 	}
 	isMain := p.Name == "main"
 	root := e.CrateRoot(mods, initOrder(p), deps)
@@ -165,14 +166,70 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	if isMain {
 		rootFile = "main.rs"
 	}
-	if err := os.WriteFile(filepath.Join(dir, rootFile), []byte(root), 0o644); err != nil {
+	files[rootFile] = root
+	if err := writeRust(dir, files); err != nil {
 		return "", err
 	}
-	if err := os.WriteFile(filepath.Join(dir, "Cargo.toml"), []byte(t.cargoToml(p, dir, rootFile, isMain, depDirs)), 0o644); err != nil {
+	if err := writeIfChanged(filepath.Join(dir, "Cargo.toml"), t.cargoToml(p, dir, rootFile, isMain, depDirs)); err != nil {
 		return "", err
 	}
 	t.done[p.PkgPath] = dir
 	return dir, nil
+}
+
+// sourcesIndex records, in a crate's directory, a hash of each Rust
+// file's text as the rules wrote it, before rustfmt.
+const sourcesIndex = ".go2rust-sources"
+
+// writeRust writes a crate's Rust files and formats them with rustfmt,
+// when it is installed. A file whose text is the same as the last time
+// is left alone, so that cargo, which goes by modification times, does
+// not rebuild a standard library crate for every program.
+func writeRust(dir string, files map[string]string) error {
+	index := map[string]string{}
+	if b, err := os.ReadFile(filepath.Join(dir, sourcesIndex)); err == nil {
+		for _, line := range strings.Split(string(b), "\n") {
+			if name, h, ok := strings.Cut(line, " "); ok {
+				index[name] = h
+			}
+		}
+	}
+	names := make([]string, 0, len(files))
+	for name := range files {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	var changed []string
+	var lines []string
+	for _, name := range names {
+		h := fmt.Sprintf("%x", sha256.Sum256([]byte(files[name])))
+		lines = append(lines, name+" "+h)
+		path := filepath.Join(dir, name)
+		if _, err := os.Stat(path); err == nil && index[name] == h {
+			continue
+		}
+		if err := os.WriteFile(path, []byte(files[name]), 0o644); err != nil {
+			return err
+		}
+		changed = append(changed, path)
+	}
+	if len(changed) > 0 {
+		if rustfmt, err := exec.LookPath("rustfmt"); err == nil {
+			cmd := exec.Command(rustfmt, append([]string{"--edition", "2021"}, changed...)...)
+			if out, err := cmd.CombinedOutput(); err != nil {
+				fmt.Fprintf(os.Stderr, "go2rust-rules: rustfmt in %s: %v\n%s", dir, err, out)
+			}
+		}
+	}
+	return writeIfChanged(filepath.Join(dir, sourcesIndex), strings.Join(lines, "\n")+"\n")
+}
+
+// writeIfChanged writes a file unless it already holds the text.
+func writeIfChanged(path, text string) error {
+	if b, err := os.ReadFile(path); err == nil && string(b) == text {
+		return nil
+	}
+	return os.WriteFile(path, []byte(text), 0o644)
 }
 
 // initOrder is the package's variable initializations in Go's order.
@@ -246,11 +303,11 @@ func (t *translator) native(p *packages.Package) (string, error) {
 	}
 	mod := strings.NewReplacer("/", "_", ".", "_").Replace(p.PkgPath)
 	lib := fmt.Sprintf("// The Go package %s is implemented by hand in the runtime library.\npub use gort::native::%s::*;\n\npub fn init() {}\n", p.PkgPath, mod)
-	if err := os.WriteFile(filepath.Join(dir, "lib.rs"), []byte(lib), 0o644); err != nil {
+	if err := writeIfChanged(filepath.Join(dir, "lib.rs"), lib); err != nil {
 		return "", err
 	}
 	cargo := fmt.Sprintf("[package]\nname = %q\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[lib]\npath = \"lib.rs\"\n\n[dependencies]\ngort = { path = %q }\n", rules.CrateName(p.PkgPath), relPath(dir, t.rt))
-	if err := os.WriteFile(filepath.Join(dir, "Cargo.toml"), []byte(cargo), 0o644); err != nil {
+	if err := writeIfChanged(filepath.Join(dir, "Cargo.toml"), cargo); err != nil {
 		return "", err
 	}
 	t.done[p.PkgPath] = dir

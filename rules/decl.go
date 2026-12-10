@@ -63,7 +63,11 @@ func (e *Emitter) funcDecl(d *ast.FuncDecl) string {
 	if d.Name.Name == "init" && d.Recv == nil {
 		// A package may have several init functions; each is called in
 		// order by the package's initializer.
-		out = strings.Replace(out, "pub fn init()", fmt.Sprintf("pub fn init_%d()", d.Pos()), 1)
+		for i, fd := range e.initFuncs() {
+			if fd == d {
+				out = strings.Replace(out, "pub fn init()", fmt.Sprintf("pub fn init_%d()", i+1), 1)
+			}
+		}
 	}
 	if impl != "" {
 		out = impl + " {\n" + out + "}\n"
@@ -463,7 +467,7 @@ func (e *Emitter) globalVarSpec(s *ast.ValueSpec, d *ast.GenDecl) string {
 	// variables, with that file's imports.
 	for _, in := range e.facts.Types.InitOrder {
 		if len(in.Lhs) > 0 && len(s.Names) > 0 && in.Lhs[0] == e.facts.Types.Defs[s.Names[0]] {
-			fmt.Fprintf(&b, "pub(crate) fn %s() {\n%s}\n", initializerName(in), e.initializer(in))
+			fmt.Fprintf(&b, "pub(crate) fn %s() {\n%s}\n", e.initializerName(in), e.initializer(in))
 		}
 	}
 	return b.String() + "\n"

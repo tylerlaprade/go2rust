@@ -3,6 +3,7 @@ package rules
 import (
 	"fmt"
 	"go/ast"
+	"go/token"
 	"go/types"
 	"sort"
 	"strings"
@@ -39,10 +40,10 @@ func (e *Emitter) CrateRoot(mods []string, inits []*types.Initializer, imports [
 		fmt.Fprintf(&b, "        %s::init();\n", CrateName(imp))
 	}
 	for _, in := range inits {
-		fmt.Fprintf(&b, "        %s();\n", initializerName(in))
+		fmt.Fprintf(&b, "        %s();\n", e.initializerName(in))
 	}
-	for _, name := range e.initFuncs() {
-		fmt.Fprintf(&b, "        %s();\n", name)
+	for i := range e.initFuncs() {
+		fmt.Fprintf(&b, "        init_%d();\n", i+1)
 	}
 	b.WriteString("    });\n}\n")
 	return b.String()
@@ -54,9 +55,19 @@ func ProgramEntry() string {
 	return "\nfn main() {\n    gort::run_main(|| {\n        init();\n        main_go();\n    })\n}\n"
 }
 
-// initializerName names the function that runs one initializer.
-func initializerName(in *types.Initializer) string {
-	return "init_" + in.Lhs[0].Name() + fmt.Sprintf("_%d", in.Lhs[0].Pos())
+// initializerName names the function that runs one initializer:
+// init_ and the variable's name, or init_blank_ and the initializer's
+// place in Go's order for var _ = x.
+func (e *Emitter) initializerName(in *types.Initializer) string {
+	if n := in.Lhs[0].Name(); n != "_" {
+		return "init_" + n
+	}
+	for i, x := range e.facts.Types.InitOrder {
+		if x == in {
+			return fmt.Sprintf("init_blank_%d", i)
+		}
+	}
+	return "init_blank"
 }
 
 // initializer assigns package variables their initial values.
@@ -83,21 +94,39 @@ func (e *Emitter) initializer(in *types.Initializer) string {
 	return b.String()
 }
 
-// initFuncs are the package's init functions in source order, by the
-// names funcDecl gives them.
-func (e *Emitter) initFuncs() []string {
-	var poss []int
+// initFuncs are the package's init functions in source order: init_1,
+// init_2, … in Rust.
+func (e *Emitter) initFuncs() []*ast.FuncDecl {
+	var fs []*ast.FuncDecl
 	for node := range e.facts.Funcs {
 		if fd, ok := node.(*ast.FuncDecl); ok && fd.Recv == nil && fd.Name.Name == "init" {
-			poss = append(poss, int(fd.Pos()))
+			fs = append(fs, fd)
 		}
 	}
-	sort.Ints(poss)
-	var names []string
-	for _, p := range poss {
-		names = append(names, fmt.Sprintf("init_%d", p))
+	sort.Slice(fs, func(i, j int) bool { return e.before(fs[i].Pos(), fs[j].Pos()) })
+	return fs
+}
+
+// before orders two positions in the package's source: by file, in the
+// order the files were given, then within the file. token.Pos alone
+// orders files as the loader happened to read them.
+func (e *Emitter) before(a, b token.Pos) bool {
+	fa, fb := e.fileIndex(a), e.fileIndex(b)
+	if fa != fb {
+		return fa < fb
 	}
-	return names
+	return a < b
+}
+
+// fileIndex is the index of the file holding pos among the package's
+// files: their scopes are the package scope's children, in order.
+func (e *Emitter) fileIndex(pos token.Pos) int {
+	for i := 0; i < e.pkg.Scope().NumChildren(); i++ {
+		if e.pkg.Scope().Child(i).Contains(pos) {
+			return i
+		}
+	}
+	return -1
 }
 
 func indent(s, pre string) string {
