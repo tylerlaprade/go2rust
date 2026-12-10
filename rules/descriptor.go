@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"go/types"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -19,10 +20,27 @@ func (e *Emitter) goTypeImpls(n *types.Named) string {
 	args := typeArgsOf(n)
 	tparams := e.typeParams(n.TypeParams())
 	self := name + args
-	goName := types.TypeString(n, e.qualifier)
+	// The name %T and reflect print: main.Pair[string,int] for an
+	// instance of a generic type, made when the instance is described.
+	goName := fmt.Sprintf("%q", e.reflectName(n))
+	if n.TypeParams().Len() > 0 {
+		var args []string
+		for i := 0; i < n.TypeParams().Len(); i++ {
+			args = append(args, fmt.Sprintf("<%s as GoType>::go_type().name", ident(n.TypeParams().At(i).Obj().Name())))
+		}
+		base := e.reflectName(n)
+		if i := strings.Index(base, "["); i >= 0 {
+			base = base[:i]
+		}
+		goName = fmt.Sprintf("&format!(\"%s[{}]\", [%s].join(\",\"))", base, strings.Join(args, ", "))
+	}
 	pkgPath := ""
 	if n.Obj().Pkg() != nil {
 		pkgPath = n.Obj().Pkg().Path()
+		if n.Obj().Pkg().Name() == "main" {
+			// reflect's PkgPath of a type of package main.
+			pkgPath = "main"
+		}
 	}
 	var tables [2]string
 	var wrappers strings.Builder
@@ -52,7 +70,7 @@ func (e *Emitter) goTypeImpls(n *types.Named) string {
 	if types.Comparable(n) {
 		describeFn = "gort::describe_comparable"
 	}
-	fmt.Fprintf(&b, "impl%s GoType for %s {\n    fn go_type() -> &'static gort::Type {\n        %s::<Self>(%q, %q, %s, %d, || vec![%s], %s)\n    }\n    fn ptr_methods() -> Vec<gort::Method> {\n        vec![%s]\n    }\n}\n",
+	fmt.Fprintf(&b, "impl%s GoType for %s {\n    fn go_type() -> &'static gort::Type {\n        %s::<Self>(%s, %q, %s, %d, || vec![%s], %s)\n    }\n    fn ptr_methods() -> Vec<gort::Method> {\n        vec![%s]\n    }\n}\n",
 		tparams, self, describeFn, goName, pkgPath, kindOf(n), e.goSize(n), tables[0], e.typeParts(n), tables[1])
 	b.WriteString(wrappers.String())
 	return b.String() + "\n"
@@ -219,7 +237,7 @@ func (e *Emitter) anonStructDecl(st *types.Struct) string {
 		f := fieldIdent(st, i)
 		fields = append(fields, f)
 		if st.Field(i).Name() != "_" {
-			cmp = append(cmp, f)
+			cmp = append(cmp, f+": "+e.rustType(st.Field(i).Type()))
 		}
 		fmt.Fprintf(&b, "    pub %s: %s,\n", f, e.rustType(st.Field(i).Type()))
 	}
@@ -231,7 +249,7 @@ func (e *Emitter) anonStructDecl(st *types.Struct) string {
 	}
 	fmt.Fprintf(&b, "go_struct!(%s { %s }%s);\n", name, strings.Join(fields, ", "), compare)
 	fmt.Fprintf(&b, "impl GoType for %s {\n    fn go_type() -> &'static gort::Type {\n        %s::<Self>(%q, \"\", gort::Kind::Struct, %d, || vec![], %s)\n    }\n}\n",
-		name, describeFn, types.TypeString(st, e.qualifier), e.sizeOrZero(st), e.typeParts(st))
+		name, describeFn, e.reflectName(st), e.sizeOrZero(st), e.typeParts(st))
 	return b.String()
 }
 
@@ -245,4 +263,96 @@ func descriptorKey(m *types.Func) string {
 		return m.Id()
 	}
 	return methodKey(m)
+}
+
+// reflectName is a type as reflect and %T print it: packages by name,
+// struct { A int; B string }, interface { M() }, type arguments as
+// [string,int].
+func (e *Emitter) reflectName(t types.Type) string {
+	switch t := types.Unalias(t).(type) {
+	case *types.Named:
+		s := t.Obj().Name()
+		if t.Obj().Pkg() != nil {
+			s = t.Obj().Pkg().Name() + "." + s
+		}
+		if t.TypeArgs().Len() > 0 {
+			var args []string
+			for i := 0; i < t.TypeArgs().Len(); i++ {
+				args = append(args, e.reflectName(t.TypeArgs().At(i)))
+			}
+			s += "[" + strings.Join(args, ",") + "]"
+		}
+		return s
+	case *types.Pointer:
+		return "*" + e.reflectName(t.Elem())
+	case *types.Slice:
+		return "[]" + e.reflectName(t.Elem())
+	case *types.Array:
+		return fmt.Sprintf("[%d]%s", t.Len(), e.reflectName(t.Elem()))
+	case *types.Map:
+		return "map[" + e.reflectName(t.Key()) + "]" + e.reflectName(t.Elem())
+	case *types.Chan:
+		switch t.Dir() {
+		case types.SendOnly:
+			return "chan<- " + e.reflectName(t.Elem())
+		case types.RecvOnly:
+			return "<-chan " + e.reflectName(t.Elem())
+		}
+		return "chan " + e.reflectName(t.Elem())
+	case *types.Signature:
+		return "func" + e.reflectSig(t)
+	case *types.Struct:
+		if t.NumFields() == 0 {
+			return "struct {}"
+		}
+		var fs []string
+		for i := 0; i < t.NumFields(); i++ {
+			f := t.Field(i)
+			s := f.Name() + " " + e.reflectName(f.Type())
+			if f.Embedded() {
+				s = e.reflectName(f.Type())
+			}
+			if tag := t.Tag(i); tag != "" {
+				s += " " + strconv.Quote(tag)
+			}
+			fs = append(fs, s)
+		}
+		return "struct { " + strings.Join(fs, "; ") + " }"
+	case *types.Interface:
+		if t.NumMethods() == 0 {
+			return "interface {}"
+		}
+		var ms []string
+		for i := 0; i < t.NumMethods(); i++ {
+			ms = append(ms, t.Method(i).Name()+e.reflectSig(t.Method(i).Type().(*types.Signature)))
+		}
+		return "interface { " + strings.Join(ms, "; ") + " }"
+	}
+	return types.TypeString(t, e.qualifier)
+}
+
+// reflectSig is a signature as reflect prints it: (int, ...string) (int, error).
+func (e *Emitter) reflectSig(sig *types.Signature) string {
+	var ps []string
+	for i := 0; i < sig.Params().Len(); i++ {
+		pt := sig.Params().At(i).Type()
+		if sig.Variadic() && i == sig.Params().Len()-1 {
+			ps = append(ps, "..."+e.reflectName(pt.(*types.Slice).Elem()))
+			continue
+		}
+		ps = append(ps, e.reflectName(pt))
+	}
+	s := "(" + strings.Join(ps, ", ") + ")"
+	var rs []string
+	for i := 0; i < sig.Results().Len(); i++ {
+		rs = append(rs, e.reflectName(sig.Results().At(i).Type()))
+	}
+	switch len(rs) {
+	case 0:
+	case 1:
+		s += " " + rs[0]
+	default:
+		s += " (" + strings.Join(rs, ", ") + ")"
+	}
+	return s
 }

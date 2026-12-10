@@ -16,6 +16,9 @@ struct Inner<T> {
     started: bool,
     done: bool,
     stop: bool,
+    /// The sequence's panic, which the puller's next or stop raises
+    /// again, as Go's iter.Pull does.
+    panicked: Option<Box<dyn std::any::Any + Send>>,
 }
 
 struct State<T> {
@@ -49,7 +52,7 @@ impl<T> Clone for Yield<T> {
 impl<T: Send + 'static> Pull<T> {
     pub fn start(body: impl FnOnce(Yield<T>) + Send + 'static) -> Pull<T> {
         let st = Arc::new(State {
-            m: Mutex::new(Inner { slot: None, turn: Turn::Caller, started: false, done: false, stop: false }),
+            m: Mutex::new(Inner { slot: None, turn: Turn::Caller, started: false, done: false, stop: false, panicked: None }),
             cv: Condvar::new(),
             body: Mutex::new(Some(Box::new(body))),
         });
@@ -66,6 +69,7 @@ impl<T: Send + 'static> Pull<T> {
         std::thread::Builder::new()
             .stack_size(64 << 20)
             .spawn(move || {
+                let mut panicked = None;
                 {
                     let g = st.m.lock().unwrap_or_else(|e| e.into_inner());
                     let g = st.cv.wait_while(g, |i| i.turn != Turn::Coro).unwrap_or_else(|e| e.into_inner());
@@ -74,11 +78,12 @@ impl<T: Send + 'static> Pull<T> {
                     if !stop {
                         if let Some(b) = body {
                             let y = Yield { st: st.clone() };
-                            let _ = crate::panic::catch(move || b(y));
+                            panicked = crate::panic::catch(move || b(y)).err();
                         }
                     }
                 }
                 let mut g = st.m.lock().unwrap_or_else(|e| e.into_inner());
+                g.panicked = panicked;
                 g.done = true;
                 g.turn = Turn::Caller;
                 st.cv.notify_all();
@@ -101,6 +106,10 @@ impl<T: Send + 'static> Pull<T> {
         g.turn = Turn::Coro;
         self.st.cv.notify_all();
         let mut g = self.wait_for(g, Turn::Caller);
+        if let Some(p) = g.panicked.take() {
+            drop(g);
+            std::panic::resume_unwind(p);
+        }
         match g.slot.take() {
             Some(v) => (Some(v), true),
             None => (None, false),
@@ -120,7 +129,11 @@ impl<T: Send + 'static> Pull<T> {
         g.stop = true;
         g.turn = Turn::Coro;
         self.st.cv.notify_all();
-        let _g = self.st.cv.wait_while(g, |i| !i.done).unwrap_or_else(|e| e.into_inner());
+        let mut g = self.st.cv.wait_while(g, |i| !i.done).unwrap_or_else(|e| e.into_inner());
+        if let Some(p) = g.panicked.take() {
+            drop(g);
+            std::panic::resume_unwind(p);
+        }
     }
 }
 

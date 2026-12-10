@@ -461,7 +461,7 @@ func (e *Emitter) typeAssert(x *ast.TypeAssertExpr) string {
 	v := e.expr(x.X)
 	t := e.typeOf(x.Type)
 	if isInterface(t) {
-		return fmt.Sprintf("%s.assert_iface(%s, %q)", v, e.methodIDs(t), types.TypeString(t, e.qualifier))
+		return fmt.Sprintf("%s.assert_iface(%s, %q)", v, e.methodIDs(t), e.reflectName(t))
 	}
 	return fmt.Sprintf("%s.assert::<%s>()", v, e.rustType(t))
 }

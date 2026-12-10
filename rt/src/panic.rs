@@ -209,7 +209,9 @@ pub fn slice_bounds_lo_hi(lo: i64, hi: i64) -> ! {
 #[cold]
 pub fn type_assertion(iface: &str, have: Option<&'static Type>, want: &str, missing: Option<&str>) -> ! {
     let msg = match (have, missing) {
-        (None, _) => format!("interface conversion: interface is nil, not {}", want),
+        // Go names the asserted interface's static type for x.(T), and
+        // says only "interface" for x.(I) (its callers pass that).
+        (None, _) => format!("interface conversion: {} is nil, not {}", iface, want),
         (Some(h), Some(m)) => format!("interface conversion: {} is not {}: missing method {}", h.name, want, m),
         (Some(h), None) => format!("interface conversion: {} is {}, not {}", iface, h.name, want),
     };

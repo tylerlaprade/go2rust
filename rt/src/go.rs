@@ -506,7 +506,7 @@ impl Iface {
             return self.clone();
         }
         let missing = self.t.and_then(|t| methods.iter().find(|m| !t.has_method(m)).map(|m| crate::iface::method_name(m)));
-        crate::panic::type_assertion("interface {}", self.t, to, missing)
+        crate::panic::type_assertion(if self.t.is_none() { "interface" } else { "interface {}" }, self.t, to, missing)
     }
 
     /// `v, ok := x.(I)`.
@@ -650,6 +650,10 @@ pub trait GoMinMax: PartialOrd + Clone {
     fn is_nan_(&self) -> bool {
         false
     }
+    /// Negative zero, which min and max order below positive zero.
+    fn is_neg_zero_(&self) -> bool {
+        false
+    }
 }
 impl GoMinMax for GoString {}
 macro_rules! minmax_int {
@@ -660,10 +664,16 @@ impl GoMinMax for f64 {
     fn is_nan_(&self) -> bool {
         self.is_nan()
     }
+    fn is_neg_zero_(&self) -> bool {
+        *self == 0.0 && self.is_sign_negative()
+    }
 }
 impl GoMinMax for f32 {
     fn is_nan_(&self) -> bool {
         self.is_nan()
+    }
+    fn is_neg_zero_(&self) -> bool {
+        *self == 0.0 && self.is_sign_negative()
     }
 }
 
@@ -674,7 +684,7 @@ pub fn go_min<T: GoMinMax>(a: T, b: T) -> T {
     if b.is_nan_() {
         return b;
     }
-    if b < a {
+    if b < a || (b == a && b.is_neg_zero_()) {
         b
     } else {
         a
@@ -688,7 +698,7 @@ pub fn go_max<T: GoMinMax>(a: T, b: T) -> T {
     if b.is_nan_() {
         return b;
     }
-    if b > a {
+    if b > a || (b == a && a.is_neg_zero_()) {
         b
     } else {
         a
@@ -977,16 +987,16 @@ impl std::ops::Add for GoString {
 macro_rules! go_struct {
     // The type parameters, written once in each expansion: a macro
     // cannot repeat them inside the optional compare part.
-    ($name:ident <$($tp:ident),*> { $($f:ident),* } compare { $($c:ident),* }) => {
+    ($name:ident <$($tp:ident),*> { $($f:ident),* } compare { $($c:ident : $ct:ty),* }) => {
         $crate::go_struct!(@zero $name [$($tp),*] { $($f),* });
-        $crate::go_struct!(@compare $name [$($tp),*] { $($c),* });
+        $crate::go_struct!(@compare $name [$($tp),*] { $($c : $ct),* });
     };
     ($name:ident <$($tp:ident),*> { $($f:ident),* }) => {
         $crate::go_struct!(@zero $name [$($tp),*] { $($f),* });
     };
-    ($name:ident { $($f:ident),* } $(compare { $($c:ident),* })?) => {
+    ($name:ident { $($f:ident),* } $(compare { $($c:ident : $ct:ty),* })?) => {
         $crate::go_struct!(@zero $name [] { $($f),* });
-        $($crate::go_struct!(@compare $name [] { $($c),* });)?
+        $($crate::go_struct!(@compare $name [] { $($c : $ct),* });)?
     };
     (@zero $name:ident [$($tp:ident),*] { $($f:ident),* }) => {
         impl<$($tp: $crate::go::GoValue),*> $crate::mem::Zero for $name<$($tp),*> {
@@ -995,13 +1005,22 @@ macro_rules! go_struct {
             }
         }
     };
-    (@compare $name:ident [$($tp:ident),*] { $($c:ident),* }) => {
-        impl<$($tp: $crate::go::GoValue + $crate::go::GoEq),*> PartialEq for $name<$($tp),*> {
+    // == and hashing go by the compared fields' types, not by bounds on
+    // the type parameters: a struct of a *T and an int compares whatever
+    // T is.
+    (@compare $name:ident [$($tp:ident),*] { $($c:ident : $ct:ty),* }) => {
+        impl<$($tp: $crate::go::GoValue),*> PartialEq for $name<$($tp),*>
+        where
+            $($ct: PartialEq),*
+        {
             fn eq(&self, o: &Self) -> bool {
                 true $(&& self.$c == o.$c)*
             }
         }
-        impl<$($tp: $crate::go::GoValue + $crate::go::GoEq),*> $crate::iface::GoHash for $name<$($tp),*> {
+        impl<$($tp: $crate::go::GoValue),*> $crate::iface::GoHash for $name<$($tp),*>
+        where
+            $($ct: $crate::iface::GoHash),*
+        {
             fn go_hash(&self, h: &mut dyn std::hash::Hasher) {
                 $($crate::iface::GoHash::go_hash(&self.$c, h);)*
             }
@@ -1063,6 +1082,7 @@ macro_rules! go_newtype {
         }
         impl $crate::go::GoMinMax for $name {
             fn is_nan_(&self) -> bool { $crate::go::GoMinMax::is_nan_(&self.0) }
+            fn is_neg_zero_(&self) -> bool { $crate::go::GoMinMax::is_neg_zero_(&self.0) }
         }
         impl std::ops::Add for $name { type Output = Self; fn add(self, b: Self) -> Self { $name(self.0 + b.0) } }
         impl std::ops::Sub for $name { type Output = Self; fn sub(self, b: Self) -> Self { $name(self.0 - b.0) } }

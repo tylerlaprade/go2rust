@@ -16,17 +16,18 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 	argU := func(i int) string { return e.under(e.expr(x.Args[i]), e.typeOf(x.Args[i])) }
 	t := e.typeOf(x)
 	switch name {
-	case "len":
-		if isString(e.typeOf(x.Args[0])) {
-			return argU(0) + ".len()"
+	case "len", "cap":
+		// Of an array or a pointer to one: the array's length, after the
+		// operand's calls (a constant len without calls is a constant,
+		// written as one before this rule).
+		at := core(e.typeOf(x.Args[0]))
+		if p, ok := at.(*types.Pointer); ok {
+			at = core(p.Elem())
 		}
-		if isPointer(e.typeOf(x.Args[0])) {
-			// len of a pointer to an array is the array's length.
-			return fmt.Sprintf("%di64", core(core(e.typeOf(x.Args[0])).(*types.Pointer).Elem()).(*types.Array).Len())
+		if a, ok := at.(*types.Array); ok {
+			return fmt.Sprintf("{ let _ = %s; %di64 }", arg(0), a.Len())
 		}
-		return argU(0) + ".len()"
-	case "cap":
-		return argU(0) + ".cap()"
+		return argU(0) + "." + name + "()"
 	case "append":
 		st := e.typeOf(x.Args[0])
 		elem := core(st).(*types.Slice).Elem()
@@ -118,13 +119,13 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 		}
 		return fmt.Sprintf("%du64", e.sizeof(at))
 	case "unsafe.Alignof":
-		return fmt.Sprintf("%di64", types.SizesFor("gc", "amd64").Alignof(e.typeOf(x.Args[0])))
+		return fmt.Sprintf("%du64", types.SizesFor("gc", "amd64").Alignof(e.typeOf(x.Args[0])))
 	case "unsafe.String":
-		return fmt.Sprintf("GoString::from_raw(%s, %s)", arg(0), arg(1))
+		return fmt.Sprintf("GoString::from_raw(%s, %s)", arg(0), e.asInt(arg(1), x.Args[1]))
 	case "unsafe.StringData":
 		return fmt.Sprintf("%s.data()", arg(0))
 	case "unsafe.Slice":
-		return fmt.Sprintf("Slice::from_raw_ptr(%s, %s)", arg(0), arg(1))
+		return fmt.Sprintf("Slice::from_raw_ptr(%s, %s)", arg(0), e.asInt(arg(1), x.Args[1]))
 	case "unsafe.SliceData":
 		return fmt.Sprintf("%s.data()", arg(0))
 	case "unsafe.Add":

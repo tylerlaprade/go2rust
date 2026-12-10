@@ -236,7 +236,8 @@ func mentions(p *types.Package, st *types.Struct) bool {
 // canonical spells a type with every alias resolved and packages by
 // path: one spelling for one type.
 func canonical(t types.Type) string {
-	switch t := types.Unalias(t).(type) {
+	t = types.Unalias(t)
+	switch t := t.(type) {
 	case *types.Named:
 		s := t.Obj().Name()
 		if t.Obj().Pkg() != nil {

@@ -340,7 +340,7 @@ impl Iface {
             return self.clone();
         }
         let missing = self.t.and_then(|t| methods.iter().find(|m| !t.has_method(m)).map(|m| method_name(m)));
-        crate::panic::type_assertion(from, self.t, to, missing)
+        crate::panic::type_assertion(if self.t.is_none() { "interface" } else { from }, self.t, to, missing)
     }
 
     /// The address of the boxed value, for reflect.

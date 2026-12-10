@@ -373,7 +373,7 @@ func (e *Emitter) structDecl(name, tparams string, st *types.Struct, named *type
 		var cmp []string
 		for i := 0; i < st.NumFields(); i++ {
 			if st.Field(i).Name() != "_" {
-				cmp = append(cmp, fieldIdent(st, i))
+				cmp = append(cmp, fieldIdent(st, i)+": "+e.rustType(st.Field(i).Type()))
 			}
 		}
 		compare = " compare { " + strings.Join(cmp, ", ") + " }"

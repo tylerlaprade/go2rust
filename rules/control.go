@@ -190,59 +190,83 @@ func (e *Emitter) switchStmt(s *ast.SwitchStmt) string {
 		tagType = e.typeOf(s.Tag)
 		fmt.Fprintf(&b, "let %s = %s;\n", tag, e.expr(s.Tag))
 	}
-	fall := e.fallName()
-	fmt.Fprintf(&b, "let mut %s = false;\n", fall)
-	// Cases are tested in order, the default last; a matching case's
-	// body runs, and fallthrough runs the next body too.
-	var def *ast.CaseClause
-	clauses := s.Body.List
-	matched := e.fresh("matched")
-	fmt.Fprintf(&b, "let mut %s = false;\n", matched)
-	for i, c := range clauses {
-		cc := c.(*ast.CaseClause)
-		if cc.List == nil {
-			def = cc
-			_ = i
-		}
-	}
-	// Each clause: run when falling into it, or when it matches and no
-	// earlier case did. The default runs if nothing matched, in its
-	// source position for fallthrough's sake.
-	for _, c := range clauses {
-		cc := c.(*ast.CaseClause)
+	// A case's test: any of its expressions equal to the tag, in order.
+	test := func(cc *ast.CaseClause) string {
 		var conds []string
 		for _, x := range cc.List {
 			if s.Tag == nil {
 				conds = append(conds, e.expr(x))
 			} else {
-				conds = append(conds, fmt.Sprintf("%s == %s", e.convertValue(tag, tagType, commonType(tagType, e.typeOf(x))), e.convert(x, commonType(tagType, e.typeOf(x)))))
+				ct := commonType(tagType, e.typeOf(x))
+				conds = append(conds, fmt.Sprintf("%s == %s", e.convertValue(tag, tagType, ct), e.convert(x, ct)))
 			}
 		}
-		test := "false"
-		if len(conds) > 0 {
-			test = "(" + strings.Join(conds, " || ") + ")"
+		return strings.Join(conds, " || ")
+	}
+	var def *ast.CaseClause
+	falls := false
+	for _, c := range s.Body.List {
+		cc := c.(*ast.CaseClause)
+		if cc.List == nil {
+			def = cc
 		}
+		if n := len(cc.Body); n > 0 {
+			if br, ok := cc.Body[n-1].(*ast.BranchStmt); ok && br.Tok == token.FALLTHROUGH {
+				falls = true
+			}
+		}
+	}
+	if !falls {
+		// The cases in order, the default last: if … else if … else.
+		sep := ""
+		for _, c := range s.Body.List {
+			cc := c.(*ast.CaseClause)
+			if cc == def {
+				continue
+			}
+			fmt.Fprintf(&b, "%sif %s {\n%s}", sep, test(cc), e.stmtList(cc.Body))
+			sep = " else "
+		}
+		if def != nil {
+			if sep == "" {
+				b.WriteString(e.stmtList(def.Body))
+			} else {
+				fmt.Fprintf(&b, " else {\n%s}", e.stmtList(def.Body))
+			}
+		}
+		b.WriteString("\n}\n")
+		return b.String()
+	}
+	// With fallthrough: choose the clause first (the default when no case
+	// matches), then run the bodies in source order from the chosen one,
+	// each running when chosen or fallen into.
+	clause := e.fresh("case")
+	fall := e.fallName()
+	fmt.Fprintf(&b, "let %s = ", clause)
+	sep := ""
+	for i, c := range s.Body.List {
+		cc := c.(*ast.CaseClause)
 		if cc == def {
 			continue
 		}
-		fmt.Fprintf(&b, "if %s || (!%s && %s) {\n%s = true;\n%s = false;\n%s}\n", fall, matched, test, matched, fall, e.stmtList(cc.Body))
+		fmt.Fprintf(&b, "%sif %s { %d }", sep, test(cc), i+1)
+		sep = " else "
 	}
-	if def != nil {
-		// The default runs when nothing matched; a fallthrough into the
-		// clause after it is resolved by placing the bodies that follow
-		// the default after it.
-		after := false
-		fmt.Fprintf(&b, "if !%s {\n%s = false;\n%s}\n", matched, fall, e.stmtList(def.Body))
-		for _, c := range clauses {
-			cc := c.(*ast.CaseClause)
-			if cc == def {
-				after = true
-				continue
-			}
-			if after {
-				fmt.Fprintf(&b, "if %s {\n%s = false;\n%s}\n", fall, fall, e.stmtList(cc.Body))
-			}
+	other := 0
+	for i, c := range s.Body.List {
+		if c.(*ast.CaseClause) == def {
+			other = i + 1
 		}
+	}
+	if sep == "" {
+		fmt.Fprintf(&b, "%d;\n", other)
+	} else {
+		fmt.Fprintf(&b, " else { %d };\n", other)
+	}
+	fmt.Fprintf(&b, "let mut %s = false;\n", fall)
+	for i, c := range s.Body.List {
+		cc := c.(*ast.CaseClause)
+		fmt.Fprintf(&b, "if %s || %s == %d {\n%s = false;\n%s}\n", fall, clause, i+1, fall, e.stmtList(cc.Body))
 	}
 	b.WriteString("}\n")
 	return b.String()
@@ -427,6 +451,17 @@ func (e *Emitter) deferredBuiltin(x *ast.CallExpr, name string, vals []string) s
 		return "go_panic(" + e.convertValue(vals[0], e.typeOf(x.Args[0]), types.Universe.Lookup("any").Type()) + ")"
 	case "close":
 		return e.under(vals[0], e.typeOf(x.Args[0])) + ".close()"
+	case "clear":
+		return e.under(vals[0], e.typeOf(x.Args[0])) + ".clear()"
+	case "delete":
+		mt := core(e.typeOf(x.Args[0])).(*types.Map)
+		return fmt.Sprintf("%s.delete(&%s)", e.under(vals[0], e.typeOf(x.Args[0])), e.convertValue(vals[1], e.typeOf(x.Args[1]), mt.Key()))
+	case "copy":
+		src := e.under(vals[1], e.typeOf(x.Args[1]))
+		if isString(e.typeOf(x.Args[1])) {
+			return fmt.Sprintf("{ copy_string(&%s, &%s); }", e.under(vals[0], e.typeOf(x.Args[0])), src)
+		}
+		return fmt.Sprintf("{ copy(&%s, &%s); }", e.under(vals[0], e.typeOf(x.Args[0])), src)
 	case "recover":
 		return "{ recover(); }"
 	case "print", "println":
