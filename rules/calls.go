@@ -137,6 +137,11 @@ func (e *Emitter) methodCall(x *ast.CallExpr, fun *ast.SelectorExpr, sel *types.
 		// A method of an interface: of x itself, or of the interface
 		// field it is promoted from.
 		recv, rpre := e.receiver(fun.X, sel)
+		if isTypeParam(e.typeOf(fun.X)) {
+			// A method of a type parameter's constraint: through the
+			// value in an interface, whose descriptor has its methods.
+			recv = "Iface::new(" + recv + ")"
+		}
 		pre, args := e.args(x, sig)
 		return block(append(rpre, pre...), e.ifaceCall(owner, m, recv, args))
 	}

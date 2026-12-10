@@ -16,6 +16,11 @@ import (
 // funcDecl writes a function, or a method as an associated function of
 // its receiver's type.
 func (e *Emitter) funcDecl(d *ast.FuncDecl) string {
+	if d.Name.Name == "_" {
+		// Nothing can call a function or method named _: Go checks it
+		// and drops it.
+		return ""
+	}
 	if d.Body == nil {
 		return e.nativeFunc(d)
 	}
@@ -134,9 +139,8 @@ func (e *Emitter) bound(tp *types.TypeParam) string {
 	if iface.IsComparable() {
 		bs = append(bs, "GoEq")
 	}
-	if iface.NumMethods() > 0 {
-		bs = append(bs, unsupported("constraint with methods", tp))
-	}
+	// The constraint's methods need no bound: a call of one boxes the
+	// value and calls through the interface (4.5).
 	if c := coreType(tp); c != nil {
 		// One underlying type: the value's operations are that type's.
 		return strings.Join(append(bs, "GoUnder<Under = "+e.rustType(c)+">"), " + ")

@@ -129,16 +129,13 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 		paths = append(paths, path)
 	}
 	sort.Strings(paths)
-	depDirs := map[string]string{}
 	for _, path := range paths {
 		if path == "unsafe" {
 			continue
 		}
-		dir, err := t.translate(p.Imports[path], "")
-		if err != nil {
+		if _, err := t.translate(p.Imports[path], ""); err != nil {
 			return "", err
 		}
-		depDirs[path] = dir
 		deps = append(deps, path)
 	}
 	dir := outDir
@@ -170,7 +167,25 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	if err := writeRust(dir, files); err != nil {
 		return "", err
 	}
-	if err := writeIfChanged(filepath.Join(dir, "Cargo.toml"), t.cargoToml(p, dir, rootFile, isMain, depDirs)); err != nil {
+	// A crate depends on every package below it: its Rust names
+	// types that only those packages declare.
+	all := map[string]string{}
+	var below func(q *packages.Package)
+	below = func(q *packages.Package) {
+		for path, imp := range q.Imports {
+			if _, seen := all[path]; seen || path == "unsafe" {
+				continue
+			}
+			all[path] = t.done[path]
+			// A native package's crate is the runtime's module; what
+			// its Go source imports is not translated.
+			if !nativePackage(path) {
+				below(imp)
+			}
+		}
+	}
+	below(p)
+	if err := writeIfChanged(filepath.Join(dir, "Cargo.toml"), t.cargoToml(p, dir, rootFile, isMain, all)); err != nil {
 		return "", err
 	}
 	t.done[p.PkgPath] = dir

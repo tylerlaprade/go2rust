@@ -154,15 +154,29 @@ func ident(name string) string {
 // package's crate name when another package declares it.
 func (e *Emitter) objName(obj types.Object) string {
 	if obj.Pkg() != nil && obj.Pkg() != e.pkg && obj.Parent() == obj.Pkg().Scope() {
-		return pkgQualifier(obj.Pkg()) + "::" + ident(obj.Name())
+		return e.pkgQualifier(obj.Pkg()) + "::" + ident(obj.Name())
 	}
 	return ident(obj.Name())
 }
 
-// pkgQualifier is how a file names another package: by the crate alias
-// its import declares, which is the package's name.
-func pkgQualifier(p *types.Package) string {
-	return ident(p.Name())
+// pkgQualifier is how a file names another package: by the alias the
+// crate root declares for an import, which is the package's name; by its
+// crate's name when the package does not import it under a name of its
+// own (a type the package reaches through another package's
+// declarations, as os.FileMode is io/fs's).
+func (e *Emitter) pkgQualifier(p *types.Package) string {
+	imported, others := false, 0
+	for _, imp := range e.pkg.Imports() {
+		if imp == p {
+			imported = true
+		} else if imp.Name() == p.Name() {
+			others++
+		}
+	}
+	if imported && others == 0 {
+		return ident(p.Name())
+	}
+	return CrateName(p.Path())
 }
 
 // sortedKeys returns a map's keys in order, for deterministic output.

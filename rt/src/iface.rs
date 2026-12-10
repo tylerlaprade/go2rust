@@ -124,6 +124,8 @@ pub enum Ops {
         len: unsafe fn(*const u8) -> i64,
         entries: unsafe fn(*const u8) -> Vec<(Arc<Val>, Arc<Val>)>,
         index: unsafe fn(*const u8, &Val) -> Option<Arc<Val>>,
+        /// A new map with the same entries, boxed as the map type.
+        clone: unsafe fn(*const u8) -> Arc<Val>,
     },
     /// The channel at an address: its length and capacity.
     Chan { len: unsafe fn(*const u8) -> i64, cap: unsafe fn(*const u8) -> i64 },

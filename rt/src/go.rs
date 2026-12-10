@@ -187,7 +187,7 @@ impl Parts {
 
     /// The parts of `map[K]V`, or of a named type of it.
     pub fn map<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>() -> Parts {
-        Parts::Map(K::go_type, V::go_type, Ops::Map { len: map_len::<K, V>, entries: map_entries::<K, V>, index: map_index::<K, V> })
+        Parts::Map(K::go_type, V::go_type, Ops::Map { len: map_len::<K, V>, entries: map_entries::<K, V>, index: map_index::<K, V>, clone: map_clone::<K, V> })
     }
 
     /// The parts of `chan T`, or of a named type of it.
@@ -385,6 +385,22 @@ unsafe fn map_entries<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>(p
             return out;
         }
         out.push((Arc::new(k) as Arc<Val>, Arc::new(v) as Arc<Val>));
+    }
+}
+
+unsafe fn map_clone<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>(p: *const u8) -> Arc<Val> {
+    let src = &*(p as *const Map<K, V>);
+    if src.is_nil() {
+        return Arc::new(Map::<K, V>::zero());
+    }
+    let m = Map::<K, V>::make(src.len());
+    let mut it = src.iter();
+    loop {
+        let (ok, k, v) = it.next();
+        if !ok {
+            return Arc::new(m);
+        }
+        m.set(k, v);
     }
 }
 
