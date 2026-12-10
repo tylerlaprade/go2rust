@@ -107,6 +107,26 @@ pub struct Type {
     pub copy: unsafe fn(dst: *mut u8, src: *const u8),
     /// A copy of the value at an address, boxed for an interface.
     pub boxv: unsafe fn(src: *const u8) -> Arc<Val>,
+    /// What reflect does to a slice, map or channel of the type.
+    pub ops: Ops,
+}
+
+/// The operations of a slice, map or channel type that reflect needs
+/// and the value's layout does not give it.
+#[derive(Clone, Copy)]
+pub enum Ops {
+    None,
+    /// `make` of the slice type.
+    Slice { make: fn(len: i64, cap: i64) -> Arc<Val> },
+    /// The map at an address: its length, its entries (each key and
+    /// value boxed), and the value of a key (a boxed key of its type).
+    Map {
+        len: unsafe fn(*const u8) -> i64,
+        entries: unsafe fn(*const u8) -> Vec<(Arc<Val>, Arc<Val>)>,
+        index: unsafe fn(*const u8, &Val) -> Option<Arc<Val>>,
+    },
+    /// The channel at an address: its length and capacity.
+    Chan { len: unsafe fn(*const u8) -> i64, cap: unsafe fn(*const u8) -> i64 },
 }
 
 impl Type {

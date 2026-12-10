@@ -394,7 +394,7 @@ func (e *Emitter) deferredCall(x *ast.CallExpr) ([]string, string) {
 		return pre, fmt.Sprintf("%s(%s)", e.funcName(fun), strings.Join(e.convertedArgs(x, sig, argVals), ", "))
 	}
 	f := e.fresh("f")
-	pre = append(pre, fmt.Sprintf("let %s = %s;", f, e.expr(fun)))
+	pre = append(pre, fmt.Sprintf("let %s = %s;", f, e.under(e.expr(fun), e.typeOf(fun))))
 	return pre, fmt.Sprintf("%s.get()(%s)", f, strings.Join(e.convertedArgs(x, sig, argVals), ", "))
 }
 
@@ -511,51 +511,48 @@ func recvOf(s ast.Stmt) (*ast.UnaryExpr, []ast.Expr, token.Token) {
 
 // ---- goto (3.10).
 
-// gotoBody writes the statements of a function that uses goto: split at
-// its labels into blocks that a loop runs one after another, a goto
-// choosing the next block. The variables its statements declare are
-// declared first, so every block sees them, as Go's scoping lets it.
-func (e *Emitter) gotoBody(list []ast.Stmt) string {
+// gotoList writes a statement list that holds the labels gotos jump
+// to: split at those labels into parts that a loop runs one after
+// another, a goto choosing the next part by its label's name. The
+// variables the list declares are declared first, so every part sees
+// them, as Go's scoping lets it.
+func (e *Emitter) gotoList(list []ast.Stmt, label string) string {
 	var b strings.Builder
-	// The blocks: the statements before the first label, then one per
+	// The parts: the statements before the first label, then one per
 	// label.
-	var blocks [][]ast.Stmt
-	labels := map[string]int{}
-	cur := []ast.Stmt{}
+	names := []string{""}
+	parts := [][]ast.Stmt{{}}
 	for _, s := range list {
-		if l, ok := s.(*ast.LabeledStmt); ok {
-			blocks = append(blocks, cur)
-			labels[l.Label.Name] = len(blocks)
-			cur = []ast.Stmt{l}
-			continue
+		if t := e.facts.Targets[s]; t != nil && t.Label == label {
+			names = append(names, s.(*ast.LabeledStmt).Label.Name)
+			parts = append(parts, nil)
 		}
-		cur = append(cur, s)
+		parts[len(parts)-1] = append(parts[len(parts)-1], s)
 	}
-	blocks = append(blocks, cur)
-	// Declarations first; in the blocks they become assignments.
+	// Declarations first; in the parts they become assignments.
 	for _, s := range list {
 		for _, v := range e.declaredVars(s) {
 			b.WriteString(e.declareVar(v, e.zeroValue(v.Type())))
 		}
 	}
-	state := e.gotoState()
-	fmt.Fprintf(&b, "let mut %s = 0;\n'goto: loop {\nmatch %s {\n", state, state)
-	for i, blk := range blocks {
-		fmt.Fprintf(&b, "%d => {\n", i)
-		for _, s := range blk {
+	state := e.gotoState(label)
+	fmt.Fprintf(&b, "let mut %s = \"\";\n%s: loop {\nmatch %s {\n", state, label, state)
+	for i, part := range parts {
+		fmt.Fprintf(&b, "%q => {\n", names[i])
+		for _, s := range part {
 			b.WriteString(e.gotoStmt(s))
 		}
-		if i+1 < len(blocks) {
-			fmt.Fprintf(&b, "%s = %d;\n}\n", state, i+1)
+		if i+1 < len(parts) {
+			fmt.Fprintf(&b, "%s = %q;\n}\n", state, names[i+1])
 		} else {
-			b.WriteString("break 'goto;\n}\n")
+			fmt.Fprintf(&b, "break %s;\n}\n", label)
 		}
 	}
 	b.WriteString("_ => unreachable!(),\n}\n}\n")
 	return b.String()
 }
 
-// declaredVars are the variables a function-level statement declares.
+// declaredVars are the variables a statement of a goto list declares.
 func (e *Emitter) declaredVars(s ast.Stmt) []*types.Var {
 	if l, ok := s.(*ast.LabeledStmt); ok {
 		s = l.Stmt
@@ -584,9 +581,8 @@ func (e *Emitter) declaredVars(s ast.Stmt) []*types.Var {
 	return vs
 }
 
-// gotoStmt writes one function-level statement of a function that uses
-// goto: a declaration as an assignment to the variable declared first,
-// a goto as a jump to its block.
+// gotoStmt writes one statement of a goto list: a declaration as an
+// assignment to the variable declared first.
 func (e *Emitter) gotoStmt(s ast.Stmt) string {
 	if l, ok := s.(*ast.LabeledStmt); ok {
 		s = l.Stmt
@@ -617,40 +613,20 @@ func (e *Emitter) gotoStmt(s ast.Stmt) string {
 	return e.stmt(s)
 }
 
-// gotoState names the variable that holds a goto function's next block.
-func (e *Emitter) gotoState() string {
-	for n := "goto_block"; ; n += "_" {
-		if !e.fn.Names[n] {
-			return n
-		}
+// gotoState names the variable that holds the label a goto loop runs
+// next: its loop's label as a name.
+func (e *Emitter) gotoState(label string) string {
+	n := strings.TrimPrefix(label, "'")
+	for e.fn.Names[n] {
+		n += "_"
 	}
+	return n
 }
 
-// gotoJump is goto L: the label's block runs next. The label's block is
-// its place among the function's labels (gotoBody's blocks).
-func (e *Emitter) gotoJump(target ast.Stmt) string {
-	body := e.fnBody()
-	i := 0
-	for _, s := range body {
-		if _, ok := s.(*ast.LabeledStmt); ok {
-			i++
-			if s == target {
-				return fmt.Sprintf("{ %s = %d; continue 'goto; }\n", e.gotoState(), i)
-			}
-		}
-	}
-	return unsupported("goto to a label inside a block", target) + ";\n"
-}
-
-// fnBody is the statements of the function being written.
-func (e *Emitter) fnBody() []ast.Stmt {
-	switch f := e.fn.Node.(type) {
-	case *ast.FuncDecl:
-		return f.Body.List
-	case *ast.FuncLit:
-		return f.Body.List
-	}
-	return nil
+// gotoJump is goto L: the loop that runs L's list continues at L.
+func (e *Emitter) gotoJump(br *facts.Branch) string {
+	name := br.Target.(*ast.LabeledStmt).Label.Name
+	return fmt.Sprintf("{ %s = %q; continue %s; }\n", e.gotoState(br.Label), name, br.Label)
 }
 
 // fallName names a switch's fallthrough flag: fall, unless the function

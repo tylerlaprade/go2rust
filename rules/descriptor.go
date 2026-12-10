@@ -210,7 +210,7 @@ func (e *Emitter) typeParts(t types.Type) string {
 func (e *Emitter) anonStructDecl(st *types.Struct) string {
 	var b strings.Builder
 	name := e.anonStruct(st)
-	fmt.Fprintf(&b, "#[derive(Clone)]\npub struct %s {\n", name)
+	fmt.Fprintf(&b, "#[derive(Clone)]\n#[repr(C)]\npub struct %s {\n", name)
 	var fields, cmp []string
 	for i := 0; i < st.NumFields(); i++ {
 		f := fieldIdent(st, i)

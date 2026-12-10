@@ -120,7 +120,7 @@ impl Type for Iface {
     }
     fn PkgPath(&self) -> GoString {
         let t = type_of(self);
-        if t.named.is_empty() || t.named == t.name && t.pkg_path.is_empty() {
+        if t.named.is_empty() {
             return GoString::new();
         }
         GoString::lit(t.pkg_path)
@@ -148,10 +148,8 @@ impl Type for Iface {
     }
 }
 
+/// Go's Type.Name(): "" for a type literal.
 pub(crate) fn name(t: &'static Desc) -> &'static str {
-    if matches!(t.kind, crate::iface::Kind::Pointer | crate::iface::Kind::Slice | crate::iface::Kind::Map | crate::iface::Kind::Array | crate::iface::Kind::Chan | crate::iface::Kind::Func) && !t.name.contains('.') {
-        return "";
-    }
     t.named
 }
 
@@ -368,4 +366,10 @@ impl GoType for rtype {
             Parts::None,
         )
     }
+}
+
+/// A function that swaps the elements i and j of a slice, for
+/// sort.Slice.
+pub fn Swapper(slice: Iface) -> crate::func::Func<dyn Fn(i64, i64) + Send + Sync> {
+    super::reflect::Swapper(slice)
 }

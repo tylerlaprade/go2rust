@@ -3,7 +3,7 @@
 
 use std::any::{Any, TypeId};
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use crate::chan::{Chan, SelectCase};
 use crate::iface::{box_erased, copy_erased, eq_erased, hash_erased, zero_erased, Field, GoHash, Iface, Kind, Method, Type, Val};
@@ -208,9 +208,23 @@ fn sorted(mut ms: Vec<Method>) -> (&'static [Method], &'static [&'static str]) {
     (leak(ms), leak(names))
 }
 
+/// Go's Type.Name(): a defined type's name without its package
+/// ("Pair[int,main.T]" for main.Pair[int,main.T]); "" for a type
+/// literal, which has no package.
+fn type_name(name: &'static str, pkg_path: &str) -> &'static str {
+    if pkg_path.is_empty() {
+        return "";
+    }
+    let head = name.find('[').unwrap_or(name.len());
+    match name[..head].rfind('.') {
+        Some(i) => &name[i + 1..],
+        None => name,
+    }
+}
+
 fn build<T: GoType + Zero>(name: String, pkg_path: &'static str, kind: Kind, size: usize, methods: Vec<Method>, parts: Parts, eq: Option<fn(&Val, &Val) -> bool>, hash: Option<fn(&Val) -> u64>) -> Type {
     let name: &'static str = Box::leak(name.into_boxed_str());
-    let named = if pkg_path.is_empty() && !name.contains('.') { name } else { name.rsplit('.').next().unwrap_or(name) };
+    let named = type_name(name, pkg_path);
     let (methods, mnames) = sorted(methods);
     let (mut elem, mut key, mut len, mut fields) = (None, None, 0, &[][..]);
     match parts {
@@ -249,6 +263,7 @@ fn build<T: GoType + Zero>(name: String, pkg_path: &'static str, kind: Kind, siz
         rsize: std::mem::size_of::<T>(),
         copy: copy_erased::<T>,
         boxv: box_erased::<T>,
+        ops: crate::iface::Ops::None,
     }
 }
 
@@ -299,7 +314,8 @@ impl<T: GoType + Zero> GoType for Slice<T> {
         if let Some(t) = cached(id) {
             return t;
         }
-        let t = build::<Self>(format!("[]{}", T::go_type().name), "", Kind::Slice, 24, Vec::new(), Parts::Elem(T::go_type), None, None);
+        let mut t = build::<Self>(format!("[]{}", T::go_type().name), "", Kind::Slice, 24, Vec::new(), Parts::Elem(T::go_type), None, None);
+        t.ops = crate::iface::Ops::Slice { make: |len, cap| Arc::new(Slice::<T>::make(len, cap)) };
         cache(id, t)
     }
 }
@@ -310,7 +326,8 @@ impl<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero> GoType for Map<K, 
         if let Some(t) = cached(id) {
             return t;
         }
-        let t = build::<Self>(format!("map[{}]{}", K::go_type().name, V::go_type().name), "", Kind::Map, 8, Vec::new(), Parts::Map(K::go_type, V::go_type), None, None);
+        let mut t = build::<Self>(format!("map[{}]{}", K::go_type().name, V::go_type().name), "", Kind::Map, 8, Vec::new(), Parts::Map(K::go_type, V::go_type), None, None);
+        t.ops = crate::iface::Ops::Map { len: map_len::<K, V>, entries: map_entries::<K, V>, index: map_index::<K, V> };
         cache(id, t)
     }
 }
@@ -328,6 +345,30 @@ impl<T: GoType + Zero, const N: usize> GoType for [T; N] {
     }
 }
 
+unsafe fn map_len<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>(p: *const u8) -> i64 {
+    (*(p as *const Map<K, V>)).len()
+}
+
+unsafe fn map_entries<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>(p: *const u8) -> Vec<(Arc<Val>, Arc<Val>)> {
+    let mut it = (*(p as *const Map<K, V>)).iter();
+    let mut out = Vec::new();
+    loop {
+        let (ok, k, v) = it.next();
+        if !ok {
+            return out;
+        }
+        out.push((Arc::new(k) as Arc<Val>, Arc::new(v) as Arc<Val>));
+    }
+}
+
+unsafe fn map_index<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>(p: *const u8, k: &Val) -> Option<Arc<Val>> {
+    let k = k.downcast_ref::<K>()?;
+    match (*(p as *const Map<K, V>)).get2(k) {
+        (v, true) => Some(Arc::new(v)),
+        _ => None,
+    }
+}
+
 /// == of arrays, element by element through the element's descriptor.
 fn array_eq<T: GoType, const N: usize>(a: &Val, b: &Val) -> bool {
     let (Some(x), Some(y)) = (a.downcast_ref::<[T; N]>(), b.downcast_ref::<[T; N]>()) else { return false };
@@ -341,7 +382,8 @@ impl<T: GoType + Zero + Clone + Send + 'static> GoType for Chan<T> {
         if let Some(t) = cached(id) {
             return t;
         }
-        let t = build::<Self>(format!("chan {}", T::go_type().name), "", Kind::Chan, 8, Vec::new(), Parts::Elem(T::go_type), Some(eq_erased::<Self>), Some(hash_erased::<Self>));
+        let mut t = build::<Self>(format!("chan {}", T::go_type().name), "", Kind::Chan, 8, Vec::new(), Parts::Elem(T::go_type), Some(eq_erased::<Self>), Some(hash_erased::<Self>));
+        t.ops = crate::iface::Ops::Chan { len: |p| unsafe { (*(p as *const Chan<T>)).len() }, cap: |p| unsafe { (*(p as *const Chan<T>)).cap() } };
         cache(id, t)
     }
 }
@@ -1112,7 +1154,7 @@ impl GoBytes for Slice<u8> {
 
 /// The predeclared error interface, whose method values call through
 /// their dynamic type.
-#[allow(non_camel_case_types)]
+#[allow(non_camel_case_types, non_snake_case)]
 pub trait error {
     fn Error(&self) -> GoString;
 }

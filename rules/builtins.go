@@ -76,11 +76,24 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 	case "recover":
 		return "recover()"
 	case "print", "println":
-		var vals []string
-		for i := range x.Args {
-			vals = append(vals, "&"+argU(i)+" as &dyn Printable")
+		var pre, vals []string
+		if len(x.Args) == 1 {
+			if tup, ok := e.typeOf(x.Args[0]).(*types.Tuple); ok {
+				// println(f()): each of f's results.
+				var names []string
+				for i := 0; i < tup.Len(); i++ {
+					names = append(names, e.fresh("r"))
+					vals = append(vals, "&"+e.under(names[i], tup.At(i).Type())+" as &dyn Printable")
+				}
+				pre = append(pre, fmt.Sprintf("let (%s) = %s;", strings.Join(names, ", "), arg(0)))
+			}
 		}
-		return fmt.Sprintf("go_print(&[%s] as &[&dyn Printable], %v)", strings.Join(vals, ", "), name == "println")
+		if pre == nil {
+			for i := range x.Args {
+				vals = append(vals, "&"+argU(i)+" as &dyn Printable")
+			}
+		}
+		return block(pre, fmt.Sprintf("go_print(&[%s] as &[&dyn Printable], %v)", strings.Join(vals, ", "), name == "println"))
 	case "min", "max":
 		vals := []string{}
 		for i := range x.Args {
@@ -141,22 +154,24 @@ func (e *Emitter) makeBuiltin(x *ast.CallExpr, t types.Type) string {
 		}
 		return e.asInt(e.expr(x.Args[i]), x.Args[i])
 	}
+	// The value's type is written out: nothing around a make tells Rust
+	// what it makes.
 	var v string
-	switch core(t).(type) {
+	switch u := core(t).(type) {
 	case *types.Slice:
 		c := n(2)
 		if c == "" {
 			c = n(1)
 		}
-		v = fmt.Sprintf("Slice::make(%s, %s)", n(1), c)
+		v = fmt.Sprintf("Slice::<%s>::make(%s, %s)", e.rustType(u.Elem()), n(1), c)
 	case *types.Map:
-		v = "Map::new()"
+		v = fmt.Sprintf("Map::<%s, %s>::new()", e.rustType(u.Key()), e.rustType(u.Elem()))
 	case *types.Chan:
 		c := n(1)
 		if c == "" {
 			c = "0"
 		}
-		v = fmt.Sprintf("Chan::new(%s)", c)
+		v = fmt.Sprintf("Chan::<%s>::new(%s)", e.rustType(u.Elem()), c)
 	default:
 		return unsupported("make", x)
 	}
@@ -176,7 +191,7 @@ func (e *Emitter) composite(x *ast.CompositeLit, t types.Type) string {
 	case *types.Slice:
 		elems := e.elements(x, u.Elem(), -1)
 		if len(x.Elts) == 0 {
-			return e.wrap("Slice::make(0, 0)", t)
+			return e.wrap(fmt.Sprintf("Slice::<%s>::make(0, 0)", e.rustType(u.Elem())), t)
 		}
 		return e.wrap("Slice::from(vec!["+strings.Join(elems, ", ")+"])", t)
 	case *types.Array:
@@ -186,6 +201,9 @@ func (e *Emitter) composite(x *ast.CompositeLit, t types.Type) string {
 		for _, el := range x.Elts {
 			kv := el.(*ast.KeyValueExpr)
 			kvs = append(kvs, fmt.Sprintf("(%s, %s)", e.element(kv.Key, u.Key()), e.element(kv.Value, u.Elem())))
+		}
+		if len(kvs) == 0 {
+			return e.wrap(fmt.Sprintf("Map::<%s, %s>::new()", e.rustType(u.Key()), e.rustType(u.Elem())), t)
 		}
 		return e.wrap("Map::from(vec!["+strings.Join(kvs, ", ")+"])", t)
 	}

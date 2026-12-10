@@ -140,6 +140,7 @@ func (e *Emitter) anonStruct(st *types.Struct) string {
 // declared once in its crate root.
 func (e *Emitter) anonStructs() []*types.Struct {
 	seen := map[string]*types.Struct{}
+	seenNamed := map[*types.Named]bool{}
 	var visit func(t types.Type)
 	visit = func(t types.Type) {
 		switch t := types.Unalias(t).(type) {
@@ -171,6 +172,11 @@ func (e *Emitter) anonStructs() []*types.Struct {
 				visit(t.Results().At(i).Type())
 			}
 		case *types.Named:
+			// A named type may contain itself through a pointer.
+			if seenNamed[t] {
+				return
+			}
+			seenNamed[t] = true
 			if t.Obj().Pkg() == e.pkg {
 				if st, ok := t.Underlying().(*types.Struct); ok {
 					for i := 0; i < st.NumFields(); i++ {

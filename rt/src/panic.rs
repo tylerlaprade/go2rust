@@ -63,6 +63,7 @@ macro_rules! rt_error_type {
             rsize: std::mem::size_of::<RtError>(),
             copy: crate::iface::copy_erased::<RtError>,
             boxv: crate::iface::box_erased::<RtError>,
+            ops: crate::iface::Ops::None,
         };
     };
 }
@@ -112,6 +113,7 @@ pub static NATIVE_ERROR: Type = Type {
     rsize: std::mem::size_of::<RtError>(),
     copy: crate::iface::copy_erased::<RtError>,
     boxv: crate::iface::box_erased::<RtError>,
+    ops: crate::iface::Ops::None,
 };
 
 /// A runtime error of type runtime.errorString.
@@ -324,7 +326,8 @@ pub fn panic_text(v: &Iface) -> String {
         return f(v.val()).to_rust_lossy();
     }
     let base = crate::print::print_value(v);
-    if t.named != "" && t.kind != Kind::Struct && t.kind != Kind::Pointer {
+    // A defined type's value is printed with its type: main.MyInt(3).
+    if !t.pkg_path.is_empty() && t.kind != Kind::Struct && t.kind != Kind::Pointer {
         let inner = match base {
             Some(b) if t.kind == Kind::String => format!("\"{}\"", b),
             Some(b) => b,

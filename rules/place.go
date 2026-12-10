@@ -91,7 +91,8 @@ func (e *Emitter) indexPlace(x *ast.IndexExpr) (pre []string, root, path string)
 		pre = append(pre, ipre...)
 		i := e.fresh("i")
 		pre = append(pre, fmt.Sprintf("let %s = go_index(%s, %d);", i, e.asInt(iv, x.Index), u.Len()))
-		return pre, root, path + "[" + i + "]"
+		// A named array type's elements are in its newtype.
+		return pre, root, e.under(path, bt) + "[" + i + "]"
 	case *types.Pointer:
 		arr := core(u.Elem()).(*types.Array)
 		pre, root = e.operand(x.X)
@@ -99,7 +100,7 @@ func (e *Emitter) indexPlace(x *ast.IndexExpr) (pre []string, root, path string)
 		pre = append(pre, ipre...)
 		i := e.fresh("i")
 		pre = append(pre, fmt.Sprintf("let %s = go_index(%s, %d);", i, e.asInt(iv, x.Index), arr.Len()))
-		return pre, root, "[" + i + "]"
+		return pre, e.under(root, bt), e.under("", u.Elem()) + "[" + i + "]"
 	case *types.Slice:
 		var s string
 		pre, s = e.operand(x.X)

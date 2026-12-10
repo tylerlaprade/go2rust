@@ -12,6 +12,15 @@ import (
 // ---- Statements (translation_rules.md 3).
 
 func (e *Emitter) stmtList(list []ast.Stmt) string {
+	// A list that holds a goto's label runs as a loop over its parts
+	// (3.10).
+	for _, s := range list {
+		if t := e.facts.Targets[s]; t != nil && t.Label != "" {
+			if _, ok := s.(*ast.LabeledStmt); ok {
+				return e.gotoList(list, t.Label)
+			}
+		}
+	}
 	var b strings.Builder
 	for _, s := range list {
 		b.WriteString(e.stmt(s))
@@ -435,7 +444,23 @@ func (e *Emitter) returnStmt(s *ast.ReturnStmt) string {
 		return "return;\n"
 	}
 	if len(s.Results) == 1 && results.Len() > 1 {
-		return "return " + e.expr(s.Results[0]) + ";\n"
+		// return f(): each of f's results converted to the result type
+		// that receives it, as an assignment converts.
+		tup := e.typeOf(s.Results[0]).(*types.Tuple)
+		same := true
+		for i := 0; i < tup.Len(); i++ {
+			same = same && types.Identical(tup.At(i).Type(), results.At(i).Type())
+		}
+		if same {
+			return "return " + e.expr(s.Results[0]) + ";\n"
+		}
+		tmps := make([]string, tup.Len())
+		vals := make([]string, tup.Len())
+		for i := range tmps {
+			tmps[i] = e.fresh("r")
+			vals[i] = e.convertValue(tmps[i], tup.At(i).Type(), results.At(i).Type())
+		}
+		return fmt.Sprintf("{\nlet (%s) = %s;\nreturn (%s);\n}\n", strings.Join(tmps, ", "), e.expr(s.Results[0]), strings.Join(vals, ", "))
 	}
 	var vals []string
 	for i, r := range s.Results {
@@ -460,8 +485,9 @@ func (e *Emitter) resultValues(s *ast.ReturnStmt, results *types.Tuple, vars []s
 			tmps[i] = e.fresh("r")
 		}
 		fmt.Fprintf(&b, "let (%s) = %s;\n", strings.Join(tmps, ", "), e.expr(s.Results[0]))
+		tup := e.typeOf(s.Results[0]).(*types.Tuple)
 		for i := range tmps {
-			b.WriteString(e.storeResult(i, vars[i], tmps[i]))
+			b.WriteString(e.storeResult(i, vars[i], e.convertValue(tmps[i], tup.At(i).Type(), results.At(i).Type())))
 		}
 	default:
 		tmps := make([]string, len(s.Results))
@@ -518,7 +544,7 @@ func (e *Emitter) branch(s *ast.BranchStmt) string {
 	case token.FALLTHROUGH:
 		return e.fallName() + " = true;\n"
 	case token.GOTO:
-		return e.gotoJump(br.Target)
+		return e.gotoJump(br)
 	}
 	if rs, ok := br.Target.(*ast.RangeStmt); ok {
 		if _, isFunc := core(e.typeOf(rs.X)).(*types.Signature); isFunc {

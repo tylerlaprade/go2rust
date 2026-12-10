@@ -31,3 +31,12 @@ pub fn checkClonePidfd() -> Iface {
 /// Go masks SIGSYS around a pidfd probe; nothing here installs a handler.
 pub fn ignoreSIGSYS() {}
 pub fn restoreSIGSYS() {}
+
+/// os.Exit runs the runtime's exit hooks first. Only the runtime's own
+/// packages register them (internal/runtime/exithook, which a translated
+/// program cannot import), so there are none to run.
+pub fn runtime_beforeExit(_exit_code: i64) {}
+
+pub fn runtime_rand() -> u64 {
+    super::rand64()
+}

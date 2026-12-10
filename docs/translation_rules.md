@@ -15,7 +15,7 @@ A rule sees its own node and a fixed list of facts, each computed once, before a
 1. **The type checker's facts about the node**: its type, an implicit conversion to an interface, the field or method a selector picks, a constant's value (`go/types`).
 2. **Each variable's shape** (1.2): plain or shared, decided at its declaration.
 3. **The enclosing function's facts**: its signature and named results, and whether it uses `defer` or `goto`.
-4. **Branch targets**: which loop, `switch` or `select` a `break` or `continue` leaves, and which label a `goto` names.
+4. **Branch targets**: which loop, `switch` or `select` a `break` or `continue` leaves, which label a `goto` names, and the Rust labels they use. A statement list that holds a `goto`'s label is one more target: the loop that runs it (3.10) has a label, which the labeled statement carries.
 
 Nothing else. No rule asks whether it is inside a closure, a call, an assignment, a goroutine or a loop, or what its siblings are. The emitter's tests enforce this: they fail when the emitter gains state, when the facts gain a kind, or when a rule function takes a flag or a parent. Those failures are design failures. They are fixed by changing a shape or a rule in this file, not by updating the tests; a new kind of fact needs Tyler's agreement first.
 
@@ -163,8 +163,8 @@ The loop variables follow 1.2 and 3.5.
 
 ### 3.10 `break`, `continue`, labels, `goto`
 
-- `break` and `continue` → the same; a Go label `L:` on a loop → a Rust label `'L:`.
-- `goto`: a function that uses `goto` has its body split at its labels into blocks run by a `loop { match block { … } }`. Only such functions get this form.
+- `break` and `continue` → the same; a Go label `L:` on a loop → a Rust label `'L:` (`'loop_:` for a label that is a Rust keyword).
+- `goto`: a statement list (a block or a case's body) that holds a label some `goto` jumps to is split at those labels into parts, run by `let mut goto_1 = ""; 'goto_1: loop { match goto_1 { "" => { … goto_1 = "L"; } "L" => { … break 'goto_1; } } }`. `goto L` → `{ goto_1 = "L"; continue 'goto_1; }`, from anywhere inside the list. Go forbids jumping into a block or over a declaration, so this covers every `goto`. The variables the list declares are declared before the loop, so every part sees them. A `break` or `continue` of a loop around the list names the loop's label, since the `goto` loop sits between them.
 
 ### 3.11 `return`
 
@@ -199,8 +199,9 @@ The loop variables follow 1.2 and 3.5.
 ### 4.2 Composite literals
 
 - `T{f: v, …}` → `T { f: v, …, other: zero() }`, every field present.
-- `[]T{a, b}` → `Slice::from(vec![a, b])`, `[N]T{…}` → `[a, b, …]`, keyed elements placed at their indexes.
-- `map[K]V{k: v}` → `Map::from([(k, v)])`.
+- `[]T{a, b}` → `Slice::from(vec![a, b])`, `[N]T{…}` → `[a, b, …]`, keyed elements placed at their indexes. `[]T{}` → `Slice::<T>::make(0, 0)`.
+- `map[K]V{k: v}` → `Map::from([(k, v)])`; `map[K]V{}` → `Map::<K, V>::new()`.
+- `make([]T, n)`, `make(map[K]V)`, `make(chan T)` write their type: `Slice::<T>::make(n, n)`. Nothing around a literal or a `make` tells Rust its type.
 - `&T{…}` → `Ptr::new(T { … })`, a new variable.
 
 ### 4.3 Index, slice
@@ -260,6 +261,9 @@ The loop variables follow 1.2 and 3.5.
 - numeric to numeric → `x as R`, with Go's results for floats out of range;
 - integer to `string` → the rune's UTF-8 encoding; `string(bytes)`, `[]byte(s)`, `string(runes)`, `[]rune(s)` → copies;
 - between a named type and its underlying type, or two named types of one underlying type → unwrap and wrap the newtype: `T(x.0)`;
+- between two struct types with the same fields → field by field: `{ let s = x; T { a: s.a, b: s.b } }`;
+- between pointers whose base types have one underlying type → the same pointer: `p.cast::<T>()`. Structs are `#[repr(C)]` and newtypes `#[repr(transparent)]`, so the two base types have one layout. Slicing a named array type casts its pointer to the Rust array the same way;
+- `return f()`, `a, b = f()` and `g(f())` convert each of `f`'s results to the type that receives it, as single values do;
 - to an interface → `Iface::new(x)` (4.6);
 - `unsafe.Pointer` and `uintptr` → the runtime's pointer conversions.
 
@@ -300,3 +304,4 @@ These are not decided yet. Each is local, so deciding one does not change any ot
 - **Interface representation** (#605): whether `Iface<dyn I>` stores the descriptor next to the box or the trait exposes it.
 - **Pointer receivers' spelling:** `T::m(&p, a)` is always right. An extension trait per type would allow `p.m(a)`, which reads better.
 - **Rust-style names:** converting `fooBar` to `foo_bar` reads better, but needs a check that no two names in one scope collide.
+- **`int` versus `int64`** (and `uint`, `uint64`, `uintptr`): today they share one Rust type (`i64`, `u64`), which breaks 1.1's "every Go type has one Rust type". An `int64` in an interface prints as `int` with `%T`, and a type switch with `case int:` and `case int64:` takes the first for both. The fix that keeps 1.1 is `int` → `isize` and `uint` → `usize` (Go's `int` is the platform's word, as `isize` is), with `uintptr` a runtime newtype. It touches every rule that writes an `int`, and the runtime's lengths and indexes.

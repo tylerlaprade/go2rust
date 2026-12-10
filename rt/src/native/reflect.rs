@@ -1,26 +1,151 @@
-//! reflect, over the runtime's type descriptors.
+//! reflect, by hand: Go's reflection over the runtime's type descriptors,
+//! in the shapes the rule emitter gives Go's declarations. Value,
+//! StructField and MapIter are structs whose methods are associated
+//! functions (`Value::Kind(v)`), Type is an interface (a Rust trait on
+//! Iface), Kind and ChanDir are newtypes.
 //!
-//! A reflect.Type is a *rtype, which points at a descriptor; there is one
-//! *rtype per descriptor, so == on reflect.Type values works as in Go. A
-//! reflect.Value is a descriptor, the address of a value of that type in
-//! Go memory, and flags.
+//! A Value is a descriptor, the address of a value of that type, the
+//! object that keeps that address alive, and flags. A Type is an
+//! interface value whose dynamic type is *rtype: one word, the address
+//! of a descriptor.
+//!
+//! What is not here yet (reflect.New, Value.Addr, Value.Call, function
+//! signatures) panics loudly, or does not exist and fails to compile.
 
-use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock};
+#![allow(non_snake_case, non_upper_case_globals, non_camel_case_types)]
 
-use crate::iface::{GoHash, Iface, Kind, Type};
-use crate::mem::{Ptr, UPtr, Zero};
+use std::collections::HashSet;
+use std::sync::Arc;
+
+use crate::func::Func;
+use crate::go::{describe, describe_comparable, GoType, Parts};
+use crate::iface::{Field as DescField, GoHash, Iface, Kind as K, Method, Ops, Type as Desc, Val};
+use crate::mem::{Keep, Ptr, UPtr, Zero};
+use crate::num::{C128, C64};
 use crate::slice::Slice;
 use crate::string::GoString;
 
-// ---- Types.
+use super::internal_reflectlite::{assignable_to, implements};
 
-/// What a reflect.Type points to.
+fn panic_str(msg: String) -> ! {
+    crate::panic::go_panic(Iface::new(GoString::from_vec(msg.into_bytes())))
+}
+
+fn same_opt(a: Option<&'static Desc>, b: Option<&'static Desc>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => crate::iface::same(a, b),
+        (None, None) => true,
+        _ => false,
+    }
+}
+
+// ---- Kind.
+
+#[derive(Clone, Debug)]
+#[repr(transparent)]
+pub struct Kind(pub u64);
+crate::go_newtype!(Kind, u64, compare, order, number, integer);
+
+pub const Invalid: Kind = Kind(0);
+pub const Bool: Kind = Kind(1);
+pub const Int: Kind = Kind(2);
+pub const Int8: Kind = Kind(3);
+pub const Int16: Kind = Kind(4);
+pub const Int32: Kind = Kind(5);
+pub const Int64: Kind = Kind(6);
+pub const Uint: Kind = Kind(7);
+pub const Uint8: Kind = Kind(8);
+pub const Uint16: Kind = Kind(9);
+pub const Uint32: Kind = Kind(10);
+pub const Uint64: Kind = Kind(11);
+pub const Uintptr: Kind = Kind(12);
+pub const Float32: Kind = Kind(13);
+pub const Float64: Kind = Kind(14);
+pub const Complex64: Kind = Kind(15);
+pub const Complex128: Kind = Kind(16);
+pub const Array: Kind = Kind(17);
+pub const Chan_: Kind = Kind(18);
+pub const Func_: Kind = Kind(19);
+pub const Interface: Kind = Kind(20);
+pub const Map_: Kind = Kind(21);
+pub const Pointer: Kind = Kind(22);
+pub const Ptr_: Kind = Kind(22);
+pub const Slice_: Kind = Kind(23);
+pub const String_: Kind = Kind(24);
+pub const Struct: Kind = Kind(25);
+pub const UnsafePointer: Kind = Kind(26);
+
+const KIND_NAMES: [&str; 27] = [
+    "invalid", "bool", "int", "int8", "int16", "int32", "int64", "uint", "uint8", "uint16", "uint32", "uint64", "uintptr", "float32", "float64", "complex64", "complex128", "array",
+    "chan", "func", "interface", "map", "ptr", "slice", "string", "struct", "unsafe.Pointer",
+];
+
+impl Kind {
+    pub fn String_(self) -> GoString {
+        match KIND_NAMES.get(self.0 as usize) {
+            Some(n) => GoString::lit(n),
+            None => GoString::from_str(&format!("kind{}", self.0)),
+        }
+    }
+}
+
+fn kind_name(t: &'static Desc) -> &'static str {
+    KIND_NAMES[t.kind as usize]
+}
+
+fn kind_of(t: &'static Desc) -> Kind {
+    Kind(t.kind as u64)
+}
+
+impl GoType for Kind {
+    fn go_type() -> &'static Desc {
+        fn string(v: &Val) -> GoString {
+            v.downcast_ref::<Kind>().unwrap().clone().String_()
+        }
+        describe_comparable::<Self>("reflect.Kind", "reflect", K::Uint, 8, || vec![Method::new("String", string as fn(&Val) -> GoString)], Parts::None)
+    }
+}
+
+// ---- ChanDir.
+
+#[derive(Clone, Debug)]
+#[repr(transparent)]
+pub struct ChanDir(pub i64);
+crate::go_newtype!(ChanDir, i64, compare, order, number, integer);
+
+pub const RecvDir: ChanDir = ChanDir(1);
+pub const SendDir: ChanDir = ChanDir(2);
+pub const BothDir: ChanDir = ChanDir(3);
+
+impl ChanDir {
+    pub fn String_(self) -> GoString {
+        GoString::lit(match self.0 {
+            1 => "<-chan",
+            2 => "chan<-",
+            3 => "chan",
+            _ => return GoString::from_str(&format!("ChanDir{}", self.0)),
+        })
+    }
+}
+
+impl GoType for ChanDir {
+    fn go_type() -> &'static Desc {
+        fn string(v: &Val) -> GoString {
+            v.downcast_ref::<ChanDir>().unwrap().clone().String_()
+        }
+        describe_comparable::<Self>("reflect.ChanDir", "reflect", K::Int, 8, || vec![Method::new("String", string as fn(&Val) -> GoString)], Parts::None)
+    }
+}
+
+// ---- Type: an interface value whose dynamic type is *rtype.
+
+/// What a reflect.Type holds: one descriptor.
 #[derive(Clone)]
 #[repr(C)]
 pub struct rtype {
-    pub t: Option<&'static Type>,
+    pub t: Option<&'static Desc>,
 }
+
 impl Zero for rtype {
     fn zero() -> Self {
         rtype { t: None }
@@ -37,337 +162,1278 @@ impl GoHash for rtype {
     }
 }
 
-pub(crate) fn same_opt(a: Option<&'static Type>, b: Option<&'static Type>) -> bool {
-    match (a, b) {
-        (Some(a), Some(b)) => crate::iface::same(a, b),
-        (None, None) => true,
-        _ => false,
+/// The descriptor a Type value holds.
+pub fn type_of(t: &Iface) -> &'static Desc {
+    match t.val_opt().and_then(|v| v.downcast_ref::<rtype>()) {
+        Some(r) => r.t.expect("reflect: nil *rtype"),
+        None => crate::panic::nil_deref(),
     }
 }
 
-/// The one *rtype of a descriptor.
-pub(crate) fn rtype_ptr(t: &'static Type) -> Ptr<rtype> {
-    static ALL: Mutex<Option<HashMap<(&'static str, &'static str), Ptr<rtype>>>> = Mutex::new(None);
-    let mut g = ALL.lock().unwrap_or_else(|e| e.into_inner());
-    g.get_or_insert_with(Default::default).entry((t.name, t.pkg_path)).or_insert_with(|| Ptr::new(rtype { t: Some(t) })).clone()
-}
-
-/// The descriptor of a type the translator was told to emit; its absence
-/// is a translator bug.
-pub(crate) fn desc(name: &str) -> &'static Type {
-    match crate::types::find(name) {
-        Some(t) => t,
-        None => panic!("go2rust: the program has no descriptor for {name}"),
-    }
-}
-
-/// toType: a descriptor as a reflect.Type, nil for no type.
-pub(crate) fn to_type(t: Option<&'static Type>) -> Iface {
-    static D: OnceLock<&'static Type> = OnceLock::new();
+fn to_type(t: Option<&'static Desc>) -> Iface {
     match t {
-        None => Zero::zero(),
-        Some(t) => Iface::with_type(D.get_or_init(|| desc("*reflect.rtype")), rtype_ptr(t)),
+        None => Iface::zero(),
+        Some(t) => Iface::new(rtype { t: Some(t) }),
     }
 }
 
-/// The descriptor behind a reflect.Type value.
-pub(crate) fn type_of_type(t: &Iface) -> &'static Type {
-    if t.is_nil() {
-        crate::panic::nil_deref()
-    }
-    if let Some(p) = t.val().downcast_ref::<Ptr<rtype>>() {
-        if let Some(d) = p.load().t {
-            return d;
-        }
-    }
-    if let Some(r) = t.val().downcast_ref::<super::internal_reflectlite::rtype>() {
-        if let Some(d) = r.t {
-            return d;
-        }
-    }
-    panic!("go2rust: reflect.Type implemented outside reflect is not supported")
-}
-
-fn s(x: &'static str) -> GoString {
-    GoString::lit(x)
-}
-
-fn panic_str(msg: String) -> ! {
-    crate::panic::go_panic(Iface::with_type(&crate::types::STRING, GoString::from_vec(msg.into_bytes())))
-}
-
-// ---- Facts about types, shared with internal/reflectlite.
-
-pub(crate) fn name(t: &'static Type) -> GoString {
-    s(t.named)
-}
-
-pub(crate) fn pkg_path(t: &'static Type) -> GoString {
-    if t.named.is_empty() {
-        return GoString::lit_bytes(b"");
-    }
-    s(t.pkg_path)
-}
-
-pub(crate) fn elem(t: &'static Type) -> &'static Type {
+/// Go's alignment of a type, for Align and StructField.Offset.
+fn go_align(t: &'static Desc) -> usize {
     match t.kind {
-        Kind::Array | Kind::Chan | Kind::Map | Kind::Pointer | Kind::Slice => match t.elem {
-            Some(e) => e(),
-            None => panic!("go2rust: descriptor of {} has no element type", t.name),
-        },
-        _ => panic_str(format!("reflect: Elem of invalid type {}", t.name)),
-    }
-}
-
-pub(crate) fn key(t: &'static Type) -> &'static Type {
-    if t.kind != Kind::Map {
-        panic_str(format!("reflect: Key of non-map type {}", t.name));
-    }
-    (t.key.expect("map descriptor without key"))()
-}
-
-pub(crate) fn len(t: &'static Type) -> i64 {
-    if t.kind != Kind::Array {
-        panic_str(format!("reflect: Len of non-array type {}", t.name));
-    }
-    t.len as i64
-}
-
-pub(crate) fn num_field(t: &'static Type) -> i64 {
-    if t.kind != Kind::Struct {
-        panic_str(format!("reflect: NumField of non-struct type {}", t.name));
-    }
-    t.fields.len() as i64
-}
-
-fn func_check(t: &'static Type, op: &str) {
-    if t.kind != Kind::Func {
-        panic_str(format!("reflect: {op} of non-func type {}", t.name));
-    }
-}
-
-pub(crate) fn num_in(t: &'static Type) -> i64 {
-    func_check(t, "NumIn");
-    t.params.len() as i64
-}
-pub(crate) fn num_out(t: &'static Type) -> i64 {
-    func_check(t, "NumOut");
-    t.results.len() as i64
-}
-pub(crate) fn in_(t: &'static Type, i: i64) -> &'static Type {
-    func_check(t, "In");
-    t.params[i as usize]
-}
-pub(crate) fn out(t: &'static Type, i: i64) -> &'static Type {
-    func_check(t, "Out");
-    t.results[i as usize]
-}
-pub(crate) fn is_variadic(t: &'static Type) -> bool {
-    func_check(t, "IsVariadic");
-    t.variadic
-}
-pub(crate) fn chan_dir(t: &'static Type) -> i64 {
-    if t.kind != Kind::Chan {
-        panic_str(format!("reflect: ChanDir of non-chan type {}", t.name));
-    }
-    t.chan_dir as i64
-}
-
-/// The number of exported methods, or of methods of an interface.
-pub(crate) fn num_method(t: &'static Type) -> i64 {
-    if t.kind == Kind::Interface {
-        return t.imethods.len() as i64;
-    }
-    t.mnames.iter().filter(|m| !m.contains('.')).count() as i64
-}
-
-pub(crate) fn implements(t: &'static Type, u: &'static Type) -> bool {
-    if u.kind != Kind::Interface {
-        panic_str("reflect: non-interface type passed to Type.Implements".to_string());
-    }
-    if t.kind == Kind::Interface {
-        return u.imethods.iter().all(|m| t.imethods.contains(m));
-    }
-    t.implements(u.imethods)
-}
-
-/// Go's assignability, for the cases a descriptor can decide.
-pub(crate) fn assignable_to(t: &'static Type, u: &'static Type) -> bool {
-    if crate::iface::same(t, u) {
-        return true;
-    }
-    if u.kind == Kind::Interface {
-        return implements(t, u);
-    }
-    if t.kind != u.kind || (!t.named.is_empty() && !u.named.is_empty()) {
-        return false;
-    }
-    if t.named.is_empty() && u.named.is_empty() {
-        // Unnamed types are identical exactly when they print the same,
-        // short of two packages of one name.
-        return t.name == u.name;
-    }
-    panic!("go2rust: reflect assignability between {} and {} needs underlying types, which descriptors do not record yet", t.name, u.name)
-}
-
-/// The alignment Go gives a type on amd64.
-pub(crate) fn align(t: &'static Type) -> i64 {
-    match t.kind {
-        Kind::Bool | Kind::Int8 | Kind::Uint8 => 1,
-        Kind::Int16 | Kind::Uint16 => 2,
-        Kind::Int32 | Kind::Uint32 | Kind::Float32 => 4,
-        Kind::Complex64 => 4,
-        Kind::Array => t.elem.map(|e| align(e())).unwrap_or(1),
-        Kind::Struct => t.fields.iter().map(|f| align((f.typ)())).max().unwrap_or(1),
+        K::Bool | K::Int8 | K::Uint8 => 1,
+        K::Int16 | K::Uint16 => 2,
+        K::Int32 | K::Uint32 | K::Float32 | K::Complex64 => 4,
+        K::Array => go_align((t.elem.expect("array descriptor without element"))()),
+        K::Struct => t.fields.iter().map(|f| go_align((f.typ)())).max().unwrap_or(1),
         _ => 8,
     }
 }
 
-// ---- reflect's own entry points.
+/// Go's offsets of a struct's fields.
+fn go_offsets(t: &'static Desc) -> Vec<usize> {
+    let mut off = 0;
+    t.fields
+        .iter()
+        .map(|f| {
+            let ft = (f.typ)();
+            let a = go_align(ft);
+            off = (off + a - 1) / a * a;
+            let here = off;
+            off += ft.size;
+            here
+        })
+        .collect()
+}
+
+fn is_exported(name: &str) -> bool {
+    name.chars().next().is_some_and(|c| c.is_uppercase())
+}
+
+fn struct_field(t: &'static Desc, i: i64) -> StructField {
+    if t.kind != K::Struct {
+        panic_str(format!("reflect: Field of non-struct type {}", t.name));
+    }
+    let Some(f) = t.fields.get(i as usize) else { panic_str("reflect: Field index out of bounds".to_string()) };
+    StructField {
+        Name: GoString::lit(f.name),
+        PkgPath: if f.exported { GoString::new() } else { GoString::lit(t.pkg_path) },
+        Type: to_type(Some((f.typ)())),
+        Tag: StructTag(GoString::lit(f.tag)),
+        Offset: go_offsets(t)[i as usize] as u64,
+        Index: Slice::from_vec(vec![i]),
+        Anonymous: f.embedded,
+    }
+}
+
+/// The field named `name`, directly or promoted through embedded
+/// structs, with its index path.
+fn field_by_name(t: &'static Desc, name: &str) -> Option<Vec<usize>> {
+    if t.kind != K::Struct {
+        return None;
+    }
+    if let Some(i) = t.fields.iter().position(|f| f.name == name) {
+        return Some(vec![i]);
+    }
+    for (i, f) in t.fields.iter().enumerate() {
+        if f.embedded {
+            let ft = (f.typ)();
+            if let Some(mut path) = field_by_name(ft, name) {
+                path.insert(0, i);
+                return Some(path);
+            }
+        }
+    }
+    None
+}
+
+fn unsupported(what: &str) -> ! {
+    panic_str(format!("go2rust: reflect {what} is not supported yet"))
+}
+
+/// The operations of reflect.Type, called through the interface.
+pub trait Type {
+    fn Align(&self) -> i64;
+    fn FieldAlign(&self) -> i64;
+    fn NumMethod(&self) -> i64;
+    fn Name(&self) -> GoString;
+    fn PkgPath(&self) -> GoString;
+    fn Size(&self) -> u64;
+    fn String_(&self) -> GoString;
+    fn Kind(&self) -> Kind;
+    fn Implements(&self, u: Iface) -> bool;
+    fn AssignableTo(&self, u: Iface) -> bool;
+    fn ConvertibleTo(&self, u: Iface) -> bool;
+    fn Comparable(&self) -> bool;
+    fn Bits(&self) -> i64;
+    fn ChanDir(&self) -> ChanDir;
+    fn IsVariadic(&self) -> bool;
+    fn Elem(&self) -> Iface;
+    fn Field(&self, i: i64) -> StructField;
+    fn FieldByName(&self, name: GoString) -> (StructField, bool);
+    fn In(&self, i: i64) -> Iface;
+    fn Key(&self) -> Iface;
+    fn Len(&self) -> i64;
+    fn NumField(&self) -> i64;
+    fn NumIn(&self) -> i64;
+    fn NumOut(&self) -> i64;
+    fn Out(&self, i: i64) -> Iface;
+}
+
+impl Type for Iface {
+    fn Align(&self) -> i64 {
+        go_align(type_of(self)) as i64
+    }
+    fn FieldAlign(&self) -> i64 {
+        go_align(type_of(self)) as i64
+    }
+    fn NumMethod(&self) -> i64 {
+        let t = type_of(self);
+        if t.kind == K::Interface {
+            return t.imethods.len() as i64;
+        }
+        t.mnames.iter().filter(|m| is_exported(m)).count() as i64
+    }
+    fn Name(&self) -> GoString {
+        GoString::lit(type_of(self).named)
+    }
+    fn PkgPath(&self) -> GoString {
+        let t = type_of(self);
+        if t.named.is_empty() {
+            return GoString::new();
+        }
+        GoString::lit(t.pkg_path)
+    }
+    fn Size(&self) -> u64 {
+        type_of(self).size as u64
+    }
+    fn String_(&self) -> GoString {
+        GoString::lit(type_of(self).name)
+    }
+    fn Kind(&self) -> Kind {
+        kind_of(type_of(self))
+    }
+    fn Implements(&self, u: Iface) -> bool {
+        if u.is_nil() {
+            panic_str("reflect: nil type passed to Type.Implements".to_string());
+        }
+        implements(type_of(self), type_of(&u))
+    }
+    fn AssignableTo(&self, u: Iface) -> bool {
+        if u.is_nil() {
+            panic_str("reflect: nil type passed to Type.AssignableTo".to_string());
+        }
+        assignable_to(type_of(self), type_of(&u))
+    }
+    fn ConvertibleTo(&self, _u: Iface) -> bool {
+        unsupported("Type.ConvertibleTo")
+    }
+    fn Comparable(&self) -> bool {
+        type_of(self).eq.is_some()
+    }
+    fn Bits(&self) -> i64 {
+        let t = type_of(self);
+        match t.kind {
+            K::Int | K::Int8 | K::Int16 | K::Int32 | K::Int64 | K::Uint | K::Uint8 | K::Uint16 | K::Uint32 | K::Uint64 | K::Uintptr | K::Float32 | K::Float64 | K::Complex64 | K::Complex128 => (t.size * 8) as i64,
+            _ => panic_str(format!("reflect: Bits of non-arithmetic Type {}", t.name)),
+        }
+    }
+    fn ChanDir(&self) -> ChanDir {
+        let t = type_of(self);
+        if t.kind != K::Chan {
+            panic_str(format!("reflect: ChanDir of non-chan type {}", t.name));
+        }
+        ChanDir(t.chan_dir as i64)
+    }
+    fn IsVariadic(&self) -> bool {
+        unsupported("function signatures (Type.IsVariadic)")
+    }
+    fn Elem(&self) -> Iface {
+        let t = type_of(self);
+        match t.kind {
+            K::Array | K::Chan | K::Map | K::Pointer | K::Slice => to_type(Some((t.elem.expect("descriptor without element"))())),
+            _ => panic_str(format!("reflect: Elem of invalid type {}", t.name)),
+        }
+    }
+    fn Field(&self, i: i64) -> StructField {
+        struct_field(type_of(self), i)
+    }
+    fn FieldByName(&self, name: GoString) -> (StructField, bool) {
+        let t = type_of(self);
+        match field_by_name(t, &name.to_rust_lossy()) {
+            None => (StructField::zero(), false),
+            Some(path) => {
+                let mut ft = t;
+                let mut f = StructField::zero();
+                for (n, i) in path.iter().enumerate() {
+                    f = struct_field(ft, *i as i64);
+                    if n + 1 < path.len() {
+                        ft = (ft.fields[*i].typ)();
+                    }
+                }
+                f.Index = Slice::from_vec(path.iter().map(|i| *i as i64).collect());
+                (f, true)
+            }
+        }
+    }
+    fn In(&self, _i: i64) -> Iface {
+        unsupported("function signatures (Type.In)")
+    }
+    fn Key(&self) -> Iface {
+        let t = type_of(self);
+        match t.key {
+            Some(k) if t.kind == K::Map => to_type(Some(k())),
+            _ => panic_str(format!("reflect: Key of non-map type {}", t.name)),
+        }
+    }
+    fn Len(&self) -> i64 {
+        let t = type_of(self);
+        if t.kind != K::Array {
+            panic_str(format!("reflect: Len of non-array type {}", t.name));
+        }
+        t.len as i64
+    }
+    fn NumField(&self) -> i64 {
+        let t = type_of(self);
+        if t.kind != K::Struct {
+            panic_str(format!("reflect: NumField of non-struct type {}", t.name));
+        }
+        t.fields.len() as i64
+    }
+    fn NumIn(&self) -> i64 {
+        unsupported("function signatures (Type.NumIn)")
+    }
+    fn NumOut(&self) -> i64 {
+        unsupported("function signatures (Type.NumOut)")
+    }
+    fn Out(&self, _i: i64) -> Iface {
+        unsupported("function signatures (Type.Out)")
+    }
+}
+
+// *rtype as an interface value: its descriptor, with the methods of
+// reflect.Type for other interfaces (fmt.Stringer) to call.
+macro_rules! rtype_methods {
+    ($($go:literal => $m:ident: fn(&Val $(, $a:ty)*) -> $r:ty),*) => {
+        vec![$(Method::new($go, {
+            fn w(r: &Val $(, a: $a)*) -> $r {
+                let i = Iface::new(r.downcast_ref::<rtype>().unwrap().clone());
+                Type::$m(&i $(, a as $a)*)
+            }
+            w as fn(&Val $(, $a)*) -> $r
+        })),*]
+    };
+}
+
+impl GoType for rtype {
+    fn go_type() -> &'static Desc {
+        fn unexported(_r: &Val) {
+            unsupported("reflect.Type's unexported methods")
+        }
+        describe_comparable::<Self>(
+            "*reflect.rtype",
+            "reflect",
+            K::Pointer,
+            8,
+            || {
+                let mut ms = rtype_methods!(
+                    "Align" => Align: fn(&Val) -> i64,
+                    "AssignableTo" => AssignableTo: fn(&Val, Iface) -> bool,
+                    "Bits" => Bits: fn(&Val) -> i64,
+                    "ChanDir" => ChanDir: fn(&Val) -> ChanDir,
+                    "Comparable" => Comparable: fn(&Val) -> bool,
+                    "ConvertibleTo" => ConvertibleTo: fn(&Val, Iface) -> bool,
+                    "Elem" => Elem: fn(&Val) -> Iface,
+                    "Field" => Field: fn(&Val, i64) -> StructField,
+                    "FieldAlign" => FieldAlign: fn(&Val) -> i64,
+                    "FieldByName" => FieldByName: fn(&Val, GoString) -> (StructField, bool),
+                    "Implements" => Implements: fn(&Val, Iface) -> bool,
+                    "In" => In: fn(&Val, i64) -> Iface,
+                    "IsVariadic" => IsVariadic: fn(&Val) -> bool,
+                    "Key" => Key: fn(&Val) -> Iface,
+                    "Kind" => Kind: fn(&Val) -> Kind,
+                    "Len" => Len: fn(&Val) -> i64,
+                    "Name" => Name: fn(&Val) -> GoString,
+                    "NumField" => NumField: fn(&Val) -> i64,
+                    "NumIn" => NumIn: fn(&Val) -> i64,
+                    "NumMethod" => NumMethod: fn(&Val) -> i64,
+                    "NumOut" => NumOut: fn(&Val) -> i64,
+                    "Out" => Out: fn(&Val, i64) -> Iface,
+                    "PkgPath" => PkgPath: fn(&Val) -> GoString,
+                    "Size" => Size: fn(&Val) -> u64,
+                    "String" => String_: fn(&Val) -> GoString
+                );
+                ms.push(Method::new("reflect.common", unexported as fn(&Val)));
+                ms.push(Method::new("reflect.uncommon", unexported as fn(&Val)));
+                ms
+            },
+            Parts::None,
+        )
+    }
+}
 
 pub fn TypeOf(i: Iface) -> Iface {
     to_type(i.t)
+}
+
+pub fn TypeFor<T: GoType>() -> Iface {
+    to_type(Some(T::go_type()))
+}
+
+pub fn PointerTo(_t: Iface) -> Iface {
+    unsupported("PointerTo")
 }
 
 pub fn PtrTo(t: Iface) -> Iface {
     PointerTo(t)
 }
 
-/// The pointer type of a type the program uses; a pointer type the
-/// program never mentions has no descriptor yet.
-pub fn PointerTo(t: Iface) -> Iface {
-    let d = type_of_type(&t);
-    let n = format!("*{}", d.name);
-    match crate::types::find(&n) {
-        Some(p) => to_type(Some(p)),
-        None => panic!("go2rust: reflect.PointerTo({}) needs a descriptor the program does not have", d.name),
-    }
-}
-
-macro_rules! rtype_methods {
-    ($(pub fn $name:ident($($a:ident: $t:ty),*) -> $r:ty = $body:expr;)*) => {
-        $(pub fn $name(p: Ptr<rtype>, $($a: $t),*) -> $r {
-            #[allow(unused_variables)]
-            let t: &'static Type = p.load().t.expect("reflect: method on nil type");
-            $body(t)
-        })*
-    };
-}
-
-rtype_methods! {
-    pub fn Prtype_String() -> GoString = |t: &'static Type| s(t.name);
-    pub fn Prtype_Name() -> GoString = name;
-    pub fn Prtype_PkgPath() -> GoString = pkg_path;
-    pub fn Prtype_Kind() -> u64 = |t: &'static Type| t.kind as u64;
-    pub fn Prtype_Size() -> u64 = |t: &'static Type| t.size as u64;
-    pub fn Prtype_Align() -> i64 = align;
-    pub fn Prtype_FieldAlign() -> i64 = align;
-    pub fn Prtype_Bits() -> i64 = |t: &'static Type| match t.kind {
-        Kind::Int | Kind::Int8 | Kind::Int16 | Kind::Int32 | Kind::Int64 | Kind::Uint | Kind::Uint8 | Kind::Uint16 | Kind::Uint32
-        | Kind::Uint64 | Kind::Uintptr | Kind::Float32 | Kind::Float64 | Kind::Complex64 | Kind::Complex128 => (t.size * 8) as i64,
-        _ => panic_str(format!("reflect: Bits of non-arithmetic Type {}", t.name)),
-    };
-    pub fn Prtype_Elem() -> Iface = |t| to_type(Some(elem(t)));
-    pub fn Prtype_Key() -> Iface = |t| to_type(Some(key(t)));
-    pub fn Prtype_Len() -> i64 = len;
-    pub fn Prtype_NumField() -> i64 = num_field;
-    pub fn Prtype_NumIn() -> i64 = num_in;
-    pub fn Prtype_NumOut() -> i64 = num_out;
-    pub fn Prtype_In(i: i64) -> Iface = |t| to_type(Some(in_(t, i)));
-    pub fn Prtype_Out(i: i64) -> Iface = |t| to_type(Some(out(t, i)));
-    pub fn Prtype_IsVariadic() -> bool = is_variadic;
-    pub fn Prtype_ChanDir() -> i64 = chan_dir;
-    pub fn Prtype_NumMethod() -> i64 = num_method;
-    pub fn Prtype_Comparable() -> bool = |t: &'static Type| t.eq.is_some();
-    pub fn Prtype_Implements(u: Iface) -> bool = |t| implements(t, type_of_type(&u));
-    pub fn Prtype_AssignableTo(u: Iface) -> bool = |t| assignable_to(t, type_of_type(&u));
-}
-
-// ---- reflect's struct types.
-
-/// reflect.Value: a value of type `t` at address `p`.
-#[derive(Clone)]
-#[repr(C)]
-pub struct Value {
-    pub t: Option<&'static Type>,
-    pub p: UPtr,
-    pub flag: u64,
-}
-impl Zero for Value {
-    fn zero() -> Self {
-        Value { t: None, p: Zero::zero(), flag: 0 }
-    }
-}
-impl PartialEq for Value {
-    fn eq(&self, o: &Self) -> bool {
-        same_opt(self.t, o.t) && self.p == o.p && self.flag == o.flag
-    }
-}
-impl GoHash for Value {
-    fn go_hash(&self, h: &mut dyn std::hash::Hasher) {
-        h.write_usize(self.p.p as usize)
-    }
-}
+// ---- StructField and StructTag.
 
 #[derive(Clone)]
-#[repr(C)]
-pub struct MapIter {
-    pub m: Value,
-    pub keys: Vec<std::sync::Arc<crate::iface::Val>>,
-    pub i: i64,
-}
-impl Zero for MapIter {
-    fn zero() -> Self {
-        MapIter { m: Zero::zero(), keys: Vec::new(), i: -1 }
-    }
-}
-
-#[derive(Clone)]
-#[repr(C)]
 pub struct StructField {
     pub Name: GoString,
     pub PkgPath: GoString,
     pub Type: Iface,
-    pub Tag: GoString,
+    pub Tag: StructTag,
     pub Offset: u64,
     pub Index: Slice<i64>,
     pub Anonymous: bool,
 }
+
 impl Zero for StructField {
     fn zero() -> Self {
-        StructField { Name: Zero::zero(), PkgPath: Zero::zero(), Type: Zero::zero(), Tag: Zero::zero(), Offset: 0, Index: Zero::zero(), Anonymous: false }
+        StructField { Name: GoString::new(), PkgPath: GoString::new(), Type: Iface::zero(), Tag: StructTag::zero(), Offset: 0, Index: Slice::zero(), Anonymous: false }
     }
 }
 
-#[derive(Clone, PartialEq)]
-#[repr(C)]
-pub struct Method {
-    pub Name: GoString,
-    pub PkgPath: GoString,
-    pub Type: Iface,
-    pub Func: Value,
-    pub Index: i64,
-}
-impl Zero for Method {
-    fn zero() -> Self {
-        Method { Name: Zero::zero(), PkgPath: Zero::zero(), Type: Zero::zero(), Func: Zero::zero(), Index: 0 }
+impl StructField {
+    pub fn IsExported(self) -> bool {
+        self.PkgPath.len() == 0
     }
 }
 
-#[derive(Clone, PartialEq)]
-#[repr(C)]
-pub struct ValueError {
-    pub Method: GoString,
-    pub Kind: u64,
-}
-impl Zero for ValueError {
-    fn zero() -> Self {
-        ValueError { Method: Zero::zero(), Kind: 0 }
+impl GoType for StructField {
+    fn go_type() -> &'static Desc {
+        describe::<Self>(
+            "reflect.StructField",
+            "reflect",
+            K::Struct,
+            104,
+            || vec![],
+            Parts::Struct(|| {
+                vec![
+                    DescField::new::<GoString>("Name", std::mem::offset_of!(StructField, Name), true, false, ""),
+                    DescField::new::<GoString>("PkgPath", std::mem::offset_of!(StructField, PkgPath), true, false, ""),
+                    DescField::new::<Iface>("Type", std::mem::offset_of!(StructField, Type), true, false, ""),
+                    DescField::new::<StructTag>("Tag", std::mem::offset_of!(StructField, Tag), true, false, ""),
+                    DescField::new::<u64>("Offset", std::mem::offset_of!(StructField, Offset), true, false, ""),
+                    DescField::new::<Slice<i64>>("Index", std::mem::offset_of!(StructField, Index), true, false, ""),
+                    DescField::new::<bool>("Anonymous", std::mem::offset_of!(StructField, Anonymous), true, false, ""),
+                ]
+            }),
+        )
     }
 }
-impl GoHash for ValueError {
+
+#[derive(Clone)]
+#[repr(transparent)]
+pub struct StructTag(pub GoString);
+crate::go_newtype!(StructTag, GoString, compare, order);
+
+impl StructTag {
+    pub fn Get(self, key: GoString) -> GoString {
+        self.Lookup(key).0
+    }
+
+    /// The value of `key` in a conventional tag: `key:"value" key2:"v2"`.
+    pub fn Lookup(self, key: GoString) -> (GoString, bool) {
+        let mut tag = self.0.as_bytes();
+        let key = key.as_bytes();
+        while !tag.is_empty() {
+            let mut i = 0;
+            while i < tag.len() && tag[i] == b' ' {
+                i += 1;
+            }
+            tag = &tag[i..];
+            if tag.is_empty() {
+                break;
+            }
+            i = 0;
+            while i < tag.len() && tag[i] > b' ' && tag[i] != b':' && tag[i] != b'"' && tag[i] != 0x7f {
+                i += 1;
+            }
+            if i == 0 || i + 1 >= tag.len() || tag[i] != b':' || tag[i + 1] != b'"' {
+                break;
+            }
+            let name = &tag[..i];
+            tag = &tag[i + 1..];
+            i = 1;
+            while i < tag.len() && tag[i] != b'"' {
+                if tag[i] == b'\\' {
+                    i += 1;
+                }
+                i += 1;
+            }
+            if i >= tag.len() {
+                break;
+            }
+            let qvalue = &tag[..i + 1];
+            tag = &tag[i + 1..];
+            if name == key {
+                return match unquote(qvalue) {
+                    Some(v) => (GoString::from_vec(v), true),
+                    None => break,
+                };
+            }
+        }
+        (GoString::new(), false)
+    }
+}
+
+/// strconv.Unquote of a double-quoted tag value.
+fn unquote(q: &[u8]) -> Option<Vec<u8>> {
+    let s = &q[1..q.len() - 1];
+    let mut out = Vec::with_capacity(s.len());
+    let mut i = 0;
+    while i < s.len() {
+        if s[i] != b'\\' {
+            out.push(s[i]);
+            i += 1;
+            continue;
+        }
+        i += 1;
+        let c = *s.get(i)?;
+        i += 1;
+        match c {
+            b'a' => out.push(7),
+            b'b' => out.push(8),
+            b'f' => out.push(12),
+            b'n' => out.push(b'\n'),
+            b'r' => out.push(b'\r'),
+            b't' => out.push(b'\t'),
+            b'v' => out.push(11),
+            b'\\' | b'"' | b'\'' => out.push(c),
+            b'x' => {
+                let h = std::str::from_utf8(s.get(i..i + 2)?).ok()?;
+                out.push(u8::from_str_radix(h, 16).ok()?);
+                i += 2;
+            }
+            b'u' | b'U' => {
+                let n = if c == b'u' { 4 } else { 8 };
+                let h = std::str::from_utf8(s.get(i..i + n)?).ok()?;
+                let r = char::from_u32(u32::from_str_radix(h, 16).ok()?)?;
+                out.extend_from_slice(r.encode_utf8(&mut [0; 4]).as_bytes());
+                i += n;
+            }
+            b'0'..=b'7' => {
+                let h = std::str::from_utf8(s.get(i - 1..i + 2)?).ok()?;
+                out.push(u8::from_str_radix(h, 8).ok()?);
+                i += 2;
+            }
+            _ => return None,
+        }
+    }
+    Some(out)
+}
+
+impl GoType for StructTag {
+    fn go_type() -> &'static Desc {
+        fn get(v: &Val, key: GoString) -> GoString {
+            v.downcast_ref::<StructTag>().unwrap().clone().Get(key)
+        }
+        fn lookup(v: &Val, key: GoString) -> (GoString, bool) {
+            v.downcast_ref::<StructTag>().unwrap().clone().Lookup(key)
+        }
+        describe_comparable::<Self>(
+            "reflect.StructTag",
+            "reflect",
+            K::String,
+            16,
+            || vec![Method::new("Get", get as fn(&Val, GoString) -> GoString), Method::new("Lookup", lookup as fn(&Val, GoString) -> (GoString, bool))],
+            Parts::None,
+        )
+    }
+}
+
+// ---- Value.
+
+/// The value is addressable: it is reached through a pointer, a slice
+/// or an addressable array or struct.
+const ADDR: u8 = 1;
+/// The value was reached through an unexported struct field.
+const RO: u8 = 2;
+
+#[derive(Clone)]
+pub struct Value {
+    pub typ_: Option<&'static Desc>,
+    /// The value's address, and the object that keeps it alive.
+    pub ptr: *mut u8,
+    pub keep: Option<Keep>,
+    pub flag: u8,
+}
+
+unsafe impl Send for Value {}
+unsafe impl Sync for Value {}
+
+impl Zero for Value {
+    fn zero() -> Self {
+        Value { typ_: None, ptr: std::ptr::null_mut(), keep: None, flag: 0 }
+    }
+}
+impl PartialEq for Value {
+    fn eq(&self, o: &Self) -> bool {
+        same_opt(self.typ_, o.typ_) && self.ptr == o.ptr && self.flag == o.flag
+    }
+}
+impl GoHash for Value {
     fn go_hash(&self, h: &mut dyn std::hash::Hasher) {
-        GoHash::go_hash(&self.Method, h);
-        GoHash::go_hash(&self.Kind, h);
+        h.write_usize(self.ptr as usize)
+    }
+}
+
+impl GoType for Value {
+    fn go_type() -> &'static Desc {
+        fn string(v: &Val) -> GoString {
+            v.downcast_ref::<Value>().unwrap().clone().String_()
+        }
+        describe_comparable::<Self>("reflect.Value", "reflect", K::Struct, 24, || vec![Method::new("String", string as fn(&Val) -> GoString)], Parts::None)
+    }
+}
+
+/// A slice's words, whatever its element type.
+#[repr(C)]
+struct RawSlice {
+    p: *mut u8,
+    len: usize,
+    cap: usize,
+    keep: Option<Keep>,
+}
+
+/// A value boxed for an interface, as a Value.
+fn boxed(t: &'static Desc, v: Arc<Val>, flag: u8) -> Value {
+    let ptr = Arc::as_ptr(&v) as *const u8 as *mut u8;
+    Value { typ_: Some(t), ptr, keep: Some(v), flag }
+}
+
+/// The value an interface holds, readable but not settable.
+pub fn ValueOf(i: Iface) -> Value {
+    match (i.t, i.v) {
+        (Some(t), Some(v)) => boxed(t, v, 0),
+        _ => Value::zero(),
+    }
+}
+
+/// The value v points to, or v itself when it is not a pointer.
+pub fn Indirect(v: Value) -> Value {
+    if v.typ_.map(|t| t.kind) != Some(K::Pointer) {
+        return v;
+    }
+    v.Elem()
+}
+
+/// The zero value of a type, not addressable.
+pub fn Zero(typ: Iface) -> Value {
+    if typ.is_nil() {
+        panic_str("reflect: Zero(nil)".to_string());
+    }
+    let t = type_of(&typ);
+    boxed(t, (t.zero)(), 0)
+}
+
+pub fn New(_typ: Iface) -> Value {
+    unsupported("New")
+}
+
+pub fn MakeSlice(typ: Iface, len: i64, cap: i64) -> Value {
+    let t = type_of(&typ);
+    match t.ops {
+        Ops::Slice { make } if t.kind == K::Slice => {
+            if len < 0 {
+                panic_str("reflect.MakeSlice: negative len".to_string());
+            }
+            if cap < 0 {
+                panic_str("reflect.MakeSlice: negative cap".to_string());
+            }
+            if len > cap {
+                panic_str("reflect.MakeSlice: len > cap".to_string());
+            }
+            boxed(t, make(len, cap), 0)
+        }
+        _ => panic_str("reflect.MakeSlice of non-slice type".to_string()),
+    }
+}
+
+/// Copies elements from src into dst, a slice or an addressable array,
+/// as the built-in copy does.
+pub fn Copy(dst: Value, src: Value) -> i64 {
+    let dt = dst.must("reflect.Copy");
+    let st = src.must("reflect.Copy");
+    let (dp, dn) = match dt.kind {
+        K::Slice => unsafe {
+            let s = &*(dst.ptr as *const RawSlice);
+            (s.p, s.len)
+        },
+        K::Array if dst.flag & ADDR != 0 => (dst.ptr, dt.len),
+        _ => panic_str("reflect.Copy: destination is not a slice or an addressable array".to_string()),
+    };
+    if dst.flag & RO != 0 {
+        panic_str("reflect.Copy: destination obtained using unexported field".to_string());
+    }
+    let (sp, sn) = match st.kind {
+        K::Slice => unsafe {
+            let s = &*(src.ptr as *const RawSlice);
+            (s.p, s.len)
+        },
+        K::Array => (src.ptr, st.len),
+        K::String => unsafe {
+            let s = &*(src.ptr as *const GoString);
+            (s.as_bytes().as_ptr() as *mut u8, s.len() as usize)
+        },
+        _ => panic_str("reflect.Copy: source is not a slice, array or string".to_string()),
+    };
+    let de = (dt.elem.unwrap())();
+    let n = dn.min(sn);
+    // Through a temporary: the two may overlap.
+    let vals: Vec<Arc<Val>> = (0..n).map(|i| unsafe { (de.boxv)(sp.add(i * de.rsize)) }).collect();
+    for (i, v) in vals.iter().enumerate() {
+        unsafe { (de.copy)(dp.add(i * de.rsize), Arc::as_ptr(v) as *const u8) }
+    }
+    n as i64
+}
+
+/// A function that swaps the elements i and j of a slice.
+pub fn Swapper(slice: Iface) -> Func<dyn Fn(i64, i64) + Send + Sync> {
+    let v = ValueOf(slice);
+    let t = match v.typ_ {
+        Some(t) if t.kind == K::Slice => t,
+        _ => panic_str("reflect: call of Swapper on non-slice value".to_string()),
+    };
+    let size = (t.elem.unwrap())().rsize;
+    let s = unsafe { &*(v.ptr as *const RawSlice) };
+    let (p, len, keep) = (s.p as usize, s.len, s.keep.clone());
+    Func::from(move |i: i64, j: i64| {
+        let _ = &keep;
+        if i < 0 || j < 0 || i as usize >= len || j as usize >= len {
+            panic_str("reflect: slice index out of range".to_string());
+        }
+        if i != j {
+            unsafe { std::ptr::swap_nonoverlapping((p as *mut u8).add(i as usize * size), (p as *mut u8).add(j as usize * size), size) }
+        }
+    })
+}
+
+impl Value {
+    fn must(&self, method: &str) -> &'static Desc {
+        match self.typ_ {
+            Some(t) => t,
+            None => panic_str(format!("reflect: call of {method} on zero Value")),
+        }
+    }
+
+    fn bad(t: &'static Desc, method: &str) -> ! {
+        panic_str(format!("reflect: call of reflect.Value.{method} on {} Value", kind_name(t)))
+    }
+
+    fn must_set(&self, method: &str) -> &'static Desc {
+        let t = self.must(&format!("reflect.Value.{method}"));
+        if self.flag & RO != 0 {
+            panic_str(format!("reflect: reflect.Value.{method} using value obtained using unexported field"));
+        }
+        if self.flag & ADDR == 0 {
+            panic_str(format!("reflect: reflect.Value.{method} using unaddressable value"));
+        }
+        t
+    }
+
+    fn at(&self, t: &'static Desc, p: *mut u8, flag: u8) -> Value {
+        Value { typ_: Some(t), ptr: p, keep: self.keep.clone(), flag }
+    }
+
+    pub fn IsValid(self) -> bool {
+        self.typ_.is_some()
+    }
+
+    pub fn Kind(self) -> Kind {
+        self.typ_.map(kind_of).unwrap_or(Invalid)
+    }
+
+    pub fn Type(self) -> Iface {
+        to_type(Some(self.must("reflect.Value.Type")))
+    }
+
+    pub fn CanAddr(self) -> bool {
+        self.flag & ADDR != 0
+    }
+
+    pub fn CanSet(self) -> bool {
+        self.flag & (ADDR | RO) == ADDR
+    }
+
+    pub fn CanInterface(self) -> bool {
+        self.must("reflect.Value.CanInterface");
+        self.flag & RO == 0
+    }
+
+    pub fn Bool(self) -> bool {
+        let t = self.must("reflect.Value.Bool");
+        match t.kind {
+            K::Bool => unsafe { *(self.ptr as *const bool) },
+            _ => Self::bad(t, "Bool"),
+        }
+    }
+
+    pub fn Int(self) -> i64 {
+        let t = self.must("reflect.Value.Int");
+        unsafe {
+            match t.kind {
+                K::Int | K::Int64 => *(self.ptr as *const i64),
+                K::Int8 => *(self.ptr as *const i8) as i64,
+                K::Int16 => *(self.ptr as *const i16) as i64,
+                K::Int32 => *(self.ptr as *const i32) as i64,
+                _ => Self::bad(t, "Int"),
+            }
+        }
+    }
+
+    pub fn Uint(self) -> u64 {
+        let t = self.must("reflect.Value.Uint");
+        unsafe {
+            match t.kind {
+                K::Uint | K::Uint64 | K::Uintptr => *(self.ptr as *const u64),
+                K::Uint8 => *(self.ptr as *const u8) as u64,
+                K::Uint16 => *(self.ptr as *const u16) as u64,
+                K::Uint32 => *(self.ptr as *const u32) as u64,
+                _ => Self::bad(t, "Uint"),
+            }
+        }
+    }
+
+    pub fn Float(self) -> f64 {
+        let t = self.must("reflect.Value.Float");
+        unsafe {
+            match t.kind {
+                K::Float32 => *(self.ptr as *const f32) as f64,
+                K::Float64 => *(self.ptr as *const f64),
+                _ => Self::bad(t, "Float"),
+            }
+        }
+    }
+
+    pub fn Complex(self) -> C128 {
+        let t = self.must("reflect.Value.Complex");
+        unsafe {
+            match t.kind {
+                K::Complex64 => {
+                    let c = &*(self.ptr as *const C64);
+                    C128 { re: c.re as f64, im: c.im as f64 }
+                }
+                K::Complex128 => {
+                    let c = &*(self.ptr as *const C128);
+                    C128 { re: c.re, im: c.im }
+                }
+                _ => Self::bad(t, "Complex"),
+            }
+        }
+    }
+
+    /// A string's value; for other kinds, "<T Value>", as Go gives.
+    pub fn String_(self) -> GoString {
+        match self.typ_ {
+            None => GoString::lit("<invalid Value>"),
+            Some(t) if t.kind == K::String => unsafe { (*(self.ptr as *const GoString)).clone() },
+            Some(t) => GoString::from_str(&format!("<{} Value>", t.name)),
+        }
+    }
+
+    pub fn Len(self) -> i64 {
+        let t = self.must("reflect.Value.Len");
+        unsafe {
+            match (t.kind, t.ops) {
+                (K::Slice, _) => (*(self.ptr as *const RawSlice)).len as i64,
+                (K::Array, _) => t.len as i64,
+                (K::String, _) => (*(self.ptr as *const GoString)).len(),
+                (K::Map, Ops::Map { len, .. }) => len(self.ptr),
+                (K::Chan, Ops::Chan { len, .. }) => len(self.ptr),
+                (K::Pointer, _) if (t.elem.unwrap())().kind == K::Array => (t.elem.unwrap())().len as i64,
+                _ => Self::bad(t, "Len"),
+            }
+        }
+    }
+
+    pub fn Cap(self) -> i64 {
+        let t = self.must("reflect.Value.Cap");
+        unsafe {
+            match (t.kind, t.ops) {
+                (K::Slice, _) => (*(self.ptr as *const RawSlice)).cap as i64,
+                (K::Array, _) => t.len as i64,
+                (K::Chan, Ops::Chan { cap, .. }) => cap(self.ptr),
+                (K::Pointer, _) if (t.elem.unwrap())().kind == K::Array => (t.elem.unwrap())().len as i64,
+                _ => Self::bad(t, "Cap"),
+            }
+        }
+    }
+
+    pub fn Index(self, i: i64) -> Value {
+        let t = self.must("reflect.Value.Index");
+        match t.kind {
+            K::Slice => {
+                let s = unsafe { &*(self.ptr as *const RawSlice) };
+                if i < 0 || i as usize >= s.len {
+                    panic_str("reflect: slice index out of range".to_string());
+                }
+                let e = (t.elem.unwrap())();
+                Value { typ_: Some(e), ptr: unsafe { s.p.add(i as usize * e.rsize) }, keep: s.keep.clone(), flag: ADDR | (self.flag & RO) }
+            }
+            K::Array => {
+                if i < 0 || i as usize >= t.len {
+                    panic_str("reflect: array index out of range".to_string());
+                }
+                let e = (t.elem.unwrap())();
+                self.at(e, unsafe { self.ptr.add(i as usize * e.rsize) }, self.flag)
+            }
+            K::String => {
+                let s = unsafe { &*(self.ptr as *const GoString) };
+                if i < 0 || i >= s.len() {
+                    panic_str("reflect: string index out of range".to_string());
+                }
+                boxed(&crate::types::UINT8, Arc::new(s.as_bytes()[i as usize]), self.flag & RO)
+            }
+            _ => Self::bad(t, "Index"),
+        }
+    }
+
+    pub fn NumField(self) -> i64 {
+        let t = self.must("reflect.Value.NumField");
+        if t.kind != K::Struct {
+            Self::bad(t, "NumField");
+        }
+        t.fields.len() as i64
+    }
+
+    pub fn Field(self, i: i64) -> Value {
+        let t = self.must("reflect.Value.Field");
+        if t.kind != K::Struct {
+            Self::bad(t, "Field");
+        }
+        let Some(f) = t.fields.get(i as usize) else { panic_str("reflect: Field index out of range".to_string()) };
+        let ro = if f.exported { 0 } else { RO };
+        self.at((f.typ)(), unsafe { self.ptr.add(f.offset) }, (self.flag & (ADDR | RO)) | ro)
+    }
+
+    pub fn FieldByName(self, name: GoString) -> Value {
+        let t = self.must("reflect.Value.FieldByName");
+        if t.kind != K::Struct {
+            Self::bad(t, "FieldByName");
+        }
+        match field_by_name(t, &name.to_rust_lossy()) {
+            None => Value::zero(),
+            Some(path) => {
+                let mut v = self;
+                for i in path {
+                    v = v.Field(i as i64);
+                }
+                v
+            }
+        }
+    }
+
+    /// The value a pointer points to, addressable; the value an
+    /// interface holds.
+    pub fn Elem(self) -> Value {
+        let t = self.must("reflect.Value.Elem");
+        match t.kind {
+            K::Pointer => {
+                let up = unsafe { (*(self.ptr as *const UPtr)).clone() };
+                if up.p.is_null() {
+                    return Value::zero();
+                }
+                Value { typ_: Some((t.elem.unwrap())()), ptr: up.p, keep: up.keep, flag: ADDR | (self.flag & RO) }
+            }
+            K::Interface => {
+                let i = unsafe { (*(self.ptr as *const Iface)).clone() };
+                match (i.t, i.v) {
+                    (Some(it), Some(v)) => boxed(it, v, self.flag & RO),
+                    _ => Value::zero(),
+                }
+            }
+            _ => Self::bad(t, "Elem"),
+        }
+    }
+
+    /// The first word of a pointer, map, channel, function or slice: null
+    /// when it is nil.
+    fn word(&self) -> usize {
+        unsafe { *(self.ptr as *const usize) }
+    }
+
+    pub fn IsNil(self) -> bool {
+        let t = self.must("reflect.Value.IsNil");
+        match t.kind {
+            K::Pointer | K::UnsafePointer | K::Map | K::Chan | K::Func | K::Interface | K::Slice => self.word() == 0,
+            _ => Self::bad(t, "IsNil"),
+        }
+    }
+
+    pub fn IsZero(self) -> bool {
+        let t = self.must("reflect.Value.IsZero");
+        unsafe {
+            match t.kind {
+                K::Bool => !*(self.ptr as *const bool),
+                K::Int | K::Int8 | K::Int16 | K::Int32 | K::Int64 => self.Int() == 0,
+                K::Uint | K::Uint8 | K::Uint16 | K::Uint32 | K::Uint64 | K::Uintptr => self.Uint() == 0,
+                K::Float32 | K::Float64 => self.Float().to_bits() == 0,
+                K::Complex64 | K::Complex128 => {
+                    let c = self.Complex();
+                    c.re.to_bits() == 0 && c.im.to_bits() == 0
+                }
+                K::String => (*(self.ptr as *const GoString)).len() == 0,
+                K::Pointer | K::UnsafePointer | K::Map | K::Chan | K::Func | K::Interface | K::Slice => self.word() == 0,
+                K::Array => (0..t.len as i64).all(|i| self.clone().Index(i).IsZero()),
+                K::Struct => (0..t.fields.len() as i64).all(|i| self.clone().Field(i).IsZero()),
+                K::Invalid => Self::bad(t, "IsZero"),
+            }
+        }
+    }
+
+    pub fn Pointer(self) -> u64 {
+        let t = self.must("reflect.Value.Pointer");
+        match t.kind {
+            K::Pointer | K::UnsafePointer | K::Map | K::Chan | K::Func | K::Slice => self.word() as u64,
+            _ => Self::bad(t, "Pointer"),
+        }
+    }
+
+    pub fn UnsafePointer(self) -> UPtr {
+        let t = self.must("reflect.Value.UnsafePointer");
+        match t.kind {
+            K::Pointer | K::UnsafePointer => unsafe { (*(self.ptr as *const UPtr)).clone() },
+            K::Map | K::Chan | K::Func | K::Slice => UPtr { p: self.word() as *mut u8, keep: self.keep.clone() },
+            _ => Self::bad(t, "UnsafePointer"),
+        }
+    }
+
+    /// The value as an interface again.
+    pub fn Interface(self) -> Iface {
+        let t = self.must("reflect.Value.Interface");
+        if self.flag & RO != 0 {
+            panic_str("reflect.Value.Interface: cannot return value obtained from unexported field or method".to_string());
+        }
+        if t.kind == K::Interface {
+            return unsafe { (*(self.ptr as *const Iface)).clone() };
+        }
+        Iface::with_type_arc(t, unsafe { (t.boxv)(self.ptr) })
+    }
+
+    pub fn Bytes(self) -> Slice<u8> {
+        let t = self.must("reflect.Value.Bytes");
+        let e = t.elem.map(|e| e().kind);
+        match (t.kind, e) {
+            (K::Slice, Some(K::Uint8)) => unsafe { (*(self.ptr as *const Slice<u8>)).clone() },
+            (K::Array, Some(K::Uint8)) => {
+                if self.flag & ADDR == 0 {
+                    panic_str("reflect.Value.Bytes of unaddressable byte array".to_string());
+                }
+                Slice::from_raw(self.ptr, t.len, t.len, self.keep.clone())
+            }
+            _ => panic_str("reflect.Value.Bytes of non-byte slice".to_string()),
+        }
+    }
+
+    /// v[i:j] of a slice.
+    pub fn Slice_(self, i: i64, j: i64) -> Value {
+        let t = self.must("reflect.Value.Slice");
+        if t.kind != K::Slice {
+            unsupported("Value.Slice of a non-slice");
+        }
+        let s = unsafe { &*(self.ptr as *const RawSlice) };
+        if i < 0 || j < i || j as usize > s.cap {
+            panic_str("reflect.Value.Slice: slice index out of bounds".to_string());
+        }
+        let e = (t.elem.unwrap())();
+        let v = unsafe { (t.boxv)(self.ptr) };
+        let r = Arc::as_ptr(&v) as *const u8 as *mut RawSlice;
+        unsafe {
+            if (*r).len > 0 || i > 0 {
+                (*r).p = (*r).p.add(i as usize * e.rsize);
+            }
+            (*r).len = (j - i) as usize;
+            (*r).cap -= i as usize;
+        }
+        boxed(t, v, self.flag & RO)
+    }
+
+    /// Stores x, as Go's assignment does: into an interface, x boxed.
+    pub fn Set(self, x: Value) {
+        let t = self.must_set("Set");
+        let xt = x.must("reflect.Value.Set");
+        if x.flag & RO != 0 {
+            panic_str("reflect: reflect.Value.Set using value obtained using unexported field".to_string());
+        }
+        if t.kind == K::Interface && xt.kind != K::Interface {
+            if !implements(xt, t) {
+                panic_str(format!("reflect.Set: value of type {} is not assignable to type {}", xt.name, t.name));
+            }
+            let b = Iface::with_type_arc(xt, unsafe { (xt.boxv)(x.ptr) });
+            unsafe { *(self.ptr as *mut Iface) = b };
+            return;
+        }
+        if !crate::iface::same(t, xt) && !(t.kind == K::Interface && xt.kind == K::Interface) {
+            panic_str(format!("reflect.Set: value of type {} is not assignable to type {}", xt.name, t.name));
+        }
+        unsafe { (t.copy)(self.ptr, x.ptr) }
+    }
+
+    pub fn SetBool(self, x: bool) {
+        let t = self.must_set("SetBool");
+        match t.kind {
+            K::Bool => unsafe { *(self.ptr as *mut bool) = x },
+            _ => Self::bad(t, "SetBool"),
+        }
+    }
+
+    pub fn SetInt(self, x: i64) {
+        let t = self.must_set("SetInt");
+        unsafe {
+            match t.kind {
+                K::Int | K::Int64 => *(self.ptr as *mut i64) = x,
+                K::Int8 => *(self.ptr as *mut i8) = x as i8,
+                K::Int16 => *(self.ptr as *mut i16) = x as i16,
+                K::Int32 => *(self.ptr as *mut i32) = x as i32,
+                _ => Self::bad(t, "SetInt"),
+            }
+        }
+    }
+
+    pub fn SetUint(self, x: u64) {
+        let t = self.must_set("SetUint");
+        unsafe {
+            match t.kind {
+                K::Uint | K::Uint64 | K::Uintptr => *(self.ptr as *mut u64) = x,
+                K::Uint8 => *self.ptr = x as u8,
+                K::Uint16 => *(self.ptr as *mut u16) = x as u16,
+                K::Uint32 => *(self.ptr as *mut u32) = x as u32,
+                _ => Self::bad(t, "SetUint"),
+            }
+        }
+    }
+
+    pub fn SetFloat(self, x: f64) {
+        let t = self.must_set("SetFloat");
+        unsafe {
+            match t.kind {
+                K::Float32 => *(self.ptr as *mut f32) = x as f32,
+                K::Float64 => *(self.ptr as *mut f64) = x,
+                _ => Self::bad(t, "SetFloat"),
+            }
+        }
+    }
+
+    pub fn SetComplex(self, x: C128) {
+        let t = self.must_set("SetComplex");
+        unsafe {
+            match t.kind {
+                K::Complex64 => *(self.ptr as *mut C64) = C64 { re: x.re as f32, im: x.im as f32 },
+                K::Complex128 => *(self.ptr as *mut C128) = x,
+                _ => Self::bad(t, "SetComplex"),
+            }
+        }
+    }
+
+    pub fn SetString(self, x: GoString) {
+        let t = self.must_set("SetString");
+        match t.kind {
+            K::String => unsafe { *(self.ptr as *mut GoString) = x },
+            _ => Self::bad(t, "SetString"),
+        }
+    }
+
+    pub fn SetLen(self, n: i64) {
+        let t = self.must_set("SetLen");
+        if t.kind != K::Slice {
+            Self::bad(t, "SetLen");
+        }
+        let s = unsafe { &mut *(self.ptr as *mut RawSlice) };
+        if n < 0 || n as usize > s.cap {
+            panic_str("reflect: slice length out of range in SetLen".to_string());
+        }
+        s.len = n as usize;
+    }
+
+    pub fn NumMethod(self) -> i64 {
+        let t = self.must("reflect.Value.NumMethod");
+        Type::NumMethod(&to_type(Some(t)))
+    }
+
+    pub fn MapRange(self) -> Ptr<MapIter> {
+        let t = self.must("reflect.Value.MapRange");
+        if t.kind != K::Map {
+            Self::bad(t, "MapRange");
+        }
+        Ptr::new(MapIter { m: self, entries: Vec::new(), i: -1 })
+    }
+
+    pub fn MapKeys(self) -> Slice<Value> {
+        let t = self.must("reflect.Value.MapKeys");
+        Slice::from_vec(map_entries(&self, t).into_iter().map(|(k, _)| k).collect())
+    }
+
+    pub fn MapIndex(self, key: Value) -> Value {
+        let t = self.must("reflect.Value.MapIndex");
+        let Ops::Map { index, .. } = t.ops else { Self::bad(t, "MapIndex") };
+        let kt = key.must("reflect.Value.MapIndex");
+        let k = unsafe { (kt.boxv)(key.ptr) };
+        match unsafe { index(self.ptr, &*k) } {
+            Some(v) => boxed((t.elem.unwrap())(), v, self.flag & RO),
+            None => Value::zero(),
+        }
+    }
+
+    pub fn Addr(self) -> Value {
+        unsupported("Value.Addr")
+    }
+
+    pub fn Convert(self, _t: Iface) -> Value {
+        unsupported("Value.Convert")
+    }
+}
+
+/// A map's entries, each key and value boxed.
+fn map_entries(v: &Value, t: &'static Desc) -> Vec<(Value, Value)> {
+    let Ops::Map { entries, .. } = t.ops else { Value::bad(t, "MapRange") };
+    let (kt, et) = ((t.key.unwrap())(), (t.elem.unwrap())());
+    unsafe { entries(v.ptr) }.into_iter().map(|(k, e)| (boxed(kt, k, v.flag & RO), boxed(et, e, v.flag & RO))).collect()
+}
+
+// ---- MapIter.
+
+/// An iteration over a map, from Value.MapRange. It visits the entries
+/// the map had when the first Next was called.
+#[derive(Clone)]
+pub struct MapIter {
+    pub m: Value,
+    pub entries: Vec<(Value, Value)>,
+    pub i: i64,
+}
+
+impl Zero for MapIter {
+    fn zero() -> Self {
+        MapIter { m: Value::zero(), entries: Vec::new(), i: -1 }
+    }
+}
+
+impl MapIter {
+    pub fn Next(p: Ptr<MapIter>) -> bool {
+        p.with_mut(|it| {
+            let Some(t) = it.m.typ_ else { panic_str("MapIter.Next called on an iterator that does not have an associated map Value".to_string()) };
+            if it.i == -1 {
+                it.entries = map_entries(&it.m, t);
+            }
+            if it.i + 1 > it.entries.len() as i64 {
+                panic_str("MapIter.Next called on exhausted iterator".to_string());
+            }
+            it.i += 1;
+            (it.i as usize) < it.entries.len()
+        })
+    }
+
+    pub fn Key(p: Ptr<MapIter>) -> Value {
+        p.with(|it| match it.entries.get(it.i.max(0) as usize) {
+            Some((k, _)) if it.i >= 0 => k.clone(),
+            _ => panic_str("MapIter.Key called before Next or on exhausted iterator".to_string()),
+        })
+    }
+
+    pub fn Value(p: Ptr<MapIter>) -> Value {
+        p.with(|it| match it.entries.get(it.i.max(0) as usize) {
+            Some((_, v)) if it.i >= 0 => v.clone(),
+            _ => panic_str("MapIter.Value called before Next or on exhausted iterator".to_string()),
+        })
+    }
+
+    pub fn Reset(p: Ptr<MapIter>, v: Value) {
+        p.with_mut(|it| *it = MapIter { m: v, entries: Vec::new(), i: -1 })
+    }
+}
+
+impl GoType for MapIter {
+    fn go_type() -> &'static Desc {
+        describe::<Self>("reflect.MapIter", "reflect", K::Struct, 40, || vec![], Parts::None)
+    }
+}
+
+// ---- DeepEqual.
+
+/// Go's reflect.DeepEqual.
+pub fn DeepEqual(x: Iface, y: Iface) -> bool {
+    if x.is_nil() || y.is_nil() {
+        return x.is_nil() && y.is_nil();
+    }
+    let (a, b) = (ValueOf(x), ValueOf(y));
+    if !same_opt(a.typ_, b.typ_) {
+        return false;
+    }
+    deep_equal(&a, &b, &mut HashSet::new())
+}
+
+fn deep_equal(a: &Value, b: &Value, seen: &mut HashSet<(usize, usize, usize)>) -> bool {
+    let (Some(t), Some(u)) = (a.typ_, b.typ_) else { return a.typ_.is_none() && b.typ_.is_none() };
+    if !crate::iface::same(t, u) {
+        return false;
+    }
+    // A cycle through pointers, maps or slices is equal where it closes.
+    if matches!(t.kind, K::Pointer | K::Map | K::Slice) {
+        let (p, q) = (a.word(), b.word());
+        if p != 0 && q != 0 && !seen.insert((p, q, t as *const Desc as usize)) {
+            return true;
+        }
+    }
+    match t.kind {
+        K::Array => (0..t.len as i64).all(|i| deep_equal(&a.clone().Index(i), &b.clone().Index(i), seen)),
+        K::Slice => {
+            if (a.word() == 0) != (b.word() == 0) {
+                return false;
+            }
+            let n = a.clone().Len();
+            if n != b.clone().Len() {
+                return false;
+            }
+            if a.word() == b.word() {
+                return true;
+            }
+            (0..n).all(|i| deep_equal(&a.clone().Index(i), &b.clone().Index(i), seen))
+        }
+        K::Interface => {
+            if a.word() == 0 || b.word() == 0 {
+                return a.word() == b.word();
+            }
+            deep_equal(&a.clone().Elem(), &b.clone().Elem(), seen)
+        }
+        K::Pointer => {
+            if a.word() == b.word() {
+                return true;
+            }
+            deep_equal(&a.clone().Elem(), &b.clone().Elem(), seen)
+        }
+        K::Struct => (0..t.fields.len() as i64).all(|i| deep_equal(&a.clone().Field(i), &b.clone().Field(i), seen)),
+        K::Map => {
+            if (a.word() == 0) != (b.word() == 0) {
+                return false;
+            }
+            if a.clone().Len() != b.clone().Len() {
+                return false;
+            }
+            if a.word() == b.word() {
+                return true;
+            }
+            map_entries(a, t).iter().all(|(k, v)| {
+                let w = b.clone().MapIndex(k.clone());
+                w.typ_.is_some() && deep_equal(v, &w, seen)
+            })
+        }
+        K::Func => a.word() == 0 && b.word() == 0,
+        _ => match t.eq {
+            Some(eq) => unsafe { eq(&*(t.boxv)(a.ptr), &*(t.boxv)(b.ptr)) },
+            None => false,
+        },
     }
 }

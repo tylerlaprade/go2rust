@@ -38,8 +38,9 @@ func (e *Emitter) call(x *ast.CallExpr) string {
 	if e.isNamedFunc(fun) {
 		return block(pre, e.funcName(fun)+"("+strings.Join(args, ", ")+")")
 	}
+	// A function value of a named func type is its newtype's value.
 	fPre, fVal := e.operand(fun)
-	return block(append(fPre, pre...), fVal+".get()("+strings.Join(args, ", ")+")")
+	return block(append(fPre, pre...), e.under(fVal, e.typeOf(fun))+".get()("+strings.Join(args, ", ")+")")
 }
 
 // isNamedFunc reports a call of a declared function, not a function
@@ -286,6 +287,9 @@ func (e *Emitter) conversion(x *ast.CallExpr) string {
 		// To a type parameter with a core type: convert to the core
 		// type, then wrap.
 		tu = coreType(tp).Underlying()
+	}
+	if r, ok := e.sameMemory(v, from, to); ok {
+		return e.wrap(r, to)
 	}
 	var r string
 	switch {

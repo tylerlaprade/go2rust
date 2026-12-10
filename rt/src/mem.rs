@@ -169,7 +169,9 @@ impl<T> Ptr<T> {
     }
 
     /// Reinterprets the pointer, for unsafe.Pointer conversions and for
-    /// views of the same memory as another Rust type of the same layout.
+    /// views of the same memory as another Rust type of the same layout:
+    /// Go's conversion between pointers whose base types have one
+    /// underlying type.
     #[inline]
     pub fn cast<U>(&self) -> Ptr<U> {
         Ptr { p: self.p as *mut U, keep: self.keep.clone() }

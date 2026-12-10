@@ -423,30 +423,65 @@ func containsVar(vs []*types.Var, v *types.Var) bool {
 // (not in its literals, which resolve their own) to its target, and
 // gives the targets the Rust labels the branches name.
 func (f *Facts) branches(body *ast.BlockStmt) {
-	b := &branchWalk{f: f, labels: map[string]ast.Stmt{}}
+	b := &branchWalk{f: f, labels: map[string]ast.Stmt{}, lists: map[ast.Stmt]ast.Stmt{}, machines: map[ast.Stmt]string{}}
 	b.collectLabels(body)
 	b.stmt(body)
 }
 
 type branchWalk struct {
 	f *Facts
-	// open are the enclosing breakable statements, innermost last.
+	// open are the enclosing breakable statements, innermost last, and
+	// the statement lists that goto jumps within (a Rust loop each).
 	open   []ast.Stmt
 	labels map[string]ast.Stmt
-	n      int
+	// lists maps each labeled statement to the block or clause whose
+	// statement list holds it; machines maps a list that a goto jumps
+	// into to the Rust label of the loop that runs it.
+	lists    map[ast.Stmt]ast.Stmt
+	machines map[ast.Stmt]string
+	n        int
 }
 
-// collectLabels maps each label of the function to its statement.
+// collectLabels maps each label of the function to its statement, and
+// gives each statement list that holds a goto's label the label of the
+// Rust loop that runs it (translation_rules.md 3.10).
 func (b *branchWalk) collectLabels(body *ast.BlockStmt) {
+	var gotos []*ast.BranchStmt
 	ast.Inspect(body, func(n ast.Node) bool {
+		var list []ast.Stmt
 		switch n := n.(type) {
 		case *ast.FuncLit:
 			return false
 		case *ast.LabeledStmt:
 			b.labels[n.Label.Name] = n
+		case *ast.BranchStmt:
+			if n.Tok == token.GOTO {
+				gotos = append(gotos, n)
+			}
+		case *ast.BlockStmt:
+			list = n.List
+		case *ast.CaseClause:
+			list = n.Body
+		case *ast.CommClause:
+			list = n.Body
+		}
+		for _, s := range list {
+			if l, ok := s.(*ast.LabeledStmt); ok {
+				b.lists[l] = n.(ast.Stmt)
+			}
 		}
 		return true
 	})
+	for _, g := range gotos {
+		l := b.labels[g.Label.Name]
+		list := b.lists[l]
+		if b.machines[list] == "" {
+			b.n++
+			b.machines[list] = "'goto_" + itoa(b.n)
+		}
+		// The labeled statement's Rust label is its list's loop.
+		b.target(l).Label = b.machines[list]
+	}
 }
 
 func (b *branchWalk) target(s ast.Stmt) *Target {
@@ -470,11 +505,28 @@ func isLoop(s ast.Stmt) bool {
 func (b *branchWalk) label(s ast.Stmt, kind string) string {
 	for name, l := range b.labels {
 		if l.(*ast.LabeledStmt).Stmt == s {
-			return "'" + name
+			return rustLabel(name)
 		}
 	}
 	b.n++
 	return "'" + kind + "_" + itoa(b.n)
+}
+
+// rustLabel is a Go label as a Rust label: Rust labels cannot be
+// keywords, so `loop:` becomes 'loop_.
+func rustLabel(name string) string {
+	if rustKeywords[name] {
+		name += "_"
+	}
+	return "'" + name
+}
+
+var rustKeywords = map[string]bool{
+	"as": true, "async": true, "await": true, "break": true, "const": true, "continue": true, "crate": true, "dyn": true, "else": true, "enum": true, "extern": true,
+	"false": true, "fn": true, "for": true, "if": true, "impl": true, "in": true, "let": true, "loop": true, "match": true, "mod": true, "move": true, "mut": true,
+	"pub": true, "ref": true, "return": true, "self": true, "Self": true, "static": true, "struct": true, "super": true, "trait": true, "true": true, "type": true,
+	"unsafe": true, "use": true, "where": true, "while": true, "abstract": true, "become": true, "box": true, "do": true, "final": true, "gen": true, "macro": true,
+	"override": true, "priv": true, "try": true, "typeof": true, "unsized": true, "virtual": true, "yield": true,
 }
 
 func itoa(n int) string {
@@ -499,6 +551,17 @@ func (b *branchWalk) stmt(s ast.Stmt) {
 			for _, kid := range children(st) {
 				b.stmt(kid)
 			}
+			b.open = b.open[:len(b.open)-1]
+			return false
+		case *ast.BlockStmt, *ast.CaseClause, *ast.CommClause:
+			// A list that goto jumps within is a Rust loop: a break or
+			// continue of a loop around it names that loop's label.
+			st := n.(ast.Stmt)
+			if b.machines[st] == "" || (len(b.open) > 0 && b.open[len(b.open)-1] == st) {
+				return true
+			}
+			b.open = append(b.open, st)
+			b.stmt(st)
 			b.open = b.open[:len(b.open)-1]
 			return false
 		case *ast.BranchStmt:
@@ -529,8 +592,9 @@ func (b *branchWalk) branch(n *ast.BranchStmt) {
 	br := &Branch{Keyword: n.Tok.String()}
 	switch n.Tok {
 	case token.GOTO:
+		// goto L: the loop that runs L's statement list continues at L.
 		br.Target = b.labels[n.Label.Name]
-		br.Label = "'" + n.Label.Name
+		br.Label = b.machines[b.lists[br.Target]]
 		b.f.Branches[n] = br
 		return
 	case token.FALLTHROUGH:
@@ -553,6 +617,9 @@ func (b *branchWalk) branch(n *ast.BranchStmt) {
 		if n.Tok == token.CONTINUE && !isLoop(s) {
 			continue
 		}
+		if b.machines[s] != "" {
+			continue
+		}
 		tgt, inner = s, i
 		break
 	}
@@ -565,9 +632,12 @@ func (b *branchWalk) branch(n *ast.BranchStmt) {
 	// block, so the post statement runs.
 	if fs, ok := tgt.(*ast.ForStmt); ok && n.Tok == token.CONTINUE && fs.Post != nil {
 		if t.BodyLabel == "" {
+			// The loop's Go label with _body, or a new one.
 			t.BodyLabel = b.label(tgt, "body")
-			if _, isGo := b.labels[t.BodyLabel[1:]]; isGo {
-				t.BodyLabel += "_body"
+			for _, l := range b.labels {
+				if l.(*ast.LabeledStmt).Stmt == tgt {
+					t.BodyLabel += "_body"
+				}
 			}
 		}
 		br.Keyword = "break"
@@ -575,15 +645,17 @@ func (b *branchWalk) branch(n *ast.BranchStmt) {
 		b.f.Branches[n] = br
 		return
 	}
-	// A switch or select is a Rust block, which only a labeled break
-	// leaves. A loop needs a label when another loop is in between.
-	needLabel := !isLoop(tgt)
-	for i := inner + 1; i < len(b.open); i++ {
-		if isLoop(b.open[i]) {
-			needLabel = true
-		}
+	// A branch names its target's label unless the target is the
+	// innermost statement around it and a loop: a switch or select is a
+	// Rust block, which only a labeled break leaves, and Rust wants a
+	// label on any branch that crosses a labeled block. Whether a loop's
+	// body gets a label is known only after the whole function, so a
+	// break of a loop with a post statement is labeled too.
+	_, hasPost := tgt.(*ast.ForStmt)
+	if hasPost {
+		hasPost = tgt.(*ast.ForStmt).Post != nil
 	}
-	if needLabel {
+	if !isLoop(tgt) || inner != len(b.open)-1 || (n.Tok == token.BREAK && hasPost) {
 		if t.Label == "" {
 			kind := "loop"
 			if !isLoop(tgt) {

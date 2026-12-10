@@ -31,6 +31,7 @@ macro_rules! basic {
             rsize: std::mem::size_of::<$r>(),
             copy: copy_erased::<$r>,
             boxv: box_erased::<$r>,
+            ops: crate::iface::Ops::None,
         };
     };
 }

@@ -419,16 +419,16 @@ func (e *Emitter) sliceExpr(x *ast.SliceExpr) string {
 	}
 	var base string
 	var pre []string
-	switch core(bt).(type) {
+	switch u := core(bt).(type) {
 	case *types.Array:
 		// Slicing an array shares it: the slice points at the variable.
 		pPre, pRoot, pPath := e.placeOf(x.X)
 		pre = pPre
-		base = "Slice::of_array(" + e.addrPlace(pRoot, pPath) + ")"
+		base = "Slice::of_array(" + e.arrayPtr(e.addrPlace(pRoot, pPath), bt) + ")"
 	case *types.Pointer:
 		oPre, oVal := e.operand(x.X)
 		pre = oPre
-		base = "Slice::of_array(" + oVal + ")"
+		base = "Slice::of_array(" + e.arrayPtr(e.under(oVal, bt), u.Elem()) + ")"
 	default:
 		oPre, oVal := e.operand(x.X)
 		pre = oPre
@@ -439,6 +439,15 @@ func (e *Emitter) sliceExpr(x *ast.SliceExpr) string {
 		v = fmt.Sprintf("%s.substr(%s, %s)", base, opt(x.Low), opt(x.High))
 	}
 	return block(pre, e.wrap(v, e.typeOf(x)))
+}
+
+// arrayPtr is a pointer to an array as a pointer to the Rust array: a
+// named array type's newtype has the array's layout.
+func (e *Emitter) arrayPtr(p string, arr types.Type) string {
+	if isNamedNonStruct(arr) {
+		return p + ".cast::<" + e.rustType(core(arr)) + ">()"
+	}
+	return p
 }
 
 func isString(t types.Type) bool {
@@ -527,5 +536,38 @@ func (e *Emitter) convertValue(v string, src, target types.Type) string {
 			return v + ".0"
 		}
 	}
+	if r, ok := e.sameMemory(e.under(v, src), src, target); ok {
+		return e.wrap(r, target)
+	}
 	return v
+}
+
+// sameMemory converts between two types with one underlying type that
+// Rust declares separately: a struct field by field, a pointer to the
+// same memory as a pointer to the other type, whose layout is the same
+// (translation_rules.md 4.8). v is the value without its newtype.
+func (e *Emitter) sameMemory(v string, from, to types.Type) (string, bool) {
+	if fp, ok := core(from).(*types.Pointer); ok {
+		if tp, ok := core(to).(*types.Pointer); ok && !types.Identical(fp.Elem(), tp.Elem()) {
+			return v + ".cast::<" + e.rustType(tp.Elem()) + ">()", true
+		}
+	}
+	fs, ok := core(from).(*types.Struct)
+	if !ok || types.Identical(from, to) {
+		return v, false
+	}
+	ts, ok := core(to).(*types.Struct)
+	if !ok {
+		return v, false
+	}
+	s := e.fresh("s")
+	var fields []string
+	for i := 0; i < ts.NumFields(); i++ {
+		fields = append(fields, fieldIdent(ts, i)+": "+s+"."+fieldIdent(fs, i))
+	}
+	name := e.rustType(to)
+	if i := strings.Index(name, "<"); i >= 0 {
+		name = name[:i]
+	}
+	return fmt.Sprintf("{ let %s = %s; %s { %s } }", s, v, name, strings.Join(fields, ", ")), true
 }

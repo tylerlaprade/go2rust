@@ -194,7 +194,7 @@ func (e *Emitter) isValueReceiver(v *types.Var) bool {
 // declareVar declares a variable with its first value (3.1).
 func (e *Emitter) declareVar(v *types.Var, value string) string {
 	name := e.localName(v)
-	if v.Name() == "_" {
+	if v.Name() == "_" && e.resultIndex(v) < 0 {
 		return "let _ = " + value + ";\n"
 	}
 	if e.facts.ShapeOf(v) == facts.Shared {
@@ -207,6 +207,15 @@ func (e *Emitter) declareVar(v *types.Var, value string) string {
 // trailing underscore when its package declares a constant or a type of
 // that name, which a Rust let cannot shadow.
 func (e *Emitter) localName(v *types.Var) string {
+	if i := e.resultIndex(v); i >= 0 && (v.Name() == "_" || v.Name() == "") {
+		// A result without a usable name is a variable too: a bare
+		// return and a deferred function read it.
+		name := fmt.Sprintf("result%d", i)
+		for e.fn.Names[name] {
+			name += "_"
+		}
+		return name
+	}
 	name := ident(v.Name())
 	if e.pkg != nil && v.Name() != "_" {
 		switch e.pkg.Scope().Lookup(v.Name()).(type) {
@@ -215,4 +224,19 @@ func (e *Emitter) localName(v *types.Var) string {
 		}
 	}
 	return name
+}
+
+// resultIndex is the position of v among the results of the function
+// being written, or -1.
+func (e *Emitter) resultIndex(v *types.Var) int {
+	if e.fn == nil || e.fn.Sig == nil {
+		return -1
+	}
+	rs := e.fn.Sig.Results()
+	for i := 0; i < rs.Len(); i++ {
+		if rs.At(i) == v {
+			return i
+		}
+	}
+	return -1
 }

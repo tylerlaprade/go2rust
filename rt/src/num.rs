@@ -185,6 +185,20 @@ macro_rules! complex {
 complex!(C128, f64);
 complex!(C64, f32);
 
+impl C128 {
+    /// complex128(c) of a complex64.
+    pub fn from_other(c: C64) -> C128 {
+        C128 { re: c.re as f64, im: c.im as f64 }
+    }
+}
+
+impl C64 {
+    /// complex64(c) of a complex128.
+    pub fn from_other(c: C128) -> C64 {
+        C64 { re: c.re as f32, im: c.im as f32 }
+    }
+}
+
 /// The builtin min and max of ordered values.
 #[inline]
 pub fn go_min<T: PartialOrd>(a: T, b: T) -> T {

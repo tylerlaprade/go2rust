@@ -172,22 +172,18 @@ func (e *Emitter) bound(tp *types.TypeParam) string {
 // them inside a defer scope, with its results as variables (3.12).
 func (e *Emitter) funcBody(fn *facts.Func, body *ast.BlockStmt) string {
 	var b strings.Builder
-	// Named results are variables, zero at the start.
+	// Named results are variables, zero at the start; so is a result
+	// named _.
 	for _, r := range fn.Results {
-		if r.Name() != "_" {
-			b.WriteString(e.declareVar(r, e.zeroValue(r.Type())))
-		}
+		b.WriteString(e.declareVar(r, e.zeroValue(r.Type())))
 	}
 	stmts := e.stmtList(body.List)
-	if fn.HasGoto {
-		stmts = e.gotoBody(body.List)
-	}
 	if !fn.HasDefer {
 		return b.String() + stmts + e.fallOffEnd(fn)
 	}
 	results := e.resultVars(fn)
 	for i, r := range results {
-		if i < len(fn.Results) && fn.Results[i].Name() != "_" {
+		if i < len(fn.Results) {
 			continue
 		}
 		fmt.Fprintf(&b, "let %s = Ptr::new(%s);\n", r, e.zeroValue(fn.Sig.Results().At(i).Type()))
@@ -197,7 +193,7 @@ func (e *Emitter) funcBody(fn *facts.Func, body *ast.BlockStmt) string {
 	b.WriteString("});\n")
 	var loads []string
 	for i, r := range results {
-		if i < len(fn.Results) && fn.Results[i].Name() != "_" {
+		if i < len(fn.Results) {
 			loads = append(loads, e.readVar(fn.Results[i]))
 		} else {
 			loads = append(loads, r+".load()")
@@ -231,12 +227,7 @@ func (e *Emitter) fallOffEnd(fn *facts.Func) string {
 func (e *Emitter) resultVars(fn *facts.Func) []string {
 	var rs []string
 	for i := 0; i < fn.Sig.Results().Len(); i++ {
-		v := fn.Sig.Results().At(i)
-		if v.Name() != "" && v.Name() != "_" {
-			rs = append(rs, e.localName(v))
-		} else {
-			rs = append(rs, fmt.Sprintf("result%d", i))
-		}
+		rs = append(rs, e.localName(fn.Sig.Results().At(i)))
 	}
 	return rs
 }
@@ -261,7 +252,10 @@ func (e *Emitter) nativeFunc(d *ast.FuncDecl) string {
 	var params, args []string
 	for i := 0; i < sig.Params().Len(); i++ {
 		p := sig.Params().At(i)
-		n := fmt.Sprintf("a%d", i)
+		n := e.localName(p)
+		if p.Name() == "" || p.Name() == "_" {
+			n = fmt.Sprintf("arg%d_", i)
+		}
 		params = append(params, n+": "+e.rustType(p.Type()))
 		args = append(args, n)
 	}
@@ -349,9 +343,12 @@ func typeArgsOf(n *types.Named) string {
 }
 
 // structDecl declares a struct with plain fields; Clone is Go's copy.
+// Its fields are laid out in order, as Go lays them out, so a pointer
+// converts to a pointer to another struct type with the same fields
+// (translation_rules.md 4.8).
 func (e *Emitter) structDecl(name, tparams string, st *types.Struct, named *types.Named) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "#[derive(Clone)]\npub struct %s%s {\n", name, tparams)
+	fmt.Fprintf(&b, "#[derive(Clone)]\n#[repr(C)]\npub struct %s%s {\n", name, tparams)
 	var fields []string
 	for i := 0; i < st.NumFields(); i++ {
 		f := st.Field(i)
@@ -489,7 +486,7 @@ func (e *Emitter) constValue(v constant.Value, t types.Type) string {
 		return fmt.Sprintf("<%s as GoNum>::from_f64(%s)", e.rustType(t), fmtFloat(f))
 	}
 	if isNamedNonStruct(t) {
-		return ident(types.Unalias(t).(*types.Named).Obj().Name()) + "(" + e.constValue(v, core(t)) + ")"
+		return e.wrap(e.constValue(v, core(t)), t)
 	}
 	b, ok := core(t).(*types.Basic)
 	if !ok {
