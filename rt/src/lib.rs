@@ -1,0 +1,54 @@
+//! The runtime library of the Rust that go2rust's rule emitter writes:
+//! Go's slices, maps, strings, channels, goroutines, interface values,
+//! defer, panic and recover, and the natives of the standard library's
+//! runtime-bound packages. See docs/translation_rules.md.
+
+#![allow(clippy::missing_safety_doc)]
+
+pub mod chan;
+pub mod func;
+pub mod go;
+pub mod iface;
+pub mod map;
+pub mod mem;
+pub mod native;
+pub mod num;
+pub mod panic;
+pub mod print;
+pub mod sched;
+pub mod slice;
+pub mod string;
+pub mod types;
+
+pub use chan::Chan;
+pub use func::{go_spawn, Func};
+pub use go::prelude;
+pub use iface::{Field, GoHash, Iface, Kind, Method, Type, Val};
+pub use map::{Map, MapIter, StrIter};
+pub use mem::{Keep, Ptr, UPtr, Zero};
+pub use num::{GoInt, C128, C64};
+pub use panic::{Defers, GoPanic};
+pub use slice::Slice;
+pub use string::GoString;
+
+/// Runs a translated program: package initialization, then main, on a
+/// thread with room for Go's deep stacks. A Go program ends when main
+/// returns, whatever its other goroutines are doing.
+pub fn run_main(f: fn()) -> ! {
+    panic::install_hook();
+    let h = std::thread::Builder::new()
+        .stack_size(1 << 30)
+        .spawn(move || {
+            panic::run_goroutine(f);
+        })
+        .expect("go2rust: cannot start main");
+    let _ = h.join();
+    print::flush_stdout();
+    std::process::exit(0)
+}
+
+/// `os.Exit` and the like.
+pub fn exit(code: i64) -> ! {
+    print::flush_stdout();
+    std::process::exit(code as i32)
+}

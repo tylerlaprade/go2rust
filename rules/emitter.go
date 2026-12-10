@@ -1,0 +1,175 @@
+// Package rules writes Rust for Go: one rule for each Go construct, as
+// docs/translation_rules.md specifies. A rule sees its own syntax node and
+// the facts of section 0 (package facts), and nothing else; design_test.go
+// enforces that.
+package rules
+
+import (
+	"fmt"
+	"go/ast"
+	"go/types"
+	"sort"
+	"strings"
+
+	"go2rust/facts"
+)
+
+// Emitter writes the Rust for one package.
+type Emitter struct {
+	facts *facts.Facts
+	pkg   *types.Package
+	// fn is the function being written (section 0, item 3).
+	fn *facts.Func
+	// tmp numbers the temporaries a rule introduces.
+	tmp int
+}
+
+// New returns an emitter for a type-checked package.
+func New(f *facts.Facts, pkg *types.Package) *Emitter {
+	return &Emitter{facts: f, pkg: pkg}
+}
+
+// File writes one Go file as a Rust module file.
+func (e *Emitter) File(f *ast.File) string {
+	var b strings.Builder
+	b.WriteString("// Translated from Go by go2rust.\n")
+	b.WriteString("#![allow(non_snake_case, non_camel_case_types, non_upper_case_globals, unused_mut, unused_variables, unused_parens, unreachable_code, dead_code, unused_imports, clippy::all)]\n\n")
+	b.WriteString("use gort::prelude::*;\n")
+	b.WriteString("use super::*;\n")
+	for _, imp := range f.Imports {
+		b.WriteString(e.importDecl(imp))
+	}
+	b.WriteString("\n")
+	for _, d := range f.Decls {
+		b.WriteString(e.decl(d))
+	}
+	return b.String()
+}
+
+// importDecl names an imported package's crate by the name the file uses.
+func (e *Emitter) importDecl(imp *ast.ImportSpec) string {
+	pkgName := e.facts.Types.PkgNameOf(imp)
+	if pkgName == nil {
+		return ""
+	}
+	name := pkgName.Name()
+	if name == "_" || name == "." {
+		return ""
+	}
+	return fmt.Sprintf("use %s as %s;\n", CrateName(pkgName.Imported().Path()), ident(name))
+}
+
+// CrateName is the Rust crate that holds a Go package.
+func CrateName(path string) string {
+	r := strings.NewReplacer("/", "_", ".", "_", "-", "_")
+	return "go_" + r.Replace(path)
+}
+
+// decl writes a top-level declaration.
+func (e *Emitter) decl(d ast.Decl) string {
+	switch d := d.(type) {
+	case *ast.FuncDecl:
+		return e.funcDecl(d)
+	case *ast.GenDecl:
+		return e.genDecl(d)
+	}
+	return unsupported("declaration", d)
+}
+
+// docComment writes a Go doc comment as a Rust one.
+func docComment(g *ast.CommentGroup) string {
+	if g == nil {
+		return ""
+	}
+	var b strings.Builder
+	for _, line := range strings.Split(strings.TrimRight(g.Text(), "\n"), "\n") {
+		b.WriteString("/// " + line + "\n")
+	}
+	return b.String()
+}
+
+// unsupported is what a construct without a rule yet becomes: Rust that
+// does not compile, naming the construct, so the gap is loud.
+func unsupported(what string, n any) string {
+	return fmt.Sprintf("compile_error!(%q)", fmt.Sprintf("go2rust: no rule yet for %s %T", what, n))
+}
+
+// fresh is the name of a new temporary that no identifier of the
+// function uses.
+func (e *Emitter) fresh(base string) string {
+	for {
+		e.tmp++
+		n := fmt.Sprintf("%s%d", base, e.tmp)
+		if e.fn == nil || !e.fn.Names[n] {
+			return n
+		}
+	}
+}
+
+// ---- Names.
+
+// rustKeywords cannot be Go identifiers' Rust spellings as they are.
+func isRustKeyword(s string) bool {
+	switch s {
+	case "as", "async", "await", "box", "crate", "dyn", "enum", "extern", "fn", "impl", "in", "let", "loop",
+		"match", "mod", "move", "mut", "priv", "pub", "ref", "self", "Self", "static", "super", "trait",
+		"unsafe", "use", "where", "while", "abstract", "become", "do", "final", "macro", "override",
+		"typeof", "unsized", "virtual", "yield", "try", "gen", "true", "false":
+		return true
+	}
+	return false
+}
+
+// isReservedName reports the names the generated code uses unqualified:
+// the runtime's prelude and Rust's.
+func isReservedName(s string) bool {
+	switch s {
+	case "GoString", "Slice", "Map", "Ptr", "Func", "Iface", "Chan", "Zero", "C64", "C128", "Defers",
+		"Option", "Some", "None", "Box", "Vec", "String", "Ok", "Err", "Result", "Clone", "Copy", "Send",
+		"Sync", "Default", "PartialEq", "Eq", "Hash", "Fn", "FnMut", "FnOnce", "Drop", "Sized", "Into", "From",
+		"str", "main_go":
+		return true
+	}
+	return false
+}
+
+// ident is a Go identifier's Rust spelling. It depends only on the name,
+// so a definition and its uses always agree.
+func ident(name string) string {
+	switch name {
+	case "self", "Self", "super", "crate":
+		return name + "_"
+	}
+	if isRustKeyword(name) {
+		return "r#" + name
+	}
+	if isReservedName(name) {
+		return name + "_"
+	}
+	return name
+}
+
+// objName is the Rust path of a package-level object: qualified by its
+// package's crate name when another package declares it.
+func (e *Emitter) objName(obj types.Object) string {
+	if obj.Pkg() != nil && obj.Pkg() != e.pkg && obj.Parent() == obj.Pkg().Scope() {
+		return pkgQualifier(obj.Pkg()) + "::" + ident(obj.Name())
+	}
+	return ident(obj.Name())
+}
+
+// pkgQualifier is how a file names another package: by the crate alias
+// its import declares, which is the package's name.
+func pkgQualifier(p *types.Package) string {
+	return ident(p.Name())
+}
+
+// sortedKeys returns a map's keys in order, for deterministic output.
+func sortedKeys[V any](m map[string]V) []string {
+	ks := make([]string, 0, len(m))
+	for k := range m {
+		ks = append(ks, k)
+	}
+	sort.Strings(ks)
+	return ks
+}

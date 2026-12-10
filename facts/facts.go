@@ -1,0 +1,551 @@
+// Package facts computes, before any Rust is written, everything a
+// translation rule may know beyond its own syntax node. The list is fixed
+// by docs/translation_rules.md, section 0:
+//
+//  1. the type checker's facts about the node (Types);
+//  2. each variable's shape (Shapes);
+//  3. the facts of each function (Funcs);
+//  4. the target of each break, continue and goto (Branches).
+//
+// A rule reads these and nothing else. A rule never looks at what
+// surrounds its node: whatever it needs to know about its surroundings
+// is one of these facts, computed here from the whole function.
+package facts
+
+import (
+	"go/ast"
+	"go/token"
+	"go/types"
+)
+
+// Facts is everything the rules of one package may read beyond their
+// own nodes.
+type Facts struct {
+	Types    *types.Info
+	Shapes   map[*types.Var]Shape
+	Funcs    map[ast.Node]*Func
+	Branches map[*ast.BranchStmt]*Branch
+	Targets  map[ast.Stmt]*Target
+}
+
+// Shape is how a variable is held (translation_rules.md 1.2).
+type Shape int
+
+const (
+	// Plain: a Rust `let mut`.
+	Plain Shape = iota
+	// Shared: its address is taken, or a closure shares it with
+	// assignments. A `Ptr` to a heap variable of its own.
+	Shared
+)
+
+// Func is what a rule may know about the function a node is in.
+type Func struct {
+	// Node is the *ast.FuncDecl or *ast.FuncLit.
+	Node ast.Node
+	Sig  *types.Signature
+	// Results are the named result variables, or nil.
+	Results  []*types.Var
+	HasDefer bool
+	HasGoto  bool
+	// Captures are the variables of enclosing functions a function
+	// literal uses, in order of first use.
+	Captures []*types.Var
+	// Names are the identifiers the function uses, so that a rule can
+	// make a temporary that does not collide with any of them.
+	Names map[string]bool
+}
+
+// Branch is how a break, continue or goto is written in Rust.
+type Branch struct {
+	// Target is the *ast.ForStmt, *ast.RangeStmt, *ast.SwitchStmt,
+	// *ast.TypeSwitchStmt, *ast.SelectStmt or, for goto, the
+	// *ast.LabeledStmt it leaves or jumps to.
+	Target ast.Stmt
+	// Keyword is "break" or "continue": a continue of a loop with a post
+	// statement is a break out of the loop's body block.
+	Keyword string
+	// Label is the Rust label the branch names, or "" when the target is
+	// the innermost Rust loop around the branch and needs none.
+	Label string
+}
+
+// Target is what a loop, switch or select needs for the branches that
+// leave it: the labels on the Rust loop or block, "" when none.
+type Target struct {
+	Label string
+	// BodyLabel labels the body block of a loop with a post statement,
+	// which a continue leaves so that the post statement runs.
+	BodyLabel string
+}
+
+// Compute analyzes the files of one type-checked package.
+func Compute(info *types.Info, files []*ast.File) *Facts {
+	f := &Facts{
+		Types:    info,
+		Shapes:   map[*types.Var]Shape{},
+		Funcs:    map[ast.Node]*Func{},
+		Branches: map[*ast.BranchStmt]*Branch{},
+		Targets:  map[ast.Stmt]*Target{},
+	}
+	for _, file := range files {
+		for _, d := range file.Decls {
+			switch d := d.(type) {
+			case *ast.GenDecl:
+				// Package variables are reached from other packages and
+				// goroutines: always shared.
+				if d.Tok == token.VAR {
+					for _, s := range d.Specs {
+						for _, n := range s.(*ast.ValueSpec).Names {
+							if v, ok := info.Defs[n].(*types.Var); ok {
+								f.Shapes[v] = Shared
+							}
+						}
+					}
+				}
+			case *ast.FuncDecl:
+				if d.Body != nil {
+					f.function(d, d.Type, d.Body, nil)
+				}
+			}
+		}
+	}
+	return f
+}
+
+// unwrapPlainVariables turns on the escape analysis: a variable that is
+// never shared becomes a plain Rust variable. It is off until every
+// program is correct with every variable wrapped, as Tyler's plan orders
+// it: correctness first, then make it smarter, measured by the tests.
+const unwrapPlainVariables = false
+
+// ShapeOf is a variable's shape: shared, until the escape analysis is on.
+func (f *Facts) ShapeOf(v *types.Var) Shape {
+	if !unwrapPlainVariables {
+		return Shared
+	}
+	return f.Shapes[v]
+}
+
+// function analyzes one function and, through it, the literals inside.
+func (f *Facts) function(node ast.Node, typ *ast.FuncType, body *ast.BlockStmt, outer []*Func) {
+	fn := &Func{Node: node, Names: map[string]bool{}}
+	switch n := node.(type) {
+	case *ast.FuncDecl:
+		if obj, ok := f.Types.Defs[n.Name].(*types.Func); ok {
+			fn.Sig = obj.Type().(*types.Signature)
+		}
+	case *ast.FuncLit:
+		fn.Sig, _ = f.Types.TypeOf(n).(*types.Signature)
+	}
+	if fn.Sig != nil && fn.Sig.Results().Len() > 0 && fn.Sig.Results().At(0).Name() != "" {
+		for i := 0; i < fn.Sig.Results().Len(); i++ {
+			fn.Results = append(fn.Results, fn.Sig.Results().At(i))
+		}
+	}
+	f.Funcs[node] = fn
+	a := &funcAnalysis{f: f, fn: fn, own: map[*types.Var]bool{}, assigned: map[*types.Var]int{}, decl: map[*types.Var]bool{}}
+	a.declareParams(typ)
+	if d, ok := node.(*ast.FuncDecl); ok && d.Recv != nil {
+		a.declareFields(d.Recv)
+	}
+	a.walkBlock(body)
+	a.finish()
+	f.branches(body)
+}
+
+// funcAnalysis gathers one function's facts as it walks the function.
+type funcAnalysis struct {
+	f  *Facts
+	fn *Func
+	// own are the variables declared in this function (its literals
+	// included, which are analyzed on their own as well).
+	own map[*types.Var]bool
+	// assigned counts assignments to each variable after its declaration.
+	assigned map[*types.Var]int
+	decl     map[*types.Var]bool
+	// captured are variables used inside a nested function literal.
+	captured []*types.Var
+}
+
+func (a *funcAnalysis) declareParams(typ *ast.FuncType) {
+	a.declareFields(typ.Params)
+	a.declareFields(typ.Results)
+}
+
+func (a *funcAnalysis) declareFields(fl *ast.FieldList) {
+	if fl == nil {
+		return
+	}
+	for _, fld := range fl.List {
+		for _, n := range fld.Names {
+			if v, ok := a.f.Types.Defs[n].(*types.Var); ok {
+				a.own[v] = true
+			}
+		}
+	}
+}
+
+func (a *funcAnalysis) walkBlock(b *ast.BlockStmt) {
+	ast.Inspect(b, a.visit)
+}
+
+// visit records declarations, uses, assignments and address-taking, and
+// hands each function literal to an analysis of its own.
+func (a *funcAnalysis) visit(n ast.Node) bool {
+	switch n := n.(type) {
+	case *ast.FuncLit:
+		a.f.function(n, n.Type, n.Body, nil)
+		lit := a.f.Funcs[n]
+		for _, v := range lit.Captures {
+			if !containsVar(a.captured, v) {
+				a.captured = append(a.captured, v)
+			}
+			// A variable of an outer function that a nested literal
+			// uses is captured by this function too.
+			if !a.own[v] && !containsVar(a.fn.Captures, v) {
+				a.fn.Captures = append(a.fn.Captures, v)
+			}
+		}
+		// Uses inside the literal count as this function's too, for the
+		// literal's own captures of this function's variables.
+		ast.Inspect(n.Body, func(m ast.Node) bool {
+			if id, ok := m.(*ast.Ident); ok {
+				a.fn.Names[id.Name] = true
+			}
+			if as, ok := m.(*ast.AssignStmt); ok && as.Tok != token.DEFINE {
+				for _, l := range as.Lhs {
+					if v := rootVar(a.f.Types, l); v != nil {
+						a.assigned[v]++
+					}
+				}
+			}
+			if inc, ok := m.(*ast.IncDecStmt); ok {
+				if v := rootVar(a.f.Types, inc.X); v != nil {
+					a.assigned[v]++
+				}
+			}
+			if u, ok := m.(*ast.UnaryExpr); ok && u.Op == token.AND {
+				a.addressTaken(u.X)
+			}
+			return true
+		})
+		return false
+	case *ast.Ident:
+		a.fn.Names[n.Name] = true
+		if v, ok := a.f.Types.Defs[n].(*types.Var); ok && v != nil {
+			a.own[v] = true
+		}
+		if v, ok := a.f.Types.Uses[n].(*types.Var); ok && !v.IsField() && v.Parent() != nil && v.Parent() != v.Pkg().Scope() {
+			if !a.own[v] && !containsVar(a.fn.Captures, v) {
+				a.fn.Captures = append(a.fn.Captures, v)
+			}
+		}
+	case *ast.DeferStmt:
+		a.fn.HasDefer = true
+	case *ast.BranchStmt:
+		if n.Tok == token.GOTO {
+			a.fn.HasGoto = true
+		}
+	case *ast.AssignStmt:
+		if n.Tok != token.DEFINE {
+			for _, l := range n.Lhs {
+				if v := rootVar(a.f.Types, l); v != nil {
+					a.assigned[v]++
+				}
+			}
+		} else {
+			for _, l := range n.Lhs {
+				id, ok := l.(*ast.Ident)
+				if !ok {
+					continue
+				}
+				// A := that redeclares an existing variable assigns it.
+				if v, ok := a.f.Types.Uses[id].(*types.Var); ok {
+					a.assigned[v]++
+				}
+			}
+		}
+	case *ast.IncDecStmt:
+		if v := rootVar(a.f.Types, n.X); v != nil {
+			a.assigned[v]++
+		}
+	case *ast.RangeStmt:
+		if n.Tok == token.ASSIGN {
+			for _, l := range []ast.Expr{n.Key, n.Value} {
+				if v := rootVar(a.f.Types, l); v != nil {
+					a.assigned[v]++
+				}
+			}
+		}
+	case *ast.UnaryExpr:
+		if n.Op == token.AND {
+			a.addressTaken(n.X)
+		}
+	case *ast.SliceExpr:
+		// Slicing an array takes its address.
+		if t := a.f.Types.TypeOf(n.X); t != nil {
+			if _, ok := t.Underlying().(*types.Array); ok {
+				a.addressTaken(n.X)
+			}
+		}
+	case *ast.SelectorExpr:
+		// A pointer-method call on an addressable value takes its
+		// address.
+		if sel := a.f.Types.Selections[n]; sel != nil && sel.Kind() == types.MethodVal {
+			if m, ok := sel.Obj().(*types.Func); ok {
+				recv := m.Type().(*types.Signature).Recv()
+				if recv != nil {
+					if _, isPtr := recv.Type().(*types.Pointer); isPtr {
+						if _, xPtr := sel.Recv().Underlying().(*types.Pointer); !xPtr {
+							a.addressTaken(n.X)
+						}
+					}
+				}
+			}
+		}
+	}
+	return true
+}
+
+// addressTaken marks the variable at the root of a place as shared.
+func (a *funcAnalysis) addressTaken(x ast.Expr) {
+	if v := rootVar(a.f.Types, x); v != nil {
+		a.f.Shapes[v] = Shared
+	}
+}
+
+// finish decides the shapes of the variables closures capture: a
+// variable a closure captures and that is assigned after its declaration
+// is shared.
+func (a *funcAnalysis) finish() {
+	for _, v := range a.captured {
+		if a.assigned[v] > 0 {
+			a.f.Shapes[v] = Shared
+		}
+	}
+}
+
+// rootVar is the variable a place is part of: x in x, x.f, x[i] (x an
+// array), (x). Nil when the place is reached through a pointer, a slice
+// or a map, or is not a variable.
+func rootVar(info *types.Info, x ast.Expr) *types.Var {
+	for {
+		switch e := x.(type) {
+		case *ast.ParenExpr:
+			x = e.X
+		case *ast.Ident:
+			v, _ := info.ObjectOf(e).(*types.Var)
+			if v == nil || v.IsField() {
+				return nil
+			}
+			return v
+		case *ast.SelectorExpr:
+			sel := info.Selections[e]
+			if sel == nil || sel.Kind() != types.FieldVal || sel.Indirect() {
+				return nil
+			}
+			if _, ok := info.TypeOf(e.X).Underlying().(*types.Pointer); ok {
+				return nil
+			}
+			x = e.X
+		case *ast.IndexExpr:
+			t := info.TypeOf(e.X)
+			if t == nil {
+				return nil
+			}
+			if _, ok := t.Underlying().(*types.Array); !ok {
+				return nil
+			}
+			x = e.X
+		default:
+			return nil
+		}
+	}
+}
+
+func containsVar(vs []*types.Var, v *types.Var) bool {
+	for _, w := range vs {
+		if w == v {
+			return true
+		}
+	}
+	return false
+}
+
+// branches resolves every break, continue and goto in a function body
+// (not in its literals, which resolve their own) to its target, and
+// gives the targets the Rust labels the branches name.
+func (f *Facts) branches(body *ast.BlockStmt) {
+	b := &branchWalk{f: f, labels: map[string]ast.Stmt{}}
+	b.collectLabels(body)
+	b.stmt(body)
+}
+
+type branchWalk struct {
+	f *Facts
+	// open are the enclosing breakable statements, innermost last.
+	open   []ast.Stmt
+	labels map[string]ast.Stmt
+	n      int
+}
+
+// collectLabels maps each label of the function to its statement.
+func (b *branchWalk) collectLabels(body *ast.BlockStmt) {
+	ast.Inspect(body, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.LabeledStmt:
+			b.labels[n.Label.Name] = n
+		}
+		return true
+	})
+}
+
+func (b *branchWalk) target(s ast.Stmt) *Target {
+	t := b.f.Targets[s]
+	if t == nil {
+		t = &Target{}
+		b.f.Targets[s] = t
+	}
+	return t
+}
+
+func isLoop(s ast.Stmt) bool {
+	switch s.(type) {
+	case *ast.ForStmt, *ast.RangeStmt:
+		return true
+	}
+	return false
+}
+
+// label names a target's Rust label: the Go label when it has one.
+func (b *branchWalk) label(s ast.Stmt, kind string) string {
+	for name, l := range b.labels {
+		if l.(*ast.LabeledStmt).Stmt == s {
+			return "'" + name
+		}
+	}
+	b.n++
+	return "'" + kind + "_" + itoa(b.n)
+}
+
+func itoa(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	var d []byte
+	for ; n > 0; n /= 10 {
+		d = append([]byte{byte('0' + n%10)}, d...)
+	}
+	return string(d)
+}
+
+func (b *branchWalk) stmt(s ast.Stmt) {
+	ast.Inspect(s, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.ForStmt, *ast.RangeStmt, *ast.SwitchStmt, *ast.TypeSwitchStmt, *ast.SelectStmt:
+			st := n.(ast.Stmt)
+			b.open = append(b.open, st)
+			for _, kid := range children(st) {
+				b.stmt(kid)
+			}
+			b.open = b.open[:len(b.open)-1]
+			return false
+		case *ast.BranchStmt:
+			b.branch(n)
+		}
+		return true
+	})
+}
+
+// children are the statements inside a breakable statement.
+func children(s ast.Stmt) []ast.Stmt {
+	switch s := s.(type) {
+	case *ast.ForStmt:
+		return []ast.Stmt{s.Body}
+	case *ast.RangeStmt:
+		return []ast.Stmt{s.Body}
+	case *ast.SwitchStmt:
+		return []ast.Stmt{s.Body}
+	case *ast.TypeSwitchStmt:
+		return []ast.Stmt{s.Body}
+	case *ast.SelectStmt:
+		return []ast.Stmt{s.Body}
+	}
+	return nil
+}
+
+func (b *branchWalk) branch(n *ast.BranchStmt) {
+	br := &Branch{Keyword: n.Tok.String()}
+	switch n.Tok {
+	case token.GOTO:
+		br.Target = b.labels[n.Label.Name]
+		br.Label = "'" + n.Label.Name
+		b.f.Branches[n] = br
+		return
+	case token.FALLTHROUGH:
+		b.f.Branches[n] = br
+		return
+	}
+	// The target: the labeled statement, or the innermost loop (for
+	// continue) or breakable statement (for break).
+	var tgt ast.Stmt
+	inner := -1
+	for i := len(b.open) - 1; i >= 0; i-- {
+		s := b.open[i]
+		if n.Label != nil {
+			if l, ok := b.labels[n.Label.Name].(*ast.LabeledStmt); ok && l.Stmt == s {
+				tgt, inner = s, i
+				break
+			}
+			continue
+		}
+		if n.Tok == token.CONTINUE && !isLoop(s) {
+			continue
+		}
+		tgt, inner = s, i
+		break
+	}
+	if tgt == nil {
+		return
+	}
+	br.Target = tgt
+	t := b.target(tgt)
+	// A continue of a for loop with a post statement leaves the body
+	// block, so the post statement runs.
+	if fs, ok := tgt.(*ast.ForStmt); ok && n.Tok == token.CONTINUE && fs.Post != nil {
+		if t.BodyLabel == "" {
+			t.BodyLabel = b.label(tgt, "body")
+			if _, isGo := b.labels[t.BodyLabel[1:]]; isGo {
+				t.BodyLabel += "_body"
+			}
+		}
+		br.Keyword = "break"
+		br.Label = t.BodyLabel
+		b.f.Branches[n] = br
+		return
+	}
+	// A switch or select is a Rust block, which only a labeled break
+	// leaves. A loop needs a label when another loop is in between.
+	needLabel := !isLoop(tgt)
+	for i := inner + 1; i < len(b.open); i++ {
+		if isLoop(b.open[i]) {
+			needLabel = true
+		}
+	}
+	if needLabel {
+		if t.Label == "" {
+			kind := "loop"
+			if !isLoop(tgt) {
+				kind = "switch"
+			}
+			t.Label = b.label(tgt, kind)
+		}
+		br.Label = t.Label
+	}
+	b.f.Branches[n] = br
+}

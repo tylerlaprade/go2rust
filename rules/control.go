@@ -1,0 +1,492 @@
+package rules
+
+import (
+	"fmt"
+	"go/ast"
+	"go/token"
+	"go/types"
+	"strings"
+
+	"go2rust/facts"
+)
+
+// ---- for (3.5).
+
+func (e *Emitter) forStmt(s *ast.ForStmt) string {
+	var b strings.Builder
+	b.WriteString("{\n")
+	if s.Init != nil {
+		b.WriteString(e.stmt(s.Init))
+	}
+	cond := "true"
+	if s.Cond != nil {
+		cond = e.expr(s.Cond)
+	}
+	// Each iteration has its own copy of the variables the init
+	// declares (Go 1.22): before the post statement, each shared one is
+	// rebound to a new variable holding its current value, so a closure
+	// from this iteration keeps this iteration's variable.
+	var renew strings.Builder
+	for _, v := range e.loopVars(s.Init) {
+		if e.facts.ShapeOf(v) != facts.Shared {
+			continue
+		}
+		n := ident(v.Name())
+		fmt.Fprintf(&b, "let mut %s = %s;\n", n, n)
+		fmt.Fprintf(&renew, "%s = Ptr::new(%s.load());\n", n, n)
+	}
+	body := e.stmtList(s.Body.List)
+	if t := e.facts.Targets[s]; t != nil && t.BodyLabel != "" {
+		body = t.BodyLabel + ": {\n" + body + "}\n"
+	}
+	post := ""
+	if s.Post != nil {
+		post = e.stmt(s.Post)
+	}
+	fmt.Fprintf(&b, "%swhile %s {\n%s%s%s}\n}\n", e.label(s), cond, body, renew.String(), post)
+	return b.String()
+}
+
+// loopVars are the variables a for statement's init declares.
+func (e *Emitter) loopVars(init ast.Stmt) []*types.Var {
+	as, ok := init.(*ast.AssignStmt)
+	if !ok || as.Tok != token.DEFINE {
+		return nil
+	}
+	var vs []*types.Var
+	for _, l := range as.Lhs {
+		if v, ok := e.facts.Types.Defs[l.(*ast.Ident)].(*types.Var); ok {
+			vs = append(vs, v)
+		}
+	}
+	return vs
+}
+
+// ---- range (3.6).
+
+func (e *Emitter) rangeStmt(s *ast.RangeStmt) string {
+	xt := e.typeOf(s.X)
+	var key, val ast.Expr = s.Key, s.Value
+	k, v := e.fresh("k"), e.fresh("v")
+	bind := func(x ast.Expr, tmp string, t types.Type) string {
+		if x == nil || isBlank(x) {
+			return ""
+		}
+		if s.Tok == token.DEFINE {
+			vr, _ := e.facts.Types.Defs[x.(*ast.Ident)].(*types.Var)
+			if vr == nil {
+				return ""
+			}
+			return e.declareVar(vr, tmp)
+		}
+		return e.store(x, e.convertValue(tmp, t, e.typeOf(x)))
+	}
+	body := e.stmtList(s.Body.List)
+	x := e.under(e.expr(s.X), xt)
+	head := ""
+	var kt, vt types.Type
+	switch u := xt.Underlying().(type) {
+	case *types.Basic:
+		if isString(u) {
+			head = fmt.Sprintf("for (%s, %s) in %s.runes()", k, v, x)
+			kt, vt = types.Typ[types.Int], types.Typ[types.Rune]
+		} else {
+			// range over an integer.
+			head = fmt.Sprintf("for %s in 0..%s", k, x)
+			kt = xt
+		}
+	case *types.Slice:
+		head = fmt.Sprintf("for (%s, %s) in %s.range()", k, v, x)
+		kt, vt = types.Typ[types.Int], u.Elem()
+	case *types.Array:
+		head = fmt.Sprintf("for (%s, %s) in %s.into_iter().enumerate()", k, v, x)
+		kt, vt = types.Typ[types.Int], u.Elem()
+		return e.rangeLoop(s, head, bind(key, "("+k+" as i64)", kt)+bind(val, v, vt), body)
+	case *types.Pointer:
+		arr := u.Elem().Underlying().(*types.Array)
+		head = fmt.Sprintf("for %s in 0..%di64", k, arr.Len())
+		kt = types.Typ[types.Int]
+		vbind := ""
+		if val != nil && !isBlank(val) {
+			vbind = bind(val, fmt.Sprintf("%s.elem(%s).load()", x, k), arr.Elem())
+		}
+		return e.rangeLoop(s, head, bind(key, k, kt)+vbind, body)
+	case *types.Map:
+		head = fmt.Sprintf("for (%s, %s) in %s.range()", k, v, x)
+		kt, vt = u.Key(), u.Elem()
+	case *types.Chan:
+		head = fmt.Sprintf("while let Some(%s) = %s.recv_until_closed()", k, x)
+		kt = u.Elem()
+	case *types.Signature:
+		return e.rangeFunc(s, x, u, body)
+	default:
+		return unsupported("range", s) + ";\n"
+	}
+	return e.rangeLoop(s, head, bind(key, k, kt)+bind(val, v, vt), body)
+}
+
+func (e *Emitter) rangeLoop(s *ast.RangeStmt, head, binds, body string) string {
+	return fmt.Sprintf("%s%s {\n%s%s}\n", e.label(s), head, binds, body)
+}
+
+// rangeFunc ranges over an iterator function: the body becomes the yield
+// function, which returns false to stop.
+func (e *Emitter) rangeFunc(s *ast.RangeStmt, x string, sig *types.Signature, body string) string {
+	yield := sig.Params().At(0).Type().(*types.Signature)
+	var ps []string
+	var binds string
+	for i := 0; i < yield.Params().Len(); i++ {
+		p := e.fresh("y")
+		ps = append(ps, p+": "+e.rustType(yield.Params().At(i).Type()))
+		var target ast.Expr
+		if i == 0 {
+			target = s.Key
+		} else {
+			target = s.Value
+		}
+		if target == nil || isBlank(target) {
+			continue
+		}
+		if s.Tok == token.DEFINE {
+			if vr, ok := e.facts.Types.Defs[target.(*ast.Ident)].(*types.Var); ok {
+				binds += e.declareVar(vr, p)
+			}
+		} else {
+			binds += e.store(target, p)
+		}
+	}
+	return fmt.Sprintf("%s.get()(Func::from(move |%s| -> bool {\n%s%s\ntrue\n}));\n", x, strings.Join(ps, ", "), binds, body)
+}
+
+// ---- switch (3.7).
+
+func (e *Emitter) switchStmt(s *ast.SwitchStmt) string {
+	var b strings.Builder
+	b.WriteString(e.label(s) + "{\n")
+	if s.Init != nil {
+		b.WriteString(e.stmt(s.Init))
+	}
+	tag := "true"
+	var tagType types.Type = types.Typ[types.Bool]
+	if s.Tag != nil {
+		tag = e.fresh("tag")
+		tagType = e.typeOf(s.Tag)
+		fmt.Fprintf(&b, "let %s = %s;\n", tag, e.expr(s.Tag))
+	}
+	b.WriteString("let mut fall = false;\n")
+	// Cases are tested in order, the default last; a matching case's
+	// body runs, and fallthrough runs the next body too.
+	var def *ast.CaseClause
+	clauses := s.Body.List
+	matched := e.fresh("matched")
+	fmt.Fprintf(&b, "let mut %s = false;\n", matched)
+	for i, c := range clauses {
+		cc := c.(*ast.CaseClause)
+		if cc.List == nil {
+			def = cc
+			_ = i
+		}
+	}
+	// Each clause: run when falling into it, or when it matches and no
+	// earlier case did. The default runs if nothing matched, in its
+	// source position for fallthrough's sake.
+	for _, c := range clauses {
+		cc := c.(*ast.CaseClause)
+		var conds []string
+		for _, x := range cc.List {
+			if s.Tag == nil {
+				conds = append(conds, e.expr(x))
+			} else {
+				conds = append(conds, fmt.Sprintf("%s == %s", e.convertValue(tag, tagType, commonType(tagType, e.typeOf(x))), e.convert(x, commonType(tagType, e.typeOf(x)))))
+			}
+		}
+		test := "false"
+		if len(conds) > 0 {
+			test = "(" + strings.Join(conds, " || ") + ")"
+		}
+		if cc == def {
+			continue
+		}
+		fmt.Fprintf(&b, "if fall || (!%s && %s) {\n%s = true;\nfall = false;\n%s}\n", matched, test, matched, e.stmtList(cc.Body))
+	}
+	if def != nil {
+		// The default runs when nothing matched; a fallthrough into the
+		// clause after it is resolved by placing the bodies that follow
+		// the default after it.
+		after := false
+		fmt.Fprintf(&b, "if !%s {\nfall = false;\n%s}\n", matched, e.stmtList(def.Body))
+		for _, c := range clauses {
+			cc := c.(*ast.CaseClause)
+			if cc == def {
+				after = true
+				continue
+			}
+			if after {
+				fmt.Fprintf(&b, "if fall {\nfall = false;\n%s}\n", e.stmtList(cc.Body))
+			}
+		}
+	}
+	b.WriteString("}\n")
+	return b.String()
+}
+
+// commonType is the type a switch compares its tag and a case in: the
+// interface when one of them is.
+func commonType(a, b types.Type) types.Type {
+	if isInterface(a) {
+		return a
+	}
+	if isInterface(b) {
+		return b
+	}
+	return a
+}
+
+// ---- Type switch (3.8).
+
+func (e *Emitter) typeSwitch(s *ast.TypeSwitchStmt) string {
+	var b strings.Builder
+	b.WriteString(e.label(s) + "{\n")
+	if s.Init != nil {
+		b.WriteString(e.stmt(s.Init))
+	}
+	var x ast.Expr
+	var bound *ast.Ident
+	switch a := s.Assign.(type) {
+	case *ast.AssignStmt:
+		bound = a.Lhs[0].(*ast.Ident)
+		x = a.Rhs[0].(*ast.TypeAssertExpr).X
+	case *ast.ExprStmt:
+		x = a.X.(*ast.TypeAssertExpr).X
+	}
+	val := e.fresh("x")
+	fmt.Fprintf(&b, "let %s = %s;\n", val, e.expr(x))
+	first := true
+	var def *ast.CaseClause
+	for _, c := range s.Body.List {
+		cc := c.(*ast.CaseClause)
+		if cc.List == nil {
+			def = cc
+			continue
+		}
+		var conds []string
+		for _, t := range cc.List {
+			tt := e.typeOf(t)
+			switch {
+			case isNilExpr(e, t):
+				conds = append(conds, val+".is_nil()")
+			case isInterface(tt):
+				conds = append(conds, fmt.Sprintf("%s.implements(%s)", val, e.methodIDs(tt)))
+			default:
+				conds = append(conds, fmt.Sprintf("%s.is::<%s>()", val, e.rustType(tt)))
+			}
+		}
+		if !first {
+			b.WriteString(" else ")
+		}
+		first = false
+		fmt.Fprintf(&b, "if %s {\n%s%s}", strings.Join(conds, " || "), e.caseBinding(cc, bound, val), e.stmtList(cc.Body))
+	}
+	if def != nil {
+		if !first {
+			b.WriteString(" else {\n")
+		} else {
+			b.WriteString("{\n")
+		}
+		b.WriteString(e.caseBinding(def, bound, val) + e.stmtList(def.Body) + "}")
+	}
+	b.WriteString("\n}\n")
+	return b.String()
+}
+
+// caseBinding declares a type switch's variable in one clause: the value
+// as the clause's single type, or the interface value itself.
+func (e *Emitter) caseBinding(cc *ast.CaseClause, bound *ast.Ident, val string) string {
+	if bound == nil {
+		return ""
+	}
+	obj, ok := e.facts.Types.Implicits[cc].(*types.Var)
+	if !ok {
+		return ""
+	}
+	if len(cc.List) == 1 && !isNilExpr(e, cc.List[0]) && !isInterface(obj.Type()) {
+		return e.declareVar(obj, fmt.Sprintf("%s.assert::<%s>()", val, e.rustType(obj.Type())))
+	}
+	return e.declareVar(obj, val+".clone()")
+}
+
+// ---- defer (3.12) and go (3.13).
+
+// deferStmt evaluates the function and its arguments now, and pushes
+// the call to run when the function returns or panics.
+func (e *Emitter) deferStmt(s *ast.DeferStmt) string {
+	pre, call := e.deferredCall(s.Call)
+	return "{\n" + strings.Join(pre, "\n") + "\ndefers.push(Box::new(move || { " + call + "; }));\n}\n"
+}
+
+func (e *Emitter) goStmt(s *ast.GoStmt) string {
+	pre, call := e.deferredCall(s.Call)
+	return "{\n" + strings.Join(pre, "\n") + "\ngo_spawn(move || { " + call + "; });\n}\n"
+}
+
+// deferredCall splits a call into the evaluation of its function and
+// arguments, which happens now, and the call itself, which happens later.
+func (e *Emitter) deferredCall(x *ast.CallExpr) ([]string, string) {
+	var pre []string
+	var args []*ast.Ident
+	// Each argument into a temporary now.
+	newArgs := make([]ast.Expr, len(x.Args))
+	for i, a := range x.Args {
+		t := e.fresh("arg")
+		pre = append(pre, fmt.Sprintf("let %s = %s;", t, e.expr(a)))
+		id := ast.NewIdent(t)
+		args = append(args, id)
+		newArgs[i] = a
+	}
+	// The call, with the temporaries for arguments.
+	fun := unparen(x.Fun)
+	if tv := e.facts.Types.Types[fun]; tv.IsType() {
+		return pre, e.expr(x)
+	}
+	if lit, ok := fun.(*ast.FuncLit); ok && len(x.Args) == 0 {
+		f := e.fresh("f")
+		pre = append(pre, fmt.Sprintf("let %s = %s;", f, e.funcLit(lit)))
+		return pre, f + ".get()()"
+	}
+	var argVals []string
+	for i := range args {
+		argVals = append(argVals, args[i].Name)
+	}
+	sig, _ := e.typeOf(fun).Underlying().(*types.Signature)
+	if id, ok := fun.(*ast.Ident); ok {
+		if b, ok := e.facts.Types.ObjectOf(id).(*types.Builtin); ok {
+			// A builtin: evaluate its operands now too.
+			return pre, e.deferredBuiltin(x, b.Name(), argVals)
+		}
+	}
+	if sel, ok := fun.(*ast.SelectorExpr); ok {
+		if s := e.facts.Types.Selections[sel]; s != nil && s.Kind() == types.MethodVal {
+			// The receiver is evaluated now, as a method value.
+			f := e.fresh("f")
+			pre = append(pre, fmt.Sprintf("let %s = %s;", f, e.methodValue(sel, s)))
+			return pre, fmt.Sprintf("%s.get()(%s)", f, strings.Join(e.convertedArgs(x, sig, argVals), ", "))
+		}
+	}
+	if e.isNamedFunc(fun) {
+		return pre, fmt.Sprintf("%s(%s)", e.funcName(fun), strings.Join(e.convertedArgs(x, sig, argVals), ", "))
+	}
+	f := e.fresh("f")
+	pre = append(pre, fmt.Sprintf("let %s = %s;", f, e.expr(fun)))
+	return pre, fmt.Sprintf("%s.get()(%s)", f, strings.Join(e.convertedArgs(x, sig, argVals), ", "))
+}
+
+// convertedArgs converts already-evaluated arguments to the parameters'
+// types, packing a variadic tail.
+func (e *Emitter) convertedArgs(x *ast.CallExpr, sig *types.Signature, vals []string) []string {
+	if sig == nil {
+		return vals
+	}
+	out := make([]string, len(vals))
+	for i, v := range vals {
+		var pt types.Type
+		if sig.Variadic() && i >= sig.Params().Len()-1 {
+			pt = sig.Params().At(sig.Params().Len() - 1).Type()
+			if !x.Ellipsis.IsValid() {
+				pt = pt.Underlying().(*types.Slice).Elem()
+			}
+		} else {
+			pt = sig.Params().At(i).Type()
+		}
+		out[i] = e.convertValue(v, e.typeOf(x.Args[i]), pt)
+	}
+	return e.packVariadic(sig, out, x)
+}
+
+// deferredBuiltin is a deferred or spawned builtin call.
+func (e *Emitter) deferredBuiltin(x *ast.CallExpr, name string, vals []string) string {
+	switch name {
+	case "panic":
+		return "go_panic(" + e.convertValue(vals[0], e.typeOf(x.Args[0]), types.Universe.Lookup("any").Type()) + ")"
+	case "close":
+		return e.under(vals[0], e.typeOf(x.Args[0])) + ".close()"
+	case "recover":
+		return "{ recover(); }"
+	case "print", "println":
+		var ps []string
+		for _, v := range vals {
+			ps = append(ps, "&"+v+" as &dyn Printable")
+		}
+		return fmt.Sprintf("go_print(&[%s], %v)", strings.Join(ps, ", "), name == "println")
+	}
+	return unsupported("deferred builtin "+name, x)
+}
+
+// ---- select (3.9).
+
+func (e *Emitter) selectStmt(s *ast.SelectStmt) string {
+	var b strings.Builder
+	b.WriteString(e.label(s) + "{\n")
+	var cases []string
+	var arms []string
+	hasDefault := false
+	idx := 0
+	for _, c := range s.Body.List {
+		cc := c.(*ast.CommClause)
+		if cc.Comm == nil {
+			hasDefault = true
+			arms = append(arms, fmt.Sprintf("_ => {\n%s}\n", e.stmtList(cc.Body)))
+			continue
+		}
+		switch comm := cc.Comm.(type) {
+		case *ast.SendStmt:
+			ch, v := e.fresh("ch"), e.fresh("v")
+			ct := e.typeOf(comm.Chan).Underlying().(*types.Chan)
+			fmt.Fprintf(&b, "let %s = %s;\nlet %s = %s;\n", ch, e.under(e.expr(comm.Chan), e.typeOf(comm.Chan)), v, e.convert(comm.Value, ct.Elem()))
+			cases = append(cases, fmt.Sprintf("%s.send_case(%s)", ch, v))
+			arms = append(arms, fmt.Sprintf("(%d, _) => {\n%s}\n", idx, e.stmtList(cc.Body)))
+		default:
+			recv, lhs, tok := recvOf(comm)
+			ch := e.fresh("ch")
+			fmt.Fprintf(&b, "let %s = %s;\n", ch, e.under(e.expr(recv.X), e.typeOf(recv.X)))
+			cases = append(cases, ch+".recv_case()")
+			bind := ""
+			got := e.fresh("got")
+			elem := e.typeOf(recv.X).Underlying().(*types.Chan).Elem()
+			for i, l := range lhs {
+				if isBlank(l) {
+					continue
+				}
+				part := fmt.Sprintf("%s.0.downcast::<%s>()", got, e.rustType(elem))
+				if i == 1 {
+					part = got + ".1"
+				}
+				if tok == token.DEFINE {
+					if v, ok := e.facts.Types.Defs[l.(*ast.Ident)].(*types.Var); ok {
+						bind += e.declareVar(v, part)
+					}
+				} else {
+					bind += e.store(l, part)
+				}
+			}
+			arms = append(arms, fmt.Sprintf("(%d, %s) => {\n%s%s}\n", idx, got, bind, e.stmtList(cc.Body)))
+		}
+		idx++
+	}
+	if !hasDefault {
+		arms = append(arms, "_ => unreachable!(),\n")
+	}
+	fmt.Fprintf(&b, "match select(vec![%s], %v) {\n%s}\n}\n", strings.Join(cases, ", "), hasDefault, strings.Join(arms, ""))
+	return b.String()
+}
+
+// recvOf takes a select case's receive apart: the receive, the variables
+// it assigns, and := or =.
+func recvOf(s ast.Stmt) (*ast.UnaryExpr, []ast.Expr, token.Token) {
+	switch s := s.(type) {
+	case *ast.ExprStmt:
+		return unparen(s.X).(*ast.UnaryExpr), nil, token.ILLEGAL
+	case *ast.AssignStmt:
+		return unparen(s.Rhs[0]).(*ast.UnaryExpr), s.Lhs, s.Tok
+	}
+	return nil, nil, token.ILLEGAL
+}

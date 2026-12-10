@@ -1,0 +1,269 @@
+package rules
+
+import (
+	"fmt"
+	"go/ast"
+	"go/constant"
+	"go/types"
+	"sort"
+	"strings"
+)
+
+// ---- Builtins (translation_rules.md 4.10).
+
+func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
+	arg := func(i int) string { return e.expr(x.Args[i]) }
+	argU := func(i int) string { return e.under(e.expr(x.Args[i]), e.typeOf(x.Args[i])) }
+	t := e.typeOf(x)
+	switch name {
+	case "len":
+		if isString(e.typeOf(x.Args[0])) {
+			return argU(0) + ".len()"
+		}
+		if isPointer(e.typeOf(x.Args[0])) {
+			// len of a pointer to an array is the array's length.
+			return fmt.Sprintf("%di64", e.typeOf(x.Args[0]).Underlying().(*types.Pointer).Elem().Underlying().(*types.Array).Len())
+		}
+		return argU(0) + ".len()"
+	case "cap":
+		return argU(0) + ".cap()"
+	case "append":
+		st := e.typeOf(x.Args[0])
+		elem := st.Underlying().(*types.Slice).Elem()
+		sPre, sVal := e.operand(x.Args[0])
+		if x.Ellipsis.IsValid() {
+			morePre, moreVal := e.operand(x.Args[1])
+			src := e.under(moreVal, e.typeOf(x.Args[1]))
+			if isString(e.typeOf(x.Args[1])) {
+				src = "Slice::from(" + src + ".as_bytes().to_vec())"
+			}
+			return block(append(sPre, morePre...), e.wrap(fmt.Sprintf("%s.append_slice(&%s)", e.under(sVal, st), src), t))
+		}
+		pre := sPre
+		var vals []string
+		for _, a := range x.Args[1:] {
+			v := e.convert(a, elem)
+			if !isSimple(v) {
+				tmp := e.fresh("a")
+				pre = append(pre, fmt.Sprintf("let %s = %s;", tmp, v))
+				v = tmp
+			}
+			vals = append(vals, v)
+		}
+		return block(pre, e.wrap(fmt.Sprintf("%s.append(vec![%s])", e.under(sVal, st), strings.Join(vals, ", ")), t))
+	case "copy":
+		dPre, dVal := e.operand(x.Args[0])
+		sPre, sVal := e.operand(x.Args[1])
+		src := e.under(sVal, e.typeOf(x.Args[1]))
+		if isString(e.typeOf(x.Args[1])) {
+			return block(append(dPre, sPre...), fmt.Sprintf("copy_string(&%s, &%s)", e.under(dVal, e.typeOf(x.Args[0])), src))
+		}
+		return block(append(dPre, sPre...), fmt.Sprintf("copy(&%s, &%s)", e.under(dVal, e.typeOf(x.Args[0])), src))
+	case "delete":
+		mPre, mVal := e.operand(x.Args[0])
+		mt := e.typeOf(x.Args[0]).Underlying().(*types.Map)
+		return block(mPre, fmt.Sprintf("%s.delete(&%s)", e.under(mVal, e.typeOf(x.Args[0])), e.convert(x.Args[1], mt.Key())))
+	case "clear":
+		return argU(0) + ".clear()"
+	case "close":
+		return argU(0) + ".close()"
+	case "make":
+		return e.makeBuiltin(x, t)
+	case "new":
+		return "Ptr::new(" + e.zeroValue(e.typeOf(x.Args[0])) + ")"
+	case "panic":
+		return "go_panic(" + e.convert(x.Args[0], types.Universe.Lookup("any").Type()) + ")"
+	case "recover":
+		return "recover()"
+	case "print", "println":
+		var vals []string
+		for i := range x.Args {
+			vals = append(vals, "&"+argU(i)+" as &dyn Printable")
+		}
+		return fmt.Sprintf("go_print(&[%s] as &[&dyn Printable], %v)", strings.Join(vals, ", "), name == "println")
+	case "min", "max":
+		vals := []string{}
+		for i := range x.Args {
+			vals = append(vals, e.convertValue(arg(i), e.typeOf(x.Args[i]), t))
+		}
+		v := vals[0]
+		for _, w := range vals[1:] {
+			v = fmt.Sprintf("go_%s(%s, %s)", name, v, w)
+		}
+		return v
+	case "complex":
+		return fmt.Sprintf("%s::new(%s, %s)", e.rustType(t), arg(0), arg(1))
+	case "real":
+		return argU(0) + ".re"
+	case "imag":
+		return argU(0) + ".im"
+	case "unsafe.Sizeof":
+		return fmt.Sprintf("%di64", e.sizeof(e.typeOf(x.Args[0])))
+	case "unsafe.Alignof":
+		return fmt.Sprintf("%di64", types.SizesFor("gc", "amd64").Alignof(e.typeOf(x.Args[0])))
+	case "unsafe.String":
+		return fmt.Sprintf("GoString::from_raw(%s, %s)", arg(0), arg(1))
+	case "unsafe.StringData":
+		return fmt.Sprintf("%s.data()", arg(0))
+	case "unsafe.Slice":
+		return fmt.Sprintf("Slice::from_raw_ptr(%s, %s)", arg(0), arg(1))
+	case "unsafe.SliceData":
+		return fmt.Sprintf("%s.data()", arg(0))
+	case "unsafe.Add":
+		return fmt.Sprintf("%s.add(%s as i64)", arg(0), arg(1))
+	}
+	return unsupported("builtin "+name, x)
+}
+
+func (e *Emitter) sizeof(t types.Type) int64 {
+	return types.SizesFor("gc", "amd64").Sizeof(t)
+}
+
+// makeBuiltin is make of a slice, map or channel.
+func (e *Emitter) makeBuiltin(x *ast.CallExpr, t types.Type) string {
+	n := func(i int) string {
+		if i >= len(x.Args) {
+			return ""
+		}
+		return e.asInt(e.expr(x.Args[i]), x.Args[i])
+	}
+	var v string
+	switch t.Underlying().(type) {
+	case *types.Slice:
+		c := n(2)
+		if c == "" {
+			c = n(1)
+		}
+		v = fmt.Sprintf("Slice::make(%s, %s)", n(1), c)
+	case *types.Map:
+		v = "Map::new()"
+	case *types.Chan:
+		c := n(1)
+		if c == "" {
+			c = "0"
+		}
+		v = fmt.Sprintf("Chan::new(%s)", c)
+	default:
+		return unsupported("make", x)
+	}
+	return e.wrap(v, t)
+}
+
+// ---- Composite literals (4.2).
+
+func (e *Emitter) composite(x *ast.CompositeLit, t types.Type) string {
+	if p, ok := t.Underlying().(*types.Pointer); ok {
+		// An element &T{...} written {...} in a literal of pointers.
+		return "Ptr::new(" + e.composite(x, p.Elem()) + ")"
+	}
+	switch u := t.Underlying().(type) {
+	case *types.Struct:
+		return e.structLit(x, t, u)
+	case *types.Slice:
+		elems := e.elements(x, u.Elem(), -1)
+		if len(x.Elts) == 0 {
+			return e.wrap("Slice::make(0, 0)", t)
+		}
+		return e.wrap("Slice::from(vec!["+strings.Join(elems, ", ")+"])", t)
+	case *types.Array:
+		return e.wrap("["+strings.Join(e.elements(x, u.Elem(), u.Len()), ", ")+"]", t)
+	case *types.Map:
+		var kvs []string
+		for _, el := range x.Elts {
+			kv := el.(*ast.KeyValueExpr)
+			kvs = append(kvs, fmt.Sprintf("(%s, %s)", e.element(kv.Key, u.Key()), e.element(kv.Value, u.Elem())))
+		}
+		return e.wrap("Map::from(vec!["+strings.Join(kvs, ", ")+"])", t)
+	}
+	return unsupported("composite literal", x)
+}
+
+// element is one element of a composite literal; an element literal may
+// omit its type.
+func (e *Emitter) element(x ast.Expr, t types.Type) string {
+	if cl, ok := x.(*ast.CompositeLit); ok && cl.Type == nil {
+		return e.composite(cl, t)
+	}
+	return e.convert(x, t)
+}
+
+// elements lays out a slice or array literal's elements by index; an
+// array's missing elements are zero.
+func (e *Emitter) elements(x *ast.CompositeLit, elem types.Type, n int64) []string {
+	byIndex := map[int64]string{}
+	var max, next int64
+	for _, el := range x.Elts {
+		v := el
+		if kv, ok := el.(*ast.KeyValueExpr); ok {
+			k := e.facts.Types.Types[kv.Key].Value
+			idx, _ := constIndex(k)
+			next = idx
+			v = kv.Value
+		}
+		byIndex[next] = e.element(v, elem)
+		next++
+		if next > max {
+			max = next
+		}
+	}
+	if n < 0 {
+		n = max
+	}
+	out := make([]string, n)
+	for i := int64(0); i < n; i++ {
+		if v, ok := byIndex[i]; ok {
+			out[i] = v
+		} else {
+			out[i] = e.zeroValue(elem)
+		}
+	}
+	return out
+}
+
+// structLit is T{f: v}: every field present, the unnamed ones zero.
+func (e *Emitter) structLit(x *ast.CompositeLit, t types.Type, st *types.Struct) string {
+	vals := map[int]string{}
+	for i, el := range x.Elts {
+		if kv, ok := el.(*ast.KeyValueExpr); ok {
+			name := kv.Key.(*ast.Ident).Name
+			for j := 0; j < st.NumFields(); j++ {
+				if st.Field(j).Name() == name {
+					vals[j] = e.element(kv.Value, st.Field(j).Type())
+				}
+			}
+			continue
+		}
+		vals[i] = e.element(el, st.Field(i).Type())
+	}
+	var fields []string
+	for j := 0; j < st.NumFields(); j++ {
+		v, ok := vals[j]
+		if !ok {
+			v = e.zeroValue(st.Field(j).Type())
+		}
+		fields = append(fields, fieldIdent(st, j)+": "+v)
+	}
+	name := e.rustType(t)
+	if i := strings.Index(name, "<"); i >= 0 {
+		name = name[:i]
+	}
+	return name + " { " + strings.Join(fields, ", ") + " }"
+}
+
+// keysInOrder sorts integer keys.
+func keysInOrder(m map[int]string) []int {
+	ks := make([]int, 0, len(m))
+	for k := range m {
+		ks = append(ks, k)
+	}
+	sort.Ints(ks)
+	return ks
+}
+
+// constIndex is a constant index of a keyed array or slice element.
+func constIndex(v constant.Value) (int64, bool) {
+	if v == nil {
+		return 0, false
+	}
+	return constant.Int64Val(constant.ToInt(v))
+}

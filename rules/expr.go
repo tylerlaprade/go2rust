@@ -1,0 +1,501 @@
+package rules
+
+import (
+	"fmt"
+	"go/ast"
+	"go/token"
+	"go/types"
+	"strings"
+)
+
+func (e *Emitter) typeOf(x ast.Expr) types.Type {
+	return e.facts.Types.TypeOf(x)
+}
+
+// under is a value of a newtype as its underlying value, the operand of
+// a built-in operation; other values are unchanged.
+func (e *Emitter) under(v string, t types.Type) string {
+	if isNamedNonStruct(t) {
+		return v + ".0"
+	}
+	return v
+}
+
+// wrap makes an underlying value a value of t when t is a newtype.
+func (e *Emitter) wrap(v string, t types.Type) string {
+	if isNamedNonStruct(t) {
+		return e.rustType(t) + "(" + v + ")"
+	}
+	return v
+}
+
+// expr is an expression's value: an owned copy, as Go's values are
+// (translation_rules.md 4).
+func (e *Emitter) expr(x ast.Expr) string {
+	tv := e.facts.Types.Types[x]
+	if tv.Value != nil {
+		return e.constExpr(x, tv)
+	}
+	switch x := x.(type) {
+	case *ast.ParenExpr:
+		return "(" + e.expr(x.X) + ")"
+	case *ast.Ident:
+		return e.identExpr(x)
+	case *ast.BinaryExpr:
+		return e.binary(x)
+	case *ast.UnaryExpr:
+		return e.unary(x)
+	case *ast.StarExpr:
+		pPre, pVal := e.operand(x.X)
+		return block(pPre, pVal+".load()")
+	case *ast.CallExpr:
+		return e.call(x)
+	case *ast.SelectorExpr:
+		return e.selector(x)
+	case *ast.IndexExpr:
+		return e.index(x)
+	case *ast.IndexListExpr:
+		return e.funcValue(x)
+	case *ast.SliceExpr:
+		return e.sliceExpr(x)
+	case *ast.CompositeLit:
+		return e.composite(x, e.typeOf(x))
+	case *ast.FuncLit:
+		return e.funcLit(x)
+	case *ast.TypeAssertExpr:
+		return e.typeAssert(x)
+	}
+	return unsupported("expression", x)
+}
+
+// constExpr is a constant: by name when it names a constant of its
+// type, otherwise its value (4.1).
+func (e *Emitter) constExpr(x ast.Expr, tv types.TypeAndValue) string {
+	t := tv.Type
+	if b, ok := t.(*types.Basic); ok && b.Info()&types.IsUntyped != 0 {
+		t = types.Default(t)
+	}
+	var id *ast.Ident
+	switch y := x.(type) {
+	case *ast.Ident:
+		id = y
+	case *ast.SelectorExpr:
+		id = y.Sel
+	}
+	if id != nil {
+		if c, ok := e.facts.Types.ObjectOf(id).(*types.Const); ok && c.Parent() == c.Pkg().Scope() {
+			ct := c.Type()
+			if b, ok := ct.(*types.Basic); ok && b.Info()&types.IsUntyped != 0 {
+				ct = types.Default(ct)
+			}
+			if types.Identical(ct, t) {
+				return e.objName(c)
+			}
+		}
+	}
+	return e.constValue(tv.Value, t)
+}
+
+// identExpr reads a name: a variable, a function as a value, nil.
+func (e *Emitter) identExpr(x *ast.Ident) string {
+	switch obj := e.facts.Types.ObjectOf(x).(type) {
+	case *types.Var:
+		return e.readVar(obj)
+	case *types.Func:
+		return e.funcValue(x)
+	case *types.Nil:
+		return e.zeroValue(e.typeOf(x))
+	}
+	return unsupported("name", x)
+}
+
+// funcValue is a named function used as a value, instantiated when
+// generic.
+func (e *Emitter) funcValue(x ast.Expr) string {
+	return "Func::from(" + e.funcName(x) + ")"
+}
+
+// funcName is the Rust path of a named function, with its type arguments
+// when it is an instance of a generic function.
+func (e *Emitter) funcName(x ast.Expr) string {
+	var id *ast.Ident
+	switch y := x.(type) {
+	case *ast.Ident:
+		id = y
+	case *ast.SelectorExpr:
+		id = y.Sel
+	case *ast.IndexExpr:
+		return e.funcName(y.X)
+	case *ast.IndexListExpr:
+		return e.funcName(y.X)
+	case *ast.ParenExpr:
+		return e.funcName(y.X)
+	}
+	if id == nil {
+		return unsupported("function name", x)
+	}
+	obj := e.facts.Types.ObjectOf(id)
+	name := e.objName(obj)
+	if inst, ok := e.facts.Types.Instances[id]; ok && inst.TypeArgs.Len() > 0 {
+		var as []string
+		for i := 0; i < inst.TypeArgs.Len(); i++ {
+			as = append(as, e.rustType(inst.TypeArgs.At(i)))
+		}
+		name += "::<" + strings.Join(as, ", ") + ">"
+	}
+	return name
+}
+
+// ---- Operators (4.7).
+
+func (e *Emitter) binary(x *ast.BinaryExpr) string {
+	switch x.Op {
+	case token.LAND:
+		return "(" + e.expr(x.X) + " && " + e.expr(x.Y) + ")"
+	case token.LOR:
+		return "(" + e.expr(x.X) + " || " + e.expr(x.Y) + ")"
+	}
+	xt, yt := e.typeOf(x.X), e.typeOf(x.Y)
+	// Comparison with nil, the only comparison of a slice, map or func.
+	if x.Op == token.EQL || x.Op == token.NEQ {
+		if isNilExpr(e, x.Y) || isNilExpr(e, x.X) {
+			other, ot := x.X, xt
+			if isNilExpr(e, x.X) {
+				other, ot = x.Y, yt
+			}
+			v := e.under(e.expr(other), ot)
+			if x.Op == token.EQL {
+				return v + ".is_nil()"
+			}
+			return "!" + v + ".is_nil()"
+		}
+	}
+	// Mixed interface and concrete operands compare as interfaces.
+	if (x.Op == token.EQL || x.Op == token.NEQ) && isInterface(xt) != isInterface(yt) {
+		l, r := e.convert(x.X, xt), e.convert(x.Y, xt)
+		if isInterface(yt) {
+			l, r = e.convert(x.X, yt), e.convert(x.Y, yt)
+		}
+		return "(" + l + " " + x.Op.String() + " " + r + ")"
+	}
+	l, r := e.expr(x.X), e.expr(x.Y)
+	t := e.typeOf(x)
+	switch x.Op {
+	case token.EQL, token.NEQ, token.LSS, token.LEQ, token.GTR, token.GEQ:
+		return "(" + l + " " + x.Op.String() + " " + r + ")"
+	case token.SHL:
+		return e.wrap(fmt.Sprintf("go_shl(%s, %s)", e.under(l, xt), e.under(r, yt)), t)
+	case token.SHR:
+		return e.wrap(fmt.Sprintf("go_shr(%s, %s)", e.under(l, xt), e.under(r, yt)), t)
+	}
+	l, r = e.under(l, xt), e.under(r, yt)
+	var v string
+	switch x.Op {
+	case token.QUO:
+		v = fmt.Sprintf("go_div(%s, %s)", l, r)
+	case token.REM:
+		v = fmt.Sprintf("go_rem(%s, %s)", l, r)
+	case token.AND_NOT:
+		v = fmt.Sprintf("(%s & !%s)", l, r)
+	default:
+		// + - * & | ^ wrap on overflow, as Go's do: the generated crate
+		// turns overflow checks off. + on strings concatenates.
+		v = fmt.Sprintf("(%s %s %s)", l, x.Op, r)
+	}
+	return e.wrap(v, t)
+}
+
+// isNilExpr reports the predeclared nil.
+func isNilExpr(e *Emitter, x ast.Expr) bool {
+	for {
+		p, ok := x.(*ast.ParenExpr)
+		if !ok {
+			break
+		}
+		x = p.X
+	}
+	id, ok := x.(*ast.Ident)
+	if !ok {
+		return false
+	}
+	_, isNil := e.facts.Types.ObjectOf(id).(*types.Nil)
+	return isNil
+}
+
+func (e *Emitter) unary(x *ast.UnaryExpr) string {
+	t := e.typeOf(x)
+	switch x.Op {
+	case token.AND:
+		// &T{...} is a new variable; &place is the place's address.
+		if cl, ok := unparen(x.X).(*ast.CompositeLit); ok {
+			return "Ptr::new(" + e.composite(cl, e.typeOf(cl)) + ")"
+		}
+		pPre, pRoot, pPath := e.placeOf(x.X)
+		return block(pPre, e.addrPlace(pRoot, pPath))
+	case token.ARROW:
+		return e.under(e.expr(x.X), e.typeOf(x.X)) + ".recv()"
+	case token.NOT:
+		return "!" + e.expr(x.X)
+	case token.SUB:
+		return e.wrap("(-"+e.under(e.expr(x.X), t)+")", t)
+	case token.XOR:
+		return e.wrap("(!"+e.under(e.expr(x.X), t)+")", t)
+	case token.ADD:
+		return e.expr(x.X)
+	}
+	return unsupported("unary operator "+x.Op.String(), x)
+}
+
+func unparen(x ast.Expr) ast.Expr {
+	for {
+		p, ok := x.(*ast.ParenExpr)
+		if !ok {
+			return x
+		}
+		x = p.X
+	}
+}
+
+// ---- Selectors (4.4).
+
+func (e *Emitter) selector(x *ast.SelectorExpr) string {
+	sel := e.facts.Types.Selections[x]
+	if sel == nil {
+		// A package-qualified name.
+		switch obj := e.facts.Types.ObjectOf(x.Sel).(type) {
+		case *types.Var:
+			return e.readVar(obj)
+		case *types.Func:
+			return e.funcValue(x)
+		}
+		return unsupported("qualified name", x)
+	}
+	switch sel.Kind() {
+	case types.FieldVal:
+		if e.isAddressable(x.X) || isPointer(e.typeOf(x.X)) || e.hasPointerHop(x.X, sel.Index()) {
+			pPre, pRoot, pPath := e.fieldPlace(x.X, sel.Index())
+			return block(pPre, e.readPlace(pRoot, pPath, e.typeOf(x)))
+		}
+		// A field of a value that is not a variable, such as a call's
+		// result: read it from the value.
+		v := e.expr(x.X)
+		t := e.typeOf(x.X)
+		for _, i := range sel.Index() {
+			st := t.Underlying().(*types.Struct)
+			v = "(" + v + ")." + fieldIdent(st, i)
+			t = st.Field(i).Type()
+		}
+		if isCopy(t) {
+			return v
+		}
+		return v + ".clone()"
+	case types.MethodVal:
+		return e.methodValue(x, sel)
+	case types.MethodExpr:
+		return e.methodExpr(x, sel)
+	}
+	return unsupported("selector", x)
+}
+
+// hasPointerHop reports a field path that passes through an embedded
+// pointer, which makes the rest of the path a place.
+func (e *Emitter) hasPointerHop(base ast.Expr, path []int) bool {
+	t := e.typeOf(base)
+	for k, i := range path {
+		st, ok := t.Underlying().(*types.Struct)
+		if !ok {
+			return false
+		}
+		t = st.Field(i).Type()
+		if k < len(path)-1 && isPointer(t) {
+			return true
+		}
+	}
+	return false
+}
+
+func isPointer(t types.Type) bool {
+	_, ok := t.Underlying().(*types.Pointer)
+	return ok
+}
+
+// isAddressable reports a Go expression that denotes a variable or a
+// part of one.
+func (e *Emitter) isAddressable(x ast.Expr) bool {
+	switch x := unparen(x).(type) {
+	case *ast.Ident:
+		_, ok := e.facts.Types.ObjectOf(x).(*types.Var)
+		return ok
+	case *ast.StarExpr:
+		return true
+	case *ast.SelectorExpr:
+		sel := e.facts.Types.Selections[x]
+		if sel == nil {
+			_, ok := e.facts.Types.ObjectOf(x.Sel).(*types.Var)
+			return ok
+		}
+		if sel.Kind() != types.FieldVal {
+			return false
+		}
+		return isPointer(e.typeOf(x.X)) || e.isAddressable(x.X) || e.hasPointerHop(x.X, sel.Index())
+	case *ast.IndexExpr:
+		switch e.typeOf(x.X).Underlying().(type) {
+		case *types.Slice:
+			return true
+		case *types.Array:
+			return e.isAddressable(x.X)
+		case *types.Pointer:
+			return true
+		}
+	}
+	return false
+}
+
+// ---- Index and slice expressions (4.3).
+
+func (e *Emitter) index(x *ast.IndexExpr) string {
+	if _, ok := e.typeOf(x.X).Underlying().(*types.Signature); ok {
+		return e.funcValue(x)
+	}
+	bt := e.typeOf(x.X)
+	switch u := bt.Underlying().(type) {
+	case *types.Map:
+		mPre, mVal := e.operand(x.X)
+		k := e.convert(x.Index, u.Key())
+		return block(mPre, fmt.Sprintf("%s.get(&%s)", e.under(mVal, bt), k))
+	case *types.Basic:
+		sPre, sVal := e.operand(x.X)
+		return block(sPre, fmt.Sprintf("%s.byte_at(%s)", e.under(sVal, bt), e.asInt(e.expr(x.Index), x.Index)))
+	case *types.Slice:
+		sPre, sVal := e.operand(x.X)
+		iPre, iVal := e.operand(x.Index)
+		v := fmt.Sprintf("%s.get(%s)", e.under(sVal, bt), e.asInt(iVal, x.Index))
+		return block(append(sPre, iPre...), v)
+	case *types.Array:
+		if !e.isAddressable(x.X) {
+			aPre, aVal := e.operand(x.X)
+			iPre, iVal := e.operand(x.Index)
+			v := fmt.Sprintf("%s[go_index(%s, %d)]", e.under(aVal, bt), e.asInt(iVal, x.Index), u.Len())
+			if !isCopy(e.typeOf(x)) {
+				v += ".clone()"
+			}
+			return block(append(aPre, iPre...), v)
+		}
+	}
+	pPre, pRoot, pPath := e.indexPlace(x)
+	return block(pPre, e.readPlace(pRoot, pPath, e.typeOf(x)))
+}
+
+func (e *Emitter) sliceExpr(x *ast.SliceExpr) string {
+	bt := e.typeOf(x.X)
+	opt := func(y ast.Expr) string {
+		if y == nil {
+			return "None"
+		}
+		return "Some(" + e.asInt(e.expr(y), y) + ")"
+	}
+	var base string
+	var pre []string
+	switch bt.Underlying().(type) {
+	case *types.Array:
+		// Slicing an array shares it: the slice points at the variable.
+		pPre, pRoot, pPath := e.placeOf(x.X)
+		pre = pPre
+		base = "Slice::of_array(" + e.addrPlace(pRoot, pPath) + ")"
+	case *types.Pointer:
+		oPre, oVal := e.operand(x.X)
+		pre = oPre
+		base = "Slice::of_array(" + oVal + ")"
+	default:
+		oPre, oVal := e.operand(x.X)
+		pre = oPre
+		base = e.under(oVal, bt)
+	}
+	v := fmt.Sprintf("%s.slice(%s, %s, %s)", base, opt(x.Low), opt(x.High), opt(x.Max))
+	if isString(bt) {
+		v = fmt.Sprintf("%s.substr(%s, %s)", base, opt(x.Low), opt(x.High))
+	}
+	return block(pre, e.wrap(v, e.typeOf(x)))
+}
+
+func isString(t types.Type) bool {
+	b, ok := t.Underlying().(*types.Basic)
+	return ok && b.Info()&types.IsString != 0
+}
+
+// ---- Type assertions (4.6).
+
+func (e *Emitter) typeAssert(x *ast.TypeAssertExpr) string {
+	v := e.expr(x.X)
+	t := e.typeOf(x.Type)
+	if isInterface(t) {
+		return fmt.Sprintf("%s.assert_iface(%s, %q)", v, e.methodIDs(t), types.TypeString(t, e.qualifier))
+	}
+	return fmt.Sprintf("%s.assert::<%s>()", v, e.rustType(t))
+}
+
+// typeAssertOk is x.(T) in a comma-ok assignment: a (value, ok) tuple.
+func (e *Emitter) typeAssertOk(x *ast.TypeAssertExpr) string {
+	v := e.expr(x.X)
+	t := e.typeOf(x.Type)
+	if isInterface(t) {
+		return fmt.Sprintf("%s.assert_iface_ok(%s)", v, e.methodIDs(t))
+	}
+	return fmt.Sprintf("%s.assert_ok::<%s>()", v, e.rustType(t))
+}
+
+// methodIDs lists an interface's method names for a dynamic check.
+func (e *Emitter) methodIDs(t types.Type) string {
+	it := t.Underlying().(*types.Interface)
+	var ids []string
+	for i := 0; i < it.NumMethods(); i++ {
+		ids = append(ids, fmt.Sprintf("%q", it.Method(i).Id()))
+	}
+	return "&[" + strings.Join(ids, ", ") + "]"
+}
+
+// qualifier writes type names as Go's %T does: by package name.
+func (e *Emitter) qualifier(p *types.Package) string {
+	return p.Name()
+}
+
+// ---- Implicit conversions.
+
+// convert is an expression's value converted to the type it is assigned
+// to: a concrete value boxed into an interface, nil as the target's
+// zero, or a value of an unnamed type given a newtype's name.
+func (e *Emitter) convert(x ast.Expr, target types.Type) string {
+	if isNilExpr(e, x) {
+		return e.zeroValue(target)
+	}
+	src := e.typeOf(x)
+	v := e.expr(x)
+	return e.convertValue(v, src, target)
+}
+
+// convertValue converts an already-computed value from src to target.
+func (e *Emitter) convertValue(v string, src, target types.Type) string {
+	if target == nil || src == nil {
+		return v
+	}
+	if isInterface(target) {
+		if isInterface(src) {
+			return v
+		}
+		if b, ok := src.(*types.Basic); ok && b.Info()&types.IsUntyped != 0 {
+			src = types.Default(src)
+		}
+		return "Iface::new(" + v + ")"
+	}
+	if isNamedNonStruct(target) && !isNamedNonStruct(src) && !types.Identical(src, target) {
+		if _, srcNamed := types.Unalias(src).(*types.Named); !srcNamed {
+			return e.wrap(v, target)
+		}
+	}
+	if isNamedNonStruct(src) && !isNamedNonStruct(target) {
+		if _, tgtNamed := types.Unalias(target).(*types.Named); !tgtNamed {
+			return v + ".0"
+		}
+	}
+	return v
+}

@@ -1,0 +1,74 @@
+//! What the Go runtime provides, for the packages translated from source.
+//!
+//! Each module is one Go package, named by its import path with `/` and
+//! `.` as `_`. A package listed in the translator's `nativePackages` is
+//! implemented here wholesale: its functions, its methods (named
+//! `Type_Method`, or `PType_Method` on a pointer receiver) and its struct
+//! types. Any other package's module holds only the functions Go writes
+//! without a body (assembly, or a runtime linkname).
+//!
+//! The translator calls a function here when one with the expected name
+//! exists, and otherwise emits a body that panics naming the function, so
+//! natives can be added one at a time.
+
+#![allow(non_snake_case, non_camel_case_types, non_upper_case_globals)]
+
+pub mod internal_bytealg;
+pub mod internal_cpu;
+pub mod internal_godebug;
+pub mod internal_poll;
+pub mod internal_reflectlite;
+pub mod internal_runtime_syscall;
+pub mod internal_sync;
+pub mod internal_syscall_unix;
+pub mod os;
+pub mod reflect;
+pub mod runtime;
+pub mod sync;
+pub mod sync_atomic;
+pub mod syscall;
+pub mod time;
+
+use crate::string::GoString;
+
+/// The runtime's fatal error: Go prints it and exits 2, and no deferred
+/// call or recover sees it.
+pub(crate) fn fatal(msg: &GoString) -> ! {
+    crate::print::flush_stdout();
+    let mut b = b"fatal error: ".to_vec();
+    b.extend_from_slice(msg.as_bytes());
+    b.extend_from_slice(b"\n");
+    crate::print::write_fd(2, &b);
+    std::process::exit(2)
+}
+
+/// Nanoseconds on a monotonic clock, as the runtime's nanotime gives them.
+pub(crate) fn nanotime() -> i64 {
+    use std::sync::OnceLock;
+    use std::time::Instant;
+    static START: OnceLock<Instant> = OnceLock::new();
+    let start = *START.get_or_init(Instant::now);
+    // Go's monotonic clock never reads zero.
+    Instant::now().duration_since(start).as_nanos() as i64 + 1_000_000
+}
+
+/// The runtime's cheap random number source.
+pub(crate) fn rand64() -> u64 {
+    use std::cell::Cell;
+    thread_local! {
+        static STATE: Cell<u64> = const { Cell::new(0) };
+    }
+    STATE.with(|s| {
+        let mut x = s.get();
+        if x == 0 {
+            let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(1);
+            x = t ^ (s as *const _ as u64).rotate_left(32) | 1;
+        }
+        // xorshift64*
+        x ^= x >> 12;
+        x ^= x << 25;
+        x ^= x >> 27;
+        s.set(x);
+        x.wrapping_mul(0x2545_F491_4F6C_DD1D)
+    })
+}

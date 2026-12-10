@@ -1,0 +1,76 @@
+//! Descriptors of the predeclared types.
+
+use crate::iface::{box_erased, copy_erased, eq_erased, hash_erased, zero_erased, Kind, Type};
+use crate::mem::UPtr;
+use crate::num::{C128, C64};
+use crate::string::GoString;
+
+/// A descriptor of a predeclared type whose values are the Rust type `$r`.
+macro_rules! basic {
+    ($id:ident, $name:expr, $kind:expr, $size:expr, $r:ty) => {
+        pub static $id: Type = Type {
+            name: $name,
+            named: $name,
+            pkg_path: "",
+            kind: $kind,
+            size: $size,
+            methods: &[],
+            mnames: &[],
+            eq: Some(eq_erased::<$r>),
+            hash: Some(hash_erased::<$r>),
+            zero: zero_erased::<$r>,
+            elem: None,
+            key: None,
+            len: 0,
+            fields: &[],
+            params: &[],
+            results: &[],
+            variadic: false,
+            chan_dir: 0,
+            imethods: &[],
+            rsize: std::mem::size_of::<$r>(),
+            copy: copy_erased::<$r>,
+            boxv: box_erased::<$r>,
+        };
+    };
+}
+
+basic!(BOOL, "bool", Kind::Bool, 1, bool);
+basic!(INT, "int", Kind::Int, 8, i64);
+basic!(INT8, "int8", Kind::Int8, 1, i8);
+basic!(INT16, "int16", Kind::Int16, 2, i16);
+basic!(INT32, "int32", Kind::Int32, 4, i32);
+basic!(INT64, "int64", Kind::Int64, 8, i64);
+basic!(UINT, "uint", Kind::Uint, 8, u64);
+basic!(UINT8, "uint8", Kind::Uint8, 1, u8);
+basic!(UINT16, "uint16", Kind::Uint16, 2, u16);
+basic!(UINT32, "uint32", Kind::Uint32, 4, u32);
+basic!(UINT64, "uint64", Kind::Uint64, 8, u64);
+basic!(UINTPTR, "uintptr", Kind::Uintptr, 8, u64);
+basic!(FLOAT32, "float32", Kind::Float32, 4, f32);
+basic!(FLOAT64, "float64", Kind::Float64, 8, f64);
+basic!(COMPLEX64, "complex64", Kind::Complex64, 8, C64);
+basic!(COMPLEX128, "complex128", Kind::Complex128, 16, C128);
+basic!(STRING, "string", Kind::String, 16, GoString);
+basic!(UNSAFE_POINTER, "unsafe.Pointer", Kind::UnsafePointer, 8, UPtr);
+
+/// Every descriptor the program has, registered before it starts, so the
+/// runtime can find a type by name: reflect's own types, and the types
+/// reflect builds (a pointer to T, a slice of T) when the program has them.
+static ALL: std::sync::OnceLock<std::collections::HashMap<&'static str, &'static Type>> = std::sync::OnceLock::new();
+
+pub fn register(all: &'static [&'static Type]) {
+    let mut m = std::collections::HashMap::new();
+    for b in [&BOOL, &INT, &INT8, &INT16, &INT32, &INT64, &UINT, &UINT8, &UINT16, &UINT32, &UINT64, &UINTPTR, &FLOAT32, &FLOAT64, &COMPLEX64, &COMPLEX128, &STRING, &UNSAFE_POINTER] {
+        m.insert(b.name, b);
+    }
+    for &t in all {
+        m.entry(t.name).or_insert(t);
+    }
+    let _ = ALL.set(m);
+}
+
+/// The descriptor of the type `%T` prints as `name`.
+pub fn find(name: &str) -> Option<&'static Type> {
+    ALL.get().and_then(|m| m.get(name).copied())
+}

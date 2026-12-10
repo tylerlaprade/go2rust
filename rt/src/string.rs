@@ -1,0 +1,257 @@
+//! Go strings: immutable byte sequences, UTF-8 or not.
+
+use std::sync::Arc;
+
+use crate::mem::Zero;
+
+/// A Go string. Literals point at static bytes; other strings share an
+/// `Arc<[u8]>`, and a substring shares its parent's.
+#[derive(Clone)]
+pub struct GoString {
+    p: *const u8,
+    len: usize,
+    keep: Option<Arc<[u8]>>,
+}
+
+unsafe impl Send for GoString {}
+unsafe impl Sync for GoString {}
+
+impl Zero for GoString {
+    #[inline]
+    fn zero() -> Self {
+        GoString { p: std::ptr::NonNull::dangling().as_ptr(), len: 0, keep: None }
+    }
+}
+
+impl Default for GoString {
+    fn default() -> Self {
+        Self::zero()
+    }
+}
+
+impl GoString {
+    /// A string literal.
+    #[inline]
+    pub const fn lit(s: &'static str) -> GoString {
+        GoString { p: s.as_ptr(), len: s.len(), keep: None }
+    }
+
+    /// A string literal that is not UTF-8.
+    #[inline]
+    pub const fn lit_bytes(b: &'static [u8]) -> GoString {
+        GoString { p: b.as_ptr(), len: b.len(), keep: None }
+    }
+
+    /// A new string holding a copy of `b`.
+    pub fn from_bytes(b: &[u8]) -> GoString {
+        if b.is_empty() {
+            return GoString::zero();
+        }
+        let a: Arc<[u8]> = Arc::from(b);
+        GoString { p: a.as_ptr(), len: a.len(), keep: Some(a) }
+    }
+
+    pub fn from_vec(v: Vec<u8>) -> GoString {
+        if v.is_empty() {
+            return GoString::zero();
+        }
+        let a: Arc<[u8]> = Arc::from(v.into_boxed_slice());
+        GoString { p: a.as_ptr(), len: a.len(), keep: Some(a) }
+    }
+
+    pub fn from_str(s: &str) -> GoString {
+        GoString::from_bytes(s.as_bytes())
+    }
+
+    #[inline]
+    pub fn as_bytes(&self) -> &[u8] {
+        unsafe { std::slice::from_raw_parts(self.p, self.len) }
+    }
+
+    #[inline]
+    pub fn len(&self) -> i64 {
+        self.len as i64
+    }
+
+    /// `s[i]`.
+    #[inline]
+    pub fn byte_at(&self, i: i64) -> u8 {
+        if i < 0 || i as usize >= self.len {
+            crate::panic::index_out_of_range(i, self.len as i64)
+        }
+        unsafe { *self.p.add(i as usize) }
+    }
+
+    /// `s[lo:hi]`, sharing the bytes.
+    pub fn substr(&self, lo: Option<i64>, hi: Option<i64>) -> GoString {
+        let lo = lo.unwrap_or(0);
+        let hi = hi.unwrap_or(self.len as i64);
+        if hi < 0 || hi as usize > self.len {
+            crate::panic::slice_bounds_string_hi(hi, self.len as i64)
+        }
+        if lo < 0 || lo > hi {
+            crate::panic::slice_bounds_lo_hi(lo, hi)
+        }
+        GoString { p: unsafe { self.p.add(lo as usize) }, len: (hi - lo) as usize, keep: self.keep.clone() }
+    }
+
+    /// `a + b`.
+    pub fn concat(&self, o: &GoString) -> GoString {
+        if self.len == 0 {
+            return o.clone();
+        }
+        if o.len == 0 {
+            return self.clone();
+        }
+        let mut v = Vec::with_capacity(self.len + o.len);
+        v.extend_from_slice(self.as_bytes());
+        v.extend_from_slice(o.as_bytes());
+        GoString::from_vec(v)
+    }
+
+    /// The text for Rust's formatting machinery, invalid UTF-8 replaced.
+    pub fn to_rust_lossy(&self) -> String {
+        String::from_utf8_lossy(self.as_bytes()).into_owned()
+    }
+
+    /// The address of the bytes, for unsafe.StringData.
+    pub fn data_ptr(&self) -> *const u8 {
+        self.p
+    }
+}
+
+impl PartialEq for GoString {
+    #[inline]
+    fn eq(&self, o: &Self) -> bool {
+        self.as_bytes() == o.as_bytes()
+    }
+}
+
+impl Eq for GoString {}
+
+impl PartialOrd for GoString {
+    fn partial_cmp(&self, o: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.as_bytes().cmp(o.as_bytes()))
+    }
+}
+
+impl Ord for GoString {
+    fn cmp(&self, o: &Self) -> std::cmp::Ordering {
+        self.as_bytes().cmp(o.as_bytes())
+    }
+}
+
+impl std::hash::Hash for GoString {
+    fn hash<H: std::hash::Hasher>(&self, h: &mut H) {
+        self.as_bytes().hash(h)
+    }
+}
+
+impl std::fmt::Debug for GoString {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:?}", self.to_rust_lossy())
+    }
+}
+
+/// Decodes the rune at the start of `b`, as `for range` over a string
+/// does: an invalid encoding is U+FFFD of width one.
+pub fn decode_rune(b: &[u8]) -> (i32, usize) {
+    let n = b.len();
+    if n == 0 {
+        return (0xFFFD, 0);
+    }
+    let c0 = b[0];
+    if c0 < 0x80 {
+        return (c0 as i32, 1);
+    }
+    let bad = (0xFFFD, 1);
+    let cont = |i: usize| -> Option<u32> {
+        if i < n && b[i] & 0xC0 == 0x80 {
+            Some((b[i] & 0x3F) as u32)
+        } else {
+            None
+        }
+    };
+    if c0 & 0xE0 == 0xC0 {
+        let Some(c1) = cont(1) else { return bad };
+        let r = ((c0 & 0x1F) as u32) << 6 | c1;
+        if r < 0x80 {
+            return bad;
+        }
+        return (r as i32, 2);
+    }
+    if c0 & 0xF0 == 0xE0 {
+        let (Some(c1), Some(c2)) = (cont(1), cont(2)) else { return bad };
+        let r = ((c0 & 0x0F) as u32) << 12 | c1 << 6 | c2;
+        if r < 0x800 || (0xD800..=0xDFFF).contains(&r) {
+            return bad;
+        }
+        return (r as i32, 3);
+    }
+    if c0 & 0xF8 == 0xF0 {
+        let (Some(c1), Some(c2), Some(c3)) = (cont(1), cont(2), cont(3)) else { return bad };
+        let r = ((c0 & 0x07) as u32) << 18 | c1 << 12 | c2 << 6 | c3;
+        if !(0x10000..=0x10FFFF).contains(&r) {
+            return bad;
+        }
+        return (r as i32, 4);
+    }
+    bad
+}
+
+/// Appends the UTF-8 encoding of `r`, U+FFFD for an invalid one.
+pub fn encode_rune(v: &mut Vec<u8>, r: i32) {
+    let c = if r < 0 || r > 0x10FFFF || (0xD800..=0xDFFF).contains(&r) { 0xFFFD } else { r as u32 };
+    let ch = char::from_u32(c).unwrap_or('\u{FFFD}');
+    let mut buf = [0u8; 4];
+    v.extend_from_slice(ch.encode_utf8(&mut buf).as_bytes());
+}
+
+/// `string(r)` of an integer.
+pub fn from_rune(r: i64) -> GoString {
+    let r = if r < i32::MIN as i64 || r > i32::MAX as i64 { 0xFFFD } else { r as i32 };
+    let mut v = Vec::with_capacity(4);
+    encode_rune(&mut v, r);
+    GoString::from_vec(v)
+}
+
+/// `string(rs)` of a []rune.
+pub fn from_runes(rs: &crate::slice::Slice<i32>) -> GoString {
+    let mut v = Vec::new();
+    for &r in rs.as_slice() {
+        encode_rune(&mut v, r);
+    }
+    GoString::from_vec(v)
+}
+
+/// `[]rune(s)`.
+pub fn to_runes(s: &GoString) -> crate::slice::Slice<i32> {
+    let mut out = Vec::new();
+    let mut b = s.as_bytes();
+    while !b.is_empty() {
+        let (r, n) = decode_rune(b);
+        out.push(r);
+        b = &b[n..];
+    }
+    crate::slice::Slice::from_vec(out)
+}
+
+/// unsafe.String: the `n` bytes at `p`.
+pub fn from_raw(p: *mut u8, n: i64) -> GoString {
+    if n < 0 {
+        crate::panic::runtime_error("unsafe.String: len out of range")
+    }
+    if n == 0 {
+        return GoString::zero();
+    }
+    let b = unsafe { std::slice::from_raw_parts(p as *const u8, n as usize) };
+    GoString::from_bytes(b)
+}
+
+/// unsafe.StringData: the address of the bytes, which keeps them alive.
+pub fn data(s: &GoString) -> crate::mem::Ptr<u8> {
+    if s.len() == 0 {
+        return crate::mem::Ptr::zero();
+    }
+    crate::mem::Ptr::from_raw(s.data_ptr() as *mut u8, Some(std::sync::Arc::new(s.clone()) as crate::mem::Keep))
+}

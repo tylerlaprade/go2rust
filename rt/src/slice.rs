@@ -1,0 +1,357 @@
+//! Go slices: a window onto a backing array that other slices and
+//! pointers may share.
+
+use crate::mem::{alloc, Keep, Ptr, Zero};
+use crate::panic::{self as gp, Bounds};
+
+/// `[]T`. A nil slice has a null pointer.
+pub struct Slice<T> {
+    p: *mut T,
+    len: usize,
+    cap: usize,
+    keep: Option<Keep>,
+}
+
+unsafe impl<T> Send for Slice<T> {}
+unsafe impl<T> Sync for Slice<T> {}
+
+impl<T> Clone for Slice<T> {
+    #[inline]
+    fn clone(&self) -> Self {
+        Slice { p: self.p, len: self.len, cap: self.cap, keep: self.keep.clone() }
+    }
+}
+
+impl<T> Zero for Slice<T> {
+    #[inline]
+    fn zero() -> Self {
+        Slice { p: std::ptr::null_mut(), len: 0, cap: 0, keep: None }
+    }
+}
+
+impl<T> Default for Slice<T> {
+    fn default() -> Self {
+        Self::zero()
+    }
+}
+
+/// A backing array of `cap` zero values.
+fn backing<T: Zero + 'static>(cap: usize) -> (*mut T, Option<Keep>) {
+    let mut v: Vec<T> = Vec::with_capacity(cap);
+    for _ in 0..cap {
+        v.push(T::zero());
+    }
+    let b: Box<[T]> = v.into_boxed_slice();
+    let (bp, keep) = alloc(b);
+    let p = unsafe { (*bp).as_mut_ptr() };
+    // A zero-capacity slice that is not nil still has an address.
+    let p = if p.is_null() { std::ptr::NonNull::dangling().as_ptr() } else { p };
+    (p, Some(keep))
+}
+
+/// Go's sizes of the small allocation classes.
+const CLASS_TO_SIZE: [usize; 68] = [
+    0, 8, 16, 24, 32, 48, 64, 80, 96, 112, 128, 144, 160, 176, 192, 208, 224, 240, 256, 288, 320, 352, 384, 416,
+    448, 480, 512, 576, 640, 704, 768, 896, 1024, 1152, 1280, 1408, 1536, 1792, 2048, 2304, 2688, 3072, 3200, 3456,
+    4096, 4864, 5376, 6144, 6528, 6784, 6912, 8192, 9472, 9728, 10240, 10880, 12288, 13568, 14336, 16384, 18432,
+    19072, 20480, 21760, 24576, 27264, 28672, 32768,
+];
+
+/// runtime.roundupsize: the size Go's allocator gives a request of `size`
+/// bytes, which is what decides the capacity `append` grows a slice to.
+fn roundupsize(size: usize, noscan: bool) -> usize {
+    let mut req = size;
+    if req <= 32768 - 8 {
+        if !noscan && req > 512 {
+            req += 8;
+        }
+        let class = CLASS_TO_SIZE.iter().copied().find(|&c| c >= req).unwrap_or(32768);
+        return class - (req - size);
+    }
+    let page = 8192;
+    let r = req + page - 1;
+    if r < size {
+        return size;
+    }
+    r & !(page - 1)
+}
+
+/// runtime.nextslicecap.
+fn nextslicecap(new_len: usize, old_cap: usize) -> usize {
+    let mut newcap = old_cap as i64;
+    let doublecap = newcap + newcap;
+    if new_len as i64 > doublecap {
+        return new_len;
+    }
+    const THRESHOLD: i64 = 256;
+    if (old_cap as i64) < THRESHOLD {
+        return doublecap as usize;
+    }
+    loop {
+        newcap += (newcap + 3 * THRESHOLD) >> 2;
+        if newcap as u64 >= new_len as u64 {
+            break;
+        }
+    }
+    if newcap <= 0 {
+        return new_len;
+    }
+    newcap as usize
+}
+
+/// The capacity Go gives a slice grown to hold `new_len` elements of
+/// `size` bytes each, from `old_cap`.
+pub fn grow_cap(new_len: usize, old_cap: usize, size: usize, noscan: bool) -> usize {
+    let newcap = nextslicecap(new_len, old_cap);
+    if size == 0 {
+        return newcap;
+    }
+    let mem = roundupsize(newcap.saturating_mul(size), noscan);
+    mem / size
+}
+
+impl<T> Slice<T> {
+    #[inline]
+    pub fn len(&self) -> i64 {
+        self.len as i64
+    }
+
+    #[inline]
+    pub fn cap(&self) -> i64 {
+        self.cap as i64
+    }
+
+    #[inline]
+    pub fn is_nil(&self) -> bool {
+        self.p.is_null()
+    }
+
+    /// The address of the first element, for unsafe.SliceData.
+    pub fn data(&self) -> Ptr<T> {
+        Ptr::from_raw(self.p, self.keep.clone())
+    }
+
+    /// The elements, borrowed. The caller must not reach the same memory
+    /// again meanwhile.
+    #[inline]
+    pub fn as_slice(&self) -> &[T] {
+        if self.len == 0 {
+            return &[];
+        }
+        unsafe { std::slice::from_raw_parts(self.p, self.len) }
+    }
+
+    #[inline]
+    pub fn as_mut_slice(&self) -> &mut [T] {
+        if self.len == 0 {
+            return &mut [];
+        }
+        unsafe { std::slice::from_raw_parts_mut(self.p, self.len) }
+    }
+
+    #[inline]
+    fn check(&self, i: i64) -> usize {
+        if i < 0 || i as u64 >= self.len as u64 {
+            gp::bounds(Bounds::Index, i, self.len as i64)
+        }
+        i as usize
+    }
+
+    /// `&s[i]`.
+    #[inline]
+    pub fn index_addr(&self, i: i64) -> Ptr<T> {
+        let i = self.check(i);
+        Ptr::from_raw(unsafe { self.p.add(i) }, self.keep.clone())
+    }
+
+    /// `s[i]`.
+    #[inline]
+    pub fn get(&self, i: i64) -> T
+    where
+        T: Clone,
+    {
+        let i = self.check(i);
+        unsafe { (*self.p.add(i)).clone() }
+    }
+
+    /// `s[i] = v`.
+    #[inline]
+    pub fn set(&self, i: i64, v: T) {
+        let i = self.check(i);
+        unsafe { *self.p.add(i) = v }
+    }
+
+    /// `s[lo:hi:max]`.
+    pub fn slice(&self, lo: Option<i64>, hi: Option<i64>, max: Option<i64>) -> Slice<T> {
+        let (lo, hi, max) = slice_bounds(lo, hi, max, self.len as i64, self.cap as i64, false);
+        self.reslice(lo, hi, max)
+    }
+
+    fn reslice(&self, lo: usize, hi: usize, max: usize) -> Slice<T> {
+        if self.p.is_null() {
+            return Slice::zero();
+        }
+        let p = if lo == self.cap { unsafe { self.p.add(lo) } } else { unsafe { self.p.add(lo) } };
+        Slice { p, len: hi - lo, cap: max - lo, keep: self.keep.clone() }
+    }
+
+    /// A slice of `len` elements at `p` in the object `keep`, as
+    /// unsafe.Slice makes.
+    pub fn from_raw(p: *mut T, len: usize, cap: usize, keep: Option<Keep>) -> Slice<T> {
+        Slice { p, len, cap, keep }
+    }
+}
+
+/// Checks `[lo:hi:max]` against a length and capacity as Go does, in Go's
+/// order, and panics with its message.
+pub fn slice_bounds(lo: Option<i64>, hi: Option<i64>, max: Option<i64>, len: i64, cap: i64, array: bool) -> (usize, usize, usize) {
+    let lo_v = lo.unwrap_or(0);
+    if let Some(m) = max {
+        if m < 0 || m > cap {
+            gp::bounds(if array { Bounds::Slice3Alen } else { Bounds::Slice3Acap }, m, cap)
+        }
+        let h = hi.unwrap_or(len);
+        if h < 0 || h > m {
+            gp::bounds(Bounds::Slice3B, h, m)
+        }
+        if lo_v < 0 || lo_v > h {
+            gp::bounds(Bounds::Slice3C, lo_v, h)
+        }
+        return (lo_v as usize, h as usize, m as usize);
+    }
+    let h = match hi {
+        Some(h) => {
+            if h < 0 || h > cap {
+                gp::bounds(if array { Bounds::SliceAlen } else { Bounds::SliceAcap }, h, cap)
+            }
+            h
+        }
+        None => len,
+    };
+    if lo_v < 0 || lo_v > h {
+        gp::bounds(Bounds::SliceB, lo_v, h)
+    }
+    (lo_v as usize, h as usize, cap as usize)
+}
+
+impl<T: Zero + 'static> Slice<T> {
+    /// `make([]T, len, cap)`.
+    pub fn make(len: i64, cap: i64) -> Slice<T> {
+        if len < 0 {
+            gp::runtime_error("makeslice: len out of range")
+        }
+        if cap < len {
+            gp::runtime_error("makeslice: cap out of range")
+        }
+        let (p, keep) = backing::<T>(cap as usize);
+        Slice { p, len: len as usize, cap: cap as usize, keep }
+    }
+}
+
+impl<T: Clone + Zero + 'static> Slice<T> {
+    /// A new slice holding `v`, as a composite literal or a conversion
+    /// makes.
+    pub fn from_vec(v: Vec<T>) -> Slice<T> {
+        let len = v.len();
+        let b: Box<[T]> = v.into_boxed_slice();
+        let (bp, keep) = alloc(b);
+        let p = unsafe { (*bp).as_mut_ptr() };
+        let p = if p.is_null() || len == 0 { std::ptr::NonNull::dangling().as_ptr() } else { p };
+        Slice { p, len, cap: len, keep: Some(keep) }
+    }
+
+    /// `append(s, more...)`, growing as Go grows a slice of elements of
+    /// `size` bytes, which have no pointers when `noscan`.
+    pub fn append_vals(&self, more: &[T], size: usize, noscan: bool) -> Slice<T> {
+        let n = more.len();
+        if n == 0 {
+            return self.clone();
+        }
+        let new_len = self.len + n;
+        if new_len <= self.cap {
+            for (k, v) in more.iter().enumerate() {
+                unsafe { *self.p.add(self.len + k) = v.clone() }
+            }
+            return Slice { p: self.p, len: new_len, cap: self.cap, keep: self.keep.clone() };
+        }
+        let newcap = grow_cap(new_len, self.cap, size, noscan).max(new_len);
+        let (p, keep) = backing::<T>(newcap);
+        for k in 0..self.len {
+            unsafe { *p.add(k) = (*self.p.add(k)).clone() }
+        }
+        for (k, v) in more.iter().enumerate() {
+            unsafe { *p.add(self.len + k) = v.clone() }
+        }
+        Slice { p, len: new_len, cap: newcap, keep }
+    }
+
+    /// `append(s, t...)`. `t` may share `s`'s backing array.
+    pub fn append_more(&self, t: &Slice<T>, size: usize, noscan: bool) -> Slice<T> {
+        let more: Vec<T> = t.as_slice().to_vec();
+        self.append_vals(&more, size, noscan)
+    }
+
+    /// The elements, copied out.
+    pub fn to_vec(&self) -> Vec<T> {
+        self.as_slice().to_vec()
+    }
+}
+
+/// `copy(dst, src)`: the elements may overlap.
+pub fn copy<T: Clone>(dst: &Slice<T>, src: &Slice<T>) -> i64 {
+    let n = dst.len.min(src.len);
+    if n == 0 {
+        return 0;
+    }
+    let tmp: Vec<T> = src.as_slice()[..n].to_vec();
+    for (k, v) in tmp.into_iter().enumerate() {
+        unsafe { *dst.p.add(k) = v }
+    }
+    n as i64
+}
+
+/// `copy(dst, s)` of a string into a []byte.
+pub fn copy_string(dst: &Slice<u8>, src: &crate::string::GoString) -> i64 {
+    let b = src.as_bytes();
+    let n = dst.len.min(b.len());
+    for k in 0..n {
+        unsafe { *dst.p.add(k) = b[k] }
+    }
+    n as i64
+}
+
+impl<T, const N: usize> Ptr<[T; N]> {
+    /// `a[lo:hi:max]` of a pointer to an array, sharing it.
+    pub fn slice(&self, lo: Option<i64>, hi: Option<i64>, max: Option<i64>) -> Slice<T> {
+        if self.is_nil() {
+            if lo.unwrap_or(0) == 0 && hi.unwrap_or(0) == 0 && max.unwrap_or(0) == 0 && N == 0 {
+                return Slice::zero();
+            }
+            gp::nil_deref()
+        }
+        let (lo, hi, max) = slice_bounds(lo, hi, max, N as i64, N as i64, true);
+        let base = self.raw() as *mut T;
+        Slice { p: unsafe { base.add(lo) }, len: hi - lo, cap: max - lo, keep: self.keep().clone() }
+    }
+}
+
+impl<T: Clone + 'static> Slice<T> {
+    /// `(*[N]T)(s)`.
+    pub fn to_array_ptr<const N: usize>(&self) -> Ptr<[T; N]> {
+        if self.len < N {
+            gp::bounds(Bounds::Convert, self.len as i64, N as i64)
+        }
+        if self.p.is_null() {
+            return Ptr::zero();
+        }
+        Ptr::from_raw(self.p as *mut [T; N], self.keep.clone())
+    }
+
+    /// `[N]T(s)`.
+    pub fn to_array<const N: usize>(&self) -> [T; N] {
+        if self.len < N {
+            gp::bounds(Bounds::Convert, self.len as i64, N as i64)
+        }
+        std::array::from_fn(|i| unsafe { (*self.p.add(i)).clone() })
+    }
+}

@@ -1,0 +1,183 @@
+package rules
+
+import (
+	"fmt"
+	"go/ast"
+	"go/types"
+	"strings"
+)
+
+// A place (translation_rules.md 2) is an assignable, addressable
+// location, written as three parts: the statements that evaluate the
+// operands its path needs (indexes, pointers met on the way) in Go's
+// order; a root pointer; and a path of field and array projections from
+// the root, "" for the root itself.
+
+// placeOf resolves a place expression.
+func (e *Emitter) placeOf(x ast.Expr) (pre []string, root, path string) {
+	switch x := x.(type) {
+	case *ast.ParenExpr:
+		return e.placeOf(x.X)
+	case *ast.Ident:
+		v, ok := e.facts.Types.ObjectOf(x).(*types.Var)
+		if !ok {
+			return nil, unsupported("place", x), ""
+		}
+		return nil, e.varRootPtr(v), ""
+	case *ast.StarExpr:
+		pre, v := e.operand(x.X)
+		return pre, v, ""
+	case *ast.SelectorExpr:
+		sel := e.facts.Types.Selections[x]
+		if sel == nil {
+			if v, ok := e.facts.Types.ObjectOf(x.Sel).(*types.Var); ok {
+				return nil, e.varRootPtr(v), ""
+			}
+			return nil, unsupported("place selector", x), ""
+		}
+		if sel.Kind() != types.FieldVal {
+			return nil, unsupported("place selector", x), ""
+		}
+		return e.fieldPlace(x.X, sel.Index())
+	case *ast.IndexExpr:
+		return e.indexPlace(x)
+	}
+	return nil, unsupported("place", x), ""
+}
+
+// varRootPtr is a variable's Ptr, as the root of a place.
+func (e *Emitter) varRootPtr(v *types.Var) string {
+	if e.isGlobal(v) {
+		return e.varName(v) + "()"
+	}
+	return e.varName(v)
+}
+
+// fieldPlace follows a field selection's path of (embedded) fields from
+// a base expression. Each pointer met on the way starts a new root.
+func (e *Emitter) fieldPlace(base ast.Expr, indexes []int) (pre []string, root, path string) {
+	t := e.typeOf(base)
+	if pt, isPtr := t.Underlying().(*types.Pointer); isPtr {
+		pre, root = e.operand(base)
+		t = pt.Elem()
+	} else {
+		pre, root, path = e.placeOf(base)
+	}
+	for k, i := range indexes {
+		st := t.Underlying().(*types.Struct)
+		path += "." + fieldIdent(st, i)
+		t = st.Field(i).Type()
+		if k < len(indexes)-1 {
+			if pt, isPtr := t.Underlying().(*types.Pointer); isPtr {
+				// An embedded pointer: read it, and continue from it.
+				tmp := e.fresh("p")
+				pre = append(pre, fmt.Sprintf("let %s = %s;", tmp, e.readPlace(root, path, t)))
+				root, path = tmp, ""
+				t = pt.Elem()
+			}
+		}
+	}
+	return pre, root, path
+}
+
+// indexPlace is an element of an array, a pointer to an array, or a
+// slice. A map element is not a place in Go.
+func (e *Emitter) indexPlace(x *ast.IndexExpr) (pre []string, root, path string) {
+	bt := e.typeOf(x.X)
+	switch u := bt.Underlying().(type) {
+	case *types.Array:
+		pre, root, path = e.placeOf(x.X)
+		ipre, iv := e.operand(x.Index)
+		pre = append(pre, ipre...)
+		i := e.fresh("i")
+		pre = append(pre, fmt.Sprintf("let %s = go_index(%s, %d);", i, e.asInt(iv, x.Index), u.Len()))
+		return pre, root, path + "[" + i + "]"
+	case *types.Pointer:
+		arr := u.Elem().Underlying().(*types.Array)
+		pre, root = e.operand(x.X)
+		ipre, iv := e.operand(x.Index)
+		pre = append(pre, ipre...)
+		i := e.fresh("i")
+		pre = append(pre, fmt.Sprintf("let %s = go_index(%s, %d);", i, e.asInt(iv, x.Index), arr.Len()))
+		return pre, root, "[" + i + "]"
+	case *types.Slice:
+		var s string
+		pre, s = e.operand(x.X)
+		ipre, iv := e.operand(x.Index)
+		pre = append(pre, ipre...)
+		return pre, fmt.Sprintf("%s.elem_ptr(%s)", e.under(s, bt), e.asInt(iv, x.Index)), ""
+	}
+	return nil, unsupported("index place", x), ""
+}
+
+// asInt converts an index to i64, whatever integer type it has.
+func (e *Emitter) asInt(v string, x ast.Expr) string {
+	t := e.typeOf(x)
+	if b, ok := t.Underlying().(*types.Basic); ok && (b.Kind() == types.Int || b.Kind() == types.UntypedInt || b.Kind() == types.Int64) {
+		return e.under(v, t)
+	}
+	return "(" + e.under(v, t) + " as i64)"
+}
+
+// readPlace reads a copy of the value at a place.
+func (e *Emitter) readPlace(root, path string, t types.Type) string {
+	if path == "" {
+		return root + ".load()"
+	}
+	clone := ".clone()"
+	if isCopy(t) {
+		clone = ""
+	}
+	return fmt.Sprintf("%s.with(|v| v%s%s)", root, path, clone)
+}
+
+// writePlace stores an already-computed value at a place.
+func (e *Emitter) writePlace(root, path, value string) string {
+	if path == "" {
+		return root + ".store(" + value + ")"
+	}
+	return fmt.Sprintf("%s.with_mut(|v| v%s = %s)", root, path, value)
+}
+
+// addrPlace is a pointer to a place.
+func (e *Emitter) addrPlace(root, path string) string {
+	if path == "" {
+		return root + ".clone()"
+	}
+	return fmt.Sprintf("%s.project(|v| &mut v%s)", root, path)
+}
+
+// block wraps statements and a final expression into one Rust
+// expression; with no statements, the expression alone.
+func block(pre []string, value string) string {
+	if len(pre) == 0 {
+		return value
+	}
+	return "{ " + strings.Join(pre, " ") + " " + value + " }"
+}
+
+// operand is an expression's value with the statements that compute it
+// kept apart, so a rule can order several operands: an expression that
+// is not a name or a literal goes into a temporary.
+func (e *Emitter) operand(x ast.Expr) (pre []string, value string) {
+	v := e.expr(x)
+	if isSimple(v) {
+		return nil, v
+	}
+	t := e.fresh("t")
+	return []string{fmt.Sprintf("let %s = %s;", t, v)}, t
+}
+
+// isSimple reports Rust that is a name or literal, which evaluates to
+// the same thing whenever it runs.
+func isSimple(v string) bool {
+	if v == "" {
+		return false
+	}
+	for _, r := range v {
+		if !(r == '_' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r == '.') {
+			return false
+		}
+	}
+	return !strings.Contains(v, "..")
+}

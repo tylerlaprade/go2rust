@@ -1,0 +1,403 @@
+//! Panics, runtime errors, defers and recover.
+
+use std::any::Any;
+use std::cell::RefCell;
+use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
+use std::sync::Arc;
+
+use crate::iface::{Iface, Kind, Method, Type, Val};
+use crate::string::GoString;
+
+/// What a Go panic unwinds with.
+pub struct GoPanic {
+    pub value: Iface,
+    /// runtime.Goexit, which runs defers but is not a panic.
+    pub goexit: bool,
+}
+
+/// `panic(v)`.
+pub fn go_panic(v: Iface) -> ! {
+    std::panic::panic_any(GoPanic { value: v, goexit: false })
+}
+
+/// The runtime's errors, with the Go type each has.
+#[derive(Clone, PartialEq)]
+pub struct RtError {
+    pub msg: GoString,
+}
+
+fn rterror_error(v: &Val) -> GoString {
+    let e = v.downcast_ref::<RtError>().unwrap();
+    GoString::lit_bytes(b"runtime error: ").concat(&e.msg)
+}
+fn plain_error(v: &Val) -> GoString {
+    v.downcast_ref::<RtError>().unwrap().msg.clone()
+}
+fn rterror_marker(_: &Val) {}
+
+macro_rules! rt_error_type {
+    ($name:ident, $go:expr, $err:expr) => {
+        pub static $name: Type = Type {
+            name: $go,
+            named: $go,
+            pkg_path: "runtime",
+            kind: Kind::String,
+            size: 16,
+            methods: &[
+                Method { name: "Error", f: unsafe { std::mem::transmute::<fn(&Val) -> GoString, unsafe fn()>($err) } },
+                Method { name: "RuntimeError", f: unsafe { std::mem::transmute::<fn(&Val), unsafe fn()>(rterror_marker) } },
+            ],
+            mnames: &["Error", "RuntimeError"],
+            eq: Some(crate::iface::eq_erased::<RtError>),
+            hash: None,
+            zero: rterror_zero,
+            elem: None,
+            key: None,
+            len: 0,
+            fields: &[],
+            params: &[],
+            results: &[],
+            variadic: false,
+            chan_dir: 0,
+            imethods: &[],
+            rsize: std::mem::size_of::<RtError>(),
+            copy: crate::iface::copy_erased::<RtError>,
+            boxv: crate::iface::box_erased::<RtError>,
+        };
+    };
+}
+
+fn rterror_zero() -> Arc<Val> {
+    Arc::new(RtError { msg: GoString::lit_bytes(b"") })
+}
+
+rt_error_type!(ERROR_STRING, "runtime.errorString", rterror_error);
+rt_error_type!(BOUNDS_ERROR, "runtime.boundsError", rterror_error);
+rt_error_type!(PLAIN_ERROR, "runtime.plainError", plain_error);
+rt_error_type!(TYPE_ASSERTION_ERROR, "*runtime.TypeAssertionError", plain_error);
+
+fn raise(t: &'static Type, msg: String) -> ! {
+    go_panic(Iface::with_type(t, RtError { msg: GoString::from_str(&msg) }))
+}
+
+/// An error value like errors.New's, for natives that return an error.
+pub fn error_value(msg: &str) -> Iface {
+    Iface::with_type(&NATIVE_ERROR, RtError { msg: GoString::from_str(msg) })
+}
+
+fn native_error_error(v: &Val) -> GoString {
+    v.downcast_ref::<RtError>().unwrap().msg.clone()
+}
+
+pub static NATIVE_ERROR: Type = Type {
+    name: "*errors.errorString",
+    named: "",
+    pkg_path: "",
+    kind: Kind::Pointer,
+    size: 8,
+    methods: &[Method { name: "Error", f: unsafe { std::mem::transmute::<fn(&Val) -> GoString, unsafe fn()>(native_error_error) } }],
+    mnames: &["Error"],
+    eq: None,
+    hash: None,
+    zero: rterror_zero,
+    elem: None,
+    key: None,
+    len: 0,
+    fields: &[],
+    params: &[],
+    results: &[],
+    variadic: false,
+    chan_dir: 0,
+    imethods: &[],
+    rsize: std::mem::size_of::<RtError>(),
+    copy: crate::iface::copy_erased::<RtError>,
+    boxv: crate::iface::box_erased::<RtError>,
+};
+
+/// A runtime error of type runtime.errorString.
+pub fn runtime_error(msg: &str) -> ! {
+    raise(&ERROR_STRING, msg.to_string())
+}
+
+pub fn plain_runtime_error(msg: &str) -> ! {
+    raise(&PLAIN_ERROR, msg.to_string())
+}
+
+#[cold]
+pub fn nil_deref() -> ! {
+    runtime_error("invalid memory address or nil pointer dereference")
+}
+
+#[cold]
+pub fn divide_by_zero() -> ! {
+    runtime_error("integer divide by zero")
+}
+
+#[cold]
+pub fn nil_map_write() -> ! {
+    plain_runtime_error("assignment to entry in nil map")
+}
+
+#[cold]
+pub fn negative_shift() -> ! {
+    runtime_error("negative shift amount")
+}
+
+/// The kinds of runtime.boundsError.
+#[derive(Clone, Copy)]
+pub enum Bounds {
+    Index,
+    SliceAlen,
+    SliceAcap,
+    SliceB,
+    Slice3Alen,
+    Slice3Acap,
+    Slice3B,
+    Slice3C,
+    Convert,
+}
+
+/// A bounds check failed: x against y, as Go words each case.
+#[cold]
+pub fn bounds(k: Bounds, x: i64, y: i64) -> ! {
+    let msg = if x < 0 {
+        match k {
+            Bounds::Index => format!("index out of range [{}]", x),
+            Bounds::SliceAlen | Bounds::SliceAcap => format!("slice bounds out of range [:{}]", x),
+            Bounds::SliceB => format!("slice bounds out of range [{}:]", x),
+            Bounds::Slice3Alen | Bounds::Slice3Acap => format!("slice bounds out of range [::{}]", x),
+            Bounds::Slice3B => format!("slice bounds out of range [:{}:]", x),
+            Bounds::Slice3C => format!("slice bounds out of range [{}::]", x),
+            Bounds::Convert => format!("cannot convert slice with length {} to array or pointer to array with length {}", x, y),
+        }
+    } else {
+        match k {
+            Bounds::Index => format!("index out of range [{}] with length {}", x, y),
+            Bounds::SliceAlen => format!("slice bounds out of range [:{}] with length {}", x, y),
+            Bounds::SliceAcap => format!("slice bounds out of range [:{}] with capacity {}", x, y),
+            Bounds::SliceB => format!("slice bounds out of range [{}:{}]", x, y),
+            Bounds::Slice3Alen => format!("slice bounds out of range [::{}] with length {}", x, y),
+            Bounds::Slice3Acap => format!("slice bounds out of range [::{}] with capacity {}", x, y),
+            Bounds::Slice3B => format!("slice bounds out of range [:{}:{}]", x, y),
+            Bounds::Slice3C => format!("slice bounds out of range [{}:{}:]", x, y),
+            Bounds::Convert => format!("cannot convert slice with length {} to array or pointer to array with length {}", x, y),
+        }
+    };
+    raise(&BOUNDS_ERROR, msg)
+}
+
+#[cold]
+pub fn index_out_of_range(i: i64, len: i64) -> ! {
+    bounds(Bounds::Index, i, len)
+}
+
+#[cold]
+pub fn slice_bounds_string_hi(hi: i64, len: i64) -> ! {
+    bounds(Bounds::SliceAlen, hi, len)
+}
+
+#[cold]
+pub fn slice_bounds_lo_hi(lo: i64, hi: i64) -> ! {
+    bounds(Bounds::SliceB, lo, hi)
+}
+
+/// A failed type assertion: `iface` is the static interface type, `have`
+/// the dynamic type, `want` the asserted one, `missing` the method `have`
+/// lacks when `want` is an interface.
+#[cold]
+pub fn type_assertion(iface: &str, have: Option<&'static Type>, want: &str, missing: Option<&str>) -> ! {
+    let msg = match (have, missing) {
+        (None, _) => format!("interface conversion: interface is nil, not {}", want),
+        (Some(h), Some(m)) => format!("interface conversion: {} is not {}: missing method {}", h.name, want, m),
+        (Some(h), None) => format!("interface conversion: {} is {}, not {}", iface, h.name, want),
+    };
+    raise(&TYPE_ASSERTION_ERROR, msg)
+}
+
+/// A panic in progress in this goroutine, while its defers run.
+struct Panicking {
+    value: Iface,
+    goexit: bool,
+    recovered: bool,
+}
+
+thread_local! {
+    static PANICS: RefCell<Vec<Panicking>> = const { RefCell::new(Vec::new()) };
+}
+
+/// The deferred calls of one function, run last first.
+pub type Defers = Vec<Box<dyn FnOnce()>>;
+
+/// Runs a function's deferred calls as it returns normally.
+pub fn run_defers(d: &mut Defers) {
+    while let Some(f) = d.pop() {
+        f();
+    }
+}
+
+/// Turns any unwinding payload into a Go panic.
+fn to_go_panic(p: Box<dyn Any + Send>) -> GoPanic {
+    match p.downcast::<GoPanic>() {
+        Ok(g) => *g,
+        Err(p) => {
+            let msg = if let Some(s) = p.downcast_ref::<&str>() {
+                s.to_string()
+            } else if let Some(s) = p.downcast_ref::<String>() {
+                s.clone()
+            } else {
+                "unknown panic".to_string()
+            };
+            GoPanic { value: Iface::with_type(&crate::types::STRING, GoString::from_str(&format!("go2rust internal: {}", msg))), goexit: false }
+        }
+    }
+}
+
+/// Runs a function's deferred calls while a panic unwinds through it.
+/// Returns whether a deferred call recovered the panic; otherwise the panic
+/// goes on unwinding to the caller.
+pub fn run_defers_panicking(d: &mut Defers, p: Box<dyn Any + Send>) -> bool {
+    let g = to_go_panic(p);
+    PANICS.with(|s| s.borrow_mut().push(Panicking { value: g.value, goexit: g.goexit, recovered: false }));
+    while let Some(f) = d.pop() {
+        let r = catch_unwind(AssertUnwindSafe(f));
+        if let Err(p2) = r {
+            // A deferred call panicked: its panic replaces this one.
+            let g2 = to_go_panic(p2);
+            PANICS.with(|s| {
+                let mut s = s.borrow_mut();
+                let top = s.last_mut().unwrap();
+                top.value = g2.value;
+                top.goexit = g2.goexit;
+                top.recovered = false;
+            });
+        }
+        let recovered = PANICS.with(|s| s.borrow().last().map(|t| t.recovered).unwrap_or(false));
+        if recovered {
+            PANICS.with(|s| s.borrow_mut().pop());
+            // The function returns normally now; the rest of its defers run
+            // as they would on a return.
+            run_defers(d);
+            return true;
+        }
+    }
+    let top = PANICS.with(|s| s.borrow_mut().pop()).unwrap();
+    resume_unwind(Box::new(GoPanic { value: top.value, goexit: top.goexit }))
+}
+
+/// `recover()`.
+pub fn recover() -> Iface {
+    PANICS.with(|s| {
+        let mut s = s.borrow_mut();
+        match s.last_mut() {
+            Some(t) if !t.recovered && !t.goexit => {
+                t.recovered = true;
+                t.value.clone()
+            }
+            _ => Iface::zero(),
+        }
+    })
+}
+
+use crate::mem::Zero;
+
+/// Runs `f`, catching a panic.
+#[inline]
+pub fn catch<R>(f: impl FnOnce() -> R) -> Result<R, Box<dyn Any + Send>> {
+    catch_unwind(AssertUnwindSafe(f))
+}
+
+/// runtime.Goexit.
+pub fn goexit() -> ! {
+    std::panic::panic_any(GoPanic { value: Iface::zero(), goexit: true })
+}
+
+/// The text Go prints after "panic: " for a panic value.
+pub fn panic_text(v: &Iface) -> String {
+    let Some(t) = v.t else { return "nil".to_string() };
+    if let Some(f) = t.method("Error") {
+        let f: fn(&Val) -> GoString = unsafe { std::mem::transmute(f) };
+        let s = f(v.val()).to_rust_lossy();
+        return s;
+    }
+    if let Some(f) = t.method("String") {
+        let f: fn(&Val) -> GoString = unsafe { std::mem::transmute(f) };
+        return f(v.val()).to_rust_lossy();
+    }
+    let base = crate::print::print_value(v);
+    if t.named != "" && t.kind != Kind::Struct && t.kind != Kind::Pointer {
+        let inner = match base {
+            Some(b) if t.kind == Kind::String => format!("\"{}\"", b),
+            Some(b) => b,
+            None => "?".to_string(),
+        };
+        return format!("{}({})", t.name, inner);
+    }
+    match base {
+        Some(b) => b,
+        None => format!("({}) {:p}", t.name, v.data_ptr()),
+    }
+}
+
+/// Prints an unrecovered panic the way Go's runtime does and exits with
+/// status 2.
+pub fn die(g: GoPanic) -> ! {
+    use std::io::Write;
+    let mut s = String::from("panic: ");
+    s.push_str(&panic_text(&g.value));
+    if let Some(t) = g.value.t {
+        if t.method("RuntimeError").is_some() && t.method("Error").is_some() {
+            // runtime errors print as they are; others the same.
+        }
+        if t.method("Error").is_some() && !std::ptr::eq(t, &ERROR_STRING) && !std::ptr::eq(t, &BOUNDS_ERROR) && t.pkg_path != "runtime" {
+            // Go adds the dynamic type only for printanycustomtype values.
+        }
+    }
+    s.push_str("\n\ngoroutine 1 [running]:\nmain.main()\n");
+    crate::print::flush_stdout();
+    let _ = std::io::stderr().write_all(s.as_bytes());
+    std::process::exit(2)
+}
+
+/// Installs the hook that keeps Rust from printing its own panic message.
+pub fn install_hook() {
+    std::panic::set_hook(Box::new(|info| {
+        if info.payload().downcast_ref::<GoPanic>().is_some() {
+            return;
+        }
+        let msg = if let Some(s) = info.payload().downcast_ref::<&str>() {
+            s.to_string()
+        } else if let Some(s) = info.payload().downcast_ref::<String>() {
+            s.clone()
+        } else {
+            String::new()
+        };
+        let loc = info.location().map(|l| format!(" at {}:{}", l.file(), l.line())).unwrap_or_default();
+        eprintln!("go2rust internal panic: {}{}", msg, loc);
+    }));
+}
+
+/// Runs a goroutine's body: an unrecovered panic ends the program.
+pub fn run_goroutine(f: impl FnOnce()) {
+    match catch_unwind(AssertUnwindSafe(f)) {
+        Ok(()) => {}
+        Err(p) => {
+            let g = to_go_panic(p);
+            if g.goexit {
+                return;
+            }
+            die(g)
+        }
+    }
+}
+
+/// A value method called through a nil pointer.
+#[cold]
+pub fn nil_method(_typ: crate::string::GoString, _method: crate::string::GoString) -> ! {
+    nil_deref()
+}
+
+/// A Go function with no Go body that the runtime does not provide yet.
+#[cold]
+pub fn unimplemented_native(name: &str) -> ! {
+    panic!("go2rust v2: no native implementation of {}", name)
+}

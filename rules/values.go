@@ -1,0 +1,204 @@
+package rules
+
+import (
+	"fmt"
+	"go/constant"
+	"go/types"
+	"math"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"go2rust/facts"
+)
+
+// ---- Literals.
+
+// goStringLit writes a Go string constant.
+func goStringLit(s string) string {
+	if utf8.ValidString(s) {
+		return "GoString::lit(" + rustStrLit(s) + ")"
+	}
+	var b strings.Builder
+	b.WriteString(`GoString::lit_bytes(b"`)
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c == '"' || c == '\\':
+			b.WriteByte('\\')
+			b.WriteByte(c)
+		case c >= 0x20 && c < 0x7f:
+			b.WriteByte(c)
+		default:
+			fmt.Fprintf(&b, `\x%02x`, c)
+		}
+	}
+	b.WriteString(`")`)
+	return b.String()
+}
+
+// rustStrLit writes a valid UTF-8 string as a Rust string literal.
+func rustStrLit(s string) string {
+	var b strings.Builder
+	b.WriteByte('"')
+	for _, r := range s {
+		switch {
+		case r == '"' || r == '\\':
+			b.WriteByte('\\')
+			b.WriteRune(r)
+		case r == '\n':
+			b.WriteString(`\n`)
+		case r == '\t':
+			b.WriteString(`\t`)
+		case r == '\r':
+			b.WriteString(`\r`)
+		case r < 0x20 || r == 0x7f:
+			fmt.Fprintf(&b, `\u{%x}`, r)
+		default:
+			b.WriteRune(r)
+		}
+	}
+	b.WriteByte('"')
+	return b.String()
+}
+
+// intLit writes an integer constant with its type's suffix.
+func intLit(v constant.Value, b *types.Basic) string {
+	t := basicType(b)
+	if i, ok := constant.Int64Val(v); ok {
+		if i < 0 {
+			if i == math.MinInt64 {
+				return "i64::MIN"
+			}
+			return fmt.Sprintf("(%d%s)", i, t)
+		}
+		return fmt.Sprintf("%d%s", i, t)
+	}
+	if u, ok := constant.Uint64Val(v); ok {
+		return fmt.Sprintf("%d%s", u, t)
+	}
+	return unsupported("integer constant out of range", v)
+}
+
+// floatLit writes a floating-point constant exactly.
+func floatLit(v constant.Value, b *types.Basic) string {
+	if b.Kind() == types.Float32 {
+		f, _ := constant.Float32Val(v)
+		return fmtFloat32(f)
+	}
+	f, _ := constant.Float64Val(v)
+	return fmtFloat(f)
+}
+
+// fmtFloat writes a float64 so that it reads back to the same value.
+func fmtFloat(f float64) string {
+	if math.IsInf(f, 1) {
+		return "f64::INFINITY"
+	}
+	if math.IsInf(f, -1) {
+		return "f64::NEG_INFINITY"
+	}
+	s := strconv.FormatFloat(f, 'g', -1, 64)
+	if !strings.ContainsAny(s, ".eEn") {
+		s += ".0"
+	}
+	if strings.HasPrefix(s, "-") {
+		return "(" + s + "f64)"
+	}
+	return s + "f64"
+}
+
+func fmtFloat32(f float32) string {
+	s := strconv.FormatFloat(float64(f), 'g', -1, 32)
+	if !strings.ContainsAny(s, ".eEn") {
+		s += ".0"
+	}
+	if strings.HasPrefix(s, "-") {
+		return "(" + s + "f32)"
+	}
+	return s + "f32"
+}
+
+// ---- Variables (translation_rules.md 1.2).
+
+// readVar reads a variable's value: a copy, as Go's reads are.
+func (e *Emitter) readVar(v *types.Var) string {
+	name := e.varName(v)
+	if e.isGlobal(v) {
+		return name + "().load()"
+	}
+	if e.facts.ShapeOf(v) == facts.Shared {
+		return name + ".load()"
+	}
+	if isCopy(v.Type()) {
+		return name
+	}
+	return name + ".clone()"
+}
+
+// borrowVar is a variable as a value to borrow, not copy: for a call
+// that only reads it.
+func (e *Emitter) borrowVar(v *types.Var) string {
+	if e.isGlobal(v) || e.facts.ShapeOf(v) == facts.Shared {
+		return "(" + e.readVar(v) + ")"
+	}
+	return e.varName(v)
+}
+
+// writeVar assigns an already-computed value to a variable.
+func (e *Emitter) writeVar(v *types.Var, value string) string {
+	name := e.varName(v)
+	if e.isGlobal(v) {
+		return name + "().store(" + value + ")"
+	}
+	if e.facts.ShapeOf(v) == facts.Shared {
+		return name + ".store(" + value + ")"
+	}
+	return name + " = " + value
+}
+
+// varPtr is a variable's address: the shared variable itself (1.2).
+func (e *Emitter) varPtr(v *types.Var) string {
+	if e.isGlobal(v) {
+		return e.varName(v) + "()"
+	}
+	return e.varName(v) + ".clone()"
+}
+
+// varName is a variable's Rust name. A plain value receiver is self.
+func (e *Emitter) varName(v *types.Var) string {
+	if e.isGlobal(v) {
+		return e.objName(v)
+	}
+	if e.isValueReceiver(v) && e.facts.ShapeOf(v) == facts.Plain {
+		return "self"
+	}
+	return ident(v.Name())
+}
+
+// isGlobal reports a package variable.
+func (e *Emitter) isGlobal(v *types.Var) bool {
+	return v.Pkg() != nil && v.Parent() == v.Pkg().Scope()
+}
+
+// isValueReceiver reports the receiver of the method being written, when
+// it is not a pointer.
+func (e *Emitter) isValueReceiver(v *types.Var) bool {
+	if e.fn == nil || e.fn.Sig == nil || e.fn.Sig.Recv() != v {
+		return false
+	}
+	_, isPtr := v.Type().(*types.Pointer)
+	return !isPtr
+}
+
+// declareVar declares a variable with its first value (3.1).
+func (e *Emitter) declareVar(v *types.Var, value string) string {
+	name := ident(v.Name())
+	if v.Name() == "_" {
+		return "let _ = " + value + ";\n"
+	}
+	if e.facts.ShapeOf(v) == facts.Shared {
+		return fmt.Sprintf("let %s: Ptr<%s> = Ptr::new(%s);\n", name, e.rustType(v.Type()), value)
+	}
+	return fmt.Sprintf("let mut %s: %s = %s;\n", name, e.rustType(v.Type()), value)
+}

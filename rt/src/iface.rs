@@ -1,0 +1,346 @@
+//! Interface values and the type descriptors they carry.
+
+use std::any::Any;
+use std::hash::Hasher;
+use std::sync::Arc;
+
+use crate::mem::Zero;
+
+/// What an interface holds: any Go value, boxed.
+pub type Val = dyn Any + Send + Sync;
+
+/// reflect.Kind, numbered as Go numbers it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[repr(u8)]
+pub enum Kind {
+    Invalid = 0,
+    Bool,
+    Int,
+    Int8,
+    Int16,
+    Int32,
+    Int64,
+    Uint,
+    Uint8,
+    Uint16,
+    Uint32,
+    Uint64,
+    Uintptr,
+    Float32,
+    Float64,
+    Complex64,
+    Complex128,
+    Array,
+    Chan,
+    Func,
+    Interface,
+    Map,
+    Pointer,
+    Slice,
+    String,
+    Struct,
+    UnsafePointer,
+}
+
+/// A method of a type, called through an interface. `f` is a function
+/// whose first parameter is the receiver as `&Val`; the caller knows the
+/// rest of its signature and converts it back.
+pub struct Method {
+    /// The method's name, qualified by its package path when unexported.
+    pub name: &'static str,
+    pub f: unsafe fn(),
+}
+
+/// A field of a struct type.
+pub struct Field {
+    pub name: &'static str,
+    /// The field's type, found when first asked for: a struct may contain
+    /// a pointer to itself.
+    pub typ: fn() -> &'static Type,
+    /// The field's offset in the Rust struct.
+    pub offset: usize,
+    pub embedded: bool,
+    pub exported: bool,
+    pub tag: &'static str,
+}
+
+/// A Go type at run time: what an interface value carries, and what
+/// reflect reads.
+pub struct Type {
+    /// The type as `%T` prints it: `int`, `main.P`, `*main.P`, `[]string`.
+    pub name: &'static str,
+    /// The type's own name when it is a defined type, and its package's
+    /// path.
+    pub named: &'static str,
+    pub pkg_path: &'static str,
+    pub kind: Kind,
+    /// Go's size of the type, as unsafe.Sizeof gives it.
+    pub size: usize,
+    /// The methods called through interfaces, sorted by name.
+    pub methods: &'static [Method],
+    /// The names of every method in the type's method set, sorted, with
+    /// unexported names qualified by their package path.
+    pub mnames: &'static [&'static str],
+    /// `==` on two values of the type; None when it is not comparable.
+    pub eq: Option<fn(&Val, &Val) -> bool>,
+    pub hash: Option<fn(&Val) -> u64>,
+    /// A boxed zero value.
+    pub zero: fn() -> Arc<Val>,
+    /// The element type of a pointer, slice, array, channel or map.
+    pub elem: Option<fn() -> &'static Type>,
+    pub key: Option<fn() -> &'static Type>,
+    /// An array's length.
+    pub len: usize,
+    pub fields: &'static [Field],
+    /// Parameter and result types of a function type.
+    pub params: &'static [&'static Type],
+    pub results: &'static [&'static Type],
+    pub variadic: bool,
+    /// A channel's direction: 1 receive, 2 send, 3 both.
+    pub chan_dir: u8,
+    /// The method names of an interface type.
+    pub imethods: &'static [&'static str],
+    /// The Rust size of a value, the stride of an array or slice of it.
+    pub rsize: usize,
+    /// Stores a copy of the value at `src` into `dst`, as Go's
+    /// assignment does: `dst` holds a valid value, which is replaced.
+    pub copy: unsafe fn(dst: *mut u8, src: *const u8),
+    /// A copy of the value at an address, boxed for an interface.
+    pub boxv: unsafe fn(src: *const u8) -> Arc<Val>,
+}
+
+impl Type {
+    pub fn method(&'static self, name: &str) -> Option<unsafe fn()> {
+        self.methods.binary_search_by(|m| m.name.cmp(name)).ok().map(|i| self.methods[i].f)
+    }
+
+    /// Whether the method set has a method of this name.
+    pub fn has_method(&self, name: &str) -> bool {
+        self.mnames.binary_search(&name).is_ok()
+    }
+
+    /// Whether the method set has every one of these methods.
+    pub fn implements(&self, names: &[&str]) -> bool {
+        names.iter().all(|m| self.has_method(m))
+    }
+}
+
+/// The type of every Go value this crate boxes into an interface.
+pub fn same(a: &'static Type, b: &'static Type) -> bool {
+    std::ptr::eq(a, b) || (a.name == b.name && a.pkg_path == b.pkg_path && a.kind == b.kind && a.named == b.named)
+}
+
+/// `==` of two values of type `T`, through `Val`.
+pub fn eq_erased<T: PartialEq + 'static>(a: &Val, b: &Val) -> bool {
+    match (a.downcast_ref::<T>(), b.downcast_ref::<T>()) {
+        (Some(x), Some(y)) => x == y,
+        _ => false,
+    }
+}
+
+/// Hash of a value of type `T` through `Val`, consistent with `==`.
+pub fn hash_erased<T: GoHash + 'static>(a: &Val) -> u64 {
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    if let Some(x) = a.downcast_ref::<T>() {
+        x.go_hash(&mut h);
+    }
+    h.finish()
+}
+
+pub fn zero_erased<T: Zero + Send + Sync + 'static>() -> Arc<Val> {
+    Arc::new(T::zero())
+}
+
+/// Assignment of a value of type `T` between addresses.
+pub unsafe fn copy_erased<T: Clone>(dst: *mut u8, src: *const u8) {
+    let v = (*(src as *const T)).clone();
+    *(dst as *mut T) = v;
+}
+
+/// A value of type `T` at an address, boxed.
+pub unsafe fn box_erased<T: Clone + Send + Sync + 'static>(src: *const u8) -> Arc<Val> {
+    Arc::new((*(src as *const T)).clone())
+}
+
+/// Hashing consistent with Go's `==`: +0 and -0 hash alike.
+pub trait GoHash {
+    fn go_hash(&self, h: &mut dyn Hasher);
+}
+
+macro_rules! gohash_int {
+    ($($t:ty),*) => { $(impl GoHash for $t { #[inline] fn go_hash(&self, h: &mut dyn Hasher) { h.write(&self.to_le_bytes()) } })* };
+}
+gohash_int!(i8, i16, i32, i64, u8, u16, u32, u64, usize, isize);
+
+impl GoHash for bool {
+    fn go_hash(&self, h: &mut dyn Hasher) {
+        h.write_u8(*self as u8)
+    }
+}
+impl GoHash for f64 {
+    fn go_hash(&self, h: &mut dyn Hasher) {
+        let v = if *self == 0.0 { 0.0f64 } else { *self };
+        h.write_u64(v.to_bits())
+    }
+}
+impl GoHash for f32 {
+    fn go_hash(&self, h: &mut dyn Hasher) {
+        let v = if *self == 0.0 { 0.0f32 } else { *self };
+        h.write_u32(v.to_bits())
+    }
+}
+impl GoHash for () {
+    fn go_hash(&self, _h: &mut dyn Hasher) {}
+}
+impl GoHash for crate::string::GoString {
+    fn go_hash(&self, h: &mut dyn Hasher) {
+        h.write(self.as_bytes());
+        h.write_u8(0xff);
+    }
+}
+impl<T> GoHash for crate::mem::Ptr<T> {
+    fn go_hash(&self, h: &mut dyn Hasher) {
+        h.write_usize(self.raw() as usize)
+    }
+}
+impl GoHash for crate::mem::UPtr {
+    fn go_hash(&self, h: &mut dyn Hasher) {
+        h.write_usize(self.p as usize)
+    }
+}
+impl<T: GoHash, const N: usize> GoHash for [T; N] {
+    fn go_hash(&self, h: &mut dyn Hasher) {
+        for x in self {
+            x.go_hash(h)
+        }
+    }
+}
+
+/// An interface value: a type and a value of that type, or nil.
+#[derive(Clone, Default)]
+pub struct Iface {
+    pub t: Option<&'static Type>,
+    pub v: Option<Arc<Val>>,
+}
+
+impl Zero for Iface {
+    #[inline]
+    fn zero() -> Self {
+        Iface { t: None, v: None }
+    }
+}
+
+impl Iface {
+    /// Boxes `v`, a value of type `t`.
+    #[inline]
+    pub fn with_type<T: Any + Send + Sync>(t: &'static Type, v: T) -> Iface {
+        Iface { t: Some(t), v: Some(Arc::new(v)) }
+    }
+
+    #[inline]
+    pub fn is_nil(&self) -> bool {
+        self.t.is_none()
+    }
+
+    /// The value, for calling a method on it. A nil interface panics.
+    #[inline]
+    pub fn val(&self) -> &Val {
+        match &self.v {
+            Some(v) => &**v,
+            None => crate::panic::nil_deref(),
+        }
+    }
+
+    /// The method `name` of the dynamic type. A nil interface panics.
+    #[inline]
+    pub fn method(&self, name: &str) -> unsafe fn() {
+        let Some(t) = self.t else { crate::panic::nil_deref() };
+        match t.method(name) {
+            Some(f) => f,
+            None => panic!("go2rust: {} has no method {}", t.name, name),
+        }
+    }
+
+    /// Whether the dynamic type is `t`.
+    #[inline]
+    pub fn is_type(&self, t: &'static Type) -> bool {
+        match self.t {
+            Some(d) => same(d, t),
+            None => false,
+        }
+    }
+
+    /// The value as type `T`, when the dynamic type is `t`.
+    pub fn get<T: Clone + 'static>(&self, t: &'static Type) -> Option<T> {
+        if !self.is_type(t) {
+            return None;
+        }
+        self.v.as_ref().and_then(|v| v.downcast_ref::<T>()).cloned()
+    }
+
+    /// `x.(T)`: panics as Go does when the dynamic type is another.
+    pub fn assert_type<T: Clone + 'static>(&self, t: &'static Type, iface_name: &str) -> T {
+        match self.get::<T>(t) {
+            Some(v) => v,
+            None => crate::panic::type_assertion(iface_name, self.t, t.name, None),
+        }
+    }
+
+    /// Whether the dynamic type has every method of an interface.
+    pub fn implements(&self, methods: &[&str]) -> bool {
+        match self.t {
+            Some(t) => t.implements(methods),
+            None => false,
+        }
+    }
+
+    /// `x.(I)` of an interface type I.
+    pub fn assert_iface_named(&self, methods: &[&str], from: &str, to: &str) -> Iface {
+        if self.implements(methods) {
+            return self.clone();
+        }
+        let missing = self.t.and_then(|t| methods.iter().find(|m| !t.has_method(m)).copied());
+        crate::panic::type_assertion(from, self.t, to, missing)
+    }
+
+    /// The address of the boxed value, for reflect.
+    pub fn data_ptr(&self) -> *const u8 {
+        match &self.v {
+            Some(v) => Arc::as_ptr(v) as *const u8,
+            None => std::ptr::null(),
+        }
+    }
+}
+
+impl PartialEq for Iface {
+    fn eq(&self, o: &Self) -> bool {
+        match (self.t, o.t) {
+            (None, None) => true,
+            (Some(a), Some(b)) => {
+                if !same(a, b) {
+                    return false;
+                }
+                match a.eq {
+                    Some(f) => f(self.val(), o.val()),
+                    None => crate::panic::runtime_error(&format!("comparing uncomparable type {}", a.name)),
+                }
+            }
+            _ => false,
+        }
+    }
+}
+
+impl GoHash for Iface {
+    fn go_hash(&self, h: &mut dyn Hasher) {
+        match self.t {
+            None => h.write_u8(0),
+            Some(t) => match t.hash {
+                Some(f) => {
+                    h.write(t.name.as_bytes());
+                    h.write_u64(f(self.val()))
+                }
+                None => crate::panic::runtime_error(&format!("hash of unhashable type {}", t.name)),
+            },
+        }
+    }
+}
