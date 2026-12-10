@@ -54,7 +54,7 @@ func (e *Emitter) stmt(s ast.Stmt) string {
 		return e.goStmt(s)
 	case *ast.SendStmt:
 		chPre, chVal := e.operand(s.Chan)
-		ct := e.typeOf(s.Chan).Underlying().(*types.Chan)
+		ct := core(e.typeOf(s.Chan)).(*types.Chan)
 		v := e.convert(s.Value, ct.Elem())
 		return block(chPre, e.under(chVal, e.typeOf(s.Chan))+".send("+v+")") + ";\n"
 	case *ast.SelectStmt:
@@ -152,7 +152,7 @@ func (e *Emitter) tupleExpr(x ast.Expr, n int) string {
 	switch y := unparen(x).(type) {
 	case *ast.IndexExpr:
 		mPre, mVal := e.operand(y.X)
-		mt := e.typeOf(y.X).Underlying().(*types.Map)
+		mt := core(e.typeOf(y.X)).(*types.Map)
 		return block(mPre, fmt.Sprintf("%s.get_ok(&%s)", e.under(mVal, e.typeOf(y.X)), e.convert(y.Index, mt.Key())))
 	case *ast.TypeAssertExpr:
 		return e.typeAssertOk(y)
@@ -206,7 +206,7 @@ func (e *Emitter) assign(s *ast.AssignStmt) string {
 		// two phases).
 		if m, ok := e.mapIndex(l); ok {
 			moPre, moVal := e.operand(m.X)
-			mt := e.typeOf(m.X).Underlying().(*types.Map)
+			mt := core(e.typeOf(m.X)).(*types.Map)
 			kPre, kVal := e.operand(&ast.ParenExpr{X: m.Index})
 			kv := e.convertValue(kVal, e.typeOf(m.Index), mt.Key())
 			v := e.convert(s.Rhs[0], mt.Elem())
@@ -237,7 +237,7 @@ func (e *Emitter) assign(s *ast.AssignStmt) string {
 			for _, st := range append(mPre, kPre...) {
 				b.WriteString(st + "\n")
 			}
-			mt := e.typeOf(m.X).Underlying().(*types.Map)
+			mt := core(e.typeOf(m.X)).(*types.Map)
 			stores = append(stores, [2]string{e.under(mVal, e.typeOf(m.X)) + ".insert(" + e.convertValue(kVal, e.typeOf(m.Index), mt.Key()) + ", ", ");\n"})
 			continue
 		}
@@ -273,7 +273,7 @@ func (e *Emitter) mapIndex(l ast.Expr) (*ast.IndexExpr, bool) {
 	if !ok {
 		return nil, false
 	}
-	_, isMap := e.typeOf(ix.X).Underlying().(*types.Map)
+	_, isMap := core(e.typeOf(ix.X)).(*types.Map)
 	return ix, isMap
 }
 
@@ -289,7 +289,7 @@ func (e *Emitter) store(l ast.Expr, value string) string {
 	}
 	if m, ok := e.mapIndex(l); ok {
 		moPre, moVal := e.operand(m.X)
-		mt := e.typeOf(m.X).Underlying().(*types.Map)
+		mt := core(e.typeOf(m.X)).(*types.Map)
 		return block(moPre, fmt.Sprintf("%s.insert(%s, %s)", e.under(moVal, e.typeOf(m.X)), e.convert(m.Index, mt.Key()), value)) + ";\n"
 	}
 	pPre, pRoot, pPath := e.placeOf(l)
@@ -351,7 +351,7 @@ func (e *Emitter) opAssign(s *ast.AssignStmt) string {
 	rhs := e.expr(s.Rhs[0])
 	if m, ok := e.mapIndex(l); ok {
 		moPre, moVal := e.operand(m.X)
-		mt := e.typeOf(m.X).Underlying().(*types.Map)
+		mt := core(e.typeOf(m.X)).(*types.Map)
 		kPre, kVal := e.operand(&ast.ParenExpr{X: m.Index})
 		kv := e.convertValue(kVal, e.typeOf(m.Index), mt.Key())
 		mv := e.under(moVal, e.typeOf(m.X))
@@ -392,21 +392,21 @@ func (e *Emitter) incDec(s *ast.IncDecStmt) string {
 		op = token.SUB
 	}
 	t := e.typeOf(s.X)
-	one := e.constValue(constant.MakeInt64(1), t.Underlying())
-	if b, ok := t.Underlying().(*types.Basic); ok && b.Info()&types.IsFloat != 0 {
-		one = e.constValue(constant.MakeFloat64(1), t.Underlying())
+	one := e.constValue(constant.MakeInt64(1), core(t))
+	if b, ok := core(t).(*types.Basic); ok && b.Info()&types.IsFloat != 0 {
+		one = e.constValue(constant.MakeFloat64(1), core(t))
 	}
 	if m, ok := e.mapIndex(s.X); ok {
 		moPre, moVal := e.operand(m.X)
-		mt := e.typeOf(m.X).Underlying().(*types.Map)
+		mt := core(e.typeOf(m.X)).(*types.Map)
 		kPre, kVal := e.operand(&ast.ParenExpr{X: m.Index})
 		kv := e.convertValue(kVal, e.typeOf(m.Index), mt.Key())
 		mv := e.under(moVal, e.typeOf(m.X))
-		nv := e.applyOp(op, fmt.Sprintf("%s.get(&%s)", mv, kv), one, t, t.Underlying())
+		nv := e.applyOp(op, fmt.Sprintf("%s.get(&%s)", mv, kv), one, t, core(t))
 		return block(append(moPre, kPre...), fmt.Sprintf("{ let value = %s; %s.insert(%s, value) }", nv, mv, kv)) + ";\n"
 	}
 	pPre, pRoot, pPath := e.placeOf(s.X)
-	nv := e.applyOp(op, e.readPlace(pRoot, pPath, t), one, t, t.Underlying())
+	nv := e.applyOp(op, e.readPlace(pRoot, pPath, t), one, t, core(t))
 	return "{ " + strings.Join(pPre, " ") + " let value = " + nv + "; " + e.writePlace(pRoot, pPath, "value") + "; }\n"
 }
 
@@ -414,6 +414,9 @@ func (e *Emitter) incDec(s *ast.IncDecStmt) string {
 
 func (e *Emitter) returnStmt(s *ast.ReturnStmt) string {
 	fn := e.fn
+	if _, ok := fn.Node.(*ast.RangeStmt); ok {
+		return unsupported("return inside a range over a function", s) + ";\n"
+	}
 	results := fn.Sig.Results()
 	if fn.HasDefer {
 		// Results are variables; return assigns them and leaves the
@@ -513,9 +516,19 @@ func (e *Emitter) branch(s *ast.BranchStmt) string {
 	}
 	switch s.Tok {
 	case token.FALLTHROUGH:
-		return "fall = true;\n"
+		return e.fallName() + " = true;\n"
 	case token.GOTO:
-		return unsupported("goto", s) + ";\n"
+		return e.gotoJump(br.Target)
+	}
+	if rs, ok := br.Target.(*ast.RangeStmt); ok {
+		if _, isFunc := core(e.typeOf(rs.X)).(*types.Signature); isFunc {
+			// The loop's body is the yield function: continue returns
+			// true; break returns false, which ends the sequence.
+			if s.Tok == token.BREAK {
+				return "return false;\n"
+			}
+			return "return true;\n"
+		}
 	}
 	if br.Label != "" {
 		return br.Keyword + " " + br.Label + ";\n"

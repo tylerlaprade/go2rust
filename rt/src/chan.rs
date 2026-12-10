@@ -29,13 +29,21 @@ pub struct ChanImpl<T> {
 unsafe impl<T> Sync for ChanImpl<T> {}
 unsafe impl<T> Send for ChanImpl<T> {}
 
-/// `chan T`. The zero value is the nil channel.
+/// `chan T`. The zero value is the nil channel: a null first word.
+#[repr(transparent)]
 pub struct Chan<T> {
     c: Option<Arc<ChanImpl<T>>>,
 }
 
 unsafe impl<T> Send for Chan<T> {}
 unsafe impl<T> Sync for Chan<T> {}
+
+impl<T> Chan<T> {
+    /// The channel's address, for print and %p; 0 for nil.
+    pub fn addr(&self) -> usize {
+        self.c.as_ref().map(|a| Arc::as_ptr(a) as usize).unwrap_or(0)
+    }
+}
 
 impl<T> Clone for Chan<T> {
     fn clone(&self) -> Self {

@@ -192,3 +192,33 @@ pub fn print_value(v: &Iface) -> Option<String> {
     }
     Some(String::from_utf8_lossy(&out).into_owned())
 }
+
+/// Function values, maps and channels print as their addresses, as Go's
+/// print does.
+fn print_addr(a: usize, out: &mut Vec<u8>) {
+    out.extend_from_slice(format!("{:#x}", a).as_bytes())
+}
+
+impl<F: ?Sized> Printable for crate::func::Func<F> {
+    fn print_to(&self, out: &mut Vec<u8>) {
+        print_addr(self.addr(), out)
+    }
+}
+
+impl<K, V> Printable for crate::map::Map<K, V> {
+    fn print_to(&self, out: &mut Vec<u8>) {
+        print_addr(self.addr(), out)
+    }
+}
+
+impl<T> Printable for crate::chan::Chan<T> {
+    fn print_to(&self, out: &mut Vec<u8>) {
+        print_addr(self.addr(), out)
+    }
+}
+
+impl Printable for crate::mem::UPtr {
+    fn print_to(&self, out: &mut Vec<u8>) {
+        print_addr(self.p as usize, out)
+    }
+}

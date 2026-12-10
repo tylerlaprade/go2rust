@@ -15,6 +15,7 @@ import (
 func (e *Emitter) goTypeImpls(n *types.Named) string {
 	var b strings.Builder
 	name := ident(n.Obj().Name())
+	goTypeName := n.Obj().Name()
 	args := typeArgsOf(n)
 	tparams := e.typeParams(n.TypeParams())
 	self := name + args
@@ -36,9 +37,9 @@ func (e *Emitter) goTypeImpls(n *types.Named) string {
 		var entries []string
 		for i := 0; i < ms.Len(); i++ {
 			sel := ms.At(i)
-			w, sig := e.methodWrapper(sel, rustSelf, ptr, name, tparams, args)
+			w, sig := e.methodWrapper(sel, rustSelf, ptr, goTypeName, tparams, args)
 			wrappers.WriteString(w)
-			wname := wrapperName(name, ptr, sel.Obj().Name())
+			wname := wrapperName(goTypeName, ptr, sel.Obj().Name())
 			if args != "" {
 				wname += "::" + args
 			}
@@ -52,7 +53,7 @@ func (e *Emitter) goTypeImpls(n *types.Named) string {
 		describeFn = "describe_comparable"
 	}
 	fmt.Fprintf(&b, "impl%s GoType for %s {\n    fn go_type() -> &'static Type {\n        %s::<Self>(%q, %q, %s, %d, || vec![%s], %s)\n    }\n    fn ptr_methods() -> Vec<Method> {\n        vec![%s]\n    }\n}\n",
-		tparams, self, describeFn, goName, pkgPath, kindOf(n), e.sizeof(n), tables[0], e.typeParts(n), tables[1])
+		tparams, self, describeFn, goName, pkgPath, kindOf(n), e.goSize(n), tables[0], e.typeParts(n), tables[1])
 	b.WriteString(wrappers.String())
 	return b.String() + "\n"
 }
@@ -89,13 +90,13 @@ func (e *Emitter) methodWrapper(sel *types.Selection, rustSelf, ptr, name, tpara
 	for _, i := range path {
 		if isPtr {
 			t = t.(*types.Pointer).Elem()
-			st := t.Underlying().(*types.Struct)
-			recv = fmt.Sprintf("%s.with(|v| v.%s.clone())", recv, fieldIdent(st, i))
+			st := core(t).(*types.Struct)
+			recv = fmt.Sprintf("%s.with(|v_| v_.%s.clone())", recv, fieldIdent(st, i))
 		} else {
-			st := t.Underlying().(*types.Struct)
+			st := core(t).(*types.Struct)
 			recv = fmt.Sprintf("%s.%s", recv, fieldIdent(st, i))
 		}
-		t = t.Underlying().(*types.Struct).Field(i).Type()
+		t = core(t).(*types.Struct).Field(i).Type()
 		if !isPtr {
 			recv = "(" + recv + ").clone()"
 		}
@@ -111,13 +112,17 @@ func (e *Emitter) methodWrapper(sel *types.Selection, rustSelf, ptr, name, tpara
 		recv = recv + ".load()"
 	}
 	body := fmt.Sprintf("%s::%s(%s)", e.methodOwner(m), ident(m.Name()), strings.Join(append([]string{recv}, as...), ", "))
+	if owner := sig.Recv().Type(); isInterface(owner) {
+		// Promoted from an embedded interface field.
+		body = e.ifaceCall(owner, m, recv, as)
+	}
 	w := fmt.Sprintf("fn %s%s(r: &Val%s) -> %s {\n    %s\n}\n", wrapperName(name, ptr, m.Name()), tparams, prefixComma(ps), res, body)
 	return w, fnType
 }
 
 // kindOf is a named type's reflect kind.
 func kindOf(t types.Type) string {
-	switch u := t.Underlying().(type) {
+	switch u := core(t).(type) {
 	case *types.Basic:
 		switch u.Kind() {
 		case types.Bool:
@@ -180,7 +185,7 @@ func kindOf(t types.Type) string {
 // typeParts describes the parts of a type reflect reads: a struct's
 // fields, the element of a pointer, slice, array or map, a map's key.
 func (e *Emitter) typeParts(t types.Type) string {
-	switch u := t.Underlying().(type) {
+	switch u := core(t).(type) {
 	case *types.Struct:
 		var fs []string
 		for i := 0; i < u.NumFields(); i++ {
@@ -198,4 +203,31 @@ func (e *Emitter) typeParts(t types.Type) string {
 		return fmt.Sprintf("Parts::Map(<%s as GoType>::go_type, <%s as GoType>::go_type)", e.rustType(u.Key()), e.rustType(u.Elem()))
 	}
 	return "Parts::None"
+}
+
+// anonStructDecl declares an unnamed struct type: its fields, zero value,
+// equality and descriptor.
+func (e *Emitter) anonStructDecl(st *types.Struct) string {
+	var b strings.Builder
+	name := e.anonStruct(st)
+	fmt.Fprintf(&b, "#[derive(Clone)]\npub struct %s {\n", name)
+	var fields, cmp []string
+	for i := 0; i < st.NumFields(); i++ {
+		f := fieldIdent(st, i)
+		fields = append(fields, f)
+		if st.Field(i).Name() != "_" {
+			cmp = append(cmp, f)
+		}
+		fmt.Fprintf(&b, "    pub %s: %s,\n", f, e.rustType(st.Field(i).Type()))
+	}
+	b.WriteString("}\n")
+	compare, describeFn := "", "describe"
+	if types.Comparable(st) {
+		compare = " compare { " + strings.Join(cmp, ", ") + " }"
+		describeFn = "describe_comparable"
+	}
+	fmt.Fprintf(&b, "go_struct!(%s { %s }%s);\n", name, strings.Join(fields, ", "), compare)
+	fmt.Fprintf(&b, "impl GoType for %s {\n    fn go_type() -> &'static Type {\n        %s::<Self>(%q, \"\", Kind::Struct, %d, || vec![], %s)\n    }\n}\n",
+		name, describeFn, types.TypeString(st, e.qualifier), e.sizeOrZero(st), e.typeParts(st))
+	return b.String()
 }

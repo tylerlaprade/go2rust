@@ -173,7 +173,7 @@ func (e *Emitter) varName(v *types.Var) string {
 	if e.isValueReceiver(v) && e.facts.ShapeOf(v) == facts.Plain {
 		return "self"
 	}
-	return ident(v.Name())
+	return e.localName(v)
 }
 
 // isGlobal reports a package variable.
@@ -193,7 +193,7 @@ func (e *Emitter) isValueReceiver(v *types.Var) bool {
 
 // declareVar declares a variable with its first value (3.1).
 func (e *Emitter) declareVar(v *types.Var, value string) string {
-	name := ident(v.Name())
+	name := e.localName(v)
 	if v.Name() == "_" {
 		return "let _ = " + value + ";\n"
 	}
@@ -201,4 +201,18 @@ func (e *Emitter) declareVar(v *types.Var, value string) string {
 		return fmt.Sprintf("let %s: Ptr<%s> = Ptr::new(%s);\n", name, e.rustType(v.Type()), value)
 	}
 	return fmt.Sprintf("let mut %s: %s = %s;\n", name, e.rustType(v.Type()), value)
+}
+
+// localName is a local variable's Rust name: its Go name, with a
+// trailing underscore when its package declares a constant or a type of
+// that name, which a Rust let cannot shadow.
+func (e *Emitter) localName(v *types.Var) string {
+	name := ident(v.Name())
+	if e.pkg != nil && v.Name() != "_" {
+		switch e.pkg.Scope().Lookup(v.Name()).(type) {
+		case *types.Const, *types.TypeName:
+			return name + "_"
+		}
+	}
+	return name
 }

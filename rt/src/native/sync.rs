@@ -1,73 +1,647 @@
-//! sync's runtime hooks, and the runtime semaphores the sync package
-//! sleeps on.
+//! The sync package, by hand: Go's own sync reads runtime internals.
+//!
+//! Every type keeps its state in fields of its own, so a zero value is
+//! ready to use, as Go's is. Waiting goes through the scheduler's lock,
+//! so a program that blocks for good reports Go's deadlock.
 
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::SeqCst};
 
 use crate::func::Func;
-use crate::mem::Ptr;
+use crate::go::{describe, GoType};
+use crate::iface::{Iface, Kind, Method, Type, Val};
+use crate::map::Map;
+use crate::mem::{Ptr, Zero};
 use crate::string::GoString;
 
-/// semacquire waits until *sema > 0 and decrements it, as the runtime's
-/// semacquire does. Waiting counts toward Go's deadlock detection.
-pub(crate) fn semacquire(sema: &Ptr<u32>) {
-    let a = unsafe { AtomicU32::from_ptr(sema.raw()) };
-    if try_acquire(a) {
+fn fatal(msg: &str) -> ! {
+    super::fatal(&GoString::from_str(msg))
+}
+
+/// Waits, under the scheduler's lock, until `ready` holds.
+fn wait_until(mut ready: impl FnMut() -> bool) {
+    if ready() {
         return;
     }
     let mut g = crate::sched::lock();
-    loop {
-        if try_acquire(a) {
-            return;
-        }
+    while !ready() {
         g = crate::sched::wait(g);
     }
 }
 
-fn try_acquire(a: &AtomicU32) -> bool {
-    let mut v = a.load(SeqCst);
-    while v > 0 {
-        match a.compare_exchange(v, v - 1, SeqCst, SeqCst) {
-            Ok(_) => return true,
-            Err(x) => v = x,
-        }
-    }
-    false
-}
-
-/// semrelease increments *sema and wakes its waiters.
-pub(crate) fn semrelease(sema: &Ptr<u32>) {
-    let a = unsafe { AtomicU32::from_ptr(sema.raw()) };
+/// Wakes every waiter to look again.
+fn wake() {
     let _g = crate::sched::lock();
-    a.fetch_add(1, SeqCst);
     crate::sched::notify();
 }
+
+// ---- The runtime semaphores the translated internal/poll sleeps on.
+
+pub(crate) fn semacquire(sema: &Ptr<u32>) {
+    let a = unsafe { AtomicU32::from_ptr(sema.raw()) };
+    wait_until(|| {
+        let v = a.load(SeqCst);
+        v > 0 && a.compare_exchange(v, v - 1, SeqCst, SeqCst).is_ok()
+    })
+}
+
+pub(crate) fn semrelease(sema: &Ptr<u32>) {
+    let a = unsafe { AtomicU32::from_ptr(sema.raw()) };
+    a.fetch_add(1, SeqCst);
+    wake();
+}
+
+/// A descriptor for one of this package's types, with its pointer
+/// methods, for interface values (a *Mutex is a Locker). Go compares
+/// these structs field by field; so does their PartialEq.
+macro_rules! sync_type {
+    ($t:ident, $name:expr, [$($m:expr),*]) => {
+        impl PartialEq for $t {
+            fn eq(&self, o: &Self) -> bool {
+                std::ptr::eq(self, o) || sync_bytes(self) == sync_bytes(o)
+            }
+        }
+        impl crate::iface::GoHash for $t {
+            fn go_hash(&self, h: &mut dyn std::hash::Hasher) {
+                h.write(sync_bytes(self))
+            }
+        }
+        impl GoType for $t {
+            fn go_type() -> &'static Type {
+                describe::<Self>($name, "sync", Kind::Struct, 8, || vec![], crate::go::Parts::None)
+            }
+            fn ptr_methods() -> Vec<Method> {
+                vec![$($m),*]
+            }
+        }
+    };
+}
+
+/// The bytes of a value with no pointers in it, for equality.
+fn sync_bytes<T>(v: &T) -> &[u8] {
+    unsafe { std::slice::from_raw_parts(v as *const T as *const u8, std::mem::size_of::<T>()) }
+}
+
+fn recv<T: 'static>(r: &Val) -> Ptr<T> {
+    r.downcast_ref::<Ptr<T>>().expect("sync: receiver").clone()
+}
+
+// ---- Locker.
+
+/// sync.Locker, called through an interface.
+pub trait Locker {
+    fn Lock(&self);
+    fn Unlock(&self);
+}
+
+impl Locker for Iface {
+    fn Lock(&self) {
+        let f: fn(&Val) = unsafe { std::mem::transmute(self.method("Lock")) };
+        f(self.val())
+    }
+    fn Unlock(&self) {
+        let f: fn(&Val) = unsafe { std::mem::transmute(self.method("Unlock")) };
+        f(self.val())
+    }
+}
+
+// ---- Mutex.
+
+#[derive(Clone)]
+pub struct Mutex {
+    pub locked: u32,
+}
+
+impl Zero for Mutex {
+    fn zero() -> Self {
+        Mutex { locked: 0 }
+    }
+}
+
+fn mutex_state(m: &Ptr<Mutex>) -> &'static AtomicU32 {
+    unsafe { AtomicU32::from_ptr(m.project(|v| &mut v.locked).raw()) }
+}
+
+impl Mutex {
+    pub fn Lock(m: Ptr<Mutex>) {
+        let s = mutex_state(&m);
+        wait_until(|| s.compare_exchange(0, 1, SeqCst, SeqCst).is_ok())
+    }
+
+    pub fn TryLock(m: Ptr<Mutex>) -> bool {
+        mutex_state(&m).compare_exchange(0, 1, SeqCst, SeqCst).is_ok()
+    }
+
+    pub fn Unlock(m: Ptr<Mutex>) {
+        if mutex_state(&m).swap(0, SeqCst) == 0 {
+            fatal("sync: unlock of unlocked mutex")
+        }
+        wake();
+    }
+}
+
+fn mutex_lock(r: &Val) {
+    Mutex::Lock(recv(r))
+}
+fn mutex_unlock(r: &Val) {
+    Mutex::Unlock(recv(r))
+}
+fn mutex_trylock(r: &Val) -> bool {
+    Mutex::TryLock(recv(r))
+}
+sync_type!(Mutex, "sync.Mutex", [Method::new("Lock", mutex_lock as fn(&Val)), Method::new("TryLock", mutex_trylock as fn(&Val) -> bool), Method::new("Unlock", mutex_unlock as fn(&Val))]);
+
+// ---- RWMutex: a writer waits for readers to leave, and new readers wait
+// for a waiting writer, as Go's does.
+
+#[derive(Clone)]
+pub struct RWMutex {
+    /// Readers holding the lock; -1 while a writer holds it.
+    pub readers: i64,
+    pub writers_waiting: i64,
+}
+
+impl Zero for RWMutex {
+    fn zero() -> Self {
+        RWMutex { readers: 0, writers_waiting: 0 }
+    }
+}
+
+/// RWMutex's state is changed only under the scheduler's lock.
+fn rw<R>(m: &Ptr<RWMutex>, f: impl FnOnce(&mut RWMutex) -> R) -> R {
+    m.with_mut(f)
+}
+
+impl RWMutex {
+    pub fn Lock(m: Ptr<RWMutex>) {
+        let mut g = crate::sched::lock();
+        rw(&m, |s| s.writers_waiting += 1);
+        while rw(&m, |s| s.readers != 0) {
+            g = crate::sched::wait(g);
+        }
+        rw(&m, |s| {
+            s.writers_waiting -= 1;
+            s.readers = -1
+        });
+    }
+
+    pub fn TryLock(m: Ptr<RWMutex>) -> bool {
+        let _g = crate::sched::lock();
+        rw(&m, |s| {
+            if s.readers == 0 {
+                s.readers = -1;
+                true
+            } else {
+                false
+            }
+        })
+    }
+
+    pub fn Unlock(m: Ptr<RWMutex>) {
+        let _g = crate::sched::lock();
+        if rw(&m, |s| s.readers) != -1 {
+            drop(_g);
+            fatal("sync: Unlock of unlocked RWMutex")
+        }
+        rw(&m, |s| s.readers = 0);
+        crate::sched::notify();
+    }
+
+    pub fn RLock(m: Ptr<RWMutex>) {
+        let mut g = crate::sched::lock();
+        while rw(&m, |s| s.readers < 0 || s.writers_waiting > 0) {
+            g = crate::sched::wait(g);
+        }
+        rw(&m, |s| s.readers += 1);
+    }
+
+    pub fn TryRLock(m: Ptr<RWMutex>) -> bool {
+        let _g = crate::sched::lock();
+        rw(&m, |s| {
+            if s.readers >= 0 && s.writers_waiting == 0 {
+                s.readers += 1;
+                true
+            } else {
+                false
+            }
+        })
+    }
+
+    pub fn RUnlock(m: Ptr<RWMutex>) {
+        let _g = crate::sched::lock();
+        if rw(&m, |s| s.readers) <= 0 {
+            drop(_g);
+            fatal("sync: RUnlock of unlocked RWMutex")
+        }
+        rw(&m, |s| s.readers -= 1);
+        crate::sched::notify();
+    }
+
+    /// A Locker whose Lock and Unlock are RLock and RUnlock.
+    pub fn RLocker(m: Ptr<RWMutex>) -> Iface {
+        Iface::new(RLockerOf { m })
+    }
+}
+
+#[derive(Clone)]
+struct RLockerOf {
+    m: Ptr<RWMutex>,
+}
+fn rlocker_lock(r: &Val) {
+    RWMutex::RLock(r.downcast_ref::<RLockerOf>().unwrap().m.clone())
+}
+fn rlocker_unlock(r: &Val) {
+    RWMutex::RUnlock(r.downcast_ref::<RLockerOf>().unwrap().m.clone())
+}
+impl Zero for RLockerOf {
+    fn zero() -> Self {
+        RLockerOf { m: Zero::zero() }
+    }
+}
+impl GoType for RLockerOf {
+    fn go_type() -> &'static Type {
+        describe::<Self>("*sync.rlocker", "sync", Kind::Pointer, 8, || vec![Method::new("Lock", rlocker_lock as fn(&Val)), Method::new("Unlock", rlocker_unlock as fn(&Val))], crate::go::Parts::None)
+    }
+}
+
+fn rw_lock(r: &Val) {
+    RWMutex::Lock(recv(r))
+}
+fn rw_unlock(r: &Val) {
+    RWMutex::Unlock(recv(r))
+}
+fn rw_rlock(r: &Val) {
+    RWMutex::RLock(recv(r))
+}
+fn rw_runlock(r: &Val) {
+    RWMutex::RUnlock(recv(r))
+}
+sync_type!(RWMutex, "sync.RWMutex", [Method::new("Lock", rw_lock as fn(&Val)), Method::new("RLock", rw_rlock as fn(&Val)), Method::new("RUnlock", rw_runlock as fn(&Val)), Method::new("Unlock", rw_unlock as fn(&Val))]);
+
+// ---- WaitGroup.
+
+#[derive(Clone)]
+pub struct WaitGroup {
+    pub count: i64,
+}
+
+impl Zero for WaitGroup {
+    fn zero() -> Self {
+        WaitGroup { count: 0 }
+    }
+}
+
+fn wg_count(w: &Ptr<WaitGroup>) -> &'static std::sync::atomic::AtomicI64 {
+    unsafe { std::sync::atomic::AtomicI64::from_ptr(w.project(|v| &mut v.count).raw()) }
+}
+
+impl WaitGroup {
+    pub fn Add(w: Ptr<WaitGroup>, delta: i64) {
+        let n = wg_count(&w).fetch_add(delta, SeqCst) + delta;
+        if n < 0 {
+            crate::panic::go_panic(Iface::new(GoString::lit("sync: negative WaitGroup counter")))
+        }
+        if n == 0 {
+            wake();
+        }
+    }
+
+    pub fn Done(w: Ptr<WaitGroup>) {
+        WaitGroup::Add(w, -1)
+    }
+
+    pub fn Wait(w: Ptr<WaitGroup>) {
+        let c = wg_count(&w);
+        wait_until(|| c.load(SeqCst) == 0)
+    }
+
+    /// Go 1.25's wg.Go(f): runs f in a goroutine counted by the group.
+    pub fn Go(w: Ptr<WaitGroup>, f: Func<dyn Fn() + Send + Sync>) {
+        WaitGroup::Add(w.clone(), 1);
+        crate::func::go_spawn(move || {
+            f.get()();
+            WaitGroup::Done(w);
+        })
+    }
+}
+sync_type!(WaitGroup, "sync.WaitGroup", []);
+
+// ---- Once.
+
+#[derive(Clone)]
+pub struct Once {
+    pub done: u32,
+    pub m: Mutex,
+}
+
+impl Zero for Once {
+    fn zero() -> Self {
+        Once { done: 0, m: Zero::zero() }
+    }
+}
+
+impl Once {
+    pub fn Do(o: Ptr<Once>, f: Func<dyn Fn() + Send + Sync>) {
+        let done = unsafe { AtomicU32::from_ptr(o.project(|v| &mut v.done).raw()) };
+        if done.load(SeqCst) != 0 {
+            return;
+        }
+        let m = o.project(|v| &mut v.m);
+        Mutex::Lock(m.clone());
+        // The mutex is released and done set even if f panics, as Go's
+        // deferred calls do.
+        struct Release<'a>(&'a AtomicU32, Ptr<Mutex>);
+        impl Drop for Release<'_> {
+            fn drop(&mut self) {
+                self.0.store(1, SeqCst);
+                Mutex::Unlock(self.1.clone());
+            }
+        }
+        if done.load(SeqCst) == 0 {
+            let _r = Release(done, m);
+            f.get()();
+        } else {
+            Mutex::Unlock(m);
+        }
+    }
+}
+sync_type!(Once, "sync.Once", []);
+
+/// sync.OnceFunc.
+pub fn OnceFunc(f: Func<dyn Fn() + Send + Sync>) -> Func<dyn Fn() + Send + Sync> {
+    let once = Ptr::new(Once::zero());
+    let panicked: Ptr<Option<Iface>> = Ptr::new(None);
+    Func::from(move || {
+        let p = panicked.clone();
+        let g = f.clone();
+        Once::Do(once.clone(), Func::from(move || {
+            let r = crate::panic::catch(|| g.get()());
+            if let Err(e) = r {
+                let v = match e.downcast::<crate::panic::GoPanic>() {
+                    Ok(gp) => gp.value,
+                    Err(_) => Iface::new(GoString::lit("panic")),
+                };
+                p.store(Some(v));
+            }
+        }));
+        if let Some(v) = panicked.load() {
+            crate::panic::go_panic(v)
+        }
+    })
+}
+
+/// sync.OnceValue.
+pub fn OnceValue<T: Clone + Zero + Send + Sync + 'static>(f: Func<dyn Fn() -> T + Send + Sync>) -> Func<dyn Fn() -> T + Send + Sync> {
+    let once = Ptr::new(Once::zero());
+    let value: Ptr<T> = Ptr::new(T::zero());
+    Func::from(move || {
+        let v = value.clone();
+        let g = f.clone();
+        Once::Do(once.clone(), Func::from(move || v.store(g.get()())));
+        value.load()
+    })
+}
+
+/// sync.OnceValues.
+pub fn OnceValues<A: Clone + Zero + Send + Sync + 'static, B: Clone + Zero + Send + Sync + 'static>(f: Func<dyn Fn() -> (A, B) + Send + Sync>) -> Func<dyn Fn() -> (A, B) + Send + Sync> {
+    let once = Ptr::new(Once::zero());
+    let value: Ptr<(A, B)> = Ptr::new((A::zero(), B::zero()));
+    Func::from(move || {
+        let v = value.clone();
+        let g = f.clone();
+        Once::Do(once.clone(), Func::from(move || v.store(g.get()())));
+        value.load()
+    })
+}
+
+// ---- Pool: Get hands back something Put, or calls New.
+
+#[derive(Clone)]
+pub struct Pool {
+    pub New: Func<dyn Fn() -> Iface + Send + Sync>,
+    pub items: Vec<Iface>,
+}
+
+impl Zero for Pool {
+    fn zero() -> Self {
+        Pool { New: Zero::zero(), items: Vec::new() }
+    }
+}
+
+static POOLS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+impl Pool {
+    pub fn Get(p: Ptr<Pool>) -> Iface {
+        let got = {
+            let _g = POOLS.lock().unwrap_or_else(|e| e.into_inner());
+            p.with_mut(|v| v.items.pop())
+        };
+        if let Some(x) = got {
+            return x;
+        }
+        let new = p.with(|v| v.New.clone());
+        if new.is_nil() {
+            return Iface::zero();
+        }
+        new.get()()
+    }
+
+    pub fn Put(p: Ptr<Pool>, x: Iface) {
+        if x.is_nil() {
+            return;
+        }
+        let _g = POOLS.lock().unwrap_or_else(|e| e.into_inner());
+        p.with_mut(|v| v.items.push(x));
+    }
+}
+sync_type!(Pool, "sync.Pool", []);
+
+// ---- Map: map[any]any behind a lock.
+
+#[derive(Clone)]
+pub struct Map_ {
+    pub m: Map<Iface, Iface>,
+}
+
+pub use Map_ as SyncMap;
+
+impl Zero for Map_ {
+    fn zero() -> Self {
+        Map_ { m: Zero::zero() }
+    }
+}
+
+static MAPS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn sync_map(p: &Ptr<Map_>) -> Map<Iface, Iface> {
+    let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
+    p.with_mut(|v| {
+        if v.m.is_nil() {
+            v.m = Map::make(0);
+        }
+        v.m.clone()
+    })
+}
+
+impl Map_ {
+    pub fn Load(p: Ptr<Map_>, k: Iface) -> (Iface, bool) {
+        let m = sync_map(&p);
+        let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
+        m.get2(&k)
+    }
+
+    pub fn Store(p: Ptr<Map_>, k: Iface, v: Iface) {
+        let m = sync_map(&p);
+        let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
+        m.set(k, v)
+    }
+
+    pub fn LoadOrStore(p: Ptr<Map_>, k: Iface, v: Iface) -> (Iface, bool) {
+        let m = sync_map(&p);
+        let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
+        let (old, ok) = m.get2(&k);
+        if ok {
+            return (old, true);
+        }
+        m.set(k, v.clone());
+        (v, false)
+    }
+
+    pub fn LoadAndDelete(p: Ptr<Map_>, k: Iface) -> (Iface, bool) {
+        let m = sync_map(&p);
+        let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
+        let r = m.get2(&k);
+        m.delete(&k);
+        r
+    }
+
+    pub fn Delete(p: Ptr<Map_>, k: Iface) {
+        Map_::LoadAndDelete(p, k);
+    }
+
+    pub fn Swap(p: Ptr<Map_>, k: Iface, v: Iface) -> (Iface, bool) {
+        let m = sync_map(&p);
+        let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
+        let r = m.get2(&k);
+        m.set(k, v);
+        r
+    }
+
+    pub fn CompareAndSwap(p: Ptr<Map_>, k: Iface, old: Iface, new: Iface) -> bool {
+        let m = sync_map(&p);
+        let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
+        let (cur, ok) = m.get2(&k);
+        if !ok || cur != old {
+            return false;
+        }
+        m.set(k, new);
+        true
+    }
+
+    pub fn CompareAndDelete(p: Ptr<Map_>, k: Iface, old: Iface) -> bool {
+        let m = sync_map(&p);
+        let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
+        let (cur, ok) = m.get2(&k);
+        if !ok || cur != old {
+            return false;
+        }
+        m.delete(&k);
+        true
+    }
+
+    /// Calls f on each entry, with the map unlocked so f may change it.
+    pub fn Range(p: Ptr<Map_>, f: Func<dyn Fn(Iface, Iface) -> bool + Send + Sync>) {
+        let m = sync_map(&p);
+        let entries: Vec<(Iface, Iface)> = {
+            let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
+            m.keys().into_iter().map(|k| (k.clone(), m.get(&k))).collect()
+        };
+        for (k, v) in entries {
+            if !f.get()(k, v) {
+                break;
+            }
+        }
+    }
+
+    pub fn Clear(p: Ptr<Map_>) {
+        let m = sync_map(&p);
+        let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
+        m.clear()
+    }
+}
+impl GoType for Map_ {
+    fn go_type() -> &'static Type {
+        describe::<Self>("sync.Map", "sync", Kind::Struct, 8, || vec![], crate::go::Parts::None)
+    }
+}
+
+// ---- Cond.
+
+#[derive(Clone)]
+pub struct Cond {
+    pub L: Iface,
+    /// Signals sent and waiters woken, as tickets.
+    pub next: u64,
+    pub woken: u64,
+}
+
+impl Zero for Cond {
+    fn zero() -> Self {
+        Cond { L: Iface::zero(), next: 0, woken: 0 }
+    }
+}
+
+pub fn NewCond(l: Iface) -> Ptr<Cond> {
+    Ptr::new(Cond { L: l, next: 0, woken: 0 })
+}
+
+fn cond_counter(c: &Ptr<Cond>, f: fn(&mut Cond) -> &mut u64) -> &'static AtomicU64 {
+    unsafe { AtomicU64::from_ptr(c.project(f).raw()) }
+}
+
+impl Cond {
+    pub fn Wait(c: Ptr<Cond>) {
+        let next = cond_counter(&c, |v| &mut v.next);
+        let woken = cond_counter(&c, |v| &mut v.woken);
+        let ticket = {
+            let _g = crate::sched::lock();
+            next.fetch_add(1, SeqCst)
+        };
+        let l = c.with(|v| v.L.clone());
+        Locker::Unlock(&l);
+        wait_until(|| woken.load(SeqCst) > ticket);
+        Locker::Lock(&l);
+    }
+
+    pub fn Signal(c: Ptr<Cond>) {
+        let next = cond_counter(&c, |v| &mut v.next);
+        let woken = cond_counter(&c, |v| &mut v.woken);
+        let _g = crate::sched::lock();
+        if woken.load(SeqCst) < next.load(SeqCst) {
+            woken.fetch_add(1, SeqCst);
+        }
+        crate::sched::notify();
+    }
+
+    pub fn Broadcast(c: Ptr<Cond>) {
+        let next = cond_counter(&c, |v| &mut v.next);
+        let woken = cond_counter(&c, |v| &mut v.woken);
+        let _g = crate::sched::lock();
+        woken.store(next.load(SeqCst), SeqCst);
+        crate::sched::notify();
+    }
+}
+sync_type!(Cond, "sync.Cond", []);
+
+// ---- Hooks other packages link to.
 
 pub fn runtime_Semacquire(sema: Ptr<u32>) {
     semacquire(&sema)
 }
-pub fn runtime_SemacquireWaitGroup(sema: Ptr<u32>, _synctest: bool) {
-    semacquire(&sema)
-}
-pub fn runtime_SemacquireRWMutexR(sema: Ptr<u32>, _lifo: bool, _skip: i64) {
-    semacquire(&sema)
-}
-pub fn runtime_SemacquireRWMutex(sema: Ptr<u32>, _lifo: bool, _skip: i64) {
-    semacquire(&sema)
-}
+
 pub fn runtime_Semrelease(sema: Ptr<u32>, _handoff: bool, _skip: i64) {
     semrelease(&sema)
 }
 
-pub fn fatal(s: GoString) {
-    super::fatal(&s)
-}
-pub fn throw(s: GoString) {
-    super::fatal(&s)
-}
-
-/// Pinning keeps a goroutine on its processor while it uses that
-/// processor's slot of a sync.Pool. Every goroutine here reports
-/// processor 0, so pinning takes a lock that makes the slot exclusive.
 static PINNED: AtomicBool = AtomicBool::new(false);
 
 pub fn runtime_procPin() -> i64 {
@@ -76,23 +650,7 @@ pub fn runtime_procPin() -> i64 {
     }
     0
 }
+
 pub fn runtime_procUnpin() {
     PINNED.store(false, SeqCst);
 }
-
-pub fn runtime_LoadAcquintptr(p: Ptr<u64>) -> u64 {
-    unsafe { AtomicU64::from_ptr(p.raw()) }.load(SeqCst)
-}
-pub fn runtime_StoreReluintptr(p: Ptr<u64>, v: u64) -> u64 {
-    unsafe { AtomicU64::from_ptr(p.raw()) }.store(v, SeqCst);
-    v
-}
-
-pub fn runtime_randn(n: u32) -> u32 {
-    ((super::rand64() >> 32) * n as u64 >> 32) as u32
-}
-
-/// The runtime empties pools at garbage collection; nothing collects here.
-pub fn runtime_registerPoolCleanup(_cleanup: Func<dyn Fn() + Send + Sync>) {}
-
-pub fn runtime_notifyListCheck(_size: u64) {}

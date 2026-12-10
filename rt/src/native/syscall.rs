@@ -28,3 +28,58 @@ pub fn runtime_envs() -> Slice<GoString> {
         .collect();
     Slice::from_vec(v)
 }
+
+fn unsupported(what: &str) -> ! {
+    crate::panic::go_panic(crate::iface::Iface::new(GoString::from_str(&format!("go2rust: syscall.{what} is not supported"))))
+}
+
+/// os.Exit: the program ends now, its output written.
+pub fn Exit(code: i64) {
+    crate::print::flush_stdout();
+    std::process::exit(code as i32)
+}
+
+pub fn runtimeSetenv(k: GoString, v: GoString) {
+    std::env::set_var(std::ffi::OsStr::from_bytes_(k.as_bytes()), std::ffi::OsStr::from_bytes_(v.as_bytes()))
+}
+
+pub fn runtimeUnsetenv(k: GoString) {
+    std::env::remove_var(std::ffi::OsStr::from_bytes_(k.as_bytes()))
+}
+
+trait FromBytes {
+    fn from_bytes_(b: &[u8]) -> &Self;
+}
+impl FromBytes for std::ffi::OsStr {
+    fn from_bytes_(b: &[u8]) -> &Self {
+        use std::os::unix::ffi::OsStrExt;
+        std::ffi::OsStr::from_bytes(b)
+    }
+}
+
+pub fn gettimeofday<T, E>(_tv: crate::mem::Ptr<T>) -> E {
+    unsupported("gettimeofday")
+}
+
+pub fn hasWaitingReaders(_rw: crate::mem::Ptr<super::sync::RWMutex>) -> bool {
+    unsupported("hasWaitingReaders")
+}
+
+pub fn rawVforkSyscall<E>(_trap: u64, _a1: u64, _a2: u64, _a3: u64) -> (u64, E) {
+    unsupported("rawVforkSyscall: starting processes")
+}
+
+pub fn runtime_doAllThreadsSyscall(_trap: u64, _a1: u64, _a2: u64, _a3: u64, _a4: u64, _a5: u64, _a6: u64) -> (u64, u64, u64) {
+    unsupported("AllThreadsSyscall")
+}
+
+pub fn cgocaller(_f: crate::mem::UPtr, _args: crate::slice::Slice<u64>) -> u64 {
+    unsupported("cgocaller")
+}
+
+/// The scheduler's hooks around fork and exec; nothing to do here.
+pub fn runtime_BeforeFork() {}
+pub fn runtime_AfterFork() {}
+pub fn runtime_AfterForkInChild() {}
+pub fn runtime_BeforeExec() {}
+pub fn runtime_AfterExec() {}

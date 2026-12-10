@@ -99,11 +99,27 @@ type translator struct {
 	done map[string]string
 }
 
+// nativePackage reports a standard library package implemented by hand
+// in the runtime library (rt/src/native) instead of translated: the Go
+// runtime itself, and the packages whose Go source reads the Go
+// runtime's own memory layouts (type descriptors, map internals).
+func nativePackage(path string) bool {
+	switch path {
+	case "runtime", "reflect", "internal/reflectlite", "internal/abi", "sync", "internal/sync", "sync/atomic",
+		"unique", "weak", "iter", "internal/chacha8rand":
+		return true
+	}
+	return strings.HasPrefix(path, "internal/runtime/") || strings.HasPrefix(path, "runtime/")
+}
+
 // translate writes a package's crate, after its imports'. The main
 // package goes to outDir; the others to the cache.
 func (t *translator) translate(p *packages.Package, outDir string) (string, error) {
 	if dir, ok := t.done[p.PkgPath]; ok {
 		return dir, nil
+	}
+	if nativePackage(p.PkgPath) {
+		return t.native(p)
 	}
 	var deps []string
 	paths := make([]string, 0, len(p.Imports))
@@ -219,4 +235,24 @@ func relPath(from, to string) string {
 		return r
 	}
 	return to
+}
+
+// native writes the crate of a native package: the runtime library's
+// module for it, under the package's crate name.
+func (t *translator) native(p *packages.Package) (string, error) {
+	dir := filepath.Join(t.cache, goVersion(), rules.CrateName(p.PkgPath))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	mod := strings.NewReplacer("/", "_", ".", "_").Replace(p.PkgPath)
+	lib := fmt.Sprintf("// The Go package %s is implemented by hand in the runtime library.\npub use gort::native::%s::*;\n\npub fn init() {}\n", p.PkgPath, mod)
+	if err := os.WriteFile(filepath.Join(dir, "lib.rs"), []byte(lib), 0o644); err != nil {
+		return "", err
+	}
+	cargo := fmt.Sprintf("[package]\nname = %q\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[lib]\npath = \"lib.rs\"\n\n[dependencies]\ngort = { path = %q }\n", rules.CrateName(p.PkgPath), relPath(dir, t.rt))
+	if err := os.WriteFile(filepath.Join(dir, "Cargo.toml"), []byte(cargo), 0o644); err != nil {
+		return "", err
+	}
+	t.done[p.PkgPath] = dir
+	return dir, nil
 }

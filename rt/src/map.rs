@@ -36,13 +36,21 @@ impl<K: GoHash + PartialEq + Clone, V: Clone> MapImpl<K, V> {
     }
 }
 
-/// `map[K]V`. The zero value is the nil map.
+/// `map[K]V`. The zero value is the nil map: a null first word.
+#[repr(transparent)]
 pub struct Map<K, V> {
     m: Option<Arc<GoBox<MapImpl<K, V>>>>,
 }
 
 unsafe impl<K, V> Send for Map<K, V> {}
 unsafe impl<K, V> Sync for Map<K, V> {}
+
+impl<K, V> Map<K, V> {
+    /// The map's address, for print and %p; 0 for nil.
+    pub fn addr(&self) -> usize {
+        self.m.as_ref().map(|a| Arc::as_ptr(a) as usize).unwrap_or(0)
+    }
+}
 
 impl<K, V> Clone for Map<K, V> {
     fn clone(&self) -> Self {

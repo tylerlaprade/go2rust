@@ -5,7 +5,8 @@ use std::sync::Arc;
 use crate::mem::Zero;
 
 /// A Go function value of type `F`, a `dyn Fn(..) -> .. + Send + Sync`.
-/// Copies share the closure. The zero value is nil.
+/// Copies share the closure. The zero value is nil: a null first word.
+#[repr(transparent)]
 pub struct Func<F: ?Sized> {
     f: Option<Arc<F>>,
 }

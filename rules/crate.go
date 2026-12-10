@@ -15,9 +15,23 @@ func (e *Emitter) CrateRoot(mods []string, inits []*types.Initializer, imports [
 	var b strings.Builder
 	b.WriteString("// Translated from Go by go2rust.\n")
 	b.WriteString("#![allow(non_snake_case, non_camel_case_types, non_upper_case_globals, unused_mut, unused_variables, unused_parens, unreachable_code, dead_code, unused_imports, unused_braces, clippy::all)]\n\n")
-	b.WriteString("use gort::prelude::*;\n\n")
+	b.WriteString("use gort::prelude::*;\n")
+	// The imported packages by name, for the declarations below.
+	named := map[string]bool{}
+	for _, imp := range e.pkg.Imports() {
+		if imp.Path() == "unsafe" || named[imp.Name()] {
+			continue
+		}
+		named[imp.Name()] = true
+		fmt.Fprintf(&b, "use %s as %s;\n", CrateName(imp.Path()), ident(imp.Name()))
+	}
+	b.WriteString("\n")
 	for _, m := range mods {
 		fmt.Fprintf(&b, "mod %s;\npub use %s::*;\n", m, m)
+	}
+	// The package's unnamed struct types, each a Rust struct.
+	for _, st := range e.anonStructs() {
+		b.WriteString("\n" + e.anonStructDecl(st))
 	}
 	b.WriteString("\n/// The package initializer: the imported packages', then the\n/// package's variables in Go's order, then its init functions.\n")
 	b.WriteString("pub fn init() {\n    static DONE: std::sync::Once = std::sync::Once::new();\n    DONE.call_once(|| {\n")
@@ -25,7 +39,7 @@ func (e *Emitter) CrateRoot(mods []string, inits []*types.Initializer, imports [
 		fmt.Fprintf(&b, "        %s::init();\n", CrateName(imp))
 	}
 	for _, in := range inits {
-		b.WriteString(indent(e.initializer(in), "        "))
+		fmt.Fprintf(&b, "        %s();\n", initializerName(in))
 	}
 	for _, name := range e.initFuncs() {
 		fmt.Fprintf(&b, "        %s();\n", name)
@@ -38,6 +52,11 @@ func (e *Emitter) CrateRoot(mods []string, inits []*types.Initializer, imports [
 // Go's main.
 func ProgramEntry() string {
 	return "\nfn main() {\n    gort::run_main(|| {\n        init();\n        main_go();\n    })\n}\n"
+}
+
+// initializerName names the function that runs one initializer.
+func initializerName(in *types.Initializer) string {
+	return "init_" + in.Lhs[0].Name() + fmt.Sprintf("_%d", in.Lhs[0].Pos())
 }
 
 // initializer assigns package variables their initial values.

@@ -96,10 +96,22 @@ func Compute(info *types.Info, files []*ast.File) *Facts {
 				// goroutines: always shared.
 				if d.Tok == token.VAR {
 					for _, s := range d.Specs {
-						for _, n := range s.(*ast.ValueSpec).Names {
+						vs := s.(*ast.ValueSpec)
+						for _, n := range vs.Names {
 							if v, ok := info.Defs[n].(*types.Var); ok {
 								f.Shapes[v] = Shared
 							}
+						}
+						// Function literals in initializers are
+						// functions of their own.
+						for _, x := range vs.Values {
+							ast.Inspect(x, func(n ast.Node) bool {
+								if lit, ok := n.(*ast.FuncLit); ok {
+									f.function(lit, lit.Type, lit.Body, nil)
+									return false
+								}
+								return true
+							})
 						}
 					}
 				}
@@ -145,7 +157,20 @@ func (f *Facts) function(node ast.Node, typ *ast.FuncType, body *ast.BlockStmt, 
 	}
 	f.Funcs[node] = fn
 	a := &funcAnalysis{f: f, fn: fn, own: map[*types.Var]bool{}, assigned: map[*types.Var]int{}, decl: map[*types.Var]bool{}}
-	a.declareParams(typ)
+	if typ != nil {
+		a.declareParams(typ)
+	}
+	if rs, ok := node.(*ast.RangeStmt); ok && rs.Tok == token.DEFINE {
+		// The body of a range over a function is a function of its own,
+		// whose parameters are the range's variables.
+		for _, x := range []ast.Expr{rs.Key, rs.Value} {
+			if id, ok := x.(*ast.Ident); ok {
+				if v, ok := f.Types.Defs[id].(*types.Var); ok {
+					a.own[v] = true
+				}
+			}
+		}
+	}
 	if d, ok := node.(*ast.FuncDecl); ok && d.Recv != nil {
 		a.declareFields(d.Recv)
 	}
@@ -193,10 +218,29 @@ func (a *funcAnalysis) walkBlock(b *ast.BlockStmt) {
 // visit records declarations, uses, assignments and address-taking, and
 // hands each function literal to an analysis of its own.
 func (a *funcAnalysis) visit(n ast.Node) bool {
+	var lit *Func
+	var litBody *ast.BlockStmt
 	switch n := n.(type) {
 	case *ast.FuncLit:
 		a.f.function(n, n.Type, n.Body, nil)
-		lit := a.f.Funcs[n]
+		lit, litBody = a.f.Funcs[n], n.Body
+	case *ast.RangeStmt:
+		if _, ok := f0(a.f.Types.TypeOf(n.X)); ok {
+			// The range expression is this function's; the body is a
+			// function of its own (see function).
+			ast.Inspect(n.X, a.visit)
+			if n.Tok != token.DEFINE {
+				for _, x := range []ast.Expr{n.Key, n.Value} {
+					if v := rootVar(a.f.Types, x); v != nil {
+						a.assigned[v]++
+					}
+				}
+			}
+			a.f.function(n, nil, n.Body, nil)
+			lit, litBody = a.f.Funcs[n], n.Body
+		}
+	}
+	if lit != nil {
 		for _, v := range lit.Captures {
 			if !containsVar(a.captured, v) {
 				a.captured = append(a.captured, v)
@@ -209,7 +253,7 @@ func (a *funcAnalysis) visit(n ast.Node) bool {
 		}
 		// Uses inside the literal count as this function's too, for the
 		// literal's own captures of this function's variables.
-		ast.Inspect(n.Body, func(m ast.Node) bool {
+		ast.Inspect(litBody, func(m ast.Node) bool {
 			if id, ok := m.(*ast.Ident); ok {
 				a.fn.Names[id.Name] = true
 			}
@@ -231,6 +275,8 @@ func (a *funcAnalysis) visit(n ast.Node) bool {
 			return true
 		})
 		return false
+	}
+	switch n := n.(type) {
 	case *ast.Ident:
 		a.fn.Names[n.Name] = true
 		if v, ok := a.f.Types.Defs[n].(*types.Var); ok && v != nil {
@@ -548,4 +594,14 @@ func (b *branchWalk) branch(n *ast.BranchStmt) {
 		br.Label = t.Label
 	}
 	b.f.Branches[n] = br
+}
+
+// f0 reports a function type: the range expression of a range over a
+// function.
+func f0(t types.Type) (*types.Signature, bool) {
+	if t == nil {
+		return nil, false
+	}
+	sig, ok := t.Underlying().(*types.Signature)
+	return sig, ok
 }

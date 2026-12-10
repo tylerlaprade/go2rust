@@ -31,7 +31,7 @@ func (e *Emitter) forStmt(s *ast.ForStmt) string {
 		if e.facts.ShapeOf(v) != facts.Shared {
 			continue
 		}
-		n := ident(v.Name())
+		n := e.localName(v)
 		fmt.Fprintf(&b, "let mut %s = %s;\n", n, n)
 		fmt.Fprintf(&renew, "%s = Ptr::new(%s.load());\n", n, n)
 	}
@@ -81,11 +81,14 @@ func (e *Emitter) rangeStmt(s *ast.RangeStmt) string {
 		}
 		return e.store(x, e.convertValue(tmp, t, e.typeOf(x)))
 	}
+	if _, ok := core(xt).(*types.Signature); ok {
+		return e.rangeFunc(s, e.under(e.expr(s.X), xt), core(xt).(*types.Signature))
+	}
 	body := e.stmtList(s.Body.List)
 	x := e.under(e.expr(s.X), xt)
 	head := ""
 	var kt, vt types.Type
-	switch u := xt.Underlying().(type) {
+	switch u := core(xt).(type) {
 	case *types.Basic:
 		if isString(u) {
 			head = fmt.Sprintf("for (%s, %s) in %s.runes()", k, v, x)
@@ -103,7 +106,7 @@ func (e *Emitter) rangeStmt(s *ast.RangeStmt) string {
 		kt, vt = types.Typ[types.Int], u.Elem()
 		return e.rangeLoop(s, head, bind(key, "("+k+" as i64)", kt)+bind(val, v, vt), body)
 	case *types.Pointer:
-		arr := u.Elem().Underlying().(*types.Array)
+		arr := core(u.Elem()).(*types.Array)
 		head = fmt.Sprintf("for %s in 0..%di64", k, arr.Len())
 		kt = types.Typ[types.Int]
 		vbind := ""
@@ -118,7 +121,7 @@ func (e *Emitter) rangeStmt(s *ast.RangeStmt) string {
 		head = fmt.Sprintf("while let Some(%s) = %s.recv_until_closed()", k, x)
 		kt = u.Elem()
 	case *types.Signature:
-		return e.rangeFunc(s, x, u, body)
+		return e.rangeFunc(s, x, u)
 	default:
 		return unsupported("range", s) + ";\n"
 	}
@@ -131,8 +134,22 @@ func (e *Emitter) rangeLoop(s *ast.RangeStmt, head, binds, body string) string {
 
 // rangeFunc ranges over an iterator function: the body becomes the yield
 // function, which returns false to stop.
-func (e *Emitter) rangeFunc(s *ast.RangeStmt, x string, sig *types.Signature, body string) string {
-	yield := sig.Params().At(0).Type().(*types.Signature)
+func (e *Emitter) rangeFunc(s *ast.RangeStmt, x string, sig *types.Signature) string {
+	// The body is a function of its own (facts.Funcs), which captures
+	// the variables it uses as a closure does.
+	fn := e.facts.Funcs[s]
+	saved := e.fn
+	e.fn = fn
+	defer func() { e.fn = saved }()
+	body := e.stmtList(s.Body.List)
+	var caps []string
+	for _, v := range fn.Captures {
+		if e.isGlobal(v) || e.facts.ShapeOf(v) != facts.Shared {
+			continue
+		}
+		caps = append(caps, fmt.Sprintf("let %s = %s.clone();", e.localName(v), e.localName(v)))
+	}
+	yield := core(sig.Params().At(0).Type()).(*types.Signature)
 	var ps []string
 	var binds string
 	for i := 0; i < yield.Params().Len(); i++ {
@@ -155,7 +172,7 @@ func (e *Emitter) rangeFunc(s *ast.RangeStmt, x string, sig *types.Signature, bo
 			binds += e.store(target, p)
 		}
 	}
-	return fmt.Sprintf("%s.get()(Func::from(move |%s| -> bool {\n%s%s\ntrue\n}));\n", x, strings.Join(ps, ", "), binds, body)
+	return fmt.Sprintf("{ %s\n%s.get()(Func::from(move |%s| -> bool {\n%s%s\ntrue\n})); }\n", strings.Join(caps, " "), x, strings.Join(ps, ", "), binds, body)
 }
 
 // ---- switch (3.7).
@@ -173,7 +190,8 @@ func (e *Emitter) switchStmt(s *ast.SwitchStmt) string {
 		tagType = e.typeOf(s.Tag)
 		fmt.Fprintf(&b, "let %s = %s;\n", tag, e.expr(s.Tag))
 	}
-	b.WriteString("let mut fall = false;\n")
+	fall := e.fallName()
+	fmt.Fprintf(&b, "let mut %s = false;\n", fall)
 	// Cases are tested in order, the default last; a matching case's
 	// body runs, and fallthrough runs the next body too.
 	var def *ast.CaseClause
@@ -207,14 +225,14 @@ func (e *Emitter) switchStmt(s *ast.SwitchStmt) string {
 		if cc == def {
 			continue
 		}
-		fmt.Fprintf(&b, "if fall || (!%s && %s) {\n%s = true;\nfall = false;\n%s}\n", matched, test, matched, e.stmtList(cc.Body))
+		fmt.Fprintf(&b, "if %s || (!%s && %s) {\n%s = true;\n%s = false;\n%s}\n", fall, matched, test, matched, fall, e.stmtList(cc.Body))
 	}
 	if def != nil {
 		// The default runs when nothing matched; a fallthrough into the
 		// clause after it is resolved by placing the bodies that follow
 		// the default after it.
 		after := false
-		fmt.Fprintf(&b, "if !%s {\nfall = false;\n%s}\n", matched, e.stmtList(def.Body))
+		fmt.Fprintf(&b, "if !%s {\n%s = false;\n%s}\n", matched, fall, e.stmtList(def.Body))
 		for _, c := range clauses {
 			cc := c.(*ast.CaseClause)
 			if cc == def {
@@ -222,7 +240,7 @@ func (e *Emitter) switchStmt(s *ast.SwitchStmt) string {
 				continue
 			}
 			if after {
-				fmt.Fprintf(&b, "if fall {\nfall = false;\n%s}\n", e.stmtList(cc.Body))
+				fmt.Fprintf(&b, "if %s {\n%s = false;\n%s}\n", fall, fall, e.stmtList(cc.Body))
 			}
 		}
 	}
@@ -357,7 +375,7 @@ func (e *Emitter) deferredCall(x *ast.CallExpr) ([]string, string) {
 	for i := range args {
 		argVals = append(argVals, args[i].Name)
 	}
-	sig, _ := e.typeOf(fun).Underlying().(*types.Signature)
+	sig, _ := core(e.typeOf(fun)).(*types.Signature)
 	if id, ok := fun.(*ast.Ident); ok {
 		if b, ok := e.facts.Types.ObjectOf(id).(*types.Builtin); ok {
 			// A builtin: evaluate its operands now too.
@@ -392,7 +410,7 @@ func (e *Emitter) convertedArgs(x *ast.CallExpr, sig *types.Signature, vals []st
 		if sig.Variadic() && i >= sig.Params().Len()-1 {
 			pt = sig.Params().At(sig.Params().Len() - 1).Type()
 			if !x.Ellipsis.IsValid() {
-				pt = pt.Underlying().(*types.Slice).Elem()
+				pt = core(pt).(*types.Slice).Elem()
 			}
 		} else {
 			pt = sig.Params().At(i).Type()
@@ -440,7 +458,7 @@ func (e *Emitter) selectStmt(s *ast.SelectStmt) string {
 		switch comm := cc.Comm.(type) {
 		case *ast.SendStmt:
 			ch, v := e.fresh("ch"), e.fresh("v")
-			ct := e.typeOf(comm.Chan).Underlying().(*types.Chan)
+			ct := core(e.typeOf(comm.Chan)).(*types.Chan)
 			fmt.Fprintf(&b, "let %s = %s;\nlet %s = %s;\n", ch, e.under(e.expr(comm.Chan), e.typeOf(comm.Chan)), v, e.convert(comm.Value, ct.Elem()))
 			cases = append(cases, fmt.Sprintf("%s.send_case(%s)", ch, v))
 			arms = append(arms, fmt.Sprintf("(%d, _) => {\n%s}\n", idx, e.stmtList(cc.Body)))
@@ -451,7 +469,7 @@ func (e *Emitter) selectStmt(s *ast.SelectStmt) string {
 			cases = append(cases, ch+".recv_case()")
 			bind := ""
 			got := e.fresh("got")
-			elem := e.typeOf(recv.X).Underlying().(*types.Chan).Elem()
+			elem := core(e.typeOf(recv.X)).(*types.Chan).Elem()
 			for i, l := range lhs {
 				if isBlank(l) {
 					continue
@@ -489,4 +507,158 @@ func recvOf(s ast.Stmt) (*ast.UnaryExpr, []ast.Expr, token.Token) {
 		return unparen(s.Rhs[0]).(*ast.UnaryExpr), s.Lhs, s.Tok
 	}
 	return nil, nil, token.ILLEGAL
+}
+
+// ---- goto (3.10).
+
+// gotoBody writes the statements of a function that uses goto: split at
+// its labels into blocks that a loop runs one after another, a goto
+// choosing the next block. The variables its statements declare are
+// declared first, so every block sees them, as Go's scoping lets it.
+func (e *Emitter) gotoBody(list []ast.Stmt) string {
+	var b strings.Builder
+	// The blocks: the statements before the first label, then one per
+	// label.
+	var blocks [][]ast.Stmt
+	labels := map[string]int{}
+	cur := []ast.Stmt{}
+	for _, s := range list {
+		if l, ok := s.(*ast.LabeledStmt); ok {
+			blocks = append(blocks, cur)
+			labels[l.Label.Name] = len(blocks)
+			cur = []ast.Stmt{l}
+			continue
+		}
+		cur = append(cur, s)
+	}
+	blocks = append(blocks, cur)
+	// Declarations first; in the blocks they become assignments.
+	for _, s := range list {
+		for _, v := range e.declaredVars(s) {
+			b.WriteString(e.declareVar(v, e.zeroValue(v.Type())))
+		}
+	}
+	state := e.gotoState()
+	fmt.Fprintf(&b, "let mut %s = 0;\n'goto: loop {\nmatch %s {\n", state, state)
+	for i, blk := range blocks {
+		fmt.Fprintf(&b, "%d => {\n", i)
+		for _, s := range blk {
+			b.WriteString(e.gotoStmt(s))
+		}
+		if i+1 < len(blocks) {
+			fmt.Fprintf(&b, "%s = %d;\n}\n", state, i+1)
+		} else {
+			b.WriteString("break 'goto;\n}\n")
+		}
+	}
+	b.WriteString("_ => unreachable!(),\n}\n}\n")
+	return b.String()
+}
+
+// declaredVars are the variables a function-level statement declares.
+func (e *Emitter) declaredVars(s ast.Stmt) []*types.Var {
+	if l, ok := s.(*ast.LabeledStmt); ok {
+		s = l.Stmt
+	}
+	var vs []*types.Var
+	switch s := s.(type) {
+	case *ast.AssignStmt:
+		if s.Tok == token.DEFINE {
+			for _, l := range s.Lhs {
+				if v, ok := e.facts.Types.Defs[l.(*ast.Ident)].(*types.Var); ok {
+					vs = append(vs, v)
+				}
+			}
+		}
+	case *ast.DeclStmt:
+		if g, ok := s.Decl.(*ast.GenDecl); ok && g.Tok == token.VAR {
+			for _, sp := range g.Specs {
+				for _, n := range sp.(*ast.ValueSpec).Names {
+					if v, ok := e.facts.Types.Defs[n].(*types.Var); ok {
+						vs = append(vs, v)
+					}
+				}
+			}
+		}
+	}
+	return vs
+}
+
+// gotoStmt writes one function-level statement of a function that uses
+// goto: a declaration as an assignment to the variable declared first,
+// a goto as a jump to its block.
+func (e *Emitter) gotoStmt(s ast.Stmt) string {
+	if l, ok := s.(*ast.LabeledStmt); ok {
+		s = l.Stmt
+	}
+	switch s := s.(type) {
+	case *ast.AssignStmt:
+		if s.Tok == token.DEFINE {
+			as := *s
+			as.Tok = token.ASSIGN
+			return e.assign(&as)
+		}
+	case *ast.DeclStmt:
+		if g, ok := s.Decl.(*ast.GenDecl); ok && g.Tok == token.VAR {
+			var b strings.Builder
+			for _, sp := range g.Specs {
+				vs := sp.(*ast.ValueSpec)
+				for i, n := range vs.Names {
+					v, _ := e.facts.Types.Defs[n].(*types.Var)
+					if v == nil || i >= len(vs.Values) || len(vs.Values) != len(vs.Names) {
+						continue
+					}
+					b.WriteString(e.writeVar(v, e.convert(vs.Values[i], v.Type())) + ";\n")
+				}
+			}
+			return b.String()
+		}
+	}
+	return e.stmt(s)
+}
+
+// gotoState names the variable that holds a goto function's next block.
+func (e *Emitter) gotoState() string {
+	for n := "goto_block"; ; n += "_" {
+		if !e.fn.Names[n] {
+			return n
+		}
+	}
+}
+
+// gotoJump is goto L: the label's block runs next. The label's block is
+// its place among the function's labels (gotoBody's blocks).
+func (e *Emitter) gotoJump(target ast.Stmt) string {
+	body := e.fnBody()
+	i := 0
+	for _, s := range body {
+		if _, ok := s.(*ast.LabeledStmt); ok {
+			i++
+			if s == target {
+				return fmt.Sprintf("{ %s = %d; continue 'goto; }\n", e.gotoState(), i)
+			}
+		}
+	}
+	return unsupported("goto to a label inside a block", target) + ";\n"
+}
+
+// fnBody is the statements of the function being written.
+func (e *Emitter) fnBody() []ast.Stmt {
+	switch f := e.fn.Node.(type) {
+	case *ast.FuncDecl:
+		return f.Body.List
+	case *ast.FuncLit:
+		return f.Body.List
+	}
+	return nil
+}
+
+// fallName names a switch's fallthrough flag: fall, unless the function
+// uses that name.
+func (e *Emitter) fallName() string {
+	for n := "fall"; ; n += "_" {
+		if e.fn == nil || !e.fn.Names[n] {
+			return n
+		}
+	}
 }

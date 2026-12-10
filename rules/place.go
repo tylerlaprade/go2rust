@@ -57,18 +57,18 @@ func (e *Emitter) varRootPtr(v *types.Var) string {
 // a base expression. Each pointer met on the way starts a new root.
 func (e *Emitter) fieldPlace(base ast.Expr, indexes []int) (pre []string, root, path string) {
 	t := e.typeOf(base)
-	if pt, isPtr := t.Underlying().(*types.Pointer); isPtr {
+	if pt, isPtr := core(t).(*types.Pointer); isPtr {
 		pre, root = e.operand(base)
 		t = pt.Elem()
 	} else {
 		pre, root, path = e.placeOf(base)
 	}
 	for k, i := range indexes {
-		st := t.Underlying().(*types.Struct)
+		st := core(t).(*types.Struct)
 		path += "." + fieldIdent(st, i)
 		t = st.Field(i).Type()
 		if k < len(indexes)-1 {
-			if pt, isPtr := t.Underlying().(*types.Pointer); isPtr {
+			if pt, isPtr := core(t).(*types.Pointer); isPtr {
 				// An embedded pointer: read it, and continue from it.
 				tmp := e.fresh("p")
 				pre = append(pre, fmt.Sprintf("let %s = %s;", tmp, e.readPlace(root, path, t)))
@@ -84,7 +84,7 @@ func (e *Emitter) fieldPlace(base ast.Expr, indexes []int) (pre []string, root, 
 // slice. A map element is not a place in Go.
 func (e *Emitter) indexPlace(x *ast.IndexExpr) (pre []string, root, path string) {
 	bt := e.typeOf(x.X)
-	switch u := bt.Underlying().(type) {
+	switch u := core(bt).(type) {
 	case *types.Array:
 		pre, root, path = e.placeOf(x.X)
 		ipre, iv := e.operand(x.Index)
@@ -93,7 +93,7 @@ func (e *Emitter) indexPlace(x *ast.IndexExpr) (pre []string, root, path string)
 		pre = append(pre, fmt.Sprintf("let %s = go_index(%s, %d);", i, e.asInt(iv, x.Index), u.Len()))
 		return pre, root, path + "[" + i + "]"
 	case *types.Pointer:
-		arr := u.Elem().Underlying().(*types.Array)
+		arr := core(u.Elem()).(*types.Array)
 		pre, root = e.operand(x.X)
 		ipre, iv := e.operand(x.Index)
 		pre = append(pre, ipre...)
@@ -113,7 +113,7 @@ func (e *Emitter) indexPlace(x *ast.IndexExpr) (pre []string, root, path string)
 // asInt converts an index to i64, whatever integer type it has.
 func (e *Emitter) asInt(v string, x ast.Expr) string {
 	t := e.typeOf(x)
-	if b, ok := t.Underlying().(*types.Basic); ok && (b.Kind() == types.Int || b.Kind() == types.UntypedInt || b.Kind() == types.Int64) {
+	if b, ok := core(t).(*types.Basic); ok && (b.Kind() == types.Int || b.Kind() == types.UntypedInt || b.Kind() == types.Int64) {
 		return e.under(v, t)
 	}
 	return "(" + e.under(v, t) + " as i64)"
@@ -128,7 +128,7 @@ func (e *Emitter) readPlace(root, path string, t types.Type) string {
 	if isCopy(t) {
 		clone = ""
 	}
-	return fmt.Sprintf("%s.with(|v| v%s%s)", root, path, clone)
+	return fmt.Sprintf("%s.with(|v_| v_%s%s)", root, path, clone)
 }
 
 // writePlace stores an already-computed value at a place.
@@ -136,7 +136,11 @@ func (e *Emitter) writePlace(root, path, value string) string {
 	if path == "" {
 		return root + ".store(" + value + ")"
 	}
-	return fmt.Sprintf("%s.with_mut(|v| v%s = %s)", root, path, value)
+	if !isSimple(value) {
+		// The value is computed before the store, outside it.
+		return fmt.Sprintf("{ let value = %s; %s.with_mut(|v_| v_%s = value) }", value, root, path)
+	}
+	return fmt.Sprintf("%s.with_mut(|v_| v_%s = %s)", root, path, value)
 }
 
 // addrPlace is a pointer to a place.
@@ -144,7 +148,7 @@ func (e *Emitter) addrPlace(root, path string) string {
 	if path == "" {
 		return root + ".clone()"
 	}
-	return fmt.Sprintf("%s.project(|v| &mut v%s)", root, path)
+	return fmt.Sprintf("%s.project(|v_| &mut v_%s)", root, path)
 }
 
 // block wraps statements and a final expression into one Rust

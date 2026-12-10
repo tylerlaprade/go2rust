@@ -18,13 +18,24 @@ func (e *Emitter) under(v string, t types.Type) string {
 	if isNamedNonStruct(t) {
 		return v + ".0"
 	}
+	if tp, ok := types.Unalias(t).(*types.TypeParam); ok && coreType(tp) != nil {
+		return "GoUnder::under(" + v + ")"
+	}
 	return v
 }
 
 // wrap makes an underlying value a value of t when t is a newtype.
 func (e *Emitter) wrap(v string, t types.Type) string {
 	if isNamedNonStruct(t) {
-		return e.rustType(t) + "(" + v + ")"
+		// The newtype's constructor; Rust infers its type arguments.
+		name := e.rustType(t)
+		if i := strings.Index(name, "<"); i >= 0 {
+			name = name[:i]
+		}
+		return name + "(" + v + ")"
+	}
+	if tp, ok := types.Unalias(t).(*types.TypeParam); ok && coreType(tp) != nil {
+		return "<" + e.rustType(t) + " as GoUnder>::wrap(" + v + ")"
 	}
 	return v
 }
@@ -83,7 +94,7 @@ func (e *Emitter) constExpr(x ast.Expr, tv types.TypeAndValue) string {
 		id = y.Sel
 	}
 	if id != nil {
-		if c, ok := e.facts.Types.ObjectOf(id).(*types.Const); ok && c.Parent() == c.Pkg().Scope() {
+		if c, ok := e.facts.Types.ObjectOf(id).(*types.Const); ok && c.Pkg() != nil && c.Parent() == c.Pkg().Scope() {
 			ct := c.Type()
 			if b, ok := ct.(*types.Basic); ok && b.Info()&types.IsUntyped != 0 {
 				ct = types.Default(ct)
@@ -237,7 +248,15 @@ func (e *Emitter) unary(x *ast.UnaryExpr) string {
 	case token.NOT:
 		return "!" + e.expr(x.X)
 	case token.SUB:
-		return e.wrap("(-"+e.under(e.expr(x.X), t)+")", t)
+		v := e.under(e.expr(x.X), t)
+		if b, ok := core(t).(*types.Basic); ok && b.Info()&types.IsUnsigned != 0 {
+			// Negating an unsigned integer wraps around in Go.
+			return e.wrap("("+v+").wrapping_neg()", t)
+		}
+		if isTypeParam(core(t)) {
+			return e.wrap("go_neg("+v+")", t)
+		}
+		return e.wrap("(-"+v+")", t)
 	case token.XOR:
 		return e.wrap("(!"+e.under(e.expr(x.X), t)+")", t)
 	case token.ADD:
@@ -281,7 +300,7 @@ func (e *Emitter) selector(x *ast.SelectorExpr) string {
 		v := e.expr(x.X)
 		t := e.typeOf(x.X)
 		for _, i := range sel.Index() {
-			st := t.Underlying().(*types.Struct)
+			st := core(t).(*types.Struct)
 			v = "(" + v + ")." + fieldIdent(st, i)
 			t = st.Field(i).Type()
 		}
@@ -302,7 +321,7 @@ func (e *Emitter) selector(x *ast.SelectorExpr) string {
 func (e *Emitter) hasPointerHop(base ast.Expr, path []int) bool {
 	t := e.typeOf(base)
 	for k, i := range path {
-		st, ok := t.Underlying().(*types.Struct)
+		st, ok := core(t).(*types.Struct)
 		if !ok {
 			return false
 		}
@@ -315,7 +334,7 @@ func (e *Emitter) hasPointerHop(base ast.Expr, path []int) bool {
 }
 
 func isPointer(t types.Type) bool {
-	_, ok := t.Underlying().(*types.Pointer)
+	_, ok := core(t).(*types.Pointer)
 	return ok
 }
 
@@ -339,7 +358,7 @@ func (e *Emitter) isAddressable(x ast.Expr) bool {
 		}
 		return isPointer(e.typeOf(x.X)) || e.isAddressable(x.X) || e.hasPointerHop(x.X, sel.Index())
 	case *ast.IndexExpr:
-		switch e.typeOf(x.X).Underlying().(type) {
+		switch core(e.typeOf(x.X)).(type) {
 		case *types.Slice:
 			return true
 		case *types.Array:
@@ -354,11 +373,15 @@ func (e *Emitter) isAddressable(x ast.Expr) bool {
 // ---- Index and slice expressions (4.3).
 
 func (e *Emitter) index(x *ast.IndexExpr) string {
-	if _, ok := e.typeOf(x.X).Underlying().(*types.Signature); ok {
+	if _, ok := core(e.typeOf(x.X)).(*types.Signature); ok {
 		return e.funcValue(x)
 	}
 	bt := e.typeOf(x.X)
-	switch u := bt.Underlying().(type) {
+	if tp, ok := core(bt).(*types.TypeParam); ok && e.isByteSeq(tp) {
+		sPre, sVal := e.operand(x.X)
+		return block(sPre, fmt.Sprintf("%s.byte_at(%s)", sVal, e.asInt(e.expr(x.Index), x.Index)))
+	}
+	switch u := core(bt).(type) {
 	case *types.Map:
 		mPre, mVal := e.operand(x.X)
 		k := e.convert(x.Index, u.Key())
@@ -396,7 +419,7 @@ func (e *Emitter) sliceExpr(x *ast.SliceExpr) string {
 	}
 	var base string
 	var pre []string
-	switch bt.Underlying().(type) {
+	switch core(bt).(type) {
 	case *types.Array:
 		// Slicing an array shares it: the slice points at the variable.
 		pPre, pRoot, pPath := e.placeOf(x.X)
@@ -419,7 +442,7 @@ func (e *Emitter) sliceExpr(x *ast.SliceExpr) string {
 }
 
 func isString(t types.Type) bool {
-	b, ok := t.Underlying().(*types.Basic)
+	b, ok := core(t).(*types.Basic)
 	return ok && b.Info()&types.IsString != 0
 }
 
@@ -446,7 +469,7 @@ func (e *Emitter) typeAssertOk(x *ast.TypeAssertExpr) string {
 
 // methodIDs lists an interface's method names for a dynamic check.
 func (e *Emitter) methodIDs(t types.Type) string {
-	it := t.Underlying().(*types.Interface)
+	it := core(t).(*types.Interface)
 	var ids []string
 	for i := 0; i < it.NumMethods(); i++ {
 		ids = append(ids, fmt.Sprintf("%q", it.Method(i).Id()))
@@ -486,6 +509,13 @@ func (e *Emitter) convertValue(v string, src, target types.Type) string {
 			src = types.Default(src)
 		}
 		return "Iface::new(" + v + ")"
+	}
+	// A type parameter's value where its core type is wanted, and back.
+	if tp, ok := types.Unalias(src).(*types.TypeParam); ok && coreType(tp) != nil && !isTypeParam(target) && !types.Identical(src, target) {
+		return e.convertValue(e.under(v, src), coreType(tp), target)
+	}
+	if tp, ok := types.Unalias(target).(*types.TypeParam); ok && coreType(tp) != nil && !isTypeParam(src) {
+		return e.wrap(e.convertValue(v, src, coreType(tp)), target)
 	}
 	if isNamedNonStruct(target) && !isNamedNonStruct(src) && !types.Identical(src, target) {
 		if _, srcNamed := types.Unalias(src).(*types.Named); !srcNamed {

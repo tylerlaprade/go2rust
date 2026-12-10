@@ -218,6 +218,8 @@ impl<T: GoHash, const N: usize> GoHash for [T; N] {
 
 /// An interface value: a type and a value of that type, or nil.
 #[derive(Clone, Default)]
+/// The nil interface has no type: a null first word.
+#[repr(C)]
 pub struct Iface {
     pub t: Option<&'static Type>,
     pub v: Option<Arc<Val>>,
@@ -238,6 +240,16 @@ impl Iface {
     }
 
     #[inline]
+    /// An interface value from a descriptor and an already boxed value.
+    pub fn with_type_arc(t: &'static Type, v: Arc<Val>) -> Iface {
+        Iface { t: Some(t), v: Some(v) }
+    }
+
+    /// The boxed value, or None for nil.
+    pub fn val_opt(&self) -> Option<&Val> {
+        self.v.as_deref()
+    }
+
     pub fn is_nil(&self) -> bool {
         self.t.is_none()
     }

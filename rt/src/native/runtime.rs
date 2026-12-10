@@ -105,3 +105,67 @@ impl Zero for funcInfo {
 impl GoHash for funcInfo {
     fn go_hash(&self, _h: &mut dyn std::hash::Hasher) {}
 }
+
+pub const GOOS: GoString = GoString::lit("linux");
+#[cfg(target_arch = "x86_64")]
+pub const GOARCH: GoString = GoString::lit("amd64");
+#[cfg(target_arch = "aarch64")]
+pub const GOARCH: GoString = GoString::lit("arm64");
+pub const Compiler: GoString = GoString::lit("gc");
+
+pub fn Version() -> GoString {
+    GoString::lit("go1.24")
+}
+
+pub fn NumGoroutine() -> i64 {
+    crate::sched::live()
+}
+
+/// A collection collects nothing: memory is freed as it is dropped.
+pub fn GC() {}
+
+// Call stacks: Go records a program counter per frame; the Rust here has
+// no table from addresses back to Go functions and lines, so asking for
+// one is a loud failure rather than a made-up answer.
+fn no_stacks(what: &str) -> ! {
+    crate::panic::go_panic(Iface::new(GoString::from_str(&format!("go2rust: runtime.{what} is not supported: no Go call stack information"))))
+}
+
+pub fn Callers(_skip: i64, _pc: crate::slice::Slice<u64>) -> i64 {
+    no_stacks("Callers")
+}
+
+pub fn Caller(_skip: i64) -> (u64, GoString, i64, bool) {
+    no_stacks("Caller")
+}
+
+pub fn CallersFrames(_pcs: crate::slice::Slice<u64>) -> Ptr<Frames> {
+    no_stacks("CallersFrames")
+}
+
+impl Frames {
+    pub fn Next(_f: Ptr<Frames>) -> (Frame, bool) {
+        no_stacks("Frames.Next")
+    }
+}
+
+pub fn Stack(_buf: crate::slice::Slice<u8>, _all: bool) -> i64 {
+    no_stacks("Stack")
+}
+
+/// runtime.Error: the errors the runtime panics with.
+pub trait Error {
+    fn Error(&self) -> GoString;
+    fn RuntimeError(&self);
+}
+
+impl Error for Iface {
+    fn Error(&self) -> GoString {
+        let f: fn(&crate::iface::Val) -> GoString = unsafe { std::mem::transmute(self.method("Error")) };
+        f(self.val())
+    }
+    fn RuntimeError(&self) {
+        let f: fn(&crate::iface::Val) = unsafe { std::mem::transmute(self.method("RuntimeError")) };
+        f(self.val())
+    }
+}

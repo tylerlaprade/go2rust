@@ -22,14 +22,14 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 		}
 		if isPointer(e.typeOf(x.Args[0])) {
 			// len of a pointer to an array is the array's length.
-			return fmt.Sprintf("%di64", e.typeOf(x.Args[0]).Underlying().(*types.Pointer).Elem().Underlying().(*types.Array).Len())
+			return fmt.Sprintf("%di64", core(core(e.typeOf(x.Args[0])).(*types.Pointer).Elem()).(*types.Array).Len())
 		}
 		return argU(0) + ".len()"
 	case "cap":
 		return argU(0) + ".cap()"
 	case "append":
 		st := e.typeOf(x.Args[0])
-		elem := st.Underlying().(*types.Slice).Elem()
+		elem := core(st).(*types.Slice).Elem()
 		sPre, sVal := e.operand(x.Args[0])
 		if x.Ellipsis.IsValid() {
 			morePre, moreVal := e.operand(x.Args[1])
@@ -61,7 +61,7 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 		return block(append(dPre, sPre...), fmt.Sprintf("copy(&%s, &%s)", e.under(dVal, e.typeOf(x.Args[0])), src))
 	case "delete":
 		mPre, mVal := e.operand(x.Args[0])
-		mt := e.typeOf(x.Args[0]).Underlying().(*types.Map)
+		mt := core(e.typeOf(x.Args[0])).(*types.Map)
 		return block(mPre, fmt.Sprintf("%s.delete(&%s)", e.under(mVal, e.typeOf(x.Args[0])), e.convert(x.Args[1], mt.Key())))
 	case "clear":
 		return argU(0) + ".clear()"
@@ -98,7 +98,12 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 	case "imag":
 		return argU(0) + ".im"
 	case "unsafe.Sizeof":
-		return fmt.Sprintf("%di64", e.sizeof(e.typeOf(x.Args[0])))
+		at := e.typeOf(x.Args[0])
+		if hasTypeParam(at) {
+			// A size that depends on type arguments is known at run time.
+			return fmt.Sprintf("(<%s as GoType>::go_type().size as u64)", e.rustType(at))
+		}
+		return fmt.Sprintf("%du64", e.sizeof(at))
 	case "unsafe.Alignof":
 		return fmt.Sprintf("%di64", types.SizesFor("gc", "amd64").Alignof(e.typeOf(x.Args[0])))
 	case "unsafe.String":
@@ -119,6 +124,15 @@ func (e *Emitter) sizeof(t types.Type) int64 {
 	return types.SizesFor("gc", "amd64").Sizeof(t)
 }
 
+// goSize is Go's size of a named type for its descriptor: 0 for a
+// generic type, whose size depends on its type arguments.
+func (e *Emitter) goSize(n *types.Named) int64 {
+	if n.TypeParams().Len() > 0 {
+		return 0
+	}
+	return e.sizeof(n)
+}
+
 // makeBuiltin is make of a slice, map or channel.
 func (e *Emitter) makeBuiltin(x *ast.CallExpr, t types.Type) string {
 	n := func(i int) string {
@@ -128,7 +142,7 @@ func (e *Emitter) makeBuiltin(x *ast.CallExpr, t types.Type) string {
 		return e.asInt(e.expr(x.Args[i]), x.Args[i])
 	}
 	var v string
-	switch t.Underlying().(type) {
+	switch core(t).(type) {
 	case *types.Slice:
 		c := n(2)
 		if c == "" {
@@ -152,11 +166,11 @@ func (e *Emitter) makeBuiltin(x *ast.CallExpr, t types.Type) string {
 // ---- Composite literals (4.2).
 
 func (e *Emitter) composite(x *ast.CompositeLit, t types.Type) string {
-	if p, ok := t.Underlying().(*types.Pointer); ok {
+	if p, ok := core(t).(*types.Pointer); ok {
 		// An element &T{...} written {...} in a literal of pointers.
 		return "Ptr::new(" + e.composite(x, p.Elem()) + ")"
 	}
-	switch u := t.Underlying().(type) {
+	switch u := core(t).(type) {
 	case *types.Struct:
 		return e.structLit(x, t, u)
 	case *types.Slice:
@@ -237,15 +251,17 @@ func (e *Emitter) structLit(x *ast.CompositeLit, t types.Type, st *types.Struct)
 	}
 	var fields []string
 	for j := 0; j < st.NumFields(); j++ {
-		v, ok := vals[j]
-		if !ok {
-			v = e.zeroValue(st.Field(j).Type())
+		if v, ok := vals[j]; ok {
+			fields = append(fields, fieldIdent(st, j)+": "+v)
 		}
-		fields = append(fields, fieldIdent(st, j)+": "+v)
 	}
 	name := e.rustType(t)
 	if i := strings.Index(name, "<"); i >= 0 {
 		name = name[:i]
+	}
+	if len(fields) < st.NumFields() {
+		// The fields the literal leaves out are zero.
+		fields = append(fields, "..Zero::zero()")
 	}
 	return name + " { " + strings.Join(fields, ", ") + " }"
 }
@@ -266,4 +282,13 @@ func constIndex(v constant.Value) (int64, bool) {
 		return 0, false
 	}
 	return constant.Int64Val(constant.ToInt(v))
+}
+
+// sizeOrZero is Go's size of a type, or 0 when it depends on type
+// arguments.
+func (e *Emitter) sizeOrZero(t types.Type) int64 {
+	if hasTypeParam(t) {
+		return 0
+	}
+	return e.sizeof(t)
 }

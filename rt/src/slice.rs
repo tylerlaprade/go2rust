@@ -4,7 +4,8 @@
 use crate::mem::{alloc, Keep, Ptr, Zero};
 use crate::panic::{self as gp, Bounds};
 
-/// `[]T`. A nil slice has a null pointer.
+/// `[]T`. A nil slice has a null pointer, its first word.
+#[repr(C)]
 pub struct Slice<T> {
     p: *mut T,
     len: usize,

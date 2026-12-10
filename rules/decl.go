@@ -35,7 +35,7 @@ func (e *Emitter) funcDecl(d *ast.FuncDecl) string {
 		} else {
 			params = append(params, "mut self")
 			if recv.Name() != "" && recv.Name() != "_" && e.facts.ShapeOf(recv) == facts.Shared {
-				fmt.Fprintf(&prologue, "let %s = Ptr::new(self);\n", ident(recv.Name()))
+				fmt.Fprintf(&prologue, "let %s = Ptr::new(self);\n", e.localName(recv))
 			}
 		}
 	}
@@ -94,7 +94,7 @@ func (e *Emitter) implHeader(t types.Type) string {
 // param writes one parameter. A shared parameter is copied into a
 // variable of its own at the top of the function (1.2).
 func (e *Emitter) param(v *types.Var, prologue *strings.Builder) string {
-	name := ident(v.Name())
+	name := e.localName(v)
 	if v.Name() == "" || v.Name() == "_" {
 		name = e.fresh("_unused")
 	}
@@ -114,31 +114,58 @@ func (e *Emitter) typeParams(tps *types.TypeParamList) string {
 	var ps []string
 	for i := 0; i < tps.Len(); i++ {
 		tp := tps.At(i)
-		ps = append(ps, ident(tp.Obj().Name())+": "+e.bound(tp.Constraint()))
+		ps = append(ps, ident(tp.Obj().Name())+": "+e.bound(tp))
 	}
 	return "<" + strings.Join(ps, ", ") + ">"
 }
 
-// bound is the Rust bound of a Go constraint.
-func (e *Emitter) bound(c types.Type) string {
-	iface, ok := c.Underlying().(*types.Interface)
+// bound is the Rust bound of a type parameter (4.8): what its
+// constraint lets the function do with its values.
+func (e *Emitter) bound(tp *types.TypeParam) string {
+	iface, ok := tp.Constraint().Underlying().(*types.Interface)
 	if !ok {
 		return "GoValue"
 	}
+	bs := []string{"GoValue"}
+	if iface.IsComparable() {
+		bs = append(bs, "GoEq")
+	}
 	if iface.NumMethods() > 0 {
-		return "GoValue + " + unsupported("constraint with methods", c)
+		bs = append(bs, unsupported("constraint with methods", tp))
 	}
-	if n, ok := types.Unalias(c).(*types.Named); ok && n.Obj().Name() == "comparable" && n.Obj().Pkg() == nil {
-		return "GoValue + GoEq"
+	if c := coreType(tp); c != nil {
+		// One underlying type: the value's operations are that type's.
+		return strings.Join(append(bs, "GoUnder<Under = "+e.rustType(c)+">"), " + ")
 	}
-	if iface.IsComparable() && iface.NumEmbeddeds() == 0 {
-		return "GoValue + GoEq"
+	// A union: the operations every type in it has.
+	all := func(f types.BasicInfo) bool {
+		ok := false
+		for i := 0; i < iface.NumEmbeddeds(); i++ {
+			u, isUnion := iface.EmbeddedType(i).(*types.Union)
+			if !isUnion {
+				continue
+			}
+			for j := 0; j < u.Len(); j++ {
+				b, isBasic := u.Term(j).Type().Underlying().(*types.Basic)
+				if !isBasic || b.Info()&f == 0 {
+					return false
+				}
+				ok = true
+			}
+		}
+		return ok
 	}
-	if iface.NumEmbeddeds() > 0 {
-		// A union of types: the operations its types share.
-		return "GoValue + GoEq + GoBasic"
+	switch {
+	case e.isByteSeq(tp):
+		bs = append(bs, "GoBytes")
+	case all(types.IsInteger):
+		bs = append(bs, "GoInteger")
+	case all(types.IsNumeric):
+		bs = append(bs, "GoNumber")
+	case all(types.IsOrdered):
+		bs = append(bs, "GoOrdered")
 	}
-	return "GoValue"
+	return strings.Join(bs, " + ")
 }
 
 // funcBody writes a function's statements. A function with a defer runs
@@ -151,8 +178,12 @@ func (e *Emitter) funcBody(fn *facts.Func, body *ast.BlockStmt) string {
 			b.WriteString(e.declareVar(r, e.zeroValue(r.Type())))
 		}
 	}
+	stmts := e.stmtList(body.List)
+	if fn.HasGoto {
+		stmts = e.gotoBody(body.List)
+	}
 	if !fn.HasDefer {
-		return b.String() + e.stmtList(body.List) + e.fallOffEnd(fn)
+		return b.String() + stmts + e.fallOffEnd(fn)
 	}
 	results := e.resultVars(fn)
 	for i, r := range results {
@@ -162,7 +193,7 @@ func (e *Emitter) funcBody(fn *facts.Func, body *ast.BlockStmt) string {
 		fmt.Fprintf(&b, "let %s = Ptr::new(%s);\n", r, e.zeroValue(fn.Sig.Results().At(i).Type()))
 	}
 	b.WriteString("defer_scope(|defers| {\n")
-	b.WriteString(e.stmtList(body.List))
+	b.WriteString(stmts)
 	b.WriteString("});\n")
 	var loads []string
 	for i, r := range results {
@@ -202,7 +233,7 @@ func (e *Emitter) resultVars(fn *facts.Func) []string {
 	for i := 0; i < fn.Sig.Results().Len(); i++ {
 		v := fn.Sig.Results().At(i)
 		if v.Name() != "" && v.Name() != "_" {
-			rs = append(rs, ident(v.Name()))
+			rs = append(rs, e.localName(v))
 		} else {
 			rs = append(rs, fmt.Sprintf("result%d", i))
 		}
@@ -294,7 +325,13 @@ func (e *Emitter) typeSpec(s *ast.TypeSpec, d *ast.GenDecl) string {
 		if b, ok := u.(*types.Basic); ok && b.Info()&types.IsOrdered != 0 {
 			flags += ", order"
 		}
-		return fmt.Sprintf("%s#[derive(Clone)]\npub struct %s%s(pub %s);\ngo_newtype!(%s%s, %s%s);\n", doc, name, tparams, e.rustType(u), name, typeArgsOf(named), e.rustType(u), flags) + e.goTypeImpls(named)
+		if b, ok := u.(*types.Basic); ok && b.Info()&types.IsNumeric != 0 && b.Info()&types.IsComplex == 0 && named.TypeParams().Len() == 0 {
+			flags += ", number"
+			if b.Info()&types.IsInteger != 0 {
+				flags += ", integer"
+			}
+		}
+		return fmt.Sprintf("%s#[derive(Clone)]\n#[repr(transparent)]\npub struct %s%s(pub %s);\ngo_newtype!(%s%s, %s%s);\n", doc, name, tparams, e.rustType(u), name, typeArgsOf(named), e.rustType(u), flags) + e.goTypeImpls(named)
 	}
 }
 
@@ -396,8 +433,14 @@ func (e *Emitter) constSpec(s *ast.ValueSpec, d *ast.GenDecl) string {
 		}
 		c := e.facts.Types.Defs[n].(*types.Const)
 		t := c.Type()
-		if b, ok := t.(*types.Basic); ok && b.Info()&types.IsUntyped != 0 {
+		if bt, ok := t.(*types.Basic); ok && bt.Info()&types.IsUntyped != 0 {
 			t = types.Default(t)
+			if c.Val().Kind() == constant.Int && !fitsInt64(c.Val()) {
+				// Too large for int: every use has another type, and
+				// is written as a value.
+				fmt.Fprintf(&b, "// const %s = %s (used as a value of the type each use needs)\n", n.Name, c.Val().ExactString())
+				continue
+			}
 		}
 		fmt.Fprintf(&b, "pub const %s: %s = %s;\n", ident(n.Name), e.rustType(t), e.constValue(c.Val(), t))
 	}
@@ -418,15 +461,37 @@ func (e *Emitter) globalVarSpec(s *ast.ValueSpec, d *ast.GenDecl) string {
 		t := e.rustType(v.Type())
 		fmt.Fprintf(&b, "pub fn %s() -> Ptr<%s> {\n    static V: std::sync::OnceLock<Ptr<%s>> = std::sync::OnceLock::new();\n    V.get_or_init(|| Ptr::new(%s)).clone()\n}\n", ident(n.Name), t, t, e.zeroValue(v.Type()))
 	}
+	// The variables' initializer, which the package initializer calls in
+	// Go's order. It is written here, in the file that declares the
+	// variables, with that file's imports.
+	for _, in := range e.facts.Types.InitOrder {
+		if len(in.Lhs) > 0 && len(s.Names) > 0 && in.Lhs[0] == e.facts.Types.Defs[s.Names[0]] {
+			fmt.Fprintf(&b, "pub(crate) fn %s() {\n%s}\n", initializerName(in), e.initializer(in))
+		}
+	}
 	return b.String() + "\n"
 }
 
 // constValue writes a constant of a type.
 func (e *Emitter) constValue(v constant.Value, t types.Type) string {
-	if isNamedNonStruct(t) {
-		return ident(types.Unalias(t).(*types.Named).Obj().Name()) + "(" + e.constValue(v, t.Underlying()) + ")"
+	if tp, ok := types.Unalias(t).(*types.TypeParam); ok {
+		if c := coreType(tp); c != nil {
+			return e.wrap(e.constValue(v, c), t)
+		}
+		// A number of a union type: made from the constant's exact
+		// value.
+		if v.Kind() == constant.Int {
+			if i, exact := constant.Int64Val(v); exact {
+				return fmt.Sprintf("<%s as GoNum>::from_i64(%di64)", e.rustType(t), i)
+			}
+		}
+		f, _ := constant.Float64Val(v)
+		return fmt.Sprintf("<%s as GoNum>::from_f64(%s)", e.rustType(t), fmtFloat(f))
 	}
-	b, ok := t.Underlying().(*types.Basic)
+	if isNamedNonStruct(t) {
+		return ident(types.Unalias(t).(*types.Named).Obj().Name()) + "(" + e.constValue(v, core(t)) + ")"
+	}
+	b, ok := core(t).(*types.Basic)
 	if !ok {
 		// nil, or a constant of an interface type.
 		return e.zeroValue(t)
@@ -446,4 +511,10 @@ func (e *Emitter) constValue(v constant.Value, t types.Type) string {
 		return fmt.Sprintf("%s::new(%s, %s)", basicType(b), fmtFloat(re), fmtFloat(im))
 	}
 	return unsupported("constant", v)
+}
+
+// fitsInt64 reports an integer constant that int holds.
+func fitsInt64(v constant.Value) bool {
+	_, exact := constant.Int64Val(v)
+	return exact
 }

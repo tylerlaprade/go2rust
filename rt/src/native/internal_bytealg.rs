@@ -46,3 +46,26 @@ pub fn Index(a: Slice<u8>, b: Slice<u8>) -> i64 {
 pub fn IndexString(a: GoString, b: GoString) -> i64 {
     index(a.as_bytes(), b.as_bytes())
 }
+
+/// A byte slice of length and capacity n, its contents unspecified (here
+/// zero).
+pub fn MakeNoZero(n: i64) -> Slice<u8> {
+    Slice::make(n, n)
+}
+
+pub fn abigen_runtime_cmpstring(a: GoString, b: GoString) -> i64 {
+    compare(a.as_bytes(), b.as_bytes())
+}
+
+pub fn abigen_runtime_memequal(a: crate::mem::UPtr, b: crate::mem::UPtr, size: u64) -> bool {
+    if size == 0 {
+        return true;
+    }
+    unsafe { std::slice::from_raw_parts(a.p, size as usize) == std::slice::from_raw_parts(b.p, size as usize) }
+}
+
+pub fn abigen_runtime_memequal_varlen(_a: crate::mem::UPtr, _b: crate::mem::UPtr) -> bool {
+    // A closure's context holds the size, which the Rust here has no
+    // record of.
+    crate::panic::go_panic(crate::iface::Iface::new(GoString::lit("go2rust: memequal_varlen is not supported")))
+}

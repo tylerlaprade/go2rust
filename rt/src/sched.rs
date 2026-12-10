@@ -57,3 +57,8 @@ pub fn wait(mut g: MutexGuard<'static, World>) -> MutexGuard<'static, World> {
 pub fn notify() {
     WAKE.notify_all();
 }
+
+/// Goroutines running, main's included.
+pub fn live() -> i64 {
+    LIVE.load(Ordering::SeqCst)
+}

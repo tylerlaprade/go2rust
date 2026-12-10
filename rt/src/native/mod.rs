@@ -13,6 +13,8 @@
 
 #![allow(non_snake_case, non_camel_case_types, non_upper_case_globals)]
 
+pub mod coro;
+pub mod internal_abi;
 pub mod internal_bytealg;
 pub mod internal_cpu;
 pub mod internal_godebug;
@@ -21,6 +23,8 @@ pub mod internal_reflectlite;
 pub mod internal_runtime_syscall;
 pub mod internal_sync;
 pub mod internal_syscall_unix;
+pub mod iter;
+pub mod math;
 pub mod os;
 pub mod reflect;
 pub mod runtime;

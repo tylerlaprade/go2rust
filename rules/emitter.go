@@ -53,7 +53,8 @@ func (e *Emitter) importDecl(imp *ast.ImportSpec) string {
 		return ""
 	}
 	name := pkgName.Name()
-	if name == "_" || name == "." {
+	if name == "_" || name == "." || pkgName.Imported().Path() == "unsafe" {
+		// unsafe is part of the language: its names are builtins.
 		return ""
 	}
 	return fmt.Sprintf("use %s as %s;\n", CrateName(pkgName.Imported().Path()), ident(name))
@@ -100,7 +101,7 @@ func (e *Emitter) fresh(base string) string {
 	for {
 		e.tmp++
 		n := fmt.Sprintf("%s%d", base, e.tmp)
-		if e.fn == nil || !e.fn.Names[n] {
+		if (e.fn == nil || !e.fn.Names[n]) && (e.pkg == nil || e.pkg.Scope().Lookup(n) == nil) {
 			return n
 		}
 	}

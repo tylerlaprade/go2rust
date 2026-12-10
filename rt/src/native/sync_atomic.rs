@@ -6,7 +6,8 @@
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicPtr, AtomicU32, AtomicU64, Ordering::SeqCst};
 use std::sync::Mutex;
 
-use crate::iface::{GoHash, Iface};
+use crate::go::{describe_comparable, GoType, Parts};
+use crate::iface::{GoHash, Iface, Kind, Type};
 use crate::mem::{Ptr, UPtr, Zero};
 
 macro_rules! at {
@@ -127,7 +128,7 @@ impl GoHash for align64 {
 }
 
 macro_rules! int_type {
-    ($name:ident, $t:ty, $a:ty, pub fn $load:ident, pub fn $store:ident, pub fn $swap:ident, pub fn $cas:ident, pub fn $add:ident, pub fn $and:ident, pub fn $or:ident) => {
+    ($name:ident, $go:expr, $size:expr, $t:ty, $a:ty) => {
         #[derive(Clone, Default, PartialEq)]
         #[repr(C)]
         pub struct $name {
@@ -143,35 +144,42 @@ macro_rules! int_type {
                 GoHash::go_hash(&self.v, h)
             }
         }
-        pub fn $load(p: Ptr<$name>) -> $t {
-            at!($a, p).load(SeqCst)
+        impl GoType for $name {
+            fn go_type() -> &'static Type {
+                describe_comparable::<Self>($go, "sync/atomic", Kind::Struct, $size, || vec![], Parts::None)
+            }
         }
-        pub fn $store(p: Ptr<$name>, v: $t) {
-            at!($a, p).store(v, SeqCst)
-        }
-        pub fn $swap(p: Ptr<$name>, v: $t) -> $t {
-            at!($a, p).swap(v, SeqCst)
-        }
-        pub fn $cas(p: Ptr<$name>, old: $t, new: $t) -> bool {
-            at!($a, p).compare_exchange(old, new, SeqCst, SeqCst).is_ok()
-        }
-        pub fn $add(p: Ptr<$name>, d: $t) -> $t {
-            at!($a, p).fetch_add(d, SeqCst).wrapping_add(d)
-        }
-        pub fn $and(p: Ptr<$name>, m: $t) -> $t {
-            at!($a, p).fetch_and(m, SeqCst)
-        }
-        pub fn $or(p: Ptr<$name>, m: $t) -> $t {
-            at!($a, p).fetch_or(m, SeqCst)
+        impl $name {
+            pub fn Load(p: Ptr<$name>) -> $t {
+                at!($a, p).load(SeqCst)
+            }
+            pub fn Store(p: Ptr<$name>, v: $t) {
+                at!($a, p).store(v, SeqCst)
+            }
+            pub fn Swap(p: Ptr<$name>, v: $t) -> $t {
+                at!($a, p).swap(v, SeqCst)
+            }
+            pub fn CompareAndSwap(p: Ptr<$name>, old: $t, new: $t) -> bool {
+                at!($a, p).compare_exchange(old, new, SeqCst, SeqCst).is_ok()
+            }
+            pub fn Add(p: Ptr<$name>, d: $t) -> $t {
+                at!($a, p).fetch_add(d, SeqCst).wrapping_add(d)
+            }
+            pub fn And(p: Ptr<$name>, m: $t) -> $t {
+                at!($a, p).fetch_and(m, SeqCst)
+            }
+            pub fn Or(p: Ptr<$name>, m: $t) -> $t {
+                at!($a, p).fetch_or(m, SeqCst)
+            }
         }
     };
 }
 
-int_type!(Int32, i32, AtomicI32, pub fn PInt32_Load, pub fn PInt32_Store, pub fn PInt32_Swap, pub fn PInt32_CompareAndSwap, pub fn PInt32_Add, pub fn PInt32_And, pub fn PInt32_Or);
-int_type!(Int64, i64, AtomicI64, pub fn PInt64_Load, pub fn PInt64_Store, pub fn PInt64_Swap, pub fn PInt64_CompareAndSwap, pub fn PInt64_Add, pub fn PInt64_And, pub fn PInt64_Or);
-int_type!(Uint32, u32, AtomicU32, pub fn PUint32_Load, pub fn PUint32_Store, pub fn PUint32_Swap, pub fn PUint32_CompareAndSwap, pub fn PUint32_Add, pub fn PUint32_And, pub fn PUint32_Or);
-int_type!(Uint64, u64, AtomicU64, pub fn PUint64_Load, pub fn PUint64_Store, pub fn PUint64_Swap, pub fn PUint64_CompareAndSwap, pub fn PUint64_Add, pub fn PUint64_And, pub fn PUint64_Or);
-int_type!(Uintptr, u64, AtomicU64, pub fn PUintptr_Load, pub fn PUintptr_Store, pub fn PUintptr_Swap, pub fn PUintptr_CompareAndSwap, pub fn PUintptr_Add, pub fn PUintptr_And, pub fn PUintptr_Or);
+int_type!(Int32, "atomic.Int32", 4, i32, AtomicI32);
+int_type!(Int64, "atomic.Int64", 8, i64, AtomicI64);
+int_type!(Uint32, "atomic.Uint32", 4, u32, AtomicU32);
+int_type!(Uint64, "atomic.Uint64", 8, u64, AtomicU64);
+int_type!(Uintptr, "atomic.Uintptr", 8, u64, AtomicU64);
 
 #[derive(Clone, Default, PartialEq)]
 #[repr(C)]
@@ -188,17 +196,24 @@ impl GoHash for Bool {
         GoHash::go_hash(&self.v, h)
     }
 }
-pub fn PBool_Load(p: Ptr<Bool>) -> bool {
-    at!(AtomicBool, p).load(SeqCst)
+impl GoType for Bool {
+    fn go_type() -> &'static Type {
+        describe_comparable::<Self>("atomic.Bool", "sync/atomic", Kind::Struct, 4, || vec![], Parts::None)
+    }
 }
-pub fn PBool_Store(p: Ptr<Bool>, v: bool) {
-    at!(AtomicBool, p).store(v, SeqCst)
-}
-pub fn PBool_Swap(p: Ptr<Bool>, v: bool) -> bool {
-    at!(AtomicBool, p).swap(v, SeqCst)
-}
-pub fn PBool_CompareAndSwap(p: Ptr<Bool>, old: bool, new: bool) -> bool {
-    at!(AtomicBool, p).compare_exchange(old, new, SeqCst, SeqCst).is_ok()
+impl Bool {
+    pub fn Load(p: Ptr<Bool>) -> bool {
+        at!(AtomicBool, p).load(SeqCst)
+    }
+    pub fn Store(p: Ptr<Bool>, v: bool) {
+        at!(AtomicBool, p).store(v, SeqCst)
+    }
+    pub fn Swap(p: Ptr<Bool>, v: bool) -> bool {
+        at!(AtomicBool, p).swap(v, SeqCst)
+    }
+    pub fn CompareAndSwap(p: Ptr<Bool>, old: bool, new: bool) -> bool {
+        at!(AtomicBool, p).compare_exchange(old, new, SeqCst, SeqCst).is_ok()
+    }
 }
 
 /// atomic.Pointer[T]: a *T read and written atomically.
@@ -241,17 +256,26 @@ fn from_ptr<T>(p: &Ptr<T>) -> UPtr {
     UPtr::from_ptr(p)
 }
 
-pub fn PPointer_Load<T>(p: Ptr<Pointer<T>>) -> Ptr<T> {
-    to_ptr(LoadPointer(as_uptr(&p)))
+impl<T> Pointer<T> {
+    pub fn Load(p: Ptr<Pointer<T>>) -> Ptr<T> {
+        to_ptr(LoadPointer(as_uptr(&p)))
+    }
+    pub fn Store(p: Ptr<Pointer<T>>, v: Ptr<T>) {
+        StorePointer(as_uptr(&p), from_ptr(&v))
+    }
+    pub fn Swap(p: Ptr<Pointer<T>>, v: Ptr<T>) -> Ptr<T> {
+        to_ptr(SwapPointer(as_uptr(&p), from_ptr(&v)))
+    }
+    pub fn CompareAndSwap(p: Ptr<Pointer<T>>, old: Ptr<T>, new: Ptr<T>) -> bool {
+        CompareAndSwapPointer(as_uptr(&p), from_ptr(&old), from_ptr(&new))
+    }
 }
-pub fn PPointer_Store<T>(p: Ptr<Pointer<T>>, v: Ptr<T>) {
-    StorePointer(as_uptr(&p), from_ptr(&v))
-}
-pub fn PPointer_Swap<T>(p: Ptr<Pointer<T>>, v: Ptr<T>) -> Ptr<T> {
-    to_ptr(SwapPointer(as_uptr(&p), from_ptr(&v)))
-}
-pub fn PPointer_CompareAndSwap<T>(p: Ptr<Pointer<T>>, old: Ptr<T>, new: Ptr<T>) -> bool {
-    CompareAndSwapPointer(as_uptr(&p), from_ptr(&old), from_ptr(&new))
+
+impl<T: GoType + Zero> GoType for Pointer<T> {
+    fn go_type() -> &'static Type {
+        let name = format!("atomic.Pointer[{}]", T::go_type().name);
+        describe_comparable::<Self>(&name, "sync/atomic", Kind::Struct, 8, || vec![], Parts::None)
+    }
 }
 
 /// atomic.Value: an interface value, stored and loaded under a lock.
@@ -277,7 +301,14 @@ fn value_panic(msg: &'static [u8]) -> ! {
     crate::panic::go_panic(Iface::with_type(&crate::types::STRING, crate::string::GoString::lit_bytes(msg)))
 }
 
-pub fn PValue_Load(p: Ptr<Value>) -> Iface {
+impl GoType for Value {
+    fn go_type() -> &'static Type {
+        describe_comparable::<Self>("atomic.Value", "sync/atomic", Kind::Struct, 16, || vec![], Parts::None)
+    }
+}
+
+impl Value {
+pub fn Load(p: Ptr<Value>) -> Iface {
     let _g = VALUE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     p.load().v
 }
@@ -294,13 +325,13 @@ fn check_store(p: &Ptr<Value>, v: &Iface) {
     }
 }
 
-pub fn PValue_Store(p: Ptr<Value>, v: Iface) {
+pub fn Store(p: Ptr<Value>, v: Iface) {
     let _g = VALUE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    check_store(&p, &v);
+    Value::check_store(&p, &v);
     p.store(Value { v });
 }
 
-pub fn PValue_Swap(p: Ptr<Value>, v: Iface) -> Iface {
+pub fn Swap(p: Ptr<Value>, v: Iface) -> Iface {
     let _g = VALUE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     if v.is_nil() {
         value_panic(b"sync/atomic: swap of nil value into Value");
@@ -315,7 +346,7 @@ pub fn PValue_Swap(p: Ptr<Value>, v: Iface) -> Iface {
     cur
 }
 
-pub fn PValue_CompareAndSwap(p: Ptr<Value>, old: Iface, new: Iface) -> bool {
+pub fn CompareAndSwap(p: Ptr<Value>, old: Iface, new: Iface) -> bool {
     let _g = VALUE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     if new.is_nil() {
         value_panic(b"sync/atomic: compare and swap of nil value into Value");
@@ -342,4 +373,5 @@ pub fn PValue_CompareAndSwap(p: Ptr<Value>, old: Iface, new: Iface) -> bool {
     }
     p.store(Value { v: new });
     true
+}
 }

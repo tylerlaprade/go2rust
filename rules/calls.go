@@ -30,7 +30,7 @@ func (e *Emitter) call(x *ast.CallExpr) string {
 			return e.methodCall(x, sel, s)
 		}
 	}
-	sig, _ := e.typeOf(fun).Underlying().(*types.Signature)
+	sig, _ := core(e.typeOf(fun)).(*types.Signature)
 	if sig == nil {
 		return unsupported("call", x)
 	}
@@ -74,7 +74,7 @@ func (e *Emitter) args(x *ast.CallExpr, sig *types.Signature) ([]string, []strin
 			if x.Ellipsis.IsValid() {
 				return st
 			}
-			return st.Underlying().(*types.Slice).Elem()
+			return core(st).(*types.Slice).Elem()
 		}
 		return params.At(i).Type()
 	}
@@ -132,11 +132,12 @@ func (e *Emitter) packVariadic(sig *types.Signature, vals []string, x *ast.CallE
 func (e *Emitter) methodCall(x *ast.CallExpr, fun *ast.SelectorExpr, sel *types.Selection) string {
 	m := sel.Obj().(*types.Func)
 	sig := m.Type().(*types.Signature)
-	recvT := e.typeOf(fun.X)
-	if isInterface(recvT) && len(sel.Index()) == 1 {
-		rPre, rVal := e.operand(fun.X)
+	if owner := sig.Recv().Type(); isInterface(owner) {
+		// A method of an interface: of x itself, or of the interface
+		// field it is promoted from.
+		recv, rpre := e.receiver(fun.X, sel)
 		pre, args := e.args(x, sig)
-		return block(append(rPre, pre...), e.ifaceCall(recvT, m, rVal, args))
+		return block(append(rpre, pre...), e.ifaceCall(owner, m, recv, args))
 	}
 	recv, rpre := e.receiver(fun.X, sel)
 	pre, args := e.args(x, sig)
@@ -189,7 +190,7 @@ func (e *Emitter) receiver(x ast.Expr, sel *types.Selection) (string, []string) 
 		pre, v := e.operand(x)
 		t := xt
 		for _, i := range path {
-			st := t.Underlying().(*types.Struct)
+			st := core(t).(*types.Struct)
 			v = v + "." + fieldIdent(st, i)
 			t = st.Field(i).Type()
 		}
@@ -208,10 +209,10 @@ func (e *Emitter) receiver(x ast.Expr, sel *types.Selection) (string, []string) 
 	default:
 		var embT types.Type = xt
 		for _, i := range path {
-			if pt, ok := embT.Underlying().(*types.Pointer); ok {
+			if pt, ok := core(embT).(*types.Pointer); ok {
 				embT = pt.Elem()
 			}
-			embT = embT.Underlying().(*types.Struct).Field(i).Type()
+			embT = core(embT).(*types.Struct).Field(i).Type()
 		}
 		pre, root, ppath = e.fieldPlace(x, path)
 		if isPointer(embT) {
@@ -240,10 +241,10 @@ func (e *Emitter) methodValue(x *ast.SelectorExpr, sel *types.Selection) string 
 		as = append(as, a)
 	}
 	res := e.tupleType(sig.Results())
-	if isInterface(e.typeOf(x.X)) && len(sel.Index()) == 1 {
-		rPre, rVal := e.operand(x.X)
-		body := e.ifaceCall(e.typeOf(x.X), m, "r", as)
-		return block(append(rPre, "let r = "+rVal+";"), fmt.Sprintf("Func::from(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, body))
+	if owner := sig.Recv().Type(); isInterface(owner) {
+		recv, pre := e.receiver(x.X, sel)
+		body := e.ifaceCall(owner, m, "r", as)
+		return block(append(pre, "let r = "+recv+";"), fmt.Sprintf("Func::from(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, body))
 	}
 	recv, pre := e.receiver(x.X, sel)
 	call := fmt.Sprintf("%s::%s(%s)", e.methodOwner(m), ident(m.Name()), strings.Join(append([]string{"r.clone()"}, as...), ", "))
@@ -280,7 +281,12 @@ func (e *Emitter) conversion(x *ast.CallExpr) string {
 		return e.convert(arg, to)
 	}
 	v := e.under(e.expr(arg), from)
-	fu, tu := from.Underlying(), to.Underlying()
+	fu, tu := core(from), core(to)
+	if tp, ok := types.Unalias(to).(*types.TypeParam); ok && coreType(tp) != nil {
+		// To a type parameter with a core type: convert to the core
+		// type, then wrap.
+		tu = coreType(tp).Underlying()
+	}
 	var r string
 	switch {
 	case isString(tu) && isIntegerType(fu):
@@ -293,6 +299,18 @@ func (e *Emitter) conversion(x *ast.CallExpr) string {
 		r = "Slice::from(" + v + ".as_bytes().to_vec())"
 	case isRuneSlice(tu) && isString(fu):
 		r = v + ".to_runes()"
+	case isTypeParam(fu) && isString(tu):
+		r = "GoBytes::to_go_string(&" + v + ")"
+	case isTypeParam(fu) && isByteSlice(tu):
+		r = "GoBytes::to_bytes(&" + v + ")"
+	case isTypeParam(tu) && isString(fu):
+		return fmt.Sprintf("<%s as GoBytes>::from_go_string(%s)", e.rustType(to), v)
+	case isTypeParam(tu) && isByteSlice(fu):
+		return fmt.Sprintf("<%s as GoBytes>::from_bytes(%s)", e.rustType(to), v)
+	case isTypeParam(tu) || isTypeParam(fu):
+		// A number to or from a union type parameter.
+		r = fmt.Sprintf("go_convert::<%s, %s>(%s)", e.rustType(from), e.rustType(to), e.expr(arg))
+		return r
 	case isNumeric(tu) && isNumeric(fu):
 		r = numericConversion(v, fu.(*types.Basic), tu.(*types.Basic))
 	case isUnsafePointer(tu) || isUnsafePointer(fu):
@@ -315,7 +333,7 @@ func isNumeric(t types.Type) bool {
 }
 
 func isUnsafePointer(t types.Type) bool {
-	b, ok := t.Underlying().(*types.Basic)
+	b, ok := core(t).(*types.Basic)
 	return ok && b.Kind() == types.UnsafePointer
 }
 
@@ -324,7 +342,7 @@ func isByteSlice(t types.Type) bool {
 	if !ok {
 		return false
 	}
-	b, ok := s.Elem().Underlying().(*types.Basic)
+	b, ok := core(s.Elem()).(*types.Basic)
 	return ok && b.Kind() == types.Byte
 }
 
@@ -333,7 +351,7 @@ func isRuneSlice(t types.Type) bool {
 	if !ok {
 		return false
 	}
-	b, ok := s.Elem().Underlying().(*types.Basic)
+	b, ok := core(s.Elem()).(*types.Basic)
 	return ok && b.Kind() == types.Rune
 }
 
@@ -358,11 +376,11 @@ func (e *Emitter) unsafeConversion(v string, from, to types.Type) string {
 	case isUnsafePointer(to) && isPointer(from):
 		return "UPtr::from_ptr(&" + v + ")"
 	case isPointer(to) && isUnsafePointer(from):
-		return v + ".to_ptr::<" + e.rustType(to.Underlying().(*types.Pointer).Elem()) + ">()"
-	case isUnsafePointer(to) && isIntegerType(from.Underlying()):
+		return v + ".to_ptr::<" + e.rustType(core(to).(*types.Pointer).Elem()) + ">()"
+	case isUnsafePointer(to) && isIntegerType(core(from)):
 		return "UPtr::from_addr(" + v + " as u64)"
-	case isIntegerType(to.Underlying()) && isUnsafePointer(from):
-		return "(" + v + ".addr() as " + e.rustType(to.Underlying()) + ")"
+	case isIntegerType(core(to)) && isUnsafePointer(from):
+		return "(" + v + ".addr() as " + e.rustType(core(to)) + ")"
 	}
 	return v
 }
@@ -386,7 +404,7 @@ func (e *Emitter) funcLit(x *ast.FuncLit) string {
 		if e.isGlobal(v) || e.facts.ShapeOf(v) != facts.Shared {
 			continue
 		}
-		caps = append(caps, fmt.Sprintf("let %s = %s.clone();", ident(v.Name()), ident(v.Name())))
+		caps = append(caps, fmt.Sprintf("let %s = %s.clone();", e.localName(v), e.localName(v)))
 	}
 	body := prologue.String() + e.funcBody(fn, x.Body)
 	closure := fmt.Sprintf("Func::from(move |%s| -> %s {\n%s})", strings.Join(ps, ", "), res, body)

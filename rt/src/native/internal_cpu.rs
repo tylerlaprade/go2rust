@@ -1,19 +1,14 @@
-//! internal/cpu: no processor feature is reported, so every package takes
-//! its portable path.
+//! internal/cpu's assembly: no processor feature is reported, so every
+//! package takes its portable path.
 
-use crate::iface::GoHash;
-use crate::mem::Zero;
+pub fn cpuid(_eax: u32, _ecx: u32) -> (u32, u32, u32, u32) {
+    (0, 0, 0, 0)
+}
 
-#[derive(Clone, PartialEq)]
-#[repr(C)]
-pub struct CacheLinePad {
-    pub pad: [u8; 64],
+pub fn xgetbv() -> (u32, u32) {
+    (0, 0)
 }
-impl Zero for CacheLinePad {
-    fn zero() -> Self {
-        CacheLinePad { pad: [0; 64] }
-    }
-}
-impl GoHash for CacheLinePad {
-    fn go_hash(&self, _h: &mut dyn std::hash::Hasher) {}
+
+pub fn getGOAMD64level() -> i32 {
+    1
 }

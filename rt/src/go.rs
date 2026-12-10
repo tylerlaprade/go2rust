@@ -33,9 +33,135 @@ impl<T: GoType + Zero> GoValue for T {}
 pub trait GoEq: PartialEq + GoHash {}
 impl<T: PartialEq + GoHash> GoEq for T {}
 
-/// The operations a union of numbers and strings allows: ordering and +.
-pub trait GoBasic: PartialOrd + std::ops::Add<Output = Self> + Sized {}
-impl<T: PartialOrd + std::ops::Add<Output = T>> GoBasic for T {}
+/// A value's underlying value: a newtype's contents, or the value itself.
+/// A type parameter with a core type reaches its operations through it.
+pub trait GoUnder: Sized {
+    type Under;
+    fn under(self) -> Self::Under;
+    fn wrap(u: Self::Under) -> Self;
+}
+
+macro_rules! under_identity {
+    ($($t:ty),*) => {
+        $(impl GoUnder for $t {
+            type Under = $t;
+            fn under(self) -> Self { self }
+            fn wrap(u: Self) -> Self { u }
+        })*
+    };
+}
+under_identity!(bool, i8, i16, i32, i64, u8, u16, u32, u64, f32, f64, C64, C128, GoString, UPtr, Iface);
+impl<T> GoUnder for Slice<T> {
+    type Under = Slice<T>;
+    fn under(self) -> Self { self }
+    fn wrap(u: Self) -> Self { u }
+}
+impl<K, V> GoUnder for Map<K, V> {
+    type Under = Map<K, V>;
+    fn under(self) -> Self { self }
+    fn wrap(u: Self) -> Self { u }
+}
+impl<T> GoUnder for Ptr<T> {
+    type Under = Ptr<T>;
+    fn under(self) -> Self { self }
+    fn wrap(u: Self) -> Self { u }
+}
+impl<T> GoUnder for Chan<T> {
+    type Under = Chan<T>;
+    fn under(self) -> Self { self }
+    fn wrap(u: Self) -> Self { u }
+}
+impl<F: ?Sized> GoUnder for crate::func::Func<F> {
+    type Under = crate::func::Func<F>;
+    fn under(self) -> Self { self }
+    fn wrap(u: Self) -> Self { u }
+}
+impl<T, const N: usize> GoUnder for [T; N] {
+    type Under = [T; N];
+    fn under(self) -> Self { self }
+    fn wrap(u: Self) -> Self { u }
+}
+
+/// A number, as generic code converts it: through the widest type of its
+/// kind.
+pub trait GoNum: Copy {
+    const IS_FLOAT: bool;
+    const IS_SIGNED: bool;
+    fn to_i64(self) -> i64;
+    fn to_u64(self) -> u64;
+    fn to_f64(self) -> f64;
+    fn from_i64(v: i64) -> Self;
+    fn from_u64(v: u64) -> Self;
+    fn from_f64(v: f64) -> Self;
+}
+
+macro_rules! go_num_int {
+    ($signed:expr, $($t:ty),*) => {
+        $(impl GoNum for $t {
+            const IS_FLOAT: bool = false;
+            const IS_SIGNED: bool = $signed;
+            fn to_i64(self) -> i64 { self as i64 }
+            fn to_u64(self) -> u64 { self as u64 }
+            fn to_f64(self) -> f64 { self as f64 }
+            fn from_i64(v: i64) -> Self { v as $t }
+            fn from_u64(v: u64) -> Self { v as $t }
+            fn from_f64(v: f64) -> Self { FloatToInt::<$t>::to_int(v) }
+        })*
+    };
+}
+go_num_int!(true, i8, i16, i32, i64);
+go_num_int!(false, u8, u16, u32, u64);
+macro_rules! go_num_float {
+    ($($t:ty),*) => {
+        $(impl GoNum for $t {
+            const IS_FLOAT: bool = true;
+            const IS_SIGNED: bool = true;
+            fn to_i64(self) -> i64 { FloatToInt::<i64>::to_int(self) }
+            fn to_u64(self) -> u64 { FloatToInt::<u64>::to_int(self) }
+            fn to_f64(self) -> f64 { self as f64 }
+            fn from_i64(v: i64) -> Self { v as $t }
+            fn from_u64(v: u64) -> Self { v as $t }
+            fn from_f64(v: f64) -> Self { v as $t }
+        })*
+    };
+}
+go_num_float!(f32, f64);
+
+/// Go's conversion between number types, for generic code.
+pub fn go_convert<A: GoNum, B: GoNum>(a: A) -> B {
+    if A::IS_FLOAT {
+        B::from_f64(a.to_f64())
+    } else if A::IS_SIGNED {
+        B::from_i64(a.to_i64())
+    } else {
+        B::from_u64(a.to_u64())
+    }
+}
+
+/// The operations of a union of numbers and strings: ordering, min and
+/// max, and +.
+pub trait GoOrdered: PartialOrd + GoMinMax + std::ops::Add<Output = Self> + Sized {}
+impl<T: PartialOrd + GoMinMax + std::ops::Add<Output = T>> GoOrdered for T {}
+
+/// The operations of a union of numbers.
+pub trait GoNumber:
+    GoNum + PartialOrd + GoArith + GoMinMax + std::ops::Add<Output = Self> + std::ops::Sub<Output = Self> + std::ops::Mul<Output = Self> + GoNeg
+{
+}
+impl<T> GoNumber for T where
+    T: GoNum + PartialOrd + GoArith + GoMinMax + std::ops::Add<Output = T> + std::ops::Sub<Output = T> + std::ops::Mul<Output = T> + GoNeg
+{
+}
+
+/// The operations of a union of integers.
+pub trait GoInteger:
+    GoNumber + GoInt + std::ops::BitAnd<Output = Self> + std::ops::BitOr<Output = Self> + std::ops::BitXor<Output = Self> + std::ops::Not<Output = Self>
+{
+}
+impl<T> GoInteger for T where
+    T: GoNumber + GoInt + std::ops::BitAnd<Output = T> + std::ops::BitOr<Output = T> + std::ops::BitXor<Output = T> + std::ops::Not<Output = T>
+{
+}
 
 /// The parts of a type that reflect reads.
 pub enum Parts {
@@ -429,22 +555,23 @@ pub fn go_float_to_int<F: FloatToInt<I>, I>(v: F) -> I {
 }
 
 /// Go's min and max: a NaN wins, and -0 is less than +0.
-pub trait GoMinMax: PartialOrd + Copy {
-    fn is_nan_(self) -> bool {
+pub trait GoMinMax: PartialOrd + Clone {
+    fn is_nan_(&self) -> bool {
         false
     }
 }
+impl GoMinMax for GoString {}
 macro_rules! minmax_int {
     ($($t:ty),*) => { $(impl GoMinMax for $t {})* };
 }
 minmax_int!(i8, i16, i32, i64, u8, u16, u32, u64);
 impl GoMinMax for f64 {
-    fn is_nan_(self) -> bool {
+    fn is_nan_(&self) -> bool {
         self.is_nan()
     }
 }
 impl GoMinMax for f32 {
-    fn is_nan_(self) -> bool {
+    fn is_nan_(&self) -> bool {
         self.is_nan()
     }
 }
@@ -792,21 +919,66 @@ macro_rules! go_struct {
 #[macro_export]
 macro_rules! go_newtype {
     ($name:ident <$($tp:ident),*>, $u:ty $(, $flag:ident)*) => {
-        $crate::go_newtype!(@zero $name [$($tp),*]);
-        $($crate::go_newtype!(@$flag $name [$($tp),*]);)*
+        $crate::go_newtype!(@zero $name [$($tp),*] $u);
+        $($crate::go_newtype!(@$flag $name [$($tp),*] $u);)*
     };
     ($name:ident, $u:ty $(, $flag:ident)*) => {
-        $crate::go_newtype!(@zero $name []);
-        $($crate::go_newtype!(@$flag $name []);)*
+        $crate::go_newtype!(@zero $name [] $u);
+        $($crate::go_newtype!(@$flag $name [] $u);)*
     };
-    (@zero $name:ident [$($tp:ident),*]) => {
+    (@zero $name:ident [$($tp:ident),*] $u:ty) => {
         impl<$($tp: $crate::go::GoValue),*> $crate::mem::Zero for $name<$($tp),*> {
             fn zero() -> Self {
                 $name($crate::mem::Zero::zero())
             }
         }
+        impl<$($tp),*> $crate::go::GoUnder for $name<$($tp),*> {
+            type Under = $u;
+            fn under(self) -> $u {
+                self.0
+            }
+            fn wrap(u: $u) -> Self {
+                $name(u)
+            }
+        }
     };
-    (@compare $name:ident [$($tp:ident),*]) => {
+    (@number $name:ident [$($tp:ident),*] $u:ty) => {
+        impl Copy for $name {}
+        impl $crate::go::GoNum for $name {
+            const IS_FLOAT: bool = <$u as $crate::go::GoNum>::IS_FLOAT;
+            const IS_SIGNED: bool = <$u as $crate::go::GoNum>::IS_SIGNED;
+            fn to_i64(self) -> i64 { self.0.to_i64() }
+            fn to_u64(self) -> u64 { self.0.to_u64() }
+            fn to_f64(self) -> f64 { self.0.to_f64() }
+            fn from_i64(v: i64) -> Self { $name(<$u as $crate::go::GoNum>::from_i64(v)) }
+            fn from_u64(v: u64) -> Self { $name(<$u as $crate::go::GoNum>::from_u64(v)) }
+            fn from_f64(v: f64) -> Self { $name(<$u as $crate::go::GoNum>::from_f64(v)) }
+        }
+        impl $crate::go::GoArith for $name {
+            fn div(self, b: Self) -> Self { $name($crate::go::GoArith::div(self.0, b.0)) }
+            fn rem(self, b: Self) -> Self { $name($crate::go::GoArith::rem(self.0, b.0)) }
+        }
+        impl $crate::go::GoMinMax for $name {
+            fn is_nan_(&self) -> bool { $crate::go::GoMinMax::is_nan_(&self.0) }
+        }
+        impl std::ops::Add for $name { type Output = Self; fn add(self, b: Self) -> Self { $name(self.0 + b.0) } }
+        impl std::ops::Sub for $name { type Output = Self; fn sub(self, b: Self) -> Self { $name(self.0 - b.0) } }
+        impl std::ops::Mul for $name { type Output = Self; fn mul(self, b: Self) -> Self { $name(self.0 * b.0) } }
+        impl $crate::go::GoNeg for $name { fn go_neg(self) -> Self { $name($crate::go::go_neg(self.0)) } }
+    };
+    (@integer $name:ident [$($tp:ident),*] $u:ty) => {
+        impl $crate::num::GoInt for $name {
+            fn go_div(self, b: Self) -> Self { $name(self.0.go_div(b.0)) }
+            fn go_rem(self, b: Self) -> Self { $name(self.0.go_rem(b.0)) }
+            fn go_shl(self, s: u64) -> Self { $name(self.0.go_shl(s)) }
+            fn go_shr(self, s: u64) -> Self { $name(self.0.go_shr(s)) }
+        }
+        impl std::ops::BitAnd for $name { type Output = Self; fn bitand(self, b: Self) -> Self { $name(self.0 & b.0) } }
+        impl std::ops::BitOr for $name { type Output = Self; fn bitor(self, b: Self) -> Self { $name(self.0 | b.0) } }
+        impl std::ops::BitXor for $name { type Output = Self; fn bitxor(self, b: Self) -> Self { $name(self.0 ^ b.0) } }
+        impl std::ops::Not for $name { type Output = Self; fn not(self) -> Self { $name(!self.0) } }
+    };
+    (@compare $name:ident [$($tp:ident),*] $u:ty) => {
         impl<$($tp: $crate::go::GoValue + $crate::go::GoEq),*> PartialEq for $name<$($tp),*> {
             fn eq(&self, o: &Self) -> bool {
                 self.0 == o.0
@@ -818,7 +990,7 @@ macro_rules! go_newtype {
             }
         }
     };
-    (@order $name:ident [$($tp:ident),*]) => {
+    (@order $name:ident [$($tp:ident),*] $u:ty) => {
         impl<$($tp: $crate::go::GoValue + PartialOrd),*> PartialOrd for $name<$($tp),*> {
             fn partial_cmp(&self, o: &Self) -> Option<std::cmp::Ordering> {
                 self.0.partial_cmp(&o.0)
@@ -830,7 +1002,7 @@ macro_rules! go_newtype {
 /// Everything translated code names unqualified.
 pub mod prelude {
     pub use super::{
-        defer_scope, describe, describe_comparable, go_div, go_float_to_int, go_index, go_max, go_min, go_print, go_rem, go_shl, go_shr, select, GoBasic, GoEq, GoType, GoValue, Parts,
+        defer_scope, describe, describe_comparable, go_convert, go_div, go_float_to_int, go_index, go_max, go_min, go_print, go_rem, go_shl, go_shr, select, error, go_neg, GoBytes, GoEq, GoInteger, GoNeg, GoNum, GoNumber, GoOrdered, GoType, GoUnder, GoValue, Parts,
     };
     pub use crate::chan::Chan;
     pub use crate::func::{go_spawn, Func};
@@ -844,4 +1016,143 @@ pub mod prelude {
     pub use crate::string::GoString;
     pub use crate::{go_newtype, go_struct};
     pub use std::sync::Arc;
+}
+
+/// Negation as Go's: wrapping for integers, unsigned ones included.
+pub trait GoNeg {
+    fn go_neg(self) -> Self;
+}
+macro_rules! go_neg_int {
+    ($($t:ty),*) => { $(impl GoNeg for $t { fn go_neg(self) -> Self { self.wrapping_neg() } })* };
+}
+go_neg_int!(i8, i16, i32, i64, u8, u16, u32, u64);
+impl GoNeg for f64 {
+    fn go_neg(self) -> Self {
+        -self
+    }
+}
+impl GoNeg for f32 {
+    fn go_neg(self) -> Self {
+        -self
+    }
+}
+impl GoNeg for C128 {
+    fn go_neg(self) -> Self {
+        self.neg()
+    }
+}
+impl GoNeg for C64 {
+    fn go_neg(self) -> Self {
+        self.neg()
+    }
+}
+
+pub fn go_neg<T: GoNeg>(v: T) -> T {
+    v.go_neg()
+}
+
+/// A string or a byte slice, as generic code over both reads it.
+pub trait GoBytes: Sized {
+    fn len(&self) -> i64;
+    fn byte_at(&self, i: i64) -> u8;
+    fn slice(&self, lo: Option<i64>, hi: Option<i64>, max: Option<i64>) -> Self;
+    fn to_go_string(&self) -> GoString;
+    fn to_bytes(&self) -> Slice<u8>;
+    fn from_go_string(s: GoString) -> Self;
+    fn from_bytes(b: Slice<u8>) -> Self;
+}
+
+impl GoBytes for GoString {
+    fn len(&self) -> i64 {
+        GoString::len(self)
+    }
+    fn byte_at(&self, i: i64) -> u8 {
+        GoString::byte_at(self, i)
+    }
+    fn slice(&self, lo: Option<i64>, hi: Option<i64>, _max: Option<i64>) -> Self {
+        self.substr(lo, hi)
+    }
+    fn to_go_string(&self) -> GoString {
+        self.clone()
+    }
+    fn to_bytes(&self) -> Slice<u8> {
+        Slice::from_vec(self.as_bytes().to_vec())
+    }
+    fn from_go_string(s: GoString) -> Self {
+        s
+    }
+    fn from_bytes(b: Slice<u8>) -> Self {
+        GoString::from_bytes(b.as_slice())
+    }
+}
+
+impl GoBytes for Slice<u8> {
+    fn len(&self) -> i64 {
+        Slice::len(self)
+    }
+    fn byte_at(&self, i: i64) -> u8 {
+        self.get(i)
+    }
+    fn slice(&self, lo: Option<i64>, hi: Option<i64>, max: Option<i64>) -> Self {
+        Slice::slice(self, lo, hi, max)
+    }
+    fn to_go_string(&self) -> GoString {
+        GoString::from_bytes(self.as_slice())
+    }
+    fn to_bytes(&self) -> Slice<u8> {
+        Slice::from_vec(self.as_slice().to_vec())
+    }
+    fn from_go_string(s: GoString) -> Self {
+        Slice::from_vec(s.as_bytes().to_vec())
+    }
+    fn from_bytes(b: Slice<u8>) -> Self {
+        Slice::from_vec(b.as_slice().to_vec())
+    }
+}
+
+/// The predeclared error interface, whose method values call through
+/// their dynamic type.
+#[allow(non_camel_case_types)]
+pub trait error {
+    fn Error(&self) -> GoString;
+}
+
+impl error for Iface {
+    fn Error(&self) -> GoString {
+        let f: fn(&Val) -> GoString = unsafe { std::mem::transmute(self.method("Error")) };
+        f(self.val())
+    }
+}
+
+impl crate::mem::UPtr {
+    pub fn is_nil(&self) -> bool {
+        self.p.is_null()
+    }
+
+    /// unsafe.Add.
+    pub fn add(&self, n: i64) -> crate::mem::UPtr {
+        crate::mem::UPtr { p: self.p.wrapping_offset(n as isize), keep: self.keep.clone() }
+    }
+}
+
+impl<T: Zero> Slice<T> {
+    /// clear(s): every element zero.
+    pub fn clear(&self) {
+        for x in self.as_mut_slice() {
+            *x = T::zero();
+        }
+    }
+}
+
+impl<T: 'static> Slice<T> {
+    /// unsafe.Slice(p, n).
+    pub fn from_raw_ptr(p: Ptr<T>, n: i64) -> Slice<T> {
+        if p.is_nil() {
+            if n != 0 {
+                crate::panic::plain_runtime_error("unsafe.Slice: ptr is nil and len is not zero")
+            }
+            return Zero::zero();
+        }
+        Slice::from_raw(p.raw(), n as usize, n as usize, p.keep().clone())
+    }
 }
