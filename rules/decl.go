@@ -483,7 +483,7 @@ func prefixComma(xs []string) string {
 // constSpec declares constants by name, with go/types' values.
 func (e *Emitter) constSpec(s *ast.ValueSpec, d *ast.GenDecl) string {
 	var b strings.Builder
-	b.WriteString(docComment(s.Doc))
+	items := false
 	for _, n := range s.Names {
 		if n.Name == "_" {
 			continue
@@ -500,8 +500,16 @@ func (e *Emitter) constSpec(s *ast.ValueSpec, d *ast.GenDecl) string {
 			}
 		}
 		fmt.Fprintf(&b, "pub const %s: %s = %s;\n", ident(n.Name), e.rustType(t), e.constValue(c.Val(), t))
+		items = true
 	}
-	return b.String()
+	doc := docComment(s.Doc)
+	if !items {
+		// Nothing for the doc comment to document (const _ = …): a
+		// plain comment.
+		doc = strings.ReplaceAll(doc, "/// ", "// ")
+		doc = strings.ReplaceAll(doc, "///\n", "//\n")
+	}
+	return doc + b.String()
 }
 
 // globalVarSpec declares package variables. Each is shared (1.2): a

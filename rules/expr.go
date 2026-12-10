@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"strconv"
 	"strings"
 )
 
@@ -586,23 +587,26 @@ func (e *Emitter) sameMemory(v string, from, to types.Type) (string, bool) {
 // (qualified by its package when unexported) and its signature, as in
 // "Unwrap() []error". Go's interfaces match methods by both, so
 // Unwrap() error and Unwrap() []error are different methods. Types are
-// written with their packages' paths.
+// spelled by keyType.
 func methodKey(m *types.Func) string {
-	sig := m.Type().(*types.Signature)
-	q := func(p *types.Package) string { return p.Path() }
+	return m.Id() + keySig(m.Type().(*types.Signature))
+}
+
+// keySig is a signature without names: (int, ...string) (int, error).
+func keySig(sig *types.Signature) string {
 	var ps []string
 	for i := 0; i < sig.Params().Len(); i++ {
 		t := sig.Params().At(i).Type()
 		if sig.Variadic() && i == sig.Params().Len()-1 {
-			ps = append(ps, "..."+types.TypeString(t.(*types.Slice).Elem(), q))
+			ps = append(ps, "..."+keyType(t.(*types.Slice).Elem()))
 			continue
 		}
-		ps = append(ps, types.TypeString(t, q))
+		ps = append(ps, keyType(t))
 	}
-	key := m.Id() + "(" + strings.Join(ps, ", ") + ")"
+	key := "(" + strings.Join(ps, ", ") + ")"
 	var rs []string
 	for i := 0; i < sig.Results().Len(); i++ {
-		rs = append(rs, types.TypeString(sig.Results().At(i).Type(), q))
+		rs = append(rs, keyType(sig.Results().At(i).Type()))
 	}
 	switch len(rs) {
 	case 0:
@@ -612,4 +616,69 @@ func methodKey(m *types.Func) string {
 		key += " (" + strings.Join(rs, ", ") + ")"
 	}
 	return key
+}
+
+// keyType spells a type for method keys: as types.TypeString with
+// packages by path, but with aliases resolved and byte and rune as uint8
+// and int32, so that one type has one spelling (os.FileMode is
+// io/fs.FileMode).
+func keyType(t types.Type) string {
+	switch t := types.Unalias(t).(type) {
+	case *types.Basic:
+		return types.Typ[t.Kind()].Name()
+	case *types.Named:
+		s := t.Obj().Name()
+		if t.Obj().Pkg() != nil {
+			s = t.Obj().Pkg().Path() + "." + s
+		}
+		if t.TypeArgs().Len() > 0 {
+			var args []string
+			for i := 0; i < t.TypeArgs().Len(); i++ {
+				args = append(args, keyType(t.TypeArgs().At(i)))
+			}
+			s += "[" + strings.Join(args, ", ") + "]"
+		}
+		return s
+	case *types.TypeParam:
+		return t.Obj().Name()
+	case *types.Pointer:
+		return "*" + keyType(t.Elem())
+	case *types.Slice:
+		return "[]" + keyType(t.Elem())
+	case *types.Array:
+		return fmt.Sprintf("[%d]%s", t.Len(), keyType(t.Elem()))
+	case *types.Map:
+		return "map[" + keyType(t.Key()) + "]" + keyType(t.Elem())
+	case *types.Chan:
+		switch t.Dir() {
+		case types.SendOnly:
+			return "chan<- " + keyType(t.Elem())
+		case types.RecvOnly:
+			return "<-chan " + keyType(t.Elem())
+		}
+		return "chan " + keyType(t.Elem())
+	case *types.Signature:
+		return "func" + keySig(t)
+	case *types.Struct:
+		var fs []string
+		for i := 0; i < t.NumFields(); i++ {
+			f := t.Field(i)
+			s := keyType(f.Type())
+			if !f.Embedded() {
+				s = f.Name() + " " + s
+			}
+			if tag := t.Tag(i); tag != "" {
+				s += " " + strconv.Quote(tag)
+			}
+			fs = append(fs, s)
+		}
+		return "struct{" + strings.Join(fs, "; ") + "}"
+	case *types.Interface:
+		var ms []string
+		for i := 0; i < t.NumMethods(); i++ {
+			ms = append(ms, t.Method(i).Id()+keySig(t.Method(i).Type().(*types.Signature)))
+		}
+		return "interface{" + strings.Join(ms, "; ") + "}"
+	}
+	return types.TypeString(t, func(p *types.Package) string { return p.Path() })
 }

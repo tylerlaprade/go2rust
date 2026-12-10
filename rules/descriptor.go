@@ -100,25 +100,34 @@ func (e *Emitter) methodWrapper(sel *types.Selection, rustSelf, ptr, name, tpara
 	}
 	res := e.tupleType(sig.Results())
 	fnType := fmt.Sprintf("fn(&gort::Val%s) -> %s", prefixComma(ts), res)
-	// The receiver, as a Ptr or a value, at the end of the embedded path.
+	// The receiver at the end of the embedded path: a Ptr to t when isPtr,
+	// else a t. Through a pointer, an embedded struct is a place, and the
+	// path projects to it, as a selector does: a pointer method promoted
+	// from it must change the outer object, not a copy.
 	recv := fmt.Sprintf("r.downcast_ref::<%s>().unwrap().clone()", rustSelf)
 	var t types.Type = sel.Recv()
 	isPtr := ptr == "*"
+	if isPtr {
+		t = core(t).(*types.Pointer).Elem()
+	}
 	path := sel.Index()[:len(sel.Index())-1]
 	for _, i := range path {
-		if isPtr {
-			t = t.(*types.Pointer).Elem()
-			st := core(t).(*types.Struct)
+		st := core(t).(*types.Struct)
+		ft := st.Field(i).Type()
+		p, fieldIsPtr := core(ft).(*types.Pointer)
+		switch {
+		case isPtr && !fieldIsPtr:
+			recv = fmt.Sprintf("%s.project(|v_| &mut v_.%s)", recv, fieldIdent(st, i))
+		case isPtr:
 			recv = fmt.Sprintf("%s.with(|v_| v_.%s.clone())", recv, fieldIdent(st, i))
-		} else {
-			st := core(t).(*types.Struct)
-			recv = fmt.Sprintf("%s.%s", recv, fieldIdent(st, i))
+		default:
+			recv = fmt.Sprintf("(%s.%s).clone()", recv, fieldIdent(st, i))
 		}
-		t = core(t).(*types.Struct).Field(i).Type()
-		if !isPtr {
-			recv = "(" + recv + ").clone()"
+		t = ft
+		if fieldIsPtr {
+			t = p.Elem()
 		}
-		isPtr = isPointer(t)
+		isPtr = isPtr || fieldIsPtr
 	}
 	_, wantPtr := sig.Recv().Type().(*types.Pointer)
 	switch {

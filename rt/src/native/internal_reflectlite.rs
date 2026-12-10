@@ -359,14 +359,14 @@ impl GoType for rtype {
                     "Comparable() bool" => Comparable: fn(&Val) -> bool,
                     "Elem() internal/reflectlite.Type" => Elem: fn(&Val) -> Iface,
                     "Implements(internal/reflectlite.Type) bool" => Implements: fn(&Val, Iface) -> bool,
-                    "Kind() internal/reflectlite.Kind" => Kind: fn(&Val) -> Kind,
+                    "Kind() internal/abi.Kind" => Kind: fn(&Val) -> Kind,
                     "Name() string" => Name: fn(&Val) -> GoString,
                     "PkgPath() string" => PkgPath: fn(&Val) -> GoString,
                     "Size() uintptr" => Size: fn(&Val) -> usize,
                     "String() string" => String_: fn(&Val) -> GoString
                 );
                 ms.push(Method::new("internal/reflectlite.common() *internal/abi.Type", unexported as fn(&Val)));
-                ms.push(Method::new("internal/reflectlite.uncommon() *internal/reflectlite.uncommonType", unexported as fn(&Val)));
+                ms.push(Method::new("internal/reflectlite.uncommon() *internal/abi.UncommonType", unexported as fn(&Val)));
                 ms
             },
             Parts::None,

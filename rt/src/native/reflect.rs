@@ -549,7 +549,7 @@ impl GoType for rtype {
                 // reflect.Type's unexported methods, so that an assertion
                 // to it holds; Method and MethodByName are not here yet.
                 ms.push(Method::new("reflect.common() *internal/abi.Type", unexported as fn(&Val)));
-                ms.push(Method::new("reflect.uncommon() *reflect.uncommonType", unexported as fn(&Val)));
+                ms.push(Method::new("reflect.uncommon() *internal/abi.UncommonType", unexported as fn(&Val)));
                 ms
             },
             Parts::None,

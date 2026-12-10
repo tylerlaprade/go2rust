@@ -17,6 +17,7 @@ pub mod coro;
 pub mod crypto_internal_boring_sig;
 pub mod crypto_internal_fips140;
 pub mod crypto_internal_sysrand;
+pub mod crypto_rand;
 pub mod internal_abi;
 pub mod internal_bytealg;
 pub mod internal_chacha8rand;

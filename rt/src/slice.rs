@@ -238,10 +238,13 @@ pub fn slice_bounds(lo: Option<isize>, hi: Option<isize>, max: Option<isize>, le
 impl<T: Zero + 'static> Slice<T> {
     /// `make([]T, len, cap)`.
     pub fn make(len: isize, cap: isize) -> Slice<T> {
-        if len < 0 {
+        // As makeslice: more than the heap can hold (maxAlloc is 1<<48 on
+        // amd64) is out of range too.
+        let too_big = |n: isize| (n.max(0) as u128) * (std::mem::size_of::<T>() as u128) > 1u128 << 48;
+        if len < 0 || too_big(len) {
             gp::runtime_error("makeslice: len out of range")
         }
-        if cap < len {
+        if cap < len || too_big(cap) {
             gp::runtime_error("makeslice: cap out of range")
         }
         let (p, keep) = backing::<T>(cap as usize);

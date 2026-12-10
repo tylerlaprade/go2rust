@@ -2,7 +2,7 @@
 # Runs fixtures through the rule emitter (cmd/go2rust-rules) and compares
 # each program's output with its expected_output.txt.
 #
-#   tools/rules_fixtures.sh [fixture ...]    default: every fixture in tests/
+#   tools/rules_fixtures.sh [fixture ...]    default: every fixture in tests/ and tests/XFAIL/
 #
 # Environment:
 #   RULES_WORK   working directory (default: $TMPDIR/go2rust-rules-fixtures)
@@ -19,7 +19,9 @@ bin="$work/go2rust-rules"
 (cd "$repo" && go build -o "$bin" ./cmd/go2rust-rules) || exit 1
 
 if [ $# -eq 0 ]; then
-    set -- $(cd "$repo/tests" && for d in */; do d=${d%/}; [ -f "$d/main.go" ] && [ -f "$d/expected_output.txt" ] && echo "$d"; done)
+    # The XFAIL fixtures too: they are the old translator's failures, not
+    # the rule emitter's.
+    set -- $(cd "$repo/tests" && for d in */ XFAIL/*/; do d=${d%/}; [ -f "$d/main.go" ] && [ -f "$d/expected_output.txt" ] && echo "$d"; done)
 fi
 
 strip_trace() {

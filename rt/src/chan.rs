@@ -99,7 +99,10 @@ fn rand_index(n: usize) -> usize {
 impl<T: Clone + Zero + Send + 'static> Chan<T> {
     /// `make(chan T, n)`.
     pub fn make(n: isize) -> Self {
-        if n < 0 {
+        // As makechan: a buffer larger than the heap can hold panics too
+        // (maxAlloc is 1<<48 on amd64).
+        let bytes = (n.max(0) as u128) * (std::mem::size_of::<T>() as u128);
+        if n < 0 || bytes > 1u128 << 48 {
             plain_runtime_error("makechan: size out of range")
         }
         Chan { c: Some(Arc::new(ChanImpl { cap: n as usize, st: UnsafeCell::new(State { buf: VecDeque::new(), closed: false, sendq: VecDeque::new(), recv_waiting: 0 }) })) }
