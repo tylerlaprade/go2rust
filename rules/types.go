@@ -486,18 +486,7 @@ func coreType(tp *types.TypeParam) types.Type {
 	if !ok {
 		return nil
 	}
-	var terms []types.Type
-	for i := 0; i < iface.NumEmbeddeds(); i++ {
-		switch u := iface.EmbeddedType(i).(type) {
-		case *types.Union:
-			for j := 0; j < u.Len(); j++ {
-				terms = append(terms, u.Term(j).Type())
-			}
-		case *types.Interface:
-		default:
-			terms = append(terms, u)
-		}
-	}
+	terms := typeTerms(iface)
 	if len(terms) == 0 {
 		return nil
 	}
@@ -508,6 +497,27 @@ func coreType(tp *types.TypeParam) types.Type {
 		}
 	}
 	return c
+}
+
+// typeTerms are the types a constraint lists, through the interfaces it
+// embeds (constraints.Ordered); none for an interface of methods only.
+func typeTerms(iface *types.Interface) []types.Type {
+	var terms []types.Type
+	for i := 0; i < iface.NumEmbeddeds(); i++ {
+		et := iface.EmbeddedType(i)
+		if u, ok := et.(*types.Union); ok {
+			for j := 0; j < u.Len(); j++ {
+				terms = append(terms, u.Term(j).Type())
+			}
+			continue
+		}
+		if inner, ok := et.Underlying().(*types.Interface); ok {
+			terms = append(terms, typeTerms(inner)...)
+			continue
+		}
+		terms = append(terms, et)
+	}
+	return terms
 }
 
 func isTypeParam(t types.Type) bool {

@@ -169,3 +169,15 @@ impl Error for Iface {
         f(self.val())
     }
 }
+
+/// Each goroutine already runs on a thread of its own, so it stays on
+/// its thread without being locked to it.
+pub fn LockOSThread() {}
+
+pub fn UnlockOSThread() {}
+
+/// A goroutine entering or leaving a system call: each goroutine has a
+/// thread of its own, so a blocking call blocks only it.
+pub fn entersyscall() {}
+
+pub fn exitsyscall() {}

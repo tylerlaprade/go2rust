@@ -299,6 +299,18 @@ func (e *Emitter) conversion(x *ast.CallExpr) string {
 	if r, ok := e.sameMemory(v, from, to); ok {
 		return e.wrap(r, to)
 	}
+	// A slice to an array, or to a pointer to one: its first N elements,
+	// copied or shared.
+	if _, ok := fu.(*types.Slice); ok {
+		if a, ok := tu.(*types.Array); ok {
+			return e.wrap(fmt.Sprintf("%s.to_array::<%d>()", v, a.Len()), to)
+		}
+		if p, ok := tu.(*types.Pointer); ok {
+			if a, ok := core(p.Elem()).(*types.Array); ok {
+				return e.wrap(e.arrayPtrOf(fmt.Sprintf("%s.to_array_ptr::<%d>()", v, a.Len()), p.Elem()), to)
+			}
+		}
+	}
 	var r string
 	switch {
 	case isString(tu) && isIntegerType(fu):

@@ -101,26 +101,13 @@ type translator struct {
 	done map[string]string
 }
 
-// nativePackage reports a standard library package implemented by hand
-// in the runtime library (rt/src/native) instead of translated: the Go
-// runtime itself, and the packages whose Go source reads the Go
-// runtime's own memory layouts (type descriptors, map internals).
-func nativePackage(path string) bool {
-	switch path {
-	case "runtime", "reflect", "internal/reflectlite", "internal/abi", "sync", "internal/sync", "sync/atomic",
-		"unique", "weak", "iter", "internal/chacha8rand":
-		return true
-	}
-	return strings.HasPrefix(path, "internal/runtime/") || strings.HasPrefix(path, "runtime/")
-}
-
 // translate writes a package's crate, after its imports'. The main
 // package goes to outDir; the others to the cache.
 func (t *translator) translate(p *packages.Package, outDir string) (string, error) {
 	if dir, ok := t.done[p.PkgPath]; ok {
 		return dir, nil
 	}
-	if nativePackage(p.PkgPath) {
+	if rules.NativePackage(p.PkgPath) {
 		return t.native(p)
 	}
 	var deps []string
@@ -179,7 +166,7 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 			all[path] = t.done[path]
 			// A native package's crate is the runtime's module; what
 			// its Go source imports is not translated.
-			if !nativePackage(path) {
+			if !rules.NativePackage(path) {
 				below(imp)
 			}
 		}

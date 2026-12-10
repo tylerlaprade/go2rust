@@ -466,6 +466,11 @@ impl GoType for Iface {
 impl Iface {
     /// A concrete value boxed into an interface.
     pub fn new<T: GoType>(v: T) -> Iface {
+        // An interface value converted to an interface keeps its dynamic
+        // type: generic code boxes a T that may be an interface.
+        if let Some(i) = (&v as &dyn Any).downcast_ref::<Iface>() {
+            return i.clone();
+        }
         Iface::with_type(T::go_type(), v)
     }
 

@@ -58,7 +58,7 @@ func (e *Emitter) expr(x ast.Expr) string {
 		return e.unary(x)
 	case *ast.StarExpr:
 		pPre, pVal := e.operand(x.X)
-		return block(pPre, pVal+".load()")
+		return block(pPre, e.under(pVal, e.typeOf(x.X))+".load()")
 	case *ast.CallExpr:
 		return e.call(x)
 	case *ast.SelectorExpr:
@@ -439,6 +439,15 @@ func (e *Emitter) sliceExpr(x *ast.SliceExpr) string {
 		v = fmt.Sprintf("%s.substr(%s, %s)", base, opt(x.Low), opt(x.High))
 	}
 	return block(pre, e.wrap(v, e.typeOf(x)))
+}
+
+// arrayPtrOf is a pointer to a Rust array as a pointer to arr, a named
+// array type when it is one: arrayPtr's other direction.
+func (e *Emitter) arrayPtrOf(p string, arr types.Type) string {
+	if isNamedNonStruct(arr) {
+		return p + ".cast::<" + e.rustType(arr) + ">()"
+	}
+	return p
 }
 
 // arrayPtr is a pointer to an array as a pointer to the Rust array: a

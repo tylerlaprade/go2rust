@@ -147,21 +147,14 @@ func (e *Emitter) bound(tp *types.TypeParam) string {
 	}
 	// A union: the operations every type in it has.
 	all := func(f types.BasicInfo) bool {
-		ok := false
-		for i := 0; i < iface.NumEmbeddeds(); i++ {
-			u, isUnion := iface.EmbeddedType(i).(*types.Union)
-			if !isUnion {
-				continue
-			}
-			for j := 0; j < u.Len(); j++ {
-				b, isBasic := u.Term(j).Type().Underlying().(*types.Basic)
-				if !isBasic || b.Info()&f == 0 {
-					return false
-				}
-				ok = true
+		terms := typeTerms(iface)
+		for _, t := range terms {
+			b, isBasic := t.Underlying().(*types.Basic)
+			if !isBasic || b.Info()&f == 0 {
+				return false
 			}
 		}
-		return ok
+		return len(terms) > 0
 	}
 	switch {
 	case e.isByteSeq(tp):
@@ -272,7 +265,65 @@ func (e *Emitter) nativeFunc(d *ast.FuncDecl) string {
 	if res != "()" {
 		head += " -> " + res
 	}
+	if call := e.linkedCall(d, args); call != "" {
+		return fmt.Sprintf("%s {\n    %s\n}\n\n", head, call)
+	}
 	return fmt.Sprintf("%s {\n    gort::native::%s::%s(%s)\n}\n\n", head, nativeModule(e.pkg.Path()), ident(d.Name.Name), strings.Join(args, ", "))
+}
+
+// linkedCall is the body of a function declared without one whose
+// //go:linkname directive names a function or method of its own package
+// or of one it imports (go/types' badlinkname_Checker_infer is
+// (*Checker).infer): a call of that. "" when there is none.
+func (e *Emitter) linkedCall(d *ast.FuncDecl, args []string) string {
+	if d.Doc == nil {
+		return ""
+	}
+	for _, c := range d.Doc.List {
+		f := strings.Fields(strings.TrimPrefix(c.Text, "//go:linkname "))
+		if !strings.HasPrefix(c.Text, "//go:linkname ") || len(f) != 2 || f[0] != d.Name.Name {
+			continue
+		}
+		target := f[1]
+		slash := strings.LastIndex(target, "/")
+		dot := strings.Index(target[slash+1:], ".")
+		if dot < 0 {
+			return ""
+		}
+		// The package: this one, or one it imports, whose crate declares
+		// every function pub.
+		pkg := e.pkg
+		if path := target[:slash+1+dot]; path != e.pkg.Path() {
+			if NativePackage(path) {
+				// The runtime's module implements it, for this package.
+				return ""
+			}
+			pkg = nil
+			for _, imp := range e.pkg.Imports() {
+				if imp.Path() == path {
+					pkg = imp
+				}
+			}
+			if pkg == nil {
+				return ""
+			}
+		}
+		sym := target[slash+1+dot+1:]
+		if i := strings.LastIndex(sym, "."); i >= 0 {
+			// A method: (*T).m or T.m.
+			recv := strings.Trim(sym[:i], "(*)")
+			tn, ok := pkg.Scope().Lookup(recv).(*types.TypeName)
+			if !ok {
+				return ""
+			}
+			return fmt.Sprintf("%s::%s(%s)", e.objName(tn), ident(sym[i+1:]), strings.Join(args, ", "))
+		}
+		if fn, ok := pkg.Scope().Lookup(sym).(*types.Func); ok {
+			return fmt.Sprintf("%s(%s)", e.objName(fn), strings.Join(args, ", "))
+		}
+		return ""
+	}
+	return ""
 }
 
 // nativeModule is the runtime module of a package's natives.
@@ -526,4 +577,17 @@ func (e *Emitter) constValue(v constant.Value, t types.Type) string {
 func fitsInt64(v constant.Value) bool {
 	_, exact := constant.Int64Val(v)
 	return exact
+}
+
+// NativePackage reports a standard library package implemented by hand
+// in the runtime library (rt/src/native) instead of translated: the Go
+// runtime itself, and the packages whose Go source reads the Go
+// runtime's own memory layouts (type descriptors, map internals).
+func NativePackage(path string) bool {
+	switch path {
+	case "runtime", "reflect", "internal/reflectlite", "internal/abi", "sync", "internal/sync", "sync/atomic",
+		"unique", "weak", "iter":
+		return true
+	}
+	return strings.HasPrefix(path, "internal/runtime/") || strings.HasPrefix(path, "runtime/")
 }

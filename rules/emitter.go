@@ -137,7 +137,10 @@ func isReservedName(s string) bool {
 	case "GoString", "Slice", "Map", "Ptr", "Func", "Iface", "Chan", "Zero", "C64", "C128", "Defers",
 		"Option", "Some", "None", "Box", "Vec", "String", "Ok", "Err", "Result", "Clone", "Copy", "Send",
 		"Sync", "Default", "PartialEq", "Eq", "Hash", "Fn", "FnMut", "FnOnce", "Drop", "Sized", "Into", "From",
-		"str", "main_go":
+		"str", "main_go",
+		// The emitter copies values with .clone(): a Go method of that
+		// name would be called instead.
+		"clone":
 		return true
 	}
 	return false

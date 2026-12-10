@@ -25,8 +25,10 @@ func (e *Emitter) placeOf(x ast.Expr) (pre []string, root, path string) {
 		}
 		return nil, e.varRootPtr(v), ""
 	case *ast.StarExpr:
+		// The pointer, out of a named pointer type or a type parameter
+		// whose core type is a pointer.
 		pre, v := e.operand(x.X)
-		return pre, v, ""
+		return pre, e.under(v, e.typeOf(x.X)), ""
 	case *ast.SelectorExpr:
 		sel := e.facts.Types.Selections[x]
 		if sel == nil {
