@@ -195,6 +195,10 @@ func (e *Emitter) composite(x *ast.CompositeLit, t types.Type) string {
 		}
 		return e.wrap("Slice::from(vec!["+strings.Join(elems, ", ")+"])", t)
 	case *types.Array:
+		if u.Len() == 0 {
+			// Nothing in it tells Rust its element type.
+			return e.wrap(fmt.Sprintf("([] as [%s; 0])", e.rustType(u.Elem())), t)
+		}
 		return e.wrap("["+strings.Join(e.elements(x, u.Elem(), u.Len()), ", ")+"]", t)
 	case *types.Map:
 		var kvs []string

@@ -309,7 +309,8 @@ func (e *Emitter) typeSpec(s *ast.TypeSpec, d *ast.GenDecl) string {
 	}
 	named := obj.Type().(*types.Named)
 	name := ident(s.Name.Name)
-	tparams := e.typeParams(named.TypeParams())
+	// A generic type is declared without bounds; its impls carry them.
+	tparams := typeArgsOf(named)
 	switch u := named.Underlying().(type) {
 	case *types.Struct:
 		return doc + e.structDecl(name, tparams, u, named) + e.goTypeImpls(named)

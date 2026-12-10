@@ -246,7 +246,7 @@ func (e *Emitter) unary(x *ast.UnaryExpr) string {
 	case token.ARROW:
 		return e.under(e.expr(x.X), e.typeOf(x.X)) + ".recv()"
 	case token.NOT:
-		return "!" + e.expr(x.X)
+		return e.wrap("!"+e.under(e.expr(x.X), t), t)
 	case token.SUB:
 		v := e.under(e.expr(x.X), t)
 		if b, ok := core(t).(*types.Basic); ok && b.Info()&types.IsUnsigned != 0 {

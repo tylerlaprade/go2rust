@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use crate::chan::{Chan, SelectCase};
-use crate::iface::{box_erased, copy_erased, eq_erased, hash_erased, zero_erased, Field, GoHash, Iface, Kind, Method, Type, Val};
+use crate::iface::{box_erased, copy_erased, eq_erased, hash_erased, zero_erased, Field, GoHash, Iface, Kind, Method, Ops, Type, Val};
 use crate::map::Map;
 use crate::mem::{Ptr, UPtr, Zero};
 use crate::num::{GoInt, C128, C64};
@@ -163,13 +163,37 @@ impl<T> GoInteger for T where
 {
 }
 
-/// The parts of a type that reflect reads.
+/// The parts of a type that reflect reads. Element and key types are
+/// found when first asked for: a type may contain itself.
 pub enum Parts {
     None,
+    /// A pointer's element.
     Elem(fn() -> &'static Type),
     Array(fn() -> &'static Type, usize),
-    Map(fn() -> &'static Type, fn() -> &'static Type),
+    /// A slice's element and operations: Parts::slice::<T>().
+    Slice(fn() -> &'static Type, Ops),
+    /// A map's key, element and operations: Parts::map::<K, V>().
+    Map(fn() -> &'static Type, fn() -> &'static Type, Ops),
+    /// A channel's element and operations: Parts::chan::<T>().
+    Chan(fn() -> &'static Type, Ops),
     Struct(fn() -> Vec<Field>),
+}
+
+impl Parts {
+    /// The parts of `[]T`, or of a named type whose underlying type it is.
+    pub fn slice<T: GoType + Zero>() -> Parts {
+        Parts::Slice(T::go_type, Ops::Slice { make: |len, cap| Arc::new(Slice::<T>::make(len, cap)) })
+    }
+
+    /// The parts of `map[K]V`, or of a named type of it.
+    pub fn map<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>() -> Parts {
+        Parts::Map(K::go_type, V::go_type, Ops::Map { len: map_len::<K, V>, entries: map_entries::<K, V>, index: map_index::<K, V> })
+    }
+
+    /// The parts of `chan T`, or of a named type of it.
+    pub fn chan<T: GoType + Zero + Clone + Send + 'static>() -> Parts {
+        Parts::Chan(T::go_type, Ops::Chan { len: |p| unsafe { (*(p as *const Chan<T>)).len() }, cap: |p| unsafe { (*(p as *const Chan<T>)).cap() } })
+    }
 }
 
 impl Method {
@@ -226,7 +250,7 @@ fn build<T: GoType + Zero>(name: String, pkg_path: &'static str, kind: Kind, siz
     let name: &'static str = Box::leak(name.into_boxed_str());
     let named = type_name(name, pkg_path);
     let (methods, mnames) = sorted(methods);
-    let (mut elem, mut key, mut len, mut fields) = (None, None, 0, &[][..]);
+    let (mut elem, mut key, mut len, mut fields, mut ops) = (None, None, 0, &[][..], Ops::None);
     match parts {
         Parts::None => {}
         Parts::Elem(e) => elem = Some(e),
@@ -234,9 +258,14 @@ fn build<T: GoType + Zero>(name: String, pkg_path: &'static str, kind: Kind, siz
             elem = Some(e);
             len = n;
         }
-        Parts::Map(k, e) => {
+        Parts::Slice(e, o) | Parts::Chan(e, o) => {
+            elem = Some(e);
+            ops = o;
+        }
+        Parts::Map(k, e, o) => {
             key = Some(k);
             elem = Some(e);
+            ops = o;
         }
         Parts::Struct(f) => fields = leak(f()),
     }
@@ -263,7 +292,7 @@ fn build<T: GoType + Zero>(name: String, pkg_path: &'static str, kind: Kind, siz
         rsize: std::mem::size_of::<T>(),
         copy: copy_erased::<T>,
         boxv: box_erased::<T>,
-        ops: crate::iface::Ops::None,
+        ops,
     }
 }
 
@@ -314,8 +343,7 @@ impl<T: GoType + Zero> GoType for Slice<T> {
         if let Some(t) = cached(id) {
             return t;
         }
-        let mut t = build::<Self>(format!("[]{}", T::go_type().name), "", Kind::Slice, 24, Vec::new(), Parts::Elem(T::go_type), None, None);
-        t.ops = crate::iface::Ops::Slice { make: |len, cap| Arc::new(Slice::<T>::make(len, cap)) };
+        let t = build::<Self>(format!("[]{}", T::go_type().name), "", Kind::Slice, 24, Vec::new(), Parts::slice::<T>(), None, None);
         cache(id, t)
     }
 }
@@ -326,8 +354,7 @@ impl<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero> GoType for Map<K, 
         if let Some(t) = cached(id) {
             return t;
         }
-        let mut t = build::<Self>(format!("map[{}]{}", K::go_type().name, V::go_type().name), "", Kind::Map, 8, Vec::new(), Parts::Map(K::go_type, V::go_type), None, None);
-        t.ops = crate::iface::Ops::Map { len: map_len::<K, V>, entries: map_entries::<K, V>, index: map_index::<K, V> };
+        let t = build::<Self>(format!("map[{}]{}", K::go_type().name, V::go_type().name), "", Kind::Map, 8, Vec::new(), Parts::map::<K, V>(), None, None);
         cache(id, t)
     }
 }
@@ -382,8 +409,7 @@ impl<T: GoType + Zero + Clone + Send + 'static> GoType for Chan<T> {
         if let Some(t) = cached(id) {
             return t;
         }
-        let mut t = build::<Self>(format!("chan {}", T::go_type().name), "", Kind::Chan, 8, Vec::new(), Parts::Elem(T::go_type), Some(eq_erased::<Self>), Some(hash_erased::<Self>));
-        t.ops = crate::iface::Ops::Chan { len: |p| unsafe { (*(p as *const Chan<T>)).len() }, cap: |p| unsafe { (*(p as *const Chan<T>)).cap() } };
+        let t = build::<Self>(format!("chan {}", T::go_type().name), "", Kind::Chan, 8, Vec::new(), Parts::chan::<T>(), Some(eq_erased::<Self>), Some(hash_erased::<Self>));
         cache(id, t)
     }
 }
@@ -926,9 +952,14 @@ impl std::ops::Add for GoString {
 /// that are not blank.
 #[macro_export]
 macro_rules! go_struct {
-    ($name:ident <$($tp:ident),*> { $($f:ident),* } $(compare { $($c:ident),* })?) => {
+    // The type parameters, written once in each expansion: a macro
+    // cannot repeat them inside the optional compare part.
+    ($name:ident <$($tp:ident),*> { $($f:ident),* } compare { $($c:ident),* }) => {
         $crate::go_struct!(@zero $name [$($tp),*] { $($f),* });
-        $($crate::go_struct!(@compare $name [$($tp),*] { $($c),* });)?
+        $crate::go_struct!(@compare $name [$($tp),*] { $($c),* });
+    };
+    ($name:ident <$($tp:ident),*> { $($f:ident),* }) => {
+        $crate::go_struct!(@zero $name [$($tp),*] { $($f),* });
     };
     ($name:ident { $($f:ident),* } $(compare { $($c:ident),* })?) => {
         $crate::go_struct!(@zero $name [] { $($f),* });

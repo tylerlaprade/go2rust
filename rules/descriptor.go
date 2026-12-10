@@ -183,7 +183,8 @@ func kindOf(t types.Type) string {
 }
 
 // typeParts describes the parts of a type reflect reads: a struct's
-// fields, the element of a pointer, slice, array or map, a map's key.
+// fields, the element of a pointer, slice, array, map or channel, a map's
+// key, and what reflect does to a slice, map or channel.
 func (e *Emitter) typeParts(t types.Type) string {
 	switch u := core(t).(type) {
 	case *types.Struct:
@@ -196,11 +197,13 @@ func (e *Emitter) typeParts(t types.Type) string {
 	case *types.Pointer:
 		return "Parts::Elem(<" + e.rustType(u.Elem()) + " as GoType>::go_type)"
 	case *types.Slice:
-		return "Parts::Elem(<" + e.rustType(u.Elem()) + " as GoType>::go_type)"
+		return "Parts::slice::<" + e.rustType(u.Elem()) + ">()"
 	case *types.Array:
 		return fmt.Sprintf("Parts::Array(<%s as GoType>::go_type, %d)", e.rustType(u.Elem()), u.Len())
 	case *types.Map:
-		return fmt.Sprintf("Parts::Map(<%s as GoType>::go_type, <%s as GoType>::go_type)", e.rustType(u.Key()), e.rustType(u.Elem()))
+		return fmt.Sprintf("Parts::map::<%s, %s>()", e.rustType(u.Key()), e.rustType(u.Elem()))
+	case *types.Chan:
+		return "Parts::chan::<" + e.rustType(u.Elem()) + ">()"
 	}
 	return "Parts::None"
 }
