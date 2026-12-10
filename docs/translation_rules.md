@@ -2,11 +2,22 @@
 
 This is the specification the emitter follows: one rule for each Go construct. Each rule says what the construct becomes in Rust. It may depend on the construct's own types, from `go/types`, and on its own operands. It never depends on what surrounds the construct: whether it sits inside a call, an assignment, a closure or a goroutine. A program is translated by applying these rules to its syntax tree, and the result is right because each piece is right on its own.
 
-Two things make that possible, and they come first: every Go value has one Rust shape, and every access to shared state is a single call that finishes before anything else runs. With those, the rules below compose, and no combination needs a rule of its own.
+Two things make that possible, and they come first: every Go value has one Rust shape, and reading or writing shared state is a single call that holds nothing afterward. With those, the rules below compose, and no combination needs a rule of its own.
 
 If a program fails, the fix is to one of these rules, or to a shape. A fix that checks what surrounds a construct is not allowed (see AGENTS.md, "One local rule per construct").
 
 The output is meant to be read and maintained by people (AGENTS.md, "The output is for people"): it keeps the program's packages, files, types, functions, names, comments and control flow.
+
+## 0. What a rule may see
+
+A rule sees its own node and a fixed list of facts, each computed once, before any Rust is written, by a named analysis:
+
+1. **The type checker's facts about the node**: its type, an implicit conversion to an interface, the field or method a selector picks, a constant's value (`go/types`).
+2. **Each variable's shape** (1.2): plain or shared, decided at its declaration.
+3. **The enclosing function's facts**: its signature and named results, and whether it uses `defer` or `goto`.
+4. **Branch targets**: which loop, `switch` or `select` a `break` or `continue` leaves, and which label a `goto` names.
+
+Nothing else. No rule asks whether it is inside a closure, a call, an assignment, a goroutine or a loop, or what its siblings are. The emitter's tests enforce this: they fail when the emitter gains state, when the facts gain a kind, or when a rule function takes a flag or a parent. Those failures are design failures. They are fixed by changing a shape or a rule in this file, not by updating the tests; a new kind of fact needs Tyler's agreement first.
 
 ## 1. Shapes
 
@@ -25,7 +36,7 @@ Every Go type has one Rust type. `Clone` on any of them is Go's copy.
 | `[N]T` | `[T; N]` | A value: assigning copies it. |
 | `[]T` | `Slice<T>` | A handle: backing array, offset, length, capacity. Copies share the array. |
 | `map[K]V` | `Map<K, V>` | A handle; copies share the map. nil is a handle to no map. |
-| `*T` | `Ptr<T>` | One pointer type for every pointee: a variable, a field, an element. |
+| `*T` | `Ptr<T>` | One pointer type for every pointee: a variable, a field, an element (1.3). |
 | `chan T` | `Chan<T>` | A handle. |
 | `func(A, B) R` | `Func<dyn Fn(A, B) -> R>` | A shared closure; nil is no closure. |
 | `struct{…}` | a Rust `struct` | Plain fields. `PartialEq` and `Hash` when Go can compare it. |
@@ -41,18 +52,23 @@ A function with several results returns a tuple.
 
 Each variable's shape is decided once, at its declaration, from the function it is declared in:
 
-- **Shared**, if its address is taken (`&x`, or a pointer-method call on `x`), or a closure captures it and the closure or the function assigns it after the capture. It is declared as `let x = Cell::new(v);` and every use is a call: `x.get()` reads a copy, `x.set(v)` writes.
+- **Shared**, if its address is taken (`&x`, or a pointer-method call on `x`), or a closure captures it and the closure or the function assigns it after the capture. It is declared as `let x = Ptr::new(v);`, a variable of its own on the heap, and every use is a call: `x.load()` reads a copy, `x.store(v)` writes. `&x` is then `x.clone()`.
 - **Plain** otherwise: `let mut x: T = v;` and every use is `x`, or `x.clone()` where Go copies a value that is not `Copy`.
 
 A use never decides the shape; it only follows it. Package variables are always shared: other packages and goroutines reach them. Parameters and results follow the same rule as locals, with a shared parameter copied into a cell at the top of the function.
 
-`Cell<T>` is `Arc<Mutex<T>>` underneath, in every program, with or without goroutines. After this analysis, a `Cell` in the output marks exactly the state Go shares, which is what a person refactoring the Rust needs to see.
+After this analysis, a `Ptr` in the output marks exactly the state Go shares, which is what a person refactoring the Rust needs to see.
 
-### 1.3 The one invariant
+### 1.3 Memory
 
-A cell, a slice's backing array, a map and a pointee are reached only through calls that take their lock, do one read or one write of an already-computed value, and release the lock before they return: `get`, `set`, `with(|x| …)`, `update(|x| …)`. The closure passed to `with` or `update` contains only field and element projections and moves; it never calls translated code.
+Go memory is memory: a `Ptr<T>` is an address in it, as a Go pointer is, plus a reference count on the object it points into, which keeps that object alive while any pointer to it exists. A variable, a field, a slice's backing array and a pointee are reached by loads and stores through that address, the way Go reaches them:
 
-So no lock is ever held while other code runs. A statement's temporaries cannot keep a lock alive, two locks are never held at once, and a goroutine never waits on a channel or a `sync.Mutex` while holding a cell. Every rule below can rely on this, so none of them needs to look at its neighbors.
+- `p.load()` reads a copy of the value; `p.store(v)` writes an already-computed value; `p.with(|v| …)` and `p.with_mut(|v| …)` read and write part of it in place.
+- `field!(p, f)` is a `Ptr` to field `f` of `*p`; `s.elem_ptr(i)` to element `i` of a slice; `a.elem(i)` to element `i` of an array behind a pointer.
+- Nothing is locked, so nothing is held after a call returns, and no rule has to know what else in a statement touches the same variable. A Go program with a data race stays racy in Rust, as it is in Go.
+- `unsafe.Pointer`, `uintptr` conversions, atomics and system calls work on these addresses as they do in Go, so standard library code that relies on them (`math.Float64bits`, `strings.Builder`, `sync/atomic`) translates from source.
+
+The unsafe code lives in the runtime, behind these calls. The generated program has none, except where the Go program uses package `unsafe`.
 
 ### 1.4 Evaluation order
 
@@ -74,9 +90,9 @@ A place is something Go can assign to or take the address of. Places are built f
 
 Three operations use a place, each with one rule:
 
-- **Read:** `place.with(|v| v.path.clone())`, or just `x.path.clone()` for a plain root.
-- **Write:** evaluate the value first, then `place.update(|v| v.path = value)`, or `x.path = value` for a plain root.
-- **Address** (`&place`): a `Ptr` to the root with the projection: `Ptr::to(&cell)`, `ptr.field(|s| &mut s.f)`, `slice.elem_ptr(i)`.
+- **Read:** `root.with(|v| v.path.clone())`, or just `x.path.clone()` for a plain root.
+- **Write:** evaluate the value first, then `root.with_mut(|v| v.path = value)`, or `x.path = value` for a plain root.
+- **Address** (`&place`): a `Ptr` to the place: the shared variable's own `Ptr`, `field!(p, f)`, `s.elem_ptr(i)`.
 
 A chain that crosses several roots, as `p.next.next.val` does, reads each intermediate pointer as a value and applies the rule to the last one. That is the same rule applied to each step, not a rule for the combination.
 
@@ -84,8 +100,8 @@ A chain that crosses several roots, as `p.next.next.val` does, reads each interm
 
 ### 3.1 Declarations
 
-- `var x T` → `let mut x: T = T::zero();` or `let x = Cell::new(T::zero());` (1.2).
-- `x := e` → `let mut x = e;` or `let x = Cell::new(e);`.
+- `var x T` → `let mut x: T = T::zero();` or `let x = Ptr::new(T::zero());` (1.2).
+- `x := e` → `let mut x = e;` or `let x = Ptr::new(e);`.
 - `const N = 10` → `const N: i64 = 10;` keeping the name; uses refer to `N`. `go/types` gives each constant's value and type. An untyped constant used as another type is written as a literal of that type.
 - `type T …` → a struct, newtype or trait (1.1), with the type's doc comment.
 - `iota`: the constant's value from `go/types`, keeping the declaration's names.
@@ -113,7 +129,7 @@ A chain that crosses several roots, as `p.next.next.val` does, reads each interm
 - `for cond { … }` → `while cond { … }`.
 - `for { … }` → `loop { … }`.
 - `for init; cond; post { body }` → `{ init; while cond { body; post } }`, with `continue` written as a jump to `post`: the body is a labeled block, `'body: { … }`, and `continue` is `break 'body`.
-- Since Go 1.22 each iteration has its own loop variable. A plain loop variable already behaves that way. A shared one is copied into a fresh cell at the top of each iteration and copied back before `post`.
+- Since Go 1.22 each iteration has its own loop variable. A plain loop variable already behaves that way. A shared one is copied into a fresh `Ptr` at the top of each iteration and copied back before `post`.
 
 ### 3.6 `range`
 
@@ -251,7 +267,7 @@ Type parameters: a generic function becomes a Rust generic function. `any` has n
 
 ### 4.9 Function literals
 
-`func(a A) R { body }` → `Func::new(move |a: A| -> R { body })`. Each captured plain variable is copied into the closure where the closure is created; each captured shared variable is a cell handle, cloned. 1.2 makes the two cases the only ones.
+`func(a A) R { body }` → `Func::new(move |a: A| -> R { body })`. Each captured plain variable is copied into the closure where the closure is created; each captured shared variable is its `Ptr`, cloned. 1.2 makes the two cases the only ones.
 
 ### 4.10 Builtins
 
@@ -284,4 +300,3 @@ These are not decided yet. Each is local, so deciding one does not change any ot
 - **Interface representation** (#605): whether `Iface<dyn I>` stores the descriptor next to the box or the trait exposes it.
 - **Pointer receivers' spelling:** `T::m(&p, a)` is always right. An extension trait per type would allow `p.m(a)`, which reads better.
 - **Rust-style names:** converting `fooBar` to `foo_bar` reads better, but needs a check that no two names in one scope collide.
-- **Whether `Cell` keeps an `Option` inside** for nil (#610).
