@@ -185,6 +185,44 @@ macro_rules! complex {
 complex!(C128, f64);
 complex!(C64, f32);
 
+/// Go's complex operators: + - * / and unary -, the division as the
+/// runtime's complex128div.
+macro_rules! complex_ops {
+    ($($c:ident),*) => {$(
+        impl std::ops::Add for $c {
+            type Output = $c;
+            fn add(self, o: $c) -> $c {
+                $c::add(self, o)
+            }
+        }
+        impl std::ops::Sub for $c {
+            type Output = $c;
+            fn sub(self, o: $c) -> $c {
+                $c::sub(self, o)
+            }
+        }
+        impl std::ops::Mul for $c {
+            type Output = $c;
+            fn mul(self, o: $c) -> $c {
+                $c::mul(self, o)
+            }
+        }
+        impl std::ops::Div for $c {
+            type Output = $c;
+            fn div(self, o: $c) -> $c {
+                $c::div(self, o)
+            }
+        }
+        impl std::ops::Neg for $c {
+            type Output = $c;
+            fn neg(self) -> $c {
+                $c::neg(self)
+            }
+        }
+    )*};
+}
+complex_ops!(C128, C64);
+
 impl C128 {
     /// complex128(c) of a complex64.
     pub fn from_other(c: C64) -> C128 {

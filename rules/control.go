@@ -20,7 +20,7 @@ func (e *Emitter) forStmt(s *ast.ForStmt) string {
 	}
 	cond := "true"
 	if s.Cond != nil {
-		cond = e.expr(s.Cond)
+		cond = e.under(e.expr(s.Cond), e.typeOf(s.Cond))
 	}
 	// Each iteration has its own copy of the variables the init
 	// declares (Go 1.22): before the post statement, each shared one is
@@ -95,7 +95,7 @@ func (e *Emitter) rangeStmt(s *ast.RangeStmt) string {
 			kt, vt = types.Typ[types.Int], types.Typ[types.Rune]
 		} else {
 			// range over an integer.
-			head = fmt.Sprintf("for %s in 0..%s", k, x)
+			head = fmt.Sprintf("for %s in 0..(%s)", k, x)
 			kt = xt
 		}
 	case *types.Slice:
@@ -195,7 +195,7 @@ func (e *Emitter) switchStmt(s *ast.SwitchStmt) string {
 		var conds []string
 		for _, x := range cc.List {
 			if s.Tag == nil {
-				conds = append(conds, e.expr(x))
+				conds = append(conds, e.under(e.expr(x), e.typeOf(x)))
 			} else {
 				ct := commonType(tagType, e.typeOf(x))
 				conds = append(conds, fmt.Sprintf("%s == %s", e.convertValue(tag, tagType, ct), e.convert(x, ct)))

@@ -109,7 +109,7 @@ pub trait Type {
     fn Implements(&self, u: Iface) -> bool;
     fn AssignableTo(&self, u: Iface) -> bool;
     fn Comparable(&self) -> bool;
-    fn String(&self) -> GoString;
+    fn String_(&self) -> GoString;
     fn Elem(&self) -> Iface;
 }
 
@@ -140,7 +140,7 @@ impl Type for Iface {
     fn Comparable(&self) -> bool {
         type_of(self).eq.is_some()
     }
-    fn String(&self) -> GoString {
+    fn String_(&self) -> GoString {
         GoString::lit(type_of(self).name)
     }
     fn Elem(&self) -> Iface {
@@ -363,7 +363,7 @@ impl GoType for rtype {
                     "Name() string" => Name: fn(&Val) -> GoString,
                     "PkgPath() string" => PkgPath: fn(&Val) -> GoString,
                     "Size() uintptr" => Size: fn(&Val) -> u64,
-                    "String() string" => String: fn(&Val) -> GoString
+                    "String() string" => String_: fn(&Val) -> GoString
                 );
                 ms.push(Method::new("internal/reflectlite.common() *internal/abi.Type", unexported as fn(&Val)));
                 ms.push(Method::new("internal/reflectlite.uncommon() *internal/reflectlite.uncommonType", unexported as fn(&Val)));

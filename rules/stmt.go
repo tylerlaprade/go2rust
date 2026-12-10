@@ -228,7 +228,8 @@ func (e *Emitter) assign(s *ast.AssignStmt) string {
 		if len(pPre) == 0 {
 			return e.writePlace(pRoot, pPath, v) + ";\n"
 		}
-		return "{ " + strings.Join(pPre, " ") + " let value = " + v + "; " + e.writePlace(pRoot, pPath, "value") + "; }\n"
+		t := e.tmpName("value")
+		return "{ " + strings.Join(pPre, " ") + " let " + t + " = " + v + "; " + e.writePlace(pRoot, pPath, t) + "; }\n"
 	}
 	// a, b = x, y: every place's operands first, then every value, then
 	// every store, in order.
@@ -368,11 +369,13 @@ func (e *Emitter) opAssign(s *ast.AssignStmt) string {
 		mv := e.under(moVal, e.typeOf(m.X))
 		cur := fmt.Sprintf("%s.get(&%s)", mv, kv)
 		nv := e.applyOp(op, cur, rhs, lt, e.typeOf(s.Rhs[0]))
-		return block(append(moPre, kPre...), fmt.Sprintf("{ let value = %s; %s.insert(%s, value) }", nv, mv, kv)) + ";\n"
+		tv := e.tmpName("value")
+		return block(append(moPre, kPre...), fmt.Sprintf("{ let %s = %s; %s.insert(%s, %s) }", tv, nv, mv, kv, tv)) + ";\n"
 	}
 	pPre, pRoot, pPath := e.placeOf(l)
 	nv := e.applyOp(op, e.readPlace(pRoot, pPath, lt), rhs, lt, e.typeOf(s.Rhs[0]))
-	return "{ " + strings.Join(pPre, " ") + " let value = " + nv + "; " + e.writePlace(pRoot, pPath, "value") + "; }\n"
+	tv := e.tmpName("value")
+	return "{ " + strings.Join(pPre, " ") + " let " + tv + " = " + nv + "; " + e.writePlace(pRoot, pPath, tv) + "; }\n"
 }
 
 // applyOp is the arithmetic of op= and ++, as the binary rule writes it.
@@ -414,11 +417,13 @@ func (e *Emitter) incDec(s *ast.IncDecStmt) string {
 		kv := e.convertValue(kVal, e.typeOf(m.Index), mt.Key())
 		mv := e.under(moVal, e.typeOf(m.X))
 		nv := e.applyOp(op, fmt.Sprintf("%s.get(&%s)", mv, kv), one, t, core(t))
-		return block(append(moPre, kPre...), fmt.Sprintf("{ let value = %s; %s.insert(%s, value) }", nv, mv, kv)) + ";\n"
+		tv := e.tmpName("value")
+		return block(append(moPre, kPre...), fmt.Sprintf("{ let %s = %s; %s.insert(%s, %s) }", tv, nv, mv, kv, tv)) + ";\n"
 	}
 	pPre, pRoot, pPath := e.placeOf(s.X)
 	nv := e.applyOp(op, e.readPlace(pRoot, pPath, t), one, t, core(t))
-	return "{ " + strings.Join(pPre, " ") + " let value = " + nv + "; " + e.writePlace(pRoot, pPath, "value") + "; }\n"
+	tv := e.tmpName("value")
+	return "{ " + strings.Join(pPre, " ") + " let " + tv + " = " + nv + "; " + e.writePlace(pRoot, pPath, tv) + "; }\n"
 }
 
 // ---- return (3.11).
@@ -520,10 +525,14 @@ func (e *Emitter) ifStmt(s *ast.IfStmt) string {
 	if s.Init != nil {
 		b.WriteString("{\n" + e.stmt(s.Init))
 	}
-	b.WriteString("if " + e.expr(s.Cond) + " {\n" + e.stmtList(s.Body.List) + "}")
+	b.WriteString("if " + e.under(e.expr(s.Cond), e.typeOf(s.Cond)) + " {\n" + e.stmtList(s.Body.List) + "}")
 	switch el := s.Else.(type) {
 	case *ast.IfStmt:
-		b.WriteString(" else {\n" + e.ifStmt(el) + "}\n")
+		if el.Init == nil {
+			b.WriteString(" else " + e.ifStmt(el))
+		} else {
+			b.WriteString(" else {\n" + e.ifStmt(el) + "}\n")
+		}
 	case *ast.BlockStmt:
 		b.WriteString(" else {\n" + e.stmtList(el.List) + "}\n")
 	default:

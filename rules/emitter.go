@@ -107,6 +107,15 @@ func (e *Emitter) fresh(base string) string {
 	}
 }
 
+// tmpName is base itself as a temporary's name when nothing the
+// function or its package declares is called that, else a fresh one.
+func (e *Emitter) tmpName(base string) string {
+	if (e.fn == nil || !e.fn.Names[base]) && (e.pkg == nil || e.pkg.Scope().Lookup(base) == nil) {
+		return base
+	}
+	return e.fresh(base)
+}
+
 // ---- Names.
 
 // rustKeywords cannot be Go identifiers' Rust spellings as they are.

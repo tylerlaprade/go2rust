@@ -287,6 +287,12 @@ func (a *funcAnalysis) visit(n ast.Node) bool {
 				a.fn.Captures = append(a.fn.Captures, v)
 			}
 		}
+	case *ast.CaseClause:
+		// A type switch's variable is declared again in each clause,
+		// implicitly: it is the function's own.
+		if v, ok := a.f.Types.Implicits[n].(*types.Var); ok {
+			a.own[v] = true
+		}
 	case *ast.DeferStmt:
 		a.fn.HasDefer = true
 	case *ast.BranchStmt:

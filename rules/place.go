@@ -139,7 +139,8 @@ func (e *Emitter) writePlace(root, path, value string) string {
 	}
 	if !isSimple(value) {
 		// The value is computed before the store, outside it.
-		return fmt.Sprintf("{ let value = %s; %s.with_mut(|v_| v_%s = value) }", value, root, path)
+		t := e.tmpName("value")
+		return fmt.Sprintf("{ let %s = %s; %s.with_mut(|v_| v_%s = %s) }", t, value, root, path, t)
 	}
 	return fmt.Sprintf("%s.with_mut(|v_| v_%s = %s)", root, path, value)
 }
