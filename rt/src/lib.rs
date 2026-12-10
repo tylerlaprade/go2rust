@@ -22,7 +22,8 @@ pub mod types;
 
 pub use chan::Chan;
 pub use func::{go_spawn, Func};
-pub use go::prelude;
+pub use go::{describe, describe_comparable, prelude, Parts};
+pub use print::Printable;
 pub use iface::{Field, GoHash, Iface, Kind, Method, Type, Val};
 pub use map::{Map, MapIter, StrIter};
 pub use mem::{Keep, Ptr, UPtr, Zero};

@@ -160,13 +160,14 @@ func (e *Emitter) funcName(x ast.Expr) string {
 // ---- Operators (4.7).
 
 func (e *Emitter) binary(x *ast.BinaryExpr) string {
-	switch x.Op {
-	case token.LAND:
-		return "(" + e.expr(x.X) + " && " + e.expr(x.Y) + ")"
-	case token.LOR:
-		return "(" + e.expr(x.X) + " || " + e.expr(x.Y) + ")"
-	}
+	// A comparison or a logical operation is a bool, or a named boolean
+	// type when the context gives it one (var on Flag = a > b).
+	t := e.typeOf(x)
 	xt, yt := e.typeOf(x.X), e.typeOf(x.Y)
+	switch x.Op {
+	case token.LAND, token.LOR:
+		return e.wrap("("+e.under(e.expr(x.X), xt)+" "+x.Op.String()+" "+e.under(e.expr(x.Y), yt)+")", t)
+	}
 	// Comparison with nil, the only comparison of a slice, map or func.
 	if x.Op == token.EQL || x.Op == token.NEQ {
 		if isNilExpr(e, x.Y) || isNilExpr(e, x.X) {
@@ -176,9 +177,9 @@ func (e *Emitter) binary(x *ast.BinaryExpr) string {
 			}
 			v := e.under(e.expr(other), ot)
 			if x.Op == token.EQL {
-				return v + ".is_nil()"
+				return e.wrap(v+".is_nil()", t)
 			}
-			return "!" + v + ".is_nil()"
+			return e.wrap("!"+v+".is_nil()", t)
 		}
 	}
 	// Mixed interface and concrete operands compare as interfaces.
@@ -187,13 +188,12 @@ func (e *Emitter) binary(x *ast.BinaryExpr) string {
 		if isInterface(yt) {
 			l, r = e.convert(x.X, yt), e.convert(x.Y, yt)
 		}
-		return "(" + l + " " + x.Op.String() + " " + r + ")"
+		return e.wrap("("+l+" "+x.Op.String()+" "+r+")", t)
 	}
 	l, r := e.expr(x.X), e.expr(x.Y)
-	t := e.typeOf(x)
 	switch x.Op {
 	case token.EQL, token.NEQ, token.LSS, token.LEQ, token.GTR, token.GEQ:
-		return "(" + l + " " + x.Op.String() + " " + r + ")"
+		return e.wrap("("+l+" "+x.Op.String()+" "+r+")", t)
 	case token.SHL:
 		return e.wrap(fmt.Sprintf("go_shl(%s, %s)", e.under(l, xt), e.under(r, yt)), t)
 	case token.SHR:

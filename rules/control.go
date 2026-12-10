@@ -111,7 +111,7 @@ func (e *Emitter) rangeStmt(s *ast.RangeStmt) string {
 		kt = types.Typ[types.Int]
 		vbind := ""
 		if val != nil && !isBlank(val) {
-			vbind = bind(val, fmt.Sprintf("%s.elem(%s).load()", x, k), arr.Elem())
+			vbind = bind(val, fmt.Sprintf("%s.elem(%s).load()", e.arrayPtr(x, u.Elem()), k), arr.Elem())
 		}
 		return e.rangeLoop(s, head, bind(key, k, kt)+vbind, body)
 	case *types.Map:
@@ -432,7 +432,7 @@ func (e *Emitter) deferredBuiltin(x *ast.CallExpr, name string, vals []string) s
 	case "print", "println":
 		var ps []string
 		for _, v := range vals {
-			ps = append(ps, "&"+v+" as &dyn Printable")
+			ps = append(ps, "&"+v+" as &dyn gort::Printable")
 		}
 		return fmt.Sprintf("go_print(&[%s], %v)", strings.Join(ps, ", "), name == "println")
 	}

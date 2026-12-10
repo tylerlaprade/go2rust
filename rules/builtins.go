@@ -83,17 +83,17 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 				var names []string
 				for i := 0; i < tup.Len(); i++ {
 					names = append(names, e.fresh("r"))
-					vals = append(vals, "&"+e.under(names[i], tup.At(i).Type())+" as &dyn Printable")
+					vals = append(vals, "&"+e.under(names[i], tup.At(i).Type())+" as &dyn gort::Printable")
 				}
 				pre = append(pre, fmt.Sprintf("let (%s) = %s;", strings.Join(names, ", "), arg(0)))
 			}
 		}
 		if pre == nil {
 			for i := range x.Args {
-				vals = append(vals, "&"+argU(i)+" as &dyn Printable")
+				vals = append(vals, "&"+argU(i)+" as &dyn gort::Printable")
 			}
 		}
-		return block(pre, fmt.Sprintf("go_print(&[%s] as &[&dyn Printable], %v)", strings.Join(vals, ", "), name == "println"))
+		return block(pre, fmt.Sprintf("go_print(&[%s] as &[&dyn gort::Printable], %v)", strings.Join(vals, ", "), name == "println"))
 	case "min", "max":
 		vals := []string{}
 		for i := range x.Args {
@@ -278,6 +278,9 @@ func (e *Emitter) structLit(x *ast.CompositeLit, t types.Type, st *types.Struct)
 		}
 	}
 	name := e.rustType(t)
+	if name == "()" {
+		return "()"
+	}
 	if i := strings.Index(name, "<"); i >= 0 {
 		name = name[:i]
 	}

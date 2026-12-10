@@ -414,7 +414,7 @@ func (e *Emitter) interfaceDecl(name string, it *types.Interface) string {
 			head += " -> " + res
 		}
 		fmt.Fprintf(&b, "    %s;\n", head)
-		fmt.Fprintf(&impls, "    %s {\n        let f: fn(&Val%s) -> %s = unsafe { std::mem::transmute(self.method(%q)) };\n        f(self.val()%s)\n    }\n",
+		fmt.Fprintf(&impls, "    %s {\n        let f: fn(&gort::Val%s) -> %s = unsafe { std::mem::transmute(self.method(%q)) };\n        f(self.val()%s)\n    }\n",
 			head, prefixComma(ts), res, methodKey(m), prefixComma(as))
 	}
 	b.WriteString("}\n")
@@ -514,6 +514,9 @@ func (e *Emitter) constValue(v constant.Value, t types.Type) string {
 	case b.Info()&types.IsComplex != 0:
 		re, _ := constant.Float64Val(constant.Real(v))
 		im, _ := constant.Float64Val(constant.Imag(v))
+		if b.Kind() == types.Complex64 {
+			return fmt.Sprintf("%s::new(%s, %s)", basicType(b), fmtFloat32(float32(re)), fmtFloat32(float32(im)))
+		}
 		return fmt.Sprintf("%s::new(%s, %s)", basicType(b), fmtFloat(re), fmtFloat(im))
 	}
 	return unsupported("constant", v)

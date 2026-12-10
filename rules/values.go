@@ -109,6 +109,12 @@ func fmtFloat(f float64) string {
 }
 
 func fmtFloat32(f float32) string {
+	if math.IsInf(float64(f), 1) {
+		return "f32::INFINITY"
+	}
+	if math.IsInf(float64(f), -1) {
+		return "f32::NEG_INFINITY"
+	}
 	s := strconv.FormatFloat(float64(f), 'g', -1, 32)
 	if !strings.ContainsAny(s, ".eEn") {
 		s += ".0"

@@ -83,7 +83,9 @@ func (e *Emitter) declStmt(s *ast.DeclStmt) string {
 		switch sp := spec.(type) {
 		case *ast.ValueSpec:
 			if g.Tok == token.CONST {
-				b.WriteString(e.constSpec(sp, g))
+				// A local constant is written as its value where it is
+				// used: a Rust const item would be visible in its whole
+				// block, before the Go constant's scope begins.
 				continue
 			}
 			b.WriteString(e.varSpec(sp))

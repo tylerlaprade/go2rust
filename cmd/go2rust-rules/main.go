@@ -57,7 +57,7 @@ func run(srcDir, outDir, rtDir, cacheDir string) error {
 	cfg := &packages.Config{
 		Mode: packages.LoadAllSyntax,
 		Dir:  srcDir,
-		Env:  append(os.Environ(), "CGO_ENABLED=0", "GOFLAGS=-tags=purego"),
+		Env:  append(os.Environ(), "CGO_ENABLED=0", "GOFLAGS=-tags=purego,math_big_pure_go"),
 	}
 	pkgs, err := packages.Load(cfg, ".")
 	if err != nil {

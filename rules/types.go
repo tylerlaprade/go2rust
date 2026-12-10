@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/types"
 	"hash/fnv"
+	"sort"
 	"strings"
 )
 
@@ -45,7 +46,11 @@ func (e *Emitter) rustType(t types.Type) string {
 	case *types.Interface:
 		return "Iface"
 	case *types.Struct:
-		return e.anonStruct(t)
+		if t.NumFields() == 0 {
+			// struct{} carries nothing, as () does.
+			return "()"
+		}
+		return e.anonStructPath(t)
 	case *types.Tuple:
 		return e.tupleType(t)
 	}
@@ -129,11 +134,149 @@ func (e *Emitter) anonStruct(st *types.Struct) string {
 		b.WriteString("_" + st.Field(i).Name())
 	}
 	// Two struct types with the same field names and different field
-	// types get different names.
+	// types get different names; one type spelled through an alias gets
+	// the same one.
 	h := fnv.New32a()
-	h.Write([]byte(types.TypeString(st, func(p *types.Package) string { return p.Path() })))
+	h.Write([]byte(canonical(st)))
 	fmt.Fprintf(&b, "_%06x", h.Sum32()&0xffffff)
 	return b.String()
+}
+
+// anonStructPath names an unnamed struct type where it is used. It is
+// declared once, in the lowest package below this one whose
+// declarations mention it, so that values passed between packages have
+// one Rust type; or in this package.
+func (e *Emitter) anonStructPath(st *types.Struct) string {
+	if home := anonStructHome(e.pkg, st, map[*types.Package]bool{}); home != nil && home != e.pkg {
+		return e.pkgQualifier(home) + "::" + e.anonStruct(st)
+	}
+	return e.anonStruct(st)
+}
+
+// anonStructHome is the lowest package at or below p whose declarations
+// mention st, looking at imports in path order; nil when none does.
+func anonStructHome(p *types.Package, st *types.Struct, seen map[*types.Package]bool) *types.Package {
+	if seen[p] {
+		return nil
+	}
+	seen[p] = true
+	imps := append([]*types.Package(nil), p.Imports()...)
+	sort.Slice(imps, func(i, j int) bool { return imps[i].Path() < imps[j].Path() })
+	for _, imp := range imps {
+		if h := anonStructHome(imp, st, seen); h != nil {
+			return h
+		}
+	}
+	if mentions(p, st) {
+		return p
+	}
+	return nil
+}
+
+// mentions reports whether a package's declarations use st: in a
+// declared type, variable, constant or function signature.
+func mentions(p *types.Package, st *types.Struct) bool {
+	seen := map[types.Type]bool{}
+	var in func(t types.Type) bool
+	in = func(t types.Type) bool {
+		t = types.Unalias(t)
+		if seen[t] {
+			return false
+		}
+		seen[t] = true
+		switch t := t.(type) {
+		case *types.Struct:
+			if types.Identical(t, st) {
+				return true
+			}
+			for i := 0; i < t.NumFields(); i++ {
+				if in(t.Field(i).Type()) {
+					return true
+				}
+			}
+		case *types.Pointer:
+			return in(t.Elem())
+		case *types.Slice:
+			return in(t.Elem())
+		case *types.Array:
+			return in(t.Elem())
+		case *types.Map:
+			return in(t.Key()) || in(t.Elem())
+		case *types.Chan:
+			return in(t.Elem())
+		case *types.Signature:
+			return in(t.Params()) || in(t.Results())
+		case *types.Tuple:
+			for i := 0; i < t.Len(); i++ {
+				if in(t.At(i).Type()) {
+					return true
+				}
+			}
+		case *types.Named:
+			if t.Obj().Pkg() != p {
+				return false
+			}
+			for i := 0; i < t.NumMethods(); i++ {
+				if in(t.Method(i).Type()) {
+					return true
+				}
+			}
+			return in(t.Underlying())
+		}
+		return false
+	}
+	for _, name := range p.Scope().Names() {
+		if in(p.Scope().Lookup(name).Type()) {
+			return true
+		}
+	}
+	return false
+}
+
+// canonical spells a type with every alias resolved and packages by
+// path: one spelling for one type.
+func canonical(t types.Type) string {
+	switch t := types.Unalias(t).(type) {
+	case *types.Named:
+		s := t.Obj().Name()
+		if t.Obj().Pkg() != nil {
+			s = t.Obj().Pkg().Path() + "." + s
+		}
+		if t.TypeArgs().Len() > 0 {
+			var args []string
+			for i := 0; i < t.TypeArgs().Len(); i++ {
+				args = append(args, canonical(t.TypeArgs().At(i)))
+			}
+			s += "[" + strings.Join(args, ",") + "]"
+		}
+		return s
+	case *types.Pointer:
+		return "*" + canonical(t.Elem())
+	case *types.Slice:
+		return "[]" + canonical(t.Elem())
+	case *types.Array:
+		return fmt.Sprintf("[%d]%s", t.Len(), canonical(t.Elem()))
+	case *types.Map:
+		return "map[" + canonical(t.Key()) + "]" + canonical(t.Elem())
+	case *types.Chan:
+		return fmt.Sprintf("chan(%d) %s", t.Dir(), canonical(t.Elem()))
+	case *types.Struct:
+		var fs []string
+		for i := 0; i < t.NumFields(); i++ {
+			f := t.Field(i)
+			fs = append(fs, fmt.Sprintf("%s %v %s %q", f.Name(), f.Embedded(), canonical(f.Type()), t.Tag(i)))
+		}
+		return "struct{" + strings.Join(fs, "; ") + "}"
+	case *types.Signature:
+		return "func" + canonical(t.Params()) + canonical(t.Results()) + fmt.Sprint(t.Variadic())
+	case *types.Tuple:
+		var ts []string
+		for i := 0; i < t.Len(); i++ {
+			ts = append(ts, canonical(t.At(i).Type()))
+		}
+		return "(" + strings.Join(ts, ",") + ")"
+	}
+	return types.TypeString(t, func(p *types.Package) string { return p.Path() })
 }
 
 // anonStructs are the unnamed struct types a package's code uses, each
@@ -150,6 +293,10 @@ func (e *Emitter) anonStructs() []*types.Struct {
 				return
 			}
 			seen[name] = t
+			if t.NumFields() == 0 {
+				// struct{} is ().
+				delete(seen, name)
+			}
 			for i := 0; i < t.NumFields(); i++ {
 				visit(t.Field(i).Type())
 			}
@@ -200,7 +347,10 @@ func (e *Emitter) anonStructs() []*types.Struct {
 	}
 	var out []*types.Struct
 	for _, k := range sortedKeys(seen) {
-		out = append(out, seen[k])
+		// One that a package below declares is that package's.
+		if home := anonStructHome(e.pkg, seen[k], map[*types.Package]bool{}); home == nil || home == e.pkg {
+			out = append(out, seen[k])
+		}
 	}
 	return out
 }

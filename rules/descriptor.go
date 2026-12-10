@@ -43,16 +43,16 @@ func (e *Emitter) goTypeImpls(n *types.Named) string {
 			if args != "" {
 				wname += "::" + args
 			}
-			entries = append(entries, fmt.Sprintf("Method::new(%q, %s as %s)", descriptorKey(sel.Obj().(*types.Func)), wname, sig))
+			entries = append(entries, fmt.Sprintf("gort::Method::new(%q, %s as %s)", descriptorKey(sel.Obj().(*types.Func)), wname, sig))
 		}
 		sort.Strings(entries)
 		tables[k] = strings.Join(entries, ", ")
 	}
-	describeFn := "describe"
+	describeFn := "gort::describe"
 	if types.Comparable(n) {
-		describeFn = "describe_comparable"
+		describeFn = "gort::describe_comparable"
 	}
-	fmt.Fprintf(&b, "impl%s GoType for %s {\n    fn go_type() -> &'static Type {\n        %s::<Self>(%q, %q, %s, %d, || vec![%s], %s)\n    }\n    fn ptr_methods() -> Vec<Method> {\n        vec![%s]\n    }\n}\n",
+	fmt.Fprintf(&b, "impl%s GoType for %s {\n    fn go_type() -> &'static gort::Type {\n        %s::<Self>(%q, %q, %s, %d, || vec![%s], %s)\n    }\n    fn ptr_methods() -> Vec<gort::Method> {\n        vec![%s]\n    }\n}\n",
 		tparams, self, describeFn, goName, pkgPath, kindOf(n), e.goSize(n), tables[0], e.typeParts(n), tables[1])
 	b.WriteString(wrappers.String())
 	return b.String() + "\n"
@@ -81,7 +81,7 @@ func (e *Emitter) methodWrapper(sel *types.Selection, rustSelf, ptr, name, tpara
 		as = append(as, a)
 	}
 	res := e.tupleType(sig.Results())
-	fnType := fmt.Sprintf("fn(&Val%s) -> %s", prefixComma(ts), res)
+	fnType := fmt.Sprintf("fn(&gort::Val%s) -> %s", prefixComma(ts), res)
 	// The receiver, as a Ptr or a value, at the end of the embedded path.
 	recv := fmt.Sprintf("r.downcast_ref::<%s>().unwrap().clone()", rustSelf)
 	var t types.Type = sel.Recv()
@@ -116,7 +116,7 @@ func (e *Emitter) methodWrapper(sel *types.Selection, rustSelf, ptr, name, tpara
 		// Promoted from an embedded interface field.
 		body = e.ifaceCall(owner, m, recv, as)
 	}
-	w := fmt.Sprintf("fn %s%s(r: &Val%s) -> %s {\n    %s\n}\n", wrapperName(name, ptr, m.Name()), tparams, prefixComma(ps), res, body)
+	w := fmt.Sprintf("fn %s%s(r: &gort::Val%s) -> %s {\n    %s\n}\n", wrapperName(name, ptr, m.Name()), tparams, prefixComma(ps), res, body)
 	return w, fnType
 }
 
@@ -126,60 +126,60 @@ func kindOf(t types.Type) string {
 	case *types.Basic:
 		switch u.Kind() {
 		case types.Bool:
-			return "Kind::Bool"
+			return "gort::Kind::Bool"
 		case types.Int:
-			return "Kind::Int"
+			return "gort::Kind::Int"
 		case types.Int8:
-			return "Kind::Int8"
+			return "gort::Kind::Int8"
 		case types.Int16:
-			return "Kind::Int16"
+			return "gort::Kind::Int16"
 		case types.Int32:
-			return "Kind::Int32"
+			return "gort::Kind::Int32"
 		case types.Int64:
-			return "Kind::Int64"
+			return "gort::Kind::Int64"
 		case types.Uint:
-			return "Kind::Uint"
+			return "gort::Kind::Uint"
 		case types.Uint8:
-			return "Kind::Uint8"
+			return "gort::Kind::Uint8"
 		case types.Uint16:
-			return "Kind::Uint16"
+			return "gort::Kind::Uint16"
 		case types.Uint32:
-			return "Kind::Uint32"
+			return "gort::Kind::Uint32"
 		case types.Uint64:
-			return "Kind::Uint64"
+			return "gort::Kind::Uint64"
 		case types.Uintptr:
-			return "Kind::Uintptr"
+			return "gort::Kind::Uintptr"
 		case types.Float32:
-			return "Kind::Float32"
+			return "gort::Kind::Float32"
 		case types.Float64:
-			return "Kind::Float64"
+			return "gort::Kind::Float64"
 		case types.Complex64:
-			return "Kind::Complex64"
+			return "gort::Kind::Complex64"
 		case types.Complex128:
-			return "Kind::Complex128"
+			return "gort::Kind::Complex128"
 		case types.String:
-			return "Kind::String"
+			return "gort::Kind::String"
 		case types.UnsafePointer:
-			return "Kind::UnsafePointer"
+			return "gort::Kind::UnsafePointer"
 		}
 	case *types.Struct:
-		return "Kind::Struct"
+		return "gort::Kind::Struct"
 	case *types.Slice:
-		return "Kind::Slice"
+		return "gort::Kind::Slice"
 	case *types.Array:
-		return "Kind::Array"
+		return "gort::Kind::Array"
 	case *types.Map:
-		return "Kind::Map"
+		return "gort::Kind::Map"
 	case *types.Pointer:
-		return "Kind::Pointer"
+		return "gort::Kind::Pointer"
 	case *types.Chan:
-		return "Kind::Chan"
+		return "gort::Kind::Chan"
 	case *types.Signature:
-		return "Kind::Func"
+		return "gort::Kind::Func"
 	case *types.Interface:
-		return "Kind::Interface"
+		return "gort::Kind::Interface"
 	}
-	return "Kind::Invalid"
+	return "gort::Kind::Invalid"
 }
 
 // typeParts describes the parts of a type reflect reads: a struct's
@@ -191,21 +191,21 @@ func (e *Emitter) typeParts(t types.Type) string {
 		var fs []string
 		for i := 0; i < u.NumFields(); i++ {
 			f := u.Field(i)
-			fs = append(fs, fmt.Sprintf("Field::new::<%s>(%q, std::mem::offset_of!(Self, %s), %v, %v, %q)", e.rustType(f.Type()), f.Name(), fieldIdent(u, i), f.Exported(), f.Embedded(), u.Tag(i)))
+			fs = append(fs, fmt.Sprintf("gort::Field::new::<%s>(%q, std::mem::offset_of!(Self, %s), %v, %v, %q)", e.rustType(f.Type()), f.Name(), fieldIdent(u, i), f.Exported(), f.Embedded(), u.Tag(i)))
 		}
-		return "Parts::Struct(|| vec![" + strings.Join(fs, ", ") + "])"
+		return "gort::Parts::Struct(|| vec![" + strings.Join(fs, ", ") + "])"
 	case *types.Pointer:
-		return "Parts::Elem(<" + e.rustType(u.Elem()) + " as GoType>::go_type)"
+		return "gort::Parts::Elem(<" + e.rustType(u.Elem()) + " as GoType>::go_type)"
 	case *types.Slice:
-		return "Parts::slice::<" + e.rustType(u.Elem()) + ">()"
+		return "gort::Parts::slice::<" + e.rustType(u.Elem()) + ">()"
 	case *types.Array:
-		return fmt.Sprintf("Parts::Array(<%s as GoType>::go_type, %d)", e.rustType(u.Elem()), u.Len())
+		return fmt.Sprintf("gort::Parts::Array(<%s as GoType>::go_type, %d)", e.rustType(u.Elem()), u.Len())
 	case *types.Map:
-		return fmt.Sprintf("Parts::map::<%s, %s>()", e.rustType(u.Key()), e.rustType(u.Elem()))
+		return fmt.Sprintf("gort::Parts::map::<%s, %s>()", e.rustType(u.Key()), e.rustType(u.Elem()))
 	case *types.Chan:
-		return "Parts::chan::<" + e.rustType(u.Elem()) + ">()"
+		return "gort::Parts::chan::<" + e.rustType(u.Elem()) + ">()"
 	}
-	return "Parts::None"
+	return "gort::Parts::None"
 }
 
 // anonStructDecl declares an unnamed struct type: its fields, zero value,
@@ -224,13 +224,13 @@ func (e *Emitter) anonStructDecl(st *types.Struct) string {
 		fmt.Fprintf(&b, "    pub %s: %s,\n", f, e.rustType(st.Field(i).Type()))
 	}
 	b.WriteString("}\n")
-	compare, describeFn := "", "describe"
+	compare, describeFn := "", "gort::describe"
 	if types.Comparable(st) {
 		compare = " compare { " + strings.Join(cmp, ", ") + " }"
-		describeFn = "describe_comparable"
+		describeFn = "gort::describe_comparable"
 	}
 	fmt.Fprintf(&b, "go_struct!(%s { %s }%s);\n", name, strings.Join(fields, ", "), compare)
-	fmt.Fprintf(&b, "impl GoType for %s {\n    fn go_type() -> &'static Type {\n        %s::<Self>(%q, \"\", Kind::Struct, %d, || vec![], %s)\n    }\n}\n",
+	fmt.Fprintf(&b, "impl GoType for %s {\n    fn go_type() -> &'static gort::Type {\n        %s::<Self>(%q, \"\", gort::Kind::Struct, %d, || vec![], %s)\n    }\n}\n",
 		name, describeFn, types.TypeString(st, e.qualifier), e.sizeOrZero(st), e.typeParts(st))
 	return b.String()
 }

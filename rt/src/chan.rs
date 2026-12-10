@@ -39,6 +39,11 @@ unsafe impl<T> Send for Chan<T> {}
 unsafe impl<T> Sync for Chan<T> {}
 
 impl<T> Chan<T> {
+    /// Whether the channel is nil.
+    pub fn is_nil(&self) -> bool {
+        self.c.is_none()
+    }
+
     /// The channel's address, for print and %p; 0 for nil.
     pub fn addr(&self) -> usize {
         self.c.as_ref().map(|a| Arc::as_ptr(a) as usize).unwrap_or(0)

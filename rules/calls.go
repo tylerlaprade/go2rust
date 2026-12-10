@@ -165,7 +165,7 @@ func (e *Emitter) ifaceCall(t types.Type, m *types.Func, recv string, args []str
 	for i := 0; i < sig.Params().Len(); i++ {
 		ts = append(ts, e.rustType(sig.Params().At(i).Type()))
 	}
-	return fmt.Sprintf("{ let r = %s; let f: fn(&Val%s) -> %s = unsafe { std::mem::transmute(r.method(%q)) }; f(r.val()%s) }",
+	return fmt.Sprintf("{ let r = %s; let f: fn(&gort::Val%s) -> %s = unsafe { std::mem::transmute(r.method(%q)) }; f(r.val()%s) }",
 		recv, prefixComma(ts), e.tupleType(sig.Results()), methodKey(m), prefixComma(args))
 }
 

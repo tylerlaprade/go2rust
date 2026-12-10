@@ -443,6 +443,13 @@ impl<F: ?Sized + Send + Sync + 'static> GoType for crate::func::Func<F> {
     }
 }
 
+/// struct{}, which carries nothing, as () does.
+impl GoType for () {
+    fn go_type() -> &'static Type {
+        describe_comparable::<()>("struct {}", "", Kind::Struct, 0, Vec::new, Parts::Struct(Vec::new))
+    }
+}
+
 impl GoType for Iface {
     fn go_type() -> &'static Type {
         let id = TypeId::of::<Self>();
@@ -1009,12 +1016,19 @@ macro_rules! go_struct {
 macro_rules! go_newtype {
     ($name:ident <$($tp:ident),*>, $u:ty $(, $flag:ident)*) => {
         $crate::go_newtype!(@zero $name [$($tp),*] $u);
-        $($crate::go_newtype!(@$flag $name [$($tp),*] $u);)*
+        $crate::go_newtype!(@flags $name [$($tp),*] $u; $($flag),*);
     };
     ($name:ident, $u:ty $(, $flag:ident)*) => {
         $crate::go_newtype!(@zero $name [] $u);
-        $($crate::go_newtype!(@$flag $name [] $u);)*
+        $crate::go_newtype!(@flags $name [] $u; $($flag),*);
     };
+    // One flag at a time: a macro cannot repeat the type parameters
+    // inside the repetition of the flags.
+    (@flags $name:ident $tps:tt $u:ty; $flag:ident $(, $rest:ident)*) => {
+        $crate::go_newtype!(@$flag $name $tps $u);
+        $crate::go_newtype!(@flags $name $tps $u; $($rest),*);
+    };
+    (@flags $name:ident $tps:tt $u:ty;) => {};
     (@zero $name:ident [$($tp:ident),*] $u:ty) => {
         impl<$($tp: $crate::go::GoValue),*> $crate::mem::Zero for $name<$($tp),*> {
             fn zero() -> Self {
@@ -1091,16 +1105,18 @@ macro_rules! go_newtype {
 /// Everything translated code names unqualified.
 pub mod prelude {
     pub use super::{
-        defer_scope, describe, describe_comparable, go_convert, go_div, go_float_to_int, go_index, go_max, go_min, go_print, go_rem, go_shl, go_shr, select, error, go_neg, GoBytes, GoEq, GoInteger, GoNeg, GoNum, GoNumber, GoOrdered, GoType, GoUnder, GoValue, Parts,
+        defer_scope, go_convert, go_div, go_float_to_int, go_index, go_max, go_min, go_print, go_rem, go_shl, go_shr, select, error, go_neg, GoBytes, GoEq, GoInteger, GoNeg, GoNum, GoNumber, GoOrdered, GoType, GoUnder, GoValue,
     };
     pub use crate::chan::Chan;
     pub use crate::func::{go_spawn, Func};
-    pub use crate::iface::{Field, GoHash, Iface, Kind, Method, Type, Val};
+    // Field, Kind, Method, Type and Val, the descriptors' parts, are
+    // not here: Go programs name their own types so (go/ast.Field,
+    // reflect.Kind), and generated code writes gort::Field instead.
+    pub use crate::iface::{GoHash, Iface};
     pub use crate::map::Map;
     pub use crate::mem::{Ptr, UPtr, Zero};
     pub use crate::num::{C128, C64};
     pub use crate::panic::{go_panic, recover};
-    pub use crate::print::Printable;
     pub use crate::slice::{copy, copy_string, Slice};
     pub use crate::string::GoString;
     pub use crate::{go_newtype, go_struct};

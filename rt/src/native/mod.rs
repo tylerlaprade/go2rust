@@ -14,6 +14,7 @@
 #![allow(non_snake_case, non_camel_case_types, non_upper_case_globals)]
 
 pub mod coro;
+pub mod crypto_internal_fips140;
 pub mod internal_abi;
 pub mod internal_bytealg;
 pub mod internal_cpu;
