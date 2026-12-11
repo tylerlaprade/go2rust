@@ -9680,6 +9680,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/fmt_scan_defined_type"
 }
 
+@test "XFAIL: generic_named_types_printed_with_type_arguments" {
+    run_xfail_test "tests/XFAIL/generic_named_types_printed_with_type_arguments"
+}
+
 @test "XFAIL: go_embed_files_and_fs" {
     run_xfail_test "tests/XFAIL/go_embed_files_and_fs"
 }

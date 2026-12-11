@@ -1,0 +1,4 @@
+main.Box[int]|main.Fn[string]|main.List[main.Box[int]]|main.Pair[string,[]int]|*main.Pair[int,interface {}]
+iter.Seq[int]|iter.Seq2[string,bool]
+Fn[int] iter.Seq[int]
+{a 1} {v:x}
