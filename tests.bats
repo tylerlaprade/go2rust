@@ -9868,6 +9868,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/json_decode_into_structs_maps_and_pointers"
 }
 
+@test "XFAIL: large_zero_variables" {
+    run_xfail_test "tests/XFAIL/large_zero_variables"
+}
+
 @test "XFAIL: method_expression_type_operand_init_order" {
     run_xfail_test "tests/XFAIL/method_expression_type_operand_init_order"
 }

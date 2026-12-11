@@ -35,6 +35,9 @@ pub fn alloc<T: 'static>(v: T) -> (*mut T, Keep) {
 /// Every Go type's zero value.
 pub trait Zero {
     fn zero() -> Self;
+    /// Whether the zero value is all zero bytes, so that a new variable
+    /// of it can be made zeroed on the heap (Ptr::new_zero).
+    const ZEROED: bool = false;
 }
 
 /// The marker a generic struct holds for type parameters no field uses.
@@ -45,7 +48,7 @@ impl<T: ?Sized> Zero for std::marker::PhantomData<T> {
 }
 
 macro_rules! zero_default {
-    ($($t:ty),*) => { $(impl Zero for $t { #[inline] fn zero() -> Self { Default::default() } })* };
+    ($($t:ty),*) => { $(impl Zero for $t { #[inline] fn zero() -> Self { Default::default() } const ZEROED: bool = true; })* };
 }
 zero_default!(bool, i8, i16, i32, i64, u8, u16, u32, u64, f32, f64, (), usize, isize);
 
@@ -53,6 +56,7 @@ impl<T: Zero, const N: usize> Zero for [T; N] {
     fn zero() -> Self {
         std::array::from_fn(|_| T::zero())
     }
+    const ZEROED: bool = T::ZEROED;
 }
 
 macro_rules! zero_tuple {
@@ -117,6 +121,23 @@ impl<T: 'static> Ptr<T> {
     pub fn new(v: T) -> Self {
         let (p, keep) = alloc(v);
         Ptr { p, keep: Some(keep) }
+    }
+}
+
+impl<T: Zero + Send + Sync + 'static> Ptr<T> {
+    /// A new variable of T's zero value. A type whose zero is all zero
+    /// bytes (an array of numbers) is made zeroed on the heap, as Go
+    /// makes a large variable, not on the stack first: a [256 << 20]byte
+    /// would overflow it.
+    pub fn new_zero() -> Self {
+        if !T::ZEROED {
+            return Ptr::new(T::zero());
+        }
+        let b: Arc<std::mem::MaybeUninit<GoBox<T>>> = Arc::new_zeroed();
+        // T::ZEROED: all zero bytes are a GoBox<T> of T's zero value.
+        let b: Arc<GoBox<T>> = unsafe { b.assume_init() };
+        let p = b.0.get();
+        Ptr { p, keep: Some(b as Keep) }
     }
 }
 

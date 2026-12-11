@@ -202,7 +202,7 @@ func (e *Emitter) funcBody(fn *facts.Func, body *ast.BlockStmt) string {
 		if i < len(fn.Results) {
 			continue
 		}
-		fmt.Fprintf(&b, "let %s = Ptr::new(%s);\n", r, e.zeroValue(fn.Sig.Results().At(i).Type()))
+		fmt.Fprintf(&b, "let %s = Ptr::<%s>::new_zero();\n", r, e.rustType(fn.Sig.Results().At(i).Type()))
 	}
 	b.WriteString("defer_scope(|defers| {\n")
 	b.WriteString(stmts)
@@ -681,7 +681,7 @@ func (e *Emitter) globalVarSpec(s *ast.ValueSpec, d *ast.GenDecl) string {
 		}
 		v := e.facts.Types.Defs[n].(*types.Var)
 		t := e.rustType(v.Type())
-		fmt.Fprintf(&b, "pub fn %s() -> Ptr<%s> {\n    static V: std::sync::OnceLock<Ptr<%s>> = std::sync::OnceLock::new();\n    V.get_or_init(|| Ptr::new(%s)).clone()\n}\n", ident(n.Name), t, t, e.zeroValue(v.Type()))
+		fmt.Fprintf(&b, "pub fn %s() -> Ptr<%s> {\n    static V: std::sync::OnceLock<Ptr<%s>> = std::sync::OnceLock::new();\n    V.get_or_init(|| Ptr::<%s>::new_zero()).clone()\n}\n", ident(n.Name), t, t, t)
 	}
 	// The variables' initializer, which the package initializer calls in
 	// Go's order. It is written here, in the file that declares the

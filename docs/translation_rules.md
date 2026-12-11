@@ -119,7 +119,7 @@ A newtype's contents are the projection `.0`; a type parameter's core value, as 
 
 ### 3.1 Declarations
 
-- `var x T` → `let mut x: T = T::zero();` or `let x = Ptr::new(T::zero());` (1.2).
+- `var x T` → `let mut x: T = T::zero();` or `let x: Ptr<T> = Ptr::new_zero();` (1.2), which makes a type whose zero is all zero bytes (an array of numbers) zeroed on the heap, as Go makes a large variable, not on the stack first. A package variable and `new(T)` are made so too.
 - `x := e` → `let mut x = e;` or `let x = Ptr::new(e);`.
 - `const N = 10` → `const N: i64 = 10;` keeping the name; uses refer to `N`. `go/types` gives each constant's value and type. An untyped constant used as another type is written as a literal of that type.
 - `type T …` → a struct, newtype or trait (1.1), with the type's doc comment.
@@ -310,7 +310,7 @@ Type parameters: a generic function becomes a Rust generic function. `any` has n
 | `append(s, t...)` | `s.append_slice(&t)` |
 | `copy(dst, src)` | `copy(&dst, &src)`, overlap-safe |
 | `make([]T, n, c)`, `make(map[K]V, n)`, `make(chan T, n)` | `Slice::make(n, c)`, `{ let _ = n; Map::new() }` (the hint is evaluated; the map grows as it needs), `Chan::new(n)` |
-| `new(T)` | `Ptr::new(T::zero())` |
+| `new(T)` | `Ptr::<T>::new_zero()` |
 | `delete(m, k)`, `clear(x)` | `m.delete(&k)`, `x.clear()` |
 | `close(ch)` | `ch.close()` |
 | `min`, `max` | `go_min`, `go_max` (Go's rules for NaN and -0) |

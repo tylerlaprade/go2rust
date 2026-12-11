@@ -80,7 +80,7 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 	case "make":
 		return e.makeBuiltin(x, t)
 	case "new":
-		return "Ptr::new(" + e.zeroValue(e.typeOf(x.Args[0])) + ")"
+		return "Ptr::<" + e.rustType(e.typeOf(x.Args[0])) + ">::new_zero()"
 	case "panic":
 		return "go_panic(" + e.convert(x.Args[0], types.Universe.Lookup("any").Type()) + ")"
 	case "recover":

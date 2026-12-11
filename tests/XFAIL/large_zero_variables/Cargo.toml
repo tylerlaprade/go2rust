@@ -1,0 +1,11 @@
+[package]
+name = "large_zero_variables"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "large_zero_variables"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

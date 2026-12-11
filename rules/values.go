@@ -206,6 +206,11 @@ func (e *Emitter) declareVar(v *types.Var, value string) string {
 		return "let _ = " + value + ";\n"
 	}
 	if e.facts.ShapeOf(v) == facts.Shared {
+		if value == e.zeroValue(v.Type()) {
+			// A new variable of the zero value, made zeroed on the heap
+			// when it can be (Ptr::new_zero), not on the stack first.
+			return fmt.Sprintf("let %s: Ptr<%s> = Ptr::new_zero();\n", name, e.rustType(v.Type()))
+		}
 		return fmt.Sprintf("let %s: Ptr<%s> = Ptr::new(%s);\n", name, e.rustType(v.Type()), value)
 	}
 	return fmt.Sprintf("let mut %s: %s = %s;\n", name, e.rustType(v.Type()), value)
