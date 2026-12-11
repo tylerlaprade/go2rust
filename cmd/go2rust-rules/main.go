@@ -19,6 +19,7 @@ import (
 	"golang.org/x/tools/go/packages"
 
 	"go2rust/facts"
+	"go2rust/order"
 	"go2rust/rules"
 )
 
@@ -132,6 +133,8 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
+	// gc's order of calls and reads, made explicit in the Go first.
+	order.Package(p.TypesInfo, p.Types, p.Syntax)
 	f := facts.Compute(p.TypesInfo, p.Syntax)
 	e := rules.New(f, p.Types)
 	var mods []string

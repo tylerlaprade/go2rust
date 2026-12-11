@@ -17,6 +17,8 @@ A rule sees its own node and a fixed list of facts, each computed once, before a
 3. **The enclosing function's facts**: its signature and named results, and whether it uses `defer` or `goto`.
 4. **Branch targets**: which loop, `switch` or `select` a `break` or `continue` leaves, which label a `goto` names, and the Rust labels they use. A statement list that holds a `goto`'s label is one more target: the loop that runs it (3.10) has a label, which the labeled statement carries.
 
+The rules see the program after one Go-to-Go pass, `order` (1.4), which moves calls that gc evaluates before a statement's other operands into variables. It adds no fact.
+
 Nothing else. No rule asks whether it is inside a closure, a call, an assignment, a goroutine or a loop, or what its siblings are. The emitter's tests enforce this: they fail when the emitter gains state, when the facts gain a kind, or when a rule function takes a flag or a parent. Those failures are design failures. They are fixed by changing a shape or a rule in this file, not by updating the tests; a new kind of fact needs Tyler's agreement first.
 
 ## 1. Shapes
@@ -74,7 +76,20 @@ The unsafe code lives in the runtime, behind these calls. The generated program 
 
 Go evaluates calls, method calls and receives left to right. Rust evaluates a call's arguments, an operator's operands and a struct literal's fields left to right too, so writing operands in Go's order gives Go's order of calls.
 
-The specification leaves open when the other operands (variables, fields, elements, map lookups) are read relative to those calls. gc reads them after every call in the statement: in `m[i()] + f()` it calls `i`, then `f`, then looks `m` up, and in `g(x, h())` it calls `h` before it reads `x`. Rust reads `m` before calling `f`. About 36 fixtures pin gc's order (`*_read_after_*`, `left_operand_reads_after_both_calls`). The rule that matches gc, not yet written: an operator, call or literal whose operands read something before a later operand calls something writes its operands' calls first, into temporaries in order, and its reads after them. It applies only where an operand reads before a later one calls, so `f(x) + 1` stays as it is.
+The specification leaves open when a statement's other operands are read relative to those calls, and gc reads most of them after the calls. gc's order pass (`cmd/compile/internal/walk/order.go`) evaluates a statement's *early* operations into temporaries, inner first, left to right, and the statement then reads its *late* operands. In `fmt.Println(x, f())` it calls `f`, then reads `x`; Rust reads `x` first. About 40 fixtures pin gc's order (`*_read_after_*`, `left_operand_reads_after_both_calls`, `operands_read_in_gc_order`).
+
+- **Early:** calls; receives; `append`, `copy`, `len`, `cap`, `min`, `max`, `real`, `imag`, `complex`, `make`, `new` and `unsafe`'s functions; `&&` and `||`, whole; slicing; a type assertion to a type that is not pointer-shaped; a map literal; `[]byte(s)` and `[]rune(s)`; and an operand that is not addressable converted to an interface whose dynamic type gc takes by address (`bool`, `int8`, `complex64`, a struct of several fields: `dataWordFuncName` in gc's `walk/convert.go`).
+- **Late:** everything else: variables, fields, indexes, map lookups, dereferences, arithmetic, comparisons, conversions.
+
+The package `order` makes this order explicit in the Go before the rules run, so that each rule still writes its operands left to right. A statement needs it when an early operation that can change memory (a call, a receive, `append`, `copy`) comes, in gc's order, after a late operand that Rust's order reads before it, and that operand can see the change or panic first: a package variable, a shared local (1.2), anything reached through a pointer, slice or map, an index that is not a constant, or an integer division. Then its early operations, up to the last that can change memory, become variables declared just before it, in gc's order, each named after the function it calls:
+
+```go
+fmt.Println(s[0], len(s), set())   →   len1 := len(s)
+                                       set1 := set()
+                                       fmt.Println(s[0], len1, set1)
+```
+
+The statement's own call stays in place (`f(x)` as a statement, `x := f()`, `return f()`), and so does what comes after the last call. The pass covers expression statements, assignments (whose places' operands are read after the values), `return`, sends, `go` and `defer` (whose arguments follow the same order), `var` declarations, an `if`'s condition and a `switch`'s tag, which move into a block with the statement's init. A `&&` or `||`'s right operand and a map literal's entries keep their own order inside them, as gc evaluates them one at a time. The rest of a statement's order is Rust's left to right: a `for` loop's condition and post statement, `case` expressions and `select` cases are not rewritten; nor are the operands of a statement whose label a `goto` names and which a `break` may also name, or which declares variables.
 
 ## 2. Places
 

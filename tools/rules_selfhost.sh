@@ -19,7 +19,7 @@ jobs=${RULES_JOBS:-$(nproc)}
 src="$work/src"
 rm -rf -- "${work:?}/src" "${work:?}/A" "${work:?}/B"
 mkdir -p "$src"
-(cd "$repo" && git archive HEAD go.mod go.sum rt rules facts cmd) | tar -x -C "$src" || exit 1
+(cd "$repo" && git archive HEAD go.mod go.sum rt rules facts order cmd) | tar -x -C "$src" || exit 1
 cd "$src" || exit 1
 go build -o "$work/go2rust-rules" ./cmd/go2rust-rules || exit 1
 

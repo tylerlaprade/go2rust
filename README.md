@@ -47,7 +47,10 @@ above for the current state.
 The rule emitter is the translator's redesign: one local rule per Go
 construct ([docs/translation_rules.md](docs/translation_rules.md)), the
 whole standard library translated from source above a hand-written runtime
-(`rt/`), and every Go type a Rust type of its own.
+(`rt/`), and every Go type a Rust type of its own. Where the Go
+specification leaves the order of evaluation open, it follows gc's: a
+Go-to-Go pass (`order/`) moves the calls gc makes before a statement's
+other operands into variables first.
 
 ```bash
 go build -o go2rust-rules ./cmd/go2rust-rules
