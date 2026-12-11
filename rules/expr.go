@@ -528,7 +528,7 @@ func (e *Emitter) methodIDs(t types.Type) string {
 	it := core(t).(*types.Interface)
 	var ids []string
 	for i := 0; i < it.NumMethods(); i++ {
-		ids = append(ids, fmt.Sprintf("%q", methodKey(it.Method(i))))
+		ids = append(ids, fmt.Sprintf("%q", dynamicKey(it.Method(i))))
 	}
 	return "&[" + strings.Join(ids, ", ") + "]"
 }
@@ -647,6 +647,18 @@ func (e *Emitter) sameMemory(v string, from, to types.Type) (string, bool) {
 // spelled by keyType.
 func methodKey(m *types.Func) string {
 	return keyID(m) + keySig(m.Type().(*types.Signature))
+}
+
+// dynamicKey is the key a call or a check through an interface looks a
+// method up by: methodKey, or the name alone (keyID) when the signature
+// mentions a type parameter, which no instance's descriptor spells; the
+// runtime then matches the method of that name, which a method set has
+// one of.
+func dynamicKey(m *types.Func) string {
+	if hasTypeParam(m.Type()) {
+		return keyID(m)
+	}
+	return methodKey(m)
 }
 
 // keyID is a method's name in its key, qualified by its package's path

@@ -3640,6 +3640,10 @@ run_xfail_test() {
     run_test "tests/generic_helpers_and_sets_goroutines"
 }
 
+@test "generic_interface_method_calls" {
+    run_test "tests/generic_interface_method_calls"
+}
+
 @test "generic_list_tree_optional" {
     run_test "tests/generic_list_tree_optional"
 }
@@ -10230,6 +10234,10 @@ run_xfail_test() {
 
 @test "XFAIL: typed_nil_error_panic_recovery_goroutines" {
     run_xfail_test "tests/XFAIL/typed_nil_error_panic_recovery_goroutines"
+}
+
+@test "XFAIL: udp_unix_sockets_and_crypto" {
+    run_xfail_test "tests/XFAIL/udp_unix_sockets_and_crypto"
 }
 
 @test "XFAIL: unique_handles" {

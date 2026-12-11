@@ -596,10 +596,10 @@ func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.N
 	for i := range ms {
 		ms[i] = it.Method(i)
 	}
-	sort.Slice(ms, func(i, j int) bool { return strconv.Quote(descriptorKey(ms[i])) < strconv.Quote(descriptorKey(ms[j])) })
+	sort.Slice(ms, func(i, j int) bool { return strconv.Quote(dynamicKey(ms[i])) < strconv.Quote(dynamicKey(ms[j])) })
 	var keys, ftypes []string
 	for _, m := range ms {
-		keys = append(keys, fmt.Sprintf("%q", descriptorKey(m)))
+		keys = append(keys, fmt.Sprintf("%q", dynamicKey(m)))
 		ftypes = append(ftypes, "<Func<"+e.fnTraitType(m.Type().(*types.Signature))+"> as GoType>::go_type")
 	}
 	fmt.Fprintf(&b, "impl%s GoType for %s%s {\n    fn go_type() -> &'static gort::Type {\n        gort::describe_interface::<Self>(%s, %q, &[%s], || vec![%s])\n    }\n}\n",
@@ -624,7 +624,7 @@ func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.N
 			head += " -> " + res
 		}
 		fmt.Fprintf(&b, "    %s {\n        let f = this.method::<fn(&gort::Val%s) -> %s>(%q);\n        f(this.val()%s)\n    }\n",
-			head, prefixComma(ts), res, methodKey(m), prefixComma(as))
+			head, prefixComma(ts), res, dynamicKey(m), prefixComma(as))
 	}
 	b.WriteString("}\n\n")
 	return b.String()

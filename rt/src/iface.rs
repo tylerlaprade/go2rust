@@ -186,19 +186,30 @@ impl Type {
     /// generic type whose signature mentions the type's parameters is
     /// listed by its name alone, which then stands for any signature.
     pub fn method(&'static self, key: &str) -> Option<&'static (dyn std::any::Any + Send + Sync)> {
-        let find = |k: &str| self.methods.binary_search_by(|m| m.name.cmp(k)).ok().map(|i| self.methods[i].f);
-        find(key).or_else(|| find(method_name(key)))
+        self.method_entry(key).map(|m| m.f)
     }
 
-    /// The method entry with this key, matched as `method` matches it.
+    /// The method entry with this key, matched as `method` matches it. A
+    /// key of the method's name alone, which a call through an interface
+    /// whose method mentions a type parameter makes, matches the method
+    /// of that name: a method set has one.
     pub fn method_entry(&'static self, key: &str) -> Option<&'static Method> {
         let find = |k: &str| self.methods.binary_search_by(|m| m.name.cmp(k)).ok().map(|i| &self.methods[i]);
-        find(key).or_else(|| find(method_name(key)))
+        find(key).or_else(|| find(method_name(key))).or_else(|| {
+            let name = method_name(key);
+            if name.len() == key.len() {
+                self.methods.iter().find(|m| method_name(m.name) == name)
+            } else {
+                None
+            }
+        })
     }
 
-    /// Whether the method set has the method with this key.
+    /// Whether the method set has the method with this key, or, for a key
+    /// of a name alone, a method of that name.
     pub fn has_method(&self, key: &str) -> bool {
-        self.mnames.binary_search(&key).is_ok() || self.mnames.binary_search(&method_name(key)).is_ok()
+        let name = method_name(key);
+        self.mnames.binary_search(&key).is_ok() || self.mnames.binary_search(&name).is_ok() || (name.len() == key.len() && self.mnames.iter().any(|m| method_name(m) == name))
     }
 
     /// Whether the method set has every one of these methods.
