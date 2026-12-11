@@ -30,6 +30,7 @@ pub mod internal_runtime_syscall;
 pub mod internal_sync;
 pub mod internal_syscall_unix;
 pub mod iter;
+pub mod hash_crc32;
 pub mod maps;
 pub mod net_url;
 pub mod math;

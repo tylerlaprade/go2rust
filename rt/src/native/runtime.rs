@@ -186,3 +186,53 @@ pub fn UnlockOSThread() {}
 pub fn entersyscall() {}
 
 pub fn exitsyscall() {}
+
+// ---- MemStats.
+
+macro_rules! mem_stats {
+    ($($f:ident: $t:ty),* $(,)?) => {
+        /// runtime.MemStats, laid out as Go's (its last field, BySize, is
+        /// not here). There is no Go heap or collector to describe:
+        /// ReadMemStats panics.
+        #[derive(Clone, PartialEq)]
+        #[repr(C)]
+        pub struct MemStats {
+            $(pub $f: $t,)*
+        }
+        impl Zero for MemStats {
+            fn zero() -> Self {
+                MemStats { $($f: Zero::zero(),)* }
+            }
+        }
+        impl GoHash for MemStats {
+            fn go_hash(&self, h: &mut dyn std::hash::Hasher) {
+                $(GoHash::go_hash(&self.$f, h);)*
+            }
+        }
+        impl crate::go::GoType for MemStats {
+            fn go_type() -> &'static crate::iface::Type {
+                crate::go::describe_comparable::<Self>(
+                    "runtime.MemStats",
+                    "runtime",
+                    crate::iface::Kind::Struct,
+                    std::mem::size_of::<Self>(),
+                    || vec![],
+                    crate::go::Parts::Struct(|| vec![$(crate::iface::Field::new::<$t>(stringify!($f), std::mem::offset_of!(MemStats, $f), true, false, "")),*]),
+                )
+            }
+        }
+    };
+}
+
+mem_stats!(
+    Alloc: u64, TotalAlloc: u64, Sys: u64, Lookups: u64, Mallocs: u64, Frees: u64,
+    HeapAlloc: u64, HeapSys: u64, HeapIdle: u64, HeapInuse: u64, HeapReleased: u64, HeapObjects: u64,
+    StackInuse: u64, StackSys: u64, MSpanInuse: u64, MSpanSys: u64, MCacheInuse: u64, MCacheSys: u64,
+    BuckHashSys: u64, GCSys: u64, OtherSys: u64, NextGC: u64, LastGC: u64, PauseTotalNs: u64,
+    PauseNs: [u64; 256], PauseEnd: [u64; 256], NumGC: u32, NumForcedGC: u32, GCCPUFraction: f64,
+    EnableGC: bool, DebugGC: bool,
+);
+
+pub fn ReadMemStats(_m: Ptr<MemStats>) {
+    crate::panic::go_panic(Iface::new(GoString::lit("go2rust: runtime.ReadMemStats is not supported: there is no Go heap to measure")))
+}
