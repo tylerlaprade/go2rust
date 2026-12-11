@@ -167,14 +167,14 @@ pub struct RWMutex {
     pub writers_waiting: i64,
     /// Readers waiting for it, which syscall's fork lock asks about.
     pub readers_waiting: i64,
-    /// Waiting readers an Unlock let in, counted in readers, that have
-    /// not woken yet.
-    pub readers_let_in: i64,
+    /// Writers' Unlocks so far: a reader that waits is let in by the
+    /// first Unlock after it started waiting, which counts it in readers.
+    pub unlocks: i64,
 }
 
 impl Zero for RWMutex {
     fn zero() -> Self {
-        RWMutex { readers: 0, writers_waiting: 0, readers_waiting: 0, readers_let_in: 0 }
+        RWMutex { readers: 0, writers_waiting: 0, readers_waiting: 0, unlocks: 0 }
     }
 }
 
@@ -223,8 +223,8 @@ impl RWMutex {
         }
         rw(&m, |s| {
             s.readers = s.readers_waiting;
-            s.readers_let_in += s.readers_waiting;
             s.readers_waiting = 0;
+            s.unlocks += 1;
         });
         crate::sched::notify();
     }
@@ -232,12 +232,15 @@ impl RWMutex {
     pub fn RLock(m: Ptr<RWMutex>) {
         let mut g = crate::sched::lock();
         if rw(&m, |s| s.readers < 0 || s.writers_waiting > 0) {
-            // Behind a writer: in when a writer's Unlock lets it in.
-            rw(&m, |s| s.readers_waiting += 1);
-            while rw(&m, |s| s.readers_let_in == 0) {
+            // Behind a writer: in when the next writer's Unlock lets in
+            // the readers waiting then, this one among them.
+            let since = rw(&m, |s| {
+                s.readers_waiting += 1;
+                s.unlocks
+            });
+            while rw(&m, |s| s.unlocks == since) {
                 g = crate::sched::wait(g);
             }
-            rw(&m, |s| s.readers_let_in -= 1);
             return;
         }
         rw(&m, |s| s.readers += 1);

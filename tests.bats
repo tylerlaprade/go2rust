@@ -10128,6 +10128,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/runtime_error_messages_from_recover"
 }
 
+@test "XFAIL: rwmutex_many_readers_and_writers_goroutines" {
+    run_xfail_test "tests/XFAIL/rwmutex_many_readers_and_writers_goroutines"
+}
+
 @test "XFAIL: source_stdlib_exec_look_path" {
     run_xfail_test "tests/XFAIL/source_stdlib_exec_look_path"
 }
