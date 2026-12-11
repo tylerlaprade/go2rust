@@ -41,9 +41,12 @@ const (
 
 // Func is what a rule may know about the function a node is in.
 type Func struct {
-	// Node is the *ast.FuncDecl or *ast.FuncLit.
+	// Node is the *ast.FuncDecl or *ast.FuncLit, or the *ast.RangeStmt
+	// of a range over a function, whose body is a function of its own.
 	Node ast.Node
-	Sig  *types.Signature
+	// Sig is the function's signature; for the body of a range over a
+	// function, that of the function its returns return from.
+	Sig *types.Signature
 	// Results are the named result variables, or nil.
 	Results  []*types.Var
 	HasDefer bool
@@ -140,7 +143,10 @@ func (f *Facts) ShapeOf(v *types.Var) Shape {
 }
 
 // function analyzes one function and, through it, the literals inside.
-func (f *Facts) function(node ast.Node, typ *ast.FuncType, body *ast.BlockStmt, outer []*Func) {
+// function analyzes a function: a declaration, a literal, or the body of
+// a range over a function, whose returns return from returnsFrom: its
+// Sig and Results are that function's.
+func (f *Facts) function(node ast.Node, typ *ast.FuncType, body *ast.BlockStmt, returnsFrom *Func) {
 	fn := &Func{Node: node, Names: map[string]bool{}}
 	switch n := node.(type) {
 	case *ast.FuncDecl:
@@ -149,6 +155,9 @@ func (f *Facts) function(node ast.Node, typ *ast.FuncType, body *ast.BlockStmt, 
 		}
 	case *ast.FuncLit:
 		fn.Sig, _ = f.Types.TypeOf(n).(*types.Signature)
+	}
+	if returnsFrom != nil {
+		fn.Sig = returnsFrom.Sig
 	}
 	if fn.Sig != nil && fn.Sig.Results().Len() > 0 && fn.Sig.Results().At(0).Name() != "" {
 		for i := 0; i < fn.Sig.Results().Len(); i++ {
@@ -236,8 +245,31 @@ func (a *funcAnalysis) visit(n ast.Node) bool {
 					}
 				}
 			}
-			a.f.function(n, nil, n.Body, nil)
+			a.f.function(n, nil, n.Body, a.fn)
 			lit, litBody = a.f.Funcs[n], n.Body
+			if lit.HasDefer {
+				// A defer in the body defers to this function's return.
+				a.fn.HasDefer = true
+			}
+			if n.Tok != token.DEFINE {
+				// for k, v = range f: the body assigns k and v, and uses
+				// the variables they name (a in a[i]), this function's.
+				for _, x := range []ast.Expr{n.Key, n.Value} {
+					if x == nil {
+						continue
+					}
+					ast.Inspect(x, func(m ast.Node) bool {
+						id, ok := m.(*ast.Ident)
+						if !ok {
+							return true
+						}
+						if v, ok := a.f.Types.Uses[id].(*types.Var); ok && !v.IsField() && v.Parent() != nil && v.Parent() != v.Pkg().Scope() && !containsVar(lit.Captures, v) {
+							lit.Captures = append(lit.Captures, v)
+						}
+						return true
+					})
+				}
+			}
 		}
 	}
 	if lit != nil {
@@ -292,6 +324,16 @@ func (a *funcAnalysis) visit(n ast.Node) bool {
 		// implicitly: it is the function's own.
 		if v, ok := a.f.Types.Implicits[n].(*types.Var); ok {
 			a.own[v] = true
+		}
+	case *ast.ReturnStmt:
+		if _, ok := a.fn.Node.(*ast.RangeStmt); ok && len(n.Results) == 0 {
+			// A bare return in a range over a function reads the named
+			// results of the function it returns from.
+			for _, v := range a.fn.Results {
+				if !a.own[v] && !containsVar(a.fn.Captures, v) {
+					a.fn.Captures = append(a.fn.Captures, v)
+				}
+			}
 		}
 	case *ast.DeferStmt:
 		a.fn.HasDefer = true

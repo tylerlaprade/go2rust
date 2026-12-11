@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"sort"
 	"strings"
 
 	"go2rust/facts"
@@ -133,16 +134,31 @@ func (e *Emitter) rangeLoop(s *ast.RangeStmt, head, binds, body string) string {
 }
 
 // rangeFunc ranges over an iterator function: the body becomes the yield
-// function, which returns false to stop.
+// function, which returns false to stop (3.6). What the body does to the
+// code around the loop, a return or a break or continue of an outer
+// loop, it leaves in range_exit, which the loop acts on after the
+// iterator returns: "break", "return" (the values in range_result),
+// or the branch as Rust writes it. A loop in another one's body shares
+// its state, and hands on what it does not act on.
 func (e *Emitter) rangeFunc(s *ast.RangeStmt, x string, sig *types.Signature) string {
+	outer := e.fn
+	_, nested := outer.Node.(*ast.RangeStmt)
+	if !nested && (outer.Names[rangeExit] || outer.Names[rangeResult]) {
+		return unsupported("a range over a function in a function that names "+rangeExit+" or "+rangeResult, s) + ";\n"
+	}
+	results := outer.Sig.Results()
 	// The body is a function of its own (facts.Funcs), which captures
 	// the variables it uses as a closure does.
 	fn := e.facts.Funcs[s]
-	saved := e.fn
 	e.fn = fn
-	defer func() { e.fn = saved }()
 	body := e.stmtList(s.Body.List)
-	var caps []string
+	caps := []string{fmt.Sprintf("let %s = %s.clone();", rangeExit, rangeExit)}
+	if results.Len() > 0 {
+		caps = append(caps, fmt.Sprintf("let %s = %s.clone();", rangeResult, rangeResult))
+	}
+	if fn.HasDefer {
+		caps = append(caps, fmt.Sprintf("let %s = body_defers.clone();", rangeDefers))
+	}
 	for _, v := range fn.Captures {
 		if e.isGlobal(v) || e.facts.ShapeOf(v) != facts.Shared {
 			continue
@@ -172,7 +188,125 @@ func (e *Emitter) rangeFunc(s *ast.RangeStmt, x string, sig *types.Signature) st
 			binds += e.store(target, p)
 		}
 	}
-	return fmt.Sprintf("{ %s\n%s.get()(Func::from(move |%s| -> bool {\n%s%s\ntrue\n})); }\n", strings.Join(caps, " "), x, strings.Join(ps, ", "), binds, body)
+	e.fn = outer
+	var b strings.Builder
+	b.WriteString("{\n")
+	if !nested {
+		fmt.Fprintf(&b, "let %s = Ptr::new(\"\");\n", rangeExit)
+		if results.Len() > 0 {
+			fmt.Fprintf(&b, "let %s = Ptr::new(<%s as Zero>::zero());\n", rangeResult, e.tupleType(results))
+		}
+	}
+	if fn.HasDefer {
+		// The calls the body defers are the function's: they move to its
+		// list when the range ends (3.12).
+		b.WriteString("let body_defers = gort::RangeDefers::new();\n")
+		if nested {
+			fmt.Fprintf(&b, "let _flush = body_defers.flush_on_drop_to(&%s);\n", rangeDefers)
+		} else {
+			b.WriteString("let _flush = body_defers.flush_on_drop(&mut *defers);\n")
+		}
+	}
+	fmt.Fprintf(&b, "{ %s\n%s.get()(Func::from(move |%s| -> bool {\nif %s.load() != \"\" { gort::range_continued() }\n%s%s\ntrue\n})); }\n",
+		strings.Join(caps, " "), x, strings.Join(ps, ", "), rangeExit, binds, body)
+	b.WriteString(e.rangeExitMatch(s, results))
+	b.WriteString("}\n")
+	return b.String()
+}
+
+// The state a range over a function shares with its body.
+const (
+	rangeExit   = "range_exit"
+	rangeResult = "range_result"
+	rangeDefers = "range_defers"
+)
+
+// rangeExitMatch acts, after a range over a function, on what its body
+// left in range_exit: the branches out of the body to a loop of the
+// function around it, by facts.Branches, and in a function's own body a
+// return; anything else is for the range around this one.
+func (e *Emitter) rangeExitMatch(s *ast.RangeStmt, results *types.Tuple) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "match %s.load() {\n\"\" => {}\n\"break\" => %s.store(\"\"),\n", rangeExit, rangeExit)
+	var arms []string
+	seen := map[string]bool{}
+	for bs, br := range e.facts.Branches {
+		if bs.Tok == token.GOTO || bs.Tok == token.FALLTHROUGH || !within(bs, s.Body) || br.Target == s || within(br.Target, s.Body) {
+			continue
+		}
+		jump := br.Keyword
+		if br.Label != "" {
+			jump += " " + br.Label
+		}
+		var arm string
+		switch {
+		case within(br.Target, e.fnBody()):
+			arm = fmt.Sprintf("%q => { %s.store(\"\"); %s; }\n", jump, rangeExit, jump)
+		case br.Target == e.fn.Node && bs.Tok == token.CONTINUE:
+			// A continue of the range over a function whose body this
+			// is: its yield function returns true.
+			arm = fmt.Sprintf("%q => { %s.store(\"\"); return true; }\n", jump, rangeExit)
+		case br.Target == e.fn.Node:
+			arm = fmt.Sprintf("%q => { %s.store(\"break\"); return false; }\n", jump, rangeExit)
+		default:
+			continue
+		}
+		if !seen[jump] {
+			seen[jump] = true
+			arms = append(arms, arm)
+		}
+	}
+	sort.Strings(arms)
+	b.WriteString(strings.Join(arms, ""))
+	if _, nested := e.fn.Node.(*ast.RangeStmt); nested {
+		b.WriteString("_ => return false,\n}\n")
+		return b.String()
+	}
+	b.WriteString("\"return\" => ")
+	switch {
+	case results.Len() == 0:
+		b.WriteString("return,\n")
+	case !e.fn.HasDefer:
+		fmt.Fprintf(&b, "return %s.load(),\n", rangeResult)
+	default:
+		// Results are variables, which the deferred calls may change.
+		vars := e.resultVars(e.fn)
+		tmps := make([]string, results.Len())
+		for i := range tmps {
+			tmps[i] = e.fresh("r")
+		}
+		pat := tmps[0]
+		if len(tmps) > 1 {
+			pat = "(" + strings.Join(tmps, ", ") + ")"
+		}
+		fmt.Fprintf(&b, "{\nlet %s = %s.load();\n", pat, rangeResult)
+		for i := range tmps {
+			b.WriteString(e.storeResult(i, vars[i], tmps[i]))
+		}
+		b.WriteString("return;\n}\n")
+	}
+	b.WriteString("x => unreachable!(\"go2rust: range over a function left {x}\"),\n}\n")
+	return b.String()
+}
+
+// fnBody is the body of the function being written, or of the range
+// over a function whose body it is.
+func (e *Emitter) fnBody() ast.Node {
+	switch n := e.fn.Node.(type) {
+	case *ast.FuncDecl:
+		return n.Body
+	case *ast.FuncLit:
+		return n.Body
+	case *ast.RangeStmt:
+		return n.Body
+	}
+	return e.fn.Node
+}
+
+// within reports whether node n lies inside the source span of node in,
+// as positions say: a branch target inside a body.
+func within(n, in ast.Node) bool {
+	return n != nil && in != nil && in.Pos() <= n.Pos() && n.End() <= in.End()
 }
 
 // ---- switch (3.7).
@@ -370,7 +504,13 @@ func (e *Emitter) caseBinding(cc *ast.CaseClause, bound *ast.Ident, val string, 
 // the call to run when the function returns or panics.
 func (e *Emitter) deferStmt(s *ast.DeferStmt) string {
 	pre, call := e.deferredCall(s.Call)
-	return "{\n" + strings.Join(pre, "\n") + "\ndefers.push(Box::new(move || { " + call + "; }));\n}\n"
+	list := "defers"
+	if _, ok := e.fn.Node.(*ast.RangeStmt); ok {
+		// In the body of a range over a function: the function's
+		// deferred calls, which wait in the range's list (rangeFunc).
+		list = rangeDefers
+	}
+	return "{\n" + strings.Join(pre, "\n") + "\n" + list + ".push(Box::new(move || { " + call + "; }));\n}\n"
 }
 
 func (e *Emitter) goStmt(s *ast.GoStmt) string {
@@ -383,9 +523,21 @@ func (e *Emitter) goStmt(s *ast.GoStmt) string {
 func (e *Emitter) deferredCall(x *ast.CallExpr) ([]string, string) {
 	var pre []string
 	var args []*ast.Ident
-	// Each argument into a temporary now.
+	// Each argument into a temporary now; f(g()) takes each of g's
+	// results.
 	newArgs := make([]ast.Expr, len(x.Args))
 	for i, a := range x.Args {
+		if tup, ok := e.typeOf(a).(*types.Tuple); ok && tup.Len() > 1 {
+			var ts []string
+			for j := 0; j < tup.Len(); j++ {
+				t := e.fresh("arg")
+				ts = append(ts, t)
+				args = append(args, ast.NewIdent(t))
+			}
+			pre = append(pre, fmt.Sprintf("let (%s) = %s;", strings.Join(ts, ", "), e.expr(a)))
+			newArgs[i] = a
+			continue
+		}
 		t := e.fresh("arg")
 		pre = append(pre, fmt.Sprintf("let %s = %s;", t, e.expr(a)))
 		id := ast.NewIdent(t)
@@ -435,6 +587,17 @@ func (e *Emitter) convertedArgs(x *ast.CallExpr, sig *types.Signature, vals []st
 	if sig == nil {
 		return vals
 	}
+	// The arguments' types: f(g())'s are g's results.
+	var srcs []types.Type
+	for _, a := range x.Args {
+		if tup, ok := e.typeOf(a).(*types.Tuple); ok {
+			for j := 0; j < tup.Len(); j++ {
+				srcs = append(srcs, tup.At(j).Type())
+			}
+			continue
+		}
+		srcs = append(srcs, e.typeOf(a))
+	}
 	out := make([]string, len(vals))
 	for i, v := range vals {
 		var pt types.Type
@@ -446,7 +609,7 @@ func (e *Emitter) convertedArgs(x *ast.CallExpr, sig *types.Signature, vals []st
 		} else {
 			pt = sig.Params().At(i).Type()
 		}
-		out[i] = e.convertValue(v, e.typeOf(x.Args[i]), pt)
+		out[i] = e.convertValue(v, srcs[i], pt)
 	}
 	return e.packVariadic(sig, out, x)
 }

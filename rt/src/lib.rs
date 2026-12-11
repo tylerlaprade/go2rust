@@ -28,7 +28,7 @@ pub use iface::{Field, GoHash, Iface, Kind, Method, Type, Val};
 pub use map::{Map, MapIter, StrIter};
 pub use mem::{Keep, Ptr, UPtr, Zero};
 pub use num::{GoInt, C128, C64};
-pub use panic::{Defers, GoPanic};
+pub use panic::{Defers, GoPanic, RangeDefers};
 pub use slice::Slice;
 pub use string::GoString;
 
@@ -46,6 +46,12 @@ pub fn run_main(f: fn()) -> ! {
     let _ = h.join();
     print::flush_stdout();
     std::process::exit(0)
+}
+
+/// An iterator called its yield function again after the body of the
+/// range over it returned false: Go's runtime error.
+pub fn range_continued() -> ! {
+    panic::runtime_error("range function continued iteration after function for loop body returned false")
 }
 
 /// `os.Exit` and the like.

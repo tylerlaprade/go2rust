@@ -234,10 +234,67 @@ thread_local! {
 /// The deferred calls of one function, run last first.
 pub type Defers = Vec<Box<dyn FnOnce()>>;
 
+/// The calls deferred in the body of a range over a function: the body
+/// is a closure, and its deferred calls are the function's, so they wait
+/// here until the range ends and move to the function's list.
+#[derive(Clone, Default)]
+pub struct RangeDefers(std::sync::Arc<std::sync::Mutex<Vec<Box<dyn FnOnce() + Send>>>>);
+
+impl RangeDefers {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn push(&self, f: Box<dyn FnOnce() + Send>) {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).push(f)
+    }
+
+    fn take(&self) -> Vec<Box<dyn FnOnce() + Send>> {
+        std::mem::take(&mut *self.0.lock().unwrap_or_else(|e| e.into_inner()))
+    }
+
+    /// Moves the deferred calls to the function's list when the guard
+    /// drops: when the range ends, also by a panic.
+    pub fn flush_on_drop<'a>(&self, d: &'a mut Defers) -> FlushDefers<'a> {
+        FlushDefers { from: self.clone(), to: DeferTarget::Function(d) }
+    }
+
+    /// As flush_on_drop, to the list of the range around this one.
+    pub fn flush_on_drop_to(&self, r: &RangeDefers) -> FlushDefers<'static> {
+        FlushDefers { from: self.clone(), to: DeferTarget::Range(r.clone()) }
+    }
+}
+
+enum DeferTarget<'a> {
+    Function(&'a mut Defers),
+    Range(RangeDefers),
+}
+
+pub struct FlushDefers<'a> {
+    from: RangeDefers,
+    to: DeferTarget<'a>,
+}
+
+impl Drop for FlushDefers<'_> {
+    fn drop(&mut self) {
+        let fs = self.from.take();
+        match &mut self.to {
+            DeferTarget::Function(d) => d.extend(fs.into_iter().map(|f| f as Box<dyn FnOnce()>)),
+            DeferTarget::Range(r) => r.0.lock().unwrap_or_else(|e| e.into_inner()).extend(fs),
+        }
+    }
+}
+
 /// Runs a function's deferred calls as it returns normally.
 pub fn run_defers(d: &mut Defers) {
     while let Some(f) = d.pop() {
-        f();
+        if let Err(p) = catch_unwind(AssertUnwindSafe(f)) {
+            // A deferred call panicked as the function returned: the panic
+            // unwinds through the rest of its deferred calls, which may
+            // recover it.
+            run_defers_panicking(d, p);
+            return;
+        }
     }
 }
 

@@ -431,7 +431,7 @@ func (e *Emitter) incDec(s *ast.IncDecStmt) string {
 func (e *Emitter) returnStmt(s *ast.ReturnStmt) string {
 	fn := e.fn
 	if _, ok := fn.Node.(*ast.RangeStmt); ok {
-		return unsupported("return inside a range over a function", s) + ";\n"
+		return e.rangeReturn(s)
 	}
 	results := fn.Sig.Results()
 	if fn.HasDefer {
@@ -477,6 +477,41 @@ func (e *Emitter) returnStmt(s *ast.ReturnStmt) string {
 		return "return " + vals[0] + ";\n"
 	}
 	return "return (" + strings.Join(vals, ", ") + ");\n"
+}
+
+// rangeReturn is a return in the body of a range over a function: the
+// values go to range_result, and the yield function returns false; the
+// code after the range returns them (rangeExitMatch).
+func (e *Emitter) rangeReturn(s *ast.ReturnStmt) string {
+	results := e.fn.Sig.Results()
+	var b strings.Builder
+	b.WriteString("{\n")
+	switch {
+	case results.Len() == 0:
+	case len(s.Results) == 0:
+		fmt.Fprintf(&b, "%s.store(%s);\n", rangeResult, e.namedResultsValue(e.fn))
+	case len(s.Results) == 1 && results.Len() > 1:
+		tup := e.typeOf(s.Results[0]).(*types.Tuple)
+		tmps := make([]string, tup.Len())
+		vals := make([]string, tup.Len())
+		for i := range tmps {
+			tmps[i] = e.fresh("r")
+			vals[i] = e.convertValue(tmps[i], tup.At(i).Type(), results.At(i).Type())
+		}
+		fmt.Fprintf(&b, "let (%s) = %s;\n%s.store((%s));\n", strings.Join(tmps, ", "), e.expr(s.Results[0]), rangeResult, strings.Join(vals, ", "))
+	default:
+		var vals []string
+		for i, r := range s.Results {
+			vals = append(vals, e.convert(r, results.At(i).Type()))
+		}
+		v := vals[0]
+		if len(vals) > 1 {
+			v = "(" + strings.Join(vals, ", ") + ")"
+		}
+		fmt.Fprintf(&b, "%s.store(%s);\n", rangeResult, v)
+	}
+	fmt.Fprintf(&b, "%s.store(\"return\");\nreturn false;\n}\n", rangeExit)
+	return b.String()
 }
 
 // resultValues stores a return statement's values in the result
@@ -557,15 +592,22 @@ func (e *Emitter) branch(s *ast.BranchStmt) string {
 	case token.GOTO:
 		return e.gotoJump(br)
 	}
-	if rs, ok := br.Target.(*ast.RangeStmt); ok {
-		if _, isFunc := core(e.typeOf(rs.X)).(*types.Signature); isFunc {
-			// The loop's body is the yield function: continue returns
-			// true; break returns false, which ends the sequence.
-			if s.Tok == token.BREAK {
-				return "return false;\n"
-			}
-			return "return true;\n"
+	if rs, ok := e.fn.Node.(*ast.RangeStmt); ok && !within(br.Target, rs.Body) {
+		// In the body of a range over a function, the yield function:
+		// continue of the range returns true; break returns false,
+		// which ends the sequence. A branch to a loop outside it is
+		// left for the code after the range (rangeExitMatch).
+		jump := br.Keyword
+		if br.Label != "" {
+			jump += " " + br.Label
 		}
+		switch {
+		case br.Target == rs && s.Tok == token.CONTINUE:
+			return "return true;\n"
+		case br.Target == rs:
+			jump = "break"
+		}
+		return fmt.Sprintf("{ %s.store(%q); return false; }\n", rangeExit, jump)
 	}
 	if br.Label != "" {
 		return br.Keyword + " " + br.Label + ";\n"
