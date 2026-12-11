@@ -563,6 +563,12 @@ func (e *Emitter) convertValue(v string, src, target types.Type) string {
 		}
 		return e.ifaceAs("Iface::new("+v+")", types.NewInterfaceType(nil, nil), target)
 	}
+	// A channel as a channel of one direction: the same channel (4.8).
+	if sc, ok := core(src).(*types.Chan); ok {
+		if tc, ok := core(target).(*types.Chan); ok && sc.Dir() != tc.Dir() {
+			return e.wrap(e.under(v, src)+chanDirection(tc), target)
+		}
+	}
 	// A type parameter's value where its core type is wanted, and back.
 	if tp, ok := types.Unalias(src).(*types.TypeParam); ok && coreType(tp) != nil && !isTypeParam(target) && !types.Identical(src, target) {
 		return e.convertValue(e.under(v, src), coreType(tp), target)
@@ -584,6 +590,18 @@ func (e *Emitter) convertValue(v string, src, target types.Type) string {
 		return e.wrap(r, target)
 	}
 	return v
+}
+
+// chanDirection converts a channel to a channel type's direction:
+// .recv_only() for <-chan T, .send_only() for chan<- T.
+func chanDirection(t *types.Chan) string {
+	switch t.Dir() {
+	case types.RecvOnly:
+		return ".recv_only()"
+	case types.SendOnly:
+		return ".send_only()"
+	}
+	return ""
 }
 
 // ifaceAs is an interface value as another interface type: the same

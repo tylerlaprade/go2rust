@@ -189,6 +189,7 @@ func (e *Emitter) makeBuiltin(x *ast.CallExpr, t types.Type) string {
 			c = "0"
 		}
 		v = fmt.Sprintf("Chan::<%s>::new(%s)", e.rustType(u.Elem()), c)
+		v += chanDirection(u)
 	default:
 		return unsupported("make", x)
 	}

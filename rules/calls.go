@@ -339,6 +339,12 @@ func (e *Emitter) conversion(x *ast.CallExpr) string {
 	if r, ok := e.sameMemory(v, from, to); ok {
 		return e.wrap(r, to)
 	}
+	// A channel to a channel type of one direction: the same channel.
+	if fc, ok := fu.(*types.Chan); ok {
+		if tc, ok := tu.(*types.Chan); ok && fc.Dir() != tc.Dir() {
+			return e.wrap(v+chanDirection(tc), to)
+		}
+	}
 	// A slice to an array, or to a pointer to one: its first N elements,
 	// copied or shared.
 	if _, ok := fu.(*types.Slice); ok {

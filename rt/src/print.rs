@@ -213,7 +213,7 @@ impl<K, V> Printable for crate::map::Map<K, V> {
     }
 }
 
-impl<T> Printable for crate::chan::Chan<T> {
+impl<T, const D: u8> Printable for crate::chan::Chan<T, D> {
     fn print_to(&self, out: &mut Vec<u8>) {
         print_addr(self.addr(), out)
     }

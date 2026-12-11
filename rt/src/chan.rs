@@ -30,16 +30,28 @@ pub struct ChanImpl<T> {
 unsafe impl<T> Sync for ChanImpl<T> {}
 unsafe impl<T> Send for ChanImpl<T> {}
 
-/// `chan T`. The zero value is the nil channel: a null first word.
+/// `chan T`, or with a direction `D`, `<-chan T` (RecvChan) or `chan<- T`
+/// (SendChan): a type of its own, as Go's are, for the same channel. The
+/// zero value is the nil channel: a null first word.
 #[repr(transparent)]
-pub struct Chan<T> {
+pub struct Chan<T, const D: u8 = BOTH> {
     c: Option<Arc<ChanImpl<T>>>,
 }
 
-unsafe impl<T> Send for Chan<T> {}
-unsafe impl<T> Sync for Chan<T> {}
+/// The directions, as reflect.ChanDir numbers them.
+pub const RECV: u8 = 1;
+pub const SEND: u8 = 2;
+pub const BOTH: u8 = 3;
 
-impl<T> Chan<T> {
+/// `<-chan T`.
+pub type RecvChan<T> = Chan<T, RECV>;
+/// `chan<- T`.
+pub type SendChan<T> = Chan<T, SEND>;
+
+unsafe impl<T, const D: u8> Send for Chan<T, D> {}
+unsafe impl<T, const D: u8> Sync for Chan<T, D> {}
+
+impl<T, const D: u8> Chan<T, D> {
     /// Whether the channel is nil.
     pub fn is_nil(&self) -> bool {
         self.c.is_none()
@@ -49,27 +61,42 @@ impl<T> Chan<T> {
     pub fn addr(&self) -> usize {
         self.c.as_ref().map(|a| Arc::as_ptr(a) as usize).unwrap_or(0)
     }
+
+    /// The same channel as `<-chan T`.
+    pub fn recv_only(self) -> RecvChan<T> {
+        Chan { c: self.c }
+    }
+
+    /// The same channel as `chan<- T`.
+    pub fn send_only(self) -> SendChan<T> {
+        Chan { c: self.c }
+    }
+
+    /// The same channel without its direction, for select's cases.
+    pub(crate) fn both(&self) -> Chan<T> {
+        Chan { c: self.c.clone() }
+    }
 }
 
-impl<T> Clone for Chan<T> {
+impl<T, const D: u8> Clone for Chan<T, D> {
     fn clone(&self) -> Self {
         Chan { c: self.c.clone() }
     }
 }
 
-impl<T> Zero for Chan<T> {
+impl<T, const D: u8> Zero for Chan<T, D> {
     fn zero() -> Self {
         Chan { c: None }
     }
 }
 
-impl<T> Default for Chan<T> {
+impl<T, const D: u8> Default for Chan<T, D> {
     fn default() -> Self {
         Self::zero()
     }
 }
 
-impl<T> PartialEq for Chan<T> {
+impl<T, const D: u8> PartialEq for Chan<T, D> {
     fn eq(&self, o: &Self) -> bool {
         match (&self.c, &o.c) {
             (None, None) => true,
@@ -79,7 +106,7 @@ impl<T> PartialEq for Chan<T> {
     }
 }
 
-impl<T> crate::iface::GoHash for Chan<T> {
+impl<T, const D: u8> crate::iface::GoHash for Chan<T, D> {
     fn go_hash(&self, h: &mut dyn std::hash::Hasher) {
         h.write_usize(self.c.as_ref().map(|a| Arc::as_ptr(a) as usize).unwrap_or(0))
     }
@@ -108,7 +135,9 @@ impl<T: Clone + Zero + Send + 'static> Chan<T> {
         }
         Chan { c: Some(Arc::new(ChanImpl { cap: n as usize, st: UnsafeCell::new(State { buf: VecDeque::new(), closed: false, sendq: VecDeque::new(), recv_waiting: 0 }) })) }
     }
+}
 
+impl<T: Clone + Zero + Send + 'static, const D: u8> Chan<T, D> {
     #[allow(clippy::mut_from_ref)]
     fn st(&self, _g: &MutexGuard<'static, World>) -> Option<&mut State<T>> {
         self.c.as_ref().map(|c| unsafe { &mut *c.st.get() })

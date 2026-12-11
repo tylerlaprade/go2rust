@@ -36,6 +36,13 @@ func (e *Emitter) rustType(t types.Type) string {
 	case *types.Map:
 		return "Map<" + e.rustType(t.Key()) + ", " + e.rustType(t.Elem()) + ">"
 	case *types.Chan:
+		// A direction makes a type of its own, as in Go.
+		switch t.Dir() {
+		case types.RecvOnly:
+			return "RecvChan<" + e.rustType(t.Elem()) + ">"
+		case types.SendOnly:
+			return "SendChan<" + e.rustType(t.Elem()) + ">"
+		}
 		return "Chan<" + e.rustType(t.Elem()) + ">"
 	case *types.Signature:
 		return "Func<" + e.fnTraitType(t) + ">"

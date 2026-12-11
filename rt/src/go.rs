@@ -113,8 +113,8 @@ impl<T> GoUnder for Ptr<T> {
     fn wrap(u: Self) -> Self { u }
     fn under_mut(&mut self) -> &mut Self { self }
 }
-impl<T> GoUnder for Chan<T> {
-    type Under = Chan<T>;
+impl<T, const D: u8> GoUnder for Chan<T, D> {
+    type Under = Chan<T, D>;
     fn under(self) -> Self { self }
     fn wrap(u: Self) -> Self { u }
     fn under_mut(&mut self) -> &mut Self { self }
@@ -224,8 +224,9 @@ pub enum Parts {
     Slice(fn() -> &'static Type, Ops),
     /// A map's key, element and operations: Parts::map::<K, V>().
     Map(fn() -> &'static Type, fn() -> &'static Type, Ops),
-    /// A channel's element and operations: Parts::chan::<T>().
-    Chan(fn() -> &'static Type, Ops),
+    /// A channel's element, operations and direction (reflect.ChanDir):
+    /// Parts::chan::<T>(), recv_chan, send_chan.
+    Chan(fn() -> &'static Type, Ops, u8),
     Struct(fn() -> Vec<Field>),
 }
 
@@ -242,6 +243,20 @@ impl Parts {
 
     /// The parts of `chan T`, or of a named type of it.
     pub fn chan<T: GoType + Zero + Clone + Send + 'static>() -> Parts {
+        Self::chan_of::<T>(crate::chan::BOTH)
+    }
+
+    /// The parts of `<-chan T`, or of a named type of it.
+    pub fn recv_chan<T: GoType + Zero + Clone + Send + 'static>() -> Parts {
+        Self::chan_of::<T>(crate::chan::RECV)
+    }
+
+    /// The parts of `chan<- T`, or of a named type of it.
+    pub fn send_chan<T: GoType + Zero + Clone + Send + 'static>() -> Parts {
+        Self::chan_of::<T>(crate::chan::SEND)
+    }
+
+    fn chan_of<T: GoType + Zero + Clone + Send + 'static>(dir: u8) -> Parts {
         Parts::Chan(
             T::go_type,
             Ops::Chan {
@@ -254,6 +269,7 @@ impl Parts {
                 send: |p, v| unsafe { (*(p as *const Chan<T>)).send(v.downcast_ref::<T>().expect("reflect: a value of another type sent").clone()) },
                 close: |p| unsafe { (*(p as *const Chan<T>)).close() },
             },
+            dir,
         )
     }
 }
@@ -481,7 +497,7 @@ fn build<T: GoType + Zero>(name: String, pkg_path: &'static str, kind: Kind, siz
     let name: &'static str = Box::leak(name.into_boxed_str());
     let named = type_name(name, pkg_path);
     let (methods, mnames) = sorted(methods);
-    let (mut elem, mut key, mut len, mut fields, mut ops) = (None, None, 0, &[][..], Ops::None);
+    let (mut elem, mut key, mut len, mut fields, mut ops, mut chan_dir) = (None, None, 0, &[][..], Ops::None, crate::chan::BOTH);
     match parts {
         Parts::None => {}
         Parts::Elem(e) => elem = Some(e),
@@ -489,9 +505,14 @@ fn build<T: GoType + Zero>(name: String, pkg_path: &'static str, kind: Kind, siz
             elem = Some(e);
             len = n;
         }
-        Parts::Slice(e, o) | Parts::Chan(e, o) => {
+        Parts::Slice(e, o) => {
             elem = Some(e);
             ops = o;
+        }
+        Parts::Chan(e, o, d) => {
+            elem = Some(e);
+            ops = o;
+            chan_dir = d;
         }
         Parts::Map(k, e, o) => {
             key = Some(k);
@@ -518,7 +539,7 @@ fn build<T: GoType + Zero>(name: String, pkg_path: &'static str, kind: Kind, siz
         params: &[],
         results: &[],
         variadic: false,
-        chan_dir: 3,
+        chan_dir,
         imethods: &[],
         itypes: &[],
         rsize: std::mem::size_of::<T>(),
@@ -763,13 +784,18 @@ fn array_eq<T: GoType, const N: usize>(a: &Val, b: &Val) -> bool {
     x.iter().zip(y.iter()).all(|(p, q)| eq(&p.clone() as &Val, &q.clone() as &Val))
 }
 
-impl<T: GoType + Zero + Clone + Send + 'static> GoType for Chan<T> {
+impl<T: GoType + Zero + Clone + Send + 'static, const D: u8> GoType for Chan<T, D> {
     fn go_type() -> &'static Type {
         let id = TypeId::of::<Self>();
         if let Some(t) = cached(id) {
             return t;
         }
-        let t = build::<Self>(format!("chan {}", T::go_type().name), "", Kind::Chan, 8, Vec::new(), Parts::chan::<T>(), Some(eq_erased::<Self>), Some(hash_erased::<Self>), ptr_of::<Self>());
+        let dir = match D {
+            crate::chan::RECV => "<-chan ",
+            crate::chan::SEND => "chan<- ",
+            _ => "chan ",
+        };
+        let t = build::<Self>(format!("{dir}{}", T::go_type().name), "", Kind::Chan, 8, Vec::new(), Parts::chan_of::<T>(D), Some(eq_erased::<Self>), Some(hash_erased::<Self>), ptr_of::<Self>());
         cache(id, t)
     }
 }
@@ -1339,7 +1365,9 @@ impl<T: Clone + Zero + Send + 'static> Chan<T> {
     pub fn new(n: isize) -> Self {
         Chan::make(n)
     }
+}
 
+impl<T: Clone + Zero + Send + 'static, const D: u8> Chan<T, D> {
     pub fn recv_ok(&self) -> (T, bool) {
         self.recv2()
     }
@@ -1360,11 +1388,11 @@ impl<T: Clone + Zero + Send + 'static> Chan<T> {
     }
 
     pub fn send_case(&self, v: T) -> Box<dyn OwnedCase> {
-        Box::new(crate::chan::SendCase { ch: self.clone(), v: Some(v) })
+        Box::new(crate::chan::SendCase { ch: self.both(), v: Some(v) })
     }
 
     pub fn recv_case(&self) -> Box<dyn OwnedCase> {
-        Box::new(crate::chan::RecvCase { ch: self.clone(), v: None })
+        Box::new(crate::chan::RecvCase { ch: self.both(), v: None })
     }
 }
 
@@ -1621,7 +1649,7 @@ pub mod prelude {
     pub use super::{
         defer_scope, go_convert, go_div, go_float_to_int, go_index, go_max, go_min, go_print, go_rem, go_shl, go_shr, select, error, go_neg, GoBytes, GoEq, GoInteger, GoNeg, GoNum, GoNumber, GoOrdered, GoType, GoUnder, GoValue, Variadic,
     };
-    pub use crate::chan::Chan;
+    pub use crate::chan::{Chan, RecvChan, SendChan};
     pub use crate::func::{go_spawn, Func};
     // Field, Kind, Method, Type and Val, the descriptors' parts, are
     // not here: Go programs name their own types so (go/ast.Field,

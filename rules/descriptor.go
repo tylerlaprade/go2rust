@@ -267,7 +267,8 @@ func (e *Emitter) typeParts(t types.Type) string {
 	case *types.Map:
 		return fmt.Sprintf("gort::Parts::map::<%s, %s>()", e.rustType(u.Key()), e.rustType(u.Elem()))
 	case *types.Chan:
-		return "gort::Parts::chan::<" + e.rustType(u.Elem()) + ">()"
+		parts := map[types.ChanDir]string{types.SendRecv: "chan", types.RecvOnly: "recv_chan", types.SendOnly: "send_chan"}[u.Dir()]
+		return "gort::Parts::" + parts + "::<" + e.rustType(u.Elem()) + ">()"
 	}
 	return "gort::Parts::None"
 }

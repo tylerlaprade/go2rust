@@ -9592,6 +9592,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/deep_recursion_on_main_and_goroutines"
 }
 
+@test "XFAIL: directional_channel_types" {
+    run_xfail_test "tests/XFAIL/directional_channel_types"
+}
+
 @test "XFAIL: encoding_gob_round_trip" {
     run_xfail_test "tests/XFAIL/encoding_gob_round_trip"
 }

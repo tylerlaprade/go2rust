@@ -1,0 +1,8 @@
+chan int <-chan int chan<- int func() <-chan int
+bidirectional receive-only send-only receive-only
+false <-chan chan<- chan
+false false true
+true true true true
+main.Events true <-chan
+2
+5 1
