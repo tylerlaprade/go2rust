@@ -20,28 +20,8 @@ func (e *Emitter) goTypeImpls(n *types.Named) string {
 	args := typeArgsOf(n)
 	tparams := e.typeParams(n.TypeParams())
 	self := name + args
-	// The name %T and reflect print: main.Pair[string,int] for an
-	// instance of a generic type, made when the instance is described.
-	goName := fmt.Sprintf("%q", e.reflectName(n))
-	if n.TypeParams().Len() > 0 {
-		var args []string
-		for i := 0; i < n.TypeParams().Len(); i++ {
-			args = append(args, fmt.Sprintf("<%s as GoType>::go_type().name", ident(n.TypeParams().At(i).Obj().Name())))
-		}
-		base := e.reflectName(n)
-		if i := strings.Index(base, "["); i >= 0 {
-			base = base[:i]
-		}
-		goName = fmt.Sprintf("&format!(\"%s[{}]\", [%s].join(\",\"))", base, strings.Join(args, ", "))
-	}
-	pkgPath := ""
-	if n.Obj().Pkg() != nil {
-		pkgPath = n.Obj().Pkg().Path()
-		if n.Obj().Pkg().Name() == "main" {
-			// reflect's PkgPath of a type of package main.
-			pkgPath = "main"
-		}
-	}
+	goName := e.descriptorName(n)
+	pkgPath := descriptorPkgPath(n)
 	var tables [2]string
 	var wrappers strings.Builder
 	for k, ptr := range []string{"", "*"} {
@@ -76,6 +56,37 @@ func (e *Emitter) goTypeImpls(n *types.Named) string {
 	return b.String() + "\n"
 }
 
+// descriptorName is the name %T and reflect print for a named type, as a
+// Rust expression: main.Pair[string,int] for an instance of a generic
+// type, made when the instance is described.
+func (e *Emitter) descriptorName(n *types.Named) string {
+	if n.TypeParams().Len() == 0 {
+		return fmt.Sprintf("%q", e.reflectName(n))
+	}
+	var args []string
+	for i := 0; i < n.TypeParams().Len(); i++ {
+		args = append(args, fmt.Sprintf("<%s as GoType>::go_type().name", ident(n.TypeParams().At(i).Obj().Name())))
+	}
+	base := e.reflectName(n)
+	if i := strings.Index(base, "["); i >= 0 {
+		base = base[:i]
+	}
+	return fmt.Sprintf("&format!(\"%s[{}]\", [%s].join(\",\"))", base, strings.Join(args, ", "))
+}
+
+// descriptorPkgPath is reflect's PkgPath of a named type: "main" for a
+// type of package main, "" for a predeclared one.
+func descriptorPkgPath(n *types.Named) string {
+	p := n.Obj().Pkg()
+	switch {
+	case p == nil:
+		return ""
+	case p.Name() == "main":
+		return "main"
+	}
+	return p.Path()
+}
+
 // wrapperName names the wrapper of one method of T or *T.
 func wrapperName(typeName, ptr, method string) string {
 	if ptr == "*" {
@@ -100,15 +111,26 @@ func (e *Emitter) methodWrapper(sel *types.Selection, rustSelf, ptr, name, tpara
 	}
 	res := e.tupleType(sig.Results())
 	fnType := fmt.Sprintf("fn(&gort::Val%s) -> %s", prefixComma(ts), res)
+	body := e.selectedCall(sel, fmt.Sprintf("r.downcast_ref::<%s>().unwrap().clone()", rustSelf), as)
+	w := fmt.Sprintf("fn %s%s(r: &gort::Val%s) -> %s {\n    %s\n}\n", wrapperName(name, ptr, m.Name()), tparams, prefixComma(ps), res, body)
+	return w, fnType
+}
+
+// selectedCall calls the method a selection names on recv, a value of
+// the selection's receiver type (a Ptr for a pointer type): it follows
+// the embedded fields to the method's receiver, as a Ptr or a value as
+// the method wants it, then calls the method with args.
+func (e *Emitter) selectedCall(sel *types.Selection, recv string, args []string) string {
+	m := sel.Obj().(*types.Func)
+	sig := m.Type().(*types.Signature)
 	// The receiver at the end of the embedded path: a Ptr to t when isPtr,
 	// else a t. Through a pointer, an embedded struct is a place, and the
 	// path projects to it, as a selector does: a pointer method promoted
 	// from it must change the outer object, not a copy.
-	recv := fmt.Sprintf("r.downcast_ref::<%s>().unwrap().clone()", rustSelf)
 	var t types.Type = sel.Recv()
-	isPtr := ptr == "*"
+	p, isPtr := core(t).(*types.Pointer)
 	if isPtr {
-		t = core(t).(*types.Pointer).Elem()
+		t = p.Elem()
 	}
 	path := sel.Index()[:len(sel.Index())-1]
 	for _, i := range path {
@@ -129,6 +151,13 @@ func (e *Emitter) methodWrapper(sel *types.Selection, rustSelf, ptr, name, tpara
 		}
 		isPtr = isPtr || fieldIsPtr
 	}
+	if owner := sig.Recv().Type(); isInterface(owner) {
+		// Promoted from an embedded interface field.
+		if isPtr {
+			recv += ".load()"
+		}
+		return e.ifaceCall(owner, m, recv, args)
+	}
 	_, wantPtr := sig.Recv().Type().(*types.Pointer)
 	switch {
 	case wantPtr && !isPtr:
@@ -138,13 +167,7 @@ func (e *Emitter) methodWrapper(sel *types.Selection, rustSelf, ptr, name, tpara
 	case !wantPtr && isPtr:
 		recv = recv + ".load()"
 	}
-	body := fmt.Sprintf("%s::%s(%s)", e.methodOwner(m), ident(m.Name()), strings.Join(append([]string{recv}, as...), ", "))
-	if owner := sig.Recv().Type(); isInterface(owner) {
-		// Promoted from an embedded interface field.
-		body = e.ifaceCall(owner, m, recv, as)
-	}
-	w := fmt.Sprintf("fn %s%s(r: &gort::Val%s) -> %s {\n    %s\n}\n", wrapperName(name, ptr, m.Name()), tparams, prefixComma(ps), res, body)
-	return w, fnType
+	return fmt.Sprintf("%s::%s(%s)", e.methodOwner(m), ident(m.Name()), strings.Join(append([]string{recv}, args...), ", "))
 }
 
 // kindOf is a named type's reflect kind.

@@ -229,7 +229,37 @@ func (e *Emitter) localName(v *types.Var) string {
 			return name + "_"
 		}
 	}
+	if e.shadowsResult(v) {
+		// A return in v's scope sets the result v hides, which Rust could
+		// not name if v had its name.
+		return name + "_"
+	}
 	return name
+}
+
+// shadowsResult reports a local variable declared in an inner block with
+// the name of a named result of its function.
+func (e *Emitter) shadowsResult(v *types.Var) bool {
+	if v.Parent() == nil || e.isGlobal(v) {
+		return false
+	}
+	// Each variable of that name in the scopes around v's, outward.
+	for s := v.Parent().Parent(); s != nil; {
+		scope, outer := s.LookupParent(v.Name(), v.Pos())
+		o, ok := outer.(*types.Var)
+		if !ok || e.isGlobal(o) {
+			return false
+		}
+		for _, f := range e.facts.Funcs {
+			for _, r := range f.Results {
+				if r == o {
+					return true
+				}
+			}
+		}
+		s = scope.Parent()
+	}
+	return false
 }
 
 // resultIndex is the position of v among the results of the function

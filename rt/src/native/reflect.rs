@@ -171,10 +171,22 @@ pub fn type_of(t: &Iface) -> &'static Desc {
     }
 }
 
-fn to_type(t: Option<&'static Desc>) -> Iface {
+/// A function type's descriptor, or Go's panic for another kind. A named
+/// function type's descriptor does not list its signature yet.
+fn func_of(t: &'static Desc, method: &str) -> &'static Desc {
+    if t.kind != K::Func {
+        panic_str(format!("reflect: {method} of non-func type {}", t.name));
+    }
+    if !t.named.is_empty() {
+        unsupported(&format!("the signature of the named function type {}", t.name));
+    }
+    t
+}
+
+fn to_type(t: Option<&'static Desc>) -> Type {
     match t {
-        None => Iface::zero(),
-        Some(t) => Iface::new(rtype { t: Some(t) }),
+        None => Type::zero(),
+        Some(t) => Type(Iface::new(rtype { t: Some(t) })),
     }
 }
 
@@ -251,8 +263,8 @@ fn unsupported(what: &str) -> ! {
     panic_str(format!("go2rust: reflect {what} is not supported yet"))
 }
 
-/// The operations of reflect.Type, called through the interface.
-pub trait Type {
+/// The operations of reflect.Type on an interface value of it.
+pub trait TypeMethods {
     fn Align(&self) -> isize;
     fn FieldAlign(&self) -> isize;
     fn NumMethod(&self) -> isize;
@@ -261,23 +273,23 @@ pub trait Type {
     fn Size(&self) -> usize;
     fn String_(&self) -> GoString;
     fn Kind(&self) -> Kind;
-    fn Implements(&self, u: Iface) -> bool;
-    fn AssignableTo(&self, u: Iface) -> bool;
-    fn ConvertibleTo(&self, u: Iface) -> bool;
+    fn Implements(&self, u: Type) -> bool;
+    fn AssignableTo(&self, u: Type) -> bool;
+    fn ConvertibleTo(&self, u: Type) -> bool;
     fn Comparable(&self) -> bool;
     fn Bits(&self) -> isize;
     fn ChanDir(&self) -> ChanDir;
     fn IsVariadic(&self) -> bool;
-    fn Elem(&self) -> Iface;
+    fn Elem(&self) -> Type;
     fn Field(&self, i: isize) -> StructField;
     fn FieldByName(&self, name: GoString) -> (StructField, bool);
-    fn In(&self, i: isize) -> Iface;
-    fn Key(&self) -> Iface;
+    fn In(&self, i: isize) -> Type;
+    fn Key(&self) -> Type;
     fn Len(&self) -> isize;
     fn NumField(&self) -> isize;
     fn NumIn(&self) -> isize;
     fn NumOut(&self) -> isize;
-    fn Out(&self, i: isize) -> Iface;
+    fn Out(&self, i: isize) -> Type;
     fn CanSeq(&self) -> bool;
     fn CanSeq2(&self) -> bool;
     fn FieldByIndex(&self, index: Slice<isize>) -> StructField;
@@ -288,7 +300,7 @@ pub trait Type {
     fn OverflowUint(&self, x: u64) -> bool;
 }
 
-impl Type for Iface {
+impl TypeMethods for Iface {
     fn Align(&self) -> isize {
         go_align(type_of(self)) as isize
     }
@@ -321,19 +333,19 @@ impl Type for Iface {
     fn Kind(&self) -> Kind {
         kind_of(type_of(self))
     }
-    fn Implements(&self, u: Iface) -> bool {
+    fn Implements(&self, u: Type) -> bool {
         if u.is_nil() {
             panic_str("reflect: nil type passed to Type.Implements".to_string());
         }
         implements(type_of(self), type_of(&u))
     }
-    fn AssignableTo(&self, u: Iface) -> bool {
+    fn AssignableTo(&self, u: Type) -> bool {
         if u.is_nil() {
             panic_str("reflect: nil type passed to Type.AssignableTo".to_string());
         }
         assignable_to(type_of(self), type_of(&u))
     }
-    fn ConvertibleTo(&self, _u: Iface) -> bool {
+    fn ConvertibleTo(&self, _u: Type) -> bool {
         unsupported("Type.ConvertibleTo")
     }
     fn Comparable(&self) -> bool {
@@ -356,7 +368,7 @@ impl Type for Iface {
     fn IsVariadic(&self) -> bool {
         unsupported("function signatures (Type.IsVariadic)")
     }
-    fn Elem(&self) -> Iface {
+    fn Elem(&self) -> Type {
         let t = type_of(self);
         match t.kind {
             K::Array | K::Chan | K::Map | K::Pointer | K::Slice => to_type(Some((t.elem.expect("descriptor without element"))())),
@@ -384,10 +396,14 @@ impl Type for Iface {
             }
         }
     }
-    fn In(&self, _i: isize) -> Iface {
-        unsupported("function signatures (Type.In)")
+    fn In(&self, i: isize) -> Type {
+        let t = func_of(type_of(self), "In");
+        match t.params.get(i as usize) {
+            Some(p) if i >= 0 => to_type(Some(p)),
+            _ => panic_str("reflect: Function index out of range".to_string()),
+        }
     }
-    fn Key(&self) -> Iface {
+    fn Key(&self) -> Type {
         let t = type_of(self);
         match t.key {
             Some(k) if t.kind == K::Map => to_type(Some(k())),
@@ -409,13 +425,17 @@ impl Type for Iface {
         t.fields.len() as isize
     }
     fn NumIn(&self) -> isize {
-        unsupported("function signatures (Type.NumIn)")
+        func_of(type_of(self), "NumIn").params.len() as isize
     }
     fn NumOut(&self) -> isize {
-        unsupported("function signatures (Type.NumOut)")
+        func_of(type_of(self), "NumOut").results.len() as isize
     }
-    fn Out(&self, _i: isize) -> Iface {
-        unsupported("function signatures (Type.Out)")
+    fn Out(&self, i: isize) -> Type {
+        let t = func_of(type_of(self), "Out");
+        match t.results.get(i as usize) {
+            Some(r) if i >= 0 => to_type(Some(r)),
+            _ => panic_str("reflect: Function index out of range".to_string()),
+        }
     }
     fn CanSeq(&self) -> bool {
         unsupported("Type.CanSeq")
@@ -487,6 +507,159 @@ fn overflow_f32(x: f64) -> bool {
     x > f32::MAX as f64 && x != f64::INFINITY
 }
 
+/// reflect.Type: an interface value whose dynamic type is *rtype.
+#[repr(transparent)]
+pub struct Type(pub Iface);
+crate::go_interface!(Type);
+
+impl GoType for Type {
+    fn go_type() -> &'static Desc {
+        crate::go::describe_interface::<Self>(
+            "reflect.Type",
+            "reflect",
+            &[
+                "Align() int",
+                "AssignableTo(reflect.Type) bool",
+                "Bits() int",
+                "CanSeq() bool",
+                "CanSeq2() bool",
+                "ChanDir() reflect.ChanDir",
+                "Comparable() bool",
+                "ConvertibleTo(reflect.Type) bool",
+                "Elem() reflect.Type",
+                "Field(int) reflect.StructField",
+                "FieldAlign() int",
+                "FieldByIndex([]int) reflect.StructField",
+                "FieldByName(string) (reflect.StructField, bool)",
+                "FieldByNameFunc(func(string) bool) (reflect.StructField, bool)",
+                "Implements(reflect.Type) bool",
+                "In(int) reflect.Type",
+                "IsVariadic() bool",
+                "Key() reflect.Type",
+                "Kind() reflect.Kind",
+                "Len() int",
+                "Name() string",
+                "NumField() int",
+                "NumIn() int",
+                "NumMethod() int",
+                "NumOut() int",
+                "Out(int) reflect.Type",
+                "OverflowComplex(complex128) bool",
+                "OverflowFloat(float64) bool",
+                "OverflowInt(int64) bool",
+                "OverflowUint(uint64) bool",
+                "PkgPath() string",
+                "Size() uintptr",
+                "String() string",
+                "reflect.common() *internal/abi.Type",
+                "reflect.uncommon() *internal/abi.UncommonType",
+            ],
+        )
+    }
+}
+
+impl Type {
+    pub fn Align(this: &Iface) -> isize {
+        TypeMethods::Align(this)
+    }
+    pub fn FieldAlign(this: &Iface) -> isize {
+        TypeMethods::FieldAlign(this)
+    }
+    pub fn NumMethod(this: &Iface) -> isize {
+        TypeMethods::NumMethod(this)
+    }
+    pub fn Name(this: &Iface) -> GoString {
+        TypeMethods::Name(this)
+    }
+    pub fn PkgPath(this: &Iface) -> GoString {
+        TypeMethods::PkgPath(this)
+    }
+    pub fn Size(this: &Iface) -> usize {
+        TypeMethods::Size(this)
+    }
+    pub fn String_(this: &Iface) -> GoString {
+        TypeMethods::String_(this)
+    }
+    pub fn Kind(this: &Iface) -> Kind {
+        TypeMethods::Kind(this)
+    }
+    pub fn Implements(this: &Iface, u: Type) -> bool {
+        TypeMethods::Implements(this, u)
+    }
+    pub fn AssignableTo(this: &Iface, u: Type) -> bool {
+        TypeMethods::AssignableTo(this, u)
+    }
+    pub fn ConvertibleTo(this: &Iface, u: Type) -> bool {
+        TypeMethods::ConvertibleTo(this, u)
+    }
+    pub fn Comparable(this: &Iface) -> bool {
+        TypeMethods::Comparable(this)
+    }
+    pub fn Bits(this: &Iface) -> isize {
+        TypeMethods::Bits(this)
+    }
+    pub fn ChanDir(this: &Iface) -> ChanDir {
+        TypeMethods::ChanDir(this)
+    }
+    pub fn IsVariadic(this: &Iface) -> bool {
+        TypeMethods::IsVariadic(this)
+    }
+    pub fn Elem(this: &Iface) -> Type {
+        TypeMethods::Elem(this)
+    }
+    pub fn Field(this: &Iface, i: isize) -> StructField {
+        TypeMethods::Field(this, i)
+    }
+    pub fn FieldByName(this: &Iface, name: GoString) -> (StructField, bool) {
+        TypeMethods::FieldByName(this, name)
+    }
+    pub fn In(this: &Iface, i: isize) -> Type {
+        TypeMethods::In(this, i)
+    }
+    pub fn Key(this: &Iface) -> Type {
+        TypeMethods::Key(this)
+    }
+    pub fn Len(this: &Iface) -> isize {
+        TypeMethods::Len(this)
+    }
+    pub fn NumField(this: &Iface) -> isize {
+        TypeMethods::NumField(this)
+    }
+    pub fn NumIn(this: &Iface) -> isize {
+        TypeMethods::NumIn(this)
+    }
+    pub fn NumOut(this: &Iface) -> isize {
+        TypeMethods::NumOut(this)
+    }
+    pub fn Out(this: &Iface, i: isize) -> Type {
+        TypeMethods::Out(this, i)
+    }
+    pub fn CanSeq(this: &Iface) -> bool {
+        TypeMethods::CanSeq(this)
+    }
+    pub fn CanSeq2(this: &Iface) -> bool {
+        TypeMethods::CanSeq2(this)
+    }
+    pub fn FieldByIndex(this: &Iface, index: Slice<isize>) -> StructField {
+        TypeMethods::FieldByIndex(this, index)
+    }
+    pub fn FieldByNameFunc(this: &Iface, m: Func<dyn Fn(GoString) -> bool + Send + Sync>) -> (StructField, bool) {
+        TypeMethods::FieldByNameFunc(this, m)
+    }
+    pub fn OverflowComplex(this: &Iface, x: C128) -> bool {
+        TypeMethods::OverflowComplex(this, x)
+    }
+    pub fn OverflowFloat(this: &Iface, x: f64) -> bool {
+        TypeMethods::OverflowFloat(this, x)
+    }
+    pub fn OverflowInt(this: &Iface, x: i64) -> bool {
+        TypeMethods::OverflowInt(this, x)
+    }
+    pub fn OverflowUint(this: &Iface, x: u64) -> bool {
+        TypeMethods::OverflowUint(this, x)
+    }
+}
+
 // *rtype as an interface value: its descriptor, with the methods of
 // reflect.Type for other interfaces (fmt.Stringer) to call.
 macro_rules! rtype_methods {
@@ -494,7 +667,7 @@ macro_rules! rtype_methods {
         vec![$(Method::new($go, {
             fn w(r: &Val $(, a: $a)*) -> $r {
                 let i = Iface::new(r.downcast_ref::<rtype>().unwrap().clone());
-                Type::$m(&i $(, a as $a)*)
+                TypeMethods::$m(&i $(, a as $a)*)
             }
             w as fn(&Val $(, $a)*) -> $r
         })),*]
@@ -514,23 +687,23 @@ impl GoType for rtype {
             || {
                 let mut ms = rtype_methods!(
                     "Align() int" => Align: fn(&Val) -> isize,
-                    "AssignableTo(reflect.Type) bool" => AssignableTo: fn(&Val, Iface) -> bool,
+                    "AssignableTo(reflect.Type) bool" => AssignableTo: fn(&Val, Type) -> bool,
                     "Bits() int" => Bits: fn(&Val) -> isize,
                     "CanSeq() bool" => CanSeq: fn(&Val) -> bool,
                     "CanSeq2() bool" => CanSeq2: fn(&Val) -> bool,
                     "ChanDir() reflect.ChanDir" => ChanDir: fn(&Val) -> ChanDir,
                     "Comparable() bool" => Comparable: fn(&Val) -> bool,
-                    "ConvertibleTo(reflect.Type) bool" => ConvertibleTo: fn(&Val, Iface) -> bool,
-                    "Elem() reflect.Type" => Elem: fn(&Val) -> Iface,
+                    "ConvertibleTo(reflect.Type) bool" => ConvertibleTo: fn(&Val, Type) -> bool,
+                    "Elem() reflect.Type" => Elem: fn(&Val) -> Type,
                     "Field(int) reflect.StructField" => Field: fn(&Val, isize) -> StructField,
                     "FieldAlign() int" => FieldAlign: fn(&Val) -> isize,
                     "FieldByIndex([]int) reflect.StructField" => FieldByIndex: fn(&Val, Slice<isize>) -> StructField,
                     "FieldByName(string) (reflect.StructField, bool)" => FieldByName: fn(&Val, GoString) -> (StructField, bool),
                     "FieldByNameFunc(func(string) bool) (reflect.StructField, bool)" => FieldByNameFunc: fn(&Val, Func<dyn Fn(GoString) -> bool + Send + Sync>) -> (StructField, bool),
-                    "Implements(reflect.Type) bool" => Implements: fn(&Val, Iface) -> bool,
-                    "In(int) reflect.Type" => In: fn(&Val, isize) -> Iface,
+                    "Implements(reflect.Type) bool" => Implements: fn(&Val, Type) -> bool,
+                    "In(int) reflect.Type" => In: fn(&Val, isize) -> Type,
                     "IsVariadic() bool" => IsVariadic: fn(&Val) -> bool,
-                    "Key() reflect.Type" => Key: fn(&Val) -> Iface,
+                    "Key() reflect.Type" => Key: fn(&Val) -> Type,
                     "Kind() reflect.Kind" => Kind: fn(&Val) -> Kind,
                     "Len() int" => Len: fn(&Val) -> isize,
                     "Name() string" => Name: fn(&Val) -> GoString,
@@ -538,7 +711,7 @@ impl GoType for rtype {
                     "NumIn() int" => NumIn: fn(&Val) -> isize,
                     "NumMethod() int" => NumMethod: fn(&Val) -> isize,
                     "NumOut() int" => NumOut: fn(&Val) -> isize,
-                    "Out(int) reflect.Type" => Out: fn(&Val, isize) -> Iface,
+                    "Out(int) reflect.Type" => Out: fn(&Val, isize) -> Type,
                     "OverflowComplex(complex128) bool" => OverflowComplex: fn(&Val, C128) -> bool,
                     "OverflowFloat(float64) bool" => OverflowFloat: fn(&Val, f64) -> bool,
                     "OverflowInt(int64) bool" => OverflowInt: fn(&Val, i64) -> bool,
@@ -558,19 +731,19 @@ impl GoType for rtype {
     }
 }
 
-pub fn TypeOf(i: Iface) -> Iface {
+pub fn TypeOf(i: Iface) -> Type {
     to_type(i.t)
 }
 
-pub fn TypeFor<T: GoType>() -> Iface {
+pub fn TypeFor<T: GoType>() -> Type {
     to_type(Some(T::go_type()))
 }
 
-pub fn PointerTo(t: Iface) -> Iface {
+pub fn PointerTo(t: Type) -> Type {
     to_type(Some((ptr_to(type_of(&t)).typ)()))
 }
 
-pub fn PtrTo(t: Iface) -> Iface {
+pub fn PtrTo(t: Type) -> Type {
     PointerTo(t)
 }
 
@@ -659,7 +832,7 @@ impl GoType for SliceHeader {
 pub struct StructField {
     pub Name: GoString,
     pub PkgPath: GoString,
-    pub Type: Iface,
+    pub Type: Type,
     pub Tag: StructTag,
     pub Offset: usize,
     pub Index: Slice<isize>,
@@ -668,7 +841,7 @@ pub struct StructField {
 
 impl Zero for StructField {
     fn zero() -> Self {
-        StructField { Name: GoString::new(), PkgPath: GoString::new(), Type: Iface::zero(), Tag: StructTag::zero(), Offset: 0, Index: Slice::zero(), Anonymous: false }
+        StructField { Name: GoString::new(), PkgPath: GoString::new(), Type: Type::zero(), Tag: StructTag::zero(), Offset: 0, Index: Slice::zero(), Anonymous: false }
     }
 }
 
@@ -690,7 +863,7 @@ impl GoType for StructField {
                 vec![
                     DescField::new::<GoString>("Name", std::mem::offset_of!(StructField, Name), true, false, ""),
                     DescField::new::<GoString>("PkgPath", std::mem::offset_of!(StructField, PkgPath), true, false, ""),
-                    DescField::new::<Iface>("Type", std::mem::offset_of!(StructField, Type), true, false, ""),
+                    DescField::new::<Type>("Type", std::mem::offset_of!(StructField, Type), true, false, ""),
                     DescField::new::<StructTag>("Tag", std::mem::offset_of!(StructField, Tag), true, false, ""),
                     DescField::new::<usize>("Offset", std::mem::offset_of!(StructField, Offset), true, false, ""),
                     DescField::new::<Slice<isize>>("Index", std::mem::offset_of!(StructField, Index), true, false, ""),
@@ -899,7 +1072,7 @@ pub fn Indirect(v: Value) -> Value {
 
 /// The zero value of a type, not addressable. (Zero_: the rules' name for
 /// a Go name that is also the runtime's Zero trait.)
-pub fn Zero_(typ: Iface) -> Value {
+pub fn Zero_(typ: Type) -> Value {
     if typ.is_nil() {
         panic_str("reflect: Zero(nil)".to_string());
     }
@@ -916,7 +1089,7 @@ fn ptr_to(t: &'static Desc) -> PtrTo {
 }
 
 /// A pointer to a new zero value of a type.
-pub fn New(typ: Iface) -> Value {
+pub fn New(typ: Type) -> Value {
     if typ.is_nil() {
         panic_str("reflect: New(nil)".to_string());
     }
@@ -925,12 +1098,12 @@ pub fn New(typ: Iface) -> Value {
 }
 
 /// A new map of a type.
-pub fn MakeMap(typ: Iface) -> Value {
+pub fn MakeMap(typ: Type) -> Value {
     MakeMapWithSize(typ, 0)
 }
 
 /// A new map of a type, with room for about n entries.
-pub fn MakeMapWithSize(typ: Iface, n: isize) -> Value {
+pub fn MakeMapWithSize(typ: Type, n: isize) -> Value {
     let t = type_of(&typ);
     match t.ops {
         Ops::Map { make, .. } if t.kind == K::Map => boxed(t, make(n), 0),
@@ -938,7 +1111,7 @@ pub fn MakeMapWithSize(typ: Iface, n: isize) -> Value {
     }
 }
 
-pub fn MakeSlice(typ: Iface, len: isize, cap: isize) -> Value {
+pub fn MakeSlice(typ: Type, len: isize, cap: isize) -> Value {
     let t = type_of(&typ);
     match t.ops {
         Ops::Slice { make } if t.kind == K::Slice => {
@@ -1051,7 +1224,7 @@ impl Value {
         self.typ_.map(kind_of).unwrap_or(Invalid)
     }
 
-    pub fn Type(self) -> Iface {
+    pub fn Type(self) -> Type {
         to_type(Some(self.must("reflect.Value.Type")))
     }
 
@@ -1620,7 +1793,7 @@ impl Value {
         }
     }
 
-    pub fn Convert(self, _t: Iface) -> Value {
+    pub fn Convert(self, _t: Type) -> Value {
         unsupported("Value.Convert")
     }
 }

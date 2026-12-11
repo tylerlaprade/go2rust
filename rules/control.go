@@ -197,6 +197,12 @@ func (e *Emitter) switchStmt(s *ast.SwitchStmt) string {
 			if s.Tag == nil {
 				conds = append(conds, e.under(e.expr(x), e.typeOf(x)))
 			} else {
+				if isNilExpr(e, x) {
+					// case nil: the comparison with nil, the only one of
+					// a slice, map or func (4.7).
+					conds = append(conds, e.under(tag, tagType)+".is_nil()")
+					continue
+				}
 				ct := commonType(tagType, e.typeOf(x))
 				conds = append(conds, fmt.Sprintf("%s == %s", e.convertValue(tag, tagType, ct), e.convert(x, ct)))
 			}
@@ -327,7 +333,7 @@ func (e *Emitter) typeSwitch(s *ast.TypeSwitchStmt) string {
 			b.WriteString(" else ")
 		}
 		first = false
-		fmt.Fprintf(&b, "if %s {\n%s%s}", strings.Join(conds, " || "), e.caseBinding(cc, bound, val), e.stmtList(cc.Body))
+		fmt.Fprintf(&b, "if %s {\n%s%s}", strings.Join(conds, " || "), e.caseBinding(cc, bound, val, e.typeOf(x)), e.stmtList(cc.Body))
 	}
 	if def != nil {
 		if !first {
@@ -335,15 +341,16 @@ func (e *Emitter) typeSwitch(s *ast.TypeSwitchStmt) string {
 		} else {
 			b.WriteString("{\n")
 		}
-		b.WriteString(e.caseBinding(def, bound, val) + e.stmtList(def.Body) + "}")
+		b.WriteString(e.caseBinding(def, bound, val, e.typeOf(x)) + e.stmtList(def.Body) + "}")
 	}
 	b.WriteString("\n}\n")
 	return b.String()
 }
 
 // caseBinding declares a type switch's variable in one clause: the value
-// as the clause's single type, or the interface value itself.
-func (e *Emitter) caseBinding(cc *ast.CaseClause, bound *ast.Ident, val string) string {
+// as the clause's single type, or the interface value itself, of the
+// switched value's type xt.
+func (e *Emitter) caseBinding(cc *ast.CaseClause, bound *ast.Ident, val string, xt types.Type) string {
 	if bound == nil {
 		return ""
 	}
@@ -354,7 +361,7 @@ func (e *Emitter) caseBinding(cc *ast.CaseClause, bound *ast.Ident, val string) 
 	if len(cc.List) == 1 && !isNilExpr(e, cc.List[0]) && !isInterface(obj.Type()) {
 		return e.declareVar(obj, fmt.Sprintf("%s.assert::<%s>()", val, e.rustType(obj.Type())))
 	}
-	return e.declareVar(obj, val+".clone()")
+	return e.declareVar(obj, e.ifaceAs(val+".clone()", xt, obj.Type()))
 }
 
 // ---- defer (3.12) and go (3.13).

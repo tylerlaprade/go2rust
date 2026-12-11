@@ -87,20 +87,25 @@ fn recv<T: 'static>(r: &Val) -> Ptr<T> {
 
 // ---- Locker.
 
-/// sync.Locker, called through an interface.
-pub trait Locker {
-    fn Lock(&self);
-    fn Unlock(&self);
+/// sync.Locker.
+#[repr(transparent)]
+pub struct Locker(pub Iface);
+crate::go_interface!(Locker);
+
+impl GoType for Locker {
+    fn go_type() -> &'static crate::iface::Type {
+        crate::go::describe_interface::<Self>("sync.Locker", "sync", &["Lock()", "Unlock()"])
+    }
 }
 
-impl Locker for Iface {
-    fn Lock(&self) {
-        let f: fn(&Val) = unsafe { std::mem::transmute(self.method("Lock()")) };
-        f(self.val())
+impl Locker {
+    pub fn Lock(i: &Iface) {
+        let f: fn(&Val) = unsafe { std::mem::transmute(i.method("Lock()")) };
+        f(i.val())
     }
-    fn Unlock(&self) {
-        let f: fn(&Val) = unsafe { std::mem::transmute(self.method("Unlock()")) };
-        f(self.val())
+    pub fn Unlock(i: &Iface) {
+        let f: fn(&Val) = unsafe { std::mem::transmute(i.method("Unlock()")) };
+        f(i.val())
     }
 }
 
@@ -237,8 +242,8 @@ impl RWMutex {
     }
 
     /// A Locker whose Lock and Unlock are RLock and RUnlock.
-    pub fn RLocker(m: Ptr<RWMutex>) -> Iface {
-        Iface::new(RLockerOf { m })
+    pub fn RLocker(m: Ptr<RWMutex>) -> Locker {
+        Locker(Iface::new(RLockerOf { m }))
     }
 }
 
@@ -578,7 +583,7 @@ impl GoType for Map_ {
 
 #[derive(Clone)]
 pub struct Cond {
-    pub L: Iface,
+    pub L: Locker,
     /// Signals sent and waiters woken, as tickets.
     pub next: u64,
     pub woken: u64,
@@ -586,11 +591,11 @@ pub struct Cond {
 
 impl Zero for Cond {
     fn zero() -> Self {
-        Cond { L: Iface::zero(), next: 0, woken: 0 }
+        Cond { L: Locker::zero(), next: 0, woken: 0 }
     }
 }
 
-pub fn NewCond(l: Iface) -> Ptr<Cond> {
+pub fn NewCond(l: Locker) -> Ptr<Cond> {
     Ptr::new(Cond { L: l, next: 0, woken: 0 })
 }
 

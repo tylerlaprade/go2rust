@@ -191,6 +191,12 @@ func (e *Emitter) binary(x *ast.BinaryExpr) string {
 		}
 		return e.wrap("("+l+" "+x.Op.String()+" "+r+")", t)
 	}
+	// Operands of two interface types compare as interface values.
+	if (x.Op == token.EQL || x.Op == token.NEQ) && isInterface(xt) && isInterface(yt) && e.rustType(xt) != e.rustType(yt) {
+		any := types.NewInterfaceType(nil, nil)
+		l, r := e.ifaceAs(e.expr(x.X), xt, any), e.ifaceAs(e.expr(x.Y), yt, any)
+		return e.wrap("("+l+" "+x.Op.String()+" "+r+")", t)
+	}
 	l, r := e.expr(x.X), e.expr(x.Y)
 	switch x.Op {
 	case token.EQL, token.NEQ, token.LSS, token.LEQ, token.GTR, token.GEQ:
@@ -471,7 +477,8 @@ func (e *Emitter) typeAssert(x *ast.TypeAssertExpr) string {
 	v := e.expr(x.X)
 	t := e.typeOf(x.Type)
 	if isInterface(t) {
-		return fmt.Sprintf("%s.assert_iface(%s, %q)", v, e.methodIDs(t), e.reflectName(t))
+		any := types.NewInterfaceType(nil, nil)
+		return e.ifaceAs(fmt.Sprintf("%s.assert_iface(%s, %q)", v, e.methodIDs(t), e.reflectName(t)), any, t)
 	}
 	return fmt.Sprintf("%s.assert::<%s>()", v, e.rustType(t))
 }
@@ -481,7 +488,12 @@ func (e *Emitter) typeAssertOk(x *ast.TypeAssertExpr) string {
 	v := e.expr(x.X)
 	t := e.typeOf(x.Type)
 	if isInterface(t) {
-		return fmt.Sprintf("%s.assert_iface_ok(%s)", v, e.methodIDs(t))
+		if e.rustType(t) == "Iface" {
+			return fmt.Sprintf("%s.assert_iface_ok(%s)", v, e.methodIDs(t))
+		}
+		r, ok := e.tmpName("r"), e.tmpName("ok")
+		any := types.NewInterfaceType(nil, nil)
+		return fmt.Sprintf("{ let (%s, %s) = %s.assert_iface_ok(%s); (%s, %s) }", r, ok, v, e.methodIDs(t), e.ifaceAs(r, any, t), ok)
 	}
 	return fmt.Sprintf("%s.assert_ok::<%s>()", v, e.rustType(t))
 }
@@ -523,12 +535,9 @@ func (e *Emitter) convertValue(v string, src, target types.Type) string {
 	}
 	if isInterface(target) {
 		if isInterface(src) {
-			return v
+			return e.ifaceAs(v, src, target)
 		}
-		if b, ok := src.(*types.Basic); ok && b.Info()&types.IsUntyped != 0 {
-			src = types.Default(src)
-		}
-		return "Iface::new(" + v + ")"
+		return e.ifaceAs("Iface::new("+v+")", types.NewInterfaceType(nil, nil), target)
 	}
 	// A type parameter's value where its core type is wanted, and back.
 	if tp, ok := types.Unalias(src).(*types.TypeParam); ok && coreType(tp) != nil && !isTypeParam(target) && !types.Identical(src, target) {
@@ -551,6 +560,27 @@ func (e *Emitter) convertValue(v string, src, target types.Type) string {
 		return e.wrap(r, target)
 	}
 	return v
+}
+
+// ifaceAs is an interface value as another interface type: the same
+// Iface, out of its newtype and into the other's (4.6). The value keeps
+// its dynamic type; assertions check the methods before they call this.
+func (e *Emitter) ifaceAs(v string, src, target types.Type) string {
+	srcT, tgtT := e.rustType(src), e.rustType(target)
+	if srcT == tgtT {
+		return v
+	}
+	if srcT != "Iface" {
+		v += ".0"
+	}
+	n, named := types.Unalias(target).(*types.Named)
+	switch {
+	case !named:
+		return v
+	case n.TypeArgs().Len() > 0:
+		return fmt.Sprintf("%s(%s, std::marker::PhantomData)", e.objName(n.Obj()), v)
+	}
+	return fmt.Sprintf("%s(%s)", tgtT, v)
 }
 
 // sameMemory converts between two types with one underlying type that

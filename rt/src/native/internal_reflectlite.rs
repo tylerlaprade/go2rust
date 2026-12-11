@@ -93,28 +93,28 @@ pub fn type_of(t: &Iface) -> &'static Desc {
     }
 }
 
-fn to_type(t: Option<&'static Desc>) -> Iface {
+fn to_type(t: Option<&'static Desc>) -> Type {
     match t {
-        None => Iface::zero(),
-        Some(t) => Iface::new(rtype { t: Some(t) }),
+        None => Type::zero(),
+        Some(t) => Type(Iface::new(rtype { t: Some(t) })),
     }
 }
 
-/// The operations of reflectlite.Type, called through the interface.
-pub trait Type {
+/// The operations of reflectlite.Type on an interface value of it.
+pub trait TypeMethods {
     fn Name(&self) -> GoString;
     fn PkgPath(&self) -> GoString;
     fn Size(&self) -> usize;
     fn Kind(&self) -> Kind;
-    fn Implements(&self, u: Iface) -> bool;
-    fn AssignableTo(&self, u: Iface) -> bool;
+    fn Implements(&self, u: Type) -> bool;
+    fn AssignableTo(&self, u: Type) -> bool;
     fn Comparable(&self) -> bool;
     fn String_(&self) -> GoString;
-    fn Elem(&self) -> Iface;
+    fn Elem(&self) -> Type;
 }
 
 
-impl Type for Iface {
+impl TypeMethods for Iface {
     fn Name(&self) -> GoString {
         GoString::lit(name(type_of(self)))
     }
@@ -131,10 +131,10 @@ impl Type for Iface {
     fn Kind(&self) -> Kind {
         kind(type_of(self))
     }
-    fn Implements(&self, u: Iface) -> bool {
+    fn Implements(&self, u: Type) -> bool {
         implements(type_of(self), type_of(&u))
     }
-    fn AssignableTo(&self, u: Iface) -> bool {
+    fn AssignableTo(&self, u: Type) -> bool {
         assignable_to(type_of(self), type_of(&u))
     }
     fn Comparable(&self) -> bool {
@@ -143,7 +143,7 @@ impl Type for Iface {
     fn String_(&self) -> GoString {
         GoString::lit(type_of(self).name)
     }
-    fn Elem(&self) -> Iface {
+    fn Elem(&self) -> Type {
         to_type(Some(elem(type_of(self))))
     }
 }
@@ -215,7 +215,7 @@ pub fn ValueOf(i: Iface) -> Value {
     }
 }
 
-pub fn TypeOf(i: Iface) -> Iface {
+pub fn TypeOf(i: Iface) -> Type {
     to_type(i.t)
 }
 
@@ -235,7 +235,7 @@ impl Value {
         self.t.map(kind).unwrap_or(Invalid)
     }
 
-    pub fn Type(self) -> Iface {
+    pub fn Type(self) -> Type {
         to_type(Some(must(&self)))
     }
 
@@ -329,6 +329,64 @@ fn kind_name(t: &'static Desc) -> &'static str {
     }
 }
 
+/// internal/reflectlite.Type: an interface value whose dynamic type is
+/// *rtype.
+#[repr(transparent)]
+pub struct Type(pub Iface);
+crate::go_interface!(Type);
+
+impl GoType for Type {
+    fn go_type() -> &'static Desc {
+        crate::go::describe_interface::<Self>(
+            "reflectlite.Type",
+            "internal/reflectlite",
+            &[
+                "AssignableTo(internal/reflectlite.Type) bool",
+                "Comparable() bool",
+                "Elem() internal/reflectlite.Type",
+                "Implements(internal/reflectlite.Type) bool",
+                "Kind() internal/abi.Kind",
+                "Name() string",
+                "PkgPath() string",
+                "Size() uintptr",
+                "String() string",
+                "internal/reflectlite.common() *internal/abi.Type",
+                "internal/reflectlite.uncommon() *internal/abi.UncommonType",
+            ],
+        )
+    }
+}
+
+impl Type {
+    pub fn Name(this: &Iface) -> GoString {
+        TypeMethods::Name(this)
+    }
+    pub fn PkgPath(this: &Iface) -> GoString {
+        TypeMethods::PkgPath(this)
+    }
+    pub fn Size(this: &Iface) -> usize {
+        TypeMethods::Size(this)
+    }
+    pub fn Kind(this: &Iface) -> Kind {
+        TypeMethods::Kind(this)
+    }
+    pub fn Implements(this: &Iface, u: Type) -> bool {
+        TypeMethods::Implements(this, u)
+    }
+    pub fn AssignableTo(this: &Iface, u: Type) -> bool {
+        TypeMethods::AssignableTo(this, u)
+    }
+    pub fn Comparable(this: &Iface) -> bool {
+        TypeMethods::Comparable(this)
+    }
+    pub fn String_(this: &Iface) -> GoString {
+        TypeMethods::String_(this)
+    }
+    pub fn Elem(this: &Iface) -> Type {
+        TypeMethods::Elem(this)
+    }
+}
+
 // rtype as an interface value: its descriptor, with the methods of
 // reflectlite.Type for interfaces to call.
 macro_rules! rtype_methods {
@@ -336,7 +394,7 @@ macro_rules! rtype_methods {
         vec![$(Method::new($go, {
             fn w(r: &Val $(, a: $a)*) -> $r {
                 let i = Iface::new(r.downcast_ref::<rtype>().unwrap().clone());
-                Type::$m(&i $(, a as $a)*)
+                TypeMethods::$m(&i $(, a as $a)*)
             }
             w as fn(&Val $(, $a)*) -> $r
         })),*]
@@ -355,10 +413,10 @@ impl GoType for rtype {
                     panic_str("go2rust: reflectlite.Type's unexported methods are not supported".to_string())
                 }
                 let mut ms = rtype_methods!(
-                    "AssignableTo(internal/reflectlite.Type) bool" => AssignableTo: fn(&Val, Iface) -> bool,
+                    "AssignableTo(internal/reflectlite.Type) bool" => AssignableTo: fn(&Val, Type) -> bool,
                     "Comparable() bool" => Comparable: fn(&Val) -> bool,
-                    "Elem() internal/reflectlite.Type" => Elem: fn(&Val) -> Iface,
-                    "Implements(internal/reflectlite.Type) bool" => Implements: fn(&Val, Iface) -> bool,
+                    "Elem() internal/reflectlite.Type" => Elem: fn(&Val) -> Type,
+                    "Implements(internal/reflectlite.Type) bool" => Implements: fn(&Val, Type) -> bool,
                     "Kind() internal/abi.Kind" => Kind: fn(&Val) -> Kind,
                     "Name() string" => Name: fn(&Val) -> GoString,
                     "PkgPath() string" => PkgPath: fn(&Val) -> GoString,

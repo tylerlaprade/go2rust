@@ -154,11 +154,13 @@ func (e *Emitter) methodCall(x *ast.CallExpr, fun *ast.SelectorExpr, sel *types.
 // ifaceCall calls a method of an interface value.
 func (e *Emitter) ifaceCall(t types.Type, m *types.Func, recv string, args []string) string {
 	if n, ok := types.Unalias(t).(*types.Named); ok {
-		trait := e.objName(n.Obj())
-		if n.Obj().Pkg() == nil {
-			trait = n.Obj().Name()
+		// The interface type's associated function, which takes any
+		// interface value.
+		owner := e.rustType(n)
+		if n.TypeArgs().Len() > 0 {
+			owner = "<" + owner + ">"
 		}
-		return trait + "::" + ident(m.Name()) + "(&" + recv + prefixComma(args) + ")"
+		return owner + "::" + ident(m.Name()) + "(&" + recv + prefixComma(args) + ")"
 	}
 	sig := m.Type().(*types.Signature)
 	var ts []string
@@ -274,7 +276,7 @@ func (e *Emitter) methodExpr(x *ast.SelectorExpr, sel *types.Selection) string {
 	if isInterface(sel.Recv()) {
 		return fmt.Sprintf("Func::from(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, e.ifaceCall(sel.Recv(), m, "a0", as[1:]))
 	}
-	return fmt.Sprintf("Func::from(move |%s| -> %s { %s::%s(%s) })", strings.Join(ps, ", "), res, e.methodOwner(m), ident(m.Name()), strings.Join(as, ", "))
+	return fmt.Sprintf("Func::from(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, e.selectedCall(sel, "a0", as[1:]))
 }
 
 // ---- Conversions (4.8).

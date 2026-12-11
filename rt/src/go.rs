@@ -333,6 +333,19 @@ pub fn describe_comparable<T: GoType + Zero + PartialEq + GoHash>(name: &str, pk
     cache(id, build::<T>(name.to_string(), pkg_path, kind, size, methods(), parts, Some(eq_erased::<T>), Some(hash_erased::<T>), ptr_of::<T>()))
 }
 
+/// The descriptor of a named interface type: Go compares and hashes its
+/// values by their dynamic values. `imethods` are the interface's method
+/// keys, sorted.
+pub fn describe_interface<T: GoType + Zero + PartialEq + GoHash>(name: &str, pkg_path: &'static str, imethods: &'static [&'static str]) -> &'static Type {
+    let id = TypeId::of::<T>();
+    if let Some(t) = cached(id) {
+        return t;
+    }
+    let mut t = build::<T>(name.to_string(), pkg_path, Kind::Interface, 16, Vec::new(), Parts::None, Some(eq_erased::<T>), Some(hash_erased::<T>), ptr_of::<T>());
+    t.imethods = imethods;
+    cache(id, t)
+}
+
 macro_rules! basic_go_type {
     ($($t:ty => $d:ident),*) => {
         $(impl GoType for $t {
@@ -458,18 +471,75 @@ impl<T: GoType + Zero + Clone + Send + 'static> GoType for Chan<T> {
     }
 }
 
-impl<F: ?Sized + Send + Sync + 'static> GoType for crate::func::Func<F> {
-    fn go_type() -> &'static Type {
-        let id = TypeId::of::<Self>();
-        if let Some(t) = cached(id) {
-            return t;
-        }
-        // The descriptor names no signature: the Rust type of a function
-        // value does not carry Go's parameter names and types.
-        let t = build::<Self>("func".to_string(), "", Kind::Func, 8, Vec::new(), Parts::None, None, None, ptr_of::<Self>());
-        cache(id, t)
+/// The descriptor of a function type from its parameter and result
+/// types: `func(int, string) (bool, error)`. A Rust function type does
+/// not say whether its last parameter is variadic, so `func(...T)` is
+/// described as `func([]T)`.
+fn func_type<F: ?Sized + Send + Sync + 'static>(params: Vec<&'static Type>, results: Vec<&'static Type>) -> &'static Type
+where
+    crate::func::Func<F>: GoType + Zero,
+{
+    let id = TypeId::of::<crate::func::Func<F>>();
+    if let Some(t) = cached(id) {
+        return t;
+    }
+    let names = |ts: &[&'static Type]| ts.iter().map(|t| t.name).collect::<Vec<_>>().join(", ");
+    let mut name = format!("func({})", names(&params));
+    match results.len() {
+        0 => {}
+        1 => name = format!("{name} {}", results[0].name),
+        _ => name = format!("{name} ({})", names(&results)),
+    }
+    let mut t = build::<crate::func::Func<F>>(name, "", Kind::Func, 8, Vec::new(), Parts::None, None, None, ptr_of::<crate::func::Func<F>>());
+    t.params = leak(params);
+    t.results = leak(results);
+    cache(id, t)
+}
+
+/// A single result's descriptor; `()` is no result. (So `func() struct{}`
+/// is described as `func()`: the one Go result type that is `()`.)
+fn result_types<R: GoType>() -> Vec<&'static Type> {
+    if TypeId::of::<R>() == TypeId::of::<()>() {
+        Vec::new()
+    } else {
+        vec![R::go_type()]
     }
 }
+
+macro_rules! func_go_types {
+    ($($p:ident),*) => {
+        impl<$($p: GoType,)* R: GoType> GoType for crate::func::Func<dyn Fn($($p),*) -> R + Send + Sync> {
+            fn go_type() -> &'static Type {
+                func_type::<dyn Fn($($p),*) -> R + Send + Sync>(vec![$($p::go_type()),*], result_types::<R>())
+            }
+        }
+        func_go_types!(@results [$($p),*] R1 R2);
+        func_go_types!(@results [$($p),*] R1 R2 R3);
+        func_go_types!(@results [$($p),*] R1 R2 R3 R4);
+        func_go_types!(@results [$($p),*] R1 R2 R3 R4 R5);
+        func_go_types!(@results [$($p),*] R1 R2 R3 R4 R5 R6);
+    };
+    (@results [$($p:ident),*] $($r:ident)*) => {
+        impl<$($p: GoType,)* $($r: GoType),*> GoType for crate::func::Func<dyn Fn($($p),*) -> ($($r),*) + Send + Sync> {
+            fn go_type() -> &'static Type {
+                func_type::<dyn Fn($($p),*) -> ($($r),*) + Send + Sync>(vec![$($p::go_type()),*], vec![$($r::go_type()),*])
+            }
+        }
+    };
+}
+func_go_types!();
+func_go_types!(A1);
+func_go_types!(A1, A2);
+func_go_types!(A1, A2, A3);
+func_go_types!(A1, A2, A3, A4);
+func_go_types!(A1, A2, A3, A4, A5);
+func_go_types!(A1, A2, A3, A4, A5, A6);
+func_go_types!(A1, A2, A3, A4, A5, A6, A7);
+func_go_types!(A1, A2, A3, A4, A5, A6, A7, A8);
+func_go_types!(A1, A2, A3, A4, A5, A6, A7, A8, A9);
+func_go_types!(A1, A2, A3, A4, A5, A6, A7, A8, A9, A10);
+func_go_types!(A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11);
+func_go_types!(A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12);
 
 /// struct{}, which carries nothing, as () does.
 impl GoType for () {
@@ -494,18 +564,26 @@ impl GoType for Iface {
 impl Iface {
     /// A concrete value boxed into an interface.
     pub fn new<T: GoType>(v: T) -> Iface {
+        let t = T::go_type();
         // An interface value converted to an interface keeps its dynamic
-        // type: generic code boxes a T that may be an interface.
-        if let Some(i) = (&v as &dyn Any).downcast_ref::<Iface>() {
-            return i.clone();
+        // type: generic code boxes a T that may be an interface. Every
+        // interface type is Iface or a transparent newtype of it
+        // (go_interface!).
+        if t.kind == Kind::Interface {
+            assert_eq!(std::mem::size_of::<T>(), std::mem::size_of::<Iface>(), "go2rust: interface type {} is not an Iface", t.name);
+            let v = std::mem::ManuallyDrop::new(v);
+            return unsafe { std::mem::transmute_copy::<T, Iface>(&v) };
         }
-        Iface::with_type(T::go_type(), v)
+        Iface::with_type(t, v)
     }
 
-    /// Whether the dynamic type is T.
+    /// Whether the dynamic type is T, or for an interface type T (a type
+    /// switch's case T in generic code), implements it.
     pub fn is<T: GoType>(&self) -> bool {
+        let want = T::go_type();
         match self.t {
-            Some(t) => crate::iface::same(t, T::go_type()),
+            Some(t) if want.kind == Kind::Interface => t.implements(want.imethods),
+            Some(t) => crate::iface::same(t, want),
             None => false,
         }
     }
@@ -529,6 +607,13 @@ impl Iface {
     fn downcast<T: GoType>(&self) -> Option<T> {
         if !self.is::<T>() {
             return None;
+        }
+        if T::go_type().kind == Kind::Interface {
+            // To an interface type: the same value, as that type, an Iface
+            // or a transparent newtype of one (go_interface!).
+            assert_eq!(std::mem::size_of::<T>(), std::mem::size_of::<Iface>());
+            let i = std::mem::ManuallyDrop::new(self.clone());
+            return Some(unsafe { std::mem::transmute_copy::<Iface, T>(&i) });
         }
         self.v.as_ref().and_then(|v| v.downcast_ref::<T>()).cloned()
     }
@@ -1182,7 +1267,7 @@ pub mod prelude {
     pub use crate::panic::{go_panic, recover};
     pub use crate::slice::{copy, copy_string, Slice};
     pub use crate::string::GoString;
-    pub use crate::{go_newtype, go_struct};
+    pub use crate::{go_interface, go_newtype, go_struct};
     pub use std::sync::Arc;
 }
 
@@ -1278,18 +1363,79 @@ impl GoBytes for Slice<u8> {
     }
 }
 
-/// The predeclared error interface, whose method values call through
-/// their dynamic type.
-#[allow(non_camel_case_types, non_snake_case)]
-pub trait error {
-    fn Error(&self) -> GoString;
+/// The predeclared error interface.
+#[allow(non_camel_case_types)]
+#[repr(transparent)]
+pub struct error(pub Iface);
+crate::go_interface!(error);
+
+impl GoType for error {
+    fn go_type() -> &'static Type {
+        describe_interface::<Self>("error", "", &["Error() string"])
+    }
 }
 
-impl error for Iface {
-    fn Error(&self) -> GoString {
-        let f: fn(&Val) -> GoString = unsafe { std::mem::transmute(self.method("Error() string")) };
-        f(self.val())
+#[allow(non_snake_case)]
+impl error {
+    pub fn Error(i: &Iface) -> GoString {
+        let f: fn(&Val) -> GoString = unsafe { std::mem::transmute(i.method("Error() string")) };
+        f(i.val())
     }
+}
+
+/// The parts of a named interface type's declaration, a newtype of
+/// Iface (`pub struct I(pub Iface);`, or for a generic interface
+/// `pub struct I<T>(pub Iface, pub PhantomData<fn() -> (T,)>);`): copies,
+/// ==, hashing and the zero value are the Iface's, and the value derefs
+/// to its Iface, through which its methods are called.
+#[macro_export]
+macro_rules! go_interface {
+    ($name:ident <$($tp:ident),*>) => {
+        $crate::go_interface!(@impls $name [$($tp),*] (<$crate::iface::Iface as $crate::mem::Zero>::zero(), std::marker::PhantomData));
+    };
+    ($name:ident) => {
+        $crate::go_interface!(@impls $name [] (<$crate::iface::Iface as $crate::mem::Zero>::zero()));
+    };
+    (@impls $name:ident [$($tp:ident),*] ($($zero:tt)*)) => {
+        impl<$($tp),*> Clone for $name<$($tp),*> {
+            fn clone(&self) -> Self {
+                let mut c: Self = $crate::mem::Zero::zero();
+                c.0 = self.0.clone();
+                c
+            }
+        }
+        impl<$($tp),*> $crate::mem::Zero for $name<$($tp),*> {
+            fn zero() -> Self {
+                $name($($zero)*)
+            }
+        }
+        impl<$($tp),*> PartialEq for $name<$($tp),*> {
+            fn eq(&self, o: &Self) -> bool {
+                self.0 == o.0
+            }
+        }
+        impl<$($tp),*> $crate::iface::GoHash for $name<$($tp),*> {
+            fn go_hash(&self, h: &mut dyn std::hash::Hasher) {
+                $crate::iface::GoHash::go_hash(&self.0, h)
+            }
+        }
+        impl<$($tp),*> $crate::print::Printable for $name<$($tp),*> {
+            fn print_to(&self, out: &mut Vec<u8>) {
+                $crate::print::Printable::print_to(&self.0, out)
+            }
+        }
+        impl<$($tp),*> std::ops::Deref for $name<$($tp),*> {
+            type Target = $crate::iface::Iface;
+            fn deref(&self) -> &$crate::iface::Iface {
+                &self.0
+            }
+        }
+        impl<$($tp),*> std::ops::DerefMut for $name<$($tp),*> {
+            fn deref_mut(&mut self) -> &mut $crate::iface::Iface {
+                &mut self.0
+            }
+        }
+    };
 }
 
 impl crate::mem::UPtr {

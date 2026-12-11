@@ -6,6 +6,7 @@ import (
 	"go/constant"
 	"go/token"
 	"go/types"
+	"sort"
 	"strings"
 
 	"go2rust/facts"
@@ -272,8 +273,8 @@ func (e *Emitter) nativeFunc(d *ast.FuncDecl) string {
 }
 
 // linkedCall is the body of a function declared without one whose
-// //go:linkname directive names a function or method of its own package
-// or of one it imports (go/types' badlinkname_Checker_infer is
+// //go:linkname directive names another function or method of its own
+// package or of one it imports (go/types' badlinkname_Checker_infer is
 // (*Checker).infer): a call of that. "" when there is none.
 func (e *Emitter) linkedCall(d *ast.FuncDecl, args []string) string {
 	if d.Doc == nil {
@@ -318,7 +319,9 @@ func (e *Emitter) linkedCall(d *ast.FuncDecl, args []string) string {
 			}
 			return fmt.Sprintf("%s::%s(%s)", e.objName(tn), ident(sym[i+1:]), strings.Join(args, ", "))
 		}
-		if fn, ok := pkg.Scope().Lookup(sym).(*types.Func); ok {
+		// A function that names itself (//go:linkname clone maps.clone)
+		// is one the runtime pushes to the package: a native.
+		if fn, ok := pkg.Scope().Lookup(sym).(*types.Func); ok && fn != e.facts.Types.Defs[d.Name] {
 			return fmt.Sprintf("%s(%s)", e.objName(fn), strings.Join(args, ", "))
 		}
 		return ""
@@ -370,7 +373,7 @@ func (e *Emitter) typeSpec(s *ast.TypeSpec, d *ast.GenDecl) string {
 	case *types.Struct:
 		return doc + e.structDecl(name, tparams, u, named) + e.goTypeImpls(named)
 	case *types.Interface:
-		return doc + e.interfaceDecl(name, u)
+		return doc + e.interfaceDecl(name, u, named)
 	default:
 		flags := ""
 		if types.Comparable(u) {
@@ -442,13 +445,33 @@ func fieldIdent(st *types.Struct, i int) string {
 	return ident(f.Name())
 }
 
-// interfaceDecl declares the trait that an interface's values are called
-// through; Iface implements it by looking the method up on the value's
-// dynamic type (4.6).
-func (e *Emitter) interfaceDecl(name string, it *types.Interface) string {
+// interfaceDecl declares a named interface type: a newtype of Iface, its
+// descriptor, and its methods, each an associated function that calls
+// the method of the value's dynamic type (4.6). The methods take any
+// interface value (&Iface): an interface's own methods and those it
+// embeds are called the same way.
+func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.Named) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "pub trait %s {\n", name)
-	var impls strings.Builder
+	args := typeArgsOf(named)
+	tparams := e.typeParams(named.TypeParams())
+	if args == "" {
+		fmt.Fprintf(&b, "#[repr(transparent)]\npub struct %s(pub Iface);\ngo_interface!(%s);\n", name, name)
+	} else {
+		// The type parameters appear only in the methods' signatures.
+		fmt.Fprintf(&b, "#[repr(transparent)]\npub struct %s%s(pub Iface, pub std::marker::PhantomData<fn() -> (%s,)>);\ngo_interface!(%s%s);\n",
+			name, args, strings.TrimSuffix(strings.TrimPrefix(args, "<"), ">"), name, args)
+	}
+	var keys []string
+	for i := 0; i < it.NumMethods(); i++ {
+		keys = append(keys, fmt.Sprintf("%q", descriptorKey(it.Method(i))))
+	}
+	sort.Strings(keys)
+	fmt.Fprintf(&b, "impl%s GoType for %s%s {\n    fn go_type() -> &'static gort::Type {\n        gort::describe_interface::<Self>(%s, %q, &[%s])\n    }\n}\n",
+		tparams, name, args, e.descriptorName(named), descriptorPkgPath(named), strings.Join(keys, ", "))
+	if it.NumMethods() == 0 {
+		return b.String() + "\n"
+	}
+	fmt.Fprintf(&b, "impl%s %s%s {\n", tparams, name, args)
 	for i := 0; i < it.NumMethods(); i++ {
 		m := it.Method(i)
 		sig := m.Type().(*types.Signature)
@@ -460,16 +483,14 @@ func (e *Emitter) interfaceDecl(name string, it *types.Interface) string {
 			as = append(as, p)
 		}
 		res := e.tupleType(sig.Results())
-		head := fmt.Sprintf("fn %s(&self%s)", ident(m.Name()), prefixComma(ps))
+		head := fmt.Sprintf("pub fn %s(this: &Iface%s)", ident(m.Name()), prefixComma(ps))
 		if res != "()" {
 			head += " -> " + res
 		}
-		fmt.Fprintf(&b, "    %s;\n", head)
-		fmt.Fprintf(&impls, "    %s {\n        let f: fn(&gort::Val%s) -> %s = unsafe { std::mem::transmute(self.method(%q)) };\n        f(self.val()%s)\n    }\n",
+		fmt.Fprintf(&b, "    %s {\n        let f: fn(&gort::Val%s) -> %s = unsafe { std::mem::transmute(this.method(%q)) };\n        f(this.val()%s)\n    }\n",
 			head, prefixComma(ts), res, methodKey(m), prefixComma(as))
 	}
-	b.WriteString("}\n")
-	fmt.Fprintf(&b, "impl %s for Iface {\n%s}\n\n", name, impls.String())
+	b.WriteString("}\n\n")
 	return b.String()
 }
 

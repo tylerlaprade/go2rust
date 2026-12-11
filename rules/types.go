@@ -15,11 +15,8 @@ func (e *Emitter) rustType(t types.Type) string {
 	case *types.Basic:
 		return basicType(t)
 	case *types.Named:
-		if _, ok := core(t).(*types.Interface); ok {
-			// Every interface value is an Iface; the interface's own
-			// name is the trait its methods are called through.
-			return "Iface"
-		}
+		// A named interface is a newtype of Iface, as every named type is
+		// a newtype of its underlying type (4.6).
 		name := e.objName(t.Obj())
 		if args := t.TypeArgs(); args.Len() > 0 {
 			var as []string

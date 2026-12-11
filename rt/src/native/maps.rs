@@ -3,7 +3,7 @@
 use crate::iface::{Iface, Ops};
 
 /// maps.clone: a new map with m's entries, of m's type; nil for nil.
-pub fn clone(m: Iface) -> Iface {
+pub fn clone_(m: Iface) -> Iface {
     let Some(t) = m.t else { return m };
     let Ops::Map { clone, .. } = t.ops else {
         crate::panic::runtime_error(&format!("maps.clone of a {} value", t.name))

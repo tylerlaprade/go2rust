@@ -1,6 +1,5 @@
 //! os's runtime hooks.
 
-use crate::iface::Iface;
 use crate::slice::Slice;
 use crate::string::GoString;
 
@@ -24,8 +23,8 @@ pub fn sigpipe() {
 }
 
 /// pidfd process handles are not offered: os/exec waits on pids.
-pub fn checkClonePidfd() -> Iface {
-    crate::panic::error_value("pidfd not supported")
+pub fn checkClonePidfd() -> crate::go::error {
+    crate::go::error(crate::panic::error_value("pidfd not supported"))
 }
 
 /// Go masks SIGSYS around a pidfd probe; nothing here installs a handler.

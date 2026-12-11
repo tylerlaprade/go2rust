@@ -154,19 +154,24 @@ pub fn Stack(_buf: crate::slice::Slice<u8>, _all: bool) -> isize {
 }
 
 /// runtime.Error: the errors the runtime panics with.
-pub trait Error {
-    fn Error(&self) -> GoString;
-    fn RuntimeError(&self);
+#[repr(transparent)]
+pub struct Error(pub Iface);
+crate::go_interface!(Error);
+
+impl crate::go::GoType for Error {
+    fn go_type() -> &'static crate::iface::Type {
+        crate::go::describe_interface::<Self>("runtime.Error", "runtime", &["Error() string", "RuntimeError()"])
+    }
 }
 
-impl Error for Iface {
-    fn Error(&self) -> GoString {
-        let f: fn(&crate::iface::Val) -> GoString = unsafe { std::mem::transmute(self.method("Error() string")) };
-        f(self.val())
+impl Error {
+    pub fn Error(i: &Iface) -> GoString {
+        let f: fn(&crate::iface::Val) -> GoString = unsafe { std::mem::transmute(i.method("Error() string")) };
+        f(i.val())
     }
-    fn RuntimeError(&self) {
-        let f: fn(&crate::iface::Val) = unsafe { std::mem::transmute(self.method("RuntimeError()")) };
-        f(self.val())
+    pub fn RuntimeError(i: &Iface) {
+        let f: fn(&crate::iface::Val) = unsafe { std::mem::transmute(i.method("RuntimeError()")) };
+        f(i.val())
     }
 }
 

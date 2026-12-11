@@ -42,8 +42,8 @@ Every Go type has one Rust type. `Clone` on any of them is Go's copy.
 | `struct{…}` | a Rust `struct` | Plain fields. `PartialEq` and `Hash` when Go can compare it. |
 | a named type `T` of a struct | `pub struct T { … }` | |
 | a named type `T` of a non-struct | `pub struct T(pub U)` | A newtype, so `T` can have methods of its own. |
-| interface `I` | `Iface<dyn I>` | `I` becomes a Rust trait (see 4.6); the value also carries its Go type. |
-| `any`, `interface{}` | `Any` | An interface with no methods. |
+| a named interface type `I` | `pub struct I(pub Iface)` | A newtype of `Iface`, as every named type is a newtype, so that `I` is a type of its own in `%T`, reflect and type switches (`*error`, `[]io.Reader`, `reflect.TypeFor[I]()`). See 4.6. |
+| `any`, `interface{}`, an interface literal | `Iface` | The boxed value with its Go type descriptor. |
 | type parameter `T` | a Rust type parameter | Bounds from the constraint (see 4.8). |
 
 A function with several results returns a tuple.
@@ -233,10 +233,11 @@ The loop variables follow 1.2 and 3.5.
 
 ### 4.6 Interfaces
 
-- A Go interface `I` becomes a trait `I` with its methods. Every named type implements the traits of the interfaces it satisfies, as a generated `impl I for T` that calls `T`'s methods.
-- An interface value is `Iface<dyn I>`: the boxed value with its Go type descriptor. A value enters an interface where `go/types` records an implicit conversion (an assignment, an argument, a return, a send, a composite literal element), as `Iface::new(v)`.
-- `x.(T)` → `x.downcast::<T>()` or Go's panic, `interface conversion: …`; `v, ok := x.(T)` → `x.downcast_ok::<T>()`. To an interface type: `x.cast::<dyn J>()`.
-- `==` compares the descriptors, then the values; comparing uncomparable values panics as Go does.
+- An interface value is an `Iface`: the boxed value with its Go type descriptor. A named interface type `I` is `pub struct I(pub Iface)` (with a `PhantomData` of its type parameters when it is generic); `go_interface!` gives it Go's copy, `==`, hashing and zero value, and it derefs to its `Iface`. Its descriptor (`describe_interface`) has its name and method keys.
+- `I`'s methods, its own and those it embeds, are associated functions over `&Iface` that call the method of the value's dynamic type by its key: `io::Reader::Read(&r, p)`. Taking `&Iface`, they serve a value of any interface type, so a method an interface embeds is called the same way wherever it is reached.
+- A value enters an interface where `go/types` records an implicit conversion (an assignment, an argument, a return, a send, a composite literal element), as `I(Iface::new(v))`, or `Iface::new(v)` for `any`. Between interface types the `Iface` moves from one newtype to the other: `io::Writer(rw.0)`. Generic code boxes a type parameter's value with `Iface::new`, which keeps an interface value's dynamic type whatever interface type the parameter is.
+- `x.(T)` → `x.assert::<T>()` or Go's panic, `interface conversion: …`; `v, ok := x.(T)` → `x.assert_ok::<T>()`. To an interface type: `x.assert_iface(&[keys], name)`, its result moved into `I`.
+- `==` compares the descriptors, then the values; comparing uncomparable values panics as Go does. Operands of two interface types compare as `Iface`s.
 - `fmt`'s `%v` and `%T`, and `reflect`, read the descriptor.
 
 ### 4.7 Operators
@@ -266,7 +267,7 @@ The loop variables follow 1.2 and 3.5.
 - between two struct types with the same fields → field by field: `{ let s = x; T { a: s.a, b: s.b } }`;
 - between pointers whose base types have one underlying type → the same pointer: `p.cast::<T>()`. Structs are `#[repr(C)]` and newtypes `#[repr(transparent)]`, so the two base types have one layout. Slicing a named array type casts its pointer to the Rust array the same way;
 - `return f()`, `a, b = f()` and `g(f())` convert each of `f`'s results to the type that receives it, as single values do;
-- to an interface → `Iface::new(x)` (4.6);
+- to an interface → `I(Iface::new(x))`, or from another interface type `I(x.0)` (4.6);
 - `unsafe.Pointer` and `uintptr` → the runtime's pointer conversions.
 
 Type parameters: a generic function becomes a Rust generic function. `any` has no bound, `comparable` is `GoEq`, and a constraint listing types (`~int | ~float64`) becomes a runtime trait with the operations those types share.
@@ -303,7 +304,7 @@ Type parameters: a generic function becomes a Rust generic function. `any` has n
 
 These are not decided yet. Each is local, so deciding one does not change any other rule.
 
-- **Interface representation** (#605): whether `Iface<dyn I>` stores the descriptor next to the box or the trait exposes it.
+- **Interface literals:** an unnamed interface type with methods (`interface{ Unwrap() error }`) is `Iface`, as `any` is, so `[]interface{ M() }` and `[]any` share a descriptor. A newtype declared once per package, as unnamed structs are, would separate them; such composite types are rare.
 - **Pointer receivers' spelling:** `T::m(&p, a)` is always right. An extension trait per type would allow `p.m(a)`, which reads better.
 - **Rust-style names:** converting `fooBar` to `foo_bar` reads better, but needs a check that no two names in one scope collide.
 - **`uintptr` versus `uint`**: both are `usize`, so a `uintptr` in an interface prints as `uint` with `%T`, and a type switch cannot tell them apart. A runtime newtype for `uintptr` would fix it; `uintptr` is rare outside the runtime layer.

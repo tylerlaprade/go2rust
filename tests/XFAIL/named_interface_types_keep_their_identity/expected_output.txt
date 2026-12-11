@@ -1,0 +1,10 @@
+*error []main.Shape map[string]io.Reader
+error interface 1 true
+[]error []any map[string]io.Reader
+error main.Shape []fmt.Stringer main.Getter[int]
+main.Holder{Err:error(nil), Shape:main.Shape(nil), Any:interface {}(nil)}
+{e {2} <nil>} {Err:<nil> Shape:<nil> Any:1}
+hi main.Getter[string]
+false true true
+true 9
+{"Err":null,"Shape":{"S":1},"Any":[1]} <nil>
