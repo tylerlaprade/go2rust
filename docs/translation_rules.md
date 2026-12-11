@@ -148,6 +148,7 @@ A newtype's contents are the projection `.0`; a type parameter's core value, as 
 - `for cond { … }` → `while cond { … }`.
 - `for { … }` → `loop { … }`.
 - `for init; cond; post { body }` → `{ init; while cond { body; post } }`, with `continue` written as a jump to `post`: the body is a labeled block, `'body: { … }`, and `continue` is `break 'body`.
+- A condition with calls gc makes before its other operands (1.4) is evaluated each time at the start of the body, which breaks when it is false: the order pass writes `for init; ; post { ops; if !(cond) { break }; body }`.
 - Since Go 1.22 each iteration has its own loop variable. A plain loop variable already behaves that way. A shared one is copied into a fresh `Ptr` at the top of each iteration and copied back before `post`.
 - The body is a block of its own when it declares a name that hides a local variable around it (`i := i`), so that the copy and `post` use the loop's.
 
