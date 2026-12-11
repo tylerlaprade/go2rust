@@ -12,8 +12,9 @@ use crate::sched::{self, World};
 struct State<T> {
     buf: VecDeque<T>,
     closed: bool,
-    /// Senders on an unbuffered channel waiting for a receiver to take
-    /// their value, each with its ticket.
+    /// Senders waiting, oldest first, each with its ticket: on an
+    /// unbuffered channel for a receiver to take their value, on a
+    /// buffered one for room in the buffer.
     sendq: VecDeque<(u64, T)>,
     /// Receivers blocked on the channel, which make a send in a select
     /// ready.
@@ -140,20 +141,14 @@ impl<T: Clone + Zero + Send + 'static> Chan<T> {
             plain_runtime_error("send on closed channel")
         }
         if cap > 0 {
-            let mut v = Some(v);
-            loop {
-                let s = self.st(&g).unwrap();
-                if s.closed {
-                    drop(g);
-                    plain_runtime_error("send on closed channel")
-                }
-                if s.buf.len() < cap {
-                    s.buf.push_back(v.take().unwrap());
-                    sched::notify();
-                    return;
-                }
-                g = sched::wait(g);
+            let s = self.st(&g).unwrap();
+            if s.buf.len() < cap {
+                s.buf.push_back(v);
+                sched::notify();
+                return;
             }
+            // The buffer is full: the send waits in line, and a receive
+            // moves the oldest waiting value into the buffer it frees.
         }
         let ticket = TICKET.fetch_add(1, Ordering::Relaxed);
         self.st(&g).unwrap().sendq.push_back((ticket, v));
@@ -180,6 +175,9 @@ impl<T: Clone + Zero + Send + 'static> Chan<T> {
     fn try_recv(&self, g: &MutexGuard<'static, World>) -> Option<(T, bool)> {
         let s = self.st(g)?;
         if let Some(v) = s.buf.pop_front() {
+            if let Some((_, w)) = s.sendq.pop_front() {
+                s.buf.push_back(w);
+            }
             sched::notify();
             return Some((v, true));
         }
