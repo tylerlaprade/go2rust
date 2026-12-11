@@ -156,7 +156,9 @@ fn mutex_trylock(r: &Val) -> bool {
 sync_type!(Mutex, "sync.Mutex", [Method::new("Lock()", mutex_lock as fn(&Val)), Method::new("TryLock() bool", mutex_trylock as fn(&Val) -> bool), Method::new("Unlock()", mutex_unlock as fn(&Val))]);
 
 // ---- RWMutex: a writer waits for readers to leave, and new readers wait
-// for a waiting writer, as Go's does.
+// for a waiting writer, as Go's does. A writer's Unlock lets in every
+// reader waiting then, before another writer: Go's Unlock releases the
+// readers it blocked, and the next writer then waits for them.
 
 #[derive(Clone)]
 pub struct RWMutex {
@@ -165,11 +167,14 @@ pub struct RWMutex {
     pub writers_waiting: i64,
     /// Readers waiting for it, which syscall's fork lock asks about.
     pub readers_waiting: i64,
+    /// Waiting readers an Unlock let in, counted in readers, that have
+    /// not woken yet.
+    pub readers_let_in: i64,
 }
 
 impl Zero for RWMutex {
     fn zero() -> Self {
-        RWMutex { readers: 0, writers_waiting: 0, readers_waiting: 0 }
+        RWMutex { readers: 0, writers_waiting: 0, readers_waiting: 0, readers_let_in: 0 }
     }
 }
 
@@ -216,18 +221,24 @@ impl RWMutex {
             drop(_g);
             fatal("sync: Unlock of unlocked RWMutex")
         }
-        rw(&m, |s| s.readers = 0);
+        rw(&m, |s| {
+            s.readers = s.readers_waiting;
+            s.readers_let_in += s.readers_waiting;
+            s.readers_waiting = 0;
+        });
         crate::sched::notify();
     }
 
     pub fn RLock(m: Ptr<RWMutex>) {
         let mut g = crate::sched::lock();
         if rw(&m, |s| s.readers < 0 || s.writers_waiting > 0) {
+            // Behind a writer: in when a writer's Unlock lets it in.
             rw(&m, |s| s.readers_waiting += 1);
-            while rw(&m, |s| s.readers < 0 || s.writers_waiting > 0) {
+            while rw(&m, |s| s.readers_let_in == 0) {
                 g = crate::sched::wait(g);
             }
-            rw(&m, |s| s.readers_waiting -= 1);
+            rw(&m, |s| s.readers_let_in -= 1);
+            return;
         }
         rw(&m, |s| s.readers += 1);
     }

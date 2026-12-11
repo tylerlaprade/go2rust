@@ -1,0 +1,7 @@
+hello ann;hello ann; true interface
+"" no greeter true
+2 1
+b a
+[first x second x]
+picked true
+recovered: reflect: Call with too few input arguments

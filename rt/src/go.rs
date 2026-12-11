@@ -39,6 +39,9 @@ pub trait GoUnder: Sized {
     type Under;
     fn under(self) -> Self::Under;
     fn wrap(u: Self::Under) -> Self;
+    /// The underlying value in place: what generic code indexes when a
+    /// type parameter's core type is an array.
+    fn under_mut(&mut self) -> &mut Self::Under;
 }
 
 macro_rules! under_identity {
@@ -47,6 +50,7 @@ macro_rules! under_identity {
             type Under = $t;
             fn under(self) -> Self { self }
             fn wrap(u: Self) -> Self { u }
+    fn under_mut(&mut self) -> &mut Self { self }
         })*
     };
 }
@@ -55,31 +59,37 @@ impl<T> GoUnder for Slice<T> {
     type Under = Slice<T>;
     fn under(self) -> Self { self }
     fn wrap(u: Self) -> Self { u }
+    fn under_mut(&mut self) -> &mut Self { self }
 }
 impl<K, V> GoUnder for Map<K, V> {
     type Under = Map<K, V>;
     fn under(self) -> Self { self }
     fn wrap(u: Self) -> Self { u }
+    fn under_mut(&mut self) -> &mut Self { self }
 }
 impl<T> GoUnder for Ptr<T> {
     type Under = Ptr<T>;
     fn under(self) -> Self { self }
     fn wrap(u: Self) -> Self { u }
+    fn under_mut(&mut self) -> &mut Self { self }
 }
 impl<T> GoUnder for Chan<T> {
     type Under = Chan<T>;
     fn under(self) -> Self { self }
     fn wrap(u: Self) -> Self { u }
+    fn under_mut(&mut self) -> &mut Self { self }
 }
 impl<F: ?Sized> GoUnder for crate::func::Func<F> {
     type Under = crate::func::Func<F>;
     fn under(self) -> Self { self }
     fn wrap(u: Self) -> Self { u }
+    fn under_mut(&mut self) -> &mut Self { self }
 }
 impl<T, const N: usize> GoUnder for [T; N] {
     type Under = [T; N];
     fn under(self) -> Self { self }
     fn wrap(u: Self) -> Self { u }
+    fn under_mut(&mut self) -> &mut Self { self }
 }
 
 /// A number, as generic code converts it: through the widest type of its
@@ -489,7 +499,7 @@ impl<T: GoType + Zero + Clone + Send + 'static> GoType for Chan<T> {
 /// types: `func(int, string) (bool, error)`. A Rust function type does
 /// not say whether its last parameter is variadic, so `func(...T)` is
 /// described as `func([]T)`.
-fn func_type<F: ?Sized + Send + Sync + 'static>(params: Vec<&'static Type>, results: Vec<&'static Type>) -> &'static Type
+fn func_type<F: ?Sized + Send + Sync + 'static>(params: Vec<&'static Type>, results: Vec<&'static Type>, ops: Ops) -> &'static Type
 where
     crate::func::Func<F>: GoType + Zero,
 {
@@ -507,7 +517,37 @@ where
     let mut t = build::<crate::func::Func<F>>(name, "", Kind::Func, 8, Vec::new(), Parts::None, None, None, ptr_of::<crate::func::Func<F>>());
     t.params = leak(params);
     t.results = leak(results);
+    t.ops = ops;
     cache(id, t)
+}
+
+/// A function's single result in interfaces: none for `()`.
+fn result_ifaces<R: GoType>(r: R) -> Vec<Iface> {
+    if TypeId::of::<R>() == TypeId::of::<()>() {
+        Vec::new()
+    } else {
+        vec![Iface::new(r)]
+    }
+}
+
+/// A function's single result from interfaces, as MakeFunc's function
+/// returned them.
+fn result_from<R: GoType>(out: Vec<Iface>) -> R {
+    if TypeId::of::<R>() == TypeId::of::<()>() {
+        return Iface::new(()).assert::<R>();
+    }
+    value_from(out.into_iter().next().expect("reflect: wrong return count from function created by MakeFunc"))
+}
+
+/// An argument or result of a dynamic call as its parameter's type: a
+/// nil interface stays nil for an interface type, as Go passes it.
+fn value_from<P: GoType>(i: Iface) -> P {
+    if i.is_nil() && P::go_type().kind == Kind::Interface {
+        assert_eq!(std::mem::size_of::<P>(), std::mem::size_of::<Iface>());
+        let i = std::mem::ManuallyDrop::new(i);
+        return unsafe { std::mem::transmute_copy::<Iface, P>(&i) };
+    }
+    i.assert::<P>()
 }
 
 /// A single result's descriptor; `()` is no result. (So `func() struct{}`
@@ -522,9 +562,19 @@ fn result_types<R: GoType>() -> Vec<&'static Type> {
 
 macro_rules! func_go_types {
     ($($p:ident),*) => {
+        #[allow(non_snake_case, unused_mut, unused_variables)]
         impl<$($p: GoType,)* R: GoType> GoType for crate::func::Func<dyn Fn($($p),*) -> R + Send + Sync> {
             fn go_type() -> &'static Type {
-                func_type::<dyn Fn($($p),*) -> R + Send + Sync>(vec![$($p::go_type()),*], result_types::<R>())
+                type F<$($p,)* R> = dyn Fn($($p),*) -> R + Send + Sync;
+                let ops = Ops::Func {
+                    call: |f, args| {
+                        let f = f.downcast_ref::<crate::func::Func<F<$($p,)* R>>>().expect("reflect: a function of another type");
+                        let mut it = args.into_iter();
+                        result_ifaces::<R>((f.get())($(value_from::<$p>(it.next().expect("reflect: too few arguments"))),*))
+                    },
+                    make: |imp| Arc::new(crate::func::Func::<F<$($p,)* R>>::from(move |$($p: $p),*| -> R { result_from::<R>(imp(vec![$(Iface::new($p)),*])) })),
+                };
+                func_type::<F<$($p,)* R>>(vec![$($p::go_type()),*], result_types::<R>(), ops)
             }
         }
         func_go_types!(@results [$($p),*] R1 R2);
@@ -534,9 +584,23 @@ macro_rules! func_go_types {
         func_go_types!(@results [$($p),*] R1 R2 R3 R4 R5 R6);
     };
     (@results [$($p:ident),*] $($r:ident)*) => {
+        #[allow(non_snake_case, unused_mut, unused_variables)]
         impl<$($p: GoType,)* $($r: GoType),*> GoType for crate::func::Func<dyn Fn($($p),*) -> ($($r),*) + Send + Sync> {
             fn go_type() -> &'static Type {
-                func_type::<dyn Fn($($p),*) -> ($($r),*) + Send + Sync>(vec![$($p::go_type()),*], vec![$($r::go_type()),*])
+                type F<$($p,)* $($r),*> = dyn Fn($($p),*) -> ($($r),*) + Send + Sync;
+                let ops = Ops::Func {
+                    call: |f, args| {
+                        let f = f.downcast_ref::<crate::func::Func<F<$($p,)* $($r),*>>>().expect("reflect: a function of another type");
+                        let mut it = args.into_iter();
+                        let ($($r),*) = (f.get())($(value_from::<$p>(it.next().expect("reflect: too few arguments"))),*);
+                        vec![$(Iface::new($r)),*]
+                    },
+                    make: |imp| Arc::new(crate::func::Func::<F<$($p,)* $($r),*>>::from(move |$($p: $p),*| -> ($($r),*) {
+                        let mut out = imp(vec![$(Iface::new($p)),*]).into_iter();
+                        ($(value_from::<$r>(out.next().expect("reflect: wrong return count from function created by MakeFunc"))),*)
+                    })),
+                };
+                func_type::<F<$($p,)* $($r),*>>(vec![$($p::go_type()),*], vec![$($r::go_type()),*], ops)
             }
         }
     };
@@ -1155,16 +1219,16 @@ macro_rules! go_struct {
         where
             $($ct: PartialEq),*
         {
-            fn eq(&self, o: &Self) -> bool {
-                true $(&& self.$c == o.$c)*
+            fn eq(&self, __o: &Self) -> bool {
+                true $(&& self.$c == __o.$c)*
             }
         }
         impl<$($tp: $crate::go::GoValue),*> $crate::iface::GoHash for $name<$($tp),*>
         where
             $($ct: $crate::iface::GoHash),*
         {
-            fn go_hash(&self, h: &mut dyn std::hash::Hasher) {
-                $($crate::iface::GoHash::go_hash(&self.$c, h);)*
+            fn go_hash(&self, __h: &mut dyn std::hash::Hasher) {
+                $($crate::iface::GoHash::go_hash(&self.$c, __h);)*
             }
         }
     };
@@ -1201,8 +1265,11 @@ macro_rules! go_newtype {
             fn under(self) -> $u {
                 self.0
             }
-            fn wrap(u: $u) -> Self {
-                $name(u)
+            fn wrap(__u: $u) -> Self {
+                $name(__u)
+            }
+            fn under_mut(&mut self) -> &mut $u {
+                &mut self.0
             }
         }
     };
@@ -1214,51 +1281,51 @@ macro_rules! go_newtype {
             fn to_i64(self) -> i64 { self.0.to_i64() }
             fn to_u64(self) -> u64 { self.0.to_u64() }
             fn to_f64(self) -> f64 { self.0.to_f64() }
-            fn from_i64(v: i64) -> Self { $name(<$u as $crate::go::GoNum>::from_i64(v)) }
-            fn from_u64(v: u64) -> Self { $name(<$u as $crate::go::GoNum>::from_u64(v)) }
-            fn from_f64(v: f64) -> Self { $name(<$u as $crate::go::GoNum>::from_f64(v)) }
+            fn from_i64(__v: i64) -> Self { $name(<$u as $crate::go::GoNum>::from_i64(__v)) }
+            fn from_u64(__v: u64) -> Self { $name(<$u as $crate::go::GoNum>::from_u64(__v)) }
+            fn from_f64(__v: f64) -> Self { $name(<$u as $crate::go::GoNum>::from_f64(__v)) }
         }
         impl $crate::go::GoArith for $name {
-            fn div(self, b: Self) -> Self { $name($crate::go::GoArith::div(self.0, b.0)) }
-            fn rem(self, b: Self) -> Self { $name($crate::go::GoArith::rem(self.0, b.0)) }
+            fn div(self, __b: Self) -> Self { $name($crate::go::GoArith::div(self.0, __b.0)) }
+            fn rem(self, __b: Self) -> Self { $name($crate::go::GoArith::rem(self.0, __b.0)) }
         }
         impl $crate::go::GoMinMax for $name {
             fn is_nan_(&self) -> bool { $crate::go::GoMinMax::is_nan_(&self.0) }
             fn is_neg_zero_(&self) -> bool { $crate::go::GoMinMax::is_neg_zero_(&self.0) }
         }
-        impl std::ops::Add for $name { type Output = Self; fn add(self, b: Self) -> Self { $name(self.0 + b.0) } }
-        impl std::ops::Sub for $name { type Output = Self; fn sub(self, b: Self) -> Self { $name(self.0 - b.0) } }
-        impl std::ops::Mul for $name { type Output = Self; fn mul(self, b: Self) -> Self { $name(self.0 * b.0) } }
+        impl std::ops::Add for $name { type Output = Self; fn add(self, __b: Self) -> Self { $name(self.0 + __b.0) } }
+        impl std::ops::Sub for $name { type Output = Self; fn sub(self, __b: Self) -> Self { $name(self.0 - __b.0) } }
+        impl std::ops::Mul for $name { type Output = Self; fn mul(self, __b: Self) -> Self { $name(self.0 * __b.0) } }
         impl $crate::go::GoNeg for $name { fn go_neg(self) -> Self { $name($crate::go::go_neg(self.0)) } }
     };
     (@integer $name:ident [$($tp:ident),*] $u:ty) => {
         impl $crate::num::GoInt for $name {
-            fn go_div(self, b: Self) -> Self { $name(self.0.go_div(b.0)) }
-            fn go_rem(self, b: Self) -> Self { $name(self.0.go_rem(b.0)) }
-            fn go_shl(self, s: u64) -> Self { $name(self.0.go_shl(s)) }
-            fn go_shr(self, s: u64) -> Self { $name(self.0.go_shr(s)) }
+            fn go_div(self, __b: Self) -> Self { $name(self.0.go_div(__b.0)) }
+            fn go_rem(self, __b: Self) -> Self { $name(self.0.go_rem(__b.0)) }
+            fn go_shl(self, __s: u64) -> Self { $name(self.0.go_shl(__s)) }
+            fn go_shr(self, __s: u64) -> Self { $name(self.0.go_shr(__s)) }
         }
-        impl std::ops::BitAnd for $name { type Output = Self; fn bitand(self, b: Self) -> Self { $name(self.0 & b.0) } }
-        impl std::ops::BitOr for $name { type Output = Self; fn bitor(self, b: Self) -> Self { $name(self.0 | b.0) } }
-        impl std::ops::BitXor for $name { type Output = Self; fn bitxor(self, b: Self) -> Self { $name(self.0 ^ b.0) } }
+        impl std::ops::BitAnd for $name { type Output = Self; fn bitand(self, __b: Self) -> Self { $name(self.0 & __b.0) } }
+        impl std::ops::BitOr for $name { type Output = Self; fn bitor(self, __b: Self) -> Self { $name(self.0 | __b.0) } }
+        impl std::ops::BitXor for $name { type Output = Self; fn bitxor(self, __b: Self) -> Self { $name(self.0 ^ __b.0) } }
         impl std::ops::Not for $name { type Output = Self; fn not(self) -> Self { $name(!self.0) } }
     };
     (@compare $name:ident [$($tp:ident),*] $u:ty) => {
         impl<$($tp: $crate::go::GoValue + $crate::go::GoEq),*> PartialEq for $name<$($tp),*> {
-            fn eq(&self, o: &Self) -> bool {
-                self.0 == o.0
+            fn eq(&self, __o: &Self) -> bool {
+                self.0 == __o.0
             }
         }
         impl<$($tp: $crate::go::GoValue + $crate::go::GoEq),*> $crate::iface::GoHash for $name<$($tp),*> {
-            fn go_hash(&self, h: &mut dyn std::hash::Hasher) {
-                $crate::iface::GoHash::go_hash(&self.0, h)
+            fn go_hash(&self, __h: &mut dyn std::hash::Hasher) {
+                $crate::iface::GoHash::go_hash(&self.0, __h)
             }
         }
     };
     (@order $name:ident [$($tp:ident),*] $u:ty) => {
         impl<$($tp: $crate::go::GoValue + PartialOrd),*> PartialOrd for $name<$($tp),*> {
-            fn partial_cmp(&self, o: &Self) -> Option<std::cmp::Ordering> {
-                self.0.partial_cmp(&o.0)
+            fn partial_cmp(&self, __o: &Self) -> Option<std::cmp::Ordering> {
+                self.0.partial_cmp(&__o.0)
             }
         }
     };
@@ -1424,18 +1491,18 @@ macro_rules! go_interface {
             }
         }
         impl<$($tp),*> PartialEq for $name<$($tp),*> {
-            fn eq(&self, o: &Self) -> bool {
-                self.0 == o.0
+            fn eq(&self, __o: &Self) -> bool {
+                self.0 == __o.0
             }
         }
         impl<$($tp),*> $crate::iface::GoHash for $name<$($tp),*> {
-            fn go_hash(&self, h: &mut dyn std::hash::Hasher) {
-                $crate::iface::GoHash::go_hash(&self.0, h)
+            fn go_hash(&self, __h: &mut dyn std::hash::Hasher) {
+                $crate::iface::GoHash::go_hash(&self.0, __h)
             }
         }
         impl<$($tp),*> $crate::print::Printable for $name<$($tp),*> {
-            fn print_to(&self, out: &mut Vec<u8>) {
-                $crate::print::Printable::print_to(&self.0, out)
+            fn print_to(&self, __out: &mut Vec<u8>) {
+                $crate::print::Printable::print_to(&self.0, __out)
             }
         }
         impl<$($tp),*> std::ops::Deref for $name<$($tp),*> {

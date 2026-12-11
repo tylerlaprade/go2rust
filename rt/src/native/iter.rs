@@ -41,6 +41,9 @@ impl<V: 'static> crate::go::GoUnder for Seq<V> {
     fn wrap(u: Self::Under) -> Self {
         Seq(u)
     }
+    fn under_mut(&mut self) -> &mut Self::Under {
+        &mut self.0
+    }
 }
 impl<K: 'static, V: 'static> crate::go::GoUnder for Seq2<K, V> {
     type Under = Func<dyn Fn(Func<dyn Fn(K, V) -> bool + Send + Sync>) + Send + Sync>;
@@ -49,6 +52,9 @@ impl<K: 'static, V: 'static> crate::go::GoUnder for Seq2<K, V> {
     }
     fn wrap(u: Self::Under) -> Self {
         Seq2(u)
+    }
+    fn under_mut(&mut self) -> &mut Self::Under {
+        &mut self.0
     }
 }
 impl<V: Send + Sync + 'static> crate::go::GoType for Seq<V> {

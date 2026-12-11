@@ -1054,6 +1054,37 @@ fn boxed(t: &'static Desc, v: Arc<Val>, flag: u8) -> Value {
     Value { typ_: Some(t), ptr, keep: Some(v), flag }
 }
 
+/// A value of type t from an interface: the interface itself when t is
+/// an interface type, as a call's argument or result of that type is.
+fn value_as(t: &'static Desc, i: Iface) -> Value {
+    if t.kind == K::Interface {
+        boxed(t, Arc::new(i), 0)
+    } else {
+        ValueOf(i)
+    }
+}
+
+/// A function of type typ whose calls call f with their arguments
+/// (reflect.MakeFunc).
+pub fn MakeFunc(typ: Type, f: Func<dyn Fn(Slice<Value>) -> Slice<Value> + Send + Sync>) -> Value {
+    if typ.is_nil() {
+        panic_str("reflect: call of MakeFunc with nil type".to_string());
+    }
+    let t = type_of(&typ);
+    let Ops::Func { make, .. } = t.ops else { panic_str("reflect: call of MakeFunc with non-Func type".to_string()) };
+    let (params, results) = (t.params, t.results);
+    let imp = Arc::new(move |args: Vec<Iface>| -> Vec<Iface> {
+        let ins: Vec<Value> = args.into_iter().zip(params.iter()).map(|(a, pt)| value_as(pt, a)).collect();
+        let outs = (f.get())(Slice::from(ins));
+        let outs = outs.as_slice();
+        if outs.len() != results.len() {
+            panic_str("reflect: wrong return count from function created by MakeFunc".to_string());
+        }
+        outs.iter().map(|v| v.clone().Interface()).collect()
+    });
+    boxed(t, make(imp), 0)
+}
+
 /// The value an interface holds, readable but not settable.
 pub fn ValueOf(i: Iface) -> Value {
     match (i.t, i.v) {
@@ -1130,9 +1161,10 @@ pub fn MakeSlice(typ: Type, len: isize, cap: isize) -> Value {
     }
 }
 
-/// Copies elements from src into dst, a slice or an addressable array,
-/// as the built-in copy does.
-pub fn Copy(dst: Value, src: Value) -> isize {
+/// reflect.Copy, spelled Copy_ as the translator spells a Go name that is
+/// a Rust trait's: copies elements from src into dst, a slice or an
+/// addressable array, as the built-in copy does.
+pub fn Copy_(dst: Value, src: Value) -> isize {
     let dt = dst.must("reflect.Copy");
     let st = src.must("reflect.Copy");
     let (dp, dn) = match dt.kind {
@@ -1190,6 +1222,29 @@ pub fn Swapper(slice: Iface) -> Func<dyn Fn(isize, isize) + Send + Sync> {
 }
 
 impl Value {
+    /// Calls the function v with the arguments in args (Go's Call).
+    pub fn Call(self, args: Slice<Value>) -> Slice<Value> {
+        let t = self.must("reflect.Value.Call");
+        if t.kind != K::Func {
+            panic_str(format!("reflect: call of reflect.Value.Call on {} Value", kind_name(t)));
+        }
+        let Ops::Func { call, .. } = t.ops else { unsupported(&format!("Call of {}", t.name)) };
+        if t.variadic {
+            unsupported("Call of a variadic function");
+        }
+        let args = args.as_slice();
+        if args.len() < t.params.len() {
+            panic_str("reflect: Call with too few input arguments".to_string());
+        }
+        if args.len() > t.params.len() {
+            panic_str("reflect: Call with too many input arguments".to_string());
+        }
+        let ins = args.iter().map(|a| a.clone().Interface()).collect();
+        let f = unsafe { (t.boxv)(self.ptr) };
+        let outs: Vec<Value> = call(&*f, ins).into_iter().zip(t.results.iter()).map(|(o, rt)| value_as(rt, o)).collect();
+        Slice::from(outs)
+    }
+
     fn must(&self, method: &str) -> &'static Desc {
         match self.typ_ {
             Some(t) => t,

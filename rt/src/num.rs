@@ -132,7 +132,8 @@ macro_rules! complex {
             }
         }
         impl $c {
-            pub fn new(re: $f, im: $f) -> Self {
+            /// A const fn, so that a Go complex constant is a Rust const.
+            pub const fn new(re: $f, im: $f) -> Self {
                 $c { re, im }
             }
             pub fn add(self, o: Self) -> Self {

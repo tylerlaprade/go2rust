@@ -153,6 +153,13 @@ pub enum Ops {
     },
     /// The channel at an address: its length and capacity.
     Chan { len: unsafe fn(*const u8) -> isize, cap: unsafe fn(*const u8) -> isize },
+    /// A function type's call of a value, with its arguments and results
+    /// in interfaces (reflect.Value.Call), and a function of the type
+    /// that calls `imp` with its arguments (reflect.MakeFunc).
+    Func {
+        call: fn(f: &Val, args: Vec<Iface>) -> Vec<Iface>,
+        make: fn(imp: Arc<dyn Fn(Vec<Iface>) -> Vec<Iface> + Send + Sync>) -> Arc<Val>,
+    },
 }
 
 impl Type {

@@ -37,6 +37,13 @@ pub trait Zero {
     fn zero() -> Self;
 }
 
+/// The marker a generic struct holds for type parameters no field uses.
+impl<T: ?Sized> Zero for std::marker::PhantomData<T> {
+    fn zero() -> Self {
+        std::marker::PhantomData
+    }
+}
+
 macro_rules! zero_default {
     ($($t:ty),*) => { $(impl Zero for $t { #[inline] fn zero() -> Self { Default::default() } })* };
 }

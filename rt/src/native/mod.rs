@@ -32,6 +32,7 @@ pub mod internal_syscall_unix;
 pub mod iter;
 pub mod hash_crc32;
 pub mod maps;
+pub mod net;
 pub mod net_url;
 pub mod math;
 pub mod math_rand;
@@ -43,6 +44,7 @@ pub mod sync;
 pub mod sync_atomic;
 pub mod syscall;
 pub mod time;
+pub mod unique;
 
 use crate::string::GoString;
 
