@@ -70,6 +70,12 @@ for all 136 packages of its source (go/types, go/parser,
 x/tools/go/packages, encoding/json, os/exec and the rest of what they use)
 as the Go-built translator does.
 
+Its `reflect` is native (`rt/src/native/reflect.rs`): types, fields and
+tags, values and setters, `Call` and `MakeFunc`, `Convert`, method values
+(`Value.Method`, `MethodByName`), `Seq` and `Seq2`, and channel `Send`,
+`Recv` and `Close`. `Type.Method`, variadic function types and `Call` of a
+variadic function are not supported yet.
+
 ### External Package Handling
 
 Go2Rust provides four modes for handling external package imports:

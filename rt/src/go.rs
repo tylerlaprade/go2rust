@@ -202,17 +202,72 @@ impl Parts {
 
     /// The parts of `chan T`, or of a named type of it.
     pub fn chan<T: GoType + Zero + Clone + Send + 'static>() -> Parts {
-        Parts::Chan(T::go_type, Ops::Chan { len: |p| unsafe { (*(p as *const Chan<T>)).len() }, cap: |p| unsafe { (*(p as *const Chan<T>)).cap() } })
+        Parts::Chan(
+            T::go_type,
+            Ops::Chan {
+                len: |p| unsafe { (*(p as *const Chan<T>)).len() },
+                cap: |p| unsafe { (*(p as *const Chan<T>)).cap() },
+                recv: |p| {
+                    let (v, ok) = unsafe { (*(p as *const Chan<T>)).recv2() };
+                    (Arc::new(v), ok)
+                },
+                send: |p, v| unsafe { (*(p as *const Chan<T>)).send(v.downcast_ref::<T>().expect("reflect: a value of another type sent").clone()) },
+                close: |p| unsafe { (*(p as *const Chan<T>)).close() },
+            },
+        )
     }
 }
 
 impl Method {
-    /// A method entry: `f` is the method's wrapper, any fn pointer whose
+    /// A method entry: `f` is the method's wrapper, a fn pointer whose
     /// first parameter is the receiver as `&Val`.
-    pub fn new<F: Copy + Any + Send + Sync>(name: &'static str, f: F) -> Method {
-        Method { name, f: Box::leak(Box::new(f)) }
+    pub fn new<F: MethodFn>(name: &'static str, f: F) -> Method {
+        Method { name, f: Box::leak(Box::new(f)), typ: F::func_type, bind: bind_erased::<F> }
     }
 }
+
+/// A method's wrapper, `fn(&Val, A…) -> R`, as reflect sees the method:
+/// the function type of its method values, `func(A…) R`, and the method
+/// value of one receiver, a function of that type.
+pub trait MethodFn: Copy + Send + Sync + 'static {
+    fn func_type() -> &'static Type;
+    fn bind(self, recv: Arc<Val>) -> Arc<Val>;
+}
+
+/// MethodFn::bind for a Method's wrapper, kept as Any.
+pub fn bind_erased<F: MethodFn>(f: &'static (dyn Any + Send + Sync), recv: Arc<Val>) -> Arc<Val> {
+    f.downcast_ref::<F>().expect("go2rust: a method wrapper of another type").bind(recv)
+}
+
+macro_rules! method_fns {
+    ($($p:ident),*) => {
+        #[allow(non_snake_case)]
+        impl<$($p: GoType,)* R: 'static> MethodFn for fn(&Val $(, $p)*) -> R
+        where
+            crate::func::Func<dyn Fn($($p),*) -> R + Send + Sync>: GoType,
+        {
+            fn func_type() -> &'static Type {
+                <crate::func::Func<dyn Fn($($p),*) -> R + Send + Sync> as GoType>::go_type()
+            }
+            fn bind(self, recv: Arc<Val>) -> Arc<Val> {
+                Arc::new(crate::func::Func::<dyn Fn($($p),*) -> R + Send + Sync>::from(move |$($p: $p),*| -> R { self(&*recv $(, $p)*) }))
+            }
+        }
+    };
+}
+method_fns!();
+method_fns!(A1);
+method_fns!(A1, A2);
+method_fns!(A1, A2, A3);
+method_fns!(A1, A2, A3, A4);
+method_fns!(A1, A2, A3, A4, A5);
+method_fns!(A1, A2, A3, A4, A5, A6);
+method_fns!(A1, A2, A3, A4, A5, A6, A7);
+method_fns!(A1, A2, A3, A4, A5, A6, A7, A8);
+method_fns!(A1, A2, A3, A4, A5, A6, A7, A8, A9);
+method_fns!(A1, A2, A3, A4, A5, A6, A7, A8, A9, A10);
+method_fns!(A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11);
+method_fns!(A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12);
 
 impl Field {
     pub fn new<F: GoType>(name: &'static str, offset: usize, exported: bool, embedded: bool, tag: &'static str) -> Field {

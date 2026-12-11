@@ -1,0 +1,21 @@
+int8 int8 44
+uint16 uint16 65535
+int int 2
+float32 float32 200
+main.Celsius float64 36.6
+float64 float64 -40
+complex64 complex64 (1+2i)
+string string A
+[]uint8 slice [104 195 169 108 108 111]
+[]int32 slice [104 233 108 108 111]
+main.Name string abc
+string string xé
+string string ann
+main.Pair struct {1 2}
+[2]int array [1 2]
+main.Stringer interface (3,4)
+interface {} interface map[a:1]
+true false true false
+true false
+map[k:7]
+recovered: reflect.Value.Convert: value of type string cannot be converted to type int

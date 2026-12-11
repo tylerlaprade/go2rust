@@ -19,6 +19,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use crate::func::Func;
+use crate::iface::same;
 use crate::go::{describe, describe_comparable, GoType, Parts};
 use crate::iface::{Field as DescField, GoHash, Iface, Kind as K, Method, Ops, PtrTo, Type as Desc, Val};
 use crate::mem::{Keep, Ptr, UPtr, Zero};
@@ -222,6 +223,16 @@ fn is_exported(name: &str) -> bool {
     name.chars().next().is_some_and(|c| c.is_uppercase())
 }
 
+/// A type's exported method keys in reflect's order, by name: an
+/// interface type's, or the method set's. A key starts with the name and
+/// "(" sorts before any letter, so the keys' order is the names'.
+fn exported_method_keys(t: &'static Desc) -> Vec<&'static str> {
+    let keys = if t.kind == K::Interface { t.imethods } else { t.mnames };
+    let mut ks: Vec<&'static str> = keys.iter().copied().filter(|k| is_exported(k)).collect();
+    ks.sort();
+    ks
+}
+
 fn struct_field(t: &'static Desc, i: isize) -> StructField {
     if t.kind != K::Struct {
         panic_str(format!("reflect: Field of non-struct type {}", t.name));
@@ -345,8 +356,11 @@ impl TypeMethods for Iface {
         }
         assignable_to(type_of(self), type_of(&u))
     }
-    fn ConvertibleTo(&self, _u: Type) -> bool {
-        unsupported("Type.ConvertibleTo")
+    fn ConvertibleTo(&self, u: Type) -> bool {
+        if u.is_nil() {
+            panic_str("reflect: nil type passed to Type.ConvertibleTo".to_string());
+        }
+        convert_op(type_of(self), type_of(&u)).is_some()
     }
     fn Comparable(&self) -> bool {
         type_of(self).eq.is_some()
@@ -1575,11 +1589,35 @@ impl Value {
         }
     }
 
-    /// v[i:j] of a slice.
+    /// v[i:j:k] of a slice.
+    pub fn Slice3(self, i: isize, j: isize, k: isize) -> Value {
+        let t = self.must("reflect.Value.Slice3");
+        if t.kind != K::Slice {
+            unsupported("Value.Slice3 of a non-slice");
+        }
+        let cap = unsafe { (*(self.ptr as *const RawSlice)).cap };
+        if i < 0 || j < i || k < j || k as usize > cap {
+            panic_str("reflect.Value.Slice3: slice index out of bounds".to_string());
+        }
+        let v = self.Slice_(i, j);
+        unsafe { (*(v.ptr as *mut RawSlice)).cap = (k - i) as usize };
+        v
+    }
+
+    /// v[i:j] of a slice or a string.
     pub fn Slice_(self, i: isize, j: isize) -> Value {
         let t = self.must("reflect.Value.Slice");
+        if t.kind == K::String {
+            let s = unsafe { &*(self.ptr as *const GoString) };
+            if i < 0 || j < i || j > s.len() {
+                panic_str("reflect.Value.Slice: string slice index out of bounds".to_string());
+            }
+            let sub = crate::go::GoBytes::slice(s, Some(i), Some(j), None);
+            let v: Arc<Val> = unsafe { (t.boxv)(&sub as *const GoString as *const u8) };
+            return boxed(t, v, self.flag & RO);
+        }
         if t.kind != K::Slice {
-            unsupported("Value.Slice of a non-slice");
+            unsupported("Value.Slice of an array");
         }
         let s = unsafe { &*(self.ptr as *const RawSlice) };
         if i < 0 || j < i || j as usize > s.cap {
@@ -1698,6 +1736,231 @@ impl Value {
     pub fn NumMethod(self) -> isize {
         let t = self.must("reflect.Value.NumMethod");
         Type::NumMethod(&to_type(Some(t)))
+    }
+
+    /// The nested field the index path names, through embedded pointers.
+    pub fn FieldByIndex(self, index: Slice<isize>) -> Value {
+        match self.FieldByIndexErr(index) {
+            (v, e) if e.0.is_nil() => v,
+            (_, _) => panic_str("reflect: indirection through nil pointer to embedded struct".to_string()),
+        }
+    }
+
+    /// FieldByIndex, with an error for a nil embedded pointer on the way.
+    pub fn FieldByIndexErr(self, index: Slice<isize>) -> (Value, crate::go::error) {
+        let mut v = self;
+        for (i, &x) in index.as_slice().iter().enumerate() {
+            if i > 0 {
+                let t = v.must("reflect.Value.FieldByIndexErr");
+                if t.kind == K::Pointer && (t.elem.unwrap())().kind == K::Struct {
+                    if v.clone().IsNil() {
+                        let st = (t.elem.unwrap())();
+                        let msg = format!("reflect: indirection through nil pointer to embedded struct field {}", st.named);
+                        return (Value::zero(), crate::go::error(crate::panic::error_value(&msg)));
+                    }
+                    v = v.Elem();
+                }
+            }
+            v = v.Field(x);
+        }
+        (v, crate::go::error(Iface::zero()))
+    }
+
+    /// A receive from a channel, blocking: the value and whether it was
+    /// sent, not the zero value of a closed channel.
+    pub fn Recv(self) -> (Value, bool) {
+        let t = self.must("reflect.Value.Recv");
+        let Ops::Chan { recv, .. } = t.ops else { Self::bad(t, "Recv") };
+        if t.chan_dir & 1 == 0 {
+            panic_str("reflect: recv on send-only channel".to_string());
+        }
+        let (v, ok) = unsafe { recv(self.ptr) };
+        (boxed((t.elem.unwrap())(), v, 0), ok)
+    }
+
+    /// A send on a channel, blocking.
+    pub fn Send_(self, x: Value) {
+        let t = self.must("reflect.Value.Send");
+        let Ops::Chan { send, .. } = t.ops else { Self::bad(t, "Send") };
+        if t.chan_dir & 2 == 0 {
+            panic_str("reflect: send on recv-only channel".to_string());
+        }
+        // As Set assigns: the element's own type, or an interface type
+        // the value's implements.
+        let et = (t.elem.unwrap())();
+        let xt = x.must("reflect.Value.Send");
+        let b: Arc<Val> = if et.kind == K::Interface && xt.kind != K::Interface {
+            if !implements(xt, et) {
+                panic_str(format!("reflect.Value.Send: value of type {} is not assignable to type {}", xt.name, et.name));
+            }
+            Arc::new(Iface::with_type_arc(xt, unsafe { (xt.boxv)(x.ptr) }))
+        } else if crate::iface::same(et, xt) || (et.kind == K::Interface && xt.kind == K::Interface) {
+            unsafe { (xt.boxv)(x.ptr) }
+        } else {
+            panic_str(format!("reflect.Value.Send: value of type {} is not assignable to type {}", xt.name, et.name))
+        };
+        unsafe { send(self.ptr, &*b) }
+    }
+
+    pub fn Close(self) {
+        let t = self.must("reflect.Value.Close");
+        let Ops::Chan { close, .. } = t.ops else { Self::bad(t, "Close") };
+        unsafe { close(self.ptr) }
+    }
+
+    /// The values a range over this value gives, as reflect.Value.Seq.
+    pub fn Seq(self) -> crate::native::iter::Seq<Value> {
+        let t = self.must("reflect.Value.Seq");
+        let v = self;
+        let f = move |yield_: Func<dyn Fn(Value) -> bool + Send + Sync>| {
+            let y = |x: Value| (yield_.get())(x);
+            match t.kind {
+                K::Int | K::Int8 | K::Int16 | K::Int32 | K::Int64 => {
+                    let n = v.clone().Int();
+                    let mut i = 0i64;
+                    while i < n && y(ValueOf(Iface::new(i)).Convert(to_type(Some(t)))) {
+                        i += 1;
+                    }
+                }
+                K::Uint | K::Uint8 | K::Uint16 | K::Uint32 | K::Uint64 | K::Uintptr => {
+                    let n = v.clone().Uint();
+                    let mut i = 0u64;
+                    while i < n && y(ValueOf(Iface::new(i)).Convert(to_type(Some(t)))) {
+                        i += 1;
+                    }
+                }
+                K::Array | K::Slice | K::String => {
+                    if t.kind == K::String {
+                        for (i, _) in v.clone().String_().runes() {
+                            if !y(ValueOf(Iface::new(i))) {
+                                return;
+                            }
+                        }
+                        return;
+                    }
+                    for i in 0..v.clone().Len() {
+                        if !y(ValueOf(Iface::new(i))) {
+                            return;
+                        }
+                    }
+                }
+                K::Pointer if (t.elem.unwrap())().kind == K::Array => {
+                    for i in 0..v.clone().Len() {
+                        if !y(ValueOf(Iface::new(i))) {
+                            return;
+                        }
+                    }
+                }
+                K::Map => {
+                    for k in v.clone().MapKeys().as_slice() {
+                        if !y(k.clone()) {
+                            return;
+                        }
+                    }
+                }
+                K::Chan => loop {
+                    let (x, ok) = v.clone().Recv();
+                    if !ok || !y(x) {
+                        return;
+                    }
+                },
+                K::Func if t.params.len() == 1 && t.results.is_empty() => {
+                    let rf = MakeFunc(Type::In(&to_type(Some(t)), 0), Func::from(move |ins: Slice<Value>| -> Slice<Value> {
+                        Slice::from(vec![ValueOf(Iface::new((yield_.get())(ins.as_slice()[0].clone())))])
+                    }));
+                    v.clone().Call(Slice::from(vec![rf]));
+                }
+                _ => panic_str(format!("reflect: {} cannot produce iter.Seq[Value]", t.name)),
+            }
+        };
+        crate::native::iter::Seq(Func::from(f))
+    }
+
+    /// The pairs a range over this value gives, as reflect.Value.Seq2.
+    pub fn Seq2(self) -> crate::native::iter::Seq2<Value, Value> {
+        let t = self.must("reflect.Value.Seq2");
+        let v = self;
+        let f = move |yield_: Func<dyn Fn(Value, Value) -> bool + Send + Sync>| {
+            let y = |a: Value, b: Value| (yield_.get())(a, b);
+            match t.kind {
+                K::Array | K::Slice => {
+                    for i in 0..v.clone().Len() {
+                        if !y(ValueOf(Iface::new(i)), v.clone().Index(i)) {
+                            return;
+                        }
+                    }
+                }
+                K::Pointer if (t.elem.unwrap())().kind == K::Array => {
+                    let a = v.clone().Elem();
+                    for i in 0..a.clone().Len() {
+                        if !y(ValueOf(Iface::new(i)), a.clone().Index(i)) {
+                            return;
+                        }
+                    }
+                }
+                K::String => {
+                    for (i, r) in v.clone().String_().runes() {
+                        if !y(ValueOf(Iface::new(i)), ValueOf(Iface::new(r))) {
+                            return;
+                        }
+                    }
+                }
+                K::Map => {
+                    for k in v.clone().MapKeys().as_slice() {
+                        if !y(k.clone(), v.clone().MapIndex(k.clone())) {
+                            return;
+                        }
+                    }
+                }
+                K::Func if t.params.len() == 1 && t.results.is_empty() => {
+                    let rf = MakeFunc(Type::In(&to_type(Some(t)), 0), Func::from(move |ins: Slice<Value>| -> Slice<Value> {
+                        let ins = ins.as_slice();
+                        Slice::from(vec![ValueOf(Iface::new((yield_.get())(ins[0].clone(), ins[1].clone())))])
+                    }));
+                    v.clone().Call(Slice::from(vec![rf]));
+                }
+                _ => panic_str(format!("reflect: {} cannot produce iter.Seq2[Value, Value]", t.name)),
+            }
+        };
+        crate::native::iter::Seq2(Func::from(f))
+    }
+
+    /// The method value of the value's i'th exported method, by name
+    /// order: a function of the method's type without its receiver.
+    pub fn Method(self, i: isize) -> Value {
+        let t = self.must("reflect.Value.Method");
+        let keys = exported_method_keys(t);
+        if i < 0 || i as usize >= keys.len() {
+            panic_str("reflect: Method index out of range".to_string());
+        }
+        self.method_value(t, keys[i as usize])
+    }
+
+    /// The method value of the exported method with this name, or the
+    /// zero Value.
+    pub fn MethodByName(self, name: GoString) -> Value {
+        let t = self.must("reflect.Value.MethodByName");
+        let name = name.to_rust_lossy();
+        match exported_method_keys(t).into_iter().find(|k| crate::iface::method_name(k) == name) {
+            Some(k) => self.method_value(t, k),
+            None => Value::zero(),
+        }
+    }
+
+    /// The method `key` bound to this value; an interface's method is
+    /// its dynamic value's.
+    fn method_value(&self, t: &'static Desc, key: &str) -> Value {
+        let (rt, recv) = if t.kind == K::Interface {
+            let i = unsafe { (*(self.ptr as *const Iface)).clone() };
+            match (i.t, i.v) {
+                (Some(dt), Some(v)) => (dt, v),
+                _ => panic_str("reflect: Method on nil interface value".to_string()),
+            }
+        } else {
+            (t, unsafe { (t.boxv)(self.ptr) })
+        };
+        let Some(m) = rt.method_entry(key) else { panic_str(format!("reflect: {} has no method {}", rt.name, key)) };
+        boxed((m.typ)(), (m.bind)(m.f, recv), self.flag & RO)
     }
 
     pub fn MapRange(self) -> Ptr<MapIter> {
@@ -1862,15 +2125,233 @@ impl Value {
         }
     }
 
-    pub fn Convert(self, _t: Type) -> Value {
-        unsupported("Value.Convert")
+    /// The value converted to type t, as Go's conversion T(x) does; it
+    /// panics if the conversion is not allowed.
+    pub fn Convert(self, t: Type) -> Value {
+        if t.is_nil() {
+            panic_str("reflect: nil type passed to Value.Convert".to_string());
+        }
+        let st = self.must("reflect.Value.Convert");
+        let dt = type_of(&t);
+        match convert_op(st, dt) {
+            Some(op) => convert(&self, st, dt, op),
+            None => panic_str(format!("reflect.Value.Convert: value of type {} cannot be converted to type {}", st.name, dt.name)),
+        }
     }
 
-    /// Whether Convert would succeed: conversions are not supported yet,
-    /// and saying no would be a guess.
-    pub fn CanConvert(self, _t: Type) -> bool {
-        unsupported("Value.CanConvert")
+    /// Whether Convert to t would succeed: the types convert, and a slice
+    /// converted to an array is long enough.
+    pub fn CanConvert(self, t: Type) -> bool {
+        let st = self.must("reflect.Value.CanConvert");
+        let dt = type_of(&t);
+        match convert_op(st, dt) {
+            None => false,
+            Some(Cvt::SliceArray) => dt.len as isize <= self.Len(),
+            Some(Cvt::SliceArrayPtr) => (dt.elem.unwrap())().len as isize <= self.Len(),
+            Some(_) => true,
+        }
     }
+}
+
+// ---- Conversions (Go's convertOp in reflect/value.go).
+
+#[derive(Clone, Copy)]
+enum Cvt {
+    Int,
+    Uint,
+    Float,
+    Complex,
+    IntString,
+    UintString,
+    StringBytes,
+    StringRunes,
+    BytesString,
+    RunesString,
+    SliceArray,
+    SliceArrayPtr,
+    Direct,
+    ToInterface,
+}
+
+fn kind_is_int(k: K) -> bool {
+    matches!(k, K::Int | K::Int8 | K::Int16 | K::Int32 | K::Int64)
+}
+fn kind_is_uint(k: K) -> bool {
+    matches!(k, K::Uint | K::Uint8 | K::Uint16 | K::Uint32 | K::Uint64 | K::Uintptr)
+}
+fn kind_is_float(k: K) -> bool {
+    matches!(k, K::Float32 | K::Float64)
+}
+
+/// How a value of type src converts to type dst, if it does.
+fn convert_op(src: &'static Desc, dst: &'static Desc) -> Option<Cvt> {
+    let (sk, dk) = (src.kind, dst.kind);
+    let elem = |t: &'static Desc| t.elem.map(|e| e());
+    // As reflect's convertOp: an element of a type no package declares.
+    let unnamed_elem = |t: &'static Desc, k: K| elem(t).map(|e| e.kind == k && e.pkg_path.is_empty()).unwrap_or(false);
+    if kind_is_int(sk) || kind_is_uint(sk) {
+        let int = kind_is_int(sk);
+        if kind_is_int(dk) || kind_is_uint(dk) {
+            return Some(if int { Cvt::Int } else { Cvt::Uint });
+        }
+        if kind_is_float(dk) {
+            return Some(Cvt::Float);
+        }
+        if dk == K::String {
+            return Some(if int { Cvt::IntString } else { Cvt::UintString });
+        }
+    }
+    if kind_is_float(sk) && (kind_is_int(dk) || kind_is_uint(dk) || kind_is_float(dk)) {
+        return Some(Cvt::Float);
+    }
+    if matches!(sk, K::Complex64 | K::Complex128) && matches!(dk, K::Complex64 | K::Complex128) {
+        return Some(Cvt::Complex);
+    }
+    if sk == K::String && dk == K::Slice {
+        if unnamed_elem(dst, K::Uint8) {
+            return Some(Cvt::StringBytes);
+        }
+        if unnamed_elem(dst, K::Int32) {
+            return Some(Cvt::StringRunes);
+        }
+    }
+    if sk == K::Slice {
+        if dk == K::String && unnamed_elem(src, K::Uint8) {
+            return Some(Cvt::BytesString);
+        }
+        if dk == K::String && unnamed_elem(src, K::Int32) {
+            return Some(Cvt::RunesString);
+        }
+        let se = elem(src).unwrap();
+        if dk == K::Array && same(se, elem(dst).unwrap()) {
+            return Some(Cvt::SliceArray);
+        }
+        if dk == K::Pointer {
+            let a = elem(dst).unwrap();
+            if a.kind == K::Array && same(se, elem(a).unwrap()) {
+                return Some(Cvt::SliceArrayPtr);
+            }
+        }
+    }
+    if identical_underlying(src, dst) {
+        return Some(Cvt::Direct);
+    }
+    if sk == K::Pointer && dk == K::Pointer && src.named.is_empty() && dst.named.is_empty() && identical_underlying(elem(src).unwrap(), elem(dst).unwrap()) {
+        return Some(Cvt::Direct);
+    }
+    if dk == K::Interface && implements(src, dst) {
+        return Some(Cvt::ToInterface);
+    }
+    None
+}
+
+/// Whether two types have identical underlying types: the same kind,
+/// and identical element, key, field, parameter or method types.
+fn identical_underlying(a: &'static Desc, b: &'static Desc) -> bool {
+    if same(a, b) {
+        return true;
+    }
+    if a.kind != b.kind {
+        return false;
+    }
+    let same_opt = |x: Option<fn() -> &'static Desc>, y: Option<fn() -> &'static Desc>| match (x, y) {
+        (Some(x), Some(y)) => same(x(), y()),
+        (None, None) => true,
+        _ => false,
+    };
+    match a.kind {
+        K::Array => a.len == b.len && same_opt(a.elem, b.elem),
+        K::Slice | K::Pointer => same_opt(a.elem, b.elem),
+        K::Chan => a.chan_dir == b.chan_dir && same_opt(a.elem, b.elem),
+        K::Map => same_opt(a.key, b.key) && same_opt(a.elem, b.elem),
+        K::Func => {
+            a.variadic == b.variadic
+                && a.params.len() == b.params.len()
+                && a.results.len() == b.results.len()
+                && a.params.iter().zip(b.params).all(|(x, y)| same(x, y))
+                && a.results.iter().zip(b.results).all(|(x, y)| same(x, y))
+        }
+        K::Struct => {
+            a.fields.len() == b.fields.len()
+                && a.fields.iter().zip(b.fields).all(|(x, y)| {
+                    x.name == y.name && x.embedded == y.embedded && x.tag == y.tag && same((x.typ)(), (y.typ)()) && (x.exported || a.pkg_path == b.pkg_path)
+                })
+        }
+        K::Interface => a.imethods == b.imethods,
+        // A basic kind is its own underlying type.
+        _ => true,
+    }
+}
+
+/// A new, settable value of type t, for a conversion to fill in.
+fn fresh(t: &'static Desc) -> Value {
+    boxed(t, (t.zero)(), ADDR)
+}
+
+/// Stores x, a value of t's Rust layout, into the value v of type t.
+fn store_raw<X>(v: &Value, t: &'static Desc, x: X) {
+    unsafe { (t.copy)(v.ptr, &x as *const X as *const u8) }
+}
+
+/// The result of a conversion: not addressable, read-only if v was.
+fn converted(out: Value, v: &Value) -> Value {
+    Value { flag: v.flag & RO, ..out }
+}
+
+fn convert(v: &Value, st: &'static Desc, dt: &'static Desc, op: Cvt) -> Value {
+    let out = fresh(dt);
+    match op {
+        Cvt::Int | Cvt::Uint => {
+            let bits = if matches!(op, Cvt::Int) { v.clone().Int() as u64 } else { v.clone().Uint() };
+            if kind_is_int(dt.kind) {
+                out.clone().SetInt(bits as i64)
+            } else if kind_is_uint(dt.kind) {
+                out.clone().SetUint(bits)
+            } else if matches!(op, Cvt::Int) {
+                out.clone().SetFloat(bits as i64 as f64)
+            } else {
+                out.clone().SetFloat(bits as f64)
+            }
+        }
+        Cvt::Float => {
+            let f = if kind_is_float(st.kind) { v.clone().Float() } else if kind_is_int(st.kind) { v.clone().Int() as f64 } else { v.clone().Uint() as f64 };
+            if kind_is_int(dt.kind) {
+                out.clone().SetInt(f as i64)
+            } else if kind_is_uint(dt.kind) {
+                out.clone().SetUint(f as u64)
+            } else {
+                out.clone().SetFloat(f)
+            }
+        }
+        Cvt::Complex => out.clone().SetComplex(v.clone().Complex()),
+        Cvt::IntString => out.clone().SetString(GoString::from_rune(v.clone().Int())),
+        Cvt::UintString => {
+            let u = v.clone().Uint();
+            out.clone().SetString(GoString::from_rune(if u > 0x10FFFF { -1 } else { u as i64 }))
+        }
+        Cvt::StringBytes => store_raw(&out, dt, Slice::from(v.clone().String_().as_bytes().to_vec())),
+        Cvt::StringRunes => store_raw(&out, dt, v.clone().String_().to_runes()),
+        Cvt::BytesString => out.clone().SetString(GoString::from_bytes(unsafe { (*(v.ptr as *const Slice<u8>)).as_slice() })),
+        Cvt::RunesString => out.clone().SetString(GoString::from_runes(unsafe { &*(v.ptr as *const Slice<i32>) })),
+        Cvt::SliceArray => {
+            let n = dt.len;
+            let s = unsafe { &*(v.ptr as *const RawSlice) };
+            if n > s.len {
+                panic_str(format!("reflect: cannot convert slice with length {} to array or pointer to array with length {}", s.len, n));
+            }
+            let e = (dt.elem.unwrap())();
+            for i in 0..n {
+                unsafe { (e.copy)(out.ptr.add(i * e.rsize), s.p.add(i * e.rsize)) }
+            }
+        }
+        Cvt::SliceArrayPtr => unsupported("Value.Convert of a slice to a pointer to an array"),
+        Cvt::Direct => return converted(boxed(dt, unsafe { (dt.boxv)(v.ptr) }, 0), v),
+        Cvt::ToInterface => {
+            let i = if st.kind == K::Interface { unsafe { (*(v.ptr as *const Iface)).clone() } } else { Iface::with_type_arc(st, unsafe { (st.boxv)(v.ptr) }) };
+            return converted(boxed(dt, Arc::new(i), 0), v);
+        }
+    }
+    converted(out, v)
 }
 
 /// x boxed as a value of type t, as Go's assignment converts it: into an

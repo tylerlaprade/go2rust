@@ -7780,6 +7780,10 @@ run_xfail_test() {
     run_test "tests/rust_keyword_identifiers"
 }
 
+@test "rwmutex_many_readers_and_writers_goroutines" {
+    run_test "tests/rwmutex_many_readers_and_writers_goroutines"
+}
+
 @test "rwmutex_methods_through_pointer_expressions" {
     run_test "tests/rwmutex_methods_through_pointer_expressions"
 }
@@ -9564,6 +9568,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/array_slice_function_result"
 }
 
+@test "XFAIL: comparisons_and_switches_of_mixed_types" {
+    run_xfail_test "tests/XFAIL/comparisons_and_switches_of_mixed_types"
+}
+
 @test "XFAIL: cross_file_nil_receiver_helper_qualification" {
     run_xfail_test "tests/XFAIL/cross_file_nil_receiver_helper_qualification"
 }
@@ -10112,8 +10120,20 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/promoted_nil_receiver_error_goroutines"
 }
 
+@test "XFAIL: recover_only_in_direct_deferred_calls" {
+    run_xfail_test "tests/XFAIL/recover_only_in_direct_deferred_calls"
+}
+
 @test "XFAIL: reflect_call_and_make_func" {
     run_xfail_test "tests/XFAIL/reflect_call_and_make_func"
+}
+
+@test "XFAIL: reflect_method_values_and_iteration" {
+    run_xfail_test "tests/XFAIL/reflect_method_values_and_iteration"
+}
+
+@test "XFAIL: reflect_value_convert" {
+    run_xfail_test "tests/XFAIL/reflect_value_convert"
 }
 
 @test "XFAIL: reserved_prefix_string_literal" {
@@ -10128,8 +10148,12 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/runtime_error_messages_from_recover"
 }
 
-@test "XFAIL: rwmutex_many_readers_and_writers_goroutines" {
-    run_xfail_test "tests/XFAIL/rwmutex_many_readers_and_writers_goroutines"
+@test "XFAIL: select_default_written_before_cases" {
+    run_xfail_test "tests/XFAIL/select_default_written_before_cases"
+}
+
+@test "XFAIL: shift_counts_untyped_constants" {
+    run_xfail_test "tests/XFAIL/shift_counts_untyped_constants"
 }
 
 @test "XFAIL: source_stdlib_exec_look_path" {
@@ -10156,6 +10180,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/timer_freed_address_reused"
 }
 
+@test "XFAIL: type_assertion_missing_unexported_method" {
+    run_xfail_test "tests/XFAIL/type_assertion_missing_unexported_method"
+}
+
 @test "XFAIL: typed_nil_error_panic_recovery_goroutines" {
     run_xfail_test "tests/XFAIL/typed_nil_error_panic_recovery_goroutines"
 }
@@ -10164,11 +10192,19 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/unique_handles"
 }
 
+@test "XFAIL: unnamed_struct_promoted_methods" {
+    run_xfail_test "tests/XFAIL/unnamed_struct_promoted_methods"
+}
+
 @test "XFAIL: unsafe_array_viewed_as_another_array_type" {
     run_xfail_test "tests/XFAIL/unsafe_array_viewed_as_another_array_type"
 }
 
 @test "XFAIL: unsafe_pointer_ops" {
     run_xfail_test "tests/XFAIL/unsafe_pointer_ops"
+}
+
+@test "XFAIL: unsafe_slice_and_string_checks" {
+    run_xfail_test "tests/XFAIL/unsafe_slice_and_string_checks"
 }
 # END GENERATED TESTS

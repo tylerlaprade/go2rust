@@ -54,6 +54,10 @@ pub struct Method {
     /// receiver as `&Val`, kept as Any: a caller gets it back only as the
     /// function type it was made with (Iface::method).
     pub f: &'static (dyn std::any::Any + Send + Sync),
+    /// The function type of the method's values (crate::go::MethodFn).
+    pub typ: fn() -> &'static Type,
+    /// The method value of a receiver, boxed as `typ`, from `f`.
+    pub bind: fn(&'static (dyn std::any::Any + Send + Sync), Arc<Val>) -> Arc<Val>,
 }
 
 /// A field of a struct type.
@@ -151,8 +155,16 @@ pub enum Ops {
         /// value are boxed as the map's key and element types.
         set: unsafe fn(*const u8, &Val, Option<&Val>),
     },
-    /// The channel at an address: its length and capacity.
-    Chan { len: unsafe fn(*const u8) -> isize, cap: unsafe fn(*const u8) -> isize },
+    /// The channel at an address: its length and capacity; a receive,
+    /// boxed as the element type, and whether it got a sent value; a send
+    /// of a value boxed as the element type; and close.
+    Chan {
+        len: unsafe fn(*const u8) -> isize,
+        cap: unsafe fn(*const u8) -> isize,
+        recv: unsafe fn(*const u8) -> (Arc<Val>, bool),
+        send: unsafe fn(*const u8, &Val),
+        close: unsafe fn(*const u8),
+    },
     /// A function type's call of a value, with its arguments and results
     /// in interfaces (reflect.Value.Call), and a function of the type
     /// that calls `imp` with its arguments (reflect.MakeFunc).
@@ -168,6 +180,12 @@ impl Type {
     /// listed by its name alone, which then stands for any signature.
     pub fn method(&'static self, key: &str) -> Option<&'static (dyn std::any::Any + Send + Sync)> {
         let find = |k: &str| self.methods.binary_search_by(|m| m.name.cmp(k)).ok().map(|i| self.methods[i].f);
+        find(key).or_else(|| find(method_name(key)))
+    }
+
+    /// The method entry with this key, matched as `method` matches it.
+    pub fn method_entry(&'static self, key: &str) -> Option<&'static Method> {
+        let find = |k: &str| self.methods.binary_search_by(|m| m.name.cmp(k)).ok().map(|i| &self.methods[i]);
         find(key).or_else(|| find(method_name(key)))
     }
 

@@ -1,0 +1,16 @@
+3 func() (int, string) func(int) main.Point
+3
+{3 6}
+1 y
+false false
+4
+{11 22}
+interface 1 9
+0 1 2 0=a 1=b 0:h 1:é 3:! 
+7 true
+0 false
+in <nil>
+reflect: indirection through nil pointer to embedded struct field Inner
+1
+2 3 [2 3]
+oph
