@@ -1,0 +1,18 @@
+literal nothing to recover
+literal value: panic reached catch: boom1
+helper nothing to recover
+named value: panic reached catch: boom2
+iface recovered boom3
+interface method: panic reached catch: <nil>
+mvalue recovered boom4
+method value: panic reached catch: <nil>
+mexpr recovered boom5
+method expression: panic reached catch: <nil>
+value recovered boom6
+recovering value: panic reached catch: <nil>
+pvalue method recovered boom7
+recovering method value: panic reached catch: <nil>
+literal recovered boom8
+recovering literal value: panic reached catch: <nil>
+iface2 method recovered boom9
+recovering interface method: panic reached catch: <nil>

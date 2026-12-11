@@ -533,14 +533,18 @@ func (e *Emitter) caseBinding(cc *ast.CaseClause, bound *ast.Ident, val string, 
 // deferStmt evaluates the function and its arguments now, and pushes
 // the call to run when the function returns or panics.
 func (e *Emitter) deferStmt(s *ast.DeferStmt) string {
-	pre, call := e.deferredCall(s.Call)
+	pre, call, fv := e.deferredCall(s.Call)
 	list := "defers"
 	if _, ok := e.fn.Node.(*ast.RangeStmt); ok {
 		// In the body of a range over a function: the function's
 		// deferred calls, which wait in the range's list (rangeFunc).
 		list = rangeDefers
 	}
-	if callee := e.deferredCallee(s.Call.Fun); callee != "" {
+	switch callee := e.deferredCallee(s.Call.Fun); {
+	case callee == "None" && fv != "":
+		// A func value names the function its calls reach first.
+		call = "gort::panic::deferred_func(&" + fv + "); " + call
+	case callee != "":
 		call = "gort::panic::deferred(" + callee + "); " + call
 	}
 	return "{\n" + strings.Join(pre, "\n") + "\n" + list + ".push(Box::new(move || { " + call + "; }));\n}\n"
@@ -584,13 +588,14 @@ func (e *Emitter) deferredCallee(fun ast.Expr) string {
 }
 
 func (e *Emitter) goStmt(s *ast.GoStmt) string {
-	pre, call := e.deferredCall(s.Call)
+	pre, call, _ := e.deferredCall(s.Call)
 	return "{\n" + strings.Join(pre, "\n") + "\ngo_spawn(move || { " + call + "; });\n}\n"
 }
 
 // deferredCall splits a call into the evaluation of its function and
-// arguments, which happens now, and the call itself, which happens later.
-func (e *Emitter) deferredCall(x *ast.CallExpr) ([]string, string) {
+// arguments, which happens now, and the call itself, which happens later;
+// with the variable holding the func value it calls, when it calls one.
+func (e *Emitter) deferredCall(x *ast.CallExpr) ([]string, string, string) {
 	var pre []string
 	var args []*ast.Ident
 	// Each argument into a temporary now; f(g()) takes each of g's
@@ -617,12 +622,12 @@ func (e *Emitter) deferredCall(x *ast.CallExpr) ([]string, string) {
 	// The call, with the temporaries for arguments.
 	fun := unparen(x.Fun)
 	if tv := e.facts.Types.Types[fun]; tv.IsType() {
-		return pre, e.expr(x)
+		return pre, e.expr(x), ""
 	}
 	if lit, ok := fun.(*ast.FuncLit); ok && len(x.Args) == 0 {
 		f := e.fresh("f")
 		pre = append(pre, fmt.Sprintf("let %s = %s;", f, e.funcLit(lit)))
-		return pre, f + ".get()()"
+		return pre, f + ".get()()", f
 	}
 	var argVals []string
 	for i := range args {
@@ -632,7 +637,7 @@ func (e *Emitter) deferredCall(x *ast.CallExpr) ([]string, string) {
 	if id, ok := fun.(*ast.Ident); ok {
 		if b, ok := e.facts.Types.ObjectOf(id).(*types.Builtin); ok {
 			// A builtin: evaluate its operands now too.
-			return pre, e.deferredBuiltin(x, b.Name(), argVals)
+			return pre, e.deferredBuiltin(x, b.Name(), argVals), ""
 		}
 	}
 	if sel, ok := fun.(*ast.SelectorExpr); ok {
@@ -640,15 +645,15 @@ func (e *Emitter) deferredCall(x *ast.CallExpr) ([]string, string) {
 			// The receiver is evaluated now, as a method value.
 			f := e.fresh("f")
 			pre = append(pre, fmt.Sprintf("let %s = %s;", f, e.methodValue(sel, s)))
-			return pre, fmt.Sprintf("%s.get()(%s)", f, strings.Join(e.convertedArgs(x, sig, argVals), ", "))
+			return pre, fmt.Sprintf("%s.get()(%s)", f, strings.Join(e.convertedArgs(x, sig, argVals), ", ")), f
 		}
 	}
 	if e.isNamedFunc(fun) {
-		return pre, fmt.Sprintf("%s(%s)", e.funcName(fun), strings.Join(e.convertedArgs(x, sig, argVals), ", "))
+		return pre, fmt.Sprintf("%s(%s)", e.funcName(fun), strings.Join(e.convertedArgs(x, sig, argVals), ", ")), ""
 	}
 	f := e.fresh("f")
 	pre = append(pre, fmt.Sprintf("let %s = %s;", f, e.under(e.expr(fun), e.typeOf(fun))))
-	return pre, fmt.Sprintf("%s.get()(%s)", f, strings.Join(e.convertedArgs(x, sig, argVals), ", "))
+	return pre, fmt.Sprintf("%s.get()(%s)", f, strings.Join(e.convertedArgs(x, sig, argVals), ", ")), f
 }
 
 // convertedArgs converts already-evaluated arguments to the parameters'

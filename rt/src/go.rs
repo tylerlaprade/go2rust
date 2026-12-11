@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use crate::chan::{Chan, SelectCase};
+use crate::func::Framed;
 use crate::iface::{box_erased, copy_erased, eq_erased, hash_erased, new_erased, zero_erased, Field, GoHash, Iface, Kind, Method, Ops, PtrTo, Type, Val};
 use crate::map::Map;
 use crate::mem::{Ptr, UPtr, Zero};
@@ -332,13 +333,13 @@ macro_rules! method_fns {
                 <crate::func::Func<dyn Fn($($p),*) -> $res + Send + Sync> as GoType>::go_type()
             }
             fn bind(self, recv: Arc<Val>) -> Arc<Val> {
-                Arc::new(crate::func::Func::<dyn Fn($($p),*) -> $res + Send + Sync>::from(move |$($p: $p),*| -> $res { self(&*recv $(, $p)*) }))
+                Arc::new(crate::func::Func::<dyn Fn($($p),*) -> $res + Send + Sync>::method(move |$($p: $p),*| -> $res { self(&*recv $(, $p)*) }))
             }
             fn expr_type<Rv: GoType>() -> &'static Type {
                 <crate::func::Func<dyn Fn(Rv $(, $p)*) -> $res + Send + Sync> as GoType>::go_type()
             }
             fn expr<Rv: GoType>(self) -> Arc<Val> {
-                Arc::new(crate::func::Func::<dyn Fn(Rv $(, $p)*) -> $res + Send + Sync>::from(move |rv: Rv $(, $p: $p)*| -> $res { self(&rv $(, $p)*) }))
+                Arc::new(crate::func::Func::<dyn Fn(Rv $(, $p)*) -> $res + Send + Sync>::method(move |rv: Rv $(, $p: $p)*| -> $res { self(&rv $(, $p)*) }))
             }
         }
     };
@@ -847,7 +848,7 @@ macro_rules! func_go_types {
                         let mut it = args.into_iter();
                         result_ifaces::<R>((f.get())($(<$p as GoType>::from_arg(it.next().expect("reflect: too few arguments"))),*))
                     },
-                    make: |imp| Arc::new(crate::func::Func::<F<$($p,)* R>>::from(move |$($p: $p),*| -> R { result_from::<R>(imp(vec![$($p.to_arg()),*])) })),
+                    make: |imp, frame| Arc::new(crate::func::Func::<F<$($p,)* R>>::framed(frame, move |$($p: $p),*| -> R { result_from::<R>(imp(vec![$($p.to_arg()),*])) })),
                 };
                 let variadic = [false $(, <$p as GoType>::VARIADIC)*].last().copied().unwrap_or(false);
                 func_type::<F<$($p,)* R>>(vec![$($p::go_type()),*], variadic, result_types::<R>(), ops)
@@ -877,7 +878,7 @@ macro_rules! func_go_types {
                         let ($($r),*) = (f.get())($(<$p as GoType>::from_arg(it.next().expect("reflect: too few arguments"))),*);
                         vec![$(Iface::new($r)),*]
                     },
-                    make: |imp| Arc::new(crate::func::Func::<F<$($p,)* $($r),*>>::from(move |$($p: $p),*| -> ($($r),*) {
+                    make: |imp, frame| Arc::new(crate::func::Func::<F<$($p,)* $($r),*>>::framed(frame, move |$($p: $p),*| -> ($($r),*) {
                         let mut out = imp(vec![$($p.to_arg()),*]).into_iter();
                         ($(<$r as GoType>::from_arg(out.next().expect("reflect: wrong return count from function created by MakeFunc"))),*)
                     })),

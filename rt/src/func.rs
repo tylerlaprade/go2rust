@@ -1,5 +1,6 @@
 //! Function values and goroutines.
 
+use std::any::TypeId;
 use std::sync::Arc;
 
 use crate::mem::Zero;
@@ -8,7 +9,29 @@ use crate::mem::Zero;
 /// Copies share the closure. The zero value is nil: a null first word.
 #[repr(transparent)]
 pub struct Func<F: ?Sized> {
-    f: Option<Arc<F>>,
+    f: Option<Arc<Body<F>>>,
+}
+
+/// A function value's closure, with the function its calls reach first.
+struct Body<F: ?Sized> {
+    frame: Frame,
+    f: F,
+}
+
+/// The function a func value's call reaches first, for recover: a deferred
+/// call of a func value arms its panic for that function only
+/// (gort::panic::deferred_func), as Go's recover stops a panic only in the
+/// deferred function's own call.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Frame {
+    /// The closure's own code, by the Rust type of the closure or of the
+    /// named function: a function literal that does not say recover takes
+    /// no panic, and a named function's entry check names its own type.
+    Code(TypeId),
+    /// A method value's method, or a function literal that says recover:
+    /// the first function the call reaches that checks takes the panic.
+    /// That is the method, or the literal itself, first thing.
+    First,
 }
 
 impl<F: ?Sized> Clone for Func<F> {
@@ -39,9 +62,40 @@ impl<F: ?Sized> Func<F> {
     #[inline]
     pub fn get(&self) -> &F {
         match &self.f {
-            Some(f) => f,
+            Some(b) => &b.f,
             None => crate::panic::nil_deref(),
         }
+    }
+
+    /// The function a call reaches first; nil's call reaches none.
+    pub fn frame(&self) -> Option<Frame> {
+        self.f.as_ref().map(|b| b.frame)
+    }
+
+    /// A function literal that says recover.
+    pub fn recovering<C>(c: C) -> Self
+    where
+        Self: Framed<C>,
+    {
+        Self::framed(Frame::First, c)
+    }
+
+    /// A method value or method expression: a closure that calls the
+    /// method.
+    pub fn method<C>(c: C) -> Self
+    where
+        Self: Framed<C>,
+    {
+        Self::framed(Frame::First, c)
+    }
+
+    /// A closure that stands for another function value (reflect.MakeFunc
+    /// calling it): its calls reach that one's function first.
+    pub fn standing_for<C, G: ?Sized>(other: &Func<G>, c: C) -> Self
+    where
+        Self: Framed<C>,
+    {
+        Self::framed(other.frame().unwrap_or(Frame::First), c)
     }
 
     /// An address standing for the function, for %p and reflect.
@@ -50,16 +104,31 @@ impl<F: ?Sized> Func<F> {
     }
 }
 
+/// A function value made from a closure `C`, whose calls reach `frame`
+/// first.
+pub trait Framed<C> {
+    fn framed(frame: Frame, c: C) -> Self;
+}
+
 /// A closure or a named function as a Go function value: the closure's
-/// signature names the `dyn Fn` type.
+/// signature names the `dyn Fn` type. Its calls reach its own code.
 macro_rules! from_arity {
     ($($a:ident),*) => {
+        impl<C, R $(, $a)*> Framed<C> for Func<dyn Fn($($a),*) -> R + Send + Sync>
+        where
+            C: Fn($($a),*) -> R + Send + Sync + 'static,
+        {
+            fn framed(frame: Frame, c: C) -> Self {
+                let b: Arc<Body<dyn Fn($($a),*) -> R + Send + Sync>> = Arc::new(Body { frame, f: c });
+                Func { f: Some(b) }
+            }
+        }
         impl<C, R $(, $a)*> From<C> for Func<dyn Fn($($a),*) -> R + Send + Sync>
         where
             C: Fn($($a),*) -> R + Send + Sync + 'static,
         {
             fn from(c: C) -> Self {
-                Func { f: Some(Arc::new(c)) }
+                Self::framed(Frame::Code(TypeId::of::<C>()), c)
             }
         }
     };

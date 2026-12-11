@@ -284,11 +284,11 @@ func (e *Emitter) methodValue(x *ast.SelectorExpr, sel *types.Selection) string 
 		}
 		// The closure keeps r, and calls through a copy each time.
 		body := e.ifaceCall(owner, m, "r.clone()", as)
-		return block(append(pre, "let r = "+recv+";", "if r.is_nil() { gort::panic::nil_deref() }"), fmt.Sprintf("Func::from(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, body))
+		return block(append(pre, "let r = "+recv+";", "if r.is_nil() { gort::panic::nil_deref() }"), fmt.Sprintf("Func::method(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, body))
 	}
 	recv, pre := e.receiver(x.X, sel)
 	call := fmt.Sprintf("%s::%s(%s)", e.methodOwner(m), ident(m.Name()), strings.Join(append([]string{"r.clone()"}, as...), ", "))
-	return block(append(pre, "let r = "+recv+";"), fmt.Sprintf("Func::from(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, call))
+	return block(append(pre, "let r = "+recv+";"), fmt.Sprintf("Func::method(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, call))
 }
 
 // methodExpr is T.M: a function taking the receiver first.
@@ -303,9 +303,9 @@ func (e *Emitter) methodExpr(x *ast.SelectorExpr, sel *types.Selection) string {
 	}
 	res := e.tupleType(sig.Results())
 	if isInterface(sel.Recv()) {
-		return fmt.Sprintf("Func::from(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, e.ifaceCall(sel.Recv(), m, "a0", as[1:]))
+		return fmt.Sprintf("Func::method(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, e.ifaceCall(sel.Recv(), m, "a0", as[1:]))
 	}
-	return fmt.Sprintf("Func::from(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, e.selectedCall(sel, "a0", as[1:]))
+	return fmt.Sprintf("Func::method(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, e.selectedCall(sel, "a0", as[1:]))
 }
 
 // ---- Conversions (4.8).
@@ -496,7 +496,14 @@ func (e *Emitter) funcLit(x *ast.FuncLit) string {
 		caps = append(caps, fmt.Sprintf("let %s = %s.clone();", e.localName(v), e.localName(v)))
 	}
 	body := prologue.String() + e.funcBody(fn, x.Body)
-	closure := fmt.Sprintf("Func::from(move |%s| -> %s {\n%s})", strings.Join(ps, ", "), res, body)
+	// A literal that says recover checks first thing whether it is the
+	// deferred call (3.12); one that does not is no deferred call's
+	// recoverer, and its func value says so by its own code.
+	ctor := "Func::from"
+	if fn.Names["recover"] {
+		ctor = "Func::recovering"
+	}
+	closure := fmt.Sprintf("%s(move |%s| -> %s {\n%s})", ctor, strings.Join(ps, ", "), res, body)
 	if len(caps) == 0 {
 		return closure
 	}

@@ -1,10 +1,11 @@
 //! Panics, runtime errors, defers and recover.
 
-use std::any::Any;
+use std::any::{Any, TypeId};
 use std::cell::{Cell, RefCell};
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
 use std::sync::Arc;
 
+use crate::func::Frame;
 use crate::iface::{Iface, Kind, Method, Type, Val};
 use crate::string::GoString;
 
@@ -238,26 +239,68 @@ thread_local! {
     /// The panic, by its index in PANICS, whose deferred call the runner
     /// is making: set for each call run_defers_panicking makes.
     static PENDING: Cell<Option<usize>> = const { Cell::new(None) };
-    /// That call's callee, once the deferred call names it (deferred):
-    /// None when it is a func value known only now.
-    static ARMED: Cell<Option<(usize, Option<&'static str>)>> = const { Cell::new(None) };
+    /// That call's callee, once the deferred call names it (deferred).
+    static ARMED: Cell<Option<(usize, Callee)>> = const { Cell::new(None) };
+}
+
+/// The function a deferred call calls, as far as it knows.
+#[derive(Clone, Copy)]
+enum Callee {
+    /// A function or method by its Go name, or a function literal by its
+    /// place (frameID).
+    Name(&'static str),
+    /// A function by the Rust type of its code (Frame::Code).
+    Code(TypeId),
+    /// Whichever function the call reaches first that checks: the method
+    /// of an interface, a method value's, a literal's own body.
+    First,
 }
 
 /// The first thing a deferred call does: name the function it calls, so
 /// that only that function's recover() sees the panic (deferred_frame).
+/// None: a method of an interface, known only now.
 pub fn deferred(callee: Option<&'static str>) {
+    arm(callee.map_or(Callee::First, Callee::Name));
+}
+
+/// The first thing a deferred call of a func value does: name the function
+/// the value's calls reach first (Func::frame).
+pub fn deferred_func<F: ?Sized>(f: &crate::func::Func<F>) {
+    arm(match f.frame() {
+        Some(Frame::Code(t)) => Callee::Code(t),
+        // Calling nil panics before any function runs.
+        Some(Frame::First) | None => Callee::First,
+    });
+}
+
+fn arm(callee: Callee) {
     if let Some(pi) = PENDING.with(|p| p.take()) {
         ARMED.with(|a| a.set(Some((pi, callee))));
     }
 }
 
-/// What a function that calls recover() does on entry: when the panic
-/// runner called it as a deferred call, the panic it may recover. Go's
-/// recover stops a panic only when the deferred function calls it
+/// What a function literal that calls recover() does on entry: when the
+/// panic runner called it as a deferred call, the panic it may recover.
+/// Go's recover stops a panic only when the deferred function calls it
 /// directly, not a function that one calls.
 pub fn deferred_frame(id: &'static str) -> Option<usize> {
+    claim(|c| matches!(c, Callee::Name(n) if n == id))
+}
+
+/// What a named function that calls recover() does on entry: as
+/// deferred_frame, for the function `me`, which a deferred call names by
+/// its Go name, or a deferred func value by its code.
+pub fn deferred_frame_of<F: 'static>(id: &'static str, _me: F) -> Option<usize> {
+    claim(|c| match c {
+        Callee::Name(n) => n == id,
+        Callee::Code(t) => t == TypeId::of::<F>(),
+        Callee::First => false,
+    })
+}
+
+fn claim(is_me: impl Fn(Callee) -> bool) -> Option<usize> {
     ARMED.with(|a| match a.get() {
-        Some((pi, callee)) if callee.map_or(true, |c| c == id) => {
+        Some((pi, callee)) if matches!(callee, Callee::First) || is_me(callee) => {
             a.set(None);
             Some(pi)
         }

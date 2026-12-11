@@ -10168,6 +10168,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/recover_only_in_direct_deferred_calls"
 }
 
+@test "XFAIL: recover_through_deferred_func_values" {
+    run_xfail_test "tests/XFAIL/recover_through_deferred_func_values"
+}
+
 @test "XFAIL: reflect_call_and_make_func" {
     run_xfail_test "tests/XFAIL/reflect_call_and_make_func"
 }

@@ -21,7 +21,7 @@ pub mod string;
 pub mod types;
 
 pub use chan::Chan;
-pub use func::{go_spawn, Func};
+pub use func::{go_spawn, Frame, Framed, Func};
 pub use go::{describe, describe_comparable, describe_interface, describe_struct, prelude, Parts, TypeName};
 pub use print::Printable;
 pub use iface::{Field, GoHash, Iface, Kind, Method, Type, Val};

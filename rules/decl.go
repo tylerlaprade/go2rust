@@ -185,8 +185,14 @@ func (e *Emitter) funcBody(fn *facts.Func, body *ast.BlockStmt) string {
 	var b strings.Builder
 	if id := e.frameID(fn.Node); id != "" && fn.Names["recover"] {
 		// Whether the panic runner called this function as a deferred
-		// call: only then does its recover() stop the panic (3.12).
-		fmt.Fprintf(&b, "let recover_frame = gort::panic::deferred_frame(%s);\n", rustStrLit(id))
+		// call: only then does its recover() stop the panic (3.12). A
+		// function, which a deferred func value names by its code, names
+		// its code too.
+		check := fmt.Sprintf("gort::panic::deferred_frame(%s)", rustStrLit(id))
+		if d, ok := fn.Node.(*ast.FuncDecl); ok && d.Recv == nil {
+			check = fmt.Sprintf("gort::panic::deferred_frame_of(%s, self::%s%s)", rustStrLit(id), ident(d.Name.Name), turbofish(fn.Sig.TypeParams()))
+		}
+		b.WriteString("let recover_frame = " + check + ";\n")
 	}
 	// Named results are variables, zero at the start; so is a result
 	// named _.
@@ -435,6 +441,19 @@ func (e *Emitter) typeSpec(s *ast.TypeSpec, d *ast.GenDecl) string {
 }
 
 // typeArgsOf is a generic type's own parameters as arguments: <T, U>.
+// turbofish names a generic function's own type parameters, ::<T, U>,
+// for a path to the function inside its body.
+func turbofish(tps *types.TypeParamList) string {
+	if tps == nil || tps.Len() == 0 {
+		return ""
+	}
+	var names []string
+	for i := 0; i < tps.Len(); i++ {
+		names = append(names, ident(tps.At(i).Obj().Name()))
+	}
+	return "::<" + strings.Join(names, ", ") + ">"
+}
+
 func typeArgsOf(n *types.Named) string {
 	tps := n.TypeParams()
 	if tps.Len() == 0 {

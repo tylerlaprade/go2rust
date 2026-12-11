@@ -566,7 +566,8 @@ self-translated translator), and its full fixture run is the gate:
 - ✅ Unnamed struct and interface types are types of their own, declared once per shape
 - ✅ `//go:embed` of a string, a `[]byte` or an `embed.FS`
 - ✅ gc's evaluation order for loop conditions
-- 📋 Next: a deferred func value whose function does not call recover lets a function it calls recover (docs §3.12); `Type.Method` of the runtime's own interfaces
+- ✅ recover through deferred func values - a deferred func value made from a literal or a named function arms its panic for that function's own code, so a helper it calls that says recover gets nil, as in Go; reflect.MakeFunc's function reaches the one it was made from. Go's test/recover.go passes (recover_through_deferred_func_values added, 2026-12-11)
+- 📋 Next: `Type.Method` of the runtime's own interfaces
 
 #### Current gates and next work
 

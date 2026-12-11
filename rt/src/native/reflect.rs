@@ -1196,6 +1196,8 @@ pub fn MakeFunc(typ: Type, f: Func<dyn Fn(Slice<Value>) -> Slice<Value> + Send +
     let t = type_of(&typ);
     let Ops::Func { make, .. } = t.ops else { panic_str("reflect: call of MakeFunc with non-Func type".to_string()) };
     let (params, results) = (t.params, t.results);
+    // Its calls reach f's function first, as Go's recover sees them.
+    let frame = f.frame().unwrap_or(crate::func::Frame::First);
     let imp = Arc::new(move |args: Vec<Iface>| -> Vec<Iface> {
         let ins: Vec<Value> = args.into_iter().zip(params.iter()).map(|(a, pt)| value_as(pt, a)).collect();
         let outs = (f.get())(Slice::from(ins));
@@ -1205,7 +1207,7 @@ pub fn MakeFunc(typ: Type, f: Func<dyn Fn(Slice<Value>) -> Slice<Value> + Send +
         }
         outs.iter().map(|v| v.clone().Interface()).collect()
     });
-    boxed(t, make(imp), 0)
+    boxed(t, make(imp, frame), 0)
 }
 
 /// The value an interface holds, readable but not settable.

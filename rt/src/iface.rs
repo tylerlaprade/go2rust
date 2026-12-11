@@ -177,7 +177,7 @@ pub enum Ops {
     /// that calls `imp` with its arguments (reflect.MakeFunc).
     Func {
         call: fn(f: &Val, args: Vec<Iface>) -> Vec<Iface>,
-        make: fn(imp: Arc<dyn Fn(Vec<Iface>) -> Vec<Iface> + Send + Sync>) -> Arc<Val>,
+        make: fn(imp: Arc<dyn Fn(Vec<Iface>) -> Vec<Iface> + Send + Sync>, frame: crate::func::Frame) -> Arc<Val>,
     },
 }
 

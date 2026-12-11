@@ -198,11 +198,11 @@ The body of a range over a function is a closure, so it cannot leave the code ar
 ### 3.12 `defer`, `panic`, `recover`
 
 - A function with a `defer` runs its body inside `defer_scope(|defers| { … })`.
-- `defer f(a, b)` evaluates `f`, `a` and `b` now and pushes `move || { gort::panic::deferred(Some("pkg.f")); f(a, b) }` onto `defers`: the deferred call names the function it calls, by its full name (a function literal by its place, `pkg.func@file:offset`), or `None` for a func value or an interface's method, which only the call knows.
+- `defer f(a, b)` evaluates `f`, `a` and `b` now and pushes `move || { gort::panic::deferred(Some("pkg.f")); f(a, b) }` onto `defers`: the deferred call names the function it calls, by its full name (a function literal by its place, `pkg.func@file:offset`). A func value names the function its calls reach first, which only the value knows: `gort::panic::deferred_func(&f)`. A `Func` made from a named function or from a literal that does not say `recover` reaches its own code, named by the Rust type of the function or closure; a method value (`Func::method`), and a literal that says `recover` (`Func::recovering`), reach whichever function first checks, which is the method, or the literal itself. A deferred call of an interface's method names none (`None`): its method checks first.
 - On return, or while a panic unwinds, `defer_scope` runs the deferred calls last-in first-out. A deferred call that panics on a return starts a panic that unwinds through the rest of them.
 - `panic(v)` → `go_panic(v)`, which unwinds with `v` as its payload.
-- `recover()` → `gort::panic::recover(recover_frame)`. A function whose body (its literals' included) says `recover` starts with `let recover_frame = gort::panic::deferred_frame("pkg.f");`, which is the panic when the panic's runner is calling this function as the deferred call that named it. So, as in Go, recover stops the panic and returns its value only when the deferred function calls it directly, not in a function that one calls, and not in a deferred call run by a normal return. The function whose deferred call stopped the panic then returns normally with its results' current values.
-- A deferred call of a func value or an interface's method names no function (`None`), and the first function it reaches whose body says `recover` takes the mark: through a deferred func value whose own function does not say recover, a function it calls may stop the panic, which Go's would not (Go's test/recover.go, test16).
+- `recover()` → `gort::panic::recover(recover_frame)`. A function whose body (its literals' included) says `recover` starts with `let recover_frame = gort::panic::deferred_frame("pkg.f");`, which is the panic when the panic's runner is calling this function as the deferred call that named it. A function, which a deferred func value names by its code, names its code too: `gort::panic::deferred_frame_of("pkg.f", self::f)`. So, as in Go, recover stops the panic and returns its value only when the deferred function calls it directly, not in a function that one calls, and not in a deferred call run by a normal return. The function whose deferred call stopped the panic then returns normally with its results' current values.
+- A deferred method value or interface method whose method does not say `recover` lets a function the method calls stop the panic. gc does the same when it inlines the method into the wrapper that makes the deferred call, and not when it does not (`-gcflags=-l`).
 - `defer recover()` → `gort::panic::deferred_recover(recover_frame)`: run as its function returns normally, it is that function's own call of recover; run by a panic unwinding its function, it stops nothing.
 - A panic that leaves `main`, or any goroutine, prints Go's message and exits with status 2.
 
@@ -241,7 +241,7 @@ The body of a range over a function is a closure, so it cannot leave the code ar
 
 - `x.f` → the place read (2), through embedded fields as `go/types`' selection says.
 - `pkg.Name` → `pkg::name`.
-- A method value `x.M`, not called → a `Func` that captures the receiver as Go does: a copy for a value receiver, the pointer for a pointer receiver.
+- A method value `x.M`, not called → a `Func::method(…)` that captures the receiver as Go does: a copy for a value receiver, the pointer for a pointer receiver. A method expression `T.M` is a `Func::method` too.
 - A method expression `T.M` → a `Func` taking the receiver as its first argument.
 
 ### 4.5 Calls
@@ -301,7 +301,7 @@ Type parameters: a generic function becomes a Rust generic function. `any` has n
 
 ### 4.9 Function literals
 
-`func(a A) R { body }` → `Func::new(move |a: A| -> R { body })`. Each captured plain variable is copied into the closure where the closure is created; each captured shared variable is its `Ptr`, cloned. 1.2 makes the two cases the only ones.
+`func(a A) R { body }` → `Func::from(move |a: A| -> R { body })`, or `Func::recovering(…)` when the body says `recover` (3.12). Each captured plain variable is copied into the closure where the closure is created; each captured shared variable is its `Ptr`, cloned. 1.2 makes the two cases the only ones.
 
 ### 4.10 Builtins
 
