@@ -107,20 +107,24 @@ func (e *Emitter) rangeStmt(s *ast.RangeStmt) string {
 		kt, vt = types.Typ[types.Int], u.Elem()
 		return e.rangeLoop(s, head, bind(key, "("+k+" as isize)", kt)+bind(val, v, vt), body)
 	case *types.Pointer:
+		// The pointer is evaluated once, before the loop.
 		arr := core(u.Elem()).(*types.Array)
+		p := e.fresh("p")
 		head = fmt.Sprintf("for %s in 0..%disize", k, arr.Len())
 		kt = types.Typ[types.Int]
 		vbind := ""
 		if val != nil && !isBlank(val) {
-			vbind = bind(val, fmt.Sprintf("%s.elem(%s).load()", e.arrayPtr(x, u.Elem()), k), arr.Elem())
+			vbind = bind(val, fmt.Sprintf("%s.elem(%s).load()", e.arrayPtr(p, u.Elem()), k), arr.Elem())
 		}
-		return e.rangeLoop(s, head, bind(key, k, kt)+vbind, body)
+		return fmt.Sprintf("{\nlet %s = %s;\n%s}\n", p, x, e.rangeLoop(s, head, bind(key, k, kt)+vbind, body))
 	case *types.Map:
 		head = fmt.Sprintf("for (%s, %s) in %s.range()", k, v, x)
 		kt, vt = u.Key(), u.Elem()
 	case *types.Chan:
-		head = fmt.Sprintf("while let Some(%s) = %s.recv_until_closed()", k, x)
-		kt = u.Elem()
+		// The channel is evaluated once, before the loop.
+		ch := e.fresh("ch")
+		head = fmt.Sprintf("while let Some(%s) = %s.recv_until_closed()", k, ch)
+		return fmt.Sprintf("{\nlet %s = %s;\n%s}\n", ch, x, e.rangeLoop(s, head, bind(key, k, u.Elem()), body))
 	case *types.Signature:
 		return e.rangeFunc(s, x, u)
 	default:

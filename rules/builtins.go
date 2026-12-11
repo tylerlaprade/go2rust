@@ -5,7 +5,6 @@ import (
 	"go/ast"
 	"go/constant"
 	"go/types"
-	"sort"
 	"strings"
 )
 
@@ -200,17 +199,18 @@ func (e *Emitter) composite(x *ast.CompositeLit, t types.Type) string {
 	case *types.Struct:
 		return e.structLit(x, t, u)
 	case *types.Slice:
-		elems := e.elements(x, u.Elem(), -1)
+		pre, elems := e.elements(x, u.Elem(), -1)
 		if len(x.Elts) == 0 {
 			return e.wrap(fmt.Sprintf("Slice::<%s>::make(0, 0)", e.rustType(u.Elem())), t)
 		}
-		return e.wrap("Slice::from(vec!["+strings.Join(elems, ", ")+"])", t)
+		return block(pre, e.wrap("Slice::from(vec!["+strings.Join(elems, ", ")+"])", t))
 	case *types.Array:
 		if u.Len() == 0 {
 			// Nothing in it tells Rust its element type.
 			return e.wrap(fmt.Sprintf("([] as [%s; 0])", e.rustType(u.Elem())), t)
 		}
-		return e.wrap("["+strings.Join(e.elements(x, u.Elem(), u.Len()), ", ")+"]", t)
+		pre, elems := e.elements(x, u.Elem(), u.Len())
+		return block(pre, e.wrap("["+strings.Join(elems, ", ")+"]", t))
 	case *types.Map:
 		var kvs []string
 		for _, el := range x.Elts {
@@ -235,10 +235,23 @@ func (e *Emitter) element(x ast.Expr, t types.Type) string {
 }
 
 // elements lays out a slice or array literal's elements by index; an
-// array's missing elements are zero.
-func (e *Emitter) elements(x *ast.CompositeLit, elem types.Type, n int64) []string {
+// array's missing elements are zero. Elements whose keys put them out of
+// source order are evaluated first, in source order, into temporaries,
+// as Go evaluates a literal's elements.
+func (e *Emitter) elements(x *ast.CompositeLit, elem types.Type, n int64) ([]string, []string) {
 	byIndex := map[int64]string{}
 	var max, next int64
+	inOrder := true
+	for _, el := range x.Elts {
+		if kv, ok := el.(*ast.KeyValueExpr); ok {
+			idx, _ := constIndex(e.facts.Types.Types[kv.Key].Value)
+			inOrder = inOrder && idx >= next
+			next = idx
+		}
+		next++
+	}
+	var pre []string
+	next = 0
 	for _, el := range x.Elts {
 		v := el
 		if kv, ok := el.(*ast.KeyValueExpr); ok {
@@ -247,7 +260,13 @@ func (e *Emitter) elements(x *ast.CompositeLit, elem types.Type, n int64) []stri
 			next = idx
 			v = kv.Value
 		}
-		byIndex[next] = e.element(v, elem)
+		val := e.element(v, elem)
+		if !inOrder && !isSimple(val) {
+			t := e.fresh("e")
+			pre = append(pre, fmt.Sprintf("let %s = %s;", t, val))
+			val = t
+		}
+		byIndex[next] = val
 		next++
 		if next > max {
 			max = next
@@ -264,29 +283,25 @@ func (e *Emitter) elements(x *ast.CompositeLit, elem types.Type, n int64) []stri
 			out[i] = e.zeroValue(elem)
 		}
 	}
-	return out
+	return pre, out
 }
 
-// structLit is T{f: v}: every field present, the unnamed ones zero.
+// structLit is T{f: v}: every field present, the unnamed ones zero. The
+// fields are written in the literal's order, the order Rust evaluates
+// them in, as Go does.
 func (e *Emitter) structLit(x *ast.CompositeLit, t types.Type, st *types.Struct) string {
-	vals := map[int]string{}
+	var fields []string
 	for i, el := range x.Elts {
 		if kv, ok := el.(*ast.KeyValueExpr); ok {
 			name := kv.Key.(*ast.Ident).Name
 			for j := 0; j < st.NumFields(); j++ {
 				if st.Field(j).Name() == name {
-					vals[j] = e.element(kv.Value, st.Field(j).Type())
+					fields = append(fields, fieldIdent(st, j)+": "+e.element(kv.Value, st.Field(j).Type()))
 				}
 			}
 			continue
 		}
-		vals[i] = e.element(el, st.Field(i).Type())
-	}
-	var fields []string
-	for j := 0; j < st.NumFields(); j++ {
-		if v, ok := vals[j]; ok {
-			fields = append(fields, fieldIdent(st, j)+": "+v)
-		}
+		fields = append(fields, fieldIdent(st, i)+": "+e.element(el, st.Field(i).Type()))
 	}
 	name := e.rustType(t)
 	if name == "()" {
@@ -300,16 +315,6 @@ func (e *Emitter) structLit(x *ast.CompositeLit, t types.Type, st *types.Struct)
 		fields = append(fields, "..Zero::zero()")
 	}
 	return name + " { " + strings.Join(fields, ", ") + " }"
-}
-
-// keysInOrder sorts integer keys.
-func keysInOrder(m map[int]string) []int {
-	ks := make([]int, 0, len(m))
-	for k := range m {
-		ks = append(ks, k)
-	}
-	sort.Ints(ks)
-	return ks
 }
 
 // constIndex is a constant index of a keyed array or slice element.
