@@ -9680,6 +9680,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/http_client"
 }
 
+@test "XFAIL: http_server_and_client_over_loopback" {
+    run_xfail_test "tests/XFAIL/http_server_and_client_over_loopback"
+}
+
 @test "XFAIL: invalid_utf8_copy_string" {
     run_xfail_test "tests/XFAIL/invalid_utf8_copy_string"
 }
@@ -9858,6 +9862,10 @@ run_xfail_test() {
 
 @test "XFAIL: json_decode_into_structs_maps_and_pointers" {
     run_xfail_test "tests/XFAIL/json_decode_into_structs_maps_and_pointers"
+}
+
+@test "XFAIL: loop_condition_calls_before_reads" {
+    run_xfail_test "tests/XFAIL/loop_condition_calls_before_reads"
 }
 
 @test "XFAIL: method_expression_type_operand_init_order" {
@@ -10190,6 +10198,10 @@ run_xfail_test() {
 
 @test "XFAIL: source_stdlib_utf8_invalid_string" {
     run_xfail_test "tests/XFAIL/source_stdlib_utf8_invalid_string"
+}
+
+@test "XFAIL: tcp_echo_deadlines_and_pipes" {
+    run_xfail_test "tests/XFAIL/tcp_echo_deadlines_and_pipes"
 }
 
 @test "XFAIL: text_template_execute" {

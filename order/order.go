@@ -197,6 +197,9 @@ func (p *pass) stmt(s ast.Stmt) ([]ast.Stmt, ast.Stmt) {
 		}
 	case *ast.IfStmt:
 		return p.ifStmt(s)
+	case *ast.ForStmt:
+		p.forStmt(s)
+		return nil, s
 	case *ast.SwitchStmt:
 		return p.switchStmt(s)
 	case *ast.LabeledStmt:
@@ -263,6 +266,31 @@ func (p *pass) ifStmt(s *ast.IfStmt) ([]ast.Stmt, ast.Stmt) {
 		return pre, s
 	}
 	return pre, p.wrap(&s.Init, moved, s)
+}
+
+// forStmt moves the operations of a loop's condition, which runs before
+// each iteration, to the start of its body, which then breaks when the
+// condition is false: for init; ; post { ops; if !(cond) { break }; ... }.
+// A continue still runs post and then the condition.
+func (p *pass) forStmt(s *ast.ForStmt) {
+	if s.Cond == nil {
+		return
+	}
+	// The condition's record, a boolean value, is the new operations'.
+	tv := p.info.Types[s.Cond]
+	sc := p.newScan()
+	sc.expr(&s.Cond, nil)
+	moved := p.rewrite(sc)
+	if len(moved) == 0 {
+		return
+	}
+	paren := &ast.ParenExpr{Lparen: s.Cond.Pos(), X: s.Cond, Rparen: s.Cond.End()}
+	not := &ast.UnaryExpr{OpPos: s.Cond.Pos(), Op: token.NOT, X: paren}
+	p.info.Types[paren] = tv
+	p.info.Types[not] = tv
+	stop := &ast.IfStmt{If: s.Cond.Pos(), Cond: not, Body: &ast.BlockStmt{List: []ast.Stmt{&ast.BranchStmt{TokPos: s.Cond.Pos(), Tok: token.BREAK}}}}
+	s.Body.List = append(append(moved, stop), s.Body.List...)
+	s.Cond = nil
 }
 
 // switchStmt is ifStmt for a switch's tag.
