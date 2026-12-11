@@ -398,7 +398,8 @@ impl<T: GoType + Zero, const N: usize> GoType for [T; N] {
         }
         let e = T::go_type();
         let eq = e.eq.map(|_| array_eq::<T, N> as fn(&Val, &Val) -> bool);
-        let t = build::<Self>(format!("[{}]{}", N, e.name), "", Kind::Array, N * e.size, Vec::new(), Parts::Array(T::go_type, N), eq, None, ptr_of::<Self>());
+        let hash = e.hash.map(|_| array_hash::<T, N> as fn(&Val) -> u64);
+        let t = build::<Self>(format!("[{}]{}", N, e.name), "", Kind::Array, N * e.size, Vec::new(), Parts::Array(T::go_type, N), eq, hash, ptr_of::<Self>());
         cache(id, t)
     }
 }
@@ -450,6 +451,20 @@ unsafe fn map_index<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>(p: 
         (v, true) => Some(Arc::new(v)),
         _ => None,
     }
+}
+
+/// The hash of an array, of its elements' hashes through the element's
+/// descriptor: an array of a hashable type is a map key.
+fn array_hash<T: GoType, const N: usize>(a: &Val) -> u64 {
+    use std::hash::Hasher;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    if let Some(x) = a.downcast_ref::<[T; N]>() {
+        let hash = T::go_type().hash.expect("array of unhashable elements");
+        for p in x.iter() {
+            h.write_u64(hash(&p.clone() as &Val));
+        }
+    }
+    h.finish()
 }
 
 /// == of arrays, element by element through the element's descriptor.

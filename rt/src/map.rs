@@ -17,6 +17,9 @@ pub struct MapImpl<K, V> {
     entries: Vec<Option<(K, V)>>,
     index: HashMap<u64, Vec<usize>>,
     live: usize,
+    /// Iterations in progress, which hold slots of `entries`: the map is
+    /// not compacted under them.
+    iters: usize,
 }
 
 impl<K: GoHash + PartialEq + Clone, V: Clone> MapImpl<K, V> {
@@ -84,7 +87,7 @@ impl<K: GoHash + PartialEq + Clone, V: Clone + Zero> Map<K, V> {
     /// `make(map[K]V, hint)`.
     pub fn make(hint: isize) -> Self {
         let cap = if hint > 0 { hint.min(1 << 20) as usize } else { 0 };
-        Map { m: Some(Arc::new(GoBox(std::cell::UnsafeCell::new(MapImpl { entries: Vec::with_capacity(cap), index: HashMap::with_capacity(cap), live: 0 })))) }
+        Map { m: Some(Arc::new(GoBox(std::cell::UnsafeCell::new(MapImpl { entries: Vec::with_capacity(cap), index: HashMap::with_capacity(cap), live: 0, iters: 0 })))) }
     }
 
     #[inline]
@@ -107,11 +110,13 @@ impl<K: GoHash + PartialEq + Clone, V: Clone + Zero> Map<K, V> {
 
     /// `v, ok := m[k]`.
     pub fn get2(&self, k: &K) -> (V, bool) {
+        // The key is hashed first: a key Go cannot hash panics even in an
+        // empty or nil map, as mapaccess's mapKeyError does.
+        let h = hash_of(k);
         let Some(m) = self.inner() else { return (V::zero(), false) };
         if m.live == 0 {
             return (V::zero(), false);
         }
-        let h = hash_of(k);
         match m.find(h, k) {
             Some(i) => (m.entries[i].as_ref().unwrap().1.clone(), true),
             None => (V::zero(), false),
@@ -133,8 +138,8 @@ impl<K: GoHash + PartialEq + Clone, V: Clone + Zero> Map<K, V> {
 
     /// `delete(m, k)`.
     pub fn delete(&self, k: &K) {
-        let Some(m) = self.inner() else { return };
         let h = hash_of(k);
+        let Some(m) = self.inner() else { return };
         if let Some(i) = m.find(h, k) {
             m.entries[i] = None;
             if let Some(ix) = m.index.get_mut(&h) {
@@ -144,7 +149,7 @@ impl<K: GoHash + PartialEq + Clone, V: Clone + Zero> Map<K, V> {
                 }
             }
             m.live -= 1;
-            if m.entries.len() > 32 && m.live * 2 < m.entries.len() {
+            if m.entries.len() > 32 && m.live * 2 < m.entries.len() && m.iters == 0 {
                 m.compact();
             }
         }
@@ -170,15 +175,34 @@ impl<K: GoHash + PartialEq + Clone, V: Clone + Zero> Map<K, V> {
     /// `for k, v := range m`: iterates over the keys present when the loop
     /// starts, skipping one deleted meanwhile, as Go allows.
     pub fn iter(&self) -> MapIter<K, V> {
-        MapIter { m: self.clone(), keys: self.keys(), pos: 0 }
+        let slots = match self.inner() {
+            Some(m) => {
+                m.iters += 1;
+                m.entries.len()
+            }
+            None => 0,
+        };
+        MapIter { m: self.clone(), slots, pos: 0 }
     }
 }
 
 /// The state of a range loop over a map.
+/// A range over a map: the slots its entries had when it began, each
+/// produced while its entry is still in the map (an entry deleted before
+/// it is reached is not), with its value then. A NaN key, which no
+/// lookup finds, is produced too, as Go's range produces it.
 pub struct MapIter<K, V> {
     m: Map<K, V>,
-    keys: Vec<K>,
+    slots: usize,
     pos: usize,
+}
+
+impl<K, V> Drop for MapIter<K, V> {
+    fn drop(&mut self) {
+        if let Some(b) = &self.m.m {
+            unsafe { (*b.0.get()).iters -= 1 }
+        }
+    }
 }
 
 impl<K: GoHash + PartialEq + Clone, V: Clone + Zero> MapIter<K, V> {
@@ -187,12 +211,14 @@ impl<K: GoHash + PartialEq + Clone, V: Clone + Zero> MapIter<K, V> {
     where
         K: Zero,
     {
-        while self.pos < self.keys.len() {
-            let k = self.keys[self.pos].clone();
-            self.pos += 1;
-            let (v, ok) = self.m.get2(&k);
-            if ok {
-                return (true, k, v);
+        if let Some(m) = self.m.inner() {
+            while self.pos < self.slots {
+                let i = self.pos;
+                self.pos += 1;
+                // clear empties the slots: the rest are past the end.
+                if let Some(Some((k, v))) = m.entries.get(i) {
+                    return (true, k.clone(), v.clone());
+                }
             }
         }
         (false, K::zero(), V::zero())
