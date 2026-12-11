@@ -22,11 +22,6 @@ pub fn sigpipe() {
     std::process::exit(2)
 }
 
-/// pidfd process handles are not offered: os/exec waits on pids.
-pub fn checkClonePidfd() -> crate::go::error {
-    crate::go::error(crate::panic::error_value("pidfd not supported"))
-}
-
 /// Go masks SIGSYS around a pidfd probe; nothing here installs a handler.
 pub fn ignoreSIGSYS() {}
 pub fn restoreSIGSYS() {}

@@ -71,8 +71,16 @@ pub fn rawVforkSyscall<E: crate::go::GoUnder<Under = usize>>(trap: usize, a1: us
     extern "C" {
         fn fork() -> i32;
     }
+    const CLONE_PIDFD: usize = 0x1000;
+    const EINVAL: usize = 22;
     if trap != SYS_CLONE {
         unsupported("rawVforkSyscall of clone3 (a cgroup, pidfd or time namespace for the child)")
+    }
+    if a1 & CLONE_PIDFD != 0 {
+        // A pidfd for the child is not offered, as a kernel before Linux
+        // 5.2 does not: os's probe (syscall's checkClonePidfd) gets
+        // EINVAL, and os/exec waits on pids.
+        return (usize::MAX, E::wrap(EINVAL));
     }
     if a1 & !(CLONE_VM | CLONE_VFORK | CSIGNAL) != 0 || a1 & CSIGNAL != SIGCHLD {
         unsupported("rawVforkSyscall with clone flags (namespaces) for the child")
