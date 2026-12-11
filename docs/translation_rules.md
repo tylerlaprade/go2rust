@@ -196,7 +196,7 @@ The body of a range over a function is a closure, so it cannot leave the code ar
 ### 3.12 `defer`, `panic`, `recover`
 
 - A function with a `defer` runs its body inside `defer_scope(|defers| { … })`.
-- `defer f(a, b)` evaluates `f`, `a` and `b` now and pushes `move || { gort::panic::deferred(Some("pkg.f")); f(a, b) }` onto `defers`: the deferred call names the function it calls, by its full name (a function literal by its place, `pkg.func@pos`), or `None` for a func value or an interface's method, which only the call knows.
+- `defer f(a, b)` evaluates `f`, `a` and `b` now and pushes `move || { gort::panic::deferred(Some("pkg.f")); f(a, b) }` onto `defers`: the deferred call names the function it calls, by its full name (a function literal by its place, `pkg.func@file:offset`), or `None` for a func value or an interface's method, which only the call knows.
 - On return, or while a panic unwinds, `defer_scope` runs the deferred calls last-in first-out. A deferred call that panics on a return starts a panic that unwinds through the rest of them.
 - `panic(v)` → `go_panic(v)`, which unwinds with `v` as its payload.
 - `recover()` → `gort::panic::recover(recover_frame)`. A function whose body (its literals' included) says `recover` starts with `let recover_frame = gort::panic::deferred_frame("pkg.f");`, which is the panic when the panic's runner is calling this function as the deferred call that named it. So, as in Go, recover stops the panic and returns its value only when the deferred function calls it directly, not in a function that one calls, and not in a deferred call run by a normal return. The function whose deferred call stopped the panic then returns normally with its results' current values.

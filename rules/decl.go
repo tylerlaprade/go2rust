@@ -225,8 +225,8 @@ func (e *Emitter) funcBody(fn *facts.Func, body *ast.BlockStmt) string {
 
 // frameID names a function for recover (gort::panic::deferred_frame):
 // a declared function or method by its full name, a function literal by
-// its place in the package; "" for the body of a range over a function,
-// which is its function's.
+// its place in the package (pkg.func@file:offset); "" for the body of a
+// range over a function, which is its function's.
 func (e *Emitter) frameID(n ast.Node) string {
 	switch n := n.(type) {
 	case *ast.FuncDecl:
@@ -234,7 +234,15 @@ func (e *Emitter) frameID(n ast.Node) string {
 			return f.FullName()
 		}
 	case *ast.FuncLit:
-		return fmt.Sprintf("%s.func@%d", e.pkg.Path(), n.Pos())
+		// Its file, by the order of the package's files, and its byte
+		// offset there: a token.Pos depends on the order the files were
+		// loaded in, and the output must not.
+		for i := 0; i < e.pkg.Scope().NumChildren(); i++ {
+			if fs := e.pkg.Scope().Child(i); fs.Pos() <= n.Pos() && n.Pos() < fs.End() {
+				return fmt.Sprintf("%s.func@%d:%d", e.pkg.Path(), i, n.Pos()-fs.Pos())
+			}
+		}
+		return e.pkg.Path() + ".func"
 	}
 	return ""
 }
