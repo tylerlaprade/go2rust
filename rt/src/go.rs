@@ -363,15 +363,75 @@ impl Field {
     }
 }
 
+/// Every descriptor made so far, by its Rust type: one per type, shared
+/// by all threads.
 static DESCRIBED: Mutex<Option<HashMap<TypeId, &'static Type>>> = Mutex::new(None);
 
+thread_local! {
+    /// The descriptors this thread has looked up: a lookup that finds its
+    /// type here takes no lock.
+    static SEEN: std::cell::RefCell<HashMap<TypeId, &'static Type, std::hash::BuildHasherDefault<IdHasher>>> = Default::default();
+}
+
+/// Hashes a TypeId, which is a hash already, by folding its words.
+#[derive(Default)]
+struct IdHasher(u64);
+
+impl std::hash::Hasher for IdHasher {
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.0 = self.0.rotate_left(8) ^ b as u64;
+        }
+    }
+    fn write_u64(&mut self, n: u64) {
+        self.0 ^= n;
+    }
+    fn write_u128(&mut self, n: u128) {
+        self.0 ^= n as u64 ^ (n >> 64) as u64;
+    }
+    fn finish(&self) -> u64 {
+        self.0
+    }
+}
+
+fn seen(id: TypeId, t: &'static Type) -> &'static Type {
+    // A thread being torn down has no cache: the global one answers.
+    let _ = SEEN.try_with(|s| s.borrow_mut().insert(id, t));
+    t
+}
+
 fn cached(id: TypeId) -> Option<&'static Type> {
-    DESCRIBED.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(&id).copied())
+    if let Ok(Some(t)) = SEEN.try_with(|s| s.borrow().get(&id).copied()) {
+        return Some(t);
+    }
+    let t = DESCRIBED.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(&id).copied())?;
+    Some(seen(id, t))
 }
 
 fn cache(id: TypeId, t: Type) -> &'static Type {
     let mut g = DESCRIBED.lock().unwrap_or_else(|e| e.into_inner());
-    *g.get_or_insert_with(HashMap::new).entry(id).or_insert_with(|| Box::leak(Box::new(t)))
+    let t = *g.get_or_insert_with(HashMap::new).entry(id).or_insert_with(|| Box::leak(Box::new(t)));
+    drop(g);
+    seen(id, t)
+}
+
+/// A descriptor's name: a literal, or, for an instance of a generic
+/// type, the code that spells it from its type arguments, run only when
+/// the instance is first described.
+pub trait TypeName {
+    fn type_name(self) -> String;
+}
+
+impl TypeName for &str {
+    fn type_name(self) -> String {
+        self.to_string()
+    }
+}
+
+impl<F: FnOnce() -> String> TypeName for F {
+    fn type_name(self) -> String {
+        self()
+    }
 }
 
 fn leak<T>(v: Vec<T>) -> &'static [T] {
@@ -469,21 +529,21 @@ fn build<T: GoType + Zero>(name: String, pkg_path: &'static str, kind: Kind, siz
 }
 
 /// The descriptor of a named type whose values Go cannot compare.
-pub fn describe<T: GoType + Zero>(name: &str, pkg_path: &'static str, kind: Kind, size: usize, methods: fn() -> Vec<Method>, parts: Parts) -> &'static Type {
+pub fn describe<T: GoType + Zero>(name: impl TypeName, pkg_path: &'static str, kind: Kind, size: usize, methods: fn() -> Vec<Method>, parts: Parts) -> &'static Type {
     let id = TypeId::of::<T>();
     if let Some(t) = cached(id) {
         return t;
     }
-    cache(id, build::<T>(name.to_string(), pkg_path, kind, size, methods(), parts, None, None, ptr_of::<T>()))
+    cache(id, build::<T>(name.type_name(), pkg_path, kind, size, methods(), parts, None, None, ptr_of::<T>()))
 }
 
 /// The descriptor of a named type Go can compare.
-pub fn describe_comparable<T: GoType + Zero + PartialEq + GoHash>(name: &str, pkg_path: &'static str, kind: Kind, size: usize, methods: fn() -> Vec<Method>, parts: Parts) -> &'static Type {
+pub fn describe_comparable<T: GoType + Zero + PartialEq + GoHash>(name: impl TypeName, pkg_path: &'static str, kind: Kind, size: usize, methods: fn() -> Vec<Method>, parts: Parts) -> &'static Type {
     let id = TypeId::of::<T>();
     if let Some(t) = cached(id) {
         return t;
     }
-    cache(id, build::<T>(name.to_string(), pkg_path, kind, size, methods(), parts, Some(eq_erased::<T>), Some(hash_erased::<T>), ptr_of::<T>()))
+    cache(id, build::<T>(name.type_name(), pkg_path, kind, size, methods(), parts, Some(eq_erased::<T>), Some(hash_erased::<T>), ptr_of::<T>()))
 }
 
 /// The descriptor of an unnamed struct type, which is generic over its
@@ -491,7 +551,7 @@ pub fn describe_comparable<T: GoType + Zero + PartialEq + GoHash>(name: &str, pk
 /// instance's fields, and == and hashing go field by field (blank ones
 /// left out), when every field's type has them. `methods` are those
 /// promoted from its embedded fields.
-pub fn describe_struct<T: GoType + Zero>(name: &str, methods: fn() -> Vec<Method>, fields: fn() -> Vec<Field>) -> &'static Type {
+pub fn describe_struct<T: GoType + Zero>(name: impl TypeName, methods: fn() -> Vec<Method>, fields: fn() -> Vec<Field>) -> &'static Type {
     let id = TypeId::of::<T>();
     if let Some(t) = cached(id) {
         return t;
@@ -500,7 +560,7 @@ pub fn describe_struct<T: GoType + Zero>(name: &str, methods: fn() -> Vec<Method
     let comparable = fs.iter().all(|f| (f.typ)().eq.is_some());
     let (eq, hash): (Option<fn(&Val, &Val) -> bool>, Option<fn(&Val) -> u64>) = if comparable { (Some(eq_fields::<T>), Some(hash_fields::<T>)) } else { (None, None) };
     let size = go_struct_size(&fs);
-    cache(id, build::<T>(name.to_string(), "", Kind::Struct, size, methods(), Parts::Struct(fields), eq, hash, ptr_of::<T>()))
+    cache(id, build::<T>(name.type_name(), "", Kind::Struct, size, methods(), Parts::Struct(fields), eq, hash, ptr_of::<T>()))
 }
 
 /// Go's alignment of a type.
@@ -562,12 +622,12 @@ fn hash_fields<T: GoType>(a: &Val) -> u64 {
 /// The descriptor of a named interface type: Go compares and hashes its
 /// values by their dynamic values. `imethods` are the interface's method
 /// keys, sorted.
-pub fn describe_interface<T: GoType + Zero + PartialEq + GoHash>(name: &str, pkg_path: &'static str, imethods: &'static [&'static str], itypes: fn() -> Vec<fn() -> &'static Type>) -> &'static Type {
+pub fn describe_interface<T: GoType + Zero + PartialEq + GoHash>(name: impl TypeName, pkg_path: &'static str, imethods: &'static [&'static str], itypes: fn() -> Vec<fn() -> &'static Type>) -> &'static Type {
     let id = TypeId::of::<T>();
     if let Some(t) = cached(id) {
         return t;
     }
-    let mut t = build::<T>(name.to_string(), pkg_path, Kind::Interface, 16, Vec::new(), Parts::None, Some(eq_erased::<T>), Some(hash_erased::<T>), ptr_of::<T>());
+    let mut t = build::<T>(name.type_name(), pkg_path, Kind::Interface, 16, Vec::new(), Parts::None, Some(eq_erased::<T>), Some(hash_erased::<T>), ptr_of::<T>());
     t.imethods = imethods;
     t.itypes = leak(itypes());
     cache(id, t)

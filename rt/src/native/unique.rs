@@ -49,8 +49,8 @@ impl<T: GoValue + GoEq + Clone + 'static> Handle<T> {
 
 impl<T: GoType + Zero> GoType for Handle<T> {
     fn go_type() -> &'static Type {
-        let name = format!("unique.Handle[{}]", T::go_type().name);
-        describe_comparable::<Self>(&name, "unique", Kind::Struct, 8, || vec![], Parts::None)
+        let name = || format!("unique.Handle[{}]", T::go_type().name);
+        describe_comparable::<Self>(name, "unique", Kind::Struct, 8, || vec![], Parts::None)
     }
 }
 

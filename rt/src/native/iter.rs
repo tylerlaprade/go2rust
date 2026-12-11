@@ -59,14 +59,14 @@ impl<K: 'static, V: 'static> crate::go::GoUnder for Seq2<K, V> {
 }
 impl<V: crate::go::GoType + Send + Sync + 'static> crate::go::GoType for Seq<V> {
     fn go_type() -> &'static crate::iface::Type {
-        let name = format!("iter.Seq[{}]", V::go_type().name);
-        crate::go::describe::<Self>(&name, "iter", crate::iface::Kind::Func, 8, || vec![], crate::go::Parts::None)
+        let name = || format!("iter.Seq[{}]", V::go_type().name);
+        crate::go::describe::<Self>(name, "iter", crate::iface::Kind::Func, 8, || vec![], crate::go::Parts::None)
     }
 }
 impl<K: crate::go::GoType + Send + Sync + 'static, V: crate::go::GoType + Send + Sync + 'static> crate::go::GoType for Seq2<K, V> {
     fn go_type() -> &'static crate::iface::Type {
-        let name = format!("iter.Seq2[{},{}]", K::go_type().name, V::go_type().name);
-        crate::go::describe::<Self>(&name, "iter", crate::iface::Kind::Func, 8, || vec![], crate::go::Parts::None)
+        let name = || format!("iter.Seq2[{},{}]", K::go_type().name, V::go_type().name);
+        crate::go::describe::<Self>(name, "iter", crate::iface::Kind::Func, 8, || vec![], crate::go::Parts::None)
     }
 }
 

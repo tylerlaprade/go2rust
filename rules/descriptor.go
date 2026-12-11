@@ -66,7 +66,8 @@ func (e *Emitter) goTypeImpls(n *types.Named) string {
 
 // descriptorName is the name %T and reflect print for a named type, as a
 // Rust expression: main.Pair[string,int] for an instance of a generic
-// type, made when the instance is described.
+// type, spelled by a closure the runtime calls when it first describes
+// the instance.
 func (e *Emitter) descriptorName(n *types.Named) string {
 	if n.TypeParams().Len() == 0 {
 		return fmt.Sprintf("%q", e.reflectName(n))
@@ -79,7 +80,7 @@ func (e *Emitter) descriptorName(n *types.Named) string {
 	if i := strings.Index(base, "["); i >= 0 {
 		base = base[:i]
 	}
-	return fmt.Sprintf("&format!(\"%s[{}]\", [%s].join(\",\"))", base, strings.Join(args, ", "))
+	return fmt.Sprintf("|| format!(\"%s[{}]\", [%s].join(\",\"))", base, strings.Join(args, ", "))
 }
 
 // descriptorPkgPath is reflect's PkgPath of a named type: "main" for a
@@ -370,7 +371,7 @@ func (e *Emitter) anonStructDecl(st *types.Struct) string {
 		sort.Strings(entries)
 		tables[k] = strings.Join(entries, ", ")
 	}
-	fmt.Fprintf(&b, "impl%s GoType for %s {\n    fn go_type() -> &'static gort::Type {\n        gort::describe_struct::<Self>(&format!(%s, %s), || vec![%s], || vec![%s])\n    }\n    fn ptr_methods() -> Vec<gort::Method> {\n        vec![%s]\n    }\n}\n",
+	fmt.Fprintf(&b, "impl%s GoType for %s {\n    fn go_type() -> &'static gort::Type {\n        gort::describe_struct::<Self>(|| format!(%s, %s), || vec![%s], || vec![%s])\n    }\n    fn ptr_methods() -> Vec<gort::Method> {\n        vec![%s]\n    }\n}\n",
 		tparams, self, fmtLit, strings.Join(nameArgs, ", "), tables[0], strings.Join(fieldDescs, ", "), tables[1])
 	b.WriteString(wrappers.String())
 	return b.String()

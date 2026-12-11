@@ -273,8 +273,8 @@ impl<T: 'static> Pointer<T> {
 
 impl<T: GoType + Zero> GoType for Pointer<T> {
     fn go_type() -> &'static Type {
-        let name = format!("atomic.Pointer[{}]", T::go_type().name);
-        describe_comparable::<Self>(&name, "sync/atomic", Kind::Struct, 8, || vec![], Parts::None)
+        let name = || format!("atomic.Pointer[{}]", T::go_type().name);
+        describe_comparable::<Self>(name, "sync/atomic", Kind::Struct, 8, || vec![], Parts::None)
     }
 }
 
