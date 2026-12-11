@@ -145,9 +145,11 @@ The range expression is evaluated once, as Go does.
 | `for k, v := range m` | `for (k, v) in m.range()`: Go's rules for entries added or deleted while ranging |
 | `for v := range ch` | `while let Some(v) = ch.recv_until_closed()` |
 | `for i := range n` | `for i in 0..n` |
-| `for x := range seq` (a function) | `seq(Func::new(move |x| { body; true }))`, with `break` returning `false` |
+| `for x := range seq` (a function) | `seq(Func::from(move |x| -> bool { body; true }))`: the body is the yield function |
 
 The loop variables follow 1.2 and 3.5.
+
+The body of a range over a function is a closure, so it cannot leave the code around the loop itself. A `continue` of the range returns `true`; anything else that ends the loop is written down in `range_exit`, a `Ptr<&str>` the outermost such range in a function declares, and the yield function returns `false`: `"break"`, `"return"` (with the values in `range_result`), or a `break` or `continue` of an outer loop as Rust writes it (`"continue 'outer"`). After the iterator returns, a `match` on `range_exit` acts on it: it jumps to the loops around the range, or returns; in a range inside another's body, what it cannot act on it hands on by returning `false` in turn. A yield function called again after it returned `false` panics with Go's runtime error. A `defer` in the body defers to the function: it pushes onto a `RangeDefers` list, whose calls move to the function's `defers` when the range ends, also by a panic.
 
 ### 3.7 `switch`
 
@@ -177,7 +179,7 @@ The loop variables follow 1.2 and 3.5.
 
 - A function with a `defer` runs its body inside `defer_scope(|defers| { … })`.
 - `defer f(a, b)` evaluates `f`, `a` and `b` now and pushes `move || f(a, b)` onto `defers`.
-- On return, or while a panic unwinds, `defer_scope` runs the deferred calls last-in first-out.
+- On return, or while a panic unwinds, `defer_scope` runs the deferred calls last-in first-out. A deferred call that panics on a return starts a panic that unwinds through the rest of them.
 - `panic(v)` → `go_panic(v)`, which unwinds with `v` as its payload.
 - `recover()` → `recover()`: inside a deferred call made while a panic unwinds, it stops the panic and returns its value. Elsewhere it returns nil. The function then returns normally with its results' current values.
 - A panic that leaves `main`, or any goroutine, prints Go's message and exits with status 2.
