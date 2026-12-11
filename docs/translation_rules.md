@@ -320,7 +320,7 @@ Type parameters: a generic function becomes a Rust generic function. `any` has n
 - Doc comments become `///` comments; other comments stay where they were.
 - Names keep their spelling. An exported name is `pub`. A Go name that is a Rust keyword gets the `r#` prefix. A Go name the runtime or the emitter uses for its own items (`Slice`, `Clone`, `defers`, `range_exit`, `v_`, `_types`) gets a trailing underscore, as does a local variable named like a type it would hide (a let cannot shadow a newtype, the predeclared `error` included). A type declared in a function is a Rust item, which its whole block sees, so one named like something its package declares or imports is `name_local`.
 - A blank type, `type _ T`, is dropped, as a blank function is: nothing can name it.
-- Standard library packages are translated from their Go source like any other package, except the native tier, which is hand-written Rust (docs/stdlib_boundary.md).
+- Standard library packages are translated from their Go source like any other package, except the native tier, which is hand-written Rust (docs/stdlib_boundary.md; `rules.NativePackage`). `runtime/debug`, `runtime/pprof` and `runtime/trace` are ordinary Go above a few runtime hooks, so they are translated, and the runtime's modules implement the hooks: settings keep their values, a profile or trace cannot be read (reading one panics, or `trace.Start` returns an error), and `runtime.Caller` reports `ok == false`, as no Go call stack is recorded.
 
 ## 6. Open choices
 

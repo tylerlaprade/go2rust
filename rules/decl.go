@@ -709,5 +709,11 @@ func NativePackage(path string) bool {
 		"unique", "weak", "iter":
 		return true
 	}
+	switch path {
+	case "runtime/debug", "runtime/pprof", "runtime/trace":
+		// Ordinary Go above a few runtime hooks, which the runtime's
+		// modules for them implement (rt/src/native).
+		return false
+	}
 	return strings.HasPrefix(path, "internal/runtime/") || strings.HasPrefix(path, "runtime/")
 }
