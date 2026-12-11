@@ -40,6 +40,9 @@ func (e *Emitter) rustType(t types.Type) string {
 	case *types.Signature:
 		return "Func<" + e.fnTraitType(t) + ">"
 	case *types.Interface:
+		if ifaceShaped(t) {
+			return e.shapePath(t)
+		}
 		return "Iface"
 	case *types.Struct:
 		if t.NumFields() == 0 {
@@ -55,9 +58,9 @@ func (e *Emitter) rustType(t types.Type) string {
 			}
 		}
 		if len(args) == 0 {
-			return e.anonStructPath(t)
+			return e.shapePath(t)
 		}
-		return e.anonStructPath(t) + "<" + strings.Join(args, ", ") + ">"
+		return e.shapePath(t) + "<" + strings.Join(args, ", ") + ">"
 	case *types.Tuple:
 		return e.tupleType(t)
 	}
@@ -216,40 +219,154 @@ func fixedField(st *types.Struct, i int) bool {
 	return !hasTypeParam(n)
 }
 
-// anonStructPath names an unnamed struct type where it is used. It is
-// declared once, in the lowest package below this one whose
+// shapePath names an unnamed struct or interface type where it is used.
+// It is declared once, in the lowest package below this one whose
 // declarations mention it, so that values passed between packages have
 // one Rust type; or in this package.
-func (e *Emitter) anonStructPath(st *types.Struct) string {
-	if home := anonStructHome(e.pkg, st, map[*types.Package]bool{}); home != nil && home != e.pkg {
-		return e.pkgQualifier(home) + "::" + e.anonStruct(st)
+func (e *Emitter) shapePath(t types.Type) string {
+	if home := shapeHome(e.pkg, t, map[*types.Package]bool{}); home != nil && home != e.pkg {
+		return e.pkgQualifier(home) + "::" + e.shapeName(t)
 	}
-	return e.anonStruct(st)
+	return e.shapeName(t)
 }
 
-// anonStructHome is the lowest package at or below p whose declarations
-// mention st, looking at imports in path order; nil when none does.
-func anonStructHome(p *types.Package, st *types.Struct, seen map[*types.Package]bool) *types.Package {
-	if seen[p] {
+// shapeName is the Rust name of an unnamed struct or interface type.
+func (e *Emitter) shapeName(t types.Type) string {
+	if it, ok := t.(*types.Interface); ok {
+		return anonIface(it)
+	}
+	return e.anonStruct(t.(*types.Struct))
+}
+
+// shapeHome is the lowest package at or below p whose declarations
+// mention t, looking at imports in path order; nil when none does. A
+// native package's crate is the runtime's, which declares no shapes.
+func shapeHome(p *types.Package, t types.Type, seen map[*types.Package]bool) *types.Package {
+	if seen[p] || NativePackage(p.Path()) {
 		return nil
 	}
 	seen[p] = true
 	imps := append([]*types.Package(nil), p.Imports()...)
 	sort.Slice(imps, func(i, j int) bool { return imps[i].Path() < imps[j].Path() })
 	for _, imp := range imps {
-		if h := anonStructHome(imp, st, seen); h != nil {
+		if h := shapeHome(imp, t, seen); h != nil {
 			return h
 		}
 	}
-	if mentions(p, st) {
+	if mentions(p, t) {
 		return p
 	}
 	return nil
 }
 
-// mentions reports whether a package's declarations use st: in a
-// declared type, variable, constant or function signature.
-func mentions(p *types.Package, st *types.Struct) bool {
+// sameShape reports whether a is a declared shape that is b's: an
+// unnamed struct of b's shape, or an unnamed interface of b's methods.
+func sameShape(a, b types.Type) bool {
+	switch a := a.(type) {
+	case *types.Struct:
+		bs, ok := b.(*types.Struct)
+		return ok && a.NumFields() > 0 && structShape(a) == structShape(bs)
+	case *types.Interface:
+		bi, ok := b.(*types.Interface)
+		return ok && ifaceShaped(a) && ifaceShape(a) == ifaceShape(bi)
+	}
+	return false
+}
+
+// anonIface names an unnamed interface type's Rust newtype of Iface, one
+// for each method set, so that interface{ M() } is a type of its own, as
+// in Go: in %T, reflect, type switches and type arguments.
+func anonIface(it *types.Interface) string {
+	var b strings.Builder
+	b.WriteString("Iface")
+	for i := 0; i < it.NumMethods(); i++ {
+		b.WriteString("_" + it.Method(i).Name())
+	}
+	h := fnv.New32a()
+	h.Write([]byte(ifaceShape(it)))
+	fmt.Fprintf(&b, "_%06x", h.Sum32()&0xffffff)
+	return b.String()
+}
+
+// ifaceShape identifies an unnamed interface type: its method keys.
+func ifaceShape(it *types.Interface) string {
+	var ks []string
+	for i := 0; i < it.NumMethods(); i++ {
+		ks = append(ks, methodKey(it.Method(i)))
+	}
+	sort.Strings(ks)
+	return "interface{" + strings.Join(ks, "; ") + "}"
+}
+
+// ifaceShaped reports an unnamed interface type that has a newtype of
+// its own (anonIface): one with methods that the crate root can name.
+// Others are Iface: any, and an interface whose methods mention a type
+// parameter or a type declared in a function, which only Iface can
+// stand for.
+func ifaceShaped(it *types.Interface) bool {
+	if it.NumMethods() == 0 || !it.IsMethodSet() {
+		return false
+	}
+	for i := 0; i < it.NumMethods(); i++ {
+		if !rootNameable(it.Method(i).Type()) {
+			return false
+		}
+	}
+	return true
+}
+
+// rootNameable reports whether a crate's root can name t: it mentions
+// no type parameter and no type declared in a function.
+func rootNameable(t types.Type) bool {
+	switch t := types.Unalias(t).(type) {
+	case *types.TypeParam:
+		return false
+	case *types.Named:
+		if o := t.Obj(); o.Pkg() != nil && o.Parent() != o.Pkg().Scope() {
+			return false
+		}
+		for i := 0; i < t.TypeArgs().Len(); i++ {
+			if !rootNameable(t.TypeArgs().At(i)) {
+				return false
+			}
+		}
+	case *types.Pointer:
+		return rootNameable(t.Elem())
+	case *types.Slice:
+		return rootNameable(t.Elem())
+	case *types.Array:
+		return rootNameable(t.Elem())
+	case *types.Chan:
+		return rootNameable(t.Elem())
+	case *types.Map:
+		return rootNameable(t.Key()) && rootNameable(t.Elem())
+	case *types.Signature:
+		return rootNameable(t.Params()) && rootNameable(t.Results())
+	case *types.Tuple:
+		for i := 0; i < t.Len(); i++ {
+			if !rootNameable(t.At(i).Type()) {
+				return false
+			}
+		}
+	case *types.Struct:
+		for i := 0; i < t.NumFields(); i++ {
+			if !rootNameable(t.Field(i).Type()) {
+				return false
+			}
+		}
+	case *types.Interface:
+		for i := 0; i < t.NumMethods(); i++ {
+			if !rootNameable(t.Method(i).Type()) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// mentions reports whether a package's declarations use the shape t: in
+// a declared type, variable, constant or function signature.
+func mentions(p *types.Package, shape types.Type) bool {
 	seen := map[types.Type]bool{}
 	var in func(t types.Type) bool
 	in = func(t types.Type) bool {
@@ -260,11 +377,20 @@ func mentions(p *types.Package, st *types.Struct) bool {
 		seen[t] = true
 		switch t := t.(type) {
 		case *types.Struct:
-			if t.NumFields() > 0 && structShape(t) == structShape(st) {
+			if sameShape(t, shape) {
 				return true
 			}
 			for i := 0; i < t.NumFields(); i++ {
 				if in(t.Field(i).Type()) {
+					return true
+				}
+			}
+		case *types.Interface:
+			if sameShape(t, shape) {
+				return true
+			}
+			for i := 0; i < t.NumMethods(); i++ {
+				if in(t.Method(i).Type()) {
 					return true
 				}
 			}
@@ -364,22 +490,23 @@ func canonical(t types.Type) string {
 	return types.TypeString(t, func(p *types.Package) string { return p.Path() })
 }
 
-// anonStructs are the unnamed struct shapes a package's code uses, each
-// declared once in its crate root, unless a package below declares it.
-func (e *Emitter) anonStructs() []*types.Struct {
-	var out []*types.Struct
-	for _, st := range e.usedAnonStructs() {
-		if home := anonStructHome(e.pkg, st, map[*types.Package]bool{}); home == nil || home == e.pkg {
-			out = append(out, st)
+// shapes are the unnamed struct and interface types a package's code
+// uses, each declared once in its crate root, unless a package below
+// declares it.
+func (e *Emitter) shapes() []types.Type {
+	var out []types.Type
+	for _, t := range e.usedShapes() {
+		if home := shapeHome(e.pkg, t, map[*types.Package]bool{}); home == nil || home == e.pkg {
+			out = append(out, t)
 		}
 	}
 	return out
 }
 
-// usedAnonStructs are the unnamed struct types a package's code uses, by
-// their names' order.
-func (e *Emitter) usedAnonStructs() []*types.Struct {
-	seen := map[string]*types.Struct{}
+// usedShapes are the unnamed struct and interface types a package's code
+// uses that have Rust types of their own, by their names' order.
+func (e *Emitter) usedShapes() []types.Type {
+	seen := map[string]types.Type{}
 	seenNamed := map[*types.Named]bool{}
 	var visit func(t types.Type)
 	visit = func(t types.Type) {
@@ -396,6 +523,13 @@ func (e *Emitter) usedAnonStructs() []*types.Struct {
 			}
 			for i := 0; i < t.NumFields(); i++ {
 				visit(t.Field(i).Type())
+			}
+		case *types.Interface:
+			if ifaceShaped(t) {
+				seen[anonIface(t)] = t
+			}
+			for i := 0; i < t.NumMethods(); i++ {
+				visit(t.Method(i).Type())
 			}
 		case *types.Pointer:
 			visit(t.Elem())
@@ -422,9 +556,14 @@ func (e *Emitter) usedAnonStructs() []*types.Struct {
 			}
 			seenNamed[t] = true
 			if t.Obj().Pkg() == e.pkg {
-				if st, ok := t.Underlying().(*types.Struct); ok {
-					for i := 0; i < st.NumFields(); i++ {
-						visit(st.Field(i).Type())
+				switch u := t.Underlying().(type) {
+				case *types.Struct:
+					for i := 0; i < u.NumFields(); i++ {
+						visit(u.Field(i).Type())
+					}
+				case *types.Interface:
+					for i := 0; i < u.NumMethods(); i++ {
+						visit(u.Method(i).Type())
 					}
 				}
 			}
@@ -432,7 +571,7 @@ func (e *Emitter) usedAnonStructs() []*types.Struct {
 	}
 	// Every expression's type, as a conversion's (*struct{ r int })(nil)
 	// names a shape no declaration does, and the package's declarations;
-	// a shape a package below declares is that package's (anonStructs).
+	// a shape a package below declares is that package's (shapes).
 	for _, tv := range e.facts.Types.Types {
 		visit(tv.Type)
 	}
@@ -441,7 +580,7 @@ func (e *Emitter) usedAnonStructs() []*types.Struct {
 			visit(obj.Type())
 		}
 	}
-	var out []*types.Struct
+	var out []types.Type
 	for _, k := range sortedKeys(seen) {
 		out = append(out, seen[k])
 	}

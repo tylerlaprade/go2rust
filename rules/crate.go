@@ -30,9 +30,15 @@ func (e *Emitter) CrateRoot(mods []string, inits []*types.Initializer, imports [
 	for _, m := range mods {
 		fmt.Fprintf(&b, "mod %s;\npub use %s::*;\n", m, m)
 	}
-	// The package's unnamed struct types, each a Rust struct.
-	for _, st := range e.anonStructs() {
-		b.WriteString("\n" + e.anonStructDecl(st))
+	// The package's unnamed struct types, each a Rust struct, and its
+	// unnamed interface types with methods, each a newtype of Iface.
+	for _, t := range e.shapes() {
+		switch t := t.(type) {
+		case *types.Struct:
+			b.WriteString("\n" + e.anonStructDecl(t))
+		case *types.Interface:
+			b.WriteString("\n" + e.interfaceDecl(anonIface(t), t, nil))
+		}
 	}
 	b.WriteString("\n/// The package initializer: the imported packages', then the\n/// package's variables in Go's order, then its init functions.\n")
 	b.WriteString("pub fn init() {\n    static DONE: std::sync::Once = std::sync::Once::new();\n    DONE.call_once(|| {\n")

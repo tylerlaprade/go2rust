@@ -599,8 +599,11 @@ func (e *Emitter) ifaceAs(v string, src, target types.Type) string {
 	}
 	n, named := types.Unalias(target).(*types.Named)
 	switch {
-	case !named:
+	case !named && tgtT == "Iface":
 		return v
+	case !named:
+		// An unnamed interface's newtype (anonIface).
+		return tgtT + "(" + v + ")"
 	case n.TypeArgs().Len() > 0:
 		return fmt.Sprintf("%s(%s, std::marker::PhantomData)", e.objName(n.Obj()), v)
 	}

@@ -330,7 +330,7 @@ Type parameters: a generic function becomes a Rust generic function. `any` has n
 
 These are not decided yet. Each is local, so deciding one does not change any other rule.
 
-- **Interface literals:** an unnamed interface type with methods (`interface{ Unwrap() error }`) is `Iface`, as `any` is, so `[]interface{ M() }` and `[]any` share a descriptor. A newtype declared once per package, as unnamed structs are, would separate them; such composite types are rare.
+- **Interface literals:** an unnamed interface type with methods (`interface{ Unwrap() error }`) is a newtype of `Iface`, `Iface_Unwrap_<hash>`, one per method set, declared as unnamed structs are (once, in the lowest package that mentions it), with its descriptor, so that it is a type of its own, as in Go: `[]interface{ M() }` is not `[]any` in `%T` and reflect, and a type parameter instantiated with it matches what implements it in a type switch. An interface whose methods mention a type parameter or a type declared in a function, which the crate root cannot name, is `Iface`, as `any` is.
 - **Pointer receivers' spelling:** `T::m(&p, a)` is always right. An extension trait per type would allow `p.m(a)`, which reads better.
 - **Rust-style names:** converting `fooBar` to `foo_bar` reads better, but needs a check that no two names in one scope collide.
 - **`uintptr` versus `uint`**: both are `usize`, so a `uintptr` in an interface prints as `uint` with `%T`, and a type switch cannot tell them apart. A runtime newtype for `uintptr` would fix it; `uintptr` is rare outside the runtime layer.

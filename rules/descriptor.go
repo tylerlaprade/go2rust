@@ -459,7 +459,13 @@ func (e *Emitter) reflectName(t types.Type) string {
 		}
 		var ms []string
 		for i := 0; i < t.NumMethods(); i++ {
-			ms = append(ms, t.Method(i).Name()+e.reflectSig(t.Method(i).Type().(*types.Signature)))
+			m := t.Method(i)
+			name := m.Name()
+			if !m.Exported() && m.Pkg() != nil {
+				// An unexported method by its package's name, as a type.
+				name = e.qualifier(m.Pkg()) + "." + name
+			}
+			ms = append(ms, name+e.reflectSig(m.Type().(*types.Signature)))
 		}
 		return "interface { " + strings.Join(ms, "; ") + " }"
 	}

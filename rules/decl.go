@@ -575,8 +575,14 @@ func fieldIdent(st *types.Struct, i int) string {
 // embeds are called the same way.
 func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.Named) string {
 	var b strings.Builder
-	args := typeArgsOf(named)
-	tparams := e.typeParams(named.TypeParams())
+	// An unnamed interface's newtype (anonIface) has no type parameters,
+	// and its methods are called through the interface value.
+	args, tparams := "", ""
+	descName, pkgPath := fmt.Sprintf("%q", e.reflectName(it)), ""
+	if named != nil {
+		args, tparams = typeArgsOf(named), e.typeParams(named.TypeParams())
+		descName, pkgPath = e.descriptorName(named), descriptorPkgPath(named)
+	}
 	if args == "" {
 		fmt.Fprintf(&b, "#[repr(transparent)]\npub struct %s(pub Iface);\ngo_interface!(%s);\n", name, name)
 	} else {
@@ -597,8 +603,8 @@ func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.N
 		ftypes = append(ftypes, "<Func<"+e.fnTraitType(m.Type().(*types.Signature))+"> as GoType>::go_type")
 	}
 	fmt.Fprintf(&b, "impl%s GoType for %s%s {\n    fn go_type() -> &'static gort::Type {\n        gort::describe_interface::<Self>(%s, %q, &[%s], || vec![%s])\n    }\n}\n",
-		tparams, name, args, e.descriptorName(named), descriptorPkgPath(named), strings.Join(keys, ", "), strings.Join(ftypes, ", "))
-	if it.NumMethods() == 0 {
+		tparams, name, args, descName, pkgPath, strings.Join(keys, ", "), strings.Join(ftypes, ", "))
+	if it.NumMethods() == 0 || named == nil {
 		return b.String() + "\n"
 	}
 	fmt.Fprintf(&b, "impl%s %s%s {\n", tparams, name, args)

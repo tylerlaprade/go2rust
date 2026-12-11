@@ -4652,6 +4652,10 @@ run_xfail_test() {
     run_test "tests/loop_and_switch_init_scopes"
 }
 
+@test "loop_condition_calls_before_reads" {
+    run_test "tests/loop_condition_calls_before_reads"
+}
+
 @test "loop_variables_addressed_per_iteration" {
     run_test "tests/loop_variables_addressed_per_iteration"
 }
@@ -9864,10 +9868,6 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/json_decode_into_structs_maps_and_pointers"
 }
 
-@test "XFAIL: loop_condition_calls_before_reads" {
-    run_xfail_test "tests/XFAIL/loop_condition_calls_before_reads"
-}
-
 @test "XFAIL: method_expression_type_operand_init_order" {
     run_xfail_test "tests/XFAIL/method_expression_type_operand_init_order"
 }
@@ -10222,6 +10222,10 @@ run_xfail_test() {
 
 @test "XFAIL: unique_handles" {
     run_xfail_test "tests/XFAIL/unique_handles"
+}
+
+@test "XFAIL: unnamed_interface_types" {
+    run_xfail_test "tests/XFAIL/unnamed_interface_types"
 }
 
 @test "XFAIL: unnamed_struct_promoted_methods" {

@@ -1,0 +1,7 @@
+T(3) T(3) true
+asserted T(3)
+T(1) U 
+[]interface { String() string } map[string]interface { main.foo() }
+interface { main.foo() } 1
+true false true
+X int X
