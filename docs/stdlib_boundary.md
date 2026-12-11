@@ -192,6 +192,16 @@ one in one of three ways, and say which in the code:
 - **Declaration only** (`go/types.badlinkname_Checker_infer`): nothing calls
   it. Emit nothing.
 
+The network poller is internal/poll's runtime-supplied hooks
+(`runtime_pollOpen`, `runtime_pollWait`, `runtime_pollSetDeadline`, ...,
+in `rt/src/native/internal_poll.rs`). Every goroutine is a thread, so a
+goroutine that waits for a descriptor blocks its thread in poll(2) on it,
+with the deadline as the timeout, and on an eventfd that closing the
+descriptor or moving the deadline writes to. As with gc's epoll, a regular
+file or a directory is refused (EPERM) and stays in blocking mode; sockets,
+pipes and terminals are watched, so net, os/exec's pipes and deadlines work
+as in Go.
+
 ## State of enforcement
 
 The classifier and its tests exist. The loader does not consult the boundary

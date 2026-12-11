@@ -1,0 +1,7 @@
+echo ONE
+echo TWO
+true true true
+woken: true
+accept stopped: true
+<nil> got hi err
+through a pipe
