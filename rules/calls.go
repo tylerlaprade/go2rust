@@ -253,9 +253,10 @@ func (e *Emitter) methodValue(x *ast.SelectorExpr, sel *types.Selection) string 
 	}
 	res := e.tupleType(sig.Results())
 	if owner := sig.Recv().Type(); isInterface(owner) {
+		// A method value of a nil interface panics where it is made.
 		recv, pre := e.receiver(x.X, sel)
 		body := e.ifaceCall(owner, m, "r", as)
-		return block(append(pre, "let r = "+recv+";"), fmt.Sprintf("Func::from(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, body))
+		return block(append(pre, "let r = "+recv+";", "if r.is_nil() { gort::panic::nil_deref() }"), fmt.Sprintf("Func::from(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, body))
 	}
 	recv, pre := e.receiver(x.X, sel)
 	call := fmt.Sprintf("%s::%s(%s)", e.methodOwner(m), ident(m.Name()), strings.Join(append([]string{"r.clone()"}, as...), ", "))

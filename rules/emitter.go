@@ -165,6 +165,11 @@ func ident(name string) string {
 // objName is the Rust path of a package-level object: qualified by its
 // package's crate name when another package declares it.
 func (e *Emitter) objName(obj types.Object) string {
+	if f, ok := obj.(*types.Func); ok && f.Name() == "main" && f.Pkg() != nil && f.Pkg().Name() == "main" && f.Parent() == f.Pkg().Scope() {
+		// A program's main is main_go: Rust's main runs the program
+		// (crate.go), and a call of Go's main calls main_go.
+		return "main_go"
+	}
 	if obj.Pkg() != nil && obj.Pkg() != e.pkg && obj.Parent() == obj.Pkg().Scope() {
 		return e.pkgQualifier(obj.Pkg()) + "::" + ident(obj.Name())
 	}
