@@ -50,7 +50,10 @@ pub struct Method {
     /// unexported, and its signature, as in "Unwrap() []error". Go's
     /// interfaces match a method by both.
     pub name: &'static str,
-    pub f: unsafe fn(),
+    /// The method's wrapper, a fn pointer whose first parameter is the
+    /// receiver as `&Val`, kept as Any: a caller gets it back only as the
+    /// function type it was made with (Iface::method).
+    pub f: &'static (dyn std::any::Any + Send + Sync),
 }
 
 /// A field of a struct type.
@@ -156,7 +159,7 @@ impl Type {
     /// The method with this key ("Unwrap() []error"). A method of a
     /// generic type whose signature mentions the type's parameters is
     /// listed by its name alone, which then stands for any signature.
-    pub fn method(&'static self, key: &str) -> Option<unsafe fn()> {
+    pub fn method(&'static self, key: &str) -> Option<&'static (dyn std::any::Any + Send + Sync)> {
         let find = |k: &str| self.methods.binary_search_by(|m| m.name.cmp(k)).ok().map(|i| self.methods[i].f);
         find(key).or_else(|| find(method_name(key)))
     }
@@ -312,10 +315,14 @@ impl Iface {
 
     /// The method `name` of the dynamic type. A nil interface panics.
     #[inline]
-    pub fn method(&self, name: &str) -> unsafe fn() {
+    /// The dynamic type's method with this key, as the function type F,
+    /// `fn(&Val, A…) -> R`: what an interface's method calls. A nil
+    /// interface panics as Go's does.
+    pub fn method<F: Copy + 'static>(&self, name: &str) -> F {
         let Some(t) = self.t else { crate::panic::nil_deref() };
-        match t.method(name) {
-            Some(f) => f,
+        match t.method(name).map(|f| f.downcast_ref::<F>()) {
+            Some(Some(f)) => *f,
+            Some(None) => panic!("go2rust: the method {} of {} is not a {}", name, t.name, std::any::type_name::<F>()),
             None => panic!("go2rust: {} has no method {}", t.name, name),
         }
     }

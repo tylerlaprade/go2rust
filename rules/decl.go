@@ -487,7 +487,7 @@ func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.N
 		if res != "()" {
 			head += " -> " + res
 		}
-		fmt.Fprintf(&b, "    %s {\n        let f: fn(&gort::Val%s) -> %s = unsafe { std::mem::transmute(this.method(%q)) };\n        f(this.val()%s)\n    }\n",
+		fmt.Fprintf(&b, "    %s {\n        let f = this.method::<fn(&gort::Val%s) -> %s>(%q);\n        f(this.val()%s)\n    }\n",
 			head, prefixComma(ts), res, methodKey(m), prefixComma(as))
 	}
 	b.WriteString("}\n\n")

@@ -199,9 +199,8 @@ impl Parts {
 impl Method {
     /// A method entry: `f` is the method's wrapper, any fn pointer whose
     /// first parameter is the receiver as `&Val`.
-    pub fn new<F: Copy>(name: &'static str, f: F) -> Method {
-        assert_eq!(std::mem::size_of::<F>(), std::mem::size_of::<unsafe fn()>());
-        Method { name, f: unsafe { std::mem::transmute_copy::<F, unsafe fn()>(&f) } }
+    pub fn new<F: Copy + Any + Send + Sync>(name: &'static str, f: F) -> Method {
+        Method { name, f: Box::leak(Box::new(f)) }
     }
 }
 
@@ -1378,7 +1377,7 @@ impl GoType for error {
 #[allow(non_snake_case)]
 impl error {
     pub fn Error(i: &Iface) -> GoString {
-        let f: fn(&Val) -> GoString = unsafe { std::mem::transmute(i.method("Error() string")) };
+        let f = i.method::<fn(&Val) -> GoString>("Error() string");
         f(i.val())
     }
 }

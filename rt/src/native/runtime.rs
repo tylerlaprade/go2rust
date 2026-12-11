@@ -166,11 +166,11 @@ impl crate::go::GoType for Error {
 
 impl Error {
     pub fn Error(i: &Iface) -> GoString {
-        let f: fn(&crate::iface::Val) -> GoString = unsafe { std::mem::transmute(i.method("Error() string")) };
+        let f = i.method::<fn(&crate::iface::Val) -> GoString>("Error() string");
         f(i.val())
     }
     pub fn RuntimeError(i: &Iface) {
-        let f: fn(&crate::iface::Val) = unsafe { std::mem::transmute(i.method("RuntimeError()")) };
+        let f = i.method::<fn(&crate::iface::Val)>("RuntimeError()");
         f(i.val())
     }
 }

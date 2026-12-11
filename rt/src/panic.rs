@@ -44,8 +44,8 @@ macro_rules! rt_error_type {
             kind: Kind::String,
             size: 16,
             methods: &[
-                Method { name: "Error() string", f: unsafe { std::mem::transmute::<fn(&Val) -> GoString, unsafe fn()>($err) } },
-                Method { name: "RuntimeError()", f: unsafe { std::mem::transmute::<fn(&Val), unsafe fn()>(rterror_marker) } },
+                Method { name: "Error() string", f: &($err as fn(&Val) -> GoString) },
+                Method { name: "RuntimeError()", f: &(rterror_marker as fn(&Val)) },
             ],
             mnames: &["Error() string", "RuntimeError()"],
             eq: Some(crate::iface::eq_erased::<RtError>),
@@ -97,7 +97,7 @@ pub static NATIVE_ERROR: Type = Type {
     pkg_path: "",
     kind: Kind::Pointer,
     size: 8,
-    methods: &[Method { name: "Error() string", f: unsafe { std::mem::transmute::<fn(&Val) -> GoString, unsafe fn()>(native_error_error) } }],
+    methods: &[Method { name: "Error() string", f: &(native_error_error as fn(&Val) -> GoString) }],
     mnames: &["Error() string"],
     eq: None,
     hash: None,
@@ -377,13 +377,12 @@ pub fn goexit() -> ! {
 /// The text Go prints after "panic: " for a panic value.
 pub fn panic_text(v: &Iface) -> String {
     let Some(t) = v.t else { return "nil".to_string() };
-    if let Some(f) = t.method("Error() string") {
-        let f: fn(&Val) -> GoString = unsafe { std::mem::transmute(f) };
-        let s = f(v.val()).to_rust_lossy();
-        return s;
+    if t.method("Error() string").is_some() {
+        let f = v.method::<fn(&Val) -> GoString>("Error() string");
+        return f(v.val()).to_rust_lossy();
     }
-    if let Some(f) = t.method("String() string") {
-        let f: fn(&Val) -> GoString = unsafe { std::mem::transmute(f) };
+    if t.method("String() string").is_some() {
+        let f = v.method::<fn(&Val) -> GoString>("String() string");
         return f(v.val()).to_rust_lossy();
     }
     let base = crate::print::print_value(v);

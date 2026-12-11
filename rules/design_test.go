@@ -203,3 +203,23 @@ func TestNoTypesInsideFunctions(t *testing.T) {
 		}
 	}
 }
+
+// The Rust the rules write has no unsafe block: a Go program gets unsafe
+// only through its own use of package unsafe, which the runtime's
+// pointer conversions carry. Unsafe code belongs in the runtime (rt/),
+// behind a safe function the rules call.
+func TestRulesWriteNoUnsafeBlocks(t *testing.T) {
+	for _, f := range sources(t) {
+		ast.Inspect(f, func(n ast.Node) bool {
+			lit, ok := n.(*ast.BasicLit)
+			if !ok || lit.Kind != token.STRING {
+				return true
+			}
+			text := strings.ReplaceAll(lit.Value, " ", "")
+			if strings.Contains(text, "unsafe{") || strings.Contains(text, "unsafefn") || strings.Contains(text, "unsafeimpl") {
+				t.Errorf("a rule writes Rust with unsafe in it (%s). That puts unsafe into programs whose Go had none; give the runtime a safe function for it instead.", lit.Value)
+			}
+			return true
+		})
+	}
+}

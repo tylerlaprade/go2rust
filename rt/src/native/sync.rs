@@ -100,11 +100,11 @@ impl GoType for Locker {
 
 impl Locker {
     pub fn Lock(i: &Iface) {
-        let f: fn(&Val) = unsafe { std::mem::transmute(i.method("Lock()")) };
+        let f = i.method::<fn(&Val)>("Lock()");
         f(i.val())
     }
     pub fn Unlock(i: &Iface) {
-        let f: fn(&Val) = unsafe { std::mem::transmute(i.method("Unlock()")) };
+        let f = i.method::<fn(&Val)>("Unlock()");
         f(i.val())
     }
 }
