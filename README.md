@@ -66,7 +66,7 @@ tools/rules_selfhost.sh
 ```
 
 It self-hosts: built from its own Rust translation, it writes the same Rust
-for all 135 packages of its source (go/types, go/parser,
+for all 136 packages of its source (go/types, go/parser,
 x/tools/go/packages, encoding/json, os/exec and the rest of what they use)
 as the Go-built translator does.
 
