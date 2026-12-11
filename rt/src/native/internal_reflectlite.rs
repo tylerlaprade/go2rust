@@ -353,6 +353,7 @@ impl GoType for Type {
                 "internal/reflectlite.common() *internal/abi.Type",
                 "internal/reflectlite.uncommon() *internal/abi.UncommonType",
             ],
+            Vec::new,
         )
     }
 }

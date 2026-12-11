@@ -200,6 +200,7 @@ The body of a range over a function is a closure, so it cannot leave the code ar
 - On return, or while a panic unwinds, `defer_scope` runs the deferred calls last-in first-out. A deferred call that panics on a return starts a panic that unwinds through the rest of them.
 - `panic(v)` → `go_panic(v)`, which unwinds with `v` as its payload.
 - `recover()` → `gort::panic::recover(recover_frame)`. A function whose body (its literals' included) says `recover` starts with `let recover_frame = gort::panic::deferred_frame("pkg.f");`, which is the panic when the panic's runner is calling this function as the deferred call that named it. So, as in Go, recover stops the panic and returns its value only when the deferred function calls it directly, not in a function that one calls, and not in a deferred call run by a normal return. The function whose deferred call stopped the panic then returns normally with its results' current values.
+- A deferred call of a func value or an interface's method names no function (`None`), and the first function it reaches whose body says `recover` takes the mark: through a deferred func value whose own function does not say recover, a function it calls may stop the panic, which Go's would not (Go's test/recover.go, test16).
 - `defer recover()` → `gort::panic::deferred_recover(recover_frame)`: run as its function returns normally, it is that function's own call of recover; run by a panic unwinding its function, it stops nothing.
 - A panic that leaves `main`, or any goroutine, prints Go's message and exits with status 2.
 
@@ -261,6 +262,7 @@ The body of a range over a function is a closure, so it cannot leave the code ar
 - A value enters an interface where `go/types` records an implicit conversion (an assignment, an argument, a return, a send, a composite literal element), as `I(Iface::new(v))`, or `Iface::new(v)` for `any`. Between interface types the `Iface` moves from one newtype to the other: `io::Writer(rw.0)`. Generic code boxes a type parameter's value with `Iface::new`, which keeps an interface value's dynamic type whatever interface type the parameter is.
 - `x.(T)` → `x.assert::<T>()` or Go's panic, `interface conversion: …`; `v, ok := x.(T)` → `x.assert_ok::<T>()`. To an interface type: `x.assert_iface(&[keys], name)`, its result moved into `I`.
 - `==` compares the descriptors, then the values; comparing uncomparable values panics as Go does. Operands of two interface types compare as `Iface`s.
+- A type's descriptor lists its methods, and its pointer type's (`ptr_methods`), each as `gort::Method::of::<Self, _>(key, wrapper as fn(&gort::Val, A…) -> R)` (`Ptr<Self>` for the pointer's): the wrapper takes the receiver out of the box. From the wrapper's type the runtime makes, for reflect, the method value's function type and the method value of a receiver (`Value.Method`), and with the receiver type the method expression's (`Type.Method`).
 - `fmt`'s `%v` and `%T`, and `reflect`, read the descriptor.
 
 ### 4.7 Operators

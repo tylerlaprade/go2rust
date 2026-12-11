@@ -1,0 +1,15 @@
+2 3
+0 Deposit 0 true true func(*main.Account, int) int 2 *main.Account
+1 Describe 1 true true func(*main.Account, string) string 2 *main.Account
+2 Split 2 true true func(*main.Account) (string, int) 1 *main.Account
+true Describe func(main.Account, string) string
+> ann has 5
+42
+cy 3
+false false
+3
+Area func() float64  false
+Scale func(float64, ...string) (main.Shape, error)  false
+id func() int main false
+func(float64, ...string) (main.Shape, error) true
+true Account

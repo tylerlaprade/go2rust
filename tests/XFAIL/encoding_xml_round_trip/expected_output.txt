@@ -1,0 +1,9 @@
+<book id="b1">
+  <title>Go &amp; Rust</title>
+  <authors>
+    <author>A</author>
+    <author>B</author>
+  </authors>
+  <!-- hi -->
+</book> <nil>
+{XMLName:{Space: Local:book} ID:b1 Title:Go & Rust Authors:[A B] Note: hi } <nil>

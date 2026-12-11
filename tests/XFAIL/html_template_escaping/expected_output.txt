@@ -1,0 +1,2 @@
+<ul><li><a href="http://x.org/?q=a%20b">&lt;Tea &amp; Co&gt;</a> $3.50</li><li><a href="#ZgotmplZ">Cake</a> $2.00</li></ul>
+<script>var items = [{"Name":"\u003cTea \u0026 Co\u003e","Price":3.5,"URL":"http://x.org/?q=a b"},{"Name":"Cake","Price":2,"URL":"javascript:alert(1)"}];</script>

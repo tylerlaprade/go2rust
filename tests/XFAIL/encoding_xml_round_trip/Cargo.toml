@@ -1,0 +1,11 @@
+[package]
+name = "encoding_xml_round_trip"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "encoding_xml_round_trip"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

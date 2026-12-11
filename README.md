@@ -71,10 +71,11 @@ x/tools/go/packages, encoding/json, os/exec and the rest of what they use)
 as the Go-built translator does.
 
 Its `reflect` is native (`rt/src/native/reflect.rs`): types, fields and
-tags, values and setters, `Call` and `MakeFunc`, `Convert`, method values
-(`Value.Method`, `MethodByName`), `Seq` and `Seq2`, and channel `Send`,
-`Recv` and `Close`. `Type.Method`, variadic function types and `Call` of a
-variadic function are not supported yet.
+tags, values and setters, `Call`, `CallSlice` and `MakeFunc` (variadic
+functions too), `Convert`, methods (`Value.Method` and `Type.Method`,
+`MethodByName`), `Seq` and `Seq2`, and channel `Send`, `Recv` and `Close`;
+`Type.Method` of an interface type is not supported yet. `text/template`,
+`html/template` and `encoding/gob` run on it.
 
 ### External Package Handling
 

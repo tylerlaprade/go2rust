@@ -21,7 +21,7 @@ use std::sync::Arc;
 use crate::func::Func;
 use crate::iface::same;
 use crate::go::{describe, describe_comparable, GoType, Parts};
-use crate::iface::{Field as DescField, GoHash, Iface, Kind as K, Method, Ops, PtrTo, Type as Desc, Val};
+use crate::iface::{Field as DescField, GoHash, Iface, Kind as K, Method as DescMethod, Ops, PtrTo, Type as Desc, Val};
 use crate::mem::{Keep, Ptr, UPtr, Zero};
 use crate::num::{C128, C64};
 use crate::slice::Slice;
@@ -104,7 +104,7 @@ impl GoType for Kind {
         fn string(v: &Val) -> GoString {
             v.downcast_ref::<Kind>().unwrap().clone().String_()
         }
-        describe_comparable::<Self>("reflect.Kind", "reflect", K::Uint, 8, || vec![Method::new("String() string", string as fn(&Val) -> GoString)], Parts::None)
+        describe_comparable::<Self>("reflect.Kind", "reflect", K::Uint, 8, || vec![DescMethod::new("String() string", string as fn(&Val) -> GoString)], Parts::None)
     }
 }
 
@@ -135,7 +135,7 @@ impl GoType for ChanDir {
         fn string(v: &Val) -> GoString {
             v.downcast_ref::<ChanDir>().unwrap().clone().String_()
         }
-        describe_comparable::<Self>("reflect.ChanDir", "reflect", K::Int, 8, || vec![Method::new("String() string", string as fn(&Val) -> GoString)], Parts::None)
+        describe_comparable::<Self>("reflect.ChanDir", "reflect", K::Int, 8, || vec![DescMethod::new("String() string", string as fn(&Val) -> GoString)], Parts::None)
     }
 }
 
@@ -223,13 +223,12 @@ fn is_exported(name: &str) -> bool {
     name.chars().next().is_some_and(|c| c.is_uppercase())
 }
 
-/// A type's exported method keys in reflect's order, by name: an
-/// interface type's, or the method set's. A key starts with the name and
-/// "(" sorts before any letter, so the keys' order is the names'.
+/// A type's method keys in reflect's order, by name: an interface
+/// type's methods, unexported ones too, as Go numbers them, or the
+/// exported ones of the method set.
 fn exported_method_keys(t: &'static Desc) -> Vec<&'static str> {
-    let keys = if t.kind == K::Interface { t.imethods } else { t.mnames };
-    let mut ks: Vec<&'static str> = keys.iter().copied().filter(|k| is_exported(k)).collect();
-    ks.sort();
+    let mut ks: Vec<&'static str> = if t.kind == K::Interface { t.imethods.to_vec() } else { t.mnames.iter().copied().filter(|k| is_exported(k)).collect() };
+    ks.sort_by_key(|k| crate::iface::bare_method_name(k));
     ks
 }
 
@@ -294,6 +293,8 @@ pub trait TypeMethods {
     fn Elem(&self) -> Type;
     fn Field(&self, i: isize) -> StructField;
     fn FieldByName(&self, name: GoString) -> (StructField, bool);
+    fn Method(&self, i: isize) -> Method;
+    fn MethodByName(&self, name: GoString) -> (Method, bool);
     fn In(&self, i: isize) -> Type;
     fn Key(&self) -> Type;
     fn Len(&self) -> isize;
@@ -395,6 +396,22 @@ impl TypeMethods for Iface {
     }
     fn Field(&self, i: isize) -> StructField {
         struct_field(type_of(self), i)
+    }
+    fn Method(&self, i: isize) -> Method {
+        let t = type_of(self);
+        let keys = exported_method_keys(t);
+        if i < 0 || i as usize >= keys.len() {
+            panic_str("reflect: Method index out of range".to_string());
+        }
+        type_method(t, keys[i as usize], i)
+    }
+    fn MethodByName(&self, name: GoString) -> (Method, bool) {
+        let t = type_of(self);
+        let name = name.to_rust_lossy();
+        match exported_method_keys(t).into_iter().enumerate().find(|(_, k)| crate::iface::bare_method_name(k) == name) {
+            Some((i, k)) => (type_method(t, k, i as isize), true),
+            None => (Method::zero(), false),
+        }
     }
     fn FieldByName(&self, name: GoString) -> (StructField, bool) {
         let t = type_of(self);
@@ -572,6 +589,7 @@ impl GoType for Type {
                 "reflect.common() *internal/abi.Type",
                 "reflect.uncommon() *internal/abi.UncommonType",
             ],
+            Vec::new,
         )
     }
 }
@@ -631,6 +649,12 @@ impl Type {
     pub fn FieldByName(this: &Iface, name: GoString) -> (StructField, bool) {
         TypeMethods::FieldByName(this, name)
     }
+    pub fn Method(this: &Iface, i: isize) -> Method {
+        TypeMethods::Method(this, i)
+    }
+    pub fn MethodByName(this: &Iface, name: GoString) -> (Method, bool) {
+        TypeMethods::MethodByName(this, name)
+    }
     pub fn In(this: &Iface, i: isize) -> Type {
         TypeMethods::In(this, i)
     }
@@ -682,7 +706,7 @@ impl Type {
 // reflect.Type for other interfaces (fmt.Stringer) to call.
 macro_rules! rtype_methods {
     ($($go:literal => $m:ident: fn(&Val $(, $a:ty)*) -> $r:ty),*) => {
-        vec![$(Method::new($go, {
+        vec![$(DescMethod::new($go, {
             fn w(r: &Val $(, a: $a)*) -> $r {
                 let i = Iface::new(r.downcast_ref::<rtype>().unwrap().clone());
                 TypeMethods::$m(&i $(, a as $a)*)
@@ -718,6 +742,8 @@ impl GoType for rtype {
                     "FieldByIndex([]int) reflect.StructField" => FieldByIndex: fn(&Val, Slice<isize>) -> StructField,
                     "FieldByName(string) (reflect.StructField, bool)" => FieldByName: fn(&Val, GoString) -> (StructField, bool),
                     "FieldByNameFunc(func(string) bool) (reflect.StructField, bool)" => FieldByNameFunc: fn(&Val, Func<dyn Fn(GoString) -> bool + Send + Sync>) -> (StructField, bool),
+                    "Method(int) reflect.Method" => Method: fn(&Val, isize) -> Method,
+                    "MethodByName(string) (reflect.Method, bool)" => MethodByName: fn(&Val, GoString) -> (Method, bool),
                     "Implements(reflect.Type) bool" => Implements: fn(&Val, Type) -> bool,
                     "In(int) reflect.Type" => In: fn(&Val, isize) -> Type,
                     "IsVariadic() bool" => IsVariadic: fn(&Val) -> bool,
@@ -740,8 +766,8 @@ impl GoType for rtype {
                 );
                 // reflect.Type's unexported methods, so that an assertion
                 // to it holds; Method and MethodByName are not here yet.
-                ms.push(Method::new("reflect.common() *internal/abi.Type", unexported as fn(&Val)));
-                ms.push(Method::new("reflect.uncommon() *internal/abi.UncommonType", unexported as fn(&Val)));
+                ms.push(DescMethod::new("reflect.common() *internal/abi.Type", unexported as fn(&Val)));
+                ms.push(DescMethod::new("reflect.uncommon() *internal/abi.UncommonType", unexported as fn(&Val)));
                 ms
             },
             Parts::None,
@@ -842,6 +868,71 @@ impl GoType for SliceHeader {
             }),
         )
     }
+}
+
+// ---- Method.
+
+/// A method of a type, as reflect.Type.Method gives it: for a type that
+/// is not an interface, Type is the method expression's, receiver first,
+/// and Func the method expression.
+#[derive(Clone)]
+pub struct Method {
+    pub Name: GoString,
+    pub PkgPath: GoString,
+    pub Type: Type,
+    /// Go's Func: the emitter spells a field named Func so.
+    pub Func_: Value,
+    pub Index: isize,
+}
+
+impl Zero for Method {
+    fn zero() -> Self {
+        Method { Name: GoString::new(), PkgPath: GoString::new(), Type: Type::zero(), Func_: Value::zero(), Index: 0 }
+    }
+}
+
+impl Method {
+    pub fn IsExported(self) -> bool {
+        self.PkgPath.len() == 0
+    }
+}
+
+impl GoType for Method {
+    fn go_type() -> &'static Desc {
+        describe::<Self>(
+            "reflect.Method",
+            "reflect",
+            K::Struct,
+            80,
+            || vec![],
+            Parts::Struct(|| {
+                vec![
+                    DescField::new::<GoString>("Name", std::mem::offset_of!(Method, Name), true, false, ""),
+                    DescField::new::<GoString>("PkgPath", std::mem::offset_of!(Method, PkgPath), true, false, ""),
+                    DescField::new::<Type>("Type", std::mem::offset_of!(Method, Type), true, false, ""),
+                    DescField::new::<Value>("Func", std::mem::offset_of!(Method, Func_), true, false, ""),
+                    DescField::new::<isize>("Index", std::mem::offset_of!(Method, Index), true, false, ""),
+                ]
+            }),
+        )
+    }
+}
+
+/// Type.Method's answer for the method `key` of t, the i'th.
+fn type_method(t: &'static Desc, key: &str, i: isize) -> Method {
+    let qualified = crate::iface::method_name(key);
+    let name = GoString::from_str(crate::iface::bare_method_name(key));
+    if t.kind == K::Interface {
+        // An interface's method has its function type, and no Func.
+        let Some(pos) = t.imethods.iter().position(|k| *k == key) else { panic_str(format!("reflect: {} has no method {}", t.name, key)) };
+        let Some(ft) = t.itypes.get(pos) else { unsupported(&format!("Type.Method of the runtime's interface {}", t.name)) };
+        let pkg = qualified.strip_suffix(&format!(".{}", name.to_rust_lossy())).unwrap_or("");
+        return Method { Name: name, PkgPath: GoString::from_str(pkg), Type: to_type(Some(ft())), Func_: Value::zero(), Index: i };
+    }
+    let Some(m) = t.method_entry(key) else { panic_str(format!("reflect: {} has no method {}", t.name, key)) };
+    let Some((typ, expr)) = m.expr else { unsupported(&format!("Type.Method of the runtime's type {}", t.name)) };
+    let ft = typ();
+    Method { Name: name, PkgPath: GoString::new(), Type: to_type(Some(ft)), Func_: boxed(ft, expr(m.f), 0), Index: i }
 }
 
 // ---- StructField and StructTag.
@@ -1006,7 +1097,7 @@ impl GoType for StructTag {
             "reflect",
             K::String,
             16,
-            || vec![Method::new("Get(string) string", get as fn(&Val, GoString) -> GoString), Method::new("Lookup(string) (string, bool)", lookup as fn(&Val, GoString) -> (GoString, bool))],
+            || vec![DescMethod::new("Get(string) string", get as fn(&Val, GoString) -> GoString), DescMethod::new("Lookup(string) (string, bool)", lookup as fn(&Val, GoString) -> (GoString, bool))],
             Parts::None,
         )
     }
@@ -1067,7 +1158,7 @@ impl GoType for Value {
                 DescField { name: "flag", typ: || &crate::types::UINTPTR, offset: std::mem::offset_of!(Value, flag), embedded: false, exported: false, tag: "" },
             ]
         }
-        describe_comparable::<Self>("reflect.Value", "reflect", K::Struct, 24, || vec![Method::new("String() string", string as fn(&Val) -> GoString)], Parts::Struct(fields))
+        describe_comparable::<Self>("reflect.Value", "reflect", K::Struct, 24, || vec![DescMethod::new("String() string", string as fn(&Val) -> GoString)], Parts::Struct(fields))
     }
 }
 
@@ -1979,7 +2070,7 @@ impl Value {
     pub fn MethodByName(self, name: GoString) -> Value {
         let t = self.must("reflect.Value.MethodByName");
         let name = name.to_rust_lossy();
-        match exported_method_keys(t).into_iter().find(|k| crate::iface::method_name(k) == name) {
+        match exported_method_keys(t).into_iter().find(|k| is_exported(k) && crate::iface::method_name(k) == name) {
             Some(k) => self.method_value(t, k),
             None => Value::zero(),
         }

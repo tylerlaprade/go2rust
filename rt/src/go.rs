@@ -261,7 +261,13 @@ impl Method {
     /// A method entry: `f` is the method's wrapper, a fn pointer whose
     /// first parameter is the receiver as `&Val`.
     pub fn new<F: MethodFn>(name: &'static str, f: F) -> Method {
-        Method { name, f: Box::leak(Box::new(f)), typ: F::func_type, bind: bind_erased::<F> }
+        Method { name, f: Box::leak(Box::new(f)), typ: F::func_type, bind: bind_erased::<F>, expr: None }
+    }
+
+    /// A method entry of the receiver type Rv, with its method
+    /// expression for reflect's Type.Method.
+    pub fn of<Rv: GoType, F: MethodFn>(name: &'static str, f: F) -> Method {
+        Method { name, f: Box::leak(Box::new(f)), typ: F::func_type, bind: bind_erased::<F>, expr: Some((F::expr_type::<Rv>, expr_erased::<Rv, F>)) }
     }
 }
 
@@ -271,6 +277,17 @@ impl Method {
 pub trait MethodFn: Copy + Send + Sync + 'static {
     fn func_type() -> &'static Type;
     fn bind(self, recv: Arc<Val>) -> Arc<Val>;
+    /// The method expression's function type, func(Rv, A…) R, for a
+    /// receiver of type Rv.
+    fn expr_type<Rv: GoType>() -> &'static Type;
+    /// The method expression: a function of that type that calls the
+    /// method on its first argument.
+    fn expr<Rv: GoType>(self) -> Arc<Val>;
+}
+
+/// MethodFn::expr for a Method's wrapper, kept as Any.
+pub fn expr_erased<Rv: GoType, F: MethodFn>(f: &'static (dyn Any + Send + Sync)) -> Arc<Val> {
+    f.downcast_ref::<F>().expect("go2rust: a method wrapper of another type").expr::<Rv>()
 }
 
 /// MethodFn::bind for a Method's wrapper, kept as Any.
@@ -280,16 +297,28 @@ pub fn bind_erased<F: MethodFn>(f: &'static (dyn Any + Send + Sync), recv: Arc<V
 
 macro_rules! method_fns {
     ($($p:ident),*) => {
+        method_fns!(@impl [$($p),*] R; R);
+        method_fns!(@impl [$($p),*] R1, R2; (R1, R2));
+        method_fns!(@impl [$($p),*] R1, R2, R3; (R1, R2, R3));
+        method_fns!(@impl [$($p),*] R1, R2, R3, R4; (R1, R2, R3, R4));
+        method_fns!(@impl [$($p),*] R1, R2, R3, R4, R5; (R1, R2, R3, R4, R5));
+        method_fns!(@impl [$($p),*] R1, R2, R3, R4, R5, R6; (R1, R2, R3, R4, R5, R6));
+    };
+    // One result type (`()` for none), or a tuple of several.
+    (@impl [$($p:ident),*] $($r:ident),*; $res:ty) => {
         #[allow(non_snake_case)]
-        impl<$($p: GoType,)* R: 'static> MethodFn for fn(&Val $(, $p)*) -> R
-        where
-            crate::func::Func<dyn Fn($($p),*) -> R + Send + Sync>: GoType,
-        {
+        impl<$($p: GoType,)* $($r: GoType),*> MethodFn for fn(&Val $(, $p)*) -> $res {
             fn func_type() -> &'static Type {
-                <crate::func::Func<dyn Fn($($p),*) -> R + Send + Sync> as GoType>::go_type()
+                <crate::func::Func<dyn Fn($($p),*) -> $res + Send + Sync> as GoType>::go_type()
             }
             fn bind(self, recv: Arc<Val>) -> Arc<Val> {
-                Arc::new(crate::func::Func::<dyn Fn($($p),*) -> R + Send + Sync>::from(move |$($p: $p),*| -> R { self(&*recv $(, $p)*) }))
+                Arc::new(crate::func::Func::<dyn Fn($($p),*) -> $res + Send + Sync>::from(move |$($p: $p),*| -> $res { self(&*recv $(, $p)*) }))
+            }
+            fn expr_type<Rv: GoType>() -> &'static Type {
+                <crate::func::Func<dyn Fn(Rv $(, $p)*) -> $res + Send + Sync> as GoType>::go_type()
+            }
+            fn expr<Rv: GoType>(self) -> Arc<Val> {
+                Arc::new(crate::func::Func::<dyn Fn(Rv $(, $p)*) -> $res + Send + Sync>::from(move |rv: Rv $(, $p: $p)*| -> $res { self(&rv $(, $p)*) }))
             }
         }
     };
@@ -410,6 +439,7 @@ fn build<T: GoType + Zero>(name: String, pkg_path: &'static str, kind: Kind, siz
         variadic: false,
         chan_dir: 3,
         imethods: &[],
+        itypes: &[],
         rsize: std::mem::size_of::<T>(),
         copy: copy_erased::<T>,
         boxv: box_erased::<T>,
@@ -512,13 +542,14 @@ fn hash_fields<T: GoType>(a: &Val) -> u64 {
 /// The descriptor of a named interface type: Go compares and hashes its
 /// values by their dynamic values. `imethods` are the interface's method
 /// keys, sorted.
-pub fn describe_interface<T: GoType + Zero + PartialEq + GoHash>(name: &str, pkg_path: &'static str, imethods: &'static [&'static str]) -> &'static Type {
+pub fn describe_interface<T: GoType + Zero + PartialEq + GoHash>(name: &str, pkg_path: &'static str, imethods: &'static [&'static str], itypes: fn() -> Vec<fn() -> &'static Type>) -> &'static Type {
     let id = TypeId::of::<T>();
     if let Some(t) = cached(id) {
         return t;
     }
     let mut t = build::<T>(name.to_string(), pkg_path, Kind::Interface, 16, Vec::new(), Parts::None, Some(eq_erased::<T>), Some(hash_erased::<T>), ptr_of::<T>());
     t.imethods = imethods;
+    t.itypes = leak(itypes());
     cache(id, t)
 }
 
@@ -784,6 +815,7 @@ func_go_types!(A1, A2, A3, A4, A5, A6, A7, A8, A9);
 func_go_types!(A1, A2, A3, A4, A5, A6, A7, A8, A9, A10);
 func_go_types!(A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11);
 func_go_types!(A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12);
+func_go_types!(A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12, A13);
 
 /// struct{}, which carries nothing, as () does.
 impl GoType for () {
@@ -1618,7 +1650,7 @@ crate::go_interface!(error);
 
 impl GoType for error {
     fn go_type() -> &'static Type {
-        describe_interface::<Self>("error", "", &["Error() string"])
+        describe_interface::<Self>("error", "", &["Error() string"], || vec![<crate::func::Func<dyn Fn() -> GoString + Send + Sync> as GoType>::go_type])
     }
 }
 

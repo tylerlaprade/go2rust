@@ -2,7 +2,6 @@ package rules
 
 import (
 	"fmt"
-	"go/ast"
 	"go/types"
 	"hash/fnv"
 	"sort"
@@ -431,12 +430,11 @@ func (e *Emitter) usedAnonStructs() []*types.Struct {
 			}
 		}
 	}
-	// The package's own declarations and literals; an unnamed struct
-	// that comes from another package is that package's.
-	for x, tv := range e.facts.Types.Types {
-		if _, ok := x.(*ast.CompositeLit); ok {
-			visit(tv.Type)
-		}
+	// Every expression's type, as a conversion's (*struct{ r int })(nil)
+	// names a shape no declaration does, and the package's declarations;
+	// a shape a package below declares is that package's (anonStructs).
+	for _, tv := range e.facts.Types.Types {
+		visit(tv.Type)
 	}
 	for _, obj := range e.facts.Types.Defs {
 		if obj != nil && obj.Pkg() == e.pkg {

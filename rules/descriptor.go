@@ -24,6 +24,8 @@ func (e *Emitter) goTypeImpls(n *types.Named) string {
 	pkgPath := descriptorPkgPath(n)
 	var tables [2]string
 	var wrappers strings.Builder
+	// Each table's receiver type, for the method expressions.
+	recvSelf := [2]string{"Self", "Ptr<Self>"}
 	for k, ptr := range []string{"", "*"} {
 		var t types.Type = n
 		rustSelf := self
@@ -47,7 +49,7 @@ func (e *Emitter) goTypeImpls(n *types.Named) string {
 			if args != "" {
 				wname += "::" + args
 			}
-			entries = append(entries, fmt.Sprintf("gort::Method::new(%q, %s as %s)", descriptorKey(sel.Obj().(*types.Func)), wname, sig))
+			entries = append(entries, fmt.Sprintf("gort::Method::of::<%s, _>(%q, %s as %s)", recvSelf[k], descriptorKey(sel.Obj().(*types.Func)), wname, sig))
 		}
 		sort.Strings(entries)
 		tables[k] = strings.Join(entries, ", ")
@@ -337,6 +339,8 @@ func (e *Emitter) anonStructDecl(st *types.Struct) string {
 	fmt.Fprintf(&b, "go_struct!(%s { %s }%s);\n", self, strings.Join(fields, ", "), compare)
 	var tables [2]string
 	var wrappers strings.Builder
+	// Each table's receiver type, for the method expressions.
+	recvSelf := [2]string{"Self", "Ptr<Self>"}
 	for k, ptr := range []string{"", "*"} {
 		var t types.Type = st
 		rustSelf := self
@@ -361,7 +365,7 @@ func (e *Emitter) anonStructDecl(st *types.Struct) string {
 			if args != "" {
 				wname += "::" + args
 			}
-			entries = append(entries, fmt.Sprintf("gort::Method::new(%q, %s as %s)", descriptorKey(sel.Obj().(*types.Func)), wname, sig))
+			entries = append(entries, fmt.Sprintf("gort::Method::of::<%s, _>(%q, %s as %s)", recvSelf[k], descriptorKey(sel.Obj().(*types.Func)), wname, sig))
 		}
 		sort.Strings(entries)
 		tables[k] = strings.Join(entries, ", ")
@@ -379,7 +383,7 @@ func (e *Emitter) anonStructDecl(st *types.Struct) string {
 func descriptorKey(m *types.Func) string {
 	sig := m.Type().(*types.Signature)
 	if sig.RecvTypeParams().Len() > 0 && (hasTypeParam(sig.Params()) || hasTypeParam(sig.Results())) {
-		return m.Id()
+		return keyID(m)
 	}
 	return methodKey(m)
 }

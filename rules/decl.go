@@ -7,6 +7,7 @@ import (
 	"go/token"
 	"go/types"
 	"sort"
+	"strconv"
 	"strings"
 
 	"go2rust/facts"
@@ -575,13 +576,20 @@ func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.N
 		fmt.Fprintf(&b, "#[repr(transparent)]\npub struct %s%s(pub Iface, pub std::marker::PhantomData<fn() -> (%s,)>);\ngo_interface!(%s%s);\n",
 			name, args, strings.TrimSuffix(strings.TrimPrefix(args, "<"), ">"), name, args)
 	}
-	var keys []string
-	for i := 0; i < it.NumMethods(); i++ {
-		keys = append(keys, fmt.Sprintf("%q", descriptorKey(it.Method(i))))
+	// The method keys, sorted, and each method's function type, for
+	// reflect's Type.Method.
+	ms := make([]*types.Func, it.NumMethods())
+	for i := range ms {
+		ms[i] = it.Method(i)
 	}
-	sort.Strings(keys)
-	fmt.Fprintf(&b, "impl%s GoType for %s%s {\n    fn go_type() -> &'static gort::Type {\n        gort::describe_interface::<Self>(%s, %q, &[%s])\n    }\n}\n",
-		tparams, name, args, e.descriptorName(named), descriptorPkgPath(named), strings.Join(keys, ", "))
+	sort.Slice(ms, func(i, j int) bool { return strconv.Quote(descriptorKey(ms[i])) < strconv.Quote(descriptorKey(ms[j])) })
+	var keys, ftypes []string
+	for _, m := range ms {
+		keys = append(keys, fmt.Sprintf("%q", descriptorKey(m)))
+		ftypes = append(ftypes, "<Func<"+e.fnTraitType(m.Type().(*types.Signature))+"> as GoType>::go_type")
+	}
+	fmt.Fprintf(&b, "impl%s GoType for %s%s {\n    fn go_type() -> &'static gort::Type {\n        gort::describe_interface::<Self>(%s, %q, &[%s], || vec![%s])\n    }\n}\n",
+		tparams, name, args, e.descriptorName(named), descriptorPkgPath(named), strings.Join(keys, ", "), strings.Join(ftypes, ", "))
 	if it.NumMethods() == 0 {
 		return b.String() + "\n"
 	}

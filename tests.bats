@@ -7808,6 +7808,10 @@ run_xfail_test() {
     run_test "tests/select_closed_channel_labeled_break"
 }
 
+@test "select_default_written_before_cases" {
+    run_test "tests/select_default_written_before_cases"
+}
+
 @test "select_operands_once" {
     run_test "tests/select_operands_once"
 }
@@ -9580,6 +9584,14 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/deep_recursion_on_main_and_goroutines"
 }
 
+@test "XFAIL: encoding_gob_round_trip" {
+    run_xfail_test "tests/XFAIL/encoding_gob_round_trip"
+}
+
+@test "XFAIL: encoding_xml_round_trip" {
+    run_xfail_test "tests/XFAIL/encoding_xml_round_trip"
+}
+
 @test "XFAIL: error_array_pointer_equality" {
     run_xfail_test "tests/XFAIL/error_array_pointer_equality"
 }
@@ -9658,6 +9670,10 @@ run_xfail_test() {
 
 @test "XFAIL: fmt_scan_defined_type" {
     run_xfail_test "tests/XFAIL/fmt_scan_defined_type"
+}
+
+@test "XFAIL: html_template_escaping" {
+    run_xfail_test "tests/XFAIL/html_template_escaping"
 }
 
 @test "XFAIL: http_client" {
@@ -10132,6 +10148,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/reflect_method_values_and_iteration"
 }
 
+@test "XFAIL: reflect_type_methods" {
+    run_xfail_test "tests/XFAIL/reflect_type_methods"
+}
+
 @test "XFAIL: reflect_value_convert" {
     run_xfail_test "tests/XFAIL/reflect_value_convert"
 }
@@ -10146,10 +10166,6 @@ run_xfail_test() {
 
 @test "XFAIL: runtime_error_messages_from_recover" {
     run_xfail_test "tests/XFAIL/runtime_error_messages_from_recover"
-}
-
-@test "XFAIL: select_default_written_before_cases" {
-    run_xfail_test "tests/XFAIL/select_default_written_before_cases"
 }
 
 @test "XFAIL: shift_counts_untyped_constants" {
@@ -10174,6 +10190,10 @@ run_xfail_test() {
 
 @test "XFAIL: source_stdlib_utf8_invalid_string" {
     run_xfail_test "tests/XFAIL/source_stdlib_utf8_invalid_string"
+}
+
+@test "XFAIL: text_template_execute" {
+    run_xfail_test "tests/XFAIL/text_template_execute"
 }
 
 @test "XFAIL: timer_freed_address_reused" {
@@ -10206,5 +10226,9 @@ run_xfail_test() {
 
 @test "XFAIL: unsafe_slice_and_string_checks" {
     run_xfail_test "tests/XFAIL/unsafe_slice_and_string_checks"
+}
+
+@test "XFAIL: variadic_function_types" {
+    run_xfail_test "tests/XFAIL/variadic_function_types"
 }
 # END GENERATED TESTS

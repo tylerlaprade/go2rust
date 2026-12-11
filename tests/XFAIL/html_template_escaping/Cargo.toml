@@ -1,0 +1,11 @@
+[package]
+name = "html_template_escaping"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "html_template_escaping"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

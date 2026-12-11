@@ -58,6 +58,10 @@ pub struct Method {
     pub typ: fn() -> &'static Type,
     /// The method value of a receiver, boxed as `typ`, from `f`.
     pub bind: fn(&'static (dyn std::any::Any + Send + Sync), Arc<Val>) -> Arc<Val>,
+    /// The method expression's function type, func(Recv, A…) R, and the
+    /// method expression from `f` (crate::go::MethodFn::expr), when the
+    /// entry knows its receiver type (Method::of).
+    pub expr: Option<(fn() -> &'static Type, fn(&'static (dyn std::any::Any + Send + Sync)) -> Arc<Val>)>,
 }
 
 /// A field of a struct type.
@@ -109,6 +113,9 @@ pub struct Type {
     pub chan_dir: u8,
     /// The method keys of an interface type.
     pub imethods: &'static [&'static str],
+    /// An interface type's methods' function types, in imethods' order,
+    /// for reflect's Type.Method; empty for the runtime's own interfaces.
+    pub itypes: &'static [fn() -> &'static Type],
     /// The Rust size of a value, the stride of an array or slice of it.
     pub rsize: usize,
     /// Stores a copy of the value at `src` into `dst`, as Go's

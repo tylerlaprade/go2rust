@@ -28,6 +28,7 @@ macro_rules! basic {
             variadic: false,
             chan_dir: 0,
             imethods: &[],
+            itypes: &[],
             rsize: std::mem::size_of::<$r>(),
             copy: copy_erased::<$r>,
             boxv: box_erased::<$r>,
