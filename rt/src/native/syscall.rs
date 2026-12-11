@@ -98,7 +98,7 @@ pub fn runtime_doAllThreadsSyscall(_trap: usize, _a1: usize, _a2: usize, _a3: us
     unsupported("AllThreadsSyscall")
 }
 
-pub fn cgocaller(_f: crate::mem::UPtr, _args: crate::slice::Slice<usize>) -> usize {
+pub fn cgocaller(_f: crate::mem::UPtr, _args: crate::go::Variadic<usize>) -> usize {
     unsupported("cgocaller")
 }
 

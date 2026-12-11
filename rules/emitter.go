@@ -134,7 +134,7 @@ func isRustKeyword(s string) bool {
 // the runtime's prelude and Rust's.
 func isReservedName(s string) bool {
 	switch s {
-	case "GoString", "Slice", "Map", "Ptr", "Func", "Iface", "Chan", "Zero", "C64", "C128", "Defers",
+	case "GoString", "Slice", "Map", "Ptr", "Func", "Iface", "Chan", "Zero", "C64", "C128", "Defers", "Variadic",
 		"Option", "Some", "None", "Box", "Vec", "String", "Ok", "Err", "Result", "Clone", "Copy", "Send",
 		"Sync", "Default", "PartialEq", "Eq", "Hash", "Fn", "FnMut", "FnOnce", "Drop", "Sized", "Into", "From",
 		"str", "main_go",

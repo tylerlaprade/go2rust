@@ -109,22 +109,25 @@ func (e *Emitter) args(x *ast.CallExpr, sig *types.Signature) ([]string, []strin
 }
 
 // packVariadic gathers the arguments past a variadic function's last
-// parameter into a slice.
+// parameter into a slice, as the Variadic the parameter is (paramType).
 func (e *Emitter) packVariadic(sig *types.Signature, vals []string, x *ast.CallExpr) []string {
-	if !sig.Variadic() || x.Ellipsis.IsValid() {
+	if !sig.Variadic() {
 		return vals
 	}
 	n := sig.Params().Len() - 1
 	if len(vals) < n {
 		return vals
 	}
-	st := sig.Params().At(n).Type()
+	if x.Ellipsis.IsValid() {
+		// f(xs...): the slice itself.
+		return append(vals[:n:n], "Variadic("+vals[n]+")")
+	}
 	extra := vals[n:]
 	packed := "Slice::nil()"
 	if len(extra) > 0 {
 		packed = "Slice::from(vec![" + strings.Join(extra, ", ") + "])"
 	}
-	return append(vals[:n:n], e.wrap(packed, st))
+	return append(vals[:n:n], "Variadic("+packed+")")
 }
 
 // methodCall calls a method: through an interface by the interface's
@@ -171,7 +174,7 @@ func (e *Emitter) ifaceCall(t types.Type, m *types.Func, recv string, args []str
 	sig := m.Type().(*types.Signature)
 	var ts []string
 	for i := 0; i < sig.Params().Len(); i++ {
-		ts = append(ts, e.rustType(sig.Params().At(i).Type()))
+		ts = append(ts, e.paramType(sig, i))
 	}
 	// The arguments are read after r and f are bound: they must not be
 	// names the arguments use.
@@ -263,7 +266,7 @@ func (e *Emitter) methodValue(x *ast.SelectorExpr, sel *types.Selection) string 
 	var ps, as []string
 	for i := 0; i < sig.Params().Len(); i++ {
 		a := fmt.Sprintf("a%d", i)
-		ps = append(ps, a+": "+e.rustType(sig.Params().At(i).Type()))
+		ps = append(ps, a+": "+e.paramType(sig, i))
 		as = append(as, a)
 	}
 	res := e.tupleType(sig.Results())
@@ -295,7 +298,7 @@ func (e *Emitter) methodExpr(x *ast.SelectorExpr, sel *types.Selection) string {
 	var ps, as []string
 	for i := 0; i < sig.Params().Len(); i++ {
 		a := fmt.Sprintf("a%d", i)
-		ps = append(ps, a+": "+e.rustType(sig.Params().At(i).Type()))
+		ps = append(ps, a+": "+e.paramType(sig, i))
 		as = append(as, a)
 	}
 	res := e.tupleType(sig.Results())
@@ -481,7 +484,7 @@ func (e *Emitter) funcLit(x *ast.FuncLit) string {
 	var ps []string
 	var prologue strings.Builder
 	for i := 0; i < fn.Sig.Params().Len(); i++ {
-		ps = append(ps, e.param(fn.Sig.Params().At(i), &prologue))
+		ps = append(ps, e.sigParam(fn.Sig, i, &prologue))
 	}
 	res := e.tupleType(fn.Sig.Results())
 	// Each captured variable is its Ptr, cloned into the closure.

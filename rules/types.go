@@ -69,13 +69,25 @@ func (e *Emitter) rustType(t types.Type) string {
 func (e *Emitter) fnTraitType(sig *types.Signature) string {
 	var ps []string
 	for i := 0; i < sig.Params().Len(); i++ {
-		ps = append(ps, e.rustType(sig.Params().At(i).Type()))
+		ps = append(ps, e.paramType(sig, i))
 	}
 	r := e.tupleType(sig.Results())
 	if r == "()" {
 		return "dyn Fn(" + strings.Join(ps, ", ") + ") + Send + Sync"
 	}
 	return "dyn Fn(" + strings.Join(ps, ", ") + ") -> " + r + " + Send + Sync"
+}
+
+// paramType is the Rust type of a signature's i'th parameter. A
+// variadic one's ...T is Variadic<T>, a slice that says it was one: so
+// func(...T) and func([]T) are two types, as in Go, and reflect tells
+// them apart.
+func (e *Emitter) paramType(sig *types.Signature, i int) string {
+	t := sig.Params().At(i).Type()
+	if s, ok := core(t).(*types.Slice); ok && sig.Variadic() && i == sig.Params().Len()-1 {
+		return "Variadic<" + e.rustType(s.Elem()) + ">"
+	}
+	return e.rustType(t)
 }
 
 // tupleType is the Rust type of a function's results: (), one type, or a

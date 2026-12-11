@@ -23,6 +23,45 @@ pub trait GoType: Clone + Send + Sync + 'static {
     fn ptr_methods() -> Vec<Method> {
         Vec::new()
     }
+    /// Whether this is a variadic parameter's type (Variadic).
+    const VARIADIC: bool = false;
+    /// A dynamic call's argument as a parameter of this type
+    /// (reflect.Value.Call): a nil interface stays nil for an interface
+    /// type, as Go passes it.
+    fn from_arg(i: Iface) -> Self {
+        if i.is_nil() && Self::go_type().kind == Kind::Interface {
+            assert_eq!(std::mem::size_of::<Self>(), std::mem::size_of::<Iface>());
+            let i = std::mem::ManuallyDrop::new(i);
+            return unsafe { std::mem::transmute_copy::<Iface, Self>(&i) };
+        }
+        i.assert::<Self>()
+    }
+    /// A parameter of this type as a dynamic call's argument
+    /// (reflect.MakeFunc).
+    fn to_arg(self) -> Iface {
+        Iface::new(self)
+    }
+}
+
+/// A variadic parameter, `...T`: the slice of the arguments past the
+/// others, which says it was one, so that func(...T) and func([]T) are
+/// two types, as in Go. Its descriptor is []T's; the function type's
+/// says variadic.
+#[derive(Clone)]
+#[repr(transparent)]
+pub struct Variadic<T>(pub Slice<T>);
+
+impl<T: GoType + Zero> GoType for Variadic<T> {
+    fn go_type() -> &'static Type {
+        <Slice<T> as GoType>::go_type()
+    }
+    const VARIADIC: bool = true;
+    fn from_arg(i: Iface) -> Self {
+        Variadic(<Slice<T> as GoType>::from_arg(i))
+    }
+    fn to_arg(self) -> Iface {
+        Iface::new(self.0)
+    }
 }
 
 /// What every Go value is: describable, copyable, with a zero value.
@@ -627,7 +666,7 @@ impl<T: GoType + Zero + Clone + Send + 'static> GoType for Chan<T> {
 /// types: `func(int, string) (bool, error)`. A Rust function type does
 /// not say whether its last parameter is variadic, so `func(...T)` is
 /// described as `func([]T)`.
-fn func_type<F: ?Sized + Send + Sync + 'static>(params: Vec<&'static Type>, results: Vec<&'static Type>, ops: Ops) -> &'static Type
+fn func_type<F: ?Sized + Send + Sync + 'static>(params: Vec<&'static Type>, variadic: bool, results: Vec<&'static Type>, ops: Ops) -> &'static Type
 where
     crate::func::Func<F>: GoType + Zero,
 {
@@ -636,7 +675,14 @@ where
         return t;
     }
     let names = |ts: &[&'static Type]| ts.iter().map(|t| t.name).collect::<Vec<_>>().join(", ");
-    let mut name = format!("func({})", names(&params));
+    let mut ps: Vec<String> = params.iter().map(|t| t.name.to_string()).collect();
+    if variadic {
+        // ...T for the last parameter, a []T.
+        if let Some(last) = ps.last_mut() {
+            *last = format!("...{}", last.strip_prefix("[]").unwrap_or(last));
+        }
+    }
+    let mut name = format!("func({})", ps.join(", "));
     match results.len() {
         0 => {}
         1 => name = format!("{name} {}", results[0].name),
@@ -645,6 +691,7 @@ where
     let mut t = build::<crate::func::Func<F>>(name, "", Kind::Func, 8, Vec::new(), Parts::None, None, None, ptr_of::<crate::func::Func<F>>());
     t.params = leak(params);
     t.results = leak(results);
+    t.variadic = variadic;
     t.ops = ops;
     cache(id, t)
 }
@@ -664,18 +711,7 @@ fn result_from<R: GoType>(out: Vec<Iface>) -> R {
     if TypeId::of::<R>() == TypeId::of::<()>() {
         return Iface::new(()).assert::<R>();
     }
-    value_from(out.into_iter().next().expect("reflect: wrong return count from function created by MakeFunc"))
-}
-
-/// An argument or result of a dynamic call as its parameter's type: a
-/// nil interface stays nil for an interface type, as Go passes it.
-fn value_from<P: GoType>(i: Iface) -> P {
-    if i.is_nil() && P::go_type().kind == Kind::Interface {
-        assert_eq!(std::mem::size_of::<P>(), std::mem::size_of::<Iface>());
-        let i = std::mem::ManuallyDrop::new(i);
-        return unsafe { std::mem::transmute_copy::<Iface, P>(&i) };
-    }
-    i.assert::<P>()
+    R::from_arg(out.into_iter().next().expect("reflect: wrong return count from function created by MakeFunc"))
 }
 
 /// A single result's descriptor; `()` is no result. (So `func() struct{}`
@@ -698,11 +734,12 @@ macro_rules! func_go_types {
                     call: |f, args| {
                         let f = f.downcast_ref::<crate::func::Func<F<$($p,)* R>>>().expect("reflect: a function of another type");
                         let mut it = args.into_iter();
-                        result_ifaces::<R>((f.get())($(value_from::<$p>(it.next().expect("reflect: too few arguments"))),*))
+                        result_ifaces::<R>((f.get())($(<$p as GoType>::from_arg(it.next().expect("reflect: too few arguments"))),*))
                     },
-                    make: |imp| Arc::new(crate::func::Func::<F<$($p,)* R>>::from(move |$($p: $p),*| -> R { result_from::<R>(imp(vec![$(Iface::new($p)),*])) })),
+                    make: |imp| Arc::new(crate::func::Func::<F<$($p,)* R>>::from(move |$($p: $p),*| -> R { result_from::<R>(imp(vec![$($p.to_arg()),*])) })),
                 };
-                func_type::<F<$($p,)* R>>(vec![$($p::go_type()),*], result_types::<R>(), ops)
+                let variadic = [false $(, <$p as GoType>::VARIADIC)*].last().copied().unwrap_or(false);
+                func_type::<F<$($p,)* R>>(vec![$($p::go_type()),*], variadic, result_types::<R>(), ops)
             }
         }
         func_go_types!(@results [$($p),*] R1 R2);
@@ -720,15 +757,16 @@ macro_rules! func_go_types {
                     call: |f, args| {
                         let f = f.downcast_ref::<crate::func::Func<F<$($p,)* $($r),*>>>().expect("reflect: a function of another type");
                         let mut it = args.into_iter();
-                        let ($($r),*) = (f.get())($(value_from::<$p>(it.next().expect("reflect: too few arguments"))),*);
+                        let ($($r),*) = (f.get())($(<$p as GoType>::from_arg(it.next().expect("reflect: too few arguments"))),*);
                         vec![$(Iface::new($r)),*]
                     },
                     make: |imp| Arc::new(crate::func::Func::<F<$($p,)* $($r),*>>::from(move |$($p: $p),*| -> ($($r),*) {
-                        let mut out = imp(vec![$(Iface::new($p)),*]).into_iter();
-                        ($(value_from::<$r>(out.next().expect("reflect: wrong return count from function created by MakeFunc"))),*)
+                        let mut out = imp(vec![$($p.to_arg()),*]).into_iter();
+                        ($(<$r as GoType>::from_arg(out.next().expect("reflect: wrong return count from function created by MakeFunc"))),*)
                     })),
                 };
-                func_type::<F<$($p,)* $($r),*>>(vec![$($p::go_type()),*], vec![$($r::go_type()),*], ops)
+                let variadic = [false $(, <$p as GoType>::VARIADIC)*].last().copied().unwrap_or(false);
+                func_type::<F<$($p,)* $($r),*>>(vec![$($p::go_type()),*], variadic, vec![$($r::go_type()),*], ops)
             }
         }
     };
@@ -1462,7 +1500,7 @@ macro_rules! go_newtype {
 /// Everything translated code names unqualified.
 pub mod prelude {
     pub use super::{
-        defer_scope, go_convert, go_div, go_float_to_int, go_index, go_max, go_min, go_print, go_rem, go_shl, go_shr, select, error, go_neg, GoBytes, GoEq, GoInteger, GoNeg, GoNum, GoNumber, GoOrdered, GoType, GoUnder, GoValue,
+        defer_scope, go_convert, go_div, go_float_to_int, go_index, go_max, go_min, go_print, go_rem, go_shl, go_shr, select, error, go_neg, GoBytes, GoEq, GoInteger, GoNeg, GoNum, GoNumber, GoOrdered, GoType, GoUnder, GoValue, Variadic,
     };
     pub use crate::chan::Chan;
     pub use crate::func::{go_spawn, Func};

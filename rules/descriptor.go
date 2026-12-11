@@ -110,7 +110,7 @@ func (e *Emitter) methodWrapper(sel *types.Selection, rustSelf, ptr, name, tpara
 	var ps, as, ts []string
 	for i := 0; i < sig.Params().Len(); i++ {
 		a := fmt.Sprintf("a%d", i)
-		t := e.rustType(sig.Params().At(i).Type())
+		t := e.paramType(sig, i)
 		ps = append(ps, a+": "+t)
 		ts = append(ts, t)
 		as = append(as, a)

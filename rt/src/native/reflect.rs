@@ -380,7 +380,11 @@ impl TypeMethods for Iface {
         ChanDir(t.chan_dir as isize)
     }
     fn IsVariadic(&self) -> bool {
-        unsupported("function signatures (Type.IsVariadic)")
+        let t = type_of(self);
+        if t.kind != K::Func {
+            panic_str(format!("reflect: IsVariadic of non-func type {}", t.name));
+        }
+        t.variadic
     }
     fn Elem(&self) -> Type {
         let t = type_of(self);
@@ -1252,22 +1256,56 @@ pub fn Swapper(slice: Iface) -> Func<dyn Fn(isize, isize) + Send + Sync> {
 impl Value {
     /// Calls the function v with the arguments in args (Go's Call).
     pub fn Call(self, args: Slice<Value>) -> Slice<Value> {
-        let t = self.must("reflect.Value.Call");
+        self.call("Call", args.as_slice().to_vec())
+    }
+
+    /// A call of a variadic function whose last argument is the slice of
+    /// the variadic ones, as f(xs...).
+    pub fn CallSlice(self, args: Slice<Value>) -> Slice<Value> {
+        self.call("CallSlice", args.as_slice().to_vec())
+    }
+
+    /// Call and CallSlice, with reflect's checks: a variadic function's
+    /// arguments past its other parameters go in a slice (Call), or are
+    /// one (CallSlice).
+    fn call(self, op: &str, mut args: Vec<Value>) -> Slice<Value> {
+        let t = self.must(&format!("reflect.Value.{op}"));
         if t.kind != K::Func {
-            panic_str(format!("reflect: call of reflect.Value.Call on {} Value", kind_name(t)));
+            panic_str(format!("reflect: call of reflect.Value.{op} on {} Value", kind_name(t)));
         }
-        let Ops::Func { call, .. } = t.ops else { unsupported(&format!("Call of {}", t.name)) };
-        if t.variadic {
-            unsupported("Call of a variadic function");
+        let Ops::Func { call, .. } = t.ops else { unsupported(&format!("{op} of {}", t.name)) };
+        let mut n = t.params.len();
+        if op == "CallSlice" {
+            if !t.variadic {
+                panic_str("reflect: CallSlice of non-variadic function".to_string());
+            }
+            if args.len() < n {
+                panic_str("reflect: CallSlice with too few input arguments".to_string());
+            }
+            if args.len() > n {
+                panic_str("reflect: CallSlice with too many input arguments".to_string());
+            }
+        } else {
+            if t.variadic {
+                n -= 1;
+            }
+            if args.len() < n {
+                panic_str(format!("reflect: {op} with too few input arguments"));
+            }
+            if !t.variadic && args.len() > n {
+                panic_str(format!("reflect: {op} with too many input arguments"));
+            }
         }
-        let args = args.as_slice();
-        if args.len() < t.params.len() {
-            panic_str("reflect: Call with too few input arguments".to_string());
+        if op != "CallSlice" && t.variadic {
+            let st = t.params[n];
+            let m = (args.len() - n) as isize;
+            let slice = MakeSlice(to_type(Some(st)), m, m);
+            for (i, x) in args.drain(n..).enumerate() {
+                slice.clone().Index(i as isize).Set(x);
+            }
+            args.push(slice);
         }
-        if args.len() > t.params.len() {
-            panic_str("reflect: Call with too many input arguments".to_string());
-        }
-        let ins = args.iter().map(|a| a.clone().Interface()).collect();
+        let ins = args.into_iter().map(|a| a.Interface()).collect();
         let f = unsafe { (t.boxv)(self.ptr) };
         let outs: Vec<Value> = call(&*f, ins).into_iter().zip(t.results.iter()).map(|(o, rt)| value_as(rt, o)).collect();
         Slice::from(outs)

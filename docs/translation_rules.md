@@ -40,7 +40,7 @@ Every Go type has one Rust type. `Clone` on any of them is Go's copy.
 | `map[K]V` | `Map<K, V>` | A handle; copies share the map. nil is a handle to no map. |
 | `*T` | `Ptr<T>` | One pointer type for every pointee: a variable, a field, an element (1.3). |
 | `chan T` | `Chan<T>` | A handle. |
-| `func(A, B) R` | `Func<dyn Fn(A, B) -> R>` | A shared closure; nil is no closure. |
+| `func(A, B) R` | `Func<dyn Fn(A, B) -> R>` | A shared closure; nil is no closure. A variadic `...T` parameter is `Variadic<T>` (4.5). |
 | `struct{…}` | `Struct_a_b_<hash><A, B>` | One generic Rust struct per shape (field names, tags, embedding, the package of unexported fields), declared once, in the lowest package that mentions it; its fields' types are its type arguments, so `struct{a T}` in a generic function is `struct{a int}` when `T` is `int`. An embedded field of a type the crate root can name keeps that type, which is part of the shape, and the struct has the methods it promotes, for interfaces; a method promoted through an embedded type declared in a function or mentioning a type parameter has no rule yet. `PartialEq` and `Hash` when Go can compare it; the runtime makes its name, size and equality from the instance's fields (`describe_struct`). |
 | a named type `T` of a struct | `pub struct T { … }` | A generic struct whose fields do not use all its type parameters has one more field, `_types: PhantomData<fn() -> (T,)>`, which takes no space. |
 | a named type `T` of a non-struct | `pub struct T(pub U)` | A newtype, so `T` can have methods of its own. |
@@ -244,7 +244,8 @@ The body of a range over a function is a closure, so it cannot leave the code ar
 ### 4.5 Calls
 
 - `f(a, b)` → `f(a, b)`, arguments copied where Go copies (`a.clone()` for a value that is not `Copy`).
-- `f(a, xs...)` → `f(a, xs)`; `f(a, b, c)` to a variadic `...T` → `f(a, Slice::from(vec![b, c]))`.
+- A variadic parameter `...T` is a `Variadic<T>`, a slice that says it was one, in declarations (`fn f(a: A, Variadic(mut xs): Variadic<T>)`, which binds the slice), function types (`Func<dyn Fn(A, Variadic<T>)>`), method wrappers and natives alike. So `func(...T)` and `func([]T)` are two types, as in Go, and reflect tells them apart (`IsVariadic`, `%T`'s `func(...int)`, `Call` and `CallSlice`).
+- `f(a, xs...)` → `f(a, Variadic(xs))`; `f(a, b, c)` to a variadic `...T` → `f(a, Variadic(Slice::from(vec![b, c])))`.
 - `g(f())` with `f` returning several results → `{ let (r1, r2) = f(); g(r1, r2) }`.
 - A call of a function value → `f.call((a, b))`, panicking on a nil function as Go does.
 - A method call `x.M(a)`:

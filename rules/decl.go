@@ -46,10 +46,7 @@ func (e *Emitter) funcDecl(d *ast.FuncDecl) string {
 		}
 	}
 	for i := 0; i < fn.Sig.Params().Len(); i++ {
-		params = append(params, e.param(fn.Sig.Params().At(i), &prologue))
-	}
-	if fn.Sig.Variadic() {
-		// The last parameter is already a slice.
+		params = append(params, e.sigParam(fn.Sig, i, &prologue))
 	}
 	tparams := e.typeParams(fn.Sig.TypeParams())
 	if d.Recv != nil {
@@ -113,6 +110,17 @@ func (e *Emitter) param(v *types.Var, prologue *strings.Builder) string {
 		return name + ": " + e.rustType(v.Type())
 	}
 	return "mut " + name + ": " + e.rustType(v.Type())
+}
+
+// sigParam is a signature's i'th parameter (param); a variadic one is a
+// Variadic, whose pattern takes the slice out.
+func (e *Emitter) sigParam(sig *types.Signature, i int, prologue *strings.Builder) string {
+	p := e.param(sig.Params().At(i), prologue)
+	if sig.Variadic() && i == sig.Params().Len()-1 {
+		name, _, _ := strings.Cut(p, ": ")
+		return "Variadic(" + name + "): " + e.paramType(sig, i)
+	}
+	return p
 }
 
 // typeParams writes a generic parameter list with each constraint's
@@ -279,7 +287,7 @@ func (e *Emitter) nativeFunc(d *ast.FuncDecl) string {
 		if p.Name() == "" || p.Name() == "_" {
 			n = fmt.Sprintf("arg%d_", i)
 		}
-		params = append(params, n+": "+e.rustType(p.Type()))
+		params = append(params, n+": "+e.paramType(sig, i))
 		args = append(args, n)
 	}
 	res := e.tupleType(sig.Results())
@@ -584,7 +592,7 @@ func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.N
 		var ps, as, ts []string
 		for j := 0; j < sig.Params().Len(); j++ {
 			p := fmt.Sprintf("a%d", j)
-			ts = append(ts, e.rustType(sig.Params().At(j).Type()))
+			ts = append(ts, e.paramType(sig, j))
 			ps = append(ps, p+": "+ts[j])
 			as = append(as, p)
 		}

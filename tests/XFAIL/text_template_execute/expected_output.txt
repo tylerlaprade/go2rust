@@ -1,0 +1,16 @@
+Ada is 36; Hi, Ada; ADA; A
+<math>, <engines>
+boss Charles
+thirties
+2 math 003.1|"Ada" ADA!
+fine math+engines &lt;b&gt; it\'s a+b
+Bob is -1; Hi, Bob; BOB; B
+no tags
+no boss
+younger
+0 
+error: template: page:6:16: executing "page" at <index .Tags 0>: error calling index: reflect: slice index out of range
+parse error: template: bad:1: unclosed action
+
+exec error: template: m:1:2: executing "m" at <.Missing>: can't evaluate field Missing in type main.Person
+a=1 b=2 

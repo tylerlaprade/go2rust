@@ -1,0 +1,11 @@
+[package]
+name = "variadic_function_types"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "variadic_function_types"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

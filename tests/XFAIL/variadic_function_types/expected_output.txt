@@ -1,0 +1,9 @@
+func(...int) int | func([]int) int | func(string, ...interface {}) string
+6 9 13
+true false false 1 []int
+false true
+3
+0
+30
+p[1 x]
+300 0
