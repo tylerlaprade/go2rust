@@ -1,0 +1,11 @@
+[package]
+name = "append_copy_from_byte_sequence_type_param"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "append_copy_from_byte_sequence_type_param"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

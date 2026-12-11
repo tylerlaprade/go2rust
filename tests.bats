@@ -1044,6 +1044,10 @@ run_xfail_test() {
     run_test "tests/any_type_conversion"
 }
 
+@test "append_copy_from_byte_sequence_type_param" {
+    run_test "tests/append_copy_from_byte_sequence_type_param"
+}
+
 @test "append_function_slice_field" {
     run_test "tests/append_function_slice_field"
 }
@@ -6956,6 +6960,10 @@ run_xfail_test() {
     run_test "tests/promoted_pointer_method_mutates_receiver_goroutines"
 }
 
+@test "promoted_pointer_method_through_interface" {
+    run_test "tests/promoted_pointer_method_through_interface"
+}
+
 @test "query_builder_and_any_arguments" {
     run_test "tests/query_builder_and_any_arguments"
 }
@@ -9616,6 +9624,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/exec_command_non_utf8_dir_goroutines"
 }
 
+@test "XFAIL: exec_commands_from_several_goroutines" {
+    run_xfail_test "tests/XFAIL/exec_commands_from_several_goroutines"
+}
+
 @test "XFAIL: file_operations" {
     run_xfail_test "tests/XFAIL/file_operations"
 }
@@ -9816,6 +9828,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/invalid_utf8_strings_trim_space_goroutines"
 }
 
+@test "XFAIL: json_decode_into_structs_maps_and_pointers" {
+    run_xfail_test "tests/XFAIL/json_decode_into_structs_maps_and_pointers"
+}
+
 @test "XFAIL: method_expression_type_operand_init_order" {
     run_xfail_test "tests/XFAIL/method_expression_type_operand_init_order"
 }
@@ -9836,6 +9852,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/named_complex_values_goroutines"
 }
 
+@test "XFAIL: named_interface_types_keep_their_identity" {
+    run_xfail_test "tests/XFAIL/named_interface_types_keep_their_identity"
+}
+
 @test "XFAIL: negative_index_panics_name_the_index" {
     run_xfail_test "tests/XFAIL/negative_index_panics_name_the_index"
 }
@@ -9846,6 +9866,10 @@ run_xfail_test() {
 
 @test "XFAIL: nil_list_len" {
     run_xfail_test "tests/XFAIL/nil_list_len"
+}
+
+@test "XFAIL: operands_read_in_gc_order" {
+    run_xfail_test "tests/XFAIL/operands_read_in_gc_order"
 }
 
 @test "XFAIL: os_args_non_utf8" {
@@ -10110,6 +10134,10 @@ run_xfail_test() {
 
 @test "XFAIL: source_stdlib_utf8_invalid_string" {
     run_xfail_test "tests/XFAIL/source_stdlib_utf8_invalid_string"
+}
+
+@test "XFAIL: timer_freed_address_reused" {
+    run_xfail_test "tests/XFAIL/timer_freed_address_reused"
 }
 
 @test "XFAIL: typed_nil_error_panic_recovery_goroutines" {
