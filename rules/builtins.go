@@ -13,6 +13,11 @@ import (
 func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 	arg := func(i int) string { return e.expr(x.Args[i]) }
 	argU := func(i int) string { return e.under(e.expr(x.Args[i]), e.typeOf(x.Args[i])) }
+	// An operand that the call only borrows, as a method's receiver.
+	recvU := func(i int) string {
+		pre, v := e.recvOperand(x.Args[i])
+		return block(pre, e.under(v, e.typeOf(x.Args[i])))
+	}
 	t := e.typeOf(x)
 	switch name {
 	case "len", "cap":
@@ -26,13 +31,13 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 		if a, ok := at.(*types.Array); ok {
 			return fmt.Sprintf("{ let _ = %s; %disize }", arg(0), a.Len())
 		}
-		return argU(0) + "." + name + "()"
+		return recvU(0) + "." + name + "()"
 	case "append":
 		st := e.typeOf(x.Args[0])
 		elem := core(st).(*types.Slice).Elem()
-		sPre, sVal := e.operand(x.Args[0])
+		sPre, sVal := e.recvOperand(x.Args[0])
 		if x.Ellipsis.IsValid() {
-			morePre, moreVal := e.operand(x.Args[1])
+			morePre, moreVal := e.recvOperand(x.Args[1])
 			src := e.under(moreVal, e.typeOf(x.Args[1]))
 			mt := e.typeOf(x.Args[1])
 			tp, isTP := types.Unalias(mt).(*types.TypeParam)
@@ -58,8 +63,8 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 		}
 		return block(pre, e.wrap(fmt.Sprintf("%s.append(vec![%s])", e.under(sVal, st), strings.Join(vals, ", ")), t))
 	case "copy":
-		dPre, dVal := e.operand(x.Args[0])
-		sPre, sVal := e.operand(x.Args[1])
+		dPre, dVal := e.recvOperand(x.Args[0])
+		sPre, sVal := e.recvOperand(x.Args[1])
 		src := e.under(sVal, e.typeOf(x.Args[1]))
 		if isString(e.typeOf(x.Args[1])) {
 			return block(append(dPre, sPre...), fmt.Sprintf("copy_string(&%s, &%s)", e.under(dVal, e.typeOf(x.Args[0])), src))
@@ -70,13 +75,13 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 		}
 		return block(append(dPre, sPre...), fmt.Sprintf("copy(&%s, &%s)", e.under(dVal, e.typeOf(x.Args[0])), src))
 	case "delete":
-		mPre, mVal := e.operand(x.Args[0])
+		mPre, mVal := e.recvOperand(x.Args[0])
 		mt := core(e.typeOf(x.Args[0])).(*types.Map)
 		return block(mPre, fmt.Sprintf("%s.delete(&%s)", e.under(mVal, e.typeOf(x.Args[0])), e.convert(x.Args[1], mt.Key())))
 	case "clear":
-		return argU(0) + ".clear()"
+		return recvU(0) + ".clear()"
 	case "close":
-		return argU(0) + ".close()"
+		return recvU(0) + ".close()"
 	case "make":
 		return e.makeBuiltin(x, t)
 	case "new":

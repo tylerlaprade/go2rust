@@ -409,19 +409,19 @@ func (e *Emitter) index(x *ast.IndexExpr) string {
 	}
 	bt := e.typeOf(x.X)
 	if tp, ok := core(bt).(*types.TypeParam); ok && e.isByteSeq(tp) {
-		sPre, sVal := e.operand(x.X)
+		sPre, sVal := e.recvOperand(x.X)
 		return block(sPre, fmt.Sprintf("%s.byte_at(%s)", sVal, e.asInt(e.expr(x.Index), x.Index)))
 	}
 	switch u := core(bt).(type) {
 	case *types.Map:
-		mPre, mVal := e.operand(x.X)
+		mPre, mVal := e.recvOperand(x.X)
 		k := e.convert(x.Index, u.Key())
 		return block(mPre, fmt.Sprintf("%s.get(&%s)", e.under(mVal, bt), k))
 	case *types.Basic:
-		sPre, sVal := e.operand(x.X)
+		sPre, sVal := e.recvOperand(x.X)
 		return block(sPre, fmt.Sprintf("%s.byte_at(%s)", e.under(sVal, bt), e.asInt(e.expr(x.Index), x.Index)))
 	case *types.Slice:
-		sPre, sVal := e.operand(x.X)
+		sPre, sVal := e.recvOperand(x.X)
 		iPre, iVal := e.operand(x.Index)
 		v := fmt.Sprintf("%s.get(%s)", e.under(sVal, bt), e.asInt(iVal, x.Index))
 		return block(append(sPre, iPre...), v)
@@ -461,7 +461,7 @@ func (e *Emitter) sliceExpr(x *ast.SliceExpr) string {
 		pre = oPre
 		base = "Slice::of_array(" + e.arrayPtr(e.under(oVal, bt), u.Elem()) + ")"
 	default:
-		oPre, oVal := e.operand(x.X)
+		oPre, oVal := e.recvOperand(x.X)
 		pre = oPre
 		base = e.under(oVal, bt)
 	}

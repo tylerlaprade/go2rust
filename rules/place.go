@@ -217,6 +217,21 @@ func (e *Emitter) operand(x ast.Expr) (pre []string, value string) {
 	return []string{fmt.Sprintf("let %s = %s;", t, v)}, t
 }
 
+// recvOperand is an operand used only as the receiver of a runtime
+// method that borrows it (a map's get or insert, a channel's send, a
+// slice's len or append): a plain variable is borrowed where it is, not
+// copied into a temporary first, since no expression assigns it.
+func (e *Emitter) recvOperand(x ast.Expr) (pre []string, value string) {
+	if id, ok := unparen(x).(*ast.Ident); ok {
+		// A type parameter's value reaches its core value by moving it
+		// (GoUnder::under), so it is copied.
+		if v, ok := e.facts.Types.ObjectOf(id).(*types.Var); ok && !e.isGlobal(v) && e.facts.ShapeOf(v) != facts.Shared && !isTypeParam(v.Type()) {
+			return nil, e.varName(v)
+		}
+	}
+	return e.operand(x)
+}
+
 // heldOperand is an operand read now: as operand, and a plain variable
 // read into a temporary too, since the statement may assign it before
 // the operand is used (a, s[a] = 1, 2 indexes with a's old value).

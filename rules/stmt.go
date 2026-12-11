@@ -62,7 +62,7 @@ func (e *Emitter) stmt(s ast.Stmt) string {
 	case *ast.GoStmt:
 		return e.goStmt(s)
 	case *ast.SendStmt:
-		chPre, chVal := e.operand(s.Chan)
+		chPre, chVal := e.recvOperand(s.Chan)
 		ct := core(e.typeOf(s.Chan)).(*types.Chan)
 		v := e.convert(s.Value, ct.Elem())
 		return block(chPre, e.under(chVal, e.typeOf(s.Chan))+".send("+v+")") + ";\n"
@@ -162,7 +162,7 @@ func (e *Emitter) declareFromTuple(names []*ast.Ident, x ast.Expr) string {
 func (e *Emitter) tupleExpr(x ast.Expr, n int) string {
 	switch y := unparen(x).(type) {
 	case *ast.IndexExpr:
-		mPre, mVal := e.operand(y.X)
+		mPre, mVal := e.recvOperand(y.X)
 		mt := core(e.typeOf(y.X)).(*types.Map)
 		return block(mPre, fmt.Sprintf("%s.get_ok(&%s)", e.under(mVal, e.typeOf(y.X)), e.convert(y.Index, mt.Key())))
 	case *ast.TypeAssertExpr:
@@ -223,7 +223,7 @@ func (e *Emitter) assign(s *ast.AssignStmt) string {
 		// The place's operands, then the value, then the store (Go's
 		// two phases).
 		if m, ok := e.mapIndex(l); ok {
-			moPre, moVal := e.operand(m.X)
+			moPre, moVal := e.recvOperand(m.X)
 			mt := core(e.typeOf(m.X)).(*types.Map)
 			kPre, kv := e.mapKey(m)
 			v := e.convert(s.Rhs[0], mt.Elem())
@@ -332,7 +332,7 @@ func (e *Emitter) store(l ast.Expr, value string) string {
 		return "let _ = " + value + ";\n"
 	}
 	if m, ok := e.mapIndex(l); ok {
-		moPre, moVal := e.operand(m.X)
+		moPre, moVal := e.recvOperand(m.X)
 		kPre, kv := e.mapKey(m)
 		return block(append(moPre, kPre...), fmt.Sprintf("%s.insert(%s, %s)", e.under(moVal, e.typeOf(m.X)), kv, value)) + ";\n"
 	}
@@ -397,7 +397,7 @@ func (e *Emitter) opAssign(s *ast.AssignStmt) string {
 		rhs, rt = e.shiftCount(s.Rhs[0])
 	}
 	if m, ok := e.mapIndex(l); ok {
-		moPre, moVal := e.operand(m.X)
+		moPre, moVal := e.recvOperand(m.X)
 		kPre, kv := e.mapKey(m)
 		mv := e.under(moVal, e.typeOf(m.X))
 		cur := fmt.Sprintf("%s.get(&%s)", mv, kv)
@@ -444,7 +444,7 @@ func (e *Emitter) incDec(s *ast.IncDecStmt) string {
 		one = e.constValue(constant.MakeFloat64(1), core(t))
 	}
 	if m, ok := e.mapIndex(s.X); ok {
-		moPre, moVal := e.operand(m.X)
+		moPre, moVal := e.recvOperand(m.X)
 		kPre, kv := e.mapKey(m)
 		mv := e.under(moVal, e.typeOf(m.X))
 		nv := e.applyOp(op, fmt.Sprintf("%s.get(&%s)", mv, kv), one, t, core(t))
