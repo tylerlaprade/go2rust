@@ -233,6 +233,9 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 		return "", err
 	}
 	t.pullPushed(p)
+	if err := writeEmbeds(p, dir); err != nil {
+		return "", err
+	}
 	// gc's order of calls and reads, made explicit in the Go first.
 	order.Package(p.TypesInfo, p.Types, p.Syntax)
 	f := facts.Compute(p.TypesInfo, p.Syntax)

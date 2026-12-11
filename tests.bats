@@ -9676,6 +9676,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/fmt_scan_defined_type"
 }
 
+@test "XFAIL: go_embed_files_and_fs" {
+    run_xfail_test "tests/XFAIL/go_embed_files_and_fs"
+}
+
 @test "XFAIL: html_template_escaping" {
     run_xfail_test "tests/XFAIL/html_template_escaping"
 }

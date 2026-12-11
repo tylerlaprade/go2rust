@@ -1,0 +1,6 @@
+hello from a file
+18
+./ static/ static/a.txt=a static/b.txt=bb static/sub/ static/sub/c.txt=deep 
+./ static/ static/.hidden=hidden static/_skipped.txt=skipped static/a.txt=a static/b.txt=bb static/sub/ static/sub/c.txt=deep 
+./ static/ static/_skipped.txt=skipped static/a.txt=a static/b.txt=bb 
+open static/.hidden: file does not exist

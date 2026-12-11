@@ -74,8 +74,13 @@ Its `reflect` is native (`rt/src/native/reflect.rs`): types, fields and
 tags, values and setters, `Call`, `CallSlice` and `MakeFunc` (variadic
 functions too), `Convert`, methods (`Value.Method` and `Type.Method`,
 `MethodByName`), `Seq` and `Seq2`, and channel `Send`, `Recv` and `Close`;
-`Type.Method` of an interface type is not supported yet. `text/template`,
-`html/template` and `encoding/gob` run on it.
+`Type.Method` of the runtime's own interface types, as `reflect.Type`, is
+not supported yet. `text/template`, `html/template` and `encoding/gob` run
+on it.
+
+`//go:embed` works for a string, a `[]byte` and an `embed.FS`: the
+translator copies the files into the crate, under `embed/`, and the
+variable is made from them with `include_bytes!`.
 
 ### External Package Handling
 

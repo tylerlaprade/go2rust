@@ -552,6 +552,21 @@ Type aliases/definitions, struct tags, embedding, anonymous structs (basic, func
 
 go2rust is moving from build-only self-transpile to behavioral self-hosting.
 
+#### Rule emitter (`cmd/go2rust-rules`)
+
+It self-hosts (136 packages written the same by the Go-built and the
+self-translated translator), and its full fixture run is the gate:
+`tools/rules_fixtures.sh`, `tools/rules_selfhost.sh`. Done in December 2026:
+
+- ✅ recover stops a panic only in the deferred function's own call; `defer recover()` as gc runs it
+- ✅ Variadic parameters are `Variadic<T>`: `func(...T)` and `func([]T)` are two types, and reflect calls variadic functions
+- ✅ reflect: method values, `Type.Method`, `Convert`, `Seq`/`Seq2`, channel `Send`/`Recv`/`Close`; `text/template`, `html/template` and `encoding/gob` run
+- ✅ A network poller: `net` servers and clients, deadlines, `os/exec` pipes
+- ✅ Unnamed struct and interface types are types of their own, declared once per shape
+- ✅ `//go:embed` of a string, a `[]byte` or an `embed.FS`
+- ✅ gc's evaluation order for loop conditions
+- 📋 Next: a deferred func value whose function does not call recover lets a function it calls recover (docs §3.12); `Type.Method` of the runtime's own interfaces
+
 #### Current gates and next work
 
 - Verified 2026-08-05: `./go_test.sh -run '^$'` passes, while the full

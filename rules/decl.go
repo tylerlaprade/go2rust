@@ -669,6 +669,65 @@ func (e *Emitter) constSpec(s *ast.ValueSpec, d *ast.GenDecl) string {
 	return doc + b.String()
 }
 
+// embeddedValue is the value of a package variable that gc's //go:embed
+// fills in, from the //go2rust:embed directive the translator writes in
+// its place after copying the files into the crate, under embed/: a
+// string or []byte of the file, or an embed.FS of the entries the
+// directive lists, a directory's with a trailing slash and no data
+// (translation_rules.md 3.1). The files are the crate's, include_bytes!.
+func (e *Emitter) embeddedValue(s *ast.ValueSpec, t types.Type) (string, bool) {
+	var names []string
+	found := false
+	if s.Doc != nil {
+		for _, c := range s.Doc.List {
+			if rest, ok := strings.CutPrefix(c.Text, "//go2rust:embed "); ok {
+				names, found = strings.Fields(rest), true
+			}
+		}
+	}
+	if !found || len(names) == 0 {
+		return "", false
+	}
+	file := func(name string) string {
+		return "include_bytes!(" + rustStrLit("embed/"+name) + ")"
+	}
+	switch u := t.Underlying().(type) {
+	case *types.Basic:
+		return "GoString::lit_bytes(" + file(names[0]) + ")", true
+	case *types.Slice:
+		return "Slice::from(" + file(names[0]) + ".to_vec())", true
+	case *types.Struct:
+		// embed.FS{files: &[]file{{name: …, data: …}, …}}.
+		fi := fieldIndex(u, "files")
+		if fi < 0 {
+			break
+		}
+		fileT := u.Field(fi).Type().(*types.Pointer).Elem().(*types.Slice).Elem()
+		fst := fileT.Underlying().(*types.Struct)
+		var elems []string
+		for _, name := range names {
+			data := "GoString::new()"
+			if !strings.HasSuffix(name, "/") {
+				data = "GoString::lit_bytes(" + file(name) + ")"
+			}
+			elems = append(elems, fmt.Sprintf("%s { %s: %s, %s: %s, ..Zero::zero() }",
+				e.rustType(fileT), fieldIdent(fst, fieldIndex(fst, "name")), goStringLit(name), fieldIdent(fst, fieldIndex(fst, "data")), data))
+		}
+		return fmt.Sprintf("%s { %s: Ptr::new(Slice::from(vec![%s])), ..Zero::zero() }", e.rustType(t), fieldIdent(u, fi), strings.Join(elems, ", ")), true
+	}
+	return unsupported("//go:embed into this type", s), true
+}
+
+// fieldIndex is the index of a struct's field of this name, or -1.
+func fieldIndex(st *types.Struct, name string) int {
+	for i := 0; i < st.NumFields(); i++ {
+		if st.Field(i).Name() == name {
+			return i
+		}
+	}
+	return -1
+}
+
 // globalVarSpec declares package variables. Each is shared (1.2): a
 // static Ptr made on first use. Initialization order is the package
 // initializer's job, which assigns them in Go's order.
@@ -681,7 +740,11 @@ func (e *Emitter) globalVarSpec(s *ast.ValueSpec, d *ast.GenDecl) string {
 		}
 		v := e.facts.Types.Defs[n].(*types.Var)
 		t := e.rustType(v.Type())
-		fmt.Fprintf(&b, "pub fn %s() -> Ptr<%s> {\n    static V: std::sync::OnceLock<Ptr<%s>> = std::sync::OnceLock::new();\n    V.get_or_init(|| Ptr::<%s>::new_zero()).clone()\n}\n", ident(n.Name), t, t, t)
+		init := fmt.Sprintf("Ptr::<%s>::new_zero()", t)
+		if value, ok := e.embeddedValue(s, v.Type()); ok {
+			init = "Ptr::new(" + value + ")"
+		}
+		fmt.Fprintf(&b, "pub fn %s() -> Ptr<%s> {\n    static V: std::sync::OnceLock<Ptr<%s>> = std::sync::OnceLock::new();\n    V.get_or_init(|| %s).clone()\n}\n", ident(n.Name), t, t, init)
 	}
 	// The variables' initializer, which the package initializer calls in
 	// Go's order. It is written here, in the file that declares the

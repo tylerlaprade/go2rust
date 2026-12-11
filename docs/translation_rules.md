@@ -124,6 +124,7 @@ A newtype's contents are the projection `.0`; a type parameter's core value, as 
 - `const N = 10` → `const N: i64 = 10;` keeping the name; uses refer to `N`. `go/types` gives each constant's value and type. An untyped constant used as another type is written as a literal of that type.
 - `type T …` → a struct, newtype or trait (1.1), with the type's doc comment.
 - `iota`: the constant's value from `go/types`, keeping the declaration's names.
+- A package variable with `//go:embed patterns` is filled in as gc fills it in. The translator copies the files the patterns name (a directory standing for the files under it but those whose names start with `.` or `_`, unless `all:`) into the crate under `embed/`, and writes in the directive's place `//go2rust:embed` with their names, an `embed.FS`'s entries with each directory too, in the order `embed.FS` keeps them. The variable is then `GoString::lit_bytes(include_bytes!("embed/f"))`, `Slice::from(include_bytes!("embed/f").to_vec())`, or an `embed::FS` of those entries.
 
 ### 3.2 Expression statements, `++`, `--`
 
