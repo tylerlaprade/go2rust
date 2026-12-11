@@ -74,9 +74,18 @@ Its `reflect` is native (`rt/src/native/reflect.rs`): types, fields and
 tags, values and setters, `Call`, `CallSlice` and `MakeFunc` (variadic
 functions too), `Convert`, methods (`Value.Method` and `Type.Method`,
 `MethodByName`), `Seq` and `Seq2`, and channel `Send`, `Recv` and `Close`;
-`Type.Method` of the runtime's own interface types, as `reflect.Type`, is
-not supported yet. `text/template`, `html/template` and `encoding/gob` run
+`Type.Method` of the interfaces `reflect.Type` and `internal/reflectlite`'s
+`Type` is not supported yet (the runtime's `error`, `runtime.Error` and
+`sync.Locker` are). `text/template`, `html/template` and `encoding/gob` run
 on it.
+
+Channels keep their direction: `<-chan T` is `RecvChan<T>` and `chan<- T`
+is `SendChan<T>`, types of their own as in Go, so a translated signature
+reads `fn worker(jobs: RecvChan<Job>, results: SendChan<Result_>)`.
+
+`recover()` stops a panic only in the deferred function's own call, as in
+Go, also when the deferred call is a func value: a helper that a deferred
+literal calls gets nil.
 
 `//go:embed` works for a string, a `[]byte` and an `embed.FS`: the
 translator copies the files into the crate, under `embed/`, and the
