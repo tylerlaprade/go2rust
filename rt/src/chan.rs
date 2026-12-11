@@ -194,16 +194,23 @@ impl<T: Clone + Zero + Send + 'static> Chan<T> {
     /// `v, ok := <-ch`.
     pub fn recv2(&self) -> (T, bool) {
         let mut g = sched::lock();
+        if let Some(r) = self.try_recv(&g) {
+            return r;
+        }
+        // A waiting receiver makes a select's send on the channel ready:
+        // that select must look again. Once, so that two receivers
+        // waiting on different channels do not wake each other forever.
+        if let Some(s) = self.st(&g) {
+            s.recv_waiting += 1;
+            sched::notify();
+        }
         loop {
-            if let Some(r) = self.try_recv(&g) {
-                return r;
-            }
-            if let Some(s) = self.st(&g) {
-                s.recv_waiting += 1;
-            }
             g = sched::wait(g);
-            if let Some(s) = self.st(&g) {
-                s.recv_waiting -= 1;
+            if let Some(r) = self.try_recv(&g) {
+                if let Some(s) = self.st(&g) {
+                    s.recv_waiting -= 1;
+                }
+                return r;
             }
         }
     }
@@ -298,9 +305,15 @@ impl<T: Clone + Zero + Send + 'static> SelectCase for RecvCase<T> {
 /// for a receive whether it received a value.
 pub fn select(cases: &mut [&mut dyn SelectCase], blocking: bool) -> (isize, bool) {
     let mut g = sched::lock();
+    let mut registered = false;
     loop {
         let ready: Vec<usize> = (0..cases.len()).filter(|&i| cases[i].ready(&g)).collect();
         if !ready.is_empty() {
+            if registered {
+                for c in cases.iter() {
+                    c.waiting(&g, -1);
+                }
+            }
             let i = ready[rand_index(ready.len())];
             let (g2, ok) = cases[i].commit(g);
             drop(g2);
@@ -309,13 +322,16 @@ pub fn select(cases: &mut [&mut dyn SelectCase], blocking: bool) -> (isize, bool
         if !blocking {
             return (-1, false);
         }
-        for c in cases.iter() {
-            c.waiting(&g, 1);
+        if !registered {
+            // Its receives, waiting, make selects' sends on those
+            // channels ready: they look again, once per select.
+            for c in cases.iter() {
+                c.waiting(&g, 1);
+            }
+            registered = true;
+            sched::notify();
         }
         g = sched::wait(g);
-        for c in cases.iter() {
-            c.waiting(&g, -1);
-        }
     }
 }
 
