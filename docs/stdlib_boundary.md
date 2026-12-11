@@ -202,6 +202,11 @@ file or a directory is refused (EPERM) and stays in blocking mode; sockets,
 pipes and terminals are watched, so net, os/exec's pipes and deadlines work
 as in Go.
 
+os/signal's hooks (`signal_enable`, `signal_recv`, ..., in
+`rt/src/native/os_signal.rs`) are gc's signal queue: a caught signal's
+handler marks it pending and wakes `signal_recv` through an eventfd, and a
+signal's disposition is set with signal(2).
+
 ## State of enforcement
 
 The classifier and its tests exist. The loader does not consult the boundary

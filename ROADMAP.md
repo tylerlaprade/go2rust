@@ -562,6 +562,7 @@ self-translated translator), and its full fixture run is the gate:
 - ✅ Variadic parameters are `Variadic<T>`: `func(...T)` and `func([]T)` are two types, and reflect calls variadic functions
 - ✅ reflect: method values, `Type.Method`, `Convert`, `Seq`/`Seq2`, channel `Send`/`Recv`/`Close`; `text/template`, `html/template` and `encoding/gob` run
 - ✅ A network poller: `net` servers and clients, deadlines, `os/exec` pipes
+- ✅ `os/signal`: `Notify`, `Ignore`, `Stop`, `NotifyContext`
 - ✅ Unnamed struct and interface types are types of their own, declared once per shape
 - ✅ `//go:embed` of a string, a `[]byte` or an `embed.FS`
 - ✅ gc's evaluation order for loop conditions

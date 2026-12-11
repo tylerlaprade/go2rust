@@ -10060,6 +10060,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/os_setenv_unsetenv_goroutines"
 }
 
+@test "XFAIL: os_signal_notify_ignore_stop" {
+    run_xfail_test "tests/XFAIL/os_signal_notify_ignore_stop"
+}
+
 @test "XFAIL: os_stat_lstat_fileinfo_mode" {
     run_xfail_test "tests/XFAIL/os_stat_lstat_fileinfo_mode"
 }

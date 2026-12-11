@@ -38,6 +38,7 @@ pub mod math;
 pub mod math_rand;
 pub mod math_rand_v2;
 pub mod os;
+pub mod os_signal;
 pub mod reflect;
 pub mod runtime;
 pub mod runtime_debug;

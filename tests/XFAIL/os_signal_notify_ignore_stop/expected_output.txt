@@ -1,0 +1,6 @@
+got user defined signal 1
+got user defined signal 2
+ignored true false
+after ignore nothing
+d got user defined signal 1 c got nothing
+context done: context canceled
