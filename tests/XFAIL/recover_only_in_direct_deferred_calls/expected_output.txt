@@ -1,0 +1,10 @@
+helper saw <nil>, direct saw one
+nested literal saw <nil>
+deferred literal saw two
+method stopped three
+func value saw four
+after: nothing left to recover: <nil>
+outer recovered six
+no panic, recover gives <nil>
+inner deferred saw <nil>
+outer still sees seven

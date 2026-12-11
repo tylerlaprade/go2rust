@@ -533,7 +533,47 @@ func (e *Emitter) deferStmt(s *ast.DeferStmt) string {
 		// deferred calls, which wait in the range's list (rangeFunc).
 		list = rangeDefers
 	}
+	if callee := e.deferredCallee(s.Call.Fun); callee != "" {
+		call = "gort::panic::deferred(" + callee + "); " + call
+	}
 	return "{\n" + strings.Join(pre, "\n") + "\n" + list + ".push(Box::new(move || { " + call + "; }));\n}\n"
+}
+
+// deferredCallee names the function a deferred call calls, as its
+// entry does (frameID), or None when only the call's run time knows it:
+// a func value, or a method of an interface; "" for a builtin, which
+// is no function.
+func (e *Emitter) deferredCallee(fun ast.Expr) string {
+	some := func(f *types.Func) string {
+		return "Some(" + rustStrLit(f.Origin().FullName()) + ")"
+	}
+	switch f := unparen(fun).(type) {
+	case *ast.FuncLit:
+		return "Some(" + rustStrLit(e.frameID(f)) + ")"
+	case *ast.IndexExpr:
+		return e.deferredCallee(f.X)
+	case *ast.IndexListExpr:
+		return e.deferredCallee(f.X)
+	case *ast.Ident:
+		switch obj := e.facts.Types.ObjectOf(f).(type) {
+		case *types.Func:
+			return some(obj)
+		case *types.Builtin:
+			return ""
+		}
+	case *ast.SelectorExpr:
+		if s := e.facts.Types.Selections[f]; s != nil {
+			fn, ok := s.Obj().(*types.Func)
+			if ok && s.Kind() != types.FieldVal && !isInterface(fn.Type().(*types.Signature).Recv().Type()) {
+				return some(fn)
+			}
+			return "None"
+		}
+		if fn, ok := e.facts.Types.ObjectOf(f.Sel).(*types.Func); ok {
+			return some(fn)
+		}
+	}
+	return "None"
 }
 
 func (e *Emitter) goStmt(s *ast.GoStmt) string {
@@ -661,7 +701,10 @@ func (e *Emitter) deferredBuiltin(x *ast.CallExpr, name string, vals []string) s
 		}
 		return fmt.Sprintf("{ copy(&%s, &%s); }", e.under(vals[0], e.typeOf(x.Args[0])), src)
 	case "recover":
-		return "{ recover(); }"
+		if e.fn == nil {
+			return "{ gort::panic::recover(None); }"
+		}
+		return "gort::panic::deferred_recover(recover_frame)"
 	case "print", "println":
 		var ps []string
 		for _, v := range vals {

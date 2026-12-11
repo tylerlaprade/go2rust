@@ -174,6 +174,11 @@ func (e *Emitter) bound(tp *types.TypeParam) string {
 // them inside a defer scope, with its results as variables (3.12).
 func (e *Emitter) funcBody(fn *facts.Func, body *ast.BlockStmt) string {
 	var b strings.Builder
+	if id := e.frameID(fn.Node); id != "" && fn.Names["recover"] {
+		// Whether the panic runner called this function as a deferred
+		// call: only then does its recover() stop the panic (3.12).
+		fmt.Fprintf(&b, "let recover_frame = gort::panic::deferred_frame(%s);\n", rustStrLit(id))
+	}
 	// Named results are variables, zero at the start; so is a result
 	// named _.
 	for _, r := range fn.Results {
@@ -207,6 +212,22 @@ func (e *Emitter) funcBody(fn *facts.Func, body *ast.BlockStmt) string {
 		b.WriteString("(" + strings.Join(loads, ", ") + ")\n")
 	}
 	return b.String()
+}
+
+// frameID names a function for recover (gort::panic::deferred_frame):
+// a declared function or method by its full name, a function literal by
+// its place in the package; "" for the body of a range over a function,
+// which is its function's.
+func (e *Emitter) frameID(n ast.Node) string {
+	switch n := n.(type) {
+	case *ast.FuncDecl:
+		if f, ok := e.facts.Types.Defs[n.Name].(*types.Func); ok {
+			return f.FullName()
+		}
+	case *ast.FuncLit:
+		return fmt.Sprintf("%s.func@%d", e.pkg.Path(), n.Pos())
+	}
+	return ""
 }
 
 // fallOffEnd ends a function that Go lets fall off its end only when it

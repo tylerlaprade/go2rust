@@ -84,7 +84,10 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 	case "panic":
 		return "go_panic(" + e.convert(x.Args[0], types.Universe.Lookup("any").Type()) + ")"
 	case "recover":
-		return "recover()"
+		if e.fn == nil {
+			return "gort::panic::recover(None)"
+		}
+		return "gort::panic::recover(recover_frame)"
 	case "print", "println":
 		var pre, vals []string
 		if len(x.Args) == 1 {

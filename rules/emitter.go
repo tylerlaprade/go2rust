@@ -142,6 +142,8 @@ func isReservedName(s string) bool {
 		// deferred calls, a range over a function's state, a closure's
 		// parameter for the value it reaches into.
 		"defers", "body_defers", "range_defers", "range_exit", "range_result", "_flush", "v_",
+		// What a function that calls recover found on entry.
+		"recover_frame",
 		// A generic struct's marker for unused type parameters.
 		"_types",
 		// The emitter copies values with .clone(): a Go method of that

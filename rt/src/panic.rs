@@ -1,7 +1,7 @@
 //! Panics, runtime errors, defers and recover.
 
 use std::any::Any;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
 use std::sync::Arc;
 
@@ -233,6 +233,50 @@ struct Panicking {
 
 thread_local! {
     static PANICS: RefCell<Vec<Panicking>> = const { RefCell::new(Vec::new()) };
+    /// The panic, by its index in PANICS, whose deferred call the runner
+    /// is making: set for each call run_defers_panicking makes.
+    static PENDING: Cell<Option<usize>> = const { Cell::new(None) };
+    /// That call's callee, once the deferred call names it (deferred):
+    /// None when it is a func value known only now.
+    static ARMED: Cell<Option<(usize, Option<&'static str>)>> = const { Cell::new(None) };
+}
+
+/// The first thing a deferred call does: name the function it calls, so
+/// that only that function's recover() sees the panic (deferred_frame).
+pub fn deferred(callee: Option<&'static str>) {
+    if let Some(pi) = PENDING.with(|p| p.take()) {
+        ARMED.with(|a| a.set(Some((pi, callee))));
+    }
+}
+
+/// What a function that calls recover() does on entry: when the panic
+/// runner called it as a deferred call, the panic it may recover. Go's
+/// recover stops a panic only when the deferred function calls it
+/// directly, not a function that one calls.
+pub fn deferred_frame(id: &'static str) -> Option<usize> {
+    ARMED.with(|a| match a.get() {
+        Some((pi, callee)) if callee.map_or(true, |c| c == id) => {
+            a.set(None);
+            Some(pi)
+        }
+        _ => None,
+    })
+}
+
+/// `defer recover()`: run as the function that deferred it returns
+/// normally, Go's recover is that function's direct call, and stops the
+/// panic whose deferred call the function is (`frame`); run by a panic
+/// unwinding through the function, it stops nothing.
+pub fn deferred_recover(frame: Option<usize>) {
+    if PENDING.with(|p| p.get()).is_none() {
+        recover(frame);
+    }
+}
+
+/// The runner is between deferred calls: none is armed.
+fn disarm() {
+    PENDING.with(|p| p.set(None));
+    ARMED.with(|a| a.set(None));
 }
 
 /// The deferred calls of one function, run last first.
@@ -292,6 +336,8 @@ impl Drop for FlushDefers<'_> {
 /// Runs a function's deferred calls as it returns normally.
 pub fn run_defers(d: &mut Defers) {
     while let Some(f) = d.pop() {
+        // A deferred call on a return recovers nothing.
+        disarm();
         if let Err(p) = catch_unwind(AssertUnwindSafe(f)) {
             // A deferred call panicked as the function returned: the panic
             // unwinds through the rest of its deferred calls, which may
@@ -324,9 +370,16 @@ fn to_go_panic(p: Box<dyn Any + Send>) -> GoPanic {
 /// goes on unwinding to the caller.
 pub fn run_defers_panicking(d: &mut Defers, p: Box<dyn Any + Send>) -> bool {
     let g = to_go_panic(p);
-    PANICS.with(|s| s.borrow_mut().push(Panicking { value: g.value, goexit: g.goexit, recovered: false }));
+    let pi = PANICS.with(|s| {
+        let mut s = s.borrow_mut();
+        s.push(Panicking { value: g.value, goexit: g.goexit, recovered: false });
+        s.len() - 1
+    });
     while let Some(f) = d.pop() {
+        disarm();
+        PENDING.with(|p| p.set(Some(pi)));
         let r = catch_unwind(AssertUnwindSafe(f));
+        disarm();
         if let Err(p2) = r {
             // A deferred call panicked: its panic replaces this one.
             let g2 = to_go_panic(p2);
@@ -351,12 +404,16 @@ pub fn run_defers_panicking(d: &mut Defers, p: Box<dyn Any + Send>) -> bool {
     resume_unwind(Box::new(GoPanic { value: top.value, goexit: top.goexit }))
 }
 
-/// `recover()`.
-pub fn recover() -> Iface {
+/// `recover()` in a function whose entry found `frame` (deferred_frame):
+/// the panic, when that function is the deferred call the panic's runner
+/// is making, and recover has not already stopped it.
+pub fn recover(frame: Option<usize>) -> Iface {
+    let Some(pi) = frame else { return Iface::zero() };
     PANICS.with(|s| {
         let mut s = s.borrow_mut();
+        let top = s.len().checked_sub(1);
         match s.last_mut() {
-            Some(t) if !t.recovered && !t.goexit => {
+            Some(t) if top == Some(pi) && !t.recovered && !t.goexit => {
                 t.recovered = true;
                 t.value.clone()
             }
