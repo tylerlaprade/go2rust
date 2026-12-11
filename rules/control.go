@@ -543,11 +543,11 @@ func (e *Emitter) deferStmt(s *ast.DeferStmt) string {
 	switch callee := e.deferredCallee(s.Call.Fun); {
 	case callee == "None" && fv != "":
 		// A func value names the function its calls reach first.
-		call = "gort::panic::deferred_func(&" + fv + "); " + call
+		call = "gort::panic::deferred_func(&" + fv + ");\n" + call
 	case callee != "":
-		call = "gort::panic::deferred(" + callee + "); " + call
+		call = "gort::panic::deferred(" + callee + ");\n" + call
 	}
-	return "{\n" + strings.Join(pre, "\n") + "\n" + list + ".push(Box::new(move || { " + call + "; }));\n}\n"
+	return "{\n" + strings.Join(pre, "\n") + "\n" + list + ".push(Box::new(move || {\n" + call + "}));\n}\n"
 }
 
 // deferredCallee names the function a deferred call calls, as its
@@ -556,7 +556,7 @@ func (e *Emitter) deferStmt(s *ast.DeferStmt) string {
 // is no function.
 func (e *Emitter) deferredCallee(fun ast.Expr) string {
 	some := func(f *types.Func) string {
-		return "Some(" + rustStrLit(f.Origin().FullName()) + ")"
+		return "Some(" + rustStrLit(frameName(f)) + ")"
 	}
 	switch f := unparen(fun).(type) {
 	case *ast.FuncLit:
@@ -589,13 +589,24 @@ func (e *Emitter) deferredCallee(fun ast.Expr) string {
 
 func (e *Emitter) goStmt(s *ast.GoStmt) string {
 	pre, call, _ := e.deferredCall(s.Call)
-	return "{\n" + strings.Join(pre, "\n") + "\ngo_spawn(move || { " + call + "; });\n}\n"
+	return "{\n" + strings.Join(pre, "\n") + "\ngo_spawn(move || {\n" + call + "});\n}\n"
 }
 
 // deferredCall splits a call into the evaluation of its function and
-// arguments, which happens now, and the call itself, which happens later;
-// with the variable holding the func value it calls, when it calls one.
+// arguments, which happens now, and the call itself, which happens later,
+// as statements; with the variable holding the func value it calls, when
+// it calls one.
 func (e *Emitter) deferredCall(x *ast.CallExpr) ([]string, string, string) {
+	pre, call, fv := e.deferredCallExpr(x)
+	if call == "" || strings.HasSuffix(call, "\n") {
+		return pre, call, fv
+	}
+	return pre, call + ";\n", fv
+}
+
+// deferredCallExpr is deferredCall with the call as an expression, or as
+// statements ending in a newline: a literal's body.
+func (e *Emitter) deferredCallExpr(x *ast.CallExpr) ([]string, string, string) {
 	var pre []string
 	var args []*ast.Ident
 	// Each argument into a temporary now; f(g()) takes each of g's
@@ -624,6 +635,12 @@ func (e *Emitter) deferredCall(x *ast.CallExpr) ([]string, string, string) {
 	if tv := e.facts.Types.Types[fun]; tv.IsType() {
 		return pre, e.expr(x), ""
 	}
+	if lit, ok := fun.(*ast.FuncLit); ok && len(x.Args) == 0 && e.typeOf(lit).(*types.Signature).Results().Len() == 0 {
+		// func() { … }(): the literal's body is the call, with its
+		// captured variables bound now, as the literal would bind them.
+		caps, _, _, body := e.funcLitParts(lit)
+		return append(pre, caps...), body, ""
+	}
 	if lit, ok := fun.(*ast.FuncLit); ok && len(x.Args) == 0 {
 		f := e.fresh("f")
 		pre = append(pre, fmt.Sprintf("let %s = %s;", f, e.funcLit(lit)))
@@ -643,9 +660,8 @@ func (e *Emitter) deferredCall(x *ast.CallExpr) ([]string, string, string) {
 	if sel, ok := fun.(*ast.SelectorExpr); ok {
 		if s := e.facts.Types.Selections[sel]; s != nil && s.Kind() == types.MethodVal {
 			// The receiver is evaluated now, as a method value.
-			f := e.fresh("f")
-			pre = append(pre, fmt.Sprintf("let %s = %s;", f, e.methodValue(sel, s)))
-			return pre, fmt.Sprintf("%s.get()(%s)", f, strings.Join(e.convertedArgs(x, sig, argVals), ", ")), f
+			bind, call := e.boundMethod(sel, s)
+			return append(pre, bind...), call("r", e.convertedArgs(x, sig, argVals)), ""
 		}
 	}
 	if e.isNamedFunc(fun) {

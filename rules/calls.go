@@ -261,8 +261,7 @@ func (e *Emitter) receiver(x ast.Expr, sel *types.Selection) (string, []string) 
 // methodValue is x.M not called: a function that calls M on the receiver
 // as it is now (4.4).
 func (e *Emitter) methodValue(x *ast.SelectorExpr, sel *types.Selection) string {
-	m := sel.Obj().(*types.Func)
-	sig := m.Type().(*types.Signature)
+	sig := sel.Obj().Type().(*types.Signature)
 	var ps, as []string
 	for i := 0; i < sig.Params().Len(); i++ {
 		a := fmt.Sprintf("a%d", i)
@@ -270,9 +269,18 @@ func (e *Emitter) methodValue(x *ast.SelectorExpr, sel *types.Selection) string 
 		as = append(as, a)
 	}
 	res := e.tupleType(sig.Results())
-	if owner := sig.Recv().Type(); isInterface(owner) {
-		// A method value of a nil interface panics where it is made. A
-		// type parameter's value is called through an interface too.
+	pre, call := e.boundMethod(x, sel)
+	// The closure keeps r, and calls through a copy each time.
+	return block(pre, fmt.Sprintf("Func::method(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, call("r.clone()", as)))
+}
+
+// boundMethod evaluates x.M's receiver, as a method value does: the
+// statements that bind it to r, and the call of the method on a receiver
+// with arguments. A method value of a nil interface panics where it is
+// made; a type parameter's value is called through an interface too.
+func (e *Emitter) boundMethod(x *ast.SelectorExpr, sel *types.Selection) ([]string, func(r string, args []string) string) {
+	m := sel.Obj().(*types.Func)
+	if owner := m.Type().(*types.Signature).Recv().Type(); isInterface(owner) {
 		var recv string
 		var pre []string
 		if isTypeParam(e.typeOf(x.X)) {
@@ -282,13 +290,14 @@ func (e *Emitter) methodValue(x *ast.SelectorExpr, sel *types.Selection) string 
 		} else {
 			recv, pre = e.receiver(x.X, sel)
 		}
-		// The closure keeps r, and calls through a copy each time.
-		body := e.ifaceCall(owner, m, "r.clone()", as)
-		return block(append(pre, "let r = "+recv+";", "if r.is_nil() { gort::panic::nil_deref() }"), fmt.Sprintf("Func::method(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, body))
+		return append(pre, "let r = "+recv+";", "if r.is_nil() { gort::panic::nil_deref() }"), func(r string, args []string) string {
+			return e.ifaceCall(owner, m, r, args)
+		}
 	}
 	recv, pre := e.receiver(x.X, sel)
-	call := fmt.Sprintf("%s::%s(%s)", e.methodOwner(m), ident(m.Name()), strings.Join(append([]string{"r.clone()"}, as...), ", "))
-	return block(append(pre, "let r = "+recv+";"), fmt.Sprintf("Func::method(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, call))
+	return append(pre, "let r = "+recv+";"), func(r string, args []string) string {
+		return fmt.Sprintf("%s::%s(%s)", e.methodOwner(m), ident(m.Name()), strings.Join(append([]string{r}, args...), ", "))
+	}
 }
 
 // methodExpr is T.M: a function taking the receiver first.
@@ -477,30 +486,12 @@ func (e *Emitter) unsafeConversion(v string, from, to types.Type) string {
 // ---- Function literals (4.9).
 
 func (e *Emitter) funcLit(x *ast.FuncLit) string {
-	fn := e.facts.Funcs[x]
-	saved := e.fn
-	e.fn = fn
-	defer func() { e.fn = saved }()
-	var ps []string
-	var prologue strings.Builder
-	for i := 0; i < fn.Sig.Params().Len(); i++ {
-		ps = append(ps, e.sigParam(fn.Sig, i, &prologue))
-	}
-	res := e.tupleType(fn.Sig.Results())
-	// Each captured variable is its Ptr, cloned into the closure.
-	var caps []string
-	for _, v := range fn.Captures {
-		if e.isGlobal(v) || e.facts.ShapeOf(v) != facts.Shared {
-			continue
-		}
-		caps = append(caps, fmt.Sprintf("let %s = %s.clone();", e.localName(v), e.localName(v)))
-	}
-	body := prologue.String() + e.funcBody(fn, x.Body)
+	caps, ps, res, body := e.funcLitParts(x)
 	// A literal that says recover checks first thing whether it is the
 	// deferred call (3.12); one that does not is no deferred call's
 	// recoverer, and its func value says so by its own code.
 	ctor := "Func::from"
-	if fn.Names["recover"] {
+	if e.facts.Funcs[x].Names["recover"] {
 		ctor = "Func::recovering"
 	}
 	closure := fmt.Sprintf("%s(move |%s| -> %s {\n%s})", ctor, strings.Join(ps, ", "), res, body)
@@ -508,4 +499,26 @@ func (e *Emitter) funcLit(x *ast.FuncLit) string {
 		return closure
 	}
 	return "{ " + strings.Join(caps, " ") + "\n" + closure + " }"
+}
+
+// funcLitParts are a function literal's pieces: the captured variables
+// cloned for the closure, its parameters, its result type and its body.
+func (e *Emitter) funcLitParts(x *ast.FuncLit) (caps, ps []string, res, body string) {
+	fn := e.facts.Funcs[x]
+	saved := e.fn
+	e.fn = fn
+	defer func() { e.fn = saved }()
+	var prologue strings.Builder
+	for i := 0; i < fn.Sig.Params().Len(); i++ {
+		ps = append(ps, e.sigParam(fn.Sig, i, &prologue))
+	}
+	res = e.tupleType(fn.Sig.Results())
+	// Each captured variable is its Ptr, cloned into the closure.
+	for _, v := range fn.Captures {
+		if e.isGlobal(v) || e.facts.ShapeOf(v) != facts.Shared {
+			continue
+		}
+		caps = append(caps, fmt.Sprintf("let %s = %s.clone();", e.localName(v), e.localName(v)))
+	}
+	return caps, ps, res, prologue.String() + e.funcBody(fn, x.Body)
 }

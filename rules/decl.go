@@ -232,12 +232,12 @@ func (e *Emitter) funcBody(fn *facts.Func, body *ast.BlockStmt) string {
 // frameID names a function for recover (gort::panic::deferred_frame):
 // a declared function or method by its full name, a function literal by
 // its place in the package (pkg.func@file:offset); "" for the body of a
-// range over a function, which is its function's.
+// range over a function, which is its function's. Package main is main.
 func (e *Emitter) frameID(n ast.Node) string {
 	switch n := n.(type) {
 	case *ast.FuncDecl:
 		if f, ok := e.facts.Types.Defs[n.Name].(*types.Func); ok {
-			return f.FullName()
+			return frameName(f)
 		}
 	case *ast.FuncLit:
 		// Its file, by the order of the package's files, and its byte
@@ -245,10 +245,10 @@ func (e *Emitter) frameID(n ast.Node) string {
 		// loaded in, and the output must not.
 		for i := 0; i < e.pkg.Scope().NumChildren(); i++ {
 			if fs := e.pkg.Scope().Child(i); fs.Pos() <= n.Pos() && n.Pos() < fs.End() {
-				return fmt.Sprintf("%s.func@%d:%d", e.pkg.Path(), i, n.Pos()-fs.Pos())
+				return fmt.Sprintf("%s.func@%d:%d", keyPkgPath(e.pkg), i, n.Pos()-fs.Pos())
 			}
 		}
-		return e.pkg.Path() + ".func"
+		return keyPkgPath(e.pkg) + ".func"
 	}
 	return ""
 }
@@ -452,6 +452,16 @@ func turbofish(tps *types.TypeParamList) string {
 		names = append(names, ident(tps.At(i).Obj().Name()))
 	}
 	return "::<" + strings.Join(names, ", ") + ">"
+}
+
+// frameName is a function's or method's full name, as a deferred call
+// names it for recover: (*pkg/path.T).M, with package main as main.
+func frameName(f *types.Func) string {
+	name := f.Origin().FullName()
+	if p := f.Pkg(); p != nil && p.Name() == "main" && p.Path() != "main" {
+		name = strings.ReplaceAll(name, p.Path()+".", "main.")
+	}
+	return name
 }
 
 func typeArgsOf(n *types.Named) string {
