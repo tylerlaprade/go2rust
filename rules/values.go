@@ -65,6 +65,8 @@ func rustStrLit(s string) string {
 // intLit writes an integer constant with its type's suffix.
 func intLit(v constant.Value, b *types.Basic) string {
 	t := basicType(b)
+	// An integer constant may be held as a float (1.0 in int context).
+	v = constant.ToInt(v)
 	if i, ok := constant.Int64Val(v); ok {
 		if i < 0 {
 			if i == math.MinInt64 {

@@ -43,6 +43,15 @@ pub fn KeepAlive(_x: Iface) {}
 /// not run them before the program exits; nothing is collected here.
 pub fn SetFinalizer(_obj: Iface, _finalizer: Iface) {}
 
+/// A breakpoint trap. With no debugger attached, Go's runtime takes the
+/// SIGTRAP as a crash: it prints the signal and the goroutines, and exits
+/// with status 2.
+pub fn Breakpoint() {
+    crate::print::flush_stdout();
+    crate::print::write_fd(2, b"SIGTRAP: trace trap\n\ngoroutine 1 [running]:\nmain.main()\n");
+    std::process::exit(2)
+}
+
 pub fn Gosched() {
     std::thread::yield_now()
 }

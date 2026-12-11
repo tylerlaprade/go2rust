@@ -240,7 +240,15 @@ pub fn to_runes(s: &GoString) -> crate::slice::Slice<i32> {
 
 /// unsafe.String: the `n` bytes at `p`.
 pub fn from_raw(p: *mut u8, n: isize) -> GoString {
+    // runtime.unsafestring's checks: n not negative, and the n bytes
+    // within the address space.
     if n < 0 {
+        crate::panic::runtime_error("unsafe.String: len out of range")
+    }
+    if n as usize > (p as usize).wrapping_neg() {
+        if p.is_null() {
+            crate::panic::runtime_error("unsafe.String: ptr is nil and len is not zero")
+        }
         crate::panic::runtime_error("unsafe.String: len out of range")
     }
     if n == 0 {

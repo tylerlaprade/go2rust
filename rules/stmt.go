@@ -385,18 +385,21 @@ func (e *Emitter) opAssign(s *ast.AssignStmt) string {
 	}[s.Tok]
 	l := s.Lhs[0]
 	lt := e.typeOf(l)
-	rhs := e.expr(s.Rhs[0])
+	rhs, rt := e.expr(s.Rhs[0]), e.typeOf(s.Rhs[0])
+	if op == token.SHL || op == token.SHR {
+		rhs, rt = e.shiftCount(s.Rhs[0])
+	}
 	if m, ok := e.mapIndex(l); ok {
 		moPre, moVal := e.operand(m.X)
 		kPre, kv := e.mapKey(m)
 		mv := e.under(moVal, e.typeOf(m.X))
 		cur := fmt.Sprintf("%s.get(&%s)", mv, kv)
-		nv := e.applyOp(op, cur, rhs, lt, e.typeOf(s.Rhs[0]))
+		nv := e.applyOp(op, cur, rhs, lt, rt)
 		tv := e.tmpName("value")
 		return block(append(moPre, kPre...), fmt.Sprintf("{ let %s = %s; %s.insert(%s, %s) }", tv, nv, mv, kv, tv)) + ";\n"
 	}
 	pPre, pRoot, pPath := e.placeOf(l)
-	nv := e.applyOp(op, e.readPlace(pRoot, pPath, lt), rhs, lt, e.typeOf(s.Rhs[0]))
+	nv := e.applyOp(op, e.readPlace(pRoot, pPath, lt), rhs, lt, rt)
 	tv := e.tmpName("value")
 	return "{ " + strings.Join(pPre, " ") + " let " + tv + " = " + nv + "; " + e.writePlace(pRoot, pPath, tv) + "; }\n"
 }

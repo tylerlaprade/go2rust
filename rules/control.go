@@ -352,6 +352,11 @@ func (e *Emitter) switchStmt(s *ast.SwitchStmt) string {
 		var conds []string
 		for _, x := range cc.List {
 			if s.Tag == nil {
+				if xt := e.typeOf(x); isInterface(xt) {
+					// The tag is true: an interface case compares with it.
+					conds = append(conds, fmt.Sprintf("%s == %s", e.convertValue("true", types.Typ[types.Bool], xt), e.expr(x)))
+					continue
+				}
 				conds = append(conds, e.under(e.expr(x), e.typeOf(x)))
 			} else {
 				if isNilExpr(e, x) {
@@ -723,12 +728,15 @@ func (e *Emitter) selectStmt(s *ast.SelectStmt) string {
 	var cases []string
 	var arms []string
 	hasDefault := false
+	defaultArm := ""
 	idx := 0
 	for _, c := range s.Body.List {
 		cc := c.(*ast.CommClause)
 		if cc.Comm == nil {
+			// The default arm matches what no case does: it goes last,
+			// wherever Go writes it.
 			hasDefault = true
-			arms = append(arms, fmt.Sprintf("_ => {\n%s}\n", e.stmtList(cc.Body)))
+			defaultArm = fmt.Sprintf("_ => {\n%s}\n", e.stmtList(cc.Body))
 			continue
 		}
 		switch comm := cc.Comm.(type) {
@@ -776,8 +784,9 @@ func (e *Emitter) selectStmt(s *ast.SelectStmt) string {
 		idx++
 	}
 	if !hasDefault {
-		arms = append(arms, "_ => unreachable!(),\n")
+		defaultArm = "_ => unreachable!(),\n"
 	}
+	arms = append(arms, defaultArm)
 	fmt.Fprintf(&b, "match select(vec![%s], %v) {\n%s}\n}\n", strings.Join(cases, ", "), hasDefault, strings.Join(arms, ""))
 	return b.String()
 }

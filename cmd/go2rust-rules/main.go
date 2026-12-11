@@ -388,9 +388,16 @@ func (t *translator) cargoToml(p *packages.Package, dir, rootFile string, isMain
 	return b.String()
 }
 
+// crateIdent is a directory's name as a crate's: a Cargo package name
+// cannot start with a digit (Go's test/235.go), so one that does gets a
+// prefix.
 func crateIdent(s string) string {
 	r := strings.NewReplacer("-", "_", ".", "_")
-	return r.Replace(s)
+	s = r.Replace(s)
+	if s != "" && s[0] >= '0' && s[0] <= '9' {
+		s = "go_" + s
+	}
+	return s
 }
 
 func relPath(from, to string) string {

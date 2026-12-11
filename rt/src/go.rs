@@ -774,7 +774,7 @@ impl Iface {
         if self.implements(methods) {
             return self.clone();
         }
-        let missing = self.t.and_then(|t| methods.iter().find(|m| !t.has_method(m)).map(|m| crate::iface::method_name(m)));
+        let missing = self.t.and_then(|t| methods.iter().find(|m| !t.has_method(m)).map(|m| crate::iface::bare_method_name(m)));
         crate::panic::type_assertion(if self.t.is_none() { "interface" } else { "interface {}" }, self.t, to, missing)
     }
 
@@ -1613,12 +1613,25 @@ impl<T: Zero> Slice<T> {
 }
 
 impl<T: 'static> Slice<T> {
-    /// unsafe.Slice(p, n).
+    /// unsafe.Slice(p, n), with runtime.unsafeslice's checks: n not
+    /// negative, and the n elements within the address space.
     pub fn from_raw_ptr(p: Ptr<T>, n: isize) -> Slice<T> {
+        const NIL: &str = "unsafe.Slice: ptr is nil and len is not zero";
+        const LEN: &str = "unsafe.Slice: len out of range";
+        if n < 0 {
+            crate::panic::runtime_error(LEN)
+        }
+        let size = std::mem::size_of::<T>();
+        let addr = p.raw() as usize;
+        if size == 0 && addr == 0 && n > 0 {
+            crate::panic::runtime_error(NIL)
+        }
+        match size.checked_mul(n as usize) {
+            Some(mem) if mem <= addr.wrapping_neg() || mem == 0 => {}
+            _ if addr == 0 => crate::panic::runtime_error(NIL),
+            _ => crate::panic::runtime_error(LEN),
+        }
         if p.is_nil() {
-            if n != 0 {
-                crate::panic::plain_runtime_error("unsafe.Slice: ptr is nil and len is not zero")
-            }
             return Zero::zero();
         }
         Slice::from_raw(p.raw(), n as usize, n as usize, p.keep().clone())

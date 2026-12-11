@@ -1,0 +1,5 @@
+true false
+true true
+true true
+flag case taken
+default for off

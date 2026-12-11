@@ -1,0 +1,4 @@
+interface conversion: int is not main.hidden: missing method secret
+interface conversion: main.T is not main.hidden: missing method secret
+interface conversion: int is not main.Public: missing method Shown
+interface conversion: interface is nil, not main.Public

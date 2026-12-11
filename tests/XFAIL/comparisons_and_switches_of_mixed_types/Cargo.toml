@@ -1,0 +1,11 @@
+[package]
+name = "comparisons_and_switches_of_mixed_types"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "comparisons_and_switches_of_mixed_types"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

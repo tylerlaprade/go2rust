@@ -3,6 +3,7 @@ package rules
 import (
 	"fmt"
 	"go/ast"
+	"go/constant"
 	"go/token"
 	"go/types"
 	"strconv"
@@ -200,11 +201,19 @@ func (e *Emitter) binary(x *ast.BinaryExpr) string {
 	l, r := e.expr(x.X), e.expr(x.Y)
 	switch x.Op {
 	case token.EQL, token.NEQ, token.LSS, token.LEQ, token.GTR, token.GEQ:
+		if !types.Identical(xt, yt) {
+			// Operands of two types, one assignable to the other's
+			// (*int and type T *int): as values of one type.
+			if types.AssignableTo(xt, yt) {
+				l = e.convert(x.X, yt)
+			} else {
+				r = e.convert(x.Y, xt)
+			}
+		}
 		return e.wrap("("+l+" "+x.Op.String()+" "+r+")", t)
-	case token.SHL:
-		return e.wrap(fmt.Sprintf("go_shl(%s, %s)", e.under(l, xt), e.under(r, yt)), t)
-	case token.SHR:
-		return e.wrap(fmt.Sprintf("go_shr(%s, %s)", e.under(l, xt), e.under(r, yt)), t)
+	case token.SHL, token.SHR:
+		r, yt := e.shiftCount(x.Y)
+		return e.wrap(fmt.Sprintf("go_%s(%s, %s)", map[token.Token]string{token.SHL: "shl", token.SHR: "shr"}[x.Op], e.under(l, xt), e.under(r, yt)), t)
 	}
 	l, r = e.under(l, xt), e.under(r, yt)
 	var v string
@@ -249,6 +258,10 @@ func (e *Emitter) unary(x *ast.UnaryExpr) string {
 			return "Ptr::new(" + e.composite(cl, e.typeOf(cl)) + ")"
 		}
 		pPre, pRoot, pPath := e.placeOf(x.X)
+		if _, deref := unparen(x.X).(*ast.StarExpr); deref && pPath == "" {
+			// &*p is p, but evaluating *p panics when p is nil.
+			return block(pPre, fmt.Sprintf("{ let p = %s; if p.is_nil() { gort::panic::nil_deref() } p }", pRoot))
+		}
 		return block(pPre, e.addrPlace(pRoot, pPath))
 	case token.ARROW:
 		return e.under(e.expr(x.X), e.typeOf(x.X)) + ".recv()"
@@ -270,6 +283,17 @@ func (e *Emitter) unary(x *ast.UnaryExpr) string {
 		return e.expr(x.X)
 	}
 	return unsupported("unary operator "+x.Op.String(), x)
+}
+
+// shiftCount is a shift's count and its type: an untyped constant count,
+// which Go lets be written 1.0 or 1+0i, or be beyond an int, is a uint.
+func (e *Emitter) shiftCount(y ast.Expr) (string, types.Type) {
+	tv := e.facts.Types.Types[y]
+	if b, ok := tv.Type.(*types.Basic); ok && tv.Value != nil && (b.Info()&types.IsUntyped != 0 || !isIntegerType(b)) {
+		u := types.Typ[types.Uint]
+		return intLit(constant.ToInt(tv.Value), u), u
+	}
+	return e.expr(y), e.typeOf(y)
 }
 
 func unparen(x ast.Expr) ast.Expr {

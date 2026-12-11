@@ -133,11 +133,11 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 	case "unsafe.Alignof":
 		return fmt.Sprintf("%dusize", types.SizesFor("gc", "amd64").Alignof(e.typeOf(x.Args[0])))
 	case "unsafe.String":
-		return fmt.Sprintf("GoString::from_raw(%s, %s)", arg(0), e.asInt(arg(1), x.Args[1]))
+		return fmt.Sprintf("GoString::from_raw(%s, %s)", e.builtinArg(x, 0), e.asInt(arg(1), x.Args[1]))
 	case "unsafe.StringData":
 		return fmt.Sprintf("%s.data()", arg(0))
 	case "unsafe.Slice":
-		return fmt.Sprintf("Slice::from_raw_ptr(%s, %s)", arg(0), e.asInt(arg(1), x.Args[1]))
+		return fmt.Sprintf("Slice::from_raw_ptr(%s, %s)", e.builtinArg(x, 0), e.asInt(arg(1), x.Args[1]))
 	case "unsafe.SliceData":
 		return fmt.Sprintf("%s.data()", arg(0))
 	case "unsafe.Add":
@@ -342,4 +342,13 @@ func (e *Emitter) sizeOrZero(t types.Type) int64 {
 		return 0
 	}
 	return e.sizeof(t)
+}
+
+// builtinArg is a builtin's argument as its parameter's type, which
+// go/types records for the call: unsafe.String(nil, 0)'s nil is a *byte.
+func (e *Emitter) builtinArg(x *ast.CallExpr, i int) string {
+	if sig, ok := e.typeOf(x.Fun).(*types.Signature); ok && i < sig.Params().Len() {
+		return e.convert(x.Args[i], sig.Params().At(i).Type())
+	}
+	return e.expr(x.Args[i])
 }

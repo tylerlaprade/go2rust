@@ -372,7 +372,7 @@ impl Iface {
         if self.implements(methods) {
             return self.clone();
         }
-        let missing = self.t.and_then(|t| methods.iter().find(|m| !t.has_method(m)).map(|m| method_name(m)));
+        let missing = self.t.and_then(|t| methods.iter().find(|m| !t.has_method(m)).map(|m| bare_method_name(m)));
         crate::panic::type_assertion(if self.t.is_none() { "interface" } else { from }, self.t, to, missing)
     }
 
@@ -424,4 +424,11 @@ pub fn method_name(key: &str) -> &str {
         Some(i) => &key[..i],
         None => key,
     }
+}
+
+/// A method's name as Go's messages print it: without the signature or
+/// the package path an unexported method's key carries.
+pub fn bare_method_name(key: &str) -> &str {
+    let n = method_name(key);
+    n.rsplit('.').next().unwrap_or(n)
 }

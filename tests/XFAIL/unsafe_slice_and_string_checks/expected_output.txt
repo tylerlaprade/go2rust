@@ -1,0 +1,11 @@
+go!? 4 4
+go!
+true true
+nil slice ptr: runtime error: unsafe.Slice: ptr is nil and len is not zero
+negative slice len: runtime error: unsafe.Slice: len out of range
+huge slice len: runtime error: unsafe.Slice: len out of range
+overflowing size: runtime error: unsafe.Slice: len out of range
+nil string ptr: runtime error: unsafe.String: ptr is nil and len is not zero
+negative string len: runtime error: unsafe.String: len out of range
+&*nil: runtime error: invalid memory address or nil pointer dereference
+&*nil int: runtime error: invalid memory address or nil pointer dereference

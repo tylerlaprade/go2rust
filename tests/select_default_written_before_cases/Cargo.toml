@@ -1,0 +1,11 @@
+[package]
+name = "select_default_written_before_cases"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "select_default_written_before_cases"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
