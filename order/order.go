@@ -26,7 +26,6 @@ package order
 import (
 	"fmt"
 	"go/ast"
-	"go/importer"
 	"go/parser"
 	"go/token"
 	"go/types"
@@ -1061,7 +1060,7 @@ func variable(t types.Type) types.TypeAndValue {
 			panic(err)
 		}
 		info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}}
-		if _, err := (&types.Config{Importer: importer.Default()}).Check("v", fset, []*ast.File{f}, info); err != nil {
+		if _, err := (&types.Config{}).Check("v", fset, []*ast.File{f}, info); err != nil {
 			panic(err)
 		}
 		for x, tv := range info.Types {
