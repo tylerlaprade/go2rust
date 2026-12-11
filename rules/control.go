@@ -19,9 +19,10 @@ func (e *Emitter) forStmt(s *ast.ForStmt) string {
 	if s.Init != nil {
 		b.WriteString(e.stmt(s.Init))
 	}
-	cond := "true"
+	// for { … } is Rust's loop; for cond { … } its while.
+	loop := "loop"
 	if s.Cond != nil {
-		cond = e.under(e.expr(s.Cond), e.typeOf(s.Cond))
+		loop = "while " + e.under(e.expr(s.Cond), e.typeOf(s.Cond))
 	}
 	// Each iteration has its own copy of the variables the init
 	// declares (Go 1.22): before the post statement, each shared one is
@@ -49,7 +50,7 @@ func (e *Emitter) forStmt(s *ast.ForStmt) string {
 		// use.
 		body = "{\n" + body + "}\n"
 	}
-	fmt.Fprintf(&b, "%swhile %s {\n%s%s%s}\n}\n", e.label(s), cond, body, renew.String(), post)
+	fmt.Fprintf(&b, "%s%s {\n%s%s%s}\n}\n", e.label(s), loop, body, renew.String(), post)
 	return b.String()
 }
 
@@ -378,10 +379,8 @@ func (e *Emitter) switchStmt(s *ast.SwitchStmt) string {
 		if cc.List == nil {
 			def = cc
 		}
-		if n := len(cc.Body); n > 0 {
-			if br, ok := cc.Body[n-1].(*ast.BranchStmt); ok && br.Tok == token.FALLTHROUGH {
-				falls = true
-			}
+		if fallsThrough(cc.Body) {
+			falls = true
 		}
 	}
 	if !falls {
@@ -406,11 +405,10 @@ func (e *Emitter) switchStmt(s *ast.SwitchStmt) string {
 		return b.String()
 	}
 	// With fallthrough: choose the clause first (the default when no case
-	// matches), then run the bodies in source order from the chosen one,
-	// each running when chosen or fallen into.
+	// matches), then run the bodies in source order, each when it is the
+	// chosen one; a body that ends in fallthrough chooses the next.
 	clause := e.fresh("case")
-	fall := e.fallName()
-	fmt.Fprintf(&b, "let %s = ", clause)
+	fmt.Fprintf(&b, "let mut %s = ", clause)
 	sep := ""
 	for i, c := range s.Body.List {
 		cc := c.(*ast.CaseClause)
@@ -431,10 +429,14 @@ func (e *Emitter) switchStmt(s *ast.SwitchStmt) string {
 	} else {
 		fmt.Fprintf(&b, " else { %d };\n", other)
 	}
-	fmt.Fprintf(&b, "let mut %s = false;\n", fall)
 	for i, c := range s.Body.List {
-		cc := c.(*ast.CaseClause)
-		fmt.Fprintf(&b, "if %s || %s == %d {\n%s = false;\n%s}\n", fall, clause, i+1, fall, e.stmtList(cc.Body))
+		body := c.(*ast.CaseClause).Body
+		next := ""
+		if fallsThrough(body) {
+			body = body[:len(body)-1]
+			next = fmt.Sprintf("%s = %d; // fallthrough\n", clause, i+2)
+		}
+		fmt.Fprintf(&b, "if %s == %d {\n%s%s}\n", clause, i+1, e.stmtList(body), next)
 	}
 	b.WriteString("}\n")
 	return b.String()
@@ -947,12 +949,12 @@ func (e *Emitter) gotoJump(br *facts.Branch) string {
 	return fmt.Sprintf("{ %s = %q; continue %s; }\n", e.gotoState(br.Label), name, br.Label)
 }
 
-// fallName names a switch's fallthrough flag: fall, unless the function
-// uses that name.
-func (e *Emitter) fallName() string {
-	for n := "fall"; ; n += "_" {
-		if e.fn == nil || !e.fn.Names[n] {
-			return n
-		}
+// fallsThrough reports a switch clause whose body ends in fallthrough,
+// which Go allows only as a clause's last statement.
+func fallsThrough(body []ast.Stmt) bool {
+	if n := len(body); n > 0 {
+		br, ok := body[n-1].(*ast.BranchStmt)
+		return ok && br.Tok == token.FALLTHROUGH
 	}
+	return false
 }

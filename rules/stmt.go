@@ -612,7 +612,8 @@ func (e *Emitter) branch(s *ast.BranchStmt) string {
 	}
 	switch s.Tok {
 	case token.FALLTHROUGH:
-		return e.fallName() + " = true;\n"
+		// The switch rule writes it, as the end of its clause.
+		return unsupported("fallthrough not ending a switch clause", s) + ";\n"
 	case token.GOTO:
 		return e.gotoJump(br)
 	}
