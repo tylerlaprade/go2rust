@@ -229,12 +229,28 @@ func (e *Emitter) localName(v *types.Var) string {
 			return name + "_"
 		}
 	}
+	if e.nearLocalType(v) {
+		// A type declared in a function is a Rust item, which a let
+		// cannot shadow anywhere in the item's block.
+		return name + "_"
+	}
 	if e.shadowsResult(v) {
 		// A return in v's scope sets the result v hides, which Rust could
 		// not name if v had its name.
 		return name + "_"
 	}
 	return name
+}
+
+// nearLocalType reports a local variable named like a type declared in a
+// block around it, before or after it.
+func (e *Emitter) nearLocalType(v *types.Var) bool {
+	for s := v.Parent(); s != nil && (e.pkg == nil || s != e.pkg.Scope()) && s != types.Universe; s = s.Parent() {
+		if _, ok := s.Lookup(v.Name()).(*types.TypeName); ok {
+			return true
+		}
+	}
+	return false
 }
 
 // shadowsResult reports a local variable declared in an inner block with

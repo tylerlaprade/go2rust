@@ -31,6 +31,7 @@ pub mod internal_sync;
 pub mod internal_syscall_unix;
 pub mod iter;
 pub mod maps;
+pub mod net_url;
 pub mod math;
 pub mod math_rand;
 pub mod math_rand_v2;
