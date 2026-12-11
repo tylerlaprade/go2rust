@@ -1,0 +1,8 @@
+error interface 1: Error func() string
+fmt.Stringer interface 1: String func() string
+io.ReadWriter interface 2: Read func([]uint8) (int, error) Write func([]uint8) (int, error)
+sync.Locker interface 2: Lock func() Unlock func()
+runtime.Error interface 2: Error func() string RuntimeError func()
+Error true 0
+true
+true

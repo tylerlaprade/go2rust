@@ -10180,6 +10180,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/reflect_method_values_and_iteration"
 }
 
+@test "XFAIL: reflect_methods_of_runtime_interfaces" {
+    run_xfail_test "tests/XFAIL/reflect_methods_of_runtime_interfaces"
+}
+
 @test "XFAIL: reflect_type_methods" {
     run_xfail_test "tests/XFAIL/reflect_type_methods"
 }

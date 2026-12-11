@@ -387,7 +387,9 @@ crate::go_interface!(Error);
 
 impl crate::go::GoType for Error {
     fn go_type() -> &'static crate::iface::Type {
-        crate::go::describe_interface::<Self>("runtime.Error", "runtime", &["Error() string", "RuntimeError()"], Vec::new)
+        crate::go::describe_interface::<Self>("runtime.Error", "runtime", &["Error() string", "RuntimeError()"], || {
+            vec![<crate::func::Func<dyn Fn() -> GoString + Send + Sync> as crate::go::GoType>::go_type, <crate::func::Func<dyn Fn() + Send + Sync> as crate::go::GoType>::go_type]
+        })
     }
 }
 

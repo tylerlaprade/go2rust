@@ -567,7 +567,8 @@ self-translated translator), and its full fixture run is the gate:
 - ✅ `//go:embed` of a string, a `[]byte` or an `embed.FS`
 - ✅ gc's evaluation order for loop conditions
 - ✅ recover through deferred func values - a deferred func value made from a literal or a named function arms its panic for that function's own code, so a helper it calls that says recover gets nil, as in Go; reflect.MakeFunc's function reaches the one it was made from. Go's test/recover.go passes (recover_through_deferred_func_values added, 2026-12-11)
-- 📋 Next: `Type.Method` of the runtime's own interfaces
+- ✅ `Type.Method` of the runtime's own interfaces - `runtime.Error` and `sync.Locker` list their methods' types, as `error` did (reflect_methods_of_runtime_interfaces added, 2026-12-11)
+- 📋 Next: directional channel types - `<-chan T` and `chan<- T` are the same Rust type as `chan T`, so `%T`, reflect and type switches see `chan T`
 
 #### Current gates and next work
 

@@ -94,7 +94,9 @@ crate::go_interface!(Locker);
 
 impl GoType for Locker {
     fn go_type() -> &'static crate::iface::Type {
-        crate::go::describe_interface::<Self>("sync.Locker", "sync", &["Lock()", "Unlock()"], Vec::new)
+        crate::go::describe_interface::<Self>("sync.Locker", "sync", &["Lock()", "Unlock()"], || {
+            vec![<crate::func::Func<dyn Fn() + Send + Sync> as GoType>::go_type, <crate::func::Func<dyn Fn() + Send + Sync> as GoType>::go_type]
+        })
     }
 }
 
