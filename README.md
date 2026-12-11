@@ -42,6 +42,31 @@ behavior suite, but self-hosting is not complete — not every fixture yet
 produces matching output through the generated binary. Run the behavior gate
 above for the current state.
 
+### The rule emitter (`cmd/go2rust-rules`)
+
+The rule emitter is the translator's redesign: one local rule per Go
+construct ([docs/translation_rules.md](docs/translation_rules.md)), the
+whole standard library translated from source above a hand-written runtime
+(`rt/`), and every Go type a Rust type of its own.
+
+```bash
+go build -o go2rust-rules ./cmd/go2rust-rules
+./go2rust-rules -runtime rt -cache /tmp/go2rust-cache ./tests/hello_world /tmp/hello
+(cd /tmp/hello && cargo run)
+
+# Fixtures through the rule emitter
+tools/rules_fixtures.sh [fixture ...]
+
+# Self-hosting: the translator translated by itself must translate its
+# own source to the same Rust as the Go-built translator
+tools/rules_selfhost.sh
+```
+
+It self-hosts: built from its own Rust translation, it writes the same Rust
+for all 135 packages of its source (go/types, go/parser,
+x/tools/go/packages, encoding/json, os/exec and the rest of what they use)
+as the Go-built translator does.
+
 ### External Package Handling
 
 Go2Rust provides four modes for handling external package imports:
