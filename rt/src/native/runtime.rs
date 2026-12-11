@@ -28,8 +28,13 @@ pub fn GOMAXPROCS(n: isize) -> isize {
     prev
 }
 
+/// $GOROOT, or the root of the Go toolchain the program was translated
+/// with, as a Go binary reports the one that built it.
 pub fn GOROOT() -> GoString {
-    GoString::from_vec(std::env::var_os("GOROOT").map(|v| v.into_encoded_bytes()).unwrap_or_default())
+    match std::env::var_os("GOROOT") {
+        Some(v) if !v.is_empty() => GoString::from_vec(v.into_encoded_bytes()),
+        _ => GoString::lit(env!("GO2RUST_GOROOT")),
+    }
 }
 
 pub fn KeepAlive(_x: Iface) {}
@@ -113,8 +118,9 @@ pub const GOARCH: GoString = GoString::lit("amd64");
 pub const GOARCH: GoString = GoString::lit("arm64");
 pub const Compiler: GoString = GoString::lit("gc");
 
+/// The version of the Go toolchain the program was translated with.
 pub fn Version() -> GoString {
-    GoString::lit("go1.24")
+    GoString::lit(env!("GO2RUST_GOVERSION"))
 }
 
 pub fn NumGoroutine() -> isize {
