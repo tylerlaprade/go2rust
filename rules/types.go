@@ -412,6 +412,41 @@ func isNamedNonStruct(t types.Type) bool {
 	return !isStruct && !isIface
 }
 
+// comparableShape reports a type Go can compare once its type
+// parameters are comparable types: == of a generic struct exists for the
+// instances whose type arguments compare.
+func comparableShape(t types.Type) bool {
+	seen := map[types.Type]bool{}
+	var ok func(t types.Type) bool
+	ok = func(t types.Type) bool {
+		t = types.Unalias(t)
+		if seen[t] {
+			return true
+		}
+		seen[t] = true
+		switch u := t.(type) {
+		case *types.TypeParam:
+			return true
+		case *types.Named:
+			if u.TypeArgs().Len() > 0 && !types.Comparable(u) {
+				return ok(u.Underlying())
+			}
+			return types.Comparable(u) || ok(u.Underlying())
+		case *types.Struct:
+			for i := 0; i < u.NumFields(); i++ {
+				if !ok(u.Field(i).Type()) {
+					return false
+				}
+			}
+			return true
+		case *types.Array:
+			return ok(u.Elem())
+		}
+		return types.Comparable(t)
+	}
+	return ok(t)
+}
+
 // isInterface reports a Go interface type. A type parameter is not one:
 // its values are values of its type argument.
 func isInterface(t types.Type) bool {

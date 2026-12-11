@@ -196,16 +196,23 @@ func (e *Emitter) assign(s *ast.AssignStmt) string {
 		return e.opAssign(s)
 	}
 	if len(s.Rhs) == 1 && len(s.Lhs) > 1 {
-		// a, b = f(): the tuple first, then each place in order.
+		// a, b = f(): every place's operands, then the tuple, then each
+		// store, in order (Go's two phases).
 		var b strings.Builder
+		b.WriteString("{\n")
+		stores := e.placeStores(&b, s.Lhs)
 		tmps := make([]string, len(s.Lhs))
 		for i := range s.Lhs {
 			tmps[i] = e.fresh("v")
 		}
 		fmt.Fprintf(&b, "let (%s) = %s;\n", strings.Join(tmps, ", "), e.tupleExpr(s.Rhs[0], len(s.Lhs)))
-		for i, l := range s.Lhs {
-			b.WriteString(e.store(l, e.convertValue(tmps[i], e.tupleElemType(s.Rhs[0], i), e.typeOf(l))))
+		for i, st := range stores {
+			if st[0] == "" {
+				continue
+			}
+			b.WriteString(st[0] + e.convertValue(tmps[i], e.tupleElemType(s.Rhs[0], i), e.typeOf(s.Lhs[i])) + st[1])
 		}
+		b.WriteString("}\n")
 		return b.String()
 	}
 	if len(s.Lhs) == 1 {
@@ -218,8 +225,7 @@ func (e *Emitter) assign(s *ast.AssignStmt) string {
 		if m, ok := e.mapIndex(l); ok {
 			moPre, moVal := e.operand(m.X)
 			mt := core(e.typeOf(m.X)).(*types.Map)
-			kPre, kVal := e.operand(&ast.ParenExpr{X: m.Index})
-			kv := e.convertValue(kVal, e.typeOf(m.Index), mt.Key())
+			kPre, kv := e.mapKey(m)
 			v := e.convert(s.Rhs[0], mt.Elem())
 			return block(append(moPre, kPre...), fmt.Sprintf("%s.insert(%s, %s)", e.under(moVal, e.typeOf(m.X)), kv, v)) + ";\n"
 		}
@@ -235,31 +241,8 @@ func (e *Emitter) assign(s *ast.AssignStmt) string {
 	// every store, in order.
 	var b strings.Builder
 	b.WriteString("{\n")
-	// Each store is the Rust around its value: before and after.
-	var stores [][2]string
+	stores := e.placeStores(&b, s.Lhs)
 	var vals []string
-	for _, l := range s.Lhs {
-		if isBlank(l) {
-			stores = append(stores, [2]string{})
-			continue
-		}
-		if m, ok := e.mapIndex(l); ok {
-			mPre, mVal := e.operand(m.X)
-			kPre, kVal := e.operand(&ast.ParenExpr{X: m.Index})
-			for _, st := range append(mPre, kPre...) {
-				b.WriteString(st + "\n")
-			}
-			mt := core(e.typeOf(m.X)).(*types.Map)
-			stores = append(stores, [2]string{e.under(mVal, e.typeOf(m.X)) + ".insert(" + e.convertValue(kVal, e.typeOf(m.Index), mt.Key()) + ", ", ");\n"})
-			continue
-		}
-		pre, root, path := e.placeOf(l)
-		for _, st := range pre {
-			b.WriteString(st + "\n")
-		}
-		parts := strings.SplitN(e.writePlace(root, path, "\x00"), "\x00", 2)
-		stores = append(stores, [2]string{parts[0], parts[1] + ";\n"})
-	}
 	for i, r := range s.Rhs {
 		t := e.fresh("v")
 		var lt types.Type
@@ -279,6 +262,35 @@ func (e *Emitter) assign(s *ast.AssignStmt) string {
 	return b.String()
 }
 
+// placeStores evaluates the operands of the places an assignment stores
+// to, in order, writing them to b, and returns each store as the Rust
+// before and after its value; blank places get none.
+func (e *Emitter) placeStores(b *strings.Builder, lhs []ast.Expr) [][2]string {
+	var stores [][2]string
+	for _, l := range lhs {
+		if isBlank(l) {
+			stores = append(stores, [2]string{})
+			continue
+		}
+		if m, ok := e.mapIndex(l); ok {
+			mPre, mVal := e.operand(m.X)
+			kPre, kv := e.mapKey(m)
+			for _, st := range append(mPre, kPre...) {
+				b.WriteString(st + "\n")
+			}
+			stores = append(stores, [2]string{e.under(mVal, e.typeOf(m.X)) + ".insert(" + kv + ", ", ");\n"})
+			continue
+		}
+		pre, root, path := e.placeOf(l)
+		for _, st := range pre {
+			b.WriteString(st + "\n")
+		}
+		parts := strings.SplitN(e.writePlace(root, path, "\x00"), "\x00", 2)
+		stores = append(stores, [2]string{parts[0], parts[1] + ";\n"})
+	}
+	return stores
+}
+
 // mapIndex reports m[k] with m a map: an assignment inserts.
 func (e *Emitter) mapIndex(l ast.Expr) (*ast.IndexExpr, bool) {
 	ix, ok := unparen(l).(*ast.IndexExpr)
@@ -295,14 +307,27 @@ func isBlank(x ast.Expr) bool {
 }
 
 // store writes a computed value to a place expression.
+// mapKey is the key of a map element being stored: converted to the
+// map's key type (nil as its zero) and held in a temporary, which a
+// compound assignment reads and then stores with.
+func (e *Emitter) mapKey(m *ast.IndexExpr) ([]string, string) {
+	kt := core(e.typeOf(m.X)).(*types.Map).Key()
+	kv := e.convert(m.Index, kt)
+	if isSimple(kv) {
+		return nil, kv
+	}
+	t := e.fresh("k")
+	return []string{fmt.Sprintf("let %s = %s;", t, kv)}, t
+}
+
 func (e *Emitter) store(l ast.Expr, value string) string {
 	if isBlank(l) {
 		return "let _ = " + value + ";\n"
 	}
 	if m, ok := e.mapIndex(l); ok {
 		moPre, moVal := e.operand(m.X)
-		mt := core(e.typeOf(m.X)).(*types.Map)
-		return block(moPre, fmt.Sprintf("%s.insert(%s, %s)", e.under(moVal, e.typeOf(m.X)), e.convert(m.Index, mt.Key()), value)) + ";\n"
+		kPre, kv := e.mapKey(m)
+		return block(append(moPre, kPre...), fmt.Sprintf("%s.insert(%s, %s)", e.under(moVal, e.typeOf(m.X)), kv, value)) + ";\n"
 	}
 	pPre, pRoot, pPath := e.placeOf(l)
 	return block(pPre, e.writePlace(pRoot, pPath, value)) + ";\n"
@@ -363,9 +388,7 @@ func (e *Emitter) opAssign(s *ast.AssignStmt) string {
 	rhs := e.expr(s.Rhs[0])
 	if m, ok := e.mapIndex(l); ok {
 		moPre, moVal := e.operand(m.X)
-		mt := core(e.typeOf(m.X)).(*types.Map)
-		kPre, kVal := e.operand(&ast.ParenExpr{X: m.Index})
-		kv := e.convertValue(kVal, e.typeOf(m.Index), mt.Key())
+		kPre, kv := e.mapKey(m)
 		mv := e.under(moVal, e.typeOf(m.X))
 		cur := fmt.Sprintf("%s.get(&%s)", mv, kv)
 		nv := e.applyOp(op, cur, rhs, lt, e.typeOf(s.Rhs[0]))
@@ -412,9 +435,7 @@ func (e *Emitter) incDec(s *ast.IncDecStmt) string {
 	}
 	if m, ok := e.mapIndex(s.X); ok {
 		moPre, moVal := e.operand(m.X)
-		mt := core(e.typeOf(m.X)).(*types.Map)
-		kPre, kVal := e.operand(&ast.ParenExpr{X: m.Index})
-		kv := e.convertValue(kVal, e.typeOf(m.Index), mt.Key())
+		kPre, kv := e.mapKey(m)
 		mv := e.under(moVal, e.typeOf(m.X))
 		nv := e.applyOp(op, fmt.Sprintf("%s.get(&%s)", mv, kv), one, t, core(t))
 		tv := e.tmpName("value")

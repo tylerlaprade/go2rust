@@ -35,6 +35,12 @@ func (e *Emitter) goTypeImpls(n *types.Named) string {
 		var entries []string
 		for i := 0; i < ms.Len(); i++ {
 			sel := ms.At(i)
+			if m := sel.Obj(); !m.Exported() && m.Pkg() != nil && NativePackage(m.Pkg().Path()) {
+				// An unexported method of a runtime type (sync.RWMutex's
+				// rUnlockSlow): only the runtime's own interfaces could
+				// call it, and the runtime does not have it.
+				continue
+			}
 			w, sig := e.methodWrapper(sel, rustSelf, ptr, goTypeName, tparams, args)
 			wrappers.WriteString(w)
 			wname := wrapperName(goTypeName, ptr, sel.Obj().Name())
@@ -152,9 +158,14 @@ func (e *Emitter) selectedCall(sel *types.Selection, recv string, args []string)
 		isPtr = isPtr || fieldIsPtr
 	}
 	if owner := sig.Recv().Type(); isInterface(owner) {
-		// Promoted from an embedded interface field.
+		// Promoted from an embedded interface field, or a method of a
+		// type parameter's constraint, called through the value in an
+		// interface, whose descriptor has its methods.
 		if isPtr {
 			recv += ".load()"
+		}
+		if isTypeParam(t) {
+			recv = "Iface::new(" + recv + ")"
 		}
 		return e.ifaceCall(owner, m, recv, args)
 	}

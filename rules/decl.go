@@ -422,8 +422,10 @@ func (e *Emitter) structDecl(name, tparams string, st *types.Struct, named *type
 	b.WriteString("}\n")
 	args := typeArgsOf(named)
 	compare := ""
-	if types.Comparable(named) {
-		// Go's == compares every field but the blank ones.
+	if comparableShape(named) {
+		// Go's == compares every field but the blank ones. A generic
+		// struct compares when its type arguments do: the impl's bounds
+		// are its fields' types.
 		var cmp []string
 		for i := 0; i < st.NumFields(); i++ {
 			if st.Field(i).Name() != "_" {
@@ -550,8 +552,14 @@ func (e *Emitter) globalVarSpec(s *ast.ValueSpec, d *ast.GenDecl) string {
 	// The variables' initializer, which the package initializer calls in
 	// Go's order. It is written here, in the file that declares the
 	// variables, with that file's imports.
+	// var a, b = 1, 2 has an initializer for each variable; var a, b = f()
+	// one for both.
 	for _, in := range e.facts.Types.InitOrder {
-		if len(in.Lhs) > 0 && len(s.Names) > 0 && in.Lhs[0] == e.facts.Types.Defs[s.Names[0]] {
+		declared := false
+		for _, n := range s.Names {
+			declared = declared || (len(in.Lhs) > 0 && in.Lhs[0] == e.facts.Types.Defs[n])
+		}
+		if declared {
 			fmt.Fprintf(&b, "pub(crate) fn %s() {\n%s}\n", e.initializerName(in), e.initializer(in))
 		}
 	}

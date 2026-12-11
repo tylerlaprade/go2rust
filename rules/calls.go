@@ -253,8 +253,12 @@ func (e *Emitter) methodValue(x *ast.SelectorExpr, sel *types.Selection) string 
 	}
 	res := e.tupleType(sig.Results())
 	if owner := sig.Recv().Type(); isInterface(owner) {
-		// A method value of a nil interface panics where it is made.
+		// A method value of a nil interface panics where it is made. A
+		// type parameter's value is called through an interface too.
 		recv, pre := e.receiver(x.X, sel)
+		if isTypeParam(e.typeOf(x.X)) {
+			recv = "Iface::new(" + recv + ")"
+		}
 		body := e.ifaceCall(owner, m, "r", as)
 		return block(append(pre, "let r = "+recv+";", "if r.is_nil() { gort::panic::nil_deref() }"), fmt.Sprintf("Func::from(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, body))
 	}

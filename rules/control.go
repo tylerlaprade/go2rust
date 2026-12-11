@@ -609,6 +609,11 @@ func (e *Emitter) convertedArgs(x *ast.CallExpr, sig *types.Signature, vals []st
 		} else {
 			pt = sig.Params().At(i).Type()
 		}
+		if b, ok := srcs[i].(*types.Basic); ok && b.Kind() == types.UntypedNil {
+			// nil: the parameter type's zero.
+			out[i] = e.zeroValue(pt)
+			continue
+		}
 		out[i] = e.convertValue(v, srcs[i], pt)
 	}
 	return e.packVariadic(sig, out, x)
@@ -680,15 +685,18 @@ func (e *Emitter) selectStmt(s *ast.SelectStmt) string {
 					continue
 				}
 				part := fmt.Sprintf("%s.0.downcast::<%s>()", got, e.rustType(elem))
+				var pt types.Type = elem
 				if i == 1 {
-					part = got + ".1"
+					part, pt = got+".1", types.Typ[types.Bool]
 				}
 				if tok == token.DEFINE {
 					if v, ok := e.facts.Types.Defs[l.(*ast.Ident)].(*types.Var); ok {
 						bind += e.declareVar(v, part)
 					}
 				} else {
-					bind += e.store(l, part)
+					// Into a variable of another type: v of an interface
+					// type, ok of a named bool type.
+					bind += e.store(l, e.convertValue(part, pt, e.typeOf(l)))
 				}
 			}
 			arms = append(arms, fmt.Sprintf("(%d, %s) => {\n%s%s}\n", idx, got, bind, e.stmtList(cc.Body)))
@@ -734,7 +742,14 @@ func (e *Emitter) gotoList(list []ast.Stmt, label string) string {
 		}
 		parts[len(parts)-1] = append(parts[len(parts)-1], s)
 	}
-	// Declarations first; in the parts they become assignments.
+	// Declarations first; in the parts they become assignments, and the
+	// types the list declares are declared here only, where every part,
+	// and the variables above, see them.
+	for _, s := range list {
+		if d := localTypeDecl(s); d != nil {
+			b.WriteString(e.declStmt(d))
+		}
+	}
 	for _, s := range list {
 		for _, v := range e.declaredVars(s) {
 			b.WriteString(e.declareVar(v, e.zeroValue(v.Type())))
@@ -755,6 +770,20 @@ func (e *Emitter) gotoList(list []ast.Stmt, label string) string {
 	}
 	b.WriteString("_ => unreachable!(),\n}\n}\n")
 	return b.String()
+}
+
+// localTypeDecl is a statement of a goto list that declares types, or
+// nil.
+func localTypeDecl(s ast.Stmt) *ast.DeclStmt {
+	if l, ok := s.(*ast.LabeledStmt); ok {
+		s = l.Stmt
+	}
+	if d, ok := s.(*ast.DeclStmt); ok {
+		if g, ok := d.Decl.(*ast.GenDecl); ok && g.Tok == token.TYPE {
+			return d
+		}
+	}
+	return nil
 }
 
 // declaredVars are the variables a statement of a goto list declares.
@@ -789,6 +818,9 @@ func (e *Emitter) declaredVars(s ast.Stmt) []*types.Var {
 // gotoStmt writes one statement of a goto list: a declaration as an
 // assignment to the variable declared first.
 func (e *Emitter) gotoStmt(s ast.Stmt) string {
+	if localTypeDecl(s) != nil {
+		return ""
+	}
 	if l, ok := s.(*ast.LabeledStmt); ok {
 		s = l.Stmt
 	}
