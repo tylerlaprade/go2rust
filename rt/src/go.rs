@@ -264,6 +264,20 @@ impl Method {
         Method { name, f: Box::leak(Box::new(f)), typ: F::func_type, bind: bind_erased::<F>, expr: None }
     }
 
+    /// A method entry whose wrapper has more parameters or results than
+    /// function types go to (MethodFn's twelve): interfaces call it, and
+    /// reflect's method values and expressions of it panic.
+    pub fn opaque<F: Copy + Any + Send + Sync>(name: &'static str, f: F) -> Method {
+        fn no_type() -> &'static Type {
+            crate::panic::go_panic(Iface::new(GoString::from_str("go2rust: reflect of a method with more than twelve parameters or results is not supported")))
+        }
+        fn no_bind(_: &'static (dyn Any + Send + Sync), _: Arc<Val>) -> Arc<Val> {
+            no_type();
+            unreachable!()
+        }
+        Method { name, f: Box::leak(Box::new(f)), typ: no_type, bind: no_bind, expr: None }
+    }
+
     /// A method entry of the receiver type Rv, with its method
     /// expression for reflect's Type.Method.
     pub fn of<Rv: GoType, F: MethodFn>(name: &'static str, f: F) -> Method {
@@ -303,6 +317,12 @@ macro_rules! method_fns {
         method_fns!(@impl [$($p),*] R1, R2, R3, R4; (R1, R2, R3, R4));
         method_fns!(@impl [$($p),*] R1, R2, R3, R4, R5; (R1, R2, R3, R4, R5));
         method_fns!(@impl [$($p),*] R1, R2, R3, R4, R5, R6; (R1, R2, R3, R4, R5, R6));
+        method_fns!(@impl [$($p),*] R1, R2, R3, R4, R5, R6, R7; (R1, R2, R3, R4, R5, R6, R7));
+        method_fns!(@impl [$($p),*] R1, R2, R3, R4, R5, R6, R7, R8; (R1, R2, R3, R4, R5, R6, R7, R8));
+        method_fns!(@impl [$($p),*] R1, R2, R3, R4, R5, R6, R7, R8, R9; (R1, R2, R3, R4, R5, R6, R7, R8, R9));
+        method_fns!(@impl [$($p),*] R1, R2, R3, R4, R5, R6, R7, R8, R9, R10; (R1, R2, R3, R4, R5, R6, R7, R8, R9, R10));
+        method_fns!(@impl [$($p),*] R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11; (R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11));
+        method_fns!(@impl [$($p),*] R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12; (R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12));
     };
     // One result type (`()` for none), or a tuple of several.
     (@impl [$($p:ident),*] $($r:ident),*; $res:ty) => {
@@ -778,6 +798,12 @@ macro_rules! func_go_types {
         func_go_types!(@results [$($p),*] R1 R2 R3 R4);
         func_go_types!(@results [$($p),*] R1 R2 R3 R4 R5);
         func_go_types!(@results [$($p),*] R1 R2 R3 R4 R5 R6);
+        func_go_types!(@results [$($p),*] R1 R2 R3 R4 R5 R6 R7);
+        func_go_types!(@results [$($p),*] R1 R2 R3 R4 R5 R6 R7 R8);
+        func_go_types!(@results [$($p),*] R1 R2 R3 R4 R5 R6 R7 R8 R9);
+        func_go_types!(@results [$($p),*] R1 R2 R3 R4 R5 R6 R7 R8 R9 R10);
+        func_go_types!(@results [$($p),*] R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R11);
+        func_go_types!(@results [$($p),*] R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R11 R12);
     };
     (@results [$($p:ident),*] $($r:ident)*) => {
         #[allow(non_snake_case, unused_mut, unused_variables)]

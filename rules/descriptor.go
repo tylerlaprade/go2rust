@@ -49,7 +49,7 @@ func (e *Emitter) goTypeImpls(n *types.Named) string {
 			if args != "" {
 				wname += "::" + args
 			}
-			entries = append(entries, fmt.Sprintf("gort::Method::of::<%s, _>(%q, %s as %s)", recvSelf[k], descriptorKey(sel.Obj().(*types.Func)), wname, sig))
+			entries = append(entries, methodEntry(sel.Obj().(*types.Func), recvSelf[k], wname, sig))
 		}
 		sort.Strings(entries)
 		tables[k] = strings.Join(entries, ", ")
@@ -365,7 +365,7 @@ func (e *Emitter) anonStructDecl(st *types.Struct) string {
 			if args != "" {
 				wname += "::" + args
 			}
-			entries = append(entries, fmt.Sprintf("gort::Method::of::<%s, _>(%q, %s as %s)", recvSelf[k], descriptorKey(sel.Obj().(*types.Func)), wname, sig))
+			entries = append(entries, methodEntry(sel.Obj().(*types.Func), recvSelf[k], wname, sig))
 		}
 		sort.Strings(entries)
 		tables[k] = strings.Join(entries, ", ")
@@ -374,6 +374,18 @@ func (e *Emitter) anonStructDecl(st *types.Struct) string {
 		tparams, self, fmtLit, strings.Join(nameArgs, ", "), tables[0], strings.Join(fieldDescs, ", "), tables[1])
 	b.WriteString(wrappers.String())
 	return b.String()
+}
+
+// methodEntry is a method's entry in a descriptor's table: its key and
+// wrapper, with the receiver type for reflect's method expressions; past
+// the twelve parameters or results function types go to, an entry
+// reflect cannot make values of.
+func methodEntry(m *types.Func, recv, wrapper, sig string) string {
+	s := m.Type().(*types.Signature)
+	if s.Params().Len() > 12 || s.Results().Len() > 12 {
+		return fmt.Sprintf("gort::Method::opaque(%q, %s as %s)", descriptorKey(m), wrapper, sig)
+	}
+	return fmt.Sprintf("gort::Method::of::<%s, _>(%q, %s as %s)", recv, descriptorKey(m), wrapper, sig)
 }
 
 // descriptorKey is a method's key in its type's descriptor: methodKey,
