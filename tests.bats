@@ -3568,6 +3568,10 @@ run_xfail_test() {
     run_test "tests/generic_any_method_value_copy"
 }
 
+@test "generic_array_type_param_elements" {
+    run_test "tests/generic_array_type_param_elements"
+}
+
 @test "generic_byte_sequence_package" {
     run_test "tests/generic_byte_sequence_package"
 }
@@ -9648,10 +9652,6 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/fmt_scan_defined_type"
 }
 
-@test "XFAIL: generic_array_type_param_elements" {
-    run_xfail_test "tests/XFAIL/generic_array_type_param_elements"
-}
-
 @test "XFAIL: http_client" {
     run_xfail_test "tests/XFAIL/http_client"
 }
@@ -10094,6 +10094,10 @@ run_xfail_test() {
 
 @test "XFAIL: panic_any_dynamic_payload_goroutines" {
     run_xfail_test "tests/XFAIL/panic_any_dynamic_payload_goroutines"
+}
+
+@test "XFAIL: panic_nil_recovers_panic_nil_error" {
+    run_xfail_test "tests/XFAIL/panic_nil_recovers_panic_nil_error"
 }
 
 @test "XFAIL: pointer_nil_keeps_alias" {

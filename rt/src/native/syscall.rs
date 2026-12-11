@@ -39,23 +39,14 @@ pub fn Exit(code: isize) {
     std::process::exit(code as i32)
 }
 
-pub fn runtimeSetenv(k: GoString, v: GoString) {
-    std::env::set_var(std::ffi::OsStr::from_bytes_(k.as_bytes()), std::ffi::OsStr::from_bytes_(v.as_bytes()))
-}
+/// syscall's copy of the environment is the program's; the runtime only
+/// passes changes on to C's environ for cgo, which a program translated
+/// with CGO_ENABLED=0 has not (Go's setenv_c and unsetenv_c do nothing
+/// then). Keys Go accepts and C rejects, "" or "A=B", are no error.
+pub fn runtimeSetenv(_k: GoString, _v: GoString) {}
 
-pub fn runtimeUnsetenv(k: GoString) {
-    std::env::remove_var(std::ffi::OsStr::from_bytes_(k.as_bytes()))
-}
+pub fn runtimeUnsetenv(_k: GoString) {}
 
-trait FromBytes {
-    fn from_bytes_(b: &[u8]) -> &Self;
-}
-impl FromBytes for std::ffi::OsStr {
-    fn from_bytes_(b: &[u8]) -> &Self {
-        use std::os::unix::ffi::OsStrExt;
-        std::ffi::OsStr::from_bytes(b)
-    }
-}
 
 pub fn gettimeofday<T, E>(_tv: crate::mem::Ptr<T>) -> E {
     unsupported("gettimeofday")

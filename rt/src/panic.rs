@@ -17,6 +17,9 @@ pub struct GoPanic {
 
 /// `panic(v)`.
 pub fn go_panic(v: Iface) -> ! {
+    // panic(nil) panics with a *runtime.PanicNilError, as Go's has since
+    // 1.21.
+    let v = if v.is_nil() { Iface::with_type(&PANIC_NIL_ERROR, RtError { msg: GoString::lit_bytes(b"panic called with nil argument") }) } else { v };
     std::panic::panic_any(GoPanic { value: v, goexit: false })
 }
 
@@ -77,6 +80,7 @@ rt_error_type!(ERROR_STRING, "runtime.errorString", rterror_error);
 rt_error_type!(BOUNDS_ERROR, "runtime.boundsError", rterror_error);
 rt_error_type!(PLAIN_ERROR, "runtime.plainError", plain_error);
 rt_error_type!(TYPE_ASSERTION_ERROR, "*runtime.TypeAssertionError", plain_error);
+rt_error_type!(PANIC_NIL_ERROR, "*runtime.PanicNilError", plain_error);
 
 fn raise(t: &'static Type, msg: String) -> ! {
     go_panic(Iface::with_type(t, RtError { msg: GoString::from_str(&msg) }))

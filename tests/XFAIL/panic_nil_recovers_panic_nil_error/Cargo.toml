@@ -1,0 +1,11 @@
+[package]
+name = "panic_nil_recovers_panic_nil_error"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "panic_nil_recovers_panic_nil_error"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
