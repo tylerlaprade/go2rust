@@ -179,15 +179,41 @@ func (e *Emitter) objName(obj types.Object) string {
 	if obj.Pkg() != nil && obj.Pkg() != e.pkg && obj.Parent() == obj.Pkg().Scope() {
 		return e.pkgQualifier(obj.Pkg()) + "::" + ident(obj.Name())
 	}
-	if tn, ok := obj.(*types.TypeName); ok && localHidesPackageName(tn) {
-		// A type declared in a function is a Rust item, which the whole
-		// of its block sees: named as it is, it would hide the
-		// package's variable, function, type or import of that name
-		// there, before its declaration too. (Not name_: a variable
-		// named like the package's type is that.)
-		return ident(obj.Name()) + "_local"
+	if tn, ok := obj.(*types.TypeName); ok {
+		name := ident(obj.Name())
+		if localHidesPackageName(tn) {
+			// A type declared in a function is a Rust item, which the
+			// whole of its block sees: named as it is, it would hide
+			// the package's variable, function, type or import of that
+			// name there, before its declaration too. (Not name_: a
+			// variable named like the package's type is that.)
+			name += "_local"
+		}
+		if n := hiddenLocalTypes(tn); n > 0 {
+			// It hides n types of its name declared in blocks around
+			// it, which the Rust of its block may still name, as the
+			// type of a value made outside it.
+			name += fmt.Sprintf("_%d", n)
+		}
+		return name
 	}
 	return ident(obj.Name())
+}
+
+// hiddenLocalTypes counts the types of a local type's name that blocks
+// around it, in its function, declare.
+func hiddenLocalTypes(tn *types.TypeName) int {
+	p := tn.Pkg()
+	if p == nil || tn.Parent() == nil || tn.Parent() == p.Scope() || tn.Parent() == types.Universe {
+		return 0
+	}
+	n := 0
+	for s := tn.Parent().Parent(); s != nil && s != p.Scope() && s != types.Universe; s = s.Parent() {
+		if _, ok := s.Lookup(tn.Name()).(*types.TypeName); ok {
+			n++
+		}
+	}
+	return n
 }
 
 // localHidesPackageName reports a type declared in a function with the

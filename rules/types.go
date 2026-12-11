@@ -47,7 +47,18 @@ func (e *Emitter) rustType(t types.Type) string {
 			// struct{} carries nothing, as () does.
 			return "()"
 		}
-		return e.anonStructPath(t)
+		// Generic over its fields' types but its fixed fields'
+		// (anonStruct).
+		var args []string
+		for i := 0; i < t.NumFields(); i++ {
+			if !fixedField(t, i) {
+				args = append(args, e.rustType(t.Field(i).Type()))
+			}
+		}
+		if len(args) == 0 {
+			return e.anonStructPath(t)
+		}
+		return e.anonStructPath(t) + "<" + strings.Join(args, ", ") + ">"
 	case *types.Tuple:
 		return e.tupleType(t)
 	}
@@ -127,22 +138,71 @@ func basicType(t *types.Basic) string {
 	return fmt.Sprintf("compile_error!(\"go2rust: no Rust type for %s\")", t)
 }
 
-// anonStruct names an unnamed struct type: the runtime has no anonymous
-// structs, so each distinct one is declared once in the package, named
-// for its fields.
+// anonStruct names an unnamed struct type's Rust struct: the runtime has
+// no anonymous structs, so one is declared for each shape, its fields'
+// names, tags and embedding, generic over the fields' types. So
+// struct{a int} is Struct_a_…<isize>, and struct{a T} in a generic
+// function Struct_a_…<T>, which is struct{a int} when T is int, as Go's
+// types are; and a field may be of a type declared in a function, which
+// only the struct's uses name. A fixed field's type is part of the
+// shape instead: the struct has its methods (fixedField).
 func (e *Emitter) anonStruct(st *types.Struct) string {
 	var b strings.Builder
 	b.WriteString("Struct")
 	for i := 0; i < st.NumFields(); i++ {
 		b.WriteString("_" + st.Field(i).Name())
 	}
-	// Two struct types with the same field names and different field
-	// types get different names; one type spelled through an alias gets
-	// the same one.
+	// Two shapes with the same field names, differing in tags,
+	// embedding or the package of an unexported field, get different
+	// names.
 	h := fnv.New32a()
-	h.Write([]byte(canonical(st)))
+	h.Write([]byte(structShape(st)))
 	fmt.Fprintf(&b, "_%06x", h.Sum32()&0xffffff)
 	return b.String()
+}
+
+// structShape is what identifies an unnamed struct type but its fields'
+// types, fixed fields' types included.
+func structShape(st *types.Struct) string {
+	var fs []string
+	for i := 0; i < st.NumFields(); i++ {
+		f := st.Field(i)
+		pkg := ""
+		if !f.Exported() && f.Pkg() != nil {
+			pkg = f.Pkg().Path()
+		}
+		typ := ""
+		if fixedField(st, i) {
+			typ = types.TypeString(f.Type(), func(p *types.Package) string { return p.Path() })
+		}
+		fs = append(fs, fmt.Sprintf("%s %s %v %q %s", pkg, f.Name(), f.Embedded(), st.Tag(i), typ))
+	}
+	return "struct{" + strings.Join(fs, "; ") + "}"
+}
+
+// fixedField reports whether field i of an unnamed struct has the type
+// it has in every instance of the struct's shape: an embedded field,
+// whose methods the struct has, as a method set cannot be generic, of a
+// type the crate root can name, not one declared in a function or
+// mentioning a type parameter.
+func fixedField(st *types.Struct, i int) bool {
+	f := st.Field(i)
+	if !f.Embedded() {
+		return false
+	}
+	t := types.Unalias(f.Type())
+	if p, ok := t.(*types.Pointer); ok {
+		t = types.Unalias(p.Elem())
+	}
+	n, ok := t.(*types.Named)
+	if !ok {
+		// A predeclared type.
+		return true
+	}
+	if o := n.Obj(); o.Pkg() != nil && o.Parent() != o.Pkg().Scope() {
+		return false
+	}
+	return !hasTypeParam(n)
 }
 
 // anonStructPath names an unnamed struct type where it is used. It is
@@ -189,7 +249,7 @@ func mentions(p *types.Package, st *types.Struct) bool {
 		seen[t] = true
 		switch t := t.(type) {
 		case *types.Struct:
-			if types.Identical(t, st) {
+			if t.NumFields() > 0 && structShape(t) == structShape(st) {
 				return true
 			}
 			for i := 0; i < t.NumFields(); i++ {
@@ -223,6 +283,16 @@ func mentions(p *types.Package, st *types.Struct) bool {
 				if in(t.Method(i).Type()) {
 					return true
 				}
+			}
+			if u, ok := t.Underlying().(*types.Struct); ok {
+				// A named struct type is declared as itself, not as an
+				// unnamed shape; its fields may mention one.
+				for i := 0; i < u.NumFields(); i++ {
+					if in(u.Field(i).Type()) {
+						return true
+					}
+				}
+				return false
 			}
 			return in(t.Underlying())
 		}
@@ -283,86 +353,15 @@ func canonical(t types.Type) string {
 	return types.TypeString(t, func(p *types.Package) string { return p.Path() })
 }
 
-// anonStructs are the unnamed struct types a package's code uses, each
-// declared once in its crate root; but one that mentions a type declared
-// in a function is declared there (localAnonStructs).
+// anonStructs are the unnamed struct shapes a package's code uses, each
+// declared once in its crate root, unless a package below declares it.
 func (e *Emitter) anonStructs() []*types.Struct {
 	var out []*types.Struct
 	for _, st := range e.usedAnonStructs() {
-		// One that a package below declares is that package's.
-		if home := anonStructHome(e.pkg, st, map[*types.Package]bool{}); (home == nil || home == e.pkg) && len(localTypesIn(st)) == 0 {
+		if home := anonStructHome(e.pkg, st, map[*types.Package]bool{}); home == nil || home == e.pkg {
 			out = append(out, st)
 		}
 	}
-	return out
-}
-
-// localAnonStructs are the unnamed struct types that mention tn, a type
-// declared in a function, and no local type declared after it: they are
-// declared after tn, in its block, which sees every local type they
-// mention.
-func (e *Emitter) localAnonStructs(tn *types.TypeName) []*types.Struct {
-	var out []*types.Struct
-	for _, st := range e.usedAnonStructs() {
-		locals := localTypesIn(st)
-		last := (*types.TypeName)(nil)
-		for _, l := range locals {
-			if last == nil || l.Pos() > last.Pos() {
-				last = l
-			}
-		}
-		if last == tn {
-			out = append(out, st)
-		}
-	}
-	return out
-}
-
-// localTypesIn are the types declared in functions that an unnamed struct
-// type's fields mention.
-func localTypesIn(st *types.Struct) []*types.TypeName {
-	var out []*types.TypeName
-	seen := map[types.Type]bool{}
-	var in func(t types.Type)
-	in = func(t types.Type) {
-		t = types.Unalias(t)
-		if seen[t] {
-			return
-		}
-		seen[t] = true
-		switch t := t.(type) {
-		case *types.Named:
-			tn := t.Obj()
-			if tn.Pkg() != nil && tn.Parent() != nil && tn.Parent() != tn.Pkg().Scope() && tn.Parent() != types.Universe {
-				out = append(out, tn)
-			}
-			for i := 0; i < t.TypeArgs().Len(); i++ {
-				in(t.TypeArgs().At(i))
-			}
-		case *types.Struct:
-			for i := 0; i < t.NumFields(); i++ {
-				in(t.Field(i).Type())
-			}
-		case *types.Pointer:
-			in(t.Elem())
-		case *types.Slice:
-			in(t.Elem())
-		case *types.Array:
-			in(t.Elem())
-		case *types.Chan:
-			in(t.Elem())
-		case *types.Map:
-			in(t.Key())
-			in(t.Elem())
-		case *types.Signature:
-			for _, tup := range []*types.Tuple{t.Params(), t.Results()} {
-				for i := 0; i < tup.Len(); i++ {
-					in(tup.At(i).Type())
-				}
-			}
-		}
-	}
-	in(st)
 	return out
 }
 

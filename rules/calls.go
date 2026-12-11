@@ -207,12 +207,21 @@ func (e *Emitter) receiver(x ast.Expr, sel *types.Selection) (string, []string) 
 		pre, v := e.operand(x)
 		t := xt
 		for _, i := range path {
+			if pt, ok := core(t).(*types.Pointer); ok {
+				// An embedded pointer on the way: what it points to.
+				v, t = v+".load()", pt.Elem()
+			}
 			st := core(t).(*types.Struct)
 			v = v + "." + fieldIdent(st, i)
 			t = st.Field(i).Type()
 		}
 		if len(path) > 0 {
 			v += ".clone()"
+		}
+		if _, ok := core(t).(*types.Pointer); ok && !ptrRecv {
+			// A value method promoted through an embedded pointer: the
+			// value it points to, which panics when it is nil.
+			v += ".load()"
 		}
 		return v, pre
 	}

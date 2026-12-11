@@ -342,6 +342,79 @@ pub fn describe_comparable<T: GoType + Zero + PartialEq + GoHash>(name: &str, pk
     cache(id, build::<T>(name.to_string(), pkg_path, kind, size, methods(), parts, Some(eq_erased::<T>), Some(hash_erased::<T>), ptr_of::<T>()))
 }
 
+/// The descriptor of an unnamed struct type, which is generic over its
+/// fields' types: its name, as %T prints it, and Go's size come from the
+/// instance's fields, and == and hashing go field by field (blank ones
+/// left out), when every field's type has them. `methods` are those
+/// promoted from its embedded fields.
+pub fn describe_struct<T: GoType + Zero>(name: &str, methods: fn() -> Vec<Method>, fields: fn() -> Vec<Field>) -> &'static Type {
+    let id = TypeId::of::<T>();
+    if let Some(t) = cached(id) {
+        return t;
+    }
+    let fs = fields();
+    let comparable = fs.iter().all(|f| (f.typ)().eq.is_some());
+    let (eq, hash): (Option<fn(&Val, &Val) -> bool>, Option<fn(&Val) -> u64>) = if comparable { (Some(eq_fields::<T>), Some(hash_fields::<T>)) } else { (None, None) };
+    let size = go_struct_size(&fs);
+    cache(id, build::<T>(name.to_string(), "", Kind::Struct, size, methods(), Parts::Struct(fields), eq, hash, ptr_of::<T>()))
+}
+
+/// Go's alignment of a type.
+pub(crate) fn go_align(t: &'static Type) -> usize {
+    match t.kind {
+        Kind::Bool | Kind::Int8 | Kind::Uint8 => 1,
+        Kind::Int16 | Kind::Uint16 => 2,
+        Kind::Int32 | Kind::Uint32 | Kind::Float32 | Kind::Complex64 => 4,
+        Kind::Array => go_align((t.elem.expect("array descriptor without element"))()),
+        Kind::Struct => t.fields.iter().map(|f| go_align((f.typ)())).max().unwrap_or(1),
+        _ => 8,
+    }
+}
+
+/// Go's size of a struct of these fields: each at its alignment, a last
+/// field of size 0 padded to 1 in a struct that is not empty, the whole
+/// rounded up to the largest alignment.
+fn go_struct_size(fs: &[Field]) -> usize {
+    let (mut off, mut align, mut last) = (0usize, 1usize, 0usize);
+    for f in fs {
+        let ft = (f.typ)();
+        let a = go_align(ft);
+        align = align.max(a);
+        off = (off + a - 1) / a * a;
+        last = ft.size;
+        off += ft.size;
+    }
+    if off > 0 && last == 0 {
+        off += 1;
+    }
+    (off + align - 1) / align * align
+}
+
+/// == of two values of an unnamed struct type, field by field.
+fn eq_fields<T: GoType>(a: &Val, b: &Val) -> bool {
+    let (Some(x), Some(y)) = (a.downcast_ref::<T>(), b.downcast_ref::<T>()) else { return false };
+    let (px, py) = (x as *const T as *const u8, y as *const T as *const u8);
+    T::go_type().fields.iter().filter(|f| f.name != "_").all(|f| {
+        let ft = (f.typ)();
+        let (fx, fy) = unsafe { ((ft.boxv)(px.add(f.offset)), (ft.boxv)(py.add(f.offset))) };
+        (ft.eq.expect("a field of a comparable struct"))(&*fx, &*fy)
+    })
+}
+
+/// The hash of a value of an unnamed struct type, from its fields'.
+fn hash_fields<T: GoType>(a: &Val) -> u64 {
+    use std::hash::Hasher;
+    let Some(x) = a.downcast_ref::<T>() else { return 0 };
+    let px = x as *const T as *const u8;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    for f in T::go_type().fields.iter().filter(|f| f.name != "_") {
+        let ft = (f.typ)();
+        let fx = unsafe { (ft.boxv)(px.add(f.offset)) };
+        h.write_u64((ft.hash.expect("a field of a hashable struct"))(&*fx));
+    }
+    h.finish()
+}
+
 /// The descriptor of a named interface type: Go compares and hashes its
 /// values by their dynamic values. `imethods` are the interface's method
 /// keys, sorted.

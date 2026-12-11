@@ -312,7 +312,8 @@ func (e *Emitter) structLit(x *ast.CompositeLit, t types.Type, st *types.Struct)
 		return "()"
 	}
 	if i := strings.Index(name, "<"); i >= 0 {
-		name = name[:i]
+		// The type arguments, which fields left zero do not give.
+		name = name[:i] + "::" + name[i:]
 	}
 	if len(fields) < st.NumFields() {
 		// The fields the literal leaves out are zero.

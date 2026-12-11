@@ -269,30 +269,106 @@ func (e *Emitter) typeParts(t types.Type) string {
 	return "gort::Parts::None"
 }
 
-// anonStructDecl declares an unnamed struct type: its fields, zero value,
-// equality and descriptor.
+// anonStructDecl declares an unnamed struct shape: a struct generic over
+// its fields' types but its fixed fields', T0, T1, …, with its zero
+// value, equality where the types compare, and descriptor, whose name
+// and layout the runtime makes from the type arguments'
+// (describe_struct); and the methods promoted from its fixed fields,
+// for interfaces, as a named type's (goTypeImpls).
 func (e *Emitter) anonStructDecl(st *types.Struct) string {
 	var b strings.Builder
 	name := e.anonStruct(st)
-	fmt.Fprintf(&b, "#[derive(Clone)]\n#[repr(C)]\npub struct %s {\n", name)
-	var fields, cmp []string
+	var tps, bounds, fields, ftypes, cmp, fieldDescs, nameArgs []string
+	// %T's name, struct { a int; b string }, with each field's type
+	// filled in when the instance is described: braces doubled for
+	// format!, but in the {} for each type.
+	brace := strings.NewReplacer("{", "{{", "}", "}}")
+	var nameFmt strings.Builder
+	nameFmt.WriteString("struct {{ ")
 	for i := 0; i < st.NumFields(); i++ {
-		f := fieldIdent(st, i)
-		fields = append(fields, f)
-		if st.Field(i).Name() != "_" {
-			cmp = append(cmp, f+": "+e.rustType(st.Field(i).Type()))
+		f := st.Field(i)
+		ft := e.rustType(f.Type())
+		if !fixedField(st, i) {
+			ft = fmt.Sprintf("T%d", i)
+			tps = append(tps, ft)
+			bounds = append(bounds, ft+": GoValue")
 		}
-		fmt.Fprintf(&b, "    pub %s: %s,\n", f, e.rustType(st.Field(i).Type()))
+		ftypes = append(ftypes, ft)
+		fi := fieldIdent(st, i)
+		fields = append(fields, fi)
+		if f.Name() != "_" {
+			cmp = append(cmp, fi+": "+ft)
+		}
+		fieldDescs = append(fieldDescs, fmt.Sprintf("gort::Field::new::<%s>(%q, std::mem::offset_of!(Self, %s), %v, %v, %q)", ft, f.Name(), fi, f.Exported(), f.Embedded(), st.Tag(i)))
+		if i > 0 {
+			nameFmt.WriteString("; ")
+		}
+		if !f.Embedded() {
+			nameFmt.WriteString(brace.Replace(f.Name()) + " ")
+		}
+		nameFmt.WriteString("{}")
+		if tag := st.Tag(i); tag != "" {
+			nameFmt.WriteString(" " + brace.Replace(strconv.Quote(tag)))
+		}
+		nameArgs = append(nameArgs, fmt.Sprintf("<%s as GoType>::go_type().name", ft))
+	}
+	nameFmt.WriteString(" }}")
+	fmtLit := rustStrLit(nameFmt.String())
+	params, tparams, args := "", "", ""
+	if len(tps) > 0 {
+		params = "<" + strings.Join(tps, ", ") + ">"
+		tparams = "<" + strings.Join(bounds, ", ") + ">"
+		args = params
+	}
+	self := name + params
+	fmt.Fprintf(&b, "#[derive(Clone)]\n#[repr(C)]\npub struct %s {\n", self)
+	for i := range fields {
+		fmt.Fprintf(&b, "    pub %s: %s,\n", fields[i], ftypes[i])
 	}
 	b.WriteString("}\n")
-	compare, describeFn := "", "gort::describe"
-	if types.Comparable(st) {
-		compare = " compare { " + strings.Join(cmp, ", ") + " }"
-		describeFn = "gort::describe_comparable"
+	// A fixed field of a type Go cannot compare makes every instance
+	// incomparable; any other field's type decides for each instance.
+	compare := " compare { " + strings.Join(cmp, ", ") + " }"
+	for i := 0; i < st.NumFields(); i++ {
+		if fixedField(st, i) && !types.Comparable(st.Field(i).Type()) {
+			compare = ""
+		}
 	}
-	fmt.Fprintf(&b, "go_struct!(%s { %s }%s);\n", name, strings.Join(fields, ", "), compare)
-	fmt.Fprintf(&b, "impl GoType for %s {\n    fn go_type() -> &'static gort::Type {\n        %s::<Self>(%q, \"\", gort::Kind::Struct, %d, || vec![], %s)\n    }\n}\n",
-		name, describeFn, e.reflectName(st), e.sizeOrZero(st), e.typeParts(st))
+	fmt.Fprintf(&b, "go_struct!(%s { %s }%s);\n", self, strings.Join(fields, ", "), compare)
+	var tables [2]string
+	var wrappers strings.Builder
+	for k, ptr := range []string{"", "*"} {
+		var t types.Type = st
+		rustSelf := self
+		if ptr == "*" {
+			t = types.NewPointer(st)
+			rustSelf = "Ptr<" + self + ">"
+		}
+		ms := types.NewMethodSet(t)
+		var entries []string
+		for i := 0; i < ms.Len(); i++ {
+			sel := ms.At(i)
+			if m := sel.Obj(); !m.Exported() && m.Pkg() != nil && NativePackage(m.Pkg().Path()) {
+				// As in goTypeImpls.
+				continue
+			}
+			if !fixedField(st, sel.Index()[0]) {
+				return unsupported("a method promoted through an embedded type declared in a function or generic", st)
+			}
+			w, sig := e.methodWrapper(sel, rustSelf, ptr, name, tparams, args)
+			wrappers.WriteString(w)
+			wname := wrapperName(name, ptr, sel.Obj().Name())
+			if args != "" {
+				wname += "::" + args
+			}
+			entries = append(entries, fmt.Sprintf("gort::Method::new(%q, %s as %s)", descriptorKey(sel.Obj().(*types.Func)), wname, sig))
+		}
+		sort.Strings(entries)
+		tables[k] = strings.Join(entries, ", ")
+	}
+	fmt.Fprintf(&b, "impl%s GoType for %s {\n    fn go_type() -> &'static gort::Type {\n        gort::describe_struct::<Self>(&format!(%s, %s), || vec![%s], || vec![%s])\n    }\n    fn ptr_methods() -> Vec<gort::Method> {\n        vec![%s]\n    }\n}\n",
+		tparams, self, fmtLit, strings.Join(nameArgs, ", "), tables[0], strings.Join(fieldDescs, ", "), tables[1])
+	b.WriteString(wrappers.String())
 	return b.String()
 }
 
