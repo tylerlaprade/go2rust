@@ -5,13 +5,16 @@ import (
 	"go/ast"
 	"go/types"
 	"strings"
+
+	"go2rust/facts"
 )
 
 // A place (translation_rules.md 2) is an assignable, addressable
 // location, written as three parts: the statements that evaluate the
 // operands its path needs (indexes, pointers met on the way) in Go's
 // order; a root pointer; and a path of field and array projections from
-// the root, "" for the root itself.
+// the root, "" for the root itself. A plain variable (1.2) has no root:
+// its path starts with its name.
 
 // placeOf resolves a place expression.
 func (e *Emitter) placeOf(x ast.Expr) (pre []string, root, path string) {
@@ -23,7 +26,8 @@ func (e *Emitter) placeOf(x ast.Expr) (pre []string, root, path string) {
 		if !ok {
 			return nil, unsupported("place", x), ""
 		}
-		return nil, e.varRootPtr(v), ""
+		root, path := e.varRoot(v)
+		return nil, root, path
 	case *ast.StarExpr:
 		// The pointer, out of a named pointer type or a type parameter
 		// whose core type is a pointer.
@@ -33,7 +37,8 @@ func (e *Emitter) placeOf(x ast.Expr) (pre []string, root, path string) {
 		sel := e.facts.Types.Selections[x]
 		if sel == nil {
 			if v, ok := e.facts.Types.ObjectOf(x.Sel).(*types.Var); ok {
-				return nil, e.varRootPtr(v), ""
+				root, path := e.varRoot(v)
+				return nil, root, path
 			}
 			return nil, unsupported("place selector", x), ""
 		}
@@ -47,12 +52,16 @@ func (e *Emitter) placeOf(x ast.Expr) (pre []string, root, path string) {
 	return nil, unsupported("place", x), ""
 }
 
-// varRootPtr is a variable's Ptr, as the root of a place.
-func (e *Emitter) varRootPtr(v *types.Var) string {
+// varRoot is a variable as the root of a place: its Ptr, or for a plain
+// variable no root and its name as the path.
+func (e *Emitter) varRoot(v *types.Var) (root, path string) {
 	if e.isGlobal(v) {
-		return e.varName(v) + "()"
+		return e.varName(v) + "()", ""
 	}
-	return e.varName(v)
+	if e.facts.ShapeOf(v) != facts.Shared {
+		return "", e.varName(v)
+	}
+	return e.varName(v), ""
 }
 
 // fieldPlace follows a field selection's path of (embedded) fields from
@@ -106,9 +115,11 @@ func (e *Emitter) indexPlace(x *ast.IndexExpr) (pre []string, root, path string)
 		pre = append(pre, fmt.Sprintf("let %s = %s;", i, e.asInt(iv, x.Index)))
 		return pre, e.under(root, bt), fmt.Sprintf("%s[go_index(%s, %d)]", e.underPath("", u.Elem()), i, arr.Len())
 	case *types.Slice:
+		// The slice and the index now, the element (and its bounds
+		// check) when the place is read or written.
 		var s string
-		pre, s = e.operand(x.X)
-		ipre, iv := e.operand(x.Index)
+		pre, s = e.heldOperand(x.X)
+		ipre, iv := e.heldOperand(x.Index)
 		pre = append(pre, ipre...)
 		return pre, fmt.Sprintf("%s.elem_ptr(%s)", e.under(s, bt), e.asInt(iv, x.Index)), ""
 	}
@@ -147,6 +158,9 @@ func (e *Emitter) readPlace(root, path string, t types.Type) string {
 	if isCopy(t) {
 		clone = ""
 	}
+	if root == "" {
+		return path + clone
+	}
 	with := "with"
 	if strings.Contains(path, underInPlace) {
 		with = "with_mut"
@@ -159,6 +173,9 @@ func (e *Emitter) writePlace(root, path, value string) string {
 	if path == "" {
 		return root + ".store(" + value + ")"
 	}
+	if root == "" {
+		return path + " = " + value
+	}
 	if !isSimple(value) {
 		// The value is computed before the store, outside it.
 		t := e.tmpName("value")
@@ -167,10 +184,14 @@ func (e *Emitter) writePlace(root, path, value string) string {
 	return fmt.Sprintf("%s.with_mut(|v_| v_%s = %s)", root, path, value)
 }
 
-// addrPlace is a pointer to a place.
+// addrPlace is a pointer to a place. A plain variable's address is
+// never taken: taking it makes the variable shared.
 func (e *Emitter) addrPlace(root, path string) string {
 	if path == "" {
 		return root + ".clone()"
+	}
+	if root == "" {
+		return unsupported("the address of a plain variable", path)
 	}
 	return fmt.Sprintf("%s.project(|v_| &mut v_%s)", root, path)
 }
@@ -194,6 +215,20 @@ func (e *Emitter) operand(x ast.Expr) (pre []string, value string) {
 	}
 	t := e.fresh("t")
 	return []string{fmt.Sprintf("let %s = %s;", t, v)}, t
+}
+
+// heldOperand is an operand read now: as operand, and a plain variable
+// read into a temporary too, since the statement may assign it before
+// the operand is used (a, s[a] = 1, 2 indexes with a's old value).
+func (e *Emitter) heldOperand(x ast.Expr) (pre []string, value string) {
+	pre, v := e.operand(x)
+	if id, ok := unparen(x).(*ast.Ident); ok && len(pre) == 0 {
+		if _, isVar := e.facts.Types.ObjectOf(id).(*types.Var); isVar {
+			t := e.fresh("t")
+			return []string{fmt.Sprintf("let %s = %s;", t, v)}, t
+		}
+	}
+	return pre, v
 }
 
 // isSimple reports Rust that is a name or literal, which evaluates to

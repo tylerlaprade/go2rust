@@ -264,7 +264,9 @@ func (e *Emitter) assign(s *ast.AssignStmt) string {
 
 // placeStores evaluates the operands of the places an assignment stores
 // to, in order, writing them to b, and returns each store as the Rust
-// before and after its value; blank places get none.
+// before and after its value; blank places get none. A map key is read
+// now, into a variable unless it is one already: a variable the
+// assignment stores to first would otherwise be read with its new value.
 func (e *Emitter) placeStores(b *strings.Builder, lhs []ast.Expr) [][2]string {
 	var stores [][2]string
 	for _, l := range lhs {
@@ -275,6 +277,11 @@ func (e *Emitter) placeStores(b *strings.Builder, lhs []ast.Expr) [][2]string {
 		if m, ok := e.mapIndex(l); ok {
 			mPre, mVal := e.operand(m.X)
 			kPre, kv := e.mapKey(m)
+			if isSimple(kv) {
+				k := e.fresh("k")
+				kPre = append(kPre, fmt.Sprintf("let %s = %s;", k, kv))
+				kv = k
+			}
 			for _, st := range append(mPre, kPre...) {
 				b.WriteString(st + "\n")
 			}
@@ -569,9 +576,10 @@ func (e *Emitter) resultValues(s *ast.ReturnStmt, results *types.Tuple, vars []s
 }
 
 // storeResult assigns result i of a function with a defer: its named
-// result variable, or the variable that stands for an unnamed result.
+// result variable (one named _ too), or the variable that stands for an
+// unnamed result.
 func (e *Emitter) storeResult(i int, name, value string) string {
-	if i < len(e.fn.Results) && e.fn.Results[i].Name() != "_" {
+	if i < len(e.fn.Results) {
 		return e.writeVar(e.fn.Results[i], value) + ";\n"
 	}
 	return name + ".store(" + value + ");\n"

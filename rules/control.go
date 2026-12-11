@@ -174,6 +174,13 @@ func (e *Emitter) rangeFunc(s *ast.RangeStmt, x string, sig *types.Signature) st
 	// The body is a function of its own (facts.Funcs), which captures
 	// the variables it uses as a closure does.
 	fn := e.facts.Funcs[s]
+	// The captured variables, bound where the loop is.
+	var captures []string
+	for _, v := range fn.Captures {
+		if c := e.captured(v); c != "" {
+			captures = append(captures, c)
+		}
+	}
 	e.fn = fn
 	body := e.stmtList(s.Body.List)
 	caps := []string{fmt.Sprintf("let %s = %s.clone();", rangeExit, rangeExit)}
@@ -183,12 +190,7 @@ func (e *Emitter) rangeFunc(s *ast.RangeStmt, x string, sig *types.Signature) st
 	if fn.HasDefer {
 		caps = append(caps, fmt.Sprintf("let %s = body_defers.clone();", rangeDefers))
 	}
-	for _, v := range fn.Captures {
-		if e.isGlobal(v) || e.facts.ShapeOf(v) != facts.Shared {
-			continue
-		}
-		caps = append(caps, fmt.Sprintf("let %s = %s.clone();", e.localName(v), e.localName(v)))
-	}
+	caps = append(caps, captures...)
 	yield := core(sig.Params().At(0).Type()).(*types.Signature)
 	var ps []string
 	var binds string

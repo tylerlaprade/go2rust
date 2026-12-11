@@ -33,7 +33,7 @@ func New(f *facts.Facts, pkg *types.Package) *Emitter {
 func (e *Emitter) File(f *ast.File) string {
 	var b strings.Builder
 	b.WriteString("// Translated from Go by go2rust.\n")
-	b.WriteString("#![allow(non_snake_case, non_camel_case_types, non_upper_case_globals, unused_mut, unused_variables, unused_parens, unreachable_code, dead_code, unused_imports, clippy::all)]\n\n")
+	b.WriteString("#![allow(non_snake_case, non_camel_case_types, non_upper_case_globals, unused_mut, unused_variables, unused_parens, unreachable_code, arithmetic_overflow, unconditional_panic, dead_code, unused_imports, clippy::all)]\n\n")
 	b.WriteString("use gort::prelude::*;\n")
 	b.WriteString("use super::*;\n")
 	for _, imp := range f.Imports {

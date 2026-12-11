@@ -511,6 +511,12 @@ func (e *Emitter) funcLit(x *ast.FuncLit) string {
 // cloned for the closure, its parameters, its result type and its body.
 func (e *Emitter) funcLitParts(x *ast.FuncLit) (caps, ps []string, res, body string) {
 	fn := e.facts.Funcs[x]
+	// Bound where the literal is, in the function around it.
+	for _, v := range fn.Captures {
+		if c := e.captured(v); c != "" {
+			caps = append(caps, c)
+		}
+	}
 	saved := e.fn
 	e.fn = fn
 	defer func() { e.fn = saved }()
@@ -519,12 +525,19 @@ func (e *Emitter) funcLitParts(x *ast.FuncLit) (caps, ps []string, res, body str
 		ps = append(ps, e.sigParam(fn.Sig, i, &prologue))
 	}
 	res = e.tupleType(fn.Sig.Results())
-	// Each captured variable is its Ptr, cloned into the closure.
-	for _, v := range fn.Captures {
-		if e.isGlobal(v) || e.facts.ShapeOf(v) != facts.Shared {
-			continue
-		}
-		caps = append(caps, fmt.Sprintf("let %s = %s.clone();", e.localName(v), e.localName(v)))
-	}
 	return caps, ps, res, prologue.String() + e.funcBody(fn, x.Body)
+}
+
+// captured binds a variable a closure captures, where the closure is
+// made, for a closure that moves what it captures: a shared variable's
+// Ptr, or a plain variable's value, cloned under the variable's own name,
+// as the closure's body names it (a plain value receiver is self where
+// the closure is made); nothing for a package variable, or a plain one
+// of a Copy type, which the closure copies as it is.
+func (e *Emitter) captured(v *types.Var) string {
+	from, name := e.varName(v), e.localName(v)
+	if e.isGlobal(v) || e.facts.ShapeOf(v) != facts.Shared && isCopy(v.Type()) && from == name {
+		return ""
+	}
+	return fmt.Sprintf("let %s = %s.clone();", name, from)
 }

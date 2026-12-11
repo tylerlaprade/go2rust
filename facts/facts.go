@@ -129,10 +129,11 @@ func Compute(info *types.Info, files []*ast.File) *Facts {
 }
 
 // unwrapPlainVariables turns on the escape analysis: a variable that is
-// never shared becomes a plain Rust variable. It is off until every
-// program is correct with every variable wrapped, as Tyler's plan orders
-// it: correctness first, then make it smarter, measured by the tests.
-const unwrapPlainVariables = false
+// never shared becomes a plain Rust variable. It was off until every
+// program was correct with every variable wrapped, as Tyler's plan
+// ordered it: correctness first, then make it smarter, measured by the
+// tests.
+const unwrapPlainVariables = true
 
 // ShapeOf is a variable's shape: shared, until the escape analysis is on.
 func (f *Facts) ShapeOf(v *types.Var) Shape {
@@ -326,6 +327,13 @@ func (a *funcAnalysis) visit(n ast.Node) bool {
 			a.own[v] = true
 		}
 	case *ast.ReturnStmt:
+		// A return with values assigns the named results, which a
+		// deferred closure may read after it.
+		if len(n.Results) > 0 {
+			for _, v := range a.fn.Results {
+				a.assigned[v]++
+			}
+		}
 		if _, ok := a.fn.Node.(*ast.RangeStmt); ok && len(n.Results) == 0 {
 			// A bare return in a range over a function reads the named
 			// results of the function it returns from.
