@@ -176,6 +176,10 @@ func (e *Emitter) makeBuiltin(x *ast.CallExpr, t types.Type) string {
 		v = fmt.Sprintf("Slice::<%s>::make(%s, %s)", e.rustType(u.Elem()), n(1), c)
 	case *types.Map:
 		v = fmt.Sprintf("Map::<%s, %s>::new()", e.rustType(u.Key()), e.rustType(u.Elem()))
+		if hint := n(1); hint != "" {
+			// The size hint is evaluated, and a map grows as it needs.
+			v = fmt.Sprintf("{ let _ = %s; %s }", hint, v)
+		}
 	case *types.Chan:
 		c := n(1)
 		if c == "" {

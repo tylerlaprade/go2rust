@@ -681,9 +681,15 @@ func (e *Emitter) selectStmt(s *ast.SelectStmt) string {
 			ch := e.fresh("ch")
 			fmt.Fprintf(&b, "let %s = %s;\n", ch, e.under(e.expr(recv.X), e.typeOf(recv.X)))
 			cases = append(cases, ch+".recv_case()")
-			bind := ""
+			var bind strings.Builder
 			got := e.fresh("got")
 			elem := core(e.typeOf(recv.X)).(*types.Chan).Elem()
+			// v, ok = <-ch is an assignment: every place's operands, then
+			// the stores (Go's two phases).
+			var stores [][2]string
+			if tok == token.ASSIGN {
+				stores = e.placeStores(&bind, lhs)
+			}
 			for i, l := range lhs {
 				if isBlank(l) {
 					continue
@@ -695,15 +701,15 @@ func (e *Emitter) selectStmt(s *ast.SelectStmt) string {
 				}
 				if tok == token.DEFINE {
 					if v, ok := e.facts.Types.Defs[l.(*ast.Ident)].(*types.Var); ok {
-						bind += e.declareVar(v, part)
+						bind.WriteString(e.declareVar(v, part))
 					}
 				} else {
 					// Into a variable of another type: v of an interface
 					// type, ok of a named bool type.
-					bind += e.store(l, e.convertValue(part, pt, e.typeOf(l)))
+					bind.WriteString(stores[i][0] + e.convertValue(part, pt, e.typeOf(l)) + stores[i][1])
 				}
 			}
-			arms = append(arms, fmt.Sprintf("(%d, %s) => {\n%s%s}\n", idx, got, bind, e.stmtList(cc.Body)))
+			arms = append(arms, fmt.Sprintf("(%d, %s) => {\n%s%s}\n", idx, got, bind.String(), e.stmtList(cc.Body)))
 		}
 		idx++
 	}

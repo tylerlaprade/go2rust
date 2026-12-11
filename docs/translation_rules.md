@@ -178,7 +178,7 @@ The body of a range over a function is a closure, so it cannot leave the code ar
 
 ### 3.9 `select`
 
-`select { case v := <-c1: … case c2 <- e: … default: … }` → evaluate every channel and every value to send, in source order, then `match select(&[c1.recv_case(), c2.send_case(e)], has_default) { (0, v) => …, (1, _) => …, _ => default }`. The runtime chooses uniformly among ready cases, as Go does.
+`select { case v := <-c1: … case c2 <- e: … default: … }` → evaluate every channel and every value to send, in source order, then `match select(&[c1.recv_case(), c2.send_case(e)], has_default) { (0, v) => …, (1, _) => …, _ => default }`. The runtime chooses uniformly among ready cases, as Go does. A case that assigns, `case v, ok = <-c:`, is an assignment (3.3) in its arm: the places' operands, then the stores.
 
 ### 3.10 `break`, `continue`, labels, `goto`
 
@@ -301,7 +301,7 @@ Type parameters: a generic function becomes a Rust generic function. `any` has n
 | `append(s, a, b)` | `s.append(&[a, b])`: grows capacity as Go's runtime does, so sharing after append matches Go |
 | `append(s, t...)` | `s.append_slice(&t)` |
 | `copy(dst, src)` | `copy(&dst, &src)`, overlap-safe |
-| `make([]T, n, c)`, `make(map[K]V)`, `make(chan T, n)` | `Slice::make(n, c)`, `Map::new()`, `Chan::new(n)` |
+| `make([]T, n, c)`, `make(map[K]V, n)`, `make(chan T, n)` | `Slice::make(n, c)`, `{ let _ = n; Map::new() }` (the hint is evaluated; the map grows as it needs), `Chan::new(n)` |
 | `new(T)` | `Ptr::new(T::zero())` |
 | `delete(m, k)`, `clear(x)` | `m.delete(&k)`, `x.clear()` |
 | `close(ch)` | `ch.close()` |
