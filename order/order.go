@@ -431,7 +431,7 @@ func (s *scan) place(slot *ast.Expr) {
 		} else {
 			s.expr(&x.X, nil)
 		}
-		s.expr(&x.Index, s.p.keyType(x))
+		s.key(x)
 	case *ast.StarExpr:
 		s.expr(&x.X, nil)
 	case *ast.SelectorExpr:
@@ -461,7 +461,12 @@ func (s *scan) expr(slot *ast.Expr, target types.Type) {
 	if tv, ok := s.p.info.Types[x]; ok && (tv.Value != nil || tv.IsType() || tv.IsNil()) {
 		return
 	}
-	w := s.p.when(x, target)
+	s.node(slot, s.p.when(x, target), target)
+}
+
+// node scans an operand gc evaluates at w.
+func (s *scan) node(slot *ast.Expr, w when, target types.Type) {
+	x := *slot
 	if w == late {
 		s.children(x)
 		if s.p.hazard(x) {
@@ -506,7 +511,7 @@ func (s *scan) children(x ast.Expr) {
 			return
 		}
 		s.expr(&x.X, nil)
-		s.expr(&x.Index, p.keyType(x))
+		s.key(x)
 	case *ast.SliceExpr:
 		s.expr(&x.X, nil)
 		s.expr(&x.Low, nil)
@@ -541,6 +546,24 @@ func (s *scan) children(x ast.Expr) {
 	case *ast.CallExpr:
 		s.callArgs(x)
 	}
+}
+
+// key scans an index, or a map key, which gc copies into a temporary as
+// it comes when the map's runtime call takes the key by address
+// (mapKeyTemp in walk/order.go).
+func (s *scan) key(x *ast.IndexExpr) {
+	slot := &x.Index
+	m, isMap := underCore(s.p.info.TypeOf(x.X)).(*types.Map)
+	if tv, ok := s.p.info.Types[*slot]; !isMap || (ok && (tv.Value != nil || tv.IsNil())) {
+		s.expr(slot, s.p.keyType(x))
+		return
+	}
+	k := ast.Unparen(*slot)
+	if w := s.p.when(k, m.Key()); w == late && s.p.keyByAddress(m) && !s.p.addressable(k) {
+		s.node(&x.Index, earlyOp, m.Key())
+		return
+	}
+	s.expr(slot, m.Key())
 }
 
 // elements scans a composite literal's elements. A map literal's entries
@@ -961,6 +984,34 @@ func isStringToSlice(from, to types.Type) bool {
 	return ok
 }
 
+// keyByAddress reports a map whose runtime calls take keys by address:
+// every map but one whose keys are strings, integers or pointers of 4 or
+// 8 bytes and whose elements are at most 128 bytes (mapfast in
+// cmd/compile/internal/walk/walk.go; mapKeyTemp converts such a key in
+// place).
+func (p *pass) keyByAddress(m *types.Map) bool {
+	if hasTypeParam(m) {
+		// Its sizes depend on the instance.
+		return false
+	}
+	if gcSizes.Sizeof(m.Elem()) > 128 {
+		return true
+	}
+	switch u := m.Key().Underlying().(type) {
+	case *types.Basic:
+		if u.Info()&types.IsString != 0 {
+			return false
+		}
+		if u.Info()&types.IsInteger != 0 || u.Kind() == types.UnsafePointer {
+			size := gcSizes.Sizeof(u)
+			return size != 4 && size != 8
+		}
+	case *types.Pointer, *types.Chan:
+		return false
+	}
+	return true
+}
+
 // gcSizes are the sizes gc lays values out with on a 64-bit machine.
 var gcSizes = types.SizesFor("gc", "amd64")
 
@@ -968,7 +1019,7 @@ var gcSizes = types.SizesFor("gc", "amd64")
 // address, so that it copies an operand that has none (dataWordFuncName
 // in cmd/compile/internal/walk/convert.go).
 func takenByAddress(t types.Type) bool {
-	if directIface(t) {
+	if directIface(t) || hasTypeParam(t) {
 		return false
 	}
 	size, align := gcSizes.Sizeof(t), gcSizes.Alignof(t)
@@ -994,6 +1045,46 @@ func takenByAddress(t types.Type) bool {
 		}
 	}
 	return true
+}
+
+// hasTypeParam reports a type whose size depends on type arguments.
+func hasTypeParam(t types.Type) bool {
+	seen := map[types.Type]bool{}
+	var in func(t types.Type) bool
+	in = func(t types.Type) bool {
+		if seen[t] {
+			return false
+		}
+		seen[t] = true
+		switch t := types.Unalias(t).(type) {
+		case *types.TypeParam:
+			return true
+		case *types.Pointer:
+			return in(t.Elem())
+		case *types.Slice:
+			return in(t.Elem())
+		case *types.Array:
+			return in(t.Elem())
+		case *types.Chan:
+			return in(t.Elem())
+		case *types.Map:
+			return in(t.Key()) || in(t.Elem())
+		case *types.Struct:
+			for i := 0; i < t.NumFields(); i++ {
+				if in(t.Field(i).Type()) {
+					return true
+				}
+			}
+		case *types.Named:
+			for i := 0; i < t.TypeArgs().Len(); i++ {
+				if in(t.TypeArgs().At(i)) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	return in(t)
 }
 
 // directIface reports a type an interface holds in its data word: a

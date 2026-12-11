@@ -180,6 +180,23 @@ func main() {
 	sl := []int{n, set(), n}
 	fmt.Println("slice literal", sl)
 
+	// A map key is early when the map's runtime call takes it by
+	// address: not for string, integer or pointer keys.
+	reset()
+	mb := map[bool]int{true: 1, false: 2}
+	mi := map[int]int{1: 10, 4: 40}
+	mp := map[pt]int{{1, 1}: 3, {4, 4}: 4}
+	mf := map[float64]int{1: 6, 4: 7}
+	fmt.Println("map keys", mb[n == 1], mi[n+0], mp[pt{n, n}], mf[float64(n)], set())
+	reset()
+	mb2, mi2 := map[bool]int{}, map[int]int{}
+	_, mb2[n == 1], mi2[n+0] = set(), 1, 1
+	fmt.Println("map key places", mb2, mi2)
+
+	// An element of a literal is read late, as a variable's is.
+	reset()
+	fmt.Println("literal elements", [1]int{n}[0], struct{ K int }{n}.K, pt{n, n}.x, []int{n}[0], set())
+
 	// A local a closure changes is read late; an addressed one too.
 	q := 1
 	q2 := &q

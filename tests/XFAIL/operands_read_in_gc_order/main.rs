@@ -966,6 +966,93 @@ fn format_any_variadic(slice: &Arc<GoCell<Option<Vec<Box<dyn Any + Send + Sync>>
     format_any_slice_values(slice, format_any)
 }
 
+/// The key of a map keyed by a float: its value, with -0 made +0, and for
+/// a NaN a number of its own, since no NaN equals another.
+#[derive(Clone, Copy)]
+struct GoFloatKey<T>(pub T, pub u64);
+
+trait GoFloatKeyValue: Copy {
+    fn go_is_nan(self) -> bool;
+    fn go_key_value(self) -> Self;
+    fn go_key_cmp(self, other: Self) -> std::cmp::Ordering;
+    fn go_key_string(self) -> String;
+}
+
+impl GoFloatKeyValue for f64 {
+    fn go_is_nan(self) -> bool { self.is_nan() }
+    fn go_key_value(self) -> Self { if self == 0.0 { 0.0 } else { self } }
+    fn go_key_cmp(self, other: Self) -> std::cmp::Ordering { self.total_cmp(&other) }
+    fn go_key_string(self) -> String { go_float_string(self, false) }
+}
+
+impl GoFloatKeyValue for f32 {
+    fn go_is_nan(self) -> bool { self.is_nan() }
+    fn go_key_value(self) -> Self { if self == 0.0 { 0.0 } else { self } }
+    fn go_key_cmp(self, other: Self) -> std::cmp::Ordering { self.total_cmp(&other) }
+    fn go_key_string(self) -> String { go_float_string(self as f64, true) }
+}
+
+fn go_float_key_nan_number() -> u64 {
+    static __GO_FLOAT_KEY_NAN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    __GO_FLOAT_KEY_NAN.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+#[allow(dead_code)]
+impl<T: GoFloatKeyValue> GoFloatKey<T> {
+    /// The key a value goes into the map under.
+    fn new(__value: T) -> Self {
+        if __value.go_is_nan() {
+            return GoFloatKey(__value, go_float_key_nan_number());
+        }
+        GoFloatKey(__value.go_key_value(), 0)
+    }
+
+    /// The key a lookup or a delete looks for: a NaN finds nothing.
+    fn lookup(__value: T) -> Self {
+        if __value.go_is_nan() {
+            return GoFloatKey(__value, u64::MAX);
+        }
+        GoFloatKey(__value.go_key_value(), 0)
+    }
+}
+
+impl<T: GoFloatKeyValue> PartialEq for GoFloatKey<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other) == std::cmp::Ordering::Equal
+    }
+}
+
+impl<T: GoFloatKeyValue> Eq for GoFloatKey<T> {}
+
+impl<T: GoFloatKeyValue> PartialOrd for GoFloatKey<T> {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl<T: GoFloatKeyValue> Ord for GoFloatKey<T> {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        match (self.0.go_is_nan(), other.0.go_is_nan()) {
+            (true, true) => self.1.cmp(&other.1),
+            (true, false) => std::cmp::Ordering::Less,
+            (false, true) => std::cmp::Ordering::Greater,
+            (false, false) => self.0.go_key_cmp(other.0),
+        }
+    }
+}
+
+impl<T: GoFloatKeyValue> std::fmt::Display for GoFloatKey<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.0.go_key_string())
+    }
+}
+
+impl<T: GoFloatKeyValue + std::fmt::Debug> std::fmt::Debug for GoFloatKey<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:?}", self.0)
+    }
+}
+
 /// A panic the runtime raised: recover gives it as an error value, as Go
 /// gives its runtime.Error, rather than as its text.
 #[derive(Clone, Debug)]
@@ -1657,6 +1744,44 @@ impl std::fmt::Display for pt {
         write!(f, "{{{} {}}}", __go_fmt_0, __go_fmt_1)
     }
 }
+impl PartialEq for pt {
+    fn eq(&self, other: &Self) -> bool {
+        (
+            { let __left = { self.x.lock().unwrap().as_ref().cloned() }; let __right = { other.x.lock().unwrap().as_ref().cloned() }; __left == __right }
+                && { let __left = { self.y.lock().unwrap().as_ref().cloned() }; let __right = { other.y.lock().unwrap().as_ref().cloned() }; __left == __right }
+        )
+    }
+}
+
+impl Eq for pt {}
+
+impl PartialOrd for pt {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(std::cmp::Ord::cmp(self, other))
+    }
+}
+
+impl Ord for pt {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        {
+            let __left = { self.x.lock().unwrap().as_ref().cloned() };
+            let __right = { other.x.lock().unwrap().as_ref().cloned() };
+            match __left.cmp(&__right) {
+                std::cmp::Ordering::Equal => {}
+                __ord => return __ord,
+            }
+        }
+        {
+            let __left = { self.y.lock().unwrap().as_ref().cloned() };
+            let __right = { other.y.lock().unwrap().as_ref().cloned() };
+            match __left.cmp(&__right) {
+                std::cmp::Ordering::Equal => {}
+                __ord => return __ord,
+            }
+        }
+        std::cmp::Ordering::Equal
+    }
+}
 
 
 pub(crate) struct GoGlobalMapSync<T> {
@@ -2035,20 +2160,78 @@ fn main() {
     let mut sl = Arc::new(GoCell::new(Some(vec![({ let __v = (*n_1.lock().unwrap().as_ref().unwrap()).clone(); __v }), set(), ({ let __v = (*n_1.lock().unwrap().as_ref().unwrap()).clone(); __v })])));
     println!("{} {}", format!("{}", "slice literal".to_string()), format!("{}", format_slice(&sl)));
 
+        // A map key is early when the map's runtime call takes it by
+        // address: not for string, integer or pointer keys.
+    reset();
+    let mut mb = Arc::new(GoCell::new(Some(BTreeMap::<bool, Arc<GoCell<Option<i64>>>>::from([(true, Arc::new(GoCell::new(Some(1i64)))), (false, Arc::new(GoCell::new(Some(2i64))))]))));
+    let mut mi = Arc::new(GoCell::new(Some(BTreeMap::<i64, Arc<GoCell<Option<i64>>>>::from([(1i64, Arc::new(GoCell::new(Some(10i64)))), (4i64, Arc::new(GoCell::new(Some(40i64))))]))));
+    let mut mp = Arc::new(GoCell::new(Some(BTreeMap::<pt, Arc<GoCell<Option<i64>>>>::from([(pt { x: Arc::new(GoCell::new(Some(1))), y: Arc::new(GoCell::new(Some(1))), ..Default::default() }, Arc::new(GoCell::new(Some(3i64)))), (pt { x: Arc::new(GoCell::new(Some(4))), y: Arc::new(GoCell::new(Some(4))), ..Default::default() }, Arc::new(GoCell::new(Some(4i64))))]))));
+    let mut mf = Arc::new(GoCell::new(Some(BTreeMap::<GoFloatKey<f64>, Arc<GoCell<Option<i64>>>>::from([(GoFloatKey::<f64>::new(1.0), Arc::new(GoCell::new(Some(6i64)))), (GoFloatKey::<f64>::new(4.0), Arc::new(GoCell::new(Some(7i64))))]))));
+    { let __go_print_arg_16 = set(); let __go_print_value = println!("{} {} {} {} {} {}", format!("{}", "map keys".to_string()), format!("{}", { let __map = { let __map_holder = mb.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&{ let __tmp_x = (*n_1.lock().unwrap().as_ref().unwrap()); let __tmp_y = 1; __tmp_x == __tmp_y })).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", { let __map = { let __map_holder = mi.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&{ let __tmp_x = (*n_1.lock().unwrap().as_ref().unwrap()); let __tmp_y = 0; __tmp_x + __tmp_y })).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", { let __map = { let __map_holder = mp.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&pt { x: Arc::new(GoCell::new(Some({ let __arg_holder = n_1.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), y: Arc::new(GoCell::new(Some({ let __arg_holder = n_1.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), ..Default::default() })).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", { let __map = { let __map_holder = mf.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&GoFloatKey::<f64>::lookup({ let __v = Arc::new(GoCell::new(Some(({ let __v = (*n_1.lock().unwrap().as_ref().unwrap()); __v }) as f64))); let __guard = __v.lock().unwrap(); let __owned = (*__guard.as_ref().unwrap()).clone(); __owned }))).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", __go_print_arg_16)); __go_print_value };
+    reset();
+    let (mut mb2, mut mi2) = (Arc::new(GoCell::new(Some(BTreeMap::<bool, Arc<GoCell<Option<i64>>>>::from([])))), Arc::new(GoCell::new(Some(BTreeMap::<i64, Arc<GoCell<Option<i64>>>>::from([])))));
+    {
+        let __go_lhs_map_1 = mb2.clone();
+        let __go_lhs_key_1 = { let __tmp_x = (*n_1.lock().unwrap().as_ref().unwrap()); let __tmp_y = 1; __tmp_x == __tmp_y };
+        let __go_lhs_map_2 = mi2.clone();
+        let __go_lhs_key_2 = { let __tmp_x = (*n_1.lock().unwrap().as_ref().unwrap()); let __tmp_y = 0; __tmp_x + __tmp_y };
+        let __tmp_0 = set();
+        let __tmp_1 = Arc::new(GoCell::new(Some(1)));
+        let __tmp_2 = Arc::new(GoCell::new(Some(1)));
+        (*__go_lhs_map_1.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__go_lhs_key_1, __tmp_1);
+        (*__go_lhs_map_2.lock().unwrap().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__go_lhs_key_2, __tmp_2);
+    };
+    println!("{} {} {}", format!("{}", "map key places".to_string()), format!("{}", format_map(&mb2)), format!("{}", format_map(&mi2)));
+
+        // An element of a literal is read late, as a variable's is.
+    reset();
+    { let __go_print_arg_17 = set(); let __go_print_value = println!("{} {} {} {} {} {}", format!("{}", "literal elements".to_string()), format!("{}", { let __seq = { let __seq_holder = Arc::new(GoCell::new(Some([({ let __v = (*n_1.lock().unwrap().as_ref().unwrap()).clone(); __v })]))).clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }), format!("{}", (*AnonymousStruct1 { k: Arc::new(GoCell::new(Some({ let __arg_holder = n_1.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))) }.k.lock().unwrap().as_ref().unwrap())), format!("{}", (*pt { x: Arc::new(GoCell::new(Some({ let __arg_holder = n_1.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), y: Arc::new(GoCell::new(Some({ let __arg_holder = n_1.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), ..Default::default() }.x.lock().unwrap().as_ref().unwrap())), format!("{}", { let __seq = { let __seq_holder = Arc::new(GoCell::new(Some(vec![({ let __v = (*n_1.lock().unwrap().as_ref().unwrap()).clone(); __v })]))).clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }), format!("{}", __go_print_arg_17)); __go_print_value };
+
         // A local a closure changes is read late; an addressed one too.
     let mut q = Arc::new(GoCell::new(Some(1i64)));
     let mut q2 = q.clone();
-    let q2_closure_clone = q2.clone(); { let q2_closure_clone_closure_clone = q2_closure_clone.clone(); let __go_print_arg_16 = { let __f_holder = Arc::new(GoCell::new(Some(Arc::new(move || -> i64 {
+    let q2_closure_clone = q2.clone(); { let q2_closure_clone_closure_clone = q2_closure_clone.clone(); let __go_print_arg_18 = { let __f_holder = Arc::new(GoCell::new(Some(Arc::new(move || -> i64 {
         { let new_val = 7; *q2_closure_clone_closure_clone.lock().unwrap() = Some(new_val); };
         0
-    }) as Arc<dyn Fn() -> i64 + Send + Sync>))); let __f: Arc<dyn Fn() -> i64 + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() }; let __go_print_value = println!("{} {} {}", format!("{}", "addressed local".to_string()), format!("{}", { let __v = (*q.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", __go_print_arg_16)); __go_print_value };
+    }) as Arc<dyn Fn() -> i64 + Send + Sync>))); let __f: Arc<dyn Fn() -> i64 + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() }; let __go_print_value = println!("{} {} {}", format!("{}", "addressed local".to_string()), format!("{}", { let __v = (*q.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", __go_print_arg_18)); __go_print_value };
     let mut w = Arc::new(GoCell::new(Some(1i64)));
-    let mut w_closure_clone = w.clone(); { let mut w_closure_clone_closure_clone = w_closure_clone.clone(); let __go_print_arg_17 = { let __f_holder = Arc::new(GoCell::new(Some({ let mut w_closure_clone_closure_clone_closure_clone = w_closure_clone_closure_clone.clone(); Arc::new(move || -> i64 {
+    let mut w_closure_clone = w.clone(); { let mut w_closure_clone_closure_clone = w_closure_clone.clone(); let __go_print_arg_19 = { let __f_holder = Arc::new(GoCell::new(Some({ let mut w_closure_clone_closure_clone_closure_clone = w_closure_clone_closure_clone.clone(); Arc::new(move || -> i64 {
         let mut w_closure_clone_closure_clone_closure_clone = w_closure_clone_closure_clone_closure_clone.clone();
         { let new_val = 3; *w_closure_clone_closure_clone_closure_clone.lock().unwrap() = Some(new_val); };
         0
-    }) as Arc<dyn Fn() -> i64 + Send + Sync> }))); let __f: Arc<dyn Fn() -> i64 + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() }; let __go_print_value = println!("{} {} {}", format!("{}", "captured local".to_string()), format!("{}", { let __v = (*w_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", __go_print_arg_17)); __go_print_value };
+    }) as Arc<dyn Fn() -> i64 + Send + Sync> }))); let __f: Arc<dyn Fn() -> i64 + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() }; let __go_print_value = println!("{} {} {}", format!("{}", "captured local".to_string()), format!("{}", { let __v = (*w_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", __go_print_arg_19)); __go_print_value };
 }
+
+#[derive(Debug, Clone)]
+pub struct AnonymousStruct1 {
+    pub k: Arc<GoCell<Option<i64>>>,
+}
+impl AnonymousStruct1 {
+    pub fn __go_value_clone(&self) -> Self {
+        let __go_clone_0_0 = { let __guard = self.k.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
+        Self {
+            k: __go_clone_0_0,
+        }
+    }
+}
+
+
+impl Default for AnonymousStruct1 {
+    fn default() -> Self {
+        let __go_default_0_0 = Arc::new(GoCell::new(Some(0)));
+        Self {
+            k: __go_default_0_0,
+        }
+    }
+}
+
+impl std::fmt::Display for AnonymousStruct1 {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let __go_fmt_0 = format!("{}", (*self.k.lock().unwrap().as_ref().unwrap()));
+        write!(f, "{{{}}}", __go_fmt_0)
+    }
+}
+
 
 pub(crate) fn __go_init_all() {
     static __GO_INIT_ONCE: std::sync::Once = std::sync::Once::new();
