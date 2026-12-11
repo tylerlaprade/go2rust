@@ -65,8 +65,33 @@ pub fn hasWaitingReaders(_rw: crate::mem::Ptr<super::sync::RWMutex>) -> bool {
     unsupported("hasWaitingReaders")
 }
 
-pub fn rawVforkSyscall<E>(_trap: usize, _a1: usize, _a2: usize, _a3: usize) -> (usize, E) {
-    unsupported("rawVforkSyscall: starting processes")
+/// clone(2) for os/exec, as a fork: the child is a copy of the process,
+/// not a vfork sharing its memory, because the child runs translated Go
+/// code (forkAndExecInChild1 up to its execve), which allocates where Go's
+/// does not. glibc's fork keeps the allocator usable in the child. The
+/// child then sees r1 0, and the parent the child's pid.
+pub fn rawVforkSyscall<E: crate::go::GoUnder<Under = usize>>(trap: usize, a1: usize, _a2: usize, _a3: usize) -> (usize, E) {
+    const SYS_CLONE: usize = 56;
+    const CSIGNAL: usize = 0xff;
+    const CLONE_VM: usize = 0x100;
+    const CLONE_VFORK: usize = 0x4000;
+    const SIGCHLD: usize = 17;
+    extern "C" {
+        fn fork() -> i32;
+    }
+    if trap != SYS_CLONE {
+        unsupported("rawVforkSyscall of clone3 (a cgroup, pidfd or time namespace for the child)")
+    }
+    if a1 & !(CLONE_VM | CLONE_VFORK | CSIGNAL) != 0 || a1 & CSIGNAL != SIGCHLD {
+        unsupported("rawVforkSyscall with clone flags (namespaces) for the child")
+    }
+    crate::print::flush_stdout();
+    let pid = unsafe { fork() };
+    if pid < 0 {
+        let errno = std::io::Error::last_os_error().raw_os_error().unwrap_or(0) as usize;
+        return (usize::MAX, E::wrap(errno));
+    }
+    (pid as usize, E::wrap(0))
 }
 
 pub fn runtime_doAllThreadsSyscall(_trap: usize, _a1: usize, _a2: usize, _a3: usize, _a4: usize, _a5: usize, _a6: usize) -> (usize, usize, usize) {
