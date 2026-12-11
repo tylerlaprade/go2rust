@@ -61,8 +61,9 @@ pub fn gettimeofday<T, E>(_tv: crate::mem::Ptr<T>) -> E {
     unsupported("gettimeofday")
 }
 
-pub fn hasWaitingReaders(_rw: crate::mem::Ptr<super::sync::RWMutex>) -> bool {
-    unsupported("hasWaitingReaders")
+/// Whether a goroutine waits to read-lock rw (syscall's fork lock).
+pub fn hasWaitingReaders(rw: crate::mem::Ptr<super::sync::RWMutex>) -> bool {
+    super::sync::has_waiting_readers(&rw)
 }
 
 /// clone(2) for os/exec, as a fork: the child is a copy of the process,

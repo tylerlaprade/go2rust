@@ -163,12 +163,21 @@ pub struct RWMutex {
     /// Readers holding the lock; -1 while a writer holds it.
     pub readers: i64,
     pub writers_waiting: i64,
+    /// Readers waiting for it, which syscall's fork lock asks about.
+    pub readers_waiting: i64,
 }
 
 impl Zero for RWMutex {
     fn zero() -> Self {
-        RWMutex { readers: 0, writers_waiting: 0 }
+        RWMutex { readers: 0, writers_waiting: 0, readers_waiting: 0 }
     }
+}
+
+/// Whether a goroutine waits in RLock: syscall's hasWaitingReaders, a
+/// linkname of sync's.
+pub(crate) fn has_waiting_readers(m: &Ptr<RWMutex>) -> bool {
+    let _g = crate::sched::lock();
+    rw(m, |s| s.readers_waiting > 0)
 }
 
 /// RWMutex's state is changed only under the scheduler's lock.
@@ -213,8 +222,12 @@ impl RWMutex {
 
     pub fn RLock(m: Ptr<RWMutex>) {
         let mut g = crate::sched::lock();
-        while rw(&m, |s| s.readers < 0 || s.writers_waiting > 0) {
-            g = crate::sched::wait(g);
+        if rw(&m, |s| s.readers < 0 || s.writers_waiting > 0) {
+            rw(&m, |s| s.readers_waiting += 1);
+            while rw(&m, |s| s.readers < 0 || s.writers_waiting > 0) {
+                g = crate::sched::wait(g);
+            }
+            rw(&m, |s| s.readers_waiting -= 1);
         }
         rw(&m, |s| s.readers += 1);
     }
