@@ -284,8 +284,91 @@ func canonical(t types.Type) string {
 }
 
 // anonStructs are the unnamed struct types a package's code uses, each
-// declared once in its crate root.
+// declared once in its crate root; but one that mentions a type declared
+// in a function is declared there (localAnonStructs).
 func (e *Emitter) anonStructs() []*types.Struct {
+	var out []*types.Struct
+	for _, st := range e.usedAnonStructs() {
+		// One that a package below declares is that package's.
+		if home := anonStructHome(e.pkg, st, map[*types.Package]bool{}); (home == nil || home == e.pkg) && len(localTypesIn(st)) == 0 {
+			out = append(out, st)
+		}
+	}
+	return out
+}
+
+// localAnonStructs are the unnamed struct types that mention tn, a type
+// declared in a function, and no local type declared after it: they are
+// declared after tn, in its block, which sees every local type they
+// mention.
+func (e *Emitter) localAnonStructs(tn *types.TypeName) []*types.Struct {
+	var out []*types.Struct
+	for _, st := range e.usedAnonStructs() {
+		locals := localTypesIn(st)
+		last := (*types.TypeName)(nil)
+		for _, l := range locals {
+			if last == nil || l.Pos() > last.Pos() {
+				last = l
+			}
+		}
+		if last == tn {
+			out = append(out, st)
+		}
+	}
+	return out
+}
+
+// localTypesIn are the types declared in functions that an unnamed struct
+// type's fields mention.
+func localTypesIn(st *types.Struct) []*types.TypeName {
+	var out []*types.TypeName
+	seen := map[types.Type]bool{}
+	var in func(t types.Type)
+	in = func(t types.Type) {
+		t = types.Unalias(t)
+		if seen[t] {
+			return
+		}
+		seen[t] = true
+		switch t := t.(type) {
+		case *types.Named:
+			tn := t.Obj()
+			if tn.Pkg() != nil && tn.Parent() != nil && tn.Parent() != tn.Pkg().Scope() && tn.Parent() != types.Universe {
+				out = append(out, tn)
+			}
+			for i := 0; i < t.TypeArgs().Len(); i++ {
+				in(t.TypeArgs().At(i))
+			}
+		case *types.Struct:
+			for i := 0; i < t.NumFields(); i++ {
+				in(t.Field(i).Type())
+			}
+		case *types.Pointer:
+			in(t.Elem())
+		case *types.Slice:
+			in(t.Elem())
+		case *types.Array:
+			in(t.Elem())
+		case *types.Chan:
+			in(t.Elem())
+		case *types.Map:
+			in(t.Key())
+			in(t.Elem())
+		case *types.Signature:
+			for _, tup := range []*types.Tuple{t.Params(), t.Results()} {
+				for i := 0; i < tup.Len(); i++ {
+					in(tup.At(i).Type())
+				}
+			}
+		}
+	}
+	in(st)
+	return out
+}
+
+// usedAnonStructs are the unnamed struct types a package's code uses, by
+// their names' order.
+func (e *Emitter) usedAnonStructs() []*types.Struct {
 	seen := map[string]*types.Struct{}
 	seenNamed := map[*types.Named]bool{}
 	var visit func(t types.Type)
@@ -351,10 +434,7 @@ func (e *Emitter) anonStructs() []*types.Struct {
 	}
 	var out []*types.Struct
 	for _, k := range sortedKeys(seen) {
-		// One that a package below declares is that package's.
-		if home := anonStructHome(e.pkg, seen[k], map[*types.Package]bool{}); home == nil || home == e.pkg {
-			out = append(out, seen[k])
-		}
+		out = append(out, seen[k])
 	}
 	return out
 }

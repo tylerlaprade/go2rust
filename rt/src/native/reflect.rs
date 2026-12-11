@@ -997,18 +997,23 @@ impl GoType for StructTag {
 // ---- Value.
 
 /// The value is addressable: it is reached through a pointer, a slice
-/// or an addressable array or struct.
-const ADDR: u8 = 1;
-/// The value was reached through an unexported struct field.
-const RO: u8 = 2;
+/// or an addressable array or struct. (Go's flagAddr: packages that read
+/// a Value's flag field through unsafe, as go-spew does, check its bits.)
+const ADDR: usize = 1 << 8;
+/// The value was reached through an unexported struct field (Go's
+/// flagStickyRO | flagEmbedRO).
+const RO: usize = 1 << 5 | 1 << 6;
 
+/// Laid out as Go's reflect.Value, typ_, ptr and flag first, so that the
+/// offsets reflect reports for them are where they are.
 #[derive(Clone)]
+#[repr(C)]
 pub struct Value {
     pub typ_: Option<&'static Desc>,
-    /// The value's address, and the object that keeps it alive.
+    /// The value's address; keep, the object that keeps it alive.
     pub ptr: *mut u8,
+    pub flag: usize,
     pub keep: Option<Keep>,
-    pub flag: u8,
 }
 
 unsafe impl Send for Value {}
@@ -1035,7 +1040,16 @@ impl GoType for Value {
         fn string(v: &Val) -> GoString {
             v.downcast_ref::<Value>().unwrap().clone().String_()
         }
-        describe_comparable::<Self>("reflect.Value", "reflect", K::Struct, 24, || vec![Method::new("String() string", string as fn(&Val) -> GoString)], Parts::None)
+        // Go's fields, which packages that read a Value through unsafe
+        // look up by name.
+        fn fields() -> Vec<DescField> {
+            vec![
+                DescField { name: "typ_", typ: || &crate::types::UNSAFE_POINTER, offset: std::mem::offset_of!(Value, typ_), embedded: false, exported: false, tag: "" },
+                DescField { name: "ptr", typ: || &crate::types::UNSAFE_POINTER, offset: std::mem::offset_of!(Value, ptr), embedded: false, exported: false, tag: "" },
+                DescField { name: "flag", typ: || &crate::types::UINTPTR, offset: std::mem::offset_of!(Value, flag), embedded: false, exported: false, tag: "" },
+            ]
+        }
+        describe_comparable::<Self>("reflect.Value", "reflect", K::Struct, 24, || vec![Method::new("String() string", string as fn(&Val) -> GoString)], Parts::Struct(fields))
     }
 }
 
@@ -1049,7 +1063,7 @@ struct RawSlice {
 }
 
 /// A value boxed for an interface, as a Value.
-fn boxed(t: &'static Desc, v: Arc<Val>, flag: u8) -> Value {
+fn boxed(t: &'static Desc, v: Arc<Val>, flag: usize) -> Value {
     let ptr = Arc::as_ptr(&v) as *const u8 as *mut u8;
     Value { typ_: Some(t), ptr, keep: Some(v), flag }
 }
@@ -1267,7 +1281,7 @@ impl Value {
         t
     }
 
-    fn at(&self, t: &'static Desc, p: *mut u8, flag: u8) -> Value {
+    fn at(&self, t: &'static Desc, p: *mut u8, flag: usize) -> Value {
         Value { typ_: Some(t), ptr: p, keep: self.keep.clone(), flag }
     }
 
@@ -1850,6 +1864,12 @@ impl Value {
 
     pub fn Convert(self, _t: Type) -> Value {
         unsupported("Value.Convert")
+    }
+
+    /// Whether Convert would succeed: conversions are not supported yet,
+    /// and saying no would be a guess.
+    pub fn CanConvert(self, _t: Type) -> bool {
+        unsupported("Value.CanConvert")
     }
 }
 

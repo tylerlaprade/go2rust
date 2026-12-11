@@ -91,6 +91,11 @@ func (e *Emitter) declStmt(s *ast.DeclStmt) string {
 			b.WriteString(e.varSpec(sp))
 		case *ast.TypeSpec:
 			b.WriteString(e.typeSpec(sp, g))
+			if tn, ok := e.facts.Types.Defs[sp.Name].(*types.TypeName); ok {
+				for _, st := range e.localAnonStructs(tn) {
+					b.WriteString(e.anonStructDecl(st))
+				}
+			}
 		}
 	}
 	return b.String()
