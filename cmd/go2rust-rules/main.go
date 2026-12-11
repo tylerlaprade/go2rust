@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"flag"
 	"fmt"
+	"go/ast"
 	"go/types"
 	"os"
 	"os/exec"
@@ -67,7 +68,7 @@ func run(srcDir, outDir, rtDir, cacheDir string) error {
 	if packages.PrintErrors(pkgs) > 0 {
 		return fmt.Errorf("the Go program does not type-check")
 	}
-	t := &translator{rt: rtDir, cache: cacheDir, done: map[string]string{}}
+	t := &translator{rt: rtDir, cache: cacheDir, done: map[string]string{}, pushed: pushedLinknames(pkgs)}
 	for _, p := range pkgs {
 		if _, err := t.translate(p, outDir); err != nil {
 			return err
@@ -100,6 +101,99 @@ type translator struct {
 	rt, cache string
 	// done maps a package path to its crate's directory.
 	done map[string]string
+	// pushed are functions packages implement for others (see
+	// pushedLinknames).
+	pushed map[string]string
+}
+
+// pushedLinknames are the functions a package implements for another
+// package, which declares them without a body: os's
+//
+//	//go:linkname net_newUnixFile net.newUnixFile
+//	func net_newUnixFile(fd int, name string) *File { … }
+//
+// implements net's func newUnixFile(fd int, name string) *os.File. The
+// map goes from the declared function, "net.newUnixFile", to the one
+// that implements it, "os.net_newUnixFile".
+func pushedLinknames(pkgs []*packages.Package) map[string]string {
+	pushed := map[string]string{}
+	packages.Visit(pkgs, nil, func(p *packages.Package) {
+		bodies := map[string]bool{}
+		for _, f := range p.Syntax {
+			for _, d := range f.Decls {
+				if fd, ok := d.(*ast.FuncDecl); ok && fd.Recv == nil && fd.Body != nil {
+					bodies[fd.Name.Name] = true
+				}
+			}
+		}
+		for _, f := range p.Syntax {
+			for _, cg := range f.Comments {
+				for _, c := range cg.List {
+					fields := strings.Fields(strings.TrimPrefix(c.Text, "//go:linkname "))
+					if !strings.HasPrefix(c.Text, "//go:linkname ") || len(fields) != 2 || !bodies[fields[0]] {
+						continue
+					}
+					target := fields[1]
+					slash := strings.LastIndex(target, "/")
+					dot := strings.Index(target[slash+1:], ".")
+					if dot >= 0 && target[:slash+1+dot] != p.PkgPath {
+						pushed[target] = p.PkgPath + "." + fields[0]
+					}
+				}
+			}
+		}
+	})
+	return pushed
+}
+
+// pullPushed writes, on each function a package declares without a body,
+// the directive that names its implementation: one elsewhere in its
+// file, or one another package pushes to it, as if the package pulled
+// the function. The rules then call the implementation
+// (translation_rules.md 4.5).
+func (t *translator) pullPushed(p *packages.Package) {
+	for _, f := range p.Syntax {
+		// The file's directives, which need not be next to the
+		// function: net/http's badServeHTTP has a comment between.
+		inFile := map[string]string{}
+		for _, cg := range f.Comments {
+			for _, c := range cg.List {
+				fields := strings.Fields(strings.TrimPrefix(c.Text, "//go:linkname "))
+				if strings.HasPrefix(c.Text, "//go:linkname ") && len(fields) == 2 {
+					inFile[fields[0]] = fields[1]
+				}
+			}
+		}
+		for _, d := range f.Decls {
+			fd, ok := d.(*ast.FuncDecl)
+			if !ok || fd.Recv != nil || fd.Body != nil || hasLinkname(fd) {
+				continue
+			}
+			impl, ok := inFile[fd.Name.Name]
+			if !ok {
+				impl, ok = t.pushed[p.PkgPath+"."+fd.Name.Name]
+			}
+			if !ok {
+				continue
+			}
+			if fd.Doc == nil {
+				fd.Doc = &ast.CommentGroup{}
+			}
+			fd.Doc.List = append(fd.Doc.List, &ast.Comment{Slash: fd.Pos(), Text: "//go:linkname " + fd.Name.Name + " " + impl})
+		}
+	}
+}
+
+func hasLinkname(fd *ast.FuncDecl) bool {
+	if fd.Doc == nil {
+		return false
+	}
+	for _, c := range fd.Doc.List {
+		if strings.HasPrefix(c.Text, "//go:linkname "+fd.Name.Name+" ") {
+			return true
+		}
+	}
+	return false
 }
 
 // translate writes a package's crate, after its imports'. The main
@@ -121,11 +215,16 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 		if path == "unsafe" {
 			continue
 		}
-		if _, err := t.translate(p.Imports[path], ""); err != nil {
+		// An import of a standard library package's vendored module
+		// (golang.org/x/net/http2/hpack in net/http) is the package
+		// vendor/golang.org/x/...: crates go by the package's path.
+		imp := p.Imports[path]
+		if _, err := t.translate(imp, ""); err != nil {
 			return "", err
 		}
-		deps = append(deps, path)
+		deps = append(deps, imp.PkgPath)
 	}
+	sort.Strings(deps)
 	dir := outDir
 	if dir == "" {
 		dir = filepath.Join(t.cache, goVersion(), rules.CrateName(p.PkgPath))
@@ -133,6 +232,7 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
+	t.pullPushed(p)
 	// gc's order of calls and reads, made explicit in the Go first.
 	order.Package(p.TypesInfo, p.Types, p.Syntax)
 	f := facts.Compute(p.TypesInfo, p.Syntax)
@@ -162,7 +262,8 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	all := map[string]string{}
 	var below func(q *packages.Package)
 	below = func(q *packages.Package) {
-		for path, imp := range q.Imports {
+		for _, imp := range q.Imports {
+			path := imp.PkgPath
 			if _, seen := all[path]; seen || path == "unsafe" {
 				continue
 			}

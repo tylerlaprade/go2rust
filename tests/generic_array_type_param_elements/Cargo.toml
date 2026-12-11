@@ -1,0 +1,11 @@
+[package]
+name = "generic_array_type_param_elements"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "generic_array_type_param_elements"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

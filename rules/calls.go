@@ -136,11 +136,17 @@ func (e *Emitter) methodCall(x *ast.CallExpr, fun *ast.SelectorExpr, sel *types.
 	if owner := sig.Recv().Type(); isInterface(owner) {
 		// A method of an interface: of x itself, or of the interface
 		// field it is promoted from.
-		recv, rpre := e.receiver(fun.X, sel)
+		var recv string
+		var rpre []string
 		if isTypeParam(e.typeOf(fun.X)) {
 			// A method of a type parameter's constraint: through the
 			// value in an interface, whose descriptor has its methods.
-			recv = "Iface::new(" + recv + ")"
+			// The value is the receiver, a pointer as it is.
+			var v string
+			rpre, v = e.operand(fun.X)
+			recv = "Iface::new(" + v + ")"
+		} else {
+			recv, rpre = e.receiver(fun.X, sel)
 		}
 		pre, args := e.args(x, sig)
 		return block(append(rpre, pre...), e.ifaceCall(owner, m, recv, args))
@@ -255,11 +261,17 @@ func (e *Emitter) methodValue(x *ast.SelectorExpr, sel *types.Selection) string 
 	if owner := sig.Recv().Type(); isInterface(owner) {
 		// A method value of a nil interface panics where it is made. A
 		// type parameter's value is called through an interface too.
-		recv, pre := e.receiver(x.X, sel)
+		var recv string
+		var pre []string
 		if isTypeParam(e.typeOf(x.X)) {
-			recv = "Iface::new(" + recv + ")"
+			var v string
+			pre, v = e.operand(x.X)
+			recv = "Iface::new(" + v + ")"
+		} else {
+			recv, pre = e.receiver(x.X, sel)
 		}
-		body := e.ifaceCall(owner, m, "r", as)
+		// The closure keeps r, and calls through a copy each time.
+		body := e.ifaceCall(owner, m, "r.clone()", as)
 		return block(append(pre, "let r = "+recv+";", "if r.is_nil() { gort::panic::nil_deref() }"), fmt.Sprintf("Func::from(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, body))
 	}
 	recv, pre := e.receiver(x.X, sel)
@@ -323,13 +335,19 @@ func (e *Emitter) conversion(x *ast.CallExpr) string {
 	case isString(tu) && isIntegerType(fu):
 		r = "GoString::from_rune(" + v + " as i64)"
 	case isString(tu) && isByteSlice(fu):
-		r = "GoString::from_bytes(" + v + ".as_slice())"
+		r = "GoString::from_bytes(" + e.elemsUnder(v+".as_slice()", fu, "u8") + ")"
 	case isString(tu) && isRuneSlice(fu):
 		r = "GoString::from_runes(&" + v + ")"
+		if elemNamed(fu) {
+			r = fmt.Sprintf("GoString::from_runes(&Slice::from(%s.as_slice().iter().map(|v_| %s).collect::<Vec<i32>>()))", v, e.under("(*v_)", fu.(*types.Slice).Elem()))
+		}
 	case isByteSlice(tu) && isString(fu):
-		r = "Slice::from(" + v + ".as_bytes().to_vec())"
+		r = "Slice::from(" + e.elemsOf(v+".as_bytes()", tu) + ")"
 	case isRuneSlice(tu) && isString(fu):
 		r = v + ".to_runes()"
+		if elemNamed(tu) {
+			r = "Slice::from(" + e.elemsOf(r+".as_slice()", tu) + ")"
+		}
 	case isTypeParam(fu) && isString(tu):
 		r = "GoBytes::to_go_string(&" + v + ")"
 	case isTypeParam(fu) && isByteSlice(tu):
@@ -366,6 +384,31 @@ func isNumeric(t types.Type) bool {
 func isUnsafePointer(t types.Type) bool {
 	b, ok := core(t).(*types.Basic)
 	return ok && b.Kind() == types.UnsafePointer
+}
+
+// elemNamed reports a slice whose elements are of a named type, a
+// newtype of their basic type in Rust.
+func elemNamed(t types.Type) bool {
+	_, named := types.Unalias(t.(*types.Slice).Elem()).(*types.Named)
+	return named
+}
+
+// elemsUnder is a slice's elements as bytes: the elements themselves,
+// or unwrapped from their named type.
+func (e *Emitter) elemsUnder(elems string, t types.Type, basic string) string {
+	if !elemNamed(t) {
+		return elems
+	}
+	return fmt.Sprintf("&%s.iter().map(|v_| %s).collect::<Vec<%s>>()", elems, e.under("(*v_)", t.(*types.Slice).Elem()), basic)
+}
+
+// elemsOf is basic values as a vector of a slice's elements: copied, or
+// wrapped in their named type.
+func (e *Emitter) elemsOf(elems string, t types.Type) string {
+	if !elemNamed(t) {
+		return elems + ".to_vec()"
+	}
+	return fmt.Sprintf("%s.iter().map(|v_| %s).collect::<Vec<_>>()", elems, e.wrap("*v_", t.(*types.Slice).Elem()))
 }
 
 func isByteSlice(t types.Type) bool {

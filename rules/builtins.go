@@ -317,6 +317,8 @@ func (e *Emitter) structLit(x *ast.CompositeLit, t types.Type, st *types.Struct)
 	if len(fields) < st.NumFields() {
 		// The fields the literal leaves out are zero.
 		fields = append(fields, "..Zero::zero()")
+	} else if n, ok := types.Unalias(t).(*types.Named); ok && len(unusedTypeParams(n.Origin(), n.Origin().Underlying().(*types.Struct))) > 0 {
+		fields = append(fields, phantomField+": std::marker::PhantomData")
 	}
 	return name + " { " + strings.Join(fields, ", ") + " }"
 }

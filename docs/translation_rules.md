@@ -42,7 +42,7 @@ Every Go type has one Rust type. `Clone` on any of them is Go's copy.
 | `chan T` | `Chan<T>` | A handle. |
 | `func(A, B) R` | `Func<dyn Fn(A, B) -> R>` | A shared closure; nil is no closure. |
 | `struct{…}` | a Rust `struct` | Plain fields. `PartialEq` and `Hash` when Go can compare it. |
-| a named type `T` of a struct | `pub struct T { … }` | |
+| a named type `T` of a struct | `pub struct T { … }` | A generic struct whose fields do not use all its type parameters has one more field, `_types: PhantomData<fn() -> (T,)>`, which takes no space. |
 | a named type `T` of a non-struct | `pub struct T(pub U)` | A newtype, so `T` can have methods of its own. |
 | a named interface type `I` | `pub struct I(pub Iface)` | A newtype of `Iface`, as every named type is a newtype, so that `I` is a type of its own in `%T`, reflect and type switches (`*error`, `[]io.Reader`, `reflect.TypeFor[I]()`). See 4.6. |
 | `any`, `interface{}`, an interface literal | `Iface` | The boxed value with its Go type descriptor. |
@@ -101,7 +101,7 @@ A place is something Go can assign to or take the address of. Places are built f
 | `x` (shared) | root: the cell |
 | `*p` | root: the pointer's target |
 | `s[i]` (slice) | root: element `i` of `s`'s array, bounds-checked as Go does |
-| `a[i]` (array) | projection of `a`'s place |
+| `a[i]` (array) | projection of `a`'s place; `i` is evaluated with the place's operands and checked when the place is read or written, so `*p, a[i] = x, y` sets `*p` before an out-of-range `i` panics, as Go does |
 | `v.f` | projection of `v`'s place (through embedded fields as `go/types`' selection says) |
 | `p.f` with `p` a pointer | `(*p).f` |
 
@@ -112,6 +112,8 @@ Three operations use a place, each with one rule:
 - **Address** (`&place`): a `Ptr` to the place: the shared variable's own `Ptr`, `field!(p, f)`, `s.elem_ptr(i)`.
 
 A chain that crosses several roots, as `p.next.next.val` does, reads each intermediate pointer as a value and applies the rule to the last one. That is the same rule applied to each step, not a rule for the combination.
+
+A newtype's contents are the projection `.0`; a type parameter's core value, as generic code indexes an array of a type `T ~[N]E`, is `.under_mut()`, which a read takes mutably too.
 
 ## 3. Statements
 
@@ -147,6 +149,7 @@ A chain that crosses several roots, as `p.next.next.val` does, reads each interm
 - `for { … }` → `loop { … }`.
 - `for init; cond; post { body }` → `{ init; while cond { body; post } }`, with `continue` written as a jump to `post`: the body is a labeled block, `'body: { … }`, and `continue` is `break 'body`.
 - Since Go 1.22 each iteration has its own loop variable. A plain loop variable already behaves that way. A shared one is copied into a fresh `Ptr` at the top of each iteration and copied back before `post`.
+- The body is a block of its own when it declares a name that hides a local variable around it (`i := i`), so that the copy and `post` use the loop's.
 
 ### 3.6 `range`
 
@@ -247,6 +250,7 @@ The body of a range over a function is a closure, so it cannot leave the code ar
   - value receiver → `T::m(x_read, a)` (the receiver is a copy);
   - pointer receiver → `T::m(&x_ptr, a)`: `&x` per 2 when `x` is addressable, which makes `x` shared (1.2);
   - through an interface → `x.m(a)` on the trait object (4.6), panicking on nil.
+- A function declared without a body calls what its `//go:linkname` directive names: in its package, in one it imports, or in the runtime's module for the package. The directive may be anywhere in the file, and a function another package implements for it (os's `//go:linkname net_newUnixFile net.newUnixFile`) is named as if the package pulled it; the translator writes those directives on the function before the rules run.
 
 ### 4.6 Interfaces
 
@@ -279,7 +283,7 @@ The body of a range over a function is a closure, so it cannot leave the code ar
 `T(x)` by the kinds of the two types:
 
 - numeric to numeric → `x as R`, with Go's results for floats out of range;
-- integer to `string` → the rune's UTF-8 encoding; `string(bytes)`, `[]byte(s)`, `string(runes)`, `[]rune(s)` → copies;
+- integer to `string` → the rune's UTF-8 encoding; `string(bytes)`, `[]byte(s)`, `string(runes)`, `[]rune(s)` → copies, element by element through the newtype when the element type is a named byte or rune type;
 - between a named type and its underlying type, or two named types of one underlying type → unwrap and wrap the newtype: `T(x.0)`;
 - between two struct types with the same fields → field by field: `{ let s = x; T { a: s.a, b: s.b } }`;
 - between pointers whose base types have one underlying type → the same pointer: `p.cast::<T>()`. Structs are `#[repr(C)]` and newtypes `#[repr(transparent)]`, so the two base types have one layout. Slicing a named array type casts its pointer to the Rust array the same way;
@@ -314,7 +318,8 @@ Type parameters: a generic function becomes a Rust generic function. `any` has n
 
 - A Go module becomes a Rust crate; each package a module; each `.go` file a `.rs` file of that module, in the same order.
 - Doc comments become `///` comments; other comments stay where they were.
-- Names keep their spelling. An exported name is `pub`. A Go name that is a Rust keyword gets the `r#` prefix.
+- Names keep their spelling. An exported name is `pub`. A Go name that is a Rust keyword gets the `r#` prefix. A Go name the runtime or the emitter uses for its own items (`Slice`, `Clone`, `defers`, `range_exit`, `v_`, `_types`) gets a trailing underscore, as does a local variable named like a type it would hide (a let cannot shadow a newtype, the predeclared `error` included). A type declared in a function is a Rust item, which its whole block sees, so one named like something its package declares or imports is `name_local`.
+- A blank type, `type _ T`, is dropped, as a blank function is: nothing can name it.
 - Standard library packages are translated from their Go source like any other package, except the native tier, which is hand-written Rust (docs/stdlib_boundary.md).
 
 ## 6. Open choices

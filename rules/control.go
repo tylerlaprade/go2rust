@@ -37,15 +37,37 @@ func (e *Emitter) forStmt(s *ast.ForStmt) string {
 		fmt.Fprintf(&renew, "%s = Ptr::new(%s.load());\n", n, n)
 	}
 	body := e.stmtList(s.Body.List)
-	if t := e.facts.Targets[s]; t != nil && t.BodyLabel != "" {
-		body = t.BodyLabel + ": {\n" + body + "}\n"
-	}
 	post := ""
 	if s.Post != nil {
 		post = e.stmt(s.Post)
 	}
+	if t := e.facts.Targets[s]; t != nil && t.BodyLabel != "" {
+		body = t.BodyLabel + ": {\n" + body + "}\n"
+	} else if bodyRedeclares(e.facts.Types.Scopes[s.Body], s) {
+		// The body is a block of its own: a variable it declares, i :=
+		// i, is not the one the post statement and the next iteration
+		// use.
+		body = "{\n" + body + "}\n"
+	}
 	fmt.Fprintf(&b, "%swhile %s {\n%s%s%s}\n}\n", e.label(s), cond, body, renew.String(), post)
 	return b.String()
+}
+
+// bodyRedeclares reports a for statement whose body declares a name
+// that hides a local variable around it: one its init declares or its
+// post statement may use.
+func bodyRedeclares(body *types.Scope, s *ast.ForStmt) bool {
+	if body == nil || (s.Init == nil && s.Post == nil) {
+		return false
+	}
+	for _, name := range body.Names() {
+		if _, obj := body.Parent().LookupParent(name, token.NoPos); obj != nil {
+			if v, ok := obj.(*types.Var); ok && v.Pkg() != nil && v.Parent() != v.Pkg().Scope() {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // loopVars are the variables a for statement's init declares.
@@ -95,9 +117,9 @@ func (e *Emitter) rangeStmt(s *ast.RangeStmt) string {
 			head = fmt.Sprintf("for (%s, %s) in %s.runes()", k, v, x)
 			kt, vt = types.Typ[types.Int], types.Typ[types.Rune]
 		} else {
-			// range over an integer.
+			// range over an integer: the keys are of its type.
 			head = fmt.Sprintf("for %s in 0..(%s)", k, x)
-			kt = xt
+			return e.rangeLoop(s, head, bind(key, e.wrap(k, xt), xt), body)
 		}
 	case *types.Slice:
 		head = fmt.Sprintf("for (%s, %s) in %s.range()", k, v, x)
@@ -147,9 +169,6 @@ func (e *Emitter) rangeLoop(s *ast.RangeStmt, head, binds, body string) string {
 func (e *Emitter) rangeFunc(s *ast.RangeStmt, x string, sig *types.Signature) string {
 	outer := e.fn
 	_, nested := outer.Node.(*ast.RangeStmt)
-	if !nested && (outer.Names[rangeExit] || outer.Names[rangeResult]) {
-		return unsupported("a range over a function in a function that names "+rangeExit+" or "+rangeResult, s) + ";\n"
-	}
 	results := outer.Sig.Results()
 	// The body is a function of its own (facts.Funcs), which captures
 	// the variables it uses as a closure does.

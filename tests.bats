@@ -9648,6 +9648,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/fmt_scan_defined_type"
 }
 
+@test "XFAIL: generic_array_type_param_elements" {
+    run_xfail_test "tests/XFAIL/generic_array_type_param_elements"
+}
+
 @test "XFAIL: http_client" {
     run_xfail_test "tests/XFAIL/http_client"
 }
@@ -10104,6 +10108,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/promoted_nil_receiver_error_goroutines"
 }
 
+@test "XFAIL: reflect_call_and_make_func" {
+    run_xfail_test "tests/XFAIL/reflect_call_and_make_func"
+}
+
 @test "XFAIL: reserved_prefix_string_literal" {
     run_xfail_test "tests/XFAIL/reserved_prefix_string_literal"
 }
@@ -10142,6 +10150,10 @@ run_xfail_test() {
 
 @test "XFAIL: typed_nil_error_panic_recovery_goroutines" {
     run_xfail_test "tests/XFAIL/typed_nil_error_panic_recovery_goroutines"
+}
+
+@test "XFAIL: unique_handles" {
+    run_xfail_test "tests/XFAIL/unique_handles"
 }
 
 @test "XFAIL: unsafe_array_viewed_as_another_array_type" {

@@ -92,13 +92,13 @@ func (e *Emitter) implHeader(t types.Type) string {
 	}
 	tps := n.TypeParams()
 	if tps.Len() == 0 {
-		return "impl " + ident(n.Obj().Name())
+		return "impl " + e.objName(n.Obj())
 	}
 	var names []string
 	for i := 0; i < tps.Len(); i++ {
 		names = append(names, ident(tps.At(i).Obj().Name()))
 	}
-	return "impl" + e.typeParams(tps) + " " + ident(n.Obj().Name()) + "<" + strings.Join(names, ", ") + ">"
+	return "impl" + e.typeParams(tps) + " " + e.objName(n.Obj()) + "<" + strings.Join(names, ", ") + ">"
 }
 
 // param writes one parameter. A shared parameter is copied into a
@@ -357,16 +357,20 @@ func (e *Emitter) genDecl(d *ast.GenDecl) string {
 // typeSpec declares a named type: a struct, a newtype, or for an
 // interface the trait its values' methods are called through.
 func (e *Emitter) typeSpec(s *ast.TypeSpec, d *ast.GenDecl) string {
+	if s.Name.Name == "_" {
+		// Nothing can name a type named _: Go checks it and drops it.
+		return ""
+	}
 	obj := e.facts.Types.Defs[s.Name].(*types.TypeName)
 	doc := docComment(s.Doc)
 	if doc == "" && len(d.Specs) == 1 {
 		doc = docComment(d.Doc)
 	}
 	if obj.IsAlias() {
-		return fmt.Sprintf("%spub type %s = %s;\n\n", doc, ident(s.Name.Name), e.rustType(obj.Type()))
+		return fmt.Sprintf("%spub type %s = %s;\n\n", doc, e.objName(obj), e.rustType(obj.Type()))
 	}
 	named := obj.Type().(*types.Named)
-	name := ident(s.Name.Name)
+	name := e.objName(obj)
 	// A generic type is declared without bounds; its impls carry them.
 	tparams := typeArgsOf(named)
 	switch u := named.Underlying().(type) {
@@ -419,6 +423,12 @@ func (e *Emitter) structDecl(name, tparams string, st *types.Struct, named *type
 		fields = append(fields, fname)
 		fmt.Fprintf(&b, "    pub %s: %s,\n", fname, e.rustType(f.Type()))
 	}
+	if unused := unusedTypeParams(named, st); len(unused) > 0 {
+		// Rust requires a struct to use its type parameters: a marker
+		// that takes no space uses the ones no field does.
+		fields = append(fields, phantomField)
+		fmt.Fprintf(&b, "    pub %s: std::marker::PhantomData<fn() -> (%s,)>,\n", phantomField, strings.Join(unused, ", "))
+	}
 	b.WriteString("}\n")
 	args := typeArgsOf(named)
 	compare := ""
@@ -436,6 +446,79 @@ func (e *Emitter) structDecl(name, tparams string, st *types.Struct, named *type
 	}
 	fmt.Fprintf(&b, "go_struct!(%s%s { %s }%s);\n", name, args, strings.Join(fields, ", "), compare)
 	return b.String()
+}
+
+// phantomField is the field a generic struct has for type parameters no
+// Go field uses. It is a reserved name: a Go field of that name is
+// written with a trailing underscore.
+const phantomField = "_types"
+
+// unusedTypeParams are a generic struct's type parameters that none of
+// its fields' types mentions.
+func unusedTypeParams(named *types.Named, st *types.Struct) []string {
+	if named == nil {
+		return nil
+	}
+	var out []string
+	tps := named.TypeParams()
+	for i := 0; i < tps.Len(); i++ {
+		used := false
+		for j := 0; j < st.NumFields() && !used; j++ {
+			used = mentionsType(st.Field(j).Type(), tps.At(i), map[types.Type]bool{})
+		}
+		if !used {
+			out = append(out, ident(tps.At(i).Obj().Name()))
+		}
+	}
+	return out
+}
+
+// mentionsType reports whether a type is or contains another.
+func mentionsType(t, in types.Type, seen map[types.Type]bool) bool {
+	if types.Identical(t, in) {
+		return true
+	}
+	if seen[t] {
+		return false
+	}
+	seen[t] = true
+	switch t := types.Unalias(t).(type) {
+	case *types.Pointer:
+		return mentionsType(t.Elem(), in, seen)
+	case *types.Slice:
+		return mentionsType(t.Elem(), in, seen)
+	case *types.Array:
+		return mentionsType(t.Elem(), in, seen)
+	case *types.Chan:
+		return mentionsType(t.Elem(), in, seen)
+	case *types.Map:
+		return mentionsType(t.Key(), in, seen) || mentionsType(t.Elem(), in, seen)
+	case *types.Struct:
+		for i := 0; i < t.NumFields(); i++ {
+			if mentionsType(t.Field(i).Type(), in, seen) {
+				return true
+			}
+		}
+	case *types.Signature:
+		for _, tup := range []*types.Tuple{t.Params(), t.Results()} {
+			for i := 0; i < tup.Len(); i++ {
+				if mentionsType(tup.At(i).Type(), in, seen) {
+					return true
+				}
+			}
+		}
+	case *types.Named:
+		for i := 0; i < t.TypeArgs().Len(); i++ {
+			if mentionsType(t.TypeArgs().At(i), in, seen) {
+				return true
+			}
+		}
+	case *types.Interface:
+		// An interface field is Iface, or a newtype that holds its type
+		// parameters in a marker of its own.
+		return types.Identical(t, in)
+	}
+	return false
 }
 
 // fieldIdent is a struct field's Rust name: blank fields are numbered.

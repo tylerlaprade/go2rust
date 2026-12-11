@@ -229,6 +229,10 @@ func (e *Emitter) localName(v *types.Var) string {
 			return name + "_"
 		}
 	}
+	if v.Name() == "error" {
+		// The predeclared error is a newtype, which a let cannot shadow.
+		return name + "_"
+	}
 	if e.nearLocalType(v) {
 		// A type declared in a function is a Rust item, which a let
 		// cannot shadow anywhere in the item's block.

@@ -138,6 +138,12 @@ func isReservedName(s string) bool {
 		"Option", "Some", "None", "Box", "Vec", "String", "Ok", "Err", "Result", "Clone", "Copy", "Send",
 		"Sync", "Default", "PartialEq", "Eq", "Hash", "Fn", "FnMut", "FnOnce", "Drop", "Sized", "Into", "From",
 		"str", "main_go",
+		// The names the emitter gives its own locals: a function's
+		// deferred calls, a range over a function's state, a closure's
+		// parameter for the value it reaches into.
+		"defers", "body_defers", "range_defers", "range_exit", "range_result", "_flush", "v_",
+		// A generic struct's marker for unused type parameters.
+		"_types",
 		// The emitter copies values with .clone(): a Go method of that
 		// name would be called instead.
 		"clone":
@@ -173,7 +179,33 @@ func (e *Emitter) objName(obj types.Object) string {
 	if obj.Pkg() != nil && obj.Pkg() != e.pkg && obj.Parent() == obj.Pkg().Scope() {
 		return e.pkgQualifier(obj.Pkg()) + "::" + ident(obj.Name())
 	}
+	if tn, ok := obj.(*types.TypeName); ok && localHidesPackageName(tn) {
+		// A type declared in a function is a Rust item, which the whole
+		// of its block sees: named as it is, it would hide the
+		// package's variable, function, type or import of that name
+		// there, before its declaration too. (Not name_: a variable
+		// named like the package's type is that.)
+		return ident(obj.Name()) + "_local"
+	}
 	return ident(obj.Name())
+}
+
+// localHidesPackageName reports a type declared in a function with the
+// name of something its package declares or a file imports.
+func localHidesPackageName(tn *types.TypeName) bool {
+	p := tn.Pkg()
+	if p == nil || tn.Parent() == nil || tn.Parent() == p.Scope() || tn.Parent() == types.Universe {
+		return false
+	}
+	if p.Scope().Lookup(tn.Name()) != nil {
+		return true
+	}
+	for _, imp := range p.Imports() {
+		if imp.Name() == tn.Name() {
+			return true
+		}
+	}
+	return false
 }
 
 // pkgQualifier is how a file names another package: by the alias the

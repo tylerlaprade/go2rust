@@ -91,18 +91,20 @@ func (e *Emitter) indexPlace(x *ast.IndexExpr) (pre []string, root, path string)
 		pre, root, path = e.placeOf(x.X)
 		ipre, iv := e.operand(x.Index)
 		pre = append(pre, ipre...)
+		// The index now, its check when the place is read or written
+		// (an assignment checks after storing what comes before, 3.3).
 		i := e.fresh("i")
-		pre = append(pre, fmt.Sprintf("let %s = go_index(%s, %d);", i, e.asInt(iv, x.Index), u.Len()))
+		pre = append(pre, fmt.Sprintf("let %s = %s;", i, e.asInt(iv, x.Index)))
 		// A named array type's elements are in its newtype.
-		return pre, root, e.under(path, bt) + "[" + i + "]"
+		return pre, root, fmt.Sprintf("%s[go_index(%s, %d)]", e.underPath(path, bt), i, u.Len())
 	case *types.Pointer:
 		arr := core(u.Elem()).(*types.Array)
 		pre, root = e.operand(x.X)
 		ipre, iv := e.operand(x.Index)
 		pre = append(pre, ipre...)
 		i := e.fresh("i")
-		pre = append(pre, fmt.Sprintf("let %s = go_index(%s, %d);", i, e.asInt(iv, x.Index), arr.Len()))
-		return pre, e.under(root, bt), e.under("", u.Elem()) + "[" + i + "]"
+		pre = append(pre, fmt.Sprintf("let %s = %s;", i, e.asInt(iv, x.Index)))
+		return pre, e.under(root, bt), fmt.Sprintf("%s[go_index(%s, %d)]", e.underPath("", u.Elem()), i, arr.Len())
 	case *types.Slice:
 		var s string
 		pre, s = e.operand(x.X)
@@ -123,6 +125,19 @@ func (e *Emitter) asInt(v string, x ast.Expr) string {
 	return "(" + e.under(v, t) + " as isize)"
 }
 
+// underPath is a path to the underlying value of the value at path, in
+// place: a newtype's contents, or a type parameter's core value.
+func (e *Emitter) underPath(path string, t types.Type) string {
+	if tp, ok := types.Unalias(t).(*types.TypeParam); ok && coreType(tp) != nil {
+		return path + underInPlace
+	}
+	return e.under(path, t)
+}
+
+// underInPlace is the step of a path into a type parameter's core value,
+// which takes the value mutably, so a read through it does too.
+const underInPlace = ".under_mut()"
+
 // readPlace reads a copy of the value at a place.
 func (e *Emitter) readPlace(root, path string, t types.Type) string {
 	if path == "" {
@@ -132,7 +147,11 @@ func (e *Emitter) readPlace(root, path string, t types.Type) string {
 	if isCopy(t) {
 		clone = ""
 	}
-	return fmt.Sprintf("%s.with(|v_| v_%s%s)", root, path, clone)
+	with := "with"
+	if strings.Contains(path, underInPlace) {
+		with = "with_mut"
+	}
+	return fmt.Sprintf("%s.%s(|v_| v_%s%s)", root, with, path, clone)
 }
 
 // writePlace stores an already-computed value at a place.

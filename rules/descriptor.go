@@ -15,7 +15,7 @@ import (
 // wrapper that takes the receiver out of the interface's box.
 func (e *Emitter) goTypeImpls(n *types.Named) string {
 	var b strings.Builder
-	name := ident(n.Obj().Name())
+	name := e.objName(n.Obj())
 	goTypeName := n.Obj().Name()
 	args := typeArgsOf(n)
 	tparams := e.typeParams(n.TypeParams())

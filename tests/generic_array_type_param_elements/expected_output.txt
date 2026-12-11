@@ -1,0 +1,4 @@
+[11 22 33 44] 110
+[3 3 6 9] 21
+[7 0 0 0] 0
+recovered: runtime error: index out of range [4] with length 4
