@@ -175,6 +175,37 @@ impl<K: GoHash + PartialEq + Clone, V: Clone + Zero> Map<K, V> {
         }
     }
 
+    /// Begins an iteration that reads slots by position (slot), as
+    /// reflect's MapIter does: the map keeps its slots where they are
+    /// until end_range. The number of slots.
+    pub fn begin_range(&self) -> usize {
+        match self.inner() {
+            Some(m) => {
+                m.iters += 1;
+                m.entries.len()
+            }
+            None => 0,
+        }
+    }
+
+    /// The entry in slot `i`, if it is still in the map.
+    pub fn slot(&self, i: usize) -> Option<(K, V)>
+    where
+        V: Clone,
+    {
+        match self.inner()?.entries.get(i) {
+            Some(Some((k, v))) => Some((k.clone(), v.clone())),
+            _ => None,
+        }
+    }
+
+    /// Ends an iteration begin_range began.
+    pub fn end_range(&self) {
+        if let Some(m) = self.inner() {
+            m.iters -= 1;
+        }
+    }
+
     /// `for k, v := range m`: iterates over the keys present when the loop
     /// starts, skipping one deleted meanwhile, as Go allows.
     pub fn iter(&self) -> MapIter<K, V> {

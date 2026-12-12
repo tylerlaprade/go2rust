@@ -2107,7 +2107,7 @@ impl Value {
         if t.kind != K::Map {
             Self::bad(t, "MapRange");
         }
-        Ptr::new(MapIter { m: self, entries: Gc::new(Vec::new()), i: -1 })
+        Ptr::new(MapIter { m: self, ..MapIter::zero() })
     }
 
     pub fn MapKeys(self) -> Slice<Value> {
@@ -2148,6 +2148,24 @@ impl Value {
     }
 
     /// Sets the value to its type's zero value.
+    /// Go 1.21's Clear: deletes every entry of a map, or sets every
+    /// element of a slice to its zero value.
+    pub fn Clear(self) {
+        let t = self.must("reflect.Value.Clear");
+        match (t.kind, t.ops) {
+            (K::Map, Ops::Map { clear, .. }) => unsafe { clear(self.ptr) },
+            (K::Slice, _) => {
+                let s = unsafe { &*(self.ptr as *const RawSlice) };
+                let e = (t.elem.unwrap())();
+                let z = (e.zero)();
+                for i in 0..s.len {
+                    unsafe { (e.copy)(s.p.add(i * e.rsize), Gc::as_ptr(&z) as *const u8) }
+                }
+            }
+            _ => Self::bad(t, "Clear"),
+        }
+    }
+
     pub fn SetZero(self) {
         let t = self.must_set("SetZero");
         let z = (t.zero)();
@@ -2518,18 +2536,25 @@ fn map_entries(v: &Value, t: &'static Desc) -> Vec<(Value, Value)> {
 
 // ---- MapIter.
 
-/// An iteration over a map, from Value.MapRange. It visits the entries
-/// the map had when the first Next was called.
+/// An iteration over a map, from Value.MapRange: the slots the map had
+/// at the first Next, each produced while its entry is still in the map,
+/// as Go's map iteration skips an entry deleted before it is reached.
 #[derive(Clone, Copy)]
 pub struct MapIter {
     pub m: Value,
-    pub entries: Gc<Vec<(Value, Value)>>,
-    pub i: isize,
+    /// The map's slots, from the first Next, and the next one to look at.
+    pub slots: usize,
+    pub next: usize,
+    pub started: bool,
+    pub done: bool,
+    /// The entry Next found.
+    pub key: Value,
+    pub val: Value,
 }
 
 impl Zero for MapIter {
     fn zero() -> Self {
-        MapIter { m: Value::zero(), entries: Gc::new(Vec::new()), i: -1 }
+        MapIter { m: Value::zero(), slots: 0, next: 0, started: false, done: false, key: Value::zero(), val: Value::zero() }
     }
 }
 
@@ -2537,33 +2562,48 @@ impl MapIter {
     pub fn Next(p: Ptr<MapIter>) -> bool {
         p.with_mut(|it| {
             let Some(t) = it.m.typ_ else { panic_str("MapIter.Next called on an iterator that does not have an associated map Value".to_string()) };
-            if it.i == -1 {
-                it.entries = Gc::new(map_entries(&it.m, t));
-            }
-            if it.i + 1 > it.entries.len() as isize {
+            let Ops::Map { begin_range, slot, end_range, .. } = t.ops else { Value::bad(t, "MapRange") };
+            if it.done {
                 panic_str("MapIter.Next called on exhausted iterator".to_string());
             }
-            it.i += 1;
-            (it.i as usize) < it.entries.len()
+            if !it.started {
+                it.started = true;
+                it.slots = unsafe { begin_range(it.m.ptr) };
+            }
+            let (kt, et) = ((t.key.unwrap())(), (t.elem.unwrap())());
+            while it.next < it.slots {
+                let i = it.next;
+                it.next += 1;
+                if let Some((k, v)) = unsafe { slot(it.m.ptr, i) } {
+                    it.key = boxed(kt, k, it.m.flag & RO);
+                    it.val = boxed(et, v, it.m.flag & RO);
+                    return true;
+                }
+            }
+            unsafe { end_range(it.m.ptr) };
+            it.done = true;
+            it.key = Value::zero();
+            it.val = Value::zero();
+            false
         })
     }
 
     pub fn Key(p: Ptr<MapIter>) -> Value {
-        p.with(|it| match it.entries.get(it.i.max(0) as usize) {
-            Some((k, _)) if it.i >= 0 => k.clone(),
-            _ => panic_str("MapIter.Key called before Next or on exhausted iterator".to_string()),
+        p.with(|it| match it.key.typ_ {
+            Some(_) => it.key,
+            None => panic_str("MapIter.Key called before Next or on exhausted iterator".to_string()),
         })
     }
 
     pub fn Value(p: Ptr<MapIter>) -> Value {
-        p.with(|it| match it.entries.get(it.i.max(0) as usize) {
-            Some((_, v)) if it.i >= 0 => v.clone(),
-            _ => panic_str("MapIter.Value called before Next or on exhausted iterator".to_string()),
+        p.with(|it| match it.val.typ_ {
+            Some(_) => it.val,
+            None => panic_str("MapIter.Value called before Next or on exhausted iterator".to_string()),
         })
     }
 
     pub fn Reset(p: Ptr<MapIter>, v: Value) {
-        p.with_mut(|it| *it = MapIter { m: v, entries: Gc::new(Vec::new()), i: -1 })
+        p.with_mut(|it| *it = MapIter { m: v, ..MapIter::zero() })
     }
 }
 

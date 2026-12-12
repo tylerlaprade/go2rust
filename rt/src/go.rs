@@ -274,7 +274,7 @@ impl Parts {
 
     /// The parts of `map[K]V`, or of a named type of it.
     pub fn map<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>() -> Parts {
-        Parts::Map(K::go_type, V::go_type, Ops::Map { len: map_len::<K, V>, entries: map_entries::<K, V>, index: map_index::<K, V>, clone: map_clone::<K, V>, make: |n| crate::mem::boxed(Map::<K, V>::make(n)), set: map_set::<K, V> })
+        Parts::Map(K::go_type, V::go_type, Ops::Map { len: map_len::<K, V>, entries: map_entries::<K, V>, index: map_index::<K, V>, clone: map_clone::<K, V>, make: |n| crate::mem::boxed(Map::<K, V>::make(n)), set: map_set::<K, V>, clear: map_clear::<K, V>, begin_range: map_begin_range::<K, V>, slot: map_slot::<K, V>, end_range: map_end_range::<K, V> })
     }
 
     /// The parts of `chan T`, or of a named type of it.
@@ -804,6 +804,23 @@ unsafe fn map_set<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>(p: *c
         Some(v) => m.set(k, v.downcast_ref::<V>().expect("go2rust: reflect: a map element boxed as another type").clone()),
         None => m.delete(&k),
     }
+}
+
+unsafe fn map_begin_range<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>(p: *const u8) -> usize {
+    (*(p as *const Map<K, V>)).begin_range()
+}
+
+unsafe fn map_end_range<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>(p: *const u8) {
+    (*(p as *const Map<K, V>)).end_range()
+}
+
+unsafe fn map_slot<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>(p: *const u8, i: usize) -> Option<(Gc<Val>, Gc<Val>)> {
+    let (k, v) = (*(p as *const Map<K, V>)).slot(i)?;
+    Some((crate::mem::boxed(k), crate::mem::boxed(v)))
+}
+
+unsafe fn map_clear<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>(p: *const u8) {
+    (*(p as *const Map<K, V>)).clear()
 }
 
 unsafe fn map_index<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>(p: *const u8, k: &Val) -> Option<Gc<Val>> {

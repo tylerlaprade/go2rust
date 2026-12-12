@@ -171,6 +171,12 @@ pub enum Ops {
         /// `m[k] = v`, or `delete(m, k)` without a value; the key and
         /// value are boxed as the map's key and element types.
         set: unsafe fn(*const u8, &Val, Option<&Val>),
+        /// `clear(m)`: every entry, NaN keys' included.
+        clear: unsafe fn(*const u8),
+        /// An iteration by slot (Map::begin_range, slot, end_range).
+        begin_range: unsafe fn(*const u8) -> usize,
+        slot: unsafe fn(*const u8, usize) -> Option<(Gc<Val>, Gc<Val>)>,
+        end_range: unsafe fn(*const u8),
     },
     /// The channel at an address: its length and capacity; a receive,
     /// boxed as the element type, and whether it got a sent value; a send
