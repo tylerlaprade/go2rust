@@ -39,9 +39,49 @@ pub fn GOROOT() -> GoString {
 
 pub fn KeepAlive(_x: Iface) {}
 
-/// Go runs finalizers only when the collector frees an object, and need
-/// not run them before the program exits; nothing is collected here.
-pub fn SetFinalizer(_obj: Iface, _finalizer: Iface) {}
+/// runtime.SetFinalizer: `finalizer` runs, on a goroutine of its own,
+/// after the collector finds `obj` unreachable. A nil finalizer clears
+/// the one set. As Go, the finalizer is called with obj, which it may
+/// take as any type obj's is assignable to.
+pub fn SetFinalizer(obj: Iface, finalizer: Iface) {
+    let Some(ot) = obj.t else { fatal("runtime.SetFinalizer: first argument is nil") };
+    if ot.kind != crate::iface::Kind::Pointer {
+        fatal(&format!("runtime.SetFinalizer: first argument is {}, not pointer", ot.name))
+    }
+    // A pointer is one word.
+    let p = unsafe { *(obj.data_ptr() as *const *mut u8) };
+    if p.is_null() {
+        fatal("runtime.SetFinalizer: pointer not in allocated block")
+    }
+    let f = match finalizer.t {
+        None => None,
+        Some(ft) => {
+            let crate::iface::Ops::Func { call, .. } = ft.ops else {
+                fatal(&format!("runtime.SetFinalizer: second argument is {}, not a function", ft.name))
+            };
+            if ft.params.len() != 1 {
+                fatal(&format!("runtime.SetFinalizer: cannot pass {} to finalizer {}", ot.name, ft.name))
+            }
+            let fin: crate::mem::Gc<crate::iface::Val> = finalizer.v.expect("go2rust: a non-nil function value has a box");
+            Some(Box::new(move |p: *mut u8| {
+                // obj, rebuilt from its address: the finalizer must not
+                // hold obj itself, or obj would never be unreachable.
+                let arg = Iface::with_type_arc(ot, unsafe { (ot.boxv)(&p as *const *mut u8 as *const u8) });
+                call(&*fin, vec![arg]);
+            }) as crate::gc::Finalizer)
+        }
+    };
+    if crate::gc::set_finalizer(p, f) == Some(false) {
+        fatal("runtime.SetFinalizer: pointer not at beginning of allocated block")
+    }
+}
+
+/// Go's throw: a fatal error that recover cannot stop.
+fn fatal(msg: &str) -> ! {
+    crate::print::flush_stdout();
+    crate::print::write_fd(2, format!("fatal error: {msg}\n").as_bytes());
+    std::process::exit(2)
+}
 
 /// A breakpoint trap. With no debugger attached, Go's runtime takes the
 /// SIGTRAP as a crash: it prints the signal and the goroutines, and exits
@@ -337,8 +377,10 @@ pub fn NumGoroutine() -> isize {
     crate::sched::live() as isize
 }
 
-/// A collection collects nothing: memory is freed as it is dropped.
-pub fn GC() {}
+/// A full collection.
+pub fn GC() {
+    crate::gc::collect()
+}
 
 // Call stacks: Go records a program counter per frame; the Rust here has
 // no table from addresses back to Go functions and lines. Caller says
@@ -421,8 +463,7 @@ pub fn exitsyscall() {}
 macro_rules! mem_stats {
     ($($f:ident: $t:ty),* $(,)?) => {
         /// runtime.MemStats, laid out as Go's (its last field, BySize, is
-        /// not here). There is no Go heap or collector to describe:
-        /// ReadMemStats panics.
+        /// not here).
         #[derive(Clone, PartialEq)]
         #[repr(C)]
         pub struct MemStats {
@@ -462,6 +503,22 @@ mem_stats!(
     EnableGC: bool, DebugGC: bool,
 );
 
-pub fn ReadMemStats(_m: Ptr<MemStats>) {
-    crate::panic::go_panic(Iface::new(GoString::lit("go2rust: runtime.ReadMemStats is not supported: there is no Go heap to measure")))
+/// runtime.ReadMemStats: the collector's heap, in Go's terms. What the
+/// collector does not count (objects, stacks, the allocator's own
+/// structures, pauses) reads zero.
+pub fn ReadMemStats(m: Ptr<MemStats>) {
+    let s = crate::gc::stats();
+    let inuse = (s.heap - s.free - s.unmapped) as u64;
+    let mut ms = MemStats::zero();
+    ms.Alloc = inuse;
+    ms.HeapAlloc = inuse;
+    ms.HeapInuse = inuse;
+    ms.TotalAlloc = s.total as u64;
+    ms.Sys = s.heap as u64;
+    ms.HeapSys = s.heap as u64;
+    ms.HeapIdle = (s.free + s.unmapped) as u64;
+    ms.HeapReleased = s.unmapped as u64;
+    ms.NumGC = s.collections as u32;
+    ms.EnableGC = true;
+    m.store(ms);
 }

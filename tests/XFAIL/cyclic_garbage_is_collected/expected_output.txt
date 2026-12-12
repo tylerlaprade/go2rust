@@ -1,0 +1,3 @@
+heap under 64 MB: true
+collected: true
+allocated over 100 MB in all: true

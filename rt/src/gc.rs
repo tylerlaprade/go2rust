@@ -27,6 +27,13 @@ extern "C" {
     fn GC_realloc(p: *mut c_void, n: usize) -> *mut c_void;
     fn GC_add_roots(lo: *mut c_void, hi: *mut c_void);
     fn GC_gcollect();
+    fn GC_get_heap_usage_safe(heap: *mut usize, free: *mut usize, unmapped: *mut usize, since_gc: *mut usize, total: *mut usize);
+    fn GC_get_gc_no() -> usize;
+    fn GC_base(p: *mut c_void) -> *mut c_void;
+    fn GC_register_finalizer(obj: *mut c_void, f: Option<extern "C" fn(*mut c_void, *mut c_void)>, cd: *mut c_void, ofn: *mut c_void, ocd: *mut *mut c_void);
+    fn GC_set_finalize_on_demand(on: i32);
+    fn GC_set_finalizer_notifier(f: extern "C" fn());
+    fn GC_invoke_finalizers() -> i32;
     fn GC_general_register_disappearing_link(link: *mut *mut c_void, obj: *const c_void) -> i32;
     fn GC_allow_register_threads();
     fn GC_get_stack_base(sb: *mut StackBase) -> i32;
@@ -94,6 +101,110 @@ pub fn init() {
         GC_allow_register_threads();
         register_first_thread_tls();
     }
+}
+
+/// What the collector's heap holds, in bytes, and its collections.
+pub struct Stats {
+    /// The heap's size, which the collector has from the system.
+    pub heap: usize,
+    /// Bytes in the heap that hold no object.
+    pub free: usize,
+    /// Bytes the collector gave back to the system.
+    pub unmapped: usize,
+    /// Bytes allocated since the program started.
+    pub total: usize,
+    pub collections: usize,
+}
+
+pub fn stats() -> Stats {
+    let (mut heap, mut free, mut unmapped, mut since, mut total) = (0, 0, 0, 0, 0);
+    unsafe {
+        GC_get_heap_usage_safe(&mut heap, &mut free, &mut unmapped, &mut since, &mut total);
+        Stats { heap, free, unmapped, total: total + since, collections: GC_get_gc_no() }
+    }
+}
+
+// ---- Finalizers.
+
+/// What runs when the collector frees an object, given its address.
+pub type Finalizer = Box<dyn FnOnce(*mut u8) + Send>;
+
+/// The finalizers set, by their objects' inverted addresses: the table
+/// keeps each finalizer and what it holds alive, and not its object.
+static FINALIZERS: std::sync::Mutex<Option<std::collections::HashMap<usize, usize>>> = std::sync::Mutex::new(None);
+
+/// Whether finalizers are ready to run, and the condition the
+/// finalizer thread waits on.
+static READY: std::sync::Mutex<bool> = std::sync::Mutex::new(false);
+static WAKE_FINALIZERS: std::sync::Condvar = std::sync::Condvar::new();
+
+extern "C" fn finalizers_ready() {
+    *READY.lock().unwrap_or_else(|e| e.into_inner()) = true;
+    WAKE_FINALIZERS.notify_one();
+}
+
+extern "C" fn run_finalizer(obj: *mut c_void, _: *mut c_void) {
+    let cd = FINALIZERS.lock().unwrap_or_else(|e| e.into_inner()).as_mut().and_then(|m| m.remove(&!(obj as usize)));
+    if let Some(cd) = cd {
+        // SAFETY: set_finalizer stored a leaked Box of this type.
+        let f = unsafe { Box::from_raw(cd as *mut Finalizer) };
+        f(obj as *mut u8)
+    }
+}
+
+/// Sets, or with None clears, the finalizer of the object at `obj`. An
+/// address that is not the start of an object on the collector's heap
+/// (a global, a zero-size value) gets none, as Go sets none on memory it
+/// did not allocate. Whether `obj` starts its object: None when it is
+/// not on the heap at all.
+pub fn set_finalizer(obj: *mut u8, f: Option<Finalizer>) -> Option<bool> {
+    let base = unsafe { GC_base(obj as *mut c_void) } as *mut u8;
+    if base.is_null() {
+        return None;
+    }
+    if base != obj {
+        return Some(false);
+    }
+    start_finalizer_thread();
+    let mut table = FINALIZERS.lock().unwrap_or_else(|e| e.into_inner());
+    let table = table.get_or_insert_with(Default::default);
+    if let Some(old) = table.remove(&!(obj as usize)) {
+        drop(unsafe { Box::from_raw(old as *mut Finalizer) });
+    }
+    unsafe {
+        match f {
+            Some(f) => {
+                table.insert(!(obj as usize), Box::into_raw(Box::new(f)) as usize);
+                GC_register_finalizer(obj as *mut c_void, Some(run_finalizer), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
+            }
+            None => GC_register_finalizer(obj as *mut c_void, None, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut()),
+        }
+    }
+    Some(true)
+}
+
+/// Starts, once, the thread that runs finalizers as the collector
+/// readies them: Go runs them on a goroutine of their own.
+fn start_finalizer_thread() {
+    static STARTED: std::sync::Once = std::sync::Once::new();
+    STARTED.call_once(|| {
+        unsafe {
+            GC_set_finalize_on_demand(1);
+            GC_set_finalizer_notifier(finalizers_ready);
+        }
+        spawn(64 << 20, || loop {
+            let mut ready = READY.lock().unwrap_or_else(|e| e.into_inner());
+            while !*ready {
+                ready = WAKE_FINALIZERS.wait(ready).unwrap_or_else(|e| e.into_inner());
+            }
+            *ready = false;
+            drop(ready);
+            crate::panic::run_goroutine(|| unsafe {
+                GC_invoke_finalizers();
+            });
+        })
+        .detach();
+    });
 }
 
 /// A weak reference to an object: its address, which the collector
