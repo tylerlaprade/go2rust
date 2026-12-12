@@ -120,6 +120,7 @@ func (p *pass) nested(s ast.Stmt) {
 	case *ast.ForStmt:
 		p.block(s.Body)
 	case *ast.RangeStmt:
+		p.parallelRange(s)
 		p.block(s.Body)
 	case *ast.SwitchStmt:
 		p.clauses(s.Body)
@@ -128,6 +129,89 @@ func (p *pass) nested(s ast.Stmt) {
 	case *ast.SelectStmt:
 		p.clauses(s.Body)
 	}
+}
+
+// parallelRange gives a range that assigns its key and value to places
+// it already has an assignment statement of their own, when the value's
+// place reads the key's variable: `for i, x[i] = range y { … }` becomes
+// `for k1, v1 := range y { i, x[i] = k1, v1; … }`. The range assigns as
+// that statement does, in parallel, so x is indexed with i as it was;
+// heldTargets then orders the statement as any other.
+func (p *pass) parallelRange(s *ast.RangeStmt) {
+	if s.Tok != token.ASSIGN || s.Key == nil || s.Value == nil {
+		return
+	}
+	key, ok := ast.Unparen(s.Key).(*ast.Ident)
+	if !ok || key.Name == "_" {
+		return
+	}
+	kv, ok := p.info.ObjectOf(key).(*types.Var)
+	if !ok {
+		return
+	}
+	if _, plain := ast.Unparen(s.Value).(*ast.Ident); plain {
+		return
+	}
+	reads := false
+	ast.Inspect(s.Value, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok && p.info.ObjectOf(id) == kv {
+			reads = true
+		}
+		return !reads
+	})
+	if !reads {
+		return
+	}
+	kt, vt := rangeTypes(p.info.TypeOf(s.X))
+	if kt == nil || vt == nil {
+		return
+	}
+	fresh := func(base string, t types.Type) (*ast.Ident, *ast.Ident) {
+		var name string
+		for i := 1; ; i++ {
+			name = fmt.Sprintf("%s%d", base, i)
+			if !p.names[name] {
+				break
+			}
+		}
+		p.names[name] = true
+		v := types.NewVar(s.For, p.pkg, name, t)
+		def := &ast.Ident{NamePos: s.For, Name: name}
+		use := &ast.Ident{NamePos: s.For, Name: name}
+		p.info.Defs[def] = v
+		p.info.Uses[use] = v
+		p.info.Types[use] = variable(t)
+		return def, use
+	}
+	kDef, kUse := fresh("k", kt)
+	vDef, vUse := fresh("v", vt)
+	assign := &ast.AssignStmt{Lhs: []ast.Expr{s.Key, s.Value}, TokPos: s.For, Tok: token.ASSIGN, Rhs: []ast.Expr{kUse, vUse}}
+	s.Key, s.Value, s.Tok = kDef, vDef, token.DEFINE
+	s.Body.List = append([]ast.Stmt{assign}, s.Body.List...)
+}
+
+// rangeTypes is the types of the key and value a range over a value of
+// type t produces, for parallelRange; nil for none.
+func rangeTypes(t types.Type) (types.Type, types.Type) {
+	switch u := underCore(t).(type) {
+	case *types.Basic:
+		if u.Info()&types.IsString != 0 {
+			return types.Typ[types.Int], types.Universe.Lookup("rune").Type()
+		}
+	case *types.Slice:
+		return types.Typ[types.Int], u.Elem()
+	case *types.Array:
+		return types.Typ[types.Int], u.Elem()
+	case *types.Pointer:
+		if a, ok := underCore(u.Elem()).(*types.Array); ok {
+			return types.Typ[types.Int], a.Elem()
+		}
+	case *types.Map:
+		return u.Key(), u.Elem()
+	}
+	// A range over a function is left as it is: gc's rewrite of its body
+	// assigns the key, then the value (range_over_func_results_and_bindings).
+	return nil, nil
 }
 
 func (p *pass) clauses(b *ast.BlockStmt) {

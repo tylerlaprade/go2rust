@@ -161,6 +161,7 @@ The range expression is evaluated once, as Go does.
 | --- | --- |
 | `for i, v := range s` (slice) | `for (i, v) in s.range()`: length fixed at the start, `v` a copy of each element as it is reached |
 | `for i, v := range a` (array) | over a copy of the array, as Go copies it |
+| `for i, x[i] = range s` (assigning places it has) | assigns as `i, x[i] = k, v` would, in parallel: the order pass rewrites it to `for k1, v1 := range s { i, x[i] = k1, v1; … }` when the value's place reads the key's variable. Over a function, gc assigns the key, then the value, and so does this |
 | `for i, r := range str` | `for (i, r) in str.runes()`: byte offsets, U+FFFD for invalid bytes |
 | `for k, v := range m` | `for (k, v) in m.range()`: Go's rules for entries added or deleted while ranging |
 | `for v := range ch` | `while let Some(v) = ch.recv_until_closed()` |

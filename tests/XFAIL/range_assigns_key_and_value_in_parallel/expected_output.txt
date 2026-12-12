@@ -1,0 +1,4 @@
+0 [10 99]
+0 ac
+second map[first:2]
+1 [8 0 7]
