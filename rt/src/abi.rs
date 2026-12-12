@@ -400,7 +400,8 @@ fn allocate(t: &'static Type) -> *mut AbiType {
         n += size_of::<UncommonType>() + methods_of(t).len() * size_of::<Method>();
     }
     if t.kind == Kind::Func {
-        n += (t.params.len() + t.results.len()) * size_of::<*const AbiType>();
+        let s = t.sig();
+        n += (s.params.len() + s.results.len()) * size_of::<*const AbiType>();
     }
     let words = 1 + n.div_ceil(8);
     let block: &'static mut [usize] = Box::leak(vec![0usize; words].into_boxed_slice());
@@ -466,8 +467,9 @@ unsafe fn fill(t: &'static Type, p: *mut AbiType) {
         }
         Kind::Func => {
             let f = p as *mut FuncType;
-            (*f).in_count = t.params.len() as u16;
-            (*f).out_count = t.results.len() as u16 | if t.variadic { 1 << 15 } else { 0 };
+            let s = t.sig();
+            (*f).in_count = s.params.len() as u16;
+            (*f).out_count = s.results.len() as u16 | if s.variadic { 1 << 15 } else { 0 };
         }
         Kind::Interface => {
             let i = p as *mut InterfaceType;
@@ -539,7 +541,8 @@ unsafe fn fill(t: &'static Type, p: *mut AbiType) {
     }
     if t.kind == Kind::Func {
         let ps = base.add(at) as *mut *const AbiType;
-        for (k, x) in t.params.iter().chain(t.results.iter()).enumerate() {
+        let s = t.sig();
+        for (k, x) in s.params.iter().chain(s.results.iter()).enumerate() {
             ps.add(k).write(x.abi());
         }
     }

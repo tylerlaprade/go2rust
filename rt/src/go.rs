@@ -259,9 +259,17 @@ pub enum Parts {
     /// Parts::chan::<T>(), recv_chan, send_chan.
     Chan(fn() -> &'static Type, Ops, u8),
     Struct(fn() -> Vec<Field>),
+    /// A named func type's underlying func type: Parts::func::<Func<F>>().
+    Func(fn() -> &'static Type),
 }
 
 impl Parts {
+    /// The parts of a named type whose underlying type is the func type
+    /// `F`.
+    pub fn func<F: GoType>() -> Parts {
+        Parts::Func(F::go_type)
+    }
+
     /// The parts of `[N]T`, or of a named type whose underlying type it is.
     pub fn array<T: GoType + Zero, const N: usize>() -> Parts {
         Parts::Array(T::go_type, N, <Slice<T> as GoType>::go_type)
@@ -539,8 +547,10 @@ fn build<T: GoType + Zero>(name: String, pkg_path: &'static str, kind: Kind, siz
     let (methods, mnames) = sorted(methods);
     let (mut elem, mut key, mut len, mut fields, mut ops, mut chan_dir) = (None, None, 0, &[][..], Ops::None, crate::chan::BOTH);
     let mut slice_of = None;
+    let mut sig = None;
     match parts {
         Parts::None => {}
+        Parts::Func(f) => sig = Some(f),
         Parts::Elem(e) => elem = Some(e),
         Parts::Array(e, n, s) => {
             elem = Some(e);
@@ -586,6 +596,7 @@ fn build<T: GoType + Zero>(name: String, pkg_path: &'static str, kind: Kind, siz
         params: &[],
         results: &[],
         variadic: false,
+        sig,
         chan_dir,
         imethods: &[],
         itypes: &[],
@@ -938,7 +949,8 @@ macro_rules! func_go_types {
                 type F<$($p,)* R> = dyn Fn($($p),*) -> R + Send + Sync;
                 let ops = Ops::Func {
                     call: |f, args| {
-                        let f = f.downcast_ref::<crate::func::Func<F<$($p,)* R>>>().expect("reflect: a function of another type");
+                        // SAFETY: the caller's word is a function value of this type.
+                        let f = unsafe { &*(f as *const crate::func::Func<F<$($p,)* R>>) };
                         let mut it = args.into_iter();
                         result_ifaces::<R>((f.get())($(<$p as GoType>::from_arg(it.next().expect("reflect: too few arguments"))),*))
                     },
@@ -967,7 +979,8 @@ macro_rules! func_go_types {
                 type F<$($p,)* $($r),*> = dyn Fn($($p),*) -> ($($r),*) + Send + Sync;
                 let ops = Ops::Func {
                     call: |f, args| {
-                        let f = f.downcast_ref::<crate::func::Func<F<$($p,)* $($r),*>>>().expect("reflect: a function of another type");
+                        // SAFETY: the caller's word is a function value of this type.
+                        let f = unsafe { &*(f as *const crate::func::Func<F<$($p,)* $($r),*>>) };
                         let mut it = args.into_iter();
                         let ($($r),*) = (f.get())($(<$p as GoType>::from_arg(it.next().expect("reflect: too few arguments"))),*);
                         vec![$(Iface::new($r)),*]

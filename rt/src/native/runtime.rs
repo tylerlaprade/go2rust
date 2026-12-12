@@ -57,17 +57,17 @@ pub fn SetFinalizer(obj: Iface, finalizer: Iface) {
     let f = match finalizer.t {
         None => None,
         Some(ft) => {
-            let crate::iface::Ops::Func { call, .. } = ft.ops else {
+            let crate::iface::Ops::Func { call, .. } = ft.sig().ops else {
                 fatal(&format!("runtime.SetFinalizer: second argument is {}, not a function", ft.name))
             };
-            if ft.params.len() != 1 {
+            if ft.sig().params.len() != 1 {
                 fatal(&format!("runtime.SetFinalizer: cannot pass {} to finalizer {}", ot.name, ft.name))
             }
             Some(Box::new(move |p: *mut u8| {
                 // obj, rebuilt from its address: the finalizer must not
                 // hold obj itself, or obj would never be unreachable.
                 let arg = Iface::with_type_arc(ot, unsafe { (ot.boxv)(&p as *const *mut u8 as *const u8) });
-                call(finalizer.val(), vec![arg]);
+                unsafe { call(finalizer.value_addr(), vec![arg]) };
             }) as crate::gc::Finalizer)
         }
     };

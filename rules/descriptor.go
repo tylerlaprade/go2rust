@@ -279,7 +279,8 @@ func kindOf(t types.Type) string {
 
 // typeParts describes the parts of a type reflect reads: a struct's
 // fields, the element of a pointer, slice, array, map or channel, a map's
-// key, and what reflect does to a slice, map or channel.
+// key, what reflect does to a slice, map or channel, and a func type's
+// signature.
 func (e *Emitter) typeParts(t types.Type) string {
 	switch u := core(t).(type) {
 	case *types.Struct:
@@ -300,6 +301,10 @@ func (e *Emitter) typeParts(t types.Type) string {
 	case *types.Chan:
 		parts := map[types.ChanDir]string{types.SendRecv: "chan", types.RecvOnly: "recv_chan", types.SendOnly: "send_chan"}[u.Dir()]
 		return "gort::Parts::" + parts + "::<" + e.rustType(u.Elem()) + ">()"
+	case *types.Signature:
+		// A named func type's parameters, results and calls are its
+		// underlying type's.
+		return "gort::Parts::func::<" + e.rustType(u) + ">()"
 	}
 	return "gort::Parts::None"
 }

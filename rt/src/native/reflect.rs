@@ -177,10 +177,7 @@ fn func_of(t: &'static Desc, method: &str) -> &'static Desc {
     if t.kind != K::Func {
         panic_str(format!("reflect: {method} of non-func type {}", t.name));
     }
-    if !t.named.is_empty() {
-        unsupported(&format!("the signature of the named function type {}", t.name));
-    }
-    t
+    t.sig()
 }
 
 fn to_type(t: Option<&'static Desc>) -> Type {
@@ -384,7 +381,7 @@ impl TypeMethods for Iface {
         if t.kind != K::Func {
             panic_str(format!("reflect: IsVariadic of non-func type {}", t.name));
         }
-        t.variadic
+        t.sig().variadic
     }
     fn Elem(&self) -> Type {
         let t = type_of(self);
@@ -1191,8 +1188,9 @@ pub fn MakeFunc(typ: Type, f: Func<dyn Fn(Slice<Value>) -> Slice<Value> + Send +
         panic_str("reflect: call of MakeFunc with nil type".to_string());
     }
     let t = type_of(&typ);
-    let Ops::Func { make, .. } = t.ops else { panic_str("reflect: call of MakeFunc with non-Func type".to_string()) };
-    let (params, results) = (t.params, t.results);
+    let s = t.sig();
+    let Ops::Func { make, .. } = s.ops else { panic_str("reflect: call of MakeFunc with non-Func type".to_string()) };
+    let (params, results) = (s.params, s.results);
     // Its calls reach f's function first, as Go's recover sees them.
     let frame = f.frame().unwrap_or(crate::func::Frame::First);
     let imp = Arc::new(move |args: Vec<Iface>| -> Vec<Iface> {
@@ -1362,6 +1360,7 @@ impl Value {
         if t.kind != K::Func {
             panic_str(format!("reflect: call of reflect.Value.{op} on {} Value", kind_name(t)));
         }
+        let t = t.sig();
         let Ops::Func { call, .. } = t.ops else { unsupported(&format!("{op} of {}", t.name)) };
         let mut n = t.params.len();
         if op == "CallSlice" {
@@ -1395,8 +1394,7 @@ impl Value {
             args.push(slice);
         }
         let ins = args.into_iter().map(|a| a.Interface()).collect();
-        let f = unsafe { (t.boxv)(self.ptr) };
-        let outs: Vec<Value> = call(&*f, ins).into_iter().zip(t.results.iter()).map(|(o, rt)| value_as(rt, o)).collect();
+        let outs: Vec<Value> = unsafe { call(self.ptr, ins) }.into_iter().zip(t.results.iter()).map(|(o, rt)| value_as(rt, o)).collect();
         Slice::from(outs)
     }
 
@@ -2003,7 +2001,7 @@ impl Value {
                         return;
                     }
                 },
-                K::Func if t.params.len() == 1 && t.results.is_empty() => {
+                K::Func if t.sig().params.len() == 1 && t.sig().results.is_empty() => {
                     let rf = MakeFunc(Type::In(&to_type(Some(t)), 0), Func::from(move |ins: Slice<Value>| -> Slice<Value> {
                         Slice::from(vec![ValueOf(Iface::new((yield_.get())(ins.as_slice()[0].clone())))])
                     }));
@@ -2051,7 +2049,7 @@ impl Value {
                         }
                     }
                 }
-                K::Func if t.params.len() == 1 && t.results.is_empty() => {
+                K::Func if t.sig().params.len() == 1 && t.sig().results.is_empty() => {
                     let rf = MakeFunc(Type::In(&to_type(Some(t)), 0), Func::from(move |ins: Slice<Value>| -> Slice<Value> {
                         let ins = ins.as_slice();
                         Slice::from(vec![ValueOf(Iface::new((yield_.get())(ins[0].clone(), ins[1].clone())))])
@@ -2422,6 +2420,7 @@ fn identical_underlying(a: &'static Desc, b: &'static Desc) -> bool {
         K::Chan => a.chan_dir == b.chan_dir && same_opt(a.elem, b.elem),
         K::Map => same_opt(a.key, b.key) && same_opt(a.elem, b.elem),
         K::Func => {
+            let (a, b) = (a.sig(), b.sig());
             a.variadic == b.variadic
                 && a.params.len() == b.params.len()
                 && a.results.len() == b.results.len()

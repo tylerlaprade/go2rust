@@ -30,6 +30,7 @@ macro_rules! basic {
             params: &[],
             results: &[],
             variadic: false,
+            sig: None,
             chan_dir: 0,
             imethods: &[],
             itypes: &[],

@@ -109,6 +109,9 @@ pub struct Type {
     pub params: &'static [&'static Type],
     pub results: &'static [&'static Type],
     pub variadic: bool,
+    /// A named func type's signature: the unnamed func type it is a name
+    /// for, whose parameters, results and operations it has (Type::sig).
+    pub sig: Option<fn() -> &'static Type>,
     /// A channel's direction: 1 receive, 2 send, 3 both.
     pub chan_dir: u8,
     /// The method keys of an interface type.
@@ -192,12 +195,25 @@ pub enum Ops {
     /// in interfaces (reflect.Value.Call), and a function of the type
     /// that calls `imp` with its arguments (reflect.MakeFunc).
     Func {
-        call: fn(f: &Val, args: Vec<Iface>) -> Vec<Iface>,
+        /// Calls the function value at `f`, a word in memory.
+        call: unsafe fn(f: *const u8, args: Vec<Iface>) -> Vec<Iface>,
         make: fn(imp: Arc<dyn Fn(Vec<Iface>) -> Vec<Iface> + Send + Sync>, frame: crate::func::Frame) -> Gc<Val>,
     },
 }
 
 impl Type {
+    /// A func type's signature, parameters, results and operations: its
+    /// own, or a named func type's underlying one's. A named func type's
+    /// are found when first asked for, so that a type such as
+    /// `type stateFn func(*lexer) stateFn` is described before its
+    /// signature mentions it.
+    pub fn sig(&'static self) -> &'static Type {
+        match self.sig {
+            Some(f) => f(),
+            None => self,
+        }
+    }
+
     /// The method with this key ("Unwrap() []error"). A method of a
     /// generic type whose signature mentions the type's parameters is
     /// listed by its name alone, which then stands for any signature.
