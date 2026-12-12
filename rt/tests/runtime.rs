@@ -124,7 +124,38 @@ fn itabs() {
     assert_eq!(v.method::<fn(&gort::iface::Val) -> gort::GoString>(0)(v.val()).as_bytes(), b"boom");
     assert!(std::ptr::eq(v.to_any().ty().unwrap(), t) && v.to_any().data_ptr() == e.data_ptr());
     assert!(gort::NonEmpty::of(gort::Iface::default(), inter).is_nil());
+
+    // The table grows past its first size and finds what it held: 584
+    // types, none an error.
+    let mut types = Vec::new();
+    nested3::<isize>(&mut types);
+    assert_eq!(types.len(), 8 + 64 + 512);
+    for &pt in &types {
+        assert!(itab(inter, pt).is_none());
+    }
+    assert!(std::ptr::eq(itab(inter, t).unwrap(), tab));
+    for &pt in &types {
+        assert!(itab(inter, pt).is_none());
+    }
 }
+
+/// The descriptors of T wrapped in each of eight types, and those wrapped
+/// again, three levels deep.
+macro_rules! wrapped {
+    ($name:ident, $next:ident) => {
+        fn $name<T: gort::go::GoType + gort::Zero + 'static>(out: &mut Vec<&'static gort::iface::Type>) {
+            wrapped!(@each out $next [gort::Ptr<T>, gort::Slice<T>, [T; 1], [T; 2], [T; 3], [T; 4], [T; 5], [T; 6]]);
+        }
+    };
+    (@each $out:ident $next:ident [$($w:ty),*]) => {$(
+        $out.push(<$w as gort::go::GoType>::go_type());
+        $next::<$w>($out);
+    )*};
+}
+wrapped!(nested3, nested2);
+wrapped!(nested2, nested1);
+wrapped!(nested1, nested0);
+fn nested0<T>(_: &mut Vec<&'static gort::iface::Type>) {}
 
 fn main() {
     gort::gc::init();

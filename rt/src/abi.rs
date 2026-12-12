@@ -567,17 +567,76 @@ pub struct ITab {
 unsafe impl Send for ITab {}
 unsafe impl Sync for ITab {}
 
-/// The itabs built so far, by interface and dynamic type, as gc's
-/// itabTable keeps them: (interface, type) addresses to the itab's.
-static ITABS: Mutex<Option<std::collections::HashMap<(usize, usize), usize>>> = Mutex::new(None);
+/// The itabs built so far, as gc's itabTable keeps them: an open-addressed
+/// table of itab addresses, read without a lock, since every interface
+/// conversion looks one up. An itab whose first method word is 0 records
+/// a type that lacks one of the interface's methods.
+struct ItabTable {
+    mask: usize,
+    entries: Box<[AtomicPtr<ITab>]>,
+}
+
+static ITABS: AtomicPtr<ItabTable> = AtomicPtr::new(std::ptr::null_mut());
+
+/// Held to add an itab; counts the itabs in the table.
+static ITABS_ADD: Mutex<usize> = Mutex::new(0);
+
+impl ItabTable {
+    fn new(size: usize) -> &'static ItabTable {
+        let entries = (0..size).map(|_| AtomicPtr::new(std::ptr::null_mut())).collect();
+        Box::leak(Box::new(ItabTable { mask: size - 1, entries }))
+    }
+
+    /// The itab of `inter` and `t` in this table, probing as gc's find
+    /// does from the pair's hash.
+    fn find(&self, inter: &'static Type, t: &'static Type) -> Option<&'static ITab> {
+        let mut h = itab_hash(inter, t) & self.mask;
+        let mut step = 1;
+        loop {
+            let p = self.entries[h].load(Ordering::Acquire);
+            if p.is_null() {
+                return None;
+            }
+            // SAFETY: an entry holds a leaked itab once it is set.
+            let tab = unsafe { &*p };
+            if std::ptr::eq(tab.inter(), inter) && std::ptr::eq(tab.dyn_type(), t) {
+                return Some(tab);
+            }
+            h = (h + step) & self.mask;
+            step += 1;
+        }
+    }
+
+    /// Puts tab in the first free entry of its probe sequence. The caller
+    /// holds ITABS_ADD and made sure the table has room.
+    fn add(&self, tab: &'static ITab) {
+        let mut h = itab_hash(tab.inter(), tab.dyn_type()) & self.mask;
+        let mut step = 1;
+        while !self.entries[h].load(Ordering::Relaxed).is_null() {
+            h = (h + step) & self.mask;
+            step += 1;
+        }
+        self.entries[h].store(tab as *const ITab as *mut ITab, Ordering::Release);
+    }
+}
+
+fn itab_hash(inter: &'static Type, t: &'static Type) -> usize {
+    let x = (inter as *const Type as usize).rotate_left(17) ^ (t as *const Type as usize);
+    (x.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 16) as usize
+}
 
 /// The itab of the dynamic type `t` for the interface type `inter`, built
 /// when first asked for; none when `t` lacks one of `inter`'s methods.
 pub fn itab(inter: &'static Type, t: &'static Type) -> Option<&'static ITab> {
-    let key = (inter as *const Type as usize, t as *const Type as usize);
-    if let Some(&p) = ITABS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).get(&key) {
-        return if p == 0 { None } else { Some(unsafe { &*(p as *const ITab) }) };
+    let found = |tab: &'static ITab| if tab.fun[0] == 0 { None } else { Some(tab) };
+    let table = ITABS.load(Ordering::Acquire);
+    if !table.is_null() {
+        // SAFETY: a published table is leaked, never freed.
+        if let Some(tab) = unsafe { &*table }.find(inter, t) {
+            return found(tab);
+        }
     }
+    assert!(!inter.imethods.is_empty(), "go2rust: an itab of the empty interface {}", inter.name);
     // Built outside the table's lock: building abi data may ask for
     // other itabs.
     let mut fun = Vec::with_capacity(inter.imethods.len());
@@ -585,21 +644,43 @@ pub fn itab(inter: &'static Type, t: &'static Type) -> Option<&'static ITab> {
         match t.method_entry(m) {
             Some(e) => fun.push(e as *const crate::iface::Method as usize),
             None => {
-                ITABS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).insert(key, 0);
-                return None;
+                fun = vec![0];
+                break;
             }
         }
     }
     let at = t.abi();
     let mut words = vec![inter.abi() as *const AbiType as usize, at as *const AbiType as usize, at.hash_ as usize];
     words.extend(fun);
-    if inter.imethods.is_empty() {
-        words.push(0);
+    // SAFETY: the words are laid out as ITab, with at least one Fun word.
+    let built: &'static ITab = unsafe { &*(Box::leak(words.into_boxed_slice()).as_ptr() as *const ITab) };
+    let mut count = ITABS_ADD.lock().unwrap_or_else(|e| e.into_inner());
+    let mut table = ITABS.load(Ordering::Acquire);
+    // Another thread may have added it meanwhile: the first one stays.
+    if !table.is_null() {
+        if let Some(tab) = unsafe { &*table }.find(inter, t) {
+            return found(tab);
+        }
     }
-    let p = Box::leak(words.into_boxed_slice()).as_ptr() as usize;
-    // Another thread may have built it meanwhile: the first one stays.
-    let p = *ITABS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).entry(key).or_insert(p);
-    Some(unsafe { &*(p as *const ITab) })
+    // Grown at three quarters full, as gc's is: into a new table twice the
+    // size, which readers of the old one see once it is published.
+    let size = if table.is_null() { 0 } else { unsafe { &*table }.mask + 1 };
+    if 4 * (*count + 1) > 3 * size {
+        let bigger = ItabTable::new((2 * size).max(512));
+        if !table.is_null() {
+            for e in unsafe { &*table }.entries.iter() {
+                let p = e.load(Ordering::Relaxed);
+                if !p.is_null() {
+                    bigger.add(unsafe { &*p });
+                }
+            }
+        }
+        table = bigger as *const ItabTable as *mut ItabTable;
+        ITABS.store(table, Ordering::Release);
+    }
+    unsafe { &*table }.add(built);
+    *count += 1;
+    found(built)
 }
 
 impl ITab {
