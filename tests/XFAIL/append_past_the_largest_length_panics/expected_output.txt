@@ -1,0 +1,4 @@
+runtime error: growslice: len out of range
+runtime error: growslice: len out of range
+runtime error: growslice: len out of range
+true
