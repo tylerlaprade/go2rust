@@ -19,6 +19,12 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 		return block(pre, e.under(v, e.typeOf(x.Args[i])))
 	}
 	t := e.typeOf(x)
+	if len(x.Args) == 1 {
+		if tup, ok := e.typeOf(x.Args[0]).(*types.Tuple); ok && tup.Len() > 1 {
+			// copy(f()), delete(h()): one call's results as the operands.
+			return unsupported("a builtin's operands from one call's results", x)
+		}
+	}
 	switch name {
 	case "len", "cap":
 		// Of an array or a pointer to one: the array's length, after the
