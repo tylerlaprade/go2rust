@@ -19,7 +19,7 @@
 //! monitor thread starts another worker whenever every worker has held
 //! one goroutine for 10 ms, gc's time slice, with others ready to run;
 //! workers beyond GOMAXPROCS stop when they find nothing to run. The
-//! monitor also wakes goroutines asleep in time.Sleep.
+//! monitor also wakes goroutines asleep in time.Sleep and fires timers.
 
 use std::cell::Cell;
 use std::cmp::Reverse;
@@ -45,9 +45,11 @@ static BLOCKED: AtomicI64 = AtomicI64::new(0);
 pub struct World {
     waiting: Option<HashMap<usize, Vec<Waiter>>>,
     ready: VecDeque<*mut G>,
-    /// Goroutines asleep in time.Sleep, by when they wake, and the
-    /// address each waits on.
-    sleepers: BinaryHeap<Reverse<(Instant, usize)>>,
+    /// What the monitor does at a time on the runtime's clock (nanotime):
+    /// wake a goroutine asleep in time.Sleep, by the address it waits on,
+    /// with a generation of 0; or fire a timer, by its key and generation
+    /// (native/time.rs).
+    timers: BinaryHeap<Reverse<(i64, usize, u64)>>,
     /// Workers started and not stopped, those not yet running, and those
     /// waiting for work.
     workers: usize,
@@ -68,7 +70,7 @@ pub struct World {
 // the worker that took one off the run queue.
 unsafe impl Send for World {}
 
-pub static WORLD: Mutex<World> = Mutex::new(World { waiting: None, ready: VecDeque::new(), sleepers: BinaryHeap::new(), workers: 0, starting: 0, idle: 0, taken: 0, progress: Vec::new(), watching: false });
+pub static WORLD: Mutex<World> = Mutex::new(World { waiting: None, ready: VecDeque::new(), timers: BinaryHeap::new(), workers: 0, starting: 0, idle: 0, taken: 0, progress: Vec::new(), watching: false });
 
 /// The most workers the monitor starts, as gc limits a program's threads.
 const MAX_WORKERS: usize = 10_000;
@@ -455,12 +457,27 @@ fn monitor() {
     let mut held: Option<(Instant, Progress)> = None;
     loop {
         let now = Instant::now();
-        while let Some(&Reverse((when, key))) = g.sleepers.peek() {
-            if when > now {
+        let clock = crate::native::nanotime();
+        let mut fire = Vec::new();
+        while let Some(&Reverse((when, key, gen))) = g.timers.peek() {
+            if when > clock {
                 break;
             }
-            g.sleepers.pop();
-            notify_key(&mut g, key);
+            g.timers.pop();
+            if gen == 0 {
+                notify_key(&mut g, key);
+            } else {
+                fire.push((key, gen));
+            }
+        }
+        if !fire.is_empty() {
+            // A timer's function is Go code, which takes the lock.
+            drop(g);
+            for (key, gen) in fire {
+                crate::native::time::fire(key, gen);
+            }
+            g = lock();
+            continue;
         }
         let stalled = !g.ready.is_empty() && g.idle == 0 && g.starting == 0;
         held = match held {
@@ -476,7 +493,7 @@ fn monitor() {
             _ => None,
         };
         g.watching = stalled;
-        let next_sleeper = g.sleepers.peek().map(|Reverse((when, _))| when.saturating_duration_since(now));
+        let next_sleeper = g.timers.peek().map(|Reverse((when, _, _))| Duration::from_nanos(when.saturating_sub(clock).max(0) as u64));
         let wait = match (stalled, next_sleeper) {
             (true, Some(d)) => Some(d.min(tick)),
             (true, None) => Some(tick),
@@ -505,6 +522,14 @@ impl Progress {
     }
 }
 
+/// Has the monitor fire the timer with `key` and generation `gen`
+/// (non-zero) at `when` on the runtime's clock.
+pub(crate) fn add_timer(when: i64, key: usize, gen: u64) {
+    let mut g = lock();
+    g.timers.push(Reverse((when, key, gen)));
+    MONITOR.notify_one();
+}
+
 /// time.Sleep: the goroutine waits for the monitor to wake it, and Go's
 /// deadlock check counts it asleep. A thread that is not a goroutine's
 /// sleeps.
@@ -513,15 +538,15 @@ pub fn sleep(d: Duration) {
     if current().is_null() {
         std::thread::sleep(d);
     } else {
-        let until = Instant::now() + d;
+        let until = crate::native::nanotime().saturating_add(d.as_nanos().min(i64::MAX as u128) as i64);
         // The goroutine's stack holds this while it sleeps: its address
         // is the goroutine's own.
         let token = 0u8;
         let key = &token as *const u8 as usize;
         let mut g = lock();
-        g.sleepers.push(Reverse((until, key)));
+        g.timers.push(Reverse((until, key, 0)));
         MONITOR.notify_one();
-        while Instant::now() < until {
+        while crate::native::nanotime() < until {
             g = wait_on(g, key);
         }
     }

@@ -1,8 +1,9 @@
 # Goroutines on a scheduler of our own
 
-Status: steps 1 to 3 done on the branch `claude-chat/goroutines`
-(December 12, 2026): goroutines are coroutines on GOMAXPROCS workers.
-Timers, finalizers and `iter.Pull` still have threads of their own.
+Status: steps 1 to 4 done on the branch `claude-chat/goroutines`
+(December 12, 2026): goroutines are coroutines on GOMAXPROCS workers,
+and timers fire from the monitor's heap. Finalizers and `iter.Pull`
+still have threads of their own.
 This document says why goroutines could not stay threads and how they
 changed.
 
@@ -127,7 +128,11 @@ only past 256 MiB of Rust frames.
    50,000 goroutines waiting at once; 200 workers fed one at a time
    took 0.24 s on threads and take 0.08 s, and 20,000 ping-pong round
    trips 0.25 s and 0.10 s (debug builds).
-4. Timers on a heap; `time.Sleep` waiting on it.
+4. Timers on a heap; `time.Sleep` waiting on it. Done: the monitor
+   keeps one heap of wake-ups and timer firings on the runtime's clock,
+   and calls a timer's function (sending on its channel, or starting
+   an `AfterFunc` goroutine) itself. 40,000 armed timers no longer
+   need 40,000 threads.
 5. Exact deadlock reports with each goroutine's wait.
 6. `iter.Pull`'s coroutines (`native/coro.rs`) on the same switch.
 

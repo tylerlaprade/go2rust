@@ -83,47 +83,38 @@ fn entry<'a, T>(m: &'a mut HashMap<usize, TimerState>, t: &Ptr<T>) -> Option<&'a
     }
 }
 
-/// Starts the thread that fires a timer at its time, unless it is
-/// stopped or reset first.
+/// Has the monitor fire the timer at its time (sched::add_timer),
+/// unless it is stopped or reset first.
 fn arm(key: usize, gen: u64, when: i64) {
-    // The timer's function is Go code: its thread is a goroutine's.
-    crate::gc::spawn(64 << 20, move || {
-        let mut when = when;
-        loop {
-            let wait = when - super::nanotime();
-            if wait > 0 {
-                std::thread::sleep(std::time::Duration::from_nanos(wait as u64));
+    crate::sched::add_timer(when, key, gen);
+}
+
+/// Fires the timer with `key` if it still has generation `gen`: calls its
+/// function, then arms it again if it is periodic. The monitor calls it,
+/// at the timer's time.
+pub(crate) fn fire(key: usize, gen: u64) {
+    let fire = timers(|m| match m.get_mut(&key) {
+        Some(t) if t.active && t.gen == gen => {
+            let delay = super::nanotime() - t.when;
+            let call = (t.f.clone(), t.arg.clone(), delay);
+            if t.period > 0 {
+                t.when += t.period;
+            } else {
+                deactivate(t);
             }
-            let fire = timers(|m| match m.get_mut(&key) {
-                Some(t) if t.active && t.gen == gen => {
-                    let delay = super::nanotime() - t.when;
-                    let call = (t.f.clone(), t.arg.clone(), delay);
-                    if t.period > 0 {
-                        t.when += t.period;
-                    } else {
-                        deactivate(t);
-                    }
-                    Some((call, t.period, t.when))
-                }
-                _ => None,
-            });
-            match fire {
-                Some(((f, arg, delay), period, next)) => {
-                    // A channel the function sends on wakes its own
-                    // waiters.
-                    f.get()(arg, 0, delay);
-                    if period > 0 {
-                        when = next;
-                        continue;
-                    }
-                    crate::sched::sleeping(-1);
-                }
-                None => {}
-            }
-            break;
+            Some((call, t.period, t.when))
         }
-    })
-    .detach();
+        _ => None,
+    });
+    if let Some(((f, arg, delay), period, next)) = fire {
+        // A channel the function sends on wakes its own waiters.
+        f.get()(arg, 0, delay);
+        if period > 0 {
+            arm(key, gen, next);
+        } else {
+            crate::sched::sleeping(-1);
+        }
+    }
 }
 
 /// Marks a timer stopped. The caller then takes it off the sleepers Go's
