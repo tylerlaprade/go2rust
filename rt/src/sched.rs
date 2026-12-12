@@ -60,11 +60,15 @@ pub fn wait(g: MutexGuard<'static, World>) -> MutexGuard<'static, World> {
     g
 }
 
-/// Wakes every waiter to look again. The caller holds the lock.
+/// Wakes every waiter to look again. The caller holds the lock. With
+/// no goroutine waiting, there is nobody to wake: every goroutine that
+/// waited has been reached since, and holds or waits for the lock, so it
+/// looks at the change once it has it.
 pub fn notify() {
     EPOCH.fetch_add(1, Ordering::SeqCst);
-    BLOCKED.store(0, Ordering::SeqCst);
-    WAKE.notify_all();
+    if BLOCKED.swap(0, Ordering::SeqCst) > 0 {
+        WAKE.notify_all();
+    }
 }
 
 /// Goroutines running, main's included.

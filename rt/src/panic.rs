@@ -236,6 +236,25 @@ pub fn type_assertion(iface: &str, have: Option<&'static Type>, want: &str, miss
     raise(&TYPE_ASSERTION_ERROR, msg)
 }
 
+/// A failed assertion to a concrete type, `want`. When the dynamic type
+/// prints as the asserted one, Go says why they differ.
+#[cold]
+pub fn type_assertion_to(iface: &str, have: Option<&'static Type>, want: &'static Type) -> ! {
+    match have {
+        Some(h) if h.name == want.name => {
+            // The package of a defined type, or of a pointer's.
+            let pkg = |t: &'static Type| match (t.kind, t.elem) {
+                (crate::iface::Kind::Pointer, Some(e)) if t.pkg_path.is_empty() => e().pkg_path,
+                _ => t.pkg_path,
+            };
+            let why = if pkg(h) != pkg(want) { "types from different packages" } else { "types from different scopes" };
+            let msg = format!("interface conversion: {} is {}, not {} ({})", iface, h.name, want.name, why);
+            raise(&TYPE_ASSERTION_ERROR, msg)
+        }
+        _ => type_assertion(iface, have, want.name, None),
+    }
+}
+
 /// A panic in progress in this goroutine, while its defers run.
 struct Panicking {
     value: Iface,

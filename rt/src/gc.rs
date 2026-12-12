@@ -139,7 +139,14 @@ static READY: std::sync::Mutex<bool> = std::sync::Mutex::new(false);
 static WAKE_FINALIZERS: std::sync::Condvar = std::sync::Condvar::new();
 
 extern "C" fn finalizers_ready() {
-    *READY.lock().unwrap_or_else(|e| e.into_inner()) = true;
+    let mut ready = READY.lock().unwrap_or_else(|e| e.into_inner());
+    if !*ready {
+        // The finalizer goroutine has work: it counts as running until
+        // it has done it, so a goroutine waiting for what a finalizer
+        // sends is not deadlocked.
+        *ready = true;
+        crate::sched::goroutine_started();
+    }
     WAKE_FINALIZERS.notify_one();
 }
 
@@ -202,6 +209,7 @@ fn start_finalizer_thread() {
             crate::panic::run_goroutine(|| unsafe {
                 GC_invoke_finalizers();
             });
+            crate::sched::goroutine_finished();
         })
         .detach();
     });

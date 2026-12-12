@@ -8,10 +8,14 @@ use crate::string::GoString;
 /// A descriptor of a predeclared type whose values are the Rust type `$r`.
 macro_rules! basic {
     ($id:ident, $name:expr, $kind:expr, $size:expr, $r:ty) => {
+        basic!($id, $name, $name, "", $kind, $size, $r);
+    };
+    // A type of a package, unsafe.Pointer: its own name, and the path.
+    ($id:ident, $name:expr, $named:expr, $pkg:expr, $kind:expr, $size:expr, $r:ty) => {
         pub static $id: Type = Type {
             name: $name,
-            named: $name,
-            pkg_path: "",
+            named: $named,
+            pkg_path: $pkg,
             kind: $kind,
             size: $size,
             methods: &[],
@@ -56,7 +60,7 @@ basic!(FLOAT64, "float64", Kind::Float64, 8, f64);
 basic!(COMPLEX64, "complex64", Kind::Complex64, 8, C64);
 basic!(COMPLEX128, "complex128", Kind::Complex128, 16, C128);
 basic!(STRING, "string", Kind::String, 16, GoString);
-basic!(UNSAFE_POINTER, "unsafe.Pointer", Kind::UnsafePointer, 8, UPtr);
+basic!(UNSAFE_POINTER, "unsafe.Pointer", "Pointer", "unsafe", Kind::UnsafePointer, 8, UPtr);
 
 /// Every descriptor the program has, registered before it starts, so the
 /// runtime can find a type by name: reflect's own types, and the types

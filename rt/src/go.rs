@@ -984,7 +984,7 @@ impl Iface {
     pub fn assert<T: GoType>(&self) -> T {
         match self.downcast::<T>() {
             Some(v) => v,
-            None => crate::panic::type_assertion("interface {}", self.t, T::go_type().name, None),
+            None => crate::panic::type_assertion_to("interface {}", self.t, T::go_type()),
         }
     }
 

@@ -1,0 +1,5 @@
+interface conversion: interface {} is main.T, not main.T (types from different scopes)
+interface conversion: interface {} is main.T, not main.T (types from different scopes)
+interface conversion: interface {} is *rand.Rand, not *rand.Rand (types from different packages)
+interface conversion: interface {} is *rand.Rand, not *main.T
+"unsafe" "Pointer" "unsafe.Pointer" unsafe.Pointer

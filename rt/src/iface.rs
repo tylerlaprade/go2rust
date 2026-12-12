@@ -412,7 +412,7 @@ impl Iface {
     pub fn assert_type<T: Clone + 'static>(&self, t: &'static Type, iface_name: &str) -> T {
         match self.get::<T>(t) {
             Some(v) => v,
-            None => crate::panic::type_assertion(iface_name, self.t, t.name, None),
+            None => crate::panic::type_assertion_to(iface_name, self.t, t),
         }
     }
 
