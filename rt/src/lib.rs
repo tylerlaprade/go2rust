@@ -24,6 +24,7 @@ pub mod panic;
 pub mod print;
 pub mod sched;
 pub mod slice;
+pub mod stack;
 pub mod string;
 pub mod types;
 

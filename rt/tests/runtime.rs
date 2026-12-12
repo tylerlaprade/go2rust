@@ -1,0 +1,128 @@
+//! Tests of the runtime's machinery that need the collector running: the
+//! collector frees what only an unregistered thread holds, and the
+//! default test harness runs tests on threads of its own. Each test here
+//! runs on a thread the collector knows, one at a time.
+
+use gort::stack::{switch_to, Context, Stack};
+use std::cell::Cell;
+
+thread_local! {
+    static BACK: Cell<*mut Context> = const { Cell::new(std::ptr::null_mut()) };
+    static HERE: Cell<*mut Context> = const { Cell::new(std::ptr::null_mut()) };
+}
+
+fn back(msg: usize) -> usize {
+    unsafe { switch_to(HERE.with(|h| h.get()), BACK.with(|b| b.get()), msg) }
+}
+
+fn there(msg: usize) -> usize {
+    unsafe { switch_to(BACK.with(|b| b.get()), HERE.with(|h| h.get()), msg) }
+}
+
+/// Switches back and forth, with messages each way, allocating and
+/// collecting on both stacks: what each stack holds survives, and so do
+/// floating-point values across switches.
+fn switches_there_and_back() {
+    let mut me = Context::thread();
+    BACK.with(|b| b.set(&mut *me));
+    let kept: Vec<Box<usize>> = (0..1000).map(Box::new).collect();
+    let mut c = Context::new(Stack::new(), |mut msg| {
+        let held: Vec<Box<usize>> = (0..1000).map(|i| Box::new(i * 2)).collect();
+        let x = std::hint::black_box(0.1f64);
+        loop {
+            gort::gc::collect();
+            let y = x * 3.0;
+            msg = back(msg + 10 + *held[999] - 1998);
+            assert_eq!(x * 3.0, y);
+        }
+    });
+    HERE.with(|h| h.set(&mut *c));
+    for i in 0..200 {
+        assert_eq!(there(i), i + 10);
+        gort::gc::collect();
+    }
+    assert_eq!(kept.iter().map(|b| **b).sum::<usize>(), 499500);
+    assert!(!c.fresh());
+}
+
+#[inline(never)]
+fn deep_frames(n: usize) -> usize {
+    let pad = [n as u8; 4096];
+    if n == 0 {
+        return std::hint::black_box(pad)[0] as usize;
+    }
+    deep_frames(n - 1) + std::hint::black_box(pad)[1] as usize
+}
+
+/// A backtrace taken on a goroutine's stack ends at the goroutine's
+/// first frame, and frames of a few KiB each touch new pages.
+fn backtraces_end_at_the_goroutine() {
+    let mut me = Context::thread();
+    BACK.with(|b| b.set(&mut *me));
+    let mut c = Context::new(Stack::new(), |_| {
+        let bt = format!("{:?}", std::backtrace::Backtrace::force_capture());
+        let ends = bt.contains("backtraces_end_at_the_goroutine") && !bt.contains("fn main") && !bt.contains("runtime::main");
+        back(ends as usize + 2 * deep_frames(30));
+        unreachable!()
+    });
+    HERE.with(|h| h.set(&mut *c));
+    assert_eq!(there(0) % 2, 1, "the backtrace went past the goroutine's first frame, or missed it");
+}
+
+/// Ten thousand goroutine stacks at once, each holding what it
+/// allocated across collections, then given back and reused.
+fn many_stacks() {
+    let mut me = Context::thread();
+    BACK.with(|b| b.set(&mut *me));
+    for round in 0..2 {
+        let mut cs: Vec<Box<Context>> = (0..10_000)
+            .map(|i| {
+                Context::new(Stack::new(), move |_| {
+                    let v = vec![i; 3];
+                    loop {
+                        back(v.iter().sum::<usize>());
+                    }
+                })
+            })
+            .collect();
+        for (i, c) in cs.iter_mut().enumerate() {
+            HERE.with(|h| h.set(&mut **c));
+            assert_eq!(there(0), 3 * i);
+            if i % 2500 == 0 {
+                gort::gc::collect();
+            }
+        }
+        gort::gc::collect();
+        for (i, c) in cs.iter_mut().enumerate() {
+            HERE.with(|h| h.set(&mut **c));
+            assert_eq!(there(0), 3 * i, "round {round}");
+        }
+    }
+}
+
+fn main() {
+    gort::gc::init();
+    let tests: &[(&str, fn())] = &[("switches_there_and_back", switches_there_and_back), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks)];
+    let filter = std::env::args().nth(1).filter(|a| !a.starts_with('-'));
+    let mut failed = 0;
+    for (name, f) in tests {
+        if filter.as_deref().is_some_and(|w| !name.contains(w)) {
+            continue;
+        }
+        let f = *f;
+        let ok = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let done = ok.clone();
+        gort::gc::spawn(64 << 20, move || {
+            if std::panic::catch_unwind(f).is_ok() {
+                done.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+        })
+        .join();
+        let ok = ok.load(std::sync::atomic::Ordering::SeqCst);
+        println!("test {name} ... {}", if ok { "ok" } else { "FAILED" });
+        failed += !ok as usize;
+    }
+    if failed > 0 {
+        std::process::exit(1);
+    }
+}

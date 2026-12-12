@@ -1,0 +1,396 @@
+//! Goroutines' stacks, and the switch from one to another.
+//!
+//! A goroutine runs on a stack of its own: a slot in a region of address
+//! space reserved for stacks, whose pages the system commits as they are
+//! touched. To switch, a thread pushes the registers the C ABI has a
+//! callee preserve, stores its stack pointer and loads another's
+//! (`switch`). A new stack starts with saved registers that make the
+//! switch land in `gort_goroutine_start`, which calls the goroutine's
+//! entry. Unwinding stops there: it is the bottom of the goroutine's
+//! calls.
+
+use std::ffi::c_void;
+use std::sync::Mutex;
+
+/// A goroutine's stack: address space, committed as it is used.
+pub const SIZE: usize = 256 << 20;
+/// Main's: gc lets a goroutine's stack grow to 1 GB.
+pub const MAIN_SIZE: usize = 1 << 30;
+
+/// Slots reserved at a time, in one mapping.
+const SLOTS_PER_CHUNK: usize = 64;
+/// Slots with a guard page below them. A guard page is a mapping of its
+/// own, which the system limits (`vm.max_map_count`, 65,530 by default);
+/// slots made after these have none.
+const GUARDED: usize = 16384;
+/// What a finished goroutine's slot keeps committed, at its top, for the
+/// next goroutine to use.
+const KEEP: usize = 64 << 10;
+
+const PROT_NONE: i32 = 0;
+const PROT_READ: i32 = 1;
+const PROT_WRITE: i32 = 2;
+const MAP_PRIVATE: i32 = 0x02;
+const MAP_ANONYMOUS: i32 = 0x20;
+const MAP_NORESERVE: i32 = 0x4000;
+const MADV_DONTNEED: i32 = 4;
+
+extern "C" {
+    fn mmap(addr: *mut c_void, len: usize, prot: i32, flags: i32, fd: i32, off: i64) -> *mut c_void;
+    fn mprotect(addr: *mut c_void, len: usize, prot: i32) -> i32;
+    fn madvise(addr: *mut c_void, len: usize, advice: i32) -> i32;
+    fn getpagesize() -> i32;
+    fn gort_switch(save: *mut *mut u8, to: *mut u8, msg: usize) -> usize;
+    fn gort_goroutine_start();
+}
+
+/// A stack: its highest address, where it starts, and its size.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stack {
+    pub top: *mut u8,
+    pub size: usize,
+}
+
+unsafe impl Send for Stack {}
+
+/// The slots of finished goroutines, and how many slots there are.
+struct Pool {
+    free: Vec<Stack>,
+    made: usize,
+}
+
+static POOL: Mutex<Pool> = Mutex::new(Pool { free: Vec::new(), made: 0 });
+
+fn page() -> usize {
+    unsafe { getpagesize() as usize }
+}
+
+/// Reserves `len` bytes of address space, readable and writable,
+/// committed as touched.
+fn reserve(len: usize) -> *mut u8 {
+    let p = unsafe { mmap(std::ptr::null_mut(), len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0) };
+    if p as isize == -1 {
+        crate::print::write_fd(2, b"fatal error: go2rust: out of address space for goroutine stacks\n");
+        std::process::exit(2);
+    }
+    p as *mut u8
+}
+
+/// Makes the page at `p` a guard: touching it faults.
+fn guard(p: *mut u8) {
+    unsafe { mprotect(p as *mut c_void, page(), PROT_NONE) };
+}
+
+impl Stack {
+    /// A goroutine's stack: a finished goroutine's, or a new slot.
+    pub fn new() -> Stack {
+        let mut pool = POOL.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(s) = pool.free.pop() {
+            return s;
+        }
+        let base = reserve(SLOTS_PER_CHUNK * SIZE);
+        for i in 0..SLOTS_PER_CHUNK {
+            let low = unsafe { base.add(i * SIZE) };
+            if pool.made < GUARDED {
+                guard(low);
+            }
+            pool.made += 1;
+            pool.free.push(Stack { top: unsafe { low.add(SIZE) }, size: SIZE });
+        }
+        // The lowest slot last, so slots are used from the top down.
+        pool.free.reverse();
+        pool.free.pop().unwrap()
+    }
+
+    /// Main's stack, of a mapping of its own.
+    pub fn main() -> Stack {
+        let low = reserve(MAIN_SIZE);
+        guard(low);
+        Stack { top: unsafe { low.add(MAIN_SIZE) }, size: MAIN_SIZE }
+    }
+
+    /// Gives a finished goroutine's stack back, for another goroutine.
+    /// Its pages below the top few go back to the system.
+    pub fn release(self) {
+        if self.size != SIZE {
+            return;
+        }
+        let low = unsafe { self.top.sub(SIZE) };
+        // Above the guard page, below what the slot keeps.
+        let from = unsafe { low.add(page()) };
+        unsafe { madvise(from as *mut c_void, SIZE - KEEP - page(), MADV_DONTNEED) };
+        POOL.lock().unwrap_or_else(|e| e.into_inner()).free.push(self);
+    }
+
+    /// Whether `p` is an address on this stack.
+    pub fn holds(&self, p: *const u8) -> bool {
+        let low = self.top as usize - self.size;
+        (low..self.top as usize).contains(&(p as usize))
+    }
+}
+
+/// A suspended stack's saved stack pointer: where a switch to it loads
+/// from. Its registers are saved on the stack below.
+pub type Sp = *mut u8;
+
+/// A place to run: a goroutine's stack, or a thread's own. Every context
+/// is on one list, which the collector's lock guards, so the collector
+/// can scan the contexts no thread is running.
+pub struct Context {
+    /// The saved stack pointer, while the context is not running.
+    sp: Sp,
+    /// The stack's top.
+    top: *mut u8,
+    running: bool,
+    prev: *mut Context,
+    next: *mut Context,
+    /// The goroutine's stack, which the context gives back when dropped:
+    /// none for a thread's own.
+    stack: Option<Stack>,
+    /// What a new context runs, with the message of the switch to it.
+    start: Option<Box<dyn FnOnce(usize)>>,
+}
+
+/// The first context on the list.
+struct List(std::cell::UnsafeCell<*mut Context>);
+unsafe impl Sync for List {}
+static CONTEXTS: List = List(std::cell::UnsafeCell::new(std::ptr::null_mut()));
+
+/// Pushes the stacks of the contexts no thread is running. The collector
+/// calls it, with every other thread stopped.
+fn push_suspended(push: &mut dyn FnMut(*mut u8, *mut u8)) {
+    let mut c = unsafe { *CONTEXTS.0.get() };
+    while !c.is_null() {
+        let ctx = unsafe { &*c };
+        if !ctx.running && !ctx.sp.is_null() {
+            push(ctx.sp, ctx.top);
+        }
+        c = ctx.next;
+    }
+}
+
+impl Context {
+    /// The context of the stack this thread is running on: its own.
+    pub fn thread() -> Box<Context> {
+        crate::gc::push_stacks(push_suspended);
+        let top = crate::gc::thread_stack_top();
+        Context::link(Box::new(Context { sp: std::ptr::null_mut(), top, running: true, prev: std::ptr::null_mut(), next: std::ptr::null_mut(), stack: None, start: None }))
+    }
+
+    /// A context that, at the first switch to it, runs `f` on `stack`
+    /// with the switch's message. `f` must not return: it ends by
+    /// switching away for good, after which another context drops this
+    /// one.
+    pub fn new(stack: Stack, f: impl FnOnce(usize) + 'static) -> Box<Context> {
+        let mut c = Box::new(Context { sp: std::ptr::null_mut(), top: stack.top, running: false, prev: std::ptr::null_mut(), next: std::ptr::null_mut(), stack: Some(stack), start: Some(Box::new(f)) });
+        c.sp = prepare(&stack, begin, &mut *c as *mut Context as usize);
+        Context::link(c)
+    }
+
+    fn link(mut c: Box<Context>) -> Box<Context> {
+        let p = &mut *c as *mut Context;
+        crate::gc::lock();
+        unsafe {
+            let head = CONTEXTS.0.get();
+            c.next = *head;
+            if !c.next.is_null() {
+                (*c.next).prev = p;
+            }
+            *head = p;
+        }
+        crate::gc::unlock();
+        c
+    }
+
+    /// Whether the context runs on a goroutine's stack and has not yet
+    /// been switched to.
+    pub fn fresh(&self) -> bool {
+        self.start.is_some()
+    }
+}
+
+/// The first code a new context runs, on its own stack: the switch to it
+/// left the collector's lock for it to release.
+extern "C" fn begin(ctx: usize, msg: usize) -> ! {
+    crate::gc::unlock();
+    let f = unsafe { (*(ctx as *mut Context)).start.take() }.expect("go2rust: a context started twice");
+    f(msg);
+    crate::print::write_fd(2, b"fatal error: go2rust: a goroutine's stack returned to nothing\n");
+    std::process::abort()
+}
+
+impl Drop for Context {
+    fn drop(&mut self) {
+        crate::gc::lock();
+        unsafe {
+            if self.prev.is_null() {
+                *CONTEXTS.0.get() = self.next;
+            } else {
+                (*self.prev).next = self.next;
+            }
+            if !self.next.is_null() {
+                (*self.next).prev = self.prev;
+            }
+        }
+        crate::gc::unlock();
+        if let Some(s) = self.stack.take() {
+            s.release();
+        }
+    }
+}
+
+/// Switches this thread from `from`, the context it is running, to `to`,
+/// and returns, once some switch comes back to `from`, that switch's
+/// message.
+///
+/// # Safety
+///
+/// `from` is the context this thread runs; `to` is not running, and
+/// neither is dropped while suspended.
+pub unsafe fn switch_to(from: *mut Context, to: *mut Context, msg: usize) -> usize {
+    crate::gc::lock();
+    (*from).running = false;
+    (*to).running = true;
+    crate::gc::set_stack_top((*to).top);
+    let r = gort_switch(&mut (*from).sp, (*to).sp, msg);
+    // Back on `from`, from whichever context switched here, which left
+    // the lock for this side to release.
+    crate::gc::unlock();
+    r
+}
+
+/// Prepares `stack` for its first switch: the switch will call
+/// `entry(arg, msg)` on it, `msg` being the switch's message. The entry
+/// must not return: it ends by switching away for good.
+fn prepare(stack: &Stack, entry: extern "C" fn(usize, usize) -> !, arg: usize) -> Sp {
+    let start = gort_goroutine_start as *const () as usize;
+    unsafe {
+        let top = stack.top as *mut usize;
+        #[cfg(target_arch = "x86_64")]
+        {
+            // What the switch pops, lowest first: the control words
+            // (MXCSR, then the x87 control word), r15, r14, r13, r12,
+            // rbx, rbp, and the address it returns to.
+            let frame: [usize; 8] = [0x037F_0000_1F80, 0, 0, entry as usize, arg, 0, 0, start];
+            let sp = top.sub(9);
+            for (i, w) in frame.iter().enumerate() {
+                sp.add(i).write(*w);
+            }
+            sp as Sp
+        }
+        #[cfg(target_arch = "aarch64")]
+        {
+            // What the switch loads: x19 to x30, d8 to d15, FPCR, and
+            // padding to 16 bytes.
+            let sp = top.sub(22);
+            for i in 0..22 {
+                sp.add(i).write(0);
+            }
+            sp.write(arg);
+            sp.add(1).write(entry as usize);
+            sp.add(11).write(start);
+            sp as Sp
+        }
+    }
+}
+
+
+#[cfg(target_arch = "x86_64")]
+std::arch::global_asm!(
+    ".text",
+    ".p2align 4",
+    ".globl gort_switch",
+    ".type gort_switch, @function",
+    "gort_switch:",
+    "push rbp",
+    "push rbx",
+    "push r12",
+    "push r13",
+    "push r14",
+    "push r15",
+    "sub rsp, 8",
+    "stmxcsr [rsp]",
+    "fnstcw [rsp + 4]",
+    "mov [rdi], rsp",
+    "mov rsp, rsi",
+    "ldmxcsr [rsp]",
+    "fldcw [rsp + 4]",
+    "add rsp, 8",
+    "pop r15",
+    "pop r14",
+    "pop r13",
+    "pop r12",
+    "pop rbx",
+    "pop rbp",
+    "mov rax, rdx",
+    "ret",
+    ".size gort_switch, . - gort_switch",
+    "",
+    ".p2align 4",
+    ".globl gort_goroutine_start",
+    ".type gort_goroutine_start, @function",
+    "gort_goroutine_start:",
+    ".cfi_startproc",
+    ".cfi_undefined rip",
+    "mov rdi, r12",
+    "mov rsi, rax",
+    "sub rsp, 8",
+    "call r13",
+    "ud2",
+    ".cfi_endproc",
+    ".size gort_goroutine_start, . - gort_goroutine_start",
+);
+
+#[cfg(target_arch = "aarch64")]
+std::arch::global_asm!(
+    ".text",
+    ".p2align 4",
+    ".globl gort_switch",
+    ".type gort_switch, %function",
+    "gort_switch:",
+    "sub sp, sp, #176",
+    "stp x19, x20, [sp, #0]",
+    "stp x21, x22, [sp, #16]",
+    "stp x23, x24, [sp, #32]",
+    "stp x25, x26, [sp, #48]",
+    "stp x27, x28, [sp, #64]",
+    "stp x29, x30, [sp, #80]",
+    "stp d8, d9, [sp, #96]",
+    "stp d10, d11, [sp, #112]",
+    "stp d12, d13, [sp, #128]",
+    "stp d14, d15, [sp, #144]",
+    "mrs x9, fpcr",
+    "str x9, [sp, #160]",
+    "mov x9, sp",
+    "str x9, [x0]",
+    "mov sp, x1",
+    "ldr x9, [sp, #160]",
+    "msr fpcr, x9",
+    "ldp x19, x20, [sp, #0]",
+    "ldp x21, x22, [sp, #16]",
+    "ldp x23, x24, [sp, #32]",
+    "ldp x25, x26, [sp, #48]",
+    "ldp x27, x28, [sp, #64]",
+    "ldp x29, x30, [sp, #80]",
+    "ldp d8, d9, [sp, #96]",
+    "ldp d10, d11, [sp, #112]",
+    "ldp d12, d13, [sp, #128]",
+    "ldp d14, d15, [sp, #144]",
+    "add sp, sp, #176",
+    "mov x0, x2",
+    "ret",
+    ".size gort_switch, . - gort_switch",
+    "",
+    ".p2align 4",
+    ".globl gort_goroutine_start",
+    ".type gort_goroutine_start, %function",
+    "gort_goroutine_start:",
+    ".cfi_startproc",
+    ".cfi_undefined x30",
+    "mov x1, x0",
+    "mov x0, x19",
+    "blr x20",
+    "brk #0",
+    ".cfi_endproc",
+    ".size gort_goroutine_start, . - gort_goroutine_start",
+);

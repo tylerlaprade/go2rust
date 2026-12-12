@@ -36,6 +36,13 @@ extern "C" {
     fn GC_invoke_finalizers() -> i32;
     fn GC_general_register_disappearing_link(link: *mut *mut c_void, obj: *const c_void) -> i32;
     fn GC_allow_register_threads();
+    fn GC_alloc_lock();
+    fn GC_alloc_unlock();
+    fn GC_get_my_stackbottom(sb: *mut StackBase) -> *mut c_void;
+    fn GC_set_stackbottom(thread: *mut c_void, sb: *const StackBase);
+    fn GC_get_push_other_roots() -> Option<extern "C" fn()>;
+    fn GC_set_push_other_roots(f: Option<extern "C" fn()>);
+    fn GC_push_all_eager(lo: *mut c_void, hi: *mut c_void);
     fn GC_get_stack_base(sb: *mut StackBase) -> i32;
     fn GC_register_my_thread(sb: *const StackBase) -> i32;
     fn GC_unregister_my_thread() -> i32;
@@ -100,6 +107,76 @@ pub fn init() {
         GC_init();
         GC_allow_register_threads();
         register_first_thread_tls();
+    }
+}
+
+// ---- Stacks other than threads' own.
+//
+// The collector scans a thread's stack from its stack pointer to the
+// stack's top. A thread that switches to a goroutine's stack tells it
+// the new top first (`set_stack_top`), holding the collector's lock
+// (`lock`) across the switch so that no collection sees a thread between
+// two stacks. The stacks no thread is running, the thread's own among
+// them, are pushed at each collection by `push_stacks`.
+
+/// Takes the collector's lock: no collection runs until `unlock`. The
+/// holder must not allocate.
+pub fn lock() {
+    unsafe { GC_alloc_lock() }
+}
+
+/// Releases the collector's lock, on the thread that took it.
+pub fn unlock() {
+    unsafe { GC_alloc_unlock() }
+}
+
+thread_local! {
+    /// The collector's handle on this thread, and the top of the thread's
+    /// own stack mapping, which its thread-local storage ends.
+    static THREAD: std::cell::Cell<(*mut c_void, *mut u8)> = const { std::cell::Cell::new((std::ptr::null_mut(), std::ptr::null_mut())) };
+}
+
+/// The top of this thread's own stack, as the collector knows it.
+pub fn thread_stack_top() -> *mut u8 {
+    THREAD.with(|t| {
+        if t.get().0.is_null() {
+            let mut sb = StackBase { mem_base: std::ptr::null_mut() };
+            let h = unsafe { GC_get_my_stackbottom(&mut sb) };
+            t.set((h, sb.mem_base as *mut u8));
+        }
+        t.get().1
+    })
+}
+
+/// Tells the collector that this thread now runs on the stack whose top
+/// is `top`. The caller holds the lock (`lock`).
+pub fn set_stack_top(top: *mut u8) {
+    let h = THREAD.with(|t| t.get().0);
+    debug_assert!(!h.is_null(), "go2rust: a thread switched stacks before thread_stack_top");
+    let sb = StackBase { mem_base: top as *mut c_void };
+    unsafe { GC_set_stackbottom(h, &sb) }
+}
+
+/// The function the collector called for other roots before
+/// `push_stacks` (the threads' stacks, for one).
+static OTHER_ROOTS: std::sync::OnceLock<Option<extern "C" fn()>> = std::sync::OnceLock::new();
+
+/// Has the collector push, at each collection, the memory from `lo` to
+/// `hi` of each range `each` calls it with. `each` runs with every other
+/// thread stopped and must not allocate or take a lock.
+pub fn push_stacks(each: fn(&mut dyn FnMut(*mut u8, *mut u8))) {
+    static EACH: std::sync::OnceLock<fn(&mut dyn FnMut(*mut u8, *mut u8))> = std::sync::OnceLock::new();
+    extern "C" fn push() {
+        if let Some(Some(f)) = OTHER_ROOTS.get() {
+            f();
+        }
+        if let Some(each) = EACH.get() {
+            each(&mut |lo, hi| unsafe { GC_push_all_eager(lo as *mut c_void, hi as *mut c_void) });
+        }
+    }
+    if EACH.set(each).is_ok() {
+        OTHER_ROOTS.get_or_init(|| unsafe { GC_get_push_other_roots() });
+        unsafe { GC_set_push_other_roots(Some(push)) };
     }
 }
 
@@ -258,7 +335,7 @@ pub fn collect() {
 struct PthreadAttr([u8; 64]);
 
 #[repr(C)]
-struct StackBase {
+pub(crate) struct StackBase {
     mem_base: *mut c_void,
 }
 
