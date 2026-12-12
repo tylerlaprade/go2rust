@@ -1,0 +1,5 @@
+stopped: true
+fired after reset
+waiting
+fatal error: all goroutines are asleep - deadlock!
+
