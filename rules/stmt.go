@@ -632,7 +632,7 @@ func (e *Emitter) ifStmt(s *ast.IfStmt) string {
 	if s.Init != nil {
 		b.WriteString("{\n" + e.stmt(s.Init))
 	}
-	b.WriteString("if " + e.under(e.expr(s.Cond), e.typeOf(s.Cond)) + " {\n" + e.stmtList(s.Body.List) + "}")
+	b.WriteString("if " + unwrapParens(e.under(e.expr(s.Cond), e.typeOf(s.Cond))) + " {\n" + e.stmtList(s.Body.List) + "}")
 	switch el := s.Else.(type) {
 	case *ast.IfStmt:
 		if el.Init == nil {

@@ -22,7 +22,7 @@ func (e *Emitter) forStmt(s *ast.ForStmt) string {
 	// for { … } is Rust's loop; for cond { … } its while.
 	loop := "loop"
 	if s.Cond != nil {
-		loop = "while " + e.under(e.expr(s.Cond), e.typeOf(s.Cond))
+		loop = "while " + unwrapParens(e.under(e.expr(s.Cond), e.typeOf(s.Cond)))
 	}
 	// Each iteration has its own copy of the variables the init
 	// declares (Go 1.22): before the post statement, each shared one is
@@ -184,7 +184,10 @@ func (e *Emitter) rangeFunc(s *ast.RangeStmt, x string, sig *types.Signature) st
 	e.fn = fn
 	body := e.stmtList(s.Body.List)
 	caps := []string{fmt.Sprintf("let %s = %s.clone();", rangeExit, rangeExit)}
-	if results.Len() > 0 {
+	// The results a return in the body hands to the code after the loop;
+	// a body without a return has none to hand on.
+	returns := results.Len() > 0 && fn.HasReturn
+	if returns {
 		caps = append(caps, fmt.Sprintf("let %s = %s.clone();", rangeResult, rangeResult))
 	}
 	if fn.HasDefer {
@@ -219,7 +222,7 @@ func (e *Emitter) rangeFunc(s *ast.RangeStmt, x string, sig *types.Signature) st
 	b.WriteString("{\n")
 	if !nested {
 		fmt.Fprintf(&b, "let %s = Ptr::new(\"\");\n", rangeExit)
-		if results.Len() > 0 {
+		if returns {
 			fmt.Fprintf(&b, "let %s = Ptr::new(<%s as Zero>::zero());\n", rangeResult, e.tupleType(results))
 		}
 	}
@@ -286,6 +289,11 @@ func (e *Emitter) rangeExitMatch(s *ast.RangeStmt, results *types.Tuple) string 
 	b.WriteString(strings.Join(arms, ""))
 	if _, nested := e.fn.Node.(*ast.RangeStmt); nested {
 		b.WriteString("_ => return false,\n}\n")
+		return b.String()
+	}
+	if !e.facts.Funcs[s].HasReturn {
+		// Nothing in the body returns.
+		b.WriteString("x => unreachable!(\"go2rust: range over a function left {x}\"),\n}\n")
 		return b.String()
 	}
 	b.WriteString("\"return\" => ")
@@ -981,6 +989,38 @@ func (e *Emitter) gotoState(label string) string {
 func (e *Emitter) gotoJump(br *facts.Branch) string {
 	name := br.Target.(*ast.LabeledStmt).Label.Name
 	return fmt.Sprintf("{ %s = %q; continue %s; }\n", e.gotoState(br.Label), name, br.Label)
+}
+
+// unwrapParens drops the parentheses around a whole condition, which
+// Rust's if and while do not want: (a < b) is a < b. A condition that is
+// a block or a struct literal keeps them, which Rust needs there.
+func unwrapParens(c string) string {
+	if len(c) < 2 || c[0] != '(' || c[len(c)-1] != ')' {
+		return c
+	}
+	depth := 0
+	inStr := false
+	for i := 0; i < len(c); i++ {
+		switch ch := c[i]; {
+		case inStr && ch == '\\':
+			i++
+		case ch == '"':
+			inStr = !inStr
+		case inStr:
+		case ch == '(':
+			depth++
+		case ch == ')':
+			depth--
+			if depth == 0 && i < len(c)-1 {
+				return c
+			}
+		}
+	}
+	inner := c[1 : len(c)-1]
+	if strings.HasPrefix(strings.TrimSpace(inner), "{") || strings.Contains(inner, " { ") {
+		return c
+	}
+	return inner
 }
 
 // fallsThrough reports a switch clause whose body ends in fallthrough,

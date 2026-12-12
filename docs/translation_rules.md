@@ -14,7 +14,7 @@ A rule sees its own node and a fixed list of facts, each computed once, before a
 
 1. **The type checker's facts about the node**: its type, an implicit conversion to an interface, the field or method a selector picks, a constant's value (`go/types`).
 2. **Each variable's shape** (1.2): plain or shared, decided at its declaration.
-3. **The enclosing function's facts**: its signature and named results, and whether it uses `defer` or `goto`.
+3. **The enclosing function's facts**: its signature and named results, and whether it uses `defer`, `goto` or `return` (a range over a function's body included, whose returns are its function's).
 4. **Branch targets**: which loop, `switch` or `select` a `break` or `continue` leaves, which label a `goto` names, and the Rust labels they use. A statement list that holds a `goto`'s label is one more target: the loop that runs it (3.10) has a label, which the labeled statement carries.
 
 The rules see the program after one Go-to-Go pass, `order` (1.4), which moves calls that gc evaluates before a statement's other operands into variables. It adds no fact.
@@ -169,7 +169,7 @@ The range expression is evaluated once, as Go does.
 
 The loop variables follow 1.2 and 3.5.
 
-The body of a range over a function is a closure, so it cannot leave the code around the loop itself. A `continue` of the range returns `true`; anything else that ends the loop is written down in `range_exit`, a `Ptr<&str>` the outermost such range in a function declares, and the yield function returns `false`: `"break"`, `"return"` (with the values in `range_result`), or a `break` or `continue` of an outer loop as Rust writes it (`"continue 'outer"`). After the iterator returns, a `match` on `range_exit` acts on it: it jumps to the loops around the range, or returns; in a range inside another's body, what it cannot act on it hands on by returning `false` in turn. A yield function called again after it returned `false` panics with Go's runtime error. A `defer` in the body defers to the function: it pushes onto a `RangeDefers` list, whose calls move to the function's `defers` when the range ends, also by a panic.
+The body of a range over a function is a closure, so it cannot leave the code around the loop itself. A `continue` of the range returns `true`; anything else that ends the loop is written down in `range_exit`, a `Ptr<&str>` the outermost such range in a function declares, and the yield function returns `false`: `"break"`, `"return"` (with the values in `range_result`, which only a body with a `return` declares and matches), or a `break` or `continue` of an outer loop as Rust writes it (`"continue 'outer"`). After the iterator returns, a `match` on `range_exit` acts on it: it jumps to the loops around the range, or returns; in a range inside another's body, what it cannot act on it hands on by returning `false` in turn. A yield function called again after it returned `false` panics with Go's runtime error. A `defer` in the body defers to the function: it pushes onto a `RangeDefers` list, whose calls move to the function's `defers` when the range ends, also by a panic.
 
 ### 3.7 `switch`
 

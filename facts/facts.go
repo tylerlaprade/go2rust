@@ -51,6 +51,10 @@ type Func struct {
 	Results  []*types.Var
 	HasDefer bool
 	HasGoto  bool
+	// HasReturn says the body has a return statement: one in the body
+	// of a range over a function too, which returns from this function,
+	// but not one in a function literal, which returns from the literal.
+	HasReturn bool
 	// Captures are the variables of enclosing functions a function
 	// literal uses, in order of first use.
 	Captures []*types.Var
@@ -252,6 +256,10 @@ func (a *funcAnalysis) visit(n ast.Node) bool {
 				// A defer in the body defers to this function's return.
 				a.fn.HasDefer = true
 			}
+			if lit.HasReturn {
+				// So does a return.
+				a.fn.HasReturn = true
+			}
 			if n.Tok != token.DEFINE {
 				// for k, v = range f: the body assigns k and v, and uses
 				// the variables they name (a in a[i]), this function's.
@@ -327,6 +335,7 @@ func (a *funcAnalysis) visit(n ast.Node) bool {
 			a.own[v] = true
 		}
 	case *ast.ReturnStmt:
+		a.fn.HasReturn = true
 		// A return with values assigns the named results, which a
 		// deferred closure may read after it.
 		if len(n.Results) > 0 {
