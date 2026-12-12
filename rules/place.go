@@ -69,7 +69,9 @@ func (e *Emitter) varRoot(v *types.Var) (root, path string) {
 func (e *Emitter) fieldPlace(base ast.Expr, indexes []int) (pre []string, root, path string) {
 	t := e.typeOf(base)
 	if pt, isPtr := core(t).(*types.Pointer); isPtr {
+		// The pointer, out of a named pointer type (type PS *dch).
 		pre, root = e.recvOperand(base)
+		root = e.under(root, t)
 		t = pt.Elem()
 	} else {
 		pre, root, path = e.placeOf(base)
