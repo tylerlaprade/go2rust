@@ -62,7 +62,10 @@ pub fn sleeping(d: i64) {
 }
 
 /// Every goroutine left waiting, with none asleep in a timer: the waiters
-/// look again, and find Go's deadlock. The caller holds the lock.
+/// look again, and the last to wait finds Go's deadlock. A goroutine
+/// finishing or waking from a timer can leave the program so, and
+/// otherwise only a goroutine starting to wait can, which looks itself.
+/// The caller holds the lock.
 fn recheck(g: &mut MutexGuard<'static, World>) {
     if BLOCKED.load(Ordering::SeqCst) >= LIVE.load(Ordering::SeqCst) && SLEEPING.load(Ordering::SeqCst) == 0 {
         notify_all(g);
@@ -92,11 +95,7 @@ pub fn wait_on_any(mut g: MutexGuard<'static, World>, keys: &[usize]) -> MutexGu
         crate::print::write_fd(2, b"fatal error: all goroutines are asleep - deadlock!\n\ngoroutine 1 [chan receive]:\nmain.main()\n");
         std::process::exit(2);
     }
-    // The timeout re-checks for a deadlock that no wake-up announces.
-    let (mut g, _) = me.wake.wait_timeout_while(g, std::time::Duration::from_millis(100), |_| !me.woken.load(Ordering::SeqCst)).unwrap_or_else(|e| e.into_inner());
-    if !me.woken.load(Ordering::SeqCst) {
-        BLOCKED.fetch_sub(1, Ordering::SeqCst);
-    }
+    let mut g = me.wake.wait_while(g, |_| !me.woken.load(Ordering::SeqCst)).unwrap_or_else(|e| e.into_inner());
     if let Some(waiting) = g.waiting.as_mut() {
         for &k in keys {
             if let Some(ws) = waiting.get_mut(&k) {
