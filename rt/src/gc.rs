@@ -180,6 +180,11 @@ pub fn push_stacks(each: fn(&mut dyn FnMut(*mut u8, *mut u8))) {
     }
 }
 
+/// The collections so far.
+pub fn collections() -> usize {
+    unsafe { GC_get_gc_no() }
+}
+
 /// What the collector's heap holds, in bytes, and its collections.
 pub struct Stats {
     /// The heap's size, which the collector has from the system.

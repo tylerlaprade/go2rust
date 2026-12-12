@@ -16,15 +16,15 @@
 //!
 //! A goroutine that holds its worker without waiting, in a system call
 //! or a loop, would keep the goroutines behind it from running. A
-//! monitor thread starts another worker whenever the run queue has not
-//! moved for a millisecond with no worker idle; workers beyond
-//! GOMAXPROCS stop when they find nothing to run. The monitor also wakes
-//! goroutines asleep in time.Sleep.
+//! monitor thread starts another worker whenever every worker has held
+//! one goroutine for 10 ms, gc's time slice, with others ready to run;
+//! workers beyond GOMAXPROCS stop when they find nothing to run. The
+//! monitor also wakes goroutines asleep in time.Sleep.
 
 use std::cell::Cell;
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap, VecDeque};
-use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -48,22 +48,55 @@ pub struct World {
     /// Goroutines asleep in time.Sleep, by when they wake, and the
     /// address each waits on.
     sleepers: BinaryHeap<Reverse<(Instant, usize)>>,
-    /// Workers started and not stopped, and those waiting for work.
+    /// Workers started and not stopped, those not yet running, and those
+    /// waiting for work.
     workers: usize,
+    starting: usize,
     idle: usize,
     /// Goroutines taken off the run queue so far: the monitor's measure
     /// of whether it moves.
     taken: u64,
+    /// Each worker's count of switches to goroutines: the monitor's
+    /// measure of whether a worker is held by one goroutine.
+    progress: Vec<Arc<AtomicU64>>,
+    /// Whether the monitor is watching the workers, waking every
+    /// millisecond, so that a goroutine made ready need not wake it.
+    watching: bool,
 }
 
 // SAFETY: the goroutines the lock holds are touched only under it, or by
 // the worker that took one off the run queue.
 unsafe impl Send for World {}
 
-pub static WORLD: Mutex<World> = Mutex::new(World { waiting: None, ready: VecDeque::new(), sleepers: BinaryHeap::new(), workers: 0, idle: 0, taken: 0 });
+pub static WORLD: Mutex<World> = Mutex::new(World { waiting: None, ready: VecDeque::new(), sleepers: BinaryHeap::new(), workers: 0, starting: 0, idle: 0, taken: 0, progress: Vec::new(), watching: false });
+
+/// The most workers the monitor starts, as gc limits a program's threads.
+const MAX_WORKERS: usize = 10_000;
+/// How long every worker must hold one goroutine, with others ready,
+/// before the monitor starts another worker.
+const SLICE: Duration = Duration::from_millis(10);
 
 /// Where idle workers wait for goroutines to run.
 static WORK: Condvar = Condvar::new();
+/// The run queue's length, read without the lock by spinning workers.
+static READY: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+/// Workers spinning for a goroutine to run before they sleep.
+static SPINNING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+/// How long a worker that finds nothing to run spins before it sleeps.
+const SPIN: Duration = Duration::from_micros(50);
+
+impl World {
+    fn push(&mut self, gp: *mut G) {
+        self.ready.push_back(gp);
+        READY.store(self.ready.len(), Ordering::Relaxed);
+    }
+
+    fn pop(&mut self) -> Option<*mut G> {
+        let gp = self.ready.pop_front();
+        READY.store(self.ready.len(), Ordering::Relaxed);
+        gp
+    }
+}
 /// Where the monitor waits.
 static MONITOR: Condvar = Condvar::new();
 
@@ -109,6 +142,7 @@ thread_local! {
 struct Worker {
     /// The thread's own context, leaked for the worker's life.
     ctx: *mut Context,
+    switches: Arc<AtomicU64>,
     current: Cell<*mut G>,
     then: Cell<Then>,
 }
@@ -290,12 +324,14 @@ fn wake(g: &mut MutexGuard<'static, World>, w: Waiter) {
 /// Puts a goroutine on the run queue, and finds a worker for it: an idle
 /// one, a new one up to GOMAXPROCS, or else the monitor watches.
 fn ready(g: &mut MutexGuard<'static, World>, gp: *mut G) {
-    g.ready.push_back(gp);
-    if g.idle > 0 {
+    g.push(gp);
+    if SPINNING.load(Ordering::SeqCst) > 0 {
+        // A spinning worker will take it.
+    } else if g.idle > 0 {
         WORK.notify_one();
     } else if g.workers < maxprocs() {
         start_worker(g);
-    } else {
+    } else if !g.watching {
         MONITOR.notify_one();
     }
 }
@@ -328,7 +364,7 @@ pub fn run_main(f: impl FnOnce() + Send + 'static) -> ! {
     {
         let mut g = lock();
         g.workers += 1;
-        g.ready.push_back(gp);
+        g.push(gp);
     }
     crate::gc::spawn(1 << 20, monitor).detach();
     run_worker(true);
@@ -338,6 +374,7 @@ pub fn run_main(f: impl FnOnce() + Send + 'static) -> ! {
 /// Starts a worker thread. The caller holds the lock.
 fn start_worker(g: &mut MutexGuard<'static, World>) {
     g.workers += 1;
+    g.starting += 1;
     crate::gc::spawn(1 << 20, || run_worker(false)).detach();
 }
 
@@ -345,14 +382,34 @@ fn start_worker(g: &mut MutexGuard<'static, World>) {
 /// switches back, do what it asks. A worker beyond GOMAXPROCS stops when
 /// it finds nothing to run; the first stays.
 fn run_worker(first: bool) {
-    let w = Box::new(Worker { ctx: Box::into_raw(Context::thread()), current: Cell::new(std::ptr::null_mut()), then: Cell::new(Then::Nothing) });
+    let w = Box::new(Worker { ctx: Box::into_raw(Context::thread()), switches: Arc::new(AtomicU64::new(0)), current: Cell::new(std::ptr::null_mut()), then: Cell::new(Then::Nothing) });
     WORKER.with(|p| p.set(&*w));
     let mut g = lock();
+    g.progress.push(w.switches.clone());
+    if !first {
+        g.starting -= 1;
+    }
     loop {
-        let Some(gp) = g.ready.pop_front() else {
+        let Some(gp) = g.pop() else {
             if !first && g.workers > maxprocs() {
                 g.workers -= 1;
+                g.progress.retain(|p| !Arc::ptr_eq(p, &w.switches));
                 break;
+            }
+            // Spin a little before sleeping: the goroutine that just
+            // switched back has often woken one that comes within
+            // microseconds, as in a ping-pong over a channel, and waking
+            // a sleeping thread takes longer than the handoff.
+            SPINNING.fetch_add(1, Ordering::SeqCst);
+            drop(g);
+            let until = Instant::now() + SPIN;
+            while READY.load(Ordering::Relaxed) == 0 && Instant::now() < until {
+                std::hint::spin_loop();
+            }
+            g = lock();
+            SPINNING.fetch_sub(1, Ordering::SeqCst);
+            if !g.ready.is_empty() {
+                continue;
             }
             g.idle += 1;
             g = WORK.wait(g).unwrap_or_else(|e| e.into_inner());
@@ -361,6 +418,7 @@ fn run_worker(first: bool) {
         };
         g.taken += 1;
         drop(g);
+        w.switches.fetch_add(1, Ordering::Relaxed);
         w.current.set(gp);
         // SAFETY: the goroutine came off the run queue, so it is
         // suspended and no other worker has it.
@@ -370,7 +428,7 @@ fn run_worker(first: bool) {
             Then::Release(guard) => drop(guard),
             Then::Requeue => {
                 let mut g = lock();
-                g.ready.push_back(gp);
+                g.push(gp);
             }
             // SAFETY: the goroutine has left its stack for good.
             Then::Free => drop(unsafe { Box::from_raw(gp) }),
@@ -385,13 +443,16 @@ fn run_worker(first: bool) {
     drop(unsafe { Box::from_raw(w.ctx) });
 }
 
-/// The monitor: starts a worker when the run queue has not moved for a
-/// millisecond and no worker is idle, and wakes the goroutines whose
-/// sleep is over.
+/// The monitor: starts a worker when every worker has been running one
+/// goroutine for 10 ms (gc's time slice, after which it would preempt
+/// the goroutine) with others ready to run, and wakes the goroutines
+/// whose sleep is over. A collection, which stops every thread, does not
+/// count, and neither does a worker still starting.
 fn monitor() {
     let tick = Duration::from_millis(1);
     let mut g = lock();
-    let mut seen = g.taken;
+    // Since when, and at what progress, every worker has been held.
+    let mut held: Option<(Instant, Progress)> = None;
     loop {
         let now = Instant::now();
         while let Some(&Reverse((when, key))) = g.sleepers.peek() {
@@ -401,11 +462,20 @@ fn monitor() {
             g.sleepers.pop();
             notify_key(&mut g, key);
         }
-        let stalled = !g.ready.is_empty() && g.idle == 0;
-        if stalled && g.taken == seen {
-            start_worker(&mut g);
-        }
-        seen = g.taken;
+        let stalled = !g.ready.is_empty() && g.idle == 0 && g.starting == 0;
+        held = match held {
+            Some((since, p)) if stalled && p == Progress::of(&g) => {
+                if now - since >= SLICE && g.workers < MAX_WORKERS {
+                    start_worker(&mut g);
+                    None
+                } else {
+                    Some((since, p))
+                }
+            }
+            _ if stalled => Some((now, Progress::of(&g))),
+            _ => None,
+        };
+        g.watching = stalled;
         let next_sleeper = g.sleepers.peek().map(|Reverse((when, _))| when.saturating_duration_since(now));
         let wait = match (stalled, next_sleeper) {
             (true, Some(d)) => Some(d.min(tick)),
@@ -416,6 +486,22 @@ fn monitor() {
             Some(d) => MONITOR.wait_timeout(g, d).unwrap_or_else(|e| e.into_inner()).0,
             None => MONITOR.wait(g).unwrap_or_else(|e| e.into_inner()),
         };
+    }
+}
+
+/// What the monitor measures the workers' progress by: goroutines taken
+/// off the run queue, each worker's switches, and collections, which
+/// stop every thread.
+#[derive(PartialEq)]
+struct Progress {
+    taken: u64,
+    switches: Vec<u64>,
+    collections: usize,
+}
+
+impl Progress {
+    fn of(g: &World) -> Progress {
+        Progress { taken: g.taken, switches: g.progress.iter().map(|p| p.load(Ordering::Relaxed)).collect(), collections: crate::gc::collections() }
     }
 }
 

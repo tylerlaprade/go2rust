@@ -24,8 +24,11 @@ const SLOTS_PER_CHUNK: usize = 64;
 /// slots made after these have none.
 const GUARDED: usize = 16384;
 /// What a finished goroutine's slot keeps committed, at its top, for the
-/// next goroutine to use.
+/// next goroutine to use, unless every slot of its mapping is free.
 const KEEP: usize = 64 << 10;
+/// How deep a goroutine's stack must have been, when it last switched
+/// away, for its slot to give its pages back as soon as it finishes.
+const DEEP: usize = 1 << 20;
 
 const PROT_NONE: i32 = 0;
 const PROT_READ: i32 = 1;
@@ -49,17 +52,31 @@ extern "C" {
 pub struct Stack {
     pub top: *mut u8,
     pub size: usize,
+    /// The mapping it is a slot of, by its index in the pool: none for
+    /// main's.
+    chunk: usize,
 }
 
 unsafe impl Send for Stack {}
 
-/// The slots of finished goroutines, and how many slots there are.
+/// The slots of finished goroutines, how many slots there are, and the
+/// mappings they are slots of.
 struct Pool {
     free: Vec<Stack>,
     made: usize,
+    chunks: Vec<Chunk>,
 }
 
-static POOL: Mutex<Pool> = Mutex::new(Pool { free: Vec::new(), made: 0 });
+/// A mapping of slots: where it starts, and how many of its slots are
+/// free.
+struct Chunk {
+    base: *mut u8,
+    free: usize,
+}
+
+unsafe impl Send for Chunk {}
+
+static POOL: Mutex<Pool> = Mutex::new(Pool { free: Vec::new(), made: 0, chunks: Vec::new() });
 
 fn page() -> usize {
     unsafe { getpagesize() as usize }
@@ -85,41 +102,54 @@ impl Stack {
     /// A goroutine's stack: a finished goroutine's, or a new slot.
     pub fn new() -> Stack {
         let mut pool = POOL.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(s) = pool.free.pop() {
-            return s;
-        }
-        let base = reserve(SLOTS_PER_CHUNK * SIZE);
-        for i in 0..SLOTS_PER_CHUNK {
-            let low = unsafe { base.add(i * SIZE) };
-            if pool.made < GUARDED {
-                guard(low);
+        if pool.free.is_empty() {
+            let base = reserve(SLOTS_PER_CHUNK * SIZE);
+            let chunk = pool.chunks.len();
+            pool.chunks.push(Chunk { base, free: SLOTS_PER_CHUNK });
+            // The highest slot first, so the slots are taken lowest first.
+            for i in (0..SLOTS_PER_CHUNK).rev() {
+                let low = unsafe { base.add(i * SIZE) };
+                if pool.made < GUARDED {
+                    guard(low);
+                }
+                pool.made += 1;
+                pool.free.push(Stack { top: unsafe { low.add(SIZE) }, size: SIZE, chunk });
             }
-            pool.made += 1;
-            pool.free.push(Stack { top: unsafe { low.add(SIZE) }, size: SIZE });
         }
-        // The lowest slot last, so slots are used from the top down.
-        pool.free.reverse();
-        pool.free.pop().unwrap()
+        let s = pool.free.pop().unwrap();
+        pool.chunks[s.chunk].free -= 1;
+        s
     }
 
     /// Main's stack, of a mapping of its own.
     pub fn main() -> Stack {
         let low = reserve(MAIN_SIZE);
         guard(low);
-        Stack { top: unsafe { low.add(MAIN_SIZE) }, size: MAIN_SIZE }
+        Stack { top: unsafe { low.add(MAIN_SIZE) }, size: MAIN_SIZE, chunk: usize::MAX }
     }
 
     /// Gives a finished goroutine's stack back, for another goroutine.
-    /// Its pages below the top few go back to the system.
-    pub fn release(self) {
+    /// `deepest` is the lowest stack pointer it is known to have had. A
+    /// deep stack gives its pages below the top few back to the system
+    /// at once; the others' go back when every slot of their mapping is
+    /// free, in one call.
+    pub fn release(self, deepest: *const u8) {
         if self.size != SIZE {
             return;
         }
-        let low = unsafe { self.top.sub(SIZE) };
-        // Above the guard page, below what the slot keeps.
-        let from = unsafe { low.add(page()) };
-        unsafe { madvise(from as *mut c_void, SIZE - KEEP - page(), MADV_DONTNEED) };
-        POOL.lock().unwrap_or_else(|e| e.into_inner()).free.push(self);
+        if (self.top as usize).saturating_sub(deepest as usize) > DEEP {
+            let low = unsafe { self.top.sub(SIZE) };
+            // Above the guard page, below what the slot keeps.
+            let from = unsafe { low.add(page()) };
+            unsafe { madvise(from as *mut c_void, SIZE - KEEP - page(), MADV_DONTNEED) };
+        }
+        let mut pool = POOL.lock().unwrap_or_else(|e| e.into_inner());
+        let chunk = &mut pool.chunks[self.chunk];
+        chunk.free += 1;
+        if chunk.free == SLOTS_PER_CHUNK {
+            unsafe { madvise(chunk.base as *mut c_void, SLOTS_PER_CHUNK * SIZE, MADV_DONTNEED) };
+        }
+        pool.free.push(self);
     }
 
     /// Whether `p` is an address on this stack.
@@ -139,6 +169,8 @@ pub type Sp = *mut u8;
 pub struct Context {
     /// The saved stack pointer, while the context is not running.
     sp: Sp,
+    /// The lowest stack pointer it has switched away from.
+    deepest: Sp,
     /// The stack's top.
     top: *mut u8,
     running: bool,
@@ -174,7 +206,7 @@ impl Context {
     pub fn thread() -> Box<Context> {
         crate::gc::push_stacks(push_suspended);
         let top = crate::gc::thread_stack_top();
-        Context::link(Box::new(Context { sp: std::ptr::null_mut(), top, running: true, prev: std::ptr::null_mut(), next: std::ptr::null_mut(), stack: None, start: None }))
+        Context::link(Box::new(Context { sp: std::ptr::null_mut(), deepest: top, top, running: true, prev: std::ptr::null_mut(), next: std::ptr::null_mut(), stack: None, start: None }))
     }
 
     /// A context that, at the first switch to it, runs `f` on `stack`
@@ -182,7 +214,7 @@ impl Context {
     /// switching away for good, after which another context drops this
     /// one.
     pub fn new(stack: Stack, f: impl FnOnce(usize) + 'static) -> Box<Context> {
-        let mut c = Box::new(Context { sp: std::ptr::null_mut(), top: stack.top, running: false, prev: std::ptr::null_mut(), next: std::ptr::null_mut(), stack: Some(stack), start: Some(Box::new(f)) });
+        let mut c = Box::new(Context { sp: std::ptr::null_mut(), deepest: stack.top, top: stack.top, running: false, prev: std::ptr::null_mut(), next: std::ptr::null_mut(), stack: Some(stack), start: Some(Box::new(f)) });
         c.sp = prepare(&stack, begin, &mut *c as *mut Context as usize);
         Context::link(c)
     }
@@ -234,7 +266,7 @@ impl Drop for Context {
         }
         crate::gc::unlock();
         if let Some(s) = self.stack.take() {
-            s.release();
+            s.release(self.deepest);
         }
     }
 }
@@ -256,6 +288,7 @@ pub unsafe fn switch_to(from: *mut Context, to: *mut Context, msg: usize) -> usi
     // Back on `from`, from whichever context switched here, which left
     // the lock for this side to release.
     crate::gc::unlock();
+    (*from).deepest = (*from).deepest.min((*from).sp);
     r
 }
 
