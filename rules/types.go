@@ -428,11 +428,21 @@ func mentions(p *types.Package, shape types.Type) bool {
 					return true
 				}
 			}
-			if u, ok := t.Underlying().(*types.Struct); ok {
+			switch u := t.Underlying().(type) {
+			case *types.Struct:
 				// A named struct type is declared as itself, not as an
 				// unnamed shape; its fields may mention one.
 				for i := 0; i < u.NumFields(); i++ {
 					if in(u.Field(i).Type()) {
+						return true
+					}
+				}
+				return false
+			case *types.Interface:
+				// So is a named interface type (usedShapes); its methods
+				// may mention one.
+				for i := 0; i < u.NumMethods(); i++ {
+					if in(u.Method(i).Type()) {
 						return true
 					}
 				}
