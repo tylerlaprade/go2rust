@@ -3,11 +3,21 @@
 use std::any::TypeId;
 use crate::mem::{Gc, Zero};
 
-/// A Go function value of type `F`, a `dyn Fn(..) -> .. + Send + Sync`.
-/// Copies share the closure. The zero value is nil: a null first word.
+/// A Go function value of type `F`, a `dyn Fn(..) -> .. + Send + Sync`:
+/// one word, the address of its object, as Go's is. Copies share the
+/// closure. The zero value is nil: a null word.
 #[repr(transparent)]
 pub struct Func<F: ?Sized> {
-    f: Option<Gc<Body<F>>>,
+    f: Option<Gc<Obj<F>>>,
+}
+
+/// A function value's object on the collector's heap. Its first word is
+/// where Go keeps the code (docs/reflect_from_source.md); the closure,
+/// a fat pointer, follows.
+#[repr(C)]
+struct Obj<F: ?Sized> {
+    code: usize,
+    body: Box<Body<F>>,
 }
 
 /// A function value's closure, with the function its calls reach first.
@@ -61,14 +71,14 @@ impl<F: ?Sized> Func<F> {
     #[inline]
     pub fn get(&self) -> &F {
         match &self.f {
-            Some(b) => &b.f,
+            Some(b) => &b.body.f,
             None => crate::panic::nil_deref(),
         }
     }
 
     /// The function a call reaches first; nil's call reaches none.
     pub fn frame(&self) -> Option<Frame> {
-        self.f.as_ref().map(|b| b.frame)
+        self.f.as_ref().map(|b| b.body.frame)
     }
 
     /// A function literal that says recover.
@@ -118,8 +128,8 @@ macro_rules! from_arity {
             C: Fn($($a),*) -> R + Send + Sync + 'static,
         {
             fn framed(frame: Frame, c: C) -> Self {
-                let b: Box<Body<dyn Fn($($a),*) -> R + Send + Sync>> = Box::new(Body { frame, f: c });
-                Func { f: Some(Gc::from_box(b)) }
+                let body: Box<Body<dyn Fn($($a),*) -> R + Send + Sync>> = Box::new(Body { frame, f: c });
+                Func { f: Some(Gc::new(Obj { code: 0, body })) }
             }
         }
         impl<C, R $(, $a)*> From<C> for Func<dyn Fn($($a),*) -> R + Send + Sync>
