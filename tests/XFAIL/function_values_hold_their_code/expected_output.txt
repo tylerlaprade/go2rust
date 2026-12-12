@@ -1,0 +1,4 @@
+value is isOdd: true
+isEven is isOdd: false
+same pointer: true
+nil: true 0x0
