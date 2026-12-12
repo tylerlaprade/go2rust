@@ -194,7 +194,9 @@ func structShape(st *types.Struct) string {
 		}
 		typ := ""
 		if fixedField(st, i) {
-			typ = types.TypeString(f.Type(), func(p *types.Package) string { return p.Path() })
+			// With aliases resolved: two local aliases named C may
+			// stand for different types.
+			typ = canonical(f.Type())
 		}
 		fs = append(fs, fmt.Sprintf("%s %s %v %q %s", pkg, f.Name(), f.Embedded(), st.Tag(i), typ))
 	}

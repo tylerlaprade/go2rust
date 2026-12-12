@@ -1,0 +1,4 @@
+false
+false
+{-1} struct { int32 }
+{7} struct { uint32 }
