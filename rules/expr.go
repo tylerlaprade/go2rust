@@ -635,7 +635,9 @@ func (e *Emitter) ifaceAs(v string, src, target types.Type) string {
 		// An unnamed interface's newtype (anonIface).
 		return tgtT + "(" + v + ")"
 	case n.TypeArgs().Len() > 0:
-		return fmt.Sprintf("%s(%s, std::marker::PhantomData)", e.objName(n.Obj()), v)
+		// Only the marker names the type arguments, which Rust cannot
+		// always infer: they are spelled out.
+		return fmt.Sprintf("%s(%s, std::marker::PhantomData)", strings.Replace(tgtT, "<", "::<", 1), v)
 	}
 	return fmt.Sprintf("%s(%s)", tgtT, v)
 }
