@@ -321,7 +321,18 @@ func (e *Emitter) structLit(x *ast.CompositeLit, t types.Type, st *types.Struct)
 			}
 			continue
 		}
-		fields = append(fields, fieldIdent(st, i)+": "+e.element(el, st.Field(i).Type()))
+		ft := st.Field(i).Type()
+		if st.Field(i).Name() == "_" {
+			// A blank field is not set: Go evaluates the element and
+			// stores nothing, so the field stays zero.
+			v := e.zeroValue(ft)
+			if tv, ok := e.facts.Types.Types[el]; !ok || tv.Value == nil {
+				v = "{ let _ = " + e.element(el, ft) + "; " + v + " }"
+			}
+			fields = append(fields, fieldIdent(st, i)+": "+v)
+			continue
+		}
+		fields = append(fields, fieldIdent(st, i)+": "+e.element(el, ft))
 	}
 	name := e.rustType(t)
 	if name == "()" {

@@ -1,0 +1,7 @@
+{1 0 3} 0
+evaluated
+{1 0}
+runtime error: slice bounds out of range [:4] with length 3
+runtime error: slice bounds out of range [::5] with length 3
+runtime error: slice bounds out of range [4:3]
+runtime error: slice bounds out of range [:4] with capacity 3

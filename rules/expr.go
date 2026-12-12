@@ -465,13 +465,15 @@ func (e *Emitter) sliceExpr(x *ast.SliceExpr) string {
 	switch u := core(bt).(type) {
 	case *types.Array:
 		// Slicing an array shares it: the slice points at the variable.
+		// A pointer to an array slices with an array's bounds checks
+		// and messages ("with length 3").
 		pPre, pRoot, pPath := e.placeOf(x.X)
 		pre = pPre
-		base = "Slice::of_array(" + e.arrayPtr(e.addrPlace(pRoot, pPath), bt) + ")"
+		base = e.arrayPtr(e.addrPlace(pRoot, pPath), bt)
 	case *types.Pointer:
 		oPre, oVal := e.operand(x.X)
 		pre = oPre
-		base = "Slice::of_array(" + e.arrayPtr(e.under(oVal, bt), u.Elem()) + ")"
+		base = e.arrayPtr(e.under(oVal, bt), u.Elem())
 	default:
 		oPre, oVal := e.recvOperand(x.X)
 		pre = oPre
