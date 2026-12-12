@@ -178,6 +178,10 @@ func (e *Emitter) binary(x *ast.BinaryExpr) string {
 				other, ot = x.Y, yt
 			}
 			v := e.under(e.expr(other), ot)
+			if b, ok := e.borrowed(other); ok {
+				// is_nil borrows: a plain variable is read in place.
+				v = e.under(b, ot)
+			}
 			if x.Op == token.EQL {
 				return e.wrap(v+".is_nil()", t)
 			}
@@ -201,6 +205,14 @@ func (e *Emitter) binary(x *ast.BinaryExpr) string {
 	l, r := e.expr(x.X), e.expr(x.Y)
 	switch x.Op {
 	case token.EQL, token.NEQ, token.LSS, token.LEQ, token.GTR, token.GEQ:
+		// A comparison borrows its operands: a plain variable, or a field
+		// of one, is compared in place, not copied first.
+		if b, ok := e.borrowed(x.X); ok && types.Identical(xt, yt) {
+			l = b
+		}
+		if b, ok := e.borrowed(x.Y); ok && types.Identical(xt, yt) {
+			r = b
+		}
 		if !types.Identical(xt, yt) {
 			// Operands of two types, one assignable to the other's
 			// (*int and type T *int): as values of one type.
@@ -259,8 +271,9 @@ func (e *Emitter) unary(x *ast.UnaryExpr) string {
 		}
 		pPre, pRoot, pPath := e.placeOf(x.X)
 		if _, deref := unparen(x.X).(*ast.StarExpr); deref && pPath == "" {
-			// &*p is p, but evaluating *p panics when p is nil.
-			return block(pPre, fmt.Sprintf("{ let p = %s; if p.is_nil() { gort::panic::nil_deref() } p }", pRoot))
+			// &*p is p, but evaluating *p panics when p is nil. The root
+			// may be a variable the place borrows: p is a copy of it.
+			return block(pPre, fmt.Sprintf("{ let p = %s.clone(); if p.is_nil() { gort::panic::nil_deref() } p }", pRoot))
 		}
 		return block(pPre, e.addrPlace(pRoot, pPath))
 	case token.ARROW:

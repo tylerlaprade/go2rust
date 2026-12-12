@@ -31,7 +31,7 @@ func (e *Emitter) placeOf(x ast.Expr) (pre []string, root, path string) {
 	case *ast.StarExpr:
 		// The pointer, out of a named pointer type or a type parameter
 		// whose core type is a pointer.
-		pre, v := e.operand(x.X)
+		pre, v := e.recvOperand(x.X)
 		return pre, e.under(v, e.typeOf(x.X)), ""
 	case *ast.SelectorExpr:
 		sel := e.facts.Types.Selections[x]
@@ -69,7 +69,7 @@ func (e *Emitter) varRoot(v *types.Var) (root, path string) {
 func (e *Emitter) fieldPlace(base ast.Expr, indexes []int) (pre []string, root, path string) {
 	t := e.typeOf(base)
 	if pt, isPtr := core(t).(*types.Pointer); isPtr {
-		pre, root = e.operand(base)
+		pre, root = e.recvOperand(base)
 		t = pt.Elem()
 	} else {
 		pre, root, path = e.placeOf(base)
@@ -108,7 +108,7 @@ func (e *Emitter) indexPlace(x *ast.IndexExpr) (pre []string, root, path string)
 		return pre, root, fmt.Sprintf("%s[go_index(%s, %d)]", e.underPath(path, bt), i, u.Len())
 	case *types.Pointer:
 		arr := core(u.Elem()).(*types.Array)
-		pre, root = e.operand(x.X)
+		pre, root = e.recvOperand(x.X)
 		ipre, iv := e.operand(x.Index)
 		pre = append(pre, ipre...)
 		i := e.fresh("i")
@@ -219,17 +219,43 @@ func (e *Emitter) operand(x ast.Expr) (pre []string, value string) {
 
 // recvOperand is an operand used only as the receiver of a runtime
 // method that borrows it (a map's get or insert, a channel's send, a
-// slice's len or append): a plain variable is borrowed where it is, not
-// copied into a temporary first, since no expression assigns it.
+// slice's len or append): a plain variable, or a field of one, is
+// borrowed where it is, not copied into a temporary first, since no
+// expression assigns it.
 func (e *Emitter) recvOperand(x ast.Expr) (pre []string, value string) {
-	if id, ok := unparen(x).(*ast.Ident); ok {
-		// A type parameter's value reaches its core value by moving it
-		// (GoUnder::under), so it is copied.
-		if v, ok := e.facts.Types.ObjectOf(id).(*types.Var); ok && !e.isGlobal(v) && e.facts.ShapeOf(v) != facts.Shared && !isTypeParam(v.Type()) {
-			return nil, e.varName(v)
-		}
+	if v, ok := e.borrowed(x); ok {
+		return nil, v
 	}
 	return e.operand(x)
+}
+
+// borrowed is a plain variable, or a field path from one with no
+// pointer on the way, as Rust that borrows it in place. A type
+// parameter's value reaches its core value by moving it
+// (GoUnder::under), so it is not borrowed.
+func (e *Emitter) borrowed(x ast.Expr) (string, bool) {
+	if isTypeParam(e.typeOf(x)) {
+		return "", false
+	}
+	for y := unparen(x); ; {
+		switch z := y.(type) {
+		case *ast.Ident:
+			v, ok := e.facts.Types.ObjectOf(z).(*types.Var)
+			if !ok || e.isGlobal(v) || e.facts.ShapeOf(v) == facts.Shared || isTypeParam(v.Type()) {
+				return "", false
+			}
+			pre, root, path := e.placeOf(x)
+			return path, len(pre) == 0 && root == ""
+		case *ast.SelectorExpr:
+			sel := e.facts.Types.Selections[z]
+			if sel == nil || sel.Kind() != types.FieldVal || sel.Indirect() || isPointer(e.typeOf(z.X)) {
+				return "", false
+			}
+			y = unparen(z.X)
+		default:
+			return "", false
+		}
+	}
 }
 
 // heldOperand is an operand read now: as operand, and a plain variable

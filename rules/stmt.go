@@ -7,6 +7,8 @@ import (
 	"go/token"
 	"go/types"
 	"strings"
+
+	"go2rust/facts"
 )
 
 // ---- Statements (translation_rules.md 3).
@@ -113,6 +115,12 @@ func (e *Emitter) varSpec(sp *ast.ValueSpec) string {
 		}
 	case len(sp.Values) == 1 && len(sp.Names) > 1:
 		b.WriteString(e.declareFromTuple(sp.Names, sp.Values[0]))
+	case len(sp.Names) == 1:
+		if vars[0] != nil {
+			b.WriteString(e.declareVar(vars[0], e.convert(sp.Values[0], vars[0].Type())))
+		} else {
+			fmt.Fprintf(&b, "let _ = %s;\n", e.expr(sp.Values[0]))
+		}
 	default:
 		// All values first, in order, then the variables.
 		var tmps []string
@@ -138,6 +146,25 @@ func (e *Emitter) varSpec(sp *ast.ValueSpec) string {
 // declareFromTuple declares variables from one multi-valued expression.
 func (e *Emitter) declareFromTuple(names []*ast.Ident, x ast.Expr) string {
 	var b strings.Builder
+	// New plain variables of the tuple's own types take its values where
+	// they are declared: let (mut v, mut ok): (T, bool) = …;
+	var pats, ts []string
+	for i, n := range names {
+		if n.Name == "_" {
+			pats, ts = append(pats, "_"), append(ts, "_")
+			continue
+		}
+		v, ok := e.facts.Types.Defs[n].(*types.Var)
+		if !ok || e.facts.ShapeOf(v) == facts.Shared || !types.Identical(v.Type(), e.tupleElemType(x, i)) {
+			pats = nil
+			break
+		}
+		pats, ts = append(pats, "mut "+e.localName(v)), append(ts, e.rustType(v.Type()))
+	}
+	if pats != nil {
+		fmt.Fprintf(&b, "let (%s): (%s) = %s;\n", strings.Join(pats, ", "), strings.Join(ts, ", "), e.tupleExpr(x, len(names)))
+		return b.String()
+	}
 	tmps := make([]string, len(names))
 	for i := range names {
 		tmps[i] = e.fresh("v")

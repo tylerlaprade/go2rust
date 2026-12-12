@@ -55,7 +55,7 @@ A function with several results returns a tuple.
 Each variable's shape is decided once, at its declaration, from the function it is declared in (`facts.unwrapPlainVariables` turns this on; with it off, every variable is shared, which is how the rules were first made correct):
 
 - **Shared**, if its address is taken (`&x`, slicing an array `x[:]`, or a pointer-method call on `x`), or a closure captures it and the closure or the function assigns it after the capture (a `return` with values assigns the named results). It is declared as `let x = Ptr::new(v);`, a variable of its own on the heap, and every use is a call: `x.load()` reads a copy, `x.store(v)` writes. `&x` is then `x.clone()`.
-- **Plain** otherwise: `let mut x: T = v;` and every use is `x`, or `x.clone()` where Go copies a value that is not `Copy`; a runtime method that only borrows its receiver borrows `x` where it is (`m.insert(k, v)`, `s.append(vec![v])`, `ch.send(v)`), since no expression assigns it. A field or element of it is a path from it, `x.f = v`, with no pointer at the root (2). A closure that captures it gets its own copy where the closure is made, `let x = x.clone();`, as Go's would see it: nothing assigns it afterwards.
+- **Plain** otherwise: `let mut x: T = v;` and every use is `x`, or `x.clone()` where Go copies a value that is not `Copy`; a runtime method that only borrows its receiver borrows `x` where it is (`m.insert(k, v)`, `s.append(vec![v])`, `ch.send(v)`, `p.with(|v_| v_.f)` for a plain pointer `p`), and so do comparisons, select's channels and a field of `x`, since no expression assigns it. A field or element of it is a path from it, `x.f = v`, with no pointer at the root (2). A closure that captures it gets its own copy where the closure is made, `let x = x.clone();`, as Go's would see it: nothing assigns it afterwards.
 
 A use never decides the shape; it only follows it. Package variables are always shared: other packages and goroutines reach them. Parameters and results follow the same rule as locals, with a shared parameter copied into a cell at the top of the function.
 
@@ -135,7 +135,7 @@ A newtype's contents are the projection `.0`; a type parameter's core value, as 
 
 - `place = e`: the write rule.
 - `place op= e`: evaluate the place's operands once (the container, the index), then write `read op e`.
-- `a, b = e1, e2`: evaluate every operand on both sides into `let` temporaries in Go's order, then write each place in order. This is Go's two-phase rule, and it is what makes `a, b = b, a` swap.
+- `a, b = e1, e2`: evaluate every operand on both sides into `let` temporaries in Go's order, then write each place in order. This is Go's two-phase rule, and it is what makes `a, b = b, a` swap. A place's operand that mentions a variable the same assignment assigns (the `cur` of `prev, cur, cur.next = cur, cur.next, prev`) is read into a variable first by the order pass, after the statement's early operations, so the place a rule writes reads only what no store of the statement changes.
 - `a, b = f()`: `let (t1, t2) = f();` then write each.
 - `v, ok = m[k]`, `v, ok = x.(T)`, `v, ok = <-ch`: the comma-ok form of the expression (4.3, 4.6, 4.10) returns a tuple.
 - `_ = e`: `let _ = e;`

@@ -151,6 +151,7 @@ func (p *pass) stmt(s ast.Stmt) ([]ast.Stmt, ast.Stmt) {
 		sc.top(&s.X, nil)
 	case *ast.AssignStmt:
 		p.assign(sc, s)
+		return append(p.rewrite(sc), p.heldTargets(s)...), s
 	case *ast.ReturnStmt:
 		var results *types.Tuple
 		if p.sig != nil {
@@ -241,6 +242,80 @@ func (p *pass) assign(sc *scan, s *ast.AssignStmt) {
 func isBlank(x ast.Expr) bool {
 	id, ok := x.(*ast.Ident)
 	return ok && id.Name == "_"
+}
+
+// heldTargets reads, into variables, the operands of an assignment's
+// places that mention a variable the assignment itself assigns: Go reads
+// the operands of index expressions and pointer indirections on the
+// left before any store, so in prev, cur, cur.next = cur, cur.next, prev
+// the last store goes through the old cur. Read after the statement's
+// early operations, as gc reads them, they leave the rules places whose
+// operands no store of the statement changes.
+func (p *pass) heldTargets(s *ast.AssignStmt) []ast.Stmt {
+	if s.Tok != token.ASSIGN || len(s.Lhs) < 2 {
+		return nil
+	}
+	assigned := map[types.Object]bool{}
+	for _, l := range s.Lhs {
+		if id, ok := ast.Unparen(l).(*ast.Ident); ok && id.Name != "_" {
+			if v, ok := p.info.ObjectOf(id).(*types.Var); ok {
+				assigned[v] = true
+			}
+		}
+	}
+	if len(assigned) == 0 {
+		return nil
+	}
+	mentions := func(x ast.Expr) bool {
+		found := false
+		ast.Inspect(x, func(n ast.Node) bool {
+			if id, ok := n.(*ast.Ident); ok && assigned[p.info.ObjectOf(id)] {
+				found = true
+			}
+			return !found
+		})
+		return found
+	}
+	var pre []ast.Stmt
+	hold := func(slot *ast.Expr) {
+		x := *slot
+		if tv, ok := p.info.Types[x]; (ok && tv.Value != nil) || !mentions(x) {
+			return
+		}
+		name := "value"
+		if id, ok := ast.Unparen(x).(*ast.Ident); ok {
+			name = lowerFirst(id.Name)
+		}
+		p.declare(early{slot: slot, typ: p.info.TypeOf(x), name: name}, &pre)
+	}
+	var place func(slot *ast.Expr)
+	place = func(slot *ast.Expr) {
+		switch x := ast.Unparen(*slot).(type) {
+		case *ast.IndexExpr:
+			if _, isArray := underCore(p.info.TypeOf(x.X)).(*types.Array); isArray {
+				place(&x.X)
+			} else {
+				hold(&x.X)
+			}
+			hold(&x.Index)
+		case *ast.StarExpr:
+			hold(&x.X)
+		case *ast.SelectorExpr:
+			sel := p.info.Selections[x]
+			if sel == nil {
+				return
+			}
+			if sel.Indirect() || isPointer(p.info.TypeOf(x.X)) {
+				hold(&x.X)
+				return
+			}
+			place(&x.X)
+		}
+	}
+	for i := range s.Lhs {
+		place(&s.Lhs[i])
+	}
+	return pre
 }
 
 // ifStmt moves the operations of an if's condition before it, in a block

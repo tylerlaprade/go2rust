@@ -747,6 +747,18 @@ func (e *Emitter) deferredBuiltin(x *ast.CallExpr, name string, vals []string) s
 
 // ---- select (3.9).
 
+// selectChan evaluates a select case's channel, in source order with the
+// other cases' channels and values: into a variable, or a plain one
+// borrowed where it is, which nothing evaluated meanwhile assigns.
+func (e *Emitter) selectChan(b *strings.Builder, x ast.Expr) string {
+	if v, ok := e.borrowed(x); ok {
+		return e.under(v, e.typeOf(x))
+	}
+	ch := e.fresh("ch")
+	fmt.Fprintf(b, "let %s = %s;\n", ch, e.under(e.expr(x), e.typeOf(x)))
+	return ch
+}
+
 func (e *Emitter) selectStmt(s *ast.SelectStmt) string {
 	var b strings.Builder
 	b.WriteString(e.label(s) + "{\n")
@@ -766,15 +778,14 @@ func (e *Emitter) selectStmt(s *ast.SelectStmt) string {
 		}
 		switch comm := cc.Comm.(type) {
 		case *ast.SendStmt:
-			ch, v := e.fresh("ch"), e.fresh("v")
+			ch, v := e.selectChan(&b, comm.Chan), e.fresh("v")
 			ct := core(e.typeOf(comm.Chan)).(*types.Chan)
-			fmt.Fprintf(&b, "let %s = %s;\nlet %s = %s;\n", ch, e.under(e.expr(comm.Chan), e.typeOf(comm.Chan)), v, e.convert(comm.Value, ct.Elem()))
+			fmt.Fprintf(&b, "let %s = %s;\n", v, e.convert(comm.Value, ct.Elem()))
 			cases = append(cases, fmt.Sprintf("%s.send_case(%s)", ch, v))
 			arms = append(arms, fmt.Sprintf("(%d, _) => {\n%s}\n", idx, e.stmtList(cc.Body)))
 		default:
 			recv, lhs, tok := recvOf(comm)
-			ch := e.fresh("ch")
-			fmt.Fprintf(&b, "let %s = %s;\n", ch, e.under(e.expr(recv.X), e.typeOf(recv.X)))
+			ch := e.selectChan(&b, recv.X)
 			cases = append(cases, ch+".recv_case()")
 			var bind strings.Builder
 			got := e.fresh("got")
