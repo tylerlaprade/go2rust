@@ -547,27 +547,45 @@ func (p *pass) declare(n early, pre *[]ast.Stmt) {
 		return
 	}
 	if tup, ok := t.(*types.Tuple); ok {
+		if n.spread != nil {
+			// r1, r2 := f(), and the builtin's operands are r1, r2.
+			var defs, uses []ast.Expr
+			for i := 0; i < tup.Len(); i++ {
+				def, use := p.newVar(x.Pos(), n.name, tup.At(i).Type())
+				defs, uses = append(defs, def), append(uses, use)
+			}
+			*pre = append(*pre, &ast.AssignStmt{Lhs: defs, TokPos: x.Pos(), Tok: token.DEFINE, Rhs: []ast.Expr{x}})
+			n.spread.Args = uses
+			return
+		}
 		if tup.Len() != 1 {
 			return
 		}
 		t = tup.At(0).Type()
 	}
+	def, use := p.newVar(x.Pos(), n.name, t)
+	*pre = append(*pre, &ast.AssignStmt{Lhs: []ast.Expr{def}, TokPos: x.Pos(), Tok: token.DEFINE, Rhs: []ast.Expr{x}})
+	*n.slot = use
+}
+
+// newVar declares a variable named base1, or base2 when that name is
+// taken, and so on: the identifier that defines it and one that uses it.
+func (p *pass) newVar(pos token.Pos, base string, t types.Type) (def, use *ast.Ident) {
 	var name string
 	for i := 1; ; i++ {
-		name = fmt.Sprintf("%s%d", n.name, i)
+		name = fmt.Sprintf("%s%d", base, i)
 		if !p.names[name] {
 			break
 		}
 	}
 	p.names[name] = true
-	v := types.NewVar(x.Pos(), p.pkg, name, t)
-	def := &ast.Ident{NamePos: x.Pos(), Name: name}
-	use := &ast.Ident{NamePos: x.Pos(), Name: name}
+	v := types.NewVar(pos, p.pkg, name, t)
+	def = &ast.Ident{NamePos: pos, Name: name}
+	use = &ast.Ident{NamePos: pos, Name: name}
 	p.info.Defs[def] = v
 	p.info.Uses[use] = v
 	p.info.Types[use] = variable(t)
-	*pre = append(*pre, &ast.AssignStmt{Lhs: []ast.Expr{def}, TokPos: x.Pos(), Tok: token.DEFINE, Rhs: []ast.Expr{x}})
-	*n.slot = use
+	return def, use
 }
 
 // scan follows one statement's operands in Go's order of evaluation.
@@ -592,6 +610,9 @@ type early struct {
 	effect bool
 	typ    types.Type
 	name   string
+	// spread is the builtin call whose operands are this call's
+	// results, each into its own variable.
+	spread *ast.CallExpr
 }
 
 func (p *pass) newScan() *scan {
@@ -798,6 +819,15 @@ func (s *scan) callArgs(c *ast.CallExpr) {
 		return
 	}
 	if name := p.builtin(c); name != "" {
+		if len(c.Args) == 1 && isTuple(p.info.TypeOf(c.Args[0])) && p.info.TypeOf(c.Args[0]).(*types.Tuple).Len() > 1 {
+			// copy(f()), complex(f()): the call's results go into
+			// variables, in Go's order, which the builtin then takes
+			// as its operands.
+			s.node(&c.Args[0], effects, nil)
+			s.nodes[len(s.nodes)-1].spread = c
+			s.needs = true
+			return
+		}
 		var elem types.Type
 		if name == "append" && !c.Ellipsis.IsValid() {
 			if sl, ok := underCore(p.info.TypeOf(c)).(*types.Slice); ok {

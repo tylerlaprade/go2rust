@@ -21,7 +21,9 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 	t := e.typeOf(x)
 	if len(x.Args) == 1 {
 		if tup, ok := e.typeOf(x.Args[0]).(*types.Tuple); ok && tup.Len() > 1 {
-			// copy(f()), delete(h()): one call's results as the operands.
+			// copy(f()), delete(h()): the order pass gives the results
+			// variables, except where it keeps an operand's own order
+			// (the right of &&).
 			return unsupported("a builtin's operands from one call's results", x)
 		}
 	}
@@ -100,24 +102,11 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 		}
 		return "gort::panic::recover(recover_frame)"
 	case "print", "println":
-		var pre, vals []string
-		if len(x.Args) == 1 {
-			if tup, ok := e.typeOf(x.Args[0]).(*types.Tuple); ok {
-				// println(f()): each of f's results.
-				var names []string
-				for i := 0; i < tup.Len(); i++ {
-					names = append(names, e.fresh("r"))
-					vals = append(vals, "&"+e.under(names[i], tup.At(i).Type())+" as &dyn gort::Printable")
-				}
-				pre = append(pre, fmt.Sprintf("let (%s) = %s;", strings.Join(names, ", "), arg(0)))
-			}
+		var vals []string
+		for i := range x.Args {
+			vals = append(vals, "&"+argU(i)+" as &dyn gort::Printable")
 		}
-		if pre == nil {
-			for i := range x.Args {
-				vals = append(vals, "&"+argU(i)+" as &dyn gort::Printable")
-			}
-		}
-		return block(pre, fmt.Sprintf("go_print(&[%s] as &[&dyn gort::Printable], %v)", strings.Join(vals, ", "), name == "println"))
+		return fmt.Sprintf("go_print(&[%s] as &[&dyn gort::Printable], %v)", strings.Join(vals, ", "), name == "println")
 	case "min", "max":
 		vals := []string{}
 		for i := range x.Args {

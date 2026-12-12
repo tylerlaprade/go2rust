@@ -1,3 +1,10 @@
 3 [97 98 99]
 3 xyz
 1
+first
+parts
+last
+first (1+2i) last
+grow
+before return
+deferred [1 2]

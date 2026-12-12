@@ -321,6 +321,8 @@ Type parameters: a generic function becomes a Rust generic function. `any` has n
 | `panic`, `recover` | 3.12 |
 | `print`, `println` | write to standard error, as Go does |
 
+A builtin whose operands are one call's results, `copy(f())` or `complex(parts())`, has them as variables: the order pass writes `f1, f2 := f()` before the statement, with the statement's earlier early operations (1.4) before it so the calls keep Go's order, and the builtin takes `f1, f2`.
+
 ## 5. Packages and files
 
 - A Go module becomes a Rust crate; each package a module; each `.go` file a `.rs` file of that module, in the same order.
