@@ -104,7 +104,13 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 	case "print", "println":
 		var vals []string
 		for i := range x.Args {
-			vals = append(vals, "&"+argU(i)+" as &dyn gort::Printable")
+			v := argU(i)
+			if tp, ok := types.Unalias(e.typeOf(x.Args[i])).(*types.TypeParam); ok && coreType(tp) == nil {
+				// A value of a type parameter prints as its type
+				// argument's values do, by their kind.
+				v = "gort::print::Dyn(" + e.convert(x.Args[i], types.Universe.Lookup("any").Type()) + ")"
+			}
+			vals = append(vals, "&"+v+" as &dyn gort::Printable")
 		}
 		return fmt.Sprintf("go_print(&[%s] as &[&dyn gort::Printable], %v)", strings.Join(vals, ", "), name == "println")
 	case "min", "max":
@@ -124,20 +130,31 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 	case "imag":
 		return argU(0) + ".im"
 	case "unsafe.Sizeof":
-		at := e.typeOf(x.Args[0])
-		if hasTypeParam(at) {
-			// A size that depends on type arguments is known at run time.
-			return fmt.Sprintf("<%s as GoType>::go_type().size", e.rustType(at))
-		}
-		return fmt.Sprintf("%dusize", e.sizeof(at))
+		// A constant unless type arguments decide it.
+		return e.goSizeOf(e.typeOf(x.Args[0]))
 	case "unsafe.Alignof":
-		at := e.typeOf(x.Args[0])
-		if hasTypeParam(at) {
-			// Known at run time; a Rust type's alignment is Go's, the
-			// largest of its parts', whatever order Rust lays them in.
-			return fmt.Sprintf("std::mem::align_of::<%s>()", e.rustType(at))
+		return e.goAlignOf(e.typeOf(x.Args[0]))
+	case "unsafe.Offsetof":
+		// A constant unless the struct's layout depends on type
+		// arguments: then the sum, along the selector's embedded
+		// fields, of each field's offset in Go's layout.
+		sel := e.facts.Types.Selections[unparen(x.Args[0]).(*ast.SelectorExpr)]
+		t := sel.Recv()
+		if p, ok := core(t).(*types.Pointer); ok {
+			// r.f of a pointer r: the field of the struct it points to.
+			t = p.Elem()
 		}
-		return fmt.Sprintf("%dusize", types.SizesFor("gc", "amd64").Alignof(at))
+		var offs []string
+		for _, i := range sel.Index() {
+			st := core(t).(*types.Struct)
+			var fs []string
+			for j := 0; j <= i; j++ {
+				fs = append(fs, fmt.Sprintf("(%s, %s)", e.goSizeOf(st.Field(j).Type()), e.goAlignOf(st.Field(j).Type())))
+			}
+			offs = append(offs, "gort::go_offset(&["+strings.Join(fs, ", ")+"])")
+			t = st.Field(i).Type()
+		}
+		return strings.Join(offs, " + ")
 	case "unsafe.String":
 		return fmt.Sprintf("GoString::from_raw(%s, %s)", e.builtinArg(x, 0), e.asInt(arg(1), x.Args[1]))
 	case "unsafe.StringData":
@@ -156,13 +173,37 @@ func (e *Emitter) sizeof(t types.Type) int64 {
 	return types.SizesFor("gc", "amd64").Sizeof(t)
 }
 
-// goSize is Go's size of a named type for its descriptor: 0 for a
-// generic type, whose size depends on its type arguments.
-func (e *Emitter) goSize(n *types.Named) int64 {
-	if n.TypeParams().Len() > 0 {
-		return 0
+// goSizeOf is Go's size of a type, which a type argument may decide.
+func (e *Emitter) goSizeOf(t types.Type) string {
+	if hasTypeParam(t) {
+		return fmt.Sprintf("<%s as GoType>::go_type().size", e.rustType(t))
 	}
-	return e.sizeof(n)
+	return fmt.Sprintf("%dusize", e.sizeof(t))
+}
+
+// goAlignOf is Go's alignment of a type, which a type argument may
+// decide. A Rust type's alignment is Go's: the largest of its parts',
+// whatever order Rust lays them in.
+func (e *Emitter) goAlignOf(t types.Type) string {
+	if hasTypeParam(t) {
+		return fmt.Sprintf("std::mem::align_of::<%s>()", e.rustType(t))
+	}
+	return fmt.Sprintf("%dusize", types.SizesFor("gc", "amd64").Alignof(t))
+}
+
+// goSize is Go's size of a named type for its descriptor. A generic
+// struct or array type's depends on its type arguments: the runtime
+// works it out from the type's parts.
+func (e *Emitter) goSize(n *types.Named) string {
+	if n.TypeParams().Len() > 0 {
+		switch n.Underlying().(type) {
+		case *types.Struct, *types.Array:
+			return "gort::SIZE_FROM_PARTS"
+		}
+		// A slice, a map, a pointer: the same size whatever T is.
+		return fmt.Sprintf("%d", e.sizeof(n.Underlying()))
+	}
+	return fmt.Sprintf("%d", e.sizeof(n))
 }
 
 // makeBuiltin is make of a slice, map or channel.

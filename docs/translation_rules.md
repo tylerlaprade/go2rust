@@ -298,7 +298,7 @@ The body of a range over a function is a closure, so it cannot leave the code ar
 - to an interface → `I(Iface::new(x))`, or from another interface type `I(x.0)` (4.6);
 - `unsafe.Pointer` and `uintptr` → the runtime's pointer conversions.
 
-Type parameters: a generic function becomes a Rust generic function. `any` has no bound, `comparable` is `GoEq`, and a constraint listing types (`~int | ~float64`) becomes a runtime trait with the operations those types share.
+Type parameters: a generic function becomes a Rust generic function. `any` has no bound, `comparable` is `GoEq`, and a constraint listing types (`~int | ~float64`) becomes a runtime trait with the operations those types share: `GoUnder<Under = U>` when they have one core type `U`, else `GoInteger` for integers, `GoNumber` for real numbers, `GoNumeric` when complex numbers are among them (arithmetic, no order), `GoOrdered` for numbers and strings, `GoBytes` for `[]byte | string`, and `GoSeq<Elem = E>` for slices, arrays and pointers to arrays of `E`, which index as `x[gort::At(i)]` (a slice's or a pointer's elements are shared; an array is the variable's own). A value of a type parameter with no core type prints, in `println`, as a value of its type argument does, by its kind. `unsafe.Sizeof`, `Alignof` and `Offsetof` of types the type arguments decide are worked out at run time: the descriptor gives the size, Rust the alignment (a Rust type's alignment is Go's), and `gort::go_offset` lays the fields out as gc does.
 
 ### 4.9 Function literals
 

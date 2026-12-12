@@ -139,13 +139,39 @@ impl<T, const N: usize> GoUnder for [T; N] {
 pub trait GoNum: Copy {
     const IS_FLOAT: bool;
     const IS_SIGNED: bool;
+    const IS_COMPLEX: bool = false;
     fn to_i64(self) -> i64;
     fn to_u64(self) -> u64;
     fn to_f64(self) -> f64;
     fn from_i64(v: i64) -> Self;
     fn from_u64(v: u64) -> Self;
     fn from_f64(v: f64) -> Self;
+    fn to_c128(self) -> C128 {
+        C128::new(self.to_f64(), 0.0)
+    }
+    fn from_c128(v: C128) -> Self {
+        Self::from_f64(v.re)
+    }
 }
+
+macro_rules! go_num_complex {
+    ($($c:ident, $f:ty);*) => {
+        $(impl GoNum for $c {
+            const IS_FLOAT: bool = true;
+            const IS_SIGNED: bool = true;
+            const IS_COMPLEX: bool = true;
+            fn to_i64(self) -> i64 { FloatToInt::<i64>::to_int(self.re as f64) }
+            fn to_u64(self) -> u64 { FloatToInt::<u64>::to_int(self.re as f64) }
+            fn to_f64(self) -> f64 { self.re as f64 }
+            fn from_i64(v: i64) -> Self { $c::new(v as $f, 0.0) }
+            fn from_u64(v: u64) -> Self { $c::new(v as $f, 0.0) }
+            fn from_f64(v: f64) -> Self { $c::new(v as $f, 0.0) }
+            fn to_c128(self) -> C128 { C128::new(self.re as f64, self.im as f64) }
+            fn from_c128(v: C128) -> Self { $c::new(v.re as $f, v.im as $f) }
+        })*
+    };
+}
+go_num_complex!(C64, f32; C128, f64);
 
 macro_rules! go_num_int {
     ($signed:expr, $($t:ty),*) => {
@@ -181,7 +207,9 @@ go_num_float!(f32, f64);
 
 /// Go's conversion between number types, for generic code.
 pub fn go_convert<A: GoNum, B: GoNum>(a: A) -> B {
-    if A::IS_FLOAT {
+    if A::IS_COMPLEX {
+        B::from_c128(a.to_c128())
+    } else if A::IS_FLOAT {
         B::from_f64(a.to_f64())
     } else if A::IS_SIGNED {
         B::from_i64(a.to_i64())
@@ -195,15 +223,14 @@ pub fn go_convert<A: GoNum, B: GoNum>(a: A) -> B {
 pub trait GoOrdered: PartialOrd + GoMinMax + std::ops::Add<Output = Self> + Sized {}
 impl<T: PartialOrd + GoMinMax + std::ops::Add<Output = T>> GoOrdered for T {}
 
-/// The operations of a union of numbers.
-pub trait GoNumber:
-    GoNum + PartialOrd + GoArith + GoMinMax + std::ops::Add<Output = Self> + std::ops::Sub<Output = Self> + std::ops::Mul<Output = Self> + GoNeg
-{
-}
-impl<T> GoNumber for T where
-    T: GoNum + PartialOrd + GoArith + GoMinMax + std::ops::Add<Output = T> + std::ops::Sub<Output = T> + std::ops::Mul<Output = T> + GoNeg
-{
-}
+/// The operations of a union of numbers with complex ones among them:
+/// arithmetic, and no order.
+pub trait GoNumeric: GoNum + GoArith + std::ops::Add<Output = Self> + std::ops::Sub<Output = Self> + std::ops::Mul<Output = Self> + GoNeg {}
+impl<T> GoNumeric for T where T: GoNum + GoArith + std::ops::Add<Output = T> + std::ops::Sub<Output = T> + std::ops::Mul<Output = T> + GoNeg {}
+
+/// The operations of a union of real numbers: arithmetic, and order.
+pub trait GoNumber: GoNumeric + PartialOrd + GoMinMax {}
+impl<T> GoNumber for T where T: GoNumeric + PartialOrd + GoMinMax {}
 
 /// The operations of a union of integers.
 pub trait GoInteger:
@@ -495,6 +522,10 @@ fn ptr_ptr<T: GoType + Zero>() -> &'static Type {
     cache(id, t)
 }
 
+/// The size a generic struct or array type's descriptor is given: its
+/// type arguments decide its Go size, which its parts give.
+pub const SIZE_FROM_PARTS: usize = usize::MAX;
+
 fn build<T: GoType + Zero>(name: String, pkg_path: &'static str, kind: Kind, size: usize, methods: Vec<Method>, parts: Parts, eq: Option<fn(&Val, &Val) -> bool>, hash: Option<fn(&Val) -> u64>, ptr: Option<PtrTo>) -> Type {
     let name: &'static str = Box::leak(name.into_boxed_str());
     let named = type_name(name, pkg_path);
@@ -523,6 +554,11 @@ fn build<T: GoType + Zero>(name: String, pkg_path: &'static str, kind: Kind, siz
         }
         Parts::Struct(f) => fields = leak(f()),
     }
+    let size = match (size, kind) {
+        (SIZE_FROM_PARTS, Kind::Struct) => go_struct_size(fields),
+        (SIZE_FROM_PARTS, Kind::Array) => len * (elem.expect("array descriptor without element"))().size,
+        _ => size,
+    };
     Type {
         name,
         named,
@@ -1226,6 +1262,19 @@ pub fn go_max<T: GoMinMax>(a: T, b: T) -> T {
 }
 
 /// An array index, checked as Go checks it.
+/// Go's offset of the last of a struct's first fields, from each one's
+/// size and alignment: unsafe.Offsetof where type arguments decide them.
+pub fn go_offset(fields: &[(usize, usize)]) -> usize {
+    let mut off: usize = 0;
+    for (i, &(size, align)) in fields.iter().enumerate() {
+        off = off.div_ceil(align) * align;
+        if i + 1 < fields.len() {
+            off += size;
+        }
+    }
+    off
+}
+
 pub fn go_index(i: isize, len: usize) -> usize {
     if i < 0 || i as usize >= len {
         crate::panic::index_out_of_range(i, len as isize)
@@ -1600,20 +1649,19 @@ macro_rules! go_newtype {
         impl $crate::go::GoNum for $name {
             const IS_FLOAT: bool = <$u as $crate::go::GoNum>::IS_FLOAT;
             const IS_SIGNED: bool = <$u as $crate::go::GoNum>::IS_SIGNED;
+            const IS_COMPLEX: bool = <$u as $crate::go::GoNum>::IS_COMPLEX;
             fn to_i64(self) -> i64 { self.0.to_i64() }
             fn to_u64(self) -> u64 { self.0.to_u64() }
             fn to_f64(self) -> f64 { self.0.to_f64() }
             fn from_i64(__v: i64) -> Self { $name(<$u as $crate::go::GoNum>::from_i64(__v)) }
             fn from_u64(__v: u64) -> Self { $name(<$u as $crate::go::GoNum>::from_u64(__v)) }
             fn from_f64(__v: f64) -> Self { $name(<$u as $crate::go::GoNum>::from_f64(__v)) }
+            fn to_c128(self) -> $crate::num::C128 { self.0.to_c128() }
+            fn from_c128(__v: $crate::num::C128) -> Self { $name(<$u as $crate::go::GoNum>::from_c128(__v)) }
         }
         impl $crate::go::GoArith for $name {
             fn div(self, __b: Self) -> Self { $name($crate::go::GoArith::div(self.0, __b.0)) }
             fn rem(self, __b: Self) -> Self { $name($crate::go::GoArith::rem(self.0, __b.0)) }
-        }
-        impl $crate::go::GoMinMax for $name {
-            fn is_nan_(&self) -> bool { $crate::go::GoMinMax::is_nan_(&self.0) }
-            fn is_neg_zero_(&self) -> bool { $crate::go::GoMinMax::is_neg_zero_(&self.0) }
         }
         impl std::ops::Add for $name { type Output = Self; fn add(self, __b: Self) -> Self { $name(self.0 + __b.0) } }
         impl std::ops::Sub for $name { type Output = Self; fn sub(self, __b: Self) -> Self { $name(self.0 - __b.0) } }
@@ -1652,6 +1700,27 @@ macro_rules! go_newtype {
             }
         }
     };
+    // A slice, an array or a pointer to an array, which generic code over
+    // a union of them indexes.
+    (@seq $name:ident [$($tp:ident),*] $u:ty) => {
+        impl<$($tp: $crate::go::GoValue),*> std::ops::Index<$crate::At> for $name<$($tp),*> {
+            type Output = <$u as $crate::GoSeq>::Elem;
+            fn index(&self, __i: $crate::At) -> &Self::Output {
+                &self.0[__i]
+            }
+        }
+        impl<$($tp: $crate::go::GoValue),*> std::ops::IndexMut<$crate::At> for $name<$($tp),*> {
+            fn index_mut(&mut self, __i: $crate::At) -> &mut Self::Output {
+                &mut self.0[__i]
+            }
+        }
+        impl<$($tp: $crate::go::GoValue),*> $crate::GoSeq for $name<$($tp),*> {
+            type Elem = <$u as $crate::GoSeq>::Elem;
+            fn len(&self) -> isize {
+                $crate::GoSeq::len(&self.0)
+            }
+        }
+    };
     (@order $name:ident [$($tp:ident),*] $u:ty) => {
         impl<$($tp: $crate::go::GoValue),*> PartialOrd for $name<$($tp),*>
         where
@@ -1661,13 +1730,20 @@ macro_rules! go_newtype {
                 self.0.partial_cmp(&__o.0)
             }
         }
+        impl<$($tp: $crate::go::GoValue),*> $crate::go::GoMinMax for $name<$($tp),*>
+        where
+            $u: $crate::go::GoMinMax,
+        {
+            fn is_nan_(&self) -> bool { $crate::go::GoMinMax::is_nan_(&self.0) }
+            fn is_neg_zero_(&self) -> bool { $crate::go::GoMinMax::is_neg_zero_(&self.0) }
+        }
     };
 }
 
 /// Everything translated code names unqualified.
 pub mod prelude {
     pub use super::{
-        defer_scope, go_convert, go_div, go_float_to_int, go_index, go_max, go_min, go_print, go_rem, go_shl, go_shr, select, error, go_neg, GoBytes, GoEq, GoInteger, GoNeg, GoNum, GoNumber, GoOrdered, GoType, GoUnder, GoValue, Variadic,
+        defer_scope, go_convert, go_div, go_float_to_int, go_index, go_max, go_min, go_print, go_rem, go_shl, go_shr, select, error, go_neg, GoBytes, GoEq, GoInteger, GoNeg, GoNum, GoNumber, GoNumeric, GoOrdered, GoType, GoUnder, GoValue, Variadic,
     };
     pub use crate::chan::{Chan, RecvChan, SendChan};
     pub use crate::func::{go_spawn, Func};

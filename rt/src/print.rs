@@ -224,3 +224,40 @@ impl Printable for crate::mem::UPtr {
         print_addr(self.p as usize, out)
     }
 }
+
+/// A value of a type parameter's type, which println prints as it would
+/// print a value of the type argument: by the kind of its type.
+pub struct Dyn(pub Iface);
+
+impl Printable for Dyn {
+    fn print_to(&self, out: &mut Vec<u8>) {
+        let Some(t) = self.0.t else {
+            return self.0.print_to(out);
+        };
+        let p = self.0.w;
+        // SAFETY: an interface's data word points to a value of its
+        // dynamic type, which has the layout of the kind's Rust type.
+        unsafe {
+            match t.kind {
+                Kind::Bool => (*(p as *const bool)).print_to(out),
+                Kind::Int | Kind::Int64 => (*(p as *const i64)).print_to(out),
+                Kind::Int8 => (*(p as *const i8)).print_to(out),
+                Kind::Int16 => (*(p as *const i16)).print_to(out),
+                Kind::Int32 => (*(p as *const i32)).print_to(out),
+                Kind::Uint | Kind::Uint64 | Kind::Uintptr => (*(p as *const u64)).print_to(out),
+                Kind::Uint8 => (*(p as *const u8)).print_to(out),
+                Kind::Uint16 => (*(p as *const u16)).print_to(out),
+                Kind::Uint32 => (*(p as *const u32)).print_to(out),
+                Kind::Float32 => (*(p as *const f32)).print_to(out),
+                Kind::Float64 => (*(p as *const f64)).print_to(out),
+                Kind::Complex64 => (*(p as *const C64)).print_to(out),
+                Kind::Complex128 => (*(p as *const C128)).print_to(out),
+                Kind::String => (*(p as *const GoString)).print_to(out),
+                // One word, the address Go prints.
+                Kind::Pointer | Kind::UnsafePointer | Kind::Chan | Kind::Map | Kind::Func => print_addr(*(p as *const usize), out),
+                Kind::Slice => (*(p as *const crate::slice::Slice<u8>)).print_to(out),
+                _ => self.0.print_to(out),
+            }
+        }
+    }
+}

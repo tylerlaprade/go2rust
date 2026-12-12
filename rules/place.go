@@ -125,6 +125,17 @@ func (e *Emitter) indexPlace(x *ast.IndexExpr) (pre []string, root, path string)
 		pre = append(pre, ipre...)
 		return pre, fmt.Sprintf("%s.elem_ptr(%s)", e.under(s, bt), e.asInt(iv, x.Index)), ""
 	}
+	if tp, ok := types.Unalias(bt).(*types.TypeParam); ok && seqElem(tp) != nil {
+		// A union of slices, arrays and pointers to arrays: indexed in
+		// place through GoSeq, which writes a slice's or a pointer's
+		// shared elements and an array variable's own.
+		pre, root, path = e.placeOf(x.X)
+		ipre, iv := e.operand(x.Index)
+		pre = append(pre, ipre...)
+		i := e.fresh("i")
+		pre = append(pre, fmt.Sprintf("let %s = %s;", i, e.asInt(iv, x.Index)))
+		return pre, root, fmt.Sprintf("%s[gort::At(%s)]", path, i)
+	}
 	return nil, unsupported("index place", x), ""
 }
 

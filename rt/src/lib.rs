@@ -27,14 +27,14 @@ pub mod types;
 
 pub use chan::{Chan, RecvChan, SendChan};
 pub use func::{go_spawn, Frame, Framed, Func};
-pub use go::{describe, describe_comparable, describe_interface, describe_struct, prelude, Parts, TypeName};
+pub use go::{describe, describe_comparable, describe_interface, describe_struct, go_offset, prelude, Parts, TypeName, SIZE_FROM_PARTS};
 pub use print::Printable;
 pub use iface::{Field, GoHash, Iface, Kind, Method, Type, Val};
 pub use map::{Map, MapIter, StrIter};
 pub use mem::{Gc, Ptr, UPtr, Zero};
 pub use num::{GoInt, C128, C64};
 pub use panic::{Defers, GoPanic, RangeDefers};
-pub use slice::Slice;
+pub use slice::{At, GoSeq, Slice};
 pub use string::GoString;
 
 /// Runs a translated program: package initialization, then main, on a

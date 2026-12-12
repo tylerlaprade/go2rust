@@ -181,10 +181,16 @@ func (e *Emitter) bound(tp *types.TypeParam) string {
 	switch {
 	case e.isByteSeq(tp):
 		bs = append(bs, "GoBytes")
+	case seqElem(tp) != nil:
+		// []T | [N]T | *[N]T: indexes and a length.
+		bs = append(bs, "gort::GoSeq<Elem = "+e.rustType(seqElem(tp))+">")
 	case all(types.IsInteger):
 		bs = append(bs, "GoInteger")
-	case all(types.IsNumeric):
+	case all(types.IsInteger | types.IsFloat):
 		bs = append(bs, "GoNumber")
+	case all(types.IsNumeric):
+		// Complex numbers among them: arithmetic without order.
+		bs = append(bs, "GoNumeric")
 	case all(types.IsOrdered):
 		bs = append(bs, "GoOrdered")
 	}
@@ -475,7 +481,15 @@ func (e *Emitter) typeSpec(s *ast.TypeSpec, d *ast.GenDecl) string {
 		if b, ok := u.(*types.Basic); ok && b.Info()&types.IsOrdered != 0 {
 			flags += ", order"
 		}
-		if b, ok := u.(*types.Basic); ok && b.Info()&types.IsNumeric != 0 && b.Info()&types.IsComplex == 0 && named.TypeParams().Len() == 0 {
+		switch u := u.(type) {
+		case *types.Slice, *types.Array:
+			flags += ", seq"
+		case *types.Pointer:
+			if _, ok := u.Elem().Underlying().(*types.Array); ok {
+				flags += ", seq"
+			}
+		}
+		if b, ok := u.(*types.Basic); ok && b.Info()&types.IsNumeric != 0 && named.TypeParams().Len() == 0 {
 			flags += ", number"
 			if b.Info()&types.IsInteger != 0 {
 				flags += ", integer"

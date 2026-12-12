@@ -72,7 +72,7 @@ func (e *Emitter) goTypeImpls(n *types.Named) string {
 	if types.Comparable(n) {
 		describeFn = "gort::describe_comparable"
 	}
-	fmt.Fprintf(&b, "impl%s GoType for %s {\n    fn go_type() -> &'static gort::Type {\n        %s::<Self>(%s, %q, %s, %d, || vec![%s], %s)\n    }\n    fn ptr_methods() -> Vec<gort::Method> {\n        vec![%s]\n    }\n}\n",
+	fmt.Fprintf(&b, "impl%s GoType for %s {\n    fn go_type() -> &'static gort::Type {\n        %s::<Self>(%s, %q, %s, %s, || vec![%s], %s)\n    }\n    fn ptr_methods() -> Vec<gort::Method> {\n        vec![%s]\n    }\n}\n",
 		tparams, self, describeFn, goName, pkgPath, kindOf(n), e.goSize(n), tables[0], e.typeParts(n), tables[1])
 	b.WriteString(wrappers.String())
 	return b.String() + "\n"

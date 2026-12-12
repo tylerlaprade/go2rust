@@ -1,0 +1,12 @@
+int 6
+int8 -3
+uint16 65535
+bool true
+string text
+named +1.500000e+000
+complex (+1.000000e+000-2.000000e+000i)
+nil pointer 0x0
+nil slice [0/0]0x0
+nil map 0x0
+x=+2.500000e+000
+7=seven

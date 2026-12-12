@@ -800,6 +800,40 @@ func isTypeParam(t types.Type) bool {
 
 // isByteSeq reports a type parameter whose types are strings and byte
 // slices, which index, slice and convert alike.
+// seqElem is the element type of a type parameter whose type set is
+// slices, arrays and pointers to arrays of one element type, and has no
+// core type: a union that indexes through GoSeq. nil otherwise.
+func seqElem(tp *types.TypeParam) types.Type {
+	iface, ok := tp.Constraint().Underlying().(*types.Interface)
+	if !ok || coreType(tp) != nil {
+		return nil
+	}
+	var elem types.Type
+	terms := typeTerms(iface)
+	for _, t := range terms {
+		var el types.Type
+		switch u := t.Underlying().(type) {
+		case *types.Slice:
+			el = u.Elem()
+		case *types.Array:
+			el = u.Elem()
+		case *types.Pointer:
+			a, ok := u.Elem().Underlying().(*types.Array)
+			if !ok {
+				return nil
+			}
+			el = a.Elem()
+		default:
+			return nil
+		}
+		if elem != nil && !types.Identical(elem, el) {
+			return nil
+		}
+		elem = el
+	}
+	return elem
+}
+
 func (e *Emitter) isByteSeq(tp *types.TypeParam) bool {
 	iface, ok := tp.Constraint().Underlying().(*types.Interface)
 	if !ok {
