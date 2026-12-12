@@ -86,10 +86,8 @@ fn entry<'a, T>(m: &'a mut HashMap<usize, TimerState>, t: &Ptr<T>) -> Option<&'a
 }
 
 /// Starts the thread that fires a timer at its time, unless it is
-/// stopped or reset first. While it waits, Go's deadlock check counts a
-/// sleeper: the timer will wake someone.
+/// stopped or reset first.
 fn arm(key: usize, gen: u64, when: i64) {
-    crate::sched::sleeping(1);
     // The timer's function is Go code: its thread is a goroutine's.
     crate::gc::spawn(64 << 20, move || {
         let mut when = when;
@@ -105,8 +103,7 @@ fn arm(key: usize, gen: u64, when: i64) {
                     if t.period > 0 {
                         t.when += t.period;
                     } else {
-                        t.active = false;
-                        t.hold = None;
+                        deactivate(t);
                     }
                     Some((call, t.period, t.when))
                 }
@@ -121,14 +118,23 @@ fn arm(key: usize, gen: u64, when: i64) {
                         when = next;
                         continue;
                     }
+                    crate::sched::sleeping(-1);
                 }
                 None => {}
             }
             break;
         }
-        crate::sched::sleeping(-1);
     })
     .detach();
+}
+
+/// Marks a timer stopped. The caller then takes it off the sleepers Go's
+/// deadlock check waits for (sched::sleeping): an active timer will wake
+/// someone, and a stopped one no one.
+fn deactivate(t: &mut TimerState) {
+    t.active = false;
+    t.gen = next_gen();
+    t.hold = None;
 }
 
 /// newTimer makes a time.Timer: a zero Timer value of the time package's
@@ -155,7 +161,10 @@ pub fn newTimer<T: Zero + 'static>(when: i64, period: i64, f: Func<dyn Fn(Iface,
         dropped.extend(m.insert(key, state));
         dropped
     });
+    // The entries dropped are freed timers', none active: an active
+    // timer holds itself alive.
     drop(dropped);
+    crate::sched::sleeping(1);
     arm(key, gen, when);
     t
 }
@@ -163,15 +172,15 @@ pub fn newTimer<T: Zero + 'static>(when: i64, period: i64, f: Func<dyn Fn(Iface,
 /// stopTimer: whether the timer was active.
 pub fn stopTimer<T>(t: Ptr<T>) -> bool {
     let was = timers(|m| match entry(m, &t) {
-        Some(s) => {
-            let was = s.active;
-            s.active = false;
-            s.gen = next_gen();
-            s.hold = None;
-            was
+        Some(s) if s.active => {
+            deactivate(s);
+            true
         }
-        None => false,
+        _ => false,
     });
+    if was {
+        crate::sched::sleeping(-1);
+    }
     was
 }
 
@@ -192,6 +201,9 @@ pub fn resetTimer<T>(t: Ptr<T>, when: i64, period: i64) -> bool {
     });
     match r {
         Some((was, gen)) => {
+            if !was {
+                crate::sched::sleeping(1);
+            }
             arm(key, gen, when);
             was
         }
