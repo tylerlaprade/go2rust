@@ -136,6 +136,46 @@ fn wake(w: &Parker) {
     }
 }
 
+/// What a goroutine keeps for itself, which other goroutines' code does
+/// not see.
+pub struct Local {
+    /// The panics in progress, innermost last, and their state (panic.rs).
+    pub(crate) panics: std::cell::RefCell<Vec<crate::panic::Panicking>>,
+    pub(crate) pending: std::cell::Cell<Option<usize>>,
+    pub(crate) armed: std::cell::Cell<Option<(usize, crate::panic::Callee)>>,
+    /// Whether this is the main goroutine.
+    pub(crate) main: std::cell::Cell<bool>,
+    /// runtime/pprof's labels.
+    pub(crate) labels: std::cell::Cell<crate::mem::UPtr>,
+    /// crypto/internal/fips140's service indicator.
+    pub(crate) fips_indicator: std::cell::Cell<u8>,
+}
+
+impl Local {
+    pub(crate) const fn new() -> Local {
+        Local {
+            panics: std::cell::RefCell::new(Vec::new()),
+            pending: std::cell::Cell::new(None),
+            armed: std::cell::Cell::new(None),
+            main: std::cell::Cell::new(false),
+            labels: std::cell::Cell::new(crate::mem::UPtr { p: std::ptr::null_mut() }),
+            fips_indicator: std::cell::Cell::new(0),
+        }
+    }
+}
+
+thread_local! {
+    static THREAD_LOCAL: Local = const { Local::new() };
+}
+
+/// The running goroutine's own state. Each goroutine is a thread of its
+/// own.
+pub fn local() -> &'static Local {
+    // SAFETY: the reference is used by the goroutine's code, which runs
+    // on its thread while the thread lives.
+    THREAD_LOCAL.with(|l| unsafe { &*(l as *const Local) })
+}
+
 /// Goroutines running, main's included.
 pub fn live() -> i64 {
     LIVE.load(Ordering::SeqCst)

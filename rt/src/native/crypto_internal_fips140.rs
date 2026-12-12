@@ -1,20 +1,14 @@
 //! crypto/internal/fips140's runtime hooks.
 
-use std::cell::Cell;
-
 use crate::string::GoString;
 
-thread_local! {
-    /// The goroutine's FIPS 140 service indicator.
-    static INDICATOR: Cell<u8> = const { Cell::new(0) };
-}
-
+/// The running goroutine's FIPS 140 service indicator.
 pub fn getIndicator() -> u8 {
-    INDICATOR.with(|i| i.get())
+    crate::sched::local().fips_indicator.get()
 }
 
 pub fn setIndicator(v: u8) {
-    INDICATOR.with(|i| i.set(v))
+    crate::sched::local().fips_indicator.set(v)
 }
 
 pub fn fatal(s: GoString) {

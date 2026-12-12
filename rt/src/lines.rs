@@ -13,7 +13,6 @@
 //! meets them. Go code passes program counters back to the runtime
 //! (CallersFrames, FuncForPC) and does no more with them.
 
-use std::cell::Cell;
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
@@ -226,7 +225,7 @@ pub fn frames(bt: &std::backtrace::Backtrace) -> Vec<GoFrame> {
     let leak = |s: String| -> &'static str { Box::leak(s.into_boxed_str()) };
     static FILES: OnceLock<(&'static str, &'static str)> = OnceLock::new();
     let (proc_go, asm) = *FILES.get_or_init(|| (leak(format!("{root}/src/runtime/proc.go")), leak(format!("{root}/src/runtime/asm_amd64.s"))));
-    if MAIN.with(|m| m.get()) {
+    if is_main() {
         frames.push(GoFrame { function: "runtime.main", file: proc_go, line: 283 });
     }
     frames.push(GoFrame { function: "runtime.goexit", file: asm, line: 1700 });
@@ -290,11 +289,6 @@ fn quoted(s: &str) -> Option<(String, &str)> {
     None
 }
 
-thread_local! {
-    /// Whether the thread is the main goroutine's.
-    static MAIN: Cell<bool> = const { Cell::new(false) };
-}
-
 /// A goroutine's frames as Go's traceback prints them, after the
 /// goroutine's header. Go prints each call's arguments, which are not
 /// known here: `(...)`. The main goroutine is goroutine 1; others have
@@ -308,14 +302,14 @@ pub fn traceback(frames: &[GoFrame]) -> String {
     text
 }
 
-/// Marks the calling thread as the main goroutine's.
+/// Marks the running goroutine as main.
 pub fn set_main() {
-    MAIN.with(|m| m.set(true));
+    crate::sched::local().main.set(true);
 }
 
-/// Whether the calling thread is the main goroutine's.
+/// Whether the running goroutine is main.
 pub fn is_main() -> bool {
-    MAIN.with(|m| m.get())
+    crate::sched::local().main.get()
 }
 
 // ---- Program counters.

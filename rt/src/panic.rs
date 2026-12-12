@@ -269,7 +269,7 @@ pub fn type_assertion_to(iface: &str, have: Option<&'static Type>, want: &'stati
 }
 
 /// A panic in progress in this goroutine, while its defers run.
-struct Panicking {
+pub(crate) struct Panicking {
     value: Iface,
     goexit: bool,
     recovered: bool,
@@ -277,18 +277,26 @@ struct Panicking {
     earlier: Vec<(Iface, bool)>,
 }
 
-thread_local! {
-    static PANICS: RefCell<Vec<Panicking>> = const { RefCell::new(Vec::new()) };
-    /// The panic, by its index in PANICS, whose deferred call the runner
-    /// is making: set for each call run_defers_panicking makes.
-    static PENDING: Cell<Option<usize>> = const { Cell::new(None) };
-    /// That call's callee, once the deferred call names it (deferred).
-    static ARMED: Cell<Option<(usize, Callee)>> = const { Cell::new(None) };
+/// The goroutine's panics in progress, innermost last.
+fn panics<R>(f: impl FnOnce(&RefCell<Vec<Panicking>>) -> R) -> R {
+    f(&crate::sched::local().panics)
+}
+
+/// The panic, by its index in the goroutine's panics, whose deferred
+/// call the runner is making: set for each call run_defers_panicking
+/// makes.
+fn pending<R>(f: impl FnOnce(&Cell<Option<usize>>) -> R) -> R {
+    f(&crate::sched::local().pending)
+}
+
+/// That call's callee, once the deferred call names it (deferred).
+fn armed<R>(f: impl FnOnce(&Cell<Option<(usize, Callee)>>) -> R) -> R {
+    f(&crate::sched::local().armed)
 }
 
 /// The function a deferred call calls, as far as it knows.
 #[derive(Clone, Copy)]
-enum Callee {
+pub(crate) enum Callee {
     /// A function or method by its Go name, or a function literal by its
     /// place (frameID).
     Name(&'static str),
@@ -317,8 +325,8 @@ pub fn deferred_func<F: ?Sized>(f: &crate::func::Func<F>) {
 }
 
 fn arm(callee: Callee) {
-    if let Some(pi) = PENDING.with(|p| p.take()) {
-        ARMED.with(|a| a.set(Some((pi, callee))));
+    if let Some(pi) = pending(|p| p.take()) {
+        armed(|a| a.set(Some((pi, callee))));
     }
 }
 
@@ -342,7 +350,7 @@ pub fn deferred_frame_of<F: 'static>(id: &'static str, _me: F) -> Option<usize> 
 }
 
 fn claim(is_me: impl Fn(Callee) -> bool) -> Option<usize> {
-    ARMED.with(|a| match a.get() {
+    armed(|a| match a.get() {
         Some((pi, callee)) if matches!(callee, Callee::First) || is_me(callee) => {
             a.set(None);
             Some(pi)
@@ -356,15 +364,15 @@ fn claim(is_me: impl Fn(Callee) -> bool) -> Option<usize> {
 /// panic whose deferred call the function is (`frame`); run by a panic
 /// unwinding through the function, it stops nothing.
 pub fn deferred_recover(frame: Option<usize>) {
-    if PENDING.with(|p| p.get()).is_none() {
+    if pending(|p| p.get()).is_none() {
         recover(frame);
     }
 }
 
 /// The runner is between deferred calls: none is armed.
 fn disarm() {
-    PENDING.with(|p| p.set(None));
-    ARMED.with(|a| a.set(None));
+    pending(|p| p.set(None));
+    armed(|a| a.set(None));
 }
 
 /// The deferred calls of one function, run last first.
@@ -464,20 +472,20 @@ fn to_go_panic(p: Box<dyn Any + Send>) -> GoPanic {
 /// goes on unwinding to the caller.
 pub fn run_defers_panicking(d: &mut Defers, p: Box<dyn Any + Send>) -> bool {
     let g = to_go_panic(p);
-    let pi = PANICS.with(|s| {
+    let pi = panics(|s| {
         let mut s = s.borrow_mut();
         s.push(Panicking { value: g.value, goexit: g.goexit, recovered: false, stack: g.stack, earlier: g.earlier });
         s.len() - 1
     });
     while let Some(f) = d.pop() {
         disarm();
-        PENDING.with(|p| p.set(Some(pi)));
+        pending(|p| p.set(Some(pi)));
         let r = catch_unwind(AssertUnwindSafe(f));
         disarm();
         if let Err(p2) = r {
             // A deferred call panicked: its panic replaces this one.
             let g2 = to_go_panic(p2);
-            PANICS.with(|s| {
+            panics(|s| {
                 let mut s = s.borrow_mut();
                 let top = s.last_mut().unwrap();
                 if !top.goexit && !g2.goexit {
@@ -491,23 +499,23 @@ pub fn run_defers_panicking(d: &mut Defers, p: Box<dyn Any + Send>) -> bool {
                 top.stack = g2.stack;
             });
         }
-        let recovered = PANICS.with(|s| s.borrow().last().map(|t| t.recovered).unwrap_or(false));
+        let recovered = panics(|s| s.borrow().last().map(|t| t.recovered).unwrap_or(false));
         if recovered {
-            PANICS.with(|s| s.borrow_mut().pop());
+            panics(|s| s.borrow_mut().pop());
             // The function returns normally now; the rest of its defers run
             // as they would on a return.
             run_defers(d);
             return true;
         }
     }
-    let top = PANICS.with(|s| s.borrow_mut().pop()).unwrap();
+    let top = panics(|s| s.borrow_mut().pop()).unwrap();
     resume_unwind(Box::new(GoPanic { value: top.value, goexit: top.goexit, stack: top.stack, earlier: top.earlier }))
 }
 
 /// The stack where the panic whose deferred calls are running began, in
 /// std's Debug form, for the frames of a deferred call (crate::lines).
 pub(crate) fn panicking_stack() -> Option<String> {
-    PANICS.with(|s| s.borrow().last().and_then(|t| t.stack.as_ref().map(|b| format!("{b:?}"))))
+    panics(|s| s.borrow().last().and_then(|t| t.stack.as_ref().map(|b| format!("{b:?}"))))
 }
 
 /// `recover()` in a function whose entry found `frame` (deferred_frame):
@@ -515,7 +523,7 @@ pub(crate) fn panicking_stack() -> Option<String> {
 /// is making, and recover has not already stopped it.
 pub fn recover(frame: Option<usize>) -> Iface {
     let Some(pi) = frame else { return Iface::zero() };
-    PANICS.with(|s| {
+    panics(|s| {
         let mut s = s.borrow_mut();
         let top = s.len().checked_sub(1);
         match s.last_mut() {

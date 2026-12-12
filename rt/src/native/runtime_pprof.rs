@@ -3,9 +3,7 @@
 //! stacks): reading one panics, naming what is not supported. Labels and
 //! the helpers that only move stacks around work.
 
-use std::cell::RefCell;
-
-use crate::mem::{Ptr, UPtr, Zero};
+use crate::mem::{Ptr, UPtr};
 use crate::slice::Slice;
 use crate::string::GoString;
 
@@ -66,15 +64,11 @@ pub fn runtime_expandFinalInlineFrame(stk: Slice<usize>) -> Slice<usize> {
     stk
 }
 
-thread_local! {
-    /// The goroutine's profiling labels (each goroutine is a thread).
-    static LABELS: RefCell<UPtr> = RefCell::new(UPtr::zero());
-}
-
+/// Sets the running goroutine's profiling labels.
 pub fn runtime_setProfLabel(labels: UPtr) {
-    LABELS.with(|l| *l.borrow_mut() = labels)
+    crate::sched::local().labels.set(labels)
 }
 
 pub fn runtime_getProfLabel() -> UPtr {
-    LABELS.with(|l| l.borrow().clone())
+    crate::sched::local().labels.get()
 }
