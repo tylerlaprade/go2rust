@@ -12,12 +12,21 @@ pub struct Func<F: ?Sized> {
 }
 
 /// A function value's object on the collector's heap. Its first word is
-/// where Go keeps the code (docs/reflect_from_source.md); the closure,
-/// a fat pointer, follows.
+/// where Go keeps the code: here an address that stands for the
+/// closure's code, one per Rust closure type (code_of), so every function
+/// value of one named function holds the same. The closure, a fat
+/// pointer, follows.
 #[repr(C)]
 struct Obj<F: ?Sized> {
     code: usize,
     body: Box<Body<F>>,
+}
+
+/// A function of its own for each closure type `C`, whose address stands
+/// for `C`'s code. It returns `C`'s TypeId, so that no two are the same
+/// code and none is folded into another.
+fn code_of<C: 'static>() -> TypeId {
+    TypeId::of::<C>()
 }
 
 /// A function value's closure, with the function its calls reach first.
@@ -107,9 +116,11 @@ impl<F: ?Sized> Func<F> {
         Self::framed(other.frame().unwrap_or(Frame::First), c)
     }
 
-    /// An address standing for the function, for %p and reflect.
+    /// The address that stands for the function's code, for %p and
+    /// reflect's Value.Pointer, as gc's is the code pointer: one for every
+    /// function value of one function. Nil's is 0.
     pub fn addr(&self) -> usize {
-        self.f.as_ref().map(|a| Gc::as_ptr(a) as *const u8 as usize).unwrap_or(0)
+        self.f.as_ref().map(|a| a.code).unwrap_or(0)
     }
 }
 
@@ -129,7 +140,7 @@ macro_rules! from_arity {
         {
             fn framed(frame: Frame, c: C) -> Self {
                 let body: Box<Body<dyn Fn($($a),*) -> R + Send + Sync>> = Box::new(Body { frame, f: c });
-                Func { f: Some(Gc::new(Obj { code: 0, body })) }
+                Func { f: Some(Gc::new(Obj { code: code_of::<C> as fn() -> TypeId as usize, body })) }
             }
         }
         impl<C, R $(, $a)*> From<C> for Func<dyn Fn($($a),*) -> R + Send + Sync>

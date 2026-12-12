@@ -1643,6 +1643,15 @@ impl Value {
         unsafe { *(self.ptr as *const usize) }
     }
 
+    /// A function value's code pointer, the first word of its object: 0
+    /// for nil.
+    fn code(&self) -> usize {
+        match self.word() {
+            0 => 0,
+            w => unsafe { *(w as *const usize) },
+        }
+    }
+
     pub fn IsNil(self) -> bool {
         let t = self.must("reflect.Value.IsNil");
         match t.kind {
@@ -1675,7 +1684,9 @@ impl Value {
     pub fn Pointer(self) -> usize {
         let t = self.must("reflect.Value.Pointer");
         match t.kind {
-            K::Pointer | K::UnsafePointer | K::Map | K::Chan | K::Func | K::Slice => self.word() as usize,
+            K::Pointer | K::UnsafePointer | K::Map | K::Chan | K::Slice => self.word() as usize,
+            // The code pointer, a function value's first word.
+            K::Func => self.code(),
             _ => Self::bad(t, "Pointer"),
         }
     }
@@ -1684,7 +1695,8 @@ impl Value {
         let t = self.must("reflect.Value.UnsafePointer");
         match t.kind {
             K::Pointer | K::UnsafePointer => unsafe { (*(self.ptr as *const UPtr)).clone() },
-            K::Map | K::Chan | K::Func | K::Slice => UPtr { p: self.word() as *mut u8 },
+            K::Map | K::Chan | K::Slice => UPtr { p: self.word() as *mut u8 },
+            K::Func => UPtr { p: self.code() as *mut u8 },
             _ => Self::bad(t, "UnsafePointer"),
         }
     }
