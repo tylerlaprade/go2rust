@@ -1,6 +1,6 @@
 //! Descriptors of the predeclared types.
 
-use crate::iface::{box_erased, copy_erased, eq_erased, hash_erased, zero_erased, Kind, Type};
+use crate::iface::{as_val_erased, box_erased, copy_erased, eq_erased, hash_erased, zero_erased, Kind, Type};
 use crate::mem::UPtr;
 use crate::num::{C128, C64};
 use crate::string::GoString;
@@ -32,6 +32,7 @@ macro_rules! basic {
             rsize: std::mem::size_of::<$r>(),
             copy: copy_erased::<$r>,
             boxv: box_erased::<$r>,
+            as_val: as_val_erased::<$r>,
             ops: crate::iface::Ops::None,
             ptr: Some(crate::iface::PtrTo { typ: <crate::mem::Ptr<$r> as crate::go::GoType>::go_type, new: crate::iface::new_erased::<$r> }),
         };

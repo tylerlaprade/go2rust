@@ -65,8 +65,7 @@ pub fn exit(code: i64) -> ! {
 
 // Go's values are laid out at gc's sizes on 64-bit targets, so that
 // unsafe.Sizeof, which go/types folds to gc's numbers, describes the
-// memory (docs/memory_model.md). Interfaces (24 bytes, Go's 16) are
-// not yet.
+// memory (docs/memory_model.md).
 const _: () = {
     use std::mem::size_of;
     assert!(size_of::<Ptr<u8>>() == 8);
@@ -76,4 +75,5 @@ const _: () = {
     assert!(size_of::<Map<isize, isize>>() == 8);
     assert!(size_of::<Chan<isize>>() == 8);
     assert!(size_of::<Func<dyn Fn() + Send + Sync>>() == 8);
+    assert!(size_of::<Iface>() == 16);
 };

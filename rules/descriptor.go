@@ -200,6 +200,15 @@ func (e *Emitter) selectedCall(sel *types.Selection, recv string, args []string)
 		// A pointer method of a value in a box: Go never puts one in T's
 		// method set, only in *T's, where the receiver is already a Ptr.
 		recv = "Ptr::new(" + recv + ")"
+	case !wantPtr && isPtr && len(path) == 0:
+		// The wrapper Go makes for *T's method set, which panics as
+		// runtime.panicwrap does when the pointer is nil.
+		owner := types.Unalias(sig.Recv().Type()).(*types.Named).Obj()
+		pkg := "main"
+		if m.Pkg() != nil && m.Pkg().Name() != "main" {
+			pkg = m.Pkg().Path()
+		}
+		recv = fmt.Sprintf("%s.load_receiver(%q, %q)", operand(recv), pkg+"."+owner.Name()+"."+m.Name(), owner.Name())
 	case !wantPtr && isPtr:
 		recv = operand(recv) + ".load()"
 	}

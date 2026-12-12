@@ -123,6 +123,9 @@ pub struct Type {
     pub copy: unsafe fn(dst: *mut u8, src: *const u8),
     /// A copy of the value at an address, boxed for an interface.
     pub boxv: unsafe fn(src: *const u8) -> Gc<Val>,
+    /// The value at an address as a Val: what an interface's data word
+    /// points to, seen as its type.
+    pub as_val: unsafe fn(p: *const u8) -> &'static Val,
     /// What reflect does to a slice, map or channel of the type.
     pub ops: Ops,
     /// `*T` and `new(T)`, for reflect.PointerTo, New and Addr.
@@ -251,6 +254,11 @@ pub unsafe fn copy_erased<T: Clone>(dst: *mut u8, src: *const u8) {
 }
 
 /// A value of type `T` at an address, boxed.
+/// The value of type T at `p`, as a Val.
+pub unsafe fn as_val_erased<T: Send + Sync + 'static>(p: *const u8) -> &'static Val {
+    &*(p as *const T)
+}
+
 pub unsafe fn box_erased<T: Clone + Send + Sync + 'static>(src: *const u8) -> Gc<Val> {
     boxed((*(src as *const T)).clone())
 }
@@ -309,38 +317,50 @@ impl<T: GoHash, const N: usize> GoHash for [T; N] {
     }
 }
 
-/// An interface value: a type and a value of that type, or nil.
-#[derive(Clone, Copy, Default)]
-/// The nil interface has no type: a null first word.
+/// An interface value: its dynamic type and a data word, the address of
+/// the boxed value, as Go's two words; nil has neither. The type knows
+/// how to see the value (Type::as_val).
+#[derive(Clone, Copy)]
 #[repr(C)]
 pub struct Iface {
     pub t: Option<&'static Type>,
-    pub v: Option<Gc<Val>>,
+    pub w: *const u8,
+}
+
+unsafe impl Send for Iface {}
+unsafe impl Sync for Iface {}
+
+impl Default for Iface {
+    fn default() -> Self {
+        Self::zero()
+    }
 }
 
 impl Zero for Iface {
     #[inline]
     fn zero() -> Self {
-        Iface { t: None, v: None }
+        Iface { t: None, w: std::ptr::null() }
     }
+    const ZEROED: bool = true;
 }
 
 impl Iface {
     /// Boxes `v`, a value of type `t`.
     #[inline]
     pub fn with_type<T: Any + Send + Sync>(t: &'static Type, v: T) -> Iface {
-        Iface { t: Some(t), v: Some(boxed(v)) }
+        Iface { t: Some(t), w: Box::into_raw(Box::new(v)) as *const u8 }
     }
 
     #[inline]
     /// An interface value from a descriptor and an already boxed value.
     pub fn with_type_arc(t: &'static Type, v: Gc<Val>) -> Iface {
-        Iface { t: Some(t), v: Some(v) }
+        Iface { t: Some(t), w: Gc::as_ptr(&v) as *const u8 }
     }
 
     /// The boxed value, or None for nil.
     pub fn val_opt(&self) -> Option<&Val> {
-        self.v.as_deref()
+        // SAFETY: the data word holds a value of the interface's type.
+        self.t.map(|t| unsafe { (t.as_val)(self.w) })
     }
 
     pub fn is_nil(&self) -> bool {
@@ -350,8 +370,9 @@ impl Iface {
     /// The value, for calling a method on it. A nil interface panics.
     #[inline]
     pub fn val(&self) -> &Val {
-        match &self.v {
-            Some(v) => &**v,
+        match self.t {
+            // SAFETY: as val_opt.
+            Some(t) => unsafe { (t.as_val)(self.w) },
             None => crate::panic::nil_deref(),
         }
     }
@@ -384,7 +405,7 @@ impl Iface {
         if !self.is_type(t) {
             return None;
         }
-        self.v.as_ref().and_then(|v| v.downcast_ref::<T>()).cloned()
+        self.val_opt().and_then(|v| v.downcast_ref::<T>()).cloned()
     }
 
     /// `x.(T)`: panics as Go does when the dynamic type is another.
@@ -414,10 +435,7 @@ impl Iface {
 
     /// The address of the boxed value, for reflect.
     pub fn data_ptr(&self) -> *const u8 {
-        match &self.v {
-            Some(v) => Gc::as_ptr(v) as *const u8,
-            None => std::ptr::null(),
-        }
+        self.w
     }
 }
 

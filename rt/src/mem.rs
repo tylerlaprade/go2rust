@@ -228,6 +228,20 @@ impl<T> Ptr<T> {
         unsafe { (*p).clone() }
     }
 
+    /// The receiver a value method's wrapper takes from the pointer it is
+    /// called through: `*p`, or Go's panicwrap for a nil `p`, naming the
+    /// method `pkg.T.M`.
+    #[inline]
+    pub fn load_receiver(&self, method: &str, typ: &str) -> T
+    where
+        T: Clone,
+    {
+        if self.p.is_null() {
+            crate::panic::value_method_nil(method, typ)
+        }
+        unsafe { (*self.p).clone() }
+    }
+
     /// `*p = v`.
     #[inline]
     pub fn store(&self, v: T) {

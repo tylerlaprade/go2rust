@@ -171,7 +171,7 @@ pub fn print(args: &[&dyn Printable], ln: bool) {
 /// message, or None for other kinds.
 pub fn print_value(v: &Iface) -> Option<String> {
     let t = v.t?;
-    let a = v.v.as_ref()?;
+    let a = v.val_opt()?;
     let mut out = Vec::new();
     match t.kind {
         Kind::Bool => a.downcast_ref::<bool>()?.print_to(&mut out),

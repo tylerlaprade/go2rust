@@ -208,9 +208,9 @@ impl GoType for Value {
 
 /// The value an interface holds, readable but not settable.
 pub fn ValueOf(i: Iface) -> Value {
-    match (&i.t, &i.v) {
-        (Some(t), Some(v)) => Value { t: Some(*t), p: crate::mem::Gc::as_ptr(v) as *const u8 as *mut u8, settable: false },
-        _ => Value::zero(),
+    match i.t {
+        Some(t) => Value { t: Some(t), p: i.w as *mut u8, settable: false },
+        None => Value::zero(),
     }
 }
 

@@ -62,12 +62,11 @@ pub fn SetFinalizer(obj: Iface, finalizer: Iface) {
             if ft.params.len() != 1 {
                 fatal(&format!("runtime.SetFinalizer: cannot pass {} to finalizer {}", ot.name, ft.name))
             }
-            let fin: crate::mem::Gc<crate::iface::Val> = finalizer.v.expect("go2rust: a non-nil function value has a box");
             Some(Box::new(move |p: *mut u8| {
                 // obj, rebuilt from its address: the finalizer must not
                 // hold obj itself, or obj would never be unreachable.
                 let arg = Iface::with_type_arc(ot, unsafe { (ot.boxv)(&p as *const *mut u8 as *const u8) });
-                call(&*fin, vec![arg]);
+                call(finalizer.val(), vec![arg]);
             }) as crate::gc::Finalizer)
         }
     };

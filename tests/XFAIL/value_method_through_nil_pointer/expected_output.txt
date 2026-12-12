@@ -1,0 +1,4 @@
+interface: value method main.T.F called using nil *T pointer (runtime.Error: true)
+method expression: value method main.T.F called using nil *T pointer (runtime.Error: true)
+direct: runtime error: invalid memory address or nil pointer dereference (runtime.Error: true)
+7 7

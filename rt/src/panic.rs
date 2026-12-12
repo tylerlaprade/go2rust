@@ -67,6 +67,7 @@ macro_rules! rt_error_type {
             rsize: std::mem::size_of::<RtError>(),
             copy: crate::iface::copy_erased::<RtError>,
             boxv: crate::iface::box_erased::<RtError>,
+            as_val: crate::iface::as_val_erased::<RtError>,
             ops: crate::iface::Ops::None,
             ptr: None,
         };
@@ -120,6 +121,7 @@ pub static NATIVE_ERROR: Type = Type {
     rsize: std::mem::size_of::<RtError>(),
     copy: crate::iface::copy_erased::<RtError>,
     boxv: crate::iface::box_erased::<RtError>,
+            as_val: crate::iface::as_val_erased::<RtError>,
     ops: crate::iface::Ops::None,
     ptr: None,
 };
@@ -136,6 +138,14 @@ pub fn plain_runtime_error(msg: &str) -> ! {
 #[cold]
 pub fn nil_deref() -> ! {
     runtime_error("invalid memory address or nil pointer dereference")
+}
+
+/// A value method called through a nil pointer by the wrapper Go makes
+/// for the pointer type's method set, through an interface or a method
+/// expression: runtime.panicwrap's message, for the method `pkg.T.M`.
+#[cold]
+pub fn value_method_nil(method: &str, typ: &str) -> ! {
+    plain_runtime_error(&format!("value method {method} called using nil *{typ} pointer"))
 }
 
 #[cold]

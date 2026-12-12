@@ -1210,9 +1210,9 @@ pub fn MakeFunc(typ: Type, f: Func<dyn Fn(Slice<Value>) -> Slice<Value> + Send +
 
 /// The value an interface holds, readable but not settable.
 pub fn ValueOf(i: Iface) -> Value {
-    match (i.t, i.v) {
-        (Some(t), Some(v)) => boxed(t, v, 0),
-        _ => Value::zero(),
+    match i.t {
+        Some(t) => Value { typ_: Some(t), ptr: i.w as *mut u8, flag: 0 },
+        None => Value::zero(),
     }
 }
 
@@ -1629,9 +1629,9 @@ impl Value {
             }
             K::Interface => {
                 let i = unsafe { (*(self.ptr as *const Iface)).clone() };
-                match (i.t, i.v) {
-                    (Some(it), Some(v)) => boxed(it, v, self.flag & RO),
-                    _ => Value::zero(),
+                match i.t {
+                    Some(it) => Value { typ_: Some(it), ptr: i.w as *mut u8, flag: self.flag & RO },
+                    None => Value::zero(),
                 }
             }
             _ => Self::bad(t, "Elem"),
@@ -2080,9 +2080,9 @@ impl Value {
     fn method_value(&self, t: &'static Desc, key: &str) -> Value {
         let (rt, recv) = if t.kind == K::Interface {
             let i = unsafe { (*(self.ptr as *const Iface)).clone() };
-            match (i.t, i.v) {
-                (Some(dt), Some(v)) => (dt, v),
-                _ => panic_str("reflect: Method on nil interface value".to_string()),
+            match i.t {
+                Some(dt) => (dt, unsafe { (dt.boxv)(i.w) }),
+                None => panic_str("reflect: Method on nil interface value".to_string()),
             }
         } else {
             (t, unsafe { (t.boxv)(self.ptr) })

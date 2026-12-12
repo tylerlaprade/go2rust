@@ -547,6 +547,7 @@ fn build<T: GoType + Zero>(name: String, pkg_path: &'static str, kind: Kind, siz
         rsize: std::mem::size_of::<T>(),
         copy: copy_erased::<T>,
         boxv: box_erased::<T>,
+        as_val: crate::iface::as_val_erased::<T>,
         ops,
         ptr,
     }
@@ -1006,7 +1007,7 @@ impl Iface {
             let i = std::mem::ManuallyDrop::new(self.clone());
             return Some(unsafe { std::mem::transmute_copy::<Iface, T>(&i) });
         }
-        self.v.as_ref().and_then(|v| v.downcast_ref::<T>()).cloned()
+        self.val_opt().and_then(|v| v.downcast_ref::<T>()).cloned()
     }
 
     /// `x.(I)` for an interface I with these methods.
