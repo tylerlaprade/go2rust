@@ -120,7 +120,7 @@ func (e *Emitter) methodWrapper(sel *types.Selection, rustSelf, ptr, name, tpara
 	}
 	res := e.tupleType(sig.Results())
 	fnType := fmt.Sprintf("fn(&gort::Val%s) -> %s", prefixComma(ts), res)
-	body := e.selectedCall(sel, fmt.Sprintf("(*r.downcast_ref::<%s>().unwrap())", rustSelf), as)
+	body := e.selectedCall(sel, fmt.Sprintf("*r.downcast_ref::<%s>().unwrap()", rustSelf), as)
 	w := fmt.Sprintf("fn %s%s(r: &gort::Val%s) -> %s {\n    %s\n}\n", wrapperName(name, ptr, m.Name()), tparams, prefixComma(ps), res, body)
 	return w, fnType
 }
@@ -141,6 +141,14 @@ func (e *Emitter) selectedCall(sel *types.Selection, recv string, args []string)
 	if isPtr {
 		t = p.Elem()
 	}
+	// A receiver written as a dereference, *r…, takes parentheses
+	// before anything follows it.
+	operand := func(r string) string {
+		if strings.HasPrefix(r, "*") {
+			return "(" + r + ")"
+		}
+		return r
+	}
 	path := sel.Index()[:len(sel.Index())-1]
 	for _, i := range path {
 		st := core(t).(*types.Struct)
@@ -148,11 +156,11 @@ func (e *Emitter) selectedCall(sel *types.Selection, recv string, args []string)
 		p, fieldIsPtr := core(ft).(*types.Pointer)
 		switch {
 		case isPtr && !fieldIsPtr:
-			recv = fmt.Sprintf("%s.project(|v_| &mut v_.%s)", recv, fieldIdent(st, i))
+			recv = fmt.Sprintf("%s.project(|v_| &mut v_.%s)", operand(recv), fieldIdent(st, i))
 		case isPtr:
-			recv = fmt.Sprintf("%s.with(|v_| v_.%s)", recv, fieldIdent(st, i))
+			recv = fmt.Sprintf("%s.with(|v_| v_.%s)", operand(recv), fieldIdent(st, i))
 		default:
-			recv = fmt.Sprintf("%s.%s", recv, fieldIdent(st, i))
+			recv = fmt.Sprintf("%s.%s", operand(recv), fieldIdent(st, i))
 		}
 		t = ft
 		if fieldIsPtr {
@@ -165,12 +173,12 @@ func (e *Emitter) selectedCall(sel *types.Selection, recv string, args []string)
 		// type parameter's constraint, called through the value in an
 		// interface, whose descriptor has its methods.
 		if isPtr {
-			recv += ".load()"
+			recv = operand(recv) + ".load()"
 		}
 		if isTypeParam(t) {
 			recv = "Iface::new(" + recv + ")"
 		}
-		return e.ifaceCall(owner, m, recv, args)
+		return e.ifaceCall(owner, m, operand(recv), args)
 	}
 	_, wantPtr := sig.Recv().Type().(*types.Pointer)
 	switch {
@@ -179,7 +187,7 @@ func (e *Emitter) selectedCall(sel *types.Selection, recv string, args []string)
 		// method set, only in *T's, where the receiver is already a Ptr.
 		recv = "Ptr::new(" + recv + ")"
 	case !wantPtr && isPtr:
-		recv = recv + ".load()"
+		recv = operand(recv) + ".load()"
 	}
 	return fmt.Sprintf("%s::%s(%s)", e.methodOwner(m), ident(m.Name()), strings.Join(append([]string{recv}, args...), ", "))
 }

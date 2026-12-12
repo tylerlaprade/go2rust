@@ -189,7 +189,7 @@ func (e *Emitter) rangeFunc(s *ast.RangeStmt, x string, sig *types.Signature) st
 	var caps []string
 	returns := results.Len() > 0 && fn.HasReturn
 	if fn.HasDefer {
-		caps = append(caps, fmt.Sprintf("let %s = body_defers.clone();", rangeDefers))
+		caps = append(caps, fmt.Sprintf("let %s = body_defers;", rangeDefers))
 	}
 	caps = append(caps, captures...)
 	yield := core(sig.Params().At(0).Type()).(*types.Signature)

@@ -329,8 +329,14 @@ pub type Defers = Vec<Box<dyn FnOnce()>>;
 /// The calls deferred in the body of a range over a function: the body
 /// is a closure, and its deferred calls are the function's, so they wait
 /// here until the range ends and move to the function's list.
-#[derive(Clone, Default)]
-pub struct RangeDefers(std::sync::Arc<std::sync::Mutex<Vec<Box<dyn FnOnce() + Send>>>>);
+#[derive(Clone, Copy)]
+pub struct RangeDefers(crate::mem::Gc<std::sync::Mutex<Vec<Box<dyn FnOnce() + Send>>>>);
+
+impl Default for RangeDefers {
+    fn default() -> Self {
+        RangeDefers(crate::mem::Gc::new(std::sync::Mutex::new(Vec::new())))
+    }
+}
 
 impl RangeDefers {
     pub fn new() -> Self {
