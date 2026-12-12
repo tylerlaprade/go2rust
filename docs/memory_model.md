@@ -122,6 +122,24 @@ Each step ends with every fixture passing and self-hosting identical.
    many threads) on the counted model and on the collector. Check thread
    registration with `std::thread` and with panics unwinding through
    collected frames. This step decides whether to go on.
+   Done on Dec 12 2026 with the system's Boehm GC (libgc 8.2). The
+   collected programs were written by hand in the shape the output would
+   take, with thin `Copy` pointers and the collector as global allocator.
+   All three versions print the same output.
+
+   | Program | Go | Counted (today's output) | Collected |
+   | --- | --- | --- | --- |
+   | binary trees, depth 18 | 1.83 s, 45 MB | 5.44 s, 88 MB | 1.54 s, 66 MB |
+   | the same on 8 goroutines | 1.52 s, 56 MB | 3.00 s, 101 MB | 1.28 s, 75 MB |
+   | a doubly linked list built and dropped 300 times | 0.16 s, 9 MB | 0.50 s, 603 MB | 0.39 s, 9 MB |
+
+   Objects held only in a `Vec`, a static, a boxed closure, a channel
+   between goroutines, or a panic payload during unwinding all survived
+   repeated collections. Objects held only in a `thread_local!` were
+   freed. Boehm does not scan thread-local storage, so the runtime must
+   register its thread-locals as roots or keep Go values out of them.
+   Allocations aligned past 16 bytes, such as `mpsc`'s cache-padded
+   slots, need `GC_memalign`.
 2. **Switch the runtime's memory, keeping its API.** Thin `Copy`
    representations behind today's methods, and the collector as the
    global allocator. The output does not change. `.clone()` on a `Copy`
