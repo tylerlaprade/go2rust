@@ -139,6 +139,38 @@ fn itabs() {
     }
 }
 
+/// A coroutine and a thread outside the workers take turns, the
+/// coroutine with its own goroutine state, and its function's return
+/// hands back for good.
+fn coroutines() {
+    use gort::sched::{coroswitch, new_coro};
+    use std::sync::{Arc, Mutex};
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let mine = gort::sched::local() as *const gort::sched::Local as usize;
+    let l = log.clone();
+    let c = new_coro(move |c| {
+        let its = gort::sched::local() as *const gort::sched::Local as usize;
+        assert_ne!(its, mine, "the coroutine has goroutine state of its own");
+        for i in 0..3 {
+            l.lock().unwrap().push(i);
+            coroswitch(c);
+        }
+        l.lock().unwrap().push(99);
+    });
+    for want in [vec![0], vec![0, 1], vec![0, 1, 2], vec![0, 1, 2, 99]] {
+        coroswitch(c);
+        assert_eq!(*log.lock().unwrap(), want);
+    }
+    // Many coroutines alive at once, each switched to twice.
+    let cs: Vec<_> = (0..2000).map(|_| new_coro(|c| coroswitch(c))).collect();
+    for &c in &cs {
+        coroswitch(c);
+    }
+    for &c in &cs {
+        coroswitch(c);
+    }
+}
+
 /// The descriptors of T wrapped in each of eight types, and those wrapped
 /// again, three levels deep.
 macro_rules! wrapped {
@@ -159,7 +191,7 @@ fn nested0<T>(_: &mut Vec<&'static gort::iface::Type>) {}
 
 fn main() {
     gort::gc::init();
-    let tests: &[(&str, fn())] = &[("switches_there_and_back", switches_there_and_back), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs)];
+    let tests: &[(&str, fn())] = &[("switches_there_and_back", switches_there_and_back), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines)];
     let filter = std::env::args().nth(1).filter(|a| !a.starts_with('-'));
     let mut failed = 0;
     for (name, f) in tests {

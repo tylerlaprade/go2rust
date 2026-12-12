@@ -20,11 +20,16 @@
 //! one goroutine for 10 ms, gc's time slice, with others ready to run;
 //! workers beyond GOMAXPROCS stop when they find nothing to run. The
 //! monitor also wakes goroutines asleep in time.Sleep and fires timers.
+//!
+//! A coroutine (Coro), which iter.Pull runs a sequence on, is a
+//! goroutine that runs only when the goroutine holding it hands over its
+//! worker, and that hands the worker back in turn, as gc's coroswitch
+//! does.
 
 use std::cell::Cell;
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap, VecDeque};
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicPtr, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -452,7 +457,9 @@ fn run_worker(first: bool) {
         // SAFETY: the goroutine came off the run queue, so it is
         // suspended and no other worker has it.
         unsafe { switch_to(w.ctx, &mut *(*gp).ctx, 0) };
-        w.current.set(std::ptr::null_mut());
+        // The goroutine that switched back: this one, or the other side
+        // of a coroutine it handed the worker to.
+        let gp = w.current.replace(std::ptr::null_mut());
         match w.then.take() {
             Then::Release(guard) => drop(guard),
             Then::Requeue => {
@@ -651,7 +658,11 @@ thread_local! {
 
 /// The running goroutine's own state.
 pub fn local() -> &'static Local {
-    let gp = current();
+    let mut gp = current();
+    if gp.is_null() {
+        // A coroutine that a thread outside the workers switched to.
+        gp = OFF_WORKER.with(|o| o.get().1);
+    }
     if !gp.is_null() {
         // SAFETY: the running goroutine lives while its code runs, and
         // only its code uses its state.
@@ -665,4 +676,116 @@ pub fn local() -> &'static Local {
 /// Goroutines running, main's included.
 pub fn live() -> i64 {
     LIVE.load(Ordering::SeqCst)
+}
+
+// ---- Coroutines.
+
+/// A coroutine, gc's runtime.coro: of the two sides that share it, the
+/// one not running is blocked on it, and coroswitch hands the running
+/// side's worker to the other. The coroutine's own goroutine runs a
+/// function, and when that returns, hands back for good. The two sides
+/// count as one goroutine in Go's deadlock check: one of them always
+/// waits for the other.
+pub struct Coro {
+    /// The side blocked on the coroutine: the context it runs on, and
+    /// its goroutine, which is null for a thread's own context (Go code
+    /// outside any goroutine, such as a finalizer's).
+    ctx: AtomicPtr<Context>,
+    gp: AtomicPtr<G>,
+    /// The coroutine's own goroutine, until whichever side its function's
+    /// return hands back to frees it.
+    own: AtomicPtr<G>,
+    exited: AtomicBool,
+}
+
+thread_local! {
+    /// On a thread outside the workers, the coroutine context it runs,
+    /// and the coroutine's goroutine: null when it runs its own context.
+    static OFF_WORKER: Cell<(*mut Context, *mut G)> = const { Cell::new((std::ptr::null_mut(), std::ptr::null_mut())) };
+    /// That thread's own context, made when it first switches to a
+    /// coroutine.
+    static OWN: std::cell::RefCell<Option<Box<Context>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// gc's newcoro: a coroutine that will run `f` with itself once some
+/// goroutine first switches to it. It is collected with the last
+/// reference to it.
+pub fn new_coro(f: impl FnOnce(&'static Coro) + Send + 'static) -> &'static Coro {
+    let c: &'static Coro = Box::leak(Box::new(Coro { ctx: AtomicPtr::new(std::ptr::null_mut()), gp: AtomicPtr::new(std::ptr::null_mut()), own: AtomicPtr::new(std::ptr::null_mut()), exited: AtomicBool::new(false) }));
+    let ctx = Context::new(Stack::new(), move |_| {
+        // As gc's corostart: Goexit too ends the coroutine.
+        crate::panic::run_goroutine(|| f(c));
+        c.exited.store(true, Ordering::Release);
+        let own = c.own.load(Ordering::Acquire);
+        // SAFETY: the coroutine's own goroutine is running here; whichever
+        // side it hands back to frees it, once this switch leaves its
+        // stack for good.
+        unsafe { hand_over(c, &mut *(*own).ctx) };
+        unreachable!("go2rust: an exited coroutine resumed")
+    });
+    let gp = Box::into_raw(Box::new(G { ctx, local: Local::new(), woken: false }));
+    c.own.store(gp, Ordering::Release);
+    c.gp.store(gp, Ordering::Release);
+    // SAFETY: the goroutine was just made.
+    c.ctx.store(unsafe { &mut *(*gp).ctx }, Ordering::Release);
+    c
+}
+
+/// gc's coroswitch: switches to the side blocked on `c` and blocks this
+/// one on it, until the other side switches back or its function
+/// returns.
+pub fn coroswitch(c: &Coro) {
+    if c.exited.load(Ordering::Acquire) {
+        crate::print::flush_stdout();
+        crate::print::write_fd(2, b"fatal error: coroswitch on exited coro\n");
+        std::process::exit(2);
+    }
+    let from = match worker().filter(|w| !w.current.get().is_null()) {
+        // SAFETY: the goroutine running on this worker.
+        Some(w) => unsafe { &mut *(*w.current.get()).ctx as *mut Context },
+        None => match OFF_WORKER.with(|o| o.get().0) {
+            p if !p.is_null() => p,
+            _ => OWN.with(|o| &mut **o.borrow_mut().get_or_insert_with(Context::thread) as *mut Context),
+        },
+    };
+    // SAFETY: `from` is the context this thread runs.
+    unsafe { hand_over(c, from) };
+    // Back: the other side switched here, by coroswitch or by its
+    // function's return, after which nothing runs on its stack.
+    if c.exited.load(Ordering::Acquire) {
+        let own = c.own.swap(std::ptr::null_mut(), Ordering::AcqRel);
+        if !own.is_null() {
+            // SAFETY: the coroutine's goroutine has left its stack for good.
+            drop(unsafe { Box::from_raw(own) });
+        }
+    }
+}
+
+/// Switches from `from`, the context this thread runs, to the side
+/// blocked on `c`, blocking `from`'s side on it. A coroutine whose
+/// blocked side is a thread's own context runs on that thread, outside
+/// the workers, until it hands back.
+///
+/// # Safety
+///
+/// `from` is the context this thread runs.
+unsafe fn hand_over(c: &Coro, from: *mut Context) {
+    let w = worker().filter(|w| !w.current.get().is_null());
+    let from_gp = match w {
+        Some(w) => w.current.get(),
+        None => OFF_WORKER.with(|o| o.get().1),
+    };
+    let to = c.ctx.swap(from, Ordering::AcqRel);
+    let to_gp = c.gp.swap(from_gp, Ordering::AcqRel);
+    match w {
+        // The worker runs the other side now. A switch between the two is
+        // not a switch the monitor counts: the worker stays held, as gc's
+        // time slice stays with the pair.
+        Some(w) => {
+            assert!(!to_gp.is_null(), "go2rust: a coroutine switched to another thread's own stack");
+            w.current.set(to_gp);
+        }
+        None => OFF_WORKER.with(|o| o.set(if to_gp.is_null() { (std::ptr::null_mut(), std::ptr::null_mut()) } else { (to, to_gp) })),
+    }
+    switch_to(from, to, 0);
 }

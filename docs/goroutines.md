@@ -1,9 +1,9 @@
 # Goroutines on a scheduler of our own
 
-Status: steps 1 to 4 done on the branch `claude-chat/goroutines`
-(December 12, 2026): goroutines are coroutines on GOMAXPROCS workers,
-and timers fire from the monitor's heap. Finalizers and `iter.Pull`
-still have threads of their own.
+Status: steps 1 to 4 and 6 done (December 12, 2026): goroutines are
+coroutines on GOMAXPROCS workers, timers fire from the monitor's heap,
+and `iter.Pull`'s sequences run on coroutines. Finalizers still have a
+thread of their own.
 This document says why goroutines could not stay threads and how they
 changed.
 
@@ -141,6 +141,20 @@ only past 256 MiB of Rust frames.
    running. 20,000 round trips on two workers took 0.4 to 0.6 s
    without it and take 0.07 s.
 5. Exact deadlock reports with each goroutine's wait.
-6. `iter.Pull`'s coroutines (`native/coro.rs`) on the same switch.
+6. `iter.Pull`'s coroutines on the same switch. A coroutine
+   (`sched::Coro`, gc's `runtime.coro`) is a goroutine that runs only
+   when the goroutine holding it hands over its worker, with
+   `coroswitch`, and that hands the worker back the same way: the
+   worker switches stacks and runs the other side at once, with no run
+   queue between. The two sides count as one goroutine in the deadlock
+   check, since one always waits for the other, and a switch between
+   them leaves the worker held for the monitor, as gc's time slice
+   stays with the pair. When the coroutine's function returns it hands
+   back for good, and the side it returns to frees its stack. Go code
+   outside the workers, a finalizer's, switches from its thread's own
+   stack, and the coroutine runs on that thread until it hands back.
+   `iter.Pull` follows iter.go's Pull on top: thirty thousand sequences
+   pulled and left running hold no threads, and take 0.46 s in a debug
+   build where threads did not finish in 30 s.
 
 Each step ends with every fixture passing and self-hosting identical.
