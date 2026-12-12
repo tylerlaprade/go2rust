@@ -8,10 +8,13 @@ package main
 //
 // A table is little-endian:
 //
-//	"GOL1"
+//	"GOL2"
 //	u32 length, the Rust file: its crate's directory's name, /, its name
+//	u32 length, the crate's Rust name
 //	u32 length, the Go file's path
-//	u32 count, then each function's name as u32 length and bytes
+//	u32 count, then each function's name as u32 length and bytes, and
+//	    the Rust item a function declared in the file is, likewise
+//	    (empty for others: methods, literals, inits)
 //	u32 count, then each file's name, which //line directives give
 //	u32 count, then each run of lines: u32 first Rust line (from 1),
 //	    u32 Go line, u16 function (0xffff: no Go function's), u16 file,
@@ -28,11 +31,13 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"go2rust/rules"
 )
 
 // tableFormat names the tables' format: a crate written with another
 // is written again (writeRust).
-const tableFormat = "GOL1 keyed by crate directory, marks with U+0001\n"
+const tableFormat = "GOL2 keyed by crate directory, marks with U+0001\n"
 
 // goFuncs names a package's functions as gc names their code: main.f,
 // main.T.M, main.(*T).M, main.F[...], main.init.0, main.f.func1,
@@ -44,11 +49,15 @@ type goFuncs struct {
 	in map[token.Pos]string
 	// Each function, by its body's opening brace.
 	entry map[token.Pos]string
+	// The Rust item of each function declared at the package level, not a
+	// method or an init, by its name: what a function value of it holds
+	// the code of, for FuncForPC.
+	rust map[string]string
 }
 
 func nameFuncs(pkgPath string, files []*ast.File) *goFuncs {
 	// pkgPath is the package's path, or main for a command.
-	g := &goFuncs{in: map[token.Pos]string{}, entry: map[token.Pos]string{}}
+	g := &goFuncs{in: map[token.Pos]string{}, entry: map[token.Pos]string{}, rust: map[string]string{}}
 	inits, lits := 0, 0
 	for _, f := range files {
 		for _, d := range f.Decls {
@@ -65,6 +74,13 @@ func nameFuncs(pkgPath string, files []*ast.File) *goFuncs {
 					name += "[...]"
 				} else if d.Recv != nil {
 					name = recvName(d.Recv.List[0].Type) + "." + name
+				}
+				if d.Recv == nil && d.Name.Name != "init" {
+					g.rust[pkgPath+"."+name] = rules.Ident(d.Name.Name)
+					if pkgPath == "main" && d.Name.Name == "main" {
+						// rules.objName's: Rust's main runs the program.
+						g.rust[pkgPath+"."+name] = "main_go"
+					}
 				}
 				g.body(d.Body, pkgPath+"."+name, ".func%d")
 			case *ast.GenDecl:
@@ -142,6 +158,8 @@ var (
 type fileLines struct {
 	goFile string
 	funcs  []string
+	// Each function's Rust item, or "" (goFuncs.rust).
+	rust []string
 	// The files the Go lines are in: the Go file's, and others that
 	// //line directives name.
 	files []string
@@ -170,6 +188,7 @@ func lineMarks(text string, fset *token.FileSet, g *goFuncs, goFile string) (str
 			i = len(fl.funcs)
 			index[name] = i
 			fl.funcs = append(fl.funcs, name)
+			fl.rust = append(fl.rust, g.rust[name])
 		}
 		entry := ""
 		if sub[1] == "E" {
@@ -190,7 +209,7 @@ func lineMarks(text string, fset *token.FileSet, g *goFuncs, goFile string) (str
 
 // stripMarks takes the line marks out of a written Rust file, dropping
 // the lines that held only marks, and makes the file's table.
-func stripMarks(text, rustFile string, fl *fileLines) (string, []byte) {
+func stripMarks(text, rustFile, crate string, fl *fileLines) (string, []byte) {
 	type run struct {
 		rust, goLine uint32
 		fn, file     uint16
@@ -241,16 +260,18 @@ func stripMarks(text, rustFile string, fl *fileLines) (string, []byte) {
 		runs = append(runs, cur)
 	}
 	var t bytes.Buffer
-	t.WriteString("GOL1")
+	t.WriteString("GOL2")
 	str := func(s string) {
 		binary.Write(&t, binary.LittleEndian, uint32(len(s)))
 		t.WriteString(s)
 	}
 	str(rustFile)
+	str(crate)
 	str(fl.goFile)
 	binary.Write(&t, binary.LittleEndian, uint32(len(fl.funcs)))
-	for _, f := range fl.funcs {
+	for i, f := range fl.funcs {
 		str(f)
+		str(fl.rust[i])
 	}
 	binary.Write(&t, binary.LittleEndian, uint32(len(fl.files)))
 	for _, f := range fl.files {

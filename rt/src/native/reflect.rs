@@ -1644,10 +1644,12 @@ impl Value {
     /// A function value's code pointer, the first word of its object: 0
     /// for nil.
     fn code(&self) -> usize {
-        match self.word() {
+        let a = match self.word() {
             0 => 0,
             w => unsafe { *(w as *const usize) },
-        }
+        };
+        crate::func::note_code(a);
+        a
     }
 
     pub fn IsNil(self) -> bool {

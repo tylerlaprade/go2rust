@@ -24,9 +24,33 @@ struct Obj<F: ?Sized> {
 
 /// A function of its own for each closure type `C`, whose address stands
 /// for `C`'s code. It returns `C`'s TypeId, so that no two are the same
-/// code and none is folded into another.
-fn code_of<C: 'static>() -> TypeId {
-    TypeId::of::<C>()
+/// code and none is folded into another, and its name, which for a
+/// function item is the function's path (runtime.FuncForPC).
+fn code_of<C: 'static>() -> (TypeId, &'static str) {
+    (TypeId::of::<C>(), std::any::type_name::<C>())
+}
+
+type CodeOf = fn() -> (TypeId, &'static str);
+
+/// The code addresses Go code has seen (Value.Pointer, %p), and the names
+/// of the closure types they stand for: FuncForPC looks an address up
+/// here, since an address it is given may be anything.
+static CODES: std::sync::Mutex<Option<std::collections::HashMap<usize, &'static str>>> = std::sync::Mutex::new(None);
+
+/// Records a function value's code address, as Go code sees it, with
+/// what it stands for.
+pub(crate) fn note_code(addr: usize) {
+    if addr == 0 {
+        return;
+    }
+    // SAFETY: a function value's code word is a code_of instance.
+    let name = unsafe { std::mem::transmute::<usize, CodeOf>(addr) }().1;
+    CODES.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).insert(addr, name);
+}
+
+/// The Rust type a code address that Go code has seen stands for.
+pub(crate) fn code_name(addr: usize) -> Option<&'static str> {
+    CODES.lock().unwrap_or_else(|e| e.into_inner()).as_ref()?.get(&addr).copied()
 }
 
 /// A function value's closure, with the function its calls reach first.
@@ -120,7 +144,9 @@ impl<F: ?Sized> Func<F> {
     /// reflect's Value.Pointer, as gc's is the code pointer: one for every
     /// function value of one function. Nil's is 0.
     pub fn addr(&self) -> usize {
-        self.f.as_ref().map(|a| a.code).unwrap_or(0)
+        let a = self.f.as_ref().map(|a| a.code).unwrap_or(0);
+        note_code(a);
+        a
     }
 }
 
@@ -140,7 +166,7 @@ macro_rules! from_arity {
         {
             fn framed(frame: Frame, c: C) -> Self {
                 let body: Box<Body<dyn Fn($($a),*) -> R + Send + Sync>> = Box::new(Body { frame, f: c });
-                Func { f: Some(Gc::new(Obj { code: code_of::<C> as fn() -> TypeId as usize, body })) }
+                Func { f: Some(Gc::new(Obj { code: code_of::<C> as CodeOf as usize, body })) }
             }
         }
         impl<C, R $(, $a)*> From<C> for Func<dyn Fn($($a),*) -> R + Send + Sync>

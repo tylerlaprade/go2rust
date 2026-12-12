@@ -156,6 +156,11 @@ func isReservedName(s string) bool {
 
 // ident is a Go identifier's Rust spelling. It depends only on the name,
 // so a definition and its uses always agree.
+// Ident is the Rust name of a Go identifier, as the rules write it.
+func Ident(name string) string {
+	return ident(name)
+}
+
 func ident(name string) string {
 	switch name {
 	case "self", "Self", "super", "crate":

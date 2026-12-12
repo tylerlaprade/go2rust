@@ -187,8 +187,13 @@ fn func_frame(f: Ptr<Func_>) -> Option<crate::lines::GoFrame> {
 /// The function a program counter is in: the Go function of one that
 /// Callers or Caller reported, or none.
 pub fn FuncForPC(pc: usize) -> Ptr<Func_> {
-    match crate::lines::frame_of(pc).or_else(|| crate::lines::frame_of(pc.wrapping_sub(1))) {
-        Some(fr) => Ptr::new(Func_ { entry: entry_pc(fr) }),
+    if let Some(fr) = crate::lines::frame_of(pc).or_else(|| crate::lines::frame_of(pc.wrapping_sub(1))) {
+        return Ptr::new(Func_ { entry: entry_pc(fr) });
+    }
+    // A function value's code, as Value.Pointer gives it: the function
+    // it calls, when that is a declared function.
+    match crate::func::code_name(pc).and_then(crate::lines::func_of_item) {
+        Some(fr) => Ptr::new(Func_ { entry: crate::lines::pc_of(fr) }),
         None => Zero::zero(),
     }
 }

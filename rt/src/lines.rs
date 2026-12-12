@@ -44,8 +44,13 @@ struct Run {
 }
 
 struct Table {
+    /// The crate's Rust name.
+    krate: &'static str,
     go_file: &'static str,
     funcs: Vec<&'static str>,
+    /// Each function's Rust item in the file, for a function declared at
+    /// the package level: "" for others.
+    items: Vec<&'static str>,
     files: Vec<&'static str>,
     runs: Vec<Run>,
 }
@@ -74,7 +79,7 @@ fn tables() -> &'static HashMap<String, Table> {
 /// Reads a table (the format is in positions.go).
 fn parse(b: &'static [u8]) -> Option<(&'static str, Table)> {
     let mut at = 0usize;
-    if b.get(0..4)? != b"GOL1" {
+    if b.get(0..4)? != b"GOL2" {
         return None;
     }
     at += 4;
@@ -91,11 +96,14 @@ fn parse(b: &'static [u8]) -> Option<(&'static str, Table)> {
         Some(s)
     };
     let rust = str_(&mut at)?;
+    let krate = str_(&mut at)?;
     let go_file = str_(&mut at)?;
     let nf = u32_(&mut at)?;
     let mut funcs = Vec::with_capacity(nf as usize);
+    let mut items = Vec::with_capacity(nf as usize);
     for _ in 0..nf {
         funcs.push(str_(&mut at)?);
+        items.push(str_(&mut at)?);
     }
     let nfiles = u32_(&mut at)?;
     let mut files = Vec::with_capacity(nfiles as usize);
@@ -114,7 +122,7 @@ fn parse(b: &'static [u8]) -> Option<(&'static str, Table)> {
         at += 8;
         runs.push(Run { rust, go_line, func: if f == 0xffff { None } else { Some(f) }, file, entry: flags & 1 != 0 });
     }
-    Some((rust, Table { go_file, funcs, files, runs }))
+    Some((rust, Table { krate, go_file, funcs, items, files, runs }))
 }
 
 /// A Rust file's key in the tables: its directory's name and its own.
@@ -349,6 +357,29 @@ pub fn frame_of(pc: usize) -> Option<GoFrame> {
     }
     let p = pcs().lock().unwrap_or_else(|e| e.into_inner());
     p.frames.get((pc - PC_BASE) / PC_STRIDE).copied()
+}
+
+/// The entry frame of the Go function a Rust function item is, by the
+/// item's path as std::any::type_name gives it: crate, module (a Go
+/// file's), and item, with the type arguments of a generic function's
+/// instance after it.
+pub fn func_of_item(path: &str) -> Option<GoFrame> {
+    let path = path.split('<').next()?;
+    let mut segs = path.rsplit("::");
+    let item = segs.next()?;
+    let module = segs.next()?;
+    let krate = path.split("::").next()?;
+    let bare = |s: &str| s.strip_prefix("r#").unwrap_or(s).to_string();
+    for (key, t) in tables() {
+        if t.krate != krate || key.rsplit('/').next() != Some(&format!("{module}.rs")) {
+            continue;
+        }
+        let Some(f) = t.items.iter().position(|i| !i.is_empty() && bare(i) == bare(item)) else { continue };
+        let r = t.runs.iter().find(|r| r.entry && r.func == Some(f as u16))?;
+        let file = t.files.get(r.file as usize).copied().unwrap_or(t.go_file);
+        return Some(GoFrame { function: t.funcs[f], file, line: r.go_line });
+    }
+    None
 }
 
 /// The line a function starts at: its body's, from its tables.

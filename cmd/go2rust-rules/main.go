@@ -354,7 +354,7 @@ func writeRust(dir string, files map[string]string, lines map[string]*fileLines)
 		// A table names its Rust file by the crate's directory and the
 		// file, wherever the crate is written.
 		key := filepath.Base(dir) + "/" + filepath.Base(path)
-		text, table := stripMarks(string(b), key, lines[filepath.Base(path)])
+		text, table := stripMarks(string(b), key, crateIdent(filepath.Base(dir)), lines[filepath.Base(path)])
 		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
 			return err
 		}

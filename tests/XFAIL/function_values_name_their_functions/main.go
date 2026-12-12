@@ -15,7 +15,7 @@ import (
 func double(n int) int { return 2 * n }
 
 func square(n int) int {
-	return n * n
+	return apply([]int{n}, double)[0] * n / 2
 }
 
 func apply[T any](xs []T, f func(T) T) []T {
