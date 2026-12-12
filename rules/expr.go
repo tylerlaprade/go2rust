@@ -273,7 +273,7 @@ func (e *Emitter) unary(x *ast.UnaryExpr) string {
 		if _, deref := unparen(x.X).(*ast.StarExpr); deref && pPath == "" {
 			// &*p is p, but evaluating *p panics when p is nil. The root
 			// may be a variable the place borrows: p is a copy of it.
-			return block(pPre, fmt.Sprintf("{ let p = %s.clone(); if p.is_nil() { gort::panic::nil_deref() } p }", pRoot))
+			return block(pPre, fmt.Sprintf("{ let p = %s; if p.is_nil() { gort::panic::nil_deref() } p }", pRoot))
 		}
 		return block(pPre, e.addrPlace(pRoot, pPath))
 	case token.ARROW:
@@ -348,10 +348,7 @@ func (e *Emitter) selector(x *ast.SelectorExpr) string {
 			v = "(" + v + ")." + fieldIdent(st, i)
 			t = st.Field(i).Type()
 		}
-		if isCopy(t) {
-			return v
-		}
-		return v + ".clone()"
+		return v
 	case types.MethodVal:
 		return e.methodValue(x, sel)
 	case types.MethodExpr:
@@ -443,9 +440,6 @@ func (e *Emitter) index(x *ast.IndexExpr) string {
 			aPre, aVal := e.operand(x.X)
 			iPre, iVal := e.operand(x.Index)
 			v := fmt.Sprintf("%s[go_index(%s, %d)]", e.under(aVal, bt), e.asInt(iVal, x.Index), u.Len())
-			if !isCopy(e.typeOf(x)) {
-				v += ".clone()"
-			}
 			return block(append(aPre, iPre...), v)
 		}
 	}

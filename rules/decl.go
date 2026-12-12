@@ -469,7 +469,7 @@ func (e *Emitter) typeSpec(s *ast.TypeSpec, d *ast.GenDecl) string {
 				flags += ", integer"
 			}
 		}
-		return fmt.Sprintf("%s#[derive(Clone)]\n#[repr(transparent)]\npub struct %s%s(pub %s);\ngo_newtype!(%s%s, %s%s);\n", doc, name, tparams, e.rustType(u), name, typeArgsOf(named), e.rustType(u), flags) + e.goTypeImpls(named)
+		return fmt.Sprintf("%s#[derive(Clone, Copy)]\n#[repr(transparent)]\npub struct %s%s(pub %s);\ngo_newtype!(%s%s, %s%s);\n", doc, name, tparams, e.rustType(u), name, typeArgsOf(named), e.rustType(u), flags) + e.goTypeImpls(named)
 	}
 }
 
@@ -515,7 +515,7 @@ func typeArgsOf(n *types.Named) string {
 // (translation_rules.md 4.8).
 func (e *Emitter) structDecl(name, tparams string, st *types.Struct, named *types.Named) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "#[derive(Clone)]\n#[repr(C)]\npub struct %s%s {\n", name, tparams)
+	fmt.Fprintf(&b, "#[derive(Clone, Copy)]\n#[repr(C)]\npub struct %s%s {\n", name, tparams)
 	var fields []string
 	for i := 0; i < st.NumFields(); i++ {
 		f := st.Field(i)
@@ -806,7 +806,7 @@ func (e *Emitter) globalVarSpec(s *ast.ValueSpec, d *ast.GenDecl) string {
 		if value, ok := e.embeddedValue(s, v.Type()); ok {
 			init = "Ptr::new(" + value + ")"
 		}
-		fmt.Fprintf(&b, "pub fn %s() -> Ptr<%s> {\n    static V: std::sync::OnceLock<Ptr<%s>> = std::sync::OnceLock::new();\n    V.get_or_init(|| %s).clone()\n}\n", ident(n.Name), t, t, init)
+		fmt.Fprintf(&b, "pub fn %s() -> Ptr<%s> {\n    static V: std::sync::OnceLock<Ptr<%s>> = std::sync::OnceLock::new();\n    *V.get_or_init(|| %s)\n}\n", ident(n.Name), t, t, init)
 	}
 	// The variables' initializer, which the package initializer calls in
 	// Go's order. It is written here, in the file that declares the

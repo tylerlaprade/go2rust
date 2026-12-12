@@ -138,10 +138,7 @@ func (e *Emitter) readVar(v *types.Var) string {
 	if e.facts.ShapeOf(v) == facts.Shared {
 		return name + ".load()"
 	}
-	if isCopy(v.Type()) {
-		return name
-	}
-	return name + ".clone()"
+	return name
 }
 
 // borrowVar is a variable as a value to borrow, not copy: for a call
@@ -170,7 +167,7 @@ func (e *Emitter) varPtr(v *types.Var) string {
 	if e.isGlobal(v) {
 		return e.varName(v) + "()"
 	}
-	return e.varName(v) + ".clone()"
+	return e.varName(v)
 }
 
 // varName is a variable's Rust name. A plain value receiver is self.

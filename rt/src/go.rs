@@ -20,7 +20,7 @@ use crate::string::GoString;
 
 /// A Go type the runtime can describe: what an interface value holding
 /// one carries.
-pub trait GoType: Clone + Send + Sync + 'static {
+pub trait GoType: Copy + Send + Sync + 'static {
     fn go_type() -> &'static Type;
     /// The methods of a pointer to this type, for `*T` in an interface.
     fn ptr_methods() -> Vec<Method> {
@@ -50,7 +50,7 @@ pub trait GoType: Clone + Send + Sync + 'static {
 /// others, which says it was one, so that func(...T) and func([]T) are
 /// two types, as in Go. Its descriptor is []T's; the function type's
 /// says variadic.
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 #[repr(transparent)]
 pub struct Variadic<T>(pub Slice<T>);
 
@@ -1310,7 +1310,7 @@ pub fn has_pointers(t: &Type) -> bool {
 impl<T: Clone> Slice<T> {
     /// The slice's elements in order, with the length fixed when ranging
     /// starts, as Go's range is.
-    pub fn range(&self) -> impl Iterator<Item = (isize, T)> + '_ {
+    pub fn range(self) -> impl Iterator<Item = (isize, T)> {
         let n = self.len();
         (0..n).map(move |i| (i, self.get(i)))
     }
@@ -1469,10 +1469,10 @@ impl GoString {
 
     /// The string's runes with their byte offsets, U+FFFD for each byte
     /// that does not begin a valid encoding, as Go's range gives them.
-    pub fn runes(&self) -> impl Iterator<Item = (isize, i32)> + '_ {
-        let b = self.as_bytes();
+    pub fn runes(self) -> impl Iterator<Item = (isize, i32)> {
         let mut i = 0usize;
         std::iter::from_fn(move || {
+            let b = self.as_bytes();
             if i >= b.len() {
                 return None;
             }
@@ -1589,7 +1589,6 @@ macro_rules! go_newtype {
         }
     };
     (@number $name:ident [$($tp:ident),*] $u:ty) => {
-        impl Copy for $name {}
         impl $crate::go::GoNum for $name {
             const IS_FLOAT: bool = <$u as $crate::go::GoNum>::IS_FLOAT;
             const IS_SIGNED: bool = <$u as $crate::go::GoNum>::IS_SIGNED;
@@ -1793,6 +1792,7 @@ macro_rules! go_interface {
         $crate::go_interface!(@impls $name [] (<$crate::iface::Iface as $crate::mem::Zero>::zero()));
     };
     (@impls $name:ident [$($tp:ident),*] ($($zero:tt)*)) => {
+        impl<$($tp),*> Copy for $name<$($tp),*> {}
         impl<$($tp),*> Clone for $name<$($tp),*> {
             fn clone(&self) -> Self {
                 let mut c: Self = $crate::mem::Zero::zero();

@@ -113,7 +113,7 @@ impl Locker {
 
 // ---- Mutex.
 
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 pub struct Mutex {
     pub locked: u32,
 }
@@ -162,7 +162,7 @@ sync_type!(Mutex, "sync.Mutex", [Method::new("Lock()", mutex_lock as fn(&Val)), 
 // reader waiting then, before another writer: Go's Unlock releases the
 // readers it blocked, and the next writer then waits for them.
 
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 pub struct RWMutex {
     /// Readers holding the lock; -1 while a writer holds it.
     pub readers: i64,
@@ -276,7 +276,7 @@ impl RWMutex {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 struct RLockerOf {
     m: Ptr<RWMutex>,
 }
@@ -313,7 +313,7 @@ sync_type!(RWMutex, "sync.RWMutex", [Method::new("Lock()", rw_lock as fn(&Val)),
 
 // ---- WaitGroup.
 
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 pub struct WaitGroup {
     pub count: i64,
 }
@@ -361,7 +361,7 @@ sync_type!(WaitGroup, "sync.WaitGroup", []);
 
 // ---- Once.
 
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 pub struct Once {
     pub done: u32,
     pub m: Mutex,
@@ -449,15 +449,15 @@ pub fn OnceValues<A: Clone + Zero + Send + Sync + 'static, B: Clone + Zero + Sen
 
 // ---- Pool: Get hands back something Put, or calls New.
 
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 pub struct Pool {
     pub New: Func<dyn Fn() -> Iface + Send + Sync>,
-    pub items: Vec<Iface>,
+    pub items: crate::slice::Slice<Iface>,
 }
 
 impl Zero for Pool {
     fn zero() -> Self {
-        Pool { New: Zero::zero(), items: Vec::new() }
+        Pool { New: Zero::zero(), items: Zero::zero() }
     }
 }
 
@@ -467,7 +467,15 @@ impl Pool {
     pub fn Get(p: Ptr<Pool>) -> Iface {
         let got = {
             let _g = POOLS.lock().unwrap_or_else(|e| e.into_inner());
-            p.with_mut(|v| v.items.pop())
+            p.with_mut(|v| {
+                let n = v.items.len();
+                if n == 0 {
+                    return None;
+                }
+                let x = v.items.get(n - 1);
+                v.items = v.items.slice(None, Some(n - 1), None);
+                Some(x)
+            })
         };
         if let Some(x) = got {
             return x;
@@ -484,14 +492,14 @@ impl Pool {
             return;
         }
         let _g = POOLS.lock().unwrap_or_else(|e| e.into_inner());
-        p.with_mut(|v| v.items.push(x));
+        p.with_mut(|v| v.items = v.items.append_vals(&[x], std::mem::size_of::<Iface>(), false));
     }
 }
 sync_type!(Pool, "sync.Pool", []);
 
 // ---- Map: map[any]any behind a lock.
 
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 pub struct Map_ {
     pub m: Map<Iface, Iface>,
 }
@@ -610,7 +618,7 @@ impl GoType for Map_ {
 
 // ---- Cond.
 
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 pub struct Cond {
     pub L: Locker,
     /// Signals sent and waiters woken, as tickets.

@@ -60,7 +60,7 @@ fn panic_str(msg: String) -> ! {
 // ---- Type: an interface value whose dynamic type is *rtype.
 
 /// What a reflectlite.Type holds: one descriptor.
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 pub struct rtype {
     pub t: Option<&'static Desc>,
 }
@@ -184,7 +184,7 @@ pub(crate) fn assignable_to(t: &'static Desc, u: &'static Desc) -> bool {
 
 // ---- Value.
 
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 pub struct Value {
     pub t: Option<&'static Desc>,
     /// The value's address.

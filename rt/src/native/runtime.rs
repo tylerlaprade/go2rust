@@ -101,7 +101,7 @@ pub fn Goexit() {
 }
 
 /// runtime.Frame: what runtime.Frames reports of one call.
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Copy, PartialEq)]
 #[repr(C)]
 pub struct Frame {
     pub PC: usize,
@@ -138,7 +138,7 @@ impl Zero for Frames {
 /// runtime.Func, spelled Func_ as the rules spell a Go name that is the
 /// runtime's: a function the program counter tables know, which there
 /// are none of here.
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Copy, PartialEq)]
 #[repr(C)]
 pub struct Func_ {
     pub opaque: (),
@@ -221,7 +221,7 @@ impl crate::go::GoType for Frame {
 
 macro_rules! runtime_struct {
     ($name:ident, $go:expr, $($f:ident: $t:ty),* $(,)?) => {
-        #[derive(Clone, PartialEq)]
+        #[derive(Clone, Copy, PartialEq)]
         #[repr(C)]
         pub struct $name {
             $(pub $f: $t,)*
@@ -347,7 +347,7 @@ pub fn ReadTrace() -> crate::slice::Slice<u8> {
     crate::slice::Slice::nil()
 }
 
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Copy, PartialEq)]
 #[repr(C)]
 pub struct funcInfo {
     pub opaque: (),
@@ -464,7 +464,7 @@ macro_rules! mem_stats {
     ($($f:ident: $t:ty),* $(,)?) => {
         /// runtime.MemStats, laid out as Go's (its last field, BySize, is
         /// not here).
-        #[derive(Clone, PartialEq)]
+        #[derive(Clone, Copy, PartialEq)]
         #[repr(C)]
         pub struct MemStats {
             $(pub $f: $t,)*

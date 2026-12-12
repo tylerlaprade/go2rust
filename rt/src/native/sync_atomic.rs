@@ -102,7 +102,7 @@ impl GoHash for align64 {
 
 macro_rules! int_type {
     ($name:ident, $go:expr, $size:expr, $t:ty, $a:ty) => {
-        #[derive(Clone, Default, PartialEq)]
+        #[derive(Clone, Copy, Default, PartialEq)]
         #[repr(C)]
         pub struct $name {
             pub v: $t,
@@ -154,7 +154,7 @@ int_type!(Uint32, "atomic.Uint32", 4, u32, AtomicU32);
 int_type!(Uint64, "atomic.Uint64", 8, u64, AtomicU64);
 int_type!(Uintptr, "atomic.Uintptr", 8, usize, AtomicUsize);
 
-#[derive(Clone, Default, PartialEq)]
+#[derive(Clone, Copy, Default, PartialEq)]
 #[repr(C)]
 pub struct Bool {
     pub v: bool,
@@ -194,6 +194,7 @@ impl Bool {
 pub struct Pointer<T> {
     pub v: Ptr<T>,
 }
+impl<T> Copy for Pointer<T> {}
 impl<T> Clone for Pointer<T> {
     fn clone(&self) -> Self {
         Pointer { v: self.v.clone() }
@@ -252,7 +253,7 @@ impl<T: GoType + Zero> GoType for Pointer<T> {
 }
 
 /// atomic.Value: an interface value, stored and loaded under a lock.
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Copy, PartialEq)]
 #[repr(C)]
 pub struct Value {
     pub v: Iface,

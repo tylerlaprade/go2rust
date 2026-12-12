@@ -183,13 +183,11 @@ func (e *Emitter) rangeFunc(s *ast.RangeStmt, x string, sig *types.Signature) st
 	}
 	e.fn = fn
 	body := e.stmtList(s.Body.List)
-	caps := []string{fmt.Sprintf("let %s = %s.clone();", rangeExit, rangeExit)}
-	// The results a return in the body hands to the code after the loop;
-	// a body without a return has none to hand on.
+	// The closure copies range_exit and range_result, Ptrs, as it moves
+	// them in. The results a return in the body hands to the code after
+	// the loop; a body without a return has none to hand on.
+	var caps []string
 	returns := results.Len() > 0 && fn.HasReturn
-	if returns {
-		caps = append(caps, fmt.Sprintf("let %s = %s.clone();", rangeResult, rangeResult))
-	}
 	if fn.HasDefer {
 		caps = append(caps, fmt.Sprintf("let %s = body_defers.clone();", rangeDefers))
 	}
@@ -535,7 +533,7 @@ func (e *Emitter) caseBinding(cc *ast.CaseClause, bound *ast.Ident, val string, 
 	if len(cc.List) == 1 && !isNilExpr(e, cc.List[0]) && !isInterface(obj.Type()) {
 		return e.declareVar(obj, fmt.Sprintf("%s.assert::<%s>()", val, e.rustType(obj.Type())))
 	}
-	return e.declareVar(obj, e.ifaceAs(val+".clone()", xt, obj.Type()))
+	return e.declareVar(obj, e.ifaceAs(val, xt, obj.Type()))
 }
 
 // ---- defer (3.12) and go (3.13).

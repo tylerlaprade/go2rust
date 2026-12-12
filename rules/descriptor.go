@@ -120,7 +120,7 @@ func (e *Emitter) methodWrapper(sel *types.Selection, rustSelf, ptr, name, tpara
 	}
 	res := e.tupleType(sig.Results())
 	fnType := fmt.Sprintf("fn(&gort::Val%s) -> %s", prefixComma(ts), res)
-	body := e.selectedCall(sel, fmt.Sprintf("r.downcast_ref::<%s>().unwrap().clone()", rustSelf), as)
+	body := e.selectedCall(sel, fmt.Sprintf("(*r.downcast_ref::<%s>().unwrap())", rustSelf), as)
 	w := fmt.Sprintf("fn %s%s(r: &gort::Val%s) -> %s {\n    %s\n}\n", wrapperName(name, ptr, m.Name()), tparams, prefixComma(ps), res, body)
 	return w, fnType
 }
@@ -150,9 +150,9 @@ func (e *Emitter) selectedCall(sel *types.Selection, recv string, args []string)
 		case isPtr && !fieldIsPtr:
 			recv = fmt.Sprintf("%s.project(|v_| &mut v_.%s)", recv, fieldIdent(st, i))
 		case isPtr:
-			recv = fmt.Sprintf("%s.with(|v_| v_.%s.clone())", recv, fieldIdent(st, i))
+			recv = fmt.Sprintf("%s.with(|v_| v_.%s)", recv, fieldIdent(st, i))
 		default:
-			recv = fmt.Sprintf("(%s.%s).clone()", recv, fieldIdent(st, i))
+			recv = fmt.Sprintf("%s.%s", recv, fieldIdent(st, i))
 		}
 		t = ft
 		if fieldIsPtr {
@@ -325,7 +325,7 @@ func (e *Emitter) anonStructDecl(st *types.Struct) string {
 		args = params
 	}
 	self := name + params
-	fmt.Fprintf(&b, "#[derive(Clone)]\n#[repr(C)]\npub struct %s {\n", self)
+	fmt.Fprintf(&b, "#[derive(Clone, Copy)]\n#[repr(C)]\npub struct %s {\n", self)
 	for i := range fields {
 		fmt.Fprintf(&b, "    pub %s: %s,\n", fields[i], ftypes[i])
 	}

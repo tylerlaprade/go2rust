@@ -4,7 +4,7 @@
 use crate::mem::UPtr;
 
 /// A Go runtime type descriptor; opaque here.
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 pub struct Type {}
 
 /// Hides a pointer from escape analysis; here, the pointer itself.

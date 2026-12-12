@@ -19,6 +19,7 @@ use crate::mem::{Ptr, Zero};
 pub struct Handle<T> {
     pub value: Ptr<T>,
 }
+impl<T> Copy for Handle<T> {}
 impl<T> Clone for Handle<T> {
     fn clone(&self) -> Self {
         Handle { value: self.value.clone() }

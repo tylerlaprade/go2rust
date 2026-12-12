@@ -594,26 +594,6 @@ func (e *Emitter) usedShapes() []types.Type {
 	return out
 }
 
-// isCopy reports whether a Go type's Rust type is Copy, so a read needs
-// no .clone(): numbers and booleans.
-func isCopy(t types.Type) bool {
-	b, ok := core(t).(*types.Basic)
-	if !ok {
-		return false
-	}
-	_, named := types.Unalias(t).(*types.Named)
-	if named {
-		// A named type is a newtype struct, which derives Copy only
-		// when it is one of these too; reads still clone, harmlessly.
-		return false
-	}
-	switch b.Kind() {
-	case types.String, types.UntypedString, types.UnsafePointer, types.UntypedNil, types.Complex64, types.Complex128, types.UntypedComplex:
-		return false
-	}
-	return true
-}
-
 // zeroValue is the zero value of a Go type.
 func (e *Emitter) zeroValue(t types.Type) string {
 	if _, named := types.Unalias(t).(*types.Named); !named {

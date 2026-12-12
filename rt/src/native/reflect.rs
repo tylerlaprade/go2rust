@@ -43,7 +43,7 @@ fn same_opt(a: Option<&'static Desc>, b: Option<&'static Desc>) -> bool {
 
 // ---- Kind.
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Copy, Debug)]
 #[repr(transparent)]
 pub struct Kind(pub usize);
 crate::go_newtype!(Kind, usize, compare, order, number, integer);
@@ -110,7 +110,7 @@ impl GoType for Kind {
 
 // ---- ChanDir.
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Copy, Debug)]
 #[repr(transparent)]
 pub struct ChanDir(pub isize);
 crate::go_newtype!(ChanDir, isize, compare, order, number, integer);
@@ -142,7 +142,7 @@ impl GoType for ChanDir {
 // ---- Type: an interface value whose dynamic type is *rtype.
 
 /// What a reflect.Type holds: one descriptor.
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 #[repr(C)]
 pub struct rtype {
     pub t: Option<&'static Desc>,
@@ -794,7 +794,7 @@ pub fn PtrTo(t: Type) -> Type {
 // ---- StringHeader and SliceHeader.
 
 /// The first words of a string, which GoString's layout begins with.
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Copy, PartialEq)]
 #[repr(C)]
 pub struct StringHeader {
     pub Data: usize,
@@ -831,7 +831,7 @@ impl GoType for StringHeader {
 }
 
 /// The first words of a slice, which Slice's layout begins with.
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Copy, PartialEq)]
 #[repr(C)]
 pub struct SliceHeader {
     pub Data: usize,
@@ -875,7 +875,7 @@ impl GoType for SliceHeader {
 /// A method of a type, as reflect.Type.Method gives it: for a type that
 /// is not an interface, Type is the method expression's, receiver first,
 /// and Func the method expression.
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 pub struct Method {
     pub Name: GoString,
     pub PkgPath: GoString,
@@ -937,7 +937,7 @@ fn type_method(t: &'static Desc, key: &str, i: isize) -> Method {
 
 // ---- StructField and StructTag.
 
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 pub struct StructField {
     pub Name: GoString,
     pub PkgPath: GoString,
@@ -983,7 +983,7 @@ impl GoType for StructField {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 #[repr(transparent)]
 pub struct StructTag(pub GoString);
 crate::go_newtype!(StructTag, GoString, compare, order);
@@ -2096,7 +2096,7 @@ impl Value {
         if t.kind != K::Map {
             Self::bad(t, "MapRange");
         }
-        Ptr::new(MapIter { m: self, entries: Vec::new(), i: -1 })
+        Ptr::new(MapIter { m: self, entries: Gc::new(Vec::new()), i: -1 })
     }
 
     pub fn MapKeys(self) -> Slice<Value> {
@@ -2509,16 +2509,16 @@ fn map_entries(v: &Value, t: &'static Desc) -> Vec<(Value, Value)> {
 
 /// An iteration over a map, from Value.MapRange. It visits the entries
 /// the map had when the first Next was called.
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 pub struct MapIter {
     pub m: Value,
-    pub entries: Vec<(Value, Value)>,
+    pub entries: Gc<Vec<(Value, Value)>>,
     pub i: isize,
 }
 
 impl Zero for MapIter {
     fn zero() -> Self {
-        MapIter { m: Value::zero(), entries: Vec::new(), i: -1 }
+        MapIter { m: Value::zero(), entries: Gc::new(Vec::new()), i: -1 }
     }
 }
 
@@ -2527,7 +2527,7 @@ impl MapIter {
         p.with_mut(|it| {
             let Some(t) = it.m.typ_ else { panic_str("MapIter.Next called on an iterator that does not have an associated map Value".to_string()) };
             if it.i == -1 {
-                it.entries = map_entries(&it.m, t);
+                it.entries = Gc::new(map_entries(&it.m, t));
             }
             if it.i + 1 > it.entries.len() as isize {
                 panic_str("MapIter.Next called on exhausted iterator".to_string());
@@ -2552,7 +2552,7 @@ impl MapIter {
     }
 
     pub fn Reset(p: Ptr<MapIter>, v: Value) {
-        p.with_mut(|it| *it = MapIter { m: v, entries: Vec::new(), i: -1 })
+        p.with_mut(|it| *it = MapIter { m: v, entries: Gc::new(Vec::new()), i: -1 })
     }
 }
 

@@ -154,18 +154,14 @@ func (e *Emitter) readPlace(root, path string, t types.Type) string {
 	if path == "" {
 		return root + ".load()"
 	}
-	clone := ".clone()"
-	if isCopy(t) {
-		clone = ""
-	}
 	if root == "" {
-		return path + clone
+		return path
 	}
 	with := "with"
 	if strings.Contains(path, underInPlace) {
 		with = "with_mut"
 	}
-	return fmt.Sprintf("%s.%s(|v_| v_%s%s)", root, with, path, clone)
+	return fmt.Sprintf("%s.%s(|v_| v_%s)", root, with, path)
 }
 
 // writePlace stores an already-computed value at a place.
@@ -188,7 +184,7 @@ func (e *Emitter) writePlace(root, path, value string) string {
 // never taken: taking it makes the variable shared.
 func (e *Emitter) addrPlace(root, path string) string {
 	if path == "" {
-		return root + ".clone()"
+		return root
 	}
 	if root == "" {
 		return unsupported("the address of a plain variable", path)

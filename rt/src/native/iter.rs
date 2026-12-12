@@ -12,6 +12,9 @@ pub struct Seq<V>(pub Func<dyn Fn(Func<dyn Fn(V) -> bool + Send + Sync>) + Send 
 #[repr(transparent)]
 pub struct Seq2<K, V>(pub Func<dyn Fn(Func<dyn Fn(K, V) -> bool + Send + Sync>) + Send + Sync>);
 
+impl<V> Copy for Seq<V> {}
+impl<K, V> Copy for Seq2<K, V> {}
+
 impl<V> Clone for Seq<V> {
     fn clone(&self) -> Self {
         Seq(self.0.clone())

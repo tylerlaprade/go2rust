@@ -5,8 +5,6 @@ import (
 	"go/ast"
 	"go/types"
 	"strings"
-
-	"go2rust/facts"
 )
 
 // ---- Calls (translation_rules.md 4.5).
@@ -234,9 +232,6 @@ func (e *Emitter) receiver(x ast.Expr, sel *types.Selection) (string, []string) 
 			v = v + "." + fieldIdent(st, i)
 			t = st.Field(i).Type()
 		}
-		if len(path) > 0 {
-			v += ".clone()"
-		}
 		if _, ok := core(t).(*types.Pointer); ok && !ptrRecv {
 			// A value method promoted through an embedded pointer: the
 			// value it points to, which panics when it is nil.
@@ -287,7 +282,7 @@ func (e *Emitter) methodValue(x *ast.SelectorExpr, sel *types.Selection) string 
 	res := e.tupleType(sig.Results())
 	pre, call := e.boundMethod(x, sel)
 	// The closure keeps r, and calls through a copy each time.
-	return block(pre, fmt.Sprintf("Func::method(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, call("r.clone()", as)))
+	return block(pre, fmt.Sprintf("Func::method(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, call("r", as)))
 }
 
 // boundMethod evaluates x.M's receiver, as a method value does: the
@@ -545,15 +540,15 @@ func (e *Emitter) funcLitParts(x *ast.FuncLit) (caps, ps []string, res, body str
 }
 
 // captured binds a variable a closure captures, where the closure is
-// made, for a closure that moves what it captures: a shared variable's
-// Ptr, or a plain variable's value, cloned under the variable's own name,
-// as the closure's body names it (a plain value receiver is self where
-// the closure is made); nothing for a package variable, or a plain one
-// of a Copy type, which the closure copies as it is.
+// made, under the name the closure's body uses, when that is another
+// name: a plain value receiver is self where the closure is made.
+// Otherwise nothing: a closure that moves a variable in copies it, a
+// shared variable's Ptr or a plain variable's value, and reaches a
+// package variable where it is.
 func (e *Emitter) captured(v *types.Var) string {
 	from, name := e.varName(v), e.localName(v)
-	if e.isGlobal(v) || e.facts.ShapeOf(v) != facts.Shared && isCopy(v.Type()) && from == name {
+	if e.isGlobal(v) || from == name {
 		return ""
 	}
-	return fmt.Sprintf("let %s = %s.clone();", name, from)
+	return fmt.Sprintf("let %s = %s;", name, from)
 }

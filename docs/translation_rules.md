@@ -25,7 +25,7 @@ Nothing else. No rule asks whether it is inside a closure, a call, an assignment
 
 ### 1.1 Types
 
-Every Go type has one Rust type. `Clone` on any of them is Go's copy.
+Every Go type has one Rust type, and every one is `Copy`: a Go copy is a Rust copy. A pointer, string, slice, map, channel, function value or interface is an address the runtime's collector keeps alive (docs/memory_model.md), so copying one copies the address, as in Go.
 
 | Go | Rust | Notes |
 | --- | --- | --- |
@@ -54,8 +54,8 @@ A function with several results returns a tuple.
 
 Each variable's shape is decided once, at its declaration, from the function it is declared in (`facts.unwrapPlainVariables` turns this on; with it off, every variable is shared, which is how the rules were first made correct):
 
-- **Shared**, if its address is taken (`&x`, slicing an array `x[:]`, or a pointer-method call on `x`), or a closure captures it and the closure or the function assigns it after the capture (a `return` with values assigns the named results). It is declared as `let x = Ptr::new(v);`, a variable of its own on the heap, and every use is a call: `x.load()` reads a copy, `x.store(v)` writes. `&x` is then `x.clone()`.
-- **Plain** otherwise: `let mut x: T = v;` and every use is `x`, or `x.clone()` where Go copies a value that is not `Copy`; a runtime method that only borrows its receiver borrows `x` where it is (`m.insert(k, v)`, `s.append(vec![v])`, `ch.send(v)`, `p.with(|v_| v_.f)` for a plain pointer `p`), and so do comparisons, select's channels and a field of `x`, since no expression assigns it. A field or element of it is a path from it, `x.f = v`, with no pointer at the root (2). A closure that captures it gets its own copy where the closure is made, `let x = x.clone();`, as Go's would see it: nothing assigns it afterwards.
+- **Shared**, if its address is taken (`&x`, slicing an array `x[:]`, or a pointer-method call on `x`), or a closure captures it and the closure or the function assigns it after the capture (a `return` with values assigns the named results). It is declared as `let x = Ptr::new(v);`, a variable of its own on the heap, and every use is a call: `x.load()` reads a copy, `x.store(v)` writes. `&x` is then `x`.
+- **Plain** otherwise: `let mut x: T = v;` and every use is `x`; a runtime method that only borrows its receiver borrows `x` where it is (`m.insert(k, v)`, `s.append(vec![v])`, `ch.send(v)`, `p.with(|v_| v_.f)` for a plain pointer `p`), and so do comparisons, select's channels and a field of `x`, since no expression assigns it. A field or element of it is a path from it, `x.f = v`, with no pointer at the root (2). A closure that captures it moves in its own copy where the closure is made, as Go's would see it: nothing assigns it afterwards.
 
 A use never decides the shape; it only follows it. Package variables are always shared: other packages and goroutines reach them. Parameters and results follow the same rule as locals, with a shared parameter copied into a cell at the top of the function.
 
@@ -107,7 +107,7 @@ A place is something Go can assign to or take the address of. Places are built f
 
 Three operations use a place, each with one rule:
 
-- **Read:** `root.with(|v| v.path.clone())`, or just `x.path.clone()` for a plain root.
+- **Read:** `root.with(|v| v.path)`, or just `x.path` for a plain root.
 - **Write:** evaluate the value first, then `root.with_mut(|v| v.path = value)`, or `x.path = value` for a plain root.
 - **Address** (`&place`): a `Ptr` to the place: the shared variable's own `Ptr`, `field!(p, f)`, `s.elem_ptr(i)`.
 
@@ -246,7 +246,7 @@ The body of a range over a function is a closure, so it cannot leave the code ar
 
 ### 4.5 Calls
 
-- `f(a, b)` → `f(a, b)`, arguments copied where Go copies (`a.clone()` for a value that is not `Copy`).
+- `f(a, b)` → `f(a, b)`, arguments copied as Go copies them.
 - A variadic parameter `...T` is a `Variadic<T>`, a slice that says it was one, in declarations (`fn f(a: A, Variadic(mut xs): Variadic<T>)`, which binds the slice), function types (`Func<dyn Fn(A, Variadic<T>)>`), method wrappers and natives alike. So `func(...T)` and `func([]T)` are two types, as in Go, and reflect tells them apart (`IsVariadic`, `%T`'s `func(...int)`, `Call` and `CallSlice`).
 - `f(a, xs...)` → `f(a, Variadic(xs))`; `f(a, b, c)` to a variadic `...T` → `f(a, Variadic(Slice::from(vec![b, c])))`.
 - `g(f())` with `f` returning several results → `{ let (r1, r2) = f(); g(r1, r2) }`.
@@ -301,7 +301,7 @@ Type parameters: a generic function becomes a Rust generic function. `any` has n
 
 ### 4.9 Function literals
 
-`func(a A) R { body }` → `Func::from(move |a: A| -> R { body })`, or `Func::recovering(…)` when the body says `recover` (3.12). Each captured plain variable is copied into the closure where the closure is created; each captured shared variable is its `Ptr`, cloned. 1.2 makes the two cases the only ones.
+`func(a A) R { body }` → `Func::from(move |a: A| -> R { body })`, or `Func::recovering(…)` when the body says `recover` (3.12). Each captured plain variable is copied into the closure where the closure is created; each captured shared variable is its `Ptr`, copied. 1.2 makes the two cases the only ones.
 
 ### 4.10 Builtins
 
