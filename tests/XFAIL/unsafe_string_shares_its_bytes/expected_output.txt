@@ -1,0 +1,4 @@
+jello 5
+eLl
+1
+recovered: runtime error: unsafe.String: len out of range

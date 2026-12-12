@@ -256,8 +256,8 @@ pub fn from_raw(p: *mut u8, n: isize) -> GoString {
     if n == 0 {
         return GoString::zero();
     }
-    let b = unsafe { std::slice::from_raw_parts(p as *const u8, n as usize) };
-    GoString::from_bytes(b)
+    // The string shares the bytes, as Go's does.
+    GoString { p, len: n as usize }
 }
 
 /// unsafe.StringData: the address of the bytes.
