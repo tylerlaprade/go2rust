@@ -31,6 +31,14 @@ func (e *Emitter) stmtList(list []ast.Stmt) string {
 }
 
 func (e *Emitter) stmt(s ast.Stmt) string {
+	text := e.stmtText(s)
+	if text == "" {
+		return ""
+	}
+	return posMark(s.Pos()) + text
+}
+
+func (e *Emitter) stmtText(s ast.Stmt) string {
 	switch s := s.(type) {
 	case *ast.BlockStmt:
 		return "{\n" + e.stmtList(s.List) + "}\n"

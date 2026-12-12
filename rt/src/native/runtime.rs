@@ -127,53 +127,75 @@ impl GoHash for Frame {
 #[repr(C)]
 pub struct Frames {
     pub pcs: crate::slice::Slice<usize>,
+    /// The next of pcs to report.
+    pub next: isize,
 }
 impl Zero for Frames {
     fn zero() -> Self {
-        Frames { pcs: Zero::zero() }
+        Frames { pcs: Zero::zero(), next: 0 }
     }
 }
 
 /// runtime.Func, spelled Func_ as the rules spell a Go name that is the
-/// runtime's: a function the program counter tables know, which there
-/// are none of here.
+/// runtime's: a function, by the program counter of its entry
+/// (crate::lines).
 #[derive(Clone, Copy, PartialEq)]
 #[repr(C)]
 pub struct Func_ {
-    pub opaque: (),
+    pub entry: usize,
 }
 impl Zero for Func_ {
     fn zero() -> Self {
-        Func_ { opaque: () }
+        Func_ { entry: 0 }
     }
 }
 
 impl Func_ {
     /// The function's name; "" for a nil *Func, as Go's.
     pub fn Name(f: Ptr<Func_>) -> GoString {
-        if f.is_nil() {
-            return GoString::lit("");
+        match func_frame(f) {
+            Some(e) => GoString::from_str(e.function),
+            None => GoString::lit(""),
         }
-        no_stacks("Func.Name")
     }
     pub fn Entry(f: Ptr<Func_>) -> usize {
         if f.is_nil() {
             return 0;
         }
-        no_stacks("Func.Entry")
+        f.load().entry
     }
-    pub fn FileLine(f: Ptr<Func_>, _pc: usize) -> (GoString, isize) {
-        if f.is_nil() {
-            return (GoString::lit(""), 0);
+    /// The file and line of a program counter in the function, or the
+    /// function's own start for one that is not.
+    pub fn FileLine(f: Ptr<Func_>, pc: usize) -> (GoString, isize) {
+        let Some(e) = func_frame(f) else { return (GoString::lit(""), 0) };
+        match crate::lines::frame_of(pc) {
+            Some(fr) if fr.function == e.function => (GoString::from_str(fr.file), fr.line as isize),
+            _ => (GoString::from_str(e.file), e.line as isize),
         }
-        no_stacks("Func.FileLine")
     }
 }
 
-/// The function a program counter is in: none, as no program counter
-/// comes from a Go function's code here (Callers panics).
-pub fn FuncForPC(_pc: usize) -> Ptr<Func_> {
-    Zero::zero()
+/// The frame of a function's entry: its name, file and first line.
+fn func_frame(f: Ptr<Func_>) -> Option<crate::lines::GoFrame> {
+    if f.is_nil() {
+        return None;
+    }
+    crate::lines::frame_of(f.load().entry)
+}
+
+/// The function a program counter is in: the Go function of one that
+/// Callers or Caller reported, or none.
+pub fn FuncForPC(pc: usize) -> Ptr<Func_> {
+    match crate::lines::frame_of(pc).or_else(|| crate::lines::frame_of(pc.wrapping_sub(1))) {
+        Some(fr) => Ptr::new(Func_ { entry: entry_pc(fr) }),
+        None => Zero::zero(),
+    }
+}
+
+/// The program counter of a frame's function's entry.
+fn entry_pc(fr: crate::lines::GoFrame) -> usize {
+    let line = crate::lines::entry_line(fr.function, fr.file);
+    crate::lines::pc_of(crate::lines::GoFrame { line, ..fr })
 }
 
 impl GoHash for Func_ {
@@ -381,43 +403,77 @@ pub fn GC() {
     crate::gc::collect()
 }
 
-// Call stacks: Go records a program counter per frame; the Rust here has
-// no table from addresses back to Go functions and lines. Caller says
-// so with ok false, as Go's API lets it; Callers finds no frames, and
-// Stack writes a line that says why there are none. Anything that would
-// need a frame's function panics.
-fn no_stacks(what: &str) -> ! {
-    crate::panic::go_panic(Iface::new(GoString::from_str(&format!("go2rust: runtime.{what} is not supported: no Go call stack information"))))
+// Call stacks: the Go frames of the goroutine, from the translator's
+// tables of Go positions (crate::lines). Callers' frame 0 is
+// runtime.Callers itself, as gc 1.24 reports it; Caller's is its caller.
+
+/// Fills pc with the program counters of the goroutine's frames from
+/// the skip-th, and says how many.
+pub fn Callers(skip: isize, pc: crate::slice::Slice<usize>) -> isize {
+    let mut frames = crate::lines::stack();
+    let callers = crate::lines::GoFrame { function: "runtime.Callers", file: runtime_file("extern.go"), line: 332 };
+    frames.insert(0, callers);
+    let mut n = 0;
+    for f in frames.into_iter().skip(skip.max(0) as usize) {
+        if n >= pc.len() {
+            break;
+        }
+        pc.set(n, crate::lines::pc_of(f));
+        n += 1;
+    }
+    n
 }
 
-/// No program counters are recorded.
-pub fn Callers(_skip: isize, _pc: crate::slice::Slice<usize>) -> isize {
-    0
+/// The program counter, file and line of the skip-th caller of Caller.
+pub fn Caller(skip: isize) -> (usize, GoString, isize, bool) {
+    match crate::lines::stack().into_iter().nth(skip.max(0) as usize) {
+        Some(f) => (crate::lines::pc_of(f), GoString::from_str(f.file), f.line as isize, true),
+        None => (0, GoString::lit(""), 0, false),
+    }
 }
 
-/// The caller's file and line are not recoverable: ok is false.
-pub fn Caller(_skip: isize) -> (usize, GoString, isize, bool) {
-    (0, GoString::lit(""), 0, false)
+/// A file of gc's runtime, as its frames name it.
+fn runtime_file(name: &str) -> &'static str {
+    let path = format!("{}/src/runtime/{name}", env!("GO2RUST_GOROOT"));
+    Box::leak(path.into_boxed_str())
 }
 
 pub fn CallersFrames(pcs: crate::slice::Slice<usize>) -> Ptr<Frames> {
-    if pcs.len() > 0 {
-        no_stacks("CallersFrames");
-    }
-    Ptr::new(Frames { pcs })
+    Ptr::new(Frames { pcs, next: 0 })
 }
 
 impl Frames {
-    /// No frames: Callers records none.
-    pub fn Next(_f: Ptr<Frames>) -> (Frame, bool) {
+    /// The next frame, and whether there are more.
+    pub fn Next(f: Ptr<Frames>) -> (Frame, bool) {
+        let fs = f.load();
+        let mut next = fs.next;
+        while next < fs.pcs.len() {
+            let pc = fs.pcs.get(next);
+            next += 1;
+            let Some(fr) = crate::lines::frame_of(pc.wrapping_sub(1)) else { continue };
+            f.store(Frames { pcs: fs.pcs, next });
+            let entry = entry_pc(fr);
+            let frame = Frame {
+                PC: pc.wrapping_sub(1),
+                Func_: Ptr::new(Func_ { entry }),
+                Function: GoString::from_str(fr.function),
+                File: GoString::from_str(fr.file),
+                Line: fr.line as isize,
+                startLine: crate::lines::frame_of(entry).map(|e| e.line as isize).unwrap_or(0),
+                Entry: entry,
+                funcInfo: Zero::zero(),
+            };
+            return (frame, next < fs.pcs.len());
+        }
+        f.store(Frames { pcs: fs.pcs, next });
         (Frame::zero(), false)
     }
 }
 
-/// In place of the goroutine's stack, a line saying it is not recorded
-/// (goroutines have no IDs here either), as much as fits in buf.
+/// The goroutine's stack as Go prints it, as much as fits in buf.
 pub fn Stack(buf: crate::slice::Slice<u8>, _all: bool) -> isize {
-    let src = crate::slice::Slice::from(b"(go2rust: no Go call stack information)\n".to_vec());
+    let text = crate::lines::traceback(&crate::lines::stack());
+    let src = crate::slice::Slice::from(text.into_bytes());
     crate::slice::copy(&buf, &src)
 }
 

@@ -59,7 +59,7 @@ func (e *Emitter) funcDecl(d *ast.FuncDecl) string {
 	if res != "()" {
 		head += " -> " + res
 	}
-	body := prologue.String() + e.funcBody(fn, d.Body)
+	body := entryMark(d.Body) + prologue.String() + e.funcBody(fn, d.Body) + exitMark(d)
 	out := head + " {\n" + body + "}\n"
 	if d.Name.Name == "main" && d.Recv == nil && e.pkg.Name() == "main" {
 		out = strings.Replace(out, "pub fn main()", "pub fn main_go()", 1)
@@ -228,7 +228,9 @@ func (e *Emitter) funcBody(fn *facts.Func, body *ast.BlockStmt) string {
 		}
 		fmt.Fprintf(&b, "let %s = Ptr::<%s>::new_zero();\n", r, e.rustType(fn.Sig.Results().At(i).Type()))
 	}
-	b.WriteString("defer_scope(|defers| {\n")
+	// The defer scope runs the deferred calls when the function
+	// returns: where Go's do, at the body's end.
+	b.WriteString(posMark(body.Rbrace) + "defer_scope(|defers| {\n")
 	b.WriteString(stmts)
 	b.WriteString("});\n")
 	var loads []string

@@ -13,6 +13,9 @@ pub struct GoPanic {
     pub value: Iface,
     /// runtime.Goexit, which runs defers but is not a panic.
     pub goexit: bool,
+    /// The goroutine's stack where it panicked, which Go's deferred calls
+    /// run on top of (crate::lines).
+    pub stack: Option<std::backtrace::Backtrace>,
 }
 
 /// `panic(v)`.
@@ -20,7 +23,7 @@ pub fn go_panic(v: Iface) -> ! {
     // panic(nil) panics with a *runtime.PanicNilError, as Go's has since
     // 1.21.
     let v = if v.is_nil() { Iface::with_type(&PANIC_NIL_ERROR, RtError { msg: GoString::lit_bytes(b"panic called with nil argument") }) } else { v };
-    std::panic::panic_any(GoPanic { value: v, goexit: false })
+    std::panic::panic_any(GoPanic { value: v, goexit: false, stack: Some(std::backtrace::Backtrace::force_capture()) })
 }
 
 /// The runtime's errors, with the Go type each has.
@@ -260,6 +263,7 @@ struct Panicking {
     value: Iface,
     goexit: bool,
     recovered: bool,
+    stack: Option<std::backtrace::Backtrace>,
 }
 
 thread_local! {
@@ -439,7 +443,7 @@ fn to_go_panic(p: Box<dyn Any + Send>) -> GoPanic {
             } else {
                 "unknown panic".to_string()
             };
-            GoPanic { value: Iface::with_type(&crate::types::STRING, GoString::from_str(&format!("go2rust internal: {}", msg))), goexit: false }
+            GoPanic { value: Iface::with_type(&crate::types::STRING, GoString::from_str(&format!("go2rust internal: {}", msg))), goexit: false, stack: None }
         }
     }
 }
@@ -451,7 +455,7 @@ pub fn run_defers_panicking(d: &mut Defers, p: Box<dyn Any + Send>) -> bool {
     let g = to_go_panic(p);
     let pi = PANICS.with(|s| {
         let mut s = s.borrow_mut();
-        s.push(Panicking { value: g.value, goexit: g.goexit, recovered: false });
+        s.push(Panicking { value: g.value, goexit: g.goexit, recovered: false, stack: g.stack });
         s.len() - 1
     });
     while let Some(f) = d.pop() {
@@ -468,6 +472,7 @@ pub fn run_defers_panicking(d: &mut Defers, p: Box<dyn Any + Send>) -> bool {
                 top.value = g2.value;
                 top.goexit = g2.goexit;
                 top.recovered = false;
+                top.stack = g2.stack;
             });
         }
         let recovered = PANICS.with(|s| s.borrow().last().map(|t| t.recovered).unwrap_or(false));
@@ -480,7 +485,13 @@ pub fn run_defers_panicking(d: &mut Defers, p: Box<dyn Any + Send>) -> bool {
         }
     }
     let top = PANICS.with(|s| s.borrow_mut().pop()).unwrap();
-    resume_unwind(Box::new(GoPanic { value: top.value, goexit: top.goexit }))
+    resume_unwind(Box::new(GoPanic { value: top.value, goexit: top.goexit, stack: top.stack }))
+}
+
+/// The stack where the panic whose deferred calls are running began, in
+/// std's Debug form, for the frames of a deferred call (crate::lines).
+pub(crate) fn panicking_stack() -> Option<String> {
+    PANICS.with(|s| s.borrow().last().and_then(|t| t.stack.as_ref().map(|b| format!("{b:?}"))))
 }
 
 /// `recover()` in a function whose entry found `frame` (deferred_frame):
@@ -511,7 +522,7 @@ pub fn catch<R>(f: impl FnOnce() -> R) -> Result<R, Box<dyn Any + Send>> {
 
 /// runtime.Goexit.
 pub fn goexit() -> ! {
-    std::panic::panic_any(GoPanic { value: Iface::zero(), goexit: true })
+    std::panic::panic_any(GoPanic { value: Iface::zero(), goexit: true, stack: None })
 }
 
 /// The text Go prints after "panic: " for a panic value.
@@ -555,7 +566,11 @@ pub fn die(g: GoPanic) -> ! {
             // Go adds the dynamic type only for printanycustomtype values.
         }
     }
-    s.push_str("\n\ngoroutine 1 [running]:\nmain.main()\n");
+    s.push_str("\n\n");
+    match &g.stack {
+        Some(bt) => s.push_str(&crate::lines::traceback(&crate::lines::frames(bt))),
+        None => s.push_str("goroutine 1 [running]:\nmain.main()\n"),
+    }
     crate::print::flush_stdout();
     let _ = std::io::stderr().write_all(s.as_bytes());
     std::process::exit(2)

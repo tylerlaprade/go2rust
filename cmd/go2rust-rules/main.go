@@ -242,10 +242,18 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	e := rules.New(f, p.Types)
 	var mods []string
 	files := map[string]string{}
+	// Each file's Go lines and functions, for its table (positions.go).
+	lines := map[string]*fileLines{}
+	symbols := p.PkgPath
+	if p.Name == "main" {
+		// gc names a command's functions main.f, whatever its path.
+		symbols = "main"
+	}
+	funcs := nameFuncs(symbols, p.Syntax)
 	for i, file := range p.Syntax {
 		name := moduleName(p.CompiledGoFiles[i])
 		mods = append(mods, name)
-		files[name+".rs"] = e.File(file)
+		files[name+".rs"], lines[name+".rs"] = lineMarks(e.File(file), p.Fset, funcs, p.CompiledGoFiles[i])
 	}
 	isMain := p.Name == "main"
 	root := e.CrateRoot(mods, initOrder(p), deps)
@@ -256,8 +264,13 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	if isMain {
 		rootFile = "main.rs"
 	}
-	files[rootFile] = root
-	if err := writeRust(dir, files); err != nil {
+	var rusts []string
+	for _, m := range mods {
+		rusts = append(rusts, m+".rs")
+	}
+	root += linesSection(append(rusts, rootFile))
+	files[rootFile], lines[rootFile] = lineMarks(root, p.Fset, funcs, "")
+	if err := writeRust(dir, files, lines); err != nil {
 		return "", err
 	}
 	// A crate depends on every package below it: its Rust names
@@ -294,7 +307,7 @@ const sourcesIndex = ".go2rust-sources"
 // when it is installed. A file whose text is the same as the last time
 // is left alone, so that cargo, which goes by modification times, does
 // not rebuild a standard library crate for every program.
-func writeRust(dir string, files map[string]string) error {
+func writeRust(dir string, files map[string]string, lines map[string]*fileLines) error {
 	index := map[string]string{}
 	if b, err := os.ReadFile(filepath.Join(dir, sourcesIndex)); err == nil {
 		for _, line := range strings.Split(string(b), "\n") {
@@ -309,13 +322,15 @@ func writeRust(dir string, files map[string]string) error {
 	}
 	sort.Strings(names)
 	var changed []string
-	var lines []string
+	var hashes []string
 	for _, name := range names {
-		h := fmt.Sprintf("%x", sha256.Sum256([]byte(files[name])))
-		lines = append(lines, name+" "+h)
+		h := fmt.Sprintf("%x", sha256.Sum256([]byte(tableFormat+files[name])))
+		hashes = append(hashes, name+" "+h)
 		path := filepath.Join(dir, name)
 		if _, err := os.Stat(path); err == nil && index[name] == h {
-			continue
+			if _, err := os.Stat(tablePath(path)); err == nil {
+				continue
+			}
 		}
 		if err := os.WriteFile(path, []byte(files[name]), 0o644); err != nil {
 			return err
@@ -330,7 +345,29 @@ func writeRust(dir string, files map[string]string) error {
 			}
 		}
 	}
-	return writeIfChanged(filepath.Join(dir, sourcesIndex), strings.Join(lines, "\n")+"\n")
+	// The marks leave the Rust for the file's table.
+	for _, path := range changed {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		// A table names its Rust file by the crate's directory and the
+		// file, wherever the crate is written.
+		key := filepath.Base(dir) + "/" + filepath.Base(path)
+		text, table := stripMarks(string(b), key, lines[filepath.Base(path)])
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			return err
+		}
+		if err := os.WriteFile(tablePath(path), table, 0o644); err != nil {
+			return err
+		}
+	}
+	return writeIfChanged(filepath.Join(dir, sourcesIndex), strings.Join(hashes, "\n")+"\n")
+}
+
+// tablePath is a Rust file's table of Go lines: x.rs's is x.lines.
+func tablePath(rustFile string) string {
+	return strings.TrimSuffix(rustFile, ".rs") + ".lines"
 }
 
 // writeIfChanged writes a file unless it already holds the text.
@@ -386,7 +423,9 @@ func (t *translator) cargoToml(p *packages.Package, dir, rootFile string, isMain
 		// is written under.
 		b.WriteString("\n[workspace]\n")
 		// Go's integer arithmetic wraps on overflow.
-		b.WriteString("\n[profile.dev]\noverflow-checks = false\ndebug = 0\n\n[profile.release]\noverflow-checks = false\n")
+		// Line tables, which runtime.Caller reads to find the Rust's
+		// lines, and through the crates' tables Go's (positions.go).
+		b.WriteString("\n[profile.dev]\noverflow-checks = false\ndebug = \"line-tables-only\"\n\n[profile.release]\noverflow-checks = false\ndebug = \"line-tables-only\"\n")
 	}
 	return b.String()
 }

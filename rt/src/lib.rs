@@ -14,6 +14,7 @@ pub mod func;
 pub mod gc;
 pub mod go;
 pub mod iface;
+pub mod lines;
 pub mod map;
 pub mod mem;
 pub mod native;
@@ -44,6 +45,7 @@ pub fn run_main(f: fn()) -> ! {
     gc::init();
     panic::install_hook();
     gc::spawn(1 << 30, move || {
+        lines::set_main();
         panic::run_goroutine(f);
     })
     .join();
