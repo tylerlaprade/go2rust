@@ -1,0 +1,141 @@
+# The memory model: from counted pointers to a garbage collector
+
+Status: proposal, December 2026. The current model is in force; this
+document says why it has to change and how.
+
+## The current model
+
+`rt/src/mem.rs` holds Go's memory. A heap object is an `Arc` around an
+`UnsafeCell`. A pointer is a raw address plus a clone of the object's
+`Arc`, which keeps the object alive while the pointer exists:
+
+| Go value | Rust value | Rust size | Go size |
+| --- | --- | --- | --- |
+| `*T`, `unsafe.Pointer` | `Ptr<T>`, `UPtr`: address and `Option<Arc<dyn Any>>` | 24 | 8 |
+| `string` | `GoString`: address, length, `Option<Arc<[u8]>>` | 32 | 16 |
+| `[]T` | `Slice<T>`: address, length, capacity, keeper | 40 | 24 |
+| interface | `Iface`: descriptor and `Option<Arc<dyn Any>>` | 24 | 16 |
+
+This works for ordinary Go. Reads clone a value out and writes replace
+it. Copying a value clones its keepers, and that is why the output
+calls `.clone()` on pointers, strings, slices and interfaces.
+
+## What the current model cannot do
+
+**Go code that knows Go's layout.** go/types folds `unsafe.Sizeof`,
+`Offsetof` and `Alignof` to gc's numbers. Code that adds those numbers
+to an address finds the wrong bytes, because the Rust layout differs
+wherever a struct holds a pointer, string, slice or interface.
+`reflect` and `internal/abi` do this throughout. For example,
+`FuncType.InSlice` finds the parameter types at
+`unsafe.Sizeof(FuncType{})` past the type, and `Type.Uncommon` casts a
+type to a larger struct.
+
+**Go code that relies on a collector.** Go's own `unsafe` code copies
+pointer-holding memory as bytes (`memmove`), round-trips pointers
+through `uintptr`, and reads a map, channel or func value as one
+`unsafe.Pointer` word. Under counted pointers, each of these copies a
+keeper without counting it. The result is a double free or a
+use-after-free, not a wrong answer.
+
+So `reflect`, `internal/reflectlite` and `internal/abi` cannot be
+translated from source on this model, and they stay hand-written in
+`rt/src/native` (about 3,100 lines). User programs hit the same limits:
+
+- `unsafe` pointer arithmetic over structs that hold pointers does not
+  work;
+- cyclic data is never freed: a doubly linked list built and dropped in
+  a loop grows without bound;
+- `runtime.SetFinalizer`, `weak` and `unique` cannot behave as in Go.
+
+## The proposed model
+
+Go's model: thin pointers and a tracing garbage collector.
+
+- `Ptr<T>` is a raw address, `*mut T`, and `Copy`. `UPtr` is `*mut u8`.
+- `GoString` is `{ p, len }`, `Slice<T>` is `{ p, len, cap }`, and an
+  interface is `{ tab, word }`. Each is `Copy`, and each is Go's size.
+- A map, channel or func value is one pointer to a collected object.
+- Every Go allocation, and every Rust allocation the runtime makes,
+  comes from the collector's heap. The heap is scanned, so a Go pointer
+  held in a `Vec` inside a channel's buffer keeps its object alive.
+  Pointer-free data (`[]byte`, `[]float64`, string bytes) is allocated
+  unscanned.
+- The collector finds roots on the stacks of every goroutine's thread
+  and in static data.
+
+With layouts equal to gc's, `unsafe.Sizeof` describes the memory, and
+Go's `unsafe` code works as written. With a collector, copying a
+pointer's bytes is safe.
+
+### Consequences for the output
+
+Every Go value becomes a Rust `Copy` type. That includes structs and
+arrays, because all their fields are. A Go assignment is a Rust
+assignment, and the `.clone()` calls that only copied keepers leave the
+output. This is the largest readability gain on the table.
+
+### Consequences for the runtime
+
+- Interfaces follow Go. An empty interface's first word is the type. A
+  non-empty interface's first word is an itab: the interface type, the
+  dynamic type, and the method table in the interface's order. A
+  conversion between interface types, which is a no-op today, switches
+  the first word. An interface method call indexes the itab instead of
+  searching the type's methods by name.
+- Type descriptors are laid out as `internal/abi` declares them
+  (`abi.Type`, `UncommonType`, `Method`, `StructType` and the rest). The
+  rule emitter writes them as static data. The runtime's descriptor
+  layer is what gc's linker would emit, and nothing more.
+- `reflect`, `internal/reflectlite` and `internal/abi` move to the
+  source tier, over about 40 runtime hooks: `typedmemmove`,
+  `mapaccess`, `chansend`, `resolveNameOff`, `call` and the others
+  listed in `reflect/value.go`. `rt/src/native/reflect.rs` and
+  `internal_reflectlite.rs` are deleted.
+- Finalizers and weak pointers come from the collector.
+
+### The collector
+
+The collector is conservative: any word that looks like a pointer into
+the heap keeps that object alive. Rust has no stack maps, so a precise
+collector would need the generated code to register its roots. That
+would put collector bookkeeping in every function of the output.
+
+There are two ways to get a conservative collector:
+
+- **Boehm GC (bdwgc).** A mature C collector, used by Crystal, GNU Guile
+  and others. The `bdwgc-alloc` crate makes it Rust's global
+  allocator. Goroutine threads register with it when they start.
+- **A collector written in Rust**, in the style of TinyGo's
+  conservative collector: size-class spans, a page map from address to
+  object, mark from stacks and statics, and stop-the-world by signal.
+  This is more code, and memory bugs in it are hard to find.
+
+Open question for Tyler: is the runtime allowed to link a C library?
+
+## Order of work
+
+Each step ends with every fixture passing and self-hosting identical.
+
+1. **Prototype and measure.** Outside the repo, build an
+   allocation-heavy benchmark (binary trees, map churn, string building,
+   many threads) on the counted model and on the collector. Check thread
+   registration with `std::thread` and with panics unwinding through
+   collected frames. This step decides whether to go on.
+2. **Switch the runtime's memory, keeping its API.** Thin `Copy`
+   representations behind today's methods, and the collector as the
+   global allocator. The output does not change. `.clone()` on a `Copy`
+   type still compiles. A test checks each runtime type's size against
+   gc's.
+3. **Copy in the output.** The rules stop writing copies of values.
+4. **Itab interfaces and abi-laid-out descriptors.**
+5. **reflect, reflectlite and abi from source.** Delete the native
+   modules. Update `docs/stdlib_boundary.md`.
+
+## What stays the same
+
+- A program with a data race keeps it. Reads and writes through
+  pointers remain unsynchronized, as in Go.
+- Goroutines stay threads.
+- The rules do not change shape until step 3, and they change only
+  where they wrote copies.
