@@ -189,9 +189,10 @@ func (e *Emitter) declareFromTuple(names []*ast.Ident, x ast.Expr) string {
 func (e *Emitter) tupleExpr(x ast.Expr, n int) string {
 	switch y := unparen(x).(type) {
 	case *ast.IndexExpr:
-		mPre, mVal := e.recvOperand(y.X)
 		mt := core(e.typeOf(y.X)).(*types.Map)
-		return block(mPre, fmt.Sprintf("%s.get_ok(&%s)", e.under(mVal, e.typeOf(y.X)), e.convert(y.Index, mt.Key())))
+		k := e.convert(y.Index, mt.Key())
+		mPre, mVal := e.recvOperandBefore(y.X, k)
+		return block(mPre, fmt.Sprintf("%s.get_ok(&%s)", e.under(mVal, e.typeOf(y.X)), k))
 	case *ast.TypeAssertExpr:
 		return e.typeAssertOk(y)
 	case *ast.UnaryExpr:

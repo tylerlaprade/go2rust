@@ -94,9 +94,25 @@ func (e *Emitter) args(x *ast.CallExpr, sig *types.Signature) ([]string, []strin
 			return pre, e.packVariadic(sig, vals, x)
 		}
 	}
+	// A constant or a plain variable reads the same whenever it runs, and
+	// borrows nothing another argument uses: it is written in the call.
+	stable := func(a ast.Expr) bool {
+		if tv, ok := e.facts.Types.Types[a]; ok && tv.Value != nil {
+			return true
+		}
+		_, ok := e.borrowed(a)
+		_, isIdent := unparen(a).(*ast.Ident)
+		return ok && isIdent
+	}
+	others := 0
+	for _, a := range x.Args {
+		if !stable(a) {
+			others++
+		}
+	}
 	for i, a := range x.Args {
 		v := e.convert(a, paramType(i))
-		if !isSimple(v) && len(x.Args) > 1 {
+		if !isSimple(v) && others > 1 && !stable(a) {
 			// Each argument in a temporary of its own keeps Go's order
 			// even when a later argument's Rust borrows an earlier one.
 			t := e.fresh("a")

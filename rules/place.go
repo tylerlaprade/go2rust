@@ -229,6 +229,22 @@ func (e *Emitter) recvOperand(x ast.Expr) (pre []string, value string) {
 	return e.operand(x)
 }
 
+// recvOperandBefore is recvOperand for a receiver whose call's later
+// operands are these: when each is a name or a literal, which reads the
+// same whenever it runs, the receiver is written in the call, not read
+// into a temporary first.
+func (e *Emitter) recvOperandBefore(x ast.Expr, later ...string) (pre []string, value string) {
+	if v, ok := e.borrowed(x); ok {
+		return nil, v
+	}
+	for _, l := range later {
+		if !isSimple(l) {
+			return e.operand(x)
+		}
+	}
+	return nil, e.expr(x)
+}
+
 // borrowed is a plain variable, or a field path from one with no
 // pointer on the way, as Rust that borrows it in place. A type
 // parameter's value reaches its core value by moving it

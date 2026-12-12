@@ -427,14 +427,14 @@ func (e *Emitter) index(x *ast.IndexExpr) string {
 	}
 	switch u := core(bt).(type) {
 	case *types.Map:
-		mPre, mVal := e.recvOperand(x.X)
 		k := e.convert(x.Index, u.Key())
+		mPre, mVal := e.recvOperandBefore(x.X, k)
 		return block(mPre, fmt.Sprintf("%s.get(&%s)", e.under(mVal, bt), k))
 	case *types.Basic:
 		sPre, sVal := e.recvOperand(x.X)
 		return block(sPre, fmt.Sprintf("%s.byte_at(%s)", e.under(sVal, bt), e.asInt(e.expr(x.Index), x.Index)))
 	case *types.Slice:
-		sPre, sVal := e.recvOperand(x.X)
+		sPre, sVal := e.recvOperandBefore(x.X, e.expr(x.Index))
 		iPre, iVal := e.operand(x.Index)
 		v := fmt.Sprintf("%s.get(%s)", e.under(sVal, bt), e.asInt(iVal, x.Index))
 		return block(append(sPre, iPre...), v)
