@@ -185,7 +185,7 @@ impl<T: Clone + Zero + Send + 'static, const D: u8> Chan<T, D> {
         let mut g = sched::lock();
         if self.c.is_none() {
             loop {
-                g = sched::wait(g);
+                g = sched::wait_on(g, 0);
             }
         }
         let cap = self.cap_();
@@ -197,7 +197,7 @@ impl<T: Clone + Zero + Send + 'static, const D: u8> Chan<T, D> {
             let s = self.st(&g).unwrap();
             if s.buf.len() < cap {
                 s.buf.push_back(v);
-                sched::notify();
+                sched::notify_key(&mut g, self.addr());
                 return;
             }
             // The buffer is full: the send waits in line, and a receive
@@ -205,7 +205,7 @@ impl<T: Clone + Zero + Send + 'static, const D: u8> Chan<T, D> {
         }
         let ticket = TICKET.fetch_add(1, Ordering::Relaxed);
         self.st(&g).unwrap().sendq.push_back((ticket, v));
-        sched::notify();
+        sched::notify_key(&mut g, self.addr());
         self.await_taken(g, ticket);
     }
 
@@ -220,22 +220,22 @@ impl<T: Clone + Zero + Send + 'static, const D: u8> Chan<T, D> {
                 drop(g);
                 plain_runtime_error("send on closed channel")
             }
-            g = sched::wait(g);
+            g = sched::wait_on(g, self.addr());
         }
     }
 
     /// Takes a value if one is ready: Some((v, ok)).
-    fn try_recv(&self, g: &MutexGuard<'static, World>) -> Option<(T, bool)> {
+    fn try_recv(&self, g: &mut MutexGuard<'static, World>) -> Option<(T, bool)> {
         let s = self.st(g)?;
         if let Some(v) = s.buf.pop_front() {
             if let Some((_, w)) = s.sendq.pop_front() {
                 s.buf.push_back(w);
             }
-            sched::notify();
+            sched::notify_key(g, self.addr());
             return Some((v, true));
         }
         if let Some((_, v)) = s.sendq.pop_front() {
-            sched::notify();
+            sched::notify_key(g, self.addr());
             return Some((v, true));
         }
         if s.closed {
@@ -247,7 +247,7 @@ impl<T: Clone + Zero + Send + 'static, const D: u8> Chan<T, D> {
     /// `v, ok := <-ch`.
     pub fn recv2(&self) -> (T, bool) {
         let mut g = sched::lock();
-        if let Some(r) = self.try_recv(&g) {
+        if let Some(r) = self.try_recv(&mut g) {
             return r;
         }
         // A waiting receiver makes a select's send on the channel ready:
@@ -255,11 +255,11 @@ impl<T: Clone + Zero + Send + 'static, const D: u8> Chan<T, D> {
         // waiting on different channels do not wake each other forever.
         if let Some(s) = self.st(&g) {
             s.recv_waiting += 1;
-            sched::notify();
+            sched::notify_key(&mut g, self.addr());
         }
         loop {
-            g = sched::wait(g);
-            if let Some(r) = self.try_recv(&g) {
+            g = sched::wait_on(g, self.addr());
+            if let Some(r) = self.try_recv(&mut g) {
                 if let Some(s) = self.st(&g) {
                     s.recv_waiting -= 1;
                 }
@@ -270,7 +270,7 @@ impl<T: Clone + Zero + Send + 'static, const D: u8> Chan<T, D> {
 
     /// `close(ch)`.
     pub fn close(&self) {
-        let g = sched::lock();
+        let mut g = sched::lock();
         let Some(s) = self.st(&g) else {
             drop(g);
             plain_runtime_error("close of nil channel")
@@ -280,7 +280,7 @@ impl<T: Clone + Zero + Send + 'static, const D: u8> Chan<T, D> {
             plain_runtime_error("close of closed channel")
         }
         s.closed = true;
-        sched::notify();
+        sched::notify_key(&mut g, self.addr());
     }
 }
 
@@ -291,6 +291,8 @@ pub trait SelectCase {
     /// was received. May wait, for an unbuffered send.
     fn commit(&mut self, g: MutexGuard<'static, World>) -> (MutexGuard<'static, World>, bool);
     fn waiting(&self, g: &MutexGuard<'static, World>, d: isize);
+    /// The address its channel's waiters wait on.
+    fn key(&self) -> usize;
 }
 
 pub struct SendCase<T> {
@@ -316,7 +318,7 @@ impl<T: Clone + Zero + Send + 'static> SelectCase for SendCase<T> {
             s.recv_waiting > s.sendq.len()
         }
     }
-    fn commit(&mut self, g: MutexGuard<'static, World>) -> (MutexGuard<'static, World>, bool) {
+    fn commit(&mut self, mut g: MutexGuard<'static, World>) -> (MutexGuard<'static, World>, bool) {
         let s = self.ch.st(&g).unwrap();
         if s.closed {
             drop(g);
@@ -325,16 +327,19 @@ impl<T: Clone + Zero + Send + 'static> SelectCase for SendCase<T> {
         let v = self.v.take().unwrap();
         if self.ch.cap_() > 0 {
             s.buf.push_back(v);
-            sched::notify();
+            sched::notify_key(&mut g, self.ch.addr());
             return (g, false);
         }
         let ticket = TICKET.fetch_add(1, Ordering::Relaxed);
         s.sendq.push_back((ticket, v));
-        sched::notify();
+        sched::notify_key(&mut g, self.ch.addr());
         self.ch.await_taken(g, ticket);
         (sched::lock(), false)
     }
     fn waiting(&self, _g: &MutexGuard<'static, World>, _d: isize) {}
+    fn key(&self) -> usize {
+        self.ch.addr()
+    }
 }
 
 impl<T: Clone + Zero + Send + 'static> SelectCase for RecvCase<T> {
@@ -342,8 +347,8 @@ impl<T: Clone + Zero + Send + 'static> SelectCase for RecvCase<T> {
         let Some(s) = self.ch.st(g) else { return false };
         !s.buf.is_empty() || !s.sendq.is_empty() || s.closed
     }
-    fn commit(&mut self, g: MutexGuard<'static, World>) -> (MutexGuard<'static, World>, bool) {
-        let (v, ok) = self.ch.try_recv(&g).unwrap();
+    fn commit(&mut self, mut g: MutexGuard<'static, World>) -> (MutexGuard<'static, World>, bool) {
+        let (v, ok) = self.ch.try_recv(&mut g).unwrap();
         self.v = Some(v);
         (g, ok)
     }
@@ -351,6 +356,9 @@ impl<T: Clone + Zero + Send + 'static> SelectCase for RecvCase<T> {
         if let Some(s) = self.ch.st(g) {
             s.recv_waiting = (s.recv_waiting as isize + d) as usize;
         }
+    }
+    fn key(&self) -> usize {
+        self.ch.addr()
     }
 }
 
@@ -382,9 +390,12 @@ pub fn select(cases: &mut [&mut dyn SelectCase], blocking: bool) -> (isize, bool
                 c.waiting(&g, 1);
             }
             registered = true;
-            sched::notify();
+            for c in cases.iter() {
+                sched::notify_key(&mut g, c.key());
+            }
         }
-        g = sched::wait(g);
+        let keys: Vec<usize> = cases.iter().map(|c| c.key()).collect();
+        g = sched::wait_on_any(g, &keys);
     }
 }
 

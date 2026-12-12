@@ -17,28 +17,34 @@ fn fatal(msg: &str) -> ! {
     super::fatal(&GoString::from_str(msg))
 }
 
-/// Waits, under the scheduler's lock, until `ready` holds.
-fn wait_until(mut ready: impl FnMut() -> bool) {
+/// Waits, under the scheduler's lock, until `ready` holds, for changes
+/// to the thing at `key`.
+fn wait_until(key: usize, mut ready: impl FnMut() -> bool) {
     if ready() {
         return;
     }
     let mut g = crate::sched::lock();
     while !ready() {
-        g = crate::sched::wait(g);
+        g = crate::sched::wait_on(g, key);
     }
 }
 
-/// Wakes every waiter to look again.
-fn wake() {
-    let _g = crate::sched::lock();
-    crate::sched::notify();
+/// Wakes the goroutines waiting on the thing at `key` to look again.
+fn wake(key: usize) {
+    let mut g = crate::sched::lock();
+    crate::sched::notify_key(&mut g, key);
+}
+
+/// The address a goroutine waits on for a change to `p`'s value.
+fn key<T>(p: &Ptr<T>) -> usize {
+    p.raw() as usize
 }
 
 // ---- The runtime semaphores the translated internal/poll sleeps on.
 
 pub(crate) fn semacquire(sema: &Ptr<u32>) {
     let a = unsafe { AtomicU32::from_ptr(sema.raw()) };
-    wait_until(|| {
+    wait_until(key(sema), || {
         let v = a.load(SeqCst);
         v > 0 && a.compare_exchange(v, v - 1, SeqCst, SeqCst).is_ok()
     })
@@ -47,7 +53,7 @@ pub(crate) fn semacquire(sema: &Ptr<u32>) {
 pub(crate) fn semrelease(sema: &Ptr<u32>) {
     let a = unsafe { AtomicU32::from_ptr(sema.raw()) };
     a.fetch_add(1, SeqCst);
-    wake();
+    wake(key(sema));
 }
 
 /// A descriptor for one of this package's types, with its pointer
@@ -131,7 +137,7 @@ fn mutex_state(m: &Ptr<Mutex>) -> &'static AtomicU32 {
 impl Mutex {
     pub fn Lock(m: Ptr<Mutex>) {
         let s = mutex_state(&m);
-        wait_until(|| s.compare_exchange(0, 1, SeqCst, SeqCst).is_ok())
+        wait_until(key(&m), || s.compare_exchange(0, 1, SeqCst, SeqCst).is_ok())
     }
 
     pub fn TryLock(m: Ptr<Mutex>) -> bool {
@@ -142,7 +148,7 @@ impl Mutex {
         if mutex_state(&m).swap(0, SeqCst) == 0 {
             fatal("sync: unlock of unlocked mutex")
         }
-        wake();
+        wake(key(&m));
     }
 }
 
@@ -197,7 +203,7 @@ impl RWMutex {
         let mut g = crate::sched::lock();
         rw(&m, |s| s.writers_waiting += 1);
         while rw(&m, |s| s.readers != 0) {
-            g = crate::sched::wait(g);
+            g = crate::sched::wait_on(g, key(&m));
         }
         rw(&m, |s| {
             s.writers_waiting -= 1;
@@ -218,9 +224,9 @@ impl RWMutex {
     }
 
     pub fn Unlock(m: Ptr<RWMutex>) {
-        let _g = crate::sched::lock();
+        let mut g = crate::sched::lock();
         if rw(&m, |s| s.readers) != -1 {
-            drop(_g);
+            drop(g);
             fatal("sync: Unlock of unlocked RWMutex")
         }
         rw(&m, |s| {
@@ -228,7 +234,7 @@ impl RWMutex {
             s.readers_waiting = 0;
             s.unlocks += 1;
         });
-        crate::sched::notify();
+        crate::sched::notify_key(&mut g, key(&m));
     }
 
     pub fn RLock(m: Ptr<RWMutex>) {
@@ -241,7 +247,7 @@ impl RWMutex {
                 s.unlocks
             });
             while rw(&m, |s| s.unlocks == since) {
-                g = crate::sched::wait(g);
+                g = crate::sched::wait_on(g, key(&m));
             }
             return;
         }
@@ -261,13 +267,13 @@ impl RWMutex {
     }
 
     pub fn RUnlock(m: Ptr<RWMutex>) {
-        let _g = crate::sched::lock();
+        let mut g = crate::sched::lock();
         if rw(&m, |s| s.readers) <= 0 {
-            drop(_g);
+            drop(g);
             fatal("sync: RUnlock of unlocked RWMutex")
         }
         rw(&m, |s| s.readers -= 1);
-        crate::sched::notify();
+        crate::sched::notify_key(&mut g, key(&m));
     }
 
     /// A Locker whose Lock and Unlock are RLock and RUnlock.
@@ -335,7 +341,7 @@ impl WaitGroup {
             crate::panic::go_panic(Iface::new(GoString::lit("sync: negative WaitGroup counter")))
         }
         if n == 0 {
-            wake();
+            wake(key(&w));
         }
     }
 
@@ -345,7 +351,7 @@ impl WaitGroup {
 
     pub fn Wait(w: Ptr<WaitGroup>) {
         let c = wg_count(&w);
-        wait_until(|| c.load(SeqCst) == 0)
+        wait_until(key(&w), || c.load(SeqCst) == 0)
     }
 
     /// Go 1.25's wg.Go(f): runs f in a goroutine counted by the group.
@@ -650,26 +656,26 @@ impl Cond {
         };
         let l = c.with(|v| v.L.clone());
         Locker::Unlock(&l);
-        wait_until(|| woken.load(SeqCst) > ticket);
+        wait_until(key(&c), || woken.load(SeqCst) > ticket);
         Locker::Lock(&l);
     }
 
     pub fn Signal(c: Ptr<Cond>) {
         let next = cond_counter(&c, |v| &mut v.next);
         let woken = cond_counter(&c, |v| &mut v.woken);
-        let _g = crate::sched::lock();
+        let mut g = crate::sched::lock();
         if woken.load(SeqCst) < next.load(SeqCst) {
             woken.fetch_add(1, SeqCst);
         }
-        crate::sched::notify();
+        crate::sched::notify_key(&mut g, key(&c));
     }
 
     pub fn Broadcast(c: Ptr<Cond>) {
         let next = cond_counter(&c, |v| &mut v.next);
         let woken = cond_counter(&c, |v| &mut v.woken);
-        let _g = crate::sched::lock();
+        let mut g = crate::sched::lock();
         woken.store(next.load(SeqCst), SeqCst);
-        crate::sched::notify();
+        crate::sched::notify_key(&mut g, key(&c));
     }
 }
 sync_type!(Cond, "sync.Cond", []);

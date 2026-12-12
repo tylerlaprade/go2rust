@@ -26,8 +26,6 @@ pub fn Sleep<D: crate::go::GoUnder<Under = i64>>(d: D) {
     crate::sched::sleeping(1);
     std::thread::sleep(std::time::Duration::from_nanos(ns as u64));
     crate::sched::sleeping(-1);
-    let _g = crate::sched::lock();
-    crate::sched::notify();
 }
 
 pub fn now() -> (i64, i32, i64) {
@@ -116,10 +114,9 @@ fn arm(key: usize, gen: u64, when: i64) {
             });
             match fire {
                 Some(((f, arg, delay), period, next)) => {
+                    // A channel the function sends on wakes its own
+                    // waiters.
                     f.get()(arg, 0, delay);
-                    let _g = crate::sched::lock();
-                    crate::sched::notify();
-                    drop(_g);
                     if period > 0 {
                         when = next;
                         continue;
@@ -130,8 +127,6 @@ fn arm(key: usize, gen: u64, when: i64) {
             break;
         }
         crate::sched::sleeping(-1);
-        let _g = crate::sched::lock();
-        crate::sched::notify();
     })
     .detach();
 }
