@@ -1,7 +1,8 @@
 # The memory model: from counted pointers to a garbage collector
 
-Status: proposal, December 2026. The current model is in force; this
-document says why it has to change and how.
+Status: steps 1 and 2 done on the branch `claude-chat/collector`
+(December 12, 2026), waiting on Tyler's choice of collector before they
+merge. This document says why the model has to change and how.
 
 ## The current model
 
@@ -150,6 +151,27 @@ Each step ends with every fixture passing and self-hosting identical.
    global allocator. The output does not change. `.clone()` on a `Copy`
    type still compiles. A test checks each runtime type's size against
    gc's.
+
+   Done, with Boehm. `Ptr`, `UPtr`, `GoString` and `Slice` are Go's
+   sizes. A map, channel, function value or interface holds its object
+   through `Gc<T>`, a `Copy` address. An interface is still 24 bytes
+   (Go's is 16) and a function value 16 (Go's is 8); step 4 makes them
+   Go's. Goroutines run on threads made by `gc::spawn`, which registers
+   each with its whole stack mapping before it runs any Rust. That
+   covers its thread-local storage too. Timers name their object by a
+   weak reference (`gc::Weak`). `runtime.GC`, `ReadMemStats` and
+   `SetFinalizer` work. Today's output on this runtime:
+
+   | Program | Go | Counted | Thin and collected |
+   | --- | --- | --- | --- |
+   | binary trees | 1.83 s | 5.10 s | 1.67 s |
+   | same, 8 goroutines | 1.52 s | 2.73 s | 1.39 s |
+   | linked list churn | 0.16 s, 9 MB | 0.41 s, 601 MB | 0.13 s, 12 MB |
+   | map and string churn | 0.27 s | 0.65 s | 0.35 s |
+
+   Counted pointers on the collector, the intermediate state, were
+   slower than either. Each free took the collector's lock, and binary
+   trees on 8 goroutines took 11.6 s.
 3. **Copy in the output.** The rules stop writing copies of values.
 4. **Itab interfaces and abi-laid-out descriptors.**
 5. **reflect, reflectlite and abi from source.** Delete the native
