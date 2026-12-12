@@ -1,0 +1,6 @@
+true
+main.binop 2 int 1 int false
+5
+true
+main.stateFn *main.lexer true
+3
