@@ -205,8 +205,9 @@ func (e *Emitter) makeBuiltin(x *ast.CallExpr, t types.Type) string {
 
 func (e *Emitter) composite(x *ast.CompositeLit, t types.Type) string {
 	if p, ok := core(t).(*types.Pointer); ok {
-		// An element &T{...} written {...} in a literal of pointers.
-		return "Ptr::new(" + e.composite(x, p.Elem()) + ")"
+		// An element &T{...} written {...} in a literal of pointers, of
+		// the element type, which may be a defined pointer type.
+		return e.wrap("Ptr::new("+e.composite(x, p.Elem())+")", t)
 	}
 	switch u := core(t).(type) {
 	case *types.Struct:
