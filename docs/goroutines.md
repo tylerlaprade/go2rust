@@ -1,0 +1,127 @@
+# Goroutines on a scheduler of our own
+
+Status: proposed, December 12, 2026. Goroutines are OS threads today.
+This document says why that has to change and how.
+
+## The current model
+
+`go f()` starts an OS thread (`gc::spawn`, 64 MiB of stack), and the
+main goroutine runs on a thread with 1 GiB. A goroutine that waits
+sleeps its thread on a condition variable, registered by the address it
+waits on (`sched::wait_on`), and what changes that address wakes it
+(`sched::notify_key`). Every armed timer has a thread of its own that
+sleeps until the timer's time.
+
+## What the current model cannot do
+
+**Many goroutines.** Go programs start goroutines by the hundred
+thousand: a goroutine per connection, per request, per cell of a
+simulation. A thread costs a kernel task, a kernel stack and two memory
+mappings (the stack and its guard page). Linux allows 65,530 mappings
+per process (`vm.max_map_count`) and a few tens of thousands of tasks
+per user (`ulimit -u`), so a program dies near 30,000 live goroutines
+with `cannot start a thread: error 11`. A program with 50,000
+goroutines waiting on one channel, which Go runs in 0.2 s (under load,
+on two cores), does not run.
+
+**Cheap handoffs.** A channel send to a waiting receiver wakes its
+thread through the kernel, and Go switches goroutines in user space. A
+ping-pong of 20,000 round trips on unbuffered channels takes 0.25 s
+translated (debug build, 12 µs a round trip) and 13 ms in Go.
+
+**Timers.** 100,000 armed timers are 100,000 threads.
+
+## The model
+
+Go's: goroutines are coroutines that a few OS threads run.
+
+- **A goroutine** is a stack, its saved registers and its state: the
+  panics it is running and the deferred call it is in (`panic.rs`'s
+  thread-locals today), whether it is main, its profiling labels. A
+  goroutine that waits saves its registers on its stack and switches to
+  its thread's scheduler, which runs the next goroutine ready to run.
+- **Workers.** `GOMAXPROCS` threads run goroutines from one run queue.
+- **Stacks** are slots in one reserved region of address space
+  (`MAP_NORESERVE`): 256 MiB for each goroutine, 1 GiB for main, as gc
+  allows 1 GB. Pages are committed when touched. A finished goroutine's
+  slot goes back to a free list, its pages beyond the first few
+  returned to the system (`MADV_DONTNEED`).
+- **The switch** is a dozen instructions of assembly per architecture
+  (x86-64 and AArch64): push the callee-saved registers, store the
+  stack pointer, load the other, pop. A new goroutine's first frame
+  ends unwinding (`.cfi_undefined`), so `Backtrace` and Go panics stop
+  at the goroutine's function.
+- **Waiting** stays `sched::wait_on`: the goroutine registers under the
+  scheduler's lock and switches away, and the scheduler releases the
+  lock on its own stack. `notify_key` puts the goroutines it wakes on
+  the run queue.
+- **Timers** are a heap that one thread serves. `time.Sleep` waits on
+  the heap.
+- **Deadlock** is exact: the run queue empty, every worker idle, no
+  timer active and no goroutine in a call outside the runtime. The
+  report names each goroutine's wait (`[chan receive]`, `[select]`,
+  `[sync.Mutex.Lock]`), as gc's does.
+
+### Blocking calls and goroutines that never wait
+
+A goroutine in a blocking system call, or in a loop that never waits,
+holds its worker. gc preempts such loops with signals, at safe points
+its compiler marks. Rust code has no such points: a signal could stop a
+goroutine inside `malloc` or holding the runtime's locks.
+
+Instead, a monitor thread starts another worker when a goroutine has
+waited more than about a millisecond to run and no worker is idle. The
+long-running goroutine keeps its thread, which the OS time-slices, as
+today. Workers beyond `GOMAXPROCS` stop when they next find nothing to
+run. This needs no change to system calls and no preemption, and every
+goroutine that can run gets to.
+
+### The collector
+
+Boehm scans each registered thread's stack from its stack pointer to
+the stack's base. A worker's stack pointer is in a goroutine's slot,
+so:
+
+- a switch takes the collector's lock (`GC_alloc_lock`), sets the
+  thread's stack base to the slot's top (`GC_set_stackbottom`), switches
+  and releases it on the other side, so no collection sees a half-done
+  switch;
+- the stacks of goroutines that are not running are roots that a
+  callback pushes (`GC_set_push_other_roots`), from each goroutine's
+  saved stack pointer to its slot's top. The list of goroutines changes
+  only under the same lock.
+
+With a collector of our own, the scheduler hands it the same ranges.
+
+### Stack overflow
+
+A guard page below each stack is a mapping of its own, and two per
+goroutine bring back the limit near 30,000. Slots have guard pages
+while the process has mappings to spare (the first 16,384 goroutines'
+slots); later slots have none, and a stack that overflows one of those
+runs into the slot below. A goroutine reaches the bottom of its slot
+only past 256 MiB of Rust frames.
+
+## What stays the same
+
+- The generated code. Nothing in the rules changes.
+- `sched::wait_on` and `notify_key`, and every channel, select and
+  `sync` operation written over them.
+- A program with a data race keeps it: goroutines on different workers
+  run in parallel.
+
+## Steps
+
+1. Stacks and the switch: `rt/src/stack.rs` (slots, the free list,
+   the switch, contexts the collector scans), tested in
+   `rt/tests/runtime.rs`: switching with collections on both sides, a
+   backtrace ending at the goroutine, 10,000 stacks at once. Done.
+2. Goroutine-local state: move `panic.rs`, `lines.rs`, `runtime_pprof`
+   and `crypto/internal/fips140` thread-locals onto the goroutine.
+3. The scheduler: workers, run queue, `wait_on` switching, the monitor.
+   The collector's hooks.
+4. Timers on a heap; `time.Sleep` waiting on it.
+5. Exact deadlock reports with each goroutine's wait.
+6. `iter.Pull`'s coroutines (`native/coro.rs`) on the same switch.
+
+Each step ends with every fixture passing and self-hosting identical.
