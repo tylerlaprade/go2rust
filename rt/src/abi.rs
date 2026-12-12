@@ -39,6 +39,7 @@ pub struct AbiType {
 }
 
 pub const TFLAG_UNCOMMON: u8 = 1 << 0;
+pub const KIND_DIRECT_IFACE: u8 = 1 << 5;
 pub const TFLAG_NAMED: u8 = 1 << 2;
 
 /// `abi.UncommonType`.
@@ -444,7 +445,7 @@ unsafe fn fill(t: &'static Type, p: *mut AbiType) {
         tflag,
         align_: align,
         field_align_: align,
-        kind_: t.kind as u8,
+        kind_: t.kind as u8 | if t.direct { KIND_DIRECT_IFACE } else { 0 },
         equal,
         gcdata: std::ptr::null(),
         str_: name_off(new_name(t.name, "", false, false)),
@@ -603,6 +604,17 @@ mod tests {
         assert_eq!((ft.in_count, ft.out_count), (2, 1));
         let ps = unsafe { std::slice::from_raw_parts((f as *const AbiType as *const u8).add(std::mem::size_of::<FuncType>()) as *const *const AbiType, 3) };
         assert_eq!(unsafe { ((*ps[0]).kind_, (*ps[1]).kind_, (*ps[2]).kind_) }, (Kind::Int as u8, Kind::String as u8, Kind::Bool as u8));
+    }
+
+    #[test]
+    fn pointers_are_direct() {
+        let x = Ptr::new(5isize);
+        let i = crate::iface::Iface::new(x);
+        assert_eq!(i.w, x.raw() as *const u8, "a pointer is its interface's data word");
+        assert!(i.t.unwrap().kind_ & KIND_DIRECT_IFACE != 0);
+        assert_eq!(i.val_opt().and_then(|v| v.downcast_ref::<Ptr<isize>>()).map(|p| p.load()), Some(5));
+        let s = crate::iface::Iface::new(GoString::lit("s"));
+        assert!(s.t.unwrap().kind_ & KIND_DIRECT_IFACE == 0);
     }
 
     #[test]

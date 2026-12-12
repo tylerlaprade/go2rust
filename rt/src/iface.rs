@@ -132,6 +132,9 @@ pub struct Type {
     pub ptr: Option<PtrTo>,
     /// An array type's slice type of its element.
     pub slice_of: Option<fn() -> &'static Type>,
+    /// Go's KindDirectIface: a value of the type is one pointer, which an
+    /// interface's data word holds itself, unboxed.
+    pub direct: bool,
     /// Go's abi data of the type, made when first asked for (crate::abi).
     pub abi: crate::abi::AbiSlot,
 }
@@ -354,13 +357,44 @@ impl Iface {
     /// Boxes `v`, a value of type `t`.
     #[inline]
     pub fn with_type<T: Any + Send + Sync>(t: &'static Type, v: T) -> Iface {
+        if t.direct {
+            assert_eq!(std::mem::size_of::<T>(), std::mem::size_of::<*const u8>(), "go2rust: {} is not one word", t.name);
+            let v = std::mem::ManuallyDrop::new(v);
+            // SAFETY: a direct type's value is one pointer.
+            return Iface { t: Some(t.abi()), w: unsafe { std::mem::transmute_copy::<T, *const u8>(&v) } };
+        }
         Iface { t: Some(t.abi()), w: Box::into_raw(Box::new(v)) as *const u8 }
     }
 
     #[inline]
     /// An interface value from a descriptor and an already boxed value.
     pub fn with_type_arc(t: &'static Type, v: Gc<Val>) -> Iface {
-        Iface { t: Some(t.abi()), w: Gc::as_ptr(&v) as *const u8 }
+        let p = Gc::as_ptr(&v) as *const u8;
+        if t.direct {
+            // SAFETY: the box holds one pointer, the data word itself.
+            return Iface { t: Some(t.abi()), w: unsafe { *(p as *const *const u8) } };
+        }
+        Iface { t: Some(t.abi()), w: p }
+    }
+
+    /// The address of the value: the data word's for a direct type,
+    /// whose value it is, else the box it points to. It lives as long as
+    /// the interface value for a direct type.
+    #[inline]
+    pub fn value_addr(&self) -> *const u8 {
+        match self.t {
+            Some(t) if t.direct => &self.w as *const *const u8 as *const u8,
+            _ => self.w,
+        }
+    }
+
+    /// The address of the value, which outlives this interface value: a
+    /// direct type's word copied into a box of its own.
+    pub fn value_box(&self) -> *mut u8 {
+        match self.t {
+            Some(t) if t.direct => crate::mem::alloc(self.w) as *mut u8,
+            _ => self.w as *mut u8,
+        }
     }
 
     /// The dynamic type's runtime descriptor, or None for nil.
@@ -372,7 +406,7 @@ impl Iface {
     /// The boxed value, or None for nil.
     pub fn val_opt(&self) -> Option<&Val> {
         // SAFETY: the data word holds a value of the interface's type.
-        self.t.map(|t| unsafe { (t.as_val)(self.w) })
+        self.t.map(|t| unsafe { (t.as_val)(self.value_addr()) })
     }
 
     pub fn is_nil(&self) -> bool {
@@ -384,7 +418,7 @@ impl Iface {
     pub fn val(&self) -> &Val {
         match self.t {
             // SAFETY: as val_opt.
-            Some(t) => unsafe { (t.as_val)(self.w) },
+            Some(t) => unsafe { (t.as_val)(self.value_addr()) },
             None => crate::panic::nil_deref(),
         }
     }
@@ -445,7 +479,8 @@ impl Iface {
         crate::panic::type_assertion(if self.t.is_none() { "interface" } else { from }, self.ty(), to, missing)
     }
 
-    /// The address of the boxed value, for reflect.
+    /// The data word: the value of a direct type, else the address of the
+    /// boxed value.
     pub fn data_ptr(&self) -> *const u8 {
         self.w
     }

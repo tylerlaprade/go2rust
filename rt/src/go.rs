@@ -596,6 +596,7 @@ fn build<T: GoType + Zero>(name: String, pkg_path: &'static str, kind: Kind, siz
         ops,
         ptr,
         slice_of,
+        direct: matches!(kind, Kind::Pointer | Kind::UnsafePointer | Kind::Map | Kind::Chan | Kind::Func),
         abi: crate::abi::AbiSlot::new(),
     }
 }

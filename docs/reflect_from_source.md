@@ -68,8 +68,13 @@ them:
 - `NameOff`, `TypeOff` and `TextOff` are indices into tables of the
   runtime. `resolveNameOff` and the others look them up. Names are
   encoded as `abi.Name` encodes them.
-- No type is marked `KindDirectIface`. An interface's data word always
-  points to a box, so reflect's `flagIndir` paths are the ones taken.
+- Pointers, maps, channels, functions and `unsafe.Pointer` are marked
+  `KindDirectIface`, as in gc: an interface's data word holds such a
+  value itself, unboxed, and points to a box for every other type.
+  reflect assumes it: `MakeMap`, `MakeChan` and `MakeFunc` return Values
+  of these kinds without `flagIndir`, which `packEface` accepts only for
+  a direct type. Boxing a pointer into an interface no longer
+  allocates.
 
 Done, December 2026 (`rt/src/abi.rs`). A descriptor makes its abi data
 when first asked for it (`Type::abi`): a type's parts may point back to
@@ -106,12 +111,25 @@ source, December 2026. A map's object starts with its length and a
 channel's with a function counting its queue, so `maplen` and `chanlen`
 need no element types.
 
-`reflect` remains, and its hooks are the hard part: about 45, among them
-`call` and `makeFuncStub`, the calling convention below. A function
-value `reflect.MakeFunc` makes is a raw object whose first word is
-`makeFuncStub`'s address and which has no Rust closure behind it, so the
-runtime's `Func` has to recognize that code word and call through
-`callReflect`.
+`reflect` remains native. Translating it (tried, December 2026) first
+needs `internal/runtime/maps`' `Map` and `Iter` in the runtime, and then
+about 45 hooks. Three of them need more than the runtime has:
+
+- **Types reflect makes.** `StructOf`, `ArrayOf`, `SliceOf`, `MapOf`,
+  `ChanOf`, `FuncOf` and `PointerTo` of a new type write abi data that
+  no runtime descriptor stands behind, so the runtime cannot zero, copy,
+  box or compare their values the way it does a translated type's. gc's
+  runtime works from abi data alone (size, pointer bitmap, `Equal`,
+  `Hasher`); the hooks would have to as well, and a map or channel of
+  such a type needs a map and a channel that are not Rust generics.
+- **`call`**, the calling convention below.
+- **`MakeFunc`.** A function value it makes is a raw object whose first
+  word is `makeFuncStub`'s address and which has no Rust closure behind
+  it, so the runtime's `Func` has to recognize that code word and call
+  through `callReflect`.
+
+The native module has none of the first (it panics on them), and does
+the other two through its own descriptors' operations.
 
 
 - `internal/abi`, `internal/reflectlite` and `reflect` leave

@@ -40,6 +40,7 @@ macro_rules! basic {
             ops: crate::iface::Ops::None,
             ptr: Some(crate::iface::PtrTo { typ: <crate::mem::Ptr<$r> as crate::go::GoType>::go_type, new: crate::iface::new_erased::<$r> }),
             slice_of: None,
+            direct: matches!($kind, Kind::UnsafePointer),
             abi: crate::abi::AbiSlot::new(),
         };
     };

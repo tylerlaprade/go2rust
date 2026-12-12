@@ -234,7 +234,7 @@ impl Printable for Dyn {
         let Some(t) = self.0.t else {
             return self.0.print_to(out);
         };
-        let p = self.0.w;
+        let p = self.0.value_addr();
         // SAFETY: an interface's data word points to a value of its
         // dynamic type, which has the layout of the kind's Rust type.
         unsafe {

@@ -1210,7 +1210,7 @@ pub fn MakeFunc(typ: Type, f: Func<dyn Fn(Slice<Value>) -> Slice<Value> + Send +
 /// The value an interface holds, readable but not settable.
 pub fn ValueOf(i: Iface) -> Value {
     match i.t {
-        Some(t) => Value { typ_: Some(t), ptr: i.w as *mut u8, flag: 0 },
+        Some(t) => Value { typ_: Some(t), ptr: i.value_box(), flag: 0 },
         None => Value::zero(),
     }
 }
@@ -1629,7 +1629,7 @@ impl Value {
             K::Interface => {
                 let i = unsafe { (*(self.ptr as *const Iface)).clone() };
                 match i.t {
-                    Some(it) => Value { typ_: Some(it), ptr: i.w as *mut u8, flag: self.flag & RO },
+                    Some(it) => Value { typ_: Some(it), ptr: i.value_box(), flag: self.flag & RO },
                     None => Value::zero(),
                 }
             }
@@ -2080,7 +2080,7 @@ impl Value {
         let (rt, recv) = if t.kind == K::Interface {
             let i = unsafe { (*(self.ptr as *const Iface)).clone() };
             match i.t {
-                Some(dt) => (dt.runtime(), unsafe { (dt.boxv)(i.w) }),
+                Some(dt) => (dt.runtime(), unsafe { (dt.boxv)(i.value_addr()) }),
                 None => panic_str("reflect: Method on nil interface value".to_string()),
             }
         } else {

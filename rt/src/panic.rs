@@ -78,6 +78,7 @@ macro_rules! rt_error_type {
             ops: crate::iface::Ops::None,
             ptr: None,
             slice_of: None,
+            direct: false,
             abi: crate::abi::AbiSlot::new(),
         };
     };
@@ -134,6 +135,7 @@ pub static NATIVE_ERROR: Type = Type {
     ops: crate::iface::Ops::None,
     ptr: None,
     slice_of: None,
+    direct: false,
     abi: crate::abi::AbiSlot::new(),
 };
 

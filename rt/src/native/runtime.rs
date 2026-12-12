@@ -49,7 +49,7 @@ pub fn SetFinalizer(obj: Iface, finalizer: Iface) {
         fatal(&format!("runtime.SetFinalizer: first argument is {}, not pointer", ot.name))
     }
     // A pointer is one word.
-    let p = unsafe { *(obj.data_ptr() as *const *mut u8) };
+    let p = unsafe { *(obj.value_addr() as *const *mut u8) };
     if p.is_null() {
         fatal("runtime.SetFinalizer: pointer not in allocated block")
     }
