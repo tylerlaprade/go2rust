@@ -1,6 +1,6 @@
 # The memory model: from counted pointers to a garbage collector
 
-Status: steps 1 and 2 done on the branch `claude-chat/collector`
+Status: steps 1 to 3 done on the branch `claude-chat/collector`
 (December 12, 2026), waiting on Tyler's choice of collector before they
 merge. This document says why the model has to change and how.
 
@@ -173,6 +173,11 @@ Each step ends with every fixture passing and self-hosting identical.
    slower than either. Each free took the collector's lock, and binary
    trees on 8 goroutines took 11.6 s.
 3. **Copy in the output.** The rules stop writing copies of values.
+
+   Done. `GoType` requires `Copy`; generated structs and newtypes derive
+   it. The output and the standard library's translation carry no
+   `.clone()`: the self-translation's 410,000 lines had one, which is
+   gone too. The realistic fixtures lost about 9% of their lines.
 4. **Itab interfaces and abi-laid-out descriptors.**
 5. **reflect, reflectlite and abi from source.** Delete the native
    modules. Update `docs/stdlib_boundary.md`.
