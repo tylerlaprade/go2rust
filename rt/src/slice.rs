@@ -191,12 +191,24 @@ impl<T> Slice<T> {
         if self.p.is_null() {
             return Slice::zero();
         }
-        Slice { p: unsafe { self.p.add(lo) }, len: hi - lo, cap: max - lo }
+        Slice { p: advance(self.p, lo, max - lo), len: hi - lo, cap: max - lo }
     }
 
     /// A slice of `len` elements at `p`, as unsafe.Slice makes.
     pub fn from_raw(p: *mut T, len: usize, cap: usize) -> Slice<T> {
         Slice { p, len, cap }
+    }
+}
+
+/// The address of element `lo`, for a result with capacity `cap`: a
+/// result with none keeps the base address, as gc's slicing does, so it
+/// never points past the backing array to the next object.
+#[inline]
+pub(crate) fn advance<T>(p: *mut T, lo: usize, cap: usize) -> *mut T {
+    if cap == 0 {
+        p
+    } else {
+        unsafe { p.add(lo) }
     }
 }
 
@@ -330,7 +342,7 @@ impl<T, const N: usize> Ptr<[T; N]> {
         }
         let (lo, hi, max) = slice_bounds(lo, hi, max, N as isize, N as isize, true);
         let base = self.raw() as *mut T;
-        Slice { p: unsafe { base.add(lo) }, len: hi - lo, cap: max - lo }
+        Slice { p: advance(base, lo, max - lo), len: hi - lo, cap: max - lo }
     }
 }
 

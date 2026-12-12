@@ -91,7 +91,9 @@ impl GoString {
         if lo < 0 || lo > hi {
             crate::panic::slice_bounds_lo_hi(lo, hi)
         }
-        GoString { p: unsafe { self.p.add(lo as usize) }, len: (hi - lo) as usize }
+        let len = (hi - lo) as usize;
+        // An empty result keeps the base address, as gc's slicing does.
+        GoString { p: crate::slice::advance(self.p as *mut u8, lo as usize, len), len }
     }
 
     /// `a + b`.
