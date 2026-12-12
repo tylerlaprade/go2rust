@@ -34,6 +34,11 @@ func (e *Emitter) wrap(v string, t types.Type) string {
 		if i := strings.Index(name, "<"); i >= 0 {
 			name = name[:i]
 		}
+		if n, ok := types.Unalias(t).(*types.Named); ok && newtypeMarked(n) {
+			// Only the marker names the type parameter: Rust cannot
+			// infer it from the value, so the type is spelled out.
+			return strings.Replace(e.rustType(t), "<", "::<", 1) + "(" + v + ", std::marker::PhantomData)"
+		}
 		return name + "(" + v + ")"
 	}
 	if tp, ok := types.Unalias(t).(*types.TypeParam); ok && coreType(tp) != nil {

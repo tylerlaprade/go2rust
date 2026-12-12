@@ -26,7 +26,7 @@ func (e *Emitter) rustType(t types.Type) string {
 		}
 		return name
 	case *types.TypeParam:
-		return ident(t.Obj().Name())
+		return tparamName(t)
 	case *types.Pointer:
 		return "Ptr<" + e.rustType(t.Elem()) + ">"
 	case *types.Slice:

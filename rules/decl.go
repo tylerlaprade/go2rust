@@ -36,7 +36,7 @@ func (e *Emitter) funcDecl(d *ast.FuncDecl) string {
 	impl := ""
 	if d.Recv != nil {
 		recv := fn.Sig.Recv()
-		impl = e.implHeader(recv.Type())
+		impl = e.implHeader(recv.Type(), fn.Sig.RecvTypeParams())
 		if _, isPtr := recv.Type().(*types.Pointer); isPtr {
 			params = append(params, e.param(recv, &prologue))
 		} else {
@@ -79,8 +79,11 @@ func (e *Emitter) funcDecl(d *ast.FuncDecl) string {
 	return out + "\n"
 }
 
-// implHeader opens the impl block of a method's receiver type.
-func (e *Emitter) implHeader(t types.Type) string {
+// implHeader opens the impl block of a method's receiver type. A
+// generic type's method has an impl block of its own, over the type
+// parameters its receiver names, which may differ from the type's
+// declaration (func (p *Pair[A, _]) Key() A).
+func (e *Emitter) implHeader(t types.Type, recvTypeParams *types.TypeParamList) string {
 	if p, ok := t.(*types.Pointer); ok {
 		t = p.Elem()
 	}
@@ -88,13 +91,13 @@ func (e *Emitter) implHeader(t types.Type) string {
 	if !ok {
 		return "impl " + e.rustType(t)
 	}
-	tps := n.TypeParams()
+	tps := recvTypeParams
 	if tps.Len() == 0 {
 		return "impl " + e.objName(n.Obj())
 	}
 	var names []string
 	for i := 0; i < tps.Len(); i++ {
-		names = append(names, ident(tps.At(i).Obj().Name()))
+		names = append(names, tparamName(tps.At(i)))
 	}
 	return "impl" + e.typeParams(tps) + " " + e.objName(n.Obj()) + "<" + strings.Join(names, ", ") + ">"
 }
@@ -124,6 +127,15 @@ func (e *Emitter) sigParam(sig *types.Signature, i int, prologue *strings.Builde
 	return p
 }
 
+// tparamName is a type parameter's Rust name: its own, or for a blank
+// one, which Rust does not allow, its place in the list.
+func tparamName(tp *types.TypeParam) string {
+	if tp.Obj().Name() == "_" {
+		return fmt.Sprintf("_T%d", tp.Index())
+	}
+	return ident(tp.Obj().Name())
+}
+
 // typeParams writes a generic parameter list with each constraint's
 // bound (4.8).
 func (e *Emitter) typeParams(tps *types.TypeParamList) string {
@@ -133,7 +145,7 @@ func (e *Emitter) typeParams(tps *types.TypeParamList) string {
 	var ps []string
 	for i := 0; i < tps.Len(); i++ {
 		tp := tps.At(i)
-		ps = append(ps, ident(tp.Obj().Name())+": "+e.bound(tp))
+		ps = append(ps, tparamName(tp)+": "+e.bound(tp))
 	}
 	return "<" + strings.Join(ps, ", ") + ">"
 }
@@ -469,8 +481,26 @@ func (e *Emitter) typeSpec(s *ast.TypeSpec, d *ast.GenDecl) string {
 				flags += ", integer"
 			}
 		}
+		if newtypeMarked(named) {
+			// A type parameter the underlying type leaves unused, as in
+			// type ID[T any] int, is held by a marker.
+			return fmt.Sprintf("%s#[derive(Clone, Copy)]\n#[repr(transparent)]\npub struct %s%s(pub %s, pub std::marker::PhantomData<fn() -> (%s,)>);\ngo_newtype!(%s%s marked, %s%s);\n", doc, name, tparams, e.rustType(u), strings.Trim(tparams, "<>"), name, typeArgsOf(named), e.rustType(u), flags) + e.goTypeImpls(named)
+		}
 		return fmt.Sprintf("%s#[derive(Clone, Copy)]\n#[repr(transparent)]\npub struct %s%s(pub %s);\ngo_newtype!(%s%s, %s%s);\n", doc, name, tparams, e.rustType(u), name, typeArgsOf(named), e.rustType(u), flags) + e.goTypeImpls(named)
 	}
+}
+
+// newtypeMarked reports a generic defined type, not a struct, whose
+// underlying type leaves one of its type parameters unused: its newtype
+// holds a PhantomData marker beside the value (4.8).
+func newtypeMarked(named *types.Named) bool {
+	tps := named.Origin().TypeParams()
+	for i := 0; i < tps.Len(); i++ {
+		if !mentionsType(named.Origin().Underlying(), tps.At(i), map[types.Type]bool{}) {
+			return true
+		}
+	}
+	return false
 }
 
 // typeArgsOf is a generic type's own parameters as arguments: <T, U>.
@@ -482,7 +512,7 @@ func turbofish(tps *types.TypeParamList) string {
 	}
 	var names []string
 	for i := 0; i < tps.Len(); i++ {
-		names = append(names, ident(tps.At(i).Obj().Name()))
+		names = append(names, tparamName(tps.At(i)))
 	}
 	return "::<" + strings.Join(names, ", ") + ">"
 }
@@ -504,7 +534,7 @@ func typeArgsOf(n *types.Named) string {
 	}
 	var names []string
 	for i := 0; i < tps.Len(); i++ {
-		names = append(names, ident(tps.At(i).Obj().Name()))
+		names = append(names, tparamName(tps.At(i)))
 	}
 	return "<" + strings.Join(names, ", ") + ">"
 }
@@ -567,7 +597,7 @@ func unusedTypeParams(named *types.Named, st *types.Struct) []string {
 			used = mentionsType(st.Field(j).Type(), tps.At(i), map[types.Type]bool{})
 		}
 		if !used {
-			out = append(out, ident(tps.At(i).Obj().Name()))
+			out = append(out, tparamName(tps.At(i)))
 		}
 	}
 	return out

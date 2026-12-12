@@ -26,11 +26,25 @@ func (e *Emitter) goTypeImpls(n *types.Named) string {
 	var wrappers strings.Builder
 	// Each table's receiver type, for the method expressions.
 	recvSelf := [2]string{"Self", "Ptr<Self>"}
+	// A generic type's methods, seen through the type instantiated with
+	// its own parameters: their signatures then name the declaration's
+	// type parameters, which the impls have, and not the ones each
+	// method's receiver names (func (p *Pair[A, B]) Key() A).
+	var base types.Type = n
+	if tps := n.TypeParams(); tps.Len() > 0 && n.TypeArgs().Len() == 0 {
+		targs := make([]types.Type, tps.Len())
+		for i := range targs {
+			targs[i] = tps.At(i)
+		}
+		if inst, err := types.Instantiate(nil, n, targs, false); err == nil {
+			base = inst
+		}
+	}
 	for k, ptr := range []string{"", "*"} {
-		var t types.Type = n
+		t := base
 		rustSelf := self
 		if ptr == "*" {
-			t = types.NewPointer(n)
+			t = types.NewPointer(base)
 			rustSelf = "Ptr<" + self + ">"
 		}
 		ms := types.NewMethodSet(t)
@@ -74,7 +88,7 @@ func (e *Emitter) descriptorName(n *types.Named) string {
 	}
 	var args []string
 	for i := 0; i < n.TypeParams().Len(); i++ {
-		args = append(args, fmt.Sprintf("<%s as GoType>::go_type().name", ident(n.TypeParams().At(i).Obj().Name())))
+		args = append(args, fmt.Sprintf("<%s as GoType>::go_type().name", tparamName(n.TypeParams().At(i))))
 	}
 	base := e.reflectName(n)
 	if i := strings.Index(base, "["); i >= 0 {

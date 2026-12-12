@@ -130,6 +130,10 @@ func (e *Emitter) indexPlace(x *ast.IndexExpr) (pre []string, root, path string)
 // type it has.
 func (e *Emitter) asInt(v string, x ast.Expr) string {
 	t := e.typeOf(x)
+	if isTypeParam(t) {
+		// An integer type parameter: Rust's as does not apply.
+		return fmt.Sprintf("go_convert::<%s, isize>(%s)", e.rustType(t), v)
+	}
 	if b, ok := core(t).(*types.Basic); ok && (b.Kind() == types.Int || b.Kind() == types.UntypedInt) {
 		return e.under(v, t)
 	}

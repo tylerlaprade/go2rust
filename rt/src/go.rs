@@ -1554,6 +1554,13 @@ macro_rules! go_struct {
 /// has them.
 #[macro_export]
 macro_rules! go_newtype {
+    // A generic newtype whose underlying type leaves a type parameter
+    // unused, `type ID[T any] int`, holds a PhantomData marker beside
+    // the value.
+    ($name:ident <$($tp:ident),*> marked, $u:ty $(, $flag:ident)*) => {
+        $crate::go_newtype!(@zero $name [$($tp),*] $u, std::marker::PhantomData);
+        $crate::go_newtype!(@flags $name [$($tp),*] $u; $($flag),*);
+    };
     ($name:ident <$($tp:ident),*>, $u:ty $(, $flag:ident)*) => {
         $crate::go_newtype!(@zero $name [$($tp),*] $u);
         $crate::go_newtype!(@flags $name [$($tp),*] $u; $($flag),*);
@@ -1569,10 +1576,10 @@ macro_rules! go_newtype {
         $crate::go_newtype!(@flags $name $tps $u; $($rest),*);
     };
     (@flags $name:ident $tps:tt $u:ty;) => {};
-    (@zero $name:ident [$($tp:ident),*] $u:ty) => {
+    (@zero $name:ident [$($tp:ident),*] $u:ty $(, $marker:expr)?) => {
         impl<$($tp: $crate::go::GoValue),*> $crate::mem::Zero for $name<$($tp),*> {
             fn zero() -> Self {
-                $name($crate::mem::Zero::zero())
+                $name($crate::mem::Zero::zero() $(, $marker)?)
             }
         }
         impl<$($tp),*> $crate::go::GoUnder for $name<$($tp),*> {
@@ -1581,7 +1588,7 @@ macro_rules! go_newtype {
                 self.0
             }
             fn wrap(__u: $u) -> Self {
-                $name(__u)
+                $name(__u $(, $marker)?)
             }
             fn under_mut(&mut self) -> &mut $u {
                 &mut self.0
@@ -1624,20 +1631,31 @@ macro_rules! go_newtype {
         impl std::ops::BitXor for $name { type Output = Self; fn bitxor(self, __b: Self) -> Self { $name(self.0 ^ __b.0) } }
         impl std::ops::Not for $name { type Output = Self; fn not(self) -> Self { $name(!self.0) } }
     };
+    // == and hashing go by the underlying type, not by bounds on the type
+    // parameters: `type ID[T any] int` compares whatever T is.
     (@compare $name:ident [$($tp:ident),*] $u:ty) => {
-        impl<$($tp: $crate::go::GoValue + $crate::go::GoEq),*> PartialEq for $name<$($tp),*> {
+        impl<$($tp: $crate::go::GoValue),*> PartialEq for $name<$($tp),*>
+        where
+            $u: PartialEq,
+        {
             fn eq(&self, __o: &Self) -> bool {
                 self.0 == __o.0
             }
         }
-        impl<$($tp: $crate::go::GoValue + $crate::go::GoEq),*> $crate::iface::GoHash for $name<$($tp),*> {
+        impl<$($tp: $crate::go::GoValue),*> $crate::iface::GoHash for $name<$($tp),*>
+        where
+            $u: $crate::iface::GoHash,
+        {
             fn go_hash(&self, __h: &mut dyn std::hash::Hasher) {
                 $crate::iface::GoHash::go_hash(&self.0, __h)
             }
         }
     };
     (@order $name:ident [$($tp:ident),*] $u:ty) => {
-        impl<$($tp: $crate::go::GoValue + PartialOrd),*> PartialOrd for $name<$($tp),*> {
+        impl<$($tp: $crate::go::GoValue),*> PartialOrd for $name<$($tp),*>
+        where
+            $u: PartialOrd,
+        {
             fn partial_cmp(&self, __o: &Self) -> Option<std::cmp::Ordering> {
                 self.0.partial_cmp(&__o.0)
             }

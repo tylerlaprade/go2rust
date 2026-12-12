@@ -1,0 +1,5 @@
+a 1
+7 7 8 true true
+true false
+paid 4 true
+[0 4 8 12] [0 2]
