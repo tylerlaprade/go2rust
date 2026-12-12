@@ -1,0 +1,606 @@
+//! Go's type descriptors as gc's linker lays them out (internal/abi):
+//! what `reflect`, translated from its source, reads (docs/
+//! reflect_from_source.md, step 4b).
+//!
+//! Each runtime descriptor (`iface::Type`) gets its abi data when first
+//! asked for it: one allocation holding a pointer back to the runtime
+//! descriptor, then `abi.Type`, the kind's fields, the uncommon type and
+//! its methods, and a function type's parameter types, where Go code
+//! finds them. Names are encoded as `abi.Name` encodes them. A name, a
+//! type or a method's code is named by an offset (`NameOff`, `TypeOff`,
+//! `TextOff`) that is an index into the runtime's tables here; Go's
+//! resolveNameOff and its fellows look them up.
+
+use std::cell::Cell;
+use std::sync::atomic::{AtomicPtr, AtomicU8, Ordering};
+use std::sync::{Condvar, Mutex};
+use std::thread::ThreadId;
+
+use crate::func::Func;
+use crate::iface::{Kind, Type};
+use crate::mem::UPtr;
+
+/// `abi.Type`.
+#[repr(C)]
+pub struct AbiType {
+    pub size: usize,
+    pub ptr_bytes: usize,
+    pub hash: u32,
+    pub tflag: u8,
+    pub align: u8,
+    pub field_align: u8,
+    pub kind: u8,
+    pub equal: Func<dyn Fn(UPtr, UPtr) -> bool + Send + Sync>,
+    pub gcdata: *const u8,
+    pub str_: i32,
+    pub ptr_to_this: i32,
+}
+
+pub const TFLAG_UNCOMMON: u8 = 1 << 0;
+pub const TFLAG_NAMED: u8 = 1 << 2;
+
+/// `abi.UncommonType`.
+#[repr(C)]
+pub struct UncommonType {
+    pub pkg_path: i32,
+    pub mcount: u16,
+    pub xcount: u16,
+    pub moff: u32,
+    pub unused: u32,
+}
+
+/// `abi.Method`.
+#[repr(C)]
+pub struct Method {
+    pub name: i32,
+    pub mtyp: i32,
+    pub ifn: i32,
+    pub tfn: i32,
+}
+
+/// `abi.Imethod`.
+#[repr(C)]
+pub struct Imethod {
+    pub name: i32,
+    pub typ: i32,
+}
+
+/// A Go slice's words.
+#[repr(C)]
+pub struct RawSlice<T> {
+    pub ptr: *const T,
+    pub len: usize,
+    pub cap: usize,
+}
+
+#[repr(C)]
+pub struct ArrayType {
+    pub t: AbiType,
+    pub elem: *const AbiType,
+    pub slice: *const AbiType,
+    pub len: usize,
+}
+
+#[repr(C)]
+pub struct ChanType {
+    pub t: AbiType,
+    pub elem: *const AbiType,
+    pub dir: isize,
+}
+
+#[repr(C)]
+pub struct FuncType {
+    pub t: AbiType,
+    pub in_count: u16,
+    pub out_count: u16,
+}
+
+#[repr(C)]
+pub struct InterfaceType {
+    pub t: AbiType,
+    pub pkg_path: *const u8,
+    pub methods: RawSlice<Imethod>,
+}
+
+/// `abi.SwissMapType`. The runtime's maps are its own: reflect reaches
+/// them through the runtime's hooks, and the group fields are zero.
+#[repr(C)]
+pub struct MapType {
+    pub t: AbiType,
+    pub key: *const AbiType,
+    pub elem: *const AbiType,
+    pub group: *const AbiType,
+    pub hasher: Func<dyn Fn(UPtr, usize) -> usize + Send + Sync>,
+    pub group_size: usize,
+    pub slot_size: usize,
+    pub elem_off: usize,
+    pub flags: u32,
+}
+
+#[repr(C)]
+pub struct PtrType {
+    pub t: AbiType,
+    pub elem: *const AbiType,
+}
+
+#[repr(C)]
+pub struct SliceType {
+    pub t: AbiType,
+    pub elem: *const AbiType,
+}
+
+#[repr(C)]
+pub struct StructField {
+    pub name: *const u8,
+    pub typ: *const AbiType,
+    pub offset: usize,
+}
+
+#[repr(C)]
+pub struct StructType {
+    pub t: AbiType,
+    pub pkg_path: *const u8,
+    pub fields: RawSlice<StructField>,
+}
+
+// SAFETY: the abi data is written once, before any thread but its
+// builder sees it, and only read after.
+unsafe impl Send for AbiType {}
+unsafe impl Sync for AbiType {}
+
+/// The size of the kind's struct, which the uncommon type follows.
+fn kind_size(k: Kind) -> usize {
+    use std::mem::size_of;
+    match k {
+        Kind::Array => size_of::<ArrayType>(),
+        Kind::Chan => size_of::<ChanType>(),
+        Kind::Func => size_of::<FuncType>(),
+        Kind::Interface => size_of::<InterfaceType>(),
+        Kind::Map => size_of::<MapType>(),
+        Kind::Pointer => size_of::<PtrType>(),
+        Kind::Slice => size_of::<SliceType>(),
+        Kind::Struct => size_of::<StructType>(),
+        _ => size_of::<AbiType>(),
+    }
+}
+
+// ---- The tables offsets index.
+
+struct Tables {
+    names: Vec<usize>,
+    types: Vec<usize>,
+    texts: Vec<usize>,
+}
+
+static TABLES: Mutex<Tables> = Mutex::new(Tables { names: Vec::new(), types: Vec::new(), texts: Vec::new() });
+
+fn tables() -> std::sync::MutexGuard<'static, Tables> {
+    TABLES.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The offset of a name; 0 is none.
+fn name_off(p: *const u8) -> i32 {
+    let mut t = tables();
+    t.names.push(p as usize);
+    t.names.len() as i32
+}
+
+/// The offset of a type; 0 is none.
+fn type_off(p: *const AbiType) -> i32 {
+    let mut t = tables();
+    t.types.push(p as usize);
+    t.types.len() as i32
+}
+
+/// The offset of a method's code; 0 is none.
+fn text_off(p: *const u8) -> i32 {
+    let mut t = tables();
+    t.texts.push(p as usize);
+    t.texts.len() as i32
+}
+
+/// runtime.resolveNameOff: the name at an offset.
+pub fn resolve_name_off(off: i32) -> *const u8 {
+    if off <= 0 {
+        return std::ptr::null();
+    }
+    tables().names.get(off as usize - 1).copied().unwrap_or(0) as *const u8
+}
+
+/// runtime.resolveTypeOff: the type at an offset.
+pub fn resolve_type_off(off: i32) -> *const AbiType {
+    if off <= 0 {
+        return std::ptr::null();
+    }
+    tables().types.get(off as usize - 1).copied().unwrap_or(0) as *const AbiType
+}
+
+/// runtime.resolveTextOff: a method's code at an offset.
+pub fn resolve_text_off(off: i32) -> *const u8 {
+    if off <= 0 {
+        return std::ptr::null();
+    }
+    tables().texts.get(off as usize - 1).copied().unwrap_or(0) as *const u8
+}
+
+// ---- Names.
+
+fn varint(buf: &mut Vec<u8>, mut n: usize) {
+    loop {
+        let b = (n & 0x7f) as u8;
+        n >>= 7;
+        if n == 0 {
+            buf.push(b);
+            return;
+        }
+        buf.push(b | 0x80);
+    }
+}
+
+/// abi.NewName: flags, the name's length and bytes, then the tag's.
+pub fn new_name(name: &str, tag: &str, exported: bool, embedded: bool) -> *const u8 {
+    let mut b = vec![0u8];
+    if exported {
+        b[0] |= 1 << 0;
+    }
+    if !tag.is_empty() {
+        b[0] |= 1 << 1;
+    }
+    if embedded {
+        b[0] |= 1 << 3;
+    }
+    varint(&mut b, name.len());
+    b.extend_from_slice(name.as_bytes());
+    if !tag.is_empty() {
+        varint(&mut b, tag.len());
+        b.extend_from_slice(tag.as_bytes());
+    }
+    Box::leak(b.into_boxed_slice()).as_ptr()
+}
+
+/// The name and package of a method key, `Name(sig) results` or
+/// `path/to/pkg.name(sig) results` for an unexported one.
+fn split_key(key: &'static str) -> (&'static str, &'static str) {
+    let head = &key[..key.find('(').unwrap_or(key.len())];
+    match head.rfind('.') {
+        Some(i) => (&head[i + 1..], &head[..i]),
+        None => (head, ""),
+    }
+}
+
+fn is_exported(name: &str) -> bool {
+    name.chars().next().is_some_and(|c| c.is_uppercase())
+}
+
+// ---- Building.
+
+/// A descriptor's abi data, made when first asked for: its state and
+/// where it is.
+pub struct AbiSlot {
+    state: AtomicU8,
+    ptr: AtomicPtr<AbiType>,
+}
+
+const NONE: u8 = 0;
+const BUILDING: u8 = 1;
+const BUILT: u8 = 2;
+
+impl AbiSlot {
+    pub const fn new() -> AbiSlot {
+        AbiSlot { state: AtomicU8::new(NONE), ptr: AtomicPtr::new(std::ptr::null_mut()) }
+    }
+}
+
+impl Default for AbiSlot {
+    fn default() -> Self {
+        AbiSlot::new()
+    }
+}
+
+/// The lock every abi build takes, which the thread that holds it may
+/// take again: a type's data points to its parts', which may point back.
+struct BuildLock {
+    owner: Mutex<Option<ThreadId>>,
+    free: Condvar,
+}
+
+static BUILD: BuildLock = BuildLock { owner: Mutex::new(None), free: Condvar::new() };
+
+thread_local! {
+    static DEPTH: Cell<usize> = const { Cell::new(0) };
+}
+
+struct BuildGuard;
+
+fn build_lock() -> BuildGuard {
+    if DEPTH.with(|d| d.get()) == 0 {
+        let me = std::thread::current().id();
+        let mut o = BUILD.owner.lock().unwrap_or_else(|e| e.into_inner());
+        while o.is_some() {
+            o = BUILD.free.wait(o).unwrap_or_else(|e| e.into_inner());
+        }
+        *o = Some(me);
+    }
+    DEPTH.with(|d| d.set(d.get() + 1));
+    BuildGuard
+}
+
+impl Drop for BuildGuard {
+    fn drop(&mut self) {
+        let d = DEPTH.with(|d| {
+            d.set(d.get() - 1);
+            d.get()
+        });
+        if d == 0 {
+            *BUILD.owner.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            BUILD.free.notify_all();
+        }
+    }
+}
+
+impl Type {
+    /// The type's abi data.
+    pub fn abi(&'static self) -> &'static AbiType {
+        if self.abi.state.load(Ordering::Acquire) == BUILT {
+            return unsafe { &*self.abi.ptr.load(Ordering::Acquire) };
+        }
+        let _g = build_lock();
+        match self.abi.state.load(Ordering::Acquire) {
+            // Being built further up this thread's stack: its address is
+            // all a part needs.
+            BUILT | BUILDING => unsafe { &*self.abi.ptr.load(Ordering::Acquire) },
+            _ => {
+                let p = allocate(self);
+                self.abi.ptr.store(p, Ordering::Release);
+                self.abi.state.store(BUILDING, Ordering::Release);
+                // SAFETY: allocate made room for this type's data.
+                unsafe { fill(self, p) };
+                self.abi.state.store(BUILT, Ordering::Release);
+                unsafe { &*p }
+            }
+        }
+    }
+}
+
+impl AbiType {
+    /// The runtime descriptor this abi data is of.
+    pub fn runtime(&self) -> &'static Type {
+        // SAFETY: allocate put the descriptor's address before the data.
+        unsafe { *(self as *const AbiType as *const &'static Type).sub(1) }
+    }
+}
+
+/// Whether the type has an uncommon type: a defined type, or one with
+/// methods.
+fn uncommon(t: &Type) -> bool {
+    !t.named.is_empty() || !t.methods.is_empty()
+}
+
+fn methods_of(t: &Type) -> &'static [crate::iface::Method] {
+    t.methods
+}
+
+/// Room for a type's data, after a word for the descriptor's address.
+fn allocate(t: &'static Type) -> *mut AbiType {
+    use std::mem::size_of;
+    let mut n = kind_size(t.kind);
+    if uncommon(t) {
+        n += size_of::<UncommonType>() + methods_of(t).len() * size_of::<Method>();
+    }
+    if t.kind == Kind::Func {
+        n += (t.params.len() + t.results.len()) * size_of::<*const AbiType>();
+    }
+    let words = 1 + n.div_ceil(8);
+    let block: &'static mut [usize] = Box::leak(vec![0usize; words].into_boxed_slice());
+    block[0] = t as *const Type as usize;
+    unsafe { block.as_mut_ptr().add(1) as *mut AbiType }
+}
+
+fn hash_name(s: &str) -> u32 {
+    let mut h: u32 = 2166136261;
+    for b in s.bytes() {
+        h ^= b as u32;
+        h = h.wrapping_mul(16777619);
+    }
+    h
+}
+
+fn abi_of(f: fn() -> &'static Type) -> *const AbiType {
+    f().abi()
+}
+
+/// Writes a type's data where allocate made room.
+unsafe fn fill(t: &'static Type, p: *mut AbiType) {
+    let mut tflag = 0;
+    if !t.named.is_empty() {
+        tflag |= TFLAG_NAMED;
+    }
+    if uncommon(t) {
+        tflag |= TFLAG_UNCOMMON;
+    }
+    let align = crate::go::go_align(t) as u8;
+    let equal = match t.eq {
+        Some(eq) => {
+            let as_val = t.as_val;
+            Func::from(move |a: UPtr, b: UPtr| unsafe { eq(as_val(a.p), as_val(b.p)) })
+        }
+        None => crate::mem::Zero::zero(),
+    };
+    p.write(AbiType {
+        size: t.size,
+        ptr_bytes: if crate::go::has_pointers(t) { t.size } else { 0 },
+        hash: hash_name(t.name),
+        tflag,
+        align,
+        field_align: align,
+        kind: t.kind as u8,
+        equal,
+        gcdata: std::ptr::null(),
+        str_: name_off(new_name(t.name, "", false, false)),
+        ptr_to_this: 0,
+    });
+    let base = p as *mut u8;
+    match t.kind {
+        Kind::Array => {
+            let a = p as *mut ArrayType;
+            (*a).elem = t.elem.map_or(std::ptr::null(), abi_of);
+            (*a).slice = t.slice_of.map_or(std::ptr::null(), abi_of);
+            (*a).len = t.len;
+        }
+        Kind::Chan => {
+            let c = p as *mut ChanType;
+            (*c).elem = t.elem.map_or(std::ptr::null(), abi_of);
+            (*c).dir = t.chan_dir as isize;
+        }
+        Kind::Func => {
+            let f = p as *mut FuncType;
+            (*f).in_count = t.params.len() as u16;
+            (*f).out_count = t.results.len() as u16 | if t.variadic { 1 << 15 } else { 0 };
+        }
+        Kind::Interface => {
+            let i = p as *mut InterfaceType;
+            (*i).pkg_path = new_name(t.pkg_path, "", false, false);
+            let mut ms = Vec::with_capacity(t.imethods.len());
+            for (k, key) in t.imethods.iter().enumerate() {
+                let (name, _) = split_key(key);
+                let typ = t.itypes.get(k).map_or(0, |f| type_off(f().abi()));
+                ms.push(Imethod { name: name_off(new_name(name, "", is_exported(name), false)), typ });
+            }
+            let ms = Box::leak(ms.into_boxed_slice());
+            (*i).methods = RawSlice { ptr: ms.as_ptr(), len: ms.len(), cap: ms.len() };
+        }
+        Kind::Map => {
+            let m = p as *mut MapType;
+            (*m).key = t.key.map_or(std::ptr::null(), abi_of);
+            (*m).elem = t.elem.map_or(std::ptr::null(), abi_of);
+            if let Some(k) = t.key {
+                let k = k();
+                if let Some(h) = k.hash {
+                    let as_val = k.as_val;
+                    (*m).hasher = Func::from(move |key: UPtr, seed: usize| unsafe { h(as_val(key.p)) as usize ^ seed });
+                }
+            }
+        }
+        Kind::Pointer => {
+            (*(p as *mut PtrType)).elem = t.elem.map_or(std::ptr::null(), abi_of);
+        }
+        Kind::Slice => {
+            (*(p as *mut SliceType)).elem = t.elem.map_or(std::ptr::null(), abi_of);
+        }
+        Kind::Struct => {
+            let s = p as *mut StructType;
+            (*s).pkg_path = new_name(t.pkg_path, "", false, false);
+            let fs: Vec<StructField> = t
+                .fields
+                .iter()
+                .map(|f| StructField { name: new_name(f.name, f.tag, f.exported, f.embedded), typ: (f.typ)().abi(), offset: f.offset })
+                .collect();
+            let fs = Box::leak(fs.into_boxed_slice());
+            (*s).fields = RawSlice { ptr: fs.as_ptr(), len: fs.len(), cap: fs.len() };
+        }
+        _ => {}
+    }
+    let mut at = kind_size(t.kind);
+    if uncommon(t) {
+        let u = base.add(at) as *mut UncommonType;
+        let ms = methods_of(t);
+        let xcount = ms.iter().filter(|m| is_exported(split_key(m.name).0)).count();
+        u.write(UncommonType {
+            pkg_path: name_off(new_name(t.pkg_path, "", false, false)),
+            mcount: ms.len() as u16,
+            xcount: xcount as u16,
+            moff: std::mem::size_of::<UncommonType>() as u32,
+            unused: 0,
+        });
+        let mp = base.add(at + std::mem::size_of::<UncommonType>()) as *mut Method;
+        for (k, m) in ms.iter().enumerate() {
+            let (name, _) = split_key(m.name);
+            let code = m as *const crate::iface::Method as *const u8;
+            mp.add(k).write(Method {
+                name: name_off(new_name(name, "", is_exported(name), false)),
+                mtyp: type_off((m.typ)().abi()),
+                ifn: text_off(code),
+                tfn: text_off(code),
+            });
+        }
+        at += std::mem::size_of::<UncommonType>() + ms.len() * std::mem::size_of::<Method>();
+    }
+    if t.kind == Kind::Func {
+        let ps = base.add(at) as *mut *const AbiType;
+        for (k, x) in t.params.iter().chain(t.results.iter()).enumerate() {
+            ps.add(k).write(x.abi());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::go::GoType;
+    use crate::map::Map;
+    use crate::mem::Ptr;
+    use crate::slice::Slice;
+    use crate::string::GoString;
+
+    /// A name's text, as abi.Name.Name reads it.
+    fn name(p: *const u8) -> String {
+        unsafe {
+            let mut v = 0usize;
+            let mut i = 0;
+            loop {
+                let x = *p.add(1 + i);
+                v += ((x & 0x7f) as usize) << (7 * i);
+                i += 1;
+                if x & 0x80 == 0 {
+                    break;
+                }
+            }
+            String::from_utf8(std::slice::from_raw_parts(p.add(1 + i), v).to_vec()).unwrap()
+        }
+    }
+
+    #[test]
+    fn headers_are_gcs() {
+        let t = <i32 as GoType>::go_type().abi();
+        assert_eq!((t.size, t.kind, t.align, t.ptr_bytes), (4, Kind::Int32 as u8, 4, 0));
+        assert_eq!(name(resolve_name_off(t.str_)), "int32");
+        assert!(std::ptr::eq(t.runtime(), <i32 as GoType>::go_type()));
+        let s = <GoString as GoType>::go_type().abi();
+        assert_eq!((s.size, s.ptr_bytes), (16, 16));
+        assert!(!t.equal.is_nil(), "a comparable type has Equal");
+        let a = 3i32;
+        let b = 3i32;
+        assert!(t.equal.get()(UPtr { p: &a as *const i32 as *mut u8 }, UPtr { p: &b as *const i32 as *mut u8 }));
+    }
+
+    #[test]
+    fn kinds_point_at_their_parts() {
+        let p = <Ptr<Ptr<isize>> as GoType>::go_type().abi();
+        let pt = unsafe { &*(p as *const AbiType as *const PtrType) };
+        let inner = unsafe { &*pt.elem };
+        assert_eq!(name(resolve_name_off(inner.str_)), "*int");
+        let arr = <[u16; 5] as GoType>::go_type().abi();
+        let at = unsafe { &*(arr as *const AbiType as *const ArrayType) };
+        assert_eq!((at.len, arr.size, unsafe { (*at.elem).size }), (5, 10, 2));
+        assert_eq!(name(resolve_name_off(unsafe { (*at.slice).str_ })), "[]uint16");
+        let m = <Map<GoString, Slice<bool>> as GoType>::go_type().abi();
+        let mt = unsafe { &*(m as *const AbiType as *const MapType) };
+        assert_eq!(unsafe { ((*mt.key).kind, (*mt.elem).kind) }, (Kind::String as u8, Kind::Slice as u8));
+        assert!(!mt.hasher.is_nil());
+        let f = <crate::func::Func<dyn Fn(isize, GoString) -> bool + Send + Sync> as GoType>::go_type().abi();
+        let ft = unsafe { &*(f as *const AbiType as *const FuncType) };
+        assert_eq!((ft.in_count, ft.out_count), (2, 1));
+        let ps = unsafe { std::slice::from_raw_parts((f as *const AbiType as *const u8).add(std::mem::size_of::<FuncType>()) as *const *const AbiType, 3) };
+        assert_eq!(unsafe { ((*ps[0]).kind, (*ps[1]).kind, (*ps[2]).kind) }, (Kind::Int as u8, Kind::String as u8, Kind::Bool as u8));
+    }
+
+    #[test]
+    fn methods_are_in_the_uncommon_type() {
+        let t = <crate::go::error as GoType>::go_type().abi();
+        let it = unsafe { &*(t as *const AbiType as *const InterfaceType) };
+        assert_eq!(it.methods.len, 1);
+        let m = unsafe { &*it.methods.ptr };
+        assert_eq!(name(resolve_name_off(m.name)), "Error");
+        assert_eq!(name(resolve_name_off(unsafe { (*resolve_type_off(m.typ)).str_ })), "func() string");
+    }
+}

@@ -248,7 +248,9 @@ pub enum Parts {
     None,
     /// A pointer's element.
     Elem(fn() -> &'static Type),
-    Array(fn() -> &'static Type, usize),
+    /// An array's element, length, and the slice type of its element,
+    /// which slicing the array gives: Parts::array::<T, N>().
+    Array(fn() -> &'static Type, usize, fn() -> &'static Type),
     /// A slice's element and operations: Parts::slice::<T>().
     Slice(fn() -> &'static Type, Ops),
     /// A map's key, element and operations: Parts::map::<K, V>().
@@ -260,6 +262,11 @@ pub enum Parts {
 }
 
 impl Parts {
+    /// The parts of `[N]T`, or of a named type whose underlying type it is.
+    pub fn array<T: GoType + Zero, const N: usize>() -> Parts {
+        Parts::Array(T::go_type, N, <Slice<T> as GoType>::go_type)
+    }
+
     /// The parts of `[]T`, or of a named type whose underlying type it is.
     pub fn slice<T: GoType + Zero>() -> Parts {
         Parts::Slice(T::go_type, Ops::Slice { make: |len, cap| crate::mem::boxed(Slice::<T>::make(len, cap)) })
@@ -531,12 +538,14 @@ fn build<T: GoType + Zero>(name: String, pkg_path: &'static str, kind: Kind, siz
     let named = type_name(name, pkg_path);
     let (methods, mnames) = sorted(methods);
     let (mut elem, mut key, mut len, mut fields, mut ops, mut chan_dir) = (None, None, 0, &[][..], Ops::None, crate::chan::BOTH);
+    let mut slice_of = None;
     match parts {
         Parts::None => {}
         Parts::Elem(e) => elem = Some(e),
-        Parts::Array(e, n) => {
+        Parts::Array(e, n, s) => {
             elem = Some(e);
             len = n;
+            slice_of = Some(s);
         }
         Parts::Slice(e, o) => {
             elem = Some(e);
@@ -586,6 +595,8 @@ fn build<T: GoType + Zero>(name: String, pkg_path: &'static str, kind: Kind, siz
         as_val: crate::iface::as_val_erased::<T>,
         ops,
         ptr,
+        slice_of,
+        abi: crate::abi::AbiSlot::new(),
     }
 }
 
@@ -748,7 +759,7 @@ impl<T: GoType + Zero, const N: usize> GoType for [T; N] {
         let e = T::go_type();
         let eq = e.eq.map(|_| array_eq::<T, N> as fn(&Val, &Val) -> bool);
         let hash = e.hash.map(|_| array_hash::<T, N> as fn(&Val) -> u64);
-        let t = build::<Self>(format!("[{}]{}", N, e.name), "", Kind::Array, N * e.size, Vec::new(), Parts::Array(T::go_type, N), eq, hash, ptr_of::<Self>());
+        let t = build::<Self>(format!("[{}]{}", N, e.name), "", Kind::Array, N * e.size, Vec::new(), Parts::array::<T, N>(), eq, hash, ptr_of::<Self>());
         cache(id, t)
     }
 }

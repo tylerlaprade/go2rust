@@ -39,6 +39,8 @@ macro_rules! basic {
             as_val: as_val_erased::<$r>,
             ops: crate::iface::Ops::None,
             ptr: Some(crate::iface::PtrTo { typ: <crate::mem::Ptr<$r> as crate::go::GoType>::go_type, new: crate::iface::new_erased::<$r> }),
+            slice_of: None,
+            abi: crate::abi::AbiSlot::new(),
         };
     };
 }

@@ -130,6 +130,10 @@ pub struct Type {
     pub ops: Ops,
     /// `*T` and `new(T)`, for reflect.PointerTo, New and Addr.
     pub ptr: Option<PtrTo>,
+    /// An array type's slice type of its element.
+    pub slice_of: Option<fn() -> &'static Type>,
+    /// Go's abi data of the type, made when first asked for (crate::abi).
+    pub abi: crate::abi::AbiSlot,
 }
 
 /// A type's pointer type, and `new` of the type boxed as that pointer.

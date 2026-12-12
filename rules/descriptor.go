@@ -294,7 +294,7 @@ func (e *Emitter) typeParts(t types.Type) string {
 	case *types.Slice:
 		return "gort::Parts::slice::<" + e.rustType(u.Elem()) + ">()"
 	case *types.Array:
-		return fmt.Sprintf("gort::Parts::Array(<%s as GoType>::go_type, %d)", e.rustType(u.Elem()), u.Len())
+		return fmt.Sprintf("gort::Parts::array::<%s, %d>()", e.rustType(u.Elem()), u.Len())
 	case *types.Map:
 		return fmt.Sprintf("gort::Parts::map::<%s, %s>()", e.rustType(u.Key()), e.rustType(u.Elem()))
 	case *types.Chan:

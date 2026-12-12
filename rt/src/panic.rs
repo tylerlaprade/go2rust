@@ -77,6 +77,8 @@ macro_rules! rt_error_type {
             as_val: crate::iface::as_val_erased::<RtError>,
             ops: crate::iface::Ops::None,
             ptr: None,
+            slice_of: None,
+            abi: crate::abi::AbiSlot::new(),
         };
     };
 }
@@ -131,6 +133,8 @@ pub static NATIVE_ERROR: Type = Type {
             as_val: crate::iface::as_val_erased::<RtError>,
     ops: crate::iface::Ops::None,
     ptr: None,
+    slice_of: None,
+    abi: crate::abi::AbiSlot::new(),
 };
 
 /// A runtime error of type runtime.errorString.
