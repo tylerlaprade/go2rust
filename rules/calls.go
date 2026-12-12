@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/types"
+	"strconv"
 	"strings"
 )
 
@@ -152,9 +153,11 @@ func (e *Emitter) methodCall(x *ast.CallExpr, fun *ast.SelectorExpr, sel *types.
 	sig := m.Type().(*types.Signature)
 	if owner := sig.Recv().Type(); isInterface(owner) {
 		// A method of an interface: of x itself, or of the interface
-		// field it is promoted from.
+		// field it is promoted from, called through that value's own
+		// interface type, whose itab it holds.
 		var recv string
 		var rpre []string
+		var static types.Type
 		if isTypeParam(e.typeOf(fun.X)) {
 			// A method of a type parameter's constraint: through the
 			// value in an interface, whose descriptor has its methods.
@@ -162,11 +165,13 @@ func (e *Emitter) methodCall(x *ast.CallExpr, fun *ast.SelectorExpr, sel *types.
 			var v string
 			rpre, v = e.operand(fun.X)
 			recv = "Iface::new(" + v + ")"
+			static = types.NewInterfaceType(nil, nil)
 		} else {
 			recv, rpre = e.receiver(fun.X, sel)
+			static = ifaceRecvType(e.typeOf(fun.X), sel)
 		}
 		pre, args := e.args(x, sig)
-		return block(append(rpre, pre...), e.ifaceCall(owner, m, recv, args))
+		return block(append(rpre, pre...), e.ifaceCall(static, m, recv, args))
 	}
 	recv, rpre := e.receiver(fun.X, sel)
 	pre, args := e.args(x, sig)
@@ -174,11 +179,14 @@ func (e *Emitter) methodCall(x *ast.CallExpr, fun *ast.SelectorExpr, sel *types.
 	return block(append(rpre, pre...), owner+"::"+ident(m.Name())+"("+strings.Join(append([]string{recv}, args...), ", ")+")")
 }
 
-// ifaceCall calls a method of an interface value.
+// ifaceCall calls method m through recv, a value of the interface type
+// t: through t's associated function for a named t, which indexes the
+// value's itab by the method's place in t's method set; through the
+// itab of an unnamed interface's newtype, likewise; and through its key
+// in the dynamic type's methods for Iface, an interface whose values
+// hold their dynamic type (a type parameter's value, boxed).
 func (e *Emitter) ifaceCall(t types.Type, m *types.Func, recv string, args []string) string {
 	if n, ok := types.Unalias(t).(*types.Named); ok {
-		// The interface type's associated function, which takes any
-		// interface value.
 		owner := e.rustType(n)
 		if n.TypeArgs().Len() > 0 {
 			owner = "<" + owner + ">"
@@ -190,11 +198,30 @@ func (e *Emitter) ifaceCall(t types.Type, m *types.Func, recv string, args []str
 	for i := 0; i < sig.Params().Len(); i++ {
 		ts = append(ts, e.paramType(sig, i))
 	}
+	which := strconv.Quote(dynamicKey(m))
+	if it, ok := core(t).(*types.Interface); ok && e.rustType(t) != "Iface" {
+		which = strconv.Itoa(methodIndex(sortedMethods(it), m))
+	}
 	// The arguments are read after r and f are bound: they must not be
 	// names the arguments use.
 	r, f := e.tmpName("r"), e.tmpName("f")
-	return fmt.Sprintf("{ let %s = %s; let %s = %s.method::<fn(&gort::Val%s) -> %s>(%q); %s(%s.val()%s) }",
-		r, recv, f, r, prefixComma(ts), e.tupleType(sig.Results()), dynamicKey(m), f, r, prefixComma(args))
+	return fmt.Sprintf("{ let %s = %s; let %s = %s.method::<fn(&gort::Val%s) -> %s>(%s); %s(%s.val()%s) }",
+		r, recv, f, r, prefixComma(ts), e.tupleType(sig.Results()), which, f, r, prefixComma(args))
+}
+
+// ifaceRecvType is the interface type of the value an interface method
+// is called on: x's own, or that of the embedded field it is promoted
+// from.
+func ifaceRecvType(x types.Type, sel *types.Selection) types.Type {
+	t := x
+	idx := sel.Index()
+	for _, i := range idx[:len(idx)-1] {
+		if p, ok := core(t).(*types.Pointer); ok {
+			t = p.Elem()
+		}
+		t = core(t).(*types.Struct).Field(i).Type()
+	}
+	return t
 }
 
 // methodOwner is the type whose impl declares a method.
@@ -294,15 +321,18 @@ func (e *Emitter) boundMethod(x *ast.SelectorExpr, sel *types.Selection) ([]stri
 	if owner := m.Type().(*types.Signature).Recv().Type(); isInterface(owner) {
 		var recv string
 		var pre []string
+		var static types.Type
 		if isTypeParam(e.typeOf(x.X)) {
 			var v string
 			pre, v = e.operand(x.X)
 			recv = "Iface::new(" + v + ")"
+			static = types.NewInterfaceType(nil, nil)
 		} else {
 			recv, pre = e.receiver(x.X, sel)
+			static = ifaceRecvType(e.typeOf(x.X), sel)
 		}
 		return append(pre, "let r = "+recv+";", "if r.is_nil() { gort::panic::nil_deref() }"), func(r string, args []string) string {
-			return e.ifaceCall(owner, m, r, args)
+			return e.ifaceCall(static, m, r, args)
 		}
 	}
 	recv, pre := e.receiver(x.X, sel)

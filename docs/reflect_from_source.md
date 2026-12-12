@@ -120,6 +120,10 @@ How, in order (December 2026):
    itab, whatever interface declares the method (an embedded one's
    method is called through the embedding interface's itab); `error`
    is a non-empty interface like any other, in the runtime too.
+   Conversions go through the `any` form (`x.to_any().to::<I>()`),
+   which each interface type converts from knowing its own form, so
+   the native `reflect.Type`, which keeps the `Iface` form until
+   reflect is translated from source (step 5), meets the rest there.
 4. Every fixture passing and self-hosting identical, and the abi data's
    `InterfaceType` and reflect's `nonEmptyInterface` reading the same
    words.

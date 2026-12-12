@@ -359,7 +359,7 @@ pub fn GoroutineProfile(_p: crate::slice::Slice<StackRecord>) -> (isize, bool) {
 // so runtime/trace.Start returns its error.
 
 pub fn StartTrace() -> crate::go::error {
-    crate::go::error(crate::panic::error_value("go2rust: the execution tracer is not supported"))
+    crate::panic::error_value("go2rust: the execution tracer is not supported").to::<crate::go::error>()
 }
 
 pub fn StopTrace() {}
@@ -480,8 +480,8 @@ pub fn Stack(buf: crate::slice::Slice<u8>, _all: bool) -> isize {
 
 /// runtime.Error: the errors the runtime panics with.
 #[repr(transparent)]
-pub struct Error(pub Iface);
-crate::go_interface!(Error);
+pub struct Error(pub crate::iface::NonEmpty);
+crate::go_interface!(Error: NonEmpty);
 
 impl crate::go::GoType for Error {
     fn go_type() -> &'static crate::iface::Type {
@@ -492,12 +492,12 @@ impl crate::go::GoType for Error {
 }
 
 impl Error {
-    pub fn Error(i: &Iface) -> GoString {
-        let f = i.method::<fn(&crate::iface::Val) -> GoString>("Error() string");
+    pub fn Error(i: &crate::iface::NonEmpty) -> GoString {
+        let f = i.method::<fn(&crate::iface::Val) -> GoString>(0);
         f(i.val())
     }
-    pub fn RuntimeError(i: &Iface) {
-        let f = i.method::<fn(&crate::iface::Val)>("RuntimeError()");
+    pub fn RuntimeError(i: &crate::iface::NonEmpty) {
+        let f = i.method::<fn(&crate::iface::Val)>(1);
         f(i.val())
     }
 }

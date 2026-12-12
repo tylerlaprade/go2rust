@@ -1898,14 +1898,14 @@ impl Value {
                     if v.clone().IsNil() {
                         let st = (t.elem.unwrap())();
                         let msg = format!("reflect: indirection through nil pointer to embedded struct field {}", st.named);
-                        return (Value::zero(), crate::go::error(crate::panic::error_value(&msg)));
+                        return (Value::zero(), crate::panic::error_value(&msg).to::<crate::go::error>());
                     }
                     v = v.Elem();
                 }
             }
             v = v.Field(x);
         }
-        (v, crate::go::error(Iface::zero()))
+        (v, Zero::zero())
     }
 
     /// A receive from a channel, blocking: the value and whether it was

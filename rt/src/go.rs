@@ -1142,6 +1142,66 @@ impl Iface {
             (Iface::zero(), false)
         }
     }
+
+    /// The value as `any`: itself. (A non-empty interface's to_any takes
+    /// its itab's type.)
+    #[inline]
+    pub fn to_any(&self) -> Iface {
+        *self
+    }
+
+    /// The value as a value of the interface type T, whose methods its
+    /// dynamic type has, as a conversion or an assertion made sure (4.6).
+    #[inline]
+    pub fn to<T: GoType>(&self) -> T {
+        from_any::<T>(*self)
+    }
+}
+
+/// A non-empty interface value's assertions and type switches go through
+/// its any form, as Iface's do.
+impl crate::iface::NonEmpty {
+    /// The value as a value of the interface type T (Iface::to).
+    #[inline]
+    pub fn to<T: GoType>(&self) -> T {
+        from_any::<T>(self.to_any())
+    }
+
+    pub fn is<T: GoType>(&self) -> bool {
+        self.to_any().is::<T>()
+    }
+
+    pub fn assert<T: GoType>(&self) -> T {
+        self.to_any().assert::<T>()
+    }
+
+    pub fn assert_ok<T: GoType + Zero>(&self) -> (T, bool) {
+        self.to_any().assert_ok::<T>()
+    }
+
+    pub fn implements(&self, methods: &[&str]) -> bool {
+        self.to_any().implements(methods)
+    }
+
+    pub fn assert_iface(&self, methods: &[&str], to: &str) -> Iface {
+        self.to_any().assert_iface(methods, to)
+    }
+
+    pub fn assert_iface_ok(&self, methods: &[&str]) -> (Iface, bool) {
+        self.to_any().assert_iface_ok(methods)
+    }
+
+    pub fn assert_iface_named(&self, methods: &[&str], from: &str, to: &str) -> Iface {
+        self.to_any().assert_iface_named(methods, from, to)
+    }
+
+    pub fn get<T: Clone + 'static>(&self, t: &'static Type) -> Option<T> {
+        self.to_any().get::<T>(t)
+    }
+
+    pub fn assert_type<T: Clone + 'static>(&self, t: &'static Type, iface_name: &str) -> T {
+        self.to_any().assert_type::<T>(t, iface_name)
+    }
 }
 
 // ---- Arithmetic (4.7).
@@ -1935,8 +1995,8 @@ impl GoBytes for Slice<u8> {
 /// The predeclared error interface.
 #[allow(non_camel_case_types)]
 #[repr(transparent)]
-pub struct error(pub Iface);
-crate::go_interface!(error);
+pub struct error(pub crate::iface::NonEmpty);
+crate::go_interface!(error: NonEmpty);
 
 impl GoType for error {
     fn go_type() -> &'static Type {
@@ -1946,8 +2006,8 @@ impl GoType for error {
 
 #[allow(non_snake_case)]
 impl error {
-    pub fn Error(i: &Iface) -> GoString {
-        let f = i.method::<fn(&Val) -> GoString>("Error() string");
+    pub fn Error(i: &crate::iface::NonEmpty) -> GoString {
+        let f = i.method::<fn(&Val) -> GoString>(0);
         f(i.val())
     }
 }

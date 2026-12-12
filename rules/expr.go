@@ -618,30 +618,23 @@ func chanDirection(t *types.Chan) string {
 	return ""
 }
 
-// ifaceAs is an interface value as another interface type: the same
-// Iface, out of its newtype and into the other's (4.6). The value keeps
-// its dynamic type; assertions check the methods before they call this.
+// ifaceAs is an interface value as another interface type (4.6): as
+// `any`, its dynamic type and value (to_any), and then as the target
+// type (to), whose values hold an itab when it has methods. The value
+// keeps its dynamic type; assertions check the methods before they call
+// this.
 func (e *Emitter) ifaceAs(v string, src, target types.Type) string {
 	srcT, tgtT := e.rustType(src), e.rustType(target)
 	if srcT == tgtT {
 		return v
 	}
 	if srcT != "Iface" {
-		v += ".0"
+		v += ".to_any()"
 	}
-	n, named := types.Unalias(target).(*types.Named)
-	switch {
-	case !named && tgtT == "Iface":
+	if tgtT == "Iface" {
 		return v
-	case !named:
-		// An unnamed interface's newtype (anonIface).
-		return tgtT + "(" + v + ")"
-	case n.TypeArgs().Len() > 0:
-		// Only the marker names the type arguments, which Rust cannot
-		// always infer: they are spelled out.
-		return fmt.Sprintf("%s(%s, std::marker::PhantomData)", strings.Replace(tgtT, "<", "::<", 1), v)
 	}
-	return fmt.Sprintf("%s(%s)", tgtT, v)
+	return v + ".to::<" + tgtT + ">()"
 }
 
 // sameMemory converts between two types with one underlying type that

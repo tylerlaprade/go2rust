@@ -182,17 +182,20 @@ func (e *Emitter) selectedCall(sel *types.Selection, recv string, args []string)
 		}
 		isPtr = isPtr || fieldIsPtr
 	}
-	if owner := sig.Recv().Type(); isInterface(owner) {
-		// Promoted from an embedded interface field, or a method of a
-		// type parameter's constraint, called through the value in an
-		// interface, whose descriptor has its methods.
+	if isInterface(sig.Recv().Type()) {
+		// Promoted from an embedded interface field, through that
+		// field's own interface type; or a method of a type parameter's
+		// constraint, called through the value in an interface, whose
+		// descriptor has its methods.
 		if isPtr {
 			recv = operand(recv) + ".load()"
 		}
+		static := t
 		if isTypeParam(t) {
 			recv = "Iface::new(" + recv + ")"
+			static = types.NewInterfaceType(nil, nil)
 		}
-		return e.ifaceCall(owner, m, operand(recv), args)
+		return e.ifaceCall(static, m, operand(recv), args)
 	}
 	_, wantPtr := sig.Recv().Type().(*types.Pointer)
 	switch {

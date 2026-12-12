@@ -95,8 +95,8 @@ fn recv<T: 'static>(r: &Val) -> Ptr<T> {
 
 /// sync.Locker.
 #[repr(transparent)]
-pub struct Locker(pub Iface);
-crate::go_interface!(Locker);
+pub struct Locker(pub crate::iface::NonEmpty);
+crate::go_interface!(Locker: NonEmpty);
 
 impl GoType for Locker {
     fn go_type() -> &'static crate::iface::Type {
@@ -107,12 +107,12 @@ impl GoType for Locker {
 }
 
 impl Locker {
-    pub fn Lock(i: &Iface) {
-        let f = i.method::<fn(&Val)>("Lock()");
+    pub fn Lock(i: &crate::iface::NonEmpty) {
+        let f = i.method::<fn(&Val)>(0);
         f(i.val())
     }
-    pub fn Unlock(i: &Iface) {
-        let f = i.method::<fn(&Val)>("Unlock()");
+    pub fn Unlock(i: &crate::iface::NonEmpty) {
+        let f = i.method::<fn(&Val)>(1);
         f(i.val())
     }
 }
@@ -278,7 +278,7 @@ impl RWMutex {
 
     /// A Locker whose Lock and Unlock are RLock and RUnlock.
     pub fn RLocker(m: Ptr<RWMutex>) -> Locker {
-        Locker(Iface::new(RLockerOf { m }))
+        Iface::new(RLockerOf { m }).to::<Locker>()
     }
 }
 

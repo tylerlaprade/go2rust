@@ -676,11 +676,12 @@ func fieldIdent(st *types.Struct, i int) string {
 	return ident(f.Name())
 }
 
-// interfaceDecl declares a named interface type: a newtype of Iface, its
+// interfaceDecl declares a named interface type: a newtype of its values'
+// form (NonEmpty, or Iface for an interface without methods), its
 // descriptor, and its methods, each an associated function that calls
-// the method of the value's dynamic type (4.6). The methods take any
-// interface value (&Iface): an interface's own methods and those it
-// embeds are called the same way.
+// the method of the value's dynamic type through the value's itab, at
+// the method's place in the interface's method set (4.6). An embedded
+// interface's methods are the embedding interface's own.
 func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.Named) string {
 	var b strings.Builder
 	// An unnamed interface's newtype (anonIface) has no type parameters,
@@ -691,20 +692,22 @@ func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.N
 		args, tparams = typeArgsOf(named), e.typeParams(named.TypeParams())
 		descName, pkgPath = e.descriptorName(named), descriptorPkgPath(named)
 	}
+	// An interface with methods holds an itab (NonEmpty), as gc's iface
+	// does; an empty one holds the dynamic type (Iface).
+	inner, form := "Iface", ""
+	if it.NumMethods() > 0 {
+		inner, form = "NonEmpty", ": NonEmpty"
+	}
 	if args == "" {
-		fmt.Fprintf(&b, "#[repr(transparent)]\npub struct %s(pub Iface);\ngo_interface!(%s);\n", name, name)
+		fmt.Fprintf(&b, "#[repr(transparent)]\npub struct %s(pub %s);\ngo_interface!(%s%s);\n", name, inner, name, form)
 	} else {
 		// The type parameters appear only in the methods' signatures.
-		fmt.Fprintf(&b, "#[repr(transparent)]\npub struct %s%s(pub Iface, pub std::marker::PhantomData<fn() -> (%s,)>);\ngo_interface!(%s%s);\n",
-			name, args, strings.TrimSuffix(strings.TrimPrefix(args, "<"), ">"), name, args)
+		fmt.Fprintf(&b, "#[repr(transparent)]\npub struct %s%s(pub %s, pub std::marker::PhantomData<fn() -> (%s,)>);\ngo_interface!(%s%s%s);\n",
+			name, args, inner, strings.TrimSuffix(strings.TrimPrefix(args, "<"), ">"), name, args, form)
 	}
 	// The method keys, sorted, and each method's function type, for
 	// reflect's Type.Method.
-	ms := make([]*types.Func, it.NumMethods())
-	for i := range ms {
-		ms[i] = it.Method(i)
-	}
-	sort.Slice(ms, func(i, j int) bool { return strconv.Quote(dynamicKey(ms[i])) < strconv.Quote(dynamicKey(ms[j])) })
+	ms := sortedMethods(it)
 	var keys, ftypes []string
 	for _, m := range ms {
 		keys = append(keys, fmt.Sprintf("%q", dynamicKey(m)))
@@ -727,15 +730,39 @@ func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.N
 			as = append(as, p)
 		}
 		res := e.tupleType(sig.Results())
-		head := fmt.Sprintf("pub fn %s(this: &Iface%s)", ident(m.Name()), prefixComma(ps))
+		head := fmt.Sprintf("pub fn %s(this: &NonEmpty%s)", ident(m.Name()), prefixComma(ps))
 		if res != "()" {
 			head += " -> " + res
 		}
-		fmt.Fprintf(&b, "    %s {\n        let f = this.method::<fn(&gort::Val%s) -> %s>(%q);\n        f(this.val()%s)\n    }\n",
-			head, prefixComma(ts), res, dynamicKey(m), prefixComma(as))
+		// The method's index in the interface's sorted method set, which
+		// its itabs follow.
+		fmt.Fprintf(&b, "    %s {\n        let f = this.method::<fn(&gort::Val%s) -> %s>(%d);\n        f(this.val()%s)\n    }\n",
+			head, prefixComma(ts), res, methodIndex(ms, m), prefixComma(as))
 	}
 	b.WriteString("}\n\n")
 	return b.String()
+}
+
+// methodIndex is m's index among an interface's methods sorted by key,
+// the order of its descriptor's imethods and of its itabs' Fun.
+func methodIndex(sorted []*types.Func, m *types.Func) int {
+	for i, s := range sorted {
+		if dynamicKey(s) == dynamicKey(m) {
+			return i
+		}
+	}
+	panic("rules: an interface method not in its method set: " + m.Name())
+}
+
+// sortedMethods is an interface's methods sorted by key, the order of
+// its descriptor's imethods (interfaceDecl).
+func sortedMethods(it *types.Interface) []*types.Func {
+	ms := make([]*types.Func, it.NumMethods())
+	for i := range ms {
+		ms[i] = it.Method(i)
+	}
+	sort.Slice(ms, func(i, j int) bool { return strconv.Quote(dynamicKey(ms[i])) < strconv.Quote(dynamicKey(ms[j])) })
+	return ms
 }
 
 func prefixComma(xs []string) string {
