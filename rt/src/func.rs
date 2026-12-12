@@ -157,12 +157,7 @@ from_arity!(A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11);
 from_arity!(A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12);
 from_arity!(A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12, A13);
 
-/// `go f(...)`: runs `f` on a thread of its own.
+/// `go f(...)`: runs `f` on a goroutine of its own.
 pub fn go_spawn(f: impl FnOnce() + Send + 'static) {
-    crate::sched::goroutine_started();
-    crate::gc::spawn(64 << 20, move || {
-        crate::panic::run_goroutine(f);
-        crate::sched::goroutine_finished();
-    })
-    .detach();
+    crate::sched::spawn(f)
 }

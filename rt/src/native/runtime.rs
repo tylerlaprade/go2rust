@@ -17,8 +17,9 @@ pub fn NumCPU() -> isize {
     ncpu()
 }
 
-/// GOMAXPROCS reports and sets the setting, which changes nothing here:
-/// every goroutine is a thread.
+/// GOMAXPROCS reports and sets the number of workers that run goroutines
+/// at once (sched.rs). Workers already running stay until they find
+/// nothing to run.
 pub fn GOMAXPROCS(n: isize) -> isize {
     let mut prev = MAXPROCS.load(SeqCst);
     if prev == 0 {
@@ -92,7 +93,7 @@ pub fn Breakpoint() {
 }
 
 pub fn Gosched() {
-    std::thread::yield_now()
+    crate::sched::yield_now()
 }
 
 pub fn Goexit() {

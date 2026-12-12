@@ -186,6 +186,7 @@ Each step ends with every fixture passing and self-hosting identical.
 
 - A program with a data race keeps it. Reads and writes through
   pointers remain unsynchronized, as in Go.
-- Goroutines stay threads.
+- Goroutines stay threads. (They became coroutines later, on a scheduler
+  of the runtime's own: see `docs/goroutines.md`.)
 - The rules do not change shape until step 3, and they change only
   where they wrote copies.

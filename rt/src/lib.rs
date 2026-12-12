@@ -40,19 +40,18 @@ pub use panic::{Defers, GoPanic, RangeDefers};
 pub use slice::{At, GoSeq, Slice};
 pub use string::GoString;
 
-/// Runs a translated program: package initialization, then main, on a
-/// thread with room for Go's deep stacks. A Go program ends when main
-/// returns, whatever its other goroutines are doing.
+/// Runs a translated program: package initialization, then main, as the
+/// main goroutine. A Go program ends when main returns, whatever its
+/// other goroutines are doing.
 pub fn run_main(f: fn()) -> ! {
     gc::init();
     panic::install_hook();
-    gc::spawn(1 << 30, move || {
+    sched::run_main(move || {
         lines::set_main();
         panic::run_goroutine(f);
+        print::flush_stdout();
+        std::process::exit(0)
     })
-    .join();
-    print::flush_stdout();
-    std::process::exit(0)
 }
 
 /// An iterator called its yield function again after the body of the

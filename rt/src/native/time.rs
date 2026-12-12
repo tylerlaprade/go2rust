@@ -23,9 +23,7 @@ pub fn Sleep<D: crate::go::GoUnder<Under = i64>>(d: D) {
     if ns <= 0 {
         return;
     }
-    crate::sched::sleeping(1);
-    std::thread::sleep(std::time::Duration::from_nanos(ns as u64));
-    crate::sched::sleeping(-1);
+    crate::sched::sleep(std::time::Duration::from_nanos(ns as u64));
 }
 
 pub fn now() -> (i64, i32, i64) {
