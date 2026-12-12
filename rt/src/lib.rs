@@ -5,8 +5,13 @@
 
 #![allow(clippy::missing_safety_doc)]
 
+/// Every allocation comes from the collector's heap (gc.rs).
+#[global_allocator]
+static COLLECTED: gc::Collected = gc::Collected;
+
 pub mod chan;
 pub mod func;
+pub mod gc;
 pub mod go;
 pub mod iface;
 pub mod map;
@@ -36,14 +41,12 @@ pub use string::GoString;
 /// thread with room for Go's deep stacks. A Go program ends when main
 /// returns, whatever its other goroutines are doing.
 pub fn run_main(f: fn()) -> ! {
+    gc::init();
     panic::install_hook();
-    let h = std::thread::Builder::new()
-        .stack_size(1 << 30)
-        .spawn(move || {
-            panic::run_goroutine(f);
-        })
-        .expect("go2rust: cannot start main");
-    let _ = h.join();
+    gc::spawn(1 << 30, move || {
+        panic::run_goroutine(f);
+    })
+    .join();
     print::flush_stdout();
     std::process::exit(0)
 }

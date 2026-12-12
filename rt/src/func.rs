@@ -151,11 +151,9 @@ from_arity!(A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12, A13);
 /// `go f(...)`: runs `f` on a thread of its own.
 pub fn go_spawn(f: impl FnOnce() + Send + 'static) {
     crate::sched::goroutine_started();
-    std::thread::Builder::new()
-        .stack_size(64 << 20)
-        .spawn(move || {
-            crate::panic::run_goroutine(f);
-            crate::sched::goroutine_finished();
-        })
-        .expect("go2rust: cannot start a goroutine");
+    crate::gc::spawn(64 << 20, move || {
+        crate::panic::run_goroutine(f);
+        crate::sched::goroutine_finished();
+    })
+    .detach();
 }

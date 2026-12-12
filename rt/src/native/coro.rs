@@ -66,9 +66,7 @@ impl<T: Send + 'static> Pull<T> {
     fn launch(&self) {
         let body = self.st.body.lock().unwrap_or_else(|e| e.into_inner()).take();
         let st = self.st.clone();
-        std::thread::Builder::new()
-            .stack_size(64 << 20)
-            .spawn(move || {
+        crate::gc::spawn(64 << 20, move || {
                 let mut panicked = None;
                 {
                     let g = st.m.lock().unwrap_or_else(|e| e.into_inner());
@@ -87,8 +85,8 @@ impl<T: Send + 'static> Pull<T> {
                 g.done = true;
                 g.turn = Turn::Caller;
                 st.cv.notify_all();
-            })
-            .expect("go2rust: cannot start a coroutine");
+        })
+        .detach();
     }
 
     /// The next value, and whether there was one.

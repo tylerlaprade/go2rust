@@ -86,7 +86,8 @@ fn entry<'a, T>(m: &'a mut HashMap<usize, TimerState>, t: &Ptr<T>) -> Option<&'a
 /// sleeper: the timer will wake someone.
 fn arm(key: usize, gen: u64, when: i64) {
     crate::sched::sleeping(1);
-    std::thread::spawn(move || {
+    // The timer's function is Go code: its thread is a goroutine's.
+    crate::gc::spawn(64 << 20, move || {
         let mut when = when;
         loop {
             let wait = when - super::nanotime();
@@ -127,7 +128,8 @@ fn arm(key: usize, gen: u64, when: i64) {
         crate::sched::sleeping(-1);
         let _g = crate::sched::lock();
         crate::sched::notify();
-    });
+    })
+    .detach();
 }
 
 /// newTimer makes a time.Timer: a zero Timer value of the time package's
