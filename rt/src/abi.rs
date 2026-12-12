@@ -23,13 +23,15 @@ use crate::mem::UPtr;
 /// `abi.Type`.
 #[repr(C)]
 pub struct AbiType {
-    pub size: usize,
+    // Named as Go names them, with an underscore where a field of the
+    // runtime descriptor, which a reference derefs to, has the name.
+    pub size_: usize,
     pub ptr_bytes: usize,
-    pub hash: u32,
+    pub hash_: u32,
     pub tflag: u8,
-    pub align: u8,
-    pub field_align: u8,
-    pub kind: u8,
+    pub align_: u8,
+    pub field_align_: u8,
+    pub kind_: u8,
     pub equal: Func<dyn Fn(UPtr, UPtr) -> bool + Send + Sync>,
     pub gcdata: *const u8,
     pub str_: i32,
@@ -362,6 +364,15 @@ impl Type {
     }
 }
 
+/// Go code holds a type as its abi data; the runtime reads its own
+/// descriptor through it.
+impl std::ops::Deref for AbiType {
+    type Target = Type;
+    fn deref(&self) -> &Type {
+        self.runtime()
+    }
+}
+
 impl AbiType {
     /// The runtime descriptor this abi data is of.
     pub fn runtime(&self) -> &'static Type {
@@ -427,13 +438,13 @@ unsafe fn fill(t: &'static Type, p: *mut AbiType) {
         None => crate::mem::Zero::zero(),
     };
     p.write(AbiType {
-        size: t.size,
+        size_: t.size,
         ptr_bytes: if crate::go::has_pointers(t) { t.size } else { 0 },
-        hash: hash_name(t.name),
+        hash_: hash_name(t.name),
         tflag,
-        align,
-        field_align: align,
-        kind: t.kind as u8,
+        align_: align,
+        field_align_: align,
+        kind_: t.kind as u8,
         equal,
         gcdata: std::ptr::null(),
         str_: name_off(new_name(t.name, "", false, false)),
@@ -562,11 +573,11 @@ mod tests {
     #[test]
     fn headers_are_gcs() {
         let t = <i32 as GoType>::go_type().abi();
-        assert_eq!((t.size, t.kind, t.align, t.ptr_bytes), (4, Kind::Int32 as u8, 4, 0));
+        assert_eq!((t.size_, t.kind_, t.align_, t.ptr_bytes), (4, Kind::Int32 as u8, 4, 0));
         assert_eq!(name(resolve_name_off(t.str_)), "int32");
         assert!(std::ptr::eq(t.runtime(), <i32 as GoType>::go_type()));
         let s = <GoString as GoType>::go_type().abi();
-        assert_eq!((s.size, s.ptr_bytes), (16, 16));
+        assert_eq!((s.size_, s.ptr_bytes), (16, 16));
         assert!(!t.equal.is_nil(), "a comparable type has Equal");
         let a = 3i32;
         let b = 3i32;
@@ -581,17 +592,17 @@ mod tests {
         assert_eq!(name(resolve_name_off(inner.str_)), "*int");
         let arr = <[u16; 5] as GoType>::go_type().abi();
         let at = unsafe { &*(arr as *const AbiType as *const ArrayType) };
-        assert_eq!((at.len, arr.size, unsafe { (*at.elem).size }), (5, 10, 2));
+        assert_eq!((at.len, arr.size_, unsafe { (*at.elem).size_ }), (5, 10, 2));
         assert_eq!(name(resolve_name_off(unsafe { (*at.slice).str_ })), "[]uint16");
         let m = <Map<GoString, Slice<bool>> as GoType>::go_type().abi();
         let mt = unsafe { &*(m as *const AbiType as *const MapType) };
-        assert_eq!(unsafe { ((*mt.key).kind, (*mt.elem).kind) }, (Kind::String as u8, Kind::Slice as u8));
+        assert_eq!(unsafe { ((*mt.key).kind_, (*mt.elem).kind_) }, (Kind::String as u8, Kind::Slice as u8));
         assert!(!mt.hasher.is_nil());
         let f = <crate::func::Func<dyn Fn(isize, GoString) -> bool + Send + Sync> as GoType>::go_type().abi();
         let ft = unsafe { &*(f as *const AbiType as *const FuncType) };
         assert_eq!((ft.in_count, ft.out_count), (2, 1));
         let ps = unsafe { std::slice::from_raw_parts((f as *const AbiType as *const u8).add(std::mem::size_of::<FuncType>()) as *const *const AbiType, 3) };
-        assert_eq!(unsafe { ((*ps[0]).kind, (*ps[1]).kind, (*ps[2]).kind) }, (Kind::Int as u8, Kind::String as u8, Kind::Bool as u8));
+        assert_eq!(unsafe { ((*ps[0]).kind_, (*ps[1]).kind_, (*ps[2]).kind_) }, (Kind::Int as u8, Kind::String as u8, Kind::Bool as u8));
     }
 
     #[test]

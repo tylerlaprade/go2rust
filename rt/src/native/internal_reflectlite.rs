@@ -215,7 +215,7 @@ pub fn ValueOf(i: Iface) -> Value {
 }
 
 pub fn TypeOf(i: Iface) -> Type {
-    to_type(i.t)
+    to_type(i.ty())
 }
 
 fn must(v: &Value) -> &'static Desc {

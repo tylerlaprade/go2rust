@@ -585,7 +585,7 @@ pub fn die(g: GoPanic) -> ! {
         if t.method("RuntimeError()").is_some() && t.method("Error() string").is_some() {
             // runtime errors print as they are; others the same.
         }
-        if t.method("Error() string").is_some() && !std::ptr::eq(t, &ERROR_STRING) && !std::ptr::eq(t, &BOUNDS_ERROR) && t.pkg_path != "runtime" {
+        if t.method("Error() string").is_some() && !std::ptr::eq(t.runtime(), &ERROR_STRING) && !std::ptr::eq(t.runtime(), &BOUNDS_ERROR) && t.pkg_path != "runtime" {
             // Go adds the dynamic type only for printanycustomtype values.
         }
     }

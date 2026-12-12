@@ -776,7 +776,7 @@ impl GoType for rtype {
 }
 
 pub fn TypeOf(i: Iface) -> Type {
-    to_type(i.t)
+    to_type(i.ty())
 }
 
 pub fn TypeFor<T: GoType>() -> Type {
@@ -2081,7 +2081,7 @@ impl Value {
         let (rt, recv) = if t.kind == K::Interface {
             let i = unsafe { (*(self.ptr as *const Iface)).clone() };
             match i.t {
-                Some(dt) => (dt, unsafe { (dt.boxv)(i.w) }),
+                Some(dt) => (dt.runtime(), unsafe { (dt.boxv)(i.w) }),
                 None => panic_str("reflect: Method on nil interface value".to_string()),
             }
         } else {

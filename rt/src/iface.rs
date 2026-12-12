@@ -327,7 +327,9 @@ impl<T: GoHash, const N: usize> GoHash for [T; N] {
 #[derive(Clone, Copy)]
 #[repr(C)]
 pub struct Iface {
-    pub t: Option<&'static Type>,
+    /// The dynamic type, as Go's first word holds it: its abi data
+    /// (crate::abi), through which its runtime descriptor is read.
+    pub t: Option<&'static crate::abi::AbiType>,
     pub w: *const u8,
 }
 
@@ -352,13 +354,19 @@ impl Iface {
     /// Boxes `v`, a value of type `t`.
     #[inline]
     pub fn with_type<T: Any + Send + Sync>(t: &'static Type, v: T) -> Iface {
-        Iface { t: Some(t), w: Box::into_raw(Box::new(v)) as *const u8 }
+        Iface { t: Some(t.abi()), w: Box::into_raw(Box::new(v)) as *const u8 }
     }
 
     #[inline]
     /// An interface value from a descriptor and an already boxed value.
     pub fn with_type_arc(t: &'static Type, v: Gc<Val>) -> Iface {
-        Iface { t: Some(t), w: Gc::as_ptr(&v) as *const u8 }
+        Iface { t: Some(t.abi()), w: Gc::as_ptr(&v) as *const u8 }
+    }
+
+    /// The dynamic type's runtime descriptor, or None for nil.
+    #[inline]
+    pub fn ty(&self) -> Option<&'static Type> {
+        self.t.map(|a| a.runtime())
     }
 
     /// The boxed value, or None for nil.
@@ -416,7 +424,7 @@ impl Iface {
     pub fn assert_type<T: Clone + 'static>(&self, t: &'static Type, iface_name: &str) -> T {
         match self.get::<T>(t) {
             Some(v) => v,
-            None => crate::panic::type_assertion_to(iface_name, self.t, t),
+            None => crate::panic::type_assertion_to(iface_name, self.ty(), t),
         }
     }
 
@@ -434,7 +442,7 @@ impl Iface {
             return self.clone();
         }
         let missing = self.t.and_then(|t| methods.iter().find(|m| !t.has_method(m)).map(|m| bare_method_name(m)));
-        crate::panic::type_assertion(if self.t.is_none() { "interface" } else { from }, self.t, to, missing)
+        crate::panic::type_assertion(if self.t.is_none() { "interface" } else { from }, self.ty(), to, missing)
     }
 
     /// The address of the boxed value, for reflect.

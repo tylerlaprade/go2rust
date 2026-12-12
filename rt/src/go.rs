@@ -1031,7 +1031,7 @@ impl Iface {
     pub fn assert<T: GoType>(&self) -> T {
         match self.downcast::<T>() {
             Some(v) => v,
-            None => crate::panic::type_assertion_to("interface {}", self.t, T::go_type()),
+            None => crate::panic::type_assertion_to("interface {}", self.ty(), T::go_type()),
         }
     }
 
@@ -1063,7 +1063,7 @@ impl Iface {
             return self.clone();
         }
         let missing = self.t.and_then(|t| methods.iter().find(|m| !t.has_method(m)).map(|m| crate::iface::bare_method_name(m)));
-        crate::panic::type_assertion(if self.t.is_none() { "interface" } else { "interface {}" }, self.t, to, missing)
+        crate::panic::type_assertion(if self.t.is_none() { "interface" } else { "interface {}" }, self.ty(), to, missing)
     }
 
     /// `v, ok := x.(I)`.
