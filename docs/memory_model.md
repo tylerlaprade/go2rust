@@ -135,9 +135,14 @@ Each step ends with every fixture passing and self-hosting identical.
 
    Objects held only in a `Vec`, a static, a boxed closure, a channel
    between goroutines, or a panic payload during unwinding all survived
-   repeated collections. Objects held only in a `thread_local!` were
-   freed. Boehm does not scan thread-local storage, so the runtime must
-   register its thread-locals as roots or keep Go values out of them.
+   repeated collections. So did objects held only in a `thread_local!`
+   of a spawned thread: glibc puts a thread's static TLS block inside its
+   stack mapping, which Boehm scans. The process's first thread is the
+   exception, because its TLS block is allocated apart from its stack.
+   Objects held only in its thread-locals were freed. Go code already
+   runs on spawned threads (`run_main`), and the first thread only joins.
+   That thread's TLS block still has to be registered as a root, because
+   std keeps allocations there.
    Allocations aligned past 16 bytes, such as `mpsc`'s cache-padded
    slots, need `GC_memalign`.
 2. **Switch the runtime's memory, keeping its API.** Thin `Copy`
