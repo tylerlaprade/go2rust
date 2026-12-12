@@ -253,10 +253,43 @@ func (e *Emitter) frameID(n ast.Node) string {
 	return ""
 }
 
+// endsInReturn reports a function whose last statement is a return or a
+// call of panic, which never falls off its end, and has no goto.
+func (e *Emitter) endsInReturn(fn *facts.Func) bool {
+	var body *ast.BlockStmt
+	switch n := fn.Node.(type) {
+	case *ast.FuncDecl:
+		body = n.Body
+	case *ast.FuncLit:
+		body = n.Body
+	}
+	// A goto's labels make the body a loop over its parts (3.10), which
+	// does not end where the Go does.
+	if body == nil || len(body.List) == 0 || fn.HasGoto {
+		return false
+	}
+	switch last := body.List[len(body.List)-1].(type) {
+	case *ast.ReturnStmt:
+		return true
+	case *ast.ExprStmt:
+		if call, ok := unparen(last.X).(*ast.CallExpr); ok {
+			if id, ok := unparen(call.Fun).(*ast.Ident); ok {
+				_, builtin := e.facts.Types.ObjectOf(id).(*types.Builtin)
+				return builtin && id.Name == "panic"
+			}
+		}
+	}
+	return false
+}
+
 // fallOffEnd ends a function that Go lets fall off its end only when it
 // returns nothing; others end in a return or a panic, and Rust needs no
 // tail.
 func (e *Emitter) fallOffEnd(fn *facts.Func) string {
+	if fn.Sig.Results().Len() > 0 && e.endsInReturn(fn) {
+		// Its last statement returns or panics: Rust sees that too.
+		return ""
+	}
 	if fn.Sig.Results().Len() > 0 && fn.Results != nil {
 		// A named-results function may end in a bare return only; Rust
 		// still wants a value on paths it cannot prove unreachable.

@@ -434,8 +434,21 @@ func (e *Emitter) opAssign(s *ast.AssignStmt) string {
 	}
 	pPre, pRoot, pPath := e.placeOf(l)
 	nv := e.applyOp(op, e.readPlace(pRoot, pPath, lt), rhs, lt, rt)
+	return e.updatePlace(pPre, pRoot, pPath, nv)
+}
+
+// updatePlace writes a place's new value computed from its old one: a
+// plain variable's path takes it directly, x = (x + 1); through a
+// pointer the value is computed first, outside the write.
+func (e *Emitter) updatePlace(pre []string, root, path, nv string) string {
+	if root == "" && len(pre) == 0 {
+		return e.writePlace(root, path, nv) + ";\n"
+	}
+	if root == "" {
+		return "{ " + strings.Join(pre, " ") + " " + e.writePlace(root, path, nv) + "; }\n"
+	}
 	tv := e.tmpName("value")
-	return "{ " + strings.Join(pPre, " ") + " let " + tv + " = " + nv + "; " + e.writePlace(pRoot, pPath, tv) + "; }\n"
+	return "{ " + strings.Join(pre, " ") + " let " + tv + " = " + nv + "; " + e.writePlace(root, path, tv) + "; }\n"
 }
 
 // applyOp is the arithmetic of op= and ++, as the binary rule writes it.
@@ -480,8 +493,7 @@ func (e *Emitter) incDec(s *ast.IncDecStmt) string {
 	}
 	pPre, pRoot, pPath := e.placeOf(s.X)
 	nv := e.applyOp(op, e.readPlace(pRoot, pPath, t), one, t, core(t))
-	tv := e.tmpName("value")
-	return "{ " + strings.Join(pPre, " ") + " let " + tv + " = " + nv + "; " + e.writePlace(pRoot, pPath, tv) + "; }\n"
+	return e.updatePlace(pPre, pRoot, pPath, nv)
 }
 
 // ---- return (3.11).

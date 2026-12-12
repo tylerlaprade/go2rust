@@ -232,7 +232,7 @@ func (e *Emitter) receiver(x ast.Expr, sel *types.Selection) (string, []string) 
 	var root, ppath string
 	switch {
 	case len(path) == 0 && isPointer(xt):
-		pre, root = e.operand(x)
+		pre, root = e.recvOperand(x)
 	case len(path) == 0:
 		pre, root, ppath = e.placeOf(x)
 	default:
