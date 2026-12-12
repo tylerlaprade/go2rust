@@ -61,15 +61,22 @@ them:
 
 - `abi.Type`, then the kind's fields, then `UncommonType` and the
   method array, in one allocation.
-- The runtime's extras (zero value, copy, boxing, map and channel
-  operations) sit in the same allocation *before* the `abi.Type`, where
-  Go code never looks. The runtime finds them at a fixed negative
-  offset.
+- The word before the `abi.Type` holds the address of the runtime's
+  descriptor (zero value, copy, boxing, map and channel operations),
+  where Go code never looks. The runtime finds it at a fixed negative
+  offset (`AbiType::runtime`, and `Deref` to `Type`).
 - `NameOff`, `TypeOff` and `TextOff` are indices into tables of the
   runtime. `resolveNameOff` and the others look them up. Names are
   encoded as `abi.Name` encodes them.
 - No type is marked `KindDirectIface`. An interface's data word always
   points to a box, so reflect's `flagIndir` paths are the ones taken.
+
+Done, December 2026 (`rt/src/abi.rs`). A descriptor makes its abi data
+when first asked for it (`Type::abi`): a type's parts may point back to
+it, so the data is built under a lock its thread may take again, and a
+part being built further up the thread's stack lends its address. The
+runtime's descriptors stay where they are, statics among them. An
+interface's first word is the abi data (`Iface::t`).
 
 **4c. Interfaces carry itabs.**
 
@@ -91,6 +98,21 @@ Each sub-step ends with every fixture passing and self-hosting
 identical, as before.
 
 ## Step 5: the source tier
+
+`internal/abi` (two intrinsics left as hooks) and `internal/reflectlite`
+(seven hooks: `chanlen`, `maplen`, `unsafe_New`, `ifaceE2I`,
+`typedmemmove`, `resolveNameOff`, `resolveTypeOff`) are translated from
+source, December 2026. A map's object starts with its length and a
+channel's with a function counting its queue, so `maplen` and `chanlen`
+need no element types.
+
+`reflect` remains, and its hooks are the hard part: about 45, among them
+`call` and `makeFuncStub`, the calling convention below. A function
+value `reflect.MakeFunc` makes is a raw object whose first word is
+`makeFuncStub`'s address and which has no Rust closure behind it, so the
+runtime's `Func` has to recognize that code word and call through
+`callReflect`.
+
 
 - `internal/abi`, `internal/reflectlite` and `reflect` leave
   `NativePackage` (`rules/decl.go`) and become source with hooks in
