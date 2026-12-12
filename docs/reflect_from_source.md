@@ -99,6 +99,31 @@ interface's first word is the abi data (`Iface::t`).
 - Generic code reaches a value's dynamic type through `GoType`, which
   each interface type implements knowing its own form.
 
+How, in order (December 2026):
+
+1. **The itab** (`rt/src/abi.rs`): `ITab` laid out as `abi.ITab`,
+   `{Inter, Type, Hash, Fun[n]}`, one per (interface type, dynamic type)
+   pair, built when first needed and kept in a table, as `getitab` keeps
+   its own. `Fun[i]` is the address of the dynamic type's `Method`
+   entry for the interface's `i`th method in sorted order, the order
+   `imethods` keeps. A type that lacks a method gets no itab.
+2. **The value** (`rt/src/iface.rs`): a non-empty interface is a Rust
+   type of its own, `Itab` interface `{tab, w}`, the same two words as
+   gc's. Its dynamic type is `tab.Type`; to `any` is
+   `Iface { t: tab.Type, w }`; from `any`, after an assertion checked
+   the methods, it looks the itab up. ==, hashing and printing go
+   through the `any` form. `go_interface!` declares a non-empty
+   interface's newtype over it.
+3. **The rules**: a non-empty interface type is a newtype of the itab
+   form; conversions between interface types (4.6) switch the first
+   word; a method call indexes the receiver's static interface type's
+   itab, whatever interface declares the method (an embedded one's
+   method is called through the embedding interface's itab); `error`
+   is a non-empty interface like any other, in the runtime too.
+4. Every fixture passing and self-hosting identical, and the abi data's
+   `InterfaceType` and reflect's `nonEmptyInterface` reading the same
+   words.
+
 Each sub-step ends with every fixture passing and self-hosting
 identical, as before.
 

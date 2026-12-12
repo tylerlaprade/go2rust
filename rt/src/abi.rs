@@ -548,6 +548,78 @@ unsafe fn fill(t: &'static Type, p: *mut AbiType) {
     }
 }
 
+// ---- Itabs.
+
+/// `abi.ITab`: an interface type, a dynamic type that implements it, the
+/// dynamic type's hash, and its methods in the interface's order, the
+/// sorted order `Type::imethods` keeps. A non-empty interface value's
+/// first word points to one. `Fun` has as many words as the interface
+/// has methods; each is the address of the dynamic type's `Method` entry
+/// (crate::iface::Method).
+#[repr(C)]
+pub struct ITab {
+    pub inter: *const InterfaceType,
+    pub typ: *const AbiType,
+    pub hash: u32,
+    pub fun: [usize; 1],
+}
+
+unsafe impl Send for ITab {}
+unsafe impl Sync for ITab {}
+
+/// The itabs built so far, by interface and dynamic type, as gc's
+/// itabTable keeps them: (interface, type) addresses to the itab's.
+static ITABS: Mutex<Option<std::collections::HashMap<(usize, usize), usize>>> = Mutex::new(None);
+
+/// The itab of the dynamic type `t` for the interface type `inter`, built
+/// when first asked for; none when `t` lacks one of `inter`'s methods.
+pub fn itab(inter: &'static Type, t: &'static Type) -> Option<&'static ITab> {
+    let key = (inter as *const Type as usize, t as *const Type as usize);
+    if let Some(&p) = ITABS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).get(&key) {
+        return if p == 0 { None } else { Some(unsafe { &*(p as *const ITab) }) };
+    }
+    // Built outside the table's lock: building abi data may ask for
+    // other itabs.
+    let mut fun = Vec::with_capacity(inter.imethods.len());
+    for m in inter.imethods {
+        match t.method_entry(m) {
+            Some(e) => fun.push(e as *const crate::iface::Method as usize),
+            None => {
+                ITABS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).insert(key, 0);
+                return None;
+            }
+        }
+    }
+    let at = t.abi();
+    let mut words = vec![inter.abi() as *const AbiType as usize, at as *const AbiType as usize, at.hash_ as usize];
+    words.extend(fun);
+    if inter.imethods.is_empty() {
+        words.push(0);
+    }
+    let p = Box::leak(words.into_boxed_slice()).as_ptr() as usize;
+    // Another thread may have built it meanwhile: the first one stays.
+    let p = *ITABS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).entry(key).or_insert(p);
+    Some(unsafe { &*(p as *const ITab) })
+}
+
+impl ITab {
+    /// The interface type.
+    pub fn inter(&self) -> &'static Type {
+        unsafe { (*(self.inter as *const AbiType)).runtime() }
+    }
+
+    /// The dynamic type.
+    pub fn dyn_type(&self) -> &'static Type {
+        unsafe { (*self.typ).runtime() }
+    }
+
+    /// The dynamic type's method for the interface's `i`th method.
+    pub fn method(&self, i: usize) -> &'static crate::iface::Method {
+        debug_assert!(i < self.inter().imethods.len(), "go2rust: an itab's method {i} out of range");
+        unsafe { &*(*self.fun.as_ptr().add(i) as *const crate::iface::Method) }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

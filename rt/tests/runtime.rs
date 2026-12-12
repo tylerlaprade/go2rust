@@ -100,9 +100,28 @@ fn many_stacks() {
     }
 }
 
+/// An itab: the dynamic type's methods in the interface's order, one
+/// itab per pair, and none for a type without the methods.
+fn itabs() {
+    use gort::abi::itab;
+    use gort::go::GoType;
+    let inter = gort::go::error::go_type();
+    let e = gort::panic::error_value("boom");
+    let t = e.ty().expect("an error value has a type");
+    let tab = itab(inter, t).expect("an error value's type implements error");
+    assert!(std::ptr::eq(tab.inter(), inter));
+    assert!(std::ptr::eq(tab.dyn_type(), t));
+    let m = tab.method(0);
+    assert_eq!(m.name, "Error() string");
+    let f = m.f.downcast_ref::<fn(&gort::iface::Val) -> gort::GoString>().expect("Error's wrapper");
+    assert_eq!(f(e.val()).as_bytes(), b"boom");
+    assert!(std::ptr::eq(itab(inter, t).unwrap(), tab));
+    assert!(itab(inter, <isize as GoType>::go_type()).is_none());
+}
+
 fn main() {
     gort::gc::init();
-    let tests: &[(&str, fn())] = &[("switches_there_and_back", switches_there_and_back), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks)];
+    let tests: &[(&str, fn())] = &[("switches_there_and_back", switches_there_and_back), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs)];
     let filter = std::env::args().nth(1).filter(|a| !a.starts_with('-'));
     let mut failed = 0;
     for (name, f) in tests {
