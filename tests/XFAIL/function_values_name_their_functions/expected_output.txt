@@ -1,0 +1,8 @@
+main.double
+main.square
+strings.ToUpper
+main.apply[...]
+main.main
+double is main.double [2 4 6]
+square is main.square [1 4 9]
+main.go 18
