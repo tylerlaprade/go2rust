@@ -32,7 +32,7 @@ pub use chan::{Chan, RecvChan, SendChan};
 pub use func::{go_spawn, Frame, Framed, Func};
 pub use go::{describe, describe_comparable, describe_interface, describe_struct, go_offset, prelude, Parts, TypeName, SIZE_FROM_PARTS};
 pub use print::Printable;
-pub use iface::{Field, GoHash, Iface, Kind, Method, Type, Val};
+pub use iface::{Field, GoHash, Iface, Kind, Method, NonEmpty, Type, Val};
 pub use map::{Map, MapIter, StrIter};
 pub use mem::{Gc, Ptr, UPtr, Zero};
 pub use num::{GoInt, C128, C64};

@@ -89,6 +89,15 @@ impl Printable for Iface {
     }
 }
 
+/// println of a non-empty interface: its itab's address and its data
+/// word, as gc's printiface prints them.
+impl Printable for crate::iface::NonEmpty {
+    fn print_to(&self, out: &mut Vec<u8>) {
+        let t = self.tab.map(|t| t as *const _ as usize).unwrap_or(0);
+        out.extend_from_slice(format!("({:#x},{:#x})", t, self.data_ptr() as usize).as_bytes())
+    }
+}
+
 /// runtime.printfloat: `+1.500000e+000`.
 pub fn print_float(v: f64) -> String {
     if v.is_nan() {

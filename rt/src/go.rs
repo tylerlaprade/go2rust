@@ -33,9 +33,7 @@ pub trait GoType: Copy + Send + Sync + 'static {
     /// type, as Go passes it.
     fn from_arg(i: Iface) -> Self {
         if i.is_nil() && Self::go_type().kind == Kind::Interface {
-            assert_eq!(std::mem::size_of::<Self>(), std::mem::size_of::<Iface>());
-            let i = std::mem::ManuallyDrop::new(i);
-            return unsafe { std::mem::transmute_copy::<Iface, Self>(&i) };
+            return from_any::<Self>(i);
         }
         i.assert::<Self>()
     }
@@ -596,6 +594,7 @@ fn build<T: GoType + Zero>(name: String, pkg_path: &'static str, kind: Kind, siz
         params: &[],
         results: &[],
         variadic: false,
+        itab: false,
         sig,
         chan_dir,
         imethods: &[],
@@ -706,12 +705,13 @@ fn hash_fields<T: GoType>(a: &Val) -> u64 {
 /// The descriptor of a named interface type: Go compares and hashes its
 /// values by their dynamic values. `imethods` are the interface's method
 /// keys, sorted.
-pub fn describe_interface<T: GoType + Zero + PartialEq + GoHash>(name: impl TypeName, pkg_path: &'static str, imethods: &'static [&'static str], itypes: fn() -> Vec<fn() -> &'static Type>) -> &'static Type {
+pub fn describe_interface<T: GoType + Zero + PartialEq + GoHash + GoInterface>(name: impl TypeName, pkg_path: &'static str, imethods: &'static [&'static str], itypes: fn() -> Vec<fn() -> &'static Type>) -> &'static Type {
     let id = TypeId::of::<T>();
     if let Some(t) = cached(id) {
         return t;
     }
     let mut t = build::<T>(name.type_name(), pkg_path, Kind::Interface, 16, Vec::new(), Parts::None, Some(eq_erased::<T>), Some(hash_erased::<T>), ptr_of::<T>());
+    t.itab = T::ITAB;
     t.imethods = imethods;
     t.itypes = leak(itypes());
     cache(id, t)
@@ -1031,6 +1031,48 @@ impl GoType for Iface {
 
 // ---- Interface values (4.6).
 
+/// An interface type's Rust type: Iface, or a transparent newtype of
+/// Iface or of NonEmpty (go_interface!), which says which.
+pub trait GoInterface {
+    /// Whether its values hold an itab (NonEmpty).
+    const ITAB: bool;
+}
+
+impl GoInterface for Iface {
+    const ITAB: bool = false;
+}
+
+/// A value of the interface type T as `any`: its dynamic type and value.
+pub fn to_any<T: GoType>(v: T) -> Iface {
+    let t = T::go_type();
+    assert!(t.kind == Kind::Interface && std::mem::size_of::<T>() == std::mem::size_of::<Iface>(), "go2rust: {} is not an interface type", t.name);
+    let v = std::mem::ManuallyDrop::new(v);
+    // SAFETY: an interface type is Iface or a transparent newtype of Iface
+    // or of NonEmpty, as its descriptor's itab says.
+    unsafe {
+        if t.itab {
+            std::mem::transmute_copy::<T, crate::iface::NonEmpty>(&v).to_any()
+        } else {
+            std::mem::transmute_copy::<T, Iface>(&v)
+        }
+    }
+}
+
+/// The interface value `i`, whose dynamic type has the interface type
+/// T's methods, or nil, as a value of T.
+pub fn from_any<T: GoType>(i: Iface) -> T {
+    let t = T::go_type();
+    assert!(t.kind == Kind::Interface && std::mem::size_of::<T>() == std::mem::size_of::<Iface>(), "go2rust: {} is not an interface type", t.name);
+    // SAFETY: as to_any.
+    unsafe {
+        if t.itab {
+            std::mem::transmute_copy::<crate::iface::NonEmpty, T>(&crate::iface::NonEmpty::of(i, t))
+        } else {
+            std::mem::transmute_copy::<Iface, T>(&i)
+        }
+    }
+}
+
 impl Iface {
     /// A concrete value boxed into an interface.
     pub fn new<T: GoType>(v: T) -> Iface {
@@ -1040,9 +1082,7 @@ impl Iface {
         // interface type is Iface or a transparent newtype of it
         // (go_interface!).
         if t.kind == Kind::Interface {
-            assert_eq!(std::mem::size_of::<T>(), std::mem::size_of::<Iface>(), "go2rust: interface type {} is not an Iface", t.name);
-            let v = std::mem::ManuallyDrop::new(v);
-            return unsafe { std::mem::transmute_copy::<T, Iface>(&v) };
+            return to_any(v);
         }
         Iface::with_type(t, v)
     }
@@ -1079,11 +1119,8 @@ impl Iface {
             return None;
         }
         if T::go_type().kind == Kind::Interface {
-            // To an interface type: the same value, as that type, an Iface
-            // or a transparent newtype of one (go_interface!).
-            assert_eq!(std::mem::size_of::<T>(), std::mem::size_of::<Iface>());
-            let i = std::mem::ManuallyDrop::new(self.clone());
-            return Some(unsafe { std::mem::transmute_copy::<Iface, T>(&i) });
+            // To an interface type: the same value, as that type.
+            return Some(from_any::<T>(*self));
         }
         self.val_opt().and_then(|v| v.downcast_ref::<T>()).cloned()
     }
@@ -1792,7 +1829,7 @@ pub mod prelude {
     // Field, Kind, Method, Type and Val, the descriptors' parts, are
     // not here: Go programs name their own types so (go/ast.Field,
     // reflect.Kind), and generated code writes gort::Field instead.
-    pub use crate::iface::{GoHash, Iface};
+    pub use crate::iface::{GoHash, Iface, NonEmpty};
     pub use crate::map::Map;
     pub use crate::mem::{Ptr, UPtr, Zero};
     pub use crate::num::{C128, C64};
@@ -1923,12 +1960,21 @@ impl error {
 #[macro_export]
 macro_rules! go_interface {
     ($name:ident <$($tp:ident),*>) => {
-        $crate::go_interface!(@impls $name [$($tp),*] (<$crate::iface::Iface as $crate::mem::Zero>::zero(), std::marker::PhantomData));
+        $crate::go_interface!(@impls $name [$($tp),*] Iface false (<$crate::iface::Iface as $crate::mem::Zero>::zero(), std::marker::PhantomData));
     };
     ($name:ident) => {
-        $crate::go_interface!(@impls $name [] (<$crate::iface::Iface as $crate::mem::Zero>::zero()));
+        $crate::go_interface!(@impls $name [] Iface false (<$crate::iface::Iface as $crate::mem::Zero>::zero()));
     };
-    (@impls $name:ident [$($tp:ident),*] ($($zero:tt)*)) => {
+    ($name:ident <$($tp:ident),*>: NonEmpty) => {
+        $crate::go_interface!(@impls $name [$($tp),*] NonEmpty true (<$crate::iface::NonEmpty as $crate::mem::Zero>::zero(), std::marker::PhantomData));
+    };
+    ($name:ident: NonEmpty) => {
+        $crate::go_interface!(@impls $name [] NonEmpty true (<$crate::iface::NonEmpty as $crate::mem::Zero>::zero()));
+    };
+    (@impls $name:ident [$($tp:ident),*] $inner:ident $itab:literal ($($zero:tt)*)) => {
+        impl<$($tp),*> $crate::go::GoInterface for $name<$($tp),*> {
+            const ITAB: bool = $itab;
+        }
         impl<$($tp),*> Copy for $name<$($tp),*> {}
         impl<$($tp),*> Clone for $name<$($tp),*> {
             fn clone(&self) -> Self {
@@ -1958,13 +2004,13 @@ macro_rules! go_interface {
             }
         }
         impl<$($tp),*> std::ops::Deref for $name<$($tp),*> {
-            type Target = $crate::iface::Iface;
-            fn deref(&self) -> &$crate::iface::Iface {
+            type Target = $crate::iface::$inner;
+            fn deref(&self) -> &$crate::iface::$inner {
                 &self.0
             }
         }
         impl<$($tp),*> std::ops::DerefMut for $name<$($tp),*> {
-            fn deref_mut(&mut self) -> &mut $crate::iface::Iface {
+            fn deref_mut(&mut self) -> &mut $crate::iface::$inner {
                 &mut self.0
             }
         }

@@ -31,6 +31,7 @@ macro_rules! basic {
             results: &[],
             variadic: false,
             sig: None,
+            itab: false,
             chan_dir: 0,
             imethods: &[],
             itypes: &[],

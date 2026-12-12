@@ -109,6 +109,9 @@ pub struct Type {
     pub params: &'static [&'static Type],
     pub results: &'static [&'static Type],
     pub variadic: bool,
+    /// Whether values of this interface type hold an itab (NonEmpty)
+    /// rather than their dynamic type (Iface).
+    pub itab: bool,
     /// A named func type's signature: the unnamed func type it is a name
     /// for, whose parameters, results and operations it has (Type::sig).
     pub sig: Option<fn() -> &'static Type>,
@@ -505,6 +508,153 @@ impl Iface {
     /// boxed value.
     pub fn data_ptr(&self) -> *const u8 {
         self.w
+    }
+}
+
+/// A value of a non-empty interface type: the itab of its dynamic type
+/// for the interface type (crate::abi::itab) and the data word, the two
+/// words of gc's iface. The data word is an Iface's: a pointer-shaped
+/// value itself, else the address of the boxed value. As `any` it is
+/// the itab's dynamic type with the same word (to_any).
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct NonEmpty {
+    pub tab: Option<&'static crate::abi::ITab>,
+    pub w: *const u8,
+}
+
+unsafe impl Send for NonEmpty {}
+unsafe impl Sync for NonEmpty {}
+
+impl Zero for NonEmpty {
+    fn zero() -> Self {
+        NonEmpty { tab: None, w: std::ptr::null() }
+    }
+}
+
+impl Default for NonEmpty {
+    fn default() -> Self {
+        Self::zero()
+    }
+}
+
+impl NonEmpty {
+    /// The interface value `i` as a value of the non-empty interface type
+    /// `inter`: i's dynamic type has inter's methods, as an assertion or
+    /// the type checker made sure. nil stays nil.
+    pub fn of(i: Iface, inter: &'static Type) -> NonEmpty {
+        match i.ty() {
+            None => NonEmpty::zero(),
+            Some(t) => match crate::abi::itab(inter, t) {
+                Some(tab) => NonEmpty { tab: Some(tab), w: i.w },
+                None => panic!("go2rust: {} does not implement {}", t.name, inter.name),
+            },
+        }
+    }
+
+    /// The same value as `any`: its dynamic type and data word.
+    #[inline]
+    pub fn to_any(&self) -> Iface {
+        Iface { t: self.tab.map(|tab| unsafe { &*tab.typ }), w: self.w }
+    }
+
+    /// The dynamic type's runtime descriptor, or None for nil.
+    #[inline]
+    pub fn ty(&self) -> Option<&'static Type> {
+        self.tab.map(|tab| tab.dyn_type())
+    }
+
+    pub fn is_nil(&self) -> bool {
+        self.tab.is_none()
+    }
+
+    /// The address of the value, as Iface::value_addr gives it: the data
+    /// word's own for a pointer-shaped type.
+    #[inline]
+    pub fn value_addr(&self) -> *const u8 {
+        match self.ty() {
+            Some(t) if t.direct => &self.w as *const *const u8 as *const u8,
+            _ => self.w,
+        }
+    }
+
+    /// The boxed value, or None for nil.
+    pub fn val_opt(&self) -> Option<&Val> {
+        // SAFETY: the data word holds a value of the dynamic type.
+        self.ty().map(|t| unsafe { (t.as_val)(self.value_addr()) })
+    }
+
+    /// The value, for calling a method on it. A nil interface panics.
+    #[inline]
+    pub fn val(&self) -> &Val {
+        match self.val_opt() {
+            Some(v) => v,
+            None => crate::panic::nil_deref(),
+        }
+    }
+
+    /// The dynamic type's method for the interface's `i`th method, in
+    /// sorted order, as the function type F, `fn(&Val, A…) -> R`. A nil
+    /// interface panics as Go's does.
+    #[inline]
+    pub fn method<F: Copy + 'static>(&self, i: usize) -> F {
+        let Some(tab) = self.tab else { crate::panic::nil_deref() };
+        let m = tab.method(i);
+        match m.f.downcast_ref::<F>() {
+            Some(f) => *f,
+            None => panic!("go2rust: the method {} of {} is not a {}", m.name, tab.dyn_type().name, std::any::type_name::<F>()),
+        }
+    }
+
+    /// Whether the dynamic type is `t`.
+    pub fn is_type(&self, t: &'static Type) -> bool {
+        self.to_any().is_type(t)
+    }
+
+    /// The data word.
+    pub fn data_ptr(&self) -> *const u8 {
+        self.w
+    }
+}
+
+impl PartialEq for NonEmpty {
+    fn eq(&self, o: &Self) -> bool {
+        self.to_any() == o.to_any()
+    }
+}
+
+impl GoHash for NonEmpty {
+    fn go_hash(&self, h: &mut dyn Hasher) {
+        self.to_any().go_hash(h)
+    }
+}
+
+/// The value of an interface type read from memory, `p`, as `any`:
+/// an Iface, or a NonEmpty for an interface type whose values hold an
+/// itab (Type::itab).
+///
+/// # Safety
+///
+/// `p` holds a value of the interface type `t`.
+pub unsafe fn iface_at(t: &'static Type, p: *const u8) -> Iface {
+    if t.itab {
+        (*(p as *const NonEmpty)).to_any()
+    } else {
+        *(p as *const Iface)
+    }
+}
+
+/// Stores `i` at `p` as a value of the interface type `t`, whose methods
+/// i's dynamic type has.
+///
+/// # Safety
+///
+/// `p` holds a value of the interface type `t`.
+pub unsafe fn set_iface_at(t: &'static Type, p: *mut u8, i: Iface) {
+    if t.itab {
+        *(p as *mut NonEmpty) = NonEmpty::of(i, t);
+    } else {
+        *(p as *mut Iface) = i;
     }
 }
 

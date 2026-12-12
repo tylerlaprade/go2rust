@@ -1175,7 +1175,7 @@ fn boxed(t: &'static Desc, v: Gc<Val>, flag: usize) -> Value {
 /// an interface type, as a call's argument or result of that type is.
 fn value_as(t: &'static Desc, i: Iface) -> Value {
     if t.kind == K::Interface {
-        boxed(t, crate::mem::boxed(i), 0)
+        boxed(t, box_iface(t, i), 0)
     } else {
         ValueOf(i)
     }
@@ -1625,7 +1625,7 @@ impl Value {
                 Value { typ_: Some((t.elem.unwrap())()), ptr: up.p, flag: ADDR | (self.flag & RO) }
             }
             K::Interface => {
-                let i = unsafe { (*(self.ptr as *const Iface)).clone() };
+                let i = unsafe { crate::iface::iface_at(t, self.ptr) };
                 match i.t {
                     Some(it) => Value { typ_: Some(it), ptr: i.value_box(), flag: self.flag & RO },
                     None => Value::zero(),
@@ -1706,7 +1706,7 @@ impl Value {
             panic_str("reflect.Value.Interface: cannot return value obtained from unexported field or method".to_string());
         }
         if t.kind == K::Interface {
-            return unsafe { (*(self.ptr as *const Iface)).clone() };
+            return unsafe { crate::iface::iface_at(t, self.ptr) };
         }
         Iface::with_type_arc(t, unsafe { (t.boxv)(self.ptr) })
     }
@@ -1785,11 +1785,16 @@ impl Value {
                 panic_str(format!("reflect.Set: value of type {} is not assignable to type {}", xt.name, t.name));
             }
             let b = Iface::with_type_arc(xt, unsafe { (xt.boxv)(x.ptr) });
-            unsafe { *(self.ptr as *mut Iface) = b };
+            unsafe { crate::iface::set_iface_at(t, self.ptr, b) };
             return;
         }
         if !crate::iface::same(t, xt) && !(t.kind == K::Interface && xt.kind == K::Interface) {
             panic_str(format!("reflect.Set: value of type {} is not assignable to type {}", xt.name, t.name));
+        }
+        if t.kind == K::Interface && !crate::iface::same(t, xt) {
+            // From one interface type to another: each has its own form.
+            unsafe { crate::iface::set_iface_at(t, self.ptr, crate::iface::iface_at(xt, x.ptr)) };
+            return;
         }
         unsafe { (t.copy)(self.ptr, x.ptr) }
     }
@@ -1930,8 +1935,10 @@ impl Value {
             if !implements(xt, et) {
                 panic_str(format!("reflect.Value.Send: value of type {} is not assignable to type {}", xt.name, et.name));
             }
-            crate::mem::boxed(Iface::with_type_arc(xt, unsafe { (xt.boxv)(x.ptr) }))
-        } else if crate::iface::same(et, xt) || (et.kind == K::Interface && xt.kind == K::Interface) {
+            box_iface(et, Iface::with_type_arc(xt, unsafe { (xt.boxv)(x.ptr) }))
+        } else if et.kind == K::Interface && xt.kind == K::Interface {
+            box_iface(et, unsafe { crate::iface::iface_at(xt, x.ptr) })
+        } else if crate::iface::same(et, xt) {
             unsafe { (xt.boxv)(x.ptr) }
         } else {
             panic_str(format!("reflect.Value.Send: value of type {} is not assignable to type {}", xt.name, et.name))
@@ -2088,7 +2095,7 @@ impl Value {
     /// its dynamic value's.
     fn method_value(&self, t: &'static Desc, key: &str) -> Value {
         let (rt, recv) = if t.kind == K::Interface {
-            let i = unsafe { (*(self.ptr as *const Iface)).clone() };
+            let i = unsafe { crate::iface::iface_at(t, self.ptr) };
             match i.t {
                 Some(dt) => (dt.runtime(), unsafe { (dt.boxv)(i.value_addr()) }),
                 None => panic_str("reflect: Method on nil interface value".to_string()),
@@ -2503,8 +2510,8 @@ fn convert(v: &Value, st: &'static Desc, dt: &'static Desc, op: Cvt) -> Value {
         Cvt::SliceArrayPtr => unsupported("Value.Convert of a slice to a pointer to an array"),
         Cvt::Direct => return converted(boxed(dt, unsafe { (dt.boxv)(v.ptr) }, 0), v),
         Cvt::ToInterface => {
-            let i = if st.kind == K::Interface { unsafe { (*(v.ptr as *const Iface)).clone() } } else { Iface::with_type_arc(st, unsafe { (st.boxv)(v.ptr) }) };
-            return converted(boxed(dt, crate::mem::boxed(i), 0), v);
+            let i = if st.kind == K::Interface { unsafe { crate::iface::iface_at(st, v.ptr) } } else { Iface::with_type_arc(st, unsafe { (st.boxv)(v.ptr) }) };
+            return converted(boxed(dt, box_iface(dt, i), 0), v);
         }
     }
     converted(out, v)
@@ -2518,12 +2525,25 @@ fn assigned(x: &Value, t: &'static Desc, ctx: &str) -> Gc<Val> {
         if !implements(xt, t) {
             panic_str(format!("{ctx}: value of type {} is not assignable to type {}", xt.name, t.name));
         }
-        return crate::mem::boxed(Iface::with_type_arc(xt, unsafe { (xt.boxv)(x.ptr) }));
+        return box_iface(t, Iface::with_type_arc(xt, unsafe { (xt.boxv)(x.ptr) }));
     }
     if !crate::iface::same(t, xt) && !(t.kind == K::Interface && xt.kind == K::Interface) {
         panic_str(format!("{ctx}: value of type {} is not assignable to type {}", xt.name, t.name));
     }
+    if t.kind == K::Interface && !crate::iface::same(t, xt) {
+        return box_iface(t, unsafe { crate::iface::iface_at(xt, x.ptr) });
+    }
     unsafe { (t.boxv)(x.ptr) }
+}
+
+/// An interface value boxed as a value of the interface type `t`, in
+/// t's form: an Iface, or a NonEmpty with its itab for t.
+fn box_iface(t: &'static Desc, i: Iface) -> Gc<Val> {
+    if t.itab {
+        crate::mem::boxed(crate::iface::NonEmpty::of(i, t))
+    } else {
+        crate::mem::boxed(i)
+    }
 }
 
 /// A map's entries, each key and value boxed.

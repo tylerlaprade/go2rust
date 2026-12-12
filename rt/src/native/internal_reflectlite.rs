@@ -29,10 +29,11 @@ pub fn unsafe_New<T>(t: crate::mem::Ptr<T>) -> UPtr {
     UPtr { p: crate::mem::Gc::as_ptr(&v) as *const u8 as *mut u8 }
 }
 
-/// Stores an interface value, already of the interface type `t`, at
-/// `dst`: every interface type has one layout here.
-pub fn ifaceE2I<T>(_t: crate::mem::Ptr<T>, src: Iface, dst: UPtr) {
-    unsafe { *(dst.p as *mut Iface) = src }
+/// Stores an interface value at `dst` as a value of the interface type
+/// `t`, in t's form (crate::iface::set_iface_at).
+pub fn ifaceE2I<T>(t: crate::mem::Ptr<T>, src: Iface, dst: UPtr) {
+    let t = abi(t);
+    unsafe { crate::iface::set_iface_at(t, dst.p, src) }
 }
 
 /// Copies a value of type `t` from `src` to `dst`.

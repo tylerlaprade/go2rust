@@ -117,6 +117,13 @@ fn itabs() {
     assert_eq!(f(e.val()).as_bytes(), b"boom");
     assert!(std::ptr::eq(itab(inter, t).unwrap(), tab));
     assert!(itab(inter, <isize as GoType>::go_type()).is_none());
+
+    // A value of the interface type: its itab and the data word.
+    let v = gort::NonEmpty::of(e, inter);
+    assert!(std::ptr::eq(v.tab.unwrap(), tab));
+    assert_eq!(v.method::<fn(&gort::iface::Val) -> gort::GoString>(0)(v.val()).as_bytes(), b"boom");
+    assert!(std::ptr::eq(v.to_any().ty().unwrap(), t) && v.to_any().data_ptr() == e.data_ptr());
+    assert!(gort::NonEmpty::of(gort::Iface::default(), inter).is_nil());
 }
 
 fn main() {
