@@ -3,7 +3,6 @@
 use std::any::{Any, TypeId};
 use std::cell::{Cell, RefCell};
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
-use std::sync::Arc;
 
 use crate::func::Frame;
 use crate::iface::{Iface, Kind, Method, Type, Val};
@@ -74,8 +73,8 @@ macro_rules! rt_error_type {
     };
 }
 
-fn rterror_zero() -> Arc<Val> {
-    Arc::new(RtError { msg: GoString::lit_bytes(b"") })
+fn rterror_zero() -> crate::mem::Gc<Val> {
+    crate::mem::boxed(RtError { msg: GoString::lit_bytes(b"") })
 }
 
 rt_error_type!(ERROR_STRING, "runtime.errorString", rterror_error);

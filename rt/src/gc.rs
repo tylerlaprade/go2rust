@@ -21,11 +21,13 @@ extern "C" {
     fn GC_init();
     fn GC_set_warn_proc(f: extern "C" fn(*const u8, usize));
     fn GC_malloc(n: usize) -> *mut c_void;
+    fn GC_malloc_atomic(n: usize) -> *mut c_void;
     fn GC_memalign(align: usize, n: usize) -> *mut c_void;
     fn GC_free(p: *mut c_void);
     fn GC_realloc(p: *mut c_void, n: usize) -> *mut c_void;
     fn GC_add_roots(lo: *mut c_void, hi: *mut c_void);
     fn GC_gcollect();
+    fn GC_general_register_disappearing_link(link: *mut *mut c_void, obj: *const c_void) -> i32;
     fn GC_allow_register_threads();
     fn GC_get_stack_base(sb: *mut StackBase) -> i32;
     fn GC_register_my_thread(sb: *const StackBase) -> i32;
@@ -77,6 +79,13 @@ unsafe impl GlobalAlloc for Collected {
     }
 }
 
+/// `n` bytes that hold no pointers, such as a string's: the collector
+/// does not scan them. Their contents are undefined.
+#[inline]
+pub fn alloc_atomic(n: usize) -> *mut u8 {
+    unsafe { GC_malloc_atomic(n) as *mut u8 }
+}
+
 /// Starts the collector on the process's first thread.
 pub fn init() {
     unsafe {
@@ -84,6 +93,33 @@ pub fn init() {
         GC_init();
         GC_allow_register_threads();
         register_first_thread_tls();
+    }
+}
+
+/// A weak reference to an object: its address, which the collector
+/// clears when it frees the object. The address is kept where the
+/// collector does not look, so the reference does not keep the object.
+pub struct Weak(*mut *mut u8);
+
+unsafe impl Send for Weak {}
+unsafe impl Sync for Weak {}
+
+impl Weak {
+    /// A weak reference to the object that starts at `obj`.
+    pub fn new(obj: *mut u8) -> Weak {
+        let link = alloc_atomic(std::mem::size_of::<*mut u8>()) as *mut *mut u8;
+        unsafe {
+            link.write(obj);
+            GC_general_register_disappearing_link(link as *mut *mut c_void, obj as *const c_void);
+        }
+        Weak(link)
+    }
+
+    /// The object's address, or null once it is freed. A caller holding
+    /// a pointer to an object at that address may compare: the collector
+    /// clears the reference before it reuses the memory.
+    pub fn get(&self) -> *mut u8 {
+        unsafe { std::ptr::read_volatile(self.0) }
     }
 }
 

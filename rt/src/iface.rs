@@ -4,7 +4,7 @@ use std::any::Any;
 use std::hash::Hasher;
 use std::sync::Arc;
 
-use crate::mem::Zero;
+use crate::mem::{boxed, Gc, Zero};
 
 /// What an interface holds: any Go value, boxed.
 pub type Val = dyn Any + Send + Sync;
@@ -57,11 +57,11 @@ pub struct Method {
     /// The function type of the method's values (crate::go::MethodFn).
     pub typ: fn() -> &'static Type,
     /// The method value of a receiver, boxed as `typ`, from `f`.
-    pub bind: fn(&'static (dyn std::any::Any + Send + Sync), Arc<Val>) -> Arc<Val>,
+    pub bind: fn(&'static (dyn std::any::Any + Send + Sync), Gc<Val>) -> Gc<Val>,
     /// The method expression's function type, func(Recv, A…) R, and the
     /// method expression from `f` (crate::go::MethodFn::expr), when the
     /// entry knows its receiver type (Method::of).
-    pub expr: Option<(fn() -> &'static Type, fn(&'static (dyn std::any::Any + Send + Sync)) -> Arc<Val>)>,
+    pub expr: Option<(fn() -> &'static Type, fn(&'static (dyn std::any::Any + Send + Sync)) -> Gc<Val>)>,
 }
 
 /// A field of a struct type.
@@ -98,7 +98,7 @@ pub struct Type {
     pub eq: Option<fn(&Val, &Val) -> bool>,
     pub hash: Option<fn(&Val) -> u64>,
     /// A boxed zero value.
-    pub zero: fn() -> Arc<Val>,
+    pub zero: fn() -> Gc<Val>,
     /// The element type of a pointer, slice, array, channel or map.
     pub elem: Option<fn() -> &'static Type>,
     pub key: Option<fn() -> &'static Type>,
@@ -122,7 +122,7 @@ pub struct Type {
     /// assignment does: `dst` holds a valid value, which is replaced.
     pub copy: unsafe fn(dst: *mut u8, src: *const u8),
     /// A copy of the value at an address, boxed for an interface.
-    pub boxv: unsafe fn(src: *const u8) -> Arc<Val>,
+    pub boxv: unsafe fn(src: *const u8) -> Gc<Val>,
     /// What reflect does to a slice, map or channel of the type.
     pub ops: Ops,
     /// `*T` and `new(T)`, for reflect.PointerTo, New and Addr.
@@ -133,12 +133,12 @@ pub struct Type {
 #[derive(Clone, Copy)]
 pub struct PtrTo {
     pub typ: fn() -> &'static Type,
-    pub new: fn() -> Arc<Val>,
+    pub new: fn() -> Gc<Val>,
 }
 
 /// `new(T)`, boxed for an interface.
-pub fn new_erased<T: Zero + Send + Sync + 'static>() -> Arc<Val> {
-    Arc::new(crate::mem::Ptr::new(T::zero()))
+pub fn new_erased<T: Zero + Send + Sync + 'static>() -> Gc<Val> {
+    boxed(crate::mem::Ptr::new(T::zero()))
 }
 
 /// The operations of a slice, map or channel type that reflect needs
@@ -147,17 +147,17 @@ pub fn new_erased<T: Zero + Send + Sync + 'static>() -> Arc<Val> {
 pub enum Ops {
     None,
     /// `make` of the slice type.
-    Slice { make: fn(len: isize, cap: isize) -> Arc<Val> },
+    Slice { make: fn(len: isize, cap: isize) -> Gc<Val> },
     /// The map at an address: its length, its entries (each key and
     /// value boxed), and the value of a key (a boxed key of its type).
     Map {
         len: unsafe fn(*const u8) -> isize,
-        entries: unsafe fn(*const u8) -> Vec<(Arc<Val>, Arc<Val>)>,
-        index: unsafe fn(*const u8, &Val) -> Option<Arc<Val>>,
+        entries: unsafe fn(*const u8) -> Vec<(Gc<Val>, Gc<Val>)>,
+        index: unsafe fn(*const u8, &Val) -> Option<Gc<Val>>,
         /// A new map with the same entries, boxed as the map type.
-        clone: unsafe fn(*const u8) -> Arc<Val>,
+        clone: unsafe fn(*const u8) -> Gc<Val>,
         /// `make` of the map type with a size hint.
-        make: fn(isize) -> Arc<Val>,
+        make: fn(isize) -> Gc<Val>,
         /// `m[k] = v`, or `delete(m, k)` without a value; the key and
         /// value are boxed as the map's key and element types.
         set: unsafe fn(*const u8, &Val, Option<&Val>),
@@ -168,7 +168,7 @@ pub enum Ops {
     Chan {
         len: unsafe fn(*const u8) -> isize,
         cap: unsafe fn(*const u8) -> isize,
-        recv: unsafe fn(*const u8) -> (Arc<Val>, bool),
+        recv: unsafe fn(*const u8) -> (Gc<Val>, bool),
         send: unsafe fn(*const u8, &Val),
         close: unsafe fn(*const u8),
     },
@@ -177,7 +177,7 @@ pub enum Ops {
     /// that calls `imp` with its arguments (reflect.MakeFunc).
     Func {
         call: fn(f: &Val, args: Vec<Iface>) -> Vec<Iface>,
-        make: fn(imp: Arc<dyn Fn(Vec<Iface>) -> Vec<Iface> + Send + Sync>, frame: crate::func::Frame) -> Arc<Val>,
+        make: fn(imp: Arc<dyn Fn(Vec<Iface>) -> Vec<Iface> + Send + Sync>, frame: crate::func::Frame) -> Gc<Val>,
     },
 }
 
@@ -240,8 +240,8 @@ pub fn hash_erased<T: GoHash + 'static>(a: &Val) -> u64 {
     h.finish()
 }
 
-pub fn zero_erased<T: Zero + Send + Sync + 'static>() -> Arc<Val> {
-    Arc::new(T::zero())
+pub fn zero_erased<T: Zero + Send + Sync + 'static>() -> Gc<Val> {
+    boxed(T::zero())
 }
 
 /// Assignment of a value of type `T` between addresses.
@@ -251,8 +251,8 @@ pub unsafe fn copy_erased<T: Clone>(dst: *mut u8, src: *const u8) {
 }
 
 /// A value of type `T` at an address, boxed.
-pub unsafe fn box_erased<T: Clone + Send + Sync + 'static>(src: *const u8) -> Arc<Val> {
-    Arc::new((*(src as *const T)).clone())
+pub unsafe fn box_erased<T: Clone + Send + Sync + 'static>(src: *const u8) -> Gc<Val> {
+    boxed((*(src as *const T)).clone())
 }
 
 /// Hashing consistent with Go's `==`: +0 and -0 hash alike.
@@ -310,12 +310,12 @@ impl<T: GoHash, const N: usize> GoHash for [T; N] {
 }
 
 /// An interface value: a type and a value of that type, or nil.
-#[derive(Clone, Default)]
+#[derive(Clone, Copy, Default)]
 /// The nil interface has no type: a null first word.
 #[repr(C)]
 pub struct Iface {
     pub t: Option<&'static Type>,
-    pub v: Option<Arc<Val>>,
+    pub v: Option<Gc<Val>>,
 }
 
 impl Zero for Iface {
@@ -329,12 +329,12 @@ impl Iface {
     /// Boxes `v`, a value of type `t`.
     #[inline]
     pub fn with_type<T: Any + Send + Sync>(t: &'static Type, v: T) -> Iface {
-        Iface { t: Some(t), v: Some(Arc::new(v)) }
+        Iface { t: Some(t), v: Some(boxed(v)) }
     }
 
     #[inline]
     /// An interface value from a descriptor and an already boxed value.
-    pub fn with_type_arc(t: &'static Type, v: Arc<Val>) -> Iface {
+    pub fn with_type_arc(t: &'static Type, v: Gc<Val>) -> Iface {
         Iface { t: Some(t), v: Some(v) }
     }
 
@@ -415,7 +415,7 @@ impl Iface {
     /// The address of the boxed value, for reflect.
     pub fn data_ptr(&self) -> *const u8 {
         match &self.v {
-            Some(v) => Arc::as_ptr(v) as *const u8,
+            Some(v) => Gc::as_ptr(v) as *const u8,
             None => std::ptr::null(),
         }
     }

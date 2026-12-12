@@ -50,54 +50,27 @@ int_funcs!(u32, AtomicU32, pub fn AddUint32, pub fn CompareAndSwapUint32, pub fn
 int_funcs!(u64, AtomicU64, pub fn AddUint64, pub fn CompareAndSwapUint64, pub fn LoadUint64, pub fn StoreUint64, pub fn SwapUint64, pub fn AndUint64, pub fn OrUint64);
 int_funcs!(usize, AtomicUsize, pub fn AddUintptr, pub fn CompareAndSwapUintptr, pub fn LoadUintptr, pub fn StoreUintptr, pub fn SwapUintptr, pub fn AndUintptr, pub fn OrUintptr);
 
-// unsafe.Pointer: the address changes atomically; the keepalive that goes
-// with it is kept beside it under a lock, so a load never sees an address
-// whose object was freed.
-
-static KEEPS: Mutex<Option<std::collections::HashMap<usize, Option<crate::mem::Keep>>>> = Mutex::new(None);
-
-fn keep_of(slot: usize) -> Option<crate::mem::Keep> {
-    let g = KEEPS.lock().unwrap_or_else(|e| e.into_inner());
-    g.as_ref().and_then(|m| m.get(&slot).cloned()).flatten()
-}
-
-fn set_keep(slot: usize, k: Option<crate::mem::Keep>) {
-    let mut g = KEEPS.lock().unwrap_or_else(|e| e.into_inner());
-    g.get_or_insert_with(Default::default).insert(slot, k);
-}
+// unsafe.Pointer: one word, changed atomically.
 
 /// The slot an unsafe.Pointer lives in, as a raw address word.
 fn uptr_word(p: &Ptr<UPtr>) -> &'static AtomicPtr<u8> {
-    // UPtr's first field is the address.
     unsafe { AtomicPtr::from_ptr(p.raw() as *mut *mut u8) }
 }
 
 pub fn LoadPointer(p: Ptr<UPtr>) -> UPtr {
-    let _g = KEEPS.lock().unwrap_or_else(|e| e.into_inner());
-    let a = uptr_word(&p).load(SeqCst);
-    drop(_g);
-    UPtr { p: a, keep: if a.is_null() { None } else { keep_of(p.raw() as usize) } }
+    UPtr { p: uptr_word(&p).load(SeqCst) }
 }
 
 pub fn StorePointer(p: Ptr<UPtr>, v: UPtr) {
-    set_keep(p.raw() as usize, v.keep.clone());
-    p.store(v);
+    uptr_word(&p).store(v.p, SeqCst)
 }
 
 pub fn SwapPointer(p: Ptr<UPtr>, v: UPtr) -> UPtr {
-    let old = LoadPointer(p.clone());
-    StorePointer(p, v);
-    old
+    UPtr { p: uptr_word(&p).swap(v.p, SeqCst) }
 }
 
 pub fn CompareAndSwapPointer(p: Ptr<UPtr>, old: UPtr, new: UPtr) -> bool {
-    let mut g = KEEPS.lock().unwrap_or_else(|e| e.into_inner());
-    let ok = uptr_word(&p).compare_exchange(old.p, new.p, SeqCst, SeqCst).is_ok();
-    if ok {
-        g.get_or_insert_with(Default::default).insert(p.raw() as usize, new.keep.clone());
-        unsafe { (*p.raw()).keep = new.keep };
-    }
-    ok
+    uptr_word(&p).compare_exchange(old.p, new.p, SeqCst, SeqCst).is_ok()
 }
 
 // ---- The types.

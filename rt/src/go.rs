@@ -3,7 +3,9 @@
 
 use std::any::{Any, TypeId};
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
+
+use crate::mem::Gc;
 
 use crate::chan::{Chan, SelectCase};
 use crate::func::Framed;
@@ -233,12 +235,12 @@ pub enum Parts {
 impl Parts {
     /// The parts of `[]T`, or of a named type whose underlying type it is.
     pub fn slice<T: GoType + Zero>() -> Parts {
-        Parts::Slice(T::go_type, Ops::Slice { make: |len, cap| Arc::new(Slice::<T>::make(len, cap)) })
+        Parts::Slice(T::go_type, Ops::Slice { make: |len, cap| crate::mem::boxed(Slice::<T>::make(len, cap)) })
     }
 
     /// The parts of `map[K]V`, or of a named type of it.
     pub fn map<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>() -> Parts {
-        Parts::Map(K::go_type, V::go_type, Ops::Map { len: map_len::<K, V>, entries: map_entries::<K, V>, index: map_index::<K, V>, clone: map_clone::<K, V>, make: |n| Arc::new(Map::<K, V>::make(n)), set: map_set::<K, V> })
+        Parts::Map(K::go_type, V::go_type, Ops::Map { len: map_len::<K, V>, entries: map_entries::<K, V>, index: map_index::<K, V>, clone: map_clone::<K, V>, make: |n| crate::mem::boxed(Map::<K, V>::make(n)), set: map_set::<K, V> })
     }
 
     /// The parts of `chan T`, or of a named type of it.
@@ -264,7 +266,7 @@ impl Parts {
                 cap: |p| unsafe { (*(p as *const Chan<T>)).cap() },
                 recv: |p| {
                     let (v, ok) = unsafe { (*(p as *const Chan<T>)).recv2() };
-                    (Arc::new(v), ok)
+                    (crate::mem::boxed(v), ok)
                 },
                 send: |p, v| unsafe { (*(p as *const Chan<T>)).send(v.downcast_ref::<T>().expect("reflect: a value of another type sent").clone()) },
                 close: |p| unsafe { (*(p as *const Chan<T>)).close() },
@@ -288,7 +290,7 @@ impl Method {
         fn no_type() -> &'static Type {
             crate::panic::go_panic(Iface::new(GoString::from_str("go2rust: reflect of a method with more than twelve parameters or results is not supported")))
         }
-        fn no_bind(_: &'static (dyn Any + Send + Sync), _: Arc<Val>) -> Arc<Val> {
+        fn no_bind(_: &'static (dyn Any + Send + Sync), _: Gc<Val>) -> Gc<Val> {
             no_type();
             unreachable!()
         }
@@ -307,22 +309,22 @@ impl Method {
 /// value of one receiver, a function of that type.
 pub trait MethodFn: Copy + Send + Sync + 'static {
     fn func_type() -> &'static Type;
-    fn bind(self, recv: Arc<Val>) -> Arc<Val>;
+    fn bind(self, recv: Gc<Val>) -> Gc<Val>;
     /// The method expression's function type, func(Rv, A…) R, for a
     /// receiver of type Rv.
     fn expr_type<Rv: GoType>() -> &'static Type;
     /// The method expression: a function of that type that calls the
     /// method on its first argument.
-    fn expr<Rv: GoType>(self) -> Arc<Val>;
+    fn expr<Rv: GoType>(self) -> Gc<Val>;
 }
 
 /// MethodFn::expr for a Method's wrapper, kept as Any.
-pub fn expr_erased<Rv: GoType, F: MethodFn>(f: &'static (dyn Any + Send + Sync)) -> Arc<Val> {
+pub fn expr_erased<Rv: GoType, F: MethodFn>(f: &'static (dyn Any + Send + Sync)) -> Gc<Val> {
     f.downcast_ref::<F>().expect("go2rust: a method wrapper of another type").expr::<Rv>()
 }
 
 /// MethodFn::bind for a Method's wrapper, kept as Any.
-pub fn bind_erased<F: MethodFn>(f: &'static (dyn Any + Send + Sync), recv: Arc<Val>) -> Arc<Val> {
+pub fn bind_erased<F: MethodFn>(f: &'static (dyn Any + Send + Sync), recv: Gc<Val>) -> Gc<Val> {
     f.downcast_ref::<F>().expect("go2rust: a method wrapper of another type").bind(recv)
 }
 
@@ -348,14 +350,14 @@ macro_rules! method_fns {
             fn func_type() -> &'static Type {
                 <crate::func::Func<dyn Fn($($p),*) -> $res + Send + Sync> as GoType>::go_type()
             }
-            fn bind(self, recv: Arc<Val>) -> Arc<Val> {
-                Arc::new(crate::func::Func::<dyn Fn($($p),*) -> $res + Send + Sync>::method(move |$($p: $p),*| -> $res { self(&*recv $(, $p)*) }))
+            fn bind(self, recv: Gc<Val>) -> Gc<Val> {
+                crate::mem::boxed(crate::func::Func::<dyn Fn($($p),*) -> $res + Send + Sync>::method(move |$($p: $p),*| -> $res { self(&*recv $(, $p)*) }))
             }
             fn expr_type<Rv: GoType>() -> &'static Type {
                 <crate::func::Func<dyn Fn(Rv $(, $p)*) -> $res + Send + Sync> as GoType>::go_type()
             }
-            fn expr<Rv: GoType>(self) -> Arc<Val> {
-                Arc::new(crate::func::Func::<dyn Fn(Rv $(, $p)*) -> $res + Send + Sync>::method(move |rv: Rv $(, $p: $p)*| -> $res { self(&rv $(, $p)*) }))
+            fn expr<Rv: GoType>(self) -> Gc<Val> {
+                crate::mem::boxed(crate::func::Func::<dyn Fn(Rv $(, $p)*) -> $res + Send + Sync>::method(move |rv: Rv $(, $p: $p)*| -> $res { self(&rv $(, $p)*) }))
             }
         }
     };
@@ -718,7 +720,7 @@ unsafe fn map_len<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>(p: *c
     (*(p as *const Map<K, V>)).len()
 }
 
-unsafe fn map_entries<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>(p: *const u8) -> Vec<(Arc<Val>, Arc<Val>)> {
+unsafe fn map_entries<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>(p: *const u8) -> Vec<(Gc<Val>, Gc<Val>)> {
     let mut it = (*(p as *const Map<K, V>)).iter();
     let mut out = Vec::new();
     loop {
@@ -726,21 +728,21 @@ unsafe fn map_entries<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>(p
         if !ok {
             return out;
         }
-        out.push((Arc::new(k) as Arc<Val>, Arc::new(v) as Arc<Val>));
+        out.push((crate::mem::boxed(k), crate::mem::boxed(v)));
     }
 }
 
-unsafe fn map_clone<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>(p: *const u8) -> Arc<Val> {
+unsafe fn map_clone<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>(p: *const u8) -> Gc<Val> {
     let src = &*(p as *const Map<K, V>);
     if src.is_nil() {
-        return Arc::new(Map::<K, V>::zero());
+        return crate::mem::boxed(Map::<K, V>::zero());
     }
     let m = Map::<K, V>::make(src.len());
     let mut it = src.iter();
     loop {
         let (ok, k, v) = it.next();
         if !ok {
-            return Arc::new(m);
+            return crate::mem::boxed(m);
         }
         m.set(k, v);
     }
@@ -755,10 +757,10 @@ unsafe fn map_set<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>(p: *c
     }
 }
 
-unsafe fn map_index<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>(p: *const u8, k: &Val) -> Option<Arc<Val>> {
+unsafe fn map_index<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>(p: *const u8, k: &Val) -> Option<Gc<Val>> {
     let k = k.downcast_ref::<K>()?;
     match (*(p as *const Map<K, V>)).get2(k) {
-        (v, true) => Some(Arc::new(v)),
+        (v, true) => Some(crate::mem::boxed(v)),
         _ => None,
     }
 }
@@ -874,7 +876,7 @@ macro_rules! func_go_types {
                         let mut it = args.into_iter();
                         result_ifaces::<R>((f.get())($(<$p as GoType>::from_arg(it.next().expect("reflect: too few arguments"))),*))
                     },
-                    make: |imp, frame| Arc::new(crate::func::Func::<F<$($p,)* R>>::framed(frame, move |$($p: $p),*| -> R { result_from::<R>(imp(vec![$($p.to_arg()),*])) })),
+                    make: |imp, frame| crate::mem::boxed(crate::func::Func::<F<$($p,)* R>>::framed(frame, move |$($p: $p),*| -> R { result_from::<R>(imp(vec![$($p.to_arg()),*])) })),
                 };
                 let variadic = [false $(, <$p as GoType>::VARIADIC)*].last().copied().unwrap_or(false);
                 func_type::<F<$($p,)* R>>(vec![$($p::go_type()),*], variadic, result_types::<R>(), ops)
@@ -904,7 +906,7 @@ macro_rules! func_go_types {
                         let ($($r),*) = (f.get())($(<$p as GoType>::from_arg(it.next().expect("reflect: too few arguments"))),*);
                         vec![$(Iface::new($r)),*]
                     },
-                    make: |imp, frame| Arc::new(crate::func::Func::<F<$($p,)* $($r),*>>::framed(frame, move |$($p: $p),*| -> ($($r),*) {
+                    make: |imp, frame| crate::mem::boxed(crate::func::Func::<F<$($p,)* $($r),*>>::framed(frame, move |$($p: $p),*| -> ($($r),*) {
                         let mut out = imp(vec![$($p.to_arg()),*]).into_iter();
                         ($(<$r as GoType>::from_arg(out.next().expect("reflect: wrong return count from function created by MakeFunc"))),*)
                     })),
@@ -1839,7 +1841,7 @@ impl crate::mem::UPtr {
 
     /// unsafe.Add.
     pub fn add(&self, n: isize) -> crate::mem::UPtr {
-        crate::mem::UPtr { p: self.p.wrapping_offset(n as isize), keep: self.keep.clone() }
+        crate::mem::UPtr { p: self.p.wrapping_offset(n) }
     }
 }
 
@@ -1874,6 +1876,6 @@ impl<T: 'static> Slice<T> {
         if p.is_nil() {
             return Zero::zero();
         }
-        Slice::from_raw(p.raw(), n as usize, n as usize, p.keep().clone())
+        Slice::from_raw(p.raw(), n as usize, n as usize)
     }
 }

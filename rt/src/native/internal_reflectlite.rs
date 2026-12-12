@@ -6,7 +6,7 @@
 
 use crate::go::{describe, describe_comparable, GoType, Parts};
 use crate::iface::{GoHash, Iface, Method, Type as Desc, Val};
-use crate::mem::{Keep, Zero};
+use crate::mem::Zero;
 use crate::string::GoString;
 
 // ---- Kind: reflect's numbering.
@@ -187,9 +187,8 @@ pub(crate) fn assignable_to(t: &'static Desc, u: &'static Desc) -> bool {
 #[derive(Clone)]
 pub struct Value {
     pub t: Option<&'static Desc>,
-    /// The value's address, and the object that keeps it alive.
+    /// The value's address.
     pub p: *mut u8,
-    pub keep: Option<Keep>,
     pub settable: bool,
 }
 
@@ -198,7 +197,7 @@ unsafe impl Sync for Value {}
 
 impl Zero for Value {
     fn zero() -> Self {
-        Value { t: None, p: std::ptr::null_mut(), keep: None, settable: false }
+        Value { t: None, p: std::ptr::null_mut(), settable: false }
     }
 }
 impl GoType for Value {
@@ -210,7 +209,7 @@ impl GoType for Value {
 /// The value an interface holds, readable but not settable.
 pub fn ValueOf(i: Iface) -> Value {
     match (&i.t, &i.v) {
-        (Some(t), Some(v)) => Value { t: Some(*t), p: std::sync::Arc::as_ptr(v) as *const u8 as *mut u8, keep: Some(v.clone()), settable: false },
+        (Some(t), Some(v)) => Value { t: Some(*t), p: crate::mem::Gc::as_ptr(v) as *const u8 as *mut u8, settable: false },
         _ => Value::zero(),
     }
 }
@@ -261,7 +260,7 @@ impl Value {
                 if up.p.is_null() {
                     return Value::zero();
                 }
-                Value { t: Some(elem(t)), p: up.p, keep: up.keep, settable: true }
+                Value { t: Some(elem(t)), p: up.p, settable: true }
             }
             K::Interface => ValueOf(unsafe { (*(self.p as *const Iface)).clone() }),
             _ => panic_str(format!("reflect: call of reflect.Value.Elem on {} Value", kind_name(t))),

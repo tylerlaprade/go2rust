@@ -1,16 +1,16 @@
 //! Go slices: a window onto a backing array that other slices and
 //! pointers may share.
 
-use crate::mem::{alloc, Keep, Ptr, Zero};
+use crate::mem::{Ptr, Zero};
 use crate::panic::{self as gp, Bounds};
 
-/// `[]T`. A nil slice has a null pointer, its first word.
+/// `[]T`: the address of the first element, the length and the capacity,
+/// laid out as Go lays them out. A nil slice has a null pointer.
 #[repr(C)]
 pub struct Slice<T> {
     p: *mut T,
     len: usize,
     cap: usize,
-    keep: Option<Keep>,
 }
 
 unsafe impl<T> Send for Slice<T> {}
@@ -19,15 +19,17 @@ unsafe impl<T> Sync for Slice<T> {}
 impl<T> Clone for Slice<T> {
     #[inline]
     fn clone(&self) -> Self {
-        Slice { p: self.p, len: self.len, cap: self.cap, keep: self.keep.clone() }
+        *self
     }
 }
+impl<T> Copy for Slice<T> {}
 
 impl<T> Zero for Slice<T> {
     #[inline]
     fn zero() -> Self {
-        Slice { p: std::ptr::null_mut(), len: 0, cap: 0, keep: None }
+        Slice { p: std::ptr::null_mut(), len: 0, cap: 0 }
     }
+    const ZEROED: bool = true;
 }
 
 impl<T> Default for Slice<T> {
@@ -36,18 +38,15 @@ impl<T> Default for Slice<T> {
     }
 }
 
-/// A backing array of `cap` zero values.
-fn backing<T: Zero + 'static>(cap: usize) -> (*mut T, Option<Keep>) {
+/// A backing array of `cap` zero values, on the collector's heap.
+fn backing<T: Zero + 'static>(cap: usize) -> *mut T {
     let mut v: Vec<T> = Vec::with_capacity(cap);
     for _ in 0..cap {
         v.push(T::zero());
     }
-    let b: Box<[T]> = v.into_boxed_slice();
-    let (bp, keep) = alloc(b);
-    let p = unsafe { (*bp).as_mut_ptr() };
-    // A zero-capacity slice that is not nil still has an address.
-    let p = if p.is_null() { std::ptr::NonNull::dangling().as_ptr() } else { p };
-    (p, Some(keep))
+    // A zero-capacity slice that is not nil still has an address, which
+    // an empty Vec gives.
+    v.leak().as_mut_ptr()
 }
 
 /// Go's sizes of the small allocation classes.
@@ -129,7 +128,7 @@ impl<T> Slice<T> {
 
     /// The address of the first element, for unsafe.SliceData.
     pub fn data(&self) -> Ptr<T> {
-        Ptr::from_raw(self.p, self.keep.clone())
+        Ptr::from_raw(self.p)
     }
 
     /// The elements, borrowed. The caller must not reach the same memory
@@ -162,7 +161,7 @@ impl<T> Slice<T> {
     #[inline]
     pub fn index_addr(&self, i: isize) -> Ptr<T> {
         let i = self.check(i);
-        Ptr::from_raw(unsafe { self.p.add(i) }, self.keep.clone())
+        Ptr::from_raw(unsafe { self.p.add(i) })
     }
 
     /// `s[i]`.
@@ -192,14 +191,12 @@ impl<T> Slice<T> {
         if self.p.is_null() {
             return Slice::zero();
         }
-        let p = if lo == self.cap { unsafe { self.p.add(lo) } } else { unsafe { self.p.add(lo) } };
-        Slice { p, len: hi - lo, cap: max - lo, keep: self.keep.clone() }
+        Slice { p: unsafe { self.p.add(lo) }, len: hi - lo, cap: max - lo }
     }
 
-    /// A slice of `len` elements at `p` in the object `keep`, as
-    /// unsafe.Slice makes.
-    pub fn from_raw(p: *mut T, len: usize, cap: usize, keep: Option<Keep>) -> Slice<T> {
-        Slice { p, len, cap, keep }
+    /// A slice of `len` elements at `p`, as unsafe.Slice makes.
+    pub fn from_raw(p: *mut T, len: usize, cap: usize) -> Slice<T> {
+        Slice { p, len, cap }
     }
 }
 
@@ -247,8 +244,8 @@ impl<T: Zero + 'static> Slice<T> {
         if cap < len || too_big(cap) {
             gp::runtime_error("makeslice: cap out of range")
         }
-        let (p, keep) = backing::<T>(cap as usize);
-        Slice { p, len: len as usize, cap: cap as usize, keep }
+        let p = backing::<T>(cap as usize);
+        Slice { p, len: len as usize, cap: cap as usize }
     }
 }
 
@@ -257,11 +254,9 @@ impl<T: Clone + Zero + 'static> Slice<T> {
     /// makes.
     pub fn from_vec(v: Vec<T>) -> Slice<T> {
         let len = v.len();
-        let b: Box<[T]> = v.into_boxed_slice();
-        let (bp, keep) = alloc(b);
-        let p = unsafe { (*bp).as_mut_ptr() };
-        let p = if p.is_null() || len == 0 { std::ptr::NonNull::dangling().as_ptr() } else { p };
-        Slice { p, len, cap: len, keep: Some(keep) }
+        let p = v.into_boxed_slice();
+        let p = Box::leak(p).as_mut_ptr();
+        Slice { p, len, cap: len }
     }
 
     /// `append(s, more...)`, growing as Go grows a slice of elements of
@@ -276,17 +271,17 @@ impl<T: Clone + Zero + 'static> Slice<T> {
             for (k, v) in more.iter().enumerate() {
                 unsafe { *self.p.add(self.len + k) = v.clone() }
             }
-            return Slice { p: self.p, len: new_len, cap: self.cap, keep: self.keep.clone() };
+            return Slice { p: self.p, len: new_len, cap: self.cap };
         }
         let newcap = grow_cap(new_len, self.cap, size, noscan).max(new_len);
-        let (p, keep) = backing::<T>(newcap);
+        let p = backing::<T>(newcap);
         for k in 0..self.len {
             unsafe { *p.add(k) = (*self.p.add(k)).clone() }
         }
         for (k, v) in more.iter().enumerate() {
             unsafe { *p.add(self.len + k) = v.clone() }
         }
-        Slice { p, len: new_len, cap: newcap, keep }
+        Slice { p, len: new_len, cap: newcap }
     }
 
     /// `append(s, t...)`. `t` may share `s`'s backing array.
@@ -335,7 +330,7 @@ impl<T, const N: usize> Ptr<[T; N]> {
         }
         let (lo, hi, max) = slice_bounds(lo, hi, max, N as isize, N as isize, true);
         let base = self.raw() as *mut T;
-        Slice { p: unsafe { base.add(lo) }, len: hi - lo, cap: max - lo, keep: self.keep().clone() }
+        Slice { p: unsafe { base.add(lo) }, len: hi - lo, cap: max - lo }
     }
 }
 
@@ -348,7 +343,7 @@ impl<T: Clone + 'static> Slice<T> {
         if self.p.is_null() {
             return Ptr::zero();
         }
-        Ptr::from_raw(self.p as *mut [T; N], self.keep.clone())
+        Ptr::from_raw(self.p as *mut [T; N])
     }
 
     /// `[N]T(s)`.

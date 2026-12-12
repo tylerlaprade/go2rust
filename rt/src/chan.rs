@@ -3,7 +3,9 @@
 use std::cell::UnsafeCell;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, MutexGuard};
+use std::sync::MutexGuard;
+
+use crate::mem::Gc;
 
 use crate::mem::Zero;
 use crate::panic::plain_runtime_error;
@@ -35,7 +37,7 @@ unsafe impl<T> Send for ChanImpl<T> {}
 /// zero value is the nil channel: a null first word.
 #[repr(transparent)]
 pub struct Chan<T, const D: u8 = BOTH> {
-    c: Option<Arc<ChanImpl<T>>>,
+    c: Option<Gc<ChanImpl<T>>>,
 }
 
 /// The directions, as reflect.ChanDir numbers them.
@@ -59,7 +61,7 @@ impl<T, const D: u8> Chan<T, D> {
 
     /// The channel's address, for print and %p; 0 for nil.
     pub fn addr(&self) -> usize {
-        self.c.as_ref().map(|a| Arc::as_ptr(a) as usize).unwrap_or(0)
+        self.c.as_ref().map(|a| Gc::as_ptr(a) as usize).unwrap_or(0)
     }
 
     /// The same channel as `<-chan T`.
@@ -80,9 +82,10 @@ impl<T, const D: u8> Chan<T, D> {
 
 impl<T, const D: u8> Clone for Chan<T, D> {
     fn clone(&self) -> Self {
-        Chan { c: self.c.clone() }
+        *self
     }
 }
+impl<T, const D: u8> Copy for Chan<T, D> {}
 
 impl<T, const D: u8> Zero for Chan<T, D> {
     fn zero() -> Self {
@@ -100,7 +103,7 @@ impl<T, const D: u8> PartialEq for Chan<T, D> {
     fn eq(&self, o: &Self) -> bool {
         match (&self.c, &o.c) {
             (None, None) => true,
-            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (Some(a), Some(b)) => Gc::ptr_eq(a, b),
             _ => false,
         }
     }
@@ -108,7 +111,7 @@ impl<T, const D: u8> PartialEq for Chan<T, D> {
 
 impl<T, const D: u8> crate::iface::GoHash for Chan<T, D> {
     fn go_hash(&self, h: &mut dyn std::hash::Hasher) {
-        h.write_usize(self.c.as_ref().map(|a| Arc::as_ptr(a) as usize).unwrap_or(0))
+        h.write_usize(self.c.as_ref().map(|a| Gc::as_ptr(a) as usize).unwrap_or(0))
     }
 }
 
@@ -133,7 +136,7 @@ impl<T: Clone + Zero + Send + 'static> Chan<T> {
         if n < 0 || bytes > 1u128 << 48 {
             plain_runtime_error("makechan: size out of range")
         }
-        Chan { c: Some(Arc::new(ChanImpl { cap: n as usize, st: UnsafeCell::new(State { buf: VecDeque::new(), closed: false, sendq: VecDeque::new(), recv_waiting: 0 }) })) }
+        Chan { c: Some(Gc::new(ChanImpl { cap: n as usize, st: UnsafeCell::new(State { buf: VecDeque::new(), closed: false, sendq: VecDeque::new(), recv_waiting: 0 }) })) }
     }
 }
 

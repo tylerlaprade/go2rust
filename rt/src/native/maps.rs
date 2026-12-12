@@ -12,6 +12,6 @@ pub fn clone_(m: Iface) -> Iface {
         // The new map as its Rust map type, then copied into a value of
         // m's own type, which has the same layout.
         let fresh = clone(m.data_ptr());
-        Iface::with_type_arc(t, (t.boxv)(std::sync::Arc::as_ptr(&fresh) as *const u8))
+        Iface::with_type_arc(t, (t.boxv)(crate::mem::Gc::as_ptr(&fresh) as *const u8))
     }
 }

@@ -31,7 +31,7 @@ pub use go::{describe, describe_comparable, describe_interface, describe_struct,
 pub use print::Printable;
 pub use iface::{Field, GoHash, Iface, Kind, Method, Type, Val};
 pub use map::{Map, MapIter, StrIter};
-pub use mem::{Keep, Ptr, UPtr, Zero};
+pub use mem::{Gc, Ptr, UPtr, Zero};
 pub use num::{GoInt, C128, C64};
 pub use panic::{Defers, GoPanic, RangeDefers};
 pub use slice::Slice;

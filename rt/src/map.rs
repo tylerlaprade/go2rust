@@ -2,10 +2,9 @@
 
 use std::collections::HashMap;
 use std::hash::Hasher;
-use std::sync::Arc;
 
 use crate::iface::GoHash;
-use crate::mem::{GoBox, Zero};
+use crate::mem::{Gc, GoBox, Zero};
 
 fn hash_of<K: GoHash>(k: &K) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -42,7 +41,7 @@ impl<K: GoHash + PartialEq + Clone, V: Clone> MapImpl<K, V> {
 /// `map[K]V`. The zero value is the nil map: a null first word.
 #[repr(transparent)]
 pub struct Map<K, V> {
-    m: Option<Arc<GoBox<MapImpl<K, V>>>>,
+    m: Option<Gc<GoBox<MapImpl<K, V>>>>,
 }
 
 unsafe impl<K, V> Send for Map<K, V> {}
@@ -51,15 +50,16 @@ unsafe impl<K, V> Sync for Map<K, V> {}
 impl<K, V> Map<K, V> {
     /// The map's address, for print and %p; 0 for nil.
     pub fn addr(&self) -> usize {
-        self.m.as_ref().map(|a| Arc::as_ptr(a) as usize).unwrap_or(0)
+        self.m.as_ref().map(|a| Gc::as_ptr(a) as usize).unwrap_or(0)
     }
 }
 
 impl<K, V> Clone for Map<K, V> {
     fn clone(&self) -> Self {
-        Map { m: self.m.clone() }
+        *self
     }
 }
+impl<K, V> Copy for Map<K, V> {}
 
 impl<K, V> Zero for Map<K, V> {
     fn zero() -> Self {
@@ -77,7 +77,7 @@ impl<K, V> PartialEq for Map<K, V> {
     fn eq(&self, o: &Self) -> bool {
         match (&self.m, &o.m) {
             (None, None) => true,
-            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (Some(a), Some(b)) => Gc::ptr_eq(a, b),
             _ => false,
         }
     }
@@ -87,7 +87,7 @@ impl<K: GoHash + PartialEq + Clone, V: Clone + Zero> Map<K, V> {
     /// `make(map[K]V, hint)`.
     pub fn make(hint: isize) -> Self {
         let cap = if hint > 0 { hint.min(1 << 20) as usize } else { 0 };
-        Map { m: Some(Arc::new(GoBox(std::cell::UnsafeCell::new(MapImpl { entries: Vec::with_capacity(cap), index: HashMap::with_capacity(cap), live: 0, iters: 0 })))) }
+        Map { m: Some(Gc::new(GoBox(std::cell::UnsafeCell::new(MapImpl { entries: Vec::with_capacity(cap), index: HashMap::with_capacity(cap), live: 0, iters: 0 })))) }
     }
 
     #[inline]

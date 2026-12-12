@@ -1,20 +1,18 @@
-//! Go's memory: heap objects that live as long as something points into
-//! them, and pointers that may point into the middle of one.
+//! Go's memory: heap objects on the collector's heap (gc.rs), and
+//! pointers that may point into the middle of one.
 //!
-//! An object is an `Arc` holding an `UnsafeCell`. A pointer is the raw
-//! address of a value inside an object, with a clone of the object's `Arc`
-//! that keeps it alive. Reads clone the value out and writes replace it;
-//! no reference to the value outlives the access, so a Go program without
-//! data races never makes two overlapping Rust references.
+//! A pointer is an address and nothing more, copied as Go copies it. The
+//! collector keeps an object alive while any pointer into it exists, and
+//! frees it after, cycles included; nothing in Rust frees a Go object.
+//! Reads copy the value out and writes replace it; no reference to the
+//! value outlives the access, so a Go program without data races never
+//! makes two overlapping Rust references.
 
 use std::any::Any;
 use std::cell::UnsafeCell;
-use std::sync::Arc;
+use std::ptr::NonNull;
 
 use crate::panic::nil_deref;
-
-/// What keeps a heap object alive.
-pub type Keep = Arc<dyn Any + Send + Sync>;
 
 /// A heap object: one value that pointers can point into.
 #[repr(transparent)]
@@ -25,11 +23,66 @@ pub struct GoBox<T>(pub UnsafeCell<T>);
 unsafe impl<T> Sync for GoBox<T> {}
 unsafe impl<T> Send for GoBox<T> {}
 
-/// Allocates `v` as a heap object and returns its address and keeper.
-pub fn alloc<T: 'static>(v: T) -> (*mut T, Keep) {
-    let b: Arc<GoBox<T>> = Arc::new(GoBox(UnsafeCell::new(v)));
-    let p = b.0.get();
-    (p, b as Keep)
+/// Allocates `v` on the collector's heap and returns its address.
+pub fn alloc<T: 'static>(v: T) -> *mut T {
+    Box::into_raw(Box::new(v))
+}
+
+/// An object on the collector's heap that the runtime holds: a map's
+/// table, a channel, a function value's closure, an interface's boxed
+/// value. A `Gc` is an address, copied freely, and never frees what it
+/// points to.
+#[repr(transparent)]
+pub struct Gc<T: ?Sized>(NonNull<T>);
+
+impl<T: ?Sized> Clone for Gc<T> {
+    #[inline]
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl<T: ?Sized> Copy for Gc<T> {}
+unsafe impl<T: ?Sized> Send for Gc<T> {}
+unsafe impl<T: ?Sized> Sync for Gc<T> {}
+
+impl<T> Gc<T> {
+    #[inline]
+    pub fn new(v: T) -> Gc<T> {
+        Gc(NonNull::from(Box::leak(Box::new(v))))
+    }
+}
+
+impl<T: ?Sized> Gc<T> {
+    /// The object a Box holds, which the collector frees from now on.
+    #[inline]
+    pub fn from_box(b: Box<T>) -> Gc<T> {
+        Gc(NonNull::from(Box::leak(b)))
+    }
+
+    #[inline]
+    pub fn as_ptr(this: &Gc<T>) -> *const T {
+        this.0.as_ptr()
+    }
+
+    /// Whether two handles are the same object.
+    #[inline]
+    pub fn ptr_eq(a: &Gc<T>, b: &Gc<T>) -> bool {
+        std::ptr::addr_eq(a.0.as_ptr(), b.0.as_ptr())
+    }
+}
+
+impl<T: ?Sized> std::ops::Deref for Gc<T> {
+    type Target = T;
+    #[inline]
+    fn deref(&self) -> &T {
+        // SAFETY: the collector keeps the object while this handle exists.
+        unsafe { self.0.as_ref() }
+    }
+}
+
+/// A Go value boxed for an interface.
+pub fn boxed<T: Any + Send + Sync>(v: T) -> Gc<dyn Any + Send + Sync> {
+    Gc::from_box(Box::new(v))
 }
 
 /// Every Go type's zero value.
@@ -71,12 +124,11 @@ zero_tuple!(A, B, C, D, E, F);
 zero_tuple!(A, B, C, D, E, F, G);
 zero_tuple!(A, B, C, D, E, F, G, H);
 
-/// A Go pointer, `*T`: a raw address and the object it points into. The
-/// zero value is nil. Laid out like UPtr, so the two convert in place.
-#[repr(C)]
+/// A Go pointer, `*T`: an address. The zero value is nil. Laid out like
+/// UPtr, so the two convert in place.
+#[repr(transparent)]
 pub struct Ptr<T> {
     p: *mut T,
-    keep: Option<Keep>,
 }
 
 unsafe impl<T> Send for Ptr<T> {}
@@ -85,15 +137,17 @@ unsafe impl<T> Sync for Ptr<T> {}
 impl<T> Clone for Ptr<T> {
     #[inline]
     fn clone(&self) -> Self {
-        Ptr { p: self.p, keep: self.keep.clone() }
+        *self
     }
 }
+impl<T> Copy for Ptr<T> {}
 
 impl<T> Zero for Ptr<T> {
     #[inline]
     fn zero() -> Self {
-        Ptr { p: std::ptr::null_mut(), keep: None }
+        Ptr { p: std::ptr::null_mut() }
     }
+    const ZEROED: bool = true;
 }
 
 impl<T> Default for Ptr<T> {
@@ -119,8 +173,7 @@ impl<T: 'static> Ptr<T> {
     /// `new(T)` with the value `v`, or the address of a variable that
     /// lives on the heap.
     pub fn new(v: T) -> Self {
-        let (p, keep) = alloc(v);
-        Ptr { p, keep: Some(keep) }
+        Ptr { p: alloc(v) }
     }
 }
 
@@ -133,19 +186,18 @@ impl<T: Zero + Send + Sync + 'static> Ptr<T> {
         if !T::ZEROED {
             return Ptr::new(T::zero());
         }
-        let b: Arc<std::mem::MaybeUninit<GoBox<T>>> = Arc::new_zeroed();
-        // T::ZEROED: all zero bytes are a GoBox<T> of T's zero value.
-        let b: Arc<GoBox<T>> = unsafe { b.assume_init() };
-        let p = b.0.get();
-        Ptr { p, keep: Some(b as Keep) }
+        let b: Box<std::mem::MaybeUninit<T>> = Box::new_zeroed();
+        // T::ZEROED: all zero bytes are T's zero value.
+        let b: Box<T> = unsafe { b.assume_init() };
+        Ptr { p: Box::into_raw(b) }
     }
 }
 
 impl<T> Ptr<T> {
-    /// A pointer to `p` inside the object `keep`.
+    /// A pointer to the address `p`.
     #[inline]
-    pub fn from_raw(p: *mut T, keep: Option<Keep>) -> Self {
-        Ptr { p, keep }
+    pub fn from_raw(p: *mut T) -> Self {
+        Ptr { p }
     }
 
     #[inline]
@@ -156,11 +208,6 @@ impl<T> Ptr<T> {
     #[inline]
     pub fn raw(&self) -> *mut T {
         self.p
-    }
-
-    #[inline]
-    pub fn keep(&self) -> &Option<Keep> {
-        &self.keep
     }
 
     #[inline]
@@ -193,7 +240,7 @@ impl<T> Ptr<T> {
     #[inline]
     pub fn field<U>(&self, f: impl FnOnce(*mut T) -> *mut U) -> Ptr<U> {
         let p = self.check();
-        Ptr { p: f(p), keep: self.keep.clone() }
+        Ptr { p: f(p) }
     }
 
     /// Reinterprets the pointer, for unsafe.Pointer conversions and for
@@ -202,7 +249,7 @@ impl<T> Ptr<T> {
     /// underlying type.
     #[inline]
     pub fn cast<U>(&self) -> Ptr<U> {
-        Ptr { p: self.p as *mut U, keep: self.keep.clone() }
+        Ptr { p: self.p as *mut U }
     }
 
     /// Runs `f` with the value, without cloning it. `f` must not reach the
@@ -229,17 +276,15 @@ impl<T, const N: usize> Ptr<[T; N]> {
         if i < 0 || i as usize >= N {
             crate::panic::index_out_of_range(i, N as isize)
         }
-        Ptr { p: unsafe { (p as *mut T).add(i as usize) }, keep: self.keep.clone() }
+        Ptr { p: unsafe { (p as *mut T).add(i as usize) } }
     }
 }
 
-/// unsafe.Pointer: an address with no type, which still keeps its object
-/// alive while it is held.
-#[derive(Clone)]
-#[repr(C)]
+/// unsafe.Pointer: an address with no type.
+#[derive(Clone, Copy)]
+#[repr(transparent)]
 pub struct UPtr {
     pub p: *mut u8,
-    pub keep: Option<Keep>,
 }
 
 unsafe impl Send for UPtr {}
@@ -247,8 +292,9 @@ unsafe impl Sync for UPtr {}
 
 impl Zero for UPtr {
     fn zero() -> Self {
-        UPtr { p: std::ptr::null_mut(), keep: None }
+        UPtr { p: std::ptr::null_mut() }
     }
+    const ZEROED: bool = true;
 }
 
 impl PartialEq for UPtr {
@@ -265,31 +311,14 @@ impl std::hash::Hash for UPtr {
 
 impl UPtr {
     pub fn from_ptr<T>(p: &Ptr<T>) -> UPtr {
-        UPtr { p: p.raw() as *mut u8, keep: p.keep().clone() }
+        UPtr { p: p.raw() as *mut u8 }
     }
-    /// The pointer as a *T. In Go every pointer-shaped value is one word,
-    /// and *(*unsafe.Pointer)(unsafe.Pointer(&ch)) reads a channel as a
-    /// pointer; here an unsafe.Pointer is larger than a channel. When the
-    /// memory holds a smaller value than T, an unsafe.Pointer is made of
-    /// its first word, in a new variable; any other T panics.
+    /// The pointer as a *T.
     pub fn to_ptr<T: 'static>(&self) -> Ptr<T> {
-        if let Some(k) = &self.keep {
-            let base = Arc::as_ptr(k) as *const u8 as usize;
-            let size = std::mem::size_of_val(&**k);
-            let off = (self.p as usize).wrapping_sub(base);
-            if off < size && off + std::mem::size_of::<T>() > size {
-                if std::any::TypeId::of::<T>() == std::any::TypeId::of::<UPtr>() {
-                    let word = unsafe { *(self.p as *const *mut u8) };
-                    let p = Ptr::new(UPtr { p: word, keep: Some(k.clone()) });
-                    return Ptr { p: p.p as *mut T, keep: p.keep };
-                }
-                panic!("go2rust: an unsafe.Pointer conversion reads a {} from a smaller value", std::any::type_name::<T>());
-            }
-        }
-        Ptr::from_raw(self.p as *mut T, self.keep.clone())
+        Ptr::from_raw(self.p as *mut T)
     }
     pub fn from_addr(a: usize) -> UPtr {
-        UPtr { p: a as usize as *mut u8, keep: None }
+        UPtr { p: a as *mut u8 }
     }
     pub fn addr(&self) -> usize {
         self.p as usize

@@ -1,18 +1,15 @@
 //! Go strings: immutable byte sequences, UTF-8 or not.
 
-use std::sync::Arc;
-
 use crate::mem::Zero;
 
-/// A Go string. Literals point at static bytes; other strings share an
-/// `Arc<[u8]>`, and a substring shares its parent's.
-/// Laid out as reflect.StringHeader begins: the address, then the length.
-#[derive(Clone)]
+/// A Go string: the address of its bytes and their number, laid out as
+/// Go lays them out. Literals point at static bytes; other strings at
+/// bytes on the collector's heap, which a substring shares.
+#[derive(Clone, Copy)]
 #[repr(C)]
 pub struct GoString {
     p: *const u8,
     len: usize,
-    keep: Option<Arc<[u8]>>,
 }
 
 unsafe impl Send for GoString {}
@@ -21,7 +18,7 @@ unsafe impl Sync for GoString {}
 impl Zero for GoString {
     #[inline]
     fn zero() -> Self {
-        GoString { p: std::ptr::NonNull::dangling().as_ptr(), len: 0, keep: None }
+        GoString { p: std::ptr::NonNull::dangling().as_ptr(), len: 0 }
     }
 }
 
@@ -35,13 +32,13 @@ impl GoString {
     /// A string literal.
     #[inline]
     pub const fn lit(s: &'static str) -> GoString {
-        GoString { p: s.as_ptr(), len: s.len(), keep: None }
+        GoString { p: s.as_ptr(), len: s.len() }
     }
 
     /// A string literal that is not UTF-8.
     #[inline]
     pub const fn lit_bytes(b: &'static [u8]) -> GoString {
-        GoString { p: b.as_ptr(), len: b.len(), keep: None }
+        GoString { p: b.as_ptr(), len: b.len() }
     }
 
     /// A new string holding a copy of `b`.
@@ -49,16 +46,16 @@ impl GoString {
         if b.is_empty() {
             return GoString::zero();
         }
-        let a: Arc<[u8]> = Arc::from(b);
-        GoString { p: a.as_ptr(), len: a.len(), keep: Some(a) }
+        let p = crate::gc::alloc_atomic(b.len());
+        unsafe { std::ptr::copy_nonoverlapping(b.as_ptr(), p, b.len()) };
+        GoString { p, len: b.len() }
     }
 
     pub fn from_vec(v: Vec<u8>) -> GoString {
         if v.is_empty() {
             return GoString::zero();
         }
-        let a: Arc<[u8]> = Arc::from(v.into_boxed_slice());
-        GoString { p: a.as_ptr(), len: a.len(), keep: Some(a) }
+        GoString::from_bytes(&v)
     }
 
     pub fn from_str(s: &str) -> GoString {
@@ -94,7 +91,7 @@ impl GoString {
         if lo < 0 || lo > hi {
             crate::panic::slice_bounds_lo_hi(lo, hi)
         }
-        GoString { p: unsafe { self.p.add(lo as usize) }, len: (hi - lo) as usize, keep: self.keep.clone() }
+        GoString { p: unsafe { self.p.add(lo as usize) }, len: (hi - lo) as usize }
     }
 
     /// `a + b`.
@@ -105,10 +102,13 @@ impl GoString {
         if o.len == 0 {
             return self.clone();
         }
-        let mut v = Vec::with_capacity(self.len + o.len);
-        v.extend_from_slice(self.as_bytes());
-        v.extend_from_slice(o.as_bytes());
-        GoString::from_vec(v)
+        let len = self.len + o.len;
+        let p = crate::gc::alloc_atomic(len);
+        unsafe {
+            std::ptr::copy_nonoverlapping(self.p, p, self.len);
+            std::ptr::copy_nonoverlapping(o.p, p.add(self.len), o.len);
+        }
+        GoString { p, len }
     }
 
     /// The text for Rust's formatting machinery, invalid UTF-8 replaced.
@@ -258,10 +258,10 @@ pub fn from_raw(p: *mut u8, n: isize) -> GoString {
     GoString::from_bytes(b)
 }
 
-/// unsafe.StringData: the address of the bytes, which keeps them alive.
+/// unsafe.StringData: the address of the bytes.
 pub fn data(s: &GoString) -> crate::mem::Ptr<u8> {
     if s.len() == 0 {
         return crate::mem::Ptr::zero();
     }
-    crate::mem::Ptr::from_raw(s.data_ptr() as *mut u8, Some(std::sync::Arc::new(s.clone()) as crate::mem::Keep))
+    crate::mem::Ptr::from_raw(s.data_ptr() as *mut u8)
 }

@@ -1,15 +1,13 @@
 //! Function values and goroutines.
 
 use std::any::TypeId;
-use std::sync::Arc;
-
-use crate::mem::Zero;
+use crate::mem::{Gc, Zero};
 
 /// A Go function value of type `F`, a `dyn Fn(..) -> .. + Send + Sync`.
 /// Copies share the closure. The zero value is nil: a null first word.
 #[repr(transparent)]
 pub struct Func<F: ?Sized> {
-    f: Option<Arc<Body<F>>>,
+    f: Option<Gc<Body<F>>>,
 }
 
 /// A function value's closure, with the function its calls reach first.
@@ -36,9 +34,10 @@ pub enum Frame {
 
 impl<F: ?Sized> Clone for Func<F> {
     fn clone(&self) -> Self {
-        Func { f: self.f.clone() }
+        *self
     }
 }
+impl<F: ?Sized> Copy for Func<F> {}
 
 impl<F: ?Sized> Zero for Func<F> {
     fn zero() -> Self {
@@ -100,7 +99,7 @@ impl<F: ?Sized> Func<F> {
 
     /// An address standing for the function, for %p and reflect.
     pub fn addr(&self) -> usize {
-        self.f.as_ref().map(|a| Arc::as_ptr(a) as *const u8 as usize).unwrap_or(0)
+        self.f.as_ref().map(|a| Gc::as_ptr(a) as *const u8 as usize).unwrap_or(0)
     }
 }
 
@@ -119,8 +118,8 @@ macro_rules! from_arity {
             C: Fn($($a),*) -> R + Send + Sync + 'static,
         {
             fn framed(frame: Frame, c: C) -> Self {
-                let b: Arc<Body<dyn Fn($($a),*) -> R + Send + Sync>> = Arc::new(Body { frame, f: c });
-                Func { f: Some(b) }
+                let b: Box<Body<dyn Fn($($a),*) -> R + Send + Sync>> = Box::new(Body { frame, f: c });
+                Func { f: Some(Gc::from_box(b)) }
             }
         }
         impl<C, R $(, $a)*> From<C> for Func<dyn Fn($($a),*) -> R + Send + Sync>

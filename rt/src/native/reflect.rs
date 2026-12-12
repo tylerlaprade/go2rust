@@ -4,8 +4,8 @@
 //! functions (`Value::Kind(v)`), Type is an interface (a Rust trait on
 //! Iface), Kind and ChanDir are newtypes.
 //!
-//! A Value is a descriptor, the address of a value of that type, the
-//! object that keeps that address alive, and flags. A Type is an
+//! A Value is a descriptor, the address of a value of that type, and
+//! flags. A Type is an
 //! interface value whose dynamic type is *rtype: one word, the address
 //! of a descriptor.
 //!
@@ -22,7 +22,7 @@ use crate::func::Func;
 use crate::iface::same;
 use crate::go::{describe, describe_comparable, GoType, Parts};
 use crate::iface::{Field as DescField, GoHash, Iface, Kind as K, Method as DescMethod, Ops, PtrTo, Type as Desc, Val};
-use crate::mem::{Keep, Ptr, UPtr, Zero};
+use crate::mem::{Gc, Ptr, UPtr, Zero};
 use crate::num::{C128, C64};
 use crate::slice::Slice;
 use crate::string::GoString;
@@ -1115,14 +1115,13 @@ const RO: usize = 1 << 5 | 1 << 6;
 
 /// Laid out as Go's reflect.Value, typ_, ptr and flag first, so that the
 /// offsets reflect reports for them are where they are.
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 #[repr(C)]
 pub struct Value {
     pub typ_: Option<&'static Desc>,
-    /// The value's address; keep, the object that keeps it alive.
+    /// The value's address.
     pub ptr: *mut u8,
     pub flag: usize,
-    pub keep: Option<Keep>,
 }
 
 unsafe impl Send for Value {}
@@ -1130,7 +1129,7 @@ unsafe impl Sync for Value {}
 
 impl Zero for Value {
     fn zero() -> Self {
-        Value { typ_: None, ptr: std::ptr::null_mut(), keep: None, flag: 0 }
+        Value { typ_: None, ptr: std::ptr::null_mut(), flag: 0 }
     }
 }
 impl PartialEq for Value {
@@ -1168,20 +1167,19 @@ struct RawSlice {
     p: *mut u8,
     len: usize,
     cap: usize,
-    keep: Option<Keep>,
 }
 
 /// A value boxed for an interface, as a Value.
-fn boxed(t: &'static Desc, v: Arc<Val>, flag: usize) -> Value {
-    let ptr = Arc::as_ptr(&v) as *const u8 as *mut u8;
-    Value { typ_: Some(t), ptr, keep: Some(v), flag }
+fn boxed(t: &'static Desc, v: Gc<Val>, flag: usize) -> Value {
+    let ptr = Gc::as_ptr(&v) as *const u8 as *mut u8;
+    Value { typ_: Some(t), ptr, flag }
 }
 
 /// A value of type t from an interface: the interface itself when t is
 /// an interface type, as a call's argument or result of that type is.
 fn value_as(t: &'static Desc, i: Iface) -> Value {
     if t.kind == K::Interface {
-        boxed(t, Arc::new(i), 0)
+        boxed(t, crate::mem::boxed(i), 0)
     } else {
         ValueOf(i)
     }
@@ -1318,9 +1316,9 @@ pub fn Copy_(dst: Value, src: Value) -> isize {
     let de = (dt.elem.unwrap())();
     let n = dn.min(sn);
     // Through a temporary: the two may overlap.
-    let vals: Vec<Arc<Val>> = (0..n).map(|i| unsafe { (de.boxv)(sp.add(i * de.rsize)) }).collect();
+    let vals: Vec<Gc<Val>> = (0..n).map(|i| unsafe { (de.boxv)(sp.add(i * de.rsize)) }).collect();
     for (i, v) in vals.iter().enumerate() {
-        unsafe { (de.copy)(dp.add(i * de.rsize), Arc::as_ptr(v) as *const u8) }
+        unsafe { (de.copy)(dp.add(i * de.rsize), Gc::as_ptr(v) as *const u8) }
     }
     n as isize
 }
@@ -1334,9 +1332,8 @@ pub fn Swapper(slice: Iface) -> Func<dyn Fn(isize, isize) + Send + Sync> {
     };
     let size = (t.elem.unwrap())().rsize;
     let s = unsafe { &*(v.ptr as *const RawSlice) };
-    let (p, len, keep) = (s.p as usize, s.len, s.keep.clone());
+    let (p, len) = (s.p as usize, s.len);
     Func::from(move |i: isize, j: isize| {
-        let _ = &keep;
         if i < 0 || j < 0 || i as usize >= len || j as usize >= len {
             panic_str("reflect: slice index out of range".to_string());
         }
@@ -1427,7 +1424,7 @@ impl Value {
     }
 
     fn at(&self, t: &'static Desc, p: *mut u8, flag: usize) -> Value {
-        Value { typ_: Some(t), ptr: p, keep: self.keep.clone(), flag }
+        Value { typ_: Some(t), ptr: p, flag }
     }
 
     pub fn IsValid(self) -> bool {
@@ -1563,7 +1560,7 @@ impl Value {
                     panic_str("reflect: slice index out of range".to_string());
                 }
                 let e = (t.elem.unwrap())();
-                Value { typ_: Some(e), ptr: unsafe { s.p.add(i as usize * e.rsize) }, keep: s.keep.clone(), flag: ADDR | (self.flag & RO) }
+                Value { typ_: Some(e), ptr: unsafe { s.p.add(i as usize * e.rsize) }, flag: ADDR | (self.flag & RO) }
             }
             K::Array => {
                 if i < 0 || i as usize >= t.len {
@@ -1577,7 +1574,7 @@ impl Value {
                 if i < 0 || i >= s.len() {
                     panic_str("reflect: string index out of range".to_string());
                 }
-                boxed(&crate::types::UINT8, Arc::new(s.as_bytes()[i as usize]), self.flag & RO)
+                boxed(&crate::types::UINT8, crate::mem::boxed(s.as_bytes()[i as usize]), self.flag & RO)
             }
             _ => Self::bad(t, "Index"),
         }
@@ -1628,7 +1625,7 @@ impl Value {
                 if up.p.is_null() {
                     return Value::zero();
                 }
-                Value { typ_: Some((t.elem.unwrap())()), ptr: up.p, keep: up.keep, flag: ADDR | (self.flag & RO) }
+                Value { typ_: Some((t.elem.unwrap())()), ptr: up.p, flag: ADDR | (self.flag & RO) }
             }
             K::Interface => {
                 let i = unsafe { (*(self.ptr as *const Iface)).clone() };
@@ -1688,7 +1685,7 @@ impl Value {
         let t = self.must("reflect.Value.UnsafePointer");
         match t.kind {
             K::Pointer | K::UnsafePointer => unsafe { (*(self.ptr as *const UPtr)).clone() },
-            K::Map | K::Chan | K::Func | K::Slice => UPtr { p: self.word() as *mut u8, keep: self.keep.clone() },
+            K::Map | K::Chan | K::Func | K::Slice => UPtr { p: self.word() as *mut u8 },
             _ => Self::bad(t, "UnsafePointer"),
         }
     }
@@ -1714,7 +1711,7 @@ impl Value {
                 if self.flag & ADDR == 0 {
                     panic_str("reflect.Value.Bytes of unaddressable byte array".to_string());
                 }
-                Slice::from_raw(self.ptr, t.len, t.len, self.keep.clone())
+                Slice::from_raw(self.ptr, t.len, t.len)
             }
             _ => panic_str("reflect.Value.Bytes of non-byte slice".to_string()),
         }
@@ -1744,7 +1741,7 @@ impl Value {
                 panic_str("reflect.Value.Slice: string slice index out of bounds".to_string());
             }
             let sub = crate::go::GoBytes::slice(s, Some(i), Some(j), None);
-            let v: Arc<Val> = unsafe { (t.boxv)(&sub as *const GoString as *const u8) };
+            let v: Gc<Val> = unsafe { (t.boxv)(&sub as *const GoString as *const u8) };
             return boxed(t, v, self.flag & RO);
         }
         if t.kind != K::Slice {
@@ -1756,7 +1753,7 @@ impl Value {
         }
         let e = (t.elem.unwrap())();
         let v = unsafe { (t.boxv)(self.ptr) };
-        let r = Arc::as_ptr(&v) as *const u8 as *mut RawSlice;
+        let r = Gc::as_ptr(&v) as *const u8 as *mut RawSlice;
         unsafe {
             if (*r).len > 0 || i > 0 {
                 (*r).p = (*r).p.add(i as usize * e.rsize);
@@ -1920,11 +1917,11 @@ impl Value {
         // the value's implements.
         let et = (t.elem.unwrap())();
         let xt = x.must("reflect.Value.Send");
-        let b: Arc<Val> = if et.kind == K::Interface && xt.kind != K::Interface {
+        let b: Gc<Val> = if et.kind == K::Interface && xt.kind != K::Interface {
             if !implements(xt, et) {
                 panic_str(format!("reflect.Value.Send: value of type {} is not assignable to type {}", xt.name, et.name));
             }
-            Arc::new(Iface::with_type_arc(xt, unsafe { (xt.boxv)(x.ptr) }))
+            crate::mem::boxed(Iface::with_type_arc(xt, unsafe { (xt.boxv)(x.ptr) }))
         } else if crate::iface::same(et, xt) || (et.kind == K::Interface && xt.kind == K::Interface) {
             unsafe { (xt.boxv)(x.ptr) }
         } else {
@@ -2126,7 +2123,7 @@ impl Value {
         }
         let p = ptr_to(t);
         // A Ptr of any element type is laid out as a UPtr.
-        let up = UPtr { p: self.ptr, keep: self.keep.clone() };
+        let up = UPtr { p: self.ptr };
         let v = unsafe { ((p.typ)().boxv)(&up as *const UPtr as *const u8) };
         boxed((p.typ)(), v, self.flag & RO)
     }
@@ -2143,7 +2140,7 @@ impl Value {
     pub fn SetZero(self) {
         let t = self.must_set("SetZero");
         let z = (t.zero)();
-        unsafe { (t.copy)(self.ptr, Arc::as_ptr(&z) as *const u8) }
+        unsafe { (t.copy)(self.ptr, Gc::as_ptr(&z) as *const u8) }
     }
 
     pub fn SetBytes(self, x: Slice<u8>) {
@@ -2190,11 +2187,11 @@ impl Value {
         let e = (t.elem.unwrap())();
         let cap = crate::slice::grow_cap(len + n as usize, s.cap, e.size, !crate::go::has_pointers(e));
         let v = make(len as isize, cap as isize);
-        let np = unsafe { (*(Arc::as_ptr(&v) as *const RawSlice)).p };
+        let np = unsafe { (*(Gc::as_ptr(&v) as *const RawSlice)).p };
         for i in 0..len {
             unsafe { (e.copy)(np.add(i * e.rsize), s.p.add(i * e.rsize)) }
         }
-        unsafe { (t.copy)(self.ptr, Arc::as_ptr(&v) as *const u8) }
+        unsafe { (t.copy)(self.ptr, Gc::as_ptr(&v) as *const u8) }
     }
 
     /// v == u, as Go's == compares two values of the same type; values of
@@ -2479,7 +2476,7 @@ fn convert(v: &Value, st: &'static Desc, dt: &'static Desc, op: Cvt) -> Value {
         Cvt::Direct => return converted(boxed(dt, unsafe { (dt.boxv)(v.ptr) }, 0), v),
         Cvt::ToInterface => {
             let i = if st.kind == K::Interface { unsafe { (*(v.ptr as *const Iface)).clone() } } else { Iface::with_type_arc(st, unsafe { (st.boxv)(v.ptr) }) };
-            return converted(boxed(dt, Arc::new(i), 0), v);
+            return converted(boxed(dt, crate::mem::boxed(i), 0), v);
         }
     }
     converted(out, v)
@@ -2487,13 +2484,13 @@ fn convert(v: &Value, st: &'static Desc, dt: &'static Desc, op: Cvt) -> Value {
 
 /// x boxed as a value of type t, as Go's assignment converts it: into an
 /// interface type, boxed as an interface.
-fn assigned(x: &Value, t: &'static Desc, ctx: &str) -> Arc<Val> {
+fn assigned(x: &Value, t: &'static Desc, ctx: &str) -> Gc<Val> {
     let xt = x.must(ctx);
     if t.kind == K::Interface && xt.kind != K::Interface {
         if !implements(xt, t) {
             panic_str(format!("{ctx}: value of type {} is not assignable to type {}", xt.name, t.name));
         }
-        return Arc::new(Iface::with_type_arc(xt, unsafe { (xt.boxv)(x.ptr) }));
+        return crate::mem::boxed(Iface::with_type_arc(xt, unsafe { (xt.boxv)(x.ptr) }));
     }
     if !crate::iface::same(t, xt) && !(t.kind == K::Interface && xt.kind == K::Interface) {
         panic_str(format!("{ctx}: value of type {} is not assignable to type {}", xt.name, t.name));
