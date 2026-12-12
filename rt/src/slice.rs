@@ -40,6 +40,11 @@ impl<T> Default for Slice<T> {
 
 /// A backing array of `cap` zero values, on the collector's heap.
 fn backing<T: Zero + 'static>(cap: usize) -> *mut T {
+    if std::mem::size_of::<T>() == 0 {
+        // Elements of size zero take no memory, however many: any
+        // address that is not nil holds them, as gc's zerobase does.
+        return std::ptr::NonNull::dangling().as_ptr();
+    }
     let mut v: Vec<T> = Vec::with_capacity(cap);
     for _ in 0..cap {
         v.push(T::zero());
@@ -278,7 +283,11 @@ impl<T: Clone + Zero + 'static> Slice<T> {
         if n == 0 {
             return self.clone();
         }
-        let new_len = self.len + n;
+        let new_len = self.grown_len(n);
+        if std::mem::size_of::<T>() == 0 {
+            // Elements of size zero have no memory to copy.
+            return Slice { p: backing::<T>(0), len: new_len, cap: new_len.max(self.cap) };
+        }
         if new_len <= self.cap {
             for (k, v) in more.iter().enumerate() {
                 unsafe { *self.p.add(self.len + k) = v.clone() }
@@ -298,8 +307,24 @@ impl<T: Clone + Zero + 'static> Slice<T> {
 
     /// `append(s, t...)`. `t` may share `s`'s backing array.
     pub fn append_more(&self, t: &Slice<T>, size: usize, noscan: bool) -> Slice<T> {
+        if t.len == 0 {
+            return self.clone();
+        }
+        let new_len = self.grown_len(t.len);
+        if std::mem::size_of::<T>() == 0 {
+            return Slice { p: backing::<T>(0), len: new_len, cap: new_len.max(self.cap) };
+        }
         let more: Vec<T> = t.as_slice().to_vec();
         self.append_vals(&more, size, noscan)
+    }
+
+    /// The length after appending `n` elements: past the largest length a
+    /// slice can have, growslice's panic.
+    fn grown_len(&self, n: usize) -> usize {
+        match self.len.checked_add(n) {
+            Some(l) if l <= isize::MAX as usize => l,
+            _ => gp::runtime_error("growslice: len out of range"),
+        }
     }
 
     /// The elements, copied out.
