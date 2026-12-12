@@ -32,7 +32,7 @@ import (
 
 // tableFormat names the tables' format: a crate written with another
 // is written again (writeRust).
-const tableFormat = "GOL1 keyed by crate directory\n"
+const tableFormat = "GOL1 keyed by crate directory, marks with U+0001\n"
 
 // goFuncs names a package's functions as gc names their code: main.f,
 // main.T.M, main.(*T).M, main.F[...], main.init.0, main.f.func1,
@@ -133,8 +133,8 @@ func recvName(t ast.Expr) string {
 }
 
 var (
-	goMark   = regexp.MustCompile(`/\*@([PE])(\d+)\*/`)
-	lineMark = regexp.MustCompile(`/\*@(?:L(\d+)F(\d+)G(\d+)(E?)|N)\*/`)
+	goMark   = regexp.MustCompile("/\\*\x01([PE])(\\d+)\\*/")
+	lineMark = regexp.MustCompile("/\\*\x01(?:L(\\d+)F(\\d+)G(\\d+)(E?)|N)\\*/")
 )
 
 // fileLines is what a Rust file's table needs besides its lines: the Go
@@ -163,7 +163,7 @@ func lineMarks(text string, fset *token.FileSet, g *goFuncs, goFile string) (str
 		}
 		name, ok := names[pos]
 		if !ok {
-			return "/*@N*/"
+			return "/*\x01N*/"
 		}
 		i, seen := index[name]
 		if !seen {
@@ -183,7 +183,7 @@ func lineMarks(text string, fset *token.FileSet, g *goFuncs, goFile string) (str
 			fileIndex[file] = k
 			fl.files = append(fl.files, file)
 		}
-		return fmt.Sprintf("/*@L%dF%dG%d%s*/", at.Line, i, k, entry)
+		return fmt.Sprintf("/*\x01L%dF%dG%d%s*/", at.Line, i, k, entry)
 	})
 	return out, fl
 }

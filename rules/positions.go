@@ -12,17 +12,19 @@ import (
 // position, and where each function's body starts and ends. The writer
 // turns the marks into a table from the Rust's lines back to Go's
 // functions and lines, which runtime.Caller reads, and takes them out of
-// the Rust it writes.
+// the Rust it writes. A mark is a comment that starts with the control
+// character U+0001, which no Rust the rules write from a Go string can
+// hold: a string literal escapes it.
 
 // posMark marks the start of a statement's Rust.
 func posMark(p token.Pos) string {
-	return fmt.Sprintf("/*@P%d*/\n", p)
+	return fmt.Sprintf("/*\x01P%d*/\n", p)
 }
 
 // entryMark marks the start of a function's body: what comes before its
 // first statement is the function's own.
 func entryMark(body *ast.BlockStmt) string {
-	return fmt.Sprintf("/*@E%d*/\n", body.Lbrace)
+	return fmt.Sprintf("/*\x01E%d*/\n", body.Lbrace)
 }
 
 // exitMark marks the end of a function's body. After a function literal
@@ -32,5 +34,5 @@ func exitMark(fn ast.Node) string {
 	if lit, ok := fn.(*ast.FuncLit); ok {
 		return posMark(lit.Pos())
 	}
-	return "/*@N*/\n"
+	return "/*\x01N*/\n"
 }
