@@ -133,6 +133,13 @@ only past 256 MiB of Rust frames.
    and calls a timer's function (sending on its channel, or starting
    an `AfterFunc` goroutine) itself. 40,000 armed timers no longer
    need 40,000 threads.
+   A goroutine woken by the running goroutine runs next on the same
+   worker, as gc's `runnext` does: in a ping-pong over channels the
+   goroutine that woke it waits right after, and the handoff stays on
+   one thread. The monitor, which looks every millisecond while any
+   worker is busy, moves it to the run queue if the waker keeps
+   running. 20,000 round trips on two workers took 0.4 to 0.6 s
+   without it and take 0.07 s.
 5. Exact deadlock reports with each goroutine's wait.
 6. `iter.Pull`'s coroutines (`native/coro.rs`) on the same switch.
 

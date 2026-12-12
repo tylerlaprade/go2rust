@@ -58,9 +58,8 @@ pub struct World {
     /// Goroutines taken off the run queue so far: the monitor's measure
     /// of whether it moves.
     taken: u64,
-    /// Each worker's count of switches to goroutines: the monitor's
-    /// measure of whether a worker is held by one goroutine.
-    progress: Vec<Arc<AtomicU64>>,
+    /// What the workers share with the monitor.
+    shared: Vec<Arc<Shared>>,
     /// Whether the monitor is watching the workers, waking every
     /// millisecond, so that a goroutine made ready need not wake it.
     watching: bool,
@@ -70,7 +69,7 @@ pub struct World {
 // the worker that took one off the run queue.
 unsafe impl Send for World {}
 
-pub static WORLD: Mutex<World> = Mutex::new(World { waiting: None, ready: VecDeque::new(), timers: BinaryHeap::new(), workers: 0, starting: 0, idle: 0, taken: 0, progress: Vec::new(), watching: false });
+pub static WORLD: Mutex<World> = Mutex::new(World { waiting: None, ready: VecDeque::new(), timers: BinaryHeap::new(), workers: 0, starting: 0, idle: 0, taken: 0, shared: Vec::new(), watching: false });
 
 /// The most workers the monitor starts, as gc limits a program's threads.
 const MAX_WORKERS: usize = 10_000;
@@ -144,9 +143,22 @@ thread_local! {
 struct Worker {
     /// The thread's own context, leaked for the worker's life.
     ctx: *mut Context,
-    switches: Arc<AtomicU64>,
+    shared: Arc<Shared>,
     current: Cell<*mut G>,
     then: Cell<Then>,
+}
+
+/// What the monitor sees of a worker.
+struct Shared {
+    /// Its switches to goroutines: the monitor's measure of whether one
+    /// goroutine holds it.
+    switches: AtomicU64,
+    /// The goroutine it runs next: one its goroutine woke, which usually
+    /// waits for it to wait in turn, as in a ping-pong over a channel.
+    /// Running it here saves a switch of threads. Changed only under the
+    /// lock; the monitor moves it to the run queue if the worker's
+    /// goroutine keeps running.
+    next: std::sync::atomic::AtomicPtr<G>,
 }
 
 /// What a goroutine that switches back to its worker leaves it to do.
@@ -317,9 +329,22 @@ fn wake(g: &mut MutexGuard<'static, World>, w: Waiter) {
             if !*woken {
                 *woken = true;
                 BLOCKED.fetch_sub(1, Ordering::SeqCst);
-                ready(g, gp);
+                ready_next(g, gp);
             }
         }
+    }
+}
+
+/// Readies a goroutine woken by the running one, to run next on the same
+/// worker; the goroutine that was to run next goes on the run queue.
+/// Woken by a thread that is not a goroutine's, it goes on the run queue.
+fn ready_next(g: &mut MutexGuard<'static, World>, gp: *mut G) {
+    let gp = match worker() {
+        Some(w) if !w.current.get().is_null() => w.shared.next.swap(gp, Ordering::SeqCst),
+        _ => gp,
+    };
+    if !gp.is_null() {
+        ready(g, gp);
     }
 }
 
@@ -384,18 +409,20 @@ fn start_worker(g: &mut MutexGuard<'static, World>) {
 /// switches back, do what it asks. A worker beyond GOMAXPROCS stops when
 /// it finds nothing to run; the first stays.
 fn run_worker(first: bool) {
-    let w = Box::new(Worker { ctx: Box::into_raw(Context::thread()), switches: Arc::new(AtomicU64::new(0)), current: Cell::new(std::ptr::null_mut()), then: Cell::new(Then::Nothing) });
+    let shared = Arc::new(Shared { switches: AtomicU64::new(0), next: std::sync::atomic::AtomicPtr::new(std::ptr::null_mut()) });
+    let w = Box::new(Worker { ctx: Box::into_raw(Context::thread()), shared, current: Cell::new(std::ptr::null_mut()), then: Cell::new(Then::Nothing) });
     WORKER.with(|p| p.set(&*w));
     let mut g = lock();
-    g.progress.push(w.switches.clone());
+    g.shared.push(w.shared.clone());
     if !first {
         g.starting -= 1;
     }
     loop {
-        let Some(gp) = g.pop() else {
+        let next = w.shared.next.swap(std::ptr::null_mut(), Ordering::SeqCst);
+        let Some(gp) = (if next.is_null() { g.pop() } else { Some(next) }) else {
             if !first && g.workers > maxprocs() {
                 g.workers -= 1;
-                g.progress.retain(|p| !Arc::ptr_eq(p, &w.switches));
+                g.shared.retain(|p| !Arc::ptr_eq(p, &w.shared));
                 break;
             }
             // Spin a little before sleeping: the goroutine that just
@@ -420,7 +447,7 @@ fn run_worker(first: bool) {
         };
         g.taken += 1;
         drop(g);
-        w.switches.fetch_add(1, Ordering::Relaxed);
+        w.shared.switches.fetch_add(1, Ordering::Relaxed);
         w.current.set(gp);
         // SAFETY: the goroutine came off the run queue, so it is
         // suspended and no other worker has it.
@@ -455,6 +482,9 @@ fn monitor() {
     let mut g = lock();
     // Since when, and at what progress, every worker has been held.
     let mut held: Option<(Instant, Progress)> = None;
+    // Each worker's switches when the monitor last looked, by its record.
+    let mut last: HashMap<usize, u64> = HashMap::new();
+    let mut stale: Vec<*mut G> = Vec::new();
     loop {
         let now = Instant::now();
         let clock = crate::native::nanotime();
@@ -479,6 +509,26 @@ fn monitor() {
             g = lock();
             continue;
         }
+        // A goroutine to run next on a worker whose goroutine has kept
+        // running since the last look goes on the run queue. (The
+        // monitor reuses its buffers: it looks every millisecond.)
+        stale.clear();
+        for s in &g.shared {
+            let n = s.switches.load(Ordering::Relaxed);
+            if last.insert(Arc::as_ptr(s) as usize, n) == Some(n) {
+                let gp = s.next.swap(std::ptr::null_mut(), Ordering::SeqCst);
+                if !gp.is_null() {
+                    stale.push(gp);
+                }
+            }
+        }
+        if last.len() > g.shared.len() {
+            let ids: Vec<usize> = g.shared.iter().map(|s| Arc::as_ptr(s) as usize).collect();
+            last.retain(|id, _| ids.contains(id));
+        }
+        for &gp in &stale {
+            ready(&mut g, gp);
+        }
         let stalled = !g.ready.is_empty() && g.idle == 0 && g.starting == 0;
         held = match held {
             Some((since, p)) if stalled && p == Progress::of(&g) => {
@@ -492,9 +542,12 @@ fn monitor() {
             _ if stalled => Some((now, Progress::of(&g))),
             _ => None,
         };
-        g.watching = stalled;
+        // While a worker runs a goroutine, the monitor looks every
+        // millisecond.
+        let busy = g.workers > g.idle;
+        g.watching = busy;
         let next_sleeper = g.timers.peek().map(|Reverse((when, _, _))| Duration::from_nanos(when.saturating_sub(clock).max(0) as u64));
-        let wait = match (stalled, next_sleeper) {
+        let wait = match (busy, next_sleeper) {
             (true, Some(d)) => Some(d.min(tick)),
             (true, None) => Some(tick),
             (false, d) => d,
@@ -518,7 +571,7 @@ struct Progress {
 
 impl Progress {
     fn of(g: &World) -> Progress {
-        Progress { taken: g.taken, switches: g.progress.iter().map(|p| p.load(Ordering::Relaxed)).collect(), collections: crate::gc::collections() }
+        Progress { taken: g.taken, switches: g.shared.iter().map(|p| p.switches.load(Ordering::Relaxed)).collect(), collections: crate::gc::collections() }
     }
 }
 
