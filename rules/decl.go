@@ -927,7 +927,7 @@ func fitsInt64(v constant.Value) bool {
 // runtime's own memory layouts (type descriptors, map internals).
 func NativePackage(path string) bool {
 	switch path {
-	case "runtime", "reflect", "internal/reflectlite", "sync", "internal/sync", "sync/atomic",
+	case "runtime", "reflect", "sync", "internal/sync", "sync/atomic",
 		"unique", "weak", "iter":
 		return true
 	}

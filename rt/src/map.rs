@@ -12,10 +12,13 @@ fn hash_of<K: GoHash>(k: &K) -> u64 {
     h.finish()
 }
 
+/// A map's object. Its first word is its length, which reflect's
+/// maplen reads whatever the map's types (len_of_object).
+#[repr(C)]
 pub struct MapImpl<K, V> {
+    live: usize,
     entries: Vec<Option<(K, V)>>,
     index: HashMap<u64, Vec<usize>>,
-    live: usize,
     /// Iterations in progress, which hold slots of `entries`: the map is
     /// not compacted under them.
     iters: usize,
@@ -245,4 +248,13 @@ impl StrIter {
         self.pos += n;
         (true, i as isize, r)
     }
+}
+
+/// The length of the map whose object is at `p`; 0 for nil.
+pub fn len_of_object(p: *const u8) -> isize {
+    if p.is_null() {
+        return 0;
+    }
+    // SAFETY: a map's object starts with its length (MapImpl).
+    unsafe { *(p as *const usize) as isize }
 }

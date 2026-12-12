@@ -27,7 +27,6 @@ use crate::num::{C128, C64};
 use crate::slice::Slice;
 use crate::string::GoString;
 
-use super::internal_reflectlite::{assignable_to, implements};
 
 fn panic_str(msg: String) -> ! {
     crate::panic::go_panic(Iface::new(GoString::from_vec(msg.into_bytes())))
@@ -2637,4 +2636,26 @@ fn deep_equal(a: &Value, b: &Value, seen: &mut HashSet<(usize, usize, usize)>) -
             None => false,
         },
     }
+}
+
+/// Whether a type implements an interface type, by their method keys.
+pub(crate) fn implements(t: &'static Desc, u: &'static Desc) -> bool {
+    if u.kind != K::Interface {
+        panic_str("reflect: non-interface type passed to Type.Implements".to_string());
+    }
+    if t.kind == K::Interface {
+        return u.imethods.iter().all(|m| t.imethods.contains(m));
+    }
+    t.implements(u.imethods)
+}
+
+/// Go's assignability, as far as a descriptor tells it.
+pub(crate) fn assignable_to(t: &'static Desc, u: &'static Desc) -> bool {
+    if crate::iface::same(t, u) {
+        return true;
+    }
+    if u.kind == K::Interface {
+        return implements(t, u);
+    }
+    false
 }

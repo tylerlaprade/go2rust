@@ -23,9 +23,30 @@ struct State<T> {
     recv_waiting: usize,
 }
 
+/// A channel's object. Its first word is a function that counts the
+/// elements queued in it, which reflect's chanlen calls whatever the
+/// element type (len_of_object).
+#[repr(C)]
 pub struct ChanImpl<T> {
+    len: unsafe fn(*const u8) -> usize,
     cap: usize,
     st: UnsafeCell<State<T>>,
+}
+
+/// The number of elements queued in a channel's object.
+unsafe fn queued<T>(p: *const u8) -> usize {
+    let _g = sched::lock();
+    (*(*(p as *const ChanImpl<T>)).st.get()).buf.len()
+}
+
+/// The number of elements queued in the channel whose object is at
+/// `p`; 0 for nil.
+pub fn len_of_object(p: *const u8) -> isize {
+    if p.is_null() {
+        return 0;
+    }
+    // SAFETY: a channel's object starts with its counting function.
+    unsafe { ((*(p as *const unsafe fn(*const u8) -> usize))(p)) as isize }
 }
 
 // The state is only touched while holding the runtime's lock.
@@ -136,7 +157,7 @@ impl<T: Clone + Zero + Send + 'static> Chan<T> {
         if n < 0 || bytes > 1u128 << 48 {
             plain_runtime_error("makechan: size out of range")
         }
-        Chan { c: Some(Gc::new(ChanImpl { cap: n as usize, st: UnsafeCell::new(State { buf: VecDeque::new(), closed: false, sendq: VecDeque::new(), recv_waiting: 0 }) })) }
+        Chan { c: Some(Gc::new(ChanImpl { len: queued::<T>, cap: n as usize, st: UnsafeCell::new(State { buf: VecDeque::new(), closed: false, sendq: VecDeque::new(), recv_waiting: 0 }) })) }
     }
 }
 
