@@ -16,6 +16,10 @@ pub struct GoPanic {
     /// The goroutine's stack where it panicked, which Go's deferred calls
     /// run on top of (crate::lines).
     pub stack: Option<std::backtrace::Backtrace>,
+    /// The panics this one interrupted, oldest first, each with whether a
+    /// deferred call had recovered it: a deferred call panicked while
+    /// they were running their defers. Go prints them all.
+    pub earlier: Vec<(Iface, bool)>,
 }
 
 /// `panic(v)`.
@@ -23,7 +27,7 @@ pub fn go_panic(v: Iface) -> ! {
     // panic(nil) panics with a *runtime.PanicNilError, as Go's has since
     // 1.21.
     let v = if v.is_nil() { Iface::with_type(&PANIC_NIL_ERROR, RtError { msg: GoString::lit_bytes(b"panic called with nil argument") }) } else { v };
-    std::panic::panic_any(GoPanic { value: v, goexit: false, stack: Some(std::backtrace::Backtrace::force_capture()) })
+    std::panic::panic_any(GoPanic { value: v, goexit: false, stack: Some(std::backtrace::Backtrace::force_capture()), earlier: Vec::new() })
 }
 
 /// The runtime's errors, with the Go type each has.
@@ -264,6 +268,7 @@ struct Panicking {
     goexit: bool,
     recovered: bool,
     stack: Option<std::backtrace::Backtrace>,
+    earlier: Vec<(Iface, bool)>,
 }
 
 thread_local! {
@@ -443,7 +448,7 @@ fn to_go_panic(p: Box<dyn Any + Send>) -> GoPanic {
             } else {
                 "unknown panic".to_string()
             };
-            GoPanic { value: Iface::with_type(&crate::types::STRING, GoString::from_str(&format!("go2rust internal: {}", msg))), goexit: false, stack: None }
+            GoPanic { value: Iface::with_type(&crate::types::STRING, GoString::from_str(&format!("go2rust internal: {}", msg))), goexit: false, stack: None, earlier: Vec::new() }
         }
     }
 }
@@ -455,7 +460,7 @@ pub fn run_defers_panicking(d: &mut Defers, p: Box<dyn Any + Send>) -> bool {
     let g = to_go_panic(p);
     let pi = PANICS.with(|s| {
         let mut s = s.borrow_mut();
-        s.push(Panicking { value: g.value, goexit: g.goexit, recovered: false, stack: g.stack });
+        s.push(Panicking { value: g.value, goexit: g.goexit, recovered: false, stack: g.stack, earlier: g.earlier });
         s.len() - 1
     });
     while let Some(f) = d.pop() {
@@ -469,6 +474,11 @@ pub fn run_defers_panicking(d: &mut Defers, p: Box<dyn Any + Send>) -> bool {
             PANICS.with(|s| {
                 let mut s = s.borrow_mut();
                 let top = s.last_mut().unwrap();
+                if !top.goexit && !g2.goexit {
+                    let was = std::mem::replace(&mut top.value, Iface::zero());
+                    top.earlier.push((was, top.recovered));
+                    top.earlier.extend(g2.earlier);
+                }
                 top.value = g2.value;
                 top.goexit = g2.goexit;
                 top.recovered = false;
@@ -485,7 +495,7 @@ pub fn run_defers_panicking(d: &mut Defers, p: Box<dyn Any + Send>) -> bool {
         }
     }
     let top = PANICS.with(|s| s.borrow_mut().pop()).unwrap();
-    resume_unwind(Box::new(GoPanic { value: top.value, goexit: top.goexit, stack: top.stack }))
+    resume_unwind(Box::new(GoPanic { value: top.value, goexit: top.goexit, stack: top.stack, earlier: top.earlier }))
 }
 
 /// The stack where the panic whose deferred calls are running began, in
@@ -522,7 +532,7 @@ pub fn catch<R>(f: impl FnOnce() -> R) -> Result<R, Box<dyn Any + Send>> {
 
 /// runtime.Goexit.
 pub fn goexit() -> ! {
-    std::panic::panic_any(GoPanic { value: Iface::zero(), goexit: true, stack: None })
+    std::panic::panic_any(GoPanic { value: Iface::zero(), goexit: true, stack: None, earlier: Vec::new() })
 }
 
 /// The text Go prints after "panic: " for a panic value.
@@ -556,7 +566,16 @@ pub fn panic_text(v: &Iface) -> String {
 /// status 2.
 pub fn die(g: GoPanic) -> ! {
     use std::io::Write;
-    let mut s = String::from("panic: ");
+    let mut s = String::new();
+    for (v, recovered) in &g.earlier {
+        s.push_str("panic: ");
+        s.push_str(&panic_text(v));
+        if *recovered {
+            s.push_str(" [recovered]");
+        }
+        s.push_str("\n\t");
+    }
+    s.push_str("panic: ");
     s.push_str(&panic_text(&g.value));
     if let Some(t) = g.value.t {
         if t.method("RuntimeError()").is_some() && t.method("Error() string").is_some() {

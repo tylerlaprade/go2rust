@@ -1,0 +1,5 @@
+recovered first
+panic: zeroth
+	panic: first [recovered]
+	panic: second, after first
+
