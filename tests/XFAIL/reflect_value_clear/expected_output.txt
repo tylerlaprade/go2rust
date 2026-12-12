@@ -1,0 +1,3 @@
+0 map[]
+2 [{0 } {0 }]
+recovered: reflect: call of reflect.Value.Clear on int Value
