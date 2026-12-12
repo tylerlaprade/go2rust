@@ -1,0 +1,4 @@
+narrow case
+narrow switch
+true false
+named pointer case

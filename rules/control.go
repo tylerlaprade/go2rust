@@ -451,12 +451,16 @@ func (e *Emitter) switchStmt(s *ast.SwitchStmt) string {
 }
 
 // commonType is the type a switch compares its tag and a case in: the
-// interface when one of them is.
+// interface when one of them is, else the one the other is assignable
+// to, as for == (a chan T tag and a <-chan T case compare as <-chan T).
 func commonType(a, b types.Type) types.Type {
 	if isInterface(a) {
 		return a
 	}
 	if isInterface(b) {
+		return b
+	}
+	if !types.Identical(a, b) && types.AssignableTo(a, b) {
 		return b
 	}
 	return a
