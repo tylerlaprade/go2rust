@@ -142,7 +142,13 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 		}
 		return fmt.Sprintf("%dusize", e.sizeof(at))
 	case "unsafe.Alignof":
-		return fmt.Sprintf("%dusize", types.SizesFor("gc", "amd64").Alignof(e.typeOf(x.Args[0])))
+		at := e.typeOf(x.Args[0])
+		if hasTypeParam(at) {
+			// Known at run time; a Rust type's alignment is Go's, the
+			// largest of its parts', whatever order Rust lays them in.
+			return fmt.Sprintf("std::mem::align_of::<%s>()", e.rustType(at))
+		}
+		return fmt.Sprintf("%dusize", types.SizesFor("gc", "amd64").Alignof(at))
 	case "unsafe.String":
 		return fmt.Sprintf("GoString::from_raw(%s, %s)", e.builtinArg(x, 0), e.asInt(arg(1), x.Args[1]))
 	case "unsafe.StringData":
