@@ -265,6 +265,9 @@ func (e *Emitter) composite(x *ast.CompositeLit, t types.Type) string {
 			// Nothing in it tells Rust its element type.
 			return e.wrap(fmt.Sprintf("([] as [%s; 0])", e.rustType(u.Elem())), t)
 		}
+		if int64(len(x.Elts)) < u.Len() {
+			return e.wrap(e.arrayFill(x, u), t)
+		}
 		pre, elems := e.elements(x, u.Elem(), u.Len())
 		return block(pre, e.wrap("["+strings.Join(elems, ", ")+"]", t))
 	case *types.Map:
@@ -279,6 +282,27 @@ func (e *Emitter) composite(x *ast.CompositeLit, t types.Type) string {
 		return e.wrap("Map::from(vec!["+strings.Join(kvs, ", ")+"])", t)
 	}
 	return unsupported("composite literal", x)
+}
+
+// arrayFill is an array literal that gives fewer elements than the
+// array has: an array of zeros, then each given element stored at its
+// index in the literal's order, which is the order Go evaluates them in.
+// The zeros are not written out one by one: [1 << 20]byte{42} is one
+// element.
+func (e *Emitter) arrayFill(x *ast.CompositeLit, u *types.Array) string {
+	a := e.fresh("a")
+	pre := []string{fmt.Sprintf("let mut %s = [%s; %d];", a, e.zeroValue(u.Elem()), u.Len())}
+	next := int64(0)
+	for _, el := range x.Elts {
+		v := el
+		if kv, ok := el.(*ast.KeyValueExpr); ok {
+			next, _ = constIndex(e.facts.Types.Types[kv.Key].Value)
+			v = kv.Value
+		}
+		pre = append(pre, fmt.Sprintf("%s[%d] = %s;", a, next, e.element(v, u.Elem())))
+		next++
+	}
+	return block(pre, a)
 }
 
 // element is one element of a composite literal; an element literal may

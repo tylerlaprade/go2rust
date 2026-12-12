@@ -227,6 +227,7 @@ The body of a range over a function is a closure, so it cannot leave the code ar
 
 - `T{f: v, …}` → `T { f: v, …, other: zero() }`, every field present.
 - `[]T{a, b}` → `Slice::from(vec![a, b])`, `[N]T{…}` → `[a, b, …]`, keyed elements placed at their indexes. `[]T{}` → `Slice::<T>::make(0, 0)`.
+- `[N]T{…}` giving fewer than N elements → `{ let mut a = [zero; N]; a[i] = v; …; a }`, each element stored at its index in the literal's order, the order Go evaluates them in; the zeros are not written out one by one.
 - `map[K]V{k: v}` → `Map::from([(k, v)])`; `map[K]V{}` → `Map::<K, V>::new()`.
 - `make([]T, n)`, `make(map[K]V)`, `make(chan T)` write their type: `Slice::<T>::make(n, n)`. Nothing around a literal or a `make` tells Rust its type.
 - `&T{…}` → `Ptr::new(T { … })`, a new variable.
