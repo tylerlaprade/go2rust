@@ -578,8 +578,22 @@ func (e *Emitter) usedShapes() []types.Type {
 	}
 	// Every expression's type, as a conversion's (*struct{ r int })(nil)
 	// names a shape no declaration does, and the package's declarations;
-	// a shape a package below declares is that package's (shapes).
+	// a shape a package below declares is that package's (shapes). The
+	// struct or interface literal a type declaration spells is the named
+	// type's underlying type, not a shape of its own: the named type
+	// visits its fields.
+	declared := map[types.Type]bool{}
+	for _, obj := range e.facts.Types.Defs {
+		if tn, ok := obj.(*types.TypeName); ok && !tn.IsAlias() {
+			if n, ok := tn.Type().(*types.Named); ok {
+				declared[n.Underlying()] = true
+			}
+		}
+	}
 	for _, tv := range e.facts.Types.Types {
+		if tv.IsType() && declared[tv.Type] {
+			continue
+		}
 		visit(tv.Type)
 	}
 	for _, obj := range e.facts.Types.Defs {
