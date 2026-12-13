@@ -468,6 +468,11 @@ fn cached(id: TypeId) -> Option<&'static Type> {
     Some(seen(id, t))
 }
 
+/// Every descriptor made so far.
+pub fn described() -> Vec<&'static Type> {
+    DESCRIBED.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|m| m.values().copied().collect()).unwrap_or_default()
+}
+
 fn cache(id: TypeId, t: Type) -> &'static Type {
     let mut g = DESCRIBED.lock().unwrap_or_else(|e| e.into_inner());
     let t = *g.get_or_insert_with(HashMap::new).entry(id).or_insert_with(|| Box::leak(Box::new(t)));

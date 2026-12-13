@@ -484,3 +484,10 @@ unsafe fn register_first_thread_tls() {
     let (lo, hi) = (tp, tp + 16 + span);
     GC_add_roots(lo as *mut c_void, hi as *mut c_void);
 }
+
+/// Has the collector scan `[lo, hi)` as roots at every collection: memory
+/// outside its heap that holds pointers into it.
+pub fn add_roots(lo: *mut u8, hi: *mut u8) {
+    // SAFETY: the range is mapped memory the caller keeps.
+    unsafe { GC_add_roots(lo as *mut c_void, hi as *mut c_void) }
+}

@@ -99,15 +99,39 @@ impl<F: ?Sized> PartialEq for Func<F> {
     }
 }
 
+/// The code words of reflect's stubs as internal/abi.FuncPCABI0 gave
+/// them out (crate::native::internal_abi): makeFuncStub's, which starts a
+/// function reflect.MakeFunc made, and methodValueCall's, which starts a
+/// method value reflect made. Such an object is reflect's, not one of
+/// the runtime's; the runtime makes a function value of its own for it
+/// (crate::native::reflect_hooks::real_object). 0 until given out.
+pub static REFLECT_STUBS: [std::sync::atomic::AtomicUsize; 2] = [std::sync::atomic::AtomicUsize::new(0), std::sync::atomic::AtomicUsize::new(0)];
+
 impl<F: ?Sized> Func<F> {
     pub fn is_nil(&self) -> bool {
         self.f.is_none()
     }
 
+    /// The value's object: its own, or for an object reflect made, the
+    /// runtime's object that stands for it.
+    #[inline]
+    fn object(&self) -> Option<&Obj<F>> {
+        let b = self.f.as_ref()?;
+        let code = b.code;
+        use std::sync::atomic::Ordering::Relaxed;
+        if code == REFLECT_STUBS[0].load(Relaxed) || code == REFLECT_STUBS[1].load(Relaxed) {
+            let real = crate::native::reflect_hooks::real_object(Gc::as_ptr(b) as *const u8);
+            // SAFETY: the runtime made that object for this one, of the
+            // function type reflect made this one of, which is F.
+            return Some(unsafe { &*(real as *const Obj<F>) });
+        }
+        Some(b)
+    }
+
     /// The closure, to call. Calling nil panics as Go does.
     #[inline]
     pub fn get(&self) -> &F {
-        match &self.f {
+        match self.object() {
             Some(b) => &b.body.f,
             None => crate::panic::nil_deref(),
         }
@@ -115,7 +139,7 @@ impl<F: ?Sized> Func<F> {
 
     /// The function a call reaches first; nil's call reaches none.
     pub fn frame(&self) -> Option<Frame> {
-        self.f.as_ref().map(|b| b.body.frame)
+        self.object().map(|b| b.body.frame)
     }
 
     /// A function literal that says recover.

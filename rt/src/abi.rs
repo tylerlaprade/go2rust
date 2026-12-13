@@ -222,13 +222,20 @@ fn text_off(p: *const u8) -> i32 {
 /// addresses: what a method's code offset (text_off) stands for.
 static METHOD_OWNERS: Mutex<Option<std::collections::HashMap<usize, usize>>> = Mutex::new(None);
 
-/// The type and method of a method's code (resolve_text_off), or None for
-/// an address that is not one.
-pub fn method_of_text(p: usize) -> Option<(&'static Type, &'static crate::iface::Method)> {
+/// The type and method of a method's code (resolve_text_off), and
+/// whether it is the method expression's entry, which takes the receiver
+/// as an argument of its type rather than as one word; None for an
+/// address that is not one.
+pub fn method_of_text(p: usize) -> Option<(&'static Type, &'static crate::iface::Method, bool)> {
     let owners = METHOD_OWNERS.lock().unwrap_or_else(|e| e.into_inner());
-    let t = *owners.as_ref()?.get(&p)?;
+    let owners = owners.as_ref()?;
+    let (entry, tfn) = match owners.get(&p) {
+        Some(_) => (p, false),
+        None => (p.wrapping_sub(1), true),
+    };
+    let t = *owners.get(&entry)?;
     // SAFETY: the entries and types are the runtime's, which live on.
-    Some(unsafe { (&*(t as *const Type), &*(p as *const crate::iface::Method)) })
+    Some(unsafe { (&*(t as *const Type), &*(entry as *const crate::iface::Method), tfn) })
 }
 
 /// The names and types reflect made, by the negative offsets that stand
@@ -441,10 +448,39 @@ impl std::ops::Deref for AbiType {
 }
 
 impl AbiType {
-    /// The runtime descriptor this abi data is of.
+    /// The runtime descriptor this abi data is of. A type reflect made has
+    /// none: the runtime cannot do what it would need one for.
+    #[inline]
     pub fn runtime(&self) -> &'static Type {
-        // SAFETY: allocate put the descriptor's address before the data.
-        unsafe { *(self as *const AbiType as *const &'static Type).sub(1) }
+        match self.runtime_opt() {
+            Some(t) => t,
+            None => made_type(self),
+        }
+    }
+}
+
+#[cold]
+fn made_type(a: &AbiType) -> ! {
+    let name = resolve_name_off(a.str_);
+    let s = if name.is_null() { "?".to_string() } else { name_text(name) };
+    crate::panic::go_panic(crate::iface::Iface::new(crate::string::GoString::from_vec(format!("go2rust: the runtime cannot use the type {s}, which reflect made").into_bytes())))
+}
+
+/// A name's text: abi.Name's flags byte, a varint length, the bytes.
+pub fn name_text(p: *const u8) -> String {
+    // SAFETY: an abi name.
+    unsafe {
+        let (mut n, mut i, mut shift) = (0usize, 1usize, 0);
+        loop {
+            let b = *p.add(i);
+            n |= ((b & 0x7f) as usize) << shift;
+            i += 1;
+            if b & 0x80 == 0 {
+                break;
+            }
+            shift += 7;
+        }
+        String::from_utf8_lossy(std::slice::from_raw_parts(p.add(i), n)).into_owned()
     }
 }
 
@@ -470,23 +506,107 @@ fn allocate(t: &'static Type) -> *mut AbiType {
         n += (s.params.len() + s.results.len()) * size_of::<*const AbiType>();
     }
     let words = 1 + n.div_ceil(8);
-    let block: &'static mut [usize] = Box::leak(vec![0usize; words].into_boxed_slice());
-    block[0] = t as *const Type as usize;
-    let p = unsafe { block.as_mut_ptr().add(1) as *mut AbiType };
-    RUNTIME_MADE.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).insert(p as usize);
+    let block = arena::alloc(words * 8) as *mut usize;
+    // SAFETY: the arena gave room for the words, zeroed.
+    let p = unsafe {
+        *block = t as *const Type as usize;
+        block.add(1) as *mut AbiType
+    };
+    LINKS.lock().unwrap_or_else(|e| e.into_inner()).0.push(p as usize);
     p
 }
 
-/// The abi data the runtime made, each after its descriptor's address;
-/// reflect makes abi data of its own, which no descriptor stands behind.
-static RUNTIME_MADE: Mutex<Option<std::collections::HashSet<usize>>> = Mutex::new(None);
+/// Every type's abi data the runtime has made, and those sorted by their
+/// strings, as of the count of the first.
+static LINKS: Mutex<(Vec<usize>, Vec<i32>, usize)> = Mutex::new((Vec::new(), Vec::new(), 0));
+
+/// runtime.typelinks for reflect: the section holding the program's
+/// types, and their offsets in it, sorted by their strings, as
+/// typesByString searches them. Every type the runtime has described is
+/// there, so that reflect finds the program's []T, *T or map[K]V rather
+/// than making one of its own.
+pub fn typelinks() -> (usize, Vec<i32>) {
+    for t in crate::go::described() {
+        t.abi();
+    }
+    let base = arena::BASE.load(std::sync::atomic::Ordering::Acquire);
+    let mut links = LINKS.lock().unwrap_or_else(|e| e.into_inner());
+    if links.2 != links.0.len() {
+        let mut all: Vec<(String, i32)> = links.0.iter().map(|&p| (name_text(resolve_name_off(unsafe { (*(p as *const AbiType)).str_ })), (p - base) as i32)).collect();
+        all.sort();
+        links.1 = all.into_iter().map(|(_, off)| off).collect();
+        links.2 = links.0.len();
+    }
+    (base, links.1.clone())
+}
+
+/// Where the runtime's abi data lives: one region, so that whether abi
+/// data is the runtime's, with a descriptor before it, or a type reflect
+/// made (StructOf, FuncOf and the rest), which no descriptor stands
+/// behind, is a range check; and so that reflect finds the program's
+/// types in one section (typelinks), as gc lays its types out.
+pub(crate) mod arena {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Mutex;
+
+    /// The region's reservation; untouched pages take no memory.
+    const RESERVE: usize = 1 << 30;
+    /// The collector scans the region as roots, this much at a time as it
+    /// fills: abi data points to names, bitmaps and functions on its heap.
+    const CHUNK: usize = 1 << 16;
+
+    pub static BASE: AtomicUsize = AtomicUsize::new(0);
+    /// The end of what has been given out.
+    pub static TOP: AtomicUsize = AtomicUsize::new(0);
+    static LOCK: Mutex<usize> = Mutex::new(0);
+
+    extern "C" {
+        fn mmap(addr: *mut std::ffi::c_void, len: usize, prot: i32, flags: i32, fd: i32, off: i64) -> *mut std::ffi::c_void;
+    }
+
+    /// `n` zeroed bytes, 8-aligned.
+    pub fn alloc(n: usize) -> *mut u8 {
+        let mut rooted = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut base = BASE.load(Ordering::Acquire);
+        if base == 0 {
+            // PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS|MAP_NORESERVE.
+            #[cfg(target_os = "linux")]
+            let flags = 0x02 | 0x20 | 0x4000;
+            #[cfg(not(target_os = "linux"))]
+            let flags = 0x02 | 0x1000;
+            // SAFETY: a fresh anonymous mapping.
+            let p = unsafe { mmap(std::ptr::null_mut(), RESERVE, 0x1 | 0x2, flags, -1, 0) } as *mut u8;
+            assert!(p as isize != -1, "go2rust: cannot reserve room for type data");
+            base = p as usize;
+            TOP.store(base, Ordering::Release);
+            *rooted = base;
+            BASE.store(base, Ordering::Release);
+        }
+        let top = TOP.load(Ordering::Acquire);
+        let end = top + n.next_multiple_of(8);
+        assert!(end <= base + RESERVE, "go2rust: too much type data");
+        while *rooted < end {
+            crate::gc::add_roots(*rooted as *mut u8, (*rooted + CHUNK) as *mut u8);
+            *rooted += CHUNK;
+        }
+        TOP.store(end, Ordering::Release);
+        top as *mut u8
+    }
+
+    /// Whether `p` is in what the arena has given out.
+    #[inline]
+    pub fn holds(p: usize) -> bool {
+        let base = BASE.load(Ordering::Relaxed);
+        p >= base && p < TOP.load(Ordering::Acquire) && base != 0
+    }
+}
 
 impl AbiType {
     /// The runtime descriptor this abi data is of, or None for a type
     /// reflect made (StructOf, FuncOf and the rest).
+    #[inline]
     pub fn runtime_opt(&self) -> Option<&'static Type> {
-        let made = RUNTIME_MADE.lock().unwrap_or_else(|e| e.into_inner());
-        made.as_ref()?.contains(&(self as *const AbiType as usize)).then(|| self.runtime())
+        arena::holds(self as *const AbiType as usize).then(|| unsafe { *(self as *const AbiType as *const &'static Type).sub(1) })
     }
 }
 
@@ -657,8 +777,12 @@ unsafe fn fill(t: &'static Type, p: *mut AbiType) {
             mp.add(k).write(Method {
                 name: name_off(new_name(name, "", is_exported(name), false)),
                 mtyp: type_off((m.typ)().abi()),
+                // The interface convention's entry takes the receiver as one
+                // word; the method expression's takes it as an argument of
+                // its type. The entry's address, and one past it, stand for
+                // the two (method_of_text).
                 ifn: text_off(code),
-                tfn: text_off(code),
+                tfn: text_off(code.wrapping_add(1)),
             });
         }
         at += std::mem::size_of::<UncommonType>() + ms.len() * std::mem::size_of::<Method>();
