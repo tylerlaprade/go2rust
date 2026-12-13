@@ -11,20 +11,37 @@ pub struct Func<F: ?Sized> {
     f: Option<Gc<Obj<F>>>,
 }
 
-/// A function value's object on the collector's heap. Its first word is
-/// where Go keeps the code: here an address that stands for the
-/// closure's code, one per Rust closure type (code_of), so every function
-/// value of one named function holds the same. The closure, a fat
-/// pointer, follows.
+/// A function value's object. Its first word is where Go keeps the
+/// code: here an address that stands for the closure's code, one per Rust
+/// closure type (code_of), so every function value of one named function
+/// holds the same. The closure follows the object in its allocation
+/// (Whole); a closure that holds nothing has an object that is a
+/// constant, as gc makes a function literal that captures nothing a
+/// static closure.
 #[repr(C)]
 struct Obj<F: ?Sized> {
-    code: usize,
+    code: CodeOf,
     /// The function type of the value's signature, for reflect's calls
     /// through the runtime (crate::reflect_call), which have only the
     /// object.
     sig: fn() -> &'static crate::iface::Type,
-    body: Box<Body<F>>,
+    /// The function its calls reach first.
+    frame: Frame,
+    /// The closure: the Whole's, or a closure that holds nothing, which
+    /// needs no memory.
+    f: *const F,
 }
+
+/// A function value's object with its closure, in one allocation.
+#[repr(C)]
+struct Whole<F: ?Sized, C> {
+    obj: Obj<F>,
+    c: C,
+}
+
+/// The objects of function values of a closure type `C` that holds
+/// nothing, of signature `F`: by the function their calls reach first.
+struct Constant<F: ?Sized, C>(std::marker::PhantomData<(*const F, C)>);
 
 /// A function of its own for each closure type `C`, whose address stands
 /// for `C`'s code. It returns `C`'s TypeId, so that no two are the same
@@ -55,12 +72,6 @@ pub(crate) fn note_code(addr: usize) {
 /// The Rust type a code address that Go code has seen stands for.
 pub(crate) fn code_name(addr: usize) -> Option<&'static str> {
     CODES.lock().unwrap_or_else(|e| e.into_inner()).as_ref()?.get(&addr).copied()
-}
-
-/// A function value's closure, with the function its calls reach first.
-struct Body<F: ?Sized> {
-    frame: Frame,
-    f: F,
 }
 
 /// The function a func value's call reaches first, for recover: a deferred
@@ -117,7 +128,7 @@ impl<F: ?Sized> Func<F> {
     #[inline]
     fn object(&self) -> Option<&Obj<F>> {
         let b = self.f.as_ref()?;
-        let code = b.code;
+        let code = b.code as usize;
         use std::sync::atomic::Ordering::Relaxed;
         // An odd code word may be a method expression's entry
         // (crate::abi::method_of_text), which reflect's Method.Func holds;
@@ -135,14 +146,15 @@ impl<F: ?Sized> Func<F> {
     #[inline]
     pub fn get(&self) -> &F {
         match self.object() {
-            Some(b) => &b.body.f,
+            // SAFETY: f is the object's closure, as long-lived as it.
+            Some(b) => unsafe { &*b.f },
             None => crate::panic::nil_deref(),
         }
     }
 
     /// The function a call reaches first; nil's call reaches none.
     pub fn frame(&self) -> Option<Frame> {
-        self.object().map(|b| b.body.frame)
+        self.object().map(|b| b.frame)
     }
 
     /// A function literal that says recover.
@@ -175,7 +187,7 @@ impl<F: ?Sized> Func<F> {
     /// reflect's Value.Pointer, as gc's is the code pointer: one for every
     /// function value of one function. Nil's is 0.
     pub fn addr(&self) -> usize {
-        let a = self.f.as_ref().map(|a| a.code).unwrap_or(0);
+        let a = self.f.as_ref().map(|a| a.code as usize).unwrap_or(0);
         note_code(a);
         a
     }
@@ -197,9 +209,49 @@ macro_rules! from_arity {
             Self: crate::go::GoType,
         {
             fn framed(frame: Frame, c: C) -> Self {
-                let body: Box<Body<dyn Fn($($a),*) -> R + Send + Sync>> = Box::new(Body { frame, f: c });
-                Func { f: Some(Gc::new(Obj { code: code_of::<C> as CodeOf as usize, sig: <Self as crate::go::GoType>::go_type, body })) }
+                if std::mem::size_of::<C>() == 0 && !std::mem::needs_drop::<C>() {
+                    let obj: &'static Obj<dyn Fn($($a),*) -> R + Send + Sync> = match frame {
+                        Frame::First => &Constant::<dyn Fn($($a),*) -> R + Send + Sync, C>::FIRST,
+                        f if f == Frame::Code(TypeId::of::<C>()) => &Constant::<dyn Fn($($a),*) -> R + Send + Sync, C>::CODE,
+                        _ => return Self::whole(frame, c),
+                    };
+                    std::mem::forget(c);
+                    // SAFETY: the object is a constant, never written; a
+                    // Gc of it is only read.
+                    return Func { f: Some(unsafe { Gc::from_raw(obj as *const _ as *mut _) }) };
+                }
+                Self::whole(frame, c)
             }
+        }
+        impl<R $(, $a)*> Func<dyn Fn($($a),*) -> R + Send + Sync>
+        where
+            Self: crate::go::GoType,
+        {
+            /// A function value whose object holds its closure.
+            fn whole<C: Fn($($a),*) -> R + Send + Sync + 'static>(frame: Frame, c: C) -> Self {
+                let f: *const (dyn Fn($($a),*) -> R + Send + Sync) = std::ptr::NonNull::<C>::dangling().as_ptr();
+                let w = Gc::new(Whole { obj: Obj { code: code_of::<C>, sig: <Self as crate::go::GoType>::go_type, frame, f }, c });
+                let p = Gc::as_ptr(&w) as *mut Whole<dyn Fn($($a),*) -> R + Send + Sync, C>;
+                // SAFETY: the object is new, and nothing else holds it yet;
+                // its closure lives as long as it, at a fixed address.
+                unsafe {
+                    (*p).obj.f = std::ptr::addr_of!((*p).c);
+                    Func { f: Some(Gc::from_raw(p as *mut Obj<dyn Fn($($a),*) -> R + Send + Sync>)) }
+                }
+            }
+        }
+        impl<C, R $(, $a)*> Constant<dyn Fn($($a),*) -> R + Send + Sync, C>
+        where
+            C: Fn($($a),*) -> R + Send + Sync + 'static,
+            Func<dyn Fn($($a),*) -> R + Send + Sync>: crate::go::GoType,
+        {
+            /// A closure that holds nothing is called through a pointer
+            /// to no memory.
+            const F: *const (dyn Fn($($a),*) -> R + Send + Sync) = std::ptr::NonNull::<C>::dangling().as_ptr();
+            const CODE: Obj<dyn Fn($($a),*) -> R + Send + Sync> =
+                Obj { code: code_of::<C>, sig: <Func<dyn Fn($($a),*) -> R + Send + Sync> as crate::go::GoType>::go_type, frame: Frame::Code(TypeId::of::<C>()), f: Self::F };
+            const FIRST: Obj<dyn Fn($($a),*) -> R + Send + Sync> =
+                Obj { code: code_of::<C>, sig: <Func<dyn Fn($($a),*) -> R + Send + Sync> as crate::go::GoType>::go_type, frame: Frame::First, f: Self::F };
         }
         impl<C, R $(, $a)*> From<C> for Func<dyn Fn($($a),*) -> R + Send + Sync>
         where

@@ -330,9 +330,44 @@ fn maps_agree_with_a_model() {
     }
 }
 
+/// A closure that holds nothing, as a function value of its own each
+/// time it is made.
+fn holds_nothing() -> impl Fn(isize) -> isize + Send + Sync + 'static {
+    |x| x + 1
+}
+
+type IntFunc = gort::Func<dyn Fn(isize) -> isize + Send + Sync>;
+
+/// The object's address, the function value's one word.
+fn object(f: IntFunc) -> usize {
+    unsafe { std::mem::transmute::<IntFunc, usize>(f) }
+}
+
+/// A function value of a closure that holds nothing is one constant
+/// object, as gc's is one static closure; one that holds values has an
+/// object of its own each time, holding them.
+fn function_objects() {
+    let a = IntFunc::from(holds_nothing());
+    let b = IntFunc::from(holds_nothing());
+    assert_eq!((a.get()(1), b.get()(2)), (2, 3));
+    assert_eq!(object(a), object(b));
+    assert_eq!(a.addr(), b.addr());
+    assert_eq!(a.frame(), b.frame());
+    let r = IntFunc::recovering(holds_nothing());
+    assert_eq!(r.frame(), Some(gort::func::Frame::First));
+    assert_ne!(object(r), object(a));
+    let adders: Vec<IntFunc> = (0..100).map(|n: isize| IntFunc::from(move |x| x + n)).collect();
+    gort::gc::collect();
+    for (n, f) in adders.iter().enumerate() {
+        assert_eq!(f.get()(1000), 1000 + n as isize);
+    }
+    assert_ne!(object(adders[0]), object(adders[1]));
+    assert_eq!(adders[0].addr(), adders[1].addr());
+}
+
 fn main() {
     gort::gc::init();
-    let tests: &[(&str, fn())] = &[("switches_there_and_back", switches_there_and_back), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("maps_agree_with_a_model", maps_agree_with_a_model)];
+    let tests: &[(&str, fn())] = &[("switches_there_and_back", switches_there_and_back), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("maps_agree_with_a_model", maps_agree_with_a_model), ("function_objects", function_objects)];
     let filter = std::env::args().nth(1).filter(|a| !a.starts_with('-'));
     let mut failed = 0;
     for (name, f) in tests {
