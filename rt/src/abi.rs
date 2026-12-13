@@ -516,6 +516,35 @@ fn allocate(t: &'static Type) -> *mut AbiType {
     p
 }
 
+extern "C" {
+    // The section's bounds, which the linker defines.
+    static __start_go_types: u8;
+    static __stop_go_types: u8;
+}
+
+/// A type of the runtime's own, so that every program has the section.
+#[used]
+#[link_section = "go_types"]
+static RUNTIME_TYPES: [fn() -> &'static Type; 1] = [<bool as crate::go::GoType>::go_type];
+
+/// Describes the types the crates list in the section go_types, the
+/// unnamed types each package's code uses (rules' typeLinks), once.
+fn describe_linked() {
+    static DONE: std::sync::Once = std::sync::Once::new();
+    DONE.call_once(|| {
+        // SAFETY: the linker puts every crate's entries between the two
+        // symbols, one after another.
+        let all: &[fn() -> &'static Type] = unsafe {
+            let start = std::ptr::addr_of!(__start_go_types) as *const fn() -> &'static Type;
+            let end = std::ptr::addr_of!(__stop_go_types) as *const fn() -> &'static Type;
+            std::slice::from_raw_parts(start, end.offset_from(start) as usize)
+        };
+        for f in all {
+            f();
+        }
+    });
+}
+
 /// Every type's abi data the runtime has made, and those sorted by their
 /// strings, as of the count of the first.
 static LINKS: Mutex<(Vec<usize>, Vec<i32>, usize)> = Mutex::new((Vec::new(), Vec::new(), 0));
@@ -526,6 +555,7 @@ static LINKS: Mutex<(Vec<usize>, Vec<i32>, usize)> = Mutex::new((Vec::new(), Vec
 /// there, so that reflect finds the program's []T, *T or map[K]V rather
 /// than making one of its own.
 pub fn typelinks() -> (usize, Vec<i32>) {
+    describe_linked();
     for t in crate::go::described() {
         t.abi();
     }

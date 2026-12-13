@@ -40,6 +40,14 @@ func (e *Emitter) CrateRoot(mods []string, inits []*types.Initializer, imports [
 			b.WriteString("\n" + e.interfaceDecl(anonIface(t), t, nil))
 		}
 	}
+	if links := e.typeLinks(); len(links) > 0 {
+		b.WriteString("\n/// The package's unnamed types, which reflect finds by their strings\n/// (gort::abi::typelinks).\n#[used]\n#[link_section = \"go_types\"]\n")
+		fmt.Fprintf(&b, "static GO_TYPES: [fn() -> &'static gort::Type; %d] = [\n", len(links))
+		for _, t := range links {
+			fmt.Fprintf(&b, "    <%s as GoType>::go_type,\n", e.rustType(t))
+		}
+		b.WriteString("];\n")
+	}
 	b.WriteString("\n/// The package initializer: the imported packages', then the\n/// package's variables in Go's order, then its init functions.\n")
 	b.WriteString("pub fn init() {\n    static DONE: std::sync::Once = std::sync::Once::new();\n    DONE.call_once(|| {\n")
 	for _, imp := range imports {

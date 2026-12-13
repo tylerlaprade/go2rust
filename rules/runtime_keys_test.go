@@ -11,11 +11,12 @@ import (
 )
 
 // TestRuntimeMethodKeys checks the method keys the runtime writes by
-// hand, for the types it implements (reflect.Type, sync.Mutex, ...),
+// hand, for the types it implements (sync.Mutex, sync.Locker, ...),
 // against methodKey of the real Go declarations: a key spelled
-// differently makes an interface assertion fail at run time.
+// differently makes an interface assertion fail at run time. (reflect is
+// translated from source: its keys are the rules'.)
 func TestRuntimeMethodKeys(t *testing.T) {
-	pkgs, err := packages.Load(&packages.Config{Mode: packages.NeedTypes | packages.NeedName}, "reflect", "sync")
+	pkgs, err := packages.Load(&packages.Config{Mode: packages.NeedTypes | packages.NeedName}, "sync")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,8 +30,7 @@ func TestRuntimeMethodKeys(t *testing.T) {
 		rt.Write(b)
 	}
 	want := map[string][]string{
-		"reflect": {"Type", "Kind", "ChanDir", "StructTag"},
-		"sync":    {"Mutex", "RWMutex", "Locker"},
+		"sync": {"Mutex", "RWMutex", "Locker"},
 	}
 	skip := map[string]bool{"Method": true, "MethodByName": true, "RLocker": true, "TryRLock": true}
 	checked := 0
@@ -59,8 +59,8 @@ func TestRuntimeMethodKeys(t *testing.T) {
 			}
 		}
 	}
-	// reflect's and sync's types have about 50 keys between them.
-	if checked < 40 {
+	// sync's types have ten keys between them.
+	if checked < 10 {
 		t.Fatalf("checked only %d method keys: the packages did not load", checked)
 	}
 }

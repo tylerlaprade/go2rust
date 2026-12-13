@@ -499,15 +499,22 @@ pub fn call<T, R>(_stack_args_type: Ptr<T>, f: UPtr, stack_args: UPtr, _stack_ar
     write_results(&d, sig.results, out, regs, frame, stack_ret_offset);
 }
 
-/// The arguments, from the call's steps, the first at value `first`.
+/// The arguments, from the call's steps, the first at value `first`, as
+/// the function type's operations take them: a value of an interface
+/// type as its dynamic value.
 fn read_args(d: &crate::regabi::Desc, first: usize, params: &[&'static Type], regs: &crate::regabi::RegArgs, frame: *const u8) -> Vec<Iface> {
     params
         .iter()
         .enumerate()
         .map(|(i, &p)| {
             let v = (p.zero)();
+            let at = Gc::as_ptr(&v) as *const u8 as *mut u8;
             // SAFETY: the box holds a value of the parameter's type.
-            unsafe { crate::regabi::read_value(d.call.steps_for(first + i), regs, frame, Gc::as_ptr(&v) as *const u8 as *mut u8) };
+            unsafe { crate::regabi::read_value(d.call.steps_for(first + i), regs, frame, at) };
+            if p.kind == crate::iface::Kind::Interface {
+                // SAFETY: as above.
+                return unsafe { crate::iface::iface_at(p, at) };
+            }
             Iface::with_type_arc(p, v)
         })
         .collect()
@@ -517,7 +524,18 @@ fn write_results(d: &crate::regabi::Desc, results: &[&'static Type], out: Vec<If
     debug_assert_eq!(d.ret_offset, ret_offset as usize, "go2rust: reflect's frame has its results elsewhere");
     assert_eq!(out.len(), results.len(), "go2rust: a call gave {} results for {}", out.len(), results.len());
     regs.return_is_ptr = Default::default();
-    for (i, r) in out.iter().enumerate() {
+    for (i, (r, &rt)) in out.iter().zip(results).enumerate() {
+        if rt.kind == crate::iface::Kind::Interface {
+            // The operations give an interface result as its dynamic value.
+            let v = (rt.zero)();
+            let at = Gc::as_ptr(&v) as *const u8 as *mut u8;
+            // SAFETY: the box holds a value of the interface type.
+            unsafe {
+                crate::iface::set_iface_at(rt, at, *r);
+                crate::regabi::write_value(d.ret.steps_for(i), regs, frame, at);
+            }
+            continue;
+        }
         // SAFETY: the result holds a value of the result's type.
         unsafe { crate::regabi::write_value(d.ret.steps_for(i), regs, frame, r.value_addr()) };
     }
@@ -560,13 +578,23 @@ const FLAG_INDIR: usize = 1 << 7;
 /// makeFuncCtxt's size, at the start of makeFuncImpl and methodValue.
 const CTXT: usize = 4 * 8;
 
-/// A Value holding a copy of an argument.
-fn value_of(arg: &Iface) -> RawValue {
-    let t = arg.t.expect("go2rust: a nil argument");
-    RawValue { typ: t as *const AbiType, ptr: arg.value_box(), flag: t.kind as usize | FLAG_INDIR }
+/// A Value of the parameter's type holding a copy of an argument, which
+/// the function type's operations give as its dynamic value.
+fn value_of(arg: &Iface, p: &'static Type) -> RawValue {
+    if p.kind == crate::iface::Kind::Interface {
+        let v = (p.zero)();
+        let at = Gc::as_ptr(&v) as *const u8 as *mut u8;
+        // SAFETY: the box holds a value of the interface type.
+        unsafe { crate::iface::set_iface_at(p, at, *arg) };
+        return RawValue { typ: p.abi() as *const AbiType, ptr: at, flag: p.kind as usize | FLAG_INDIR };
+    }
+    RawValue { typ: p.abi() as *const AbiType, ptr: arg.value_box(), flag: p.kind as usize | FLAG_INDIR }
 }
 
-/// The value a Value holds, as an interface of the type `want`.
+/// The value a Value holds, as the function type's operations take a
+/// result of the type `want`: a value of an interface type as its dynamic
+/// value. As reflect's callReflect, a result for an interface type may be
+/// of any type that implements it.
 fn arg_of(v: &RawValue, want: &'static Type, what: &str) -> Iface {
     if v.typ.is_null() {
         crate::panic::go_panic(Iface::new(GoString::from_vec(format!("reflect: function created by MakeFunc using {what} returned zero Value").into_bytes())))
@@ -574,12 +602,20 @@ fn arg_of(v: &RawValue, want: &'static Type, what: &str) -> Iface {
     if v.flag & FLAG_RO != 0 {
         crate::panic::go_panic(Iface::new(GoString::from_vec(format!("reflect: function created by MakeFunc using {what} returned value obtained from unexported field").into_bytes())))
     }
-    if !std::ptr::eq(v.typ, want.abi()) {
-        // SAFETY: a Value's type is abi data.
-        let have = type_string(unsafe { &*v.typ });
-        crate::panic::go_panic(Iface::new(GoString::from_vec(format!("reflect: function created by MakeFunc using {what} returned wrong type: have {have} for {}", want.name).into_bytes())))
-    }
+    // SAFETY: a Value's type is abi data.
+    let vt = unsafe { &*v.typ }.runtime();
     let at = if v.flag & FLAG_INDIR != 0 { v.ptr as *const u8 } else { &v.ptr as *const *mut u8 as *const u8 };
+    if want.kind == crate::iface::Kind::Interface {
+        if vt.kind == crate::iface::Kind::Interface {
+            // SAFETY: an interface value of its type, at `at`.
+            return unsafe { crate::iface::iface_at(vt, at) };
+        }
+        // SAFETY: the Value holds a value of its type, at `at`.
+        return Iface::with_type_arc(vt, unsafe { (vt.boxv)(at) });
+    }
+    if !std::ptr::eq(vt, want) {
+        crate::panic::go_panic(Iface::new(GoString::from_vec(format!("reflect: function created by MakeFunc using {what} returned wrong type: have {} for {}", vt.name, want.name).into_bytes())))
+    }
     // SAFETY: the Value holds a value of its type, at `at`.
     Iface::with_type_arc(want, unsafe { (want.boxv)(at) })
 }
@@ -595,11 +631,14 @@ static REAL: std::sync::Mutex<Option<std::collections::HashMap<usize, usize>>> =
 /// through assembly stubs; the runtime makes the object once, from the
 /// function type's operations (Ops::Func::make).
 pub fn real_object(obj: *const u8) -> *const u8 {
+    // SAFETY: obj starts with a code word.
+    let code = unsafe { *(obj as *const usize) };
+    if code & 1 != 0 {
+        return method_expr_object(code);
+    }
     if let Some(&r) = REAL.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).get(&(obj as usize)) {
         return r as *const u8;
     }
-    // SAFETY: obj is reflect's makeFuncImpl or methodValue, by its code.
-    let code = unsafe { *(obj as *const usize) };
     let (ftyp, imp): (&'static Type, std::sync::Arc<dyn Fn(Vec<Iface>) -> Vec<Iface> + Send + Sync>) = if code == crate::func::REFLECT_STUBS[0].load(std::sync::atomic::Ordering::Relaxed) {
         // makeFuncImpl: the context, the function type, the Go function.
         let (ftyp_abi, user) = unsafe { (*(obj.add(CTXT) as *const *const AbiType), *(obj.add(CTXT + 8) as *const usize)) };
@@ -613,7 +652,7 @@ pub fn real_object(obj: *const u8) -> *const u8 {
             // The Go function's type is func([]Value) []Value.
             // SAFETY: the Go function's object, which the runtime made.
             let usig = unsafe { object_sig(user as *const u8) };
-            let values: Vec<RawValue> = args.iter().map(value_of).collect();
+            let values: Vec<RawValue> = args.iter().zip(ftyp.params.iter()).map(|(a, &p)| value_of(a, p)).collect();
             let st = usig.params[0];
             let sv = (st.zero)();
             // SAFETY: the box holds a []Value, a slice header.
@@ -646,6 +685,22 @@ pub fn real_object(obj: *const u8) -> *const u8 {
     // SAFETY: the box holds a function value: its object's address.
     let real = unsafe { *(Gc::as_ptr(&f) as *const u8 as *const usize) };
     REAL.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).insert(obj as usize, real);
+    real as *const u8
+}
+
+/// The runtime's function object for a method expression's entry, which
+/// reflect's Method.Func holds as its code word (a word holding it is
+/// the function value's object in gc), once for each method.
+fn method_expr_object(code: usize) -> *const u8 {
+    if let Some(&r) = REAL.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).get(&code) {
+        return r as *const u8;
+    }
+    let Some((_, m, true)) = crate::abi::method_of_text(code) else { panic!("go2rust: an odd code word that is not a method's") };
+    let Some((_, make)) = m.expr else { crate::panic::go_panic(Iface::new(GoString::from_vec(format!("go2rust: the method {} has no method expression", m.name).into_bytes()))) };
+    let f = make(m.f);
+    // SAFETY: the box holds a function value: its object's address.
+    let real = unsafe { *(Gc::as_ptr(&f) as *const u8 as *const usize) };
+    REAL.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).insert(code, real);
     real as *const u8
 }
 

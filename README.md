@@ -70,14 +70,15 @@ for all 136 packages of its source (go/types, go/parser,
 x/tools/go/packages, encoding/json, os/exec and the rest of what they use)
 as the Go-built translator does.
 
-Its `reflect` is native (`rt/src/native/reflect.rs`): types, fields and
-tags, values and setters, `Call`, `CallSlice` and `MakeFunc` (variadic
-functions too), `Convert`, methods (`Value.Method` and `Type.Method`,
-`MethodByName`), `Seq` and `Seq2`, and channel `Send`, `Recv` and `Close`;
-`Type.Method` of the interfaces `reflect.Type` and `internal/reflectlite`'s
-`Type` is not supported yet (the runtime's `error`, `runtime.Error` and
-`sync.Locker` are). `text/template`, `html/template` and `encoding/gob` run
-on it.
+Its `reflect` is Go's, translated from source like the rest of the
+standard library, over the runtime's hooks (`rt/src/native/reflect.rs`:
+copying and zeroing values, maps, channels, `Select`, calls by Go's
+register assignment, the functions `MakeFunc` and method values make).
+`SliceOf`, `MapOf`, `FuncOf` and the other type makers find the
+program's own types; a type the program does not have is made, and
+reflect works with it, but the runtime panics, loudly, where a value of
+it would need more than the type's abi data: in an interface that a
+type assertion or `fmt` looks at, or as a map's key or element.
 
 Channels keep their direction: `<-chan T` is `RecvChan<T>` and `chan<- T`
 is `SendChan<T>`, types of their own as in Go, so a translated signature

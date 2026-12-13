@@ -180,7 +180,8 @@ Each step ends with every fixture passing and self-hosting identical.
    gone too. The realistic fixtures lost about 9% of their lines.
 4. **Itab interfaces and abi-laid-out descriptors.**
 5. **reflect, reflectlite and abi from source.** Delete the native
-   modules. Update `docs/stdlib_boundary.md`.
+   modules. Update `docs/stdlib_boundary.md`. Done (December 2026):
+   docs/reflect_from_source.md.
 
 ## What stays the same
 

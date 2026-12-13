@@ -1090,7 +1090,15 @@ impl Iface {
         if t.kind == Kind::Interface {
             return to_any(v);
         }
-        Iface::with_type(t, v)
+        let i = Iface::with_type(t, v);
+        if t.kind == Kind::Func && !i.w.is_null() {
+            // A function value Go code may ask the code of (Value.Pointer,
+            // %p) and pass to runtime.FuncForPC, which looks it up.
+            // SAFETY: a function value is direct: the word is its object,
+            // which starts with its code word.
+            crate::func::note_code(unsafe { *(i.w as *const usize) });
+        }
+        i
     }
 
     /// Whether the dynamic type is T, or for an interface type T (a type

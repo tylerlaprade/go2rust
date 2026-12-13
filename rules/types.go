@@ -620,6 +620,149 @@ func (e *Emitter) usedShapes() []types.Type {
 	return out
 }
 
+// typeLinks are the unnamed composite types a package's code uses that
+// the crate root can name, by their Rust names' order: the types gc's
+// linker lists for reflect (typelinks), so that reflect's SliceOf,
+// MapOf, FuncOf and the rest find the program's own types rather than
+// making new ones.
+func (e *Emitter) typeLinks() []types.Type {
+	seen := map[string]types.Type{}
+	seenNamed := map[*types.Named]bool{}
+	var visit func(t types.Type)
+	visit = func(t types.Type) {
+		t = types.Unalias(t)
+		add := func() {
+			if rootNameable(t) && !mentionsNative(t, map[types.Type]bool{}) {
+				seen[e.rustType(t)] = t
+			}
+		}
+		switch t := t.(type) {
+		case *types.Pointer:
+			add()
+			visit(t.Elem())
+		case *types.Slice:
+			add()
+			visit(t.Elem())
+		case *types.Array:
+			add()
+			visit(t.Elem())
+		case *types.Map:
+			add()
+			visit(t.Key())
+			visit(t.Elem())
+		case *types.Chan:
+			add()
+			visit(t.Elem())
+		case *types.Signature:
+			if t.TypeParams().Len() > 0 || t.Recv() != nil {
+				return
+			}
+			add()
+			for i := 0; i < t.Params().Len(); i++ {
+				visit(t.Params().At(i).Type())
+			}
+			for i := 0; i < t.Results().Len(); i++ {
+				visit(t.Results().At(i).Type())
+			}
+		case *types.Struct:
+			if t.NumFields() > 0 {
+				add()
+			}
+			for i := 0; i < t.NumFields(); i++ {
+				visit(t.Field(i).Type())
+			}
+		case *types.Interface:
+			if ifaceShaped(t) {
+				add()
+			}
+		case *types.Named:
+			if seenNamed[t] || t.Obj().Pkg() != e.pkg {
+				return
+			}
+			seenNamed[t] = true
+			// A struct or interface literal a type declaration spells is
+			// the named type's, not a type of its own: its parts are.
+			switch u := t.Underlying().(type) {
+			case *types.Struct:
+				for i := 0; i < u.NumFields(); i++ {
+					visit(u.Field(i).Type())
+				}
+			case *types.Interface:
+				for i := 0; i < u.NumMethods(); i++ {
+					visit(u.Method(i).Type())
+				}
+			default:
+				visit(u)
+			}
+		}
+	}
+	declared := map[types.Type]bool{}
+	for _, obj := range e.facts.Types.Defs {
+		if tn, ok := obj.(*types.TypeName); ok && !tn.IsAlias() {
+			if n, ok := tn.Type().(*types.Named); ok {
+				declared[n.Underlying()] = true
+			}
+		}
+	}
+	for _, tv := range e.facts.Types.Types {
+		if tv.IsType() && declared[tv.Type] {
+			continue
+		}
+		visit(tv.Type)
+	}
+	for _, obj := range e.facts.Types.Defs {
+		if obj != nil && obj.Pkg() == e.pkg {
+			visit(obj.Type())
+		}
+	}
+	var out []types.Type
+	for _, k := range sortedKeys(seen) {
+		out = append(out, seen[k])
+	}
+	return out
+}
+
+// mentionsNative reports a type that mentions a named type of a package
+// the runtime implements by hand, which need not have a descriptor.
+func mentionsNative(t types.Type, seen map[types.Type]bool) bool {
+	if seen[t] {
+		return false
+	}
+	seen[t] = true
+	switch t := types.Unalias(t).(type) {
+	case *types.Named:
+		return t.Obj().Pkg() != nil && NativePackage(t.Obj().Pkg().Path())
+	case *types.Pointer:
+		return mentionsNative(t.Elem(), seen)
+	case *types.Slice:
+		return mentionsNative(t.Elem(), seen)
+	case *types.Array:
+		return mentionsNative(t.Elem(), seen)
+	case *types.Chan:
+		return mentionsNative(t.Elem(), seen)
+	case *types.Map:
+		return mentionsNative(t.Key(), seen) || mentionsNative(t.Elem(), seen)
+	case *types.Signature:
+		for i := 0; i < t.Params().Len(); i++ {
+			if mentionsNative(t.Params().At(i).Type(), seen) {
+				return true
+			}
+		}
+		for i := 0; i < t.Results().Len(); i++ {
+			if mentionsNative(t.Results().At(i).Type(), seen) {
+				return true
+			}
+		}
+	case *types.Struct:
+		for i := 0; i < t.NumFields(); i++ {
+			if mentionsNative(t.Field(i).Type(), seen) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // zeroValue is the zero value of a Go type.
 func (e *Emitter) zeroValue(t types.Type) string {
 	if _, named := types.Unalias(t).(*types.Named); !named {

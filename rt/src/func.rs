@@ -104,7 +104,7 @@ impl<F: ?Sized> PartialEq for Func<F> {
 /// function reflect.MakeFunc made, and methodValueCall's, which starts a
 /// method value reflect made. Such an object is reflect's, not one of
 /// the runtime's; the runtime makes a function value of its own for it
-/// (crate::native::reflect_hooks::real_object). 0 until given out.
+/// (crate::native::reflect::real_object). 0 until given out.
 pub static REFLECT_STUBS: [std::sync::atomic::AtomicUsize; 2] = [std::sync::atomic::AtomicUsize::new(0), std::sync::atomic::AtomicUsize::new(0)];
 
 impl<F: ?Sized> Func<F> {
@@ -119,8 +119,11 @@ impl<F: ?Sized> Func<F> {
         let b = self.f.as_ref()?;
         let code = b.code;
         use std::sync::atomic::Ordering::Relaxed;
-        if code == REFLECT_STUBS[0].load(Relaxed) || code == REFLECT_STUBS[1].load(Relaxed) {
-            let real = crate::native::reflect_hooks::real_object(Gc::as_ptr(b) as *const u8);
+        // An odd code word may be a method expression's entry
+        // (crate::abi::method_of_text), which reflect's Method.Func holds;
+        // functions' addresses are even but at the smallest code sizes.
+        if (code & 1 != 0 && crate::abi::method_of_text(code).is_some()) || code == REFLECT_STUBS[0].load(Relaxed) || code == REFLECT_STUBS[1].load(Relaxed) {
+            let real = crate::native::reflect::real_object(Gc::as_ptr(b) as *const u8);
             // SAFETY: the runtime made that object for this one, of the
             // function type reflect made this one of, which is F.
             return Some(unsafe { &*(real as *const Obj<F>) });

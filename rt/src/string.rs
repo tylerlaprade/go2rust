@@ -64,6 +64,10 @@ impl GoString {
 
     #[inline]
     pub fn as_bytes(&self) -> &[u8] {
+        if self.len == 0 {
+            // A zero value in memory reflect zeroed has a null address.
+            return &[];
+        }
         unsafe { std::slice::from_raw_parts(self.p, self.len) }
     }
 

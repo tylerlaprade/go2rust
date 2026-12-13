@@ -30,11 +30,11 @@ not in the Go source:
 - A function is declared without a body and the runtime supplies it at link
   time through `//go:linkname` (`sync.runtime_Semacquire`, `time.now`,
   `os.runtime_args`).
-- The package reads the runtime's own memory layout and type metadata
-  (`reflect`). The runtime's descriptors carry gc's abi data
-  (docs/reflect_from_source.md), so `internal/abi` and
-  `internal/reflectlite`, which read it, are translated from source over
-  a few hooks.
+- The package reads the runtime's own memory layout (`internal/runtime/maps`).
+  The runtime's descriptors carry gc's abi data and its values are laid
+  out as gc's (docs/reflect_from_source.md), so `internal/abi`,
+  `internal/reflectlite` and `reflect`, which read them, are translated
+  from source over the runtime's hooks.
 
 Transpiling such a package "from source" yields declarations with nothing
 behind them. Almost no ordinary Go program touches this layer directly, so
@@ -89,8 +89,8 @@ go2rust's own dependency closure under Go 1.24 with `-tags=purego` on Linux is
 | Tier | Packages | Examples |
 | --- | --- | --- |
 | source | 107 | `strconv`, `fmt`, `go/ast`, `go/parser`, `go/token`, `path/filepath` |
-| source with hooks | 12 | `go/types`, `time`, `os`, `math`, `math/big`, `math/rand`, `iter`, `internal/abi`, `internal/reflectlite` |
-| native | 22 | `runtime`, `unsafe`, `sync`, `sync/atomic`, `syscall`, `reflect`, `internal/poll`, `internal/bytealg`, `internal/cpu` |
+| source with hooks | 13 | `go/types`, `time`, `os`, `math`, `math/big`, `math/rand`, `iter`, `internal/abi`, `internal/reflectlite`, `reflect` |
+| native | 21 | `runtime`, `unsafe`, `sync`, `sync/atomic`, `syscall`, `internal/poll`, `internal/bytealg`, `internal/cpu` |
 
 `go/types` is in the hooks tier only because it declares one linkname symbol
 for outside callers. Nothing in the package calls it. For transpilation it is

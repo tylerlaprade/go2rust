@@ -140,37 +140,44 @@ source, December 2026. A map's object starts with its length and a
 channel's with a function counting its queue, so `maplen` and `chanlen`
 need no element types.
 
-`reflect` remains native. Translating it (tried, December 2026) first
-needs `internal/runtime/maps`' `Map` and `Iter` in the runtime, and then
-about 45 hooks. Three of them need more than the runtime has:
+`reflect` and `iter` are translated from source too (December 12,
+2026), over the hooks in `rt/src/native/reflect.rs` and
+`rt/src/native/iter.rs`; the native reflect is gone.
 
-- **Types reflect makes.** `StructOf`, `ArrayOf`, `SliceOf`, `MapOf`,
-  `ChanOf`, `FuncOf` and `PointerTo` of a new type write abi data that
-  no runtime descriptor stands behind, so the runtime cannot zero, copy,
-  box or compare their values the way it does a translated type's. gc's
-  runtime works from abi data alone (size, pointer bitmap, `Equal`,
-  `Hasher`); the hooks would have to as well, and a map or channel of
-  such a type needs a map and a channel that are not Rust generics.
-- **`call`**, the calling convention below.
-- **`MakeFunc`.** A function value it makes is a raw object whose first
-  word is `makeFuncStub`'s address and which has no Rust closure behind
-  it, so the runtime's `Func` has to recognize that code word and call
-  through `callReflect`.
-
-The native module has none of the first (it panics on them), and does
-the other two through its own descriptors' operations.
-
-
-- `internal/abi`, `internal/reflectlite` and `reflect` leave
-  `NativePackage` (`rules/decl.go`) and become source with hooks in
-  `docs/stdlib_boundary.md`.
-- `internal/runtime/maps` stays native. `reflect` uses its `Iter`
-  through `mapiterinit` and `mapiternext`, which the runtime provides
-  over its own maps.
-- The hooks are implemented in `rt/src/native/reflect_hooks.rs` over
-  the step 4 descriptors and the runtime's maps, channels and
-  functions.
-- `rt/src/native/reflect.rs` and `internal_reflectlite.rs` are deleted.
+- **Values.** `unsafe_New`, `typedmemmove`, `typedmemclr`, `growslice`
+  and the rest work from a type's abi data alone, its size and pointer
+  bytes, since the runtime's values are bytes laid out as Go lays them
+  out and their zero values are zero bytes. They work for types reflect
+  makes as well.
+- **Maps and channels.** The map hooks call the map type's operations
+  (`iface::Ops::Map`) with the map's handle; `internal/runtime/maps`'
+  `Map` and `Iter`, which reflect ranges with, are the runtime's
+  (`rt/src/native/internal_runtime_maps.rs`). A channel's object starts
+  with its element type's operations (`chan::ChanOps`), so `chansend`,
+  `chanrecv` and `rselect` need only the object, as gc's hchan knows its
+  element type.
+- **Calls** below.
+- **Functions reflect makes.** `MakeFunc`'s `makeFuncImpl` and a method
+  value's `methodValue` are objects whose first word is an assembly
+  stub's address in gc. `FuncPCABI0` gives out the stubs' code words,
+  and the runtime notes them; a call or a `Func` accessor that meets
+  such an object uses a function value the runtime makes for it once,
+  from the function type's operations, whose calls run the Go function
+  with Values, as `callReflect` does, or the receiver's method, as
+  `callMethod` does.
+- **Types reflect makes.** The runtime's abi data lives in one arena
+  (`abi::arena`), so abi data reflect made is told apart by a range
+  check; the runtime panics, loudly, where it would need a descriptor
+  for one (an interface holding a `StructOf` value that a type switch
+  looks at, a map of a `MapOf` type). `typelinks` gives reflect every
+  type the runtime has described, sorted by string, so `SliceOf`,
+  `MapOf` and the rest find the program's own types; a type the program
+  has not described yet is not there, which gc's linker would have put
+  there (so `reflect.MapOf(k, e) == reflect.TypeOf(map[K]E{})` can be
+  false before the program has made a value of that map type).
+- `PtrToThis` is an offset resolved when first asked for, so every
+  type's pointer type is the program's `*T`, without making pointer
+  types without end.
 
 ### Calls
 
@@ -179,16 +186,18 @@ amd64's `internal/abi` assigns arguments to registers (`IntArgRegs = 9`,
 `abi.RegArgs` and a stack frame, by Go's register assignment, and hands
 both to `call`.
 
-- **`call`** reads the function value's first word, a per-signature
-  entry made when the function value was. The entry decodes the
-  arguments from registers and frame by the same assignment, calls the
-  Rust function, and encodes the results back.
-- **`MakeFunc` and method values** run the other way. `makeFuncStub`
-  and `methodValueCall` are assembly in Go. Here, `MakeFunc`'s function
-  object is one whose entry encodes its Rust arguments into a frame and
-  calls reflect's `callReflect`.
+- **`call`** reads the code word `f` points to. A function value's
+  object keeps its signature's descriptor after the code word
+  (`func::Obj`); a method's code word (`resolveTextOff`) is the runtime's
+  entry of the method, which names its type, the interface convention's
+  (`Ifn`, the receiver as one word) told apart from the method
+  expression's (`Tfn`, the receiver as an argument of its type). The
+  hook reads each argument from the registers and the frame by the
+  assignment, boxes it, calls through the function type's operations,
+  and writes the results back the same way.
 - The assignment algorithm (the Go internal ABI specification,
-  `reflect/abi.go`) is written once in the runtime, over descriptors.
+  `reflect/abi.go`) is written once in the runtime, over descriptors
+  (`rt/src/regabi.rs`).
 
 ### Order
 
@@ -197,4 +206,5 @@ both to `call`.
    during the transition.
 3. 4c, itab interfaces.
 4. 5, one package at a time: `internal/abi`, then `internal/reflectlite`
-   (`errors.As` and `sort.Slice` use it), then `reflect`.
+   (`errors.As` and `sort.Slice` use it), then `reflect`. All three are
+   translated from source (December 2026).
