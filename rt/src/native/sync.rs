@@ -119,10 +119,16 @@ impl Locker {
 
 // ---- Mutex.
 
+/// A mutex: whether it is locked, the low bit, and how many goroutines
+/// wait for it, the bits above, so that an Unlock with none waiting
+/// takes no other lock.
 #[derive(Clone, Copy)]
 pub struct Mutex {
     pub locked: u32,
 }
+
+const LOCKED: u32 = 1;
+const WAITER: u32 = 2;
 
 impl Zero for Mutex {
     fn zero() -> Self {
@@ -137,18 +143,54 @@ fn mutex_state(m: &Ptr<Mutex>) -> &'static AtomicU32 {
 impl Mutex {
     pub fn Lock(m: Ptr<Mutex>) {
         let s = mutex_state(&m);
-        wait_until(key(&m), || s.compare_exchange(0, 1, SeqCst, SeqCst).is_ok())
+        if s.compare_exchange(0, LOCKED, SeqCst, SeqCst).is_ok() {
+            return;
+        }
+        // On more than one worker the holder is likely running and soon
+        // done: spin a little before waiting, as gc's Lock does.
+        if crate::native::runtime::GOMAXPROCS(0) > 1 {
+            for _ in 0..4 {
+                for _ in 0..30 {
+                    std::hint::spin_loop();
+                }
+                let v = s.load(SeqCst);
+                if v & LOCKED == 0 && s.compare_exchange(v, v | LOCKED, SeqCst, SeqCst).is_ok() {
+                    return;
+                }
+            }
+        }
+        // Counted as waiting before looking under the scheduler's lock: an
+        // Unlock after that wakes a waiter.
+        s.fetch_add(WAITER, SeqCst);
+        let mut g = crate::sched::lock();
+        loop {
+            let v = s.load(SeqCst);
+            if v & LOCKED == 0 && s.compare_exchange(v, (v | LOCKED) - WAITER, SeqCst, SeqCst).is_ok() {
+                return;
+            }
+            if v & LOCKED != 0 {
+                g = crate::sched::wait_on(g, key(&m));
+            }
+        }
     }
 
     pub fn TryLock(m: Ptr<Mutex>) -> bool {
-        mutex_state(&m).compare_exchange(0, 1, SeqCst, SeqCst).is_ok()
+        let s = mutex_state(&m);
+        let v = s.load(SeqCst);
+        v & LOCKED == 0 && s.compare_exchange(v, v | LOCKED, SeqCst, SeqCst).is_ok()
     }
 
+    /// Unlocks, and wakes the goroutine that has waited longest, if one
+    /// waits; another may take the lock first, as in Go.
     pub fn Unlock(m: Ptr<Mutex>) {
-        if mutex_state(&m).swap(0, SeqCst) == 0 {
+        let old = mutex_state(&m).fetch_and(!LOCKED, SeqCst);
+        if old & LOCKED == 0 {
             fatal("sync: unlock of unlocked mutex")
         }
-        wake(key(&m));
+        if old >= WAITER {
+            let mut g = crate::sched::lock();
+            crate::sched::notify_one(&mut g, key(&m));
+        }
     }
 }
 

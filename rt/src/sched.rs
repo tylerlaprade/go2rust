@@ -328,6 +328,31 @@ pub fn notify_key(g: &mut MutexGuard<'static, World>, key: usize) {
     }
 }
 
+/// Wakes the goroutine that has waited longest on the thing at `key`, of
+/// those no wake-up has reached, to look again. The caller holds the
+/// lock.
+pub fn notify_one(g: &mut MutexGuard<'static, World>, key: usize) {
+    let Some(ws) = g.waiting.as_mut().and_then(|w| w.get_mut(&key)) else { return };
+    let w = loop {
+        if ws.is_empty() {
+            return;
+        }
+        let w = ws.remove(0);
+        let pending = match &w {
+            // SAFETY: a waiting goroutine, under the lock.
+            Waiter::G(gp) => unsafe { !(**gp).woken },
+            Waiter::Thread(p) => !p.woken.load(Ordering::SeqCst),
+        };
+        if pending {
+            break w;
+        }
+    };
+    if g.waiting.as_ref().and_then(|w| w.get(&key)).is_some_and(|ws| ws.is_empty()) {
+        g.waiting.as_mut().unwrap().remove(&key);
+    }
+    wake(g, w);
+}
+
 /// Wakes every waiting goroutine to look again. The caller holds the
 /// lock.
 pub fn notify_all(g: &mut MutexGuard<'static, World>) {
