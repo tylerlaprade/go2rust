@@ -1,0 +1,7 @@
+runtime.GC is counted: true
+FreeOSMemory collects: true
+GOGC was 100
+GOGC was 50
+runtime.GC collects with GOGC off: true
+GOGC was -1
+MemStats agrees: true
