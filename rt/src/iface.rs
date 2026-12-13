@@ -181,7 +181,9 @@ pub enum Ops {
         clear: unsafe fn(*const u8),
         /// An iteration by slot (Map::begin_range, slot, end_range).
         begin_range: unsafe fn(*const u8) -> usize,
-        slot: unsafe fn(*const u8, usize) -> Option<(Gc<Val>, Gc<Val>)>,
+        /// Copies the entry in a slot into boxes of the key and element
+        /// types, or finds the slot empty.
+        slot: unsafe fn(*const u8, usize, *mut u8, *mut u8) -> bool,
         end_range: unsafe fn(*const u8),
     },
     /// The channel at an address: its length and capacity; a receive,

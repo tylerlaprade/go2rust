@@ -36,6 +36,12 @@ pub struct Iter {
     /// with these two words too.
     pub key: UPtr,
     pub elem: UPtr,
+    /// The boxes the iteration copies entries into, made at its first
+    /// entry, and the iterator they were made for: a copy of the
+    /// iterator makes boxes of its own, so it does not write the
+    /// original's.
+    pub boxes: (UPtr, UPtr),
+    pub owner: usize,
     /// The map type's descriptor, once Init has run.
     pub typ: Option<&'static Type>,
     /// The map, a handle, which the map type's operations read through a
@@ -50,7 +56,7 @@ pub struct Iter {
 
 impl Zero for Iter {
     fn zero() -> Self {
-        Iter { key: UPtr::zero(), elem: UPtr::zero(), typ: None, m: UPtr::zero(), slots: 0, next: 0, ranging: false }
+        Iter { key: UPtr::zero(), elem: UPtr::zero(), boxes: (UPtr::zero(), UPtr::zero()), owner: 0, typ: None, m: UPtr::zero(), slots: 0, next: 0, ranging: false }
     }
 }
 
@@ -98,17 +104,23 @@ impl Iter {
 
     /// Moves to the next entry still in the map, or ends the iteration.
     pub fn Next(it: Ptr<Iter>) {
+        let at = it.raw() as usize;
         it.with_mut(|i| {
             let Some(typ) = i.typ else { panic!("go2rust: maps.Iter.Next before Init") };
             let Ops::Map { slot, end_range, .. } = typ.ops else { unreachable!() };
+            let (Some(kt), Some(et)) = (typ.key, typ.elem) else { unreachable!() };
             let m = &i.m as *const UPtr as *const u8;
             while i.next < i.slots {
                 let k = i.next;
                 i.next += 1;
-                // SAFETY: as Init.
-                if let Some((key, elem)) = unsafe { slot(m, k) } {
-                    i.key = bytes(key);
-                    i.elem = bytes(elem);
+                if i.owner != at {
+                    i.boxes = (bytes((kt().zero)()), bytes((et().zero)()));
+                    i.owner = at;
+                }
+                // SAFETY: as Init; the boxes are of the key and element
+                // types.
+                if unsafe { slot(m, k, i.boxes.0.p, i.boxes.1.p) } {
+                    (i.key, i.elem) = i.boxes;
                     return;
                 }
             }

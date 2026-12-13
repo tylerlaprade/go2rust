@@ -831,9 +831,11 @@ unsafe fn map_end_range<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>
     (*(p as *const Map<K, V>)).end_range()
 }
 
-unsafe fn map_slot<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>(p: *const u8, i: usize) -> Option<(Gc<Val>, Gc<Val>)> {
-    let (k, v) = (*(p as *const Map<K, V>)).slot(i)?;
-    Some((crate::mem::boxed(k), crate::mem::boxed(v)))
+unsafe fn map_slot<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>(p: *const u8, i: usize, key: *mut u8, elem: *mut u8) -> bool {
+    let Some((k, v)) = (*(p as *const Map<K, V>)).slot(i) else { return false };
+    *(key as *mut K) = k;
+    *(elem as *mut V) = v;
+    true
 }
 
 unsafe fn map_clear<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>(p: *const u8) {

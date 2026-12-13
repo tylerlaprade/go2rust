@@ -1,0 +1,6 @@
+copy moved on: true original kept its entry: true
+earlier key and value kept: true true
+[1 2 3] [one three two]
+map[{0 0}:[1 2 3] {1 2}:[3] {4 5}:[]]
+{0 0}=3 {1 2}=1 {4 5}=0 
+map[a:map[x:1] b:map[y:2 z:3]] 2
