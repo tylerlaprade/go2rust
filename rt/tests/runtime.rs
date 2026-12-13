@@ -365,9 +365,32 @@ fn function_objects() {
     assert_eq!(adders[0].addr(), adders[1].addr());
 }
 
+/// Interface values holding a small number, a bool or the empty string
+/// share one box each, as gc's do; the values read back as they were.
+fn small_values_share_boxes() {
+    use gort::{Iface, GoString};
+    let a = Iface::new(200isize);
+    let b = Iface::new(200isize);
+    assert_eq!(a.value_addr(), b.value_addr());
+    assert_eq!((a.assert::<isize>(), b.assert::<isize>()), (200, 200));
+    let c = Iface::new(256isize);
+    let d = Iface::new(256isize);
+    assert_ne!(c.value_addr(), d.value_addr());
+    assert_eq!(c.assert::<isize>(), 256);
+    assert_eq!(Iface::new(true).value_addr(), Iface::new(1u8).value_addr());
+    assert!(Iface::new(true).assert::<bool>());
+    assert_eq!(Iface::new(-1i8).assert::<i8>(), -1);
+    assert_eq!(Iface::new(0.0f64).value_addr(), Iface::new(0u64).value_addr());
+    assert_eq!(Iface::new(-0.0f64).assert::<f64>().to_bits(), (-0.0f64).to_bits());
+    let e = Iface::new(GoString::from_str(""));
+    assert_eq!(e.value_addr(), Iface::new(GoString::from_str("")).value_addr());
+    assert_eq!(e.assert::<GoString>().len(), 0);
+    assert_eq!(Iface::new(GoString::from_str("x")).assert::<GoString>().len(), 1);
+}
+
 fn main() {
     gort::gc::init();
-    let tests: &[(&str, fn())] = &[("switches_there_and_back", switches_there_and_back), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("maps_agree_with_a_model", maps_agree_with_a_model), ("function_objects", function_objects)];
+    let tests: &[(&str, fn())] = &[("switches_there_and_back", switches_there_and_back), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("maps_agree_with_a_model", maps_agree_with_a_model), ("function_objects", function_objects), ("small_values_share_boxes", small_values_share_boxes)];
     let filter = std::env::args().nth(1).filter(|a| !a.starts_with('-'));
     let mut failed = 0;
     for (name, f) in tests {

@@ -15,6 +15,10 @@ pub struct GoString {
 unsafe impl Send for GoString {}
 unsafe impl Sync for GoString {}
 
+/// The empty string, as a box that interface values holding an empty
+/// string share (crate::iface::shared_box).
+pub(crate) static EMPTY: GoString = GoString { p: std::ptr::NonNull::dangling().as_ptr(), len: 0 };
+
 impl Zero for GoString {
     #[inline]
     fn zero() -> Self {

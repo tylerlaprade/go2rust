@@ -380,6 +380,53 @@ impl Zero for Iface {
     const ZEROED: bool = true;
 }
 
+/// gc's staticuint64s: the numbers 0 to 255, which an interface holding
+/// a bool, or a number whose bits are one of them, points at instead of
+/// a box of its own, as gc's conversions to an interface do.
+static SMALL: [u64; 256] = {
+    let mut a = [0u64; 256];
+    let mut i = 0;
+    while i < 256 {
+        a[i] = i as u64;
+        i += 1;
+    }
+    a
+};
+
+/// The box an interface value of type `t` holding `v` shares instead of
+/// one of its own, as gc's convT16, convT32, convT64 and convTstring
+/// share one: a small number's in SMALL, and the empty string's.
+/// Interface values' boxes are never written, so they may be shared.
+#[inline]
+fn shared_box<T>(t: &'static Type, v: &T) -> Option<*const u8> {
+    let size = std::mem::size_of::<T>();
+    if !cfg!(target_endian = "little") {
+        return None;
+    }
+    let p = v as *const T as *const u8;
+    match t.kind {
+        Kind::Bool | Kind::Int | Kind::Int8 | Kind::Int16 | Kind::Int32 | Kind::Int64 | Kind::Uint | Kind::Uint8 | Kind::Uint16 | Kind::Uint32 | Kind::Uint64 | Kind::Uintptr | Kind::Float32 | Kind::Float64 => {
+            // SAFETY: v's bytes are readable for its size.
+            let bits = unsafe {
+                match size {
+                    1 => *p as u64,
+                    2 => (p as *const u16).read_unaligned() as u64,
+                    4 => (p as *const u32).read_unaligned() as u64,
+                    8 => (p as *const u64).read_unaligned(),
+                    _ => return None,
+                }
+            };
+            (bits < 256).then(|| &SMALL[bits as usize] as *const u64 as *const u8)
+        }
+        Kind::String if size == std::mem::size_of::<crate::string::GoString>() => {
+            // SAFETY: a value of a string kind is a GoString.
+            let s = unsafe { (p as *const crate::string::GoString).read() };
+            (s.len() == 0).then(|| &crate::string::EMPTY as *const crate::string::GoString as *const u8)
+        }
+        _ => None,
+    }
+}
+
 impl Iface {
     /// Boxes `v`, a value of type `t`.
     #[inline]
@@ -389,6 +436,9 @@ impl Iface {
             let v = std::mem::ManuallyDrop::new(v);
             // SAFETY: a direct type's value is one pointer.
             return Iface { t: Some(t.abi()), w: unsafe { std::mem::transmute_copy::<T, *const u8>(&v) } };
+        }
+        if let Some(w) = shared_box(t, &v) {
+            return Iface { t: Some(t.abi()), w };
         }
         Iface { t: Some(t.abi()), w: Box::into_raw(Box::new(v)) as *const u8 }
     }
