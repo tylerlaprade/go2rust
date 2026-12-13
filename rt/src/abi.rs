@@ -171,8 +171,17 @@ fn kind_size(k: Kind) -> usize {
 
 struct Tables {
     names: Vec<usize>,
-    types: Vec<usize>,
+    types: Vec<TypeEntry>,
     texts: Vec<usize>,
+}
+
+/// A type an offset stands for: its abi data, or a type whose abi data is
+/// made when the offset is first resolved, as a type's pointer type's is
+/// (PtrToThis), which would otherwise make pointer types without end.
+#[derive(Clone, Copy)]
+enum TypeEntry {
+    Built(usize),
+    Lazy(fn() -> &'static Type),
 }
 
 static TABLES: Mutex<Tables> = Mutex::new(Tables { names: Vec::new(), types: Vec::new(), texts: Vec::new() });
@@ -191,7 +200,14 @@ fn name_off(p: *const u8) -> i32 {
 /// The offset of a type; 0 is none.
 fn type_off(p: *const AbiType) -> i32 {
     let mut t = tables();
-    t.types.push(p as usize);
+    t.types.push(TypeEntry::Built(p as usize));
+    t.types.len() as i32
+}
+
+/// The offset of a type whose abi data is made when first resolved.
+fn lazy_type_off(f: fn() -> &'static Type) -> i32 {
+    let mut t = tables();
+    t.types.push(TypeEntry::Lazy(f));
     t.types.len() as i32
 }
 
@@ -202,9 +218,46 @@ fn text_off(p: *const u8) -> i32 {
     t.texts.len() as i32
 }
 
+/// The types whose methods the method entries are, by the entries'
+/// addresses: what a method's code offset (text_off) stands for.
+static METHOD_OWNERS: Mutex<Option<std::collections::HashMap<usize, usize>>> = Mutex::new(None);
+
+/// The type and method of a method's code (resolve_text_off), or None for
+/// an address that is not one.
+pub fn method_of_text(p: usize) -> Option<(&'static Type, &'static crate::iface::Method)> {
+    let owners = METHOD_OWNERS.lock().unwrap_or_else(|e| e.into_inner());
+    let t = *owners.as_ref()?.get(&p)?;
+    // SAFETY: the entries and types are the runtime's, which live on.
+    Some(unsafe { (&*(t as *const Type), &*(p as *const crate::iface::Method)) })
+}
+
+/// The names and types reflect made, by the negative offsets that stand
+/// for them (addReflectOff), as gc's reflectOffs keeps them.
+static REFLECT_OFFS: Mutex<Vec<usize>> = Mutex::new(Vec::new());
+
+/// runtime.reflect_addReflectOff: an offset that stands for a name or
+/// type reflect made, the same one each time it is asked for one.
+pub fn add_reflect_off(p: *const u8) -> i32 {
+    let mut offs = REFLECT_OFFS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(i) = offs.iter().position(|&q| q == p as usize) {
+        return -(i as i32) - 1;
+    }
+    offs.push(p as usize);
+    -(offs.len() as i32)
+}
+
+/// What a negative offset stands for (add_reflect_off).
+fn reflect_off(off: i32) -> *const u8 {
+    let offs = REFLECT_OFFS.lock().unwrap_or_else(|e| e.into_inner());
+    offs.get((-off) as usize - 1).copied().unwrap_or(0) as *const u8
+}
+
 /// runtime.resolveNameOff: the name at an offset.
 pub fn resolve_name_off(off: i32) -> *const u8 {
-    if off <= 0 {
+    if off < 0 {
+        return reflect_off(off);
+    }
+    if off == 0 {
         return std::ptr::null();
     }
     tables().names.get(off as usize - 1).copied().unwrap_or(0) as *const u8
@@ -212,10 +265,23 @@ pub fn resolve_name_off(off: i32) -> *const u8 {
 
 /// runtime.resolveTypeOff: the type at an offset.
 pub fn resolve_type_off(off: i32) -> *const AbiType {
-    if off <= 0 {
+    if off < 0 {
+        return reflect_off(off) as *const AbiType;
+    }
+    if off == 0 {
         return std::ptr::null();
     }
-    tables().types.get(off as usize - 1).copied().unwrap_or(0) as *const AbiType
+    let entry = tables().types.get(off as usize - 1).copied();
+    match entry {
+        Some(TypeEntry::Built(p)) => p as *const AbiType,
+        Some(TypeEntry::Lazy(f)) => {
+            // Made outside the tables' lock, which making abi data takes.
+            let p = f().abi() as *const AbiType;
+            tables().types[off as usize - 1] = TypeEntry::Built(p as usize);
+            p
+        }
+        None => std::ptr::null(),
+    }
 }
 
 /// runtime.resolveTextOff: a method's code at an offset.
@@ -406,7 +472,22 @@ fn allocate(t: &'static Type) -> *mut AbiType {
     let words = 1 + n.div_ceil(8);
     let block: &'static mut [usize] = Box::leak(vec![0usize; words].into_boxed_slice());
     block[0] = t as *const Type as usize;
-    unsafe { block.as_mut_ptr().add(1) as *mut AbiType }
+    let p = unsafe { block.as_mut_ptr().add(1) as *mut AbiType };
+    RUNTIME_MADE.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).insert(p as usize);
+    p
+}
+
+/// The abi data the runtime made, each after its descriptor's address;
+/// reflect makes abi data of its own, which no descriptor stands behind.
+static RUNTIME_MADE: Mutex<Option<std::collections::HashSet<usize>>> = Mutex::new(None);
+
+impl AbiType {
+    /// The runtime descriptor this abi data is of, or None for a type
+    /// reflect made (StructOf, FuncOf and the rest).
+    pub fn runtime_opt(&self) -> Option<&'static Type> {
+        let made = RUNTIME_MADE.lock().unwrap_or_else(|e| e.into_inner());
+        made.as_ref()?.contains(&(self as *const AbiType as usize)).then(|| self.runtime())
+    }
 }
 
 fn hash_name(s: &str) -> u32 {
@@ -420,6 +501,47 @@ fn hash_name(s: &str) -> u32 {
 
 fn abi_of(f: fn() -> &'static Type) -> *const AbiType {
     f().abi()
+}
+
+/// The words of a value of the type, at `off` bytes into what holds it,
+/// that hold pointers, as gc's pointer bitmap marks them.
+fn pointer_words(t: &'static Type, off: usize, out: &mut Vec<usize>) {
+    match t.kind {
+        Kind::Pointer | Kind::Chan | Kind::Map | Kind::Func | Kind::UnsafePointer | Kind::String | Kind::Slice => out.push(off / 8),
+        Kind::Interface => out.extend([off / 8, off / 8 + 1]),
+        Kind::Array => {
+            if let Some(e) = t.elem {
+                let e = e();
+                if crate::go::has_pointers(e) {
+                    for i in 0..t.len {
+                        pointer_words(e, off + i * e.size, out);
+                    }
+                }
+            }
+        }
+        Kind::Struct => {
+            for f in t.fields {
+                pointer_words((f.typ)(), off + f.offset, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// abi.Type's PtrBytes, the bytes of a value up to its last pointer, and
+/// GCData, a bit for each word of those that holds a pointer.
+fn gc_data(t: &'static Type) -> (usize, *const u8) {
+    if !crate::go::has_pointers(t) {
+        return (0, std::ptr::null());
+    }
+    let mut words = Vec::new();
+    pointer_words(t, 0, &mut words);
+    let Some(&last) = words.iter().max() else { return (0, std::ptr::null()) };
+    let mut bits = vec![0u8; (last + 1).div_ceil(8)];
+    for w in words {
+        bits[w / 8] |= 1 << (w % 8);
+    }
+    ((last + 1) * 8, Box::leak(bits.into_boxed_slice()).as_ptr())
 }
 
 /// Writes a type's data where allocate made room.
@@ -439,18 +561,19 @@ unsafe fn fill(t: &'static Type, p: *mut AbiType) {
         }
         None => crate::mem::Zero::zero(),
     };
+    let (ptr_bytes, gcdata) = gc_data(t);
     p.write(AbiType {
         size_: t.size,
-        ptr_bytes: if crate::go::has_pointers(t) { t.size } else { 0 },
+        ptr_bytes,
         hash_: hash_name(t.name),
         tflag,
         align_: align,
         field_align_: align,
         kind_: t.kind as u8 | if t.direct { KIND_DIRECT_IFACE } else { 0 },
         equal,
-        gcdata: std::ptr::null(),
+        gcdata,
         str_: name_off(new_name(t.name, "", false, false)),
-        ptr_to_this: 0,
+        ptr_to_this: t.ptr.map_or(0, |p| lazy_type_off(p.typ)),
     });
     let base = p as *mut u8;
     match t.kind {
@@ -530,6 +653,7 @@ unsafe fn fill(t: &'static Type, p: *mut AbiType) {
         for (k, m) in ms.iter().enumerate() {
             let (name, _) = split_key(m.name);
             let code = m as *const crate::iface::Method as *const u8;
+            METHOD_OWNERS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).insert(code as usize, t as *const Type as usize);
             mp.add(k).write(Method {
                 name: name_off(new_name(name, "", is_exported(name), false)),
                 mtyp: type_off((m.typ)().abi()),
@@ -698,88 +822,5 @@ impl ITab {
     pub fn method(&self, i: usize) -> &'static crate::iface::Method {
         debug_assert!(i < self.inter().imethods.len(), "go2rust: an itab's method {i} out of range");
         unsafe { &*(*self.fun.as_ptr().add(i) as *const crate::iface::Method) }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::go::GoType;
-    use crate::map::Map;
-    use crate::mem::Ptr;
-    use crate::slice::Slice;
-    use crate::string::GoString;
-
-    /// A name's text, as abi.Name.Name reads it.
-    fn name(p: *const u8) -> String {
-        unsafe {
-            let mut v = 0usize;
-            let mut i = 0;
-            loop {
-                let x = *p.add(1 + i);
-                v += ((x & 0x7f) as usize) << (7 * i);
-                i += 1;
-                if x & 0x80 == 0 {
-                    break;
-                }
-            }
-            String::from_utf8(std::slice::from_raw_parts(p.add(1 + i), v).to_vec()).unwrap()
-        }
-    }
-
-    #[test]
-    fn headers_are_gcs() {
-        let t = <i32 as GoType>::go_type().abi();
-        assert_eq!((t.size_, t.kind_, t.align_, t.ptr_bytes), (4, Kind::Int32 as u8, 4, 0));
-        assert_eq!(name(resolve_name_off(t.str_)), "int32");
-        assert!(std::ptr::eq(t.runtime(), <i32 as GoType>::go_type()));
-        let s = <GoString as GoType>::go_type().abi();
-        assert_eq!((s.size_, s.ptr_bytes), (16, 16));
-        assert!(!t.equal.is_nil(), "a comparable type has Equal");
-        let a = 3i32;
-        let b = 3i32;
-        assert!(t.equal.get()(UPtr { p: &a as *const i32 as *mut u8 }, UPtr { p: &b as *const i32 as *mut u8 }));
-    }
-
-    #[test]
-    fn kinds_point_at_their_parts() {
-        let p = <Ptr<Ptr<isize>> as GoType>::go_type().abi();
-        let pt = unsafe { &*(p as *const AbiType as *const PtrType) };
-        let inner = unsafe { &*pt.elem };
-        assert_eq!(name(resolve_name_off(inner.str_)), "*int");
-        let arr = <[u16; 5] as GoType>::go_type().abi();
-        let at = unsafe { &*(arr as *const AbiType as *const ArrayType) };
-        assert_eq!((at.len, arr.size_, unsafe { (*at.elem).size_ }), (5, 10, 2));
-        assert_eq!(name(resolve_name_off(unsafe { (*at.slice).str_ })), "[]uint16");
-        let m = <Map<GoString, Slice<bool>> as GoType>::go_type().abi();
-        let mt = unsafe { &*(m as *const AbiType as *const MapType) };
-        assert_eq!(unsafe { ((*mt.key).kind_, (*mt.elem).kind_) }, (Kind::String as u8, Kind::Slice as u8));
-        assert!(!mt.hasher.is_nil());
-        let f = <crate::func::Func<dyn Fn(isize, GoString) -> bool + Send + Sync> as GoType>::go_type().abi();
-        let ft = unsafe { &*(f as *const AbiType as *const FuncType) };
-        assert_eq!((ft.in_count, ft.out_count), (2, 1));
-        let ps = unsafe { std::slice::from_raw_parts((f as *const AbiType as *const u8).add(std::mem::size_of::<FuncType>()) as *const *const AbiType, 3) };
-        assert_eq!(unsafe { ((*ps[0]).kind_, (*ps[1]).kind_, (*ps[2]).kind_) }, (Kind::Int as u8, Kind::String as u8, Kind::Bool as u8));
-    }
-
-    #[test]
-    fn pointers_are_direct() {
-        let x = Ptr::new(5isize);
-        let i = crate::iface::Iface::new(x);
-        assert_eq!(i.w, x.raw() as *const u8, "a pointer is its interface's data word");
-        assert!(i.t.unwrap().kind_ & KIND_DIRECT_IFACE != 0);
-        assert_eq!(i.val_opt().and_then(|v| v.downcast_ref::<Ptr<isize>>()).map(|p| p.load()), Some(5));
-        let s = crate::iface::Iface::new(GoString::lit("s"));
-        assert!(s.t.unwrap().kind_ & KIND_DIRECT_IFACE == 0);
-    }
-
-    #[test]
-    fn methods_are_in_the_uncommon_type() {
-        let t = <crate::go::error as GoType>::go_type().abi();
-        let it = unsafe { &*(t as *const AbiType as *const InterfaceType) };
-        assert_eq!(it.methods.len, 1);
-        let m = unsafe { &*it.methods.ptr };
-        assert_eq!(name(resolve_name_off(m.name)), "Error");
-        assert_eq!(name(resolve_name_off(unsafe { (*resolve_type_off(m.typ)).str_ })), "func() string");
     }
 }

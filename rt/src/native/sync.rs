@@ -430,7 +430,7 @@ pub fn OnceFunc(f: Func<dyn Fn() + Send + Sync>) -> Func<dyn Fn() + Send + Sync>
 }
 
 /// sync.OnceValue.
-pub fn OnceValue<T: Clone + Zero + Send + Sync + 'static>(f: Func<dyn Fn() -> T + Send + Sync>) -> Func<dyn Fn() -> T + Send + Sync> {
+pub fn OnceValue<T: GoType + Clone + Zero + Send + Sync + 'static>(f: Func<dyn Fn() -> T + Send + Sync>) -> Func<dyn Fn() -> T + Send + Sync> {
     let once = Ptr::new(Once::zero());
     let value: Ptr<T> = Ptr::new(T::zero());
     Func::from(move || {
@@ -442,7 +442,7 @@ pub fn OnceValue<T: Clone + Zero + Send + Sync + 'static>(f: Func<dyn Fn() -> T 
 }
 
 /// sync.OnceValues.
-pub fn OnceValues<A: Clone + Zero + Send + Sync + 'static, B: Clone + Zero + Send + Sync + 'static>(f: Func<dyn Fn() -> (A, B) + Send + Sync>) -> Func<dyn Fn() -> (A, B) + Send + Sync> {
+pub fn OnceValues<A: GoType + Clone + Zero + Send + Sync + 'static, B: GoType + Clone + Zero + Send + Sync + 'static>(f: Func<dyn Fn() -> (A, B) + Send + Sync>) -> Func<dyn Fn() -> (A, B) + Send + Sync> {
     let once = Ptr::new(Once::zero());
     let value: Ptr<(A, B)> = Ptr::new((A::zero(), B::zero()));
     Func::from(move || {

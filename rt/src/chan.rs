@@ -23,14 +23,101 @@ struct State<T> {
     recv_waiting: usize,
 }
 
-/// A channel's object. Its first word is a function that counts the
-/// elements queued in it, which reflect's chanlen calls whatever the
-/// element type (len_of_object).
+/// A channel's object. Its first word is its element type's operations
+/// on it, which reflect's hooks call whatever the element type, as gc's
+/// hchan knows its element type.
 #[repr(C)]
 pub struct ChanImpl<T> {
-    len: unsafe fn(*const u8) -> usize,
+    ops: &'static ChanOps,
     cap: usize,
     st: UnsafeCell<State<T>>,
+}
+
+/// A channel's operations on its object, with values passed by address:
+/// its length and capacity; a send of the value at an address, and a
+/// receive into one (when not null), each waiting or not; close; and
+/// the cases of a select.
+pub struct ChanOps {
+    pub len: unsafe fn(*const u8) -> usize,
+    pub cap: unsafe fn(*const u8) -> usize,
+    /// Whether the value was sent; a send that waits always is.
+    pub send: unsafe fn(*const u8, *const u8, bool) -> bool,
+    /// Whether a value was taken, and whether it was a sent value rather
+    /// than the zero value of a closed channel.
+    pub recv: unsafe fn(*const u8, *mut u8, bool) -> (bool, bool),
+    pub close: unsafe fn(*const u8),
+    pub send_case: unsafe fn(*const u8, *const u8) -> Box<dyn SelectCase>,
+    pub recv_case: unsafe fn(*const u8) -> Box<dyn RecvInto>,
+}
+
+/// A receive case of a select whose value goes to an address.
+pub trait RecvInto: SelectCase {
+    /// Stores the value received, if the case was chosen.
+    ///
+    /// # Safety
+    ///
+    /// `out` is null or holds a value of the channel's element type.
+    unsafe fn store(&mut self, out: *mut u8);
+}
+
+impl<T: Clone + Zero + Send + 'static> RecvInto for RecvCase<T> {
+    unsafe fn store(&mut self, out: *mut u8) {
+        if let (Some(v), false) = (self.v.take(), out.is_null()) {
+            *(out as *mut T) = v;
+        }
+    }
+}
+
+/// The channel whose object is at `p`.
+unsafe fn chan_at<T>(p: *const u8) -> Chan<T> {
+    Chan { c: (!p.is_null()).then(|| Gc::from_raw(p as *mut ChanImpl<T>)) }
+}
+
+impl<T: Clone + Zero + Send + 'static> ChanImpl<T> {
+    const OPS: ChanOps = ChanOps {
+        len: queued::<T>,
+        cap: |p| unsafe { (*(p as *const ChanImpl<T>)).cap },
+        send: |p, v, nb| unsafe {
+            let ch = chan_at::<T>(p);
+            let v = (*(v as *const T)).clone();
+            if nb {
+                let mut c = SendCase { ch, v: Some(v) };
+                select(&mut [&mut c], false).0 == 0
+            } else {
+                ch.send(v);
+                true
+            }
+        },
+        recv: |p, out, nb| unsafe {
+            let ch = chan_at::<T>(p);
+            let (v, ok) = if nb {
+                let mut c = RecvCase { ch, v: None };
+                let (i, ok) = select(&mut [&mut c], false);
+                if i != 0 {
+                    return (false, false);
+                }
+                (c.v.take().unwrap_or_else(T::zero), ok)
+            } else {
+                ch.recv2()
+            };
+            if !out.is_null() {
+                *(out as *mut T) = v;
+            }
+            (true, ok)
+        },
+        close: |p| unsafe { chan_at::<T>(p).close() },
+        send_case: |p, v| unsafe { Box::new(SendCase { ch: chan_at::<T>(p), v: Some((*(v as *const T)).clone()) }) },
+        recv_case: |p| unsafe { Box::new(RecvCase { ch: chan_at::<T>(p), v: None }) },
+    };
+}
+
+/// The operations of the channel whose object is at `p`, not null.
+///
+/// # Safety
+///
+/// `p` is a channel's object.
+pub unsafe fn ops_of_object(p: *const u8) -> &'static ChanOps {
+    *(p as *const &'static ChanOps)
 }
 
 /// The number of elements queued in a channel's object.
@@ -45,8 +132,8 @@ pub fn len_of_object(p: *const u8) -> isize {
     if p.is_null() {
         return 0;
     }
-    // SAFETY: a channel's object starts with its counting function.
-    unsafe { ((*(p as *const unsafe fn(*const u8) -> usize))(p)) as isize }
+    // SAFETY: a channel's object starts with its operations.
+    unsafe { (ops_of_object(p).len)(p) as isize }
 }
 
 // The state is only touched while holding the runtime's lock.
@@ -157,7 +244,7 @@ impl<T: Clone + Zero + Send + 'static> Chan<T> {
         if n < 0 || bytes > 1u128 << 48 {
             plain_runtime_error("makechan: size out of range")
         }
-        Chan { c: Some(Gc::new(ChanImpl { len: queued::<T>, cap: n as usize, st: UnsafeCell::new(State { buf: VecDeque::new(), closed: false, sendq: VecDeque::new(), recv_waiting: 0 }) })) }
+        Chan { c: Some(Gc::new(ChanImpl { ops: &ChanImpl::<T>::OPS, cap: n as usize, st: UnsafeCell::new(State { buf: VecDeque::new(), closed: false, sendq: VecDeque::new(), recv_waiting: 0 }) })) }
     }
 }
 
@@ -396,24 +483,5 @@ pub fn select(cases: &mut [&mut dyn SelectCase], blocking: bool) -> (isize, bool
         }
         let keys: Vec<usize> = cases.iter().map(|c| c.key()).collect();
         g = sched::wait_on_any(g, &keys);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A send handed to a waiting receiver is not a deadlock: the
-    /// receiver, woken, is no longer waiting while the sender waits for
-    /// it to take the value. Counting it as waiting made every such
-    /// program die with "all goroutines are asleep".
-    #[test]
-    fn unbuffered_handoff_is_not_a_deadlock() {
-        for _ in 0..200 {
-            let c: Chan<bool> = Chan::make(0);
-            let c2 = c.clone();
-            crate::func::go_spawn(move || c2.send(true));
-            assert!(c.recv2().0);
-        }
     }
 }

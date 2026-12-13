@@ -19,6 +19,10 @@ pub struct Func<F: ?Sized> {
 #[repr(C)]
 struct Obj<F: ?Sized> {
     code: usize,
+    /// The function type of the value's signature, for reflect's calls
+    /// through the runtime (crate::reflect_call), which have only the
+    /// object.
+    sig: fn() -> &'static crate::iface::Type,
     body: Box<Body<F>>,
 }
 
@@ -163,15 +167,17 @@ macro_rules! from_arity {
         impl<C, R $(, $a)*> Framed<C> for Func<dyn Fn($($a),*) -> R + Send + Sync>
         where
             C: Fn($($a),*) -> R + Send + Sync + 'static,
+            Self: crate::go::GoType,
         {
             fn framed(frame: Frame, c: C) -> Self {
                 let body: Box<Body<dyn Fn($($a),*) -> R + Send + Sync>> = Box::new(Body { frame, f: c });
-                Func { f: Some(Gc::new(Obj { code: code_of::<C> as CodeOf as usize, body })) }
+                Func { f: Some(Gc::new(Obj { code: code_of::<C> as CodeOf as usize, sig: <Self as crate::go::GoType>::go_type, body })) }
             }
         }
         impl<C, R $(, $a)*> From<C> for Func<dyn Fn($($a),*) -> R + Send + Sync>
         where
             C: Fn($($a),*) -> R + Send + Sync + 'static,
+            Self: crate::go::GoType,
         {
             fn from(c: C) -> Self {
                 Self::framed(Frame::Code(TypeId::of::<C>()), c)

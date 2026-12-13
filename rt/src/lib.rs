@@ -22,6 +22,7 @@ pub mod native;
 pub mod num;
 pub mod panic;
 pub mod print;
+pub mod regabi;
 pub mod sched;
 pub mod slice;
 pub mod stack;

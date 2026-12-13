@@ -193,6 +193,8 @@ pub enum Ops {
         recv: unsafe fn(*const u8) -> (Gc<Val>, bool),
         send: unsafe fn(*const u8, &Val),
         close: unsafe fn(*const u8),
+        /// `make` of a channel of the element type, boxed.
+        make: fn(isize) -> Gc<Val>,
     },
     /// A function type's call of a value, with its arguments and results
     /// in interfaces (reflect.Value.Call), and a function of the type

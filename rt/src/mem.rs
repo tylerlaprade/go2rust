@@ -59,6 +59,16 @@ impl<T: ?Sized> Gc<T> {
         Gc(NonNull::from(Box::leak(b)))
     }
 
+    /// The object at an address another Gc of it gave.
+    ///
+    /// # Safety
+    ///
+    /// `p` is not null and is a Gc's address.
+    #[inline]
+    pub unsafe fn from_raw(p: *mut T) -> Gc<T> {
+        Gc(NonNull::new_unchecked(p))
+    }
+
     #[inline]
     pub fn as_ptr(this: &Gc<T>) -> *const T {
         this.0.as_ptr()

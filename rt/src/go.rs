@@ -310,6 +310,7 @@ impl Parts {
                 },
                 send: |p, v| unsafe { (*(p as *const Chan<T>)).send(v.downcast_ref::<T>().expect("reflect: a value of another type sent").clone()) },
                 close: |p| unsafe { (*(p as *const Chan<T>)).close() },
+                make: |n| crate::mem::boxed(Chan::<T>::make(n)),
             },
             dir,
         )

@@ -171,6 +171,20 @@ fn coroutines() {
     }
 }
 
+/// A send handed to a waiting receiver is not a deadlock: the receiver,
+/// woken, is no longer waiting while the sender waits for it to take the
+/// value. Counting it as waiting made every such program die with "all
+/// goroutines are asleep". (A goroutine needs the collector set up, which
+/// this harness does.)
+fn unbuffered_handoff_is_not_a_deadlock() {
+    for _ in 0..200 {
+        let c: gort::Chan<bool> = gort::Chan::make(0);
+        let c2 = c.clone();
+        gort::func::go_spawn(move || c2.send(true));
+        assert!(c.recv2().0);
+    }
+}
+
 /// The descriptors of T wrapped in each of eight types, and those wrapped
 /// again, three levels deep.
 macro_rules! wrapped {
@@ -189,9 +203,92 @@ wrapped!(nested2, nested1);
 wrapped!(nested1, nested0);
 fn nested0<T>(_: &mut Vec<&'static gort::iface::Type>) {}
 
+/// The abi data of the runtime's descriptors, as reflect reads it.
+mod abi_data {
+    use gort::abi::*;
+    use gort::iface::Kind;
+    use gort::mem::UPtr;
+    use gort::go::GoType;
+    use gort::map::Map;
+    use gort::mem::Ptr;
+    use gort::slice::Slice;
+    use gort::string::GoString;
+
+    /// A name's text, as abi.Name.Name reads it.
+    fn name(p: *const u8) -> String {
+        unsafe {
+            let mut v = 0usize;
+            let mut i = 0;
+            loop {
+                let x = *p.add(1 + i);
+                v += ((x & 0x7f) as usize) << (7 * i);
+                i += 1;
+                if x & 0x80 == 0 {
+                    break;
+                }
+            }
+            String::from_utf8(std::slice::from_raw_parts(p.add(1 + i), v).to_vec()).unwrap()
+        }
+    }
+
+    pub fn headers_are_gcs() {
+        let t = <i32 as GoType>::go_type().abi();
+        assert_eq!((t.size_, t.kind_, t.align_, t.ptr_bytes), (4, Kind::Int32 as u8, 4, 0));
+        assert_eq!(name(resolve_name_off(t.str_)), "int32");
+        assert!(std::ptr::eq(t.runtime(), <i32 as GoType>::go_type()));
+        let s = <GoString as GoType>::go_type().abi();
+        // A string's data pointer is its one pointer, as gc's bitmap has it.
+        assert_eq!((s.size_, s.ptr_bytes), (16, 8));
+        assert_eq!(unsafe { *s.gcdata }, 0b1);
+        assert!(!t.equal.is_nil(), "a comparable type has Equal");
+        let a = 3i32;
+        let b = 3i32;
+        assert!(t.equal.get()(UPtr { p: &a as *const i32 as *mut u8 }, UPtr { p: &b as *const i32 as *mut u8 }));
+    }
+
+    pub fn kinds_point_at_their_parts() {
+        let p = <Ptr<Ptr<isize>> as GoType>::go_type().abi();
+        let pt = unsafe { &*(p as *const AbiType as *const PtrType) };
+        let inner = unsafe { &*pt.elem };
+        assert_eq!(name(resolve_name_off(inner.str_)), "*int");
+        let arr = <[u16; 5] as GoType>::go_type().abi();
+        let at = unsafe { &*(arr as *const AbiType as *const ArrayType) };
+        assert_eq!((at.len, arr.size_, unsafe { (*at.elem).size_ }), (5, 10, 2));
+        assert_eq!(name(resolve_name_off(unsafe { (*at.slice).str_ })), "[]uint16");
+        let m = <Map<GoString, Slice<bool>> as GoType>::go_type().abi();
+        let mt = unsafe { &*(m as *const AbiType as *const MapType) };
+        assert_eq!(unsafe { ((*mt.key).kind_, (*mt.elem).kind_) }, (Kind::String as u8, Kind::Slice as u8));
+        assert!(!mt.hasher.is_nil());
+        let f = <gort::func::Func<dyn Fn(isize, GoString) -> bool + Send + Sync> as GoType>::go_type().abi();
+        let ft = unsafe { &*(f as *const AbiType as *const FuncType) };
+        assert_eq!((ft.in_count, ft.out_count), (2, 1));
+        let ps = unsafe { std::slice::from_raw_parts((f as *const AbiType as *const u8).add(std::mem::size_of::<FuncType>()) as *const *const AbiType, 3) };
+        assert_eq!(unsafe { ((*ps[0]).kind_, (*ps[1]).kind_, (*ps[2]).kind_) }, (Kind::Int as u8, Kind::String as u8, Kind::Bool as u8));
+    }
+
+    pub fn pointers_are_direct() {
+        let x = Ptr::new(5isize);
+        let i = gort::iface::Iface::new(x);
+        assert_eq!(i.w, x.raw() as *const u8, "a pointer is its interface's data word");
+        assert!(i.t.unwrap().kind_ & KIND_DIRECT_IFACE != 0);
+        assert_eq!(i.val_opt().and_then(|v| v.downcast_ref::<Ptr<isize>>()).map(|p| p.load()), Some(5));
+        let s = gort::iface::Iface::new(GoString::lit("s"));
+        assert!(s.t.unwrap().kind_ & KIND_DIRECT_IFACE == 0);
+    }
+
+    pub fn methods_are_in_the_uncommon_type() {
+        let t = <gort::go::error as GoType>::go_type().abi();
+        let it = unsafe { &*(t as *const AbiType as *const InterfaceType) };
+        assert_eq!(it.methods.len, 1);
+        let m = unsafe { &*it.methods.ptr };
+        assert_eq!(name(resolve_name_off(m.name)), "Error");
+        assert_eq!(name(resolve_name_off(unsafe { (*resolve_type_off(m.typ)).str_ })), "func() string");
+    }
+}
+
 fn main() {
     gort::gc::init();
-    let tests: &[(&str, fn())] = &[("switches_there_and_back", switches_there_and_back), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines)];
+    let tests: &[(&str, fn())] = &[("switches_there_and_back", switches_there_and_back), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type)];
     let filter = std::env::args().nth(1).filter(|a| !a.starts_with('-'));
     let mut failed = 0;
     for (name, f) in tests {

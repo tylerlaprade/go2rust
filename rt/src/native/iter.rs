@@ -79,7 +79,7 @@ impl<K: crate::go::GoType + Send + Sync + 'static, V: crate::go::GoType + Send +
 
 /// iter.Pull: next() yields the sequence's values one at a time; stop()
 /// ends it early.
-pub fn Pull<V: Clone + Zero + Send + Sync + 'static>(seq: Seq<V>) -> (Func<dyn Fn() -> (V, bool) + Send + Sync>, Func<dyn Fn() + Send + Sync>) {
+pub fn Pull<V: crate::go::GoType + Clone + Zero + Send + Sync + 'static>(seq: Seq<V>) -> (Func<dyn Fn() -> (V, bool) + Send + Sync>, Func<dyn Fn() + Send + Sync>) {
     let pull = Puller::start(move |y: Yield<V>| {
         seq.0.get()(Func::from(move |v: V| y.call(v)));
     });
@@ -93,7 +93,7 @@ pub fn Pull<V: Clone + Zero + Send + Sync + 'static>(seq: Seq<V>) -> (Func<dyn F
 }
 
 /// iter.Pull2.
-pub fn Pull2<K: Clone + Zero + Send + Sync + 'static, V: Clone + Zero + Send + Sync + 'static>(seq: Seq2<K, V>) -> (Func<dyn Fn() -> (K, V, bool) + Send + Sync>, Func<dyn Fn() + Send + Sync>) {
+pub fn Pull2<K: crate::go::GoType + Clone + Zero + Send + Sync + 'static, V: crate::go::GoType + Clone + Zero + Send + Sync + 'static>(seq: Seq2<K, V>) -> (Func<dyn Fn() -> (K, V, bool) + Send + Sync>, Func<dyn Fn() + Send + Sync>) {
     let pull = Puller::start(move |y: Yield<(K, V)>| {
         seq.0.get()(Func::from(move |k: K, v: V| y.call((k, v))));
     });
