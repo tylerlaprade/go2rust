@@ -279,9 +279,25 @@ impl<T: Clone + Zero + 'static> Slice<T> {
     /// `append(s, more...)`, growing as Go grows a slice of elements of
     /// `size` bytes, which have no pointers when `noscan`.
     pub fn append_vals(&self, more: &[T], size: usize, noscan: bool) -> Slice<T> {
-        let n = more.len();
+        // SAFETY: more's elements are readable for its length.
+        unsafe { self.append_from(more.as_ptr(), more.len(), size, noscan) }
+    }
+
+    /// `append(s, t...)`. `t` may share `s`'s backing array.
+    pub fn append_more(&self, t: &Slice<T>, size: usize, noscan: bool) -> Slice<T> {
+        // SAFETY: a slice's elements are readable for its length.
+        unsafe { self.append_from(t.p, t.len, size, noscan) }
+    }
+
+    /// Appends the `n` elements at `src`, which may be in `s`'s backing
+    /// array: a copy as if through a buffer, as Go's memmove makes it.
+    ///
+    /// # Safety
+    ///
+    /// `src` holds `n` elements to read.
+    unsafe fn append_from(&self, src: *const T, n: usize, size: usize, noscan: bool) -> Slice<T> {
         if n == 0 {
-            return self.clone();
+            return *self;
         }
         let new_len = self.grown_len(n);
         if std::mem::size_of::<T>() == 0 {
@@ -289,33 +305,28 @@ impl<T: Clone + Zero + 'static> Slice<T> {
             return Slice { p: backing::<T>(0), len: new_len, cap: new_len.max(self.cap) };
         }
         if new_len <= self.cap {
-            for (k, v) in more.iter().enumerate() {
-                unsafe { *self.p.add(self.len + k) = v.clone() }
+            let dst = self.p.add(self.len);
+            let bytes = n * std::mem::size_of::<T>();
+            if (src as usize) < dst as usize + bytes && (dst as usize) < src as usize + bytes {
+                // The elements are where they go: take them out first.
+                let more: Vec<T> = std::slice::from_raw_parts(src, n).to_vec();
+                return self.append_from(more.as_ptr(), n, size, noscan);
+            }
+            for k in 0..n {
+                *dst.add(k) = (*src.add(k)).clone();
             }
             return Slice { p: self.p, len: new_len, cap: self.cap };
         }
+        // A new backing array: the elements are read where they are.
         let newcap = grow_cap(new_len, self.cap, size, noscan).max(new_len);
         let p = backing::<T>(newcap);
         for k in 0..self.len {
-            unsafe { *p.add(k) = (*self.p.add(k)).clone() }
+            *p.add(k) = (*self.p.add(k)).clone();
         }
-        for (k, v) in more.iter().enumerate() {
-            unsafe { *p.add(self.len + k) = v.clone() }
+        for k in 0..n {
+            *p.add(self.len + k) = (*src.add(k)).clone();
         }
         Slice { p, len: new_len, cap: newcap }
-    }
-
-    /// `append(s, t...)`. `t` may share `s`'s backing array.
-    pub fn append_more(&self, t: &Slice<T>, size: usize, noscan: bool) -> Slice<T> {
-        if t.len == 0 {
-            return self.clone();
-        }
-        let new_len = self.grown_len(t.len);
-        if std::mem::size_of::<T>() == 0 {
-            return Slice { p: backing::<T>(0), len: new_len, cap: new_len.max(self.cap) };
-        }
-        let more: Vec<T> = t.as_slice().to_vec();
-        self.append_vals(&more, size, noscan)
     }
 
     /// The length after appending `n` elements: past the largest length a

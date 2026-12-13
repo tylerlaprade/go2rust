@@ -1489,14 +1489,21 @@ impl<T> Slice<T> {
 
 impl<T: GoValue> Slice<T> {
     /// append(s, vs...), growing as Go's runtime grows a slice.
-    pub fn append(&self, vs: Vec<T>) -> Slice<T> {
+    pub fn append(&self, vs: &[T]) -> Slice<T> {
         let t = T::go_type();
-        Slice::append_vals(self, &vs, t.size, !has_pointers(t))
+        Slice::append_vals(self, vs, t.size, !has_pointers(t))
     }
 
     pub fn append_slice(&self, more: &Slice<T>) -> Slice<T> {
         let t = T::go_type();
         Slice::append_more(self, more, t.size, !has_pointers(t))
+    }
+}
+
+impl Slice<u8> {
+    /// append(b, s...) of a string's bytes.
+    pub fn append_str(&self, s: GoString) -> Slice<u8> {
+        Slice::append_vals(self, s.as_bytes(), 1, true)
     }
 }
 

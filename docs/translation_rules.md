@@ -55,7 +55,7 @@ A function with several results returns a tuple.
 Each variable's shape is decided once, at its declaration, from the function it is declared in (`facts.unwrapPlainVariables` turns this on; with it off, every variable is shared, which is how the rules were first made correct):
 
 - **Shared**, if its address is taken (`&x`, slicing an array `x[:]`, or a pointer-method call on `x`), or a closure captures it and the closure or the function assigns it after the capture (a `return` with values assigns the named results). It is declared as `let x = Ptr::new(v);`, a variable of its own on the heap, and every use is a call: `x.load()` reads a copy, `x.store(v)` writes. `&x` is then `x`.
-- **Plain** otherwise: `let mut x: T = v;` and every use is `x`; a runtime method that only borrows its receiver borrows `x` where it is (`m.insert(k, v)`, `s.append(vec![v])`, `ch.send(v)`, `p.with(|v_| v_.f)` for a plain pointer `p`), and so do comparisons, select's channels and a field of `x`, since no expression assigns it. A field or element of it is a path from it, `x.f = v`, with no pointer at the root (2). A closure that captures it moves in its own copy where the closure is made, as Go's would see it: nothing assigns it afterwards.
+- **Plain** otherwise: `let mut x: T = v;` and every use is `x`; a runtime method that only borrows its receiver borrows `x` where it is (`m.insert(k, v)`, `s.append(&[v])`, `ch.send(v)`, `p.with(|v_| v_.f)` for a plain pointer `p`), and so do comparisons, select's channels and a field of `x`, since no expression assigns it. A field or element of it is a path from it, `x.f = v`, with no pointer at the root (2). A closure that captures it moves in its own copy where the closure is made, as Go's would see it: nothing assigns it afterwards.
 
 A use never decides the shape; it only follows it. Package variables are always shared: other packages and goroutines reach them. Parameters and results follow the same rule as locals, with a shared parameter copied into a cell at the top of the function.
 
@@ -311,7 +311,7 @@ Type parameters: a generic function becomes a Rust generic function. `any` has n
 | --- | --- |
 | `len(x)`, `cap(x)` | `x.len()`, `x.cap()`: 0 for nil |
 | `append(s, a, b)` | `s.append(&[a, b])`: grows capacity as Go's runtime does, so sharing after append matches Go |
-| `append(s, t...)` | `s.append_slice(&t)` |
+| `append(s, t...)` | `s.append_slice(&t)`; of a string's bytes, `b.append_str(t)` |
 | `copy(dst, src)` | `copy(&dst, &src)`, overlap-safe |
 | `make([]T, n, c)`, `make(map[K]V, n)`, `make(chan T, n)` | `Slice::make(n, c)`, `{ let _ = n; Map::new() }` (the hint is evaluated; the map grows as it needs), `Chan::new(n)` |
 | `new(T)` | `Ptr::<T>::new_zero()` |

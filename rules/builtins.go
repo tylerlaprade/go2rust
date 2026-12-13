@@ -51,7 +51,8 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 			tp, isTP := types.Unalias(mt).(*types.TypeParam)
 			switch {
 			case isString(mt):
-				src = "Slice::from(" + src + ".as_bytes().to_vec())"
+				// append([]byte, s...): the string's bytes, copied once.
+				return block(append(sPre, morePre...), e.wrap(fmt.Sprintf("%s.append_str(%s)", e.under(sVal, st), src), t))
 			case isTP && e.isByteSeq(tp):
 				// append([]byte, s...) where s is []byte or string.
 				src = "GoBytes::to_bytes(&" + src + ")"
@@ -69,7 +70,7 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 			}
 			vals = append(vals, v)
 		}
-		return block(pre, e.wrap(fmt.Sprintf("%s.append(vec![%s])", e.under(sVal, st), strings.Join(vals, ", ")), t))
+		return block(pre, e.wrap(fmt.Sprintf("%s.append(&[%s])", e.under(sVal, st), strings.Join(vals, ", ")), t))
 	case "copy":
 		dPre, dVal := e.recvOperand(x.Args[0])
 		sPre, sVal := e.recvOperand(x.Args[1])
