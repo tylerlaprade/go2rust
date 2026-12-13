@@ -1,0 +1,21 @@
+a.txt              17 4fdbc441ea7b
+sub/b.csv          68 4b50bb37d5a7
+sub/deep/c.log    250 f8017b1aba2d
+sub/deep/empty      0 e3b0c44298fc
+columns: name|qty|price
+  "widget"         qty=  3 price=  2.50
+  "gadget, deluxe" qty=  1 price= 10.00
+  "bolt"           qty=100 price=  0.05
+  total 22.50
+x,"has ""quotes""","a,b"
+b.csv false true -rw-r--r--
+deep true false -rwxr-xr-x
+true true open missing.txt
+lines: 50
+c.log 1200 true compress me 
+"msg 0\nmsg 1\nmsg 2\n" done writing
+0;1;2; 6 -rw-------
+renamed: true
+1 .csv b
+/a/c/d x/z false
+/usr/local/bin/ go

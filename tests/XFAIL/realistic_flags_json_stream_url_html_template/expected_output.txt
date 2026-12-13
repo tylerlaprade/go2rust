@@ -1,0 +1,35 @@
+{Name:api Port:9000 Verbose:true Tags:[a b]} err=<nil> help=false
+{Name:default Port:0 Verbose:false Tags:[]} err=invalid value "notanumber" for flag -port: parse error help=false
+{Name:x Port:8080 Verbose:false Tags:[]} err=unexpected arguments ["extra"] help=false
+{Name:default Port:8080 Verbose:false Tags:[]} err=flag: help requested help=true
+{Name:default Port:8080 Verbose:false Tags:[]} err=<nil> help=false
+0 login {User:ann OK:true}
+1 purchase book 12.50 map[gift:true n:2] map[string]interface {}
+4 login {User:bob OK:false}
+event 2: unknown kind "unknown" ([1,2,3])
+event 3: json: cannot unmarshal string into Go struct field Purchase.price of type float64
+true price string
+a:1(float64) b:[true <nil> x 2500]([]interface {}) c:map[d:map[]](map[string]interface {}) 
+{"bytes":"aGk=","f":1e+21,"html":"\u003ca\u0026b\u003e","int":42,"nil":null,"small":1e-7,"uni":"é☺"}
+{
+ "a": "<x>",
+ "D": "7"
+}
+<nil> https user example.com 8443 /a b/c q=go+lang&x=1&x=2 frag
+p@ss go lang [1 2] q=go+lang&x=1&x=2
+https://user:p%40ss@example.com:8443/a%20b/c?new=a%26b%3Dc&q=go+lang#frag
+https://user:p%40ss@example.com:8443/d?y=2 a+b%2Fc%3F a%20b%2Fc%3F
+parse "http://[::1": missing ']' in host
+<nil>
+<h1>Shop &amp; &lt;More&gt;</h1>
+<ul>
+  <li><a href="/item?name=tea&amp;q=green%20tea">tea</a> <b>hot</b></li>
+  <li><a href="/item?name=x%3cy&amp;q=a%26b">x&lt;y</a> </li>
+</ul>
+<script>var user = {"admin":false,"name":"O'Brien"};</script>
+<p title="&#34;quoted&#34; &lt;tag&gt;">&#34;quoted&#34; &lt;tag&gt;</p>
+app: started api on 9000
+app: multi args 3
+std logger
+Z28ycnVzdAD/ hi? <nil> YWI
+3 true
