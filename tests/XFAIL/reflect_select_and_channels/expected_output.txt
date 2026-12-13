@@ -1,0 +1,9 @@
+chan string true
+true true false
+2 2
+a true
+[1 10 true 3 30 true]
+received 7
+sent on case 0
+b true
+"" false
