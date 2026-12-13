@@ -286,9 +286,53 @@ mod abi_data {
     }
 }
 
+/// A map agrees with a model of it, in its entries and their order,
+/// through sizes on both sides of the one where it starts an index, and
+/// the deletions that compact it back.
+fn maps_agree_with_a_model() {
+    let m: gort::Map<isize, isize> = gort::Map::make(0);
+    let mut model: Vec<(isize, isize)> = Vec::new();
+    let mut seed: u64 = 1;
+    for step in 0..20000 {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        // The key range widens and narrows, so the map's size does.
+        let range = [4, 12, 40, 6, 200, 3][step / 3400] as u64;
+        let k = ((seed >> 33) % range) as isize;
+        match (seed >> 20) % 3 {
+            0 => {
+                m.delete(&k);
+                model.retain(|e| e.0 != k);
+            }
+            _ => {
+                m.set(k, step as isize);
+                match model.iter_mut().find(|e| e.0 == k) {
+                    Some(e) => e.1 = step as isize,
+                    None => model.push((k, step as isize)),
+                }
+            }
+        }
+        assert_eq!(m.len() as usize, model.len(), "step {step}");
+        for probe in 0..range as isize {
+            let want = model.iter().find(|e| e.0 == probe).map(|e| e.1);
+            let (v, ok) = m.get2(&probe);
+            assert_eq!(ok.then_some(v), want, "step {step}, key {probe}");
+        }
+        let mut it = m.iter();
+        let mut seen = Vec::new();
+        loop {
+            let (ok, k, v) = it.next();
+            if !ok {
+                break;
+            }
+            seen.push((k, v));
+        }
+        assert_eq!(seen, model, "step {step}");
+    }
+}
+
 fn main() {
     gort::gc::init();
-    let tests: &[(&str, fn())] = &[("switches_there_and_back", switches_there_and_back), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type)];
+    let tests: &[(&str, fn())] = &[("switches_there_and_back", switches_there_and_back), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("maps_agree_with_a_model", maps_agree_with_a_model)];
     let filter = std::env::args().nth(1).filter(|a| !a.starts_with('-'));
     let mut failed = 0;
     for (name, f) in tests {

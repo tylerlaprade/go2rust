@@ -98,14 +98,15 @@ fn hash_of<K: GoHash>(k: &K) -> u64 {
 /// maplen reads whatever the map's types (len_of_object).
 ///
 /// The entries are kept in the order they were added, each with its
-/// key's hash, and found through an open-addressed table of their slots.
+/// key's hash. A map of up to SMALL slots finds an entry by looking at
+/// each; a larger one through an open-addressed table of their slots.
 #[repr(C)]
 pub struct MapImpl<K, V> {
     live: usize,
-    entries: Vec<Option<(K, V)>>,
-    hashes: Vec<u64>,
+    entries: Vec<(u64, Option<(K, V)>)>,
     /// Slots plus one, by their keys' hashes, probed in turn; EMPTY ends
     /// a probe, and TOMB is a deleted entry's cell, which a probe passes.
+    /// Empty while the map has SMALL slots or fewer.
     index: Vec<u32>,
     tombs: usize,
     /// Iterations in progress, which hold slots of `entries`: the map is
@@ -115,21 +116,25 @@ pub struct MapImpl<K, V> {
 
 const EMPTY: u32 = 0;
 const TOMB: u32 = u32::MAX;
+/// The slots a map has before it has an index.
+const SMALL: usize = 8;
 
 impl<K: GoHash + PartialEq + Clone, V: Clone> MapImpl<K, V> {
     fn new(cap: usize) -> Self {
-        let mut m = MapImpl { live: 0, entries: Vec::with_capacity(cap), hashes: Vec::with_capacity(cap), index: Vec::new(), tombs: 0, iters: 0 };
-        if cap > 0 {
-            m.index = vec![EMPTY; (cap * 2).next_power_of_two().max(8)];
+        let mut m = MapImpl { live: 0, entries: Vec::with_capacity(cap), index: Vec::new(), tombs: 0, iters: 0 };
+        if cap > SMALL {
+            m.index = vec![EMPTY; (cap * 2).next_power_of_two()];
         }
         m
     }
 
-    /// The cell of the entry with key `k`, and its slot.
+    /// The cell of the entry with key `k` (none without an index), and
+    /// its slot.
     #[inline]
     fn find_cell(&self, h: u64, k: &K) -> Option<(usize, usize)> {
         if self.index.is_empty() {
-            return None;
+            let i = self.entries.iter().position(|(eh, e)| *eh == h && matches!(e, Some((ek, _)) if ek == k))?;
+            return Some((usize::MAX, i));
         }
         let mask = self.index.len() - 1;
         let mut pos = h as usize & mask;
@@ -139,7 +144,7 @@ impl<K: GoHash + PartialEq + Clone, V: Clone> MapImpl<K, V> {
                 TOMB => {}
                 c => {
                     let i = c as usize - 1;
-                    if self.hashes[i] == h && matches!(&self.entries[i], Some((ek, _)) if ek == k) {
+                    if self.entries[i].0 == h && matches!(&self.entries[i].1, Some((ek, _)) if ek == k) {
                         return Some((pos, i));
                     }
                 }
@@ -170,18 +175,27 @@ impl<K: GoHash + PartialEq + Clone, V: Clone> MapImpl<K, V> {
         self.index[pos] = i as u32 + 1;
     }
 
-    /// Makes the table room for one more entry: kept under three quarters
-    /// full, deleted entries' cells counted.
+    /// Makes room for one more entry: a map past SMALL slots gets an
+    /// index, kept under three quarters full, deleted entries' cells
+    /// counted.
     fn reserve(&mut self) {
-        if (self.live + 1 + self.tombs) * 4 <= self.index.len() * 3 {
+        if self.index.is_empty() {
+            if self.entries.len() < SMALL {
+                return;
+            }
+        } else if (self.live + 1 + self.tombs) * 4 <= self.index.len() * 3 {
             return;
         }
-        let size = ((self.live + 1) * 2).next_power_of_two().max(8);
-        self.index = vec![EMPTY; size];
+        self.reindex((self.live + 1) * 2);
+    }
+
+    /// Builds the index afresh, for at least `n` cells.
+    fn reindex(&mut self, n: usize) {
+        self.index = vec![EMPTY; n.next_power_of_two().max(2 * SMALL)];
         self.tombs = 0;
         for i in 0..self.entries.len() {
-            if self.entries[i].is_some() {
-                let h = self.hashes[i];
+            if self.entries[i].1.is_some() {
+                let h = self.entries[i].0;
                 self.place(h, i);
             }
         }
@@ -191,24 +205,20 @@ impl<K: GoHash + PartialEq + Clone, V: Clone> MapImpl<K, V> {
     fn push(&mut self, h: u64, k: K, v: V) {
         self.reserve();
         let i = self.entries.len();
-        self.entries.push(Some((k, v)));
-        self.hashes.push(h);
-        self.place(h, i);
+        self.entries.push((h, Some((k, v))));
+        if !self.index.is_empty() {
+            self.place(h, i);
+        }
         self.live += 1;
     }
 
     fn compact(&mut self) {
-        let old = std::mem::take(&mut self.entries);
-        let hashes = std::mem::take(&mut self.hashes);
-        self.index = vec![EMPTY; (self.live * 2).next_power_of_two().max(8)];
-        self.tombs = 0;
-        for (e, h) in old.into_iter().zip(hashes) {
-            if let Some((k, v)) = e {
-                let i = self.entries.len();
-                self.entries.push(Some((k, v)));
-                self.hashes.push(h);
-                self.place(h, i);
-            }
+        self.entries.retain(|(_, e)| e.is_some());
+        if self.entries.len() > SMALL {
+            self.reindex(self.live * 2);
+        } else {
+            self.index = Vec::new();
+            self.tombs = 0;
         }
     }
 }
@@ -293,7 +303,7 @@ impl<K: GoHash + PartialEq + Clone, V: Clone + Zero> Map<K, V> {
             return (V::zero(), false);
         }
         match m.find(h, k) {
-            Some(i) => (m.entries[i].as_ref().unwrap().1.clone(), true),
+            Some(i) => (m.entries[i].1.as_ref().unwrap().1.clone(), true),
             None => (V::zero(), false),
         }
     }
@@ -303,7 +313,7 @@ impl<K: GoHash + PartialEq + Clone, V: Clone + Zero> Map<K, V> {
         let Some(m) = self.inner() else { crate::panic::nil_map_write() };
         let h = hash_of(&k);
         if let Some(i) = m.find(h, &k) {
-            m.entries[i].as_mut().unwrap().1 = v;
+            m.entries[i].1.as_mut().unwrap().1 = v;
             return;
         }
         m.push(h, k, v);
@@ -314,9 +324,11 @@ impl<K: GoHash + PartialEq + Clone, V: Clone + Zero> Map<K, V> {
         let h = hash_of(k);
         let Some(m) = self.inner() else { return };
         if let Some((cell, i)) = m.find_cell(h, k) {
-            m.entries[i] = None;
-            m.index[cell] = TOMB;
-            m.tombs += 1;
+            m.entries[i].1 = None;
+            if cell != usize::MAX {
+                m.index[cell] = TOMB;
+                m.tombs += 1;
+            }
             m.live -= 1;
             if m.entries.len() > 32 && m.live * 2 < m.entries.len() && m.iters == 0 {
                 m.compact();
@@ -328,8 +340,7 @@ impl<K: GoHash + PartialEq + Clone, V: Clone + Zero> Map<K, V> {
     pub fn clear(&self) {
         if let Some(m) = self.inner() {
             m.entries.clear();
-            m.hashes.clear();
-            m.index.iter_mut().for_each(|c| *c = EMPTY);
+            m.index = Vec::new();
             m.tombs = 0;
             m.live = 0;
         }
@@ -338,7 +349,7 @@ impl<K: GoHash + PartialEq + Clone, V: Clone + Zero> Map<K, V> {
     /// The keys, in the order the map keeps them.
     pub fn keys(&self) -> Vec<K> {
         match self.inner() {
-            Some(m) => m.entries.iter().flatten().map(|(k, _)| k.clone()).collect(),
+            Some(m) => m.entries.iter().filter_map(|(_, e)| e.as_ref()).map(|(k, _)| k.clone()).collect(),
             None => Vec::new(),
         }
     }
@@ -362,7 +373,7 @@ impl<K: GoHash + PartialEq + Clone, V: Clone + Zero> Map<K, V> {
         V: Clone,
     {
         match self.inner()?.entries.get(i) {
-            Some(Some((k, v))) => Some((k.clone(), v.clone())),
+            Some((_, Some((k, v)))) => Some((k.clone(), v.clone())),
             _ => None,
         }
     }
@@ -418,7 +429,7 @@ impl<K: GoHash + PartialEq + Clone, V: Clone + Zero> MapIter<K, V> {
                 let i = self.pos;
                 self.pos += 1;
                 // clear empties the slots: the rest are past the end.
-                if let Some(Some((k, v))) = m.entries.get(i) {
+                if let Some((_, Some((k, v)))) = m.entries.get(i) {
                     return (true, k.clone(), v.clone());
                 }
             }
