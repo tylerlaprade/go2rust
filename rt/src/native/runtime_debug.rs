@@ -1,38 +1,40 @@
 //! runtime/debug's runtime hooks. The package is translated from its Go
 //! source; these are the functions it declares without a body.
 //!
-//! There is no Go collector here: memory is freed as it is dropped. The
-//! settings keep their values, as Go's do, and change nothing.
+//! The GC percentage paces the collector (crate::gc::set_gc_percent);
+//! the other settings keep their values, as Go's do, and change nothing.
 
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicIsize, AtomicUsize, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicIsize, AtomicUsize, Ordering::SeqCst};
 
 use crate::mem::{Ptr, Zero};
 use crate::slice::Slice;
 use crate::string::GoString;
 
 static MAX_STACK: AtomicIsize = AtomicIsize::new(1_000_000_000);
-static GC_PERCENT: AtomicI32 = AtomicI32::new(100);
 static PANIC_ON_FAULT: AtomicBool = AtomicBool::new(false);
 static MAX_THREADS: AtomicIsize = AtomicIsize::new(10000);
 static MEMORY_LIMIT: AtomicI64 = AtomicI64::new(i64::MAX);
 static CRASH_FD: AtomicUsize = AtomicUsize::new(usize::MAX);
 
-/// The statistics ReadGCStats reads: no collection has run, so the last
-/// collection's time, their number and their total pause are 0, and
-/// there are no pauses.
-pub fn readGCStats<D: Zero + Clone + 'static>(pauses: Ptr<Slice<D>>) {
-    pauses.store(Slice::from(vec![D::zero(), D::zero(), D::zero()]))
+/// The statistics ReadGCStats reads: the last collection's time, the
+/// number of collections and their total pause, after the pauses and
+/// their end times. The collector keeps no history of its pauses, so
+/// there are none, and the time and the total are 0.
+pub fn readGCStats<D: crate::go::GoUnder<Under = i64> + Zero + Clone + 'static>(pauses: Ptr<Slice<D>>) {
+    let n = crate::gc::collections() as i64;
+    pauses.store(Slice::from(vec![D::wrap(0), D::wrap(n), D::wrap(0)]))
 }
 
-/// Memory is returned as it is freed.
-pub fn freeOSMemory() {}
+pub fn freeOSMemory() {
+    crate::gc::collect_and_unmap()
+}
 
 pub fn setMaxStack(n: isize) -> isize {
     MAX_STACK.swap(n, SeqCst)
 }
 
 pub fn setGCPercent(p: i32) -> i32 {
-    GC_PERCENT.swap(if p < 0 { -1 } else { p }, SeqCst)
+    crate::gc::set_gc_percent(p)
 }
 
 pub fn setPanicOnFault(on: bool) -> bool {

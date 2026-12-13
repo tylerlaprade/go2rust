@@ -46,6 +46,12 @@ extern "C" {
     fn GC_get_stack_base(sb: *mut StackBase) -> i32;
     fn GC_register_my_thread(sb: *const StackBase) -> i32;
     fn GC_unregister_my_thread() -> i32;
+    fn GC_expand_hp(n: usize) -> i32;
+    fn GC_get_heap_size() -> usize;
+    fn GC_set_free_space_divisor(d: usize);
+    fn GC_disable();
+    fn GC_enable();
+    fn GC_gcollect_and_unmap();
     fn pthread_create(t: *mut u64, attr: *const PthreadAttr, start: extern "C" fn(*mut c_void) -> *mut c_void, arg: *mut c_void) -> i32;
     fn pthread_join(t: u64, ret: *mut *mut c_void) -> i32;
     fn pthread_detach(t: u64) -> i32;
@@ -108,6 +114,55 @@ pub fn init() {
         GC_allow_register_threads();
         register_first_thread_tls();
     }
+    set_gc_percent(gogc());
+}
+
+// ---- Pacing.
+//
+// Go collects once the heap has grown by GOGC percent of what the last
+// collection left live, and not before the heap reaches 4 MB times
+// GOGC/100; with GOGC=off it never collects. This collector allocates
+// about twice the live bytes, over its free-space divisor, between
+// collections, so a divisor of 200/GOGC paces it as Go's, and its heap
+// is grown to Go's minimum from the start.
+
+/// GOGC's percentage, -1 for off.
+static GC_PERCENT: std::sync::Mutex<i32> = std::sync::Mutex::new(100);
+
+/// GOGC's percentage as the environment sets it at start: "off" is -1,
+/// and what does not parse is the default, 100.
+fn gogc() -> i32 {
+    match std::env::var("GOGC").as_deref() {
+        Ok("off") => -1,
+        Ok(v) => v.parse().unwrap_or(100),
+        Err(_) => 100,
+    }
+}
+
+/// Sets GOGC's percentage, any negative one turning collections off, and
+/// gives back the one before (debug.SetGCPercent).
+pub fn set_gc_percent(p: i32) -> i32 {
+    let p = p.max(-1);
+    let mut cur = GC_PERCENT.lock().unwrap_or_else(|e| e.into_inner());
+    let old = std::mem::replace(&mut *cur, p);
+    unsafe {
+        if p < 0 && old >= 0 {
+            GC_disable();
+        }
+        if p >= 0 && old < 0 {
+            GC_enable();
+        }
+        if p >= 0 {
+            GC_set_free_space_divisor((200 / p.max(1)).max(1) as usize);
+            let min = (4usize << 20).saturating_mul(p as usize) / 100;
+            let heap = GC_get_heap_size();
+            if min > heap {
+                // A heap the system will not give is grown as allocation needs.
+                GC_expand_hp(min - heap);
+            }
+        }
+    }
+    old
 }
 
 // ---- Stacks other than threads' own.
@@ -330,7 +385,27 @@ extern "C" fn no_warning(_: *const u8, _: usize) {}
 
 /// A full collection.
 pub fn collect() {
-    unsafe { GC_gcollect() }
+    explicitly(|| unsafe { GC_gcollect() })
+}
+
+/// A full collection, then the free heap given back to the system
+/// (debug.FreeOSMemory).
+pub fn collect_and_unmap() {
+    explicitly(|| unsafe { GC_gcollect_and_unmap() })
+}
+
+/// Runs a collection asked for: Go's runtime.GC collects with GOGC=off
+/// too, and the collector disabled skips collections asked for.
+fn explicitly(collect: impl FnOnce()) {
+    let percent = GC_PERCENT.lock().unwrap_or_else(|e| e.into_inner());
+    if *percent < 0 {
+        unsafe { GC_enable() };
+        collect();
+        unsafe { GC_disable() };
+    } else {
+        drop(percent);
+        collect();
+    }
 }
 
 // ---- Threads.

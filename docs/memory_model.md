@@ -160,7 +160,11 @@ Each step ends with every fixture passing and self-hosting identical.
    each with its whole stack mapping before it runs any Rust. That
    covers its thread-local storage too. Timers name their object by a
    weak reference (`gc::Weak`). `runtime.GC`, `ReadMemStats` and
-   `SetFinalizer` work. Today's output on this runtime:
+   `SetFinalizer` work. The collector is paced as Go's by GOGC: it
+   does not collect before the heap reaches 4 MB times GOGC/100, and
+   then lets the program allocate about GOGC percent of the live heap
+   between collections; `debug.SetGCPercent` changes it, and GOGC=off
+   or a negative percentage leaves only the collections asked for. Today's output on this runtime:
 
    | Program | Go | Counted | Thin and collected |
    | --- | --- | --- | --- |
