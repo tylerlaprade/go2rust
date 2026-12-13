@@ -1,42 +1,214 @@
 //! Go maps: shared hash tables with Go's key equality.
 
-use std::collections::HashMap;
 use std::hash::Hasher;
 
 use crate::iface::GoHash;
 use crate::mem::{Gc, GoBox, Zero};
 
+/// The hasher of map keys and of values hashed for them: a multiply and
+/// rotate over the words written, from a seed chosen once per process,
+/// as gc's map hash is seeded, finished with murmur's mixer so that every
+/// bit of the result depends on every bit written.
+pub struct FastHasher(u64);
+
+const MUL: u64 = 0x9e37_79b9_7f4a_7c15;
+
+fn seed() -> u64 {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SEED: AtomicU64 = AtomicU64::new(0);
+    let s = SEED.load(Ordering::Relaxed);
+    if s != 0 {
+        return s;
+    }
+    let local = 0u8;
+    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64);
+    let s = (t ^ (&local as *const u8 as u64).rotate_left(32)) | 1;
+    match SEED.compare_exchange(0, s, Ordering::Relaxed, Ordering::Relaxed) {
+        Ok(_) => s,
+        Err(old) => old,
+    }
+}
+
+impl FastHasher {
+    #[inline]
+    pub fn new() -> FastHasher {
+        FastHasher(seed())
+    }
+
+    #[inline]
+    fn word(&mut self, w: u64) {
+        self.0 = (self.0.rotate_left(23) ^ w).wrapping_mul(MUL);
+    }
+}
+
+impl Default for FastHasher {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Hasher for FastHasher {
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        let mut chunks = bytes.chunks_exact(8);
+        for c in &mut chunks {
+            self.word(u64::from_le_bytes(c.try_into().unwrap()));
+        }
+        let rest = chunks.remainder();
+        if !rest.is_empty() {
+            let mut w = [0u8; 8];
+            w[..rest.len()].copy_from_slice(rest);
+            self.word(u64::from_le_bytes(w) ^ ((rest.len() as u64) << 56));
+        }
+    }
+    #[inline]
+    fn write_u8(&mut self, n: u8) {
+        self.word(n as u64)
+    }
+    #[inline]
+    fn write_u32(&mut self, n: u32) {
+        self.word(n as u64)
+    }
+    #[inline]
+    fn write_u64(&mut self, n: u64) {
+        self.word(n)
+    }
+    #[inline]
+    fn write_usize(&mut self, n: usize) {
+        self.word(n as u64)
+    }
+    #[inline]
+    fn finish(&self) -> u64 {
+        let mut h = self.0;
+        h ^= h >> 33;
+        h = h.wrapping_mul(0xff51_afd7_ed55_8ccd);
+        h ^= h >> 33;
+        h = h.wrapping_mul(0xc4ce_b9fe_1a85_ec53);
+        h ^ (h >> 33)
+    }
+}
+
 fn hash_of<K: GoHash>(k: &K) -> u64 {
-    let mut h = std::collections::hash_map::DefaultHasher::new();
+    let mut h = FastHasher::new();
     k.go_hash(&mut h);
     h.finish()
 }
 
 /// A map's object. Its first word is its length, which reflect's
 /// maplen reads whatever the map's types (len_of_object).
+///
+/// The entries are kept in the order they were added, each with its
+/// key's hash, and found through an open-addressed table of their slots.
 #[repr(C)]
 pub struct MapImpl<K, V> {
     live: usize,
     entries: Vec<Option<(K, V)>>,
-    index: HashMap<u64, Vec<usize>>,
+    hashes: Vec<u64>,
+    /// Slots plus one, by their keys' hashes, probed in turn; EMPTY ends
+    /// a probe, and TOMB is a deleted entry's cell, which a probe passes.
+    index: Vec<u32>,
+    tombs: usize,
     /// Iterations in progress, which hold slots of `entries`: the map is
     /// not compacted under them.
     iters: usize,
 }
 
+const EMPTY: u32 = 0;
+const TOMB: u32 = u32::MAX;
+
 impl<K: GoHash + PartialEq + Clone, V: Clone> MapImpl<K, V> {
+    fn new(cap: usize) -> Self {
+        let mut m = MapImpl { live: 0, entries: Vec::with_capacity(cap), hashes: Vec::with_capacity(cap), index: Vec::new(), tombs: 0, iters: 0 };
+        if cap > 0 {
+            m.index = vec![EMPTY; (cap * 2).next_power_of_two().max(8)];
+        }
+        m
+    }
+
+    /// The cell of the entry with key `k`, and its slot.
+    #[inline]
+    fn find_cell(&self, h: u64, k: &K) -> Option<(usize, usize)> {
+        if self.index.is_empty() {
+            return None;
+        }
+        let mask = self.index.len() - 1;
+        let mut pos = h as usize & mask;
+        loop {
+            match self.index[pos] {
+                EMPTY => return None,
+                TOMB => {}
+                c => {
+                    let i = c as usize - 1;
+                    if self.hashes[i] == h && matches!(&self.entries[i], Some((ek, _)) if ek == k) {
+                        return Some((pos, i));
+                    }
+                }
+            }
+            pos = (pos + 1) & mask;
+        }
+    }
+
+    #[inline]
     fn find(&self, h: u64, k: &K) -> Option<usize> {
-        let ix = self.index.get(&h)?;
-        ix.iter().copied().find(|&i| matches!(&self.entries[i], Some((ek, _)) if ek == k))
+        self.find_cell(h, k).map(|(_, i)| i)
+    }
+
+    /// Puts slot `i`, of hash `h`, in the table, which has room.
+    fn place(&mut self, h: u64, i: usize) {
+        let mask = self.index.len() - 1;
+        let mut pos = h as usize & mask;
+        loop {
+            match self.index[pos] {
+                EMPTY => break,
+                TOMB => {
+                    self.tombs -= 1;
+                    break;
+                }
+                _ => pos = (pos + 1) & mask,
+            }
+        }
+        self.index[pos] = i as u32 + 1;
+    }
+
+    /// Makes the table room for one more entry: kept under three quarters
+    /// full, deleted entries' cells counted.
+    fn reserve(&mut self) {
+        if (self.live + 1 + self.tombs) * 4 <= self.index.len() * 3 {
+            return;
+        }
+        let size = ((self.live + 1) * 2).next_power_of_two().max(8);
+        self.index = vec![EMPTY; size];
+        self.tombs = 0;
+        for i in 0..self.entries.len() {
+            if self.entries[i].is_some() {
+                let h = self.hashes[i];
+                self.place(h, i);
+            }
+        }
+    }
+
+    /// Adds an entry the map does not have.
+    fn push(&mut self, h: u64, k: K, v: V) {
+        self.reserve();
+        let i = self.entries.len();
+        self.entries.push(Some((k, v)));
+        self.hashes.push(h);
+        self.place(h, i);
+        self.live += 1;
     }
 
     fn compact(&mut self) {
         let old = std::mem::take(&mut self.entries);
-        self.index.clear();
-        for (k, v) in old.into_iter().flatten() {
-            let h = hash_of(&k);
-            self.index.entry(h).or_default().push(self.entries.len());
-            self.entries.push(Some((k, v)));
+        let hashes = std::mem::take(&mut self.hashes);
+        self.index = vec![EMPTY; (self.live * 2).next_power_of_two().max(8)];
+        self.tombs = 0;
+        for (e, h) in old.into_iter().zip(hashes) {
+            if let Some((k, v)) = e {
+                let i = self.entries.len();
+                self.entries.push(Some((k, v)));
+                self.hashes.push(h);
+                self.place(h, i);
+            }
         }
     }
 }
@@ -90,7 +262,7 @@ impl<K: GoHash + PartialEq + Clone, V: Clone + Zero> Map<K, V> {
     /// `make(map[K]V, hint)`.
     pub fn make(hint: isize) -> Self {
         let cap = if hint > 0 { hint.min(1 << 20) as usize } else { 0 };
-        Map { m: Some(Gc::new(GoBox(std::cell::UnsafeCell::new(MapImpl { entries: Vec::with_capacity(cap), index: HashMap::with_capacity(cap), live: 0, iters: 0 })))) }
+        Map { m: Some(Gc::new(GoBox(std::cell::UnsafeCell::new(MapImpl::new(cap))))) }
     }
 
     #[inline]
@@ -134,23 +306,17 @@ impl<K: GoHash + PartialEq + Clone, V: Clone + Zero> Map<K, V> {
             m.entries[i].as_mut().unwrap().1 = v;
             return;
         }
-        m.index.entry(h).or_default().push(m.entries.len());
-        m.entries.push(Some((k, v)));
-        m.live += 1;
+        m.push(h, k, v);
     }
 
     /// `delete(m, k)`.
     pub fn delete(&self, k: &K) {
         let h = hash_of(k);
         let Some(m) = self.inner() else { return };
-        if let Some(i) = m.find(h, k) {
+        if let Some((cell, i)) = m.find_cell(h, k) {
             m.entries[i] = None;
-            if let Some(ix) = m.index.get_mut(&h) {
-                ix.retain(|&j| j != i);
-                if ix.is_empty() {
-                    m.index.remove(&h);
-                }
-            }
+            m.index[cell] = TOMB;
+            m.tombs += 1;
             m.live -= 1;
             if m.entries.len() > 32 && m.live * 2 < m.entries.len() && m.iters == 0 {
                 m.compact();
@@ -162,7 +328,9 @@ impl<K: GoHash + PartialEq + Clone, V: Clone + Zero> Map<K, V> {
     pub fn clear(&self) {
         if let Some(m) = self.inner() {
             m.entries.clear();
-            m.index.clear();
+            m.hashes.clear();
+            m.index.iter_mut().for_each(|c| *c = EMPTY);
+            m.tombs = 0;
             m.live = 0;
         }
     }

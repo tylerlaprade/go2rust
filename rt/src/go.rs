@@ -699,7 +699,7 @@ fn hash_fields<T: GoType>(a: &Val) -> u64 {
     use std::hash::Hasher;
     let Some(x) = a.downcast_ref::<T>() else { return 0 };
     let px = x as *const T as *const u8;
-    let mut h = std::collections::hash_map::DefaultHasher::new();
+    let mut h = crate::map::FastHasher::new();
     for f in T::go_type().fields.iter().filter(|f| f.name != "_") {
         let ft = (f.typ)();
         let fx = unsafe { (ft.boxv)(px.add(f.offset)) };
@@ -852,7 +852,7 @@ unsafe fn map_index<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>(p: 
 /// descriptor: an array of a hashable type is a map key.
 fn array_hash<T: GoType, const N: usize>(a: &Val) -> u64 {
     use std::hash::Hasher;
-    let mut h = std::collections::hash_map::DefaultHasher::new();
+    let mut h = crate::map::FastHasher::new();
     if let Some(x) = a.downcast_ref::<[T; N]>() {
         let hash = T::go_type().hash.expect("array of unhashable elements");
         for p in x.iter() {

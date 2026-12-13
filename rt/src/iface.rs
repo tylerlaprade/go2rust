@@ -270,7 +270,7 @@ pub fn eq_erased<T: PartialEq + 'static>(a: &Val, b: &Val) -> bool {
 
 /// Hash of a value of type `T` through `Val`, consistent with `==`.
 pub fn hash_erased<T: GoHash + 'static>(a: &Val) -> u64 {
-    let mut h = std::collections::hash_map::DefaultHasher::new();
+    let mut h = crate::map::FastHasher::new();
     if let Some(x) = a.downcast_ref::<T>() {
         x.go_hash(&mut h);
     }
