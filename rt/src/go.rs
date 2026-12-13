@@ -1602,11 +1602,11 @@ impl<T: Clone + Zero + Send + 'static, const D: u8> Chan<T, D> {
     }
 
     pub fn send_case(&self, v: T) -> Box<dyn OwnedCase> {
-        Box::new(crate::chan::SendCase { ch: self.both(), v: Some(v) })
+        Box::new(crate::chan::SendCase::new(self.both(), v))
     }
 
     pub fn recv_case(&self) -> Box<dyn OwnedCase> {
-        Box::new(crate::chan::RecvCase { ch: self.both(), v: None })
+        Box::new(crate::chan::RecvCase::new(self.both()))
     }
 }
 

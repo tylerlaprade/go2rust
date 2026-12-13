@@ -1,26 +1,83 @@
-//! Channels and select, under the runtime's one lock.
+//! Channels and select. Each channel has a lock of its own. A goroutine
+//! that waits on a channel parks in the channel's queue of senders or
+//! receivers, and the goroutine that completes its operation hands it
+//! the value and wakes it, as gc's channels do (chan.go, select.go): a
+//! send wakes one receiver, the first to wait.
 
 use std::cell::UnsafeCell;
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::MutexGuard;
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Mutex, MutexGuard};
 
 use crate::mem::Gc;
 
 use crate::mem::Zero;
 use crate::panic::plain_runtime_error;
-use crate::sched::{self, World};
+use crate::sched::{self, Guards, Parked};
 
 struct State<T> {
     buf: VecDeque<T>,
     closed: bool,
-    /// Senders waiting, oldest first, each with its ticket: on an
-    /// unbuffered channel for a receiver to take their value, on a
-    /// buffered one for room in the buffer.
-    sendq: VecDeque<(u64, T)>,
-    /// Receivers blocked on the channel, which make a send in a select
-    /// ready.
-    recv_waiting: usize,
+    /// The receivers and senders parked on the channel, first to wait
+    /// first: a sender only when no receiver waits and the buffer, if
+    /// any, is full; a receiver only when no sender waits and the buffer
+    /// is empty.
+    recvq: VecDeque<*const Sudog<T>>,
+    sendq: VecDeque<*const Sudog<T>>,
+}
+
+/// A goroutine parked on a channel, gc's sudog. It lives in the frame of
+/// the operation that waits, or in its select case, until it is off the
+/// channel's queue.
+pub struct Sudog<T> {
+    who: Parked,
+    /// A send's value; a receive's, once a sender hands it over.
+    elem: UnsafeCell<Option<T>>,
+    /// Whether a send or receive completed it, rather than close.
+    success: AtomicBool,
+    /// The select it is a case of, and the case's index.
+    sel: Option<(*const SelectWait, usize)>,
+}
+
+/// What a select's parked cases share: whether one has been chosen, and
+/// which.
+pub struct SelectWait {
+    done: AtomicBool,
+    fired: AtomicUsize,
+}
+
+impl<T> Sudog<T> {
+    fn new(elem: Option<T>, sel: Option<(*const SelectWait, usize)>) -> Sudog<T> {
+        Sudog { who: sched::parker(), elem: UnsafeCell::new(elem), success: AtomicBool::new(false), sel }
+    }
+}
+
+/// Takes the first waiter off a queue that is not a case of a select
+/// another of whose cases was chosen, and chooses its case.
+///
+/// # Safety
+///
+/// The channel's lock is held; the queue's sudogs are alive.
+unsafe fn dequeue<T>(q: &mut VecDeque<*const Sudog<T>>) -> Option<&Sudog<T>> {
+    while let Some(p) = q.pop_front() {
+        let sg = &*p;
+        if let Some((sel, i)) = sg.sel {
+            let sel = &*sel;
+            if sel.done.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).is_err() {
+                continue;
+            }
+            sel.fired.store(i, Ordering::Release);
+        }
+        return Some(sg);
+    }
+    None
+}
+
+/// Completes a parked sudog: wakes its goroutine, which reads what was
+/// handed over. Called after the channel's lock is released, with what
+/// the caller took from the sudog under it.
+fn wake(who: Parked) {
+    sched::unpark(who);
 }
 
 /// A channel's object. Its first word is its element type's operations
@@ -30,7 +87,26 @@ struct State<T> {
 pub struct ChanImpl<T> {
     ops: &'static ChanOps,
     cap: usize,
+    lock: Mutex<()>,
     st: UnsafeCell<State<T>>,
+}
+
+impl<T> ChanImpl<T> {
+    /// Takes the channel's lock. The guard lives as long as the caller
+    /// keeps the channel, which keeps its object.
+    fn lock(&self) -> MutexGuard<'static, ()> {
+        let g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+        // SAFETY: the object outlives the guard: whoever holds the guard
+        // holds the channel.
+        unsafe { std::mem::transmute::<MutexGuard<'_, ()>, MutexGuard<'static, ()>>(g) }
+    }
+
+    /// The state, under the lock.
+    #[allow(clippy::mut_from_ref)]
+    fn st(&self, _g: &MutexGuard<'static, ()>) -> &mut State<T> {
+        // SAFETY: the lock is held.
+        unsafe { &mut *self.st.get() }
+    }
 }
 
 /// A channel's operations on its object, with values passed by address:
@@ -81,7 +157,7 @@ impl<T: Clone + Zero + Send + 'static> ChanImpl<T> {
             let ch = chan_at::<T>(p);
             let v = (*(v as *const T)).clone();
             if nb {
-                let mut c = SendCase { ch, v: Some(v) };
+                let mut c = SendCase::new(ch, v);
                 select(&mut [&mut c], false).0 == 0
             } else {
                 ch.send(v);
@@ -91,7 +167,7 @@ impl<T: Clone + Zero + Send + 'static> ChanImpl<T> {
         recv: |p, out, nb| unsafe {
             let ch = chan_at::<T>(p);
             let (v, ok) = if nb {
-                let mut c = RecvCase { ch, v: None };
+                let mut c = RecvCase::new(ch);
                 let (i, ok) = select(&mut [&mut c], false);
                 if i != 0 {
                     return (false, false);
@@ -106,8 +182,8 @@ impl<T: Clone + Zero + Send + 'static> ChanImpl<T> {
             (true, ok)
         },
         close: |p| unsafe { chan_at::<T>(p).close() },
-        send_case: |p, v| unsafe { Box::new(SendCase { ch: chan_at::<T>(p), v: Some((*(v as *const T)).clone()) }) },
-        recv_case: |p| unsafe { Box::new(RecvCase { ch: chan_at::<T>(p), v: None }) },
+        send_case: |p, v| unsafe { Box::new(SendCase::new(chan_at::<T>(p), (*(v as *const T)).clone())) },
+        recv_case: |p| unsafe { Box::new(RecvCase::new(chan_at::<T>(p))) },
     };
 }
 
@@ -122,8 +198,9 @@ pub unsafe fn ops_of_object(p: *const u8) -> &'static ChanOps {
 
 /// The number of elements queued in a channel's object.
 unsafe fn queued<T>(p: *const u8) -> usize {
-    let _g = sched::lock();
-    (*(*(p as *const ChanImpl<T>)).st.get()).buf.len()
+    let c = &*(p as *const ChanImpl<T>);
+    let _g = c.lock();
+    (*c.st.get()).buf.len()
 }
 
 /// The number of elements queued in the channel whose object is at
@@ -136,7 +213,7 @@ pub fn len_of_object(p: *const u8) -> isize {
     unsafe { (ops_of_object(p).len)(p) as isize }
 }
 
-// The state is only touched while holding the runtime's lock.
+// The state is only touched while holding the channel's lock.
 unsafe impl<T> Sync for ChanImpl<T> {}
 unsafe impl<T> Send for ChanImpl<T> {}
 
@@ -223,8 +300,6 @@ impl<T, const D: u8> crate::iface::GoHash for Chan<T, D> {
     }
 }
 
-static TICKET: AtomicU64 = AtomicU64::new(1);
-
 fn rand_index(n: usize) -> usize {
     static SEED: AtomicU64 = AtomicU64::new(0x9E3779B97F4A7C15);
     let mut x = SEED.load(Ordering::Relaxed);
@@ -233,6 +308,15 @@ fn rand_index(n: usize) -> usize {
     x ^= x << 17;
     SEED.store(x, Ordering::Relaxed);
     (x % n as u64) as usize
+}
+
+/// Waits forever: an operation on a nil channel, or a select with no
+/// case that can run.
+fn block_forever() -> ! {
+    let mut g = sched::lock();
+    loop {
+        g = sched::wait_on(g, 0);
+    }
 }
 
 impl<T: Clone + Zero + Send + 'static> Chan<T> {
@@ -244,14 +328,24 @@ impl<T: Clone + Zero + Send + 'static> Chan<T> {
         if n < 0 || bytes > 1u128 << 48 {
             plain_runtime_error("makechan: size out of range")
         }
-        Chan { c: Some(Gc::new(ChanImpl { ops: &ChanImpl::<T>::OPS, cap: n as usize, st: UnsafeCell::new(State { buf: VecDeque::new(), closed: false, sendq: VecDeque::new(), recv_waiting: 0 }) })) }
+        let st = State { buf: VecDeque::new(), closed: false, recvq: VecDeque::new(), sendq: VecDeque::new() };
+        Chan { c: Some(Gc::new(ChanImpl { ops: &ChanImpl::<T>::OPS, cap: n as usize, lock: Mutex::new(()), st: UnsafeCell::new(st) })) }
     }
 }
 
+/// What a case could do at once, under its channel's lock.
+pub enum Now {
+    NotReady,
+    /// Done: for a receive, whether it got a sent value; the goroutine
+    /// to wake, if it completed a parked one.
+    Done(bool, Option<Parked>),
+    /// A send on a closed channel, which panics.
+    Closed,
+}
+
 impl<T: Clone + Zero + Send + 'static, const D: u8> Chan<T, D> {
-    #[allow(clippy::mut_from_ref)]
-    fn st(&self, _g: &MutexGuard<'static, World>) -> Option<&mut State<T>> {
-        self.c.as_ref().map(|c| unsafe { &mut *c.st.get() })
+    fn obj(&self) -> Option<&ChanImpl<T>> {
+        self.c.as_deref()
     }
 
     fn cap_(&self) -> usize {
@@ -259,229 +353,316 @@ impl<T: Clone + Zero + Send + 'static, const D: u8> Chan<T, D> {
     }
 
     pub fn len(&self) -> isize {
-        let g = sched::lock();
-        self.st(&g).map(|s| s.buf.len() as isize).unwrap_or(0)
+        let Some(c) = self.obj() else { return 0 };
+        let g = c.lock();
+        c.st(&g).buf.len() as isize
     }
 
     pub fn cap(&self) -> isize {
         self.cap_() as isize
     }
 
-    /// `ch <- v`.
-    pub fn send(&self, v: T) {
-        let mut g = sched::lock();
-        if self.c.is_none() {
-            loop {
-                g = sched::wait_on(g, 0);
-            }
+    /// A send, if it can be done now, under the lock: to a parked
+    /// receiver, or into the buffer.
+    fn send_now(c: &ChanImpl<T>, g: &MutexGuard<'static, ()>, v: &mut Option<T>) -> Now {
+        let s = c.st(g);
+        if s.closed {
+            return Now::Closed;
         }
-        let cap = self.cap_();
-        if self.st(&g).unwrap().closed {
-            drop(g);
-            plain_runtime_error("send on closed channel")
+        // SAFETY: the lock is held, and a queued sudog is alive.
+        if let Some(sg) = unsafe { dequeue(&mut s.recvq) } {
+            // SAFETY: the receiver is parked; only the lock holder writes it.
+            unsafe { *sg.elem.get() = v.take() };
+            sg.success.store(true, Ordering::Release);
+            return Now::Done(false, Some(sg.who.clone_ref()));
         }
-        if cap > 0 {
-            let s = self.st(&g).unwrap();
-            if s.buf.len() < cap {
-                s.buf.push_back(v);
-                sched::notify_key(&mut g, self.addr());
-                return;
-            }
-            // The buffer is full: the send waits in line, and a receive
-            // moves the oldest waiting value into the buffer it frees.
+        if s.buf.len() < c.cap {
+            s.buf.push_back(v.take().unwrap());
+            return Now::Done(false, None);
         }
-        let ticket = TICKET.fetch_add(1, Ordering::Relaxed);
-        self.st(&g).unwrap().sendq.push_back((ticket, v));
-        sched::notify_key(&mut g, self.addr());
-        self.await_taken(g, ticket);
+        Now::NotReady
     }
 
-    fn await_taken(&self, mut g: MutexGuard<'static, World>, ticket: u64) {
-        loop {
-            let s = self.st(&g).unwrap();
-            if !s.sendq.iter().any(|(t, _)| *t == ticket) {
+    /// A receive, if it can be done now, under the lock: from a parked
+    /// sender, from the buffer, or the zero value of a closed channel.
+    fn recv_now(c: &ChanImpl<T>, g: &MutexGuard<'static, ()>, out: &mut Option<T>) -> Now {
+        let s = c.st(g);
+        // SAFETY: as send_now.
+        if let Some(sg) = unsafe { dequeue(&mut s.sendq) } {
+            // SAFETY: the sender is parked; only the lock holder takes its value.
+            let sent = unsafe { (*sg.elem.get()).take() };
+            *out = if c.cap == 0 {
+                sent
+            } else {
+                // A full buffer: the oldest value comes out, and the
+                // sender's goes in behind the rest.
+                let v = s.buf.pop_front();
+                s.buf.extend(sent);
+                v
+            };
+            sg.success.store(true, Ordering::Release);
+            return Now::Done(true, Some(sg.who.clone_ref()));
+        }
+        if let Some(v) = s.buf.pop_front() {
+            *out = Some(v);
+            return Now::Done(true, None);
+        }
+        if s.closed {
+            *out = Some(T::zero());
+            return Now::Done(false, None);
+        }
+        Now::NotReady
+    }
+
+    /// `ch <- v`.
+    pub fn send(&self, v: T) {
+        let Some(c) = self.obj() else { block_forever() };
+        let g = c.lock();
+        let mut v = Some(v);
+        match Self::send_now(c, &g, &mut v) {
+            Now::Done(_, who) => {
+                drop(g);
+                if let Some(who) = who {
+                    wake(who);
+                }
                 return;
             }
-            if s.closed {
-                s.sendq.retain(|(t, _)| *t != ticket);
+            Now::Closed => {
                 drop(g);
                 plain_runtime_error("send on closed channel")
             }
-            g = sched::wait_on(g, self.addr());
+            Now::NotReady => {}
         }
-    }
-
-    /// Takes a value if one is ready: Some((v, ok)).
-    fn try_recv(&self, g: &mut MutexGuard<'static, World>) -> Option<(T, bool)> {
-        let s = self.st(g)?;
-        if let Some(v) = s.buf.pop_front() {
-            if let Some((_, w)) = s.sendq.pop_front() {
-                s.buf.push_back(w);
-            }
-            sched::notify_key(g, self.addr());
-            return Some((v, true));
+        let sg = Sudog::new(v, None);
+        c.st(&g).sendq.push_back(&sg);
+        sched::park(Guards::One(g));
+        if !sg.success.load(Ordering::Acquire) {
+            plain_runtime_error("send on closed channel")
         }
-        if let Some((_, v)) = s.sendq.pop_front() {
-            sched::notify_key(g, self.addr());
-            return Some((v, true));
-        }
-        if s.closed {
-            return Some((T::zero(), false));
-        }
-        None
     }
 
     /// `v, ok := <-ch`.
     pub fn recv2(&self) -> (T, bool) {
-        let mut g = sched::lock();
-        if let Some(r) = self.try_recv(&mut g) {
-            return r;
-        }
-        // A waiting receiver makes a select's send on the channel ready:
-        // that select must look again. Once, so that two receivers
-        // waiting on different channels do not wake each other forever.
-        if let Some(s) = self.st(&g) {
-            s.recv_waiting += 1;
-            sched::notify_key(&mut g, self.addr());
-        }
-        loop {
-            g = sched::wait_on(g, self.addr());
-            if let Some(r) = self.try_recv(&mut g) {
-                if let Some(s) = self.st(&g) {
-                    s.recv_waiting -= 1;
-                }
-                return r;
+        let Some(c) = self.obj() else { block_forever() };
+        let g = c.lock();
+        let mut out = None;
+        if let Now::Done(ok, who) = Self::recv_now(c, &g, &mut out) {
+            drop(g);
+            if let Some(who) = who {
+                wake(who);
             }
+            return (out.unwrap_or_else(T::zero), ok);
+        }
+        let sg = Sudog::new(None, None);
+        c.st(&g).recvq.push_back(&sg);
+        sched::park(Guards::One(g));
+        if sg.success.load(Ordering::Acquire) {
+            // SAFETY: the sender that woke it handed the value over.
+            (unsafe { (*sg.elem.get()).take() }.unwrap_or_else(T::zero), true)
+        } else {
+            (T::zero(), false)
         }
     }
 
-    /// `close(ch)`.
+    /// `close(ch)`: the parked receivers get the zero value, and the
+    /// parked senders panic.
     pub fn close(&self) {
-        let mut g = sched::lock();
-        let Some(s) = self.st(&g) else {
-            drop(g);
-            plain_runtime_error("close of nil channel")
-        };
+        let Some(c) = self.obj() else { plain_runtime_error("close of nil channel") };
+        let g = c.lock();
+        let s = c.st(&g);
         if s.closed {
             drop(g);
             plain_runtime_error("close of closed channel")
         }
         s.closed = true;
-        sched::notify_key(&mut g, self.addr());
+        let mut woken = Vec::new();
+        // SAFETY: as send_now.
+        unsafe {
+            while let Some(sg) = dequeue(&mut s.recvq) {
+                woken.push(sg.who.clone_ref());
+            }
+            while let Some(sg) = dequeue(&mut s.sendq) {
+                woken.push(sg.who.clone_ref());
+            }
+        }
+        drop(g);
+        for who in woken {
+            wake(who);
+        }
     }
 }
 
-/// One case of a select.
+/// One case of a select, on a channel that is not nil.
 pub trait SelectCase {
-    fn ready(&self, g: &MutexGuard<'static, World>) -> bool;
-    /// Does the case's operation; returns for a receive whether a value
-    /// was received. May wait, for an unbuffered send.
-    fn commit(&mut self, g: MutexGuard<'static, World>) -> (MutexGuard<'static, World>, bool);
-    fn waiting(&self, g: &MutexGuard<'static, World>, d: isize);
-    /// The address its channel's waiters wait on.
-    fn key(&self) -> usize;
+    /// The channel's lock, which orders the locks a select takes.
+    fn lock_of(&self) -> Option<&'static Mutex<()>>;
+    /// Does the case's operation if it can be done now, under the lock.
+    fn now(&mut self, g: &MutexGuard<'static, ()>) -> Now;
+    /// Parks the case in its channel's queue, under the lock.
+    fn enqueue(&mut self, g: &MutexGuard<'static, ()>, sel: &SelectWait, i: usize);
+    /// Takes the case off its channel's queue, if it is still there,
+    /// under the lock.
+    fn dequeue_self(&mut self, g: &MutexGuard<'static, ()>);
+    /// After the case was chosen while parked: for a receive, whether it
+    /// got a sent value. A send that close woke panics.
+    fn finish(&mut self) -> bool;
 }
 
 pub struct SendCase<T> {
     pub ch: Chan<T>,
     pub v: Option<T>,
+    sg: Option<Sudog<T>>,
 }
 
 pub struct RecvCase<T> {
     pub ch: Chan<T>,
     pub v: Option<T>,
+    sg: Option<Sudog<T>>,
+}
+
+impl<T> SendCase<T> {
+    pub fn new(ch: Chan<T>, v: T) -> SendCase<T> {
+        SendCase { ch, v: Some(v), sg: None }
+    }
+}
+
+impl<T> RecvCase<T> {
+    pub fn new(ch: Chan<T>) -> RecvCase<T> {
+        RecvCase { ch, v: None, sg: None }
+    }
+}
+
+/// The channel's lock, for a select's order of locks.
+fn lock_ref<T>(ch: &Chan<T>) -> Option<&'static Mutex<()>> {
+    // SAFETY: the select's case holds the channel while the reference is
+    // used.
+    ch.c.as_ref().map(|c| unsafe { &*(&c.lock as *const Mutex<()>) })
+}
+
+fn remove<T>(q: &mut VecDeque<*const Sudog<T>>, sg: &Option<Sudog<T>>) {
+    if let Some(sg) = sg {
+        let p = sg as *const Sudog<T>;
+        q.retain(|&x| x != p);
+    }
 }
 
 impl<T: Clone + Zero + Send + 'static> SelectCase for SendCase<T> {
-    fn ready(&self, g: &MutexGuard<'static, World>) -> bool {
-        let Some(s) = self.ch.st(g) else { return false };
-        if s.closed {
-            return true;
-        }
-        let cap = self.ch.cap_();
-        if cap > 0 {
-            s.buf.len() < cap
-        } else {
-            s.recv_waiting > s.sendq.len()
-        }
+    fn lock_of(&self) -> Option<&'static Mutex<()>> {
+        lock_ref(&self.ch)
     }
-    fn commit(&mut self, mut g: MutexGuard<'static, World>) -> (MutexGuard<'static, World>, bool) {
-        let s = self.ch.st(&g).unwrap();
-        if s.closed {
-            drop(g);
+    fn now(&mut self, g: &MutexGuard<'static, ()>) -> Now {
+        Chan::<T>::send_now(self.ch.obj().unwrap(), g, &mut self.v)
+    }
+    fn enqueue(&mut self, g: &MutexGuard<'static, ()>, sel: &SelectWait, i: usize) {
+        let sg = self.sg.insert(Sudog::new(self.v.take(), Some((sel as *const SelectWait, i))));
+        let p = sg as *const Sudog<T>;
+        self.ch.obj().unwrap().st(g).sendq.push_back(p);
+    }
+    fn dequeue_self(&mut self, g: &MutexGuard<'static, ()>) {
+        remove(&mut self.ch.obj().unwrap().st(g).sendq, &self.sg);
+    }
+    fn finish(&mut self) -> bool {
+        if !self.sg.as_ref().is_some_and(|sg| sg.success.load(Ordering::Acquire)) {
             plain_runtime_error("send on closed channel")
         }
-        let v = self.v.take().unwrap();
-        if self.ch.cap_() > 0 {
-            s.buf.push_back(v);
-            sched::notify_key(&mut g, self.ch.addr());
-            return (g, false);
-        }
-        let ticket = TICKET.fetch_add(1, Ordering::Relaxed);
-        s.sendq.push_back((ticket, v));
-        sched::notify_key(&mut g, self.ch.addr());
-        self.ch.await_taken(g, ticket);
-        (sched::lock(), false)
-    }
-    fn waiting(&self, _g: &MutexGuard<'static, World>, _d: isize) {}
-    fn key(&self) -> usize {
-        self.ch.addr()
+        false
     }
 }
 
 impl<T: Clone + Zero + Send + 'static> SelectCase for RecvCase<T> {
-    fn ready(&self, g: &MutexGuard<'static, World>) -> bool {
-        let Some(s) = self.ch.st(g) else { return false };
-        !s.buf.is_empty() || !s.sendq.is_empty() || s.closed
+    fn lock_of(&self) -> Option<&'static Mutex<()>> {
+        lock_ref(&self.ch)
     }
-    fn commit(&mut self, mut g: MutexGuard<'static, World>) -> (MutexGuard<'static, World>, bool) {
-        let (v, ok) = self.ch.try_recv(&mut g).unwrap();
-        self.v = Some(v);
-        (g, ok)
+    fn now(&mut self, g: &MutexGuard<'static, ()>) -> Now {
+        Chan::<T>::recv_now(self.ch.obj().unwrap(), g, &mut self.v)
     }
-    fn waiting(&self, g: &MutexGuard<'static, World>, d: isize) {
-        if let Some(s) = self.ch.st(g) {
-            s.recv_waiting = (s.recv_waiting as isize + d) as usize;
+    fn enqueue(&mut self, g: &MutexGuard<'static, ()>, sel: &SelectWait, i: usize) {
+        let sg = self.sg.insert(Sudog::new(None, Some((sel as *const SelectWait, i))));
+        let p = sg as *const Sudog<T>;
+        self.ch.obj().unwrap().st(g).recvq.push_back(p);
+    }
+    fn dequeue_self(&mut self, g: &MutexGuard<'static, ()>) {
+        remove(&mut self.ch.obj().unwrap().st(g).recvq, &self.sg);
+    }
+    fn finish(&mut self) -> bool {
+        let Some(sg) = &self.sg else { return false };
+        if sg.success.load(Ordering::Acquire) {
+            // SAFETY: the sender that chose this case handed the value over.
+            self.v = unsafe { (*sg.elem.get()).take() };
+            true
+        } else {
+            self.v = Some(T::zero());
+            false
         }
-    }
-    fn key(&self) -> usize {
-        self.ch.addr()
     }
 }
 
+/// Takes the locks of a select's channels, each once, in the order of
+/// their addresses, so that two selects never wait for each other.
+fn lock_all(locks: &[&'static Mutex<()>]) -> Vec<MutexGuard<'static, ()>> {
+    locks.iter().map(|l| l.lock().unwrap_or_else(|e| e.into_inner())).collect()
+}
+
+/// The guard of the lock `l` among `locks`' guards.
+fn guard_of<'a>(guards: &'a [MutexGuard<'static, ()>], locks: &[&'static Mutex<()>], l: &'static Mutex<()>) -> &'a MutexGuard<'static, ()> {
+    let i = locks.iter().position(|x| std::ptr::eq(*x, l)).unwrap();
+    &guards[i]
+}
+
 /// `select`: returns the index of the case chosen, -1 for default, and
-/// for a receive whether it received a value.
+/// for a receive whether it received a value. A case on a nil channel
+/// is never chosen.
 pub fn select(cases: &mut [&mut dyn SelectCase], blocking: bool) -> (isize, bool) {
-    let mut g = sched::lock();
-    let mut registered = false;
-    loop {
-        let ready: Vec<usize> = (0..cases.len()).filter(|&i| cases[i].ready(&g)).collect();
-        if !ready.is_empty() {
-            if registered {
-                for c in cases.iter() {
-                    c.waiting(&g, -1);
-                }
-            }
-            let i = ready[rand_index(ready.len())];
-            let (g2, ok) = cases[i].commit(g);
-            drop(g2);
-            return (i as isize, ok);
+    let mut locks: Vec<&'static Mutex<()>> = cases.iter().filter_map(|c| c.lock_of()).collect();
+    locks.sort_by_key(|l| *l as *const Mutex<()> as usize);
+    locks.dedup_by_key(|l| *l as *const Mutex<()> as usize);
+    if locks.is_empty() {
+        if blocking {
+            block_forever()
         }
-        if !blocking {
-            return (-1, false);
-        }
-        if !registered {
-            // Its receives, waiting, make selects' sends on those
-            // channels ready: they look again, once per select.
-            for c in cases.iter() {
-                c.waiting(&g, 1);
-            }
-            registered = true;
-            for c in cases.iter() {
-                sched::notify_key(&mut g, c.key());
-            }
-        }
-        let keys: Vec<usize> = cases.iter().map(|c| c.key()).collect();
-        g = sched::wait_on_any(g, &keys);
+        return (-1, false);
     }
+    // The cases are looked at in a random order, as Go chooses among the
+    // ready ones at random.
+    let mut order: Vec<usize> = (0..cases.len()).filter(|&i| cases[i].lock_of().is_some()).collect();
+    for k in (1..order.len()).rev() {
+        order.swap(k, rand_index(k + 1));
+    }
+    let guards = lock_all(&locks);
+    for &i in &order {
+        let l = cases[i].lock_of().unwrap();
+        match cases[i].now(guard_of(&guards, &locks, l)) {
+            Now::NotReady => {}
+            Now::Done(ok, who) => {
+                drop(guards);
+                if let Some(who) = who {
+                    wake(who);
+                }
+                return (i as isize, ok);
+            }
+            Now::Closed => {
+                drop(guards);
+                plain_runtime_error("send on closed channel")
+            }
+        }
+    }
+    if !blocking {
+        return (-1, false);
+    }
+    let sel = SelectWait { done: AtomicBool::new(false), fired: AtomicUsize::new(usize::MAX) };
+    for &i in &order {
+        let l = cases[i].lock_of().unwrap();
+        cases[i].enqueue(guard_of(&guards, &locks, l), &sel, i);
+    }
+    sched::park(Guards::Many(guards));
+    // Chosen: the other cases come off their queues.
+    let guards = lock_all(&locks);
+    for &i in &order {
+        let l = cases[i].lock_of().unwrap();
+        cases[i].dequeue_self(guard_of(&guards, &locks, l));
+    }
+    drop(guards);
+    let i = sel.fired.load(Ordering::Acquire);
+    let ok = cases[i].finish();
+    (i as isize, ok)
 }

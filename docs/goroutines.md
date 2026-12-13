@@ -1,6 +1,6 @@
 # Goroutines on a scheduler of our own
 
-Status: steps 1 to 4 and 6 done (December 12, 2026): goroutines are
+Status: steps 1 to 4, 6 and 7 done (December 13, 2026): goroutines are
 coroutines on GOMAXPROCS workers, timers fire from the monitor's heap,
 and `iter.Pull`'s sequences run on coroutines. Finalizers still have a
 thread of their own.
@@ -55,10 +55,14 @@ Go's: goroutines are coroutines that a few OS threads run.
   stack pointer, load the other, pop. A new goroutine's first frame
   ends unwinding (`.cfi_undefined`), so `Backtrace` and Go panics stop
   at the goroutine's function.
-- **Waiting** stays `sched::wait_on`: the goroutine registers under the
-  scheduler's lock and switches away, and the scheduler releases the
-  lock on its own stack. `notify_key` puts the goroutines it wakes on
-  the run queue.
+- **Waiting** stays `sched::wait_on` for the runtime's semaphores and
+  sleeps: the goroutine registers under the scheduler's lock and
+  switches away, and the scheduler releases the lock on its own stack.
+  `notify_key` puts the goroutines it wakes on the run queue. Channels
+  wait as gc's do (step 7): each has a lock of its own, a goroutine
+  parks in the channel's queue (`sched::park`), and the goroutine that
+  completes its operation hands it the value and wakes it
+  (`sched::unpark`).
 - **Timers** are a heap that one thread serves. `time.Sleep` waits on
   the heap.
 - **Deadlock** is exact: the run queue empty, every worker idle, no
@@ -109,8 +113,8 @@ only past 256 MiB of Rust frames.
 ## What stays the same
 
 - The generated code. Nothing in the rules changes.
-- `sched::wait_on` and `notify_key`, and every channel, select and
-  `sync` operation written over them.
+- `sched::wait_on` and `notify_key`, and every `sync` operation written
+  over them.
 - A program with a data race keeps it: goroutines on different workers
   run in parallel.
 
@@ -156,5 +160,20 @@ only past 256 MiB of Rust frames.
    `iter.Pull` follows iter.go's Pull on top: thirty thousand sequences
    pulled and left running hold no threads, and take 0.46 s in a debug
    build where threads did not finish in 30 s.
+
+7. Channels with locks of their own. Every channel used to share the
+   scheduler's lock, and a change to a channel woke every goroutine
+   waiting on it to look again: a send to a pool of 32 workers woke all
+   32, and two workers fought over the one lock at every operation.
+   Each channel now has a lock, and queues of parked receivers and
+   senders, first to wait first, as gc's hchan has. A send hands its
+   value to the first parked receiver and wakes it alone; a receive
+   takes a parked sender's value; close wakes them all. A select takes
+   its channels' locks in the order of their addresses, parks a case
+   in each channel's queue, and the first goroutine to complete one of
+   them chooses it for the select, as gc's selectgo does. 200,000 jobs
+   through a pool of 32 workers took 1.6 s on one worker and 5.1 s on
+   two, and take 54 ms and 200 ms (gc: 57 ms and 88 ms); a pipeline of
+   five channels, 1.9 s on two workers, takes 0.28 s (gc: 74 ms).
 
 Each step ends with every fixture passing and self-hosting identical.

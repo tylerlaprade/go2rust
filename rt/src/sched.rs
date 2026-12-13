@@ -160,9 +160,9 @@ struct Shared {
     switches: AtomicU64,
     /// The goroutine it runs next: one its goroutine woke, which usually
     /// waits for it to wait in turn, as in a ping-pong over a channel.
-    /// Running it here saves a switch of threads. Changed only under the
-    /// lock; the monitor moves it to the run queue if the worker's
-    /// goroutine keeps running.
+    /// Running it here saves a switch of threads. Swapped atomically, by
+    /// the worker's goroutine and its worker, and by the monitor, which
+    /// moves it to the run queue if the worker's goroutine keeps running.
     next: std::sync::atomic::AtomicPtr<G>,
 }
 
@@ -174,6 +174,9 @@ enum Then {
     /// Release the lock: the goroutine is registered as waiting, and no
     /// wake-up may reach it before it has left its stack.
     Release(MutexGuard<'static, World>),
+    /// Release the locks of the channels it waits on, for the same
+    /// reason (park).
+    Unlock(Guards),
     /// Put it back on the run queue.
     Requeue,
     /// Free it: it has finished.
@@ -242,7 +245,28 @@ pub fn sleeping(d: i64) {
 /// The caller holds the lock.
 fn recheck(g: &mut MutexGuard<'static, World>) {
     if BLOCKED.load(Ordering::SeqCst) >= LIVE.load(Ordering::SeqCst) && SLEEPING.load(Ordering::SeqCst) == 0 {
+        if g.waiting.as_ref().is_none_or(|w| w.is_empty()) {
+            // Every goroutine left waits on a channel, where no waiting
+            // looks again.
+            deadlock();
+        }
         notify_all(g);
+    }
+}
+
+/// Go's deadlock: every goroutine waits, and no timer will wake one.
+fn deadlock() -> ! {
+    crate::print::flush_stdout();
+    crate::print::write_fd(2, b"fatal error: all goroutines are asleep - deadlock!\n\ngoroutine 1 [chan receive]:\nmain.main()\n");
+    std::process::exit(2);
+}
+
+/// One more goroutine waits: if that is every goroutine, with none asleep
+/// in a timer, it is Go's deadlock.
+fn now_blocked() {
+    let blocked = BLOCKED.fetch_add(1, Ordering::SeqCst) + 1;
+    if blocked >= LIVE.load(Ordering::SeqCst) && SLEEPING.load(Ordering::SeqCst) == 0 {
+        deadlock();
     }
 }
 
@@ -274,12 +298,7 @@ pub fn wait_on_any(mut g: MutexGuard<'static, World>, keys: &[usize]) -> MutexGu
             Waiter::Thread(p) => Waiter::Thread(p.clone()),
         });
     }
-    let blocked = BLOCKED.fetch_add(1, Ordering::SeqCst) + 1;
-    if blocked >= LIVE.load(Ordering::SeqCst) && SLEEPING.load(Ordering::SeqCst) == 0 {
-        crate::print::flush_stdout();
-        crate::print::write_fd(2, b"fatal error: all goroutines are asleep - deadlock!\n\ngoroutine 1 [chan receive]:\nmain.main()\n");
-        std::process::exit(2);
-    }
+    now_blocked();
     let mut g = match &me {
         Waiter::Thread(p) => p.wake.wait_while(g, |_| !p.woken.load(Ordering::SeqCst)).unwrap_or_else(|e| e.into_inner()),
         Waiter::G(_) => {
@@ -316,6 +335,105 @@ pub fn notify_all(g: &mut MutexGuard<'static, World>) {
     for (_, ws) in waiting {
         for w in ws {
             wake(g, w);
+        }
+    }
+}
+
+// ---- Parking on a channel.
+//
+// A goroutine that waits on a channel puts itself in the channel's queue
+// under the channel's lock, and parks: it switches to its worker, which
+// releases the lock once the goroutine is off its stack, so the goroutine
+// that takes it off the queue, under the lock, finds it parked. That one
+// wakes it with unpark, as gc's gopark and goready do.
+
+/// The locks of the channels a goroutine parks on, held until it is off
+/// its stack, and released when dropped.
+#[allow(dead_code)]
+pub enum Guards {
+    One(MutexGuard<'static, ()>),
+    Many(Vec<MutexGuard<'static, ()>>),
+}
+
+/// A goroutine parked on a channel, or a thread that is not a
+/// goroutine's.
+pub enum Parked {
+    G(*mut G),
+    Thread(Arc<ThreadPark>),
+}
+
+/// A thread parked on a channel: whether it has been woken, and where it
+/// waits for that.
+pub struct ThreadPark {
+    woken: Mutex<bool>,
+    wake: Condvar,
+}
+
+thread_local! {
+    static THREAD_PARK: Arc<ThreadPark> = Arc::new(ThreadPark { woken: Mutex::new(false), wake: Condvar::new() });
+}
+
+/// What parks when this goroutine or thread does, to be woken by unpark.
+/// Taken before it queues itself, under the channel's lock.
+pub(crate) fn parker() -> Parked {
+    let gp = current();
+    if gp.is_null() {
+        let p = THREAD_PARK.with(|p| p.clone());
+        *p.woken.lock().unwrap_or_else(|e| e.into_inner()) = false;
+        Parked::Thread(p)
+    } else {
+        Parked::G(gp)
+    }
+}
+
+impl Parked {
+    pub(crate) fn clone_ref(&self) -> Parked {
+        match self {
+            Parked::G(gp) => Parked::G(*gp),
+            Parked::Thread(p) => Parked::Thread(p.clone()),
+        }
+    }
+}
+
+// SAFETY: a parked goroutine is touched only by the goroutine that takes
+// it off its channel's queue.
+unsafe impl Send for Parked {}
+
+/// Parks the running goroutine, queued on channels whose locks `guards`
+/// hold, until unpark: the locks are released once it is off its stack.
+pub(crate) fn park(guards: Guards) {
+    now_blocked();
+    if current().is_null() {
+        let p = THREAD_PARK.with(|p| p.clone());
+        drop(guards);
+        let mut woken = p.woken.lock().unwrap_or_else(|e| e.into_inner());
+        while !*woken {
+            woken = p.wake.wait(woken).unwrap_or_else(|e| e.into_inner());
+        }
+    } else {
+        switch_to_worker(Then::Unlock(guards));
+    }
+}
+
+/// Wakes a goroutine parked on a channel, which the caller took off the
+/// channel's queue: woken by the running goroutine, it runs next on the
+/// same worker, as gc's ready runs it next.
+pub(crate) fn unpark(p: Parked) {
+    BLOCKED.fetch_sub(1, Ordering::SeqCst);
+    match p {
+        Parked::Thread(t) => {
+            *t.woken.lock().unwrap_or_else(|e| e.into_inner()) = true;
+            t.wake.notify_one();
+        }
+        Parked::G(gp) => {
+            let gp = match worker() {
+                Some(w) if !w.current.get().is_null() => w.shared.next.swap(gp, Ordering::SeqCst),
+                _ => gp,
+            };
+            if !gp.is_null() {
+                let mut g = lock();
+                ready(&mut g, gp);
+            }
         }
     }
 }
@@ -462,6 +580,7 @@ fn run_worker(first: bool) {
         let gp = w.current.replace(std::ptr::null_mut());
         match w.then.take() {
             Then::Release(guard) => drop(guard),
+            Then::Unlock(guards) => drop(guards),
             Then::Requeue => {
                 let mut g = lock();
                 g.push(gp);
