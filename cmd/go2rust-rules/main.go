@@ -257,6 +257,13 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	}
 	isMain := p.Name == "main"
 	root := e.CrateRoot(mods, initOrder(p), deps)
+	if d := literalDepth(p.TypesInfo, p.Syntax); d > deepLiterals {
+		// rustc expands each vec! of a nested literal (translation_rules
+		// 4.10) one level deeper than the one around it, and checks the
+		// nested types' traits as deep, both up to its recursion limit,
+		// 128 by default.
+		root = fmt.Sprintf("#![recursion_limit = \"%d\"]\n", 128+4*d) + root
+	}
 	if isMain {
 		root += rules.ProgramEntry()
 	}
@@ -467,4 +474,43 @@ func (t *translator) native(p *packages.Package) (string, error) {
 	}
 	t.done[p.PkgPath] = dir
 	return dir, nil
+}
+
+// deepLiterals is the depth of nested slice and map literals past which
+// a crate raises rustc's recursion limit.
+const deepLiterals = 64
+
+// literalDepth is how deep a package's slice and map literals nest in
+// one another, struct and array literals between them not counted.
+func literalDepth(info *types.Info, files []*ast.File) int {
+	depth := 0
+	var visit func(n ast.Node, d int)
+	visit = func(n ast.Node, d int) {
+		if lit, ok := n.(*ast.CompositeLit); ok {
+			if t := info.TypeOf(lit); t != nil {
+				switch t.Underlying().(type) {
+				case *types.Slice, *types.Map:
+					d++
+				}
+			}
+			depth = max(depth, d)
+			for _, el := range lit.Elts {
+				visit(el, d)
+			}
+			return
+		}
+		ast.Inspect(n, func(x ast.Node) bool {
+			if x != n {
+				if _, ok := x.(*ast.CompositeLit); ok {
+					visit(x, d)
+					return false
+				}
+			}
+			return true
+		})
+	}
+	for _, f := range files {
+		visit(f, 0)
+	}
+	return depth
 }
