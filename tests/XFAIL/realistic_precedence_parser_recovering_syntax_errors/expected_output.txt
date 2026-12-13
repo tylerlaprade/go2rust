@@ -1,0 +1,18 @@
+"1 + 2 * 3"                  (1 + (2 * 3)) => 7 | 7.0000 | 7.000000e+00 | 7
+"(1 + 2) * 3"                ((1 + 2) * 3) => 9 | 9.0000 | 9.000000e+00 | 9
+"2 ^ 3 ^ 2"                  (2 ^ (3 ^ 2)) => 512 | 512.0000 | 5.120000e+02 | 512
+"-x ^ 2"                     ((-x) ^ 2) => 9 | 9.0000 | 9.000000e+00 | 9
+"sqrt(16) + max(1, 7, 3) % 4" (sqrt(16) + (max(1, 7, 3) % 4)) => 7 | 7.0000 | 7.000000e+00 | 7
+"hypot(3, 4) / 0"            (hypot(3, 4) / 0) => +Inf | +Inf | +Inf | +Inf
+"-1 / 0 * 0"                 (((-1) / 0) * 0) => NaN | NaN | NaN | NaN
+"big * big"                  (big * big) => +Inf | +Inf | +Inf | +Inf
+"1.5e3 + 2.5e-1"             (1500 + 0.25) => 1500.25 | 1500.2500 | 1.500250e+03 | 1500.25
+"y + 1"                      (y + 1) => error: undefined variable y
+"foo(1)"                     foo(1) => error: unknown function foo
+"1 + * 2"                    parse error: syntax error at 4: unexpected OP("*")@4 (as SyntaxError: true)
+"3 $ 4"                      parse error: syntax error at 2: unexpected '$' (as SyntaxError: true)
+"(1 + 2"                     parse error: syntax error at 6: expected ), got EOF("")@6 (as SyntaxError: true)
+"1..2"                       parse error: syntax error at 0: strconv.ParseFloat: parsing "1..2": invalid syntax (as SyntaxError: true)
+"pi * x ^ 2"                 (pi * (x ^ 2)) => 28.274333882308138 | 28.2743 | 2.827433e+01 | 28.274333882308138
+[IDENT("max")@0 (("(")@3 IDENT("a_1")@4 ,(",")@7 NUM("2.5")@9 )(")")@12 EOF("")@13]
+2.5 42 ff 0002.718 +7 U+03BB 😀

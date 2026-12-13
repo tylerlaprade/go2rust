@@ -1,0 +1,14 @@
+job 0: 4 words: THE QUICK BROWN FOX
+job 1: 5 words: JUMPS OVER THE LAZY DOG
+job 2 failed: job 2: empty job (empty: true)
+job 3: 3 words: THE DOG BARKS
+job 4: 9 words: A FOX IS QUICK AND THE DOG IS LAZY
+job 5 failed: job 5: empty job (empty: true)
+job 6: 4 words: GO CHANNELS COMPOSE NICELY
+processed: 7 errors: 2
+top words: [the=4 dog=3 fox=2 is=2 lazy=2]
+sum of squares: 99
+ctx2: context canceled true
+map[0:8 1:7 2:7 3:7 4:7 5:7 6:7]
+got three
+closed channel gives 0 false

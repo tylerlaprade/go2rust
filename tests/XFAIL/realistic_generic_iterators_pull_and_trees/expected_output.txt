@@ -1,0 +1,22 @@
+6 3.75 30.5
+[* ** ***]
+[0 2 4 6 8 10]
+0:delta 1:gamma 2:beta 
+delta true 3
+alpha=[](nil=true) mid=[2 3](nil=false) zeta=[1](nil=false) 
+[<a, 1.5> <b, 2.5>] 2
+<a, 1.5> <b, 2.5> main.Pair[string,float64]
+[{Alice 30} {Carol 30} {Bob 25} {Dan 20}]
+2 true 1 true
+9.5 [1 2 3 1]
+[a c e m x z]
+first after e: m
+[20 25 30] map[20:[Dan] 25:[Bob] 30:[Alice Carol]]
+3 2 false
+4.000000 <nil> false
+1.414214 <nil> false
+0.000000 sqrt of -4: negative true
+7
+0;1;2;
+0h1é2l3l4o
+[[1 2] [3 4] [5]]

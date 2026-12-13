@@ -1,0 +1,55 @@
+ok: HW-100 5
+missing: take "HW-999": item not found
+short by 1: take: insufficient stock for SV-300: have 1, asked 2
+ok: HW-101 30
+     SKU|            Name|  Category|   Price|  Qty|
+  HW-100|        Keyboard|  hardware|   49.99|   15|
+  HW-101|           Mouse|  hardware|   19.50|    0|
+  SW-200|  Editor License|  software|  120.00|    3|
+  SV-300|    Support Plan|   service|  999.50|    1|
+total value:    2109.35
+  hardware    749.85  35.5%
+  software    360.00  17.1%
+  service     999.50  47.4%
+map[hardware:749.85 software:360 service:999.5]
+[
+  {
+    "sku": "HW-100",
+    "name": "Keyboard",
+    "category": "hardware",
+    "price": 49.99,
+    "qty": 15,
+    "tags": [
+      "usb",
+      "input"
+    ]
+  },
+  {
+    "sku": "HW-101",
+    "name": "Mouse",
+    "category": "hardware",
+    "price": 19.5
+  },
+  {
+    "sku": "SV-300",
+    "name": "Support Plan",
+    "category": "service",
+    "price": 999.5,
+    "qty": 1
+  },
+  {
+    "sku": "SW-200",
+    "name": "Editor License",
+    "category": "software",
+    "price": 120,
+    "qty": 3,
+    "attrs": {
+      "seats": "5",
+      "term": "1y"
+    }
+  }
+]
+unmarshal error: json: cannot unmarshal string into Go struct field Item.category of type main.Category
+4 items back, first {SKU:HW-100 Name:Keyboard Category:hardware Price:49.99 Qty:15 Tags:[usb input] Attrs:map[] internal:0}
+add HW-100; add SW-200; add SV-300; add HW-101; restock HW-100 +8; take HW-100 -5; take HW-101 -30
+json: cannot unmarshal string into Go struct field .Price of type float64

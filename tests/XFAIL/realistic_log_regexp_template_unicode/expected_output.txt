@@ -1,0 +1,31 @@
+7 entries, bad lines [5]
+map[ERROR:2 INFO:4 WARN:1] [db@10:16:44(1532ms) api@10:19:12(250ms)]
+map["action":"login" "ip":"10.0.0.9" "reason":"bad password" "user":"bob"]
+SELECT * FROM t | bad password
+Report for 2026-12-01: 7 entries
+0. INFO   AUTH 3 fields
+1. WARN   AUTH 4 fields
+2. ERROR  DB 2 fields
+errors: db, api---
+[a in of wife acknowledged be]
+21 12 GRÜßE, 世界! 🌍 Hello World
+2:ü(U+00FC,2 bytes) 4:ß(U+00DF,2 bytes) 9:世(U+4E16,3 bytes) 12:界(U+754C,3 bytes) 17:🌍(U+1F30D,4 bytes) 
+4772c3bcc3
+47 72 c3 bc c3
+6869
+"Grüße, 世界! 🌍"
+"Gr\u00fc\u00dfe, \u4e16\u754c! \U0001f30d"
+"f\xffo" false [102 65533 111]
+[Alice@Example.com bob@test.com]
+Contact: <Example:Alice>, <test:bob>; nobody@nowhere.org
+Contact: alice@example.com, bob@test.com; nobody@nowhere.org
+[  ] 2 true
+["a" "b" "c" "d"]
+00001101|100|0xbee|010| 42| 99.4%
+false true
+a&lt;b &amp;&amp; c&gt;d
+ABC
+"tab\there \"quoted\" ☺\x00" "\u263a" '\n'
+false strconv.ParseBool: parsing "maybe": invalid syntax
+9223372036854775807 strconv.ParseInt: parsing "7fffffffffffffff0": value out of range
+255 -45 -11111111 [120 61 34 121 34]
