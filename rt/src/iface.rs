@@ -365,14 +365,23 @@ impl GoHash for bool {
         h.write_u8(*self as u8)
     }
 }
+// -0 hashes as 0, which it equals. A NaN equals nothing, so a map gets a
+// new entry for each NaN key: gc hashes it at random, so that many NaN
+// keys do not all land in one place, each inserted looking at the rest.
 impl GoHash for f64 {
     fn go_hash(&self, h: &mut dyn Hasher) {
+        if self.is_nan() {
+            return h.write_u64(crate::native::rand64());
+        }
         let v = if *self == 0.0 { 0.0f64 } else { *self };
         h.write_u64(v.to_bits())
     }
 }
 impl GoHash for f32 {
     fn go_hash(&self, h: &mut dyn Hasher) {
+        if self.is_nan() {
+            return h.write_u64(crate::native::rand64());
+        }
         let v = if *self == 0.0 { 0.0f32 } else { *self };
         h.write_u32(v.to_bits())
     }
