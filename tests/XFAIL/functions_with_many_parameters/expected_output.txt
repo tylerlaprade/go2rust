@@ -1,0 +1,4 @@
+210
+func(int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int) int
+true 20
+190
