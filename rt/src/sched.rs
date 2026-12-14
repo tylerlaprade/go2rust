@@ -626,13 +626,14 @@ fn run_worker(first: bool) {
 /// The monitor: starts a worker when every worker has been running one
 /// goroutine for 10 ms (gc's time slice, after which it would preempt
 /// the goroutine) with others ready to run, and wakes the goroutines
-/// whose sleep is over. A collection, which stops every thread, does not
-/// count, and neither does a worker still starting.
+/// whose sleep is over. Time in collections, which stop every thread,
+/// does not count, and neither does a worker still starting.
 fn monitor() {
     let tick = Duration::from_millis(1);
     let mut g = lock();
-    // Since when, and at what progress, every worker has been held.
-    let mut held: Option<(Instant, Progress)> = None;
+    // Since when, with collections having taken how long, and at what
+    // progress, every worker has been held.
+    let mut held: Option<(Instant, Duration, Progress)> = None;
     // Each worker's switches when the monitor last looked, by its record.
     let mut last: HashMap<usize, u64> = HashMap::new();
     let mut stale: Vec<*mut G> = Vec::new();
@@ -682,15 +683,16 @@ fn monitor() {
         }
         let stalled = !g.ready.is_empty() && g.idle == 0 && g.starting == 0;
         held = match held {
-            Some((since, p)) if stalled && p == Progress::of(&g) => {
-                if now - since >= SLICE && g.workers < MAX_WORKERS {
+            Some((since, collected, p)) if stalled && p == Progress::of(&g) => {
+                let ran = (now - since).saturating_sub(crate::gc::collecting() - collected);
+                if ran >= SLICE && g.workers < MAX_WORKERS {
                     start_worker(&mut g);
                     None
                 } else {
-                    Some((since, p))
+                    Some((since, collected, p))
                 }
             }
-            _ if stalled => Some((now, Progress::of(&g))),
+            _ if stalled => Some((now, crate::gc::collecting(), Progress::of(&g))),
             _ => None,
         };
         // While a worker runs a goroutine, the monitor looks every
@@ -711,18 +713,16 @@ fn monitor() {
 }
 
 /// What the monitor measures the workers' progress by: goroutines taken
-/// off the run queue, each worker's switches, and collections, which
-/// stop every thread.
+/// off the run queue and each worker's switches.
 #[derive(PartialEq)]
 struct Progress {
     taken: u64,
     switches: Vec<u64>,
-    collections: usize,
 }
 
 impl Progress {
     fn of(g: &World) -> Progress {
-        Progress { taken: g.taken, switches: g.shared.iter().map(|p| p.switches.load(Ordering::Relaxed)).collect(), collections: crate::gc::collections() }
+        Progress { taken: g.taken, switches: g.shared.iter().map(|p| p.switches.load(Ordering::Relaxed)).collect() }
     }
 }
 

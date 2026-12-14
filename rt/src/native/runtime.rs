@@ -404,9 +404,12 @@ pub fn NumGoroutine() -> isize {
     crate::sched::live() as isize
 }
 
-/// A full collection.
+/// A full collection. Go's blocks its caller while the collection
+/// marks and sweeps, and other goroutines run meanwhile; this collector
+/// stops every thread instead, and the caller yields after it.
 pub fn GC() {
-    crate::gc::collect()
+    crate::gc::collect();
+    crate::sched::yield_now()
 }
 
 // Call stacks: the Go frames of the goroutine, from the translator's

@@ -16,6 +16,7 @@
 
 use std::alloc::{GlobalAlloc, Layout};
 use std::ffi::c_void;
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 
 extern "C" {
     fn GC_init();
@@ -52,6 +53,7 @@ extern "C" {
     fn GC_disable();
     fn GC_enable();
     fn GC_gcollect_and_unmap();
+    fn GC_set_on_collection_event(f: Option<extern "C" fn(std::ffi::c_int)>);
     fn pthread_create(t: *mut u64, attr: *const PthreadAttr, start: extern "C" fn(*mut c_void) -> *mut c_void, arg: *mut c_void) -> i32;
     fn pthread_join(t: u64, ret: *mut *mut c_void) -> i32;
     fn pthread_detach(t: u64) -> i32;
@@ -113,6 +115,7 @@ pub fn init() {
         GC_init();
         GC_allow_register_threads();
         register_first_thread_tls();
+        GC_set_on_collection_event(Some(collection_event));
     }
     set_gc_percent(gogc());
 }
@@ -238,6 +241,33 @@ pub fn push_stacks(each: fn(&mut dyn FnMut(*mut u8, *mut u8))) {
 /// The collections so far.
 pub fn collections() -> usize {
     unsafe { GC_get_gc_no() }
+}
+
+/// When the collection under way started, on the runtime's clock.
+static COLLECTION_STARTED: AtomicI64 = AtomicI64::new(0);
+/// The nanoseconds collections have taken, in all.
+static COLLECTING: AtomicU64 = AtomicU64::new(0);
+
+/// The collector's notice of a step of a collection, given with its
+/// lock held: one collection runs at a time.
+extern "C" fn collection_event(event: std::ffi::c_int) {
+    // gc.h's GC_EVENT_START and GC_EVENT_END.
+    const START: std::ffi::c_int = 0;
+    const END: std::ffi::c_int = 5;
+    match event {
+        START => COLLECTION_STARTED.store(crate::native::nanotime(), Ordering::Relaxed),
+        END => {
+            let took = crate::native::nanotime() - COLLECTION_STARTED.load(Ordering::Relaxed);
+            COLLECTING.fetch_add(took.max(0) as u64, Ordering::Relaxed);
+        }
+        _ => {}
+    }
+}
+
+/// How long collections have taken so far, in all: time in which every
+/// thread stood still.
+pub fn collecting() -> std::time::Duration {
+    std::time::Duration::from_nanos(COLLECTING.load(Ordering::Relaxed))
 }
 
 /// What the collector's heap holds, in bytes, and its collections.
