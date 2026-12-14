@@ -1,0 +1,8 @@
+[{0 x} {1 y}] [{0 1.5}]
+main.pair[string] main.pair[float64]
+2 2
+main.key[string,float64] {a} key[string,float64]
+main.plain[string,float64] {1} plain[string,float64]
+main.both[string,float64] { 0} both[string,float64]
+false
+{98 2} main.entry[int32]
