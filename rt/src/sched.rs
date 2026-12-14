@@ -553,7 +553,7 @@ pub fn do_spin() {
 /// `go f()`: starts a goroutine running `f`.
 pub fn spawn(f: impl FnOnce() + Send + 'static) {
     goroutine_started();
-    let gp = new_g(Stack::new(), move || {
+    let gp = new_g(None, move || {
         crate::panic::run_goroutine(f);
         goroutine_finished();
     });
@@ -561,12 +561,17 @@ pub fn spawn(f: impl FnOnce() + Send + 'static) {
     ready(&mut g, gp);
 }
 
-/// A goroutine that runs `f` on `stack` and then frees itself.
-fn new_g(stack: Stack, f: impl FnOnce() + Send + 'static) -> *mut G {
-    let ctx = Context::new(stack, move |_| {
+/// A goroutine that runs `f` on `stack`, or a goroutine's stack from the
+/// pool when it first runs, and then frees itself.
+fn new_g(stack: Option<Stack>, f: impl FnOnce() + Send + 'static) -> *mut G {
+    let run = move |_| {
         f();
         switch_to_worker(Then::Free);
-    });
+    };
+    let ctx = match stack {
+        Some(stack) => Context::new(stack, run),
+        None => Context::later(run),
+    };
     Box::into_raw(Box::new(G { ctx, local: Local::new(), woken: false }))
 }
 
@@ -574,7 +579,7 @@ fn new_g(stack: Stack, f: impl FnOnce() + Send + 'static) -> *mut G {
 /// this thread as the first worker. Does not return: `f` ends the
 /// program.
 pub fn run_main(f: impl FnOnce() + Send + 'static) -> ! {
-    let gp = new_g(Stack::main(), f);
+    let gp = new_g(Some(Stack::main()), f);
     {
         let mut g = lock();
         g.workers += 1;
@@ -914,7 +919,7 @@ thread_local! {
 /// reference to it.
 pub fn new_coro(f: impl FnOnce(&'static Coro) + Send + 'static) -> &'static Coro {
     let c: &'static Coro = Box::leak(Box::new(Coro { ctx: AtomicPtr::new(std::ptr::null_mut()), gp: AtomicPtr::new(std::ptr::null_mut()), own: AtomicPtr::new(std::ptr::null_mut()), exited: AtomicBool::new(false) }));
-    let ctx = Context::new(Stack::new(), move |_| {
+    let ctx = Context::later(move |_| {
         // As gc's corostart: Goexit too ends the coroutine.
         crate::panic::run_goroutine(|| f(c));
         c.exited.store(true, Ordering::Release);

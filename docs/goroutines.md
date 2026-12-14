@@ -47,9 +47,14 @@ Go's: goroutines are coroutines that a few OS threads run.
 - **Workers.** `GOMAXPROCS` threads run goroutines from one run queue.
 - **Stacks** are slots in one reserved region of address space
   (`MAP_NORESERVE`): 256 MiB for each goroutine, 1 GiB for main, as gc
-  allows 1 GB. Pages are committed when touched. A finished goroutine's
-  slot goes back to a free list, its pages beyond the first few
-  returned to the system (`MADV_DONTNEED`).
+  allows 1 GB. Pages are committed when touched. A goroutine takes its
+  slot when it first runs, not when it is started, so goroutines
+  waiting to run hold none, and it takes the slot the last goroutine to
+  finish gave back, whose pages are still there. A finished goroutine's
+  slot goes back to the free list; a slot that was used deep gives its
+  pages beyond the first 64 KiB back to the system (`MADV_DONTNEED`),
+  and a mapping of 64 slots all free gives back all of its pages,
+  unless it is the only such mapping.
 - **The switch** is a dozen instructions of assembly per architecture
   (x86-64 and AArch64): push the callee-saved registers, store the
   stack pointer, load the other, pop. A new goroutine's first frame

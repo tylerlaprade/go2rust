@@ -59,12 +59,14 @@ pub struct Stack {
 
 unsafe impl Send for Stack {}
 
-/// The slots of finished goroutines, how many slots there are, and the
-/// mappings they are slots of.
+/// The slots of finished goroutines, how many slots there are, the
+/// mappings they are slots of, and the one mapping whose slots are all
+/// free that keeps its pages.
 struct Pool {
     free: Vec<Stack>,
     made: usize,
     chunks: Vec<Chunk>,
+    idle: Option<usize>,
 }
 
 /// A mapping of slots: where it starts, and how many of its slots are
@@ -76,7 +78,7 @@ struct Chunk {
 
 unsafe impl Send for Chunk {}
 
-static POOL: Mutex<Pool> = Mutex::new(Pool { free: Vec::new(), made: 0, chunks: Vec::new() });
+static POOL: Mutex<Pool> = Mutex::new(Pool { free: Vec::new(), made: 0, chunks: Vec::new(), idle: None });
 
 fn page() -> usize {
     unsafe { getpagesize() as usize }
@@ -118,6 +120,9 @@ impl Stack {
         }
         let s = pool.free.pop().unwrap();
         pool.chunks[s.chunk].free -= 1;
+        if pool.idle == Some(s.chunk) {
+            pool.idle = None;
+        }
         s
     }
 
@@ -132,7 +137,10 @@ impl Stack {
     /// `deepest` is the lowest stack pointer it is known to have had. A
     /// deep stack gives its pages below the top few back to the system
     /// at once; the others' go back when every slot of their mapping is
-    /// free, in one call.
+    /// free, in one call, but for one such mapping, which keeps them for
+    /// the goroutines to come: a program that starts and finishes a few
+    /// goroutines at a time would otherwise give the pages back and fault
+    /// them in again for each.
     pub fn release(self, deepest: *const u8) {
         if self.size != SIZE {
             return;
@@ -147,7 +155,13 @@ impl Stack {
         let chunk = &mut pool.chunks[self.chunk];
         chunk.free += 1;
         if chunk.free == SLOTS_PER_CHUNK {
-            unsafe { madvise(chunk.base as *mut c_void, SLOTS_PER_CHUNK * SIZE, MADV_DONTNEED) };
+            let base = chunk.base;
+            match pool.idle {
+                None => pool.idle = Some(self.chunk),
+                Some(_) => unsafe {
+                    madvise(base as *mut c_void, SLOTS_PER_CHUNK * SIZE, MADV_DONTNEED);
+                },
+            }
         }
         pool.free.push(self);
     }
@@ -219,6 +233,29 @@ impl Context {
         Context::link(c)
     }
 
+    /// A context like `new`'s that takes its stack at the first switch to
+    /// it: a goroutine that has yet to run holds no stack, so a program
+    /// that starts many before they run does not touch a stack for each,
+    /// and each that runs takes the stack the last to finish gave back.
+    pub fn later(f: impl FnOnce(usize) + 'static) -> Box<Context> {
+        let null = std::ptr::null_mut();
+        Context::link(Box::new(Context { sp: null, deepest: null, top: null, running: false, prev: std::ptr::null_mut(), next: std::ptr::null_mut(), stack: None, start: Some(Box::new(f)) }))
+    }
+
+    /// Gives a context `later` made its stack, before the first switch to
+    /// it.
+    unsafe fn take_stack(&mut self) {
+        let stack = Stack::new();
+        let sp = prepare(&stack, begin, self as *mut Context as usize);
+        // Under the collector's lock: it scans the context once sp is set.
+        crate::gc::lock();
+        self.top = stack.top;
+        self.deepest = stack.top;
+        self.stack = Some(stack);
+        self.sp = sp;
+        crate::gc::unlock();
+    }
+
     fn link(mut c: Box<Context>) -> Box<Context> {
         let p = &mut *c as *mut Context;
         crate::gc::lock();
@@ -280,6 +317,9 @@ impl Drop for Context {
 /// `from` is the context this thread runs; `to` is not running, and
 /// neither is dropped while suspended.
 pub unsafe fn switch_to(from: *mut Context, to: *mut Context, msg: usize) -> usize {
+    if (*to).stack.is_none() && (*to).start.is_some() {
+        (*to).take_stack();
+    }
     crate::gc::lock();
     (*from).running = false;
     (*to).running = true;
