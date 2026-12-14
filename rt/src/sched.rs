@@ -37,11 +37,22 @@ use crate::stack::{switch_to, Context, Stack};
 
 /// Goroutines that have started and not finished, main's included.
 static LIVE: AtomicI64 = AtomicI64::new(1);
-/// Goroutines asleep in Go's timers.
-static SLEEPING: AtomicI64 = AtomicI64::new(0);
-/// Goroutines waiting that no wake-up has reached yet. Changed only
-/// under the lock.
-static BLOCKED: AtomicI64 = AtomicI64::new(0);
+/// What Go's deadlock check weighs, in one word, so that one read sees
+/// all of it at one moment: in the high half, what can still wake a
+/// goroutine, every live goroutine and every armed timer (a sleeping
+/// goroutine's too); in the low half, the goroutines waiting that no
+/// wake-up has reached yet. As many waiting as there are wakers is Go's
+/// deadlock: every goroutine waits, and no timer will wake one. (Two
+/// counters read one after the other could each be read at a different
+/// moment, and add up to a deadlock that never was.)
+static WEIGHT: AtomicU64 = AtomicU64::new(WAKER);
+const WAKER: u64 = 1 << 32;
+const WAITER: u64 = 1;
+
+/// Whether a weight is a deadlock.
+fn dead(w: u64) -> bool {
+    w & (WAKER - 1) >= w >> 32
+}
 
 /// The lock that channels, select, the runtime's semaphores and the
 /// scheduler share. One lock makes a select's look at all its channels
@@ -226,16 +237,19 @@ fn maxprocs() -> usize {
 
 pub fn goroutine_started() {
     LIVE.fetch_add(1, Ordering::SeqCst);
+    WEIGHT.fetch_add(WAKER, Ordering::SeqCst);
 }
 
 pub fn goroutine_finished() {
     LIVE.fetch_sub(1, Ordering::SeqCst);
+    WEIGHT.fetch_sub(WAKER, Ordering::SeqCst);
     let mut g = lock();
     recheck(&mut g);
 }
 
+/// `d` more timers armed, or fewer.
 pub fn sleeping(d: i64) {
-    SLEEPING.fetch_add(d, Ordering::SeqCst);
+    WEIGHT.fetch_add((d as u64).wrapping_mul(WAKER), Ordering::SeqCst);
     if d < 0 {
         let mut g = lock();
         recheck(&mut g);
@@ -248,7 +262,7 @@ pub fn sleeping(d: i64) {
 /// otherwise only a goroutine starting to wait can, which looks itself.
 /// The caller holds the lock.
 fn recheck(g: &mut MutexGuard<'static, World>) {
-    if BLOCKED.load(Ordering::SeqCst) >= LIVE.load(Ordering::SeqCst) && SLEEPING.load(Ordering::SeqCst) == 0 {
+    if dead(WEIGHT.load(Ordering::SeqCst)) {
         if g.waiting.as_ref().is_none_or(|w| w.is_empty()) {
             // Every goroutine left waits on a channel, where no waiting
             // looks again.
@@ -268,8 +282,7 @@ fn deadlock() -> ! {
 /// One more goroutine waits: if that is every goroutine, with none asleep
 /// in a timer, it is Go's deadlock.
 fn now_blocked() {
-    let blocked = BLOCKED.fetch_add(1, Ordering::SeqCst) + 1;
-    if blocked >= LIVE.load(Ordering::SeqCst) && SLEEPING.load(Ordering::SeqCst) == 0 {
+    if dead(WEIGHT.fetch_add(WAITER, Ordering::SeqCst) + WAITER) {
         deadlock();
     }
 }
@@ -448,7 +461,7 @@ pub(crate) fn park(guards: Guards) {
 /// channel's queue: woken by the running goroutine, it runs next on the
 /// same worker, as gc's ready runs it next.
 pub(crate) fn unpark(p: Parked) {
-    BLOCKED.fetch_sub(1, Ordering::SeqCst);
+    WEIGHT.fetch_sub(WAITER, Ordering::SeqCst);
     match p {
         Parked::Thread(t) => {
             *t.woken.lock().unwrap_or_else(|e| e.into_inner()) = true;
@@ -471,7 +484,7 @@ fn wake(g: &mut MutexGuard<'static, World>, w: Waiter) {
     match w {
         Waiter::Thread(p) => {
             if !p.woken.swap(true, Ordering::SeqCst) {
-                BLOCKED.fetch_sub(1, Ordering::SeqCst);
+                WEIGHT.fetch_sub(WAITER, Ordering::SeqCst);
                 p.wake.notify_one();
             }
         }
@@ -480,7 +493,7 @@ fn wake(g: &mut MutexGuard<'static, World>, w: Waiter) {
             let woken = unsafe { &mut (*gp).woken };
             if !*woken {
                 *woken = true;
-                BLOCKED.fetch_sub(1, Ordering::SeqCst);
+                WEIGHT.fetch_sub(WAITER, Ordering::SeqCst);
                 ready_next(g, gp);
             }
         }
