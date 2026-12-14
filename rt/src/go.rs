@@ -1159,7 +1159,7 @@ impl Iface {
     pub fn is<T: GoType>(&self) -> bool {
         let want = T::go_type();
         match self.t {
-            Some(t) if want.kind == Kind::Interface => t.implements(want.imethods),
+            Some(t) if want.kind == Kind::Interface => t.implements(want),
             Some(t) => crate::iface::same(t, want),
             None => false,
         }
@@ -1192,18 +1192,18 @@ impl Iface {
         self.val_opt().and_then(|v| v.downcast_ref::<T>()).cloned()
     }
 
-    /// `x.(I)` for an interface I with these methods.
-    pub fn assert_iface(&self, methods: &[&str], to: &str) -> Iface {
-        if self.implements(methods) {
+    /// `x.(I)` for an interface I that needs these methods.
+    pub fn assert_iface(&self, needs: impl crate::iface::Needs, to: &str) -> Iface {
+        if self.implements(needs) {
             return self.clone();
         }
-        let missing = self.t.and_then(|t| methods.iter().find(|m| !t.has_method(m)).map(|m| crate::iface::bare_method_name(m)));
-        crate::panic::type_assertion(if self.t.is_none() { "interface" } else { "interface {}" }, self.ty(), to, missing)
+        let missing = self.t.and_then(|t| needs.missing(t));
+        crate::panic::type_assertion(if self.t.is_none() { "interface" } else { "interface {}" }, self.ty(), to, missing.as_deref())
     }
 
     /// `v, ok := x.(I)`.
-    pub fn assert_iface_ok(&self, methods: &[&str]) -> (Iface, bool) {
-        if self.implements(methods) {
+    pub fn assert_iface_ok(&self, needs: impl crate::iface::Needs) -> (Iface, bool) {
+        if self.implements(needs) {
             (self.clone(), true)
         } else {
             (Iface::zero(), false)
@@ -1246,20 +1246,20 @@ impl crate::iface::NonEmpty {
         self.to_any().assert_ok::<T>()
     }
 
-    pub fn implements(&self, methods: &[&str]) -> bool {
-        self.to_any().implements(methods)
+    pub fn implements(&self, needs: impl crate::iface::Needs) -> bool {
+        self.to_any().implements(needs)
     }
 
-    pub fn assert_iface(&self, methods: &[&str], to: &str) -> Iface {
-        self.to_any().assert_iface(methods, to)
+    pub fn assert_iface(&self, needs: impl crate::iface::Needs, to: &str) -> Iface {
+        self.to_any().assert_iface(needs, to)
     }
 
-    pub fn assert_iface_ok(&self, methods: &[&str]) -> (Iface, bool) {
-        self.to_any().assert_iface_ok(methods)
+    pub fn assert_iface_ok(&self, needs: impl crate::iface::Needs) -> (Iface, bool) {
+        self.to_any().assert_iface_ok(needs)
     }
 
-    pub fn assert_iface_named(&self, methods: &[&str], from: &str, to: &str) -> Iface {
-        self.to_any().assert_iface_named(methods, from, to)
+    pub fn assert_iface_named(&self, needs: impl crate::iface::Needs, from: &str, to: &str) -> Iface {
+        self.to_any().assert_iface_named(needs, from, to)
     }
 
     pub fn get<T: Clone + 'static>(&self, t: &'static Type) -> Option<T> {

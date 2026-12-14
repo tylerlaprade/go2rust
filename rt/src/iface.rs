@@ -251,9 +251,60 @@ impl Type {
         self.mnames.binary_search(&key).is_ok() || self.mnames.binary_search(&name).is_ok() || (name.len() == key.len() && self.mnames.iter().any(|m| method_name(m) == name))
     }
 
-    /// Whether the method set has every one of these methods.
-    pub fn implements(&self, names: &[&str]) -> bool {
-        names.iter().all(|m| self.has_method(m))
+    /// Whether the method set has every method an interface needs.
+    pub fn implements(&self, needs: impl Needs) -> bool {
+        needs.met_by(self)
+    }
+
+    /// Whether the method set has the method with this key; one keyed by
+    /// its name alone must also be of type `typ`, when that is known.
+    fn has_method_of(&self, key: &str, typ: Option<&fn() -> &'static Type>) -> bool {
+        match typ {
+            Some(typ) if !key.contains('(') => {
+                let want = typ();
+                self.methods.iter().any(|m| method_name(m.name) == key && same((m.typ)(), want))
+            }
+            _ => self.has_method(key),
+        }
+    }
+}
+
+/// What an interface needs of a dynamic type's methods: their keys,
+/// which spell their signatures, or the interface type's descriptor,
+/// which has its methods' types, also where the keys cannot spell them:
+/// in a generic function a method of Getter[T] is keyed by its name
+/// alone, and only the instance's descriptor knows that Get returns int.
+pub trait Needs: Copy {
+    /// Whether the method set of `t` has every method needed.
+    fn met_by(self, t: &Type) -> bool;
+    /// A method needed that `t` lacks, by its name, for Go's message.
+    fn missing(self, t: &Type) -> Option<String>;
+}
+
+impl Needs for &[&str] {
+    fn met_by(self, t: &Type) -> bool {
+        self.iter().all(|m| t.has_method(m))
+    }
+    fn missing(self, t: &Type) -> Option<String> {
+        self.iter().find(|m| !t.has_method(m)).map(|m| bare_method_name(m).to_string())
+    }
+}
+
+impl<const N: usize> Needs for &[&str; N] {
+    fn met_by(self, t: &Type) -> bool {
+        (&self[..]).met_by(t)
+    }
+    fn missing(self, t: &Type) -> Option<String> {
+        (&self[..]).missing(t)
+    }
+}
+
+impl Needs for &'static Type {
+    fn met_by(self, t: &Type) -> bool {
+        self.imethods.iter().enumerate().all(|(k, key)| t.has_method_of(key, self.itypes.get(k)))
+    }
+    fn missing(self, t: &Type) -> Option<String> {
+        self.imethods.iter().enumerate().find(|(k, key)| !t.has_method_of(key, self.itypes.get(*k))).map(|(_, key)| bare_method_name(key).to_string())
     }
 }
 
@@ -542,20 +593,20 @@ impl Iface {
     }
 
     /// Whether the dynamic type has every method of an interface.
-    pub fn implements(&self, methods: &[&str]) -> bool {
+    pub fn implements(&self, needs: impl Needs) -> bool {
         match self.t {
-            Some(t) => t.implements(methods),
+            Some(t) => t.implements(needs),
             None => false,
         }
     }
 
     /// `x.(I)` of an interface type I.
-    pub fn assert_iface_named(&self, methods: &[&str], from: &str, to: &str) -> Iface {
-        if self.implements(methods) {
+    pub fn assert_iface_named(&self, needs: impl Needs, from: &str, to: &str) -> Iface {
+        if self.implements(needs) {
             return self.clone();
         }
-        let missing = self.t.and_then(|t| methods.iter().find(|m| !t.has_method(m)).map(|m| bare_method_name(m)));
-        crate::panic::type_assertion(if self.t.is_none() { "interface" } else { from }, self.ty(), to, missing)
+        let missing = self.t.and_then(|t| needs.missing(t));
+        crate::panic::type_assertion(if self.t.is_none() { "interface" } else { from }, self.ty(), to, missing.as_deref())
     }
 
     /// The data word: the value of a direct type, else the address of the

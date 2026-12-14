@@ -541,8 +541,16 @@ func (e *Emitter) typeAssertOk(x *ast.TypeAssertExpr) string {
 func (e *Emitter) methodIDs(t types.Type) string {
 	it := core(t).(*types.Interface)
 	var ids []string
+	generic := false
 	for i := 0; i < it.NumMethods(); i++ {
+		generic = generic || hasTypeParam(it.Method(i).Type())
 		ids = append(ids, fmt.Sprintf("%q", dynamicKey(it.Method(i))))
+	}
+	// An instance of a generic interface whose methods mention type
+	// parameters, which its keys cannot spell, needs its methods of the
+	// types its descriptor has (Getter[T] in a generic function).
+	if n, ok := types.Unalias(t).(*types.Named); ok && generic && n.TypeArgs().Len() > 0 {
+		return fmt.Sprintf("<%s as GoType>::go_type()", e.rustType(n))
 	}
 	return "&[" + strings.Join(ids, ", ") + "]"
 }
