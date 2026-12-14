@@ -114,6 +114,16 @@ There are two ways to get a conservative collector:
 
 Open question for Tyler: is the runtime allowed to link a C library?
 
+Which memory to scan comes from the types. `Zero::NO_POINTERS` says
+whether a type holds no pointers: true for numbers, false for pointers,
+strings, slices, maps, channels, functions and interfaces, an array's
+from its element's, and a struct's from its fields', worked out at
+compile time by `go_struct!` with one check for each field, so the
+output carries nothing for it. A slice's backing array and a `new(T)`
+of such a type come from the collector's unscanned (atomic) heap, as
+gc's noscan objects do: the collector does not read them, and bytes or
+numbers that happen to look like an address keep nothing alive.
+
 ## Order of work
 
 Each step ends with every fixture passing and self-hosting identical.

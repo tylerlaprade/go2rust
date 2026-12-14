@@ -1736,6 +1736,7 @@ macro_rules! go_struct {
             fn zero() -> Self {
                 $name { $($f: $crate::mem::Zero::zero()),* }
             }
+            const NO_POINTERS: bool = true $(&& $crate::mem::no_pointers_in(|s: &Self| &s.$f))*;
         }
     };
     // == and hashing go by the compared fields' types, not by bounds on
@@ -1793,6 +1794,7 @@ macro_rules! go_newtype {
             fn zero() -> Self {
                 $name($crate::mem::Zero::zero() $(, $marker)?)
             }
+            const NO_POINTERS: bool = <$u as $crate::mem::Zero>::NO_POINTERS;
         }
         impl<$($tp),*> $crate::go::GoUnder for $name<$($tp),*> {
             type Under = $u;
@@ -1981,7 +1983,7 @@ impl GoBytes for GoString {
         self.clone()
     }
     fn to_bytes(&self) -> Slice<u8> {
-        Slice::from_vec(self.as_bytes().to_vec())
+        Slice::copy_of(self.as_bytes())
     }
     fn from_go_string(s: GoString) -> Self {
         s
@@ -2005,13 +2007,13 @@ impl GoBytes for Slice<u8> {
         GoString::from_bytes(self.as_slice())
     }
     fn to_bytes(&self) -> Slice<u8> {
-        Slice::from_vec(self.as_slice().to_vec())
+        Slice::copy_of(self.as_slice())
     }
     fn from_go_string(s: GoString) -> Self {
-        Slice::from_vec(s.as_bytes().to_vec())
+        Slice::copy_of(s.as_bytes())
     }
     fn from_bytes(b: Slice<u8>) -> Self {
-        Slice::from_vec(b.as_slice().to_vec())
+        Slice::copy_of(b.as_slice())
     }
 }
 

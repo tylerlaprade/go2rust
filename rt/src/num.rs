@@ -124,6 +124,7 @@ macro_rules! complex {
             fn zero() -> Self {
                 $c { re: 0.0, im: 0.0 }
             }
+            const NO_POINTERS: bool = true;
         }
         impl GoHash for $c {
             fn go_hash(&self, h: &mut dyn std::hash::Hasher) {

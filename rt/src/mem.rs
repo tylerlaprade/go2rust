@@ -101,6 +101,19 @@ pub trait Zero {
     /// Whether the zero value is all zero bytes, so that a new variable
     /// of it can be made zeroed on the heap (Ptr::new_zero).
     const ZEROED: bool = false;
+    /// Whether the value holds no pointers, as a number or an array or
+    /// struct of numbers: memory that holds only such values is
+    /// allocated for the collector not to scan, as gc's noscan objects
+    /// are. Bytes that happen to look like an address then keep nothing
+    /// alive. Such a value's zero is all zero bytes.
+    const NO_POINTERS: bool = false;
+}
+
+/// Whether a struct's field holds no pointers, by the field's type: the
+/// structs Go declares say whether they hold pointers with one call for
+/// each field (go_struct!).
+pub const fn no_pointers_in<S, F: Zero>(_field: for<'a> fn(&'a S) -> &'a F) -> bool {
+    F::NO_POINTERS
 }
 
 /// The marker a generic struct holds for type parameters no field uses.
@@ -108,10 +121,11 @@ impl<T: ?Sized> Zero for std::marker::PhantomData<T> {
     fn zero() -> Self {
         std::marker::PhantomData
     }
+    const NO_POINTERS: bool = true;
 }
 
 macro_rules! zero_default {
-    ($($t:ty),*) => { $(impl Zero for $t { #[inline] fn zero() -> Self { Default::default() } const ZEROED: bool = true; })* };
+    ($($t:ty),*) => { $(impl Zero for $t { #[inline] fn zero() -> Self { Default::default() } const ZEROED: bool = true; const NO_POINTERS: bool = true; })* };
 }
 zero_default!(bool, i8, i16, i32, i64, u8, u16, u32, u64, f32, f64, (), usize, isize);
 
@@ -120,6 +134,7 @@ impl<T: Zero, const N: usize> Zero for [T; N] {
         std::array::from_fn(|_| T::zero())
     }
     const ZEROED: bool = T::ZEROED;
+    const NO_POINTERS: bool = T::NO_POINTERS;
 }
 
 macro_rules! zero_tuple {
@@ -193,6 +208,10 @@ impl<T: Zero + Send + Sync + 'static> Ptr<T> {
     /// makes a large variable, not on the stack first: a [256 << 20]byte
     /// would overflow it.
     pub fn new_zero() -> Self {
+        if T::NO_POINTERS && std::mem::size_of::<T>() > 0 {
+            // Zero bytes are the zero value of a type without pointers.
+            return Ptr { p: crate::gc::alloc_no_pointers::<T>(1) };
+        }
         if !T::ZEROED {
             return Ptr::new(T::zero());
         }

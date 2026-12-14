@@ -108,6 +108,22 @@ pub fn alloc_atomic(n: usize) -> *mut u8 {
     unsafe { GC_malloc_atomic(n) as *mut u8 }
 }
 
+/// Room for `n` (more than none) zeroed values of a type that holds no
+/// pointers, which the collector does not scan (Zero::NO_POINTERS).
+pub fn alloc_no_pointers<T>(n: usize) -> *mut T {
+    let layout = Layout::array::<T>(n).unwrap_or_else(|_| crate::panic::plain_runtime_error("go2rust: an allocation too large"));
+    // The collector's objects are aligned to 16 bytes, more than any Go
+    // type needs.
+    assert!(layout.align() <= 16, "go2rust: a type aligned to more than 16 bytes");
+    let p = alloc_atomic(layout.size());
+    if p.is_null() {
+        std::alloc::handle_alloc_error(layout);
+    }
+    // SAFETY: a new object of layout.size() bytes.
+    unsafe { std::ptr::write_bytes(p, 0, layout.size()) };
+    p as *mut T
+}
+
 /// Starts the collector on the process's first thread.
 pub fn init() {
     unsafe {

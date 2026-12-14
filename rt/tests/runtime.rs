@@ -388,9 +388,65 @@ fn small_values_share_boxes() {
     assert_eq!(Iface::new(GoString::from_str("x")).assert::<GoString>().len(), 1);
 }
 
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct Point {
+    pub x: isize,
+    pub y: [u8; 4],
+}
+gort::go_struct!(Point { x, y });
+
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct Named {
+    pub x: isize,
+    pub name: gort::GoString,
+}
+gort::go_struct!(Named { x, name });
+
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct Pair<T> {
+    pub a: T,
+    pub b: i32,
+}
+gort::go_struct!(Pair<T> { a, b });
+
+#[derive(Clone, Copy)]
+#[repr(transparent)]
+pub struct Celsius(pub [f64; 2]);
+gort::go_newtype!(Celsius, [f64; 2]);
+
+/// Types say whether they hold pointers as their descriptors do: numbers,
+/// and arrays, structs and named types made of numbers, hold none.
+fn pointer_free_types_say_so() {
+    use gort::go::{has_pointers, GoType};
+    use gort::mem::{Ptr, Zero};
+    use gort::{GoString, Iface, Slice, C128};
+    fn agrees<T: GoType + Zero>() -> bool {
+        T::NO_POINTERS == !has_pointers(T::go_type())
+    }
+    assert!(agrees::<isize>() && agrees::<u8>() && agrees::<f64>() && agrees::<C128>() && agrees::<bool>() && agrees::<usize>());
+    assert!(agrees::<[u8; 16]>() && agrees::<[GoString; 2]>() && agrees::<GoString>() && agrees::<Slice<u8>>() && agrees::<Ptr<isize>>() && agrees::<Iface>());
+    assert!(<isize as Zero>::NO_POINTERS && <[[u16; 3]; 2] as Zero>::NO_POINTERS);
+    assert!(!<GoString as Zero>::NO_POINTERS && !<[Ptr<u8>; 1] as Zero>::NO_POINTERS);
+    assert!(Point::NO_POINTERS && !Named::NO_POINTERS);
+    assert!(Pair::<f32>::NO_POINTERS && !Pair::<Slice<u8>>::NO_POINTERS);
+    assert!(Celsius::NO_POINTERS);
+    // Their memory reads as zero values.
+    let s = Slice::<Point>::make(3, 5);
+    assert!((0..3).all(|i| s.get(i).x == 0 && s.get(i).y == [0; 4]));
+    let b = Slice::<u8>::copy_of(b"abc");
+    assert_eq!((b.len(), b.cap(), b.get(2)), (3, 3, b'c'));
+    let v = Slice::<isize>::from_vec(vec![7, 8]);
+    assert_eq!((v.get(0), v.get(1)), (7, 8));
+    let p = Ptr::<[u64; 4]>::new_zero();
+    assert_eq!(p.load(), [0; 4]);
+}
+
 fn main() {
     gort::gc::init();
-    let tests: &[(&str, fn())] = &[("switches_there_and_back", switches_there_and_back), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("maps_agree_with_a_model", maps_agree_with_a_model), ("function_objects", function_objects), ("small_values_share_boxes", small_values_share_boxes)];
+    let tests: &[(&str, fn())] = &[("switches_there_and_back", switches_there_and_back), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("maps_agree_with_a_model", maps_agree_with_a_model), ("function_objects", function_objects), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
     let filter = std::env::args().nth(1).filter(|a| !a.starts_with('-'));
     let mut failed = 0;
     for (name, f) in tests {

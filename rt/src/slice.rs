@@ -45,6 +45,10 @@ fn backing<T: Zero + 'static>(cap: usize) -> *mut T {
         // address that is not nil holds them, as gc's zerobase does.
         return std::ptr::NonNull::dangling().as_ptr();
     }
+    if T::NO_POINTERS && cap > 0 {
+        // Zero bytes are the zero value of a type without pointers.
+        return crate::gc::alloc_no_pointers::<T>(cap);
+    }
     let mut v: Vec<T> = Vec::with_capacity(cap);
     for _ in 0..cap {
         v.push(T::zero());
@@ -270,10 +274,26 @@ impl<T: Clone + Zero + 'static> Slice<T> {
     /// A new slice holding `v`, as a composite literal or a conversion
     /// makes.
     pub fn from_vec(v: Vec<T>) -> Slice<T> {
+        if T::NO_POINTERS && !v.is_empty() {
+            // The vector's memory is scanned: the values move to memory
+            // that is not.
+            return Slice::copy_of(&v);
+        }
         let len = v.len();
         let p = v.into_boxed_slice();
         let p = Box::leak(p).as_mut_ptr();
         Slice { p, len, cap: len }
+    }
+
+    /// A new slice holding a copy of `vs`, as `[]byte(s)` makes.
+    pub fn copy_of(vs: &[T]) -> Slice<T> {
+        let p = backing::<T>(vs.len());
+        for (k, v) in vs.iter().enumerate() {
+            // SAFETY: the backing array has room for vs.len() values, which
+            // are zero values: writing over them drops nothing.
+            unsafe { *p.add(k) = v.clone() };
+        }
+        Slice { p, len: vs.len(), cap: vs.len() }
     }
 
     /// `append(s, more...)`, growing as Go grows a slice of elements of
