@@ -32,6 +32,16 @@ struct Obj<F: ?Sized> {
     f: *const F,
 }
 
+/// The function a function value's calls reach first, read from its
+/// object.
+///
+/// # Safety
+///
+/// `obj` is a function value's object.
+pub(crate) unsafe fn object_frame(obj: *const u8) -> Frame {
+    *(obj.add(std::mem::offset_of!(Obj<dyn Fn() + Send + Sync>, frame)) as *const Frame)
+}
+
 /// A function value's object with its closure, in one allocation.
 #[repr(C)]
 struct Whole<F: ?Sized, C> {

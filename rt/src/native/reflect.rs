@@ -639,9 +639,16 @@ pub fn real_object(obj: *const u8) -> *const u8 {
     if let Some(&r) = REAL.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).get(&(obj as usize)) {
         return r as *const u8;
     }
+    // The function the made function's calls reach first: a
+    // makeFuncImpl's Go function's, so that only that function's recover
+    // sees a panic when the made function is deferred; a method value's
+    // method.
+    let mut frame = crate::func::Frame::First;
     let (ftyp, imp): (&'static Type, std::sync::Arc<dyn Fn(Vec<Iface>) -> Vec<Iface> + Send + Sync>) = if code == crate::func::REFLECT_STUBS[0].load(std::sync::atomic::Ordering::Relaxed) {
         // makeFuncImpl: the context, the function type, the Go function.
         let (ftyp_abi, user) = unsafe { (*(obj.add(CTXT) as *const *const AbiType), *(obj.add(CTXT + 8) as *const usize)) };
+        // SAFETY: the Go function's object.
+        frame = unsafe { crate::func::object_frame(user as *const u8) };
         // SAFETY: the function type's abi data.
         let ftyp = match unsafe { &*ftyp_abi }.runtime_opt() {
             Some(t) => t.sig(),
@@ -681,7 +688,7 @@ pub fn real_object(obj: *const u8) -> *const u8 {
         }))
     };
     let Ops::Func { make, .. } = ftyp.ops else { panic!("go2rust: {} is not a function type", ftyp.name) };
-    let f = make(imp, crate::func::Frame::First);
+    let f = make(imp, frame);
     // SAFETY: the box holds a function value: its object's address.
     let real = unsafe { *(Gc::as_ptr(&f) as *const u8 as *const usize) };
     REAL.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).insert(obj as usize, real);
