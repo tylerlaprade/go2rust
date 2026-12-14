@@ -395,10 +395,8 @@ func (a *funcAnalysis) visit(n ast.Node) bool {
 		}
 	case *ast.SliceExpr:
 		// Slicing an array takes its address.
-		if t := a.f.Types.TypeOf(n.X); t != nil {
-			if _, ok := t.Underlying().(*types.Array); ok {
-				a.addressTaken(n.X)
-			}
+		if t := a.f.Types.TypeOf(n.X); t != nil && mayBeArray(t) {
+			a.addressTaken(n.X)
 		}
 	case *ast.SelectorExpr:
 		// A pointer-method call on an addressable value takes its
@@ -465,7 +463,7 @@ func rootVar(info *types.Info, x ast.Expr) *types.Var {
 			if t == nil {
 				return nil
 			}
-			if _, ok := t.Underlying().(*types.Array); !ok {
+			if !mayBeArray(t) {
 				return nil
 			}
 			x = e.X
@@ -473,6 +471,47 @@ func rootVar(info *types.Info, x ast.Expr) *types.Var {
 			return nil
 		}
 	}
+}
+
+// mayBeArray reports whether a value of type t may be an array, whose
+// elements are the variable's own: an array type, or a type parameter
+// one of whose types is one ([]int | [5]int).
+func mayBeArray(t types.Type) bool {
+	if _, ok := t.Underlying().(*types.Array); ok {
+		return true
+	}
+	tp, ok := types.Unalias(t).(*types.TypeParam)
+	if !ok {
+		return false
+	}
+	var in func(it *types.Interface) bool
+	in = func(it *types.Interface) bool {
+		for i := 0; i < it.NumEmbeddeds(); i++ {
+			switch e := it.EmbeddedType(i).(type) {
+			case *types.Union:
+				for j := 0; j < e.Len(); j++ {
+					if inner, ok := e.Term(j).Type().Underlying().(*types.Interface); ok {
+						if in(inner) {
+							return true
+						}
+					} else if _, ok := e.Term(j).Type().Underlying().(*types.Array); ok {
+						return true
+					}
+				}
+			default:
+				if inner, ok := e.Underlying().(*types.Interface); ok {
+					if in(inner) {
+						return true
+					}
+				} else if _, ok := e.Underlying().(*types.Array); ok {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	it, ok := tp.Constraint().Underlying().(*types.Interface)
+	return ok && in(it)
 }
 
 func containsVar(vs []*types.Var, v *types.Var) bool {
