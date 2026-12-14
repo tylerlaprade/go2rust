@@ -635,6 +635,57 @@ pub fn describe_comparable<T: GoType + Zero + PartialEq + GoHash>(name: impl Typ
     cache(id, build::<T>(name.type_name(), pkg_path, kind, size, methods(), parts, Some(eq_erased::<T>), Some(hash_erased::<T>), ptr_of::<T>()))
 }
 
+/// The descriptor of an instance of a generic struct or array type, or
+/// of a struct or array type declared in a generic function, whose
+/// fields or elements mention type parameters Go cannot compare in
+/// general: Go compares an instance when its parts' types can be
+/// compared, so Pair[string, int] compares and Pair[[]int, int] does not.
+pub fn describe_instance<T: GoType + Zero>(name: impl TypeName, pkg_path: &'static str, kind: Kind, size: usize, methods: fn() -> Vec<Method>, parts: Parts) -> &'static Type {
+    let id = TypeId::of::<T>();
+    if let Some(t) = cached(id) {
+        return t;
+    }
+    type Eq = Option<fn(&Val, &Val) -> bool>;
+    type Hash = Option<fn(&Val) -> u64>;
+    let (eq, hash): (Eq, Hash) = match &parts {
+        Parts::Struct(fields) if fields().iter().all(|f| (f.typ)().eq.is_some()) => (Some(eq_fields::<T>), Some(hash_fields::<T>)),
+        Parts::Array(elem, _, _) if elem().eq.is_some() => (Some(eq_elems::<T>), Some(hash_elems::<T>)),
+        _ => (None, None),
+    };
+    cache(id, build::<T>(name.type_name(), pkg_path, kind, size, methods(), parts, eq, hash, ptr_of::<T>()))
+}
+
+/// The elements of a value of an array type, as its element type boxes
+/// them.
+fn elems<T: GoType>(a: &Val) -> Option<Vec<Gc<Val>>> {
+    let x = a.downcast_ref::<T>()?;
+    let t = T::go_type();
+    let e = (t.elem?)();
+    let stride = std::mem::size_of::<T>() / t.len.max(1);
+    let p = x as *const T as *const u8;
+    // SAFETY: the array holds t.len elements, stride bytes apart.
+    Some((0..t.len).map(|i| unsafe { (e.boxv)(p.add(i * stride)) }).collect())
+}
+
+/// == of two values of an array type, element by element.
+fn eq_elems<T: GoType>(a: &Val, b: &Val) -> bool {
+    let (Some(xs), Some(ys)) = (elems::<T>(a), elems::<T>(b)) else { return false };
+    let eq = (T::go_type().elem.expect("an array's element"))().eq.expect("an element of a comparable array");
+    xs.iter().zip(ys.iter()).all(|(x, y)| eq(&**x, &**y))
+}
+
+/// The hash of a value of an array type, from its elements'.
+fn hash_elems<T: GoType>(a: &Val) -> u64 {
+    use std::hash::Hasher;
+    let Some(xs) = elems::<T>(a) else { return 0 };
+    let hash = (T::go_type().elem.expect("an array's element"))().hash.expect("an element of a hashable array");
+    let mut h = crate::map::FastHasher::new();
+    for x in &xs {
+        h.write_u64(hash(&**x));
+    }
+    h.finish()
+}
+
 /// The descriptor of an unnamed struct type, which is generic over its
 /// fields' types: its name, as %T prints it, and Go's size come from the
 /// instance's fields, and == and hashing go field by field (blank ones

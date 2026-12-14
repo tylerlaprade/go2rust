@@ -69,8 +69,12 @@ func (e *Emitter) goTypeImpls(n *types.Named) string {
 		tables[k] = strings.Join(entries, ", ")
 	}
 	describeFn := "gort::describe"
-	if types.Comparable(n) {
+	switch {
+	case types.Comparable(n):
 		describeFn = "gort::describe_comparable"
+	case n.TypeParams().Len() > 0 && comparableShape(n):
+		// Whether an instance compares depends on its type arguments.
+		describeFn = "gort::describe_instance"
 	}
 	fmt.Fprintf(&b, "impl%s GoType for %s {\n    fn go_type() -> &'static gort::Type {\n        %s::<Self>(%s, %q, %s, %s, || vec![%s], %s)\n    }\n    fn ptr_methods() -> Vec<gort::Method> {\n        vec![%s]\n    }\n}\n",
 		tparams, self, describeFn, goName, pkgPath, kindOf(n), e.goSize(n), tables[0], e.typeParts(n), tables[1])
