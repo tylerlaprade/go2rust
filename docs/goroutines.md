@@ -194,6 +194,8 @@ only past 256 MiB of Rust frames.
    millisecond puts the mutex in starvation mode, where Unlock hands it
    to the longest waiter. A million Lock/Unlock pairs shared by four
    goroutines on two workers took 0.25 to 0.31 s, and take 45 ms (gc:
-   85 ms).
+   85 ms). A worker runs the goroutine woken to run next on it
+   without taking the scheduler's lock: the five-channel pipeline on two
+   workers took 0.22 to 0.33 s and takes 0.21 to 0.29 s.
 
 Each step ends with every fixture passing and self-hosting identical.

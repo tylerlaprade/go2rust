@@ -593,9 +593,25 @@ fn run_worker(first: bool) {
     if !first {
         g.starting -= 1;
     }
+    // The scheduler's lock, when the worker holds it: a goroutine to run
+    // next needs none.
+    let mut held = Some(g);
     loop {
-        let next = w.shared.next.swap(std::ptr::null_mut(), Ordering::SeqCst);
-        let Some(gp) = (if next.is_null() { g.pop() } else { Some(next) }) else {
+        let mut gp = w.shared.next.swap(std::ptr::null_mut(), Ordering::SeqCst);
+        if !gp.is_null() {
+            drop(held.take());
+        } else {
+            let mut g = held.take().unwrap_or_else(lock);
+            if let Some(p) = g.pop() {
+                g.taken += 1;
+                gp = p;
+                drop(g);
+            } else {
+                held = Some(g);
+            }
+        }
+        if gp.is_null() {
+            let mut g = held.take().expect("go2rust: an idle worker without the lock");
             if !first && g.workers > maxprocs() {
                 g.workers -= 1;
                 WORKERS.fetch_sub(1, Ordering::Relaxed);
@@ -615,6 +631,7 @@ fn run_worker(first: bool) {
             g = lock();
             SPINNING.fetch_sub(1, Ordering::SeqCst);
             if !g.ready.is_empty() {
+                held = Some(g);
                 continue;
             }
             g.idle += 1;
@@ -622,10 +639,9 @@ fn run_worker(first: bool) {
             g = WORK.wait(g).unwrap_or_else(|e| e.into_inner());
             g.idle -= 1;
             IDLE.fetch_sub(1, Ordering::Relaxed);
+            held = Some(g);
             continue;
-        };
-        g.taken += 1;
-        drop(g);
+        }
         w.shared.switches.fetch_add(1, Ordering::Relaxed);
         w.current.set(gp);
         // SAFETY: the goroutine came off the run queue, so it is
@@ -645,9 +661,7 @@ fn run_worker(first: bool) {
             Then::Free => drop(unsafe { Box::from_raw(gp) }),
             Then::Nothing => unreachable!("go2rust: a goroutine switched back with nothing to do"),
         }
-        g = lock();
     }
-    drop(g);
     WORKER.with(|p| p.set(std::ptr::null()));
     // SAFETY: the thread runs on its own context, which nothing else
     // refers to now.
