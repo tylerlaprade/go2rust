@@ -3,4 +3,4 @@
 5 set 5 to 7
 func(interface {}) interface { Get() int }
 false
-recovered: true
+recovered: interface conversion: main.word is not interface { Get() int }: missing method Get

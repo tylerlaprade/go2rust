@@ -299,24 +299,6 @@ impl<const N: usize> Needs for &[&str; N] {
     }
 }
 
-impl Needs for &[(&str, fn() -> &'static Type)] {
-    fn met_by(self, t: &Type) -> bool {
-        self.iter().all(|(key, typ)| t.has_method_of(key, Some(typ)))
-    }
-    fn missing(self, t: &Type) -> Option<String> {
-        self.iter().find(|(key, typ)| !t.has_method_of(key, Some(typ))).map(|(key, _)| bare_method_name(key).to_string())
-    }
-}
-
-impl<const N: usize> Needs for &[(&str, fn() -> &'static Type); N] {
-    fn met_by(self, t: &Type) -> bool {
-        (&self[..]).met_by(t)
-    }
-    fn missing(self, t: &Type) -> Option<String> {
-        (&self[..]).missing(t)
-    }
-}
-
 impl Needs for &'static Type {
     fn met_by(self, t: &Type) -> bool {
         self.imethods.iter().enumerate().all(|(k, key)| t.has_method_of(key, self.itypes.get(k)))

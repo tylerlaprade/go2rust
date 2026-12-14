@@ -690,14 +690,11 @@ func fieldIdent(st *types.Struct, i int) string {
 // interface's methods are the embedding interface's own.
 func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.Named) string {
 	var b strings.Builder
-	// An unnamed interface's newtype (anonIface) has no type parameters,
-	// and its methods are called through the interface value.
-	args, tparams := "", ""
-	descName, pkgPath := fmt.Sprintf("%q", e.reflectName(it)), ""
-	if named != nil {
-		args, tparams = typeArgsOf(named), e.typeParams(facts.TypeParamsOf(named))
-		descName, pkgPath = e.descriptorName(named), descriptorPkgPath(named)
+	if named == nil {
+		return shapeIfaceDecl(name, it)
 	}
+	args, tparams := typeArgsOf(named), e.typeParams(facts.TypeParamsOf(named))
+	descName, pkgPath := e.descriptorName(named), descriptorPkgPath(named)
 	// An interface with methods holds an itab (NonEmpty), as gc's iface
 	// does; an empty one holds the dynamic type (Iface).
 	inner, form := "Iface", ""
@@ -721,7 +718,7 @@ func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.N
 	}
 	fmt.Fprintf(&b, "impl%s GoType for %s%s {\n    fn go_type() -> &'static gort::Type {\n        gort::describe_interface::<Self>(%s, %q, &[%s], || vec![%s])\n    }\n}\n",
 		tparams, name, args, descName, pkgPath, strings.Join(keys, ", "), strings.Join(ftypes, ", "))
-	if it.NumMethods() == 0 || named == nil {
+	if it.NumMethods() == 0 {
 		return b.String() + "\n"
 	}
 	fmt.Fprintf(&b, "impl%s %s%s {\n", tparams, name, args)
@@ -746,6 +743,62 @@ func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.N
 			head, prefixComma(ts), res, methodIndex(ms, m), prefixComma(as))
 	}
 	b.WriteString("}\n\n")
+	return b.String()
+}
+
+// shapeIfaceDecl declares an unnamed interface type's newtype (anonIface)
+// of NonEmpty: generic over its methods' parameter and result types, T0,
+// T1, ... in ifaceArgs' order, its descriptor named as reflect spells it
+// from its methods' function types, and its methods keyed by name, as
+// the types are the instance's. Its methods are called through the
+// value's itab (ifaceCall).
+func shapeIfaceDecl(name string, it *types.Interface) string {
+	var keys, names, ftypes, tps []string
+	for _, m := range sortedMethods(it) {
+		keys = append(keys, fmt.Sprintf("%q", keyID(m)))
+		n := m.Name()
+		if !m.Exported() && m.Pkg() != nil {
+			// An unexported method by its package's name, as reflect
+			// spells it.
+			n = m.Pkg().Name() + "." + n
+		}
+		names = append(names, fmt.Sprintf("%q", n))
+		sig := m.Type().(*types.Signature)
+		var ps, rs []string
+		for i := 0; i < sig.Params().Len(); i++ {
+			p := fmt.Sprintf("T%d", len(tps))
+			tps = append(tps, p)
+			if sig.Variadic() && i == sig.Params().Len()-1 {
+				p = "Variadic<" + p + ">"
+			}
+			ps = append(ps, p)
+		}
+		for i := 0; i < sig.Results().Len(); i++ {
+			rs = append(rs, fmt.Sprintf("T%d", len(tps)))
+			tps = append(tps, rs[len(rs)-1])
+		}
+		f := "dyn Fn(" + strings.Join(ps, ", ") + ")"
+		switch len(rs) {
+		case 0:
+		case 1:
+			f += " -> " + rs[0]
+		default:
+			f += " -> (" + strings.Join(rs, ", ") + ")"
+		}
+		ftypes = append(ftypes, "<Func<"+f+" + Send + Sync> as GoType>::go_type")
+	}
+	var b strings.Builder
+	args, bounds := "", ""
+	if len(tps) == 0 {
+		fmt.Fprintf(&b, "#[repr(transparent)]\npub struct %s(pub NonEmpty);\ngo_interface!(%s: NonEmpty);\n", name, name)
+	} else {
+		args = "<" + strings.Join(tps, ", ") + ">"
+		bounds = "<" + strings.Join(tps, ": GoValue, ") + ": GoValue>"
+		fmt.Fprintf(&b, "#[repr(transparent)]\npub struct %s%s(pub NonEmpty, pub std::marker::PhantomData<fn() -> (%s,)>);\ngo_interface!(%s%s: NonEmpty);\n",
+			name, args, strings.Join(tps, ", "), name, args)
+	}
+	fmt.Fprintf(&b, "impl%s GoType for %s%s {\n    fn go_type() -> &'static gort::Type {\n        gort::describe_method_set::<Self>(&[%s], &[%s], || vec![%s])\n    }\n}\n\n",
+		bounds, name, args, strings.Join(names, ", "), strings.Join(keys, ", "), strings.Join(ftypes, ", "))
 	return b.String()
 }
 

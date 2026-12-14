@@ -54,6 +54,11 @@ func (e *Emitter) rustType(t types.Type) string {
 		return "Func<" + e.fnTraitType(t) + ">"
 	case *types.Interface:
 		if ifaceShaped(t) {
+			// Generic over its methods' parameter and result types
+			// (anonIface).
+			if args := e.ifaceArgs(t); len(args) > 0 {
+				return e.shapePath(t) + "<" + strings.Join(args, ", ") + ">"
+			}
 			return e.shapePath(t)
 		}
 		return "Iface"
@@ -288,9 +293,13 @@ func sameShape(a, b types.Type) bool {
 	return false
 }
 
-// anonIface names an unnamed interface type's Rust newtype of Iface, one
-// for each method set, so that interface{ M() } is a type of its own, as
-// in Go: in %T, reflect, type switches and type arguments.
+// anonIface names an unnamed interface type's Rust newtype of NonEmpty,
+// one for each shape of method set, so that interface{ M() } is a type
+// of its own, as in Go: in %T, reflect, type switches and type
+// arguments. Like an unnamed struct's (anonStruct), the newtype is
+// generic over the types its methods' parameters and results have
+// (ifaceArgs), so that interface{ Get() T } in a generic function is,
+// for T = int, the type interface{ Get() int } is elsewhere.
 func anonIface(it *types.Interface) string {
 	var b strings.Builder
 	b.WriteString("Iface")
@@ -303,31 +312,44 @@ func anonIface(it *types.Interface) string {
 	return b.String()
 }
 
-// ifaceShape identifies an unnamed interface type: its method keys.
+// ifaceShape identifies an unnamed interface type's newtype: its
+// methods' keys without their types (keyID), and how many parameters
+// and results each has, and whether it is variadic.
 func ifaceShape(it *types.Interface) string {
 	var ks []string
-	for i := 0; i < it.NumMethods(); i++ {
-		ks = append(ks, methodKey(it.Method(i)))
+	for _, m := range sortedMethods(it) {
+		sig := m.Type().(*types.Signature)
+		ks = append(ks, fmt.Sprintf("%s %d %d %v", keyID(m), sig.Params().Len(), sig.Results().Len(), sig.Variadic()))
 	}
-	sort.Strings(ks)
 	return "interface{" + strings.Join(ks, "; ") + "}"
 }
 
-// ifaceShaped reports an unnamed interface type that has a newtype of
-// its own (anonIface): one with methods that the crate root can name.
-// Others are Iface: any, and an interface whose methods mention a type
-// parameter or a type declared in a function, which only Iface can
-// stand for.
-func ifaceShaped(it *types.Interface) bool {
-	if it.NumMethods() == 0 || !it.IsMethodSet() {
-		return false
-	}
-	for i := 0; i < it.NumMethods(); i++ {
-		if !rootNameable(it.Method(i).Type()) {
-			return false
+// ifaceArgs are the type arguments of an unnamed interface's newtype:
+// for each method in its method set's order (sortedMethods), its
+// parameters' types, a variadic one's element type, then its results'
+// types.
+func (e *Emitter) ifaceArgs(it *types.Interface) []string {
+	var args []string
+	for _, m := range sortedMethods(it) {
+		sig := m.Type().(*types.Signature)
+		for i := 0; i < sig.Params().Len(); i++ {
+			t := sig.Params().At(i).Type()
+			if sig.Variadic() && i == sig.Params().Len()-1 {
+				t = t.(*types.Slice).Elem()
+			}
+			args = append(args, e.rustType(t))
+		}
+		for i := 0; i < sig.Results().Len(); i++ {
+			args = append(args, e.rustType(sig.Results().At(i).Type()))
 		}
 	}
-	return true
+	return args
+}
+
+// ifaceShaped reports an unnamed interface type that has a newtype of
+// its own (anonIface): one with methods. any is Iface.
+func ifaceShaped(it *types.Interface) bool {
+	return it.NumMethods() > 0 && it.IsMethodSet()
 }
 
 // rootNameable reports whether a crate's root can name t: it mentions
@@ -890,6 +912,12 @@ func hasTypeParam(t types.Type) bool {
 		}
 	case *types.Signature:
 		return hasTypeParam(t.Params()) || hasTypeParam(t.Results())
+	case *types.Interface:
+		for i := 0; i < t.NumMethods(); i++ {
+			if hasTypeParam(t.Method(i).Type()) {
+				return true
+			}
+		}
 	}
 	return false
 }

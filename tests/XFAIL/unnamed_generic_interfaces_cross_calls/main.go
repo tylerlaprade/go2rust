@@ -49,6 +49,6 @@ func main() {
 
 	_, ok := any(word("x")).(interface{ Get() int })
 	fmt.Println(ok)
-	defer func() { fmt.Println("recovered:", recover() != nil) }()
+	defer func() { fmt.Println("recovered:", recover()) }()
 	pick[int](word("y"))
 }

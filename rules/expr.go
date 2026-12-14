@@ -522,7 +522,7 @@ func (e *Emitter) typeAssert(x *ast.TypeAssertExpr) string {
 	t := e.typeOf(x.Type)
 	if isInterface(t) {
 		any := types.NewInterfaceType(nil, nil)
-		return e.ifaceAs(fmt.Sprintf("%s.assert_iface(%s, %q)", v, e.methodIDs(t), e.reflectName(t)), any, t)
+		return e.ifaceAs(fmt.Sprintf("%s.assert_iface(%s, %s)", v, e.methodIDs(t), e.assertedName(t)), any, t)
 	}
 	return fmt.Sprintf("%s.assert::<%s>()", v, e.rustType(t))
 }
@@ -542,29 +542,32 @@ func (e *Emitter) typeAssertOk(x *ast.TypeAssertExpr) string {
 	return fmt.Sprintf("%s.assert_ok::<%s>()", v, e.rustType(t))
 }
 
-// methodIDs lists an interface's method keys (methodKey) for a dynamic
-// check.
+// methodIDs is what a dynamic check needs of a type's methods for the
+// interface type t (gort::iface::Needs): its method keys (methodKey); or,
+// when its methods mention type parameters, which no key can spell, its
+// descriptor, which has each method's function type as the instance's
+// type arguments make it (Getter[T] and interface{ Get() T } in a
+// generic function).
 func (e *Emitter) methodIDs(t types.Type) string {
+	if hasTypeParam(t) {
+		return "<" + e.rustType(t) + " as GoType>::go_type()"
+	}
 	it := core(t).(*types.Interface)
 	var ids []string
-	generic := false
 	for i := 0; i < it.NumMethods(); i++ {
-		generic = generic || hasTypeParam(it.Method(i).Type())
 		ids = append(ids, fmt.Sprintf("%q", dynamicKey(it.Method(i))))
 	}
-	// An interface whose methods mention type parameters, which no key
-	// can spell, needs each method of its function type, as the
-	// instance's type arguments make it (Getter[T] and interface{ Get()
-	// T } in a generic function).
-	if generic {
-		var needs []string
-		for i := 0; i < it.NumMethods(); i++ {
-			m := it.Method(i)
-			needs = append(needs, fmt.Sprintf("(%q, <%s as GoType>::go_type as fn() -> &'static gort::Type)", dynamicKey(m), e.rustType(m.Type())))
-		}
-		return "&[" + strings.Join(needs, ", ") + "]"
-	}
 	return "&[" + strings.Join(ids, ", ") + "]"
+}
+
+// assertedName is the name of the interface type t in an assertion's
+// panic: as reflect spells it, or, when it mentions type parameters, its
+// descriptor's name, which the instance's type arguments spell.
+func (e *Emitter) assertedName(t types.Type) string {
+	if hasTypeParam(t) {
+		return "&<" + e.rustType(t) + " as GoType>::go_type().name"
+	}
+	return strconv.Quote(e.reflectName(t))
 }
 
 // qualifier writes type names as Go's %T does: by package name.

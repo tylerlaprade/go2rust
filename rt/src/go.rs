@@ -807,6 +807,18 @@ pub fn describe_interface<T: GoType + Zero + PartialEq + GoHash + GoInterface>(n
     cache(id, t)
 }
 
+/// The descriptor of an unnamed interface type with methods: named as
+/// reflect spells it, `interface { main.bar() int; String() string }`,
+/// from its methods' names and function types, and its methods keyed by
+/// name (`keys`), as an instance's types are its own.
+pub fn describe_method_set<T: GoType + Zero + PartialEq + GoHash + GoInterface>(names: &'static [&'static str], keys: &'static [&'static str], itypes: fn() -> Vec<fn() -> &'static Type>) -> &'static Type {
+    let name = || {
+        let ms: Vec<String> = names.iter().zip(itypes()).map(|(n, f)| format!("{n}{}", f().name.strip_prefix("func").unwrap_or(&f().name))).collect();
+        format!("interface {{ {} }}", ms.join("; "))
+    };
+    describe_interface::<T>(name, "", keys, itypes)
+}
+
 macro_rules! basic_go_type {
     ($($t:ty => $d:ident),*) => {
         $(impl GoType for $t {
