@@ -212,6 +212,16 @@ impl<K: GoHash + PartialEq + Clone, V: Clone> MapImpl<K, V> {
         self.live += 1;
     }
 
+    /// Compacts the map when more than half its slots are deleted
+    /// entries' and no iteration holds them: one that began meanwhile
+    /// would look at each of them, as a range that deletes one entry and
+    /// breaks, again and again, would.
+    fn tidy(&mut self) {
+        if self.entries.len() > 32 && self.live * 2 < self.entries.len() && self.iters == 0 {
+            self.compact();
+        }
+    }
+
     fn compact(&mut self) {
         self.entries.retain(|(_, e)| e.is_some());
         if self.entries.len() > SMALL {
@@ -330,9 +340,7 @@ impl<K: GoHash + PartialEq + Clone, V: Clone + Zero> Map<K, V> {
                 m.tombs += 1;
             }
             m.live -= 1;
-            if m.entries.len() > 32 && m.live * 2 < m.entries.len() && m.iters == 0 {
-                m.compact();
-            }
+            m.tidy();
         }
     }
 
@@ -360,6 +368,7 @@ impl<K: GoHash + PartialEq + Clone, V: Clone + Zero> Map<K, V> {
     pub fn begin_range(&self) -> usize {
         match self.inner() {
             Some(m) => {
+                m.tidy();
                 m.iters += 1;
                 m.entries.len()
             }
@@ -390,6 +399,7 @@ impl<K: GoHash + PartialEq + Clone, V: Clone + Zero> Map<K, V> {
     pub fn iter(&self) -> MapIter<K, V> {
         let slots = match self.inner() {
             Some(m) => {
+                m.tidy();
                 m.iters += 1;
                 m.entries.len()
             }
