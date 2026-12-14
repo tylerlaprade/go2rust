@@ -6,6 +6,7 @@
 
 use std::cell::UnsafeCell;
 use std::collections::VecDeque;
+use std::mem::MaybeUninit;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
@@ -16,7 +17,7 @@ use crate::panic::plain_runtime_error;
 use crate::sched::{self, Guards, Parked};
 
 struct State<T> {
-    buf: VecDeque<T>,
+    buf: Ring<T>,
     closed: bool,
     /// The receivers and senders parked on the channel, first to wait
     /// first: a sender only when no receiver waits and the buffer, if
@@ -24,6 +25,59 @@ struct State<T> {
     /// is empty.
     recvq: VecDeque<*const Sudog<T>>,
     sendq: VecDeque<*const Sudog<T>>,
+}
+
+/// A buffered channel's values, oldest first, in slots allocated when
+/// the channel is made, as gc's are. The slot a value leaves is cleared,
+/// as gc clears it: the collector scans the slots, and would keep a
+/// received value alive from its old one.
+struct Ring<T> {
+    slots: Box<[MaybeUninit<T>]>,
+    head: usize,
+    len: usize,
+}
+
+impl<T> Ring<T> {
+    fn new(cap: usize) -> Ring<T> {
+        Ring { slots: Box::new_uninit_slice(cap), head: 0, len: 0 }
+    }
+
+    fn len(&self) -> usize {
+        self.len
+    }
+
+    /// Puts v behind the rest, in a free slot.
+    fn push(&mut self, v: T) {
+        let mut i = self.head + self.len;
+        if i >= self.slots.len() {
+            i -= self.slots.len();
+        }
+        self.slots[i].write(v);
+        self.len += 1;
+    }
+
+    /// Takes the oldest value out.
+    fn pop(&mut self) -> Option<T> {
+        if self.len == 0 {
+            return None;
+        }
+        let slot = &mut self.slots[self.head];
+        // SAFETY: the len slots from head hold values.
+        let v = unsafe { slot.assume_init_read() };
+        *slot = MaybeUninit::zeroed();
+        self.head += 1;
+        if self.head == self.slots.len() {
+            self.head = 0;
+        }
+        self.len -= 1;
+        Some(v)
+    }
+}
+
+impl<T> Drop for Ring<T> {
+    fn drop(&mut self) {
+        while self.pop().is_some() {}
+    }
 }
 
 /// A goroutine parked on a channel, gc's sudog. It lives in the frame of
@@ -328,7 +382,7 @@ impl<T: Clone + Zero + Send + 'static> Chan<T> {
         if n < 0 || bytes > 1u128 << 48 {
             plain_runtime_error("makechan: size out of range")
         }
-        let st = State { buf: VecDeque::new(), closed: false, recvq: VecDeque::new(), sendq: VecDeque::new() };
+        let st = State { buf: Ring::new(n as usize), closed: false, recvq: VecDeque::new(), sendq: VecDeque::new() };
         Chan { c: Some(Gc::new(ChanImpl { ops: &ChanImpl::<T>::OPS, cap: n as usize, lock: Mutex::new(()), st: UnsafeCell::new(st) })) }
     }
 }
@@ -377,7 +431,7 @@ impl<T: Clone + Zero + Send + 'static, const D: u8> Chan<T, D> {
             return Now::Done(false, Some(sg.who.clone_ref()));
         }
         if s.buf.len() < c.cap {
-            s.buf.push_back(v.take().unwrap());
+            s.buf.push(v.take().unwrap());
             return Now::Done(false, None);
         }
         Now::NotReady
@@ -396,14 +450,14 @@ impl<T: Clone + Zero + Send + 'static, const D: u8> Chan<T, D> {
             } else {
                 // A full buffer: the oldest value comes out, and the
                 // sender's goes in behind the rest.
-                let v = s.buf.pop_front();
-                s.buf.extend(sent);
+                let v = s.buf.pop();
+                s.buf.push(sent.unwrap());
                 v
             };
             sg.success.store(true, Ordering::Release);
             return Now::Done(true, Some(sg.who.clone_ref()));
         }
-        if let Some(v) = s.buf.pop_front() {
+        if let Some(v) = s.buf.pop() {
             *out = Some(v);
             return Now::Done(true, None);
         }

@@ -180,5 +180,8 @@ only past 256 MiB of Rust frames.
    through a pool of 32 workers took 1.6 s on one worker and 5.1 s on
    two, and take 54 ms and 200 ms (gc: 57 ms and 88 ms); a pipeline of
    five channels, 1.9 s on two workers, takes 0.28 s (gc: 74 ms).
+   A buffered channel's values sit in slots allocated when it is made,
+   and a slot is cleared when its value is received, as gc clears it:
+   the collector scans the slots and would keep the value alive.
 
 Each step ends with every fixture passing and self-hosting identical.
