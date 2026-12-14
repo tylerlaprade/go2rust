@@ -506,9 +506,23 @@ pub fn collect_and_unmap() {
     explicitly(|| unsafe { GC_gcollect_and_unmap() })
 }
 
+/// The collections asked for (runtime.GC, debug.FreeOSMemory).
+static FORCED: AtomicU64 = AtomicU64::new(0);
+
+/// How many collections were asked for.
+pub fn forced_collections() -> u64 {
+    FORCED.load(Ordering::Relaxed)
+}
+
+/// GOGC's percentage, -1 for off.
+pub fn gc_percent() -> i32 {
+    *GC_PERCENT.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// Runs a collection asked for: Go's runtime.GC collects with GOGC=off
 /// too, and the collector disabled skips collections asked for.
 fn explicitly(collect: impl FnOnce()) {
+    FORCED.fetch_add(1, Ordering::Relaxed);
     let percent = GC_PERCENT.lock().unwrap_or_else(|e| e.into_inner());
     if *percent < 0 {
         unsafe { GC_enable() };

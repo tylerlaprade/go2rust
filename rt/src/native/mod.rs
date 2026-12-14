@@ -42,6 +42,7 @@ pub mod os_signal;
 pub mod reflect;
 pub mod runtime;
 pub mod runtime_debug;
+pub mod runtime_metrics;
 pub mod runtime_pprof;
 pub mod runtime_trace;
 pub mod sync;

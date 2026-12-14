@@ -1045,7 +1045,7 @@ func NativePackage(path string) bool {
 		return true
 	}
 	switch path {
-	case "runtime/debug", "runtime/pprof", "runtime/trace":
+	case "runtime/debug", "runtime/metrics", "runtime/pprof", "runtime/trace":
 		// Ordinary Go above a few runtime hooks, which the runtime's
 		// modules for them implement (rt/src/native).
 		return false
