@@ -198,7 +198,7 @@ func (e *Emitter) goAlignOf(t types.Type) string {
 // struct or array type's depends on its type arguments: the runtime
 // works it out from the type's parts.
 func (e *Emitter) goSize(n *types.Named) string {
-	if facts.TypeParamsOf(n).Len() > 0 {
+	if len(facts.TypeParamsOf(n)) > 0 {
 		switch n.Underlying().(type) {
 		case *types.Struct, *types.Array:
 			return "gort::SIZE_FROM_PARTS"

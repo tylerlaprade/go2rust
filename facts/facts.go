@@ -782,18 +782,31 @@ func f0(t types.Type) (*types.Signature, bool) {
 	return sig, ok
 }
 
-// TypeParamsOf is the type parameters a named type takes: its own, or,
-// for a type declared in a generic function, the function's, as gc's
-// local types take them (main.pair[string] in Pairs[string], and two
-// instances' types differ). None for other types.
-func TypeParamsOf(n *types.Named) *types.TypeParamList {
-	if tps := n.Origin().TypeParams(); tps.Len() > 0 {
-		return tps
-	}
+// TypeParamsOf is the type parameters a named type takes: for a type
+// declared in a generic function, the function's, as gc's local types
+// take them (main.pair[string] in Pairs[string], and two instances'
+// types differ), then its own (main.T[int;string] for T[string] in
+// F[int]). None for other types.
+func TypeParamsOf(n *types.Named) []*types.TypeParam {
+	own := list(n.Origin().TypeParams())
 	obj := n.Obj()
 	if obj.Pkg() == nil || obj.Parent() == nil || obj.Parent() == obj.Pkg().Scope() {
-		return nil
+		return own
 	}
+	return append(list(localTypeParams(obj)), own...)
+}
+
+func list(tps *types.TypeParamList) []*types.TypeParam {
+	var out []*types.TypeParam
+	for i := 0; i < tps.Len(); i++ {
+		out = append(out, tps.At(i))
+	}
+	return out
+}
+
+// localTypeParams is the type parameters of the generic function whose
+// body declares obj, a type; nil when the function is not generic.
+func localTypeParams(obj *types.TypeName) *types.TypeParamList {
 	// The function's scope is a file scope's child.
 	pkgScope := obj.Pkg().Scope()
 	s := obj.Parent()

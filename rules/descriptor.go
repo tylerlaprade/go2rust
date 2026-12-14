@@ -74,7 +74,7 @@ func (e *Emitter) goTypeImpls(n *types.Named) string {
 	switch {
 	case types.Comparable(n):
 		describeFn = "gort::describe_comparable"
-	case facts.TypeParamsOf(n).Len() > 0 && comparableShape(n):
+	case len(facts.TypeParamsOf(n)) > 0 && comparableShape(n):
 		// Whether an instance compares depends on its type arguments.
 		describeFn = "gort::describe_instance"
 	}
@@ -90,16 +90,21 @@ func (e *Emitter) goTypeImpls(n *types.Named) string {
 // the instance.
 func (e *Emitter) descriptorName(n *types.Named) string {
 	tps := facts.TypeParamsOf(n)
-	if tps.Len() == 0 {
+	if len(tps) == 0 {
 		return fmt.Sprintf("%q", e.reflectName(n))
 	}
 	var args []string
-	for i := 0; i < tps.Len(); i++ {
-		args = append(args, fmt.Sprintf("<%s as GoType>::go_type().name", tparamName(tps.At(i))))
+	for _, tp := range tps {
+		args = append(args, fmt.Sprintf("<%s as GoType>::go_type().name", tparamName(tp)))
 	}
 	base := e.reflectName(n)
 	if i := strings.Index(base, "["); i >= 0 {
 		base = base[:i]
+	}
+	// A generic type declared in a generic function: the function's
+	// type arguments, then its own, as gc names it (main.T[int;string]).
+	if outer := len(tps) - n.TypeParams().Len(); outer > 0 && n.TypeParams().Len() > 0 {
+		return fmt.Sprintf("|| format!(\"%s[{};{}]\", [%s].join(\",\"), [%s].join(\",\"))", base, strings.Join(args[:outer], ", "), strings.Join(args[outer:], ", "))
 	}
 	return fmt.Sprintf("|| format!(\"%s[{}]\", [%s].join(\",\"))", base, strings.Join(args, ", "))
 }

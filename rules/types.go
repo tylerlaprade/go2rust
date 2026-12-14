@@ -20,7 +20,14 @@ func (e *Emitter) rustType(t types.Type) string {
 		// a newtype of its underlying type (4.6).
 		name := e.objName(t.Obj())
 		if args := t.TypeArgs(); args.Len() > 0 {
+			// A generic type declared in a generic function takes the
+			// function's type parameters first, which are in scope
+			// wherever it is.
 			var as []string
+			tps := facts.TypeParamsOf(t)
+			for _, tp := range tps[:len(tps)-args.Len()] {
+				as = append(as, tparamName(tp))
+			}
 			for i := 0; i < args.Len(); i++ {
 				as = append(as, e.rustType(args.At(i)))
 			}
@@ -894,7 +901,7 @@ func hasTypeParam(t types.Type) bool {
 				return true
 			}
 		}
-		if t.TypeParams().Len() == 0 && facts.TypeParamsOf(t).Len() > 0 {
+		if len(facts.TypeParamsOf(t)) > t.TypeParams().Len() {
 			// Declared in a generic function.
 			return true
 		}

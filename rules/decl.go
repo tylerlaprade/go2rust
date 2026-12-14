@@ -49,7 +49,7 @@ func (e *Emitter) funcDecl(d *ast.FuncDecl) string {
 	for i := 0; i < fn.Sig.Params().Len(); i++ {
 		params = append(params, e.sigParam(fn.Sig, i, &prologue))
 	}
-	tparams := e.typeParams(fn.Sig.TypeParams())
+	tparams := e.typeParams(typeParamList(fn.Sig.TypeParams()))
 	if d.Recv != nil {
 		// A method's type parameters are its receiver type's, on the impl.
 		tparams = ""
@@ -99,7 +99,7 @@ func (e *Emitter) implHeader(t types.Type, recvTypeParams *types.TypeParamList) 
 	for i := 0; i < tps.Len(); i++ {
 		names = append(names, tparamName(tps.At(i)))
 	}
-	return "impl" + e.typeParams(tps) + " " + e.objName(n.Obj()) + "<" + strings.Join(names, ", ") + ">"
+	return "impl" + e.typeParams(typeParamList(tps)) + " " + e.objName(n.Obj()) + "<" + strings.Join(names, ", ") + ">"
 }
 
 // param writes one parameter. A shared parameter is copied into a
@@ -138,16 +138,24 @@ func tparamName(tp *types.TypeParam) string {
 
 // typeParams writes a generic parameter list with each constraint's
 // bound (4.8).
-func (e *Emitter) typeParams(tps *types.TypeParamList) string {
-	if tps == nil || tps.Len() == 0 {
+func (e *Emitter) typeParams(tps []*types.TypeParam) string {
+	if len(tps) == 0 {
 		return ""
 	}
 	var ps []string
-	for i := 0; i < tps.Len(); i++ {
-		tp := tps.At(i)
+	for _, tp := range tps {
 		ps = append(ps, tparamName(tp)+": "+e.bound(tp))
 	}
 	return "<" + strings.Join(ps, ", ") + ">"
+}
+
+// typeParamList is a list of type parameters as a slice.
+func typeParamList(tps *types.TypeParamList) []*types.TypeParam {
+	var out []*types.TypeParam
+	for i := 0; i < tps.Len(); i++ {
+		out = append(out, tps.At(i))
+	}
+	return out
 }
 
 // bound is the Rust bound of a type parameter (4.8): what its
@@ -497,7 +505,7 @@ func (e *Emitter) typeSpec(s *ast.TypeSpec, d *ast.GenDecl) string {
 				flags += ", seq"
 			}
 		}
-		if b, ok := u.(*types.Basic); ok && b.Info()&types.IsNumeric != 0 && facts.TypeParamsOf(named).Len() == 0 {
+		if b, ok := u.(*types.Basic); ok && b.Info()&types.IsNumeric != 0 && len(facts.TypeParamsOf(named)) == 0 {
 			flags += ", number"
 			if b.Info()&types.IsInteger != 0 {
 				flags += ", integer"
@@ -516,9 +524,8 @@ func (e *Emitter) typeSpec(s *ast.TypeSpec, d *ast.GenDecl) string {
 // underlying type leaves one of its type parameters unused: its newtype
 // holds a PhantomData marker beside the value (4.8).
 func newtypeMarked(named *types.Named) bool {
-	tps := facts.TypeParamsOf(named)
-	for i := 0; i < tps.Len(); i++ {
-		if !mentionsType(named.Origin().Underlying(), tps.At(i), map[types.Type]bool{}) {
+	for _, tp := range facts.TypeParamsOf(named) {
+		if !mentionsType(named.Origin().Underlying(), tp, map[types.Type]bool{}) {
 			return true
 		}
 	}
@@ -551,12 +558,12 @@ func frameName(f *types.Func) string {
 
 func typeArgsOf(n *types.Named) string {
 	tps := facts.TypeParamsOf(n)
-	if tps.Len() == 0 {
+	if len(tps) == 0 {
 		return ""
 	}
 	var names []string
-	for i := 0; i < tps.Len(); i++ {
-		names = append(names, tparamName(tps.At(i)))
+	for _, tp := range tps {
+		names = append(names, tparamName(tp))
 	}
 	return "<" + strings.Join(names, ", ") + ">"
 }
@@ -612,14 +619,13 @@ func unusedTypeParams(named *types.Named, st *types.Struct) []string {
 		return nil
 	}
 	var out []string
-	tps := facts.TypeParamsOf(named)
-	for i := 0; i < tps.Len(); i++ {
+	for _, tp := range facts.TypeParamsOf(named) {
 		used := false
 		for j := 0; j < st.NumFields() && !used; j++ {
-			used = mentionsType(st.Field(j).Type(), tps.At(i), map[types.Type]bool{})
+			used = mentionsType(st.Field(j).Type(), tp, map[types.Type]bool{})
 		}
 		if !used {
-			out = append(out, tparamName(tps.At(i)))
+			out = append(out, tparamName(tp))
 		}
 	}
 	return out
