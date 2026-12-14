@@ -9,8 +9,11 @@ use crate::string::GoString;
 
 static MAXPROCS: AtomicIsize = AtomicIsize::new(0);
 
+/// The CPUs the process may use, counted once, at the first ask, as gc
+/// counts them at start.
 fn ncpu() -> isize {
-    std::thread::available_parallelism().map(|n| n.get() as isize).unwrap_or(1)
+    static NCPU: std::sync::OnceLock<isize> = std::sync::OnceLock::new();
+    *NCPU.get_or_init(|| std::thread::available_parallelism().map(|n| n.get() as isize).unwrap_or(1))
 }
 
 pub fn NumCPU() -> isize {
@@ -24,8 +27,13 @@ pub fn GOMAXPROCS(n: isize) -> isize {
     let mut prev = MAXPROCS.load(SeqCst);
     if prev == 0 {
         prev = std::env::var("GOMAXPROCS").ok().and_then(|v| v.parse().ok()).filter(|&v: &isize| v > 0).unwrap_or_else(ncpu);
+        MAXPROCS.store(prev, SeqCst);
     }
-    MAXPROCS.store(if n > 0 { n } else { prev }, SeqCst);
+    // Only a change is stored: the scheduler asks at every switch, and a
+    // store each time would move the word between the workers' caches.
+    if n > 0 {
+        MAXPROCS.store(n, SeqCst);
+    }
     prev
 }
 

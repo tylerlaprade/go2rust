@@ -90,6 +90,10 @@ static READY: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::n
 static SPINNING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 /// How long a worker that finds nothing to run spins before it sleeps.
 const SPIN: Duration = Duration::from_micros(50);
+/// World's workers and idle workers, for can_spin to read without the
+/// lock. Changed with them, under the lock.
+static WORKERS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static IDLE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 impl World {
     fn push(&mut self, gp: *mut G) {
@@ -511,6 +515,28 @@ fn ready(g: &mut MutexGuard<'static, World>, gp: *mut G) {
     }
 }
 
+/// gc's sync_runtime_canSpin: whether a goroutine that waits for a
+/// sync.Mutex should spin, its holder likely running on another worker:
+/// a few times, on more than one CPU, with another worker running a
+/// goroutine, and with no goroutine to run next here.
+pub fn can_spin(iter: usize) -> bool {
+    if iter >= 4 || crate::native::runtime::NumCPU() <= 1 {
+        return false;
+    }
+    let busy = WORKERS.load(Ordering::Relaxed).saturating_sub(IDLE.load(Ordering::Relaxed) + SPINNING.load(Ordering::Relaxed));
+    if busy <= 1 {
+        return false;
+    }
+    worker().is_none_or(|w| w.shared.next.load(Ordering::Relaxed).is_null())
+}
+
+/// gc's procyield(30), a spin's wait between looks.
+pub fn do_spin() {
+    for _ in 0..30 {
+        std::hint::spin_loop();
+    }
+}
+
 /// `go f()`: starts a goroutine running `f`.
 pub fn spawn(f: impl FnOnce() + Send + 'static) {
     goroutine_started();
@@ -539,6 +565,7 @@ pub fn run_main(f: impl FnOnce() + Send + 'static) -> ! {
     {
         let mut g = lock();
         g.workers += 1;
+        WORKERS.fetch_add(1, Ordering::Relaxed);
         g.push(gp);
     }
     crate::gc::spawn(1 << 20, monitor).detach();
@@ -549,6 +576,7 @@ pub fn run_main(f: impl FnOnce() + Send + 'static) -> ! {
 /// Starts a worker thread. The caller holds the lock.
 fn start_worker(g: &mut MutexGuard<'static, World>) {
     g.workers += 1;
+    WORKERS.fetch_add(1, Ordering::Relaxed);
     g.starting += 1;
     crate::gc::spawn(1 << 20, || run_worker(false)).detach();
 }
@@ -570,6 +598,7 @@ fn run_worker(first: bool) {
         let Some(gp) = (if next.is_null() { g.pop() } else { Some(next) }) else {
             if !first && g.workers > maxprocs() {
                 g.workers -= 1;
+                WORKERS.fetch_sub(1, Ordering::Relaxed);
                 g.shared.retain(|p| !Arc::ptr_eq(p, &w.shared));
                 break;
             }
@@ -589,8 +618,10 @@ fn run_worker(first: bool) {
                 continue;
             }
             g.idle += 1;
+            IDLE.fetch_add(1, Ordering::Relaxed);
             g = WORK.wait(g).unwrap_or_else(|e| e.into_inner());
             g.idle -= 1;
+            IDLE.fetch_sub(1, Ordering::Relaxed);
             continue;
         };
         g.taken += 1;

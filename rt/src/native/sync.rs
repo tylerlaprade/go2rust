@@ -4,7 +4,7 @@
 //! ready to use, as Go's is. Waiting goes through the scheduler's lock,
 //! so a program that blocks for good reports Go's deadlock.
 
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, Ordering::SeqCst};
 
 use crate::func::Func;
 use crate::go::{describe, GoType};
@@ -17,23 +17,7 @@ fn fatal(msg: &str) -> ! {
     super::fatal(&GoString::from_str(msg))
 }
 
-/// Waits, under the scheduler's lock, until `ready` holds, for changes
-/// to the thing at `key`.
-fn wait_until(key: usize, mut ready: impl FnMut() -> bool) {
-    if ready() {
-        return;
-    }
-    let mut g = crate::sched::lock();
-    while !ready() {
-        g = crate::sched::wait_on(g, key);
-    }
-}
-
-/// Wakes the goroutines waiting on the thing at `key` to look again.
-fn wake(key: usize) {
-    let mut g = crate::sched::lock();
-    crate::sched::notify_key(&mut g, key);
-}
+use crate::sema::{self, wait_until, wake};
 
 /// The address a goroutine waits on for a change to `p`'s value.
 fn key<T>(p: &Ptr<T>) -> usize {
@@ -43,17 +27,11 @@ fn key<T>(p: &Ptr<T>) -> usize {
 // ---- The runtime semaphores the translated internal/poll sleeps on.
 
 pub(crate) fn semacquire(sema: &Ptr<u32>) {
-    let a = unsafe { AtomicU32::from_ptr(sema.raw()) };
-    wait_until(key(sema), || {
-        let v = a.load(SeqCst);
-        v > 0 && a.compare_exchange(v, v - 1, SeqCst, SeqCst).is_ok()
-    })
+    sema::acquire(unsafe { AtomicU32::from_ptr(sema.raw()) }, false)
 }
 
 pub(crate) fn semrelease(sema: &Ptr<u32>) {
-    let a = unsafe { AtomicU32::from_ptr(sema.raw()) };
-    a.fetch_add(1, SeqCst);
-    wake(key(sema));
+    sema::release(unsafe { AtomicU32::from_ptr(sema.raw()) }, false)
 }
 
 /// A descriptor for one of this package's types, with its pointer
@@ -117,79 +95,157 @@ impl Locker {
     }
 }
 
-// ---- Mutex.
+// ---- Mutex: gc's algorithm (internal/sync/mutex.go). A goroutine that
+// finds it locked spins for a while if the holder is likely running,
+// then waits on the mutex's semaphore. Unlock wakes one waiter, and no
+// other while that one, or a spinning goroutine, is about to try again
+// (the woken bit). A waiter that has waited more than a millisecond
+// puts the mutex in starvation mode, in which Unlock hands it straight
+// to the longest waiter, so that goroutines that take it again and
+// again cannot keep it from the others.
 
-/// A mutex: whether it is locked, the low bit, and how many goroutines
-/// wait for it, the bits above, so that an Unlock with none waiting
-/// takes no other lock.
+/// gc's sync.Mutex: its state, the bits below, and the semaphore its
+/// waiters sleep on.
 #[derive(Clone, Copy)]
 pub struct Mutex {
-    pub locked: u32,
+    pub state: i32,
+    pub sema: u32,
 }
 
-const LOCKED: u32 = 1;
-const WAITER: u32 = 2;
+const LOCKED: i32 = 1;
+const WOKEN: i32 = 2;
+const STARVING: i32 = 4;
+/// The waiters are counted in the bits from here up.
+const WAITER_SHIFT: u32 = 3;
+const STARVATION_NS: i64 = 1_000_000;
 
 impl Zero for Mutex {
     fn zero() -> Self {
-        Mutex { locked: 0 }
+        Mutex { state: 0, sema: 0 }
     }
 }
 
-fn mutex_state(m: &Ptr<Mutex>) -> &'static AtomicU32 {
-    unsafe { AtomicU32::from_ptr(m.project(|v| &mut v.locked).raw()) }
+fn mutex_state(m: &Ptr<Mutex>) -> &'static AtomicI32 {
+    unsafe { AtomicI32::from_ptr(m.project(|v| &mut v.state).raw()) }
+}
+
+fn mutex_sema(m: &Ptr<Mutex>) -> &'static AtomicU32 {
+    unsafe { AtomicU32::from_ptr(m.project(|v| &mut v.sema).raw()) }
 }
 
 impl Mutex {
     pub fn Lock(m: Ptr<Mutex>) {
-        let s = mutex_state(&m);
-        if s.compare_exchange(0, LOCKED, SeqCst, SeqCst).is_ok() {
+        if mutex_state(&m).compare_exchange(0, LOCKED, SeqCst, SeqCst).is_ok() {
             return;
         }
-        // On more than one worker the holder is likely running and soon
-        // done: spin a little before waiting, as gc's Lock does.
-        if crate::native::runtime::GOMAXPROCS(0) > 1 {
-            for _ in 0..4 {
-                for _ in 0..30 {
-                    std::hint::spin_loop();
-                }
-                let v = s.load(SeqCst);
-                if v & LOCKED == 0 && s.compare_exchange(v, v | LOCKED, SeqCst, SeqCst).is_ok() {
-                    return;
-                }
-            }
-        }
-        // Counted as waiting before looking under the scheduler's lock: an
-        // Unlock after that wakes a waiter.
-        s.fetch_add(WAITER, SeqCst);
-        let mut g = crate::sched::lock();
+        Mutex::lock_slow(&m)
+    }
+
+    fn lock_slow(m: &Ptr<Mutex>) {
+        let s = mutex_state(m);
+        let mut wait_start = 0i64;
+        let mut starving = false;
+        let mut awoke = false;
+        let mut iter = 0;
+        let mut old = s.load(SeqCst);
         loop {
-            let v = s.load(SeqCst);
-            if v & LOCKED == 0 && s.compare_exchange(v, (v | LOCKED) - WAITER, SeqCst, SeqCst).is_ok() {
+            // Locked, not starving, and the holder likely running: spin,
+            // having told Unlock not to wake a waiter meanwhile.
+            if old & (LOCKED | STARVING) == LOCKED && crate::sched::can_spin(iter) {
+                if !awoke && old & WOKEN == 0 && old >> WAITER_SHIFT != 0 && s.compare_exchange(old, old | WOKEN, SeqCst, SeqCst).is_ok() {
+                    awoke = true;
+                }
+                crate::sched::do_spin();
+                iter += 1;
+                old = s.load(SeqCst);
+                continue;
+            }
+            let mut new = old;
+            // A starving mutex is handed to the waiters: no new goroutine
+            // takes it.
+            if old & STARVING == 0 {
+                new |= LOCKED;
+            }
+            if old & (LOCKED | STARVING) != 0 {
+                new += 1 << WAITER_SHIFT;
+            }
+            if starving && old & LOCKED != 0 {
+                new |= STARVING;
+            }
+            if awoke {
+                if new & WOKEN == 0 {
+                    fatal("sync: inconsistent mutex state")
+                }
+                new &= !WOKEN;
+            }
+            if s.compare_exchange(old, new, SeqCst, SeqCst).is_err() {
+                old = s.load(SeqCst);
+                continue;
+            }
+            if old & (LOCKED | STARVING) == 0 {
                 return;
             }
-            if v & LOCKED != 0 {
-                g = crate::sched::wait_on(g, key(&m));
+            // A waiter that waited before queues first.
+            let lifo = wait_start != 0;
+            if wait_start == 0 {
+                wait_start = crate::native::nanotime();
             }
+            sema::acquire(mutex_sema(m), lifo);
+            starving = starving || crate::native::nanotime() - wait_start > STARVATION_NS;
+            old = s.load(SeqCst);
+            if old & STARVING != 0 {
+                // Handed the mutex: take it, and leave starvation mode if
+                // this waiter did not starve or is the last.
+                if old & (LOCKED | WOKEN) != 0 || old >> WAITER_SHIFT == 0 {
+                    fatal("sync: inconsistent mutex state")
+                }
+                let mut delta = LOCKED - (1 << WAITER_SHIFT);
+                if !starving || old >> WAITER_SHIFT == 1 {
+                    delta -= STARVING;
+                }
+                s.fetch_add(delta, SeqCst);
+                return;
+            }
+            awoke = true;
+            iter = 0;
         }
     }
 
     pub fn TryLock(m: Ptr<Mutex>) -> bool {
         let s = mutex_state(&m);
-        let v = s.load(SeqCst);
-        v & LOCKED == 0 && s.compare_exchange(v, v | LOCKED, SeqCst, SeqCst).is_ok()
+        let old = s.load(SeqCst);
+        old & (LOCKED | STARVING) == 0 && s.compare_exchange(old, old | LOCKED, SeqCst, SeqCst).is_ok()
     }
 
-    /// Unlocks, and wakes the goroutine that has waited longest, if one
-    /// waits; another may take the lock first, as in Go.
     pub fn Unlock(m: Ptr<Mutex>) {
-        let old = mutex_state(&m).fetch_and(!LOCKED, SeqCst);
-        if old & LOCKED == 0 {
+        let new = mutex_state(&m).fetch_sub(LOCKED, SeqCst) - LOCKED;
+        if new != 0 {
+            Mutex::unlock_slow(&m, new)
+        }
+    }
+
+    fn unlock_slow(m: &Ptr<Mutex>, new: i32) {
+        if (new + LOCKED) & LOCKED == 0 {
             fatal("sync: unlock of unlocked mutex")
         }
-        if old >= WAITER {
-            let mut g = crate::sched::lock();
-            crate::sched::notify_one(&mut g, key(&m));
+        if new & STARVING != 0 {
+            // Handed to the longest waiter, which runs next.
+            sema::release(mutex_sema(m), true);
+            return;
+        }
+        let s = mutex_state(m);
+        let mut old = new;
+        loop {
+            // No waiter, or one woken, or the mutex taken again: nobody
+            // to wake.
+            if old >> WAITER_SHIFT == 0 || old & (LOCKED | WOKEN | STARVING) != 0 {
+                return;
+            }
+            if s.compare_exchange(old, (old - (1 << WAITER_SHIFT)) | WOKEN, SeqCst, SeqCst).is_ok() {
+                sema::release(mutex_sema(m), false);
+                return;
+            }
+            old = s.load(SeqCst);
         }
     }
 }
@@ -231,21 +287,21 @@ impl Zero for RWMutex {
 /// Whether a goroutine waits in RLock: syscall's hasWaitingReaders, a
 /// linkname of sync's.
 pub(crate) fn has_waiting_readers(m: &Ptr<RWMutex>) -> bool {
-    let _g = crate::sched::lock();
+    let _g = sema::lock(key(m));
     rw(m, |s| s.readers_waiting > 0)
 }
 
-/// RWMutex's state is changed only under the scheduler's lock.
+/// RWMutex's state is changed only under the lock of its waiters.
 fn rw<R>(m: &Ptr<RWMutex>, f: impl FnOnce(&mut RWMutex) -> R) -> R {
     m.with_mut(f)
 }
 
 impl RWMutex {
     pub fn Lock(m: Ptr<RWMutex>) {
-        let mut g = crate::sched::lock();
+        let mut g = sema::lock(key(&m));
         rw(&m, |s| s.writers_waiting += 1);
         while rw(&m, |s| s.readers != 0) {
-            g = crate::sched::wait_on(g, key(&m));
+            g = g.wait(key(&m));
         }
         rw(&m, |s| {
             s.writers_waiting -= 1;
@@ -254,7 +310,7 @@ impl RWMutex {
     }
 
     pub fn TryLock(m: Ptr<RWMutex>) -> bool {
-        let _g = crate::sched::lock();
+        let _g = sema::lock(key(&m));
         rw(&m, |s| {
             if s.readers == 0 {
                 s.readers = -1;
@@ -266,7 +322,7 @@ impl RWMutex {
     }
 
     pub fn Unlock(m: Ptr<RWMutex>) {
-        let mut g = crate::sched::lock();
+        let mut g = sema::lock(key(&m));
         if rw(&m, |s| s.readers) != -1 {
             drop(g);
             fatal("sync: Unlock of unlocked RWMutex")
@@ -276,11 +332,11 @@ impl RWMutex {
             s.readers_waiting = 0;
             s.unlocks += 1;
         });
-        crate::sched::notify_key(&mut g, key(&m));
+        g.wake_all(key(&m));
     }
 
     pub fn RLock(m: Ptr<RWMutex>) {
-        let mut g = crate::sched::lock();
+        let mut g = sema::lock(key(&m));
         if rw(&m, |s| s.readers < 0 || s.writers_waiting > 0) {
             // Behind a writer: in when the next writer's Unlock lets in
             // the readers waiting then, this one among them.
@@ -289,7 +345,7 @@ impl RWMutex {
                 s.unlocks
             });
             while rw(&m, |s| s.unlocks == since) {
-                g = crate::sched::wait_on(g, key(&m));
+                g = g.wait(key(&m));
             }
             return;
         }
@@ -297,7 +353,7 @@ impl RWMutex {
     }
 
     pub fn TryRLock(m: Ptr<RWMutex>) -> bool {
-        let _g = crate::sched::lock();
+        let _g = sema::lock(key(&m));
         rw(&m, |s| {
             if s.readers >= 0 && s.writers_waiting == 0 {
                 s.readers += 1;
@@ -309,13 +365,13 @@ impl RWMutex {
     }
 
     pub fn RUnlock(m: Ptr<RWMutex>) {
-        let mut g = crate::sched::lock();
+        let mut g = sema::lock(key(&m));
         if rw(&m, |s| s.readers) <= 0 {
             drop(g);
             fatal("sync: RUnlock of unlocked RWMutex")
         }
         rw(&m, |s| s.readers -= 1);
-        crate::sched::notify_key(&mut g, key(&m));
+        g.wake_all(key(&m));
     }
 
     /// A Locker whose Lock and Unlock are RLock and RUnlock.
@@ -693,7 +749,7 @@ impl Cond {
         let next = cond_counter(&c, |v| &mut v.next);
         let woken = cond_counter(&c, |v| &mut v.woken);
         let ticket = {
-            let _g = crate::sched::lock();
+            let _g = sema::lock(key(&c));
             next.fetch_add(1, SeqCst)
         };
         let l = c.with(|v| v.L.clone());
@@ -705,19 +761,19 @@ impl Cond {
     pub fn Signal(c: Ptr<Cond>) {
         let next = cond_counter(&c, |v| &mut v.next);
         let woken = cond_counter(&c, |v| &mut v.woken);
-        let mut g = crate::sched::lock();
+        let mut g = sema::lock(key(&c));
         if woken.load(SeqCst) < next.load(SeqCst) {
             woken.fetch_add(1, SeqCst);
         }
-        crate::sched::notify_key(&mut g, key(&c));
+        g.wake_all(key(&c));
     }
 
     pub fn Broadcast(c: Ptr<Cond>) {
         let next = cond_counter(&c, |v| &mut v.next);
         let woken = cond_counter(&c, |v| &mut v.woken);
-        let mut g = crate::sched::lock();
+        let mut g = sema::lock(key(&c));
         woken.store(next.load(SeqCst), SeqCst);
-        crate::sched::notify_key(&mut g, key(&c));
+        g.wake_all(key(&c));
     }
 }
 sync_type!(Cond, "sync.Cond", []);

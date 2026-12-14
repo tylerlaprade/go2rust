@@ -24,6 +24,7 @@ pub mod panic;
 pub mod print;
 pub mod regabi;
 pub mod sched;
+pub mod sema;
 pub mod slice;
 pub mod stack;
 pub mod string;

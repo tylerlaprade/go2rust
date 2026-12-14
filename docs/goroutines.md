@@ -183,5 +183,17 @@ only past 256 MiB of Rust frames.
    A buffered channel's values sit in slots allocated when it is made,
    and a slot is cleared when its value is received, as gc clears it:
    the collector scans the slots and would keep the value alive.
+8. The sync primitives off the scheduler's lock. Mutex, RWMutex,
+   WaitGroup and Cond waited on the scheduler's lock, which every
+   switch of every worker takes. They now wait in gc's semaphore table
+   (`rt/src/sema.rs`): 251 buckets, each with its own lock and queue,
+   chosen by the address waited on. sync.Mutex follows gc's algorithm
+   (internal/sync/mutex.go): a waiter spins while the holder likely runs
+   on another worker (gc's canSpin), Unlock wakes one waiter and no
+   other until it has tried again, and a waiter that has waited a
+   millisecond puts the mutex in starvation mode, where Unlock hands it
+   to the longest waiter. A million Lock/Unlock pairs shared by four
+   goroutines on two workers took 0.25 to 0.31 s, and take 45 ms (gc:
+   85 ms).
 
 Each step ends with every fixture passing and self-hosting identical.
