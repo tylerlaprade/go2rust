@@ -176,8 +176,12 @@ Each step ends with every fixture passing and self-hosting identical.
    Go's. Goroutines run on threads made by `gc::spawn`, which registers
    each with its whole stack mapping before it runs any Rust. That
    covers its thread-local storage too. Timers name their object by a
-   weak reference (`gc::Weak`). `runtime.GC`, `ReadMemStats` and
-   `SetFinalizer` work. The collector is paced as Go's by GOGC: it
+   weak reference (`gc::Weak`). `runtime.GC`, `ReadMemStats`,
+   `SetFinalizer` and `AddCleanup` work: an object's cleanups, kept by
+   its base address (a cleanup's pointer may point into it), run from
+   the collector's finalizer for the object, after a finalizer it has
+   and once it is unreachable again, one after another on the finalizer
+   goroutine. The collector is paced as Go's by GOGC: it
    does not collect before the heap reaches 4 MB times GOGC/100, and
    then lets the program allocate about GOGC percent of the live heap
    between collections; `debug.SetGCPercent` changes it, and GOGC=off

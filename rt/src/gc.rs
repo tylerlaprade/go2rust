@@ -334,11 +334,22 @@ extern "C" fn finalizers_ready() {
 }
 
 extern "C" fn run_finalizer(obj: *mut c_void, _: *mut c_void) {
-    let cd = FINALIZERS.lock().unwrap_or_else(|e| e.into_inner()).as_mut().and_then(|m| m.remove(&!(obj as usize)));
+    let key = !(obj as usize);
+    let cd = FINALIZERS.lock().unwrap_or_else(|e| e.into_inner()).as_mut().and_then(|m| m.remove(&key));
     if let Some(cd) = cd {
         // SAFETY: set_finalizer stored a leaked Box of this type.
         let f = unsafe { Box::from_raw(cd as *mut Finalizer) };
-        f(obj as *mut u8)
+        f(obj as *mut u8);
+        // The object's cleanups run once it is unreachable again, after
+        // its finalizer, as Go runs them.
+        if has_cleanups(key) {
+            unsafe { GC_register_finalizer(obj, Some(run_finalizer), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut()) };
+        }
+        return;
+    }
+    let cleanups = CLEANUPS.lock().unwrap_or_else(|e| e.into_inner()).as_mut().and_then(|m| m.remove(&key));
+    for (_, c) in cleanups.into_iter().flatten() {
+        c()
     }
 }
 
@@ -367,10 +378,65 @@ pub fn set_finalizer(obj: *mut u8, f: Option<Finalizer>) -> Option<bool> {
                 table.insert(!(obj as usize), Box::into_raw(Box::new(f)) as usize);
                 GC_register_finalizer(obj as *mut c_void, Some(run_finalizer), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
             }
+            // The object's cleanups still run when it is unreachable.
+            None if has_cleanups(!(obj as usize)) => {
+                GC_register_finalizer(obj as *mut c_void, Some(run_finalizer), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut())
+            }
             None => GC_register_finalizer(obj as *mut c_void, None, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut()),
         }
     }
     Some(true)
+}
+
+// ---- Cleanups (runtime.AddCleanup).
+
+/// What runs once a cleanup's object is unreachable.
+pub type Cleanup = Box<dyn FnOnce() + Send>;
+
+/// The cleanups added, by their objects' inverted base addresses, each
+/// with the id Stop finds it by: the collector runs the object's
+/// finalizer (run_finalizer), which runs them, one after another, on the
+/// finalizer goroutine, as Go runs cleanups on one goroutine.
+static CLEANUPS: std::sync::Mutex<Option<std::collections::HashMap<usize, Vec<(u64, Cleanup)>>>> = std::sync::Mutex::new(None);
+static NEXT_CLEANUP: AtomicU64 = AtomicU64::new(1);
+
+fn has_cleanups(key: usize) -> bool {
+    CLEANUPS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|m| m.contains_key(&key))
+}
+
+/// Adds a cleanup to the object that holds `p`, which may point anywhere
+/// in it: the cleanup's id and the object's inverted base address, or
+/// None for an address off the collector's heap (a global), whose
+/// cleanups Go never runs.
+pub fn add_cleanup(p: *mut u8, f: Cleanup) -> Option<(u64, usize)> {
+    let base = unsafe { GC_base(p as *mut c_void) } as *mut u8;
+    if base.is_null() {
+        return None;
+    }
+    start_finalizer_thread();
+    let id = NEXT_CLEANUP.fetch_add(1, Ordering::Relaxed);
+    let key = !(base as usize);
+    CLEANUPS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).entry(key).or_default().push((id, f));
+    unsafe { GC_register_finalizer(base as *mut c_void, Some(run_finalizer), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut()) };
+    Some((id, key))
+}
+
+/// Cancels a cleanup that has not run (Cleanup.Stop), given its id and
+/// its object's inverted base address.
+pub fn stop_cleanup(id: u64, key: usize) {
+    let mut table = CLEANUPS.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(m) = table.as_mut() else { return };
+    let Some(cs) = m.get_mut(&key) else { return };
+    cs.retain(|(i, _)| *i != id);
+    if !cs.is_empty() {
+        return;
+    }
+    m.remove(&key);
+    drop(table);
+    let finalized = FINALIZERS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|m| m.contains_key(&key));
+    if !finalized {
+        unsafe { GC_register_finalizer(!key as *mut c_void, None, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut()) };
+    }
 }
 
 /// Starts, once, the thread that runs finalizers as the collector

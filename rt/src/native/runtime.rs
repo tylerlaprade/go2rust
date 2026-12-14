@@ -94,6 +94,87 @@ fn fatal(msg: &str) -> ! {
 /// A breakpoint trap. With no debugger attached, Go's runtime takes the
 /// SIGTRAP as a crash: it prints the signal and the goroutines, and exits
 /// with status 2.
+/// runtime.Cleanup: a cleanup AddCleanup added, which Stop cancels. Its
+/// object's address is kept inverted, where the collector does not take
+/// it for a pointer, as Go keeps it in a uintptr.
+#[derive(Clone, Copy, PartialEq)]
+#[repr(C)]
+pub struct Cleanup {
+    pub id: u64,
+    pub ptr: usize,
+}
+impl Zero for Cleanup {
+    fn zero() -> Self {
+        Cleanup { id: 0, ptr: 0 }
+    }
+}
+impl GoHash for Cleanup {
+    fn go_hash(&self, h: &mut dyn std::hash::Hasher) {
+        GoHash::go_hash(&self.id, h);
+        GoHash::go_hash(&self.ptr, h);
+    }
+}
+impl crate::go::GoType for Cleanup {
+    fn go_type() -> &'static crate::iface::Type {
+        use crate::iface::Field;
+        use std::mem::offset_of;
+        crate::go::describe_comparable::<Self>(
+            "runtime.Cleanup",
+            "runtime",
+            crate::iface::Kind::Struct,
+            std::mem::size_of::<Self>(),
+            || vec![],
+            crate::go::Parts::Struct(|| {
+                vec![
+                    Field::new::<u64>("id", offset_of!(Cleanup, id), false, false, ""),
+                    Field::new::<usize>("ptr", offset_of!(Cleanup, ptr), false, false, ""),
+                ]
+            }),
+        )
+    }
+}
+
+impl Cleanup {
+    /// Cancels the cleanup if it has not run.
+    pub fn Stop(self) {
+        if self.id != 0 {
+            crate::gc::stop_cleanup(self.id, self.ptr)
+        }
+    }
+}
+
+/// runtime.AddCleanup: runs `cleanup(arg)` once the object `ptr` points
+/// into is unreachable, on the goroutine that runs finalizers.
+pub fn AddCleanup<T, S: crate::go::GoValue>(ptr: Ptr<T>, cleanup: crate::func::Func<dyn Fn(S) + Send + Sync>, arg: S) -> Cleanup {
+    let p = ptr.raw() as *mut u8;
+    if p.is_null() {
+        crate::panic::go_panic(Iface::new(GoString::from_str("runtime.AddCleanup: ptr is nil")))
+    }
+    let kind = S::go_type().kind;
+    if (kind == crate::iface::Kind::Pointer || kind == crate::iface::Kind::UnsafePointer) && std::mem::size_of::<S>() == std::mem::size_of::<usize>() {
+        // SAFETY: a pointer is one word.
+        if unsafe { std::mem::transmute_copy::<S, usize>(&arg) } == p as usize {
+            crate::panic::go_panic(Iface::new(GoString::from_str("runtime.AddCleanup: ptr is equal to arg, cleanup will never run")))
+        }
+    }
+    // The closure and its argument go to the finalizer goroutine.
+    struct Pending<S>(crate::func::Func<dyn Fn(S) + Send + Sync>, S);
+    // SAFETY: Go values may move between goroutines, which run on any
+    // thread.
+    unsafe impl<S> Send for Pending<S> {}
+    let pending = Pending(cleanup, arg);
+    match crate::gc::add_cleanup(
+        p,
+        Box::new(move || {
+            let pending = pending;
+            (pending.0.get())(pending.1)
+        }),
+    ) {
+        Some((id, key)) => Cleanup { id, ptr: key },
+        None => Cleanup::zero(),
+    }
+}
+
 pub fn Breakpoint() {
     crate::print::flush_stdout();
     crate::print::write_fd(2, b"SIGTRAP: trace trap\n\ngoroutine 1 [running]:\nmain.main()\n");
