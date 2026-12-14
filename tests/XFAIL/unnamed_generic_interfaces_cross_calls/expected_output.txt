@@ -1,0 +1,6 @@
+3 3 hi
+[1 2]
+5 set 5 to 7
+func(interface {}) interface { Get() int }
+false
+recovered: true
