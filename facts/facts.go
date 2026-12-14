@@ -742,3 +742,54 @@ func f0(t types.Type) (*types.Signature, bool) {
 	sig, ok := t.Underlying().(*types.Signature)
 	return sig, ok
 }
+
+// TypeParamsOf is the type parameters a named type takes: its own, or,
+// for a type declared in a generic function, the function's, as gc's
+// local types take them (main.pair[string] in Pairs[string], and two
+// instances' types differ). None for other types.
+func TypeParamsOf(n *types.Named) *types.TypeParamList {
+	if tps := n.Origin().TypeParams(); tps.Len() > 0 {
+		return tps
+	}
+	obj := n.Obj()
+	if obj.Pkg() == nil || obj.Parent() == nil || obj.Parent() == obj.Pkg().Scope() {
+		return nil
+	}
+	// The function's scope is a file scope's child.
+	pkgScope := obj.Pkg().Scope()
+	s := obj.Parent()
+	for s.Parent() != nil && s.Parent().Parent() != pkgScope {
+		s = s.Parent()
+	}
+	// The function's type parameters are declared in its scope: most
+	// functions have none, and need no search for their object.
+	generic := false
+	for _, name := range s.Names() {
+		if tn, ok := s.Lookup(name).(*types.TypeName); ok {
+			if _, ok := tn.Type().(*types.TypeParam); ok {
+				generic = true
+				break
+			}
+		}
+	}
+	if !generic {
+		return nil
+	}
+	for _, name := range pkgScope.Names() {
+		switch o := pkgScope.Lookup(name).(type) {
+		case *types.Func:
+			if o.Scope() == s {
+				return o.Signature().TypeParams()
+			}
+		case *types.TypeName:
+			if nt, ok := o.Type().(*types.Named); ok && !o.IsAlias() {
+				for i := 0; i < nt.NumMethods(); i++ {
+					if m := nt.Method(i); m.Scope() == s {
+						return m.Signature().RecvTypeParams()
+					}
+				}
+			}
+		}
+	}
+	return nil
+}

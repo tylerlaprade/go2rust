@@ -6,6 +6,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"go2rust/facts"
 )
 
 // ---- Type descriptors (translation_rules.md 4.6).
@@ -18,7 +20,7 @@ func (e *Emitter) goTypeImpls(n *types.Named) string {
 	name := e.objName(n.Obj())
 	goTypeName := n.Obj().Name()
 	args := typeArgsOf(n)
-	tparams := e.typeParams(n.TypeParams())
+	tparams := e.typeParams(facts.TypeParamsOf(n))
 	self := name + args
 	goName := e.descriptorName(n)
 	pkgPath := descriptorPkgPath(n)
@@ -72,7 +74,7 @@ func (e *Emitter) goTypeImpls(n *types.Named) string {
 	switch {
 	case types.Comparable(n):
 		describeFn = "gort::describe_comparable"
-	case n.TypeParams().Len() > 0 && comparableShape(n):
+	case facts.TypeParamsOf(n).Len() > 0 && comparableShape(n):
 		// Whether an instance compares depends on its type arguments.
 		describeFn = "gort::describe_instance"
 	}
@@ -87,12 +89,13 @@ func (e *Emitter) goTypeImpls(n *types.Named) string {
 // type, spelled by a closure the runtime calls when it first describes
 // the instance.
 func (e *Emitter) descriptorName(n *types.Named) string {
-	if n.TypeParams().Len() == 0 {
+	tps := facts.TypeParamsOf(n)
+	if tps.Len() == 0 {
 		return fmt.Sprintf("%q", e.reflectName(n))
 	}
 	var args []string
-	for i := 0; i < n.TypeParams().Len(); i++ {
-		args = append(args, fmt.Sprintf("<%s as GoType>::go_type().name", tparamName(n.TypeParams().At(i))))
+	for i := 0; i < tps.Len(); i++ {
+		args = append(args, fmt.Sprintf("<%s as GoType>::go_type().name", tparamName(tps.At(i))))
 	}
 	base := e.reflectName(n)
 	if i := strings.Index(base, "["); i >= 0 {

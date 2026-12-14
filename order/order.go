@@ -1298,6 +1298,9 @@ func hasTypeParam(t types.Type) bool {
 					return true
 				}
 			}
+			// A type declared in a generic function depends on the
+			// function's type parameters.
+			return t.TypeParams().Len() == 0 && facts.TypeParamsOf(t).Len() > 0
 		}
 		return false
 	}

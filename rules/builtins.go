@@ -6,6 +6,8 @@ import (
 	"go/constant"
 	"go/types"
 	"strings"
+
+	"go2rust/facts"
 )
 
 // ---- Builtins (translation_rules.md 4.10).
@@ -196,7 +198,7 @@ func (e *Emitter) goAlignOf(t types.Type) string {
 // struct or array type's depends on its type arguments: the runtime
 // works it out from the type's parts.
 func (e *Emitter) goSize(n *types.Named) string {
-	if n.TypeParams().Len() > 0 {
+	if facts.TypeParamsOf(n).Len() > 0 {
 		switch n.Underlying().(type) {
 		case *types.Struct, *types.Array:
 			return "gort::SIZE_FROM_PARTS"

@@ -6,6 +6,8 @@ import (
 	"hash/fnv"
 	"sort"
 	"strings"
+
+	"go2rust/facts"
 )
 
 // rustType is the Rust type of a Go type (translation_rules.md 1.1).
@@ -23,6 +25,10 @@ func (e *Emitter) rustType(t types.Type) string {
 				as = append(as, e.rustType(args.At(i)))
 			}
 			name += "<" + strings.Join(as, ", ") + ">"
+		} else if t.TypeParams().Len() == 0 {
+			// A type declared in a generic function takes the function's
+			// type parameters, which are in scope wherever it is.
+			name += typeArgsOf(t)
 		}
 		return name
 	case *types.TypeParam:
@@ -865,6 +871,10 @@ func hasTypeParam(t types.Type) bool {
 			if hasTypeParam(t.TypeArgs().At(i)) {
 				return true
 			}
+		}
+		if t.TypeParams().Len() == 0 && facts.TypeParamsOf(t).Len() > 0 {
+			// Declared in a generic function.
+			return true
 		}
 	case *types.Struct:
 		for i := 0; i < t.NumFields(); i++ {

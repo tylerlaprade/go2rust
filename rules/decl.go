@@ -491,7 +491,7 @@ func (e *Emitter) typeSpec(s *ast.TypeSpec, d *ast.GenDecl) string {
 				flags += ", seq"
 			}
 		}
-		if b, ok := u.(*types.Basic); ok && b.Info()&types.IsNumeric != 0 && named.TypeParams().Len() == 0 {
+		if b, ok := u.(*types.Basic); ok && b.Info()&types.IsNumeric != 0 && facts.TypeParamsOf(named).Len() == 0 {
 			flags += ", number"
 			if b.Info()&types.IsInteger != 0 {
 				flags += ", integer"
@@ -510,7 +510,7 @@ func (e *Emitter) typeSpec(s *ast.TypeSpec, d *ast.GenDecl) string {
 // underlying type leaves one of its type parameters unused: its newtype
 // holds a PhantomData marker beside the value (4.8).
 func newtypeMarked(named *types.Named) bool {
-	tps := named.Origin().TypeParams()
+	tps := facts.TypeParamsOf(named)
 	for i := 0; i < tps.Len(); i++ {
 		if !mentionsType(named.Origin().Underlying(), tps.At(i), map[types.Type]bool{}) {
 			return true
@@ -544,7 +544,7 @@ func frameName(f *types.Func) string {
 }
 
 func typeArgsOf(n *types.Named) string {
-	tps := n.TypeParams()
+	tps := facts.TypeParamsOf(n)
 	if tps.Len() == 0 {
 		return ""
 	}
@@ -606,7 +606,7 @@ func unusedTypeParams(named *types.Named, st *types.Struct) []string {
 		return nil
 	}
 	var out []string
-	tps := named.TypeParams()
+	tps := facts.TypeParamsOf(named)
 	for i := 0; i < tps.Len(); i++ {
 		used := false
 		for j := 0; j < st.NumFields() && !used; j++ {
@@ -689,7 +689,7 @@ func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.N
 	args, tparams := "", ""
 	descName, pkgPath := fmt.Sprintf("%q", e.reflectName(it)), ""
 	if named != nil {
-		args, tparams = typeArgsOf(named), e.typeParams(named.TypeParams())
+		args, tparams = typeArgsOf(named), e.typeParams(facts.TypeParamsOf(named))
 		descName, pkgPath = e.descriptorName(named), descriptorPkgPath(named)
 	}
 	// An interface with methods holds an itab (NonEmpty), as gc's iface
