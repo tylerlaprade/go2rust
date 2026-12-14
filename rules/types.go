@@ -603,7 +603,9 @@ func (e *Emitter) usedShapes() []types.Type {
 		}
 	}
 	for _, tv := range e.facts.Types.Types {
-		if tv.IsType() && declared[tv.Type] {
+		// A builtin's operand is no value: the signature go/types
+		// records for one call of it is the type of nothing.
+		if tv.IsBuiltin() || tv.IsType() && declared[tv.Type] {
 			continue
 		}
 		visit(tv.Type)
@@ -705,7 +707,9 @@ func (e *Emitter) typeLinks() []types.Type {
 		}
 	}
 	for _, tv := range e.facts.Types.Types {
-		if tv.IsType() && declared[tv.Type] {
+		// A builtin's operand is no value: the signature go/types
+		// records for one call of it is the type of nothing.
+		if tv.IsBuiltin() || tv.IsType() && declared[tv.Type] {
 			continue
 		}
 		visit(tv.Type)
