@@ -94,6 +94,13 @@ output. This is the largest readability gain on the table.
   listed in `reflect/value.go`. `rt/src/native/reflect.rs` and
   `internal_reflectlite.rs` are deleted.
 - Finalizers and weak pointers come from the collector.
+- A value may sit at an address not aligned for its type, as Go allows
+  on amd64: `unsafe.Slice((*uint64)(unsafe.Pointer(&b[3])), n)`, and
+  crypto's XOR loops over bytes as words. A pointer's `load`, `store`,
+  `with` and `with_mut`, and a slice's element reads and writes, `copy`
+  and `append`, read and write such a value through a copy
+  (`read_unaligned`); borrowing a slice's elements whole (`as_slice`,
+  range over values) still needs them aligned.
 
 ### The collector
 

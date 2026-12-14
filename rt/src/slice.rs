@@ -1,7 +1,7 @@
 //! Go slices: a window onto a backing array that other slices and
 //! pointers may share.
 
-use crate::mem::{Ptr, Zero};
+use crate::mem::{read_any, write_any, Ptr, Zero};
 use crate::panic::{self as gp, Bounds};
 
 /// `[]T`: the address of the first element, the length and the capacity,
@@ -180,14 +180,14 @@ impl<T> Slice<T> {
         T: Clone,
     {
         let i = self.check(i);
-        unsafe { (*self.p.add(i)).clone() }
+        unsafe { read_any(self.p.add(i)) }
     }
 
     /// `s[i] = v`.
     #[inline]
     pub fn set(&self, i: isize, v: T) {
         let i = self.check(i);
-        unsafe { *self.p.add(i) = v }
+        unsafe { write_any(self.p.add(i), v) }
     }
 
     /// `s[lo:hi:max]`.
@@ -329,11 +329,11 @@ impl<T: Clone + Zero + 'static> Slice<T> {
             let bytes = n * std::mem::size_of::<T>();
             if (src as usize) < dst as usize + bytes && (dst as usize) < src as usize + bytes {
                 // The elements are where they go: take them out first.
-                let more: Vec<T> = std::slice::from_raw_parts(src, n).to_vec();
+                let more: Vec<T> = (0..n).map(|k| read_any(src.add(k))).collect();
                 return self.append_from(more.as_ptr(), n, size, noscan);
             }
             for k in 0..n {
-                *dst.add(k) = (*src.add(k)).clone();
+                write_any(dst.add(k), read_any(src.add(k)));
             }
             return Slice { p: self.p, len: new_len, cap: self.cap };
         }
@@ -341,10 +341,10 @@ impl<T: Clone + Zero + 'static> Slice<T> {
         let newcap = grow_cap(new_len, self.cap, size, noscan).max(new_len);
         let p = backing::<T>(newcap);
         for k in 0..self.len {
-            *p.add(k) = (*self.p.add(k)).clone();
+            *p.add(k) = read_any(self.p.add(k));
         }
         for k in 0..n {
-            *p.add(self.len + k) = (*src.add(k)).clone();
+            *p.add(self.len + k) = read_any(src.add(k));
         }
         Slice { p, len: new_len, cap: newcap }
     }
@@ -370,9 +370,9 @@ pub fn copy<T: Clone>(dst: &Slice<T>, src: &Slice<T>) -> isize {
     if n == 0 {
         return 0;
     }
-    let tmp: Vec<T> = src.as_slice()[..n].to_vec();
+    let tmp: Vec<T> = (0..n).map(|k| unsafe { read_any(src.p.add(k)) }).collect();
     for (k, v) in tmp.into_iter().enumerate() {
-        unsafe { *dst.p.add(k) = v }
+        unsafe { write_any(dst.p.add(k), v) }
     }
     n as isize
 }
@@ -419,7 +419,7 @@ impl<T: Clone + 'static> Slice<T> {
         if self.len < N {
             gp::bounds(Bounds::Convert, self.len as isize, N as isize)
         }
-        std::array::from_fn(|i| unsafe { (*self.p.add(i)).clone() })
+        std::array::from_fn(|i| unsafe { read_any(self.p.add(i)) })
     }
 }
 

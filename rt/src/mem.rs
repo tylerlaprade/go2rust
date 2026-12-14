@@ -14,6 +14,42 @@ use std::ptr::NonNull;
 
 use crate::panic::nil_deref;
 
+/// Whether `p` is aligned for `T`. Go reads and writes a value at any
+/// address on amd64, where unsafe.Pointer can put a word over bytes at an
+/// odd offset, as crypto's XOR loops do; Rust reads and writes one that is
+/// not aligned only by copying it (read_any, write_any).
+#[inline(always)]
+pub(crate) fn aligned<T>(p: *const T) -> bool {
+    (p as usize) & (std::mem::align_of::<T>() - 1) == 0
+}
+
+/// `*p`, at any address (aligned).
+///
+/// # Safety
+/// `p` points to a live `T`.
+#[inline(always)]
+pub(crate) unsafe fn read_any<T: Clone>(p: *const T) -> T {
+    if aligned(p) {
+        return (*p).clone();
+    }
+    // A bitwise copy, cloned and then forgotten: the value stays at p.
+    (*std::mem::ManuallyDrop::new(std::ptr::read_unaligned(p))).clone()
+}
+
+/// `*p = v`, at any address (aligned). Where `p` is not aligned the old
+/// value is overwritten without being dropped, as no Go value needs.
+///
+/// # Safety
+/// `p` points to a live `T`.
+#[inline(always)]
+pub(crate) unsafe fn write_any<T>(p: *mut T, v: T) {
+    if aligned(p) {
+        *p = v
+    } else {
+        std::ptr::write_unaligned(p, v)
+    }
+}
+
 /// A heap object: one value that pointers can point into.
 #[repr(transparent)]
 pub struct GoBox<T>(pub UnsafeCell<T>);
@@ -254,7 +290,7 @@ impl<T> Ptr<T> {
         T: Clone,
     {
         let p = self.check();
-        unsafe { (*p).clone() }
+        unsafe { read_any(p) }
     }
 
     /// The receiver a value method's wrapper takes from the pointer it is
@@ -268,14 +304,14 @@ impl<T> Ptr<T> {
         if self.p.is_null() {
             crate::panic::value_method_nil(method, typ)
         }
-        unsafe { (*self.p).clone() }
+        unsafe { read_any(self.p) }
     }
 
     /// `*p = v`.
     #[inline]
     pub fn store(&self, v: T) {
         let p = self.check();
-        unsafe { *p = v }
+        unsafe { write_any(p, v) }
     }
 
     /// `&p.f`, given how to find the field in the value: a nil `p` panics,
@@ -300,7 +336,12 @@ impl<T> Ptr<T> {
     #[inline]
     pub fn with<R>(&self, f: impl FnOnce(&T) -> R) -> R {
         let p = self.check();
-        unsafe { f(&*p) }
+        if aligned(p) {
+            return unsafe { f(&*p) };
+        }
+        // A value at an address not aligned for it: through a copy.
+        let v = std::mem::ManuallyDrop::new(unsafe { std::ptr::read_unaligned(p) });
+        f(&v)
     }
 
     /// Runs `f` with the value mutably. `f` must not reach the same memory
@@ -308,7 +349,16 @@ impl<T> Ptr<T> {
     #[inline]
     pub fn with_mut<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
         let p = self.check();
-        unsafe { f(&mut *p) }
+        if aligned(p) {
+            return unsafe { f(&mut *p) };
+        }
+        // A value at an address not aligned for it: changed in a copy,
+        // which then takes its place (the value moved into the copy, so
+        // nothing is dropped twice).
+        let mut v = std::mem::ManuallyDrop::new(unsafe { std::ptr::read_unaligned(p) });
+        let r = f(&mut v);
+        unsafe { std::ptr::write_unaligned(p, std::mem::ManuallyDrop::into_inner(v)) };
+        r
     }
 }
 
