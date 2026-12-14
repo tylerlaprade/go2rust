@@ -1,0 +1,7 @@
+main.T[int;int] {1 1}
+main.T[int;int] {1 1}
+main.Int[int] 2
+main.T[string;int] {s 1}
+main.T[string;string] {s s}
+main.Int[string] 2
+false true false true
