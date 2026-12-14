@@ -261,117 +261,129 @@ fn mutex_trylock(r: &Val) -> bool {
 }
 sync_type!(Mutex, "sync.Mutex", [Method::new("Lock()", mutex_lock as fn(&Val)), Method::new("TryLock() bool", mutex_trylock as fn(&Val) -> bool), Method::new("Unlock()", mutex_unlock as fn(&Val))]);
 
-// ---- RWMutex: a writer waits for readers to leave, and new readers wait
-// for a waiting writer, as Go's does. A writer's Unlock lets in every
-// reader waiting then, before another writer: Go's Unlock releases the
-// readers it blocked, and the next writer then waits for them.
+// ---- RWMutex: gc's algorithm (sync/rwmutex.go). Readers count
+// themselves in one word, and a writer, holding a Mutex against other
+// writers, subtracts a large number from it to turn readers away, then
+// waits for the readers already in to leave. Its Unlock lets in the
+// readers that came meanwhile, before the next writer.
 
+/// gc's sync.RWMutex.
 #[derive(Clone, Copy)]
 pub struct RWMutex {
-    /// Readers holding the lock; -1 while a writer holds it.
-    pub readers: i64,
-    pub writers_waiting: i64,
-    /// Readers waiting for it, which syscall's fork lock asks about.
-    pub readers_waiting: i64,
-    /// Writers' Unlocks so far: a reader that waits is let in by the
-    /// first Unlock after it started waiting, which counts it in readers.
-    pub unlocks: i64,
+    /// Held while a writer is in or waits.
+    pub w: Mutex,
+    /// Where a writer waits for the readers in to leave.
+    pub writer_sem: u32,
+    /// Where readers wait for a writer to leave.
+    pub reader_sem: u32,
+    /// Readers in or waiting; MAX_READERS less while a writer is in or
+    /// waits for the readers in.
+    pub reader_count: i32,
+    /// Readers still in that the waiting writer waits for.
+    pub reader_wait: i32,
 }
+
+const MAX_READERS: i32 = 1 << 30;
 
 impl Zero for RWMutex {
     fn zero() -> Self {
-        RWMutex { readers: 0, writers_waiting: 0, readers_waiting: 0, unlocks: 0 }
+        RWMutex { w: Mutex::zero(), writer_sem: 0, reader_sem: 0, reader_count: 0, reader_wait: 0 }
     }
+}
+
+fn rw_word<T, A>(m: &Ptr<RWMutex>, f: fn(&mut RWMutex) -> &mut T, from: unsafe fn(*mut T) -> &'static A) -> &'static A {
+    // SAFETY: the word is in the mutex, and is changed only atomically.
+    unsafe { from(m.project(f).raw()) }
+}
+
+fn reader_count(m: &Ptr<RWMutex>) -> &'static AtomicI32 {
+    rw_word(m, |v| &mut v.reader_count, AtomicI32::from_ptr)
+}
+
+fn reader_wait(m: &Ptr<RWMutex>) -> &'static AtomicI32 {
+    rw_word(m, |v| &mut v.reader_wait, AtomicI32::from_ptr)
+}
+
+fn writer_sem(m: &Ptr<RWMutex>) -> &'static AtomicU32 {
+    rw_word(m, |v| &mut v.writer_sem, AtomicU32::from_ptr)
+}
+
+fn reader_sem(m: &Ptr<RWMutex>) -> &'static AtomicU32 {
+    rw_word(m, |v| &mut v.reader_sem, AtomicU32::from_ptr)
 }
 
 /// Whether a goroutine waits in RLock: syscall's hasWaitingReaders, a
 /// linkname of sync's.
 pub(crate) fn has_waiting_readers(m: &Ptr<RWMutex>) -> bool {
-    let _g = sema::lock(key(m));
-    rw(m, |s| s.readers_waiting > 0)
-}
-
-/// RWMutex's state is changed only under the lock of its waiters.
-fn rw<R>(m: &Ptr<RWMutex>, f: impl FnOnce(&mut RWMutex) -> R) -> R {
-    m.with_mut(f)
+    let r = reader_count(m).load(SeqCst);
+    r < 0 && r + MAX_READERS > 0
 }
 
 impl RWMutex {
-    pub fn Lock(m: Ptr<RWMutex>) {
-        let mut g = sema::lock(key(&m));
-        rw(&m, |s| s.writers_waiting += 1);
-        while rw(&m, |s| s.readers != 0) {
-            g = g.wait(key(&m));
-        }
-        rw(&m, |s| {
-            s.writers_waiting -= 1;
-            s.readers = -1
-        });
-    }
-
-    pub fn TryLock(m: Ptr<RWMutex>) -> bool {
-        let _g = sema::lock(key(&m));
-        rw(&m, |s| {
-            if s.readers == 0 {
-                s.readers = -1;
-                true
-            } else {
-                false
-            }
-        })
-    }
-
-    pub fn Unlock(m: Ptr<RWMutex>) {
-        let mut g = sema::lock(key(&m));
-        if rw(&m, |s| s.readers) != -1 {
-            drop(g);
-            fatal("sync: Unlock of unlocked RWMutex")
-        }
-        rw(&m, |s| {
-            s.readers = s.readers_waiting;
-            s.readers_waiting = 0;
-            s.unlocks += 1;
-        });
-        g.wake_all(key(&m));
-    }
-
     pub fn RLock(m: Ptr<RWMutex>) {
-        let mut g = sema::lock(key(&m));
-        if rw(&m, |s| s.readers < 0 || s.writers_waiting > 0) {
-            // Behind a writer: in when the next writer's Unlock lets in
-            // the readers waiting then, this one among them.
-            let since = rw(&m, |s| {
-                s.readers_waiting += 1;
-                s.unlocks
-            });
-            while rw(&m, |s| s.unlocks == since) {
-                g = g.wait(key(&m));
-            }
-            return;
+        if reader_count(&m).fetch_add(1, SeqCst) + 1 < 0 {
+            // A writer is in or waits: wait for its Unlock.
+            sema::acquire(reader_sem(&m), false);
         }
-        rw(&m, |s| s.readers += 1);
     }
 
     pub fn TryRLock(m: Ptr<RWMutex>) -> bool {
-        let _g = sema::lock(key(&m));
-        rw(&m, |s| {
-            if s.readers >= 0 && s.writers_waiting == 0 {
-                s.readers += 1;
-                true
-            } else {
-                false
+        let c = reader_count(&m);
+        let mut v = c.load(SeqCst);
+        loop {
+            if v < 0 {
+                return false;
             }
-        })
+            match c.compare_exchange(v, v + 1, SeqCst, SeqCst) {
+                Ok(_) => return true,
+                Err(now) => v = now,
+            }
+        }
     }
 
     pub fn RUnlock(m: Ptr<RWMutex>) {
-        let mut g = sema::lock(key(&m));
-        if rw(&m, |s| s.readers) <= 0 {
-            drop(g);
-            fatal("sync: RUnlock of unlocked RWMutex")
+        let r = reader_count(&m).fetch_sub(1, SeqCst) - 1;
+        if r < 0 {
+            if r + 1 == 0 || r + 1 == -MAX_READERS {
+                fatal("sync: RUnlock of unlocked RWMutex")
+            }
+            // A writer waits: the last reader it waits for lets it in.
+            if reader_wait(&m).fetch_sub(1, SeqCst) - 1 == 0 {
+                sema::release(writer_sem(&m), false);
+            }
         }
-        rw(&m, |s| s.readers -= 1);
-        g.wake_all(key(&m));
+    }
+
+    pub fn Lock(m: Ptr<RWMutex>) {
+        Mutex::Lock(m.project(|v| &mut v.w));
+        // Turn new readers away, and wait for those in.
+        let r = reader_count(&m).fetch_sub(MAX_READERS, SeqCst);
+        if r != 0 && reader_wait(&m).fetch_add(r, SeqCst) + r != 0 {
+            sema::acquire(writer_sem(&m), false);
+        }
+    }
+
+    pub fn TryLock(m: Ptr<RWMutex>) -> bool {
+        if !Mutex::TryLock(m.project(|v| &mut v.w)) {
+            return false;
+        }
+        if reader_count(&m).compare_exchange(0, -MAX_READERS, SeqCst, SeqCst).is_err() {
+            Mutex::Unlock(m.project(|v| &mut v.w));
+            return false;
+        }
+        true
+    }
+
+    pub fn Unlock(m: Ptr<RWMutex>) {
+        let r = reader_count(&m).fetch_add(MAX_READERS, SeqCst) + MAX_READERS;
+        if r >= MAX_READERS {
+            fatal("sync: Unlock of unlocked RWMutex")
+        }
+        // Let in the readers that came while the writer was in.
+        for _ in 0..r {
+            sema::release(reader_sem(&m), false);
+        }
+        Mutex::Unlock(m.project(|v| &mut v.w));
     }
 
     /// A Locker whose Lock and Unlock are RLock and RUnlock.
