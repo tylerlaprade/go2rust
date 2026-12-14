@@ -656,6 +656,18 @@ pub fn describe_comparable<T: GoType + Zero + PartialEq + GoHash>(name: impl Typ
     cache(id, build::<T>(name.type_name(), pkg_path, kind, size, methods(), parts, Some(eq_erased::<T>), Some(hash_erased::<T>), ptr_of::<T>()))
 }
 
+/// A value of a struct type as a value of another struct type with the
+/// same fields, which Go converts between: what a generic function does
+/// with a type parameter whose core type is a struct, `U{Value_: d}` and
+/// `struct{ Value_ T }(u)` (translation_rules.md 4.8). The two are laid
+/// out alike, field by field.
+pub fn reshape<To: GoType, From: GoType>(v: From) -> To {
+    assert_eq!(std::mem::size_of::<To>(), std::mem::size_of::<From>(), "go2rust: reshaping {} as {}", From::go_type().name, To::go_type().name);
+    // SAFETY: both are struct types of the same fields, laid out in
+    // order (repr(C)), and Copy.
+    unsafe { std::mem::transmute_copy(&v) }
+}
+
 /// The descriptor of an instance of a generic struct or array type, or
 /// of a struct or array type declared in a generic function, whose
 /// fields or elements mention type parameters Go cannot compare in

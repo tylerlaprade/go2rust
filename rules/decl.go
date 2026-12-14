@@ -164,6 +164,12 @@ func (e *Emitter) bound(tp *types.TypeParam) string {
 	// The constraint's methods need no bound: a call of one boxes the
 	// value and calls through the interface (4.5).
 	if c := coreType(tp); c != nil {
+		if _, ok := c.(*types.Struct); ok {
+			// A struct type and its unnamed struct type share a layout,
+			// and Go gives the value no operation of the struct but
+			// conversion and literals, which reshape it (4.8).
+			return strings.Join(bs, " + ")
+		}
 		// One underlying type: the value's operations are that type's.
 		return strings.Join(append(bs, "GoUnder<Under = "+e.rustType(c)+">"), " + ")
 	}

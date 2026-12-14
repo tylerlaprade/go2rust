@@ -937,6 +937,12 @@ func typeTerms(iface *types.Interface) []types.Type {
 		et := iface.EmbeddedType(i)
 		if u, ok := et.(*types.Union); ok {
 			for j := 0; j < u.Len(); j++ {
+				// A term may be a constraint itself (OrderedNumeric |
+				// Complex): its types are the union's.
+				if inner, ok := u.Term(j).Type().Underlying().(*types.Interface); ok {
+					terms = append(terms, typeTerms(inner)...)
+					continue
+				}
 				terms = append(terms, u.Term(j).Type())
 			}
 			continue

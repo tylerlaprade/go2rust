@@ -373,6 +373,11 @@ func (e *Emitter) elements(x *ast.CompositeLit, elem types.Type, n int64) ([]str
 // fields are written in the literal's order, the order Rust evaluates
 // them in, as Go does.
 func (e *Emitter) structLit(x *ast.CompositeLit, t types.Type, st *types.Struct) string {
+	if _, ok := types.Unalias(t).(*types.TypeParam); ok {
+		// A literal of a type parameter whose core type is a struct: the
+		// unnamed struct's, reshaped (4.8).
+		return e.wrap(e.structLit(x, st, st), t)
+	}
 	var fields []string
 	for i, el := range x.Elts {
 		if kv, ok := el.(*ast.KeyValueExpr); ok {

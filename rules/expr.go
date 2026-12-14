@@ -21,6 +21,9 @@ func (e *Emitter) under(v string, t types.Type) string {
 		return v + ".0"
 	}
 	if tp, ok := types.Unalias(t).(*types.TypeParam); ok && coreType(tp) != nil {
+		if c, ok := coreType(tp).(*types.Struct); ok {
+			return "gort::go::reshape::<" + e.rustType(c) + ", _>(" + v + ")"
+		}
 		return "GoUnder::under(" + v + ")"
 	}
 	return v
@@ -42,6 +45,9 @@ func (e *Emitter) wrap(v string, t types.Type) string {
 		return name + "(" + v + ")"
 	}
 	if tp, ok := types.Unalias(t).(*types.TypeParam); ok && coreType(tp) != nil {
+		if _, ok := coreType(tp).(*types.Struct); ok {
+			return "gort::go::reshape::<" + e.rustType(t) + ", _>(" + v + ")"
+		}
 		return "<" + e.rustType(t) + " as GoUnder>::wrap(" + v + ")"
 	}
 	return v
@@ -661,6 +667,9 @@ func (e *Emitter) sameMemory(v string, from, to types.Type) (string, bool) {
 			return v + ".cast::<" + e.rustType(tp.Elem()) + ">()", true
 		}
 	}
+	// A type parameter's value is its core struct's here: under and
+	// wrap reshape it.
+	from, to = structCore(from), structCore(to)
 	fs, ok := core(from).(*types.Struct)
 	if !ok || types.Identical(from, to) {
 		return v, false
@@ -679,6 +688,17 @@ func (e *Emitter) sameMemory(v string, from, to types.Type) (string, bool) {
 		name = name[:i]
 	}
 	return fmt.Sprintf("{ let %s = %s; %s { %s } }", s, v, name, strings.Join(fields, ", ")), true
+}
+
+// structCore is a type parameter whose core type is a struct as that
+// struct, and any other type as itself.
+func structCore(t types.Type) types.Type {
+	if tp, ok := types.Unalias(t).(*types.TypeParam); ok {
+		if c, ok := coreType(tp).(*types.Struct); ok {
+			return c
+		}
+	}
+	return t
 }
 
 // methodKey identifies a method in the runtime's method tables: its name
