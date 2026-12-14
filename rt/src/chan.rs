@@ -4,8 +4,7 @@
 //! the value and wakes it, as gc's channels do (chan.go, select.go): a
 //! send wakes one receiver, the first to wait.
 
-use std::cell::UnsafeCell;
-use std::collections::VecDeque;
+use std::cell::{Cell, UnsafeCell};
 use std::mem::MaybeUninit;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard};
@@ -23,8 +22,8 @@ struct State<T> {
     /// first: a sender only when no receiver waits and the buffer, if
     /// any, is full; a receiver only when no sender waits and the buffer
     /// is empty.
-    recvq: VecDeque<*const Sudog<T>>,
-    sendq: VecDeque<*const Sudog<T>>,
+    recvq: WaitQ<T>,
+    sendq: WaitQ<T>,
 }
 
 /// A buffered channel's values, oldest first, in slots allocated when
@@ -91,6 +90,81 @@ pub struct Sudog<T> {
     success: AtomicBool,
     /// The select it is a case of, and the case's index.
     sel: Option<(*const SelectWait, usize)>,
+    /// Its neighbors in the channel's queue, and whether it is in it:
+    /// changed under the channel's lock.
+    prev: Cell<*const Sudog<T>>,
+    next: Cell<*const Sudog<T>>,
+    queued: Cell<bool>,
+}
+
+/// A channel's parked senders or receivers, first to wait first: a list
+/// through their sudogs, as gc's waitq, so that a select's case leaves
+/// the queue of a channel it did not choose at once, however long.
+struct WaitQ<T> {
+    first: *const Sudog<T>,
+    last: *const Sudog<T>,
+}
+
+impl<T> WaitQ<T> {
+    fn new() -> WaitQ<T> {
+        WaitQ { first: std::ptr::null(), last: std::ptr::null() }
+    }
+
+    /// Puts `sg` at the back.
+    ///
+    /// # Safety
+    ///
+    /// The channel's lock is held, and `sg` stays where it is until it is
+    /// off the queue.
+    unsafe fn push_back(&mut self, sg: *const Sudog<T>) {
+        let s = &*sg;
+        s.prev.set(self.last);
+        s.next.set(std::ptr::null());
+        s.queued.set(true);
+        if self.last.is_null() {
+            self.first = sg;
+        } else {
+            (*self.last).next.set(sg);
+        }
+        self.last = sg;
+    }
+
+    /// Takes `sg` out, if it is in the queue.
+    ///
+    /// # Safety
+    ///
+    /// As push_back.
+    unsafe fn remove(&mut self, sg: *const Sudog<T>) {
+        let s = &*sg;
+        if !s.queued.replace(false) {
+            return;
+        }
+        let (prev, next) = (s.prev.get(), s.next.get());
+        if prev.is_null() {
+            self.first = next;
+        } else {
+            (*prev).next.set(next);
+        }
+        if next.is_null() {
+            self.last = prev;
+        } else {
+            (*next).prev.set(prev);
+        }
+    }
+
+    /// Takes the first out.
+    ///
+    /// # Safety
+    ///
+    /// As push_back.
+    unsafe fn pop_front(&mut self) -> Option<*const Sudog<T>> {
+        let sg = self.first;
+        if sg.is_null() {
+            return None;
+        }
+        self.remove(sg);
+        Some(sg)
+    }
 }
 
 /// What a select's parked cases share: whether one has been chosen, and
@@ -102,7 +176,7 @@ pub struct SelectWait {
 
 impl<T> Sudog<T> {
     fn new(elem: Option<T>, sel: Option<(*const SelectWait, usize)>) -> Sudog<T> {
-        Sudog { who: sched::parker(), elem: UnsafeCell::new(elem), success: AtomicBool::new(false), sel }
+        Sudog { who: sched::parker(), elem: UnsafeCell::new(elem), success: AtomicBool::new(false), sel, prev: Cell::new(std::ptr::null()), next: Cell::new(std::ptr::null()), queued: Cell::new(false) }
     }
 }
 
@@ -112,7 +186,7 @@ impl<T> Sudog<T> {
 /// # Safety
 ///
 /// The channel's lock is held; the queue's sudogs are alive.
-unsafe fn dequeue<T>(q: &mut VecDeque<*const Sudog<T>>) -> Option<&Sudog<T>> {
+unsafe fn dequeue<'a, T>(q: &mut WaitQ<T>) -> Option<&'a Sudog<T>> {
     while let Some(p) = q.pop_front() {
         let sg = &*p;
         if let Some((sel, i)) = sg.sel {
@@ -382,7 +456,7 @@ impl<T: Clone + Zero + Send + 'static> Chan<T> {
         if n < 0 || bytes > 1u128 << 48 {
             plain_runtime_error("makechan: size out of range")
         }
-        let st = State { buf: Ring::new(n as usize), closed: false, recvq: VecDeque::new(), sendq: VecDeque::new() };
+        let st = State { buf: Ring::new(n as usize), closed: false, recvq: WaitQ::new(), sendq: WaitQ::new() };
         Chan { c: Some(Gc::new(ChanImpl { ops: &ChanImpl::<T>::OPS, cap: n as usize, lock: Mutex::new(()), st: UnsafeCell::new(st) })) }
     }
 }
@@ -488,7 +562,9 @@ impl<T: Clone + Zero + Send + 'static, const D: u8> Chan<T, D> {
             Now::NotReady => {}
         }
         let sg = Sudog::new(v, None);
-        c.st(&g).sendq.push_back(&sg);
+        // SAFETY: the lock is held, and sg stays in this frame until a
+        // receiver or close takes it off the queue and wakes it.
+        unsafe { c.st(&g).sendq.push_back(&sg) };
         sched::park(Guards::One(g));
         if !sg.success.load(Ordering::Acquire) {
             plain_runtime_error("send on closed channel")
@@ -508,7 +584,8 @@ impl<T: Clone + Zero + Send + 'static, const D: u8> Chan<T, D> {
             return (out.unwrap_or_else(T::zero), ok);
         }
         let sg = Sudog::new(None, None);
-        c.st(&g).recvq.push_back(&sg);
+        // SAFETY: as send's.
+        unsafe { c.st(&g).recvq.push_back(&sg) };
         sched::park(Guards::One(g));
         if sg.success.load(Ordering::Acquire) {
             // SAFETY: the sender that woke it handed the value over.
@@ -593,10 +670,12 @@ fn lock_ref<T>(ch: &Chan<T>) -> Option<&'static Mutex<()>> {
     ch.c.as_ref().map(|c| unsafe { &*(&c.lock as *const Mutex<()>) })
 }
 
-fn remove<T>(q: &mut VecDeque<*const Sudog<T>>, sg: &Option<Sudog<T>>) {
+/// Takes a select case's sudog off its channel's queue, if it is there.
+/// The channel's lock is held.
+fn remove<T>(q: &mut WaitQ<T>, sg: &Option<Sudog<T>>) {
     if let Some(sg) = sg {
-        let p = sg as *const Sudog<T>;
-        q.retain(|&x| x != p);
+        // SAFETY: the lock is held, and the case keeps its sudog.
+        unsafe { q.remove(sg) };
     }
 }
 
@@ -610,7 +689,9 @@ impl<T: Clone + Zero + Send + 'static> SelectCase for SendCase<T> {
     fn enqueue(&mut self, g: &MutexGuard<'static, ()>, sel: &SelectWait, i: usize) {
         let sg = self.sg.insert(Sudog::new(self.v.take(), Some((sel as *const SelectWait, i))));
         let p = sg as *const Sudog<T>;
-        self.ch.obj().unwrap().st(g).sendq.push_back(p);
+        // SAFETY: the lock is held, and the case keeps its sudog in place
+        // until it is off the queue.
+        unsafe { self.ch.obj().unwrap().st(g).sendq.push_back(p) };
     }
     fn dequeue_self(&mut self, g: &MutexGuard<'static, ()>) {
         remove(&mut self.ch.obj().unwrap().st(g).sendq, &self.sg);
@@ -633,7 +714,8 @@ impl<T: Clone + Zero + Send + 'static> SelectCase for RecvCase<T> {
     fn enqueue(&mut self, g: &MutexGuard<'static, ()>, sel: &SelectWait, i: usize) {
         let sg = self.sg.insert(Sudog::new(None, Some((sel as *const SelectWait, i))));
         let p = sg as *const Sudog<T>;
-        self.ch.obj().unwrap().st(g).recvq.push_back(p);
+        // SAFETY: as SendCase's.
+        unsafe { self.ch.obj().unwrap().st(g).recvq.push_back(p) };
     }
     fn dequeue_self(&mut self, g: &MutexGuard<'static, ()>) {
         remove(&mut self.ch.obj().unwrap().st(g).recvq, &self.sg);
