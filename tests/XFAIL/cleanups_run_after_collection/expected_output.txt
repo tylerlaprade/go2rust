@@ -1,0 +1,3 @@
+a cleanup ran: true not a stopped one: true
+runtime.AddCleanup: ptr is equal to arg, cleanup will never run
+runtime.AddCleanup: ptr is nil
