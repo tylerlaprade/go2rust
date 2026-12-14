@@ -180,17 +180,28 @@ func (e *Emitter) methodCall(x *ast.CallExpr, fun *ast.SelectorExpr, sel *types.
 }
 
 // ifaceCall calls method m through recv, a value of the interface type
-// t: through t's associated function for a named t, which indexes the
-// value's itab by the method's place in t's method set; through the
-// itab of an unnamed interface's newtype, likewise; and through its key
-// in the dynamic type's methods for Iface, an interface whose values
-// hold their dynamic type (a type parameter's value, boxed).
+// t: through t's associated function for a named t or an unnamed
+// interface's newtype, which indexes the value's itab by the method's
+// place in t's method set; and through its key in the dynamic type's
+// methods for Iface, an interface whose values hold their dynamic type
+// (a type parameter's value, boxed).
 func (e *Emitter) ifaceCall(t types.Type, m *types.Func, recv string, args []string) string {
-	if n, ok := types.Unalias(t).(*types.Named); ok {
-		owner := e.rustType(n)
-		if n.TypeArgs().Len() > 0 {
+	owner := ""
+	switch u := types.Unalias(t).(type) {
+	case *types.Named:
+		owner = e.rustType(u)
+		if u.TypeArgs().Len() > 0 {
 			owner = "<" + owner + ">"
 		}
+	case *types.Interface:
+		if ifaceShaped(u) {
+			owner = e.rustType(u)
+			if strings.Contains(owner, "<") {
+				owner = "<" + owner + ">"
+			}
+		}
+	}
+	if owner != "" {
 		return owner + "::" + ident(m.Name()) + "(&" + recv + prefixComma(args) + ")"
 	}
 	sig := m.Type().(*types.Signature)
@@ -199,9 +210,6 @@ func (e *Emitter) ifaceCall(t types.Type, m *types.Func, recv string, args []str
 		ts = append(ts, e.paramType(sig, i))
 	}
 	which := strconv.Quote(dynamicKey(m))
-	if it, ok := core(t).(*types.Interface); ok && e.rustType(t) != "Iface" {
-		which = strconv.Itoa(methodIndex(sortedMethods(it), m))
-	}
 	// The arguments are read after r and f are bound: they must not be
 	// names the arguments use.
 	r, f := e.tmpName("r"), e.tmpName("f")

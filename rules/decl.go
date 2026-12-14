@@ -756,11 +756,11 @@ func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.N
 // of NonEmpty: generic over its methods' parameter and result types, T0,
 // T1, ... in ifaceArgs' order, its descriptor named as reflect spells it
 // from its methods' function types, and its methods keyed by name, as
-// the types are the instance's. Its methods are called through the
-// value's itab (ifaceCall).
+// the types are the instance's. Its methods are associated functions
+// that call through the value's itab, as a named interface's are.
 func shapeIfaceDecl(name string, it *types.Interface) string {
-	var keys, names, ftypes, tps []string
-	for _, m := range sortedMethods(it) {
+	var keys, names, ftypes, tps, calls []string
+	for k, m := range sortedMethods(it) {
 		keys = append(keys, fmt.Sprintf("%q", keyID(m)))
 		n := m.Name()
 		if !m.Exported() && m.Pkg() != nil {
@@ -783,15 +783,33 @@ func shapeIfaceDecl(name string, it *types.Interface) string {
 			rs = append(rs, fmt.Sprintf("T%d", len(tps)))
 			tps = append(tps, rs[len(rs)-1])
 		}
-		f := "dyn Fn(" + strings.Join(ps, ", ") + ")"
+		res := "()"
 		switch len(rs) {
-		case 0:
 		case 1:
-			f += " -> " + rs[0]
+			res = rs[0]
 		default:
-			f += " -> (" + strings.Join(rs, ", ") + ")"
+			if len(rs) > 1 {
+				res = "(" + strings.Join(rs, ", ") + ")"
+			}
+		}
+		f := "dyn Fn(" + strings.Join(ps, ", ") + ")"
+		if res != "()" {
+			f += " -> " + res
 		}
 		ftypes = append(ftypes, "<Func<"+f+" + Send + Sync> as GoType>::go_type")
+		// The method, called through the value's itab at its place in the
+		// method set, as a named interface's are (interfaceDecl).
+		var params, as []string
+		for i, p := range ps {
+			params = append(params, fmt.Sprintf("a%d: %s", i, p))
+			as = append(as, fmt.Sprintf("a%d", i))
+		}
+		head := fmt.Sprintf("pub fn %s(this: &NonEmpty%s)", ident(m.Name()), prefixComma(params))
+		if res != "()" {
+			head += " -> " + res
+		}
+		calls = append(calls, fmt.Sprintf("    %s {\n        let f = this.method::<fn(&gort::Val%s) -> %s>(%d);\n        f(this.val()%s)\n    }\n",
+			head, prefixComma(ps), res, k, prefixComma(as)))
 	}
 	var b strings.Builder
 	args, bounds := "", ""
@@ -803,8 +821,9 @@ func shapeIfaceDecl(name string, it *types.Interface) string {
 		fmt.Fprintf(&b, "#[repr(transparent)]\npub struct %s%s(pub NonEmpty, pub std::marker::PhantomData<fn() -> (%s,)>);\ngo_interface!(%s%s: NonEmpty);\n",
 			name, args, strings.Join(tps, ", "), name, args)
 	}
-	fmt.Fprintf(&b, "impl%s GoType for %s%s {\n    fn go_type() -> &'static gort::Type {\n        gort::describe_method_set::<Self>(&[%s], &[%s], || vec![%s])\n    }\n}\n\n",
+	fmt.Fprintf(&b, "impl%s GoType for %s%s {\n    fn go_type() -> &'static gort::Type {\n        gort::describe_method_set::<Self>(&[%s], &[%s], || vec![%s])\n    }\n}\n",
 		bounds, name, args, strings.Join(names, ", "), strings.Join(keys, ", "), strings.Join(ftypes, ", "))
+	fmt.Fprintf(&b, "impl%s %s%s {\n%s}\n\n", bounds, name, args, strings.Join(calls, ""))
 	return b.String()
 }
 
