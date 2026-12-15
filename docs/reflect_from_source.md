@@ -167,9 +167,13 @@ need no element types.
   `callMethod` does.
 - **Types reflect makes.** The runtime's abi data lives in one arena
   (`abi::arena`), so abi data reflect made is told apart by a range
-  check; the runtime panics, loudly, where it would need a descriptor
-  for one (an interface holding a `StructOf` value that a type switch
-  looks at, a map of a `MapOf` type). `typelinks` gives reflect every
+  check. The runtime makes a descriptor for one from its abi data
+  (`abi::made_descriptor`): its name, kind and size, and no methods, so
+  a type switch or an assertion does not match it; `==` calls the equal
+  function reflect gave it, and hashing follows gc's typehash over the
+  abi data. What needs a Rust type behind a made type panics, loudly: a
+  map, a channel or a function value of a `MapOf`, `ChanOf` or `FuncOf`
+  type, since the runtime's maps, channels and calls are Rust generics. `typelinks` gives reflect every
   type the runtime has described, sorted by string, so `SliceOf`,
   `MapOf` and the rest find the program's own types; a type the program
   has not described yet is not there, which gc's linker would have put
