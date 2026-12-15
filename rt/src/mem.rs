@@ -32,8 +32,35 @@ pub(crate) unsafe fn read_any<T: Clone>(p: *const T) -> T {
     if aligned(p) {
         return (*p).clone();
     }
+    read_unaligned_clone(p)
+}
+
+/// The unaligned paths are functions of their own, so that the aligned
+/// ones' frames hold no copy of a value, which for a large array would
+/// fill a goroutine's stack in a build without optimizations.
+#[cold]
+#[inline(never)]
+unsafe fn read_unaligned_clone<T: Clone>(p: *const T) -> T {
     // A bitwise copy, cloned and then forgotten: the value stays at p.
     (*std::mem::ManuallyDrop::new(std::ptr::read_unaligned(p))).clone()
+}
+
+#[cold]
+#[inline(never)]
+unsafe fn with_unaligned<T, R>(p: *mut T, f: impl FnOnce(&T) -> R) -> R {
+    let v = std::mem::ManuallyDrop::new(std::ptr::read_unaligned(p));
+    f(&v)
+}
+
+/// Changes the value in a copy, which then takes its place (the value
+/// moved into the copy, so nothing is dropped twice).
+#[cold]
+#[inline(never)]
+unsafe fn with_mut_unaligned<T, R>(p: *mut T, f: impl FnOnce(&mut T) -> R) -> R {
+    let mut v = std::mem::ManuallyDrop::new(std::ptr::read_unaligned(p));
+    let r = f(&mut v);
+    std::ptr::write_unaligned(p, std::mem::ManuallyDrop::into_inner(v));
+    r
 }
 
 /// `*p = v`, at any address (aligned). Where `p` is not aligned the old
@@ -340,8 +367,7 @@ impl<T> Ptr<T> {
             return unsafe { f(&*p) };
         }
         // A value at an address not aligned for it: through a copy.
-        let v = std::mem::ManuallyDrop::new(unsafe { std::ptr::read_unaligned(p) });
-        f(&v)
+        unsafe { with_unaligned(p, f) }
     }
 
     /// Runs `f` with the value mutably. `f` must not reach the same memory
@@ -352,13 +378,8 @@ impl<T> Ptr<T> {
         if aligned(p) {
             return unsafe { f(&mut *p) };
         }
-        // A value at an address not aligned for it: changed in a copy,
-        // which then takes its place (the value moved into the copy, so
-        // nothing is dropped twice).
-        let mut v = std::mem::ManuallyDrop::new(unsafe { std::ptr::read_unaligned(p) });
-        let r = f(&mut v);
-        unsafe { std::ptr::write_unaligned(p, std::mem::ManuallyDrop::into_inner(v)) };
-        r
+        // A value at an address not aligned for it: changed in a copy.
+        unsafe { with_mut_unaligned(p, f) }
     }
 }
 
