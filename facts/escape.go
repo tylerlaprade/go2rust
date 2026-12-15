@@ -115,11 +115,19 @@ type flow struct {
 	info    *types.Info
 	parents map[ast.Node]ast.Node
 	keeps   Keeps
+	// beforeReturn is set for a pointer parameter: a call deferred with
+	// it runs before the function returns, while what it points to is
+	// alive. A variable of the function's own is not, as its deferred
+	// calls run after the body that declares it.
+	beforeReturn bool
 }
 
 // paramKept reports whether a function body may keep its parameter p
 // beyond its call.
 func (fl *flow) paramKept(p *types.Var, body *ast.BlockStmt) bool {
+	pf := *fl
+	pf.beforeReturn = true
+	fl = &pf
 	kept := false
 	ast.Inspect(body, func(n ast.Node) bool {
 		if kept {
@@ -127,6 +135,11 @@ func (fl *flow) paramKept(p *types.Var, body *ast.BlockStmt) bool {
 		}
 		switch n := n.(type) {
 		case *ast.FuncLit:
+			if call, ok := fl.parent(n).(*ast.CallExpr); ok && fl.child(call.Fun) == fl.child(n) && fl.callsNow(call) {
+				// A literal called where it is, or deferred: its uses of
+				// p are the function's own.
+				return true
+			}
 			// A literal that uses p captures it, and may outlive the call.
 			ast.Inspect(n.Body, func(m ast.Node) bool {
 				if id, ok := m.(*ast.Ident); ok && fl.info.Uses[id] == p {
@@ -214,8 +227,10 @@ func (fl *flow) pointerStays(x ast.Expr) bool {
 		return false
 	case *ast.BinaryExpr:
 		return p.Op == token.EQL || p.Op == token.NEQ
-	case *ast.ExprStmt:
-		return true
+	case *ast.RangeStmt:
+		// A range over a pointer to an array copies each element out.
+		_, ok := underPointerArray(fl.info.TypeOf(x))
+		return ok && p.X == x
 	}
 	return false
 }
@@ -314,11 +329,14 @@ func (fl *flow) receiverStays(s *ast.SelectorExpr, sel *types.Selection) bool {
 	return k != nil && len(k) > 0 && !k[0]
 }
 
-// callsNow reports a call made where it is written: not one a defer or
-// go statement makes later.
+// callsNow reports a call made while the pointers it gets are alive:
+// where it is written, or deferred for a pointer parameter
+// (beforeReturn); not one a go statement starts.
 func (fl *flow) callsNow(call *ast.CallExpr) bool {
 	switch fl.parent(call).(type) {
-	case *ast.DeferStmt, *ast.GoStmt:
+	case *ast.DeferStmt:
+		return fl.beforeReturn
+	case *ast.GoStmt:
 		return false
 	}
 	return true

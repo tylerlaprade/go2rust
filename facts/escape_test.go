@@ -31,6 +31,10 @@ func (t *T) LoopKeep(n int) { if n > 0 { t.LoopKeep(n - 1) } else { global = t }
 func (t *T) Closure()     { f := func() { t.a++ }; f() }
 func (t *T) Iface() any   { return t }
 func (t *T) Slice() []int { return t.arr[:] }
+func (t *T) Later()       { defer t.Set(1); defer func() { t.b++ }(); func() { t.a++ }() }
+func (t *T) Started()     { go t.Set(1) }
+func (t *T) Ranges() (s int) { for i, v := range &t.arr { s += i + v }; return }
+func (t *T) Literal() func() { return func() { t.a++ } }
 
 func read(p *int) int     { return *p }
 func store(p *int)        { globalInt = p }
@@ -52,6 +56,8 @@ func plain4() { var plain [3]int; _ = read(&plain[1]); _ = len(&plain) }
 func plain5() { var plain T; p := &plain; _ = p }
 func plain6() { var plain Box[int]; _ = plain.Get() }
 func plain7() { var plain T; (&plain).Set(1); _ = read(&(plain.a)) }
+func plain8() { var plain T; plain.Later() }
+func plain9() { var plain T; _ = plain.Ranges() }
 
 func shared1() { var shared T; shared.Keep() }
 func shared2() { var shared T; _ = shared.Self() }
@@ -72,6 +78,9 @@ func shared16() { var shared T; f := func() int { return shared.a }; shared.Set(
 func shared17() { var shared Box[int]; _ = shared.Keep() }
 func shared18() { var shared int; p := &shared; _ = p }
 func shared19() { var shared T; x := (*T).Set; x(&shared, 1) }
+func shared20() { var shared T; shared.Started() }
+func shared21() { var shared T; _ = shared.Literal() }
+func shared22() { var shared T; defer func() { shared.Set(1) }() }
 `
 
 func TestAddressesForCallsThatDoNotKeepThemStayPlain(t *testing.T) {
@@ -119,8 +128,8 @@ func TestAddressesForCallsThatDoNotKeepThemStayPlain(t *testing.T) {
 			t.Errorf("%s: %s is %v, want %v", fn, id.Name, got, shape)
 		}
 	}
-	if n != 26 {
-		t.Fatalf("found %d variables, want 26", n)
+	if n != 31 {
+		t.Fatalf("found %d variables, want 31", n)
 	}
 	// Without Keeps, every variable whose address is taken is shared:
 	// the order pass's view.

@@ -33,6 +33,21 @@ func (p *Pos) DownKeep(n int) {
 }
 func (p Pos) String() string { return fmt.Sprintf("%d:%d %v", p.Line, p.Col, p.marks) }
 
+// Later changes its receiver in calls it defers, which run before it
+// returns.
+func (p *Pos) Later() (line int) {
+	defer p.Move(1)
+	defer func() {
+		if r := recover(); r != nil {
+			p.Col = 99
+			line = p.Line
+		}
+	}()
+	func() { p.Line *= 10 }()
+	var none []int
+	return none[p.Line]
+}
+
 func add(p *int, v int)   { *p += v }
 func twice(p *int)        { add(p, 1); add(p, 1) }
 func same(p, q *int) bool { return p == q }
@@ -57,6 +72,9 @@ func stays() {
 	var arr [3]int
 	add(&arr[1], 7)
 	fmt.Println(arr, len(&arr))
+	var l Pos
+	l.Line = 2
+	fmt.Println(l.Later(), l)
 	var b Box[string]
 	b.Set("boxed")
 	fmt.Println(b.Get())
