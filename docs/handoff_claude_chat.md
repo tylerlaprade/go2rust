@@ -63,7 +63,6 @@ Debug with a release build with debug info (`CARGO_PROFILE_RELEASE_DEBUG=true`) 
 
 ## Smaller loose ends
 
-- **Flaky fixture.** `XFAIL/map_range_that_deletes_and_breaks_takes_linear_time` takes about 31 s in a debug build, over the runner's 30 s limit. Its Rust is unchanged by the escape work. It is a slow test near the limit: speed the map's range-after-delete up, or give the fixture a smaller n.
 - **Known gaps** are listed in ROADMAP.md, in the last ⚠️ entries of the 2026-12 section:
   - frame lines of statements that span several lines;
   - `FuncForPC` of closures;

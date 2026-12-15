@@ -96,7 +96,8 @@ impl Iter {
             *i = Iter { typ: Some(typ), m: UPtr { p: m.raw() as *mut u8 }, ..Iter::zero() };
             if !i.m.p.is_null() {
                 // SAFETY: the operation reads the handle at the pointer.
-                i.slots = unsafe { begin_range(&i.m as *const UPtr as *const u8) };
+                let range = unsafe { begin_range(&i.m as *const UPtr as *const u8) };
+                (i.next, i.slots) = (range.start, range.end);
                 i.ranging = true;
             }
         })

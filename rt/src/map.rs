@@ -104,6 +104,7 @@ fn hash_of<K: GoHash>(k: &K) -> u64 {
 pub struct MapImpl<K, V> {
     live: usize,
     entries: Vec<(u64, Option<(K, V)>)>,
+    first_live: usize,
     /// Slots plus one, by their keys' hashes, probed in turn; EMPTY ends
     /// a probe, and TOMB is a deleted entry's cell, which a probe passes.
     /// Empty while the map has SMALL slots or fewer.
@@ -121,7 +122,7 @@ const SMALL: usize = 8;
 
 impl<K: GoHash + PartialEq + Clone, V: Clone> MapImpl<K, V> {
     fn new(cap: usize) -> Self {
-        let mut m = MapImpl { live: 0, entries: Vec::with_capacity(cap), index: Vec::new(), tombs: 0, iters: 0 };
+        let mut m = MapImpl { live: 0, entries: Vec::with_capacity(cap), first_live: 0, index: Vec::new(), tombs: 0, iters: 0 };
         if cap > SMALL {
             m.index = vec![EMPTY; (cap * 2).next_power_of_two()];
         }
@@ -212,18 +213,21 @@ impl<K: GoHash + PartialEq + Clone, V: Clone> MapImpl<K, V> {
         self.live += 1;
     }
 
-    /// Compacts the map when more than half its slots are deleted
-    /// entries' and no iteration holds them: one that began meanwhile
-    /// would look at each of them, as a range that deletes one entry and
-    /// breaks, again and again, would.
     fn tidy(&mut self) {
         if self.entries.len() > 32 && self.live * 2 < self.entries.len() && self.iters == 0 {
             self.compact();
         }
     }
 
+    fn skip_deleted_front(&mut self) {
+        while matches!(self.entries.get(self.first_live), Some((_, None))) {
+            self.first_live += 1;
+        }
+    }
+
     fn compact(&mut self) {
         self.entries.retain(|(_, e)| e.is_some());
+        self.first_live = 0;
         if self.entries.len() > SMALL {
             self.reindex(self.live * 2);
         } else {
@@ -340,6 +344,7 @@ impl<K: GoHash + PartialEq + Clone, V: Clone + Zero> Map<K, V> {
                 m.tombs += 1;
             }
             m.live -= 1;
+            m.skip_deleted_front();
             m.tidy();
         }
     }
@@ -348,6 +353,7 @@ impl<K: GoHash + PartialEq + Clone, V: Clone + Zero> Map<K, V> {
     pub fn clear(&self) {
         if let Some(m) = self.inner() {
             m.entries.clear();
+            m.first_live = 0;
             m.index = Vec::new();
             m.tombs = 0;
             m.live = 0;
@@ -362,17 +368,14 @@ impl<K: GoHash + PartialEq + Clone, V: Clone + Zero> Map<K, V> {
         }
     }
 
-    /// Begins an iteration that reads slots by position (slot), as
-    /// reflect's MapIter does: the map keeps its slots where they are
-    /// until end_range. The number of slots.
-    pub fn begin_range(&self) -> usize {
+    pub fn begin_range(&self) -> std::ops::Range<usize> {
         match self.inner() {
             Some(m) => {
                 m.tidy();
                 m.iters += 1;
-                m.entries.len()
+                m.first_live..m.entries.len()
             }
-            None => 0,
+            None => 0..0,
         }
     }
 
@@ -397,15 +400,8 @@ impl<K: GoHash + PartialEq + Clone, V: Clone + Zero> Map<K, V> {
     /// `for k, v := range m`: iterates over the keys present when the loop
     /// starts, skipping one deleted meanwhile, as Go allows.
     pub fn iter(&self) -> MapIter<K, V> {
-        let slots = match self.inner() {
-            Some(m) => {
-                m.tidy();
-                m.iters += 1;
-                m.entries.len()
-            }
-            None => 0,
-        };
-        MapIter { m: self.clone(), slots, pos: 0 }
+        let range = self.begin_range();
+        MapIter { m: self.clone(), slots: range.end, pos: range.start }
     }
 }
 

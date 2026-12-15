@@ -330,6 +330,23 @@ fn maps_agree_with_a_model() {
     }
 }
 
+fn ranges_start_at_the_first_live_entry() {
+    let m: gort::Map<isize, isize> = gort::Map::make(0);
+    for k in 0..1000 {
+        m.set(k, k);
+    }
+    for k in 0..400 {
+        assert_eq!(m.iter().next(), (true, k, k));
+        m.delete(&k);
+    }
+    assert_eq!(m.begin_range(), 400..1000);
+    m.end_range();
+    m.clear();
+    m.set(7, 7);
+    assert_eq!(m.begin_range(), 0..1);
+    m.end_range();
+}
+
 /// A closure that holds nothing, as a function value of its own each
 /// time it is made.
 fn holds_nothing() -> impl Fn(isize) -> isize + Send + Sync + 'static {
@@ -446,7 +463,7 @@ fn pointer_free_types_say_so() {
 
 fn main() {
     gort::gc::init();
-    let tests: &[(&str, fn())] = &[("switches_there_and_back", switches_there_and_back), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("maps_agree_with_a_model", maps_agree_with_a_model), ("function_objects", function_objects), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
+    let tests: &[(&str, fn())] = &[("switches_there_and_back", switches_there_and_back), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("maps_agree_with_a_model", maps_agree_with_a_model), ("ranges_start_at_the_first_live_entry", ranges_start_at_the_first_live_entry), ("function_objects", function_objects), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
     let filter = std::env::args().nth(1).filter(|a| !a.starts_with('-'));
     let mut failed = 0;
     for (name, f) in tests {

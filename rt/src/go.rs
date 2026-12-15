@@ -919,7 +919,7 @@ unsafe fn map_set<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>(p: *c
     }
 }
 
-unsafe fn map_begin_range<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>(p: *const u8) -> usize {
+unsafe fn map_begin_range<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>(p: *const u8) -> std::ops::Range<usize> {
     (*(p as *const Map<K, V>)).begin_range()
 }
 
