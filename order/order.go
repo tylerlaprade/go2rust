@@ -99,10 +99,32 @@ func (p *pass) block(b *ast.BlockStmt) {
 
 func (p *pass) list(stmts []ast.Stmt) []ast.Stmt {
 	var out []ast.Stmt
-	for _, s := range stmts {
+	for _, s := range splitVarGroups(stmts) {
 		pre, s2 := p.stmt(s)
 		out = append(out, pre...)
 		out = append(out, s2)
+	}
+	return out
+}
+
+// splitVarGroups gives each spec of a var group a declaration of its
+// own: the specs are declarations one after another, each value computed
+// once the variables before it are declared, so what comes before one is
+// ordered with it alone.
+func splitVarGroups(stmts []ast.Stmt) []ast.Stmt {
+	var out []ast.Stmt
+	for _, s := range stmts {
+		var g *ast.GenDecl
+		if d, ok := s.(*ast.DeclStmt); ok {
+			g, _ = d.Decl.(*ast.GenDecl)
+		}
+		if g == nil || g.Tok != token.VAR || len(g.Specs) < 2 {
+			out = append(out, s)
+			continue
+		}
+		for _, spec := range g.Specs {
+			out = append(out, &ast.DeclStmt{Decl: &ast.GenDecl{Doc: g.Doc, TokPos: g.TokPos, Tok: token.VAR, Specs: []ast.Spec{spec}}})
+		}
 	}
 	return out
 }
