@@ -23,6 +23,12 @@ This is where the claude-chat session stopped when the weekly usage limit was cl
 
 The `codex/*` branches belong to the Codex loop and were left alone.
 
+The session could not delete branches on GitHub: its proxy refuses pushed deletions and the refs API. These five are safe to delete by hand:
+- `claude-chat/reflect-src` is merged into master.
+- The other four are superseded: `claude-chat/integration` (a3f2df4d0), `claude-chat/land-codex-1` (ce6899dff), `claude/box-rebound-captures` (90c779e93) and `claude/tabwriter-from-source` (01d8f9e53).
+
+Local branches already merged into master were deleted, apart from those still checked out in a worktree.
+
 ## The escape analysis, in detail
 
 **Why it matters.** Translated programs take 3–5× gc's time; gofmt is about 4× slower on the same files. About half of gofmt's busy time is allocation. The rules put every variable whose address is taken on the collector's heap. gc keeps such a variable on the stack when the pointer can't outlive the frame, and real code mostly takes addresses for pointer-method calls: `pos.IsValid()` heap-allocated every `token.Position`.
