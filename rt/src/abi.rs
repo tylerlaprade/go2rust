@@ -40,6 +40,8 @@ pub struct AbiType {
 
 pub const TFLAG_UNCOMMON: u8 = 1 << 0;
 pub const KIND_DIRECT_IFACE: u8 = 1 << 5;
+/// The kind's bits of `kind_`.
+pub const KIND_MASK: u8 = (1 << 5) - 1;
 pub const TFLAG_NAMED: u8 = 1 << 2;
 
 /// `abi.UncommonType`.
@@ -448,22 +450,155 @@ impl std::ops::Deref for AbiType {
 }
 
 impl AbiType {
-    /// The runtime descriptor this abi data is of. A type reflect made has
-    /// none: the runtime cannot do what it would need one for.
+    /// The runtime descriptor this abi data is of; for a type reflect
+    /// made, one made from the abi data (made_descriptor).
     #[inline]
     pub fn runtime(&self) -> &'static Type {
         match self.runtime_opt() {
             Some(t) => t,
-            None => made_type(self),
+            None => made_descriptor(self),
+        }
+    }
+
+    /// Whether reflect made the type at run time (StructOf, ArrayOf,
+    /// PointerTo of such a type): no Rust type is behind it.
+    #[inline]
+    pub fn made(&self) -> bool {
+        self.runtime_opt().is_none()
+    }
+
+    /// The type's string, as %T prints it.
+    pub fn string(&self) -> String {
+        let name = resolve_name_off(self.str_);
+        if name.is_null() {
+            "?".to_string()
+        } else {
+            name_text(name)
         }
     }
 }
 
+/// The runtime descriptor of a type reflect made, made once: its name,
+/// kind and size from its abi data, no methods, and none of the
+/// operations that need a Rust type. Equality and hashing of its values
+/// go through the abi data instead (made_equal, made_hash); reflect's own
+/// Go code does the rest over the abi data, so the runtime's operations
+/// panic, should one be asked of such a value.
 #[cold]
-fn made_type(a: &AbiType) -> ! {
-    let name = resolve_name_off(a.str_);
-    let s = if name.is_null() { "?".to_string() } else { name_text(name) };
-    crate::panic::go_panic(crate::iface::Iface::new(crate::string::GoString::from_vec(format!("go2rust: the runtime cannot use the type {s}, which reflect made").into_bytes())))
+fn made_descriptor(a: &AbiType) -> &'static Type {
+    static MADE: std::sync::Mutex<Option<std::collections::HashMap<usize, &'static Type>>> = std::sync::Mutex::new(None);
+    let key = a as *const AbiType as usize;
+    let mut made = MADE.lock().unwrap_or_else(|e| e.into_inner());
+    let made = made.get_or_insert_with(Default::default);
+    if let Some(t) = made.get(&key) {
+        return t;
+    }
+    let kind_num = a.kind_ & KIND_MASK;
+    assert!(kind_num <= Kind::UnsafePointer as u8, "go2rust: a type reflect made of kind {kind_num}");
+    // SAFETY: Kind is repr(u8), numbered as abi's kinds, checked above.
+    let kind: Kind = unsafe { std::mem::transmute::<u8, Kind>(kind_num) };
+    let len = if kind == Kind::Array { unsafe { (*(a as *const AbiType as *const ArrayType)).len } } else { 0 };
+    let t: &'static Type = Box::leak(Box::new(Type {
+        name: Box::leak(a.string().into_boxed_str()),
+        named: "",
+        pkg_path: "",
+        kind,
+        size: a.size_,
+        methods: &[],
+        mnames: &[],
+        eq: None,
+        hash: None,
+        zero: made_zero,
+        elem: None,
+        key: None,
+        len,
+        fields: &[],
+        params: &[],
+        results: &[],
+        variadic: false,
+        itab: false,
+        sig: None,
+        chan_dir: crate::chan::BOTH,
+        imethods: &[],
+        itypes: &[],
+        rsize: a.size_,
+        copy: made_copy,
+        boxv: made_boxv,
+        as_val: made_as_val,
+        ops: crate::iface::Ops::None,
+        ptr: None,
+        slice_of: None,
+        direct: a.kind_ & KIND_DIRECT_IFACE != 0,
+        abi: AbiSlot { state: AtomicU8::new(BUILT), ptr: AtomicPtr::new(a as *const AbiType as *mut AbiType) },
+    }));
+    made.insert(key, t);
+    t
+}
+
+#[cold]
+fn made_op() -> ! {
+    crate::panic::go_panic(crate::iface::Iface::new(crate::string::GoString::from_str("go2rust: the runtime cannot do this with a value of a type reflect made")))
+}
+fn made_zero() -> crate::mem::Gc<crate::iface::Val> {
+    made_op()
+}
+unsafe fn made_copy(_: *mut u8, _: *const u8) {
+    made_op()
+}
+unsafe fn made_boxv(_: *const u8) -> crate::mem::Gc<crate::iface::Val> {
+    made_op()
+}
+unsafe fn made_as_val(_: *const u8) -> &'static crate::iface::Val {
+    made_op()
+}
+
+/// `==` of two values of a type reflect made, at `p` and `q`: through the
+/// equal function reflect gave it, which a type Go cannot compare lacks.
+///
+/// # Safety
+/// `p` and `q` hold values of type `t`.
+pub unsafe fn made_equal(t: &AbiType, p: *const u8, q: *const u8) -> bool {
+    if t.equal.is_nil() {
+        crate::panic::runtime_error(&format!("comparing uncomparable type {}", t.string()))
+    }
+    (t.equal.get())(UPtr { p: p as *mut u8 }, UPtr { p: q as *mut u8 })
+}
+
+/// Hashes the value at `p` of type `t`, as gc's typehash does for a type
+/// reflect made: a struct by its fields but blank ones, an array by its
+/// elements, a pointer or channel by its address, and a part of a type
+/// the runtime describes by that type's hash.
+///
+/// # Safety
+/// `p` holds a value of type `t`.
+pub unsafe fn made_hash(t: &AbiType, p: *const u8, h: &mut dyn std::hash::Hasher) {
+    if let Some(rt) = t.runtime_opt() {
+        match rt.hash {
+            Some(f) => h.write_u64(f((rt.as_val)(p))),
+            None => crate::panic::runtime_error(&format!("hash of unhashable type {}", rt.name)),
+        }
+        return;
+    }
+    let kind = t.kind_ & KIND_MASK;
+    if kind == Kind::Struct as u8 {
+        let st = &*(t as *const AbiType as *const StructType);
+        for i in 0..st.fields.len {
+            let f = &*st.fields.ptr.add(i);
+            if name_text(f.name) != "_" {
+                made_hash(&*f.typ, p.add(f.offset), h);
+            }
+        }
+    } else if kind == Kind::Array as u8 {
+        let at = &*(t as *const AbiType as *const ArrayType);
+        let e = &*at.elem;
+        for i in 0..at.len {
+            made_hash(e, p.add(i * e.size_), h);
+        }
+    } else if kind == Kind::Pointer as u8 || kind == Kind::Chan as u8 || kind == Kind::UnsafePointer as u8 {
+        h.write_usize(*(p as *const usize));
+    } else {
+        crate::panic::runtime_error(&format!("hash of unhashable type {}", t.string()))
+    }
 }
 
 /// A name's text: abi.Name's flags byte, a varint length, the bytes.

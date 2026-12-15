@@ -580,7 +580,8 @@ impl Iface {
     #[inline]
     pub fn is_type(&self, t: &'static Type) -> bool {
         match self.t {
-            Some(d) => same(d, t),
+            // A type reflect made is none the runtime describes.
+            Some(d) => !d.made() && same(d, t),
             None => false,
         }
     }
@@ -777,6 +778,11 @@ impl PartialEq for Iface {
         match (self.t, o.t) {
             (None, None) => true,
             (Some(a), Some(b)) => {
+                if a.made() || b.made() {
+                    // A type reflect made is one type: its abi data.
+                    // SAFETY: both hold values of that type.
+                    return std::ptr::eq(a, b) && unsafe { crate::abi::made_equal(a, self.value_addr(), o.value_addr()) };
+                }
                 if !same(a, b) {
                     return false;
                 }
@@ -794,6 +800,11 @@ impl GoHash for Iface {
     fn go_hash(&self, h: &mut dyn Hasher) {
         match self.t {
             None => h.write_u8(0),
+            Some(t) if t.made() => {
+                h.write(t.string().as_bytes());
+                // SAFETY: the interface holds a value of its type.
+                unsafe { crate::abi::made_hash(t, self.value_addr(), h) }
+            }
             Some(t) => match t.hash {
                 Some(f) => {
                     h.write(t.name.as_bytes());
