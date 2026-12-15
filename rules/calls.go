@@ -519,6 +519,10 @@ func numericConversion(v string, from, to *types.Basic) string {
 		return unsupported("conversion of a real number to complex", v)
 	case from.Info()&types.IsFloat != 0 && to.Info()&types.IsInteger != 0:
 		return fmt.Sprintf("go_float_to_int::<%s, %s>(%s)", ft, tt, v)
+	case ft == tt && from.Info()&types.IsUntyped == 0:
+		// One Rust type, as int(n) of a named int's value or rune(c) of
+		// an int32: the value as it is.
+		return v
 	}
 	return "(" + v + " as " + tt + ")"
 }
