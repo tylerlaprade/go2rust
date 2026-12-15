@@ -55,8 +55,10 @@ A function with several results returns a tuple.
 
 Each variable's shape is decided once, at its declaration, from the function it is declared in (`facts.unwrapPlainVariables` turns this on; with it off, every variable is shared, which is how the rules were first made correct):
 
-- **Shared**, if its address is taken (`&x`, slicing an array `x[:]`, or a pointer-method call on `x`), or a closure captures it and the closure or the function assigns it after the capture (a `return` with values assigns the named results). It is declared as `let x = Ptr::new(v);`, a variable of its own on the heap, and every use is a call: `x.load()` reads a copy, `x.store(v)` writes. `&x` is then `x`.
+- **Shared**, if its address is taken where the pointer can outlive the call it is made in (below), or a closure captures it and the closure or the function assigns it after the capture (a `return` with values assigns the named results). It is declared as `let x = Ptr::new(v);`, a variable of its own on the heap, and every use is a call: `x.load()` reads a copy, `x.store(v)` writes. `&x` is then `x`.
 - **Plain** otherwise: `let mut x: T = v;` and every use is `x`; a runtime method that only borrows its receiver borrows `x` where it is (`m.insert(k, v)`, `s.append(&[v])`, `ch.send(v)`, `p.with(|v_| v_.f)` for a plain pointer `p`), and so do comparisons, select's channels and a field of `x`, since no expression assigns it. A field or element of it is a path from it, `x.f = v`, with no pointer at the root (2). A closure that captures it moves in its own copy where the closure is made, as Go's would see it: nothing assigns it afterwards.
+
+An address of a variable of the function's own (`&x`, `&x.f`, `&x[i]` of an array, or a pointer-method call on `x`) leaves it plain when the pointer goes only where it cannot outlive the frame, as gc's escape analysis would find (`facts/escape.go`): it is dereferenced, compared, the receiver of a method or the argument of a function, called at once (not by `defer` or `go`), that does not keep that pointer parameter, or the address of a part of what it points to that goes only to such places too. A function keeps a pointer parameter when its body stores it, returns it, converts it (to an interface, `unsafe.Pointer` or a slice of an array), captures it in a function literal, uses it in a method value, defers or starts a goroutine with it, or passes it to a parameter that is kept: worked out over each package to a fixed point, from what the packages it imports keep. A function without a Go body, a function value and an interface's method keep every pointer. Such an address is `Ptr::to(&mut x.path)`, a pointer to the variable where it is, and the call that gets it changes `x` as an assignment does (for the closures that capture it). Slicing an array (`x[:]`) always makes it shared: the slice may be kept.
 
 A use never decides the shape; it only follows it. Package variables are always shared: other packages and goroutines reach them. Parameters and results follow the same rule as locals, with a shared parameter copied into a cell at the top of the function.
 
@@ -110,7 +112,7 @@ Three operations use a place, each with one rule:
 
 - **Read:** `root.with(|v| v.path)`, or just `x.path` for a plain root.
 - **Write:** evaluate the value first, then `root.with_mut(|v| v.path = value)`, or `x.path = value` for a plain root.
-- **Address** (`&place`): a `Ptr` to the place: the shared variable's own `Ptr`, `field!(p, f)`, `s.elem_ptr(i)`.
+- **Address** (`&place`): a `Ptr` to the place: the shared variable's own `Ptr`, `field!(p, f)`, `s.elem_ptr(i)`, or `Ptr::to(&mut x.path)` for a plain root, which facts makes plain only when the pointer cannot outlive the frame (1.2).
 
 A chain that crosses several roots, as `p.next.next.val` does, reads each intermediate pointer as a value and applies the rule to the last one. That is the same rule applied to each step, not a rule for the combination.
 
@@ -237,7 +239,7 @@ The body of a range over a function is a closure, so it cannot leave the code ar
 
 - `s[i]` on a slice, array or string → the place read (2), bounds-checked with Go's message: `index out of range [5] with length 3`.
 - `m[k]` → `m.get(&k)`, the zero value when absent; `v, ok := m[k]` → `m.get_ok(&k)`.
-- `s[lo:hi:max]` → `s.slice(lo, hi, max)`, sharing the array, with Go's bounds checks. On a string, `str.slice(lo, hi)` shares the bytes. On an array, the slice shares the array: the array must be a place, and is shared (1.2: slicing takes its address).
+- `s[lo:hi:max]` → `s.slice(lo, hi, max)`, sharing the array, with Go's bounds checks. On a string, `str.slice(lo, hi)` shares the bytes. On an array, the slice shares the array: the array must be a place, and is shared (1.2: slicing takes its address, and the slice may be kept).
 - `f[T]`, an instantiation → `f::<T>`.
 
 ### 4.4 Selectors
@@ -256,7 +258,7 @@ The body of a range over a function is a closure, so it cannot leave the code ar
 - A call of a function value → `f.call((a, b))`, panicking on a nil function as Go does.
 - A method call `x.M(a)`:
   - value receiver → `T::m(x_read, a)` (the receiver is a copy);
-  - pointer receiver → `T::m(&x_ptr, a)`: `&x` per 2 when `x` is addressable, which makes `x` shared (1.2);
+  - pointer receiver → `T::m(&x_ptr, a)`: `&x` per 2 when `x` is addressable, which makes `x` shared unless the method does not keep its receiver (1.2);
   - through an interface → `x.m(a)` on the trait object (4.6), panicking on nil.
 - A function declared without a body calls what its `//go:linkname` directive names: in its package, in one it imports, or in the runtime's module for the package. The directive may be anywhere in the file, and a function another package implements for it (os's `//go:linkname net_newUnixFile net.newUnixFile`) is named as if the package pulled it; the translator writes those directives on the function before the rules run.
 

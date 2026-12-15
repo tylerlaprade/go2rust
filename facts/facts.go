@@ -86,8 +86,16 @@ type Target struct {
 	BodyLabel string
 }
 
-// Compute analyzes the files of one type-checked package.
-func Compute(info *types.Info, files []*ast.File) *Facts {
+// Compute analyzes the files of one type-checked package. keeps tells
+// which pointer parameters the functions this package calls may keep
+// (ParamKeeps): a variable whose address goes only to calls that do not
+// keep it stays plain. With a nil keeps, every variable whose address is
+// taken is shared.
+func Compute(info *types.Info, files []*ast.File, keeps Keeps) *Facts {
+	fl := &flow{info: info, keeps: keeps}
+	if keeps != nil {
+		fl.parents = parentsOf(files)
+	}
 	f := &Facts{
 		Types:    info,
 		Shapes:   map[*types.Var]Shape{},
@@ -114,7 +122,7 @@ func Compute(info *types.Info, files []*ast.File) *Facts {
 						for _, x := range vs.Values {
 							ast.Inspect(x, func(n ast.Node) bool {
 								if lit, ok := n.(*ast.FuncLit); ok {
-									f.function(lit, lit.Type, lit.Body, nil)
+									f.function(lit, lit.Type, lit.Body, nil, fl)
 									return false
 								}
 								return true
@@ -124,7 +132,7 @@ func Compute(info *types.Info, files []*ast.File) *Facts {
 				}
 			case *ast.FuncDecl:
 				if d.Body != nil {
-					f.function(d, d.Type, d.Body, nil)
+					f.function(d, d.Type, d.Body, nil, fl)
 				}
 			}
 		}
@@ -151,7 +159,7 @@ func (f *Facts) ShapeOf(v *types.Var) Shape {
 // function analyzes a function: a declaration, a literal, or the body of
 // a range over a function, whose returns return from returnsFrom: its
 // Sig and Results are that function's.
-func (f *Facts) function(node ast.Node, typ *ast.FuncType, body *ast.BlockStmt, returnsFrom *Func) {
+func (f *Facts) function(node ast.Node, typ *ast.FuncType, body *ast.BlockStmt, returnsFrom *Func, fl *flow) {
 	fn := &Func{Node: node, Names: map[string]bool{}}
 	switch n := node.(type) {
 	case *ast.FuncDecl:
@@ -170,7 +178,7 @@ func (f *Facts) function(node ast.Node, typ *ast.FuncType, body *ast.BlockStmt, 
 		}
 	}
 	f.Funcs[node] = fn
-	a := &funcAnalysis{f: f, fn: fn, own: map[*types.Var]bool{}, assigned: map[*types.Var]int{}, decl: map[*types.Var]bool{}}
+	a := &funcAnalysis{f: f, fn: fn, own: map[*types.Var]bool{}, assigned: map[*types.Var]int{}, decl: map[*types.Var]bool{}, fl: fl}
 	if typ != nil {
 		a.declareParams(typ)
 	}
@@ -205,6 +213,8 @@ type funcAnalysis struct {
 	decl     map[*types.Var]bool
 	// captured are variables used inside a nested function literal.
 	captured []*types.Var
+	// fl follows pointers, for whether an address taken stays.
+	fl *flow
 }
 
 func (a *funcAnalysis) declareParams(typ *ast.FuncType) {
@@ -236,7 +246,7 @@ func (a *funcAnalysis) visit(n ast.Node) bool {
 	var litBody *ast.BlockStmt
 	switch n := n.(type) {
 	case *ast.FuncLit:
-		a.f.function(n, n.Type, n.Body, nil)
+		a.f.function(n, n.Type, n.Body, nil, a.fl)
 		lit, litBody = a.f.Funcs[n], n.Body
 	case *ast.RangeStmt:
 		if _, ok := f0(a.f.Types.TypeOf(n.X)); ok {
@@ -250,7 +260,7 @@ func (a *funcAnalysis) visit(n ast.Node) bool {
 					}
 				}
 			}
-			a.f.function(n, nil, n.Body, a.fn)
+			a.f.function(n, nil, n.Body, a.fn, a.fl)
 			lit, litBody = a.f.Funcs[n], n.Body
 			if lit.HasDefer {
 				// A defer in the body defers to this function's return.
@@ -391,7 +401,7 @@ func (a *funcAnalysis) visit(n ast.Node) bool {
 		}
 	case *ast.UnaryExpr:
 		if n.Op == token.AND {
-			a.addressTaken(n.X)
+			a.addressUsed(n.X, func() bool { return a.fl.pointerStays(n) })
 		}
 	case *ast.SliceExpr:
 		// Slicing an array takes its address.
@@ -407,7 +417,7 @@ func (a *funcAnalysis) visit(n ast.Node) bool {
 				if recv != nil {
 					if _, isPtr := recv.Type().(*types.Pointer); isPtr {
 						if _, xPtr := sel.Recv().Underlying().(*types.Pointer); !xPtr {
-							a.addressTaken(n.X)
+							a.addressUsed(n.X, func() bool { return a.fl.receiverStays(n, sel) })
 						}
 					}
 				}
@@ -415,6 +425,23 @@ func (a *funcAnalysis) visit(n ast.Node) bool {
 		}
 	}
 	return true
+}
+
+// addressUsed decides for the variable at the root of a place whose
+// address is taken: it stays plain when it is this function's own and
+// the pointer stays, a call that does not keep it changing it as an
+// assignment does (for the closures that capture it, see finish), and
+// is shared otherwise.
+func (a *funcAnalysis) addressUsed(x ast.Expr, stays func() bool) {
+	v := rootVar(a.f.Types, x)
+	if v == nil {
+		return
+	}
+	if a.fl.keeps == nil || !a.own[v] || !stays() {
+		a.f.Shapes[v] = Shared
+		return
+	}
+	a.assigned[v]++
 }
 
 // addressTaken marks the variable at the root of a place as shared.

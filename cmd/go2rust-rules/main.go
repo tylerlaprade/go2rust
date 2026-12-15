@@ -68,7 +68,7 @@ func run(srcDir, outDir, rtDir, cacheDir string) error {
 	if packages.PrintErrors(pkgs) > 0 {
 		return fmt.Errorf("the Go program does not type-check")
 	}
-	t := &translator{rt: rtDir, cache: cacheDir, done: map[string]string{}, pushed: pushedLinknames(pkgs)}
+	t := &translator{rt: rtDir, cache: cacheDir, done: map[string]string{}, pushed: pushedLinknames(pkgs), keeps: map[*types.Func][]bool{}}
 	for _, p := range pkgs {
 		if _, err := t.translate(p, outDir); err != nil {
 			return err
@@ -104,6 +104,16 @@ type translator struct {
 	// pushed are functions packages implement for others (see
 	// pushedLinknames).
 	pushed map[string]string
+	// keeps are the pointer parameters each function translated so far
+	// may keep (facts.ParamKeeps), for the packages that call it.
+	keeps map[*types.Func][]bool
+}
+
+// keepsOf is facts.Keeps over the packages translated so far: none known
+// for a function of a package without Go bodies, which keeps every
+// pointer.
+func (t *translator) keepsOf(fn *types.Func) []bool {
+	return t.keeps[fn.Origin()]
 }
 
 // pushedLinknames are the functions a package implements for another
@@ -238,7 +248,10 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	}
 	// gc's order of calls and reads, made explicit in the Go first.
 	order.Package(p.TypesInfo, p.Types, p.Syntax)
-	f := facts.Compute(p.TypesInfo, p.Syntax)
+	for fn, k := range facts.ParamKeeps(p.TypesInfo, p.Syntax, t.keepsOf) {
+		t.keeps[fn] = k
+	}
+	f := facts.Compute(p.TypesInfo, p.Syntax, t.keepsOf)
 	e := rules.New(f, p.Types)
 	var mods []string
 	files := map[string]string{}

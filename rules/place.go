@@ -198,13 +198,14 @@ func (e *Emitter) writePlace(root, path, value string) string {
 }
 
 // addrPlace is a pointer to a place. A plain variable's address is
-// never taken: taking it makes the variable shared.
+// taken only where the pointer goes to a call that does not keep it, as
+// facts decides: a pointer to the variable where it is (Ptr::to).
 func (e *Emitter) addrPlace(root, path string) string {
 	if path == "" {
 		return root
 	}
 	if root == "" {
-		return unsupported("the address of a plain variable", path)
+		return "Ptr::to(&mut " + path + ")"
 	}
 	return fmt.Sprintf("%s.project(|v_| &mut v_%s)", root, path)
 }

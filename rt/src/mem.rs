@@ -292,6 +292,15 @@ impl<T> Ptr<T> {
         Ptr { p }
     }
 
+    /// `&v` of a variable of the function's own frame, where the pointer
+    /// goes only to calls that do not keep it (translation_rules.md 1.2):
+    /// the variable stays where it is, and the pointer is valid while the
+    /// call runs.
+    #[inline]
+    pub fn to(v: &mut T) -> Self {
+        Ptr { p: v as *mut T }
+    }
+
     #[inline]
     pub fn is_nil(&self) -> bool {
         self.p.is_null()
