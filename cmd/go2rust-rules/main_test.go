@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -38,6 +39,42 @@ func TestOutputIsDeterministic(t *testing.T) {
 			if first[name] != text {
 				t.Fatalf("translation %d wrote a different %s:\n%s\nthe first wrote:\n%s", i+1, name, text, first[name])
 			}
+		}
+	}
+}
+
+func TestRustfmtFormatsEachFileOnce(t *testing.T) {
+	tmp := t.TempDir()
+	log := filepath.Join(tmp, "formatted")
+	shim := "#!/bin/sh\nshift 2\nif [ $# -eq 0 ]; then echo stdin >> \"$RUSTFMT_LOG\"; exec cat; fi\nprintf '%s\\n' \"$@\" >> \"$RUSTFMT_LOG\"\n"
+	if err := os.WriteFile(filepath.Join(tmp, "rustfmt"), []byte(shim), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("RUSTFMT_LOG", log)
+	t.Setenv("PATH", tmp+string(os.PathListSeparator)+os.Getenv("PATH"))
+	src, _ := filepath.Abs("testdata/determinism")
+	out := filepath.Join(tmp, "out")
+	if err := run(src, out, "", filepath.Join(tmp, "cache")); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	times := map[string]int{}
+	for _, path := range strings.Fields(string(b)) {
+		times[path]++
+	}
+	if times["stdin"] == 0 {
+		t.Error("no crate root was formatted from stdin")
+	}
+	delete(times, "stdin")
+	for path, n := range times {
+		if base := filepath.Base(path); base == "lib.rs" || base == "main.rs" {
+			t.Errorf("rustfmt was given the crate root %s by path, so it formats the root's modules again", path)
+		}
+		if n != 1 {
+			t.Errorf("rustfmt formatted %s %d times", path, n)
 		}
 	}
 }

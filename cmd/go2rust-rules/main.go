@@ -6,7 +6,9 @@
 package main
 
 import (
+	"bytes"
 	"crypto/sha256"
+	"errors"
 	"flag"
 	"fmt"
 	"go/ast"
@@ -277,7 +279,7 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	}
 	root += linesSection(append(rusts, rootFile))
 	files[rootFile], lines[rootFile] = lineMarks(root, p.Fset, funcs, "")
-	if err := writeRust(dir, files, lines); err != nil {
+	if err := writeRust(dir, rootFile, files, lines); err != nil {
 		return "", err
 	}
 	// A crate depends on every package below it: its Rust names
@@ -314,7 +316,7 @@ const sourcesIndex = ".go2rust-sources"
 // when it is installed. A file whose text is the same as the last time
 // is left alone, so that cargo, which goes by modification times, does
 // not rebuild a standard library crate for every program.
-func writeRust(dir string, files map[string]string, lines map[string]*fileLines) error {
+func writeRust(dir, rootFile string, files map[string]string, lines map[string]*fileLines) error {
 	index := map[string]string{}
 	if b, err := os.ReadFile(filepath.Join(dir, sourcesIndex)); err == nil {
 		for _, line := range strings.Split(string(b), "\n") {
@@ -346,9 +348,8 @@ func writeRust(dir string, files map[string]string, lines map[string]*fileLines)
 	}
 	if len(changed) > 0 {
 		if rustfmt, err := exec.LookPath("rustfmt"); err == nil {
-			cmd := exec.Command(rustfmt, append([]string{"--edition", "2021"}, changed...)...)
-			if out, err := cmd.CombinedOutput(); err != nil {
-				fmt.Fprintf(os.Stderr, "go2rust-rules: rustfmt in %s: %v\n%s", dir, err, out)
+			if err := formatEachFileOnce(rustfmt, dir, rootFile, changed); err != nil {
+				fmt.Fprintf(os.Stderr, "go2rust-rules: rustfmt in %s: %v\n", dir, err)
 			}
 		}
 	}
@@ -370,6 +371,47 @@ func writeRust(dir string, files map[string]string, lines map[string]*fileLines)
 		}
 	}
 	return writeIfChanged(filepath.Join(dir, sourcesIndex), strings.Join(hashes, "\n")+"\n")
+}
+
+func formatEachFileOnce(rustfmt, dir, rootFile string, changed []string) error {
+	rootPath := filepath.Join(dir, rootFile)
+	rootChanged := false
+	var modules []string
+	for _, path := range changed {
+		if path == rootPath {
+			rootChanged = true
+		} else {
+			modules = append(modules, path)
+		}
+	}
+	var modulesErr, rootErr error
+	if len(modules) > 0 {
+		out, err := exec.Command(rustfmt, append([]string{"--edition", "2021"}, modules...)...).CombinedOutput()
+		if err != nil {
+			modulesErr = fmt.Errorf("%w\n%s", err, out)
+		}
+	}
+	if rootChanged {
+		rootErr = formatWithoutItsModules(rustfmt, rootPath)
+	}
+	return errors.Join(modulesErr, rootErr)
+}
+
+func formatWithoutItsModules(rustfmt, path string) error {
+	text, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	var formatted, problems bytes.Buffer
+	cmd := exec.Command(rustfmt, "--edition", "2021")
+	cmd.Dir = filepath.Dir(path)
+	cmd.Stdin = bytes.NewReader(text)
+	cmd.Stdout = &formatted
+	cmd.Stderr = &problems
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("%w\n%s", err, problems.Bytes())
+	}
+	return os.WriteFile(path, formatted.Bytes(), 0o644)
 }
 
 // tablePath is a Rust file's table of Go lines: x.rs's is x.lines.
