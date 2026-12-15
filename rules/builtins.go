@@ -222,11 +222,12 @@ func (e *Emitter) makeBuiltin(x *ast.CallExpr, t types.Type) string {
 	var v string
 	switch u := core(t).(type) {
 	case *types.Slice:
-		c := n(2)
-		if c == "" {
-			c = n(1)
+		if len(x.Args) < 3 {
+			// The length, evaluated once, is the capacity too.
+			v = fmt.Sprintf("Slice::<%s>::make_len(%s)", e.rustType(u.Elem()), n(1))
+			break
 		}
-		v = fmt.Sprintf("Slice::<%s>::make(%s, %s)", e.rustType(u.Elem()), n(1), c)
+		v = fmt.Sprintf("Slice::<%s>::make(%s, %s)", e.rustType(u.Elem()), n(1), n(2))
 	case *types.Map:
 		v = fmt.Sprintf("Map::<%s, %s>::new()", e.rustType(u.Key()), e.rustType(u.Elem()))
 		if hint := n(1); hint != "" {

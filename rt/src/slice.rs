@@ -254,6 +254,11 @@ pub fn slice_bounds(lo: Option<isize>, hi: Option<isize>, max: Option<isize>, le
 }
 
 impl<T: Zero + 'static> Slice<T> {
+    /// `make([]T, len)`: as long as it is large.
+    pub fn make_len(len: isize) -> Slice<T> {
+        Slice::make(len, len)
+    }
+
     /// `make([]T, len, cap)`.
     pub fn make(len: isize, cap: isize) -> Slice<T> {
         // As makeslice: more than the heap can hold (maxAlloc is 1<<48 on
