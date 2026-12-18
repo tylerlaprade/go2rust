@@ -2,7 +2,7 @@ name: Rule emitter
 
 on:
   push:
-    branches: [master]
+    branches: [claude/map-switch]
   pull_request:
     branches: [master]
 
@@ -57,3 +57,27 @@ jobs:
         env:
           RULES_SHARD: ${{ matrix.shard }}/16
         run: tools/rules_fixtures.sh > results.txt || failed=1; grep -v ' ok$' results.txt; exit "${failed:-0}"
+
+  speed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Install Boehm GC and rustfmt
+        run: sudo apt-get update -q && sudo apt-get install -yq libgc-dev pkg-config && rustup component add rustfmt
+      - run: |
+          RULES_WORK=/tmp/w tools/rules_fixtures.sh XFAIL/string_map_keys_compare_by_bytes XFAIL/maps_agree_with_a_model XFAIL/errors_unsupported_is_a_sentinel XFAIL/goroutines_read_a_map_filtered_in_a_range XFAIL/map_range_that_deletes_and_breaks_takes_linear_time | sed 's/^/RESULT fixture /' || true
+          go build -o /tmp/rules ./cmd/go2rust-rules
+          for b in pkgmap gobench cand; do
+            (cd bench/$b && printf "module $b\n\ngo 1.24\n" > go.mod && go build -o /tmp/gc-$b .)
+            /tmp/rules -runtime $PWD/rt -cache /tmp/cache bench/$b /tmp/$b
+            (cd /tmp/$b && cargo build -q --release 2>&1 | grep -E "^error" -A14 | head -60)
+            exe=$(find /tmp/$b/target/release -maxdepth 1 -type f -executable | head -1)
+            for i in 1 2; do
+              echo "RESULT == $b gc run $i"; /tmp/gc-$b 2>&1 | sed 's/^/RESULT gc /'
+              echo "RESULT == $b translated run $i"; $exe 2>&1 | sed 's/^gc     /       /; s/^/RESULT rs /'
+            done
+          done

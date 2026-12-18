@@ -181,12 +181,6 @@ pub enum Ops {
         set: unsafe fn(*const u8, &Val, Option<&Val>),
         /// `clear(m)`: every entry, NaN keys' included.
         clear: unsafe fn(*const u8),
-        /// An iteration by slot (Map::begin_range, slot, end_range).
-        begin_range: unsafe fn(*const u8) -> std::ops::Range<usize>,
-        /// Copies the entry in a slot into boxes of the key and element
-        /// types, or finds the slot empty.
-        slot: unsafe fn(*const u8, usize, *mut u8, *mut u8) -> bool,
-        end_range: unsafe fn(*const u8),
     },
     /// The channel at an address: its length and capacity; a receive,
     /// boxed as the element type, and whether it got a sent value; a send
