@@ -301,57 +301,46 @@ impl<T: Clone + Zero + 'static> Slice<T> {
         Slice { p, len: vs.len(), cap: vs.len() }
     }
 
-    /// `append(s, more...)`, growing as Go grows a slice of elements of
-    /// `size` bytes, which have no pointers when `noscan`.
-    pub fn append_vals(&self, more: &[T], size: usize, noscan: bool) -> Slice<T> {
-        // SAFETY: more's elements are readable for its length.
-        unsafe { self.append_from(more.as_ptr(), more.len(), size, noscan) }
+    pub fn to_vec(&self) -> Vec<T> {
+        self.as_slice().to_vec()
+    }
+}
+
+impl<T: crate::go::GoValue> Slice<T> {
+    #[inline]
+    pub fn append(&self, more: &[T]) -> Slice<T> {
+        unsafe { self.append_from(more.as_ptr(), more.len()) }
     }
 
-    /// `append(s, t...)`. `t` may share `s`'s backing array.
-    pub fn append_more(&self, t: &Slice<T>, size: usize, noscan: bool) -> Slice<T> {
-        // SAFETY: a slice's elements are readable for its length.
-        unsafe { self.append_from(t.p, t.len, size, noscan) }
+    #[inline]
+    pub fn append_slice(&self, more: &Slice<T>) -> Slice<T> {
+        unsafe { self.append_from(more.p, more.len) }
     }
 
-    /// Appends the `n` elements at `src`, which may be in `s`'s backing
-    /// array: a copy as if through a buffer, as Go's memmove makes it.
-    ///
-    /// # Safety
-    ///
-    /// `src` holds `n` elements to read.
-    unsafe fn append_from(&self, src: *const T, n: usize, size: usize, noscan: bool) -> Slice<T> {
+    #[inline]
+    unsafe fn append_from(&self, src: *const T, n: usize) -> Slice<T> {
         if n == 0 {
             return *self;
         }
-        let new_len = self.grown_len(n);
+        let len = self.grown_len(n);
         if std::mem::size_of::<T>() == 0 {
-            // Elements of size zero have no memory to copy.
-            return Slice { p: backing::<T>(0), len: new_len, cap: new_len.max(self.cap) };
+            return Slice { p: backing::<T>(0), len, cap: len.max(self.cap) };
         }
-        if new_len <= self.cap {
-            let dst = self.p.add(self.len);
-            let bytes = n * std::mem::size_of::<T>();
-            if (src as usize) < dst as usize + bytes && (dst as usize) < src as usize + bytes {
-                // The elements are where they go: take them out first.
-                let more: Vec<T> = (0..n).map(|k| read_any(src.add(k))).collect();
-                return self.append_from(more.as_ptr(), n, size, noscan);
-            }
-            for k in 0..n {
-                write_any(dst.add(k), read_any(src.add(k)));
-            }
-            return Slice { p: self.p, len: new_len, cap: self.cap };
+        let mut out = if len <= self.cap { *self } else { self.grow(len) };
+        std::ptr::copy(src.cast::<u8>(), out.p.add(self.len).cast::<u8>(), n * std::mem::size_of::<T>());
+        out.len = len;
+        out
+    }
+
+    #[cold]
+    fn grow(&self, len: usize) -> Slice<T> {
+        let t = T::go_type();
+        let cap = grow_cap(len, self.cap, t.size, !crate::go::has_pointers(t)).max(len);
+        let p = backing::<T>(cap);
+        if self.len != 0 {
+            unsafe { std::ptr::copy_nonoverlapping(self.p.cast::<u8>(), p.cast::<u8>(), self.len * std::mem::size_of::<T>()) };
         }
-        // A new backing array: the elements are read where they are.
-        let newcap = grow_cap(new_len, self.cap, size, noscan).max(new_len);
-        let p = backing::<T>(newcap);
-        for k in 0..self.len {
-            *p.add(k) = read_any(self.p.add(k));
-        }
-        for k in 0..n {
-            *p.add(self.len + k) = read_any(src.add(k));
-        }
-        Slice { p, len: new_len, cap: newcap }
+        Slice { p, len: self.len, cap }
     }
 
     /// The length after appending `n` elements: past the largest length a
@@ -361,11 +350,6 @@ impl<T: Clone + Zero + 'static> Slice<T> {
             Some(l) if l <= isize::MAX as usize => l,
             _ => gp::runtime_error("growslice: len out of range"),
         }
-    }
-
-    /// The elements, copied out.
-    pub fn to_vec(&self) -> Vec<T> {
-        self.as_slice().to_vec()
     }
 }
 

@@ -461,9 +461,56 @@ fn pointer_free_types_say_so() {
     assert_eq!(p.load(), [0; 4]);
 }
 
+fn append_with_spare_capacity() {
+    use gort::{Slice, Zero};
+
+    #[derive(Clone, Copy)]
+    struct Byte(u8);
+    impl Zero for Byte {
+        fn zero() -> Self {
+            Byte(0)
+        }
+    }
+    impl gort::go::GoType for Byte {
+        fn go_type() -> &'static gort::Type {
+            panic!("append within capacity asked for the element descriptor")
+        }
+    }
+
+    let a = Slice::<Byte>::make(0, 2);
+    let b = a.append(&[Byte(7)]);
+    let c = b.append_slice(&b);
+    assert_eq!((a.len(), b.len(), c.len(), c.cap(), c.get(1).0), (0, 1, 2, 2, 7));
+    assert_eq!(a.data().raw(), c.data().raw());
+}
+
+fn append_shared_storage() {
+    use gort::{Slice, Zero};
+
+    let a = Slice::copy_of(&[1u32, 2, 3, 4, 5]);
+    let b = a.slice(None, Some(1), None).append_slice(&a.slice(None, Some(4), None));
+    assert_eq!(b.as_slice(), &[1, 1, 2, 3, 4]);
+    let c = b.append_slice(&b);
+    assert_eq!(c.as_slice(), &[1, 1, 2, 3, 4, 1, 1, 2, 3, 4]);
+    assert_ne!(b.data().raw(), c.data().raw());
+
+    let mut words = [0u32; 4];
+    let p = words.as_mut_ptr().cast::<u8>().wrapping_add(1).cast::<u32>();
+    let a = Slice::from_raw(p, 0, 3).append(&[7, 8]);
+    let b = a.slice(None, Some(1), None).append_slice(&a);
+    assert_eq!((b.get(0), b.get(1), b.get(2)), (7, 7, 8));
+    assert_eq!(b.append(&[9]).as_slice(), &[7, 7, 8, 9]);
+
+    let empty = Slice::<[u8; 0]>::zero();
+    assert!(empty.append(&[]).is_nil());
+    let one = empty.append(&[[]]);
+    assert!(!one.is_nil());
+    assert_eq!((one.len(), one.cap()), (1, 1));
+}
+
 fn main() {
     gort::gc::init();
-    let tests: &[(&str, fn())] = &[("switches_there_and_back", switches_there_and_back), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("maps_agree_with_a_model", maps_agree_with_a_model), ("ranges_start_at_the_first_live_entry", ranges_start_at_the_first_live_entry), ("function_objects", function_objects), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
+    let tests: &[(&str, fn())] = &[("append_with_spare_capacity", append_with_spare_capacity), ("append_shared_storage", append_shared_storage), ("switches_there_and_back", switches_there_and_back), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("maps_agree_with_a_model", maps_agree_with_a_model), ("ranges_start_at_the_first_live_entry", ranges_start_at_the_first_live_entry), ("function_objects", function_objects), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
     let filter = std::env::args().nth(1).filter(|a| !a.starts_with('-'));
     let mut failed = 0;
     for (name, f) in tests {

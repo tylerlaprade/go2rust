@@ -608,7 +608,7 @@ impl Pool {
             return;
         }
         let _g = POOLS.lock().unwrap_or_else(|e| e.into_inner());
-        p.with_mut(|v| v.items = v.items.append_vals(&[x], std::mem::size_of::<Iface>(), false));
+        p.with_mut(|v| v.items = v.items.append(&[x]));
     }
 }
 sync_type!(Pool, "sync.Pool", []);
