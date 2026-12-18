@@ -418,10 +418,16 @@ impl Drop for BuildGuard {
 
 impl Type {
     /// The type's abi data.
+    #[inline]
     pub fn abi(&'static self) -> &'static AbiType {
         if self.abi.state.load(Ordering::Acquire) == BUILT {
             return unsafe { &*self.abi.ptr.load(Ordering::Acquire) };
         }
+        self.build_abi()
+    }
+
+    #[cold]
+    fn build_abi(&'static self) -> &'static AbiType {
         let _g = build_lock();
         match self.abi.state.load(Ordering::Acquire) {
             // Being built further up this thread's stack: its address is
@@ -1012,7 +1018,7 @@ impl ItabTable {
             }
             // SAFETY: an entry holds a leaked itab once it is set.
             let tab = unsafe { &*p };
-            if std::ptr::eq(tab.inter(), inter) && std::ptr::eq(tab.dyn_type(), t) {
+            if std::ptr::eq(tab.inter.cast::<AbiType>(), inter.abi.ptr.load(Ordering::Acquire)) && std::ptr::eq(tab.typ, t.abi.ptr.load(Ordering::Acquire)) {
                 return Some(tab);
             }
             h = (h + step) & self.mask;
@@ -1103,11 +1109,13 @@ impl ITab {
     }
 
     /// The dynamic type.
+    #[inline]
     pub fn dyn_type(&self) -> &'static Type {
         unsafe { (*self.typ).runtime() }
     }
 
     /// The dynamic type's method for the interface's `i`th method.
+    #[inline]
     pub fn method(&self, i: usize) -> &'static crate::iface::Method {
         debug_assert!(i < self.inter().imethods.len(), "go2rust: an itab's method {i} out of range");
         unsafe { &*(*self.fun.as_ptr().add(i) as *const crate::iface::Method) }

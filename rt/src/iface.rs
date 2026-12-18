@@ -490,6 +490,14 @@ fn shared_box<T>(t: &'static Type, v: &T) -> Option<*const u8> {
     }
 }
 
+#[inline]
+fn value_addr(t: Option<&Type>, word: &*const u8) -> *const u8 {
+    match t {
+        Some(t) if t.direct => std::ptr::from_ref(word).cast(),
+        _ => *word,
+    }
+}
+
 impl Iface {
     /// Boxes `v`, a value of type `t`.
     #[inline]
@@ -522,10 +530,7 @@ impl Iface {
     /// the interface value for a direct type.
     #[inline]
     pub fn value_addr(&self) -> *const u8 {
-        match self.t {
-            Some(t) if t.direct => &self.w as *const *const u8 as *const u8,
-            _ => self.w,
-        }
+        value_addr(self.ty(), &self.w)
     }
 
     /// The address of the value, which outlives this interface value: a
@@ -544,9 +549,10 @@ impl Iface {
     }
 
     /// The boxed value, or None for nil.
+    #[inline]
     pub fn val_opt(&self) -> Option<&Val> {
         // SAFETY: the data word holds a value of the interface's type.
-        self.t.map(|t| unsafe { (t.as_val)(self.value_addr()) })
+        self.ty().map(|t| unsafe { (t.as_val)(value_addr(Some(t), &self.w)) })
     }
 
     pub fn is_nil(&self) -> bool {
@@ -688,16 +694,14 @@ impl NonEmpty {
     /// word's own for a pointer-shaped type.
     #[inline]
     pub fn value_addr(&self) -> *const u8 {
-        match self.ty() {
-            Some(t) if t.direct => &self.w as *const *const u8 as *const u8,
-            _ => self.w,
-        }
+        value_addr(self.ty(), &self.w)
     }
 
     /// The boxed value, or None for nil.
+    #[inline]
     pub fn val_opt(&self) -> Option<&Val> {
         // SAFETY: the data word holds a value of the dynamic type.
-        self.ty().map(|t| unsafe { (t.as_val)(self.value_addr()) })
+        self.ty().map(|t| unsafe { (t.as_val)(value_addr(Some(t), &self.w)) })
     }
 
     /// The value, for calling a method on it. A nil interface panics.
