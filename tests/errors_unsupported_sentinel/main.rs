@@ -802,28 +802,87 @@ fn go_errors_is(err: Option<Rc<dyn StdError>>, target: Option<Rc<dyn StdError>>)
     }
 }
 
-thread_local! {
-    static __GO_ERROR_SENTINELS: [Rc<dyn StdError>; 1] = [std::rc::Rc::<dyn std::error::Error>::from(Box::<dyn std::error::Error>::from("unsupported operation".to_string()))];
+mod __go2rust_error_sentinels_1070fa8adb57 {
+    use super::*;
+
+    thread_local! {
+        static SENTINELS: [Rc<dyn StdError>; 1] = [std::rc::Rc::<dyn std::error::Error>::from(Box::<dyn std::error::Error>::from("unsupported operation".to_string()))];
+    }
+
+    pub fn get(index: usize) -> Rc<dyn StdError> {
+        SENTINELS.with(|__sentinels| __sentinels[index].clone())
+    }
 }
 
-/// Standard-library sentinel errors, made once so every read is the same error.
-pub fn __go_error_sentinel(index: usize) -> Rc<dyn StdError> {
-    __GO_ERROR_SENTINELS.with(|__sentinels| __sentinels[index].clone())
+
+pub mod e {
+    use super::*;
+    pub fn ErrUnsupported() -> Rc<RefCell<Option<Rc<dyn StdError>>>> {
+        Rc::new(RefCell::new(Some::<Rc<dyn StdError>>(crate::__go2rust_error_sentinels_1070fa8adb57::get(0))))
+    }
 }
 
 
 pub mod errors {
     use super::*;
     pub fn ErrUnsupported() -> Rc<RefCell<Option<Rc<dyn StdError>>>> {
-        Rc::new(RefCell::new(Some::<Rc<dyn StdError>>(crate::__go_error_sentinel(0))))
+        Rc::new(RefCell::new(Some::<Rc<dyn StdError>>(crate::__go2rust_error_sentinels_1070fa8adb57::get(0))))
     }
 }
 
 
+pub(crate) struct GoGlobal<T> {
+    value: std::cell::UnsafeCell<Option<std::rc::Rc<std::cell::RefCell<Option<T>>>>>,
+}
+unsafe impl<T> Sync for GoGlobal<T> {}
+impl<T> GoGlobal<T> {
+    pub(crate) const fn new() -> Self {
+        Self { value: std::cell::UnsafeCell::new(None) }
+    }
+    fn handle(&'static self) -> &'static std::rc::Rc<std::cell::RefCell<Option<T>>> {
+        unsafe { (*self.value.get()).get_or_insert_with(|| std::rc::Rc::new(std::cell::RefCell::new(None))) }
+    }
+    pub(crate) fn borrow(&'static self) -> &'static Option<T> {
+        unsafe { &*self.handle().as_ptr() }
+    }
+    pub(crate) fn borrow_mut(&'static self) -> &'static mut Option<T> {
+        unsafe { &mut *self.handle().as_ptr() }
+    }
+    pub(crate) fn clone(&'static self) -> std::rc::Rc<std::cell::RefCell<Option<T>>> where T: Clone {
+        std::rc::Rc::new(std::cell::RefCell::new(self.borrow().clone()))
+    }
+    pub(crate) fn address(&'static self) -> std::rc::Rc<std::cell::RefCell<Option<T>>> {
+        self.handle().clone()
+    }
+}
+
+pub(crate) static __GO_ERROR_SENTINELS: GoGlobal<i64> = GoGlobal::new();
+
+
+fn __go_init_globals() {
+    *__GO_ERROR_SENTINELS.borrow_mut() = Some(0);
+    *__GO_ERROR_SENTINELS.borrow_mut() = Some(7);
+}
+
+
+pub fn __go_error_sentinel() {
+}
+
 fn main() {
     go_install_panic_exit();
+    __go_init_all();
     let mut err = Rc::new(RefCell::new(Some(go_error_wrap(format!("open x: {}", match { let __err_handle = { let __err_source = { let __field = errors::ErrUnsupported().clone(); __field }; let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) }; let __err_value = (*__err_handle.borrow()).clone(); __err_value } { Some(__wrapped) => format!("{}", __wrapped), None => "%!w(<nil>)".to_string() }), vec![{ let __err_handle = { let __err_source = { let __field = errors::ErrUnsupported().clone(); __field }; let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) }; let __err_value = (*__err_handle.borrow()).clone(); __err_value }]))));
     println!("{}", format!("{}", { let __text = match err.borrow().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
     println!("{} {}", format!("{}", (*Rc::new(RefCell::new(Some(go_errors_is({ let __err_handle = { let __err_source = err.clone(); let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) }; let __err_value = (*__err_handle.borrow()).clone(); __err_value }, { let __err_handle = { let __err_source = { let __field = errors::ErrUnsupported().clone(); __field }; let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) }; let __err_value = (*__err_handle.borrow()).clone(); __err_value })))).borrow().as_ref().unwrap())), format!("{}", { let __nil_target = errors::ErrUnsupported().clone(); let __nil_result = (*__nil_target.borrow()).is_none(); __nil_result }));
     println!("{}", format!("{}", (*Rc::new(RefCell::new(Some(go_errors_is({ let __err_handle = Rc::new(RefCell::new(None::<Rc<dyn StdError>>)); let __err_value = (*__err_handle.borrow()).clone(); __err_value }, { let __err_handle = { let __err_source = { let __field = errors::ErrUnsupported().clone(); __field }; let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) }; let __err_value = (*__err_handle.borrow()).clone(); __err_value })))).borrow().as_ref().unwrap())));
+    println!("{} {}", format!("{}", (*Rc::new(RefCell::new(Some(go_errors_is({ let __err_handle = { let __err_source = err.clone(); let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) }; let __err_value = (*__err_handle.borrow()).clone(); __err_value }, { let __err_handle = { let __err_source = { let __field = e::ErrUnsupported().clone(); __field }; let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) }; let __err_value = (*__err_handle.borrow()).clone(); __err_value })))).borrow().as_ref().unwrap())), format!("{}", { let __left = errors::ErrUnsupported().clone(); let __right = e::ErrUnsupported().clone(); let __same_handle = Rc::ptr_eq(&__left, &__right); let __eq = if __same_handle { true } else { let __left_guard = __left.borrow(); let __right_guard = __right.borrow(); match (__left_guard.as_ref(), __right_guard.as_ref()) { (Some(__l), Some(__r)) => std::ptr::addr_eq(&**__l, &**__r), (None, None) => true, _ => false } }; __eq }));
+    __go_error_sentinel();
+    println!("{}", format!("{}", { let __v = (*__GO_ERROR_SENTINELS.borrow().as_ref().unwrap()).clone(); __v }));
+}
+
+pub(crate) fn __go_init_all() {
+    static __GO_INIT_ONCE: std::sync::Once = std::sync::Once::new();
+    __GO_INIT_ONCE.call_once(|| {
+        self::__go_init_globals();
+    });
 }

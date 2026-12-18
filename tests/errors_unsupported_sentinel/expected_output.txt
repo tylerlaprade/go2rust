@@ -1,3 +1,5 @@
 open x: unsupported operation
 true false
 false
+true true
+7

@@ -5,12 +5,20 @@ package main
 
 import (
 	"errors"
+	e "errors"
 	"fmt"
 )
+
+var __GO_ERROR_SENTINELS = 7
+
+func __go_error_sentinel() {}
 
 func main() {
 	err := fmt.Errorf("open x: %w", errors.ErrUnsupported)
 	fmt.Println(err)
 	fmt.Println(errors.Is(err, errors.ErrUnsupported), errors.ErrUnsupported == nil)
 	fmt.Println(errors.Is(nil, errors.ErrUnsupported))
+	fmt.Println(errors.Is(err, e.ErrUnsupported), errors.ErrUnsupported == e.ErrUnsupported)
+	__go_error_sentinel()
+	fmt.Println(__GO_ERROR_SENTINELS)
 }

@@ -2022,3 +2022,79 @@ func TestExternalStubScalarFieldsDefaultToGoZeroValues(t *testing.T) {
 		t.Fatalf("Default impl should hold the empty string:\n%s", out.String())
 	}
 }
+
+func testSentinelStub(importPath string) *externalPackageStub {
+	return &externalPackageStub{
+		ImportPath: importPath,
+		Variables:  map[string]string{"ErrUnsupported": "Rc<RefCell<Option<Rc<dyn StdError>>>>"},
+		VariableErrors: map[string]externalPackageStubVariableError{
+			"ErrUnsupported": {GoName: "ErrUnsupported", Literal: `"unsupported operation"`},
+		},
+	}
+}
+
+func TestExternalErrorSentinelSharedAcrossImportAliases(t *testing.T) {
+	prevDetector := GetConcurrencyDetector()
+	SetConcurrencyDetector(nil)
+	defer SetConcurrencyDetector(prevDetector)
+
+	packageStubs := map[string]*externalPackageStub{
+		"errors": testSentinelStub("errors"),
+		"e":      testSentinelStub("errors"),
+	}
+	sentinels := externalErrorSentinels(packageStubs)
+	if len(sentinels) != 1 {
+		t.Fatalf("aliases of one package sentinel must share one entry, got %#v", sentinels)
+	}
+	indexA, okA := externalErrorSentinelIndex(packageStubs, "errors", packageStubs["errors"], "ErrUnsupported")
+	indexB, okB := externalErrorSentinelIndex(packageStubs, "e", packageStubs["e"], "ErrUnsupported")
+	if !okA || !okB || indexA != indexB {
+		t.Fatalf("alias lookup indexes = %d/%v and %d/%v, want the same index", indexA, okA, indexB, okB)
+	}
+
+	pkg := NewPackageState()
+	pkg.ExternalPackageStubs = packageStubs
+	generated := GeneratePackageExternalStubs(pkg)
+	moduleName := externalErrorSentinelModuleName(sentinels)
+	if strings.Contains(generated, "__GO_ERROR_SENTINELS") || strings.Contains(generated, "__go_error_sentinel(") {
+		t.Fatalf("sentinel support must use its dedicated module, not fixed crate-root names:\n%s", generated)
+	}
+	if got := strings.Count(generated, "crate::"+moduleName+"::get(0)"); got != 2 {
+		t.Fatalf("both import aliases should call sentinel index 0, got %d calls:\n%s", got, generated)
+	}
+}
+
+func TestSharedStdlibStubCrateUsesMergedConcurrencyForErrorSentinels(t *testing.T) {
+	prevDetector := GetConcurrencyDetector()
+	SetConcurrencyDetector(NewConcurrencyDetector())
+	defer SetConcurrencyDetector(prevDetector)
+
+	concurrentPkg := NewPackageState()
+	concurrentPkg.ConcurrentWrappers = true
+	rustType := "Arc<" + GetInnerWrapperTypeForConcurrent() + "<Option<Arc<dyn StdError>>>>"
+	concurrentPkg.ExternalPackageStubs["errors"] = &externalPackageStub{
+		ImportPath: "errors",
+		Variables:  map[string]string{"ErrUnsupported": rustType},
+		VariableErrors: map[string]externalPackageStubVariableError{
+			"ErrUnsupported": {GoName: "ErrUnsupported", Literal: `"unsupported operation"`},
+		},
+	}
+	nonConcurrentPkg := NewPackageState()
+	nonConcurrentPkg.ConcurrentWrappers = false
+
+	dir := t.TempDir()
+	if err := WriteSharedStdlibStubCrate(dir, []*PackageState{nonConcurrentPkg, concurrentPkg}, nil); err != nil {
+		t.Fatalf("WriteSharedStdlibStubCrate error = %v", err)
+	}
+	lib, err := os.ReadFile(filepath.Join(dir, "vendor", sharedStdlibStubCrateName, "lib.rs"))
+	if err != nil {
+		t.Fatalf("ReadFile(lib.rs) error = %v", err)
+	}
+	code := string(lib)
+	if !strings.Contains(code, "std::sync::OnceLock<") || !strings.Contains(code, "Arc<") {
+		t.Fatalf("merged concurrent state should emit Arc/OnceLock sentinel support:\n%s", code)
+	}
+	if strings.Contains(code, "thread_local! {\n        static SENTINELS") {
+		t.Fatalf("merged concurrent state must not emit a thread-local sentinel helper:\n%s", code)
+	}
+}
