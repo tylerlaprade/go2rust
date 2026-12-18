@@ -3,6 +3,7 @@
 //! wakes signal_recv, which os/signal's delivery goroutine calls in a
 //! loop; a signal's disposition is the process's, set with signal(2).
 
+use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::OnceLock;
 
@@ -10,8 +11,8 @@ extern "C" {
     fn signal(signum: i32, handler: usize) -> usize;
     fn sigaction(signum: i32, act: *const u8, old: *mut u8) -> i32;
     fn eventfd(initval: u32, flags: i32) -> i32;
-    fn read(fd: i32, buf: *mut u8, n: usize) -> isize;
-    fn write(fd: i32, buf: *const u8, n: usize) -> isize;
+    fn read(fd: i32, buf: *mut c_void, n: usize) -> isize;
+    fn write(fd: i32, buf: *const c_void, n: usize) -> isize;
 }
 
 const SIG_DFL: usize = 0;
@@ -45,7 +46,7 @@ fn wake() -> i32 {
 extern "C" fn caught(sig: i32) {
     PENDING.fetch_or(1u64 << (sig as u32 % 64), Ordering::SeqCst);
     let one: u64 = 1;
-    unsafe { write(wake(), &one as *const u64 as *const u8, 8) };
+    unsafe { write(wake(), std::ptr::from_ref(&one).cast(), 8) };
 }
 
 fn valid(sig: u32) -> bool {
@@ -105,7 +106,7 @@ pub fn signal_recv() -> u32 {
             continue;
         }
         let mut n = 0u64;
-        unsafe { read(wake(), &mut n as *mut u64 as *mut u8, 8) };
+        unsafe { read(wake(), std::ptr::from_mut(&mut n).cast(), 8) };
     }
 }
 

@@ -7,6 +7,7 @@
 //! As with gc's epoll, a regular file or a directory cannot be
 //! registered (EPERM), and internal/poll keeps it in blocking mode.
 
+use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 
 use crate::mem::Ptr;
@@ -45,8 +46,8 @@ extern "C" {
     fn poll(fds: *mut PollFd, n: u64, timeout: i32) -> i32;
     fn eventfd(initval: u32, flags: i32) -> i32;
     fn fstat(fd: i32, buf: *mut Stat) -> i32;
-    fn read(fd: i32, buf: *mut u8, n: usize) -> isize;
-    fn write(fd: i32, buf: *const u8, n: usize) -> isize;
+    fn read(fd: i32, buf: *mut c_void, n: usize) -> isize;
+    fn write(fd: i32, buf: *const c_void, n: usize) -> isize;
     fn close(fd: i32) -> i32;
 }
 
@@ -113,7 +114,7 @@ impl PollDesc {
 
     fn wake_waiter(&self, mode: isize) {
         let one: u64 = 1;
-        unsafe { write(self.wake(mode), &one as *const u64 as *const u8, 8) };
+        unsafe { write(self.wake(mode), std::ptr::from_ref(&one).cast(), 8) };
     }
 }
 
@@ -171,7 +172,7 @@ pub fn runtime_pollWait(ctx: usize, mode: isize) -> isize {
             // Closing, which stays written, or a new deadline.
             if !pd.closing.load(Ordering::SeqCst) {
                 let mut buf = 0u64;
-                unsafe { read(wake, &mut buf as *mut u64 as *mut u8, 8) };
+                unsafe { read(wake, std::ptr::from_mut(&mut buf).cast(), 8) };
             }
             continue;
         }
