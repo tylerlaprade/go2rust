@@ -2064,6 +2064,81 @@ func TestExternalErrorSentinelSharedAcrossImportAliases(t *testing.T) {
 	}
 }
 
+func TestMergedExternalStubStatesKeepSameNamedSentinelsPerImportPath(t *testing.T) {
+	prevDetector := GetConcurrencyDetector()
+	SetConcurrencyDetector(nil)
+	defer SetConcurrencyDetector(prevDetector)
+
+	const rustType = "Rc<RefCell<Option<Rc<dyn StdError>>>>"
+	elfAccessor := externalErrorSentinelAccessorName("ErrNoSymbols", "debug/elf")
+	plan9Accessor := externalErrorSentinelAccessorName("ErrNoSymbols", "debug/plan9obj")
+	if elfAccessor == plan9Accessor {
+		t.Fatalf("distinct import paths must use distinct sentinel accessors, got %q", elfAccessor)
+	}
+	stateA := NewPackageState()
+	stateA.ExternalPackageStubs["e"] = &externalPackageStub{
+		ImportPath: "debug/elf",
+		Variables:  map[string]string{elfAccessor: rustType},
+		VariableErrors: map[string]externalPackageStubVariableError{
+			elfAccessor: {GoName: "ErrNoSymbols", PkgPath: "debug/elf", Literal: `"no symbol section"`},
+		},
+	}
+	stateB := NewPackageState()
+	stateB.ExternalPackageStubs["e"] = &externalPackageStub{
+		ImportPath: "debug/plan9obj",
+		Variables:  map[string]string{plan9Accessor: rustType},
+		VariableErrors: map[string]externalPackageStubVariableError{
+			plan9Accessor: {GoName: "ErrNoSymbols", PkgPath: "debug/plan9obj", Literal: `"no symbol section"`},
+		},
+	}
+
+	merged := MergeExternalStubPackageStates(stateA, stateB)
+	mergedAlias := merged.ExternalPackageStubs["e"]
+	if len(mergedAlias.Variables) != 2 {
+		t.Fatalf("merged alias e variables = %#v, want both same-named sentinel accessors", mergedAlias.Variables)
+	}
+	sentinels := externalErrorSentinels(merged.ExternalPackageStubs)
+	if len(sentinels) != 2 {
+		t.Fatalf("merged sentinels = %#v, want 2 distinct entries", sentinels)
+	}
+	generated := GeneratePackageExternalStubs(merged)
+	for _, sentinel := range sentinels {
+		if !strings.Contains(generated, "pub fn "+externalErrorSentinelAccessorName(sentinel.goName, sentinel.pkgPath)+"()") {
+			t.Fatalf("merged stub should emit accessor for %s, got:\n%s", sentinel.pkgPath, generated)
+		}
+		if !strings.Contains(generated, "crate::"+externalErrorSentinelModuleName(sentinel)+"::get()") {
+			t.Fatalf("merged stub should call registry for %s, got:\n%s", sentinel.pkgPath, generated)
+		}
+	}
+}
+
+func TestExternalStubWrappedExprUsesAliasedMutexWhenReserved(t *testing.T) {
+	t.Setenv("GO2RUST_GOCELL", "0")
+	prevContext := currentContext
+	prevCD := GetConcurrencyDetector()
+	imports := NewImportTracker()
+	imports.ReserveName("Mutex")
+	ctx := &TranspileContext{
+		Package:                 NewPackageState(),
+		File:                    NewFileState(imports, &HelperTracker{}, nil),
+		Imports:                 imports,
+		UsePackageExternalStubs: false,
+	}
+	cd := NewConcurrencyDetector()
+	cd.hasGoroutines = true
+	SetConcurrencyDetector(cd)
+	SetTranspileContext(ctx)
+	defer func() {
+		SetTranspileContext(prevContext)
+		SetConcurrencyDetector(prevCD)
+	}()
+
+	got := externalStubWrappedExprFor("usize", "0", true)
+	if !strings.Contains(got, "Arc::new(StdMutex::new(Some::<usize>(0)))") {
+		t.Fatalf("wrapped expr should construct the aliased StdMutex, got %q", got)
+	}
+}
+
 func TestMultiFilePackageEmitsOneRootExternalErrorSentinelRegistry(t *testing.T) {
 	tempDir := t.TempDir()
 	writeTestFile(t, filepath.Join(tempDir, "go.mod"), `module example.com/mainmod

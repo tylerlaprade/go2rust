@@ -891,14 +891,16 @@ func RegisterExternalPackageStubVariable(pkgName string, pkgPath string, goName 
 		pkg.ImportPath = pkgPath
 	}
 	rustType := canonicalPackageExternalStubRustType(goTypesReturnTypeToRust(varType))
-	pkg.Variables[varName] = rustType
+	accessorName := varName
 	if rustType == wrappedExternalStubType(externalStubErrorInnerType()) {
 		sentinelPath := externalErrorSentinelPkgPath(pkgPath, pkg.ImportPath, pkgName)
 		if literal, ok := externalPackageSentinelErrorLiteral(sentinelPath, goName); ok {
-			pkg.VariableErrors[varName] = externalPackageStubVariableError{GoName: goName, PkgPath: sentinelPath, Literal: literal}
+			accessorName = externalErrorSentinelAccessorName(varName, sentinelPath)
+			pkg.VariableErrors[accessorName] = externalPackageStubVariableError{GoName: goName, PkgPath: sentinelPath, Literal: literal}
 			registerExternalErrorSentinel(externalErrorSentinel{pkgPath: sentinelPath, goName: goName, literal: literal})
 		}
 	}
+	pkg.Variables[accessorName] = rustType
 }
 
 func canonicalPackageExternalStubRustType(rustType string) string {
@@ -5110,6 +5112,39 @@ func externalErrorSentinelKey(sentinel externalErrorSentinel) string {
 	return sentinel.pkgPath + "\x00" + sentinel.goName
 }
 
+// externalErrorSentinelAccessorName keys an external sentinel getter by its
+// canonical import path as well as its variable name. The shared stub crate
+// merges import aliases into one module, so two packages imported under the
+// same alias must not overwrite each other's same-named sentinel getter.
+func externalErrorSentinelAccessorName(varName, pkgPath string) string {
+	var suffix strings.Builder
+	for _, r := range pkgPath {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_' {
+			suffix.WriteRune(r)
+		} else {
+			suffix.WriteByte('_')
+		}
+	}
+	pathPart := suffix.String()
+	if pathPart == "" {
+		pathPart = "package"
+	}
+	return varName + "__" + pathPart
+}
+
+func externalPackageVariableAccessorName(sel *ast.SelectorExpr) string {
+	varName := rustPackageGlobalName(sel.Sel.Name)
+	pkgName, pkgPath, ok := externalStdlibPackageSelector(sel)
+	if !ok {
+		return varName
+	}
+	sentinelPath := externalErrorSentinelPkgPath(pkgPath, "", pkgName)
+	if _, ok := externalPackageSentinelErrorLiteral(sentinelPath, sel.Sel.Name); !ok {
+		return varName
+	}
+	return externalErrorSentinelAccessorName(varName, sentinelPath)
+}
+
 func externalErrorSentinelForVariable(pkgName string, pkg *externalPackageStub, varName string) (externalErrorSentinel, bool) {
 	if pkg == nil {
 		return externalErrorSentinel{}, false
@@ -5218,7 +5253,7 @@ func externalErrorSentinelIndex(packageStubs map[string]*externalPackageStub, pk
 
 func externalStubWrappedExprFor(innerType, expr string, concurrent bool) string {
 	if concurrent {
-		return fmt.Sprintf("Arc::new(%s::new(Some::<%s>(%s)))", GetInnerWrapperTypeForConcurrent(), innerType, expr)
+		return fmt.Sprintf("Arc::new(%s::new(Some::<%s>(%s)))", externalStubInnerWrapperType(), innerType, expr)
 	}
 	return fmt.Sprintf("Rc::new(RefCell::new(Some::<%s>(%s)))", innerType, expr)
 }
