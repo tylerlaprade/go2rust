@@ -326,21 +326,24 @@ impl<T: crate::go::GoValue> Slice<T> {
         if std::mem::size_of::<T>() == 0 {
             return Slice { p: backing::<T>(0), len, cap: len.max(self.cap) };
         }
-        let mut out = if len <= self.cap { *self } else { self.grow(len) };
-        std::ptr::copy(src.cast::<u8>(), out.p.add(self.len).cast::<u8>(), n * std::mem::size_of::<T>());
-        out.len = len;
-        out
+        let (p, cap) = if len <= self.cap {
+            (self.p, self.cap)
+        } else {
+            let (p, cap) = Self::larger_backing(len, self.cap);
+            if self.len != 0 {
+                std::ptr::copy_nonoverlapping(self.p.cast::<u8>(), p.cast::<u8>(), self.len * std::mem::size_of::<T>());
+            }
+            (p, cap)
+        };
+        std::ptr::copy(src.cast::<u8>(), p.add(self.len).cast::<u8>(), n * std::mem::size_of::<T>());
+        Slice { p, len, cap }
     }
 
     #[cold]
-    fn grow(&self, len: usize) -> Slice<T> {
+    fn larger_backing(len: usize, old_cap: usize) -> (*mut T, usize) {
         let t = T::go_type();
-        let cap = grow_cap(len, self.cap, t.size, !crate::go::has_pointers(t)).max(len);
-        let p = backing::<T>(cap);
-        if self.len != 0 {
-            unsafe { std::ptr::copy_nonoverlapping(self.p.cast::<u8>(), p.cast::<u8>(), self.len * std::mem::size_of::<T>()) };
-        }
-        Slice { p, len: self.len, cap }
+        let cap = grow_cap(len, old_cap, t.size, !crate::go::has_pointers(t)).max(len);
+        (backing::<T>(cap), cap)
     }
 
     /// The length after appending `n` elements: past the largest length a
