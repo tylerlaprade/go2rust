@@ -2112,6 +2112,23 @@ func TestMergedExternalStubStatesKeepSameNamedSentinelsPerImportPath(t *testing.
 	}
 }
 
+func TestExternalStubWrappedExprUsesCallerConcurrencyMode(t *testing.T) {
+	t.Setenv("GO2RUST_GOCELL", "0")
+	prevContext := currentContext
+	prevCD := GetConcurrencyDetector()
+	SetTranspileContext(nil)
+	SetConcurrencyDetector(nil)
+	defer func() {
+		SetTranspileContext(prevContext)
+		SetConcurrencyDetector(prevCD)
+	}()
+
+	got := externalStubWrappedExprFor("usize", "0", true)
+	if !strings.Contains(got, "Arc::new(Mutex::new(Some::<usize>(0)))") {
+		t.Fatalf("saved concurrent state should construct Arc<Mutex>, got %q", got)
+	}
+}
+
 func TestExternalStubWrappedExprUsesAliasedMutexWhenReserved(t *testing.T) {
 	t.Setenv("GO2RUST_GOCELL", "0")
 	prevContext := currentContext

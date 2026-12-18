@@ -5253,7 +5253,11 @@ func externalErrorSentinelIndex(packageStubs map[string]*externalPackageStub, pk
 
 func externalStubWrappedExprFor(innerType, expr string, concurrent bool) string {
 	if concurrent {
-		return fmt.Sprintf("Arc::new(%s::new(Some::<%s>(%s)))", externalStubInnerWrapperType(), innerType, expr)
+		wrapper := GetInnerWrapperTypeForConcurrent()
+		if !usePackageExternalStubs() && wrapper == "Mutex" && currentContext != nil && currentContext.Imports != nil && currentContext.Imports.IsReservedName("Mutex") {
+			wrapper = "StdMutex"
+		}
+		return fmt.Sprintf("Arc::new(%s::new(Some::<%s>(%s)))", wrapper, innerType, expr)
 	}
 	return fmt.Sprintf("Rc::new(RefCell::new(Some::<%s>(%s)))", innerType, expr)
 }
