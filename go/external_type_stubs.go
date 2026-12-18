@@ -70,6 +70,7 @@ type externalPackageStub struct {
 
 type externalPackageStubVariableError struct {
 	GoName  string
+	PkgPath string
 	Literal string
 }
 
@@ -892,8 +893,10 @@ func RegisterExternalPackageStubVariable(pkgName string, pkgPath string, goName 
 	rustType := canonicalPackageExternalStubRustType(goTypesReturnTypeToRust(varType))
 	pkg.Variables[varName] = rustType
 	if rustType == wrappedExternalStubType(externalStubErrorInnerType()) {
-		if literal, ok := externalPackageSentinelErrorLiteral(pkgPath, goName); ok {
-			pkg.VariableErrors[varName] = externalPackageStubVariableError{GoName: goName, Literal: literal}
+		sentinelPath := externalErrorSentinelPkgPath(pkgPath, pkg.ImportPath, pkgName)
+		if literal, ok := externalPackageSentinelErrorLiteral(sentinelPath, goName); ok {
+			pkg.VariableErrors[varName] = externalPackageStubVariableError{GoName: goName, PkgPath: sentinelPath, Literal: literal}
+			registerExternalErrorSentinel(externalErrorSentinel{pkgPath: sentinelPath, goName: goName, literal: literal})
 		}
 	}
 }
@@ -1352,6 +1355,7 @@ func MergeExternalStubPackageStates(states ...*PackageState) *PackageState {
 		mergeNestedMethodMap(merged.ExternalTypeStubMethods, state.ExternalTypeStubMethods)
 		mergeNestedBoolMap(merged.ExternalTypeStubConversions, state.ExternalTypeStubConversions)
 		mergeExternalPackageStubs(merged.ExternalPackageStubs, state.ExternalPackageStubs)
+		mergeExternalErrorSentinels(merged.ExternalErrorSentinels, state.ExternalErrorSentinels)
 		mergeHelperTracker(merged.Helpers, state.Helpers)
 	}
 	return merged
@@ -1565,6 +1569,14 @@ func mergeNestedBoolMap(dst map[string]map[string]bool, src map[string]map[strin
 			if value {
 				dst[outerKey][innerKey] = true
 			}
+		}
+	}
+}
+
+func mergeExternalErrorSentinels(dst map[string]externalErrorSentinel, src map[string]externalErrorSentinel) {
+	for key, sentinel := range src {
+		if _, exists := dst[key]; !exists {
+			dst[key] = sentinel
 		}
 	}
 }
@@ -3640,7 +3652,7 @@ func writeExternalPackageStubs(out *strings.Builder, packageStubs map[string]*ex
 		needsSeparator = true
 		writeStubFilesystemSentinels(out, concurrent)
 	}
-	if packageStubsUseExternalErrorSentinel(packageStubs) {
+	if packageStubsUseExternalErrorSentinel(packageStubs) && !externalErrorSentinelRegistryDeferredToRoot() {
 		if needsSeparator || out.Len() > 0 {
 			out.WriteString("\n\n")
 		}
@@ -5084,6 +5096,39 @@ type externalErrorSentinel struct {
 	literal string
 }
 
+func externalErrorSentinelPkgPath(variablePath, stubPath, pkgName string) string {
+	if variablePath != "" {
+		return variablePath
+	}
+	if stubPath != "" {
+		return stubPath
+	}
+	return pkgName
+}
+
+func externalErrorSentinelKey(sentinel externalErrorSentinel) string {
+	return sentinel.pkgPath + "\x00" + sentinel.goName
+}
+
+func externalErrorSentinelForVariable(pkgName string, pkg *externalPackageStub, varName string) (externalErrorSentinel, bool) {
+	if pkg == nil {
+		return externalErrorSentinel{}, false
+	}
+	variableError, ok := pkg.VariableErrors[varName]
+	if !ok || variableError.Literal == "" {
+		return externalErrorSentinel{}, false
+	}
+	goName := variableError.GoName
+	if goName == "" {
+		goName = varName
+	}
+	return externalErrorSentinel{
+		pkgPath: externalErrorSentinelPkgPath(variableError.PkgPath, pkg.ImportPath, pkgName),
+		goName:  goName,
+		literal: variableError.Literal,
+	}, true
+}
+
 func externalErrorSentinels(packageStubs map[string]*externalPackageStub) []externalErrorSentinel {
 	byKey := make(map[string]externalErrorSentinel)
 	pkgNames := make([]string, 0, len(packageStubs))
@@ -5096,24 +5141,19 @@ func externalErrorSentinels(packageStubs map[string]*externalPackageStub) []exte
 		if pkg == nil || len(pkg.VariableErrors) == 0 {
 			continue
 		}
-		pkgPath := pkg.ImportPath
-		if pkgPath == "" {
-			pkgPath = pkgName
-		}
 		varNames := make([]string, 0, len(pkg.VariableErrors))
 		for varName := range pkg.VariableErrors {
 			varNames = append(varNames, varName)
 		}
 		slices.Sort(varNames)
 		for _, varName := range varNames {
-			variableError := pkg.VariableErrors[varName]
-			goName := variableError.GoName
-			if goName == "" {
-				goName = varName
+			sentinel, ok := externalErrorSentinelForVariable(pkgName, pkg, varName)
+			if !ok {
+				continue
 			}
-			key := pkgPath + "\x00" + goName
+			key := externalErrorSentinelKey(sentinel)
 			if _, exists := byKey[key]; !exists {
-				byKey[key] = externalErrorSentinel{pkgPath: pkgPath, goName: goName, literal: variableError.Literal}
+				byKey[key] = sentinel
 			}
 		}
 	}
@@ -5129,6 +5169,19 @@ func externalErrorSentinels(packageStubs map[string]*externalPackageStub) []exte
 	return out
 }
 
+func registerExternalErrorSentinel(sentinel externalErrorSentinel) {
+	if currentContext == nil || currentContext.Package == nil {
+		return
+	}
+	if currentContext.Package.ExternalErrorSentinels == nil {
+		currentContext.Package.ExternalErrorSentinels = make(map[string]externalErrorSentinel)
+	}
+	key := externalErrorSentinelKey(sentinel)
+	if _, exists := currentContext.Package.ExternalErrorSentinels[key]; !exists {
+		currentContext.Package.ExternalErrorSentinels[key] = sentinel
+	}
+}
+
 func packageStubsUseExternalErrorSentinel(packageStubs map[string]*externalPackageStub) bool {
 	for _, pkg := range packageStubs {
 		if pkg != nil && len(pkg.VariableErrors) > 0 {
@@ -5138,38 +5191,25 @@ func packageStubsUseExternalErrorSentinel(packageStubs map[string]*externalPacka
 	return false
 }
 
-func externalErrorSentinelModuleName(sentinels []externalErrorSentinel) string {
+func externalErrorSentinelModuleName(sentinel externalErrorSentinel) string {
 	var key strings.Builder
-	for _, sentinel := range sentinels {
-		key.WriteString(sentinel.pkgPath)
-		key.WriteByte(0)
-		key.WriteString(sentinel.goName)
-		key.WriteByte(0)
-		key.WriteString(sentinel.literal)
-		key.WriteByte(0)
-	}
+	key.WriteString(sentinel.pkgPath)
+	key.WriteByte(0)
+	key.WriteString(sentinel.goName)
+	key.WriteByte(0)
+	key.WriteString(sentinel.literal)
 	sum := sha256.Sum256([]byte(key.String()))
 	return "__go2rust_error_sentinels_" + fmt.Sprintf("%x", sum[:6])
 }
 
 func externalErrorSentinelIndex(packageStubs map[string]*externalPackageStub, pkgName string, pkg *externalPackageStub, varName string) (int, bool) {
-	if pkg == nil {
-		return 0, false
-	}
-	variableError, ok := pkg.VariableErrors[varName]
+	sentinel, ok := externalErrorSentinelForVariable(pkgName, pkg, varName)
 	if !ok {
 		return 0, false
 	}
-	pkgPath := pkg.ImportPath
-	if pkgPath == "" {
-		pkgPath = pkgName
-	}
-	goName := variableError.GoName
-	if goName == "" {
-		goName = varName
-	}
-	for i, sentinel := range externalErrorSentinels(packageStubs) {
-		if sentinel.pkgPath == pkgPath && sentinel.goName == goName {
+	key := externalErrorSentinelKey(sentinel)
+	for i, candidate := range externalErrorSentinels(packageStubs) {
+		if externalErrorSentinelKey(candidate) == key {
 			return i, true
 		}
 	}
@@ -5183,26 +5223,57 @@ func externalStubWrappedExprFor(innerType, expr string, concurrent bool) string 
 	return fmt.Sprintf("Rc::new(RefCell::new(Some::<%s>(%s)))", innerType, expr)
 }
 
+func writeExternalErrorSentinelModule(out *strings.Builder, sentinel externalErrorSentinel, concurrent bool) {
+	errorType := rustErrorPayloadTypeFor("std::error::Error", concurrent)
+	value := rustErrorFromTextFor("std::error::Error", concurrent, RustStringLiteral(sentinel.literal)+".to_string()")
+	moduleName := externalErrorSentinelModuleName(sentinel)
+	if concurrent {
+		fmt.Fprintf(out, "mod %s {\n    static VALUE: std::sync::OnceLock<%s> = std::sync::OnceLock::new();\n\n    pub fn get() -> %s {\n        VALUE.get_or_init(|| %s).clone()\n    }\n}\n", moduleName, errorType, errorType, value)
+		return
+	}
+	fmt.Fprintf(out, "mod %s {\n    thread_local! {\n        static VALUE: %s = %s;\n    }\n\n    pub fn get() -> %s {\n        VALUE.with(|__value| __value.clone())\n    }\n}\n", moduleName, errorType, value, errorType)
+}
+
 // TEMPORARY: errors-errunsupported-source-tier-sentinels in docs/bridge_debt.md.
 // Remove when errors is source-transpiled and its sentinel variables come from Go source.
 func writeStubExternalErrorSentinels(out *strings.Builder, packageStubs map[string]*externalPackageStub, concurrent bool) {
 	sentinels := externalErrorSentinels(packageStubs)
-	if len(sentinels) == 0 {
-		return
-	}
-	errorType := rustErrorPayloadTypeFor("StdError", concurrent)
-	values := make([]string, len(sentinels))
 	for i, sentinel := range sentinels {
-		values[i] = rustErrorFromTextFor("std::error::Error", concurrent, RustStringLiteral(sentinel.literal)+".to_string()")
+		if i > 0 {
+			out.WriteString("\n\n")
+		}
+		writeExternalErrorSentinelModule(out, sentinel, concurrent)
 	}
-	list := strings.Join(values, ", ")
-	n := len(sentinels)
-	moduleName := externalErrorSentinelModuleName(sentinels)
-	if concurrent {
-		fmt.Fprintf(out, "mod %s {\n    use super::*;\n\n    static SENTINELS: std::sync::OnceLock<[%s; %d]> = std::sync::OnceLock::new();\n\n    pub fn get(index: usize) -> %s {\n        SENTINELS.get_or_init(|| [%s])[index].clone()\n    }\n}\n", moduleName, errorType, n, errorType, list)
-		return
+}
+
+func externalErrorSentinelRegistry(packageState *PackageState) []externalErrorSentinel {
+	if packageState == nil || len(packageState.ExternalErrorSentinels) == 0 {
+		return nil
 	}
-	fmt.Fprintf(out, "mod %s {\n    use super::*;\n\n    thread_local! {\n        static SENTINELS: [%s; %d] = [%s];\n    }\n\n    pub fn get(index: usize) -> %s {\n        SENTINELS.with(|__sentinels| __sentinels[index].clone())\n    }\n}\n", moduleName, errorType, n, list, errorType)
+	keys := make([]string, 0, len(packageState.ExternalErrorSentinels))
+	for key := range packageState.ExternalErrorSentinels {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+	out := make([]externalErrorSentinel, 0, len(keys))
+	for _, key := range keys {
+		out = append(out, packageState.ExternalErrorSentinels[key])
+	}
+	return out
+}
+
+func writeRootExternalErrorSentinelModules(out *strings.Builder, packageState *PackageState, concurrent bool) {
+	sentinels := externalErrorSentinelRegistry(packageState)
+	for i, sentinel := range sentinels {
+		if out.Len() > 0 || i > 0 {
+			out.WriteString("\n\n")
+		}
+		writeExternalErrorSentinelModule(out, sentinel, concurrent)
+	}
+}
+
+func externalErrorSentinelRegistryDeferredToRoot() bool {
+	return currentContext != nil && currentContext.DeferErrorSentinelRegistry
 }
 
 func writeExternalPackageStubVariable(out *strings.Builder, pkgName string, pkg *externalPackageStub, varName string, rustType string, concurrent bool) {
@@ -5218,14 +5289,10 @@ func writeExternalPackageStubVariable(out *strings.Builder, pkgName string, pkg 
 		// os.ErrNotExist is fs.ErrNotExist in Go, and so on for the others:
 		// each read is the same error, so == compares them as Go does.
 		out.WriteString(wrappedExternalStubExpr(externalStubErrorInnerType(), fmt.Sprintf("crate::__go_fs_sentinel(%d)", index)))
-	} else if pkg != nil && pkg.VariableErrors[varName].Literal != "" {
-		if index, ok := externalErrorSentinelIndex(writingExternalPackageStubs, pkgName, pkg, varName); ok {
-			innerType := rustErrorPayloadTypeFor("StdError", concurrent)
-			moduleName := externalErrorSentinelModuleName(externalErrorSentinels(writingExternalPackageStubs))
-			out.WriteString(externalStubWrappedExprFor(innerType, fmt.Sprintf("crate::%s::get(%d)", moduleName, index), concurrent))
-		} else {
-			out.WriteString(fmt.Sprintf("compile_error!(\"external error sentinel %s.%s has no index\")", pkgName, varName))
-		}
+	} else if sentinel, ok := externalErrorSentinelForVariable(pkgName, pkg, varName); ok {
+		innerType := rustErrorPayloadTypeFor("StdError", concurrent)
+		moduleName := externalErrorSentinelModuleName(sentinel)
+		out.WriteString(externalStubWrappedExprFor(innerType, fmt.Sprintf("crate::%s::get()", moduleName), concurrent))
 	} else if rustType == wrappedExternalStubType(externalStubErrorInnerType()) {
 		// An error variable of an external package that is not a known
 		// sentinel must not silently read as nil.

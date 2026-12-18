@@ -2028,7 +2028,7 @@ func testSentinelStub(importPath string) *externalPackageStub {
 		ImportPath: importPath,
 		Variables:  map[string]string{"ErrUnsupported": "Rc<RefCell<Option<Rc<dyn StdError>>>>"},
 		VariableErrors: map[string]externalPackageStubVariableError{
-			"ErrUnsupported": {GoName: "ErrUnsupported", Literal: `"unsupported operation"`},
+			"ErrUnsupported": {GoName: "ErrUnsupported", PkgPath: importPath, Literal: `"unsupported operation"`},
 		},
 	}
 }
@@ -2055,12 +2055,107 @@ func TestExternalErrorSentinelSharedAcrossImportAliases(t *testing.T) {
 	pkg := NewPackageState()
 	pkg.ExternalPackageStubs = packageStubs
 	generated := GeneratePackageExternalStubs(pkg)
-	moduleName := externalErrorSentinelModuleName(sentinels)
+	moduleName := externalErrorSentinelModuleName(sentinels[0])
 	if strings.Contains(generated, "__GO_ERROR_SENTINELS") || strings.Contains(generated, "__go_error_sentinel(") {
 		t.Fatalf("sentinel support must use its dedicated module, not fixed crate-root names:\n%s", generated)
 	}
-	if got := strings.Count(generated, "crate::"+moduleName+"::get(0)"); got != 2 {
+	if got := strings.Count(generated, "crate::"+moduleName+"::get()"); got != 2 {
 		t.Fatalf("both import aliases should call sentinel index 0, got %d calls:\n%s", got, generated)
+	}
+}
+
+func TestMultiFilePackageEmitsOneRootExternalErrorSentinelRegistry(t *testing.T) {
+	tempDir := t.TempDir()
+	writeTestFile(t, filepath.Join(tempDir, "go.mod"), `module example.com/mainmod
+
+go 1.22
+`)
+	writeTestFile(t, filepath.Join(tempDir, "helper.go"), `package main
+
+import "errors"
+
+func HelperErr() error { return errors.ErrUnsupported }
+`)
+	writeTestFile(t, filepath.Join(tempDir, "main.go"), `package main
+
+import "fmt"
+
+func main() { fmt.Println(HelperErr()) }
+`)
+
+	outDir := filepath.Join(tempDir, "out")
+	if err := os.MkdirAll(outDir, 0755); err != nil {
+		t.Fatalf("MkdirAll: %v", err)
+	}
+	generator := NewProjectGenerator([]string{
+		filepath.Join(tempDir, "helper.go"),
+		filepath.Join(tempDir, "main.go"),
+	})
+	generator.SetOutputPath(outDir)
+	if err := generator.Generate(); err != nil {
+		t.Fatalf("Generate() error = %v", err)
+	}
+
+	sentinel := externalErrorSentinel{pkgPath: "errors", goName: "ErrUnsupported", literal: `"unsupported operation"`}
+	moduleName := externalErrorSentinelModuleName(sentinel)
+	helperRS := mustReadFile(t, filepath.Join(outDir, "helper.rs"))
+	mainRS := mustReadFile(t, filepath.Join(outDir, "main.rs"))
+	if strings.Contains(helperRS, "mod "+moduleName) {
+		t.Fatalf("file-local helper.rs must not define the package sentinel registry:\n%s", helperRS)
+	}
+	if got := strings.Count(mainRS, "mod "+moduleName+" {"); got != 1 {
+		t.Fatalf("main.rs should define sentinel registry once, got %d:\n%s", got, mainRS)
+	}
+	if got := strings.Count(helperRS, "crate::"+moduleName+"::get()"); got != 1 {
+		t.Fatalf("helper.rs accessor should call the crate-root sentinel registry, got %d:\n%s", got, helperRS)
+	}
+}
+
+func TestMergedExternalStubStatesPreserveSentinelPackagePaths(t *testing.T) {
+	prevDetector := GetConcurrencyDetector()
+	SetConcurrencyDetector(nil)
+	defer SetConcurrencyDetector(prevDetector)
+
+	stateA := NewPackageState()
+	stateA.ExternalPackageStubs["e"] = &externalPackageStub{
+		ImportPath: "errors",
+		Variables:  map[string]string{"ErrUnsupported": "Rc<RefCell<Option<Rc<dyn StdError>>>>"},
+		VariableErrors: map[string]externalPackageStubVariableError{
+			"ErrUnsupported": {GoName: "ErrUnsupported", PkgPath: "errors", Literal: `"unsupported operation"`},
+		},
+	}
+	stateB := NewPackageState()
+	stateB.ExternalPackageStubs["e"] = &externalPackageStub{
+		ImportPath: "os",
+		Variables:  map[string]string{"ErrProcessDone": "Rc<RefCell<Option<Rc<dyn StdError>>>>"},
+		VariableErrors: map[string]externalPackageStubVariableError{
+			"ErrProcessDone": {GoName: "ErrProcessDone", PkgPath: "os", Literal: `"os: process already finished"`},
+		},
+	}
+
+	merged := MergeExternalStubPackageStates(stateA, stateB)
+	mergedAlias := merged.ExternalPackageStubs["e"]
+	if mergedAlias == nil {
+		t.Fatalf("merged alias e stub missing")
+	}
+	errorsSentinel, ok := externalErrorSentinelForVariable("e", mergedAlias, "ErrUnsupported")
+	if !ok || errorsSentinel.pkgPath != "errors" {
+		t.Fatalf("ErrUnsupported sentinel = %#v, %v; want errors path", errorsSentinel, ok)
+	}
+	osSentinel, ok := externalErrorSentinelForVariable("e", mergedAlias, "ErrProcessDone")
+	if !ok || osSentinel.pkgPath != "os" {
+		t.Fatalf("ErrProcessDone sentinel = %#v, %v; want os path", osSentinel, ok)
+	}
+	sentinels := externalErrorSentinels(merged.ExternalPackageStubs)
+	if len(sentinels) != 2 {
+		t.Fatalf("merged sentinels = %#v, want 2 distinct entries", sentinels)
+	}
+	generated := GeneratePackageExternalStubs(merged)
+	for _, sentinel := range []externalErrorSentinel{errorsSentinel, osSentinel} {
+		moduleName := externalErrorSentinelModuleName(sentinel)
+		if !strings.Contains(generated, "crate::"+moduleName+"::get()") {
+			t.Fatalf("merged stub should call %s for %s, got:\n%s", moduleName, sentinel.goName, generated)
+		}
 	}
 }
 
@@ -2076,7 +2171,7 @@ func TestSharedStdlibStubCrateUsesMergedConcurrencyForErrorSentinels(t *testing.
 		ImportPath: "errors",
 		Variables:  map[string]string{"ErrUnsupported": rustType},
 		VariableErrors: map[string]externalPackageStubVariableError{
-			"ErrUnsupported": {GoName: "ErrUnsupported", Literal: `"unsupported operation"`},
+			"ErrUnsupported": {GoName: "ErrUnsupported", PkgPath: "errors", Literal: `"unsupported operation"`},
 		},
 	}
 	nonConcurrentPkg := NewPackageState()
@@ -2094,7 +2189,7 @@ func TestSharedStdlibStubCrateUsesMergedConcurrencyForErrorSentinels(t *testing.
 	if !strings.Contains(code, "std::sync::OnceLock<") || !strings.Contains(code, "Arc<") {
 		t.Fatalf("merged concurrent state should emit Arc/OnceLock sentinel support:\n%s", code)
 	}
-	if strings.Contains(code, "thread_local! {\n        static SENTINELS") {
+	if strings.Contains(code, "thread_local!") {
 		t.Fatalf("merged concurrent state must not emit a thread-local sentinel helper:\n%s", code)
 	}
 }

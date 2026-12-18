@@ -4816,6 +4816,7 @@ func TranspileWithMapping(file *ast.File, fileSet *token.FileSet, typeInfo *Type
 	if parentCtx != nil {
 		ctx.UsePackageExternalStubs = parentCtx.UsePackageExternalStubs
 		ctx.UsePackageHelpers = parentCtx.UsePackageHelpers
+		ctx.DeferErrorSentinelRegistry = parentCtx.DeferErrorSentinelRegistry
 		ctx.CurrentModuleName = parentCtx.CurrentModuleName
 	}
 	SetTranspileContext(ctx)

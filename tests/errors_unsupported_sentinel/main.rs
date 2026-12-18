@@ -802,23 +802,10 @@ fn go_errors_is(err: Option<Rc<dyn StdError>>, target: Option<Rc<dyn StdError>>)
     }
 }
 
-mod __go2rust_error_sentinels_1070fa8adb57 {
-    use super::*;
-
-    thread_local! {
-        static SENTINELS: [Rc<dyn StdError>; 1] = [std::rc::Rc::<dyn std::error::Error>::from(Box::<dyn std::error::Error>::from("unsupported operation".to_string()))];
-    }
-
-    pub fn get(index: usize) -> Rc<dyn StdError> {
-        SENTINELS.with(|__sentinels| __sentinels[index].clone())
-    }
-}
-
-
 pub mod e {
     use super::*;
     pub fn ErrUnsupported() -> Rc<RefCell<Option<Rc<dyn StdError>>>> {
-        Rc::new(RefCell::new(Some::<Rc<dyn StdError>>(crate::__go2rust_error_sentinels_1070fa8adb57::get(0))))
+        Rc::new(RefCell::new(Some::<Rc<dyn StdError>>(crate::__go2rust_error_sentinels_d266a331ca8d::get())))
     }
 }
 
@@ -826,7 +813,7 @@ pub mod e {
 pub mod errors {
     use super::*;
     pub fn ErrUnsupported() -> Rc<RefCell<Option<Rc<dyn StdError>>>> {
-        Rc::new(RefCell::new(Some::<Rc<dyn StdError>>(crate::__go2rust_error_sentinels_1070fa8adb57::get(0))))
+        Rc::new(RefCell::new(Some::<Rc<dyn StdError>>(crate::__go2rust_error_sentinels_d266a331ca8d::get())))
     }
 }
 
@@ -885,4 +872,15 @@ pub(crate) fn __go_init_all() {
     __GO_INIT_ONCE.call_once(|| {
         self::__go_init_globals();
     });
+}
+
+
+mod __go2rust_error_sentinels_d266a331ca8d {
+    thread_local! {
+        static VALUE: std::rc::Rc<dyn std::error::Error> = std::rc::Rc::<dyn std::error::Error>::from(Box::<dyn std::error::Error>::from("unsupported operation".to_string()));
+    }
+
+    pub fn get() -> std::rc::Rc<dyn std::error::Error> {
+        VALUE.with(|__value| __value.clone())
+    }
 }
