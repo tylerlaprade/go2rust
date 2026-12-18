@@ -577,13 +577,12 @@ pub unsafe fn made_equal(t: &AbiType, p: *const u8, q: *const u8) -> bool {
 ///
 /// # Safety
 /// `p` holds a value of type `t`.
-pub unsafe fn made_hash(t: &AbiType, p: *const u8, h: &mut dyn std::hash::Hasher) {
+pub unsafe fn made_hash(t: &AbiType, p: *const u8, mut seed: usize) -> usize {
     if let Some(rt) = t.runtime_opt() {
-        match rt.hash {
-            Some(f) => h.write_u64(f((rt.as_val)(p))),
+        return match rt.hash {
+            Some(f) => f(p, seed),
             None => crate::panic::runtime_error(&format!("hash of unhashable type {}", rt.name)),
-        }
-        return;
+        };
     }
     let kind = t.kind_ & KIND_MASK;
     if kind == Kind::Struct as u8 {
@@ -591,20 +590,21 @@ pub unsafe fn made_hash(t: &AbiType, p: *const u8, h: &mut dyn std::hash::Hasher
         for i in 0..st.fields.len {
             let f = &*st.fields.ptr.add(i);
             if name_text(f.name) != "_" {
-                made_hash(&*f.typ, p.add(f.offset), h);
+                seed = made_hash(&*f.typ, p.add(f.offset), seed);
             }
         }
     } else if kind == Kind::Array as u8 {
         let at = &*(t as *const AbiType as *const ArrayType);
         let e = &*at.elem;
         for i in 0..at.len {
-            made_hash(e, p.add(i * e.size_), h);
+            seed = made_hash(e, p.add(i * e.size_), seed);
         }
     } else if kind == Kind::Pointer as u8 || kind == Kind::Chan as u8 || kind == Kind::UnsafePointer as u8 {
-        h.write_usize(*(p as *const usize));
+        seed = crate::iface::hash_at::<usize>(p, seed);
     } else {
         crate::panic::runtime_error(&format!("hash of unhashable type {}", t.string()))
     }
+    seed
 }
 
 /// A name's text: abi.Name's flags byte, a varint length, the bytes.
@@ -846,10 +846,7 @@ unsafe fn fill(t: &'static Type, p: *mut AbiType) {
     }
     let align = crate::go::go_align(t) as u8;
     let equal = match t.eq {
-        Some(eq) => {
-            let as_val = t.as_val;
-            Func::from(move |a: UPtr, b: UPtr| unsafe { eq(as_val(a.p), as_val(b.p)) })
-        }
+        Some(eq) => Func::from(move |a: UPtr, b: UPtr| unsafe { eq(a.p, b.p) }),
         None => crate::mem::Zero::zero(),
     };
     let (ptr_bytes, gcdata) = gc_data(t);
@@ -901,12 +898,8 @@ unsafe fn fill(t: &'static Type, p: *mut AbiType) {
             let m = p as *mut MapType;
             (*m).key = t.key.map_or(std::ptr::null(), abi_of);
             (*m).elem = t.elem.map_or(std::ptr::null(), abi_of);
-            if let Some(k) = t.key {
-                let k = k();
-                if let Some(h) = k.hash {
-                    let as_val = k.as_val;
-                    (*m).hasher = Func::from(move |key: UPtr, seed: usize| unsafe { h(as_val(key.p)) as usize ^ seed });
-                }
+            if let Some(hash) = t.key.and_then(|k| k().hash) {
+                (*m).hasher = Func::from(move |key: UPtr, seed: usize| unsafe { hash(key.p, seed) });
             }
         }
         Kind::Pointer => {

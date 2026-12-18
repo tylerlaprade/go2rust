@@ -1,6 +1,6 @@
 //! Descriptors of the predeclared types.
 
-use crate::iface::{as_val_erased, box_erased, copy_erased, eq_erased, hash_erased, zero_erased, Kind, Type};
+use crate::iface::{as_val_erased, box_erased, copy_erased, eq_at, hash_at, zero_erased, Kind, Type};
 use crate::mem::UPtr;
 use crate::num::{C128, C64};
 use crate::string::GoString;
@@ -20,8 +20,8 @@ macro_rules! basic {
             size: $size,
             methods: &[],
             mnames: &[],
-            eq: Some(eq_erased::<$r>),
-            hash: Some(hash_erased::<$r>),
+            eq: Some(eq_at::<$r>),
+            hash: Some(hash_at::<$r>),
             zero: zero_erased::<$r>,
             elem: None,
             key: None,

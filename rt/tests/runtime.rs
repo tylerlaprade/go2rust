@@ -246,7 +246,42 @@ mod abi_data {
         assert!(t.equal.get()(UPtr { p: &a as *const i32 as *mut u8 }, UPtr { p: &b as *const i32 as *mut u8 }));
     }
 
+    fn map_key_callbacks() {
+        fn key_type<K: gort::go::GoValue + gort::GoHash + PartialEq>() -> &'static MapType {
+            let abi = Map::<K, u8>::go_type().abi();
+            unsafe { &*std::ptr::from_ref(abi).cast::<MapType>() }
+        }
+
+        fn addr<T>(x: &T) -> UPtr {
+            UPtr { p: std::ptr::from_ref(x).cast_mut().cast() }
+        }
+
+        let ints = key_type::<i64>();
+        let equal = unsafe { &*ints.key }.equal.get();
+        let hash = ints.hasher.get();
+        let mut buf = [0i64; 2];
+        let odd = UPtr { p: buf.as_mut_ptr().cast::<u8>().wrapping_add(1) };
+        unsafe { odd.p.cast::<i64>().write_unaligned(42) };
+        assert!(equal(odd, addr(&42i64)));
+        assert!(!equal(odd, addr(&43i64)));
+        assert_eq!(hash(odd, 17), hash(addr(&42i64), 17));
+        assert_ne!(hash(odd, 17), hash(odd, 18));
+        let key = Ptr::from_raw(ints.key.cast_mut());
+        assert_eq!(hash(odd, 17), gort::native::reflect::typehash(key, odd, 17));
+
+        let floats = key_type::<[f64; 2]>();
+        let equal = unsafe { &*floats.key }.equal.get();
+        let hash = floats.hasher.get();
+        let pos = addr(&[1.0f64, 0.0]);
+        let neg = addr(&[1.0f64, -0.0]);
+        let nan = addr(&[1.0f64, f64::NAN]);
+        assert!(equal(pos, neg));
+        assert_eq!(hash(pos, 19), hash(neg, 19));
+        assert!(!equal(nan, nan));
+    }
+
     pub fn kinds_point_at_their_parts() {
+        map_key_callbacks();
         let p = <Ptr<Ptr<isize>> as GoType>::go_type().abi();
         let pt = unsafe { &*(p as *const AbiType as *const PtrType) };
         let inner = unsafe { &*pt.elem };

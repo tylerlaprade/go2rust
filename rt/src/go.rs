@@ -9,7 +9,7 @@ use crate::mem::Gc;
 
 use crate::chan::{Chan, SelectCase};
 use crate::func::Framed;
-use crate::iface::{box_erased, copy_erased, eq_erased, hash_erased, new_erased, zero_erased, Field, GoHash, Iface, Kind, Method, Ops, PtrTo, Type, Val};
+use crate::iface::{box_erased, copy_erased, eq_at, hash_at, new_erased, zero_erased, EqualAt, Field, GoHash, HashAt, Iface, Kind, Method, Ops, PtrTo, Type, Val};
 use crate::map::Map;
 use crate::mem::{Ptr, UPtr, Zero};
 use crate::num::{GoInt, C128, C64};
@@ -558,7 +558,7 @@ fn ptr_ptr<T: GoType + Zero>() -> &'static Type {
         return t;
     }
     let e = <Ptr<T> as GoType>::go_type();
-    let t = build::<Ptr<Ptr<T>>>(format!("*{}", e.name), "", Kind::Pointer, 8, Vec::new(), Parts::Elem(<Ptr<T> as GoType>::go_type), Some(eq_erased::<Ptr<Ptr<T>>>), Some(hash_erased::<Ptr<Ptr<T>>>), None);
+    let t = build::<Ptr<Ptr<T>>>(format!("*{}", e.name), "", Kind::Pointer, 8, Vec::new(), Parts::Elem(<Ptr<T> as GoType>::go_type), Some(eq_at::<Ptr<Ptr<T>>>), Some(hash_at::<Ptr<Ptr<T>>>), None);
     cache(id, t)
 }
 
@@ -566,7 +566,7 @@ fn ptr_ptr<T: GoType + Zero>() -> &'static Type {
 /// type arguments decide its Go size, which its parts give.
 pub const SIZE_FROM_PARTS: usize = usize::MAX;
 
-fn build<T: GoType + Zero>(name: String, pkg_path: &'static str, kind: Kind, size: usize, methods: Vec<Method>, parts: Parts, eq: Option<fn(&Val, &Val) -> bool>, hash: Option<fn(&Val) -> u64>, ptr: Option<PtrTo>) -> Type {
+fn build<T: GoType + Zero>(name: String, pkg_path: &'static str, kind: Kind, size: usize, methods: Vec<Method>, parts: Parts, eq: Option<EqualAt>, hash: Option<HashAt>, ptr: Option<PtrTo>) -> Type {
     let name: &'static str = Box::leak(name.into_boxed_str());
     let named = type_name(name, pkg_path);
     let (methods, mnames) = sorted(methods);
@@ -653,7 +653,7 @@ pub fn describe_comparable<T: GoType + Zero + PartialEq + GoHash>(name: impl Typ
     if let Some(t) = cached(id) {
         return t;
     }
-    cache(id, build::<T>(name.type_name(), pkg_path, kind, size, methods(), parts, Some(eq_erased::<T>), Some(hash_erased::<T>), ptr_of::<T>()))
+    cache(id, build::<T>(name.type_name(), pkg_path, kind, size, methods(), parts, Some(eq_at::<T>), Some(hash_at::<T>), ptr_of::<T>()))
 }
 
 /// A value of a struct type as a value of another struct type with the
@@ -678,9 +678,7 @@ pub fn describe_instance<T: GoType + Zero>(name: impl TypeName, pkg_path: &'stat
     if let Some(t) = cached(id) {
         return t;
     }
-    type Eq = Option<fn(&Val, &Val) -> bool>;
-    type Hash = Option<fn(&Val) -> u64>;
-    let (eq, hash): (Eq, Hash) = match &parts {
+    let (eq, hash): (Option<EqualAt>, Option<HashAt>) = match &parts {
         Parts::Struct(fields) if fields().iter().all(|f| (f.typ)().eq.is_some()) => (Some(eq_fields::<T>), Some(hash_fields::<T>)),
         Parts::Array(elem, _, _) if elem().eq.is_some() => (Some(eq_elems::<T>), Some(hash_elems::<T>)),
         _ => (None, None),
@@ -688,35 +686,21 @@ pub fn describe_instance<T: GoType + Zero>(name: impl TypeName, pkg_path: &'stat
     cache(id, build::<T>(name.type_name(), pkg_path, kind, size, methods(), parts, eq, hash, ptr_of::<T>()))
 }
 
-/// The elements of a value of an array type, as its element type boxes
-/// them.
-fn elems<T: GoType>(a: &Val) -> Option<Vec<Gc<Val>>> {
-    let x = a.downcast_ref::<T>()?;
+unsafe fn eq_elems<T: GoType>(a: *const u8, b: *const u8) -> bool {
     let t = T::go_type();
-    let e = (t.elem?)();
-    let stride = std::mem::size_of::<T>() / t.len.max(1);
-    let p = x as *const T as *const u8;
-    // SAFETY: the array holds t.len elements, stride bytes apart.
-    Some((0..t.len).map(|i| unsafe { (e.boxv)(p.add(i * stride)) }).collect())
+    let e = (t.elem.expect("an array's element"))();
+    let eq = e.eq.expect("an element of a comparable array");
+    (0..t.len).all(|i| eq(a.add(i * e.rsize), b.add(i * e.rsize)))
 }
 
-/// == of two values of an array type, element by element.
-fn eq_elems<T: GoType>(a: &Val, b: &Val) -> bool {
-    let (Some(xs), Some(ys)) = (elems::<T>(a), elems::<T>(b)) else { return false };
-    let eq = (T::go_type().elem.expect("an array's element"))().eq.expect("an element of a comparable array");
-    xs.iter().zip(ys.iter()).all(|(x, y)| eq(&**x, &**y))
-}
-
-/// The hash of a value of an array type, from its elements'.
-fn hash_elems<T: GoType>(a: &Val) -> u64 {
-    use std::hash::Hasher;
-    let Some(xs) = elems::<T>(a) else { return 0 };
-    let hash = (T::go_type().elem.expect("an array's element"))().hash.expect("an element of a hashable array");
-    let mut h = crate::map::FastHasher::new();
-    for x in &xs {
-        h.write_u64(hash(&**x));
+unsafe fn hash_elems<T: GoType>(a: *const u8, mut seed: usize) -> usize {
+    let t = T::go_type();
+    let e = (t.elem.expect("an array's element"))();
+    let hash = e.hash.expect("an element of a hashable array");
+    for i in 0..t.len {
+        seed = hash(a.add(i * e.rsize), seed);
     }
-    h.finish()
+    seed
 }
 
 /// The descriptor of an unnamed struct type, which is generic over its
@@ -731,7 +715,7 @@ pub fn describe_struct<T: GoType + Zero>(name: impl TypeName, methods: fn() -> V
     }
     let fs = fields();
     let comparable = fs.iter().all(|f| (f.typ)().eq.is_some());
-    let (eq, hash): (Option<fn(&Val, &Val) -> bool>, Option<fn(&Val) -> u64>) = if comparable { (Some(eq_fields::<T>), Some(hash_fields::<T>)) } else { (None, None) };
+    let (eq, hash): (Option<EqualAt>, Option<HashAt>) = if comparable { (Some(eq_fields::<T>), Some(hash_fields::<T>)) } else { (None, None) };
     let size = go_struct_size(&fs);
     cache(id, build::<T>(name.type_name(), "", Kind::Struct, size, methods(), Parts::Struct(fields), eq, hash, ptr_of::<T>()))
 }
@@ -768,28 +752,19 @@ fn go_struct_size(fs: &[Field]) -> usize {
 }
 
 /// == of two values of an unnamed struct type, field by field.
-fn eq_fields<T: GoType>(a: &Val, b: &Val) -> bool {
-    let (Some(x), Some(y)) = (a.downcast_ref::<T>(), b.downcast_ref::<T>()) else { return false };
-    let (px, py) = (x as *const T as *const u8, y as *const T as *const u8);
+unsafe fn eq_fields<T: GoType>(a: *const u8, b: *const u8) -> bool {
     T::go_type().fields.iter().filter(|f| f.name != "_").all(|f| {
-        let ft = (f.typ)();
-        let (fx, fy) = unsafe { ((ft.boxv)(px.add(f.offset)), (ft.boxv)(py.add(f.offset))) };
-        (ft.eq.expect("a field of a comparable struct"))(&*fx, &*fy)
+        let eq = (f.typ)().eq.expect("a field of a comparable struct");
+        eq(a.add(f.offset), b.add(f.offset))
     })
 }
 
-/// The hash of a value of an unnamed struct type, from its fields'.
-fn hash_fields<T: GoType>(a: &Val) -> u64 {
-    use std::hash::Hasher;
-    let Some(x) = a.downcast_ref::<T>() else { return 0 };
-    let px = x as *const T as *const u8;
-    let mut h = crate::map::FastHasher::new();
+unsafe fn hash_fields<T: GoType>(a: *const u8, mut seed: usize) -> usize {
     for f in T::go_type().fields.iter().filter(|f| f.name != "_") {
-        let ft = (f.typ)();
-        let fx = unsafe { (ft.boxv)(px.add(f.offset)) };
-        h.write_u64((ft.hash.expect("a field of a hashable struct"))(&*fx));
+        let hash = (f.typ)().hash.expect("a field of a hashable struct");
+        seed = hash(a.add(f.offset), seed);
     }
-    h.finish()
+    seed
 }
 
 /// The descriptor of a named interface type: Go compares and hashes its
@@ -800,7 +775,7 @@ pub fn describe_interface<T: GoType + Zero + PartialEq + GoHash + GoInterface>(n
     if let Some(t) = cached(id) {
         return t;
     }
-    let mut t = build::<T>(name.type_name(), pkg_path, Kind::Interface, 16, Vec::new(), Parts::None, Some(eq_erased::<T>), Some(hash_erased::<T>), ptr_of::<T>());
+    let mut t = build::<T>(name.type_name(), pkg_path, Kind::Interface, 16, Vec::new(), Parts::None, Some(eq_at::<T>), Some(hash_at::<T>), ptr_of::<T>());
     t.itab = T::ITAB;
     t.imethods = imethods;
     t.itypes = leak(itypes());
@@ -837,7 +812,7 @@ impl<T: GoType + Zero> GoType for Ptr<T> {
             return t;
         }
         let e = T::go_type();
-        let t = build::<Self>(format!("*{}", e.name), "", Kind::Pointer, 8, T::ptr_methods(), Parts::Elem(T::go_type), Some(eq_erased::<Self>), Some(hash_erased::<Self>), Some(PtrTo { typ: ptr_ptr::<T>, new: new_erased::<Self> }));
+        let t = build::<Self>(format!("*{}", e.name), "", Kind::Pointer, 8, T::ptr_methods(), Parts::Elem(T::go_type), Some(eq_at::<Self>), Some(hash_at::<Self>), Some(PtrTo { typ: ptr_ptr::<T>, new: new_erased::<Self> }));
         cache(id, t)
     }
 }
@@ -871,8 +846,8 @@ impl<T: GoType + Zero, const N: usize> GoType for [T; N] {
             return t;
         }
         let e = T::go_type();
-        let eq = e.eq.map(|_| array_eq::<T, N> as fn(&Val, &Val) -> bool);
-        let hash = e.hash.map(|_| array_hash::<T, N> as fn(&Val) -> u64);
+        let eq = e.eq.map(|_| eq_elems::<Self> as EqualAt);
+        let hash = e.hash.map(|_| hash_elems::<Self> as HashAt);
         let t = build::<Self>(format!("[{}]{}", N, e.name), "", Kind::Array, N * e.size, Vec::new(), Parts::array::<T, N>(), eq, hash, ptr_of::<Self>());
         cache(id, t)
     }
@@ -946,27 +921,6 @@ unsafe fn map_index<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>(p: 
     }
 }
 
-/// The hash of an array, of its elements' hashes through the element's
-/// descriptor: an array of a hashable type is a map key.
-fn array_hash<T: GoType, const N: usize>(a: &Val) -> u64 {
-    use std::hash::Hasher;
-    let mut h = crate::map::FastHasher::new();
-    if let Some(x) = a.downcast_ref::<[T; N]>() {
-        let hash = T::go_type().hash.expect("array of unhashable elements");
-        for p in x.iter() {
-            h.write_u64(hash(&p.clone() as &Val));
-        }
-    }
-    h.finish()
-}
-
-/// == of arrays, element by element through the element's descriptor.
-fn array_eq<T: GoType, const N: usize>(a: &Val, b: &Val) -> bool {
-    let (Some(x), Some(y)) = (a.downcast_ref::<[T; N]>(), b.downcast_ref::<[T; N]>()) else { return false };
-    let eq = T::go_type().eq.expect("array of uncomparable elements");
-    x.iter().zip(y.iter()).all(|(p, q)| eq(&p.clone() as &Val, &q.clone() as &Val))
-}
-
 impl<T: GoType + Zero + Clone + Send + 'static, const D: u8> GoType for Chan<T, D> {
     fn go_type() -> &'static Type {
         let id = TypeId::of::<Self>();
@@ -978,7 +932,7 @@ impl<T: GoType + Zero + Clone + Send + 'static, const D: u8> GoType for Chan<T, 
             crate::chan::SEND => "chan<- ",
             _ => "chan ",
         };
-        let t = build::<Self>(format!("{dir}{}", T::go_type().name), "", Kind::Chan, 8, Vec::new(), Parts::chan_of::<T>(D), Some(eq_erased::<Self>), Some(hash_erased::<Self>), ptr_of::<Self>());
+        let t = build::<Self>(format!("{dir}{}", T::go_type().name), "", Kind::Chan, 8, Vec::new(), Parts::chan_of::<T>(D), Some(eq_at::<Self>), Some(hash_at::<Self>), ptr_of::<Self>());
         cache(id, t)
     }
 }
@@ -1149,7 +1103,7 @@ impl GoType for Iface {
         if let Some(t) = cached(id) {
             return t;
         }
-        let t = build::<Self>("interface {}".to_string(), "", Kind::Interface, 16, Vec::new(), Parts::None, Some(eq_erased::<Self>), Some(hash_erased::<Self>), ptr_of::<Self>());
+        let t = build::<Self>("interface {}".to_string(), "", Kind::Interface, 16, Vec::new(), Parts::None, Some(eq_at::<Self>), Some(hash_at::<Self>), ptr_of::<Self>());
         cache(id, t)
     }
 }

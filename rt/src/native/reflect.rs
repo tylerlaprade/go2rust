@@ -166,11 +166,7 @@ pub fn ifaceE2I<T>(t: Ptr<T>, src: Iface, dst: UPtr) {
 
 /// The hash of the value of type `t` at `p`, mixed with `h`.
 pub fn typehash<T>(t: Ptr<T>, p: UPtr, h: usize) -> usize {
-    let t = desc(t);
-    let Some(hash) = t.hash else { crate::panic::runtime_error(&format!("hash of unhashable type {}", t.name)) };
-    // SAFETY: p holds a value of the type.
-    let v = unsafe { (t.as_val)(p.p) };
-    (hash(v) as usize) ^ h.rotate_left(17)
+    unsafe { crate::abi::made_hash(abi(t), p.p, h) }
 }
 
 /// The integers 0 to 255, which reflect boxes small integers into.

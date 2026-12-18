@@ -58,7 +58,7 @@ macro_rules! rt_error_type {
                 Method { name: "RuntimeError()", f: &(rterror_marker as fn(&Val)), typ: <fn(&Val) as crate::go::MethodFn>::func_type, bind: crate::go::bind_erased::<fn(&Val)>, expr: None },
             ],
             mnames: &["Error() string", "RuntimeError()"],
-            eq: Some(crate::iface::eq_erased::<RtError>),
+            eq: Some(crate::iface::eq_at::<RtError>),
             hash: None,
             zero: rterror_zero,
             elem: None,

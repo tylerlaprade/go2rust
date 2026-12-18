@@ -4,10 +4,12 @@ use std::any::Any;
 use std::hash::Hasher;
 use std::sync::Arc;
 
-use crate::mem::{boxed, Gc, Zero};
+use crate::mem::{boxed, Gc, Ptr, Zero};
 
 /// What an interface holds: any Go value, boxed.
 pub type Val = dyn Any + Send + Sync;
+pub type EqualAt = unsafe fn(*const u8, *const u8) -> bool;
+pub type HashAt = unsafe fn(*const u8, usize) -> usize;
 
 /// reflect.Kind, numbered as Go numbers it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -95,8 +97,8 @@ pub struct Type {
     /// sorted.
     pub mnames: &'static [&'static str],
     /// `==` on two values of the type; None when it is not comparable.
-    pub eq: Option<fn(&Val, &Val) -> bool>,
-    pub hash: Option<fn(&Val) -> u64>,
+    pub eq: Option<EqualAt>,
+    pub hash: Option<HashAt>,
     /// A boxed zero value.
     pub zero: fn() -> Gc<Val>,
     /// The element type of a pointer, slice, array, channel or map.
@@ -313,21 +315,16 @@ pub fn same(a: &'static Type, b: &'static Type) -> bool {
     std::ptr::eq(a, b) || (a.name == b.name && a.pkg_path == b.pkg_path && a.kind == b.kind && a.named == b.named)
 }
 
-/// `==` of two values of type `T`, through `Val`.
-pub fn eq_erased<T: PartialEq + 'static>(a: &Val, b: &Val) -> bool {
-    match (a.downcast_ref::<T>(), b.downcast_ref::<T>()) {
-        (Some(x), Some(y)) => x == y,
-        _ => false,
-    }
+pub unsafe fn eq_at<T: PartialEq>(a: *const u8, b: *const u8) -> bool {
+    let x = Ptr::<T>::from_raw(a.cast_mut().cast());
+    let y = Ptr::<T>::from_raw(b.cast_mut().cast());
+    x.with(|x| y.with(|y| x == y))
 }
 
-/// Hash of a value of type `T` through `Val`, consistent with `==`.
-pub fn hash_erased<T: GoHash + 'static>(a: &Val) -> u64 {
-    let mut h = crate::map::FastHasher::new();
-    if let Some(x) = a.downcast_ref::<T>() {
-        x.go_hash(&mut h);
-    }
-    h.finish()
+pub unsafe fn hash_at<T: GoHash>(a: *const u8, seed: usize) -> usize {
+    let mut h = crate::map::FastHasher::with_seed(seed);
+    Ptr::<T>::from_raw(a.cast_mut().cast()).with(|v| v.go_hash(&mut h));
+    h.finish() as usize
 }
 
 pub fn zero_erased<T: Zero + Send + Sync + 'static>() -> Gc<Val> {
@@ -792,7 +789,12 @@ impl PartialEq for Iface {
                     return false;
                 }
                 match a.eq {
-                    Some(f) => f(self.val(), o.val()),
+                    Some(f) => {
+                        if !std::ptr::eq(a, b) && self.val().type_id() != o.val().type_id() {
+                            return false;
+                        }
+                        unsafe { f(self.value_addr(), o.value_addr()) }
+                    }
                     None => crate::panic::runtime_error(&format!("comparing uncomparable type {}", a.name)),
                 }
             }
@@ -808,12 +810,12 @@ impl GoHash for Iface {
             Some(t) if t.made() => {
                 h.write(t.string().as_bytes());
                 // SAFETY: the interface holds a value of its type.
-                unsafe { crate::abi::made_hash(t, self.value_addr(), h) }
+                h.write_u64(unsafe { crate::abi::made_hash(t, self.value_addr(), 0) } as u64)
             }
             Some(t) => match t.hash {
                 Some(f) => {
                     h.write(t.name.as_bytes());
-                    h.write_u64(f(self.val()))
+                    h.write_u64(unsafe { f(self.value_addr(), 0) } as u64)
                 }
                 None => crate::panic::runtime_error(&format!("hash of unhashable type {}", t.name)),
             },

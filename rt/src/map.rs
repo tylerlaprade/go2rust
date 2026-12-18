@@ -36,6 +36,11 @@ impl FastHasher {
     }
 
     #[inline]
+    pub(crate) fn with_seed(seed: usize) -> FastHasher {
+        FastHasher(seed as u64)
+    }
+
+    #[inline]
     fn word(&mut self, w: u64) {
         self.0 = (self.0.rotate_left(23) ^ w).wrapping_mul(MUL);
     }
