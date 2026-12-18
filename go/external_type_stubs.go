@@ -5334,8 +5334,9 @@ func writeExternalPackageStubVariable(out *strings.Builder, pkgName string, pkg 
 		out.WriteString(externalStubWrappedExprFor(innerType, fmt.Sprintf("crate::%s::get()", moduleName), concurrent))
 	} else if rustType == wrappedExternalStubType(externalStubErrorInnerType()) {
 		// An error variable of an external package that is not a known
-		// sentinel must not silently read as nil.
-		out.WriteString(fmt.Sprintf("compile_error!(\"external error variable %s.%s has no known value\")", pkgName, varName))
+		// sentinel must not silently read as nil. Fail at runtime so an unused
+		// function that references it does not prevent the crate compiling.
+		out.WriteString(fmt.Sprintf("panic!(\"external error variable %s.%s has no known value\")", pkgName, varName))
 	} else {
 		writeExternalStubDefaultValue(out, rustType)
 	}

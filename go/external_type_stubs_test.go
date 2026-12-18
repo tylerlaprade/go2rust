@@ -2112,6 +2112,24 @@ func TestMergedExternalStubStatesKeepSameNamedSentinelsPerImportPath(t *testing.
 	}
 }
 
+func TestUnsupportedExternalErrorVariableEmitsRuntimePanic(t *testing.T) {
+	prevDetector := GetConcurrencyDetector()
+	SetConcurrencyDetector(nil)
+	defer SetConcurrencyDetector(prevDetector)
+
+	rustType := wrappedExternalStubType(externalStubErrorInnerType())
+	pkg := &externalPackageStub{Variables: map[string]string{"ErrClosed": rustType}}
+	var out strings.Builder
+	writeExternalPackageStubVariable(&out, "fs", pkg, "ErrClosed", rustType, false)
+	got := out.String()
+	if !strings.Contains(got, `panic!("external error variable fs.ErrClosed has no known value")`) {
+		t.Fatalf("unsupported external error variable should panic at runtime, got:\n%s", got)
+	}
+	if strings.Contains(got, "compile_error!") {
+		t.Fatalf("unsupported external error variable must not fail compilation, got:\n%s", got)
+	}
+}
+
 func TestExternalStubWrappedExprUsesCallerConcurrencyMode(t *testing.T) {
 	t.Setenv("GO2RUST_GOCELL", "0")
 	prevContext := currentContext
