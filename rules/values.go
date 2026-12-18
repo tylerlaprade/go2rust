@@ -229,7 +229,7 @@ func (e *Emitter) localName(v *types.Var) string {
 	name := ident(v.Name())
 	if e.pkg != nil && v.Name() != "_" {
 		switch e.pkg.Scope().Lookup(v.Name()).(type) {
-		case *types.Const, *types.TypeName:
+		case *types.Const, *types.TypeName, *types.Func:
 			return name + "_"
 		}
 	}
