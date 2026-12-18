@@ -1,6 +1,7 @@
 //! Go maps: shared hash tables with Go's key equality.
 
 use std::hash::Hasher;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 use crate::iface::GoHash;
 use crate::mem::{Gc, GoBox, Zero};
@@ -14,7 +15,6 @@ pub struct FastHasher(u64);
 const MUL: u64 = 0x9e37_79b9_7f4a_7c15;
 
 fn seed() -> u64 {
-    use std::sync::atomic::{AtomicU64, Ordering};
     static SEED: AtomicU64 = AtomicU64::new(0);
     let s = SEED.load(Ordering::Relaxed);
     if s != 0 {
@@ -117,7 +117,7 @@ pub struct MapImpl<K, V> {
     tombs: usize,
     /// Iterations in progress, which hold slots of `entries`: the map is
     /// not compacted under them.
-    iters: usize,
+    iters: AtomicUsize,
 }
 
 const EMPTY: u32 = 0;
@@ -127,7 +127,7 @@ const SMALL: usize = 8;
 
 impl<K: GoHash + PartialEq + Clone, V: Clone> MapImpl<K, V> {
     fn new(cap: usize) -> Self {
-        let mut m = MapImpl { live: 0, entries: Vec::with_capacity(cap), first_live: 0, index: Vec::new(), tombs: 0, iters: 0 };
+        let mut m = MapImpl { live: 0, entries: Vec::with_capacity(cap), first_live: 0, index: Vec::new(), tombs: 0, iters: AtomicUsize::new(0) };
         if cap > SMALL {
             m.index = vec![EMPTY; (cap * 2).next_power_of_two()];
         }
@@ -209,6 +209,7 @@ impl<K: GoHash + PartialEq + Clone, V: Clone> MapImpl<K, V> {
 
     /// Adds an entry the map does not have.
     fn push(&mut self, h: u64, k: K, v: V) {
+        self.tidy();
         self.reserve();
         let i = self.entries.len();
         self.entries.push((h, Some((k, v))));
@@ -219,7 +220,7 @@ impl<K: GoHash + PartialEq + Clone, V: Clone> MapImpl<K, V> {
     }
 
     fn tidy(&mut self) {
-        if self.entries.len() > 32 && self.live * 2 < self.entries.len() && self.iters == 0 {
+        if self.entries.len() > 32 && self.live * 2 < self.entries.len() && *self.iters.get_mut() == 0 {
             self.compact();
         }
     }
@@ -252,6 +253,11 @@ unsafe impl<K, V> Send for Map<K, V> {}
 unsafe impl<K, V> Sync for Map<K, V> {}
 
 impl<K, V> Map<K, V> {
+    #[inline]
+    fn inner(&self) -> Option<&MapImpl<K, V>> {
+        self.m.as_ref().map(|b| unsafe { &*b.0.get() })
+    }
+
     /// The map's address, for print and %p; 0 for nil.
     pub fn addr(&self) -> usize {
         self.m.as_ref().map(|a| Gc::as_ptr(a) as usize).unwrap_or(0)
@@ -294,11 +300,6 @@ impl<K: GoHash + PartialEq + Clone, V: Clone + Zero> Map<K, V> {
         Map { m: Some(Gc::new(GoBox(std::cell::UnsafeCell::new(MapImpl::new(cap))))) }
     }
 
-    #[inline]
-    fn inner(&self) -> Option<&mut MapImpl<K, V>> {
-        self.m.as_ref().map(|b| unsafe { &mut *b.0.get() })
-    }
-
     pub fn is_nil(&self) -> bool {
         self.m.is_none()
     }
@@ -329,8 +330,9 @@ impl<K: GoHash + PartialEq + Clone, V: Clone + Zero> Map<K, V> {
 
     /// `m[k] = v`. A nil map panics.
     pub fn set(&self, k: K, v: V) {
-        let Some(m) = self.inner() else { crate::panic::nil_map_write() };
+        let Some(b) = self.m else { crate::panic::nil_map_write() };
         let h = hash_of(&k);
+        let m = unsafe { &mut *b.0.get() };
         if let Some(i) = m.find(h, &k) {
             m.entries[i].1.as_mut().unwrap().1 = v;
             return;
@@ -341,7 +343,8 @@ impl<K: GoHash + PartialEq + Clone, V: Clone + Zero> Map<K, V> {
     /// `delete(m, k)`.
     pub fn delete(&self, k: &K) {
         let h = hash_of(k);
-        let Some(m) = self.inner() else { return };
+        let Some(b) = self.m else { return };
+        let m = unsafe { &mut *b.0.get() };
         if let Some((cell, i)) = m.find_cell(h, k) {
             m.entries[i].1 = None;
             if cell != usize::MAX {
@@ -356,7 +359,8 @@ impl<K: GoHash + PartialEq + Clone, V: Clone + Zero> Map<K, V> {
 
     /// `clear(m)`.
     pub fn clear(&self) {
-        if let Some(m) = self.inner() {
+        if let Some(b) = self.m {
+            let m = unsafe { &mut *b.0.get() };
             m.entries.clear();
             m.first_live = 0;
             m.index = Vec::new();
@@ -372,12 +376,13 @@ impl<K: GoHash + PartialEq + Clone, V: Clone + Zero> Map<K, V> {
             None => Vec::new(),
         }
     }
+}
 
+impl<K, V> Map<K, V> {
     pub fn begin_range(&self) -> std::ops::Range<usize> {
         match self.inner() {
             Some(m) => {
-                m.tidy();
-                m.iters += 1;
+                m.iters.fetch_add(1, Ordering::Relaxed);
                 m.first_live..m.entries.len()
             }
             None => 0..0,
@@ -387,6 +392,7 @@ impl<K: GoHash + PartialEq + Clone, V: Clone + Zero> Map<K, V> {
     /// The entry in slot `i`, if it is still in the map.
     pub fn slot(&self, i: usize) -> Option<(K, V)>
     where
+        K: Clone,
         V: Clone,
     {
         match self.inner()?.entries.get(i) {
@@ -398,7 +404,7 @@ impl<K: GoHash + PartialEq + Clone, V: Clone + Zero> Map<K, V> {
     /// Ends an iteration begin_range began.
     pub fn end_range(&self) {
         if let Some(m) = self.inner() {
-            m.iters -= 1;
+            m.iters.fetch_sub(1, Ordering::Relaxed);
         }
     }
 
@@ -423,9 +429,7 @@ pub struct MapIter<K, V> {
 
 impl<K, V> Drop for MapIter<K, V> {
     fn drop(&mut self) {
-        if let Some(b) = &self.m.m {
-            unsafe { (*b.0.get()).iters -= 1 }
-        }
+        self.m.end_range();
     }
 }
 

@@ -341,6 +341,16 @@ fn ranges_start_at_the_first_live_entry() {
     }
     assert_eq!(m.begin_range(), 400..1000);
     m.end_range();
+    for k in 400..900 {
+        let mut it = m.iter();
+        assert_eq!(it.next(), (true, k, k));
+        m.delete(&k);
+    }
+    assert_eq!(m.begin_range(), 900..1000);
+    m.end_range();
+    m.set(1000, 1000);
+    assert_eq!(m.begin_range(), 0..101);
+    m.end_range();
     m.clear();
     m.set(7, 7);
     assert_eq!(m.begin_range(), 0..1);
