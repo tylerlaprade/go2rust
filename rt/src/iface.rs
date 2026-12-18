@@ -390,6 +390,7 @@ impl GoHash for () {
     fn go_hash(&self, _h: &mut dyn Hasher) {}
 }
 impl GoHash for crate::string::GoString {
+    #[inline]
     fn go_hash(&self, h: &mut dyn Hasher) {
         h.write(self.as_bytes());
         h.write_u8(0xff);

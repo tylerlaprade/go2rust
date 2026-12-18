@@ -56,9 +56,14 @@ impl Hasher for FastHasher {
         }
         let rest = chunks.remainder();
         if !rest.is_empty() {
-            let mut w = [0u8; 8];
-            w[..rest.len()].copy_from_slice(rest);
-            self.word(u64::from_le_bytes(w) ^ ((rest.len() as u64) << 56));
+            let tail = if let Some(last) = bytes.last_chunk::<8>() {
+                u64::from_le_bytes(*last) >> (8 * (8 - rest.len()))
+            } else {
+                let mut w = [0u8; 8];
+                w[..rest.len()].copy_from_slice(rest);
+                u64::from_le_bytes(w)
+            };
+            self.word(tail ^ ((rest.len() as u64) << 56));
         }
     }
     #[inline]

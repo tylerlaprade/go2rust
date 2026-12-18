@@ -508,9 +508,30 @@ fn append_shared_storage() {
     assert_eq!((one.len(), one.cap()), (1, 1));
 }
 
+fn string_keys_compare_by_bytes() {
+    use gort::{GoString, Map};
+    let bytes = GoString::lit_bytes(b"\xff\x00abcdefghijklmnopqrstuvwxyz");
+    let names = Map::<GoString, isize>::make(0);
+    for n in 0..=bytes.len() {
+        names.set(bytes.substr(None, Some(n)), n);
+    }
+    assert_eq!(names.len(), bytes.len() + 1);
+    for n in 0..=bytes.len() {
+        let key = bytes.substr(None, Some(n));
+        assert_eq!(names.get2(&key), (n, true));
+        assert_eq!(names.get2(&GoString::from_bytes(key.as_bytes())), (n, true));
+        if n > 0 {
+            assert_ne!(key, bytes.substr(None, Some(n - 1)));
+            let mut changed = key.as_bytes().to_vec();
+            changed[n as usize - 1] ^= 1;
+            assert!(!names.get2(&GoString::from_bytes(&changed)).1);
+        }
+    }
+}
+
 fn main() {
     gort::gc::init();
-    let tests: &[(&str, fn())] = &[("append_with_spare_capacity", append_with_spare_capacity), ("append_shared_storage", append_shared_storage), ("switches_there_and_back", switches_there_and_back), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("maps_agree_with_a_model", maps_agree_with_a_model), ("ranges_start_at_the_first_live_entry", ranges_start_at_the_first_live_entry), ("function_objects", function_objects), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
+    let tests: &[(&str, fn())] = &[("string_keys_compare_by_bytes", string_keys_compare_by_bytes), ("append_with_spare_capacity", append_with_spare_capacity), ("append_shared_storage", append_shared_storage), ("switches_there_and_back", switches_there_and_back), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("maps_agree_with_a_model", maps_agree_with_a_model), ("ranges_start_at_the_first_live_entry", ranges_start_at_the_first_live_entry), ("function_objects", function_objects), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
     let filter = std::env::args().nth(1).filter(|a| !a.starts_with('-'));
     let mut failed = 0;
     for (name, f) in tests {
