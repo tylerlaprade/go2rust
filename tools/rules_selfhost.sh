@@ -19,7 +19,8 @@ jobs=${RULES_JOBS:-$(nproc)}
 src="$work/src"
 rm -rf -- "${work:?}/src" "${work:?}/A" "${work:?}/B"
 mkdir -p "$src"
-(cd "$repo" && git archive HEAD go.mod go.sum rt rules facts order cmd) | tar -x -C "$src" || exit 1
+git -C "$repo" archive --output "$work/src.tar" HEAD go.mod go.sum rt rules facts order cmd || exit 1
+tar -x -C "$src" -f "$work/src.tar" || exit 1
 cd "$src" || exit 1
 go build -o "$work/go2rust-rules" ./cmd/go2rust-rules || exit 1
 
@@ -28,7 +29,7 @@ echo "stage 0 translates the translator"
 
 echo "stage 1 builds"
 if ! (cd "$work/A/out" && CARGO_INCREMENTAL=0 CARGO_TARGET_DIR="$work/target" cargo build -q -j "$jobs" > "$work/build.txt" 2>&1); then
-    grep -E '^error' -A8 "$work/build.txt" | head -60
+    grep -E '^error' -A8 -m 6 "$work/build.txt"
     echo "stage 1 does not build"
     exit 1
 fi
@@ -37,8 +38,10 @@ echo "stage 1 translates the translator"
 "$work/target/debug/out" -runtime "$src/rt" -cache "$work/B/cache" ./cmd/go2rust-rules "$work/B/out" || exit 1
 
 if diff -r -x Cargo.lock "$work/A" "$work/B" > "$work/AB.diff"; then
-    echo "stage 0 and stage 1 write the same Rust: $(ls "$work/A/cache/go" | wc -l) packages"
+    packages=("$work"/A/cache/go/*)
+    echo "stage 0 and stage 1 write the same Rust: ${#packages[@]} packages"
     exit 0
 fi
-echo "stage 0 and stage 1 differ: $(grep -c '^diff ' "$work/AB.diff") files, see $work/AB.diff"
+differing=$(grep -c '^diff ' "$work/AB.diff")
+echo "stage 0 and stage 1 differ: $differing files, see $work/AB.diff"
 exit 1
