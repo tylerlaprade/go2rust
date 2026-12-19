@@ -3004,6 +3004,10 @@ run_xfail_test() {
     run_test "tests/errors_received_from_channels_goroutines"
 }
 
+@test "errors_unsupported_sentinel" {
+    run_test "tests/errors_unsupported_sentinel"
+}
+
 @test "errors_wrap_is_as_unwrap" {
     run_test "tests/errors_wrap_is_as_unwrap"
 }

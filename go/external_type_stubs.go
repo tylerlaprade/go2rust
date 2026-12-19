@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"go/ast"
 	"go/constant"
@@ -22,6 +23,7 @@ var externalTypeStubFields = make(map[string]map[string]string)
 var externalTypeStubMethods = make(map[string]map[string]externalTypeStubMethod)
 var externalTypeStubConversions = make(map[string]map[string]bool)
 var externalPackageStubs = make(map[string]*externalPackageStub)
+var writingExternalPackageStubs map[string]*externalPackageStub
 
 type externalTypeStubMethod struct {
 	ParamCount  int
@@ -61,7 +63,15 @@ type externalPackageStub struct {
 	Functions      map[string]externalPackageStubFunction
 	Constants      map[string]string
 	ConstantValues map[string]constant.Value
+	ImportPath     string
 	Variables      map[string]string
+	VariableErrors map[string]externalPackageStubVariableError
+}
+
+type externalPackageStubVariableError struct {
+	GoName  string
+	PkgPath string
+	Literal string
 }
 
 type externalPackageStubFunction struct {
@@ -718,7 +728,7 @@ func RegisterExternalPackageSelector(sel *ast.SelectorExpr) {
 	case *types.Const:
 		RegisterExternalPackageStubConstantValue(pkgName, rustConstName(sel.Sel.Name), obj.Type(), obj.Val())
 	case *types.Var:
-		RegisterExternalPackageStubVariable(pkgName, rustPackageGlobalName(sel.Sel.Name), obj.Type())
+		RegisterExternalPackageStubVariable(pkgName, pkgPath, sel.Sel.Name, rustPackageGlobalName(sel.Sel.Name), obj.Type())
 	}
 }
 
@@ -871,13 +881,26 @@ func RegisterExternalPackageStubConstantValue(pkgName string, constName string, 
 	}
 }
 
-func RegisterExternalPackageStubVariable(pkgName string, varName string, varType types.Type) {
+func RegisterExternalPackageStubVariable(pkgName string, pkgPath string, goName string, varName string, varType types.Type) {
 	if pkgName == "" || varName == "" || varType == nil {
 		return
 	}
 	trackWrapperImports()
 	pkg := ensureExternalPackageStub(pkgName)
-	pkg.Variables[varName] = canonicalPackageExternalStubRustType(goTypesReturnTypeToRust(varType))
+	if pkg.ImportPath == "" {
+		pkg.ImportPath = pkgPath
+	}
+	rustType := canonicalPackageExternalStubRustType(goTypesReturnTypeToRust(varType))
+	accessorName := varName
+	if rustType == wrappedExternalStubType(externalStubErrorInnerType()) {
+		sentinelPath := externalErrorSentinelPkgPath(pkgPath, pkg.ImportPath, pkgName)
+		if literal, ok := externalPackageSentinelErrorLiteral(sentinelPath, goName); ok {
+			accessorName = externalErrorSentinelAccessorName(varName, sentinelPath)
+			pkg.VariableErrors[accessorName] = externalPackageStubVariableError{GoName: goName, PkgPath: sentinelPath, Literal: literal}
+			registerExternalErrorSentinel(externalErrorSentinel{pkgPath: sentinelPath, goName: goName, literal: literal})
+		}
+	}
+	pkg.Variables[accessorName] = rustType
 }
 
 func canonicalPackageExternalStubRustType(rustType string) string {
@@ -895,6 +918,7 @@ func ensureExternalPackageStub(pkgName string) *externalPackageStub {
 			Constants:      make(map[string]string),
 			ConstantValues: make(map[string]constant.Value),
 			Variables:      make(map[string]string),
+			VariableErrors: make(map[string]externalPackageStubVariableError),
 		}
 	}
 	if stubs[pkgName].Functions == nil {
@@ -908,6 +932,9 @@ func ensureExternalPackageStub(pkgName string) *externalPackageStub {
 	}
 	if stubs[pkgName].Variables == nil {
 		stubs[pkgName].Variables = make(map[string]string)
+	}
+	if stubs[pkgName].VariableErrors == nil {
+		stubs[pkgName].VariableErrors = make(map[string]externalPackageStubVariableError)
 	}
 	return stubs[pkgName]
 }
@@ -1208,14 +1235,14 @@ func GenerateExternalTypeStubs() string {
 	if usePackageExternalStubs() {
 		return ""
 	}
-	return generateExternalStubs(currentExternalTypeStubs(), currentExternalTypeStubInterfaces(), currentExternalTypeStubIntegerTypes(), currentExternalTypeStubTupleTypes(), currentExternalTypeStubFields(), currentExternalTypeStubMethods(), currentExternalTypeStubConversions(), currentExternalPackageStubs())
+	return generateExternalStubsForPackage(currentExternalTypeStubs(), currentExternalTypeStubInterfaces(), currentExternalTypeStubIntegerTypes(), currentExternalTypeStubTupleTypes(), currentExternalTypeStubFields(), currentExternalTypeStubMethods(), currentExternalTypeStubConversions(), currentExternalPackageStubs(), false, NeedsConcurrentWrapper())
 }
 
 func GeneratePackageExternalStubs(pkg *PackageState) string {
 	if pkg == nil {
 		return ""
 	}
-	return generateExternalStubsForPackage(pkg.ExternalTypeStubs, pkg.ExternalTypeStubInterfaces, pkg.ExternalTypeStubIntegerTypes, pkg.ExternalTypeStubTupleTypes, pkg.ExternalTypeStubFields, pkg.ExternalTypeStubMethods, pkg.ExternalTypeStubConversions, pkg.ExternalPackageStubs, pkg.JsonDecodeSupportNeeded)
+	return generateExternalStubsForPackage(pkg.ExternalTypeStubs, pkg.ExternalTypeStubInterfaces, pkg.ExternalTypeStubIntegerTypes, pkg.ExternalTypeStubTupleTypes, pkg.ExternalTypeStubFields, pkg.ExternalTypeStubMethods, pkg.ExternalTypeStubConversions, pkg.ExternalPackageStubs, pkg.JsonDecodeSupportNeeded, pkg.ConcurrentWrappers)
 }
 
 func WriteSharedStdlibStubCrate(workDir string, states []*PackageState, packageMapping map[string]string) error {
@@ -1321,6 +1348,7 @@ func MergeExternalStubPackageStates(states ...*PackageState) *PackageState {
 			continue
 		}
 		merged.JsonDecodeSupportNeeded = merged.JsonDecodeSupportNeeded || state.JsonDecodeSupportNeeded
+		merged.ConcurrentWrappers = merged.ConcurrentWrappers || state.ConcurrentWrappers
 		mergeBoolMap(merged.ExternalTypeStubs, state.ExternalTypeStubs)
 		mergeBoolMap(merged.ExternalTypeStubInterfaces, state.ExternalTypeStubInterfaces)
 		mergeStringMap(merged.ExternalTypeStubIntegerTypes, state.ExternalTypeStubIntegerTypes)
@@ -1329,6 +1357,7 @@ func MergeExternalStubPackageStates(states ...*PackageState) *PackageState {
 		mergeNestedMethodMap(merged.ExternalTypeStubMethods, state.ExternalTypeStubMethods)
 		mergeNestedBoolMap(merged.ExternalTypeStubConversions, state.ExternalTypeStubConversions)
 		mergeExternalPackageStubs(merged.ExternalPackageStubs, state.ExternalPackageStubs)
+		mergeExternalErrorSentinels(merged.ExternalErrorSentinels, state.ExternalErrorSentinels)
 		mergeHelperTracker(merged.Helpers, state.Helpers)
 	}
 	return merged
@@ -1546,6 +1575,14 @@ func mergeNestedBoolMap(dst map[string]map[string]bool, src map[string]map[strin
 	}
 }
 
+func mergeExternalErrorSentinels(dst map[string]externalErrorSentinel, src map[string]externalErrorSentinel) {
+	for key, sentinel := range src {
+		if _, exists := dst[key]; !exists {
+			dst[key] = sentinel
+		}
+	}
+}
+
 func mergeExternalPackageStubs(dst map[string]*externalPackageStub, src map[string]*externalPackageStub) {
 	for pkgName, srcStub := range src {
 		if srcStub == nil {
@@ -1558,6 +1595,7 @@ func mergeExternalPackageStubs(dst map[string]*externalPackageStub, src map[stri
 				Constants:      make(map[string]string),
 				ConstantValues: make(map[string]constant.Value),
 				Variables:      make(map[string]string),
+				VariableErrors: make(map[string]externalPackageStubVariableError),
 			}
 			dst[pkgName] = dstStub
 		}
@@ -1573,6 +1611,9 @@ func mergeExternalPackageStubs(dst map[string]*externalPackageStub, src map[stri
 		if dstStub.Variables == nil {
 			dstStub.Variables = make(map[string]string)
 		}
+		if dstStub.VariableErrors == nil {
+			dstStub.VariableErrors = make(map[string]externalPackageStubVariableError)
+		}
 		for name, fn := range srcStub.Functions {
 			dstStub.Functions[name] = fn
 		}
@@ -1586,6 +1627,12 @@ func mergeExternalPackageStubs(dst map[string]*externalPackageStub, src map[stri
 		}
 		for name, variableType := range srcStub.Variables {
 			dstStub.Variables[name] = variableType
+		}
+		for name, variableError := range srcStub.VariableErrors {
+			dstStub.VariableErrors[name] = variableError
+		}
+		if dstStub.ImportPath == "" {
+			dstStub.ImportPath = srcStub.ImportPath
 		}
 	}
 }
@@ -1923,10 +1970,18 @@ impl json_Decoder {
 }
 
 func generateExternalStubs(stubs map[string]bool, interfaceTypes map[string]bool, integerTypes map[string]string, tupleTypes map[string]string, fieldsByType map[string]map[string]string, methodsByType map[string]map[string]externalTypeStubMethod, conversions map[string]map[string]bool, packageStubs map[string]*externalPackageStub) string {
-	return generateExternalStubsForPackage(stubs, interfaceTypes, integerTypes, tupleTypes, fieldsByType, methodsByType, conversions, packageStubs, false)
+	return generateExternalStubsForPackage(stubs, interfaceTypes, integerTypes, tupleTypes, fieldsByType, methodsByType, conversions, packageStubs, false, NeedsConcurrentWrapper())
 }
 
-func generateExternalStubsForPackage(stubs map[string]bool, interfaceTypes map[string]bool, integerTypes map[string]string, tupleTypes map[string]string, fieldsByType map[string]map[string]string, methodsByType map[string]map[string]externalTypeStubMethod, conversions map[string]map[string]bool, packageStubs map[string]*externalPackageStub, jsonDecodeSupportNeeded bool) string {
+func resolveExternalStubConcurrency(concurrentMode []bool) bool {
+	if len(concurrentMode) > 0 {
+		return concurrentMode[0]
+	}
+	return NeedsConcurrentWrapper()
+}
+
+func generateExternalStubsForPackage(stubs map[string]bool, interfaceTypes map[string]bool, integerTypes map[string]string, tupleTypes map[string]string, fieldsByType map[string]map[string]string, methodsByType map[string]map[string]externalTypeStubMethod, conversions map[string]map[string]bool, packageStubs map[string]*externalPackageStub, jsonDecodeSupportNeeded bool, concurrentMode ...bool) string {
+	concurrent := resolveExternalStubConcurrency(concurrentMode)
 	if osStubReturnsPathError(packageStubs["os"]) {
 		stubs["fs_PathError"] = true
 	}
@@ -2135,7 +2190,7 @@ func generateExternalStubsForPackage(stubs map[string]bool, interfaceTypes map[s
 		out.WriteString("}\n")
 	}
 	writeExternalTypeStubConversions(&out, conversions, interfaceTypes)
-	writeExternalPackageStubs(&out, packageStubs, integerTypes, stubs, len(names) > 0)
+	writeExternalPackageStubs(&out, packageStubs, integerTypes, stubs, len(names) > 0, concurrent)
 	return out.String()
 }
 
@@ -3577,12 +3632,16 @@ func writeExternalTypeStubMethod(out *strings.Builder, typeName string, methodNa
 }
 
 // MACHINERY: top-level dispatcher that emits all package stub blocks.
-func writeExternalPackageStubs(out *strings.Builder, packageStubs map[string]*externalPackageStub, integerTypes map[string]string, stubs map[string]bool, needsSeparator bool) {
+func writeExternalPackageStubs(out *strings.Builder, packageStubs map[string]*externalPackageStub, integerTypes map[string]string, stubs map[string]bool, needsSeparator bool, concurrent bool) {
 	if len(packageStubs) == 0 {
 		return
 	}
 	writingExternalTypeStubs = stubs
-	defer func() { writingExternalTypeStubs = nil }()
+	writingExternalPackageStubs = packageStubs
+	defer func() {
+		writingExternalTypeStubs = nil
+		writingExternalPackageStubs = nil
+	}()
 	pkgNames := make([]string, 0, len(packageStubs))
 	for pkgName := range packageStubs {
 		pkgNames = append(pkgNames, pkgName)
@@ -3593,7 +3652,14 @@ func writeExternalPackageStubs(out *strings.Builder, packageStubs map[string]*ex
 			out.WriteString("\n\n")
 		}
 		needsSeparator = true
-		writeStubFilesystemSentinels(out)
+		writeStubFilesystemSentinels(out, concurrent)
+	}
+	if packageStubsUseExternalErrorSentinel(packageStubs) && !externalErrorSentinelRegistryDeferredToRoot() {
+		if needsSeparator || out.Len() > 0 {
+			out.WriteString("\n\n")
+		}
+		needsSeparator = true
+		writeStubExternalErrorSentinels(out, packageStubs, concurrent)
 	}
 	for _, pkgName := range pkgNames {
 		pkg := packageStubs[pkgName]
@@ -3605,7 +3671,7 @@ func writeExternalPackageStubs(out *strings.Builder, packageStubs map[string]*ex
 		}
 		needsSeparator = true
 		if pkgName == "exec" {
-			writeExecPackageStub(out, pkg, integerTypes)
+			writeExecPackageStub(out, pkg, integerTypes, concurrent)
 			continue
 		}
 		if pkgName == "json" {
@@ -3613,7 +3679,7 @@ func writeExternalPackageStubs(out *strings.Builder, packageStubs map[string]*ex
 			continue
 		}
 		if pkgName == "os" {
-			writeOsPackageStub(out, pkg, integerTypes)
+			writeOsPackageStub(out, pkg, integerTypes, concurrent)
 			continue
 		}
 		if pkgName == "filepath" {
@@ -3655,7 +3721,7 @@ func writeExternalPackageStubs(out *strings.Builder, packageStubs map[string]*ex
 			if i > 0 {
 				out.WriteString("\n")
 			}
-			writeExternalPackageStubVariable(out, pkgName, varName, pkg.Variables[varName])
+			writeExternalPackageStubVariable(out, pkgName, pkg, varName, pkg.Variables[varName], concurrent)
 		}
 		if len(varNames) > 0 && len(pkg.Functions) > 0 {
 			out.WriteString("\n")
@@ -4071,7 +4137,8 @@ func writeJsonPackageStub(out *strings.Builder, pkg *externalPackageStub) {
 }
 
 // PERMANENT: not scaffold — os.* is the syscall/OS layer; Rust std::env / std::process are the long-term implementation.
-func writeOsPackageStub(out *strings.Builder, pkg *externalPackageStub, integerTypes map[string]string) {
+func writeOsPackageStub(out *strings.Builder, pkg *externalPackageStub, integerTypes map[string]string, concurrentMode ...bool) {
+	concurrent := resolveExternalStubConcurrency(concurrentMode)
 	out.WriteString("pub mod os {\n")
 	out.WriteString("    use super::*;\n")
 	needsFilesystemHelpers := osPackageStubNeedsFilesystemHelpers(pkg)
@@ -4130,7 +4197,7 @@ func writeOsPackageStub(out *strings.Builder, pkg *externalPackageStub, integerT
 			out.WriteString("    pub fn " + varName + "() -> ")
 			out.WriteString(handleType)
 			out.WriteString(" {\n")
-			if NeedsConcurrentWrapper() {
+			if concurrent {
 				out.WriteString("        static __GO_FILE: std::sync::OnceLock<" + handleType + "> = std::sync::OnceLock::new();\n")
 				out.WriteString("        __GO_FILE.get_or_init(|| " + file + ").clone()\n")
 			} else {
@@ -4139,7 +4206,7 @@ func writeOsPackageStub(out *strings.Builder, pkg *externalPackageStub, integerT
 			}
 			out.WriteString("    }\n")
 		} else {
-			writeExternalPackageStubVariable(out, "os", varName, pkg.Variables[varName])
+			writeExternalPackageStubVariable(out, "os", pkg, varName, pkg.Variables[varName], concurrent)
 		}
 		out.WriteString("\n")
 	}
@@ -5008,15 +5075,15 @@ func packageStubsUseFilesystemSentinel(packageStubs map[string]*externalPackageS
 
 // Part of the io-fs-err-not-exist shim in docs/bridge_debt.md. The filesystem
 // sentinels, made once, so that every read of one is the same error.
-func writeStubFilesystemSentinels(out *strings.Builder) {
-	errorType := externalStubErrorInnerType()
+func writeStubFilesystemSentinels(out *strings.Builder, concurrent bool) {
+	errorType := rustErrorPayloadTypeFor("StdError", concurrent)
 	values := make([]string, len(stubFilesystemSentinels))
 	for i, sentinel := range stubFilesystemSentinels {
-		values[i] = rustErrorFromValueFor("std::error::Error", NeedsConcurrentWrapper(), "std::io::Error::new(std::io::ErrorKind::"+sentinel.kind+", \""+sentinel.text+"\")")
+		values[i] = rustErrorFromValueFor("std::error::Error", concurrent, "std::io::Error::new(std::io::ErrorKind::"+sentinel.kind+", \""+sentinel.text+"\")")
 	}
 	list := strings.Join(values, ", ")
 	n := len(stubFilesystemSentinels)
-	if NeedsConcurrentWrapper() {
+	if concurrent {
 		fmt.Fprintf(out, "static __GO_FS_SENTINELS: std::sync::OnceLock<[%s; %d]> = std::sync::OnceLock::new();\n\n", errorType, n)
 		fmt.Fprintf(out, "/// fs.ErrNotExist, ErrExist and ErrPermission, and os's names for them.\npub fn __go_fs_sentinel(index: usize) -> %s {\n    __GO_FS_SENTINELS.get_or_init(|| [%s])[index].clone()\n}\n", errorType, list)
 		return
@@ -5025,7 +5092,241 @@ func writeStubFilesystemSentinels(out *strings.Builder) {
 	fmt.Fprintf(out, "/// fs.ErrNotExist, ErrExist and ErrPermission, and os's names for them.\npub fn __go_fs_sentinel(index: usize) -> %s {\n    __GO_FS_SENTINELS.with(|__sentinels| __sentinels[index].clone())\n}\n", errorType)
 }
 
-func writeExternalPackageStubVariable(out *strings.Builder, pkgName string, varName string, rustType string) {
+type externalErrorSentinel struct {
+	pkgPath string
+	goName  string
+	literal string
+}
+
+func externalErrorSentinelPkgPath(variablePath, stubPath, pkgName string) string {
+	if variablePath != "" {
+		return variablePath
+	}
+	if stubPath != "" {
+		return stubPath
+	}
+	return pkgName
+}
+
+func externalErrorSentinelKey(sentinel externalErrorSentinel) string {
+	return sentinel.pkgPath + "\x00" + sentinel.goName
+}
+
+// externalErrorSentinelAccessorName keys an external sentinel getter by its
+// canonical import path as well as its variable name. The shared stub crate
+// merges import aliases into one module, so two packages imported under the
+// same alias must not overwrite each other's same-named sentinel getter.
+func externalErrorSentinelAccessorName(varName, pkgPath string) string {
+	var suffix strings.Builder
+	for _, r := range pkgPath {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_' {
+			suffix.WriteRune(r)
+		} else {
+			suffix.WriteByte('_')
+		}
+	}
+	pathPart := suffix.String()
+	if pathPart == "" {
+		pathPart = "package"
+	}
+	return varName + "__" + pathPart
+}
+
+func externalPackageVariableAccessorName(sel *ast.SelectorExpr) string {
+	varName := rustPackageGlobalName(sel.Sel.Name)
+	pkgName, pkgPath, ok := externalStdlibPackageSelector(sel)
+	if !ok {
+		return varName
+	}
+	sentinelPath := externalErrorSentinelPkgPath(pkgPath, "", pkgName)
+	if _, ok := externalPackageSentinelErrorLiteral(sentinelPath, sel.Sel.Name); !ok {
+		return varName
+	}
+	return externalErrorSentinelAccessorName(varName, sentinelPath)
+}
+
+func externalErrorSentinelForVariable(pkgName string, pkg *externalPackageStub, varName string) (externalErrorSentinel, bool) {
+	if pkg == nil {
+		return externalErrorSentinel{}, false
+	}
+	variableError, ok := pkg.VariableErrors[varName]
+	if !ok || variableError.Literal == "" {
+		return externalErrorSentinel{}, false
+	}
+	goName := variableError.GoName
+	if goName == "" {
+		goName = varName
+	}
+	return externalErrorSentinel{
+		pkgPath: externalErrorSentinelPkgPath(variableError.PkgPath, pkg.ImportPath, pkgName),
+		goName:  goName,
+		literal: variableError.Literal,
+	}, true
+}
+
+func externalErrorSentinels(packageStubs map[string]*externalPackageStub) []externalErrorSentinel {
+	byKey := make(map[string]externalErrorSentinel)
+	pkgNames := make([]string, 0, len(packageStubs))
+	for pkgName := range packageStubs {
+		pkgNames = append(pkgNames, pkgName)
+	}
+	slices.Sort(pkgNames)
+	for _, pkgName := range pkgNames {
+		pkg := packageStubs[pkgName]
+		if pkg == nil || len(pkg.VariableErrors) == 0 {
+			continue
+		}
+		varNames := make([]string, 0, len(pkg.VariableErrors))
+		for varName := range pkg.VariableErrors {
+			varNames = append(varNames, varName)
+		}
+		slices.Sort(varNames)
+		for _, varName := range varNames {
+			sentinel, ok := externalErrorSentinelForVariable(pkgName, pkg, varName)
+			if !ok {
+				continue
+			}
+			key := externalErrorSentinelKey(sentinel)
+			if _, exists := byKey[key]; !exists {
+				byKey[key] = sentinel
+			}
+		}
+	}
+	keys := make([]string, 0, len(byKey))
+	for key := range byKey {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+	out := make([]externalErrorSentinel, 0, len(keys))
+	for _, key := range keys {
+		out = append(out, byKey[key])
+	}
+	return out
+}
+
+func registerExternalErrorSentinel(sentinel externalErrorSentinel) {
+	if currentContext == nil || currentContext.Package == nil {
+		return
+	}
+	if currentContext.Package.ExternalErrorSentinels == nil {
+		currentContext.Package.ExternalErrorSentinels = make(map[string]externalErrorSentinel)
+	}
+	key := externalErrorSentinelKey(sentinel)
+	if _, exists := currentContext.Package.ExternalErrorSentinels[key]; !exists {
+		currentContext.Package.ExternalErrorSentinels[key] = sentinel
+	}
+}
+
+func packageStubsUseExternalErrorSentinel(packageStubs map[string]*externalPackageStub) bool {
+	for _, pkg := range packageStubs {
+		if pkg != nil && len(pkg.VariableErrors) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func externalErrorSentinelModuleName(sentinel externalErrorSentinel) string {
+	var key strings.Builder
+	key.WriteString(sentinel.pkgPath)
+	key.WriteByte(0)
+	key.WriteString(sentinel.goName)
+	key.WriteByte(0)
+	key.WriteString(sentinel.literal)
+	sum := sha256.Sum256([]byte(key.String()))
+	return "__go2rust_error_sentinels_" + fmt.Sprintf("%x", sum[:6])
+}
+
+func externalErrorSentinelIndex(packageStubs map[string]*externalPackageStub, pkgName string, pkg *externalPackageStub, varName string) (int, bool) {
+	sentinel, ok := externalErrorSentinelForVariable(pkgName, pkg, varName)
+	if !ok {
+		return 0, false
+	}
+	key := externalErrorSentinelKey(sentinel)
+	for i, candidate := range externalErrorSentinels(packageStubs) {
+		if externalErrorSentinelKey(candidate) == key {
+			return i, true
+		}
+	}
+	return 0, false
+}
+
+func externalStubWrappedExprFor(innerType, expr string, concurrent bool) string {
+	if concurrent {
+		wrapper := GetInnerWrapperTypeForConcurrent()
+		if !usePackageExternalStubs() && wrapper == "Mutex" && currentContext != nil && currentContext.Imports != nil && currentContext.Imports.IsReservedName("Mutex") {
+			wrapper = "StdMutex"
+		}
+		return fmt.Sprintf("Arc::new(%s::new(Some::<%s>(%s)))", wrapper, innerType, expr)
+	}
+	return fmt.Sprintf("Rc::new(RefCell::new(Some::<%s>(%s)))", innerType, expr)
+}
+
+func externalStubWrappedTypeFor(innerType string, concurrent bool) string {
+	if concurrent {
+		wrapper := GetInnerWrapperTypeForConcurrent()
+		if !usePackageExternalStubs() && wrapper == "Mutex" && currentContext != nil && currentContext.Imports != nil && currentContext.Imports.IsReservedName("Mutex") {
+			wrapper = "StdMutex"
+		}
+		return fmt.Sprintf("Arc<%s<Option<%s>>>", wrapper, innerType)
+	}
+	return fmt.Sprintf("Rc<RefCell<Option<%s>>>", innerType)
+}
+
+func writeExternalErrorSentinelModule(out *strings.Builder, sentinel externalErrorSentinel, concurrent bool) {
+	errorType := rustErrorPayloadTypeFor("std::error::Error", concurrent)
+	value := rustErrorFromTextFor("std::error::Error", concurrent, RustStringLiteral(sentinel.literal)+".to_string()")
+	moduleName := externalErrorSentinelModuleName(sentinel)
+	if concurrent {
+		fmt.Fprintf(out, "mod %s {\n    static VALUE: std::sync::OnceLock<%s> = std::sync::OnceLock::new();\n\n    pub fn get() -> %s {\n        VALUE.get_or_init(|| %s).clone()\n    }\n}\n", moduleName, errorType, errorType, value)
+		return
+	}
+	fmt.Fprintf(out, "mod %s {\n    thread_local! {\n        static VALUE: %s = %s;\n    }\n\n    pub fn get() -> %s {\n        VALUE.with(|__value| __value.clone())\n    }\n}\n", moduleName, errorType, value, errorType)
+}
+
+// TEMPORARY: errors-errunsupported-source-tier-sentinels in docs/bridge_debt.md.
+// Remove when errors is source-transpiled and its sentinel variables come from Go source.
+func writeStubExternalErrorSentinels(out *strings.Builder, packageStubs map[string]*externalPackageStub, concurrent bool) {
+	sentinels := externalErrorSentinels(packageStubs)
+	for i, sentinel := range sentinels {
+		if i > 0 {
+			out.WriteString("\n\n")
+		}
+		writeExternalErrorSentinelModule(out, sentinel, concurrent)
+	}
+}
+
+func externalErrorSentinelRegistry(packageState *PackageState) []externalErrorSentinel {
+	if packageState == nil || len(packageState.ExternalErrorSentinels) == 0 {
+		return nil
+	}
+	keys := make([]string, 0, len(packageState.ExternalErrorSentinels))
+	for key := range packageState.ExternalErrorSentinels {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+	out := make([]externalErrorSentinel, 0, len(keys))
+	for _, key := range keys {
+		out = append(out, packageState.ExternalErrorSentinels[key])
+	}
+	return out
+}
+
+func writeRootExternalErrorSentinelModules(out *strings.Builder, packageState *PackageState, concurrent bool) {
+	sentinels := externalErrorSentinelRegistry(packageState)
+	for i, sentinel := range sentinels {
+		if out.Len() > 0 || i > 0 {
+			out.WriteString("\n\n")
+		}
+		writeExternalErrorSentinelModule(out, sentinel, concurrent)
+	}
+}
+
+func externalErrorSentinelRegistryDeferredToRoot() bool {
+	return currentContext != nil && currentContext.DeferErrorSentinelRegistry
+}
+
+func writeExternalPackageStubVariable(out *strings.Builder, pkgName string, pkg *externalPackageStub, varName string, rustType string, concurrent bool) {
 	out.WriteString("    pub fn ")
 	out.WriteString(varName)
 	out.WriteString("() -> ")
@@ -5038,6 +5339,14 @@ func writeExternalPackageStubVariable(out *strings.Builder, pkgName string, varN
 		// os.ErrNotExist is fs.ErrNotExist in Go, and so on for the others:
 		// each read is the same error, so == compares them as Go does.
 		out.WriteString(wrappedExternalStubExpr(externalStubErrorInnerType(), fmt.Sprintf("crate::__go_fs_sentinel(%d)", index)))
+	} else if sentinel, ok := externalErrorSentinelForVariable(pkgName, pkg, varName); ok {
+		innerType := rustErrorPayloadTypeFor("StdError", concurrent)
+		moduleName := externalErrorSentinelModuleName(sentinel)
+		out.WriteString(externalStubWrappedExprFor(innerType, fmt.Sprintf("crate::%s::get()", moduleName), concurrent))
+	} else if rustType == externalStubWrappedTypeFor(rustErrorPayloadTypeFor("StdError", concurrent), concurrent) {
+		// An error variable of an external package that is not a known
+		// sentinel must not silently read as nil. Refuse to build as #664 asks.
+		out.WriteString(fmt.Sprintf("compile_error!(\"external error variable %s.%s has no known value\")", pkgName, varName))
 	} else {
 		writeExternalStubDefaultValue(out, rustType)
 	}
@@ -5046,7 +5355,7 @@ func writeExternalPackageStubVariable(out *strings.Builder, pkgName string, varN
 }
 
 // PERMANENT: not scaffold — os/exec.* is the process layer; Rust std::process is the long-term implementation.
-func writeExecPackageStub(out *strings.Builder, pkg *externalPackageStub, integerTypes map[string]string) {
+func writeExecPackageStub(out *strings.Builder, pkg *externalPackageStub, integerTypes map[string]string, concurrent bool) {
 	out.WriteString("pub mod exec {\n")
 	out.WriteString("    use super::*;\n\n")
 	writeGoStringArgTrait(out)
@@ -5079,7 +5388,7 @@ func writeExecPackageStub(out *strings.Builder, pkg *externalPackageStub, intege
 		if i > 0 {
 			out.WriteString("\n")
 		}
-		writeExternalPackageStubVariable(out, "exec", varName, pkg.Variables[varName])
+		writeExternalPackageStubVariable(out, "exec", pkg, varName, pkg.Variables[varName], concurrent)
 	}
 	if len(varNames) > 0 && len(pkg.Functions) > 0 {
 		out.WriteString("\n")

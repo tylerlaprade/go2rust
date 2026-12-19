@@ -17445,7 +17445,7 @@ func TranspileExpressionContext(out *strings.Builder, expr ast.Expr, ctx ExprCon
 					out.WriteString(ident.Name)
 					out.WriteString("::")
 					if isExternalVariable {
-						out.WriteString(rustPackageGlobalName(e.Sel.Name))
+						out.WriteString(externalPackageVariableAccessorName(e))
 					} else {
 						out.WriteString(rustPackageSelectorName(e))
 					}

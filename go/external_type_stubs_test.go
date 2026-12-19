@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	goast "go/ast"
 	goconstant "go/constant"
 	goparser "go/parser"
@@ -2020,5 +2021,308 @@ func TestExternalStubScalarFieldsDefaultToGoZeroValues(t *testing.T) {
 	writeExternalStubStructDefault(&out, "test_ScalarZero", fields, integerTypes)
 	if !strings.Contains(out.String(), "name: Rc::new(RefCell::new(Some(String::new())))") {
 		t.Fatalf("Default impl should hold the empty string:\n%s", out.String())
+	}
+}
+
+func testSentinelStub(importPath string) *externalPackageStub {
+	return &externalPackageStub{
+		ImportPath: importPath,
+		Variables:  map[string]string{"ErrUnsupported": "Rc<RefCell<Option<Rc<dyn StdError>>>>"},
+		VariableErrors: map[string]externalPackageStubVariableError{
+			"ErrUnsupported": {GoName: "ErrUnsupported", PkgPath: importPath, Literal: `"unsupported operation"`},
+		},
+	}
+}
+
+func TestExternalErrorSentinelSharedAcrossImportAliases(t *testing.T) {
+	prevDetector := GetConcurrencyDetector()
+	SetConcurrencyDetector(nil)
+	defer SetConcurrencyDetector(prevDetector)
+
+	packageStubs := map[string]*externalPackageStub{
+		"errors": testSentinelStub("errors"),
+		"e":      testSentinelStub("errors"),
+	}
+	sentinels := externalErrorSentinels(packageStubs)
+	if len(sentinels) != 1 {
+		t.Fatalf("aliases of one package sentinel must share one entry, got %#v", sentinels)
+	}
+	indexA, okA := externalErrorSentinelIndex(packageStubs, "errors", packageStubs["errors"], "ErrUnsupported")
+	indexB, okB := externalErrorSentinelIndex(packageStubs, "e", packageStubs["e"], "ErrUnsupported")
+	if !okA || !okB || indexA != indexB {
+		t.Fatalf("alias lookup indexes = %d/%v and %d/%v, want the same index", indexA, okA, indexB, okB)
+	}
+
+	pkg := NewPackageState()
+	pkg.ExternalPackageStubs = packageStubs
+	generated := GeneratePackageExternalStubs(pkg)
+	moduleName := externalErrorSentinelModuleName(sentinels[0])
+	if strings.Contains(generated, "__GO_ERROR_SENTINELS") || strings.Contains(generated, "__go_error_sentinel(") {
+		t.Fatalf("sentinel support must use its dedicated module, not fixed crate-root names:\n%s", generated)
+	}
+	if got := strings.Count(generated, "crate::"+moduleName+"::get()"); got != 2 {
+		t.Fatalf("both import aliases should call sentinel index 0, got %d calls:\n%s", got, generated)
+	}
+}
+
+func TestMergedExternalStubStatesKeepSameNamedSentinelsPerImportPath(t *testing.T) {
+	prevDetector := GetConcurrencyDetector()
+	SetConcurrencyDetector(nil)
+	defer SetConcurrencyDetector(prevDetector)
+
+	const rustType = "Rc<RefCell<Option<Rc<dyn StdError>>>>"
+	elfAccessor := externalErrorSentinelAccessorName("ErrNoSymbols", "debug/elf")
+	plan9Accessor := externalErrorSentinelAccessorName("ErrNoSymbols", "debug/plan9obj")
+	if elfAccessor == plan9Accessor {
+		t.Fatalf("distinct import paths must use distinct sentinel accessors, got %q", elfAccessor)
+	}
+	stateA := NewPackageState()
+	stateA.ExternalPackageStubs["e"] = &externalPackageStub{
+		ImportPath: "debug/elf",
+		Variables:  map[string]string{elfAccessor: rustType},
+		VariableErrors: map[string]externalPackageStubVariableError{
+			elfAccessor: {GoName: "ErrNoSymbols", PkgPath: "debug/elf", Literal: `"no symbol section"`},
+		},
+	}
+	stateB := NewPackageState()
+	stateB.ExternalPackageStubs["e"] = &externalPackageStub{
+		ImportPath: "debug/plan9obj",
+		Variables:  map[string]string{plan9Accessor: rustType},
+		VariableErrors: map[string]externalPackageStubVariableError{
+			plan9Accessor: {GoName: "ErrNoSymbols", PkgPath: "debug/plan9obj", Literal: `"no symbol section"`},
+		},
+	}
+
+	merged := MergeExternalStubPackageStates(stateA, stateB)
+	mergedAlias := merged.ExternalPackageStubs["e"]
+	if len(mergedAlias.Variables) != 2 {
+		t.Fatalf("merged alias e variables = %#v, want both same-named sentinel accessors", mergedAlias.Variables)
+	}
+	sentinels := externalErrorSentinels(merged.ExternalPackageStubs)
+	if len(sentinels) != 2 {
+		t.Fatalf("merged sentinels = %#v, want 2 distinct entries", sentinels)
+	}
+	generated := GeneratePackageExternalStubs(merged)
+	for _, sentinel := range sentinels {
+		if !strings.Contains(generated, "pub fn "+externalErrorSentinelAccessorName(sentinel.goName, sentinel.pkgPath)+"()") {
+			t.Fatalf("merged stub should emit accessor for %s, got:\n%s", sentinel.pkgPath, generated)
+		}
+		if !strings.Contains(generated, "crate::"+externalErrorSentinelModuleName(sentinel)+"::get()") {
+			t.Fatalf("merged stub should call registry for %s, got:\n%s", sentinel.pkgPath, generated)
+		}
+	}
+}
+
+func TestUnsupportedExternalErrorVariableEmitsCompileError(t *testing.T) {
+	prevDetector := GetConcurrencyDetector()
+	SetConcurrencyDetector(nil)
+	defer SetConcurrencyDetector(prevDetector)
+
+	rustType := wrappedExternalStubType(externalStubErrorInnerType())
+	pkg := &externalPackageStub{Variables: map[string]string{"ErrClosed": rustType}}
+	var out strings.Builder
+	writeExternalPackageStubVariable(&out, "fs", pkg, "ErrClosed", rustType, false)
+	got := out.String()
+	if !strings.Contains(got, `compile_error!("external error variable fs.ErrClosed has no known value")`) {
+		t.Fatalf("unsupported external error variable should fail to compile, got:\n%s", got)
+	}
+	if strings.Contains(got, "panic!") {
+		t.Fatalf("unsupported external error variable must not compile to a runtime panic, got:\n%s", got)
+	}
+}
+
+func TestUnsupportedExternalErrorVariableClassifiesSavedConcurrentState(t *testing.T) {
+	t.Setenv("GO2RUST_GOCELL", "0")
+	prevContext := currentContext
+	prevDetector := GetConcurrencyDetector()
+	SetTranspileContext(nil)
+	SetConcurrencyDetector(nil)
+	defer func() {
+		SetTranspileContext(prevContext)
+		SetConcurrencyDetector(prevDetector)
+	}()
+
+	innerType := rustErrorPayloadTypeFor("StdError", true)
+	rustType := fmt.Sprintf("Arc<Mutex<Option<%s>>>", innerType)
+	pkg := &externalPackageStub{Variables: map[string]string{"ErrClosed": rustType}}
+	var out strings.Builder
+	writeExternalPackageStubVariable(&out, "fs", pkg, "ErrClosed", rustType, true)
+	got := out.String()
+	if !strings.Contains(got, `compile_error!("external error variable fs.ErrClosed has no known value")`) {
+		t.Fatalf("saved concurrent state should still reject unsupported errors, got:\n%s", got)
+	}
+}
+
+func TestExternalStubWrappedExprUsesCallerConcurrencyMode(t *testing.T) {
+	t.Setenv("GO2RUST_GOCELL", "0")
+	prevContext := currentContext
+	prevCD := GetConcurrencyDetector()
+	SetTranspileContext(nil)
+	SetConcurrencyDetector(nil)
+	defer func() {
+		SetTranspileContext(prevContext)
+		SetConcurrencyDetector(prevCD)
+	}()
+
+	got := externalStubWrappedExprFor("usize", "0", true)
+	if !strings.Contains(got, "Arc::new(Mutex::new(Some::<usize>(0)))") {
+		t.Fatalf("saved concurrent state should construct Arc<Mutex>, got %q", got)
+	}
+}
+
+func TestExternalStubWrappedExprUsesAliasedMutexWhenReserved(t *testing.T) {
+	t.Setenv("GO2RUST_GOCELL", "0")
+	prevContext := currentContext
+	prevCD := GetConcurrencyDetector()
+	imports := NewImportTracker()
+	imports.ReserveName("Mutex")
+	ctx := &TranspileContext{
+		Package:                 NewPackageState(),
+		File:                    NewFileState(imports, &HelperTracker{}, nil),
+		Imports:                 imports,
+		UsePackageExternalStubs: false,
+	}
+	cd := NewConcurrencyDetector()
+	cd.hasGoroutines = true
+	SetConcurrencyDetector(cd)
+	SetTranspileContext(ctx)
+	defer func() {
+		SetTranspileContext(prevContext)
+		SetConcurrencyDetector(prevCD)
+	}()
+
+	got := externalStubWrappedExprFor("usize", "0", true)
+	if !strings.Contains(got, "Arc::new(StdMutex::new(Some::<usize>(0)))") {
+		t.Fatalf("wrapped expr should construct the aliased StdMutex, got %q", got)
+	}
+}
+
+func TestMultiFilePackageEmitsOneRootExternalErrorSentinelRegistry(t *testing.T) {
+	tempDir := t.TempDir()
+	writeTestFile(t, filepath.Join(tempDir, "go.mod"), `module example.com/mainmod
+
+go 1.22
+`)
+	writeTestFile(t, filepath.Join(tempDir, "helper.go"), `package main
+
+import "errors"
+
+func HelperErr() error { return errors.ErrUnsupported }
+`)
+	writeTestFile(t, filepath.Join(tempDir, "main.go"), `package main
+
+import "fmt"
+
+func main() { fmt.Println(HelperErr()) }
+`)
+
+	outDir := filepath.Join(tempDir, "out")
+	if err := os.MkdirAll(outDir, 0755); err != nil {
+		t.Fatalf("MkdirAll: %v", err)
+	}
+	generator := NewProjectGenerator([]string{
+		filepath.Join(tempDir, "helper.go"),
+		filepath.Join(tempDir, "main.go"),
+	})
+	generator.SetOutputPath(outDir)
+	if err := generator.Generate(); err != nil {
+		t.Fatalf("Generate() error = %v", err)
+	}
+
+	sentinel := externalErrorSentinel{pkgPath: "errors", goName: "ErrUnsupported", literal: `"unsupported operation"`}
+	moduleName := externalErrorSentinelModuleName(sentinel)
+	helperRS := mustReadFile(t, filepath.Join(outDir, "helper.rs"))
+	mainRS := mustReadFile(t, filepath.Join(outDir, "main.rs"))
+	if strings.Contains(helperRS, "mod "+moduleName) {
+		t.Fatalf("file-local helper.rs must not define the package sentinel registry:\n%s", helperRS)
+	}
+	if got := strings.Count(mainRS, "mod "+moduleName+" {"); got != 1 {
+		t.Fatalf("main.rs should define sentinel registry once, got %d:\n%s", got, mainRS)
+	}
+	if got := strings.Count(helperRS, "crate::"+moduleName+"::get()"); got != 1 {
+		t.Fatalf("helper.rs accessor should call the crate-root sentinel registry, got %d:\n%s", got, helperRS)
+	}
+}
+
+func TestMergedExternalStubStatesPreserveSentinelPackagePaths(t *testing.T) {
+	prevDetector := GetConcurrencyDetector()
+	SetConcurrencyDetector(nil)
+	defer SetConcurrencyDetector(prevDetector)
+
+	stateA := NewPackageState()
+	stateA.ExternalPackageStubs["e"] = &externalPackageStub{
+		ImportPath: "errors",
+		Variables:  map[string]string{"ErrUnsupported": "Rc<RefCell<Option<Rc<dyn StdError>>>>"},
+		VariableErrors: map[string]externalPackageStubVariableError{
+			"ErrUnsupported": {GoName: "ErrUnsupported", PkgPath: "errors", Literal: `"unsupported operation"`},
+		},
+	}
+	stateB := NewPackageState()
+	stateB.ExternalPackageStubs["e"] = &externalPackageStub{
+		ImportPath: "os",
+		Variables:  map[string]string{"ErrProcessDone": "Rc<RefCell<Option<Rc<dyn StdError>>>>"},
+		VariableErrors: map[string]externalPackageStubVariableError{
+			"ErrProcessDone": {GoName: "ErrProcessDone", PkgPath: "os", Literal: `"os: process already finished"`},
+		},
+	}
+
+	merged := MergeExternalStubPackageStates(stateA, stateB)
+	mergedAlias := merged.ExternalPackageStubs["e"]
+	if mergedAlias == nil {
+		t.Fatalf("merged alias e stub missing")
+	}
+	errorsSentinel, ok := externalErrorSentinelForVariable("e", mergedAlias, "ErrUnsupported")
+	if !ok || errorsSentinel.pkgPath != "errors" {
+		t.Fatalf("ErrUnsupported sentinel = %#v, %v; want errors path", errorsSentinel, ok)
+	}
+	osSentinel, ok := externalErrorSentinelForVariable("e", mergedAlias, "ErrProcessDone")
+	if !ok || osSentinel.pkgPath != "os" {
+		t.Fatalf("ErrProcessDone sentinel = %#v, %v; want os path", osSentinel, ok)
+	}
+	sentinels := externalErrorSentinels(merged.ExternalPackageStubs)
+	if len(sentinels) != 2 {
+		t.Fatalf("merged sentinels = %#v, want 2 distinct entries", sentinels)
+	}
+	generated := GeneratePackageExternalStubs(merged)
+	for _, sentinel := range []externalErrorSentinel{errorsSentinel, osSentinel} {
+		moduleName := externalErrorSentinelModuleName(sentinel)
+		if !strings.Contains(generated, "crate::"+moduleName+"::get()") {
+			t.Fatalf("merged stub should call %s for %s, got:\n%s", moduleName, sentinel.goName, generated)
+		}
+	}
+}
+
+func TestSharedStdlibStubCrateUsesMergedConcurrencyForErrorSentinels(t *testing.T) {
+	prevDetector := GetConcurrencyDetector()
+	SetConcurrencyDetector(NewConcurrencyDetector())
+	defer SetConcurrencyDetector(prevDetector)
+
+	concurrentPkg := NewPackageState()
+	concurrentPkg.ConcurrentWrappers = true
+	rustType := "Arc<" + GetInnerWrapperTypeForConcurrent() + "<Option<Arc<dyn StdError>>>>"
+	concurrentPkg.ExternalPackageStubs["errors"] = &externalPackageStub{
+		ImportPath: "errors",
+		Variables:  map[string]string{"ErrUnsupported": rustType},
+		VariableErrors: map[string]externalPackageStubVariableError{
+			"ErrUnsupported": {GoName: "ErrUnsupported", PkgPath: "errors", Literal: `"unsupported operation"`},
+		},
+	}
+	nonConcurrentPkg := NewPackageState()
+	nonConcurrentPkg.ConcurrentWrappers = false
+
+	dir := t.TempDir()
+	if err := WriteSharedStdlibStubCrate(dir, []*PackageState{nonConcurrentPkg, concurrentPkg}, nil); err != nil {
+		t.Fatalf("WriteSharedStdlibStubCrate error = %v", err)
+	}
+	lib, err := os.ReadFile(filepath.Join(dir, "vendor", sharedStdlibStubCrateName, "lib.rs"))
+	if err != nil {
+		t.Fatalf("ReadFile(lib.rs) error = %v", err)
+	}
+	code := string(lib)
+	if !strings.Contains(code, "std::sync::OnceLock<") || !strings.Contains(code, "Arc<") {
+		t.Fatalf("merged concurrent state should emit Arc/OnceLock sentinel support:\n%s", code)
+	}
+	if strings.Contains(code, "thread_local!") {
+		t.Fatalf("merged concurrent state must not emit a thread-local sentinel helper:\n%s", code)
 	}
 }
