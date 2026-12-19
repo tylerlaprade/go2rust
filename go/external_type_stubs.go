@@ -5262,6 +5262,17 @@ func externalStubWrappedExprFor(innerType, expr string, concurrent bool) string 
 	return fmt.Sprintf("Rc::new(RefCell::new(Some::<%s>(%s)))", innerType, expr)
 }
 
+func externalStubWrappedTypeFor(innerType string, concurrent bool) string {
+	if concurrent {
+		wrapper := GetInnerWrapperTypeForConcurrent()
+		if !usePackageExternalStubs() && wrapper == "Mutex" && currentContext != nil && currentContext.Imports != nil && currentContext.Imports.IsReservedName("Mutex") {
+			wrapper = "StdMutex"
+		}
+		return fmt.Sprintf("Arc<%s<Option<%s>>>", wrapper, innerType)
+	}
+	return fmt.Sprintf("Rc<RefCell<Option<%s>>>", innerType)
+}
+
 func writeExternalErrorSentinelModule(out *strings.Builder, sentinel externalErrorSentinel, concurrent bool) {
 	errorType := rustErrorPayloadTypeFor("std::error::Error", concurrent)
 	value := rustErrorFromTextFor("std::error::Error", concurrent, RustStringLiteral(sentinel.literal)+".to_string()")
@@ -5332,11 +5343,10 @@ func writeExternalPackageStubVariable(out *strings.Builder, pkgName string, pkg 
 		innerType := rustErrorPayloadTypeFor("StdError", concurrent)
 		moduleName := externalErrorSentinelModuleName(sentinel)
 		out.WriteString(externalStubWrappedExprFor(innerType, fmt.Sprintf("crate::%s::get()", moduleName), concurrent))
-	} else if rustType == wrappedExternalStubType(externalStubErrorInnerType()) {
+	} else if rustType == externalStubWrappedTypeFor(rustErrorPayloadTypeFor("StdError", concurrent), concurrent) {
 		// An error variable of an external package that is not a known
-		// sentinel must not silently read as nil. Fail at runtime so an unused
-		// function that references it does not prevent the crate compiling.
-		out.WriteString(fmt.Sprintf("panic!(\"external error variable %s.%s has no known value\")", pkgName, varName))
+		// sentinel must not silently read as nil. Refuse to build as #664 asks.
+		out.WriteString(fmt.Sprintf("compile_error!(\"external error variable %s.%s has no known value\")", pkgName, varName))
 	} else {
 		writeExternalStubDefaultValue(out, rustType)
 	}

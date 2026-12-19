@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	goast "go/ast"
 	goconstant "go/constant"
 	goparser "go/parser"
@@ -2112,7 +2113,7 @@ func TestMergedExternalStubStatesKeepSameNamedSentinelsPerImportPath(t *testing.
 	}
 }
 
-func TestUnsupportedExternalErrorVariableEmitsRuntimePanic(t *testing.T) {
+func TestUnsupportedExternalErrorVariableEmitsCompileError(t *testing.T) {
 	prevDetector := GetConcurrencyDetector()
 	SetConcurrencyDetector(nil)
 	defer SetConcurrencyDetector(prevDetector)
@@ -2122,11 +2123,33 @@ func TestUnsupportedExternalErrorVariableEmitsRuntimePanic(t *testing.T) {
 	var out strings.Builder
 	writeExternalPackageStubVariable(&out, "fs", pkg, "ErrClosed", rustType, false)
 	got := out.String()
-	if !strings.Contains(got, `panic!("external error variable fs.ErrClosed has no known value")`) {
-		t.Fatalf("unsupported external error variable should panic at runtime, got:\n%s", got)
+	if !strings.Contains(got, `compile_error!("external error variable fs.ErrClosed has no known value")`) {
+		t.Fatalf("unsupported external error variable should fail to compile, got:\n%s", got)
 	}
-	if strings.Contains(got, "compile_error!") {
-		t.Fatalf("unsupported external error variable must not fail compilation, got:\n%s", got)
+	if strings.Contains(got, "panic!") {
+		t.Fatalf("unsupported external error variable must not compile to a runtime panic, got:\n%s", got)
+	}
+}
+
+func TestUnsupportedExternalErrorVariableClassifiesSavedConcurrentState(t *testing.T) {
+	t.Setenv("GO2RUST_GOCELL", "0")
+	prevContext := currentContext
+	prevDetector := GetConcurrencyDetector()
+	SetTranspileContext(nil)
+	SetConcurrencyDetector(nil)
+	defer func() {
+		SetTranspileContext(prevContext)
+		SetConcurrencyDetector(prevDetector)
+	}()
+
+	innerType := rustErrorPayloadTypeFor("StdError", true)
+	rustType := fmt.Sprintf("Arc<Mutex<Option<%s>>>", innerType)
+	pkg := &externalPackageStub{Variables: map[string]string{"ErrClosed": rustType}}
+	var out strings.Builder
+	writeExternalPackageStubVariable(&out, "fs", pkg, "ErrClosed", rustType, true)
+	got := out.String()
+	if !strings.Contains(got, `compile_error!("external error variable fs.ErrClosed has no known value")`) {
+		t.Fatalf("saved concurrent state should still reject unsupported errors, got:\n%s", got)
 	}
 }
 
