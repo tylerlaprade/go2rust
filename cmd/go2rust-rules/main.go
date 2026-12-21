@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/types"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -63,20 +64,68 @@ func run(srcDir, outDir, rtDir, cacheDir string) error {
 		Dir:  srcDir,
 		Env:  append(os.Environ(), "CGO_ENABLED=0", "GOFLAGS=-tags=purego,math_big_pure_go"),
 	}
-	pkgs, err := packages.Load(cfg, ".")
+	adapters, err := runtimeAdapters(rtDir)
+	if err != nil {
+		return err
+	}
+	pkgs, err := packages.Load(cfg, append([]string{"."}, sortedPaths(adapters)...)...)
 	if err != nil {
 		return err
 	}
 	if packages.PrintErrors(pkgs) > 0 {
 		return fmt.Errorf("the Go program does not type-check")
 	}
-	t := &translator{rt: rtDir, cache: cacheDir, done: map[string]string{}, pushed: pushedLinknames(pkgs)}
+	t := &translator{rt: rtDir, cache: cacheDir, done: map[string]string{}, pushed: pushedLinknames(pkgs), adapters: adapters}
+	var program []*packages.Package
 	for _, p := range pkgs {
+		if _, ok := adapters[p.PkgPath]; !ok {
+			program = append(program, p)
+			continue
+		}
+		if _, err := t.translate(p, ""); err != nil {
+			return err
+		}
+		t.runtimeSources = append(t.runtimeSources, p)
+	}
+	sort.Slice(t.runtimeSources, func(i, j int) bool { return t.runtimeSources[i].PkgPath < t.runtimeSources[j].PkgPath })
+	for _, p := range program {
 		if _, err := t.translate(p, outDir); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func runtimeAdapters(rtDir string) (map[string]string, error) {
+	root := filepath.Join(rtDir, "adapters")
+	adapters := map[string]string{}
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) && path == root {
+				return fs.SkipAll
+			}
+			return err
+		}
+		if d.IsDir() || filepath.Ext(path) != ".rs" {
+			return nil
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		adapters[filepath.ToSlash(strings.TrimSuffix(rel, ".rs"))] = path
+		return nil
+	})
+	return adapters, err
+}
+
+func sortedPaths(byPath map[string]string) []string {
+	paths := make([]string, 0, len(byPath))
+	for path := range byPath {
+		paths = append(paths, path)
+	}
+	sort.Strings(paths)
+	return paths
 }
 
 // findRuntime finds rt/ above this command's executable or the working
@@ -105,7 +154,9 @@ type translator struct {
 	done map[string]string
 	// pushed are functions packages implement for others (see
 	// pushedLinknames).
-	pushed map[string]string
+	pushed         map[string]string
+	adapters       map[string]string
+	runtimeSources []*packages.Package
 }
 
 // pushedLinknames are the functions a package implements for another
@@ -258,7 +309,23 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 		files[name+".rs"], lines[name+".rs"] = lineMarks(e.File(file), p.Fset, funcs, p.CompiledGoFiles[i])
 	}
 	isMain := p.Name == "main"
-	root := e.CrateRoot(mods, initOrder(p), deps)
+	inits := deps
+	if isMain {
+		inits = nil
+		for _, q := range t.runtimeSources {
+			inits = append(inits, q.PkgPath)
+		}
+		for _, dep := range deps {
+			if _, ok := t.adapters[dep]; !ok {
+				inits = append(inits, dep)
+			}
+		}
+	}
+	adapter := ""
+	if file, ok := t.adapters[p.PkgPath]; ok {
+		adapter = relPath(dir, file)
+	}
+	root := e.CrateRoot(mods, initOrder(p), inits, adapter)
 	if d := literalDepth(p.TypesInfo, p.Syntax); d > deepLiterals {
 		// rustc expands each vec! of a nested literal (translation_rules
 		// 4.10) one level deeper than the one around it, and checks the
@@ -301,6 +368,12 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 		}
 	}
 	below(p)
+	if isMain {
+		for _, q := range t.runtimeSources {
+			all[q.PkgPath] = t.done[q.PkgPath]
+			below(q)
+		}
+	}
 	if err := writeIfChanged(filepath.Join(dir, "Cargo.toml"), t.cargoToml(p, dir, rootFile, isMain, all)); err != nil {
 		return "", err
 	}

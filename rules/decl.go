@@ -1032,12 +1032,6 @@ func fitsInt64(v constant.Value) bool {
 	return exact
 }
 
-// NativePackage reports a standard library package implemented by hand
-// in the runtime library (rt/src/native) instead of translated: the Go
-// runtime itself, and the packages whose Go source reads the Go
-// runtime's own memory layouts (map and channel internals, the
-// scheduler). reflect, internal/reflectlite and iter are translated: the
-// runtime gives them the functions they declare without a body.
 func NativePackage(path string) bool {
 	switch path {
 	case "runtime", "sync", "internal/sync", "sync/atomic",
@@ -1045,7 +1039,7 @@ func NativePackage(path string) bool {
 		return true
 	}
 	switch path {
-	case "runtime/debug", "runtime/metrics", "runtime/pprof", "runtime/trace":
+	case "runtime/debug", "runtime/metrics", "runtime/pprof", "runtime/trace", "internal/runtime/maps", "internal/runtime/math":
 		// Ordinary Go above a few runtime hooks, which the runtime's
 		// modules for them implement (rt/src/native).
 		return false

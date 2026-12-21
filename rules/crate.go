@@ -12,7 +12,7 @@ import (
 // CrateRoot writes the root of a package's crate: its file modules and
 // the package initializer (imports first, then variables in Go's order,
 // then the init functions).
-func (e *Emitter) CrateRoot(mods []string, inits []*types.Initializer, imports []string) string {
+func (e *Emitter) CrateRoot(mods []string, inits []*types.Initializer, imports []string, runtimeAdapter string) string {
 	var b strings.Builder
 	b.WriteString("// Translated from Go by go2rust.\n")
 	b.WriteString("#![allow(non_snake_case, non_camel_case_types, non_upper_case_globals, unused_mut, unused_variables, unused_parens, unreachable_code, arithmetic_overflow, unconditional_panic, dead_code, unused_imports, unused_braces, clippy::all)]\n\n")
@@ -29,6 +29,9 @@ func (e *Emitter) CrateRoot(mods []string, inits []*types.Initializer, imports [
 	b.WriteString("\n")
 	for _, m := range mods {
 		fmt.Fprintf(&b, "mod %s;\npub use %s::*;\n", m, m)
+	}
+	if runtimeAdapter != "" {
+		fmt.Fprintf(&b, "#[path = %q]\nmod runtime_adapter;\n", runtimeAdapter)
 	}
 	// The package's unnamed struct types, each a Rust struct, and its
 	// unnamed interface types with methods, each a newtype of Iface.
@@ -50,6 +53,9 @@ func (e *Emitter) CrateRoot(mods []string, inits []*types.Initializer, imports [
 	}
 	b.WriteString("\n/// The package initializer: the imported packages', then the\n/// package's variables in Go's order, then its init functions.\n")
 	b.WriteString("pub fn init() {\n    static DONE: std::sync::Once = std::sync::Once::new();\n    DONE.call_once(|| {\n")
+	if runtimeAdapter != "" {
+		b.WriteString("        runtime_adapter::install();\n")
+	}
 	for _, imp := range imports {
 		fmt.Fprintf(&b, "        %s::init();\n", CrateName(imp))
 	}

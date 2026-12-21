@@ -30,11 +30,12 @@ not in the Go source:
 - A function is declared without a body and the runtime supplies it at link
   time through `//go:linkname` (`sync.runtime_Semacquire`, `time.now`,
   `os.runtime_args`).
-- The package reads the runtime's own memory layout (`internal/runtime/maps`).
-  The runtime's descriptors carry gc's abi data and its values are laid
-  out as gc's (docs/reflect_from_source.md), so `internal/abi`,
-  `internal/reflectlite` and `reflect`, which read them, are translated
-  from source over the runtime's hooks.
+- The package reads the runtime's own memory layout (the scheduler's
+  packages under `internal/runtime/`). The runtime's descriptors carry gc's
+  abi data and its values are laid out as gc's (docs/reflect_from_source.md),
+  so `internal/abi`, `internal/reflectlite`, `reflect` and
+  `internal/runtime/maps`, which read them, are translated from source over
+  the runtime's hooks.
 
 Transpiling such a package "from source" yields declarations with nothing
 behind them. Almost no ordinary Go program touches this layer directly, so
@@ -181,6 +182,37 @@ row in `docs/bridge_debt.md`. It does have to earn trust:
 4. **Stay inside the tier.** Native code implements native-tier packages and
    the listed hooks of source+hooks packages. It never implements a
    source-tier symbol.
+
+## Source packages the runtime calls
+
+Go's `runtime` is not the bottom of the import graph. It imports ordinary Go
+packages and calls them: a map is `internal/runtime/maps`, Go's swiss map,
+which uses `internal/runtime/math`. In the rule emitter both are source
+packages, translated like any other, and the hand-written runtime (`rt/`)
+calls the translated map. The rule emitter's `rules.NativePackage` lists them
+as exceptions to rule 1 above.
+
+A translated crate depends on the runtime's crate, so the runtime cannot name
+it. An **adapter** connects them: a hand-written Rust file under
+`rt/adapters/`, at the package's import path (`rt/adapters/internal/runtime/maps.rs`).
+The translator compiles the adapter into the package's crate as the module
+`runtime_adapter` and calls its `install` first in the package's initializer.
+`install` hands the runtime a table of the package's functions
+(`gort::map::MapRuntime`). Every program imports the packages that have
+adapters, and its `main` package initializes them before its other imports,
+as Go initializes `runtime` and what it imports before any other package.
+
+Rules for an adapter:
+
+1. **It converts and forwards.** Each function turns the runtime's raw
+   pointers into the translated package's types and calls one translated
+   function. It holds no map logic: Go's source is the implementation.
+2. **Rust checks it against Go's source.** The adapter names the translated
+   functions with their own signatures, so a Go release that changes one
+   fails to compile instead of misbehaving.
+3. **It states what the runtime assumes about layout.** The runtime keeps a
+   `maps.Iter` in fixed storage and allocates a `maps.Map` itself: the
+   adapter reports their sizes and asserts their alignment.
 
 ## Rules for hooks
 

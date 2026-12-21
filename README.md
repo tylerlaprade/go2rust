@@ -66,9 +66,15 @@ tools/rules_selfhost.sh
 ```
 
 It self-hosts: built from its own Rust translation, it writes the same Rust
-for all 136 packages of its source (go/types, go/parser,
+for all 139 packages of its source (go/types, go/parser,
 x/tools/go/packages, encoding/json, os/exec and the rest of what they use)
 as the Go-built translator does.
+
+Its maps are Go's: `internal/runtime/maps`, Go's swiss map, is translated
+from source, and the runtime calls it through a small adapter
+(`rt/adapters/internal/runtime/maps.rs`). A translated program's map
+behaves as Go's does when goroutines share it, when a range deletes from
+it, and in the order a range visits it.
 
 Its `reflect` is Go's, translated from source like the rest of the
 standard library, over the runtime's hooks (`rt/src/native/reflect.rs`:

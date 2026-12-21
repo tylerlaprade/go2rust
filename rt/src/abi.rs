@@ -790,6 +790,96 @@ fn hash_name(s: &str) -> u32 {
     h
 }
 
+const MAP_GROUP_SLOTS: usize = 8;
+const MAP_MAX_INLINE_BYTES: usize = 128;
+pub const MAP_NEED_KEY_UPDATE: u32 = 1 << 0;
+pub const MAP_HASH_MIGHT_PANIC: u32 = 1 << 1;
+pub const MAP_INDIRECT_KEY: u32 = 1 << 2;
+pub const MAP_INDIRECT_ELEM: u32 = 1 << 3;
+
+struct MapGroupLayout {
+    group_size: usize,
+    slot_size: usize,
+    elem_off: usize,
+    flags: u32,
+    holds_pointers: bool,
+}
+
+fn go_struct_end(unpadded: usize, last_field_size: usize, align: usize) -> usize {
+    let end = if unpadded > 0 && last_field_size == 0 { unpadded + 1 } else { unpadded };
+    end.next_multiple_of(align)
+}
+
+fn key_needs_update_on_overwrite(t: &'static Type) -> bool {
+    match t.kind {
+        Kind::Float32 | Kind::Float64 | Kind::Complex64 | Kind::Complex128 | Kind::Interface | Kind::String => true,
+        Kind::Array => t.elem.is_some_and(|e| key_needs_update_on_overwrite(e())),
+        Kind::Struct => t.fields.iter().any(|f| key_needs_update_on_overwrite((f.typ)())),
+        _ => false,
+    }
+}
+
+fn key_hash_might_panic(t: &'static Type) -> bool {
+    match t.kind {
+        Kind::Interface => true,
+        Kind::Array => t.elem.is_some_and(|e| key_hash_might_panic(e())),
+        Kind::Struct => t.fields.iter().any(|f| key_hash_might_panic((f.typ)())),
+        _ => false,
+    }
+}
+
+impl MapGroupLayout {
+    fn of(key: &'static Type, elem: &'static Type) -> MapGroupLayout {
+        let word = std::mem::size_of::<usize>();
+        let indirect_key = key.size > MAP_MAX_INLINE_BYTES;
+        let indirect_elem = elem.size > MAP_MAX_INLINE_BYTES;
+        let (key_size, key_align) = if indirect_key { (word, word) } else { (key.size, crate::go::go_align(key)) };
+        let (elem_size, elem_align) = if indirect_elem { (word, word) } else { (elem.size, crate::go::go_align(elem)) };
+        let slot_align = key_align.max(elem_align);
+        let elem_off = key_size.next_multiple_of(elem_align);
+        let slot_size = go_struct_end(elem_off + elem_size, elem_size, slot_align);
+        let group_align = word.max(slot_align);
+        let slots_off = word.next_multiple_of(slot_align);
+        let slots_size = MAP_GROUP_SLOTS * slot_size;
+        let mut flags = 0;
+        if key_needs_update_on_overwrite(key) {
+            flags |= MAP_NEED_KEY_UPDATE;
+        }
+        if key_hash_might_panic(key) {
+            flags |= MAP_HASH_MIGHT_PANIC;
+        }
+        if indirect_key {
+            flags |= MAP_INDIRECT_KEY;
+        }
+        if indirect_elem {
+            flags |= MAP_INDIRECT_ELEM;
+        }
+        MapGroupLayout {
+            group_size: go_struct_end(slots_off + slots_size, slots_size, group_align),
+            slot_size,
+            elem_off,
+            flags,
+            holds_pointers: indirect_key || indirect_elem || crate::go::has_pointers(key) || crate::go::has_pointers(elem),
+        }
+    }
+
+    fn group_type(&self) -> *const AbiType {
+        Box::leak(Box::new(AbiType {
+            size_: self.group_size,
+            ptr_bytes: if self.holds_pointers { self.group_size } else { 0 },
+            hash_: 0,
+            tflag: 0,
+            align_: 8,
+            field_align_: 8,
+            kind_: Kind::Struct as u8,
+            equal: crate::mem::Zero::zero(),
+            gcdata: std::ptr::null(),
+            str_: 0,
+            ptr_to_this: 0,
+        }))
+    }
+}
+
 fn abi_of(f: fn() -> &'static Type) -> *const AbiType {
     f().abi()
 }
@@ -900,6 +990,14 @@ unsafe fn fill(t: &'static Type, p: *mut AbiType) {
             (*m).elem = t.elem.map_or(std::ptr::null(), abi_of);
             if let Some(hash) = t.key.and_then(|k| k().hash) {
                 (*m).hasher = Func::from(move |key: UPtr, seed: usize| unsafe { hash(key.p, seed) });
+            }
+            if let (Some(k), Some(e)) = (t.key, t.elem) {
+                let layout = MapGroupLayout::of(k(), e());
+                (*m).group = layout.group_type();
+                (*m).group_size = layout.group_size;
+                (*m).slot_size = layout.slot_size;
+                (*m).elem_off = layout.elem_off;
+                (*m).flags = layout.flags;
             }
         }
         Kind::Pointer => {
