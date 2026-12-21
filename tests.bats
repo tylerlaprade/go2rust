@@ -109,7 +109,18 @@ fixture_config_value() {
     local key="$2"
     local config_file="$test_dir/.go2rust.toml"
     [[ -f "$config_file" ]] || return 0
-    awk -F'"' -v key="$key" 'index($0, key) == 1 { print $2 }' "$config_file"
+    awk -v key="$key" '
+        $0 ~ "^[[:space:]]*" key "[[:space:]]*=" {
+            sub(/^[^=]*=[[:space:]]*/, "")
+            if (match($0, /^"[^"]*"|^\047[^\047]*\047/)) {
+                print substr($0, 2, RLENGTH - 2)
+            } else {
+                sub(/[[:space:]#].*$/, "")
+                print
+            }
+            exit
+        }
+    ' "$config_file"
 }
 
 fixture_timeout() {

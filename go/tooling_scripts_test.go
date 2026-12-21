@@ -1047,6 +1047,26 @@ func refusedNonUTF8FileName(t *testing.T) error {
 	return os.Mkdir(filepath.Join(t.TempDir(), "\xfa"), 0o755)
 }
 
+func TestFixtureConfigValues(t *testing.T) {
+	for _, tt := range []struct {
+		config, key, want string
+	}{
+		{`exit_status = 2`, "exit_status", "2"},
+		{`exit_status = "2"`, "exit_status", "2"},
+		{"  exit_status=3 # failure", "exit_status", "3"},
+		{`controlled_path_lookup = true`, "controlled_path_lookup", "true"},
+		{`raw_env_hex = "VALUE=ff" # bytes`, "raw_env_hex", "VALUE=ff"},
+		{`test_timeout = '30s'`, "test_timeout", "30s"},
+		{`source_stdlib_packages = "go/ast,go/types"`, "source_stdlib_packages", "go/ast,go/types"},
+		{`exit_status_extra = "9"`, "exit_status", ""},
+	} {
+		out, err := runFixtureProcessScript(t, tt.config, `fixture_config_value "$1" `+tt.key)
+		if err != nil || strings.TrimSuffix(out, "\n") != tt.want {
+			t.Errorf("reading %s from %q got %q, %v, want %q", tt.key, tt.config, out, err, tt.want)
+		}
+	}
+}
+
 func TestFixtureProcessSkipsWhereNonUTF8FileNamesAreRefused(t *testing.T) {
 	refused := refusedNonUTF8FileName(t)
 	script := `export GO2RUST_TEST_PHASE_FILE="$1/phase"
