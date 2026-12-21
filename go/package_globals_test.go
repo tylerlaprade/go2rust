@@ -133,14 +133,43 @@ func main() {
 	for _, want := range []string{
 		"let mut __go_array = std::vec::Vec::<u32>::with_capacity(4);",
 		"__go_array.push(1 as u32);",
-		"__go_array.push(0);",
+		"__go_array.resize_with(2, || 0);",
 		"__go_array.push(3 as u32);",
+		"__go_array.resize_with(4, || 0);",
 		"let __go_array: [u32; 4] = match __go_array.try_into()",
 		"*table_1.lock().unwrap() = Some(__go_array);",
 	} {
 		if !strings.Contains(rust, want) {
 			t.Fatalf("package global array literal should build a temporary array with statements, missing %q:\n%s", want, rust)
 		}
+	}
+}
+
+func TestPackageGlobalSparseArrayFillsGapsInSourceOrder(t *testing.T) {
+	rust := transpileTypedConcurrentRegression(t, `package main
+
+const last = 1024
+var table = [2048]int{last: 5, 1: 7, 8}
+
+func main() {
+	go func() {}()
+}
+`)
+	if n := strings.Count(rust, "__go_array.push("); n > 3 {
+		t.Fatalf("wrote %d pushes for three explicit elements", n)
+	}
+	for _, want := range []string{
+		"__go_array.resize_with(1024, || 0);",
+		"__go_array.push(5i64);",
+		"__go_array[1] = 7i64;",
+		"__go_array[2] = 8i64;",
+		"__go_array.resize_with(2048, || 0);",
+	} {
+		_, rest, found := strings.Cut(rust, want)
+		if !found {
+			t.Fatalf("missing %q in the remaining initializer:\n%s", want, rust)
+		}
+		rust = rest
 	}
 }
 

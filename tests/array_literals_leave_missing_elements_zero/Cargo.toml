@@ -1,0 +1,11 @@
+[package]
+name = "array_literals_leave_missing_elements_zero"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "array_literals_leave_missing_elements_zero"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

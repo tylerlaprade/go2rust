@@ -1816,7 +1816,6 @@ func packageGlobalArrayLiteralType(globalType types.Type, lit *ast.CompositeLit)
 }
 
 func writePackageGlobalArrayLiteralInit(out *strings.Builder, name string, globalType types.Type, arrayType *types.Array, lit *ast.CompositeLit) {
-	values := orderedArrayLiteralValuesForLength(lit.Elts, arrayType.Len())
 	elemRust := goTypesCollectionElemTypeToRust(arrayType.Elem())
 	arrayLen := fmt.Sprintf("%d", arrayType.Len())
 	out.WriteString("    {\n")
@@ -1825,17 +1824,42 @@ func writePackageGlobalArrayLiteralInit(out *strings.Builder, name string, globa
 	out.WriteString(">::with_capacity(")
 	out.WriteString(arrayLen)
 	out.WriteString(");\n")
-	for _, elt := range values {
-		out.WriteString("        __go_array.push(")
-		if elt == nil {
-			out.WriteString(collectionElementZeroValue(arrayType.Elem()))
-		} else if isEmptyInterfaceType(arrayType.Elem()) {
+	var index, length int64
+	fillTo := func(end int64) {
+		if end > length {
+			fmt.Fprintf(out, "        __go_array.resize_with(%d, || %s);\n", end, collectionElementZeroValue(arrayType.Elem()))
+			length = end
+		}
+	}
+	for _, elt := range lit.Elts {
+		if kv, keyed := elt.(*ast.KeyValueExpr); keyed {
+			key, ok := constExpressionInt64Value(kv.Key)
+			if !ok {
+				out.WriteString("        unimplemented!(\"type info required for array literal index\");\n    }\n")
+				return
+			}
+			index = key
+			elt = kv.Value
+		}
+		fillTo(index)
+		if index == length {
+			out.WriteString("        __go_array.push(")
+		} else {
+			fmt.Fprintf(out, "        __go_array[%d] = ", index)
+		}
+		if isEmptyInterfaceType(arrayType.Elem()) {
 			writeNestedCollectionLiteralElement(out, elt, arrayType.Elem())
 		} else if !writeArraySliceLiteralElementValue(out, elt, arrayType.Elem()) && !writeOwnedExpressionValue(out, elt) {
 			TranspileExpression(out, elt)
 		}
-		out.WriteString(");\n")
+		if index == length {
+			out.WriteString(")")
+			length++
+		}
+		out.WriteString(";\n")
+		index++
 	}
+	fillTo(arrayType.Len())
 	out.WriteString("        let __go_array: [")
 	out.WriteString(elemRust)
 	out.WriteString("; ")
