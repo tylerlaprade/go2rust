@@ -791,3 +791,5 @@ The `tests/XFAIL/` directory contains tests for features not yet implemented. Th
 ### Contributing XFAIL Tests
 
 To report an unimplemented or broken feature, create a pull request adding `tests/XFAIL/feature_name/main.go` with compilable, deterministic Go code.
+
+Run `./test.sh --transpile-only feature_name` to register the fixture in `tests.bats` and generate its snapshots without building the Rust program. Commit `tests.bats` and the fixture directory together.

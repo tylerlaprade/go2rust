@@ -1047,6 +1047,86 @@ func refusedNonUTF8FileName(t *testing.T) error {
 	return os.Mkdir(filepath.Join(t.TempDir(), "\xfa"), 0o755)
 }
 
+func TestFixturePushChecksThePushedTree(t *testing.T) {
+	dir := t.TempDir()
+	git := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	write := func(path, contents string) {
+		t.Helper()
+		path = filepath.Join(dir, path)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(contents), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tree := func() string {
+		git("add", "-A")
+		return git("write-tree")
+	}
+	git("init", "-q")
+	const start = "# BEGIN GENERATED TESTS - DO NOT EDIT\n"
+	const end = "# END GENERATED TESTS\n"
+	const ordinary = "@test \"sample\" {\n    run_test \"tests/sample\"\n}\n"
+	const xfail = "@test \"XFAIL: other\" {\n    run_xfail_test \"tests/XFAIL/other\"\n}\n"
+	write("tests.bats", start+ordinary+end)
+	for _, file := range []string{"main.go", "main.rs", "Cargo.toml"} {
+		write("tests/sample/"+file, file)
+	}
+	write("tests/XFAIL/other/main.go", "package main")
+	missing := tree()
+	write("tests/XFAIL/other/main.rs", "fn main() {}")
+	write("tests/XFAIL/other/Cargo.toml", "[package]")
+	stale := tree()
+	write("tests.bats", start+ordinary+"\n"+xfail+end)
+	valid := tree()
+	write("tests.bats", start+ordinary+"\n"+xfail+"\n"+xfail+end)
+	duplicate := tree()
+	write("tests.bats", start+ordinary+"\n"+strings.Replace(xfail, "run_xfail_test", "run_test", 1)+end)
+	wrongRunner := tree()
+	hook, err := filepath.Abs("../tools/check_fixtures.py")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		tips []string
+		want []string
+	}{
+		{[]string{valid, strings.Repeat("0", 40)}, nil},
+		{[]string{valid, missing}, []string{"tests/XFAIL/other/main.rs", "tests/XFAIL/other/Cargo.toml", "./test.sh --transpile-only other"}},
+		{[]string{stale}, []string{"tests.bats", "./test.sh --transpile-only other"}},
+		{[]string{duplicate}, []string{"tests.bats"}},
+		{[]string{wrongRunner}, []string{"tests.bats"}},
+	} {
+		var input strings.Builder
+		for _, tip := range tt.tips {
+			input.WriteString("refs/heads/test " + tip + " refs/heads/test " + valid + "\n")
+		}
+		cmd := exec.Command("python3", hook, "origin", "unused")
+		cmd.Dir = dir
+		cmd.Stdin = strings.NewReader(input.String())
+		out, err := cmd.CombinedOutput()
+		if (err == nil) != (tt.want == nil) {
+			t.Errorf("checking %v: %v: %s", tt.tips, err, out)
+		}
+		for _, want := range tt.want {
+			if !strings.Contains(string(out), want) {
+				t.Errorf("missing %q in %s", want, out)
+			}
+		}
+	}
+}
+
 func TestFixtureConfigValues(t *testing.T) {
 	for _, tt := range []struct {
 		config, key, want string
