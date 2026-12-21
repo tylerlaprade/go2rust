@@ -18,9 +18,34 @@
 - Update `ROADMAP.md` after implementing features or making phase progress.
 - Commit granularly. Code, generated snapshots, README/ROADMAP updates, and XFAIL auto-promotions belong together only when they describe the same passing feature.
 
-## Core Model
+## Two Translators
 
-Go2Rust translates Go into conservative Rust using wrapper handles for Go value semantics:
+This repository holds two translators, and most of this file was written for the first. Before changing anything, find out which one the task is about.
+
+- **The old translator** is `go/`. It builds as `./go2rust`, `./test.sh` runs the fixtures through it, and the `CI` workflow runs that suite. The sections below on its core model, the codebase map, type info, the test workflow and self-hosting describe it.
+- **The rule emitter** is `cmd/go2rust-rules`, with `rules/`, `facts/` and `order/`, above the runtime library in `rt/` (the crate `gort`). Every translator change since December 10, 2026 has gone into it. [docs/translation_rules.md](docs/translation_rules.md) is its specification, and the next section says how it holds values and how to test it.
+
+The fixtures under `tests/` and `tests/XFAIL/` are run by both.
+
+## Rule Emitter
+
+The rule emitter writes one Rust crate for each Go package and one Rust type for each Go type.
+
+- **Values.** Every Go value is a Rust `Copy` value, so a Go copy is a Rust copy. A pointer, string, slice, map, channel, function value or interface is an address into a heap that a garbage collector, Boehm GC, keeps alive ([docs/memory_model.md](docs/memory_model.md)). Go's values are not reference counted.
+- **Variables.** A local is a plain `let mut` unless its address is taken or a closure shares it with assignments. Such a variable is a `Ptr<T>` to a variable of its own on the collector's heap (docs/translation_rules.md 1.2). The emitter applies that one rule to every program. It does not work out, variable by variable, whether a pointer outlives its function.
+- **Rules and facts.** `rules/` holds one rule for each construct. A rule sees its own syntax node and the facts that `facts/` computed beforehand, and nothing else. The design tests in both packages fail when the emitter gains state, when the facts gain a kind, or when a rule function takes a flag or a parent. `order/` rewrites the Go first, so that calls run in gc's order.
+- **The standard library** is translated from its Go source, apart from the packages `rules.NativePackage` lists, which `rt/src/native/` implements by hand. A map is Go's own `internal/runtime/maps`, translated, which the runtime calls through an adapter in `rt/adapters/` ([docs/stdlib_boundary.md](docs/stdlib_boundary.md)).
+
+Testing the rule emitter:
+
+- A translated program builds and runs only on Linux. The runtime links libgc and uses Linux's thread, signal and polling interfaces, and it has not been ported to macOS. On a Mac, translate with `GOOS=linux GOARCH=amd64` and type-check the Rust with `cargo check --target x86_64-unknown-linux-gnu`; `rt/build.rs` needs `pkg-config --libs-only-L bdw-gc` to succeed first.
+- `tools/rules_fixtures.sh [fixture ...]` runs fixtures through the rule emitter and compares each program's output with its `expected_output.txt`. It exits 1 when a fixture fails.
+- `tools/rules_selfhost.sh` checks that the translator built from its own Rust translation writes the same Rust as the Go-built one.
+- The `Rule emitter` workflow (`.github/workflows/rules.yml`) runs the runtime's tests, the translator's Go tests and both scripts on every push to `master`. To run them on Linux before that, push the commit to a throwaway branch whose copy of the workflow names that branch, and delete the branch afterwards.
+
+## Core Model of the Old Translator
+
+The old translator turns Go into conservative Rust using wrapper handles for Go value semantics:
 
 - Single-threaded code uses `Rc<RefCell<Option<T>>>`.
 - Concurrent code uses `Arc<GoCell<Option<T>>>`. `GoCell` is std's `Mutex` without poisoning, and it reports a goroutine that waits on Go's synchronization while holding a cell.
@@ -41,7 +66,7 @@ See [docs/rules/wrappers.md](docs/rules/wrappers.md) for wrapper/raw boundary ru
 
 ## Codebase Map
 
-- `go/` contains the transpiler implementation.
+- `go/` contains the old translator.
 - `go/expr.go` handles expression generation; `go/stmt.go` handles statement generation.
 - `go/typeinfo.go` owns type analysis helpers.
 - `go/context.go` and related files manage package/module state.
