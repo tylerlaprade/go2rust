@@ -1047,7 +1047,7 @@ func refusedNonUTF8FileName(t *testing.T) error {
 	return os.Mkdir(filepath.Join(t.TempDir(), "\xfa"), 0o755)
 }
 
-func TestFixturePushChecksThePushedTree(t *testing.T) {
+func TestFixtureCheckNamesWhatARevisionLacks(t *testing.T) {
 	dir := t.TempDir()
 	git := func(args ...string) string {
 		t.Helper()
@@ -1094,30 +1094,25 @@ func TestFixturePushChecksThePushedTree(t *testing.T) {
 	duplicate := tree()
 	write("tests.bats", start+ordinary+"\n"+strings.Replace(xfail, "run_xfail_test", "run_test", 1)+end)
 	wrongRunner := tree()
-	hook, err := filepath.Abs("../tools/check_fixtures.py")
+	script, err := filepath.Abs("../tools/check_fixtures.py")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, tt := range []struct {
-		tips []string
+		rev  string
 		want []string
 	}{
-		{[]string{valid, strings.Repeat("0", 40)}, nil},
-		{[]string{valid, missing}, []string{"tests/XFAIL/other/main.rs", "tests/XFAIL/other/Cargo.toml", "./test.sh --transpile-only other"}},
-		{[]string{stale}, []string{"tests.bats", "./test.sh --transpile-only other"}},
-		{[]string{duplicate}, []string{"tests.bats"}},
-		{[]string{wrongRunner}, []string{"tests.bats"}},
+		{valid, nil},
+		{missing, []string{"tests/XFAIL/other/main.rs", "tests/XFAIL/other/Cargo.toml", "./test.sh --transpile-only other"}},
+		{stale, []string{"tests.bats", "./test.sh --transpile-only other"}},
+		{duplicate, []string{"tests.bats"}},
+		{wrongRunner, []string{"tests.bats"}},
 	} {
-		var input strings.Builder
-		for _, tip := range tt.tips {
-			input.WriteString("refs/heads/test " + tip + " refs/heads/test " + valid + "\n")
-		}
-		cmd := exec.Command("python3", hook, "origin", "unused")
+		cmd := exec.Command("python3", script, tt.rev)
 		cmd.Dir = dir
-		cmd.Stdin = strings.NewReader(input.String())
 		out, err := cmd.CombinedOutput()
 		if (err == nil) != (tt.want == nil) {
-			t.Errorf("checking %v: %v: %s", tt.tips, err, out)
+			t.Errorf("checking %v: %v: %s", tt.rev, err, out)
 		}
 		for _, want := range tt.want {
 			if !strings.Contains(string(out), want) {

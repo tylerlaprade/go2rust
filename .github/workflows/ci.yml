@@ -36,6 +36,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check that every fixture is registered and has its snapshots
+        run: python3 tools/check_fixtures.py HEAD
+
       - name: Set up Go
         uses: actions/setup-go@v5
         with:

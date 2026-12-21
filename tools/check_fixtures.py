@@ -10,19 +10,19 @@ BEGIN = "# BEGIN GENERATED TESTS - DO NOT EDIT\n"
 END = "# END GENERATED TESTS\n"
 
 
-def check(tip: str) -> bool:
+def check(rev: str) -> bool:
     listing = subprocess.check_output(
-        ["git", "ls-tree", "-r", "--name-only", "-z", tip, "--", "tests", "tests.bats"],
+        ["git", "ls-tree", "-r", "--name-only", "-z", rev, "--", "tests", "tests.bats"],
     )
     paths = set(listing.decode(errors="surrogateescape").split("\0"))
     if "tests.bats" not in paths:
         print(
-            f"{tip[:9]} is missing tests.bats. Restore it before pushing.",
+            f"{rev} is missing tests.bats. Restore it.",
             file=sys.stderr,
         )
         return False
     bats = subprocess.check_output(
-        ["git", "cat-file", "blob", f"{tip}:tests.bats"],
+        ["git", "cat-file", "blob", f"{rev}:tests.bats"],
         text=True,
     )
     _, begin, tail = bats.partition(BEGIN)
@@ -45,14 +45,12 @@ def check(tip: str) -> bool:
             if f"{folder}/{file}" not in paths
         ]
         if missing != []:
-            print(f"{tip[:9]} is missing {', '.join(missing)}", file=sys.stderr)
+            print(f"{rev} is missing {', '.join(missing)}", file=sys.stderr)
             refresh.append(name)
 
     stale = begin == "" or end == "" or actual != "\n".join(blocks)
     if stale:
-        print(
-            f"{tip[:9]} has stale fixture registrations in tests.bats", file=sys.stderr
-        )
+        print(f"{rev} has stale fixture registrations in tests.bats", file=sys.stderr)
         registered = set(actual.rstrip("\n").split("\n\n"))
         refresh.extend(
             name
@@ -64,22 +62,10 @@ def check(tip: str) -> bool:
     if stale or refresh != []:
         names = shlex.join(dict.fromkeys(refresh))
         print(f"Run ./test.sh --transpile-only {names}", file=sys.stderr)
-        print(
-            "Commit tests.bats and the generated snapshots before pushing.",
-            file=sys.stderr,
-        )
+        print("Commit tests.bats and the generated snapshots.", file=sys.stderr)
         return False
     return True
 
 
-def main() -> int:
-    tips = dict.fromkeys(line.split()[1] for line in sys.stdin)
-    result = 0
-    for tip in tips:
-        if tip.strip("0") != "" and not check(tip):
-            result = 1
-    return result
-
-
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(0 if check(sys.argv[1]) else 1)
