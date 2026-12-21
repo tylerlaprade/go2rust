@@ -28,8 +28,7 @@ This repository holds two translators, and most of this file was written for the
 The fixtures under `tests/` and `tests/XFAIL/` are run by both, so a fixture added for the rule emitter also needs the old translator's files, or the `CI` workflow fails:
 
 1. Run `./test.sh <name>`. It writes the fixture's `main.rs` and `Cargo.toml`. If the old translator passes the fixture, the run moves it out of `XFAIL/`. If not, the run reports a failure, which is expected, and the fixture stays in `XFAIL/`.
-2. If the run moved the fixture, run `./test.sh --transpile-only <name>`, which lists it in `tests.bats` under its new folder.
-3. Commit the fixture's folder and `tests.bats` together.
+2. Commit the fixture's folder and `tests.bats` together. The test script updates the registration when it moves a fixture.
 
 The workflow's first step, `tools/check_fixtures.py`, fails at once when a fixture has no entry in `tests.bats` or lacks either generated file. A fixture that the old translator passes but that was left in `XFAIL/` fails the workflow only when the whole run ends.
 

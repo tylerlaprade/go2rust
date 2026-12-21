@@ -9,7 +9,7 @@ TEST_GOCACHE_DIR=""
 _test_sh_cleanup() {
     [[ -n "$LOCK_DIR" ]] && rm -rf "$LOCK_DIR"
     [[ -n "$SHARD_DIR" ]] && rm -rf "$SHARD_DIR"
-    [[ -n "$TEMP_FILE" ]] && rm -f "$TEMP_FILE" "$TEMP_FILE.bak"
+    [[ -n "$TEMP_FILE" ]] && rm -f "$TEMP_FILE"
     [[ -n "$BUILT_TEST_BINARY_DIR" ]] && rm -rf "$BUILT_TEST_BINARY_DIR"
     [[ -n "$TEST_GOCACHE_DIR" ]] && rm -rf "$TEST_GOCACHE_DIR"
 }
@@ -186,59 +186,51 @@ cleanup_stale_test_artifacts() {
 
 # Generate test cases and update the GENERATED TESTS section in tests.bats
 
-# Create temporary file for new test cases
-# Note: We use a temp file here because passing multi-line content to awk
-# via variables or command substitution can corrupt newlines. A temp file
-# is the most reliable way to preserve formatting.
-TEMP_FILE=$(mktemp "${TMPDIR:-/tmp}/go2rust-tests-list.XXXXXX")
-temp_file="$TEMP_FILE"
-
-append_generated_tests() {
-    local fixture_root="$1"
-    local name_prefix="$2"
-    local runner="$3"
+generate_tests() {
     local LC_COLLATE=C
-    local dir
-    for dir in "$fixture_root"/*; do
+    local dir prefix runner separator=""
+    for dir in tests/* tests/XFAIL/*; do
         [[ -f "$dir/main.go" ]] || continue
-        cat >> "$temp_file" << EOF
-@test "$name_prefix${dir##*/}" {
-    $runner "$dir"
-}
-
-EOF
+        if [[ "$dir" == tests/XFAIL/* ]]; then
+            prefix="XFAIL: "
+            runner=run_xfail_test
+        else
+            prefix=""
+            runner=run_test
+        fi
+        printf '%s@test "%s%s" {\n    %s "%s"\n}\n' "$separator" "$prefix" "${dir##*/}" "$runner" "$dir" || return 1
+        separator=$'\n'
     done
 }
 
-append_generated_tests tests "" run_test
-append_generated_tests tests/XFAIL "XFAIL: " run_xfail_test
-
-# Remove trailing newline
-sed -i.bak '$ { /^$/ d; }' "$temp_file" && rm "$temp_file.bak"
-
-# Replace content between markers
-awk '
-    /^# BEGIN GENERATED TESTS/ {
-        print
-        while ((getline line < "'"$temp_file"'") > 0) {
-            print line
+update_generated_tests() {
+    local generated_test_count
+    TEMP_FILE=$(mktemp "${TMPDIR:-/tmp}/go2rust-tests-list.XXXXXX") || exit 1
+    generate_tests > "$TEMP_FILE" || exit 1
+    awk -v tests="$TEMP_FILE" '
+        /^# BEGIN GENERATED TESTS/ {
+            print
+            while ((getline line < tests) > 0) {
+                print line
+            }
+            close(tests)
+            skip = 1
+            next
         }
-        close("'"$temp_file"'")
-        skip = 1
-        next
-    }
-    /^# END GENERATED TESTS/ {
-        skip = 0
-    }
-    !skip
-' tests.bats > tests.bats.new
+        /^# END GENERATED TESTS/ {
+            skip = 0
+        }
+        !skip
+    ' tests.bats > tests.bats.new || exit 1
+    mv tests.bats.new tests.bats || exit 1
+    rm -f "$TEMP_FILE"
+    TEMP_FILE=""
+    generated_test_count=$(grep -c '^@test' tests.bats)
+    echo "Updated tests.bats with $generated_test_count tests"
+}
 
-mv tests.bats.new tests.bats
-rm "$temp_file"
-TEMP_FILE=""
-
-generated_test_count=$(grep -c '^@test' tests.bats)
-echo "Updated tests.bats with $generated_test_count tests"
+registered_xfails=(tests/XFAIL/*/main.go)
+update_generated_tests
 
 # Run tests
 if ! command -v bats >/dev/null 2>&1; then
@@ -584,6 +576,11 @@ fi
 # Run tests and capture output
 TEST_OUTPUT=$(run_with_pressure_monitor bats "${BATS_ARGS[@]}" "${BATS_TARGETS[@]}" 2>&1)
 BATS_STATUS=$?
+
+remaining_xfails=(tests/XFAIL/*/main.go)
+if [[ "${registered_xfails[*]}" != "${remaining_xfails[*]}" ]]; then
+    update_generated_tests
+fi
 
 # Display the output with colors
 echo "$TEST_OUTPUT" | colorize_output

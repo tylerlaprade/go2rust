@@ -792,4 +792,4 @@ The `tests/XFAIL/` directory contains tests for features not yet implemented. Th
 
 To report an unimplemented or broken feature, create a pull request adding `tests/XFAIL/feature_name/main.go` with compilable, deterministic Go code.
 
-Run `./test.sh --transpile-only feature_name` to register the fixture in `tests.bats` and generate its snapshots without building the Rust program. Commit `tests.bats` and the fixture directory together.
+Run `./test.sh feature_name` to generate the snapshots and register the fixture in `tests.bats`. If the legacy translator passes the test, the script moves the fixture to `tests/` and updates its registration. Commit `tests.bats` and the fixture directory together.

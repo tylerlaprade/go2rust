@@ -1047,6 +1047,47 @@ func refusedNonUTF8FileName(t *testing.T) error {
 	return os.Mkdir(filepath.Join(t.TempDir(), "\xfa"), 0o755)
 }
 
+func TestTestScriptRegistersPromotionsInTheSameRun(t *testing.T) {
+	dir := t.TempDir()
+	fixture := filepath.Join(dir, "tests", "XFAIL", "sample")
+	if err := os.MkdirAll(fixture, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(fixture, "main.go"), []byte("package main"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	registry := filepath.Join(dir, "tests.bats")
+	if err := os.WriteFile(registry, []byte("# BEGIN GENERATED TESTS - DO NOT EDIT\n# END GENERATED TESTS\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bats := `#!/bin/bash
+set -e
+grep -q 'run_xfail_test "tests/XFAIL/sample"' tests.bats
+mv tests/XFAIL/sample tests/
+echo 'ok 1 XFAIL: sample'
+`
+	if err := os.WriteFile(filepath.Join(dir, "bats"), []byte(bats), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	script, err := filepath.Abs("../test.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("bash", script, "-n", "1", "sample")
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "TMPDIR="+dir, "PATH="+dir+":"+os.Getenv("PATH"), "GO2RUST_TEST_BINARY="+filepath.Join(dir, "bats"), "GO2RUST_TEST_CLEAN_STALE=0")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("test.sh: %v\n%s", err, out)
+	}
+	got, err := os.ReadFile(registry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(got), `run_test "tests/sample"`) || strings.Contains(string(got), "XFAIL") {
+		t.Fatalf("tests.bats did not follow the promoted fixture:\n%s", got)
+	}
+}
+
 func TestFixtureCheckNamesWhatARevisionLacks(t *testing.T) {
 	dir := t.TempDir()
 	git := func(args ...string) string {
