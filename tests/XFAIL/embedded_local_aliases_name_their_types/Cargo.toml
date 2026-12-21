@@ -1,0 +1,11 @@
+[package]
+name = "embedded_local_aliases_name_their_types"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "embedded_local_aliases_name_their_types"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

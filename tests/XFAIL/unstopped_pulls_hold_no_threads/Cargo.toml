@@ -1,0 +1,11 @@
+[package]
+name = "unstopped_pulls_hold_no_threads"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "unstopped_pulls_hold_no_threads"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

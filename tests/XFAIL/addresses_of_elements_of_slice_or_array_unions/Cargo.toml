@@ -1,0 +1,11 @@
+[package]
+name = "addresses_of_elements_of_slice_or_array_unions"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "addresses_of_elements_of_slice_or_array_unions"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

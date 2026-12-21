@@ -1,0 +1,11 @@
+[package]
+name = "range_assigns_key_and_value_in_parallel"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "range_assigns_key_and_value_in_parallel"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

@@ -1,0 +1,11 @@
+[package]
+name = "generic_receivers_and_phantom_types"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "generic_receivers_and_phantom_types"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

@@ -1,0 +1,11 @@
+[package]
+name = "make_evaluates_its_length_once"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "make_evaluates_its_length_once"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

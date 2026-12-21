@@ -1,0 +1,11 @@
+[package]
+name = "cyclic_garbage_is_collected"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "cyclic_garbage_is_collected"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

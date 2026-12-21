@@ -1,0 +1,11 @@
+[package]
+name = "generic_struct_instances_compare_by_their_fields"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "generic_struct_instances_compare_by_their_fields"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

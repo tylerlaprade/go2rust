@@ -1,0 +1,11 @@
+[package]
+name = "reflect_value_clear"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "reflect_value_clear"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

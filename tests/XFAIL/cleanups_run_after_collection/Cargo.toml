@@ -1,0 +1,11 @@
+[package]
+name = "cleanups_run_after_collection"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "cleanups_run_after_collection"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

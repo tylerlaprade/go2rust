@@ -1,0 +1,43 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/crypto_internal_fips140_alias",
+    "vendor/crypto_internal_fips140_subtle",
+    "vendor/crypto_subtle",
+    "vendor/encoding_hex",
+    "vendor/go2rust_stdlib_stubs",
+    "vendor/internal_bytealg",
+    "vendor/internal_stringslite",
+    "vendor/io",
+    "vendor/math_bits",
+    "vendor/strings",
+    "vendor/unicode",
+    "vendor/unicode_utf8",
+]
+
+[package]
+name = "unaligned_words_read_and_write"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "unaligned_words_read_and_write"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+crypto_internal_fips140_alias = { path = "vendor/crypto_internal_fips140_alias" }
+crypto_internal_fips140_subtle = { path = "vendor/crypto_internal_fips140_subtle" }
+crypto_subtle = { path = "vendor/crypto_subtle" }
+encoding_hex = { path = "vendor/encoding_hex" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
+internal_bytealg = { path = "vendor/internal_bytealg" }
+internal_stringslite = { path = "vendor/internal_stringslite" }
+io = { path = "vendor/io" }
+math_bits = { path = "vendor/math_bits" }
+strings = { path = "vendor/strings" }
+unicode = { path = "vendor/unicode" }
+unicode_utf8 = { path = "vendor/unicode_utf8" }

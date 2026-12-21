@@ -1,0 +1,11 @@
+[package]
+name = "goroutines_run_beside_one_allocating_in_a_loop"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "goroutines_run_beside_one_allocating_in_a_loop"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

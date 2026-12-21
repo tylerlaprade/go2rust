@@ -1,0 +1,11 @@
+[package]
+name = "panics_print_the_panics_they_interrupt"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "panics_print_the_panics_they_interrupt"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

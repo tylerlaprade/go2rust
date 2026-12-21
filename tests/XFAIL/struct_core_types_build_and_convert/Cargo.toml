@@ -1,0 +1,11 @@
+[package]
+name = "struct_core_types_build_and_convert"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "struct_core_types_build_and_convert"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
