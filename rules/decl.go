@@ -384,9 +384,18 @@ func trampolineBody(d *ast.FuncDecl) string {
 		if !strings.HasPrefix(c.Text, "//go:cgo_import_dynamic ") || len(f) != 3 || f[0]+"_trampoline" != d.Name.Name {
 			continue
 		}
-		return fmt.Sprintf("    %s\n    extern \"C\" {\n        #[link_name = %q]\n        static %s: u8;\n    }\n    gort::trampoline(&raw const %s)\n", linkAttribute(strings.Trim(f[2], `"`)), f[1], f[0], f[0])
+		return fmt.Sprintf("    %s\n    extern \"C\" {\n        %s\n        static %s: u8;\n    }\n    gort::trampoline(&raw const %s)\n", linkAttribute(strings.Trim(f[2], `"`)), linkName(f[1]), f[0], f[0])
 	}
 	return ""
+}
+
+func linkName(symbol string) string {
+	switch symbol {
+	case "fdopendir", "readdir_r", "getfsstat":
+		return fmt.Sprintf("#[cfg_attr(target_arch = \"x86_64\", link_name = %q)]\n        #[cfg_attr(not(target_arch = \"x86_64\"), link_name = %q)]", symbol+"$INODE64", symbol)
+	default:
+		return fmt.Sprintf("#[link_name = %q]", symbol)
+	}
 }
 
 func linkAttribute(path string) string {
