@@ -20,12 +20,11 @@ pub fn trampoline(f: *const u8) {
 /// notes which words those are, by the stubs' names, so that it knows
 /// such an object when a call meets one (crate::func::REFLECT_STUBS).
 pub fn FuncPCABI0(f: Iface) -> usize {
-    let to = trampoline_to(&f);
-    if to != 0 {
-        return to;
-    }
     let code = code_of(&f);
     if let Some(name) = crate::func::code_name(code) {
+        if name.ends_with("_trampoline") {
+            return trampoline_to(&f);
+        }
         let stub = if name.ends_with("::makeFuncStub") {
             Some(0)
         } else if name.ends_with("::methodValueCall") {
@@ -41,12 +40,7 @@ pub fn FuncPCABI0(f: Iface) -> usize {
 }
 
 fn trampoline_to(f: &Iface) -> usize {
-    let (jump, ok) = f.assert_ok::<Func<dyn Fn() + Send + Sync>>();
-    if !ok || jump.is_nil() || !jump.code_name().ends_with("_trampoline") {
-        return 0;
-    }
-    TRAMPOLINE_TO.set(0);
-    jump.get()();
+    f.assert_ok::<Func<dyn Fn() + Send + Sync>>().0.get()();
     TRAMPOLINE_TO.get()
 }
 
