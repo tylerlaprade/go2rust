@@ -289,7 +289,7 @@ func TestACrateIsReusedOnlyForTheTargetsItWasWrittenFrom(t *testing.T) {
 		current    bool
 	}{
 		{"from both targets", []string{"linux/amd64", "linux/arm64"}, []string{"a", "b"}, []*translator{amd, arm}, true},
-		{"from both targets, read in the other order", []string{"linux/arm64", "linux/amd64"}, []string{"b", "a"}, []*translator{amd, arm}, true},
+		{"from both targets in the other order", []string{"linux/arm64", "linux/amd64"}, []string{"b", "a"}, []*translator{amd, arm}, false},
 		{"from one target of the two that translate it", []string{"linux/amd64"}, []string{"a"}, []*translator{amd, arm}, false},
 		{"from two targets when one translates it", []string{"linux/amd64", "linux/arm64"}, []string{"a", "b"}, []*translator{amd}, false},
 		{"from one target", []string{"linux/amd64"}, []string{"a"}, []*translator{amd}, true},

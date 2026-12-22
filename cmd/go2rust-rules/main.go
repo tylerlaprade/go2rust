@@ -580,7 +580,6 @@ func readSourcesIndex(dir string) ([]string, map[string]indexEntry) {
 			index[f[0]] = indexEntry{f[1], f[2]}
 		}
 	}
-	sort.Strings(keys)
 	return keys, index
 }
 

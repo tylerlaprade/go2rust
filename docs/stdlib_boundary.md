@@ -283,7 +283,7 @@ The translator keeps the crate of each package a program imports in its cache (`
 
 Each crate holds one record, `.go2rust-sources`, which says what the crate was written from and what was written:
 
-- one key for each target whose translation is in the crate, when every one of them can be reused;
+- one key for each target whose translation is in the crate, in the order they were merged, when every one of them can be reused;
 - for every file the translator wrote into it (the Rust, the line tables, `Cargo.toml`), the hash of what the file was made from and the hash of its bytes.
 
 A target's key is a hash of what its translation of the package reads:
@@ -293,7 +293,7 @@ A target's key is a hash of what its translation of the package reads:
 - where the runtime is from the crate, and the runtime's adapters;
 - the package's Go files for that target by path and content, the keys of the packages it imports, and each function that a package it imports implements for it.
 
-The record's keys are written from the translations that went into the crate, never from what a run expected to translate. Before translating, a run plans which packages each target will translate (`translator.plan`), and a crate is reused only when the record's keys are exactly the planned targets' keys and every file the record names still has its recorded bytes. Then no target translates it and nothing is written. A crate written from two targets cannot pass for one that four targets translate, and a crate that lost a file, had one edited, or was formatted by another rustfmt is made again.
+The record's keys are written from the translations that went into the crate, never from what a run expected to translate. Before translating, a run plans which packages each target will translate (`translator.plan`), and a crate is reused only when the record's keys are exactly the planned targets' keys, in the order of `-targets`, which the merged Rust follows, and every file the record names still has its recorded bytes. Then no target translates it and nothing is written. A crate written from two targets cannot pass for one that four targets translate, and a crate that lost a file, had one edited, or was formatted by another rustfmt is made again.
 
 A crate is written so that two translators working in one cache cannot vouch for each other's files. The Rust is formatted in a folder of the writer's own, each finished file is put in place by a rename, and the record, with the keys and the hashes of the bytes this writer meant to write, goes in last, by one rename. Files of two writers mixed in one crate then fail the record that is there, and the crate is made again. When rustfmt fails, the record gets no keys and no entry for the files it failed on.
 

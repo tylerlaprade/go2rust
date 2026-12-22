@@ -127,7 +127,6 @@ func keyEntries(targets, keys []string) []string {
 	for i, key := range keys {
 		entries[i] = targets[i] + " " + key
 	}
-	sort.Strings(entries)
 	return entries
 }
 
