@@ -9,6 +9,9 @@ The last Go program you'll ever need!
 
 A conservative Go-to-Rust transpiler that prioritizes correctness over performance.
 
+Translated programs build and run on macOS and Linux. A change that breaks
+either one is a bug.
+
 ## Usage
 
 ```bash
@@ -51,6 +54,9 @@ whole standard library translated from source above a hand-written runtime
 specification leaves the order of evaluation open, it follows gc's: a
 Go-to-Go pass (`order/`) moves the calls gc makes before a statement's
 other operands into variables first.
+
+The programs it writes do not run on macOS yet: the runtime builds only on
+Linux. That is a bug, and the translator in `go/` does not have it.
 
 ```bash
 go build -o go2rust-rules ./cmd/go2rust-rules

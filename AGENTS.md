@@ -43,7 +43,7 @@ The rule emitter writes one Rust crate for each Go package and one Rust type for
 
 Testing the rule emitter:
 
-- A translated program builds and runs only on Linux. The runtime links libgc and uses Linux's thread, signal and polling interfaces, and it has not been ported to macOS. On a Mac, translate with `GOOS=linux GOARCH=amd64` and type-check the Rust with `cargo check --target x86_64-unknown-linux-gnu`; `rt/build.rs` needs `pkg-config --libs-only-L bdw-gc` to succeed first.
+- **Translated programs build and run on macOS and Linux.** A change that breaks either one is a bug. The rule emitter does not meet this yet: its runtime in `rt/` builds only on Linux, which is a defect being fixed. Until it is, a Mac can translate with `GOOS=linux GOARCH=amd64` and type-check the Rust with `cargo check --target x86_64-unknown-linux-gnu`; `rt/build.rs` needs `pkg-config --libs-only-L bdw-gc` to succeed first.
 - `tools/rules_fixtures.sh [fixture ...]` runs fixtures through the rule emitter and compares each program's output with its `expected_output.txt`. It exits 1 when a fixture fails.
 - `tools/rules_selfhost.sh` checks that the translator built from its own Rust translation writes the same Rust as the Go-built one.
 - The `Rule emitter` workflow (`.github/workflows/rules.yml`) runs the runtime's tests, the translator's Go tests and both scripts on every push to `master`. To run them on Linux before that, push the commit to a throwaway branch whose copy of the workflow names that branch, and delete the branch afterwards.
