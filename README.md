@@ -75,6 +75,9 @@ tools/rules_fixtures.sh [fixture ...]
 tools/rules_selfhost.sh
 ```
 
+It needs Go 1.24, whose standard library the runtime matches, and stops at
+once when the `go` command is another release.
+
 One translation covers macOS and Linux, on arm64 and amd64, whichever
 system wrote it. A Go file with a build constraint becomes a module with
 the matching `#[cfg]`, and everything the four targets share is written

@@ -68,6 +68,9 @@ func run(srcDir, outDir, rtDir, cacheDir string, targets []string) error {
 	if err := checkTargets(targets); err != nil {
 		return err
 	}
+	if err := checkRelease(srcDir); err != nil {
+		return err
+	}
 	extra, err := sharedPackages(srcDir, sortedPaths(adapters), targets)
 	if err != nil {
 		return err
