@@ -179,7 +179,7 @@ func (e *Emitter) sizeof(t types.Type) int64 {
 // goSizeOf is Go's size of a type, which a type argument may decide.
 func (e *Emitter) goSizeOf(t types.Type) string {
 	if hasTypeParam(t) {
-		return fmt.Sprintf("<%s as GoType>::go_type().size", e.rustType(t))
+		return fmt.Sprintf("<%s as GoType>::go_type().size()", e.rustType(t))
 	}
 	return fmt.Sprintf("%dusize", e.sizeof(t))
 }

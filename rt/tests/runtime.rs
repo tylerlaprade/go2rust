@@ -529,7 +529,7 @@ fn variadic_c_functions_get_their_arguments() {
 
 fn main() {
     gort::gc::init();
-    let tests: &[(&str, fn())] = &[("append_with_spare_capacity", append_with_spare_capacity), ("append_shared_storage", append_shared_storage), ("switches_there_and_back", switches_there_and_back), ("thread_locals_hold_objects", thread_locals_hold_objects), #[cfg(target_os = "macos")] ("variadic_c_functions_get_their_arguments", variadic_c_functions_get_their_arguments), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("function_objects", function_objects), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
+    let tests: &[(&str, fn())] = &[("append_with_spare_capacity", append_with_spare_capacity), ("append_shared_storage", append_shared_storage), ("switches_there_and_back", switches_there_and_back), ("thread_locals_hold_objects", thread_locals_hold_objects), #[cfg(target_os = "macos")] ("variadic_c_functions_get_their_arguments", variadic_c_functions_get_their_arguments), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("function_objects", function_objects), ("self_referring_generic_types_are_described", self_referring_generic_types_are_described), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
     thread_locals_hold_objects();
     let filter = std::env::args().nth(1).filter(|a| !a.starts_with('-'));
     let mut failed = 0;
@@ -553,4 +553,47 @@ fn main() {
     if failed > 0 {
         std::process::exit(1);
     }
+}
+
+mod self_referring_generic {
+    use gort::prelude::*;
+
+    #[derive(Clone, Copy)]
+    #[repr(C)]
+    pub struct Node<K: GoType + Zero> {
+        pub key: K,
+        pub next: Ptr<Node<K>>,
+        pub pair: Ptr<[Node<K>; 2]>,
+    }
+
+    impl<K: GoType + Zero> Zero for Node<K> {
+        fn zero() -> Self {
+            Node { key: K::zero(), next: Ptr::zero(), pair: Ptr::zero() }
+        }
+    }
+
+    impl<K: GoType + Zero> GoType for Node<K> {
+        fn go_type() -> &'static gort::Type {
+            fn field(name: &'static str, typ: fn() -> &'static gort::Type) -> gort::iface::Field {
+                gort::iface::Field { name, typ, offset: 0, embedded: false, exported: false, tag: "" }
+            }
+            let name = || format!("main.node[{}]", K::go_type().name);
+            let fields = gort::Parts::Struct(|| vec![field("key", K::go_type), field("next", <Ptr<Node<K>> as GoType>::go_type), field("pair", <Ptr<[Node<K>; 2]> as GoType>::go_type)]);
+            gort::describe_instance::<Self>(name, "main", gort::iface::Kind::Struct, gort::SIZE_FROM_PARTS, || vec![], fields)
+        }
+    }
+}
+
+fn self_referring_generic_types_are_described() {
+    use gort::prelude::*;
+    use self_referring_generic::Node;
+    let pointer = <Ptr<[Node<isize>; 2]> as GoType>::go_type();
+    assert_eq!(pointer.name, "*[2]main.node[int]");
+    let comparable = <Node<isize> as GoType>::go_type();
+    assert_eq!(comparable.size(), 24);
+    assert!(comparable.eq().is_some() && comparable.hash().is_some());
+    assert_eq!(<[Node<isize>; 2] as GoType>::go_type().size(), 48);
+    let uncomparable = <Node<Slice<isize>> as GoType>::go_type();
+    assert_eq!(uncomparable.size(), 40);
+    assert!(uncomparable.eq().is_none() && uncomparable.hash().is_none());
 }

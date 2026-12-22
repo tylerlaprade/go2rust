@@ -89,16 +89,16 @@ pub struct Type {
     pub named: &'static str,
     pub pkg_path: &'static str,
     pub kind: Kind,
-    /// Go's size of the type, as unsafe.Sizeof gives it.
-    pub size: usize,
+    pub given_size: usize,
     /// The methods called through interfaces, sorted by name.
     pub methods: &'static [Method],
     /// The keys (Method::name) of every method in the type's method set,
     /// sorted.
     pub mnames: &'static [&'static str],
-    /// `==` on two values of the type; None when it is not comparable.
-    pub eq: Option<EqualAt>,
-    pub hash: Option<HashAt>,
+    pub given_eq: Option<EqualAt>,
+    pub given_hash: Option<HashAt>,
+    pub from_parts: std::sync::OnceLock<FromParts>,
+    pub comparable_by_parts: bool,
     /// A boxed zero value.
     pub zero: fn() -> Gc<Val>,
     /// The element type of a pointer, slice, array, channel or map.
@@ -145,6 +145,34 @@ pub struct Type {
     pub direct: bool,
     /// Go's abi data of the type, made when first asked for (crate::abi).
     pub abi: crate::abi::AbiSlot,
+}
+
+pub struct FromParts {
+    pub size: usize,
+    pub comparable: bool,
+}
+
+impl Type {
+    /// Go's size of the type, as unsafe.Sizeof gives it.
+    pub fn size(&self) -> usize {
+        match self.given_size {
+            crate::go::SIZE_FROM_PARTS => self.from_parts().size,
+            size => size,
+        }
+    }
+
+    /// `==` on two values of the type; None when it is not comparable.
+    pub fn eq(&self) -> Option<EqualAt> {
+        self.given_eq.filter(|_| !self.comparable_by_parts || self.from_parts().comparable)
+    }
+
+    pub fn hash(&self) -> Option<HashAt> {
+        self.given_hash.filter(|_| !self.comparable_by_parts || self.from_parts().comparable)
+    }
+
+    fn from_parts(&self) -> &FromParts {
+        self.from_parts.get_or_init(|| crate::go::from_parts(self))
+    }
 }
 
 /// A type's pointer type, and `new` of the type boxed as that pointer.
@@ -782,7 +810,7 @@ impl PartialEq for Iface {
                 if !same(a, b) {
                     return false;
                 }
-                match a.eq {
+                match a.eq() {
                     Some(f) => {
                         if !std::ptr::eq(a, b) && self.val().type_id() != o.val().type_id() {
                             return false;
@@ -806,7 +834,7 @@ impl GoHash for Iface {
                 // SAFETY: the interface holds a value of its type.
                 h.write_u64(unsafe { crate::abi::made_hash(t, self.value_addr(), 0) } as u64)
             }
-            Some(t) => match t.hash {
+            Some(t) => match t.hash() {
                 Some(f) => {
                     h.write(t.name.as_bytes());
                     h.write_u64(unsafe { f(self.value_addr(), 0) } as u64)

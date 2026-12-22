@@ -389,7 +389,11 @@ func (e *Emitter) anonStructDecl(st *types.Struct) string {
 			compare = ""
 		}
 	}
-	fmt.Fprintf(&b, "go_struct!(%s { %s }%s);\n", self, strings.Join(fields, ", "), compare)
+	parts := ""
+	if len(tps) > 0 {
+		parts = " parts"
+	}
+	fmt.Fprintf(&b, "go_struct!(%s%s { %s }%s);\n", self, parts, strings.Join(fields, ", "), compare)
 	var tables [2]string
 	var wrappers strings.Builder
 	// Each table's receiver type, for the method expressions.

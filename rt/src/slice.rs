@@ -347,7 +347,7 @@ impl<T: crate::go::GoValue> Slice<T> {
     #[cold]
     fn larger_backing(len: usize, old_cap: usize) -> (*mut T, usize) {
         let t = T::go_type();
-        let cap = grow_cap(len, old_cap, t.size, !crate::go::has_pointers(t)).max(len);
+        let cap = grow_cap(len, old_cap, t.size(), !crate::go::has_pointers(t)).max(len);
         (backing::<T>(cap), cap)
     }
 

@@ -598,21 +598,18 @@ fn build<T: GoType + Zero>(name: String, pkg_path: &'static str, kind: Kind, siz
         }
         Parts::Struct(f) => fields = leak(f()),
     }
-    let size = match (size, kind) {
-        (SIZE_FROM_PARTS, Kind::Struct) => go_struct_size(fields),
-        (SIZE_FROM_PARTS, Kind::Array) => len * (elem.expect("array descriptor without element"))().size,
-        _ => size,
-    };
     Type {
         name,
         named,
         pkg_path,
         kind,
-        size,
+        given_size: size,
         methods,
         mnames,
-        eq,
-        hash,
+        given_eq: eq,
+        given_hash: hash,
+        from_parts: std::sync::OnceLock::new(),
+        comparable_by_parts: false,
         zero: zero_erased::<T>,
         elem,
         key,
@@ -679,24 +676,37 @@ pub fn describe_instance<T: GoType + Zero>(name: impl TypeName, pkg_path: &'stat
         return t;
     }
     let (eq, hash): (Option<EqualAt>, Option<HashAt>) = match &parts {
-        Parts::Struct(fields) if fields().iter().all(|f| (f.typ)().eq.is_some()) => (Some(eq_fields::<T>), Some(hash_fields::<T>)),
-        Parts::Array(elem, _, _) if elem().eq.is_some() => (Some(eq_elems::<T>), Some(hash_elems::<T>)),
+        Parts::Struct(_) => (Some(eq_fields::<T>), Some(hash_fields::<T>)),
+        Parts::Array(..) => (Some(eq_elems::<T>), Some(hash_elems::<T>)),
         _ => (None, None),
     };
-    cache(id, build::<T>(name.type_name(), pkg_path, kind, size, methods(), parts, eq, hash, ptr_of::<T>()))
+    let mut t = build::<T>(name.type_name(), pkg_path, kind, size, methods(), parts, eq, hash, ptr_of::<T>());
+    t.comparable_by_parts = true;
+    cache(id, t)
+}
+
+pub(crate) fn from_parts(t: &Type) -> crate::iface::FromParts {
+    match t.kind {
+        Kind::Struct => crate::iface::FromParts { size: go_struct_size(t.fields), comparable: t.fields.iter().all(|f| (f.typ)().eq().is_some()) },
+        Kind::Array => {
+            let elem = (t.elem.expect("array descriptor without element"))();
+            crate::iface::FromParts { size: t.len * elem.size(), comparable: elem.eq().is_some() }
+        }
+        _ => unreachable!("go2rust: {} has no parts", t.name),
+    }
 }
 
 unsafe fn eq_elems<T: GoType>(a: *const u8, b: *const u8) -> bool {
     let t = T::go_type();
     let e = (t.elem.expect("an array's element"))();
-    let eq = e.eq.expect("an element of a comparable array");
+    let eq = e.eq().expect("an element of a comparable array");
     (0..t.len).all(|i| eq(a.add(i * e.rsize), b.add(i * e.rsize)))
 }
 
 unsafe fn hash_elems<T: GoType>(a: *const u8, mut seed: usize) -> usize {
     let t = T::go_type();
     let e = (t.elem.expect("an array's element"))();
-    let hash = e.hash.expect("an element of a hashable array");
+    let hash = e.hash().expect("an element of a hashable array");
     for i in 0..t.len {
         seed = hash(a.add(i * e.rsize), seed);
     }
@@ -709,15 +719,7 @@ unsafe fn hash_elems<T: GoType>(a: *const u8, mut seed: usize) -> usize {
 /// left out), when every field's type has them. `methods` are those
 /// promoted from its embedded fields.
 pub fn describe_struct<T: GoType + Zero>(name: impl TypeName, methods: fn() -> Vec<Method>, fields: fn() -> Vec<Field>) -> &'static Type {
-    let id = TypeId::of::<T>();
-    if let Some(t) = cached(id) {
-        return t;
-    }
-    let fs = fields();
-    let comparable = fs.iter().all(|f| (f.typ)().eq.is_some());
-    let (eq, hash): (Option<EqualAt>, Option<HashAt>) = if comparable { (Some(eq_fields::<T>), Some(hash_fields::<T>)) } else { (None, None) };
-    let size = go_struct_size(&fs);
-    cache(id, build::<T>(name.type_name(), "", Kind::Struct, size, methods(), Parts::Struct(fields), eq, hash, ptr_of::<T>()))
+    describe_instance::<T>(name, "", Kind::Struct, SIZE_FROM_PARTS, methods, Parts::Struct(fields))
 }
 
 /// Go's alignment of a type.
@@ -742,8 +744,8 @@ fn go_struct_size(fs: &[Field]) -> usize {
         let a = go_align(ft);
         align = align.max(a);
         off = (off + a - 1) / a * a;
-        last = ft.size;
-        off += ft.size;
+        last = ft.size();
+        off += ft.size();
     }
     if off > 0 && last == 0 {
         off += 1;
@@ -754,14 +756,14 @@ fn go_struct_size(fs: &[Field]) -> usize {
 /// == of two values of an unnamed struct type, field by field.
 unsafe fn eq_fields<T: GoType>(a: *const u8, b: *const u8) -> bool {
     T::go_type().fields.iter().filter(|f| f.name != "_").all(|f| {
-        let eq = (f.typ)().eq.expect("a field of a comparable struct");
+        let eq = (f.typ)().eq().expect("a field of a comparable struct");
         eq(a.add(f.offset), b.add(f.offset))
     })
 }
 
 unsafe fn hash_fields<T: GoType>(a: *const u8, mut seed: usize) -> usize {
     for f in T::go_type().fields.iter().filter(|f| f.name != "_") {
-        let hash = (f.typ)().hash.expect("a field of a hashable struct");
+        let hash = (f.typ)().hash().expect("a field of a hashable struct");
         seed = hash(a.add(f.offset), seed);
     }
     seed
@@ -841,15 +843,7 @@ impl<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero> GoType for Map<K, 
 
 impl<T: GoType + Zero, const N: usize> GoType for [T; N] {
     fn go_type() -> &'static Type {
-        let id = TypeId::of::<Self>();
-        if let Some(t) = cached(id) {
-            return t;
-        }
-        let e = T::go_type();
-        let eq = e.eq.map(|_| eq_elems::<Self> as EqualAt);
-        let hash = e.hash.map(|_| hash_elems::<Self> as HashAt);
-        let t = build::<Self>(format!("[{}]{}", N, e.name), "", Kind::Array, N * e.size, Vec::new(), Parts::array::<T, N>(), eq, hash, ptr_of::<Self>());
-        cache(id, t)
+        describe_instance::<Self>(|| format!("[{}]{}", N, T::go_type().name), "", Kind::Array, SIZE_FROM_PARTS, Vec::new, Parts::array::<T, N>())
     }
 }
 
@@ -1764,18 +1758,25 @@ macro_rules! go_struct {
     // The type parameters, written once in each expansion: a macro
     // cannot repeat them inside the optional compare part.
     ($name:ident <$($tp:ident),*> { $($f:ident),* } compare { $($c:ident : $ct:ty),* }) => {
-        $crate::go_struct!(@zero $name [$($tp),*] { $($f),* });
+        $crate::go_struct!(@zero ($crate::go::GoValue) $name [$($tp),*] { $($f),* });
         $crate::go_struct!(@compare $name [$($tp),*] { $($c : $ct),* });
     };
     ($name:ident <$($tp:ident),*> { $($f:ident),* }) => {
-        $crate::go_struct!(@zero $name [$($tp),*] { $($f),* });
+        $crate::go_struct!(@zero ($crate::go::GoValue) $name [$($tp),*] { $($f),* });
+    };
+    ($name:ident <$($tp:ident),*> parts { $($f:ident),* } compare { $($c:ident : $ct:ty),* }) => {
+        $crate::go_struct!(@zero ($crate::mem::Zero) $name [$($tp),*] { $($f),* });
+        $crate::go_struct!(@compare $name [$($tp),*] { $($c : $ct),* });
+    };
+    ($name:ident <$($tp:ident),*> parts { $($f:ident),* }) => {
+        $crate::go_struct!(@zero ($crate::mem::Zero) $name [$($tp),*] { $($f),* });
     };
     ($name:ident { $($f:ident),* } $(compare { $($c:ident : $ct:ty),* })?) => {
-        $crate::go_struct!(@zero $name [] { $($f),* });
+        $crate::go_struct!(@zero ($crate::go::GoValue) $name [] { $($f),* });
         $($crate::go_struct!(@compare $name [] { $($c : $ct),* });)?
     };
-    (@zero $name:ident [$($tp:ident),*] { $($f:ident),* }) => {
-        impl<$($tp: $crate::go::GoValue),*> $crate::mem::Zero for $name<$($tp),*> {
+    (@zero ($bound:path) $name:ident [$($tp:ident),*] { $($f:ident),* }) => {
+        impl<$($tp: $bound),*> $crate::mem::Zero for $name<$($tp),*> {
             fn zero() -> Self {
                 $name { $($f: $crate::mem::Zero::zero()),* }
             }
@@ -1786,7 +1787,7 @@ macro_rules! go_struct {
     // the type parameters: a struct of a *T and an int compares whatever
     // T is.
     (@compare $name:ident [$($tp:ident),*] { $($c:ident : $ct:ty),* }) => {
-        impl<$($tp: $crate::go::GoValue),*> PartialEq for $name<$($tp),*>
+        impl<$($tp),*> PartialEq for $name<$($tp),*>
         where
             $($ct: PartialEq),*
         {
@@ -1794,7 +1795,7 @@ macro_rules! go_struct {
                 true $(&& self.$c == __o.$c)*
             }
         }
-        impl<$($tp: $crate::go::GoValue),*> $crate::iface::GoHash for $name<$($tp),*>
+        impl<$($tp),*> $crate::iface::GoHash for $name<$($tp),*>
         where
             $($ct: $crate::iface::GoHash),*
         {

@@ -509,11 +509,13 @@ fn made_descriptor(a: &AbiType) -> &'static Type {
         named: "",
         pkg_path: "",
         kind,
-        size: a.size_,
+        given_size: a.size_,
         methods: &[],
         mnames: &[],
-        eq: None,
-        hash: None,
+        given_eq: None,
+        given_hash: None,
+        from_parts: std::sync::OnceLock::new(),
+        comparable_by_parts: false,
         zero: made_zero,
         elem: None,
         key: None,
@@ -579,7 +581,7 @@ pub unsafe fn made_equal(t: &AbiType, p: *const u8, q: *const u8) -> bool {
 /// `p` holds a value of type `t`.
 pub unsafe fn made_hash(t: &AbiType, p: *const u8, mut seed: usize) -> usize {
     if let Some(rt) = t.runtime_opt() {
-        return match rt.hash {
+        return match rt.hash() {
             Some(f) => f(p, seed),
             None => crate::panic::runtime_error(&format!("hash of unhashable type {}", rt.name)),
         };
@@ -814,10 +816,10 @@ fn key_hash_might_panic(t: &'static Type) -> bool {
 impl MapGroupLayout {
     fn of(key: &'static Type, elem: &'static Type) -> MapGroupLayout {
         let word = std::mem::size_of::<usize>();
-        let indirect_key = key.size > MAP_MAX_INLINE_BYTES;
-        let indirect_elem = elem.size > MAP_MAX_INLINE_BYTES;
-        let (key_size, key_align) = if indirect_key { (word, word) } else { (key.size, crate::go::go_align(key)) };
-        let (elem_size, elem_align) = if indirect_elem { (word, word) } else { (elem.size, crate::go::go_align(elem)) };
+        let indirect_key = key.size() > MAP_MAX_INLINE_BYTES;
+        let indirect_elem = elem.size() > MAP_MAX_INLINE_BYTES;
+        let (key_size, key_align) = if indirect_key { (word, word) } else { (key.size(), crate::go::go_align(key)) };
+        let (elem_size, elem_align) = if indirect_elem { (word, word) } else { (elem.size(), crate::go::go_align(elem)) };
         let slot_align = key_align.max(elem_align);
         let elem_off = key_size.next_multiple_of(elem_align);
         let slot_size = go_struct_end(elem_off + elem_size, elem_size, slot_align);
@@ -878,7 +880,7 @@ fn pointer_words(t: &'static Type, off: usize, out: &mut Vec<usize>) {
                 let e = e();
                 if crate::go::has_pointers(e) {
                     for i in 0..t.len {
-                        pointer_words(e, off + i * e.size, out);
+                        pointer_words(e, off + i * e.size(), out);
                     }
                 }
             }
@@ -918,13 +920,13 @@ unsafe fn fill(t: &'static Type, p: *mut AbiType) {
         tflag |= TFLAG_UNCOMMON;
     }
     let align = crate::go::go_align(t) as u8;
-    let equal = match t.eq {
+    let equal = match t.eq() {
         Some(eq) => Func::from(move |a: UPtr, b: UPtr| unsafe { eq(a.p, b.p) }),
         None => crate::mem::Zero::zero(),
     };
     let (ptr_bytes, gcdata) = gc_data(t);
     p.write(AbiType {
-        size_: t.size,
+        size_: t.size(),
         ptr_bytes,
         hash_: hash_name(t.name),
         tflag,
@@ -971,7 +973,7 @@ unsafe fn fill(t: &'static Type, p: *mut AbiType) {
             let m = p as *mut MapType;
             (*m).key = t.key.map_or(std::ptr::null(), abi_of);
             (*m).elem = t.elem.map_or(std::ptr::null(), abi_of);
-            if let Some(hash) = t.key.and_then(|k| k().hash) {
+            if let Some(hash) = t.key.and_then(|k| k().hash()) {
                 (*m).hasher = Func::from(move |key: UPtr, seed: usize| unsafe { hash(key.p, seed) });
             }
             if let (Some(k), Some(e)) = (t.key, t.elem) {
