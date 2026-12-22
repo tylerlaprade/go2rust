@@ -670,6 +670,11 @@ func (e *Emitter) sameMemory(v string, from, to types.Type) (string, bool) {
 			return v + ".cast::<" + e.rustType(tp.Elem()) + ">()", true
 		}
 	}
+	if fs, ok := core(from).(*types.Slice); ok {
+		if ts, ok := core(to).(*types.Slice); ok && !types.Identical(fs.Elem(), ts.Elem()) {
+			return v + ".cast::<" + e.rustType(ts.Elem()) + ">()", true
+		}
+	}
 	// A type parameter's value is its core struct's here: under and
 	// wrap reshape it.
 	from, to = structCore(from), structCore(to)

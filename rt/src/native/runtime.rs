@@ -477,11 +477,8 @@ impl GoHash for funcInfo {
     fn go_hash(&self, _h: &mut dyn std::hash::Hasher) {}
 }
 
-pub const GOOS: GoString = GoString::lit("linux");
-#[cfg(target_arch = "x86_64")]
-pub const GOARCH: GoString = GoString::lit("amd64");
-#[cfg(target_arch = "aarch64")]
-pub const GOARCH: GoString = GoString::lit("arm64");
+pub const GOOS: GoString = GoString::lit(crate::platform::GOOS);
+pub const GOARCH: GoString = GoString::lit(crate::platform::GOARCH);
 pub const Compiler: GoString = GoString::lit("gc");
 
 /// The version of the Go toolchain the program was translated with.

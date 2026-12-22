@@ -160,7 +160,9 @@ Each step ends with every fixture passing and self-hosting identical.
    Objects held only in its thread-locals were freed. Go code already
    runs on spawned threads (`run_main`), and the first thread only joins.
    That thread's TLS block still has to be registered as a root, because
-   std keeps allocations there.
+   std keeps allocations there. On macOS every thread's block is
+   allocated apart from its stack, so each thread registers its own
+   (`rt/src/platform.rs`).
    Allocations aligned past 16 bytes, such as `mpsc`'s cache-padded
    slots, need `GC_memalign`.
 2. **Switch the runtime's memory, keeping its API.** Thin `Copy`

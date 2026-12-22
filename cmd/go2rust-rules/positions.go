@@ -306,12 +306,10 @@ func lineFile(adjusted, goFile string) string {
 	return adjusted
 }
 
-// linesSection is the crate root's static that puts its files' tables
-// in the section go_lines.
 func linesSection(names []string) string {
 	var inc []string
 	for _, n := range names {
-		inc = append(inc, fmt.Sprintf("include_bytes!(%q)", strings.TrimSuffix(n, ".rs")+".lines"))
+		inc = append(inc, fmt.Sprintf("%q", strings.TrimSuffix(n, ".rs")+".lines"))
 	}
-	return fmt.Sprintf("\n/// Where each line of this crate's Rust comes from in its Go, for\n/// runtime.Caller (gort::lines).\n#[used]\n#[link_section = \"go_lines\"]\nstatic GO_LINES: [&[u8]; %d] = [%s];\n", len(inc), strings.Join(inc, ", "))
+	return fmt.Sprintf("\n// Where each line of this crate's Rust comes from in its Go, for\n// runtime.Caller (gort::lines).\ngort::line_tables![%s];\n", strings.Join(inc, ", "))
 }

@@ -121,6 +121,11 @@ pub fn grow_cap(new_len: usize, old_cap: usize, size: usize, noscan: bool) -> us
 
 impl<T> Slice<T> {
     #[inline]
+    pub fn cast<U>(&self) -> Slice<U> {
+        Slice { p: self.p as *mut U, len: self.len, cap: self.cap }
+    }
+
+    #[inline]
     pub fn len(&self) -> isize {
         self.len as isize
     }

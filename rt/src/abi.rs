@@ -657,30 +657,22 @@ fn allocate(t: &'static Type) -> *mut AbiType {
     p
 }
 
-extern "C" {
-    // The section's bounds, which the linker defines.
-    static __start_go_types: u8;
-    static __stop_go_types: u8;
+#[macro_export]
+macro_rules! type_links {
+    ($($t:ty),* $(,)?) => {
+        $crate::linked_entries!("go_types", GO_TYPES: [fn() -> &'static $crate::Type; { const N: usize = [$(stringify!($t)),*].len(); N }] = [$(<$t as $crate::go::GoType>::go_type),*]);
+    };
 }
 
-/// A type of the runtime's own, so that every program has the section.
-#[used]
-#[link_section = "go_types"]
-static RUNTIME_TYPES: [fn() -> &'static Type; 1] = [<bool as crate::go::GoType>::go_type];
+// A type of the runtime's own, so that every program has the section.
+crate::type_links![bool];
 
 /// Describes the types the crates list in the section go_types, the
 /// unnamed types each package's code uses (rules' typeLinks), once.
 fn describe_linked() {
     static DONE: std::sync::Once = std::sync::Once::new();
     DONE.call_once(|| {
-        // SAFETY: the linker puts every crate's entries between the two
-        // symbols, one after another.
-        let all: &[fn() -> &'static Type] = unsafe {
-            let start = std::ptr::addr_of!(__start_go_types) as *const fn() -> &'static Type;
-            let end = std::ptr::addr_of!(__stop_go_types) as *const fn() -> &'static Type;
-            std::slice::from_raw_parts(start, end.offset_from(start) as usize)
-        };
-        for f in all {
+        for f in crate::platform::linked_slice!("go_types", fn() -> &'static Type) {
             f();
         }
     });
@@ -731,23 +723,14 @@ pub(crate) mod arena {
     pub static TOP: AtomicUsize = AtomicUsize::new(0);
     static LOCK: Mutex<usize> = Mutex::new(0);
 
-    extern "C" {
-        fn mmap(addr: *mut std::ffi::c_void, len: usize, prot: i32, flags: i32, fd: i32, off: i64) -> *mut std::ffi::c_void;
-    }
-
     /// `n` zeroed bytes, 8-aligned.
     pub fn alloc(n: usize) -> *mut u8 {
         let mut rooted = LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut base = BASE.load(Ordering::Acquire);
         if base == 0 {
-            // PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS|MAP_NORESERVE.
-            #[cfg(target_os = "linux")]
-            let flags = 0x02 | 0x20 | 0x4000;
-            #[cfg(not(target_os = "linux"))]
-            let flags = 0x02 | 0x1000;
             // SAFETY: a fresh anonymous mapping.
-            let p = unsafe { mmap(std::ptr::null_mut(), RESERVE, 0x1 | 0x2, flags, -1, 0) } as *mut u8;
-            assert!(p as isize != -1, "go2rust: cannot reserve room for type data");
+            let p = unsafe { libc::mmap(std::ptr::null_mut(), RESERVE, libc::PROT_READ | libc::PROT_WRITE, libc::MAP_PRIVATE | libc::MAP_ANONYMOUS | libc::MAP_NORESERVE, -1, 0) };
+            assert!(p != libc::MAP_FAILED, "go2rust: cannot reserve room for type data");
             base = p as usize;
             TOP.store(base, Ordering::Release);
             *rooted = base;

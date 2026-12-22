@@ -21,6 +21,7 @@ pub mod mem;
 pub mod native;
 pub mod num;
 pub mod panic;
+pub mod platform;
 pub mod print;
 pub mod regabi;
 pub mod sched;
@@ -36,6 +37,7 @@ pub use go::{describe, describe_comparable, describe_instance, describe_interfac
 pub use print::Printable;
 pub use iface::{Field, GoHash, Iface, Kind, Method, NonEmpty, Type, Val};
 pub use map::{Map, MapIter, StrIter};
+pub use native::internal_abi::trampoline;
 pub use mem::{Gc, Ptr, UPtr, Zero};
 pub use num::{GoInt, C128, C64};
 pub use panic::{Defers, GoPanic, RangeDefers};

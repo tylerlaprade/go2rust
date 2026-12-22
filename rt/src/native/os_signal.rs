@@ -3,21 +3,11 @@
 //! wakes signal_recv, which os/signal's delivery goroutine calls in a
 //! loop; a signal's disposition is the process's, set with signal(2).
 
-use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::OnceLock;
 
-extern "C" {
-    fn signal(signum: i32, handler: usize) -> usize;
-    fn sigaction(signum: i32, act: *const u8, old: *mut u8) -> i32;
-    fn eventfd(initval: u32, flags: i32) -> i32;
-    fn read(fd: i32, buf: *mut c_void, n: usize) -> isize;
-    fn write(fd: i32, buf: *const c_void, n: usize) -> isize;
-}
+use super::Wake;
 
-const SIG_DFL: usize = 0;
-const SIG_IGN: usize = 1;
-const EFD_CLOEXEC: i32 = 0o2000000;
 /// The signals a mask holds: 1 to 64.
 const NSIG: u32 = 65;
 
@@ -29,24 +19,16 @@ static IGNORED: AtomicU64 = AtomicU64::new(0);
 /// delivering: it is idle again when it next asks for one.
 static DELIVERING: AtomicBool = AtomicBool::new(false);
 
-/// The eventfd the handler writes to, made before any signal is caught.
-fn wake() -> i32 {
-    static FD: OnceLock<i32> = OnceLock::new();
-    *FD.get_or_init(|| {
-        let fd = unsafe { eventfd(0, EFD_CLOEXEC) };
-        if fd < 0 {
-            super::fatal(&crate::string::GoString::from_str("os/signal: no eventfd for the signal queue"));
-        }
-        fd
-    })
+fn wake() -> &'static Wake {
+    static WAKE: OnceLock<Wake> = OnceLock::new();
+    WAKE.get_or_init(|| Wake::new().unwrap_or_else(|e| super::fatal(&crate::string::GoString::from_str(&format!("os/signal: no pipe for the signal queue: {e}")))))
 }
 
 /// The handler of a caught signal: async-signal-safe, an atomic and a
 /// write(2).
 extern "C" fn caught(sig: i32) {
     PENDING.fetch_or(1u64 << (sig as u32 % 64), Ordering::SeqCst);
-    let one: u64 = 1;
-    unsafe { write(wake(), std::ptr::from_ref(&one).cast(), 8) };
+    wake().wake();
 }
 
 fn valid(sig: u32) -> bool {
@@ -60,13 +42,13 @@ pub fn signal_enable(sig: u32) {
     }
     wake();
     IGNORED.fetch_and(!(1u64 << (sig % 64)), Ordering::SeqCst);
-    unsafe { signal(sig as i32, caught as extern "C" fn(i32) as usize) };
+    unsafe { libc::signal(sig as i32, caught as extern "C" fn(i32) as usize) };
 }
 
 /// Gives sig its default disposition again.
 pub fn signal_disable(sig: u32) {
     if valid(sig) {
-        unsafe { signal(sig as i32, SIG_DFL) };
+        unsafe { libc::signal(sig as i32, libc::SIG_DFL) };
     }
 }
 
@@ -74,7 +56,7 @@ pub fn signal_disable(sig: u32) {
 pub fn signal_ignore(sig: u32) {
     if valid(sig) {
         IGNORED.fetch_or(1u64 << (sig % 64), Ordering::SeqCst);
-        unsafe { signal(sig as i32, SIG_IGN) };
+        unsafe { libc::signal(sig as i32, libc::SIG_IGN) };
     }
 }
 
@@ -87,9 +69,8 @@ pub fn signal_ignored(sig: u32) -> bool {
     if IGNORED.load(Ordering::SeqCst) & (1u64 << (sig % 64)) != 0 {
         return true;
     }
-    // struct sigaction: the handler is its first word.
-    let mut old = [0u8; 256];
-    unsafe { sigaction(sig as i32, std::ptr::null(), old.as_mut_ptr()) == 0 && usize::from_ne_bytes(old[..8].try_into().unwrap()) == SIG_IGN }
+    let mut old = std::mem::MaybeUninit::<libc::sigaction>::uninit();
+    unsafe { libc::sigaction(sig as i32, std::ptr::null(), old.as_mut_ptr()) == 0 && old.assume_init().sa_sigaction == libc::SIG_IGN }
 }
 
 /// Waits for a caught signal and returns it, the lowest first.
@@ -105,8 +86,7 @@ pub fn signal_recv() -> u32 {
             }
             continue;
         }
-        let mut n = 0u64;
-        unsafe { read(wake(), std::ptr::from_mut(&mut n).cast(), 8) };
+        wake().wait();
     }
 }
 

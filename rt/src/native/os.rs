@@ -11,13 +11,9 @@ pub fn runtime_args() -> Slice<GoString> {
 /// program with SIGPIPE, as Go's does. Rust starts with SIGPIPE ignored,
 /// so the default action comes back first.
 pub fn sigpipe() {
-    use super::internal_runtime_syscall::{call, nr};
-    const SIGPIPE: usize = 13;
-    // struct sigaction { handler, flags, restorer, mask }, all zero: SIG_DFL.
-    let act = [0usize; 4];
-    let _ = call(nr::RT_SIGACTION, &[SIGPIPE, act.as_ptr() as usize, 0, 8]);
-    if let Ok(pid) = call(nr::GETPID, &[]) {
-        let _ = call(nr::KILL, &[pid, SIGPIPE]);
+    unsafe {
+        libc::signal(libc::SIGPIPE, libc::SIG_DFL);
+        libc::kill(libc::getpid(), libc::SIGPIPE);
     }
     std::process::exit(2)
 }
@@ -33,4 +29,9 @@ pub fn runtime_beforeExit(_exit_code: isize) {}
 
 pub fn runtime_rand() -> u64 {
     super::rand64()
+}
+
+#[cfg(target_os = "macos")]
+pub fn executablePath() -> GoString {
+    std::env::current_exe().map(|p| GoString::from_vec(p.into_os_string().into_encoded_bytes())).unwrap_or(GoString::lit(""))
 }

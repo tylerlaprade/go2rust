@@ -193,6 +193,10 @@ impl<F: ?Sized> Func<F> {
         Self::framed(other.frame().unwrap_or(Frame::First), c)
     }
 
+    pub(crate) fn code_name(&self) -> &'static str {
+        self.object().map_or("", |b| (b.code)().1)
+    }
+
     /// The address that stands for the function's code, for %p and
     /// reflect's Value.Pointer, as gc's is the code pointer: one for every
     /// function value of one function. Nil's is 0.

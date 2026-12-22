@@ -231,15 +231,15 @@ The network poller is internal/poll's runtime-supplied hooks
 (`runtime_pollOpen`, `runtime_pollWait`, `runtime_pollSetDeadline`, ...,
 in `rt/src/native/internal_poll.rs`). Every goroutine is a thread, so a
 goroutine that waits for a descriptor blocks its thread in poll(2) on it,
-with the deadline as the timeout, and on an eventfd that closing the
-descriptor or moving the deadline writes to. As with gc's epoll, a regular
+with the deadline as the timeout, and on a pipe that closing the
+descriptor or moving the deadline writes to. As with gc's poller, a regular
 file or a directory is refused (EPERM) and stays in blocking mode; sockets,
 pipes and terminals are watched, so net, os/exec's pipes and deadlines work
 as in Go.
 
 os/signal's hooks (`signal_enable`, `signal_recv`, ..., in
 `rt/src/native/os_signal.rs`) are gc's signal queue: a caught signal's
-handler marks it pending and wakes `signal_recv` through an eventfd, and a
+handler marks it pending and wakes `signal_recv` through a pipe, and a
 signal's disposition is set with signal(2).
 
 ## State of enforcement

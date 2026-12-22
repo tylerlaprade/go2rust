@@ -377,10 +377,36 @@ func (e *Emitter) nativeFunc(d *ast.FuncDecl) string {
 	if res != "()" {
 		head += " -> " + res
 	}
+	if body := trampolineBody(d); body != "" {
+		return fmt.Sprintf("%s {\n%s}\n\n", head, body)
+	}
 	if call := e.linkedCall(d, args); call != "" {
 		return fmt.Sprintf("%s {\n    %s\n}\n\n", head, call)
 	}
 	return fmt.Sprintf("%s {\n    gort::native::%s::%s(%s)\n}\n\n", head, nativeModule(e.pkg.Path()), ident(d.Name.Name), strings.Join(args, ", "))
+}
+
+func trampolineBody(d *ast.FuncDecl) string {
+	if d.Doc == nil {
+		return ""
+	}
+	for _, c := range d.Doc.List {
+		f := strings.Fields(strings.TrimPrefix(c.Text, "//go:cgo_import_dynamic "))
+		if !strings.HasPrefix(c.Text, "//go:cgo_import_dynamic ") || len(f) != 3 || f[0]+"_trampoline" != d.Name.Name {
+			continue
+		}
+		return fmt.Sprintf("    %s\n    extern \"C\" {\n        #[link_name = %q]\n        static %s: u8;\n    }\n    gort::trampoline(&raw const %s)\n", linkAttribute(strings.Trim(f[2], `"`)), f[1], f[0], f[0])
+	}
+	return ""
+}
+
+func linkAttribute(path string) string {
+	name := path[strings.LastIndex(path, "/")+1:]
+	if strings.Contains(path, ".framework/") {
+		return fmt.Sprintf("#[link(name = %q, kind = \"framework\")]", name)
+	}
+	name, _, _ = strings.Cut(strings.TrimPrefix(name, "lib"), ".")
+	return fmt.Sprintf("#[link(name = %q)]", name)
 }
 
 // linkedCall is the body of a function declared without one whose
@@ -433,6 +459,13 @@ func (e *Emitter) linkedCall(d *ast.FuncDecl, args []string) string {
 		// A function that names itself (//go:linkname clone maps.clone)
 		// is one the runtime pushes to the package: a native.
 		if fn, ok := pkg.Scope().Lookup(sym).(*types.Func); ok && fn != e.facts.Types.Defs[d.Name] {
+			from := e.facts.Types.Defs[d.Name].Type().(*types.Signature).Params()
+			to := fn.Type().(*types.Signature).Params()
+			for i := range args {
+				if i < to.Len() && !types.Identical(from.At(i).Type(), to.At(i).Type()) {
+					args[i] = e.convertValue(args[i], from.At(i).Type(), to.At(i).Type())
+				}
+			}
 			return fmt.Sprintf("%s(%s)", e.objName(fn), strings.Join(args, ", "))
 		}
 		return ""
@@ -963,6 +996,9 @@ func (e *Emitter) globalVarSpec(s *ast.ValueSpec, d *ast.GenDecl) string {
 		if value, ok := e.embeddedValue(s, v.Type()); ok {
 			init = "Ptr::new(" + value + ")"
 		}
+		if runtimeVariable(v) {
+			init = fmt.Sprintf("Ptr::new(gort::native::%s::%s())", nativeModule(e.pkg.Path()), ident(n.Name))
+		}
 		fmt.Fprintf(&b, "pub fn %s() -> Ptr<%s> {\n    static V: std::sync::OnceLock<Ptr<%s>> = std::sync::OnceLock::new();\n    *V.get_or_init(|| %s)\n}\n", ident(n.Name), t, t, init)
 	}
 	// The variables' initializer, which the package initializer calls in
@@ -1030,6 +1066,10 @@ func (e *Emitter) constValue(v constant.Value, t types.Type) string {
 func fitsInt64(v constant.Value) bool {
 	_, exact := constant.Int64Val(v)
 	return exact
+}
+
+func runtimeVariable(v *types.Var) bool {
+	return v.Pkg().Path() == "os" && v.Name() == "executablePath"
 }
 
 func NativePackage(path string) bool {

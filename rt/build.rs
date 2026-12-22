@@ -22,8 +22,6 @@ fn main() {
     link_collector();
 }
 
-/// Finds libgc through pkg-config, or else as the shared library a
-/// distribution installs without its development link, `libgc.so.1`.
 fn link_collector() {
     if let Ok(out) = Command::new("pkg-config").args(["--libs-only-L", "bdw-gc"]).output() {
         if out.status.success() {
@@ -32,6 +30,13 @@ fn link_collector() {
                     println!("cargo:rustc-link-search=native={dir}");
                 }
             }
+            println!("cargo:rustc-link-lib=dylib=gc");
+            return;
+        }
+    }
+    for dir in ["/opt/homebrew/lib", "/usr/local/lib"] {
+        if Path::new(dir).join("libgc.dylib").exists() {
+            println!("cargo:rustc-link-search=native={dir}");
             println!("cargo:rustc-link-lib=dylib=gc");
             return;
         }
@@ -49,5 +54,5 @@ fn link_collector() {
             return;
         }
     }
-    panic!("go2rust: the runtime needs Boehm GC (libgc); install it, e.g. `apt install libgc-dev`");
+    panic!("go2rust: the runtime needs Boehm GC (libgc); install it with `apt install libgc-dev` or `brew install bdw-gc`");
 }

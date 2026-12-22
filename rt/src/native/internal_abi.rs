@@ -1,7 +1,18 @@
 //! internal/abi's functions declared without a body: the compiler's
 //! intrinsics. The rest of the package is translated from its source.
 
+use std::cell::Cell;
+
+use crate::func::Func;
 use crate::iface::Iface;
+
+thread_local! {
+    static TRAMPOLINE_TO: Cell<usize> = const { Cell::new(0) };
+}
+
+pub fn trampoline(f: *const u8) {
+    TRAMPOLINE_TO.set(f as usize);
+}
 
 /// A function's entry: here its code word, which stands for its code
 /// (crate::func). reflect asks for its two stubs' (makeFuncStub,
@@ -9,6 +20,10 @@ use crate::iface::Iface;
 /// notes which words those are, by the stubs' names, so that it knows
 /// such an object when a call meets one (crate::func::REFLECT_STUBS).
 pub fn FuncPCABI0(f: Iface) -> usize {
+    let to = trampoline_to(&f);
+    if to != 0 {
+        return to;
+    }
     let code = code_of(&f);
     if let Some(name) = crate::func::code_name(code) {
         let stub = if name.ends_with("::makeFuncStub") {
@@ -23,6 +38,16 @@ pub fn FuncPCABI0(f: Iface) -> usize {
         }
     }
     code
+}
+
+fn trampoline_to(f: &Iface) -> usize {
+    let (jump, ok) = f.assert_ok::<Func<dyn Fn() + Send + Sync>>();
+    if !ok || jump.is_nil() || !jump.code_name().ends_with("_trampoline") {
+        return 0;
+    }
+    TRAMPOLINE_TO.set(0);
+    jump.get()();
+    TRAMPOLINE_TO.get()
 }
 
 pub fn FuncPCABIInternal(f: Iface) -> usize {

@@ -1,0 +1,81 @@
+//! syscall's calls of libSystem, macOS's system interface: `f` is a C
+//! function's address, as internal/abi.FuncPCABI0 gives it.
+
+use crate::go::GoUnder;
+
+type C9 = unsafe extern "C" fn(usize, usize, usize, usize, usize, usize, usize, usize, usize) -> usize;
+
+unsafe fn call(f: usize, a: [usize; 6], variadic: usize) -> usize {
+    let f = std::mem::transmute::<usize, C9>(f);
+    f(a[0], a[1], a[2], a[3], a[4], a[5], 0, 0, variadic)
+}
+
+fn result<E: GoUnder<Under = usize>>(r: usize, failed: bool) -> (usize, usize, E) {
+    (r, 0, E::wrap(if failed { super::errno() as usize } else { 0 }))
+}
+
+fn failed32(r: usize) -> bool {
+    r as i32 == -1
+}
+
+pub fn syscall<E: GoUnder<Under = usize>>(f: usize, a1: usize, a2: usize, a3: usize) -> (usize, usize, E) {
+    let r = unsafe { call(f, [a1, a2, a3, 0, 0, 0], a3) };
+    result(r, failed32(r))
+}
+
+pub fn syscallX<E: GoUnder<Under = usize>>(f: usize, a1: usize, a2: usize, a3: usize) -> (usize, usize, E) {
+    let r = unsafe { call(f, [a1, a2, a3, 0, 0, 0], a3) };
+    result(r, r == usize::MAX)
+}
+
+pub fn syscallPtr<E: GoUnder<Under = usize>>(f: usize, a1: usize, a2: usize, a3: usize) -> (usize, usize, E) {
+    let r = unsafe { call(f, [a1, a2, a3, 0, 0, 0], a3) };
+    result(r, r == 0)
+}
+
+pub fn syscall6<E: GoUnder<Under = usize>>(f: usize, a1: usize, a2: usize, a3: usize, a4: usize, a5: usize, a6: usize) -> (usize, usize, E) {
+    let r = unsafe { call(f, [a1, a2, a3, a4, a5, a6], a4) };
+    result(r, failed32(r))
+}
+
+pub fn syscall6X<E: GoUnder<Under = usize>>(f: usize, a1: usize, a2: usize, a3: usize, a4: usize, a5: usize, a6: usize) -> (usize, usize, E) {
+    let r = unsafe { call(f, [a1, a2, a3, a4, a5, a6], a4) };
+    result(r, r == usize::MAX)
+}
+
+pub fn syscall9<E: GoUnder<Under = usize>>(f: usize, a1: usize, a2: usize, a3: usize, a4: usize, a5: usize, a6: usize, a7: usize, a8: usize, a9: usize) -> (usize, usize, E) {
+    let r = unsafe { std::mem::transmute::<usize, C9>(f)(a1, a2, a3, a4, a5, a6, a7, a8, a9) };
+    result(r, failed32(r))
+}
+
+pub fn rawSyscall<E: GoUnder<Under = usize>>(f: usize, a1: usize, a2: usize, a3: usize) -> (usize, usize, E) {
+    syscall(f, a1, a2, a3)
+}
+
+pub fn rawSyscall6<E: GoUnder<Under = usize>>(f: usize, a1: usize, a2: usize, a3: usize, a4: usize, a5: usize, a6: usize) -> (usize, usize, E) {
+    syscall6(f, a1, a2, a3, a4, a5, a6)
+}
+
+#[allow(deprecated)]
+pub fn Syscall6<E: GoUnder<Under = usize>>(trap: usize, a1: usize, a2: usize, a3: usize, a4: usize, a5: usize, a6: usize) -> (usize, usize, E) {
+    let r = unsafe { libc::syscall(trap as i32, a1, a2, a3, a4, a5, a6) } as usize;
+    result(r, failed32(r))
+}
+
+pub fn Syscall<E: GoUnder<Under = usize>>(trap: usize, a1: usize, a2: usize, a3: usize) -> (usize, usize, E) {
+    Syscall6(trap, a1, a2, a3, 0, 0, 0)
+}
+
+pub fn RawSyscall<E: GoUnder<Under = usize>>(trap: usize, a1: usize, a2: usize, a3: usize) -> (usize, usize, E) {
+    Syscall6(trap, a1, a2, a3, 0, 0, 0)
+}
+
+pub fn RawSyscall6<E: GoUnder<Under = usize>>(trap: usize, a1: usize, a2: usize, a3: usize, a4: usize, a5: usize, a6: usize) -> (usize, usize, E) {
+    Syscall6(trap, a1, a2, a3, a4, a5, a6)
+}
+
+#[allow(deprecated)]
+pub fn Syscall9<E: GoUnder<Under = usize>>(trap: usize, a1: usize, a2: usize, a3: usize, a4: usize, a5: usize, a6: usize, a7: usize, a8: usize, a9: usize) -> (usize, usize, E) {
+    let r = unsafe { libc::syscall(trap as i32, a1, a2, a3, a4, a5, a6, a7, a8, a9) } as usize;
+    result(r, failed32(r))
+}

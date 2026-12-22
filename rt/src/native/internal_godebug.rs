@@ -17,9 +17,8 @@ pub fn setUpdate(update: Func<dyn Fn(GoString, GoString) + Send + Sync>) {
 }
 
 pub fn write(fd: usize, p: UPtr, n: i32) -> i32 {
-    use super::internal_runtime_syscall::{call, nr};
-    match call(nr::WRITE, &[fd, p.p as usize, n as usize]) {
-        Ok(r) => r as i32,
-        Err(e) => -(e as i32),
+    match unsafe { libc::write(fd as i32, p.p as *const std::ffi::c_void, n as usize) } {
+        -1 => -super::errno(),
+        r => r as i32,
     }
 }

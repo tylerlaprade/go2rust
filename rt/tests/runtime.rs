@@ -45,6 +45,30 @@ fn switches_there_and_back() {
     assert!(!c.fresh());
 }
 
+thread_local! {
+    static HELD: [Cell<*mut u8>; 100] = const { [const { Cell::new(std::ptr::null_mut()) }; 100] };
+}
+
+#[inline(never)]
+fn held_and_dropped() -> (Vec<gort::gc::Weak>, Vec<gort::gc::Weak>) {
+    let object = || Box::into_raw(Box::new([7u8; 64])) as *mut u8;
+    let held = HELD.with(|h| h.iter().map(|c| {
+        c.set(object());
+        gort::gc::Weak::new(c.get())
+    }).collect());
+    let dropped = (0..100).map(|_| gort::gc::Weak::new(object())).collect();
+    (held, dropped)
+}
+
+fn thread_locals_hold_objects() {
+    let (held, dropped) = held_and_dropped();
+    std::hint::black_box(deep_frames(16));
+    gort::gc::collect();
+    let live = |of: &[gort::gc::Weak]| of.iter().filter(|w| !w.get().is_null()).count();
+    assert_eq!(live(&held), 100);
+    assert!(live(&dropped) < 50, "the collector freed only {} of 100", 100 - live(&dropped));
+}
+
 #[inline(never)]
 fn deep_frames(n: usize) -> usize {
     let pad = [n as u8; 4096];
@@ -482,9 +506,31 @@ fn append_shared_storage() {
     assert_eq!((one.len(), one.cap()), (1, 1));
 }
 
+#[cfg(target_os = "macos")]
+fn variadic_c_functions_get_their_arguments() {
+    use gort::native::syscall::{syscall, syscall6};
+    use std::os::unix::fs::PermissionsExt;
+    let path = std::env::temp_dir().join(format!("gort-variadic-{}", std::process::id()));
+    let c_path = std::ffi::CString::new(path.to_str().unwrap()).unwrap();
+    let create = (libc::O_CREAT | libc::O_RDWR) as usize;
+    for mode in [0o600, 0o440] {
+        let (fd, _, errno) = syscall::<usize>(libc::open as *const () as usize, c_path.as_ptr() as usize, create, mode);
+        assert_eq!(errno, 0);
+        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, mode as u32);
+        assert_eq!(syscall::<usize>(libc::close as *const () as usize, fd, 0, 0).2, 0);
+        std::fs::remove_file(&path).unwrap();
+        let (fd, _, errno) = syscall6::<usize>(libc::openat as *const () as usize, libc::AT_FDCWD as usize, c_path.as_ptr() as usize, create, mode, 0, 0);
+        assert_eq!(errno, 0);
+        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, mode as u32);
+        assert_eq!(syscall::<usize>(libc::close as *const () as usize, fd, 0, 0).2, 0);
+        std::fs::remove_file(&path).unwrap();
+    }
+}
+
 fn main() {
     gort::gc::init();
-    let tests: &[(&str, fn())] = &[("append_with_spare_capacity", append_with_spare_capacity), ("append_shared_storage", append_shared_storage), ("switches_there_and_back", switches_there_and_back), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("function_objects", function_objects), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
+    let tests: &[(&str, fn())] = &[("append_with_spare_capacity", append_with_spare_capacity), ("append_shared_storage", append_shared_storage), ("switches_there_and_back", switches_there_and_back), ("thread_locals_hold_objects", thread_locals_hold_objects), #[cfg(target_os = "macos")] ("variadic_c_functions_get_their_arguments", variadic_c_functions_get_their_arguments), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("function_objects", function_objects), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
+    thread_locals_hold_objects();
     let filter = std::env::args().nth(1).filter(|a| !a.starts_with('-'));
     let mut failed = 0;
     for (name, f) in tests {

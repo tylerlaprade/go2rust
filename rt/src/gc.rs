@@ -8,11 +8,11 @@
 //! in static data, and in the heap. A goroutine's thread is made through
 //! `spawn`, which registers it before it runs any Rust; a thread made by
 //! std's `thread::spawn` would allocate first. A thread registers its
-//! whole stack mapping, from pthread_getattr_np, because glibc keeps the
-//! thread's thread-local storage at the top of that mapping: Boehm's own
-//! GC_pthread_create would scan the stack only from its start routine's
-//! frame down, and miss it. The process's first thread keeps its
-//! thread-local storage apart; `init` registers that block as a root.
+//! whole stack, because glibc keeps the thread's thread-local storage at
+//! the top of the stack's mapping: Boehm's own GC_pthread_create would
+//! scan the stack only from its start routine's frame down, and miss it.
+//! Thread-local storage kept anywhere else is registered as a root
+//! (platform::thread_locals_off_stack) while its thread runs.
 
 use std::alloc::{GlobalAlloc, Layout};
 use std::ffi::c_void;
@@ -27,6 +27,7 @@ extern "C" {
     fn GC_free(p: *mut c_void);
     fn GC_realloc(p: *mut c_void, n: usize) -> *mut c_void;
     fn GC_add_roots(lo: *mut c_void, hi: *mut c_void);
+    fn GC_remove_roots(lo: *mut c_void, hi: *mut c_void);
     fn GC_gcollect();
     fn GC_get_heap_usage_safe(heap: *mut usize, free: *mut usize, unmapped: *mut usize, since_gc: *mut usize, total: *mut usize);
     fn GC_get_gc_no() -> usize;
@@ -54,13 +55,6 @@ extern "C" {
     fn GC_enable();
     fn GC_gcollect_and_unmap();
     fn GC_set_on_collection_event(f: Option<extern "C" fn(std::ffi::c_int)>);
-    fn pthread_create(t: *mut u64, attr: *const PthreadAttr, start: extern "C" fn(*mut c_void) -> *mut c_void, arg: *mut c_void) -> i32;
-    fn pthread_join(t: u64, ret: *mut *mut c_void) -> i32;
-    fn pthread_detach(t: u64) -> i32;
-    fn pthread_attr_init(a: *mut PthreadAttr) -> i32;
-    fn pthread_attr_setstacksize(a: *mut PthreadAttr, n: usize) -> i32;
-    fn pthread_attr_destroy(a: *mut PthreadAttr) -> i32;
-    fn dl_iterate_phdr(f: extern "C" fn(*const PhdrInfo, usize, *mut c_void) -> i32, data: *mut c_void) -> i32;
 }
 
 /// The global allocator: the collector's heap.
@@ -130,7 +124,7 @@ pub fn init() {
         GC_set_warn_proc(no_warning);
         GC_init();
         GC_allow_register_threads();
-        register_first_thread_tls();
+        root_thread_locals();
         GC_set_on_collection_event(Some(collection_event));
     }
     set_gc_percent(gogc());
@@ -536,17 +530,13 @@ fn explicitly(collect: impl FnOnce()) {
 
 // ---- Threads.
 
-/// glibc's pthread_attr_t, with room to spare.
-#[repr(C, align(8))]
-struct PthreadAttr([u8; 64]);
-
 #[repr(C)]
 pub(crate) struct StackBase {
     mem_base: *mut c_void,
 }
 
 /// A thread the collector knows.
-pub struct Thread(u64);
+pub struct Thread(libc::pthread_t);
 
 /// The functions of threads made and not yet registered. Between
 /// pthread_create and the new thread's registration, nothing the
@@ -562,6 +552,7 @@ extern "C" fn start(arg: *mut c_void) -> *mut c_void {
         }
         GC_register_my_thread(&sb);
     }
+    let thread_locals = root_thread_locals();
     let mut starting = STARTING.lock().unwrap_or_else(|e| e.into_inner());
     let i = starting.iter().position(|a| *a == arg as usize).expect("go2rust: a thread started that spawn did not make");
     starting.swap_remove(i);
@@ -572,6 +563,9 @@ extern "C" fn start(arg: *mut c_void) -> *mut c_void {
     // panic before it gets here.
     let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f));
     unsafe {
+        if let Some(r) = thread_locals {
+            GC_remove_roots(r.start as *mut c_void, r.end as *mut c_void);
+        }
         GC_unregister_my_thread();
     }
     std::ptr::null_mut()
@@ -582,13 +576,13 @@ pub fn spawn(stack: usize, f: impl FnOnce() + Send + 'static) -> Thread {
     let f: Box<Box<dyn FnOnce() + Send>> = Box::new(Box::new(f));
     let arg = Box::into_raw(f) as *mut c_void;
     STARTING.lock().unwrap_or_else(|e| e.into_inner()).push(arg as usize);
-    let mut attr = PthreadAttr([0; 64]);
-    let mut t = 0u64;
+    let mut attr = std::mem::MaybeUninit::<libc::pthread_attr_t>::uninit();
+    let mut t: libc::pthread_t = 0;
     unsafe {
-        pthread_attr_init(&mut attr);
-        pthread_attr_setstacksize(&mut attr, stack);
-        let err = pthread_create(&mut t, &attr, start, arg);
-        pthread_attr_destroy(&mut attr);
+        libc::pthread_attr_init(attr.as_mut_ptr());
+        libc::pthread_attr_setstacksize(attr.as_mut_ptr(), stack);
+        let err = libc::pthread_create(&mut t, attr.as_ptr(), start, arg);
+        libc::pthread_attr_destroy(attr.as_mut_ptr());
         if err != 0 {
             panic!("go2rust: cannot start a thread: error {err}");
         }
@@ -600,90 +594,22 @@ impl Thread {
     /// Waits for the thread to finish.
     pub fn join(self) {
         unsafe {
-            pthread_join(self.0, std::ptr::null_mut());
+            libc::pthread_join(self.0, std::ptr::null_mut());
         }
     }
 
     /// Lets the thread finish on its own.
     pub fn detach(self) {
         unsafe {
-            pthread_detach(self.0);
+            libc::pthread_detach(self.0);
         }
     }
 }
 
-// ---- The first thread's thread-local storage.
-
-#[repr(C)]
-struct PhdrInfo {
-    addr: usize,
-    name: *const u8,
-    phdr: *const Phdr,
-    phnum: u16,
-}
-
-#[repr(C)]
-struct Phdr {
-    p_type: u32,
-    p_flags: u32,
-    p_offset: u64,
-    p_vaddr: u64,
-    p_paddr: u64,
-    p_filesz: u64,
-    p_memsz: u64,
-    p_align: u64,
-}
-
-const PT_TLS: u32 = 7;
-
-/// The executable's TLS segment: its size and alignment.
-extern "C" fn find_tls(info: *const PhdrInfo, _: usize, data: *mut c_void) -> i32 {
-    // SAFETY: dl_iterate_phdr passes valid program headers; the first
-    // object it reports is the executable.
-    unsafe {
-        let info = &*info;
-        for i in 0..info.phnum as usize {
-            let ph = &*info.phdr.add(i);
-            if ph.p_type == PT_TLS {
-                *(data as *mut (usize, usize)) = (ph.p_memsz as usize, ph.p_align.max(1) as usize);
-            }
-        }
-    }
-    1
-}
-
-/// The thread pointer, which glibc's TLS layout is measured from.
-#[inline]
-fn thread_pointer() -> usize {
-    let tp: usize;
-    #[cfg(target_arch = "x86_64")]
-    unsafe {
-        std::arch::asm!("mov {}, fs:0", out(reg) tp, options(nostack, readonly, preserves_flags));
-    }
-    #[cfg(target_arch = "aarch64")]
-    unsafe {
-        std::arch::asm!("mrs {}, tpidr_el0", out(reg) tp, options(nostack, nomem, preserves_flags));
-    }
-    tp
-}
-
-/// Registers the executable's static TLS block of the calling thread as
-/// a root. On x86-64 the block ends at the thread pointer; on arm64 it
-/// starts after the 16-byte thread control block.
-unsafe fn register_first_thread_tls() {
-    let mut seg = (0usize, 1usize);
-    dl_iterate_phdr(find_tls, &mut seg as *mut (usize, usize) as *mut c_void);
-    let (size, align) = seg;
-    if size == 0 {
-        return;
-    }
-    let span = size.div_ceil(align) * align + align;
-    let tp = thread_pointer();
-    #[cfg(target_arch = "x86_64")]
-    let (lo, hi) = (tp - span, tp);
-    #[cfg(target_arch = "aarch64")]
-    let (lo, hi) = (tp, tp + 16 + span);
-    GC_add_roots(lo as *mut c_void, hi as *mut c_void);
+fn root_thread_locals() -> Option<std::ops::Range<*mut u8>> {
+    let r = crate::platform::thread_locals_off_stack()?;
+    add_roots(r.start, r.end);
+    Some(r)
 }
 
 /// Has the collector scan `[lo, hi)` as roots at every collection: memory

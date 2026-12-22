@@ -17,6 +17,8 @@ pub mod crypto_internal_boring_sig;
 pub mod crypto_internal_fips140;
 pub mod crypto_internal_sysrand;
 pub mod crypto_rand;
+#[cfg(target_os = "macos")]
+pub mod crypto_x509_internal_macos;
 pub mod internal_abi;
 pub mod internal_bytealg;
 pub mod internal_chacha8rand;
@@ -26,6 +28,7 @@ pub mod internal_poll;
 pub mod internal_reflectlite;
 pub mod internal_runtime_maps;
 pub mod internal_runtime_sys;
+#[cfg(target_os = "linux")]
 pub mod internal_runtime_syscall;
 pub mod internal_sync;
 pub mod internal_syscall_unix;
@@ -48,8 +51,15 @@ pub mod runtime_trace;
 pub mod sync;
 pub mod sync_atomic;
 pub mod syscall;
+#[cfg(target_os = "macos")]
+mod syscall_darwin;
+#[cfg(target_os = "linux")]
+mod syscall_linux;
 pub mod time;
 pub mod unique;
+
+use std::io::{PipeReader, PipeWriter, Read, Write};
+use std::os::fd::{AsRawFd, RawFd};
 
 use crate::string::GoString;
 
@@ -62,6 +72,37 @@ pub(crate) fn fatal(msg: &GoString) -> ! {
     b.extend_from_slice(b"\n");
     crate::print::write_fd(2, &b);
     std::process::exit(2)
+}
+
+pub(crate) fn errno() -> i32 {
+    std::io::Error::last_os_error().raw_os_error().unwrap_or(0)
+}
+
+pub(crate) struct Wake {
+    reader: PipeReader,
+    writer: PipeWriter,
+}
+
+impl Wake {
+    pub(crate) fn new() -> std::io::Result<Wake> {
+        let (reader, writer) = std::io::pipe()?;
+        if unsafe { libc::fcntl(writer.as_raw_fd(), libc::F_SETFL, libc::O_NONBLOCK) } < 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        Ok(Wake { reader, writer })
+    }
+
+    pub(crate) fn fd(&self) -> RawFd {
+        self.reader.as_raw_fd()
+    }
+
+    pub(crate) fn wake(&self) {
+        let _ = (&self.writer).write(&[1]);
+    }
+
+    pub(crate) fn wait(&self) {
+        let _ = (&self.reader).read(&mut [0; 64]);
+    }
 }
 
 /// Nanoseconds on a monotonic clock, as the runtime's nanotime gives them.

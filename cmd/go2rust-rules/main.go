@@ -182,8 +182,8 @@ func pushedLinknames(pkgs []*packages.Package) map[string]string {
 		for _, f := range p.Syntax {
 			for _, cg := range f.Comments {
 				for _, c := range cg.List {
-					fields := strings.Fields(strings.TrimPrefix(c.Text, "//go:linkname "))
-					if !strings.HasPrefix(c.Text, "//go:linkname ") || len(fields) != 2 || !bodies[fields[0]] {
+					fields, ok := directive(c.Text, linkname)
+					if !ok || len(fields) != 2 || !bodies[fields[0]] {
 						continue
 					}
 					target := fields[1]
@@ -208,12 +208,15 @@ func (t *translator) pullPushed(p *packages.Package) {
 	for _, f := range p.Syntax {
 		// The file's directives, which need not be next to the
 		// function: net/http's badServeHTTP has a comment between.
-		inFile := map[string]string{}
+		linknames := map[string]string{}
+		imports := map[string]string{}
 		for _, cg := range f.Comments {
 			for _, c := range cg.List {
-				fields := strings.Fields(strings.TrimPrefix(c.Text, "//go:linkname "))
-				if strings.HasPrefix(c.Text, "//go:linkname ") && len(fields) == 2 {
-					inFile[fields[0]] = fields[1]
+				if fields, ok := directive(c.Text, linkname); ok && len(fields) == 2 {
+					linknames[fields[0]] = c.Text
+				}
+				if fields, ok := directive(c.Text, cgoImport); ok && len(fields) == 3 {
+					imports[fields[0]+"_trampoline"] = c.Text
 				}
 			}
 		}
@@ -222,9 +225,14 @@ func (t *translator) pullPushed(p *packages.Package) {
 			if !ok || fd.Recv != nil || fd.Body != nil || hasLinkname(fd) {
 				continue
 			}
-			impl, ok := inFile[fd.Name.Name]
+			name := fd.Name.Name
+			text, ok := imports[name]
 			if !ok {
-				impl, ok = t.pushed[p.PkgPath+"."+fd.Name.Name]
+				text, ok = linknames[name]
+			}
+			if !ok {
+				impl, pushed := t.pushed[p.PkgPath+"."+name]
+				text, ok = linkname+name+" "+impl, pushed
 			}
 			if !ok {
 				continue
@@ -232,9 +240,19 @@ func (t *translator) pullPushed(p *packages.Package) {
 			if fd.Doc == nil {
 				fd.Doc = &ast.CommentGroup{}
 			}
-			fd.Doc.List = append(fd.Doc.List, &ast.Comment{Slash: fd.Pos(), Text: "//go:linkname " + fd.Name.Name + " " + impl})
+			fd.Doc.List = append(fd.Doc.List, &ast.Comment{Slash: fd.Pos(), Text: text})
 		}
 	}
+}
+
+const (
+	linkname  = "//go:linkname "
+	cgoImport = "//go:cgo_import_dynamic "
+)
+
+func directive(comment, prefix string) ([]string, bool) {
+	rest, ok := strings.CutPrefix(comment, prefix)
+	return strings.Fields(rest), ok
 }
 
 func hasLinkname(fd *ast.FuncDecl) bool {
@@ -242,7 +260,7 @@ func hasLinkname(fd *ast.FuncDecl) bool {
 		return false
 	}
 	for _, c := range fd.Doc.List {
-		if strings.HasPrefix(c.Text, "//go:linkname "+fd.Name.Name+" ") {
+		if strings.HasPrefix(c.Text, linkname+fd.Name.Name+" ") {
 			return true
 		}
 	}

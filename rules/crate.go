@@ -44,10 +44,9 @@ func (e *Emitter) CrateRoot(mods []string, inits []*types.Initializer, imports [
 		}
 	}
 	if links := e.typeLinks(); len(links) > 0 {
-		b.WriteString("\n/// The package's unnamed types, which reflect finds by their strings\n/// (gort::abi::typelinks).\n#[used]\n#[link_section = \"go_types\"]\n")
-		fmt.Fprintf(&b, "static GO_TYPES: [fn() -> &'static gort::Type; %d] = [\n", len(links))
+		b.WriteString("\n// The package's unnamed types, which reflect finds by their strings\n// (gort::abi::typelinks).\ngort::type_links![\n")
 		for _, t := range links {
-			fmt.Fprintf(&b, "    <%s as GoType>::go_type,\n", e.rustType(t))
+			fmt.Fprintf(&b, "    %s,\n", e.rustType(t))
 		}
 		b.WriteString("];\n")
 	}

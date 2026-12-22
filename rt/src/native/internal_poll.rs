@@ -1,15 +1,17 @@
 //! internal/poll's runtime hooks: the network poller. Every goroutine is
 //! a thread, so a goroutine that waits for a descriptor waits in poll(2)
-//! on it, with its deadline as the timeout, and on an eventfd of its
-//! mode's that closing the descriptor or changing that deadline writes
-//! to. internal/poll lets one reader and one writer wait at a time.
+//! on it, with its deadline as the timeout, and on a pipe of its mode's
+//! (super::Wake) that closing the descriptor or changing that deadline
+//! writes to. internal/poll lets one reader and one writer wait at a
+//! time.
 //!
 //! As with gc's epoll, a regular file or a directory cannot be
 //! registered (EPERM), and internal/poll keeps it in blocking mode.
 
-use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::sync::{Mutex, MutexGuard};
 
+use super::Wake;
 use crate::mem::Ptr;
 
 pub fn runtime_Semacquire(sema: Ptr<u32>) {
@@ -25,53 +27,15 @@ pub fn runtimeNano() -> i64 {
     super::nanotime()
 }
 
-#[repr(C)]
-struct PollFd {
-    fd: i32,
-    events: i16,
-    revents: i16,
-}
-
-#[repr(C)]
-struct Stat {
-    // struct stat on linux/amd64: st_mode is at offset 24.
-    _dev: u64,
-    _ino: u64,
-    _nlink: u64,
-    mode: u32,
-    _rest: [u8; 116],
-}
-
-extern "C" {
-    fn poll(fds: *mut PollFd, n: u64, timeout: i32) -> i32;
-    fn eventfd(initval: u32, flags: i32) -> i32;
-    fn fstat(fd: i32, buf: *mut Stat) -> i32;
-    fn read(fd: i32, buf: *mut c_void, n: usize) -> isize;
-    fn write(fd: i32, buf: *const c_void, n: usize) -> isize;
-    fn close(fd: i32) -> i32;
-}
-
-const POLLIN: i16 = 0x1;
-const POLLOUT: i16 = 0x4;
-const EFD_CLOEXEC: i32 = 0o2000000;
-const EFD_NONBLOCK: i32 = 0o4000;
-const S_IFMT: u32 = 0o170000;
-const S_IFREG: u32 = 0o100000;
-const S_IFDIR: u32 = 0o040000;
-const EPERM: isize = 1;
-
 // internal/poll's pollErr results.
 const POLL_NO_ERROR: isize = 0;
 const POLL_ERR_CLOSING: isize = 1;
 const POLL_ERR_TIMEOUT: isize = 2;
 
-/// A registered descriptor: its closing state, its read and write
-/// deadlines on nanotime's clock (0 for none, -1 for past), and the
-/// eventfds that wake its reader and its writer to look at them again.
 struct PollDesc {
     fd: i32,
-    rwake: i32,
-    wwake: i32,
+    rwake: Mutex<Option<Wake>>,
+    wwake: Mutex<Option<Wake>>,
     closing: AtomicBool,
     rd: AtomicI64,
     wd: AtomicI64,
@@ -104,55 +68,47 @@ impl PollDesc {
         POLL_NO_ERROR
     }
 
-    fn wake(&self, mode: isize) -> i32 {
-        if mode == b'w' as isize {
-            self.wwake
-        } else {
-            self.rwake
-        }
+    fn waker(&self, mode: isize) -> MutexGuard<'_, Option<Wake>> {
+        let wake = if mode == b'w' as isize { &self.wwake } else { &self.rwake };
+        wake.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn wake_fd(&self, mode: isize) -> i32 {
+        self.waker(mode)
+            .get_or_insert_with(|| Wake::new().unwrap_or_else(|e| super::fatal(&crate::string::GoString::from_str(&format!("internal/poll: no pipe to wake a waiter: {e}")))))
+            .fd()
     }
 
     fn wake_waiter(&self, mode: isize) {
-        let one: u64 = 1;
-        unsafe { write(self.wake(mode), std::ptr::from_ref(&one).cast(), 8) };
+        if let Some(wake) = &*self.waker(mode) {
+            wake.wake();
+        }
     }
 }
 
 /// Registers fd. A regular file or a directory is refused with EPERM,
 /// as epoll refuses it.
 pub fn runtime_pollOpen(fd: usize) -> (usize, isize) {
-    let mut st: Stat = unsafe { std::mem::zeroed() };
-    if unsafe { fstat(fd as i32, &mut st) } == 0 {
-        let kind = st.mode & S_IFMT;
-        if kind == S_IFREG || kind == S_IFDIR {
-            return (0, EPERM);
+    let mut st = std::mem::MaybeUninit::<libc::stat>::uninit();
+    if unsafe { libc::fstat(fd as i32, st.as_mut_ptr()) } == 0 {
+        let kind = unsafe { st.assume_init() }.st_mode & libc::S_IFMT;
+        if kind == libc::S_IFREG || kind == libc::S_IFDIR {
+            return (0, libc::EPERM as isize);
         }
     }
-    let (rwake, wwake) = unsafe { (eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK), eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK)) };
-    if rwake < 0 || wwake < 0 {
-        let e = std::io::Error::last_os_error().raw_os_error().unwrap_or(EPERM as i32);
-        unsafe {
-            close(rwake);
-            close(wwake);
-        }
-        return (0, e as isize);
-    }
-    let pd = Box::new(PollDesc { fd: fd as i32, rwake, wwake, closing: AtomicBool::new(false), rd: AtomicI64::new(0), wd: AtomicI64::new(0) });
+    let pd = Box::new(PollDesc { fd: fd as i32, rwake: Mutex::new(None), wwake: Mutex::new(None), closing: AtomicBool::new(false), rd: AtomicI64::new(0), wd: AtomicI64::new(0) });
     (Box::into_raw(pd) as usize, 0)
 }
 
 pub fn runtime_pollClose(ctx: usize) {
-    let pd = unsafe { Box::from_raw(ctx as *mut PollDesc) };
-    unsafe {
-        close(pd.rwake);
-        close(pd.wwake);
-    }
+    drop(unsafe { Box::from_raw(ctx as *mut PollDesc) });
 }
 
 /// Waits until the descriptor is ready for mode ('r' or 'w'), it is
 /// closing, or the mode's deadline passes.
 pub fn runtime_pollWait(ctx: usize, mode: isize) -> isize {
     let pd = desc(ctx);
+    let wake = pd.wake_fd(mode);
     loop {
         let why = pd.check(mode);
         if why != POLL_NO_ERROR {
@@ -160,10 +116,9 @@ pub fn runtime_pollWait(ctx: usize, mode: isize) -> isize {
         }
         let d = pd.deadline(mode);
         let timeout = if d > 0 { ((d - super::nanotime()).max(0) + 999_999) / 1_000_000 } else { -1 };
-        let events = if mode == b'w' as isize { POLLOUT } else { POLLIN };
-        let wake = pd.wake(mode);
-        let mut fds = [PollFd { fd: pd.fd, events, revents: 0 }, PollFd { fd: wake, events: POLLIN, revents: 0 }];
-        let n = unsafe { poll(fds.as_mut_ptr(), 2, timeout.min(i32::MAX as i64) as i32) };
+        let events = if mode == b'w' as isize { libc::POLLOUT } else { libc::POLLIN };
+        let mut fds = [libc::pollfd { fd: pd.fd, events, revents: 0 }, libc::pollfd { fd: wake, events: libc::POLLIN, revents: 0 }];
+        let n = unsafe { libc::poll(fds.as_mut_ptr(), 2, timeout.min(i32::MAX as i64) as i32) };
         if n < 0 {
             // EINTR: look again.
             continue;
@@ -171,8 +126,9 @@ pub fn runtime_pollWait(ctx: usize, mode: isize) -> isize {
         if fds[1].revents != 0 {
             // Closing, which stays written, or a new deadline.
             if !pd.closing.load(Ordering::SeqCst) {
-                let mut buf = 0u64;
-                unsafe { read(wake, std::ptr::from_mut(&mut buf).cast(), 8) };
+                if let Some(wake) = &*pd.waker(mode) {
+                    wake.wait();
+                }
             }
             continue;
         }
