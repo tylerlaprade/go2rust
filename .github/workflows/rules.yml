@@ -118,6 +118,7 @@ jobs:
           tools/rules_fixtures.sh
           file_io
           XFAIL/file_operations
+          os_readdir_filepath
           XFAIL/os_stat_lstat_fileinfo_mode
           XFAIL/realistic_file_tree_csv_gzip_and_pipes
           XFAIL/exec_cmd_env_process
