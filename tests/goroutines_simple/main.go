@@ -11,21 +11,34 @@ func f(from string) {
 	}
 }
 
+func sleep(d time.Duration) {
+	start := time.Now()
+	time.Sleep(d)
+	if slept := time.Since(start); slept < d {
+		fmt.Println("slept only", slept, "of", d)
+	}
+}
+
 func main() {
 	f("direct")
 
-	// Use sleep delays inside goroutines to ensure deterministic output order
+	going := make(chan bool)
+	finished := make(chan bool)
+
 	go func() {
-		time.Sleep(50 * time.Millisecond)
+		sleep(50 * time.Millisecond)
+		<-going
 		f("goroutine")
+		finished <- true
 	}()
 
 	go func(msg string) {
-		// This runs first among the goroutines (shortest delay)
-		time.Sleep(10 * time.Millisecond)
+		sleep(10 * time.Millisecond)
 		fmt.Println(msg)
+		going <- true
 	}("going")
 
-	time.Sleep(100 * time.Millisecond)
+	sleep(100 * time.Millisecond)
+	<-finished
 	fmt.Println("done")
 }

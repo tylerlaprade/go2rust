@@ -17,37 +17,50 @@ func counter(start int) {
 	}
 }
 
+func sleep(d time.Duration) {
+	start := time.Now()
+	time.Sleep(d)
+	if slept := time.Since(start); slept < d {
+		fmt.Println("slept only", slept, "of", d)
+	}
+}
+
 func main() {
 	fmt.Println("Starting goroutines...")
 
-	// Launch goroutines with sleep delays inside to ensure deterministic output
-	// The goroutines still run in parallel but print in a predictable order
+	anonymous := make(chan bool)
+	alice := make(chan bool)
+	bob := make(chan bool)
+	counted := make(chan bool)
 
-	// Anonymous goroutine - prints immediately
 	go func() {
 		fmt.Println("Anonymous goroutine running")
 		fmt.Println("Anonymous goroutine done")
+		anonymous <- true
 	}()
 
-	// Alice - waits 50ms before printing
 	go func() {
-		time.Sleep(50 * time.Millisecond)
+		sleep(50 * time.Millisecond)
+		<-anonymous
 		sayHello("Alice")
+		alice <- true
 	}()
 
-	// Bob - waits 100ms before printing
 	go func() {
-		time.Sleep(100 * time.Millisecond)
+		sleep(100 * time.Millisecond)
+		<-alice
 		sayHello("Bob")
+		bob <- true
 	}()
 
-	// Counter - waits 150ms before printing
 	go func() {
-		time.Sleep(150 * time.Millisecond)
+		sleep(150 * time.Millisecond)
+		<-bob
 		counter(10)
+		counted <- true
 	}()
 
-	// Wait for all goroutines to complete
-	time.Sleep(200 * time.Millisecond)
+	sleep(200 * time.Millisecond)
+	<-counted
 	fmt.Println("Main function ending")
 }

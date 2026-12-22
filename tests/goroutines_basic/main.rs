@@ -142,6 +142,17 @@ pub fn counter(start: Arc<GoCell<Option<i64>>>) {
     }
 }
 
+pub fn sleep(d: Arc<GoCell<Option<time::r#mod::Duration_>>>) {
+    let mut start = time::now();
+    time::sleep(Arc::new(GoCell::new(Some({ let __arg_holder = d.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))));
+    {
+        let mut slept = time::since(Arc::new(GoCell::new(Some({ let __arg_holder = start.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))));;
+        if { let __tmp_x = ({ let __v = (*slept.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __tmp_y = ({ let __v = (*d.lock().unwrap().as_ref().unwrap()).clone(); __v }); __tmp_x < __tmp_y } {
+            println!("{} {} {} {}", format!("{}", "slept only".to_string()), format!("{}", { let __v = (*slept.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", "of".to_string()), format!("{}", { let __v = (*d.lock().unwrap().as_ref().unwrap()).clone(); __v }));;
+        }
+    }
+}
+
 fn main() {
     go_install_panic_exit();
     ::internal_bisect::__go_init_all();
@@ -153,46 +164,58 @@ fn main() {
     ::time::__go_init_all();
 
     println!("{}", format!("{}", "Starting goroutines...".to_string()));
-    std::thread::spawn(move || {
+    let mut anonymous = GoChannel::<bool>::new();
+    let mut alice = GoChannel::<bool>::new();
+    let mut bob = GoChannel::<bool>::new();
+    let mut counted = GoChannel::<bool>::new();
+    let anonymous_thread = anonymous.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         println!("{}", format!("{}", "Anonymous goroutine running".to_string()));;
-        println!("{}", format!("{}", "Anonymous goroutine done".to_string()));;;
+        println!("{}", format!("{}", "Anonymous goroutine done".to_string()));;
+        { let __send_chan = &anonymous_thread; let __send_value = true; __send_chan.send(__send_value); };;
     })) {
         let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
         eprintln!("panic: {}", __go_panic_text);
         std::process::exit(2);
     }
     });
-    std::thread::spawn(move || {
+    let alice_thread = alice.clone(); let anonymous_thread = anonymous.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        time::sleep(Arc::new(GoCell::new(Some(time::r#mod::Duration_(Arc::new(GoCell::new(Some((50 as i64 * time::MILLISECOND) as i64))))))));;
-        say_hello(Arc::new(GoCell::new(Some("Alice".to_string()))));;;
+        sleep(Arc::new(GoCell::new(Some(time::r#mod::Duration_(Arc::new(GoCell::new(Some((50 as i64 * time::MILLISECOND) as i64))))))));;
+        anonymous_thread.recv().unwrap_or_default();;
+        say_hello(Arc::new(GoCell::new(Some("Alice".to_string()))));;
+        { let __send_chan = &alice_thread; let __send_value = true; __send_chan.send(__send_value); };;
     })) {
         let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
         eprintln!("panic: {}", __go_panic_text);
         std::process::exit(2);
     }
     });
-    std::thread::spawn(move || {
+    let alice_thread = alice.clone(); let bob_thread = bob.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        time::sleep(Arc::new(GoCell::new(Some(time::r#mod::Duration_(Arc::new(GoCell::new(Some((100 as i64 * time::MILLISECOND) as i64))))))));;
-        say_hello(Arc::new(GoCell::new(Some("Bob".to_string()))));;;
+        sleep(Arc::new(GoCell::new(Some(time::r#mod::Duration_(Arc::new(GoCell::new(Some((100 as i64 * time::MILLISECOND) as i64))))))));;
+        alice_thread.recv().unwrap_or_default();;
+        say_hello(Arc::new(GoCell::new(Some("Bob".to_string()))));;
+        { let __send_chan = &bob_thread; let __send_value = true; __send_chan.send(__send_value); };;
     })) {
         let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
         eprintln!("panic: {}", __go_panic_text);
         std::process::exit(2);
     }
     });
-    std::thread::spawn(move || {
+    let bob_thread = bob.clone(); let counted_thread = counted.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        time::sleep(Arc::new(GoCell::new(Some(time::r#mod::Duration_(Arc::new(GoCell::new(Some((150 as i64 * time::MILLISECOND) as i64))))))));;
-        counter(Arc::new(GoCell::new(Some(10))));;;
+        sleep(Arc::new(GoCell::new(Some(time::r#mod::Duration_(Arc::new(GoCell::new(Some((150 as i64 * time::MILLISECOND) as i64))))))));;
+        bob_thread.recv().unwrap_or_default();;
+        counter(Arc::new(GoCell::new(Some(10))));;
+        { let __send_chan = &counted_thread; let __send_value = true; __send_chan.send(__send_value); };;
     })) {
         let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
         eprintln!("panic: {}", __go_panic_text);
         std::process::exit(2);
     }
     });
-    time::sleep(Arc::new(GoCell::new(Some(time::r#mod::Duration_(Arc::new(GoCell::new(Some((200 as i64 * time::MILLISECOND) as i64))))))));
+    sleep(Arc::new(GoCell::new(Some(time::r#mod::Duration_(Arc::new(GoCell::new(Some((200 as i64 * time::MILLISECOND) as i64))))))));
+    counted.recv().unwrap_or_default();
     println!("{}", format!("{}", "Main function ending".to_string()));
 }
