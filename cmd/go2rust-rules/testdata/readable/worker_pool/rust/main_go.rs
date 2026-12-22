@@ -300,6 +300,7 @@ pub fn run(mut inputs: Slice<isize>, mut workers: isize) -> (Slice<Result_>, Ptr
                 });
             });
         }
+        // Close results once every worker has returned, which ends the loop below.
         {
             go_spawn(move || {
                 sync::WaitGroup::Wait(wg);

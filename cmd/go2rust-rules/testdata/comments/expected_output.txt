@@ -1,0 +1,5 @@
+negative zero small medium large
+5 int text waiting
+4 1 5 0
+north 6 a desktop
+

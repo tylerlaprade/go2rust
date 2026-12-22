@@ -43,7 +43,7 @@ func (e *Emitter) CrateRoot(mods []string, inits []*types.Initializer, imports [
 		case *types.Struct:
 			b.WriteString("\n" + e.anonStructDecl(t))
 		case *types.Interface:
-			b.WriteString("\n" + e.interfaceDecl(anonIface(t), t, nil))
+			b.WriteString("\n" + e.interfaceDecl(anonIface(t), t, nil, nil))
 		}
 	}
 	if links := e.typeLinks(); len(links) > 0 {

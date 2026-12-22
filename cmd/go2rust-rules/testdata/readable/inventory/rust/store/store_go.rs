@@ -14,6 +14,8 @@
     clippy::all
 )]
 
+//! Package store keeps track of what is in stock.
+
 use super::*;
 use go_errors as errors;
 use go_fmt as fmt;

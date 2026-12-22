@@ -37,7 +37,7 @@ func (e *Emitter) forStmt(s *ast.ForStmt) string {
 		fmt.Fprintf(&b, "let mut %s = %s;\n", n, n)
 		fmt.Fprintf(&renew, "%s = Ptr::new(%s.load());\n", n, n)
 	}
-	body := e.stmtList(s.Body.List)
+	body := e.blockBody(s.Body)
 	post := ""
 	if s.Post != nil {
 		post = e.stmt(s.Post)
@@ -108,7 +108,7 @@ func (e *Emitter) rangeStmt(s *ast.RangeStmt) string {
 	if _, ok := core(xt).(*types.Signature); ok {
 		return e.rangeFunc(s, e.under(e.expr(s.X), xt), core(xt).(*types.Signature))
 	}
-	body := e.stmtList(s.Body.List)
+	body := e.blockBody(s.Body)
 	x := e.under(e.expr(s.X), xt)
 	head := ""
 	var kt, vt types.Type
@@ -182,7 +182,7 @@ func (e *Emitter) rangeFunc(s *ast.RangeStmt, x string, sig *types.Signature) st
 		}
 	}
 	e.fn = fn
-	body := e.stmtList(s.Body.List)
+	body := e.blockBody(s.Body)
 	// The closure copies range_exit and range_result, Ptrs, as it moves
 	// them in. The results a return in the body hands to the code after
 	// the loop; a body without a return has none to hand on.
@@ -399,17 +399,17 @@ func (e *Emitter) switchStmt(s *ast.SwitchStmt) string {
 			if cc == def {
 				continue
 			}
-			fmt.Fprintf(&b, "%sif %s {\n%s}", sep, test(cc), e.stmtList(cc.Body))
+			fmt.Fprintf(&b, "%sif %s {\n%s}", sep, test(cc), e.clauseBody(cc.Pos(), cc.Body))
 			sep = " else "
 		}
 		if def != nil {
 			if sep == "" {
-				b.WriteString(e.stmtList(def.Body))
+				b.WriteString(e.clauseBody(def.Pos(), def.Body))
 			} else {
-				fmt.Fprintf(&b, " else {\n%s}", e.stmtList(def.Body))
+				fmt.Fprintf(&b, " else {\n%s}", e.clauseBody(def.Pos(), def.Body))
 			}
 		}
-		b.WriteString("\n}\n")
+		b.WriteString("\n" + commentMark(s.Body.Rbrace) + "}\n")
 		return b.String()
 	}
 	// With fallthrough: choose the clause first (the default when no case
@@ -444,9 +444,9 @@ func (e *Emitter) switchStmt(s *ast.SwitchStmt) string {
 			body = body[:len(body)-1]
 			next = fmt.Sprintf("%s = %d; // fallthrough\n", clause, i+2)
 		}
-		fmt.Fprintf(&b, "if %s == %d {\n%s%s}\n", clause, i+1, e.stmtList(body), next)
+		fmt.Fprintf(&b, "if %s == %d {\n%s%s}\n", clause, i+1, e.clauseBody(c.Pos(), body), next)
 	}
-	b.WriteString("}\n")
+	b.WriteString(commentMark(s.Body.Rbrace) + "}\n")
 	return b.String()
 }
 
@@ -509,7 +509,7 @@ func (e *Emitter) typeSwitch(s *ast.TypeSwitchStmt) string {
 			b.WriteString(" else ")
 		}
 		first = false
-		fmt.Fprintf(&b, "if %s {\n%s%s}", strings.Join(conds, " || "), e.caseBinding(cc, bound, val, e.typeOf(x)), e.stmtList(cc.Body))
+		fmt.Fprintf(&b, "if %s {\n%s%s%s}", strings.Join(conds, " || "), commentMark(cc.Pos()), e.caseBinding(cc, bound, val, e.typeOf(x)), e.stmtList(cc.Body))
 	}
 	if def != nil {
 		if !first {
@@ -517,9 +517,9 @@ func (e *Emitter) typeSwitch(s *ast.TypeSwitchStmt) string {
 		} else {
 			b.WriteString("{\n")
 		}
-		b.WriteString(e.caseBinding(def, bound, val, e.typeOf(x)) + e.stmtList(def.Body) + "}")
+		b.WriteString(commentMark(def.Pos()) + e.caseBinding(def, bound, val, e.typeOf(x)) + e.stmtList(def.Body) + "}")
 	}
-	b.WriteString("\n}\n")
+	b.WriteString("\n" + commentMark(s.Body.Rbrace) + "}\n")
 	return b.String()
 }
 
@@ -783,7 +783,7 @@ func (e *Emitter) selectStmt(s *ast.SelectStmt) string {
 			// The default arm matches what no case does: it goes last,
 			// wherever Go writes it.
 			hasDefault = true
-			defaultArm = fmt.Sprintf("_ => {\n%s}\n", e.stmtList(cc.Body))
+			defaultArm = fmt.Sprintf("_ => {\n%s}\n", e.clauseBody(cc.Pos(), cc.Body))
 			continue
 		}
 		switch comm := cc.Comm.(type) {
@@ -792,7 +792,7 @@ func (e *Emitter) selectStmt(s *ast.SelectStmt) string {
 			ct := core(e.typeOf(comm.Chan)).(*types.Chan)
 			fmt.Fprintf(&b, "let %s = %s;\n", v, e.convert(comm.Value, ct.Elem()))
 			cases = append(cases, fmt.Sprintf("%s.send_case(%s)", ch, v))
-			arms = append(arms, fmt.Sprintf("(%d, _) => {\n%s}\n", idx, e.stmtList(cc.Body)))
+			arms = append(arms, fmt.Sprintf("(%d, _) => {\n%s}\n", idx, e.clauseBody(cc.Pos(), cc.Body)))
 		default:
 			recv, lhs, tok := recvOf(comm)
 			ch := e.selectChan(&b, recv.X)
@@ -825,7 +825,7 @@ func (e *Emitter) selectStmt(s *ast.SelectStmt) string {
 					bind.WriteString(stores[i][0] + e.convertValue(part, pt, e.typeOf(l)) + stores[i][1])
 				}
 			}
-			arms = append(arms, fmt.Sprintf("(%d, %s) => {\n%s%s}\n", idx, got, bind.String(), e.stmtList(cc.Body)))
+			arms = append(arms, fmt.Sprintf("(%d, %s) => {\n%s%s%s}\n", idx, got, commentMark(cc.Pos()), bind.String(), e.stmtList(cc.Body)))
 		}
 		idx++
 	}
@@ -833,7 +833,7 @@ func (e *Emitter) selectStmt(s *ast.SelectStmt) string {
 		defaultArm = "_ => unreachable!(),\n"
 	}
 	arms = append(arms, defaultArm)
-	fmt.Fprintf(&b, "match select(vec![%s], %v) {\n%s}\n}\n", strings.Join(cases, ", "), hasDefault, strings.Join(arms, ""))
+	fmt.Fprintf(&b, "match select(vec![%s], %v) {\n%s}\n%s}\n", strings.Join(cases, ", "), hasDefault, strings.Join(arms, ""), commentMark(s.Body.Rbrace))
 	return b.String()
 }
 

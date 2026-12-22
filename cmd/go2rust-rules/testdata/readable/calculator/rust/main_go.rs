@@ -602,6 +602,7 @@ impl Parser {
                     return (left, <error as Zero>::zero());
                 }
                 Parser::next(p);
+                // rank+1 makes operators of equal rank group to the left.
                 let (mut right, mut err): (Node, error) = Parser::expression(p, (rank + 1isize));
                 if !err.is_nil() {
                     return (<Node as Zero>::zero(), err);

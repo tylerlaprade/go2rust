@@ -19,6 +19,7 @@ use go_errors as errors;
 use go_fmt as fmt;
 use gort::prelude::*;
 
+/// ErrUnknownAccount is returned when no account has the given owner.
 pub fn ErrUnknownAccount() -> Ptr<error> {
     static V: std::sync::OnceLock<Ptr<error>> = std::sync::OnceLock::new();
     *V.get_or_init(|| Ptr::<error>::new_zero())
@@ -100,7 +101,7 @@ impl InsufficientFundsError {
 #[repr(C)]
 pub struct Account {
     pub Owner: GoString,
-    pub Balance: i64,
+    pub Balance: i64, // never negative
     pub History: Slice<Entry>,
 }
 go_struct!(Account {
@@ -395,6 +396,7 @@ impl Bank {
         if !err.is_nil() {
             return err;
         }
+        // Withdraw first: it is the step that can still fail.
         {
             let mut err: error = Account::Withdraw(source, amount, (GoString::lit("to ") + to));
             if !err.is_nil() {
@@ -467,6 +469,8 @@ pub fn main_go() {
             }
         }
     }
+
+    // A copy of the struct does not see later deposits.
     let mut snapshot: Account = ada.load();
     Account::Deposit(ada, 1i64, GoString::lit("interest"));
     fmt::Println(Variadic(Slice::from(vec![Iface::new(Account::Summary(

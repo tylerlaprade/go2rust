@@ -39,10 +39,12 @@ impl GoType for Shape {
     }
 }
 impl Shape {
+    /// Area is in square units.
     pub fn Area(this: &NonEmpty) -> f64 {
         let f = this.method::<fn(&gort::Val) -> f64>(0);
         f(this.val())
     }
+    // the length of the outline
     pub fn Perimeter(this: &NonEmpty) -> f64 {
         let f = this.method::<fn(&gort::Val) -> f64>(1);
         f(this.val())

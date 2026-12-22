@@ -26,6 +26,7 @@ use gort::prelude::*;
 #[repr(C)]
 pub struct Settings {
     pub Host: GoString,
+    /// Port is where the server listens. Zero picks a free one.
     pub Port: isize,
     pub Debug: bool,
     pub Timeout: time::Duration,

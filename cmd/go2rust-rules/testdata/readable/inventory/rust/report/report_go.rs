@@ -14,6 +14,8 @@
     clippy::all
 )]
 
+//! Package report prints stock for people to read.
+
 use super::*;
 use go_example_com_inventory_store as store;
 use go_fmt as fmt;

@@ -35,13 +35,21 @@ func (e *Emitter) stmt(s ast.Stmt) string {
 	if text == "" {
 		return ""
 	}
-	return posMark(s.Pos()) + text
+	return commentMark(s.Pos()) + posMark(s.Pos()) + text + trailingMark(s.Pos(), s.End())
+}
+
+func (e *Emitter) blockBody(b *ast.BlockStmt) string {
+	return e.stmtList(b.List) + commentMark(b.Rbrace)
+}
+
+func (e *Emitter) clauseBody(clause token.Pos, body []ast.Stmt) string {
+	return commentMark(clause) + e.stmtList(body)
 }
 
 func (e *Emitter) stmtText(s ast.Stmt) string {
 	switch s := s.(type) {
 	case *ast.BlockStmt:
-		return "{\n" + e.stmtList(s.List) + "}\n"
+		return "{\n" + e.blockBody(s) + "}\n"
 	case *ast.ExprStmt:
 		return e.expr(s.X) + ";\n"
 	case *ast.DeclStmt:
@@ -640,7 +648,7 @@ func (e *Emitter) ifStmt(s *ast.IfStmt) string {
 	if s.Init != nil {
 		b.WriteString("{\n" + e.stmt(s.Init))
 	}
-	b.WriteString("if " + unwrapParens(e.under(e.expr(s.Cond), e.typeOf(s.Cond))) + " {\n" + e.stmtList(s.Body.List) + "}")
+	b.WriteString("if " + unwrapParens(e.under(e.expr(s.Cond), e.typeOf(s.Cond))) + " {\n" + e.blockBody(s.Body) + "}")
 	switch el := s.Else.(type) {
 	case *ast.IfStmt:
 		if el.Init == nil {
@@ -649,7 +657,7 @@ func (e *Emitter) ifStmt(s *ast.IfStmt) string {
 			b.WriteString(" else {\n" + e.ifStmt(el) + "}\n")
 		}
 	case *ast.BlockStmt:
-		b.WriteString(" else {\n" + e.stmtList(el.List) + "}\n")
+		b.WriteString(" else {\n" + e.blockBody(el) + "}\n")
 	default:
 		b.WriteString("\n")
 	}

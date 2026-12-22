@@ -55,7 +55,7 @@ func (e *Emitter) funcDecl(d *ast.FuncDecl) string {
 		tparams = ""
 	}
 	res := e.tupleType(fn.Sig.Results())
-	head := fmt.Sprintf("%spub fn %s%s(%s)", docComment(d.Doc), ident(d.Name.Name), tparams, strings.Join(params, ", "))
+	head := fmt.Sprintf("%spub fn %s%s(%s)", docMark(d.Pos()), ident(d.Name.Name), tparams, strings.Join(params, ", "))
 	if res != "()" {
 		head += " -> " + res
 	}
@@ -76,7 +76,7 @@ func (e *Emitter) funcDecl(d *ast.FuncDecl) string {
 	if impl != "" {
 		out = impl + " {\n" + out + "}\n"
 	}
-	return out + "\n"
+	return out + trailingMark(d.Pos(), d.End()) + "\n"
 }
 
 // implHeader opens the impl block of a method's receiver type. A
@@ -231,7 +231,7 @@ func (e *Emitter) funcBody(fn *facts.Func, body *ast.BlockStmt) string {
 	for _, r := range fn.Results {
 		b.WriteString(e.declareVar(r, e.zeroValue(r.Type())))
 	}
-	stmts := e.stmtList(body.List)
+	stmts := e.blockBody(body)
 	if !fn.HasDefer {
 		return b.String() + stmts + e.fallOffEnd(fn)
 	}
@@ -362,7 +362,7 @@ func (e *Emitter) nativeFunc(d *ast.FuncDecl) string {
 		args = append(args, n)
 	}
 	res := e.tupleType(sig.Results())
-	head := fmt.Sprintf("pub fn %s(%s)", ident(d.Name.Name), strings.Join(params, ", "))
+	head := fmt.Sprintf("%spub fn %s(%s)", docMark(d.Pos()), ident(d.Name.Name), strings.Join(params, ", "))
 	if res != "()" {
 		head += " -> " + res
 	}
@@ -484,6 +484,9 @@ func (e *Emitter) genDecl(d *ast.GenDecl) string {
 		case *ast.ImportSpec:
 		}
 	}
+	if d.Rparen.IsValid() && d.Tok != token.IMPORT {
+		b.WriteString(commentMark(d.Rparen))
+	}
 	return b.String()
 }
 
@@ -495,10 +498,7 @@ func (e *Emitter) typeSpec(s *ast.TypeSpec, d *ast.GenDecl) string {
 		return ""
 	}
 	obj := e.facts.Types.Defs[s.Name].(*types.TypeName)
-	doc := docComment(s.Doc)
-	if doc == "" && len(d.Specs) == 1 {
-		doc = docComment(d.Doc)
-	}
+	doc := docMark(s.Pos()) + trailingAboveMark(s.Pos(), s.End())
 	if obj.IsAlias() {
 		return fmt.Sprintf("%spub type %s = %s;\n\n", doc, e.objName(obj), e.rustType(obj.Type()))
 	}
@@ -508,9 +508,9 @@ func (e *Emitter) typeSpec(s *ast.TypeSpec, d *ast.GenDecl) string {
 	tparams := typeArgsOf(named)
 	switch u := named.Underlying().(type) {
 	case *types.Struct:
-		return doc + e.structDecl(name, tparams, u, named) + e.goTypeImpls(named)
+		return doc + e.structDecl(name, tparams, u, named, s.Type) + e.goTypeImpls(named)
 	case *types.Interface:
-		return doc + e.interfaceDecl(name, u, named)
+		return doc + e.interfaceDecl(name, u, named, s.Type)
 	default:
 		flags := ""
 		if types.Comparable(u) {
@@ -594,15 +594,25 @@ func typeArgsOf(n *types.Named) string {
 // Its fields are laid out in order, as Go lays them out, so a pointer
 // converts to a pointer to another struct type with the same fields
 // (translation_rules.md 4.8).
-func (e *Emitter) structDecl(name, tparams string, st *types.Struct, named *types.Named) string {
+func (e *Emitter) structDecl(name, tparams string, st *types.Struct, named *types.Named, syntax ast.Expr) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "#[derive(Clone, Copy)]\n#[repr(C)]\npub struct %s%s {\n", name, tparams)
 	var fields []string
+	declared := fieldSyntax(syntax, st.NumFields())
 	for i := 0; i < st.NumFields(); i++ {
 		f := st.Field(i)
 		fname := fieldIdent(st, i)
 		fields = append(fields, fname)
+		if declared[i] != nil && (i == 0 || declared[i-1] != declared[i]) {
+			b.WriteString(docMark(declared[i].Pos()))
+		}
 		fmt.Fprintf(&b, "    pub %s: %s,\n", fname, e.rustType(f.Type()))
+		if declared[i] != nil && (i == st.NumFields()-1 || declared[i+1] != declared[i]) {
+			b.WriteString(trailingMark(declared[i].Pos(), declared[i].End()))
+		}
+	}
+	if body, ok := ast.Unparen(syntax).(*ast.StructType); ok {
+		b.WriteString(commentMark(body.Fields.Closing))
 	}
 	if unused := unusedTypeParams(named, st); len(unused) > 0 {
 		// Rust requires a struct to use its type parameters: a marker
@@ -627,6 +637,33 @@ func (e *Emitter) structDecl(name, tparams string, st *types.Struct, named *type
 	}
 	fmt.Fprintf(&b, "go_struct!(%s%s { %s }%s);\n", name, args, strings.Join(fields, ", "), compare)
 	return b.String()
+}
+
+func fieldSyntax(syntax ast.Expr, fields int) []*ast.Field {
+	declared := make([]*ast.Field, 0, fields)
+	if body, ok := ast.Unparen(syntax).(*ast.StructType); ok {
+		for _, f := range body.Fields.List {
+			for range max(1, len(f.Names)) {
+				declared = append(declared, f)
+			}
+		}
+	}
+	if len(declared) != fields {
+		return make([]*ast.Field, fields)
+	}
+	return declared
+}
+
+func methodSyntax(syntax ast.Expr) map[string]*ast.Field {
+	declared := map[string]*ast.Field{}
+	if body, ok := ast.Unparen(syntax).(*ast.InterfaceType); ok {
+		for _, f := range body.Methods.List {
+			for _, name := range f.Names {
+				declared[name.Name] = f
+			}
+		}
+	}
+	return declared
 }
 
 // phantomField is the field a generic struct has for type parameters no
@@ -716,7 +753,7 @@ func fieldIdent(st *types.Struct, i int) string {
 // the method of the value's dynamic type through the value's itab, at
 // the method's place in the interface's method set (4.6). An embedded
 // interface's methods are the embedding interface's own.
-func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.Named) string {
+func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.Named, syntax ast.Expr) string {
 	var b strings.Builder
 	if named == nil {
 		return shapeIfaceDecl(name, it)
@@ -750,9 +787,13 @@ func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.N
 		return b.String() + "\n"
 	}
 	fmt.Fprintf(&b, "impl%s %s%s {\n", tparams, name, args)
+	declared := methodSyntax(syntax)
 	for i := 0; i < it.NumMethods(); i++ {
 		m := it.Method(i)
 		sig := m.Type().(*types.Signature)
+		if f := declared[m.Name()]; f != nil {
+			b.WriteString(docMark(f.Pos()) + trailingAboveMark(f.Pos(), f.End()))
+		}
 		var ps, as, ts []string
 		for j := 0; j < sig.Params().Len(); j++ {
 			p := fmt.Sprintf("a%d", j)
@@ -769,6 +810,9 @@ func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.N
 		// its itabs follow.
 		fmt.Fprintf(&b, "    %s {\n        let f = this.method::<fn(&gort::Val%s) -> %s>(%d);\n        f(this.val()%s)\n    }\n",
 			head, prefixComma(ts), res, methodIndex(ms, m), prefixComma(as))
+	}
+	if body, ok := ast.Unparen(syntax).(*ast.InterfaceType); ok {
+		b.WriteString(commentMark(body.Methods.Closing))
 	}
 	b.WriteString("}\n\n")
 	return b.String()
@@ -900,14 +944,10 @@ func (e *Emitter) constSpec(s *ast.ValueSpec, d *ast.GenDecl) string {
 		fmt.Fprintf(&b, "pub const %s: %s = %s;\n", ident(n.Name), e.rustType(t), e.constValue(c.Val(), t))
 		items = true
 	}
-	doc := docComment(s.Doc)
 	if !items {
-		// Nothing for the doc comment to document (const _ = …): a
-		// plain comment.
-		doc = strings.ReplaceAll(doc, "/// ", "// ")
-		doc = strings.ReplaceAll(doc, "///\n", "//\n")
+		return b.String()
 	}
-	return doc + b.String()
+	return docMark(s.Pos()) + b.String() + trailingMark(s.Pos(), s.End())
 }
 
 // embeddedValue is the value of a package variable that gc's //go:embed
@@ -974,7 +1014,7 @@ func fieldIndex(st *types.Struct, name string) int {
 // initializer's job, which assigns them in Go's order.
 func (e *Emitter) globalVarSpec(s *ast.ValueSpec, d *ast.GenDecl) string {
 	var b strings.Builder
-	b.WriteString(docComment(s.Doc))
+	b.WriteString(docMark(s.Pos()) + trailingAboveMark(s.Pos(), s.End()))
 	for _, n := range s.Names {
 		if n.Name == "_" {
 			continue

@@ -34,10 +34,13 @@ func (e *Emitter) File(f *ast.File) string {
 	var b strings.Builder
 	b.WriteString("// Translated from Go by go2rust.\n")
 	b.WriteString("#![allow(non_snake_case, non_camel_case_types, non_upper_case_globals, unused_mut, unused_variables, unused_parens, unreachable_code, arithmetic_overflow, unconditional_panic, dead_code, unused_imports, clippy::all)]\n\n")
+	b.WriteString(packageMark(f.Package))
 	b.WriteString("use gort::prelude::*;\n")
 	b.WriteString("use super::*;\n")
 	for _, imp := range f.Imports {
-		b.WriteString(e.importDecl(imp))
+		if use := e.importDecl(imp); use != "" {
+			b.WriteString(commentMark(imp.Pos()) + use + trailingMark(imp.Pos(), imp.End()))
+		}
 	}
 	b.WriteString("\n")
 	for _, d := range f.Decls {
@@ -76,18 +79,6 @@ func (e *Emitter) decl(d ast.Decl) string {
 		return e.genDecl(d)
 	}
 	return unsupported("declaration", d)
-}
-
-// docComment writes a Go doc comment as a Rust one.
-func docComment(g *ast.CommentGroup) string {
-	if g == nil {
-		return ""
-	}
-	var b strings.Builder
-	for _, line := range strings.Split(strings.TrimRight(g.Text(), "\n"), "\n") {
-		b.WriteString("/// " + line + "\n")
-	}
-	return b.String()
 }
 
 // unsupported is what a construct without a rule yet becomes: Rust that

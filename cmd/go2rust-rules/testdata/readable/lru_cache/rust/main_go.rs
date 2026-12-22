@@ -81,7 +81,7 @@ impl<K: GoValue + GoEq, V: GoValue> GoType for node<K, V> {
 pub struct Cache<K, V> {
     pub capacity: isize,
     pub items: Map<K, Ptr<node<K, V>>>,
-    pub root: node<K, V>,
+    pub root: node<K, V>, // root.next is the newest, root.prev the oldest
     pub onEvict: Func<dyn Fn(K, V) + Send + Sync>,
 }
 go_struct!(Cache<K, V> { capacity, items, root, onEvict });
@@ -265,6 +265,7 @@ impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
                 return;
             }
         }
+        // Make room before adding, so the map never exceeds the capacity.
         if ({
             let t1 = c.with(|v_| v_.items);
             t1

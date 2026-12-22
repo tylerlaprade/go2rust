@@ -14,13 +14,16 @@
     clippy::all
 )]
 
+//! Command game_of_life prints a few generations of a small grid.
+
 use super::*;
 use go_fmt as fmt;
 use go_strings as strings;
 use gort::prelude::*;
 
+// The grid is small enough to read in a terminal.
 pub const width: isize = 8isize;
-pub const height: isize = 6isize;
+pub const height: isize = 6isize; // rows, from the top
 #[derive(Clone, Copy)]
 #[repr(transparent)]
 pub struct Cell(pub bool);
@@ -158,6 +161,7 @@ fn __Rule_ptr_Next(r: &gort::Val, a0: Cell, a1: isize) -> Cell {
     )
 }
 
+/// conway is the usual rule: born with 3 neighbors, survives with 2 or 3.
 pub fn conway() -> Ptr<Rule> {
     static V: std::sync::OnceLock<Ptr<Rule>> = std::sync::OnceLock::new();
     *V.get_or_init(|| Ptr::<Rule>::new_zero())
@@ -209,7 +213,7 @@ impl Grid {
                     while dx <= 1isize {
                         'body_1: {
                             if (dx == 0isize) && (dy == 0isize) {
-                                break 'body_1;
+                                break 'body_1; // the cell itself
                             }
                             if {
                                 let t1 = go_rem(((y + dy) + height), height);

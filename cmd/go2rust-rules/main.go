@@ -362,7 +362,11 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	for i, file := range p.Syntax {
 		name := moduleName(p.CompiledGoFiles[i])
 		mods = append(mods, name)
-		c.files[name+".rs"] = rustFile{text: e.File(file), goFile: p.CompiledGoFiles[i]}
+		text, err := withComments(e.File(file), p.Fset, file)
+		if err != nil {
+			return "", err
+		}
+		c.files[name+".rs"] = rustFile{text: text, goFile: p.CompiledGoFiles[i]}
 	}
 	isMain := p.Name == "main"
 	inits := deps
