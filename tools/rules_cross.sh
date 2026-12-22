@@ -45,6 +45,6 @@ run() {
 case $command in
     translate) translate ;;
     run) run ;;
-    same) diff -r -x '*.lines' -x .go2rust-sources -x Cargo.lock "$dir/out" "${3:?$usage}/out" && diff -r -x '*.lines' -x .go2rust-sources "$dir/stdlib" "$3/stdlib" && echo "the same Rust" ;;
+    same) diff -r -x '*.lines' -x .go2rust-sources -x .go2rust-key -x Cargo.lock "$dir/out" "${3:?$usage}/out" && diff -r -x '*.lines' -x .go2rust-sources -x .go2rust-key "$dir/stdlib" "$3/stdlib" && echo "the same Rust" ;;
     *) echo "$usage"; exit 2 ;;
 esac

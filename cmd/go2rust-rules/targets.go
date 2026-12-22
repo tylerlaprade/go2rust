@@ -183,7 +183,7 @@ func reportUncovered(translators []*translator) {
 	}
 }
 
-func writeCrates(translators []*translator) error {
+func writeCrates(translators []*translator, keys map[string]string) error {
 	dirs := map[string]string{}
 	for _, t := range translators {
 		for dir := range t.crates {
@@ -199,8 +199,16 @@ func writeCrates(translators []*translator) error {
 				targets = append(targets, t.target)
 			}
 		}
+		if err := forgetCrateKey(dir); err != nil {
+			return err
+		}
 		if err := writeCrate(dir, translators[0].rt, versions, targets); err != nil {
 			return err
+		}
+		if key := keys[dir]; key != "" {
+			if err := recordCrateKey(dir, key); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

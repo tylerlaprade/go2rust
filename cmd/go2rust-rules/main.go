@@ -78,16 +78,29 @@ func run(srcDir, outDir, rtDir, cacheDir string, targets []string) error {
 	translators := make([]*translator, len(targets))
 	err = forEach(targets, func(i int, target string) error {
 		translators[i] = &translator{target: target, rt: rtDir, cache: cacheFor(cacheDir, targets), done: map[string]string{}, crates: map[string]*crate{}, adapters: adapters}
-		return translators[i].program(srcDir, outDir, extra[i])
+		return translators[i].load(srcDir, extra[i])
+	})
+	if err != nil {
+		return err
+	}
+	translator, err := translatorHash()
+	if err != nil {
+		return err
+	}
+	keys := crateKeys(translators, translator)
+	current := currentCrates(keys)
+	err = forEach(targets, func(i int, target string) error {
+		translators[i].current = current
+		return translators[i].program(outDir)
 	})
 	if err != nil {
 		return err
 	}
 	reportUncovered(translators)
-	return writeCrates(translators)
+	return writeCrates(translators, keys)
 }
 
-func (t *translator) program(srcDir, outDir string, extra []string) error {
+func (t *translator) load(srcDir string, extra []string) error {
 	pkgs, err := load(packages.LoadAllSyntax|packages.NeedModule, srcDir, t.target, slices.Concat(sortedPaths(t.adapters), extra))
 	if err != nil {
 		return err
@@ -95,19 +108,24 @@ func (t *translator) program(srcDir, outDir string, extra []string) error {
 	if packages.PrintErrors(pkgs) > 0 {
 		return fmt.Errorf("the Go program does not type-check for %s; -targets names the systems to translate it for", t.target)
 	}
-	var shared []*packages.Package
 	pkgs = slices.DeleteFunc(pkgs, func(p *packages.Package) bool {
 		if slices.Contains(extra, p.PkgPath) {
-			shared = append(shared, p)
+			t.shared = append(t.shared, p)
 			return true
 		}
 		return false
 	})
 	t.pushed = pushedLinknames(pkgs)
 	t.ownFiles(pkgs)
+	t.roots = pkgs
+	t.keys, t.reused = packageKeys(slices.Concat(pkgs, t.shared), t.target, t.pushed)
+	return nil
+}
+
+func (t *translator) program(outDir string) error {
 	adapters := t.adapters
 	var program []*packages.Package
-	for _, p := range pkgs {
+	for _, p := range t.roots {
 		if _, ok := adapters[p.PkgPath]; !ok {
 			program = append(program, p)
 			continue
@@ -123,7 +141,7 @@ func (t *translator) program(srcDir, outDir string, extra []string) error {
 			return err
 		}
 	}
-	for _, p := range shared {
+	for _, p := range t.shared {
 		if _, err := t.translate(p, ""); err != nil {
 			return err
 		}
@@ -197,6 +215,10 @@ type translator struct {
 	runtimeSources []*packages.Package
 	translated     map[string]bool
 	excluded       map[string]bool
+	roots, shared  []*packages.Package
+	keys           map[string]string
+	reused         map[string]bool
+	current        map[string]bool
 }
 
 // pushedLinknames are the functions a package implements for another
@@ -339,6 +361,10 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	dir := outDir
 	if dir == "" {
 		dir = filepath.Join(t.cache, rules.CrateName(p.PkgPath))
+	}
+	if t.current[dir] {
+		t.done[p.PkgPath] = dir
+		return dir, nil
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err

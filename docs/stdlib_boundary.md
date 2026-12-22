@@ -277,6 +277,20 @@ opt-in and adds another still fails until the new one is gone.
 A fixture can also opt into a package outside go2rust's own dependencies. If
 that package needs a boundary decision, the ratchet reports it.
 
+## The cache of translated packages
+
+The translator keeps the crate of each package a program imports in its cache (`-cache`), and a standard library package's crate is reused as long as nothing it was made from has changed. Each such crate holds its key in `.go2rust-key`: a hash of
+
+- the translator's own executable, so any change to the rules makes every crate anew;
+- where the runtime is from the crate, and the runtime's adapters;
+- for each target, the package's Go files by path and content, the keys of the packages it imports, and each function that a package it imports implements for it.
+
+A crate whose key is still the same is neither translated nor written again, for every target or for none. Before a crate is written its key is taken away, and it is put back last, after rustfmt and the line tables, so a crate whose writing was cut short has no key and is made again.
+
+A crate's Rust must not depend on which program asked for it, or the key would have to name the program. `TestSharedCratesDoNotDependOnTheProgram` and `TestASharedCacheHoldsWhatEachProgramAloneWrites` hold that: the second translates two programs into one cache in both orders and compares it, byte for byte, with what each writes alone.
+
+Translated every time, whatever the cache holds: the program's own packages, packages outside the standard library, and a package with a `//go:embed` directive, whose crate holds the embedded files (`cmd/go2rust-rules/current.go`).
+
 ## When Go is upgraded
 
 Run the closure test. It fails with the package and function names when:

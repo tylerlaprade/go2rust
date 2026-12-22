@@ -37,7 +37,7 @@ fi
 echo "stage 1 translates the translator"
 "$work/target/debug/out" ${RULES_TARGETS:+-targets "$RULES_TARGETS"} -runtime "$src/rt" -cache "$work/B/cache" ./cmd/go2rust-rules "$work/B/out" || exit 1
 
-if diff -r -x Cargo.lock "$work/A" "$work/B" > "$work/AB.diff"; then
+if diff -r -x Cargo.lock -x .go2rust-key "$work/A" "$work/B" > "$work/AB.diff"; then
     packages=("$work"/A/cache/go/*)
     echo "stage 0 and stage 1 write the same Rust: ${#packages[@]} packages"
     exit 0
