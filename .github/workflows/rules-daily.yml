@@ -9,15 +9,6 @@ concurrency:
   group: ${{ github.workflow }}
 
 jobs:
-  selfhost:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/rules-setup
-      - name: The translator translates itself to the same Rust
-        run: tools/rules_selfhost.sh
-
   fixtures:
     uses: ./.github/workflows/fixtures.yml
     with:
@@ -25,3 +16,4 @@ jobs:
       shards: "[0, 1, 2, 3, 4]"
       at-once: 5
       minutes: 120
+      selfhost: true

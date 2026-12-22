@@ -17,3 +17,4 @@ jobs:
       shards: "[0, 1, 2]"
       at-once: 2
       minutes: 330
+      selfhost: true

@@ -18,10 +18,25 @@ on:
       targets:
         type: string
         default: ""
+      selfhost:
+        type: boolean
+        default: false
 
 jobs:
+  selfhost:
+    if: ${{ inputs.selfhost }}
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: The translator translates itself to the same Rust
+        run: tools/rules_selfhost.sh
+
   fixtures:
     name: shard ${{ matrix.shard }}
+    needs: selfhost
+    if: ${{ !cancelled() }}
     runs-on: ${{ inputs.os }}
     timeout-minutes: ${{ inputs.minutes }}
     strategy:
