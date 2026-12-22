@@ -22,10 +22,13 @@ pub mod crypto_x509_internal_macos;
 pub mod internal_abi;
 pub mod internal_bytealg;
 pub mod internal_chacha8rand;
+pub mod internal_coverage_cfile;
 pub mod internal_cpu;
 pub mod internal_godebug;
 pub mod internal_poll;
 pub mod internal_reflectlite;
+pub mod internal_runtime_atomic;
+pub mod internal_runtime_exithook;
 pub mod internal_runtime_maps;
 pub mod internal_runtime_sys;
 #[cfg(target_os = "linux")]
@@ -57,6 +60,7 @@ mod syscall_darwin;
 mod syscall_linux;
 pub mod time;
 pub mod unique;
+pub mod weak;
 
 use std::io::{PipeReader, PipeWriter, Read, Write};
 use std::os::fd::{AsRawFd, RawFd};

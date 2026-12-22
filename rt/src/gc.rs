@@ -18,6 +18,8 @@ use std::alloc::{GlobalAlloc, Layout};
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 
+use crate::mem::UPtr;
+
 extern "C" {
     fn GC_init();
     fn GC_set_warn_proc(f: extern "C" fn(*const u8, usize));
@@ -36,6 +38,7 @@ extern "C" {
     fn GC_set_finalize_on_demand(on: i32);
     fn GC_set_finalizer_notifier(f: extern "C" fn());
     fn GC_invoke_finalizers() -> i32;
+    fn GC_call_with_alloc_lock(f: extern "C" fn(*mut c_void) -> *mut c_void, data: *mut c_void) -> *mut c_void;
     fn GC_general_register_disappearing_link(link: *mut *mut c_void, obj: *const c_void) -> i32;
     fn GC_allow_register_threads();
     fn GC_alloc_lock();
@@ -467,14 +470,31 @@ unsafe impl Send for Weak {}
 unsafe impl Sync for Weak {}
 
 impl Weak {
-    /// A weak reference to the object that starts at `obj`.
     pub fn new(obj: *mut u8) -> Weak {
         let link = alloc_atomic(std::mem::size_of::<*mut u8>()) as *mut *mut u8;
         unsafe {
             link.write(obj);
-            GC_general_register_disappearing_link(link as *mut *mut c_void, obj as *const c_void);
+            let base = GC_base(obj as *mut c_void);
+            if !base.is_null() {
+                GC_general_register_disappearing_link(link as *mut *mut c_void, base);
+            }
         }
         Weak(link)
+    }
+
+    pub fn raw(&self) -> UPtr {
+        UPtr { p: self.0 as *mut u8 }
+    }
+
+    pub fn from_raw(raw: UPtr) -> Weak {
+        Weak(raw.p as *mut *mut u8)
+    }
+
+    pub fn upgrade(&self) -> *mut u8 {
+        extern "C" fn read(link: *mut c_void) -> *mut c_void {
+            unsafe { *(link as *mut *mut c_void) }
+        }
+        unsafe { GC_call_with_alloc_lock(read, self.0 as *mut c_void) as *mut u8 }
     }
 
     /// The object's address, or null once it is freed. A caller holding

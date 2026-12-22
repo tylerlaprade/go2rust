@@ -71,7 +71,7 @@ func TestItemsEndWhereRustsDo(t *testing.T) {
 }
 
 func TestSharedCratesDoNotDependOnTheProgram(t *testing.T) {
-	const imports = "package main\n\nimport \"time\"\n\nvar t = time.Now()\n"
+	const imports = "package main\n\nimport \"net\"\n\nvar listen = net.Listen\n"
 	crates := func(fileName string) map[string]string {
 		dir := t.TempDir()
 		for name, text := range map[string]string{
@@ -91,24 +91,26 @@ func TestSharedCratesDoNotDependOnTheProgram(t *testing.T) {
 			t.Fatal(err)
 		}
 		texts := map[string]string{}
-		root := filepath.Join(dir, "cache", goVersion(), "go_syscall")
-		files, _ := filepath.Glob(filepath.Join(root, "*.*"))
-		for _, f := range files {
-			b, err := os.ReadFile(f)
-			if err != nil {
-				t.Fatal(err)
+		root := filepath.Join(dir, "cache", goVersion())
+		for _, crate := range []string{"go_syscall", "go_net"} {
+			files, _ := filepath.Glob(filepath.Join(root, crate, "*.*"))
+			if len(files) < 3 {
+				t.Fatalf("%s has only %d files", crate, len(files))
 			}
-			texts[filepath.Base(f)] = string(b)
+			for _, f := range files {
+				b, err := os.ReadFile(f)
+				if err != nil {
+					t.Fatal(err)
+				}
+				texts[filepath.Join(crate, filepath.Base(f))] = string(b)
+			}
 		}
 		return texts
 	}
-	linux, every := crates("time_linux.go"), crates("time.go")
-	if len(every) < 3 {
-		t.Fatalf("package syscall has only %d files", len(every))
-	}
+	linux, every := crates("net_linux.go"), crates("net.go")
 	for name := range every {
 		if linux[name] != every[name] {
-			t.Errorf("%s of package syscall differs when a program imports it on Linux only", name)
+			t.Errorf("%s differs when a program imports it on Linux only", name)
 		}
 	}
 }

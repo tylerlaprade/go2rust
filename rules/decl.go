@@ -1119,11 +1119,11 @@ func runtimeVariable(v *types.Var) bool {
 func NativePackage(path string) bool {
 	switch path {
 	case "runtime", "sync", "internal/sync", "sync/atomic",
-		"unique", "weak":
+		"unique":
 		return true
 	}
 	switch path {
-	case "runtime/debug", "runtime/metrics", "runtime/pprof", "runtime/trace", "internal/runtime/maps", "internal/runtime/math":
+	case "runtime/coverage", "runtime/debug", "runtime/metrics", "runtime/pprof", "runtime/trace", "internal/runtime/maps", "internal/runtime/math":
 		// Ordinary Go above a few runtime hooks, which the runtime's
 		// modules for them implement (rt/src/native).
 		return false

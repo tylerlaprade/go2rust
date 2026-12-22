@@ -10475,6 +10475,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/reserved_prefix_string_literal_goroutines"
 }
 
+@test "XFAIL: runtime_coverage_without_cover" {
+    run_xfail_test "tests/XFAIL/runtime_coverage_without_cover"
+}
+
 @test "XFAIL: runtime_error_messages_from_recover" {
     run_xfail_test "tests/XFAIL/runtime_error_messages_from_recover"
 }
@@ -10541,6 +10545,10 @@ run_xfail_test() {
 
 @test "XFAIL: text_template_execute" {
     run_xfail_test "tests/XFAIL/text_template_execute"
+}
+
+@test "XFAIL: time_zones_from_embedded_tzdata" {
+    run_xfail_test "tests/XFAIL/time_zones_from_embedded_tzdata"
 }
 
 @test "XFAIL: type_assertion_missing_unexported_method" {
@@ -10613,5 +10621,9 @@ run_xfail_test() {
 
 @test "XFAIL: waiting_for_a_finalizer_is_not_a_deadlock" {
     run_xfail_test "tests/XFAIL/waiting_for_a_finalizer_is_not_a_deadlock"
+}
+
+@test "XFAIL: weak_pointers" {
+    run_xfail_test "tests/XFAIL/weak_pointers"
 }
 # END GENERATED TESTS

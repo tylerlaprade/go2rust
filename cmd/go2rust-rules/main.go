@@ -116,6 +116,10 @@ func (t *translator) load(srcDir string, extra []string) error {
 	if packages.PrintErrors(pkgs) > 0 {
 		return fmt.Errorf("the Go program does not type-check for %s; -targets names the systems to translate it for", t.target)
 	}
+	if err := importLinked(pkgs); err != nil {
+		return err
+	}
+	t.pushed = pushedLinknames(pkgs)
 	pkgs = slices.DeleteFunc(pkgs, func(p *packages.Package) bool {
 		if slices.Contains(extra, p.PkgPath) {
 			t.shared = append(t.shared, p)
@@ -123,7 +127,6 @@ func (t *translator) load(srcDir string, extra []string) error {
 		}
 		return false
 	})
-	t.pushed = pushedLinknames(pkgs)
 	t.ownFiles(pkgs)
 	t.roots = pkgs
 	t.keys, t.reused = packageKeys(slices.Concat(pkgs, t.shared), t.target, t.pushed)
