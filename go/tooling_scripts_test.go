@@ -1131,6 +1131,11 @@ func TestFixtureCheckNamesWhatARevisionLacks(t *testing.T) {
 	stale := tree()
 	write("tests.bats", start+ordinary+"\n"+xfail+end)
 	valid := tree()
+	git("rm", "--cached", "tests/XFAIL/other/main.rs")
+	missingRust := git("write-tree")
+	git("add", "tests/XFAIL/other/main.rs")
+	git("rm", "--cached", "tests/sample/Cargo.toml")
+	missingManifest := git("write-tree")
 	write("tests.bats", start+ordinary+"\n"+xfail+"\n"+xfail+end)
 	duplicate := tree()
 	write("tests.bats", start+ordinary+"\n"+strings.Replace(xfail, "run_xfail_test", "run_test", 1)+end)
@@ -1144,6 +1149,8 @@ func TestFixtureCheckNamesWhatARevisionLacks(t *testing.T) {
 		want []string
 	}{
 		{valid, nil},
+		{missingRust, []string{"tests/XFAIL/other/main.rs", "./test.sh --transpile-only other"}},
+		{missingManifest, []string{"tests/sample/Cargo.toml", "./test.sh --transpile-only sample"}},
 		{missing, []string{"tests/XFAIL/other/main.rs", "tests/XFAIL/other/Cargo.toml", "./test.sh --transpile-only other"}},
 		{stale, []string{"tests.bats", "./test.sh --transpile-only other"}},
 		{duplicate, []string{"tests.bats"}},
