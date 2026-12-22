@@ -14,7 +14,7 @@ runs:
     - name: Install Boehm GC on macOS
       if: runner.os == 'macOS'
       shell: bash
-      run: brew install bdw-gc pkgconf coreutils
+      run: brew install bdw-gc pkgconf
     - name: Install rustfmt
       shell: bash
       run: rustup component add rustfmt
