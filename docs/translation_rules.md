@@ -67,7 +67,7 @@ After this analysis, a `Ptr` in the output marks exactly the state Go shares, wh
 Go memory is memory: a `Ptr<T>` is an address in it, as a Go pointer is, plus a reference count on the object it points into, which keeps that object alive while any pointer to it exists. A variable, a field, a slice's backing array and a pointee are reached by loads and stores through that address, the way Go reaches them:
 
 - `p.load()` reads a copy of the value; `p.store(v)` writes an already-computed value; `p.with(|v| …)` and `p.with_mut(|v| …)` read and write part of it in place.
-- `field!(p, f)` is a `Ptr` to field `f` of `*p`; `s.elem_ptr(i)` to element `i` of a slice; `a.elem(i)` to element `i` of an array behind a pointer.
+- `p.project(|v| &mut v.f)` is a `Ptr` to field `f` of `*p`; `s.elem_ptr(i)` to element `i` of a slice; `a.elem(i)` to element `i` of an array behind a pointer.
 - Nothing is locked, so nothing is held after a call returns, and no rule has to know what else in a statement touches the same variable. A Go program with a data race stays racy in Rust, as it is in Go.
 - `unsafe.Pointer`, `uintptr` conversions, atomics and system calls work on these addresses as they do in Go, so standard library code that relies on them (`math.Float64bits`, `strings.Builder`, `sync/atomic`) translates from source.
 
@@ -110,7 +110,7 @@ Three operations use a place, each with one rule:
 
 - **Read:** `root.with(|v| v.path)`, or just `x.path` for a plain root.
 - **Write:** evaluate the value first, then `root.with_mut(|v| v.path = value)`, or `x.path = value` for a plain root.
-- **Address** (`&place`): a `Ptr` to the place: the shared variable's own `Ptr`, `field!(p, f)`, `s.elem_ptr(i)`.
+- **Address** (`&place`): a `Ptr` to the place: the shared variable's own `Ptr`, `p.project(|v| &mut v.f)`, `s.elem_ptr(i)`.
 
 A chain that crosses several roots, as `p.next.next.val` does, reads each intermediate pointer as a value and applies the rule to the last one. That is the same rule applied to each step, not a rule for the combination.
 
