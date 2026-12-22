@@ -44,12 +44,12 @@ func main() {
 }
 
 func run(srcDir, outDir, rtDir, cacheDir string, targets []string) error {
-	translators, formatter, keys, err := loadForTargets(srcDir, rtDir, cacheDir, targets)
+	translators, formatter, err := loadForTargets(srcDir, rtDir, cacheDir, targets)
 	if err != nil {
 		return err
 	}
 	outDir, _ = filepath.Abs(outDir)
-	current := currentCrates(keys)
+	current := currentCrates(translators)
 	err = forEach(targets, func(i int, target string) error {
 		translators[i].current = current
 		return translators[i].program(outDir)
@@ -58,54 +58,51 @@ func run(srcDir, outDir, rtDir, cacheDir string, targets []string) error {
 		return err
 	}
 	reportUncovered(translators)
-	return writeCrates(translators, keys, formatter)
+	return writeCrates(translators, formatter)
 }
 
-func loadForTargets(srcDir, rtDir, cacheDir string, targets []string) ([]*translator, formatterProgram, map[string]string, error) {
+func loadForTargets(srcDir, rtDir, cacheDir string, targets []string) ([]*translator, formatterProgram, error) {
 	formatter := rustFormatter()
-	var err error
+	executable, err := translatorHash()
+	if err != nil {
+		return nil, formatter, err
+	}
+	settings := translationSettings(executable, formatter)
 	if rtDir == "" {
 		rtDir, err = findRuntime()
 		if err != nil {
-			return nil, formatter, nil, err
+			return nil, formatter, err
 		}
 	}
 	rtDir, _ = filepath.Abs(rtDir)
 	if cacheDir == "" {
 		base, err := os.UserCacheDir()
 		if err != nil {
-			return nil, formatter, nil, err
+			return nil, formatter, err
 		}
 		cacheDir = filepath.Join(base, "go2rust-rules")
 	}
 	srcDir, _ = filepath.Abs(srcDir)
 	adapters, err := runtimeAdapters(rtDir)
 	if err != nil {
-		return nil, formatter, nil, err
+		return nil, formatter, err
 	}
 	if err := checkTargets(targets); err != nil {
-		return nil, formatter, nil, err
+		return nil, formatter, err
 	}
 	if err := checkRelease(srcDir); err != nil {
-		return nil, formatter, nil, err
+		return nil, formatter, err
 	}
 	extra, err := sharedPackages(srcDir, sortedPaths(adapters), targets)
 	if err != nil {
-		return nil, formatter, nil, err
+		return nil, formatter, err
 	}
 	translators := make([]*translator, len(targets))
 	err = forEach(targets, func(i int, target string) error {
-		translators[i] = &translator{target: target, rt: rtDir, cache: cacheFor(cacheDir, targets), done: map[string]string{}, crates: map[string]*crate{}, adapters: adapters}
+		translators[i] = &translator{target: target, rt: rtDir, cache: cacheFor(cacheDir, targets), done: map[string]string{}, crates: map[string]*crate{}, adapters: adapters, settings: settings}
 		return translators[i].load(srcDir, extra[i])
 	})
-	if err != nil {
-		return nil, formatter, nil, err
-	}
-	translator, err := translatorHash()
-	if err != nil {
-		return nil, formatter, nil, err
-	}
-	return translators, formatter, crateKeys(translators, translator, formatter.version), nil
+	return translators, formatter, err
 }
 
 func (t *translator) load(srcDir string, extra []string) error {
@@ -129,7 +126,7 @@ func (t *translator) load(srcDir string, extra []string) error {
 	})
 	t.ownFiles(pkgs)
 	t.roots = pkgs
-	t.keys, t.reused = packageKeys(slices.Concat(pkgs, t.shared), t.target, t.pushed)
+	t.plan(slices.Concat(pkgs, t.shared))
 	return nil
 }
 
@@ -227,8 +224,8 @@ type translator struct {
 	translated     map[string]bool
 	excluded       map[string]bool
 	roots, shared  []*packages.Package
-	keys           map[string]string
-	reused         map[string]bool
+	settings       string
+	planned        map[string]string
 	current        map[string]bool
 }
 
@@ -389,7 +386,7 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	f := facts.Compute(p.TypesInfo, p.Syntax)
 	e := rules.New(f, p.Types)
 	var mods []string
-	c := &crate{fset: p.Fset, files: map[string]rustFile{}, deps: map[string]string{}}
+	c := &crate{fset: p.Fset, files: map[string]rustFile{}, deps: map[string]string{}, key: t.planned[p.PkgPath]}
 	symbols := p.PkgPath
 	if p.Name == "main" {
 		// gc names a command's functions main.f, whatever its path.
@@ -480,7 +477,7 @@ const sourcesIndex = ".go2rust-sources"
 // when it is installed. A file whose text is the same as the last time
 // is left alone, so that cargo, which goes by modification times, does
 // not rebuild a standard library crate for every program.
-func writeRust(dir, rootFile string, files map[string]string, lines map[string]*fileLines, manifest string, formatter formatterProgram, key string) error {
+func writeRust(dir, rootFile string, files map[string]string, lines map[string]*fileLines, manifest string, formatter formatterProgram, keys []string) error {
 	_, index := readSourcesIndex(dir)
 	names := make([]string, 0, len(files))
 	for name := range files {
@@ -548,8 +545,10 @@ func writeRust(dir, rootFile string, files map[string]string, lines map[string]*
 	h := fmt.Sprintf("%x", sha256.Sum256([]byte(manifest)))
 	entries = append(entries, indexEntry{h, h}.line("Cargo.toml"))
 	sort.Strings(entries)
-	if key != "" && complete {
-		entries = append([]string{keyLine + key}, entries...)
+	if complete {
+		for i, key := range keys {
+			entries = slices.Insert(entries, i, keyLine+key)
+		}
 	}
 	return install(filepath.Join(dir, sourcesIndex), []byte(strings.Join(entries, "\n")+"\n"))
 }
@@ -567,20 +566,22 @@ func (e indexEntry) holds(dir, name string) bool {
 	return err == nil && e.written == fmt.Sprintf("%x", sha256.Sum256(b))
 }
 
-func readSourcesIndex(dir string) (string, map[string]indexEntry) {
-	key, index := "", map[string]indexEntry{}
+func readSourcesIndex(dir string) ([]string, map[string]indexEntry) {
+	var keys []string
+	index := map[string]indexEntry{}
 	b, err := os.ReadFile(filepath.Join(dir, sourcesIndex))
 	if err != nil {
-		return key, index
+		return keys, index
 	}
-	for i, line := range strings.Split(string(b), "\n") {
-		if recorded, ok := strings.CutPrefix(line, keyLine); ok && i == 0 {
-			key = recorded
+	for _, line := range strings.Split(string(b), "\n") {
+		if key, ok := strings.CutPrefix(line, keyLine); ok {
+			keys = append(keys, key)
 		} else if f := strings.Fields(line); len(f) == 3 {
 			index[f[0]] = indexEntry{f[1], f[2]}
 		}
 	}
-	return key, index
+	sort.Strings(keys)
+	return keys, index
 }
 
 func install(path string, content []byte) error {

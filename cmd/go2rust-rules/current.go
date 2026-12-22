@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -56,8 +57,8 @@ func linkedPackage(symbol string) string {
 	return symbol[:slash+1+dot]
 }
 
-func packageKeys(roots []*packages.Package, target string, pushed map[string]string) (map[string]string, map[string]bool) {
-	keys, reused := map[string]string{}, map[string]bool{}
+func packageKeys(roots []*packages.Package, target string, pushed map[string]string) map[string]string {
+	keys := map[string]string{}
 	packages.Visit(roots, nil, func(p *packages.Package) {
 		h := sha256.New()
 		fmt.Fprintf(h, "package %s for %s\n", p.PkgPath, target)
@@ -81,49 +82,69 @@ func packageKeys(roots []*packages.Package, target string, pushed map[string]str
 			}
 		}
 		keys[p.PkgPath] = fmt.Sprintf("%x", h.Sum(nil))
-		reused[p.PkgPath] = reusable(p)
 	})
-	return keys, reused
-}
-
-func crateKeys(translators []*translator, translator, formatter string) map[string]string {
-	first := translators[0]
-	paths := map[string]string{}
-	for _, t := range translators {
-		for path, reused := range t.reused {
-			if reused {
-				paths[path] = ""
-			}
-		}
-	}
-	keys := map[string]string{}
-	for _, path := range sortedPaths(paths) {
-		dir := filepath.Join(first.cache, rules.CrateName(path))
-		h := sha256.New()
-		fmt.Fprintf(h, "translator %s\nformatter %s\nruntime %s\n", translator, formatter, relPath(dir, first.rt))
-		for _, adapted := range sortedPaths(first.adapters) {
-			fmt.Fprintf(h, "adapter %s %s\n", adapted, relPath(dir, first.adapters[adapted]))
-		}
-		for _, t := range translators {
-			key, loaded := t.keys[path]
-			if loaded && !t.reused[path] {
-				h = nil
-				break
-			}
-			fmt.Fprintf(h, "%s %s\n", t.target, key)
-		}
-		if h != nil {
-			keys[dir] = fmt.Sprintf("%x", h.Sum(nil))
-		}
-	}
 	return keys
 }
 
-func currentCrates(keys map[string]string) map[string]bool {
+func translatesImports(p *packages.Package) bool {
+	return !rules.NativePackage(p.PkgPath)
+}
+
+func (t *translator) plan(roots []*packages.Package) {
+	read := packageKeys(roots, t.target, t.pushed)
+	t.planned = map[string]string{}
+	packages.Visit(roots, translatesImports, func(p *packages.Package) {
+		if rules.NativePackage(p.PkgPath) || p.PkgPath == "unsafe" {
+			return
+		}
+		t.planned[p.PkgPath] = ""
+		if reusable(p) {
+			t.planned[p.PkgPath] = t.crateKey(p.PkgPath, read[p.PkgPath])
+		}
+	})
+}
+
+func (t *translator) crateKey(path, read string) string {
+	dir := filepath.Join(t.cache, rules.CrateName(path))
+	h := sha256.New()
+	fmt.Fprintf(h, "%s\nruntime %s\n", t.settings, relPath(dir, t.rt))
+	for _, adapted := range sortedPaths(t.adapters) {
+		fmt.Fprintf(h, "adapter %s %s\n", adapted, relPath(dir, t.adapters[adapted]))
+	}
+	fmt.Fprintf(h, "read %s\n", read)
+	return fmt.Sprintf("%x", h.Sum(nil))
+}
+
+func translationSettings(translator string, formatter formatterProgram) string {
+	return "translator " + translator + "\nformatter " + formatter.version
+}
+
+func keyEntries(targets, keys []string) []string {
+	if slices.Contains(keys, "") {
+		return nil
+	}
+	entries := make([]string, len(keys))
+	for i, key := range keys {
+		entries[i] = targets[i] + " " + key
+	}
+	sort.Strings(entries)
+	return entries
+}
+
+func currentCrates(translators []*translator) map[string]bool {
+	targets, keys := map[string][]string{}, map[string][]string{}
+	for _, t := range translators {
+		for path, key := range t.planned {
+			dir := filepath.Join(t.cache, rules.CrateName(path))
+			targets[dir] = append(targets[dir], t.target)
+			keys[dir] = append(keys[dir], key)
+		}
+	}
 	current := map[string]bool{}
-	for dir, key := range keys {
+	for dir := range keys {
+		wanted := keyEntries(targets[dir], keys[dir])
 		recorded, index := readSourcesIndex(dir)
-		current[dir] = recorded == key && index["Cargo.toml"].written != ""
+		current[dir] = wanted != nil && slices.Equal(recorded, wanted) && index["Cargo.toml"].written != ""
 		for name, entry := range index {
 			current[dir] = current[dir] && entry.holds(dir, name)
 		}

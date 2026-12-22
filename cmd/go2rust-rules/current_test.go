@@ -33,11 +33,11 @@ func translateForLinux(t *testing.T, cache, program string) {
 
 func reusedForLinux(t *testing.T, cache, program string) map[string]bool {
 	t.Helper()
-	_, _, keys, err := loadForTargets(reuseProgram(t, program), "", cache, forLinux)
+	translators, _, err := loadForTargets(reuseProgram(t, program), "", cache, forLinux)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return currentCrates(keys)
+	return currentCrates(translators)
 }
 
 func sameFiles(t *testing.T, want, got, when string) {
@@ -172,8 +172,8 @@ func TestACrateFormattedBadlyOrNotAtAllIsMadeAgain(t *testing.T) {
 		t.Setenv("PATH", path)
 		translateForLinux(t, cache, "one")
 		if dir, _ := utf8Crate(t, cache); when == "after rustfmt failed" {
-			if key, _ := readSourcesIndex(dir); key != "" {
-				t.Errorf("a crate rustfmt failed on has the key %s", key)
+			if keys, _ := readSourcesIndex(dir); len(keys) > 0 {
+				t.Errorf("a crate rustfmt failed on has the keys %v", keys)
 			}
 		}
 		t.Setenv("PATH", usual)
@@ -220,7 +220,7 @@ func TestALineTableIsMadeAgainWhenItsGoFileMoves(t *testing.T) {
 		t.Helper()
 		files := map[string]string{"lib.rs": "pub fn f() {}\n"}
 		lines := map[string]*fileLines{"lib.rs": {goFile: goFile}}
-		if err := writeRust(dir, "lib.rs", files, lines, "[package]\n", formatterProgram{version: "none"}, ""); err != nil {
+		if err := writeRust(dir, "lib.rs", files, lines, "[package]\n", formatterProgram{version: "none"}, nil); err != nil {
 			t.Fatal(err)
 		}
 		written, err := os.ReadFile(filepath.Join(dir, "lib.lines"))
@@ -235,9 +235,9 @@ func TestALineTableIsMadeAgainWhenItsGoFileMoves(t *testing.T) {
 	}
 }
 
-func TestACrateIsKeyedForTheTargetsThatTranslateIt(t *testing.T) {
+func TestTheTranslationPlanIsWhatIsTranslated(t *testing.T) {
 	for _, program := range []string{"one", "two"} {
-		translators, _, keys, err := loadForTargets(reuseProgram(t, program), "", filepath.Join(t.TempDir(), "cache"), everyTarget)
+		translators, _, err := loadForTargets(reuseProgram(t, program), "", filepath.Join(t.TempDir(), "cache"), everyTarget)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -246,76 +246,96 @@ func TestACrateIsKeyedForTheTargetsThatTranslateIt(t *testing.T) {
 			if err := tr.program(out); err != nil {
 				t.Fatal(err)
 			}
-		}
-		written := 0
-		for _, tr := range translators {
-			for path := range tr.keys {
-				dir := filepath.Join(tr.cache, rules.CrateName(path))
-				if keys[dir] == "" {
-					continue
+			if len(tr.planned) == 0 {
+				t.Fatalf("%s for %s: nothing is planned", program, tr.target)
+			}
+			for path := range tr.planned {
+				if _, translated := tr.done[path]; !translated {
+					t.Errorf("%s for %s: %s is planned and not translated", program, tr.target, path)
 				}
-				for _, other := range translators {
-					if _, translated := other.crates[dir]; !translated {
-						continue
-					}
-					written++
-					if _, translated := tr.crates[dir]; !translated {
-						t.Errorf("%s: the key of %s covers %s, which does not translate it, though %s does", program, path, tr.target, other.target)
-					}
-					break
+			}
+			for path := range tr.done {
+				if _, planned := tr.planned[path]; !planned && !rules.NativePackage(path) {
+					t.Errorf("%s for %s: %s is translated and not planned", program, tr.target, path)
 				}
 			}
 		}
-		if written == 0 {
-			t.Fatalf("%s: no keyed crate was translated", program)
+	}
+}
+
+func TestACrateIsReusedOnlyForTheTargetsItWasWrittenFrom(t *testing.T) {
+	cache := t.TempDir()
+	dir := filepath.Join(cache, rules.CrateName("p"))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	planning := func(target, key string) *translator {
+		return &translator{target: target, cache: cache, planned: map[string]string{"p": key}}
+	}
+	write := func(targets, keys []string) {
+		t.Helper()
+		files := map[string]string{"lib.rs": "pub fn f() {}\n"}
+		lines := map[string]*fileLines{"lib.rs": {goFile: "/go/src/p/p.go"}}
+		if err := writeRust(dir, "lib.rs", files, lines, "[package]\n", formatterProgram{version: "none"}, keyEntries(targets, keys)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	amd, arm := planning("linux/amd64", "a"), planning("linux/arm64", "b")
+	for _, c := range []struct {
+		written    string
+		targets    []string
+		keys       []string
+		translator []*translator
+		current    bool
+	}{
+		{"from both targets", []string{"linux/amd64", "linux/arm64"}, []string{"a", "b"}, []*translator{amd, arm}, true},
+		{"from both targets, read in the other order", []string{"linux/arm64", "linux/amd64"}, []string{"b", "a"}, []*translator{amd, arm}, true},
+		{"from one target of the two that translate it", []string{"linux/amd64"}, []string{"a"}, []*translator{amd, arm}, false},
+		{"from two targets when one translates it", []string{"linux/amd64", "linux/arm64"}, []string{"a", "b"}, []*translator{amd}, false},
+		{"from one target", []string{"linux/amd64"}, []string{"a"}, []*translator{amd}, true},
+		{"from one target with other sources", []string{"linux/amd64"}, []string{"a"}, []*translator{planning("linux/amd64", "c")}, false},
+		{"for another target with the same key", []string{"linux/amd64"}, []string{"a"}, []*translator{planning("linux/arm64", "a")}, false},
+		{"with one target's version not reusable", []string{"linux/amd64", "linux/arm64"}, []string{"a", ""}, []*translator{amd, arm}, false},
+		{"from one target when another translates it without a key", []string{"linux/amd64"}, []string{"a"}, []*translator{amd, planning("linux/arm64", "")}, false},
+	} {
+		write(c.targets, c.keys)
+		if got := currentCrates(c.translator)[dir]; got != c.current {
+			t.Errorf("a crate written %s: current is %v, want %v", c.written, got, c.current)
 		}
 	}
 }
 
 func TestACrateKeyFollowsEveryInput(t *testing.T) {
-	translators := func() []*translator {
-		return []*translator{
-			{target: "linux/amd64", rt: "/rt", cache: "/cache", adapters: map[string]string{"a": "/rt/adapters/a.rs"}, keys: map[string]string{"p": "linux"}, reused: map[string]bool{"p": true}},
-			{target: "darwin/arm64", rt: "/rt", cache: "/cache", adapters: map[string]string{"a": "/rt/adapters/a.rs"}, keys: map[string]string{"p": "darwin"}, reused: map[string]bool{"p": true}},
-		}
+	translating := func() *translator {
+		return &translator{target: "linux/amd64", rt: "/rt", cache: "/cache", adapters: map[string]string{"a": "/rt/adapters/a.rs"}, settings: translationSettings("translator", formatterProgram{version: "formatter"})}
 	}
-	base := crateKeys(translators(), "translator", "formatter")["/cache/go_p"]
-	if base == "" {
-		t.Fatal("a package every target reuses has no key")
-	}
-	for input, change := range map[string]func(ts []*translator) string{
-		"the translator": func(ts []*translator) string { return crateKeys(ts, "another translator", "formatter")["/cache/go_p"] },
-		"the formatter":  func(ts []*translator) string { return crateKeys(ts, "translator", "another formatter")["/cache/go_p"] },
-		"the runtime's folder": func(ts []*translator) string {
-			ts[0].rt = "/elsewhere"
-			return crateKeys(ts, "translator", "formatter")["/cache/go_p"]
+	base := translating().crateKey("p", "read")
+	for input, change := range map[string]func(tr *translator) string{
+		"the translator": func(tr *translator) string {
+			tr.settings = translationSettings("another translator", formatterProgram{version: "formatter"})
+			return tr.crateKey("p", "read")
 		},
-		"where the cache is from the runtime": func(ts []*translator) string {
-			ts[0].cache = "/deeper/cache"
-			return crateKeys(ts, "translator", "formatter")["/deeper/cache/go_p"]
+		"the formatter": func(tr *translator) string {
+			tr.settings = translationSettings("translator", formatterProgram{version: "another formatter"})
+			return tr.crateKey("p", "read")
 		},
-		"the runtime's adapters": func(ts []*translator) string {
-			ts[0].adapters["b"] = "/rt/adapters/b.rs"
-			return crateKeys(ts, "translator", "formatter")["/cache/go_p"]
+		"the runtime's folder": func(tr *translator) string {
+			tr.rt = "/elsewhere"
+			return tr.crateKey("p", "read")
 		},
-		"the package on one target": func(ts []*translator) string {
-			ts[1].keys["p"] = "changed"
-			return crateKeys(ts, "translator", "formatter")["/cache/go_p"]
+		"where the cache is from the runtime": func(tr *translator) string {
+			tr.cache = "/deeper/cache"
+			return tr.crateKey("p", "read")
 		},
-		"the targets that have the package": func(ts []*translator) string {
-			delete(ts[1].keys, "p")
-			delete(ts[1].reused, "p")
-			return crateKeys(ts, "translator", "formatter")["/cache/go_p"]
+		"the runtime's adapters": func(tr *translator) string {
+			tr.adapters["b"] = "/rt/adapters/b.rs"
+			return tr.crateKey("p", "read")
 		},
+		"what the translation reads": func(tr *translator) string { return tr.crateKey("p", "read otherwise") },
 	} {
-		if key := change(translators()); key == "" || key == base {
+		if key := change(translating()); key == base {
 			t.Errorf("changing %s left the crate's key at %q", input, key)
 		}
-	}
-	once := translators()
-	once[1].reused["p"] = false
-	if key, keyed := crateKeys(once, "translator", "formatter")["/cache/go_p"]; keyed {
-		t.Errorf("a package one target cannot reuse has the key %q", key)
 	}
 }
 
@@ -337,9 +357,14 @@ func TestAPackageKeyFollowsItsFilesImportsAndPushedFunctions(t *testing.T) {
 	if bits == nil {
 		t.Fatal("the program does not import math/bits")
 	}
-	base, reused := packageKeys(pkgs, "linux/amd64", nil)
-	if !reused["math/bits"] || !reused["unicode/utf8"] || reused["two"] {
-		t.Fatalf("reusable packages are %v, want the standard library's and not the program's", reused)
+	base := packageKeys(pkgs, "linux/amd64", nil)
+	planning := &translator{target: "linux/amd64", cache: t.TempDir()}
+	planning.plan(pkgs)
+	if planning.planned["math/bits"] == "" || planning.planned["unicode/utf8"] == "" {
+		t.Fatalf("the plan has no key for a standard library package: %v", planning.planned)
+	}
+	if key, planned := planning.planned["two"]; !planned || key != "" {
+		t.Fatalf("the plan for the program's own package is %q, %v, want it planned without a key", key, planned)
 	}
 	differ := func(what string, keys map[string]string, changed ...string) {
 		t.Helper()
@@ -356,13 +381,13 @@ func TestAPackageKeyFollowsItsFilesImportsAndPushedFunctions(t *testing.T) {
 	file := bits.CompiledGoFiles[0]
 	original, _ := parsedSources.Load(file)
 	parsedSources.Store(file, append(bytes.Clone(original.([]byte)), '\n'))
-	edited, _ := packageKeys(pkgs, "linux/amd64", nil)
+	edited := packageKeys(pkgs, "linux/amd64", nil)
 	parsedSources.Store(file, original)
 	differ("a changed file of math/bits", edited, "math/bits", "two")
-	pushed, _ := packageKeys(pkgs, "linux/amd64", map[string]string{"two.absent": "math/bits.absent"})
+	pushed := packageKeys(pkgs, "linux/amd64", map[string]string{"two.absent": "math/bits.absent"})
 	differ("a function math/bits implements for the program", pushed, "two")
-	native, _ := packageKeys(pkgs, "linux/amd64", map[string]string{"math/bits.absent": "runtime.absent", "unicode/utf8.absent": "math/bits.absent"})
+	native := packageKeys(pkgs, "linux/amd64", map[string]string{"math/bits.absent": "runtime.absent", "unicode/utf8.absent": "math/bits.absent"})
 	differ("functions the rules call the runtime for", native)
-	other, _ := packageKeys(pkgs, "darwin/arm64", nil)
+	other := packageKeys(pkgs, "darwin/arm64", nil)
 	differ("another target", other, "math/bits", "unicode/utf8", "two")
 }

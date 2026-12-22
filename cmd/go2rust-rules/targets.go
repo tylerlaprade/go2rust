@@ -15,8 +15,6 @@ import (
 	"sync"
 
 	"golang.org/x/tools/go/packages"
-
-	"go2rust/rules"
 )
 
 var everyTarget = []string{"darwin/amd64", "darwin/arm64", "linux/amd64", "linux/arm64"}
@@ -38,6 +36,7 @@ type crate struct {
 	deps         map[string]string
 	native       string
 	manifest     string
+	key          string
 }
 
 type rustFile struct {
@@ -149,10 +148,6 @@ func sharedPackages(srcDir string, adapters, targets []string) ([][]string, erro
 	}
 }
 
-func translatesImports(p *packages.Package) bool {
-	return !rules.NativePackage(p.PkgPath)
-}
-
 func (t *translator) ownFiles(pkgs []*packages.Package) {
 	t.translated, t.excluded = map[string]bool{}, map[string]bool{}
 	packages.Visit(pkgs, func(p *packages.Package) bool {
@@ -189,7 +184,7 @@ func reportUncovered(translators []*translator) {
 	}
 }
 
-func writeCrates(translators []*translator, keys map[string]string, formatter formatterProgram) error {
+func writeCrates(translators []*translator, formatter formatterProgram) error {
 	dirs := map[string]string{}
 	for _, t := range translators {
 		for dir := range t.crates {
@@ -198,21 +193,22 @@ func writeCrates(translators []*translator, keys map[string]string, formatter fo
 	}
 	for _, dir := range sortedPaths(dirs) {
 		var versions []*crate
-		var targets []string
+		var targets, keys []string
 		for _, t := range translators {
 			if c, ok := t.crates[dir]; ok {
 				versions = append(versions, c)
 				targets = append(targets, t.target)
+				keys = append(keys, c.key)
 			}
 		}
-		if err := writeCrate(dir, translators[0].rt, versions, targets, formatter, keys[dir]); err != nil {
+		if err := writeCrate(dir, translators[0].rt, versions, targets, formatter, keyEntries(targets, keys)); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func writeCrate(dir, rt string, versions []*crate, targets []string, formatter formatterProgram, key string) error {
+func writeCrate(dir, rt string, versions []*crate, targets []string, formatter formatterProgram, keys []string) error {
 	first := versions[0]
 	if first.native != "" {
 		if err := writeIfChanged(filepath.Join(dir, "lib.rs"), first.native); err != nil {
@@ -250,7 +246,7 @@ func writeCrate(dir, rt string, versions []*crate, targets []string, formatter f
 	if depth > deepLiterals {
 		files[first.rootFile] = fmt.Sprintf("#![recursion_limit = \"%d\"]\n", 128+4*depth) + files[first.rootFile]
 	}
-	return writeRust(dir, first.rootFile, files, lines, cargoToml(dir, rt, versions, targets), formatter, key)
+	return writeRust(dir, first.rootFile, files, lines, cargoToml(dir, rt, versions, targets), formatter, keys)
 }
 
 func items(text string) []string {

@@ -279,18 +279,25 @@ that package needs a boundary decision, the ratchet reports it.
 
 ## The cache of translated packages
 
-The translator keeps the crate of each package a program imports in its cache (`-cache`), and a standard library package's crate is reused as long as nothing it was made from has changed and nothing in it has been touched since. Each crate holds one record, `.go2rust-sources`: for every file the translator wrote into it (the Rust, the line tables, `Cargo.toml`) the hash of what the file was made from and the hash of its bytes, and on its first line, for a crate that can be reused, the crate's key. The key is a hash of
+The translator keeps the crate of each package a program imports in its cache (`-cache`), and a standard library package's crate is reused as long as nothing it was made from has changed and nothing in it has been touched since.
+
+Each crate holds one record, `.go2rust-sources`, which says what the crate was written from and what was written:
+
+- one key for each target whose translation is in the crate, when every one of them can be reused;
+- for every file the translator wrote into it (the Rust, the line tables, `Cargo.toml`), the hash of what the file was made from and the hash of its bytes.
+
+A target's key is a hash of what its translation of the package reads:
 
 - the translator's own executable, so any change to the rules makes every crate anew;
 - what `rustfmt --version` prints, or `none`;
 - where the runtime is from the crate, and the runtime's adapters;
-- for each target, the package's Go files by path and content, the keys of the packages it imports, and each function that a package it imports implements for it.
+- the package's Go files for that target by path and content, the keys of the packages it imports, and each function that a package it imports implements for it.
 
-A crate is reused, for every target or for none, only when its record has that key and every file the record names still has its recorded bytes. Then it is neither translated nor written. A crate that lost a file, had one edited, or was formatted by another rustfmt is made again.
+The record's keys are written from the translations that went into the crate, never from what a run expected to translate. Before translating, a run plans which packages each target will translate (`translator.plan`), and a crate is reused only when the record's keys are exactly the planned targets' keys and every file the record names still has its recorded bytes. Then no target translates it and nothing is written. A crate written from two targets cannot pass for one that four targets translate, and a crate that lost a file, had one edited, or was formatted by another rustfmt is made again.
 
-A crate is written so that two translators working in one cache cannot vouch for each other's files. The Rust is formatted in a folder of the writer's own, each finished file is put in place by a rename, and the record, with the key and the hashes of the bytes this writer meant to write, goes in last, by one rename. Files of two writers mixed in one crate then fail the record that is there, and the crate is made again. When rustfmt fails, the record gets no key and no entry for the files it failed on.
+A crate is written so that two translators working in one cache cannot vouch for each other's files. The Rust is formatted in a folder of the writer's own, each finished file is put in place by a rename, and the record, with the keys and the hashes of the bytes this writer meant to write, goes in last, by one rename. Files of two writers mixed in one crate then fail the record that is there, and the crate is made again. When rustfmt fails, the record gets no keys and no entry for the files it failed on.
 
-A crate's Rust must not depend on which program asked for it, or the key would have to name the program. So a standard library package that the program's translation reaches on one target is translated for every target that has the package. Reaching it means what translation means: translation stops at a native package, so a package that a target imports only through a native package is not reached there, and that target gets it as one of the others' packages. `TestSharedCratesDoNotDependOnTheProgram` and `TestASharedCacheHoldsWhatEachProgramAloneWrites` hold that: the second translates two programs into one cache in several orders and compares it, byte for byte, with what each writes alone. `TestACrateIsKeyedForTheTargetsThatTranslateIt` holds a crate's key to the targets the crate is written from.
+A crate's Rust should not depend on which program asked for it, or programs sharing a cache would keep writing it again. So a standard library package that the program's translation reaches on one target is translated for every target that has the package. Reaching it means what translation means: translation stops at a native package, so a package that a target imports only through a native package is not reached there, and that target gets it as one of the others' packages. `TestSharedCratesDoNotDependOnTheProgram` and `TestASharedCacheHoldsWhatEachProgramAloneWrites` hold that: the second translates two programs into one cache in several orders and compares it, byte for byte, with what each writes alone. `TestTheTranslationPlanIsWhatIsTranslated` holds the plan to the packages each target translates.
 
 Translated every time, whatever the cache holds: the program's own packages, packages outside the standard library, and a package with a `//go:embed` directive, whose crate holds the embedded files (`cmd/go2rust-rules/current.go`).
 
