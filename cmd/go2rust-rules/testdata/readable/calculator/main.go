@@ -108,6 +108,7 @@ func (p *Parser) next() Token {
 
 var precedence = map[string]int{"+": 1, "-": 1, "*": 2, "/": 2}
 
+// expression parses operators that bind at least as tightly as least.
 func (p *Parser) expression(least int) (Node, error) {
 	left, err := p.operand()
 	if err != nil {
@@ -120,6 +121,7 @@ func (p *Parser) expression(least int) (Node, error) {
 			return left, nil
 		}
 		p.next()
+		// rank+1 makes operators of equal rank group to the left.
 		right, err := p.expression(rank + 1)
 		if err != nil {
 			return nil, err

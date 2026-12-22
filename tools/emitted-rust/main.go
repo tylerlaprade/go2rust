@@ -172,7 +172,7 @@ func (p program) goLines() (int, error) {
 			return err
 		}
 		text, err := os.ReadFile(path)
-		total += codeLines(string(text))
+		total += goCodeLines(text)
 		return err
 	})
 	return total, err

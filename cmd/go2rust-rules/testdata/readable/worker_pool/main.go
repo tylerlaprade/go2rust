@@ -43,6 +43,7 @@ func halve(n int) (int, error) {
 	return n / 2, nil
 }
 
+// worker halves inputs until jobs is closed or ctx is done.
 func worker(ctx context.Context, jobs <-chan Job, results chan<- Result, stats *Stats) {
 	for {
 		select {
@@ -81,6 +82,7 @@ func run(inputs []int, workers int) ([]Result, *Stats) {
 			jobs <- Job{ID: i, Input: input}
 		}
 	}()
+	// Close results once every worker has returned, which ends the loop below.
 	go func() {
 		wg.Wait()
 		close(results)

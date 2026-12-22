@@ -95,6 +95,7 @@ impl InsufficientFundsError {
     }
 }
 
+/// Account holds one customer's money, in cents.
 #[derive(Clone, Copy)]
 #[repr(C)]
 pub struct Account {
@@ -376,6 +377,8 @@ impl Bank {
 }
 
 impl Bank {
+    /// Transfer moves amount from one account to another. It changes neither
+    /// account when it returns an error.
     pub fn Transfer(
         mut b: Ptr<Bank>,
         mut from: GoString,

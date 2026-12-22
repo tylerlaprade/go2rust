@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"go/scanner"
+	"go/token"
 	"maps"
 	"regexp"
 	"slices"
@@ -58,6 +60,26 @@ func codeLines(text string) int {
 		}
 	}
 	return count
+}
+
+func goCodeLines(text []byte) int {
+	file := token.NewFileSet().AddFile("", -1, len(text))
+	var tokens scanner.Scanner
+	tokens.Init(file, text, nil, 0)
+	lines := map[int]bool{}
+	for {
+		at, kind, literal := tokens.Scan()
+		if kind == token.EOF {
+			return len(lines)
+		}
+		if kind == token.SEMICOLON && literal == "\n" {
+			continue
+		}
+		first := file.Line(at)
+		for i := range strings.Count(literal, "\n") + 1 {
+			lines[first+i] = true
+		}
+	}
 }
 
 func isComment(line string) bool {

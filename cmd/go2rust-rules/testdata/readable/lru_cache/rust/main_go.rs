@@ -75,6 +75,7 @@ impl<K: GoValue + GoEq, V: GoValue> GoType for node<K, V> {
     }
 }
 
+/// Cache keeps the most recently used entries, up to its capacity.
 #[derive(Clone, Copy)]
 #[repr(C)]
 pub struct Cache<K, V> {
@@ -240,6 +241,7 @@ impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
 }
 
 impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
+    /// Get returns the value for key and marks it as just used.
     pub fn Get(mut c: Ptr<Cache<K, V>>, mut key: K) -> (V, bool) {
         let (mut n, mut ok): (Ptr<node<K, V>>, bool) = c.with(|v_| v_.items).get_ok(&key);
         if !ok {

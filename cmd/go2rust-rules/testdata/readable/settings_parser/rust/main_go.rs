@@ -189,6 +189,7 @@ impl LineError {
     }
 }
 
+/// errNoValue means a line has a name and nothing after it.
 pub fn errNoValue() -> Ptr<error> {
     static V: std::sync::OnceLock<Ptr<error>> = std::sync::OnceLock::new();
     *V.get_or_init(|| Ptr::<error>::new_zero())
@@ -218,7 +219,7 @@ pub fn parse(mut text: GoString) -> (Settings, error) {
         let line: Ptr<isize> = Ptr::new_zero();
         {
             defers.push(Box::new(move || {
-                gort::panic::deferred(Some(concat!(module_path!(), ":606")));
+                gort::panic::deferred(Some(concat!(module_path!(), ":725")));
                 if !err.load().is_nil() {
                     err.store(
                         Iface::new(LineError {
@@ -359,8 +360,8 @@ pub fn r#try(mut text: GoString) {
     defer_scope(|defers| {
         {
             defers.push(Box::new(move || {
-                gort::panic::deferred(Some(concat!(module_path!(), ":1822")));
-                let recover_frame = gort::panic::deferred_frame(concat!(module_path!(), ":1822"));
+                gort::panic::deferred(Some(concat!(module_path!(), ":1941")));
+                let recover_frame = gort::panic::deferred_frame(concat!(module_path!(), ":1941"));
                 {
                     let mut r: Iface = gort::panic::recover(recover_frame);
                     if !r.is_nil() {

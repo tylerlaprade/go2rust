@@ -1,3 +1,4 @@
+// Command game_of_life prints a few generations of a small grid.
 package main
 
 import (
@@ -5,9 +6,10 @@ import (
 	"strings"
 )
 
+// The grid is small enough to read in a terminal.
 const (
 	width  = 8
-	height = 6
+	height = 6 // rows, from the top
 )
 
 type Cell bool
@@ -18,6 +20,7 @@ type Rule struct {
 	Born, Survives uint16
 }
 
+// conway is the usual rule: born with 3 neighbors, survives with 2 or 3.
 var conway = Rule{Born: 1 << 3, Survives: 1<<2 | 1<<3}
 
 func (r Rule) Next(alive Cell, neighbors int) Cell {
@@ -37,12 +40,13 @@ func Parse(rows ...string) (g Grid) {
 	return g
 }
 
+// Neighbors counts the live cells around x, y. The grid wraps at its edges.
 func (g *Grid) Neighbors(x, y int) int {
 	count := 0
 	for dy := -1; dy <= 1; dy++ {
 		for dx := -1; dx <= 1; dx++ {
 			if dx == 0 && dy == 0 {
-				continue
+				continue // the cell itself
 			}
 			if g[(y+dy+height)%height][(x+dx+width)%width] {
 				count++

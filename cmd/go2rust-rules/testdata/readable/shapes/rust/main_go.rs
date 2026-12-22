@@ -49,6 +49,7 @@ impl Shape {
     }
 }
 
+/// Named is a shape that can describe itself.
 #[repr(transparent)]
 pub struct Named(pub NonEmpty);
 go_interface!(Named: NonEmpty);

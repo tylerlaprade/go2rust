@@ -9,7 +9,8 @@ import (
 )
 
 type Settings struct {
-	Host    string
+	Host string
+	// Port is where the server listens. Zero picks a free one.
 	Port    int
 	Debug   bool
 	Timeout time.Duration
@@ -25,6 +26,7 @@ func (e LineError) Error() string { return "line " + strconv.Itoa(e.Line) + ": "
 func (e LineError) Unwrap() error { return e.Err }
 
 var (
+	// errNoValue means a line has a name and nothing after it.
 	errNoValue = errors.New("no value")
 	defaults   = Settings{Host: "localhost", Port: 8080, Timeout: 30 * time.Second}
 )

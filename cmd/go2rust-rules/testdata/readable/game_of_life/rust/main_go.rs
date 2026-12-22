@@ -198,6 +198,7 @@ pub fn Parse(Variadic(mut rows): Variadic<GoString>) -> Grid {
 }
 
 impl Grid {
+    /// Neighbors counts the live cells around x, y. The grid wraps at its edges.
     pub fn Neighbors(mut g: Ptr<Grid>, mut x: isize, mut y: isize) -> isize {
         let mut count: isize = 0isize;
         {

@@ -12,10 +12,11 @@ type node[K comparable, V any] struct {
 	prev, next *node[K, V]
 }
 
+// Cache keeps the most recently used entries, up to its capacity.
 type Cache[K comparable, V any] struct {
 	capacity int
 	items    map[K]*node[K, V]
-	root     node[K, V]
+	root     node[K, V] // root.next is the newest, root.prev the oldest
 	onEvict  func(K, V)
 }
 
@@ -37,6 +38,7 @@ func (c *Cache[K, V]) pushFront(n *node[K, V]) {
 	n.next.prev = n
 }
 
+// Get returns the value for key and marks it as just used.
 func (c *Cache[K, V]) Get(key K) (V, bool) {
 	n, ok := c.items[key]
 	if !ok {
@@ -55,6 +57,7 @@ func (c *Cache[K, V]) Put(key K, value V) {
 		c.pushFront(n)
 		return
 	}
+	// Make room before adding, so the map never exceeds the capacity.
 	if len(c.items) >= c.capacity {
 		oldest := c.root.prev
 		c.unlink(oldest)

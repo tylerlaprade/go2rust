@@ -584,6 +584,7 @@ pub(crate) fn init_precedence() {
 }
 
 impl Parser {
+    /// expression parses operators that bind at least as tightly as least.
     pub fn expression(mut p: Ptr<Parser>, mut least: isize) -> (Node, error) {
         let (mut left, mut err): (Node, error) = Parser::operand(p);
         if !err.is_nil() {

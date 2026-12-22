@@ -7,10 +7,14 @@ import (
 )
 
 type Shape interface {
+	// Area is in square units.
 	Area() float64
-	Perimeter() float64
+	Perimeter() float64 // the length of the outline
 }
 
+/*
+Named is a shape that can describe itself.
+*/
 type Named interface {
 	Shape
 	fmt.Stringer

@@ -24,6 +24,13 @@ func TestLimits(t *testing.T) {
 	}
 }
 
+func TestCommentsAreNotLinesOfGo(t *testing.T) {
+	const program = "// Package main\npackage main\n\n/*\nf does\nnothing.\n*/\nfunc f() { // yet\n\t_ = `a\nb`\n} /* the\nend */\n"
+	if got := goCodeLines([]byte(program)); got != 5 {
+		t.Errorf("got %d lines of Go, want 5", got)
+	}
+}
+
 func TestCompareSeesEveryFile(t *testing.T) {
 	saved := map[string]string{"same.rs": "a", "changed.rs": "a\nb", "gone.rs": "a"}
 	emitted := map[string]string{"same.rs": "a", "changed.rs": "a\nc", "new.rs": "a"}

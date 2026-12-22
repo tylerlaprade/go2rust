@@ -5,6 +5,7 @@ import (
 	"fmt"
 )
 
+// ErrUnknownAccount is returned when no account has the given owner.
 var ErrUnknownAccount = errors.New("unknown account")
 
 type InsufficientFundsError struct {
@@ -17,9 +18,10 @@ func (e *InsufficientFundsError) Error() string {
 	return fmt.Sprintf("%s has %d cents, not %d", e.Owner, e.Balance, e.Wanted)
 }
 
+// Account holds one customer's money, in cents.
 type Account struct {
 	Owner   string
-	Balance int64
+	Balance int64 // never negative
 	History []Entry
 }
 
@@ -69,6 +71,8 @@ func (b *Bank) Find(owner string) (*Account, error) {
 	return account, nil
 }
 
+// Transfer moves amount from one account to another. It changes neither
+// account when it returns an error.
 func (b *Bank) Transfer(from, to string, amount int64) error {
 	source, err := b.Find(from)
 	if err != nil {
@@ -78,6 +82,7 @@ func (b *Bank) Transfer(from, to string, amount int64) error {
 	if err != nil {
 		return err
 	}
+	// Withdraw first: it is the step that can still fail.
 	if err := source.Withdraw(amount, "to "+to); err != nil {
 		return fmt.Errorf("transfer to %s: %w", to, err)
 	}
@@ -111,6 +116,7 @@ func main() {
 		}
 	}
 
+	// A copy of the struct does not see later deposits.
 	snapshot := *ada
 	ada.Deposit(1, "interest")
 	fmt.Println(snapshot.Summary())

@@ -210,6 +210,7 @@ pub fn halve(mut n: isize) -> (isize, error) {
     return (go_div(n, 2isize), <error as Zero>::zero());
 }
 
+/// worker halves inputs until jobs is closed or ctx is done.
 pub fn worker(
     mut ctx: context::Context,
     mut jobs: RecvChan<Job>,
