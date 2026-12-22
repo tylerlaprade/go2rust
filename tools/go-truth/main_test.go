@@ -1,0 +1,143 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func fixture(t *testing.T, program, expected, settings string) string {
+	t.Helper()
+	dir := t.TempDir()
+	files := map[string]string{
+		"go.mod":              "module fixture\n\ngo 1.24\n",
+		"main.go":             program,
+		"expected_output.txt": expected,
+		".go2rust.toml":       settings,
+	}
+	for name, text := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+func checkFixture(t *testing.T, dir string) error {
+	t.Helper()
+	return checker{runs: 2, timeout: 10 * time.Second}.check(dir)
+}
+
+func TestExpectedOutputIsComparedByteForByte(t *testing.T) {
+	const program = "package main\n\nimport \"fmt\"\n\nfunc main() { fmt.Print(\"one\\ntwo\") }\n"
+	if err := checkFixture(t, fixture(t, program, "one\ntwo", "")); err != nil {
+		t.Error(err)
+	}
+	for _, wrong := range []string{"one\ntwo\n", "one\n", "", "one\nTwo"} {
+		if checkFixture(t, fixture(t, program, wrong, "")) == nil {
+			t.Errorf("a program that prints %q passed with %q expected", "one\ntwo", wrong)
+		}
+	}
+}
+
+func TestExitStatusMustMatch(t *testing.T) {
+	const program = "package main\n\nfunc main() { panic(\"no\") }\n"
+	if err := checkFixture(t, fixture(t, program, "panic: no\n", "exit_status = \"2\"\n")); err != nil {
+		t.Error(err)
+	}
+	if checkFixture(t, fixture(t, program, "panic: no\n", "")) == nil {
+		t.Error("a program that ends with status 2 passed with status 0 expected")
+	}
+}
+
+func TestOutputThatVariesFails(t *testing.T) {
+	const program = "package main\n\nimport (\n\t\"fmt\"\n\t\"time\"\n)\n\nfunc main() { fmt.Println(time.Now().UnixNano()) }\n"
+	err := checkFixture(t, fixture(t, program, "0\n", ""))
+	if err == nil || !strings.Contains(err.Error(), "something else on run 2") {
+		t.Errorf("got %v", err)
+	}
+}
+
+func TestProgramThatHangsFails(t *testing.T) {
+	const program = "package main\n\nimport \"time\"\n\nfunc main() { time.Sleep(time.Hour) }\n"
+	err := checker{runs: 1, timeout: 200 * time.Millisecond}.check(fixture(t, program, "", ""))
+	if err == nil || !strings.Contains(err.Error(), "still running") {
+		t.Errorf("got %v", err)
+	}
+}
+
+func TestUnknownSettingFails(t *testing.T) {
+	var s settings
+	if s.set("raw_umask", "077") == nil {
+		t.Error("a setting go-truth does not know was accepted")
+	}
+}
+
+func TestListsNeedReasons(t *testing.T) {
+	entries, problems := parseList("list", "a: because\nb:\nc\na: again\n")
+	if len(entries) != 3 || len(problems) != 3 {
+		t.Errorf("got entries %v and problems %q", entries, problems)
+	}
+}
+
+func TestDeletedFixtureMustBeListed(t *testing.T) {
+	present := map[string]bool{"kept": true, "moved": true}
+	deleted := []string{"moved", "listed", "unlisted"}
+	problems := compareRemoved(present, map[string]string{"listed": "r", "kept": "r"}, deleted)
+	if len(problems) != 2 || !strings.HasPrefix(problems[0], "unlisted was deleted") || !strings.Contains(problems[1], "kept was never deleted") {
+		t.Errorf("got %q", problems)
+	}
+}
+
+func TestGoReleaseMustMatch(t *testing.T) {
+	for _, installed := range []string{"go1.24", "go1.24.13"} {
+		if err := matchGo("go1.24", installed); err != nil {
+			t.Error(err)
+		}
+	}
+	for _, installed := range []string{"go1.23.9", "go1.25.0", "go1.27.5"} {
+		if matchGo("go1.24", installed) == nil {
+			t.Errorf("%s was accepted for go1.24", installed)
+		}
+	}
+	if matchGo("go1.24.7", "go1.24.3") == nil {
+		t.Error("go1.24.3 was accepted for go1.24.7")
+	}
+}
+
+func TestShardsCoverEveryFixtureOnce(t *testing.T) {
+	fixtures := []string{"a", "b", "c", "d", "e"}
+	seen := map[string]int{}
+	for _, shard := range []string{"0/3", "1/3", "2/3"} {
+		mine, err := part(fixtures, shard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range mine {
+			seen[name]++
+		}
+	}
+	for _, name := range fixtures {
+		if seen[name] != 1 {
+			t.Errorf("%s is in %d shards", name, seen[name])
+		}
+	}
+	for _, shard := range []string{"3/3", "-1/3", "x", "0/0"} {
+		if _, err := part(fixtures, shard); err == nil {
+			t.Errorf("shard %s was accepted", shard)
+		}
+	}
+}
+
+func TestEachRunStartsInACleanCopy(t *testing.T) {
+	const program = "package main\n\nimport (\n\t\"fmt\"\n\t\"os\"\n)\n\nfunc main() { fmt.Println(os.Mkdir(\"made\", 0o755)) }\n"
+	dir := fixture(t, program, "<nil>\n", "")
+	if err := checkFixture(t, dir); err != nil {
+		t.Error(err)
+	}
+	if exists(filepath.Join(dir, "made")) {
+		t.Error("the program ran in the fixture's own folder")
+	}
+}

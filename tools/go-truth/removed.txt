@@ -1,0 +1,4 @@
+channel_directions: deleted from XFAIL in e4305197b, which gives no reason
+closing_channels: deleted from XFAIL in e4305197b, which gives no reason
+range_over_channels: deleted from XFAIL in e4305197b, which gives no reason
+source_stdlib_flag_parsing: merged into flag_parsing in e40837cff

@@ -53,7 +53,7 @@ for name in "$@"; do
     log="$work/logs/$name"
     mkdir -p "$log"
     cfg="$src/.go2rust.toml"
-    if [[ -f "$cfg" ]] && grep -Eq '^(controlled_path_lookup|raw_|non_utf8_file_names)' "$cfg"; then
+    if grep -q "^${name#XFAIL/}:" "$repo/tools/go-truth/skipped.txt"; then
         echo "$name skip"
         skip=$((skip + 1))
         continue

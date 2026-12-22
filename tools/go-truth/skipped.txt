@@ -1,0 +1,44 @@
+exec_cmd_env_process_goroutines: needs an environment variable that is not UTF-8, which tools/rules_fixtures.sh does not set
+exec_cmd_env_process: needs an environment variable that is not UTF-8, which tools/rules_fixtures.sh does not set
+exec_cmd_environ_non_utf8_goroutines: needs an environment variable that is not UTF-8, which tools/rules_fixtures.sh does not set
+exec_cmd_environ_non_utf8: needs an environment variable that is not UTF-8, which tools/rules_fixtures.sh does not set
+exec_command_non_utf8_dir_goroutines: needs a prepared working directory, which tools/rules_fixtures.sh does not make, and file names that are not UTF-8, which macOS refuses
+exec_command_non_utf8_dir: needs a prepared working directory, which tools/rules_fixtures.sh does not make, and file names that are not UTF-8, which macOS refuses
+exec_look_path_success_goroutines: needs two PATH folders of commands, which tools/rules_fixtures.sh does not make
+exec_look_path_success: needs two PATH folders of commands, which tools/rules_fixtures.sh does not make
+filepath_eval_symlinks_non_utf8_goroutines: needs a prepared working directory, which tools/rules_fixtures.sh does not make, and file names that are not UTF-8, which macOS refuses
+filepath_eval_symlinks_non_utf8: needs a prepared working directory, which tools/rules_fixtures.sh does not make, and file names that are not UTF-8, which macOS refuses
+os_args_non_utf8_goroutines: needs an argument that is not UTF-8, which tools/rules_fixtures.sh does not pass
+os_args_non_utf8: needs an argument that is not UTF-8, which tools/rules_fixtures.sh does not pass
+os_chdir_paths_goroutines: makes file names that are not UTF-8, which macOS refuses
+os_chdir_paths: makes file names that are not UTF-8, which macOS refuses
+os_create_remove_non_utf8_goroutines: needs a prepared working directory, which tools/rules_fixtures.sh does not make, and file names that are not UTF-8, which macOS refuses
+os_create_remove_non_utf8: needs a prepared working directory, which tools/rules_fixtures.sh does not make, and file names that are not UTF-8, which macOS refuses
+os_environ_non_utf8_goroutines: needs an environment variable that is not UTF-8, which tools/rules_fixtures.sh does not set
+os_environ_non_utf8: needs an environment variable that is not UTF-8, which tools/rules_fixtures.sh does not set
+os_file_path_non_utf8_goroutines: needs a prepared working directory, which tools/rules_fixtures.sh does not make, and file names that are not UTF-8, which macOS refuses
+os_file_path_non_utf8: needs a prepared working directory, which tools/rules_fixtures.sh does not make, and file names that are not UTF-8, which macOS refuses
+os_getenv_non_utf8_goroutines: needs an environment variable that is not UTF-8, which tools/rules_fixtures.sh does not set
+os_getenv_non_utf8: needs an environment variable that is not UTF-8, which tools/rules_fixtures.sh does not set
+os_getwd_non_utf8_goroutines: needs a prepared working directory, which tools/rules_fixtures.sh does not make, and file names that are not UTF-8, which macOS refuses
+os_getwd_non_utf8: needs a prepared working directory, which tools/rules_fixtures.sh does not make, and file names that are not UTF-8, which macOS refuses
+os_link_paths_goroutines: makes file names that are not UTF-8, which macOS refuses
+os_link_paths: makes file names that are not UTF-8, which macOS refuses
+os_lookup_env_non_utf8_goroutines: needs an environment variable that is not UTF-8, which tools/rules_fixtures.sh does not set
+os_lookup_env_non_utf8: needs an environment variable that is not UTF-8, which tools/rules_fixtures.sh does not set
+os_mkdir_paths_goroutines: makes file names that are not UTF-8, which macOS refuses
+os_mkdir_paths: makes file names that are not UTF-8, which macOS refuses
+os_mkdirall_non_utf8_goroutines: needs a prepared working directory, which tools/rules_fixtures.sh does not make, and file names that are not UTF-8, which macOS refuses
+os_mkdirall_non_utf8: needs a prepared working directory, which tools/rules_fixtures.sh does not make, and file names that are not UTF-8, which macOS refuses
+os_open_readdir_non_utf8_goroutines: needs a prepared working directory, which tools/rules_fixtures.sh does not make, and file names that are not UTF-8, which macOS refuses
+os_open_readdir_non_utf8: needs a prepared working directory, which tools/rules_fixtures.sh does not make, and file names that are not UTF-8, which macOS refuses
+os_readdir_non_utf8_goroutines: needs a prepared working directory, which tools/rules_fixtures.sh does not make, and file names that are not UTF-8, which macOS refuses
+os_readdir_non_utf8: needs a prepared working directory, which tools/rules_fixtures.sh does not make, and file names that are not UTF-8, which macOS refuses
+os_rename_paths_goroutines: makes file names that are not UTF-8, which macOS refuses
+os_rename_paths: makes file names that are not UTF-8, which macOS refuses
+os_stat_lstat_non_utf8_goroutines: needs a prepared working directory, which tools/rules_fixtures.sh does not make, and file names that are not UTF-8, which macOS refuses
+os_stat_lstat_non_utf8: needs a prepared working directory, which tools/rules_fixtures.sh does not make, and file names that are not UTF-8, which macOS refuses
+os_symlink_paths_goroutines: makes file names that are not UTF-8, which macOS refuses
+os_symlink_paths: makes file names that are not UTF-8, which macOS refuses
+os_truncate_paths_goroutines: makes file names that are not UTF-8, which macOS refuses
+os_truncate_paths: makes file names that are not UTF-8, which macOS refuses
