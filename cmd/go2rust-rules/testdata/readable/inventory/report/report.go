@@ -11,18 +11,20 @@ import (
 )
 
 type Source interface {
+	// Lines returns what to print, in any order.
 	Lines() []store.Line
 }
 
 type Order func(a, b store.Line) bool
 
+// ByValue puts the most valuable line first.
 func ByValue(a, b store.Line) bool { return a.Value() > b.Value() }
 
 func Write(w io.Writer, source Source, order Order) {
 	lines := source.Lines()
 	sort.SliceStable(lines, func(i, j int) bool { return order(lines[i], lines[j]) })
 
-	total := 0
+	total := 0 // in cents
 	totals := map[store.Kind]int{}
 	for _, line := range lines {
 		fmt.Fprintf(w, "%-6s %-9v %4d %8s\n", line.SKU, line.Kind, line.Quantity, money(line.Value()))

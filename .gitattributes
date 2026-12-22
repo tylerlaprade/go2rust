@@ -3,5 +3,5 @@ tests/*/Cargo.toml linguist-generated
 tests/XFAIL/*/main.rs linguist-generated
 tests/XFAIL/*/Cargo.toml linguist-generated
 cmd/go2rust-rules/testdata/readable/*/rust/** linguist-generated
-cmd/go2rust-rules/testdata/readable/*/*.go linguist-vendored
+cmd/go2rust-rules/testdata/readable/**/*.go linguist-vendored
 cmd/go2rust-rules/testdata/comments/*.go linguist-vendored

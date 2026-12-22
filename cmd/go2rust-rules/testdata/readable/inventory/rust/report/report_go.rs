@@ -27,6 +27,7 @@ use gort::prelude::*;
 #[repr(transparent)]
 pub struct Source(pub NonEmpty);
 impl Source {
+    /// Lines returns what to print, in any order.
     pub fn Lines(this: &NonEmpty) -> Slice<store::Line> {
         let f = this.method::<fn(&gort::Val) -> Slice<store::Line>>(0);
         f(this.val())
@@ -37,6 +38,7 @@ impl Source {
 #[repr(transparent)]
 pub struct Order(pub Func<dyn Fn(store::Line, store::Line) -> bool + Send + Sync>);
 
+/// ByValue puts the most valuable line first.
 pub fn ByValue(mut a: store::Line, mut b: store::Line) -> bool {
     return (store::Line::Value(a) > store::Line::Value(b));
 }
@@ -53,7 +55,7 @@ pub fn Write(mut w: io::Writer, mut source: Source, mut order: Order) {
             };
         }),
     );
-    let mut total: isize = 0isize;
+    let mut total: isize = 0isize; // in cents
     let mut totals: Map<store::Kind, isize> = Map::<store::Kind, isize>::new();
     for (k3, v4) in lines.range() {
         let mut line: store::Line = v4;

@@ -7,10 +7,11 @@ import (
 	"sort"
 )
 
+// Kind sorts items into shelves.
 type Kind int
 
 const (
-	Hardware Kind = iota
+	Hardware Kind = iota // screws, nails and hinges
 	Tool
 	Supply
 )
@@ -19,11 +20,12 @@ func (k Kind) String() string {
 	return [...]string{"hardware", "tool", "supply"}[k]
 }
 
+// ErrNotFound means the store never held the item.
 var ErrNotFound = errors.New("not in stock")
 
 type Item struct {
 	SKU   string
-	Price int
+	Price int // in cents
 	Kind  Kind
 }
 
@@ -80,10 +82,12 @@ func (s *Store) Remove(sku string, quantity int) error {
 	if line.Quantity < quantity {
 		return &ShortageError{SKU: sku, Have: line.Quantity, Want: quantity}
 	}
+	// Nothing changes until the whole quantity is known to be there.
 	line.Quantity -= quantity
 	return nil
 }
 
+// Lines returns a copy of every line, ordered by SKU.
 func (s *Store) Lines() []Line {
 	lines := make([]Line, 0, len(s.lines))
 	for _, line := range s.lines {

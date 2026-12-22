@@ -22,11 +22,12 @@ use go_fmt as fmt;
 use go_sort as sort;
 use gort::prelude::*;
 
+/// Kind sorts items into shelves.
 #[derive(Clone, Copy)]
 #[repr(transparent)]
 pub struct Kind(pub isize);
 
-pub const Hardware: Kind = Kind(0isize);
+pub const Hardware: Kind = Kind(0isize); // screws, nails and hinges
 pub const Tool: Kind = Kind(1isize);
 pub const Supply: Kind = Kind(2isize);
 impl Kind {
@@ -42,6 +43,7 @@ impl Kind {
     }
 }
 
+/// ErrNotFound means the store never held the item.
 pub fn ErrNotFound() -> Ptr<error> {
     static V: std::sync::OnceLock<Ptr<error>> = std::sync::OnceLock::new();
     *V.get_or_init(|| Ptr::<error>::new_zero())
@@ -54,7 +56,7 @@ pub(crate) fn init_ErrNotFound() {
 #[repr(C)]
 pub struct Item {
     pub SKU: GoString,
-    pub Price: isize,
+    pub Price: isize, // in cents
     pub Kind: Kind,
 }
 
@@ -173,6 +175,7 @@ impl Store {
             }))
             .to::<error>();
         }
+        // Nothing changes until the whole quantity is known to be there.
         {
             let value = (line.with(|v_| v_.Quantity) - quantity);
             line.with_mut(|v_| v_.Quantity = value);
@@ -182,6 +185,7 @@ impl Store {
 }
 
 impl Store {
+    /// Lines returns a copy of every line, ordered by SKU.
     pub fn Lines(mut s: Ptr<Store>) -> Slice<Line> {
         let lines: Ptr<Slice<Line>> = Ptr::new(Slice::<Line>::make(
             0isize,
