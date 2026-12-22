@@ -51,4 +51,11 @@ jobs:
         env:
           RULES_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
           RULES_TARGETS: ${{ inputs.targets }}
+          RULES_WORK: ${{ runner.temp }}/fixtures
         run: tools/rules_fixtures.sh > results.txt || failed=1; grep -v ' ok$' results.txt; exit "${failed:-0}"
+      - name: The standard library crates they shared are what a fresh translation writes
+        if: ${{ !cancelled() }}
+        env:
+          RULES_TARGETS: ${{ inputs.targets }}
+          RULES_WORK: ${{ runner.temp }}/fixtures
+        run: go run ./tools/fresh-crates -translator "$RULES_WORK/go2rust-rules" -cache "$RULES_WORK/stdlib" ${RULES_TARGETS:+-targets "$RULES_TARGETS"}
