@@ -3,6 +3,8 @@ package main
 import (
 	"errors"
 	"fmt"
+	"go/ast"
+	"go/parser"
 	"go/token"
 	"os"
 	"path/filepath"
@@ -87,6 +89,10 @@ func load(mode packages.LoadMode, srcDir, target string, paths []string) ([]*pac
 		Mode: mode,
 		Dir:  srcDir,
 		Env:  append(os.Environ(), "CGO_ENABLED=0", "GOFLAGS=-tags=purego,math_big_pure_go", "GOOS="+goos, "GOARCH="+goarch),
+		ParseFile: func(fset *token.FileSet, filename string, src []byte) (*ast.File, error) {
+			parsedSources.Store(filename, src)
+			return parser.ParseFile(fset, filename, src, parser.AllErrors|parser.ParseComments)
+		},
 	}, append([]string{"."}, paths...)...)
 }
 

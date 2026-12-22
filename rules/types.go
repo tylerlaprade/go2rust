@@ -665,9 +665,14 @@ func (e *Emitter) usedShapes() []types.Type {
 func (e *Emitter) typeLinks() []types.Type {
 	seen := map[string]types.Type{}
 	seenNamed := map[*types.Named]bool{}
+	visited := map[types.Type]bool{}
 	var visit func(t types.Type)
 	visit = func(t types.Type) {
 		t = types.Unalias(t)
+		if visited[t] {
+			return
+		}
+		visited[t] = true
 		add := func() {
 			if rootNameable(t) && !mentionsNative(t, map[types.Type]bool{}) {
 				seen[e.rustType(t)] = t

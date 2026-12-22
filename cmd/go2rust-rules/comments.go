@@ -5,12 +5,14 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
-	"os"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 )
+
+var parsedSources sync.Map
 
 var (
 	commentMark   = regexp.MustCompile("/\\*\x01([CDHTU])(\\d+)(?::(\\d+))?\\*/\n?")
@@ -101,14 +103,11 @@ func withComments(rust string, fset *token.FileSet, file *ast.File) (string, err
 	source := goSource{file: fset.File(file.Package)}
 	comments := goComments(file)
 	if len(comments) > 0 {
-		text, err := os.ReadFile(source.file.Name())
-		if err != nil {
-			return "", err
+		text, parsed := parsedSources.Load(source.file.Name())
+		if !parsed {
+			return "", fmt.Errorf("%s was not parsed by this translation", source.file.Name())
 		}
-		if len(text) != source.file.Size() {
-			return "", fmt.Errorf("%s changed while it was being translated", source.file.Name())
-		}
-		source.text = text
+		source.text = text.([]byte)
 	}
 	places := make([]*commentPlace, 0, len(marks))
 	for _, m := range marks {
