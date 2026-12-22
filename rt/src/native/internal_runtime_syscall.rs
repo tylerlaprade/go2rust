@@ -24,14 +24,8 @@ pub fn Syscall6(num: usize, a1: usize, a2: usize, a3: usize, a4: usize, a5: usiz
     (r1, r2, 0)
 }
 
-#[cfg(target_arch = "x86_64")]
-const SYS_EXECVE: usize = 59;
-#[cfg(target_arch = "x86_64")]
-const SYS_EXECVEAT: usize = 322;
-#[cfg(target_arch = "aarch64")]
-const SYS_EXECVE: usize = 221;
-#[cfg(target_arch = "aarch64")]
-const SYS_EXECVEAT: usize = 281;
+const SYS_EXECVE: usize = libc::SYS_execve as usize;
+const SYS_EXECVEAT: usize = libc::SYS_execveat as usize;
 
 /// The addresses of a null-terminated array of Ptr<u8>, as the kernel
 /// reads such an array: addresses alone, the last null. None for a null
