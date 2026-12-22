@@ -509,7 +509,7 @@ func formatEachFileOnce(rustfmt, dir, rootFile string, changed []string) error {
 	}
 	var modulesErr, rootErr error
 	if len(modules) > 0 {
-		out, err := exec.Command(rustfmt, append([]string{"--edition", "2021"}, modules...)...).CombinedOutput()
+		out, err := exec.Command(rustfmt, append(ownStyle(), modules...)...).CombinedOutput()
 		if err != nil {
 			modulesErr = fmt.Errorf("%w\n%s", err, out)
 		}
@@ -520,13 +520,17 @@ func formatEachFileOnce(rustfmt, dir, rootFile string, changed []string) error {
 	return errors.Join(modulesErr, rootErr)
 }
 
+func ownStyle() []string {
+	return []string{"--edition", "2021", "--config-path", os.DevNull}
+}
+
 func formatWithoutItsModules(rustfmt, path string) error {
 	text, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
 	var formatted, problems bytes.Buffer
-	cmd := exec.Command(rustfmt, "--edition", "2021")
+	cmd := exec.Command(rustfmt, ownStyle()...)
 	cmd.Dir = filepath.Dir(path)
 	cmd.Stdin = bytes.NewReader(text)
 	cmd.Stdout = &formatted

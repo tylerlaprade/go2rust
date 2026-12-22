@@ -46,7 +46,7 @@ func TestOutputIsDeterministic(t *testing.T) {
 func TestRustfmtFormatsEachFileOnce(t *testing.T) {
 	tmp := t.TempDir()
 	log := filepath.Join(tmp, "formatted")
-	shim := "#!/bin/sh\nshift 2\nif [ $# -eq 0 ]; then echo stdin >> \"$RUSTFMT_LOG\"; exec cat; fi\nprintf '%s\\n' \"$@\" >> \"$RUSTFMT_LOG\"\n"
+	shim := "#!/bin/sh\nshift 4\nif [ $# -eq 0 ]; then echo stdin >> \"$RUSTFMT_LOG\"; exec cat; fi\nprintf '%s\\n' \"$@\" >> \"$RUSTFMT_LOG\"\n"
 	if err := os.WriteFile(filepath.Join(tmp, "rustfmt"), []byte(shim), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -76,5 +76,26 @@ func TestRustfmtFormatsEachFileOnce(t *testing.T) {
 		if n != 1 {
 			t.Errorf("rustfmt formatted %s %d times", path, n)
 		}
+	}
+}
+
+func TestRustDoesNotFollowThePersonsRustfmtSettings(t *testing.T) {
+	src, _ := filepath.Abs("testdata/determinism")
+	translate := func(settings string) string {
+		tmp := t.TempDir()
+		if err := os.WriteFile(filepath.Join(tmp, "rustfmt.toml"), []byte(settings), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := run(src, filepath.Join(tmp, "out"), "", filepath.Join(tmp, "cache"), everyTarget); err != nil {
+			t.Fatal(err)
+		}
+		b, err := os.ReadFile(filepath.Join(tmp, "out", "a_go.rs"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	if translate("") != translate("max_width = 40\ntab_spaces = 2\n") {
+		t.Error("a rustfmt.toml above the output changed the Rust")
 	}
 }
