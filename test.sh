@@ -26,6 +26,7 @@ TIMEOUT="15s"
 HELP=false
 LOW_MEMORY="${GO2RUST_LOW_MEMORY:-0}"
 TRANSPILE_ONLY=false
+RUN_SHARD=""
 TEST_NAMES=()
 
 i=1
@@ -49,6 +50,13 @@ for arg in "$@"; do
             ;;
         --transpile-only)
             TRANSPILE_ONLY=true
+            ;;
+        --shard)
+            eval "RUN_SHARD=\${$((i+1))}"
+            skip_next=true
+            ;;
+        --shard=*)
+            RUN_SHARD="${arg#--shard=}"
             ;;
         -n|--jobs)
             # Next argument should be the number
@@ -103,6 +111,7 @@ if [[ "$HELP" = true ]]; then
     echo "  -t, --timeout TIME Timeout per test (default: 15s)"
     echo "  --low-memory       Run one fixture at a time"
     echo "  --transpile-only   Run Go and transpilation steps, then skip Cargo build/run"
+    echo "  --shard I/N        Run every Nth registered test, starting with the Ith, counted from 0"
     echo "  -h, --help         Show this help message"
     echo ""
     echo "Environment:"
@@ -540,6 +549,15 @@ if [[ ${#TEST_NAMES[@]} -gt 0 ]]; then
     done
     FILTER_PATTERN+=")"
     echo "Running tests matching: ${TEST_NAMES[*]}"
+fi
+if [[ -n "$RUN_SHARD" ]]; then
+    if [[ ! "$RUN_SHARD" =~ ^([0-9]+)/([1-9][0-9]*)$ ]] || [[ "${BASH_REMATCH[1]}" -ge "${BASH_REMATCH[2]}" ]] || [[ ${#TEST_NAMES[@]} -gt 0 ]]; then
+        echo "--shard takes I/N with I below N, and no test names"
+        exit 1
+    fi
+    registered_tests=$(sed -n 's/^@test "\(.*\)" {$/\1/p' tests.bats)
+    FILTER_PATTERN=$(awk -v shard="${BASH_REMATCH[1]}" -v shards="${BASH_REMATCH[2]}" '(NR - 1) % shards == shard { names = names (names == "" ? "" : "|") $0 } END { print "^(" names ")$" }' <<< "$registered_tests")
+    echo "Running shard $RUN_SHARD of the registered tests"
 fi
 
 # Record start time

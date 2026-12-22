@@ -22,7 +22,7 @@
 
 This repository holds two translators, and most of this file was written for the first. Before changing anything, find out which one the task is about.
 
-- **The old translator** is `go/`. It builds as `./go2rust`, `./test.sh` runs the fixtures through it, and the `CI` workflow runs that suite. The sections below on its core model, the codebase map, type info, the test workflow and self-hosting describe it.
+- **The old translator** is `go/`. It builds as `./go2rust`, `./test.sh` runs the fixtures through it, and the `Old translator` workflow runs that suite in sixteen shards: once a day, and on a push that touches `go/`, `tests/`, `tests.bats`, `test.sh` or `go.mod`. The sections below on its core model, the codebase map, type info, the test workflow and self-hosting describe it.
 - **The rule emitter** is `cmd/go2rust-rules`, with `rules/`, `facts/` and `order/`, above the runtime library in `rt/` (the crate `gort`). Every translator change since December 10, 2026 has gone into it. [docs/translation_rules.md](docs/translation_rules.md) is its specification, and the next section says how it holds values and how to test it.
 
 The fixtures under `tests/` and `tests/XFAIL/` are run by both, so a fixture added for the rule emitter also needs the old translator's files, or the `CI` workflow fails:
@@ -30,7 +30,7 @@ The fixtures under `tests/` and `tests/XFAIL/` are run by both, so a fixture add
 1. Run `./test.sh <name>`. It writes the fixture's `main.rs` and `Cargo.toml`. If the old translator passes the fixture, the run moves it out of `XFAIL/`. If not, the run reports a failure, which is expected, and the fixture stays in `XFAIL/`.
 2. Commit the fixture's folder and `tests.bats` together. The test script updates the registration when it moves a fixture.
 
-The workflow's first step, `tools/check_fixtures.py`, fails at once when a fixture has no entry in `tests.bats` or lacks either generated file. A fixture that the old translator passes but that was left in `XFAIL/` fails the workflow only when the whole run ends.
+The `CI` workflow runs `tools/check_fixtures.py` on every push, which fails within seconds when a fixture has no entry in `tests.bats` or lacks either generated file. A fixture that the old translator passes but that was left in `XFAIL/` fails its shard of the `Old translator` workflow.
 
 ## Rule Emitter
 

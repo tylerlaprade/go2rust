@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -1085,6 +1086,52 @@ echo 'ok 1 XFAIL: sample'
 	}
 	if !strings.Contains(string(got), `run_test "tests/sample"`) || strings.Contains(string(got), "XFAIL") {
 		t.Fatalf("tests.bats did not follow the promoted fixture:\n%s", got)
+	}
+}
+
+func TestTestScriptRunsOneShardOfTheRegisteredTests(t *testing.T) {
+	dir := t.TempDir()
+	for _, fixture := range []string{"tests/a", "tests/b", "tests/e", "tests/XFAIL/c", "tests/XFAIL/d"} {
+		if err := os.MkdirAll(filepath.Join(dir, fixture), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, fixture, "main.go"), []byte("package main"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "tests.bats"), []byte("# BEGIN GENERATED TESTS - DO NOT EDIT\n# END GENERATED TESTS\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bats := `#!/bin/bash
+printf '%s\n' "$SHOW_XFAIL_ERRORS" "$@" > bats-arguments
+echo 'ok 1 a'
+`
+	if err := os.WriteFile(filepath.Join(dir, "bats"), []byte(bats), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	script, err := filepath.Abs("../test.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for shard, want := range map[string]string{"0/2": "^(a|e|XFAIL: d)$", "1/2": "^(b|XFAIL: c)$"} {
+		cmd := exec.Command("bash", script, "-n", "1", "--shard", shard)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "TMPDIR="+dir, "PATH="+dir+":"+os.Getenv("PATH"), "GO2RUST_TEST_BINARY="+filepath.Join(dir, "bats"), "GO2RUST_TEST_CLEAN_STALE=0")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("test.sh --shard %s: %v\n%s", shard, err, out)
+		}
+		given, err := os.ReadFile(filepath.Join(dir, "bats-arguments"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		arguments := strings.Split(strings.TrimSuffix(string(given), "\n"), "\n")
+		if arguments[0] != "false" {
+			t.Errorf("shard %s reports an expected failure as a failure, as a run of named tests does", shard)
+		}
+		at := slices.Index(arguments, "--filter")
+		if at < 0 || at+1 == len(arguments) || arguments[at+1] != want {
+			t.Errorf("shard %s gave bats %q, want the filter %s", shard, arguments, want)
+		}
 	}
 }
 
