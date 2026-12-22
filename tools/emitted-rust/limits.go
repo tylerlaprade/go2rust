@@ -13,8 +13,8 @@ import (
 )
 
 const (
-	mostRustForOneGoLine           = 8.1
-	mostRustForOneGoLineAltogether = 5.2
+	mostRustForOneGoLine           = 4.4
+	mostRustForOneGoLineAltogether = 3.7
 )
 
 var failing = map[string]string{}
