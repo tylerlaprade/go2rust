@@ -1,0 +1,11 @@
+[package]
+name = "self_referring_generic_types"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "self_referring_generic_types"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

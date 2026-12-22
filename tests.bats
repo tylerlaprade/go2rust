@@ -10487,6 +10487,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/select_leaves_other_queues_in_constant_time"
 }
 
+@test "XFAIL: self_referring_generic_types" {
+    run_xfail_test "tests/XFAIL/self_referring_generic_types"
+}
+
 @test "XFAIL: shift_counts_untyped_constants" {
     run_xfail_test "tests/XFAIL/shift_counts_untyped_constants"
 }
