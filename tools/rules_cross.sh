@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -u
+set -uo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
 programs=(tests/hello_world cmd/go2rust-rules/testdata/files_processes_http cmd/go2rust-rules/testdata/system_only_files)
 usage="usage: rules_cross.sh translate <dir> | run <dir> | same <dir> <dir>"
@@ -9,7 +9,7 @@ dir=${2:?$usage}
 translate() {
     mkdir -p "$dir/bin"
     dir=$(cd "$dir" && pwd)
-    (cd "$repo" && git ls-files -z rt | tar -c --null -T - -f -) | tar -x -C "$dir" -f - || exit 1
+    git -C "$repo" ls-files -z rt | tar -C "$repo" -c --null -T - -f - | tar -x -C "$dir" -f - || exit 1
     (cd "$repo" && go build -o "$dir/bin/go2rust-rules" ./cmd/go2rust-rules) || exit 1
     for program in "${programs[@]}"; do
         "$dir/bin/go2rust-rules" -runtime "$dir/rt" -cache "$dir/stdlib" "$repo/$program" "$dir/out/$(basename "$program")" || exit 1
@@ -22,13 +22,16 @@ translate() {
 }
 
 run() {
+    local jobs want
+    jobs=${RULES_JOBS:-$(getconf _NPROCESSORS_ONLN)} || exit 1
     dir=$(cd "$dir" && pwd)
     failed=0
     for program in "${programs[@]}"; do
         name=$(basename "$program")
-        got=$(cd "$dir/out/$name" && CARGO_INCREMENTAL=0 CARGO_TARGET_DIR="$dir/target" RUSTFLAGS=-Awarnings cargo run -q -j "${RULES_JOBS:-$(getconf _NPROCESSORS_ONLN)}" 2>&1)
+        want=$(< "$repo/$program/expected_output.txt") || exit 1
+        got=$(cd "$dir/out/$name" && CARGO_INCREMENTAL=0 CARGO_TARGET_DIR="$dir/target" RUSTFLAGS=-Awarnings cargo run -q -j "$jobs" 2>&1)
         status=$?
-        if [[ $status -eq 0 && "$got" == "$(cat "$repo/$program/expected_output.txt")" ]]; then
+        if [[ $status -eq 0 && "$got" == "$want" ]]; then
             echo "$name ok"
         else
             printf '%s failed (status %s)\n%s\n' "$name" "$status" "$got"
