@@ -18,6 +18,7 @@ pub mod iface;
 pub mod lines;
 pub mod map;
 pub mod mem;
+mod metadata;
 pub mod native;
 pub mod num;
 pub mod panic;

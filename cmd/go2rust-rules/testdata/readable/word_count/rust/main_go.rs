@@ -246,36 +246,9 @@ pub fn main_go() {
     };
 }
 
-go_struct!(Count { Word, Times } compare { Word: GoString, Times: isize });
-impl GoType for Count {
-    fn go_type() -> &'static gort::Type {
-        gort::describe_comparable::<Self>(
-            "main.Count",
-            "main",
-            gort::Kind::Struct,
-            24,
-            || vec![],
-            gort::Parts::Struct(|| {
-                vec![
-                    gort::Field::new::<GoString>(
-                        "Word",
-                        std::mem::offset_of!(Self, Word),
-                        true,
-                        false,
-                        "",
-                    ),
-                    gort::Field::new::<isize>(
-                        "Times",
-                        std::mem::offset_of!(Self, Times),
-                        true,
-                        false,
-                        "",
-                    ),
-                ]
-            }),
-        )
-    }
-    fn ptr_methods() -> Vec<gort::Method> {
-        vec![]
+go_metadata! {
+    struct Count("main.Count", "main", 24, comparable) {
+        exported Word: GoString,
+        exported Times: isize,
     }
 }

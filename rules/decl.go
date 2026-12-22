@@ -555,8 +555,9 @@ func (e *Emitter) typeSpec(s *ast.TypeSpec) (string, string) {
 			marked = " marked"
 		}
 		decl := fmt.Sprintf("%s#[derive(Clone, Copy)]\n#[repr(transparent)]\npub struct %s%s(pub %s%s);\n\n", doc, name, tparams, inner, marker)
-		support := fmt.Sprintf("go_newtype!(%s%s%s, %s%s);\n", name, tparams, marked, inner, flags)
-		return decl, support + e.goTypeImpls(named)
+		support := fmt.Sprintf("go_metadata! {\n    newtype %s%s(%s, %s)\n    %s%s => %s;\n%s}\n\n",
+			e.metadataName(named), marked, e.metadataHeader(named), kindOf(named), inner, flags, e.typeParts(named), e.goTypeImpls(named))
+		return decl, support
 	}
 }
 
@@ -615,12 +616,12 @@ func typeArgsOf(n *types.Named) string {
 func (e *Emitter) structDecl(name, tparams string, st *types.Struct, named *types.Named, syntax ast.Expr) (string, string) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "#[derive(Clone, Copy)]\n#[repr(C)]\npub struct %s%s {\n", name, tparams)
-	var fields []string
+	var fields strings.Builder
 	declared := fieldSyntax(syntax, st.NumFields())
 	for i := 0; i < st.NumFields(); i++ {
 		f := st.Field(i)
 		fname := fieldIdent(st, i)
-		fields = append(fields, fname)
+		fields.WriteString(e.fieldRow(st, i))
 		if declared[i] != nil && (i == 0 || declared[i-1] != declared[i]) {
 			b.WriteString(docMark(declared[i].Pos()))
 		}
@@ -632,28 +633,18 @@ func (e *Emitter) structDecl(name, tparams string, st *types.Struct, named *type
 	if body, ok := ast.Unparen(syntax).(*ast.StructType); ok {
 		b.WriteString(commentMark(body.Fields.Closing))
 	}
+	marker := ""
 	if unused := unusedTypeParams(named, st); len(unused) > 0 {
 		// Rust requires a struct to use its type parameters: a marker
 		// that takes no space uses the ones no field does.
-		fields = append(fields, phantomField)
-		fmt.Fprintf(&b, "    pub %s: std::marker::PhantomData<fn() -> (%s,)>,\n", phantomField, strings.Join(unused, ", "))
+		typ := "std::marker::PhantomData<fn() -> (" + strings.Join(unused, ", ") + ",)>"
+		marker = fmt.Sprintf(" [marker %s: %s]", phantomField, typ)
+		fmt.Fprintf(&b, "    pub %s: %s,\n", phantomField, typ)
 	}
 	b.WriteString("}\n\n")
-	compare := ""
-	if comparableShape(named) {
-		// Go's == compares every field but the blank ones. A generic
-		// struct compares when its type arguments do: the impl's bounds
-		// are its fields' types.
-		var cmp []string
-		for i := 0; i < st.NumFields(); i++ {
-			if st.Field(i).Name() != "_" {
-				cmp = append(cmp, fieldIdent(st, i)+": "+e.rustType(st.Field(i).Type()))
-			}
-		}
-		compare = " compare { " + strings.Join(cmp, ", ") + " }"
-	}
-	support := fmt.Sprintf("go_struct!(%s%s { %s }%s);\n", name, tparams, strings.Join(fields, ", "), compare)
-	return b.String(), support + e.goTypeImpls(named)
+	support := fmt.Sprintf("go_metadata! {\n    struct %s(%s)%s {\n%s    }\n%s}\n\n",
+		e.metadataName(named), e.metadataHeader(named), marker, fields.String(), e.goTypeImpls(named))
+	return b.String(), support
 }
 
 func fieldSyntax(syntax ast.Expr, fields int) []*ast.Field {
@@ -776,9 +767,9 @@ func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.N
 	descName, pkgPath := e.descriptorName(named), descriptorPkgPath(named)
 	// An interface with methods holds an itab (NonEmpty), as gc's iface
 	// does; an empty one holds the dynamic type (Iface).
-	inner, form := "Iface", ""
+	inner := "Iface"
 	if it.NumMethods() > 0 {
-		inner, form = "NonEmpty", ": NonEmpty"
+		inner = "NonEmpty"
 	}
 	if args == "" {
 		fmt.Fprintf(&b, "#[repr(transparent)]\npub struct %s(pub %s);\n", name, inner)
@@ -787,17 +778,12 @@ func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.N
 		fmt.Fprintf(&b, "#[repr(transparent)]\npub struct %s%s(pub %s, pub std::marker::PhantomData<fn() -> (%s,)>);\n",
 			name, args, inner, strings.TrimSuffix(strings.TrimPrefix(args, "<"), ">"))
 	}
-	fmt.Fprintf(&support, "go_interface!(%s%s%s);\n", name, args, form)
-	// The method keys, sorted, and each method's function type, for
-	// reflect's Type.Method.
+	fmt.Fprintf(&support, "go_metadata! {\n    interface %s(%s, %q, %s) {\n", e.metadataName(named), descName, pkgPath, inner)
 	ms := sortedMethods(it)
-	var keys, ftypes []string
 	for _, m := range ms {
-		keys = append(keys, fmt.Sprintf("%q", dynamicKey(m)))
-		ftypes = append(ftypes, "<Func<"+e.fnTraitType(m.Type().(*types.Signature))+"> as GoType>::go_type")
+		fmt.Fprintf(&support, "        %q => Func<%s>,\n", dynamicKey(m), e.fnTraitType(m.Type().(*types.Signature)))
 	}
-	fmt.Fprintf(&support, "impl%s GoType for %s%s {\n    fn go_type() -> &'static gort::Type {\n        gort::describe_interface::<Self>(%s, %q, &[%s], || vec![%s])\n    }\n}\n\n",
-		tparams, name, args, descName, pkgPath, strings.Join(keys, ", "), strings.Join(ftypes, ", "))
+	support.WriteString("    }\n}\n\n")
 	if it.NumMethods() == 0 {
 		return b.String() + "\n", support.String()
 	}

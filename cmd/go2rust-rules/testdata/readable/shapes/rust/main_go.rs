@@ -276,376 +276,58 @@ pub fn main_go() {
     ))])));
 }
 
-go_interface!(Shape: NonEmpty);
-impl GoType for Shape {
-    fn go_type() -> &'static gort::Type {
-        gort::describe_interface::<Self>(
-            "main.Shape",
-            "main",
-            &["Area() float64", "Perimeter() float64"],
-            || {
-                vec![
-                    <Func<dyn Fn() -> f64 + Send + Sync> as GoType>::go_type,
-                    <Func<dyn Fn() -> f64 + Send + Sync> as GoType>::go_type,
-                ]
-            },
-        )
+go_metadata! {
+    interface Shape("main.Shape", "main", NonEmpty) {
+        "Area() float64" => Func<dyn Fn() -> f64 + Send + Sync>,
+        "Perimeter() float64" => Func<dyn Fn() -> f64 + Send + Sync>,
     }
 }
 
-go_interface!(Named: NonEmpty);
-impl GoType for Named {
-    fn go_type() -> &'static gort::Type {
-        gort::describe_interface::<Self>(
-            "main.Named",
-            "main",
-            &["Area() float64", "Perimeter() float64", "String() string"],
-            || {
-                vec![
-                    <Func<dyn Fn() -> f64 + Send + Sync> as GoType>::go_type,
-                    <Func<dyn Fn() -> f64 + Send + Sync> as GoType>::go_type,
-                    <Func<dyn Fn() -> GoString + Send + Sync> as GoType>::go_type,
-                ]
-            },
-        )
+go_metadata! {
+    interface Named("main.Named", "main", NonEmpty) {
+        "Area() float64" => Func<dyn Fn() -> f64 + Send + Sync>,
+        "Perimeter() float64" => Func<dyn Fn() -> f64 + Send + Sync>,
+        "String() string" => Func<dyn Fn() -> GoString + Send + Sync>,
     }
 }
 
-go_struct!(Point { X, Y } compare { X: f64, Y: f64 });
-impl GoType for Point {
-    fn go_type() -> &'static gort::Type {
-        gort::describe_comparable::<Self>(
-            "main.Point",
-            "main",
-            gort::Kind::Struct,
-            16,
-            || vec![],
-            gort::Parts::Struct(|| {
-                vec![
-                    gort::Field::new::<f64>("X", std::mem::offset_of!(Self, X), true, false, ""),
-                    gort::Field::new::<f64>("Y", std::mem::offset_of!(Self, Y), true, false, ""),
-                ]
-            }),
-        )
-    }
-    fn ptr_methods() -> Vec<gort::Method> {
-        vec![]
+go_metadata! {
+    struct Point("main.Point", "main", 16, comparable) {
+        exported X: f64,
+        exported Y: f64,
     }
 }
 
-go_struct!(Circle { Center, Radius } compare { Center: Point, Radius: f64 });
-impl GoType for Circle {
-    fn go_type() -> &'static gort::Type {
-        gort::describe_comparable::<Self>(
-            "main.Circle",
-            "main",
-            gort::Kind::Struct,
-            24,
-            || {
-                vec![
-                    gort::Method::of::<Self, _>(
-                        "Area() float64",
-                        __Circle_Area as fn(&gort::Val) -> f64,
-                    ),
-                    gort::Method::of::<Self, _>(
-                        "Perimeter() float64",
-                        __Circle_Perimeter as fn(&gort::Val) -> f64,
-                    ),
-                    gort::Method::of::<Self, _>(
-                        "String() string",
-                        __Circle_String as fn(&gort::Val) -> GoString,
-                    ),
-                ]
-            },
-            gort::Parts::Struct(|| {
-                vec![
-                    gort::Field::new::<Point>(
-                        "Center",
-                        std::mem::offset_of!(Self, Center),
-                        true,
-                        false,
-                        "",
-                    ),
-                    gort::Field::new::<f64>(
-                        "Radius",
-                        std::mem::offset_of!(Self, Radius),
-                        true,
-                        false,
-                        "",
-                    ),
-                ]
-            }),
-        )
+go_metadata! {
+    struct Circle("main.Circle", "main", 24, comparable) {
+        exported Center: Point,
+        exported Radius: f64,
     }
-    fn ptr_methods() -> Vec<gort::Method> {
-        vec![
-            gort::Method::of::<Ptr<Self>, _>(
-                "Area() float64",
-                __Circle_ptr_Area as fn(&gort::Val) -> f64,
-            ),
-            gort::Method::of::<Ptr<Self>, _>(
-                "Perimeter() float64",
-                __Circle_ptr_Perimeter as fn(&gort::Val) -> f64,
-            ),
-            gort::Method::of::<Ptr<Self>, _>(
-                "String() string",
-                __Circle_ptr_String as fn(&gort::Val) -> GoString,
-            ),
-        ]
-    }
-}
-fn __Circle_Area(r: &gort::Val) -> f64 {
-    Circle::Area(*r.downcast_ref::<Circle>().unwrap())
-}
-fn __Circle_Perimeter(r: &gort::Val) -> f64 {
-    Circle::Perimeter(*r.downcast_ref::<Circle>().unwrap())
-}
-fn __Circle_String(r: &gort::Val) -> GoString {
-    Circle::String_(*r.downcast_ref::<Circle>().unwrap())
-}
-fn __Circle_ptr_Area(r: &gort::Val) -> f64 {
-    Circle::Area(
-        (*r.downcast_ref::<Ptr<Circle>>().unwrap()).load_receiver("main.Circle.Area", "Circle"),
-    )
-}
-fn __Circle_ptr_Perimeter(r: &gort::Val) -> f64 {
-    Circle::Perimeter(
-        (*r.downcast_ref::<Ptr<Circle>>().unwrap())
-            .load_receiver("main.Circle.Perimeter", "Circle"),
-    )
-}
-fn __Circle_ptr_String(r: &gort::Val) -> GoString {
-    Circle::String_(
-        (*r.downcast_ref::<Ptr<Circle>>().unwrap()).load_receiver("main.Circle.String", "Circle"),
-    )
+    value Area() -> f64 = "Area() float64";
+    value Perimeter() -> f64 = "Perimeter() float64";
+    value String_ as "String"() -> GoString = "String() string";
 }
 
-go_struct!(Rectangle { Min, Max } compare { Min: Point, Max: Point });
-impl GoType for Rectangle {
-    fn go_type() -> &'static gort::Type {
-        gort::describe_comparable::<Self>(
-            "main.Rectangle",
-            "main",
-            gort::Kind::Struct,
-            32,
-            || {
-                vec![
-                    gort::Method::of::<Self, _>(
-                        "Area() float64",
-                        __Rectangle_Area as fn(&gort::Val) -> f64,
-                    ),
-                    gort::Method::of::<Self, _>(
-                        "Height() float64",
-                        __Rectangle_Height as fn(&gort::Val) -> f64,
-                    ),
-                    gort::Method::of::<Self, _>(
-                        "Perimeter() float64",
-                        __Rectangle_Perimeter as fn(&gort::Val) -> f64,
-                    ),
-                    gort::Method::of::<Self, _>(
-                        "Width() float64",
-                        __Rectangle_Width as fn(&gort::Val) -> f64,
-                    ),
-                ]
-            },
-            gort::Parts::Struct(|| {
-                vec![
-                    gort::Field::new::<Point>(
-                        "Min",
-                        std::mem::offset_of!(Self, Min),
-                        true,
-                        false,
-                        "",
-                    ),
-                    gort::Field::new::<Point>(
-                        "Max",
-                        std::mem::offset_of!(Self, Max),
-                        true,
-                        false,
-                        "",
-                    ),
-                ]
-            }),
-        )
+go_metadata! {
+    struct Rectangle("main.Rectangle", "main", 32, comparable) {
+        exported Min: Point,
+        exported Max: Point,
     }
-    fn ptr_methods() -> Vec<gort::Method> {
-        vec![
-            gort::Method::of::<Ptr<Self>, _>(
-                "Area() float64",
-                __Rectangle_ptr_Area as fn(&gort::Val) -> f64,
-            ),
-            gort::Method::of::<Ptr<Self>, _>(
-                "Height() float64",
-                __Rectangle_ptr_Height as fn(&gort::Val) -> f64,
-            ),
-            gort::Method::of::<Ptr<Self>, _>(
-                "Perimeter() float64",
-                __Rectangle_ptr_Perimeter as fn(&gort::Val) -> f64,
-            ),
-            gort::Method::of::<Ptr<Self>, _>(
-                "Width() float64",
-                __Rectangle_ptr_Width as fn(&gort::Val) -> f64,
-            ),
-        ]
-    }
-}
-fn __Rectangle_Area(r: &gort::Val) -> f64 {
-    Rectangle::Area(*r.downcast_ref::<Rectangle>().unwrap())
-}
-fn __Rectangle_Height(r: &gort::Val) -> f64 {
-    Rectangle::Height(*r.downcast_ref::<Rectangle>().unwrap())
-}
-fn __Rectangle_Perimeter(r: &gort::Val) -> f64 {
-    Rectangle::Perimeter(*r.downcast_ref::<Rectangle>().unwrap())
-}
-fn __Rectangle_Width(r: &gort::Val) -> f64 {
-    Rectangle::Width(*r.downcast_ref::<Rectangle>().unwrap())
-}
-fn __Rectangle_ptr_Area(r: &gort::Val) -> f64 {
-    Rectangle::Area(
-        (*r.downcast_ref::<Ptr<Rectangle>>().unwrap())
-            .load_receiver("main.Rectangle.Area", "Rectangle"),
-    )
-}
-fn __Rectangle_ptr_Height(r: &gort::Val) -> f64 {
-    Rectangle::Height(
-        (*r.downcast_ref::<Ptr<Rectangle>>().unwrap())
-            .load_receiver("main.Rectangle.Height", "Rectangle"),
-    )
-}
-fn __Rectangle_ptr_Perimeter(r: &gort::Val) -> f64 {
-    Rectangle::Perimeter(
-        (*r.downcast_ref::<Ptr<Rectangle>>().unwrap())
-            .load_receiver("main.Rectangle.Perimeter", "Rectangle"),
-    )
-}
-fn __Rectangle_ptr_Width(r: &gort::Val) -> f64 {
-    Rectangle::Width(
-        (*r.downcast_ref::<Ptr<Rectangle>>().unwrap())
-            .load_receiver("main.Rectangle.Width", "Rectangle"),
-    )
+    value Area() -> f64 = "Area() float64";
+    value Height() -> f64 = "Height() float64";
+    value Perimeter() -> f64 = "Perimeter() float64";
+    value Width() -> f64 = "Width() float64";
 }
 
-go_struct!(Square { Rectangle, Label } compare { Rectangle: Rectangle, Label: GoString });
-impl GoType for Square {
-    fn go_type() -> &'static gort::Type {
-        gort::describe_comparable::<Self>(
-            "main.Square",
-            "main",
-            gort::Kind::Struct,
-            48,
-            || {
-                vec![
-                    gort::Method::of::<Self, _>(
-                        "Area() float64",
-                        __Square_Area as fn(&gort::Val) -> f64,
-                    ),
-                    gort::Method::of::<Self, _>(
-                        "Height() float64",
-                        __Square_Height as fn(&gort::Val) -> f64,
-                    ),
-                    gort::Method::of::<Self, _>(
-                        "Perimeter() float64",
-                        __Square_Perimeter as fn(&gort::Val) -> f64,
-                    ),
-                    gort::Method::of::<Self, _>(
-                        "Width() float64",
-                        __Square_Width as fn(&gort::Val) -> f64,
-                    ),
-                ]
-            },
-            gort::Parts::Struct(|| {
-                vec![
-                    gort::Field::new::<Rectangle>(
-                        "Rectangle",
-                        std::mem::offset_of!(Self, Rectangle),
-                        true,
-                        true,
-                        "",
-                    ),
-                    gort::Field::new::<GoString>(
-                        "Label",
-                        std::mem::offset_of!(Self, Label),
-                        true,
-                        false,
-                        "",
-                    ),
-                ]
-            }),
-        )
+go_metadata! {
+    struct Square("main.Square", "main", 48, comparable) {
+        exported [embedded] Rectangle: Rectangle,
+        exported Label: GoString,
     }
-    fn ptr_methods() -> Vec<gort::Method> {
-        vec![
-            gort::Method::of::<Ptr<Self>, _>(
-                "Area() float64",
-                __Square_ptr_Area as fn(&gort::Val) -> f64,
-            ),
-            gort::Method::of::<Ptr<Self>, _>(
-                "Height() float64",
-                __Square_ptr_Height as fn(&gort::Val) -> f64,
-            ),
-            gort::Method::of::<Ptr<Self>, _>(
-                "Perimeter() float64",
-                __Square_ptr_Perimeter as fn(&gort::Val) -> f64,
-            ),
-            gort::Method::of::<Ptr<Self>, _>(
-                "Scale(float64)",
-                __Square_ptr_Scale as fn(&gort::Val, f64) -> (),
-            ),
-            gort::Method::of::<Ptr<Self>, _>(
-                "String() string",
-                __Square_ptr_String as fn(&gort::Val) -> GoString,
-            ),
-            gort::Method::of::<Ptr<Self>, _>(
-                "Width() float64",
-                __Square_ptr_Width as fn(&gort::Val) -> f64,
-            ),
-        ]
-    }
-}
-fn __Square_Area(r: &gort::Val) -> f64 {
-    Rectangle::Area((*r.downcast_ref::<Square>().unwrap()).Rectangle)
-}
-fn __Square_Height(r: &gort::Val) -> f64 {
-    Rectangle::Height((*r.downcast_ref::<Square>().unwrap()).Rectangle)
-}
-fn __Square_Perimeter(r: &gort::Val) -> f64 {
-    Rectangle::Perimeter((*r.downcast_ref::<Square>().unwrap()).Rectangle)
-}
-fn __Square_Width(r: &gort::Val) -> f64 {
-    Rectangle::Width((*r.downcast_ref::<Square>().unwrap()).Rectangle)
-}
-fn __Square_ptr_Area(r: &gort::Val) -> f64 {
-    Rectangle::Area(
-        (*r.downcast_ref::<Ptr<Square>>().unwrap())
-            .project(|v_| &mut v_.Rectangle)
-            .load(),
-    )
-}
-fn __Square_ptr_Height(r: &gort::Val) -> f64 {
-    Rectangle::Height(
-        (*r.downcast_ref::<Ptr<Square>>().unwrap())
-            .project(|v_| &mut v_.Rectangle)
-            .load(),
-    )
-}
-fn __Square_ptr_Perimeter(r: &gort::Val) -> f64 {
-    Rectangle::Perimeter(
-        (*r.downcast_ref::<Ptr<Square>>().unwrap())
-            .project(|v_| &mut v_.Rectangle)
-            .load(),
-    )
-}
-fn __Square_ptr_Scale(r: &gort::Val, a0: f64) -> () {
-    Square::Scale(*r.downcast_ref::<Ptr<Square>>().unwrap(), a0)
-}
-fn __Square_ptr_String(r: &gort::Val) -> GoString {
-    Square::String_(*r.downcast_ref::<Ptr<Square>>().unwrap())
-}
-fn __Square_ptr_Width(r: &gort::Val) -> f64 {
-    Rectangle::Width(
-        (*r.downcast_ref::<Ptr<Square>>().unwrap())
-            .project(|v_| &mut v_.Rectangle)
-            .load(),
-    )
+    promoted Area() -> f64 = "Area() float64" => { |v| Rectangle::Area(v.Rectangle), |p| Rectangle::Area(p.project(|v_| &mut v_.Rectangle).load()) };
+    promoted Height() -> f64 = "Height() float64" => { |v| Rectangle::Height(v.Rectangle), |p| Rectangle::Height(p.project(|v_| &mut v_.Rectangle).load()) };
+    promoted Perimeter() -> f64 = "Perimeter() float64" => { |v| Rectangle::Perimeter(v.Rectangle), |p| Rectangle::Perimeter(p.project(|v_| &mut v_.Rectangle).load()) };
+    pointer Scale(a0: f64) -> () = "Scale(float64)";
+    pointer String_ as "String"() -> GoString = "String() string";
+    promoted Width() -> f64 = "Width() float64" => { |v| Rectangle::Width(v.Rectangle), |p| Rectangle::Width(p.project(|v_| &mut v_.Rectangle).load()) };
 }

@@ -235,264 +235,50 @@ impl Store {
     }
 }
 
-go_newtype!(Kind, isize, compare, order, number, integer);
-impl GoType for Kind {
-    fn go_type() -> &'static gort::Type {
-        gort::describe_comparable::<Self>(
-            "store.Kind",
-            "example.com/inventory/store",
-            gort::Kind::Int,
-            8,
-            || {
-                vec![gort::Method::of::<Self, _>(
-                    "String() string",
-                    __Kind_String as fn(&gort::Val) -> GoString,
-                )]
-            },
-            gort::Parts::None,
-        )
-    }
-    fn ptr_methods() -> Vec<gort::Method> {
-        vec![gort::Method::of::<Ptr<Self>, _>(
-            "String() string",
-            __Kind_ptr_String as fn(&gort::Val) -> GoString,
-        )]
-    }
-}
-fn __Kind_String(r: &gort::Val) -> GoString {
-    Kind::String_(*r.downcast_ref::<Kind>().unwrap())
-}
-fn __Kind_ptr_String(r: &gort::Val) -> GoString {
-    Kind::String_(
-        (*r.downcast_ref::<Ptr<Kind>>().unwrap())
-            .load_receiver("example.com/inventory/store.Kind.String", "Kind"),
-    )
+go_metadata! {
+    newtype Kind("store.Kind", "example.com/inventory/store", 8, comparable, Int)
+    isize, compare, order, number, integer => gort::Parts::None;
+    value String_ as "String"() -> GoString = "String() string";
 }
 
-go_struct!(Item { SKU, Price, Kind } compare { SKU: GoString, Price: isize, Kind: Kind });
-impl GoType for Item {
-    fn go_type() -> &'static gort::Type {
-        gort::describe_comparable::<Self>(
-            "store.Item",
-            "example.com/inventory/store",
-            gort::Kind::Struct,
-            32,
-            || vec![],
-            gort::Parts::Struct(|| {
-                vec![
-                    gort::Field::new::<GoString>(
-                        "SKU",
-                        std::mem::offset_of!(Self, SKU),
-                        true,
-                        false,
-                        "",
-                    ),
-                    gort::Field::new::<isize>(
-                        "Price",
-                        std::mem::offset_of!(Self, Price),
-                        true,
-                        false,
-                        "",
-                    ),
-                    gort::Field::new::<Kind>(
-                        "Kind",
-                        std::mem::offset_of!(Self, Kind),
-                        true,
-                        false,
-                        "",
-                    ),
-                ]
-            }),
-        )
-    }
-    fn ptr_methods() -> Vec<gort::Method> {
-        vec![]
+go_metadata! {
+    struct Item("store.Item", "example.com/inventory/store", 32, comparable) {
+        exported SKU: GoString,
+        exported Price: isize,
+        exported Kind: Kind,
     }
 }
 
-go_struct!(Line { Item, Quantity } compare { Item: Item, Quantity: isize });
-impl GoType for Line {
-    fn go_type() -> &'static gort::Type {
-        gort::describe_comparable::<Self>(
-            "store.Line",
-            "example.com/inventory/store",
-            gort::Kind::Struct,
-            40,
-            || {
-                vec![gort::Method::of::<Self, _>(
-                    "Value() int",
-                    __Line_Value as fn(&gort::Val) -> isize,
-                )]
-            },
-            gort::Parts::Struct(|| {
-                vec![
-                    gort::Field::new::<Item>(
-                        "Item",
-                        std::mem::offset_of!(Self, Item),
-                        true,
-                        true,
-                        "",
-                    ),
-                    gort::Field::new::<isize>(
-                        "Quantity",
-                        std::mem::offset_of!(Self, Quantity),
-                        true,
-                        false,
-                        "",
-                    ),
-                ]
-            }),
-        )
+go_metadata! {
+    struct Line("store.Line", "example.com/inventory/store", 40, comparable) {
+        exported [embedded] Item: Item,
+        exported Quantity: isize,
     }
-    fn ptr_methods() -> Vec<gort::Method> {
-        vec![gort::Method::of::<Ptr<Self>, _>(
-            "Value() int",
-            __Line_ptr_Value as fn(&gort::Val) -> isize,
-        )]
-    }
-}
-fn __Line_Value(r: &gort::Val) -> isize {
-    Line::Value(*r.downcast_ref::<Line>().unwrap())
-}
-fn __Line_ptr_Value(r: &gort::Val) -> isize {
-    Line::Value(
-        (*r.downcast_ref::<Ptr<Line>>().unwrap())
-            .load_receiver("example.com/inventory/store.Line.Value", "Line"),
-    )
+    value Value() -> isize = "Value() int";
 }
 
-go_struct!(ShortageError { SKU, Have, Want } compare { SKU: GoString, Have: isize, Want: isize });
-impl GoType for ShortageError {
-    fn go_type() -> &'static gort::Type {
-        gort::describe_comparable::<Self>(
-            "store.ShortageError",
-            "example.com/inventory/store",
-            gort::Kind::Struct,
-            32,
-            || vec![],
-            gort::Parts::Struct(|| {
-                vec![
-                    gort::Field::new::<GoString>(
-                        "SKU",
-                        std::mem::offset_of!(Self, SKU),
-                        true,
-                        false,
-                        "",
-                    ),
-                    gort::Field::new::<isize>(
-                        "Have",
-                        std::mem::offset_of!(Self, Have),
-                        true,
-                        false,
-                        "",
-                    ),
-                    gort::Field::new::<isize>(
-                        "Want",
-                        std::mem::offset_of!(Self, Want),
-                        true,
-                        false,
-                        "",
-                    ),
-                ]
-            }),
-        )
+go_metadata! {
+    struct ShortageError("store.ShortageError", "example.com/inventory/store", 32, comparable) {
+        exported SKU: GoString,
+        exported Have: isize,
+        exported Want: isize,
     }
-    fn ptr_methods() -> Vec<gort::Method> {
-        vec![
-            gort::Method::of::<Ptr<Self>, _>(
-                "Error() string",
-                __ShortageError_ptr_Error as fn(&gort::Val) -> GoString,
-            ),
-            gort::Method::of::<Ptr<Self>, _>(
-                "Missing() int",
-                __ShortageError_ptr_Missing as fn(&gort::Val) -> isize,
-            ),
-        ]
-    }
-}
-fn __ShortageError_ptr_Error(r: &gort::Val) -> GoString {
-    ShortageError::Error(*r.downcast_ref::<Ptr<ShortageError>>().unwrap())
-}
-fn __ShortageError_ptr_Missing(r: &gort::Val) -> isize {
-    ShortageError::Missing(*r.downcast_ref::<Ptr<ShortageError>>().unwrap())
+    pointer Error() -> GoString = "Error() string";
+    pointer Missing() -> isize = "Missing() int";
 }
 
-go_struct!(Store { lines, lowAt });
-impl GoType for Store {
-    fn go_type() -> &'static gort::Type {
-        gort::describe::<Self>(
-            "store.Store",
-            "example.com/inventory/store",
-            gort::Kind::Struct,
-            16,
-            || vec![],
-            gort::Parts::Struct(|| {
-                vec![
-                    gort::Field::new::<Map<GoString, Ptr<Line>>>(
-                        "lines",
-                        std::mem::offset_of!(Self, lines),
-                        false,
-                        false,
-                        "",
-                    ),
-                    gort::Field::new::<isize>(
-                        "lowAt",
-                        std::mem::offset_of!(Self, lowAt),
-                        false,
-                        false,
-                        "",
-                    ),
-                ]
-            }),
-        )
+go_metadata! {
+    struct Store("store.Store", "example.com/inventory/store", 16, plain) {
+        private lines: Map<GoString, Ptr<Line>>,
+        private lowAt: isize,
     }
-    fn ptr_methods() -> Vec<gort::Method> {
-        vec![
-            gort::Method::of::<Ptr<Self>, _>(
-                "Add(example.com/inventory/store.Item, int)",
-                __Store_ptr_Add as fn(&gort::Val, Item, isize) -> (),
-            ),
-            gort::Method::of::<Ptr<Self>, _>(
-                "Lines() []example.com/inventory/store.Line",
-                __Store_ptr_Lines as fn(&gort::Val) -> Slice<Line>,
-            ),
-            gort::Method::of::<Ptr<Self>, _>(
-                "Low() []string",
-                __Store_ptr_Low as fn(&gort::Val) -> Slice<GoString>,
-            ),
-            gort::Method::of::<Ptr<Self>, _>(
-                "Remove(string, int) error",
-                __Store_ptr_Remove as fn(&gort::Val, GoString, isize) -> error,
-            ),
-        ]
-    }
-}
-fn __Store_ptr_Add(r: &gort::Val, a0: Item, a1: isize) -> () {
-    Store::Add(*r.downcast_ref::<Ptr<Store>>().unwrap(), a0, a1)
-}
-fn __Store_ptr_Lines(r: &gort::Val) -> Slice<Line> {
-    Store::Lines(*r.downcast_ref::<Ptr<Store>>().unwrap())
-}
-fn __Store_ptr_Low(r: &gort::Val) -> Slice<GoString> {
-    Store::Low(*r.downcast_ref::<Ptr<Store>>().unwrap())
-}
-fn __Store_ptr_Remove(r: &gort::Val, a0: GoString, a1: isize) -> error {
-    Store::Remove(*r.downcast_ref::<Ptr<Store>>().unwrap(), a0, a1)
+    pointer Add(a0: Item, a1: isize) -> () = "Add(example.com/inventory/store.Item, int)";
+    pointer Lines() -> Slice<Line> = "Lines() []example.com/inventory/store.Line";
+    pointer Low() -> Slice<GoString> = "Low() []string";
+    pointer Remove(a0: GoString, a1: isize) -> error = "Remove(string, int) error";
 }
 
-go_newtype!(Option_, Func<dyn Fn(Ptr<Store>) + Send + Sync>);
-impl GoType for Option_ {
-    fn go_type() -> &'static gort::Type {
-        gort::describe::<Self>(
-            "store.Option",
-            "example.com/inventory/store",
-            gort::Kind::Func,
-            8,
-            || vec![],
-            gort::Parts::func::<Func<dyn Fn(Ptr<Store>) + Send + Sync>>(),
-        )
-    }
-    fn ptr_methods() -> Vec<gort::Method> {
-        vec![]
-    }
+go_metadata! {
+    newtype Option_("store.Option", "example.com/inventory/store", 8, plain as "Option", Func)
+    Func<dyn Fn(Ptr<Store>) + Send + Sync> => gort::Parts::func::<Func<dyn Fn(Ptr<Store>) + Send + Sync>>();
 }

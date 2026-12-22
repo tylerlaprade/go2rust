@@ -5,23 +5,17 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"go2rust/facts"
 )
 
-func TestTypeSupportPlacement(t *testing.T) {
-	const src = `package p
-type (
-	Line struct{ Quantity int }
-	Count int
-	Valuer interface{ Value() int }
-)
-func (l Line) Value() int { return l.Quantity }
-func Work() { type Local struct{ N int } }
-func Last() {}
-`
+func emitTypes(t *testing.T, src string) string {
+	t.Helper()
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, "p.go", src, 0)
 	if err != nil {
@@ -39,18 +33,103 @@ func Last() {}
 	if err != nil {
 		t.Fatal(err)
 	}
-	rust := New(facts.Compute(info, files), pkg).File(file)
+	return New(facts.Compute(info, files), pkg).File(file)
+}
+
+func TestTypeSupportPlacement(t *testing.T) {
+	const src = `package p
+type (
+	Line struct{ Quantity int }
+	Count int
+	Valuer interface{ Value() int }
+)
+func (l Line) Value() int { return l.Quantity }
+func Work() { type Local struct{ N int } }
+func Last() {}
+`
+	rust := emitTypes(t, src)
 	rest := rust
 	for _, item := range []string{
 		"pub struct Line", "pub struct Count", "pub struct Valuer", "impl Valuer",
-		"impl Line", "pub fn Work", "pub struct Local", "go_struct!(Local", "impl GoType for Local",
-		"pub fn Last", "go_struct!(Line", "impl GoType for Line", "fn __Line_Value",
-		"go_newtype!(Count", "impl GoType for Count", "go_interface!(Valuer", "impl GoType for Valuer",
+		"impl Line", "pub fn Work", "pub struct Local", "go_metadata!", "struct Local(",
+		"pub fn Last", "go_metadata!", "struct Line(", "value Value() -> isize",
+		"newtype Count(", "interface Valuer(",
 	} {
 		var found bool
 		_, rest, found = strings.Cut(rest, item)
 		if !found {
 			t.Fatalf("missing or misplaced %q in:\n%s", item, rust)
+		}
+	}
+}
+
+const metadataProgram = `package p
+type Option[T comparable] struct { Key T; _ int; Value string }
+func (o Option[A]) String() string { return o.Value }
+func (o *Option[A]) Set(a A) { o.Key = a }
+type Empty[T any] interface{}
+type ID[T any] int
+type Holder struct { ID[int] }
+func (i ID[A]) Big(a,b,c,d,e,f,g,h,i1,j,k,l,m int) {}
+func (i ID[A]) Many() (int,int,int,int,int,int,int,int,int,int,int,int,int) { panic(1) }
+`
+
+func TestMetadataRows(t *testing.T) {
+	rust := emitTypes(t, metadataProgram)
+	for _, row := range []string{
+		"struct Option_<T: [GoValue + GoEq]>", "as \"Option\"", "[blank _blank1: isize]",
+		"value String_ as \"String\"() -> GoString", "pointer Set(a0: T) -> ()",
+		"interface Empty<T: [GoValue]>", "newtype ID<T: [GoValue]> marked",
+		"value [opaque] Big(", "value [opaque] Many(", "promoted [opaque] Big(",
+	} {
+		if !strings.Contains(rust, row) {
+			t.Fatalf("missing %q in:\n%s", row, rust)
+		}
+	}
+}
+
+func TestMetadataRejectsFieldDrift(t *testing.T) {
+	dir := t.TempDir()
+	rt, err := filepath.Abs("../rt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest := `[package]
+name = "field_check"
+version = "0.1.0"
+edition = "2021"
+[lib]
+path = "lib.rs"
+[dependencies]
+gort = { path = "` + rt + `" }
+`
+	if err := os.WriteFile(filepath.Join(dir, "Cargo.toml"), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rust := emitTypes(t, metadataProgram+`
+type Changed[T any] struct { A T; B int64 }
+type Added struct { N int }
+`)
+	check := func(src string) (string, error) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, "lib.rs"), []byte("mod p {\n"+src+"\n}"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("cargo", "check", "--jobs", "2", "--target-dir", filepath.Join(dir, "target"))
+		cmd.Dir = dir
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	if out, err := check(rust); err != nil {
+		t.Fatalf("unchanged declarations failed: %v\n%s", err, out)
+	}
+	for _, change := range []struct{ before, after, diagnostic string }{
+		{"pub B: i64,", "pub B: u64,", "E0308"},
+		{"pub N: isize,", "pub N: isize, pub Extra: isize,", "E0063"},
+	} {
+		out, err := check(strings.Replace(rust, change.before, change.after, 1))
+		if err == nil || !strings.Contains(out, change.diagnostic) {
+			t.Errorf("expected %s for %q, got %v:\n%s", change.diagnostic, change.after, err, out)
 		}
 	}
 }

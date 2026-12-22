@@ -262,141 +262,22 @@ pub fn main_go() {
     };
 }
 
-go_struct!(Settings {
-    Host,
-    Port,
-    Debug,
-    Timeout,
-    Tags
-});
-impl GoType for Settings {
-    fn go_type() -> &'static gort::Type {
-        gort::describe::<Self>(
-            "main.Settings",
-            "main",
-            gort::Kind::Struct,
-            64,
-            || vec![],
-            gort::Parts::Struct(|| {
-                vec![
-                    gort::Field::new::<GoString>(
-                        "Host",
-                        std::mem::offset_of!(Self, Host),
-                        true,
-                        false,
-                        "",
-                    ),
-                    gort::Field::new::<isize>(
-                        "Port",
-                        std::mem::offset_of!(Self, Port),
-                        true,
-                        false,
-                        "",
-                    ),
-                    gort::Field::new::<bool>(
-                        "Debug",
-                        std::mem::offset_of!(Self, Debug),
-                        true,
-                        false,
-                        "",
-                    ),
-                    gort::Field::new::<time::Duration>(
-                        "Timeout",
-                        std::mem::offset_of!(Self, Timeout),
-                        true,
-                        false,
-                        "",
-                    ),
-                    gort::Field::new::<Slice<GoString>>(
-                        "Tags",
-                        std::mem::offset_of!(Self, Tags),
-                        true,
-                        false,
-                        "",
-                    ),
-                ]
-            }),
-        )
+go_metadata! {
+    struct Settings("main.Settings", "main", 64, plain) {
+        exported Host: GoString,
+        exported Port: isize,
+        exported Debug: bool,
+        exported Timeout: time::Duration,
+        exported Tags: Slice<GoString>,
     }
-    fn ptr_methods() -> Vec<gort::Method> {
-        vec![gort::Method::of::<Ptr<Self>, _>(
-            "main.set(string, string) error",
-            __Settings_ptr_set as fn(&gort::Val, GoString, GoString) -> error,
-        )]
-    }
-}
-fn __Settings_ptr_set(r: &gort::Val, a0: GoString, a1: GoString) -> error {
-    Settings::set(*r.downcast_ref::<Ptr<Settings>>().unwrap(), a0, a1)
+    pointer set(a0: GoString, a1: GoString) -> error = "main.set(string, string) error";
 }
 
-go_struct!(LineError { Line, Err_ } compare { Line: isize, Err_: error });
-impl GoType for LineError {
-    fn go_type() -> &'static gort::Type {
-        gort::describe_comparable::<Self>(
-            "main.LineError",
-            "main",
-            gort::Kind::Struct,
-            24,
-            || {
-                vec![
-                    gort::Method::of::<Self, _>(
-                        "Error() string",
-                        __LineError_Error as fn(&gort::Val) -> GoString,
-                    ),
-                    gort::Method::of::<Self, _>(
-                        "Unwrap() error",
-                        __LineError_Unwrap as fn(&gort::Val) -> error,
-                    ),
-                ]
-            },
-            gort::Parts::Struct(|| {
-                vec![
-                    gort::Field::new::<isize>(
-                        "Line",
-                        std::mem::offset_of!(Self, Line),
-                        true,
-                        false,
-                        "",
-                    ),
-                    gort::Field::new::<error>(
-                        "Err",
-                        std::mem::offset_of!(Self, Err_),
-                        true,
-                        false,
-                        "",
-                    ),
-                ]
-            }),
-        )
+go_metadata! {
+    struct LineError("main.LineError", "main", 24, comparable) {
+        exported Line: isize,
+        exported Err_: error as "Err",
     }
-    fn ptr_methods() -> Vec<gort::Method> {
-        vec![
-            gort::Method::of::<Ptr<Self>, _>(
-                "Error() string",
-                __LineError_ptr_Error as fn(&gort::Val) -> GoString,
-            ),
-            gort::Method::of::<Ptr<Self>, _>(
-                "Unwrap() error",
-                __LineError_ptr_Unwrap as fn(&gort::Val) -> error,
-            ),
-        ]
-    }
-}
-fn __LineError_Error(r: &gort::Val) -> GoString {
-    LineError::Error(*r.downcast_ref::<LineError>().unwrap())
-}
-fn __LineError_Unwrap(r: &gort::Val) -> error {
-    LineError::Unwrap(*r.downcast_ref::<LineError>().unwrap())
-}
-fn __LineError_ptr_Error(r: &gort::Val) -> GoString {
-    LineError::Error(
-        (*r.downcast_ref::<Ptr<LineError>>().unwrap())
-            .load_receiver("main.LineError.Error", "LineError"),
-    )
-}
-fn __LineError_ptr_Unwrap(r: &gort::Val) -> error {
-    LineError::Unwrap(
-        (*r.downcast_ref::<Ptr<LineError>>().unwrap())
-            .load_receiver("main.LineError.Unwrap", "LineError"),
-    )
+    value Error() -> GoString = "Error() string";
+    value Unwrap() -> error = "Unwrap() error";
 }
