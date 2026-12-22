@@ -553,6 +553,33 @@ fn main() {
     if failed > 0 {
         std::process::exit(1);
     }
+    if filter.is_none_or(|w| "sleeps_end_on_time".contains(&w)) {
+        gort::sched::run_main(|| {
+            let ok = sleeps_end_on_time();
+            println!("test sleeps_end_on_time ... {}", if ok { "ok" } else { "FAILED" });
+            std::process::exit(!ok as i32);
+        });
+    }
+}
+
+fn sleeps_end_on_time() -> bool {
+    use std::time::{Duration, Instant};
+    const LENGTH: Duration = Duration::from_millis(20);
+    fn late(wait: impl FnOnce()) -> Duration {
+        let start = Instant::now();
+        wait();
+        start.elapsed().saturating_sub(LENGTH)
+    }
+    fn median(mut times: Vec<Duration>) -> Duration {
+        times.sort();
+        times[times.len() / 2]
+    }
+    let (sleeps, polls) = (0..60)
+        .map(|_| (late(|| gort::sched::sleep(LENGTH)), late(|| unsafe { libc::poll(std::ptr::null_mut(), 0, LENGTH.as_millis() as i32); })))
+        .unzip();
+    let (sleep, poll) = (median(sleeps), median(polls));
+    println!("a goroutine's sleep ends {sleep:?} late, and the system's poll {poll:?}");
+    sleep < poll * 3 / 2 + Duration::from_millis(1)
 }
 
 mod self_referring_generic {

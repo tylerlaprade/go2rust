@@ -579,6 +579,7 @@ fn new_g(stack: Option<Stack>, f: impl FnOnce() + Send + 'static) -> *mut G {
 /// this thread as the first worker. Does not return: `f` ends the
 /// program.
 pub fn run_main(f: impl FnOnce() + Send + 'static) -> ! {
+    crate::platform::wake_this_thread_on_time();
     let gp = new_g(Some(Stack::main()), f);
     {
         let mut g = lock();

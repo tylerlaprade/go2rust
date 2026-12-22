@@ -50,6 +50,22 @@ pub(crate) const PAGES_UNUSED: c_int = libc::MADV_DONTNEED;
 #[cfg(target_os = "macos")]
 pub(crate) const PAGES_UNUSED: c_int = libc::MADV_FREE;
 
+#[cfg(target_os = "linux")]
+pub(crate) fn wake_this_thread_on_time() {}
+#[cfg(target_os = "macos")]
+pub(crate) fn wake_this_thread_on_time() {
+    const LATENCY_QOS_TIER_0: libc::integer_t = 0xFF << 16 | 1;
+    let mut policy = libc::thread_latency_qos_policy { thread_latency_qos_tier: LATENCY_QOS_TIER_0 };
+    unsafe {
+        libc::thread_policy_set(
+            libc::pthread_mach_thread_np(libc::pthread_self()),
+            libc::THREAD_LATENCY_QOS_POLICY as libc::thread_policy_flavor_t,
+            std::ptr::addr_of_mut!(policy) as libc::thread_policy_t,
+            libc::THREAD_LATENCY_QOS_POLICY_COUNT,
+        );
+    }
+}
+
 #[cfg(target_os = "macos")]
 pub(crate) fn thread_locals_off_stack() -> Option<Range<*mut u8>> {
     const GRANULE: usize = 16;
