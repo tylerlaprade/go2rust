@@ -1,0 +1,20 @@
+name: Rule emitter setup
+description: Installs Go, rustfmt and Boehm GC on macOS or Linux
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v5
+      with:
+        go-version-file: go.mod
+    - name: Install Boehm GC on Linux
+      if: runner.os == 'Linux'
+      shell: bash
+      run: sudo apt-get update -q && sudo apt-get install -yq libgc-dev pkg-config
+    - name: Install Boehm GC on macOS
+      if: runner.os == 'macOS'
+      shell: bash
+      run: brew install bdw-gc pkgconf coreutils
+    - name: Install rustfmt
+      shell: bash
+      run: rustup component add rustfmt

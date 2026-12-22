@@ -15,7 +15,7 @@
 set -u
 repo=$(cd "$(dirname "$0")/.." && pwd)
 work=${RULES_WORK:-${TMPDIR:-/tmp}/go2rust-rules-selfhost}
-jobs=${RULES_JOBS:-$(nproc)}
+jobs=${RULES_JOBS:-$(getconf _NPROCESSORS_ONLN)}
 src="$work/src"
 rm -rf -- "${work:?}/src" "${work:?}/A" "${work:?}/B"
 mkdir -p "$src"

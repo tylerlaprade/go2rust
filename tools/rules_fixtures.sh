@@ -11,7 +11,7 @@
 set -u
 repo=$(cd "$(dirname "$0")/.." && pwd)
 work=${RULES_WORK:-${TMPDIR:-/tmp}/go2rust-rules-fixtures}
-jobs=${RULES_JOBS:-$(nproc)}
+jobs=${RULES_JOBS:-$(getconf _NPROCESSORS_ONLN)}
 mkdir -p "$work"
 bin="$work/go2rust-rules"
 (cd "$repo" && go build -o "$bin" ./cmd/go2rust-rules) || exit 1
@@ -46,7 +46,7 @@ strip_trace() {
     awk '/^goroutine [0-9]+ \[/ { exit } /^\[signal / { next } { print }'
 }
 
-declare -A count
+ok=0 run=0 build=0 translate=0 skip=0
 for name in "$@"; do
     src="$repo/tests/$name"
     out="$work/out/$name"
@@ -55,7 +55,7 @@ for name in "$@"; do
     cfg="$src/.go2rust.toml"
     if [[ -f "$cfg" ]] && grep -Eq '^(controlled_path_lookup|raw_|non_utf8_file_names)' "$cfg"; then
         echo "$name skip"
-        count[skip]=$(( ${count[skip]:-0} + 1 ))
+        skip=$((skip + 1))
         continue
     fi
     want_status=0
@@ -66,12 +66,12 @@ for name in "$@"; do
     rm -rf "$out"
     if ! "$bin" -runtime "$repo/rt" -cache "$work/stdlib" "$src" "$out" > "$log/translate.txt" 2>&1; then
         echo "$name translate"
-        count[translate]=$(( ${count[translate]:-0} + 1 ))
+        translate=$((translate + 1))
         continue
     fi
     if ! (cd "$out" && CARGO_INCREMENTAL=0 CARGO_TARGET_DIR="$work/target" cargo build -q -j "$jobs" > "$log/build.txt" 2>&1); then
         echo "$name build"
-        count[build]=$(( ${count[build]:-0} + 1 ))
+        build=$((build + 1))
         continue
     fi
     crate=$(awk -F'"' '/^name = / { print $2; exit }' "$out/Cargo.toml")
@@ -88,13 +88,13 @@ for name in "$@"; do
     want=$(strip_trace < "$src/expected_output.txt")
     if [[ "$status" -eq "$want_status" && "$have" == "$want" ]]; then
         echo "$name ok"
-        count[ok]=$(( ${count[ok]:-0} + 1 ))
+        ok=$((ok + 1))
     else
         echo "$name run (status $status)"
-        count[run]=$(( ${count[run]:-0} + 1 ))
+        run=$((run + 1))
     fi
 done
-echo "ok=${count[ok]:-0} run=${count[run]:-0} build=${count[build]:-0} translate=${count[translate]:-0} skip=${count[skip]:-0}"
+echo "ok=$ok run=$run build=$build translate=$translate skip=$skip"
 emitter_lines=0
 for f in "$repo"/rules/*.go "$repo"/facts/*.go; do
     [[ "$f" == *_test.go ]] && continue
@@ -102,4 +102,4 @@ for f in "$repo"/rules/*.go "$repo"/facts/*.go; do
     emitter_lines=$((emitter_lines + n))
 done
 echo "emitter lines: $emitter_lines in rules/ and facts/, tests not counted"
-[[ $(( ${count[run]:-0} + ${count[build]:-0} + ${count[translate]:-0} )) -eq 0 ]]
+(( run + build + translate == 0 ))
