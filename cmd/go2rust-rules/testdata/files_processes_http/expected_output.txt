@@ -1,0 +1,6 @@
+true <nil>
+<nil>
+1 a <nil>
+"from child\n" <nil>
+true <nil>
+done

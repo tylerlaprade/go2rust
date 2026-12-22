@@ -54,3 +54,45 @@ jobs:
         env:
           RULES_SHARD: ${{ matrix.shard }}/16
         run: tools/rules_fixtures.sh > results.txt || failed=1; grep -v ' ok$' results.txt; exit "${failed:-0}"
+
+  translate:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: Translate once for every system
+        run: tools/rules_cross.sh translate "$RUNNER_TEMP/translated"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: translated-on-${{ matrix.os }}
+          path: ${{ runner.temp }}/translated
+          include-hidden-files: true
+          retention-days: 3
+
+  cross:
+    needs: translate
+    runs-on: ${{ matrix.to }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {from: ubuntu-latest, to: macos-latest}
+          - {from: ubuntu-latest, to: macos-15-intel}
+          - {from: macos-latest, to: ubuntu-latest}
+          - {from: macos-latest, to: ubuntu-24.04-arm}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - uses: actions/download-artifact@v4
+        with:
+          path: ${{ runner.temp }}/translations
+      - name: Both systems write the same Rust
+        run: cd "$RUNNER_TEMP/translations" && "$GITHUB_WORKSPACE/tools/rules_cross.sh" same translated-on-ubuntu-latest translated-on-macos-latest
+      - name: Build and run the other system's Rust
+        run: tools/rules_cross.sh run "$RUNNER_TEMP/translations/translated-on-${{ matrix.from }}"

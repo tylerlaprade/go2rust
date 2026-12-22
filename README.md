@@ -63,6 +63,10 @@ go build -o go2rust-rules ./cmd/go2rust-rules
 ./go2rust-rules -runtime rt -cache /tmp/go2rust-cache ./tests/hello_world /tmp/hello
 (cd /tmp/hello && cargo run)
 
+# One system's translation builds and runs on the others
+tools/rules_cross.sh translate <dir>
+tools/rules_cross.sh run <dir>
+
 # Fixtures through the rule emitter
 tools/rules_fixtures.sh [fixture ...]
 
@@ -70,6 +74,16 @@ tools/rules_fixtures.sh [fixture ...]
 # own source to the same Rust as the Go-built translator
 tools/rules_selfhost.sh
 ```
+
+One translation covers macOS and Linux, on arm64 and amd64, whichever
+system wrote it. A Go file with a build constraint becomes a module with
+the matching `#[cfg]`, and everything the four targets share is written
+once. `-targets linux/amd64,linux/arm64` translates for fewer. The
+translator stops, naming the target, when the program does not type-check
+for one of them, and names on stderr each of the program's Go files that
+no target builds, such as `_windows.go`. To move a translation to another
+machine, keep the output, the `-cache` directory and the `-runtime`
+directory in one folder and move the folder.
 
 It self-hosts: built from its own Rust translation, it writes the same Rust
 for all 139 packages of its source (go/types, go/parser,

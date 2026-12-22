@@ -220,9 +220,9 @@ func (e *Emitter) funcBody(fn *facts.Func, body *ast.BlockStmt) string {
 		// call: only then does its recover() stop the panic (3.12). A
 		// function, which a deferred func value names by its code, names
 		// its code too.
-		check := fmt.Sprintf("gort::panic::deferred_frame(%s)", rustStrLit(id))
+		check := fmt.Sprintf("gort::panic::deferred_frame(%s)", id)
 		if d, ok := fn.Node.(*ast.FuncDecl); ok && d.Recv == nil {
-			check = fmt.Sprintf("gort::panic::deferred_frame_of(%s, self::%s%s)", rustStrLit(id), ident(d.Name.Name), turbofish(fn.Sig.TypeParams()))
+			check = fmt.Sprintf("gort::panic::deferred_frame_of(%s, self::%s%s)", id, ident(d.Name.Name), turbofish(fn.Sig.TypeParams()))
 		}
 		b.WriteString("let recover_frame = " + check + ";\n")
 	}
@@ -263,26 +263,15 @@ func (e *Emitter) funcBody(fn *facts.Func, body *ast.BlockStmt) string {
 	return b.String()
 }
 
-// frameID names a function for recover (gort::panic::deferred_frame):
-// a declared function or method by its full name, a function literal by
-// its place in the package (pkg.func@file:offset); "" for the body of a
-// range over a function, which is its function's. Package main is main.
 func (e *Emitter) frameID(n ast.Node) string {
 	switch n := n.(type) {
 	case *ast.FuncDecl:
 		if f, ok := e.facts.Types.Defs[n.Name].(*types.Func); ok {
-			return frameName(f)
+			return rustStrLit(frameName(f))
 		}
 	case *ast.FuncLit:
-		// Its file, by the order of the package's files, and its byte
-		// offset there: a token.Pos depends on the order the files were
-		// loaded in, and the output must not.
-		for i := 0; i < e.pkg.Scope().NumChildren(); i++ {
-			if fs := e.pkg.Scope().Child(i); fs.Pos() <= n.Pos() && n.Pos() < fs.End() {
-				return fmt.Sprintf("%s.func@%d:%d", keyPkgPath(e.pkg), i, n.Pos()-fs.Pos())
-			}
-		}
-		return keyPkgPath(e.pkg) + ".func"
+		file := e.pkg.Scope().Child(e.fileIndex(n.Pos()))
+		return fmt.Sprintf("concat!(module_path!(), \":%d\")", n.Pos()-file.Pos())
 	}
 	return ""
 }

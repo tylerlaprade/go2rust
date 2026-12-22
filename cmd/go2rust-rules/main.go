@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -30,18 +31,19 @@ import (
 func main() {
 	rt := flag.String("runtime", "", "the gort runtime crate (default: rt/ in this repository)")
 	cache := flag.String("cache", "", "where translated standard library crates are kept (default: $XDG_CACHE_HOME/go2rust-rules)")
+	covered := flag.String("targets", strings.Join(everyTarget, ","), "the systems and processors the Rust is for, as GOOS/GOARCH,...")
 	flag.Parse()
 	if flag.NArg() != 2 {
-		fmt.Fprintln(os.Stderr, "usage: go2rust-rules [-runtime dir] [-cache dir] <package dir> <output dir>")
+		fmt.Fprintln(os.Stderr, "usage: go2rust-rules [-runtime dir] [-cache dir] [-targets list] <package dir> <output dir>")
 		os.Exit(2)
 	}
-	if err := run(flag.Arg(0), flag.Arg(1), *rt, *cache); err != nil {
+	if err := run(flag.Arg(0), flag.Arg(1), *rt, *cache, strings.Split(*covered, ",")); err != nil {
 		fmt.Fprintln(os.Stderr, "go2rust-rules:", err)
 		os.Exit(1)
 	}
 }
 
-func run(srcDir, outDir, rtDir, cacheDir string) error {
+func run(srcDir, outDir, rtDir, cacheDir string, targets []string) error {
 	var err error
 	if rtDir == "" {
 		rtDir, err = findRuntime()
@@ -59,23 +61,48 @@ func run(srcDir, outDir, rtDir, cacheDir string) error {
 	}
 	srcDir, _ = filepath.Abs(srcDir)
 	outDir, _ = filepath.Abs(outDir)
-	cfg := &packages.Config{
-		Mode: packages.LoadAllSyntax,
-		Dir:  srcDir,
-		Env:  append(os.Environ(), "CGO_ENABLED=0", "GOFLAGS=-tags=purego,math_big_pure_go"),
-	}
 	adapters, err := runtimeAdapters(rtDir)
 	if err != nil {
 		return err
 	}
-	pkgs, err := packages.Load(cfg, append([]string{"."}, sortedPaths(adapters)...)...)
+	if err := checkTargets(targets); err != nil {
+		return err
+	}
+	extra, err := sharedPackages(srcDir, sortedPaths(adapters), targets)
+	if err != nil {
+		return err
+	}
+	translators := make([]*translator, len(targets))
+	err = forEach(targets, func(i int, target string) error {
+		translators[i] = &translator{target: target, rt: rtDir, cache: cacheFor(cacheDir, targets), done: map[string]string{}, crates: map[string]*crate{}, adapters: adapters}
+		return translators[i].program(srcDir, outDir, extra[i])
+	})
+	if err != nil {
+		return err
+	}
+	reportUncovered(translators)
+	return writeCrates(translators)
+}
+
+func (t *translator) program(srcDir, outDir string, extra []string) error {
+	pkgs, err := load(packages.LoadAllSyntax|packages.NeedModule, srcDir, t.target, slices.Concat(sortedPaths(t.adapters), extra))
 	if err != nil {
 		return err
 	}
 	if packages.PrintErrors(pkgs) > 0 {
-		return fmt.Errorf("the Go program does not type-check")
+		return fmt.Errorf("the Go program does not type-check for %s; -targets names the systems to translate it for", t.target)
 	}
-	t := &translator{rt: rtDir, cache: cacheDir, done: map[string]string{}, pushed: pushedLinknames(pkgs), adapters: adapters}
+	var shared []*packages.Package
+	pkgs = slices.DeleteFunc(pkgs, func(p *packages.Package) bool {
+		if slices.Contains(extra, p.PkgPath) {
+			shared = append(shared, p)
+			return true
+		}
+		return false
+	})
+	t.pushed = pushedLinknames(pkgs)
+	t.ownFiles(pkgs)
+	adapters := t.adapters
 	var program []*packages.Package
 	for _, p := range pkgs {
 		if _, ok := adapters[p.PkgPath]; !ok {
@@ -93,6 +120,12 @@ func run(srcDir, outDir, rtDir, cacheDir string) error {
 			return err
 		}
 	}
+	for _, p := range shared {
+		if _, err := t.translate(p, ""); err != nil {
+			return err
+		}
+	}
+	t.runtimeSources = nil
 	return nil
 }
 
@@ -149,6 +182,8 @@ func findRuntime() (string, error) {
 }
 
 type translator struct {
+	target    string
+	crates    map[string]*crate
 	rt, cache string
 	// done maps a package path to its crate's directory.
 	done map[string]string
@@ -157,6 +192,8 @@ type translator struct {
 	pushed         map[string]string
 	adapters       map[string]string
 	runtimeSources []*packages.Package
+	translated     map[string]bool
+	excluded       map[string]bool
 }
 
 // pushedLinknames are the functions a package implements for another
@@ -298,7 +335,7 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	sort.Strings(deps)
 	dir := outDir
 	if dir == "" {
-		dir = filepath.Join(t.cache, goVersion(), rules.CrateName(p.PkgPath))
+		dir = filepath.Join(t.cache, rules.CrateName(p.PkgPath))
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
@@ -312,19 +349,17 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	f := facts.Compute(p.TypesInfo, p.Syntax)
 	e := rules.New(f, p.Types)
 	var mods []string
-	files := map[string]string{}
-	// Each file's Go lines and functions, for its table (positions.go).
-	lines := map[string]*fileLines{}
+	c := &crate{fset: p.Fset, files: map[string]rustFile{}, deps: map[string]string{}}
 	symbols := p.PkgPath
 	if p.Name == "main" {
 		// gc names a command's functions main.f, whatever its path.
 		symbols = "main"
 	}
-	funcs := nameFuncs(symbols, p.Syntax)
+	c.funcs = nameFuncs(symbols, p.Syntax)
 	for i, file := range p.Syntax {
 		name := moduleName(p.CompiledGoFiles[i])
 		mods = append(mods, name)
-		files[name+".rs"], lines[name+".rs"] = lineMarks(e.File(file), p.Fset, funcs, p.CompiledGoFiles[i])
+		c.files[name+".rs"] = rustFile{text: e.File(file), goFile: p.CompiledGoFiles[i]}
 	}
 	isMain := p.Name == "main"
 	inits := deps
@@ -344,13 +379,7 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 		adapter = relPath(dir, file)
 	}
 	root := e.CrateRoot(mods, initOrder(p), inits, adapter)
-	if d := literalDepth(p.TypesInfo, p.Syntax); d > deepLiterals {
-		// rustc expands each vec! of a nested literal (translation_rules
-		// 4.10) one level deeper than the one around it, and checks the
-		// nested types' traits as deep, both up to its recursion limit,
-		// 128 by default.
-		root = fmt.Sprintf("#![recursion_limit = \"%d\"]\n", 128+4*d) + root
-	}
+	c.literalDepth = literalDepth(p.TypesInfo, p.Syntax)
 	if isMain {
 		root += rules.ProgramEntry()
 	}
@@ -363,13 +392,11 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 		rusts = append(rusts, m+".rs")
 	}
 	root += linesSection(append(rusts, rootFile))
-	files[rootFile], lines[rootFile] = lineMarks(root, p.Fset, funcs, "")
-	if err := writeRust(dir, rootFile, files, lines); err != nil {
-		return "", err
-	}
+	c.rootFile = rootFile
+	c.files[rootFile] = rustFile{text: root}
 	// A crate depends on every package below it: its Rust names
 	// types that only those packages declare.
-	all := map[string]string{}
+	all := c.deps
 	var below func(q *packages.Package)
 	below = func(q *packages.Package) {
 		for _, imp := range q.Imports {
@@ -392,9 +419,11 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 			below(q)
 		}
 	}
-	if err := writeIfChanged(filepath.Join(dir, "Cargo.toml"), t.cargoToml(p, dir, rootFile, isMain, all)); err != nil {
-		return "", err
+	c.name = rules.CrateName(p.PkgPath)
+	if isMain {
+		c.name = crateIdent(filepath.Base(dir))
 	}
+	t.crates[dir] = c
 	t.done[p.PkgPath] = dir
 	return dir, nil
 }
@@ -537,28 +566,34 @@ func goVersion() string {
 	return v
 }
 
-func (t *translator) cargoToml(p *packages.Package, dir, rootFile string, isMain bool, deps map[string]string) string {
+func cargoToml(dir, rt string, versions []*crate, targets []string) string {
 	var b strings.Builder
-	name := rules.CrateName(p.PkgPath)
-	if isMain {
-		name = crateIdent(filepath.Base(dir))
-	}
+	name, rootFile := versions[0].name, versions[0].rootFile
 	fmt.Fprintf(&b, "[package]\nname = %q\nversion = \"0.1.0\"\nedition = \"2021\"\n\n", name)
-	if isMain {
+	if rootFile == "main.rs" {
 		fmt.Fprintf(&b, "[[bin]]\nname = %q\npath = %q\n\n", name, rootFile)
 	} else {
 		fmt.Fprintf(&b, "[lib]\npath = %q\n\n", rootFile)
 	}
-	fmt.Fprintf(&b, "[dependencies]\ngort = { path = %q }\n", relPath(dir, t.rt))
-	keys := make([]string, 0, len(deps))
-	for k := range deps {
-		keys = append(keys, k)
+	users := map[string][]string{}
+	dirs := map[string]string{}
+	for i, c := range versions {
+		for path, dep := range c.deps {
+			users[path] = append(users[path], targets[i])
+			dirs[path] = dep
+		}
 	}
-	sort.Strings(keys)
-	for _, k := range keys {
-		fmt.Fprintf(&b, "%s = { path = %q }\n", rules.CrateName(k), relPath(dir, deps[k]))
+	tables := map[string]string{"": fmt.Sprintf("gort = { path = %q }\n", relPath(dir, rt))}
+	for _, path := range sortedPaths(dirs) {
+		tables[cfgFor(users[path], targets)] += fmt.Sprintf("%s = { path = %q }\n", rules.CrateName(path), relPath(dir, dirs[path]))
 	}
-	if isMain {
+	b.WriteString("[dependencies]\n" + tables[""])
+	for _, cfg := range sortedPaths(tables) {
+		if cfg != "" {
+			fmt.Fprintf(&b, "\n[target.'cfg(%s)'.dependencies]\n%s", cfg, tables[cfg])
+		}
+	}
+	if rootFile == "main.rs" {
 		// The program is a workspace of its own, whatever directory it
 		// is written under.
 		b.WriteString("\n[workspace]\n")
@@ -592,19 +627,15 @@ func relPath(from, to string) string {
 // native writes the crate of a native package: the runtime library's
 // module for it, under the package's crate name.
 func (t *translator) native(p *packages.Package) (string, error) {
-	dir := filepath.Join(t.cache, goVersion(), rules.CrateName(p.PkgPath))
+	dir := filepath.Join(t.cache, rules.CrateName(p.PkgPath))
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
 	mod := strings.NewReplacer("/", "_", ".", "_").Replace(p.PkgPath)
 	lib := fmt.Sprintf("// The Go package %s is implemented by hand in the runtime library.\npub use gort::native::%s::*;\n\npub fn init() {}\n", p.PkgPath, mod)
-	if err := writeIfChanged(filepath.Join(dir, "lib.rs"), lib); err != nil {
-		return "", err
-	}
-	cargo := fmt.Sprintf("[package]\nname = %q\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[lib]\npath = \"lib.rs\"\n\n[dependencies]\ngort = { path = %q }\n", rules.CrateName(p.PkgPath), relPath(dir, t.rt))
-	if err := writeIfChanged(filepath.Join(dir, "Cargo.toml"), cargo); err != nil {
-		return "", err
-	}
+	c := &crate{name: rules.CrateName(p.PkgPath), native: lib}
+	c.manifest = fmt.Sprintf("[package]\nname = %q\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[lib]\npath = \"lib.rs\"\n\n[dependencies]\ngort = { path = %q }\n", rules.CrateName(p.PkgPath), relPath(dir, t.rt))
+	t.crates[dir] = c
 	t.done[p.PkgPath] = dir
 	return dir, nil
 }

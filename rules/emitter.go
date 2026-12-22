@@ -41,6 +41,7 @@ func (e *Emitter) File(f *ast.File) string {
 	}
 	b.WriteString("\n")
 	for _, d := range f.Decls {
+		e.tmp = 0
 		b.WriteString(e.decl(d))
 	}
 	return b.String()

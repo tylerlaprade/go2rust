@@ -16,7 +16,7 @@ func TestOutputIsDeterministic(t *testing.T) {
 	for i := 0; i < 4; i++ {
 		tmp := t.TempDir()
 		out := filepath.Join(tmp, "out")
-		if err := run(src, out, "", filepath.Join(tmp, "cache")); err != nil {
+		if err := run(src, out, "", filepath.Join(tmp, "cache"), everyTarget); err != nil {
 			t.Fatal(err)
 		}
 		files := map[string]string{}
@@ -54,7 +54,7 @@ func TestRustfmtFormatsEachFileOnce(t *testing.T) {
 	t.Setenv("PATH", tmp+string(os.PathListSeparator)+os.Getenv("PATH"))
 	src, _ := filepath.Abs("testdata/determinism")
 	out := filepath.Join(tmp, "out")
-	if err := run(src, out, "", filepath.Join(tmp, "cache")); err != nil {
+	if err := run(src, out, "", filepath.Join(tmp, "cache"), everyTarget); err != nil {
 		t.Fatal(err)
 	}
 	b, err := os.ReadFile(log)

@@ -13,20 +13,23 @@ import (
 // the package initializer (imports first, then variables in Go's order,
 // then the init functions).
 func (e *Emitter) CrateRoot(mods []string, inits []*types.Initializer, imports []string, runtimeAdapter string) string {
+	e.tmp = 0
 	var b strings.Builder
 	b.WriteString("// Translated from Go by go2rust.\n")
 	b.WriteString("#![allow(non_snake_case, non_camel_case_types, non_upper_case_globals, unused_mut, unused_variables, unused_parens, unreachable_code, arithmetic_overflow, unconditional_panic, dead_code, unused_imports, unused_braces, clippy::all)]\n\n")
 	b.WriteString("use gort::prelude::*;\n")
 	// The imported packages by name, for the declarations below.
 	named := map[string]bool{}
+	var uses []string
 	for _, imp := range e.pkg.Imports() {
 		if imp.Path() == "unsafe" || named[imp.Name()] {
 			continue
 		}
 		named[imp.Name()] = true
-		fmt.Fprintf(&b, "use %s as %s;\n", CrateName(imp.Path()), ident(imp.Name()))
+		uses = append(uses, fmt.Sprintf("use %s as %s;\n", CrateName(imp.Path()), ident(imp.Name())))
 	}
-	b.WriteString("\n")
+	sort.Strings(uses)
+	b.WriteString(strings.Join(uses, "") + "\n")
 	for _, m := range mods {
 		fmt.Fprintf(&b, "mod %s;\npub use %s::*;\n", m, m)
 	}

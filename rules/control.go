@@ -572,7 +572,7 @@ func (e *Emitter) deferredCallee(fun ast.Expr) string {
 	}
 	switch f := unparen(fun).(type) {
 	case *ast.FuncLit:
-		return "Some(" + rustStrLit(e.frameID(f)) + ")"
+		return "Some(" + e.frameID(f) + ")"
 	case *ast.IndexExpr:
 		return e.deferredCallee(f.X)
 	case *ast.IndexListExpr:
