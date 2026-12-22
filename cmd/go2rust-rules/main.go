@@ -44,50 +44,11 @@ func main() {
 }
 
 func run(srcDir, outDir, rtDir, cacheDir string, targets []string) error {
-	var err error
-	if rtDir == "" {
-		rtDir, err = findRuntime()
-		if err != nil {
-			return err
-		}
+	translators, formatter, keys, err := loadForTargets(srcDir, rtDir, cacheDir, targets)
+	if err != nil {
+		return err
 	}
-	rtDir, _ = filepath.Abs(rtDir)
-	if cacheDir == "" {
-		base, err := os.UserCacheDir()
-		if err != nil {
-			return err
-		}
-		cacheDir = filepath.Join(base, "go2rust-rules")
-	}
-	srcDir, _ = filepath.Abs(srcDir)
 	outDir, _ = filepath.Abs(outDir)
-	adapters, err := runtimeAdapters(rtDir)
-	if err != nil {
-		return err
-	}
-	if err := checkTargets(targets); err != nil {
-		return err
-	}
-	if err := checkRelease(srcDir); err != nil {
-		return err
-	}
-	extra, err := sharedPackages(srcDir, sortedPaths(adapters), targets)
-	if err != nil {
-		return err
-	}
-	translators := make([]*translator, len(targets))
-	err = forEach(targets, func(i int, target string) error {
-		translators[i] = &translator{target: target, rt: rtDir, cache: cacheFor(cacheDir, targets), done: map[string]string{}, crates: map[string]*crate{}, adapters: adapters}
-		return translators[i].load(srcDir, extra[i])
-	})
-	if err != nil {
-		return err
-	}
-	translator, err := translatorHash()
-	if err != nil {
-		return err
-	}
-	keys := crateKeys(translators, translator)
 	current := currentCrates(keys)
 	err = forEach(targets, func(i int, target string) error {
 		translators[i].current = current
@@ -97,7 +58,54 @@ func run(srcDir, outDir, rtDir, cacheDir string, targets []string) error {
 		return err
 	}
 	reportUncovered(translators)
-	return writeCrates(translators, keys)
+	return writeCrates(translators, keys, formatter)
+}
+
+func loadForTargets(srcDir, rtDir, cacheDir string, targets []string) ([]*translator, formatterProgram, map[string]string, error) {
+	formatter := rustFormatter()
+	var err error
+	if rtDir == "" {
+		rtDir, err = findRuntime()
+		if err != nil {
+			return nil, formatter, nil, err
+		}
+	}
+	rtDir, _ = filepath.Abs(rtDir)
+	if cacheDir == "" {
+		base, err := os.UserCacheDir()
+		if err != nil {
+			return nil, formatter, nil, err
+		}
+		cacheDir = filepath.Join(base, "go2rust-rules")
+	}
+	srcDir, _ = filepath.Abs(srcDir)
+	adapters, err := runtimeAdapters(rtDir)
+	if err != nil {
+		return nil, formatter, nil, err
+	}
+	if err := checkTargets(targets); err != nil {
+		return nil, formatter, nil, err
+	}
+	if err := checkRelease(srcDir); err != nil {
+		return nil, formatter, nil, err
+	}
+	extra, err := sharedPackages(srcDir, sortedPaths(adapters), targets)
+	if err != nil {
+		return nil, formatter, nil, err
+	}
+	translators := make([]*translator, len(targets))
+	err = forEach(targets, func(i int, target string) error {
+		translators[i] = &translator{target: target, rt: rtDir, cache: cacheFor(cacheDir, targets), done: map[string]string{}, crates: map[string]*crate{}, adapters: adapters}
+		return translators[i].load(srcDir, extra[i])
+	})
+	if err != nil {
+		return nil, formatter, nil, err
+	}
+	translator, err := translatorHash()
+	if err != nil {
+		return nil, formatter, nil, err
+	}
+	return translators, formatter, crateKeys(translators, translator, formatter.version), nil
 }
 
 func (t *translator) load(srcDir string, extra []string) error {
@@ -469,61 +477,147 @@ const sourcesIndex = ".go2rust-sources"
 // when it is installed. A file whose text is the same as the last time
 // is left alone, so that cargo, which goes by modification times, does
 // not rebuild a standard library crate for every program.
-func writeRust(dir, rootFile string, files map[string]string, lines map[string]*fileLines) error {
-	index := map[string]string{}
-	if b, err := os.ReadFile(filepath.Join(dir, sourcesIndex)); err == nil {
-		for _, line := range strings.Split(string(b), "\n") {
-			if name, h, ok := strings.Cut(line, " "); ok {
-				index[name] = h
-			}
-		}
-	}
+func writeRust(dir, rootFile string, files map[string]string, lines map[string]*fileLines, manifest string, formatter formatterProgram, key string) error {
+	_, index := readSourcesIndex(dir)
 	names := make([]string, 0, len(files))
 	for name := range files {
 		names = append(names, name)
 	}
 	sort.Strings(names)
+	made := map[string]string{}
 	var changed []string
-	var hashes []string
+	var entries []string
 	for _, name := range names {
-		h := fmt.Sprintf("%x", sha256.Sum256([]byte(tableFormat+files[name])))
-		hashes = append(hashes, name+" "+h)
-		path := filepath.Join(dir, name)
-		if _, err := os.Stat(path); err == nil && index[name] == h {
-			if _, err := os.Stat(tablePath(path)); err == nil {
-				continue
-			}
+		table := lines[name]
+		made[name] = fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join([]string{
+			tableFormat, formatter.version, filepath.Base(dir), table.goFile,
+			strings.Join(table.funcs, "\x00"), strings.Join(table.rust, "\x00"), strings.Join(table.files, "\x00"),
+			files[name],
+		}, "\n"))))
+		tableName := filepath.Base(tablePath(name))
+		if index[name].made == made[name] && index[tableName].made == made[name] && index[name].holds(dir, name) && index[tableName].holds(dir, tableName) {
+			entries = append(entries, index[name].line(name), index[tableName].line(tableName))
+			continue
 		}
-		if err := os.WriteFile(path, []byte(files[name]), 0o644); err != nil {
-			return err
-		}
-		changed = append(changed, path)
+		changed = append(changed, name)
 	}
+	complete := true
 	if len(changed) > 0 {
-		if rustfmt, err := exec.LookPath("rustfmt"); err == nil {
-			if err := formatEachFileOnce(rustfmt, dir, rootFile, changed); err != nil {
-				fmt.Fprintf(os.Stderr, "go2rust-rules: rustfmt in %s: %v\n", dir, err)
-			}
-		}
-	}
-	// The marks leave the Rust for the file's table.
-	for _, path := range changed {
-		b, err := os.ReadFile(path)
+		work, err := os.MkdirTemp(dir, ".go2rust-writing-*")
 		if err != nil {
 			return err
 		}
-		// A table names its Rust file by the crate's directory and the
-		// file, wherever the crate is written.
-		key := filepath.Base(dir) + "/" + filepath.Base(path)
-		text, table := stripMarks(string(b), key, crateIdent(filepath.Base(dir)), lines[filepath.Base(path)])
-		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
-			return err
+		defer os.RemoveAll(work)
+		var written []string
+		for _, name := range changed {
+			path := filepath.Join(work, name)
+			if err := os.WriteFile(path, []byte(files[name]), 0o644); err != nil {
+				return err
+			}
+			written = append(written, path)
 		}
-		if err := os.WriteFile(tablePath(path), table, 0o644); err != nil {
-			return err
+		if formatter.path != "" {
+			if err := formatEachFileOnce(formatter.path, work, rootFile, written); err != nil {
+				fmt.Fprintf(os.Stderr, "go2rust-rules: rustfmt in %s: %v\n", dir, err)
+				complete = false
+			}
+		}
+		for _, name := range changed {
+			b, err := os.ReadFile(filepath.Join(work, name))
+			if err != nil {
+				return err
+			}
+			text, table := stripMarks(string(b), filepath.Base(dir)+"/"+name, crateIdent(filepath.Base(dir)), lines[name])
+			tableName := filepath.Base(tablePath(name))
+			for file, content := range map[string][]byte{name: []byte(text), tableName: table} {
+				if err := install(filepath.Join(dir, file), content); err != nil {
+					return err
+				}
+				if complete {
+					entries = append(entries, indexEntry{made[name], fmt.Sprintf("%x", sha256.Sum256(content))}.line(file))
+				}
+			}
 		}
 	}
-	return writeIfChanged(filepath.Join(dir, sourcesIndex), strings.Join(hashes, "\n")+"\n")
+	if err := install(filepath.Join(dir, "Cargo.toml"), []byte(manifest)); err != nil {
+		return err
+	}
+	h := fmt.Sprintf("%x", sha256.Sum256([]byte(manifest)))
+	entries = append(entries, indexEntry{h, h}.line("Cargo.toml"))
+	sort.Strings(entries)
+	if key != "" && complete {
+		entries = append([]string{keyLine + key}, entries...)
+	}
+	return install(filepath.Join(dir, sourcesIndex), []byte(strings.Join(entries, "\n")+"\n"))
+}
+
+type indexEntry struct {
+	made, written string
+}
+
+func (e indexEntry) line(name string) string {
+	return name + " " + e.made + " " + e.written
+}
+
+func (e indexEntry) holds(dir, name string) bool {
+	b, err := os.ReadFile(filepath.Join(dir, name))
+	return err == nil && e.written == fmt.Sprintf("%x", sha256.Sum256(b))
+}
+
+func readSourcesIndex(dir string) (string, map[string]indexEntry) {
+	key, index := "", map[string]indexEntry{}
+	b, err := os.ReadFile(filepath.Join(dir, sourcesIndex))
+	if err != nil {
+		return key, index
+	}
+	for i, line := range strings.Split(string(b), "\n") {
+		if recorded, ok := strings.CutPrefix(line, keyLine); ok && i == 0 {
+			key = recorded
+		} else if f := strings.Fields(line); len(f) == 3 {
+			index[f[0]] = indexEntry{f[1], f[2]}
+		}
+	}
+	return key, index
+}
+
+func install(path string, content []byte) error {
+	if held, err := os.ReadFile(path); err == nil && bytes.Equal(held, content) {
+		return nil
+	}
+	unfinished, err := os.CreateTemp(filepath.Dir(path), ".go2rust-installing-*")
+	if err != nil {
+		return err
+	}
+	_, err = unfinished.Write(content)
+	if closeErr := unfinished.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil {
+		err = os.Chmod(unfinished.Name(), 0o644)
+	}
+	if err == nil {
+		err = os.Rename(unfinished.Name(), path)
+	}
+	if err != nil {
+		os.Remove(unfinished.Name())
+	}
+	return err
+}
+
+type formatterProgram struct {
+	path, version string
+}
+
+func rustFormatter() formatterProgram {
+	path, err := exec.LookPath("rustfmt")
+	if err != nil {
+		return formatterProgram{version: "none"}
+	}
+	out, err := exec.Command(path, "--version").Output()
+	if err != nil {
+		return formatterProgram{path: path, version: "unknown"}
+	}
+	return formatterProgram{path: path, version: strings.TrimSpace(string(out))}
 }
 
 func formatEachFileOnce(rustfmt, dir, rootFile string, changed []string) error {

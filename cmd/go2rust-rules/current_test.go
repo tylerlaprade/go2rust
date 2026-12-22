@@ -4,21 +4,82 @@ import (
 	"bytes"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
 	"golang.org/x/tools/go/packages"
 )
 
-func translateForLinux(t *testing.T, cache, program string) {
+var forLinux = []string{"linux/amd64"}
+
+func reuseProgram(t *testing.T, program string) string {
 	t.Helper()
 	src, err := filepath.Abs(filepath.Join("testdata", "reuse", program))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := run(src, filepath.Join(t.TempDir(), "out"), "", cache, []string{"linux/amd64"}); err != nil {
+	return src
+}
+
+func translateForLinux(t *testing.T, cache, program string) {
+	t.Helper()
+	if err := run(reuseProgram(t, program), filepath.Join(t.TempDir(), "out"), "", cache, forLinux); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func reusedForLinux(t *testing.T, cache, program string) map[string]bool {
+	t.Helper()
+	_, _, keys, err := loadForTargets(reuseProgram(t, program), "", cache, forLinux)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return currentCrates(keys)
+}
+
+func sameFiles(t *testing.T, want, got, when string) {
+	t.Helper()
+	files := 0
+	err := filepath.WalkDir(want, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		files++
+		rel, err := filepath.Rel(want, path)
+		if err != nil {
+			return err
+		}
+		held, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if other, err := os.ReadFile(filepath.Join(got, rel)); err != nil || !bytes.Equal(other, held) {
+			t.Errorf("%s: %s is not what a translation from nothing writes: %v", when, rel, err)
+		}
+		return nil
+	})
+	if err != nil || files == 0 {
+		t.Fatalf("%s: comparing %d files: %v", when, files, err)
+	}
+}
+
+func utf8Crate(t *testing.T, cache string) (dir, rust string) {
+	t.Helper()
+	found, err := filepath.Glob(filepath.Join(cache, "*", "go_unicode_utf8", "*_go.rs"))
+	if err != nil || len(found) == 0 {
+		t.Fatalf("no Rust for unicode/utf8 in the cache: %v", err)
+	}
+	return filepath.Dir(found[0]), found[0]
+}
+
+func withoutRustfmt(t *testing.T) string {
+	t.Helper()
+	goTool, err := exec.LookPath("go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Dir(goTool) + string(os.PathListSeparator) + "/usr/bin" + string(os.PathListSeparator) + "/bin"
 }
 
 func TestASharedCacheHoldsWhatEachProgramAloneWrites(t *testing.T) {
@@ -29,79 +90,146 @@ func TestASharedCacheHoldsWhatEachProgramAloneWrites(t *testing.T) {
 		}
 		return dir
 	}
-	shared := []string{cache("one", "two"), cache("two", "one"), cache("one", "two", "one")}
+	shared := map[string]string{"one then two": cache("one", "two"), "two then one": cache("two", "one"), "one, two, one": cache("one", "two", "one")}
 	for _, alone := range []string{cache("one"), cache("two")} {
-		files := 0
-		err := filepath.WalkDir(alone, func(path string, d fs.DirEntry, err error) error {
-			if err != nil || d.IsDir() || d.Name() == crateKeyFile {
-				return err
-			}
-			files++
-			want, err := os.ReadFile(path)
-			if err != nil {
-				return err
-			}
-			rel, err := filepath.Rel(alone, path)
-			if err != nil {
-				return err
-			}
-			for _, dir := range shared {
-				got, err := os.ReadFile(filepath.Join(dir, rel))
-				if err != nil {
-					t.Errorf("a shared cache lacks %s: %v", rel, err)
-				} else if !bytes.Equal(got, want) {
-					t.Errorf("%s in a shared cache is not what its program alone writes", rel)
-				}
-			}
-			return nil
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if files == 0 {
-			t.Fatal("a program alone wrote nothing to its cache")
+		for order, dir := range shared {
+			sameFiles(t, alone, dir, order)
 		}
 	}
 }
 
-func TestACrateWithACurrentKeyIsLeftAlone(t *testing.T) {
+func TestACrateIsReusedOnlyWhileItIsWhatWasWritten(t *testing.T) {
 	cache := filepath.Join(t.TempDir(), "cache")
 	translateForLinux(t, cache, "one")
-	rust, err := filepath.Glob(filepath.Join(cache, "*", "go_unicode_utf8", "*_go.rs"))
-	if err != nil || len(rust) == 0 {
-		t.Fatalf("no Rust for unicode/utf8 in the cache: %v", err)
-	}
-	key := filepath.Join(filepath.Dir(rust[0]), crateKeyFile)
-	written, err := os.ReadFile(key)
+	dir, rust := utf8Crate(t, cache)
+	record := filepath.Join(dir, sourcesIndex)
+	recordWritten, err := os.ReadFile(record)
 	if err != nil {
-		t.Fatalf("the crate has no key: %v", err)
-	}
-	if err := os.Remove(rust[0]); err != nil {
 		t.Fatal(err)
 	}
-	translateForLinux(t, cache, "two")
-	if _, err := os.Stat(rust[0]); err == nil {
-		t.Fatal("a crate whose key was current was written again")
-	}
-	if err := os.WriteFile(key, append(written, 'x'), 0o644); err != nil {
+	rustWritten, err := os.ReadFile(rust)
+	if err != nil {
 		t.Fatal(err)
 	}
-	translateForLinux(t, cache, "two")
-	if _, err := os.Stat(rust[0]); err != nil {
-		t.Fatalf("a crate with another key was not written again: %v", err)
+	if !bytes.HasPrefix(recordWritten, []byte(keyLine)) {
+		t.Fatalf("the crate's record has no key:\n%s", recordWritten)
 	}
-	if again, err := os.ReadFile(key); err != nil || !bytes.Equal(again, written) {
-		t.Fatalf("the crate's key after it was written again is %q, want %q: %v", again, written, err)
+	if !reusedForLinux(t, cache, "two")[dir] {
+		t.Fatal("a crate as it was written is not reused for another program")
 	}
-	if err := os.Remove(rust[0]); err != nil {
+	for what, spoil := range map[string]func() error{
+		"lost a file":             func() error { return os.Remove(rust) },
+		"had a file edited":       func() error { return os.WriteFile(rust, append(bytes.Clone(rustWritten), '\n'), 0o644) },
+		"lost a line table":       func() error { return os.Remove(tablePath(rust)) },
+		"had its manifest edited": func() error { return os.WriteFile(filepath.Join(dir, "Cargo.toml"), nil, 0o644) },
+		"has another key": func() error {
+			_, entries, _ := bytes.Cut(recordWritten, []byte("\n"))
+			return os.WriteFile(record, append([]byte(keyLine+"another\n"), entries...), 0o644)
+		},
+		"has its key below another": func() error {
+			return os.WriteFile(record, append([]byte(keyLine+"another\n"), recordWritten...), 0o644)
+		},
+		"has no key": func() error {
+			_, entries, _ := bytes.Cut(recordWritten, []byte("\n"))
+			return os.WriteFile(record, entries, 0o644)
+		},
+		"has no record": func() error { return os.Remove(record) },
+	} {
+		if err := spoil(); err != nil {
+			t.Fatal(err)
+		}
+		if reusedForLinux(t, cache, "two")[dir] {
+			t.Errorf("a crate that %s is reused", what)
+		}
+		translateForLinux(t, cache, "two")
+		if got, err := os.ReadFile(rust); err != nil || !bytes.Equal(got, rustWritten) {
+			t.Errorf("a crate that %s does not hold its Rust again: %v", what, err)
+		}
+		if got, err := os.ReadFile(record); err != nil || !bytes.Equal(got, recordWritten) {
+			t.Errorf("a crate that %s does not have its record again: %v", what, err)
+		}
+		if !reusedForLinux(t, cache, "two")[dir] {
+			t.Errorf("a crate that %s is not reused once it is made again", what)
+		}
+	}
+}
+
+func TestACrateFormattedBadlyOrNotAtAllIsMadeAgain(t *testing.T) {
+	usual := os.Getenv("PATH")
+	failing := t.TempDir()
+	if err := os.WriteFile(filepath.Join(failing, "rustfmt"), []byte("#!/bin/sh\nif [ \"$1\" = --version ]; then echo rustfmt; exit 0; fi\nexit 1\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(key); err != nil {
+	fresh := filepath.Join(t.TempDir(), "cache")
+	translateForLinux(t, fresh, "one")
+	for when, path := range map[string]string{
+		"after rustfmt failed":      failing + string(os.PathListSeparator) + usual,
+		"after rustfmt was missing": withoutRustfmt(t),
+	} {
+		cache := filepath.Join(t.TempDir(), "cache")
+		t.Setenv("PATH", path)
+		translateForLinux(t, cache, "one")
+		if dir, _ := utf8Crate(t, cache); when == "after rustfmt failed" {
+			if key, _ := readSourcesIndex(dir); key != "" {
+				t.Errorf("a crate rustfmt failed on has the key %s", key)
+			}
+		}
+		t.Setenv("PATH", usual)
+		translateForLinux(t, cache, "one")
+		sameFiles(t, fresh, cache, when)
+	}
+}
+
+func TestARecordDoesNotVouchForAnotherTranslationsFiles(t *testing.T) {
+	usual := os.Getenv("PATH")
+	cache := filepath.Join(t.TempDir(), "cache")
+	translateForLinux(t, cache, "one")
+	dir, rust := utf8Crate(t, cache)
+	record := filepath.Join(dir, sourcesIndex)
+	formattedRecord, err := os.ReadFile(record)
+	if err != nil {
 		t.Fatal(err)
+	}
+	formatted, err := os.ReadFile(rust)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", withoutRustfmt(t))
+	translateForLinux(t, cache, "one")
+	t.Setenv("PATH", usual)
+	if unformatted, err := os.ReadFile(rust); err != nil || bytes.Equal(unformatted, formatted) {
+		t.Fatalf("a translation without rustfmt wrote the same Rust, so this test shows nothing: %v", err)
+	}
+	if err := os.WriteFile(record, formattedRecord, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if reusedForLinux(t, cache, "one")[dir] {
+		t.Fatal("one translation's record beside another's files is taken for a current crate")
 	}
 	translateForLinux(t, cache, "one")
-	if _, err := os.Stat(rust[0]); err != nil {
-		t.Fatalf("a crate without a key was not written again: %v", err)
+	if got, err := os.ReadFile(rust); err != nil || !bytes.Equal(got, formatted) {
+		t.Errorf("the crate was not made again: %v", err)
+	}
+}
+
+func TestALineTableIsMadeAgainWhenItsGoFileMoves(t *testing.T) {
+	dir := t.TempDir()
+	table := func(goFile string) []byte {
+		t.Helper()
+		files := map[string]string{"lib.rs": "pub fn f() {}\n"}
+		lines := map[string]*fileLines{"lib.rs": {goFile: goFile}}
+		if err := writeRust(dir, "lib.rs", files, lines, "[package]\n", formatterProgram{version: "none"}, ""); err != nil {
+			t.Fatal(err)
+		}
+		written, err := os.ReadFile(filepath.Join(dir, "lib.lines"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return written
+	}
+	before, after := table("/go/src/p/p.go"), table("/moved/src/p/p.go")
+	if !bytes.Contains(before, []byte("/go/src/p/p.go")) || !bytes.Contains(after, []byte("/moved/src/p/p.go")) {
+		t.Errorf("the table names %q, then %q, for a Go file that moved", before, after)
 	}
 }
 
@@ -112,32 +240,33 @@ func TestACrateKeyFollowsEveryInput(t *testing.T) {
 			{target: "darwin/arm64", rt: "/rt", cache: "/cache", adapters: map[string]string{"a": "/rt/adapters/a.rs"}, keys: map[string]string{"p": "darwin"}, reused: map[string]bool{"p": true}},
 		}
 	}
-	base := crateKeys(translators(), "translator")["/cache/go_p"]
+	base := crateKeys(translators(), "translator", "formatter")["/cache/go_p"]
 	if base == "" {
 		t.Fatal("a package every target reuses has no key")
 	}
 	for input, change := range map[string]func(ts []*translator) string{
-		"the translator": func(ts []*translator) string { return crateKeys(ts, "another translator")["/cache/go_p"] },
+		"the translator": func(ts []*translator) string { return crateKeys(ts, "another translator", "formatter")["/cache/go_p"] },
+		"the formatter":  func(ts []*translator) string { return crateKeys(ts, "translator", "another formatter")["/cache/go_p"] },
 		"the runtime's folder": func(ts []*translator) string {
 			ts[0].rt = "/elsewhere"
-			return crateKeys(ts, "translator")["/cache/go_p"]
+			return crateKeys(ts, "translator", "formatter")["/cache/go_p"]
 		},
 		"where the cache is from the runtime": func(ts []*translator) string {
 			ts[0].cache = "/deeper/cache"
-			return crateKeys(ts, "translator")["/deeper/cache/go_p"]
+			return crateKeys(ts, "translator", "formatter")["/deeper/cache/go_p"]
 		},
 		"the runtime's adapters": func(ts []*translator) string {
 			ts[0].adapters["b"] = "/rt/adapters/b.rs"
-			return crateKeys(ts, "translator")["/cache/go_p"]
+			return crateKeys(ts, "translator", "formatter")["/cache/go_p"]
 		},
 		"the package on one target": func(ts []*translator) string {
 			ts[1].keys["p"] = "changed"
-			return crateKeys(ts, "translator")["/cache/go_p"]
+			return crateKeys(ts, "translator", "formatter")["/cache/go_p"]
 		},
 		"the targets that have the package": func(ts []*translator) string {
 			delete(ts[1].keys, "p")
 			delete(ts[1].reused, "p")
-			return crateKeys(ts, "translator")["/cache/go_p"]
+			return crateKeys(ts, "translator", "formatter")["/cache/go_p"]
 		},
 	} {
 		if key := change(translators()); key == "" || key == base {
@@ -146,7 +275,7 @@ func TestACrateKeyFollowsEveryInput(t *testing.T) {
 	}
 	once := translators()
 	once[1].reused["p"] = false
-	if key, keyed := crateKeys(once, "translator")["/cache/go_p"]; keyed {
+	if key, keyed := crateKeys(once, "translator", "formatter")["/cache/go_p"]; keyed {
 		t.Errorf("a package one target cannot reuse has the key %q", key)
 	}
 }

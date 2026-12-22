@@ -15,7 +15,7 @@ import (
 	"go2rust/rules"
 )
 
-const crateKeyFile = ".go2rust-key"
+const keyLine = "go2rust-key "
 
 func translatorHash() (string, error) {
 	path, err := os.Executable()
@@ -86,7 +86,7 @@ func packageKeys(roots []*packages.Package, target string, pushed map[string]str
 	return keys, reused
 }
 
-func crateKeys(translators []*translator, translator string) map[string]string {
+func crateKeys(translators []*translator, translator, formatter string) map[string]string {
 	first := translators[0]
 	paths := map[string]string{}
 	for _, t := range translators {
@@ -100,7 +100,7 @@ func crateKeys(translators []*translator, translator string) map[string]string {
 	for _, path := range sortedPaths(paths) {
 		dir := filepath.Join(first.cache, rules.CrateName(path))
 		h := sha256.New()
-		fmt.Fprintf(h, "translator %s\nruntime %s\n", translator, relPath(dir, first.rt))
+		fmt.Fprintf(h, "translator %s\nformatter %s\nruntime %s\n", translator, formatter, relPath(dir, first.rt))
 		for _, adapted := range sortedPaths(first.adapters) {
 			fmt.Fprintf(h, "adapter %s %s\n", adapted, relPath(dir, first.adapters[adapted]))
 		}
@@ -122,33 +122,11 @@ func crateKeys(translators []*translator, translator string) map[string]string {
 func currentCrates(keys map[string]string) map[string]bool {
 	current := map[string]bool{}
 	for dir, key := range keys {
-		if written, err := os.ReadFile(filepath.Join(dir, crateKeyFile)); err == nil && string(written) == key {
-			current[dir] = true
+		recorded, index := readSourcesIndex(dir)
+		current[dir] = recorded == key && index["Cargo.toml"].written != ""
+		for name, entry := range index {
+			current[dir] = current[dir] && entry.holds(dir, name)
 		}
 	}
 	return current
-}
-
-func forgetCrateKey(dir string) error {
-	if err := os.Remove(filepath.Join(dir, crateKeyFile)); err != nil && !os.IsNotExist(err) {
-		return err
-	}
-	return nil
-}
-
-func recordCrateKey(dir, key string) error {
-	unfinished, err := os.CreateTemp(dir, crateKeyFile+".*")
-	if err != nil {
-		return err
-	}
-	if _, err := unfinished.WriteString(key); err != nil {
-		unfinished.Close()
-		os.Remove(unfinished.Name())
-		return err
-	}
-	if err := unfinished.Close(); err != nil {
-		os.Remove(unfinished.Name())
-		return err
-	}
-	return os.Rename(unfinished.Name(), filepath.Join(dir, crateKeyFile))
 }

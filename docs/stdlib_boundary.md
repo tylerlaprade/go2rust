@@ -279,15 +279,18 @@ that package needs a boundary decision, the ratchet reports it.
 
 ## The cache of translated packages
 
-The translator keeps the crate of each package a program imports in its cache (`-cache`), and a standard library package's crate is reused as long as nothing it was made from has changed. Each such crate holds its key in `.go2rust-key`: a hash of
+The translator keeps the crate of each package a program imports in its cache (`-cache`), and a standard library package's crate is reused as long as nothing it was made from has changed and nothing in it has been touched since. Each crate holds one record, `.go2rust-sources`: for every file the translator wrote into it (the Rust, the line tables, `Cargo.toml`) the hash of what the file was made from and the hash of its bytes, and on its first line, for a crate that can be reused, the crate's key. The key is a hash of
 
 - the translator's own executable, so any change to the rules makes every crate anew;
+- what `rustfmt --version` prints, or `none`;
 - where the runtime is from the crate, and the runtime's adapters;
 - for each target, the package's Go files by path and content, the keys of the packages it imports, and each function that a package it imports implements for it.
 
-A crate whose key is still the same is neither translated nor written again, for every target or for none. Before a crate is written its key is taken away, and it is put back last, after rustfmt and the line tables, so a crate whose writing was cut short has no key and is made again.
+A crate is reused, for every target or for none, only when its record has that key and every file the record names still has its recorded bytes. Then it is neither translated nor written. A crate that lost a file, had one edited, or was formatted by another rustfmt is made again.
 
-A crate's Rust must not depend on which program asked for it, or the key would have to name the program. `TestSharedCratesDoNotDependOnTheProgram` and `TestASharedCacheHoldsWhatEachProgramAloneWrites` hold that: the second translates two programs into one cache in both orders and compares it, byte for byte, with what each writes alone.
+A crate is written so that two translators working in one cache cannot vouch for each other's files. The Rust is formatted in a folder of the writer's own, each finished file is put in place by a rename, and the record, with the key and the hashes of the bytes this writer meant to write, goes in last, by one rename. Files of two writers mixed in one crate then fail the record that is there, and the crate is made again. When rustfmt fails, the record gets no key and no entry for the files it failed on.
+
+A crate's Rust must not depend on which program asked for it, or the key would have to name the program. `TestSharedCratesDoNotDependOnTheProgram` and `TestASharedCacheHoldsWhatEachProgramAloneWrites` hold that: the second translates two programs into one cache in several orders and compares it, byte for byte, with what each writes alone.
 
 Translated every time, whatever the cache holds: the program's own packages, packages outside the standard library, and a package with a `//go:embed` directive, whose crate holds the embedded files (`cmd/go2rust-rules/current.go`).
 

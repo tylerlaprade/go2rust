@@ -183,7 +183,7 @@ func reportUncovered(translators []*translator) {
 	}
 }
 
-func writeCrates(translators []*translator, keys map[string]string) error {
+func writeCrates(translators []*translator, keys map[string]string, formatter formatterProgram) error {
 	dirs := map[string]string{}
 	for _, t := range translators {
 		for dir := range t.crates {
@@ -199,22 +199,14 @@ func writeCrates(translators []*translator, keys map[string]string) error {
 				targets = append(targets, t.target)
 			}
 		}
-		if err := forgetCrateKey(dir); err != nil {
+		if err := writeCrate(dir, translators[0].rt, versions, targets, formatter, keys[dir]); err != nil {
 			return err
-		}
-		if err := writeCrate(dir, translators[0].rt, versions, targets); err != nil {
-			return err
-		}
-		if key := keys[dir]; key != "" {
-			if err := recordCrateKey(dir, key); err != nil {
-				return err
-			}
 		}
 	}
 	return nil
 }
 
-func writeCrate(dir, rt string, versions []*crate, targets []string) error {
+func writeCrate(dir, rt string, versions []*crate, targets []string, formatter formatterProgram, key string) error {
 	first := versions[0]
 	if first.native != "" {
 		if err := writeIfChanged(filepath.Join(dir, "lib.rs"), first.native); err != nil {
@@ -252,10 +244,7 @@ func writeCrate(dir, rt string, versions []*crate, targets []string) error {
 	if depth > deepLiterals {
 		files[first.rootFile] = fmt.Sprintf("#![recursion_limit = \"%d\"]\n", 128+4*depth) + files[first.rootFile]
 	}
-	if err := writeRust(dir, first.rootFile, files, lines); err != nil {
-		return err
-	}
-	return writeIfChanged(filepath.Join(dir, "Cargo.toml"), cargoToml(dir, rt, versions, targets))
+	return writeRust(dir, first.rootFile, files, lines, cargoToml(dir, rt, versions, targets), formatter, key)
 }
 
 func items(text string) []string {
