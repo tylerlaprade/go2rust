@@ -112,3 +112,23 @@ func TestSharedCratesDoNotDependOnTheProgram(t *testing.T) {
 		}
 	}
 }
+
+func TestACommentAloneGetsNoCfg(t *testing.T) {
+	mac := "// About both.\n\n// About a and b.\n\n/// a's doc.\nfn a() {}\n// The end.\n"
+	linux := "// About both.\n\n/// a's doc.\nfn a() {}\n"
+	want := "// About both.\n\n// About a and b.\n\n/// a's doc.\nfn a() {}\n// The end.\n"
+	got := mergeTexts([]string{mac, linux}, []string{"darwin/arm64", "linux/arm64"}, items)
+	if got != want {
+		t.Errorf("merged:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestACommentAboveAnItemTravelsWithIt(t *testing.T) {
+	mac := "// Why n.\nconst N: i32 = 1;\n"
+	linux := "// Why n.\nconst N: i32 = 2;\n"
+	want := "#[cfg(target_os = \"macos\")]\n// Why n.\nconst N: i32 = 1;\n#[cfg(target_os = \"linux\")]\n// Why n.\nconst N: i32 = 2;\n"
+	got := mergeTexts([]string{mac, linux}, []string{"darwin/arm64", "linux/arm64"}, items)
+	if got != want {
+		t.Errorf("merged:\n%s\nwant:\n%s", got, want)
+	}
+}

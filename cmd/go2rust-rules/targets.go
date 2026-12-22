@@ -268,6 +268,10 @@ func items(text string) []string {
 	return out
 }
 
+func hasCode(text string) bool {
+	return slices.ContainsFunc(lineEnds(text), func(end lineEnd) bool { return strings.TrimSpace(end.code) != "" })
+}
+
 type lineEnd struct {
 	depth int
 	code  string
@@ -352,7 +356,7 @@ func mergeTexts(texts, targets []string, split func(string) []string) string {
 	}
 	var b strings.Builder
 	for _, item := range merged {
-		if cfg := cfgFor(item.on, targets); cfg != "" && strings.TrimSpace(item.text) != "" {
+		if cfg := cfgFor(item.on, targets); cfg != "" && hasCode(item.text) {
 			fmt.Fprintf(&b, "#[cfg(%s)]\n", cfg)
 		}
 		b.WriteString(item.text)
