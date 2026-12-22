@@ -78,7 +78,7 @@ for name in "$@"; do
     fi
     # The program's binaries: only the standard library's crates are
     # worth keeping between fixtures.
-    rm -f -- "${work:?}/target/debug/${crate:?}" "${work:?}/target/debug/${crate:?}.d" "${work:?}/target/debug/deps/${crate//-/_}"-*
+    (cd "$out" && CARGO_TARGET_DIR="$work/target" cargo clean -q -p "${crate:?}") || exit 1
 done
 echo "ok=$ok run=$run build=$build translate=$translate skip=$skip"
 emitter_lines=0
