@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
-programs=(tests/hello_world cmd/go2rust-rules/testdata/files_processes_http cmd/go2rust-rules/testdata/system_only_files)
+programs=(tests/hello_world cmd/go2rust-rules/testdata/files_processes_http cmd/go2rust-rules/testdata/system_only_files cmd/go2rust-rules/testdata/comments)
 usage="usage: rules_cross.sh translate <dir> | run <dir> | same <dir> <dir>"
 command=${1:?$usage}
 dir=${2:?$usage}
@@ -22,19 +22,20 @@ translate() {
 }
 
 run() {
-    local jobs want
+    local jobs go_truth crate
     jobs=${RULES_JOBS:-$(getconf _NPROCESSORS_ONLN)} || exit 1
     dir=$(cd "$dir" && pwd)
+    go_truth="$dir/target/go-truth"
+    (cd "$repo" && go build -o "$go_truth" ./tools/go-truth) || exit 1
     failed=0
     for program in "${programs[@]}"; do
         name=$(basename "$program")
-        want=$(< "$repo/$program/expected_output.txt") || exit 1
-        got=$(cd "$dir/out/$name" && CARGO_INCREMENTAL=0 CARGO_TARGET_DIR="$dir/target" RUSTFLAGS=-Awarnings cargo run -q -j "$jobs" 2>&1)
-        status=$?
-        if [[ $status -eq 0 && "$got" == "$want" ]]; then
+        crate=$(awk -F'"' '/^name = / { print $2; exit }' "$dir/out/$name/Cargo.toml") || exit 1
+        if (cd "$dir/out/$name" && CARGO_INCREMENTAL=0 CARGO_TARGET_DIR="$dir/target" RUSTFLAGS=-Awarnings cargo build -q -j "$jobs") &&
+            "$go_truth" -program "$dir/target/debug/$crate" "$repo/$program"; then
             echo "$name ok"
         else
-            printf '%s failed (status %s)\n%s\n' "$name" "$status" "$got"
+            echo "$name failed"
             failed=1
         fi
     done

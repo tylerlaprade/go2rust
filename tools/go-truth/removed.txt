@@ -1,4 +1,4 @@
-channel_directions: deleted from XFAIL in e4305197b, which gives no reason
-closing_channels: deleted from XFAIL in e4305197b, which gives no reason
-range_over_channels: deleted from XFAIL in e4305197b, which gives no reason
+channel_directions: worker_pools passes channels to send-only and receive-only parameters
+closing_channels: channels_basic receives from a closed channel until it is empty; this one also printed from two goroutines at once, so its order varied
+range_over_channels: rate_limiting ranges over a channel closed with values still in it
 source_stdlib_flag_parsing: merged into flag_parsing in e40837cff

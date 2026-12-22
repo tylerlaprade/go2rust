@@ -78,6 +78,20 @@ func (s *settings) set(key, value string) (err error) {
 	return err
 }
 
+func (s settings) checkStatus(status int, printed []byte) error {
+	if status == s.exitStatus {
+		return nil
+	}
+	return fmt.Errorf("the program ends with status %d, and the fixture says %d\n%s", status, s.exitStatus, printed)
+}
+
+func (s settings) comparable(printed []byte) []byte {
+	if s.exitStatus == 0 {
+		return printed
+	}
+	return withoutPanicTrace(printed)
+}
+
 func decode(digits string) (string, error) {
 	raw, err := hex.DecodeString(digits)
 	if err == nil && len(raw) == 0 {
@@ -127,7 +141,7 @@ func (s settings) run(program, dir, place string, timeout time.Duration) (printe
 	cmd.Stderr = &output
 	err = cmd.Run()
 	if ctx.Err() != nil {
-		return nil, 0, fmt.Errorf("Go's program is still running after %v", timeout)
+		return output.Bytes(), 0, fmt.Errorf("the program is still running after %v", timeout)
 	}
 	if err != nil {
 		status, err = exitStatus(err)

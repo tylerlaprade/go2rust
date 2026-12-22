@@ -33,8 +33,20 @@ func main() {
 	timeout := flag.Duration("timeout", time.Minute, "how long one run may take")
 	shard := flag.String("shard", "0/1", "which part of the fixtures to check, as part/parts, counted from 0")
 	write := flag.Bool("write", false, "replace each expected_output.txt that differs with what Go printed")
+	program := flag.String("program", "", "run this translated program once in the one fixture named, in place of Go's")
+	printed := flag.String("printed", "", "with -program, write what the program printed to this file")
 	flag.Parse()
 
+	if *program != "" {
+		if flag.NArg() != 1 {
+			fatal(errors.New("-program needs the one fixture the program was translated from"))
+		}
+		if err := checkTranslated(flag.Arg(0), *program, *printed, *timeout); err != nil {
+			fmt.Println(err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := os.Chdir(repositoryRoot()); err != nil {
 		fatal(err)
 	}
@@ -187,12 +199,10 @@ func (c checker) check(dir string) error {
 		if err != nil {
 			return err
 		}
-		if status != settings.exitStatus {
-			return fmt.Errorf("Go's program ends with status %d, and the fixture says %d\n%s", status, settings.exitStatus, printed)
+		if err := settings.checkStatus(status, printed); err != nil {
+			return err
 		}
-		if settings.exitStatus != 0 {
-			printed = withoutPanicTrace(printed)
-		}
+		printed = settings.comparable(printed)
 		if run == 0 {
 			first = printed
 		} else if !bytes.Equal(first, printed) {
@@ -205,9 +215,7 @@ func (c checker) check(dir string) error {
 	if err != nil {
 		return err
 	}
-	if settings.exitStatus != 0 {
-		expected = withoutPanicTrace(expected)
-	}
+	expected = settings.comparable(expected)
 	if bytes.Equal(expected, first) {
 		return nil
 	}
@@ -217,6 +225,44 @@ func (c checker) check(dir string) error {
 		}
 	}
 	return fmt.Errorf("expected_output.txt is not what Go prints\n%s", difference(expected, first))
+}
+
+func checkTranslated(dir, program, printedFile string, timeout time.Duration) error {
+	settings, err := readSettings(dir)
+	if err != nil {
+		return err
+	}
+	expected, err := os.ReadFile(filepath.Join(dir, "expected_output.txt"))
+	if err != nil {
+		return err
+	}
+	program, err = filepath.Abs(program)
+	if err != nil {
+		return err
+	}
+	place, err := os.MkdirTemp("", "go-truth-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(place)
+
+	printed, status, runErr := settings.run(program, dir, place, timeout)
+	if printedFile != "" {
+		if err := os.WriteFile(printedFile, printed, 0o644); err != nil {
+			return err
+		}
+	}
+	if runErr != nil {
+		return runErr
+	}
+	if err := settings.checkStatus(status, printed); err != nil {
+		return err
+	}
+	expected, printed = settings.comparable(expected), settings.comparable(printed)
+	if !bytes.Equal(expected, printed) {
+		return fmt.Errorf("the program does not print expected_output.txt\n%s", difference(expected, printed))
+	}
+	return nil
 }
 
 func withoutPanicTrace(printed []byte) []byte {

@@ -42,6 +42,32 @@ func TestExpectedOutputIsComparedByteForByte(t *testing.T) {
 	}
 }
 
+func TestTranslatedProgramIsComparedByteForByte(t *testing.T) {
+	const settings = "raw_argv_hex = \"41\"\nexit_status = \"3\"\n"
+	program := filepath.Join(t.TempDir(), "program")
+	if err := os.WriteFile(program, []byte("#!/bin/sh\nprintf '%s\\n\\0' \"$1\"\nexit ${STATUS:-0}\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	check := func(expected, settings string) error {
+		return checkTranslated(fixture(t, "", expected, settings), program, "", 10*time.Second)
+	}
+	if err := check("A\n\x00", "raw_argv_hex = \"41\"\n"); err != nil {
+		t.Error(err)
+	}
+	for _, wrong := range []string{"A\n", "A\n\x00\n", "A\x00", ""} {
+		if check(wrong, "raw_argv_hex = \"41\"\n") == nil {
+			t.Errorf("a program that prints %q passed with %q expected", "A\n\x00", wrong)
+		}
+	}
+	if check("A\n\x00", settings) == nil {
+		t.Error("a program that ends with status 0 passed with status 3 expected")
+	}
+	t.Setenv("STATUS", "3")
+	if check("A\n\x00", "raw_argv_hex = \"41\"\n") == nil {
+		t.Error("a program that ends with status 3 passed with status 0 expected")
+	}
+}
+
 func TestExitStatusMustMatch(t *testing.T) {
 	const program = "package main\n\nfunc main() { panic(\"no\") }\n"
 	if err := checkFixture(t, fixture(t, program, "panic: no\n", "exit_status = \"2\"\n")); err != nil {

@@ -14,7 +14,9 @@ work=${RULES_WORK:-${TMPDIR:-/tmp}/go2rust-rules-fixtures}
 jobs=${RULES_JOBS:-$(getconf _NPROCESSORS_ONLN)}
 mkdir -p "$work"
 bin="$work/go2rust-rules"
-(cd "$repo" && go build -o "$bin" ./cmd/go2rust-rules) || exit 1
+go_truth="$work/go-truth"
+(cd "$repo" && go build -o "$bin" ./cmd/go2rust-rules && go build -o "$go_truth" ./tools/go-truth) || exit 1
+system=$(uname) || exit 1
 
 if [[ $# -eq 0 ]]; then
     # The XFAIL fixtures too: they are the old translator's failures, not
@@ -42,26 +44,16 @@ if [[ -n "${RULES_SHARD:-}" ]]; then
     set -- "${mine[@]}"
 fi
 
-strip_trace() {
-    awk '/^goroutine [0-9]+ \[/ { exit } /^\[signal / { next } { print }'
-}
-
 ok=0 run=0 build=0 translate=0 skip=0
 for name in "$@"; do
     src="$repo/tests/$name"
     out="$work/out/$name"
     log="$work/logs/$name"
     mkdir -p "$log"
-    cfg="$src/.go2rust.toml"
-    if grep -q "^${name#XFAIL/}:" "$repo/tools/go-truth/skipped.txt"; then
+    if [[ "$system" == Darwin ]] && grep -q "^${name#XFAIL/}:" "$repo/tools/go-truth/skipped.txt"; then
         echo "$name skip"
         skip=$((skip + 1))
         continue
-    fi
-    want_status=0
-    if [[ -f "$cfg" ]]; then
-        s=$(sed -n 's/^exit_status *= *"\{0,1\}\([0-9]*\)"\{0,1\}/\1/p' "$cfg")
-        [[ -n "$s" ]] && want_status=$s
     fi
     rm -rf "$out"
     if ! "$bin" -runtime "$repo/rt" -cache "$work/stdlib" "$src" "$out" > "$log/translate.txt" 2>&1; then
@@ -76,23 +68,17 @@ for name in "$@"; do
     fi
     crate=$(awk -F'"' '/^name = / { print $2; exit }' "$out/Cargo.toml")
     exe="$work/target/debug/$crate"
-    stdin=/dev/null
-    [[ -f "$src/stdin.txt" ]] && stdin="$src/stdin.txt"
-    got=$(cd "$src" && timeout 30 "$exe" < "$stdin" 2>&1)
-    status=$?
-    printf '%s\n' "$got" > "$log/got.txt"
-    # The program's binaries: only the standard library's crates are
-    # worth keeping between fixtures.
-    rm -f -- "${work:?}/target/debug/${crate:?}" "${work:?}/target/debug/${crate:?}.d" "${work:?}/target/debug/deps/${crate//-/_}"-*
-    have=$(strip_trace <<< "$got")
-    want=$(strip_trace < "$src/expected_output.txt")
-    if [[ "$status" -eq "$want_status" && "$have" == "$want" ]]; then
+    if "$go_truth" -program "$exe" -printed "$log/got.txt" -timeout 30s "$src" > "$log/run.txt" 2>&1; then
         echo "$name ok"
         ok=$((ok + 1))
     else
-        echo "$name run (status $status)"
+        echo "$name run"
+        cat "$log/run.txt"
         run=$((run + 1))
     fi
+    # The program's binaries: only the standard library's crates are
+    # worth keeping between fixtures.
+    rm -f -- "${work:?}/target/debug/${crate:?}" "${work:?}/target/debug/${crate:?}.d" "${work:?}/target/debug/deps/${crate//-/_}"-*
 done
 echo "ok=$ok run=$run build=$build translate=$translate skip=$skip"
 emitter_lines=0
