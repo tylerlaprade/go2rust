@@ -28,39 +28,6 @@ pub struct Job {
     pub ID: isize,
     pub Input: isize,
 }
-go_struct!(Job { ID, Input } compare { ID: isize, Input: isize });
-impl GoType for Job {
-    fn go_type() -> &'static gort::Type {
-        gort::describe_comparable::<Self>(
-            "main.Job",
-            "main",
-            gort::Kind::Struct,
-            16,
-            || vec![],
-            gort::Parts::Struct(|| {
-                vec![
-                    gort::Field::new::<isize>(
-                        "ID",
-                        std::mem::offset_of!(Self, ID),
-                        true,
-                        false,
-                        "",
-                    ),
-                    gort::Field::new::<isize>(
-                        "Input",
-                        std::mem::offset_of!(Self, Input),
-                        true,
-                        false,
-                        "",
-                    ),
-                ]
-            }),
-        )
-    }
-    fn ptr_methods() -> Vec<gort::Method> {
-        vec![]
-    }
-}
 
 #[derive(Clone, Copy)]
 #[repr(C)]
@@ -68,46 +35,6 @@ pub struct Result_ {
     pub Job: Job,
     pub Output: isize,
     pub Err_: error,
-}
-go_struct!(Result_ { Job, Output, Err_ } compare { Job: Job, Output: isize, Err_: error });
-impl GoType for Result_ {
-    fn go_type() -> &'static gort::Type {
-        gort::describe_comparable::<Self>(
-            "main.Result",
-            "main",
-            gort::Kind::Struct,
-            40,
-            || vec![],
-            gort::Parts::Struct(|| {
-                vec![
-                    gort::Field::new::<Job>(
-                        "Job",
-                        std::mem::offset_of!(Self, Job),
-                        true,
-                        false,
-                        "",
-                    ),
-                    gort::Field::new::<isize>(
-                        "Output",
-                        std::mem::offset_of!(Self, Output),
-                        true,
-                        false,
-                        "",
-                    ),
-                    gort::Field::new::<error>(
-                        "Err",
-                        std::mem::offset_of!(Self, Err_),
-                        true,
-                        false,
-                        "",
-                    ),
-                ]
-            }),
-        )
-    }
-    fn ptr_methods() -> Vec<gort::Method> {
-        vec![]
-    }
 }
 
 pub fn errOdd() -> Ptr<error> {
@@ -124,52 +51,6 @@ pub struct Stats {
     pub mu: sync::Mutex,
     pub finished: isize,
     pub failed: isize,
-}
-go_struct!(Stats { mu, finished, failed } compare { mu: sync::Mutex, finished: isize, failed: isize });
-impl GoType for Stats {
-    fn go_type() -> &'static gort::Type {
-        gort::describe_comparable::<Self>(
-            "main.Stats",
-            "main",
-            gort::Kind::Struct,
-            24,
-            || vec![],
-            gort::Parts::Struct(|| {
-                vec![
-                    gort::Field::new::<sync::Mutex>(
-                        "mu",
-                        std::mem::offset_of!(Self, mu),
-                        false,
-                        false,
-                        "",
-                    ),
-                    gort::Field::new::<isize>(
-                        "finished",
-                        std::mem::offset_of!(Self, finished),
-                        false,
-                        false,
-                        "",
-                    ),
-                    gort::Field::new::<isize>(
-                        "failed",
-                        std::mem::offset_of!(Self, failed),
-                        false,
-                        false,
-                        "",
-                    ),
-                ]
-            }),
-        )
-    }
-    fn ptr_methods() -> Vec<gort::Method> {
-        vec![gort::Method::of::<Ptr<Self>, _>(
-            "main.record(error)",
-            __Stats_ptr_record as fn(&gort::Val, error) -> (),
-        )]
-    }
-}
-fn __Stats_ptr_record(r: &gort::Val, a0: error) -> () {
-    Stats::record(*r.downcast_ref::<Ptr<Stats>>().unwrap(), a0)
 }
 
 impl Stats {
@@ -427,4 +308,126 @@ pub fn main_go() {
             _ => unreachable!(),
         }
     }
+}
+
+go_struct!(Job { ID, Input } compare { ID: isize, Input: isize });
+impl GoType for Job {
+    fn go_type() -> &'static gort::Type {
+        gort::describe_comparable::<Self>(
+            "main.Job",
+            "main",
+            gort::Kind::Struct,
+            16,
+            || vec![],
+            gort::Parts::Struct(|| {
+                vec![
+                    gort::Field::new::<isize>(
+                        "ID",
+                        std::mem::offset_of!(Self, ID),
+                        true,
+                        false,
+                        "",
+                    ),
+                    gort::Field::new::<isize>(
+                        "Input",
+                        std::mem::offset_of!(Self, Input),
+                        true,
+                        false,
+                        "",
+                    ),
+                ]
+            }),
+        )
+    }
+    fn ptr_methods() -> Vec<gort::Method> {
+        vec![]
+    }
+}
+
+go_struct!(Result_ { Job, Output, Err_ } compare { Job: Job, Output: isize, Err_: error });
+impl GoType for Result_ {
+    fn go_type() -> &'static gort::Type {
+        gort::describe_comparable::<Self>(
+            "main.Result",
+            "main",
+            gort::Kind::Struct,
+            40,
+            || vec![],
+            gort::Parts::Struct(|| {
+                vec![
+                    gort::Field::new::<Job>(
+                        "Job",
+                        std::mem::offset_of!(Self, Job),
+                        true,
+                        false,
+                        "",
+                    ),
+                    gort::Field::new::<isize>(
+                        "Output",
+                        std::mem::offset_of!(Self, Output),
+                        true,
+                        false,
+                        "",
+                    ),
+                    gort::Field::new::<error>(
+                        "Err",
+                        std::mem::offset_of!(Self, Err_),
+                        true,
+                        false,
+                        "",
+                    ),
+                ]
+            }),
+        )
+    }
+    fn ptr_methods() -> Vec<gort::Method> {
+        vec![]
+    }
+}
+
+go_struct!(Stats { mu, finished, failed } compare { mu: sync::Mutex, finished: isize, failed: isize });
+impl GoType for Stats {
+    fn go_type() -> &'static gort::Type {
+        gort::describe_comparable::<Self>(
+            "main.Stats",
+            "main",
+            gort::Kind::Struct,
+            24,
+            || vec![],
+            gort::Parts::Struct(|| {
+                vec![
+                    gort::Field::new::<sync::Mutex>(
+                        "mu",
+                        std::mem::offset_of!(Self, mu),
+                        false,
+                        false,
+                        "",
+                    ),
+                    gort::Field::new::<isize>(
+                        "finished",
+                        std::mem::offset_of!(Self, finished),
+                        false,
+                        false,
+                        "",
+                    ),
+                    gort::Field::new::<isize>(
+                        "failed",
+                        std::mem::offset_of!(Self, failed),
+                        false,
+                        false,
+                        "",
+                    ),
+                ]
+            }),
+        )
+    }
+    fn ptr_methods() -> Vec<gort::Method> {
+        vec![gort::Method::of::<Ptr<Self>, _>(
+            "main.record(error)",
+            __Stats_ptr_record as fn(&gort::Val, error) -> (),
+        )]
+    }
+}
+fn __Stats_ptr_record(r: &gort::Val, a0: error) -> () {
+    Stats::record(*r.downcast_ref::<Ptr<Stats>>().unwrap(), a0)
 }

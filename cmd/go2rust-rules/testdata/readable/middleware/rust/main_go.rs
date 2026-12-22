@@ -25,102 +25,18 @@ pub struct Request {
     pub Path: GoString,
     pub User: GoString,
 }
-go_struct!(Request { Path, User } compare { Path: GoString, User: GoString });
-impl GoType for Request {
-    fn go_type() -> &'static gort::Type {
-        gort::describe_comparable::<Self>(
-            "main.Request",
-            "main",
-            gort::Kind::Struct,
-            32,
-            || vec![],
-            gort::Parts::Struct(|| {
-                vec![
-                    gort::Field::new::<GoString>(
-                        "Path",
-                        std::mem::offset_of!(Self, Path),
-                        true,
-                        false,
-                        "",
-                    ),
-                    gort::Field::new::<GoString>(
-                        "User",
-                        std::mem::offset_of!(Self, User),
-                        true,
-                        false,
-                        "",
-                    ),
-                ]
-            }),
-        )
-    }
-    fn ptr_methods() -> Vec<gort::Method> {
-        vec![]
-    }
-}
 
 #[derive(Clone, Copy)]
 #[repr(transparent)]
 pub struct Handler(pub Func<dyn Fn(Request) -> (GoString, error) + Send + Sync>);
-go_newtype!(
-    Handler,
-    Func<dyn Fn(Request) -> (GoString, error) + Send + Sync>
-);
-impl GoType for Handler {
-    fn go_type() -> &'static gort::Type {
-        gort::describe::<Self>(
-            "main.Handler",
-            "main",
-            gort::Kind::Func,
-            8,
-            || vec![],
-            gort::Parts::func::<Func<dyn Fn(Request) -> (GoString, error) + Send + Sync>>(),
-        )
-    }
-    fn ptr_methods() -> Vec<gort::Method> {
-        vec![]
-    }
-}
 
 #[derive(Clone, Copy)]
 #[repr(transparent)]
 pub struct Middleware(pub Func<dyn Fn(Handler) -> Handler + Send + Sync>);
-go_newtype!(Middleware, Func<dyn Fn(Handler) -> Handler + Send + Sync>);
-impl GoType for Middleware {
-    fn go_type() -> &'static gort::Type {
-        gort::describe::<Self>(
-            "main.Middleware",
-            "main",
-            gort::Kind::Func,
-            8,
-            || vec![],
-            gort::Parts::func::<Func<dyn Fn(Handler) -> Handler + Send + Sync>>(),
-        )
-    }
-    fn ptr_methods() -> Vec<gort::Method> {
-        vec![]
-    }
-}
 
 #[derive(Clone, Copy)]
 #[repr(transparent)]
 pub struct Option_(pub Func<dyn Fn(Ptr<Router>) + Send + Sync>);
-go_newtype!(Option_, Func<dyn Fn(Ptr<Router>) + Send + Sync>);
-impl GoType for Option_ {
-    fn go_type() -> &'static gort::Type {
-        gort::describe::<Self>(
-            "main.Option",
-            "main",
-            gort::Kind::Func,
-            8,
-            || vec![],
-            gort::Parts::func::<Func<dyn Fn(Ptr<Router>) + Send + Sync>>(),
-        )
-    }
-    fn ptr_methods() -> Vec<gort::Method> {
-        vec![]
-    }
-}
 
 #[derive(Clone, Copy)]
 #[repr(C)]
@@ -129,73 +45,6 @@ pub struct Router {
     pub chain: Slice<Middleware>,
     pub prefix: GoString,
     pub onError: Func<dyn Fn(error) -> GoString + Send + Sync>,
-}
-go_struct!(Router {
-    routes,
-    chain,
-    prefix,
-    onError
-});
-impl GoType for Router {
-    fn go_type() -> &'static gort::Type {
-        gort::describe::<Self>(
-            "main.Router",
-            "main",
-            gort::Kind::Struct,
-            56,
-            || vec![],
-            gort::Parts::Struct(|| {
-                vec![
-                    gort::Field::new::<Map<GoString, Handler>>(
-                        "routes",
-                        std::mem::offset_of!(Self, routes),
-                        false,
-                        false,
-                        "",
-                    ),
-                    gort::Field::new::<Slice<Middleware>>(
-                        "chain",
-                        std::mem::offset_of!(Self, chain),
-                        false,
-                        false,
-                        "",
-                    ),
-                    gort::Field::new::<GoString>(
-                        "prefix",
-                        std::mem::offset_of!(Self, prefix),
-                        false,
-                        false,
-                        "",
-                    ),
-                    gort::Field::new::<Func<dyn Fn(error) -> GoString + Send + Sync>>(
-                        "onError",
-                        std::mem::offset_of!(Self, onError),
-                        false,
-                        false,
-                        "",
-                    ),
-                ]
-            }),
-        )
-    }
-    fn ptr_methods() -> Vec<gort::Method> {
-        vec![
-            gort::Method::of::<Ptr<Self>, _>(
-                "Handle(string, main.Handler)",
-                __Router_ptr_Handle as fn(&gort::Val, GoString, Handler) -> (),
-            ),
-            gort::Method::of::<Ptr<Self>, _>(
-                "Serve(main.Request) string",
-                __Router_ptr_Serve as fn(&gort::Val, Request) -> GoString,
-            ),
-        ]
-    }
-}
-fn __Router_ptr_Handle(r: &gort::Val, a0: GoString, a1: Handler) -> () {
-    Router::Handle(*r.downcast_ref::<Ptr<Router>>().unwrap(), a0, a1)
-}
-fn __Router_ptr_Serve(r: &gort::Val, a0: Request) -> GoString {
-    Router::Serve(*r.downcast_ref::<Ptr<Router>>().unwrap(), a0)
 }
 
 pub fn WithPrefix(mut prefix: GoString) -> Option_ {
@@ -329,47 +178,6 @@ pub fn sequence(mut start: isize) -> Func<dyn Fn() -> isize + Send + Sync> {
 pub struct Greeter {
     pub greeting: GoString,
 }
-go_struct!(Greeter { greeting } compare { greeting: GoString });
-impl GoType for Greeter {
-    fn go_type() -> &'static gort::Type {
-        gort::describe_comparable::<Self>(
-            "main.Greeter",
-            "main",
-            gort::Kind::Struct,
-            16,
-            || {
-                vec![gort::Method::of::<Self, _>(
-                    "Greet(main.Request) (string, error)",
-                    __Greeter_Greet as fn(&gort::Val, Request) -> (GoString, error),
-                )]
-            },
-            gort::Parts::Struct(|| {
-                vec![gort::Field::new::<GoString>(
-                    "greeting",
-                    std::mem::offset_of!(Self, greeting),
-                    false,
-                    false,
-                    "",
-                )]
-            }),
-        )
-    }
-    fn ptr_methods() -> Vec<gort::Method> {
-        vec![gort::Method::of::<Ptr<Self>, _>(
-            "Greet(main.Request) (string, error)",
-            __Greeter_ptr_Greet as fn(&gort::Val, Request) -> (GoString, error),
-        )]
-    }
-}
-fn __Greeter_Greet(r: &gort::Val, a0: Request) -> (GoString, error) {
-    Greeter::Greet(*r.downcast_ref::<Greeter>().unwrap(), a0)
-}
-fn __Greeter_ptr_Greet(r: &gort::Val, a0: Request) -> (GoString, error) {
-    Greeter::Greet(
-        (*r.downcast_ref::<Ptr<Greeter>>().unwrap()).load_receiver("main.Greeter.Greet", "Greeter"),
-        a0,
-    )
-}
 
 impl Greeter {
     pub fn Greet(mut self, mut req: Request) -> (GoString, error) {
@@ -482,4 +290,202 @@ pub fn main_go() {
         f.get()();
     }
     fmt::Println(Variadic(Slice::nil()));
+}
+
+go_struct!(Request { Path, User } compare { Path: GoString, User: GoString });
+impl GoType for Request {
+    fn go_type() -> &'static gort::Type {
+        gort::describe_comparable::<Self>(
+            "main.Request",
+            "main",
+            gort::Kind::Struct,
+            32,
+            || vec![],
+            gort::Parts::Struct(|| {
+                vec![
+                    gort::Field::new::<GoString>(
+                        "Path",
+                        std::mem::offset_of!(Self, Path),
+                        true,
+                        false,
+                        "",
+                    ),
+                    gort::Field::new::<GoString>(
+                        "User",
+                        std::mem::offset_of!(Self, User),
+                        true,
+                        false,
+                        "",
+                    ),
+                ]
+            }),
+        )
+    }
+    fn ptr_methods() -> Vec<gort::Method> {
+        vec![]
+    }
+}
+
+go_newtype!(
+    Handler,
+    Func<dyn Fn(Request) -> (GoString, error) + Send + Sync>
+);
+impl GoType for Handler {
+    fn go_type() -> &'static gort::Type {
+        gort::describe::<Self>(
+            "main.Handler",
+            "main",
+            gort::Kind::Func,
+            8,
+            || vec![],
+            gort::Parts::func::<Func<dyn Fn(Request) -> (GoString, error) + Send + Sync>>(),
+        )
+    }
+    fn ptr_methods() -> Vec<gort::Method> {
+        vec![]
+    }
+}
+
+go_newtype!(Middleware, Func<dyn Fn(Handler) -> Handler + Send + Sync>);
+impl GoType for Middleware {
+    fn go_type() -> &'static gort::Type {
+        gort::describe::<Self>(
+            "main.Middleware",
+            "main",
+            gort::Kind::Func,
+            8,
+            || vec![],
+            gort::Parts::func::<Func<dyn Fn(Handler) -> Handler + Send + Sync>>(),
+        )
+    }
+    fn ptr_methods() -> Vec<gort::Method> {
+        vec![]
+    }
+}
+
+go_newtype!(Option_, Func<dyn Fn(Ptr<Router>) + Send + Sync>);
+impl GoType for Option_ {
+    fn go_type() -> &'static gort::Type {
+        gort::describe::<Self>(
+            "main.Option",
+            "main",
+            gort::Kind::Func,
+            8,
+            || vec![],
+            gort::Parts::func::<Func<dyn Fn(Ptr<Router>) + Send + Sync>>(),
+        )
+    }
+    fn ptr_methods() -> Vec<gort::Method> {
+        vec![]
+    }
+}
+
+go_struct!(Router {
+    routes,
+    chain,
+    prefix,
+    onError
+});
+impl GoType for Router {
+    fn go_type() -> &'static gort::Type {
+        gort::describe::<Self>(
+            "main.Router",
+            "main",
+            gort::Kind::Struct,
+            56,
+            || vec![],
+            gort::Parts::Struct(|| {
+                vec![
+                    gort::Field::new::<Map<GoString, Handler>>(
+                        "routes",
+                        std::mem::offset_of!(Self, routes),
+                        false,
+                        false,
+                        "",
+                    ),
+                    gort::Field::new::<Slice<Middleware>>(
+                        "chain",
+                        std::mem::offset_of!(Self, chain),
+                        false,
+                        false,
+                        "",
+                    ),
+                    gort::Field::new::<GoString>(
+                        "prefix",
+                        std::mem::offset_of!(Self, prefix),
+                        false,
+                        false,
+                        "",
+                    ),
+                    gort::Field::new::<Func<dyn Fn(error) -> GoString + Send + Sync>>(
+                        "onError",
+                        std::mem::offset_of!(Self, onError),
+                        false,
+                        false,
+                        "",
+                    ),
+                ]
+            }),
+        )
+    }
+    fn ptr_methods() -> Vec<gort::Method> {
+        vec![
+            gort::Method::of::<Ptr<Self>, _>(
+                "Handle(string, main.Handler)",
+                __Router_ptr_Handle as fn(&gort::Val, GoString, Handler) -> (),
+            ),
+            gort::Method::of::<Ptr<Self>, _>(
+                "Serve(main.Request) string",
+                __Router_ptr_Serve as fn(&gort::Val, Request) -> GoString,
+            ),
+        ]
+    }
+}
+fn __Router_ptr_Handle(r: &gort::Val, a0: GoString, a1: Handler) -> () {
+    Router::Handle(*r.downcast_ref::<Ptr<Router>>().unwrap(), a0, a1)
+}
+fn __Router_ptr_Serve(r: &gort::Val, a0: Request) -> GoString {
+    Router::Serve(*r.downcast_ref::<Ptr<Router>>().unwrap(), a0)
+}
+
+go_struct!(Greeter { greeting } compare { greeting: GoString });
+impl GoType for Greeter {
+    fn go_type() -> &'static gort::Type {
+        gort::describe_comparable::<Self>(
+            "main.Greeter",
+            "main",
+            gort::Kind::Struct,
+            16,
+            || {
+                vec![gort::Method::of::<Self, _>(
+                    "Greet(main.Request) (string, error)",
+                    __Greeter_Greet as fn(&gort::Val, Request) -> (GoString, error),
+                )]
+            },
+            gort::Parts::Struct(|| {
+                vec![gort::Field::new::<GoString>(
+                    "greeting",
+                    std::mem::offset_of!(Self, greeting),
+                    false,
+                    false,
+                    "",
+                )]
+            }),
+        )
+    }
+    fn ptr_methods() -> Vec<gort::Method> {
+        vec![gort::Method::of::<Ptr<Self>, _>(
+            "Greet(main.Request) (string, error)",
+            __Greeter_ptr_Greet as fn(&gort::Val, Request) -> (GoString, error),
+        )]
+    }
+}
+fn __Greeter_Greet(r: &gort::Val, a0: Request) -> (GoString, error) {
+    Greeter::Greet(*r.downcast_ref::<Greeter>().unwrap(), a0)
+}
+fn __Greeter_ptr_Greet(r: &gort::Val, a0: Request) -> (GoString, error) {
+    Greeter::Greet(
+        (*r.downcast_ref::<Ptr<Greeter>>().unwrap()).load_receiver("main.Greeter.Greet", "Greeter"),
+        a0,
+    )
 }

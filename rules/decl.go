@@ -469,12 +469,14 @@ func nativeModule(path string) string {
 
 // ---- Declarations of types, variables and constants (3.1).
 
-func (e *Emitter) genDecl(d *ast.GenDecl) string {
-	var b strings.Builder
+func (e *Emitter) genDecl(d *ast.GenDecl) (string, string) {
+	var b, support strings.Builder
 	for _, s := range d.Specs {
 		switch s := s.(type) {
 		case *ast.TypeSpec:
-			b.WriteString(e.typeSpec(s, d))
+			decl, extra := e.typeSpec(s)
+			b.WriteString(decl)
+			support.WriteString(extra)
 		case *ast.ValueSpec:
 			if d.Tok == token.CONST {
 				b.WriteString(e.constSpec(s, d))
@@ -487,20 +489,20 @@ func (e *Emitter) genDecl(d *ast.GenDecl) string {
 	if d.Rparen.IsValid() && d.Tok != token.IMPORT {
 		b.WriteString(commentMark(d.Rparen))
 	}
-	return b.String()
+	return b.String(), support.String()
 }
 
 // typeSpec declares a named type: a struct, a newtype, or for an
 // interface the trait its values' methods are called through.
-func (e *Emitter) typeSpec(s *ast.TypeSpec, d *ast.GenDecl) string {
+func (e *Emitter) typeSpec(s *ast.TypeSpec) (string, string) {
 	if s.Name.Name == "_" {
 		// Nothing can name a type named _: Go checks it and drops it.
-		return ""
+		return "", ""
 	}
 	obj := e.facts.Types.Defs[s.Name].(*types.TypeName)
 	doc := docMark(s.Pos()) + trailingAboveMark(s.Pos(), s.End())
 	if obj.IsAlias() {
-		return fmt.Sprintf("%spub type %s = %s;\n\n", doc, e.objName(obj), e.rustType(obj.Type()))
+		return fmt.Sprintf("%spub type %s = %s;\n\n", doc, e.objName(obj), e.rustType(obj.Type())), ""
 	}
 	named := obj.Type().(*types.Named)
 	name := e.objName(obj)
@@ -508,9 +510,11 @@ func (e *Emitter) typeSpec(s *ast.TypeSpec, d *ast.GenDecl) string {
 	tparams := typeArgsOf(named)
 	switch u := named.Underlying().(type) {
 	case *types.Struct:
-		return doc + e.structDecl(name, tparams, u, named, s.Type) + e.goTypeImpls(named)
+		decl, support := e.structDecl(name, tparams, u, named, s.Type)
+		return doc + decl, support
 	case *types.Interface:
-		return doc + e.interfaceDecl(name, u, named, s.Type)
+		decl, support := e.interfaceDecl(name, u, named, s.Type)
+		return doc + decl, support
 	default:
 		flags := ""
 		if types.Comparable(u) {
@@ -533,12 +537,17 @@ func (e *Emitter) typeSpec(s *ast.TypeSpec, d *ast.GenDecl) string {
 				flags += ", integer"
 			}
 		}
+		inner := e.rustType(u)
+		marker, marked := "", ""
 		if newtypeMarked(named) {
 			// A type parameter the underlying type leaves unused, as in
 			// type ID[T any] int, is held by a marker.
-			return fmt.Sprintf("%s#[derive(Clone, Copy)]\n#[repr(transparent)]\npub struct %s%s(pub %s, pub std::marker::PhantomData<fn() -> (%s,)>);\ngo_newtype!(%s%s marked, %s%s);\n", doc, name, tparams, e.rustType(u), strings.Trim(tparams, "<>"), name, typeArgsOf(named), e.rustType(u), flags) + e.goTypeImpls(named)
+			marker = fmt.Sprintf(", pub std::marker::PhantomData<fn() -> (%s,)>", strings.Trim(tparams, "<>"))
+			marked = " marked"
 		}
-		return fmt.Sprintf("%s#[derive(Clone, Copy)]\n#[repr(transparent)]\npub struct %s%s(pub %s);\ngo_newtype!(%s%s, %s%s);\n", doc, name, tparams, e.rustType(u), name, typeArgsOf(named), e.rustType(u), flags) + e.goTypeImpls(named)
+		decl := fmt.Sprintf("%s#[derive(Clone, Copy)]\n#[repr(transparent)]\npub struct %s%s(pub %s%s);\n\n", doc, name, tparams, inner, marker)
+		support := fmt.Sprintf("go_newtype!(%s%s%s, %s%s);\n", name, tparams, marked, inner, flags)
+		return decl, support + e.goTypeImpls(named)
 	}
 }
 
@@ -594,7 +603,7 @@ func typeArgsOf(n *types.Named) string {
 // Its fields are laid out in order, as Go lays them out, so a pointer
 // converts to a pointer to another struct type with the same fields
 // (translation_rules.md 4.8).
-func (e *Emitter) structDecl(name, tparams string, st *types.Struct, named *types.Named, syntax ast.Expr) string {
+func (e *Emitter) structDecl(name, tparams string, st *types.Struct, named *types.Named, syntax ast.Expr) (string, string) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "#[derive(Clone, Copy)]\n#[repr(C)]\npub struct %s%s {\n", name, tparams)
 	var fields []string
@@ -620,8 +629,7 @@ func (e *Emitter) structDecl(name, tparams string, st *types.Struct, named *type
 		fields = append(fields, phantomField)
 		fmt.Fprintf(&b, "    pub %s: std::marker::PhantomData<fn() -> (%s,)>,\n", phantomField, strings.Join(unused, ", "))
 	}
-	b.WriteString("}\n")
-	args := typeArgsOf(named)
+	b.WriteString("}\n\n")
 	compare := ""
 	if comparableShape(named) {
 		// Go's == compares every field but the blank ones. A generic
@@ -635,8 +643,8 @@ func (e *Emitter) structDecl(name, tparams string, st *types.Struct, named *type
 		}
 		compare = " compare { " + strings.Join(cmp, ", ") + " }"
 	}
-	fmt.Fprintf(&b, "go_struct!(%s%s { %s }%s);\n", name, args, strings.Join(fields, ", "), compare)
-	return b.String()
+	support := fmt.Sprintf("go_struct!(%s%s { %s }%s);\n", name, tparams, strings.Join(fields, ", "), compare)
+	return b.String(), support + e.goTypeImpls(named)
 }
 
 func fieldSyntax(syntax ast.Expr, fields int) []*ast.Field {
@@ -753,11 +761,8 @@ func fieldIdent(st *types.Struct, i int) string {
 // the method of the value's dynamic type through the value's itab, at
 // the method's place in the interface's method set (4.6). An embedded
 // interface's methods are the embedding interface's own.
-func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.Named, syntax ast.Expr) string {
-	var b strings.Builder
-	if named == nil {
-		return shapeIfaceDecl(name, it)
-	}
+func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.Named, syntax ast.Expr) (string, string) {
+	var b, support strings.Builder
 	args, tparams := typeArgsOf(named), e.typeParams(facts.TypeParamsOf(named))
 	descName, pkgPath := e.descriptorName(named), descriptorPkgPath(named)
 	// An interface with methods holds an itab (NonEmpty), as gc's iface
@@ -767,12 +772,13 @@ func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.N
 		inner, form = "NonEmpty", ": NonEmpty"
 	}
 	if args == "" {
-		fmt.Fprintf(&b, "#[repr(transparent)]\npub struct %s(pub %s);\ngo_interface!(%s%s);\n", name, inner, name, form)
+		fmt.Fprintf(&b, "#[repr(transparent)]\npub struct %s(pub %s);\n", name, inner)
 	} else {
 		// The type parameters appear only in the methods' signatures.
-		fmt.Fprintf(&b, "#[repr(transparent)]\npub struct %s%s(pub %s, pub std::marker::PhantomData<fn() -> (%s,)>);\ngo_interface!(%s%s%s);\n",
-			name, args, inner, strings.TrimSuffix(strings.TrimPrefix(args, "<"), ">"), name, args, form)
+		fmt.Fprintf(&b, "#[repr(transparent)]\npub struct %s%s(pub %s, pub std::marker::PhantomData<fn() -> (%s,)>);\n",
+			name, args, inner, strings.TrimSuffix(strings.TrimPrefix(args, "<"), ">"))
 	}
+	fmt.Fprintf(&support, "go_interface!(%s%s%s);\n", name, args, form)
 	// The method keys, sorted, and each method's function type, for
 	// reflect's Type.Method.
 	ms := sortedMethods(it)
@@ -781,10 +787,10 @@ func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.N
 		keys = append(keys, fmt.Sprintf("%q", dynamicKey(m)))
 		ftypes = append(ftypes, "<Func<"+e.fnTraitType(m.Type().(*types.Signature))+"> as GoType>::go_type")
 	}
-	fmt.Fprintf(&b, "impl%s GoType for %s%s {\n    fn go_type() -> &'static gort::Type {\n        gort::describe_interface::<Self>(%s, %q, &[%s], || vec![%s])\n    }\n}\n",
+	fmt.Fprintf(&support, "impl%s GoType for %s%s {\n    fn go_type() -> &'static gort::Type {\n        gort::describe_interface::<Self>(%s, %q, &[%s], || vec![%s])\n    }\n}\n\n",
 		tparams, name, args, descName, pkgPath, strings.Join(keys, ", "), strings.Join(ftypes, ", "))
 	if it.NumMethods() == 0 {
-		return b.String() + "\n"
+		return b.String() + "\n", support.String()
 	}
 	fmt.Fprintf(&b, "impl%s %s%s {\n", tparams, name, args)
 	declared := methodSyntax(syntax)
@@ -815,7 +821,7 @@ func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.N
 		b.WriteString(commentMark(body.Methods.Closing))
 	}
 	b.WriteString("}\n\n")
-	return b.String()
+	return b.String(), support.String()
 }
 
 // shapeIfaceDecl declares an unnamed interface type's newtype (anonIface)

@@ -108,7 +108,9 @@ func (e *Emitter) declStmt(s *ast.DeclStmt) string {
 			}
 			b.WriteString(e.varSpec(sp))
 		case *ast.TypeSpec:
-			b.WriteString(e.typeSpec(sp, g))
+			decl, support := e.typeSpec(sp)
+			b.WriteString(decl)
+			b.WriteString(support)
 		}
 	}
 	return b.String()

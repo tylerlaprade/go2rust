@@ -26,17 +26,6 @@ use gort::prelude::*;
 
 #[repr(transparent)]
 pub struct Source(pub NonEmpty);
-go_interface!(Source: NonEmpty);
-impl GoType for Source {
-    fn go_type() -> &'static gort::Type {
-        gort::describe_interface::<Self>(
-            "report.Source",
-            "example.com/inventory/report",
-            &["Lines() []example.com/inventory/store.Line"],
-            || vec![<Func<dyn Fn() -> Slice<store::Line> + Send + Sync> as GoType>::go_type],
-        )
-    }
-}
 impl Source {
     pub fn Lines(this: &NonEmpty) -> Slice<store::Line> {
         let f = this.method::<fn(&gort::Val) -> Slice<store::Line>>(0);
@@ -47,25 +36,6 @@ impl Source {
 #[derive(Clone, Copy)]
 #[repr(transparent)]
 pub struct Order(pub Func<dyn Fn(store::Line, store::Line) -> bool + Send + Sync>);
-go_newtype!(
-    Order,
-    Func<dyn Fn(store::Line, store::Line) -> bool + Send + Sync>
-);
-impl GoType for Order {
-    fn go_type() -> &'static gort::Type {
-        gort::describe::<Self>(
-            "report.Order",
-            "example.com/inventory/report",
-            gort::Kind::Func,
-            8,
-            || vec![],
-            gort::Parts::func::<Func<dyn Fn(store::Line, store::Line) -> bool + Send + Sync>>(),
-        )
-    }
-    fn ptr_methods() -> Vec<gort::Method> {
-        vec![]
-    }
-}
 
 pub fn ByValue(mut a: store::Line, mut b: store::Line) -> bool {
     return (store::Line::Value(a) > store::Line::Value(b));
@@ -131,4 +101,36 @@ pub fn money(mut cents: isize) -> GoString {
             Variadic(Slice::from(vec![a1, a2])),
         )
     };
+}
+
+go_interface!(Source: NonEmpty);
+impl GoType for Source {
+    fn go_type() -> &'static gort::Type {
+        gort::describe_interface::<Self>(
+            "report.Source",
+            "example.com/inventory/report",
+            &["Lines() []example.com/inventory/store.Line"],
+            || vec![<Func<dyn Fn() -> Slice<store::Line> + Send + Sync> as GoType>::go_type],
+        )
+    }
+}
+
+go_newtype!(
+    Order,
+    Func<dyn Fn(store::Line, store::Line) -> bool + Send + Sync>
+);
+impl GoType for Order {
+    fn go_type() -> &'static gort::Type {
+        gort::describe::<Self>(
+            "report.Order",
+            "example.com/inventory/report",
+            gort::Kind::Func,
+            8,
+            || vec![],
+            gort::Parts::func::<Func<dyn Fn(store::Line, store::Line) -> bool + Send + Sync>>(),
+        )
+    }
+    fn ptr_methods() -> Vec<gort::Method> {
+        vec![]
+    }
 }

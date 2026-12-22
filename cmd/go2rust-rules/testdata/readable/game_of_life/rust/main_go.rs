@@ -27,138 +27,16 @@ pub const height: isize = 6isize; // rows, from the top
 #[derive(Clone, Copy)]
 #[repr(transparent)]
 pub struct Cell(pub bool);
-go_newtype!(Cell, bool, compare);
-impl GoType for Cell {
-    fn go_type() -> &'static gort::Type {
-        gort::describe_comparable::<Self>(
-            "main.Cell",
-            "main",
-            gort::Kind::Bool,
-            1,
-            || vec![],
-            gort::Parts::None,
-        )
-    }
-    fn ptr_methods() -> Vec<gort::Method> {
-        vec![]
-    }
-}
 
 #[derive(Clone, Copy)]
 #[repr(transparent)]
 pub struct Grid(pub [[Cell; 8]; 6]);
-go_newtype!(Grid, [[Cell; 8]; 6], compare, seq);
-impl GoType for Grid {
-    fn go_type() -> &'static gort::Type {
-        gort::describe_comparable::<Self>(
-            "main.Grid",
-            "main",
-            gort::Kind::Array,
-            48,
-            || {
-                vec![gort::Method::of::<Self, _>(
-                    "String() string",
-                    __Grid_String as fn(&gort::Val) -> GoString,
-                )]
-            },
-            gort::Parts::array::<[Cell; 8], 6>(),
-        )
-    }
-    fn ptr_methods() -> Vec<gort::Method> {
-        vec![
-            gort::Method::of::<Ptr<Self>, _>(
-                "FirstAlive() (int, int, bool)",
-                __Grid_ptr_FirstAlive as fn(&gort::Val) -> (isize, isize, bool),
-            ),
-            gort::Method::of::<Ptr<Self>, _>(
-                "Neighbors(int, int) int",
-                __Grid_ptr_Neighbors as fn(&gort::Val, isize, isize) -> isize,
-            ),
-            gort::Method::of::<Ptr<Self>, _>(
-                "Step(main.Rule) main.Grid",
-                __Grid_ptr_Step as fn(&gort::Val, Rule) -> Grid,
-            ),
-            gort::Method::of::<Ptr<Self>, _>(
-                "String() string",
-                __Grid_ptr_String as fn(&gort::Val) -> GoString,
-            ),
-        ]
-    }
-}
-fn __Grid_String(r: &gort::Val) -> GoString {
-    Grid::String_(*r.downcast_ref::<Grid>().unwrap())
-}
-fn __Grid_ptr_FirstAlive(r: &gort::Val) -> (isize, isize, bool) {
-    Grid::FirstAlive(*r.downcast_ref::<Ptr<Grid>>().unwrap())
-}
-fn __Grid_ptr_Neighbors(r: &gort::Val, a0: isize, a1: isize) -> isize {
-    Grid::Neighbors(*r.downcast_ref::<Ptr<Grid>>().unwrap(), a0, a1)
-}
-fn __Grid_ptr_Step(r: &gort::Val, a0: Rule) -> Grid {
-    Grid::Step(*r.downcast_ref::<Ptr<Grid>>().unwrap(), a0)
-}
-fn __Grid_ptr_String(r: &gort::Val) -> GoString {
-    Grid::String_(
-        (*r.downcast_ref::<Ptr<Grid>>().unwrap()).load_receiver("main.Grid.String", "Grid"),
-    )
-}
 
 #[derive(Clone, Copy)]
 #[repr(C)]
 pub struct Rule {
     pub Born: u16,
     pub Survives: u16,
-}
-go_struct!(Rule { Born, Survives } compare { Born: u16, Survives: u16 });
-impl GoType for Rule {
-    fn go_type() -> &'static gort::Type {
-        gort::describe_comparable::<Self>(
-            "main.Rule",
-            "main",
-            gort::Kind::Struct,
-            4,
-            || {
-                vec![gort::Method::of::<Self, _>(
-                    "Next(main.Cell, int) main.Cell",
-                    __Rule_Next as fn(&gort::Val, Cell, isize) -> Cell,
-                )]
-            },
-            gort::Parts::Struct(|| {
-                vec![
-                    gort::Field::new::<u16>(
-                        "Born",
-                        std::mem::offset_of!(Self, Born),
-                        true,
-                        false,
-                        "",
-                    ),
-                    gort::Field::new::<u16>(
-                        "Survives",
-                        std::mem::offset_of!(Self, Survives),
-                        true,
-                        false,
-                        "",
-                    ),
-                ]
-            }),
-        )
-    }
-    fn ptr_methods() -> Vec<gort::Method> {
-        vec![gort::Method::of::<Ptr<Self>, _>(
-            "Next(main.Cell, int) main.Cell",
-            __Rule_ptr_Next as fn(&gort::Val, Cell, isize) -> Cell,
-        )]
-    }
-}
-fn __Rule_Next(r: &gort::Val, a0: Cell, a1: isize) -> Cell {
-    Rule::Next(*r.downcast_ref::<Rule>().unwrap(), a0, a1)
-}
-fn __Rule_ptr_Next(r: &gort::Val, a0: Cell, a1: isize) -> Cell {
-    Rule::Next(
-        (*r.downcast_ref::<Ptr<Rule>>().unwrap()).load_receiver("main.Rule.Next", "Rule"),
-        a0,
-        a1,
-    )
 }
 
 /// conway is the usual rule: born with 3 neighbors, survives with 2 or 3.
@@ -396,4 +274,129 @@ pub fn main_go() {
         );
         fmt::Println(Variadic(Slice::from(vec![Iface::new(r6), Iface::new(r7)])))
     };
+}
+
+go_newtype!(Cell, bool, compare);
+impl GoType for Cell {
+    fn go_type() -> &'static gort::Type {
+        gort::describe_comparable::<Self>(
+            "main.Cell",
+            "main",
+            gort::Kind::Bool,
+            1,
+            || vec![],
+            gort::Parts::None,
+        )
+    }
+    fn ptr_methods() -> Vec<gort::Method> {
+        vec![]
+    }
+}
+
+go_newtype!(Grid, [[Cell; 8]; 6], compare, seq);
+impl GoType for Grid {
+    fn go_type() -> &'static gort::Type {
+        gort::describe_comparable::<Self>(
+            "main.Grid",
+            "main",
+            gort::Kind::Array,
+            48,
+            || {
+                vec![gort::Method::of::<Self, _>(
+                    "String() string",
+                    __Grid_String as fn(&gort::Val) -> GoString,
+                )]
+            },
+            gort::Parts::array::<[Cell; 8], 6>(),
+        )
+    }
+    fn ptr_methods() -> Vec<gort::Method> {
+        vec![
+            gort::Method::of::<Ptr<Self>, _>(
+                "FirstAlive() (int, int, bool)",
+                __Grid_ptr_FirstAlive as fn(&gort::Val) -> (isize, isize, bool),
+            ),
+            gort::Method::of::<Ptr<Self>, _>(
+                "Neighbors(int, int) int",
+                __Grid_ptr_Neighbors as fn(&gort::Val, isize, isize) -> isize,
+            ),
+            gort::Method::of::<Ptr<Self>, _>(
+                "Step(main.Rule) main.Grid",
+                __Grid_ptr_Step as fn(&gort::Val, Rule) -> Grid,
+            ),
+            gort::Method::of::<Ptr<Self>, _>(
+                "String() string",
+                __Grid_ptr_String as fn(&gort::Val) -> GoString,
+            ),
+        ]
+    }
+}
+fn __Grid_String(r: &gort::Val) -> GoString {
+    Grid::String_(*r.downcast_ref::<Grid>().unwrap())
+}
+fn __Grid_ptr_FirstAlive(r: &gort::Val) -> (isize, isize, bool) {
+    Grid::FirstAlive(*r.downcast_ref::<Ptr<Grid>>().unwrap())
+}
+fn __Grid_ptr_Neighbors(r: &gort::Val, a0: isize, a1: isize) -> isize {
+    Grid::Neighbors(*r.downcast_ref::<Ptr<Grid>>().unwrap(), a0, a1)
+}
+fn __Grid_ptr_Step(r: &gort::Val, a0: Rule) -> Grid {
+    Grid::Step(*r.downcast_ref::<Ptr<Grid>>().unwrap(), a0)
+}
+fn __Grid_ptr_String(r: &gort::Val) -> GoString {
+    Grid::String_(
+        (*r.downcast_ref::<Ptr<Grid>>().unwrap()).load_receiver("main.Grid.String", "Grid"),
+    )
+}
+
+go_struct!(Rule { Born, Survives } compare { Born: u16, Survives: u16 });
+impl GoType for Rule {
+    fn go_type() -> &'static gort::Type {
+        gort::describe_comparable::<Self>(
+            "main.Rule",
+            "main",
+            gort::Kind::Struct,
+            4,
+            || {
+                vec![gort::Method::of::<Self, _>(
+                    "Next(main.Cell, int) main.Cell",
+                    __Rule_Next as fn(&gort::Val, Cell, isize) -> Cell,
+                )]
+            },
+            gort::Parts::Struct(|| {
+                vec![
+                    gort::Field::new::<u16>(
+                        "Born",
+                        std::mem::offset_of!(Self, Born),
+                        true,
+                        false,
+                        "",
+                    ),
+                    gort::Field::new::<u16>(
+                        "Survives",
+                        std::mem::offset_of!(Self, Survives),
+                        true,
+                        false,
+                        "",
+                    ),
+                ]
+            }),
+        )
+    }
+    fn ptr_methods() -> Vec<gort::Method> {
+        vec![gort::Method::of::<Ptr<Self>, _>(
+            "Next(main.Cell, int) main.Cell",
+            __Rule_ptr_Next as fn(&gort::Val, Cell, isize) -> Cell,
+        )]
+    }
+}
+fn __Rule_Next(r: &gort::Val, a0: Cell, a1: isize) -> Cell {
+    Rule::Next(*r.downcast_ref::<Rule>().unwrap(), a0, a1)
+}
+fn __Rule_ptr_Next(r: &gort::Val, a0: Cell, a1: isize) -> Cell {
+    Rule::Next(
+        (*r.downcast_ref::<Ptr<Rule>>().unwrap()).load_receiver("main.Rule.Next", "Rule"),
+        a0,
+        a1,
+    )
 }

@@ -31,7 +31,7 @@ func New(f *facts.Facts, pkg *types.Package) *Emitter {
 
 // File writes one Go file as a Rust module file.
 func (e *Emitter) File(f *ast.File) string {
-	var b strings.Builder
+	var b, support strings.Builder
 	b.WriteString("// Translated from Go by go2rust.\n")
 	b.WriteString("#![allow(non_snake_case, non_camel_case_types, non_upper_case_globals, unused_mut, unused_variables, unused_parens, unreachable_code, arithmetic_overflow, unconditional_panic, dead_code, unused_imports, clippy::all)]\n\n")
 	b.WriteString(packageMark(f.Package))
@@ -45,8 +45,11 @@ func (e *Emitter) File(f *ast.File) string {
 	b.WriteString("\n")
 	for _, d := range f.Decls {
 		e.tmp = 0
-		b.WriteString(e.decl(d))
+		decl, extra := e.decl(d)
+		b.WriteString(decl)
+		support.WriteString(extra)
 	}
+	b.WriteString(support.String())
 	return b.String()
 }
 
@@ -71,14 +74,14 @@ func CrateName(path string) string {
 }
 
 // decl writes a top-level declaration.
-func (e *Emitter) decl(d ast.Decl) string {
+func (e *Emitter) decl(d ast.Decl) (string, string) {
 	switch d := d.(type) {
 	case *ast.FuncDecl:
-		return e.funcDecl(d)
+		return e.funcDecl(d), ""
 	case *ast.GenDecl:
 		return e.genDecl(d)
 	}
-	return unsupported("declaration", d)
+	return unsupported("declaration", d), ""
 }
 
 // unsupported is what a construct without a rule yet becomes: Rust that

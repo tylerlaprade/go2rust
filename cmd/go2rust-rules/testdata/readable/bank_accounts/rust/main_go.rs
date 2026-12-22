@@ -35,52 +35,6 @@ pub struct InsufficientFundsError {
     pub Balance: i64,
     pub Wanted: i64,
 }
-go_struct!(InsufficientFundsError { Owner, Balance, Wanted } compare { Owner: GoString, Balance: i64, Wanted: i64 });
-impl GoType for InsufficientFundsError {
-    fn go_type() -> &'static gort::Type {
-        gort::describe_comparable::<Self>(
-            "main.InsufficientFundsError",
-            "main",
-            gort::Kind::Struct,
-            32,
-            || vec![],
-            gort::Parts::Struct(|| {
-                vec![
-                    gort::Field::new::<GoString>(
-                        "Owner",
-                        std::mem::offset_of!(Self, Owner),
-                        true,
-                        false,
-                        "",
-                    ),
-                    gort::Field::new::<i64>(
-                        "Balance",
-                        std::mem::offset_of!(Self, Balance),
-                        true,
-                        false,
-                        "",
-                    ),
-                    gort::Field::new::<i64>(
-                        "Wanted",
-                        std::mem::offset_of!(Self, Wanted),
-                        true,
-                        false,
-                        "",
-                    ),
-                ]
-            }),
-        )
-    }
-    fn ptr_methods() -> Vec<gort::Method> {
-        vec![gort::Method::of::<Ptr<Self>, _>(
-            "Error() string",
-            __InsufficientFundsError_ptr_Error as fn(&gort::Val) -> GoString,
-        )]
-    }
-}
-fn __InsufficientFundsError_ptr_Error(r: &gort::Val) -> GoString {
-    InsufficientFundsError::Error(*r.downcast_ref::<Ptr<InsufficientFundsError>>().unwrap())
-}
 
 impl InsufficientFundsError {
     pub fn Error(mut e: Ptr<InsufficientFundsError>) -> GoString {
@@ -104,122 +58,12 @@ pub struct Account {
     pub Balance: i64, // never negative
     pub History: Slice<Entry>,
 }
-go_struct!(Account {
-    Owner,
-    Balance,
-    History
-});
-impl GoType for Account {
-    fn go_type() -> &'static gort::Type {
-        gort::describe::<Self>(
-            "main.Account",
-            "main",
-            gort::Kind::Struct,
-            48,
-            || {
-                vec![gort::Method::of::<Self, _>(
-                    "Summary() string",
-                    __Account_Summary as fn(&gort::Val) -> GoString,
-                )]
-            },
-            gort::Parts::Struct(|| {
-                vec![
-                    gort::Field::new::<GoString>(
-                        "Owner",
-                        std::mem::offset_of!(Self, Owner),
-                        true,
-                        false,
-                        "",
-                    ),
-                    gort::Field::new::<i64>(
-                        "Balance",
-                        std::mem::offset_of!(Self, Balance),
-                        true,
-                        false,
-                        "",
-                    ),
-                    gort::Field::new::<Slice<Entry>>(
-                        "History",
-                        std::mem::offset_of!(Self, History),
-                        true,
-                        false,
-                        "",
-                    ),
-                ]
-            }),
-        )
-    }
-    fn ptr_methods() -> Vec<gort::Method> {
-        vec![
-            gort::Method::of::<Ptr<Self>, _>(
-                "Deposit(int64, string)",
-                __Account_ptr_Deposit as fn(&gort::Val, i64, GoString) -> (),
-            ),
-            gort::Method::of::<Ptr<Self>, _>(
-                "Summary() string",
-                __Account_ptr_Summary as fn(&gort::Val) -> GoString,
-            ),
-            gort::Method::of::<Ptr<Self>, _>(
-                "Withdraw(int64, string) error",
-                __Account_ptr_Withdraw as fn(&gort::Val, i64, GoString) -> error,
-            ),
-        ]
-    }
-}
-fn __Account_Summary(r: &gort::Val) -> GoString {
-    Account::Summary(*r.downcast_ref::<Account>().unwrap())
-}
-fn __Account_ptr_Deposit(r: &gort::Val, a0: i64, a1: GoString) -> () {
-    Account::Deposit(*r.downcast_ref::<Ptr<Account>>().unwrap(), a0, a1)
-}
-fn __Account_ptr_Summary(r: &gort::Val) -> GoString {
-    Account::Summary(
-        (*r.downcast_ref::<Ptr<Account>>().unwrap())
-            .load_receiver("main.Account.Summary", "Account"),
-    )
-}
-fn __Account_ptr_Withdraw(r: &gort::Val, a0: i64, a1: GoString) -> error {
-    Account::Withdraw(*r.downcast_ref::<Ptr<Account>>().unwrap(), a0, a1)
-}
 
 #[derive(Clone, Copy)]
 #[repr(C)]
 pub struct Entry {
     pub Note: GoString,
     pub Amount: i64,
-}
-go_struct!(Entry { Note, Amount } compare { Note: GoString, Amount: i64 });
-impl GoType for Entry {
-    fn go_type() -> &'static gort::Type {
-        gort::describe_comparable::<Self>(
-            "main.Entry",
-            "main",
-            gort::Kind::Struct,
-            24,
-            || vec![],
-            gort::Parts::Struct(|| {
-                vec![
-                    gort::Field::new::<GoString>(
-                        "Note",
-                        std::mem::offset_of!(Self, Note),
-                        true,
-                        false,
-                        "",
-                    ),
-                    gort::Field::new::<i64>(
-                        "Amount",
-                        std::mem::offset_of!(Self, Amount),
-                        true,
-                        false,
-                        "",
-                    ),
-                ]
-            }),
-        )
-    }
-    fn ptr_methods() -> Vec<gort::Method> {
-        vec![]
-    }
 }
 
 impl Account {
@@ -289,52 +133,6 @@ impl Account {
 #[repr(C)]
 pub struct Bank {
     pub accounts: Map<GoString, Ptr<Account>>,
-}
-go_struct!(Bank { accounts });
-impl GoType for Bank {
-    fn go_type() -> &'static gort::Type {
-        gort::describe::<Self>(
-            "main.Bank",
-            "main",
-            gort::Kind::Struct,
-            8,
-            || vec![],
-            gort::Parts::Struct(|| {
-                vec![gort::Field::new::<Map<GoString, Ptr<Account>>>(
-                    "accounts",
-                    std::mem::offset_of!(Self, accounts),
-                    false,
-                    false,
-                    "",
-                )]
-            }),
-        )
-    }
-    fn ptr_methods() -> Vec<gort::Method> {
-        vec![
-            gort::Method::of::<Ptr<Self>, _>(
-                "Find(string) (*main.Account, error)",
-                __Bank_ptr_Find as fn(&gort::Val, GoString) -> (Ptr<Account>, error),
-            ),
-            gort::Method::of::<Ptr<Self>, _>(
-                "Open(string, int64) *main.Account",
-                __Bank_ptr_Open as fn(&gort::Val, GoString, i64) -> Ptr<Account>,
-            ),
-            gort::Method::of::<Ptr<Self>, _>(
-                "Transfer(string, string, int64) error",
-                __Bank_ptr_Transfer as fn(&gort::Val, GoString, GoString, i64) -> error,
-            ),
-        ]
-    }
-}
-fn __Bank_ptr_Find(r: &gort::Val, a0: GoString) -> (Ptr<Account>, error) {
-    Bank::Find(*r.downcast_ref::<Ptr<Bank>>().unwrap(), a0)
-}
-fn __Bank_ptr_Open(r: &gort::Val, a0: GoString, a1: i64) -> Ptr<Account> {
-    Bank::Open(*r.downcast_ref::<Ptr<Bank>>().unwrap(), a0, a1)
-}
-fn __Bank_ptr_Transfer(r: &gort::Val, a0: GoString, a1: GoString, a2: i64) -> error {
-    Bank::Transfer(*r.downcast_ref::<Ptr<Bank>>().unwrap(), a0, a1, a2)
 }
 
 pub fn NewBank() -> Ptr<Bank> {
@@ -490,4 +288,210 @@ pub fn main_go() {
             )
         };
     }
+}
+
+go_struct!(InsufficientFundsError { Owner, Balance, Wanted } compare { Owner: GoString, Balance: i64, Wanted: i64 });
+impl GoType for InsufficientFundsError {
+    fn go_type() -> &'static gort::Type {
+        gort::describe_comparable::<Self>(
+            "main.InsufficientFundsError",
+            "main",
+            gort::Kind::Struct,
+            32,
+            || vec![],
+            gort::Parts::Struct(|| {
+                vec![
+                    gort::Field::new::<GoString>(
+                        "Owner",
+                        std::mem::offset_of!(Self, Owner),
+                        true,
+                        false,
+                        "",
+                    ),
+                    gort::Field::new::<i64>(
+                        "Balance",
+                        std::mem::offset_of!(Self, Balance),
+                        true,
+                        false,
+                        "",
+                    ),
+                    gort::Field::new::<i64>(
+                        "Wanted",
+                        std::mem::offset_of!(Self, Wanted),
+                        true,
+                        false,
+                        "",
+                    ),
+                ]
+            }),
+        )
+    }
+    fn ptr_methods() -> Vec<gort::Method> {
+        vec![gort::Method::of::<Ptr<Self>, _>(
+            "Error() string",
+            __InsufficientFundsError_ptr_Error as fn(&gort::Val) -> GoString,
+        )]
+    }
+}
+fn __InsufficientFundsError_ptr_Error(r: &gort::Val) -> GoString {
+    InsufficientFundsError::Error(*r.downcast_ref::<Ptr<InsufficientFundsError>>().unwrap())
+}
+
+go_struct!(Account {
+    Owner,
+    Balance,
+    History
+});
+impl GoType for Account {
+    fn go_type() -> &'static gort::Type {
+        gort::describe::<Self>(
+            "main.Account",
+            "main",
+            gort::Kind::Struct,
+            48,
+            || {
+                vec![gort::Method::of::<Self, _>(
+                    "Summary() string",
+                    __Account_Summary as fn(&gort::Val) -> GoString,
+                )]
+            },
+            gort::Parts::Struct(|| {
+                vec![
+                    gort::Field::new::<GoString>(
+                        "Owner",
+                        std::mem::offset_of!(Self, Owner),
+                        true,
+                        false,
+                        "",
+                    ),
+                    gort::Field::new::<i64>(
+                        "Balance",
+                        std::mem::offset_of!(Self, Balance),
+                        true,
+                        false,
+                        "",
+                    ),
+                    gort::Field::new::<Slice<Entry>>(
+                        "History",
+                        std::mem::offset_of!(Self, History),
+                        true,
+                        false,
+                        "",
+                    ),
+                ]
+            }),
+        )
+    }
+    fn ptr_methods() -> Vec<gort::Method> {
+        vec![
+            gort::Method::of::<Ptr<Self>, _>(
+                "Deposit(int64, string)",
+                __Account_ptr_Deposit as fn(&gort::Val, i64, GoString) -> (),
+            ),
+            gort::Method::of::<Ptr<Self>, _>(
+                "Summary() string",
+                __Account_ptr_Summary as fn(&gort::Val) -> GoString,
+            ),
+            gort::Method::of::<Ptr<Self>, _>(
+                "Withdraw(int64, string) error",
+                __Account_ptr_Withdraw as fn(&gort::Val, i64, GoString) -> error,
+            ),
+        ]
+    }
+}
+fn __Account_Summary(r: &gort::Val) -> GoString {
+    Account::Summary(*r.downcast_ref::<Account>().unwrap())
+}
+fn __Account_ptr_Deposit(r: &gort::Val, a0: i64, a1: GoString) -> () {
+    Account::Deposit(*r.downcast_ref::<Ptr<Account>>().unwrap(), a0, a1)
+}
+fn __Account_ptr_Summary(r: &gort::Val) -> GoString {
+    Account::Summary(
+        (*r.downcast_ref::<Ptr<Account>>().unwrap())
+            .load_receiver("main.Account.Summary", "Account"),
+    )
+}
+fn __Account_ptr_Withdraw(r: &gort::Val, a0: i64, a1: GoString) -> error {
+    Account::Withdraw(*r.downcast_ref::<Ptr<Account>>().unwrap(), a0, a1)
+}
+
+go_struct!(Entry { Note, Amount } compare { Note: GoString, Amount: i64 });
+impl GoType for Entry {
+    fn go_type() -> &'static gort::Type {
+        gort::describe_comparable::<Self>(
+            "main.Entry",
+            "main",
+            gort::Kind::Struct,
+            24,
+            || vec![],
+            gort::Parts::Struct(|| {
+                vec![
+                    gort::Field::new::<GoString>(
+                        "Note",
+                        std::mem::offset_of!(Self, Note),
+                        true,
+                        false,
+                        "",
+                    ),
+                    gort::Field::new::<i64>(
+                        "Amount",
+                        std::mem::offset_of!(Self, Amount),
+                        true,
+                        false,
+                        "",
+                    ),
+                ]
+            }),
+        )
+    }
+    fn ptr_methods() -> Vec<gort::Method> {
+        vec![]
+    }
+}
+
+go_struct!(Bank { accounts });
+impl GoType for Bank {
+    fn go_type() -> &'static gort::Type {
+        gort::describe::<Self>(
+            "main.Bank",
+            "main",
+            gort::Kind::Struct,
+            8,
+            || vec![],
+            gort::Parts::Struct(|| {
+                vec![gort::Field::new::<Map<GoString, Ptr<Account>>>(
+                    "accounts",
+                    std::mem::offset_of!(Self, accounts),
+                    false,
+                    false,
+                    "",
+                )]
+            }),
+        )
+    }
+    fn ptr_methods() -> Vec<gort::Method> {
+        vec![
+            gort::Method::of::<Ptr<Self>, _>(
+                "Find(string) (*main.Account, error)",
+                __Bank_ptr_Find as fn(&gort::Val, GoString) -> (Ptr<Account>, error),
+            ),
+            gort::Method::of::<Ptr<Self>, _>(
+                "Open(string, int64) *main.Account",
+                __Bank_ptr_Open as fn(&gort::Val, GoString, i64) -> Ptr<Account>,
+            ),
+            gort::Method::of::<Ptr<Self>, _>(
+                "Transfer(string, string, int64) error",
+                __Bank_ptr_Transfer as fn(&gort::Val, GoString, GoString, i64) -> error,
+            ),
+        ]
+    }
+}
+fn __Bank_ptr_Find(r: &gort::Val, a0: GoString) -> (Ptr<Account>, error) {
+    Bank::Find(*r.downcast_ref::<Ptr<Bank>>().unwrap(), a0)
+}
+fn __Bank_ptr_Open(r: &gort::Val, a0: GoString, a1: i64) -> Ptr<Account> {
+    Bank::Open(*r.downcast_ref::<Ptr<Bank>>().unwrap(), a0, a1)
+}
+fn __Bank_ptr_Transfer(r: &gort::Val, a0: GoString, a1: GoString, a2: i64) -> error {
+    Bank::Transfer(*r.downcast_ref::<Ptr<Bank>>().unwrap(), a0, a1, a2)
 }

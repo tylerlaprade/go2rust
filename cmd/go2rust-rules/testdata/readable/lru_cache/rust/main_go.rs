@@ -28,52 +28,6 @@ pub struct node<K, V> {
     pub prev: Ptr<node<K, V>>,
     pub next: Ptr<node<K, V>>,
 }
-go_struct!(node<K, V> { key, value, prev, next } compare { key: K, value: V, prev: Ptr<node<K, V>>, next: Ptr<node<K, V>> });
-impl<K: GoValue + GoEq, V: GoValue> GoType for node<K, V> {
-    fn go_type() -> &'static gort::Type {
-        gort::describe_instance::<Self>(
-            || {
-                format!(
-                    "main.node[{}]",
-                    [<K as GoType>::go_type().name, <V as GoType>::go_type().name].join(",")
-                )
-            },
-            "main",
-            gort::Kind::Struct,
-            gort::SIZE_FROM_PARTS,
-            || vec![],
-            gort::Parts::Struct(|| {
-                vec![
-                    gort::Field::new::<K>("key", std::mem::offset_of!(Self, key), false, false, ""),
-                    gort::Field::new::<V>(
-                        "value",
-                        std::mem::offset_of!(Self, value),
-                        false,
-                        false,
-                        "",
-                    ),
-                    gort::Field::new::<Ptr<node<K, V>>>(
-                        "prev",
-                        std::mem::offset_of!(Self, prev),
-                        false,
-                        false,
-                        "",
-                    ),
-                    gort::Field::new::<Ptr<node<K, V>>>(
-                        "next",
-                        std::mem::offset_of!(Self, next),
-                        false,
-                        false,
-                        "",
-                    ),
-                ]
-            }),
-        )
-    }
-    fn ptr_methods() -> Vec<gort::Method> {
-        vec![]
-    }
-}
 
 /// Cache keeps the most recently used entries, up to its capacity.
 #[derive(Clone, Copy)]
@@ -83,98 +37,6 @@ pub struct Cache<K, V> {
     pub items: Map<K, Ptr<node<K, V>>>,
     pub root: node<K, V>, // root.next is the newest, root.prev the oldest
     pub onEvict: Func<dyn Fn(K, V) + Send + Sync>,
-}
-go_struct!(Cache<K, V> { capacity, items, root, onEvict });
-impl<K: GoValue + GoEq, V: GoValue> GoType for Cache<K, V> {
-    fn go_type() -> &'static gort::Type {
-        gort::describe::<Self>(
-            || {
-                format!(
-                    "main.Cache[{}]",
-                    [<K as GoType>::go_type().name, <V as GoType>::go_type().name].join(",")
-                )
-            },
-            "main",
-            gort::Kind::Struct,
-            gort::SIZE_FROM_PARTS,
-            || vec![],
-            gort::Parts::Struct(|| {
-                vec![
-                    gort::Field::new::<isize>(
-                        "capacity",
-                        std::mem::offset_of!(Self, capacity),
-                        false,
-                        false,
-                        "",
-                    ),
-                    gort::Field::new::<Map<K, Ptr<node<K, V>>>>(
-                        "items",
-                        std::mem::offset_of!(Self, items),
-                        false,
-                        false,
-                        "",
-                    ),
-                    gort::Field::new::<node<K, V>>(
-                        "root",
-                        std::mem::offset_of!(Self, root),
-                        false,
-                        false,
-                        "",
-                    ),
-                    gort::Field::new::<Func<dyn Fn(K, V) + Send + Sync>>(
-                        "onEvict",
-                        std::mem::offset_of!(Self, onEvict),
-                        false,
-                        false,
-                        "",
-                    ),
-                ]
-            }),
-        )
-    }
-    fn ptr_methods() -> Vec<gort::Method> {
-        vec![
-            gort::Method::of::<Ptr<Self>, _>(
-                "Each",
-                __Cache_ptr_Each::<K, V>
-                    as fn(&gort::Val, Func<dyn Fn(K, V) -> bool + Send + Sync>) -> (),
-            ),
-            gort::Method::of::<Ptr<Self>, _>(
-                "Get",
-                __Cache_ptr_Get::<K, V> as fn(&gort::Val, K) -> (V, bool),
-            ),
-            gort::Method::of::<Ptr<Self>, _>(
-                "Put",
-                __Cache_ptr_Put::<K, V> as fn(&gort::Val, K, V) -> (),
-            ),
-            gort::Method::of::<Ptr<Self>, _>(
-                "main.pushFront",
-                __Cache_ptr_pushFront::<K, V> as fn(&gort::Val, Ptr<node<K, V>>) -> (),
-            ),
-            gort::Method::of::<Ptr<Self>, _>(
-                "main.unlink",
-                __Cache_ptr_unlink::<K, V> as fn(&gort::Val, Ptr<node<K, V>>) -> (),
-            ),
-        ]
-    }
-}
-fn __Cache_ptr_Each<K: GoValue + GoEq, V: GoValue>(
-    r: &gort::Val,
-    a0: Func<dyn Fn(K, V) -> bool + Send + Sync>,
-) -> () {
-    Cache::Each(*r.downcast_ref::<Ptr<Cache<K, V>>>().unwrap(), a0)
-}
-fn __Cache_ptr_Get<K: GoValue + GoEq, V: GoValue>(r: &gort::Val, a0: K) -> (V, bool) {
-    Cache::Get(*r.downcast_ref::<Ptr<Cache<K, V>>>().unwrap(), a0)
-}
-fn __Cache_ptr_Put<K: GoValue + GoEq, V: GoValue>(r: &gort::Val, a0: K, a1: V) -> () {
-    Cache::Put(*r.downcast_ref::<Ptr<Cache<K, V>>>().unwrap(), a0, a1)
-}
-fn __Cache_ptr_pushFront<K: GoValue + GoEq, V: GoValue>(r: &gort::Val, a0: Ptr<node<K, V>>) -> () {
-    Cache::pushFront(*r.downcast_ref::<Ptr<Cache<K, V>>>().unwrap(), a0)
-}
-fn __Cache_ptr_unlink<K: GoValue + GoEq, V: GoValue>(r: &gort::Val, a0: Ptr<node<K, V>>) -> () {
-    Cache::unlink(*r.downcast_ref::<Ptr<Cache<K, V>>>().unwrap(), a0)
 }
 
 pub fn NewCache<K: GoValue + GoEq, V: GoValue>(
@@ -322,12 +184,6 @@ impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
 
 #[repr(transparent)]
 pub struct Number(pub Iface);
-go_interface!(Number);
-impl GoType for Number {
-    fn go_type() -> &'static gort::Type {
-        gort::describe_interface::<Self>("main.Number", "main", &[], || vec![])
-    }
-}
 
 pub fn Sum<T: GoValue + GoEq + GoNumber>(mut values: Slice<T>) -> T {
     let mut total: T = <T as Zero>::zero();
@@ -372,22 +228,6 @@ pub fn SortedKeys<
 #[derive(Clone, Copy)]
 #[repr(transparent)]
 pub struct Celsius(pub f64);
-go_newtype!(Celsius, f64, compare, order, number);
-impl GoType for Celsius {
-    fn go_type() -> &'static gort::Type {
-        gort::describe_comparable::<Self>(
-            "main.Celsius",
-            "main",
-            gort::Kind::Float64,
-            8,
-            || vec![],
-            gort::Parts::None,
-        )
-    }
-    fn ptr_methods() -> Vec<gort::Method> {
-        vec![]
-    }
-}
 
 pub fn main_go() {
     let mut cache: Ptr<Cache<GoString, isize>> = NewCache::<GoString, isize>(
@@ -466,4 +306,168 @@ pub fn main_go() {
             (GoString::lit("c"), true),
         ],
     )))])));
+}
+
+go_struct!(node<K, V> { key, value, prev, next } compare { key: K, value: V, prev: Ptr<node<K, V>>, next: Ptr<node<K, V>> });
+impl<K: GoValue + GoEq, V: GoValue> GoType for node<K, V> {
+    fn go_type() -> &'static gort::Type {
+        gort::describe_instance::<Self>(
+            || {
+                format!(
+                    "main.node[{}]",
+                    [<K as GoType>::go_type().name, <V as GoType>::go_type().name].join(",")
+                )
+            },
+            "main",
+            gort::Kind::Struct,
+            gort::SIZE_FROM_PARTS,
+            || vec![],
+            gort::Parts::Struct(|| {
+                vec![
+                    gort::Field::new::<K>("key", std::mem::offset_of!(Self, key), false, false, ""),
+                    gort::Field::new::<V>(
+                        "value",
+                        std::mem::offset_of!(Self, value),
+                        false,
+                        false,
+                        "",
+                    ),
+                    gort::Field::new::<Ptr<node<K, V>>>(
+                        "prev",
+                        std::mem::offset_of!(Self, prev),
+                        false,
+                        false,
+                        "",
+                    ),
+                    gort::Field::new::<Ptr<node<K, V>>>(
+                        "next",
+                        std::mem::offset_of!(Self, next),
+                        false,
+                        false,
+                        "",
+                    ),
+                ]
+            }),
+        )
+    }
+    fn ptr_methods() -> Vec<gort::Method> {
+        vec![]
+    }
+}
+
+go_struct!(Cache<K, V> { capacity, items, root, onEvict });
+impl<K: GoValue + GoEq, V: GoValue> GoType for Cache<K, V> {
+    fn go_type() -> &'static gort::Type {
+        gort::describe::<Self>(
+            || {
+                format!(
+                    "main.Cache[{}]",
+                    [<K as GoType>::go_type().name, <V as GoType>::go_type().name].join(",")
+                )
+            },
+            "main",
+            gort::Kind::Struct,
+            gort::SIZE_FROM_PARTS,
+            || vec![],
+            gort::Parts::Struct(|| {
+                vec![
+                    gort::Field::new::<isize>(
+                        "capacity",
+                        std::mem::offset_of!(Self, capacity),
+                        false,
+                        false,
+                        "",
+                    ),
+                    gort::Field::new::<Map<K, Ptr<node<K, V>>>>(
+                        "items",
+                        std::mem::offset_of!(Self, items),
+                        false,
+                        false,
+                        "",
+                    ),
+                    gort::Field::new::<node<K, V>>(
+                        "root",
+                        std::mem::offset_of!(Self, root),
+                        false,
+                        false,
+                        "",
+                    ),
+                    gort::Field::new::<Func<dyn Fn(K, V) + Send + Sync>>(
+                        "onEvict",
+                        std::mem::offset_of!(Self, onEvict),
+                        false,
+                        false,
+                        "",
+                    ),
+                ]
+            }),
+        )
+    }
+    fn ptr_methods() -> Vec<gort::Method> {
+        vec![
+            gort::Method::of::<Ptr<Self>, _>(
+                "Each",
+                __Cache_ptr_Each::<K, V>
+                    as fn(&gort::Val, Func<dyn Fn(K, V) -> bool + Send + Sync>) -> (),
+            ),
+            gort::Method::of::<Ptr<Self>, _>(
+                "Get",
+                __Cache_ptr_Get::<K, V> as fn(&gort::Val, K) -> (V, bool),
+            ),
+            gort::Method::of::<Ptr<Self>, _>(
+                "Put",
+                __Cache_ptr_Put::<K, V> as fn(&gort::Val, K, V) -> (),
+            ),
+            gort::Method::of::<Ptr<Self>, _>(
+                "main.pushFront",
+                __Cache_ptr_pushFront::<K, V> as fn(&gort::Val, Ptr<node<K, V>>) -> (),
+            ),
+            gort::Method::of::<Ptr<Self>, _>(
+                "main.unlink",
+                __Cache_ptr_unlink::<K, V> as fn(&gort::Val, Ptr<node<K, V>>) -> (),
+            ),
+        ]
+    }
+}
+fn __Cache_ptr_Each<K: GoValue + GoEq, V: GoValue>(
+    r: &gort::Val,
+    a0: Func<dyn Fn(K, V) -> bool + Send + Sync>,
+) -> () {
+    Cache::Each(*r.downcast_ref::<Ptr<Cache<K, V>>>().unwrap(), a0)
+}
+fn __Cache_ptr_Get<K: GoValue + GoEq, V: GoValue>(r: &gort::Val, a0: K) -> (V, bool) {
+    Cache::Get(*r.downcast_ref::<Ptr<Cache<K, V>>>().unwrap(), a0)
+}
+fn __Cache_ptr_Put<K: GoValue + GoEq, V: GoValue>(r: &gort::Val, a0: K, a1: V) -> () {
+    Cache::Put(*r.downcast_ref::<Ptr<Cache<K, V>>>().unwrap(), a0, a1)
+}
+fn __Cache_ptr_pushFront<K: GoValue + GoEq, V: GoValue>(r: &gort::Val, a0: Ptr<node<K, V>>) -> () {
+    Cache::pushFront(*r.downcast_ref::<Ptr<Cache<K, V>>>().unwrap(), a0)
+}
+fn __Cache_ptr_unlink<K: GoValue + GoEq, V: GoValue>(r: &gort::Val, a0: Ptr<node<K, V>>) -> () {
+    Cache::unlink(*r.downcast_ref::<Ptr<Cache<K, V>>>().unwrap(), a0)
+}
+
+go_interface!(Number);
+impl GoType for Number {
+    fn go_type() -> &'static gort::Type {
+        gort::describe_interface::<Self>("main.Number", "main", &[], || vec![])
+    }
+}
+
+go_newtype!(Celsius, f64, compare, order, number);
+impl GoType for Celsius {
+    fn go_type() -> &'static gort::Type {
+        gort::describe_comparable::<Self>(
+            "main.Celsius",
+            "main",
+            gort::Kind::Float64,
+            8,
+            || vec![],
+            gort::Parts::None,
+        )
+    }
+    fn ptr_methods() -> Vec<gort::Method> {
+        vec![]
+    }
 }

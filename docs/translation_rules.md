@@ -123,7 +123,7 @@ A newtype's contents are the projection `.0`; a type parameter's core value, as 
 - `var x T` → `let mut x: T = T::zero();` or `let x: Ptr<T> = Ptr::new_zero();` (1.2), which makes a type whose zero is all zero bytes (an array of numbers) zeroed on the heap, as Go makes a large variable, not on the stack first. A package variable and `new(T)` are made so too.
 - `x := e` → `let mut x = e;` or `let x = Ptr::new(e);`.
 - `const N = 10` → `const N: i64 = 10;` keeping the name; uses refer to `N`. `go/types` gives each constant's value and type. An untyped constant used as another type is written as a literal of that type.
-- `type T …` → a struct, newtype or trait (1.1), with the type's doc comment.
+- `type T …` → a struct, newtype or alias (1.1), with the type's doc comment. The emitter puts the runtime macros, type descriptors and method wrappers for package types at the end of the Rust module, in declaration order. For a local type they follow its declaration in the same block.
 - `iota`: the constant's value from `go/types`, keeping the declaration's names.
 - A package variable with `//go:embed patterns` is filled in as gc fills it in. The translator copies the files the patterns name (a directory standing for the files under it but those whose names start with `.` or `_`, unless `all:`) into the crate under `embed/`, and writes in the directive's place `//go2rust:embed` with their names, an `embed.FS`'s entries with each directory too, in the order `embed.FS` keeps them. The variable is then `GoString::lit_bytes(include_bytes!("embed/f"))`, `Slice::from(include_bytes!("embed/f").to_vec())`, or an `embed::FS` of those entries.
 
