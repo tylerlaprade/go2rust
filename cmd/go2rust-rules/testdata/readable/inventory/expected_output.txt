@@ -1,0 +1,8 @@
+saw: have 4, want 7 missing 3
+remove nail: not in stock
+saw    tool         4    79.96
+bolt   hardware   100    25.00
+glue   supply       3    13.50
+------------------------------
+total 118.46 map[hardware:2500 tool:7996 supply:1350]
+low: [glue saw]

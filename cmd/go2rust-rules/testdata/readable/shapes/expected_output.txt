@@ -1,0 +1,6 @@
+  2.00   9.00  main.Rectangle
+  7.07   9.42  round, center {1 1}
+  9.00  12.00  square B, side 3.0
+largest: square B (9.00)
+the largest has a name
+nothing

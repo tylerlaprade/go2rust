@@ -1,0 +1,43 @@
+name: Guard
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  go-truth:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: The check's own tests
+        run: go test ./tools/go-truth
+      - name: Every fixture's expected output is what real Go prints
+        run: go run ./tools/go-truth -shard ${{ matrix.shard }}/8
+
+  emitted-rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: The check's own tests
+        run: go test ./tools/emitted-rust
+      - name: The Rust for the readable programs is the committed Rust, and runs
+        run: go run ./tools/emitted-rust -run

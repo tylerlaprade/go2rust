@@ -1,0 +1,8 @@
+the   ****
+café  **
+dog   **
+fox   **
+[quick brown jumps naïve] 4
+the is gone, 12 words left
+0:n 1:é evïan
+[A b c X e] [b c X] 3 4
