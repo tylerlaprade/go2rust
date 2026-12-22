@@ -15,6 +15,8 @@ import (
 	"sync"
 
 	"golang.org/x/tools/go/packages"
+
+	"go2rust/rules"
 )
 
 var everyTarget = []string{"darwin/amd64", "darwin/arm64", "linux/amd64", "linux/arm64"}
@@ -110,7 +112,7 @@ func sharedPackages(srcDir string, adapters, targets []string) ([][]string, erro
 				return err
 			}
 			built[i] = map[string]bool{}
-			packages.Visit(pkgs, nil, func(p *packages.Package) {
+			packages.Visit(pkgs, translatesImports, func(p *packages.Package) {
 				if p.Module == nil && len(p.GoFiles) > 0 && p.Name != "main" {
 					built[i][p.PkgPath] = true
 				}
@@ -145,6 +147,10 @@ func sharedPackages(srcDir string, adapters, targets []string) ([][]string, erro
 			return extra, nil
 		}
 	}
+}
+
+func translatesImports(p *packages.Package) bool {
+	return !rules.NativePackage(p.PkgPath)
 }
 
 func (t *translator) ownFiles(pkgs []*packages.Package) {

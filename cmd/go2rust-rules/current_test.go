@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"golang.org/x/tools/go/packages"
+
+	"go2rust/rules"
 )
 
 var forLinux = []string{"linux/amd64"}
@@ -230,6 +232,43 @@ func TestALineTableIsMadeAgainWhenItsGoFileMoves(t *testing.T) {
 	before, after := table("/go/src/p/p.go"), table("/moved/src/p/p.go")
 	if !bytes.Contains(before, []byte("/go/src/p/p.go")) || !bytes.Contains(after, []byte("/moved/src/p/p.go")) {
 		t.Errorf("the table names %q, then %q, for a Go file that moved", before, after)
+	}
+}
+
+func TestACrateIsKeyedForTheTargetsThatTranslateIt(t *testing.T) {
+	for _, program := range []string{"one", "two"} {
+		translators, _, keys, err := loadForTargets(reuseProgram(t, program), "", filepath.Join(t.TempDir(), "cache"), everyTarget)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := filepath.Join(t.TempDir(), "out")
+		for _, tr := range translators {
+			if err := tr.program(out); err != nil {
+				t.Fatal(err)
+			}
+		}
+		written := 0
+		for _, tr := range translators {
+			for path := range tr.keys {
+				dir := filepath.Join(tr.cache, rules.CrateName(path))
+				if keys[dir] == "" {
+					continue
+				}
+				for _, other := range translators {
+					if _, translated := other.crates[dir]; !translated {
+						continue
+					}
+					written++
+					if _, translated := tr.crates[dir]; !translated {
+						t.Errorf("%s: the key of %s covers %s, which does not translate it, though %s does", program, path, tr.target, other.target)
+					}
+					break
+				}
+			}
+		}
+		if written == 0 {
+			t.Fatalf("%s: no keyed crate was translated", program)
+		}
 	}
 }
 
