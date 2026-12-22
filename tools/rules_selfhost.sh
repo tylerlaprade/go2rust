@@ -25,7 +25,7 @@ cd "$src" || exit 1
 go build -o "$work/go2rust-rules" ./cmd/go2rust-rules || exit 1
 
 echo "stage 0 translates the translator"
-"$work/go2rust-rules" -runtime "$src/rt" -cache "$work/A/cache" ./cmd/go2rust-rules "$work/A/out" || exit 1
+"$work/go2rust-rules" ${RULES_TARGETS:+-targets "$RULES_TARGETS"} -runtime "$src/rt" -cache "$work/A/cache" ./cmd/go2rust-rules "$work/A/out" || exit 1
 
 echo "stage 1 builds"
 if ! (cd "$work/A/out" && CARGO_INCREMENTAL=0 CARGO_TARGET_DIR="$work/target" cargo build -q -j "$jobs" > "$work/build.txt" 2>&1); then
@@ -35,7 +35,7 @@ if ! (cd "$work/A/out" && CARGO_INCREMENTAL=0 CARGO_TARGET_DIR="$work/target" ca
 fi
 
 echo "stage 1 translates the translator"
-"$work/target/debug/out" -runtime "$src/rt" -cache "$work/B/cache" ./cmd/go2rust-rules "$work/B/out" || exit 1
+"$work/target/debug/out" ${RULES_TARGETS:+-targets "$RULES_TARGETS"} -runtime "$src/rt" -cache "$work/B/cache" ./cmd/go2rust-rules "$work/B/out" || exit 1
 
 if diff -r -x Cargo.lock "$work/A" "$work/B" > "$work/AB.diff"; then
     packages=("$work"/A/cache/go/*)

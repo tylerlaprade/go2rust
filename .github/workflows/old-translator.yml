@@ -30,7 +30,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -63,9 +63,12 @@ jobs:
             -package ./go
 
   fixtures:
+    needs: unit
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
+      max-parallel: 4
       matrix:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
     steps:
@@ -83,7 +86,7 @@ jobs:
 
       - name: Run this shard's fixtures
         id: fixtures
-        run: ./test.sh -v -t 60s --shard ${{ matrix.shard }}/16
+        run: ./test.sh -v -t 60s --shard ${{ matrix.shard }}/${{ strategy.job-total }}
 
       - name: Check that this shard's committed snapshots are current
         if: ${{ !cancelled() && steps.fixtures.conclusion != 'skipped' }}

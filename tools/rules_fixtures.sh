@@ -56,7 +56,7 @@ for name in "$@"; do
         continue
     fi
     rm -rf "$out"
-    if ! "$bin" -runtime "$repo/rt" -cache "$work/stdlib" "$src" "$out" > "$log/translate.txt" 2>&1; then
+    if ! "$bin" ${RULES_TARGETS:+-targets "$RULES_TARGETS"} -runtime "$repo/rt" -cache "$work/stdlib" "$src" "$out" > "$log/translate.txt" 2>&1; then
         echo "$name translate"
         translate=$((translate + 1))
         continue
