@@ -35,6 +35,17 @@ jobs:
       - name: The translator translates itself to the same Rust
         run: tools/rules_selfhost.sh
 
+  std:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: Get the other targets
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin aarch64-unknown-linux-gnu
+      - name: Every standard library package compiles for every target
+        run: tools/rules_std.sh
+
   fixtures:
     runs-on: ubuntu-latest
     timeout-minutes: 60

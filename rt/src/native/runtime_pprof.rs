@@ -72,3 +72,21 @@ pub fn runtime_setProfLabel(labels: UPtr) {
 pub fn runtime_getProfLabel() -> UPtr {
     crate::sched::local().labels.get()
 }
+
+#[cfg(target_os = "macos")]
+pub fn mach_vm_region(address: Ptr<u64>, region_size: Ptr<u64>, info: UPtr) -> i32 {
+    const VM_REGION_BASIC_INFO_64: i32 = 9;
+    const VM_REGION_BASIC_INFO_COUNT_64: u32 = 9;
+    extern "C" {
+        static mach_task_self_: u32;
+        fn mach_vm_region(task: u32, address: *mut u64, size: *mut u64, flavor: i32, info: *mut u8, count: *mut u32, object: *mut u32) -> i32;
+    }
+    let mut count = VM_REGION_BASIC_INFO_COUNT_64;
+    let mut object = 0;
+    unsafe { mach_vm_region(mach_task_self_, address.raw(), region_size.raw(), VM_REGION_BASIC_INFO_64, info.p as *mut u8, &mut count, &mut object) }
+}
+
+#[cfg(target_os = "macos")]
+pub fn proc_regionfilename(pid: isize, address: u64, buf: Ptr<u8>, buflen: i64) -> i32 {
+    unsafe { libc::proc_regionfilename(pid as i32, address, buf.raw() as *mut libc::c_void, buflen as u32) }
+}
