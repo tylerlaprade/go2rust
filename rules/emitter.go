@@ -138,9 +138,9 @@ func isReservedName(s string) bool {
 
 func isRuntimeName(s string) bool {
 	switch s {
-	case "C128", "C64", "Chan", "Func", "GoBytes", "GoEq", "GoHash", "GoInteger", "GoNeg", "GoNum",
-		"GoNumber", "GoNumeric", "GoOrdered", "GoString", "GoType", "GoUnder", "GoValue", "Iface", "Map",
-		"NonEmpty", "Ptr", "RecvChan", "SendChan", "Slice", "UPtr", "Variadic", "Zero",
+	case "C128", "C64", "Chan", "GoBytes", "GoEq", "GoHash", "GoInteger", "GoNeg", "GoNum",
+		"GoNumber", "GoNumeric", "GoOrdered", "GoString", "GoType", "GoUnder", "GoValue", "Iface",
+		"NonEmpty", "Ptr", "RecvChan", "SendChan", "UPtr", "Variadic", "Zero",
 		"copy_string", "defer_scope", "error", "select":
 		return true
 	}
@@ -161,22 +161,42 @@ func isEmitterName(s string) bool {
 	switch s {
 	case "defers", "body_defers", "range_defers", "range_exit", "range_result", "_flush",
 		// What a function that calls recover found on entry.
-		"recover_frame",
-		// A generic struct's marker for unused type parameters.
-		"_types":
+		"recover_frame":
 		return true
 	}
 	return false
 }
 
-// ident is a Go identifier's Rust spelling. It depends only on the name,
-// so a definition and its uses always agree.
 // Ident is the Rust name of a Go identifier, as the rules write it.
 func Ident(name string) string {
 	return ident(name)
 }
 
 func ident(name string) string {
+	if id := memberIdent(name); id != name {
+		return id
+	}
+	if isReservedName(name) {
+		return name + "_"
+	}
+	return name
+}
+
+func localIdent(name string) string {
+	if id := memberIdent(name); id != name {
+		return id
+	}
+	if strings.HasPrefix(name, cratePrefix) || isEmitterName(name) {
+		return name + "_"
+	}
+	switch name {
+	case "main_go", "copy_string", "defer_scope", "select", "Some", "None", "Ok", "Err", "error", "Variadic":
+		return name + "_"
+	}
+	return name
+}
+
+func memberIdent(name string) string {
 	switch name {
 	case "self", "Self", "super", "crate":
 		return name + "_"
@@ -186,9 +206,6 @@ func ident(name string) string {
 	}
 	if n := trailingUnderscores(name); n > 0 && name != "_" {
 		return name + strings.Repeat("_", n+1)
-	}
-	if isReservedName(name) {
-		return name + "_"
 	}
 	return name
 }

@@ -137,7 +137,7 @@ func (e *Emitter) methodRow(ptr, value *types.Selection) string {
 	if opaqueMethod(m) {
 		kind += " [opaque]"
 	}
-	name := ident(m.Name())
+	name := memberIdent(m.Name())
 	return fmt.Sprintf("    %s %s%s(%s) -> %s = %q%s;\n", kind, name, originalName(name, m.Name()), strings.Join(params, ", "), e.tupleType(sig.Results()), dynamicKey(m), path)
 }
 

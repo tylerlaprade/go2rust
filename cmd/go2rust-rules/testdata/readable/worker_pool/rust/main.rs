@@ -32,33 +32,35 @@ gort::type_links![
     Chan<Job>,
     Chan<Result>,
     Chan<isize>,
-    Func<dyn Fn() + Send + Sync>,
-    Func<dyn Fn() -> RecvChan<()> + Send + Sync>,
-    Func<dyn Fn() -> context::Context + Send + Sync>,
-    Func<dyn Fn(GoString) -> error + Send + Sync>,
-    Func<dyn Fn(GoString, Variadic<Iface>) -> (isize, error) + Send + Sync>,
-    Func<dyn Fn(GoString, Variadic<Iface>) -> error + Send + Sync>,
-    Func<dyn Fn(Slice<isize>, isize) -> (Slice<Result>, Ptr<Stats>) + Send + Sync>,
-    Func<dyn Fn(Variadic<Iface>) -> (isize, error) + Send + Sync>,
-    Func<dyn Fn(context::Context, RecvChan<Job>, SendChan<Result>, Ptr<Stats>) + Send + Sync>,
-    Func<
-        dyn Fn(context::Context, time::Duration) -> (context::Context, context::CancelFunc)
-            + Send
-            + Sync,
-    >,
-    Func<dyn Fn(error) + Send + Sync>,
-    Func<dyn Fn(error, error) -> bool + Send + Sync>,
-    Func<dyn Fn(isize) + Send + Sync>,
-    Func<dyn Fn(isize) -> (isize, error) + Send + Sync>,
-    Func<dyn Fn(time::Duration) -> RecvChan<time::Time> + Send + Sync>,
     Ptr<Stats>,
     RecvChan<()>,
     RecvChan<Job>,
     RecvChan<time::Time>,
     SendChan<Result>,
-    Slice<Iface>,
-    Slice<Result>,
-    Slice<isize>,
+    gort::Func<dyn Fn() + Send + Sync>,
+    gort::Func<dyn Fn() -> RecvChan<()> + Send + Sync>,
+    gort::Func<dyn Fn() -> context::Context + Send + Sync>,
+    gort::Func<dyn Fn(GoString) -> error + Send + Sync>,
+    gort::Func<dyn Fn(GoString, Variadic<Iface>) -> (isize, error) + Send + Sync>,
+    gort::Func<dyn Fn(GoString, Variadic<Iface>) -> error + Send + Sync>,
+    gort::Func<dyn Fn(Variadic<Iface>) -> (isize, error) + Send + Sync>,
+    gort::Func<dyn Fn(context::Context, RecvChan<Job>, SendChan<Result>, Ptr<Stats>) + Send + Sync>,
+    gort::Func<
+        dyn Fn(context::Context, time::Duration) -> (context::Context, context::CancelFunc)
+            + Send
+            + Sync,
+    >,
+    gort::Func<dyn Fn(error) + Send + Sync>,
+    gort::Func<dyn Fn(error, error) -> bool + Send + Sync>,
+    gort::Func<
+        dyn Fn(gort::Slice<isize>, isize) -> (gort::Slice<Result>, Ptr<Stats>) + Send + Sync,
+    >,
+    gort::Func<dyn Fn(isize) + Send + Sync>,
+    gort::Func<dyn Fn(isize) -> (isize, error) + Send + Sync>,
+    gort::Func<dyn Fn(time::Duration) -> RecvChan<time::Time> + Send + Sync>,
+    gort::Slice<Iface>,
+    gort::Slice<Result>,
+    gort::Slice<isize>,
 ];
 
 /// The package initializer: the imported packages', then the

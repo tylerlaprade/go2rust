@@ -2,6 +2,7 @@ package rules
 
 import (
 	"go/ast"
+	"go/importer"
 	"go/parser"
 	"go/token"
 	"go/types"
@@ -29,7 +30,7 @@ func emitTypes(t *testing.T, src string) string {
 		Selections: map[*ast.SelectorExpr]*types.Selection{},
 		Scopes:     map[ast.Node]*types.Scope{},
 	}
-	pkg, err := new(types.Config).Check("p", fset, files, info)
+	pkg, err := (&types.Config{Importer: importer.Default()}).Check("p", fset, files, info)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -83,7 +83,7 @@ impl Circle {
     pub fn String(mut self) -> GoString {
         return fmt::Sprintf(
             GoString::lit("circle of radius %g"),
-            Variadic(Slice::from(vec![Iface::new(self.Radius)])),
+            Variadic(gort::Slice::from(vec![Iface::new(self.Radius)])),
         );
     }
 }
@@ -165,13 +165,13 @@ pub fn describe(mut shape: Shape) -> GoString {
             let mut s: Circle = x1.assert::<Circle>();
             return fmt::Sprintf(
                 GoString::lit("round, center %v"),
-                Variadic(Slice::from(vec![Iface::new(s.Center)])),
+                Variadic(gort::Slice::from(vec![Iface::new(s.Center)])),
             );
         } else if x1.is::<Ptr<Square>>() {
             let mut s: Ptr<Square> = x1.assert::<Ptr<Square>>();
             return fmt::Sprintf(
                 GoString::lit("%s, side %.1f"),
-                Variadic(Slice::from(vec![
+                Variadic(gort::Slice::from(vec![
                     Iface::new(s),
                     Iface::new(Rectangle::Width(s.with(|v_| v_.Rectangle))),
                 ])),
@@ -181,7 +181,10 @@ pub fn describe(mut shape: Shape) -> GoString {
             return (GoString::lit("named ") + Named::String(&s));
         } else {
             let mut s: Shape = x1;
-            return fmt::Sprintf(GoString::lit("%T"), Variadic(Slice::from(vec![s.to_any()])));
+            return fmt::Sprintf(
+                GoString::lit("%T"),
+                Variadic(gort::Slice::from(vec![s.to_any()])),
+            );
         }
     }
     unreachable!("go2rust: missing return")
@@ -209,7 +212,7 @@ pub fn largest(Variadic(mut shapes): Variadic<Shape>) -> (Shape, f64) {
 
 pub fn main_go() {
     let mut square: Ptr<Square> = NewSquare(GoString::lit("B"), 2.0f64);
-    let mut shapes: Slice<Shape> = Slice::from(vec![
+    let mut shapes: gort::Slice<Shape> = gort::Slice::from(vec![
         Iface::new(Circle {
             Center: Point {
                 X: 1.0f64,
@@ -229,9 +232,9 @@ pub fn main_go() {
         .to::<Shape>(),
     ]);
     Square::Scale(square, 1.5f64);
-    sort::Slice_(
+    sort::Slice(
         Iface::new(shapes),
-        Func::from(move |mut i: isize, mut j: isize| -> bool {
+        gort::Func::from(move |mut i: isize, mut j: isize| -> bool {
             return ({
                 let t1 = shapes;
                 let t2 = i;
@@ -251,14 +254,14 @@ pub fn main_go() {
             let a9 = Iface::new(describe(s));
             fmt::Printf(
                 GoString::lit("%6.2f %6.2f  %s\n"),
-                Variadic(Slice::from(vec![a7, a8, a9])),
+                Variadic(gort::Slice::from(vec![a7, a8, a9])),
             )
         };
     }
     let (mut best, mut area): (Shape, f64) = largest(Variadic(shapes));
     fmt::Printf(
         GoString::lit("largest: %v (%.2f)\n"),
-        Variadic(Slice::from(vec![best.to_any(), Iface::new(area)])),
+        Variadic(gort::Slice::from(vec![best.to_any(), Iface::new(area)])),
     );
     {
         let (_, mut ok): (_, bool) = {
@@ -266,28 +269,28 @@ pub fn main_go() {
             (r.to::<fmt::Stringer>(), ok10)
         };
         if ok {
-            fmt::Println(Variadic(Slice::from(vec![Iface::new(GoString::lit(
-                "the largest has a name",
-            ))])));
+            fmt::Println(Variadic(gort::Slice::from(vec![Iface::new(
+                GoString::lit("the largest has a name"),
+            )])));
         }
     }
-    fmt::Println(Variadic(Slice::from(vec![Iface::new(describe(
+    fmt::Println(Variadic(gort::Slice::from(vec![Iface::new(describe(
         <Shape as Zero>::zero(),
     ))])));
 }
 
 go_metadata! {
     interface Shape("main.Shape", "main", NonEmpty) {
-        "Area() float64" => Func<dyn Fn() -> f64 + Send + Sync>,
-        "Perimeter() float64" => Func<dyn Fn() -> f64 + Send + Sync>,
+        "Area() float64" => gort::Func<dyn Fn() -> f64 + Send + Sync>,
+        "Perimeter() float64" => gort::Func<dyn Fn() -> f64 + Send + Sync>,
     }
 }
 
 go_metadata! {
     interface Named("main.Named", "main", NonEmpty) {
-        "Area() float64" => Func<dyn Fn() -> f64 + Send + Sync>,
-        "Perimeter() float64" => Func<dyn Fn() -> f64 + Send + Sync>,
-        "String() string" => Func<dyn Fn() -> GoString + Send + Sync>,
+        "Area() float64" => gort::Func<dyn Fn() -> f64 + Send + Sync>,
+        "Perimeter() float64" => gort::Func<dyn Fn() -> f64 + Send + Sync>,
+        "String() string" => gort::Func<dyn Fn() -> GoString + Send + Sync>,
     }
 }
 

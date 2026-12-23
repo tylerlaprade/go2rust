@@ -1957,16 +1957,15 @@ pub mod prelude {
         defer_scope, go_convert, go_div, go_float_to_int, go_index, go_max, go_min, go_print, go_rem, go_shl, go_shr, select, error, go_neg, GoBytes, GoEq, GoInteger, GoNeg, GoNum, GoNumber, GoNumeric, GoOrdered, GoType, GoUnder, GoValue, Variadic,
     };
     pub use crate::chan::{Chan, RecvChan, SendChan};
-    pub use crate::func::{go_spawn, Func};
+    pub use crate::func::go_spawn;
     // Field, Kind, Method, Type and Val, the descriptors' parts, are
     // not here: Go programs name their own types so (go/ast.Field,
     // reflect.Kind), and generated code writes gort::Field instead.
     pub use crate::iface::{GoHash, Iface, NonEmpty};
-    pub use crate::map::Map;
     pub use crate::mem::{Ptr, UPtr, Zero};
     pub use crate::num::{C128, C64};
     pub use crate::panic::go_panic;
-    pub use crate::slice::{copy_string, Slice};
+    pub use crate::slice::copy_string;
     pub use crate::string::GoString;
     pub use crate::{go_interface, go_metadata, go_newtype, go_struct};
 }

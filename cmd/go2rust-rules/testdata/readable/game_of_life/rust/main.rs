@@ -25,23 +25,23 @@ pub use main_go::*;
 // The package's unnamed types, which reflect finds by their strings
 // (gort::abi::typelinks).
 gort::type_links![
-    Func<dyn Fn() + Send + Sync>,
-    Func<dyn Fn() -> (isize, isize, bool) + Send + Sync>,
-    Func<dyn Fn() -> GoString + Send + Sync>,
-    Func<dyn Fn(Cell, isize) -> Cell + Send + Sync>,
-    Func<dyn Fn(GoString, Variadic<Iface>) -> (isize, error) + Send + Sync>,
-    Func<dyn Fn(Grid, isize) -> (isize, isize) + Send + Sync>,
-    Func<dyn Fn(Rule) -> Grid + Send + Sync>,
-    Func<dyn Fn(Variadic<GoString>) -> Grid + Send + Sync>,
-    Func<dyn Fn(Variadic<Iface>) -> (isize, error) + Send + Sync>,
-    Func<dyn Fn(isize, isize) -> isize + Send + Sync>,
-    Func<dyn Fn(u8) -> error + Send + Sync>,
-    Map<Grid, isize>,
     Ptr<Grid>,
-    Slice<GoString>,
-    Slice<Iface>,
     [Cell; 8],
     [[Cell; 8]; 6],
+    gort::Func<dyn Fn() + Send + Sync>,
+    gort::Func<dyn Fn() -> (isize, isize, bool) + Send + Sync>,
+    gort::Func<dyn Fn() -> GoString + Send + Sync>,
+    gort::Func<dyn Fn(Cell, isize) -> Cell + Send + Sync>,
+    gort::Func<dyn Fn(GoString, Variadic<Iface>) -> (isize, error) + Send + Sync>,
+    gort::Func<dyn Fn(Grid, isize) -> (isize, isize) + Send + Sync>,
+    gort::Func<dyn Fn(Rule) -> Grid + Send + Sync>,
+    gort::Func<dyn Fn(Variadic<GoString>) -> Grid + Send + Sync>,
+    gort::Func<dyn Fn(Variadic<Iface>) -> (isize, error) + Send + Sync>,
+    gort::Func<dyn Fn(isize, isize) -> isize + Send + Sync>,
+    gort::Func<dyn Fn(u8) -> error + Send + Sync>,
+    gort::Map<Grid, isize>,
+    gort::Slice<GoString>,
+    gort::Slice<Iface>,
 ];
 
 /// The package initializer: the imported packages', then the

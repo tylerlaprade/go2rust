@@ -234,7 +234,7 @@ func (e *Emitter) rangeFunc(s *ast.RangeStmt, x string, sig *types.Signature) st
 			b.WriteString("let _flush = body_defers.flush_on_drop(&mut *defers);\n")
 		}
 	}
-	fmt.Fprintf(&b, "{ %s\n%s.get()(Func::from(move |%s| -> bool {\nif %s.load() != \"\" { gort::range_continued() }\n%s%s\ntrue\n})); }\n",
+	fmt.Fprintf(&b, "{ %s\n%s.get()(gort::Func::from(move |%s| -> bool {\nif %s.load() != \"\" { gort::range_continued() }\n%s%s\ntrue\n})); }\n",
 		strings.Join(caps, " "), x, strings.Join(ps, ", "), rangeExit, binds, body)
 	b.WriteString(e.rangeExitMatch(s, results))
 	b.WriteString("}\n")

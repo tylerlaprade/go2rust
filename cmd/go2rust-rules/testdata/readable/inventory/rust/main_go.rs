@@ -24,7 +24,7 @@ use gort::prelude::*;
 
 pub fn main_go() {
     let mut stock: Ptr<store::Store> =
-        store::New(Variadic(Slice::from(vec![store::LowAt(5isize)])));
+        store::New(Variadic(gort::Slice::from(vec![store::LowAt(5isize)])));
     store::Store::Add(
         stock,
         store::Item {
@@ -55,13 +55,13 @@ pub fn main_go() {
     {
         let mut err: error = store::Store::Remove(stock, GoString::lit("glue"), 9isize);
         if !err.is_nil() {
-            fmt::Println(Variadic(Slice::from(vec![err.to_any()])));
+            fmt::Println(Variadic(gort::Slice::from(vec![err.to_any()])));
         }
     }
     let mut err: error = store::Store::Remove(stock, GoString::lit("saw"), 7isize);
     let shortage: Ptr<Ptr<store::ShortageError>> = Ptr::new_zero();
     if errors::As(err, Iface::new(shortage)) {
-        fmt::Println(Variadic(Slice::from(vec![
+        fmt::Println(Variadic(gort::Slice::from(vec![
             err.to_any(),
             Iface::new(GoString::lit("missing")),
             Iface::new({
@@ -73,15 +73,15 @@ pub fn main_go() {
     {
         let mut err: error = store::Store::Remove(stock, GoString::lit("nail"), 1isize);
         if errors::Is(err, store::ErrNotFound().load()) {
-            fmt::Println(Variadic(Slice::from(vec![err.to_any()])));
+            fmt::Println(Variadic(gort::Slice::from(vec![err.to_any()])));
         }
     }
     {
         let a2 = Iface::new(os::Stdout().load()).to::<go_io::Writer>();
-        let a3 = report::Order(Func::from(report::ByValue));
+        let a3 = report::Order(gort::Func::from(report::ByValue));
         report::Write(a2, Iface::new(stock).to::<report::Source>(), a3)
     };
-    fmt::Println(Variadic(Slice::from(vec![
+    fmt::Println(Variadic(gort::Slice::from(vec![
         Iface::new(GoString::lit("low:")),
         Iface::new(store::Store::Low(stock)),
     ])));
