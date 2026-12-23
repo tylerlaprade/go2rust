@@ -35,7 +35,7 @@ jobs:
     needs: build
     strategy: *systems
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - name: Remove the runner image's vcpkg installations
         shell: pwsh
@@ -63,7 +63,24 @@ jobs:
         run: |
           go build -p 2 -o truth.exe ./tools/go-truth
           for name in hello_world worker_pools; do
-            ./truth.exe -jobs 1 "tests/$name"
             ./truth.exe -program "$PWD/programs/$name.exe" "tests/$name"
             echo "$name matches Go without vcpkg"
+          done
+      - name: Run the transferred executables on stock Windows Server Core
+        if: runner.arch == 'X64'
+        shell: bash
+        run: |
+          image=mcr.microsoft.com/windows/servercore:ltsc2025
+          docker pull "$image"
+          docker run --rm "$image" powershell -NoProfile -Command '
+            $files = Get-ChildItem C:\ -File -Recurse -Force -Include vcruntime140.dll,vcruntime140_1.dll,msvcp140.dll,gc.dll,vcpkg.exe -ErrorAction SilentlyContinue
+            $files | Select-Object -ExpandProperty FullName
+            if ($files) { exit 1 }
+            Write-Host "No vcpkg, collector DLL or Visual C++ Redistributable binaries"
+          '
+          mount="type=bind,source=$GITHUB_WORKSPACE\\programs,target=C:\\programs,readonly"
+          for name in hello_world worker_pools; do
+            MSYS_NO_PATHCONV=1 docker run --rm --mount "$mount" "$image" "C:\\programs\\$name.exe" >result.txt 2>&1 || { cat result.txt; exit 1; }
+            cmp "tests/$name/expected_output.txt" result.txt
+            echo "$name matches native Go on Server Core"
           done

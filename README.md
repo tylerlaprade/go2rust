@@ -111,9 +111,9 @@ The program prints `Hello, World!`. Cargo links the collector and the
 Microsoft C runtime into `hello.exe`. Copy just the executable to the
 other Windows PC.
 
-Run Cargo from the generated directory so it reads `.cargo/config.toml`.
-If you use your own `RUSTFLAGS` or build from another workspace, include
-`-C target-feature=+crt-static` in your Windows MSVC flags.
+Cargo reads `.cargo/config.toml` when you run it from the generated crate
+directory. If you build from another directory or set `RUSTFLAGS`, add
+`-C target-feature=+crt-static` to your Windows Rust flags.
 
 Windows support is experimental. A call to `syscall.NewCallback` or
 `syscall.NewCallbackCDecl` panics.
