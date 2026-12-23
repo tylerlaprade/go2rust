@@ -164,3 +164,15 @@ func TestWindowsSourceForBothProcessors(t *testing.T) {
 		}
 	}
 }
+
+func TestOptionalTypeLinksKeepTheirClosingBracket(t *testing.T) {
+	const head = "gort::type_links![\n"
+	const common = "    Ptr<u8>,\n"
+	const arm = "    Ptr<u16>,\n"
+	const tail = "];\n"
+	got := mergeTexts([]string{head + common + tail, head + common + arm + tail, ""}, []string{"linux/amd64", "linux/arm64", "windows/arm64"}, rootItems)
+	want := "#[cfg(target_os = \"linux\")]\n" + head + common + "#[cfg(target_arch = \"aarch64\")]\n" + arm + tail
+	if got != want {
+		t.Fatalf("merged table:\n%s\nwant:\n%s", got, want)
+	}
+}
