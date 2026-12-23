@@ -392,6 +392,7 @@ create_bats_shards() {
     local preamble_file="$shard_dir/preamble.bats"
 
     awk '/^# BEGIN GENERATED TESTS/ { exit } { print }' tests.bats > "$preamble_file"
+    cp "$preamble_file" "$shard_dir/alone.bats" || return 1
 
     for ((shard = 1; shard <= jobs; shard++)); do
         local shard_file
@@ -401,16 +402,31 @@ create_bats_shards() {
     done
 
     awk -v shard_dir="$shard_dir" -v jobs="$jobs" '
+        function runs_alone(dir, config, line) {
+            config = dir "/.go2rust.toml"
+            while ((getline line < config) > 0) {
+                if (line ~ /^[[:space:]]*test_alone[[:space:]]*=[[:space:]]*true[[:space:]]*(#.*)?$/) {
+                    close(config)
+                    return 1
+                }
+            }
+            close(config)
+            return 0
+        }
         function emit_block() {
             if (block == "") {
                 return
             }
-            shard = (test_index % jobs) + 1
-            file = sprintf("%s/tests-shard-%02d.bats", shard_dir, shard)
+            if (runs_alone(dir)) {
+                file = shard_dir "/alone.bats"
+            } else {
+                shard = (test_index % jobs) + 1
+                file = sprintf("%s/tests-shard-%02d.bats", shard_dir, shard)
+                test_index++
+            }
             printf "%s", block >> file
             close(file)
             block = ""
-            test_index++
         }
         /^# BEGIN GENERATED TESTS/ {
             in_tests = 1
@@ -428,11 +444,15 @@ create_bats_shards() {
         }
         in_tests {
             if (block != "") {
+                if ($1 == "run_test" || $1 == "run_xfail_test") {
+                    split($0, quoted, "\"")
+                    dir = quoted[2]
+                }
                 block = block $0 ORS
             }
             next
         }
-    ' tests.bats
+    ' tests.bats || return 1
 
     for ((shard = 1; shard <= jobs; shard++)); do
         local shard_file
@@ -577,7 +597,7 @@ else
     echo "Running tests in parallel with $JOBS jobs (default timeout: $TIMEOUT per test)..."
     SHARD_DIR=$(mktemp -d "${TMPDIR:-/tmp}/go2rust-bats-shards.XXXXXX")
     echo "$$" > "$SHARD_DIR/go2rust-test.pid"
-    create_bats_shards "$SHARD_DIR" "$JOBS"
+    create_bats_shards "$SHARD_DIR" "$JOBS" || exit 1
     BATS_ARGS+=(-j "$JOBS")
     BATS_TARGETS=("$SHARD_DIR"/tests-shard-*.bats)
 fi
@@ -594,6 +614,14 @@ fi
 # Run tests and capture output
 TEST_OUTPUT=$(run_with_pressure_monitor bats "${BATS_ARGS[@]}" "${BATS_TARGETS[@]}" 2>&1)
 BATS_STATUS=$?
+if [[ -n "$SHARD_DIR" ]] && grep -q '^@test ' "$SHARD_DIR/alone.bats"; then
+    alone_args=(-T --tap)
+    if [[ -n "$FILTER_PATTERN" ]]; then
+        alone_args+=(--filter "$FILTER_PATTERN")
+    fi
+    alone_output=$(run_with_pressure_monitor bats "${alone_args[@]}" "$SHARD_DIR/alone.bats" 2>&1) || BATS_STATUS=$?
+    TEST_OUTPUT+=$'\n'"$alone_output"
+fi
 
 remaining_xfails=(tests/XFAIL/*/main.go)
 if [[ "${registered_xfails[*]}" != "${remaining_xfails[*]}" ]]; then

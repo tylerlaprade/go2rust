@@ -1313,3 +1313,70 @@ func TestFixtureProcessRejectsBytesNoProcessCanHold(t *testing.T) {
 		}
 	}
 }
+
+func TestTestScriptIsolatesThreadExhaustion(t *testing.T) {
+	dir := t.TempDir()
+	for _, fixture := range []string{"tests/a", "tests/b", "tests/XFAIL/stress"} {
+		if err := os.MkdirAll(filepath.Join(dir, fixture), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, fixture, "main.go"), []byte("package main"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, text := range map[string]string{
+		"tests.bats":                       "# BEGIN GENERATED TESTS - DO NOT EDIT\n# END GENERATED TESTS\n",
+		"tests/XFAIL/stress/.go2rust.toml": "test_alone = true\n",
+		"parallel":                         "#!/bin/bash\nexit 1\n",
+		"bats": `#!/bin/bash
+set -eu
+mode=alone
+filter=.
+previous=""
+for arg; do
+    [[ "$previous" != --filter ]] || filter=$arg
+    previous=$arg
+    [[ "$arg" != -j ]] || mode=parallel
+    if [[ "$arg" == *.bats ]]; then
+        awk -F '"' -v mode="$mode" -v filter="$filter" '/^@test / && $2 ~ filter { print mode, $2 }' "$arg" >> runs
+    fi
+done
+echo "ok 1 test"
+[[ "$mode" != "$FAIL_BATCH" ]]
+`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	script, err := filepath.Abs("../test.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const all = "parallel a\nparallel b\nalone XFAIL: stress\n"
+	for _, tc := range []struct{ shard, fail, want string }{
+		{"", "", all}, {"", "alone", all}, {"", "parallel", all},
+		{"0/2", "", "parallel a\nalone XFAIL: stress\n"},
+		{"1/2", "", "parallel b\n"},
+	} {
+		if err := os.WriteFile(filepath.Join(dir, "runs"), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("bash", script, "-n", "2")
+		if tc.shard != "" {
+			cmd.Args = append(cmd.Args, "--shard", tc.shard)
+		}
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "TMPDIR="+dir, "PATH="+dir+":"+os.Getenv("PATH"), "GO2RUST_TEST_BINARY="+filepath.Join(dir, "bats"), "GO2RUST_TEST_CLEAN_STALE=0", "FAIL_BATCH="+tc.fail)
+		if out, err := cmd.CombinedOutput(); (err == nil) != (tc.fail == "") {
+			t.Fatalf("%+v: %v\n%s", tc, err, out)
+		}
+		runs, err := os.ReadFile(filepath.Join(dir, "runs"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(runs) != tc.want {
+			t.Fatalf("runs: %s", runs)
+		}
+	}
+}
