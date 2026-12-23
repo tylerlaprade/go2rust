@@ -15,9 +15,11 @@ import (
 	"sync"
 
 	"golang.org/x/tools/go/packages"
+
+	"go2rust/cmd/go2rust-rules/ports"
 )
 
-var everyTarget = []string{"darwin/amd64", "darwin/arm64", "linux/amd64", "linux/arm64", "windows/amd64", "windows/arm64"}
+var everyTarget = ports.All()
 
 var rustNames = map[string]string{
 	"darwin":  `target_os = "macos"`,
