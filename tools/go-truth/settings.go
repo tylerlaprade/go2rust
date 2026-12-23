@@ -104,8 +104,8 @@ func (s settings) run(program, dir, place string, timeout time.Duration) (printe
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	own := filepath.Join(place, filepath.Base(dir))
-	if out, err := exec.Command("cp", "-R", dir, own).CombinedOutput(); err != nil {
-		return nil, 0, fmt.Errorf("copy the fixture: %w\n%s", err, out)
+	if err := os.CopyFS(own, os.DirFS(dir)); err != nil {
+		return nil, 0, fmt.Errorf("copy the fixture: %w", err)
 	}
 	cmd := exec.CommandContext(ctx, program)
 	cmd.WaitDelay = time.Second
