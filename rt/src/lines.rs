@@ -30,8 +30,8 @@ macro_rules! line_tables {
     };
 }
 
-crate::linked_entries!("go_lines", NONE: [u8; 1] = [0]);
-crate::linked_entries!("go_pc", EMPTY: [u8; 1] = [0]);
+crate::linked_entries!("go_lines", NONE: [usize; 1] = [0]);
+crate::linked_entries!("go_pc", EMPTY: [usize; 1] = [0]);
 
 pub mod source;
 use source::Table;

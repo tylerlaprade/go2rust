@@ -153,7 +153,12 @@ impl Link {
         };
         let mut o = object::write::Object::new(format, self.arch, Endianness::Little);
         let section = o.add_section(vec![], name.as_bytes().to_vec(), SectionKind::ReadOnlyData);
-        o.set_section_data(section, data, 1);
+        let align = self
+            .arch
+            .address_size()
+            .ok_or("unknown target pointer width")?
+            .bytes();
+        o.set_section_data(section, data, u64::from(align));
         if format == BinaryFormat::Coff {
             cmd.arg("/INCREMENTAL:NO");
             o.set_mangling(object::write::Mangling::None);
