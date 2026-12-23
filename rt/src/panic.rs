@@ -95,8 +95,14 @@ macro_rules! rt_error_type {
     };
 }
 
+impl Zero for RtError {
+    fn zero() -> Self {
+        RtError { msg: GoString::lit_bytes(b"") }
+    }
+}
+
 fn rterror_zero() -> crate::mem::Gc<Val> {
-    crate::mem::boxed(RtError { msg: GoString::lit_bytes(b"") })
+    crate::mem::boxed(RtError::zero())
 }
 
 rt_error_type!(ERROR_STRING, "runtime.errorString", rterror_error, true);

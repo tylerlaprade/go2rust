@@ -1161,15 +1161,20 @@ fn itab_hash(inter: &'static Type, t: &'static Type) -> usize {
 
 /// The itab of the dynamic type `t` for the interface type `inter`, built
 /// when first asked for; none when `t` lacks one of `inter`'s methods.
+#[inline]
 pub fn itab(inter: &'static Type, t: &'static Type) -> Option<&'static ITab> {
-    let found = |tab: &'static ITab| if tab.fun[0] == 0 { None } else { Some(tab) };
     let table = ITABS.load(Ordering::Acquire);
     if !table.is_null() {
         // SAFETY: a published table is leaked, never freed.
         if let Some(tab) = unsafe { &*table }.find(inter, t) {
-            return found(tab);
+            return tab.implemented();
         }
     }
+    build_itab(inter, t)
+}
+
+#[cold]
+fn build_itab(inter: &'static Type, t: &'static Type) -> Option<&'static ITab> {
     assert!(!inter.imethods.is_empty(), "go2rust: an itab of the empty interface {}", inter.name);
     // Built outside the table's lock: building abi data may ask for
     // other itabs.
@@ -1193,7 +1198,7 @@ pub fn itab(inter: &'static Type, t: &'static Type) -> Option<&'static ITab> {
     // Another thread may have added it meanwhile: the first one stays.
     if !table.is_null() {
         if let Some(tab) = unsafe { &*table }.find(inter, t) {
-            return found(tab);
+            return tab.implemented();
         }
     }
     // Grown at three quarters full, as gc's is: into a new table twice the
@@ -1214,10 +1219,14 @@ pub fn itab(inter: &'static Type, t: &'static Type) -> Option<&'static ITab> {
     }
     unsafe { &*table }.add(built);
     *count += 1;
-    found(built)
+    built.implemented()
 }
 
 impl ITab {
+    fn implemented(&'static self) -> Option<&'static Self> {
+        (self.fun[0] != 0).then_some(self)
+    }
+
     /// The interface type.
     pub fn inter(&self) -> &'static Type {
         unsafe { (*(self.inter as *const AbiType)).runtime() }

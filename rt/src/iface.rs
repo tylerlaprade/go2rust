@@ -521,7 +521,7 @@ fn value_addr(t: Option<&Type>, word: &*const u8) -> *const u8 {
 impl Iface {
     /// Boxes `v`, a value of type `t`.
     #[inline]
-    pub fn with_type<T: Any + Send + Sync>(t: &'static Type, v: T) -> Iface {
+    pub fn with_type<T: Any + Send + Sync + Zero>(t: &'static Type, v: T) -> Iface {
         if t.direct {
             assert_eq!(std::mem::size_of::<T>(), std::mem::size_of::<*const u8>(), "go2rust: {} is not one word", t.name);
             let v = std::mem::ManuallyDrop::new(v);
@@ -531,7 +531,14 @@ impl Iface {
         if let Some(w) = shared_box(t, &v) {
             return Iface { t: Some(t.abi()), w };
         }
-        Iface { t: Some(t.abi()), w: Box::into_raw(Box::new(v)) as *const u8 }
+        let w = if T::NO_POINTERS && std::mem::size_of::<T>() > 0 {
+            let p = crate::gc::alloc_no_pointers::<T>(1);
+            unsafe { p.write(v) };
+            p.cast()
+        } else {
+            crate::mem::alloc(v).cast()
+        };
+        Iface { t: Some(t.abi()), w }
     }
 
     #[inline]
@@ -684,6 +691,7 @@ impl NonEmpty {
     /// The interface value `i` as a value of the non-empty interface type
     /// `inter`: i's dynamic type has inter's methods, as an assertion or
     /// the type checker made sure. nil stays nil.
+    #[inline]
     pub fn of(i: Iface, inter: &'static Type) -> NonEmpty {
         match i.ty() {
             None => NonEmpty::zero(),

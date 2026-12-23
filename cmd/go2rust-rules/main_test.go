@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"go/token"
 	"io"
 	"os"
 	"os/exec"
@@ -175,5 +176,19 @@ func TestRustfmtGetsARegularConfigFile(t *testing.T) {
 	t.Setenv("PATH", rustfmtForTest(t, filepath.Join(dir, "log")))
 	if err := formatEachFileOnce(rustFormatter().path, dir, "main.rs", []string{path}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestSourceFilesHaveDistinctModuleNames(t *testing.T) {
+	names := map[string]string{}
+	for _, path := range []string{"x-y.go", "x_y.go", "x.y.go", "x_2dy.go", "__x_2dy.go", "7.go", "v1.2.go", "type.go"} {
+		name := moduleName(path)
+		if other, ok := names[name]; ok {
+			t.Errorf("%s and %s both become %s", path, other, name)
+		}
+		names[name] = path
+		if !token.IsIdentifier(name) || rules.Ident(name) == name {
+			t.Errorf("invalid or unprotected module %s for %s", name, path)
+		}
 	}
 }

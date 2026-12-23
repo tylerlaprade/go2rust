@@ -1,5 +1,11 @@
 #[macro_export]
 macro_rules! go_metadata {
+    (@type [] $create:expr) => {{
+        static TYPE_: std::sync::OnceLock<&'static $crate::Type> = std::sync::OnceLock::new();
+        let describe_: fn() -> &'static $crate::Type = || $create;
+        *TYPE_.get_or_init(describe_)
+    }};
+    (@type [$($tp:ident),+] $create:expr) => { $create };
     (struct $name:ident $(<$($tp:ident: [$($bound:tt)+]),+>)? ($go:expr, $pkg:literal, $size:expr, $cmp:ident $(as $original_type:literal)?) $([marker $marker:ident : $mt:ty])? {
         $(
             $($vis:ident $([$embed:ident])? $f:ident : $ft:ty $(as $original:literal)? $(=> $tag:literal)?)?
@@ -60,9 +66,10 @@ macro_rules! go_metadata {
         ($go:expr, $pkg:literal, $inner:ident) { $($key:literal => $ft:ty,)* }) => {
         $crate::go_metadata!(@interface [$name $(<$($tp),+>)?] $inner);
         impl$(<$($tp: $($bound)+),+>)? $crate::go::GoType for $name$(<$($tp),+>)? {
+            #[inline]
             fn go_type() -> &'static $crate::Type {
-                $crate::describe_interface::<Self>($go, $pkg, &[$($key),*],
-                    || vec![$(<$ft as $crate::go::GoType>::go_type),*])
+                $crate::go_metadata!(@type [$($($tp),+)?] $crate::describe_interface::<Self>($go, $pkg, &[$($key),*],
+                    || vec![$(<$ft as $crate::go::GoType>::go_type),*]))
             }
         }
     };
@@ -93,9 +100,10 @@ macro_rules! go_metadata {
     (@impl $name:ident [$($tp:ident: [$($bound:tt)+]),*] ($go:expr, $pkg:literal, $size:expr, $cmp:ident, $kind:ident)
         $owner:tt $parts:block $($methods:tt)*) => {
         impl<$($tp: $($bound)+),*> $crate::go::GoType for $name<$($tp),*> {
+            #[inline]
             fn go_type() -> &'static $crate::Type {
-                $crate::go_metadata!(@describe $cmp)($go, $pkg, $crate::Kind::$kind, $size,
-                    || $crate::go_metadata!(@methods value $owner $pkg $($methods)*), $parts)
+                $crate::go_metadata!(@type [$($tp),*] $crate::go_metadata!(@describe $cmp)($go, $pkg, $crate::Kind::$kind, $size,
+                    || $crate::go_metadata!(@methods value $owner $pkg $($methods)*), $parts))
             }
             fn ptr_methods() -> std::vec::Vec<$crate::Method> {
                 $crate::go_metadata!(@methods pointer $owner $pkg $($methods)*)

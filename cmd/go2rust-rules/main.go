@@ -709,8 +709,20 @@ func initOrder(p *packages.Package) []*types.Initializer {
 
 func moduleName(path string) string {
 	base := strings.TrimSuffix(filepath.Base(path), ".go")
-	r := strings.NewReplacer("-", "_", ".", "_")
-	return r.Replace(base) + rules.ModuleSuffix
+	if name := base + rules.ModuleSuffix; token.IsIdentifier(name) && !strings.HasPrefix(name, "__") {
+		return name
+	}
+	var name strings.Builder
+	name.WriteString("__")
+	for i := 0; i < len(base); i++ {
+		c := base[i]
+		if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' {
+			name.WriteByte(c)
+		} else {
+			fmt.Fprintf(&name, "_%02x", c)
+		}
+	}
+	return name.String() + rules.ModuleSuffix
 }
 
 func goVersion() string {
