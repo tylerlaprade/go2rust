@@ -30,7 +30,7 @@ pub use main_go::*;
 gort::type_links![
     Chan<()>,
     Chan<Job>,
-    Chan<Result_>,
+    Chan<Result>,
     Chan<isize>,
     Func<dyn Fn() + Send + Sync>,
     Func<dyn Fn() -> RecvChan<()> + Send + Sync>,
@@ -38,9 +38,9 @@ gort::type_links![
     Func<dyn Fn(GoString) -> error + Send + Sync>,
     Func<dyn Fn(GoString, Variadic<Iface>) -> (isize, error) + Send + Sync>,
     Func<dyn Fn(GoString, Variadic<Iface>) -> error + Send + Sync>,
-    Func<dyn Fn(Slice<isize>, isize) -> (Slice<Result_>, Ptr<Stats>) + Send + Sync>,
+    Func<dyn Fn(Slice<isize>, isize) -> (Slice<Result>, Ptr<Stats>) + Send + Sync>,
     Func<dyn Fn(Variadic<Iface>) -> (isize, error) + Send + Sync>,
-    Func<dyn Fn(context::Context, RecvChan<Job>, SendChan<Result_>, Ptr<Stats>) + Send + Sync>,
+    Func<dyn Fn(context::Context, RecvChan<Job>, SendChan<Result>, Ptr<Stats>) + Send + Sync>,
     Func<
         dyn Fn(context::Context, time::Duration) -> (context::Context, context::CancelFunc)
             + Send
@@ -55,9 +55,9 @@ gort::type_links![
     RecvChan<()>,
     RecvChan<Job>,
     RecvChan<time::Time>,
-    SendChan<Result_>,
+    SendChan<Result>,
     Slice<Iface>,
-    Slice<Result_>,
+    Slice<Result>,
     Slice<isize>,
 ];
 
@@ -72,7 +72,7 @@ pub fn init() {
         go_fmt::init();
         go_sync::init();
         go_time::init();
-        init_errOdd();
+        init_errOdd_();
     });
 }
 

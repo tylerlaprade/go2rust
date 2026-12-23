@@ -217,11 +217,13 @@ func (e *Emitter) localName(v *types.Var) string {
 	if i := e.resultIndex(v); i >= 0 && (v.Name() == "_" || v.Name() == "") {
 		// A result without a usable name is a variable too: a bare
 		// return and a deferred function read it.
-		name := fmt.Sprintf("result%d", i)
-		if e.fn.Names[name] {
-			name += "_"
+		return fmt.Sprintf("result%d_", i)
+	}
+	if r := e.hiddenResult(v); r != nil {
+		if name := hidingName(v.Name()); e.localName(r) != name {
+			return name
 		}
-		return name
+		return v.Name() + "_inner_"
 	}
 	name := ident(v.Name())
 	if e.pkg != nil && v.Name() != "_" {
@@ -230,18 +232,9 @@ func (e *Emitter) localName(v *types.Var) string {
 			return hidingName(v.Name())
 		}
 	}
-	if v.Name() == "error" {
-		// The predeclared error is a newtype, which a let cannot shadow.
-		return hidingName(v.Name())
-	}
 	if e.nearLocalType(v) {
 		// A type declared in a function is a Rust item, which a let
 		// cannot shadow anywhere in the item's block.
-		return hidingName(v.Name())
-	}
-	if e.shadowsResult(v) {
-		// A return in v's scope sets the result v hides, which Rust could
-		// not name if v had its name.
 		return hidingName(v.Name())
 	}
 	return name
@@ -258,29 +251,27 @@ func (e *Emitter) nearLocalType(v *types.Var) bool {
 	return false
 }
 
-// shadowsResult reports a local variable declared in an inner block with
-// the name of a named result of its function.
-func (e *Emitter) shadowsResult(v *types.Var) bool {
+func (e *Emitter) hiddenResult(v *types.Var) *types.Var {
 	if v.Parent() == nil || e.isGlobal(v) {
-		return false
+		return nil
 	}
 	// Each variable of that name in the scopes around v's, outward.
 	for s := v.Parent().Parent(); s != nil; {
 		scope, outer := s.LookupParent(v.Name(), v.Pos())
 		o, ok := outer.(*types.Var)
 		if !ok || e.isGlobal(o) {
-			return false
+			return nil
 		}
 		for _, f := range e.facts.Funcs {
 			for _, r := range f.Results {
 				if r == o {
-					return true
+					return o
 				}
 			}
 		}
 		s = scope.Parent()
 	}
-	return false
+	return nil
 }
 
 // resultIndex is the position of v among the results of the function

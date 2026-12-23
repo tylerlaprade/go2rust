@@ -84,7 +84,7 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 			// copy([]byte, s) where s is []byte or string.
 			src = "GoBytes::to_bytes(&" + src + ")"
 		}
-		return block(append(dPre, sPre...), fmt.Sprintf("copy(&%s, &%s)", e.under(dVal, e.typeOf(x.Args[0])), src))
+		return block(append(dPre, sPre...), fmt.Sprintf("gort::slice::copy(&%s, &%s)", e.under(dVal, e.typeOf(x.Args[0])), src))
 	case "delete":
 		mPre, mVal := e.recvOperand(x.Args[0])
 		mt := core(e.typeOf(x.Args[0])).(*types.Map)

@@ -24,35 +24,37 @@ pub use main_go::*;
 
 #[derive(Clone, Copy)]
 #[repr(C)]
-pub struct Struct_from_to_amount_4f30b3<T0, T1, T2> {
-    pub from: T0,
-    pub to: T1,
-    pub amount: T2,
+pub struct Struct_from_to_amount_4f30b3_<T0_, T1_, T2_> {
+    pub from: T0_,
+    pub to: T1_,
+    pub amount: T2_,
 }
-go_struct!(Struct_from_to_amount_4f30b3<T0, T1, T2> parts { from, to, amount } compare { from: T0, to: T1, amount: T2 });
-impl<T0: GoValue, T1: GoValue, T2: GoValue> GoType for Struct_from_to_amount_4f30b3<T0, T1, T2> {
+go_struct!(Struct_from_to_amount_4f30b3_<T0_, T1_, T2_> parts { from, to, amount } compare { from: T0_, to: T1_, amount: T2_ });
+impl<T0_: GoValue, T1_: GoValue, T2_: GoValue> GoType
+    for Struct_from_to_amount_4f30b3_<T0_, T1_, T2_>
+{
     fn go_type() -> &'static gort::Type {
         gort::describe_struct::<Self>(
             || {
                 format!(
                     "struct {{ from {}; to {}; amount {} }}",
-                    <T0 as GoType>::go_type().name,
-                    <T1 as GoType>::go_type().name,
-                    <T2 as GoType>::go_type().name
+                    <T0_ as GoType>::go_type().name,
+                    <T1_ as GoType>::go_type().name,
+                    <T2_ as GoType>::go_type().name
                 )
             },
             || vec![],
             || {
                 vec![
-                    gort::Field::new::<T0>(
+                    gort::Field::new::<T0_>(
                         "from",
                         std::mem::offset_of!(Self, from),
                         false,
                         false,
                         "",
                     ),
-                    gort::Field::new::<T1>("to", std::mem::offset_of!(Self, to), false, false, ""),
-                    gort::Field::new::<T2>(
+                    gort::Field::new::<T1_>("to", std::mem::offset_of!(Self, to), false, false, ""),
+                    gort::Field::new::<T2_>(
                         "amount",
                         std::mem::offset_of!(Self, amount),
                         false,
@@ -63,7 +65,7 @@ impl<T0: GoValue, T1: GoValue, T2: GoValue> GoType for Struct_from_to_amount_4f3
             },
         )
     }
-    fn ptr_methods() -> Vec<gort::Method> {
+    fn ptr_methods() -> std::vec::Vec<gort::Method> {
         vec![]
     }
 }
@@ -93,8 +95,8 @@ gort::type_links![
     Ptr<Ptr<InsufficientFundsError>>,
     Slice<Entry>,
     Slice<Iface>,
-    Slice<Struct_from_to_amount_4f30b3<GoString, GoString, i64>>,
-    Struct_from_to_amount_4f30b3<GoString, GoString, i64>,
+    Slice<Struct_from_to_amount_4f30b3_<GoString, GoString, i64>>,
+    Struct_from_to_amount_4f30b3_<GoString, GoString, i64>,
 ];
 
 /// The package initializer: the imported packages', then the
@@ -105,7 +107,7 @@ pub fn init() {
         go_internal_runtime_maps::init();
         go_errors::init();
         go_fmt::init();
-        init_ErrUnknownAccount();
+        init_ErrUnknownAccount_();
     });
 }
 

@@ -22,8 +22,8 @@ macro_rules! same_layout {
     };
 }
 
-same_layout!(Type, AbiType, Size___ size_, PtrBytes ptr_bytes, Hash_ hash_, TFlag tflag, Align___ align_, FieldAlign___ field_align_, Kind___ kind_, Equal equal, GCData gcdata, Str str_, PtrToThis ptr_to_this);
-same_layout!(UncommonType, UncommonType, PkgPath pkg_path, Mcount mcount, Xcount xcount, Moff moff, _blank4 unused);
+same_layout!(Type, AbiType, Size___ size_, PtrBytes ptr_bytes, Hash hash_, TFlag tflag, Align___ align_, FieldAlign___ field_align_, Kind___ kind_, Equal equal, GCData gcdata, Str str_, PtrToThis ptr_to_this);
+same_layout!(UncommonType, UncommonType, PkgPath pkg_path, Mcount mcount, Xcount xcount, Moff moff, _blank4_ unused);
 same_layout!(Method, Method, Name name, Mtyp mtyp, Ifn ifn, Tfn tfn);
 same_layout!(Imethod, Imethod, Name name, Typ typ);
 same_layout!(ArrayType, ArrayType, Type t, Elem elem, Slice_ slice, Len len);

@@ -33,11 +33,11 @@ gort::type_links![
     Func<dyn Fn() -> isize + Send + Sync>,
     Func<dyn Fn(GoString, isize) -> error + Send + Sync>,
     Func<dyn Fn(Variadic<Iface>) -> (isize, error) + Send + Sync>,
-    Func<dyn Fn(Variadic<store::Option_>) -> Ptr<store::Store> + Send + Sync>,
+    Func<dyn Fn(Variadic<store::Option>) -> Ptr<store::Store> + Send + Sync>,
     Func<dyn Fn(error, Iface) -> bool + Send + Sync>,
     Func<dyn Fn(error, error) -> bool + Send + Sync>,
     Func<dyn Fn(go_io::Writer, report::Source, report::Order) + Send + Sync>,
-    Func<dyn Fn(isize) -> store::Option_ + Send + Sync>,
+    Func<dyn Fn(isize) -> store::Option + Send + Sync>,
     Func<dyn Fn(store::Item, isize) + Send + Sync>,
     Func<dyn Fn(store::Line, store::Line) -> bool + Send + Sync>,
     Ptr<Ptr<store::ShortageError>>,
@@ -46,7 +46,7 @@ gort::type_links![
     Ptr<store::Store>,
     Slice<GoString>,
     Slice<Iface>,
-    Slice<store::Option_>,
+    Slice<store::Option>,
 ];
 
 /// The package initializer: the imported packages', then the

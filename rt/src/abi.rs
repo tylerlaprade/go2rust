@@ -664,7 +664,7 @@ fn allocate(t: &'static Type) -> *mut AbiType {
 #[macro_export]
 macro_rules! type_links {
     ($($(#[$cfg:meta])* $t:ty),* $(,)?) => {
-        $crate::linked_entries!("go_types", GO_TYPES: [fn() -> &'static $crate::Type; { const N: usize = [$($(#[$cfg])* stringify!($t)),*].len(); N }] = [$($(#[$cfg])* <$t as $crate::go::GoType>::go_type),*]);
+        $crate::linked_entries!("go_types", GO_TYPES_: [fn() -> &'static $crate::Type; { const N: usize = [$($(#[$cfg])* stringify!($t)),*].len(); N }] = [$($(#[$cfg])* <$t as $crate::go::GoType>::go_type),*]);
     };
 }
 

@@ -453,7 +453,7 @@ func (e *Emitter) conversion(x *ast.CallExpr) string {
 	case isString(tu) && isRuneSlice(fu):
 		r = "GoString::from_runes(&" + v + ")"
 		if elemNamed(fu) {
-			r = fmt.Sprintf("GoString::from_runes(&Slice::from(%s.as_slice().iter().map(|v_| %s).collect::<Vec<i32>>()))", v, e.under("(*v_)", fu.(*types.Slice).Elem()))
+			r = fmt.Sprintf("GoString::from_runes(&Slice::from(%s.as_slice().iter().map(|v_| %s).collect::<std::vec::Vec<i32>>()))", v, e.under("(*v_)", fu.(*types.Slice).Elem()))
 		}
 	case isByteSlice(tu) && isString(fu):
 		r = "Slice::from(" + e.elemsOf(v+".as_bytes()", tu) + ")"
@@ -513,7 +513,7 @@ func (e *Emitter) elemsUnder(elems string, t types.Type, basic string) string {
 	if !elemNamed(t) {
 		return elems
 	}
-	return fmt.Sprintf("&%s.iter().map(|v_| %s).collect::<Vec<%s>>()", elems, e.under("(*v_)", t.(*types.Slice).Elem()), basic)
+	return fmt.Sprintf("&%s.iter().map(|v_| %s).collect::<std::vec::Vec<%s>>()", elems, e.under("(*v_)", t.(*types.Slice).Elem()), basic)
 }
 
 // elemsOf is basic values as a vector of a slice's elements: copied, or
@@ -522,7 +522,7 @@ func (e *Emitter) elemsOf(elems string, t types.Type) string {
 	if !elemNamed(t) {
 		return elems + ".to_vec()"
 	}
-	return fmt.Sprintf("%s.iter().map(|v_| %s).collect::<Vec<_>>()", elems, e.wrap("*v_", t.(*types.Slice).Elem()))
+	return fmt.Sprintf("%s.iter().map(|v_| %s).collect::<std::vec::Vec<_>>()", elems, e.wrap("*v_", t.(*types.Slice).Elem()))
 }
 
 func isByteSlice(t types.Type) bool {

@@ -182,9 +182,9 @@ func descriptorPkgPath(n *types.Named) string {
 // wrapperName names the wrapper of one method of T or *T.
 func wrapperName(typeName, ptr, method string) string {
 	if ptr == "*" {
-		return "__" + typeName + "_ptr_" + method
+		return "__ptr_" + typeName + method + "_"
 	}
-	return "__" + typeName + "_" + method
+	return "__" + typeName + method + "_"
 }
 
 // methodWrapper writes the function an interface calls for one method:
@@ -394,7 +394,7 @@ func (e *Emitter) anonStructDecl(st *types.Struct) string {
 		f := st.Field(i)
 		ft := e.rustType(f.Type())
 		if !fixedField(st, i) {
-			ft = fmt.Sprintf("T%d", i)
+			ft = fmt.Sprintf("T%d_", i)
 			tps = append(tps, ft)
 			bounds = append(bounds, ft+": GoValue")
 		}
@@ -476,7 +476,7 @@ func (e *Emitter) anonStructDecl(st *types.Struct) string {
 		sort.Strings(entries)
 		tables[k] = strings.Join(entries, ", ")
 	}
-	fmt.Fprintf(&b, "impl%s GoType for %s {\n    fn go_type() -> &'static gort::Type {\n        gort::describe_struct::<Self>(|| format!(%s, %s), || vec![%s], || vec![%s])\n    }\n    fn ptr_methods() -> Vec<gort::Method> {\n        vec![%s]\n    }\n}\n",
+	fmt.Fprintf(&b, "impl%s GoType for %s {\n    fn go_type() -> &'static gort::Type {\n        gort::describe_struct::<Self>(|| format!(%s, %s), || vec![%s], || vec![%s])\n    }\n    fn ptr_methods() -> std::vec::Vec<gort::Method> {\n        vec![%s]\n    }\n}\n",
 		tparams, self, fmtLit, strings.Join(nameArgs, ", "), tables[0], strings.Join(fieldDescs, ", "), tables[1])
 	b.WriteString(wrappers.String())
 	return b.String()

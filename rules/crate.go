@@ -22,7 +22,7 @@ func (e *Emitter) CrateRoot(mods []string, inits []*types.Initializer, imports [
 	named := map[string]bool{}
 	var uses []string
 	for _, imp := range e.pkg.Imports() {
-		if imp.Path() == "unsafe" || named[imp.Name()] {
+		if imp.Path() == "unsafe" || named[imp.Name()] || e.pkg.Scope().Lookup(imp.Name()) != nil {
 			continue
 		}
 		named[imp.Name()] = true
@@ -65,7 +65,7 @@ func (e *Emitter) CrateRoot(mods []string, inits []*types.Initializer, imports [
 		fmt.Fprintf(&b, "        %s();\n", e.initializerName(in))
 	}
 	for i := range e.initFuncs() {
-		fmt.Fprintf(&b, "        init_%d();\n", i+1)
+		fmt.Fprintf(&b, "        init_%d_();\n", i+1)
 	}
 	b.WriteString("    });\n}\n")
 	return b.String()
@@ -77,19 +77,16 @@ func ProgramEntry() string {
 	return "\nfn main() {\n    gort::run_main(|| {\n        init();\n        main_go();\n    })\n}\n"
 }
 
-// initializerName names the function that runs one initializer:
-// init_ and the variable's name, or init_blank_ and the initializer's
-// place in Go's order for var _ = x.
 func (e *Emitter) initializerName(in *types.Initializer) string {
 	if n := in.Lhs[0].Name(); n != "_" {
-		return "init_" + n
+		return "init_" + strings.TrimPrefix(ident(n), "r#") + "_"
 	}
 	for i, x := range e.facts.Types.InitOrder {
 		if x == in {
-			return fmt.Sprintf("init_blank_%d", i)
+			return fmt.Sprintf("init_%d_blank_", i)
 		}
 	}
-	return "init_blank"
+	panic("rules: an initializer not in its package's order")
 }
 
 // initializer assigns package variables their initial values.
@@ -116,8 +113,6 @@ func (e *Emitter) initializer(in *types.Initializer) string {
 	return b.String()
 }
 
-// initFuncs are the package's init functions in source order: init_1,
-// init_2, … in Rust.
 func (e *Emitter) initFuncs() []*ast.FuncDecl {
 	var fs []*ast.FuncDecl
 	for node := range e.facts.Funcs {

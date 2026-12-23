@@ -69,7 +69,7 @@ func (e *Emitter) funcDecl(d *ast.FuncDecl) string {
 		// order by the package's initializer.
 		for i, fd := range e.initFuncs() {
 			if fd == d {
-				out = strings.Replace(out, "pub fn init()", fmt.Sprintf("pub fn init_%d()", i+1), 1)
+				out = strings.Replace(out, "pub fn init()", fmt.Sprintf("pub fn init_%d_()", i+1), 1)
 			}
 		}
 	}
@@ -157,7 +157,7 @@ func (e *Emitter) sigParam(sig *types.Signature, i int, prologue *strings.Builde
 // one, which Rust does not allow, its place in the list.
 func tparamName(tp *types.TypeParam) string {
 	if tp.Obj().Name() == "_" {
-		return fmt.Sprintf("_T%d", tp.Index())
+		return fmt.Sprintf("_T%d_", tp.Index())
 	}
 	return ident(tp.Obj().Name())
 }
@@ -789,7 +789,7 @@ func mentionsType(t, in types.Type, seen map[types.Type]bool) bool {
 func fieldIdent(st *types.Struct, i int) string {
 	f := st.Field(i)
 	if f.Name() == "_" {
-		return fmt.Sprintf("_blank%d", i)
+		return fmt.Sprintf("_blank%d_", i)
 	}
 	return ident(f.Name())
 }

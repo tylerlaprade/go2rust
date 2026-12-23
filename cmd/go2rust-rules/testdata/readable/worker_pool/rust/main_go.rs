@@ -31,17 +31,17 @@ pub struct Job {
 
 #[derive(Clone, Copy)]
 #[repr(C)]
-pub struct Result_ {
+pub struct Result {
     pub Job: Job,
     pub Output: isize,
-    pub Err_: error,
+    pub Err: error,
 }
 
 pub fn errOdd() -> Ptr<error> {
     static V: std::sync::OnceLock<Ptr<error>> = std::sync::OnceLock::new();
     *V.get_or_init(|| Ptr::<error>::new_zero())
 }
-pub(crate) fn init_errOdd() {
+pub(crate) fn init_errOdd_() {
     errOdd().store(errors::New(GoString::lit("odd input")));
 }
 
@@ -59,7 +59,7 @@ impl Stats {
             sync::Mutex::Lock(s.project(|v_| &mut v_.mu));
             {
                 let r_ = s.project(|v_| &mut v_.mu);
-                defers.push(Box::new(move || {
+                defers.push(std::boxed::Box::new(move || {
                     gort::panic::deferred(Some("(*sync.Mutex).Unlock"));
                     sync::Mutex::Unlock(r_);
                 }));
@@ -95,7 +95,7 @@ pub fn halve(mut n: isize) -> (isize, error) {
 pub fn worker(
     mut ctx: context::Context,
     mut jobs: RecvChan<Job>,
-    mut results: SendChan<Result_>,
+    mut results: SendChan<Result>,
     mut stats: Ptr<Stats>,
 ) {
     {
@@ -114,10 +114,10 @@ pub fn worker(
                         }
                         let (mut output, mut err): (isize, error) = halve(job.Input);
                         Stats::record(stats, err);
-                        results.send(Result_ {
+                        results.send(Result {
                             Job: job,
                             Output: output,
-                            Err_: err,
+                            Err: err,
                         });
                     }
                     _ => unreachable!(),
@@ -127,21 +127,21 @@ pub fn worker(
     }
 }
 
-pub fn run(mut inputs: Slice<isize>, mut workers: isize) -> (Slice<Result_>, Ptr<Stats>) {
-    let result0 = Ptr::<Slice<Result_>>::new_zero();
-    let result1 = Ptr::<Ptr<Stats>>::new_zero();
+pub fn run(mut inputs: Slice<isize>, mut workers: isize) -> (Slice<Result>, Ptr<Stats>) {
+    let result0_ = Ptr::<Slice<Result>>::new_zero();
+    let result1_ = Ptr::<Ptr<Stats>>::new_zero();
     defer_scope(|defers| {
         let (mut ctx, mut cancel): (context::Context, context::CancelFunc) =
             context::WithTimeout(context::Background(), time::Minute);
         {
             let f1 = cancel.0;
-            defers.push(Box::new(move || {
+            defers.push(std::boxed::Box::new(move || {
                 gort::panic::deferred_func(&f1);
                 f1.get()();
             }));
         }
         let mut jobs: Chan<Job> = Chan::<Job>::new(0);
-        let mut results: Chan<Result_> = Chan::<Result_>::new(workers);
+        let mut results: Chan<Result> = Chan::<Result>::new(workers);
         let mut stats: Ptr<Stats> = Ptr::new(Stats { ..Zero::zero() });
         let wg: Ptr<sync::WaitGroup> = Ptr::new_zero();
         for k2 in 0..(workers) {
@@ -151,7 +151,7 @@ pub fn run(mut inputs: Slice<isize>, mut workers: isize) -> (Slice<Result_>, Ptr
                     defer_scope(|defers| {
                         {
                             let r_ = wg;
-                            defers.push(Box::new(move || {
+                            defers.push(std::boxed::Box::new(move || {
                                 gort::panic::deferred(Some("(*sync.WaitGroup).Done"));
                                 sync::WaitGroup::Done(r_);
                             }));
@@ -166,7 +166,7 @@ pub fn run(mut inputs: Slice<isize>, mut workers: isize) -> (Slice<Result_>, Ptr
                 defer_scope(|defers| {
                     {
                         let arg4 = jobs;
-                        defers.push(Box::new(move || {
+                        defers.push(std::boxed::Box::new(move || {
                             arg4.close();
                         }));
                     }
@@ -188,11 +188,11 @@ pub fn run(mut inputs: Slice<isize>, mut workers: isize) -> (Slice<Result_>, Ptr
                 results.close();
             });
         }
-        let mut ordered: Slice<Result_> = Slice::<Result_>::make_len(inputs.len());
+        let mut ordered: Slice<Result> = Slice::<Result>::make_len(inputs.len());
         {
             let ch10 = results;
             while let Some(k7) = ch10.recv_until_closed() {
-                let mut result: Result_ = k7;
+                let mut result: Result = k7;
                 {
                     let t9 = ordered;
                     let value = result;
@@ -203,28 +203,28 @@ pub fn run(mut inputs: Slice<isize>, mut workers: isize) -> (Slice<Result_>, Ptr
         {
             let r11 = ordered;
             let r12 = stats;
-            result0.store(r11);
-            result1.store(r12);
+            result0_.store(r11);
+            result1_.store(r12);
             return;
         }
     });
-    (result0.load(), result1.load())
+    (result0_.load(), result1_.load())
 }
 
 pub fn main_go() {
-    let (mut results, mut stats): (Slice<Result_>, Ptr<Stats>) = run(
+    let (mut results, mut stats): (Slice<Result>, Ptr<Stats>) = run(
         Slice::from(vec![4isize, 7isize, 10isize, 3isize, 0isize]),
         3isize,
     );
     for (k1, v2) in results.range() {
-        let mut r: Result_ = v2;
+        let mut r: Result = v2;
         if {
             let a3 = errOdd().load();
-            errors::Is(r.Err_, a3)
+            errors::Is(r.Err, a3)
         } {
             {
                 let a4 = Iface::new(r.Job.ID);
-                let a5 = r.Err_.to_any();
+                let a5 = r.Err.to_any();
                 fmt::Printf(
                     GoString::lit("job %d failed: %v\n"),
                     Variadic(Slice::from(vec![a4, a5])),
@@ -259,7 +259,7 @@ pub fn main_go() {
             defer_scope(|defers| {
                 {
                     let arg11 = ticks;
-                    defers.push(Box::new(move || {
+                    defers.push(std::boxed::Box::new(move || {
                         arg11.close();
                     }));
                 }
@@ -318,10 +318,10 @@ go_metadata! {
 }
 
 go_metadata! {
-    struct Result_("main.Result", "main", 40, comparable as "Result") {
+    struct Result("main.Result", "main", 40, comparable) {
         exported Job: Job,
         exported Output: isize,
-        exported Err_: error as "Err",
+        exported Err: error,
     }
 }
 

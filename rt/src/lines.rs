@@ -20,7 +20,7 @@ use std::sync::{Mutex, OnceLock};
 #[macro_export]
 macro_rules! line_tables {
     ($($(#[$cfg:meta])* $file:literal),* $(,)?) => {
-        $crate::linked_entries!("go_lines", GO_LINES: [&[u8]; { const N: usize = [$($(#[$cfg])* $file),*].len(); N }] = [$($(#[$cfg])* include_bytes!($file)),*]);
+        $crate::linked_entries!("go_lines", GO_LINES_: [&[u8]; { const N: usize = [$($(#[$cfg])* $file),*].len(); N }] = [$($(#[$cfg])* include_bytes!($file)),*]);
     };
 }
 

@@ -278,7 +278,7 @@ pub fn main_go() {
         match range_exit.load() {
             "" => {}
             "break" => range_exit.store(""),
-            x => unreachable!("go2rust: range over a function left {x}"),
+            x_ => unreachable!("go2rust: range over a function left {x_}"),
         }
     }
     {

@@ -196,7 +196,7 @@ func (e *Emitter) anonStruct(st *types.Struct) string {
 	// names.
 	h := fnv.New32a()
 	h.Write([]byte(structShape(st)))
-	fmt.Fprintf(&b, "_%06x", h.Sum32()&0xffffff)
+	fmt.Fprintf(&b, "_%06x_", h.Sum32()&0xffffff)
 	return b.String()
 }
 
@@ -315,7 +315,7 @@ func anonIface(it *types.Interface) string {
 	}
 	h := fnv.New32a()
 	h.Write([]byte(ifaceShape(it)))
-	fmt.Fprintf(&b, "_%06x", h.Sum32()&0xffffff)
+	fmt.Fprintf(&b, "_%06x_", h.Sum32()&0xffffff)
 	return b.String()
 }
 

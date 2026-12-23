@@ -32,8 +32,8 @@ gort::type_links![
     Func<dyn Fn(GoString, Variadic<Iface>) -> error + Send + Sync>,
     Func<dyn Fn(Iface, Func<dyn Fn(isize, isize) -> bool + Send + Sync>) + Send + Sync>,
     Func<dyn Fn(Ptr<Store>) + Send + Sync>,
-    Func<dyn Fn(Variadic<Option_>) -> Ptr<Store> + Send + Sync>,
-    Func<dyn Fn(isize) -> Option_ + Send + Sync>,
+    Func<dyn Fn(Variadic<Option>) -> Ptr<Store> + Send + Sync>,
+    Func<dyn Fn(isize) -> Option + Send + Sync>,
     Func<dyn Fn(isize, isize) -> bool + Send + Sync>,
     Map<GoString, Ptr<Line>>,
     Ptr<Line>,
@@ -42,7 +42,7 @@ gort::type_links![
     Slice<GoString>,
     Slice<Iface>,
     Slice<Line>,
-    Slice<Option_>,
+    Slice<Option>,
     [GoString; 3],
 ];
 
@@ -54,7 +54,7 @@ pub fn init() {
         go_errors::init();
         go_fmt::init();
         go_sort::init();
-        init_ErrNotFound();
+        init_ErrNotFound_();
     });
 }
 

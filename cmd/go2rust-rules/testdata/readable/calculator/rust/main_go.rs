@@ -64,7 +64,7 @@ impl Node {
         let f_ = this_.method::<fn(&gort::Val, Map<GoString, f64>) -> f64>(0);
         f_(this_.val(), a0_)
     }
-    pub fn String_(this_: &NonEmpty) -> GoString {
+    pub fn String(this_: &NonEmpty) -> GoString {
         let f_ = this_.method::<fn(&gort::Val) -> GoString>(1);
         f_(this_.val())
     }
@@ -123,19 +123,19 @@ impl Binary {
 }
 
 impl Literal {
-    pub fn String_(mut self) -> GoString {
+    pub fn String(mut self) -> GoString {
         return strconv::FormatFloat(self.0, 103u8, (-1isize), 64isize);
     }
 }
 
 impl Variable {
-    pub fn String_(mut self) -> GoString {
+    pub fn String(mut self) -> GoString {
         return self.0;
     }
 }
 
 impl Binary {
-    pub fn String_(mut n: Ptr<Binary>) -> GoString {
+    pub fn String(mut n: Ptr<Binary>) -> GoString {
         return {
             let a1 = n.with(|v_| v_.Left).to_any();
             let a2 = Iface::new(n.with(|v_| v_.Op));
@@ -250,7 +250,7 @@ pub fn precedence() -> Ptr<Map<GoString, isize>> {
     static V: std::sync::OnceLock<Ptr<Map<GoString, isize>>> = std::sync::OnceLock::new();
     *V.get_or_init(|| Ptr::<Map<GoString, isize>>::new_zero())
 }
-pub(crate) fn init_precedence() {
+pub(crate) fn init_precedence_() {
     precedence().store(Map::from(vec![
         (GoString::lit("+"), 1isize),
         (GoString::lit("-"), 1isize),
@@ -444,14 +444,14 @@ go_metadata! {
     newtype Literal("main.Literal", "main", 8, comparable, Float64)
     f64, compare, order, number => gort::Parts::None;
     value Eval(a0_: Map<GoString, f64>) -> f64 = "Eval(map[string]float64) float64";
-    value String_ as "String"() -> GoString = "String() string";
+    value String() -> GoString = "String() string";
 }
 
 go_metadata! {
     newtype Variable("main.Variable", "main", 16, comparable, String)
     GoString, compare, order => gort::Parts::None;
     value Eval(a0_: Map<GoString, f64>) -> f64 = "Eval(map[string]float64) float64";
-    value String_ as "String"() -> GoString = "String() string";
+    value String() -> GoString = "String() string";
 }
 
 go_metadata! {
@@ -461,7 +461,7 @@ go_metadata! {
         exported Right: Node,
     }
     pointer Eval(a0_: Map<GoString, f64>) -> f64 = "Eval(map[string]float64) float64";
-    pointer String_ as "String"() -> GoString = "String() string";
+    pointer String() -> GoString = "String() string";
 }
 
 go_metadata! {

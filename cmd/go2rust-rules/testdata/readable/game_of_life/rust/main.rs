@@ -52,7 +52,7 @@ pub fn init() {
         go_internal_runtime_maps::init();
         go_fmt::init();
         go_strings::init();
-        init_conway();
+        init_conway_();
     });
 }
 
