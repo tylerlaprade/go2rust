@@ -51,6 +51,7 @@ impl Sources {
 
 type Frame = [u32; 3];
 struct Index {
+    base: u64,
     text: u64,
     end: u64,
     frames: Vec<Frame>,
@@ -75,8 +76,8 @@ impl Index {
                 .push(((start - self.text) as u32, (end - self.text) as u32, id));
         }
     }
-    fn encode(&mut self, base: u64) -> Result<Vec<u8>> {
-        if self.end - base > u64::from(u32::MAX) {
+    fn encode(&mut self) -> Result<Vec<u8>> {
+        if self.end - self.base > u64::from(u32::MAX) {
             return Err("code exceeds 32-bit image offsets".into());
         }
         if !self
@@ -89,7 +90,7 @@ impl Index {
         self.spans.sort_unstable();
         let mut data = source::MAGIC.to_vec();
         let mut put = |v: u32| data.extend_from_slice(&v.to_le_bytes());
-        put((self.text - base) as u32);
+        put((self.text - self.base) as u32);
         put(self.frames.len() as u32);
         for frame in &self.frames {
             for v in frame {
@@ -156,6 +157,7 @@ fn link(dir: &Path) -> Result<()> {
             .address()
     };
     let mut index = Index {
+        base,
         text: text.address(),
         end: text.address() + text.size(),
         frames: vec![[0; 3]],
@@ -164,8 +166,8 @@ fn link(dir: &Path) -> Result<()> {
     };
     let lines = section(&image, "go_lines")?;
     let sources = Sources::read(lines)?;
-    linker.positions(dir, &first, base, &mut index, &sources)?;
-    let data = index.encode(base)?;
+    linker.positions(&first, &mut index, &sources)?;
+    let data = index.encode()?;
     let encoded = Instant::now();
     linker.link(dir, &data)?;
     let second = fs::read(output)?;
@@ -220,6 +222,7 @@ mod tests {
 
     fn index() -> Index {
         Index {
+            base: 0x1_0000_3000,
             text: 0x1_0000_4000,
             end: 0x1_0000_8000,
             frames: vec![[0; 3]],
@@ -233,7 +236,7 @@ mod tests {
         let mut idx = index();
         let runner = idx.frame(0, DEFER | PANIC, 0, 0);
         idx.span(idx.text, idx.text + 16, runner);
-        assert!(idx.encode(0x1_0000_0000).is_err());
+        assert!(idx.encode().is_err());
     }
 
     #[test]
@@ -245,7 +248,7 @@ mod tests {
         idx.span(text + 32, text + 48, inner);
         idx.span(text + 8, text + 12, inner);
         idx.span(text + 12, text + 16, inner);
-        let data = idx.encode(text - 4096).unwrap();
+        let data = idx.encode().unwrap();
         assert_eq!(&data[..4], b"GOP1");
         let words: Vec<_> = data[4..]
             .as_chunks::<4>()

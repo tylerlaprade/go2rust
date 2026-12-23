@@ -11,9 +11,9 @@ pub fn install(dir: &Path) -> Result<()> {
     let mut path = env::var_os("PATH").ok_or("missing PATH")?;
     for (k, v) in tool.env() {
         if k.eq_ignore_ascii_case("PATH") {
-            path = v.clone()
+            path.clone_from(v);
         } else if k.eq_ignore_ascii_case("LIB") {
-            println!("cargo:rustc-env=LIB={}", v.to_string_lossy())
+            println!("cargo:rustc-env=LIB={}", v.to_string_lossy());
         }
     }
     let path = env::join_paths(std::iter::once(dir.to_owned()).chain(env::split_paths(&path)))?;
@@ -51,8 +51,11 @@ pub fn requested(arch: Architecture, args: Vec<OsString>) -> Result<Link> {
         let output = if let Some(path) = arg.strip_prefix('@') {
             let data = fs::read(path)?;
             let units: Vec<_> = data
-                .chunks_exact(2)
-                .map(|b| u16::from_le_bytes([b[0], b[1]]))
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .copied()
+                .map(u16::from_le_bytes)
                 .collect();
             String::from_utf16(&units)?.lines().find_map(out)
         } else {
@@ -71,7 +74,8 @@ pub fn requested(arch: Architecture, args: Vec<OsString>) -> Result<Link> {
     Err("missing MSVC /OUT argument".into())
 }
 
-pub fn positions(exe: &Path, base: u64, index: &mut Index, sources: &Sources) -> Result<()> {
+pub fn positions(exe: &Path, index: &mut Index, sources: &Sources) -> Result<()> {
+    let base = index.base;
     let mut pdb = PDB::open(fs::File::open(exe.with_extension("pdb"))?)?;
     let map = pdb.address_map()?;
     let info = pdb.debug_information()?;
@@ -126,16 +130,16 @@ pub fn positions(exe: &Path, base: u64, index: &mut Index, sources: &Sources) ->
                 source,
                 flags,
                 id,
-                (base + loc.start_rva as u64).wrapping_sub(index.text) as u32,
+                (base + u64::from(loc.start_rva)).wrapping_sub(index.text) as u32,
             );
         }
-        let next = rows.get(i + 1).map(|r| r.0).unwrap_or(u32::MAX);
+        let next = rows.get(i + 1).map_or(u32::MAX, |r| r.0);
         let end = len
             .map_or(next, |n| start.saturating_add(n))
             .min(next)
             .min(loc.end_rva.unwrap_or(next));
         if end > start {
-            index.span(base + start as u64, base + end as u64, id)
+            index.span(base + u64::from(start), base + u64::from(end), id);
         }
     }
     Ok(())

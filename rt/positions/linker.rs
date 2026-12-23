@@ -53,25 +53,25 @@ pub fn install() -> Result<()> {
                     .stdout
                     .windows(5)
                     .any(|s| s == b"clang");
-            if !clang {
+            if clang {
+                for name in ["ld", "ld.lld", "ld.bfd", "ld.gold", "ld.mold"] {
+                    install(name)?;
+                }
+                println!("cargo:rustc-link-arg-bins=-B{}", dir.display());
+            } else {
                 install("coordinate")?;
                 println!("cargo:rustc-link-arg-bins=-wrapper");
                 println!(
                     "cargo:rustc-link-arg-bins={}",
                     dir.join("coordinate").display()
                 );
-            } else {
-                for name in ["ld", "ld.lld", "ld.bfd", "ld.gold", "ld.mold"] {
-                    install(name)?;
-                }
-                println!("cargo:rustc-link-arg-bins=-B{}", dir.display());
             }
             println!("cargo:rustc-link-arg-bins=-Wl,{REQUIRED}");
         }
         #[cfg(windows)]
         "windows" => {
             install("link.exe")?;
-            windows::install(&dir)?
+            windows::install(&dir)?;
         }
         _ if env::var("TARGET")? != env::var("HOST")? => {
             println!("cargo:rustc-link-arg-bins={REQUIRED}");
@@ -180,19 +180,12 @@ impl Link {
         run(cmd.arg(path))
     }
 
-    pub fn positions(
-        &self,
-        _dir: &Path,
-        bytes: &[u8],
-        _base: u64,
-        index: &mut Index,
-        sources: &Sources,
-    ) -> Result<()> {
+    pub fn positions(&self, bytes: &[u8], index: &mut Index, sources: &Sources) -> Result<()> {
         match self.target {
             Target::Darwin => darwin::read(bytes, index, sources),
             Target::Linux => dwarf::read(bytes, index, sources, Some),
             #[cfg(windows)]
-            Target::Windows => windows::positions(&self.output, _base, index, sources),
+            Target::Windows => windows::positions(&self.output, index, sources),
         }
     }
 }
