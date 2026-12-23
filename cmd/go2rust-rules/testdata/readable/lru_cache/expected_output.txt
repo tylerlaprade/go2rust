@@ -1,0 +1,7 @@
+evicted two 2
+two found: false
+three 3
+one 1
+6 21.75
+[1 4 9]
+[a b c]

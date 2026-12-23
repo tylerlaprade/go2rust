@@ -1,0 +1,23 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/example_com_under_kit_",
+    "vendor/go2rust_stdlib_stubs",
+]
+
+[package]
+name = "names_ending_in_underscores"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "names_ending_in_underscores"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+example_com_under_kit_ = { path = "vendor/example_com_under_kit_" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }

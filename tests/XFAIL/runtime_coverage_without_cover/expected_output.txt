@@ -1,0 +1,6 @@
+error: no meta-data available (binary not built with -cover?)
+WriteCounters invoked for program built with -covermode=<invalid> (please use -covermode=atomic)
+error: no meta-data available (binary not built with -cover?)
+WriteCountersDir invoked for program built with -covermode=<invalid> (please use -covermode=atomic)
+program not built with -cover
+0

@@ -12,23 +12,29 @@ import (
 // CrateRoot writes the root of a package's crate: its file modules and
 // the package initializer (imports first, then variables in Go's order,
 // then the init functions).
-func (e *Emitter) CrateRoot(mods []string, inits []*types.Initializer, imports []string) string {
+func (e *Emitter) CrateRoot(mods []string, inits []*types.Initializer, imports []string, runtimeAdapter string) string {
+	e.tmp = 0
 	var b strings.Builder
 	b.WriteString("// Translated from Go by go2rust.\n")
 	b.WriteString("#![allow(non_snake_case, non_camel_case_types, non_upper_case_globals, unused_mut, unused_variables, unused_parens, unreachable_code, arithmetic_overflow, unconditional_panic, dead_code, unused_imports, unused_braces, clippy::all)]\n\n")
 	b.WriteString("use gort::prelude::*;\n")
 	// The imported packages by name, for the declarations below.
 	named := map[string]bool{}
+	var uses []string
 	for _, imp := range e.pkg.Imports() {
-		if imp.Path() == "unsafe" || named[imp.Name()] {
+		if imp.Path() == "unsafe" || named[imp.Name()] || e.pkg.Scope().Lookup(imp.Name()) != nil {
 			continue
 		}
 		named[imp.Name()] = true
-		fmt.Fprintf(&b, "use %s as %s;\n", CrateName(imp.Path()), ident(imp.Name()))
+		uses = append(uses, fmt.Sprintf("use %s as %s;\n", CrateName(imp.Path()), ident(imp.Name())))
 	}
-	b.WriteString("\n")
+	sort.Strings(uses)
+	b.WriteString(strings.Join(uses, "") + "\n")
 	for _, m := range mods {
 		fmt.Fprintf(&b, "mod %s;\npub use %s::*;\n", m, m)
+	}
+	if runtimeAdapter != "" {
+		fmt.Fprintf(&b, "#[path = %q]\nmod runtime_adapter;\n", runtimeAdapter)
 	}
 	// The package's unnamed struct types, each a Rust struct, and its
 	// unnamed interface types with methods, each a newtype of Iface.
@@ -37,19 +43,21 @@ func (e *Emitter) CrateRoot(mods []string, inits []*types.Initializer, imports [
 		case *types.Struct:
 			b.WriteString("\n" + e.anonStructDecl(t))
 		case *types.Interface:
-			b.WriteString("\n" + e.interfaceDecl(anonIface(t), t, nil))
+			b.WriteString("\n" + shapeIfaceDecl(anonIface(t), t))
 		}
 	}
 	if links := e.typeLinks(); len(links) > 0 {
-		b.WriteString("\n/// The package's unnamed types, which reflect finds by their strings\n/// (gort::abi::typelinks).\n#[used]\n#[link_section = \"go_types\"]\n")
-		fmt.Fprintf(&b, "static GO_TYPES: [fn() -> &'static gort::Type; %d] = [\n", len(links))
+		b.WriteString("\n// The package's unnamed types, which reflect finds by their strings\n// (gort::abi::typelinks).\ngort::type_links![\n")
 		for _, t := range links {
-			fmt.Fprintf(&b, "    <%s as GoType>::go_type,\n", e.rustType(t))
+			fmt.Fprintf(&b, "    %s,\n", e.rustType(t))
 		}
 		b.WriteString("];\n")
 	}
 	b.WriteString("\n/// The package initializer: the imported packages', then the\n/// package's variables in Go's order, then its init functions.\n")
 	b.WriteString("pub fn init() {\n    static DONE: std::sync::Once = std::sync::Once::new();\n    DONE.call_once(|| {\n")
+	if runtimeAdapter != "" {
+		b.WriteString("        runtime_adapter::install();\n")
+	}
 	for _, imp := range imports {
 		fmt.Fprintf(&b, "        %s::init();\n", CrateName(imp))
 	}
@@ -57,7 +65,7 @@ func (e *Emitter) CrateRoot(mods []string, inits []*types.Initializer, imports [
 		fmt.Fprintf(&b, "        %s();\n", e.initializerName(in))
 	}
 	for i := range e.initFuncs() {
-		fmt.Fprintf(&b, "        init_%d();\n", i+1)
+		fmt.Fprintf(&b, "        init_%d_();\n", i+1)
 	}
 	b.WriteString("    });\n}\n")
 	return b.String()
@@ -69,19 +77,16 @@ func ProgramEntry() string {
 	return "\nfn main() {\n    gort::run_main(|| {\n        init();\n        main_go();\n    })\n}\n"
 }
 
-// initializerName names the function that runs one initializer:
-// init_ and the variable's name, or init_blank_ and the initializer's
-// place in Go's order for var _ = x.
 func (e *Emitter) initializerName(in *types.Initializer) string {
 	if n := in.Lhs[0].Name(); n != "_" {
-		return "init_" + n
+		return "init_" + strings.TrimPrefix(ident(n), "r#") + "_"
 	}
 	for i, x := range e.facts.Types.InitOrder {
 		if x == in {
-			return fmt.Sprintf("init_blank_%d", i)
+			return fmt.Sprintf("init_%d_blank_", i)
 		}
 	}
-	return "init_blank"
+	panic("rules: an initializer not in its package's order")
 }
 
 // initializer assigns package variables their initial values.
@@ -108,8 +113,6 @@ func (e *Emitter) initializer(in *types.Initializer) string {
 	return b.String()
 }
 
-// initFuncs are the package's init functions in source order: init_1,
-// init_2, … in Rust.
 func (e *Emitter) initFuncs() []*ast.FuncDecl {
 	var fs []*ast.FuncDecl
 	for node := range e.facts.Funcs {

@@ -1,0 +1,11 @@
+[package]
+name = "append_past_the_largest_length_panics"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "append_past_the_largest_length_panics"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

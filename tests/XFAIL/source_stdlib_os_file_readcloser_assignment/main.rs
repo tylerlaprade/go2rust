@@ -72,25 +72,19 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
         };
     }
     go_panic_display_text!(i64, i32, i16, i8, u64, u32, u16, u8, usize, isize, bool, char);
-    // Go prints a float in a panic as +1.500000e+000; a float32 is widened
-    // to float64 first, as Go's print does.
     let __float = __payload
         .downcast_ref::<f64>()
-        .copied()
-        .or_else(|| __payload.downcast_ref::<f32>().map(|__value| *__value as f64));
-    if let Some(__value) = __float {
-        if __value.is_nan() {
-            return String::from("NaN");
+        .map(|__value| (format!("{:e}", __value), __value.to_string()))
+        .or_else(|| __payload.downcast_ref::<f32>().map(|__value| (format!("{:e}", __value), __value.to_string())));
+    if let Some((__scientific, __plain)) = __float {
+        let Some((__digits, __exponent)) = __scientific.split_once('e') else {
+            return __plain.replace("inf", "Inf").replacen("Inf", if __plain.starts_with('-') { "Inf" } else { "+Inf" }, 1);
+        };
+        let __exponent: i32 = __exponent.parse().unwrap();
+        if (-4..6).contains(&__exponent) {
+            return __plain;
         }
-        if __value.is_infinite() {
-            return String::from(if __value > 0.0 { "+Inf" } else { "-Inf" });
-        }
-        let __text = format!("{:+.6e}", __value);
-        if let Some((__mantissa, __exponent)) = __text.split_once('e') {
-            let __exponent: i32 = __exponent.parse().unwrap_or(0);
-            return format!("{}e{}{:03}", __mantissa, if __exponent < 0 { '-' } else { '+' }, __exponent.abs());
-        }
-        return __text;
+        return format!("{}e{}{:02}", __digits, if __exponent < 0 { '-' } else { '+' }, __exponent.abs());
     }
     String::from(GO_UNPRINTABLE_PANIC_VALUE)
 }
@@ -130,22 +124,21 @@ fn main() {
     ::errors::__go_init_all();
     ::internal_abi::__go_init_all();
     ::internal_asan::__go_init_all();
-    ::internal_bisect::__go_init_all();
     ::internal_bytealg::__go_init_all();
     ::internal_byteorder::__go_init_all();
     ::internal_filepathlite::__go_init_all();
     ::internal_goarch::__go_init_all();
-    ::internal_godebug::__go_init_all();
-    ::internal_godebugs::__go_init_all();
-    ::internal_itoa::__go_init_all();
     ::internal_msan::__go_init_all();
     ::internal_oserror::__go_init_all();
     ::internal_poll::__go_init_all();
     ::internal_race::__go_init_all();
     ::internal_reflectlite::__go_init_all();
-    ::internal_runtime_syscall::__go_init_all();
+    ::internal_runtime_atomic::__go_init_all();
+    ::internal_runtime_syscall_linux::__go_init_all();
+    ::internal_strconv::__go_init_all();
     ::internal_stringslite::__go_init_all();
     ::internal_sync::__go_init_all();
+    ::internal_synctest::__go_init_all();
     ::internal_syscall_execenv::__go_init_all();
     ::internal_syscall_unix::__go_init_all();
     ::internal_testlog::__go_init_all();

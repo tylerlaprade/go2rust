@@ -9,6 +9,8 @@ The last Go program you'll ever need!
 
 A conservative Go-to-Rust transpiler that prioritizes correctness over performance.
 
+Translated programs must build and run on every [supported target](#supported-targets).
+
 ## Usage
 
 ```bash
@@ -52,10 +54,22 @@ specification leaves the order of evaluation open, it follows gc's: a
 Go-to-Go pass (`order/`) moves the calls gc makes before a statement's
 other operands into variables first.
 
+On macOS, keep the Cargo build directory if the program needs Go source
+positions at runtime. Moving just the executable can lose those positions.
+
+Calling a value method on a nil `*T` through an interface always panics with
+`value method main.T.F called using nil *T pointer`; where Go 1.27's compiler
+can see which type the interface holds, Go says `invalid memory address or nil
+pointer dereference` instead.
+
 ```bash
 go build -o go2rust-rules ./cmd/go2rust-rules
 ./go2rust-rules -runtime rt -cache /tmp/go2rust-cache ./tests/hello_world /tmp/hello
 (cd /tmp/hello && cargo run)
+
+# One system's translation builds and runs on the others
+tools/rules_cross.sh translate <dir>
+tools/rules_cross.sh run <dir>
 
 # Fixtures through the rule emitter
 tools/rules_fixtures.sh [fixture ...]
@@ -65,10 +79,36 @@ tools/rules_fixtures.sh [fixture ...]
 tools/rules_selfhost.sh
 ```
 
+It needs Go 1.27, whose standard library the runtime matches, and stops at
+once when the `go` command is another release.
+
+### Supported targets
+
+- `darwin/amd64`
+- `darwin/arm64`
+- `linux/amd64`
+- `linux/arm64`
+
+One translation covers every target above, whichever system wrote it.
+A Go file with a build constraint becomes a module with
+the matching `#[cfg]`, and everything the targets share is written
+once. `-targets linux/amd64,linux/arm64` translates for fewer. The
+translator stops, naming the target, when the program does not type-check
+for one of them, and names on stderr each of the program's Go files that
+no target builds, such as `_windows.go`. To move a translation to another
+machine, keep the output, the `-cache` directory and the `-runtime`
+directory in one folder and move the folder.
+
 It self-hosts: built from its own Rust translation, it writes the same Rust
-for all 136 packages of its source (go/types, go/parser,
+for all 139 packages of its source (go/types, go/parser,
 x/tools/go/packages, encoding/json, os/exec and the rest of what they use)
 as the Go-built translator does.
+
+Its maps are Go's: `internal/runtime/maps`, Go's swiss map, is translated
+from source, and the runtime calls it through a small adapter
+(`rt/adapters/internal/runtime/maps.rs`). A translated program's map
+behaves as Go's does when goroutines share it, when a range deletes from
+it, and in the order a range visits it.
 
 Its `reflect` is Go's, translated from source like the rest of the
 standard library, over the runtime's hooks (`rt/src/native/reflect.rs`:
@@ -785,3 +825,5 @@ The `tests/XFAIL/` directory contains tests for features not yet implemented. Th
 ### Contributing XFAIL Tests
 
 To report an unimplemented or broken feature, create a pull request adding `tests/XFAIL/feature_name/main.go` with compilable, deterministic Go code.
+
+Run `./test.sh feature_name` to generate the snapshots and register the fixture in `tests.bats`. If the legacy translator passes the test, the script moves the fixture to `tests/` and updates its registration. Commit `tests.bats` and the fixture directory together.

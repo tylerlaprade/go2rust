@@ -25,6 +25,8 @@ func (e *Emitter) call(x *ast.CallExpr) string {
 			// unsafe.Sizeof and friends.
 			return e.builtin(x, "unsafe."+b.Name())
 		}
+	}
+	if sel, ok := selectorOf(fun); ok {
 		if s := e.facts.Types.Selections[sel]; s != nil && s.Kind() == types.MethodVal {
 			return e.methodCall(x, sel, s)
 		}
@@ -138,9 +140,9 @@ func (e *Emitter) packVariadic(sig *types.Signature, vals []string, x *ast.CallE
 		return append(vals[:n:n], "Variadic("+vals[n]+")")
 	}
 	extra := vals[n:]
-	packed := "Slice::nil()"
+	packed := "gort::Slice::nil()"
 	if len(extra) > 0 {
-		packed = "Slice::from(vec![" + strings.Join(extra, ", ") + "])"
+		packed = "gort::Slice::from(vec![" + strings.Join(extra, ", ") + "])"
 	}
 	return append(vals[:n:n], "Variadic("+packed+")")
 }
@@ -174,9 +176,8 @@ func (e *Emitter) methodCall(x *ast.CallExpr, fun *ast.SelectorExpr, sel *types.
 		return block(append(rpre, pre...), e.ifaceCall(static, m, recv, args))
 	}
 	recv, rpre := e.receiver(fun.X, sel)
-	pre, args := e.args(x, sig)
-	owner := e.methodOwner(m)
-	return block(append(rpre, pre...), owner+"::"+ident(m.Name())+"("+strings.Join(append([]string{recv}, args...), ", ")+")")
+	pre, args := e.args(x, e.instantiatedSig(fun.Sel, sig))
+	return block(append(rpre, pre...), e.methodName(m, fun.Sel)+"("+strings.Join(append([]string{recv}, args...), ", ")+")")
 }
 
 // ifaceCall calls method m through recv, a value of the interface type
@@ -202,7 +203,7 @@ func (e *Emitter) ifaceCall(t types.Type, m *types.Func, recv string, args []str
 		}
 	}
 	if owner != "" {
-		return owner + "::" + ident(m.Name()) + "(&" + recv + prefixComma(args) + ")"
+		return owner + "::" + memberIdent(m.Name()) + "(&" + recv + prefixComma(args) + ")"
 	}
 	sig := m.Type().(*types.Signature)
 	var ts []string
@@ -242,6 +243,41 @@ func (e *Emitter) methodOwner(m *types.Func) string {
 		return e.objName(n.Obj())
 	}
 	return e.rustType(recv)
+}
+
+func (e *Emitter) methodName(m *types.Func, id *ast.Ident) string {
+	return e.methodOwner(m) + "::" + memberIdent(m.Name()) + e.typeArgs(id)
+}
+
+func (e *Emitter) typeArgs(id *ast.Ident) string {
+	args := e.facts.Types.Instances[id].TypeArgs
+	if args.Len() == 0 {
+		return ""
+	}
+	var names []string
+	for i := 0; i < args.Len(); i++ {
+		names = append(names, e.rustType(args.At(i)))
+	}
+	return "::<" + strings.Join(names, ", ") + ">"
+}
+
+func (e *Emitter) instantiatedSig(id *ast.Ident, sig *types.Signature) *types.Signature {
+	if inst, ok := e.facts.Types.Instances[id]; ok {
+		return inst.Type.(*types.Signature)
+	}
+	return sig
+}
+
+func selectorOf(fun ast.Expr) (*ast.SelectorExpr, bool) {
+	switch f := unparen(fun).(type) {
+	case *ast.SelectorExpr:
+		return f, true
+	case *ast.IndexExpr:
+		return selectorOf(f.X)
+	case *ast.IndexListExpr:
+		return selectorOf(f.X)
+	}
+	return nil, false
 }
 
 // receiver is the receiver argument of a concrete method call: the
@@ -307,23 +343,25 @@ func (e *Emitter) receiver(x ast.Expr, sel *types.Selection) (string, []string) 
 // methodValue is x.M not called: a function that calls M on the receiver
 // as it is now (4.4).
 func (e *Emitter) methodValue(x *ast.SelectorExpr, sel *types.Selection) string {
-	sig := sel.Obj().Type().(*types.Signature)
+	sig := e.instantiatedSig(x.Sel, sel.Obj().Type().(*types.Signature))
 	var ps, as []string
 	for i := 0; i < sig.Params().Len(); i++ {
-		a := fmt.Sprintf("a%d", i)
+		a := fmt.Sprintf("a%d_", i)
 		ps = append(ps, a+": "+e.paramType(sig, i))
 		as = append(as, a)
 	}
 	res := e.tupleType(sig.Results())
 	pre, call := e.boundMethod(x, sel)
-	// The closure keeps r, and calls through a copy each time.
-	return block(pre, fmt.Sprintf("Func::method(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, call("r", as)))
+	return block(pre, fmt.Sprintf("%smove |%s| -> %s { %s })", e.methodCtor(sel.Obj().(*types.Func), "r_.ty()"), strings.Join(ps, ", "), res, call("r_", as)))
 }
 
-// boundMethod evaluates x.M's receiver, as a method value does: the
-// statements that bind it to r, and the call of the method on a receiver
-// with arguments. A method value of a nil interface panics where it is
-// made; a type parameter's value is called through an interface too.
+func (e *Emitter) methodCtor(m *types.Func, dynamic string) string {
+	if isInterface(m.Type().(*types.Signature).Recv().Type()) {
+		return fmt.Sprintf("gort::Func::interface_method(%s, %q, ", dynamic, m.Name())
+	}
+	return fmt.Sprintf("gort::Func::method(%s, ", rustStrLit(frameName(m)))
+}
+
 func (e *Emitter) boundMethod(x *ast.SelectorExpr, sel *types.Selection) ([]string, func(r string, args []string) string) {
 	m := sel.Obj().(*types.Func)
 	if owner := m.Type().(*types.Signature).Recv().Type(); isInterface(owner) {
@@ -339,31 +377,31 @@ func (e *Emitter) boundMethod(x *ast.SelectorExpr, sel *types.Selection) ([]stri
 			recv, pre = e.receiver(x.X, sel)
 			static = ifaceRecvType(e.typeOf(x.X), sel)
 		}
-		return append(pre, "let r = "+recv+";", "if r.is_nil() { gort::panic::nil_deref() }"), func(r string, args []string) string {
+		return append(pre, "let r_ = "+recv+";", "if r_.is_nil() { gort::panic::nil_deref() }"), func(r string, args []string) string {
 			return e.ifaceCall(static, m, r, args)
 		}
 	}
 	recv, pre := e.receiver(x.X, sel)
-	return append(pre, "let r = "+recv+";"), func(r string, args []string) string {
-		return fmt.Sprintf("%s::%s(%s)", e.methodOwner(m), ident(m.Name()), strings.Join(append([]string{r}, args...), ", "))
+	return append(pre, "let r_ = "+recv+";"), func(r string, args []string) string {
+		return fmt.Sprintf("%s(%s)", e.methodName(m, x.Sel), strings.Join(append([]string{r}, args...), ", "))
 	}
 }
 
 // methodExpr is T.M: a function taking the receiver first.
 func (e *Emitter) methodExpr(x *ast.SelectorExpr, sel *types.Selection) string {
 	m := sel.Obj().(*types.Func)
-	sig := e.typeOf(x).(*types.Signature)
-	var ps, as []string
+	sig := e.instantiatedSig(x.Sel, m.Type().(*types.Signature))
+	ps, as := []string{"a0_: " + e.rustType(sel.Recv())}, []string{"a0_"}
 	for i := 0; i < sig.Params().Len(); i++ {
-		a := fmt.Sprintf("a%d", i)
+		a := fmt.Sprintf("a%d_", i+1)
 		ps = append(ps, a+": "+e.paramType(sig, i))
 		as = append(as, a)
 	}
 	res := e.tupleType(sig.Results())
 	if isInterface(sel.Recv()) {
-		return fmt.Sprintf("Func::method(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, e.ifaceCall(sel.Recv(), m, "a0", as[1:]))
+		return fmt.Sprintf("gort::Func::any_method(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, e.ifaceCall(sel.Recv(), m, "a0_", as[1:]))
 	}
-	return fmt.Sprintf("Func::method(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, e.selectedCall(sel, "a0", as[1:]))
+	return fmt.Sprintf("%smove |%s| -> %s { %s })", e.methodCtor(m, "None"), strings.Join(ps, ", "), res, e.selectedCall(sel, x.Sel, "a0_", as[1:]))
 }
 
 // ---- Conversions (4.8).
@@ -415,14 +453,14 @@ func (e *Emitter) conversion(x *ast.CallExpr) string {
 	case isString(tu) && isRuneSlice(fu):
 		r = "GoString::from_runes(&" + v + ")"
 		if elemNamed(fu) {
-			r = fmt.Sprintf("GoString::from_runes(&Slice::from(%s.as_slice().iter().map(|v_| %s).collect::<Vec<i32>>()))", v, e.under("(*v_)", fu.(*types.Slice).Elem()))
+			r = fmt.Sprintf("GoString::from_runes(&gort::Slice::from(%s.as_slice().iter().map(|v_| %s).collect::<std::vec::Vec<i32>>()))", v, e.under("(*v_)", fu.(*types.Slice).Elem()))
 		}
 	case isByteSlice(tu) && isString(fu):
-		r = "Slice::from(" + e.elemsOf(v+".as_bytes()", tu) + ")"
+		r = "gort::Slice::from(" + e.elemsOf(v+".as_bytes()", tu) + ")"
 	case isRuneSlice(tu) && isString(fu):
 		r = v + ".to_runes()"
 		if elemNamed(tu) {
-			r = "Slice::from(" + e.elemsOf(r+".as_slice()", tu) + ")"
+			r = "gort::Slice::from(" + e.elemsOf(r+".as_slice()", tu) + ")"
 		}
 	case isTypeParam(fu) && isString(tu):
 		r = "GoBytes::to_go_string(&" + v + ")"
@@ -475,7 +513,7 @@ func (e *Emitter) elemsUnder(elems string, t types.Type, basic string) string {
 	if !elemNamed(t) {
 		return elems
 	}
-	return fmt.Sprintf("&%s.iter().map(|v_| %s).collect::<Vec<%s>>()", elems, e.under("(*v_)", t.(*types.Slice).Elem()), basic)
+	return fmt.Sprintf("&%s.iter().map(|v_| %s).collect::<std::vec::Vec<%s>>()", elems, e.under("(*v_)", t.(*types.Slice).Elem()), basic)
 }
 
 // elemsOf is basic values as a vector of a slice's elements: copied, or
@@ -484,7 +522,7 @@ func (e *Emitter) elemsOf(elems string, t types.Type) string {
 	if !elemNamed(t) {
 		return elems + ".to_vec()"
 	}
-	return fmt.Sprintf("%s.iter().map(|v_| %s).collect::<Vec<_>>()", elems, e.wrap("*v_", t.(*types.Slice).Elem()))
+	return fmt.Sprintf("%s.iter().map(|v_| %s).collect::<std::vec::Vec<_>>()", elems, e.wrap("*v_", t.(*types.Slice).Elem()))
 }
 
 func isByteSlice(t types.Type) bool {
@@ -549,9 +587,9 @@ func (e *Emitter) funcLit(x *ast.FuncLit) string {
 	// A literal that says recover checks first thing whether it is the
 	// deferred call (3.12); one that does not is no deferred call's
 	// recoverer, and its func value says so by its own code.
-	ctor := "Func::from"
+	ctor := "gort::Func::from"
 	if e.facts.Funcs[x].Names["recover"] {
-		ctor = "Func::recovering"
+		ctor = "gort::Func::recovering"
 	}
 	closure := fmt.Sprintf("%s(move |%s| -> %s {\n%s})", ctor, strings.Join(ps, ", "), res, body)
 	if len(caps) == 0 {

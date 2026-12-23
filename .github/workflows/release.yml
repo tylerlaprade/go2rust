@@ -1,0 +1,106 @@
+name: Release build
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "cmd/go2rust-rules/**"
+      - "!cmd/go2rust-rules/testdata/readable/*/rust/**"
+      - "rules/**"
+      - "facts/**"
+      - "order/**"
+      - "rt/**"
+      - "tools/rules_fixtures.sh"
+      - "go.mod"
+      - ".github/actions/rules-setup/**"
+      - ".github/workflows/release.yml"
+  pull_request:
+    branches: [master]
+    paths:
+      - "cmd/go2rust-rules/**"
+      - "!cmd/go2rust-rules/testdata/readable/*/rust/**"
+      - "rules/**"
+      - "facts/**"
+      - "order/**"
+      - "rt/**"
+      - "tools/rules_fixtures.sh"
+      - "go.mod"
+      - ".github/actions/rules-setup/**"
+      - ".github/workflows/release.yml"
+  schedule:
+    - cron: "47 10 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  sample:
+    if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: Runtime tests
+        run: cd rt && cargo test --release
+      - name: Fixtures for goroutines, unsafe, copies and order
+        if: ${{ !cancelled() }}
+        env:
+          RULES_PROFILE: release
+          RULES_TARGETS: linux/amd64
+        run: >-
+          tools/rules_fixtures.sh
+          goroutines_run_beside_one_collecting_in_a_loop
+          channel_close_and_select_semantics
+          channel_range_values_changed_in_their_bodies
+          disjoint_pointer_projections
+          atomic_operations
+          mutex_counter
+          realistic_worker_pool_fan_in_and_rwmutex
+          XFAIL/http_server_and_client_over_loopback
+          XFAIL/unaligned_words_read_and_write
+          XFAIL/unsafe_pointer_ops
+          XFAIL/unsafe_array_viewed_as_another_array_type
+          XFAIL/unsafe_string_shares_its_bytes
+          XFAIL/pointer_free_values_keep_nothing_alive
+          XFAIL/finalizers_run_after_collection
+          unsafe_float_bits
+          append_growth_copies_struct_elements
+          array_rows_assigned_and_copied
+          deferred_calls_copy_struct_arguments
+          map_struct_values_copied_in_range_loops
+          any_slice_element_evaluation_order
+          call_arguments_in_go_order
+          call_arguments_read_what_the_callee_writes_goroutines
+          evaluation_order_of_element_writes
+          parallel_assignment_lhs_evaluation_order
+          closures_sharing_a_variable
+          converted_shift_counts
+          integer_overflow_wraps
+          nil_array_pointer_range
+          XFAIL/nil_projection_bounds
+          panic_runtime_error_exit
+          recover_nil_pointer_runtime_error
+
+  runtime:
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: Runtime tests
+        run: cd rt && cargo test --release
+
+  fixtures:
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+    uses: ./.github/workflows/fixtures.yml
+    with:
+      os: ubuntu-latest
+      shards: "[0, 1, 2, 3, 4]"
+      at-once: 5
+      minutes: 330
+      targets: linux/amd64
+      profile: release

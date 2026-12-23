@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -1045,6 +1046,195 @@ source <(awk '/^# BEGIN GENERATED TESTS/ { exit } { print }' ../tests.bats)
 func refusedNonUTF8FileName(t *testing.T) error {
 	t.Helper()
 	return os.Mkdir(filepath.Join(t.TempDir(), "\xfa"), 0o755)
+}
+
+func TestTestScriptRegistersPromotionsInTheSameRun(t *testing.T) {
+	dir := t.TempDir()
+	fixture := filepath.Join(dir, "tests", "XFAIL", "sample")
+	if err := os.MkdirAll(fixture, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(fixture, "main.go"), []byte("package main"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	registry := filepath.Join(dir, "tests.bats")
+	if err := os.WriteFile(registry, []byte("# BEGIN GENERATED TESTS - DO NOT EDIT\n# END GENERATED TESTS\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bats := `#!/bin/bash
+set -e
+grep -q 'run_xfail_test "tests/XFAIL/sample"' tests.bats
+mv tests/XFAIL/sample tests/
+echo 'ok 1 XFAIL: sample'
+`
+	if err := os.WriteFile(filepath.Join(dir, "bats"), []byte(bats), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	script, err := filepath.Abs("../test.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("bash", script, "-n", "1", "sample")
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "TMPDIR="+dir, "PATH="+dir+":"+os.Getenv("PATH"), "GO2RUST_TEST_BINARY="+filepath.Join(dir, "bats"), "GO2RUST_TEST_CLEAN_STALE=0")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("test.sh: %v\n%s", err, out)
+	}
+	got, err := os.ReadFile(registry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(got), `run_test "tests/sample"`) || strings.Contains(string(got), "XFAIL") {
+		t.Fatalf("tests.bats did not follow the promoted fixture:\n%s", got)
+	}
+}
+
+func TestTestScriptRunsOneShardOfTheRegisteredTests(t *testing.T) {
+	dir := t.TempDir()
+	for _, fixture := range []string{"tests/a", "tests/b", "tests/e", "tests/XFAIL/c", "tests/XFAIL/d"} {
+		if err := os.MkdirAll(filepath.Join(dir, fixture), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, fixture, "main.go"), []byte("package main"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "tests.bats"), []byte("# BEGIN GENERATED TESTS - DO NOT EDIT\n# END GENERATED TESTS\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bats := `#!/bin/bash
+printf '%s\n' "$SHOW_XFAIL_ERRORS" "$@" > bats-arguments
+echo 'ok 1 a'
+`
+	if err := os.WriteFile(filepath.Join(dir, "bats"), []byte(bats), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	script, err := filepath.Abs("../test.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for shard, want := range map[string]string{"0/2": "^(a|e|XFAIL: d)$", "1/2": "^(b|XFAIL: c)$"} {
+		cmd := exec.Command("bash", script, "-n", "1", "--shard", shard)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "TMPDIR="+dir, "PATH="+dir+":"+os.Getenv("PATH"), "GO2RUST_TEST_BINARY="+filepath.Join(dir, "bats"), "GO2RUST_TEST_CLEAN_STALE=0")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("test.sh --shard %s: %v\n%s", shard, err, out)
+		}
+		given, err := os.ReadFile(filepath.Join(dir, "bats-arguments"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		arguments := strings.Split(strings.TrimSuffix(string(given), "\n"), "\n")
+		if arguments[0] != "false" {
+			t.Errorf("shard %s reports an expected failure as a failure, as a run of named tests does", shard)
+		}
+		at := slices.Index(arguments, "--filter")
+		if at < 0 || at+1 == len(arguments) || arguments[at+1] != want {
+			t.Errorf("shard %s gave bats %q, want the filter %s", shard, arguments, want)
+		}
+	}
+}
+
+func TestFixtureCheckNamesWhatARevisionLacks(t *testing.T) {
+	dir := t.TempDir()
+	git := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	write := func(path, contents string) {
+		t.Helper()
+		path = filepath.Join(dir, path)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(contents), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tree := func() string {
+		git("add", "-A")
+		return git("write-tree")
+	}
+	git("init", "-q")
+	const start = "# BEGIN GENERATED TESTS - DO NOT EDIT\n"
+	const end = "# END GENERATED TESTS\n"
+	const ordinary = "@test \"sample\" {\n    run_test \"tests/sample\"\n}\n"
+	const xfail = "@test \"XFAIL: other\" {\n    run_xfail_test \"tests/XFAIL/other\"\n}\n"
+	write("tests.bats", start+ordinary+end)
+	for _, file := range []string{"main.go", "main.rs", "Cargo.toml"} {
+		write("tests/sample/"+file, file)
+	}
+	write("tests/XFAIL/other/main.go", "package main")
+	missing := tree()
+	write("tests/XFAIL/other/main.rs", "fn main() {}")
+	write("tests/XFAIL/other/Cargo.toml", "[package]")
+	stale := tree()
+	write("tests.bats", start+ordinary+"\n"+xfail+end)
+	valid := tree()
+	git("rm", "--cached", "tests/XFAIL/other/main.rs")
+	missingRust := git("write-tree")
+	git("add", "tests/XFAIL/other/main.rs")
+	git("rm", "--cached", "tests/sample/Cargo.toml")
+	missingManifest := git("write-tree")
+	write("tests.bats", start+ordinary+"\n"+xfail+"\n"+xfail+end)
+	duplicate := tree()
+	write("tests.bats", start+ordinary+"\n"+strings.Replace(xfail, "run_xfail_test", "run_test", 1)+end)
+	wrongRunner := tree()
+	script, err := filepath.Abs("../tools/check_fixtures.py")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		rev  string
+		want []string
+	}{
+		{valid, nil},
+		{missingRust, []string{"tests/XFAIL/other/main.rs", "./test.sh --transpile-only other"}},
+		{missingManifest, []string{"tests/sample/Cargo.toml", "./test.sh --transpile-only sample"}},
+		{missing, []string{"tests/XFAIL/other/main.rs", "tests/XFAIL/other/Cargo.toml", "./test.sh --transpile-only other"}},
+		{stale, []string{"tests.bats", "./test.sh --transpile-only other"}},
+		{duplicate, []string{"tests.bats"}},
+		{wrongRunner, []string{"tests.bats"}},
+	} {
+		cmd := exec.Command("python3", script, tt.rev)
+		cmd.Dir = dir
+		out, err := cmd.CombinedOutput()
+		if (err == nil) != (tt.want == nil) {
+			t.Errorf("checking %v: %v: %s", tt.rev, err, out)
+		}
+		for _, want := range tt.want {
+			if !strings.Contains(string(out), want) {
+				t.Errorf("missing %q in %s", want, out)
+			}
+		}
+	}
+}
+
+func TestFixtureConfigValues(t *testing.T) {
+	for _, tt := range []struct {
+		config, key, want string
+	}{
+		{`exit_status = 2`, "exit_status", "2"},
+		{`exit_status = "2"`, "exit_status", "2"},
+		{"  exit_status=3 # failure", "exit_status", "3"},
+		{`controlled_path_lookup = true`, "controlled_path_lookup", "true"},
+		{`raw_env_hex = "VALUE=ff" # bytes`, "raw_env_hex", "VALUE=ff"},
+		{`test_timeout = '30s'`, "test_timeout", "30s"},
+		{`source_stdlib_packages = "go/ast,go/types"`, "source_stdlib_packages", "go/ast,go/types"},
+		{`exit_status_extra = "9"`, "exit_status", ""},
+	} {
+		out, err := runFixtureProcessScript(t, tt.config, `fixture_config_value "$1" `+tt.key)
+		if err != nil || strings.TrimSuffix(out, "\n") != tt.want {
+			t.Errorf("reading %s from %q got %q, %v, want %q", tt.key, tt.config, out, err, tt.want)
+		}
+	}
 }
 
 func TestFixtureProcessSkipsWhereNonUTF8FileNamesAreRefused(t *testing.T) {

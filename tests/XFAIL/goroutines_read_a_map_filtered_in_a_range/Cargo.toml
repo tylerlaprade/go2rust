@@ -1,0 +1,11 @@
+[package]
+name = "goroutines_read_a_map_filtered_in_a_range"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "goroutines_read_a_map_filtered_in_a_range"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

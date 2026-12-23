@@ -12,3 +12,31 @@ pub fn xgetbv() -> (u32, u32) {
 pub fn getGOAMD64level() -> i32 {
     1
 }
+
+pub fn getisar0() -> u64 {
+    0
+}
+
+pub fn getisar1() -> u64 {
+    0
+}
+
+pub fn getpfr0() -> u64 {
+    0
+}
+
+pub fn getMIDR() -> u64 {
+    0
+}
+
+pub fn getsysctlbyname(_name: crate::slice::Slice<u8>) -> (i32, i32) {
+    (0, 0)
+}
+
+pub fn sysctlbynameInt32(_name: crate::slice::Slice<u8>) -> (i32, i32) {
+    (0, 0)
+}
+
+pub fn sysctlbynameBytes(_name: crate::slice::Slice<u8>, _out: crate::slice::Slice<u8>) -> i32 {
+    0
+}

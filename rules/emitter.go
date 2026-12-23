@@ -31,22 +31,30 @@ func New(f *facts.Facts, pkg *types.Package) *Emitter {
 
 // File writes one Go file as a Rust module file.
 func (e *Emitter) File(f *ast.File) string {
-	var b strings.Builder
+	var b, support strings.Builder
 	b.WriteString("// Translated from Go by go2rust.\n")
 	b.WriteString("#![allow(non_snake_case, non_camel_case_types, non_upper_case_globals, unused_mut, unused_variables, unused_parens, unreachable_code, arithmetic_overflow, unconditional_panic, dead_code, unused_imports, clippy::all)]\n\n")
+	b.WriteString(packageMark(f.Package))
 	b.WriteString("use gort::prelude::*;\n")
 	b.WriteString("use super::*;\n")
+	seen := map[string]bool{}
 	for _, imp := range f.Imports {
-		b.WriteString(e.importDecl(imp))
+		if use := e.importDecl(imp); use != "" && !seen[use] {
+			seen[use] = true
+			b.WriteString(commentMark(imp.Pos()) + use + trailingMark(imp.Pos(), imp.End()))
+		}
 	}
 	b.WriteString("\n")
 	for _, d := range f.Decls {
-		b.WriteString(e.decl(d))
+		e.tmp = 0
+		decl, extra := e.decl(d)
+		b.WriteString(decl)
+		support.WriteString(extra)
 	}
+	b.WriteString(support.String())
 	return b.String()
 }
 
-// importDecl names an imported package's crate by the name the file uses.
 func (e *Emitter) importDecl(imp *ast.ImportSpec) string {
 	pkgName := e.facts.Types.PkgNameOf(imp)
 	if pkgName == nil {
@@ -57,36 +65,35 @@ func (e *Emitter) importDecl(imp *ast.ImportSpec) string {
 		// unsafe is part of the language: its names are builtins.
 		return ""
 	}
-	return fmt.Sprintf("use %s as %s;\n", CrateName(pkgName.Imported().Path()), ident(name))
+	pkg := pkgName.Imported()
+	qualifier := e.pkgQualifier(pkg)
+	crate := CrateName(pkg.Path())
+	if qualifier == crate {
+		return ""
+	}
+	return fmt.Sprintf("use %s as %s;\n", crate, qualifier)
 }
 
 // CrateName is the Rust crate that holds a Go package.
 func CrateName(path string) string {
 	r := strings.NewReplacer("/", "_", ".", "_", "-", "_")
-	return "go_" + r.Replace(path)
+	name := cratePrefix + r.Replace(path)
+	return name + strings.Repeat("_", trailingUnderscores(name))
 }
 
+const cratePrefix = "go_"
+
+const ModuleSuffix = "_go"
+
 // decl writes a top-level declaration.
-func (e *Emitter) decl(d ast.Decl) string {
+func (e *Emitter) decl(d ast.Decl) (string, string) {
 	switch d := d.(type) {
 	case *ast.FuncDecl:
-		return e.funcDecl(d)
+		return e.funcDecl(d), ""
 	case *ast.GenDecl:
 		return e.genDecl(d)
 	}
-	return unsupported("declaration", d)
-}
-
-// docComment writes a Go doc comment as a Rust one.
-func docComment(g *ast.CommentGroup) string {
-	if g == nil {
-		return ""
-	}
-	var b strings.Builder
-	for _, line := range strings.Split(strings.TrimRight(g.Text(), "\n"), "\n") {
-		b.WriteString("/// " + line + "\n")
-	}
-	return b.String()
+	return unsupported("declaration", d), ""
 }
 
 // unsupported is what a construct without a rule yet becomes: Rust that
@@ -133,35 +140,70 @@ func isRustKeyword(s string) bool {
 // isReservedName reports the names the generated code uses unqualified:
 // the runtime's prelude and Rust's.
 func isReservedName(s string) bool {
+	return strings.HasPrefix(s, cratePrefix) || strings.HasSuffix(s, ModuleSuffix) || isRuntimeName(s) || isRustName(s) || isEmitterName(s)
+}
+
+func isRuntimeName(s string) bool {
 	switch s {
-	case "GoString", "Slice", "Map", "Ptr", "Func", "Iface", "Chan", "Zero", "C64", "C128", "Defers", "Variadic",
-		"Option", "Some", "None", "Box", "Vec", "String", "Ok", "Err", "Result", "Clone", "Copy", "Send",
-		"Sync", "Default", "PartialEq", "Eq", "Hash", "Fn", "FnMut", "FnOnce", "Drop", "Sized", "Into", "From",
-		"str", "main_go",
-		// The names the emitter gives its own locals: a function's
-		// deferred calls, a range over a function's state, a closure's
-		// parameter for the value it reaches into.
-		"defers", "body_defers", "range_defers", "range_exit", "range_result", "_flush", "v_",
-		// What a function that calls recover found on entry.
-		"recover_frame",
-		// A generic struct's marker for unused type parameters.
-		"_types",
-		// The emitter copies values with .clone(): a Go method of that
-		// name would be called instead.
-		"clone":
+	case "C128", "C64", "Chan", "GoBytes", "GoEq", "GoHash", "GoInteger", "GoNeg", "GoNum",
+		"GoNumber", "GoNumeric", "GoOrdered", "GoString", "GoType", "GoUnder", "GoValue", "Iface",
+		"NonEmpty", "Ptr", "RecvChan", "SendChan", "UPtr", "Variadic", "Zero",
+		"copy_string", "defer_scope", "error", "select":
 		return true
 	}
 	return false
 }
 
-// ident is a Go identifier's Rust spelling. It depends only on the name,
-// so a definition and its uses always agree.
+func isRustName(s string) bool {
+	switch s {
+	case "bool", "u8", "u16", "u32", "u64", "usize", "i8", "i16", "i32", "i64", "isize", "f32", "f64",
+		"Fn", "Send", "Sync", "Some", "None",
+		"std", "gort":
+		return true
+	}
+	return false
+}
+
+func isEmitterName(s string) bool {
+	switch s {
+	case "defers", "body_defers", "range_defers", "range_exit", "range_result", "_flush",
+		// What a function that calls recover found on entry.
+		"recover_frame":
+		return true
+	}
+	return false
+}
+
 // Ident is the Rust name of a Go identifier, as the rules write it.
 func Ident(name string) string {
 	return ident(name)
 }
 
 func ident(name string) string {
+	if id := memberIdent(name); id != name {
+		return id
+	}
+	if isReservedName(name) {
+		return name + "_"
+	}
+	return name
+}
+
+func localIdent(name string) string {
+	if id := memberIdent(name); id != name {
+		return id
+	}
+	if strings.HasPrefix(name, cratePrefix) || isEmitterName(name) {
+		return name + "_"
+	}
+	switch name {
+	case "main_go", "copy_string", "defer_scope", "select", "Some", "None", "Ok", "Err", "error", "Variadic":
+		return name + "_"
+	}
+	return name
+}
+
+func memberIdent(name string) string {
 	switch name {
 	case "self", "Self", "super", "crate":
 		return name + "_"
@@ -169,10 +211,18 @@ func ident(name string) string {
 	if isRustKeyword(name) {
 		return "r#" + name
 	}
-	if isReservedName(name) {
-		return name + "_"
+	if n := trailingUnderscores(name); n > 0 && name != "_" {
+		return name + strings.Repeat("_", n+1)
 	}
 	return name
+}
+
+func hidingName(name string) string {
+	return name + strings.Repeat("_", trailingUnderscores(name)+2)
+}
+
+func trailingUnderscores(name string) int {
+	return len(name) - len(strings.TrimRight(name, "_"))
 }
 
 // objName is the Rust path of a package-level object: qualified by its
@@ -187,20 +237,17 @@ func (e *Emitter) objName(obj types.Object) string {
 		return e.pkgQualifier(obj.Pkg()) + "::" + ident(obj.Name())
 	}
 	if tn, ok := obj.(*types.TypeName); ok {
-		name := ident(obj.Name())
-		if localHidesPackageName(tn) {
-			// A type declared in a function is a Rust item, which the
-			// whole of its block sees: named as it is, it would hide
-			// the package's variable, function, type or import of that
-			// name there, before its declaration too. (Not name_: a
-			// variable named like the package's type is that.)
-			name += "_local"
+		if tn.Parent() == types.Universe {
+			return tn.Name()
 		}
+		name := ident(obj.Name())
 		if n := hiddenLocalTypes(tn); n > 0 {
 			// It hides n types of its name declared in blocks around
 			// it, which the Rust of its block may still name, as the
 			// type of a value made outside it.
-			name += fmt.Sprintf("_%d", n)
+			name += fmt.Sprintf("_local_%d_", n)
+		} else if localHidesPackageName(tn) {
+			name += "_local_"
 		}
 		return name
 	}
@@ -255,7 +302,7 @@ func (e *Emitter) pkgQualifier(p *types.Package) string {
 			others++
 		}
 	}
-	if imported && others == 0 {
+	if imported && others == 0 && e.pkg.Scope().Lookup(p.Name()) == nil {
 		return ident(p.Name())
 	}
 	return CrateName(p.Path())

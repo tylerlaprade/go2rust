@@ -56,62 +56,6 @@ type PackageLoader struct {
 const sharedStdlibStubCrateName = "go2rust_stdlib_stubs"
 const sourceStdlibPackagesEnv = "GO2RUST_SOURCE_STDLIB_PACKAGES"
 
-// defaultSourceStdlibPackages are the standard-library packages a program
-// gets translated from their Go source without opting in. strconv returns
-// *NumError values that errors.As can find and parses and formats numbers
-// with Go's own algorithms; math and math/bits are Go's code, loaded with the
-// generic path in place of assembly (stdlibNoAsmOverlays); unicode and
-// unicode/utf8 carry Go's tables and rules instead of stubs. strings,
-// bytes, bufio and io are Go's code too, so a bufio.Scanner reads from a
-// strings.Reader through io.Reader as Go's does; internal/bytealg uses the
-// generic Go search the other architectures build (stdlibNoAsmOverlays).
-// cmp is Go's generic Compare, Less and Or; its stubs had no bodies, so
-// cmp.Compare panicked. container/list and container/ring are Go's linked
-// lists, whose stubs panicked too. time is Go's code over the clock and
-// timers of time_runtime.go, so a Duration is an int64 that prints as
-// 1h30m0s and Time formats and adds as in Go; internal/godebug and the
-// packages it imports read the GODEBUG settings time consults.
-// text/tabwriter is Go's elastic tabstops; its stub's methods panicked.
-// sort is Go's pdqsort, Search and Reverse over a sort.Interface; its stub's
-// SearchInts and the like panicked, and Reverse and IsSorted had no body.
-// container/heap is Go's heap over the program's own sort.Interface; its
-// stub's Push, Pop and Fix panicked. math/cmplx is Go's complex functions
-// over math; its stub's Abs and Sqrt panicked. context is Go's contexts over
-// time's timers and the native sync and sync/atomic: a canceled parent
-// cancels its children, and Err gives context.Canceled and
-// context.DeadlineExceeded themselves, which errors.Is matches. flag is Go's
-// parser of the command line; its stub had no bodies, so flag.Bool
-// panicked. math/rand is Go's generators over runtime's random hook, so a
-// rand.New(rand.NewSource(42)) gives Go's own sequence; its stub's
-// NewSource panicked. encoding/csv is Go's reader and writer of records
-// over bufio; its stub's NewReader panicked. hash/fnv is Go's FNV hashes,
-// as hash.Hash32 and hash.Hash64 over Go's hash and internal/byteorder;
-// its stub's New32a panicked. unicode/utf16 is Go's surrogate pairs; its
-// stub's Encode panicked. encoding/hex is Go's encoder, decoder and Dump;
-// its stub's Dump panicked. encoding/base64 is Go's encodings over
-// encoding/binary's byte orders, whose stub's PutUint32 panicked; binary's
-// reflection-driven Read and Write reach reflect's stubs. path is Go's
-// slash-separated path functions. hash/crc32 is Go's tables, with the
-// generic path in place of the SSE4.2 and CLMUL assembly
-// (stdlibNoAsmOverlays), and hash/adler32 is Go's Adler-32; their stubs'
-// Checksum and New panicked. crypto/sha256 is Go's SHA-224 and SHA-256 over
-// crypto/internal/fips140/sha256, with the generic block function in place
-// of the assembly (stdlibNoAsmOverlays); its stub's New panicked.
-// crypto/internal/boring is the stand-in of a build without BoringCrypto,
-// whose Enabled is false, and crypto/internal/fips140 is the FIPS 140-3
-// mode switch, off unless GODEBUG asks for it. math/big is Go's integers,
-// rationals and floats, with the Go versions of its arithmetic kernels in
-// place of the assembly (stdlibNoAsmOverlays); its stub's Int.Cmp did not
-// build. net/url replaces a parser that split the string at "://" and "?"
-// and had no other function. log's stub panicked in every function; the
-// print calls of log in the main package format their operands where the
-// call is (log_format_calls.go). math/rand/v2's stub had no crate; its
-// internal/chacha8rand has one hook (chacha8_block_hook.go). crypto/md5,
-// crypto/sha1 and crypto/sha512 hash with their generic Go under purego, and
-// crypto/internal/fips140only stays a stub: its Enabled is false, as it is
-// unless GODEBUG asks for FIPS 140-only mode. crypto/rand reads the
-// system's randomness through crypto/internal/sysrand, which is native
-// (transpileSysrandRead).
 var defaultSourceStdlibPackages = map[string]bool{
 	"cmp":                                   true,
 	"container/list":                        true,
@@ -119,6 +63,7 @@ var defaultSourceStdlibPackages = map[string]bool{
 	"path/filepath":                         true,
 	"internal/filepathlite":                 true,
 	"internal/stringslite":                  true,
+	"internal/strconv":                      true,
 	"internal/bytealg":                      true,
 	"math":                                  true,
 	"math/bits":                             true,
@@ -176,6 +121,9 @@ var defaultSourceStdlibPackages = map[string]bool{
 	"crypto/internal/impl":                  true,
 	"crypto/internal/boring/sig":            true,
 	"crypto/rand":                           true,
+	"crypto/internal/rand":                  true,
+	"crypto/internal/fips140only":           true,
+	"crypto/internal/constanttime":          true,
 	"crypto/internal/randutil":              true,
 	"compress/flate":                        true,
 	"compress/gzip":                         true,

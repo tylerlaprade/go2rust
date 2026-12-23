@@ -1,0 +1,27 @@
+name: Mac fixtures
+
+on:
+  schedule:
+    - cron: "17 7 * * 0,3"
+    - cron: "17 7 * * 1,5"
+  workflow_dispatch:
+    inputs:
+      profile:
+        type: choice
+        options: [dev, release]
+        default: dev
+
+concurrency:
+  group: Mac fixtures
+  queue: max
+
+jobs:
+  apple-silicon:
+    uses: ./.github/workflows/fixtures.yml
+    with:
+      os: macos-latest
+      shards: "[0, 1]"
+      at-once: 2
+      minutes: 330
+      selfhost: true
+      profile: ${{ inputs.profile || (github.event.schedule == '17 7 * * 1,5' && 'release' || 'dev') }}

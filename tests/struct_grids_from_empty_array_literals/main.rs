@@ -928,14 +928,14 @@ impl Display for Row {
 
 fn main() {
     go_install_panic_exit();
-    let mut grid = Rc::new(RefCell::new(Some([{ let __zero: [Cell; 3] = std::array::from_fn::<_, 3, _>(|_| Default::default()); __zero }, { let __zero: [Cell; 3] = std::array::from_fn::<_, 3, _>(|_| Default::default()); __zero }, { let __zero: [Cell; 3] = std::array::from_fn::<_, 3, _>(|_| Default::default()); __zero }])));
+    let mut grid = Rc::new(RefCell::new(Some([{ let __zero: [Cell; 3] = std::array::from_fn::<_, 3, _>(|_| Cell::default()); __zero }, { let __zero: [Cell; 3] = std::array::from_fn::<_, 3, _>(|_| Cell::default()); __zero }, { let __zero: [Cell; 3] = std::array::from_fn::<_, 3, _>(|_| Cell::default()); __zero }])));
     { let new_val = "X".to_string(); *(*grid.borrow().as_ref().unwrap())[(1) as usize].clone()[(1) as usize].clone().mark.borrow_mut() = Some(new_val); };
     { let __idx = (1) as usize; let __rhs = 5; (*(*grid.borrow().as_ref().unwrap())[(0) as usize].clone()[(2) as usize].clone().count.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     let mut row = Rc::new(RefCell::new(Some((*grid.borrow().as_ref().unwrap())[(1) as usize].clone().each_ref().map(|__go_elem| __go_elem.__go_value_clone()))));
     { let new_val = "copy".to_string(); *(*row.borrow().as_ref().unwrap())[(1) as usize].clone().mark.borrow_mut() = Some(new_val); };
     println!("{} {} {} {}", format!("{}", (*(*grid.borrow().as_ref().unwrap())[(1) as usize].clone()[(1) as usize].clone().mark.borrow().as_ref().unwrap()).clone()), format!("{}", (*(*row.borrow().as_ref().unwrap())[(1) as usize].clone().mark.borrow().as_ref().unwrap()).clone()), format!("{}", format_slice_values(&(*(*grid.borrow().as_ref().unwrap())[(0) as usize].clone()[(2) as usize].clone().count.borrow().as_ref().unwrap()).clone())), format!("{}", (*grid.borrow().as_ref().unwrap()).len()));
 
-    let mut cube = Rc::new(RefCell::new(Some([{ let __zero: [[Cell; 2]; 2] = std::array::from_fn::<_, 2, _>(|_| std::array::from_fn::<_, 2, _>(|_| Default::default())); __zero }, { let __zero: [[Cell; 2]; 2] = std::array::from_fn::<_, 2, _>(|_| std::array::from_fn::<_, 2, _>(|_| Default::default())); __zero }])));
+    let mut cube = Rc::new(RefCell::new(Some([{ let __zero: [[Cell; 2]; 2] = std::array::from_fn::<_, 2, _>(|_| std::array::from_fn::<_, 2, _>(|_| Cell::default())); __zero }, { let __zero: [[Cell; 2]; 2] = std::array::from_fn::<_, 2, _>(|_| std::array::from_fn::<_, 2, _>(|_| Cell::default())); __zero }])));
     { let new_val = "deep".to_string(); *(*cube.borrow().as_ref().unwrap())[(1) as usize].clone()[(0) as usize].clone()[(1) as usize].clone().mark.borrow_mut() = Some(new_val); };
     print!("{:#}\n", go_format_plus(true, || format_slice_values(&(*cube.borrow().as_ref().unwrap())[(1) as usize].clone()[(0) as usize].clone())));
 

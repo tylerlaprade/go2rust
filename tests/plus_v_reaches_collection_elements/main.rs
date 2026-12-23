@@ -990,7 +990,7 @@ impl Board {
 impl Default for Board {
     fn default() -> Self {
         let __go_default_0_0 = Rc::new(RefCell::new(None));
-        let __go_default_1_0 = Rc::new(RefCell::new(Some(std::array::from_fn::<_, 1, _>(|_| std::array::from_fn::<_, 1, _>(|_| Default::default())))));
+        let __go_default_1_0 = Rc::new(RefCell::new(Some(std::array::from_fn::<_, 1, _>(|_| std::array::from_fn::<_, 1, _>(|_| P::default())))));
         let __go_default_2_0 = Rc::new(RefCell::new(None));
         let __go_default_3_0 = Rc::new(RefCell::new(None));
         Self {

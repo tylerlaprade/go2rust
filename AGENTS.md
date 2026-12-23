@@ -18,9 +18,48 @@
 - Update `ROADMAP.md` after implementing features or making phase progress.
 - Commit granularly. Code, generated snapshots, README/ROADMAP updates, and XFAIL auto-promotions belong together only when they describe the same passing feature.
 
-## Core Model
+## Two Translators
 
-Go2Rust translates Go into conservative Rust using wrapper handles for Go value semantics:
+This repository holds two translators, and most of this file was written for the first. Before changing anything, find out which one the task is about.
+
+- **The old translator** is `go/`. It builds as `./go2rust`, `./test.sh` runs the fixtures through it, and the `Old translator` workflow runs that suite in shards: once a day, and on a push that touches `go/`, `tests/`, `tests.bats`, `test.sh` or `go.mod`. The sections below on its core model, the codebase map, type info, the test workflow and self-hosting describe it.
+- **The rule emitter** is `cmd/go2rust-rules`, with `rules/`, `facts/` and `order/`, above the runtime library in `rt/` (the crate `gort`). Every translator change since December 10, 2026 has gone into it. [docs/translation_rules.md](docs/translation_rules.md) is its specification, and the next section says how it holds values and how to test it.
+
+The fixtures under `tests/` and `tests/XFAIL/` are run by both, so a fixture added for the rule emitter also needs the old translator's files, or the `CI` workflow fails:
+
+1. Run `./test.sh <name>`. It writes the fixture's `main.rs` and `Cargo.toml`. If the old translator passes the fixture, the run moves it out of `XFAIL/`. If not, the run reports a failure, which is expected, and the fixture stays in `XFAIL/`.
+2. Commit the fixture's folder and `tests.bats` together. The test script updates the registration when it moves a fixture.
+
+The `CI` workflow runs `tools/check_fixtures.py` on every push, which fails within seconds when a fixture has no entry in `tests.bats` or lacks either generated file. A fixture that the old translator passes but that was left in `XFAIL/` fails its shard of the `Old translator` workflow.
+
+## Rule Emitter
+
+The rule emitter writes one Rust crate for each Go package and one Rust type for each Go type.
+
+- **Values.** Every Go value is a Rust `Copy` value, so a Go copy is a Rust copy. A pointer, string, slice, map, channel, function value or interface is an address into a heap that a garbage collector, Boehm GC, keeps alive ([docs/memory_model.md](docs/memory_model.md)). Go's values are not reference counted.
+- **Variables.** A local is a plain `let mut` unless its address is taken or a closure shares it with assignments. Such a variable is a `Ptr<T>` to a variable of its own on the collector's heap (docs/translation_rules.md 1.2). The emitter applies that one rule to every program. It does not work out, variable by variable, whether a pointer outlives its function.
+- **Rules and facts.** `rules/` holds one rule for each construct. A rule sees its own syntax node and the facts that `facts/` computed beforehand, and nothing else. The design tests in both packages fail when the emitter gains state, when the facts gain a kind, or when a rule function takes a flag or a parent. `order/` rewrites the Go first, so that calls run in gc's order.
+- **The standard library** is translated from its Go source, apart from the packages `rules.NativePackage` lists, which `rt/src/native/` implements by hand. A map is Go's own `internal/runtime/maps`, translated, which the runtime calls through an adapter in `rt/adapters/` ([docs/stdlib_boundary.md](docs/stdlib_boundary.md)).
+
+Testing the rule emitter:
+
+- **Translated programs build and run on macOS and Linux.** A change that breaks either one is a bug. The rule emitter does not meet this yet: its runtime in `rt/` builds only on Linux, which is a defect being fixed. Until it is, a Mac can translate with `GOOS=linux GOARCH=amd64` and type-check the Rust with `cargo check --target x86_64-unknown-linux-gnu`; `rt/build.rs` needs `pkg-config --libs-only-L bdw-gc` to succeed first.
+- `tools/rules_fixtures.sh [fixture ...]` runs fixtures through the rule emitter and compares each program's output with its `expected_output.txt`. It exits 1 when a fixture fails.
+- **One translation builds on every target.** The translator loads the program once for each of macOS and Linux on arm64 and amd64, and `cmd/go2rust-rules/targets.go` merges the four: an item whose text is the same everywhere is written once, and one that differs gets a `#[cfg]`. `rules/` knows nothing of targets, so a rule's output must not depend on what else is in the package: number and name things by their own declaration or file.
+- `tools/rules_cross.sh translate <dir>` writes a translation that can be moved to another system, and `tools/rules_cross.sh run <dir>` builds and runs it there. The workflow runs each system's translation on the other.
+- `tools/rules_std.sh` type-checks every standard library package a program can import, for all four targets, apart from the few it names as missing, and fails when one of those compiles. A function the standard library declares without a body needs a version in `rt/src/native/`, and this finds the ones that have none.
+- `tools/rules_selfhost.sh` checks that the translator built from its own Rust translation writes the same Rust as the Go-built one.
+- `Rule emitter` (`.github/workflows/rules.yml`) runs on Linux, on every push that can change its result: the runtime's tests, the translator's Go tests, `rules_std.sh`, `rules_selfhost.sh`, `rules_cross.sh` on both amd64 and arm64, and every fixture. A push translates its fixtures and the translator for Linux alone, which takes a quarter of the time. `Rule emitter daily` (`rules-daily.yml`) translates both for all four targets.
+- `Rule emitter on Mac` (`rules-mac.yml`) runs the tests and a short list of fixtures on both kinds of Mac, `rules_selfhost.sh` on Apple silicon for all four targets, and `rules_cross.sh`: macOS must write the same Rust as Linux, and run Linux's. `Mac fixtures` (`mac-fixtures.yml`) runs `rules_selfhost.sh` and every fixture on Apple silicon four days a week, and `Intel Mac fixtures` (`intel-mac-fixtures.yml`) on an Intel Mac the other three.
+- `Go truth` (`go-truth.yml`) runs when a fixture changes, and daily. `Guard` (`guard.yml`) runs on every push.
+- Start any of these except `Guard` by hand with `gh workflow run <file> -R tylerlaprade/go2rust`.
+- **Each workflow runs once at a time on `master`.** A run that has started finishes. A newer push replaces the one waiting, so a commit's run can end as cancelled: `ci-wait` then follows the newer one. A run may therefore only be replaced by one that checks at least as much. A workflow that skips some pushes does it with `paths:`, never with a condition on a job, and a run that checks more than a push does is a workflow of its own.
+- Go2rust shares 20 GitHub jobs with other repositories, so the workflows together start about 12 at most. Before adding a job or a shard, count them.
+- To run a workflow on Linux before a push to `master`, push the commit to a throwaway branch whose copy of the workflow names that branch, and delete the branch afterwards.
+
+## Core Model of the Old Translator
+
+The old translator turns Go into conservative Rust using wrapper handles for Go value semantics:
 
 - Single-threaded code uses `Rc<RefCell<Option<T>>>`.
 - Concurrent code uses `Arc<GoCell<Option<T>>>`. `GoCell` is std's `Mutex` without poisoning, and it reports a goroutine that waits on Go's synchronization while holding a cell.
@@ -41,7 +80,7 @@ See [docs/rules/wrappers.md](docs/rules/wrappers.md) for wrapper/raw boundary ru
 
 ## Codebase Map
 
-- `go/` contains the transpiler implementation.
+- `go/` contains the old translator.
 - `go/expr.go` handles expression generation; `go/stmt.go` handles statement generation.
 - `go/typeinfo.go` owns type analysis helpers.
 - `go/context.go` and related files manage package/module state.

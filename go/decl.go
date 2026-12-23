@@ -11745,13 +11745,9 @@ func registerInterfaceMethodMutableReceivers(pkgs []*types.Package) {
 			if !types.Implements(concrete, iface) && !types.Implements(types.NewPointer(concrete), iface) {
 				continue
 			}
-			pkgPath := obj.Pkg().Path()
-			if pkgPath == "" {
-				pkgPath = "main"
-			}
 			for j := 0; j < iface.NumMethods(); j++ {
 				m := iface.Method(j)
-				concreteKey := packageMethodReceiverMutabilityKey(pkgPath, obj.Name(), m.Name())
+				concreteKey := declaredMethodReceiverMutabilityKey(concrete, m)
 				if mutable, ok := packageMethodReceiverMutability[concreteKey]; ok && mutable {
 					interfaceMethodMutableReceiver[m] = true
 					for _, key := range interfaceMethodMutableReceiverKeys(m) {
@@ -11764,6 +11760,27 @@ func registerInterfaceMethodMutableReceivers(pkgs []*types.Package) {
 			}
 		}
 	}
+}
+
+func declaredMethodReceiverMutabilityKey(concrete *types.Named, method *types.Func) string {
+	object, _, _ := types.LookupFieldOrMethod(types.NewPointer(concrete), true, method.Pkg(), method.Name())
+	declared, ok := object.(*types.Func)
+	if !ok {
+		return ""
+	}
+	receiver := declared.Signature().Recv().Type()
+	if pointer, ok := types.Unalias(receiver).(*types.Pointer); ok {
+		receiver = pointer.Elem()
+	}
+	named, ok := types.Unalias(receiver).(*types.Named)
+	if !ok || named.Obj().Pkg() == nil {
+		return ""
+	}
+	pkgPath := named.Obj().Pkg().Path()
+	if pkgPath == "" {
+		pkgPath = "main"
+	}
+	return packageMethodReceiverMutabilityKey(pkgPath, named.Obj().Name(), method.Name())
 }
 
 func interfaceMethodMutableReceiverTraitNames(ifaceNamed *types.Named) []string {

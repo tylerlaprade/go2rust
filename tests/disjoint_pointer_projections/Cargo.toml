@@ -1,0 +1,11 @@
+[package]
+name = "disjoint_pointer_projections"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "disjoint_pointer_projections"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

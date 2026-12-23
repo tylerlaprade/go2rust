@@ -1,0 +1,10 @@
+assertion: interface conversion: interface {} is string, not int (*runtime.TypeAssertionError, runtime.Error: true)
+assertion: interface conversion: string is not main.shape: missing method Area (*runtime.TypeAssertionError, runtime.Error: true)
+assertion: interface conversion: interface {} is nil, not string (*runtime.TypeAssertionError, runtime.Error: true)
+nil panic: runtime error: panic called with nil argument (*runtime.PanicNilError, runtime.Error: true)
+other: runtime error: index out of range [4] with length 1 (runtime.boundsError, runtime.Error: true)
+assertion: interface conversion: interface {} is string, not int
+runtime error: panic called with nil argument nil panic: runtime error: panic called with nil argument
+other: runtime error: runtime.Pinner: argument is not a pointer: int
+other: runtime error: runtime.Pinner: argument is nil
+0

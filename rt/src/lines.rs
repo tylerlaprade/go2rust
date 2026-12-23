@@ -17,17 +17,16 @@ use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
-extern "C" {
-    // The section's bounds, which the linker defines.
-    static __start_go_lines: u8;
-    static __stop_go_lines: u8;
+#[macro_export]
+macro_rules! line_tables {
+    ($($(#[$cfg:meta])* $file:literal),* $(,)?) => {
+        $crate::linked_entries!("go_lines", GO_LINES_: [&[u8]; { const N: usize = [$($(#[$cfg])* $file),*].len(); N }] = [$($(#[$cfg])* include_bytes!($file)),*]);
+    };
 }
 
-/// An empty table of the runtime's own, so that every program has the
-/// section.
-#[used]
-#[link_section = "go_lines"]
-static NONE: [&[u8]; 1] = [&[]];
+// An empty table of the runtime's own, so that every program has the
+// section.
+crate::linked_entries!("go_lines", NONE: [&[u8]; 1] = [&[]]);
 
 /// One run of a Rust file's lines, all from one Go line of one function.
 struct Run {
@@ -60,14 +59,7 @@ fn tables() -> &'static HashMap<String, Table> {
     static TABLES: OnceLock<HashMap<String, Table>> = OnceLock::new();
     TABLES.get_or_init(|| {
         let mut m = HashMap::new();
-        // SAFETY: the linker puts every crate's &[u8] entries between
-        // the two symbols, one after another.
-        let all: &'static [&'static [u8]] = unsafe {
-            let start = std::ptr::addr_of!(__start_go_lines) as *const &'static [u8];
-            let end = std::ptr::addr_of!(__stop_go_lines) as *const &'static [u8];
-            std::slice::from_raw_parts(start, end.offset_from(start) as usize)
-        };
-        for b in all {
+        for b in crate::platform::linked_slice!("go_lines", &'static [u8]) {
             if let Some((rust, t)) = parse(b) {
                 m.insert(rust.to_string(), t);
             }
@@ -212,7 +204,7 @@ pub fn frames(bt: &std::backtrace::Backtrace) -> Vec<GoFrame> {
         if Some(i) == spliced {
             static PANIC_GO: OnceLock<&'static str> = OnceLock::new();
             let file = *PANIC_GO.get_or_init(|| Box::leak(format!("{}/src/runtime/panic.go", env!("GO2RUST_GOROOT")).into_boxed_str()));
-            out.push((GoFrame { function: "runtime.gopanic", file, line: 792 }, false));
+            out.push((GoFrame { function: "runtime.gopanic", file, line: go_line(env!("GO2RUST_GOPANIC_LINE")) }, false));
         }
         let Some(g) = go[i] else { continue };
         if let Some((last, closure)) = out.last_mut() {
@@ -228,16 +220,22 @@ pub fn frames(bt: &std::backtrace::Backtrace) -> Vec<GoFrame> {
         out.push((g, n.closure));
     }
     let mut frames: Vec<GoFrame> = out.into_iter().map(|(g, _)| g).collect();
-    // gc 1.24's own frames below a goroutine's function.
     let root = env!("GO2RUST_GOROOT");
     let leak = |s: String| -> &'static str { Box::leak(s.into_boxed_str()) };
     static FILES: OnceLock<(&'static str, &'static str)> = OnceLock::new();
-    let (proc_go, asm) = *FILES.get_or_init(|| (leak(format!("{root}/src/runtime/proc.go")), leak(format!("{root}/src/runtime/asm_amd64.s"))));
+    let (proc_go, asm) = *FILES.get_or_init(|| (leak(format!("{root}/src/runtime/proc.go")), leak(format!("{root}/src/runtime/asm_{}.s", crate::platform::GOARCH))));
     if is_main() {
-        frames.push(GoFrame { function: "runtime.main", file: proc_go, line: 283 });
+        frames.push(GoFrame { function: "runtime.main", file: proc_go, line: go_line(env!("GO2RUST_MAIN_LINE")) });
     }
-    frames.push(GoFrame { function: "runtime.goexit", file: asm, line: 1700 });
+    frames.push(GoFrame { function: "runtime.goexit", file: asm, line: go_line(env!("GO2RUST_GOEXIT_LINE")) });
     frames
+}
+
+pub(crate) const fn go_line(line: &str) -> u32 {
+    match u32::from_str_radix(line, 10) {
+        Ok(n) => n,
+        Err(_) => panic!("rt/build.rs writes a number"),
+    }
 }
 
 /// The Go frame of a Rust frame, from its file's table.

@@ -1490,7 +1490,6 @@ func mergeHelperTracker(dst *HelperTracker, src *HelperTracker) {
 	dst.needsGoAtomicUpdate = dst.needsGoAtomicUpdate || src.needsGoAtomicUpdate
 	dst.needsGoTypeName = dst.needsGoTypeName || src.needsGoTypeName
 	dst.needsGoFloatString = dst.needsGoFloatString || src.needsGoFloatString
-	dst.needsGoRuntimePrintFloat = dst.needsGoRuntimePrintFloat || src.needsGoRuntimePrintFloat
 	dst.needsGoDisplayValue = dst.needsGoDisplayValue || src.needsGoDisplayValue
 	dst.needsGoComplexDisplay = dst.needsGoComplexDisplay || src.needsGoComplexDisplay
 	dst.needsGoFloatSliceDisplay = dst.needsGoFloatSliceDisplay || src.needsGoFloatSliceDisplay

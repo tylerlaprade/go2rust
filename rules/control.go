@@ -37,7 +37,7 @@ func (e *Emitter) forStmt(s *ast.ForStmt) string {
 		fmt.Fprintf(&b, "let mut %s = %s;\n", n, n)
 		fmt.Fprintf(&renew, "%s = Ptr::new(%s.load());\n", n, n)
 	}
-	body := e.stmtList(s.Body.List)
+	body := e.blockBody(s.Body)
 	post := ""
 	if s.Post != nil {
 		post = e.stmt(s.Post)
@@ -108,7 +108,7 @@ func (e *Emitter) rangeStmt(s *ast.RangeStmt) string {
 	if _, ok := core(xt).(*types.Signature); ok {
 		return e.rangeFunc(s, e.under(e.expr(s.X), xt), core(xt).(*types.Signature))
 	}
-	body := e.stmtList(s.Body.List)
+	body := e.blockBody(s.Body)
 	x := e.under(e.expr(s.X), xt)
 	head := ""
 	var kt, vt types.Type
@@ -182,7 +182,7 @@ func (e *Emitter) rangeFunc(s *ast.RangeStmt, x string, sig *types.Signature) st
 		}
 	}
 	e.fn = fn
-	body := e.stmtList(s.Body.List)
+	body := e.blockBody(s.Body)
 	// The closure copies range_exit and range_result, Ptrs, as it moves
 	// them in. The results a return in the body hands to the code after
 	// the loop; a body without a return has none to hand on.
@@ -234,8 +234,9 @@ func (e *Emitter) rangeFunc(s *ast.RangeStmt, x string, sig *types.Signature) st
 			b.WriteString("let _flush = body_defers.flush_on_drop(&mut *defers);\n")
 		}
 	}
-	fmt.Fprintf(&b, "{ %s\n%s.get()(Func::from(move |%s| -> bool {\nif %s.load() != \"\" { gort::range_continued() }\n%s%s\ntrue\n})); }\n",
-		strings.Join(caps, " "), x, strings.Join(ps, ", "), rangeExit, binds, body)
+	call := fmt.Sprintf("gort::Func::get(&%s)(gort::Func::from(move |%s| -> bool {\nif %s.load() != \"\" { gort::range_continued() }\n%s%s\ntrue\n}));",
+		x, strings.Join(ps, ", "), rangeExit, binds, body)
+	b.WriteString(block(caps, call) + "\n")
 	b.WriteString(e.rangeExitMatch(s, results))
 	b.WriteString("}\n")
 	return b.String()
@@ -291,7 +292,7 @@ func (e *Emitter) rangeExitMatch(s *ast.RangeStmt, results *types.Tuple) string 
 	}
 	if !e.facts.Funcs[s].HasReturn {
 		// Nothing in the body returns.
-		b.WriteString("x => unreachable!(\"go2rust: range over a function left {x}\"),\n}\n")
+		b.WriteString("x_ => unreachable!(\"go2rust: range over a function left {x_}\"),\n}\n")
 		return b.String()
 	}
 	b.WriteString("\"return\" => ")
@@ -317,7 +318,7 @@ func (e *Emitter) rangeExitMatch(s *ast.RangeStmt, results *types.Tuple) string 
 		}
 		b.WriteString("return;\n}\n")
 	}
-	b.WriteString("x => unreachable!(\"go2rust: range over a function left {x}\"),\n}\n")
+	b.WriteString("x_ => unreachable!(\"go2rust: range over a function left {x_}\"),\n}\n")
 	return b.String()
 }
 
@@ -399,17 +400,17 @@ func (e *Emitter) switchStmt(s *ast.SwitchStmt) string {
 			if cc == def {
 				continue
 			}
-			fmt.Fprintf(&b, "%sif %s {\n%s}", sep, test(cc), e.stmtList(cc.Body))
+			fmt.Fprintf(&b, "%sif %s {\n%s}", sep, test(cc), e.clauseBody(cc.Pos(), cc.Body))
 			sep = " else "
 		}
 		if def != nil {
 			if sep == "" {
-				b.WriteString(e.stmtList(def.Body))
+				b.WriteString(e.clauseBody(def.Pos(), def.Body))
 			} else {
-				fmt.Fprintf(&b, " else {\n%s}", e.stmtList(def.Body))
+				fmt.Fprintf(&b, " else {\n%s}", e.clauseBody(def.Pos(), def.Body))
 			}
 		}
-		b.WriteString("\n}\n")
+		b.WriteString("\n" + commentMark(s.Body.Rbrace) + "}\n")
 		return b.String()
 	}
 	// With fallthrough: choose the clause first (the default when no case
@@ -444,9 +445,9 @@ func (e *Emitter) switchStmt(s *ast.SwitchStmt) string {
 			body = body[:len(body)-1]
 			next = fmt.Sprintf("%s = %d; // fallthrough\n", clause, i+2)
 		}
-		fmt.Fprintf(&b, "if %s == %d {\n%s%s}\n", clause, i+1, e.stmtList(body), next)
+		fmt.Fprintf(&b, "if %s == %d {\n%s%s}\n", clause, i+1, e.clauseBody(c.Pos(), body), next)
 	}
-	b.WriteString("}\n")
+	b.WriteString(commentMark(s.Body.Rbrace) + "}\n")
 	return b.String()
 }
 
@@ -509,7 +510,7 @@ func (e *Emitter) typeSwitch(s *ast.TypeSwitchStmt) string {
 			b.WriteString(" else ")
 		}
 		first = false
-		fmt.Fprintf(&b, "if %s {\n%s%s}", strings.Join(conds, " || "), e.caseBinding(cc, bound, val, e.typeOf(x)), e.stmtList(cc.Body))
+		fmt.Fprintf(&b, "if %s {\n%s%s%s}", strings.Join(conds, " || "), commentMark(cc.Pos()), e.caseBinding(cc, bound, val, e.typeOf(x)), e.stmtList(cc.Body))
 	}
 	if def != nil {
 		if !first {
@@ -517,9 +518,9 @@ func (e *Emitter) typeSwitch(s *ast.TypeSwitchStmt) string {
 		} else {
 			b.WriteString("{\n")
 		}
-		b.WriteString(e.caseBinding(def, bound, val, e.typeOf(x)) + e.stmtList(def.Body) + "}")
+		b.WriteString(commentMark(def.Pos()) + e.caseBinding(def, bound, val, e.typeOf(x)) + e.stmtList(def.Body) + "}")
 	}
-	b.WriteString("\n}\n")
+	b.WriteString("\n" + commentMark(s.Body.Rbrace) + "}\n")
 	return b.String()
 }
 
@@ -556,10 +557,13 @@ func (e *Emitter) deferStmt(s *ast.DeferStmt) string {
 	case callee == "None" && fv != "":
 		// A func value names the function its calls reach first.
 		call = "gort::panic::deferred_func(&" + fv + ");\n" + call
+	case callee == "None":
+		sel, _ := selectorOf(unparen(s.Call.Fun))
+		call = fmt.Sprintf("gort::panic::deferred_method(r_.ty(), %q);\n", sel.Sel.Name) + call
 	case callee != "":
 		call = "gort::panic::deferred(" + callee + ");\n" + call
 	}
-	return "{\n" + strings.Join(pre, "\n") + "\n" + list + ".push(Box::new(move || {\n" + call + "}));\n}\n"
+	return "{\n" + strings.Join(pre, "\n") + "\n" + list + ".push(std::boxed::Box::new(move || {\n" + call + "}));\n}\n"
 }
 
 // deferredCallee names the function a deferred call calls, as its
@@ -572,7 +576,7 @@ func (e *Emitter) deferredCallee(fun ast.Expr) string {
 	}
 	switch f := unparen(fun).(type) {
 	case *ast.FuncLit:
-		return "Some(" + rustStrLit(e.frameID(f)) + ")"
+		return "Some(" + e.frameID(f) + ")"
 	case *ast.IndexExpr:
 		return e.deferredCallee(f.X)
 	case *ast.IndexListExpr:
@@ -669,11 +673,11 @@ func (e *Emitter) deferredCallExpr(x *ast.CallExpr) ([]string, string, string) {
 			return pre, e.deferredBuiltin(x, b.Name(), argVals), ""
 		}
 	}
-	if sel, ok := fun.(*ast.SelectorExpr); ok {
+	if sel, ok := selectorOf(fun); ok {
 		if s := e.facts.Types.Selections[sel]; s != nil && s.Kind() == types.MethodVal {
 			// The receiver is evaluated now, as a method value.
 			bind, call := e.boundMethod(sel, s)
-			return append(pre, bind...), call("r", e.convertedArgs(x, sig, argVals)), ""
+			return append(pre, bind...), call("r_", e.convertedArgs(x, sig, argVals)), ""
 		}
 	}
 	if e.isNamedFunc(fun) {
@@ -739,7 +743,7 @@ func (e *Emitter) deferredBuiltin(x *ast.CallExpr, name string, vals []string) s
 		if isString(e.typeOf(x.Args[1])) {
 			return fmt.Sprintf("{ copy_string(&%s, &%s); }", e.under(vals[0], e.typeOf(x.Args[0])), src)
 		}
-		return fmt.Sprintf("{ copy(&%s, &%s); }", e.under(vals[0], e.typeOf(x.Args[0])), src)
+		return fmt.Sprintf("{ gort::slice::copy(&%s, &%s); }", e.under(vals[0], e.typeOf(x.Args[0])), src)
 	case "recover":
 		if e.fn == nil {
 			return "{ gort::panic::recover(None); }"
@@ -783,7 +787,7 @@ func (e *Emitter) selectStmt(s *ast.SelectStmt) string {
 			// The default arm matches what no case does: it goes last,
 			// wherever Go writes it.
 			hasDefault = true
-			defaultArm = fmt.Sprintf("_ => {\n%s}\n", e.stmtList(cc.Body))
+			defaultArm = fmt.Sprintf("_ => {\n%s}\n", e.clauseBody(cc.Pos(), cc.Body))
 			continue
 		}
 		switch comm := cc.Comm.(type) {
@@ -792,7 +796,7 @@ func (e *Emitter) selectStmt(s *ast.SelectStmt) string {
 			ct := core(e.typeOf(comm.Chan)).(*types.Chan)
 			fmt.Fprintf(&b, "let %s = %s;\n", v, e.convert(comm.Value, ct.Elem()))
 			cases = append(cases, fmt.Sprintf("%s.send_case(%s)", ch, v))
-			arms = append(arms, fmt.Sprintf("(%d, _) => {\n%s}\n", idx, e.stmtList(cc.Body)))
+			arms = append(arms, fmt.Sprintf("(%d, _) => {\n%s}\n", idx, e.clauseBody(cc.Pos(), cc.Body)))
 		default:
 			recv, lhs, tok := recvOf(comm)
 			ch := e.selectChan(&b, recv.X)
@@ -825,7 +829,7 @@ func (e *Emitter) selectStmt(s *ast.SelectStmt) string {
 					bind.WriteString(stores[i][0] + e.convertValue(part, pt, e.typeOf(l)) + stores[i][1])
 				}
 			}
-			arms = append(arms, fmt.Sprintf("(%d, %s) => {\n%s%s}\n", idx, got, bind.String(), e.stmtList(cc.Body)))
+			arms = append(arms, fmt.Sprintf("(%d, %s) => {\n%s%s%s}\n", idx, got, commentMark(cc.Pos()), bind.String(), e.stmtList(cc.Body)))
 		}
 		idx++
 	}
@@ -833,7 +837,7 @@ func (e *Emitter) selectStmt(s *ast.SelectStmt) string {
 		defaultArm = "_ => unreachable!(),\n"
 	}
 	arms = append(arms, defaultArm)
-	fmt.Fprintf(&b, "match select(vec![%s], %v) {\n%s}\n}\n", strings.Join(cases, ", "), hasDefault, strings.Join(arms, ""))
+	fmt.Fprintf(&b, "match select(vec![%s], %v) {\n%s}\n%s}\n", strings.Join(cases, ", "), hasDefault, strings.Join(arms, ""), commentMark(s.Body.Rbrace))
 	return b.String()
 }
 
@@ -977,14 +981,8 @@ func (e *Emitter) gotoStmt(s ast.Stmt) string {
 	return e.stmt(s)
 }
 
-// gotoState names the variable that holds the label a goto loop runs
-// next: its loop's label as a name.
 func (e *Emitter) gotoState(label string) string {
-	n := strings.TrimPrefix(label, "'")
-	for e.fn.Names[n] {
-		n += "_"
-	}
-	return n
+	return strings.TrimPrefix(label, "'") + "_"
 }
 
 // gotoJump is goto L: the loop that runs L's list continues at L.

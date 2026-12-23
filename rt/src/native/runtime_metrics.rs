@@ -15,8 +15,12 @@ const UINT64: isize = 1;
 const FLOAT64: isize = 2;
 const HISTOGRAM: isize = 3;
 
-/// The metrics metrics.All describes in Go 1.24, by name, with their
+/// The metrics metrics.All describes, by name, with their
 /// kinds: a name that is not one of them is read as KindBad.
+fn counts_a_godebug_setting(name: &str) -> bool {
+    name.strip_prefix("/godebug/non-default-behavior/").and_then(|rest| rest.strip_suffix(":events")).is_some_and(|setting| !setting.is_empty() && setting.bytes().all(|b| b.is_ascii_alphanumeric()))
+}
+
 static METRICS: &[(&str, isize)] = &[
     ("/cgo/go-to-c-calls:calls", UINT64),
     ("/cpu/classes/gc/mark/assist:cpu-seconds", FLOAT64),
@@ -30,9 +34,13 @@ static METRICS: &[(&str, isize)] = &[
     ("/cpu/classes/scavenge/total:cpu-seconds", FLOAT64),
     ("/cpu/classes/total:cpu-seconds", FLOAT64),
     ("/cpu/classes/user:cpu-seconds", FLOAT64),
+    ("/gc/cleanups/executed:cleanups", UINT64),
+    ("/gc/cleanups/queued:cleanups", UINT64),
     ("/gc/cycles/automatic:gc-cycles", UINT64),
     ("/gc/cycles/forced:gc-cycles", UINT64),
     ("/gc/cycles/total:gc-cycles", UINT64),
+    ("/gc/finalizers/executed:finalizers", UINT64),
+    ("/gc/finalizers/queued:finalizers", UINT64),
     ("/gc/gogc:percent", UINT64),
     ("/gc/gomemlimit:bytes", UINT64),
     ("/gc/heap/allocs-by-size:bytes", HISTOGRAM),
@@ -52,42 +60,6 @@ static METRICS: &[(&str, isize)] = &[
     ("/gc/scan/stack:bytes", UINT64),
     ("/gc/scan/total:bytes", UINT64),
     ("/gc/stack/starting-size:bytes", UINT64),
-    ("/godebug/non-default-behavior/allowmultiplevcs:events", UINT64),
-    ("/godebug/non-default-behavior/asynctimerchan:events", UINT64),
-    ("/godebug/non-default-behavior/execerrdot:events", UINT64),
-    ("/godebug/non-default-behavior/gocachehash:events", UINT64),
-    ("/godebug/non-default-behavior/gocachetest:events", UINT64),
-    ("/godebug/non-default-behavior/gocacheverify:events", UINT64),
-    ("/godebug/non-default-behavior/gotestjsonbuildtext:events", UINT64),
-    ("/godebug/non-default-behavior/gotypesalias:events", UINT64),
-    ("/godebug/non-default-behavior/http2client:events", UINT64),
-    ("/godebug/non-default-behavior/http2server:events", UINT64),
-    ("/godebug/non-default-behavior/httplaxcontentlength:events", UINT64),
-    ("/godebug/non-default-behavior/httpmuxgo121:events", UINT64),
-    ("/godebug/non-default-behavior/httpservecontentkeepheaders:events", UINT64),
-    ("/godebug/non-default-behavior/installgoroot:events", UINT64),
-    ("/godebug/non-default-behavior/multipartmaxheaders:events", UINT64),
-    ("/godebug/non-default-behavior/multipartmaxparts:events", UINT64),
-    ("/godebug/non-default-behavior/multipathtcp:events", UINT64),
-    ("/godebug/non-default-behavior/netedns0:events", UINT64),
-    ("/godebug/non-default-behavior/panicnil:events", UINT64),
-    ("/godebug/non-default-behavior/randautoseed:events", UINT64),
-    ("/godebug/non-default-behavior/randseednop:events", UINT64),
-    ("/godebug/non-default-behavior/rsa1024min:events", UINT64),
-    ("/godebug/non-default-behavior/tarinsecurepath:events", UINT64),
-    ("/godebug/non-default-behavior/tls10server:events", UINT64),
-    ("/godebug/non-default-behavior/tls3des:events", UINT64),
-    ("/godebug/non-default-behavior/tlsmaxrsasize:events", UINT64),
-    ("/godebug/non-default-behavior/tlsrsakex:events", UINT64),
-    ("/godebug/non-default-behavior/tlsunsafeekm:events", UINT64),
-    ("/godebug/non-default-behavior/winreadlinkvolume:events", UINT64),
-    ("/godebug/non-default-behavior/winsymlink:events", UINT64),
-    ("/godebug/non-default-behavior/x509keypairleaf:events", UINT64),
-    ("/godebug/non-default-behavior/x509negativeserial:events", UINT64),
-    ("/godebug/non-default-behavior/x509rsacrt:events", UINT64),
-    ("/godebug/non-default-behavior/x509usefallbackroots:events", UINT64),
-    ("/godebug/non-default-behavior/x509usepolicies:events", UINT64),
-    ("/godebug/non-default-behavior/zipinsecurepath:events", UINT64),
     ("/memory/classes/heap/free:bytes", UINT64),
     ("/memory/classes/heap/objects:bytes", UINT64),
     ("/memory/classes/heap/released:bytes", UINT64),
@@ -103,12 +75,18 @@ static METRICS: &[(&str, isize)] = &[
     ("/memory/classes/profiling/buckets:bytes", UINT64),
     ("/memory/classes/total:bytes", UINT64),
     ("/sched/gomaxprocs:threads", UINT64),
+    ("/sched/goroutines-created:goroutines", UINT64),
+    ("/sched/goroutines/not-in-go:goroutines", UINT64),
+    ("/sched/goroutines/runnable:goroutines", UINT64),
+    ("/sched/goroutines/running:goroutines", UINT64),
+    ("/sched/goroutines/waiting:goroutines", UINT64),
     ("/sched/goroutines:goroutines", UINT64),
     ("/sched/latencies:seconds", HISTOGRAM),
     ("/sched/pauses/stopping/gc:seconds", HISTOGRAM),
     ("/sched/pauses/stopping/other:seconds", HISTOGRAM),
     ("/sched/pauses/total/gc:seconds", HISTOGRAM),
     ("/sched/pauses/total/other:seconds", HISTOGRAM),
+    ("/sched/threads/total:threads", UINT64),
     ("/sync/mutex/wait/total:seconds", FLOAT64),
 ];
 
@@ -146,7 +124,7 @@ pub fn runtime_readMetrics(p: UPtr, n: isize, _cap: isize) {
         // SAFETY: Read passes its slice's first element and length.
         let sample = unsafe { &mut *samples.add(i) };
         let name = String::from_utf8_lossy(sample.name.as_bytes()).into_owned();
-        let kind = METRICS.iter().find(|(m, _)| *m == name).map_or(BAD, |&(_, k)| k);
+        let kind = METRICS.iter().find(|(m, _)| *m == name).map_or_else(|| if counts_a_godebug_setting(&name) { UINT64 } else { BAD }, |&(_, k)| k);
         let scalar = match name.as_str() {
             "/gc/cycles/automatic:gc-cycles" => collections.saturating_sub(forced),
             "/gc/cycles/forced:gc-cycles" => forced,

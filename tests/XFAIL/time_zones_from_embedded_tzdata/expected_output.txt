@@ -1,0 +1,5 @@
+open main.go: too many open files
+Thu, 04 Jul 2024 08:00:00 -0400 America/New_York
+Thu, 04 Jul 2024 17:30:00 +0530 Asia/Kolkata
+Thu, 04 Jul 2024 22:30:00 +1030 Australia/Lord_Howe
+true

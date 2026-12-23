@@ -136,7 +136,10 @@ func (e *Emitter) identExpr(x *ast.Ident) string {
 // funcValue is a named function used as a value, instantiated when
 // generic.
 func (e *Emitter) funcValue(x ast.Expr) string {
-	return "Func::from(" + e.funcName(x) + ")"
+	if sel, ok := selectorOf(x); ok && e.facts.Types.Selections[sel] != nil {
+		return e.selector(sel)
+	}
+	return "gort::Func::from(" + e.funcName(x) + ")"
 }
 
 // funcName is the Rust path of a named function, with its type arguments
@@ -159,15 +162,7 @@ func (e *Emitter) funcName(x ast.Expr) string {
 		return unsupported("function name", x)
 	}
 	obj := e.facts.Types.ObjectOf(id)
-	name := e.objName(obj)
-	if inst, ok := e.facts.Types.Instances[id]; ok && inst.TypeArgs.Len() > 0 {
-		var as []string
-		for i := 0; i < inst.TypeArgs.Len(); i++ {
-			as = append(as, e.rustType(inst.TypeArgs.At(i)))
-		}
-		name += "::<" + strings.Join(as, ", ") + ">"
-	}
-	return name
+	return e.objName(obj) + e.typeArgs(id)
 }
 
 // ---- Operators (4.7).
@@ -282,9 +277,7 @@ func (e *Emitter) unary(x *ast.UnaryExpr) string {
 		}
 		pPre, pRoot, pPath := e.placeOf(x.X)
 		if _, deref := unparen(x.X).(*ast.StarExpr); deref && pPath == "" {
-			// &*p is p, but evaluating *p panics when p is nil. The root
-			// may be a variable the place borrows: p is a copy of it.
-			return block(pPre, fmt.Sprintf("{ let p = %s; if p.is_nil() { gort::panic::nil_deref() } p }", pRoot))
+			return block(pPre, fmt.Sprintf("{ let p_ = %s; if p_.is_nil() { gort::panic::nil_deref() } p_ }", pRoot))
 		}
 		return block(pPre, e.addrPlace(pRoot, pPath))
 	case token.ARROW:
@@ -417,6 +410,8 @@ func (e *Emitter) isAddressable(x ast.Expr) bool {
 			return e.isAddressable(x.X)
 		case *types.Pointer:
 			return true
+		case *types.TypeParam:
+			return e.facts.Types.Types[x].Addressable()
 		}
 	}
 	return false
@@ -668,6 +663,11 @@ func (e *Emitter) sameMemory(v string, from, to types.Type) (string, bool) {
 	if fp, ok := core(from).(*types.Pointer); ok {
 		if tp, ok := core(to).(*types.Pointer); ok && !types.Identical(fp.Elem(), tp.Elem()) {
 			return v + ".cast::<" + e.rustType(tp.Elem()) + ">()", true
+		}
+	}
+	if fs, ok := core(from).(*types.Slice); ok {
+		if ts, ok := core(to).(*types.Slice); ok && !types.Identical(fs.Elem(), ts.Elem()) {
+			return v + ".cast::<" + e.rustType(ts.Elem()) + ">()", true
 		}
 	}
 	// A type parameter's value is its core struct's here: under and

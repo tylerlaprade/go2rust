@@ -1,0 +1,6 @@
+{Host:example.com Port:443 Debug:true Timeout:30s Tags:[a b c]}
+{Host:localhost Port:8080 Debug:false Timeout:1m30s Tags:[]}
+recovered: line 1: port 70000 out of range
+recovered: line 2: strconv.Atoi: parsing "many": invalid syntax
+recovered: line 1: unknown setting "color"
+true true 2

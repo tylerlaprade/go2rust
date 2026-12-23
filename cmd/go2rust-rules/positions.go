@@ -29,6 +29,7 @@ import (
 	"go/token"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -70,9 +71,11 @@ func nameFuncs(pkgPath string, files []*ast.File) *goFuncs {
 				if d.Recv == nil && name == "init" {
 					name = fmt.Sprintf("init.%d", inits)
 					inits++
-				} else if d.Recv == nil && d.Type.TypeParams != nil {
+				}
+				if d.Type.TypeParams != nil {
 					name += "[...]"
-				} else if d.Recv != nil {
+				}
+				if d.Recv != nil {
 					name = recvName(d.Recv.List[0].Type) + "." + name
 				}
 				if d.Recv == nil && d.Name.Name != "init" {
@@ -167,11 +170,8 @@ type fileLines struct {
 
 // lineMarks rewrites a file's position marks as Go lines and functions,
 // which do not change from one run to the next as positions do.
-func lineMarks(text string, fset *token.FileSet, g *goFuncs, goFile string) (string, *fileLines) {
-	fl := &fileLines{goFile: goFile}
-	index := map[string]int{}
-	fileIndex := map[string]int{}
-	out := goMark.ReplaceAllStringFunc(text, func(m string) string {
+func lineMarks(text string, fset *token.FileSet, g *goFuncs, fl *fileLines) string {
+	return goMark.ReplaceAllStringFunc(text, func(m string) string {
 		sub := goMark.FindStringSubmatch(m)
 		p, _ := strconv.Atoi(sub[2])
 		pos := token.Pos(p)
@@ -183,10 +183,9 @@ func lineMarks(text string, fset *token.FileSet, g *goFuncs, goFile string) (str
 		if !ok {
 			return "/*\x01N*/"
 		}
-		i, seen := index[name]
-		if !seen {
+		i := slices.Index(fl.funcs, name)
+		if i < 0 {
 			i = len(fl.funcs)
-			index[name] = i
 			fl.funcs = append(fl.funcs, name)
 			fl.rust = append(fl.rust, g.rust[name])
 		}
@@ -195,16 +194,14 @@ func lineMarks(text string, fset *token.FileSet, g *goFuncs, goFile string) (str
 			entry = "E"
 		}
 		at := fset.Position(pos)
-		file := lineFile(at.Filename, goFile)
-		k, seen := fileIndex[file]
-		if !seen {
+		file := lineFile(at.Filename, fl.goFile)
+		k := slices.Index(fl.files, file)
+		if k < 0 {
 			k = len(fl.files)
-			fileIndex[file] = k
 			fl.files = append(fl.files, file)
 		}
 		return fmt.Sprintf("/*\x01L%dF%dG%d%s*/", at.Line, i, k, entry)
 	})
-	return out, fl
 }
 
 // stripMarks takes the line marks out of a written Rust file, dropping
@@ -306,12 +303,10 @@ func lineFile(adjusted, goFile string) string {
 	return adjusted
 }
 
-// linesSection is the crate root's static that puts its files' tables
-// in the section go_lines.
 func linesSection(names []string) string {
 	var inc []string
 	for _, n := range names {
-		inc = append(inc, fmt.Sprintf("include_bytes!(%q)", strings.TrimSuffix(n, ".rs")+".lines"))
+		inc = append(inc, fmt.Sprintf("    %q,\n", strings.TrimSuffix(n, ".rs")+".lines"))
 	}
-	return fmt.Sprintf("\n/// Where each line of this crate's Rust comes from in its Go, for\n/// runtime.Caller (gort::lines).\n#[used]\n#[link_section = \"go_lines\"]\nstatic GO_LINES: [&[u8]; %d] = [%s];\n", len(inc), strings.Join(inc, ", "))
+	return fmt.Sprintf("\n// Where each line of this crate's Rust comes from in its Go, for\n// runtime.Caller (gort::lines).\ngort::line_tables![\n%s];\n", strings.Join(inc, ""))
 }

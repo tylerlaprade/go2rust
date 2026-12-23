@@ -3,6 +3,7 @@ package rules
 import (
 	"fmt"
 	"go/ast"
+	"go/token"
 	"go/types"
 	"strings"
 
@@ -106,8 +107,11 @@ func (e *Emitter) indexPlace(x *ast.IndexExpr) (pre []string, root, path string)
 		// (an assignment checks after storing what comes before, 3.3).
 		i := e.fresh("i")
 		pre = append(pre, fmt.Sprintf("let %s = %s;", i, e.asInt(iv, x.Index)))
-		// A named array type's elements are in its newtype.
-		return pre, root, fmt.Sprintf("%s[go_index(%s, %d)]", e.underPath(path, bt), i, u.Len())
+		if tp, ok := types.Unalias(bt).(*types.TypeParam); ok {
+			base := sequenceAddress(root, path, tp)
+			return pre, fmt.Sprintf("gort::GoArray::elem_ptr(%s, %s)", base, i), ""
+		}
+		return pre, root, fmt.Sprintf("%s[go_index(%s, %d)]", e.under(path, bt), i, u.Len())
 	case *types.Pointer:
 		arr := core(u.Elem()).(*types.Array)
 		pre, root = e.recvOperand(x.X)
@@ -115,7 +119,8 @@ func (e *Emitter) indexPlace(x *ast.IndexExpr) (pre []string, root, path string)
 		pre = append(pre, ipre...)
 		i := e.fresh("i")
 		pre = append(pre, fmt.Sprintf("let %s = %s;", i, e.asInt(iv, x.Index)))
-		return pre, e.under(root, bt), fmt.Sprintf("%s[go_index(%s, %d)]", e.underPath("", u.Elem()), i, arr.Len())
+		root = e.under(root, bt)
+		return pre, root, fmt.Sprintf("%s[go_index(%s, %d)]", e.under("", u.Elem()), i, arr.Len())
 	case *types.Slice:
 		// The slice and the index now, the element (and its bounds
 		// check) when the place is read or written.
@@ -126,15 +131,17 @@ func (e *Emitter) indexPlace(x *ast.IndexExpr) (pre []string, root, path string)
 		return pre, fmt.Sprintf("%s.elem_ptr(%s)", e.under(s, bt), e.asInt(iv, x.Index)), ""
 	}
 	if tp, ok := types.Unalias(bt).(*types.TypeParam); ok && seqElem(tp) != nil {
-		// A union of slices, arrays and pointers to arrays: indexed in
-		// place through GoSeq, which writes a slice's or a pointer's
-		// shared elements and an array variable's own.
-		pre, root, path = e.placeOf(x.X)
+		pre, base := e.sequenceBase(x.X, tp)
 		ipre, iv := e.operand(x.Index)
 		pre = append(pre, ipre...)
 		i := e.fresh("i")
 		pre = append(pre, fmt.Sprintf("let %s = %s;", i, e.asInt(iv, x.Index)))
-		return pre, root, fmt.Sprintf("%s[gort::At(%s)]", path, i)
+		saved := e.fresh("seq")
+		pre = append(pre, fmt.Sprintf("let %s = gort::GoSeq::save(|| %s);", saved, readRoot(base)))
+		if !facts.MayBeArray(bt) {
+			base = readRoot(base)
+		}
+		return pre, fmt.Sprintf("gort::GoSeq::element(|| %s, %s, %s)", base, saved, i), ""
 	}
 	return nil, unsupported("index place", x), ""
 }
@@ -153,60 +160,78 @@ func (e *Emitter) asInt(v string, x ast.Expr) string {
 	return "(" + e.under(v, t) + " as isize)"
 }
 
-// underPath is a path to the underlying value of the value at path, in
-// place: a newtype's contents, or a type parameter's core value.
-func (e *Emitter) underPath(path string, t types.Type) string {
-	if tp, ok := types.Unalias(t).(*types.TypeParam); ok && coreType(tp) != nil {
-		return path + underInPlace
+const localBorrow = "\x02"
+
+func (e *Emitter) sequenceBase(x ast.Expr, tp *types.TypeParam) ([]string, string) {
+	if e.isAddressable(x) {
+		pre, root, path := e.placeOf(x)
+		return pre, sequenceAddress(root, path, tp)
 	}
-	return e.under(path, t)
+	pre, v := e.operand(x)
+	return pre, sequenceAddress("", v, tp)
 }
 
-// underInPlace is the step of a path into a type parameter's core value,
-// which takes the value mutably, so a read through it does too.
-const underInPlace = ".under_mut()"
+func sequenceAddress(root, path string, tp *types.TypeParam) string {
+	if root == "" {
+		return fmt.Sprintf("Ptr::from_raw((&raw %s %s) as *mut %s)", localBorrow, path, tparamName(tp))
+	}
+	if path == "" {
+		return root
+	}
+	return "addr!(" + projection(root, path) + ")"
+}
+
+func readRoot(root string) string {
+	return strings.ReplaceAll(root, localBorrow, "const")
+}
+
+func projection(root, path string) string {
+	if !token.IsIdentifier(root) {
+		root = "(" + root + ")"
+	}
+	return root + path
+}
 
 // readPlace reads a copy of the value at a place.
 func (e *Emitter) readPlace(root, path string, t types.Type) string {
+	root = readRoot(root)
 	if path == "" {
 		return root + ".load()"
 	}
 	if root == "" {
 		return path
 	}
-	with := "with"
-	if strings.Contains(path, underInPlace) {
-		with = "with_mut"
-	}
-	return fmt.Sprintf("%s.%s(|v_| v_%s)", root, with, path)
+	return "get!(" + projection(root, path) + ")"
 }
 
 // writePlace stores an already-computed value at a place.
 func (e *Emitter) writePlace(root, path, value string) string {
+	root = strings.ReplaceAll(root, localBorrow, "mut")
 	if path == "" {
 		return root + ".store(" + value + ")"
 	}
 	if root == "" {
 		return path + " = " + value
 	}
+	target := "set!(" + projection(root, path) + " = "
 	if !isSimple(value) {
-		// The value is computed before the store, outside it.
 		t := e.tmpName("value")
-		return fmt.Sprintf("{ let %s = %s; %s.with_mut(|v_| v_%s = %s) }", t, value, root, path, t)
+		return fmt.Sprintf("{ let %s = %s; %s%s) }", t, value, target, t)
 	}
-	return fmt.Sprintf("%s.with_mut(|v_| v_%s = %s)", root, path, value)
+	return target + value + ")"
 }
 
 // addrPlace is a pointer to a place. A plain variable's address is
 // never taken: taking it makes the variable shared.
 func (e *Emitter) addrPlace(root, path string) string {
+	root = strings.ReplaceAll(root, localBorrow, "mut")
 	if path == "" {
 		return root
 	}
 	if root == "" {
 		return unsupported("the address of a plain variable", path)
 	}
-	return fmt.Sprintf("%s.project(|v_| &mut v_%s)", root, path)
+	return "addr!(" + projection(root, path) + ")"
 }
 
 // block wraps statements and a final expression into one Rust

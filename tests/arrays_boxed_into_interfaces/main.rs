@@ -872,13 +872,13 @@ struct GoAnyKey(pub Option<Box<dyn Any>>, pub u64);
 #[allow(dead_code)]
 impl GoAnyKey {
     /// The key of the interface value cell holds.
-    fn new(__cell: Rc<RefCell<Option<Box<dyn Any>>>>) -> Self {
+    fn new(__map_is_empty: bool, __cell: Rc<RefCell<Option<Box<dyn Any>>>>) -> Self {
         let __value = match Rc::try_unwrap(__cell) {
             Ok(__owned) => __owned.into_inner(),
             Err(__shared) => __shared.borrow().as_ref().map(|__value| go_any_clone(__value.as_ref())),
         };
         if let Some(__value) = __value.as_ref() {
-            go_any_key_check(__value.as_ref());
+            go_any_key_check(__map_is_empty, __value.as_ref());
         }
         let __nan = __value.as_ref().map_or(false, |__value| {
             __value.downcast_ref::<f64>().map_or(false, |__f| __f.is_nan()) || __value.downcast_ref::<f32>().map_or(false, |__f| __f.is_nan()) || __value.downcast_ref::<[f64; 3]>().map_or(false, |__a| __a.go_key_has_nan())
@@ -891,8 +891,8 @@ impl GoAnyKey {
     }
 
     /// Panics as Go does for a key whose type it cannot hash.
-    fn unhashable(__message: &str) -> Self {
-        panic!("{}", __message)
+    fn unhashable(__map_is_empty: bool, __type: &str) -> Self {
+        go_any_key_unhashable(__map_is_empty, __type)
     }
 
     /// The interface value the key holds, in a cell of its own, as a
@@ -948,9 +948,16 @@ impl std::fmt::Debug for GoAnyKey {
     }
 }
 
+fn go_any_key_unhashable(map_is_empty: bool, name: &str) -> ! {
+    if map_is_empty {
+        panic!("hash of unhashable type: {}", name)
+    }
+    panic!("runtime error: hash of unhashable type {}", name)
+}
+
 /// Panics as Go does for a key whose dynamic type it cannot hash.
-fn go_any_key_check(value: &dyn Any) {
-    let _ = value;
+fn go_any_key_check(map_is_empty: bool, value: &dyn Any) {
+    let _ = (map_is_empty, value);
 }
 
 fn go_any_key_cmp(left: &dyn Any, right: &dyn Any) -> std::cmp::Ordering {
@@ -1339,10 +1346,10 @@ fn main() {
     } }
     print!("{} {}\n", match (Rc::new(RefCell::new(Some({ let __idx = (0) as usize; let __seq_holder = xs.clone(); let __seq_guard = __seq_holder.borrow(); go_any_clone(__seq_guard.as_ref().unwrap()[__idx].as_ref()) })))).borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }, __go_type_name(&**(Rc::new(RefCell::new(Some({ let __idx = (1) as usize; let __seq_holder = xs.clone(); let __seq_guard = __seq_holder.borrow(); go_any_clone(__seq_guard.as_ref().unwrap()[__idx].as_ref()) })))).borrow().as_ref().unwrap()));
 
-    let mut m = Rc::new(RefCell::new(Some(BTreeMap::<GoAnyKey, Rc<RefCell<Option<String>>>>::from([(GoAnyKey::new(Rc::new(RefCell::new(Some(Box::new(1i64) as Box<dyn Any>)))), Rc::new(RefCell::new(Some("int".to_string())))), (GoAnyKey::new(Rc::new(RefCell::new(Some(Box::new("1".to_string()) as Box<dyn Any>)))), Rc::new(RefCell::new(Some("string".to_string())))), (GoAnyKey::new(Rc::new(RefCell::new(Some(Box::new(1.0) as Box<dyn Any>)))), Rc::new(RefCell::new(Some("float".to_string())))), (GoAnyKey::new(Rc::new(RefCell::new(Some(Box::new({ let __array: [i64; 2] = [0, 0]; __array }) as Box<dyn Any>)))), Rc::new(RefCell::new(Some("zeros".to_string()))))]))));
-    { let __map_key = GoAnyKey::new(Rc::new(RefCell::new(Some(Box::new({ let __array: [i64; 2] = [1i64, 2i64]; __array }) as Box<dyn Any>)))); let __map_value = Rc::new(RefCell::new(Some("pair".to_string()))); (*m.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
-    println!("{} {} {} {}", format!("{}", { let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&GoAnyKey::new(Rc::new(RefCell::new(Some(Box::new({ let __array: [i64; 2] = [0, 0]; __array }) as Box<dyn Any>)))))).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| String::new()) }), format!("{}", { let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&GoAnyKey::new(Rc::new(RefCell::new(Some(Box::new({ let __array: [i64; 2] = [1i64, 2i64]; __array }) as Box<dyn Any>)))))).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| String::new()) }), format!("{}", { let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&GoAnyKey::new(go_any_handle_copy(&x)))).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| String::new()) }), format!("{}", ({ let __len = (*m.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
+    let mut m = Rc::new(RefCell::new(Some(BTreeMap::<GoAnyKey, Rc<RefCell<Option<String>>>>::from([(GoAnyKey::new(false, Rc::new(RefCell::new(Some(Box::new(1i64) as Box<dyn Any>)))), Rc::new(RefCell::new(Some("int".to_string())))), (GoAnyKey::new(false, Rc::new(RefCell::new(Some(Box::new("1".to_string()) as Box<dyn Any>)))), Rc::new(RefCell::new(Some("string".to_string())))), (GoAnyKey::new(false, Rc::new(RefCell::new(Some(Box::new(1.0) as Box<dyn Any>)))), Rc::new(RefCell::new(Some("float".to_string())))), (GoAnyKey::new(false, Rc::new(RefCell::new(Some(Box::new({ let __array: [i64; 2] = [0, 0]; __array }) as Box<dyn Any>)))), Rc::new(RefCell::new(Some("zeros".to_string()))))]))));
+    { let __map_key = GoAnyKey::new(false, Rc::new(RefCell::new(Some(Box::new({ let __array: [i64; 2] = [1i64, 2i64]; __array }) as Box<dyn Any>)))); let __map_value = Rc::new(RefCell::new(Some("pair".to_string()))); (*m.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    println!("{} {} {} {}", format!("{}", { let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&GoAnyKey::new(__map.is_empty(), Rc::new(RefCell::new(Some(Box::new({ let __array: [i64; 2] = [0, 0]; __array }) as Box<dyn Any>)))))).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| String::new()) }), format!("{}", { let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&GoAnyKey::new(__map.is_empty(), Rc::new(RefCell::new(Some(Box::new({ let __array: [i64; 2] = [1i64, 2i64]; __array }) as Box<dyn Any>)))))).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| String::new()) }), format!("{}", { let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&GoAnyKey::new(__map.is_empty(), go_any_handle_copy(&x)))).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| String::new()) }), format!("{}", ({ let __len = (*m.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
     let mut k: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(Some(Box::new({ let __array: [i64; 2] = [0, 0]; __array }) as Box<dyn Any>)));
-    { let __map_handle = m.clone(); let __delete_key = &GoAnyKey::new(go_any_handle_copy(&k)); let mut __map_guard = __map_handle.borrow_mut(); if let Some(__map) = __map_guard.as_mut() { __map.remove(__delete_key); } };
-    println!("{} {}", format!("{}", ({ let __len = (*m.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&GoAnyKey::new(Rc::new(RefCell::new(Some(Box::new({ let __array: [i64; 2] = [0, 0]; __array }) as Box<dyn Any>)))))).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| String::new()) } == "".to_string()));
+    { let __map_handle = m.clone(); let __delete_key = &GoAnyKey::new(false, go_any_handle_copy(&k)); let mut __map_guard = __map_handle.borrow_mut(); if let Some(__map) = __map_guard.as_mut() { __map.remove(__delete_key); } };
+    println!("{} {}", format!("{}", ({ let __len = (*m.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&GoAnyKey::new(__map.is_empty(), Rc::new(RefCell::new(Some(Box::new({ let __array: [i64; 2] = [0, 0]; __array }) as Box<dyn Any>)))))).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| String::new()) } == "".to_string()));
 }

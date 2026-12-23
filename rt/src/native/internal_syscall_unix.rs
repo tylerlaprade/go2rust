@@ -1,11 +1,9 @@
 //! internal/syscall/unix: the functions it links from syscall.
 
-use super::internal_runtime_syscall::{call, nr};
-
 pub fn fcntl(fd: i32, cmd: i32, arg: i32) -> (i32, i32) {
-    match call(nr::FCNTL, &[fd as usize, cmd as usize, arg as usize]) {
-        Ok(r) => (r as i32, 0),
-        Err(e) => (-1, e as i32),
+    match unsafe { libc::fcntl(fd, cmd, arg) } {
+        -1 => (-1, super::errno()),
+        r => (r, 0),
     }
 }
 
@@ -39,3 +37,14 @@ pub fn RecvmsgInet4<A, B, C, D, E, R>(_a: A, _b: B, _c: C, _d: D, _e: E) -> R {
 pub fn RecvmsgInet6<A, B, C, D, E, R>(_a: A, _b: B, _c: C, _d: D, _e: E) -> R {
     unsupported("RecvmsgInet6")
 }
+
+#[cfg(target_os = "macos")]
+pub fn gostring(p: crate::mem::Ptr<u8>) -> crate::string::GoString {
+    if p.is_nil() {
+        return crate::string::GoString::lit("");
+    }
+    crate::string::GoString::from_vec(unsafe { std::ffi::CStr::from_ptr(p.raw() as *const std::ffi::c_char) }.to_bytes().to_vec())
+}
+
+#[cfg(target_os = "macos")]
+pub use super::syscall_darwin::syscall9 as syscall_syscall9;

@@ -1,9 +1,13 @@
 //! Go maps: shared hash tables with Go's key equality.
 
 use std::hash::Hasher;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::OnceLock;
 
+use crate::abi::MapType;
+use crate::go::GoType;
 use crate::iface::GoHash;
-use crate::mem::{Gc, GoBox, Zero};
+use crate::mem::Zero;
 
 /// The hasher of map keys and of values hashed for them: a multiply and
 /// rotate over the words written, from a seed chosen once per process,
@@ -14,7 +18,6 @@ pub struct FastHasher(u64);
 const MUL: u64 = 0x9e37_79b9_7f4a_7c15;
 
 fn seed() -> u64 {
-    use std::sync::atomic::{AtomicU64, Ordering};
     static SEED: AtomicU64 = AtomicU64::new(0);
     let s = SEED.load(Ordering::Relaxed);
     if s != 0 {
@@ -33,6 +36,11 @@ impl FastHasher {
     #[inline]
     pub fn new() -> FastHasher {
         FastHasher(seed())
+    }
+
+    #[inline]
+    pub(crate) fn with_seed(seed: usize) -> FastHasher {
+        FastHasher(seed as u64)
     }
 
     #[inline]
@@ -56,9 +64,14 @@ impl Hasher for FastHasher {
         }
         let rest = chunks.remainder();
         if !rest.is_empty() {
-            let mut w = [0u8; 8];
-            w[..rest.len()].copy_from_slice(rest);
-            self.word(u64::from_le_bytes(w) ^ ((rest.len() as u64) << 56));
+            let tail = if let Some(last) = bytes.last_chunk::<8>() {
+                u64::from_le_bytes(*last) >> (8 * (8 - rest.len()))
+            } else {
+                let mut w = [0u8; 8];
+                w[..rest.len()].copy_from_slice(rest);
+                u64::from_le_bytes(w)
+            };
+            self.word(tail ^ ((rest.len() as u64) << 56));
         }
     }
     #[inline]
@@ -88,168 +101,68 @@ impl Hasher for FastHasher {
     }
 }
 
-fn hash_of<K: GoHash>(k: &K) -> u64 {
-    let mut h = FastHasher::new();
-    k.go_hash(&mut h);
-    h.finish()
+pub struct MapRuntime {
+    pub map_size: usize,
+    pub iter_size: usize,
+    pub init: unsafe fn(typ: *const MapType, hint: usize, m: *mut u8),
+    pub get: unsafe fn(typ: *const MapType, m: *mut u8, key: *const u8) -> *const u8,
+    pub assign: unsafe fn(typ: *const MapType, m: *mut u8, key: *const u8) -> *mut u8,
+    pub delete: unsafe fn(typ: *const MapType, m: *mut u8, key: *const u8),
+    pub clear: unsafe fn(typ: *const MapType, m: *mut u8),
+    pub iter_init: unsafe fn(iter: *mut u8, typ: *const MapType, m: *mut u8),
+    pub iter_next: unsafe fn(iter: *mut u8) -> (*const u8, *const u8),
+    pub memhash: unsafe fn(p: *const u8, seed: usize, len: usize) -> usize,
 }
 
-/// A map's object. Its first word is its length, which reflect's
-/// maplen reads whatever the map's types (len_of_object).
-///
-/// The entries are kept in the order they were added, each with its
-/// key's hash. A map of up to SMALL slots finds an entry by looking at
-/// each; a larger one through an open-addressed table of their slots.
-#[repr(C)]
-pub struct MapImpl<K, V> {
-    live: usize,
-    entries: Vec<(u64, Option<(K, V)>)>,
-    first_live: usize,
-    /// Slots plus one, by their keys' hashes, probed in turn; EMPTY ends
-    /// a probe, and TOMB is a deleted entry's cell, which a probe passes.
-    /// Empty while the map has SMALL slots or fewer.
-    index: Vec<u32>,
-    tombs: usize,
-    /// Iterations in progress, which hold slots of `entries`: the map is
-    /// not compacted under them.
-    iters: usize,
+static RUNTIME: OnceLock<&'static MapRuntime> = OnceLock::new();
+
+const ITER_WORDS: usize = 16;
+const TYPE_WORD: usize = std::mem::size_of::<*const MapType>();
+
+pub fn install(runtime: &'static MapRuntime) {
+    assert!(runtime.iter_size <= ITER_WORDS * std::mem::size_of::<usize>(), "go2rust: internal/runtime/maps.Iter is {} bytes, more than a range's {} words hold", runtime.iter_size, ITER_WORDS);
+    let installed = *RUNTIME.get_or_init(|| runtime);
+    assert!(std::ptr::eq(installed, runtime), "go2rust: a second implementation of maps was installed");
 }
 
-const EMPTY: u32 = 0;
-const TOMB: u32 = u32::MAX;
-/// The slots a map has before it has an index.
-const SMALL: usize = 8;
-
-impl<K: GoHash + PartialEq + Clone, V: Clone> MapImpl<K, V> {
-    fn new(cap: usize) -> Self {
-        let mut m = MapImpl { live: 0, entries: Vec::with_capacity(cap), first_live: 0, index: Vec::new(), tombs: 0, iters: 0 };
-        if cap > SMALL {
-            m.index = vec![EMPTY; (cap * 2).next_power_of_two()];
-        }
-        m
-    }
-
-    /// The cell of the entry with key `k` (none without an index), and
-    /// its slot.
-    #[inline]
-    fn find_cell(&self, h: u64, k: &K) -> Option<(usize, usize)> {
-        if self.index.is_empty() {
-            let i = self.entries.iter().position(|(eh, e)| *eh == h && matches!(e, Some((ek, _)) if ek == k))?;
-            return Some((usize::MAX, i));
-        }
-        let mask = self.index.len() - 1;
-        let mut pos = h as usize & mask;
-        loop {
-            match self.index[pos] {
-                EMPTY => return None,
-                TOMB => {}
-                c => {
-                    let i = c as usize - 1;
-                    if self.entries[i].0 == h && matches!(&self.entries[i].1, Some((ek, _)) if ek == k) {
-                        return Some((pos, i));
-                    }
-                }
-            }
-            pos = (pos + 1) & mask;
-        }
-    }
-
-    #[inline]
-    fn find(&self, h: u64, k: &K) -> Option<usize> {
-        self.find_cell(h, k).map(|(_, i)| i)
-    }
-
-    /// Puts slot `i`, of hash `h`, in the table, which has room.
-    fn place(&mut self, h: u64, i: usize) {
-        let mask = self.index.len() - 1;
-        let mut pos = h as usize & mask;
-        loop {
-            match self.index[pos] {
-                EMPTY => break,
-                TOMB => {
-                    self.tombs -= 1;
-                    break;
-                }
-                _ => pos = (pos + 1) & mask,
-            }
-        }
-        self.index[pos] = i as u32 + 1;
-    }
-
-    /// Makes room for one more entry: a map past SMALL slots gets an
-    /// index, kept under three quarters full, deleted entries' cells
-    /// counted.
-    fn reserve(&mut self) {
-        if self.index.is_empty() {
-            if self.entries.len() < SMALL {
-                return;
-            }
-        } else if (self.live + 1 + self.tombs) * 4 <= self.index.len() * 3 {
-            return;
-        }
-        self.reindex((self.live + 1) * 2);
-    }
-
-    /// Builds the index afresh, for at least `n` cells.
-    fn reindex(&mut self, n: usize) {
-        self.index = vec![EMPTY; n.next_power_of_two().max(2 * SMALL)];
-        self.tombs = 0;
-        for i in 0..self.entries.len() {
-            if self.entries[i].1.is_some() {
-                let h = self.entries[i].0;
-                self.place(h, i);
-            }
-        }
-    }
-
-    /// Adds an entry the map does not have.
-    fn push(&mut self, h: u64, k: K, v: V) {
-        self.reserve();
-        let i = self.entries.len();
-        self.entries.push((h, Some((k, v))));
-        if !self.index.is_empty() {
-            self.place(h, i);
-        }
-        self.live += 1;
-    }
-
-    fn tidy(&mut self) {
-        if self.entries.len() > 32 && self.live * 2 < self.entries.len() && self.iters == 0 {
-            self.compact();
-        }
-    }
-
-    fn skip_deleted_front(&mut self) {
-        while matches!(self.entries.get(self.first_live), Some((_, None))) {
-            self.first_live += 1;
-        }
-    }
-
-    fn compact(&mut self) {
-        self.entries.retain(|(_, e)| e.is_some());
-        self.first_live = 0;
-        if self.entries.len() > SMALL {
-            self.reindex(self.live * 2);
-        } else {
-            self.index = Vec::new();
-            self.tombs = 0;
-        }
+#[inline]
+pub(crate) fn runtime() -> &'static MapRuntime {
+    match RUNTIME.get() {
+        Some(installed) => installed,
+        None => map_before_its_package(),
     }
 }
 
-/// `map[K]V`. The zero value is the nil map: a null first word.
+#[cold]
+fn map_before_its_package() -> ! {
+    panic!("go2rust: a map was used before internal/runtime/maps was initialized")
+}
+
 #[repr(transparent)]
 pub struct Map<K, V> {
-    m: Option<Gc<GoBox<MapImpl<K, V>>>>,
+    m: *mut u8,
+    types: std::marker::PhantomData<(K, V)>,
 }
 
 unsafe impl<K, V> Send for Map<K, V> {}
 unsafe impl<K, V> Sync for Map<K, V> {}
 
 impl<K, V> Map<K, V> {
-    /// The map's address, for print and %p; 0 for nil.
     pub fn addr(&self) -> usize {
-        self.m.as_ref().map(|a| Gc::as_ptr(a) as usize).unwrap_or(0)
+        self.m as usize
+    }
+
+    pub fn is_nil(&self) -> bool {
+        self.m.is_null()
+    }
+
+    pub fn len(&self) -> isize {
+        len_of_object(self.m)
+    }
+
+    #[inline]
+    fn map_type(&self) -> *const MapType {
+        unsafe { *(self.m.sub(TYPE_WORD) as *const *const MapType) }
     }
 }
 
@@ -262,7 +175,7 @@ impl<K, V> Copy for Map<K, V> {}
 
 impl<K, V> Zero for Map<K, V> {
     fn zero() -> Self {
-        Map { m: None }
+        Map { m: std::ptr::null_mut(), types: std::marker::PhantomData }
     }
 }
 
@@ -274,173 +187,147 @@ impl<K, V> Default for Map<K, V> {
 
 impl<K, V> PartialEq for Map<K, V> {
     fn eq(&self, o: &Self) -> bool {
-        match (&self.m, &o.m) {
-            (None, None) => true,
-            (Some(a), Some(b)) => Gc::ptr_eq(a, b),
-            _ => false,
-        }
+        self.m == o.m
     }
 }
 
-impl<K: GoHash + PartialEq + Clone, V: Clone + Zero> Map<K, V> {
-    /// `make(map[K]V, hint)`.
+impl<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero> Map<K, V> {
+    fn declared_type() -> *const MapType {
+        <Self as GoType>::go_type().abi() as *const crate::abi::AbiType as *const MapType
+    }
+
     pub fn make(hint: isize) -> Self {
-        let cap = if hint > 0 { hint.min(1 << 20) as usize } else { 0 };
-        Map { m: Some(Gc::new(GoBox(std::cell::UnsafeCell::new(MapImpl::new(cap))))) }
+        Map { m: new_object(Self::declared_type(), hint.max(0) as usize), types: std::marker::PhantomData }
     }
+}
 
-    #[inline]
-    fn inner(&self) -> Option<&mut MapImpl<K, V>> {
-        self.m.as_ref().map(|b| unsafe { &mut *b.0.get() })
+pub fn new_object(typ: *const MapType, hint: usize) -> *mut u8 {
+    let runtime = runtime();
+    let layout = std::alloc::Layout::from_size_align(TYPE_WORD + runtime.map_size, 16).expect("go2rust: a map object's layout");
+    unsafe {
+        let block = std::alloc::alloc_zeroed(layout);
+        if block.is_null() {
+            std::alloc::handle_alloc_error(layout);
+        }
+        *(block as *mut *const MapType) = typ;
+        let m = block.add(TYPE_WORD);
+        (runtime.init)(typ, hint, m);
+        m
     }
+}
 
-    pub fn is_nil(&self) -> bool {
-        self.m.is_none()
-    }
-
-    pub fn len(&self) -> isize {
-        self.inner().map(|m| m.live as isize).unwrap_or(0)
-    }
-
-    /// `m[k]`, or the zero value.
+impl<K: GoType + Zero + PartialEq + GoHash + Clone, V: GoType + Clone + Zero> Map<K, V> {
     pub fn get(&self, k: &K) -> V {
         self.get2(k).0
     }
 
-    /// `v, ok := m[k]`.
     pub fn get2(&self, k: &K) -> (V, bool) {
-        // The key is hashed first: a key Go cannot hash panics even in an
-        // empty or nil map, as mapaccess's mapKeyError does.
-        let h = hash_of(k);
-        let Some(m) = self.inner() else { return (V::zero(), false) };
-        if m.live == 0 {
+        if self.m.is_null() {
+            unsafe { (runtime().get)(Self::declared_type(), self.m, k as *const K as *const u8) };
             return (V::zero(), false);
         }
-        match m.find(h, k) {
-            Some(i) => (m.entries[i].1.as_ref().unwrap().1.clone(), true),
-            None => (V::zero(), false),
+        unsafe {
+            let elem = (runtime().get)(self.map_type(), self.m, k as *const K as *const u8);
+            if elem.is_null() {
+                (V::zero(), false)
+            } else {
+                (crate::mem::read_any(elem as *const V), true)
+            }
         }
     }
 
-    /// `m[k] = v`. A nil map panics.
     pub fn set(&self, k: K, v: V) {
-        let Some(m) = self.inner() else { crate::panic::nil_map_write() };
-        let h = hash_of(&k);
-        if let Some(i) = m.find(h, &k) {
-            m.entries[i].1.as_mut().unwrap().1 = v;
+        if self.m.is_null() {
+            crate::panic::nil_map_write()
+        }
+        unsafe {
+            let elem = (runtime().assign)(self.map_type(), self.m, &k as *const K as *const u8);
+            crate::mem::write_any(elem as *mut V, v)
+        }
+    }
+
+    pub fn update(&self, k: K, new_value: impl FnOnce(V) -> V) {
+        if self.m.is_null() {
+            crate::panic::nil_map_write()
+        }
+        unsafe {
+            let elem = (runtime().assign)(self.map_type(), self.m, &k as *const K as *const u8) as *mut V;
+            let value = new_value(crate::mem::read_any(elem as *const V));
+            crate::mem::write_any(elem, value)
+        }
+    }
+
+    pub fn delete(&self, k: &K) {
+        if self.m.is_null() {
+            unsafe { (runtime().delete)(Self::declared_type(), self.m, k as *const K as *const u8) };
             return;
         }
-        m.push(h, k, v);
+        unsafe { (runtime().delete)(self.map_type(), self.m, k as *const K as *const u8) }
     }
 
-    /// `delete(m, k)`.
-    pub fn delete(&self, k: &K) {
-        let h = hash_of(k);
-        let Some(m) = self.inner() else { return };
-        if let Some((cell, i)) = m.find_cell(h, k) {
-            m.entries[i].1 = None;
-            if cell != usize::MAX {
-                m.index[cell] = TOMB;
-                m.tombs += 1;
-            }
-            m.live -= 1;
-            m.skip_deleted_front();
-            m.tidy();
-        }
-    }
-
-    /// `clear(m)`.
     pub fn clear(&self) {
-        if let Some(m) = self.inner() {
-            m.entries.clear();
-            m.first_live = 0;
-            m.index = Vec::new();
-            m.tombs = 0;
-            m.live = 0;
+        if !self.m.is_null() {
+            unsafe { (runtime().clear)(self.map_type(), self.m) }
         }
     }
 
-    /// The keys, in the order the map keeps them.
-    pub fn keys(&self) -> Vec<K> {
-        match self.inner() {
-            Some(m) => m.entries.iter().filter_map(|(_, e)| e.as_ref()).map(|(k, _)| k.clone()).collect(),
-            None => Vec::new(),
-        }
-    }
-
-    pub fn begin_range(&self) -> std::ops::Range<usize> {
-        match self.inner() {
-            Some(m) => {
-                m.tidy();
-                m.iters += 1;
-                m.first_live..m.entries.len()
-            }
-            None => 0..0,
-        }
-    }
-
-    /// The entry in slot `i`, if it is still in the map.
-    pub fn slot(&self, i: usize) -> Option<(K, V)>
+    pub fn keys(&self) -> Vec<K>
     where
-        V: Clone,
+        K: Zero,
     {
-        match self.inner()?.entries.get(i) {
-            Some((_, Some((k, v)))) => Some((k.clone(), v.clone())),
-            _ => None,
+        let mut keys = Vec::with_capacity(self.len() as usize);
+        let mut entries = self.iter();
+        loop {
+            let (found, k, _) = entries.next();
+            if !found {
+                return keys;
+            }
+            keys.push(k);
         }
-    }
-
-    /// Ends an iteration begin_range began.
-    pub fn end_range(&self) {
-        if let Some(m) = self.inner() {
-            m.iters -= 1;
-        }
-    }
-
-    /// `for k, v := range m`: iterates over the keys present when the loop
-    /// starts, skipping one deleted meanwhile, as Go allows.
-    pub fn iter(&self) -> MapIter<K, V> {
-        let range = self.begin_range();
-        MapIter { m: self.clone(), slots: range.end, pos: range.start }
     }
 }
 
-/// The state of a range loop over a map.
-/// A range over a map: the slots its entries had when it began, each
-/// produced while its entry is still in the map (an entry deleted before
-/// it is reached is not), with its value then. A NaN key, which no
-/// lookup finds, is produced too, as Go's range produces it.
+impl<K, V> Map<K, V> {
+    pub fn iter(&self) -> MapIter<K, V> {
+        MapIter { m: *self, go_iter: [0; ITER_WORDS], state: if self.m.is_null() { IterState::Done } else { IterState::New } }
+    }
+}
+
+#[derive(PartialEq)]
+enum IterState {
+    New,
+    Ranging,
+    Done,
+}
+
 pub struct MapIter<K, V> {
     m: Map<K, V>,
-    slots: usize,
-    pos: usize,
+    go_iter: [usize; ITER_WORDS],
+    state: IterState,
 }
 
-impl<K, V> Drop for MapIter<K, V> {
-    fn drop(&mut self) {
-        if let Some(b) = &self.m.m {
-            unsafe { (*b.0.get()).iters -= 1 }
-        }
-    }
-}
-
-impl<K: GoHash + PartialEq + Clone, V: Clone + Zero> MapIter<K, V> {
-    /// The next entry: (ok, key, value).
+impl<K: Clone, V: Clone + Zero> MapIter<K, V> {
     pub fn next(&mut self) -> (bool, K, V)
     where
         K: Zero,
     {
-        if let Some(m) = self.m.inner() {
-            while self.pos < self.slots {
-                let i = self.pos;
-                self.pos += 1;
-                // clear empties the slots: the rest are past the end.
-                if let Some((_, Some((k, v)))) = m.entries.get(i) {
-                    return (true, k.clone(), v.clone());
-                }
-            }
+        if self.state == IterState::Done {
+            return (false, K::zero(), V::zero());
         }
-        (false, K::zero(), V::zero())
+        let runtime = runtime();
+        let go_iter = self.go_iter.as_mut_ptr() as *mut u8;
+        unsafe {
+            if self.state == IterState::New {
+                (runtime.iter_init)(go_iter, self.m.map_type(), self.m.m);
+                self.state = IterState::Ranging;
+            }
+            let (key, elem) = (runtime.iter_next)(go_iter);
+            if key.is_null() {
+                self.state = IterState::Done;
+                return (false, K::zero(), V::zero());
+            }
+            (true, crate::mem::read_any(key as *const K), crate::mem::read_any(elem as *const V))
+        }
     }
 }
 
@@ -471,6 +358,5 @@ pub fn len_of_object(p: *const u8) -> isize {
     if p.is_null() {
         return 0;
     }
-    // SAFETY: a map's object starts with its length (MapImpl).
     unsafe { *(p as *const usize) as isize }
 }

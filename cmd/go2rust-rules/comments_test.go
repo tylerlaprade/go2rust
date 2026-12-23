@@ -1,0 +1,178 @@
+package main
+
+import (
+	"go/scanner"
+	"go/token"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+var (
+	rustComment     = regexp.MustCompile(`//[^\n]*`)
+	writtenByTheWay = regexp.MustCompile("^(?:Translated from Go by go2rust\\.|```(?:text)?)$")
+)
+
+func goCommentLines(t *testing.T, path string) map[string]int {
+	t.Helper()
+	src, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := map[string]int{}
+	fset := token.NewFileSet()
+	var s scanner.Scanner
+	s.Init(fset.AddFile(path, -1, len(src)), src, nil, scanner.ScanComments)
+	for {
+		_, tok, text := s.Scan()
+		if tok == token.EOF {
+			return lines
+		}
+		if tok != token.COMMENT {
+			continue
+		}
+		if body, ok := strings.CutPrefix(text, "//"); ok {
+			lines[strings.TrimSpace(body)]++
+			continue
+		}
+		for _, line := range strings.Split(strings.TrimSuffix(strings.TrimPrefix(text, "/*"), "*/"), "\n") {
+			lines[strings.TrimSpace(line)]++
+		}
+	}
+}
+
+func rustCommentLines(t *testing.T, path string) map[string]int {
+	t.Helper()
+	text, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := map[string]int{}
+	for _, comment := range rustComment.FindAllString(string(text), -1) {
+		body := strings.TrimPrefix(comment, "//")
+		if strings.HasPrefix(body, "/") || strings.HasPrefix(body, "!") {
+			body = body[1:]
+		}
+		lines[strings.TrimSpace(body)]++
+	}
+	return lines
+}
+
+func missingComments(goLines, rustLines map[string]int) []string {
+	var missing []string
+	for line, times := range goLines {
+		if line != "" && rustLines[line] < times {
+			missing = append(missing, line)
+		}
+	}
+	return missing
+}
+
+func TestCommittedRustKeepsEveryGoComment(t *testing.T) {
+	programs, err := filepath.Glob("testdata/readable/*")
+	if err != nil || len(programs) == 0 {
+		t.Fatalf("no programs in testdata/readable: %v", err)
+	}
+	for _, program := range programs {
+		err := filepath.WalkDir(program, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() && path == filepath.Join(program, "rust") {
+				return filepath.SkipDir
+			}
+			if d.IsDir() || filepath.Ext(path) != ".go" {
+				return nil
+			}
+			rel, err := filepath.Rel(program, path)
+			if err != nil {
+				return err
+			}
+			rust := filepath.Join(program, "rust", strings.TrimSuffix(rel, ".go")+"_go.rs")
+			for _, line := range missingComments(goCommentLines(t, path), rustCommentLines(t, rust)) {
+				t.Errorf("%s has no comment %q, which %s has", rust, line, path)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestEveryGoCommentReachesTheRust(t *testing.T) {
+	src, _ := filepath.Abs("testdata/comments")
+	translate := func() map[string]string {
+		tmp := t.TempDir()
+		out := filepath.Join(tmp, "out")
+		if err := run(src, out, "", filepath.Join(tmp, "cache"), everyTarget); err != nil {
+			t.Fatal(err)
+		}
+		return map[string]string{
+			"main.go":          filepath.Join(out, "main_go.rs"),
+			"system_darwin.go": filepath.Join(out, "system_darwin_go.rs"),
+			"system_linux.go":  filepath.Join(out, "system_linux_go.rs"),
+		}
+	}
+	files := translate()
+	again := translate()
+	texts := map[string]string{}
+	for goFile, rustFile := range files {
+		goLines, rustLines := goCommentLines(t, filepath.Join(src, goFile)), rustCommentLines(t, rustFile)
+		for _, line := range missingComments(goLines, rustLines) {
+			t.Errorf("the Rust of %s has no comment %q", goFile, line)
+		}
+		for line, times := range rustLines {
+			if line != "" && !writtenByTheWay.MatchString(line) && times > goLines[line] {
+				t.Errorf("the Rust of %s has the comment %q %d times, and the Go %d", goFile, line, times, goLines[line])
+			}
+		}
+		text, err := os.ReadFile(rustFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		second, err := os.ReadFile(again[goFile])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(text) != string(second) {
+			t.Errorf("translating %s twice wrote different Rust", goFile)
+		}
+		texts[goFile] = string(text)
+		if code := rustComment.ReplaceAllString(string(text), ""); strings.Contains(code, "/*") {
+			t.Errorf("the Rust of %s has a block comment, which nests in Rust and not in Go", goFile)
+		}
+	}
+	for _, tt := range []struct {
+		file, what, rust string
+		want             bool
+	}{
+		{"main.go", "the package comment as the module's documentation", `(?m)^//! Package main holds a comment in every place Go allows one\.$`, true},
+		{"main.go", "an indented example fenced as text, which cargo test does not compile", "(?m)^//! ```text\n//!\ttotal := add\\(1, 2\\)\n//!\tprintln\\(total\\)\n//! ```$", true},
+		{"main.go", "a header above the package clause as plain comments", `(?m)^// Copyright line: a header`, true},
+		{"main.go", "a build line as it was", `(?m)^//go:build !skip_comments$`, true},
+		{"main.go", "a type's doc comment as Rust documentation", `(?m)^/// Celsius is a temperature\.$`, true},
+		{"main.go", "a field's doc comment as Rust documentation", `(?m)^    /// Station names where it was taken\.$`, true},
+		{"main.go", "a comment beside a field still beside it", `pub Degrees: Celsius, // beside a field\n`, true},
+		{"main.go", "a comment beside a statement still beside it", `; // beside a return\n`, true},
+		{"main.go", "a constant's doc comment as Rust documentation", `(?m)^/// MaxReadings is a single constant with a doc comment\.\npub const MaxReadings`, true},
+		{"main.go", "a method's doc comment as Rust documentation", `(?m)^    /// Zebra implements Describer\.$`, true},
+		{"main.go", "a directive in a doc comment as a plain line", `(?m)^\s*//go:noinline$`, true},
+		{"main.go", "a directive as Rust documentation", `///\s*go:noinline`, false},
+		{"main.go", "three slashes in a statement's comment as Rust documentation", `(?m)^\s*/// three slashes`, false},
+		{"main.go", "three slashes kept as text", `(?m)^\s*// / three slashes in Go are not a Rust doc comment$`, true},
+		{"main.go", "a slash, a slash and a bang as the module's documentation", `(?m)^\s*//! nor is`, false},
+		{"main.go", "a mark left in the Rust", "\x01[CDHTU]", false},
+		{"main.go", "a doc comment that holds a fence as Rust documentation", `/// Pair is declared in a group of types`, false},
+		{"main.go", "a doc comment that holds a fence as plain comments", `(?m)^// Pair is declared in a group of types\.$`, true},
+		{"system_linux.go", "a system-only file's function documented", `(?m)^/// system names the system: this is the Linux one\.$`, true},
+		{"system_darwin.go", "a system-only file's function documented", `(?m)^/// system names the system: this is the macOS one\.$`, true},
+	} {
+		if found := regexp.MustCompile(tt.rust).MatchString(texts[tt.file]); found != tt.want {
+			t.Errorf("the Rust of %s: %s: found %v, want %v", tt.file, tt.what, found, tt.want)
+		}
+	}
+}

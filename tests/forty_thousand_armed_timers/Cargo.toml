@@ -1,0 +1,29 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/go2rust_stdlib_stubs",
+    "vendor/internal_bytealg",
+    "vendor/internal_stringslite",
+    "vendor/math_bits",
+    "vendor/time",
+]
+
+[package]
+name = "forty_thousand_armed_timers"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "forty_thousand_armed_timers"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
+internal_bytealg = { path = "vendor/internal_bytealg" }
+internal_stringslite = { path = "vendor/internal_stringslite" }
+math_bits = { path = "vendor/math_bits" }
+time = { path = "vendor/time" }

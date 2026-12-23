@@ -30,7 +30,7 @@ fn desc<T>(t: Ptr<T>) -> &'static Type {
 }
 
 /// A type's string, from its abi data.
-fn type_string(a: &'static AbiType) -> String {
+pub(super) fn type_string(a: &'static AbiType) -> String {
     let p = crate::abi::resolve_name_off(a.str_);
     if p.is_null() {
         return "?".to_string();
@@ -166,11 +166,7 @@ pub fn ifaceE2I<T>(t: Ptr<T>, src: Iface, dst: UPtr) {
 
 /// The hash of the value of type `t` at `p`, mixed with `h`.
 pub fn typehash<T>(t: Ptr<T>, p: UPtr, h: usize) -> usize {
-    let t = desc(t);
-    let Some(hash) = t.hash else { crate::panic::runtime_error(&format!("hash of unhashable type {}", t.name)) };
-    // SAFETY: p holds a value of the type.
-    let v = unsafe { (t.as_val)(p.p) };
-    (hash(v) as usize) ^ h.rotate_left(17)
+    unsafe { crate::abi::made_hash(abi(t), p.p, h) }
 }
 
 /// The integers 0 to 255, which reflect boxes small integers into.
@@ -218,6 +214,16 @@ pub fn addReflectOff(ptr: UPtr) -> i32 {
 pub fn typelinks() -> (Slice<UPtr>, Slice<Slice<i32>>) {
     let (base, offs) = crate::abi::typelinks();
     (Slice::from_vec(vec![uptr(base as *const u8)]), Slice::from_vec(vec![Slice::from_vec(offs)]))
+}
+
+pub fn compiledTypelinks<T: 'static>() -> (Slice<Ptr<T>>, Slice<Slice<Ptr<T>>>) {
+    let (base, offs) = crate::abi::typelinks();
+    let types = offs.into_iter().map(|off| Ptr::from_raw((base as usize).wrapping_add_signed(off as isize) as *mut T)).collect();
+    (Slice::from_vec(types), Slice::from_vec(Vec::new()))
+}
+
+pub fn adjustAIXGCDataForRuntime(addr: Ptr<u8>) -> Ptr<u8> {
+    addr
 }
 
 // ---- Maps.
@@ -333,10 +339,7 @@ pub fn chansend0(ch: UPtr, val: UPtr, nb: bool) -> bool {
         if nb {
             return false;
         }
-        let mut g = crate::sched::lock();
-        loop {
-            g = crate::sched::wait_on(g, 0);
-        }
+        crate::sema::wait_forever()
     }
     // SAFETY: as chancap; val holds a value of the element type.
     unsafe { (crate::chan::ops_of_object(ch.p).send)(ch.p, val.p, nb) }
@@ -350,10 +353,7 @@ pub fn chanrecv(ch: UPtr, nb: bool, val: UPtr) -> (bool, bool) {
         if nb {
             return (false, false);
         }
-        let mut g = crate::sched::lock();
-        loop {
-            g = crate::sched::wait_on(g, 0);
-        }
+        crate::sema::wait_forever()
     }
     // SAFETY: as chancap; val is null or holds a value of the element type.
     unsafe { (crate::chan::ops_of_object(ch.p).recv)(ch.p, val.p, nb) }
@@ -407,10 +407,7 @@ pub fn rselect<S>(cases: Slice<S>) -> (isize, bool) {
         })
         .collect();
     if refs.is_empty() && default.is_none() {
-        let mut g = crate::sched::lock();
-        loop {
-            g = crate::sched::wait_on(g, 0);
-        }
+        crate::sema::wait_forever()
     }
     let (k, ok) = crate::chan::select(&mut refs, default.is_none());
     drop(refs);

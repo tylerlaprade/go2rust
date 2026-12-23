@@ -1,0 +1,468 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"sort"
+	"strings"
+	"sync"
+
+	"golang.org/x/tools/go/packages"
+)
+
+var everyTarget = []string{"darwin/amd64", "darwin/arm64", "linux/amd64", "linux/arm64"}
+
+var rustNames = map[string]string{
+	"darwin": `target_os = "macos"`,
+	"linux":  `target_os = "linux"`,
+	"amd64":  `target_arch = "x86_64"`,
+	"arm64":  `target_arch = "aarch64"`,
+}
+
+type crate struct {
+	name         string
+	rootFile     string
+	files        map[string]rustFile
+	fset         *token.FileSet
+	funcs        *goFuncs
+	literalDepth int
+	deps         map[string]string
+	native       string
+	manifest     string
+	key          string
+}
+
+type rustFile struct {
+	text   string
+	goFile string
+}
+
+func checkTargets(targets []string) error {
+	for i, target := range targets {
+		if !slices.Contains(everyTarget, target) {
+			return fmt.Errorf("the runtime does not run on %q: -targets takes %s", target, strings.Join(everyTarget, ", "))
+		}
+		if slices.Contains(targets[:i], target) {
+			return fmt.Errorf("-targets names %s twice", target)
+		}
+	}
+	return nil
+}
+
+func cacheFor(dir string, targets []string) string {
+	name := goVersion()
+	if len(targets) < len(everyTarget) {
+		sorted := slices.Sorted(slices.Values(targets))
+		name += "-" + strings.ReplaceAll(strings.Join(sorted, "-"), "/", "_")
+	}
+	return filepath.Join(dir, name)
+}
+
+const atOnce = 2
+
+func forEach(targets []string, do func(i int, target string) error) error {
+	errs := make([]error, len(targets))
+	running := make(chan struct{}, atOnce)
+	var wg sync.WaitGroup
+	for i, target := range targets {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			running <- struct{}{}
+			errs[i] = do(i, target)
+			<-running
+		}()
+	}
+	wg.Wait()
+	return errors.Join(errs...)
+}
+
+func load(mode packages.LoadMode, srcDir, target string, paths []string, parsed *sync.Map) ([]*packages.Package, error) {
+	goos, goarch, _ := strings.Cut(target, "/")
+	return packages.Load(&packages.Config{
+		Mode: mode,
+		Dir:  srcDir,
+		Env:  append(os.Environ(), "CGO_ENABLED=0", "GOFLAGS=-tags=purego,math_big_pure_go", "GOOS="+goos, "GOARCH="+goarch),
+		ParseFile: func(fset *token.FileSet, filename string, src []byte) (*ast.File, error) {
+			parsed.Store(filename, src)
+			return parser.ParseFile(fset, filename, src, parser.AllErrors|parser.ParseComments)
+		},
+	}, append([]string{"."}, paths...)...)
+}
+
+func sharedPackages(srcDir string, adapters, targets []string) ([][]string, [][]*packages.Package, error) {
+	extra := make([][]string, len(targets))
+	graphs := make([][]*packages.Package, len(targets))
+	built := make([]map[string]bool, len(targets))
+	absent := make([]map[string]bool, len(targets))
+	for {
+		err := forEach(targets, func(i int, target string) error {
+			if built[i] != nil && len(extra[i]) == 0 {
+				return nil
+			}
+			pkgs, err := load(packages.NeedName|packages.NeedFiles|packages.NeedImports|packages.NeedDeps|packages.NeedModule, srcDir, target, slices.Concat(adapters, extra[i]), &sync.Map{})
+			if err != nil {
+				return err
+			}
+			graphs[i] = pkgs
+			built[i] = map[string]bool{}
+			packages.Visit(pkgs, translatesImports, func(p *packages.Package) {
+				if p.Module == nil && len(p.GoFiles) > 0 && p.Name != "main" {
+					built[i][p.PkgPath] = true
+				}
+			})
+			return nil
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+		again := false
+		for i := range targets {
+			if absent[i] == nil {
+				absent[i] = map[string]bool{}
+			}
+			for _, path := range extra[i] {
+				absent[i][path] = !built[i][path]
+			}
+			extra[i] = slices.DeleteFunc(extra[i], func(path string) bool { return absent[i][path] })
+		}
+		for i := range targets {
+			for _, other := range built {
+				for path := range other {
+					if !built[i][path] && !absent[i][path] && !slices.Contains(extra[i], path) {
+						extra[i] = append(extra[i], path)
+						again = true
+					}
+				}
+			}
+			sort.Strings(extra[i])
+		}
+		if !again {
+			return extra, graphs, nil
+		}
+	}
+}
+
+func (t *translator) ownFiles(pkgs []*packages.Package) {
+	t.translated, t.excluded = map[string]bool{}, map[string]bool{}
+	packages.Visit(pkgs, func(p *packages.Package) bool {
+		if p.Module != nil && p.Module.Main {
+			for _, f := range p.CompiledGoFiles {
+				t.translated[f] = true
+			}
+			for _, f := range p.IgnoredFiles {
+				if strings.HasSuffix(f, ".go") && !strings.HasSuffix(f, "_test.go") {
+					t.excluded[f] = true
+				}
+			}
+		}
+		return true
+	}, nil)
+}
+
+func reportUncovered(translators []*translator) {
+	uncovered := map[string]string{}
+	for _, t := range translators {
+		for f := range t.excluded {
+			uncovered[f] = ""
+		}
+	}
+	var targets []string
+	for _, t := range translators {
+		targets = append(targets, t.target)
+		for f := range t.translated {
+			delete(uncovered, f)
+		}
+	}
+	for _, f := range sortedPaths(uncovered) {
+		fmt.Fprintf(os.Stderr, "go2rust-rules: not translated: %s, which Go does not build for %s\n", f, strings.Join(targets, ", "))
+	}
+}
+
+func writeCrates(translators []*translator, formatter formatterProgram) error {
+	dirs := map[string]string{}
+	for _, t := range translators {
+		for dir := range t.crates {
+			dirs[dir] = ""
+		}
+	}
+	for _, dir := range sortedPaths(dirs) {
+		var versions []*crate
+		var targets, keys []string
+		for _, t := range translators {
+			if c, ok := t.crates[dir]; ok {
+				versions = append(versions, c)
+				targets = append(targets, t.target)
+				keys = append(keys, c.key)
+			}
+		}
+		if err := writeCrate(dir, translators[0].rt, versions, targets, formatter, keyEntries(targets, keys)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func writeCrate(dir, rt string, versions []*crate, targets []string, formatter formatterProgram, keys []string) error {
+	first := versions[0]
+	if first.native != "" {
+		if err := writeIfChanged(filepath.Join(dir, "lib.rs"), first.native); err != nil {
+			return err
+		}
+		return writeIfChanged(filepath.Join(dir, "Cargo.toml"), first.manifest)
+	}
+	goFiles := map[string]string{}
+	depth := 0
+	for _, c := range versions {
+		depth = max(depth, c.literalDepth)
+		for name, f := range c.files {
+			goFiles[name] = f.goFile
+		}
+	}
+	files := map[string]string{}
+	lines := map[string]*fileLines{}
+	for _, name := range sortedPaths(goFiles) {
+		lines[name] = &fileLines{goFile: goFiles[name]}
+		var texts, having []string
+		for i, c := range versions {
+			f, ok := c.files[name]
+			if !ok {
+				continue
+			}
+			texts = append(texts, lineMarks(f.text, c.fset, c.funcs, lines[name]))
+			having = append(having, targets[i])
+		}
+		split := items
+		if name == first.rootFile {
+			split = rootItems
+		}
+		files[name] = mergeTexts(texts, having, split)
+	}
+	if depth > deepLiterals {
+		files[first.rootFile] = fmt.Sprintf("#![recursion_limit = \"%d\"]\n", 128+4*depth) + files[first.rootFile]
+	}
+	return writeRust(dir, first.rootFile, files, lines, cargoToml(dir, rt, versions, targets), formatter, keys)
+}
+
+func items(text string) []string {
+	var out []string
+	attributesOnly, open, depth := true, false, 0
+	lines := strings.SplitAfter(text, "\n")
+	for i, end := range lineEnds(text) {
+		if !open {
+			out = append(out, "")
+			attributesOnly, open = true, true
+		}
+		out[len(out)-1] += lines[i]
+		depth = end.depth
+		code := strings.TrimSpace(end.code)
+		if code != "" && !strings.HasPrefix(code, "#[") {
+			attributesOnly = false
+		}
+		if attributesOnly && strings.TrimSpace(lines[i]) == "" {
+			open = false
+			continue
+		}
+		open = depth > 0 || attributesOnly || !strings.HasSuffix(code, "}") && !strings.HasSuffix(code, ";") && !strings.HasSuffix(code, "]")
+	}
+	return out
+}
+
+func hasCode(text string) bool {
+	return slices.ContainsFunc(lineEnds(text), func(end lineEnd) bool { return strings.TrimSpace(end.code) != "" })
+}
+
+type lineEnd struct {
+	depth int
+	code  string
+}
+
+func lineEnds(text string) []lineEnd {
+	var ends []lineEnd
+	depth := 0
+	var code strings.Builder
+	for i := 0; i < len(text); {
+		rest := text[i:]
+		n := 1
+		switch c := rest[0]; {
+		case c == '\n':
+			ends = append(ends, lineEnd{depth, code.String()})
+			code.Reset()
+			i++
+			continue
+		case strings.HasPrefix(rest, "//"):
+			n = strings.IndexByte(rest, '\n')
+			if n < 0 {
+				n = len(rest)
+			}
+			i += n
+			continue
+		case strings.HasPrefix(rest, "/*"):
+			i += strings.Index(rest, "*/") + 2
+			continue
+		default:
+			if token := rustLiteral.FindString(rest); token != "" {
+				n = len(token)
+				for range strings.Count(token, "\n") {
+					ends = append(ends, lineEnd{depth + 1, code.String()})
+				}
+			} else if strings.IndexByte("{([", c) >= 0 {
+				depth++
+			} else if strings.IndexByte("})]", c) >= 0 {
+				depth--
+			}
+		}
+		code.WriteString(rest[:n])
+		i += n
+	}
+	return append(ends, lineEnd{depth, code.String()})
+}
+
+var rustLiteral = regexp.MustCompile(`^(?:[A-Za-z_][A-Za-z0-9_]*|"(?:[^"\\]|\\(?s:.))*"|'(?:[^'\\]|\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F]+\}|.))'|'[A-Za-z_][A-Za-z0-9_]*)`)
+
+func rootItems(text string) []string {
+	ends := map[string]string{"gort::type_links![": "];", "gort::line_tables![": "];", "    DONE.call_once(|| {": "    });"}
+	var out []string
+	for _, item := range items(text) {
+		end := ""
+		out = append(out, "")
+		for _, line := range strings.SplitAfter(item, "\n") {
+			if bare := strings.TrimSuffix(line, "\n"); end != "" && bare == end {
+				end = ""
+				out = append(out, "")
+			} else if end != "" {
+				out = append(out, "")
+			} else if ends[bare] != "" {
+				end = ends[bare]
+			}
+			out[len(out)-1] += line
+		}
+	}
+	return out
+}
+
+type mergedItem struct {
+	text string
+	on   []string
+}
+
+func mergeTexts(texts, targets []string, split func(string) []string) string {
+	if len(slices.Compact(slices.Clone(texts))) == 1 {
+		return texts[0]
+	}
+	var merged []mergedItem
+	for i, text := range texts {
+		merged = alignItems(merged, split(text), targets[i])
+	}
+	var b strings.Builder
+	for _, item := range merged {
+		if cfg := cfgFor(item.on, targets); cfg != "" && hasCode(item.text) {
+			fmt.Fprintf(&b, "#[cfg(%s)]\n", cfg)
+		}
+		b.WriteString(item.text)
+	}
+	return b.String()
+}
+
+func alignItems(merged []mergedItem, version []string, target string) []mergedItem {
+	start := 0
+	for start < len(merged) && start < len(version) && merged[start].text == version[start] {
+		start++
+	}
+	oldEnd, newEnd := len(merged), len(version)
+	for oldEnd > start && newEnd > start && merged[oldEnd-1].text == version[newEnd-1] {
+		oldEnd--
+		newEnd--
+	}
+	rows, columns := oldEnd-start, newEnd-start
+	common := make([][]int, rows+1)
+	for i := range common {
+		common[i] = make([]int, columns+1)
+	}
+	for i := rows - 1; i >= 0; i-- {
+		for j := columns - 1; j >= 0; j-- {
+			if merged[start+i].text == version[start+j] {
+				common[i][j] = common[i+1][j+1] + 1
+			} else {
+				common[i][j] = max(common[i+1][j], common[i][j+1])
+			}
+		}
+	}
+	shared := func(item mergedItem) mergedItem {
+		return mergedItem{item.text, append(slices.Clone(item.on), target)}
+	}
+	var out []mergedItem
+	for _, item := range merged[:start] {
+		out = append(out, shared(item))
+	}
+	i, j := 0, 0
+	for i < rows || j < columns {
+		switch {
+		case i < rows && j < columns && merged[start+i].text == version[start+j]:
+			out = append(out, shared(merged[start+i]))
+			i++
+			j++
+		case j == columns || i < rows && common[i+1][j] >= common[i][j+1]:
+			out = append(out, merged[start+i])
+			i++
+		default:
+			out = append(out, mergedItem{version[start+j], []string{target}})
+			j++
+		}
+	}
+	for _, item := range merged[oldEnd:] {
+		out = append(out, shared(item))
+	}
+	return out
+}
+
+func cfgFor(on, targets []string) string {
+	if len(on) == len(targets) {
+		return ""
+	}
+	var clauses []string
+	covered := map[string]bool{}
+	for part := range 2 {
+		groups := map[string][]string{}
+		for _, target := range targets {
+			name := strings.Split(target, "/")[part]
+			groups[name] = append(groups[name], target)
+		}
+		names := make([]string, 0, len(groups))
+		for name := range groups {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		for _, name := range names {
+			group := groups[name]
+			whole, news := true, false
+			for _, target := range group {
+				whole = whole && slices.Contains(on, target)
+				news = news || !covered[target]
+			}
+			if whole && news {
+				clauses = append(clauses, rustNames[name])
+				for _, target := range group {
+					covered[target] = true
+				}
+			}
+		}
+	}
+	for _, target := range on {
+		if !covered[target] {
+			goos, goarch, _ := strings.Cut(target, "/")
+			clauses = append(clauses, fmt.Sprintf("all(%s, %s)", rustNames[goos], rustNames[goarch]))
+		}
+	}
+	if len(clauses) == 1 {
+		return clauses[0]
+	}
+	return "any(" + strings.Join(clauses, ", ") + ")"
+}

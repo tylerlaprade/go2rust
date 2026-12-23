@@ -36,3 +36,23 @@ func exitMark(fn ast.Node) string {
 	}
 	return "/*\x01N*/\n"
 }
+
+func commentMark(p token.Pos) string {
+	return fmt.Sprintf("/*\x01C%d*/\n", p)
+}
+
+func docMark(p token.Pos) string {
+	return fmt.Sprintf("/*\x01D%d*/\n", p)
+}
+
+func packageMark(p token.Pos) string {
+	return fmt.Sprintf("/*\x01H%d*/\n", p)
+}
+
+func trailingMark(from, to token.Pos) string {
+	return fmt.Sprintf("/*\x01T%d:%d*/\n", from, to)
+}
+
+func trailingAboveMark(from, to token.Pos) string {
+	return fmt.Sprintf("/*\x01U%d:%d*/\n", from, to)
+}

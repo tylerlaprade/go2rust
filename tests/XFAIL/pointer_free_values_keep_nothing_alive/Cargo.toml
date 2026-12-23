@@ -1,0 +1,37 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/encoding_binary",
+    "vendor/go2rust_stdlib_stubs",
+    "vendor/internal_bytealg",
+    "vendor/internal_stringslite",
+    "vendor/io",
+    "vendor/math",
+    "vendor/math_bits",
+    "vendor/sort",
+    "vendor/time",
+]
+
+[package]
+name = "pointer_free_values_keep_nothing_alive"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "pointer_free_values_keep_nothing_alive"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+encoding_binary = { path = "vendor/encoding_binary" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
+internal_bytealg = { path = "vendor/internal_bytealg" }
+internal_stringslite = { path = "vendor/internal_stringslite" }
+io = { path = "vendor/io" }
+math = { path = "vendor/math" }
+math_bits = { path = "vendor/math_bits" }
+sort = { path = "vendor/sort" }
+time = { path = "vendor/time" }

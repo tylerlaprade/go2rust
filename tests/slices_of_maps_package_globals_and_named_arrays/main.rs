@@ -801,14 +801,13 @@ fn __go_init_globals() {
     }
     {
         let mut __go_array = std::vec::Vec::<Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>>::with_capacity(2);
-        __go_array.push(Rc::new(RefCell::new(None::<BTreeMap<String, Rc<RefCell<Option<i64>>>>>)));
-        __go_array.push(Rc::new(RefCell::new(None::<BTreeMap<String, Rc<RefCell<Option<i64>>>>>)));
+        __go_array.resize_with(2, || Rc::new(RefCell::new(None::<BTreeMap<String, Rc<RefCell<Option<i64>>>>>)));
         let __go_array: [Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>; 2] = match __go_array.try_into() { Ok(__go_array) => __go_array, Err(_) => panic!("go2rust array literal length mismatch") };
         *a_1.borrow_mut() = Some(__go_array);
     }
     {
         let mut __go_array = std::vec::Vec::<Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>>::with_capacity(2);
-        __go_array.push(Rc::new(RefCell::new(None::<BTreeMap<String, Rc<RefCell<Option<i64>>>>>)));
+        __go_array.resize_with(1, || Rc::new(RefCell::new(None::<BTreeMap<String, Rc<RefCell<Option<i64>>>>>)));
         __go_array.push(Rc::new(RefCell::new(Some(BTreeMap::<String, Rc<RefCell<Option<i64>>>>::from([("y".to_string(), Rc::new(RefCell::new(Some(2i64))))])))));
         let __go_array: [Rc<RefCell<Option<BTreeMap<String, Rc<RefCell<Option<i64>>>>>>>; 2] = match __go_array.try_into() { Ok(__go_array) => __go_array, Err(_) => panic!("go2rust array literal length mismatch") };
         *a2.borrow_mut() = Some(__go_array);

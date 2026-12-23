@@ -1,10 +1,16 @@
 package main
 
 import (
+	"fmt"
+	"go/token"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"go2rust/rules"
 )
 
 // TestOutputIsDeterministic translates one package several times. The
@@ -16,7 +22,7 @@ func TestOutputIsDeterministic(t *testing.T) {
 	for i := 0; i < 4; i++ {
 		tmp := t.TempDir()
 		out := filepath.Join(tmp, "out")
-		if err := run(src, out, "", filepath.Join(tmp, "cache")); err != nil {
+		if err := run(src, out, "", filepath.Join(tmp, "cache"), everyTarget); err != nil {
 			t.Fatal(err)
 		}
 		files := map[string]string{}
@@ -43,18 +49,71 @@ func TestOutputIsDeterministic(t *testing.T) {
 	}
 }
 
-func TestRustfmtFormatsEachFileOnce(t *testing.T) {
-	tmp := t.TempDir()
-	log := filepath.Join(tmp, "formatted")
-	shim := "#!/bin/sh\nshift 2\nif [ $# -eq 0 ]; then echo stdin >> \"$RUSTFMT_LOG\"; exec cat; fi\nprintf '%s\\n' \"$@\" >> \"$RUSTFMT_LOG\"\n"
-	if err := os.WriteFile(filepath.Join(tmp, "rustfmt"), []byte(shim), 0o755); err != nil {
+func TestMain(m *testing.M) {
+	log, shim := os.LookupEnv("GO2RUST_TEST_RUSTFMT")
+	if !shim {
+		os.Exit(m.Run())
+	}
+	if len(os.Args) == 2 && os.Args[1] == "--version" {
+		fmt.Println("rustfmt")
+		return
+	}
+	if log == "" {
+		os.Exit(1)
+	}
+	f, err := os.OpenFile(log, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		panic(err)
+	}
+	defer f.Close()
+	if info, err := os.Stat(os.Args[4]); err != nil || !info.Mode().IsRegular() {
+		fmt.Fprintln(os.Stderr, "expected a regular rustfmt config at", os.Args[4])
+		os.Exit(1)
+	}
+	files := os.Args[5:]
+	if len(files) == 0 {
+		files = []string{"stdin"}
+		if _, err := io.Copy(os.Stdout, os.Stdin); err != nil {
+			panic(err)
+		}
+	}
+	if _, err := fmt.Fprintln(f, strings.Join(files, "\n")); err != nil {
+		panic(err)
+	}
+}
+
+func rustfmtForTest(t *testing.T, log string) string {
+	t.Helper()
+	exe, err := os.Executable()
+	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("RUSTFMT_LOG", log)
-	t.Setenv("PATH", tmp+string(os.PathListSeparator)+os.Getenv("PATH"))
+	goTool, err := exec.LookPath("go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := os.ReadFile(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "rustfmt"+filepath.Ext(goTool)), body, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GO2RUST_TEST_RUSTFMT", log)
+	return dir + string(os.PathListSeparator) + os.Getenv("PATH")
+}
+
+func TestRustfmtFormatsEachFileOnce(t *testing.T) {
+	tmp := filepath.Join(t.TempDir(), "format tools")
+	if err := os.Mkdir(tmp, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	log := filepath.Join(tmp, "formatted")
+	t.Setenv("PATH", rustfmtForTest(t, log))
 	src, _ := filepath.Abs("testdata/determinism")
 	out := filepath.Join(tmp, "out")
-	if err := run(src, out, "", filepath.Join(tmp, "cache")); err != nil {
+	if err := run(src, out, "", filepath.Join(tmp, "cache"), everyTarget); err != nil {
 		t.Fatal(err)
 	}
 	b, err := os.ReadFile(log)
@@ -62,7 +121,7 @@ func TestRustfmtFormatsEachFileOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	times := map[string]int{}
-	for _, path := range strings.Fields(string(b)) {
+	for _, path := range strings.Split(strings.TrimSuffix(string(b), "\n"), "\n") {
 		times[path]++
 	}
 	if times["stdin"] == 0 {
@@ -75,6 +134,61 @@ func TestRustfmtFormatsEachFileOnce(t *testing.T) {
 		}
 		if n != 1 {
 			t.Errorf("rustfmt formatted %s %d times", path, n)
+		}
+	}
+}
+
+func TestRustDoesNotFollowThePersonsRustfmtSettings(t *testing.T) {
+	src, _ := filepath.Abs("testdata/determinism")
+	translate := func(settings string) string {
+		tmp := t.TempDir()
+		if err := os.WriteFile(filepath.Join(tmp, "rustfmt.toml"), []byte(settings), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := run(src, filepath.Join(tmp, "out"), "", filepath.Join(tmp, "cache"), everyTarget); err != nil {
+			t.Fatal(err)
+		}
+		b, err := os.ReadFile(filepath.Join(tmp, "out", "a_go.rs"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	if translate("") != translate("max_width = 40\ntab_spaces = 2\n") {
+		t.Error("a rustfmt.toml above the output changed the Rust")
+	}
+}
+
+func TestModuleNamesAreReserved(t *testing.T) {
+	for _, file := range []string{"main.go", "a-b.go", "system_linux.go"} {
+		if module := moduleName(file); rules.Ident(module) == module {
+			t.Errorf("the module of %s is %s, which a Go name can take", file, module)
+		}
+	}
+}
+
+func TestRustfmtGetsARegularConfigFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "main.rs")
+	if err := os.WriteFile(path, []byte("fn main() {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", rustfmtForTest(t, filepath.Join(dir, "log")))
+	if err := formatEachFileOnce(rustFormatter().path, dir, "main.rs", []string{path}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSourceFilesHaveDistinctModuleNames(t *testing.T) {
+	names := map[string]string{}
+	for _, path := range []string{"x-y.go", "x_y.go", "x.y.go", "x_2dy.go", "__x_2dy.go", "7.go", "v1.2.go", "type.go"} {
+		name := moduleName(path)
+		if other, ok := names[name]; ok {
+			t.Errorf("%s and %s both become %s", path, other, name)
+		}
+		names[name] = path
+		if !token.IsIdentifier(name) || rules.Ident(name) == name {
+			t.Errorf("invalid or unprotected module %s for %s", name, path)
 		}
 	}
 }

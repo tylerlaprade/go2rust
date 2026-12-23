@@ -24,3 +24,15 @@ pub fn DITSupported() -> crate::mem::Ptr<bool> {
 pub fn GetCallerPC() -> usize {
     crate::panic::go_panic(crate::iface::Iface::new(crate::string::GoString::lit("go2rust: sys.GetCallerPC is not supported")))
 }
+
+pub fn TrailingZeros64(x: u64) -> isize {
+    x.trailing_zeros() as isize
+}
+
+pub fn Len64(x: u64) -> isize {
+    (u64::BITS - x.leading_zeros()) as isize
+}
+
+pub fn OnesCount64(x: u64) -> isize {
+    x.count_ones() as isize
+}

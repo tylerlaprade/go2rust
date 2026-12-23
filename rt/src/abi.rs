@@ -39,10 +39,11 @@ pub struct AbiType {
 }
 
 pub const TFLAG_UNCOMMON: u8 = 1 << 0;
-pub const KIND_DIRECT_IFACE: u8 = 1 << 5;
+pub const TFLAG_DIRECT_IFACE: u8 = 1 << 5;
 /// The kind's bits of `kind_`.
 pub const KIND_MASK: u8 = (1 << 5) - 1;
 pub const TFLAG_NAMED: u8 = 1 << 2;
+pub const TFLAG_REGULAR_MEMORY: u8 = 1 << 3;
 
 /// `abi.UncommonType`.
 #[repr(C)]
@@ -107,8 +108,6 @@ pub struct InterfaceType {
     pub methods: RawSlice<Imethod>,
 }
 
-/// `abi.SwissMapType`. The runtime's maps are its own: reflect reaches
-/// them through the runtime's hooks, and the group fields are zero.
 #[repr(C)]
 pub struct MapType {
     pub t: AbiType,
@@ -117,7 +116,10 @@ pub struct MapType {
     pub group: *const AbiType,
     pub hasher: Func<dyn Fn(UPtr, usize) -> usize + Send + Sync>,
     pub group_size: usize,
-    pub slot_size: usize,
+    pub keys_off: usize,
+    pub key_stride: usize,
+    pub elems_off: usize,
+    pub elem_stride: usize,
     pub elem_off: usize,
     pub flags: u32,
 }
@@ -418,10 +420,16 @@ impl Drop for BuildGuard {
 
 impl Type {
     /// The type's abi data.
+    #[inline]
     pub fn abi(&'static self) -> &'static AbiType {
         if self.abi.state.load(Ordering::Acquire) == BUILT {
             return unsafe { &*self.abi.ptr.load(Ordering::Acquire) };
         }
+        self.build_abi()
+    }
+
+    #[cold]
+    fn build_abi(&'static self) -> &'static AbiType {
         let _g = build_lock();
         match self.abi.state.load(Ordering::Acquire) {
             // Being built further up this thread's stack: its address is
@@ -503,11 +511,13 @@ fn made_descriptor(a: &AbiType) -> &'static Type {
         named: "",
         pkg_path: "",
         kind,
-        size: a.size_,
+        given_size: a.size_,
         methods: &[],
         mnames: &[],
-        eq: None,
-        hash: None,
+        given_eq: None,
+        given_hash: None,
+        from_parts: std::sync::OnceLock::new(),
+        comparable_by_parts: false,
         zero: made_zero,
         elem: None,
         key: None,
@@ -528,7 +538,7 @@ fn made_descriptor(a: &AbiType) -> &'static Type {
         ops: crate::iface::Ops::None,
         ptr: None,
         slice_of: None,
-        direct: a.kind_ & KIND_DIRECT_IFACE != 0,
+        direct: a.tflag & TFLAG_DIRECT_IFACE != 0,
         abi: AbiSlot { state: AtomicU8::new(BUILT), ptr: AtomicPtr::new(a as *const AbiType as *mut AbiType) },
     }));
     made.insert(key, t);
@@ -571,13 +581,12 @@ pub unsafe fn made_equal(t: &AbiType, p: *const u8, q: *const u8) -> bool {
 ///
 /// # Safety
 /// `p` holds a value of type `t`.
-pub unsafe fn made_hash(t: &AbiType, p: *const u8, h: &mut dyn std::hash::Hasher) {
+pub unsafe fn made_hash(t: &AbiType, p: *const u8, mut seed: usize) -> usize {
     if let Some(rt) = t.runtime_opt() {
-        match rt.hash {
-            Some(f) => h.write_u64(f((rt.as_val)(p))),
+        return match rt.hash() {
+            Some(f) => f(p, seed),
             None => crate::panic::runtime_error(&format!("hash of unhashable type {}", rt.name)),
-        }
-        return;
+        };
     }
     let kind = t.kind_ & KIND_MASK;
     if kind == Kind::Struct as u8 {
@@ -585,20 +594,21 @@ pub unsafe fn made_hash(t: &AbiType, p: *const u8, h: &mut dyn std::hash::Hasher
         for i in 0..st.fields.len {
             let f = &*st.fields.ptr.add(i);
             if name_text(f.name) != "_" {
-                made_hash(&*f.typ, p.add(f.offset), h);
+                seed = made_hash(&*f.typ, p.add(f.offset), seed);
             }
         }
     } else if kind == Kind::Array as u8 {
         let at = &*(t as *const AbiType as *const ArrayType);
         let e = &*at.elem;
         for i in 0..at.len {
-            made_hash(e, p.add(i * e.size_), h);
+            seed = made_hash(e, p.add(i * e.size_), seed);
         }
     } else if kind == Kind::Pointer as u8 || kind == Kind::Chan as u8 || kind == Kind::UnsafePointer as u8 {
-        h.write_usize(*(p as *const usize));
+        seed = crate::iface::hash_at::<usize>(p, seed);
     } else {
         crate::panic::runtime_error(&format!("hash of unhashable type {}", t.string()))
     }
+    seed
 }
 
 /// A name's text: abi.Name's flags byte, a varint length, the bytes.
@@ -651,30 +661,22 @@ fn allocate(t: &'static Type) -> *mut AbiType {
     p
 }
 
-extern "C" {
-    // The section's bounds, which the linker defines.
-    static __start_go_types: u8;
-    static __stop_go_types: u8;
+#[macro_export]
+macro_rules! type_links {
+    ($($(#[$cfg:meta])* $t:ty),* $(,)?) => {
+        $crate::linked_entries!("go_types", GO_TYPES_: [fn() -> &'static $crate::Type; { const N: usize = [$($(#[$cfg])* stringify!($t)),*].len(); N }] = [$($(#[$cfg])* <$t as $crate::go::GoType>::go_type),*]);
+    };
 }
 
-/// A type of the runtime's own, so that every program has the section.
-#[used]
-#[link_section = "go_types"]
-static RUNTIME_TYPES: [fn() -> &'static Type; 1] = [<bool as crate::go::GoType>::go_type];
+// A type of the runtime's own, so that every program has the section.
+crate::type_links![bool];
 
 /// Describes the types the crates list in the section go_types, the
 /// unnamed types each package's code uses (rules' typeLinks), once.
 fn describe_linked() {
     static DONE: std::sync::Once = std::sync::Once::new();
     DONE.call_once(|| {
-        // SAFETY: the linker puts every crate's entries between the two
-        // symbols, one after another.
-        let all: &[fn() -> &'static Type] = unsafe {
-            let start = std::ptr::addr_of!(__start_go_types) as *const fn() -> &'static Type;
-            let end = std::ptr::addr_of!(__stop_go_types) as *const fn() -> &'static Type;
-            std::slice::from_raw_parts(start, end.offset_from(start) as usize)
-        };
-        for f in all {
+        for f in crate::platform::linked_slice!("go_types", fn() -> &'static Type) {
             f();
         }
     });
@@ -725,23 +727,13 @@ pub(crate) mod arena {
     pub static TOP: AtomicUsize = AtomicUsize::new(0);
     static LOCK: Mutex<usize> = Mutex::new(0);
 
-    extern "C" {
-        fn mmap(addr: *mut std::ffi::c_void, len: usize, prot: i32, flags: i32, fd: i32, off: i64) -> *mut std::ffi::c_void;
-    }
-
     /// `n` zeroed bytes, 8-aligned.
     pub fn alloc(n: usize) -> *mut u8 {
         let mut rooted = LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut base = BASE.load(Ordering::Acquire);
         if base == 0 {
-            // PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS|MAP_NORESERVE.
-            #[cfg(target_os = "linux")]
-            let flags = 0x02 | 0x20 | 0x4000;
-            #[cfg(not(target_os = "linux"))]
-            let flags = 0x02 | 0x1000;
-            // SAFETY: a fresh anonymous mapping.
-            let p = unsafe { mmap(std::ptr::null_mut(), RESERVE, 0x1 | 0x2, flags, -1, 0) } as *mut u8;
-            assert!(p as isize != -1, "go2rust: cannot reserve room for type data");
+            let p = crate::platform::reserve(RESERVE);
+            assert!(!p.is_null(), "go2rust: cannot reserve room for type data");
             base = p as usize;
             TOP.store(base, Ordering::Release);
             *rooted = base;
@@ -784,6 +776,98 @@ fn hash_name(s: &str) -> u32 {
     h
 }
 
+pub const MAP_GROUP_SLOTS: usize = 8;
+pub const MAP_MAX_INLINE_BYTES: usize = 128;
+pub const MAP_NEED_KEY_UPDATE: u32 = 1 << 0;
+pub const MAP_HASH_MIGHT_PANIC: u32 = 1 << 1;
+pub const MAP_INDIRECT_KEY: u32 = 1 << 2;
+pub const MAP_INDIRECT_ELEM: u32 = 1 << 3;
+
+struct MapGroupLayout {
+    group_size: usize,
+    slots_off: usize,
+    slot_size: usize,
+    elem_off: usize,
+    flags: u32,
+    holds_pointers: bool,
+}
+
+fn go_struct_end(unpadded: usize, last_field_size: usize, align: usize) -> usize {
+    let end = if unpadded > 0 && last_field_size == 0 { unpadded + 1 } else { unpadded };
+    end.next_multiple_of(align)
+}
+
+fn key_needs_update_on_overwrite(t: &'static Type) -> bool {
+    match t.kind {
+        Kind::Invalid | Kind::Float32 | Kind::Float64 | Kind::Complex64 | Kind::Complex128 | Kind::Interface | Kind::String => true,
+        Kind::Array => t.elem.is_some_and(|e| key_needs_update_on_overwrite(e())),
+        Kind::Struct => t.fields.iter().any(|f| key_needs_update_on_overwrite((f.typ)())),
+        _ => false,
+    }
+}
+
+fn key_hash_might_panic(t: &'static Type) -> bool {
+    match t.kind {
+        Kind::Interface => true,
+        Kind::Array => t.elem.is_some_and(|e| key_hash_might_panic(e())),
+        Kind::Struct => t.fields.iter().any(|f| key_hash_might_panic((f.typ)())),
+        _ => false,
+    }
+}
+
+impl MapGroupLayout {
+    fn of(key: &'static Type, elem: &'static Type) -> MapGroupLayout {
+        let word = std::mem::size_of::<usize>();
+        let indirect_key = key.size() > MAP_MAX_INLINE_BYTES;
+        let indirect_elem = elem.size() > MAP_MAX_INLINE_BYTES;
+        let (key_size, key_align) = if indirect_key { (word, word) } else { (key.size(), crate::go::go_align(key)) };
+        let (elem_size, elem_align) = if indirect_elem { (word, word) } else { (elem.size(), crate::go::go_align(elem)) };
+        let slot_align = key_align.max(elem_align);
+        let elem_off = key_size.next_multiple_of(elem_align);
+        let slot_size = go_struct_end(elem_off + elem_size, elem_size, slot_align);
+        let group_align = word.max(slot_align);
+        let slots_off = word.next_multiple_of(slot_align);
+        let slots_size = MAP_GROUP_SLOTS * slot_size;
+        let mut flags = 0;
+        if key_needs_update_on_overwrite(key) {
+            flags |= MAP_NEED_KEY_UPDATE;
+        }
+        if key_hash_might_panic(key) {
+            flags |= MAP_HASH_MIGHT_PANIC;
+        }
+        if indirect_key {
+            flags |= MAP_INDIRECT_KEY;
+        }
+        if indirect_elem {
+            flags |= MAP_INDIRECT_ELEM;
+        }
+        MapGroupLayout {
+            group_size: go_struct_end(slots_off + slots_size, slots_size, group_align),
+            slots_off,
+            slot_size,
+            elem_off,
+            flags,
+            holds_pointers: indirect_key || indirect_elem || crate::go::has_pointers(key) || crate::go::has_pointers(elem),
+        }
+    }
+
+    fn group_type(&self) -> *const AbiType {
+        Box::leak(Box::new(AbiType {
+            size_: self.group_size,
+            ptr_bytes: if self.holds_pointers { self.group_size } else { 0 },
+            hash_: 0,
+            tflag: 0,
+            align_: 8,
+            field_align_: 8,
+            kind_: Kind::Struct as u8,
+            equal: crate::mem::Zero::zero(),
+            gcdata: std::ptr::null(),
+            str_: 0,
+            ptr_to_this: 0,
+        }))
+    }
+}
+
 fn abi_of(f: fn() -> &'static Type) -> *const AbiType {
     f().abi()
 }
@@ -799,7 +883,7 @@ fn pointer_words(t: &'static Type, off: usize, out: &mut Vec<usize>) {
                 let e = e();
                 if crate::go::has_pointers(e) {
                     for i in 0..t.len {
-                        pointer_words(e, off + i * e.size, out);
+                        pointer_words(e, off + i * e.size(), out);
                     }
                 }
             }
@@ -829,6 +913,33 @@ fn gc_data(t: &'static Type) -> (usize, *const u8) {
     ((last + 1) * 8, Box::leak(bits.into_boxed_slice()).as_ptr())
 }
 
+fn regular_memory(t: &'static Type) -> bool {
+    match t.kind {
+        Kind::Bool
+        | Kind::Int
+        | Kind::Int8
+        | Kind::Int16
+        | Kind::Int32
+        | Kind::Int64
+        | Kind::Uint
+        | Kind::Uint8
+        | Kind::Uint16
+        | Kind::Uint32
+        | Kind::Uint64
+        | Kind::Uintptr
+        | Kind::Pointer
+        | Kind::Chan
+        | Kind::UnsafePointer => true,
+        Kind::Array => t.elem.is_some_and(|e| regular_memory(e()) || t.len == 0 && e().eq().is_some()),
+        Kind::Struct => {
+            let ends = t.fields.iter().skip(1).map(|f| f.offset).chain([t.size()]);
+            let packed = t.fields.iter().zip(ends).all(|(f, end)| f.offset + (f.typ)().size() == end);
+            packed && (t.size() == 0 || !t.fields.is_empty()) && t.fields.iter().all(|f| f.name != "_" && regular_memory((f.typ)()))
+        }
+        Kind::Invalid | Kind::Float32 | Kind::Float64 | Kind::Complex64 | Kind::Complex128 | Kind::Func | Kind::Interface | Kind::Map | Kind::Slice | Kind::String => false,
+    }
+}
+
 /// Writes a type's data where allocate made room.
 unsafe fn fill(t: &'static Type, p: *mut AbiType) {
     let mut tflag = 0;
@@ -838,23 +949,26 @@ unsafe fn fill(t: &'static Type, p: *mut AbiType) {
     if uncommon(t) {
         tflag |= TFLAG_UNCOMMON;
     }
+    if regular_memory(t) {
+        tflag |= TFLAG_REGULAR_MEMORY;
+    }
+    if t.direct {
+        tflag |= TFLAG_DIRECT_IFACE;
+    }
     let align = crate::go::go_align(t) as u8;
-    let equal = match t.eq {
-        Some(eq) => {
-            let as_val = t.as_val;
-            Func::from(move |a: UPtr, b: UPtr| unsafe { eq(as_val(a.p), as_val(b.p)) })
-        }
+    let equal = match t.eq() {
+        Some(eq) => Func::from(move |a: UPtr, b: UPtr| unsafe { eq(a.p, b.p) }),
         None => crate::mem::Zero::zero(),
     };
     let (ptr_bytes, gcdata) = gc_data(t);
     p.write(AbiType {
-        size_: t.size,
+        size_: t.size(),
         ptr_bytes,
         hash_: hash_name(t.name),
         tflag,
         align_: align,
         field_align_: align,
-        kind_: t.kind as u8 | if t.direct { KIND_DIRECT_IFACE } else { 0 },
+        kind_: t.kind as u8,
         equal,
         gcdata,
         str_: name_off(new_name(t.name, "", false, false)),
@@ -895,12 +1009,19 @@ unsafe fn fill(t: &'static Type, p: *mut AbiType) {
             let m = p as *mut MapType;
             (*m).key = t.key.map_or(std::ptr::null(), abi_of);
             (*m).elem = t.elem.map_or(std::ptr::null(), abi_of);
-            if let Some(k) = t.key {
-                let k = k();
-                if let Some(h) = k.hash {
-                    let as_val = k.as_val;
-                    (*m).hasher = Func::from(move |key: UPtr, seed: usize| unsafe { h(as_val(key.p)) as usize ^ seed });
-                }
+            if let Some(hash) = t.key.and_then(|k| k().hash()) {
+                (*m).hasher = Func::from(move |key: UPtr, seed: usize| unsafe { hash(key.p, seed) });
+            }
+            if let (Some(k), Some(e)) = (t.key, t.elem) {
+                let layout = MapGroupLayout::of(k(), e());
+                (*m).group = layout.group_type();
+                (*m).group_size = layout.group_size;
+                (*m).keys_off = layout.slots_off;
+                (*m).key_stride = layout.slot_size;
+                (*m).elems_off = layout.slots_off + layout.elem_off;
+                (*m).elem_stride = layout.slot_size;
+                (*m).elem_off = layout.elem_off;
+                (*m).flags = layout.flags;
             }
         }
         Kind::Pointer => {
@@ -1012,7 +1133,7 @@ impl ItabTable {
             }
             // SAFETY: an entry holds a leaked itab once it is set.
             let tab = unsafe { &*p };
-            if std::ptr::eq(tab.inter(), inter) && std::ptr::eq(tab.dyn_type(), t) {
+            if std::ptr::eq(tab.inter.cast::<AbiType>(), inter.abi.ptr.load(Ordering::Acquire)) && std::ptr::eq(tab.typ, t.abi.ptr.load(Ordering::Acquire)) {
                 return Some(tab);
             }
             h = (h + step) & self.mask;
@@ -1040,15 +1161,20 @@ fn itab_hash(inter: &'static Type, t: &'static Type) -> usize {
 
 /// The itab of the dynamic type `t` for the interface type `inter`, built
 /// when first asked for; none when `t` lacks one of `inter`'s methods.
+#[inline]
 pub fn itab(inter: &'static Type, t: &'static Type) -> Option<&'static ITab> {
-    let found = |tab: &'static ITab| if tab.fun[0] == 0 { None } else { Some(tab) };
     let table = ITABS.load(Ordering::Acquire);
     if !table.is_null() {
         // SAFETY: a published table is leaked, never freed.
         if let Some(tab) = unsafe { &*table }.find(inter, t) {
-            return found(tab);
+            return tab.implemented();
         }
     }
+    build_itab(inter, t)
+}
+
+#[cold]
+fn build_itab(inter: &'static Type, t: &'static Type) -> Option<&'static ITab> {
     assert!(!inter.imethods.is_empty(), "go2rust: an itab of the empty interface {}", inter.name);
     // Built outside the table's lock: building abi data may ask for
     // other itabs.
@@ -1072,7 +1198,7 @@ pub fn itab(inter: &'static Type, t: &'static Type) -> Option<&'static ITab> {
     // Another thread may have added it meanwhile: the first one stays.
     if !table.is_null() {
         if let Some(tab) = unsafe { &*table }.find(inter, t) {
-            return found(tab);
+            return tab.implemented();
         }
     }
     // Grown at three quarters full, as gc's is: into a new table twice the
@@ -1093,21 +1219,27 @@ pub fn itab(inter: &'static Type, t: &'static Type) -> Option<&'static ITab> {
     }
     unsafe { &*table }.add(built);
     *count += 1;
-    found(built)
+    built.implemented()
 }
 
 impl ITab {
+    fn implemented(&'static self) -> Option<&'static Self> {
+        (self.fun[0] != 0).then_some(self)
+    }
+
     /// The interface type.
     pub fn inter(&self) -> &'static Type {
         unsafe { (*(self.inter as *const AbiType)).runtime() }
     }
 
     /// The dynamic type.
+    #[inline]
     pub fn dyn_type(&self) -> &'static Type {
         unsafe { (*self.typ).runtime() }
     }
 
     /// The dynamic type's method for the interface's `i`th method.
+    #[inline]
     pub fn method(&self, i: usize) -> &'static crate::iface::Method {
         debug_assert!(i < self.inter().imethods.len(), "go2rust: an itab's method {i} out of range");
         unsafe { &*(*self.fun.as_ptr().add(i) as *const crate::iface::Method) }

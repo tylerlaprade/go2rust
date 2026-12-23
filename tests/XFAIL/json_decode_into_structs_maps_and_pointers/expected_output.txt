@@ -2,7 +2,7 @@
 {Path:a Version: Main:true}
 false true
 true false
-"/y" "c" [] map[] -1 0 <nil> 
+"/y" "c" [] map[] -1 0 <nil> null
 <nil> map[a:1 b:2]
 json: cannot unmarshal number 300 into Go struct field .N of type int8
 true false

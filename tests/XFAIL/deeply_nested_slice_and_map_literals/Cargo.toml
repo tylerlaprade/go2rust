@@ -1,0 +1,11 @@
+[package]
+name = "deeply_nested_slice_and_map_literals"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "deeply_nested_slice_and_map_literals"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

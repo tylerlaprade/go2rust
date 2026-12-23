@@ -1,0 +1,11 @@
+[package]
+name = "string_map_keys_compare_by_bytes"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "string_map_keys_compare_by_bytes"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

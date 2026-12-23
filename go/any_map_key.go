@@ -55,6 +55,19 @@ func registerAnyChanKeyType(typ types.Type) {
 // otherwise the key of the interface value key converts to, which takes a
 // copy of the value an interface variable holds.
 func writeAnyMapKey(out *strings.Builder, key ast.Expr) {
+	writeAnyMapKeyFor(out, key, "false")
+}
+
+func writeAnyMapLookupKey(out *strings.Builder, key ast.Expr) {
+	mapIsEmpty := "false"
+	if strings.HasSuffix(out.String(), "|__map| __map.get(") {
+		mapIsEmpty = "__map.is_empty()"
+	}
+	out.WriteString("&")
+	writeAnyMapKeyFor(out, key, mapIsEmpty)
+}
+
+func writeAnyMapKeyFor(out *strings.Builder, key ast.Expr, mapIsEmpty string) {
 	NeedGoAnyKey()
 	if isNilIdentExpr(key) {
 		out.WriteString("GoAnyKey(None, 0)")
@@ -81,7 +94,7 @@ func writeAnyMapKey(out *strings.Builder, key ast.Expr) {
 			// A function that returns a GoAnyKey panics for it, so the
 			// block doesn't diverge, which a closure's return type would
 			// take on.
-			out.WriteString("; GoAnyKey::unhashable(" + strconv.Quote("runtime error: hash of unhashable type "+name) + ") }")
+			out.WriteString("; GoAnyKey::unhashable(" + mapIsEmpty + ", " + strconv.Quote(name) + ") }")
 			return
 		}
 		if typ := typeInfo.GetType(key); typ != nil {
@@ -89,7 +102,7 @@ func writeAnyMapKey(out *strings.Builder, key ast.Expr) {
 			registerAnyChanKeyType(typ)
 		}
 	}
-	out.WriteString("GoAnyKey::new(")
+	out.WriteString("GoAnyKey::new(" + mapIsEmpty + ", ")
 	writeCell()
 	out.WriteString(")")
 }
@@ -144,7 +157,7 @@ func generateGoAnyKey(out *strings.Builder, eqTypes map[string]string, unhashabl
 	slices.Sort(unhashableNames)
 	for _, rustType := range unhashableNames {
 		trackImportsForAnyPayloadType(rustType)
-		unhashableArms.WriteString("    if value.is::<" + rustType + ">() { panic!(\"{}\", " + strconv.Quote("runtime error: hash of unhashable type "+unhashable[rustType]) + "); }\n")
+		unhashableArms.WriteString("    if value.is::<" + rustType + ">() { go_any_key_unhashable(map_is_empty, " + strconv.Quote(unhashable[rustType]) + "); }\n")
 	}
 	// An array of floats holding a NaN is equal to no key, as a NaN is.
 	var nanArrays strings.Builder
@@ -188,12 +201,12 @@ func generateGoAnyKey(out *strings.Builder, eqTypes map[string]string, unhashabl
 #[allow(dead_code)]
 impl GoAnyKey {
     /// The key of the interface value cell holds.
-    %VIS%fn new(__cell: %CELL%) -> Self {
+    %VIS%fn new(__map_is_empty: bool, __cell: %CELL%) -> Self {
         let __value = match %UNWRAP%
             Err(__shared) => __shared%READ%.as_ref().map(|__value| go_any_clone(__value.as_ref())),
         };
         if let Some(__value) = __value.as_ref() {
-            go_any_key_check(__value.as_ref());
+            go_any_key_check(__map_is_empty, __value.as_ref());
         }
         let __nan = __value.as_ref().map_or(false, |__value| {
             __value.downcast_ref::<f64>().map_or(false, |__f| __f.is_nan()) || __value.downcast_ref::<f32>().map_or(false, |__f| __f.is_nan())%NANARRAYS%
@@ -206,8 +219,8 @@ impl GoAnyKey {
     }
 
     /// Panics as Go does for a key whose type it cannot hash.
-    %VIS%fn unhashable(__message: &str) -> Self {
-        panic!("{}", __message)
+    %VIS%fn unhashable(__map_is_empty: bool, __type: &str) -> Self {
+        go_any_key_unhashable(__map_is_empty, __type)
     }
 
     /// The interface value the key holds, in a cell of its own, as a
@@ -263,9 +276,16 @@ impl std::fmt::Debug for GoAnyKey {
     }
 }
 
+fn go_any_key_unhashable(map_is_empty: bool, name: &str) -> ! {
+    if map_is_empty {
+        panic!("hash of unhashable type: {}", name)
+    }
+    panic!("runtime error: hash of unhashable type {}", name)
+}
+
 /// Panics as Go does for a key whose dynamic type it cannot hash.
-fn go_any_key_check(value: %REF%) {
-%UNHASHABLE%    let _ = value;
+fn go_any_key_check(map_is_empty: bool, value: %REF%) {
+%UNHASHABLE%    let _ = (map_is_empty, value);
 }
 
 fn go_any_key_cmp(left: %REF%, right: %REF%) -> std::cmp::Ordering {

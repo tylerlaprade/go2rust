@@ -150,9 +150,9 @@ need no element types.
   out and their zero values are zero bytes. They work for types reflect
   makes as well.
 - **Maps and channels.** The map hooks call the map type's operations
-  (`iface::Ops::Map`) with the map's handle; `internal/runtime/maps`'
-  `Map` and `Iter`, which reflect ranges with, are the runtime's
-  (`rt/src/native/internal_runtime_maps.rs`). A channel's object starts
+  (`iface::Ops::Map`) with the map's handle; `internal/runtime/maps` is
+  translated from its source, so the `Map` and `Iter` reflect ranges with
+  are Go's own (docs/stdlib_boundary.md). A channel's object starts
   with its element type's operations (`chan::ChanOps`), so `chansend`,
   `chanrecv` and `rselect` need only the object, as gc's hchan knows its
   element type.

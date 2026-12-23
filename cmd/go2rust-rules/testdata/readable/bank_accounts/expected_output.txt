@@ -1,0 +1,8 @@
+0: moved 2550
+1: transfer to Ada: Grace has 2850 cents, not 9999 (short by 7149)
+2: find "Linus": unknown account
+Ada       99.50 in 2 entries
+Ada       99.51 in 3 entries
+  +12500 opening balance
+  -2550 to Grace
+  +1 interest

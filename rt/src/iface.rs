@@ -4,10 +4,12 @@ use std::any::Any;
 use std::hash::Hasher;
 use std::sync::Arc;
 
-use crate::mem::{boxed, Gc, Zero};
+use crate::mem::{boxed, Gc, Ptr, Zero};
 
 /// What an interface holds: any Go value, boxed.
 pub type Val = dyn Any + Send + Sync;
+pub type EqualAt = unsafe fn(*const u8, *const u8) -> bool;
+pub type HashAt = unsafe fn(*const u8, usize) -> usize;
 
 /// reflect.Kind, numbered as Go numbers it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -87,16 +89,16 @@ pub struct Type {
     pub named: &'static str,
     pub pkg_path: &'static str,
     pub kind: Kind,
-    /// Go's size of the type, as unsafe.Sizeof gives it.
-    pub size: usize,
+    pub given_size: usize,
     /// The methods called through interfaces, sorted by name.
     pub methods: &'static [Method],
     /// The keys (Method::name) of every method in the type's method set,
     /// sorted.
     pub mnames: &'static [&'static str],
-    /// `==` on two values of the type; None when it is not comparable.
-    pub eq: Option<fn(&Val, &Val) -> bool>,
-    pub hash: Option<fn(&Val) -> u64>,
+    pub given_eq: Option<EqualAt>,
+    pub given_hash: Option<HashAt>,
+    pub from_parts: std::sync::OnceLock<FromParts>,
+    pub comparable_by_parts: bool,
     /// A boxed zero value.
     pub zero: fn() -> Gc<Val>,
     /// The element type of a pointer, slice, array, channel or map.
@@ -145,6 +147,34 @@ pub struct Type {
     pub abi: crate::abi::AbiSlot,
 }
 
+pub struct FromParts {
+    pub size: usize,
+    pub comparable: bool,
+}
+
+impl Type {
+    /// Go's size of the type, as unsafe.Sizeof gives it.
+    pub fn size(&self) -> usize {
+        match self.given_size {
+            crate::go::SIZE_FROM_PARTS => self.from_parts().size,
+            size => size,
+        }
+    }
+
+    /// `==` on two values of the type; None when it is not comparable.
+    pub fn eq(&self) -> Option<EqualAt> {
+        self.given_eq.filter(|_| !self.comparable_by_parts || self.from_parts().comparable)
+    }
+
+    pub fn hash(&self) -> Option<HashAt> {
+        self.given_hash.filter(|_| !self.comparable_by_parts || self.from_parts().comparable)
+    }
+
+    fn from_parts(&self) -> &FromParts {
+        self.from_parts.get_or_init(|| crate::go::from_parts(self))
+    }
+}
+
 /// A type's pointer type, and `new` of the type boxed as that pointer.
 #[derive(Clone, Copy)]
 pub struct PtrTo {
@@ -154,7 +184,7 @@ pub struct PtrTo {
 
 /// `new(T)`, boxed for an interface.
 pub fn new_erased<T: Zero + Send + Sync + 'static>() -> Gc<Val> {
-    boxed(crate::mem::Ptr::new(T::zero()))
+    boxed(Ptr::<T>::new_zero())
 }
 
 /// The operations of a slice, map or channel type that reflect needs
@@ -179,12 +209,6 @@ pub enum Ops {
         set: unsafe fn(*const u8, &Val, Option<&Val>),
         /// `clear(m)`: every entry, NaN keys' included.
         clear: unsafe fn(*const u8),
-        /// An iteration by slot (Map::begin_range, slot, end_range).
-        begin_range: unsafe fn(*const u8) -> std::ops::Range<usize>,
-        /// Copies the entry in a slot into boxes of the key and element
-        /// types, or finds the slot empty.
-        slot: unsafe fn(*const u8, usize, *mut u8, *mut u8) -> bool,
-        end_range: unsafe fn(*const u8),
     },
     /// The channel at an address: its length and capacity; a receive,
     /// boxed as the element type, and whether it got a sent value; a send
@@ -313,31 +337,25 @@ pub fn same(a: &'static Type, b: &'static Type) -> bool {
     std::ptr::eq(a, b) || (a.name == b.name && a.pkg_path == b.pkg_path && a.kind == b.kind && a.named == b.named)
 }
 
-/// `==` of two values of type `T`, through `Val`.
-pub fn eq_erased<T: PartialEq + 'static>(a: &Val, b: &Val) -> bool {
-    match (a.downcast_ref::<T>(), b.downcast_ref::<T>()) {
-        (Some(x), Some(y)) => x == y,
-        _ => false,
-    }
+pub unsafe fn eq_at<T: PartialEq>(a: *const u8, b: *const u8) -> bool {
+    let x = Ptr::<T>::from_raw(a.cast_mut().cast());
+    let y = Ptr::<T>::from_raw(b.cast_mut().cast());
+    x.with(|x| y.with(|y| x == y))
 }
 
-/// Hash of a value of type `T` through `Val`, consistent with `==`.
-pub fn hash_erased<T: GoHash + 'static>(a: &Val) -> u64 {
-    let mut h = crate::map::FastHasher::new();
-    if let Some(x) = a.downcast_ref::<T>() {
-        x.go_hash(&mut h);
-    }
-    h.finish()
+pub unsafe fn hash_at<T: GoHash>(a: *const u8, seed: usize) -> usize {
+    let mut h = crate::map::FastHasher::with_seed(seed);
+    Ptr::<T>::from_raw(a.cast_mut().cast()).with(|v| v.go_hash(&mut h));
+    h.finish() as usize
 }
 
 pub fn zero_erased<T: Zero + Send + Sync + 'static>() -> Gc<Val> {
-    boxed(T::zero())
+    Gc::from_box(T::boxed_zero())
 }
 
 /// Assignment of a value of type `T` between addresses.
-pub unsafe fn copy_erased<T: Clone>(dst: *mut u8, src: *const u8) {
-    let v = (*(src as *const T)).clone();
-    *(dst as *mut T) = v;
+pub unsafe fn copy_erased<T: Copy>(dst: *mut u8, src: *const u8) {
+    std::ptr::copy(src, dst, std::mem::size_of::<T>());
 }
 
 /// A value of type `T` at an address, boxed.
@@ -346,8 +364,10 @@ pub unsafe fn as_val_erased<T: Send + Sync + 'static>(p: *const u8) -> &'static 
     &*(p as *const T)
 }
 
-pub unsafe fn box_erased<T: Clone + Send + Sync + 'static>(src: *const u8) -> Gc<Val> {
-    boxed((*(src as *const T)).clone())
+pub unsafe fn box_erased<T: Copy + Send + Sync + 'static>(src: *const u8) -> Gc<Val> {
+    let mut value = Box::<T>::new_uninit();
+    copy_erased::<T>(value.as_mut_ptr().cast(), src);
+    Gc::from_box(value.assume_init())
 }
 
 /// Hashing consistent with Go's `==`: +0 and -0 hash alike.
@@ -390,6 +410,7 @@ impl GoHash for () {
     fn go_hash(&self, _h: &mut dyn Hasher) {}
 }
 impl GoHash for crate::string::GoString {
+    #[inline]
     fn go_hash(&self, h: &mut dyn Hasher) {
         h.write(self.as_bytes());
         h.write_u8(0xff);
@@ -489,10 +510,18 @@ fn shared_box<T>(t: &'static Type, v: &T) -> Option<*const u8> {
     }
 }
 
+#[inline]
+fn value_addr(t: Option<&Type>, word: &*const u8) -> *const u8 {
+    match t {
+        Some(t) if t.direct => std::ptr::from_ref(word).cast(),
+        _ => *word,
+    }
+}
+
 impl Iface {
     /// Boxes `v`, a value of type `t`.
     #[inline]
-    pub fn with_type<T: Any + Send + Sync>(t: &'static Type, v: T) -> Iface {
+    pub fn with_type<T: Any + Send + Sync + Zero>(t: &'static Type, v: T) -> Iface {
         if t.direct {
             assert_eq!(std::mem::size_of::<T>(), std::mem::size_of::<*const u8>(), "go2rust: {} is not one word", t.name);
             let v = std::mem::ManuallyDrop::new(v);
@@ -502,7 +531,14 @@ impl Iface {
         if let Some(w) = shared_box(t, &v) {
             return Iface { t: Some(t.abi()), w };
         }
-        Iface { t: Some(t.abi()), w: Box::into_raw(Box::new(v)) as *const u8 }
+        let w = if T::NO_POINTERS && std::mem::size_of::<T>() > 0 {
+            let p = crate::gc::alloc_no_pointers::<T>(1);
+            unsafe { p.write(v) };
+            p.cast()
+        } else {
+            crate::mem::alloc(v).cast()
+        };
+        Iface { t: Some(t.abi()), w }
     }
 
     #[inline]
@@ -521,10 +557,7 @@ impl Iface {
     /// the interface value for a direct type.
     #[inline]
     pub fn value_addr(&self) -> *const u8 {
-        match self.t {
-            Some(t) if t.direct => &self.w as *const *const u8 as *const u8,
-            _ => self.w,
-        }
+        value_addr(self.ty(), &self.w)
     }
 
     /// The address of the value, which outlives this interface value: a
@@ -543,9 +576,10 @@ impl Iface {
     }
 
     /// The boxed value, or None for nil.
+    #[inline]
     pub fn val_opt(&self) -> Option<&Val> {
         // SAFETY: the data word holds a value of the interface's type.
-        self.t.map(|t| unsafe { (t.as_val)(self.value_addr()) })
+        self.ty().map(|t| unsafe { (t.as_val)(value_addr(Some(t), &self.w)) })
     }
 
     pub fn is_nil(&self) -> bool {
@@ -657,6 +691,7 @@ impl NonEmpty {
     /// The interface value `i` as a value of the non-empty interface type
     /// `inter`: i's dynamic type has inter's methods, as an assertion or
     /// the type checker made sure. nil stays nil.
+    #[inline]
     pub fn of(i: Iface, inter: &'static Type) -> NonEmpty {
         match i.ty() {
             None => NonEmpty::zero(),
@@ -687,16 +722,14 @@ impl NonEmpty {
     /// word's own for a pointer-shaped type.
     #[inline]
     pub fn value_addr(&self) -> *const u8 {
-        match self.ty() {
-            Some(t) if t.direct => &self.w as *const *const u8 as *const u8,
-            _ => self.w,
-        }
+        value_addr(self.ty(), &self.w)
     }
 
     /// The boxed value, or None for nil.
+    #[inline]
     pub fn val_opt(&self) -> Option<&Val> {
         // SAFETY: the data word holds a value of the dynamic type.
-        self.ty().map(|t| unsafe { (t.as_val)(self.value_addr()) })
+        self.ty().map(|t| unsafe { (t.as_val)(value_addr(Some(t), &self.w)) })
     }
 
     /// The value, for calling a method on it. A nil interface panics.
@@ -786,8 +819,13 @@ impl PartialEq for Iface {
                 if !same(a, b) {
                     return false;
                 }
-                match a.eq {
-                    Some(f) => f(self.val(), o.val()),
+                match a.eq() {
+                    Some(f) => {
+                        if !std::ptr::eq(a, b) && self.val().type_id() != o.val().type_id() {
+                            return false;
+                        }
+                        unsafe { f(self.value_addr(), o.value_addr()) }
+                    }
                     None => crate::panic::runtime_error(&format!("comparing uncomparable type {}", a.name)),
                 }
             }
@@ -803,12 +841,12 @@ impl GoHash for Iface {
             Some(t) if t.made() => {
                 h.write(t.string().as_bytes());
                 // SAFETY: the interface holds a value of its type.
-                unsafe { crate::abi::made_hash(t, self.value_addr(), h) }
+                h.write_u64(unsafe { crate::abi::made_hash(t, self.value_addr(), 0) } as u64)
             }
-            Some(t) => match t.hash {
+            Some(t) => match t.hash() {
                 Some(f) => {
                     h.write(t.name.as_bytes());
-                    h.write_u64(f(self.val()))
+                    h.write_u64(unsafe { f(self.value_addr(), 0) } as u64)
                 }
                 None => crate::panic::runtime_error(&format!("hash of unhashable type {}", t.name)),
             },

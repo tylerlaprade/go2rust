@@ -9,7 +9,6 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, Ordering::S
 use crate::func::Func;
 use crate::go::{describe, GoType};
 use crate::iface::{Iface, Kind, Method, Type, Val};
-use crate::map::Map;
 use crate::mem::{Ptr, Zero};
 use crate::string::GoString;
 
@@ -17,7 +16,7 @@ fn fatal(msg: &str) -> ! {
     super::fatal(&GoString::from_str(msg))
 }
 
-use crate::sema::{self, wait_until, wake};
+use crate::sema::{self, wait_until, wait_until_idle};
 
 /// The address a goroutine waits on for a change to `p`'s value.
 fn key<T>(p: &Ptr<T>) -> usize {
@@ -125,12 +124,16 @@ impl Zero for Mutex {
     }
 }
 
+fn atomic_word<T, A>(word: Ptr<T>, from: unsafe fn(*mut T) -> &'static A) -> &'static A {
+    unsafe { from(word.raw()) }
+}
+
 fn mutex_state(m: &Ptr<Mutex>) -> &'static AtomicI32 {
-    unsafe { AtomicI32::from_ptr(m.project(|v| &mut v.state).raw()) }
+    atomic_word(crate::addr!(m.state), AtomicI32::from_ptr)
 }
 
 fn mutex_sema(m: &Ptr<Mutex>) -> &'static AtomicU32 {
-    unsafe { AtomicU32::from_ptr(m.project(|v| &mut v.sema).raw()) }
+    atomic_word(crate::addr!(m.sema), AtomicU32::from_ptr)
 }
 
 impl Mutex {
@@ -291,25 +294,20 @@ impl Zero for RWMutex {
     }
 }
 
-fn rw_word<T, A>(m: &Ptr<RWMutex>, f: fn(&mut RWMutex) -> &mut T, from: unsafe fn(*mut T) -> &'static A) -> &'static A {
-    // SAFETY: the word is in the mutex, and is changed only atomically.
-    unsafe { from(m.project(f).raw()) }
-}
-
 fn reader_count(m: &Ptr<RWMutex>) -> &'static AtomicI32 {
-    rw_word(m, |v| &mut v.reader_count, AtomicI32::from_ptr)
+    atomic_word(crate::addr!(m.reader_count), AtomicI32::from_ptr)
 }
 
 fn reader_wait(m: &Ptr<RWMutex>) -> &'static AtomicI32 {
-    rw_word(m, |v| &mut v.reader_wait, AtomicI32::from_ptr)
+    atomic_word(crate::addr!(m.reader_wait), AtomicI32::from_ptr)
 }
 
 fn writer_sem(m: &Ptr<RWMutex>) -> &'static AtomicU32 {
-    rw_word(m, |v| &mut v.writer_sem, AtomicU32::from_ptr)
+    atomic_word(crate::addr!(m.writer_sem), AtomicU32::from_ptr)
 }
 
 fn reader_sem(m: &Ptr<RWMutex>) -> &'static AtomicU32 {
-    rw_word(m, |v| &mut v.reader_sem, AtomicU32::from_ptr)
+    atomic_word(crate::addr!(m.reader_sem), AtomicU32::from_ptr)
 }
 
 /// Whether a goroutine waits in RLock: syscall's hasWaitingReaders, a
@@ -355,7 +353,7 @@ impl RWMutex {
     }
 
     pub fn Lock(m: Ptr<RWMutex>) {
-        Mutex::Lock(m.project(|v| &mut v.w));
+        Mutex::Lock(crate::addr!(m.w));
         // Turn new readers away, and wait for those in.
         let r = reader_count(&m).fetch_sub(MAX_READERS, SeqCst);
         if r != 0 && reader_wait(&m).fetch_add(r, SeqCst) + r != 0 {
@@ -364,11 +362,11 @@ impl RWMutex {
     }
 
     pub fn TryLock(m: Ptr<RWMutex>) -> bool {
-        if !Mutex::TryLock(m.project(|v| &mut v.w)) {
+        if !Mutex::TryLock(crate::addr!(m.w)) {
             return false;
         }
         if reader_count(&m).compare_exchange(0, -MAX_READERS, SeqCst, SeqCst).is_err() {
-            Mutex::Unlock(m.project(|v| &mut v.w));
+            Mutex::Unlock(crate::addr!(m.w));
             return false;
         }
         true
@@ -383,7 +381,7 @@ impl RWMutex {
         for _ in 0..r {
             sema::release(reader_sem(&m), false);
         }
-        Mutex::Unlock(m.project(|v| &mut v.w));
+        Mutex::Unlock(crate::addr!(m.w));
     }
 
     /// A Locker whose Lock and Unlock are RLock and RUnlock.
@@ -432,26 +430,55 @@ sync_type!(RWMutex, "sync.RWMutex", [Method::new("Lock()", rw_lock as fn(&Val)),
 #[derive(Clone, Copy)]
 pub struct WaitGroup {
     pub count: i64,
+    pub bubble: u32,
 }
 
 impl Zero for WaitGroup {
     fn zero() -> Self {
-        WaitGroup { count: 0 }
+        WaitGroup { count: 0, bubble: 0 }
     }
 }
 
 fn wg_count(w: &Ptr<WaitGroup>) -> &'static std::sync::atomic::AtomicI64 {
-    unsafe { std::sync::atomic::AtomicI64::from_ptr(w.project(|v| &mut v.count).raw()) }
+    atomic_word(crate::addr!(w.count), std::sync::atomic::AtomicI64::from_ptr)
+}
+
+fn wg_bubble(w: &Ptr<WaitGroup>) -> &'static AtomicU32 {
+    atomic_word(crate::addr!(w.bubble), AtomicU32::from_ptr)
 }
 
 impl WaitGroup {
+    fn associate(w: &Ptr<WaitGroup>) {
+        let id = crate::bubble::current_id();
+        let own = wg_bubble(w);
+        let mixed = if id != 0 && crate::gc::on_heap(w.raw() as *mut u8) {
+            match own.compare_exchange(0, id, SeqCst, SeqCst) {
+                Ok(_) => wg_count(w).load(SeqCst) != 0,
+                Err(other) if other != id => fatal("sync: WaitGroup.Add called from multiple synctest bubbles"),
+                Err(_) => false,
+            }
+        } else {
+            own.load(SeqCst) != 0
+        };
+        if mixed {
+            fatal("sync: WaitGroup.Add called from inside and outside synctest bubble")
+        }
+    }
+
     pub fn Add(w: Ptr<WaitGroup>, delta: isize) {
+        if crate::bubble::any() {
+            WaitGroup::associate(&w);
+        }
         let n = wg_count(&w).fetch_add(delta as i64, SeqCst) + delta as i64;
         if n < 0 {
             crate::panic::go_panic(Iface::new(GoString::lit("sync: negative WaitGroup counter")))
         }
         if n == 0 {
-            wake(key(&w));
+            let mut g = sema::lock(key(&w));
+            if g.waited(key(&w)) {
+                wg_bubble(&w).store(0, SeqCst);
+                g.wake_all(key(&w));
+            }
         }
     }
 
@@ -461,15 +488,27 @@ impl WaitGroup {
 
     pub fn Wait(w: Ptr<WaitGroup>) {
         let c = wg_count(&w);
-        wait_until(key(&w), || c.load(SeqCst) == 0)
+        let id = crate::bubble::current_id();
+        if id == 0 || wg_bubble(&w).load(SeqCst) != id {
+            wait_until(key(&w), || c.load(SeqCst) == 0)
+        } else if c.load(SeqCst) == 0 {
+            wg_bubble(&w).store(0, SeqCst)
+        } else {
+            wait_until_idle(key(&w), || c.load(SeqCst) == 0)
+        }
     }
 
     /// Go 1.25's wg.Go(f): runs f in a goroutine counted by the group.
     pub fn Go(w: Ptr<WaitGroup>, f: Func<dyn Fn() + Send + Sync>) {
         WaitGroup::Add(w.clone(), 1);
         crate::func::go_spawn(move || {
-            f.get()();
-            WaitGroup::Done(w);
+            let r = crate::panic::catch(|| f.get()());
+            if r.as_ref().map_or_else(|p| p.downcast_ref::<crate::panic::GoPanic>().is_some_and(|p| p.goexit), |_| true) {
+                WaitGroup::Done(w);
+            }
+            if let Err(p) = r {
+                std::panic::resume_unwind(p)
+            }
         })
     }
 }
@@ -491,11 +530,11 @@ impl Zero for Once {
 
 impl Once {
     pub fn Do(o: Ptr<Once>, f: Func<dyn Fn() + Send + Sync>) {
-        let done = unsafe { AtomicU32::from_ptr(o.project(|v| &mut v.done).raw()) };
+        let done = atomic_word(crate::addr!(o.done), AtomicU32::from_ptr);
         if done.load(SeqCst) != 0 {
             return;
         }
-        let m = o.project(|v| &mut v.m);
+        let m = crate::addr!(o.m);
         Mutex::Lock(m.clone());
         // The mutex is released and done set even if f panics, as Go's
         // deferred calls do.
@@ -583,20 +622,20 @@ impl Pool {
     pub fn Get(p: Ptr<Pool>) -> Iface {
         let got = {
             let _g = POOLS.lock().unwrap_or_else(|e| e.into_inner());
-            p.with_mut(|v| {
-                let n = v.items.len();
-                if n == 0 {
-                    return None;
-                }
-                let x = v.items.get(n - 1);
-                v.items = v.items.slice(None, Some(n - 1), None);
+            let items = crate::get!(p.items);
+            let n = items.len();
+            if n == 0 {
+                None
+            } else {
+                let x = items.get(n - 1);
+                crate::set!(p.items = items.slice(None, Some(n - 1), None));
                 Some(x)
-            })
+            }
         };
         if let Some(x) = got {
             return x;
         }
-        let new = p.with(|v| v.New.clone());
+        let new = crate::get!(p.New);
         if new.is_nil() {
             return Iface::zero();
         }
@@ -608,7 +647,7 @@ impl Pool {
             return;
         }
         let _g = POOLS.lock().unwrap_or_else(|e| e.into_inner());
-        p.with_mut(|v| v.items = v.items.append_vals(&[x], std::mem::size_of::<Iface>(), false));
+        crate::set!(p.items = crate::get!(p.items).append(&[x]));
     }
 }
 sync_type!(Pool, "sync.Pool", []);
@@ -616,44 +655,44 @@ sync_type!(Pool, "sync.Pool", []);
 // ---- Map: map[any]any behind a lock.
 
 #[derive(Clone, Copy)]
-pub struct Map_ {
-    pub m: Map<Iface, Iface>,
+pub struct Map {
+    pub m: crate::Map<Iface, Iface>,
 }
 
-pub use Map_ as SyncMap;
+pub use Map as SyncMap;
 
-impl Zero for Map_ {
+impl Zero for Map {
     fn zero() -> Self {
-        Map_ { m: Zero::zero() }
+        Map { m: Zero::zero() }
     }
 }
 
 static MAPS: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-fn sync_map(p: &Ptr<Map_>) -> Map<Iface, Iface> {
+fn sync_map(p: &Ptr<Map>) -> crate::Map<Iface, Iface> {
     let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
-    p.with_mut(|v| {
-        if v.m.is_nil() {
-            v.m = Map::make(0);
-        }
-        v.m.clone()
-    })
+    let mut m = crate::get!(p.m);
+    if m.is_nil() {
+        m = crate::Map::make(0);
+        crate::set!(p.m = m);
+    }
+    m
 }
 
-impl Map_ {
-    pub fn Load(p: Ptr<Map_>, k: Iface) -> (Iface, bool) {
+impl Map {
+    pub fn Load(p: Ptr<Map>, k: Iface) -> (Iface, bool) {
         let m = sync_map(&p);
         let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
         m.get2(&k)
     }
 
-    pub fn Store(p: Ptr<Map_>, k: Iface, v: Iface) {
+    pub fn Store(p: Ptr<Map>, k: Iface, v: Iface) {
         let m = sync_map(&p);
         let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
         m.set(k, v)
     }
 
-    pub fn LoadOrStore(p: Ptr<Map_>, k: Iface, v: Iface) -> (Iface, bool) {
+    pub fn LoadOrStore(p: Ptr<Map>, k: Iface, v: Iface) -> (Iface, bool) {
         let m = sync_map(&p);
         let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
         let (old, ok) = m.get2(&k);
@@ -664,7 +703,7 @@ impl Map_ {
         (v, false)
     }
 
-    pub fn LoadAndDelete(p: Ptr<Map_>, k: Iface) -> (Iface, bool) {
+    pub fn LoadAndDelete(p: Ptr<Map>, k: Iface) -> (Iface, bool) {
         let m = sync_map(&p);
         let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
         let r = m.get2(&k);
@@ -672,11 +711,11 @@ impl Map_ {
         r
     }
 
-    pub fn Delete(p: Ptr<Map_>, k: Iface) {
-        Map_::LoadAndDelete(p, k);
+    pub fn Delete(p: Ptr<Map>, k: Iface) {
+        Map::LoadAndDelete(p, k);
     }
 
-    pub fn Swap(p: Ptr<Map_>, k: Iface, v: Iface) -> (Iface, bool) {
+    pub fn Swap(p: Ptr<Map>, k: Iface, v: Iface) -> (Iface, bool) {
         let m = sync_map(&p);
         let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
         let r = m.get2(&k);
@@ -684,7 +723,7 @@ impl Map_ {
         r
     }
 
-    pub fn CompareAndSwap(p: Ptr<Map_>, k: Iface, old: Iface, new: Iface) -> bool {
+    pub fn CompareAndSwap(p: Ptr<Map>, k: Iface, old: Iface, new: Iface) -> bool {
         let m = sync_map(&p);
         let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
         let (cur, ok) = m.get2(&k);
@@ -695,7 +734,7 @@ impl Map_ {
         true
     }
 
-    pub fn CompareAndDelete(p: Ptr<Map_>, k: Iface, old: Iface) -> bool {
+    pub fn CompareAndDelete(p: Ptr<Map>, k: Iface, old: Iface) -> bool {
         let m = sync_map(&p);
         let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
         let (cur, ok) = m.get2(&k);
@@ -707,7 +746,7 @@ impl Map_ {
     }
 
     /// Calls f on each entry, with the map unlocked so f may change it.
-    pub fn Range(p: Ptr<Map_>, f: Func<dyn Fn(Iface, Iface) -> bool + Send + Sync>) {
+    pub fn Range(p: Ptr<Map>, f: Func<dyn Fn(Iface, Iface) -> bool + Send + Sync>) {
         let m = sync_map(&p);
         let entries: Vec<(Iface, Iface)> = {
             let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
@@ -720,13 +759,13 @@ impl Map_ {
         }
     }
 
-    pub fn Clear(p: Ptr<Map_>) {
+    pub fn Clear(p: Ptr<Map>) {
         let m = sync_map(&p);
         let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
         m.clear()
     }
 }
-impl GoType for Map_ {
+impl GoType for Map {
     fn go_type() -> &'static Type {
         describe::<Self>("sync.Map", "sync", Kind::Struct, 8, || vec![], crate::go::Parts::None)
     }
@@ -752,28 +791,32 @@ pub fn NewCond(l: Locker) -> Ptr<Cond> {
     Ptr::new(Cond { L: l, next: 0, woken: 0 })
 }
 
-fn cond_counter(c: &Ptr<Cond>, f: fn(&mut Cond) -> &mut u64) -> &'static AtomicU64 {
-    unsafe { AtomicU64::from_ptr(c.project(f).raw()) }
-}
-
 impl Cond {
+    fn lock_to_wake(c: &Ptr<Cond>) -> sema::Guard {
+        let mut g = sema::lock(key(c));
+        if !g.may_wake(key(c)) {
+            fatal("semaphore wake of synctest goroutine from outside bubble")
+        }
+        g
+    }
+
     pub fn Wait(c: Ptr<Cond>) {
-        let next = cond_counter(&c, |v| &mut v.next);
-        let woken = cond_counter(&c, |v| &mut v.woken);
+        let next = atomic_word(crate::addr!(c.next), AtomicU64::from_ptr);
+        let woken = atomic_word(crate::addr!(c.woken), AtomicU64::from_ptr);
         let ticket = {
             let _g = sema::lock(key(&c));
             next.fetch_add(1, SeqCst)
         };
-        let l = c.with(|v| v.L.clone());
+        let l = crate::get!(c.L);
         Locker::Unlock(&l);
-        wait_until(key(&c), || woken.load(SeqCst) > ticket);
+        wait_until_idle(key(&c), || woken.load(SeqCst) > ticket);
         Locker::Lock(&l);
     }
 
     pub fn Signal(c: Ptr<Cond>) {
-        let next = cond_counter(&c, |v| &mut v.next);
-        let woken = cond_counter(&c, |v| &mut v.woken);
-        let mut g = sema::lock(key(&c));
+        let next = atomic_word(crate::addr!(c.next), AtomicU64::from_ptr);
+        let woken = atomic_word(crate::addr!(c.woken), AtomicU64::from_ptr);
+        let mut g = Cond::lock_to_wake(&c);
         if woken.load(SeqCst) < next.load(SeqCst) {
             woken.fetch_add(1, SeqCst);
         }
@@ -781,9 +824,9 @@ impl Cond {
     }
 
     pub fn Broadcast(c: Ptr<Cond>) {
-        let next = cond_counter(&c, |v| &mut v.next);
-        let woken = cond_counter(&c, |v| &mut v.woken);
-        let mut g = sema::lock(key(&c));
+        let next = atomic_word(crate::addr!(c.next), AtomicU64::from_ptr);
+        let woken = atomic_word(crate::addr!(c.woken), AtomicU64::from_ptr);
+        let mut g = Cond::lock_to_wake(&c);
         woken.store(next.load(SeqCst), SeqCst);
         g.wake_all(key(&c));
     }

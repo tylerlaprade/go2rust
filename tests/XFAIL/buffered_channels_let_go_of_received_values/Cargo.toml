@@ -1,0 +1,11 @@
+[package]
+name = "buffered_channels_let_go_of_received_values"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "buffered_channels_let_go_of_received_values"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

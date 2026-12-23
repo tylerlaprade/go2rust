@@ -1,0 +1,19 @@
+true true 6 true false
+true true 1
+false true
+true false
+true false
+true
+25 1 25 0
+false true
+true true
+false
+true true
+true false
+false false
+true true
+false false
+2 2
+[0 6 0] 6
+true true
+4

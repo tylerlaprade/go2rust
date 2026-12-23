@@ -21,6 +21,18 @@ pub fn pprof_goroutineProfileWithLabels<R>(_p: Slice<R>, _labels: Slice<UPtr>) -
     unsupported("the goroutine profile")
 }
 
+pub fn pprof_goroutineLeakProfileWithLabels<R>(_p: Slice<R>, _labels: Slice<UPtr>) -> (isize, bool) {
+    unsupported("the goroutine leak profile")
+}
+
+pub fn runtime_goroutineleakcount() -> isize {
+    0
+}
+
+pub fn runtime_goroutineLeakGC() {
+    unsupported("the goroutine leak profile")
+}
+
 /// Ticks of the clock the block and mutex profiles count in: nanoseconds.
 pub fn pprof_cyclesPerSecond() -> i64 {
     1_000_000_000
@@ -53,11 +65,11 @@ pub fn pprof_makeProfStack() -> Slice<usize> {
 }
 
 pub fn runtime_FrameStartLine(f: Ptr<Frame>) -> isize {
-    f.with(|f| f.startLine)
+    crate::get!(f.startLine)
 }
 
 pub fn runtime_FrameSymbolName(f: Ptr<Frame>) -> GoString {
-    f.with(|f| f.Function.clone())
+    crate::get!(f.Function)
 }
 
 pub fn runtime_expandFinalInlineFrame(stk: Slice<usize>) -> Slice<usize> {
@@ -71,4 +83,22 @@ pub fn runtime_setProfLabel(labels: UPtr) {
 
 pub fn runtime_getProfLabel() -> UPtr {
     crate::sched::local().labels.get()
+}
+
+#[cfg(target_os = "macos")]
+pub fn mach_vm_region(address: Ptr<u64>, region_size: Ptr<u64>, info: UPtr) -> i32 {
+    const VM_REGION_BASIC_INFO_64: i32 = 9;
+    const VM_REGION_BASIC_INFO_COUNT_64: u32 = 9;
+    extern "C" {
+        static mach_task_self_: u32;
+        fn mach_vm_region(task: u32, address: *mut u64, size: *mut u64, flavor: i32, info: *mut u8, count: *mut u32, object: *mut u32) -> i32;
+    }
+    let mut count = VM_REGION_BASIC_INFO_COUNT_64;
+    let mut object = 0;
+    unsafe { mach_vm_region(mach_task_self_, address.raw(), region_size.raw(), VM_REGION_BASIC_INFO_64, info.p as *mut u8, &mut count, &mut object) }
+}
+
+#[cfg(target_os = "macos")]
+pub fn proc_regionfilename(pid: isize, address: u64, buf: Ptr<u8>, buflen: i64) -> i32 {
+    unsafe { libc::proc_regionfilename(pid as i32, address, buf.raw() as *mut libc::c_void, buflen as u32) }
 }

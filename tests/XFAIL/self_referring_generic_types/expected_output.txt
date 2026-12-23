@@ -1,0 +1,5 @@
+2 a c
+*main.node[string] *[2]main.node[string]
+true true
+true false
+runtime error: comparing uncomparable type main.node[string]

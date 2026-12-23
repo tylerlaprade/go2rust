@@ -869,25 +869,19 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
         };
     }
     go_panic_display_text!(i64, i32, i16, i8, u64, u32, u16, u8, usize, isize, bool, char);
-    // Go prints a float in a panic as +1.500000e+000; a float32 is widened
-    // to float64 first, as Go's print does.
     let __float = __payload
         .downcast_ref::<f64>()
-        .copied()
-        .or_else(|| __payload.downcast_ref::<f32>().map(|__value| *__value as f64));
-    if let Some(__value) = __float {
-        if __value.is_nan() {
-            return String::from("NaN");
+        .map(|__value| (format!("{:e}", __value), __value.to_string()))
+        .or_else(|| __payload.downcast_ref::<f32>().map(|__value| (format!("{:e}", __value), __value.to_string())));
+    if let Some((__scientific, __plain)) = __float {
+        let Some((__digits, __exponent)) = __scientific.split_once('e') else {
+            return __plain.replace("inf", "Inf").replacen("Inf", if __plain.starts_with('-') { "Inf" } else { "+Inf" }, 1);
+        };
+        let __exponent: i32 = __exponent.parse().unwrap();
+        if (-4..6).contains(&__exponent) {
+            return __plain;
         }
-        if __value.is_infinite() {
-            return String::from(if __value > 0.0 { "+Inf" } else { "-Inf" });
-        }
-        let __text = format!("{:+.6e}", __value);
-        if let Some((__mantissa, __exponent)) = __text.split_once('e') {
-            let __exponent: i32 = __exponent.parse().unwrap_or(0);
-            return format!("{}e{}{:03}", __mantissa, if __exponent < 0 { '-' } else { '+' }, __exponent.abs());
-        }
-        return __text;
+        return format!("{}e{}{:02}", __digits, if __exponent < 0 { '-' } else { '+' }, __exponent.abs());
     }
     String::from(GO_UNPRINTABLE_PANIC_VALUE)
 }
@@ -1307,7 +1301,7 @@ fn main() {
     let mut done = GoChannel::<[[Cell; 2]; 2]>::new();
     let done_thread = done.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        let mut grid = Arc::new(GoCell::new(Some([{ let __zero: [Cell; 2] = std::array::from_fn::<_, 2, _>(|_| Default::default()); __zero }, { let __zero: [Cell; 2] = std::array::from_fn::<_, 2, _>(|_| Default::default()); __zero }])));;
+        let mut grid = Arc::new(GoCell::new(Some([{ let __zero: [Cell; 2] = std::array::from_fn::<_, 2, _>(|_| Cell::default()); __zero }, { let __zero: [Cell; 2] = std::array::from_fn::<_, 2, _>(|_| Cell::default()); __zero }])));;
         { let new_val = "O".to_string(); *({ let __seq = { let __seq_holder = grid.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() })[(1) as usize].clone().mark.lock().unwrap() = Some(new_val); };;
         { let __send_chan = &done_thread; let __send_value = grid.lock().unwrap().as_ref().unwrap().each_ref().map(|__go_elem| __go_elem.each_ref().map(|__go_elem| __go_elem.__go_value_clone())); __send_chan.send(__send_value); };;
     })) {

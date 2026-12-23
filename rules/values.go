@@ -213,77 +213,60 @@ func (e *Emitter) declareVar(v *types.Var, value string) string {
 	return fmt.Sprintf("let mut %s: %s = %s;\n", name, e.rustType(v.Type()), value)
 }
 
-// localName is a local variable's Rust name: its Go name, with a
-// trailing underscore when its package declares a constant or a type of
-// that name, which a Rust let cannot shadow.
 func (e *Emitter) localName(v *types.Var) string {
 	if i := e.resultIndex(v); i >= 0 && (v.Name() == "_" || v.Name() == "") {
 		// A result without a usable name is a variable too: a bare
 		// return and a deferred function read it.
-		name := fmt.Sprintf("result%d", i)
-		for e.fn.Names[name] {
-			name += "_"
-		}
-		return name
+		return fmt.Sprintf("result%d_", i)
 	}
-	name := ident(v.Name())
+	if r := e.hiddenResult(v); r != nil {
+		if name := hidingName(v.Name()); e.localName(r) != name {
+			return name
+		}
+		return v.Name() + "_inner_"
+	}
+	name := localIdent(v.Name())
 	if e.pkg != nil && v.Name() != "_" {
 		switch e.pkg.Scope().Lookup(v.Name()).(type) {
-		case *types.Const, *types.TypeName:
-			return name + "_"
+		case *types.Const, *types.Func:
+			return hidingName(v.Name())
 		}
 	}
-	if v.Name() == "error" {
-		// The predeclared error is a newtype, which a let cannot shadow.
-		return name + "_"
-	}
-	if e.nearLocalType(v) {
-		// A type declared in a function is a Rust item, which a let
-		// cannot shadow anywhere in the item's block.
-		return name + "_"
-	}
-	if e.shadowsResult(v) {
-		// A return in v's scope sets the result v hides, which Rust could
-		// not name if v had its name.
-		return name + "_"
+	for s := v.Parent(); s != nil && s != types.Universe; s = s.Parent() {
+		tn, ok := s.Lookup(v.Name()).(*types.TypeName)
+		if !ok || tn.IsAlias() {
+			continue
+		}
+		if n, ok := tn.Type().(*types.Named); ok {
+			if _, record := n.Underlying().(*types.Struct); !record && name == e.objName(tn) {
+				return hidingName(v.Name())
+			}
+		}
 	}
 	return name
 }
 
-// nearLocalType reports a local variable named like a type declared in a
-// block around it, before or after it.
-func (e *Emitter) nearLocalType(v *types.Var) bool {
-	for s := v.Parent(); s != nil && (e.pkg == nil || s != e.pkg.Scope()) && s != types.Universe; s = s.Parent() {
-		if _, ok := s.Lookup(v.Name()).(*types.TypeName); ok {
-			return true
-		}
-	}
-	return false
-}
-
-// shadowsResult reports a local variable declared in an inner block with
-// the name of a named result of its function.
-func (e *Emitter) shadowsResult(v *types.Var) bool {
+func (e *Emitter) hiddenResult(v *types.Var) *types.Var {
 	if v.Parent() == nil || e.isGlobal(v) {
-		return false
+		return nil
 	}
 	// Each variable of that name in the scopes around v's, outward.
 	for s := v.Parent().Parent(); s != nil; {
 		scope, outer := s.LookupParent(v.Name(), v.Pos())
 		o, ok := outer.(*types.Var)
 		if !ok || e.isGlobal(o) {
-			return false
+			return nil
 		}
 		for _, f := range e.facts.Funcs {
 			for _, r := range f.Results {
 				if r == o {
-					return true
+					return o
 				}
 			}
 		}
 		s = scope.Parent()
 	}
-	return false
+	return nil
 }
 
 // resultIndex is the position of v among the results of the function

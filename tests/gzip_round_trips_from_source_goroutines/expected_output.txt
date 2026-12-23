@@ -1,7 +1,7 @@
-part 0: 53 bytes compressed
-part 1: 52 bytes compressed
-part 2: 36 bytes compressed
-part 3: 30 bytes compressed
+part 0: 36 bytes compressed
+part 1: 49 bytes compressed
+part 2: 33 bytes compressed
+part 3: 27 bytes compressed
 part 0: name=part-0 ok=true err=<nil>
 part 1: name=part-1 ok=true err=<nil>
 part 2: name=part-2 ok=true err=<nil>

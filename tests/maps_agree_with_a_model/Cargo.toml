@@ -1,0 +1,11 @@
+[package]
+name = "maps_agree_with_a_model"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "maps_agree_with_a_model"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

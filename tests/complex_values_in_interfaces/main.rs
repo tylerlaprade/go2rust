@@ -795,13 +795,13 @@ struct GoAnyKey(pub Option<Box<dyn Any>>, pub u64);
 #[allow(dead_code)]
 impl GoAnyKey {
     /// The key of the interface value cell holds.
-    fn new(__cell: Rc<RefCell<Option<Box<dyn Any>>>>) -> Self {
+    fn new(__map_is_empty: bool, __cell: Rc<RefCell<Option<Box<dyn Any>>>>) -> Self {
         let __value = match Rc::try_unwrap(__cell) {
             Ok(__owned) => __owned.into_inner(),
             Err(__shared) => __shared.borrow().as_ref().map(|__value| go_any_clone(__value.as_ref())),
         };
         if let Some(__value) = __value.as_ref() {
-            go_any_key_check(__value.as_ref());
+            go_any_key_check(__map_is_empty, __value.as_ref());
         }
         let __nan = __value.as_ref().map_or(false, |__value| {
             __value.downcast_ref::<f64>().map_or(false, |__f| __f.is_nan()) || __value.downcast_ref::<f32>().map_or(false, |__f| __f.is_nan()) || __value.downcast_ref::<num::Complex<f64>>().map_or(false, |__c| __c.re.is_nan() || __c.im.is_nan()) || __value.downcast_ref::<num::Complex<f32>>().map_or(false, |__c| __c.re.is_nan() || __c.im.is_nan())
@@ -814,8 +814,8 @@ impl GoAnyKey {
     }
 
     /// Panics as Go does for a key whose type it cannot hash.
-    fn unhashable(__message: &str) -> Self {
-        panic!("{}", __message)
+    fn unhashable(__map_is_empty: bool, __type: &str) -> Self {
+        go_any_key_unhashable(__map_is_empty, __type)
     }
 
     /// The interface value the key holds, in a cell of its own, as a
@@ -871,9 +871,16 @@ impl std::fmt::Debug for GoAnyKey {
     }
 }
 
+fn go_any_key_unhashable(map_is_empty: bool, name: &str) -> ! {
+    if map_is_empty {
+        panic!("hash of unhashable type: {}", name)
+    }
+    panic!("runtime error: hash of unhashable type {}", name)
+}
+
 /// Panics as Go does for a key whose dynamic type it cannot hash.
-fn go_any_key_check(value: &dyn Any) {
-    let _ = value;
+fn go_any_key_check(map_is_empty: bool, value: &dyn Any) {
+    let _ = (map_is_empty, value);
 }
 
 fn go_any_key_cmp(left: &dyn Any, right: &dyn Any) -> std::cmp::Ordering {
@@ -1200,8 +1207,8 @@ fn main() {
     let mut b = go_any_handle_copy(&a);
     println!("{} {} {} {} {}", format!("{}", { let __right_holder = Rc::new(RefCell::new(Some(Box::new({ let __v = Rc::new(RefCell::new(Some(num::Complex::new(1 as f64, 2 as f64)))); let __owned = (*__v.borrow().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any>))); go_any_eq(&a, &__right_holder) }), format!("{}", go_any_eq(&a, &b)), format!("{}", match a.borrow().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }), format!("{}", equal(Rc::new(RefCell::new(Some(Box::new(num::Complex::<f64>::new(3.0 as f64, 4.0 as f64)) as Box<dyn Any>))), Rc::new(RefCell::new(Some({ let __arg_value = Box::new({ let __v = Rc::new(RefCell::new(Some(num::Complex::new(3 as f64, 4 as f64)))); let __owned = (*__v.borrow().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any>; __arg_value }))))), format!("{}", equal(Rc::new(RefCell::new(Some({ let __arg_value = Box::new({ let __v = Rc::new(RefCell::new(Some({ let __z = num::Complex::<f32>::new(1.0 as f32, 0.0 as f32); num::Complex::<f32>::new(__z.re as f32, __z.im as f32) }))); let __owned = (*__v.borrow().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any>; __arg_value }))), Rc::new(RefCell::new(Some({ let __arg_value = Box::new({ let __v = Rc::new(RefCell::new(Some({ let __z = num::Complex::<f32>::new(1.0 as f32, 0.0 as f32); num::Complex::<f32>::new(__z.re as f32, __z.im as f32) }))); let __owned = (*__v.borrow().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any>; __arg_value }))))));
     println!("{} {}", format!("{}", equal(Rc::new(RefCell::new(Some({ let __arg_value = Box::new({ let __v = Rc::new(RefCell::new(Some({ let __z = num::Complex::<f32>::new(1.0 as f32, 0.0 as f32); num::Complex::<f32>::new(__z.re as f32, __z.im as f32) }))); let __owned = (*__v.borrow().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any>; __arg_value }))), Rc::new(RefCell::new(Some({ let __arg_value = Box::new({ let __v = Rc::new(RefCell::new(Some({ let __z = num::Complex::<f64>::new(1.0 as f64, 0.0 as f64); num::Complex::<f64>::new(__z.re as f64, __z.im as f64) }))); let __owned = (*__v.borrow().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any>; __arg_value }))))), format!("{}", equal(Rc::new(RefCell::new(Some(Box::new(num::Complex::<f64>::new(0.0 as f64, 0.25 as f64)) as Box<dyn Any>))), Rc::new(RefCell::new(Some({ let __arg_value = Box::new({ let __v = Rc::new(RefCell::new(Some(num::Complex::new(0 as f64, 0.25 as f64)))); let __owned = (*__v.borrow().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any>; __arg_value }))))));
-    let mut m = Rc::new(RefCell::new(Some(BTreeMap::<GoAnyKey, Rc<RefCell<Option<i64>>>>::from([(GoAnyKey::new(Rc::new(RefCell::new(Some(Box::new(num::Complex::<f64>::new(0.0 as f64, 1.0 as f64)) as Box<dyn Any>)))), Rc::new(RefCell::new(Some(5i64)))), (GoAnyKey::new(Rc::new(RefCell::new(Some(Box::new({ let __v = Rc::new(RefCell::new(Some({ let __z = num::Complex::<f32>::new(2.0 as f32, 0.0 as f32); num::Complex::<f32>::new(__z.re as f32, __z.im as f32) }))); let __owned = (*__v.borrow().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any>)))), Rc::new(RefCell::new(Some(6i64))))]))));
-    println!("{} {} {} {}", format!("{}", { let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&GoAnyKey::new(Rc::new(RefCell::new(Some(Box::new(num::Complex::<f64>::new(0.0 as f64, 1.0 as f64)) as Box<dyn Any>)))))).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", { let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&GoAnyKey::new(Rc::new(RefCell::new(Some(Box::new({ let __v = Rc::new(RefCell::new(Some({ let __z = num::Complex::<f32>::new(2.0 as f32, 0.0 as f32); num::Complex::<f32>::new(__z.re as f32, __z.im as f32) }))); let __owned = (*__v.borrow().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any>)))))).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", { let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&GoAnyKey::new(Rc::new(RefCell::new(Some(Box::new({ let __v = Rc::new(RefCell::new(Some({ let __z = num::Complex::<f64>::new(2.0 as f64, 0.0 as f64); num::Complex::<f64>::new(__z.re as f64, __z.im as f64) }))); let __owned = (*__v.borrow().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any>)))))).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", ({ let __len = (*m.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
+    let mut m = Rc::new(RefCell::new(Some(BTreeMap::<GoAnyKey, Rc<RefCell<Option<i64>>>>::from([(GoAnyKey::new(false, Rc::new(RefCell::new(Some(Box::new(num::Complex::<f64>::new(0.0 as f64, 1.0 as f64)) as Box<dyn Any>)))), Rc::new(RefCell::new(Some(5i64)))), (GoAnyKey::new(false, Rc::new(RefCell::new(Some(Box::new({ let __v = Rc::new(RefCell::new(Some({ let __z = num::Complex::<f32>::new(2.0 as f32, 0.0 as f32); num::Complex::<f32>::new(__z.re as f32, __z.im as f32) }))); let __owned = (*__v.borrow().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any>)))), Rc::new(RefCell::new(Some(6i64))))]))));
+    println!("{} {} {} {}", format!("{}", { let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&GoAnyKey::new(__map.is_empty(), Rc::new(RefCell::new(Some(Box::new(num::Complex::<f64>::new(0.0 as f64, 1.0 as f64)) as Box<dyn Any>)))))).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", { let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&GoAnyKey::new(__map.is_empty(), Rc::new(RefCell::new(Some(Box::new({ let __v = Rc::new(RefCell::new(Some({ let __z = num::Complex::<f32>::new(2.0 as f32, 0.0 as f32); num::Complex::<f32>::new(__z.re as f32, __z.im as f32) }))); let __owned = (*__v.borrow().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any>)))))).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", { let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&GoAnyKey::new(__map.is_empty(), Rc::new(RefCell::new(Some(Box::new({ let __v = Rc::new(RefCell::new(Some({ let __z = num::Complex::<f64>::new(2.0 as f64, 0.0 as f64); num::Complex::<f64>::new(__z.re as f64, __z.im as f64) }))); let __owned = (*__v.borrow().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any>)))))).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", ({ let __len = (*m.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
     println!("{} {} {}", format!("{}", (*kind(go_any_handle_copy(&a)).borrow().as_ref().unwrap())), format!("{}", (*kind(Rc::new(RefCell::new(Some({ let __arg_value = Box::new({ let __v = Rc::new(RefCell::new(Some({ let __z = num::Complex::<f32>::new(3.0 as f32, 0.0 as f32); num::Complex::<f32>::new(__z.re as f32, __z.im as f32) }))); let __owned = (*__v.borrow().as_ref().unwrap()).clone(); __owned }) as Box<dyn Any>; __arg_value })))).borrow().as_ref().unwrap())), format!("{}", (*kind(Rc::new(RefCell::new(Some(Box::new(4i64) as Box<dyn Any>)))).borrow().as_ref().unwrap())));
     let mut vals = Rc::new(RefCell::new(Some(vec![Box::new(num::Complex::<f64>::new(1.0 as f64, 1.0 as f64)) as Box<dyn Any>, Box::new(2.5) as Box<dyn Any>, Box::new(num::Complex::<f64>::new(1.0 as f64, 1.0 as f64)) as Box<dyn Any>])));
     println!("{} {}", format!("{}", go_any_eq(&Rc::new(RefCell::new(Some({ let __idx = (0) as usize; let __seq_holder = vals.clone(); let __seq_guard = __seq_holder.borrow(); go_any_clone(__seq_guard.as_ref().unwrap()[__idx].as_ref()) }))), &Rc::new(RefCell::new(Some({ let __idx = (2) as usize; let __seq_holder = vals.clone(); let __seq_guard = __seq_holder.borrow(); go_any_clone(__seq_guard.as_ref().unwrap()[__idx].as_ref()) }))))), format!("{}", go_any_eq(&Rc::new(RefCell::new(Some({ let __idx = (0) as usize; let __seq_holder = vals.clone(); let __seq_guard = __seq_holder.borrow(); go_any_clone(__seq_guard.as_ref().unwrap()[__idx].as_ref()) }))), &Rc::new(RefCell::new(Some({ let __idx = (1) as usize; let __seq_holder = vals.clone(); let __seq_guard = __seq_holder.borrow(); go_any_clone(__seq_guard.as_ref().unwrap()[__idx].as_ref()) }))))));

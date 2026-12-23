@@ -13,24 +13,38 @@
 
 #![allow(non_snake_case, non_camel_case_types, non_upper_case_globals)]
 
+pub mod crypto_fips140;
 pub mod crypto_internal_boring_sig;
+pub mod crypto_internal_constanttime;
 pub mod crypto_internal_fips140;
+pub mod crypto_internal_fips140deps_time;
 pub mod crypto_internal_sysrand;
 pub mod crypto_rand;
+pub mod crypto_subtle;
+#[cfg(target_os = "macos")]
+pub mod crypto_x509_internal_macos;
 pub mod internal_abi;
 pub mod internal_bytealg;
 pub mod internal_chacha8rand;
+pub mod internal_coverage_cfile;
 pub mod internal_cpu;
 pub mod internal_godebug;
+#[cfg(unix)]
 pub mod internal_poll;
 pub mod internal_reflectlite;
+pub mod internal_runtime_atomic;
+pub mod internal_runtime_exithook;
 pub mod internal_runtime_maps;
 pub mod internal_runtime_sys;
-pub mod internal_runtime_syscall;
+#[cfg(target_os = "linux")]
+pub mod internal_runtime_syscall_linux;
 pub mod internal_sync;
+pub mod internal_synctest;
+#[cfg(unix)]
 pub mod internal_syscall_unix;
 pub mod iter;
 pub mod hash_crc32;
+pub mod hash_maphash;
 pub mod maps;
 pub mod net;
 pub mod net_url;
@@ -38,6 +52,7 @@ pub mod math;
 pub mod math_rand;
 pub mod math_rand_v2;
 pub mod os;
+#[cfg(unix)]
 pub mod os_signal;
 pub mod reflect;
 pub mod runtime;
@@ -48,8 +63,13 @@ pub mod runtime_trace;
 pub mod sync;
 pub mod sync_atomic;
 pub mod syscall;
+#[cfg(target_os = "macos")]
+mod syscall_darwin;
+#[cfg(target_os = "linux")]
+mod syscall_linux;
 pub mod time;
 pub mod unique;
+pub mod weak;
 
 use crate::string::GoString;
 
@@ -62,6 +82,10 @@ pub(crate) fn fatal(msg: &GoString) -> ! {
     b.extend_from_slice(b"\n");
     crate::print::write_fd(2, &b);
     std::process::exit(2)
+}
+
+pub(crate) fn errno() -> i32 {
+    std::io::Error::last_os_error().raw_os_error().unwrap_or(0)
 }
 
 /// Nanoseconds on a monotonic clock, as the runtime's nanotime gives them.

@@ -1,22 +1,10 @@
 //! The builtin print and println, and raw writes to the standard files.
 
-use std::io::Write;
-use std::mem::ManuallyDrop;
-use std::os::unix::io::FromRawFd;
+pub use crate::platform::write_fd;
 
 use crate::iface::{Iface, Kind};
 use crate::num::{C128, C64};
 use crate::string::GoString;
-
-/// Writes `b` to file descriptor `fd` with no buffering, as Go's os
-/// package and print builtins do.
-pub fn write_fd(fd: i32, b: &[u8]) -> isize {
-    let mut f = ManuallyDrop::new(unsafe { std::fs::File::from_raw_fd(fd) });
-    match f.write_all(b) {
-        Ok(()) => b.len() as isize,
-        Err(e) => -(e.raw_os_error().unwrap_or(5) as isize),
-    }
-}
 
 /// Nothing is buffered; kept for callers that flush before exiting.
 pub fn flush_stdout() {}
@@ -45,22 +33,19 @@ impl Printable for f64 {
 
 impl Printable for f32 {
     fn print_to(&self, out: &mut Vec<u8>) {
-        out.extend_from_slice(print_float(*self as f64).as_bytes())
+        out.extend_from_slice(print_float32(*self).as_bytes())
     }
 }
 
 impl Printable for C128 {
     fn print_to(&self, out: &mut Vec<u8>) {
-        out.push(b'(');
-        self.re.print_to(out);
-        self.im.print_to(out);
-        out.extend_from_slice(b"i)");
+        print_complex(out, print_float(self.re), print_float(self.im))
     }
 }
 
 impl Printable for C64 {
     fn print_to(&self, out: &mut Vec<u8>) {
-        C128 { re: self.re as f64, im: self.im as f64 }.print_to(out)
+        print_complex(out, print_float32(self.re), print_float32(self.im))
     }
 }
 
@@ -98,67 +83,34 @@ impl Printable for crate::iface::NonEmpty {
     }
 }
 
-/// runtime.printfloat: `+1.500000e+000`.
-pub fn print_float(v: f64) -> String {
+fn shortest(v: f64, scientific: String) -> String {
     if v.is_nan() {
         return "NaN".into();
     }
-    if v + v == v && v > 0.0 {
-        return "+Inf".into();
+    if v.is_infinite() {
+        return if v > 0.0 { "+Inf" } else { "-Inf" }.into();
     }
-    if v + v == v && v < 0.0 {
-        return "-Inf".into();
+    let (digits, exponent) = scientific.split_once('e').expect("go2rust: a float in scientific notation has an exponent");
+    let exponent: i32 = exponent.parse().expect("go2rust: a float's exponent is a number");
+    if (-4..6).contains(&exponent) {
+        return v.to_string();
     }
-    const N: usize = 7;
-    let mut buf = [0u8; N + 7];
-    buf[0] = b'+';
-    let mut e: i32 = 0;
-    let mut v = v;
-    if v == 0.0 {
-        if (1.0 / v) < 0.0 {
-            buf[0] = b'-';
-        }
-    } else {
-        if v < 0.0 {
-            v = -v;
-            buf[0] = b'-';
-        }
-        while v >= 10.0 {
-            e += 1;
-            v /= 10.0;
-        }
-        while v < 1.0 {
-            e -= 1;
-            v *= 10.0;
-        }
-        let mut h = 5.0;
-        for _ in 0..N {
-            h /= 10.0;
-        }
-        v += h;
-        if v >= 10.0 {
-            e += 1;
-            v /= 10.0;
-        }
-    }
-    for i in 0..N {
-        let s = v as i64;
-        buf[i + 2] = (s as u8).wrapping_add(b'0');
-        v -= s as f64;
-        v *= 10.0;
-    }
-    buf[1] = buf[2];
-    buf[2] = b'.';
-    buf[N + 2] = b'e';
-    buf[N + 3] = b'+';
-    if e < 0 {
-        e = -e;
-        buf[N + 3] = b'-';
-    }
-    buf[N + 4] = (e / 100) as u8 + b'0';
-    buf[N + 5] = (e / 10 % 10) as u8 + b'0';
-    buf[N + 6] = (e % 10) as u8 + b'0';
-    String::from_utf8_lossy(&buf).into_owned()
+    let sign = if exponent < 0 { '-' } else { '+' };
+    format!("{digits}e{sign}{:02}", exponent.abs())
+}
+
+pub fn print_float(v: f64) -> String {
+    shortest(v, format!("{v:e}"))
+}
+
+fn print_float32(v: f32) -> String {
+    let scientific = format!("{v:e}");
+    shortest(scientific.parse().expect("go2rust: a printed float reads back"), scientific)
+}
+
+fn print_complex(out: &mut Vec<u8>, re: String, im: String) {
+    let sign = if im.starts_with(['+', '-']) { "" } else { "+" };
+    out.extend_from_slice(format!("({re}{sign}{im}i)").as_bytes());
 }
 
 /// `print(args...)` or `println(args...)`, written to standard error.

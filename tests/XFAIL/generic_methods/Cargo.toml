@@ -1,0 +1,41 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/go2rust_stdlib_stubs",
+    "vendor/internal_bytealg",
+    "vendor/internal_byteorder",
+    "vendor/internal_chacha8rand",
+    "vendor/internal_strconv",
+    "vendor/internal_stringslite",
+    "vendor/math",
+    "vendor/math_bits",
+    "vendor/math_rand_v2",
+    "vendor/strconv",
+    "vendor/unicode_utf8",
+]
+
+[package]
+name = "generic_methods"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "generic_methods"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
+internal_bytealg = { path = "vendor/internal_bytealg" }
+internal_byteorder = { path = "vendor/internal_byteorder" }
+internal_chacha8rand = { path = "vendor/internal_chacha8rand" }
+internal_strconv = { path = "vendor/internal_strconv" }
+internal_stringslite = { path = "vendor/internal_stringslite" }
+math = { path = "vendor/math" }
+math_bits = { path = "vendor/math_bits" }
+math_rand_v2 = { path = "vendor/math_rand_v2" }
+strconv = { path = "vendor/strconv" }
+unicode_utf8 = { path = "vendor/unicode_utf8" }

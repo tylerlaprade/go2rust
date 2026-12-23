@@ -13,7 +13,15 @@ static MAXPROCS: AtomicIsize = AtomicIsize::new(0);
 /// counts them at start.
 fn ncpu() -> isize {
     static NCPU: std::sync::OnceLock<isize> = std::sync::OnceLock::new();
-    *NCPU.get_or_init(|| std::thread::available_parallelism().map(|n| n.get() as isize).unwrap_or(1))
+    *NCPU.get_or_init(usable_cpus)
+}
+
+fn usable_cpus() -> isize {
+    std::thread::available_parallelism().map_or(1, |n| n.get() as isize)
+}
+
+pub fn SetDefaultGOMAXPROCS() {
+    MAXPROCS.store(usable_cpus(), SeqCst)
 }
 
 pub fn NumCPU() -> isize {
@@ -47,6 +55,88 @@ pub fn GOROOT() -> GoString {
 }
 
 pub fn KeepAlive(_x: Iface) {}
+
+pub fn NumCgoCall() -> i64 {
+    0
+}
+
+pub fn SetCgoTraceback(version: isize, _traceback: crate::mem::UPtr, _context: crate::mem::UPtr, _symbolizer: crate::mem::UPtr) {
+    if version != 0 {
+        crate::panic::go_panic(Iface::new(GoString::lit("unsupported version")))
+    }
+}
+
+pub fn CPUProfile() -> crate::slice::Slice<u8> {
+    crate::panic::go_panic(Iface::new(GoString::lit("CPUProfile no longer available")))
+}
+
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct TypeAssertionError {
+    pub message: GoString,
+}
+
+crate::go_metadata!(struct TypeAssertionError ("runtime.TypeAssertionError", "runtime", std::mem::size_of::<Self>(), comparable) {
+    private message: GoString,
+}
+    pointer Error() -> GoString = "Error() string";
+    pointer RuntimeError() -> () = "RuntimeError()";
+);
+
+impl TypeAssertionError {
+    pub fn Error(e: Ptr<TypeAssertionError>) -> GoString {
+        e.load().message
+    }
+    pub fn RuntimeError(_: Ptr<TypeAssertionError>) {}
+}
+
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct PanicNilError {
+    pub _blank0: [Ptr<PanicNilError>; 0],
+}
+
+crate::go_metadata!(struct PanicNilError ("runtime.PanicNilError", "runtime", 0, comparable) {
+    [blank _blank0: [Ptr<PanicNilError>; 0]],
+}
+    pointer Error() -> GoString = "Error() string";
+    pointer RuntimeError() -> () = "RuntimeError()";
+);
+
+impl PanicNilError {
+    pub fn Error(_: Ptr<PanicNilError>) -> GoString {
+        GoString::lit("runtime error: panic called with nil argument")
+    }
+    pub fn RuntimeError(_: Ptr<PanicNilError>) {}
+}
+
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct Pinner {
+    pub refs: crate::slice::Slice<Iface>,
+}
+
+crate::go_metadata!(struct Pinner ("runtime.Pinner", "runtime", std::mem::size_of::<Self>(), plain) {
+    private refs: crate::slice::Slice<Iface>,
+}
+    pointer Pin(pointer: Iface) -> () = "Pin(interface {})";
+    pointer Unpin() -> () = "Unpin()";
+);
+
+impl Pinner {
+    pub fn Pin(p: Ptr<Pinner>, pointer: Iface) {
+        use crate::iface::Kind;
+        match pointer.t {
+            None => crate::panic::runtime_error("runtime.Pinner: argument is nil"),
+            Some(t) if !matches!(t.kind, Kind::Pointer | Kind::UnsafePointer) => crate::panic::runtime_error(&format!("runtime.Pinner: argument is not a pointer: {}", t.name)),
+            Some(_) => {}
+        }
+        crate::set!(p.refs = crate::get!(p.refs).append(&[pointer]));
+    }
+    pub fn Unpin(p: Ptr<Pinner>) {
+        crate::set!(p.refs = Zero::zero());
+    }
+}
 
 /// runtime.SetFinalizer: `finalizer` runs, on a goroutine of its own,
 /// after the collector finds `obj` unreachable. A nil finalizer clears
@@ -194,7 +284,7 @@ pub fn Goexit() {
 #[repr(C)]
 pub struct Frame {
     pub PC: usize,
-    pub Func_: Ptr<Func_>,
+    pub Func: Ptr<Func>,
     pub Function: GoString,
     pub File: GoString,
     pub Line: isize,
@@ -204,7 +294,7 @@ pub struct Frame {
 }
 impl Zero for Frame {
     fn zero() -> Self {
-        Frame { PC: 0, Func_: Zero::zero(), Function: Zero::zero(), File: Zero::zero(), Line: 0, startLine: 0, Entry: 0, funcInfo: Zero::zero() }
+        Frame { PC: 0, Func: Zero::zero(), Function: Zero::zero(), File: Zero::zero(), Line: 0, startLine: 0, Entry: 0, funcInfo: Zero::zero() }
     }
 }
 impl GoHash for Frame {
@@ -226,29 +316,26 @@ impl Zero for Frames {
     }
 }
 
-/// runtime.Func, spelled Func_ as the rules spell a Go name that is the
-/// runtime's: a function, by the program counter of its entry
-/// (crate::lines).
 #[derive(Clone, Copy, PartialEq)]
 #[repr(C)]
-pub struct Func_ {
+pub struct Func {
     pub entry: usize,
 }
-impl Zero for Func_ {
+impl Zero for Func {
     fn zero() -> Self {
-        Func_ { entry: 0 }
+        Func { entry: 0 }
     }
 }
 
-impl Func_ {
+impl Func {
     /// The function's name; "" for a nil *Func, as Go's.
-    pub fn Name(f: Ptr<Func_>) -> GoString {
+    pub fn Name(f: Ptr<Func>) -> GoString {
         match func_frame(f) {
             Some(e) => GoString::from_str(e.function),
             None => GoString::lit(""),
         }
     }
-    pub fn Entry(f: Ptr<Func_>) -> usize {
+    pub fn Entry(f: Ptr<Func>) -> usize {
         if f.is_nil() {
             return 0;
         }
@@ -256,7 +343,7 @@ impl Func_ {
     }
     /// The file and line of a program counter in the function, or the
     /// function's own start for one that is not.
-    pub fn FileLine(f: Ptr<Func_>, pc: usize) -> (GoString, isize) {
+    pub fn FileLine(f: Ptr<Func>, pc: usize) -> (GoString, isize) {
         let Some(e) = func_frame(f) else { return (GoString::lit(""), 0) };
         match crate::lines::frame_of(pc) {
             Some(fr) if fr.function == e.function => (GoString::from_str(fr.file), fr.line as isize),
@@ -266,7 +353,7 @@ impl Func_ {
 }
 
 /// The frame of a function's entry: its name, file and first line.
-fn func_frame(f: Ptr<Func_>) -> Option<crate::lines::GoFrame> {
+fn func_frame(f: Ptr<Func>) -> Option<crate::lines::GoFrame> {
     if f.is_nil() {
         return None;
     }
@@ -275,14 +362,14 @@ fn func_frame(f: Ptr<Func_>) -> Option<crate::lines::GoFrame> {
 
 /// The function a program counter is in: the Go function of one that
 /// Callers or Caller reported, or none.
-pub fn FuncForPC(pc: usize) -> Ptr<Func_> {
+pub fn FuncForPC(pc: usize) -> Ptr<Func> {
     if let Some(fr) = crate::lines::frame_of(pc).or_else(|| crate::lines::frame_of(pc.wrapping_sub(1))) {
-        return Ptr::new(Func_ { entry: entry_pc(fr) });
+        return Ptr::new(Func { entry: entry_pc(fr) });
     }
     // A function value's code, as Value.Pointer gives it: the function
     // it calls, when that is a declared function.
     match crate::func::code_name(pc).and_then(crate::lines::func_of_item) {
-        Some(fr) => Ptr::new(Func_ { entry: crate::lines::pc_of(fr) }),
+        Some(fr) => Ptr::new(Func { entry: crate::lines::pc_of(fr) }),
         None => Zero::zero(),
     }
 }
@@ -293,11 +380,11 @@ fn entry_pc(fr: crate::lines::GoFrame) -> usize {
     crate::lines::pc_of(crate::lines::GoFrame { line, ..fr })
 }
 
-impl GoHash for Func_ {
+impl GoHash for Func {
     fn go_hash(&self, _h: &mut dyn std::hash::Hasher) {}
 }
 
-impl crate::go::GoType for Func_ {
+impl crate::go::GoType for Func {
     fn go_type() -> &'static crate::iface::Type {
         crate::go::describe_comparable::<Self>("runtime.Func", "runtime", crate::iface::Kind::Struct, 0, || vec![], crate::go::Parts::Struct(|| vec![]))
     }
@@ -322,7 +409,7 @@ impl crate::go::GoType for Frame {
             crate::go::Parts::Struct(|| {
                 vec![
                     Field::new::<usize>("PC", offset_of!(Frame, PC), true, false, ""),
-                    Field::new::<Ptr<Func_>>("Func", offset_of!(Frame, Func_), true, false, ""),
+                    Field::new::<Ptr<Func>>("Func", offset_of!(Frame, Func), true, false, ""),
                     Field::new::<GoString>("Function", offset_of!(Frame, Function), true, false, ""),
                     Field::new::<GoString>("File", offset_of!(Frame, File), true, false, ""),
                     Field::new::<isize>("Line", offset_of!(Frame, Line), true, false, ""),
@@ -372,26 +459,26 @@ runtime_struct!(MemProfileRecord, "runtime.MemProfileRecord", AllocBytes: i64, F
 runtime_struct!(BlockProfileRecord, "runtime.BlockProfileRecord", Count: i64, Cycles: i64, StackRecord: StackRecord);
 
 /// The program counters of a record's stack, up to the first 0.
-fn stack_of(s: &[usize; 32]) -> crate::slice::Slice<usize> {
-    let n = s.iter().position(|&pc| pc == 0).unwrap_or(32);
-    crate::slice::Slice::from(s[..n].to_vec())
+fn stack_of(s: Ptr<[usize; 32]>) -> crate::slice::Slice<usize> {
+    let end = (0..32).find(|&i| s.elem(i).load() == 0);
+    s.slice(None, end, None)
 }
 
 impl StackRecord {
     pub fn Stack(r: Ptr<StackRecord>) -> crate::slice::Slice<usize> {
-        r.with(|r| stack_of(&r.Stack0))
+        stack_of(crate::addr!(r.Stack0))
     }
 }
 
 impl MemProfileRecord {
     pub fn InUseBytes(r: Ptr<MemProfileRecord>) -> i64 {
-        r.with(|r| r.AllocBytes - r.FreeBytes)
+        crate::get!(r.AllocBytes) - crate::get!(r.FreeBytes)
     }
     pub fn InUseObjects(r: Ptr<MemProfileRecord>) -> i64 {
-        r.with(|r| r.AllocObjects - r.FreeObjects)
+        crate::get!(r.AllocObjects) - crate::get!(r.FreeObjects)
     }
     pub fn Stack(r: Ptr<MemProfileRecord>) -> crate::slice::Slice<usize> {
-        r.with(|r| stack_of(&r.Stack0))
+        stack_of(crate::addr!(r.Stack0))
     }
 }
 
@@ -477,11 +564,8 @@ impl GoHash for funcInfo {
     fn go_hash(&self, _h: &mut dyn std::hash::Hasher) {}
 }
 
-pub const GOOS: GoString = GoString::lit("linux");
-#[cfg(target_arch = "x86_64")]
-pub const GOARCH: GoString = GoString::lit("amd64");
-#[cfg(target_arch = "aarch64")]
-pub const GOARCH: GoString = GoString::lit("arm64");
+pub const GOOS: GoString = GoString::lit(crate::platform::GOOS);
+pub const GOARCH: GoString = GoString::lit(crate::platform::GOARCH);
 pub const Compiler: GoString = GoString::lit("gc");
 
 /// The version of the Go toolchain the program was translated with.
@@ -503,13 +587,13 @@ pub fn GC() {
 
 // Call stacks: the Go frames of the goroutine, from the translator's
 // tables of Go positions (crate::lines). Callers' frame 0 is
-// runtime.Callers itself, as gc 1.24 reports it; Caller's is its caller.
+// runtime.Callers itself, as gc reports it; Caller's is its caller.
 
 /// Fills pc with the program counters of the goroutine's frames from
 /// the skip-th, and says how many.
 pub fn Callers(skip: isize, pc: crate::slice::Slice<usize>) -> isize {
     let mut frames = crate::lines::stack();
-    let callers = crate::lines::GoFrame { function: "runtime.Callers", file: runtime_file("extern.go"), line: 332 };
+    let callers = crate::lines::GoFrame { function: "runtime.Callers", file: runtime_file("extern.go"), line: crate::lines::go_line(env!("GO2RUST_CALLERS_LINE")) };
     frames.insert(0, callers);
     let mut n = 0;
     for f in frames.into_iter().skip(skip.max(0) as usize) {
@@ -553,7 +637,7 @@ impl Frames {
             let entry = entry_pc(fr);
             let frame = Frame {
                 PC: pc.wrapping_sub(1),
-                Func_: Ptr::new(Func_ { entry }),
+                Func: Ptr::new(Func { entry }),
                 Function: GoString::from_str(fr.function),
                 File: GoString::from_str(fr.file),
                 Line: fr.line as isize,

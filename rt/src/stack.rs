@@ -12,6 +12,8 @@
 use std::ffi::c_void;
 use std::sync::Mutex;
 
+use crate::platform::PAGES_UNUSED;
+
 /// A goroutine's stack: address space, committed as it is used.
 pub const SIZE: usize = 256 << 20;
 /// Main's: gc lets a goroutine's stack grow to 1 GB.
@@ -29,23 +31,6 @@ const KEEP: usize = 64 << 10;
 /// How deep a goroutine's stack must have been, when it last switched
 /// away, for its slot to give its pages back as soon as it finishes.
 const DEEP: usize = 1 << 20;
-
-const PROT_NONE: i32 = 0;
-const PROT_READ: i32 = 1;
-const PROT_WRITE: i32 = 2;
-const MAP_PRIVATE: i32 = 0x02;
-const MAP_ANONYMOUS: i32 = 0x20;
-const MAP_NORESERVE: i32 = 0x4000;
-const MADV_DONTNEED: i32 = 4;
-
-extern "C" {
-    fn mmap(addr: *mut c_void, len: usize, prot: i32, flags: i32, fd: i32, off: i64) -> *mut c_void;
-    fn mprotect(addr: *mut c_void, len: usize, prot: i32) -> i32;
-    fn madvise(addr: *mut c_void, len: usize, advice: i32) -> i32;
-    fn getpagesize() -> i32;
-    fn gort_switch(save: *mut *mut u8, to: *mut u8, msg: usize) -> usize;
-    fn gort_goroutine_start();
-}
 
 /// A stack: its highest address, where it starts, and its size.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,24 +65,24 @@ unsafe impl Send for Chunk {}
 
 static POOL: Mutex<Pool> = Mutex::new(Pool { free: Vec::new(), made: 0, chunks: Vec::new(), idle: None });
 
-fn page() -> usize {
-    unsafe { getpagesize() as usize }
+pub(crate) fn page() -> usize {
+    unsafe { libc::sysconf(libc::_SC_PAGESIZE) as usize }
 }
 
 /// Reserves `len` bytes of address space, readable and writable,
 /// committed as touched.
 fn reserve(len: usize) -> *mut u8 {
-    let p = unsafe { mmap(std::ptr::null_mut(), len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0) };
-    if p as isize == -1 {
+    let p = crate::platform::reserve(len);
+    if p.is_null() {
         crate::print::write_fd(2, b"fatal error: go2rust: out of address space for goroutine stacks\n");
         std::process::exit(2);
     }
-    p as *mut u8
+    p
 }
 
 /// Makes the page at `p` a guard: touching it faults.
 fn guard(p: *mut u8) {
-    unsafe { mprotect(p as *mut c_void, page(), PROT_NONE) };
+    unsafe { libc::mprotect(p as *mut c_void, page(), libc::PROT_NONE) };
 }
 
 impl Stack {
@@ -149,7 +134,7 @@ impl Stack {
             let low = unsafe { self.top.sub(SIZE) };
             // Above the guard page, below what the slot keeps.
             let from = unsafe { low.add(page()) };
-            unsafe { madvise(from as *mut c_void, SIZE - KEEP - page(), MADV_DONTNEED) };
+            unsafe { libc::madvise(from as *mut c_void, SIZE - KEEP - page(), PAGES_UNUSED) };
         }
         let mut pool = POOL.lock().unwrap_or_else(|e| e.into_inner());
         let chunk = &mut pool.chunks[self.chunk];
@@ -159,7 +144,7 @@ impl Stack {
             match pool.idle {
                 None => pool.idle = Some(self.chunk),
                 Some(_) => unsafe {
-                    madvise(base as *mut c_void, SLOTS_PER_CHUNK * SIZE, MADV_DONTNEED);
+                    libc::madvise(base as *mut c_void, SLOTS_PER_CHUNK * SIZE, PAGES_UNUSED);
                 },
             }
         }
@@ -367,103 +352,98 @@ fn prepare(stack: &Stack, entry: extern "C" fn(usize, usize) -> !, arg: usize) -
     }
 }
 
+#[cfg(target_arch = "x86_64")]
+#[unsafe(naked)]
+unsafe extern "C" fn gort_switch(save: *mut *mut u8, to: *mut u8, msg: usize) -> usize {
+    std::arch::naked_asm!(
+        "push rbp",
+        "push rbx",
+        "push r12",
+        "push r13",
+        "push r14",
+        "push r15",
+        "sub rsp, 8",
+        "stmxcsr [rsp]",
+        "fnstcw [rsp + 4]",
+        "mov [rdi], rsp",
+        "mov rsp, rsi",
+        "ldmxcsr [rsp]",
+        "fldcw [rsp + 4]",
+        "add rsp, 8",
+        "pop r15",
+        "pop r14",
+        "pop r13",
+        "pop r12",
+        "pop rbx",
+        "pop rbp",
+        "mov rax, rdx",
+        "ret",
+    )
+}
 
 #[cfg(target_arch = "x86_64")]
-std::arch::global_asm!(
-    ".text",
-    ".p2align 4",
-    ".globl gort_switch",
-    ".type gort_switch, @function",
-    "gort_switch:",
-    "push rbp",
-    "push rbx",
-    "push r12",
-    "push r13",
-    "push r14",
-    "push r15",
-    "sub rsp, 8",
-    "stmxcsr [rsp]",
-    "fnstcw [rsp + 4]",
-    "mov [rdi], rsp",
-    "mov rsp, rsi",
-    "ldmxcsr [rsp]",
-    "fldcw [rsp + 4]",
-    "add rsp, 8",
-    "pop r15",
-    "pop r14",
-    "pop r13",
-    "pop r12",
-    "pop rbx",
-    "pop rbp",
-    "mov rax, rdx",
-    "ret",
-    ".size gort_switch, . - gort_switch",
-    "",
-    ".p2align 4",
-    ".globl gort_goroutine_start",
-    ".type gort_goroutine_start, @function",
-    "gort_goroutine_start:",
-    ".cfi_startproc",
-    ".cfi_undefined rip",
-    "mov rdi, r12",
-    "mov rsi, rax",
-    "sub rsp, 8",
-    "call r13",
-    "ud2",
-    ".cfi_endproc",
-    ".size gort_goroutine_start, . - gort_goroutine_start",
-);
+#[unsafe(naked)]
+unsafe extern "C" fn gort_goroutine_start() {
+    std::arch::naked_asm!(
+        ".cfi_startproc",
+        ".cfi_undefined rip",
+        "mov rdi, r12",
+        "mov rsi, rax",
+        "sub rsp, 8",
+        "call r13",
+        "ud2",
+        ".cfi_endproc",
+    )
+}
 
 #[cfg(target_arch = "aarch64")]
-std::arch::global_asm!(
-    ".text",
-    ".p2align 4",
-    ".globl gort_switch",
-    ".type gort_switch, %function",
-    "gort_switch:",
-    "sub sp, sp, #176",
-    "stp x19, x20, [sp, #0]",
-    "stp x21, x22, [sp, #16]",
-    "stp x23, x24, [sp, #32]",
-    "stp x25, x26, [sp, #48]",
-    "stp x27, x28, [sp, #64]",
-    "stp x29, x30, [sp, #80]",
-    "stp d8, d9, [sp, #96]",
-    "stp d10, d11, [sp, #112]",
-    "stp d12, d13, [sp, #128]",
-    "stp d14, d15, [sp, #144]",
-    "mrs x9, fpcr",
-    "str x9, [sp, #160]",
-    "mov x9, sp",
-    "str x9, [x0]",
-    "mov sp, x1",
-    "ldr x9, [sp, #160]",
-    "msr fpcr, x9",
-    "ldp x19, x20, [sp, #0]",
-    "ldp x21, x22, [sp, #16]",
-    "ldp x23, x24, [sp, #32]",
-    "ldp x25, x26, [sp, #48]",
-    "ldp x27, x28, [sp, #64]",
-    "ldp x29, x30, [sp, #80]",
-    "ldp d8, d9, [sp, #96]",
-    "ldp d10, d11, [sp, #112]",
-    "ldp d12, d13, [sp, #128]",
-    "ldp d14, d15, [sp, #144]",
-    "add sp, sp, #176",
-    "mov x0, x2",
-    "ret",
-    ".size gort_switch, . - gort_switch",
-    "",
-    ".p2align 4",
-    ".globl gort_goroutine_start",
-    ".type gort_goroutine_start, %function",
-    "gort_goroutine_start:",
-    ".cfi_startproc",
-    ".cfi_undefined x30",
-    "mov x1, x0",
-    "mov x0, x19",
-    "blr x20",
-    "brk #0",
-    ".cfi_endproc",
-    ".size gort_goroutine_start, . - gort_goroutine_start",
-);
+#[unsafe(naked)]
+unsafe extern "C" fn gort_switch(save: *mut *mut u8, to: *mut u8, msg: usize) -> usize {
+    std::arch::naked_asm!(
+        "sub sp, sp, #176",
+        "stp x19, x20, [sp, #0]",
+        "stp x21, x22, [sp, #16]",
+        "stp x23, x24, [sp, #32]",
+        "stp x25, x26, [sp, #48]",
+        "stp x27, x28, [sp, #64]",
+        "stp x29, x30, [sp, #80]",
+        "stp d8, d9, [sp, #96]",
+        "stp d10, d11, [sp, #112]",
+        "stp d12, d13, [sp, #128]",
+        "stp d14, d15, [sp, #144]",
+        "mrs x9, fpcr",
+        "str x9, [sp, #160]",
+        "mov x9, sp",
+        "str x9, [x0]",
+        "mov sp, x1",
+        "ldr x9, [sp, #160]",
+        "msr fpcr, x9",
+        "ldp x19, x20, [sp, #0]",
+        "ldp x21, x22, [sp, #16]",
+        "ldp x23, x24, [sp, #32]",
+        "ldp x25, x26, [sp, #48]",
+        "ldp x27, x28, [sp, #64]",
+        "ldp x29, x30, [sp, #80]",
+        "ldp d8, d9, [sp, #96]",
+        "ldp d10, d11, [sp, #112]",
+        "ldp d12, d13, [sp, #128]",
+        "ldp d14, d15, [sp, #144]",
+        "add sp, sp, #176",
+        "mov x0, x2",
+        "ret",
+    )
+}
+
+#[cfg(target_arch = "aarch64")]
+#[unsafe(naked)]
+unsafe extern "C" fn gort_goroutine_start() {
+    std::arch::naked_asm!(
+        ".cfi_startproc",
+        ".cfi_undefined x30",
+        "mov x1, x0",
+        "mov x0, x19",
+        "blr x20",
+        "brk #0",
+        ".cfi_endproc",
+    )
+}

@@ -1,0 +1,11 @@
+[package]
+name = "runtime_error_types_and_pinner"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "runtime_error_types_and_pinner"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

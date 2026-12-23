@@ -1,0 +1,91 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/bufio",
+    "vendor/bytes",
+    "vendor/compress_flate",
+    "vendor/compress_gzip",
+    "vendor/crypto",
+    "vendor/crypto_internal_boring",
+    "vendor/crypto_internal_boring_sig",
+    "vendor/crypto_internal_fips140",
+    "vendor/crypto_internal_fips140_sha256",
+    "vendor/crypto_internal_fips140deps_byteorder",
+    "vendor/crypto_internal_fips140deps_godebug",
+    "vendor/crypto_sha256",
+    "vendor/encoding_binary",
+    "vendor/encoding_csv",
+    "vendor/encoding_hex",
+    "vendor/go2rust_stdlib_stubs",
+    "vendor/hash",
+    "vendor/hash_crc32",
+    "vendor/internal_bisect",
+    "vendor/internal_bytealg",
+    "vendor/internal_byteorder",
+    "vendor/internal_filepathlite",
+    "vendor/internal_godebug",
+    "vendor/internal_godebugs",
+    "vendor/internal_strconv",
+    "vendor/internal_stringslite",
+    "vendor/io",
+    "vendor/math",
+    "vendor/math_bits",
+    "vendor/path_filepath",
+    "vendor/sort",
+    "vendor/strconv",
+    "vendor/strings",
+    "vendor/time",
+    "vendor/unicode",
+    "vendor/unicode_utf8",
+]
+
+[package]
+name = "realistic_file_tree_csv_gzip_and_pipes"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "realistic_file_tree_csv_gzip_and_pipes"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+bufio = { path = "vendor/bufio" }
+bytes = { path = "vendor/bytes" }
+compress_flate = { path = "vendor/compress_flate" }
+compress_gzip = { path = "vendor/compress_gzip" }
+crypto = { path = "vendor/crypto" }
+crypto_internal_boring = { path = "vendor/crypto_internal_boring" }
+crypto_internal_boring_sig = { path = "vendor/crypto_internal_boring_sig" }
+crypto_internal_fips140 = { path = "vendor/crypto_internal_fips140" }
+crypto_internal_fips140_sha256 = { path = "vendor/crypto_internal_fips140_sha256" }
+crypto_internal_fips140deps_byteorder = { path = "vendor/crypto_internal_fips140deps_byteorder" }
+crypto_internal_fips140deps_godebug = { path = "vendor/crypto_internal_fips140deps_godebug" }
+crypto_sha256 = { path = "vendor/crypto_sha256" }
+encoding_binary = { path = "vendor/encoding_binary" }
+encoding_csv = { path = "vendor/encoding_csv" }
+encoding_hex = { path = "vendor/encoding_hex" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
+hash = { path = "vendor/hash" }
+hash_crc32 = { path = "vendor/hash_crc32" }
+internal_bisect = { path = "vendor/internal_bisect" }
+internal_bytealg = { path = "vendor/internal_bytealg" }
+internal_byteorder = { path = "vendor/internal_byteorder" }
+internal_filepathlite = { path = "vendor/internal_filepathlite" }
+internal_godebug = { path = "vendor/internal_godebug" }
+internal_godebugs = { path = "vendor/internal_godebugs" }
+internal_strconv = { path = "vendor/internal_strconv" }
+internal_stringslite = { path = "vendor/internal_stringslite" }
+io = { path = "vendor/io" }
+math = { path = "vendor/math" }
+math_bits = { path = "vendor/math_bits" }
+path_filepath = { path = "vendor/path_filepath" }
+sort = { path = "vendor/sort" }
+strconv = { path = "vendor/strconv" }
+strings = { path = "vendor/strings" }
+time = { path = "vendor/time" }
+unicode = { path = "vendor/unicode" }
+unicode_utf8 = { path = "vendor/unicode_utf8" }

@@ -35,13 +35,21 @@ func (e *Emitter) stmt(s ast.Stmt) string {
 	if text == "" {
 		return ""
 	}
-	return posMark(s.Pos()) + text
+	return commentMark(s.Pos()) + posMark(s.Pos()) + text + trailingMark(s.Pos(), s.End())
+}
+
+func (e *Emitter) blockBody(b *ast.BlockStmt) string {
+	return e.stmtList(b.List) + commentMark(b.Rbrace)
+}
+
+func (e *Emitter) clauseBody(clause token.Pos, body []ast.Stmt) string {
+	return commentMark(clause) + e.stmtList(body)
 }
 
 func (e *Emitter) stmtText(s ast.Stmt) string {
 	switch s := s.(type) {
 	case *ast.BlockStmt:
-		return "{\n" + e.stmtList(s.List) + "}\n"
+		return "{\n" + e.blockBody(s) + "}\n"
 	case *ast.ExprStmt:
 		return e.expr(s.X) + ";\n"
 	case *ast.DeclStmt:
@@ -100,7 +108,9 @@ func (e *Emitter) declStmt(s *ast.DeclStmt) string {
 			}
 			b.WriteString(e.varSpec(sp))
 		case *ast.TypeSpec:
-			b.WriteString(e.typeSpec(sp, g))
+			decl, support := e.typeSpec(sp)
+			b.WriteString(decl)
+			b.WriteString(support)
 		}
 	}
 	return b.String()
@@ -433,17 +443,30 @@ func (e *Emitter) opAssign(s *ast.AssignStmt) string {
 		rhs, rt = e.shiftCount(s.Rhs[0])
 	}
 	if m, ok := e.mapIndex(l); ok {
-		moPre, moVal := e.recvOperand(m.X)
-		kPre, kv := e.mapKey(m)
-		mv := e.under(moVal, e.typeOf(m.X))
-		cur := fmt.Sprintf("%s.get(&%s)", mv, kv)
-		nv := e.applyOp(op, cur, rhs, lt, rt)
-		tv := e.tmpName("value")
-		return block(append(moPre, kPre...), fmt.Sprintf("{ let %s = %s; %s.insert(%s, %s) }", tv, nv, mv, kv, tv)) + ";\n"
+		return e.updateMapEntry(m, op, rhs, lt, rt)
 	}
 	pPre, pRoot, pPath := e.placeOf(l)
 	nv := e.applyOp(op, e.readPlace(pRoot, pPath, lt), rhs, lt, rt)
 	return e.updatePlace(pPre, pRoot, pPath, nv)
+}
+
+func (e *Emitter) updateMapEntry(m *ast.IndexExpr, op token.Token, rhs string, lt, rt types.Type) string {
+	moPre, moVal := e.recvOperand(m.X)
+	kPre, kv := e.mapKey(m)
+	mv := e.under(moVal, e.typeOf(m.X))
+	pre := append(moPre, kPre...)
+	if op == token.QUO || op == token.REM {
+		tv := e.tmpName("value")
+		nv := e.applyOp(op, fmt.Sprintf("%s.get(&%s)", mv, kv), rhs, lt, rt)
+		return block(pre, fmt.Sprintf("{ let %s = %s; %s.insert(%s, %s) }", tv, nv, mv, kv, tv)) + ";\n"
+	}
+	if !isSimple(rhs) {
+		by := e.tmpName("by")
+		pre = append(pre, fmt.Sprintf("let %s = %s;", by, rhs))
+		rhs = by
+	}
+	old := e.tmpName("old")
+	return block(pre, fmt.Sprintf("%s.update(%s, |%s| %s)", mv, kv, old, e.applyOp(op, old, rhs, lt, rt))) + ";\n"
 }
 
 // updatePlace writes a place's new value computed from its old one: a
@@ -493,12 +516,7 @@ func (e *Emitter) incDec(s *ast.IncDecStmt) string {
 		one = e.constValue(constant.MakeFloat64(1), core(t))
 	}
 	if m, ok := e.mapIndex(s.X); ok {
-		moPre, moVal := e.recvOperand(m.X)
-		kPre, kv := e.mapKey(m)
-		mv := e.under(moVal, e.typeOf(m.X))
-		nv := e.applyOp(op, fmt.Sprintf("%s.get(&%s)", mv, kv), one, t, core(t))
-		tv := e.tmpName("value")
-		return block(append(moPre, kPre...), fmt.Sprintf("{ let %s = %s; %s.insert(%s, %s) }", tv, nv, mv, kv, tv)) + ";\n"
+		return e.updateMapEntry(m, op, one, t, core(t))
 	}
 	pPre, pRoot, pPath := e.placeOf(s.X)
 	nv := e.applyOp(op, e.readPlace(pRoot, pPath, t), one, t, core(t))
@@ -640,7 +658,7 @@ func (e *Emitter) ifStmt(s *ast.IfStmt) string {
 	if s.Init != nil {
 		b.WriteString("{\n" + e.stmt(s.Init))
 	}
-	b.WriteString("if " + unwrapParens(e.under(e.expr(s.Cond), e.typeOf(s.Cond))) + " {\n" + e.stmtList(s.Body.List) + "}")
+	b.WriteString("if " + unwrapParens(e.under(e.expr(s.Cond), e.typeOf(s.Cond))) + " {\n" + e.blockBody(s.Body) + "}")
 	switch el := s.Else.(type) {
 	case *ast.IfStmt:
 		if el.Init == nil {
@@ -649,7 +667,7 @@ func (e *Emitter) ifStmt(s *ast.IfStmt) string {
 			b.WriteString(" else {\n" + e.ifStmt(el) + "}\n")
 		}
 	case *ast.BlockStmt:
-		b.WriteString(" else {\n" + e.stmtList(el.List) + "}\n")
+		b.WriteString(" else {\n" + e.blockBody(el) + "}\n")
 	default:
 		b.WriteString("\n")
 	}

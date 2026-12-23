@@ -30,11 +30,12 @@ not in the Go source:
 - A function is declared without a body and the runtime supplies it at link
   time through `//go:linkname` (`sync.runtime_Semacquire`, `time.now`,
   `os.runtime_args`).
-- The package reads the runtime's own memory layout (`internal/runtime/maps`).
-  The runtime's descriptors carry gc's abi data and its values are laid
-  out as gc's (docs/reflect_from_source.md), so `internal/abi`,
-  `internal/reflectlite` and `reflect`, which read them, are translated
-  from source over the runtime's hooks.
+- The package reads the runtime's own memory layout (the scheduler's
+  packages under `internal/runtime/`). The runtime's descriptors carry gc's
+  abi data and its values are laid out as gc's (docs/reflect_from_source.md),
+  so `internal/abi`, `internal/reflectlite`, `reflect` and
+  `internal/runtime/maps`, which read them, are translated from source over
+  the runtime's hooks.
 
 Transpiling such a package "from source" yields declarations with nothing
 behind them. Almost no ordinary Go program touches this layer directly, so
@@ -83,14 +84,14 @@ names, and the closure test will ask for a decision when it does.
 
 ## What this looks like for go2rust itself
 
-go2rust's own dependency closure under Go 1.24 with `-tags=purego` on Linux is
-141 standard-library packages:
+go2rust's own dependency closure under Go 1.27 with `-tags=purego` on Linux is
+156 standard-library packages:
 
 | Tier | Packages | Examples |
 | --- | --- | --- |
-| source | 107 | `strconv`, `fmt`, `go/ast`, `go/parser`, `go/token`, `path/filepath` |
-| source with hooks | 13 | `go/types`, `time`, `os`, `math`, `math/big`, `math/rand`, `iter`, `internal/abi`, `internal/reflectlite`, `reflect` |
-| native | 21 | `runtime`, `unsafe`, `sync`, `sync/atomic`, `syscall`, `internal/poll`, `internal/bytealg`, `internal/cpu` |
+| source | 114 | `strconv`, `fmt`, `go/ast`, `go/parser`, `go/token`, `path/filepath` |
+| source with hooks | 14 | `go/types`, `time`, `os`, `math`, `math/big`, `math/rand`, `iter`, `internal/abi`, `internal/reflectlite`, `reflect` |
+| native | 28 | `runtime`, `unsafe`, `sync`, `sync/atomic`, `syscall`, `internal/poll`, `internal/bytealg`, `internal/cpu` |
 
 `go/types` is in the hooks tier only because it declares one linkname symbol
 for outside callers. Nothing in the package calls it. For transpilation it is
@@ -182,6 +183,37 @@ row in `docs/bridge_debt.md`. It does have to earn trust:
    the listed hooks of source+hooks packages. It never implements a
    source-tier symbol.
 
+## Source packages the runtime calls
+
+Go's `runtime` is not the bottom of the import graph. It imports ordinary Go
+packages and calls them: a map is `internal/runtime/maps`, Go's swiss map,
+which uses `internal/runtime/math`. In the rule emitter both are source
+packages, translated like any other, and the hand-written runtime (`rt/`)
+calls the translated map. The rule emitter's `rules.NativePackage` lists them
+as exceptions to rule 1 above.
+
+A translated crate depends on the runtime's crate, so the runtime cannot name
+it. An **adapter** connects them: a hand-written Rust file under
+`rt/adapters/`, at the package's import path (`rt/adapters/internal/runtime/maps.rs`).
+The translator compiles the adapter into the package's crate as the module
+`runtime_adapter` and calls its `install` first in the package's initializer.
+`install` hands the runtime a table of the package's functions
+(`gort::map::MapRuntime`). Every program imports the packages that have
+adapters, and its `main` package initializes them before its other imports,
+as Go initializes `runtime` and what it imports before any other package.
+
+Rules for an adapter:
+
+1. **It converts and forwards.** Each function turns the runtime's raw
+   pointers into the translated package's types and calls one translated
+   function. It holds no map logic: Go's source is the implementation.
+2. **Rust checks it against Go's source.** The adapter names the translated
+   functions with their own signatures, so a Go release that changes one
+   fails to compile instead of misbehaving.
+3. **It states what the runtime assumes about layout.** The runtime keeps a
+   `maps.Iter` in fixed storage and allocates a `maps.Map` itself: the
+   adapter reports their sizes and asserts their alignment.
+
 ## Rules for hooks
 
 A hook is one bodyless function in an otherwise ordinary package. Resolve each
@@ -199,15 +231,15 @@ The network poller is internal/poll's runtime-supplied hooks
 (`runtime_pollOpen`, `runtime_pollWait`, `runtime_pollSetDeadline`, ...,
 in `rt/src/native/internal_poll.rs`). Every goroutine is a thread, so a
 goroutine that waits for a descriptor blocks its thread in poll(2) on it,
-with the deadline as the timeout, and on an eventfd that closing the
-descriptor or moving the deadline writes to. As with gc's epoll, a regular
+with the deadline as the timeout, and on a pipe that closing the
+descriptor or moving the deadline writes to. As with gc's poller, a regular
 file or a directory is refused (EPERM) and stays in blocking mode; sockets,
 pipes and terminals are watched, so net, os/exec's pipes and deadlines work
 as in Go.
 
 os/signal's hooks (`signal_enable`, `signal_recv`, ..., in
 `rt/src/native/os_signal.rs`) are gc's signal queue: a caught signal's
-handler marks it pending and wakes `signal_recv` through an eventfd, and a
+handler marks it pending and wakes `signal_recv` through a pipe, and a
 signal's disposition is set with signal(2).
 
 ## State of enforcement
@@ -244,6 +276,32 @@ opt-in and adds another still fails until the new one is gone.
 
 A fixture can also opt into a package outside go2rust's own dependencies. If
 that package needs a boundary decision, the ratchet reports it.
+
+## The cache of translated packages
+
+The translator keeps the crate of each package a program imports in its cache (`-cache`), and a standard library package's crate is reused as long as nothing it was made from has changed and nothing in it has been touched since.
+
+Each crate holds one record, `.go2rust-sources`, which says what the crate was written from and what was written:
+
+- one key for each target whose translation is in the crate, in the order they were merged, when every one of them can be reused;
+- for every file the translator wrote into it (the Rust, the line tables, `Cargo.toml`), the hash of what the file was made from and the hash of its bytes.
+
+A target's key is a hash of what its translation of the package reads:
+
+- the translator's own executable, so any change to the rules makes every crate anew;
+- what `rustfmt --version` prints, or `none`;
+- where the runtime is from the crate, and the runtime's adapters;
+- the package's Go files for that target by path and content, the keys of the packages it imports, and each function another package implements for it.
+
+The record's keys are written from the translations that went into the crate, never from what a run expected to translate. Before anything is type-checked, a run plans which packages each target will translate (`translator.plan`), from the listing of each target's files and imports, hashing the files from disk. A crate is reused only when the record's keys are exactly the planned targets' keys, in the order of `-targets`, which the merged Rust follows, and every file the record names still has its recorded bytes. Then no target translates it and nothing is written. A crate written from two targets cannot pass for one that four targets translate, and a crate that lost a file, had one edited, or was formatted by another rustfmt is made again.
+
+The targets are then loaded and translated two at a time, each load dropped when its translation ends, so a run never holds more than two targets' type-checked packages. Each load computes its keys again from the bytes it parsed, and those are the keys a crate's record gets. A target that is about to skip a crate found current first compares its own key for the package with the planned one, and the run stops with an error when they differ: a crate is skipped only when what the target loaded is what the record was written from.
+
+A crate is written so that two translators working in one cache cannot vouch for each other's files. The Rust is formatted in a folder of the writer's own, each finished file is put in place by a rename, and the record, with the keys and the hashes of the bytes this writer meant to write, goes in last, by one rename. Files of two writers mixed in one crate then fail the record that is there, and the crate is made again. When rustfmt fails, the record gets no keys and no entry for the files it failed on.
+
+A crate's Rust should not depend on which program asked for it, or programs sharing a cache would keep writing it again. So a standard library package that the program's translation reaches on one target is translated for every target that has the package. Reaching it means what translation means: translation stops at a native package, so a package that a target imports only through a native package is not reached there, and that target gets it as one of the others' packages. `TestSharedCratesDoNotDependOnTheProgram` and `TestASharedCacheHoldsWhatEachProgramAloneWrites` hold that: the second translates two programs into one cache in several orders and compares it, byte for byte, with what each writes alone. `TestTheTranslationPlanIsWhatIsTranslated` holds the plan to the packages each target translates, and its keys to the keys of what each target loads.
+
+Translated every time, whatever the cache holds: the program's own packages, packages outside the standard library, and a package with a `//go:embed` directive, whose crate holds the embedded files (`cmd/go2rust-rules/current.go`).
 
 ## When Go is upgraded
 

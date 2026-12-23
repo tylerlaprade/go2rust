@@ -67,7 +67,7 @@ impl Seq {
 
     pub fn add_arg(&mut self, t: &'static Type) {
         self.value_start.push(self.steps.len());
-        if t.size == 0 {
+        if t.size() == 0 {
             // Stack-assigned, as gc degrades into ABI0: it aligns the next
             // argument, and there is nothing to copy.
             self.stack_bytes = align(self.stack_bytes, type_align(t));
@@ -76,7 +76,7 @@ impl Seq {
         let old = self.clone();
         if !self.reg_assign(t, 0) {
             *self = old;
-            self.stack_assign(t.size, type_align(t));
+            self.stack_assign(t.size(), type_align(t));
         }
     }
 
@@ -90,10 +90,10 @@ impl Seq {
 
     fn reg_assign(&mut self, t: &'static Type, offset: usize) -> bool {
         match t.kind {
-            Kind::UnsafePointer | Kind::Pointer | Kind::Chan | Kind::Map | Kind::Func => self.assign_int_n(offset, t.size, 1, 0b1),
-            Kind::Bool | Kind::Int | Kind::Uint | Kind::Int8 | Kind::Uint8 | Kind::Int16 | Kind::Uint16 | Kind::Int32 | Kind::Uint32 | Kind::Uintptr => self.assign_int_n(offset, t.size, 1, 0),
+            Kind::UnsafePointer | Kind::Pointer | Kind::Chan | Kind::Map | Kind::Func => self.assign_int_n(offset, t.size(), 1, 0b1),
+            Kind::Bool | Kind::Int | Kind::Uint | Kind::Int8 | Kind::Uint8 | Kind::Int16 | Kind::Uint16 | Kind::Int32 | Kind::Uint32 | Kind::Uintptr => self.assign_int_n(offset, t.size(), 1, 0),
             Kind::Int64 | Kind::Uint64 => self.assign_int_n(offset, 8, 1, 0),
-            Kind::Float32 | Kind::Float64 => self.assign_float_n(offset, t.size, 1),
+            Kind::Float32 | Kind::Float64 => self.assign_float_n(offset, t.size(), 1),
             Kind::Complex64 => self.assign_float_n(offset, 4, 2),
             Kind::Complex128 => self.assign_float_n(offset, 8, 2),
             Kind::String => self.assign_int_n(offset, PTR_SIZE, 2, 0b01),

@@ -1165,7 +1165,7 @@ fn __go_init_globals() {
         __go_array.push(Version(Rc::new(RefCell::new(Some(V1 as u32)))));
         __go_array.push(Version(Rc::new(RefCell::new(Some(0 as u32)))));
         __go_array.push(Version(Rc::new(RefCell::new(Some(V2 as u32)))));
-        __go_array.push(Version(Rc::new(RefCell::new(Some(0)))));
+        __go_array.resize_with(4, || Version(Rc::new(RefCell::new(Some(0)))));
         let __go_array: [Version; 4] = match __go_array.try_into() { Ok(__go_array) => __go_array, Err(_) => panic!("go2rust array literal length mismatch") };
         *introduced.borrow_mut() = Some(__go_array);
     }

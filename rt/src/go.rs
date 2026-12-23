@@ -9,7 +9,7 @@ use crate::mem::Gc;
 
 use crate::chan::{Chan, SelectCase};
 use crate::func::Framed;
-use crate::iface::{box_erased, copy_erased, eq_erased, hash_erased, new_erased, zero_erased, Field, GoHash, Iface, Kind, Method, Ops, PtrTo, Type, Val};
+use crate::iface::{box_erased, copy_erased, eq_at, hash_at, new_erased, zero_erased, EqualAt, Field, GoHash, HashAt, Iface, Kind, Method, Ops, PtrTo, Type, Val};
 use crate::map::Map;
 use crate::mem::{Ptr, UPtr, Zero};
 use crate::num::{GoInt, C128, C64};
@@ -20,7 +20,7 @@ use crate::string::GoString;
 
 /// A Go type the runtime can describe: what an interface value holding
 /// one carries.
-pub trait GoType: Copy + Send + Sync + 'static {
+pub trait GoType: Copy + Send + Sync + Zero + 'static {
     fn go_type() -> &'static Type;
     /// The methods of a pointer to this type, for `*T` in an interface.
     fn ptr_methods() -> Vec<Method> {
@@ -52,7 +52,13 @@ pub trait GoType: Copy + Send + Sync + 'static {
 #[repr(transparent)]
 pub struct Variadic<T>(pub Slice<T>);
 
-impl<T: GoType + Zero> GoType for Variadic<T> {
+impl<T> Zero for Variadic<T> {
+    fn zero() -> Self {
+        Variadic(Slice::zero())
+    }
+}
+
+impl<T: GoType> GoType for Variadic<T> {
     fn go_type() -> &'static Type {
         <Slice<T> as GoType>::go_type()
     }
@@ -280,7 +286,7 @@ impl Parts {
 
     /// The parts of `map[K]V`, or of a named type of it.
     pub fn map<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>() -> Parts {
-        Parts::Map(K::go_type, V::go_type, Ops::Map { len: map_len::<K, V>, entries: map_entries::<K, V>, index: map_index::<K, V>, clone: map_clone::<K, V>, make: |n| crate::mem::boxed(Map::<K, V>::make(n)), set: map_set::<K, V>, clear: map_clear::<K, V>, begin_range: map_begin_range::<K, V>, slot: map_slot::<K, V>, end_range: map_end_range::<K, V> })
+        Parts::Map(K::go_type, V::go_type, Ops::Map { len: map_len::<K, V>, entries: map_entries::<K, V>, index: map_index::<K, V>, clone: map_clone::<K, V>, make: |n| crate::mem::boxed(Map::<K, V>::make(n)), set: map_set::<K, V>, clear: map_clear::<K, V> })
     }
 
     /// The parts of `chan T`, or of a named type of it.
@@ -392,13 +398,13 @@ macro_rules! method_fns {
                 <crate::func::Func<dyn Fn($($p),*) -> $res + Send + Sync> as GoType>::go_type()
             }
             fn bind(self, recv: Gc<Val>) -> Gc<Val> {
-                crate::mem::boxed(crate::func::Func::<dyn Fn($($p),*) -> $res + Send + Sync>::method(move |$($p: $p),*| -> $res { self(&*recv $(, $p)*) }))
+                crate::mem::boxed(crate::func::Func::<dyn Fn($($p),*) -> $res + Send + Sync>::any_method(move |$($p: $p),*| -> $res { self(&*recv $(, $p)*) }))
             }
             fn expr_type<Rv: GoType>() -> &'static Type {
                 <crate::func::Func<dyn Fn(Rv $(, $p)*) -> $res + Send + Sync> as GoType>::go_type()
             }
             fn expr<Rv: GoType>(self) -> Gc<Val> {
-                crate::mem::boxed(crate::func::Func::<dyn Fn(Rv $(, $p)*) -> $res + Send + Sync>::method(move |rv: Rv $(, $p: $p)*| -> $res { self(&rv $(, $p)*) }))
+                crate::mem::boxed(crate::func::Func::<dyn Fn(Rv $(, $p)*) -> $res + Send + Sync>::any_method(move |rv: Rv $(, $p: $p)*| -> $res { self(&rv $(, $p)*) }))
             }
         }
     };
@@ -552,13 +558,16 @@ fn ptr_of<T: GoType + Zero>() -> Option<PtrTo> {
 /// The descriptor of `**T`, the pointer type of `*T`'s descriptor. It
 /// has no pointer type of its own, unlike every other descriptor: each
 /// would need the next, without end.
-fn ptr_ptr<T: GoType + Zero>() -> &'static Type {
-    let id = TypeId::of::<Ptr<Ptr<T>>>();
+fn ptr_ptr<T: GoType>() -> &'static Type {
+    pointer_descriptor(TypeId::of::<Ptr<Ptr<T>>>(), layout::<Ptr<Ptr<T>>>(), <Ptr<T> as GoType>::go_type, Vec::new, None)
+}
+
+fn pointer_descriptor(id: TypeId, layout: &ValueLayout, elem: fn() -> &'static Type, methods: fn() -> Vec<Method>, ptr: Option<PtrTo>) -> &'static Type {
     if let Some(t) = cached(id) {
         return t;
     }
-    let e = <Ptr<T> as GoType>::go_type();
-    let t = build::<Ptr<Ptr<T>>>(format!("*{}", e.name), "", Kind::Pointer, 8, Vec::new(), Parts::Elem(<Ptr<T> as GoType>::go_type), Some(eq_erased::<Ptr<Ptr<T>>>), Some(hash_erased::<Ptr<Ptr<T>>>), None);
+    let name = format!("*{}", elem().name);
+    let t = build(layout, name, "", Kind::Pointer, 8, methods(), Parts::Elem(elem), Some(eq_at::<UPtr>), Some(hash_at::<UPtr>), ptr);
     cache(id, t)
 }
 
@@ -566,7 +575,27 @@ fn ptr_ptr<T: GoType + Zero>() -> &'static Type {
 /// type arguments decide its Go size, which its parts give.
 pub const SIZE_FROM_PARTS: usize = usize::MAX;
 
-fn build<T: GoType + Zero>(name: String, pkg_path: &'static str, kind: Kind, size: usize, methods: Vec<Method>, parts: Parts, eq: Option<fn(&Val, &Val) -> bool>, hash: Option<fn(&Val) -> u64>, ptr: Option<PtrTo>) -> Type {
+struct ValueLayout {
+    size: usize,
+    zero: fn() -> Gc<Val>,
+    copy: unsafe fn(*mut u8, *const u8),
+    boxv: unsafe fn(*const u8) -> Gc<Val>,
+    as_val: unsafe fn(*const u8) -> &'static Val,
+}
+
+fn layout<T: GoType + Zero>() -> &'static ValueLayout {
+    const {
+        &ValueLayout {
+            size: std::mem::size_of::<T>(),
+            zero: zero_erased::<T>,
+            copy: copy_erased::<T>,
+            boxv: box_erased::<T>,
+            as_val: crate::iface::as_val_erased::<T>,
+        }
+    }
+}
+
+fn build(layout: &ValueLayout, name: String, pkg_path: &'static str, kind: Kind, size: usize, methods: Vec<Method>, parts: Parts, eq: Option<EqualAt>, hash: Option<HashAt>, ptr: Option<PtrTo>) -> Type {
     let name: &'static str = Box::leak(name.into_boxed_str());
     let named = type_name(name, pkg_path);
     let (methods, mnames) = sorted(methods);
@@ -598,22 +627,19 @@ fn build<T: GoType + Zero>(name: String, pkg_path: &'static str, kind: Kind, siz
         }
         Parts::Struct(f) => fields = leak(f()),
     }
-    let size = match (size, kind) {
-        (SIZE_FROM_PARTS, Kind::Struct) => go_struct_size(fields),
-        (SIZE_FROM_PARTS, Kind::Array) => len * (elem.expect("array descriptor without element"))().size,
-        _ => size,
-    };
     Type {
         name,
         named,
         pkg_path,
         kind,
-        size,
+        given_size: size,
         methods,
         mnames,
-        eq,
-        hash,
-        zero: zero_erased::<T>,
+        given_eq: eq,
+        given_hash: hash,
+        from_parts: std::sync::OnceLock::new(),
+        comparable_by_parts: false,
+        zero: layout.zero,
         elem,
         key,
         len,
@@ -626,10 +652,10 @@ fn build<T: GoType + Zero>(name: String, pkg_path: &'static str, kind: Kind, siz
         chan_dir,
         imethods: &[],
         itypes: &[],
-        rsize: std::mem::size_of::<T>(),
-        copy: copy_erased::<T>,
-        boxv: box_erased::<T>,
-        as_val: crate::iface::as_val_erased::<T>,
+        rsize: layout.size,
+        copy: layout.copy,
+        boxv: layout.boxv,
+        as_val: layout.as_val,
         ops,
         ptr,
         slice_of,
@@ -644,7 +670,7 @@ pub fn describe<T: GoType + Zero>(name: impl TypeName, pkg_path: &'static str, k
     if let Some(t) = cached(id) {
         return t;
     }
-    cache(id, build::<T>(name.type_name(), pkg_path, kind, size, methods(), parts, None, None, ptr_of::<T>()))
+    cache(id, build(layout::<T>(), name.type_name(), pkg_path, kind, size, methods(), parts, None, None, ptr_of::<T>()))
 }
 
 /// The descriptor of a named type Go can compare.
@@ -653,7 +679,7 @@ pub fn describe_comparable<T: GoType + Zero + PartialEq + GoHash>(name: impl Typ
     if let Some(t) = cached(id) {
         return t;
     }
-    cache(id, build::<T>(name.type_name(), pkg_path, kind, size, methods(), parts, Some(eq_erased::<T>), Some(hash_erased::<T>), ptr_of::<T>()))
+    cache(id, build(layout::<T>(), name.type_name(), pkg_path, kind, size, methods(), parts, Some(eq_at::<T>), Some(hash_at::<T>), ptr_of::<T>()))
 }
 
 /// A value of a struct type as a value of another struct type with the
@@ -678,45 +704,42 @@ pub fn describe_instance<T: GoType + Zero>(name: impl TypeName, pkg_path: &'stat
     if let Some(t) = cached(id) {
         return t;
     }
-    type Eq = Option<fn(&Val, &Val) -> bool>;
-    type Hash = Option<fn(&Val) -> u64>;
-    let (eq, hash): (Eq, Hash) = match &parts {
-        Parts::Struct(fields) if fields().iter().all(|f| (f.typ)().eq.is_some()) => (Some(eq_fields::<T>), Some(hash_fields::<T>)),
-        Parts::Array(elem, _, _) if elem().eq.is_some() => (Some(eq_elems::<T>), Some(hash_elems::<T>)),
+    let (eq, hash): (Option<EqualAt>, Option<HashAt>) = match &parts {
+        Parts::Struct(_) => (Some(eq_fields::<T>), Some(hash_fields::<T>)),
+        Parts::Array(..) => (Some(eq_elems::<T>), Some(hash_elems::<T>)),
         _ => (None, None),
     };
-    cache(id, build::<T>(name.type_name(), pkg_path, kind, size, methods(), parts, eq, hash, ptr_of::<T>()))
+    let mut t = build(layout::<T>(), name.type_name(), pkg_path, kind, size, methods(), parts, eq, hash, ptr_of::<T>());
+    t.comparable_by_parts = true;
+    cache(id, t)
 }
 
-/// The elements of a value of an array type, as its element type boxes
-/// them.
-fn elems<T: GoType>(a: &Val) -> Option<Vec<Gc<Val>>> {
-    let x = a.downcast_ref::<T>()?;
-    let t = T::go_type();
-    let e = (t.elem?)();
-    let stride = std::mem::size_of::<T>() / t.len.max(1);
-    let p = x as *const T as *const u8;
-    // SAFETY: the array holds t.len elements, stride bytes apart.
-    Some((0..t.len).map(|i| unsafe { (e.boxv)(p.add(i * stride)) }).collect())
-}
-
-/// == of two values of an array type, element by element.
-fn eq_elems<T: GoType>(a: &Val, b: &Val) -> bool {
-    let (Some(xs), Some(ys)) = (elems::<T>(a), elems::<T>(b)) else { return false };
-    let eq = (T::go_type().elem.expect("an array's element"))().eq.expect("an element of a comparable array");
-    xs.iter().zip(ys.iter()).all(|(x, y)| eq(&**x, &**y))
-}
-
-/// The hash of a value of an array type, from its elements'.
-fn hash_elems<T: GoType>(a: &Val) -> u64 {
-    use std::hash::Hasher;
-    let Some(xs) = elems::<T>(a) else { return 0 };
-    let hash = (T::go_type().elem.expect("an array's element"))().hash.expect("an element of a hashable array");
-    let mut h = crate::map::FastHasher::new();
-    for x in &xs {
-        h.write_u64(hash(&**x));
+pub(crate) fn from_parts(t: &Type) -> crate::iface::FromParts {
+    match t.kind {
+        Kind::Struct => crate::iface::FromParts { size: go_struct_size(t.fields), comparable: t.fields.iter().all(|f| (f.typ)().eq().is_some()) },
+        Kind::Array => {
+            let elem = (t.elem.expect("array descriptor without element"))();
+            crate::iface::FromParts { size: t.len * elem.size(), comparable: elem.eq().is_some() }
+        }
+        _ => unreachable!("go2rust: {} has no parts", t.name),
     }
-    h.finish()
+}
+
+unsafe fn eq_elems<T: GoType>(a: *const u8, b: *const u8) -> bool {
+    let t = T::go_type();
+    let e = (t.elem.expect("an array's element"))();
+    let eq = e.eq().expect("an element of a comparable array");
+    (0..t.len).all(|i| eq(a.add(i * e.rsize), b.add(i * e.rsize)))
+}
+
+unsafe fn hash_elems<T: GoType>(a: *const u8, mut seed: usize) -> usize {
+    let t = T::go_type();
+    let e = (t.elem.expect("an array's element"))();
+    let hash = e.hash().expect("an element of a hashable array");
+    for i in 0..t.len {
+        seed = hash(a.add(i * e.rsize), seed);
+    }
+    seed
 }
 
 /// The descriptor of an unnamed struct type, which is generic over its
@@ -725,15 +748,7 @@ fn hash_elems<T: GoType>(a: &Val) -> u64 {
 /// left out), when every field's type has them. `methods` are those
 /// promoted from its embedded fields.
 pub fn describe_struct<T: GoType + Zero>(name: impl TypeName, methods: fn() -> Vec<Method>, fields: fn() -> Vec<Field>) -> &'static Type {
-    let id = TypeId::of::<T>();
-    if let Some(t) = cached(id) {
-        return t;
-    }
-    let fs = fields();
-    let comparable = fs.iter().all(|f| (f.typ)().eq.is_some());
-    let (eq, hash): (Option<fn(&Val, &Val) -> bool>, Option<fn(&Val) -> u64>) = if comparable { (Some(eq_fields::<T>), Some(hash_fields::<T>)) } else { (None, None) };
-    let size = go_struct_size(&fs);
-    cache(id, build::<T>(name.type_name(), "", Kind::Struct, size, methods(), Parts::Struct(fields), eq, hash, ptr_of::<T>()))
+    describe_instance::<T>(name, "", Kind::Struct, SIZE_FROM_PARTS, methods, Parts::Struct(fields))
 }
 
 /// Go's alignment of a type.
@@ -758,8 +773,8 @@ fn go_struct_size(fs: &[Field]) -> usize {
         let a = go_align(ft);
         align = align.max(a);
         off = (off + a - 1) / a * a;
-        last = ft.size;
-        off += ft.size;
+        last = ft.size();
+        off += ft.size();
     }
     if off > 0 && last == 0 {
         off += 1;
@@ -768,28 +783,19 @@ fn go_struct_size(fs: &[Field]) -> usize {
 }
 
 /// == of two values of an unnamed struct type, field by field.
-fn eq_fields<T: GoType>(a: &Val, b: &Val) -> bool {
-    let (Some(x), Some(y)) = (a.downcast_ref::<T>(), b.downcast_ref::<T>()) else { return false };
-    let (px, py) = (x as *const T as *const u8, y as *const T as *const u8);
+unsafe fn eq_fields<T: GoType>(a: *const u8, b: *const u8) -> bool {
     T::go_type().fields.iter().filter(|f| f.name != "_").all(|f| {
-        let ft = (f.typ)();
-        let (fx, fy) = unsafe { ((ft.boxv)(px.add(f.offset)), (ft.boxv)(py.add(f.offset))) };
-        (ft.eq.expect("a field of a comparable struct"))(&*fx, &*fy)
+        let eq = (f.typ)().eq().expect("a field of a comparable struct");
+        eq(a.add(f.offset), b.add(f.offset))
     })
 }
 
-/// The hash of a value of an unnamed struct type, from its fields'.
-fn hash_fields<T: GoType>(a: &Val) -> u64 {
-    use std::hash::Hasher;
-    let Some(x) = a.downcast_ref::<T>() else { return 0 };
-    let px = x as *const T as *const u8;
-    let mut h = crate::map::FastHasher::new();
+unsafe fn hash_fields<T: GoType>(a: *const u8, mut seed: usize) -> usize {
     for f in T::go_type().fields.iter().filter(|f| f.name != "_") {
-        let ft = (f.typ)();
-        let fx = unsafe { (ft.boxv)(px.add(f.offset)) };
-        h.write_u64((ft.hash.expect("a field of a hashable struct"))(&*fx));
+        let hash = (f.typ)().hash().expect("a field of a hashable struct");
+        seed = hash(a.add(f.offset), seed);
     }
-    h.finish()
+    seed
 }
 
 /// The descriptor of a named interface type: Go compares and hashes its
@@ -800,7 +806,7 @@ pub fn describe_interface<T: GoType + Zero + PartialEq + GoHash + GoInterface>(n
     if let Some(t) = cached(id) {
         return t;
     }
-    let mut t = build::<T>(name.type_name(), pkg_path, Kind::Interface, 16, Vec::new(), Parts::None, Some(eq_erased::<T>), Some(hash_erased::<T>), ptr_of::<T>());
+    let mut t = build(layout::<T>(), name.type_name(), pkg_path, Kind::Interface, 16, Vec::new(), Parts::None, Some(eq_at::<T>), Some(hash_at::<T>), ptr_of::<T>());
     t.itab = T::ITAB;
     t.imethods = imethods;
     t.itypes = leak(itypes());
@@ -830,15 +836,10 @@ macro_rules! basic_go_type {
 }
 basic_go_type!(bool => BOOL, i8 => INT8, i16 => INT16, i32 => INT32, isize => INT, i64 => INT64, u8 => UINT8, u16 => UINT16, u32 => UINT32, usize => UINT, u64 => UINT64, f32 => FLOAT32, f64 => FLOAT64, C64 => COMPLEX64, C128 => COMPLEX128, GoString => STRING, UPtr => UNSAFE_POINTER);
 
-impl<T: GoType + Zero> GoType for Ptr<T> {
+impl<T: GoType> GoType for Ptr<T> {
     fn go_type() -> &'static Type {
-        let id = TypeId::of::<Self>();
-        if let Some(t) = cached(id) {
-            return t;
-        }
-        let e = T::go_type();
-        let t = build::<Self>(format!("*{}", e.name), "", Kind::Pointer, 8, T::ptr_methods(), Parts::Elem(T::go_type), Some(eq_erased::<Self>), Some(hash_erased::<Self>), Some(PtrTo { typ: ptr_ptr::<T>, new: new_erased::<Self> }));
-        cache(id, t)
+        let ptr = PtrTo { typ: ptr_ptr::<T>, new: new_erased::<Self> };
+        pointer_descriptor(TypeId::of::<Self>(), layout::<Self>(), T::go_type, T::ptr_methods, Some(ptr))
     }
 }
 
@@ -848,7 +849,7 @@ impl<T: GoType + Zero> GoType for Slice<T> {
         if let Some(t) = cached(id) {
             return t;
         }
-        let t = build::<Self>(format!("[]{}", T::go_type().name), "", Kind::Slice, 24, Vec::new(), Parts::slice::<T>(), None, None, ptr_of::<Self>());
+        let t = build(layout::<Self>(), format!("[]{}", T::go_type().name), "", Kind::Slice, 24, Vec::new(), Parts::slice::<T>(), None, None, ptr_of::<Self>());
         cache(id, t)
     }
 }
@@ -859,22 +860,14 @@ impl<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero> GoType for Map<K, 
         if let Some(t) = cached(id) {
             return t;
         }
-        let t = build::<Self>(format!("map[{}]{}", K::go_type().name, V::go_type().name), "", Kind::Map, 8, Vec::new(), Parts::map::<K, V>(), None, None, ptr_of::<Self>());
+        let t = build(layout::<Self>(), format!("map[{}]{}", K::go_type().name, V::go_type().name), "", Kind::Map, 8, Vec::new(), Parts::map::<K, V>(), None, None, ptr_of::<Self>());
         cache(id, t)
     }
 }
 
 impl<T: GoType + Zero, const N: usize> GoType for [T; N] {
     fn go_type() -> &'static Type {
-        let id = TypeId::of::<Self>();
-        if let Some(t) = cached(id) {
-            return t;
-        }
-        let e = T::go_type();
-        let eq = e.eq.map(|_| array_eq::<T, N> as fn(&Val, &Val) -> bool);
-        let hash = e.hash.map(|_| array_hash::<T, N> as fn(&Val) -> u64);
-        let t = build::<Self>(format!("[{}]{}", N, e.name), "", Kind::Array, N * e.size, Vec::new(), Parts::array::<T, N>(), eq, hash, ptr_of::<Self>());
-        cache(id, t)
+        describe_instance::<Self>(|| format!("[{}]{}", N, T::go_type().name), "", Kind::Array, SIZE_FROM_PARTS, Vec::new, Parts::array::<T, N>())
     }
 }
 
@@ -919,21 +912,6 @@ unsafe fn map_set<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>(p: *c
     }
 }
 
-unsafe fn map_begin_range<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>(p: *const u8) -> std::ops::Range<usize> {
-    (*(p as *const Map<K, V>)).begin_range()
-}
-
-unsafe fn map_end_range<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>(p: *const u8) {
-    (*(p as *const Map<K, V>)).end_range()
-}
-
-unsafe fn map_slot<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>(p: *const u8, i: usize, key: *mut u8, elem: *mut u8) -> bool {
-    let Some((k, v)) = (*(p as *const Map<K, V>)).slot(i) else { return false };
-    *(key as *mut K) = k;
-    *(elem as *mut V) = v;
-    true
-}
-
 unsafe fn map_clear<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>(p: *const u8) {
     (*(p as *const Map<K, V>)).clear()
 }
@@ -944,27 +922,6 @@ unsafe fn map_index<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero>(p: 
         (v, true) => Some(crate::mem::boxed(v)),
         _ => None,
     }
-}
-
-/// The hash of an array, of its elements' hashes through the element's
-/// descriptor: an array of a hashable type is a map key.
-fn array_hash<T: GoType, const N: usize>(a: &Val) -> u64 {
-    use std::hash::Hasher;
-    let mut h = crate::map::FastHasher::new();
-    if let Some(x) = a.downcast_ref::<[T; N]>() {
-        let hash = T::go_type().hash.expect("array of unhashable elements");
-        for p in x.iter() {
-            h.write_u64(hash(&p.clone() as &Val));
-        }
-    }
-    h.finish()
-}
-
-/// == of arrays, element by element through the element's descriptor.
-fn array_eq<T: GoType, const N: usize>(a: &Val, b: &Val) -> bool {
-    let (Some(x), Some(y)) = (a.downcast_ref::<[T; N]>(), b.downcast_ref::<[T; N]>()) else { return false };
-    let eq = T::go_type().eq.expect("array of uncomparable elements");
-    x.iter().zip(y.iter()).all(|(p, q)| eq(&p.clone() as &Val, &q.clone() as &Val))
 }
 
 impl<T: GoType + Zero + Clone + Send + 'static, const D: u8> GoType for Chan<T, D> {
@@ -978,7 +935,7 @@ impl<T: GoType + Zero + Clone + Send + 'static, const D: u8> GoType for Chan<T, 
             crate::chan::SEND => "chan<- ",
             _ => "chan ",
         };
-        let t = build::<Self>(format!("{dir}{}", T::go_type().name), "", Kind::Chan, 8, Vec::new(), Parts::chan_of::<T>(D), Some(eq_erased::<Self>), Some(hash_erased::<Self>), ptr_of::<Self>());
+        let t = build(layout::<Self>(), format!("{dir}{}", T::go_type().name), "", Kind::Chan, 8, Vec::new(), Parts::chan_of::<T>(D), Some(eq_at::<Self>), Some(hash_at::<Self>), ptr_of::<Self>());
         cache(id, t)
     }
 }
@@ -991,7 +948,11 @@ fn func_type<F: ?Sized + Send + Sync + 'static>(params: Vec<&'static Type>, vari
 where
     crate::func::Func<F>: GoType + Zero,
 {
-    let id = TypeId::of::<crate::func::Func<F>>();
+    type Value<F> = crate::func::Func<F>;
+    function_descriptor(TypeId::of::<Value<F>>(), layout::<Value<F>>(), ptr_of::<Value<F>>(), params, variadic, results, ops)
+}
+
+fn function_descriptor(id: TypeId, layout: &ValueLayout, ptr: Option<PtrTo>, params: Vec<&'static Type>, variadic: bool, results: Vec<&'static Type>, ops: Ops) -> &'static Type {
     if let Some(t) = cached(id) {
         return t;
     }
@@ -1009,7 +970,7 @@ where
         1 => name = format!("{name} {}", results[0].name),
         _ => name = format!("{name} ({})", names(&results)),
     }
-    let mut t = build::<crate::func::Func<F>>(name, "", Kind::Func, 8, Vec::new(), Parts::None, None, None, ptr_of::<crate::func::Func<F>>());
+    let mut t = build(layout, name, "", Kind::Func, 8, Vec::new(), Parts::None, None, None, ptr);
     t.params = leak(params);
     t.results = leak(results);
     t.variadic = variadic;
@@ -1149,7 +1110,7 @@ impl GoType for Iface {
         if let Some(t) = cached(id) {
             return t;
         }
-        let t = build::<Self>("interface {}".to_string(), "", Kind::Interface, 16, Vec::new(), Parts::None, Some(eq_erased::<Self>), Some(hash_erased::<Self>), ptr_of::<Self>());
+        let t = build(layout::<Self>(), "interface {}".to_string(), "", Kind::Interface, 16, Vec::new(), Parts::None, Some(eq_at::<Self>), Some(hash_at::<Self>), ptr_of::<Self>());
         cache(id, t)
     }
 }
@@ -1349,7 +1310,9 @@ pub trait GoArith: Sized {
 macro_rules! arith_int {
     ($($t:ty),*) => {
         $(impl GoArith for $t {
+            #[inline]
             fn div(self, b: Self) -> Self { GoInt::go_div(self, b) }
+            #[inline]
             fn rem(self, b: Self) -> Self { GoInt::go_rem(self, b) }
         })*
     };
@@ -1402,10 +1365,10 @@ pub trait ShiftCount: Copy {
     fn count(self) -> u64;
 }
 macro_rules! shift_signed {
-    ($($t:ty),*) => { $(impl ShiftCount for $t { fn count(self) -> u64 { crate::num::shift_count(self as i64) } })* };
+    ($($t:ty),*) => { $(impl ShiftCount for $t { #[inline] fn count(self) -> u64 { crate::num::shift_count(self as i64) } })* };
 }
 macro_rules! shift_unsigned {
-    ($($t:ty),*) => { $(impl ShiftCount for $t { fn count(self) -> u64 { self as u64 } })* };
+    ($($t:ty),*) => { $(impl ShiftCount for $t { #[inline] fn count(self) -> u64 { self as u64 } })* };
 }
 shift_signed!(i8, i16, i32, i64, isize);
 shift_unsigned!(u8, u16, u32, u64, usize);
@@ -1547,6 +1510,7 @@ pub fn go_offset(fields: &[(usize, usize)]) -> usize {
     off
 }
 
+#[inline]
 pub fn go_index(i: isize, len: usize) -> usize {
     if i < 0 || i as usize >= len {
         crate::panic::index_out_of_range(i, len as isize)
@@ -1578,15 +1542,6 @@ pub fn go_print(args: &[&dyn crate::print::Printable], ln: bool) {
 /// Runs a program: Go's main on a thread with a large stack, then exit.
 pub use crate::run_main;
 
-// ---- Pointers (2).
-
-impl<T> Ptr<T> {
-    /// A pointer to part of the value this one points to.
-    pub fn project<U>(&self, f: impl FnOnce(&mut T) -> &mut U) -> Ptr<U> {
-        self.field(|p| unsafe { f(&mut *p) as *mut U })
-    }
-}
-
 // ---- Slices (4.3, 4.10).
 
 impl<T: Clone + Zero + 'static> From<Vec<T>> for Slice<T> {
@@ -1606,23 +1561,10 @@ impl<T> Slice<T> {
     }
 }
 
-impl<T: GoValue> Slice<T> {
-    /// append(s, vs...), growing as Go's runtime grows a slice.
-    pub fn append(&self, vs: &[T]) -> Slice<T> {
-        let t = T::go_type();
-        Slice::append_vals(self, vs, t.size, !has_pointers(t))
-    }
-
-    pub fn append_slice(&self, more: &Slice<T>) -> Slice<T> {
-        let t = T::go_type();
-        Slice::append_more(self, more, t.size, !has_pointers(t))
-    }
-}
-
 impl Slice<u8> {
     /// append(b, s...) of a string's bytes.
     pub fn append_str(&self, s: GoString) -> Slice<u8> {
-        Slice::append_vals(self, s.as_bytes(), 1, true)
+        self.append(s.as_bytes())
     }
 }
 
@@ -1654,7 +1596,7 @@ impl<T: 'static> Slice<T> {
 
 // ---- Maps (4.3, 4.10).
 
-impl<K: GoHash + PartialEq + Clone + Zero, V: Clone + Zero> Map<K, V> {
+impl<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero> Map<K, V> {
     pub fn new() -> Self {
         Map::make(0)
     }
@@ -1838,42 +1780,49 @@ macro_rules! go_struct {
     // The type parameters, written once in each expansion: a macro
     // cannot repeat them inside the optional compare part.
     ($name:ident <$($tp:ident),*> { $($f:ident),* } compare { $($c:ident : $ct:ty),* }) => {
-        $crate::go_struct!(@zero $name [$($tp),*] { $($f),* });
+        $crate::go_struct!(@zero ($crate::go::GoValue) $name [$($tp),*] { $($f),* });
         $crate::go_struct!(@compare $name [$($tp),*] { $($c : $ct),* });
     };
     ($name:ident <$($tp:ident),*> { $($f:ident),* }) => {
-        $crate::go_struct!(@zero $name [$($tp),*] { $($f),* });
+        $crate::go_struct!(@zero ($crate::go::GoValue) $name [$($tp),*] { $($f),* });
+    };
+    ($name:ident <$($tp:ident),*> parts { $($f:ident),* } compare { $($c:ident : $ct:ty),* }) => {
+        $crate::go_struct!(@zero ($crate::mem::Zero) $name [$($tp),*] { $($f),* });
+        $crate::go_struct!(@compare $name [$($tp),*] { $($c : $ct),* });
+    };
+    ($name:ident <$($tp:ident),*> parts { $($f:ident),* }) => {
+        $crate::go_struct!(@zero ($crate::mem::Zero) $name [$($tp),*] { $($f),* });
     };
     ($name:ident { $($f:ident),* } $(compare { $($c:ident : $ct:ty),* })?) => {
-        $crate::go_struct!(@zero $name [] { $($f),* });
+        $crate::go_struct!(@zero ($crate::go::GoValue) $name [] { $($f),* });
         $($crate::go_struct!(@compare $name [] { $($c : $ct),* });)?
     };
-    (@zero $name:ident [$($tp:ident),*] { $($f:ident),* }) => {
-        impl<$($tp: $crate::go::GoValue),*> $crate::mem::Zero for $name<$($tp),*> {
+    (@zero ($bound:path) $name:ident [$($tp:ident),*] { $($f:ident),* }) => {
+        impl<$($tp: $bound),*> $crate::mem::Zero for $name<$($tp),*> {
             fn zero() -> Self {
                 $name { $($f: $crate::mem::Zero::zero()),* }
             }
-            const NO_POINTERS: bool = true $(&& $crate::mem::no_pointers_in(|s: &Self| &s.$f))*;
+            const NO_POINTERS: bool = true $(&& $crate::mem::no_pointers_in(|s_: &Self| &s_.$f))*;
         }
     };
     // == and hashing go by the compared fields' types, not by bounds on
     // the type parameters: a struct of a *T and an int compares whatever
     // T is.
     (@compare $name:ident [$($tp:ident),*] { $($c:ident : $ct:ty),* }) => {
-        impl<$($tp: $crate::go::GoValue),*> PartialEq for $name<$($tp),*>
+        impl<$($tp),*> std::cmp::PartialEq for $name<$($tp),*>
         where
-            $($ct: PartialEq),*
+            $($ct: std::cmp::PartialEq),*
         {
-            fn eq(&self, __o: &Self) -> bool {
-                true $(&& self.$c == __o.$c)*
+            fn eq(&self, o_: &Self) -> bool {
+                true $(&& self.$c == o_.$c)*
             }
         }
-        impl<$($tp: $crate::go::GoValue),*> $crate::iface::GoHash for $name<$($tp),*>
+        impl<$($tp),*> $crate::iface::GoHash for $name<$($tp),*>
         where
             $($ct: $crate::iface::GoHash),*
         {
-            fn go_hash(&self, __h: &mut dyn std::hash::Hasher) {
-                $($crate::iface::GoHash::go_hash(&self.$c, __h);)*
+            fn go_hash(&self, h_: &mut dyn std::hash::Hasher) {
+                $($crate::iface::GoHash::go_hash(&self.$c, h_);)*
             }
         }
     };
@@ -1918,15 +1867,24 @@ macro_rules! go_newtype {
             fn under(self) -> $u {
                 self.0
             }
-            fn wrap(__u: $u) -> Self {
-                $name(__u $(, $marker)?)
+            fn wrap(u_: $u) -> Self {
+                $name(u_ $(, $marker)?)
             }
             fn under_mut(&mut self) -> &mut $u {
                 &mut self.0
             }
         }
     };
+    (@add $name:ident [$($tp:ident),*] $u:ty) => {
+        impl<$($tp: $crate::go::GoValue),*> std::ops::Add for $name<$($tp),*> {
+            type Output = Self;
+            fn add(self, b_: Self) -> Self {
+                <Self as $crate::go::GoUnder>::wrap(self.0 + b_.0)
+            }
+        }
+    };
     (@number $name:ident [$($tp:ident),*] $u:ty) => {
+        $crate::go_newtype!(@add $name [$($tp),*] $u);
         impl $crate::go::GoNum for $name {
             const IS_FLOAT: bool = <$u as $crate::go::GoNum>::IS_FLOAT;
             const IS_SIGNED: bool = <$u as $crate::go::GoNum>::IS_SIGNED;
@@ -1934,81 +1892,87 @@ macro_rules! go_newtype {
             fn to_i64(self) -> i64 { self.0.to_i64() }
             fn to_u64(self) -> u64 { self.0.to_u64() }
             fn to_f64(self) -> f64 { self.0.to_f64() }
-            fn from_i64(__v: i64) -> Self { $name(<$u as $crate::go::GoNum>::from_i64(__v)) }
-            fn from_u64(__v: u64) -> Self { $name(<$u as $crate::go::GoNum>::from_u64(__v)) }
-            fn from_f64(__v: f64) -> Self { $name(<$u as $crate::go::GoNum>::from_f64(__v)) }
+            fn from_i64(v_: i64) -> Self { $name(<$u as $crate::go::GoNum>::from_i64(v_)) }
+            fn from_u64(v_: u64) -> Self { $name(<$u as $crate::go::GoNum>::from_u64(v_)) }
+            fn from_f64(v_: f64) -> Self { $name(<$u as $crate::go::GoNum>::from_f64(v_)) }
             fn to_c128(self) -> $crate::num::C128 { self.0.to_c128() }
-            fn from_c128(__v: $crate::num::C128) -> Self { $name(<$u as $crate::go::GoNum>::from_c128(__v)) }
+            fn from_c128(v_: $crate::num::C128) -> Self { $name(<$u as $crate::go::GoNum>::from_c128(v_)) }
         }
         impl $crate::go::GoArith for $name {
-            fn div(self, __b: Self) -> Self { $name($crate::go::GoArith::div(self.0, __b.0)) }
-            fn rem(self, __b: Self) -> Self { $name($crate::go::GoArith::rem(self.0, __b.0)) }
+            fn div(self, b_: Self) -> Self { $name($crate::go::GoArith::div(self.0, b_.0)) }
+            fn rem(self, b_: Self) -> Self { $name($crate::go::GoArith::rem(self.0, b_.0)) }
         }
-        impl std::ops::Add for $name { type Output = Self; fn add(self, __b: Self) -> Self { $name(self.0 + __b.0) } }
-        impl std::ops::Sub for $name { type Output = Self; fn sub(self, __b: Self) -> Self { $name(self.0 - __b.0) } }
-        impl std::ops::Mul for $name { type Output = Self; fn mul(self, __b: Self) -> Self { $name(self.0 * __b.0) } }
+        impl std::ops::Sub for $name { type Output = Self; fn sub(self, b_: Self) -> Self { $name(self.0 - b_.0) } }
+        impl std::ops::Mul for $name { type Output = Self; fn mul(self, b_: Self) -> Self { $name(self.0 * b_.0) } }
         impl $crate::go::GoNeg for $name { fn go_neg(self) -> Self { $name($crate::go::go_neg(self.0)) } }
     };
     (@integer $name:ident [$($tp:ident),*] $u:ty) => {
         impl $crate::num::GoInt for $name {
-            fn go_div(self, __b: Self) -> Self { $name(self.0.go_div(__b.0)) }
-            fn go_rem(self, __b: Self) -> Self { $name(self.0.go_rem(__b.0)) }
-            fn go_shl(self, __s: u64) -> Self { $name(self.0.go_shl(__s)) }
-            fn go_shr(self, __s: u64) -> Self { $name(self.0.go_shr(__s)) }
+            fn go_div(self, b_: Self) -> Self { $name(self.0.go_div(b_.0)) }
+            fn go_rem(self, b_: Self) -> Self { $name(self.0.go_rem(b_.0)) }
+            fn go_shl(self, s_: u64) -> Self { $name(self.0.go_shl(s_)) }
+            fn go_shr(self, s_: u64) -> Self { $name(self.0.go_shr(s_)) }
         }
-        impl std::ops::BitAnd for $name { type Output = Self; fn bitand(self, __b: Self) -> Self { $name(self.0 & __b.0) } }
-        impl std::ops::BitOr for $name { type Output = Self; fn bitor(self, __b: Self) -> Self { $name(self.0 | __b.0) } }
-        impl std::ops::BitXor for $name { type Output = Self; fn bitxor(self, __b: Self) -> Self { $name(self.0 ^ __b.0) } }
+        impl std::ops::BitAnd for $name { type Output = Self; fn bitand(self, b_: Self) -> Self { $name(self.0 & b_.0) } }
+        impl std::ops::BitOr for $name { type Output = Self; fn bitor(self, b_: Self) -> Self { $name(self.0 | b_.0) } }
+        impl std::ops::BitXor for $name { type Output = Self; fn bitxor(self, b_: Self) -> Self { $name(self.0 ^ b_.0) } }
         impl std::ops::Not for $name { type Output = Self; fn not(self) -> Self { $name(!self.0) } }
     };
     // == and hashing go by the underlying type, not by bounds on the type
     // parameters: `type ID[T any] int` compares whatever T is.
     (@compare $name:ident [$($tp:ident),*] $u:ty) => {
-        impl<$($tp: $crate::go::GoValue),*> PartialEq for $name<$($tp),*>
+        impl<$($tp: $crate::go::GoValue),*> std::cmp::PartialEq for $name<$($tp),*>
         where
-            $u: PartialEq,
+            $u: std::cmp::PartialEq,
         {
-            fn eq(&self, __o: &Self) -> bool {
-                self.0 == __o.0
+            fn eq(&self, o_: &Self) -> bool {
+                self.0 == o_.0
             }
         }
         impl<$($tp: $crate::go::GoValue),*> $crate::iface::GoHash for $name<$($tp),*>
         where
             $u: $crate::iface::GoHash,
         {
-            fn go_hash(&self, __h: &mut dyn std::hash::Hasher) {
-                $crate::iface::GoHash::go_hash(&self.0, __h)
+            fn go_hash(&self, h_: &mut dyn std::hash::Hasher) {
+                $crate::iface::GoHash::go_hash(&self.0, h_)
             }
         }
     };
     // A slice, an array or a pointer to an array, which generic code over
     // a union of them indexes.
+    (@array $name:ident [$($tp:ident),*] $u:ty) => {
+        $crate::go_newtype!(@seq $name [$($tp),*] $u);
+        impl<$($tp: $crate::go::GoValue),*> $crate::GoArray for $name<$($tp),*> {
+            const LEN: usize = <$u as $crate::GoArray>::LEN;
+        }
+    };
     (@seq $name:ident [$($tp:ident),*] $u:ty) => {
-        impl<$($tp: $crate::go::GoValue),*> std::ops::Index<$crate::At> for $name<$($tp),*> {
-            type Output = <$u as $crate::GoSeq>::Elem;
-            fn index(&self, __i: $crate::At) -> &Self::Output {
-                &self.0[__i]
-            }
-        }
-        impl<$($tp: $crate::go::GoValue),*> std::ops::IndexMut<$crate::At> for $name<$($tp),*> {
-            fn index_mut(&mut self, __i: $crate::At) -> &mut Self::Output {
-                &mut self.0[__i]
-            }
-        }
         impl<$($tp: $crate::go::GoValue),*> $crate::GoSeq for $name<$($tp),*> {
             type Elem = <$u as $crate::GoSeq>::Elem;
-            fn len(&self) -> isize {
-                $crate::GoSeq::len(&self.0)
+            type Saved = <$u as $crate::GoSeq>::Saved;
+            fn len(base_: $crate::Ptr<Self>) -> isize {
+                $crate::GoSeq::len($crate::addr!(base_.0))
+            }
+            fn cap(base_: $crate::Ptr<Self>) -> isize {
+                $crate::GoSeq::cap($crate::addr!(base_.0))
+            }
+            #[inline]
+            fn save(base_: impl std::ops::FnOnce() -> $crate::Ptr<Self>) -> Self::Saved {
+                <$u as $crate::GoSeq>::save(|| $crate::addr!((base_()).0))
+            }
+            #[inline]
+            fn element(base_: impl std::ops::FnOnce() -> $crate::Ptr<Self>, saved_: Self::Saved, i_: isize) -> $crate::Ptr<Self::Elem> {
+                <$u as $crate::GoSeq>::element(|| $crate::addr!((base_()).0), saved_, i_)
             }
         }
     };
     (@order $name:ident [$($tp:ident),*] $u:ty) => {
-        impl<$($tp: $crate::go::GoValue),*> PartialOrd for $name<$($tp),*>
+        impl<$($tp: $crate::go::GoValue),*> std::cmp::PartialOrd for $name<$($tp),*>
         where
-            $u: PartialOrd,
+            $u: std::cmp::PartialOrd,
         {
-            fn partial_cmp(&self, __o: &Self) -> Option<std::cmp::Ordering> {
-                self.0.partial_cmp(&__o.0)
+            fn partial_cmp(&self, o_: &Self) -> std::option::Option<std::cmp::Ordering> {
+                std::cmp::PartialOrd::partial_cmp(&self.0, &o_.0)
             }
         }
         impl<$($tp: $crate::go::GoValue),*> $crate::go::GoMinMax for $name<$($tp),*>
@@ -2027,19 +1991,17 @@ pub mod prelude {
         defer_scope, go_convert, go_div, go_float_to_int, go_index, go_max, go_min, go_print, go_rem, go_shl, go_shr, select, error, go_neg, GoBytes, GoEq, GoInteger, GoNeg, GoNum, GoNumber, GoNumeric, GoOrdered, GoType, GoUnder, GoValue, Variadic,
     };
     pub use crate::chan::{Chan, RecvChan, SendChan};
-    pub use crate::func::{go_spawn, Func};
+    pub use crate::func::go_spawn;
     // Field, Kind, Method, Type and Val, the descriptors' parts, are
     // not here: Go programs name their own types so (go/ast.Field,
     // reflect.Kind), and generated code writes gort::Field instead.
     pub use crate::iface::{GoHash, Iface, NonEmpty};
-    pub use crate::map::Map;
     pub use crate::mem::{Ptr, UPtr, Zero};
     pub use crate::num::{C128, C64};
-    pub use crate::panic::{go_panic, recover};
-    pub use crate::slice::{copy, copy_string, Slice};
+    pub use crate::panic::go_panic;
+    pub use crate::slice::copy_string;
     pub use crate::string::GoString;
-    pub use crate::{go_interface, go_newtype, go_struct};
-    pub use std::sync::Arc;
+    pub use crate::{addr, get, go_interface, go_metadata, go_newtype, go_struct, set};
 }
 
 /// Negation as Go's: wrapping for integers, unsigned ones included.
@@ -2086,7 +2048,41 @@ pub trait GoBytes: Sized {
     fn from_bytes(b: Slice<u8>) -> Self;
 }
 
-impl GoBytes for GoString {
+impl<T: GoUnder<Under: ByteSeq> + Copy> GoBytes for T {
+    fn len(&self) -> isize {
+        ByteSeq::len(&self.under())
+    }
+    fn byte_at(&self, i: isize) -> u8 {
+        ByteSeq::byte_at(&self.under(), i)
+    }
+    fn slice(&self, lo: Option<isize>, hi: Option<isize>, max: Option<isize>) -> Self {
+        Self::wrap(ByteSeq::slice(&self.under(), lo, hi, max))
+    }
+    fn to_go_string(&self) -> GoString {
+        ByteSeq::to_go_string(&self.under())
+    }
+    fn to_bytes(&self) -> Slice<u8> {
+        ByteSeq::to_bytes(&self.under())
+    }
+    fn from_go_string(s: GoString) -> Self {
+        Self::wrap(ByteSeq::from_go_string(s))
+    }
+    fn from_bytes(b: Slice<u8>) -> Self {
+        Self::wrap(ByteSeq::from_bytes(b))
+    }
+}
+
+pub trait ByteSeq: Sized {
+    fn len(&self) -> isize;
+    fn byte_at(&self, i: isize) -> u8;
+    fn slice(&self, lo: Option<isize>, hi: Option<isize>, max: Option<isize>) -> Self;
+    fn to_go_string(&self) -> GoString;
+    fn to_bytes(&self) -> Slice<u8>;
+    fn from_go_string(s: GoString) -> Self;
+    fn from_bytes(b: Slice<u8>) -> Self;
+}
+
+impl ByteSeq for GoString {
     fn len(&self) -> isize {
         GoString::len(self)
     }
@@ -2110,7 +2106,7 @@ impl GoBytes for GoString {
     }
 }
 
-impl GoBytes for Slice<u8> {
+impl ByteSeq for Slice<u8> {
     fn len(&self) -> isize {
         Slice::len(self)
     }
@@ -2177,12 +2173,12 @@ macro_rules! go_interface {
         impl<$($tp),*> $crate::go::GoInterface for $name<$($tp),*> {
             const ITAB: bool = $itab;
         }
-        impl<$($tp),*> Copy for $name<$($tp),*> {}
-        impl<$($tp),*> Clone for $name<$($tp),*> {
+        impl<$($tp),*> std::marker::Copy for $name<$($tp),*> {}
+        impl<$($tp),*> std::clone::Clone for $name<$($tp),*> {
             fn clone(&self) -> Self {
-                let mut c: Self = $crate::mem::Zero::zero();
-                c.0 = self.0.clone();
-                c
+                let mut c_: Self = $crate::mem::Zero::zero();
+                c_.0 = std::clone::Clone::clone(&self.0);
+                c_
             }
         }
         impl<$($tp),*> $crate::mem::Zero for $name<$($tp),*> {
@@ -2190,19 +2186,19 @@ macro_rules! go_interface {
                 $name($($zero)*)
             }
         }
-        impl<$($tp),*> PartialEq for $name<$($tp),*> {
-            fn eq(&self, __o: &Self) -> bool {
-                self.0 == __o.0
+        impl<$($tp),*> std::cmp::PartialEq for $name<$($tp),*> {
+            fn eq(&self, o_: &Self) -> bool {
+                self.0 == o_.0
             }
         }
         impl<$($tp),*> $crate::iface::GoHash for $name<$($tp),*> {
-            fn go_hash(&self, __h: &mut dyn std::hash::Hasher) {
-                $crate::iface::GoHash::go_hash(&self.0, __h)
+            fn go_hash(&self, h_: &mut dyn std::hash::Hasher) {
+                $crate::iface::GoHash::go_hash(&self.0, h_)
             }
         }
         impl<$($tp),*> $crate::print::Printable for $name<$($tp),*> {
-            fn print_to(&self, __out: &mut Vec<u8>) {
-                $crate::print::Printable::print_to(&self.0, __out)
+            fn print_to(&self, out_: &mut std::vec::Vec<u8>) {
+                $crate::print::Printable::print_to(&self.0, out_)
             }
         }
         impl<$($tp),*> std::ops::Deref for $name<$($tp),*> {

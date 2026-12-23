@@ -1,0 +1,30 @@
+exec_command_non_utf8_dir_goroutines: works in a folder whose files have names that are not UTF-8, which macOS refuses
+exec_command_non_utf8_dir: works in a folder whose files have names that are not UTF-8, which macOS refuses
+filepath_eval_symlinks_non_utf8_goroutines: works in a folder whose files have names that are not UTF-8, which macOS refuses
+filepath_eval_symlinks_non_utf8: works in a folder whose files have names that are not UTF-8, which macOS refuses
+os_chdir_paths_goroutines: makes files whose names are not UTF-8, which macOS refuses
+os_chdir_paths: makes files whose names are not UTF-8, which macOS refuses
+os_create_remove_non_utf8_goroutines: works in a folder whose files have names that are not UTF-8, which macOS refuses
+os_create_remove_non_utf8: works in a folder whose files have names that are not UTF-8, which macOS refuses
+os_file_path_non_utf8_goroutines: works in a folder whose files have names that are not UTF-8, which macOS refuses
+os_file_path_non_utf8: works in a folder whose files have names that are not UTF-8, which macOS refuses
+os_getwd_non_utf8_goroutines: works in a folder whose files have names that are not UTF-8, which macOS refuses
+os_getwd_non_utf8: works in a folder whose files have names that are not UTF-8, which macOS refuses
+os_link_paths_goroutines: makes files whose names are not UTF-8, which macOS refuses
+os_link_paths: makes files whose names are not UTF-8, which macOS refuses
+os_mkdir_paths_goroutines: makes files whose names are not UTF-8, which macOS refuses
+os_mkdir_paths: makes files whose names are not UTF-8, which macOS refuses
+os_mkdirall_non_utf8_goroutines: works in a folder whose files have names that are not UTF-8, which macOS refuses
+os_mkdirall_non_utf8: works in a folder whose files have names that are not UTF-8, which macOS refuses
+os_open_readdir_non_utf8_goroutines: works in a folder whose files have names that are not UTF-8, which macOS refuses
+os_open_readdir_non_utf8: works in a folder whose files have names that are not UTF-8, which macOS refuses
+os_readdir_non_utf8_goroutines: works in a folder whose files have names that are not UTF-8, which macOS refuses
+os_readdir_non_utf8: works in a folder whose files have names that are not UTF-8, which macOS refuses
+os_rename_paths_goroutines: makes files whose names are not UTF-8, which macOS refuses
+os_rename_paths: makes files whose names are not UTF-8, which macOS refuses
+os_stat_lstat_non_utf8_goroutines: works in a folder whose files have names that are not UTF-8, which macOS refuses
+os_stat_lstat_non_utf8: works in a folder whose files have names that are not UTF-8, which macOS refuses
+os_symlink_paths_goroutines: makes files whose names are not UTF-8, which macOS refuses
+os_symlink_paths: makes files whose names are not UTF-8, which macOS refuses
+os_truncate_paths_goroutines: makes files whose names are not UTF-8, which macOS refuses
+os_truncate_paths: makes files whose names are not UTF-8, which macOS refuses

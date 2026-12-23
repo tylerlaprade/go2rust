@@ -15,6 +15,13 @@ import (
 
 // ---- Functions (translation_rules.md 3.11, 3.12, 4.5).
 
+func functionIdent(d *ast.FuncDecl) string {
+	if d.Recv != nil {
+		return memberIdent(d.Name.Name)
+	}
+	return ident(d.Name.Name)
+}
+
 // funcDecl writes a function, or a method as an associated function of
 // its receiver's type.
 func (e *Emitter) funcDecl(d *ast.FuncDecl) string {
@@ -23,7 +30,7 @@ func (e *Emitter) funcDecl(d *ast.FuncDecl) string {
 		// and drops it.
 		return ""
 	}
-	if d.Body == nil {
+	if d.Body == nil || panicsWith(d, `"unreachable; must be intrinsicified"`) {
 		return e.nativeFunc(d)
 	}
 	fn := e.facts.Funcs[d]
@@ -50,16 +57,16 @@ func (e *Emitter) funcDecl(d *ast.FuncDecl) string {
 		params = append(params, e.sigParam(fn.Sig, i, &prologue))
 	}
 	tparams := e.typeParams(typeParamList(fn.Sig.TypeParams()))
-	if d.Recv != nil {
-		// A method's type parameters are its receiver type's, on the impl.
-		tparams = ""
-	}
 	res := e.tupleType(fn.Sig.Results())
-	head := fmt.Sprintf("%spub fn %s%s(%s)", docComment(d.Doc), ident(d.Name.Name), tparams, strings.Join(params, ", "))
+	head := fmt.Sprintf("%spub fn %s%s(%s)", docMark(d.Pos()), functionIdent(d), tparams, strings.Join(params, ", "))
 	if res != "()" {
 		head += " -> " + res
 	}
-	body := entryMark(d.Body) + prologue.String() + e.funcBody(fn, d.Body) + exitMark(d)
+	stmts := ""
+	if !e.isEscapeIntrinsic(d) {
+		stmts = e.funcBody(fn, d.Body)
+	}
+	body := entryMark(d.Body) + prologue.String() + stmts + exitMark(d)
 	out := head + " {\n" + body + "}\n"
 	if d.Name.Name == "main" && d.Recv == nil && e.pkg.Name() == "main" {
 		out = strings.Replace(out, "pub fn main()", "pub fn main_go()", 1)
@@ -69,14 +76,40 @@ func (e *Emitter) funcDecl(d *ast.FuncDecl) string {
 		// order by the package's initializer.
 		for i, fd := range e.initFuncs() {
 			if fd == d {
-				out = strings.Replace(out, "pub fn init()", fmt.Sprintf("pub fn init_%d()", i+1), 1)
+				out = strings.Replace(out, "pub fn init()", fmt.Sprintf("pub fn init_%d_()", i+1), 1)
 			}
 		}
 	}
 	if impl != "" {
 		out = impl + " {\n" + out + "}\n"
 	}
-	return out + "\n"
+	return out + trailingMark(d.Pos(), d.End()) + "\n"
+}
+
+func (e *Emitter) isEscapeIntrinsic(d *ast.FuncDecl) bool {
+	switch e.pkg.Path() {
+	case "internal/abi", "hash/maphash":
+	default:
+		return false
+	}
+	return panicsWith(d, `"intrinsic"`)
+}
+
+func panicsWith(d *ast.FuncDecl, message string) bool {
+	if len(d.Body.List) != 1 {
+		return false
+	}
+	stmt, ok := d.Body.List[0].(*ast.ExprStmt)
+	if !ok {
+		return false
+	}
+	call, ok := stmt.X.(*ast.CallExpr)
+	if !ok || len(call.Args) != 1 {
+		return false
+	}
+	fun, ok := call.Fun.(*ast.Ident)
+	arg, isLit := call.Args[0].(*ast.BasicLit)
+	return ok && fun.Name == "panic" && isLit && arg.Value == message
 }
 
 // implHeader opens the impl block of a method's receiver type. A
@@ -131,7 +164,7 @@ func (e *Emitter) sigParam(sig *types.Signature, i int, prologue *strings.Builde
 // one, which Rust does not allow, its place in the list.
 func tparamName(tp *types.TypeParam) string {
 	if tp.Obj().Name() == "_" {
-		return fmt.Sprintf("_T%d", tp.Index())
+		return fmt.Sprintf("_T%d_", tp.Index())
 	}
 	return ident(tp.Obj().Name())
 }
@@ -178,6 +211,16 @@ func (e *Emitter) bound(tp *types.TypeParam) string {
 			// conversion and literals, which reshape it (4.8).
 			return strings.Join(bs, " + ")
 		}
+		switch u := c.(type) {
+		case *types.Array:
+			bs = append(bs, "gort::GoArray<Elem = "+e.rustType(u.Elem())+">")
+		case *types.Slice:
+			bs = append(bs, "gort::GoSeq<Elem = "+e.rustType(u.Elem())+">")
+		case *types.Pointer:
+			if a, ok := u.Elem().Underlying().(*types.Array); ok {
+				bs = append(bs, "gort::GoSeq<Elem = "+e.rustType(a.Elem())+">")
+			}
+		}
 		// One underlying type: the value's operations are that type's.
 		return strings.Join(append(bs, "GoUnder<Under = "+e.rustType(c)+">"), " + ")
 	}
@@ -220,9 +263,9 @@ func (e *Emitter) funcBody(fn *facts.Func, body *ast.BlockStmt) string {
 		// call: only then does its recover() stop the panic (3.12). A
 		// function, which a deferred func value names by its code, names
 		// its code too.
-		check := fmt.Sprintf("gort::panic::deferred_frame(%s)", rustStrLit(id))
+		check := fmt.Sprintf("gort::panic::deferred_frame(%s)", id)
 		if d, ok := fn.Node.(*ast.FuncDecl); ok && d.Recv == nil {
-			check = fmt.Sprintf("gort::panic::deferred_frame_of(%s, self::%s%s)", rustStrLit(id), ident(d.Name.Name), turbofish(fn.Sig.TypeParams()))
+			check = fmt.Sprintf("gort::panic::deferred_frame_of(%s, self::%s%s)", id, ident(d.Name.Name), turbofish(fn.Sig.TypeParams()))
 		}
 		b.WriteString("let recover_frame = " + check + ";\n")
 	}
@@ -231,7 +274,7 @@ func (e *Emitter) funcBody(fn *facts.Func, body *ast.BlockStmt) string {
 	for _, r := range fn.Results {
 		b.WriteString(e.declareVar(r, e.zeroValue(r.Type())))
 	}
-	stmts := e.stmtList(body.List)
+	stmts := e.blockBody(body)
 	if !fn.HasDefer {
 		return b.String() + stmts + e.fallOffEnd(fn)
 	}
@@ -263,26 +306,15 @@ func (e *Emitter) funcBody(fn *facts.Func, body *ast.BlockStmt) string {
 	return b.String()
 }
 
-// frameID names a function for recover (gort::panic::deferred_frame):
-// a declared function or method by its full name, a function literal by
-// its place in the package (pkg.func@file:offset); "" for the body of a
-// range over a function, which is its function's. Package main is main.
 func (e *Emitter) frameID(n ast.Node) string {
 	switch n := n.(type) {
 	case *ast.FuncDecl:
 		if f, ok := e.facts.Types.Defs[n.Name].(*types.Func); ok {
-			return frameName(f)
+			return rustStrLit(frameName(f))
 		}
 	case *ast.FuncLit:
-		// Its file, by the order of the package's files, and its byte
-		// offset there: a token.Pos depends on the order the files were
-		// loaded in, and the output must not.
-		for i := 0; i < e.pkg.Scope().NumChildren(); i++ {
-			if fs := e.pkg.Scope().Child(i); fs.Pos() <= n.Pos() && n.Pos() < fs.End() {
-				return fmt.Sprintf("%s.func@%d:%d", keyPkgPath(e.pkg), i, n.Pos()-fs.Pos())
-			}
-		}
-		return keyPkgPath(e.pkg) + ".func"
+		file := e.pkg.Scope().Child(e.fileIndex(n.Pos()))
+		return fmt.Sprintf("concat!(module_path!(), \":%d\")", n.Pos()-file.Pos())
 	}
 	return ""
 }
@@ -373,14 +405,65 @@ func (e *Emitter) nativeFunc(d *ast.FuncDecl) string {
 		args = append(args, n)
 	}
 	res := e.tupleType(sig.Results())
-	head := fmt.Sprintf("pub fn %s(%s)", ident(d.Name.Name), strings.Join(params, ", "))
+	head := fmt.Sprintf("%spub fn %s(%s)", docMark(d.Pos()), functionIdent(d), strings.Join(params, ", "))
 	if res != "()" {
 		head += " -> " + res
+	}
+	if body := trampolineBody(d); body != "" {
+		return fmt.Sprintf("%s {\n%s}\n\n", head, body)
 	}
 	if call := e.linkedCall(d, args); call != "" {
 		return fmt.Sprintf("%s {\n    %s\n}\n\n", head, call)
 	}
-	return fmt.Sprintf("%s {\n    gort::native::%s::%s(%s)\n}\n\n", head, nativeModule(e.pkg.Path()), ident(d.Name.Name), strings.Join(args, ", "))
+	return fmt.Sprintf("%s {\n    gort::native::%s::%s(%s)\n}\n\n", head, nativeModule(e.pkg.Path()), functionIdent(d), strings.Join(args, ", "))
+}
+
+func trampolineBody(d *ast.FuncDecl) string {
+	if d.Doc == nil {
+		return ""
+	}
+	for _, c := range d.Doc.List {
+		f := strings.Fields(strings.TrimPrefix(c.Text, "//go:cgo_import_dynamic "))
+		if !strings.HasPrefix(c.Text, "//go:cgo_import_dynamic ") || len(f) != 3 || f[0]+"_trampoline" != d.Name.Name {
+			continue
+		}
+		return fmt.Sprintf("    %s\n    extern \"C\" {\n        %s\n        static %s: u8;\n    }\n    gort::trampoline(&raw const %s)\n", linkAttribute(strings.Trim(f[2], `"`)), linkName(f[1]), f[0], f[0])
+	}
+	return ""
+}
+
+func linkName(symbol string) string {
+	switch symbol {
+	case "fdopendir", "readdir_r", "getfsstat":
+		return fmt.Sprintf("#[cfg_attr(target_arch = \"x86_64\", link_name = %q)]\n        #[cfg_attr(not(target_arch = \"x86_64\"), link_name = %q)]", symbol+"$INODE64", symbol)
+	default:
+		return fmt.Sprintf("#[link_name = %q]", symbol)
+	}
+}
+
+func linkAttribute(path string) string {
+	name := path[strings.LastIndex(path, "/")+1:]
+	if strings.Contains(path, ".framework/") {
+		return fmt.Sprintf("#[link(name = %q, kind = \"framework\")]", name)
+	}
+	name, _, _ = strings.Cut(strings.TrimPrefix(name, "lib"), ".")
+	return fmt.Sprintf("#[link(name = %q)]", name)
+}
+
+func Linkname(comment string) ([]string, bool) {
+	rest, ok := strings.CutPrefix(comment, "//go:linkname ")
+	if !ok {
+		rest, ok = strings.CutPrefix(comment, "//go:linknamestd ")
+	}
+	return strings.Fields(rest), ok
+}
+
+func LinknameTarget(comment, name string) (string, bool) {
+	args, ok := Linkname(comment)
+	if !ok || len(args) != 2 || args[0] != name {
+		return "", false
+	}
+	return args[1], true
 }
 
 // linkedCall is the body of a function declared without one whose
@@ -392,11 +475,10 @@ func (e *Emitter) linkedCall(d *ast.FuncDecl, args []string) string {
 		return ""
 	}
 	for _, c := range d.Doc.List {
-		f := strings.Fields(strings.TrimPrefix(c.Text, "//go:linkname "))
-		if !strings.HasPrefix(c.Text, "//go:linkname ") || len(f) != 2 || f[0] != d.Name.Name {
+		target, ok := LinknameTarget(c.Text, d.Name.Name)
+		if !ok || target == e.pkg.Path()+"."+d.Name.Name {
 			continue
 		}
-		target := f[1]
 		slash := strings.LastIndex(target, "/")
 		dot := strings.Index(target[slash+1:], ".")
 		if dot < 0 {
@@ -428,11 +510,16 @@ func (e *Emitter) linkedCall(d *ast.FuncDecl, args []string) string {
 			if !ok {
 				return ""
 			}
-			return fmt.Sprintf("%s::%s(%s)", e.objName(tn), ident(sym[i+1:]), strings.Join(args, ", "))
+			return fmt.Sprintf("%s::%s(%s)", e.objName(tn), memberIdent(sym[i+1:]), strings.Join(args, ", "))
 		}
-		// A function that names itself (//go:linkname clone maps.clone)
-		// is one the runtime pushes to the package: a native.
-		if fn, ok := pkg.Scope().Lookup(sym).(*types.Func); ok && fn != e.facts.Types.Defs[d.Name] {
+		if fn, ok := pkg.Scope().Lookup(sym).(*types.Func); ok {
+			from := e.facts.Types.Defs[d.Name].Type().(*types.Signature).Params()
+			to := fn.Type().(*types.Signature).Params()
+			for i := range args {
+				if i < to.Len() && !types.Identical(from.At(i).Type(), to.At(i).Type()) {
+					args[i] = e.convertValue(args[i], from.At(i).Type(), to.At(i).Type())
+				}
+			}
 			return fmt.Sprintf("%s(%s)", e.objName(fn), strings.Join(args, ", "))
 		}
 		return ""
@@ -447,12 +534,14 @@ func nativeModule(path string) string {
 
 // ---- Declarations of types, variables and constants (3.1).
 
-func (e *Emitter) genDecl(d *ast.GenDecl) string {
-	var b strings.Builder
+func (e *Emitter) genDecl(d *ast.GenDecl) (string, string) {
+	var b, support strings.Builder
 	for _, s := range d.Specs {
 		switch s := s.(type) {
 		case *ast.TypeSpec:
-			b.WriteString(e.typeSpec(s, d))
+			decl, extra := e.typeSpec(s)
+			b.WriteString(decl)
+			support.WriteString(extra)
 		case *ast.ValueSpec:
 			if d.Tok == token.CONST {
 				b.WriteString(e.constSpec(s, d))
@@ -462,23 +551,23 @@ func (e *Emitter) genDecl(d *ast.GenDecl) string {
 		case *ast.ImportSpec:
 		}
 	}
-	return b.String()
+	if d.Rparen.IsValid() && d.Tok != token.IMPORT {
+		b.WriteString(commentMark(d.Rparen))
+	}
+	return b.String(), support.String()
 }
 
 // typeSpec declares a named type: a struct, a newtype, or for an
 // interface the trait its values' methods are called through.
-func (e *Emitter) typeSpec(s *ast.TypeSpec, d *ast.GenDecl) string {
+func (e *Emitter) typeSpec(s *ast.TypeSpec) (string, string) {
 	if s.Name.Name == "_" {
 		// Nothing can name a type named _: Go checks it and drops it.
-		return ""
+		return "", ""
 	}
 	obj := e.facts.Types.Defs[s.Name].(*types.TypeName)
-	doc := docComment(s.Doc)
-	if doc == "" && len(d.Specs) == 1 {
-		doc = docComment(d.Doc)
-	}
+	doc := docMark(s.Pos()) + trailingAboveMark(s.Pos(), s.End())
 	if obj.IsAlias() {
-		return fmt.Sprintf("%spub type %s = %s;\n\n", doc, e.objName(obj), e.rustType(obj.Type()))
+		return fmt.Sprintf("%spub type %s = %s;\n\n", doc, e.objName(obj), e.rustType(obj.Type())), ""
 	}
 	named := obj.Type().(*types.Named)
 	name := e.objName(obj)
@@ -486,9 +575,11 @@ func (e *Emitter) typeSpec(s *ast.TypeSpec, d *ast.GenDecl) string {
 	tparams := typeArgsOf(named)
 	switch u := named.Underlying().(type) {
 	case *types.Struct:
-		return doc + e.structDecl(name, tparams, u, named) + e.goTypeImpls(named)
+		decl, support := e.structDecl(name, tparams, u, named, s.Type)
+		return doc + decl, support
 	case *types.Interface:
-		return doc + e.interfaceDecl(name, u, named)
+		decl, support := e.interfaceDecl(name, u, named, s.Type)
+		return doc + decl, support
 	default:
 		flags := ""
 		if types.Comparable(u) {
@@ -498,25 +589,38 @@ func (e *Emitter) typeSpec(s *ast.TypeSpec, d *ast.GenDecl) string {
 			flags += ", order"
 		}
 		switch u := u.(type) {
-		case *types.Slice, *types.Array:
+		case *types.Array:
+			flags += ", array"
+		case *types.Slice:
 			flags += ", seq"
 		case *types.Pointer:
 			if _, ok := u.Elem().Underlying().(*types.Array); ok {
 				flags += ", seq"
 			}
 		}
-		if b, ok := u.(*types.Basic); ok && b.Info()&types.IsNumeric != 0 && len(facts.TypeParamsOf(named)) == 0 {
-			flags += ", number"
-			if b.Info()&types.IsInteger != 0 {
-				flags += ", integer"
+		if b, ok := u.(*types.Basic); ok {
+			switch {
+			case b.Info()&types.IsNumeric != 0 && len(facts.TypeParamsOf(named)) == 0:
+				flags += ", number"
+				if b.Info()&types.IsInteger != 0 {
+					flags += ", integer"
+				}
+			case b.Info()&(types.IsNumeric|types.IsString) != 0:
+				flags += ", add"
 			}
 		}
+		inner := e.rustType(u)
+		marker, marked := "", ""
 		if newtypeMarked(named) {
 			// A type parameter the underlying type leaves unused, as in
 			// type ID[T any] int, is held by a marker.
-			return fmt.Sprintf("%s#[derive(Clone, Copy)]\n#[repr(transparent)]\npub struct %s%s(pub %s, pub std::marker::PhantomData<fn() -> (%s,)>);\ngo_newtype!(%s%s marked, %s%s);\n", doc, name, tparams, e.rustType(u), strings.Trim(tparams, "<>"), name, typeArgsOf(named), e.rustType(u), flags) + e.goTypeImpls(named)
+			marker = fmt.Sprintf(", pub std::marker::PhantomData<fn() -> (%s,)>", strings.Trim(tparams, "<>"))
+			marked = " marked"
 		}
-		return fmt.Sprintf("%s#[derive(Clone, Copy)]\n#[repr(transparent)]\npub struct %s%s(pub %s);\ngo_newtype!(%s%s, %s%s);\n", doc, name, tparams, e.rustType(u), name, typeArgsOf(named), e.rustType(u), flags) + e.goTypeImpls(named)
+		decl := fmt.Sprintf("%s#[derive(Clone, Copy)]\n#[repr(transparent)]\npub struct %s%s(pub %s%s);\n\n", doc, name, tparams, inner, marker)
+		support := fmt.Sprintf("go_metadata! {\n    newtype %s%s(%s, %s)\n    %s%s => %s;\n%s}\n\n",
+			e.metadataName(named), marked, e.metadataHeader(named), kindOf(named), inner, flags, e.typeParts(named), e.goTypeImpls(named))
+		return decl, support
 	}
 }
 
@@ -572,45 +676,68 @@ func typeArgsOf(n *types.Named) string {
 // Its fields are laid out in order, as Go lays them out, so a pointer
 // converts to a pointer to another struct type with the same fields
 // (translation_rules.md 4.8).
-func (e *Emitter) structDecl(name, tparams string, st *types.Struct, named *types.Named) string {
+func (e *Emitter) structDecl(name, tparams string, st *types.Struct, named *types.Named, syntax ast.Expr) (string, string) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "#[derive(Clone, Copy)]\n#[repr(C)]\npub struct %s%s {\n", name, tparams)
-	var fields []string
+	var fields strings.Builder
+	declared := fieldSyntax(syntax, st.NumFields())
 	for i := 0; i < st.NumFields(); i++ {
 		f := st.Field(i)
 		fname := fieldIdent(st, i)
-		fields = append(fields, fname)
+		fields.WriteString(e.fieldRow(st, i))
+		if declared[i] != nil && (i == 0 || declared[i-1] != declared[i]) {
+			b.WriteString(docMark(declared[i].Pos()))
+		}
 		fmt.Fprintf(&b, "    pub %s: %s,\n", fname, e.rustType(f.Type()))
+		if declared[i] != nil && (i == st.NumFields()-1 || declared[i+1] != declared[i]) {
+			b.WriteString(trailingMark(declared[i].Pos(), declared[i].End()))
+		}
 	}
+	if body, ok := ast.Unparen(syntax).(*ast.StructType); ok {
+		b.WriteString(commentMark(body.Fields.Closing))
+	}
+	marker := ""
 	if unused := unusedTypeParams(named, st); len(unused) > 0 {
 		// Rust requires a struct to use its type parameters: a marker
 		// that takes no space uses the ones no field does.
-		fields = append(fields, phantomField)
-		fmt.Fprintf(&b, "    pub %s: std::marker::PhantomData<fn() -> (%s,)>,\n", phantomField, strings.Join(unused, ", "))
+		typ := "std::marker::PhantomData<fn() -> (" + strings.Join(unused, ", ") + ",)>"
+		marker = fmt.Sprintf(" [marker %s: %s]", phantomField, typ)
+		fmt.Fprintf(&b, "    pub %s: %s,\n", phantomField, typ)
 	}
-	b.WriteString("}\n")
-	args := typeArgsOf(named)
-	compare := ""
-	if comparableShape(named) {
-		// Go's == compares every field but the blank ones. A generic
-		// struct compares when its type arguments do: the impl's bounds
-		// are its fields' types.
-		var cmp []string
-		for i := 0; i < st.NumFields(); i++ {
-			if st.Field(i).Name() != "_" {
-				cmp = append(cmp, fieldIdent(st, i)+": "+e.rustType(st.Field(i).Type()))
-			}
-		}
-		compare = " compare { " + strings.Join(cmp, ", ") + " }"
-	}
-	fmt.Fprintf(&b, "go_struct!(%s%s { %s }%s);\n", name, args, strings.Join(fields, ", "), compare)
-	return b.String()
+	b.WriteString("}\n\n")
+	support := fmt.Sprintf("go_metadata! {\n    struct %s(%s)%s {\n%s    }\n%s}\n\n",
+		e.metadataName(named), e.metadataHeader(named), marker, fields.String(), e.goTypeImpls(named))
+	return b.String(), support
 }
 
-// phantomField is the field a generic struct has for type parameters no
-// Go field uses. It is a reserved name: a Go field of that name is
-// written with a trailing underscore.
-const phantomField = "_types"
+func fieldSyntax(syntax ast.Expr, fields int) []*ast.Field {
+	declared := make([]*ast.Field, 0, fields)
+	if body, ok := ast.Unparen(syntax).(*ast.StructType); ok {
+		for _, f := range body.Fields.List {
+			for range max(1, len(f.Names)) {
+				declared = append(declared, f)
+			}
+		}
+	}
+	if len(declared) != fields {
+		return make([]*ast.Field, fields)
+	}
+	return declared
+}
+
+func methodSyntax(syntax ast.Expr) map[string]*ast.Field {
+	declared := map[string]*ast.Field{}
+	if body, ok := ast.Unparen(syntax).(*ast.InterfaceType); ok {
+		for _, f := range body.Methods.List {
+			for _, name := range f.Names {
+				declared[name.Name] = f
+			}
+		}
+	}
+	return declared
+}
+
+const phantomField = "_types_"
 
 // unusedTypeParams are a generic struct's type parameters that none of
 // its fields' types mentions.
@@ -683,9 +810,9 @@ func mentionsType(t, in types.Type, seen map[types.Type]bool) bool {
 func fieldIdent(st *types.Struct, i int) string {
 	f := st.Field(i)
 	if f.Name() == "_" {
-		return fmt.Sprintf("_blank%d", i)
+		return fmt.Sprintf("_blank%d_", i)
 	}
-	return ident(f.Name())
+	return memberIdent(f.Name())
 }
 
 // interfaceDecl declares a named interface type: a newtype of its values'
@@ -694,62 +821,62 @@ func fieldIdent(st *types.Struct, i int) string {
 // the method of the value's dynamic type through the value's itab, at
 // the method's place in the interface's method set (4.6). An embedded
 // interface's methods are the embedding interface's own.
-func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.Named) string {
-	var b strings.Builder
-	if named == nil {
-		return shapeIfaceDecl(name, it)
-	}
+func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.Named, syntax ast.Expr) (string, string) {
+	var b, support strings.Builder
 	args, tparams := typeArgsOf(named), e.typeParams(facts.TypeParamsOf(named))
 	descName, pkgPath := e.descriptorName(named), descriptorPkgPath(named)
 	// An interface with methods holds an itab (NonEmpty), as gc's iface
 	// does; an empty one holds the dynamic type (Iface).
-	inner, form := "Iface", ""
+	inner := "Iface"
 	if it.NumMethods() > 0 {
-		inner, form = "NonEmpty", ": NonEmpty"
+		inner = "NonEmpty"
 	}
 	if args == "" {
-		fmt.Fprintf(&b, "#[repr(transparent)]\npub struct %s(pub %s);\ngo_interface!(%s%s);\n", name, inner, name, form)
+		fmt.Fprintf(&b, "#[repr(transparent)]\npub struct %s(pub %s);\n", name, inner)
 	} else {
 		// The type parameters appear only in the methods' signatures.
-		fmt.Fprintf(&b, "#[repr(transparent)]\npub struct %s%s(pub %s, pub std::marker::PhantomData<fn() -> (%s,)>);\ngo_interface!(%s%s%s);\n",
-			name, args, inner, strings.TrimSuffix(strings.TrimPrefix(args, "<"), ">"), name, args, form)
+		fmt.Fprintf(&b, "#[repr(transparent)]\npub struct %s%s(pub %s, pub std::marker::PhantomData<fn() -> (%s,)>);\n",
+			name, args, inner, strings.TrimSuffix(strings.TrimPrefix(args, "<"), ">"))
 	}
-	// The method keys, sorted, and each method's function type, for
-	// reflect's Type.Method.
+	fmt.Fprintf(&support, "go_metadata! {\n    interface %s(%s, %q, %s) {\n", e.metadataName(named), descName, pkgPath, inner)
 	ms := sortedMethods(it)
-	var keys, ftypes []string
 	for _, m := range ms {
-		keys = append(keys, fmt.Sprintf("%q", dynamicKey(m)))
-		ftypes = append(ftypes, "<Func<"+e.fnTraitType(m.Type().(*types.Signature))+"> as GoType>::go_type")
+		fmt.Fprintf(&support, "        %q => gort::Func<%s>,\n", dynamicKey(m), e.fnTraitType(m.Type().(*types.Signature)))
 	}
-	fmt.Fprintf(&b, "impl%s GoType for %s%s {\n    fn go_type() -> &'static gort::Type {\n        gort::describe_interface::<Self>(%s, %q, &[%s], || vec![%s])\n    }\n}\n",
-		tparams, name, args, descName, pkgPath, strings.Join(keys, ", "), strings.Join(ftypes, ", "))
+	support.WriteString("    }\n}\n\n")
 	if it.NumMethods() == 0 {
-		return b.String() + "\n"
+		return b.String() + "\n", support.String()
 	}
 	fmt.Fprintf(&b, "impl%s %s%s {\n", tparams, name, args)
+	declared := methodSyntax(syntax)
 	for i := 0; i < it.NumMethods(); i++ {
 		m := it.Method(i)
 		sig := m.Type().(*types.Signature)
+		if f := declared[m.Name()]; f != nil {
+			b.WriteString(docMark(f.Pos()) + trailingAboveMark(f.Pos(), f.End()))
+		}
 		var ps, as, ts []string
 		for j := 0; j < sig.Params().Len(); j++ {
-			p := fmt.Sprintf("a%d", j)
+			p := fmt.Sprintf("a%d_", j)
 			ts = append(ts, e.paramType(sig, j))
 			ps = append(ps, p+": "+ts[j])
 			as = append(as, p)
 		}
 		res := e.tupleType(sig.Results())
-		head := fmt.Sprintf("pub fn %s(this: &NonEmpty%s)", ident(m.Name()), prefixComma(ps))
+		head := fmt.Sprintf("pub fn %s(this_: &NonEmpty%s)", memberIdent(m.Name()), prefixComma(ps))
 		if res != "()" {
 			head += " -> " + res
 		}
 		// The method's index in the interface's sorted method set, which
 		// its itabs follow.
-		fmt.Fprintf(&b, "    %s {\n        let f = this.method::<fn(&gort::Val%s) -> %s>(%d);\n        f(this.val()%s)\n    }\n",
+		fmt.Fprintf(&b, "    %s {\n        let f_ = this_.method::<fn(&gort::Val%s) -> %s>(%d);\n        f_(this_.val()%s)\n    }\n",
 			head, prefixComma(ts), res, methodIndex(ms, m), prefixComma(as))
 	}
+	if body, ok := ast.Unparen(syntax).(*ast.InterfaceType); ok {
+		b.WriteString(commentMark(body.Methods.Closing))
+	}
 	b.WriteString("}\n\n")
-	return b.String()
+	return b.String(), support.String()
 }
 
 // shapeIfaceDecl declares an unnamed interface type's newtype (anonIface)
@@ -796,19 +923,19 @@ func shapeIfaceDecl(name string, it *types.Interface) string {
 		if res != "()" {
 			f += " -> " + res
 		}
-		ftypes = append(ftypes, "<Func<"+f+" + Send + Sync> as GoType>::go_type")
+		ftypes = append(ftypes, "<gort::Func<"+f+" + Send + Sync> as GoType>::go_type")
 		// The method, called through the value's itab at its place in the
 		// method set, as a named interface's are (interfaceDecl).
 		var params, as []string
 		for i, p := range ps {
-			params = append(params, fmt.Sprintf("a%d: %s", i, p))
-			as = append(as, fmt.Sprintf("a%d", i))
+			params = append(params, fmt.Sprintf("a%d_: %s", i, p))
+			as = append(as, fmt.Sprintf("a%d_", i))
 		}
-		head := fmt.Sprintf("pub fn %s(this: &NonEmpty%s)", ident(m.Name()), prefixComma(params))
+		head := fmt.Sprintf("pub fn %s(this_: &NonEmpty%s)", memberIdent(m.Name()), prefixComma(params))
 		if res != "()" {
 			head += " -> " + res
 		}
-		calls = append(calls, fmt.Sprintf("    %s {\n        let f = this.method::<fn(&gort::Val%s) -> %s>(%d);\n        f(this.val()%s)\n    }\n",
+		calls = append(calls, fmt.Sprintf("    %s {\n        let f_ = this_.method::<fn(&gort::Val%s) -> %s>(%d);\n        f_(this_.val()%s)\n    }\n",
 			head, prefixComma(ps), res, k, prefixComma(as)))
 	}
 	var b strings.Builder
@@ -878,14 +1005,10 @@ func (e *Emitter) constSpec(s *ast.ValueSpec, d *ast.GenDecl) string {
 		fmt.Fprintf(&b, "pub const %s: %s = %s;\n", ident(n.Name), e.rustType(t), e.constValue(c.Val(), t))
 		items = true
 	}
-	doc := docComment(s.Doc)
 	if !items {
-		// Nothing for the doc comment to document (const _ = …): a
-		// plain comment.
-		doc = strings.ReplaceAll(doc, "/// ", "// ")
-		doc = strings.ReplaceAll(doc, "///\n", "//\n")
+		return b.String()
 	}
-	return doc + b.String()
+	return docMark(s.Pos()) + b.String() + trailingMark(s.Pos(), s.End())
 }
 
 // embeddedValue is the value of a package variable that gc's //go:embed
@@ -914,7 +1037,7 @@ func (e *Emitter) embeddedValue(s *ast.ValueSpec, t types.Type) (string, bool) {
 	case *types.Basic:
 		return "GoString::lit_bytes(" + file(names[0]) + ")", true
 	case *types.Slice:
-		return "Slice::from(" + file(names[0]) + ".to_vec())", true
+		return "gort::Slice::from(" + file(names[0]) + ".to_vec())", true
 	case *types.Struct:
 		// embed.FS{files: &[]file{{name: …, data: …}, …}}.
 		fi := fieldIndex(u, "files")
@@ -932,7 +1055,7 @@ func (e *Emitter) embeddedValue(s *ast.ValueSpec, t types.Type) (string, bool) {
 			elems = append(elems, fmt.Sprintf("%s { %s: %s, %s: %s, ..Zero::zero() }",
 				e.rustType(fileT), fieldIdent(fst, fieldIndex(fst, "name")), goStringLit(name), fieldIdent(fst, fieldIndex(fst, "data")), data))
 		}
-		return fmt.Sprintf("%s { %s: Ptr::new(Slice::from(vec![%s])), ..Zero::zero() }", e.rustType(t), fieldIdent(u, fi), strings.Join(elems, ", ")), true
+		return fmt.Sprintf("%s { %s: Ptr::new(gort::Slice::from(vec![%s])), ..Zero::zero() }", e.rustType(t), fieldIdent(u, fi), strings.Join(elems, ", ")), true
 	}
 	return unsupported("//go:embed into this type", s), true
 }
@@ -952,7 +1075,7 @@ func fieldIndex(st *types.Struct, name string) int {
 // initializer's job, which assigns them in Go's order.
 func (e *Emitter) globalVarSpec(s *ast.ValueSpec, d *ast.GenDecl) string {
 	var b strings.Builder
-	b.WriteString(docComment(s.Doc))
+	b.WriteString(docMark(s.Pos()) + trailingAboveMark(s.Pos(), s.End()))
 	for _, n := range s.Names {
 		if n.Name == "_" {
 			continue
@@ -962,6 +1085,9 @@ func (e *Emitter) globalVarSpec(s *ast.ValueSpec, d *ast.GenDecl) string {
 		init := fmt.Sprintf("Ptr::<%s>::new_zero()", t)
 		if value, ok := e.embeddedValue(s, v.Type()); ok {
 			init = "Ptr::new(" + value + ")"
+		}
+		if runtimeVariable(v) {
+			init = fmt.Sprintf("Ptr::new(gort::native::%s::%s())", nativeModule(e.pkg.Path()), ident(n.Name))
 		}
 		fmt.Fprintf(&b, "pub fn %s() -> Ptr<%s> {\n    static V: std::sync::OnceLock<Ptr<%s>> = std::sync::OnceLock::new();\n    *V.get_or_init(|| %s)\n}\n", ident(n.Name), t, t, init)
 	}
@@ -1032,23 +1158,16 @@ func fitsInt64(v constant.Value) bool {
 	return exact
 }
 
-// NativePackage reports a standard library package implemented by hand
-// in the runtime library (rt/src/native) instead of translated: the Go
-// runtime itself, and the packages whose Go source reads the Go
-// runtime's own memory layouts (map and channel internals, the
-// scheduler). reflect, internal/reflectlite and iter are translated: the
-// runtime gives them the functions they declare without a body.
+func runtimeVariable(v *types.Var) bool {
+	return v.Pkg().Path() == "os" && v.Name() == "executablePath"
+}
+
 func NativePackage(path string) bool {
 	switch path {
-	case "runtime", "sync", "internal/sync", "sync/atomic",
-		"unique", "weak":
+	case "runtime", "sync", "internal/sync", "sync/atomic", "unique",
+		"internal/runtime/atomic", "internal/runtime/exithook", "internal/runtime/sys",
+		"internal/runtime/syscall/linux":
 		return true
 	}
-	switch path {
-	case "runtime/debug", "runtime/metrics", "runtime/pprof", "runtime/trace":
-		// Ordinary Go above a few runtime hooks, which the runtime's
-		// modules for them implement (rt/src/native).
-		return false
-	}
-	return strings.HasPrefix(path, "internal/runtime/") || strings.HasPrefix(path, "runtime/")
+	return false
 }

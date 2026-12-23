@@ -13,16 +13,16 @@ probe nil
 scoped outer nil
 depth true direct
 lazy true
-dynamic nil true panic called with nil argument
-literal nil true panic called with nil argument
+dynamic nil true runtime error: panic called with nil argument
+literal nil true runtime error: panic called with nil argument
 string error false
 named true false kept
 shadow string true shadowed
 shadow int true 17
 slice panic true element
 lock same same
-lock panic called with nil argument <nil>
-nil error true panic called with nil argument
+lock runtime error: panic called with nil argument <nil>
+nil error true runtime error: panic called with nil argument
 bounds error true runtime error: index out of range [1] with length 1
 go literal true without args
 go literal arg 1 true with args

@@ -62,8 +62,8 @@ func main() {
 }
 `)
 	for _, want := range []string{
-		`GoAnyKey::unhashable("runtime error: hash of unhashable type []int")`,
-		`panic!("{}", "runtime error: hash of unhashable type map[string]int")`,
+		`GoAnyKey::unhashable(false, "[]int")`,
+		`go_any_key_unhashable(map_is_empty, "map[string]int")`,
 		"go_any_key_check(",
 	} {
 		if !strings.Contains(rust, want) {

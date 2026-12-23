@@ -1,0 +1,11 @@
+[package]
+name = "spinning_goroutine_lets_others_run"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "spinning_goroutine_lets_others_run"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

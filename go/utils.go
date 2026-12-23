@@ -223,7 +223,7 @@ func ToSnakeCase(s string) string {
 		// takes a suffix, wherever the name is written (#387).
 		resultStr += "__lower"
 	}
-	if isRustPathKeyword(resultStr) {
+	if isRustPathKeyword(resultStr) || s == "Clone" {
 		return resultStr + "_"
 	}
 	if isRustKeyword(resultStr) {

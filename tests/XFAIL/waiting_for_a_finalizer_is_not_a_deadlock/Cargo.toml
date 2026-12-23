@@ -1,0 +1,11 @@
+[package]
+name = "waiting_for_a_finalizer_is_not_a_deadlock"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "waiting_for_a_finalizer_is_not_a_deadlock"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

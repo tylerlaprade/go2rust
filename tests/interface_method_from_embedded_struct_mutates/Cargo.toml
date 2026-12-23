@@ -1,0 +1,11 @@
+[package]
+name = "interface_method_from_embedded_struct_mutates"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "interface_method_from_embedded_struct_mutates"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

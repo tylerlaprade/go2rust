@@ -161,6 +161,10 @@ pub fn boxed<T: Any + Send + Sync>(v: T) -> Gc<dyn Any + Send + Sync> {
 /// Every Go type's zero value.
 pub trait Zero {
     fn zero() -> Self;
+    fn boxed_zero() -> Box<Self> where Self: Sized {
+        Box::new(Self::zero())
+    }
+
     /// Whether the zero value is all zero bytes, so that a new variable
     /// of it can be made zeroed on the heap (Ptr::new_zero).
     const ZEROED: bool = false;
@@ -195,6 +199,13 @@ zero_default!(bool, i8, i16, i32, i64, u8, u16, u32, u64, f32, f64, (), usize, i
 impl<T: Zero, const N: usize> Zero for [T; N] {
     fn zero() -> Self {
         std::array::from_fn(|_| T::zero())
+    }
+    fn boxed_zero() -> Box<Self> {
+        let values: Vec<_> = std::iter::repeat_with(T::zero).take(N).collect();
+        match values.into_boxed_slice().try_into() {
+            Ok(array) => array,
+            Err(_) => unreachable!(),
+        }
     }
     const ZEROED: bool = T::ZEROED;
     const NO_POINTERS: bool = T::NO_POINTERS;
@@ -276,7 +287,7 @@ impl<T: Zero + Send + Sync + 'static> Ptr<T> {
             return Ptr { p: crate::gc::alloc_no_pointers::<T>(1) };
         }
         if !T::ZEROED {
-            return Ptr::new(T::zero());
+            return Ptr { p: Box::into_raw(T::boxed_zero()) };
         }
         let b: Box<std::mem::MaybeUninit<T>> = Box::new_zeroed();
         // T::ZEROED: all zero bytes are T's zero value.
@@ -349,6 +360,10 @@ impl<T> Ptr<T> {
         Ptr { p: f(p) }
     }
 
+    pub fn project<U>(&self, f: impl FnOnce(&mut T) -> &mut U) -> Ptr<U> {
+        self.field(|p| unsafe { f(&mut *p) as *mut U })
+    }
+
     /// Reinterprets the pointer, for unsafe.Pointer conversions and for
     /// views of the same memory as another Rust type of the same layout:
     /// Go's conversion between pointers whose base types have one
@@ -381,6 +396,32 @@ impl<T> Ptr<T> {
         // A value at an address not aligned for it: changed in a copy.
         unsafe { with_mut_unaligned(p, f) }
     }
+}
+
+#[macro_export]
+macro_rules! addr {
+    ($root:tt $([$head:expr])* $(.$field:tt $([$index:expr])*)*) => {
+        ($root).field(|p_| unsafe {
+            std::ptr::addr_of_mut!((*p_)$([$head])* $(.$field $([$index])*)*)
+        })
+    };
+}
+
+#[macro_export]
+macro_rules! get {
+    ($root:tt $([$head:expr])* $(.$field:tt $([$index:expr])*)*) => {
+        ($root).field(|p_| unsafe {
+            std::ptr::addr_of!((*p_)$([$head])* $(.$field $([$index])*)*).cast_mut()
+        }).load()
+    };
+}
+
+#[macro_export]
+macro_rules! set {
+    ($root:tt $([$head:expr])* $(.$field:tt $([$index:expr])*)* = $value:expr) => {{
+        let (base_, next_) = ($root, $value);
+        $crate::addr!(base_ $([$head])* $(.$field $([$index])*)*).store(next_)
+    }};
 }
 
 impl<T, const N: usize> Ptr<[T; N]> {

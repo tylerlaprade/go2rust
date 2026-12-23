@@ -1039,25 +1039,19 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
         };
     }
     go_panic_display_text!(i64, i32, i16, i8, u64, u32, u16, u8, usize, isize, bool, char);
-    // Go prints a float in a panic as +1.500000e+000; a float32 is widened
-    // to float64 first, as Go's print does.
     let __float = __payload
         .downcast_ref::<f64>()
-        .copied()
-        .or_else(|| __payload.downcast_ref::<f32>().map(|__value| *__value as f64));
-    if let Some(__value) = __float {
-        if __value.is_nan() {
-            return String::from("NaN");
+        .map(|__value| (format!("{:e}", __value), __value.to_string()))
+        .or_else(|| __payload.downcast_ref::<f32>().map(|__value| (format!("{:e}", __value), __value.to_string())));
+    if let Some((__scientific, __plain)) = __float {
+        let Some((__digits, __exponent)) = __scientific.split_once('e') else {
+            return __plain.replace("inf", "Inf").replacen("Inf", if __plain.starts_with('-') { "Inf" } else { "+Inf" }, 1);
+        };
+        let __exponent: i32 = __exponent.parse().unwrap();
+        if (-4..6).contains(&__exponent) {
+            return __plain;
         }
-        if __value.is_infinite() {
-            return String::from(if __value > 0.0 { "+Inf" } else { "-Inf" });
-        }
-        let __text = format!("{:+.6e}", __value);
-        if let Some((__mantissa, __exponent)) = __text.split_once('e') {
-            let __exponent: i32 = __exponent.parse().unwrap_or(0);
-            return format!("{}e{}{:03}", __mantissa, if __exponent < 0 { '-' } else { '+' }, __exponent.abs());
-        }
-        return __text;
+        return format!("{}e{}{:02}", __digits, if __exponent < 0 { '-' } else { '+' }, __exponent.abs());
     }
     String::from(GO_UNPRINTABLE_PANIC_VALUE)
 }
@@ -1270,7 +1264,7 @@ impl Default for obj4 {
     fn default() -> Self {
         let __go_default_0_0 = Arc::new(GoCell::new(Some(0)));
         let __go_default_1_0 = Arc::new(GoCell::new(Some(inner::default())));
-        let __go_default_2_0 = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 2, _>(|_| Default::default()))));
+        let __go_default_2_0 = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 2, _>(|_| inner::default()))));
         Self {
             x: __go_default_0_0,
             s: __go_default_1_0,
@@ -1378,11 +1372,11 @@ fn main() {
     })));
     let mut b = { let __owned = a.lock().unwrap().as_ref().unwrap().__go_value_clone(); Arc::new(GoCell::new(Some(__owned))) };
     { let new_val = 9 as i32; *{ let __seq = { let __seq_holder = (*b.lock().unwrap().as_ref().unwrap()).a.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() }.z.lock().unwrap() = Some(new_val); };
-    println!("{} {} {}", format!("{}", { let __tmp_x = ({ let __v = (*a.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }); let __tmp_y = ({ let __v = (*b.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }); __tmp_x == __tmp_y }), format!("{}", { let __tmp_x = ({ let __v = (*a.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }); let __tmp_y = obj4 { x: Arc::new(GoCell::new(Some(0))), s: Arc::new(GoCell::new(Some(Default::default()))), a: Arc::new(GoCell::new(Some(std::array::from_fn::<_, 2, _>(|_| Default::default())))) }; __tmp_x != __tmp_y }), format!("{}", { let __tmp_x = { let __selector_holder = (*a.lock().unwrap().as_ref().unwrap()).s.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = __selector_guard.as_ref().unwrap().__go_value_clone(); std::mem::drop(__selector_guard); __cloned }; let __tmp_y = inner { y: Arc::new(GoCell::new(Some(2 as i64))), z: Arc::new(GoCell::new(Some(3 as i32))), ..Default::default() }; __tmp_x == __tmp_y }));
+    println!("{} {} {}", format!("{}", { let __tmp_x = ({ let __v = (*a.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }); let __tmp_y = ({ let __v = (*b.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }); __tmp_x == __tmp_y }), format!("{}", { let __tmp_x = ({ let __v = (*a.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }); let __tmp_y = obj4 { x: Arc::new(GoCell::new(Some(0))), s: Arc::new(GoCell::new(Some(Default::default()))), a: Arc::new(GoCell::new(Some(std::array::from_fn::<_, 2, _>(|_| inner::default())))) }; __tmp_x != __tmp_y }), format!("{}", { let __tmp_x = { let __selector_holder = (*a.lock().unwrap().as_ref().unwrap()).s.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = __selector_guard.as_ref().unwrap().__go_value_clone(); std::mem::drop(__selector_guard); __cloned }; let __tmp_y = inner { y: Arc::new(GoCell::new(Some(2 as i64))), z: Arc::new(GoCell::new(Some(3 as i32))), ..Default::default() }; __tmp_x == __tmp_y }));
     let mut v = Arc::new(GoCell::new(Some(vec![({ let __v = (*a.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), ({ let __v = (*b.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v })])));
     println!("{} {}", format!("{}", index__obj4(v.clone(), Arc::new(GoCell::new(Some({ let __arg_holder = b.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))))), format!("{}", index__obj4(
         v.clone(),
-        Arc::new(GoCell::new(Some(obj4 { x: Arc::new(GoCell::new(Some(0))), s: Arc::new(GoCell::new(Some(Default::default()))), a: Arc::new(GoCell::new(Some(std::array::from_fn::<_, 2, _>(|_| Default::default())))) })))
+        Arc::new(GoCell::new(Some(obj4 { x: Arc::new(GoCell::new(Some(0))), s: Arc::new(GoCell::new(Some(Default::default()))), a: Arc::new(GoCell::new(Some(std::array::from_fn::<_, 2, _>(|_| inner::default())))) })))
     )));
     let mut w = Arc::new(GoCell::new(Some(vec![wrapper { o: Arc::new(GoCell::new(Some({ let __arg_holder = a.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))), name: Arc::new(GoCell::new(Some("a".to_string()))), ..Default::default() }, wrapper { o: Arc::new(GoCell::new(Some({ let __arg_holder = b.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }))), name: Arc::new(GoCell::new(Some("b".to_string()))), ..Default::default() }])));
     println!("{} {}", format!("{}", index__wrapper(

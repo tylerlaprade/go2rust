@@ -1,0 +1,8 @@
+job 0: 4 -> 2
+job 1 failed: halve 7: odd input
+job 2: 10 -> 5
+job 3 failed: halve 3: odd input
+job 4: 0 -> 0
+5 finished, 2 failed
+1 2 3
+timed out

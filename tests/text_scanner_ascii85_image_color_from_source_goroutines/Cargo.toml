@@ -7,9 +7,9 @@ members = [
     "vendor/go2rust_stdlib_stubs",
     "vendor/image_color",
     "vendor/internal_bytealg",
+    "vendor/internal_strconv",
     "vendor/internal_stringslite",
     "vendor/io",
-    "vendor/math",
     "vendor/math_bits",
     "vendor/strconv",
     "vendor/strings",
@@ -36,9 +36,9 @@ encoding_ascii85 = { path = "vendor/encoding_ascii85" }
 go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
 image_color = { path = "vendor/image_color" }
 internal_bytealg = { path = "vendor/internal_bytealg" }
+internal_strconv = { path = "vendor/internal_strconv" }
 internal_stringslite = { path = "vendor/internal_stringslite" }
 io = { path = "vendor/io" }
-math = { path = "vendor/math" }
 math_bits = { path = "vendor/math_bits" }
 strconv = { path = "vendor/strconv" }
 strings = { path = "vendor/strings" }

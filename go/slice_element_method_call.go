@@ -2,7 +2,9 @@ package main
 
 import (
 	"go/ast"
+	"go/token"
 	"go/types"
+	"strconv"
 	"strings"
 )
 
@@ -34,13 +36,6 @@ func writeSliceElementMethodCall(out *strings.Builder, sel *ast.SelectorExpr, ca
 	if !ok {
 		return false
 	}
-	isSlice := typeInfo.IsSlice(indexExpr.X)
-	// An array element is reached through the array's cell; one inside
-	// another array or slice has no cell of its own.
-	isArray := !isSlice && typeInfo.IsArray(indexExpr.X) && !isIndexExpression(indexExpr.X)
-	if !isSlice && !isArray {
-		return false
-	}
 	selection := typeInfo.info.Selections[sel]
 	if selection == nil || selection.Kind() != types.MethodVal {
 		return false
@@ -59,7 +54,6 @@ func writeSliceElementMethodCall(out *strings.Builder, sel *ast.SelectorExpr, ca
 	if !methodCallNeedsMutableReceiver(sel) {
 		return false
 	}
-	// The element is a struct held in the slice's array.
 	elemType := typeInfo.GetType(indexExpr)
 	if elemType == nil {
 		return false
@@ -68,69 +62,196 @@ func writeSliceElementMethodCall(out *strings.Builder, sel *ast.SelectorExpr, ca
 	if !ok {
 		return false
 	}
-	if _, ok := named.Underlying().(*types.Struct); !ok {
+	switch named.Underlying().(type) {
+	case *types.Struct, *types.Basic, *types.Slice, *types.Array, *types.Map:
+	default:
 		return false
 	}
-	root := methodReceiverRootIdent(indexExpr.X)
-	if root == nil {
+	element, ok := addressableElementOf(indexExpr, 0)
+	if !ok {
 		return false
 	}
-	if isArray && !arrayOperandHasCell(indexExpr.X) {
-		return false
+	out.WriteString("{ ")
+	out.WriteString(element.prelude)
+	args := elementMethodCallArguments(sel, call)
+	if len(call.Args) > 0 && !argumentsReadNoCells(call.Args) {
+		out.WriteString("let __method_args = (")
+		out.WriteString(args)
+		out.WriteString(",); ")
+		args = methodArgumentTupleFields(sig.Params().Len())
 	}
-	if isArray {
-		// The array lives in its cell, which the handle keeps alive; the
-		// method runs on the element there, through a pointer that holds
-		// no borrow of the cell.
-		out.WriteString("{ let __elem_array = ")
-		TranspileExpressionContext(out, indexExpr.X, LValue)
-		out.WriteString(".clone(); let __elem_index = ")
-		writeExpressionAsUsize(out, indexExpr.Index)
-		out.WriteString("; let __elem_ptr = { let mut __elem_guard = __elem_array")
-		WriteBorrowMethod(out, true)
-		out.WriteString("; std::ptr::addr_of_mut!(__elem_guard.as_mut().unwrap()[__elem_index]) }; let __result = unsafe { &mut *__elem_ptr }.")
-	} else {
-		out.WriteString("{ let __elem_slice = ")
-		writeSliceCellHandle(out, indexExpr.X)
-		out.WriteString("; let __elem_index = ")
-		writeExpressionAsUsize(out, indexExpr.Index)
-		out.WriteString("; let mut __elem_view = (*__elem_slice")
-		WriteBorrowMethod(out, false)
-		out.WriteString(").clone().unwrap_or_default(); let __result = __elem_view[__elem_index].")
-	}
+	out.WriteString("let __result = ")
+	out.WriteString(element.place)
+	out.WriteString(".")
 	out.WriteString(rustMethodSelectorName(sel))
 	out.WriteString("(")
-	if !writeMethodCallArguments(out, sel, call, IsExternalStdlibSelectorMethod(sel), methodCallUsesBareArguments(sel)) {
-		for i, arg := range call.Args {
-			if i > 0 {
-				out.WriteString(", ")
-			}
-			writeRegularMethodCallArgument(out, sel, call, arg, i)
-		}
-	}
+	out.WriteString(args)
 	out.WriteString("); __result }")
 	return true
 }
 
-// arrayOperandHasCell reports whether the array x is a local variable or a
-// struct field, held in a cell of its own.
-func arrayOperandHasCell(x ast.Expr) bool {
+func elementMethodCallArguments(sel *ast.SelectorExpr, call *ast.CallExpr) string {
+	var args strings.Builder
+	if !writeMethodCallArguments(&args, sel, call, IsExternalStdlibSelectorMethod(sel), methodCallUsesBareArguments(sel)) {
+		for i, arg := range call.Args {
+			if i > 0 {
+				args.WriteString(", ")
+			}
+			writeRegularMethodCallArgument(&args, sel, call, arg, i)
+		}
+	}
+	return args.String()
+}
+
+func argumentsReadNoCells(args []ast.Expr) bool {
+	for _, arg := range args {
+		if !isConstantExpression(arg) && !isAddressAtConstantIndex(arg) {
+			return false
+		}
+	}
+	return true
+}
+
+func isAddressAtConstantIndex(expr ast.Expr) bool {
+	address, ok := unwrapParens(expr).(*ast.UnaryExpr)
+	if !ok || address.Op != token.AND {
+		return false
+	}
+	element, ok := unwrapParens(address.X).(*ast.IndexExpr)
+	if !ok || !isConstantExpression(element.Index) {
+		return false
+	}
+	_, ok = unwrapParens(element.X).(*ast.Ident)
+	return ok
+}
+
+type addressableElement struct {
+	prelude string
+	place   string
+}
+
+func addressableElementOf(indexExpr *ast.IndexExpr, depth int) (addressableElement, bool) {
+	typeInfo := GetTypeInfo()
+	suffix := ""
+	if depth > 0 {
+		suffix = "_" + strconv.Itoa(depth)
+	}
+	index := "__elem_index" + suffix
+	var prelude strings.Builder
+	writeIndex := func() {
+		prelude.WriteString("let " + index + " = ")
+		writeExpressionAsUsize(&prelude, indexExpr.Index)
+		prelude.WriteString("; ")
+	}
+	operand := unwrapParens(indexExpr.X)
+
+	if typeInfo.IsSlice(operand) {
+		view := "__elem_view" + suffix
+		prelude.WriteString("let __elem_slice" + suffix + " = ")
+		writeSliceCellHandle(&prelude, operand)
+		prelude.WriteString("; ")
+		writeIndex()
+		prelude.WriteString("let mut " + view + " = (*__elem_slice" + suffix)
+		WriteBorrowMethod(&prelude, false)
+		prelude.WriteString(").clone().unwrap_or_default(); ")
+		return addressableElement{prelude.String(), view + "[" + index + "]"}, true
+	}
+	if !typeInfo.IsArray(operand) && !typeInfo.IsPointerToArray(operand) {
+		return addressableElement{}, false
+	}
+
+	if ident, ok := pointerToArrayInElement(operand); ok {
+		pointedArray := "__elem_pointed_array" + suffix
+		prelude.WriteString("let mut " + pointedArray + " = ")
+		writeArrayElemPtrBorrow(&prelude, ident, true)
+		prelude.WriteString("; ")
+		writeIndex()
+		return addressableElement{prelude.String(), pointedArray + ".as_mut().unwrap()[" + index + "]"}, true
+	}
+
+	var arrayCell strings.Builder
+	named, _, isNamed := namedArrayTypeForExpr(operand)
+	if isNamed && namedArrayNestedInnerDepth(named) > 0 {
+		return addressableElement{}, false
+	}
+	if outer, ok := operand.(*ast.IndexExpr); ok && typeInfo.IsArray(operand) {
+		element, ok := addressableElementOf(outer, depth+1)
+		if !ok {
+			return addressableElement{}, false
+		}
+		prelude.WriteString(element.prelude)
+		if !isNamed {
+			writeIndex()
+			return addressableElement{prelude.String(), element.place + "[" + index + "]"}, true
+		}
+		arrayCell.WriteString(element.place + ".0.clone()")
+	} else if isNamed {
+		writeNamedArrayInnerHandleClone(&arrayCell, operand)
+	} else if pointer, ok := pointerToArrayDerefOperand(operand, typeInfo); ok {
+		TranspileExpressionContext(&arrayCell, pointer, LValue)
+		arrayCell.WriteString(".clone()")
+	} else if arrayOperandHasCell(operand) {
+		TranspileExpressionContext(&arrayCell, operand, LValue)
+		if isPackageVariable(operand) && !NeedsConcurrentWrapper() && !typeInfo.IsPointerToArray(operand) {
+			arrayCell.WriteString(".address()")
+		} else {
+			arrayCell.WriteString(".clone()")
+		}
+	} else if ident, ok := operand.(*ast.Ident); ok && rangeVariableOwnsItsValue(ident) {
+		writeIndex()
+		return addressableElement{prelude.String(), RustIdentForUse(ident) + "[" + index + "]"}, true
+	} else {
+		return addressableElement{}, false
+	}
+
+	pointer := "__elem_ptr" + suffix
+	prelude.WriteString("let __elem_array" + suffix + " = " + arrayCell.String() + "; ")
+	writeIndex()
+	prelude.WriteString("let " + pointer + " = { let mut __elem_guard = __elem_array" + suffix)
+	WriteBorrowMethod(&prelude, true)
+	prelude.WriteString("; std::ptr::addr_of_mut!(__elem_guard.as_mut().unwrap()[" + index + "]) }; ")
+	return addressableElement{prelude.String(), "unsafe { &mut *" + pointer + " }"}, true
+}
+
+func pointerToArrayInElement(operand ast.Expr) (*ast.Ident, bool) {
+	if pointer, ok := pointerToArrayDerefOperand(operand, GetTypeInfo()); ok {
+		operand = pointer
+	}
+	ident, ok := operand.(*ast.Ident)
+	return ident, ok && arrayElemPtrIdentPointsToArray(ident)
+}
+
+func rangeVariableOwnsItsValue(ident *ast.Ident) bool {
+	rustType, ok := rangeLoopVars[ident.Name]
+	return ok && !strings.HasPrefix(rustType, "&")
+}
+
+func isPackageVariable(x ast.Expr) bool {
 	switch e := unwrapParens(x).(type) {
 	case *ast.Ident:
-		if isCurrentReceiverIdent(e) || isPackageGlobalIdent(e) || isVarBare(e.Name) {
+		return isPackageGlobalIdent(e)
+	case *ast.SelectorExpr:
+		typeInfo := GetTypeInfo()
+		_, isVariable := typeInfo.info.Uses[e.Sel].(*types.Var)
+		return isVariable && typeInfo.info.Selections[e] == nil
+	}
+	return false
+}
+
+func arrayOperandHasCell(x ast.Expr) bool {
+	if isPackageVariable(x) {
+		return true
+	}
+	switch e := unwrapParens(x).(type) {
+	case *ast.Ident:
+		if isCurrentReceiverIdent(e) || isVarBare(e.Name) || isGoPtrVar(e.Name) {
 			return false
 		}
 		_, isRangeVar := rangeLoopVars[e.Name]
 		return !isRangeVar
 	case *ast.SelectorExpr:
-		typeInfo := GetTypeInfo()
-		selection := typeInfo.info.Selections[e]
+		selection := GetTypeInfo().info.Selections[e]
 		return selection != nil && selection.Kind() == types.FieldVal
 	}
 	return false
-}
-
-func isIndexExpression(expr ast.Expr) bool {
-	_, ok := unwrapParens(expr).(*ast.IndexExpr)
-	return ok
 }

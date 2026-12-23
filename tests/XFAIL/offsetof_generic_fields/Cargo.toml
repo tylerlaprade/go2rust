@@ -1,0 +1,14 @@
+[package]
+name = "offsetof_generic_fields"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "offsetof_generic_fields"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+num = "0.4"

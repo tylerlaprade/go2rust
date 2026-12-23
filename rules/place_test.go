@@ -1,0 +1,117 @@
+package rules
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestPointerProjections(t *testing.T) {
+	rust := emitTypes(t, `package p
+type Part struct{ Count int }
+func (p *Part) Inc() { p.Count++ }
+func (p Part) Total() int { return p.Count }
+type Outer struct{ Part }
+type Nested struct{ Outer }
+type Link struct{ *Part }
+type Grid [2][3]int
+func Field(p *Part) *int { return &p.Count }
+func Cell(g *Grid, x, y int) int { return g[y][x] }
+func Update(g *Grid, x, y, n int) { g[y][x] = n }
+`)
+	for _, want := range []string{
+		"get!(p.Count)", "set!(p.Count = ", "addr!(p.Count)",
+		"get!(g.0[go_index(", "set!(g.0[go_index(",
+		"Part::Inc(addr!(p_.Part))", "Part::Inc(get!(p_.Part))",
+		"Part::Total(get!(p_.Part))", "Part::Total(get!(p_.Part).load())",
+		"Part::Total(get!(p_.Outer.Part))", "Part::Inc(addr!(p_.Outer.Part))",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Errorf("missing %q in:\n%s", want, rust)
+		}
+	}
+	for _, borrow := range []string{".with(", ".with_mut(", ".project("} {
+		if strings.Contains(rust, borrow) {
+			t.Errorf("whole-object borrow %q in:\n%s", borrow, rust)
+		}
+	}
+}
+
+func TestFieldReceiversUseCopies(t *testing.T) {
+	rust := emitTypes(t, `package p
+type Handler interface{ Serve(*Server) }
+type Server struct {
+	handler Handler
+	ch chan int
+}
+func Dispatch(s *Server) int {
+	s.handler.Serve(s)
+	return <-s.ch
+}
+`)
+	for _, call := range []string{"Handler::Serve(&get!(s.handler), s)", "get!(s.ch).recv()"} {
+		if !strings.Contains(rust, call) {
+			t.Errorf("missing %q in:\n%s", call, rust)
+		}
+	}
+}
+
+func TestGenericPointerProjections(t *testing.T) {
+	rust := emitTypes(t, `package p
+type Pair struct { A, B int }
+type Box[T any] struct { Values T }
+func Read[T ~[2]Pair](p *T, i int) int { return (*p)[i].A }
+func ReadUnion[T ~[2]Pair | ~[]Pair](p *T, i int) int { return (*p)[i].A }
+func Write[T ~[2]Pair | ~[3]Pair](p *Box[T], i int) { p.Values[i].B = 42 }
+func Address[T ~[2]Pair | ~[]Pair | ~*[2]Pair](p *T, i int) *int { return &(*p)[i].A }
+func Local[T ~[2]Pair | ~[]Pair](x T, i int) int { x[i].B++; return x[i].A }
+`)
+	for _, want := range []string{
+		"get!((gort::GoArray::elem_ptr(p, i1)).A)",
+		"get!((gort::GoSeq::element(|| p, seq",
+		"set!((gort::GoSeq::element(|| addr!(p.Values), seq",
+		"addr!((gort::GoSeq::element(|| p, seq",
+		"&raw const x", "&raw mut x",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Errorf("missing generic projection %q", want)
+		}
+	}
+	for _, borrow := range []string{".with(", ".with_mut(", ".project(", ".under_mut()", "[gort::At(", localBorrow} {
+		if strings.Contains(rust, borrow) {
+			t.Errorf("generic place still uses %s", borrow)
+		}
+	}
+}
+
+func TestGenericLengthUsesTheSequenceAddress(t *testing.T) {
+	rust := emitTypes(t, `package p
+func Size[S ~[2]int | ~[]int | ~*[3]int](p *S) (int, int) { return len(*p), cap(*p) }
+func Fixed[A ~[2]int](p *A) (int, int) { return len(*p), cap(*p) }
+`)
+	if strings.Contains(rust, "p.load()") || !strings.Contains(rust, "gort::GoSeq::len(p)") || !strings.Contains(rust, "gort::GoSeq::cap(p)") {
+		t.Fatalf("unexpected sequence length:\n%s", rust)
+	}
+}
+
+func TestSequenceBoundsCompose(t *testing.T) {
+	rust := emitTypes(t, `package p
+type A [2]int
+type All interface { ~[2]int | ~[]int | ~*[2]int | ~*A }
+func first[S All](x S) int { return x[0] }
+func array[T ~[2]int](x T) int { return first(x) }
+func pointer[T ~*[2]int](x T) int { return first(x) }
+func named[T ~*A](x T) int { return first(x) }
+func slice[T ~[]int](x T) int { return first(x) }
+`)
+	for _, want := range []string{
+		"gort::GoArray<Elem = isize>",
+		"gort::GoSeq<Elem = isize> + GoUnder<Under = Ptr<[isize; 2]>>",
+		"gort::GoSeq<Elem = isize> + GoUnder<Under = Ptr<A>>",
+		"gort::GoSeq<Elem = isize> + GoUnder<Under = gort::Slice<isize>>",
+		"compare, array =>",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Errorf("missing sequence bound or array declaration %q", want)
+		}
+	}
+}

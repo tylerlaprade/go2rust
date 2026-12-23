@@ -1,0 +1,10 @@
+zero: true true
+same object: true true
+other object: false
+field: true false 1
+after a collection: true true a b
+through the field: 5
+most were collected: true
+a new object never equals a collected one: true
+nil before the finalizer ran: true true
+objects broken while collecting: 0

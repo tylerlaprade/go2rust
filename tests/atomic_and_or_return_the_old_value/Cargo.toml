@@ -1,0 +1,11 @@
+[package]
+name = "atomic_and_or_return_the_old_value"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "atomic_and_or_return_the_old_value"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

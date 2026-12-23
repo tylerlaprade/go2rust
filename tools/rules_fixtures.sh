@@ -7,73 +7,89 @@
 # Environment:
 #   RULES_WORK   working directory (default: $TMPDIR/go2rust-rules-fixtures)
 #   RULES_JOBS   cargo jobs (default: number of processors)
+#   RULES_PROFILE  cargo profile, such as release (default: dev)
 #
-# Prints one line per fixture, "ok", "translate", "build", "run" or
-# "skip", then the counts and the emitter's size. Exits 0.
 set -u
 repo=$(cd "$(dirname "$0")/.." && pwd)
 work=${RULES_WORK:-${TMPDIR:-/tmp}/go2rust-rules-fixtures}
-jobs=${RULES_JOBS:-$(nproc)}
+jobs=${RULES_JOBS:-$(getconf _NPROCESSORS_ONLN)}
 mkdir -p "$work"
 bin="$work/go2rust-rules"
-(cd "$repo" && go build -o "$bin" ./cmd/go2rust-rules) || exit 1
+go_truth="$work/go-truth"
+(cd "$repo" && go build -o "$bin" ./cmd/go2rust-rules && go build -o "$go_truth" ./tools/go-truth) || exit 1
+system=$(uname) || exit 1
+profile=${RULES_PROFILE:-dev}
+built=$profile
+[[ "$profile" == dev ]] && built=debug
 
-if [ $# -eq 0 ]; then
+if [[ $# -eq 0 ]]; then
     # The XFAIL fixtures too: they are the old translator's failures, not
     # the rule emitter's.
-    set -- $(cd "$repo/tests" && for d in */ XFAIL/*/; do d=${d%/}; [ -f "$d/main.go" ] && [ -f "$d/expected_output.txt" ] && echo "$d"; done)
+    every=()
+    for d in "$repo"/tests/*/ "$repo"/tests/XFAIL/*/; do
+        d=${d%/}
+        if [[ -f "$d/main.go" && -f "$d/expected_output.txt" ]]; then
+            every+=("${d#"$repo/tests/"}")
+        fi
+    done
+    set -- "${every[@]}"
+fi
+if [[ -n "${RULES_SHARD:-}" ]]; then
+    shard=${RULES_SHARD%/*}
+    shards=${RULES_SHARD#*/}
+    mine=()
+    position=0
+    for name in "$@"; do
+        if (( position % shards == shard )); then
+            mine+=("$name")
+        fi
+        position=$((position + 1))
+    done
+    set -- "${mine[@]}"
 fi
 
-strip_trace() {
-    awk '/^goroutine [0-9]+ \[/ { exit } /^\[signal / { next } { print }'
-}
-
-declare -A count
+ok=0 run=0 build=0 translate=0 skip=0
 for name in "$@"; do
     src="$repo/tests/$name"
     out="$work/out/$name"
     log="$work/logs/$name"
     mkdir -p "$log"
-    cfg="$src/.go2rust.toml"
-    if [ -f "$cfg" ] && grep -Eq '^(controlled_path_lookup|raw_|non_utf8_file_names)' "$cfg"; then
+    if [[ "$system" == Darwin ]] && grep -q "^${name#XFAIL/}:" "$repo/tools/go-truth/skipped.txt"; then
         echo "$name skip"
-        count[skip]=$(( ${count[skip]:-0} + 1 ))
+        skip=$((skip + 1))
         continue
-    fi
-    want_status=0
-    if [ -f "$cfg" ]; then
-        s=$(sed -n 's/^exit_status *= *"\{0,1\}\([0-9]*\)"\{0,1\}/\1/p' "$cfg")
-        [ -n "$s" ] && want_status=$s
     fi
     rm -rf "$out"
-    if ! "$bin" -runtime "$repo/rt" -cache "$work/stdlib" "$src" "$out" > "$log/translate.txt" 2>&1; then
+    if ! "$bin" ${RULES_TARGETS:+-targets "$RULES_TARGETS"} -runtime "$repo/rt" -cache "$work/stdlib" "$src" "$out" > "$log/translate.txt" 2>&1; then
         echo "$name translate"
-        count[translate]=$(( ${count[translate]:-0} + 1 ))
+        translate=$((translate + 1))
         continue
     fi
-    if ! (cd "$out" && CARGO_INCREMENTAL=0 CARGO_TARGET_DIR="$work/target" cargo build -q -j "$jobs" > "$log/build.txt" 2>&1); then
+    if ! (cd "$out" && CARGO_INCREMENTAL=0 CARGO_TARGET_DIR="$work/target" cargo build -q --profile "$profile" -j "$jobs" > "$log/build.txt" 2>&1); then
         echo "$name build"
-        count[build]=$(( ${count[build]:-0} + 1 ))
+        build=$((build + 1))
         continue
     fi
-    crate=$(sed -n 's/^name = "\(.*\)"/\1/p' "$out/Cargo.toml" | head -1)
-    exe="$work/target/debug/$crate"
-    stdin=/dev/null
-    [ -f "$src/stdin.txt" ] && stdin="$src/stdin.txt"
-    got=$(cd "$src" && timeout 30 "$exe" < "$stdin" 2>&1)
-    status=$?
-    printf '%s\n' "$got" > "$log/got.txt"
+    crate=$(awk -F'"' '/^name = / { print $2; exit }' "$out/Cargo.toml")
+    exe="$work/target/$built/$crate"
+    if "$go_truth" -program "$exe" -printed "$log/got.txt" -timeout 30s "$src" > "$log/run.txt" 2>&1; then
+        echo "$name ok"
+        ok=$((ok + 1))
+    else
+        echo "$name run"
+        cat "$log/run.txt"
+        run=$((run + 1))
+    fi
     # The program's binaries: only the standard library's crates are
     # worth keeping between fixtures.
-    rm -f -- "${work:?}/target/debug/${crate:?}" "${work:?}/target/debug/${crate:?}.d" "${work:?}/target/debug/deps/${crate//-/_}"-*
-    if [ "$status" -eq "$want_status" ] && [ "$(printf '%s\n' "$got" | strip_trace)" = "$(strip_trace < "$src/expected_output.txt")" ]; then
-        echo "$name ok"
-        count[ok]=$(( ${count[ok]:-0} + 1 ))
-    else
-        echo "$name run (status $status)"
-        count[run]=$(( ${count[run]:-0} + 1 ))
-    fi
+    (cd "$out" && CARGO_TARGET_DIR="$work/target" cargo clean -q --profile "$profile" -p "${crate:?}") || exit 1
 done
-echo "ok=${count[ok]:-0} run=${count[run]:-0} build=${count[build]:-0} translate=${count[translate]:-0} skip=${count[skip]:-0}"
-code=$(ls "$repo"/rules/*.go "$repo"/facts/*.go | grep -v '_test\.go$')
-echo "emitter lines: $(cat $code | wc -l) in rules/ and facts/, tests not counted"
+echo "ok=$ok run=$run build=$build translate=$translate skip=$skip"
+emitter_lines=0
+for f in "$repo"/rules/*.go "$repo"/facts/*.go; do
+    [[ "$f" == *_test.go ]] && continue
+    n=$(wc -l < "$f")
+    emitter_lines=$((emitter_lines + n))
+done
+echo "emitter lines: $emitter_lines in rules/ and facts/, tests not counted"
+(( run + build + translate == 0 ))

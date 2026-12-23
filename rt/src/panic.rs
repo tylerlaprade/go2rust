@@ -6,6 +6,8 @@ use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
 
 use crate::func::Frame;
 use crate::iface::{Iface, Kind, Method, Type, Val};
+use crate::mem::{Ptr, Zero};
+use crate::native::runtime::{PanicNilError, TypeAssertionError};
 use crate::string::GoString;
 
 /// What a Go panic unwinds with.
@@ -26,12 +28,12 @@ pub struct GoPanic {
 pub fn go_panic(v: Iface) -> ! {
     // panic(nil) panics with a *runtime.PanicNilError, as Go's has since
     // 1.21.
-    let v = if v.is_nil() { Iface::with_type(&PANIC_NIL_ERROR, RtError { msg: GoString::lit_bytes(b"panic called with nil argument") }) } else { v };
+    let v = if v.is_nil() { Iface::new(Ptr::new(PanicNilError::zero())) } else { v };
     std::panic::panic_any(GoPanic { value: v, goexit: false, stack: Some(std::backtrace::Backtrace::force_capture()), earlier: Vec::new() })
 }
 
 /// The runtime's errors, with the Go type each has.
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct RtError {
     pub msg: GoString,
 }
@@ -41,25 +43,32 @@ fn rterror_error(v: &Val) -> GoString {
     GoString::lit_bytes(b"runtime error: ").concat(&e.msg)
 }
 fn plain_error(v: &Val) -> GoString {
-    v.downcast_ref::<RtError>().unwrap().msg.clone()
+    v.downcast_ref::<RtError>().unwrap().msg
 }
 fn rterror_marker(_: &Val) {}
 
 macro_rules! rt_error_type {
-    ($name:ident, $go:expr, $err:expr) => {
+    ($name:ident, $go:expr, $err:expr, $runtime:expr) => {
         pub static $name: Type = Type {
             name: $go,
             named: $go,
             pkg_path: "runtime",
             kind: Kind::String,
-            size: 16,
-            methods: &[
-                Method { name: "Error() string", f: &($err as fn(&Val) -> GoString), typ: <fn(&Val) -> GoString as crate::go::MethodFn>::func_type, bind: crate::go::bind_erased::<fn(&Val) -> GoString>, expr: None },
-                Method { name: "RuntimeError()", f: &(rterror_marker as fn(&Val)), typ: <fn(&Val) as crate::go::MethodFn>::func_type, bind: crate::go::bind_erased::<fn(&Val)>, expr: None },
-            ],
-            mnames: &["Error() string", "RuntimeError()"],
-            eq: Some(crate::iface::eq_erased::<RtError>),
-            hash: None,
+            given_size: 16,
+            methods: {
+                const ERROR: Method = Method { name: "Error() string", f: &($err as fn(&Val) -> GoString), typ: <fn(&Val) -> GoString as crate::go::MethodFn>::func_type, bind: crate::go::bind_erased::<fn(&Val) -> GoString>, expr: None };
+                const RUNTIME_ERROR: Method = Method { name: "RuntimeError()", f: &(rterror_marker as fn(&Val)), typ: <fn(&Val) as crate::go::MethodFn>::func_type, bind: crate::go::bind_erased::<fn(&Val)>, expr: None };
+                if $runtime {
+                    &[ERROR, RUNTIME_ERROR]
+                } else {
+                    &[ERROR]
+                }
+            },
+            mnames: if $runtime { &["Error() string", "RuntimeError()"] } else { &["Error() string"] },
+            given_eq: Some(crate::iface::eq_at::<RtError>),
+            given_hash: None,
+            from_parts: std::sync::OnceLock::new(),
+            comparable_by_parts: false,
             zero: rterror_zero,
             elem: None,
             key: None,
@@ -86,15 +95,20 @@ macro_rules! rt_error_type {
     };
 }
 
-fn rterror_zero() -> crate::mem::Gc<Val> {
-    crate::mem::boxed(RtError { msg: GoString::lit_bytes(b"") })
+impl Zero for RtError {
+    fn zero() -> Self {
+        RtError { msg: GoString::lit_bytes(b"") }
+    }
 }
 
-rt_error_type!(ERROR_STRING, "runtime.errorString", rterror_error);
-rt_error_type!(BOUNDS_ERROR, "runtime.boundsError", rterror_error);
-rt_error_type!(PLAIN_ERROR, "runtime.plainError", plain_error);
-rt_error_type!(TYPE_ASSERTION_ERROR, "*runtime.TypeAssertionError", plain_error);
-rt_error_type!(PANIC_NIL_ERROR, "*runtime.PanicNilError", plain_error);
+fn rterror_zero() -> crate::mem::Gc<Val> {
+    crate::mem::boxed(RtError::zero())
+}
+
+rt_error_type!(ERROR_STRING, "runtime.errorString", rterror_error, true);
+rt_error_type!(BOUNDS_ERROR, "runtime.boundsError", rterror_error, true);
+rt_error_type!(PLAIN_ERROR, "runtime.plainError", plain_error, true);
+rt_error_type!(BUBBLE_DEADLOCK, "runtime.synctestDeadlockError", plain_error, false);
 
 fn raise(t: &'static Type, msg: String) -> ! {
     go_panic(Iface::with_type(t, RtError { msg: GoString::from_str(&msg) }))
@@ -106,7 +120,7 @@ pub fn error_value(msg: &str) -> Iface {
 }
 
 fn native_error_error(v: &Val) -> GoString {
-    v.downcast_ref::<RtError>().unwrap().msg.clone()
+    v.downcast_ref::<RtError>().unwrap().msg
 }
 
 pub static NATIVE_ERROR: Type = Type {
@@ -114,11 +128,13 @@ pub static NATIVE_ERROR: Type = Type {
     named: "",
     pkg_path: "",
     kind: Kind::Pointer,
-    size: 8,
+    given_size: 8,
     methods: &[Method { name: "Error() string", f: &(native_error_error as fn(&Val) -> GoString), typ: <fn(&Val) -> GoString as crate::go::MethodFn>::func_type, bind: crate::go::bind_erased::<fn(&Val) -> GoString>, expr: None }],
     mnames: &["Error() string"],
-    eq: None,
-    hash: None,
+    given_eq: None,
+    given_hash: None,
+    from_parts: std::sync::OnceLock::new(),
+    comparable_by_parts: false,
     zero: rterror_zero,
     elem: None,
     key: None,
@@ -150,6 +166,10 @@ pub fn runtime_error(msg: &str) -> ! {
 
 pub fn plain_runtime_error(msg: &str) -> ! {
     raise(&PLAIN_ERROR, msg.to_string())
+}
+
+pub fn bubble_deadlock(msg: &str) -> ! {
+    raise(&BUBBLE_DEADLOCK, msg.to_string())
 }
 
 #[cold]
@@ -250,7 +270,7 @@ pub fn type_assertion(iface: &str, have: Option<&'static Type>, want: &str, miss
         (Some(h), Some(m)) => format!("interface conversion: {} is not {}: missing method {}", h.name, want, m),
         (Some(h), None) => format!("interface conversion: {} is {}, not {}", iface, h.name, want),
     };
-    raise(&TYPE_ASSERTION_ERROR, msg)
+    go_panic(Iface::new(Ptr::new(TypeAssertionError { message: GoString::from_str(&msg) })))
 }
 
 /// A failed assertion to a concrete type, `want`. When the dynamic type
@@ -266,7 +286,7 @@ pub fn type_assertion_to(iface: &str, have: Option<&'static Type>, want: &'stati
             };
             let why = if pkg(h) != pkg(want) { "types from different packages" } else { "types from different scopes" };
             let msg = format!("interface conversion: {} is {}, not {} ({})", iface, h.name, want.name, why);
-            raise(&TYPE_ASSERTION_ERROR, msg)
+            go_panic(Iface::new(Ptr::new(TypeAssertionError { message: GoString::from_str(&msg) })))
         }
         _ => type_assertion(iface, have, want.name, None),
     }
@@ -309,6 +329,7 @@ pub(crate) enum Callee {
     /// Whichever function the call reaches first that checks: the method
     /// of an interface, a method value's, a literal's own body.
     First,
+    Method(&'static Type, &'static str),
 }
 
 /// The first thing a deferred call does: name the function it calls, so
@@ -323,9 +344,38 @@ pub fn deferred(callee: Option<&'static str>) {
 pub fn deferred_func<F: ?Sized>(f: &crate::func::Func<F>) {
     arm(match f.frame() {
         Some(Frame::Code(t)) => Callee::Code(t),
+        Some(Frame::Method(t, name)) => Callee::Method(t, name),
+        Some(Frame::Named(id)) => Callee::Name(id),
         // Calling nil panics before any function runs.
         Some(Frame::First) | None => Callee::First,
     });
+}
+
+pub fn deferred_method(t: Option<&'static Type>, name: &'static str) {
+    arm(t.map_or(Callee::First, |t| Callee::Method(t, name)));
+}
+
+fn is_method_of(id: &str, t: &'static Type, name: &str) -> bool {
+    fn without_arguments(s: &str) -> &str {
+        s.split('[').next().unwrap_or(s)
+    }
+    fn has(t: &'static Type, receiver: &str, name: &str, seen: &mut Vec<&'static Type>) -> bool {
+        let t = match (t.kind, t.elem) {
+            (Kind::Pointer, Some(elem)) => elem(),
+            _ => t,
+        };
+        if seen.iter().any(|s| std::ptr::eq(*s, t)) {
+            return false;
+        }
+        seen.push(t);
+        let promotes = |m: &&str| m.split('(').next() == Some(name);
+        receiver.strip_prefix(t.pkg_path).and_then(|r| r.strip_prefix('.')) == Some(without_arguments(t.named))
+            || (t.kind == Kind::Interface && t.imethods.iter().any(promotes))
+            || t.fields.iter().any(|f| f.embedded && has((f.typ)(), receiver, name, seen))
+    }
+    let Some((receiver, method)) = id.rsplit_once('.') else { return false };
+    let receiver = receiver.strip_prefix("(*").and_then(|r| r.strip_suffix(')')).unwrap_or(receiver);
+    method == name && has(t, without_arguments(receiver), name, &mut Vec::new())
 }
 
 fn arm(callee: Callee) {
@@ -339,7 +389,12 @@ fn arm(callee: Callee) {
 /// Go's recover stops a panic only when the deferred function calls it
 /// directly, not a function that one calls.
 pub fn deferred_frame(id: &'static str) -> Option<usize> {
-    claim(|c| matches!(c, Callee::Name(n) if n == id))
+    claim(|c| match c {
+        Callee::Name(n) => n == id,
+        Callee::Method(t, name) => is_method_of(id, t, name),
+        Callee::Code(_) => false,
+        Callee::First => true,
+    })
 }
 
 /// What a named function that calls recover() does on entry: as
@@ -349,13 +404,14 @@ pub fn deferred_frame_of<F: 'static>(id: &'static str, _me: F) -> Option<usize> 
     claim(|c| match c {
         Callee::Name(n) => n == id,
         Callee::Code(t) => t == TypeId::of::<F>(),
-        Callee::First => false,
+        Callee::Method(..) => false,
+        Callee::First => true,
     })
 }
 
 fn claim(is_me: impl Fn(Callee) -> bool) -> Option<usize> {
     armed(|a| match a.get() {
-        Some((pi, callee)) if matches!(callee, Callee::First) || is_me(callee) => {
+        Some((pi, callee)) if is_me(callee) => {
             a.set(None);
             Some(pi)
         }
@@ -540,7 +596,6 @@ pub fn recover(frame: Option<usize>) -> Iface {
     })
 }
 
-use crate::mem::Zero;
 
 /// Runs `f`, catching a panic.
 #[inline]

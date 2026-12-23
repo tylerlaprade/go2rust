@@ -135,7 +135,7 @@ impl GoString {
 impl PartialEq for GoString {
     #[inline]
     fn eq(&self, o: &Self) -> bool {
-        self.as_bytes() == o.as_bytes()
+        self.len == o.len && (self.p == o.p || self.as_bytes() == o.as_bytes())
     }
 }
 

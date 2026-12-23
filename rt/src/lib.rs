@@ -10,6 +10,7 @@
 static COLLECTED: gc::Collected = gc::Collected;
 
 pub mod abi;
+mod bubble;
 pub mod chan;
 pub mod func;
 pub mod gc;
@@ -18,9 +19,11 @@ pub mod iface;
 pub mod lines;
 pub mod map;
 pub mod mem;
+mod metadata;
 pub mod native;
 pub mod num;
 pub mod panic;
+pub mod platform;
 pub mod print;
 pub mod regabi;
 pub mod sched;
@@ -36,10 +39,11 @@ pub use go::{describe, describe_comparable, describe_instance, describe_interfac
 pub use print::Printable;
 pub use iface::{Field, GoHash, Iface, Kind, Method, NonEmpty, Type, Val};
 pub use map::{Map, MapIter, StrIter};
+pub use native::internal_abi::trampoline;
 pub use mem::{Gc, Ptr, UPtr, Zero};
 pub use num::{GoInt, C128, C64};
 pub use panic::{Defers, GoPanic, RangeDefers};
-pub use slice::{At, GoSeq, Slice};
+pub use slice::{GoArray, GoSeq, Slice};
 pub use string::GoString;
 
 /// Runs a translated program: package initialization, then main, as the

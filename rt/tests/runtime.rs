@@ -45,6 +45,30 @@ fn switches_there_and_back() {
     assert!(!c.fresh());
 }
 
+thread_local! {
+    static HELD: [Cell<*mut u8>; 100] = const { [const { Cell::new(std::ptr::null_mut()) }; 100] };
+}
+
+#[inline(never)]
+fn held_and_dropped() -> (Vec<gort::gc::Weak>, Vec<gort::gc::Weak>) {
+    let object = || Box::into_raw(Box::new([7u8; 64])) as *mut u8;
+    let held = HELD.with(|h| h.iter().map(|c| {
+        c.set(object());
+        gort::gc::Weak::new(c.get())
+    }).collect());
+    let dropped = (0..100).map(|_| gort::gc::Weak::new(object())).collect();
+    (held, dropped)
+}
+
+fn thread_locals_hold_objects() {
+    let (held, dropped) = held_and_dropped();
+    std::hint::black_box(deep_frames(16));
+    gort::gc::collect();
+    let live = |of: &[gort::gc::Weak]| of.iter().filter(|w| !w.get().is_null()).count();
+    assert_eq!(live(&held), 100);
+    assert!(live(&dropped) < 50, "the collector freed only {} of 100", 100 - live(&dropped));
+}
+
 #[inline(never)]
 fn deep_frames(n: usize) -> usize {
     let pad = [n as u8; 4096];
@@ -246,7 +270,54 @@ mod abi_data {
         assert!(t.equal.get()(UPtr { p: &a as *const i32 as *mut u8 }, UPtr { p: &b as *const i32 as *mut u8 }));
     }
 
+    fn map_key_callbacks() {
+        fn key_type<K: gort::go::GoValue + gort::GoHash + PartialEq>() -> &'static MapType {
+            let abi = Map::<K, u8>::go_type().abi();
+            unsafe { &*std::ptr::from_ref(abi).cast::<MapType>() }
+        }
+
+        fn addr<T>(x: &T) -> UPtr {
+            UPtr { p: std::ptr::from_ref(x).cast_mut().cast() }
+        }
+
+        let ints = key_type::<i64>();
+        let equal = unsafe { &*ints.key }.equal.get();
+        let hash = ints.hasher.get();
+        let mut buf = [0i64; 2];
+        let odd = UPtr { p: buf.as_mut_ptr().cast::<u8>().wrapping_add(1) };
+        unsafe { odd.p.cast::<i64>().write_unaligned(42) };
+        assert!(equal(odd, addr(&42i64)));
+        assert!(!equal(odd, addr(&43i64)));
+        assert_eq!(hash(odd, 17), hash(addr(&42i64), 17));
+        assert_ne!(hash(odd, 17), hash(odd, 18));
+        let key = Ptr::from_raw(ints.key.cast_mut());
+        assert_eq!(hash(odd, 17), gort::native::reflect::typehash(key, odd, 17));
+
+        let pointers = key_type::<Ptr<i64>>();
+        let same = unsafe { &*pointers.key }.equal.get();
+        let hash = pointers.hasher.get();
+        let first = Ptr::new(71i64);
+        let alias = first;
+        let other = Ptr::new(71i64);
+        assert!(same(addr(&first), addr(&alias)));
+        assert!(!same(addr(&first), addr(&other)));
+        assert!(!same(addr(&first), addr(&Ptr::<i64>::default())));
+        assert_eq!(hash(addr(&first), 17), hash(addr(&alias), 17));
+        assert_eq!(hash(addr(&first), 17), unsafe { gort::iface::hash_at::<Ptr<i64>>(addr(&first).p, 17) });
+
+        let floats = key_type::<[f64; 2]>();
+        let equal = unsafe { &*floats.key }.equal.get();
+        let hash = floats.hasher.get();
+        let pos = addr(&[1.0f64, 0.0]);
+        let neg = addr(&[1.0f64, -0.0]);
+        let nan = addr(&[1.0f64, f64::NAN]);
+        assert!(equal(pos, neg));
+        assert_eq!(hash(pos, 19), hash(neg, 19));
+        assert!(!equal(nan, nan));
+    }
+
     pub fn kinds_point_at_their_parts() {
+        map_key_callbacks();
         let p = <Ptr<Ptr<isize>> as GoType>::go_type().abi();
         let pt = unsafe { &*(p as *const AbiType as *const PtrType) };
         let inner = unsafe { &*pt.elem };
@@ -270,10 +341,10 @@ mod abi_data {
         let x = Ptr::new(5isize);
         let i = gort::iface::Iface::new(x);
         assert_eq!(i.w, x.raw() as *const u8, "a pointer is its interface's data word");
-        assert!(i.t.unwrap().kind_ & KIND_DIRECT_IFACE != 0);
+        assert!(i.t.unwrap().tflag & TFLAG_DIRECT_IFACE != 0);
         assert_eq!(i.val_opt().and_then(|v| v.downcast_ref::<Ptr<isize>>()).map(|p| p.load()), Some(5));
         let s = gort::iface::Iface::new(GoString::lit("s"));
-        assert!(s.t.unwrap().kind_ & KIND_DIRECT_IFACE == 0);
+        assert!(s.t.unwrap().tflag & TFLAG_DIRECT_IFACE == 0);
     }
 
     pub fn methods_are_in_the_uncommon_type() {
@@ -284,67 +355,6 @@ mod abi_data {
         assert_eq!(name(resolve_name_off(m.name)), "Error");
         assert_eq!(name(resolve_name_off(unsafe { (*resolve_type_off(m.typ)).str_ })), "func() string");
     }
-}
-
-/// A map agrees with a model of it, in its entries and their order,
-/// through sizes on both sides of the one where it starts an index, and
-/// the deletions that compact it back.
-fn maps_agree_with_a_model() {
-    let m: gort::Map<isize, isize> = gort::Map::make(0);
-    let mut model: Vec<(isize, isize)> = Vec::new();
-    let mut seed: u64 = 1;
-    for step in 0..20000 {
-        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
-        // The key range widens and narrows, so the map's size does.
-        let range = [4, 12, 40, 6, 200, 3][step / 3400] as u64;
-        let k = ((seed >> 33) % range) as isize;
-        match (seed >> 20) % 3 {
-            0 => {
-                m.delete(&k);
-                model.retain(|e| e.0 != k);
-            }
-            _ => {
-                m.set(k, step as isize);
-                match model.iter_mut().find(|e| e.0 == k) {
-                    Some(e) => e.1 = step as isize,
-                    None => model.push((k, step as isize)),
-                }
-            }
-        }
-        assert_eq!(m.len() as usize, model.len(), "step {step}");
-        for probe in 0..range as isize {
-            let want = model.iter().find(|e| e.0 == probe).map(|e| e.1);
-            let (v, ok) = m.get2(&probe);
-            assert_eq!(ok.then_some(v), want, "step {step}, key {probe}");
-        }
-        let mut it = m.iter();
-        let mut seen = Vec::new();
-        loop {
-            let (ok, k, v) = it.next();
-            if !ok {
-                break;
-            }
-            seen.push((k, v));
-        }
-        assert_eq!(seen, model, "step {step}");
-    }
-}
-
-fn ranges_start_at_the_first_live_entry() {
-    let m: gort::Map<isize, isize> = gort::Map::make(0);
-    for k in 0..1000 {
-        m.set(k, k);
-    }
-    for k in 0..400 {
-        assert_eq!(m.iter().next(), (true, k, k));
-        m.delete(&k);
-    }
-    assert_eq!(m.begin_range(), 400..1000);
-    m.end_range();
-    m.clear();
-    m.set(7, 7);
-    assert_eq!(m.begin_range(), 0..1);
-    m.end_range();
 }
 
 /// A closure that holds nothing, as a function value of its own each
@@ -369,9 +379,9 @@ fn function_objects() {
     assert_eq!((a.get()(1), b.get()(2)), (2, 3));
     assert_eq!(object(a), object(b));
     assert_eq!(a.addr(), b.addr());
-    assert_eq!(a.frame(), b.frame());
+    assert!(matches!((a.frame(), b.frame()), (Some(gort::func::Frame::Code(x)), Some(gort::func::Frame::Code(y))) if x == y));
     let r = IntFunc::recovering(holds_nothing());
-    assert_eq!(r.frame(), Some(gort::func::Frame::First));
+    assert!(matches!(r.frame(), Some(gort::func::Frame::First)));
     assert_ne!(object(r), object(a));
     let adders: Vec<IntFunc> = (0..100).map(|n: isize| IntFunc::from(move |x| x + n)).collect();
     gort::gc::collect();
@@ -461,9 +471,125 @@ fn pointer_free_types_say_so() {
     assert_eq!(p.load(), [0; 4]);
 }
 
+fn append_with_spare_capacity() {
+    use gort::{Slice, Zero};
+
+    #[derive(Clone, Copy)]
+    struct Byte(u8);
+    impl Zero for Byte {
+        fn zero() -> Self {
+            Byte(0)
+        }
+    }
+    impl gort::go::GoType for Byte {
+        fn go_type() -> &'static gort::Type {
+            panic!("append within capacity asked for the element descriptor")
+        }
+    }
+
+    let a = Slice::<Byte>::make(0, 2);
+    let b = a.append(&[Byte(7)]);
+    let c = b.append_slice(&b);
+    assert_eq!((a.len(), b.len(), c.len(), c.cap(), c.get(1).0), (0, 1, 2, 2, 7));
+    assert_eq!(a.data().raw(), c.data().raw());
+}
+
+fn append_shared_storage() {
+    use gort::{Slice, Zero};
+
+    let a = Slice::copy_of(&[1u32, 2, 3, 4, 5]);
+    let b = a.slice(None, Some(1), None).append_slice(&a.slice(None, Some(4), None));
+    assert_eq!(b.as_slice(), &[1, 1, 2, 3, 4]);
+    let c = b.append_slice(&b);
+    assert_eq!(c.as_slice(), &[1, 1, 2, 3, 4, 1, 1, 2, 3, 4]);
+    assert_ne!(b.data().raw(), c.data().raw());
+
+    let mut words = [0u32; 4];
+    let p = words.as_mut_ptr().cast::<u8>().wrapping_add(1).cast::<u32>();
+    let a = Slice::from_raw(p, 0, 3).append(&[7, 8]);
+    let b = a.slice(None, Some(1), None).append_slice(&a);
+    assert_eq!((b.get(0), b.get(1), b.get(2)), (7, 7, 8));
+    assert_eq!(b.append(&[9]).as_slice(), &[7, 7, 8, 9]);
+
+    let empty = Slice::<[u8; 0]>::zero();
+    assert!(empty.append(&[]).is_nil());
+    let one = empty.append(&[[]]);
+    assert!(!one.is_nil());
+    assert_eq!((one.len(), one.cap()), (1, 1));
+}
+
+#[cfg(target_os = "macos")]
+fn variadic_c_functions_get_their_arguments() {
+    use gort::native::syscall::{syscall, syscall6};
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    let path = std::env::temp_dir().join(format!("gort-variadic-{}", std::process::id()));
+    let c_path = std::ffi::CString::new(path.to_str().unwrap()).unwrap();
+    let create = (libc::O_CREAT | libc::O_RDWR) as usize;
+    for mode in [0o600, 0o440] {
+        let reference = std::fs::OpenOptions::new().write(true).create_new(true).mode(mode as u32).open(&path).unwrap();
+        let expected = reference.metadata().unwrap().permissions().mode() & 0o777;
+        drop(reference);
+        std::fs::remove_file(&path).unwrap();
+        let (fd, _, errno) = syscall::<usize>(libc::open as *const () as usize, c_path.as_ptr() as usize, create, mode);
+        assert_eq!(errno, 0);
+        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, expected);
+        assert_eq!(syscall::<usize>(libc::close as *const () as usize, fd, 0, 0).2, 0);
+        std::fs::remove_file(&path).unwrap();
+        let (fd, _, errno) = syscall6::<usize>(libc::openat as *const () as usize, libc::AT_FDCWD as usize, c_path.as_ptr() as usize, create, mode, 0, 0);
+        assert_eq!(errno, 0);
+        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, expected);
+        assert_eq!(syscall::<usize>(libc::close as *const () as usize, fd, 0, 0).2, 0);
+        std::fs::remove_file(&path).unwrap();
+    }
+}
+
+fn copying_shared_storage() {
+    use gort::slice::{copy, copy_string};
+    use gort::{GoString, Slice, Zero};
+
+    let mut words = [0u32; 6];
+    let p = words.as_mut_ptr().cast::<u8>().wrapping_add(1).cast::<u32>();
+    let all = Slice::from_raw(p, 0, 5).append(&[10u32, 20, 30, 40, 50]);
+    let tail = all.slice(Some(1), None, None);
+    assert_eq!(copy(&tail, &all), 4);
+    assert_eq!(std::array::from_fn(|i| all.get(i as isize)), [10, 10, 20, 30, 40]);
+    assert_eq!(copy(&all, &tail), 4);
+    assert_eq!(std::array::from_fn(|i| all.get(i as isize)), [10, 20, 30, 40, 40]);
+    assert_eq!(copy(&all, &all), 5);
+    assert_eq!(copy(&all, &Slice::zero()), 0);
+    assert_eq!(copy(&Slice::zero(), &all), 0);
+    let empty = Slice::<()>::make(7, 7);
+    assert_eq!(copy(&empty, &empty), 7);
+    let bytes = Slice::<u8>::make(2, 2);
+    assert_eq!(copy_string(&bytes, &GoString::lit_bytes(b"a\xffb")), 2);
+    assert_eq!(bytes.as_slice(), b"a\xff");
+}
+
+fn profile_stacks_share_the_record() {
+    use gort::native::runtime::{MemProfileRecord, StackRecord};
+    use gort::{get, set, Ptr};
+
+    let record = Ptr::<StackRecord>::new_zero();
+    let empty = StackRecord::Stack(record);
+    assert_eq!((empty.len(), empty.cap()), (0, 32));
+    set!(record.Stack0[0] = 11);
+    let stack = StackRecord::Stack(record);
+    assert_eq!((stack.len(), stack.cap()), (1, 32));
+    stack.set(0, 22);
+    assert_eq!(get!(record.Stack0[0]), 22);
+
+    let profile = Ptr::<MemProfileRecord>::new_zero();
+    set!(profile.Stack0 = [7; 32]);
+    let full = MemProfileRecord::Stack(profile);
+    assert_eq!((full.len(), full.cap()), (32, 32));
+    set!(profile.Stack0[31] = 42);
+    assert_eq!(full.get(31), 42);
+}
+
 fn main() {
     gort::gc::init();
-    let tests: &[(&str, fn())] = &[("switches_there_and_back", switches_there_and_back), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("maps_agree_with_a_model", maps_agree_with_a_model), ("ranges_start_at_the_first_live_entry", ranges_start_at_the_first_live_entry), ("function_objects", function_objects), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
+    let tests: &[(&str, fn())] = &[("arrays_larger_than_the_stack", arrays_larger_than_the_stack), ("append_with_spare_capacity", append_with_spare_capacity), ("append_shared_storage", append_shared_storage), ("copying_shared_storage", copying_shared_storage), ("profile_stacks_share_the_record", profile_stacks_share_the_record), ("switches_there_and_back", switches_there_and_back), ("thread_locals_hold_objects", thread_locals_hold_objects), #[cfg(target_os = "macos")] ("variadic_c_functions_get_their_arguments", variadic_c_functions_get_their_arguments), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("function_objects", function_objects), ("self_referring_generic_types_are_described", self_referring_generic_types_are_described), ("named_descriptors_keep_their_identity", named_descriptors_keep_their_identity), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
+    thread_locals_hold_objects();
     let filter = std::env::args().nth(1).filter(|a| !a.starts_with('-'));
     let mut failed = 0;
     for (name, f) in tests {
@@ -486,4 +612,137 @@ fn main() {
     if failed > 0 {
         std::process::exit(1);
     }
+    if filter.is_none_or(|w| "sleeps_end_on_time_in_a_background_process".contains(&w)) {
+        gort::sched::run_main(|| {
+            #[cfg(target_os = "macos")]
+            assert_eq!(unsafe { libc::setpriority(libc::PRIO_DARWIN_PROCESS, 0, libc::PRIO_DARWIN_BG) }, 0);
+            let ok = sleeps_end_on_time();
+            println!("test sleeps_end_on_time_in_a_background_process ... {}", if ok { "ok" } else { "FAILED" });
+            std::process::exit(!ok as i32);
+        });
+    }
+}
+
+fn sleeps_end_on_time() -> bool {
+    use std::time::{Duration, Instant};
+    const LENGTH: Duration = Duration::from_millis(20);
+    fn late(wait: impl FnOnce()) -> Duration {
+        let start = Instant::now();
+        wait();
+        start.elapsed().saturating_sub(LENGTH)
+    }
+    fn median(mut times: Vec<Duration>) -> Duration {
+        times.sort();
+        times[times.len() / 2]
+    }
+    let (sleeps, polls) = (0..60)
+        .map(|_| (late(|| gort::sched::sleep(LENGTH)), late(|| unsafe { libc::poll(std::ptr::null_mut(), 0, LENGTH.as_millis() as i32); })))
+        .unzip();
+    let (sleep, poll) = (median(sleeps), median(polls));
+    println!("a goroutine's sleep ends {sleep:?} late, and the system's poll {poll:?}");
+    sleep < poll * 3 / 2 + Duration::from_millis(1)
+}
+
+mod self_referring_generic {
+    use gort::prelude::*;
+
+    #[derive(Clone, Copy)]
+    #[repr(C)]
+    pub struct Node<K: GoType + Zero> {
+        pub key: K,
+        pub next: Ptr<Node<K>>,
+        pub pair: Ptr<[Node<K>; 2]>,
+    }
+
+    impl<K: GoType + Zero> Zero for Node<K> {
+        fn zero() -> Self {
+            Node { key: K::zero(), next: Ptr::zero(), pair: Ptr::zero() }
+        }
+    }
+
+    impl<K: GoType + Zero> GoType for Node<K> {
+        fn go_type() -> &'static gort::Type {
+            fn field(name: &'static str, typ: fn() -> &'static gort::Type) -> gort::iface::Field {
+                gort::iface::Field { name, typ, offset: 0, embedded: false, exported: false, tag: "" }
+            }
+            let name = || format!("main.node[{}]", K::go_type().name);
+            let fields = gort::Parts::Struct(|| vec![field("key", K::go_type), field("next", <Ptr<Node<K>> as GoType>::go_type), field("pair", <Ptr<[Node<K>; 2]> as GoType>::go_type)]);
+            gort::describe_instance::<Self>(name, "main", gort::iface::Kind::Struct, gort::SIZE_FROM_PARTS, || vec![], fields)
+        }
+    }
+}
+
+fn named_descriptors_keep_their_identity() {
+    use gort::prelude::*;
+
+    #[derive(Clone, Copy)]
+    #[repr(C)]
+    struct Link {
+        next: Ptr<Link>,
+    }
+
+    go_metadata! {
+        struct Link("main.Link", "main", 8, comparable) {
+            private next: Ptr<Link>,
+        }
+    }
+
+    #[derive(Clone, Copy)]
+    #[repr(C)]
+    struct Record<T> {
+        item: T,
+    }
+
+    go_metadata! {
+        struct Record<T: [GoValue]>(|| format!("main.Record[{}]", T::go_type().name), "main", gort::SIZE_FROM_PARTS, instance) {
+            private item: T,
+        }
+    }
+
+    let link = Link::go_type();
+    let (tx, rx) = std::sync::mpsc::channel();
+    gort::gc::spawn(1 << 20, move || tx.send(Link::go_type()).unwrap()).join();
+    assert!(std::ptr::eq(link, rx.recv().unwrap()));
+    let next = (link.fields[0].typ)();
+    assert!(std::ptr::eq(next.elem.unwrap()(), link));
+    let byte = Record::<u8>::go_type();
+    let word = Record::<u64>::go_type();
+    assert_eq!((byte.rsize, word.rsize), (1, 8));
+    assert_eq!(Iface::new(Record { item: 42u64 }).assert::<Record<u64>>().item, 42);
+    assert!(!Iface::new(Record { item: 42u64 }).is::<Record<u8>>());
+}
+
+fn self_referring_generic_types_are_described() {
+    use gort::prelude::*;
+    use self_referring_generic::Node;
+    let pointer = <Ptr<[Node<isize>; 2]> as GoType>::go_type();
+    assert_eq!(pointer.name, "*[2]main.node[int]");
+    let comparable = <Node<isize> as GoType>::go_type();
+    assert_eq!(comparable.size(), 24);
+    assert!(comparable.eq().is_some() && comparable.hash().is_some());
+    assert_eq!(<[Node<isize>; 2] as GoType>::go_type().size(), 48);
+    let uncomparable = <Node<gort::Slice<isize>> as GoType>::go_type();
+    assert_eq!(uncomparable.size(), 40);
+    assert!(uncomparable.eq().is_none() && uncomparable.hash().is_none());
+}
+
+fn arrays_larger_than_the_stack() {
+    use gort::{go::GoType, GoString, Ptr};
+    type Strings = [GoString; 65536];
+    let (send, receive) = std::sync::mpsc::channel();
+    gort::gc::spawn(512 << 10, move || {
+        let t = Strings::go_type();
+        let values = (t.ptr.unwrap().new)();
+        let src = values.downcast_ref::<Ptr<Strings>>().unwrap();
+        let last = src.elem(65535);
+        assert!(last.load().as_bytes().is_empty());
+        last.store(GoString::lit("last"));
+        let copy = unsafe { (t.boxv)(src.raw().cast()) };
+        let zero = (t.zero)();
+        unsafe { (t.copy)(src.raw().cast(), zero.downcast_ref::<Strings>().unwrap().as_ptr().cast()) };
+        assert!(last.load().as_bytes().is_empty());
+        assert_eq!(copy.downcast_ref::<Strings>().unwrap()[65535].as_bytes(), b"last");
+        send.send(()).unwrap();
+    }).join();
+    receive.recv().unwrap();
 }
