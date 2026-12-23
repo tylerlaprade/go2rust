@@ -9,6 +9,12 @@ import (
 	"time"
 )
 
+func TestCannotReportRatiosWithoutRunning(t *testing.T) {
+	if _, err := check(0, "", "", ""); err == nil || !strings.Contains(err.Error(), "at least one round") {
+		t.Fatalf("zero rounds: %v", err)
+	}
+}
+
 func TestOverLimits(t *testing.T) {
 	measurements := []measurement{
 		{"slower", 100, 131},
