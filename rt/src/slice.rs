@@ -362,24 +362,22 @@ impl<T: crate::go::GoValue> Slice<T> {
 }
 
 /// `copy(dst, src)`: the elements may overlap.
-pub fn copy<T: Clone>(dst: &Slice<T>, src: &Slice<T>) -> isize {
-    let n = dst.len.min(src.len);
-    if n == 0 {
-        return 0;
-    }
-    let tmp: Vec<T> = (0..n).map(|k| unsafe { read_any(src.p.add(k)) }).collect();
-    for (k, v) in tmp.into_iter().enumerate() {
-        unsafe { write_any(dst.p.add(k), v) }
-    }
-    n as isize
+pub fn copy<T: Copy>(dst: &Slice<T>, src: &Slice<T>) -> isize {
+    copy_from(dst, src.p, src.len)
 }
 
 /// `copy(dst, s)` of a string into a []byte.
 pub fn copy_string(dst: &Slice<u8>, src: &crate::string::GoString) -> isize {
     let b = src.as_bytes();
-    let n = dst.len.min(b.len());
-    for k in 0..n {
-        unsafe { *dst.p.add(k) = b[k] }
+    copy_from(dst, b.as_ptr(), b.len())
+}
+
+#[inline]
+fn copy_from<T: Copy>(dst: &Slice<T>, src: *const T, len: usize) -> isize {
+    let n = dst.len.min(len);
+    let bytes = n * std::mem::size_of::<T>();
+    if bytes != 0 {
+        unsafe { std::ptr::copy(src.cast::<u8>(), dst.p.cast::<u8>(), bytes) }
     }
     n as isize
 }
