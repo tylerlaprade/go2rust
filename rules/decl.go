@@ -407,6 +407,22 @@ func linkAttribute(path string) string {
 	return fmt.Sprintf("#[link(name = %q)]", name)
 }
 
+func Linkname(comment string) ([]string, bool) {
+	rest, ok := strings.CutPrefix(comment, "//go:linkname ")
+	if !ok {
+		rest, ok = strings.CutPrefix(comment, "//go:linknamestd ")
+	}
+	return strings.Fields(rest), ok
+}
+
+func LinknameTarget(comment, name string) (string, bool) {
+	args, ok := Linkname(comment)
+	if !ok || len(args) != 2 || args[0] != name {
+		return "", false
+	}
+	return args[1], true
+}
+
 // linkedCall is the body of a function declared without one whose
 // //go:linkname directive names another function or method of its own
 // package or of one it imports (go/types' badlinkname_Checker_infer is
@@ -416,11 +432,10 @@ func (e *Emitter) linkedCall(d *ast.FuncDecl, args []string) string {
 		return ""
 	}
 	for _, c := range d.Doc.List {
-		f := strings.Fields(strings.TrimPrefix(c.Text, "//go:linkname "))
-		if !strings.HasPrefix(c.Text, "//go:linkname ") || len(f) != 2 || f[0] != d.Name.Name {
+		target, ok := LinknameTarget(c.Text, d.Name.Name)
+		if !ok || target == e.pkg.Path()+"."+d.Name.Name {
 			continue
 		}
-		target := f[1]
 		slash := strings.LastIndex(target, "/")
 		dot := strings.Index(target[slash+1:], ".")
 		if dot < 0 {
@@ -454,9 +469,7 @@ func (e *Emitter) linkedCall(d *ast.FuncDecl, args []string) string {
 			}
 			return fmt.Sprintf("%s::%s(%s)", e.objName(tn), ident(sym[i+1:]), strings.Join(args, ", "))
 		}
-		// A function that names itself (//go:linkname clone maps.clone)
-		// is one the runtime pushes to the package: a native.
-		if fn, ok := pkg.Scope().Lookup(sym).(*types.Func); ok && fn != e.facts.Types.Defs[d.Name] {
+		if fn, ok := pkg.Scope().Lookup(sym).(*types.Func); ok {
 			from := e.facts.Types.Defs[d.Name].Type().(*types.Signature).Params()
 			to := fn.Type().(*types.Signature).Params()
 			for i := range args {

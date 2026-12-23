@@ -49,7 +49,7 @@ func linkedFunctions(p *packages.Package) []string {
 		}
 		for _, group := range f.Comments {
 			for _, c := range group.List {
-				if fields, ok := directive(c.Text, linkname); ok && len(fields) == 2 && bodyless[fields[0]] {
+				if fields, ok := rules.Linkname(c.Text); ok && len(fields) == 2 && bodyless[fields[0]] {
 					functions = append(functions, fields[1])
 				}
 			}

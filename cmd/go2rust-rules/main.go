@@ -252,7 +252,7 @@ func pushedLinknames(pkgs []*packages.Package) map[string]string {
 		for _, f := range p.Syntax {
 			for _, cg := range f.Comments {
 				for _, c := range cg.List {
-					fields, ok := directive(c.Text, linkname)
+					fields, ok := rules.Linkname(c.Text)
 					if !ok || len(fields) != 2 || !bodies[fields[0]] {
 						continue
 					}
@@ -282,7 +282,7 @@ func (t *translator) pullPushed(p *packages.Package) {
 		imports := map[string]string{}
 		for _, cg := range f.Comments {
 			for _, c := range cg.List {
-				if fields, ok := directive(c.Text, linkname); ok && len(fields) == 2 {
+				if fields, ok := rules.Linkname(c.Text); ok && len(fields) == 2 {
 					linknames[fields[0]] = c.Text
 				}
 				if fields, ok := directive(c.Text, cgoImport); ok && len(fields) == 3 {
@@ -292,17 +292,17 @@ func (t *translator) pullPushed(p *packages.Package) {
 		}
 		for _, d := range f.Decls {
 			fd, ok := d.(*ast.FuncDecl)
-			if !ok || fd.Recv != nil || fd.Body != nil || hasLinkname(fd) {
+			if !ok || fd.Recv != nil || fd.Body != nil || t.hasLinkname(p, fd) {
 				continue
 			}
 			name := fd.Name.Name
 			text, ok := imports[name]
 			if !ok {
-				text, ok = linknames[name]
-			}
-			if !ok {
 				impl, pushed := t.pushed[p.PkgPath+"."+name]
 				text, ok = linkname+name+" "+impl, pushed
+			}
+			if !ok {
+				text, ok = linknames[name]
 			}
 			if !ok {
 				continue
@@ -325,12 +325,13 @@ func directive(comment, prefix string) ([]string, bool) {
 	return strings.Fields(rest), ok
 }
 
-func hasLinkname(fd *ast.FuncDecl) bool {
+func (t *translator) hasLinkname(p *packages.Package, fd *ast.FuncDecl) bool {
 	if fd.Doc == nil {
 		return false
 	}
 	for _, c := range fd.Doc.List {
-		if strings.HasPrefix(c.Text, linkname+fd.Name.Name+" ") {
+		own := p.PkgPath + "." + fd.Name.Name
+		if target, ok := rules.LinknameTarget(c.Text, fd.Name.Name); ok && (target != own || t.pushed[own] == "") {
 			return true
 		}
 	}
