@@ -45,7 +45,7 @@ jobs:
         run: go test ./cmd/go2rust-rules ./rules ./facts ./order
       - name: Get the other targets
         if: ${{ !cancelled() }}
-        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin aarch64-unknown-linux-gnu
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin aarch64-unknown-linux-gnu x86_64-pc-windows-msvc aarch64-pc-windows-msvc
       - name: Every standard library package compiles for every target
         if: ${{ !cancelled() }}
         run: tools/rules_std.sh

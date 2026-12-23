@@ -3,14 +3,15 @@ set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
 work=${RULES_WORK:-${TMPDIR:-/tmp}/go2rust-rules-std}
 jobs=${RULES_JOBS:-$(getconf _NPROCESSORS_ONLN)}
-targets=(aarch64-apple-darwin x86_64-apple-darwin aarch64-unknown-linux-gnu x86_64-unknown-linux-gnu)
+targets=(aarch64-apple-darwin x86_64-apple-darwin aarch64-unknown-linux-gnu x86_64-unknown-linux-gnu x86_64-pc-windows-msvc aarch64-pc-windows-msvc)
 not_importable='(^|/)internal(/|$)|^vendor/|^cmd/|^plugin$|^runtime/(cgo|race|msan|asan)$'
 
 cd "$repo"
 packages=$(go list std)
 importable=$(grep -vE "$not_importable" <<< "$packages")
 go_version=$(go list -m -f '{{.GoVersion}}')
-go build -o "$work/go2rust-rules" ./cmd/go2rust-rules
+suffix=$(go env GOEXE)
+go build -o "$work/go2rust-rules$suffix" ./cmd/go2rust-rules
 
 rm -rf "${work:?}/src" "${work:?}/out"
 mkdir -p "$work/src"
@@ -22,7 +23,7 @@ mkdir -p "$work/src"
     printf '\nfunc main() {}\n'
 } > "$work/src/main.go"
 printf 'module every\n\ngo %s\n' "$go_version" > "$work/src/go.mod"
-"$work/go2rust-rules" -runtime "$repo/rt" -cache "$work/stdlib" "$work/src" "$work/out"
+"$work/go2rust-rules$suffix" -runtime "$repo/rt" -cache "$work/stdlib" "$work/src" "$work/out"
 
 cd "$work/out"
 failed=0
