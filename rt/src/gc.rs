@@ -559,15 +559,14 @@ pub(crate) struct StackBase {
     mem_base: *mut c_void,
 }
 
-/// A thread the collector knows.
-pub struct Thread(libc::pthread_t);
+pub use crate::platform::Thread;
 
 /// The functions of threads made and not yet registered. Between
 /// pthread_create and the new thread's registration, nothing the
 /// collector scans may hold the function but this.
 static STARTING: std::sync::Mutex<Vec<usize>> = std::sync::Mutex::new(Vec::new());
 
-extern "C" fn start(arg: *mut c_void) -> *mut c_void {
+pub(crate) extern "C" fn start(arg: *mut c_void) -> *mut c_void {
     unsafe {
         let mut sb = StackBase { mem_base: std::ptr::null_mut() };
         if GC_get_stack_base(&mut sb) != 0 {
@@ -600,34 +599,7 @@ pub fn spawn(stack: usize, f: impl FnOnce() + Send + 'static) -> Thread {
     let f: Box<Box<dyn FnOnce() + Send>> = Box::new(Box::new(f));
     let arg = Box::into_raw(f) as *mut c_void;
     STARTING.lock().unwrap_or_else(|e| e.into_inner()).push(arg as usize);
-    let mut attr = std::mem::MaybeUninit::<libc::pthread_attr_t>::uninit();
-    let mut t: libc::pthread_t = 0;
-    unsafe {
-        libc::pthread_attr_init(attr.as_mut_ptr());
-        libc::pthread_attr_setstacksize(attr.as_mut_ptr(), stack);
-        let err = libc::pthread_create(&mut t, attr.as_ptr(), start, arg);
-        libc::pthread_attr_destroy(attr.as_mut_ptr());
-        if err != 0 {
-            panic!("go2rust: cannot start a thread: error {err}");
-        }
-    }
-    Thread(t)
-}
-
-impl Thread {
-    /// Waits for the thread to finish.
-    pub fn join(self) {
-        unsafe {
-            libc::pthread_join(self.0, std::ptr::null_mut());
-        }
-    }
-
-    /// Lets the thread finish on its own.
-    pub fn detach(self) {
-        unsafe {
-            libc::pthread_detach(self.0);
-        }
-    }
+    crate::platform::spawn(stack, arg)
 }
 
 fn root_thread_locals() -> Option<std::ops::Range<*mut u8>> {

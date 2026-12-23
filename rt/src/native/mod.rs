@@ -29,6 +29,7 @@ pub mod internal_chacha8rand;
 pub mod internal_coverage_cfile;
 pub mod internal_cpu;
 pub mod internal_godebug;
+#[cfg(unix)]
 pub mod internal_poll;
 pub mod internal_reflectlite;
 pub mod internal_runtime_atomic;
@@ -39,6 +40,7 @@ pub mod internal_runtime_sys;
 pub mod internal_runtime_syscall_linux;
 pub mod internal_sync;
 pub mod internal_synctest;
+#[cfg(unix)]
 pub mod internal_syscall_unix;
 pub mod iter;
 pub mod hash_crc32;
@@ -50,6 +52,7 @@ pub mod math;
 pub mod math_rand;
 pub mod math_rand_v2;
 pub mod os;
+#[cfg(unix)]
 pub mod os_signal;
 pub mod reflect;
 pub mod runtime;
@@ -68,9 +71,6 @@ pub mod time;
 pub mod unique;
 pub mod weak;
 
-use std::io::{PipeReader, PipeWriter, Read, Write};
-use std::os::fd::{AsRawFd, RawFd};
-
 use crate::string::GoString;
 
 /// The runtime's fatal error: Go prints it and exits 2, and no deferred
@@ -86,33 +86,6 @@ pub(crate) fn fatal(msg: &GoString) -> ! {
 
 pub(crate) fn errno() -> i32 {
     std::io::Error::last_os_error().raw_os_error().unwrap_or(0)
-}
-
-pub(crate) struct Wake {
-    reader: PipeReader,
-    writer: PipeWriter,
-}
-
-impl Wake {
-    pub(crate) fn new() -> std::io::Result<Wake> {
-        let (reader, writer) = std::io::pipe()?;
-        if unsafe { libc::fcntl(writer.as_raw_fd(), libc::F_SETFL, libc::O_NONBLOCK) } < 0 {
-            return Err(std::io::Error::last_os_error());
-        }
-        Ok(Wake { reader, writer })
-    }
-
-    pub(crate) fn fd(&self) -> RawFd {
-        self.reader.as_raw_fd()
-    }
-
-    pub(crate) fn wake(&self) {
-        let _ = (&self.writer).write(&[1]);
-    }
-
-    pub(crate) fn wait(&self) {
-        let _ = (&self.reader).read(&mut [0; 64]);
-    }
 }
 
 /// Nanoseconds on a monotonic clock, as the runtime's nanotime gives them.

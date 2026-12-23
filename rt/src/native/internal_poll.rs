@@ -11,7 +11,7 @@
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
-use super::Wake;
+use crate::platform::Wake;
 use crate::mem::Ptr;
 
 pub fn runtime_Semacquire(sema: Ptr<u32>) {

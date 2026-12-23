@@ -6,7 +6,7 @@
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::OnceLock;
 
-use super::Wake;
+use crate::platform::Wake;
 
 /// The signals a mask holds: 1 to 64.
 const NSIG: u32 = 65;
