@@ -509,19 +509,23 @@ fn append_shared_storage() {
 #[cfg(target_os = "macos")]
 fn variadic_c_functions_get_their_arguments() {
     use gort::native::syscall::{syscall, syscall6};
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
     let path = std::env::temp_dir().join(format!("gort-variadic-{}", std::process::id()));
     let c_path = std::ffi::CString::new(path.to_str().unwrap()).unwrap();
     let create = (libc::O_CREAT | libc::O_RDWR) as usize;
     for mode in [0o600, 0o440] {
+        let reference = std::fs::OpenOptions::new().write(true).create_new(true).mode(mode as u32).open(&path).unwrap();
+        let expected = reference.metadata().unwrap().permissions().mode() & 0o777;
+        drop(reference);
+        std::fs::remove_file(&path).unwrap();
         let (fd, _, errno) = syscall::<usize>(libc::open as *const () as usize, c_path.as_ptr() as usize, create, mode);
         assert_eq!(errno, 0);
-        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, mode as u32);
+        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, expected);
         assert_eq!(syscall::<usize>(libc::close as *const () as usize, fd, 0, 0).2, 0);
         std::fs::remove_file(&path).unwrap();
         let (fd, _, errno) = syscall6::<usize>(libc::openat as *const () as usize, libc::AT_FDCWD as usize, c_path.as_ptr() as usize, create, mode, 0, 0);
         assert_eq!(errno, 0);
-        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, mode as u32);
+        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, expected);
         assert_eq!(syscall::<usize>(libc::close as *const () as usize, fd, 0, 0).2, 0);
         std::fs::remove_file(&path).unwrap();
     }
