@@ -2258,11 +2258,7 @@ pub fn get(p: Arc<GoCell<Option<P>>>) -> Arc<GoCell<Option<P>>> {
 /// An element read through a pointer to an array is that element: its
 /// pointer method changes the array, and a copy of it is its own.
 pub fn bump_first(arr: Arc<GoCell<Option<[P; 1]>>>) -> i64 {
-    {
-        let mut __recv = { let __seq = ({ let __v = (*arr.lock().unwrap().as_ref().unwrap()).clone(); __v }); __seq[(0) as usize].clone() };
-        let __result = __recv.inc();
-        __result
-    };
+    { let __elem_array = arr.clone(); let __elem_index = (0) as usize; let __elem_ptr = { let mut __elem_guard = __elem_array.lock().unwrap(); std::ptr::addr_of_mut!(__elem_guard.as_mut().unwrap()[__elem_index]) }; let __result = unsafe { &mut *__elem_ptr }.inc(); __result };
     let mut x = Arc::new(GoCell::new(Some({ let __seq = ({ let __v = (*arr.lock().unwrap().as_ref().unwrap()).clone(); __v }); __seq[(0) as usize].clone() }.__go_value_clone())));
     { let new_val = 100; *(*x.lock().unwrap().as_ref().unwrap()).n.lock().unwrap() = Some(new_val); };
     return (*(*x.lock().unwrap().as_ref().unwrap()).n.lock().unwrap().as_ref().unwrap());
@@ -2347,7 +2343,7 @@ fn main() {
     { let new_val = P { n: Arc::new(GoCell::new(Some({ let __tmp_x = (*{ let __field = (*a.lock().unwrap().as_ref().unwrap()).n.clone(); __field }.lock().unwrap().as_ref().unwrap()); let __tmp_y = 1; __tmp_x + __tmp_y }))), tags: { let __slice_header = GoSliceHeader::go_slice_header(&((*a.lock().unwrap().as_ref().unwrap()).tags)); Arc::new(GoCell::new(__slice_header)) }, ..Default::default() }; let __deref_target = { let __recv = a.clone(); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.self_(); __result }.clone(); *__deref_target.lock().unwrap() = Some(new_val); };
     println!("{}", format!("{}", (*{ let __field = (*a.lock().unwrap().as_ref().unwrap()).n.clone(); __field }.lock().unwrap().as_ref().unwrap())));
 
-    let mut one: Arc<GoCell<Option<[P; 1]>>> = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 1, _>(|_| Default::default()))));
+    let mut one: Arc<GoCell<Option<[P; 1]>>> = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 1, _>(|_| P::default()))));
     { let new_val = 1; *{ let __seq = { let __seq_holder = one.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.n.lock().unwrap() = Some(new_val); };
     println!("{} {}", format!("{}", bump_first(one.clone())), format!("{}", (*{ let __seq = { let __seq_holder = one.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.n.lock().unwrap().as_ref().unwrap())));
 

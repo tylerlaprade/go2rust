@@ -1474,7 +1474,7 @@ impl Inventory {
 impl Default for Inventory {
     fn default() -> Self {
         let __go_default_0_0 = Rc::new(RefCell::new(None));
-        let __go_default_1_0 = Rc::new(RefCell::new(Some(std::array::from_fn::<_, 2, _>(|_| Default::default()))));
+        let __go_default_1_0 = Rc::new(RefCell::new(Some(std::array::from_fn::<_, 2, _>(|_| Item::default()))));
         Self {
             items: __go_default_0_0,
             arr: __go_default_1_0,

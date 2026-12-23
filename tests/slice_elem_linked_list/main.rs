@@ -1733,7 +1733,7 @@ fn main() {
     println!();
     println!("{} {}", format!("{}", { let __ptr_field = (*nodes.borrow().as_ref().unwrap())[(2) as usize].clone().next.clone(); __ptr_field.is_nil() }), format!("{}", { let __left_addr = (*nodes.borrow().as_ref().unwrap())[(0) as usize].clone().next.addr(); let __right_addr = { let __ptr = GoPtr::slice_elem(GoSliceElemPtr::new(nodes.clone(), (1) as usize)); __ptr.addr() }; let __eq = __left_addr == __right_addr; __eq }));
 
-    let mut arr: Rc<RefCell<Option<[Node; 3]>>> = Rc::new(RefCell::new(Some(std::array::from_fn::<_, 3, _>(|_| Default::default()))));
+    let mut arr: Rc<RefCell<Option<[Node; 3]>>> = Rc::new(RefCell::new(Some(std::array::from_fn::<_, 3, _>(|_| Node::default()))));
     let mut i = Rc::new(RefCell::new(Some(0i64)));
     while (*i.borrow().as_ref().unwrap()) < 2 {
         { let __idx = ((*i.borrow().as_ref().unwrap())) as usize; let new_val = GoPtr::array_elem(GoArrayElemPtr::new(arr.clone(), ((*i.borrow().as_ref().unwrap()) + 1) as usize)); let __seq_handle = arr.clone(); let mut __seq_guard = __seq_handle.borrow_mut(); let __len = __seq_guard.as_ref().map(|__seq| __seq.len()).unwrap_or(0); if __idx >= __len { std::mem::drop(__seq_guard); panic!("index out of bounds: the len is {} but the index is {}", __len, __idx); } (*__seq_guard.as_mut().unwrap())[__idx].next = new_val; };

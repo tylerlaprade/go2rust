@@ -1391,7 +1391,7 @@ impl std::fmt::Display for Cell {
 fn main() {
     go_install_panic_exit();
     let mut grids = GoChannel::<[[Cell; 2]; 2]>::new_buffered(3 as usize);
-    let mut g: Arc<GoCell<Option<[[Cell; 2]; 2]>>> = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 2, _>(|_| std::array::from_fn::<_, 2, _>(|_| Default::default())))));
+    let mut g: Arc<GoCell<Option<[[Cell; 2]; 2]>>> = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 2, _>(|_| std::array::from_fn::<_, 2, _>(|_| Cell::default())))));
     { let new_val = "O".to_string(); *({ let __seq = { let __seq_holder = g.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() })[(1) as usize].clone().mark.lock().unwrap() = Some(new_val); };
     let mut i = Arc::new(GoCell::new(Some(0i64)));
     while { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 3; __tmp_x < __tmp_y } {

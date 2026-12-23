@@ -900,7 +900,7 @@ impl AnonymousStruct1 {
 
 impl Default for AnonymousStruct1 {
     fn default() -> Self {
-        let __go_default_0_0 = Rc::new(RefCell::new(Some(std::array::from_fn::<_, 1, _>(|_| Default::default()))));
+        let __go_default_0_0 = Rc::new(RefCell::new(Some(std::array::from_fn::<_, 1, _>(|_| Point::default()))));
         Self {
             p: __go_default_0_0,
         }

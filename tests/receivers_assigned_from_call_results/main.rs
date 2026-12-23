@@ -750,7 +750,7 @@ fn main() {
     let mut accounts = Arc::new(GoCell::new(Some(vec![Account { i_d: Arc::new(GoCell::new(Some("x".to_string()))), ..Default::default() }, Account { i_d: Arc::new(GoCell::new(Some("y".to_string()))), ..Default::default() }])));
     for __range_index in 0..(({ let __range_holder = accounts.clone(); let __range_guard = __range_holder.lock().unwrap(); __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) })) {
         let i = __range_index as i64;
-        { let __elem_slice = accounts.clone(); let __elem_index = (i) as usize; let mut __elem_view = (*__elem_slice.lock().unwrap()).clone().unwrap_or_default(); let __result = __elem_view[__elem_index].deposit(Arc::new(GoCell::new(Some(Money(Arc::new(GoCell::new(Some(({ let __tmp_x = i; let __tmp_y = 1; __tmp_x + __tmp_y }) as i64)))))))); __result };
+        { let __elem_slice = accounts.clone(); let __elem_index = (i) as usize; let mut __elem_view = (*__elem_slice.lock().unwrap()).clone().unwrap_or_default(); let __method_args = (Arc::new(GoCell::new(Some(Money(Arc::new(GoCell::new(Some(({ let __tmp_x = i; let __tmp_y = 1; __tmp_x + __tmp_y }) as i64))))))),); let __result = __elem_view[__elem_index].deposit(__method_args.0); __result };
     }
     println!("{}", format!("{}", format_slice(&accounts)));
     let mut c = Arc::new(GoCell::new(Some(Config { name: Arc::new(GoCell::new(Some("  Web  ".to_string()))), ..Default::default() })));

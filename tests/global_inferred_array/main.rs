@@ -798,7 +798,7 @@ pub(crate) static items_1: GoGlobal<[item; 2]> = GoGlobal::new();
 
 
 fn __go_init_globals() {
-    *items_1.borrow_mut() = Some(std::array::from_fn::<_, 2, _>(|_| Default::default()));
+    *items_1.borrow_mut() = Some(std::array::from_fn::<_, 2, _>(|_| item::default()));
     {
         let mut __go_array = std::vec::Vec::<item>::with_capacity(2);
         __go_array.push(item { name: Rc::new(RefCell::new(Some("first".to_string()))), ..Default::default() });

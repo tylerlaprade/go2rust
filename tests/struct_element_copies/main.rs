@@ -2137,7 +2137,7 @@ impl Outer {
 impl Default for Outer {
     fn default() -> Self {
         let __go_default_0_0 = Arc::new(GoCell::new(Some(Inner::default())));
-        let __go_default_1_0 = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 2, _>(|_| Default::default()))));
+        let __go_default_1_0 = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 2, _>(|_| Inner::default()))));
         let __go_default_2_0 = Arc::new(GoCell::new(None));
         let __go_default_3_0 = Arc::new(GoCell::new(None));
         Self {
@@ -2210,7 +2210,7 @@ fn main() {
 
     let mut m2 = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<[Inner; 2]>>>>::from([("x".to_string(), Arc::new(GoCell::new(Some((*{ let __field = (*o.lock().unwrap().as_ref().unwrap()).ins.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone().each_ref().map(|__go_elem| __go_elem.__go_value_clone())))))]))));
     { let new_val = "X5".to_string(); *{ let __seq = { let __seq_holder = (*o.lock().unwrap().as_ref().unwrap()).ins.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.name.lock().unwrap() = Some(new_val); };
-    println!("{} {}", format!("{}", (*({ let __map = { let __map_holder = m2.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"x".to_string())).map(|__v| __v.lock().unwrap().as_ref().unwrap().each_ref().map(|__go_elem| __go_elem.__go_value_clone())).unwrap_or_else(|| std::array::from_fn::<_, 2, _>(|_| Default::default())) })[(0) as usize].clone().name.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", (*{ let __seq = { let __seq_holder = (*o.lock().unwrap().as_ref().unwrap()).ins.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.name.lock().unwrap().as_ref().unwrap()).clone()));
+    println!("{} {}", format!("{}", (*({ let __map = { let __map_holder = m2.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"x".to_string())).map(|__v| __v.lock().unwrap().as_ref().unwrap().each_ref().map(|__go_elem| __go_elem.__go_value_clone())).unwrap_or_else(|| std::array::from_fn::<_, 2, _>(|_| Inner::default())) })[(0) as usize].clone().name.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", (*{ let __seq = { let __seq_holder = (*o.lock().unwrap().as_ref().unwrap()).ins.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.name.lock().unwrap().as_ref().unwrap()).clone()));
 
     let mut rows = Arc::new(GoCell::new(Some(vec![[Inner { name: Arc::new(GoCell::new(Some("r0".to_string()))), ..Default::default() }, Inner { name: Arc::new(GoCell::new(Some("r1".to_string()))), ..Default::default() }]])));
     let mut row = first_of(rows.clone());

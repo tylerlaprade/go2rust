@@ -1301,7 +1301,7 @@ fn main() {
     let mut done = GoChannel::<[[Cell; 2]; 2]>::new();
     let done_thread = done.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        let mut grid = Arc::new(GoCell::new(Some([{ let __zero: [Cell; 2] = std::array::from_fn::<_, 2, _>(|_| Default::default()); __zero }, { let __zero: [Cell; 2] = std::array::from_fn::<_, 2, _>(|_| Default::default()); __zero }])));;
+        let mut grid = Arc::new(GoCell::new(Some([{ let __zero: [Cell; 2] = std::array::from_fn::<_, 2, _>(|_| Cell::default()); __zero }, { let __zero: [Cell; 2] = std::array::from_fn::<_, 2, _>(|_| Cell::default()); __zero }])));;
         { let new_val = "O".to_string(); *({ let __seq = { let __seq_holder = grid.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() })[(1) as usize].clone().mark.lock().unwrap() = Some(new_val); };;
         { let __send_chan = &done_thread; let __send_value = grid.lock().unwrap().as_ref().unwrap().each_ref().map(|__go_elem| __go_elem.each_ref().map(|__go_elem| __go_elem.__go_value_clone())); __send_chan.send(__send_value); };;
     })) {

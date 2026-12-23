@@ -1427,7 +1427,7 @@ impl Holder {
 impl Default for Holder {
     fn default() -> Self {
         let __go_default_0_0 = Arc::new(GoCell::new(Some(Square::default())));
-        let __go_default_1_0 = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 2, _>(|_| Default::default()))));
+        let __go_default_1_0 = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 2, _>(|_| Square::default()))));
         Self {
             s: __go_default_0_0,
             ss: __go_default_1_0,

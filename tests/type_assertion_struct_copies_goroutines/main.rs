@@ -1503,7 +1503,7 @@ impl Grid {
 
 impl Default for Grid {
     fn default() -> Self {
-        let __go_default_0_0 = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 2, _>(|_| Default::default()))));
+        let __go_default_0_0 = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 2, _>(|_| Vec_::default()))));
         let __go_default_1_0 = Arc::new(GoCell::new(Some(String::new())));
         Self {
             cells: __go_default_0_0,

@@ -1660,7 +1660,7 @@ pub fn get(p: Rc<RefCell<Option<P>>>) -> Rc<RefCell<Option<P>>> {
 /// An element read through a pointer to an array is that element: its
 /// pointer method changes the array, and a copy of it is its own.
 pub fn bump_first(arr: Rc<RefCell<Option<[P; 1]>>>) -> i64 {
-    { let __seq = ({ let __v = (*arr.borrow().as_ref().unwrap()).clone(); __v }); __seq[(0) as usize].clone() }.inc();
+    { let __elem_array = arr.clone(); let __elem_index = (0) as usize; let __elem_ptr = { let mut __elem_guard = __elem_array.borrow_mut(); std::ptr::addr_of_mut!(__elem_guard.as_mut().unwrap()[__elem_index]) }; let __result = unsafe { &mut *__elem_ptr }.inc(); __result };
     let mut x = Rc::new(RefCell::new(Some({ let __seq = ({ let __v = (*arr.borrow().as_ref().unwrap()).clone(); __v }); __seq[(0) as usize].clone() }.__go_value_clone())));
     { let new_val = 100; *(*x.borrow().as_ref().unwrap()).n.borrow_mut() = Some(new_val); };
     return (*(*x.borrow().as_ref().unwrap()).n.borrow().as_ref().unwrap());
@@ -1726,7 +1726,7 @@ fn main() {
     { let new_val = P { n: Rc::new(RefCell::new(Some((*(*a.borrow().as_ref().unwrap()).n.borrow().as_ref().unwrap()) + 1 as i64))), tags: { let __slice_header = GoSliceHeader::go_slice_header(&((*a.borrow().as_ref().unwrap()).tags)); Rc::new(RefCell::new(__slice_header)) }, ..Default::default() }; let __deref_target = { let __recv = a.clone(); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.self_(); __result }.clone(); *__deref_target.borrow_mut() = Some(new_val); };
     println!("{}", format!("{}", (*(*a.borrow().as_ref().unwrap()).n.borrow().as_ref().unwrap())));
 
-    let mut one: Rc<RefCell<Option<[P; 1]>>> = Rc::new(RefCell::new(Some(std::array::from_fn::<_, 1, _>(|_| Default::default()))));
+    let mut one: Rc<RefCell<Option<[P; 1]>>> = Rc::new(RefCell::new(Some(std::array::from_fn::<_, 1, _>(|_| P::default()))));
     { let new_val = 1; *(*one.borrow().as_ref().unwrap())[(0) as usize].clone().n.borrow_mut() = Some(new_val); };
     println!("{} {}", format!("{}", bump_first(one.clone())), format!("{}", (*(*one.borrow().as_ref().unwrap())[(0) as usize].clone().n.borrow().as_ref().unwrap())));
 
