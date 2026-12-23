@@ -2016,7 +2016,41 @@ pub trait GoBytes: Sized {
     fn from_bytes(b: Slice<u8>) -> Self;
 }
 
-impl GoBytes for GoString {
+impl<T: GoUnder<Under: ByteSeq> + Copy> GoBytes for T {
+    fn len(&self) -> isize {
+        ByteSeq::len(&self.under())
+    }
+    fn byte_at(&self, i: isize) -> u8 {
+        ByteSeq::byte_at(&self.under(), i)
+    }
+    fn slice(&self, lo: Option<isize>, hi: Option<isize>, max: Option<isize>) -> Self {
+        Self::wrap(ByteSeq::slice(&self.under(), lo, hi, max))
+    }
+    fn to_go_string(&self) -> GoString {
+        ByteSeq::to_go_string(&self.under())
+    }
+    fn to_bytes(&self) -> Slice<u8> {
+        ByteSeq::to_bytes(&self.under())
+    }
+    fn from_go_string(s: GoString) -> Self {
+        Self::wrap(ByteSeq::from_go_string(s))
+    }
+    fn from_bytes(b: Slice<u8>) -> Self {
+        Self::wrap(ByteSeq::from_bytes(b))
+    }
+}
+
+pub trait ByteSeq: Sized {
+    fn len(&self) -> isize;
+    fn byte_at(&self, i: isize) -> u8;
+    fn slice(&self, lo: Option<isize>, hi: Option<isize>, max: Option<isize>) -> Self;
+    fn to_go_string(&self) -> GoString;
+    fn to_bytes(&self) -> Slice<u8>;
+    fn from_go_string(s: GoString) -> Self;
+    fn from_bytes(b: Slice<u8>) -> Self;
+}
+
+impl ByteSeq for GoString {
     fn len(&self) -> isize {
         GoString::len(self)
     }
@@ -2040,7 +2074,7 @@ impl GoBytes for GoString {
     }
 }
 
-impl GoBytes for Slice<u8> {
+impl ByteSeq for Slice<u8> {
     fn len(&self) -> isize {
         Slice::len(self)
     }

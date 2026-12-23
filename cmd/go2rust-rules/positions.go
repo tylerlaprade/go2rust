@@ -71,9 +71,11 @@ func nameFuncs(pkgPath string, files []*ast.File) *goFuncs {
 				if d.Recv == nil && name == "init" {
 					name = fmt.Sprintf("init.%d", inits)
 					inits++
-				} else if d.Recv == nil && d.Type.TypeParams != nil {
+				}
+				if d.Type.TypeParams != nil {
 					name += "[...]"
-				} else if d.Recv != nil {
+				}
+				if d.Recv != nil {
 					name = recvName(d.Recv.List[0].Type) + "." + name
 				}
 				if d.Recv == nil && d.Name.Name != "init" {

@@ -2,6 +2,7 @@ package rules
 
 import (
 	"fmt"
+	"go/ast"
 	"go/types"
 	"sort"
 	"strconv"
@@ -82,8 +83,7 @@ func (e *Emitter) goTypeImpls(n *types.Named) string {
 	var methods []*types.Selection
 	for i := 0; i < pointers.Len(); i++ {
 		sel := pointers.At(i)
-		m := sel.Obj()
-		if !m.Exported() && m.Pkg() != nil && NativePackage(m.Pkg().Path()) {
+		if !describedMethod(sel.Obj().(*types.Func)) {
 			continue
 		}
 		methods = append(methods, sel)
@@ -101,6 +101,13 @@ func (e *Emitter) goTypeImpls(n *types.Named) string {
 		b.WriteString(e.methodRow(sel, values.Lookup(m.Pkg(), m.Name())))
 	}
 	return b.String()
+}
+
+func describedMethod(m *types.Func) bool {
+	if !m.Exported() && m.Pkg() != nil && NativePackage(m.Pkg().Path()) {
+		return false
+	}
+	return m.Signature().TypeParams().Len() == 0
 }
 
 func opaqueMethod(m *types.Func) bool {
@@ -123,9 +130,9 @@ func (e *Emitter) methodRow(ptr, value *types.Selection) string {
 		kind = "value"
 	case value != nil:
 		kind = "promoted"
-		path = " => { |v_| " + e.selectedCall(value, "v_", args) + ", |p_| " + e.selectedCall(ptr, "p_", args) + " }"
+		path = " => { |v_| " + e.selectedCall(value, nil, "v_", args) + ", |p_| " + e.selectedCall(ptr, nil, "p_", args) + " }"
 	case len(ptr.Index()) > 1:
-		path = " => { |p_| " + e.selectedCall(ptr, "p_", args) + " }"
+		path = " => { |p_| " + e.selectedCall(ptr, nil, "p_", args) + " }"
 	}
 	if opaqueMethod(m) {
 		kind += " [opaque]"
@@ -196,7 +203,7 @@ func (e *Emitter) methodWrapper(sel *types.Selection, rustSelf, ptr, name, tpara
 	}
 	res := e.tupleType(sig.Results())
 	fnType := fmt.Sprintf("fn(&gort::Val%s) -> %s", prefixComma(ts), res)
-	body := e.selectedCall(sel, fmt.Sprintf("*r_.downcast_ref::<%s>().unwrap()", rustSelf), as)
+	body := e.selectedCall(sel, nil, fmt.Sprintf("*r_.downcast_ref::<%s>().unwrap()", rustSelf), as)
 	w := fmt.Sprintf("fn %s%s(r_: &gort::Val%s) -> %s {\n    %s\n}\n", wrapperName(name, ptr, m.Name()), tparams, prefixComma(ps), res, body)
 	return w, fnType
 }
@@ -205,7 +212,7 @@ func (e *Emitter) methodWrapper(sel *types.Selection, rustSelf, ptr, name, tpara
 // the selection's receiver type (a Ptr for a pointer type): it follows
 // the embedded fields to the method's receiver, as a Ptr or a value as
 // the method wants it, then calls the method with args.
-func (e *Emitter) selectedCall(sel *types.Selection, recv string, args []string) string {
+func (e *Emitter) selectedCall(sel *types.Selection, id *ast.Ident, recv string, args []string) string {
 	m := sel.Obj().(*types.Func)
 	sig := m.Type().(*types.Signature)
 	// The receiver at the end of the embedded path: a Ptr to t when isPtr,
@@ -277,7 +284,7 @@ func (e *Emitter) selectedCall(sel *types.Selection, recv string, args []string)
 	case !wantPtr && isPtr:
 		recv = operand(recv) + ".load()"
 	}
-	return fmt.Sprintf("%s::%s(%s)", e.methodOwner(m), ident(m.Name()), strings.Join(append([]string{recv}, args...), ", "))
+	return fmt.Sprintf("%s(%s)", e.methodName(m, id), strings.Join(append([]string{recv}, args...), ", "))
 }
 
 // kindOf is a named type's reflect kind.
@@ -452,8 +459,7 @@ func (e *Emitter) anonStructDecl(st *types.Struct) string {
 		var entries []string
 		for i := 0; i < ms.Len(); i++ {
 			sel := ms.At(i)
-			if m := sel.Obj(); !m.Exported() && m.Pkg() != nil && NativePackage(m.Pkg().Path()) {
-				// As in goTypeImpls.
+			if !describedMethod(sel.Obj().(*types.Func)) {
 				continue
 			}
 			if !fixedField(st, sel.Index()[0]) {

@@ -25,6 +25,8 @@ func (e *Emitter) call(x *ast.CallExpr) string {
 			// unsafe.Sizeof and friends.
 			return e.builtin(x, "unsafe."+b.Name())
 		}
+	}
+	if sel, ok := selectorOf(fun); ok {
 		if s := e.facts.Types.Selections[sel]; s != nil && s.Kind() == types.MethodVal {
 			return e.methodCall(x, sel, s)
 		}
@@ -174,9 +176,8 @@ func (e *Emitter) methodCall(x *ast.CallExpr, fun *ast.SelectorExpr, sel *types.
 		return block(append(rpre, pre...), e.ifaceCall(static, m, recv, args))
 	}
 	recv, rpre := e.receiver(fun.X, sel)
-	pre, args := e.args(x, sig)
-	owner := e.methodOwner(m)
-	return block(append(rpre, pre...), owner+"::"+ident(m.Name())+"("+strings.Join(append([]string{recv}, args...), ", ")+")")
+	pre, args := e.args(x, e.instantiatedSig(fun.Sel, sig))
+	return block(append(rpre, pre...), e.methodName(m, fun.Sel)+"("+strings.Join(append([]string{recv}, args...), ", ")+")")
 }
 
 // ifaceCall calls method m through recv, a value of the interface type
@@ -244,6 +245,41 @@ func (e *Emitter) methodOwner(m *types.Func) string {
 	return e.rustType(recv)
 }
 
+func (e *Emitter) methodName(m *types.Func, id *ast.Ident) string {
+	return e.methodOwner(m) + "::" + ident(m.Name()) + e.typeArgs(id)
+}
+
+func (e *Emitter) typeArgs(id *ast.Ident) string {
+	args := e.facts.Types.Instances[id].TypeArgs
+	if args.Len() == 0 {
+		return ""
+	}
+	var names []string
+	for i := 0; i < args.Len(); i++ {
+		names = append(names, e.rustType(args.At(i)))
+	}
+	return "::<" + strings.Join(names, ", ") + ">"
+}
+
+func (e *Emitter) instantiatedSig(id *ast.Ident, sig *types.Signature) *types.Signature {
+	if inst, ok := e.facts.Types.Instances[id]; ok {
+		return inst.Type.(*types.Signature)
+	}
+	return sig
+}
+
+func selectorOf(fun ast.Expr) (*ast.SelectorExpr, bool) {
+	switch f := unparen(fun).(type) {
+	case *ast.SelectorExpr:
+		return f, true
+	case *ast.IndexExpr:
+		return selectorOf(f.X)
+	case *ast.IndexListExpr:
+		return selectorOf(f.X)
+	}
+	return nil, false
+}
+
 // receiver is the receiver argument of a concrete method call: the
 // pointer for a pointer method, a copy for a value method, reached
 // through the embedded fields of a promoted method.
@@ -307,7 +343,7 @@ func (e *Emitter) receiver(x ast.Expr, sel *types.Selection) (string, []string) 
 // methodValue is x.M not called: a function that calls M on the receiver
 // as it is now (4.4).
 func (e *Emitter) methodValue(x *ast.SelectorExpr, sel *types.Selection) string {
-	sig := sel.Obj().Type().(*types.Signature)
+	sig := e.instantiatedSig(x.Sel, sel.Obj().Type().(*types.Signature))
 	var ps, as []string
 	for i := 0; i < sig.Params().Len(); i++ {
 		a := fmt.Sprintf("a%d_", i)
@@ -340,17 +376,17 @@ func (e *Emitter) boundMethod(x *ast.SelectorExpr, sel *types.Selection) ([]stri
 	}
 	recv, pre := e.receiver(x.X, sel)
 	return append(pre, "let r_ = "+recv+";"), func(r string, args []string) string {
-		return fmt.Sprintf("%s::%s(%s)", e.methodOwner(m), ident(m.Name()), strings.Join(append([]string{r}, args...), ", "))
+		return fmt.Sprintf("%s(%s)", e.methodName(m, x.Sel), strings.Join(append([]string{r}, args...), ", "))
 	}
 }
 
 // methodExpr is T.M: a function taking the receiver first.
 func (e *Emitter) methodExpr(x *ast.SelectorExpr, sel *types.Selection) string {
 	m := sel.Obj().(*types.Func)
-	sig := e.typeOf(x).(*types.Signature)
-	var ps, as []string
+	sig := e.instantiatedSig(x.Sel, m.Type().(*types.Signature))
+	ps, as := []string{"a0_: " + e.rustType(sel.Recv())}, []string{"a0_"}
 	for i := 0; i < sig.Params().Len(); i++ {
-		a := fmt.Sprintf("a%d_", i)
+		a := fmt.Sprintf("a%d_", i+1)
 		ps = append(ps, a+": "+e.paramType(sig, i))
 		as = append(as, a)
 	}
@@ -358,7 +394,7 @@ func (e *Emitter) methodExpr(x *ast.SelectorExpr, sel *types.Selection) string {
 	if isInterface(sel.Recv()) {
 		return fmt.Sprintf("Func::method(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, e.ifaceCall(sel.Recv(), m, "a0_", as[1:]))
 	}
-	return fmt.Sprintf("Func::method(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, e.selectedCall(sel, "a0_", as[1:]))
+	return fmt.Sprintf("Func::method(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, e.selectedCall(sel, x.Sel, "a0_", as[1:]))
 }
 
 // ---- Conversions (4.8).

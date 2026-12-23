@@ -50,16 +50,16 @@ func (e *Emitter) funcDecl(d *ast.FuncDecl) string {
 		params = append(params, e.sigParam(fn.Sig, i, &prologue))
 	}
 	tparams := e.typeParams(typeParamList(fn.Sig.TypeParams()))
-	if d.Recv != nil {
-		// A method's type parameters are its receiver type's, on the impl.
-		tparams = ""
-	}
 	res := e.tupleType(fn.Sig.Results())
 	head := fmt.Sprintf("%spub fn %s%s(%s)", docMark(d.Pos()), ident(d.Name.Name), tparams, strings.Join(params, ", "))
 	if res != "()" {
 		head += " -> " + res
 	}
-	body := entryMark(d.Body) + prologue.String() + e.funcBody(fn, d.Body) + exitMark(d)
+	stmts := ""
+	if !e.isEscapeIntrinsic(d) {
+		stmts = e.funcBody(fn, d.Body)
+	}
+	body := entryMark(d.Body) + prologue.String() + stmts + exitMark(d)
 	out := head + " {\n" + body + "}\n"
 	if d.Name.Name == "main" && d.Recv == nil && e.pkg.Name() == "main" {
 		out = strings.Replace(out, "pub fn main()", "pub fn main_go()", 1)
@@ -77,6 +77,28 @@ func (e *Emitter) funcDecl(d *ast.FuncDecl) string {
 		out = impl + " {\n" + out + "}\n"
 	}
 	return out + trailingMark(d.Pos(), d.End()) + "\n"
+}
+
+func (e *Emitter) isEscapeIntrinsic(d *ast.FuncDecl) bool {
+	switch e.pkg.Path() {
+	case "internal/abi", "hash/maphash":
+	default:
+		return false
+	}
+	if len(d.Body.List) != 1 {
+		return false
+	}
+	stmt, ok := d.Body.List[0].(*ast.ExprStmt)
+	if !ok {
+		return false
+	}
+	call, ok := stmt.X.(*ast.CallExpr)
+	if !ok || len(call.Args) != 1 {
+		return false
+	}
+	fun, ok := call.Fun.(*ast.Ident)
+	arg, isLit := call.Args[0].(*ast.BasicLit)
+	return ok && fun.Name == "panic" && isLit && arg.Value == `"intrinsic"`
 }
 
 // implHeader opens the impl block of a method's receiver type. A
@@ -1117,15 +1139,10 @@ func runtimeVariable(v *types.Var) bool {
 
 func NativePackage(path string) bool {
 	switch path {
-	case "runtime", "sync", "internal/sync", "sync/atomic",
-		"unique":
+	case "runtime", "sync", "internal/sync", "sync/atomic", "unique",
+		"internal/runtime/atomic", "internal/runtime/exithook", "internal/runtime/sys",
+		"internal/runtime/syscall", "internal/runtime/syscall/linux":
 		return true
 	}
-	switch path {
-	case "runtime/coverage", "runtime/debug", "runtime/metrics", "runtime/pprof", "runtime/trace", "internal/runtime/maps", "internal/runtime/math":
-		// Ordinary Go above a few runtime hooks, which the runtime's
-		// modules for them implement (rt/src/native).
-		return false
-	}
-	return strings.HasPrefix(path, "internal/runtime/") || strings.HasPrefix(path, "runtime/")
+	return false
 }

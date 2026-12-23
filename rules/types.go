@@ -412,6 +412,7 @@ func rootNameable(t types.Type) bool {
 // a declared type, variable, constant or function signature.
 func mentions(p *types.Package, shape types.Type) bool {
 	seen := map[types.Type]bool{}
+	instances := map[string]bool{}
 	var in func(t types.Type) bool
 	in = func(t types.Type) bool {
 		t = types.Unalias(t)
@@ -459,6 +460,13 @@ func mentions(p *types.Package, shape types.Type) bool {
 		case *types.Named:
 			if t.Obj().Pkg() != p {
 				return false
+			}
+			if t.TypeArgs().Len() > 0 {
+				name := types.TypeString(t, nil)
+				if instances[name] {
+					return false
+				}
+				instances[name] = true
 			}
 			for i := 0; i < t.NumMethods(); i++ {
 				if in(t.Method(i).Type()) {
