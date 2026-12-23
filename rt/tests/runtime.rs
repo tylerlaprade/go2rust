@@ -692,7 +692,7 @@ fn windows_call_arguments() {
 
     extern "system" fn odd(a: usize, b: usize, c: usize, d: usize, e: usize, f: usize, g: usize, h: usize, i: usize, j: usize, k: usize) -> usize {
         let words = [a, b, c, d, e, f, g, h, i, j, k];
-        let value = words.iter().fold(0usize, |v, x| (v << 4) | x);
+        let value = words.iter().fold(0usize, |v, x| v.wrapping_mul(13).wrapping_add(*x));
         unsafe { windows_sys::Win32::Foundation::SetLastError(42) };
         value
     }
@@ -702,7 +702,7 @@ fn windows_call_arguments() {
     }
 
     let args = Slice::from_vec((1usize..=11).collect());
-    for (f, n, want) in [(odd as *const (), 11, 0x123456789ab), (even as *const (), 10, 0x123456789a0)] {
+    for (f, n, want) in [(odd as *const (), 11, 161792257794u64 as usize), (even as *const (), 10, 161792257783u64 as usize)] {
         let (value, _, error) = syscalln::<usize>(f as usize, n, Variadic(args));
         assert_eq!((value, error), (want, 42));
     }
