@@ -60,25 +60,10 @@ pub fn install() -> Result<()> {
                     "cargo:rustc-link-arg-bins={}",
                     dir.join("coordinate").display()
                 );
-            } else if os == "linux" {
-                let linker = flags
-                    .split('\u{1f}')
-                    .filter_map(|v| v.split_once("-fuse-ld=").map(|(_, n)| n))
-                    .next_back()
-                    .unwrap_or("lld");
-                let name = if Path::new(linker).is_absolute() {
-                    linker.to_owned()
-                } else {
-                    format!("ld.{linker}")
-                };
-                install("coordinate-clang")?;
-                println!("cargo:rustc-env=GO2RUST_CLANG_LD={name}");
-                println!(
-                    "cargo:rustc-link-arg-bins=--ld-path={}",
-                    dir.join("coordinate-clang").display()
-                );
             } else {
-                install("ld")?;
+                for name in ["ld", "ld.lld", "ld.bfd", "ld.gold", "ld.mold"] {
+                    install(name)?;
+                }
                 println!("cargo:rustc-link-arg-bins=-B{}", dir.display());
             }
             println!("cargo:rustc-link-arg-bins=-Wl,{REQUIRED}");
@@ -139,10 +124,9 @@ impl Link {
             .ok_or("linker did not specify output")?;
         let command = match exe.file_name().and_then(|s| s.to_str()) {
             Some("coordinate") => PathBuf::from(args.remove(0)),
-            Some("coordinate-clang") => {
-                PathBuf::from(env::var_os("GO2RUST_CLANG_LD").ok_or("missing clang linker")?)
+            Some(name @ ("ld" | "ld.lld" | "ld.bfd" | "ld.gold" | "ld.mold")) => {
+                PathBuf::from(name)
             }
-            Some("ld") => PathBuf::from("ld"),
             name => return Err(format!("unknown linker {name:?}").into()),
         };
         Ok(Self {
