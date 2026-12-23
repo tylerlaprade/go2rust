@@ -8371,6 +8371,10 @@ run_xfail_test() {
     run_test "tests/sort_local_structs_with_any_comparison"
 }
 
+@test "sort_named_strings" {
+    run_test "tests/sort_named_strings"
+}
+
 @test "sort_nil_slice" {
     run_test "tests/sort_nil_slice"
 }

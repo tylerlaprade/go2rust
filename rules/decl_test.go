@@ -118,6 +118,12 @@ gort = { path = "` + rt + `" }
 	rust := emitTypes(t, metadataProgram+`
 type Changed[T any] struct { A T; B int64 }
 type Added struct { N int }
+type Tag[T any] string
+type Word string
+func sum[T ~int | ~string](a, b T) T { return a + b }
+func join(a Word, b Tag[int], c ID[int]) (Word, Tag[int], ID[int]) {
+	return sum(a, a), sum(b, b), sum(c, c)
+}
 `)
 	check := func(src string) (string, error) {
 		t.Helper()

@@ -586,10 +586,15 @@ func (e *Emitter) typeSpec(s *ast.TypeSpec) (string, string) {
 				flags += ", seq"
 			}
 		}
-		if b, ok := u.(*types.Basic); ok && b.Info()&types.IsNumeric != 0 && len(facts.TypeParamsOf(named)) == 0 {
-			flags += ", number"
-			if b.Info()&types.IsInteger != 0 {
-				flags += ", integer"
+		if b, ok := u.(*types.Basic); ok {
+			switch {
+			case b.Info()&types.IsNumeric != 0 && len(facts.TypeParamsOf(named)) == 0:
+				flags += ", number"
+				if b.Info()&types.IsInteger != 0 {
+					flags += ", integer"
+				}
+			case b.Info()&(types.IsNumeric|types.IsString) != 0:
+				flags += ", add"
 			}
 		}
 		inner := e.rustType(u)

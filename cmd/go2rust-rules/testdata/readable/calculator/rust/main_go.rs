@@ -449,7 +449,7 @@ go_metadata! {
 
 go_metadata! {
     newtype Variable("main.Variable", "main", 16, comparable, String)
-    GoString, compare, order => gort::Parts::None;
+    GoString, compare, order, add => gort::Parts::None;
     value Eval(a0_: gort::Map<GoString, f64>) -> f64 = "Eval(map[string]float64) float64";
     value String() -> GoString = "String() string";
 }

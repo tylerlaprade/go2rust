@@ -1847,7 +1847,16 @@ macro_rules! go_newtype {
             }
         }
     };
+    (@add $name:ident [$($tp:ident),*] $u:ty) => {
+        impl<$($tp: $crate::go::GoValue),*> std::ops::Add for $name<$($tp),*> {
+            type Output = Self;
+            fn add(self, b_: Self) -> Self {
+                <Self as $crate::go::GoUnder>::wrap(self.0 + b_.0)
+            }
+        }
+    };
     (@number $name:ident [$($tp:ident),*] $u:ty) => {
+        $crate::go_newtype!(@add $name [$($tp),*] $u);
         impl $crate::go::GoNum for $name {
             const IS_FLOAT: bool = <$u as $crate::go::GoNum>::IS_FLOAT;
             const IS_SIGNED: bool = <$u as $crate::go::GoNum>::IS_SIGNED;
@@ -1865,7 +1874,6 @@ macro_rules! go_newtype {
             fn div(self, b_: Self) -> Self { $name($crate::go::GoArith::div(self.0, b_.0)) }
             fn rem(self, b_: Self) -> Self { $name($crate::go::GoArith::rem(self.0, b_.0)) }
         }
-        impl std::ops::Add for $name { type Output = Self; fn add(self, b_: Self) -> Self { $name(self.0 + b_.0) } }
         impl std::ops::Sub for $name { type Output = Self; fn sub(self, b_: Self) -> Self { $name(self.0 - b_.0) } }
         impl std::ops::Mul for $name { type Output = Self; fn mul(self, b_: Self) -> Self { $name(self.0 * b_.0) } }
         impl $crate::go::GoNeg for $name { fn go_neg(self) -> Self { $name($crate::go::go_neg(self.0)) } }
