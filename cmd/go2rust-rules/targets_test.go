@@ -9,11 +9,11 @@ import (
 
 func TestCfgNamesExactlyTheTargets(t *testing.T) {
 	for _, c := range []struct{ on, want string }{
-		{"darwin/amd64 darwin/arm64 linux/amd64 linux/arm64", ""},
+		{"darwin/amd64 darwin/arm64 linux/amd64 linux/arm64 windows/amd64 windows/arm64", ""},
 		{"darwin/amd64 darwin/arm64", `target_os = "macos"`},
-		{"darwin/arm64 linux/arm64", `target_arch = "aarch64"`},
+		{"darwin/arm64 linux/arm64 windows/arm64", `target_arch = "aarch64"`},
 		{"linux/amd64", `all(target_os = "linux", target_arch = "x86_64")`},
-		{"darwin/amd64 darwin/arm64 linux/arm64", `any(target_os = "macos", target_arch = "aarch64")`},
+		{"darwin/amd64 darwin/arm64 linux/arm64 windows/arm64", `any(target_os = "macos", target_arch = "aarch64")`},
 		{"darwin/amd64 linux/arm64", `any(all(target_os = "macos", target_arch = "x86_64"), all(target_os = "linux", target_arch = "aarch64"))`},
 	} {
 		if got := cfgFor(strings.Fields(c.on), everyTarget); got != c.want {
@@ -132,5 +132,35 @@ func TestACommentAboveAnItemTravelsWithIt(t *testing.T) {
 	got := mergeTexts([]string{mac, linux}, []string{"darwin/arm64", "linux/arm64"}, items)
 	if got != want {
 		t.Errorf("merged:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestWindowsSourceForBothProcessors(t *testing.T) {
+	dir := t.TempDir()
+	for name, text := range map[string]string{
+		"go.mod":               "module systems\n\ngo 1.27\n",
+		"main.go":              "package main\nfunc main() {}\n",
+		"os_windows.go":        "package main\nfunc win() {}\n",
+		"cpu_windows_arm64.go": "package main\nfunc arm() {}\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out := filepath.Join(dir, "out")
+	if err := run(dir, out, "../../rt", filepath.Join(dir, "cache"), everyTarget); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.ReadFile(filepath.Join(out, "main.rs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, cfg := range map[string]string{
+		"os_windows_go":        "target_os = \"windows\"",
+		"cpu_windows_arm64_go": "all(target_os = \"windows\", target_arch = \"aarch64\")",
+	} {
+		if !strings.Contains(string(root), "#[cfg("+cfg+")]\nmod "+name+";") {
+			t.Errorf("missing %s for %s in %s", name, cfg, root)
+		}
 	}
 }

@@ -17,13 +17,14 @@ import (
 	"golang.org/x/tools/go/packages"
 )
 
-var everyTarget = []string{"darwin/amd64", "darwin/arm64", "linux/amd64", "linux/arm64"}
+var everyTarget = []string{"darwin/amd64", "darwin/arm64", "linux/amd64", "linux/arm64", "windows/amd64", "windows/arm64"}
 
 var rustNames = map[string]string{
-	"darwin": `target_os = "macos"`,
-	"linux":  `target_os = "linux"`,
-	"amd64":  `target_arch = "x86_64"`,
-	"arm64":  `target_arch = "aarch64"`,
+	"darwin":  `target_os = "macos"`,
+	"linux":   `target_os = "linux"`,
+	"windows": `target_os = "windows"`,
+	"amd64":   `target_arch = "x86_64"`,
+	"arm64":   `target_arch = "aarch64"`,
 }
 
 type crate struct {

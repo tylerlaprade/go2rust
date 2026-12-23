@@ -209,7 +209,7 @@ func findRuntime() (string, error) {
 		starts = append(starts, wd)
 	}
 	for _, s := range starts {
-		for d := s; d != "/" && d != "."; d = filepath.Dir(d) {
+		for d := s; d != filepath.Dir(d); d = filepath.Dir(d) {
 			if _, err := os.Stat(filepath.Join(d, "rt", "Cargo.toml")); err == nil {
 				return filepath.Join(d, "rt"), nil
 			}
@@ -772,10 +772,10 @@ func crateIdent(s string) string {
 }
 
 func relPath(from, to string) string {
-	if r, err := filepath.Rel(from, to); err == nil && !strings.HasPrefix(r, "../../../../../") {
-		return r
+	if r, err := filepath.Rel(from, to); err == nil && !strings.HasPrefix(filepath.ToSlash(r), "../../../../../") {
+		return filepath.ToSlash(r)
 	}
-	return to
+	return filepath.ToSlash(to)
 }
 
 // native writes the crate of a native package: the runtime library's
