@@ -61,7 +61,7 @@ fn link_collector() {
         } else if cfg!(windows) {
             panic!("go2rust: set VCPKG_ROOT and run vcpkg install bdwgc:{triplet}");
         }
-        println!("cargo:rustc-link-lib=static=gc");
+        println!("cargo:rustc-link-lib=static:-bundle=gc");
         return;
     }
     link_unix_collector();
