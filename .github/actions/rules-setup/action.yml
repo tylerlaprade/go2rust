@@ -1,5 +1,5 @@
 name: Rule emitter setup
-description: Installs Go, rustfmt and Boehm GC on macOS or Linux
+description: Installs Go, rustfmt and Boehm GC on Linux, macOS or Windows
 
 inputs:
   go:
@@ -28,6 +28,21 @@ runs:
       if: runner.os == 'macOS'
       shell: bash
       run: brew install bdw-gc pkgconf
+    - name: Install Boehm GC on Windows
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $arch = switch ($env:RUNNER_ARCH) {
+          'X64' { 'x64' }
+          'ARM64' { 'arm64' }
+          default { throw "Unsupported Windows architecture $env:RUNNER_ARCH" }
+        }
+        $env:VCPKG_ROOT = $env:VCPKG_INSTALLATION_ROOT
+        "VCPKG_ROOT=$env:VCPKG_ROOT" >> $env:GITHUB_ENV
+        "RULES_JOBS=2" >> $env:GITHUB_ENV
+        "CARGO_BUILD_JOBS=2" >> $env:GITHUB_ENV
+        "GOFLAGS=-p=2" >> $env:GITHUB_ENV
+        vcpkg install "bdwgc:$arch-windows-static-md"
     - name: Install rustfmt
       shell: bash
       run: rustup component add rustfmt

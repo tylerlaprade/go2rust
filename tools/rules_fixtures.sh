@@ -14,8 +14,9 @@ repo=$(cd "$(dirname "$0")/.." && pwd)
 work=${RULES_WORK:-${TMPDIR:-/tmp}/go2rust-rules-fixtures}
 jobs=${RULES_JOBS:-$(getconf _NPROCESSORS_ONLN)}
 mkdir -p "$work"
-bin="$work/go2rust-rules"
-go_truth="$work/go-truth"
+suffix=$(go env GOEXE) || exit 1
+bin="$work/go2rust-rules$suffix"
+go_truth="$work/go-truth$suffix"
 (cd "$repo" && go build -o "$bin" ./cmd/go2rust-rules && go build -o "$go_truth" ./tools/go-truth) || exit 1
 system=$(uname) || exit 1
 profile=${RULES_PROFILE:-dev}
@@ -71,7 +72,7 @@ for name in "$@"; do
         continue
     fi
     crate=$(awk -F'"' '/^name = / { print $2; exit }' "$out/Cargo.toml")
-    exe="$work/target/$built/$crate"
+    exe="$work/target/$built/$crate$suffix"
     if "$go_truth" -program "$exe" -printed "$log/got.txt" -timeout 30s "$src" > "$log/run.txt" 2>&1; then
         echo "$name ok"
         ok=$((ok + 1))

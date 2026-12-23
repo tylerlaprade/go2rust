@@ -28,6 +28,10 @@ on:
         type: string
         default: ""
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   selfhost:
     if: ${{ inputs.selfhost }}
@@ -69,4 +73,6 @@ jobs:
         env:
           RULES_TARGETS: ${{ inputs.targets }}
           RULES_WORK: ${{ runner.temp }}/fixtures
-        run: go run ./tools/fresh-crates -translator "$RULES_WORK/go2rust-rules" -cache "$RULES_WORK/stdlib" ${RULES_TARGETS:+-targets "$RULES_TARGETS"}
+        run: |
+          suffix=$(go env GOEXE)
+          go run ./tools/fresh-crates -translator "$RULES_WORK/go2rust-rules$suffix" -cache "$RULES_WORK/stdlib" ${RULES_TARGETS:+-targets "$RULES_TARGETS"}
