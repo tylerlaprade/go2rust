@@ -282,10 +282,10 @@ go_metadata! {
         private lines: Map<GoString, Ptr<Line>>,
         private lowAt: isize,
     }
-    pointer Add(a0: Item, a1: isize) -> () = "Add(example.com/inventory/store.Item, int)";
+    pointer Add(a0_: Item, a1_: isize) -> () = "Add(example.com/inventory/store.Item, int)";
     pointer Lines() -> Slice<Line> = "Lines() []example.com/inventory/store.Line";
     pointer Low() -> Slice<GoString> = "Low() []string";
-    pointer Remove(a0: GoString, a1: isize) -> error = "Remove(string, int) error";
+    pointer Remove(a0_: GoString, a1_: isize) -> error = "Remove(string, int) error";
 }
 
 go_metadata! {

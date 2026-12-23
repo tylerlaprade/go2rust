@@ -24,14 +24,14 @@ use gort::prelude::*;
 pub struct Shape(pub NonEmpty);
 impl Shape {
     /// Area is in square units.
-    pub fn Area(this: &NonEmpty) -> f64 {
-        let f = this.method::<fn(&gort::Val) -> f64>(0);
-        f(this.val())
+    pub fn Area(this_: &NonEmpty) -> f64 {
+        let f_ = this_.method::<fn(&gort::Val) -> f64>(0);
+        f_(this_.val())
     }
     // the length of the outline
-    pub fn Perimeter(this: &NonEmpty) -> f64 {
-        let f = this.method::<fn(&gort::Val) -> f64>(1);
-        f(this.val())
+    pub fn Perimeter(this_: &NonEmpty) -> f64 {
+        let f_ = this_.method::<fn(&gort::Val) -> f64>(1);
+        f_(this_.val())
     }
 }
 
@@ -39,17 +39,17 @@ impl Shape {
 #[repr(transparent)]
 pub struct Named(pub NonEmpty);
 impl Named {
-    pub fn Area(this: &NonEmpty) -> f64 {
-        let f = this.method::<fn(&gort::Val) -> f64>(0);
-        f(this.val())
+    pub fn Area(this_: &NonEmpty) -> f64 {
+        let f_ = this_.method::<fn(&gort::Val) -> f64>(0);
+        f_(this_.val())
     }
-    pub fn Perimeter(this: &NonEmpty) -> f64 {
-        let f = this.method::<fn(&gort::Val) -> f64>(1);
-        f(this.val())
+    pub fn Perimeter(this_: &NonEmpty) -> f64 {
+        let f_ = this_.method::<fn(&gort::Val) -> f64>(1);
+        f_(this_.val())
     }
-    pub fn String_(this: &NonEmpty) -> GoString {
-        let f = this.method::<fn(&gort::Val) -> GoString>(2);
-        f(this.val())
+    pub fn String_(this_: &NonEmpty) -> GoString {
+        let f_ = this_.method::<fn(&gort::Val) -> GoString>(2);
+        f_(this_.val())
     }
 }
 
@@ -324,10 +324,10 @@ go_metadata! {
         exported [embedded] Rectangle: Rectangle,
         exported Label: GoString,
     }
-    promoted Area() -> f64 = "Area() float64" => { |v| Rectangle::Area(v.Rectangle), |p| Rectangle::Area(p.project(|v_| &mut v_.Rectangle).load()) };
-    promoted Height() -> f64 = "Height() float64" => { |v| Rectangle::Height(v.Rectangle), |p| Rectangle::Height(p.project(|v_| &mut v_.Rectangle).load()) };
-    promoted Perimeter() -> f64 = "Perimeter() float64" => { |v| Rectangle::Perimeter(v.Rectangle), |p| Rectangle::Perimeter(p.project(|v_| &mut v_.Rectangle).load()) };
-    pointer Scale(a0: f64) -> () = "Scale(float64)";
+    promoted Area() -> f64 = "Area() float64" => { |v_| Rectangle::Area(v_.Rectangle), |p_| Rectangle::Area(p_.project(|v_| &mut v_.Rectangle).load()) };
+    promoted Height() -> f64 = "Height() float64" => { |v_| Rectangle::Height(v_.Rectangle), |p_| Rectangle::Height(p_.project(|v_| &mut v_.Rectangle).load()) };
+    promoted Perimeter() -> f64 = "Perimeter() float64" => { |v_| Rectangle::Perimeter(v_.Rectangle), |p_| Rectangle::Perimeter(p_.project(|v_| &mut v_.Rectangle).load()) };
+    pointer Scale(a0_: f64) -> () = "Scale(float64)";
     pointer String_ as "String"() -> GoString = "String() string";
-    promoted Width() -> f64 = "Width() float64" => { |v| Rectangle::Width(v.Rectangle), |p| Rectangle::Width(p.project(|v_| &mut v_.Rectangle).load()) };
+    promoted Width() -> f64 = "Width() float64" => { |v_| Rectangle::Width(v_.Rectangle), |p_| Rectangle::Width(p_.project(|v_| &mut v_.Rectangle).load()) };
 }

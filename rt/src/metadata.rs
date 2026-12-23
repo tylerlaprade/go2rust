@@ -12,13 +12,13 @@ macro_rules! go_metadata {
         });
         $crate::go_metadata!(@compare $cmp $name [$($($tp),+)?] { $($($f: $ft,)?)* });
         $crate::go_metadata!(@impl $name [$($($tp: [$($bound)+]),+)?] ($go, $pkg, $size, $cmp, Struct) [$name $($original_type)?] {
-            let _: fn(&Self) = |s| {
-                let Self { $($($f: _,)? $($blank: _,)?)* $($marker: _,)? } = s;
+            let _: fn(&Self) = |s_| {
+                let Self { $($($f: _,)? $($blank: _,)?)* $($marker: _,)? } = s_;
                 $(
-                    $($crate::go_metadata!(@check s.$f: $ft);)?
-                    $($crate::go_metadata!(@check s.$blank: $bt);)?
+                    $($crate::go_metadata!(@check s_.$f: $ft);)?
+                    $($crate::go_metadata!(@check s_.$blank: $bt);)?
                 )*
-                $($crate::go_metadata!(@check s.$marker: $mt);)?
+                $($crate::go_metadata!(@check s_.$marker: $mt);)?
             };
             $crate::Parts::Struct(|| vec![
                 $(
@@ -42,9 +42,9 @@ macro_rules! go_metadata {
         $inner:ty $(, $flag:ident)* => $parts:expr; $($methods:tt)*) => {
         $crate::go_newtype!($name $(<$($tp),+>)? $($marked)?, $inner $(, $flag)*);
         $crate::go_metadata!(@impl $name [$($($tp: [$($bound)+]),+)?] ($go, $pkg, $size, $cmp, $kind) [$name $($original)?] {
-            let _: fn(&Self) = |s| {
-                $crate::go_metadata!(@tuple s [$($($tp),+)?] $($marked)?);
-                $crate::go_metadata!(@check s.0: $inner);
+            let _: fn(&Self) = |s_| {
+                $crate::go_metadata!(@tuple s_ [$($($tp),+)?] $($marked)?);
+                $crate::go_metadata!(@check s_.0: $inner);
             };
             $parts
         } $($methods)*);
@@ -72,8 +72,8 @@ macro_rules! go_metadata {
         $crate::go_struct!(@zero ($crate::go::GoValue) $name $args { $($f),* });
     };
     (@check $s:ident.$f:tt: $t:ty) => {
-        let actual = [&$s.$f];
-        let _: [&$t; 1] = actual;
+        let actual_ = [&$s.$f];
+        let _: [&$t; 1] = actual_;
     };
     (@name $rust:ident) => { stringify!($rust) };
     (@name $rust:ident $go:literal) => { $go };
@@ -105,21 +105,21 @@ macro_rules! go_metadata {
     (@methods $table:ident $owner:tt $pkg:literal) => { Vec::new() };
     (@methods $table:ident $owner:tt $pkg:literal
         $($how:ident $([$opaque:ident])? $m:ident $(as $go:literal)? ($($a:ident: $at:ty),*) -> $ret:ty = $key:literal $(=> $path:tt)?;)+) => {{
-        let mut methods = Vec::with_capacity(0 $(+ $crate::go_metadata!(@count $table $how))+);
+        let mut methods_ = Vec::with_capacity(0 $(+ $crate::go_metadata!(@count $table $how))+);
         $(
-            $crate::go_metadata!(@entry methods $table $how [$($opaque)?] $owner $pkg $m $($go)?
+            $crate::go_metadata!(@entry methods_ $table $how [$($opaque)?] $owner $pkg $m $($go)?
                 ($($a: $at),*) -> $ret = $key $($path)?);
         )+
-        methods
+        methods_
     }};
     (@entry $out:ident value pointer $($rest:tt)*) => {};
     (@entry $out:ident $table:ident $how:ident $opaque:tt $owner:tt $pkg:literal $m:ident $($go:literal)?
         ($($a:ident: $at:ty),*) -> $ret:ty = $key:literal $($path:tt)?) => {{
-        let f: fn(&$crate::Val, $($at),*) -> $ret = |r, $($a),*| {
-            let receiver = *r.downcast_ref::<$crate::go_metadata!(@receiver $table)>().unwrap();
-            $crate::go_metadata!(@call $table $how receiver $owner $pkg $m $($go)? ($($a),*) $($path)?)
+        let f_: fn(&$crate::Val, $($at),*) -> $ret = |r_, $($a),*| {
+            let receiver_ = *r_.downcast_ref::<$crate::go_metadata!(@receiver $table)>().unwrap();
+            $crate::go_metadata!(@call $table $how receiver_ $owner $pkg $m $($go)? ($($a),*) $($path)?)
         };
-        $out.push($crate::go_metadata!(@method $opaque $table $key f));
+        $out.push($crate::go_metadata!(@method $opaque $table $key f_));
     }};
     (@owner [$name:ident $($go:literal)?]) => { $crate::go_metadata!(@name $name $($go)?) };
     (@count value pointer) => { 0 };

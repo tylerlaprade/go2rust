@@ -810,19 +810,19 @@ func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.N
 		}
 		var ps, as, ts []string
 		for j := 0; j < sig.Params().Len(); j++ {
-			p := fmt.Sprintf("a%d", j)
+			p := fmt.Sprintf("a%d_", j)
 			ts = append(ts, e.paramType(sig, j))
 			ps = append(ps, p+": "+ts[j])
 			as = append(as, p)
 		}
 		res := e.tupleType(sig.Results())
-		head := fmt.Sprintf("pub fn %s(this: &NonEmpty%s)", ident(m.Name()), prefixComma(ps))
+		head := fmt.Sprintf("pub fn %s(this_: &NonEmpty%s)", ident(m.Name()), prefixComma(ps))
 		if res != "()" {
 			head += " -> " + res
 		}
 		// The method's index in the interface's sorted method set, which
 		// its itabs follow.
-		fmt.Fprintf(&b, "    %s {\n        let f = this.method::<fn(&gort::Val%s) -> %s>(%d);\n        f(this.val()%s)\n    }\n",
+		fmt.Fprintf(&b, "    %s {\n        let f_ = this_.method::<fn(&gort::Val%s) -> %s>(%d);\n        f_(this_.val()%s)\n    }\n",
 			head, prefixComma(ts), res, methodIndex(ms, m), prefixComma(as))
 	}
 	if body, ok := ast.Unparen(syntax).(*ast.InterfaceType); ok {
@@ -881,14 +881,14 @@ func shapeIfaceDecl(name string, it *types.Interface) string {
 		// method set, as a named interface's are (interfaceDecl).
 		var params, as []string
 		for i, p := range ps {
-			params = append(params, fmt.Sprintf("a%d: %s", i, p))
-			as = append(as, fmt.Sprintf("a%d", i))
+			params = append(params, fmt.Sprintf("a%d_: %s", i, p))
+			as = append(as, fmt.Sprintf("a%d_", i))
 		}
-		head := fmt.Sprintf("pub fn %s(this: &NonEmpty%s)", ident(m.Name()), prefixComma(params))
+		head := fmt.Sprintf("pub fn %s(this_: &NonEmpty%s)", ident(m.Name()), prefixComma(params))
 		if res != "()" {
 			head += " -> " + res
 		}
-		calls = append(calls, fmt.Sprintf("    %s {\n        let f = this.method::<fn(&gort::Val%s) -> %s>(%d);\n        f(this.val()%s)\n    }\n",
+		calls = append(calls, fmt.Sprintf("    %s {\n        let f_ = this_.method::<fn(&gort::Val%s) -> %s>(%d);\n        f_(this_.val()%s)\n    }\n",
 			head, prefixComma(ps), res, k, prefixComma(as)))
 	}
 	var b strings.Builder

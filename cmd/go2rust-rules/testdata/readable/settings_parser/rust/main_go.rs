@@ -123,11 +123,11 @@ pub fn parse(mut text: GoString) -> (Settings, error) {
             let mut trimSpace1: GoString = strings::TrimSpace(key);
             let mut trimSpace2: GoString = strings::TrimSpace(value);
             {
-                let mut err_: error = Settings::set(settings, trimSpace1, trimSpace2);
-                if !err_.is_nil() {
+                let mut err__: error = Settings::set(settings, trimSpace1, trimSpace2);
+                if !err__.is_nil() {
                     {
                         let r9 = settings.load();
-                        let r10 = err_;
+                        let r10 = err__;
                         settings.store(r9);
                         err.store(r10);
                         return;
@@ -270,7 +270,7 @@ go_metadata! {
         exported Timeout: time::Duration,
         exported Tags: Slice<GoString>,
     }
-    pointer set(a0: GoString, a1: GoString) -> error = "main.set(string, string) error";
+    pointer set(a0_: GoString, a1_: GoString) -> error = "main.set(string, string) error";
 }
 
 go_metadata! {

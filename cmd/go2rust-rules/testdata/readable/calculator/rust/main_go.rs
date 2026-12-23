@@ -60,13 +60,13 @@ impl SyntaxError {
 #[repr(transparent)]
 pub struct Node(pub NonEmpty);
 impl Node {
-    pub fn Eval(this: &NonEmpty, a0: Map<GoString, f64>) -> f64 {
-        let f = this.method::<fn(&gort::Val, Map<GoString, f64>) -> f64>(0);
-        f(this.val(), a0)
+    pub fn Eval(this_: &NonEmpty, a0_: Map<GoString, f64>) -> f64 {
+        let f_ = this_.method::<fn(&gort::Val, Map<GoString, f64>) -> f64>(0);
+        f_(this_.val(), a0_)
     }
-    pub fn String_(this: &NonEmpty) -> GoString {
-        let f = this.method::<fn(&gort::Val) -> GoString>(1);
-        f(this.val())
+    pub fn String_(this_: &NonEmpty) -> GoString {
+        let f_ = this_.method::<fn(&gort::Val) -> GoString>(1);
+        f_(this_.val())
     }
 }
 
@@ -443,14 +443,14 @@ go_metadata! {
 go_metadata! {
     newtype Literal("main.Literal", "main", 8, comparable, Float64)
     f64, compare, order, number => gort::Parts::None;
-    value Eval(a0: Map<GoString, f64>) -> f64 = "Eval(map[string]float64) float64";
+    value Eval(a0_: Map<GoString, f64>) -> f64 = "Eval(map[string]float64) float64";
     value String_ as "String"() -> GoString = "String() string";
 }
 
 go_metadata! {
     newtype Variable("main.Variable", "main", 16, comparable, String)
     GoString, compare, order => gort::Parts::None;
-    value Eval(a0: Map<GoString, f64>) -> f64 = "Eval(map[string]float64) float64";
+    value Eval(a0_: Map<GoString, f64>) -> f64 = "Eval(map[string]float64) float64";
     value String_ as "String"() -> GoString = "String() string";
 }
 
@@ -460,7 +460,7 @@ go_metadata! {
         exported Left: Node,
         exported Right: Node,
     }
-    pointer Eval(a0: Map<GoString, f64>) -> f64 = "Eval(map[string]float64) float64";
+    pointer Eval(a0_: Map<GoString, f64>) -> f64 = "Eval(map[string]float64) float64";
     pointer String_ as "String"() -> GoString = "String() string";
 }
 
@@ -469,7 +469,7 @@ go_metadata! {
         private tokens: Slice<Token>,
         private pos: isize,
     }
-    pointer expression(a0: isize) -> (Node, error) = "main.expression(int) (main.Node, error)";
+    pointer expression(a0_: isize) -> (Node, error) = "main.expression(int) (main.Node, error)";
     pointer next() -> Token = "main.next() main.Token";
     pointer operand() -> (Node, error) = "main.operand() (main.Node, error)";
 }

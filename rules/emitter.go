@@ -133,10 +133,7 @@ func isReservedName(s string) bool {
 		"Option", "Some", "None", "Box", "Vec", "String", "Ok", "Err", "Result", "Clone", "Copy", "Send",
 		"Sync", "Default", "PartialEq", "Eq", "Hash", "Fn", "FnMut", "FnOnce", "Drop", "Sized", "Into", "From",
 		"str", "main_go",
-		// The names the emitter gives its own locals: a function's
-		// deferred calls, a range over a function's state, a closure's
-		// parameter for the value it reaches into.
-		"defers", "body_defers", "range_defers", "range_exit", "range_result", "_flush", "v_",
+		"defers", "body_defers", "range_defers", "range_exit", "range_result", "_flush",
 		// What a function that calls recover found on entry.
 		"recover_frame",
 		// A generic struct's marker for unused type parameters.
@@ -167,7 +164,18 @@ func ident(name string) string {
 	if isReservedName(name) {
 		return name + "_"
 	}
+	if n := trailingUnderscores(name); n > 0 && name != "_" {
+		return name + strings.Repeat("_", n+1)
+	}
 	return name
+}
+
+func hidingName(name string) string {
+	return name + strings.Repeat("_", trailingUnderscores(name)+2)
+}
+
+func trailingUnderscores(name string) int {
+	return len(name) - len(strings.TrimRight(name, "_"))
 }
 
 // objName is the Rust path of a package-level object: qualified by its
@@ -184,11 +192,6 @@ func (e *Emitter) objName(obj types.Object) string {
 	if tn, ok := obj.(*types.TypeName); ok {
 		name := ident(obj.Name())
 		if localHidesPackageName(tn) {
-			// A type declared in a function is a Rust item, which the
-			// whole of its block sees: named as it is, it would hide
-			// the package's variable, function, type or import of that
-			// name there, before its declaration too. (Not name_: a
-			// variable named like the package's type is that.)
 			name += "_local"
 		}
 		if n := hiddenLocalTypes(tn); n > 0 {

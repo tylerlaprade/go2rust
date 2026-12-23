@@ -253,10 +253,10 @@ pub fn main_go() {
         let range_exit = Ptr::new("");
         {
             {
-                let r = cache;
+                let r_ = cache;
                 Func::method(
-                    move |a0: Func<dyn Fn(GoString, isize) -> bool + Send + Sync>| -> () {
-                        Cache::Each(r, a0)
+                    move |a0_: Func<dyn Fn(GoString, isize) -> bool + Send + Sync>| -> () {
+                        Cache::Each(r_, a0_)
                     },
                 )
             }
@@ -324,11 +324,11 @@ go_metadata! {
         private root: node<K, V>,
         private onEvict: Func<dyn Fn(K, V) + Send + Sync>,
     }
-    pointer Each(a0: Func<dyn Fn(K, V) -> bool + Send + Sync>) -> () = "Each";
-    pointer Get(a0: K) -> (V, bool) = "Get";
-    pointer Put(a0: K, a1: V) -> () = "Put";
-    pointer pushFront(a0: Ptr<node<K, V>>) -> () = "main.pushFront";
-    pointer unlink(a0: Ptr<node<K, V>>) -> () = "main.unlink";
+    pointer Each(a0_: Func<dyn Fn(K, V) -> bool + Send + Sync>) -> () = "Each";
+    pointer Get(a0_: K) -> (V, bool) = "Get";
+    pointer Put(a0_: K, a1_: V) -> () = "Put";
+    pointer pushFront(a0_: Ptr<node<K, V>>) -> () = "main.pushFront";
+    pointer unlink(a0_: Ptr<node<K, V>>) -> () = "main.unlink";
 }
 
 go_metadata! {

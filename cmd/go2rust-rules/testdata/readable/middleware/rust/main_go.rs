@@ -207,8 +207,8 @@ pub fn main_go() {
             let t5 = Greeter {
                 greeting: GoString::lit("Hello"),
             };
-            let r = t5;
-            Func::method(move |a0: Request| -> (GoString, error) { Greeter::Greet(r, a0) })
+            let r_ = t5;
+            Func::method(move |a0_: Request| -> (GoString, error) { Greeter::Greet(r_, a0_) })
         }),
     );
     Router::Handle(
@@ -321,13 +321,13 @@ go_metadata! {
         private prefix: GoString,
         private onError: Func<dyn Fn(error) -> GoString + Send + Sync>,
     }
-    pointer Handle(a0: GoString, a1: Handler) -> () = "Handle(string, main.Handler)";
-    pointer Serve(a0: Request) -> GoString = "Serve(main.Request) string";
+    pointer Handle(a0_: GoString, a1_: Handler) -> () = "Handle(string, main.Handler)";
+    pointer Serve(a0_: Request) -> GoString = "Serve(main.Request) string";
 }
 
 go_metadata! {
     struct Greeter("main.Greeter", "main", 16, comparable) {
         private greeting: GoString,
     }
-    value Greet(a0: Request) -> (GoString, error) = "Greet(main.Request) (string, error)";
+    value Greet(a0_: Request) -> (GoString, error) = "Greet(main.Request) (string, error)";
 }

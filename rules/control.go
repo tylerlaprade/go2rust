@@ -673,7 +673,7 @@ func (e *Emitter) deferredCallExpr(x *ast.CallExpr) ([]string, string, string) {
 		if s := e.facts.Types.Selections[sel]; s != nil && s.Kind() == types.MethodVal {
 			// The receiver is evaluated now, as a method value.
 			bind, call := e.boundMethod(sel, s)
-			return append(pre, bind...), call("r", e.convertedArgs(x, sig, argVals)), ""
+			return append(pre, bind...), call("r_", e.convertedArgs(x, sig, argVals)), ""
 		}
 	}
 	if e.isNamedFunc(fun) {
@@ -981,7 +981,7 @@ func (e *Emitter) gotoStmt(s ast.Stmt) string {
 // next: its loop's label as a name.
 func (e *Emitter) gotoState(label string) string {
 	n := strings.TrimPrefix(label, "'")
-	for e.fn.Names[n] {
+	if e.fn.Names[n] {
 		n += "_"
 	}
 	return n

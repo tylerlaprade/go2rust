@@ -310,20 +310,15 @@ func (e *Emitter) methodValue(x *ast.SelectorExpr, sel *types.Selection) string 
 	sig := sel.Obj().Type().(*types.Signature)
 	var ps, as []string
 	for i := 0; i < sig.Params().Len(); i++ {
-		a := fmt.Sprintf("a%d", i)
+		a := fmt.Sprintf("a%d_", i)
 		ps = append(ps, a+": "+e.paramType(sig, i))
 		as = append(as, a)
 	}
 	res := e.tupleType(sig.Results())
 	pre, call := e.boundMethod(x, sel)
-	// The closure keeps r, and calls through a copy each time.
-	return block(pre, fmt.Sprintf("Func::method(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, call("r", as)))
+	return block(pre, fmt.Sprintf("Func::method(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, call("r_", as)))
 }
 
-// boundMethod evaluates x.M's receiver, as a method value does: the
-// statements that bind it to r, and the call of the method on a receiver
-// with arguments. A method value of a nil interface panics where it is
-// made; a type parameter's value is called through an interface too.
 func (e *Emitter) boundMethod(x *ast.SelectorExpr, sel *types.Selection) ([]string, func(r string, args []string) string) {
 	m := sel.Obj().(*types.Func)
 	if owner := m.Type().(*types.Signature).Recv().Type(); isInterface(owner) {
@@ -339,12 +334,12 @@ func (e *Emitter) boundMethod(x *ast.SelectorExpr, sel *types.Selection) ([]stri
 			recv, pre = e.receiver(x.X, sel)
 			static = ifaceRecvType(e.typeOf(x.X), sel)
 		}
-		return append(pre, "let r = "+recv+";", "if r.is_nil() { gort::panic::nil_deref() }"), func(r string, args []string) string {
+		return append(pre, "let r_ = "+recv+";", "if r_.is_nil() { gort::panic::nil_deref() }"), func(r string, args []string) string {
 			return e.ifaceCall(static, m, r, args)
 		}
 	}
 	recv, pre := e.receiver(x.X, sel)
-	return append(pre, "let r = "+recv+";"), func(r string, args []string) string {
+	return append(pre, "let r_ = "+recv+";"), func(r string, args []string) string {
 		return fmt.Sprintf("%s::%s(%s)", e.methodOwner(m), ident(m.Name()), strings.Join(append([]string{r}, args...), ", "))
 	}
 }
@@ -355,15 +350,15 @@ func (e *Emitter) methodExpr(x *ast.SelectorExpr, sel *types.Selection) string {
 	sig := e.typeOf(x).(*types.Signature)
 	var ps, as []string
 	for i := 0; i < sig.Params().Len(); i++ {
-		a := fmt.Sprintf("a%d", i)
+		a := fmt.Sprintf("a%d_", i)
 		ps = append(ps, a+": "+e.paramType(sig, i))
 		as = append(as, a)
 	}
 	res := e.tupleType(sig.Results())
 	if isInterface(sel.Recv()) {
-		return fmt.Sprintf("Func::method(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, e.ifaceCall(sel.Recv(), m, "a0", as[1:]))
+		return fmt.Sprintf("Func::method(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, e.ifaceCall(sel.Recv(), m, "a0_", as[1:]))
 	}
-	return fmt.Sprintf("Func::method(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, e.selectedCall(sel, "a0", as[1:]))
+	return fmt.Sprintf("Func::method(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, e.selectedCall(sel, "a0_", as[1:]))
 }
 
 // ---- Conversions (4.8).
