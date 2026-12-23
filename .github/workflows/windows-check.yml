@@ -47,5 +47,7 @@ jobs:
         shell: bash
         run: |
           go build -p 2 -o truth.exe ./tools/go-truth
-          ./truth.exe -jobs 2 tests/hello_world
-          ./truth.exe -program "$PWD/hello.exe" tests/hello_world
+          (cd tests/hello_world && go build -p 2 -o ../../native.exe .)
+          ./truth.exe -program "$PWD/native.exe" -printed go.txt tests/hello_world
+          ./truth.exe -program "$PWD/hello.exe" -printed rust.txt tests/hello_world
+          cmp go.txt rust.txt
