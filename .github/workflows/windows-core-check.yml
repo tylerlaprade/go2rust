@@ -1,0 +1,21 @@
+name: Inspect Windows base image
+on:
+  push:
+    branches: [cw/windows-core-check]
+permissions: {}
+jobs:
+  core:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Inspect the stock Server Core image
+        shell: pwsh
+        run: |
+          docker info --format '{{.OSType}} {{.Architecture}} {{.OperatingSystem}}'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          docker run --rm mcr.microsoft.com/windows/servercore:ltsc2025 powershell -NoProfile -Command '
+            $files = Get-ChildItem C:\ -File -Recurse -Force -Include vcruntime140*.dll,msvcp140*.dll,gc.dll,vcpkg.exe -ErrorAction SilentlyContinue
+            $files | Select-Object -ExpandProperty FullName
+            if ($files) { exit 1 }
+            Write-Host "No vcpkg, collector DLL or Visual C++ Redistributable binaries"
+          '
