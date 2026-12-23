@@ -4,28 +4,56 @@ on:
     branches: [cw/positions]
 permissions:
   contents: read
+env:
+  CARGO_BUILD_JOBS: 3
+  GOMAXPROCS: 3
 jobs:
-  timing:
-    runs-on: ubuntu-latest
-    timeout-minutes: 65
-    env:
-      CARGO_BUILD_JOBS: 3
-      GOMAXPROCS: 3
+  windows:
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        os: [windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/rules-setup
-      - name: Measure position work on the latest descriptor layout
+        with:
+          ref: 3ae549f37dcf41c324fc650404ef6661459cbfb2
+      - uses: actions/checkout@v4
+        with:
+          path: trial
+          fetch-depth: 0
+      - name: Apply the new position code to the Windows trial
+        shell: bash
         run: |
-          go build -o "$RUNNER_TEMP/translate" ./cmd/go2rust-rules
-          "$RUNNER_TEMP/translate" -runtime "$PWD/rt" -cache "$RUNNER_TEMP/cache" "$PWD/cmd/go2rust-rules/testdata/files_processes_http" "$RUNNER_TEMP/http"
-          cd "$RUNNER_TEMP/http"
-          export GO2RUST_LINK_STATS="$RUNNER_TEMP/link-times"
-          for message in done edit again; do
-            if [[ $message != done ]]; then
-              sed -i -E "s/\"(done|edit)\"/\"$message\"/" main_go.rs
-              grep -F "\"$message\"" main_go.rs
-            fi
-            time cargo build --release --quiet 2>"$RUNNER_TEMP/errors" || { tail -40 "$RUNNER_TEMP/errors"; exit 1; }
-            cat "$GO2RUST_LINK_STATS"
-            stat -c '%s bytes' target/release/http
-          done
+          git -C trial diff 7ffc67429 f5525869b -- rt/build.rs | git apply
+          cp trial/cmd/go2rust-rules/positions.go cmd/go2rust-rules/
+          cp -R trial/rt/positions/. rt/positions/
+          cp -R trial/rt/src/lines/. rt/src/lines/
+          cp trial/rt/src/{lines,panic}.rs rt/src/
+          cp -R trial/tools/internal tools/
+          cp -R trial/tools/testdata/positions/. tools/testdata/positions/
+          cp trial/tools/positions/main.go tools/positions/
+          sed -i '/let mut frames = crate::lines::stack();/a\    if frames.is_empty() { return 0; }' rt/src/native/runtime.rs
+      - uses: ./.github/actions/rules-setup
+      - name: Prepare Boehm
+        shell: pwsh
+        run: |
+          $env:VCPKG_ROOT = $env:VCPKG_INSTALLATION_ROOT
+          "VCPKG_ROOT=$env:VCPKG_ROOT" >> $env:GITHUB_ENV
+          $arch = switch ($env:RUNNER_ARCH) {
+            'X64' { 'x64' }
+            'ARM64' { 'arm64' }
+            default { throw "Unexpected architecture $env:RUNNER_ARCH" }
+          }
+          vcpkg install "bdwgc:$arch-windows-static-md"
+      - name: Compare positions
+        shell: bash
+        run: |
+          go build -o rules.exe ./cmd/go2rust-rules
+          ./rules.exe -targets windows/$(go env GOARCH) -runtime rt -cache "$PWD/std" ./tools/testdata/positions "$PWD/out/positions"
+          sed -i '/let (frames, runs) = data/a\            std::fs::write(std::env::var("TRACE_HEADER").unwrap(), format!("{:x?} base={:x} len={} frames={} runs={}", &data[..12],base,data.len(),frames.len()/12,runs.len()/8)).unwrap();' rt/src/lines/trace.rs
+          export TRACE_HEADER="$PWD/trace.txt"
+          GO2RUST_LINK_STATS="$PWD/times" go run ./tools/positions "$PWD/out/positions" || { cat times trace.txt || true; exit 1; }
+          cat times

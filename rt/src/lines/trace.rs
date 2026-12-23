@@ -79,11 +79,31 @@ fn word(data: &[u8]) -> u32 {
     u32::from_le_bytes(data[..4].try_into().unwrap())
 }
 
+#[cfg(windows)]
+fn table_data() -> &'static [u8] {
+    unsafe extern "C" {
+        static go2rust_positions: u8;
+        static go2rust_positions_end: u8;
+    }
+    let begin = std::ptr::addr_of!(go2rust_positions);
+    let end = std::ptr::addr_of!(go2rust_positions_end);
+    let len = end
+        .addr()
+        .checked_sub(begin.addr())
+        .expect("invalid position section bounds");
+    unsafe { std::slice::from_raw_parts(begin, len) }
+}
+
+#[cfg(unix)]
+fn table_data() -> &'static [u8] {
+    crate::platform::linked_slice!("go_pc", u8)
+}
+
 fn addresses() -> Option<&'static AddressTable> {
     static TABLE: OnceLock<Option<AddressTable>> = OnceLock::new();
     TABLE
         .get_or_init(|| {
-            let data = crate::platform::linked_slice!("go_pc", u8);
+            let data = table_data();
             let data = &data[data.iter().position(|b| *b != 0)?..];
             assert!(data.starts_with(source::MAGIC), "invalid Go PC table");
             let base = base() + word(&data[4..]) as usize;

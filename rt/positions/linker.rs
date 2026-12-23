@@ -165,16 +165,24 @@ impl Link {
         } else {
             cmd.arg("--undefined=go2rust_missing_position_table");
         }
-        o.add_symbol(object::write::Symbol {
-            name: b"go2rust_missing_position_table".to_vec(),
-            value: 0,
-            size: data.len() as u64,
-            kind: object::SymbolKind::Data,
-            scope: object::SymbolScope::Linkage,
-            weak: false,
-            section: object::write::SymbolSection::Section(section),
-            flags: object::SymbolFlags::None,
-        });
+        for (name, value) in [
+            ("go2rust_missing_position_table", 0),
+            ("go2rust_positions", 0),
+            ("go2rust_positions_end", data.len() as u64),
+        ] {
+            if format == BinaryFormat::Coff || name == "go2rust_missing_position_table" {
+                o.add_symbol(object::write::Symbol {
+                    name: name.as_bytes().to_vec(),
+                    value,
+                    size: 0,
+                    kind: object::SymbolKind::Data,
+                    scope: object::SymbolScope::Linkage,
+                    weak: false,
+                    section: object::write::SymbolSection::Section(section),
+                    flags: object::SymbolFlags::None,
+                });
+            }
+        }
         if format == BinaryFormat::Elf {
             use object::elf;
             o.section_mut(section).flags = object::SectionFlags::Elf {
