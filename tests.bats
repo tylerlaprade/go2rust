@@ -4947,6 +4947,10 @@ run_xfail_test() {
     run_test "tests/map_of_slices_of_maps_goroutines"
 }
 
+@test "map_op_assign_hashes_its_key_once" {
+    run_test "tests/map_op_assign_hashes_its_key_once"
+}
+
 @test "map_pointer_key_comma_ok" {
     run_test "tests/map_pointer_key_comma_ok"
 }
@@ -9287,6 +9291,10 @@ run_xfail_test() {
     run_test "tests/type_switch_for_post"
 }
 
+@test "type_switch_init_statement" {
+    run_test "tests/type_switch_init_statement"
+}
+
 @test "type_switch_local_interface" {
     run_test "tests/type_switch_local_interface"
 }
@@ -9881,6 +9889,10 @@ run_xfail_test() {
 
 @test "XFAIL: generic_interface_conversions" {
     run_xfail_test "tests/XFAIL/generic_interface_conversions"
+}
+
+@test "XFAIL: generic_methods" {
+    run_xfail_test "tests/XFAIL/generic_methods"
 }
 
 @test "XFAIL: generic_named_types_printed_with_type_arguments" {

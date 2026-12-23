@@ -7,6 +7,7 @@ macro_rules! vec {
 use go2rust_stdlib_stubs::*;
 use num::Complex;
 use std::any::Any;
+use std::fmt::{Display};
 use std::sync::{Arc};
 
 
@@ -67,25 +68,19 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
         };
     }
     go_panic_display_text!(i64, i32, i16, i8, u64, u32, u16, u8, usize, isize, bool, char);
-    // Go prints a float in a panic as +1.500000e+000; a float32 is widened
-    // to float64 first, as Go's print does.
     let __float = __payload
         .downcast_ref::<f64>()
-        .copied()
-        .or_else(|| __payload.downcast_ref::<f32>().map(|__value| *__value as f64));
-    if let Some(__value) = __float {
-        if __value.is_nan() {
-            return String::from("NaN");
+        .map(|__value| (format!("{:e}", __value), __value.to_string()))
+        .or_else(|| __payload.downcast_ref::<f32>().map(|__value| (format!("{:e}", __value), __value.to_string())));
+    if let Some((__scientific, __plain)) = __float {
+        let Some((__digits, __exponent)) = __scientific.split_once('e') else {
+            return __plain.replace("inf", "Inf").replacen("Inf", if __plain.starts_with('-') { "Inf" } else { "+Inf" }, 1);
+        };
+        let __exponent: i32 = __exponent.parse().unwrap();
+        if (-4..6).contains(&__exponent) {
+            return __plain;
         }
-        if __value.is_infinite() {
-            return String::from(if __value > 0.0 { "+Inf" } else { "-Inf" });
-        }
-        let __text = format!("{:+.6e}", __value);
-        if let Some((__mantissa, __exponent)) = __text.split_once('e') {
-            let __exponent: i32 = __exponent.parse().unwrap_or(0);
-            return format!("{}e{}{:03}", __mantissa, if __exponent < 0 { '-' } else { '+' }, __exponent.abs());
-        }
-        return __text;
+        return format!("{}e{}{:02}", __digits, if __exponent < 0 { '-' } else { '+' }, __exponent.abs());
     }
     String::from(GO_UNPRINTABLE_PANIC_VALUE)
 }
@@ -119,66 +114,69 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
-fn go_runtime_print_float(__value: f64) -> String {
-    if __value != __value {
+fn go_float_string(__value: f64, __single: bool) -> String {
+    // The names are prefixed: this helper is at the crate root, where a Go
+    // package variable of the same name would be a static it cannot shadow.
+    if __value.is_nan() {
         return "NaN".to_string();
     }
-    if __value + __value == __value && __value > 0.0 {
-        return "+Inf".to_string();
+    if __value.is_infinite() {
+        return if __value < 0.0 { "-Inf".to_string() } else { "+Inf".to_string() };
     }
-    if __value + __value == __value && __value < 0.0 {
-        return "-Inf".to_string();
+    let __sign = if __value.is_sign_negative() { "-" } else { "" };
+    let __shortest = if __single { format!("{:e}", __value.abs() as f32) } else { format!("{:e}", __value.abs()) };
+    let (__mantissa, __exponent_text) = __shortest.split_once('e').unwrap();
+    let __digits: String = __mantissa.chars().filter(|__c| __c.is_ascii_digit()).collect();
+    let __exponent: i32 = __exponent_text.parse().unwrap();
+    if __exponent < -4 || __exponent >= 6 {
+        let mut __text = String::from(__sign);
+        __text.push_str(&__digits[..1]);
+        if __digits.len() > 1 {
+            __text.push('.');
+            __text.push_str(&__digits[1..]);
+        }
+        __text.push('e');
+        __text.push(if __exponent < 0 { '-' } else { '+' });
+        __text.push_str(&format!("{:02}", __exponent.abs()));
+        return __text;
     }
-    const __DIGITS: usize = 7;
-    let mut __buf = [0u8; __DIGITS + 7];
-    __buf[0] = b'+';
-    let mut __e: i32 = 0;
-    let mut __v = __value;
-    if __v == 0.0 {
-        if 1.0 / __v < 0.0 {
-            __buf[0] = b'-';
-        }
-    } else {
-        if __v < 0.0 {
-            __v = -__v;
-            __buf[0] = b'-';
-        }
-        while __v >= 10.0 {
-            __e += 1;
-            __v /= 10.0;
-        }
-        while __v < 1.0 {
-            __e -= 1;
-            __v *= 10.0;
-        }
-        let mut __h = 5.0;
-        for _ in 0..__DIGITS {
-            __h /= 10.0;
-        }
-        __v += __h;
-        if __v >= 10.0 {
-            __e += 1;
-            __v /= 10.0;
-        }
+    if __exponent < 0 {
+        return format!("{}0.{}{}", __sign, "0".repeat((-__exponent - 1) as usize), __digits);
     }
-    for __i in 0..__DIGITS {
-        let __s = __v as i64;
-        __buf[__i + 2] = (__s as u8).wrapping_add(b'0');
-        __v -= __s as f64;
-        __v *= 10.0;
+    let __whole = (__exponent + 1) as usize;
+    if __digits.len() <= __whole {
+        return format!("{}{}{}", __sign, __digits, "0".repeat(__whole - __digits.len()));
     }
-    __buf[1] = __buf[2];
-    __buf[2] = b'.';
-    __buf[__DIGITS + 2] = b'e';
-    __buf[__DIGITS + 3] = b'+';
-    if __e < 0 {
-        __e = -__e;
-        __buf[__DIGITS + 3] = b'-';
+    format!("{}{}.{}", __sign, &__digits[..__whole], &__digits[__whole..])
+}
+
+// A value inside a slice or a map prints as fmt prints it: a float through
+// go_float_string, anything else through its Display. The element type may
+// borrow, so it is recognized by name rather than by TypeId.
+fn go_display_value<T: Display>(__value: &T) -> String {
+    let __name = std::any::type_name::<T>();
+    if __name == "f64" {
+        // T is f64.
+        return go_float_string(unsafe { *(__value as *const T as *const f64) }, false);
     }
-    __buf[__DIGITS + 4] = (__e / 100) as u8 + b'0';
-    __buf[__DIGITS + 5] = ((__e / 10) % 10) as u8 + b'0';
-    __buf[__DIGITS + 6] = (__e % 10) as u8 + b'0';
-    String::from_utf8_lossy(&__buf).into_owned()
+    if __name == "f32" {
+        // T is f32.
+        return go_float_string(unsafe { *(__value as *const T as *const f32) } as f64, true);
+    }
+    if __name == "num_complex::Complex<f64>" || __name == "num_complex::Complex<f32>" {
+        let __single = __name.ends_with("f32>");
+        let (__re, __im) = if __single {
+            let __parts = unsafe { &*(__value as *const T as *const [f32; 2]) };
+            (__parts[0] as f64, __parts[1] as f64)
+        } else {
+            let __parts = unsafe { &*(__value as *const T as *const [f64; 2]) };
+            (__parts[0], __parts[1])
+        };
+        let __im_text = go_float_string(__im, __single);
+        let __plus = if __im_text.starts_with('-') || __im_text.starts_with('+') { "" } else { "+" };
+        return format!("({}{}{}i)", go_float_string(__re, __single), __plus, __im_text);
+    }
+    __value.to_string()
 }
 
 fn main() {
@@ -204,24 +202,24 @@ fn main() {
     ])));
     { let __range_holder = vals.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for v in __range_values.iter().copied() {
         {
-            let __go_print_arg_0 = { let __text = go_runtime_print_float((v) as f64); __text };
+            let __go_print_arg_0 = { let __text = go_float_string((v) as f64, false); __text };
             eprintln!("{}", __go_print_arg_0)
         };
     } }
     let mut negZero = math::copysign(Arc::new(GoCell::new(Some(0.0))), Arc::new(GoCell::new(Some(-1.0))));
     {
-            let __go_print_arg_0 = { let __text = go_runtime_print_float((negZero) as f64); __text };
-            let __go_print_arg_1 = { let __text = go_runtime_print_float((math::na_n()) as f64); __text };
-            let __go_print_arg_2 = { let __text = go_runtime_print_float((math::inf(Arc::new(GoCell::new(Some(1))))) as f64); __text };
-            let __go_print_arg_3 = { let __text = go_runtime_print_float((math::inf(Arc::new(GoCell::new(Some(-1))))) as f64); __text };
+            let __go_print_arg_0 = { let __text = go_float_string((negZero) as f64, false); __text };
+            let __go_print_arg_1 = { let __text = go_float_string((math::na_n()) as f64, false); __text };
+            let __go_print_arg_2 = { let __text = go_float_string((math::inf(Arc::new(GoCell::new(Some(1))))) as f64, false); __text };
+            let __go_print_arg_3 = { let __text = go_float_string((math::inf(Arc::new(GoCell::new(Some(-1))))) as f64, false); __text };
             eprintln!("{} {} {} {}", __go_print_arg_0, __go_print_arg_1, __go_print_arg_2, __go_print_arg_3)
         };
     let mut f: Arc<GoCell<Option<f32>>> = Arc::new(GoCell::new(Some(1.1)));
     let mut c64: Arc<GoCell<Option<num::Complex<f32>>>> = Arc::new(GoCell::new(Some(num::Complex::new(1.5 as f32, -(2) as f32))));
     {
-            let __go_print_arg_0 = { let __text = go_runtime_print_float(({ let __v = (*f.lock().unwrap().as_ref().unwrap()).clone(); __v }) as f64); __text };
-            let __go_print_arg_1 = { let __complex = ({ let __v = (*c64.lock().unwrap().as_ref().unwrap()); __v }); format!("({}{}i)", go_runtime_print_float(__complex.re as f64), go_runtime_print_float(__complex.im as f64)) };
-            let __go_print_arg_2 = { let __text = go_runtime_print_float((3.25) as f64); __text };
+            let __go_print_arg_0 = { let __text = go_float_string(({ let __v = (*f.lock().unwrap().as_ref().unwrap()).clone(); __v }) as f64, true); __text };
+            let __go_print_arg_1 = format!("{}", { let __complex = { let __v = (*c64.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __im = go_float_string(__complex.im as f64, true); format!("({}{}{}i)", go_float_string(__complex.re as f64, true), if __im.starts_with('-') || __im.starts_with('+') { "" } else { "+" }, __im) });
+            let __go_print_arg_2 = { let __text = go_float_string((3.25) as f64, false); __text };
             eprintln!("{} {} {}", __go_print_arg_0, __go_print_arg_1, __go_print_arg_2)
         };
 }

@@ -109,13 +109,13 @@ struct GoAnyKey(pub Option<Box<dyn Any>>, pub u64);
 #[allow(dead_code)]
 impl GoAnyKey {
     /// The key of the interface value cell holds.
-    fn new(__cell: Rc<RefCell<Option<Box<dyn Any>>>>) -> Self {
+    fn new(__map_is_empty: bool, __cell: Rc<RefCell<Option<Box<dyn Any>>>>) -> Self {
         let __value = match Rc::try_unwrap(__cell) {
             Ok(__owned) => __owned.into_inner(),
             Err(__shared) => __shared.borrow().as_ref().map(|__value| go_any_clone(__value.as_ref())),
         };
         if let Some(__value) = __value.as_ref() {
-            go_any_key_check(__value.as_ref());
+            go_any_key_check(__map_is_empty, __value.as_ref());
         }
         let __nan = __value.as_ref().map_or(false, |__value| {
             __value.downcast_ref::<f64>().map_or(false, |__f| __f.is_nan()) || __value.downcast_ref::<f32>().map_or(false, |__f| __f.is_nan())
@@ -128,8 +128,8 @@ impl GoAnyKey {
     }
 
     /// Panics as Go does for a key whose type it cannot hash.
-    fn unhashable(__message: &str) -> Self {
-        panic!("{}", __message)
+    fn unhashable(__map_is_empty: bool, __type: &str) -> Self {
+        go_any_key_unhashable(__map_is_empty, __type)
     }
 
     /// The interface value the key holds, in a cell of its own, as a
@@ -185,10 +185,17 @@ impl std::fmt::Debug for GoAnyKey {
     }
 }
 
+fn go_any_key_unhashable(map_is_empty: bool, name: &str) -> ! {
+    if map_is_empty {
+        panic!("hash of unhashable type: {}", name)
+    }
+    panic!("runtime error: hash of unhashable type {}", name)
+}
+
 /// Panics as Go does for a key whose dynamic type it cannot hash.
-fn go_any_key_check(value: &dyn Any) {
-    if value.is::<Rc<RefCell<Option<Vec<i64>>>>>() { panic!("{}", "runtime error: hash of unhashable type []int"); }
-    let _ = value;
+fn go_any_key_check(map_is_empty: bool, value: &dyn Any) {
+    if value.is::<Rc<RefCell<Option<Vec<i64>>>>>() { go_any_key_unhashable(map_is_empty, "[]int"); }
+    let _ = (map_is_empty, value);
 }
 
 fn go_any_key_cmp(left: &dyn Any, right: &dyn Any) -> std::cmp::Ordering {
@@ -530,25 +537,19 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
         };
     }
     go_panic_display_text!(i64, i32, i16, i8, u64, u32, u16, u8, usize, isize, bool, char);
-    // Go prints a float in a panic as +1.500000e+000; a float32 is widened
-    // to float64 first, as Go's print does.
     let __float = __payload
         .downcast_ref::<f64>()
-        .copied()
-        .or_else(|| __payload.downcast_ref::<f32>().map(|__value| *__value as f64));
-    if let Some(__value) = __float {
-        if __value.is_nan() {
-            return String::from("NaN");
+        .map(|__value| (format!("{:e}", __value), __value.to_string()))
+        .or_else(|| __payload.downcast_ref::<f32>().map(|__value| (format!("{:e}", __value), __value.to_string())));
+    if let Some((__scientific, __plain)) = __float {
+        let Some((__digits, __exponent)) = __scientific.split_once('e') else {
+            return __plain.replace("inf", "Inf").replacen("Inf", if __plain.starts_with('-') { "Inf" } else { "+Inf" }, 1);
+        };
+        let __exponent: i32 = __exponent.parse().unwrap();
+        if (-4..6).contains(&__exponent) {
+            return __plain;
         }
-        if __value.is_infinite() {
-            return String::from(if __value > 0.0 { "+Inf" } else { "-Inf" });
-        }
-        let __text = format!("{:+.6e}", __value);
-        if let Some((__mantissa, __exponent)) = __text.split_once('e') {
-            let __exponent: i32 = __exponent.parse().unwrap_or(0);
-            return format!("{}e{}{:03}", __mantissa, if __exponent < 0 { '-' } else { '+' }, __exponent.abs());
-        }
-        return __text;
+        return format!("{}e{}{:02}", __digits, if __exponent < 0 { '-' } else { '+' }, __exponent.abs());
     }
     String::from(GO_UNPRINTABLE_PANIC_VALUE)
 }
@@ -640,13 +641,13 @@ fn main() {
 
     let mut k = example_com_anymapkeys_lib::key();
     let mut p = example_com_anymapkeys_lib::pair();
-    let mut m = Rc::new(RefCell::new(Some(BTreeMap::<GoAnyKey, Rc<RefCell<Option<i64>>>>::from([(GoAnyKey::new(go_any_handle_copy(&k)), Rc::new(RefCell::new(Some(7i64))))]))));
-    { let __map_key = GoAnyKey::new(go_any_handle_copy(&p)); let __map_value = Rc::new(RefCell::new(Some(8))); (*m.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
-    { let __map_holder = m.clone(); let __key = GoAnyKey::new(example_com_anymapkeys_lib::key().clone()); let mut __map_guard = __map_holder.borrow_mut(); let __map = __map_guard.as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map")); let __entry = __map.entry(__key).or_insert_with(|| Rc::new(RefCell::new(Some(0)))); let mut __value = __entry.borrow_mut(); * __value = Some((*__value.as_ref().unwrap()).clone() + 1); }
-    { let __go_print_arg_1 = Rc::new(RefCell::new(Some({ let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&GoAnyKey::new(example_com_anymapkeys_lib::pair().clone()))).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }))); let __go_print_arg_2 = Rc::new(RefCell::new(Some(({ let __len = (*m.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64))); let __go_print_value = println!("{} {} {} {}", format!("{}", { let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&GoAnyKey::new(go_any_handle_copy(&k)))).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", { let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&GoAnyKey::new(go_any_handle_copy(&p)))).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", { let __v = (*__go_print_arg_1.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*__go_print_arg_2.borrow().as_ref().unwrap()).clone(); __v })); __go_print_value };
+    let mut m = Rc::new(RefCell::new(Some(BTreeMap::<GoAnyKey, Rc<RefCell<Option<i64>>>>::from([(GoAnyKey::new(false, go_any_handle_copy(&k)), Rc::new(RefCell::new(Some(7i64))))]))));
+    { let __map_key = GoAnyKey::new(false, go_any_handle_copy(&p)); let __map_value = Rc::new(RefCell::new(Some(8))); (*m.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let __map_holder = m.clone(); let __key = GoAnyKey::new(false, example_com_anymapkeys_lib::key().clone()); let mut __map_guard = __map_holder.borrow_mut(); let __map = __map_guard.as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map")); let __entry = __map.entry(__key).or_insert_with(|| Rc::new(RefCell::new(Some(0)))); let mut __value = __entry.borrow_mut(); * __value = Some((*__value.as_ref().unwrap()).clone() + 1); }
+    { let __go_print_arg_1 = Rc::new(RefCell::new(Some({ let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&GoAnyKey::new(__map.is_empty(), example_com_anymapkeys_lib::pair().clone()))).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }))); let __go_print_arg_2 = Rc::new(RefCell::new(Some(({ let __len = (*m.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64))); let __go_print_value = println!("{} {} {} {}", format!("{}", { let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&GoAnyKey::new(__map.is_empty(), go_any_handle_copy(&k)))).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", { let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&GoAnyKey::new(__map.is_empty(), go_any_handle_copy(&p)))).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }), format!("{}", { let __v = (*__go_print_arg_1.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*__go_print_arg_2.borrow().as_ref().unwrap()).clone(); __v })); __go_print_value };
     let mut empty = Rc::new(RefCell::new(Some(BTreeMap::<GoAnyKey, Rc<RefCell<Option<i64>>>>::from([]))));
     let empty_closure_clone = empty.clone(); r#try(Rc::new(RefCell::new(Some(Rc::new(move || {
-        { let __map_key = GoAnyKey::new(example_com_anymapkeys_lib::slice().clone()); let __map_value = Rc::new(RefCell::new(Some(9))); (*empty_closure_clone.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+        { let __map_key = GoAnyKey::new(false, example_com_anymapkeys_lib::slice().clone()); let __map_value = Rc::new(RefCell::new(Some(9))); (*empty_closure_clone.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
     }) as Rc<dyn Fn() -> ()>))));
     println!("{}", format!("{}", ({ let __len = (*empty.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })));
 }

@@ -19,9 +19,9 @@ members = [
     "vendor/internal_byteorder",
     "vendor/internal_godebug",
     "vendor/internal_godebugs",
+    "vendor/internal_strconv",
     "vendor/internal_stringslite",
     "vendor/io",
-    "vendor/math",
     "vendor/math_bits",
     "vendor/strconv",
     "vendor/strings",
@@ -59,9 +59,9 @@ internal_bytealg = { path = "vendor/internal_bytealg" }
 internal_byteorder = { path = "vendor/internal_byteorder" }
 internal_godebug = { path = "vendor/internal_godebug" }
 internal_godebugs = { path = "vendor/internal_godebugs" }
+internal_strconv = { path = "vendor/internal_strconv" }
 internal_stringslite = { path = "vendor/internal_stringslite" }
 io = { path = "vendor/io" }
-math = { path = "vendor/math" }
 math_bits = { path = "vendor/math_bits" }
 strconv = { path = "vendor/strconv" }
 strings = { path = "vendor/strings" }
