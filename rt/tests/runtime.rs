@@ -576,12 +576,20 @@ fn sleeps_end_on_time() -> bool {
         times.sort();
         times[times.len() / 2]
     }
-    let (sleeps, polls) = (0..60)
-        .map(|_| (late(|| gort::sched::sleep(LENGTH)), late(|| unsafe { libc::poll(std::ptr::null_mut(), 0, LENGTH.as_millis() as i32); })))
+    #[cfg(unix)]
+    fn system_wait() {
+        unsafe { libc::poll(std::ptr::null_mut(), 0, LENGTH.as_millis() as i32); }
+    }
+    #[cfg(windows)]
+    fn system_wait() {
+        std::thread::sleep(LENGTH);
+    }
+    let (sleeps, waits) = (0..60)
+        .map(|_| (late(|| gort::sched::sleep(LENGTH)), late(system_wait)))
         .unzip();
-    let (sleep, poll) = (median(sleeps), median(polls));
-    println!("a goroutine's sleep ends {sleep:?} late, and the system's poll {poll:?}");
-    sleep < poll * 3 / 2 + Duration::from_millis(1)
+    let (sleep, wait) = (median(sleeps), median(waits));
+    println!("a goroutine's sleep ends {sleep:?} late, and the system's wait {wait:?}");
+    sleep < wait * 3 / 2 + Duration::from_millis(1)
 }
 
 mod self_referring_generic {
