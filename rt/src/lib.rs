@@ -24,6 +24,7 @@ pub mod num;
 pub mod panic;
 pub mod platform;
 pub mod print;
+mod projection;
 pub mod regabi;
 pub mod sched;
 pub mod sema;

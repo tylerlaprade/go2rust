@@ -56,22 +56,22 @@ pub struct Stats {
 impl Stats {
     pub fn record(mut s: Ptr<Stats>, mut err: error) {
         defer_scope(|defers| {
-            sync::Mutex::Lock(s.project(|v_| &mut v_.mu));
+            sync::Mutex::Lock(addr!(s.mu));
             {
-                let r = s.project(|v_| &mut v_.mu);
+                let r = addr!(s.mu);
                 defers.push(Box::new(move || {
                     gort::panic::deferred(Some("(*sync.Mutex).Unlock"));
                     sync::Mutex::Unlock(r);
                 }));
             }
             {
-                let value = (s.with(|v_| v_.finished) + 1isize);
-                s.with_mut(|v_| v_.finished = value);
+                let value = (get!(s.finished) + 1isize);
+                set!(s.finished = value);
             }
             if !err.is_nil() {
                 {
-                    let value = (s.with(|v_| v_.failed) + 1isize);
-                    s.with_mut(|v_| v_.failed = value);
+                    let value = (get!(s.failed) + 1isize);
+                    set!(s.failed = value);
                 }
             }
         });
@@ -243,8 +243,8 @@ pub fn main_go() {
         };
     }
     {
-        let a9 = Iface::new(stats.with(|v_| v_.finished));
-        let a10 = Iface::new(stats.with(|v_| v_.failed));
+        let a9 = Iface::new(get!(stats.finished));
+        let a10 = Iface::new(get!(stats.failed));
         fmt::Println(Variadic(Slice::from(vec![
             a9,
             Iface::new(GoString::lit("finished,")),

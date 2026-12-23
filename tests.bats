@@ -2715,6 +2715,10 @@ run_xfail_test() {
     run_test "tests/dereferenced_pointers_boxed_into_interfaces_goroutines"
 }
 
+@test "disjoint_pointer_projections" {
+    run_test "tests/disjoint_pointer_projections"
+}
+
 @test "dynamic_format_strings" {
     run_test "tests/dynamic_format_strings"
 }

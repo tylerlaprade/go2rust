@@ -47,8 +47,8 @@ pub struct SyntaxError {
 impl SyntaxError {
     pub fn Error(mut e: Ptr<SyntaxError>) -> GoString {
         return {
-            let a1 = Iface::new((e.with(|v_| v_.At) + 1isize));
-            let a2 = Iface::new(e.with(|v_| v_.Message));
+            let a1 = Iface::new((get!(e.At) + 1isize));
+            let a2 = Iface::new(get!(e.Message));
             fmt::Sprintf(
                 GoString::lit("column %d: %s"),
                 Variadic(Slice::from(vec![a1, a2])),
@@ -100,12 +100,12 @@ impl Variable {
 
 impl Binary {
     pub fn Eval(mut n: Ptr<Binary>, mut vars: Map<GoString, f64>) -> f64 {
-        let v1 = Node::Eval(&n.with(|v_| v_.Left), vars);
-        let v2 = Node::Eval(&n.with(|v_| v_.Right), vars);
+        let v1 = Node::Eval(&get!(n.Left), vars);
+        let v2 = Node::Eval(&get!(n.Right), vars);
         let mut left: f64 = v1;
         let mut right: f64 = v2;
         {
-            let tag3 = n.with(|v_| v_.Op);
+            let tag3 = get!(n.Op);
             if tag3 == 43u8 {
                 return (left + right);
             } else if tag3 == 45u8 {
@@ -117,7 +117,7 @@ impl Binary {
             }
         }
         go_panic(Iface::new(
-            (GoString::lit("unknown operator ") + GoString::from_rune(n.with(|v_| v_.Op) as i64)),
+            (GoString::lit("unknown operator ") + GoString::from_rune(get!(n.Op) as i64)),
         ));
     }
 }
@@ -137,9 +137,9 @@ impl Variable {
 impl Binary {
     pub fn String_(mut n: Ptr<Binary>) -> GoString {
         return {
-            let a1 = n.with(|v_| v_.Left).to_any();
-            let a2 = Iface::new(n.with(|v_| v_.Op));
-            let a3 = n.with(|v_| v_.Right).to_any();
+            let a1 = get!(n.Left).to_any();
+            let a2 = Iface::new(get!(n.Op));
+            let a3 = get!(n.Right).to_any();
             fmt::Sprintf(
                 GoString::lit("(%v %c %v)"),
                 Variadic(Slice::from(vec![a1, a2, a3])),
@@ -232,14 +232,14 @@ pub struct Parser {
 impl Parser {
     pub fn next(mut p: Ptr<Parser>) -> Token {
         let mut token: Token = {
-            let t1 = p.with(|v_| v_.tokens);
-            let t2 = p.with(|v_| v_.pos);
+            let t1 = get!(p.tokens);
+            let t2 = get!(p.pos);
             t1.get(t2)
         };
         if token.Kind != End {
             {
-                let value = (p.with(|v_| v_.pos) + 1isize);
-                p.with_mut(|v_| v_.pos = value);
+                let value = (get!(p.pos) + 1isize);
+                set!(p.pos = value);
             }
         }
         return token;
@@ -269,8 +269,8 @@ impl Parser {
         {
             loop {
                 let mut token: Token = {
-                    let t1 = p.with(|v_| v_.tokens);
-                    let t2 = p.with(|v_| v_.pos);
+                    let t1 = get!(p.tokens);
+                    let t2 = get!(p.pos);
                     t1.get(t2)
                 };
                 let mut rank: isize = precedence().load().get(&token.Text);
@@ -360,16 +360,16 @@ pub fn parse(mut input: GoString) -> (Node, error) {
     let (mut node, mut err): (Node, error) = Parser::expression(p, 1isize);
     if err.is_nil()
         && ({
-            let t1 = p.with(|v_| v_.tokens);
-            let t2 = p.with(|v_| v_.pos);
-            t1.elem_ptr(t2).with(|v_| v_.Kind)
+            let t1 = get!(p.tokens);
+            let t2 = get!(p.pos);
+            get!((t1.elem_ptr(t2)).Kind)
         } != End)
     {
         err = Iface::new(Ptr::new(SyntaxError {
             At: {
-                let t3 = p.with(|v_| v_.tokens);
-                let t4 = p.with(|v_| v_.pos);
-                t3.elem_ptr(t4).with(|v_| v_.At)
+                let t3 = get!(p.tokens);
+                let t4 = get!(p.pos);
+                get!((t3.elem_ptr(t4)).At)
             },
             Message: GoString::lit("trailing input"),
         }))

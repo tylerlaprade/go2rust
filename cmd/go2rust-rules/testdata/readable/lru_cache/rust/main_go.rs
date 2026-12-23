@@ -50,12 +50,12 @@ pub fn NewCache<K: GoValue + GoEq, V: GoValue>(
         ..Zero::zero()
     });
     {
-        let value = c.project(|v_| &mut v_.root);
-        c.with_mut(|v_| v_.root.prev = value)
+        let value = addr!(c.root);
+        set!(c.root.prev = value)
     };
     {
-        let value = c.project(|v_| &mut v_.root);
-        c.with_mut(|v_| v_.root.next = value)
+        let value = addr!(c.root);
+        set!(c.root.next = value)
     };
     return c;
 }
@@ -63,14 +63,14 @@ pub fn NewCache<K: GoValue + GoEq, V: GoValue>(
 impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
     pub fn unlink(mut c: Ptr<Cache<K, V>>, mut n: Ptr<node<K, V>>) {
         {
-            let t1 = n.with(|v_| v_.prev);
-            let value = n.with(|v_| v_.next);
-            t1.with_mut(|v_| v_.next = value);
+            let t1 = get!(n.prev);
+            let value = get!(n.next);
+            set!(t1.next = value);
         }
         {
-            let t2 = n.with(|v_| v_.next);
-            let value = n.with(|v_| v_.prev);
-            t2.with_mut(|v_| v_.prev = value);
+            let t2 = get!(n.next);
+            let value = get!(n.prev);
+            set!(t2.prev = value);
         }
     }
 }
@@ -78,26 +78,26 @@ impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
 impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
     pub fn pushFront(mut c: Ptr<Cache<K, V>>, mut n: Ptr<node<K, V>>) {
         {
-            let v1 = c.project(|v_| &mut v_.root);
-            let v2 = c.with(|v_| v_.root.next);
+            let v1 = addr!(c.root);
+            let v2 = get!(c.root.next);
             {
                 let value = v1;
-                n.with_mut(|v_| v_.prev = value)
+                set!(n.prev = value)
             };
             {
                 let value = v2;
-                n.with_mut(|v_| v_.next = value)
+                set!(n.next = value)
             };
         }
         {
-            let t3 = n.with(|v_| v_.prev);
+            let t3 = get!(n.prev);
             let value = n;
-            t3.with_mut(|v_| v_.next = value);
+            set!(t3.next = value);
         }
         {
-            let t4 = n.with(|v_| v_.next);
+            let t4 = get!(n.next);
             let value = n;
-            t4.with_mut(|v_| v_.prev = value);
+            set!(t4.prev = value);
         }
     }
 }
@@ -105,23 +105,23 @@ impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
 impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
     /// Get returns the value for key and marks it as just used.
     pub fn Get(mut c: Ptr<Cache<K, V>>, mut key: K) -> (V, bool) {
-        let (mut n, mut ok): (Ptr<node<K, V>>, bool) = c.with(|v_| v_.items).get_ok(&key);
+        let (mut n, mut ok): (Ptr<node<K, V>>, bool) = get!(c.items).get_ok(&key);
         if !ok {
             let mut zero: V = <V as Zero>::zero();
             return (zero, false);
         }
         Cache::unlink(c, n);
         Cache::pushFront(c, n);
-        return (n.with(|v_| v_.value), true);
+        return (get!(n.value), true);
     }
 }
 
 impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
     pub fn Put(mut c: Ptr<Cache<K, V>>, mut key: K, mut value: V) {
         {
-            let (mut n, mut ok): (Ptr<node<K, V>>, bool) = c.with(|v_| v_.items).get_ok(&key);
+            let (mut n, mut ok): (Ptr<node<K, V>>, bool) = get!(c.items).get_ok(&key);
             if ok {
-                n.with_mut(|v_| v_.value = value);
+                set!(n.value = value);
                 Cache::unlink(c, n);
                 Cache::pushFront(c, n);
                 return;
@@ -129,23 +129,23 @@ impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
         }
         // Make room before adding, so the map never exceeds the capacity.
         if ({
-            let t1 = c.with(|v_| v_.items);
+            let t1 = get!(c.items);
             t1
         }
         .len()
-            >= c.with(|v_| v_.capacity))
+            >= get!(c.capacity))
         {
-            let mut oldest: Ptr<node<K, V>> = c.with(|v_| v_.root.prev);
+            let mut oldest: Ptr<node<K, V>> = get!(c.root.prev);
             Cache::unlink(c, oldest);
             {
-                let t2 = c.with(|v_| v_.items);
-                t2.delete(&oldest.with(|v_| v_.key))
+                let t2 = get!(c.items);
+                t2.delete(&get!(oldest.key))
             };
-            if !c.with(|v_| v_.onEvict).is_nil() {
+            if !get!(c.onEvict).is_nil() {
                 {
-                    let t5 = c.with(|v_| v_.onEvict);
-                    let a3 = oldest.with(|v_| v_.key);
-                    let a4 = oldest.with(|v_| v_.value);
+                    let t5 = get!(c.onEvict);
+                    let a3 = get!(oldest.key);
+                    let a4 = get!(oldest.value);
                     t5.get()(a3, a4)
                 };
             }
@@ -156,7 +156,7 @@ impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
             ..Zero::zero()
         });
         {
-            let t6 = c.with(|v_| v_.items);
+            let t6 = get!(c.items);
             t6.insert(key, n)
         };
         Cache::pushFront(c, n);
@@ -166,17 +166,17 @@ impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
 impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
     pub fn Each(mut c: Ptr<Cache<K, V>>, mut r#yield: Func<dyn Fn(K, V) -> bool + Send + Sync>) {
         {
-            let mut n: Ptr<node<K, V>> = c.with(|v_| v_.root.next);
-            while n != c.project(|v_| &mut v_.root) {
+            let mut n: Ptr<node<K, V>> = get!(c.root.next);
+            while n != addr!(c.root) {
                 if !{
                     let t3 = r#yield;
-                    let a1 = n.with(|v_| v_.key);
-                    let a2 = n.with(|v_| v_.value);
+                    let a1 = get!(n.key);
+                    let a2 = get!(n.value);
                     t3.get()(a1, a2)
                 } {
                     return;
                 }
-                n = n.with(|v_| v_.next);
+                n = get!(n.next);
             }
         }
     }

@@ -1,0 +1,33 @@
+package rules
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestPointerProjections(t *testing.T) {
+	rust := emitTypes(t, `package p
+type Part struct{ Count int }
+func (p *Part) Inc() { p.Count++ }
+type Outer struct{ Part }
+type Link struct{ *Part }
+type Grid [2][3]int
+func Field(p *Part) *int { return &p.Count }
+func Cell(g *Grid, x, y int) int { return g[y][x] }
+func Update(g *Grid, x, y, n int) { g[y][x] = n }
+`)
+	for _, want := range []string{
+		"get!(p.Count)", "set!(p.Count = ", "addr!(p.Count)",
+		"get!(g.0[go_index(", "set!(g.0[go_index(",
+		"Part::Inc(addr!(p.Part))", "Part::Inc(get!(p.Part))",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Errorf("missing %q in:\n%s", want, rust)
+		}
+	}
+	for _, borrow := range []string{".with(", ".with_mut(", ".project("} {
+		if strings.Contains(rust, borrow) {
+			t.Errorf("whole-object borrow %q in:\n%s", borrow, rust)
+		}
+	}
+}

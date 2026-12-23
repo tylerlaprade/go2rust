@@ -91,30 +91,30 @@ pub fn top(mut counts: Map<GoString, isize>, mut n: isize) -> Slice<Count> {
             if ({
                 let t6 = ranked.load();
                 let t7 = i;
-                t6.elem_ptr(t7).with(|v_| v_.Times)
+                get!((t6.elem_ptr(t7)).Times)
             } != {
                 let t8 = ranked.load();
                 let t9 = j;
-                t8.elem_ptr(t9).with(|v_| v_.Times)
+                get!((t8.elem_ptr(t9)).Times)
             }) {
                 return ({
                     let t10 = ranked.load();
                     let t11 = i;
-                    t10.elem_ptr(t11).with(|v_| v_.Times)
+                    get!((t10.elem_ptr(t11)).Times)
                 } > {
                     let t12 = ranked.load();
                     let t13 = j;
-                    t12.elem_ptr(t13).with(|v_| v_.Times)
+                    get!((t12.elem_ptr(t13)).Times)
                 });
             }
             return ({
                 let t14 = ranked.load();
                 let t15 = i;
-                t14.elem_ptr(t15).with(|v_| v_.Word)
+                get!((t14.elem_ptr(t15)).Word)
             } < {
                 let t16 = ranked.load();
                 let t17 = j;
-                t16.elem_ptr(t17).with(|v_| v_.Word)
+                get!((t16.elem_ptr(t17)).Word)
             });
         });
         sort::Slice_(a5, a18)

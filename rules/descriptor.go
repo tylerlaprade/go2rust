@@ -232,9 +232,9 @@ func (e *Emitter) selectedCall(sel *types.Selection, recv string, args []string)
 		p, fieldIsPtr := core(ft).(*types.Pointer)
 		switch {
 		case isPtr && !fieldIsPtr:
-			recv = fmt.Sprintf("%s.project(|v_| &mut v_.%s)", operand(recv), fieldIdent(st, i))
+			recv = e.addrPlace(recv, "."+fieldIdent(st, i))
 		case isPtr:
-			recv = fmt.Sprintf("%s.with(|v_| v_.%s)", operand(recv), fieldIdent(st, i))
+			recv = e.readPlace(recv, "."+fieldIdent(st, i), ft)
 		default:
 			recv = fmt.Sprintf("%s.%s", operand(recv), fieldIdent(st, i))
 		}

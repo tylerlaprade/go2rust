@@ -1968,7 +1968,7 @@ pub mod prelude {
     pub use crate::panic::{go_panic, recover};
     pub use crate::slice::{copy, copy_string, Slice};
     pub use crate::string::GoString;
-    pub use crate::{go_interface, go_metadata, go_newtype, go_struct};
+    pub use crate::{addr, get, go_interface, go_metadata, go_newtype, go_struct, set};
     pub use std::sync::Arc;
 }
 

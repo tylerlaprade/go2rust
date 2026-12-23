@@ -87,9 +87,9 @@ impl ShortageError {
     #[inline]
     pub fn Error(mut e: Ptr<ShortageError>) -> GoString {
         return {
-            let a1 = Iface::new(e.with(|v_| v_.SKU));
-            let a2 = Iface::new(e.with(|v_| v_.Have));
-            let a3 = Iface::new(e.with(|v_| v_.Want));
+            let a1 = Iface::new(get!(e.SKU));
+            let a2 = Iface::new(get!(e.Have));
+            let a3 = Iface::new(get!(e.Want));
             fmt::Sprintf(
                 GoString::lit("%s: have %d, want %d"),
                 Variadic(Slice::from(vec![a1, a2, a3])),
@@ -101,7 +101,7 @@ impl ShortageError {
 impl ShortageError {
     #[inline]
     pub fn Missing(mut e: Ptr<ShortageError>) -> isize {
-        return (e.with(|v_| v_.Want) - e.with(|v_| v_.Have));
+        return (get!(e.Want) - get!(e.Have));
     }
 }
 
@@ -119,7 +119,7 @@ pub struct Option_(pub Func<dyn Fn(Ptr<Store>) + Send + Sync>);
 #[inline]
 pub fn LowAt(mut n: isize) -> Option_ {
     return Option_(Func::from(move |mut s: Ptr<Store>| -> () {
-        s.with_mut(|v_| v_.lowAt = n);
+        set!(s.lowAt = n);
     }));
 }
 
@@ -140,17 +140,17 @@ impl Store {
     #[inline]
     pub fn Add(mut s: Ptr<Store>, mut item: Item, mut quantity: isize) {
         {
-            let (mut line, mut ok): (Ptr<Line>, bool) = s.with(|v_| v_.lines).get_ok(&item.SKU);
+            let (mut line, mut ok): (Ptr<Line>, bool) = get!(s.lines).get_ok(&item.SKU);
             if ok {
                 {
-                    let value = (line.with(|v_| v_.Quantity) + quantity);
-                    line.with_mut(|v_| v_.Quantity = value);
+                    let value = (get!(line.Quantity) + quantity);
+                    set!(line.Quantity = value);
                 }
                 return;
             }
         }
         {
-            let t1 = s.with(|v_| v_.lines);
+            let t1 = get!(s.lines);
             t1.insert(
                 item.SKU,
                 Ptr::new(Line {
@@ -165,7 +165,7 @@ impl Store {
 impl Store {
     #[inline]
     pub fn Remove(mut s: Ptr<Store>, mut sku: GoString, mut quantity: isize) -> error {
-        let (mut line, mut ok): (Ptr<Line>, bool) = s.with(|v_| v_.lines).get_ok(&sku);
+        let (mut line, mut ok): (Ptr<Line>, bool) = get!(s.lines).get_ok(&sku);
         if !ok {
             return fmt::Errorf(
                 GoString::lit("remove %s: %w"),
@@ -175,18 +175,18 @@ impl Store {
                 ])),
             );
         }
-        if line.with(|v_| v_.Quantity) < quantity {
+        if get!(line.Quantity) < quantity {
             return Iface::new(Ptr::new(ShortageError {
                 SKU: sku,
-                Have: line.with(|v_| v_.Quantity),
+                Have: get!(line.Quantity),
                 Want: quantity,
             }))
             .to::<error>();
         }
         // Nothing changes until the whole quantity is known to be there.
         {
-            let value = (line.with(|v_| v_.Quantity) - quantity);
-            line.with_mut(|v_| v_.Quantity = value);
+            let value = (get!(line.Quantity) - quantity);
+            set!(line.Quantity = value);
         }
         return <error as Zero>::zero();
     }
@@ -199,12 +199,12 @@ impl Store {
         let lines: Ptr<Slice<Line>> = Ptr::new(Slice::<Line>::make(
             0isize,
             {
-                let t1 = s.with(|v_| v_.lines);
+                let t1 = get!(s.lines);
                 t1
             }
             .len(),
         ));
-        for (k2, v3) in s.with(|v_| v_.lines).range() {
+        for (k2, v3) in get!(s.lines).range() {
             let mut line: Ptr<Line> = v3;
             lines.store({
                 let t4 = lines.load();
@@ -218,11 +218,11 @@ impl Store {
                 return ({
                     let t7 = lines.load();
                     let t8 = i;
-                    t7.elem_ptr(t8).with(|v_| v_.Item.SKU)
+                    get!((t7.elem_ptr(t8)).Item.SKU)
                 } < {
                     let t9 = lines.load();
                     let t10 = j;
-                    t9.elem_ptr(t10).with(|v_| v_.Item.SKU)
+                    get!((t9.elem_ptr(t10)).Item.SKU)
                 });
             });
             sort::Slice_(a6, a11)
@@ -237,7 +237,7 @@ impl Store {
         let mut skus: Slice<GoString> = <Slice<GoString> as Zero>::zero();
         for (k1, v2) in Store::Lines(s).range() {
             let mut line: Line = v2;
-            if line.Quantity < s.with(|v_| v_.lowAt) {
+            if line.Quantity < get!(s.lowAt) {
                 skus = skus.append(&[line.Item.SKU]);
             }
         }

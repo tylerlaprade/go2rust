@@ -49,7 +49,7 @@ pub struct Router {
 
 pub fn WithPrefix(mut prefix: GoString) -> Option_ {
     return Option_(Func::from(move |mut r: Ptr<Router>| -> () {
-        r.with_mut(|v_| v_.prefix = prefix);
+        set!(r.prefix = prefix);
     }));
 }
 
@@ -57,10 +57,10 @@ pub fn WithMiddleware(Variadic(mut chain): Variadic<Middleware>) -> Option_ {
     return Option_(Func::from(move |mut r: Ptr<Router>| -> () {
         {
             let value = {
-                let t1 = r.with(|v_| v_.chain);
+                let t1 = get!(r.chain);
                 t1.append_slice(&chain)
             };
-            r.with_mut(|v_| v_.chain = value)
+            set!(r.chain = value)
         };
     }));
 }
@@ -84,22 +84,22 @@ impl Router {
     pub fn Handle(mut r: Ptr<Router>, mut path: GoString, mut handler: Handler) {
         {
             let mut i: isize = ({
-                let t1 = r.with(|v_| v_.chain);
+                let t1 = get!(r.chain);
                 t1
             }
             .len()
                 - 1isize);
             while i >= 0isize {
                 handler = {
-                    let t2 = r.with(|v_| v_.chain).get(i);
+                    let t2 = get!(r.chain).get(i);
                     t2.0.get()(handler)
                 };
                 i = (i - 1isize);
             }
         }
         {
-            let t3 = r.with(|v_| v_.routes);
-            let k4 = (r.with(|v_| v_.prefix) + path);
+            let t3 = get!(r.routes);
+            let k4 = (get!(r.prefix) + path);
             t3.insert(k4, handler)
         };
     }
@@ -107,14 +107,14 @@ impl Router {
 
 impl Router {
     pub fn Serve(mut r: Ptr<Router>, mut req: Request) -> GoString {
-        let (mut handler, mut ok): (Handler, bool) = r.with(|v_| v_.routes).get_ok(&req.Path);
+        let (mut handler, mut ok): (Handler, bool) = get!(r.routes).get_ok(&req.Path);
         if !ok {
             return GoString::lit("not found");
         }
         let (mut body, mut err): (GoString, error) = handler.0.get()(req);
         if !err.is_nil() {
             return {
-                let t1 = r.with(|v_| v_.onError);
+                let t1 = get!(r.onError);
                 t1.get()(err)
             };
         }

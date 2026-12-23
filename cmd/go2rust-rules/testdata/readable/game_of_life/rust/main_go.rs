@@ -98,7 +98,7 @@ impl Grid {
                                 let i2 = t1;
                                 let t3 = go_rem(((x + dx) + width), width);
                                 let i4 = t3;
-                                g.with(|v_| v_.0[go_index(i2, 6)][go_index(i4, 8)])
+                                get!(g.0[go_index(i2, 6)][go_index(i4, 8)])
                             }
                             .0
                             {
@@ -124,7 +124,7 @@ impl Grid {
                 let mut y: isize = k1;
                 for (k3, v4) in {
                     let i9 = y;
-                    g.with(|v_| v_.0[go_index(i9, 6)])
+                    get!(g.0[go_index(i9, 6)])
                 }
                 .into_iter()
                 .enumerate()
@@ -139,7 +139,7 @@ impl Grid {
                             {
                                 let i7 = y;
                                 let i8 = x;
-                                g.with(|v_| v_.0[go_index(i7, 6)][go_index(i8, 8)])
+                                get!(g.0[go_index(i7, 6)][go_index(i8, 8)])
                             },
                             neighbors1,
                         );
@@ -185,7 +185,7 @@ impl Grid {
                         if {
                             let i1 = y;
                             let i2 = x;
-                            g.with(|v_| v_.0[go_index(i1, 6)][go_index(i2, 8)])
+                            get!(g.0[go_index(i1, 6)][go_index(i2, 8)])
                         }
                         .0
                         {
