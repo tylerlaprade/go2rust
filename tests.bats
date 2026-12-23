@@ -9903,6 +9903,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/goroutines_read_a_map_filtered_in_a_range"
 }
 
+@test "XFAIL: hashes_of_comparable_values" {
+    run_xfail_test "tests/XFAIL/hashes_of_comparable_values"
+}
+
 @test "XFAIL: html_template_escaping" {
     run_xfail_test "tests/XFAIL/html_template_escaping"
 }
@@ -10113,6 +10117,10 @@ run_xfail_test() {
 
 @test "XFAIL: method_expression_type_operand_init_order" {
     run_xfail_test "tests/XFAIL/method_expression_type_operand_init_order"
+}
+
+@test "XFAIL: methods_with_their_own_type_parameters" {
+    run_xfail_test "tests/XFAIL/methods_with_their_own_type_parameters"
 }
 
 @test "XFAIL: named_complex_arithmetic" {
@@ -10545,6 +10553,10 @@ run_xfail_test() {
 
 @test "XFAIL: switch_compares_narrowed_channels" {
     run_xfail_test "tests/XFAIL/switch_compares_narrowed_channels"
+}
+
+@test "XFAIL: synctest_bubbles" {
+    run_xfail_test "tests/XFAIL/synctest_bubbles"
 }
 
 @test "XFAIL: tcp_echo_deadlines_and_pipes" {
