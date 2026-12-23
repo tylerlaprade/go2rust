@@ -1,9 +1,8 @@
 name: Windows fixtures
 
 on:
-  schedule:
-    - cron: "37 3 * * *"
-  workflow_dispatch:
+  push:
+    branches: [cw/windows-suites]
 
 permissions:
   contents: read
