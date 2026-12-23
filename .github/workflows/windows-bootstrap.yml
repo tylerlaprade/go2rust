@@ -1,0 +1,37 @@
+name: Windows translator smoke test
+on:
+  push:
+    branches: [cw/windows-bootstrap]
+permissions:
+  contents: read
+jobs:
+  bootstrap:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: Build the translator for Windows alone
+        shell: bash
+        run: |
+          go build -o go-built.exe ./cmd/go2rust-rules
+          ./go-built.exe -targets windows/amd64 -runtime rt -cache "$PWD/stdlib" ./cmd/go2rust-rules "$PWD/translator"
+          cargo build --manifest-path translator/Cargo.toml --message-format short
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-translator
+          retention-days: 3
+          if-no-files-found: error
+          path: |
+            go-built.exe
+            translator/target/debug/translator.exe
+      - name: Check the translated command line
+        shell: bash
+        run: translator/target/debug/translator.exe -help
+      - name: Compare translations of hello_world
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          ./go-built.exe -targets windows/amd64 -runtime rt -cache "$PWD/first/cache" tests/hello_world "$PWD/first/out"
+          translator/target/debug/translator.exe -targets windows/amd64 -runtime rt -cache "$PWD/second/cache" tests/hello_world "$PWD/second/out"
+          diff -r -I '^go2rust-key ' first second
