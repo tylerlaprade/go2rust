@@ -1,6 +1,7 @@
 use super::mem::{Gc, Ptr, Zero};
 use super::slice::{Slice, copy};
 use crate::{addr, get, set};
+use std::sync::atomic::{AtomicI32, AtomicU32, Ordering::SeqCst};
 use std::sync::{Condvar, Mutex};
 use std::thread;
 
@@ -86,6 +87,33 @@ fn at_once(one: impl Fn() + Send, two: impl Fn() + Send) {
         scope.spawn(move || (0..8).for_each(|_| one()));
         scope.spawn(move || (0..8).for_each(|_| two()));
     });
+}
+
+#[test]
+fn mutex_state_stays_atomic_while_its_semaphore_is_addressed() {
+    #[repr(C)]
+    struct Words {
+        state: i32,
+        sema: u32,
+    }
+    let mut words = Words { state: 0, sema: 0 };
+    let m = Ptr::from_raw(std::ptr::from_mut(&mut words));
+    let state_ptr = addr!(m.state);
+    let sema_ptr = addr!(m.sema);
+    let state = unsafe { AtomicI32::from_ptr(state_ptr.raw()) };
+    let sema = unsafe { AtomicU32::from_ptr(sema_ptr.raw()) };
+    assert_eq!(state.fetch_add(1, SeqCst), 0);
+    at_once(
+        || {
+            state.fetch_add(1, SeqCst);
+        },
+        || {
+            let word = addr!(m.sema);
+            unsafe { AtomicU32::from_ptr(word.raw()) }.fetch_add(1, SeqCst);
+        },
+    );
+    assert_eq!(sema.load(SeqCst), 8);
+    assert_eq!(state.load(SeqCst), 9);
 }
 
 #[test]

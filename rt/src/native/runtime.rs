@@ -131,10 +131,10 @@ impl Pinner {
             Some(t) if !matches!(t.kind, Kind::Pointer | Kind::UnsafePointer) => crate::panic::runtime_error(&format!("runtime.Pinner: argument is not a pointer: {}", t.name)),
             Some(_) => {}
         }
-        p.with_mut(|p| p.refs = p.refs.append(&[pointer]));
+        crate::set!(p.refs = crate::get!(p.refs).append(&[pointer]));
     }
     pub fn Unpin(p: Ptr<Pinner>) {
-        p.with_mut(|p| p.refs = Zero::zero());
+        crate::set!(p.refs = Zero::zero());
     }
 }
 
@@ -459,26 +459,26 @@ runtime_struct!(MemProfileRecord, "runtime.MemProfileRecord", AllocBytes: i64, F
 runtime_struct!(BlockProfileRecord, "runtime.BlockProfileRecord", Count: i64, Cycles: i64, StackRecord: StackRecord);
 
 /// The program counters of a record's stack, up to the first 0.
-fn stack_of(s: &[usize; 32]) -> crate::slice::Slice<usize> {
-    let n = s.iter().position(|&pc| pc == 0).unwrap_or(32);
-    crate::slice::Slice::from(s[..n].to_vec())
+fn stack_of(s: Ptr<[usize; 32]>) -> crate::slice::Slice<usize> {
+    let end = (0..32).find(|&i| s.elem(i).load() == 0);
+    s.slice(None, end, None)
 }
 
 impl StackRecord {
     pub fn Stack(r: Ptr<StackRecord>) -> crate::slice::Slice<usize> {
-        r.with(|r| stack_of(&r.Stack0))
+        stack_of(crate::addr!(r.Stack0))
     }
 }
 
 impl MemProfileRecord {
     pub fn InUseBytes(r: Ptr<MemProfileRecord>) -> i64 {
-        r.with(|r| r.AllocBytes - r.FreeBytes)
+        crate::get!(r.AllocBytes) - crate::get!(r.FreeBytes)
     }
     pub fn InUseObjects(r: Ptr<MemProfileRecord>) -> i64 {
-        r.with(|r| r.AllocObjects - r.FreeObjects)
+        crate::get!(r.AllocObjects) - crate::get!(r.FreeObjects)
     }
     pub fn Stack(r: Ptr<MemProfileRecord>) -> crate::slice::Slice<usize> {
-        r.with(|r| stack_of(&r.Stack0))
+        stack_of(crate::addr!(r.Stack0))
     }
 }
 
