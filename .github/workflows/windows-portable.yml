@@ -1,6 +1,7 @@
 name: Standalone Windows programs
 on:
-  workflow_dispatch:
+  push:
+    branches: [cw/windows-static]
 permissions:
   contents: read
 jobs:
@@ -31,8 +32,12 @@ jobs:
           path: programs/*.exe
           if-no-files-found: error
           retention-days: 3
+      - name: Run the library and runtime harnesses
+        shell: bash
+        run: cd rt && cargo test --no-fail-fast
   transfer:
     needs: build
+    if: ${{ !cancelled() }}
     strategy: *systems
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
