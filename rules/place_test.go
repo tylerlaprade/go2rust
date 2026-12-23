@@ -31,3 +31,22 @@ func Update(g *Grid, x, y, n int) { g[y][x] = n }
 		}
 	}
 }
+
+func TestFieldReceiversUseCopies(t *testing.T) {
+	rust := emitTypes(t, `package p
+type Handler interface{ Serve(*Server) }
+type Server struct {
+	handler Handler
+	ch chan int
+}
+func Dispatch(s *Server) int {
+	s.handler.Serve(s)
+	return <-s.ch
+}
+`)
+	for _, call := range []string{"Handler::Serve(&get!(s.handler), s)", "get!(s.ch).recv()"} {
+		if !strings.Contains(rust, call) {
+			t.Errorf("missing %q in:\n%s", call, rust)
+		}
+	}
+}
