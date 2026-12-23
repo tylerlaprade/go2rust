@@ -4,57 +4,38 @@ on:
     branches: [cw/positions]
 permissions:
   contents: read
-env:
-  CARGO_BUILD_JOBS: 3
-  GOMAXPROCS: 3
 jobs:
   windows:
     strategy:
       fail-fast: false
       max-parallel: 1
       matrix:
-        os: [windows-latest]
+        os: [windows-latest, windows-11-arm]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 3ae549f37dcf41c324fc650404ef6661459cbfb2
+          ref: 1a1262aced7fa36ea3932e416abbc89755d8d711
       - uses: actions/checkout@v4
         with:
           path: trial
           fetch-depth: 0
-      - name: Apply the new position code to the Windows trial
+      - name: Apply the position code to the static Windows runtime
         shell: bash
         run: |
-          git -C trial diff 7ffc67429 f5525869b -- rt/build.rs | git apply
-          cp trial/cmd/go2rust-rules/positions.go cmd/go2rust-rules/
-          cp -R trial/rt/positions/. rt/positions/
-          cp -R trial/rt/src/lines/. rt/src/lines/
-          cp trial/rt/src/{lines,panic}.rs rt/src/
-          cp -R trial/tools/internal tools/
-          cp -R trial/tools/testdata/positions/. tools/testdata/positions/
-          cp trial/tools/positions/main.go tools/positions/
-          sed -i '/let mut frames = crate::lines::stack();/a\    if frames.is_empty() { return 0; }' rt/src/native/runtime.rs
+          git -C trial diff --no-ext-diff --binary 2258b0a71 HEAD -- rt/positions rt/build.rs rt/src/lines.rs rt/src/lines rt/src/panic.rs rt/src/native/runtime.rs cmd/go2rust-rules/{positions,main}.go tools/positions tools/testdata/positions | git apply
       - uses: ./.github/actions/rules-setup
-      - name: Prepare Boehm
-        shell: pwsh
+      - name: Check static CRT from the runtime root
+        shell: bash
         run: |
-          $env:VCPKG_ROOT = $env:VCPKG_INSTALLATION_ROOT
-          "VCPKG_ROOT=$env:VCPKG_ROOT" >> $env:GITHUB_ENV
-          $arch = switch ($env:RUNNER_ARCH) {
-            'X64' { 'x64' }
-            'ARM64' { 'arm64' }
-            default { throw "Unexpected architecture $env:RUNNER_ARCH" }
-          }
-          vcpkg install "bdwgc:$arch-windows-static-md"
-      - name: Compare positions
+          cd rt
+          cargo check
+      - name: Compare positions using the generated Cargo configuration
         shell: bash
         run: |
           go build -o rules.exe ./cmd/go2rust-rules
           ./rules.exe -targets windows/$(go env GOARCH) -runtime rt -cache "$PWD/std" ./tools/testdata/positions "$PWD/out/positions"
-          sed -i '/let mut id = word/a\        {use std::io::Write;let mut f=std::fs::OpenOptions::new().create(true).append(true).open(std::env::var("TRACE_HEADER").unwrap()).unwrap();writeln!(f,"pc={offset:x} frame={id}").unwrap();}' rt/src/lines/trace.rs
-          sed -i '/let source = word(frame);/a\            {use std::io::Write;let mut f=std::fs::OpenOptions::new().create(true).append(true).open(std::env::var("TRACE_HEADER").unwrap()).unwrap();writeln!(f,"source={source:x} {:?}",sources().locations[(source \& source::INDEX) as usize].map(|g|(g.function,g.line))).unwrap();}' rt/src/lines/trace.rs
-          export TRACE_HEADER="$PWD/trace.txt"
-          GO2RUST_LINK_STATS="$PWD/times" go run ./tools/positions "$PWD/out/positions" || { cat times trace.txt || true; exit 1; }
+          test -s "$PWD/out/positions/.cargo/config.toml"
+          GO2RUST_LINK_STATS="$PWD/times" go run ./tools/positions "$PWD/out/positions"
           cat times
