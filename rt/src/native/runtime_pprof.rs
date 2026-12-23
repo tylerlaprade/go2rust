@@ -65,11 +65,11 @@ pub fn pprof_makeProfStack() -> Slice<usize> {
 }
 
 pub fn runtime_FrameStartLine(f: Ptr<Frame>) -> isize {
-    f.with(|f| f.startLine)
+    crate::get!(f.startLine)
 }
 
 pub fn runtime_FrameSymbolName(f: Ptr<Frame>) -> GoString {
-    f.with(|f| f.Function.clone())
+    crate::get!(f.Function)
 }
 
 pub fn runtime_expandFinalInlineFrame(stk: Slice<usize>) -> Slice<usize> {
