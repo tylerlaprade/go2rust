@@ -701,10 +701,10 @@ var Skip error = fs.SkipDir
 	}
 
 	rust, _, _ := Transpile(file, fset, typeInfo)
-	if strings.Contains(rust, "Some(fs::SkipDir())") {
+	if strings.Contains(rust, "Some(fs::SkipDir__io_fs())") {
 		t.Fatalf("package global error selector should move from the error handle, not wrap the handle:\n%s", rust)
 	}
-	if !strings.Contains(rust, "let __rhs_holder = fs::SkipDir().clone()") || !strings.Contains(rust, "*Skip.borrow_mut() = new_val") {
+	if !strings.Contains(rust, "let __rhs_holder = fs::SkipDir__io_fs().clone()") || !strings.Contains(rust, "*Skip.borrow_mut() = new_val") {
 		t.Fatalf("package global error selector should move the option payload into the global slot:\n%s", rust)
 	}
 }
