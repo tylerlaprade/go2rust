@@ -293,6 +293,18 @@ mod abi_data {
         let key = Ptr::from_raw(ints.key.cast_mut());
         assert_eq!(hash(odd, 17), gort::native::reflect::typehash(key, odd, 17));
 
+        let pointers = key_type::<Ptr<i64>>();
+        let same = unsafe { &*pointers.key }.equal.get();
+        let hash = pointers.hasher.get();
+        let first = Ptr::new(71i64);
+        let alias = first;
+        let other = Ptr::new(71i64);
+        assert!(same(addr(&first), addr(&alias)));
+        assert!(!same(addr(&first), addr(&other)));
+        assert!(!same(addr(&first), addr(&Ptr::<i64>::default())));
+        assert_eq!(hash(addr(&first), 17), hash(addr(&alias), 17));
+        assert_eq!(hash(addr(&first), 17), unsafe { gort::iface::hash_at::<Ptr<i64>>(addr(&first).p, 17) });
+
         let floats = key_type::<[f64; 2]>();
         let equal = unsafe { &*floats.key }.equal.get();
         let hash = floats.hasher.get();
@@ -554,7 +566,7 @@ fn profile_stacks_share_the_record() {
 
 fn main() {
     gort::gc::init();
-    let tests: &[(&str, fn())] = &[("arrays_larger_than_the_stack", arrays_larger_than_the_stack), ("append_with_spare_capacity", append_with_spare_capacity), ("append_shared_storage", append_shared_storage), ("profile_stacks_share_the_record", profile_stacks_share_the_record), ("switches_there_and_back", switches_there_and_back), ("thread_locals_hold_objects", thread_locals_hold_objects), #[cfg(target_os = "macos")] ("variadic_c_functions_get_their_arguments", variadic_c_functions_get_their_arguments), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("function_objects", function_objects), ("self_referring_generic_types_are_described", self_referring_generic_types_are_described), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
+    let tests: &[(&str, fn())] = &[("arrays_larger_than_the_stack", arrays_larger_than_the_stack), ("append_with_spare_capacity", append_with_spare_capacity), ("append_shared_storage", append_shared_storage), ("profile_stacks_share_the_record", profile_stacks_share_the_record), ("switches_there_and_back", switches_there_and_back), ("thread_locals_hold_objects", thread_locals_hold_objects), #[cfg(target_os = "macos")] ("variadic_c_functions_get_their_arguments", variadic_c_functions_get_their_arguments), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("function_objects", function_objects), ("self_referring_generic_types_are_described", self_referring_generic_types_are_described), ("named_descriptors_keep_their_identity", named_descriptors_keep_their_identity), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
     thread_locals_hold_objects();
     let filter = std::env::args().nth(1).filter(|a| !a.starts_with('-'));
     let mut failed = 0;
@@ -636,6 +648,46 @@ mod self_referring_generic {
             gort::describe_instance::<Self>(name, "main", gort::iface::Kind::Struct, gort::SIZE_FROM_PARTS, || vec![], fields)
         }
     }
+}
+
+fn named_descriptors_keep_their_identity() {
+    use gort::prelude::*;
+
+    #[derive(Clone, Copy)]
+    #[repr(C)]
+    struct Link {
+        next: Ptr<Link>,
+    }
+
+    go_metadata! {
+        struct Link("main.Link", "main", 8, comparable) {
+            private next: Ptr<Link>,
+        }
+    }
+
+    #[derive(Clone, Copy)]
+    #[repr(C)]
+    struct Record<T> {
+        item: T,
+    }
+
+    go_metadata! {
+        struct Record<T: [GoValue]>(|| format!("main.Record[{}]", T::go_type().name), "main", gort::SIZE_FROM_PARTS, instance) {
+            private item: T,
+        }
+    }
+
+    let link = Link::go_type();
+    let (tx, rx) = std::sync::mpsc::channel();
+    gort::gc::spawn(1 << 20, move || tx.send(Link::go_type()).unwrap()).join();
+    assert!(std::ptr::eq(link, rx.recv().unwrap()));
+    let next = (link.fields[0].typ)();
+    assert!(std::ptr::eq(next.elem.unwrap()(), link));
+    let byte = Record::<u8>::go_type();
+    let word = Record::<u64>::go_type();
+    assert_eq!((byte.rsize, word.rsize), (1, 8));
+    assert_eq!(Iface::new(Record { item: 42u64 }).assert::<Record<u64>>().item, 42);
+    assert!(!Iface::new(Record { item: 42u64 }).is::<Record<u8>>());
 }
 
 fn self_referring_generic_types_are_described() {
