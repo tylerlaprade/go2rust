@@ -8,44 +8,36 @@ env:
   CARGO_BUILD_JOBS: 3
   GOMAXPROCS: 3
 jobs:
-  check:
-    runs-on: ubuntu-latest
+  windows:
+    runs-on: windows-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/rules-setup
-      - name: Translate the probe
-        run: |
-          go build -o "$RUNNER_TEMP/translate" ./cmd/go2rust-rules
-          "$RUNNER_TEMP/translate" -targets linux/amd64 -runtime "$PWD/rt" -cache "$RUNNER_TEMP/cache" "$PWD/tools/testdata/positions" "$RUNNER_TEMP/positions"
-      - name: Move the executable and remove its build tree
-        run: go run ./tools/positions "$RUNNER_TEMP/positions"
-      - name: Try linkers
-        if: always()
-        run: |
-          cd "$RUNNER_TEMP/positions"
-          passed=0
-          for mode in -Clinker=/usr/bin/clang -Clink-arg=-fuse-ld=lld; do
-            if RUSTFLAGS="-Awarnings $mode" cargo build --release && (./target/release/positions 2>&1 || test $? -eq 2) | grep 'main.go:17 true'; then
-              passed=$((passed+1))
-            fi
-          done
-          test "$passed" -eq 2
-  windows:
-    runs-on: windows-latest
-    timeout-minutes: 25
-    steps:
+        with:
+          ref: 3ae549f37dcf41c324fc650404ef6661459cbfb2
       - uses: actions/checkout@v4
-      - name: Check MSVC
-        run: cargo check --manifest-path rt/positions/Cargo.toml
-      - name: Probe an ordinary shell
+        with:
+          path: trial
+          fetch-depth: 0
+      - name: Apply the new position code to the Windows trial
+        shell: bash
+        run: |
+          git -C trial diff 7ffc67429 HEAD -- rt/build.rs | git apply
+          cp -R trial/rt/positions/. rt/positions/
+          cp -R trial/rt/src/lines/. rt/src/lines/
+          cp trial/rt/src/{lines,panic}.rs rt/src/
+          cp trial/tools/positions/main.go tools/positions/
+      - uses: ./.github/actions/rules-setup
+      - name: Prepare Boehm
         shell: pwsh
         run: |
-          python .github/positions-probe.py
-          cargo build --release --manifest-path probe/Cargo.toml
-      - name: Probe a developer shell
-        if: always()
-        shell: cmd
+          $env:VCPKG_ROOT = $env:VCPKG_INSTALLATION_ROOT
+          "VCPKG_ROOT=$env:VCPKG_ROOT" >> $env:GITHUB_ENV
+          vcpkg install bdwgc:x64-windows-static-md
+      - name: Compare positions
+        shell: bash
         run: |
-          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\Common7\Tools\VsDevCmd.bat" -arch=x64
-          cargo build --release --manifest-path probe/Cargo.toml --target-dir second
+          go build -o rules.exe ./cmd/go2rust-rules
+          ./rules.exe -targets windows/amd64 -runtime rt -cache "$PWD/std" ./tools/testdata/positions "$PWD/out/positions"
+          GO2RUST_LINK_STATS="$PWD/times" go run ./tools/positions "$PWD/out/positions" || { cat times || true; exit 1; }
+          cat times
