@@ -1,6 +1,6 @@
 package main
 
-const stopgapTimesTheSizeOfGo = 130
+const stopgapTimesTheSizeOfGo = 94
 
 var mostTimesAsLongAsGo = map[string]float64{
 	"array behind a pointer":          1.5,
@@ -11,7 +11,7 @@ var mostTimesAsLongAsGo = map[string]float64{
 	"remainder by a constant":         1.7,
 	"remainder by a variable":         1.2,
 	"strings.Builder":                 2.2,
-	"values in an interface":          2.5,
+	"values in an interface":          1.5,
 	"method in another package":       1.25,
 	"grid in another package":         1.1,
 	"nested calls in another package": 2,
