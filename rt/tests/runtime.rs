@@ -527,9 +527,30 @@ fn variadic_c_functions_get_their_arguments() {
     }
 }
 
+fn profile_stacks_share_the_record() {
+    use gort::native::runtime::{MemProfileRecord, StackRecord};
+    use gort::{get, set, Ptr};
+
+    let record = Ptr::<StackRecord>::new_zero();
+    let empty = StackRecord::Stack(record);
+    assert_eq!((empty.len(), empty.cap()), (0, 32));
+    set!(record.Stack0[0] = 11);
+    let stack = StackRecord::Stack(record);
+    assert_eq!((stack.len(), stack.cap()), (1, 32));
+    stack.set(0, 22);
+    assert_eq!(get!(record.Stack0[0]), 22);
+
+    let profile = Ptr::<MemProfileRecord>::new_zero();
+    set!(profile.Stack0 = [7; 32]);
+    let full = MemProfileRecord::Stack(profile);
+    assert_eq!((full.len(), full.cap()), (32, 32));
+    set!(profile.Stack0[31] = 42);
+    assert_eq!(full.get(31), 42);
+}
+
 fn main() {
     gort::gc::init();
-    let tests: &[(&str, fn())] = &[("append_with_spare_capacity", append_with_spare_capacity), ("append_shared_storage", append_shared_storage), ("switches_there_and_back", switches_there_and_back), ("thread_locals_hold_objects", thread_locals_hold_objects), #[cfg(target_os = "macos")] ("variadic_c_functions_get_their_arguments", variadic_c_functions_get_their_arguments), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("function_objects", function_objects), ("self_referring_generic_types_are_described", self_referring_generic_types_are_described), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
+    let tests: &[(&str, fn())] = &[("append_with_spare_capacity", append_with_spare_capacity), ("append_shared_storage", append_shared_storage), ("profile_stacks_share_the_record", profile_stacks_share_the_record), ("switches_there_and_back", switches_there_and_back), ("thread_locals_hold_objects", thread_locals_hold_objects), #[cfg(target_os = "macos")] ("variadic_c_functions_get_their_arguments", variadic_c_functions_get_their_arguments), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("function_objects", function_objects), ("self_referring_generic_types_are_described", self_referring_generic_types_are_described), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
     thread_locals_hold_objects();
     let filter = std::env::args().nth(1).filter(|a| !a.starts_with('-'));
     let mut failed = 0;
