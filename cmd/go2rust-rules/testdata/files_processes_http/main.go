@@ -14,6 +14,10 @@ import (
 )
 
 func main() {
+	if len(os.Args) == 3 {
+		fmt.Println(os.Args[1], os.Args[2])
+		return
+	}
 	exe, err := os.Executable()
 	fmt.Println(filepath.IsAbs(exe), err)
 	dir, _ := os.MkdirTemp("", "x")
@@ -21,7 +25,7 @@ func main() {
 	fmt.Println(os.WriteFile(filepath.Join(dir, "a"), []byte("hi"), 0o600))
 	es, err := os.ReadDir(dir)
 	fmt.Println(len(es), es[0].Name(), err)
-	out, err := exec.Command("/bin/echo", "from", "child").CombinedOutput()
+	out, err := exec.Command(exe, "from", "child").CombinedOutput()
 	fmt.Printf("%q %v\n", out, err)
 	u, err := user.Current()
 	fmt.Println(u != nil && u.HomeDir != "", err)
