@@ -131,6 +131,23 @@ mod tests {
     }
 
     #[test]
+    fn pointer_operations() {
+        both_alignments(|p| {
+            let mut value = p.load();
+            value.count = 3;
+            p.store(value);
+            p.with_mut(|s| s.count += 2);
+            assert_eq!(p.with(|s| s.count), 5);
+        });
+        let mut pair = Pair { a: 1, b: 2 };
+        let p = Ptr::from_raw(std::ptr::from_mut(&mut pair));
+        let b = p.project(|v| &mut v.b);
+        b.store(7);
+        assert_eq!(p.load().b, 7);
+        assert_eq!(p.load().a, 1);
+    }
+
+    #[test]
     fn separate_locations() {
         both_alignments(|p| {
             let g = addr!(p.grid);

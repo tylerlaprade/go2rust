@@ -349,6 +349,10 @@ impl<T> Ptr<T> {
         Ptr { p: f(p) }
     }
 
+    pub fn project<U>(&self, f: impl FnOnce(&mut T) -> &mut U) -> Ptr<U> {
+        self.field(|p| unsafe { f(&mut *p) as *mut U })
+    }
+
     /// Reinterprets the pointer, for unsafe.Pointer conversions and for
     /// views of the same memory as another Rust type of the same layout:
     /// Go's conversion between pointers whose base types have one
