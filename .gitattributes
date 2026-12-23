@@ -5,6 +5,7 @@ tests/XFAIL/*/Cargo.toml linguist-generated
 cmd/go2rust-rules/testdata/readable/*/rust/** linguist-generated
 cmd/go2rust-rules/testdata/readable/**/*.go linguist-vendored
 cmd/go2rust-rules/testdata/comments/*.go linguist-vendored
+README.md text eol=lf
 go.mod text eol=lf
 *.go text eol=lf
 *.rs text eol=lf

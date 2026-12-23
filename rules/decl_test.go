@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -110,7 +111,7 @@ edition = "2021"
 [lib]
 path = "lib.rs"
 [dependencies]
-gort = { path = "` + rt + `" }
+gort = { path = ` + strconv.Quote(filepath.ToSlash(rt)) + ` }
 `
 	if err := os.WriteFile(filepath.Join(dir, "Cargo.toml"), []byte(manifest), 0o644); err != nil {
 		t.Fatal(err)
