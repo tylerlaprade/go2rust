@@ -1,0 +1,83 @@
+name: Windows stage 1 diagnosis
+on:
+  push:
+    branches: [cw/windows-stage1]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  diagnose:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-translator
+          run-id: 51379939400
+          github-token: ${{ github.token }}
+          path: binaries
+      - name: Build the small program and check native Go
+        shell: bash
+        run: |
+          src=tests/exec_go_list_pipes
+          go run ./tools/go-truth -jobs 1 "$src"
+          go build -o rules.exe ./cmd/go2rust-rules
+          ./rules.exe -targets windows/amd64 -runtime rt -cache "$PWD/cache" "$src" "$PWD/exec_go_list_pipes"
+          cd exec_go_list_pipes
+          cargo build --message-format short > build.log 2>&1 || { tail -40 build.log; exit 1; }
+      - name: Read two go list pipes, then translate the translator
+        timeout-minutes: 6
+        shell: pwsh
+        run: |
+          function Show-ProcessTree([int]$rootId) {
+            $all = Get-CimInstance Win32_Process
+            $ids = @($rootId)
+            while ($ids.Count) {
+              $level = @($all | Where-Object { $_.ProcessId -in $ids })
+              $ids = @($all | Where-Object { $_.ParentProcessId -in $ids } | ForEach-Object ProcessId)
+              Write-Host "live children: $($ids -join ',')"
+              foreach ($item in $level) {
+                Write-Host "pid=$($item.ProcessId) parent=$($item.ParentProcessId) command=$($item.CommandLine)"
+                Write-Host "user=$($item.UserModeTime) kernel=$($item.KernelModeTime) read=$($item.ReadTransferCount) wrote=$($item.WriteTransferCount) workingSet=$($item.WorkingSetSize)"
+                $proc = Get-Process -Id $item.ProcessId -ErrorAction SilentlyContinue
+                foreach ($thread in $proc.Threads) {
+                  try {
+                    $state = $thread.ThreadState
+                    $reason = if ($state -eq 'Wait') { $thread.WaitReason } else { '-' }
+                    Write-Host "tid=$($thread.Id) $state $reason cpu=$($thread.TotalProcessorTime)"
+                  } catch { Write-Host "thread exited: $_" }
+                }
+              }
+            }
+            $files = @(Get-ChildItem -Path second -Recurse -File -ErrorAction SilentlyContinue)
+            Write-Host "generated files: $($files.Count)"
+          }
+          function Invoke-Bounded([string]$file, [string[]]$arguments, [int]$seconds, [bool]$capture) {
+            $start = [Diagnostics.ProcessStartInfo]::new((Resolve-Path $file).Path)
+            $start.UseShellExecute = $false
+            foreach ($arg in $arguments) { $start.ArgumentList.Add($arg) }
+            $start.RedirectStandardOutput = $capture
+            $child = [Diagnostics.Process]::Start($start)
+            if ($capture) { $reading = $child.StandardOutput.ReadToEndAsync() }
+            Write-Host "started $file pid=$($child.Id)"
+            if (!$child.WaitForExit(($seconds - 5) * 1000)) {
+              Show-ProcessTree $child.Id
+              if (!$child.WaitForExit(5000)) {
+                Show-ProcessTree $child.Id
+                $child.Kill($true)
+                $child.WaitForExit()
+                throw "$file exceeded $seconds seconds"
+              }
+            }
+            if ($child.ExitCode -ne 0) { throw "$file exited $($child.ExitCode)" }
+            if ($capture) {
+              $out = $reading.GetAwaiter().GetResult()
+              Write-Host "go list probe printed $out"
+              if ($out -cne [IO.File]::ReadAllText((Resolve-Path 'tests/exec_go_list_pipes/expected_output.txt').Path)) { throw 'output differs from native Go' }
+            }
+            Write-Host "$file finished in $($child.ExitTime - $child.StartTime)"
+          }
+          Invoke-Bounded './exec_go_list_pipes/target/debug/exec_go_list_pipes.exe' @() 45 $true
+          Invoke-Bounded './binaries/translator/target/debug/translator.exe' @('-runtime','rt','-cache','second/cache','./cmd/go2rust-rules','second/out') 180 $false
