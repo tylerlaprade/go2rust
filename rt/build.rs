@@ -17,9 +17,34 @@ fn main() {
     };
     println!("cargo:rustc-env=GO2RUST_GOROOT={root}");
     println!("cargo:rustc-env=GO2RUST_GOVERSION={version}");
+    runtime_lines(&root);
     println!("cargo:rerun-if-env-changed=GOROOT");
     println!("cargo:rerun-if-env-changed=PATH");
     link_collector();
+}
+
+fn runtime_lines(root: &str) {
+    let asm = match std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() {
+        Ok("x86_64") => "asm_amd64.s",
+        Ok("aarch64") => "asm_arm64.s",
+        arch => panic!("go2rust: no runtime for {arch:?}"),
+    };
+    for (var, file, function, offset, statement) in [
+        ("GO2RUST_MAIN_LINE", "proc.go", "func main() {", 0, "\tfn()"),
+        ("GO2RUST_GOPANIC_LINE", "panic.go", "func gopanic(", 0, "\t\tfn()"),
+        ("GO2RUST_CALLERS_LINE", "extern.go", "func Callers(", 0, "\treturn callers(skip, pc)"),
+        ("GO2RUST_GOEXIT_LINE", asm, "TEXT runtime·goexit(SB)", 1, "TEXT runtime·goexit(SB)"),
+    ] {
+        let path = Path::new(root).join("src/runtime").join(file);
+        let line = match std::fs::read_to_string(&path) {
+            Ok(text) => {
+                let found = text.lines().enumerate().skip_while(|(_, l)| !l.starts_with(function)).find(|(_, l)| l.starts_with(statement));
+                found.unwrap_or_else(|| panic!("go2rust: {} has no {statement:?} in {function:?}", path.display())).0 + 1 + offset
+            }
+            Err(_) => 0,
+        };
+        println!("cargo:rustc-env={var}={line}");
+    }
 }
 
 fn link_collector() {

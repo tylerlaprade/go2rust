@@ -508,13 +508,13 @@ pub fn GC() {
 
 // Call stacks: the Go frames of the goroutine, from the translator's
 // tables of Go positions (crate::lines). Callers' frame 0 is
-// runtime.Callers itself, as gc 1.24 reports it; Caller's is its caller.
+// runtime.Callers itself, as gc reports it; Caller's is its caller.
 
 /// Fills pc with the program counters of the goroutine's frames from
 /// the skip-th, and says how many.
 pub fn Callers(skip: isize, pc: crate::slice::Slice<usize>) -> isize {
     let mut frames = crate::lines::stack();
-    let callers = crate::lines::GoFrame { function: "runtime.Callers", file: runtime_file("extern.go"), line: 332 };
+    let callers = crate::lines::GoFrame { function: "runtime.Callers", file: runtime_file("extern.go"), line: crate::lines::go_line(env!("GO2RUST_CALLERS_LINE")) };
     frames.insert(0, callers);
     let mut n = 0;
     for f in frames.into_iter().skip(skip.max(0) as usize) {
