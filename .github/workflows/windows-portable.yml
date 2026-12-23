@@ -1,0 +1,70 @@
+name: Standalone Windows programs
+on:
+  push:
+    branches: [cw/windows-portable]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy: &systems
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: Translate and link on Windows
+        shell: bash
+        run: |
+          go build -o rules.exe ./cmd/go2rust-rules
+          mkdir programs
+          for name in hello_world worker_pools; do
+            ./rules.exe -runtime rt -cache "$PWD/cache" "tests/$name" "$PWD/out/$name"
+            cargo build --manifest-path "out/$name/Cargo.toml" --target-dir "$PWD/target" --message-format short
+            cp "target/debug/$name.exe" programs/
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: programs-${{ matrix.os }}
+          path: programs/*.exe
+          if-no-files-found: error
+          retention-days: 3
+  transfer:
+    needs: build
+    strategy: *systems
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - name: Remove the runner image's vcpkg installations
+        shell: pwsh
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Requires a disposable GitHub-hosted runner' }
+          $roots = @('C:\vcpkg', 'C:\Program Files\Microsoft Visual Studio\*\*\VC\vcpkg', 'C:\Program Files (x86)\Microsoft Visual Studio\*\*\VC\vcpkg')
+          foreach ($root in (Get-Item -Path $roots -ErrorAction SilentlyContinue)) {
+            Write-Host "Removing $($root.FullName)"
+            Remove-Item -LiteralPath $root.FullName -Recurse -Force
+          }
+          if (Get-Command vcpkg -ErrorAction SilentlyContinue) { throw 'vcpkg remains on PATH' }
+          if (Get-Item -Path $roots -ErrorAction SilentlyContinue) { throw 'vcpkg remains installed' }
+          if (Get-Command gc.dll -ErrorAction SilentlyContinue) { throw 'gc.dll remains on PATH' }
+          Write-Host 'No vcpkg installation or collector on PATH'
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@v4
+        with:
+          name: programs-${{ matrix.os }}
+          path: programs
+      - name: Check the executables against native Go
+        shell: bash
+        run: |
+          go build -p 2 -o truth.exe ./tools/go-truth
+          for name in hello_world worker_pools; do
+            ./truth.exe -jobs 1 "tests/$name"
+            ./truth.exe -program "$PWD/programs/$name.exe" "tests/$name"
+            echo "$name matches Go without vcpkg"
+          done
