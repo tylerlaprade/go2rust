@@ -106,6 +106,17 @@ jobs:
             echo "1. Generated .rs or Cargo.toml files were not regenerated after a translator change."
             echo "2. A fixture in tests/XFAIL/ now passes and was promoted to tests/."
             echo ""
-            echo "Run ./test.sh for these fixtures locally and commit what it changes."
+            echo "Run ./test.sh for these fixtures locally and commit what it changes,"
+            echo "or apply this run's snapshots-${{ matrix.shard }} artifact with git apply."
+            git add --intent-to-add tests
+            git diff --binary -- tests > "$RUNNER_TEMP/snapshots-${{ matrix.shard }}.patch"
             exit 1
           fi
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: snapshots-${{ matrix.shard }}
+          path: ${{ runner.temp }}/snapshots-${{ matrix.shard }}.patch
+          if-no-files-found: ignore
+          retention-days: 3
