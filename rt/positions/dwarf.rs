@@ -59,7 +59,12 @@ fn files<'a>(
     Ok(files)
 }
 
-pub fn read(data: &[u8], index: &mut Index, sources: &crate::Sources) -> Result<()> {
+pub fn read(
+    data: &[u8],
+    index: &mut Index,
+    sources: &crate::Sources,
+    resolve: impl Fn(u64) -> Option<u64>,
+) -> Result<()> {
     let obj = object::File::parse(data)?;
     let dwarf = Dwarf::load(|id: gimli::SectionId| -> object::Result<_> {
         let data = obj
@@ -131,7 +136,9 @@ pub fn read(data: &[u8], index: &mut Index, sources: &crate::Sources) -> Result<
                         index.frame(lookup(file, line), scope.flags, scope.parent, scope.entry);
                 }
             }
-            let entry = range.begin.wrapping_sub(index.text) as u32;
+            let entry = resolve(range.begin)
+                .unwrap_or(index.text)
+                .wrapping_sub(index.text) as u32;
             parents.push(scopes.len());
             loop {
                 scopes.push(Scope {
@@ -174,7 +181,11 @@ pub fn read(data: &[u8], index: &mut Index, sources: &crate::Sources) -> Result<
                     } else {
                         index.frame(source, 0, 0, 0)
                     };
-                    index.span(pc, end, id);
+                    if id != 0 {
+                        if let Some(start) = resolve(pc) {
+                            index.span(start, start + (end - pc), id);
+                        }
+                    }
                     pc = end;
                 }
             }

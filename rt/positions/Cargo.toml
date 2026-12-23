@@ -8,7 +8,7 @@ build = false
 path = "lib.rs"
 
 [dependencies]
-object = { version = "0.41", default-features = false, features = ["read_core", "std", "write_std", "macho", "elf", "pe"] }
+object = { version = "0.41", default-features = false, features = ["read_core", "std", "write_std", "archive", "macho", "elf", "pe"] }
 gimli = { version = "0.34", default-features = false, features = ["read", "std"] }
 
 [target.'cfg(windows)'.dependencies]

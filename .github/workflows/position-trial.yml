@@ -26,11 +26,22 @@ jobs:
           cd "$RUNNER_TEMP/positions"
           passed=0
           for mode in -Clinker=/usr/bin/clang -Clink-arg=-fuse-ld=lld; do
-            if RUSTFLAGS=-Awarnings cargo rustc -- "$mode" && ./target/debug/positions 2>&1 | grep 'main.go:17 true'; then
+            if RUSTFLAGS="-Awarnings $mode" cargo build && (./target/debug/positions 2>&1 || test $? -eq 2) | grep 'main.go:17 true'; then
               passed=$((passed+1))
             fi
           done
           test "$passed" -eq 2
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - uses: actions/checkout@v4
+        with:
+          ref: 08983be56779f0233fccd9c9e4f6eff2917d5164
+          path: before
+      - run: python3 .github/timing.py
   windows:
     runs-on: windows-latest
     timeout-minutes: 25

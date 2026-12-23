@@ -5,12 +5,14 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::{env, fs};
 
+mod darwin;
 #[cfg(windows)]
 mod windows;
 
 pub enum Target {
     Darwin,
     Linux,
+    #[cfg(windows)]
     Windows,
 }
 
@@ -33,10 +35,43 @@ pub fn install() -> Result<()> {
     };
     match os.as_str() {
         "macos" | "linux" => {
-            for name in ["ld", "ld.bfd", "ld.lld", "ld.gold", "ld.mold"] {
-                install(name)?;
+            let driver = env::var_os("RUSTC_LINKER").unwrap_or_else(|| "cc".into());
+            let clang = os == "macos"
+                || Command::new(&driver)
+                    .arg("--version")
+                    .output()?
+                    .stdout
+                    .windows(5)
+                    .any(|s| s == b"clang");
+            if !clang {
+                install("coordinate")?;
+                println!("cargo:rustc-link-arg-bins=-wrapper");
+                println!(
+                    "cargo:rustc-link-arg-bins={}",
+                    dir.join("coordinate").display()
+                );
+            } else if os == "linux" {
+                let linker = env::var("CARGO_ENCODED_RUSTFLAGS").unwrap_or_default();
+                let linker = linker
+                    .split('\u{1f}')
+                    .filter_map(|v| v.split_once("-fuse-ld=").map(|(_, n)| n))
+                    .next_back()
+                    .unwrap_or("lld");
+                let name = if Path::new(linker).is_absolute() {
+                    linker.to_owned()
+                } else {
+                    format!("ld.{linker}")
+                };
+                install("coordinate-clang")?;
+                println!("cargo:rustc-env=GO2RUST_CLANG_LD={name}");
+                println!(
+                    "cargo:rustc-link-arg-bins=--ld-path={}",
+                    dir.join("coordinate-clang").display()
+                );
+            } else {
+                install("ld")?;
+                println!("cargo:rustc-link-arg-bins=-B{}", dir.display());
             }
-            println!("cargo:rustc-link-arg-bins=-B{}", dir.display());
             println!("cargo:rustc-link-arg-bins=-Wl,{REQUIRED}");
         }
         #[cfg(windows)]
@@ -93,7 +128,14 @@ impl Link {
             .find(|p| p[0] == "-o")
             .map(|p| PathBuf::from(&p[1]))
             .ok_or("linker did not specify output")?;
-        let command = PathBuf::from(exe.file_name().unwrap());
+        let command = match exe.file_name().and_then(|s| s.to_str()) {
+            Some("coordinate") => PathBuf::from(args.remove(0)),
+            Some("coordinate-clang") => {
+                PathBuf::from(env::var_os("GO2RUST_CLANG_LD").ok_or("missing clang linker")?)
+            }
+            Some("ld") => PathBuf::from("ld"),
+            name => return Err(format!("unknown linker {name:?}").into()),
+        };
         Ok(Self {
             target,
             command,
@@ -113,6 +155,7 @@ impl Link {
                 return run(cmd.args(["-sectcreate", "__DATA", "go_pc"]).arg(path));
             }
             Target::Linux => (BinaryFormat::Elf, "go_pc"),
+            #[cfg(windows)]
             Target::Windows => (BinaryFormat::Coff, "go_pc$m"),
         };
         let mut o = object::write::Object::new(format, self.arch, Endianness::Little);
@@ -141,27 +184,17 @@ impl Link {
 
     pub fn positions(
         &self,
-        dir: &Path,
+        _dir: &Path,
         bytes: &[u8],
         _base: u64,
         index: &mut Index,
         sources: &Sources,
     ) -> Result<()> {
         match self.target {
-            Target::Darwin => {
-                let dsym = dir.join("symbols");
-                run(Command::new("dsymutil")
-                    .args(["-j", "2", "-f"])
-                    .arg(&self.output)
-                    .arg("-o")
-                    .arg(&dsym))?;
-                dwarf::read(&fs::read(dsym)?, index, sources)
-            }
-            Target::Linux => dwarf::read(bytes, index, sources),
+            Target::Darwin => darwin::read(bytes, index, sources),
+            Target::Linux => dwarf::read(bytes, index, sources, Some),
             #[cfg(windows)]
             Target::Windows => windows::positions(&self.output, _base, index, sources),
-            #[cfg(not(windows))]
-            Target::Windows => Err("reading PDB files requires a Windows host".into()),
         }
     }
 }
