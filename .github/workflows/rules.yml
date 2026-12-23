@@ -152,12 +152,17 @@ jobs:
         run: |
           arch=$(go env GOARCH)
           export RULES_TARGETS=windows/$arch
-          export RULES_WORK="$RUNNER_TEMP/fixtures"
           failed=0
           for profile in dev release; do
-            RULES_PROFILE=$profile tools/rules_fixtures.sh hello_world worker_pools os_create_write_plain os_executable exec_look_path_not_found XFAIL/http_server_and_client_over_loopback || failed=1
+            RULES_WORK="$RUNNER_TEMP/fixtures/$profile" RULES_PROFILE=$profile tools/rules_fixtures.sh hello_world worker_pools os_create_write_plain os_executable exec_look_path_not_found XFAIL/http_server_and_client_over_loopback || failed=1
           done
           exit "$failed"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: fixture-logs-${{ matrix.os }}
+          path: ${{ runner.temp }}/fixtures/*/logs
+          retention-days: 3
 
   fixtures:
     needs: runtime

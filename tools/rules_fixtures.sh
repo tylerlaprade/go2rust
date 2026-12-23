@@ -18,7 +18,13 @@ suffix=$(go env GOEXE) || exit 1
 bin="$work/go2rust-rules$suffix"
 go_truth="$work/go-truth$suffix"
 (cd "$repo" && go build -o "$bin" ./cmd/go2rust-rules && go build -o "$go_truth" ./tools/go-truth) || exit 1
-system=$(uname) || exit 1
+system=$(go env GOHOSTOS) || exit 1
+case "$system" in
+    darwin) skipped="$repo/tools/go-truth/skipped.txt" ;;
+    windows) skipped="$repo/tools/go-truth/skipped-windows.txt" ;;
+    linux) skipped= ;;
+    *) echo "no fixture policy for $system" >&2; exit 1 ;;
+esac
 profile=${RULES_PROFILE:-dev}
 built=$profile
 [[ "$profile" == dev ]] && built=debug
@@ -55,7 +61,7 @@ for name in "$@"; do
     out="$work/out/$name"
     log="$work/logs/$name"
     mkdir -p "$log"
-    if [[ "$system" == Darwin ]] && grep -q "^${name#XFAIL/}:" "$repo/tools/go-truth/skipped.txt"; then
+    if [[ -n "$skipped" && -f "$skipped" ]] && grep -q "^${name#XFAIL/}:" "$skipped"; then
         echo "$name skip"
         skip=$((skip + 1))
         continue

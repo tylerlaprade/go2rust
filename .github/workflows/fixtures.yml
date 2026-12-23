@@ -68,6 +68,12 @@ jobs:
           RULES_PROFILE: ${{ inputs.profile }}
           RULES_WORK: ${{ runner.temp }}/fixtures
         run: tools/rules_fixtures.sh > results.txt || failed=1; grep -v ' ok$' results.txt; exit "${failed:-0}"
+      - uses: actions/upload-artifact@v4
+        if: failure() && runner.os == 'Windows'
+        with:
+          name: fixture-logs-${{ inputs.os }}-${{ inputs.profile }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/fixtures/logs
+          retention-days: 3
       - name: The standard library crates they shared are what a fresh translation writes
         if: ${{ !cancelled() }}
         env:
