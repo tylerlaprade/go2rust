@@ -3091,6 +3091,10 @@ run_xfail_test() {
     run_test "tests/exec_exit_error_assertion"
 }
 
+@test "exec_go_list_pipes" {
+    run_test "tests/exec_go_list_pipes"
+}
+
 @test "exec_look_path_not_found" {
     run_test "tests/exec_look_path_not_found"
 }
