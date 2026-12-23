@@ -1,37 +1,37 @@
-name: Windows translator smoke test
+name: Compare Windows translators
 on:
   push:
     branches: [cw/windows-bootstrap]
 permissions:
   contents: read
+  actions: read
 jobs:
   bootstrap:
     runs-on: windows-latest
-    timeout-minutes: 35
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/rules-setup
-      - name: Build the translator for Windows alone
-        shell: bash
-        run: |
-          go build -o go-built.exe ./cmd/go2rust-rules
-          ./go-built.exe -targets windows/amd64 -runtime rt -cache "$PWD/stdlib" ./cmd/go2rust-rules "$PWD/translator"
-          cargo build --manifest-path translator/Cargo.toml --message-format short
-      - uses: actions/upload-artifact@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@v4
         with:
           name: windows-translator
+          run-id: 51379939400
+          github-token: ${{ github.token }}
+          path: binaries
+      - name: Go-built translator translates its source
+        shell: bash
+        run: ./binaries/go-built.exe -runtime rt -cache "$PWD/first/cache" ./cmd/go2rust-rules "$PWD/first/out"
+      - name: Rust-built translator translates the same source
+        shell: bash
+        run: ./binaries/translator/target/debug/translator.exe -runtime rt -cache "$PWD/second/cache" ./cmd/go2rust-rules "$PWD/second/out"
+      - name: Compare all six targets
+        shell: bash
+        run: diff -r -I '^go2rust-key ' first second > difference.txt
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: differences
+          path: difference.txt
           retention-days: 3
-          if-no-files-found: error
-          path: |
-            go-built.exe
-            translator/target/debug/translator.exe
-      - name: Check the translated command line
-        shell: bash
-        run: translator/target/debug/translator.exe -help
-      - name: Compare translations of hello_world
-        timeout-minutes: 8
-        shell: bash
-        run: |
-          ./go-built.exe -targets windows/amd64 -runtime rt -cache "$PWD/first/cache" tests/hello_world "$PWD/first/out"
-          translator/target/debug/translator.exe -targets windows/amd64 -runtime rt -cache "$PWD/second/cache" tests/hello_world "$PWD/second/out"
-          diff -r -I '^go2rust-key ' first second
