@@ -139,7 +139,7 @@ func (e *Emitter) funcValue(x ast.Expr) string {
 	if sel, ok := selectorOf(x); ok && e.facts.Types.Selections[sel] != nil {
 		return e.selector(sel)
 	}
-	return "Func::from(" + e.funcName(x) + ")"
+	return "gort::Func::from(" + e.funcName(x) + ")"
 }
 
 // funcName is the Rust path of a named function, with its type arguments

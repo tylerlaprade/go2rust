@@ -284,7 +284,7 @@ pub fn Goexit() {
 #[repr(C)]
 pub struct Frame {
     pub PC: usize,
-    pub Func_: Ptr<Func_>,
+    pub Func: Ptr<Func>,
     pub Function: GoString,
     pub File: GoString,
     pub Line: isize,
@@ -294,7 +294,7 @@ pub struct Frame {
 }
 impl Zero for Frame {
     fn zero() -> Self {
-        Frame { PC: 0, Func_: Zero::zero(), Function: Zero::zero(), File: Zero::zero(), Line: 0, startLine: 0, Entry: 0, funcInfo: Zero::zero() }
+        Frame { PC: 0, Func: Zero::zero(), Function: Zero::zero(), File: Zero::zero(), Line: 0, startLine: 0, Entry: 0, funcInfo: Zero::zero() }
     }
 }
 impl GoHash for Frame {
@@ -316,29 +316,26 @@ impl Zero for Frames {
     }
 }
 
-/// runtime.Func, spelled Func_ as the rules spell a Go name that is the
-/// runtime's: a function, by the program counter of its entry
-/// (crate::lines).
 #[derive(Clone, Copy, PartialEq)]
 #[repr(C)]
-pub struct Func_ {
+pub struct Func {
     pub entry: usize,
 }
-impl Zero for Func_ {
+impl Zero for Func {
     fn zero() -> Self {
-        Func_ { entry: 0 }
+        Func { entry: 0 }
     }
 }
 
-impl Func_ {
+impl Func {
     /// The function's name; "" for a nil *Func, as Go's.
-    pub fn Name(f: Ptr<Func_>) -> GoString {
+    pub fn Name(f: Ptr<Func>) -> GoString {
         match func_frame(f) {
             Some(e) => GoString::from_str(e.function),
             None => GoString::lit(""),
         }
     }
-    pub fn Entry(f: Ptr<Func_>) -> usize {
+    pub fn Entry(f: Ptr<Func>) -> usize {
         if f.is_nil() {
             return 0;
         }
@@ -346,7 +343,7 @@ impl Func_ {
     }
     /// The file and line of a program counter in the function, or the
     /// function's own start for one that is not.
-    pub fn FileLine(f: Ptr<Func_>, pc: usize) -> (GoString, isize) {
+    pub fn FileLine(f: Ptr<Func>, pc: usize) -> (GoString, isize) {
         let Some(e) = func_frame(f) else { return (GoString::lit(""), 0) };
         match crate::lines::frame_of(pc) {
             Some(fr) if fr.function == e.function => (GoString::from_str(fr.file), fr.line as isize),
@@ -356,7 +353,7 @@ impl Func_ {
 }
 
 /// The frame of a function's entry: its name, file and first line.
-fn func_frame(f: Ptr<Func_>) -> Option<crate::lines::GoFrame> {
+fn func_frame(f: Ptr<Func>) -> Option<crate::lines::GoFrame> {
     if f.is_nil() {
         return None;
     }
@@ -365,14 +362,14 @@ fn func_frame(f: Ptr<Func_>) -> Option<crate::lines::GoFrame> {
 
 /// The function a program counter is in: the Go function of one that
 /// Callers or Caller reported, or none.
-pub fn FuncForPC(pc: usize) -> Ptr<Func_> {
+pub fn FuncForPC(pc: usize) -> Ptr<Func> {
     if let Some(fr) = crate::lines::frame_of(pc).or_else(|| crate::lines::frame_of(pc.wrapping_sub(1))) {
-        return Ptr::new(Func_ { entry: entry_pc(fr) });
+        return Ptr::new(Func { entry: entry_pc(fr) });
     }
     // A function value's code, as Value.Pointer gives it: the function
     // it calls, when that is a declared function.
     match crate::func::code_name(pc).and_then(crate::lines::func_of_item) {
-        Some(fr) => Ptr::new(Func_ { entry: crate::lines::pc_of(fr) }),
+        Some(fr) => Ptr::new(Func { entry: crate::lines::pc_of(fr) }),
         None => Zero::zero(),
     }
 }
@@ -383,11 +380,11 @@ fn entry_pc(fr: crate::lines::GoFrame) -> usize {
     crate::lines::pc_of(crate::lines::GoFrame { line, ..fr })
 }
 
-impl GoHash for Func_ {
+impl GoHash for Func {
     fn go_hash(&self, _h: &mut dyn std::hash::Hasher) {}
 }
 
-impl crate::go::GoType for Func_ {
+impl crate::go::GoType for Func {
     fn go_type() -> &'static crate::iface::Type {
         crate::go::describe_comparable::<Self>("runtime.Func", "runtime", crate::iface::Kind::Struct, 0, || vec![], crate::go::Parts::Struct(|| vec![]))
     }
@@ -412,7 +409,7 @@ impl crate::go::GoType for Frame {
             crate::go::Parts::Struct(|| {
                 vec![
                     Field::new::<usize>("PC", offset_of!(Frame, PC), true, false, ""),
-                    Field::new::<Ptr<Func_>>("Func", offset_of!(Frame, Func_), true, false, ""),
+                    Field::new::<Ptr<Func>>("Func", offset_of!(Frame, Func), true, false, ""),
                     Field::new::<GoString>("Function", offset_of!(Frame, Function), true, false, ""),
                     Field::new::<GoString>("File", offset_of!(Frame, File), true, false, ""),
                     Field::new::<isize>("Line", offset_of!(Frame, Line), true, false, ""),
@@ -640,7 +637,7 @@ impl Frames {
             let entry = entry_pc(fr);
             let frame = Frame {
                 PC: pc.wrapping_sub(1),
-                Func_: Ptr::new(Func_ { entry }),
+                Func: Ptr::new(Func { entry }),
                 Function: GoString::from_str(fr.function),
                 File: GoString::from_str(fr.file),
                 Line: fr.line as isize,

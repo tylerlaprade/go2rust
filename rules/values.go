@@ -225,30 +225,25 @@ func (e *Emitter) localName(v *types.Var) string {
 		}
 		return v.Name() + "_inner_"
 	}
-	name := ident(v.Name())
+	name := localIdent(v.Name())
 	if e.pkg != nil && v.Name() != "_" {
 		switch e.pkg.Scope().Lookup(v.Name()).(type) {
-		case *types.Const, *types.TypeName, *types.Func:
+		case *types.Const, *types.Func:
 			return hidingName(v.Name())
 		}
 	}
-	if e.nearLocalType(v) {
-		// A type declared in a function is a Rust item, which a let
-		// cannot shadow anywhere in the item's block.
-		return hidingName(v.Name())
-	}
-	return name
-}
-
-// nearLocalType reports a local variable named like a type declared in a
-// block around it, before or after it.
-func (e *Emitter) nearLocalType(v *types.Var) bool {
-	for s := v.Parent(); s != nil && (e.pkg == nil || s != e.pkg.Scope()) && s != types.Universe; s = s.Parent() {
-		if _, ok := s.Lookup(v.Name()).(*types.TypeName); ok {
-			return true
+	for s := v.Parent(); s != nil && s != types.Universe; s = s.Parent() {
+		tn, ok := s.Lookup(v.Name()).(*types.TypeName)
+		if !ok || tn.IsAlias() {
+			continue
+		}
+		if n, ok := tn.Type().(*types.Named); ok {
+			if _, record := n.Underlying().(*types.Struct); !record && name == e.objName(tn) {
+				return hidingName(v.Name())
+			}
 		}
 	}
-	return false
+	return name
 }
 
 func (e *Emitter) hiddenResult(v *types.Var) *types.Var {

@@ -30,7 +30,7 @@ pub struct Settings {
     pub Port: isize,
     pub Debug: bool,
     pub Timeout: time::Duration,
-    pub Tags: Slice<GoString>,
+    pub Tags: gort::Slice<GoString>,
 }
 
 #[derive(Clone, Copy)]
@@ -165,7 +165,7 @@ impl Settings {
                 if err.is_nil() && ((get!(s.Port) < 1isize) || (get!(s.Port) > 65535isize)) {
                     err = fmt::Errorf(
                         GoString::lit("port %d out of range"),
-                        Variadic(Slice::from(vec![Iface::new(get!(s.Port))])),
+                        Variadic(gort::Slice::from(vec![Iface::new(get!(s.Port))])),
                     );
                 }
             } else if tag1 == GoString::lit("debug") || tag1 == GoString::lit("verbose") {
@@ -201,7 +201,7 @@ impl Settings {
             } else {
                 err = fmt::Errorf(
                     GoString::lit("unknown setting %q"),
-                    Variadic(Slice::from(vec![Iface::new(key)])),
+                    Variadic(gort::Slice::from(vec![Iface::new(key)])),
                 );
             }
         }
@@ -227,7 +227,7 @@ pub fn r#try(mut text: GoString) {
                 {
                     let mut r: Iface = gort::panic::recover(recover_frame);
                     if !r.is_nil() {
-                        fmt::Println(Variadic(Slice::from(vec![
+                        fmt::Println(Variadic(gort::Slice::from(vec![
                             Iface::new(GoString::lit("recovered:")),
                             r,
                         ])));
@@ -237,7 +237,7 @@ pub fn r#try(mut text: GoString) {
         }
         fmt::Printf(
             GoString::lit("%+v\n"),
-            Variadic(Slice::from(vec![Iface::new(mustParse(text))])),
+            Variadic(gort::Slice::from(vec![Iface::new(mustParse(text))])),
         );
     });
 }
@@ -256,7 +256,7 @@ pub fn main_go() {
         let a1 = Iface::new(errors::Is(err, errNoValue().load()));
         let a2 = Iface::new(errors::As(err, Iface::new(r#where)));
         let a3 = Iface::new(get!((r#where).Line));
-        fmt::Println(Variadic(Slice::from(vec![a1, a2, a3])))
+        fmt::Println(Variadic(gort::Slice::from(vec![a1, a2, a3])))
     };
 }
 
@@ -266,7 +266,7 @@ go_metadata! {
         exported Port: isize,
         exported Debug: bool,
         exported Timeout: time::Duration,
-        exported Tags: Slice<GoString>,
+        exported Tags: gort::Slice<GoString>,
     }
     pointer set(a0_: GoString, a1_: GoString) -> error = "main.set(string, string) error";
 }

@@ -28,20 +28,20 @@ pub use report_go::*;
 // The package's unnamed types, which reflect finds by their strings
 // (gort::abi::typelinks).
 gort::type_links![
-    Func<dyn Fn() -> Slice<store::Line> + Send + Sync>,
-    Func<dyn Fn() -> isize + Send + Sync>,
-    Func<dyn Fn(GoString, Variadic<Iface>) -> GoString + Send + Sync>,
-    Func<dyn Fn(GoString, isize) -> GoString + Send + Sync>,
-    Func<dyn Fn(Iface, Func<dyn Fn(isize, isize) -> bool + Send + Sync>) + Send + Sync>,
-    Func<dyn Fn(io::Writer, GoString, Variadic<Iface>) -> (isize, error) + Send + Sync>,
-    Func<dyn Fn(io::Writer, Source, Order) + Send + Sync>,
-    Func<dyn Fn(io::Writer, Variadic<Iface>) -> (isize, error) + Send + Sync>,
-    Func<dyn Fn(isize) -> GoString + Send + Sync>,
-    Func<dyn Fn(isize, isize) -> bool + Send + Sync>,
-    Func<dyn Fn(store::Line, store::Line) -> bool + Send + Sync>,
-    Map<store::Kind, isize>,
-    Slice<Iface>,
-    Slice<store::Line>,
+    gort::Func<dyn Fn() -> gort::Slice<store::Line> + Send + Sync>,
+    gort::Func<dyn Fn() -> isize + Send + Sync>,
+    gort::Func<dyn Fn(GoString, Variadic<Iface>) -> GoString + Send + Sync>,
+    gort::Func<dyn Fn(GoString, isize) -> GoString + Send + Sync>,
+    gort::Func<dyn Fn(Iface, gort::Func<dyn Fn(isize, isize) -> bool + Send + Sync>) + Send + Sync>,
+    gort::Func<dyn Fn(io::Writer, GoString, Variadic<Iface>) -> (isize, error) + Send + Sync>,
+    gort::Func<dyn Fn(io::Writer, Source, Order) + Send + Sync>,
+    gort::Func<dyn Fn(io::Writer, Variadic<Iface>) -> (isize, error) + Send + Sync>,
+    gort::Func<dyn Fn(isize) -> GoString + Send + Sync>,
+    gort::Func<dyn Fn(isize, isize) -> bool + Send + Sync>,
+    gort::Func<dyn Fn(store::Line, store::Line) -> bool + Send + Sync>,
+    gort::Map<store::Kind, isize>,
+    gort::Slice<Iface>,
+    gort::Slice<store::Line>,
 ];
 
 /// The package initializer: the imported packages', then the

@@ -9,7 +9,6 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, Ordering::S
 use crate::func::Func;
 use crate::go::{describe, GoType};
 use crate::iface::{Iface, Kind, Method, Type, Val};
-use crate::map::Map;
 use crate::mem::{Ptr, Zero};
 use crate::string::GoString;
 
@@ -657,44 +656,44 @@ sync_type!(Pool, "sync.Pool", []);
 // ---- Map: map[any]any behind a lock.
 
 #[derive(Clone, Copy)]
-pub struct Map_ {
-    pub m: Map<Iface, Iface>,
+pub struct Map {
+    pub m: crate::Map<Iface, Iface>,
 }
 
-pub use Map_ as SyncMap;
+pub use Map as SyncMap;
 
-impl Zero for Map_ {
+impl Zero for Map {
     fn zero() -> Self {
-        Map_ { m: Zero::zero() }
+        Map { m: Zero::zero() }
     }
 }
 
 static MAPS: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-fn sync_map(p: &Ptr<Map_>) -> Map<Iface, Iface> {
+fn sync_map(p: &Ptr<Map>) -> crate::Map<Iface, Iface> {
     let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
     p.with_mut(|v| {
         if v.m.is_nil() {
-            v.m = Map::make(0);
+            v.m = crate::Map::make(0);
         }
         v.m.clone()
     })
 }
 
-impl Map_ {
-    pub fn Load(p: Ptr<Map_>, k: Iface) -> (Iface, bool) {
+impl Map {
+    pub fn Load(p: Ptr<Map>, k: Iface) -> (Iface, bool) {
         let m = sync_map(&p);
         let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
         m.get2(&k)
     }
 
-    pub fn Store(p: Ptr<Map_>, k: Iface, v: Iface) {
+    pub fn Store(p: Ptr<Map>, k: Iface, v: Iface) {
         let m = sync_map(&p);
         let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
         m.set(k, v)
     }
 
-    pub fn LoadOrStore(p: Ptr<Map_>, k: Iface, v: Iface) -> (Iface, bool) {
+    pub fn LoadOrStore(p: Ptr<Map>, k: Iface, v: Iface) -> (Iface, bool) {
         let m = sync_map(&p);
         let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
         let (old, ok) = m.get2(&k);
@@ -705,7 +704,7 @@ impl Map_ {
         (v, false)
     }
 
-    pub fn LoadAndDelete(p: Ptr<Map_>, k: Iface) -> (Iface, bool) {
+    pub fn LoadAndDelete(p: Ptr<Map>, k: Iface) -> (Iface, bool) {
         let m = sync_map(&p);
         let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
         let r = m.get2(&k);
@@ -713,11 +712,11 @@ impl Map_ {
         r
     }
 
-    pub fn Delete(p: Ptr<Map_>, k: Iface) {
-        Map_::LoadAndDelete(p, k);
+    pub fn Delete(p: Ptr<Map>, k: Iface) {
+        Map::LoadAndDelete(p, k);
     }
 
-    pub fn Swap(p: Ptr<Map_>, k: Iface, v: Iface) -> (Iface, bool) {
+    pub fn Swap(p: Ptr<Map>, k: Iface, v: Iface) -> (Iface, bool) {
         let m = sync_map(&p);
         let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
         let r = m.get2(&k);
@@ -725,7 +724,7 @@ impl Map_ {
         r
     }
 
-    pub fn CompareAndSwap(p: Ptr<Map_>, k: Iface, old: Iface, new: Iface) -> bool {
+    pub fn CompareAndSwap(p: Ptr<Map>, k: Iface, old: Iface, new: Iface) -> bool {
         let m = sync_map(&p);
         let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
         let (cur, ok) = m.get2(&k);
@@ -736,7 +735,7 @@ impl Map_ {
         true
     }
 
-    pub fn CompareAndDelete(p: Ptr<Map_>, k: Iface, old: Iface) -> bool {
+    pub fn CompareAndDelete(p: Ptr<Map>, k: Iface, old: Iface) -> bool {
         let m = sync_map(&p);
         let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
         let (cur, ok) = m.get2(&k);
@@ -748,7 +747,7 @@ impl Map_ {
     }
 
     /// Calls f on each entry, with the map unlocked so f may change it.
-    pub fn Range(p: Ptr<Map_>, f: Func<dyn Fn(Iface, Iface) -> bool + Send + Sync>) {
+    pub fn Range(p: Ptr<Map>, f: Func<dyn Fn(Iface, Iface) -> bool + Send + Sync>) {
         let m = sync_map(&p);
         let entries: Vec<(Iface, Iface)> = {
             let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
@@ -761,13 +760,13 @@ impl Map_ {
         }
     }
 
-    pub fn Clear(p: Ptr<Map_>) {
+    pub fn Clear(p: Ptr<Map>) {
         let m = sync_map(&p);
         let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
         m.clear()
     }
 }
-impl GoType for Map_ {
+impl GoType for Map {
     fn go_type() -> &'static Type {
         describe::<Self>("sync.Map", "sync", Kind::Struct, 8, || vec![], crate::go::Parts::None)
     }

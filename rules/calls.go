@@ -140,9 +140,9 @@ func (e *Emitter) packVariadic(sig *types.Signature, vals []string, x *ast.CallE
 		return append(vals[:n:n], "Variadic("+vals[n]+")")
 	}
 	extra := vals[n:]
-	packed := "Slice::nil()"
+	packed := "gort::Slice::nil()"
 	if len(extra) > 0 {
-		packed = "Slice::from(vec![" + strings.Join(extra, ", ") + "])"
+		packed = "gort::Slice::from(vec![" + strings.Join(extra, ", ") + "])"
 	}
 	return append(vals[:n:n], "Variadic("+packed+")")
 }
@@ -203,7 +203,7 @@ func (e *Emitter) ifaceCall(t types.Type, m *types.Func, recv string, args []str
 		}
 	}
 	if owner != "" {
-		return owner + "::" + ident(m.Name()) + "(&" + recv + prefixComma(args) + ")"
+		return owner + "::" + memberIdent(m.Name()) + "(&" + recv + prefixComma(args) + ")"
 	}
 	sig := m.Type().(*types.Signature)
 	var ts []string
@@ -246,7 +246,7 @@ func (e *Emitter) methodOwner(m *types.Func) string {
 }
 
 func (e *Emitter) methodName(m *types.Func, id *ast.Ident) string {
-	return e.methodOwner(m) + "::" + ident(m.Name()) + e.typeArgs(id)
+	return e.methodOwner(m) + "::" + memberIdent(m.Name()) + e.typeArgs(id)
 }
 
 func (e *Emitter) typeArgs(id *ast.Ident) string {
@@ -357,9 +357,9 @@ func (e *Emitter) methodValue(x *ast.SelectorExpr, sel *types.Selection) string 
 
 func (e *Emitter) methodCtor(m *types.Func, dynamic string) string {
 	if isInterface(m.Type().(*types.Signature).Recv().Type()) {
-		return fmt.Sprintf("Func::interface_method(%s, %q, ", dynamic, m.Name())
+		return fmt.Sprintf("gort::Func::interface_method(%s, %q, ", dynamic, m.Name())
 	}
-	return fmt.Sprintf("Func::method(%s, ", rustStrLit(frameName(m)))
+	return fmt.Sprintf("gort::Func::method(%s, ", rustStrLit(frameName(m)))
 }
 
 func (e *Emitter) boundMethod(x *ast.SelectorExpr, sel *types.Selection) ([]string, func(r string, args []string) string) {
@@ -399,7 +399,7 @@ func (e *Emitter) methodExpr(x *ast.SelectorExpr, sel *types.Selection) string {
 	}
 	res := e.tupleType(sig.Results())
 	if isInterface(sel.Recv()) {
-		return fmt.Sprintf("Func::any_method(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, e.ifaceCall(sel.Recv(), m, "a0_", as[1:]))
+		return fmt.Sprintf("gort::Func::any_method(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, e.ifaceCall(sel.Recv(), m, "a0_", as[1:]))
 	}
 	return fmt.Sprintf("%smove |%s| -> %s { %s })", e.methodCtor(m, "None"), strings.Join(ps, ", "), res, e.selectedCall(sel, x.Sel, "a0_", as[1:]))
 }
@@ -453,14 +453,14 @@ func (e *Emitter) conversion(x *ast.CallExpr) string {
 	case isString(tu) && isRuneSlice(fu):
 		r = "GoString::from_runes(&" + v + ")"
 		if elemNamed(fu) {
-			r = fmt.Sprintf("GoString::from_runes(&Slice::from(%s.as_slice().iter().map(|v_| %s).collect::<std::vec::Vec<i32>>()))", v, e.under("(*v_)", fu.(*types.Slice).Elem()))
+			r = fmt.Sprintf("GoString::from_runes(&gort::Slice::from(%s.as_slice().iter().map(|v_| %s).collect::<std::vec::Vec<i32>>()))", v, e.under("(*v_)", fu.(*types.Slice).Elem()))
 		}
 	case isByteSlice(tu) && isString(fu):
-		r = "Slice::from(" + e.elemsOf(v+".as_bytes()", tu) + ")"
+		r = "gort::Slice::from(" + e.elemsOf(v+".as_bytes()", tu) + ")"
 	case isRuneSlice(tu) && isString(fu):
 		r = v + ".to_runes()"
 		if elemNamed(tu) {
-			r = "Slice::from(" + e.elemsOf(r+".as_slice()", tu) + ")"
+			r = "gort::Slice::from(" + e.elemsOf(r+".as_slice()", tu) + ")"
 		}
 	case isTypeParam(fu) && isString(tu):
 		r = "GoBytes::to_go_string(&" + v + ")"
@@ -587,9 +587,9 @@ func (e *Emitter) funcLit(x *ast.FuncLit) string {
 	// A literal that says recover checks first thing whether it is the
 	// deferred call (3.12); one that does not is no deferred call's
 	// recoverer, and its func value says so by its own code.
-	ctor := "Func::from"
+	ctor := "gort::Func::from"
 	if e.facts.Funcs[x].Names["recover"] {
-		ctor = "Func::recovering"
+		ctor = "gort::Func::recovering"
 	}
 	closure := fmt.Sprintf("%s(move |%s| -> %s {\n%s})", ctor, strings.Join(ps, ", "), res, body)
 	if len(caps) == 0 {
