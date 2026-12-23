@@ -98,3 +98,17 @@ pub(crate) fn reserve(len: usize) -> *mut u8 {
 }
 
 pub(crate) fn commit(_base: *mut u8, _len: usize) {}
+
+pub(crate) fn set_signal(sig: u32, action: super::Disposition) {
+    let handler = match action {
+        super::Disposition::Catch => crate::native::os_signal::caught as *const () as usize,
+        super::Disposition::Default => libc::SIG_DFL,
+        super::Disposition::Ignore => libc::SIG_IGN,
+    };
+    unsafe { libc::signal(sig as i32, handler) };
+}
+
+pub(crate) fn inherited_ignore(sig: u32) -> bool {
+    let mut old = std::mem::MaybeUninit::<libc::sigaction>::uninit();
+    unsafe { libc::sigaction(sig as i32, std::ptr::null(), old.as_mut_ptr()) == 0 && old.assume_init().sa_sigaction == libc::SIG_IGN }
+}

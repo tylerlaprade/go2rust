@@ -54,3 +54,9 @@ pub(crate) use linked_slice;
 pub const GOARCH: &str = "amd64";
 #[cfg(target_arch = "aarch64")]
 pub const GOARCH: &str = "arm64";
+
+pub(crate) enum Disposition {
+    Catch,
+    Default,
+    Ignore,
+}

@@ -126,3 +126,62 @@ impl Alarm {
         lock.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
+
+pub(crate) struct Wake(OwnedHandle);
+
+impl Wake {
+    pub(crate) fn new() -> std::io::Result<Self> {
+        let h = unsafe { CreateEventW(null(), 0, 0, null()) };
+        if h.is_null() {
+            return Err(std::io::Error::last_os_error());
+        }
+        Ok(Self(owned(h)))
+    }
+
+    pub(crate) fn wake(&self) {
+        assert_ne!(unsafe { SetEvent(self.0.as_raw_handle()) }, 0);
+    }
+
+    pub(crate) fn wait(&self) {
+        assert_eq!(unsafe { WaitForSingleObject(self.0.as_raw_handle(), INFINITE) }, WAIT_OBJECT_0);
+    }
+}
+
+static WANTED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+unsafe extern "system" fn console_event(event: u32) -> i32 {
+    use windows_sys::Win32::System::Console::*;
+    let signal = match event {
+        CTRL_C_EVENT | CTRL_BREAK_EVENT => 2,
+        CTRL_CLOSE_EVENT | CTRL_LOGOFF_EVENT | CTRL_SHUTDOWN_EVENT => 15,
+        _ => return 0,
+    };
+    if WANTED.load(std::sync::atomic::Ordering::Acquire) & (1 << signal) == 0 {
+        return 0;
+    }
+    crate::native::os_signal::caught(signal);
+    if signal == 15 {
+        Sleep(INFINITE);
+    }
+    1
+}
+
+pub(crate) fn set_signal(sig: u32, action: super::Disposition) {
+    use std::sync::atomic::Ordering;
+    use windows_sys::Win32::System::Console::SetConsoleCtrlHandler;
+    let bit = 1u64 << (sig % 64);
+    match action {
+        super::Disposition::Catch => {
+            static INSTALLED: std::sync::Once = std::sync::Once::new();
+            INSTALLED.call_once(|| assert_ne!(unsafe { SetConsoleCtrlHandler(Some(console_event), 1) }, 0));
+            WANTED.fetch_or(bit, Ordering::Release);
+        }
+        super::Disposition::Ignore | super::Disposition::Default => {
+            WANTED.fetch_and(!bit, Ordering::Release);
+        }
+    }
+}
+
+pub(crate) fn inherited_ignore(_sig: u32) -> bool {
+    false
+}

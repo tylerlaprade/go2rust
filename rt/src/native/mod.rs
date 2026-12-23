@@ -29,7 +29,6 @@ pub mod internal_chacha8rand;
 pub mod internal_coverage_cfile;
 pub mod internal_cpu;
 pub mod internal_godebug;
-#[cfg(unix)]
 pub mod internal_poll;
 #[cfg(unix)]
 mod internal_poll_unix;
@@ -58,7 +57,6 @@ pub mod math;
 pub mod math_rand;
 pub mod math_rand_v2;
 pub mod os;
-#[cfg(unix)]
 pub mod os_signal;
 pub mod reflect;
 pub mod runtime;

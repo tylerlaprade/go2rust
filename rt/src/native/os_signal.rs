@@ -26,7 +26,7 @@ fn wake() -> &'static Wake {
 
 /// The handler of a caught signal: async-signal-safe, an atomic and a
 /// write(2).
-extern "C" fn caught(sig: i32) {
+pub(crate) extern "C" fn caught(sig: i32) {
     PENDING.fetch_or(1u64 << (sig as u32 % 64), Ordering::SeqCst);
     wake().wake();
 }
@@ -42,13 +42,13 @@ pub fn signal_enable(sig: u32) {
     }
     wake();
     IGNORED.fetch_and(!(1u64 << (sig % 64)), Ordering::SeqCst);
-    unsafe { libc::signal(sig as i32, caught as extern "C" fn(i32) as usize) };
+    crate::platform::set_signal(sig, crate::platform::Disposition::Catch);
 }
 
 /// Gives sig its default disposition again.
 pub fn signal_disable(sig: u32) {
     if valid(sig) {
-        unsafe { libc::signal(sig as i32, libc::SIG_DFL) };
+        crate::platform::set_signal(sig, crate::platform::Disposition::Default);
     }
 }
 
@@ -56,7 +56,7 @@ pub fn signal_disable(sig: u32) {
 pub fn signal_ignore(sig: u32) {
     if valid(sig) {
         IGNORED.fetch_or(1u64 << (sig % 64), Ordering::SeqCst);
-        unsafe { libc::signal(sig as i32, libc::SIG_IGN) };
+        crate::platform::set_signal(sig, crate::platform::Disposition::Ignore);
     }
 }
 
@@ -69,8 +69,7 @@ pub fn signal_ignored(sig: u32) -> bool {
     if IGNORED.load(Ordering::SeqCst) & (1u64 << (sig % 64)) != 0 {
         return true;
     }
-    let mut old = std::mem::MaybeUninit::<libc::sigaction>::uninit();
-    unsafe { libc::sigaction(sig as i32, std::ptr::null(), old.as_mut_ptr()) == 0 && old.assume_init().sa_sigaction == libc::SIG_IGN }
+    crate::platform::inherited_ignore(sig)
 }
 
 /// Waits for a caught signal and returns it, the lowest first.
