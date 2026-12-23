@@ -1,0 +1,84 @@
+pub const CLOSURE: u32 = 1 << 31;
+pub const DEFER: u32 = 1 << 30;
+pub const PANIC: u32 = 1 << 29;
+pub const INDEX: u32 = PANIC - 1;
+pub const MAGIC: &[u8; 4] = b"GOP1";
+
+pub struct Run {
+    pub rust_line: u32,
+    pub go_line: u32,
+    pub func: Option<u16>,
+    pub file: u16,
+    pub entry: bool,
+}
+
+pub struct Table<'a> {
+    pub krate: &'a str,
+    pub go_file: &'a str,
+    pub funcs: Vec<&'a str>,
+    pub items: Vec<&'a str>,
+    pub files: Vec<&'a str>,
+    pub runs: Vec<Run>,
+}
+
+fn number(bytes: &mut &[u8]) -> Option<u32> {
+    Some(u32::from_le_bytes(bytes.split_off(..4)?.try_into().ok()?))
+}
+
+fn string<'a>(bytes: &mut &'a [u8]) -> Option<&'a str> {
+    let n = number(bytes)? as usize;
+    std::str::from_utf8(bytes.split_off(..n)?).ok()
+}
+
+fn parse<'a>(bytes: &mut &'a [u8]) -> Option<(&'a str, Table<'a>)> {
+    *bytes = bytes.strip_prefix(b"GOL2")?;
+    let key = string(bytes)?;
+    let krate = string(bytes)?;
+    let go_file = string(bytes)?;
+    let mut funcs = Vec::new();
+    let mut items = Vec::new();
+    for _ in 0..number(bytes)? {
+        funcs.push(string(bytes)?);
+        items.push(string(bytes)?);
+    }
+    let mut files = Vec::new();
+    for _ in 0..number(bytes)? {
+        files.push(string(bytes)?);
+    }
+    let mut runs = Vec::new();
+    for _ in 0..number(bytes)? {
+        let rust_line = number(bytes)?;
+        let go_line = number(bytes)?;
+        let fields = bytes.split_off(..8)?;
+        let f = u16::from_le_bytes([fields[0], fields[1]]);
+        if f != u16::MAX && f as usize >= funcs.len() {
+            return None;
+        }
+        runs.push(Run {
+            rust_line,
+            go_line,
+            func: (f != u16::MAX).then_some(f),
+            file: u16::from_le_bytes([fields[2], fields[3]]),
+            entry: fields[4] & 1 != 0,
+        });
+    }
+    Some((
+        key,
+        Table {
+            krate,
+            go_file,
+            funcs,
+            items,
+            files,
+            runs,
+        },
+    ))
+}
+
+pub fn tables(mut data: &[u8]) -> impl Iterator<Item = (&str, Table<'_>)> {
+    std::iter::from_fn(move || {
+        let start = data.iter().position(|b| *b != 0)?;
+        data = &data[start..];
+        Some(parse(&mut data).expect("malformed Go source positions"))
+    })
+}
