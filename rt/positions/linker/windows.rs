@@ -2,8 +2,9 @@ use super::{Architecture, Index, Link, OsString, Path, PathBuf, Result, Sources,
 use crate::{CLOSURE, DEFER, PANIC};
 use pdb_addr2line::{
     ContextPdbData,
-    pdb::{FallibleIterator, PDB},
+    pdb::{FallibleIterator, PDB, SymbolData},
 };
+use std::collections::BTreeMap;
 
 pub fn install(dir: &Path) -> Result<()> {
     let target = env::var("TARGET")?;
@@ -81,6 +82,14 @@ pub fn positions(exe: &Path, index: &mut Index, sources: &Sources) -> Result<()>
     let info = pdb.debug_information()?;
     let mut modules = info.modules()?;
     let mut rows = Vec::new();
+    let mut add_row = |line: pdb_addr2line::pdb::LineInfo| {
+        if let Some(rva) = line.offset.to_rva(&map) {
+            rows.push(rva.0);
+            if let Some(n) = line.length {
+                rows.push(rva.0.saturating_add(n));
+            }
+        }
+    };
     while let Some(module) = modules.next()? {
         let Some(data) = pdb.module_info(&module)? else {
             continue;
@@ -88,15 +97,40 @@ pub fn positions(exe: &Path, index: &mut Index, sources: &Sources) -> Result<()>
         let program = data.line_program()?;
         let mut lines = program.lines();
         while let Some(line) = lines.next()? {
-            if let Some(rva) = line.offset.to_rva(&map) {
-                rows.push((rva.0, line.length));
+            add_row(line);
+        }
+        let sites: BTreeMap<_, _> = data
+            .inlinees()?
+            .map(|item| Ok((item.index(), item)))
+            .collect()?;
+        if sites.is_empty() {
+            continue;
+        }
+        let mut proc = None;
+        let mut symbols = data.symbols()?;
+        while let Some(symbol) = symbols.next()? {
+            let parsed = symbol.parse();
+            if let Ok(SymbolData::Procedure(p)) = parsed {
+                proc = Some((p.offset, p.end));
+            } else if let Ok(SymbolData::InlineSite(site)) = parsed {
+                let Some((offset, end)) = proc else { continue };
+                if symbol.index() >= end {
+                    continue;
+                }
+                if let Some(info) = sites.get(&site.inlinee) {
+                    let mut lines = info.lines(offset, &site);
+                    while let Some(line) = lines.next()? {
+                        add_row(line);
+                    }
+                }
             }
         }
     }
     rows.sort_unstable();
+    rows.dedup();
     let data = ContextPdbData::try_from_pdb(pdb)?;
     let ctx = data.make_context()?;
-    for (i, &(start, len)) in rows.iter().enumerate() {
+    for (i, &start) in rows.iter().enumerate() {
         let Some(loc) = ctx.find_frames(start)? else {
             continue;
         };
@@ -133,11 +167,8 @@ pub fn positions(exe: &Path, index: &mut Index, sources: &Sources) -> Result<()>
                 (base + u64::from(loc.start_rva)).wrapping_sub(index.text) as u32,
             );
         }
-        let next = rows.get(i + 1).map_or(u32::MAX, |r| r.0);
-        let end = len
-            .map_or(next, |n| start.saturating_add(n))
-            .min(next)
-            .min(loc.end_rva.unwrap_or(next));
+        let next = rows.get(i + 1).copied().unwrap_or(u32::MAX);
+        let end = next.min(loc.end_rva.unwrap_or(next));
         if end > start {
             index.span(base + u64::from(start), base + u64::from(end), id);
         }

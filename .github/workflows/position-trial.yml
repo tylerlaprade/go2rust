@@ -53,7 +53,8 @@ jobs:
         run: |
           go build -o rules.exe ./cmd/go2rust-rules
           ./rules.exe -targets windows/$(go env GOARCH) -runtime rt -cache "$PWD/std" ./tools/testdata/positions "$PWD/out/positions"
-          sed -i '/let (frames, runs) = data/a\            std::fs::write(std::env::var("TRACE_HEADER").unwrap(), format!("{:x?} base={:x} len={} frames={} runs={}", &data[..12],base,data.len(),frames.len()/12,runs.len()/8)).unwrap();' rt/src/lines/trace.rs
+          sed -i '/let mut id = word/a\        {use std::io::Write;let mut f=std::fs::OpenOptions::new().create(true).append(true).open(std::env::var("TRACE_HEADER").unwrap()).unwrap();writeln!(f,"pc={offset:x} frame={id}").unwrap();}' rt/src/lines/trace.rs
+          sed -i '/let source = word(frame);/a\            {use std::io::Write;let mut f=std::fs::OpenOptions::new().create(true).append(true).open(std::env::var("TRACE_HEADER").unwrap()).unwrap();writeln!(f,"source={source:x} {:?}",sources().locations[(source \& source::INDEX) as usize].map(|g|(g.function,g.line))).unwrap();}' rt/src/lines/trace.rs
           export TRACE_HEADER="$PWD/trace.txt"
           GO2RUST_LINK_STATS="$PWD/times" go run ./tools/positions "$PWD/out/positions" || { cat times trace.txt || true; exit 1; }
           cat times
