@@ -255,6 +255,7 @@ pub fn main_go() {
             {
                 let r_ = cache;
                 Func::method(
+                    "(*main.Cache[K, V]).Each",
                     move |a0_: Func<dyn Fn(GoString, isize) -> bool + Send + Sync>| -> () {
                         Cache::Each(r_, a0_)
                     },

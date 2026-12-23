@@ -15,11 +15,11 @@ map[1:2 2:1] map[a:false b:true]
 7 4
 4 5 false 7
 recovered: runtime error: hash of unhashable type []int
-recovered: runtime error: hash of unhashable type map[string]int
+recovered: hash of unhashable type: map[string]int
 recovered: runtime error: hash of unhashable type main.Bag
 recovered: runtime error: hash of unhashable type []interface {}
 0
-recovered: runtime error: hash of unhashable type []int
+recovered: hash of unhashable type: []int
 1
 8 9 4
 (5-6i) map[(5-6i):true]

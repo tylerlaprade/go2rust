@@ -556,6 +556,9 @@ func (e *Emitter) deferStmt(s *ast.DeferStmt) string {
 	case callee == "None" && fv != "":
 		// A func value names the function its calls reach first.
 		call = "gort::panic::deferred_func(&" + fv + ");\n" + call
+	case callee == "None":
+		sel, _ := selectorOf(unparen(s.Call.Fun))
+		call = fmt.Sprintf("gort::panic::deferred_method(r_.ty(), %q);\n", sel.Sel.Name) + call
 	case callee != "":
 		call = "gort::panic::deferred(" + callee + ");\n" + call
 	}

@@ -392,13 +392,13 @@ macro_rules! method_fns {
                 <crate::func::Func<dyn Fn($($p),*) -> $res + Send + Sync> as GoType>::go_type()
             }
             fn bind(self, recv: Gc<Val>) -> Gc<Val> {
-                crate::mem::boxed(crate::func::Func::<dyn Fn($($p),*) -> $res + Send + Sync>::method(move |$($p: $p),*| -> $res { self(&*recv $(, $p)*) }))
+                crate::mem::boxed(crate::func::Func::<dyn Fn($($p),*) -> $res + Send + Sync>::any_method(move |$($p: $p),*| -> $res { self(&*recv $(, $p)*) }))
             }
             fn expr_type<Rv: GoType>() -> &'static Type {
                 <crate::func::Func<dyn Fn(Rv $(, $p)*) -> $res + Send + Sync> as GoType>::go_type()
             }
             fn expr<Rv: GoType>(self) -> Gc<Val> {
-                crate::mem::boxed(crate::func::Func::<dyn Fn(Rv $(, $p)*) -> $res + Send + Sync>::method(move |rv: Rv $(, $p: $p)*| -> $res { self(&rv $(, $p)*) }))
+                crate::mem::boxed(crate::func::Func::<dyn Fn(Rv $(, $p)*) -> $res + Send + Sync>::any_method(move |rv: Rv $(, $p: $p)*| -> $res { self(&rv $(, $p)*) }))
             }
         }
     };

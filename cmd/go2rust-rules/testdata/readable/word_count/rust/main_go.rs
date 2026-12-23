@@ -61,10 +61,7 @@ pub fn countWords(
                         t4.append(&[word])
                     });
                 }
-                {
-                    let value = (counts.get(&word) + 1isize);
-                    counts.insert(word, value)
-                };
+                counts.update(word, |old| (old + 1isize));
             }
         }
     }

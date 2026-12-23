@@ -1,4 +1,4 @@
-zlib: 920 -> 67 bytes, header 78da, trailer efc04484
+zlib: 920 -> 64 bytes, header 78da, trailer efc04484
 zlib same: true <nil>
 bad checksum: zlib: invalid checksum
 bad header: zlib: invalid header

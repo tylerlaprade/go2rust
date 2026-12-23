@@ -352,7 +352,14 @@ func (e *Emitter) methodValue(x *ast.SelectorExpr, sel *types.Selection) string 
 	}
 	res := e.tupleType(sig.Results())
 	pre, call := e.boundMethod(x, sel)
-	return block(pre, fmt.Sprintf("Func::method(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, call("r_", as)))
+	return block(pre, fmt.Sprintf("%smove |%s| -> %s { %s })", e.methodCtor(sel.Obj().(*types.Func), "r_.ty()"), strings.Join(ps, ", "), res, call("r_", as)))
+}
+
+func (e *Emitter) methodCtor(m *types.Func, dynamic string) string {
+	if isInterface(m.Type().(*types.Signature).Recv().Type()) {
+		return fmt.Sprintf("Func::interface_method(%s, %q, ", dynamic, m.Name())
+	}
+	return fmt.Sprintf("Func::method(%s, ", rustStrLit(frameName(m)))
 }
 
 func (e *Emitter) boundMethod(x *ast.SelectorExpr, sel *types.Selection) ([]string, func(r string, args []string) string) {
@@ -392,9 +399,9 @@ func (e *Emitter) methodExpr(x *ast.SelectorExpr, sel *types.Selection) string {
 	}
 	res := e.tupleType(sig.Results())
 	if isInterface(sel.Recv()) {
-		return fmt.Sprintf("Func::method(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, e.ifaceCall(sel.Recv(), m, "a0_", as[1:]))
+		return fmt.Sprintf("Func::any_method(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, e.ifaceCall(sel.Recv(), m, "a0_", as[1:]))
 	}
-	return fmt.Sprintf("Func::method(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, e.selectedCall(sel, x.Sel, "a0_", as[1:]))
+	return fmt.Sprintf("%smove |%s| -> %s { %s })", e.methodCtor(m, "None"), strings.Join(ps, ", "), res, e.selectedCall(sel, x.Sel, "a0_", as[1:]))
 }
 
 // ---- Conversions (4.8).

@@ -6,7 +6,7 @@ main.main.func1 main.go:76 <- main.main main.go:77
 callers:
   main.callers main.go 42
   main.main main.go 79
-deferred in panic: main.panicky.func1 main.go:57 | runtime.gopanic panic.go:792 | main.panicky main.go:60
+deferred in panic: main.panicky.func1 main.go:57 | runtime.gopanic panic.go:859 | main.panicky main.go:60
 returning
 deferred on return: main.returning main.go:68
 main.go:85: logged

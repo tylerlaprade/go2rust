@@ -101,7 +101,7 @@ rt_error_type!(ERROR_STRING, "runtime.errorString", rterror_error, true);
 rt_error_type!(BOUNDS_ERROR, "runtime.boundsError", rterror_error, true);
 rt_error_type!(PLAIN_ERROR, "runtime.plainError", plain_error, true);
 rt_error_type!(TYPE_ASSERTION_ERROR, "*runtime.TypeAssertionError", plain_error, true);
-rt_error_type!(PANIC_NIL_ERROR, "*runtime.PanicNilError", plain_error, true);
+rt_error_type!(PANIC_NIL_ERROR, "*runtime.PanicNilError", rterror_error, true);
 rt_error_type!(BUBBLE_DEADLOCK, "runtime.synctestDeadlockError", plain_error, false);
 
 fn raise(t: &'static Type, msg: String) -> ! {
@@ -323,6 +323,7 @@ pub(crate) enum Callee {
     /// Whichever function the call reaches first that checks: the method
     /// of an interface, a method value's, a literal's own body.
     First,
+    Method(&'static Type, &'static str),
 }
 
 /// The first thing a deferred call does: name the function it calls, so
@@ -337,9 +338,38 @@ pub fn deferred(callee: Option<&'static str>) {
 pub fn deferred_func<F: ?Sized>(f: &crate::func::Func<F>) {
     arm(match f.frame() {
         Some(Frame::Code(t)) => Callee::Code(t),
+        Some(Frame::Method(t, name)) => Callee::Method(t, name),
+        Some(Frame::Named(id)) => Callee::Name(id),
         // Calling nil panics before any function runs.
         Some(Frame::First) | None => Callee::First,
     });
+}
+
+pub fn deferred_method(t: Option<&'static Type>, name: &'static str) {
+    arm(t.map_or(Callee::First, |t| Callee::Method(t, name)));
+}
+
+fn is_method_of(id: &str, t: &'static Type, name: &str) -> bool {
+    fn without_arguments(s: &str) -> &str {
+        s.split('[').next().unwrap_or(s)
+    }
+    fn has(t: &'static Type, receiver: &str, name: &str, seen: &mut Vec<&'static Type>) -> bool {
+        let t = match (t.kind, t.elem) {
+            (Kind::Pointer, Some(elem)) => elem(),
+            _ => t,
+        };
+        if seen.iter().any(|s| std::ptr::eq(*s, t)) {
+            return false;
+        }
+        seen.push(t);
+        let promotes = |m: &&str| m.split('(').next() == Some(name);
+        receiver.strip_prefix(t.pkg_path).and_then(|r| r.strip_prefix('.')) == Some(without_arguments(t.named))
+            || (t.kind == Kind::Interface && t.imethods.iter().any(promotes))
+            || t.fields.iter().any(|f| f.embedded && has((f.typ)(), receiver, name, seen))
+    }
+    let Some((receiver, method)) = id.rsplit_once('.') else { return false };
+    let receiver = receiver.strip_prefix("(*").and_then(|r| r.strip_suffix(')')).unwrap_or(receiver);
+    method == name && has(t, without_arguments(receiver), name, &mut Vec::new())
 }
 
 fn arm(callee: Callee) {
@@ -353,7 +383,12 @@ fn arm(callee: Callee) {
 /// Go's recover stops a panic only when the deferred function calls it
 /// directly, not a function that one calls.
 pub fn deferred_frame(id: &'static str) -> Option<usize> {
-    claim(|c| matches!(c, Callee::Name(n) if n == id))
+    claim(|c| match c {
+        Callee::Name(n) => n == id,
+        Callee::Method(t, name) => is_method_of(id, t, name),
+        Callee::Code(_) => false,
+        Callee::First => true,
+    })
 }
 
 /// What a named function that calls recover() does on entry: as
@@ -363,13 +398,14 @@ pub fn deferred_frame_of<F: 'static>(id: &'static str, _me: F) -> Option<usize> 
     claim(|c| match c {
         Callee::Name(n) => n == id,
         Callee::Code(t) => t == TypeId::of::<F>(),
-        Callee::First => false,
+        Callee::Method(..) => false,
+        Callee::First => true,
     })
 }
 
 fn claim(is_me: impl Fn(Callee) -> bool) -> Option<usize> {
     armed(|a| match a.get() {
-        Some((pi, callee)) if matches!(callee, Callee::First) || is_me(callee) => {
+        Some((pi, callee)) if is_me(callee) => {
             a.set(None);
             Some(pi)
         }

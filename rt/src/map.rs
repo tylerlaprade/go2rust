@@ -101,16 +101,6 @@ impl Hasher for FastHasher {
     }
 }
 
-fn hash_of<K: GoHash>(k: &K) -> u64 {
-    let mut h = FastHasher::new();
-    k.go_hash(&mut h);
-    h.finish()
-}
-
-fn panic_if_go_cannot_hash<K: GoHash>(k: &K) {
-    hash_of(k);
-}
-
 pub struct MapRuntime {
     pub map_size: usize,
     pub iter_size: usize,
@@ -202,9 +192,12 @@ impl<K, V> PartialEq for Map<K, V> {
 }
 
 impl<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero> Map<K, V> {
+    fn declared_type() -> *const MapType {
+        <Self as GoType>::go_type().abi() as *const crate::abi::AbiType as *const MapType
+    }
+
     pub fn make(hint: isize) -> Self {
-        let typ = <Self as GoType>::go_type().abi() as *const crate::abi::AbiType as *const MapType;
-        Map { m: new_object(typ, hint.max(0) as usize), types: std::marker::PhantomData }
+        Map { m: new_object(Self::declared_type(), hint.max(0) as usize), types: std::marker::PhantomData }
     }
 }
 
@@ -223,14 +216,14 @@ pub fn new_object(typ: *const MapType, hint: usize) -> *mut u8 {
     }
 }
 
-impl<K: GoHash + Clone, V: Clone + Zero> Map<K, V> {
+impl<K: GoType + Zero + PartialEq + GoHash + Clone, V: GoType + Clone + Zero> Map<K, V> {
     pub fn get(&self, k: &K) -> V {
         self.get2(k).0
     }
 
     pub fn get2(&self, k: &K) -> (V, bool) {
         if self.m.is_null() {
-            panic_if_go_cannot_hash(k);
+            unsafe { (runtime().get)(Self::declared_type(), self.m, k as *const K as *const u8) };
             return (V::zero(), false);
         }
         unsafe {
@@ -253,9 +246,20 @@ impl<K: GoHash + Clone, V: Clone + Zero> Map<K, V> {
         }
     }
 
+    pub fn update(&self, k: K, new_value: impl FnOnce(V) -> V) {
+        if self.m.is_null() {
+            crate::panic::nil_map_write()
+        }
+        unsafe {
+            let elem = (runtime().assign)(self.map_type(), self.m, &k as *const K as *const u8) as *mut V;
+            let value = new_value(crate::mem::read_any(elem as *const V));
+            crate::mem::write_any(elem, value)
+        }
+    }
+
     pub fn delete(&self, k: &K) {
         if self.m.is_null() {
-            panic_if_go_cannot_hash(k);
+            unsafe { (runtime().delete)(Self::declared_type(), self.m, k as *const K as *const u8) };
             return;
         }
         unsafe { (runtime().delete)(self.map_type(), self.m, k as *const K as *const u8) }

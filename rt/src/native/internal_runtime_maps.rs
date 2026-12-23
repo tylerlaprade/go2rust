@@ -1,5 +1,5 @@
 use crate::abi::AbiType;
-use crate::mem::{Ptr, UPtr, Zero};
+use crate::mem::{Ptr, UPtr};
 
 pub fn fatal(s: crate::string::GoString) {
     super::fatal(&s)
@@ -28,14 +28,6 @@ pub fn newarray<T>(typ: Ptr<T>, n: isize) -> UPtr {
 
 pub fn newobject<T>(typ: Ptr<T>) -> UPtr {
     newarray(typ, 1)
-}
-
-pub fn mapKeyError<T>(typ: Ptr<T>, key: UPtr) -> crate::go::error {
-    let t = unsafe { &*(typ.raw() as *const crate::abi::MapType) };
-    if t.flags & crate::abi::MAP_HASH_MIGHT_PANIC != 0 {
-        (t.hasher.get())(key, 0);
-    }
-    Zero::zero()
 }
 
 pub fn bootstrapRand() -> u64 {

@@ -73,10 +73,7 @@ pub fn Write(mut w: io::Writer, mut source: Source, mut order: Order) {
         };
         total = (total + store::Line::Value(line));
         let mut value1: isize = store::Line::Value(line);
-        {
-            let value = (totals.get(&line.Item.Kind) + value1);
-            totals.insert(line.Item.Kind, value)
-        };
+        totals.update(line.Item.Kind, |old| (old + value1));
     }
     fmt::Fprintln(
         w,

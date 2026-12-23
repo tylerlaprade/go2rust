@@ -1,0 +1,13 @@
+increment recovered: runtime error: hash of unhashable type main.Bag
+add recovered: runtime error: hash of unhashable type main.Bag
+divide recovered: hash of unhashable type: main.Bag
+0
+nil increment recovered: assignment to entry in nil map
+nil add recovered: assignment to entry in nil map
+42 101
+divide by zero recovered: runtime error: integer divide by zero
+false
+negative shift recovered: runtime error: negative shift amount
+true
+go-goto-torust-rust
+map[1:4 2:255]

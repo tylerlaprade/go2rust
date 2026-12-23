@@ -49,7 +49,7 @@ map[hardware:749.85 software:360 service:999.5]
     }
   }
 ]
-unmarshal error: json: cannot unmarshal string into Go struct field Item.category of type main.Category
+unmarshal error: json: cannot unmarshal string into Go struct field .0.category of type main.Category
 4 items back, first {SKU:HW-100 Name:Keyboard Category:hardware Price:49.99 Qty:15 Tags:[usb input] Attrs:map[] internal:0}
 add HW-100; add SW-200; add SV-300; add HW-101; restock HW-100 +8; take HW-100 -5; take HW-101 -30
 json: cannot unmarshal string into Go struct field .Price of type float64

@@ -27,11 +27,10 @@ func try(name string, f func()) {
 
 func main() {
 	var p *T
-	var i I = p
-	try("interface", func() { i.F() })
+	seven := T(7)
+	values := []I{p, &seven}
+	try("interface", func() { values[0].F() })
 	try("method expression", func() { (*T).F(p) })
 	try("direct", func() { p.F() })
-	seven := T(7)
-	i = &seven
-	fmt.Println(i.F(), (*T).F(&seven))
+	fmt.Println(values[1].F(), (*T).F(&seven))
 }

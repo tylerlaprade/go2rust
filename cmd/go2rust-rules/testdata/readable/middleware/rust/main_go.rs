@@ -125,10 +125,7 @@ impl Router {
 pub fn counting(mut counts: Map<GoString, isize>) -> Middleware {
     return Middleware(Func::from(move |mut next: Handler| -> Handler {
         return Handler(Func::from(move |mut req: Request| -> (GoString, error) {
-            {
-                let value = (counts.get(&req.Path) + 1isize);
-                counts.insert(req.Path, value)
-            };
+            counts.update(req.Path, |old| (old + 1isize));
             return next.0.get()(req);
         }));
     }));
@@ -208,7 +205,10 @@ pub fn main_go() {
                 greeting: GoString::lit("Hello"),
             };
             let r_ = t5;
-            Func::method(move |a0_: Request| -> (GoString, error) { Greeter::Greet(r_, a0_) })
+            Func::method(
+                "(main.Greeter).Greet",
+                move |a0_: Request| -> (GoString, error) { Greeter::Greet(r_, a0_) },
+            )
         }),
     );
     Router::Handle(

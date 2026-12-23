@@ -88,7 +88,7 @@ pub(crate) fn code_name(addr: usize) -> Option<&'static str> {
 /// call of a func value arms its panic for that function only
 /// (gort::panic::deferred_func), as Go's recover stops a panic only in the
 /// deferred function's own call.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy)]
 pub enum Frame {
     /// The closure's own code, by the Rust type of the closure or of the
     /// named function: a function literal that does not say recover takes
@@ -98,6 +98,8 @@ pub enum Frame {
     /// the first function the call reaches that checks takes the panic.
     /// That is the method, or the literal itself, first thing.
     First,
+    Method(&'static crate::iface::Type, &'static str),
+    Named(&'static str),
 }
 
 impl<F: ?Sized> Clone for Func<F> {
@@ -177,11 +179,25 @@ impl<F: ?Sized> Func<F> {
 
     /// A method value or method expression: a closure that calls the
     /// method.
-    pub fn method<C>(c: C) -> Self
+    pub fn any_method<C>(c: C) -> Self
     where
         Self: Framed<C>,
     {
         Self::framed(Frame::First, c)
+    }
+
+    pub fn method<C>(id: &'static str, c: C) -> Self
+    where
+        Self: Framed<C>,
+    {
+        Self::framed(Frame::Named(id), c)
+    }
+
+    pub fn interface_method<C>(t: Option<&'static crate::iface::Type>, name: &'static str, c: C) -> Self
+    where
+        Self: Framed<C>,
+    {
+        Self::framed(t.map_or(Frame::First, |t| Frame::Method(t, name)), c)
     }
 
     /// A closure that stands for another function value (reflect.MakeFunc
@@ -222,7 +238,7 @@ macro_rules! from_arity {
                 if std::mem::size_of::<C>() == 0 && !std::mem::needs_drop::<C>() {
                     let obj: &'static Obj<dyn Fn($($a),*) -> R + Send + Sync> = match frame {
                         Frame::First => &Constant::<dyn Fn($($a),*) -> R + Send + Sync, C>::FIRST,
-                        f if f == Frame::Code(TypeId::of::<C>()) => &Constant::<dyn Fn($($a),*) -> R + Send + Sync, C>::CODE,
+                        Frame::Code(t) if t == TypeId::of::<C>() => &Constant::<dyn Fn($($a),*) -> R + Send + Sync, C>::CODE,
                         _ => return Self::whole(frame, c),
                     };
                     std::mem::forget(c);
