@@ -7,22 +7,21 @@ members = [
     "vendor/go2rust_stdlib_stubs",
     "vendor/internal_abi",
     "vendor/internal_asan",
-    "vendor/internal_bisect",
     "vendor/internal_bytealg",
     "vendor/internal_byteorder",
     "vendor/internal_filepathlite",
     "vendor/internal_goarch",
-    "vendor/internal_godebug",
-    "vendor/internal_godebugs",
-    "vendor/internal_itoa",
     "vendor/internal_msan",
     "vendor/internal_oserror",
     "vendor/internal_poll",
     "vendor/internal_race",
     "vendor/internal_reflectlite",
-    "vendor/internal_runtime_syscall",
+    "vendor/internal_runtime_atomic",
+    "vendor/internal_runtime_syscall_linux",
+    "vendor/internal_strconv",
     "vendor/internal_stringslite",
     "vendor/internal_sync",
+    "vendor/internal_synctest",
     "vendor/internal_syscall_execenv",
     "vendor/internal_syscall_unix",
     "vendor/internal_testlog",
@@ -59,22 +58,21 @@ errors = { path = "vendor/errors" }
 go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
 internal_abi = { path = "vendor/internal_abi" }
 internal_asan = { path = "vendor/internal_asan" }
-internal_bisect = { path = "vendor/internal_bisect" }
 internal_bytealg = { path = "vendor/internal_bytealg" }
 internal_byteorder = { path = "vendor/internal_byteorder" }
 internal_filepathlite = { path = "vendor/internal_filepathlite" }
 internal_goarch = { path = "vendor/internal_goarch" }
-internal_godebug = { path = "vendor/internal_godebug" }
-internal_godebugs = { path = "vendor/internal_godebugs" }
-internal_itoa = { path = "vendor/internal_itoa" }
 internal_msan = { path = "vendor/internal_msan" }
 internal_oserror = { path = "vendor/internal_oserror" }
 internal_poll = { path = "vendor/internal_poll" }
 internal_race = { path = "vendor/internal_race" }
 internal_reflectlite = { path = "vendor/internal_reflectlite" }
-internal_runtime_syscall = { path = "vendor/internal_runtime_syscall" }
+internal_runtime_atomic = { path = "vendor/internal_runtime_atomic" }
+internal_runtime_syscall_linux = { path = "vendor/internal_runtime_syscall_linux" }
+internal_strconv = { path = "vendor/internal_strconv" }
 internal_stringslite = { path = "vendor/internal_stringslite" }
 internal_sync = { path = "vendor/internal_sync" }
+internal_synctest = { path = "vendor/internal_synctest" }
 internal_syscall_execenv = { path = "vendor/internal_syscall_execenv" }
 internal_syscall_unix = { path = "vendor/internal_syscall_unix" }
 internal_testlog = { path = "vendor/internal_testlog" }

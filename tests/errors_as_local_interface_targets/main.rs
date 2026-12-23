@@ -68,25 +68,19 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
         };
     }
     go_panic_display_text!(i64, i32, i16, i8, u64, u32, u16, u8, usize, isize, bool, char);
-    // Go prints a float in a panic as +1.500000e+000; a float32 is widened
-    // to float64 first, as Go's print does.
     let __float = __payload
         .downcast_ref::<f64>()
-        .copied()
-        .or_else(|| __payload.downcast_ref::<f32>().map(|__value| *__value as f64));
-    if let Some(__value) = __float {
-        if __value.is_nan() {
-            return String::from("NaN");
+        .map(|__value| (format!("{:e}", __value), __value.to_string()))
+        .or_else(|| __payload.downcast_ref::<f32>().map(|__value| (format!("{:e}", __value), __value.to_string())));
+    if let Some((__scientific, __plain)) = __float {
+        let Some((__digits, __exponent)) = __scientific.split_once('e') else {
+            return __plain.replace("inf", "Inf").replacen("Inf", if __plain.starts_with('-') { "Inf" } else { "+Inf" }, 1);
+        };
+        let __exponent: i32 = __exponent.parse().unwrap();
+        if (-4..6).contains(&__exponent) {
+            return __plain;
         }
-        if __value.is_infinite() {
-            return String::from(if __value > 0.0 { "+Inf" } else { "-Inf" });
-        }
-        let __text = format!("{:+.6e}", __value);
-        if let Some((__mantissa, __exponent)) = __text.split_once('e') {
-            let __exponent: i32 = __exponent.parse().unwrap_or(0);
-            return format!("{}e{}{:03}", __mantissa, if __exponent < 0 { '-' } else { '+' }, __exponent.abs());
-        }
-        return __text;
+        return format!("{}e{}{:02}", __digits, if __exponent < 0 { '-' } else { '+' }, __exponent.abs());
     }
     String::from(GO_UNPRINTABLE_PANIC_VALUE)
 }
@@ -143,7 +137,7 @@ fn go_error_chain(err: Option<Arc<dyn StdError + Send + Sync>>) -> Vec<Arc<dyn S
         if let Some(w) = e.downcast_ref::<GoWrapError>() {
             stack.extend(w.wrapped.iter().rev().cloned());
         }
-        if let Some(__v) = e.downcast_ref::<strconv::atoi::NumError>() { if let Some(__c) = (*__v.unwrap().lock().unwrap()).clone() { stack.push(__c); } }
+        if let Some(__v) = e.downcast_ref::<strconv::number::NumError>() { if let Some(__c) = (*__v.unwrap().lock().unwrap()).clone() { stack.push(__c); } }
         if let Some(__v) = e.downcast_ref::<fs_PathError>() { if let Some(__c) = (*__v.err.lock().unwrap()).clone() { stack.push(__c); } }
         out.push(e);
     }
@@ -157,7 +151,7 @@ fn go_errors_unwrap(err: Option<Arc<dyn StdError + Send + Sync>>) -> Option<Arc<
     }
     let e = err;
     let mut stack: Vec<Arc<dyn StdError + Send + Sync>> = Vec::new();
-        if let Some(__v) = e.downcast_ref::<strconv::atoi::NumError>() { if let Some(__c) = (*__v.unwrap().lock().unwrap()).clone() { stack.push(__c); } }
+        if let Some(__v) = e.downcast_ref::<strconv::number::NumError>() { if let Some(__c) = (*__v.unwrap().lock().unwrap()).clone() { stack.push(__c); } }
         if let Some(__v) = e.downcast_ref::<fs_PathError>() { if let Some(__c) = (*__v.err.lock().unwrap()).clone() { stack.push(__c); } }
     stack.pop()
 }
@@ -207,7 +201,7 @@ fn go_errors_is(err: Option<Arc<dyn StdError + Send + Sync>>, target: Option<Arc
 // Code int, are equal when their values are, as == compares them in Go.
 fn go_error_value_eq(e: &Arc<dyn StdError + Send + Sync>, target: &Arc<dyn StdError + Send + Sync>) -> bool {
     if let (Some(__a), Some(__b)) = (e.downcast_ref::<netErr>(), target.downcast_ref::<netErr>()) { return Arc::ptr_eq(&__a.temp, &__b.temp); }
-    if let (Some(__a), Some(__b)) = (e.downcast_ref::<strconv::atoi::NumError>(), target.downcast_ref::<strconv::atoi::NumError>()) { return Arc::ptr_eq(&__a.func, &__b.func); }
+    if let (Some(__a), Some(__b)) = (e.downcast_ref::<strconv::number::NumError>(), target.downcast_ref::<strconv::number::NumError>()) { return Arc::ptr_eq(&__a.func, &__b.func); }
     false
 }
 
@@ -420,9 +414,9 @@ impl Wrapper for os_SyscallError {
     }
 }
 
-impl Wrapper for strconv::atoi::NumError {
+impl Wrapper for strconv::number::NumError {
     fn unwrap(&self) -> Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>> {
-        <strconv::atoi::NumError>::unwrap(self)
+        <strconv::number::NumError>::unwrap(self)
     }
     fn __go_clone_box_wrapper(&self) -> Box<dyn Wrapper + Send + Sync> {
         Box::new(self.clone()) as Box<dyn Wrapper + Send + Sync>
@@ -431,7 +425,7 @@ impl Wrapper for strconv::atoi::NumError {
         self
     }
     fn __go_eq_wrapper(&self, other: &(dyn Wrapper + Send + Sync)) -> bool {
-        if let Some(_other) = other.__go_as_any().downcast_ref::<strconv::atoi::NumError>() {
+        if let Some(_other) = other.__go_as_any().downcast_ref::<strconv::number::NumError>() {
             false
         } else {
             false
@@ -458,9 +452,9 @@ pub fn fetch(i: Arc<GoCell<Option<i64>>>) -> Arc<GoCell<Option<Arc<dyn StdError 
 fn main() {
     go_install_panic_exit();
     ::internal_bytealg::__go_init_all();
+    ::internal_strconv::__go_init_all();
     ::internal_stringslite::__go_init_all();
     ::io::__go_init_all();
-    ::math::__go_init_all();
     ::math_bits::__go_init_all();
     ::strconv::__go_init_all();
     ::unicode_utf8::__go_init_all();
@@ -472,7 +466,7 @@ fn main() {
         let mut w: Arc<GoCell<Option<Box<dyn Wrapper + Send + Sync>>>> = Arc::new(GoCell::new(None));
         if (*Arc::new(GoCell::new(Some({ let mut __as_found = None; for __as_err in go_error_chain({ let __err_handle = { let __err_source = err.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }) { if let Some(typed_val) = __as_err.downcast_ref::<netErr>() { __as_found = Some(Arc::new(GoCell::new(Some(Box::new(typed_val.clone()) as Box<dyn TempError + Send + Sync>)))); } else if let Some(typed_val) = __as_err.downcast_ref::<syscall_Errno>() { __as_found = Some(Arc::new(GoCell::new(Some(Box::new(typed_val.clone()) as Box<dyn TempError + Send + Sync>)))); } if __as_found.is_some() { break; } } match __as_found { Some(__as_value) => { let __as_inner = __as_value.lock().unwrap().take(); *te.lock().unwrap() = __as_inner; true } None => false } }))).lock().unwrap().as_ref().unwrap()) {
         println!("{} {} {}", format!("{}", { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", "temporary:".to_string()), format!("{}", { let __recv = (*te.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.temporary(); __result }));
-    } else if (*Arc::new(GoCell::new(Some({ let mut __as_found = None; for __as_err in go_error_chain({ let __err_handle = { let __err_source = err.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }) { if let Some(typed_val) = __as_err.downcast_ref::<fs_PathError>() { __as_found = Some(Arc::new(GoCell::new(Some(Box::new(typed_val.clone()) as Box<dyn Wrapper + Send + Sync>)))); } else if let Some(typed_val) = __as_err.downcast_ref::<os_LinkError>() { __as_found = Some(Arc::new(GoCell::new(Some(Box::new(typed_val.clone()) as Box<dyn Wrapper + Send + Sync>)))); } else if let Some(typed_val) = __as_err.downcast_ref::<os_SyscallError>() { __as_found = Some(Arc::new(GoCell::new(Some(Box::new(typed_val.clone()) as Box<dyn Wrapper + Send + Sync>)))); } else if let Some(typed_val) = __as_err.downcast_ref::<strconv::atoi::NumError>() { __as_found = Some(Arc::new(GoCell::new(Some(Box::new(typed_val.clone()) as Box<dyn Wrapper + Send + Sync>)))); } if __as_found.is_some() { break; } } match __as_found { Some(__as_value) => { let __as_inner = __as_value.lock().unwrap().take(); *w.lock().unwrap() = __as_inner; true } None => false } }))).lock().unwrap().as_ref().unwrap()) {
+    } else if (*Arc::new(GoCell::new(Some({ let mut __as_found = None; for __as_err in go_error_chain({ let __err_handle = { let __err_source = err.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }) { if let Some(typed_val) = __as_err.downcast_ref::<fs_PathError>() { __as_found = Some(Arc::new(GoCell::new(Some(Box::new(typed_val.clone()) as Box<dyn Wrapper + Send + Sync>)))); } else if let Some(typed_val) = __as_err.downcast_ref::<os_LinkError>() { __as_found = Some(Arc::new(GoCell::new(Some(Box::new(typed_val.clone()) as Box<dyn Wrapper + Send + Sync>)))); } else if let Some(typed_val) = __as_err.downcast_ref::<os_SyscallError>() { __as_found = Some(Arc::new(GoCell::new(Some(Box::new(typed_val.clone()) as Box<dyn Wrapper + Send + Sync>)))); } else if let Some(typed_val) = __as_err.downcast_ref::<strconv::number::NumError>() { __as_found = Some(Arc::new(GoCell::new(Some(Box::new(typed_val.clone()) as Box<dyn Wrapper + Send + Sync>)))); } if __as_found.is_some() { break; } } match __as_found { Some(__as_value) => { let __as_inner = __as_value.lock().unwrap().take(); *w.lock().unwrap() = __as_inner; true } None => false } }))).lock().unwrap().as_ref().unwrap()) {
         println!("{} {} {}", format!("{}", { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", "wraps:".to_string()), format!("{}", { let __text = match { let __recv = (*w.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.unwrap(); __result }.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
     } else {
         println!("{} {} {}", format!("{}", { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), format!("{}", (*Arc::new(GoCell::new(Some(go_errors_is({ let __err_handle = { let __err_source = err.clone(); let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value }, { let __err_handle = { let __err_source = { let __field = io::ErrUnexpectedEOF.clone(); __field }; let __err_copy = (*__err_source.lock().unwrap()).clone(); Arc::new(GoCell::new(__err_copy)) }; let __err_value = (*__err_handle.lock().unwrap()).clone(); __err_value })))).lock().unwrap().as_ref().unwrap())));

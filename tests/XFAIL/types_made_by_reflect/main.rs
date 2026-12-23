@@ -108,13 +108,13 @@ struct GoAnyKey(pub Option<Box<dyn Any + Send + Sync>>, pub u64);
 #[allow(dead_code)]
 impl GoAnyKey {
     /// The key of the interface value cell holds.
-    fn new(__cell: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>) -> Self {
+    fn new(__map_is_empty: bool, __cell: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>) -> Self {
         let __value = match Arc::try_unwrap(__cell) {
             Ok(__owned) => __owned.into_inner().unwrap(),
             Err(__shared) => __shared.lock().unwrap().as_ref().map(|__value| go_any_clone(__value.as_ref())),
         };
         if let Some(__value) = __value.as_ref() {
-            go_any_key_check(__value.as_ref());
+            go_any_key_check(__map_is_empty, __value.as_ref());
         }
         let __nan = __value.as_ref().map_or(false, |__value| {
             __value.downcast_ref::<f64>().map_or(false, |__f| __f.is_nan()) || __value.downcast_ref::<f32>().map_or(false, |__f| __f.is_nan())
@@ -127,8 +127,8 @@ impl GoAnyKey {
     }
 
     /// Panics as Go does for a key whose type it cannot hash.
-    fn unhashable(__message: &str) -> Self {
-        panic!("{}", __message)
+    fn unhashable(__map_is_empty: bool, __type: &str) -> Self {
+        go_any_key_unhashable(__map_is_empty, __type)
     }
 
     /// The interface value the key holds, in a cell of its own, as a
@@ -184,9 +184,16 @@ impl std::fmt::Debug for GoAnyKey {
     }
 }
 
+fn go_any_key_unhashable(map_is_empty: bool, name: &str) -> ! {
+    if map_is_empty {
+        panic!("hash of unhashable type: {}", name)
+    }
+    panic!("runtime error: hash of unhashable type {}", name)
+}
+
 /// Panics as Go does for a key whose dynamic type it cannot hash.
-fn go_any_key_check(value: &(dyn Any + Send + Sync)) {
-    let _ = value;
+fn go_any_key_check(map_is_empty: bool, value: &(dyn Any + Send + Sync)) {
+    let _ = (map_is_empty, value);
 }
 
 fn go_any_key_cmp(left: &(dyn Any + Send + Sync), right: &(dyn Any + Send + Sync)) -> std::cmp::Ordering {
@@ -373,25 +380,19 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
         };
     }
     go_panic_display_text!(i64, i32, i16, i8, u64, u32, u16, u8, usize, isize, bool, char);
-    // Go prints a float in a panic as +1.500000e+000; a float32 is widened
-    // to float64 first, as Go's print does.
     let __float = __payload
         .downcast_ref::<f64>()
-        .copied()
-        .or_else(|| __payload.downcast_ref::<f32>().map(|__value| *__value as f64));
-    if let Some(__value) = __float {
-        if __value.is_nan() {
-            return String::from("NaN");
+        .map(|__value| (format!("{:e}", __value), __value.to_string()))
+        .or_else(|| __payload.downcast_ref::<f32>().map(|__value| (format!("{:e}", __value), __value.to_string())));
+    if let Some((__scientific, __plain)) = __float {
+        let Some((__digits, __exponent)) = __scientific.split_once('e') else {
+            return __plain.replace("inf", "Inf").replacen("Inf", if __plain.starts_with('-') { "Inf" } else { "+Inf" }, 1);
+        };
+        let __exponent: i32 = __exponent.parse().unwrap();
+        if (-4..6).contains(&__exponent) {
+            return __plain;
         }
-        if __value.is_infinite() {
-            return String::from(if __value > 0.0 { "+Inf" } else { "-Inf" });
-        }
-        let __text = format!("{:+.6e}", __value);
-        if let Some((__mantissa, __exponent)) = __text.split_once('e') {
-            let __exponent: i32 = __exponent.parse().unwrap_or(0);
-            return format!("{}e{}{:03}", __mantissa, if __exponent < 0 { '-' } else { '+' }, __exponent.abs());
-        }
-        return __text;
+        return format!("{}e{}{:02}", __digits, if __exponent < 0 { '-' } else { '+' }, __exponent.abs());
     }
     String::from(GO_UNPRINTABLE_PANIC_VALUE)
 }
@@ -1440,7 +1441,7 @@ fn main() {
         __result
     };
     print!("{}", go_format_plus(false, || { let __go_format_args = [{ let __go_format_arg: Box<dyn Any + Send + Sync> = if { let __nil_result = (*arr.lock().unwrap()).is_none(); __nil_result } { Box::new(GoFormatNil) } else { Box::new({ let __arg_holder = arr.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync> }; __go_format_arg }, { let __go_format_arg = { let __any_holder = (*av.lock().unwrap().as_ref().unwrap()).interface().clone(); let __any_guard = __any_holder.lock().unwrap(); match __any_guard.as_ref() { Some(__any) => go_any_clone(__any.as_ref()), None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync> } }; __go_format_arg }, { let __go_format_arg = Box::new((*av.lock().unwrap().as_ref().unwrap()).len()) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = "%v %q %d\n".to_string(); go_sprintf(&__go_format, &__go_format_args, false) }));
-    let mut m = Arc::new(GoCell::new(Some(BTreeMap::<GoAnyKey, Arc<GoCell<Option<i64>>>>::from([(GoAnyKey::new(go_any_handle_copy(&a)), Arc::new(GoCell::new(Some(1i64))))]))));
-    { let __map_holder = m.clone(); let __key = GoAnyKey::new((*v.lock().unwrap().as_ref().unwrap()).interface().clone()); let mut __map_guard = __map_holder.lock().unwrap(); let __map = __map_guard.as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map")); let __entry = __map.entry(__key).or_insert_with(|| Arc::new(GoCell::new(Some(0)))); let mut __value = __entry.lock().unwrap(); * __value = Some((*__value.as_ref().unwrap()).clone() + 1); }
-    println!("{} {}", format!("{}", ({ let __len = (*m.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __map = { let __map_holder = m.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&GoAnyKey::new(go_any_handle_copy(&a)))).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
+    let mut m = Arc::new(GoCell::new(Some(BTreeMap::<GoAnyKey, Arc<GoCell<Option<i64>>>>::from([(GoAnyKey::new(false, go_any_handle_copy(&a)), Arc::new(GoCell::new(Some(1i64))))]))));
+    { let __map_holder = m.clone(); let __key = GoAnyKey::new(false, (*v.lock().unwrap().as_ref().unwrap()).interface().clone()); let mut __map_guard = __map_holder.lock().unwrap(); let __map = __map_guard.as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map")); let __entry = __map.entry(__key).or_insert_with(|| Arc::new(GoCell::new(Some(0)))); let mut __value = __entry.lock().unwrap(); * __value = Some((*__value.as_ref().unwrap()).clone() + 1); }
+    println!("{} {}", format!("{}", ({ let __len = (*m.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __map = { let __map_holder = m.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&GoAnyKey::new(__map.is_empty(), go_any_handle_copy(&a)))).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
 }

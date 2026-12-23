@@ -763,6 +763,12 @@ fn format_any(value: &dyn Any) -> String {
     }
 }
 
+// Prints a value held inside the one being printed. Nothing this program
+// puts in an interface prints differently there.
+fn format_any_nested(value: &dyn Any) -> String {
+    format_any(value)
+}
+
 /// A nil interface value in a slot that holds a Box<dyn Any>, such as a
 /// []any element: it copies, prints and compares as nil.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -817,42 +823,6 @@ fn go_any_try_clone(value: &dyn Any) -> Option<Box<dyn Any>> {
 
 fn go_any_clone(value: &dyn Any) -> Box<dyn Any> {
     go_any_try_clone(value).unwrap_or_else(|| panic!("go_any_clone: unsupported dynamic type; add typed lowering instead of cloning Box<dyn Any>"))
-}
-
-#[allow(dead_code)]
-fn go_any_handle_copy(handle: &Rc<RefCell<Option<Box<dyn Any>>>>) -> Rc<RefCell<Option<Box<dyn Any>>>> {
-    let __copy = match handle.borrow().as_ref() {
-        None => None,
-        Some(value) => match go_any_try_clone(&**value) {
-            Some(copy) => Some(copy),
-            None => return handle.clone(),
-        },
-    };
-    Rc::new(RefCell::new(__copy))
-}
-
-/// Stores Go's copy of source's value in target's cell. A source that no
-/// one else holds gives up its value; a value whose type has no copy comes
-/// back for the caller to share instead.
-#[allow(dead_code)]
-fn go_any_store(target: &Rc<RefCell<Option<Box<dyn Any>>>>, source: Rc<RefCell<Option<Box<dyn Any>>>>) -> Option<Rc<RefCell<Option<Box<dyn Any>>>>> {
-    if Rc::ptr_eq(target, &source) {
-        return None;
-    }
-    let __value = if Rc::strong_count(&source) == 1 {
-        source.borrow_mut().take()
-    } else {
-        let __copy = match source.borrow().as_ref() {
-            None => None,
-            Some(value) => match go_any_try_clone(&**value) {
-                Some(copy) => Some(copy),
-                None => return Some(source.clone()),
-            },
-        };
-        __copy
-    };
-    *target.borrow_mut() = __value;
-    None
 }
 
 /// A panic the runtime raised: recover gives it as an error value, as Go
@@ -1038,25 +1008,19 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
         };
     }
     go_panic_display_text!(i64, i32, i16, i8, u64, u32, u16, u8, usize, isize, bool, char);
-    // Go prints a float in a panic as +1.500000e+000; a float32 is widened
-    // to float64 first, as Go's print does.
     let __float = __payload
         .downcast_ref::<f64>()
-        .copied()
-        .or_else(|| __payload.downcast_ref::<f32>().map(|__value| *__value as f64));
-    if let Some(__value) = __float {
-        if __value.is_nan() {
-            return String::from("NaN");
+        .map(|__value| (format!("{:e}", __value), __value.to_string()))
+        .or_else(|| __payload.downcast_ref::<f32>().map(|__value| (format!("{:e}", __value), __value.to_string())));
+    if let Some((__scientific, __plain)) = __float {
+        let Some((__digits, __exponent)) = __scientific.split_once('e') else {
+            return __plain.replace("inf", "Inf").replacen("Inf", if __plain.starts_with('-') { "Inf" } else { "+Inf" }, 1);
+        };
+        let __exponent: i32 = __exponent.parse().unwrap();
+        if (-4..6).contains(&__exponent) {
+            return __plain;
         }
-        if __value.is_infinite() {
-            return String::from(if __value > 0.0 { "+Inf" } else { "-Inf" });
-        }
-        let __text = format!("{:+.6e}", __value);
-        if let Some((__mantissa, __exponent)) = __text.split_once('e') {
-            let __exponent: i32 = __exponent.parse().unwrap_or(0);
-            return format!("{}e{}{:03}", __mantissa, if __exponent < 0 { '-' } else { '+' }, __exponent.abs());
-        }
-        return __text;
+        return format!("{}e{}{:02}", __digits, if __exponent < 0 { '-' } else { '+' }, __exponent.abs());
     }
     String::from(GO_UNPRINTABLE_PANIC_VALUE)
 }
@@ -1244,135 +1208,168 @@ fn main() {
 }
 
 pub fn __sync__once_value___config(f: Rc<RefCell<Option<Rc<dyn Fn() -> Rc<RefCell<Option<Config>>>>>>>) -> Rc<RefCell<Option<Rc<dyn Fn() -> Rc<RefCell<Option<Config>>>>>>> {
-    let mut once = GoOnce::new();let mut valid: Rc<RefCell<Option<bool>>> = Rc::new(RefCell::new(Some(false)));let mut p: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(None));let mut result: Rc<RefCell<Option<Config>>> = Rc::new(RefCell::new(Some(Default::default())));
-    let mut f_closure_clone = f.clone(); let mut p_closure_clone = p.clone(); let mut result_closure_clone = result.clone(); let mut valid_closure_clone = valid.clone(); let mut g = Rc::new(RefCell::new(Some(Rc::new(move || {
-        let mut f_closure_clone = f_closure_clone.clone();
-        let mut p_closure_clone = p_closure_clone.clone();
-        let mut result_closure_clone = result_closure_clone.clone();
-        let mut valid_closure_clone = valid_closure_clone.clone();
+    let mut d = Rc::new(RefCell::new(Some(AnonymousStruct1 { f: Rc::new(RefCell::new({ let __func_value = (*f.borrow()).clone(); __func_value })), ..AnonymousStruct1::default() })));
+    let d_closure_clone = d.clone(); return Rc::new(RefCell::new(Some(Rc::new(move || -> Rc<RefCell<Option<Config>>> {
+        { let __once = (*d_closure_clone.borrow().as_ref().unwrap()).once.clone(); __once.r#do(|| {
         let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
-        let __go_previous_panic_hook = go_silence_panic_hook();
-        let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let mut p_defer_captured = p_closure_clone.clone(); let valid_defer_captured = valid_closure_clone.clone(); __defer_stack.push(Box::new(move || {
+        let d_defer_captured = d_closure_clone.clone(); __defer_stack.push(Box::new(move || {
         { let __f_holder = Rc::new(RefCell::new(Some(Rc::new(move || {
-        let mut p_defer_captured = p_defer_captured.clone();
-        if let Some(__shared) = go_any_store(&p_defer_captured, go_recover().clone()) { p_defer_captured = __shared; };
-        if !(*valid_defer_captured.borrow().as_ref().unwrap()) {
-        { let __panic_value: Box<dyn Any> = { let __any_holder = p_defer_captured.clone(); let __any_guard = __any_holder.borrow(); match __any_guard.as_ref() { Some(__any) => go_any_clone(__any.as_ref()), None => Box::new(GoNilAny) as Box<dyn Any> } }; let __panic_text = format_any(__panic_value.as_ref()); go_panic_value(__panic_value, __panic_text) };
+        *(*d_defer_captured.borrow().as_ref().unwrap()).f.borrow_mut() = None;
+        { let new_val = go_recover().clone(); (*d_defer_captured.borrow_mut().as_mut().unwrap()).p = new_val; };
+        if !(*(*d_defer_captured.borrow().as_ref().unwrap()).valid.borrow().as_ref().unwrap()) {
+        { let __panic_value: Box<dyn Any> = { let __any_holder = (*d_defer_captured.borrow().as_ref().unwrap()).p.clone(); let __any_guard = __any_holder.borrow(); match __any_guard.as_ref() { Some(__any) => go_any_clone(__any.as_ref()), None => Box::new(GoNilAny) as Box<dyn Any> } }; let __panic_text = format_any(__panic_value.as_ref()); go_panic_value(__panic_value, __panic_text) };
     }
     }) as Rc<dyn Fn() -> ()>))); let __f: Rc<dyn Fn() -> ()> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)() };
     }));
-        { let new_val = { let __f: Rc<dyn Fn() -> Rc<RefCell<Option<Config>>>> = f_closure_clone.borrow().as_ref().unwrap().clone(); (__f)() }; let __moved_val = { let mut __guard = new_val.borrow_mut(); __guard.take() }; *result_closure_clone.borrow_mut() = __moved_val; };
-        *f_closure_clone.borrow_mut() = None;
-        { let new_val = true; *valid_closure_clone.borrow_mut() = Some(new_val); };
+        { let new_val = { let __f_holder = (*d_closure_clone.borrow().as_ref().unwrap()).f.clone(); let __f: Rc<dyn Fn() -> Rc<RefCell<Option<Config>>>> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)() }; let __moved_val = { let mut __guard = new_val.borrow_mut(); __guard.take() }; *(*d_closure_clone.borrow().as_ref().unwrap()).result.borrow_mut() = __moved_val; };
+        { let new_val = true; *(*d_closure_clone.borrow().as_ref().unwrap()).valid.borrow_mut() = Some(new_val); };
         while let Some(f) = __defer_stack.pop() {
             f();
         }
-        }));
-        match __go_panic_result {
-            Ok(__go_value) => {
-                go_restore_panic_hook(__go_previous_panic_hook);
-                __go_value
-            }
-            Err(__go_panic_payload) => {
-                let __go_outer_panic = go_take_panic_payload();
-                go_store_panic_payload(__go_panic_payload);
-                while let Some(f) = __defer_stack.pop() {
-                    if let Err(__go_defer_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
-                        go_store_panic_payload(__go_defer_panic);
-                    }
-                }
-                go_restore_panic_hook(__go_previous_panic_hook);
-                go_resume_unrecovered_panic(__go_outer_panic);
-                ()
-            }
-        }
-    }) as Rc<dyn Fn() -> ()>)));
-    let g_closure_clone = g.clone(); let once_closure_clone = once.clone(); let p_closure_clone = p.clone(); let result_closure_clone = result.clone(); let valid_closure_clone = valid.clone(); return Rc::new(RefCell::new(Some(Rc::new(move || -> Rc<RefCell<Option<Config>>> {
-        { let __once = once_closure_clone.clone(); __once.r#do({ let __once_func = (*g_closure_clone.borrow().as_ref().unwrap()).clone(); move || __once_func() }) };
-        if !(*valid_closure_clone.borrow().as_ref().unwrap()) {
-        { let __panic_value: Box<dyn Any> = { let __any_holder = p_closure_clone.clone(); let __any_guard = __any_holder.borrow(); match __any_guard.as_ref() { Some(__any) => go_any_clone(__any.as_ref()), None => Box::new(GoNilAny) as Box<dyn Any> } }; let __panic_text = format_any(__panic_value.as_ref()); go_panic_value(__panic_value, __panic_text) };
+    }); };
+        if !(*(*d_closure_clone.borrow().as_ref().unwrap()).valid.borrow().as_ref().unwrap()) {
+        { let __panic_value: Box<dyn Any> = { let __any_holder = (*d_closure_clone.borrow().as_ref().unwrap()).p.clone(); let __any_guard = __any_holder.borrow(); match __any_guard.as_ref() { Some(__any) => go_any_clone(__any.as_ref()), None => Box::new(GoNilAny) as Box<dyn Any> } }; let __panic_text = format_any(__panic_value.as_ref()); go_panic_value(__panic_value, __panic_text) };
     }
-        return { let __owned = result_closure_clone.borrow().as_ref().unwrap().__go_value_clone(); Rc::new(RefCell::new(Some(__owned))) };
+        return Rc::new(RefCell::new(Some({ let __selector_holder = (*d_closure_clone.borrow().as_ref().unwrap()).result.clone(); let __selector_guard = __selector_holder.borrow(); let __cloned = __selector_guard.as_ref().unwrap().__go_value_clone(); std::mem::drop(__selector_guard); __cloned })));
     }) as Rc<dyn Fn() -> Rc<RefCell<Option<Config>>>>)));
 }
 
 pub fn __sync__once_values__ptr__config__error(f: Rc<RefCell<Option<Rc<dyn Fn() -> (Rc<RefCell<Option<Config>>>, Rc<RefCell<Option<Rc<dyn StdError>>>>)>>>>) -> Rc<RefCell<Option<Rc<dyn Fn() -> (Rc<RefCell<Option<Config>>>, Rc<RefCell<Option<Rc<dyn StdError>>>>)>>>> {
-    let mut once = GoOnce::new();
-    let mut valid: Rc<RefCell<Option<bool>>> = Rc::new(RefCell::new(Some(false)));
-    let mut p: Rc<RefCell<Option<Box<dyn Any>>>> = Rc::new(RefCell::new(None));
-    let mut r1: Rc<RefCell<Option<Config>>> = Rc::new(RefCell::new(None));
-    let mut __cell_r1_1 = Rc::new(RefCell::new(Some(AnonymousStruct1 { v: r1.clone() })));
-    let mut r2: Rc<RefCell<Option<Rc<dyn StdError>>>> = Rc::new(RefCell::new(None));
-    let __cell_r1_1_closure_clone = __cell_r1_1.clone(); let mut f_closure_clone = f.clone(); let mut p_closure_clone = p.clone(); let mut r2_closure_clone = r2.clone(); let mut valid_closure_clone = valid.clone(); let mut g = Rc::new(RefCell::new(Some(Rc::new(move || {
-        let mut f_closure_clone = f_closure_clone.clone();
-        let mut p_closure_clone = p_closure_clone.clone();
-        let mut r2_closure_clone = r2_closure_clone.clone();
-        let mut valid_closure_clone = valid_closure_clone.clone();
+    let mut d = Rc::new(RefCell::new(Some(AnonymousStruct2 { f: Rc::new(RefCell::new({ let __func_value = (*f.borrow()).clone(); __func_value })), ..AnonymousStruct2::default() })));
+    let d_closure_clone = d.clone(); return Rc::new(RefCell::new(Some(Rc::new(move || -> (Rc<RefCell<Option<Config>>>, Rc<RefCell<Option<Rc<dyn StdError>>>>) {
+        { let __once = (*d_closure_clone.borrow().as_ref().unwrap()).once.clone(); __once.r#do(|| {
         let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
-        let __go_previous_panic_hook = go_silence_panic_hook();
-        let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let mut p_defer_captured = p_closure_clone.clone(); let valid_defer_captured = valid_closure_clone.clone(); __defer_stack.push(Box::new(move || {
+        let d_defer_captured = d_closure_clone.clone(); __defer_stack.push(Box::new(move || {
         { let __f_holder = Rc::new(RefCell::new(Some(Rc::new(move || {
-        let mut p_defer_captured = p_defer_captured.clone();
-        if let Some(__shared) = go_any_store(&p_defer_captured, go_recover().clone()) { p_defer_captured = __shared; };
-        if !(*valid_defer_captured.borrow().as_ref().unwrap()) {
-        { let __panic_value: Box<dyn Any> = { let __any_holder = p_defer_captured.clone(); let __any_guard = __any_holder.borrow(); match __any_guard.as_ref() { Some(__any) => go_any_clone(__any.as_ref()), None => Box::new(GoNilAny) as Box<dyn Any> } }; let __panic_text = format_any(__panic_value.as_ref()); go_panic_value(__panic_value, __panic_text) };
+        *(*d_defer_captured.borrow().as_ref().unwrap()).f.borrow_mut() = None;
+        { let new_val = go_recover().clone(); (*d_defer_captured.borrow_mut().as_mut().unwrap()).p = new_val; };
+        if !(*(*d_defer_captured.borrow().as_ref().unwrap()).valid.borrow().as_ref().unwrap()) {
+        { let __panic_value: Box<dyn Any> = { let __any_holder = (*d_defer_captured.borrow().as_ref().unwrap()).p.clone(); let __any_guard = __any_holder.borrow(); match __any_guard.as_ref() { Some(__any) => go_any_clone(__any.as_ref()), None => Box::new(GoNilAny) as Box<dyn Any> } }; let __panic_text = format_any(__panic_value.as_ref()); go_panic_value(__panic_value, __panic_text) };
     }
     }) as Rc<dyn Fn() -> ()>))); let __f: Rc<dyn Fn() -> ()> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)() };
     }));
-        { let (__tmp_0, __tmp_1) = { let __f: Rc<dyn Fn() -> (Rc<RefCell<Option<Config>>>, Rc<RefCell<Option<Rc<dyn StdError>>>>)> = f_closure_clone.borrow().as_ref().unwrap().clone(); (__f)() }; (*__cell_r1_1_closure_clone.borrow_mut().as_mut().unwrap()).v = __tmp_0.clone(); let __moved_tmp_1 = { let mut __guard = __tmp_1.borrow_mut(); __guard.take() }; *r2_closure_clone.borrow_mut() = __moved_tmp_1; };
-        *f_closure_clone.borrow_mut() = None;
-        { let new_val = true; *valid_closure_clone.borrow_mut() = Some(new_val); };
+        { let (__tmp_0, __tmp_1) = { let __f_holder = (*d_closure_clone.borrow().as_ref().unwrap()).f.clone(); let __f: Rc<dyn Fn() -> (Rc<RefCell<Option<Config>>>, Rc<RefCell<Option<Rc<dyn StdError>>>>)> = __f_holder.borrow().as_ref().unwrap().clone(); (__f)() }; (*d_closure_clone.borrow_mut().as_mut().unwrap()).r1 = __tmp_0.clone(); let __moved_tmp_1 = { let mut __guard = __tmp_1.borrow_mut(); __guard.take() }; *(*d_closure_clone.borrow().as_ref().unwrap()).r2.borrow_mut() = __moved_tmp_1; };
+        { let new_val = true; *(*d_closure_clone.borrow().as_ref().unwrap()).valid.borrow_mut() = Some(new_val); };
         while let Some(f) = __defer_stack.pop() {
             f();
         }
-        }));
-        match __go_panic_result {
-            Ok(__go_value) => {
-                go_restore_panic_hook(__go_previous_panic_hook);
-                __go_value
-            }
-            Err(__go_panic_payload) => {
-                let __go_outer_panic = go_take_panic_payload();
-                go_store_panic_payload(__go_panic_payload);
-                while let Some(f) = __defer_stack.pop() {
-                    if let Err(__go_defer_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
-                        go_store_panic_payload(__go_defer_panic);
-                    }
-                }
-                go_restore_panic_hook(__go_previous_panic_hook);
-                go_resume_unrecovered_panic(__go_outer_panic);
-                ()
-            }
-        }
-    }) as Rc<dyn Fn() -> ()>)));
-    let __cell_r1_1_closure_clone = __cell_r1_1.clone(); let g_closure_clone = g.clone(); let once_closure_clone = once.clone(); let p_closure_clone = p.clone(); let r2_closure_clone = r2.clone(); let valid_closure_clone = valid.clone(); return Rc::new(RefCell::new(Some(Rc::new(move || -> (Rc<RefCell<Option<Config>>>, Rc<RefCell<Option<Rc<dyn StdError>>>>) {
-        { let __once = once_closure_clone.clone(); __once.r#do({ let __once_func = (*g_closure_clone.borrow().as_ref().unwrap()).clone(); move || __once_func() }) };
-        if !(*valid_closure_clone.borrow().as_ref().unwrap()) {
-        { let __panic_value: Box<dyn Any> = { let __any_holder = p_closure_clone.clone(); let __any_guard = __any_holder.borrow(); match __any_guard.as_ref() { Some(__any) => go_any_clone(__any.as_ref()), None => Box::new(GoNilAny) as Box<dyn Any> } }; let __panic_text = format_any(__panic_value.as_ref()); go_panic_value(__panic_value, __panic_text) };
+    }); };
+        if !(*(*d_closure_clone.borrow().as_ref().unwrap()).valid.borrow().as_ref().unwrap()) {
+        { let __panic_value: Box<dyn Any> = { let __any_holder = (*d_closure_clone.borrow().as_ref().unwrap()).p.clone(); let __any_guard = __any_holder.borrow(); match __any_guard.as_ref() { Some(__any) => go_any_clone(__any.as_ref()), None => Box::new(GoNilAny) as Box<dyn Any> } }; let __panic_text = format_any(__panic_value.as_ref()); go_panic_value(__panic_value, __panic_text) };
     }
-        return ({ let __return_value_0 = (*__cell_r1_1_closure_clone.borrow().as_ref().unwrap()).v.clone(); __return_value_0 }, { let __err_source = r2_closure_clone.clone(); let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) });
+        return ({ let __return_value_0 = (*d_closure_clone.borrow().as_ref().unwrap()).r1.clone(); __return_value_0 }, { let __return_value_1 = { let __err_source = { let __field = (*d_closure_clone.borrow().as_ref().unwrap()).r2.clone(); __field }; let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) }; __return_value_1 });
     }) as Rc<dyn Fn() -> (Rc<RefCell<Option<Config>>>, Rc<RefCell<Option<Rc<dyn StdError>>>>)>)));
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Clone)]
 pub struct AnonymousStruct1 {
-    pub v: Rc<RefCell<Option<Config>>>,
+    pub f: Rc<RefCell<Option<Rc<dyn Fn() -> Rc<RefCell<Option<Config>>>>>>>,
+    pub once: GoOnce,
+    pub valid: Rc<RefCell<Option<bool>>>,
+    pub p: Rc<RefCell<Option<Box<dyn Any>>>>,
+    pub result: Rc<RefCell<Option<Config>>>,
 }
 impl AnonymousStruct1 {
     pub fn __go_value_clone(&self) -> Self {
-        let __go_clone_0_0 = self.v.clone();
+        let __go_clone_0_0 = { let __guard = self.f.borrow(); Rc::new(RefCell::new((*__guard).clone())) };
+        let __go_clone_1_0 = self.once.clone();
+        let __go_clone_2_0 = { let __guard = self.valid.borrow(); Rc::new(RefCell::new((*__guard).clone())) };
+        let __go_clone_3_0 = self.p.clone();
+        let __go_clone_4_0 = { let __guard = self.result.borrow(); Rc::new(RefCell::new((*__guard).as_ref().map(|__go_field| __go_field.__go_value_clone()))) };
         Self {
-            v: __go_clone_0_0,
+            f: __go_clone_0_0,
+            once: __go_clone_1_0,
+            valid: __go_clone_2_0,
+            p: __go_clone_3_0,
+            result: __go_clone_4_0,
         }
     }
 }
 
 
+impl Default for AnonymousStruct1 {
+    fn default() -> Self {
+        let __go_default_0_0 = Rc::new(RefCell::new(None));
+        let __go_default_1_0 = GoOnce::new();
+        let __go_default_2_0 = Rc::new(RefCell::new(Some(false)));
+        let __go_default_3_0 = Rc::new(RefCell::new(None));
+        let __go_default_4_0 = Rc::new(RefCell::new(Some(Config::default())));
+        Self {
+            f: __go_default_0_0,
+            once: __go_default_1_0,
+            valid: __go_default_2_0,
+            p: __go_default_3_0,
+            result: __go_default_4_0,
+        }
+    }
+}
+
 impl std::fmt::Display for AnonymousStruct1 {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let __go_fmt_0 = format!("{}", { let __guard = self.v.borrow(); match __guard.as_ref() { Some(__v) => format!("{:p}", __v as *const _), None => "<nil>".to_string() } });
-        write!(f, "{{{}}}", __go_fmt_0)
+        let __go_fmt_0 = format!("{}", "<func>");
+        let __go_fmt_1 = format!("{}", (*self.valid.borrow().as_ref().unwrap()));
+        let __go_fmt_2 = format!("{}", match self.p.borrow().as_ref() { Some(__v) => format_any_nested(__v.as_ref()), None => "<nil>".to_string() });
+        let __go_fmt_3 = format!("{}", (*self.result.borrow().as_ref().unwrap()));
+        write!(f, "{{{} {} {} {}}}", __go_fmt_0, __go_fmt_1, __go_fmt_2, __go_fmt_3)
+    }
+}
+
+
+#[derive(Clone)]
+pub struct AnonymousStruct2 {
+    pub f: Rc<RefCell<Option<Rc<dyn Fn() -> (Rc<RefCell<Option<Config>>>, Rc<RefCell<Option<Rc<dyn StdError>>>>)>>>>,
+    pub once: GoOnce,
+    pub valid: Rc<RefCell<Option<bool>>>,
+    pub p: Rc<RefCell<Option<Box<dyn Any>>>>,
+    pub r1: Rc<RefCell<Option<Config>>>,
+    pub r2: Rc<RefCell<Option<Rc<dyn StdError>>>>,
+}
+impl AnonymousStruct2 {
+    pub fn __go_value_clone(&self) -> Self {
+        let __go_clone_0_0 = { let __guard = self.f.borrow(); Rc::new(RefCell::new((*__guard).clone())) };
+        let __go_clone_1_0 = self.once.clone();
+        let __go_clone_2_0 = { let __guard = self.valid.borrow(); Rc::new(RefCell::new((*__guard).clone())) };
+        let __go_clone_3_0 = self.p.clone();
+        let __go_clone_4_0 = self.r1.clone();
+        let __go_clone_5_0 = self.r2.clone();
+        Self {
+            f: __go_clone_0_0,
+            once: __go_clone_1_0,
+            valid: __go_clone_2_0,
+            p: __go_clone_3_0,
+            r1: __go_clone_4_0,
+            r2: __go_clone_5_0,
+        }
+    }
+}
+
+
+impl Default for AnonymousStruct2 {
+    fn default() -> Self {
+        let __go_default_0_0 = Rc::new(RefCell::new(None));
+        let __go_default_1_0 = GoOnce::new();
+        let __go_default_2_0 = Rc::new(RefCell::new(Some(false)));
+        let __go_default_3_0 = Rc::new(RefCell::new(None));
+        let __go_default_4_0 = Rc::new(RefCell::new(None));
+        let __go_default_5_0 = Rc::new(RefCell::new(None));
+        Self {
+            f: __go_default_0_0,
+            once: __go_default_1_0,
+            valid: __go_default_2_0,
+            p: __go_default_3_0,
+            r1: __go_default_4_0,
+            r2: __go_default_5_0,
+        }
+    }
+}
+
+impl std::fmt::Display for AnonymousStruct2 {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let __go_fmt_0 = format!("{}", "<func>");
+        let __go_fmt_1 = format!("{}", (*self.valid.borrow().as_ref().unwrap()));
+        let __go_fmt_2 = format!("{}", match self.p.borrow().as_ref() { Some(__v) => format_any_nested(__v.as_ref()), None => "<nil>".to_string() });
+        let __go_fmt_3 = format!("{}", { let __guard = self.r1.borrow(); match __guard.as_ref() { Some(__v) => format!("{:p}", __v as *const _), None => "<nil>".to_string() } });
+        let __go_fmt_4 = format!("{}", match self.r2.borrow().as_ref() { Some(__v) => format!("{}", __v), None => "<nil>".to_string() });
+        write!(f, "{{{} {} {} {} {}}}", __go_fmt_0, __go_fmt_1, __go_fmt_2, __go_fmt_3, __go_fmt_4)
     }
 }

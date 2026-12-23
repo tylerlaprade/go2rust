@@ -209,25 +209,19 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
         };
     }
     go_panic_display_text!(i64, i32, i16, i8, u64, u32, u16, u8, usize, isize, bool, char);
-    // Go prints a float in a panic as +1.500000e+000; a float32 is widened
-    // to float64 first, as Go's print does.
     let __float = __payload
         .downcast_ref::<f64>()
-        .copied()
-        .or_else(|| __payload.downcast_ref::<f32>().map(|__value| *__value as f64));
-    if let Some(__value) = __float {
-        if __value.is_nan() {
-            return String::from("NaN");
+        .map(|__value| (format!("{:e}", __value), __value.to_string()))
+        .or_else(|| __payload.downcast_ref::<f32>().map(|__value| (format!("{:e}", __value), __value.to_string())));
+    if let Some((__scientific, __plain)) = __float {
+        let Some((__digits, __exponent)) = __scientific.split_once('e') else {
+            return __plain.replace("inf", "Inf").replacen("Inf", if __plain.starts_with('-') { "Inf" } else { "+Inf" }, 1);
+        };
+        let __exponent: i32 = __exponent.parse().unwrap();
+        if (-4..6).contains(&__exponent) {
+            return __plain;
         }
-        if __value.is_infinite() {
-            return String::from(if __value > 0.0 { "+Inf" } else { "-Inf" });
-        }
-        let __text = format!("{:+.6e}", __value);
-        if let Some((__mantissa, __exponent)) = __text.split_once('e') {
-            let __exponent: i32 = __exponent.parse().unwrap_or(0);
-            return format!("{}e{}{:03}", __mantissa, if __exponent < 0 { '-' } else { '+' }, __exponent.abs());
-        }
-        return __text;
+        return format!("{}e{}{:02}", __digits, if __exponent < 0 { '-' } else { '+' }, __exponent.abs());
     }
     String::from(GO_UNPRINTABLE_PANIC_VALUE)
 }
@@ -271,6 +265,8 @@ fn main() {
     ::crypto_internal_fips140_sha256::__go_init_all();
     ::crypto_internal_fips140deps_byteorder::__go_init_all();
     ::crypto_internal_fips140deps_godebug::__go_init_all();
+    ::crypto_internal_fips140only::__go_init_all();
+    ::crypto_internal_rand::__go_init_all();
     ::crypto_internal_randutil::__go_init_all();
     ::crypto_rand::__go_init_all();
     ::crypto_sha256::__go_init_all();
@@ -285,6 +281,7 @@ fn main() {
     ::internal_filepathlite::__go_init_all();
     ::internal_godebug::__go_init_all();
     ::internal_godebugs::__go_init_all();
+    ::internal_strconv::__go_init_all();
     ::internal_stringslite::__go_init_all();
     ::io::__go_init_all();
     ::math::__go_init_all();
@@ -370,7 +367,7 @@ fn main() {
         }))).lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap()))).lock().unwrap().as_ref().unwrap())));
         (*uc.lock().unwrap().as_ref().unwrap()).close();
         (*ul.lock().unwrap().as_ref().unwrap()).close();
-        let mut mac = hmac::new({ let __go_arg = crypto_sha256::new; __go_arg }, Arc::new(GoCell::new(Some(("key".to_string()).as_bytes().to_go_slice()))));
+        let mut mac = hmac::new(Arc::new(GoCell::new(Some(Arc::new(move || -> Arc<GoCell<Option<Box<dyn hash::r#mod::Hash_ + Send + Sync>>>> { crypto_sha256::new() }) as Arc<dyn Fn() -> Arc<GoCell<Option<Box<dyn hash::r#mod::Hash_ + Send + Sync>>>> + Send + Sync>))), Arc::new(GoCell::new(Some(("key".to_string()).as_bytes().to_go_slice()))));
         { let __method_args = (Arc::new(GoCell::new(Some(("msg".to_string()).as_bytes().to_go_slice()))),); { let __recv = mac.clone(); let __recv_ptr: *mut Box<dyn hash::r#mod::Hash_ + Send + Sync> = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Box<dyn hash::r#mod::Hash_ + Send + Sync> }; let __result = unsafe { &mut *__recv_ptr }.write(__method_args.0); __result } };
         println!("{}", format!("{}", (*Arc::new(GoCell::new(Some({ let __s = &((*encoding_hex::encode_to_string({ let __recv = (*mac.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.sum(Arc::new(GoCell::new(None))); __result }).lock().unwrap().as_ref().unwrap()).clone()); let __high = (16) as usize; __s[..__high].to_string() }))).lock().unwrap().as_ref().unwrap())));
         let (mut block, _) = aes::new_cipher(bytes::repeat(Arc::new(GoCell::new(Some(vec![1 as u8]))), Arc::new(GoCell::new(Some(32)))));

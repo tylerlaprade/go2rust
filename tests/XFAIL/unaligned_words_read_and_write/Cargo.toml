@@ -2,12 +2,15 @@
 [workspace]
 members = [
     ".",
+    "vendor/crypto_internal_constanttime",
     "vendor/crypto_internal_fips140_alias",
     "vendor/crypto_internal_fips140_subtle",
+    "vendor/crypto_internal_fips140deps_byteorder",
     "vendor/crypto_subtle",
     "vendor/encoding_hex",
     "vendor/go2rust_stdlib_stubs",
     "vendor/internal_bytealg",
+    "vendor/internal_byteorder",
     "vendor/internal_stringslite",
     "vendor/io",
     "vendor/math_bits",
@@ -29,12 +32,15 @@ path = "main.rs"
 overflow-checks = false
 
 [dependencies]
+crypto_internal_constanttime = { path = "vendor/crypto_internal_constanttime" }
 crypto_internal_fips140_alias = { path = "vendor/crypto_internal_fips140_alias" }
 crypto_internal_fips140_subtle = { path = "vendor/crypto_internal_fips140_subtle" }
+crypto_internal_fips140deps_byteorder = { path = "vendor/crypto_internal_fips140deps_byteorder" }
 crypto_subtle = { path = "vendor/crypto_subtle" }
 encoding_hex = { path = "vendor/encoding_hex" }
 go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
 internal_bytealg = { path = "vendor/internal_bytealg" }
+internal_byteorder = { path = "vendor/internal_byteorder" }
 internal_stringslite = { path = "vendor/internal_stringslite" }
 io = { path = "vendor/io" }
 math_bits = { path = "vendor/math_bits" }
