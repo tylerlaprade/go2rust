@@ -4,55 +4,31 @@ on:
     branches: [cw/positions]
 permissions:
   contents: read
-env:
-  CARGO_BUILD_JOBS: 3
-  GOMAXPROCS: 3
 jobs:
-  windows:
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        os: [windows-11-arm, windows-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      CARGO_BUILD_JOBS: 3
+      GOMAXPROCS: 3
+      CARGO_INCREMENTAL: "0"
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: 3ae549f37dcf41c324fc650404ef6661459cbfb2
-      - uses: actions/checkout@v4
-        with:
-          path: trial
-          fetch-depth: 0
-      - name: Apply the new position code to the Windows trial
-        shell: bash
-        run: |
-          git -C trial diff 7ffc67429 HEAD -- rt/build.rs | git apply
-          cp trial/cmd/go2rust-rules/positions.go cmd/go2rust-rules/
-          cp -R trial/rt/positions/. rt/positions/
-          cp -R trial/rt/src/lines/. rt/src/lines/
-          cp trial/rt/src/{lines,panic}.rs rt/src/
-          cp -R trial/tools/internal tools/
-          cp -R trial/tools/testdata/positions/. tools/testdata/positions/
-          cp trial/tools/positions/main.go tools/positions/
-          sed -i '/let mut frames = crate::lines::stack();/a\    if frames.is_empty() { return 0; }' rt/src/native/runtime.rs
       - uses: ./.github/actions/rules-setup
-      - name: Prepare Boehm
-        shell: pwsh
+      - name: Check the default linker, including stripped release
         run: |
-          $env:VCPKG_ROOT = $env:VCPKG_INSTALLATION_ROOT
-          "VCPKG_ROOT=$env:VCPKG_ROOT" >> $env:GITHUB_ENV
-          $arch = switch ($env:RUNNER_ARCH) {
-            'X64' { 'x64' }
-            'ARM64' { 'arm64' }
-            default { throw "Unexpected architecture $env:RUNNER_ARCH" }
-          }
-          vcpkg install "bdwgc:$arch-windows-static-md"
-      - name: Compare positions
-        shell: bash
+          go build -o "$RUNNER_TEMP/translate" ./cmd/go2rust-rules
+          "$RUNNER_TEMP/translate" -targets linux/amd64 -runtime "$PWD/rt" -cache "$RUNNER_TEMP/cache" "$PWD/tools/testdata/positions" "$RUNNER_TEMP/positions"
+          go run ./tools/positions "$RUNNER_TEMP/positions"
+      - name: Check GNU ld and LLD with GCC and Clang by absolute path
+        if: always()
         run: |
-          go build -o rules.exe ./cmd/go2rust-rules
-          ./rules.exe -targets windows/$(go env GOARCH) -runtime rt -cache "$PWD/std" ./tools/testdata/positions "$PWD/out/positions"
-          GO2RUST_LINK_STATS="$PWD/times" go run ./tools/positions "$PWD/out/positions" || { cat times || true; exit 1; }
-          cat times
-
+          cd "$RUNNER_TEMP/positions"
+          for driver in -Clink-arg=-fuse-ld=bfd -Clink-arg=-fuse-ld=lld -Clinker=/usr/bin/clang; do
+            RUSTFLAGS="-Awarnings $driver" cargo build --release
+            ./target/release/positions >trace 2>&1 || test $? -eq 2
+            grep 'main.go:17 true' trace
+            grep 'main.go:18: logged' trace
+            grep 'in defer true' trace
+            grep 'main.go:21' trace
+          done
