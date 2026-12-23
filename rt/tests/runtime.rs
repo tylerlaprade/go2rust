@@ -554,7 +554,10 @@ fn profile_stacks_share_the_record() {
 
 fn main() {
     gort::gc::init();
-    let tests: &[(&str, fn())] = &[("arrays_larger_than_the_stack", arrays_larger_than_the_stack), ("append_with_spare_capacity", append_with_spare_capacity), ("append_shared_storage", append_shared_storage), ("profile_stacks_share_the_record", profile_stacks_share_the_record), ("switches_there_and_back", switches_there_and_back), ("thread_locals_hold_objects", thread_locals_hold_objects), #[cfg(target_os = "macos")] ("variadic_c_functions_get_their_arguments", variadic_c_functions_get_their_arguments), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("function_objects", function_objects), ("self_referring_generic_types_are_described", self_referring_generic_types_are_described), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
+    let tests: &[(&str, fn())] = &[
+        #[cfg(windows)]
+        ("windows_call_arguments", windows_call_arguments),
+        ("arrays_larger_than_the_stack", arrays_larger_than_the_stack), ("append_with_spare_capacity", append_with_spare_capacity), ("append_shared_storage", append_shared_storage), ("profile_stacks_share_the_record", profile_stacks_share_the_record), ("switches_there_and_back", switches_there_and_back), ("thread_locals_hold_objects", thread_locals_hold_objects), #[cfg(target_os = "macos")] ("variadic_c_functions_get_their_arguments", variadic_c_functions_get_their_arguments), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("function_objects", function_objects), ("self_referring_generic_types_are_described", self_referring_generic_types_are_described), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
     thread_locals_hold_objects();
     let filter = std::env::args().nth(1).filter(|a| !a.starts_with('-'));
     let mut failed = 0;
@@ -679,4 +682,28 @@ fn arrays_larger_than_the_stack() {
         send.send(()).unwrap();
     }).join();
     receive.recv().unwrap();
+}
+
+#[cfg(windows)]
+fn windows_call_arguments() {
+    use gort::go::Variadic;
+    use gort::native::syscall::syscalln;
+    use gort::Slice;
+
+    extern "system" fn odd(a: usize, b: usize, c: usize, d: usize, e: usize, f: usize, g: usize, h: usize, i: usize, j: usize, k: usize) -> usize {
+        let words = [a, b, c, d, e, f, g, h, i, j, k];
+        let value = words.iter().fold(0usize, |v, x| (v << 4) | x);
+        unsafe { windows_sys::Win32::Foundation::SetLastError(42) };
+        value
+    }
+
+    extern "system" fn even(a: usize, b: usize, c: usize, d: usize, e: usize, f: usize, g: usize, h: usize, i: usize, j: usize) -> usize {
+        odd(a, b, c, d, e, f, g, h, i, j, 0)
+    }
+
+    let args = Slice::from_vec((1usize..=11).collect());
+    for (f, n, want) in [(odd as *const (), 11, 0x123456789ab), (even as *const (), 10, 0x123456789a0)] {
+        let (value, _, error) = syscalln::<usize>(f as usize, n, Variadic(args));
+        assert_eq!((value, error), (want, 42));
+    }
 }
