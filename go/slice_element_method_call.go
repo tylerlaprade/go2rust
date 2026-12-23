@@ -59,7 +59,6 @@ func writeSliceElementMethodCall(out *strings.Builder, sel *ast.SelectorExpr, ca
 	if !methodCallNeedsMutableReceiver(sel) {
 		return false
 	}
-	// The element is a struct held in the slice's array.
 	elemType := typeInfo.GetType(indexExpr)
 	if elemType == nil {
 		return false
@@ -68,7 +67,9 @@ func writeSliceElementMethodCall(out *strings.Builder, sel *ast.SelectorExpr, ca
 	if !ok {
 		return false
 	}
-	if _, ok := named.Underlying().(*types.Struct); !ok {
+	switch named.Underlying().(type) {
+	case *types.Struct, *types.Basic, *types.Slice, *types.Array, *types.Map:
+	default:
 		return false
 	}
 	root := methodReceiverRootIdent(indexExpr.X)

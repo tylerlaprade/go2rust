@@ -6304,14 +6304,28 @@ func writeSlicesContainsPointerIdentity(out *strings.Builder, call *ast.CallExpr
 	return true
 }
 
+func writeSliceCopyKeepingNil(out *strings.Builder, arg ast.Expr) {
+	if _, _, named := namedSliceTypeForExpr(arg); named || sliceConversionSourceIsBare(arg) {
+		WriteWrapperPrefix(out)
+		writeUnwrappedSliceClone(out, arg)
+		WriteWrapperSuffix(out)
+		return
+	}
+	trackWrapperImports()
+	out.WriteString("{ let __source = ")
+	writeSliceCellHandle(out, arg)
+	out.WriteString("; let __elements = __source")
+	WriteBorrowMethod(out, false)
+	out.WriteString(".as_ref().map(|__v| __v.iter().cloned().collect::<Vec<_>>()); ")
+	out.WriteString(GetOuterWrapperType() + "::new(" + GetInnerWrapperType() + "::new(__elements)) }")
+}
+
 func transpileSlicesClone(out *strings.Builder, call *ast.CallExpr) {
 	if len(call.Args) != 1 {
 		out.WriteString("/* ERROR: slices.Clone expects 1 argument */")
 		return
 	}
-	WriteWrapperPrefix(out)
-	writeUnwrappedSliceClone(out, call.Args[0])
-	WriteWrapperSuffix(out)
+	writeSliceCopyKeepingNil(out, call.Args[0])
 }
 
 func transpileSlicesClip(out *strings.Builder, call *ast.CallExpr) {
@@ -6319,9 +6333,7 @@ func transpileSlicesClip(out *strings.Builder, call *ast.CallExpr) {
 		out.WriteString("/* ERROR: slices.Clip expects 1 argument */")
 		return
 	}
-	WriteWrapperPrefix(out)
-	writeUnwrappedSliceClone(out, call.Args[0])
-	WriteWrapperSuffix(out)
+	writeSliceCopyKeepingNil(out, call.Args[0])
 }
 
 func transpileSlicesDelete(out *strings.Builder, call *ast.CallExpr) {

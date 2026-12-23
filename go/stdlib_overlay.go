@@ -94,6 +94,16 @@ var stdlibOverlayTransforms = map[string]map[string]func([]byte) []byte{
 	"internal/chacha8rand": {
 		"chacha8.go": removeAssemblyOffsetConstants,
 	},
+	"compress/flate": {
+		"huffman_bit_writer.go": copyHistogramsIntoLiteralFreq,
+		"deflatefast.go":        makeHashTables,
+		"level1.go":             keepHashTablesInSlices,
+		"level2.go":             keepHashTablesInSlices,
+		"level3.go":             keepHashTablesInSlices,
+		"level4.go":             keepHashTablesInSlices,
+		"level5.go":             keepHashTablesInSlices,
+		"level6.go":             keepHashTablesInSlices,
+	},
 	"go/token": {
 		"tree.go": keepFilesInASortedSlice,
 	},
@@ -109,7 +119,7 @@ var stdlibOverlayTransforms = map[string]map[string]func([]byte) []byte{
 		"iter.go": namePullStates,
 	},
 	"math/rand/v2": {
-		"rand.go": replaceGenericMethod,
+		"rand.go": inlineGenericMethodIntoN,
 	},
 	"crypto/internal/constanttime": {
 		"constant_time.go": spellOutBoolToUint8,
@@ -160,10 +170,45 @@ func namePullStates(source []byte) []byte {
 	return source
 }
 
-func replaceGenericMethod(source []byte) []byte {
+func copyHistogramsIntoLiteralFreq(source []byte) []byte {
 	return []byte(strings.NewReplacer(
-		"func (r *Rand) N[Int intType](n Int) Int {", "func randN[Int intType](r *Rand, n Int) Int {",
-		"return globalRand.N(n)", "return randN(globalRand, n)",
+		"*(*[256]uint16)(w.literalFreq[:]) = t.litHist", "copy(w.literalFreq[:256], t.litHist[:])",
+		"*(*[32]uint16)(w.literalFreq[256:]) = t.extraHist", "copy(w.literalFreq[256:], t.extraHist[:])",
+	).Replace(string(source)))
+}
+
+var hashTableField = regexp.MustCompile(`(?m)^(\s+b?[tT]able\s+)\[\w+\](tableEntry\w*)$`)
+
+func keepHashTablesInSlices(source []byte) []byte {
+	return hashTableField.ReplaceAll(source, []byte("${1}[]${2}"))
+}
+
+func makeHashTables(source []byte) []byte {
+	encoder := "fastGen: fastGen{cur: maxStoreBlockSize}}"
+	withTables := func(level, tables string) []string {
+		return []string{"&fastEncL" + level + "{" + encoder, "&fastEncL" + level + "{" + strings.TrimSuffix(encoder, "}") + ", " + tables + "}"}
+	}
+	return []byte(strings.NewReplacer(slices.Concat(
+		withTables("1", "table: make([]tableEntry, tableSize)"),
+		withTables("2", "table: make([]tableEntry, l2TableSize)"),
+		withTables("3", "table: make([]tableEntryPrev, l3TableSize)"),
+		withTables("4", "table: make([]tableEntry, tableSize), bTable: make([]tableEntry, tableSize)"),
+		withTables("5", "table: make([]tableEntry, tableSize), bTable: make([]tableEntryPrev, tableSize)"),
+		withTables("6", "table: make([]tableEntry, tableSize), bTable: make([]tableEntryPrev, tableSize)"),
+	)...).Replace(string(source)))
+}
+
+var genericRandMethod = regexp.MustCompile(`(?s)func \(r \*Rand\) N\[Int intType\]\(n Int\) Int (\{\n.*?\n\})\n`)
+
+func inlineGenericMethodIntoN(source []byte) []byte {
+	method := genericRandMethod.FindSubmatch(source)
+	if method == nil {
+		return source
+	}
+	body := strings.ReplaceAll(string(method[1]), "r.", "globalRand.")
+	return []byte(strings.NewReplacer(
+		string(method[0]), "",
+		"{\n\treturn globalRand.N(n)\n}", body,
 	).Replace(string(source)))
 }
 

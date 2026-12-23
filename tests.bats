@@ -1267,6 +1267,10 @@ run_xfail_test() {
     run_test "tests/atomic_add_int64_deltas_goroutines"
 }
 
+@test "atomic_and_or_return_the_old_value" {
+    run_test "tests/atomic_and_or_return_the_old_value"
+}
+
 @test "atomic_captured_element_pointers" {
     run_test "tests/atomic_captured_element_pointers"
 }
@@ -3227,6 +3231,10 @@ run_xfail_test() {
     run_test "tests/flag_writer_output"
 }
 
+@test "flate_levels_match_go" {
+    run_test "tests/flate_levels_match_go"
+}
+
 @test "float_constant_expressions_fold" {
     run_test "tests/float_constant_expressions_fold"
 }
@@ -3975,6 +3983,10 @@ run_xfail_test() {
     run_test "tests/index_unions_of_slices_and_arrays"
 }
 
+@test "index_with_integer_type_parameter" {
+    run_test "tests/index_with_integer_type_parameter"
+}
+
 @test "infinite_loop_tuple_return" {
     run_test "tests/infinite_loop_tuple_return"
 }
@@ -4149,6 +4161,10 @@ run_xfail_test() {
 
 @test "interface_map_values_print_type_goroutines" {
     run_test "tests/interface_map_values_print_type_goroutines"
+}
+
+@test "interface_method_from_embedded_struct_mutates" {
+    run_test "tests/interface_method_from_embedded_struct_mutates"
 }
 
 @test "interface_method_nil_argument" {
@@ -6623,6 +6639,10 @@ run_xfail_test() {
     run_test "tests/pointer_in_interface_asserts_to_interface_goroutines"
 }
 
+@test "pointer_method_on_defined_type_element" {
+    run_test "tests/pointer_method_on_defined_type_element"
+}
+
 @test "pointer_method_reads_receiver_again" {
     run_test "tests/pointer_method_reads_receiver_again"
 }
@@ -8197,6 +8217,10 @@ run_xfail_test() {
 
 @test "slices_clip_append" {
     run_test "tests/slices_clip_append"
+}
+
+@test "slices_clone_in_another_package" {
+    run_test "tests/slices_clone_in_another_package"
 }
 
 @test "slices_clone_pointer_slice" {

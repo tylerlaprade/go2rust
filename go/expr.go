@@ -28,6 +28,9 @@ func writeExpressionAsUsize(out *strings.Builder, expr ast.Expr) {
 	if writeNamedIntegerExpressionAsUsize(out, expr) {
 		return
 	}
+	if writeIntegerTypeParamToRustNumericConversion(out, expr, "usize") {
+		return
+	}
 	if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.NeedsUnwrapping(expr) {
 		out.WriteString("(*")
 		TranspileExpression(out, expr)
@@ -31442,6 +31445,9 @@ func sourceTypeParamSliceCallReturnsConcreteSlice(call *ast.CallExpr) bool {
 }
 
 func sourceFunctionSignatureForCall(call *ast.CallExpr) (*types.Signature, bool) {
+	if GetStdlibHandler(call) != nil {
+		return nil, false
+	}
 	fn := sourceFunctionObjectForCall(call)
 	if fn == nil {
 		return nil, false
