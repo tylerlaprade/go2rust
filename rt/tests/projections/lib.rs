@@ -2,14 +2,78 @@
 pub mod mem;
 #[path = "../../src/projection.rs"]
 mod projection;
+#[cfg(test)]
+mod sharing;
+#[path = "../../src/slice.rs"]
+pub mod slice;
 
 mod gc {
-    pub fn alloc_no_pointers<T>(_: usize) -> *mut T {
-        unreachable!()
+    pub fn alloc_no_pointers<T: crate::mem::Zero>(n: usize) -> *mut T {
+        let values: Vec<T> = (0..n).map(|_| T::zero()).collect();
+        Box::leak(values.into_boxed_slice()).as_mut_ptr()
+    }
+}
+
+mod string {
+    pub struct GoString;
+
+    impl GoString {
+        pub fn as_bytes(&self) -> &[u8] {
+            unreachable!()
+        }
+    }
+}
+
+mod go {
+    pub struct Type(usize);
+
+    impl Type {
+        pub fn size(&self) -> usize {
+            self.0
+        }
+    }
+
+    pub trait GoValue: crate::mem::Zero + Clone + 'static {
+        fn go_type() -> &'static Type;
+    }
+
+    impl GoValue for isize {
+        fn go_type() -> &'static Type {
+            &Type(std::mem::size_of::<isize>())
+        }
+    }
+
+    pub fn has_pointers(_: &Type) -> bool {
+        false
+    }
+
+    pub fn go_index(i: isize, len: usize) -> usize {
+        usize::try_from(i).ok().filter(|i| *i < len).unwrap()
     }
 }
 
 mod panic {
+    #[derive(Debug)]
+    pub enum Bounds {
+        Index,
+        SliceAlen,
+        SliceAcap,
+        SliceB,
+        Slice3Alen,
+        Slice3Acap,
+        Slice3B,
+        Slice3C,
+        Convert,
+    }
+
+    pub fn bounds(kind: Bounds, i: isize, len: isize) -> ! {
+        panic!("{kind:?} {i} with length {len}")
+    }
+
+    pub fn runtime_error(message: &str) -> ! {
+        panic!("{message}")
+    }
+
     pub fn nil_deref() -> ! {
         panic!("nil pointer")
     }
