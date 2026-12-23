@@ -831,6 +831,11 @@ pub(crate) fn add_timer(when: i64, key: usize, gen: u64) {
     MONITOR.ring(&g);
 }
 
+pub(crate) fn wake_at(g: &mut MutexGuard<'static, World>, until: i64, key: usize) {
+    g.timers.push(Reverse((until, key, 0)));
+    MONITOR.ring(g);
+}
+
 /// time.Sleep: the goroutine waits for the monitor to wake it, and Go's
 /// deadlock check counts it asleep. A thread that is not a goroutine's
 /// sleeps.
@@ -845,8 +850,7 @@ pub fn sleep(d: Duration) {
         let token = 0u8;
         let key = &token as *const u8 as usize;
         let mut g = lock();
-        g.timers.push(Reverse((until, key, 0)));
-        MONITOR.ring(&g);
+        wake_at(&mut g, until, key);
         while crate::native::nanotime() < until {
             g = wait_on(g, key);
         }

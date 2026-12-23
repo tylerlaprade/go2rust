@@ -65,3 +65,6 @@ pub fn runtime_AfterFork() {}
 pub fn runtime_AfterForkInChild() {}
 pub fn runtime_BeforeExec() {}
 pub fn runtime_AfterExec() {}
+
+#[cfg(windows)]
+pub use super::syscall_windows::{compileCallback, syscalln};

@@ -29,8 +29,11 @@ pub mod internal_chacha8rand;
 pub mod internal_coverage_cfile;
 pub mod internal_cpu;
 pub mod internal_godebug;
-#[cfg(unix)]
 pub mod internal_poll;
+#[cfg(unix)]
+mod internal_poll_unix;
+#[cfg(windows)]
+mod internal_poll_windows;
 pub mod internal_reflectlite;
 pub mod internal_runtime_atomic;
 pub mod internal_runtime_exithook;
@@ -42,6 +45,8 @@ pub mod internal_sync;
 pub mod internal_synctest;
 #[cfg(unix)]
 pub mod internal_syscall_unix;
+#[cfg(windows)]
+pub mod internal_syscall_windows;
 pub mod iter;
 pub mod hash_crc32;
 pub mod hash_maphash;
@@ -118,4 +123,11 @@ pub(crate) fn rand64() -> u64 {
         s.set(x);
         x.wrapping_mul(0x2545_F491_4F6C_DD1D)
     })
+}
+
+#[cfg(windows)]
+mod syscall_windows;
+#[cfg(windows)]
+pub mod internal_runtime_syscall_windows {
+    pub use super::syscall_windows::{asmstdcall, StdCall};
 }
