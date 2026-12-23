@@ -138,19 +138,19 @@ pub fn NewSquare(mut label: GoString, mut side: f64) -> Ptr<Square> {
 
 impl Square {
     pub fn String(mut s: Ptr<Square>) -> GoString {
-        return (GoString::lit("square ") + s.with(|v_| v_.Label));
+        return (GoString::lit("square ") + get!(s.Label));
     }
 }
 
 impl Square {
     pub fn Scale(mut s: Ptr<Square>, mut factor: f64) {
         {
-            let value = (s.with(|v_| v_.Rectangle.Max.X) * factor);
-            s.with_mut(|v_| v_.Rectangle.Max.X = value);
+            let value = (get!(s.Rectangle.Max.X) * factor);
+            set!(s.Rectangle.Max.X = value);
         }
         {
-            let value = (s.with(|v_| v_.Rectangle.Max.Y) * factor);
-            s.with_mut(|v_| v_.Rectangle.Max.Y = value);
+            let value = (get!(s.Rectangle.Max.Y) * factor);
+            set!(s.Rectangle.Max.Y = value);
         }
     }
 }
@@ -173,7 +173,7 @@ pub fn describe(mut shape: Shape) -> GoString {
                 GoString::lit("%s, side %.1f"),
                 Variadic(Slice::from(vec![
                     Iface::new(s),
-                    Iface::new(Rectangle::Width(s.with(|v_| v_.Rectangle))),
+                    Iface::new(Rectangle::Width(get!(s.Rectangle))),
                 ])),
             );
         } else if x1.implements(&["Area() float64", "Perimeter() float64", "String() string"]) {
@@ -324,10 +324,10 @@ go_metadata! {
         exported [embedded] Rectangle: Rectangle,
         exported Label: GoString,
     }
-    promoted Area() -> f64 = "Area() float64" => { |v_| Rectangle::Area(v_.Rectangle), |p_| Rectangle::Area(p_.project(|v_| &mut v_.Rectangle).load()) };
-    promoted Height() -> f64 = "Height() float64" => { |v_| Rectangle::Height(v_.Rectangle), |p_| Rectangle::Height(p_.project(|v_| &mut v_.Rectangle).load()) };
-    promoted Perimeter() -> f64 = "Perimeter() float64" => { |v_| Rectangle::Perimeter(v_.Rectangle), |p_| Rectangle::Perimeter(p_.project(|v_| &mut v_.Rectangle).load()) };
+    promoted Area() -> f64 = "Area() float64" => { |v_| Rectangle::Area(v_.Rectangle), |p_| Rectangle::Area(get!(p_.Rectangle)) };
+    promoted Height() -> f64 = "Height() float64" => { |v_| Rectangle::Height(v_.Rectangle), |p_| Rectangle::Height(get!(p_.Rectangle)) };
+    promoted Perimeter() -> f64 = "Perimeter() float64" => { |v_| Rectangle::Perimeter(v_.Rectangle), |p_| Rectangle::Perimeter(get!(p_.Rectangle)) };
     pointer Scale(a0_: f64) -> () = "Scale(float64)";
     pointer String() -> GoString = "String() string";
-    promoted Width() -> f64 = "Width() float64" => { |v_| Rectangle::Width(v_.Rectangle), |p_| Rectangle::Width(p_.project(|v_| &mut v_.Rectangle).load()) };
+    promoted Width() -> f64 = "Width() float64" => { |v_| Rectangle::Width(v_.Rectangle), |p_| Rectangle::Width(get!(p_.Rectangle)) };
 }

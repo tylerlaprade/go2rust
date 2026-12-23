@@ -39,9 +39,9 @@ pub struct InsufficientFundsError {
 impl InsufficientFundsError {
     pub fn Error(mut e: Ptr<InsufficientFundsError>) -> GoString {
         return {
-            let a1 = Iface::new(e.with(|v_| v_.Owner));
-            let a2 = Iface::new(e.with(|v_| v_.Balance));
-            let a3 = Iface::new(e.with(|v_| v_.Wanted));
+            let a1 = Iface::new(get!(e.Owner));
+            let a2 = Iface::new(get!(e.Balance));
+            let a3 = Iface::new(get!(e.Wanted));
             fmt::Sprintf(
                 GoString::lit("%s has %d cents, not %d"),
                 Variadic(Slice::from(vec![a1, a2, a3])),
@@ -69,47 +69,47 @@ pub struct Entry {
 impl Account {
     pub fn Deposit(mut a: Ptr<Account>, mut amount: i64, mut note: GoString) {
         {
-            let value = (a.with(|v_| v_.Balance) + amount);
-            a.with_mut(|v_| v_.Balance = value);
+            let value = (get!(a.Balance) + amount);
+            set!(a.Balance = value);
         }
         {
             let value = {
-                let t1 = a.with(|v_| v_.History);
+                let t1 = get!(a.History);
                 let a2 = Entry {
                     Note: note,
                     Amount: amount,
                 };
                 t1.append(&[a2])
             };
-            a.with_mut(|v_| v_.History = value)
+            set!(a.History = value)
         };
     }
 }
 
 impl Account {
     pub fn Withdraw(mut a: Ptr<Account>, mut amount: i64, mut note: GoString) -> error {
-        if amount > a.with(|v_| v_.Balance) {
+        if amount > get!(a.Balance) {
             return Iface::new(Ptr::new(InsufficientFundsError {
-                Owner: a.with(|v_| v_.Owner),
-                Balance: a.with(|v_| v_.Balance),
+                Owner: get!(a.Owner),
+                Balance: get!(a.Balance),
                 Wanted: amount,
             }))
             .to::<error>();
         }
         {
-            let value = (a.with(|v_| v_.Balance) - amount);
-            a.with_mut(|v_| v_.Balance = value);
+            let value = (get!(a.Balance) - amount);
+            set!(a.Balance = value);
         }
         {
             let value = {
-                let t1 = a.with(|v_| v_.History);
+                let t1 = get!(a.History);
                 let a2 = Entry {
                     Note: note,
                     Amount: (-amount),
                 };
                 t1.append(&[a2])
             };
-            a.with_mut(|v_| v_.History = value)
+            set!(a.History = value)
         };
         return <error as Zero>::zero();
     }
@@ -149,7 +149,7 @@ impl Bank {
         });
         Account::Deposit(account, opening, GoString::lit("opening balance"));
         {
-            let t1 = b.with(|v_| v_.accounts);
+            let t1 = get!(b.accounts);
             t1.insert(owner, account)
         };
         return account;
@@ -158,7 +158,7 @@ impl Bank {
 
 impl Bank {
     pub fn Find(mut b: Ptr<Bank>, mut owner: GoString) -> (Ptr<Account>, error) {
-        let (mut account, mut ok): (Ptr<Account>, bool) = b.with(|v_| v_.accounts).get_ok(&owner);
+        let (mut account, mut ok): (Ptr<Account>, bool) = get!(b.accounts).get_ok(&owner);
         if !ok {
             return (
                 <Ptr<Account> as Zero>::zero(),
@@ -251,10 +251,10 @@ pub fn main_go() {
                         Iface::new(
                             ({
                                 let t3 = short.load();
-                                t3.with(|v_| v_.Wanted)
+                                get!(t3.Wanted)
                             } - {
                                 let t4 = short.load();
-                                t4.with(|v_| v_.Balance)
+                                get!(t4.Balance)
                             }),
                         ),
                     ])),
@@ -277,7 +277,7 @@ pub fn main_go() {
     fmt::Println(Variadic(Slice::from(vec![Iface::new(Account::Summary(
         ada.load(),
     ))])));
-    for (k5, v6) in ada.with(|v_| v_.History).range() {
+    for (k5, v6) in get!(ada.History).range() {
         let mut entry: Entry = v6;
         {
             let a7 = Iface::new(entry.Amount);

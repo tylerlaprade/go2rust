@@ -233,23 +233,33 @@ func (e *Emitter) selectedCall(sel *types.Selection, id *ast.Ident, recv string,
 		return r
 	}
 	path := sel.Index()[:len(sel.Index())-1]
+	var fields string
 	for _, i := range path {
 		st := core(t).(*types.Struct)
-		ft := st.Field(i).Type()
-		p, fieldIsPtr := core(ft).(*types.Pointer)
-		switch {
-		case isPtr && !fieldIsPtr:
-			recv = fmt.Sprintf("%s.project(|v_| &mut v_.%s)", operand(recv), fieldIdent(st, i))
-		case isPtr:
-			recv = fmt.Sprintf("%s.with(|v_| v_.%s)", operand(recv), fieldIdent(st, i))
-		default:
-			recv = fmt.Sprintf("%s.%s", operand(recv), fieldIdent(st, i))
+		t = st.Field(i).Type()
+		field := "." + fieldIdent(st, i)
+		if isPtr {
+			fields += field
+		} else {
+			recv = operand(recv) + field
 		}
-		t = ft
-		if fieldIsPtr {
+		if p, ok := core(t).(*types.Pointer); ok {
+			if isPtr {
+				recv = e.readPlace(recv, fields, t)
+				fields = ""
+			}
 			t = p.Elem()
+			isPtr = true
 		}
-		isPtr = isPtr || fieldIsPtr
+	}
+	_, wantPtr := sig.Recv().Type().(*types.Pointer)
+	if fields != "" {
+		if wantPtr {
+			recv = e.addrPlace(recv, fields)
+		} else {
+			recv = e.readPlace(recv, fields, t)
+			isPtr = false
+		}
 	}
 	if isInterface(sig.Recv().Type()) {
 		// Promoted from an embedded interface field, through that
@@ -266,7 +276,6 @@ func (e *Emitter) selectedCall(sel *types.Selection, id *ast.Ident, recv string,
 		}
 		return e.ifaceCall(static, m, operand(recv), args)
 	}
-	_, wantPtr := sig.Recv().Type().(*types.Pointer)
 	switch {
 	case wantPtr && !isPtr:
 		// A pointer method of a value in a box: Go never puts one in T's

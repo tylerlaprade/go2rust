@@ -1514,15 +1514,6 @@ pub fn go_print(args: &[&dyn crate::print::Printable], ln: bool) {
 /// Runs a program: Go's main on a thread with a large stack, then exit.
 pub use crate::run_main;
 
-// ---- Pointers (2).
-
-impl<T> Ptr<T> {
-    /// A pointer to part of the value this one points to.
-    pub fn project<U>(&self, f: impl FnOnce(&mut T) -> &mut U) -> Ptr<U> {
-        self.field(|p| unsafe { f(&mut *p) as *mut U })
-    }
-}
-
 // ---- Slices (4.3, 4.10).
 
 impl<T: Clone + Zero + 'static> From<Vec<T>> for Slice<T> {
@@ -1968,7 +1959,7 @@ pub mod prelude {
     pub use crate::panic::go_panic;
     pub use crate::slice::{copy_string, Slice};
     pub use crate::string::GoString;
-    pub use crate::{go_interface, go_metadata, go_newtype, go_struct};
+    pub use crate::{addr, get, go_interface, go_metadata, go_newtype, go_struct, set};
 }
 
 /// Negation as Go's: wrapping for integers, unsigned ones included.

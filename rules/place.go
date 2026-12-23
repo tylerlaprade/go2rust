@@ -3,6 +3,7 @@ package rules
 import (
 	"fmt"
 	"go/ast"
+	"go/token"
 	"go/types"
 	"strings"
 
@@ -166,6 +167,17 @@ func (e *Emitter) underPath(path string, t types.Type) string {
 // which takes the value mutably, so a read through it does too.
 const underInPlace = ".under_mut()"
 
+func projection(root, path string) string {
+	if !token.IsIdentifier(root) {
+		root = "(" + root + ")"
+	}
+	return root + path
+}
+
+func methodPath(path string) bool {
+	return strings.Contains(path, underInPlace) || strings.Contains(path, "[gort::At(")
+}
+
 // readPlace reads a copy of the value at a place.
 func (e *Emitter) readPlace(root, path string, t types.Type) string {
 	if path == "" {
@@ -173,6 +185,9 @@ func (e *Emitter) readPlace(root, path string, t types.Type) string {
 	}
 	if root == "" {
 		return path
+	}
+	if !methodPath(path) {
+		return "get!(" + projection(root, path) + ")"
 	}
 	with := "with"
 	if strings.Contains(path, underInPlace) {
@@ -189,12 +204,17 @@ func (e *Emitter) writePlace(root, path, value string) string {
 	if root == "" {
 		return path + " = " + value
 	}
-	if !isSimple(value) {
-		// The value is computed before the store, outside it.
-		t := e.tmpName("value")
-		return fmt.Sprintf("{ let %s = %s; %s.with_mut(|v_| v_%s = %s) }", t, value, root, path, t)
+	store := func(v string) string {
+		if methodPath(path) {
+			return fmt.Sprintf("%s.with_mut(|v_| v_%s = %s)", root, path, v)
+		}
+		return "set!(" + projection(root, path) + " = " + v + ")"
 	}
-	return fmt.Sprintf("%s.with_mut(|v_| v_%s = %s)", root, path, value)
+	if !isSimple(value) {
+		t := e.tmpName("value")
+		return fmt.Sprintf("{ let %s = %s; %s }", t, value, store(t))
+	}
+	return store(value)
 }
 
 // addrPlace is a pointer to a place. A plain variable's address is
@@ -206,7 +226,10 @@ func (e *Emitter) addrPlace(root, path string) string {
 	if root == "" {
 		return unsupported("the address of a plain variable", path)
 	}
-	return fmt.Sprintf("%s.project(|v_| &mut v_%s)", root, path)
+	if methodPath(path) {
+		return fmt.Sprintf("%s.project(|v_| &mut v_%s)", root, path)
+	}
+	return "addr!(" + projection(root, path) + ")"
 }
 
 // block wraps statements and a final expression into one Rust

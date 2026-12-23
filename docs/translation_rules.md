@@ -56,7 +56,7 @@ A function with several results returns a tuple.
 Each variable's shape is decided once, at its declaration, from the function it is declared in (`facts.unwrapPlainVariables` turns this on; with it off, every variable is shared, which is how the rules were first made correct):
 
 - **Shared**, if its address is taken (`&x`, slicing an array `x[:]`, or a pointer-method call on `x`), or a closure captures it and the closure or the function assigns it after the capture (a `return` with values assigns the named results). It is declared as `let x = Ptr::new(v);`, a variable of its own on the heap, and every use is a call: `x.load()` reads a copy, `x.store(v)` writes. `&x` is then `x`.
-- **Plain** otherwise: `let mut x: T = v;` and every use is `x`; a runtime method that only borrows its receiver borrows `x` where it is (`m.insert(k, v)`, `s.append(&[v])`, `ch.send(v)`, `p.with(|v_| v_.f)` for a plain pointer `p`), and so do comparisons, select's channels and a field of `x`, since no expression assigns it. A field or element of it is a path from it, `x.f = v`, with no pointer at the root (2). A closure that captures it moves in its own copy where the closure is made, as Go's would see it: nothing assigns it afterwards.
+- **Plain** otherwise: `let mut x: T = v;` and every use is `x`; a runtime method that only borrows its receiver borrows `x` where it is (`m.insert(k, v)`, `s.append(&[v])`, `ch.send(v)`), and so do comparisons, select's channels and a field of `x`, since no expression assigns it. A field or element of it is a path from it, `x.f = v`, with no pointer at the root (2). A closure that captures it moves in its own copy where the closure is made, as Go's would see it: nothing assigns it afterwards.
 
 A use never decides the shape; it only follows it. Package variables are always shared: other packages and goroutines reach them. Parameters and results follow the same rule as locals, with a shared parameter copied into a cell at the top of the function.
 
@@ -66,8 +66,8 @@ After this analysis, a `Ptr` in the output marks exactly the state Go shares, wh
 
 Go memory is memory: a `Ptr<T>` is an address in it, as a Go pointer is, plus a reference count on the object it points into, which keeps that object alive while any pointer to it exists. A variable, a field, a slice's backing array and a pointee are reached by loads and stores through that address, the way Go reaches them:
 
-- `p.load()` reads a copy of the value; `p.store(v)` writes an already-computed value; `p.with(|v| …)` and `p.with_mut(|v| …)` read and write part of it in place.
-- `p.project(|v| &mut v.f)` is a `Ptr` to field `f` of `*p`; `s.elem_ptr(i)` to element `i` of a slice; `a.elem(i)` to element `i` of an array behind a pointer.
+- `p.load()` reads a copy of the value and `p.store(v)` writes an already-computed value. The macros `get!(p.f)` and `set!(p.f = v)` access just the field at its own address, even when the pointer is unaligned.
+- `addr!(p.f)` points to field `f` of `*p`. The pointer to element `i` is `s.elem_ptr(i)` for a slice and `a.elem(i)` for an array behind a pointer.
 - Nothing is locked, so nothing is held after a call returns, and no rule has to know what else in a statement touches the same variable. A Go program with a data race stays racy in Rust, as it is in Go.
 - `unsafe.Pointer`, `uintptr` conversions, atomics and system calls work on these addresses as they do in Go, so standard library code that relies on them (`math.Float64bits`, `strings.Builder`, `sync/atomic`) translates from source.
 
@@ -108,13 +108,15 @@ A place is something Go can assign to or take the address of. Places are built f
 
 Three operations use a place, each with one rule:
 
-- **Read:** `root.with(|v| v.path)`, or just `x.path` for a plain root.
-- **Write:** evaluate the value first, then `root.with_mut(|v| v.path = value)`, or `x.path = value` for a plain root.
-- **Address** (`&place`): a `Ptr` to the place: the shared variable's own `Ptr`, `p.project(|v| &mut v.f)`, `s.elem_ptr(i)`.
+- **Read** with `get!(root.path)`, or just `x.path` for a plain root.
+- **Write** with `set!(root.path = value)`, or `x.path = value` for a plain root. The macro evaluates the pointer and then the value before checking the pointer and storing.
+- **Address** (`&place`) gives the shared variable's own `Ptr`, `addr!(root.path)` for a projection, or `s.elem_ptr(i)` for a slice element.
+
+For fields and array indices these macros form a raw pointer without borrowing the enclosing value. A computed root goes in parentheses, as in `get!((s.elem_ptr(i)).f)`.
 
 A chain that crosses several roots, as `p.next.next.val` does, reads each intermediate pointer as a value and applies the rule to the last one. That is the same rule applied to each step, not a rule for the combination.
 
-A newtype's contents are the projection `.0`; a type parameter's core value, as generic code indexes an array of a type `T ~[N]E`, is `.under_mut()`, which a read takes mutably too.
+A newtype's contents are the projection `.0`. The generic projections `.under_mut()` and `[gort::At(i)]` invoke methods. They still use the closure operations `with`, `with_mut` and `project`, which can borrow the enclosing value.
 
 ## 3. Statements
 

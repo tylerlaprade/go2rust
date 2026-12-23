@@ -64,12 +64,20 @@ func Last() {}
 }
 
 const metadataProgram = `package p
+var base, next, p, v, value, root, c, s, r, f, methods, actual, receiver, a0, a1 int
 type Option[T comparable] struct { Key T; _ int; Value string }
 func (o Option[A]) String() string { return o.Value }
 func (o *Option[A]) Set(a A) { o.Key = a }
 type Empty[T any] interface{}
 type ID[T any] int
-type Holder struct { ID[int] }
+type Holder struct {
+	ID[int]
+	Option[int]
+}
+func update(h *Holder) *int {
+	h.Set(h.Key)
+	return &h.Key
+}
 func (i ID[A]) Big(a,b,c,d,e,f,g,h,i1,j,k,l,m int) {}
 func (i ID[A]) Many() (int,int,int,int,int,int,int,int,int,int,int,int,int) { panic(1) }
 `

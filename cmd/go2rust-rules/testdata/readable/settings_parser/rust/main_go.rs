@@ -152,22 +152,20 @@ impl Settings {
         {
             let tag1 = strings::ToLower(key);
             if tag1 == GoString::lit("host") {
-                s.with_mut(|v_| v_.Host = value);
+                set!(s.Host = value);
             } else if tag1 == GoString::lit("port") {
                 {
                     let (v3, v4) = strconv::Atoi(value);
                     {
                         let value2 = v3;
-                        s.with_mut(|v_| v_.Port = value2)
+                        set!(s.Port = value2)
                     };
                     err = v4;
                 }
-                if err.is_nil()
-                    && ((s.with(|v_| v_.Port) < 1isize) || (s.with(|v_| v_.Port) > 65535isize))
-                {
+                if err.is_nil() && ((get!(s.Port) < 1isize) || (get!(s.Port) > 65535isize)) {
                     err = fmt::Errorf(
                         GoString::lit("port %d out of range"),
-                        Variadic(Slice::from(vec![Iface::new(s.with(|v_| v_.Port))])),
+                        Variadic(Slice::from(vec![Iface::new(get!(s.Port))])),
                     );
                 }
             } else if tag1 == GoString::lit("debug") || tag1 == GoString::lit("verbose") {
@@ -175,7 +173,7 @@ impl Settings {
                     let (v6, v7) = strconv::ParseBool(value);
                     {
                         let value5 = v6;
-                        s.with_mut(|v_| v_.Debug = value5)
+                        set!(s.Debug = value5)
                     };
                     err = v7;
                 }
@@ -184,7 +182,7 @@ impl Settings {
                     let (v9, v10) = time::ParseDuration(value);
                     {
                         let value8 = v9;
-                        s.with_mut(|v_| v_.Timeout = value8)
+                        set!(s.Timeout = value8)
                     };
                     err = v10;
                 }
@@ -194,10 +192,10 @@ impl Settings {
                     let mut trimSpace1: GoString = strings::TrimSpace(tag);
                     {
                         let value14 = {
-                            let t13 = s.with(|v_| v_.Tags);
+                            let t13 = get!(s.Tags);
                             t13.append(&[trimSpace1])
                         };
-                        s.with_mut(|v_| v_.Tags = value14)
+                        set!(s.Tags = value14)
                     };
                 }
             } else {
@@ -257,7 +255,7 @@ pub fn main_go() {
     {
         let a1 = Iface::new(errors::Is(err, errNoValue().load()));
         let a2 = Iface::new(errors::As(err, Iface::new(r#where)));
-        let a3 = Iface::new(r#where.with(|v_| v_.Line));
+        let a3 = Iface::new(get!((r#where).Line));
         fmt::Println(Variadic(Slice::from(vec![a1, a2, a3])))
     };
 }

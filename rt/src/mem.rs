@@ -349,6 +349,10 @@ impl<T> Ptr<T> {
         Ptr { p: f(p) }
     }
 
+    pub fn project<U>(&self, f: impl FnOnce(&mut T) -> &mut U) -> Ptr<U> {
+        self.field(|p| unsafe { f(&mut *p) as *mut U })
+    }
+
     /// Reinterprets the pointer, for unsafe.Pointer conversions and for
     /// views of the same memory as another Rust type of the same layout:
     /// Go's conversion between pointers whose base types have one
@@ -381,6 +385,32 @@ impl<T> Ptr<T> {
         // A value at an address not aligned for it: changed in a copy.
         unsafe { with_mut_unaligned(p, f) }
     }
+}
+
+#[macro_export]
+macro_rules! addr {
+    ($root:tt $([$head:expr])* $(.$field:tt $([$index:expr])*)*) => {
+        ($root).field(|p_| unsafe {
+            std::ptr::addr_of_mut!((*p_)$([$head])* $(.$field $([$index])*)*)
+        })
+    };
+}
+
+#[macro_export]
+macro_rules! get {
+    ($root:tt $([$head:expr])* $(.$field:tt $([$index:expr])*)*) => {
+        ($root).field(|p_| unsafe {
+            std::ptr::addr_of!((*p_)$([$head])* $(.$field $([$index])*)*).cast_mut()
+        }).load()
+    };
+}
+
+#[macro_export]
+macro_rules! set {
+    ($root:tt $([$head:expr])* $(.$field:tt $([$index:expr])*)* = $value:expr) => {{
+        let (base_, next_) = ($root, $value);
+        $crate::addr!(base_ $([$head])* $(.$field $([$index])*)*).store(next_)
+    }};
 }
 
 impl<T, const N: usize> Ptr<[T; N]> {

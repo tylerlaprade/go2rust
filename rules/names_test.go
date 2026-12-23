@@ -54,7 +54,7 @@ const v = 3
 type box struct{ width int }
 func (b *box) copy(v box) { b.width = v.width }
 `)
-	if want := "with_mut(|v_| v_.width = v__.width)"; !strings.Contains(rust, want) {
+	if want := "set!(b.width = v__.width)"; !strings.Contains(rust, want) {
 		t.Fatalf("missing %q in:\n%s", want, rust)
 	}
 }
