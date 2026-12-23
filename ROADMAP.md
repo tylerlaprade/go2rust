@@ -2,8 +2,9 @@
 
 ## Implementation Status
 
-The rule emitter can translate `hello_world` on Windows x64. The resulting
-executable passed the [comparison with Go on a second Windows runner](https://github.com/tylerlaprade/go2rust/actions/runs/51355572184).
+On Windows x64 and ARM64, [the translated programs matched Go in debug and release](https://github.com/tylerlaprade/go2rust/actions/runs/51361717453).
+On x64, [`hello_world` and `worker_pools` ran on stock Windows Server Core](https://github.com/tylerlaprade/go2rust/actions/runs/51390742614)
+with only the executables copied over.
 
 ### ✅ Phase 1: Hello World
 
