@@ -66,7 +66,6 @@ macro_rules! go_metadata {
         ($go:expr, $pkg:literal, $inner:ident) { $($key:literal => $ft:ty,)* }) => {
         $crate::go_metadata!(@interface [$name $(<$($tp),+>)?] $inner);
         impl$(<$($tp: $($bound)+),+>)? $crate::go::GoType for $name$(<$($tp),+>)? {
-            #[inline]
             fn go_type() -> &'static $crate::Type {
                 $crate::go_metadata!(@type [$($($tp),+)?] $crate::describe_interface::<Self>($go, $pkg, &[$($key),*],
                     || vec![$(<$ft as $crate::go::GoType>::go_type),*]))
@@ -100,7 +99,6 @@ macro_rules! go_metadata {
     (@impl $name:ident [$($tp:ident: [$($bound:tt)+]),*] ($go:expr, $pkg:literal, $size:expr, $cmp:ident, $kind:ident)
         $owner:tt $parts:block $($methods:tt)*) => {
         impl<$($tp: $($bound)+),*> $crate::go::GoType for $name<$($tp),*> {
-            #[inline]
             fn go_type() -> &'static $crate::Type {
                 $crate::go_metadata!(@type [$($tp),*] $crate::go_metadata!(@describe $cmp)($go, $pkg, $crate::Kind::$kind, $size,
                     || $crate::go_metadata!(@methods value $owner $pkg $($methods)*), $parts))
