@@ -100,8 +100,10 @@ cargo run --manifest-path "$env:TEMP\hello\Cargo.toml"
 ```
 
 The program prints `Hello, World!`. Cargo links the garbage collector
-into `hello.exe`, so you can run it on another PC without installing
-the collector there.
+into `hello.exe`. You can copy the executable to another PC without
+copying `gc.dll` or installing vcpkg. If Windows reports that
+`VCRUNTIME140.dll` is missing, install the
+[Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
 
 Windows support is experimental. A call to `syscall.NewCallback` or
 `syscall.NewCallbackCDecl` panics.
