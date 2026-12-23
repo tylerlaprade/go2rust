@@ -23,7 +23,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rules-setup
-      - name: Install the static collector
+      - &collector
+        name: Install the static collector
         shell: pwsh
         run: |
           $env:VCPKG_ROOT = $env:VCPKG_INSTALLATION_ROOT
@@ -72,3 +73,18 @@ jobs:
             cmp go.txt rust.txt
             echo "$name matches Go"
           done
+
+  selfhost:
+    needs: compare
+    runs-on: windows-latest
+    timeout-minutes: 90
+    strategy:
+      matrix:
+        arch: [x64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - *collector
+      - name: Self-host on Windows
+        shell: bash
+        run: RULES_WORK="$PWD/selfhost" RULES_JOBS=2 tools/rules_selfhost.sh
