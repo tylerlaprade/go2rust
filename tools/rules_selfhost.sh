@@ -38,10 +38,15 @@ echo "stage 1 translates the translator"
 "$work/target/debug/out" ${RULES_TARGETS:+-targets "$RULES_TARGETS"} -runtime "$src/rt" -cache "$work/B/cache" ./cmd/go2rust-rules "$work/B/out" || exit 1
 
 if diff -r -x Cargo.lock -I '^go2rust-key ' "$work/A" "$work/B" > "$work/AB.diff"; then
-    packages=("$work"/A/cache/go/*)
-    echo "stage 0 and stage 1 write the same Rust: ${#packages[@]} packages"
+    shopt -s nullglob
+    packages=("$work"/A/cache/*/*/Cargo.toml)
+    if (( ${#packages[@]} == 0 )); then
+        echo "self-hosting produced no dependency crates" >&2
+        exit 1
+    fi
+    echo "stage 0 and stage 1 write the same Rust: ${#packages[@]} dependency crates"
     exit 0
 fi
-differing=$(grep -c '^diff ' "$work/AB.diff")
-echo "stage 0 and stage 1 differ: $differing files, see $work/AB.diff"
+echo "stage 0 and stage 1 differ, see $work/AB.diff"
+head -n 1 "$work/AB.diff"
 exit 1

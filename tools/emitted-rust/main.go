@@ -180,9 +180,9 @@ func (p program) goLines() (int, error) {
 }
 
 func (p program) run(target string, jobs int) error {
-	build := exec.Command("cargo", "build", "--quiet", "--jobs", fmt.Sprint(jobs))
+	build := exec.Command("cargo", "build", "--quiet", "--message-format", "short", "--jobs", fmt.Sprint(jobs))
 	build.Dir = p.out
-	build.Env = append(build.Environ(), "CARGO_TARGET_DIR="+target, "CARGO_INCREMENTAL=0", "RUSTFLAGS=-Awarnings")
+	build.Env = append(build.Environ(), "CARGO_TARGET_DIR="+target, "CARGO_INCREMENTAL=0")
 	if out, err := build.CombinedOutput(); err != nil {
 		return fmt.Errorf("its Rust does not build: %w\n%s", err, out)
 	}
@@ -195,7 +195,7 @@ func (p program) run(target string, jobs int) error {
 		return fmt.Errorf("its Rust fails: %w\n%s", err, printed)
 	}
 	if !bytes.Equal(printed, expected) {
-		return fmt.Errorf("its Rust prints\n%swhere Go prints\n%s", printed, expected)
+		return fmt.Errorf("its Rust prints %q where Go prints %q", printed, expected)
 	}
 	return nil
 }

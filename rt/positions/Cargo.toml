@@ -1,0 +1,12 @@
+[package]
+name = "gort-positions"
+version = "0.1.0"
+edition = "2021"
+build = false
+
+[lib]
+path = "lib.rs"
+
+[dependencies]
+object = { version = "0.41", default-features = false, features = ["read_core", "std", "write_std", "archive", "macho", "elf"] }
+gimli = { version = "0.34", default-features = false, features = ["read", "std"] }

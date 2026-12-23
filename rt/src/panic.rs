@@ -17,7 +17,7 @@ pub struct GoPanic {
     pub goexit: bool,
     /// The goroutine's stack where it panicked, which Go's deferred calls
     /// run on top of (crate::lines).
-    pub stack: Option<std::backtrace::Backtrace>,
+    pub stack: Option<crate::lines::Trace>,
     /// The panics this one interrupted, oldest first, each with whether a
     /// deferred call had recovered it: a deferred call panicked while
     /// they were running their defers. Go prints them all.
@@ -29,7 +29,7 @@ pub fn go_panic(v: Iface) -> ! {
     // panic(nil) panics with a *runtime.PanicNilError, as Go's has since
     // 1.21.
     let v = if v.is_nil() { Iface::new(Ptr::new(PanicNilError::zero())) } else { v };
-    std::panic::panic_any(GoPanic { value: v, goexit: false, stack: Some(std::backtrace::Backtrace::force_capture()), earlier: Vec::new() })
+    std::panic::panic_any(GoPanic { value: v, goexit: false, stack: Some(crate::lines::collect()), earlier: Vec::new() })
 }
 
 /// The runtime's errors, with the Go type each has.
@@ -297,7 +297,7 @@ pub(crate) struct Panicking {
     value: Iface,
     goexit: bool,
     recovered: bool,
-    stack: Option<std::backtrace::Backtrace>,
+    stack: Option<crate::lines::Trace>,
     earlier: Vec<(Iface, bool)>,
 }
 
@@ -572,10 +572,8 @@ pub fn run_defers_panicking(d: &mut Defers, p: Box<dyn Any + Send>) -> bool {
     resume_unwind(Box::new(GoPanic { value: top.value, goexit: top.goexit, stack: top.stack, earlier: top.earlier }))
 }
 
-/// The stack where the panic whose deferred calls are running began, in
-/// std's Debug form, for the frames of a deferred call (crate::lines).
-pub(crate) fn panicking_stack() -> Option<String> {
-    panics(|s| s.borrow().last().and_then(|t| t.stack.as_ref().map(|b| format!("{b:?}"))))
+pub(crate) fn panicking_stack() -> Option<crate::lines::Trace> {
+    panics(|s| s.borrow().last().and_then(|t| t.stack.clone()))
 }
 
 /// `recover()` in a function whose entry found `frame` (deferred_frame):

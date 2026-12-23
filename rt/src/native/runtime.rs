@@ -593,6 +593,9 @@ pub fn GC() {
 /// the skip-th, and says how many.
 pub fn Callers(skip: isize, pc: crate::slice::Slice<usize>) -> isize {
     let mut frames = crate::lines::stack();
+    if frames.is_empty() {
+        return 0;
+    }
     let callers = crate::lines::GoFrame { function: "runtime.Callers", file: runtime_file("extern.go"), line: crate::lines::go_line(env!("GO2RUST_CALLERS_LINE")) };
     frames.insert(0, callers);
     let mut n = 0;

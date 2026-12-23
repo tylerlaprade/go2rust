@@ -71,7 +71,7 @@ func (s *settings) set(key, value string) (err error) {
 		if err == nil {
 			s.symlinkTarget, err = decode(bytes)
 		}
-	case "non_utf8_file_names", "source_stdlib_packages", "external_packages", "test_timeout":
+	case "non_utf8_file_names", "source_stdlib_packages", "external_packages", "test_timeout", "test_alone":
 	default:
 		err = errors.New("go-truth does not know this setting; teach it what the program needs")
 	}

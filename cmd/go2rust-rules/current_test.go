@@ -229,6 +229,9 @@ func TestALineTableIsMadeAgainWhenItsGoFileMoves(t *testing.T) {
 		return written
 	}
 	before, after := table("/go/src/p/p.go"), table("/moved/src/p/p.go")
+	if len(before)%8 != 0 || len(after)%8 != 0 {
+		t.Fatal("linked source tables must start on pointer boundaries")
+	}
 	if !bytes.Contains(before, []byte("/go/src/p/p.go")) || !bytes.Contains(after, []byte("/moved/src/p/p.go")) {
 		t.Errorf("the table names %q, then %q, for a Go file that moved", before, after)
 	}

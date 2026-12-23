@@ -38,7 +38,7 @@ import (
 
 // tableFormat names the tables' format: a crate written with another
 // is written again (writeRust).
-const tableFormat = "GOL2 keyed by crate directory, marks with U+0001\n"
+const tableFormat = "GOL2 keyed by crate directory, slash paths, 8-byte alignment, marks with U+0001\n"
 
 // goFuncs names a package's functions as gc names their code: main.f,
 // main.T.M, main.(*T).M, main.F[...], main.init.0, main.f.func1,
@@ -264,7 +264,7 @@ func stripMarks(text, rustFile, crate string, fl *fileLines) (string, []byte) {
 	}
 	str(rustFile)
 	str(crate)
-	str(fl.goFile)
+	str(filepath.ToSlash(fl.goFile))
 	binary.Write(&t, binary.LittleEndian, uint32(len(fl.funcs)))
 	for i, f := range fl.funcs {
 		str(f)
@@ -272,7 +272,7 @@ func stripMarks(text, rustFile, crate string, fl *fileLines) (string, []byte) {
 	}
 	binary.Write(&t, binary.LittleEndian, uint32(len(fl.files)))
 	for _, f := range fl.files {
-		str(f)
+		str(filepath.ToSlash(f))
 	}
 	binary.Write(&t, binary.LittleEndian, uint32(len(runs)))
 	for _, r := range runs {
@@ -283,6 +283,9 @@ func stripMarks(text, rustFile, crate string, fl *fileLines) (string, []byte) {
 		t.WriteByte(r.flags)
 		t.WriteByte(0)
 		binary.Write(&t, binary.LittleEndian, uint16(0))
+	}
+	for t.Len()%8 != 0 {
+		t.WriteByte(0)
 	}
 	return b.String(), t.Bytes()
 }

@@ -10,6 +10,8 @@ on:
       - "order/**"
       - "rt/**"
       - "tools/rules_*.sh"
+      - "tools/positions/**"
+      - "tools/testdata/positions/**"
       - "tools/go-truth/**"
       - "go.mod"
       - "go.sum"
@@ -28,6 +30,8 @@ on:
       - "order/**"
       - "rt/**"
       - "tools/rules_*.sh"
+      - "tools/positions/**"
+      - "tools/testdata/positions/**"
       - "tools/go-truth/**"
       - "go.mod"
       - "go.sum"
@@ -56,6 +60,8 @@ jobs:
       - uses: ./.github/actions/rules-setup
       - name: Runtime tests
         run: cd rt && cargo test
+      - name: Position table tests
+        run: cargo test --locked --manifest-path rt/positions/Cargo.toml
       - name: Translator tests
         run: go test ./cmd/go2rust-rules ./rules ./facts ./order
 
