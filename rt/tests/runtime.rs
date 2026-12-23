@@ -588,7 +588,9 @@ fn profile_stacks_share_the_record() {
 
 fn main() {
     gort::gc::init();
-    let tests: &[(&str, fn())] = &[("arrays_larger_than_the_stack", arrays_larger_than_the_stack), ("append_with_spare_capacity", append_with_spare_capacity), ("append_shared_storage", append_shared_storage), ("copying_shared_storage", copying_shared_storage), ("profile_stacks_share_the_record", profile_stacks_share_the_record), ("switches_there_and_back", switches_there_and_back), ("thread_locals_hold_objects", thread_locals_hold_objects), #[cfg(target_os = "macos")] ("variadic_c_functions_get_their_arguments", variadic_c_functions_get_their_arguments), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("function_objects", function_objects), ("self_referring_generic_types_are_described", self_referring_generic_types_are_described), ("named_descriptors_keep_their_identity", named_descriptors_keep_their_identity), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
+    let tests: &[(&str, fn())] = &[
+        ("aligned_allocations_survive_neighbor_frees", aligned_allocations_survive_neighbor_frees),
+        ("arrays_larger_than_the_stack", arrays_larger_than_the_stack), ("append_with_spare_capacity", append_with_spare_capacity), ("append_shared_storage", append_shared_storage), ("copying_shared_storage", copying_shared_storage), ("profile_stacks_share_the_record", profile_stacks_share_the_record), ("switches_there_and_back", switches_there_and_back), ("thread_locals_hold_objects", thread_locals_hold_objects), #[cfg(target_os = "macos")] ("variadic_c_functions_get_their_arguments", variadic_c_functions_get_their_arguments), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("function_objects", function_objects), ("self_referring_generic_types_are_described", self_referring_generic_types_are_described), ("named_descriptors_keep_their_identity", named_descriptors_keep_their_identity), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
     thread_locals_hold_objects();
     let filter = std::env::args().nth(1).filter(|a| !a.starts_with('-'));
     let mut failed = 0;
@@ -745,4 +747,29 @@ fn arrays_larger_than_the_stack() {
         send.send(()).unwrap();
     }).join();
     receive.recv().unwrap();
+}
+
+fn aligned_allocations_survive_neighbor_frees() {
+    use std::alloc::{alloc, dealloc, realloc, Layout};
+    let layout = Layout::from_size_align(17, 128).unwrap();
+    let grown = Layout::from_size_align(50, 128).unwrap();
+    unsafe {
+        let mut blocks = Vec::with_capacity(256);
+        for _ in 0..256 {
+            let p = alloc(layout);
+            assert!(!p.is_null() && (p as usize).is_multiple_of(128));
+            p.write_bytes(77, layout.size());
+            blocks.push(p);
+        }
+        blocks.sort_unstable();
+        for pair in blocks.chunks_exact(2) {
+            dealloc(pair[0], layout);
+        }
+        for pair in blocks.chunks_exact(2) {
+            let p = realloc(pair[1], layout, grown.size());
+            assert!(!p.is_null() && (p as usize).is_multiple_of(128));
+            assert_eq!(std::slice::from_raw_parts(p, 17), &[77; 17]);
+            dealloc(p, grown);
+        }
+    }
 }
