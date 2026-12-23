@@ -12,10 +12,9 @@ translate() {
     dir=$(cd "$dir" && pwd)
     git -C "$repo" ls-files -z rt | tar -C "$repo" -c --null -T - -f - | tar -x -C "$dir" -f - || exit 1
     (cd "$repo" && go build -o "$dir/bin/go2rust-rules$suffix" ./cmd/go2rust-rules) || exit 1
-    for program in "${programs[@]}"; do
+    for program in "${programs[@]}" tools/testdata/positions; do
         "$dir/bin/go2rust-rules$suffix" -runtime "$dir/rt" -cache "$dir/stdlib" "$repo/$program" "$dir/out/$(basename "$program")" || exit 1
     done
-    "$dir/bin/go2rust-rules" -runtime "$dir/rt" -cache "$dir/stdlib" "$repo/tools/testdata/positions" "$dir/out/positions" || exit 1
     rm -r "${dir:?}/bin"
     if grep -Erl --include=Cargo.toml 'path = "([A-Za-z]:)?/' "$dir/out" "$dir/stdlib"; then
         echo "these crates name a path of the machine that translated them"
