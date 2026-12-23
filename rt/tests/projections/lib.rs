@@ -1,7 +1,5 @@
 #[path = "../../src/mem.rs"]
 pub mod mem;
-#[path = "../../src/projection.rs"]
-mod projection;
 #[cfg(test)]
 mod sharing;
 #[path = "../../src/slice.rs"]
