@@ -120,7 +120,7 @@ impl World {
     }
 }
 /// Where the monitor waits.
-static MONITOR: Condvar = Condvar::new();
+static MONITOR: crate::platform::Alarm = crate::platform::Alarm::new();
 
 /// A goroutine: its stack and its own state.
 pub struct G {
@@ -548,7 +548,7 @@ fn ready(g: &mut MutexGuard<'static, World>, gp: *mut G) {
     } else if g.workers < maxprocs() {
         start_worker(g);
     } else if !g.watching {
-        MONITOR.notify_one();
+        MONITOR.ring(g);
     }
 }
 
@@ -611,7 +611,6 @@ fn new_g(stack: Option<Stack>, f: impl FnOnce() + Send + 'static) -> *mut G {
 /// this thread as the first worker. Does not return: `f` ends the
 /// program.
 pub fn run_main(f: impl FnOnce() + Send + 'static) -> ! {
-    crate::platform::wake_this_thread_on_time();
     let gp = new_g(Some(Stack::main()), f);
     {
         let mut g = lock();
@@ -806,10 +805,7 @@ fn monitor() {
             (true, None) => Some(tick),
             (false, d) => d,
         };
-        g = match wait {
-            Some(d) => MONITOR.wait_timeout(g, d).unwrap_or_else(|e| e.into_inner()).0,
-            None => MONITOR.wait(g).unwrap_or_else(|e| e.into_inner()),
-        };
+        g = MONITOR.wait(&WORLD, g, wait);
     }
 }
 
@@ -832,7 +828,7 @@ impl Progress {
 pub(crate) fn add_timer(when: i64, key: usize, gen: u64) {
     let mut g = lock();
     g.timers.push(Reverse((when, key, gen)));
-    MONITOR.notify_one();
+    MONITOR.ring(&g);
 }
 
 /// time.Sleep: the goroutine waits for the monitor to wake it, and Go's
@@ -850,7 +846,7 @@ pub fn sleep(d: Duration) {
         let key = &token as *const u8 as usize;
         let mut g = lock();
         g.timers.push(Reverse((until, key, 0)));
-        MONITOR.notify_one();
+        MONITOR.ring(&g);
         while crate::native::nanotime() < until {
             g = wait_on(g, key);
         }

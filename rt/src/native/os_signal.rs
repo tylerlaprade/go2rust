@@ -94,6 +94,6 @@ pub fn signal_recv() -> u32 {
 /// returns after them.
 pub fn signalWaitUntilIdle() {
     while DELIVERING.load(Ordering::SeqCst) || PENDING.load(Ordering::SeqCst) != 0 {
-        std::thread::sleep(std::time::Duration::from_millis(1));
+        crate::sched::sleep(std::time::Duration::from_millis(1));
     }
 }

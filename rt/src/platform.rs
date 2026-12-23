@@ -3,6 +3,10 @@
 
 use std::ffi::c_int;
 use std::ops::Range;
+#[cfg(target_os = "macos")]
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, MutexGuard};
+use std::time::Duration;
 
 #[macro_export]
 macro_rules! linked_entries {
@@ -51,18 +55,92 @@ pub(crate) const PAGES_UNUSED: c_int = libc::MADV_DONTNEED;
 pub(crate) const PAGES_UNUSED: c_int = libc::MADV_FREE;
 
 #[cfg(target_os = "linux")]
-pub(crate) fn wake_this_thread_on_time() {}
+pub(crate) struct Alarm(std::sync::Condvar);
+
+#[cfg(target_os = "linux")]
+impl Alarm {
+    pub(crate) const fn new() -> Alarm {
+        Alarm(std::sync::Condvar::new())
+    }
+
+    pub(crate) fn ring<T>(&self, _: &MutexGuard<T>) {
+        self.0.notify_one();
+    }
+
+    pub(crate) fn wait<'a, T>(&self, _: &'a Mutex<T>, held: MutexGuard<'a, T>, longest: Option<Duration>) -> MutexGuard<'a, T> {
+        match longest {
+            Some(d) => self.0.wait_timeout(held, d).unwrap_or_else(|e| e.into_inner()).0,
+            None => self.0.wait(held).unwrap_or_else(|e| e.into_inner()),
+        }
+    }
+}
+
 #[cfg(target_os = "macos")]
-pub(crate) fn wake_this_thread_on_time() {
-    const LATENCY_QOS_TIER_0: libc::integer_t = 0xFF << 16 | 1;
-    let mut policy = libc::thread_latency_qos_policy { thread_latency_qos_tier: LATENCY_QOS_TIER_0 };
-    unsafe {
-        libc::thread_policy_set(
-            libc::pthread_mach_thread_np(libc::pthread_self()),
-            libc::THREAD_LATENCY_QOS_POLICY as libc::thread_policy_flavor_t,
-            std::ptr::addr_of_mut!(policy) as libc::thread_policy_t,
-            libc::THREAD_LATENCY_QOS_POLICY_COUNT,
-        );
+pub(crate) struct Alarm {
+    queue: std::sync::OnceLock<c_int>,
+    waiting: AtomicBool,
+}
+
+#[cfg(target_os = "macos")]
+impl Alarm {
+    const RUNG: libc::kevent = libc::kevent { ident: 0, filter: libc::EVFILT_USER, flags: 0, fflags: 0, data: 0, udata: std::ptr::null_mut() };
+
+    pub(crate) const fn new() -> Alarm {
+        Alarm { queue: std::sync::OnceLock::new(), waiting: AtomicBool::new(false) }
+    }
+
+    pub(crate) fn ring<T>(&self, _: &MutexGuard<T>) {
+        if self.waiting.swap(false, Ordering::Relaxed) {
+            self.kevent(Some(libc::kevent { fflags: libc::NOTE_TRIGGER, ..Self::RUNG }), None, None);
+        }
+    }
+
+    pub(crate) fn wait<'a, T>(&self, lock: &'a Mutex<T>, held: MutexGuard<'a, T>, longest: Option<Duration>) -> MutexGuard<'a, T> {
+        self.waiting.store(true, Ordering::Relaxed);
+        drop(held);
+        let longest = longest.map(|d| libc::timespec { tv_sec: d.as_secs() as libc::time_t, tv_nsec: d.subsec_nanos().into() });
+        let mut rung = Self::RUNG;
+        self.kevent(None, Some(&mut rung), longest);
+        let held = lock.lock().unwrap_or_else(|e| e.into_inner());
+        self.waiting.store(false, Ordering::Relaxed);
+        held
+    }
+
+    fn queue(&self) -> c_int {
+        *self.queue.get_or_init(|| unsafe {
+            let low = libc::kqueue();
+            let above_the_programs_files = libc::getdtablesize().min(256) / 2;
+            let queue = libc::fcntl(low, libc::F_DUPFD_CLOEXEC, above_the_programs_files);
+            let added = libc::kevent(queue, &libc::kevent { flags: libc::EV_ADD | libc::EV_CLEAR, ..Self::RUNG }, 1, std::ptr::null_mut(), 0, std::ptr::null());
+            if added != 0 {
+                Self::fail();
+            }
+            libc::close(low);
+            queue
+        })
+    }
+
+    fn kevent(&self, change: Option<libc::kevent>, event: Option<&mut libc::kevent>, longest: Option<libc::timespec>) {
+        let events = event.is_some() as c_int;
+        let n = unsafe {
+            libc::kevent(
+                self.queue(),
+                change.as_ref().map_or(std::ptr::null(), |c| c),
+                change.is_some() as c_int,
+                event.map_or(std::ptr::null_mut(), |e| e),
+                events,
+                longest.as_ref().map_or(std::ptr::null(), |t| t),
+            )
+        };
+        if n < 0 && std::io::Error::last_os_error().raw_os_error() != Some(libc::EINTR) {
+            Self::fail();
+        }
+    }
+
+    fn fail() -> ! {
+        let why = std::io::Error::last_os_error();
+        crate::print::write_fd(2, format!("fatal error: go2rust: cannot wait for a timer: {why}\n").as_bytes());
+        std::process::abort()
     }
 }
 

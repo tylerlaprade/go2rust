@@ -553,10 +553,12 @@ fn main() {
     if failed > 0 {
         std::process::exit(1);
     }
-    if filter.is_none_or(|w| "sleeps_end_on_time".contains(&w)) {
+    if filter.is_none_or(|w| "sleeps_end_on_time_in_a_background_process".contains(&w)) {
         gort::sched::run_main(|| {
+            #[cfg(target_os = "macos")]
+            assert_eq!(unsafe { libc::setpriority(libc::PRIO_DARWIN_PROCESS, 0, libc::PRIO_DARWIN_BG) }, 0);
             let ok = sleeps_end_on_time();
-            println!("test sleeps_end_on_time ... {}", if ok { "ok" } else { "FAILED" });
+            println!("test sleeps_end_on_time_in_a_background_process ... {}", if ok { "ok" } else { "FAILED" });
             std::process::exit(!ok as i32);
         });
     }
