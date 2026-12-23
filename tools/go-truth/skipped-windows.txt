@@ -1,0 +1,5 @@
+os_signal_notify_ignore_stop: undefined: syscall.Kill | sends POSIX user signals to its own process
+select_leaves_other_queues_in_constant_time: build constraints exclude all Go files | the upstream test selects only macOS and Linux
+stub_struct_zero_values: undefined: syscall.Iovec | checks the zero value of a Unix scatter/gather buffer
+stub_struct_zero_values_goroutines: undefined: syscall.Iovec | checks the zero value of a Unix scatter/gather buffer
+time_zones_from_embedded_tzdata: undefined: syscall.Rlimit | uses the Unix open-file limit to force the embedded time zone fallback

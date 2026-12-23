@@ -362,24 +362,22 @@ impl<T: crate::go::GoValue> Slice<T> {
 }
 
 /// `copy(dst, src)`: the elements may overlap.
-pub fn copy<T: Clone>(dst: &Slice<T>, src: &Slice<T>) -> isize {
-    let n = dst.len.min(src.len);
-    if n == 0 {
-        return 0;
-    }
-    let tmp: Vec<T> = (0..n).map(|k| unsafe { read_any(src.p.add(k)) }).collect();
-    for (k, v) in tmp.into_iter().enumerate() {
-        unsafe { write_any(dst.p.add(k), v) }
-    }
-    n as isize
+pub fn copy<T: Copy>(dst: &Slice<T>, src: &Slice<T>) -> isize {
+    copy_from(dst, src.p, src.len)
 }
 
 /// `copy(dst, s)` of a string into a []byte.
 pub fn copy_string(dst: &Slice<u8>, src: &crate::string::GoString) -> isize {
     let b = src.as_bytes();
-    let n = dst.len.min(b.len());
-    for k in 0..n {
-        unsafe { *dst.p.add(k) = b[k] }
+    copy_from(dst, b.as_ptr(), b.len())
+}
+
+#[inline]
+fn copy_from<T: Copy>(dst: &Slice<T>, src: *const T, len: usize) -> isize {
+    let n = dst.len.min(len);
+    let bytes = n * std::mem::size_of::<T>();
+    if bytes != 0 {
+        unsafe { std::ptr::copy(src.cast::<u8>(), dst.p.cast::<u8>(), bytes) }
     }
     n as isize
 }
@@ -420,92 +418,91 @@ impl<T: Clone + 'static> Slice<T> {
     }
 }
 
-/// An index into a slice, an array or a pointer to an array, as generic
-/// code over a union of them writes it: `x[At(i)]`, bounds-checked.
-#[derive(Clone, Copy)]
-pub struct At(pub isize);
-
-/// A slice, an array or a pointer to an array of `Elem`s, as generic code
-/// over a union of them indexes it and takes its length. Writing through
-/// a slice or a pointer writes the elements it shares; writing an array
-/// writes the variable's own copy, as in Go.
-pub trait GoSeq: std::ops::IndexMut<At, Output = <Self as GoSeq>::Elem> {
+pub trait GoSeq: Sized {
     type Elem;
-    fn len(&self) -> isize;
-}
-
-impl<T> std::ops::Index<At> for Slice<T> {
-    type Output = T;
-    fn index(&self, i: At) -> &T {
-        let i = self.check(i.0);
-        // SAFETY: in bounds; the elements live as long as the collector
-        // finds the slice.
-        unsafe { &*self.p.add(i) }
+    type Saved: Copy;
+    fn len(base: Ptr<Self>) -> isize;
+    fn cap(base: Ptr<Self>) -> isize {
+        Self::len(base)
     }
+    fn save(base: impl FnOnce() -> Ptr<Self>) -> Self::Saved;
+    fn element(base: impl FnOnce() -> Ptr<Self>, saved: Self::Saved, i: isize) -> Ptr<Self::Elem>;
 }
 
-impl<T> std::ops::IndexMut<At> for Slice<T> {
-    fn index_mut(&mut self, i: At) -> &mut T {
-        let i = self.check(i.0);
-        // SAFETY: as for index. Go lets every holder of the slice write
-        // its elements.
-        unsafe { &mut *self.p.add(i) }
+pub trait GoArray: GoSeq<Saved = ()> {
+    const LEN: usize;
+
+    #[inline]
+    fn elem_ptr(p: Ptr<Self>, i: isize) -> Ptr<Self::Elem> {
+        Self::element(|| p, (), i)
     }
 }
 
 impl<T> GoSeq for Slice<T> {
     type Elem = T;
-    fn len(&self) -> isize {
-        Slice::len(self)
+    type Saved = Self;
+
+    fn len(base: Ptr<Self>) -> isize {
+        base.load().len()
+    }
+
+    fn cap(base: Ptr<Self>) -> isize {
+        base.load().cap()
+    }
+
+    #[inline]
+    fn save(base: impl FnOnce() -> Ptr<Self>) -> Self {
+        base().load()
+    }
+
+    #[inline]
+    fn element(_: impl FnOnce() -> Ptr<Self>, saved: Self, i: isize) -> Ptr<T> {
+        saved.index_addr(i)
     }
 }
 
-impl<T, const N: usize> std::ops::Index<At> for [T; N] {
-    type Output = T;
-    fn index(&self, i: At) -> &T {
-        &self[crate::go::go_index(i.0, N)]
-    }
-}
-
-impl<T, const N: usize> std::ops::IndexMut<At> for [T; N] {
-    fn index_mut(&mut self, i: At) -> &mut T {
-        &mut self[crate::go::go_index(i.0, N)]
-    }
+impl<T, const N: usize> GoArray for [T; N] {
+    const LEN: usize = N;
 }
 
 impl<T, const N: usize> GoSeq for [T; N] {
     type Elem = T;
-    fn len(&self) -> isize {
+    type Saved = ();
+
+    fn len(base: Ptr<Self>) -> isize {
+        if base.is_nil() {
+            gp::nil_deref()
+        }
         N as isize
     }
-}
 
-/// The array a pointer points to; a nil pointer panics as Go's does.
-fn array_of<T, const N: usize>(p: &Ptr<[T; N]>) -> *mut [T; N] {
-    if p.is_nil() {
-        crate::panic::nil_deref()
-    }
-    p.raw()
-}
+    #[inline]
+    fn save(_: impl FnOnce() -> Ptr<Self>) {}
 
-impl<T, const N: usize> std::ops::Index<At> for Ptr<[T; N]> {
-    type Output = T;
-    fn index(&self, i: At) -> &T {
-        // SAFETY: a pointer that is not nil is to a live array.
-        unsafe { &(*array_of(self))[crate::go::go_index(i.0, N)] }
+    #[inline]
+    fn element(base: impl FnOnce() -> Ptr<Self>, _: (), i: isize) -> Ptr<T> {
+        base().elem(i)
     }
 }
 
-impl<T, const N: usize> std::ops::IndexMut<At> for Ptr<[T; N]> {
-    fn index_mut(&mut self, i: At) -> &mut T {
-        // SAFETY: as for index.
-        unsafe { &mut (*array_of(self))[crate::go::go_index(i.0, N)] }
-    }
-}
+impl<A: GoArray> GoSeq for Ptr<A> {
+    type Elem = A::Elem;
+    type Saved = Self;
 
-impl<T, const N: usize> GoSeq for Ptr<[T; N]> {
-    type Elem = T;
-    fn len(&self) -> isize {
-        N as isize
+    fn len(base: Ptr<Self>) -> isize {
+        if base.is_nil() {
+            gp::nil_deref()
+        }
+        A::LEN as isize
+    }
+
+    #[inline]
+    fn save(base: impl FnOnce() -> Ptr<Self>) -> Self {
+        base().load()
+    }
+
+    #[inline]
+    fn element(_: impl FnOnce() -> Ptr<Self>, saved: Self, i: isize) -> Ptr<A::Elem> {
+        A::elem_ptr(saved, i)
     }
 }

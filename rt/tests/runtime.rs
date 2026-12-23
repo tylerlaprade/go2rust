@@ -543,6 +543,28 @@ fn variadic_c_functions_get_their_arguments() {
     }
 }
 
+fn copying_shared_storage() {
+    use gort::slice::{copy, copy_string};
+    use gort::{GoString, Slice, Zero};
+
+    let mut words = [0u32; 6];
+    let p = words.as_mut_ptr().cast::<u8>().wrapping_add(1).cast::<u32>();
+    let all = Slice::from_raw(p, 0, 5).append(&[10u32, 20, 30, 40, 50]);
+    let tail = all.slice(Some(1), None, None);
+    assert_eq!(copy(&tail, &all), 4);
+    assert_eq!(std::array::from_fn(|i| all.get(i as isize)), [10, 10, 20, 30, 40]);
+    assert_eq!(copy(&all, &tail), 4);
+    assert_eq!(std::array::from_fn(|i| all.get(i as isize)), [10, 20, 30, 40, 40]);
+    assert_eq!(copy(&all, &all), 5);
+    assert_eq!(copy(&all, &Slice::zero()), 0);
+    assert_eq!(copy(&Slice::zero(), &all), 0);
+    let empty = Slice::<()>::make(7, 7);
+    assert_eq!(copy(&empty, &empty), 7);
+    let bytes = Slice::<u8>::make(2, 2);
+    assert_eq!(copy_string(&bytes, &GoString::lit_bytes(b"a\xffb")), 2);
+    assert_eq!(bytes.as_slice(), b"a\xff");
+}
+
 fn profile_stacks_share_the_record() {
     use gort::native::runtime::{MemProfileRecord, StackRecord};
     use gort::{get, set, Ptr};
@@ -569,7 +591,7 @@ fn main() {
     let tests: &[(&str, fn())] = &[
         #[cfg(windows)]
         ("windows_call_arguments", windows_call_arguments),
-        ("arrays_larger_than_the_stack", arrays_larger_than_the_stack), ("append_with_spare_capacity", append_with_spare_capacity), ("append_shared_storage", append_shared_storage), ("profile_stacks_share_the_record", profile_stacks_share_the_record), ("switches_there_and_back", switches_there_and_back), ("thread_locals_hold_objects", thread_locals_hold_objects), #[cfg(target_os = "macos")] ("variadic_c_functions_get_their_arguments", variadic_c_functions_get_their_arguments), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("function_objects", function_objects), ("self_referring_generic_types_are_described", self_referring_generic_types_are_described), ("named_descriptors_keep_their_identity", named_descriptors_keep_their_identity), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
+        ("arrays_larger_than_the_stack", arrays_larger_than_the_stack), ("append_with_spare_capacity", append_with_spare_capacity), ("append_shared_storage", append_shared_storage), ("copying_shared_storage", copying_shared_storage), ("profile_stacks_share_the_record", profile_stacks_share_the_record), ("switches_there_and_back", switches_there_and_back), ("thread_locals_hold_objects", thread_locals_hold_objects), #[cfg(target_os = "macos")] ("variadic_c_functions_get_their_arguments", variadic_c_functions_get_their_arguments), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("function_objects", function_objects), ("self_referring_generic_types_are_described", self_referring_generic_types_are_described), ("named_descriptors_keep_their_identity", named_descriptors_keep_their_identity), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
     thread_locals_hold_objects();
     let filter = std::env::args().nth(1).filter(|a| !a.starts_with('-'));
     let mut failed = 0;

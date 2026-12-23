@@ -198,6 +198,56 @@ fn an_append_within_capacity_leaves_the_elements_before_it_alone() {
 }
 
 #[test]
+fn overlapping_copies_preserve_unaligned_pointers_and_padding() {
+    #[derive(Clone, Copy)]
+    #[repr(C)]
+    struct Item {
+        tag: u8,
+        pointer: Ptr<i32>,
+    }
+    let mut storage = [std::mem::MaybeUninit::<Item>::uninit(); 4];
+    let base = storage
+        .as_mut_ptr()
+        .cast::<u8>()
+        .wrapping_add(1)
+        .cast::<Item>();
+    let items = Slice::from_raw(base, 3, 3);
+    let mut values = [10, 20, 30];
+    for (i, value) in values.iter_mut().enumerate() {
+        items.set(
+            i as isize,
+            Item {
+                tag: i as u8,
+                pointer: Ptr::from_raw(value),
+            },
+        );
+    }
+    let tail = items.slice(Some(1), None, None);
+    assert_eq!(copy(&tail, &items), 2);
+    assert_eq!(items.get(2).pointer.load(), 20);
+    assert_eq!(copy(&items, &tail), 2);
+    assert_eq!(copy(&items, &items), 3);
+    assert_eq!(items.get(1).tag, 1);
+    items.get(1).pointer.store(42);
+    assert_eq!(items.get(2).pointer.load(), 42);
+    assert_eq!(copy(&items, &Slice::zero()), 0);
+    assert_eq!(copy(&Slice::zero(), &items), 0);
+}
+
+#[test]
+fn concurrent_copies_touch_only_the_shorter_length() {
+    let mut data = [1, 2, 3, 4, 5, 6];
+    let all = Slice::from_raw(data.as_mut_ptr(), 6, 6);
+    let right = all.slice(Some(2), Some(4), None);
+    let tail = all.slice(Some(4), None, None);
+    at_once(
+        || assert_eq!(copy(&all, &right), 2),
+        || assert_eq!(copy(&tail, &all.slice(Some(2), None, None)), 2),
+    );
+    assert_eq!(data, [3, 4, 3, 4, 3, 4]);
+}
+
+#[test]
 fn a_slice_is_appended_to_itself() {
     let whole = Slice::from_vec(vec![1isize, 2, 3, 0, 0]);
     let three = whole.slice(None, Some(3), None);
