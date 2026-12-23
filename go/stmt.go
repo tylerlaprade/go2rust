@@ -22538,15 +22538,22 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					expr = typeAssert.X
 				}
 			}
-		} else if s.Init != nil {
-			// Has init statement
-			TranspileStatementSimple(out, s.Init, fnType, fileSet)
-			out.WriteString(";\n")
 		}
 
 		if expr == nil {
 			out.WriteString("// ERROR: Invalid type switch format")
 			break
+		}
+
+		restoreInitCaptureShadow := func() {}
+		wrapSwitchScope := s.Init != nil && initShadowsEnclosingLocal(s.Init)
+		if wrapSwitchScope {
+			out.WriteString("{\n    ")
+		}
+		if s.Init != nil {
+			TranspileStatementSimple(out, s.Init, fnType, fileSet)
+			restoreInitCaptureShadow = suppressCaptureRenamesDeclaredBy(s.Init)
+			out.WriteString("\n    ")
 		}
 
 		needsBreakTarget := switchNeedsSyntheticBreakTarget(s.Body)
@@ -22901,6 +22908,10 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 			out.WriteString(";\n    break;\n}")
 			restoreBreakTarget()
 		}
+		if wrapSwitchScope {
+			out.WriteString("\n    }")
+		}
+		restoreInitCaptureShadow()
 
 	case *ast.LabeledStmt:
 		label := ToSnakeCase(s.Label.Name)
