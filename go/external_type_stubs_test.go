@@ -2047,12 +2047,6 @@ func TestExternalErrorSentinelSharedAcrossImportAliases(t *testing.T) {
 	if len(sentinels) != 1 {
 		t.Fatalf("aliases of one package sentinel must share one entry, got %#v", sentinels)
 	}
-	indexA, okA := externalErrorSentinelIndex(packageStubs, "errors", packageStubs["errors"], "ErrUnsupported")
-	indexB, okB := externalErrorSentinelIndex(packageStubs, "e", packageStubs["e"], "ErrUnsupported")
-	if !okA || !okB || indexA != indexB {
-		t.Fatalf("alias lookup indexes = %d/%v and %d/%v, want the same index", indexA, okA, indexB, okB)
-	}
-
 	pkg := NewPackageState()
 	pkg.ExternalPackageStubs = packageStubs
 	generated := GeneratePackageExternalStubs(pkg)
@@ -2061,7 +2055,7 @@ func TestExternalErrorSentinelSharedAcrossImportAliases(t *testing.T) {
 		t.Fatalf("sentinel support must use its dedicated module, not fixed crate-root names:\n%s", generated)
 	}
 	if got := strings.Count(generated, "crate::"+moduleName+"::get()"); got != 2 {
-		t.Fatalf("both import aliases should call sentinel index 0, got %d calls:\n%s", got, generated)
+		t.Fatalf("both import aliases should use the same sentinel, got %d calls:\n%s", got, generated)
 	}
 }
 
@@ -2121,7 +2115,7 @@ func TestUnsupportedExternalErrorVariableEmitsCompileError(t *testing.T) {
 	rustType := wrappedExternalStubType(externalStubErrorInnerType())
 	pkg := &externalPackageStub{Variables: map[string]string{"ErrClosed": rustType}}
 	var out strings.Builder
-	writeExternalPackageStubVariable(&out, "fs", pkg, "ErrClosed", rustType, false)
+	writeExternalPackageStubVariable(&out, "fs", pkg, "ErrClosed", rustType)
 	got := out.String()
 	if !strings.Contains(got, `compile_error!("external error variable fs.ErrClosed has no known value")`) {
 		t.Fatalf("unsupported external error variable should fail to compile, got:\n%s", got)
@@ -2145,28 +2139,17 @@ func TestUnsupportedExternalErrorVariableClassifiesSavedConcurrentState(t *testi
 	innerType := rustErrorPayloadTypeFor("StdError", true)
 	rustType := fmt.Sprintf("Arc<Mutex<Option<%s>>>", innerType)
 	pkg := &externalPackageStub{Variables: map[string]string{"ErrClosed": rustType}}
-	var out strings.Builder
-	writeExternalPackageStubVariable(&out, "fs", pkg, "ErrClosed", rustType, true)
-	got := out.String()
+	state := NewPackageState()
+	state.Concurrency = &ConcurrencyDetector{hasChannels: true}
+	state.ExternalPackageStubs["fs"] = pkg
+	state.ExternalPackageStubs["errors"] = testSentinelStub("errors")
+	state.ExternalPackageStubs["errors"].Variables["ErrUnsupported"] = rustType
+	got := sharedSentinelCrate(t, state)
 	if !strings.Contains(got, `compile_error!("external error variable fs.ErrClosed has no known value")`) {
 		t.Fatalf("saved concurrent state should still reject unsupported errors, got:\n%s", got)
 	}
-}
-
-func TestExternalStubWrappedExprUsesCallerConcurrencyMode(t *testing.T) {
-	t.Setenv("GO2RUST_GOCELL", "0")
-	prevContext := currentContext
-	prevCD := GetConcurrencyDetector()
-	SetTranspileContext(nil)
-	SetConcurrencyDetector(nil)
-	defer func() {
-		SetTranspileContext(prevContext)
-		SetConcurrencyDetector(prevCD)
-	}()
-
-	got := externalStubWrappedExprFor("usize", "0", true)
-	if !strings.Contains(got, "Arc::new(Mutex::new(Some::<usize>(0)))") {
-		t.Fatalf("saved concurrent state should construct Arc<Mutex>, got %q", got)
+	if !strings.Contains(got, "Arc::new(Mutex::new(Some::<"+innerType+">(") {
+		t.Fatalf("saved concurrent state should construct Arc<Mutex>, got:\n%s", got)
 	}
 }
 
@@ -2191,7 +2174,7 @@ func TestExternalStubWrappedExprUsesAliasedMutexWhenReserved(t *testing.T) {
 		SetConcurrencyDetector(prevCD)
 	}()
 
-	got := externalStubWrappedExprFor("usize", "0", true)
+	got := wrappedExternalStubExpr("usize", "0")
 	if !strings.Contains(got, "Arc::new(StdMutex::new(Some::<usize>(0)))") {
 		t.Fatalf("wrapped expr should construct the aliased StdMutex, got %q", got)
 	}
@@ -2298,8 +2281,8 @@ func TestSharedStdlibStubCrateUsesMergedConcurrencyForErrorSentinels(t *testing.
 	defer SetConcurrencyDetector(prevDetector)
 
 	concurrentPkg := NewPackageState()
-	concurrentPkg.ConcurrentWrappers = true
-	rustType := "Arc<" + GetInnerWrapperTypeForConcurrent() + "<Option<Arc<dyn StdError>>>>"
+	concurrentPkg.Concurrency = &ConcurrencyDetector{hasGoroutines: true}
+	rustType := "Arc<" + GetInnerWrapperTypeForConcurrent() + "<Option<Arc<dyn StdError + Send + Sync>>>>"
 	concurrentPkg.ExternalPackageStubs["errors"] = &externalPackageStub{
 		ImportPath: "errors",
 		Variables:  map[string]string{"ErrUnsupported": rustType},
@@ -2308,21 +2291,32 @@ func TestSharedStdlibStubCrateUsesMergedConcurrencyForErrorSentinels(t *testing.
 		},
 	}
 	nonConcurrentPkg := NewPackageState()
-	nonConcurrentPkg.ConcurrentWrappers = false
 
+	code := sharedSentinelCrate(t, nonConcurrentPkg, concurrentPkg)
+	if NeedsConcurrentWrapper() {
+		t.Fatal("shared stub generation changed the caller's concurrency mode")
+	}
+	if !strings.Contains(code, "use std::sync::{Arc") || !strings.Contains(code, "Arc::new(") {
+		t.Fatalf("merged concurrent state should emit Arc/OnceLock sentinel support:\n%s", code)
+	}
+	if goCellModeEnabled() && !strings.Contains(code, "pub struct GoCell<") {
+		t.Fatal("concurrent stubs need the GoCell helper")
+	}
+	sentinel := externalErrorSentinels(concurrentPkg.ExternalPackageStubs)[0]
+	if !strings.Contains(code, "mod "+externalErrorSentinelModuleName(sentinel)+" {\n    static VALUE: std::sync::OnceLock<") {
+		t.Fatal("the sentinel must be shared across threads")
+	}
+}
+
+func sharedSentinelCrate(t *testing.T, states ...*PackageState) string {
+	t.Helper()
 	dir := t.TempDir()
-	if err := WriteSharedStdlibStubCrate(dir, []*PackageState{nonConcurrentPkg, concurrentPkg}, nil); err != nil {
+	if err := WriteSharedStdlibStubCrate(dir, states, nil); err != nil {
 		t.Fatalf("WriteSharedStdlibStubCrate error = %v", err)
 	}
 	lib, err := os.ReadFile(filepath.Join(dir, "vendor", sharedStdlibStubCrateName, "lib.rs"))
 	if err != nil {
 		t.Fatalf("ReadFile(lib.rs) error = %v", err)
 	}
-	code := string(lib)
-	if !strings.Contains(code, "std::sync::OnceLock<") || !strings.Contains(code, "Arc<") {
-		t.Fatalf("merged concurrent state should emit Arc/OnceLock sentinel support:\n%s", code)
-	}
-	if strings.Contains(code, "thread_local!") {
-		t.Fatalf("merged concurrent state must not emit a thread-local sentinel helper:\n%s", code)
-	}
+	return string(lib)
 }

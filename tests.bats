@@ -3043,6 +3043,10 @@ run_xfail_test() {
     run_test "tests/errors_received_from_channels_goroutines"
 }
 
+@test "errors_unsupported_is_a_sentinel" {
+    run_test "tests/errors_unsupported_is_a_sentinel"
+}
+
 @test "errors_unsupported_sentinel" {
     run_test "tests/errors_unsupported_sentinel"
 }
@@ -9841,10 +9845,6 @@ run_xfail_test() {
 
 @test "XFAIL: error_equality_concrete_goroutines" {
     run_xfail_test "tests/XFAIL/error_equality_concrete_goroutines"
-}
-
-@test "XFAIL: errors_unsupported_is_a_sentinel" {
-    run_xfail_test "tests/XFAIL/errors_unsupported_is_a_sentinel"
 }
 
 @test "XFAIL: exec_cmd_env_process" {

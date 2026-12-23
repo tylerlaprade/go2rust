@@ -110,12 +110,10 @@ type PackageState struct {
 	ExternalTypeStubConversions   map[string]map[string]bool
 	ExternalPackageStubs          map[string]*externalPackageStub
 	ExternalErrorSentinels        map[string]externalErrorSentinel
-	// ConcurrentWrappers says this package's Rust uses Arc/GoCell wrappers.
-	// Shared stdlib stubs use the merged value, not the ambient detector.
-	ConcurrentWrappers         bool
-	JsonDecodeSupportNeeded    bool
-	Helpers                    *HelperTracker
-	GeneratedCrateDependencies map[string]bool
+	Concurrency                   *ConcurrencyDetector
+	JsonDecodeSupportNeeded       bool
+	Helpers                       *HelperTracker
+	GeneratedCrateDependencies    map[string]bool
 }
 
 // FileState holds file-scoped scratch state for a single transpilation pass.
@@ -252,7 +250,7 @@ func NewPackageState() *PackageState {
 		ExternalTypeStubConversions:   make(map[string]map[string]bool),
 		ExternalPackageStubs:          make(map[string]*externalPackageStub),
 		ExternalErrorSentinels:        make(map[string]externalErrorSentinel),
-		ConcurrentWrappers:            NeedsConcurrentWrapper(),
+		Concurrency:                   GetConcurrencyDetector(),
 		Helpers:                       &HelperTracker{},
 		GeneratedCrateDependencies:    make(map[string]bool),
 	}

@@ -804,16 +804,26 @@ fn go_errors_is(err: Option<Rc<dyn StdError>>, target: Option<Rc<dyn StdError>>)
 
 pub mod errors {
     use super::*;
-    pub fn ErrUnsupported() -> Rc<RefCell<Option<Rc<dyn StdError>>>> {
-        Rc::new(RefCell::new(None::<Rc<dyn StdError>>))
+    pub fn ErrUnsupported__errors() -> Rc<RefCell<Option<Rc<dyn StdError>>>> {
+        Rc::new(RefCell::new(Some::<Rc<dyn StdError>>(crate::__go2rust_error_sentinels_d266a331ca8d::get())))
     }
 }
 
 
 fn main() {
     go_install_panic_exit();
-    let mut err = Rc::new(RefCell::new(Some(go_error_wrap(format!("open x: {}", match { let __err_handle = { let __err_source = { let __field = errors::ErrUnsupported().clone(); __field }; let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) }; let __err_value = (*__err_handle.borrow()).clone(); __err_value } { Some(__wrapped) => format!("{}", __wrapped), None => "%!w(<nil>)".to_string() }), vec![{ let __err_handle = { let __err_source = { let __field = errors::ErrUnsupported().clone(); __field }; let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) }; let __err_value = (*__err_handle.borrow()).clone(); __err_value }]))));
+    let mut err = Rc::new(RefCell::new(Some(go_error_wrap(format!("open x: {}", match { let __err_handle = { let __err_source = { let __field = errors::ErrUnsupported__errors().clone(); __field }; let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) }; let __err_value = (*__err_handle.borrow()).clone(); __err_value } { Some(__wrapped) => format!("{}", __wrapped), None => "%!w(<nil>)".to_string() }), vec![{ let __err_handle = { let __err_source = { let __field = errors::ErrUnsupported__errors().clone(); __field }; let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) }; let __err_value = (*__err_handle.borrow()).clone(); __err_value }]))));
     println!("{}", format!("{}", { let __text = match err.borrow().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
-    println!("{} {}", format!("{}", (*Rc::new(RefCell::new(Some(go_errors_is({ let __err_handle = { let __err_source = err.clone(); let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) }; let __err_value = (*__err_handle.borrow()).clone(); __err_value }, { let __err_handle = { let __err_source = { let __field = errors::ErrUnsupported().clone(); __field }; let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) }; let __err_value = (*__err_handle.borrow()).clone(); __err_value })))).borrow().as_ref().unwrap())), format!("{}", { let __nil_target = errors::ErrUnsupported().clone(); let __nil_result = (*__nil_target.borrow()).is_none(); __nil_result }));
-    println!("{}", format!("{}", (*Rc::new(RefCell::new(Some(go_errors_is({ let __err_handle = Rc::new(RefCell::new(None::<Rc<dyn StdError>>)); let __err_value = (*__err_handle.borrow()).clone(); __err_value }, { let __err_handle = { let __err_source = { let __field = errors::ErrUnsupported().clone(); __field }; let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) }; let __err_value = (*__err_handle.borrow()).clone(); __err_value })))).borrow().as_ref().unwrap())));
+    println!("{} {}", format!("{}", (*Rc::new(RefCell::new(Some(go_errors_is({ let __err_handle = { let __err_source = err.clone(); let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) }; let __err_value = (*__err_handle.borrow()).clone(); __err_value }, { let __err_handle = { let __err_source = { let __field = errors::ErrUnsupported__errors().clone(); __field }; let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) }; let __err_value = (*__err_handle.borrow()).clone(); __err_value })))).borrow().as_ref().unwrap())), format!("{}", { let __nil_target = errors::ErrUnsupported__errors().clone(); let __nil_result = (*__nil_target.borrow()).is_none(); __nil_result }));
+    println!("{}", format!("{}", (*Rc::new(RefCell::new(Some(go_errors_is({ let __err_handle = Rc::new(RefCell::new(None::<Rc<dyn StdError>>)); let __err_value = (*__err_handle.borrow()).clone(); __err_value }, { let __err_handle = { let __err_source = { let __field = errors::ErrUnsupported__errors().clone(); __field }; let __err_copy = (*__err_source.borrow()).clone(); Rc::new(RefCell::new(__err_copy)) }; let __err_value = (*__err_handle.borrow()).clone(); __err_value })))).borrow().as_ref().unwrap())));
+}
+
+mod __go2rust_error_sentinels_d266a331ca8d {
+    thread_local! {
+        static VALUE: std::rc::Rc<dyn std::error::Error> = std::rc::Rc::<dyn std::error::Error>::from(Box::<dyn std::error::Error>::from("unsupported operation".to_string()));
+    }
+
+    pub fn get() -> std::rc::Rc<dyn std::error::Error> {
+        VALUE.with(|__value| __value.clone())
+    }
 }
