@@ -6,7 +6,7 @@
 
 The fixtures under `tests/` were written alongside the translator. They show that what has been built still works. They cannot show what was never tried.
 
-The Go distribution has a second opinion in `$GOROOT/test`: the tests the Go team uses for the compiler and runtime. A file whose first line is `// run` is one self-contained program that must build, run and exit 0. There are 987 of them in Go 1.24. The directory's README says it exists partly because the tests are "also applicable to gccgo and other Go tool chains". go2rust is one of those.
+The Go distribution has a second opinion in `$GOROOT/test`: the tests the Go team uses for the compiler and runtime. A file whose first line is `// run` is one self-contained program that must build, run and exit 0. There are 1,055 of them in Go 1.27. The directory's README says it exists partly because the tests are "also applicable to gccgo and other Go tool chains". go2rust is one of those.
 
 Many of these programs are deliberately awkward. A low pass rate is expected, and the number is a direction, not a grade. What the run is good for:
 

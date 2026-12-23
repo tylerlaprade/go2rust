@@ -36,7 +36,7 @@ pub struct Middleware(pub Func<dyn Fn(Handler) -> Handler + Send + Sync>);
 
 #[derive(Clone, Copy)]
 #[repr(transparent)]
-pub struct Option_(pub Func<dyn Fn(Ptr<Router>) + Send + Sync>);
+pub struct Option(pub Func<dyn Fn(Ptr<Router>) + Send + Sync>);
 
 #[derive(Clone, Copy)]
 #[repr(C)]
@@ -47,14 +47,14 @@ pub struct Router {
     pub onError: Func<dyn Fn(error) -> GoString + Send + Sync>,
 }
 
-pub fn WithPrefix(mut prefix: GoString) -> Option_ {
-    return Option_(Func::from(move |mut r: Ptr<Router>| -> () {
+pub fn WithPrefix(mut prefix: GoString) -> Option {
+    return Option(Func::from(move |mut r: Ptr<Router>| -> () {
         set!(r.prefix = prefix);
     }));
 }
 
-pub fn WithMiddleware(Variadic(mut chain): Variadic<Middleware>) -> Option_ {
-    return Option_(Func::from(move |mut r: Ptr<Router>| -> () {
+pub fn WithMiddleware(Variadic(mut chain): Variadic<Middleware>) -> Option {
+    return Option(Func::from(move |mut r: Ptr<Router>| -> () {
         {
             let value = {
                 let t1 = get!(r.chain);
@@ -65,7 +65,7 @@ pub fn WithMiddleware(Variadic(mut chain): Variadic<Middleware>) -> Option_ {
     }));
 }
 
-pub fn NewRouter(Variadic(mut options): Variadic<Option_>) -> Ptr<Router> {
+pub fn NewRouter(Variadic(mut options): Variadic<Option>) -> Ptr<Router> {
     let mut r: Ptr<Router> = Ptr::new(Router {
         routes: Map::<GoString, Handler>::new(),
         onError: Func::from(move |mut err: error| -> GoString {
@@ -74,7 +74,7 @@ pub fn NewRouter(Variadic(mut options): Variadic<Option_>) -> Ptr<Router> {
         ..Zero::zero()
     });
     for (k1, v2) in options.range() {
-        let mut option: Option_ = v2;
+        let mut option: Option = v2;
         option.0.get()(r);
     }
     return r;
@@ -125,10 +125,7 @@ impl Router {
 pub fn counting(mut counts: Map<GoString, isize>) -> Middleware {
     return Middleware(Func::from(move |mut next: Handler| -> Handler {
         return Handler(Func::from(move |mut req: Request| -> (GoString, error) {
-            {
-                let value = (counts.get(&req.Path) + 1isize);
-                counts.insert(req.Path, value)
-            };
+            counts.update(req.Path, |old| (old + 1isize));
             return next.0.get()(req);
         }));
     }));
@@ -152,10 +149,10 @@ pub fn signedIn(mut next: Handler) -> Handler {
 pub fn sequence(mut start: isize) -> Func<dyn Fn() -> isize + Send + Sync> {
     let next: Ptr<isize> = Ptr::new(start);
     return Func::from(move || -> isize {
-        let result0 = Ptr::<isize>::new_zero();
+        let result0_ = Ptr::<isize>::new_zero();
         defer_scope(|defers| {
             {
-                defers.push(Box::new(move || {
+                defers.push(std::boxed::Box::new(move || {
                     gort::panic::deferred(Some(concat!(module_path!(), ":1590")));
                     {
                         let value = (next.load() + 1isize);
@@ -165,11 +162,11 @@ pub fn sequence(mut start: isize) -> Func<dyn Fn() -> isize + Send + Sync> {
             }
             {
                 let r1 = next.load();
-                result0.store(r1);
+                result0_.store(r1);
                 return;
             }
         });
-        result0.load()
+        result0_.load()
     });
 }
 
@@ -208,7 +205,10 @@ pub fn main_go() {
                 greeting: GoString::lit("Hello"),
             };
             let r_ = t5;
-            Func::method(move |a0_: Request| -> (GoString, error) { Greeter::Greet(r_, a0_) })
+            Func::method(
+                "(main.Greeter).Greet",
+                move |a0_: Request| -> (GoString, error) { Greeter::Greet(r_, a0_) },
+            )
         }),
     );
     Router::Handle(
@@ -310,7 +310,7 @@ go_metadata! {
 }
 
 go_metadata! {
-    newtype Option_("main.Option", "main", 8, plain as "Option", Func)
+    newtype Option("main.Option", "main", 8, plain, Func)
     Func<dyn Fn(Ptr<Router>) + Send + Sync> => gort::Parts::func::<Func<dyn Fn(Ptr<Router>) + Send + Sync>>();
 }
 

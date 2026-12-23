@@ -255,6 +255,7 @@ pub fn main_go() {
             {
                 let r_ = cache;
                 Func::method(
+                    "(*main.Cache[K, V]).Each",
                     move |a0_: Func<dyn Fn(GoString, isize) -> bool + Send + Sync>| -> () {
                         Cache::Each(r_, a0_)
                     },
@@ -277,7 +278,7 @@ pub fn main_go() {
         match range_exit.load() {
             "" => {}
             "break" => range_exit.store(""),
-            x => unreachable!("go2rust: range over a function left {x}"),
+            x_ => unreachable!("go2rust: range over a function left {x_}"),
         }
     }
     {

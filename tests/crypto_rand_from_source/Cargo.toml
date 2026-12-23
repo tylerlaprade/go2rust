@@ -6,8 +6,8 @@ members = [
     "vendor/crypto",
     "vendor/crypto_internal_boring",
     "vendor/crypto_internal_boring_sig",
-    "vendor/crypto_internal_fips140",
-    "vendor/crypto_internal_fips140deps_godebug",
+    "vendor/crypto_internal_fips140only",
+    "vendor/crypto_internal_rand",
     "vendor/crypto_internal_randutil",
     "vendor/crypto_rand",
     "vendor/go2rust_stdlib_stubs",
@@ -18,6 +18,7 @@ members = [
     "vendor/internal_chacha8rand",
     "vendor/internal_godebug",
     "vendor/internal_godebugs",
+    "vendor/internal_strconv",
     "vendor/internal_stringslite",
     "vendor/io",
     "vendor/math",
@@ -48,8 +49,8 @@ bytes = { path = "vendor/bytes" }
 crypto = { path = "vendor/crypto" }
 crypto_internal_boring = { path = "vendor/crypto_internal_boring" }
 crypto_internal_boring_sig = { path = "vendor/crypto_internal_boring_sig" }
-crypto_internal_fips140 = { path = "vendor/crypto_internal_fips140" }
-crypto_internal_fips140deps_godebug = { path = "vendor/crypto_internal_fips140deps_godebug" }
+crypto_internal_fips140only = { path = "vendor/crypto_internal_fips140only" }
+crypto_internal_rand = { path = "vendor/crypto_internal_rand" }
 crypto_internal_randutil = { path = "vendor/crypto_internal_randutil" }
 crypto_rand = { path = "vendor/crypto_rand" }
 go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
@@ -60,6 +61,7 @@ internal_byteorder = { path = "vendor/internal_byteorder" }
 internal_chacha8rand = { path = "vendor/internal_chacha8rand" }
 internal_godebug = { path = "vendor/internal_godebug" }
 internal_godebugs = { path = "vendor/internal_godebugs" }
+internal_strconv = { path = "vendor/internal_strconv" }
 internal_stringslite = { path = "vendor/internal_stringslite" }
 io = { path = "vendor/io" }
 math = { path = "vendor/math" }

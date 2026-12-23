@@ -1,0 +1,11 @@
+[package]
+name = "pointer_method_on_defined_type_element"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "pointer_method_on_defined_type_element"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

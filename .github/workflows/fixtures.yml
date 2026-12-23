@@ -24,6 +24,9 @@ on:
       selfhost:
         type: boolean
         default: false
+      go:
+        type: string
+        default: ""
 
 jobs:
   selfhost:
@@ -33,6 +36,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rules-setup
+        with:
+          go: ${{ inputs.go }}
       - name: The translator translates itself to the same Rust
         run: tools/rules_selfhost.sh
 
@@ -50,6 +55,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rules-setup
+        with:
+          go: ${{ inputs.go }}
       - name: Fixtures
         env:
           RULES_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}

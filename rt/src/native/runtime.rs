@@ -13,7 +13,15 @@ static MAXPROCS: AtomicIsize = AtomicIsize::new(0);
 /// counts them at start.
 fn ncpu() -> isize {
     static NCPU: std::sync::OnceLock<isize> = std::sync::OnceLock::new();
-    *NCPU.get_or_init(|| std::thread::available_parallelism().map(|n| n.get() as isize).unwrap_or(1))
+    *NCPU.get_or_init(usable_cpus)
+}
+
+fn usable_cpus() -> isize {
+    std::thread::available_parallelism().map_or(1, |n| n.get() as isize)
+}
+
+pub fn SetDefaultGOMAXPROCS() {
+    MAXPROCS.store(usable_cpus(), SeqCst)
 }
 
 pub fn NumCPU() -> isize {
@@ -47,6 +55,88 @@ pub fn GOROOT() -> GoString {
 }
 
 pub fn KeepAlive(_x: Iface) {}
+
+pub fn NumCgoCall() -> i64 {
+    0
+}
+
+pub fn SetCgoTraceback(version: isize, _traceback: crate::mem::UPtr, _context: crate::mem::UPtr, _symbolizer: crate::mem::UPtr) {
+    if version != 0 {
+        crate::panic::go_panic(Iface::new(GoString::lit("unsupported version")))
+    }
+}
+
+pub fn CPUProfile() -> crate::slice::Slice<u8> {
+    crate::panic::go_panic(Iface::new(GoString::lit("CPUProfile no longer available")))
+}
+
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct TypeAssertionError {
+    pub message: GoString,
+}
+
+crate::go_metadata!(struct TypeAssertionError ("runtime.TypeAssertionError", "runtime", std::mem::size_of::<Self>(), comparable) {
+    private message: GoString,
+}
+    pointer Error() -> GoString = "Error() string";
+    pointer RuntimeError() -> () = "RuntimeError()";
+);
+
+impl TypeAssertionError {
+    pub fn Error(e: Ptr<TypeAssertionError>) -> GoString {
+        e.load().message
+    }
+    pub fn RuntimeError(_: Ptr<TypeAssertionError>) {}
+}
+
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct PanicNilError {
+    pub _blank0: [Ptr<PanicNilError>; 0],
+}
+
+crate::go_metadata!(struct PanicNilError ("runtime.PanicNilError", "runtime", 0, comparable) {
+    [blank _blank0: [Ptr<PanicNilError>; 0]],
+}
+    pointer Error() -> GoString = "Error() string";
+    pointer RuntimeError() -> () = "RuntimeError()";
+);
+
+impl PanicNilError {
+    pub fn Error(_: Ptr<PanicNilError>) -> GoString {
+        GoString::lit("runtime error: panic called with nil argument")
+    }
+    pub fn RuntimeError(_: Ptr<PanicNilError>) {}
+}
+
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct Pinner {
+    pub refs: crate::slice::Slice<Iface>,
+}
+
+crate::go_metadata!(struct Pinner ("runtime.Pinner", "runtime", std::mem::size_of::<Self>(), plain) {
+    private refs: crate::slice::Slice<Iface>,
+}
+    pointer Pin(pointer: Iface) -> () = "Pin(interface {})";
+    pointer Unpin() -> () = "Unpin()";
+);
+
+impl Pinner {
+    pub fn Pin(p: Ptr<Pinner>, pointer: Iface) {
+        use crate::iface::Kind;
+        match pointer.t {
+            None => crate::panic::runtime_error("runtime.Pinner: argument is nil"),
+            Some(t) if !matches!(t.kind, Kind::Pointer | Kind::UnsafePointer) => crate::panic::runtime_error(&format!("runtime.Pinner: argument is not a pointer: {}", t.name)),
+            Some(_) => {}
+        }
+        p.with_mut(|p| p.refs = p.refs.append(&[pointer]));
+    }
+    pub fn Unpin(p: Ptr<Pinner>) {
+        p.with_mut(|p| p.refs = Zero::zero());
+    }
+}
 
 /// runtime.SetFinalizer: `finalizer` runs, on a goroutine of its own,
 /// after the collector finds `obj` unreachable. A nil finalizer clears
@@ -500,13 +590,13 @@ pub fn GC() {
 
 // Call stacks: the Go frames of the goroutine, from the translator's
 // tables of Go positions (crate::lines). Callers' frame 0 is
-// runtime.Callers itself, as gc 1.24 reports it; Caller's is its caller.
+// runtime.Callers itself, as gc reports it; Caller's is its caller.
 
 /// Fills pc with the program counters of the goroutine's frames from
 /// the skip-th, and says how many.
 pub fn Callers(skip: isize, pc: crate::slice::Slice<usize>) -> isize {
     let mut frames = crate::lines::stack();
-    let callers = crate::lines::GoFrame { function: "runtime.Callers", file: runtime_file("extern.go"), line: 332 };
+    let callers = crate::lines::GoFrame { function: "runtime.Callers", file: runtime_file("extern.go"), line: crate::lines::go_line(env!("GO2RUST_CALLERS_LINE")) };
     frames.insert(0, callers);
     let mut n = 0;
     for f in frames.into_iter().skip(skip.max(0) as usize) {

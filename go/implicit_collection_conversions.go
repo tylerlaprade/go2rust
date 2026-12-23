@@ -34,7 +34,7 @@ func makeCollectionConversionsExplicit(info *types.Info, files []*ast.File) {
 		return
 	}
 	pkg := packageOfDefs(info)
-	if pkg == nil || isStdlibPackage(pkg.Path()) {
+	if pkg == nil || isStdlibPackage(pkg.Path()) && pkg.Path() != "math/big" {
 		return
 	}
 	for _, file := range files {

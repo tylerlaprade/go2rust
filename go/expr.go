@@ -28,6 +28,9 @@ func writeExpressionAsUsize(out *strings.Builder, expr ast.Expr) {
 	if writeNamedIntegerExpressionAsUsize(out, expr) {
 		return
 	}
+	if writeIntegerTypeParamToRustNumericConversion(out, expr, "usize") {
+		return
+	}
 	if typeInfo := GetTypeInfo(); typeInfo != nil && typeInfo.NeedsUnwrapping(expr) {
 		out.WriteString("(*")
 		TranspileExpression(out, expr)
@@ -4528,6 +4531,14 @@ func writeExternalStubCallArgument(out *strings.Builder, arg ast.Expr, expected 
 			return
 		}
 	}
+	if sel, ok := unwrapParens(arg).(*ast.SelectorExpr); ok && expected != nil && isFunctionSignatureType(expected) && !isTypedMethodValueSelector(sel) {
+		if sig, ok := selectorFunctionValueSignature(sel); ok {
+			WriteWrapperPrefix(out)
+			writeFunctionValueExpressionBox(out, sel, sig)
+			WriteWrapperSuffix(out)
+			return
+		}
+	}
 	if externalStubCallArgumentNeedsTemp(arg) {
 		var inner strings.Builder
 		writeExternalStubCallArgumentDirect(&inner, arg)
@@ -8796,6 +8807,14 @@ func writeValueReceiverComparisonOperand(out *strings.Builder, expr ast.Expr) bo
 	return true
 }
 
+func currentReceiverReference() string {
+	name := currentReceiverRustName()
+	if name == "__self" {
+		return "&" + name
+	}
+	return name
+}
+
 func writeCurrentReceiverPointerComparison(out *strings.Builder, expr *ast.BinaryExpr) bool {
 	if currentReceiver == "" || (expr.Op != token.EQL && expr.Op != token.NEQ) {
 		return false
@@ -8832,7 +8851,7 @@ func writeCurrentReceiverPointerComparison(out *strings.Builder, expr *ast.Binar
 			out.WriteString("; let __peer_cell = ")
 			out.WriteString(GetOuterWrapperType())
 			out.WriteString("::as_ptr(&__peer) as usize; let __self_addr = ")
-			out.WriteString(currentReceiverRustName())
+			out.WriteString(currentReceiverReference())
 			out.WriteString(" as *const _ as usize; let __eq = (__self_addr >= __peer_cell && __self_addr < __peer_cell + std::mem::size_of_val(&*__peer)) || {")
 		}
 		out.WriteString("; let __peer_guard = __peer")
@@ -8855,7 +8874,7 @@ func writeCurrentReceiverPointerComparison(out *strings.Builder, expr *ast.Binar
 			out.WriteString("::as_ptr(&__v.")
 			out.WriteString(identityField)
 			out.WriteString(") as *const () as usize); let __self_ptr = ")
-			out.WriteString(currentReceiverRustName())
+			out.WriteString(currentReceiverReference())
 			out.WriteString(" as *const _ as usize; let __self_id = ")
 			out.WriteString(GetOuterWrapperType())
 			out.WriteString("::as_ptr(&")
@@ -8865,7 +8884,7 @@ func writeCurrentReceiverPointerComparison(out *strings.Builder, expr *ast.Binar
 			out.WriteString(") as *const () as usize; __peer_ptr == Some(__self_ptr) || __peer_id == Some(__self_id) }; ")
 		} else {
 			out.WriteString("let __self_ptr = ")
-			out.WriteString(currentReceiverRustName())
+			out.WriteString(currentReceiverReference())
 			out.WriteString(" as *const _ as usize; __peer_ptr == Some(__self_ptr) }; ")
 		}
 		if expr.Op == token.NEQ {
@@ -12281,7 +12300,7 @@ func writeInternalABITypeOfMapTypeCall(out *strings.Builder, call *ast.CallExpr)
 }
 
 func writeInternalABITypeOfMapTypeGoPtrValue(out *strings.Builder, call *ast.CallExpr, info goPtrResultInfo, helperQualifier string) bool {
-	if !goPtrInfoTargetsInternalABISwissMapType(info) {
+	if !goPtrInfoTargetsInternalABIMapType(info) {
 		return false
 	}
 	arg, ok := internalABITypeOfMapTypeArg(call)
@@ -12307,15 +12326,15 @@ func writeInternalABITypeOfMapTypeGoPtrValue(out *strings.Builder, call *ast.Cal
 	return true
 }
 
-func goPtrInfoTargetsInternalABISwissMapType(info goPtrResultInfo) bool {
+func goPtrInfoTargetsInternalABIMapType(info goPtrResultInfo) bool {
 	if named, ok := types.Unalias(info.elemType).(*types.Named); ok && named.Obj() != nil && named.Obj().Pkg() != nil {
-		return named.Obj().Pkg().Path() == "internal/abi" && named.Obj().Name() == "SwissMapType"
+		return named.Obj().Pkg().Path() == "internal/abi" && named.Obj().Name() == "MapType"
 	}
 	elemRustType := goPtrResultElemRustType(info)
-	return elemRustType == "internal_abi::SwissMapType" ||
-		elemRustType == "internal_abi::map_swiss::SwissMapType" ||
-		elemRustType == "crate::map_swiss::SwissMapType" ||
-		elemRustType == "SwissMapType"
+	return elemRustType == "internal_abi::MapType" ||
+		elemRustType == "internal_abi::map::MapType" ||
+		elemRustType == "crate::map::MapType" ||
+		elemRustType == "MapType"
 }
 
 func internalABITypeOfMapTypeArg(call *ast.CallExpr) (ast.Expr, bool) {
@@ -12390,7 +12409,7 @@ func writeInternalABIMapTypeValue(out *strings.Builder, mapType *types.Map) {
 	out.WriteString(innerIndent)
 	out.WriteString("let mut __map_type = ")
 	out.WriteString(qualifier)
-	out.WriteString("SwissMapType::default();\n")
+	out.WriteString("MapType::default();\n")
 	out.WriteString(innerIndent)
 	out.WriteString("*__map_type.r#type")
 	WriteBorrowMethod(out, true)
@@ -15734,8 +15753,7 @@ func writeInterfaceMapLookupKeyWithType(out *strings.Builder, mapExpr ast.Expr, 
 		return true
 	}
 	if isEmptyInterfaceType(keyType) {
-		out.WriteString("&")
-		writeAnyMapKey(out, index)
+		writeAnyMapLookupKey(out, index)
 		return true
 	}
 	if _, ok := transpiledNamedInterfaceTypeNameFromTypes(keyType); !ok {
@@ -15858,8 +15876,7 @@ func writeMapLookupKeyWithMapExpr(out *strings.Builder, mapExpr ast.Expr, index 
 			return
 		}
 		if isEmptyInterfaceType(keyType) {
-			out.WriteString("&")
-			writeAnyMapKey(out, index)
+			writeAnyMapLookupKey(out, index)
 			return
 		}
 		var key strings.Builder
@@ -31428,6 +31445,9 @@ func sourceTypeParamSliceCallReturnsConcreteSlice(call *ast.CallExpr) bool {
 }
 
 func sourceFunctionSignatureForCall(call *ast.CallExpr) (*types.Signature, bool) {
+	if GetStdlibHandler(call) != nil {
+		return nil, false
+	}
 	fn := sourceFunctionObjectForCall(call)
 	if fn == nil {
 		return nil, false

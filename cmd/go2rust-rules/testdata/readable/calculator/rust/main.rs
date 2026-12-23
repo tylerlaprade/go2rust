@@ -58,7 +58,7 @@ pub fn init() {
         go_fmt::init();
         go_strconv::init();
         go_strings::init();
-        init_precedence();
+        init_precedence_();
     });
 }
 

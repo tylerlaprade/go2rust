@@ -709,7 +709,7 @@ func initOrder(p *packages.Package) []*types.Initializer {
 func moduleName(path string) string {
 	base := strings.TrimSuffix(filepath.Base(path), ".go")
 	r := strings.NewReplacer("-", "_", ".", "_")
-	return r.Replace(base) + "_go"
+	return r.Replace(base) + rules.ModuleSuffix
 }
 
 func goVersion() string {

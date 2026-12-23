@@ -392,13 +392,13 @@ macro_rules! method_fns {
                 <crate::func::Func<dyn Fn($($p),*) -> $res + Send + Sync> as GoType>::go_type()
             }
             fn bind(self, recv: Gc<Val>) -> Gc<Val> {
-                crate::mem::boxed(crate::func::Func::<dyn Fn($($p),*) -> $res + Send + Sync>::method(move |$($p: $p),*| -> $res { self(&*recv $(, $p)*) }))
+                crate::mem::boxed(crate::func::Func::<dyn Fn($($p),*) -> $res + Send + Sync>::any_method(move |$($p: $p),*| -> $res { self(&*recv $(, $p)*) }))
             }
             fn expr_type<Rv: GoType>() -> &'static Type {
                 <crate::func::Func<dyn Fn(Rv $(, $p)*) -> $res + Send + Sync> as GoType>::go_type()
             }
             fn expr<Rv: GoType>(self) -> Gc<Val> {
-                crate::mem::boxed(crate::func::Func::<dyn Fn(Rv $(, $p)*) -> $res + Send + Sync>::method(move |rv: Rv $(, $p: $p)*| -> $res { self(&rv $(, $p)*) }))
+                crate::mem::boxed(crate::func::Func::<dyn Fn(Rv $(, $p)*) -> $res + Send + Sync>::any_method(move |rv: Rv $(, $p: $p)*| -> $res { self(&rv $(, $p)*) }))
             }
         }
     };
@@ -1781,9 +1781,9 @@ macro_rules! go_struct {
     // the type parameters: a struct of a *T and an int compares whatever
     // T is.
     (@compare $name:ident [$($tp:ident),*] { $($c:ident : $ct:ty),* }) => {
-        impl<$($tp),*> PartialEq for $name<$($tp),*>
+        impl<$($tp),*> std::cmp::PartialEq for $name<$($tp),*>
         where
-            $($ct: PartialEq),*
+            $($ct: std::cmp::PartialEq),*
         {
             fn eq(&self, o_: &Self) -> bool {
                 true $(&& self.$c == o_.$c)*
@@ -1885,9 +1885,9 @@ macro_rules! go_newtype {
     // == and hashing go by the underlying type, not by bounds on the type
     // parameters: `type ID[T any] int` compares whatever T is.
     (@compare $name:ident [$($tp:ident),*] $u:ty) => {
-        impl<$($tp: $crate::go::GoValue),*> PartialEq for $name<$($tp),*>
+        impl<$($tp: $crate::go::GoValue),*> std::cmp::PartialEq for $name<$($tp),*>
         where
-            $u: PartialEq,
+            $u: std::cmp::PartialEq,
         {
             fn eq(&self, o_: &Self) -> bool {
                 self.0 == o_.0
@@ -1924,12 +1924,12 @@ macro_rules! go_newtype {
         }
     };
     (@order $name:ident [$($tp:ident),*] $u:ty) => {
-        impl<$($tp: $crate::go::GoValue),*> PartialOrd for $name<$($tp),*>
+        impl<$($tp: $crate::go::GoValue),*> std::cmp::PartialOrd for $name<$($tp),*>
         where
-            $u: PartialOrd,
+            $u: std::cmp::PartialOrd,
         {
-            fn partial_cmp(&self, o_: &Self) -> Option<std::cmp::Ordering> {
-                self.0.partial_cmp(&o_.0)
+            fn partial_cmp(&self, o_: &Self) -> std::option::Option<std::cmp::Ordering> {
+                std::cmp::PartialOrd::partial_cmp(&self.0, &o_.0)
             }
         }
         impl<$($tp: $crate::go::GoValue),*> $crate::go::GoMinMax for $name<$($tp),*>
@@ -1956,11 +1956,10 @@ pub mod prelude {
     pub use crate::map::Map;
     pub use crate::mem::{Ptr, UPtr, Zero};
     pub use crate::num::{C128, C64};
-    pub use crate::panic::{go_panic, recover};
-    pub use crate::slice::{copy, copy_string, Slice};
+    pub use crate::panic::go_panic;
+    pub use crate::slice::{copy_string, Slice};
     pub use crate::string::GoString;
     pub use crate::{addr, get, go_interface, go_metadata, go_newtype, go_struct, set};
-    pub use std::sync::Arc;
 }
 
 /// Negation as Go's: wrapping for integers, unsigned ones included.
@@ -2007,7 +2006,41 @@ pub trait GoBytes: Sized {
     fn from_bytes(b: Slice<u8>) -> Self;
 }
 
-impl GoBytes for GoString {
+impl<T: GoUnder<Under: ByteSeq> + Copy> GoBytes for T {
+    fn len(&self) -> isize {
+        ByteSeq::len(&self.under())
+    }
+    fn byte_at(&self, i: isize) -> u8 {
+        ByteSeq::byte_at(&self.under(), i)
+    }
+    fn slice(&self, lo: Option<isize>, hi: Option<isize>, max: Option<isize>) -> Self {
+        Self::wrap(ByteSeq::slice(&self.under(), lo, hi, max))
+    }
+    fn to_go_string(&self) -> GoString {
+        ByteSeq::to_go_string(&self.under())
+    }
+    fn to_bytes(&self) -> Slice<u8> {
+        ByteSeq::to_bytes(&self.under())
+    }
+    fn from_go_string(s: GoString) -> Self {
+        Self::wrap(ByteSeq::from_go_string(s))
+    }
+    fn from_bytes(b: Slice<u8>) -> Self {
+        Self::wrap(ByteSeq::from_bytes(b))
+    }
+}
+
+pub trait ByteSeq: Sized {
+    fn len(&self) -> isize;
+    fn byte_at(&self, i: isize) -> u8;
+    fn slice(&self, lo: Option<isize>, hi: Option<isize>, max: Option<isize>) -> Self;
+    fn to_go_string(&self) -> GoString;
+    fn to_bytes(&self) -> Slice<u8>;
+    fn from_go_string(s: GoString) -> Self;
+    fn from_bytes(b: Slice<u8>) -> Self;
+}
+
+impl ByteSeq for GoString {
     fn len(&self) -> isize {
         GoString::len(self)
     }
@@ -2031,7 +2064,7 @@ impl GoBytes for GoString {
     }
 }
 
-impl GoBytes for Slice<u8> {
+impl ByteSeq for Slice<u8> {
     fn len(&self) -> isize {
         Slice::len(self)
     }
@@ -2098,11 +2131,11 @@ macro_rules! go_interface {
         impl<$($tp),*> $crate::go::GoInterface for $name<$($tp),*> {
             const ITAB: bool = $itab;
         }
-        impl<$($tp),*> Copy for $name<$($tp),*> {}
-        impl<$($tp),*> Clone for $name<$($tp),*> {
+        impl<$($tp),*> std::marker::Copy for $name<$($tp),*> {}
+        impl<$($tp),*> std::clone::Clone for $name<$($tp),*> {
             fn clone(&self) -> Self {
                 let mut c_: Self = $crate::mem::Zero::zero();
-                c_.0 = self.0.clone();
+                c_.0 = std::clone::Clone::clone(&self.0);
                 c_
             }
         }
@@ -2111,7 +2144,7 @@ macro_rules! go_interface {
                 $name($($zero)*)
             }
         }
-        impl<$($tp),*> PartialEq for $name<$($tp),*> {
+        impl<$($tp),*> std::cmp::PartialEq for $name<$($tp),*> {
             fn eq(&self, o_: &Self) -> bool {
                 self.0 == o_.0
             }
@@ -2122,7 +2155,7 @@ macro_rules! go_interface {
             }
         }
         impl<$($tp),*> $crate::print::Printable for $name<$($tp),*> {
-            fn print_to(&self, out_: &mut Vec<u8>) {
+            fn print_to(&self, out_: &mut std::vec::Vec<u8>) {
                 $crate::print::Printable::print_to(&self.0, out_)
             }
         }

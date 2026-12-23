@@ -809,13 +809,13 @@ struct GoAnyKey(pub Option<Box<dyn Any>>, pub u64);
 #[allow(dead_code)]
 impl GoAnyKey {
     /// The key of the interface value cell holds.
-    fn new(__cell: Rc<RefCell<Option<Box<dyn Any>>>>) -> Self {
+    fn new(__map_is_empty: bool, __cell: Rc<RefCell<Option<Box<dyn Any>>>>) -> Self {
         let __value = match Rc::try_unwrap(__cell) {
             Ok(__owned) => __owned.into_inner(),
             Err(__shared) => __shared.borrow().as_ref().map(|__value| go_any_clone(__value.as_ref())),
         };
         if let Some(__value) = __value.as_ref() {
-            go_any_key_check(__value.as_ref());
+            go_any_key_check(__map_is_empty, __value.as_ref());
         }
         let __nan = __value.as_ref().map_or(false, |__value| {
             __value.downcast_ref::<f64>().map_or(false, |__f| __f.is_nan()) || __value.downcast_ref::<f32>().map_or(false, |__f| __f.is_nan())
@@ -828,8 +828,8 @@ impl GoAnyKey {
     }
 
     /// Panics as Go does for a key whose type it cannot hash.
-    fn unhashable(__message: &str) -> Self {
-        panic!("{}", __message)
+    fn unhashable(__map_is_empty: bool, __type: &str) -> Self {
+        go_any_key_unhashable(__map_is_empty, __type)
     }
 
     /// The interface value the key holds, in a cell of its own, as a
@@ -885,9 +885,16 @@ impl std::fmt::Debug for GoAnyKey {
     }
 }
 
+fn go_any_key_unhashable(map_is_empty: bool, name: &str) -> ! {
+    if map_is_empty {
+        panic!("hash of unhashable type: {}", name)
+    }
+    panic!("runtime error: hash of unhashable type {}", name)
+}
+
 /// Panics as Go does for a key whose dynamic type it cannot hash.
-fn go_any_key_check(value: &dyn Any) {
-    let _ = value;
+fn go_any_key_check(map_is_empty: bool, value: &dyn Any) {
+    let _ = (map_is_empty, value);
 }
 
 fn go_any_key_cmp(left: &dyn Any, right: &dyn Any) -> std::cmp::Ordering {
@@ -1479,10 +1486,10 @@ fn main() {
     println!("{} {}", format!("{}", format_any_slice(&a)), format!("{}", format_any_slice(&b)));
     print!("{} {}\n", __go_type_name(&**(Rc::new(RefCell::new(Some({ let __idx = (0) as usize; let __seq_holder = a.clone(); let __seq_guard = __seq_holder.borrow(); go_any_clone(__seq_guard.as_ref().unwrap()[__idx].as_ref()) })))).borrow().as_ref().unwrap()), __go_type_name(&**(Rc::new(RefCell::new(Some({ let __idx = (0) as usize; let __seq_holder = b.clone(); let __seq_guard = __seq_holder.borrow(); go_any_clone(__seq_guard.as_ref().unwrap()[__idx].as_ref()) })))).borrow().as_ref().unwrap()));
     let mut m = Rc::new(RefCell::new(Some(BTreeMap::<GoAnyKey, Rc<RefCell<Option<i64>>>>::from([]))));
-    { let __map_key = GoAnyKey::new(Rc::new(RefCell::new(Some({ let __idx = (0) as usize; let __seq_holder = a.clone(); let __seq_guard = __seq_holder.borrow(); go_any_clone(__seq_guard.as_ref().map(Vec::as_slice).unwrap_or(&[])[__idx].as_ref()) })))); let __map_value = Rc::new(RefCell::new(Some(1))); (*m.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
-    { let __map_key = GoAnyKey::new(Rc::new(RefCell::new(Some({ let __idx = (0) as usize; let __seq_holder = b.clone(); let __seq_guard = __seq_holder.borrow(); go_any_clone(__seq_guard.as_ref().map(Vec::as_slice).unwrap_or(&[])[__idx].as_ref()) })))); let __map_value = Rc::new(RefCell::new(Some(2))); (*m.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
-    { let __map_holder = m.clone(); let __key = GoAnyKey::new(Rc::new(RefCell::new(Some({ let __idx = (0) as usize; let __seq_holder = a.clone(); let __seq_guard = __seq_holder.borrow(); go_any_clone(__seq_guard.as_ref().map(Vec::as_slice).unwrap_or(&[])[__idx].as_ref()) })))); let mut __map_guard = __map_holder.borrow_mut(); let __map = __map_guard.as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map")); let __entry = __map.entry(__key).or_insert_with(|| Rc::new(RefCell::new(Some(0)))); let mut __value = __entry.borrow_mut(); * __value = Some((*__value.as_ref().unwrap()).clone() + 1); }
-    println!("{} {}", format!("{}", ({ let __len = (*m.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&GoAnyKey::new(Rc::new(RefCell::new(Some({ let __idx = (0) as usize; let __seq_holder = a.clone(); let __seq_guard = __seq_holder.borrow(); go_any_clone(__seq_guard.as_ref().map(Vec::as_slice).unwrap_or(&[])[__idx].as_ref()) })))))).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
+    { let __map_key = GoAnyKey::new(false, Rc::new(RefCell::new(Some({ let __idx = (0) as usize; let __seq_holder = a.clone(); let __seq_guard = __seq_holder.borrow(); go_any_clone(__seq_guard.as_ref().map(Vec::as_slice).unwrap_or(&[])[__idx].as_ref()) })))); let __map_value = Rc::new(RefCell::new(Some(1))); (*m.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let __map_key = GoAnyKey::new(false, Rc::new(RefCell::new(Some({ let __idx = (0) as usize; let __seq_holder = b.clone(); let __seq_guard = __seq_holder.borrow(); go_any_clone(__seq_guard.as_ref().map(Vec::as_slice).unwrap_or(&[])[__idx].as_ref()) })))); let __map_value = Rc::new(RefCell::new(Some(2))); (*m.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
+    { let __map_holder = m.clone(); let __key = GoAnyKey::new(false, Rc::new(RefCell::new(Some({ let __idx = (0) as usize; let __seq_holder = a.clone(); let __seq_guard = __seq_holder.borrow(); go_any_clone(__seq_guard.as_ref().map(Vec::as_slice).unwrap_or(&[])[__idx].as_ref()) })))); let mut __map_guard = __map_holder.borrow_mut(); let __map = __map_guard.as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map")); let __entry = __map.entry(__key).or_insert_with(|| Rc::new(RefCell::new(Some(0)))); let mut __value = __entry.borrow_mut(); * __value = Some((*__value.as_ref().unwrap()).clone() + 1); }
+    println!("{} {}", format!("{}", ({ let __len = (*m.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", { let __map_holder = m.clone(); let __map_guard = __map_holder.borrow(); __map_guard.as_ref().and_then(|__map| __map.get(&GoAnyKey::new(__map.is_empty(), Rc::new(RefCell::new(Some({ let __idx = (0) as usize; let __seq_holder = a.clone(); let __seq_guard = __seq_holder.borrow(); go_any_clone(__seq_guard.as_ref().map(Vec::as_slice).unwrap_or(&[])[__idx].as_ref()) })))))).map(|__v| __v.borrow().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
     { let __range_holder = kinds__string__float64(Rc::new(RefCell::new(Some("a".to_string())))).clone(); let __range_guard = __range_holder.borrow(); let __range_len = __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0); std::mem::drop(__range_guard); let __range_values = 0..__range_len; for x in __range_values.map(|__range_index| { let __range_guard = __range_holder.borrow(); go_any_clone(__range_guard.as_ref().unwrap()[__range_index].as_ref()) }) {
         print!("{} {} {}\n", __go_type_name(x.as_ref()), format_any(x.as_ref()), (*{ let __recv = Rc::new(RefCell::new(Some(GoReflectType { name: Rc::new(RefCell::new(Some("interface {}".to_string()))), kind: Rc::new(RefCell::new(Some(reflect_Kind(20)))), elem: Rc::new(RefCell::new(None::<Box<GoReflectType>>)), fields: Rc::new(RefCell::new(Some(vec![]))) }))); let __result = (*__recv.borrow().as_ref().unwrap()).name(); __result }.borrow().as_ref().unwrap()));
     } }

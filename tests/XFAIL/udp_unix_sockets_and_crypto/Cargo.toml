@@ -10,6 +10,8 @@ members = [
     "vendor/crypto_internal_fips140_sha256",
     "vendor/crypto_internal_fips140deps_byteorder",
     "vendor/crypto_internal_fips140deps_godebug",
+    "vendor/crypto_internal_fips140only",
+    "vendor/crypto_internal_rand",
     "vendor/crypto_internal_randutil",
     "vendor/crypto_rand",
     "vendor/crypto_sha256",
@@ -25,6 +27,7 @@ members = [
     "vendor/internal_filepathlite",
     "vendor/internal_godebug",
     "vendor/internal_godebugs",
+    "vendor/internal_strconv",
     "vendor/internal_stringslite",
     "vendor/io",
     "vendor/math",
@@ -61,6 +64,8 @@ crypto_internal_fips140 = { path = "vendor/crypto_internal_fips140" }
 crypto_internal_fips140_sha256 = { path = "vendor/crypto_internal_fips140_sha256" }
 crypto_internal_fips140deps_byteorder = { path = "vendor/crypto_internal_fips140deps_byteorder" }
 crypto_internal_fips140deps_godebug = { path = "vendor/crypto_internal_fips140deps_godebug" }
+crypto_internal_fips140only = { path = "vendor/crypto_internal_fips140only" }
+crypto_internal_rand = { path = "vendor/crypto_internal_rand" }
 crypto_internal_randutil = { path = "vendor/crypto_internal_randutil" }
 crypto_rand = { path = "vendor/crypto_rand" }
 crypto_sha256 = { path = "vendor/crypto_sha256" }
@@ -76,6 +81,7 @@ internal_chacha8rand = { path = "vendor/internal_chacha8rand" }
 internal_filepathlite = { path = "vendor/internal_filepathlite" }
 internal_godebug = { path = "vendor/internal_godebug" }
 internal_godebugs = { path = "vendor/internal_godebugs" }
+internal_strconv = { path = "vendor/internal_strconv" }
 internal_stringslite = { path = "vendor/internal_stringslite" }
 io = { path = "vendor/io" }
 math = { path = "vendor/math" }

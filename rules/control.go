@@ -291,7 +291,7 @@ func (e *Emitter) rangeExitMatch(s *ast.RangeStmt, results *types.Tuple) string 
 	}
 	if !e.facts.Funcs[s].HasReturn {
 		// Nothing in the body returns.
-		b.WriteString("x => unreachable!(\"go2rust: range over a function left {x}\"),\n}\n")
+		b.WriteString("x_ => unreachable!(\"go2rust: range over a function left {x_}\"),\n}\n")
 		return b.String()
 	}
 	b.WriteString("\"return\" => ")
@@ -317,7 +317,7 @@ func (e *Emitter) rangeExitMatch(s *ast.RangeStmt, results *types.Tuple) string 
 		}
 		b.WriteString("return;\n}\n")
 	}
-	b.WriteString("x => unreachable!(\"go2rust: range over a function left {x}\"),\n}\n")
+	b.WriteString("x_ => unreachable!(\"go2rust: range over a function left {x_}\"),\n}\n")
 	return b.String()
 }
 
@@ -556,10 +556,13 @@ func (e *Emitter) deferStmt(s *ast.DeferStmt) string {
 	case callee == "None" && fv != "":
 		// A func value names the function its calls reach first.
 		call = "gort::panic::deferred_func(&" + fv + ");\n" + call
+	case callee == "None":
+		sel, _ := selectorOf(unparen(s.Call.Fun))
+		call = fmt.Sprintf("gort::panic::deferred_method(r_.ty(), %q);\n", sel.Sel.Name) + call
 	case callee != "":
 		call = "gort::panic::deferred(" + callee + ");\n" + call
 	}
-	return "{\n" + strings.Join(pre, "\n") + "\n" + list + ".push(Box::new(move || {\n" + call + "}));\n}\n"
+	return "{\n" + strings.Join(pre, "\n") + "\n" + list + ".push(std::boxed::Box::new(move || {\n" + call + "}));\n}\n"
 }
 
 // deferredCallee names the function a deferred call calls, as its
@@ -669,7 +672,7 @@ func (e *Emitter) deferredCallExpr(x *ast.CallExpr) ([]string, string, string) {
 			return pre, e.deferredBuiltin(x, b.Name(), argVals), ""
 		}
 	}
-	if sel, ok := fun.(*ast.SelectorExpr); ok {
+	if sel, ok := selectorOf(fun); ok {
 		if s := e.facts.Types.Selections[sel]; s != nil && s.Kind() == types.MethodVal {
 			// The receiver is evaluated now, as a method value.
 			bind, call := e.boundMethod(sel, s)
@@ -739,7 +742,7 @@ func (e *Emitter) deferredBuiltin(x *ast.CallExpr, name string, vals []string) s
 		if isString(e.typeOf(x.Args[1])) {
 			return fmt.Sprintf("{ copy_string(&%s, &%s); }", e.under(vals[0], e.typeOf(x.Args[0])), src)
 		}
-		return fmt.Sprintf("{ copy(&%s, &%s); }", e.under(vals[0], e.typeOf(x.Args[0])), src)
+		return fmt.Sprintf("{ gort::slice::copy(&%s, &%s); }", e.under(vals[0], e.typeOf(x.Args[0])), src)
 	case "recover":
 		if e.fn == nil {
 			return "{ gort::panic::recover(None); }"
@@ -977,14 +980,8 @@ func (e *Emitter) gotoStmt(s ast.Stmt) string {
 	return e.stmt(s)
 }
 
-// gotoState names the variable that holds the label a goto loop runs
-// next: its loop's label as a name.
 func (e *Emitter) gotoState(label string) string {
-	n := strings.TrimPrefix(label, "'")
-	if e.fn.Names[n] {
-		n += "_"
-	}
-	return n
+	return strings.TrimPrefix(label, "'") + "_"
 }
 
 // gotoJump is goto L: the loop that runs L's list continues at L.

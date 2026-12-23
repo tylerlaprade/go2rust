@@ -1,4 +1,4 @@
-*runtime.PanicNilError false true "panic called with nil argument"
-*runtime.PanicNilError false true "panic called with nil argument"
-*runtime.PanicNilError false true "panic called with nil argument"
+*runtime.PanicNilError false true "runtime error: panic called with nil argument"
+*runtime.PanicNilError false true "runtime error: panic called with nil argument"
+*runtime.PanicNilError false true "runtime error: panic called with nil argument"
 string false false ""

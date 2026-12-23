@@ -68,25 +68,19 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
         };
     }
     go_panic_display_text!(i64, i32, i16, i8, u64, u32, u16, u8, usize, isize, bool, char);
-    // Go prints a float in a panic as +1.500000e+000; a float32 is widened
-    // to float64 first, as Go's print does.
     let __float = __payload
         .downcast_ref::<f64>()
-        .copied()
-        .or_else(|| __payload.downcast_ref::<f32>().map(|__value| *__value as f64));
-    if let Some(__value) = __float {
-        if __value.is_nan() {
-            return String::from("NaN");
+        .map(|__value| (format!("{:e}", __value), __value.to_string()))
+        .or_else(|| __payload.downcast_ref::<f32>().map(|__value| (format!("{:e}", __value), __value.to_string())));
+    if let Some((__scientific, __plain)) = __float {
+        let Some((__digits, __exponent)) = __scientific.split_once('e') else {
+            return __plain.replace("inf", "Inf").replacen("Inf", if __plain.starts_with('-') { "Inf" } else { "+Inf" }, 1);
+        };
+        let __exponent: i32 = __exponent.parse().unwrap();
+        if (-4..6).contains(&__exponent) {
+            return __plain;
         }
-        if __value.is_infinite() {
-            return String::from(if __value > 0.0 { "+Inf" } else { "-Inf" });
-        }
-        let __text = format!("{:+.6e}", __value);
-        if let Some((__mantissa, __exponent)) = __text.split_once('e') {
-            let __exponent: i32 = __exponent.parse().unwrap_or(0);
-            return format!("{}e{}{:03}", __mantissa, if __exponent < 0 { '-' } else { '+' }, __exponent.abs());
-        }
-        return __text;
+        return format!("{}e{}{:02}", __digits, if __exponent < 0 { '-' } else { '+' }, __exponent.abs());
     }
     String::from(GO_UNPRINTABLE_PANIC_VALUE)
 }
@@ -911,10 +905,10 @@ impl Reader {
         embedded_ref.add(_arg0)
     }
 
-    pub fn clone(&self) -> Arc<GoCell<Option<example_com_importedembed_base::r#mod::Decoder>>> {
+    pub fn clone_(&self) -> Arc<GoCell<Option<example_com_importedembed_base::r#mod::Decoder>>> {
         let embedded = self.decoder.clone();
         let embedded_ref = unsafe { &mut *go_receiver_ptr_mut(&embedded) };
-        embedded_ref.clone()
+        embedded_ref.clone_()
     }
 
     pub fn label(&self, _arg0: Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<String>>> {
@@ -963,7 +957,7 @@ fn main() {
     { let __recv = r.clone(); let __recv_ptr: *mut Reader = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut Reader }; let __result = unsafe { &mut *__recv_ptr }.add(Arc::new(GoCell::new(Some(4)))); __result };
     println!("{}", format!("{}", (*{ let __recv = r.clone(); let __recv_ptr: *const Reader = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Reader }; let __result = unsafe { &*__recv_ptr }.label(Arc::new(GoCell::new(Some("reader".to_string())))); __result }.lock().unwrap().as_ref().unwrap())));
     println!("{}", format!("{}", { let __recv = r.clone(); let __recv_ptr: *const Reader = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Reader }; let __result = unsafe { &*__recv_ptr }.snapshot(); __result }));
-    let mut copied = Arc::new(GoCell::new(Some(Reader { decoder: { let __recv = r.clone(); let __recv_ptr: *const Reader = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Reader }; let __result = unsafe { &*__recv_ptr }.clone(); __result }, name: Arc::new(GoCell::new(Some("copy".to_string()))), ..Default::default() })));
+    let mut copied = Arc::new(GoCell::new(Some(Reader { decoder: { let __recv = r.clone(); let __recv_ptr: *const Reader = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Reader }; let __result = unsafe { &*__recv_ptr }.clone_(); __result }, name: Arc::new(GoCell::new(Some("copy".to_string()))), ..Default::default() })));
     println!("{}", format!("{}", (*{ let __recv = copied.clone(); let __recv_ptr: *const Reader = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const Reader }; let __result = unsafe { &*__recv_ptr }.label(Arc::new(GoCell::new(Some("copy".to_string())))); __result }.lock().unwrap().as_ref().unwrap())));
     let mut pr = Arc::new(GoCell::new(Some(pkgReader { pkg_decoder: Arc::new(GoCell::new(Some(example_com_importedembed_base::r#mod::PkgDecoder { base: Arc::new(GoCell::new(Some(10))), ..Default::default() }))), ..Default::default() })));
     let mut fromPkg = { let __recv = pr.clone(); let __recv_ptr: *const pkgReader = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const pkgReader }; let __result = unsafe { &*__recv_ptr }.new_reader(Arc::new(GoCell::new(Some(5)))); __result };

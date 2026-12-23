@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
+	"strings"
 )
 
 // The math package declares a few accelerators without a body, implemented
@@ -78,6 +80,9 @@ var stdlibNoAsmOverlays = map[string]map[string]string{
 	"internal/chacha8rand": {
 		"chacha8_generic.go": "",
 	},
+	"crypto/internal/rand": {
+		"rand_fips140v1.26.go": "rand_fips140v1.0.go",
+	},
 }
 
 // stdlibOverlayTransforms rewrite a file the host architecture builds
@@ -85,6 +90,49 @@ var stdlibNoAsmOverlays = map[string]map[string]string{
 var stdlibOverlayTransforms = map[string]map[string]func([]byte) []byte{
 	"internal/bytealg": {
 		"bytealg.go": removeAssemblyOffsetConstants,
+	},
+	"internal/chacha8rand": {
+		"chacha8.go": removeAssemblyOffsetConstants,
+	},
+	"compress/flate": {
+		"huffman_bit_writer.go": copyHistogramsIntoLiteralFreq,
+		"deflatefast.go":        makeHashTables,
+		"level1.go":             keepHashTablesInSlices,
+		"level2.go":             keepHashTablesInSlices,
+		"level3.go":             keepHashTablesInSlices,
+		"level4.go":             keepHashTablesInSlices,
+		"level5.go":             keepHashTablesInSlices,
+		"level6.go":             keepHashTablesInSlices,
+	},
+	"go/token": {
+		"tree.go": keepFilesInASortedSlice,
+	},
+	"go/types": {
+		"hash.go":     leaveOutTypeHashers,
+		"literals.go": keepVarsInTheTrie,
+		"trie.go":     keepVarsInTheTrie,
+	},
+	"internal/strconv": {
+		"uscale.go": callBool2WithItsBasicType,
+	},
+	"iter": {
+		"iter.go": namePullStates,
+	},
+	"math/rand/v2": {
+		"rand.go": inlineGenericMethodIntoN,
+	},
+	"crypto/internal/constanttime": {
+		"constant_time.go": spellOutBoolToUint8,
+	},
+	"crypto/internal/fips140only": {
+		"fips140only.go": neverEnforceFIPS140Only,
+	},
+	"crypto/internal/rand": {
+		"rand.go":                readSystemRandomness,
+		"random_fips140v1.28.go": recognizeDefaultReaderByMethod,
+	},
+	"crypto/rand": {
+		"rand.go": readSystemRandomness,
 	},
 }
 
@@ -102,6 +150,209 @@ func removeAssemblyOffsetConstants(source []byte) []byte {
 	source = assemblyOffsetConstants.ReplaceAll(source, nil)
 	source = internalCPUImport.ReplaceAll(source, nil)
 	return unsafeImport.ReplaceAll(source, []byte(`${1}_ "unsafe"`))
+}
+
+var unnamedPullState = regexp.MustCompile(`(?s)\tvar pull (struct \{\n.*?\n\t\})\n`)
+
+func namePullStates(source []byte) []byte {
+	for _, state := range []struct{ declared, used string }{
+		{"pullState[V any]", "pullState[V]"},
+		{"pullState2[K, V any]", "pullState2[K, V]"},
+	} {
+		match := unnamedPullState.FindSubmatchIndex(source)
+		if match == nil {
+			return source
+		}
+		fields := string(source[match[2]:match[3]])
+		source = slices.Concat(source[:match[0]], []byte("\tvar pull "+state.used+"\n"), source[match[1]:],
+			[]byte("\ntype "+state.declared+" "+fields+"\n"))
+	}
+	return source
+}
+
+func copyHistogramsIntoLiteralFreq(source []byte) []byte {
+	return []byte(strings.NewReplacer(
+		"*(*[256]uint16)(w.literalFreq[:]) = t.litHist", "copy(w.literalFreq[:256], t.litHist[:])",
+		"*(*[32]uint16)(w.literalFreq[256:]) = t.extraHist", "copy(w.literalFreq[256:], t.extraHist[:])",
+	).Replace(string(source)))
+}
+
+var hashTableField = regexp.MustCompile(`(?m)^(\s+b?[tT]able\s+)\[\w+\](tableEntry\w*)$`)
+
+func keepHashTablesInSlices(source []byte) []byte {
+	return hashTableField.ReplaceAll(source, []byte("${1}[]${2}"))
+}
+
+func makeHashTables(source []byte) []byte {
+	encoder := "fastGen: fastGen{cur: maxStoreBlockSize}}"
+	withTables := func(level, tables string) []string {
+		return []string{"&fastEncL" + level + "{" + encoder, "&fastEncL" + level + "{" + strings.TrimSuffix(encoder, "}") + ", " + tables + "}"}
+	}
+	return []byte(strings.NewReplacer(slices.Concat(
+		withTables("1", "table: make([]tableEntry, tableSize)"),
+		withTables("2", "table: make([]tableEntry, l2TableSize)"),
+		withTables("3", "table: make([]tableEntryPrev, l3TableSize)"),
+		withTables("4", "table: make([]tableEntry, tableSize), bTable: make([]tableEntry, tableSize)"),
+		withTables("5", "table: make([]tableEntry, tableSize), bTable: make([]tableEntryPrev, tableSize)"),
+		withTables("6", "table: make([]tableEntry, tableSize), bTable: make([]tableEntryPrev, tableSize)"),
+	)...).Replace(string(source)))
+}
+
+var genericRandMethod = regexp.MustCompile(`(?s)func \(r \*Rand\) N\[Int intType\]\(n Int\) Int (\{\n.*?\n\})\n`)
+
+func inlineGenericMethodIntoN(source []byte) []byte {
+	method := genericRandMethod.FindSubmatch(source)
+	if method == nil {
+		return source
+	}
+	body := strings.ReplaceAll(string(method[1]), "r.", "globalRand.")
+	return []byte(strings.NewReplacer(
+		string(method[0]), "",
+		"{\n\treturn globalRand.N(n)\n}", body,
+	).Replace(string(source)))
+}
+
+func spellOutBoolToUint8(source []byte) []byte {
+	return []byte(strings.Replace(string(source),
+		`	panic("unreachable; must be intrinsicified")`,
+		"	if b {\n\t\treturn 1\n\t}\n\treturn 0", 1))
+}
+
+var genericCallWithUnrounded = regexp.MustCompile(`bool2\[unrounded\](\(.*\))`)
+
+func callBool2WithItsBasicType(source []byte) []byte {
+	return genericCallWithUnrounded.ReplaceAll(source, []byte("unrounded(bool2[uint64]$1)"))
+}
+
+func keepFilesInASortedSlice([]byte) []byte {
+	return []byte(`package token
+
+import "fmt"
+
+type tree struct {
+	files []*File
+}
+
+type node struct {
+	file *File
+}
+
+type key struct{ start, end int }
+
+func (f *File) key() key {
+	return key{f.base, f.base + f.size}
+}
+
+func compareKey(x, y key) int {
+	switch {
+	case x.end < y.start:
+		return -1
+	case y.end < x.start:
+		return +1
+	}
+	return 0
+}
+
+func (t *tree) firstNotBefore(k key) int {
+	low, high := 0, len(t.files)
+	for low < high {
+		middle := low + (high-low)/2
+		if compareKey(t.files[middle].key(), k) < 0 {
+			low = middle + 1
+		} else {
+			high = middle
+		}
+	}
+	return low
+}
+
+func (t *tree) holds(index int, k key) bool {
+	return index < len(t.files) && compareKey(t.files[index].key(), k) == 0
+}
+
+func (t *tree) locate(k key) (pos **node, parent *node) {
+	var found *node
+	if index := t.firstNotBefore(k); t.holds(index, k) {
+		found = &node{file: t.files[index]}
+	}
+	return &found, nil
+}
+
+func (t *tree) all() func(yield func(*File) bool) {
+	return func(yield func(*File) bool) {
+		index := 0
+		for index < len(t.files) {
+			k := t.files[index].key()
+			if !yield(t.files[index]) {
+				return
+			}
+			index = t.firstNotBefore(k)
+			if t.holds(index, k) {
+				index++
+			}
+		}
+	}
+}
+
+func (t *tree) add(file *File) {
+	index := t.firstNotBefore(file.key())
+	if t.holds(index, file.key()) {
+		if prev := t.files[index]; prev != file {
+			panic(fmt.Sprintf("file %s (%d-%d) overlaps with file %s (%d-%d)",
+				prev.Name(), prev.Base(), prev.End(),
+				file.Name(), file.Base(), file.End()))
+		}
+		return
+	}
+	t.files = append(t.files, nil)
+	copy(t.files[index+1:], t.files[index:])
+	t.files[index] = file
+}
+
+func (t *tree) delete(pos **node) {
+	index := t.firstNotBefore((*pos).file.key())
+	copy(t.files[index:], t.files[index+1:])
+	t.files[len(t.files)-1] = nil
+	t.files = t.files[:len(t.files)-1]
+}
+`)
+}
+
+func leaveOutTypeHashers([]byte) []byte {
+	return []byte("package types\n")
+}
+
+var trieTypeParameter = regexp.MustCompile(`\bV\b`)
+
+func keepVarsInTheTrie(source []byte) []byte {
+	text := strings.NewReplacer("trie[V any]", "trie", "trie[V]", "trie", "trie[*Var]", "trie").Replace(string(source))
+	return trieTypeParameter.ReplaceAll([]byte(text), []byte("*Var"))
+}
+
+func neverEnforceFIPS140Only([]byte) []byte {
+	return []byte(`package fips140only
+
+import "hash"
+
+func Enforced() bool { return false }
+
+func ApprovedHash(hash.Hash) bool { return false }
+`)
+}
+
+func readSystemRandomness(source []byte) []byte {
+	return []byte(strings.NewReplacer(
+		`"crypto/internal/fips140/drbg"`, `"crypto/internal/sysrand"`,
+		"= drbg.DefaultReader", "interface{ defaultReader() }",
+		"drbg.Read(b)", "sysrand.Read(b)",
+	).Replace(string(source)))
+}
+
+func recognizeDefaultReaderByMethod(source []byte) []byte {
+	return []byte(strings.NewReplacer(
+		"\t\"crypto/internal/fips140/drbg\"\n", "",
+		"return drbg.IsDefaultReader(r)", "_, ok := r.(defaultReader)\n\treturn ok",
+	).Replace(string(source)))
 }
 
 var goBuildConstraintLine = regexp.MustCompile(`(?m)^//go:build .*$`)

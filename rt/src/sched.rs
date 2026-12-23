@@ -33,6 +33,7 @@ use std::sync::atomic::{AtomicBool, AtomicI64, AtomicPtr, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use crate::bubble::Bubble;
 use crate::stack::{switch_to, Context, Stack};
 
 /// Goroutines that have started and not finished, main's included.
@@ -119,7 +120,7 @@ impl World {
     }
 }
 /// Where the monitor waits.
-static MONITOR: Condvar = Condvar::new();
+static MONITOR: crate::platform::Alarm = crate::platform::Alarm::new();
 
 /// A goroutine: its stack and its own state.
 pub struct G {
@@ -128,6 +129,7 @@ pub struct G {
     /// Whether a wake-up has reached it since it last waited. Changed only
     /// under the lock.
     woken: bool,
+    idle: Cell<Option<&'static Bubble>>,
 }
 
 /// One waiting: a goroutine, or a thread that is not a goroutine's.
@@ -192,6 +194,7 @@ enum Then {
     /// Release the locks of the channels it waits on, for the same
     /// reason (park).
     Unlock(Guards),
+    Idle(Guards, &'static Bubble),
     /// Put it back on the run queue.
     Requeue,
     /// Free it: it has finished.
@@ -393,6 +396,7 @@ pub fn notify_all(g: &mut MutexGuard<'static, World>) {
 /// its stack, and released when dropped.
 #[allow(dead_code)]
 pub enum Guards {
+    None,
     One(MutexGuard<'static, ()>),
     Many(Vec<MutexGuard<'static, ()>>),
 }
@@ -457,6 +461,23 @@ pub(crate) fn park(guards: Guards) {
     }
 }
 
+pub(crate) fn park_idle(guards: Guards) {
+    let gp = current();
+    let Some(b) = local().bubble.get().filter(|_| !gp.is_null()) else { return park(guards) };
+    unsafe { (*gp).idle.set(Some(b)) };
+    b.blocking();
+    sleeping(1);
+    now_blocked();
+    switch_to_worker(Then::Idle(guards, b));
+}
+
+pub(crate) fn may_wake(p: &Parked) -> bool {
+    match p {
+        Parked::G(gp) => unsafe { (**gp).idle.get() }.is_none_or(|b| b.id == crate::bubble::current_id()),
+        Parked::Thread(_) => true,
+    }
+}
+
 /// Wakes a goroutine parked on a channel, which the caller took off the
 /// channel's queue: woken by the running goroutine, it runs next on the
 /// same worker, as gc's ready runs it next.
@@ -468,6 +489,9 @@ pub(crate) fn unpark(p: Parked) {
             t.wake.notify_one();
         }
         Parked::G(gp) => {
+            if let Some(b) = unsafe { (*gp).idle.take() } {
+                b.woken();
+            }
             let gp = match worker() {
                 Some(w) if !w.current.get().is_null() => w.shared.next.swap(gp, Ordering::SeqCst),
                 _ => gp,
@@ -524,7 +548,7 @@ fn ready(g: &mut MutexGuard<'static, World>, gp: *mut G) {
     } else if g.workers < maxprocs() {
         start_worker(g);
     } else if !g.watching {
-        MONITOR.notify_one();
+        MONITOR.ring(g);
     }
 }
 
@@ -553,10 +577,18 @@ pub fn do_spin() {
 /// `go f()`: starts a goroutine running `f`.
 pub fn spawn(f: impl FnOnce() + Send + 'static) {
     goroutine_started();
+    let bubble = crate::bubble::current();
+    if let Some(b) = bubble {
+        b.started();
+    }
     let gp = new_g(None, move || {
         crate::panic::run_goroutine(f);
+        if let Some(b) = crate::bubble::current() {
+            b.finished();
+        }
         goroutine_finished();
     });
+    unsafe { (*gp).local.bubble.set(bubble) };
     let mut g = lock();
     ready(&mut g, gp);
 }
@@ -572,14 +604,13 @@ fn new_g(stack: Option<Stack>, f: impl FnOnce() + Send + 'static) -> *mut G {
         Some(stack) => Context::new(stack, run),
         None => Context::later(run),
     };
-    Box::into_raw(Box::new(G { ctx, local: Local::new(), woken: false }))
+    Box::into_raw(Box::new(G { ctx, local: Local::new(), woken: false, idle: Cell::new(None) }))
 }
 
 /// Runs the program: `f` as the main goroutine, on main's stack, with
 /// this thread as the first worker. Does not return: `f` ends the
 /// program.
 pub fn run_main(f: impl FnOnce() + Send + 'static) -> ! {
-    crate::platform::wake_this_thread_on_time();
     let gp = new_g(Some(Stack::main()), f);
     {
         let mut g = lock();
@@ -672,6 +703,11 @@ fn run_worker(first: bool) {
         match w.then.take() {
             Then::Release(guard) => drop(guard),
             Then::Unlock(guards) => drop(guards),
+            Then::Idle(guards, b) => {
+                drop(guards);
+                b.left();
+                sleeping(-1);
+            }
             Then::Requeue => {
                 let mut g = lock();
                 g.push(gp);
@@ -769,10 +805,7 @@ fn monitor() {
             (true, None) => Some(tick),
             (false, d) => d,
         };
-        g = match wait {
-            Some(d) => MONITOR.wait_timeout(g, d).unwrap_or_else(|e| e.into_inner()).0,
-            None => MONITOR.wait(g).unwrap_or_else(|e| e.into_inner()),
-        };
+        g = MONITOR.wait(&WORLD, g, wait);
     }
 }
 
@@ -795,7 +828,7 @@ impl Progress {
 pub(crate) fn add_timer(when: i64, key: usize, gen: u64) {
     let mut g = lock();
     g.timers.push(Reverse((when, key, gen)));
-    MONITOR.notify_one();
+    MONITOR.ring(&g);
 }
 
 /// time.Sleep: the goroutine waits for the monitor to wake it, and Go's
@@ -813,7 +846,7 @@ pub fn sleep(d: Duration) {
         let key = &token as *const u8 as usize;
         let mut g = lock();
         g.timers.push(Reverse((until, key, 0)));
-        MONITOR.notify_one();
+        MONITOR.ring(&g);
         while crate::native::nanotime() < until {
             g = wait_on(g, key);
         }
@@ -843,6 +876,8 @@ pub struct Local {
     pub(crate) labels: Cell<crate::mem::UPtr>,
     /// crypto/internal/fips140's service indicator.
     pub(crate) fips_indicator: Cell<u8>,
+    pub(crate) fips_bypass: Cell<bool>,
+    pub(crate) bubble: Cell<Option<&'static Bubble>>,
 }
 
 impl Local {
@@ -854,6 +889,8 @@ impl Local {
             main: Cell::new(false),
             labels: Cell::new(crate::mem::UPtr { p: std::ptr::null_mut() }),
             fips_indicator: Cell::new(0),
+            fips_bypass: Cell::new(false),
+            bubble: Cell::new(None),
         }
     }
 }
@@ -920,9 +957,16 @@ thread_local! {
 /// reference to it.
 pub fn new_coro(f: impl FnOnce(&'static Coro) + Send + 'static) -> &'static Coro {
     let c: &'static Coro = Box::leak(Box::new(Coro { ctx: AtomicPtr::new(std::ptr::null_mut()), gp: AtomicPtr::new(std::ptr::null_mut()), own: AtomicPtr::new(std::ptr::null_mut()), exited: AtomicBool::new(false) }));
+    let bubble = crate::bubble::current();
+    if let Some(b) = bubble {
+        b.coroutines(1);
+    }
     let ctx = Context::later(move |_| {
         // As gc's corostart: Goexit too ends the coroutine.
         crate::panic::run_goroutine(|| f(c));
+        if let Some(b) = crate::bubble::current() {
+            b.coroutines(-1);
+        }
         c.exited.store(true, Ordering::Release);
         let own = c.own.load(Ordering::Acquire);
         // SAFETY: the coroutine's own goroutine is running here; whichever
@@ -931,7 +975,8 @@ pub fn new_coro(f: impl FnOnce(&'static Coro) + Send + 'static) -> &'static Coro
         unsafe { hand_over(c, &mut *(*own).ctx) };
         unreachable!("go2rust: an exited coroutine resumed")
     });
-    let gp = Box::into_raw(Box::new(G { ctx, local: Local::new(), woken: false }));
+    let gp = Box::into_raw(Box::new(G { ctx, local: Local::new(), woken: false, idle: Cell::new(None) }));
+    unsafe { (*gp).local.bubble.set(bubble) };
     c.own.store(gp, Ordering::Release);
     c.gp.store(gp, Ordering::Release);
     // SAFETY: the goroutine was just made.

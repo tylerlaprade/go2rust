@@ -58,6 +58,11 @@ other operands into variables first.
 The programs it writes do not run on macOS yet: the runtime builds only on
 Linux. That is a bug, and the translator in `go/` does not have it.
 
+Calling a value method on a nil `*T` through an interface always panics with
+`value method main.T.F called using nil *T pointer`; where Go 1.27's compiler
+can see which type the interface holds, Go says `invalid memory address or nil
+pointer dereference` instead.
+
 ```bash
 go build -o go2rust-rules ./cmd/go2rust-rules
 ./go2rust-rules -runtime rt -cache /tmp/go2rust-cache ./tests/hello_world /tmp/hello
@@ -75,7 +80,7 @@ tools/rules_fixtures.sh [fixture ...]
 tools/rules_selfhost.sh
 ```
 
-It needs Go 1.24, whose standard library the runtime matches, and stops at
+It needs Go 1.27, whose standard library the runtime matches, and stops at
 once when the `go` command is another release.
 
 One translation covers macOS and Linux, on arm64 and amd64, whichever

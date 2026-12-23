@@ -804,68 +804,6 @@ fn go_display_value<T: Display>(__value: &T) -> String {
     __value.to_string()
 }
 
-fn go_runtime_print_float(__value: f64) -> String {
-    if __value != __value {
-        return "NaN".to_string();
-    }
-    if __value + __value == __value && __value > 0.0 {
-        return "+Inf".to_string();
-    }
-    if __value + __value == __value && __value < 0.0 {
-        return "-Inf".to_string();
-    }
-    const __DIGITS: usize = 7;
-    let mut __buf = [0u8; __DIGITS + 7];
-    __buf[0] = b'+';
-    let mut __e: i32 = 0;
-    let mut __v = __value;
-    if __v == 0.0 {
-        if 1.0 / __v < 0.0 {
-            __buf[0] = b'-';
-        }
-    } else {
-        if __v < 0.0 {
-            __v = -__v;
-            __buf[0] = b'-';
-        }
-        while __v >= 10.0 {
-            __e += 1;
-            __v /= 10.0;
-        }
-        while __v < 1.0 {
-            __e -= 1;
-            __v *= 10.0;
-        }
-        let mut __h = 5.0;
-        for _ in 0..__DIGITS {
-            __h /= 10.0;
-        }
-        __v += __h;
-        if __v >= 10.0 {
-            __e += 1;
-            __v /= 10.0;
-        }
-    }
-    for __i in 0..__DIGITS {
-        let __s = __v as i64;
-        __buf[__i + 2] = (__s as u8).wrapping_add(b'0');
-        __v -= __s as f64;
-        __v *= 10.0;
-    }
-    __buf[1] = __buf[2];
-    __buf[2] = b'.';
-    __buf[__DIGITS + 2] = b'e';
-    __buf[__DIGITS + 3] = b'+';
-    if __e < 0 {
-        __e = -__e;
-        __buf[__DIGITS + 3] = b'-';
-    }
-    __buf[__DIGITS + 4] = (__e / 100) as u8 + b'0';
-    __buf[__DIGITS + 5] = ((__e / 10) % 10) as u8 + b'0';
-    __buf[__DIGITS + 6] = (__e % 10) as u8 + b'0';
-    String::from_utf8_lossy(&__buf).into_owned()
-}
-
 #[derive(Debug)]
 pub struct myfloat(pub Rc<RefCell<Option<f64>>>);
 
@@ -1071,7 +1009,7 @@ pub fn show__myfloat(label: Rc<RefCell<Option<String>>>, v: Rc<RefCell<Option<my
 pub fn show__complex64(label: Rc<RefCell<Option<String>>>, v: Rc<RefCell<Option<num::Complex<f32>>>>) {
     {
             let __go_print_arg_0 = format!("{}", { let __v = (*label.borrow().as_ref().unwrap()).clone(); __v });
-            let __go_print_arg_1 = { let __complex = (*v.borrow().as_ref().unwrap()); format!("({}{}i)", go_runtime_print_float(__complex.re as f64), go_runtime_print_float(__complex.im as f64)) };
+            let __go_print_arg_1 = format!("{}", { let __complex = (*v.borrow().as_ref().unwrap()); let __im = go_float_string(__complex.im as f64, true); format!("({}{}{}i)", go_float_string(__complex.re as f64, true), if __im.starts_with('-') || __im.starts_with('+') { "" } else { "+" }, __im) });
             eprintln!("{} {}", __go_print_arg_0, __go_print_arg_1)
         };
 }
@@ -1105,7 +1043,7 @@ pub fn pair__string__float64(k: Rc<RefCell<Option<String>>>, v: Rc<RefCell<Optio
     {
             let __go_print_arg_0 = format!("{}", { let __v = (*k.borrow().as_ref().unwrap()).clone(); __v });
             let __go_print_arg_1 = format!("{}", "=".to_string());
-            let __go_print_arg_2 = { let __text = go_runtime_print_float(({ let __v = (*v.borrow().as_ref().unwrap()).clone(); __v }) as f64); __text };
+            let __go_print_arg_2 = { let __text = go_float_string(({ let __v = (*v.borrow().as_ref().unwrap()).clone(); __v }) as f64, false); __text };
             let __go_print_arg_3 = format!("{}", "\n".to_string());
             eprint!("{}{}{}{}", __go_print_arg_0, __go_print_arg_1, __go_print_arg_2, __go_print_arg_3)
         };

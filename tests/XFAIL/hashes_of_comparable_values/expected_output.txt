@@ -1,0 +1,10 @@
+chunks true
+string true
+comparable true
+differs true
+spread 16 true 10000
+crafted collisions 0
+unique true x
+weak true
+wg.Go [0 1 4 9]
+procs true

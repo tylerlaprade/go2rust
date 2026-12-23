@@ -195,7 +195,7 @@ fn go_any_try_clone(value: &(dyn Any + Send + Sync)) -> Option<Box<dyn Any + Sen
     if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Vec<Item>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Vec<String>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
-    if let Some(v) = value.downcast_ref::<json_RawMessage>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<jsontext_Value>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     None
 }
 
@@ -263,25 +263,19 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
         };
     }
     go_panic_display_text!(i64, i32, i16, i8, u64, u32, u16, u8, usize, isize, bool, char);
-    // Go prints a float in a panic as +1.500000e+000; a float32 is widened
-    // to float64 first, as Go's print does.
     let __float = __payload
         .downcast_ref::<f64>()
-        .copied()
-        .or_else(|| __payload.downcast_ref::<f32>().map(|__value| *__value as f64));
-    if let Some(__value) = __float {
-        if __value.is_nan() {
-            return String::from("NaN");
+        .map(|__value| (format!("{:e}", __value), __value.to_string()))
+        .or_else(|| __payload.downcast_ref::<f32>().map(|__value| (format!("{:e}", __value), __value.to_string())));
+    if let Some((__scientific, __plain)) = __float {
+        let Some((__digits, __exponent)) = __scientific.split_once('e') else {
+            return __plain.replace("inf", "Inf").replacen("Inf", if __plain.starts_with('-') { "Inf" } else { "+Inf" }, 1);
+        };
+        let __exponent: i32 = __exponent.parse().unwrap();
+        if (-4..6).contains(&__exponent) {
+            return __plain;
         }
-        if __value.is_infinite() {
-            return String::from(if __value > 0.0 { "+Inf" } else { "-Inf" });
-        }
-        let __text = format!("{:+.6e}", __value);
-        if let Some((__mantissa, __exponent)) = __text.split_once('e') {
-            let __exponent: i32 = __exponent.parse().unwrap_or(0);
-            return format!("{}e{}{:03}", __mantissa, if __exponent < 0 { '-' } else { '+' }, __exponent.abs());
-        }
-        return __text;
+        return format!("{}e{}{:02}", __digits, if __exponent < 0 { '-' } else { '+' }, __exponent.abs());
     }
     String::from(GO_UNPRINTABLE_PANIC_VALUE)
 }
@@ -363,7 +357,7 @@ fn __go_type_name(val: &dyn Any) -> &'static str {
     if val.is::<Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>>>>>>() { return "map[string]interface {}" }
     if val.is::<Arc<GoCell<Option<Vec<Item>>>>>() { return "[]main.Item" }
     if val.is::<Arc<GoCell<Option<Vec<String>>>>>() { return "[]string" }
-    if val.is::<json_RawMessage>() { return "json.RawMessage" }
+    if val.is::<jsontext_Value>() { return "jsontext.Value" }
     std::any::type_name_of_val(val)
 }
 
@@ -1611,17 +1605,17 @@ fn main() {
     go_install_panic_exit();
     ::bytes::__go_init_all();
     ::encoding_base64::__go_init_all();
-    ::encoding_binary::__go_init_all();
     ::flag::__go_init_all();
     ::internal_bisect::__go_init_all();
     ::internal_bytealg::__go_init_all();
+    ::internal_byteorder::__go_init_all();
     ::internal_godebug::__go_init_all();
     ::internal_godebugs::__go_init_all();
+    ::internal_strconv::__go_init_all();
     ::internal_stringslite::__go_init_all();
     ::io::__go_init_all();
     ::log::__go_init_all();
     ::log_internal::__go_init_all();
-    ::math::__go_init_all();
     ::math_bits::__go_init_all();
     ::net_url::__go_init_all();
     ::path::__go_init_all();

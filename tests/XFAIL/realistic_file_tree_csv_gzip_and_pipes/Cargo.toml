@@ -26,6 +26,7 @@ members = [
     "vendor/internal_filepathlite",
     "vendor/internal_godebug",
     "vendor/internal_godebugs",
+    "vendor/internal_strconv",
     "vendor/internal_stringslite",
     "vendor/io",
     "vendor/math",
@@ -76,6 +77,7 @@ internal_byteorder = { path = "vendor/internal_byteorder" }
 internal_filepathlite = { path = "vendor/internal_filepathlite" }
 internal_godebug = { path = "vendor/internal_godebug" }
 internal_godebugs = { path = "vendor/internal_godebugs" }
+internal_strconv = { path = "vendor/internal_strconv" }
 internal_stringslite = { path = "vendor/internal_stringslite" }
 io = { path = "vendor/io" }
 math = { path = "vendor/math" }

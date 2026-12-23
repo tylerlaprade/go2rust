@@ -2,6 +2,7 @@ package rules
 
 import (
 	"fmt"
+	"go/ast"
 	"go/types"
 	"sort"
 	"strconv"
@@ -82,8 +83,7 @@ func (e *Emitter) goTypeImpls(n *types.Named) string {
 	var methods []*types.Selection
 	for i := 0; i < pointers.Len(); i++ {
 		sel := pointers.At(i)
-		m := sel.Obj()
-		if !m.Exported() && m.Pkg() != nil && NativePackage(m.Pkg().Path()) {
+		if !describedMethod(sel.Obj().(*types.Func)) {
 			continue
 		}
 		methods = append(methods, sel)
@@ -93,7 +93,7 @@ func (e *Emitter) goTypeImpls(n *types.Named) string {
 		if opaqueMethod(a) != opaqueMethod(b) {
 			return !opaqueMethod(a)
 		}
-		return strconv.Quote(descriptorKey(a)) < strconv.Quote(descriptorKey(b))
+		return strconv.Quote(dynamicKey(a)) < strconv.Quote(dynamicKey(b))
 	})
 	var b strings.Builder
 	for _, sel := range methods {
@@ -101,6 +101,13 @@ func (e *Emitter) goTypeImpls(n *types.Named) string {
 		b.WriteString(e.methodRow(sel, values.Lookup(m.Pkg(), m.Name())))
 	}
 	return b.String()
+}
+
+func describedMethod(m *types.Func) bool {
+	if !m.Exported() && m.Pkg() != nil && NativePackage(m.Pkg().Path()) {
+		return false
+	}
+	return m.Signature().TypeParams().Len() == 0
 }
 
 func opaqueMethod(m *types.Func) bool {
@@ -123,15 +130,15 @@ func (e *Emitter) methodRow(ptr, value *types.Selection) string {
 		kind = "value"
 	case value != nil:
 		kind = "promoted"
-		path = " => { |v_| " + e.selectedCall(value, "v_", args) + ", |p_| " + e.selectedCall(ptr, "p_", args) + " }"
+		path = " => { |v_| " + e.selectedCall(value, nil, "v_", args) + ", |p_| " + e.selectedCall(ptr, nil, "p_", args) + " }"
 	case len(ptr.Index()) > 1:
-		path = " => { |p_| " + e.selectedCall(ptr, "p_", args) + " }"
+		path = " => { |p_| " + e.selectedCall(ptr, nil, "p_", args) + " }"
 	}
 	if opaqueMethod(m) {
 		kind += " [opaque]"
 	}
 	name := ident(m.Name())
-	return fmt.Sprintf("    %s %s%s(%s) -> %s = %q%s;\n", kind, name, originalName(name, m.Name()), strings.Join(params, ", "), e.tupleType(sig.Results()), descriptorKey(m), path)
+	return fmt.Sprintf("    %s %s%s(%s) -> %s = %q%s;\n", kind, name, originalName(name, m.Name()), strings.Join(params, ", "), e.tupleType(sig.Results()), dynamicKey(m), path)
 }
 
 // descriptorName is the name %T and reflect print for a named type, as a
@@ -175,9 +182,9 @@ func descriptorPkgPath(n *types.Named) string {
 // wrapperName names the wrapper of one method of T or *T.
 func wrapperName(typeName, ptr, method string) string {
 	if ptr == "*" {
-		return "__" + typeName + "_ptr_" + method
+		return "__ptr_" + typeName + method + "_"
 	}
-	return "__" + typeName + "_" + method
+	return "__" + typeName + method + "_"
 }
 
 // methodWrapper writes the function an interface calls for one method:
@@ -196,7 +203,7 @@ func (e *Emitter) methodWrapper(sel *types.Selection, rustSelf, ptr, name, tpara
 	}
 	res := e.tupleType(sig.Results())
 	fnType := fmt.Sprintf("fn(&gort::Val%s) -> %s", prefixComma(ts), res)
-	body := e.selectedCall(sel, fmt.Sprintf("*r_.downcast_ref::<%s>().unwrap()", rustSelf), as)
+	body := e.selectedCall(sel, nil, fmt.Sprintf("*r_.downcast_ref::<%s>().unwrap()", rustSelf), as)
 	w := fmt.Sprintf("fn %s%s(r_: &gort::Val%s) -> %s {\n    %s\n}\n", wrapperName(name, ptr, m.Name()), tparams, prefixComma(ps), res, body)
 	return w, fnType
 }
@@ -205,7 +212,7 @@ func (e *Emitter) methodWrapper(sel *types.Selection, rustSelf, ptr, name, tpara
 // the selection's receiver type (a Ptr for a pointer type): it follows
 // the embedded fields to the method's receiver, as a Ptr or a value as
 // the method wants it, then calls the method with args.
-func (e *Emitter) selectedCall(sel *types.Selection, recv string, args []string) string {
+func (e *Emitter) selectedCall(sel *types.Selection, id *ast.Ident, recv string, args []string) string {
 	m := sel.Obj().(*types.Func)
 	sig := m.Type().(*types.Signature)
 	// The receiver at the end of the embedded path: a Ptr to t when isPtr,
@@ -286,7 +293,7 @@ func (e *Emitter) selectedCall(sel *types.Selection, recv string, args []string)
 	case !wantPtr && isPtr:
 		recv = operand(recv) + ".load()"
 	}
-	return fmt.Sprintf("%s::%s(%s)", e.methodOwner(m), ident(m.Name()), strings.Join(append([]string{recv}, args...), ", "))
+	return fmt.Sprintf("%s(%s)", e.methodName(m, id), strings.Join(append([]string{recv}, args...), ", "))
 }
 
 // kindOf is a named type's reflect kind.
@@ -396,7 +403,7 @@ func (e *Emitter) anonStructDecl(st *types.Struct) string {
 		f := st.Field(i)
 		ft := e.rustType(f.Type())
 		if !fixedField(st, i) {
-			ft = fmt.Sprintf("T%d", i)
+			ft = fmt.Sprintf("T%d_", i)
 			tps = append(tps, ft)
 			bounds = append(bounds, ft+": GoValue")
 		}
@@ -461,8 +468,7 @@ func (e *Emitter) anonStructDecl(st *types.Struct) string {
 		var entries []string
 		for i := 0; i < ms.Len(); i++ {
 			sel := ms.At(i)
-			if m := sel.Obj(); !m.Exported() && m.Pkg() != nil && NativePackage(m.Pkg().Path()) {
-				// As in goTypeImpls.
+			if !describedMethod(sel.Obj().(*types.Func)) {
 				continue
 			}
 			if !fixedField(st, sel.Index()[0]) {
@@ -479,7 +485,7 @@ func (e *Emitter) anonStructDecl(st *types.Struct) string {
 		sort.Strings(entries)
 		tables[k] = strings.Join(entries, ", ")
 	}
-	fmt.Fprintf(&b, "impl%s GoType for %s {\n    fn go_type() -> &'static gort::Type {\n        gort::describe_struct::<Self>(|| format!(%s, %s), || vec![%s], || vec![%s])\n    }\n    fn ptr_methods() -> Vec<gort::Method> {\n        vec![%s]\n    }\n}\n",
+	fmt.Fprintf(&b, "impl%s GoType for %s {\n    fn go_type() -> &'static gort::Type {\n        gort::describe_struct::<Self>(|| format!(%s, %s), || vec![%s], || vec![%s])\n    }\n    fn ptr_methods() -> std::vec::Vec<gort::Method> {\n        vec![%s]\n    }\n}\n",
 		tparams, self, fmtLit, strings.Join(nameArgs, ", "), tables[0], strings.Join(fieldDescs, ", "), tables[1])
 	b.WriteString(wrappers.String())
 	return b.String()
@@ -491,21 +497,9 @@ func (e *Emitter) anonStructDecl(st *types.Struct) string {
 // reflect cannot make values of.
 func methodEntry(m *types.Func, recv, wrapper, sig string) string {
 	if opaqueMethod(m) {
-		return fmt.Sprintf("gort::Method::opaque(%q, %s as %s)", descriptorKey(m), wrapper, sig)
+		return fmt.Sprintf("gort::Method::opaque(%q, %s as %s)", dynamicKey(m), wrapper, sig)
 	}
-	return fmt.Sprintf("gort::Method::of::<%s, _>(%q, %s as %s)", recv, descriptorKey(m), wrapper, sig)
-}
-
-// descriptorKey is a method's key in its type's descriptor: methodKey,
-// or the name alone when the signature mentions the type's own type
-// parameters, which a generic impl cannot spell for each instance; the
-// runtime then matches the method by name.
-func descriptorKey(m *types.Func) string {
-	sig := m.Type().(*types.Signature)
-	if sig.RecvTypeParams().Len() > 0 && (hasTypeParam(sig.Params()) || hasTypeParam(sig.Results())) {
-		return keyID(m)
-	}
-	return methodKey(m)
+	return fmt.Sprintf("gort::Method::of::<%s, _>(%q, %s as %s)", recv, dynamicKey(m), wrapper, sig)
 }
 
 // reflectName is a type as reflect and %T print it: packages by name,

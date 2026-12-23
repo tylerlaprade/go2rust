@@ -24,7 +24,7 @@ pub fn ErrUnknownAccount() -> Ptr<error> {
     static V: std::sync::OnceLock<Ptr<error>> = std::sync::OnceLock::new();
     *V.get_or_init(|| Ptr::<error>::new_zero())
 }
-pub(crate) fn init_ErrUnknownAccount() {
+pub(crate) fn init_ErrUnknownAccount_() {
     ErrUnknownAccount().store(errors::New(GoString::lit("unknown account")));
 }
 
@@ -213,19 +213,19 @@ pub fn main_go() {
     let mut bank: Ptr<Bank> = NewBank();
     let mut ada: Ptr<Account> = Bank::Open(bank, GoString::lit("Ada"), 12500i64);
     Bank::Open(bank, GoString::lit("Grace"), 300i64);
-    let mut transfers: Slice<Struct_from_to_amount_4f30b3<GoString, GoString, i64>> =
+    let mut transfers: Slice<Struct_from_to_amount_4f30b3_<GoString, GoString, i64>> =
         Slice::from(vec![
-            Struct_from_to_amount_4f30b3::<GoString, GoString, i64> {
+            Struct_from_to_amount_4f30b3_::<GoString, GoString, i64> {
                 from: GoString::lit("Ada"),
                 to: GoString::lit("Grace"),
                 amount: 2550i64,
             },
-            Struct_from_to_amount_4f30b3::<GoString, GoString, i64> {
+            Struct_from_to_amount_4f30b3_::<GoString, GoString, i64> {
                 from: GoString::lit("Grace"),
                 to: GoString::lit("Ada"),
                 amount: 9999i64,
             },
-            Struct_from_to_amount_4f30b3::<GoString, GoString, i64> {
+            Struct_from_to_amount_4f30b3_::<GoString, GoString, i64> {
                 from: GoString::lit("Ada"),
                 to: GoString::lit("Linus"),
                 amount: 100i64,
@@ -233,7 +233,7 @@ pub fn main_go() {
         ]);
     for (k1, v2) in transfers.range() {
         let mut i: isize = k1;
-        let mut t: Struct_from_to_amount_4f30b3<GoString, GoString, i64> = v2;
+        let mut t: Struct_from_to_amount_4f30b3_<GoString, GoString, i64> = v2;
         let mut err: error = Bank::Transfer(bank, t.from, t.to, t.amount);
         let short: Ptr<Ptr<InsufficientFundsError>> = Ptr::new_zero();
         {

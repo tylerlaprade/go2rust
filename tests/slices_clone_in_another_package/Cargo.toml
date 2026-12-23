@@ -1,0 +1,23 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/go2rust_stdlib_stubs",
+    "vendor/slices_clone_in_another_package_lib",
+]
+
+[package]
+name = "slices_clone_in_another_package"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "slices_clone_in_another_package"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
+slices_clone_in_another_package_lib = { path = "vendor/slices_clone_in_another_package_lib" }

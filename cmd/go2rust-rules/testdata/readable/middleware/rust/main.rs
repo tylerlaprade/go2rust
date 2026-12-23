@@ -29,7 +29,7 @@ gort::type_links![
     Func<dyn Fn() -> GoString + Send + Sync>,
     Func<dyn Fn() -> isize + Send + Sync>,
     Func<dyn Fn(GoString) -> GoString + Send + Sync>,
-    Func<dyn Fn(GoString) -> Option_ + Send + Sync>,
+    Func<dyn Fn(GoString) -> Option + Send + Sync>,
     Func<dyn Fn(GoString, Handler) + Send + Sync>,
     Func<dyn Fn(GoString, Variadic<Iface>) -> GoString + Send + Sync>,
     Func<dyn Fn(GoString, Variadic<Iface>) -> error + Send + Sync>,
@@ -39,8 +39,8 @@ gort::type_links![
     Func<dyn Fn(Request) -> (GoString, error) + Send + Sync>,
     Func<dyn Fn(Request) -> GoString + Send + Sync>,
     Func<dyn Fn(Variadic<Iface>) -> (isize, error) + Send + Sync>,
-    Func<dyn Fn(Variadic<Middleware>) -> Option_ + Send + Sync>,
-    Func<dyn Fn(Variadic<Option_>) -> Ptr<Router> + Send + Sync>,
+    Func<dyn Fn(Variadic<Middleware>) -> Option + Send + Sync>,
+    Func<dyn Fn(Variadic<Option>) -> Ptr<Router> + Send + Sync>,
     Func<dyn Fn(error) -> GoString + Send + Sync>,
     Func<dyn Fn(isize) -> Func<dyn Fn() -> isize + Send + Sync> + Send + Sync>,
     Map<GoString, Handler>,
@@ -49,7 +49,7 @@ gort::type_links![
     Slice<Func<dyn Fn() + Send + Sync>>,
     Slice<Iface>,
     Slice<Middleware>,
-    Slice<Option_>,
+    Slice<Option>,
     Slice<Request>,
 ];
 

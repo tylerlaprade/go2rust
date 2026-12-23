@@ -97,15 +97,15 @@ macro_rules! go_metadata {
                 $crate::go_metadata!(@describe $cmp)($go, $pkg, $crate::Kind::$kind, $size,
                     || $crate::go_metadata!(@methods value $owner $pkg $($methods)*), $parts)
             }
-            fn ptr_methods() -> Vec<$crate::Method> {
+            fn ptr_methods() -> std::vec::Vec<$crate::Method> {
                 $crate::go_metadata!(@methods pointer $owner $pkg $($methods)*)
             }
         }
     };
-    (@methods $table:ident $owner:tt $pkg:literal) => { Vec::new() };
+    (@methods $table:ident $owner:tt $pkg:literal) => { std::vec::Vec::new() };
     (@methods $table:ident $owner:tt $pkg:literal
         $($how:ident $([$opaque:ident])? $m:ident $(as $go:literal)? ($($a:ident: $at:ty),*) -> $ret:ty = $key:literal $(=> $path:tt)?;)+) => {{
-        let mut methods_ = Vec::with_capacity(0 $(+ $crate::go_metadata!(@count $table $how))+);
+        let mut methods_ = std::vec::Vec::with_capacity(0 $(+ $crate::go_metadata!(@count $table $how))+);
         $(
             $crate::go_metadata!(@entry methods_ $table $how [$($opaque)?] $owner $pkg $m $($go)?
                 ($($a: $at),*) -> $ret = $key $($path)?);

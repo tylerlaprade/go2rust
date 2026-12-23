@@ -3,7 +3,7 @@
 use super::syscall::unsupported;
 
 pub fn rawSyscallNoError(trap: usize, a1: usize, a2: usize, a3: usize) -> (usize, usize) {
-    unsafe { super::internal_runtime_syscall::raw(trap, a1, a2, a3, 0, 0, 0) }
+    unsafe { super::internal_runtime_syscall_linux::raw(trap, a1, a2, a3, 0, 0, 0) }
 }
 
 pub fn gettimeofday<T, E>(_tv: crate::mem::Ptr<T>) -> E {

@@ -47,6 +47,7 @@ pub fn runtimeSetenv(_k: GoString, _v: GoString) {}
 
 pub fn runtimeUnsetenv(_k: GoString) {}
 
+pub fn runtimeClearenv(_env: crate::map::Map<GoString, isize>) {}
 
 /// Whether a goroutine waits to read-lock rw (syscall's fork lock).
 pub fn hasWaitingReaders(rw: crate::mem::Ptr<super::sync::RWMutex>) -> bool {

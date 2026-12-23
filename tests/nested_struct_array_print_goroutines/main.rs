@@ -969,25 +969,19 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
         };
     }
     go_panic_display_text!(i64, i32, i16, i8, u64, u32, u16, u8, usize, isize, bool, char);
-    // Go prints a float in a panic as +1.500000e+000; a float32 is widened
-    // to float64 first, as Go's print does.
     let __float = __payload
         .downcast_ref::<f64>()
-        .copied()
-        .or_else(|| __payload.downcast_ref::<f32>().map(|__value| *__value as f64));
-    if let Some(__value) = __float {
-        if __value.is_nan() {
-            return String::from("NaN");
+        .map(|__value| (format!("{:e}", __value), __value.to_string()))
+        .or_else(|| __payload.downcast_ref::<f32>().map(|__value| (format!("{:e}", __value), __value.to_string())));
+    if let Some((__scientific, __plain)) = __float {
+        let Some((__digits, __exponent)) = __scientific.split_once('e') else {
+            return __plain.replace("inf", "Inf").replacen("Inf", if __plain.starts_with('-') { "Inf" } else { "+Inf" }, 1);
+        };
+        let __exponent: i32 = __exponent.parse().unwrap();
+        if (-4..6).contains(&__exponent) {
+            return __plain;
         }
-        if __value.is_infinite() {
-            return String::from(if __value > 0.0 { "+Inf" } else { "-Inf" });
-        }
-        let __text = format!("{:+.6e}", __value);
-        if let Some((__mantissa, __exponent)) = __text.split_once('e') {
-            let __exponent: i32 = __exponent.parse().unwrap_or(0);
-            return format!("{}e{}{:03}", __mantissa, if __exponent < 0 { '-' } else { '+' }, __exponent.abs());
-        }
-        return __text;
+        return format!("{}e{}{:02}", __digits, if __exponent < 0 { '-' } else { '+' }, __exponent.abs());
     }
     String::from(GO_UNPRINTABLE_PANIC_VALUE)
 }
@@ -1544,7 +1538,7 @@ impl Board {
 
 impl Default for Board {
     fn default() -> Self {
-        let __go_default_0_0 = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 2, _>(|_| std::array::from_fn::<_, 2, _>(|_| Default::default())))));
+        let __go_default_0_0 = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 2, _>(|_| std::array::from_fn::<_, 2, _>(|_| P::default())))));
         Self {
             cells: __go_default_0_0,
         }
@@ -1730,8 +1724,8 @@ pub(crate) static cells: std::sync::LazyLock<std::sync::Arc<GoCell<Option<[[cell
 
 
 fn __go_init_globals() {
-    *grid.lock().unwrap() = Some(std::array::from_fn::<_, 2, _>(|_| std::array::from_fn::<_, 2, _>(|_| Default::default())));
-    *cells.lock().unwrap() = Some(std::array::from_fn::<_, 1, _>(|_| std::array::from_fn::<_, 2, _>(|_| Default::default())));
+    *grid.lock().unwrap() = Some(std::array::from_fn::<_, 2, _>(|_| std::array::from_fn::<_, 2, _>(|_| P::default())));
+    *cells.lock().unwrap() = Some(std::array::from_fn::<_, 1, _>(|_| std::array::from_fn::<_, 2, _>(|_| cell::default())));
 }
 
 
@@ -1773,7 +1767,7 @@ fn main() {
     let mut a: Arc<GoCell<Option<[[AnonymousStruct2; 1]; 2]>>> = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 2, _>(|_| std::array::from_fn::<_, 1, _>(|_| Default::default())))));
     println!("{}", go_format_plus(false, || format!("{}", { let __struct_rows_holder = a.clone(); let __struct_rows_copy = { let __struct_rows_guard = __struct_rows_holder.lock().unwrap(); __struct_rows_guard.as_ref().map(|__struct_rows_src| __struct_rows_src.each_ref().map(|__struct_copy_1| __struct_copy_1.each_ref().map(|__struct_copy_2| __struct_copy_2.__go_value_clone()))) }; match __struct_rows_copy { Some(__struct_rows) => format!("[{}]", __struct_rows.iter().map(|__struct_row_1| format!("[{}]", __struct_row_1.iter().map(|__struct_row_2| format!("{}", __struct_row_2)).collect::<Vec<String>>().join(" "))).collect::<Vec<String>>().join(" ")), None => "[]".to_string() } })));
 
-    let mut b: Arc<GoCell<Option<[[P; 2]; 2]>>> = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 2, _>(|_| std::array::from_fn::<_, 2, _>(|_| Default::default())))));
+    let mut b: Arc<GoCell<Option<[[P; 2]; 2]>>> = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 2, _>(|_| std::array::from_fn::<_, 2, _>(|_| P::default())))));
     { let __outer_idx = (1) as usize; let __idx = (0) as usize; let __rhs = P { x: Arc::new(GoCell::new(Some(3))), y: Arc::new(GoCell::new(Some(4))), ..Default::default() }; (*b.lock().unwrap().as_mut().unwrap())[__outer_idx][__idx] = __rhs; };
     println!("{}", go_format_plus(false, || format!("{}", { let __struct_rows_holder = b.clone(); let __struct_rows_copy = { let __struct_rows_guard = __struct_rows_holder.lock().unwrap(); __struct_rows_guard.as_ref().map(|__struct_rows_src| __struct_rows_src.each_ref().map(|__struct_copy_1| __struct_copy_1.each_ref().map(|__struct_copy_2| __struct_copy_2.__go_value_clone()))) }; match __struct_rows_copy { Some(__struct_rows) => format!("[{}]", __struct_rows.iter().map(|__struct_row_1| format!("[{}]", __struct_row_1.iter().map(|__struct_row_2| format!("{}", __struct_row_2)).collect::<Vec<String>>().join(" "))).collect::<Vec<String>>().join(" ")), None => "[]".to_string() } })));
     print!("{}|{}\n", format!("{}", go_format_plus(false, || { let __struct_rows_holder = b.clone(); let __struct_rows_copy = { let __struct_rows_guard = __struct_rows_holder.lock().unwrap(); __struct_rows_guard.as_ref().map(|__struct_rows_src| __struct_rows_src.each_ref().map(|__struct_copy_1| __struct_copy_1.each_ref().map(|__struct_copy_2| __struct_copy_2.__go_value_clone()))) }; match __struct_rows_copy { Some(__struct_rows) => format!("[{}]", __struct_rows.iter().map(|__struct_row_1| format!("[{}]", __struct_row_1.iter().map(|__struct_row_2| format!("{}", __struct_row_2)).collect::<Vec<String>>().join(" "))).collect::<Vec<String>>().join(" ")), None => "[]".to_string() } })), format!("{:#}", go_format_plus(true, || { let __struct_rows_holder = b.clone(); let __struct_rows_copy = { let __struct_rows_guard = __struct_rows_holder.lock().unwrap(); __struct_rows_guard.as_ref().map(|__struct_rows_src| __struct_rows_src.each_ref().map(|__struct_copy_1| __struct_copy_1.each_ref().map(|__struct_copy_2| __struct_copy_2.__go_value_clone()))) }; match __struct_rows_copy { Some(__struct_rows) => format!("[{}]", __struct_rows.iter().map(|__struct_row_1| format!("[{}]", __struct_row_1.iter().map(|__struct_row_2| format!("{:#}", __struct_row_2)).collect::<Vec<String>>().join(" "))).collect::<Vec<String>>().join(" ")), None => "[]".to_string() } })));
@@ -1783,7 +1777,7 @@ fn main() {
     println!("{}", go_format_plus(false, || format!("{}", { let __struct_rows_holder = c.clone(); let __struct_rows_copy = { let __struct_rows_guard = __struct_rows_holder.lock().unwrap(); __struct_rows_guard.as_ref().cloned() }; match __struct_rows_copy { Some(__struct_rows) => format!("[{}]", __struct_rows.iter().map(|__struct_row_1| format!("[{}]", __struct_row_1.iter().map(|__struct_row_2| format!("{}", __struct_row_2)).collect::<Vec<String>>().join(" "))).collect::<Vec<String>>().join(" ")), None => "[]".to_string() } })));
     print!("{:#}\n", go_format_plus(true, || { let __struct_rows_holder = c.clone(); let __struct_rows_copy = { let __struct_rows_guard = __struct_rows_holder.lock().unwrap(); __struct_rows_guard.as_ref().cloned() }; match __struct_rows_copy { Some(__struct_rows) => format!("[{}]", __struct_rows.iter().map(|__struct_row_1| format!("[{}]", __struct_row_1.iter().map(|__struct_row_2| format!("{:#}", __struct_row_2)).collect::<Vec<String>>().join(" "))).collect::<Vec<String>>().join(" ")), None => "[]".to_string() } }));
 
-    let mut g: Arc<GoCell<Option<[[[P; 1]; 2]; 2]>>> = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 2, _>(|_| std::array::from_fn::<_, 2, _>(|_| std::array::from_fn::<_, 1, _>(|_| Default::default()))))));
+    let mut g: Arc<GoCell<Option<[[[P; 1]; 2]; 2]>>> = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 2, _>(|_| std::array::from_fn::<_, 2, _>(|_| std::array::from_fn::<_, 1, _>(|_| P::default()))))));
     { let new_val = 9; *({ let __seq = { let __seq_holder = g.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() })[(1) as usize].clone()[(0) as usize].clone().x.lock().unwrap() = Some(new_val); };
     println!("{}", go_format_plus(false, || format!("{}", { let __struct_rows_holder = g.clone(); let __struct_rows_copy = { let __struct_rows_guard = __struct_rows_holder.lock().unwrap(); __struct_rows_guard.as_ref().map(|__struct_rows_src| __struct_rows_src.each_ref().map(|__struct_copy_1| __struct_copy_1.each_ref().map(|__struct_copy_2| __struct_copy_2.each_ref().map(|__struct_copy_3| __struct_copy_3.__go_value_clone())))) }; match __struct_rows_copy { Some(__struct_rows) => format!("[{}]", __struct_rows.iter().map(|__struct_row_1| format!("[{}]", __struct_row_1.iter().map(|__struct_row_2| format!("[{}]", __struct_row_2.iter().map(|__struct_row_3| format!("{}", __struct_row_3)).collect::<Vec<String>>().join(" "))).collect::<Vec<String>>().join(" "))).collect::<Vec<String>>().join(" ")), None => "[]".to_string() } })));
 
@@ -1793,7 +1787,7 @@ fn main() {
     { let __outer_idx = (0) as usize; let __idx = (1) as usize; let __rhs = P { x: Arc::new(GoCell::new(Some(1))), y: Arc::new(GoCell::new(Some(1))), ..Default::default() }; (*grid.lock().unwrap().as_mut().unwrap())[__outer_idx][__idx] = __rhs; };
     println!("{}", go_format_plus(false, || format!("{}", { let __struct_rows_holder = grid.clone(); let __struct_rows_copy = { let __struct_rows_guard = __struct_rows_holder.lock().unwrap(); __struct_rows_guard.as_ref().map(|__struct_rows_src| __struct_rows_src.each_ref().map(|__struct_copy_1| __struct_copy_1.each_ref().map(|__struct_copy_2| __struct_copy_2.__go_value_clone()))) }; match __struct_rows_copy { Some(__struct_rows) => format!("[{}]", __struct_rows.iter().map(|__struct_row_1| format!("[{}]", __struct_row_1.iter().map(|__struct_row_2| format!("{}", __struct_row_2)).collect::<Vec<String>>().join(" "))).collect::<Vec<String>>().join(" ")), None => "[]".to_string() } })));
 
-    let mut board = Arc::new(GoCell::new(Some(Board { cells: Arc::new(GoCell::new(Some(std::array::from_fn::<_, 2, _>(|_| std::array::from_fn::<_, 2, _>(|_| Default::default()))))) })));
+    let mut board = Arc::new(GoCell::new(Some(Board { cells: Arc::new(GoCell::new(Some(std::array::from_fn::<_, 2, _>(|_| std::array::from_fn::<_, 2, _>(|_| P::default()))))) })));
     { let __outer_idx = (1) as usize; let __idx = (1) as usize; let __rhs = P { x: Arc::new(GoCell::new(Some(2))), y: Arc::new(GoCell::new(Some(2))), ..Default::default() }; (*(*board.lock().unwrap().as_ref().unwrap()).cells.lock().unwrap().as_mut().unwrap())[__outer_idx][__idx] = __rhs; };
     println!("{}", go_format_plus(false, || format!("{}", { let __struct_rows_holder = Arc::new(GoCell::new(Some((*{ let __field = (*board.lock().unwrap().as_ref().unwrap()).cells.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone().clone()))); let __struct_rows_copy = { let __struct_rows_guard = __struct_rows_holder.lock().unwrap(); __struct_rows_guard.as_ref().map(|__struct_rows_src| __struct_rows_src.each_ref().map(|__struct_copy_1| __struct_copy_1.each_ref().map(|__struct_copy_2| __struct_copy_2.__go_value_clone()))) }; match __struct_rows_copy { Some(__struct_rows) => format!("[{}]", __struct_rows.iter().map(|__struct_row_1| format!("[{}]", __struct_row_1.iter().map(|__struct_row_2| format!("{}", __struct_row_2)).collect::<Vec<String>>().join(" "))).collect::<Vec<String>>().join(" ")), None => "[]".to_string() } })));
     println!("{}", go_format_plus(false, || format!("{}", { let __v = (*board.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v })));

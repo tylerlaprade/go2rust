@@ -30,7 +30,7 @@ fn desc<T>(t: Ptr<T>) -> &'static Type {
 }
 
 /// A type's string, from its abi data.
-fn type_string(a: &'static AbiType) -> String {
+pub(super) fn type_string(a: &'static AbiType) -> String {
     let p = crate::abi::resolve_name_off(a.str_);
     if p.is_null() {
         return "?".to_string();
@@ -216,6 +216,16 @@ pub fn typelinks() -> (Slice<UPtr>, Slice<Slice<i32>>) {
     (Slice::from_vec(vec![uptr(base as *const u8)]), Slice::from_vec(vec![Slice::from_vec(offs)]))
 }
 
+pub fn compiledTypelinks<T: 'static>() -> (Slice<Ptr<T>>, Slice<Slice<Ptr<T>>>) {
+    let (base, offs) = crate::abi::typelinks();
+    let types = offs.into_iter().map(|off| Ptr::from_raw((base as usize).wrapping_add_signed(off as isize) as *mut T)).collect();
+    (Slice::from_vec(types), Slice::from_vec(Vec::new()))
+}
+
+pub fn adjustAIXGCDataForRuntime(addr: Ptr<u8>) -> Ptr<u8> {
+    addr
+}
+
 // ---- Maps.
 
 /// Map operations work on the map handle at an address: reflect gives
@@ -329,10 +339,7 @@ pub fn chansend0(ch: UPtr, val: UPtr, nb: bool) -> bool {
         if nb {
             return false;
         }
-        let mut g = crate::sched::lock();
-        loop {
-            g = crate::sched::wait_on(g, 0);
-        }
+        crate::sema::wait_forever()
     }
     // SAFETY: as chancap; val holds a value of the element type.
     unsafe { (crate::chan::ops_of_object(ch.p).send)(ch.p, val.p, nb) }
@@ -346,10 +353,7 @@ pub fn chanrecv(ch: UPtr, nb: bool, val: UPtr) -> (bool, bool) {
         if nb {
             return (false, false);
         }
-        let mut g = crate::sched::lock();
-        loop {
-            g = crate::sched::wait_on(g, 0);
-        }
+        crate::sema::wait_forever()
     }
     // SAFETY: as chancap; val is null or holds a value of the element type.
     unsafe { (crate::chan::ops_of_object(ch.p).recv)(ch.p, val.p, nb) }
@@ -403,10 +407,7 @@ pub fn rselect<S>(cases: Slice<S>) -> (isize, bool) {
         })
         .collect();
     if refs.is_empty() && default.is_none() {
-        let mut g = crate::sched::lock();
-        loop {
-            g = crate::sched::wait_on(g, 0);
-        }
+        crate::sema::wait_forever()
     }
     let (k, ok) = crate::chan::select(&mut refs, default.is_none());
     drop(refs);

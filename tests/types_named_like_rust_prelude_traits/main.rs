@@ -947,25 +947,19 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
         };
     }
     go_panic_display_text!(i64, i32, i16, i8, u64, u32, u16, u8, usize, isize, bool, char);
-    // Go prints a float in a panic as +1.500000e+000; a float32 is widened
-    // to float64 first, as Go's print does.
     let __float = __payload
         .downcast_ref::<f64>()
-        .copied()
-        .or_else(|| __payload.downcast_ref::<f32>().map(|__value| *__value as f64));
-    if let Some(__value) = __float {
-        if __value.is_nan() {
-            return String::from("NaN");
+        .map(|__value| (format!("{:e}", __value), __value.to_string()))
+        .or_else(|| __payload.downcast_ref::<f32>().map(|__value| (format!("{:e}", __value), __value.to_string())));
+    if let Some((__scientific, __plain)) = __float {
+        let Some((__digits, __exponent)) = __scientific.split_once('e') else {
+            return __plain.replace("inf", "Inf").replacen("Inf", if __plain.starts_with('-') { "Inf" } else { "+Inf" }, 1);
+        };
+        let __exponent: i32 = __exponent.parse().unwrap();
+        if (-4..6).contains(&__exponent) {
+            return __plain;
         }
-        if __value.is_infinite() {
-            return String::from(if __value > 0.0 { "+Inf" } else { "-Inf" });
-        }
-        let __text = format!("{:+.6e}", __value);
-        if let Some((__mantissa, __exponent)) = __text.split_once('e') {
-            let __exponent: i32 = __exponent.parse().unwrap_or(0);
-            return format!("{}e{}{:03}", __mantissa, if __exponent < 0 { '-' } else { '+' }, __exponent.abs());
-        }
-        return __text;
+        return format!("{}e{}{:02}", __digits, if __exponent < 0 { '-' } else { '+' }, __exponent.abs());
     }
     String::from(GO_UNPRINTABLE_PANIC_VALUE)
 }
@@ -1492,17 +1486,17 @@ impl PartialEq for Default_ {
 
 
 pub trait Clone_: std::fmt::Display + Any {
-    fn __go_clone_box_clone(&self) -> Box<dyn Clone_ + Send + Sync>;
+    fn __go_clone_box_clone_(&self) -> Box<dyn Clone_ + Send + Sync>;
     fn __go_as_any(&self) -> &dyn Any;
     fn __go_print(&self, plus: bool) -> String { if plus { format!("{:#}", self) } else { format!("{}", self) } }
-    fn __go_eq_clone(&self, other: &(dyn Clone_ + Send + Sync)) -> bool;
+    fn __go_eq_clone_(&self, other: &(dyn Clone_ + Send + Sync)) -> bool;
     fn copy(&self) -> Arc<GoCell<Option<Box<dyn Clone_ + Send + Sync>>>>;
     fn label(&self) -> Arc<GoCell<Option<String>>>;
 }
 
 impl Clone for Box<dyn Clone_ + Send + Sync> {
     fn clone(&self) -> Self {
-        Clone_::__go_clone_box_clone(self.as_ref())
+        Clone_::__go_clone_box_clone_(self.as_ref())
     }
 }
 
@@ -1596,13 +1590,13 @@ impl Clone_ for Sheep {
     fn label(&self) -> Arc<GoCell<Option<String>>> {
         Sheep::label(self)
     }
-    fn __go_clone_box_clone(&self) -> Box<dyn Clone_ + Send + Sync> {
+    fn __go_clone_box_clone_(&self) -> Box<dyn Clone_ + Send + Sync> {
         Box::new(self.clone()) as Box<dyn Clone_ + Send + Sync>
     }
     fn __go_as_any(&self) -> &dyn Any {
         self
     }
-    fn __go_eq_clone(&self, other: &(dyn Clone_ + Send + Sync)) -> bool {
+    fn __go_eq_clone_(&self, other: &(dyn Clone_ + Send + Sync)) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<Sheep>() {
             self == __other
         } else {
@@ -1632,7 +1626,7 @@ impl Clone_ for SheepPtr {
         let __recv = unsafe { &*__recv_ptr };
         Sheep::label(__recv)
     }
-    fn __go_clone_box_clone(&self) -> Box<dyn Clone_ + Send + Sync> {
+    fn __go_clone_box_clone_(&self) -> Box<dyn Clone_ + Send + Sync> {
         Box::new(self.clone()) as Box<dyn Clone_ + Send + Sync>
     }
     fn __go_as_any(&self) -> &dyn Any {
@@ -1642,7 +1636,7 @@ impl Clone_ for SheepPtr {
         let __pointee = (*self.0.lock().unwrap()).clone();
         match __pointee.as_ref() { Some(__v) => if plus { format!("&{:#}", __v) } else { format!("&{}", __v) }, None => "<nil>".to_string() }
     }
-    fn __go_eq_clone(&self, other: &(dyn Clone_ + Send + Sync)) -> bool {
+    fn __go_eq_clone_(&self, other: &(dyn Clone_ + Send + Sync)) -> bool {
         if let Some(__other) = other.__go_as_any().downcast_ref::<SheepPtr>() {
             Arc::ptr_eq(&self.0, &__other.0)
         } else {

@@ -1,5 +1,5 @@
 use crate::abi::AbiType;
-use crate::mem::{Ptr, UPtr, Zero};
+use crate::mem::{Ptr, UPtr};
 
 pub fn fatal(s: crate::string::GoString) {
     super::fatal(&s)
@@ -30,10 +30,30 @@ pub fn newobject<T>(typ: Ptr<T>) -> UPtr {
     newarray(typ, 1)
 }
 
-pub fn mapKeyError<T>(typ: Ptr<T>, key: UPtr) -> crate::go::error {
-    let t = unsafe { &*(typ.raw() as *const crate::abi::MapType) };
-    if t.flags & crate::abi::MAP_HASH_MIGHT_PANIC != 0 {
-        (t.hasher.get())(key, 0);
-    }
-    Zero::zero()
+pub fn bootstrapRand() -> u64 {
+    super::rand64()
+}
+
+pub fn typeString<T>(typ: Ptr<T>) -> crate::string::GoString {
+    crate::string::GoString::from_str(&super::reflect::type_string(unsafe { &*(typ.raw() as *const AbiType) }))
+}
+
+pub fn checkMasksAndShiftsAlignment() -> bool {
+    true
+}
+
+pub fn memHashAES(_p: UPtr, _h: usize, _s: usize) -> usize {
+    no_aes()
+}
+
+pub fn memHash32AES(_k: u32, _h: usize) -> usize {
+    no_aes()
+}
+
+pub fn memHash64AES(_k: u64, _h: usize) -> usize {
+    no_aes()
+}
+
+fn no_aes() -> ! {
+    super::fatal(&crate::string::GoString::lit("go2rust: a map's hash used AES instructions"))
 }

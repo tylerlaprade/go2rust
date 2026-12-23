@@ -6212,6 +6212,10 @@ func writeArrayElemPtrSequenceHandle(out *strings.Builder, indexExpr *ast.IndexE
 		return
 	}
 	TranspileExpressionContext(out, indexExpr.X, LValue)
+	if isPackageVariable(indexExpr.X) && !NeedsConcurrentWrapper() && GetTypeInfo().IsArray(indexExpr.X) {
+		out.WriteString(".address()")
+		return
+	}
 	out.WriteString(".clone()")
 }
 

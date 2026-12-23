@@ -910,25 +910,19 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
         };
     }
     go_panic_display_text!(i64, i32, i16, i8, u64, u32, u16, u8, usize, isize, bool, char);
-    // Go prints a float in a panic as +1.500000e+000; a float32 is widened
-    // to float64 first, as Go's print does.
     let __float = __payload
         .downcast_ref::<f64>()
-        .copied()
-        .or_else(|| __payload.downcast_ref::<f32>().map(|__value| *__value as f64));
-    if let Some(__value) = __float {
-        if __value.is_nan() {
-            return String::from("NaN");
+        .map(|__value| (format!("{:e}", __value), __value.to_string()))
+        .or_else(|| __payload.downcast_ref::<f32>().map(|__value| (format!("{:e}", __value), __value.to_string())));
+    if let Some((__scientific, __plain)) = __float {
+        let Some((__digits, __exponent)) = __scientific.split_once('e') else {
+            return __plain.replace("inf", "Inf").replacen("Inf", if __plain.starts_with('-') { "Inf" } else { "+Inf" }, 1);
+        };
+        let __exponent: i32 = __exponent.parse().unwrap();
+        if (-4..6).contains(&__exponent) {
+            return __plain;
         }
-        if __value.is_infinite() {
-            return String::from(if __value > 0.0 { "+Inf" } else { "-Inf" });
-        }
-        let __text = format!("{:+.6e}", __value);
-        if let Some((__mantissa, __exponent)) = __text.split_once('e') {
-            let __exponent: i32 = __exponent.parse().unwrap_or(0);
-            return format!("{}e{}{:03}", __mantissa, if __exponent < 0 { '-' } else { '+' }, __exponent.abs());
-        }
-        return __text;
+        return format!("{}e{}{:02}", __digits, if __exponent < 0 { '-' } else { '+' }, __exponent.abs());
     }
     String::from(GO_UNPRINTABLE_PANIC_VALUE)
 }
@@ -1607,9 +1601,10 @@ pub fn r#try(name: Rc<RefCell<Option<String>>>, f: Rc<RefCell<Option<Rc<dyn Fn()
 fn main() {
     go_install_panic_exit();
     let mut p: Rc<RefCell<Option<T>>> = Rc::new(RefCell::new(None));
-    let mut i: Rc<RefCell<Option<Box<dyn I>>>> = Rc::new(RefCell::new(Some(Box::new(TPtr(p.clone())) as Box<dyn I>)));
-    let i_closure_clone = i.clone(); r#try(Rc::new(RefCell::new(Some("interface".to_string()))), Rc::new(RefCell::new(Some(Rc::new(move || {
-        { let __recv = (*i_closure_clone.borrow().as_ref().unwrap()).clone(); let __result = __recv.f(); __result };
+    let mut seven = Rc::new(RefCell::new(Some(T(Rc::new(RefCell::new(Some(7 as i64)))))));
+    let mut values = Rc::new(RefCell::new(Some(vec![Rc::new(RefCell::new(Some(Box::new(TPtr(p.clone())) as Box<dyn I>))), Rc::new(RefCell::new(Some(Box::new(TPtr(seven.clone().clone())) as Box<dyn I>)))])));
+    let values_closure_clone = values.clone(); r#try(Rc::new(RefCell::new(Some("interface".to_string()))), Rc::new(RefCell::new(Some(Rc::new(move || {
+        { let __recv = (*values_closure_clone.borrow().as_ref().unwrap())[(0) as usize].clone(); let mut __recv = (*__recv.borrow().as_ref().unwrap()).clone(); let __result = __recv.f(); __result };
     }) as Rc<dyn Fn() -> ()>))));
     let p_closure_clone = p.clone(); r#try(Rc::new(RefCell::new(Some("method expression".to_string()))), Rc::new(RefCell::new(Some(Rc::new(move || {
         T::f(&{ let __recv_value = (*p_closure_clone.borrow().as_ref().unwrap()).clone(); __recv_value });
@@ -1617,7 +1612,5 @@ fn main() {
     let p_closure_clone = p.clone(); r#try(Rc::new(RefCell::new(Some("direct".to_string()))), Rc::new(RefCell::new(Some(Rc::new(move || {
         T::f(&{ let __recv_value = (*p_closure_clone.borrow().as_ref().unwrap()).clone(); __recv_value });
     }) as Rc<dyn Fn() -> ()>))));
-    let mut seven = Rc::new(RefCell::new(Some(T(Rc::new(RefCell::new(Some(7 as i64)))))));
-    { let __iface_handle = Rc::new(RefCell::new(Some(Box::new(TPtr(seven.clone().clone())) as Box<dyn I>))); let __iface_value = { let __iface_guard = __iface_handle.borrow(); (*__iface_guard).clone() }; *i.borrow_mut() = __iface_value; };
-    println!("{} {}", format!("{}", { let __recv = (*i.borrow().as_ref().unwrap()).clone(); let __result = __recv.f(); __result }), format!("{}", T::f(&{ let __recv_value = (*(seven.clone()).borrow().as_ref().unwrap()).clone(); __recv_value })));
+    println!("{} {}", format!("{}", { let __recv = (*values.borrow().as_ref().unwrap())[(1) as usize].clone(); let mut __recv = (*__recv.borrow().as_ref().unwrap()).clone(); let __result = __recv.f(); __result }), format!("{}", T::f(&{ let __recv_value = (*(seven.clone()).borrow().as_ref().unwrap()).clone(); __recv_value })));
 }

@@ -32,3 +32,7 @@ pub fn TrailingZeros64(x: u64) -> isize {
 pub fn Len64(x: u64) -> isize {
     (u64::BITS - x.leading_zeros()) as isize
 }
+
+pub fn OnesCount64(x: u64) -> isize {
+    x.count_ones() as isize
+}

@@ -20,7 +20,7 @@ use std::sync::{Mutex, OnceLock};
 #[macro_export]
 macro_rules! line_tables {
     ($($(#[$cfg:meta])* $file:literal),* $(,)?) => {
-        $crate::linked_entries!("go_lines", GO_LINES: [&[u8]; { const N: usize = [$($(#[$cfg])* $file),*].len(); N }] = [$($(#[$cfg])* include_bytes!($file)),*]);
+        $crate::linked_entries!("go_lines", GO_LINES_: [&[u8]; { const N: usize = [$($(#[$cfg])* $file),*].len(); N }] = [$($(#[$cfg])* include_bytes!($file)),*]);
     };
 }
 
@@ -204,7 +204,7 @@ pub fn frames(bt: &std::backtrace::Backtrace) -> Vec<GoFrame> {
         if Some(i) == spliced {
             static PANIC_GO: OnceLock<&'static str> = OnceLock::new();
             let file = *PANIC_GO.get_or_init(|| Box::leak(format!("{}/src/runtime/panic.go", env!("GO2RUST_GOROOT")).into_boxed_str()));
-            out.push((GoFrame { function: "runtime.gopanic", file, line: 792 }, false));
+            out.push((GoFrame { function: "runtime.gopanic", file, line: go_line(env!("GO2RUST_GOPANIC_LINE")) }, false));
         }
         let Some(g) = go[i] else { continue };
         if let Some((last, closure)) = out.last_mut() {
@@ -220,20 +220,22 @@ pub fn frames(bt: &std::backtrace::Backtrace) -> Vec<GoFrame> {
         out.push((g, n.closure));
     }
     let mut frames: Vec<GoFrame> = out.into_iter().map(|(g, _)| g).collect();
-    #[cfg(target_arch = "x86_64")]
-    const GOEXIT_LINE: u32 = 1700;
-    #[cfg(target_arch = "aarch64")]
-    const GOEXIT_LINE: u32 = 1223;
-    // gc 1.24's own frames below a goroutine's function.
     let root = env!("GO2RUST_GOROOT");
     let leak = |s: String| -> &'static str { Box::leak(s.into_boxed_str()) };
     static FILES: OnceLock<(&'static str, &'static str)> = OnceLock::new();
     let (proc_go, asm) = *FILES.get_or_init(|| (leak(format!("{root}/src/runtime/proc.go")), leak(format!("{root}/src/runtime/asm_{}.s", crate::platform::GOARCH))));
     if is_main() {
-        frames.push(GoFrame { function: "runtime.main", file: proc_go, line: 283 });
+        frames.push(GoFrame { function: "runtime.main", file: proc_go, line: go_line(env!("GO2RUST_MAIN_LINE")) });
     }
-    frames.push(GoFrame { function: "runtime.goexit", file: asm, line: GOEXIT_LINE });
+    frames.push(GoFrame { function: "runtime.goexit", file: asm, line: go_line(env!("GO2RUST_GOEXIT_LINE")) });
     frames
+}
+
+pub(crate) const fn go_line(line: &str) -> u32 {
+    match u32::from_str_radix(line, 10) {
+        Ok(n) => n,
+        Err(_) => panic!("rt/build.rs writes a number"),
+    }
 }
 
 /// The Go frame of a Rust frame, from its file's table.

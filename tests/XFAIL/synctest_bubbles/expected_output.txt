@@ -1,0 +1,40 @@
+--- clock
+2000-01-01 00:00:00 +0000 UTC
+36h0m0s 2000-01-02 12:00:00 +0000 UTC
+--- order
+true
+0
+4
+[g4@1s g3@2s after@2.5s g2@3s g1@4s g0@5s]
+--- channels
+204
+--- context
+<nil>
+context deadline exceeded true
+--- ticker
+0 1s
+1 2s
+2 3s
+1m3.5s
+1m3.5s false true
+--- cond
+0
+3
+--- pull
+0s true
+1s true
+2s true
+0s false
+--- goexit
+waited
+--- cleanup
+cleanup after 1s
+--- package variable
+done
+--- long
+true
+wait outside: goroutine is not in a bubble string false
+main exits: deadlock: main bubble goroutine has exited but blocked goroutines remain runtime.synctestDeadlockError false
+all blocked: deadlock: all goroutines in bubble are blocked runtime.synctestDeadlockError false
+inner synctest.Run called from within a synctest bubble
+nested: <nil> <nil> false

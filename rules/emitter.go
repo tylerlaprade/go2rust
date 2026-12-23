@@ -70,8 +70,13 @@ func (e *Emitter) importDecl(imp *ast.ImportSpec) string {
 // CrateName is the Rust crate that holds a Go package.
 func CrateName(path string) string {
 	r := strings.NewReplacer("/", "_", ".", "_", "-", "_")
-	return "go_" + r.Replace(path)
+	name := cratePrefix + r.Replace(path)
+	return name + strings.Repeat("_", trailingUnderscores(name))
 }
+
+const cratePrefix = "go_"
+
+const ModuleSuffix = "_go"
 
 // decl writes a top-level declaration.
 func (e *Emitter) decl(d ast.Decl) (string, string) {
@@ -128,19 +133,37 @@ func isRustKeyword(s string) bool {
 // isReservedName reports the names the generated code uses unqualified:
 // the runtime's prelude and Rust's.
 func isReservedName(s string) bool {
+	return strings.HasPrefix(s, cratePrefix) || strings.HasSuffix(s, ModuleSuffix) || isRuntimeName(s) || isRustName(s) || isEmitterName(s)
+}
+
+func isRuntimeName(s string) bool {
 	switch s {
-	case "GoString", "Slice", "Map", "Ptr", "Func", "Iface", "Chan", "Zero", "C64", "C128", "Defers", "Variadic",
-		"Option", "Some", "None", "Box", "Vec", "String", "Ok", "Err", "Result", "Clone", "Copy", "Send",
-		"Sync", "Default", "PartialEq", "Eq", "Hash", "Fn", "FnMut", "FnOnce", "Drop", "Sized", "Into", "From",
-		"str", "main_go",
-		"defers", "body_defers", "range_defers", "range_exit", "range_result", "_flush",
+	case "C128", "C64", "Chan", "Func", "GoBytes", "GoEq", "GoHash", "GoInteger", "GoNeg", "GoNum",
+		"GoNumber", "GoNumeric", "GoOrdered", "GoString", "GoType", "GoUnder", "GoValue", "Iface", "Map",
+		"NonEmpty", "Ptr", "RecvChan", "SendChan", "Slice", "UPtr", "Variadic", "Zero",
+		"copy_string", "defer_scope", "error", "select":
+		return true
+	}
+	return false
+}
+
+func isRustName(s string) bool {
+	switch s {
+	case "bool", "u8", "u16", "u32", "u64", "usize", "i8", "i16", "i32", "i64", "isize", "f32", "f64",
+		"Fn", "Send", "Sync", "Some", "None",
+		"std", "gort":
+		return true
+	}
+	return false
+}
+
+func isEmitterName(s string) bool {
+	switch s {
+	case "defers", "body_defers", "range_defers", "range_exit", "range_result", "_flush",
 		// What a function that calls recover found on entry.
 		"recover_frame",
 		// A generic struct's marker for unused type parameters.
-		"_types",
-		// The emitter copies values with .clone(): a Go method of that
-		// name would be called instead.
-		"clone":
+		"_types":
 		return true
 	}
 	return false
@@ -161,11 +184,11 @@ func ident(name string) string {
 	if isRustKeyword(name) {
 		return "r#" + name
 	}
-	if isReservedName(name) {
-		return name + "_"
-	}
 	if n := trailingUnderscores(name); n > 0 && name != "_" {
 		return name + strings.Repeat("_", n+1)
+	}
+	if isReservedName(name) {
+		return name + "_"
 	}
 	return name
 }
@@ -190,15 +213,17 @@ func (e *Emitter) objName(obj types.Object) string {
 		return e.pkgQualifier(obj.Pkg()) + "::" + ident(obj.Name())
 	}
 	if tn, ok := obj.(*types.TypeName); ok {
-		name := ident(obj.Name())
-		if localHidesPackageName(tn) {
-			name += "_local"
+		if tn.Parent() == types.Universe {
+			return tn.Name()
 		}
+		name := ident(obj.Name())
 		if n := hiddenLocalTypes(tn); n > 0 {
 			// It hides n types of its name declared in blocks around
 			// it, which the Rust of its block may still name, as the
 			// type of a value made outside it.
-			name += fmt.Sprintf("_%d", n)
+			name += fmt.Sprintf("_local_%d_", n)
+		} else if localHidesPackageName(tn) {
+			name += "_local_"
 		}
 		return name
 	}
@@ -253,7 +278,7 @@ func (e *Emitter) pkgQualifier(p *types.Package) string {
 			others++
 		}
 	}
-	if imported && others == 0 {
+	if imported && others == 0 && e.pkg.Scope().Lookup(p.Name()) == nil {
 		return ident(p.Name())
 	}
 	return CrateName(p.Path())

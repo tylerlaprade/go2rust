@@ -9,8 +9,49 @@ const GO_MAX_ALLOC: usize = 1 << 48;
 const _: () = assert!(std::mem::align_of::<Map_>() <= std::mem::align_of::<usize>());
 const _: () = assert!(std::mem::align_of::<Iter>() <= std::mem::align_of::<usize>());
 
-fn map_type(typ: *const MapType) -> Ptr<abi::SwissMapType> {
-    Ptr::from_raw(typ as *mut abi::SwissMapType)
+
+macro_rules! same_layout {
+    ($go:ident, $ours:ident, $($field:ident $our_field:ident),*) => {
+        const _: () = {
+            assert!(std::mem::size_of::<abi::$go>() == std::mem::size_of::<gort::abi::$ours>());
+            $(assert!(std::mem::offset_of!(abi::$go, $field) == std::mem::offset_of!(gort::abi::$ours, $our_field));)*
+            let _ = |t: abi::$go| {
+                let abi::$go { $($field: _),* } = t;
+            };
+        };
+    };
+}
+
+same_layout!(Type, AbiType, Size___ size_, PtrBytes ptr_bytes, Hash hash_, TFlag tflag, Align___ align_, FieldAlign___ field_align_, Kind___ kind_, Equal equal, GCData gcdata, Str str_, PtrToThis ptr_to_this);
+same_layout!(UncommonType, UncommonType, PkgPath pkg_path, Mcount mcount, Xcount xcount, Moff moff, _blank4_ unused);
+same_layout!(Method, Method, Name name, Mtyp mtyp, Ifn ifn, Tfn tfn);
+same_layout!(Imethod, Imethod, Name name, Typ typ);
+same_layout!(ArrayType, ArrayType, Type t, Elem elem, Slice_ slice, Len len);
+same_layout!(ChanType, ChanType, Type t, Elem elem, Dir dir);
+same_layout!(FuncType, FuncType, Type t, InCount in_count, OutCount out_count);
+same_layout!(InterfaceType, InterfaceType, Type t, PkgPath pkg_path, Methods methods);
+same_layout!(MapType, MapType, Type t, Key key, Elem elem, Group group, Hasher hasher, GroupSize group_size, KeysOff keys_off, KeyStride key_stride, ElemsOff elems_off, ElemStride elem_stride, ElemOff elem_off, Flags flags);
+same_layout!(PtrType, PtrType, Type t, Elem elem);
+same_layout!(SliceType, SliceType, Type t, Elem elem);
+same_layout!(StructField, StructField, Name name, Typ typ, Offset offset);
+same_layout!(StructType, StructType, Type t, PkgPath pkg_path, Fields fields);
+
+const _: () = {
+    assert!(abi::TFlagUncommon.0 == gort::abi::TFLAG_UNCOMMON);
+    assert!(abi::TFlagNamed.0 == gort::abi::TFLAG_NAMED);
+    assert!(abi::TFlagRegularMemory.0 == gort::abi::TFLAG_REGULAR_MEMORY);
+    assert!(abi::TFlagDirectIface.0 == gort::abi::TFLAG_DIRECT_IFACE);
+    assert!(abi::MapNeedKeyUpdate as u32 == gort::abi::MAP_NEED_KEY_UPDATE);
+    assert!(abi::MapHashMightPanic as u32 == gort::abi::MAP_HASH_MIGHT_PANIC);
+    assert!(abi::MapIndirectKey as u32 == gort::abi::MAP_INDIRECT_KEY);
+    assert!(abi::MapIndirectElem as u32 == gort::abi::MAP_INDIRECT_ELEM);
+    assert!(abi::MapGroupSlots as usize == gort::abi::MAP_GROUP_SLOTS);
+    assert!(abi::MapMaxKeyBytes as usize == gort::abi::MAP_MAX_INLINE_BYTES);
+    assert!(abi::MapMaxElemBytes as usize == gort::abi::MAP_MAX_INLINE_BYTES);
+};
+
+fn map_type(typ: *const MapType) -> Ptr<abi::MapType> {
+    Ptr::from_raw(typ as *mut abi::MapType)
 }
 
 fn map(m: *mut u8) -> Ptr<Map_> {
@@ -60,6 +101,10 @@ unsafe fn iter_next(it: *mut u8) -> (*const u8, *const u8) {
     (Iter::Key(it).p as *const u8, Iter::Elem(it).p as *const u8)
 }
 
+unsafe fn memhash(p: *const u8, seed: usize, len: usize) -> usize {
+    crate::MemHash(key(p), seed, len)
+}
+
 static RUNTIME: MapRuntime = MapRuntime {
     map_size: std::mem::size_of::<Map_>(),
     iter_size: std::mem::size_of::<Iter>(),
@@ -70,8 +115,10 @@ static RUNTIME: MapRuntime = MapRuntime {
     clear,
     iter_init,
     iter_next,
+    memhash,
 };
 
 pub fn install() {
+    crate::AlgInit();
     gort::map::install(&RUNTIME)
 }

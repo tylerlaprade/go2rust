@@ -84,14 +84,14 @@ names, and the closure test will ask for a decision when it does.
 
 ## What this looks like for go2rust itself
 
-go2rust's own dependency closure under Go 1.24 with `-tags=purego` on Linux is
-141 standard-library packages:
+go2rust's own dependency closure under Go 1.27 with `-tags=purego` on Linux is
+156 standard-library packages:
 
 | Tier | Packages | Examples |
 | --- | --- | --- |
-| source | 107 | `strconv`, `fmt`, `go/ast`, `go/parser`, `go/token`, `path/filepath` |
-| source with hooks | 13 | `go/types`, `time`, `os`, `math`, `math/big`, `math/rand`, `iter`, `internal/abi`, `internal/reflectlite`, `reflect` |
-| native | 21 | `runtime`, `unsafe`, `sync`, `sync/atomic`, `syscall`, `internal/poll`, `internal/bytealg`, `internal/cpu` |
+| source | 114 | `strconv`, `fmt`, `go/ast`, `go/parser`, `go/token`, `path/filepath` |
+| source with hooks | 14 | `go/types`, `time`, `os`, `math`, `math/big`, `math/rand`, `iter`, `internal/abi`, `internal/reflectlite`, `reflect` |
+| native | 28 | `runtime`, `unsafe`, `sync`, `sync/atomic`, `syscall`, `internal/poll`, `internal/bytealg`, `internal/cpu` |
 
 `go/types` is in the hooks tier only because it declares one linkname symbol
 for outside callers. Nothing in the package calls it. For transpilation it is

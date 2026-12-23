@@ -1267,6 +1267,10 @@ run_xfail_test() {
     run_test "tests/atomic_add_int64_deltas_goroutines"
 }
 
+@test "atomic_and_or_return_the_old_value" {
+    run_test "tests/atomic_and_or_return_the_old_value"
+}
+
 @test "atomic_captured_element_pointers" {
     run_test "tests/atomic_captured_element_pointers"
 }
@@ -2731,6 +2735,10 @@ run_xfail_test() {
     run_test "tests/elem_ptr_call_args_goroutines"
 }
 
+@test "element_method_argument_reads_the_element" {
+    run_test "tests/element_method_argument_reads_the_element"
+}
+
 @test "element_pointers_print" {
     run_test "tests/element_pointers_print"
 }
@@ -3229,6 +3237,10 @@ run_xfail_test() {
 
 @test "flag_writer_output" {
     run_test "tests/flag_writer_output"
+}
+
+@test "flate_levels_match_go" {
+    run_test "tests/flate_levels_match_go"
 }
 
 @test "float_constant_expressions_fold" {
@@ -3979,6 +3991,10 @@ run_xfail_test() {
     run_test "tests/index_unions_of_slices_and_arrays"
 }
 
+@test "index_with_integer_type_parameter" {
+    run_test "tests/index_with_integer_type_parameter"
+}
+
 @test "infinite_loop_tuple_return" {
     run_test "tests/infinite_loop_tuple_return"
 }
@@ -4153,6 +4169,10 @@ run_xfail_test() {
 
 @test "interface_map_values_print_type_goroutines" {
     run_test "tests/interface_map_values_print_type_goroutines"
+}
+
+@test "interface_method_from_embedded_struct_mutates" {
+    run_test "tests/interface_method_from_embedded_struct_mutates"
 }
 
 @test "interface_method_nil_argument" {
@@ -6627,6 +6647,22 @@ run_xfail_test() {
     run_test "tests/pointer_in_interface_asserts_to_interface_goroutines"
 }
 
+@test "pointer_method_on_array_element_operands" {
+    run_test "tests/pointer_method_on_array_element_operands"
+}
+
+@test "pointer_method_on_array_element_operands_goroutines" {
+    run_test "tests/pointer_method_on_array_element_operands_goroutines"
+}
+
+@test "pointer_method_on_defined_type_element" {
+    run_test "tests/pointer_method_on_defined_type_element"
+}
+
+@test "pointer_method_on_nested_element" {
+    run_test "tests/pointer_method_on_nested_element"
+}
+
 @test "pointer_method_reads_receiver_again" {
     run_test "tests/pointer_method_reads_receiver_again"
 }
@@ -8203,6 +8239,10 @@ run_xfail_test() {
     run_test "tests/slices_clip_append"
 }
 
+@test "slices_clone_in_another_package" {
+    run_test "tests/slices_clone_in_another_package"
+}
+
 @test "slices_clone_pointer_slice" {
     run_test "tests/slices_clone_pointer_slice"
 }
@@ -9291,6 +9331,10 @@ run_xfail_test() {
     run_test "tests/type_switch_for_post"
 }
 
+@test "type_switch_init_statement" {
+    run_test "tests/type_switch_init_statement"
+}
+
 @test "type_switch_local_interface" {
     run_test "tests/type_switch_local_interface"
 }
@@ -9887,6 +9931,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/generic_interface_conversions"
 }
 
+@test "XFAIL: generic_methods" {
+    run_xfail_test "tests/XFAIL/generic_methods"
+}
+
 @test "XFAIL: generic_named_types_printed_with_type_arguments" {
     run_xfail_test "tests/XFAIL/generic_named_types_printed_with_type_arguments"
 }
@@ -9907,6 +9955,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/goroutines_read_a_map_filtered_in_a_range"
 }
 
+@test "XFAIL: hashes_of_comparable_values" {
+    run_xfail_test "tests/XFAIL/hashes_of_comparable_values"
+}
+
 @test "XFAIL: html_template_escaping" {
     run_xfail_test "tests/XFAIL/html_template_escaping"
 }
@@ -9917,6 +9969,10 @@ run_xfail_test() {
 
 @test "XFAIL: http_server_and_client_over_loopback" {
     run_xfail_test "tests/XFAIL/http_server_and_client_over_loopback"
+}
+
+@test "XFAIL: index_through_pointer_to_slice_element" {
+    run_xfail_test "tests/XFAIL/index_through_pointer_to_slice_element"
 }
 
 @test "XFAIL: invalid_utf8_copy_string" {
@@ -10107,6 +10163,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/make_evaluates_its_length_once"
 }
 
+@test "XFAIL: map_op_assign_hashes_its_key_once" {
+    run_xfail_test "tests/XFAIL/map_op_assign_hashes_its_key_once"
+}
+
 @test "XFAIL: map_range_that_deletes_and_breaks_takes_linear_time" {
     run_xfail_test "tests/XFAIL/map_range_that_deletes_and_breaks_takes_linear_time"
 }
@@ -10117,6 +10177,10 @@ run_xfail_test() {
 
 @test "XFAIL: method_expression_type_operand_init_order" {
     run_xfail_test "tests/XFAIL/method_expression_type_operand_init_order"
+}
+
+@test "XFAIL: methods_with_their_own_type_parameters" {
+    run_xfail_test "tests/XFAIL/methods_with_their_own_type_parameters"
 }
 
 @test "XFAIL: named_complex_arithmetic" {
@@ -10495,6 +10559,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/runtime_error_messages_from_recover"
 }
 
+@test "XFAIL: runtime_error_types_and_pinner" {
+    run_xfail_test "tests/XFAIL/runtime_error_types_and_pinner"
+}
+
 @test "XFAIL: runtime_metrics_read" {
     run_xfail_test "tests/XFAIL/runtime_metrics_read"
 }
@@ -10549,6 +10617,10 @@ run_xfail_test() {
 
 @test "XFAIL: switch_compares_narrowed_channels" {
     run_xfail_test "tests/XFAIL/switch_compares_narrowed_channels"
+}
+
+@test "XFAIL: synctest_bubbles" {
+    run_xfail_test "tests/XFAIL/synctest_bubbles"
 }
 
 @test "XFAIL: tcp_echo_deadlines_and_pipes" {

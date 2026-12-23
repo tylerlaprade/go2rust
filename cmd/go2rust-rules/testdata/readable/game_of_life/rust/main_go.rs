@@ -44,7 +44,7 @@ pub fn conway() -> Ptr<Rule> {
     static V: std::sync::OnceLock<Ptr<Rule>> = std::sync::OnceLock::new();
     *V.get_or_init(|| Ptr::<Rule>::new_zero())
 }
-pub(crate) fn init_conway() {
+pub(crate) fn init_conway_() {
     conway().store(Rule {
         Born: 8u16,
         Survives: 12u16,
@@ -153,7 +153,7 @@ impl Grid {
 }
 
 impl Grid {
-    pub fn String_(mut self) -> GoString {
+    pub fn String(mut self) -> GoString {
         let b: Ptr<strings::Builder> = Ptr::new_zero();
         for (k1, v2) in self.0.into_iter().enumerate() {
             let mut row: [Cell; 8] = v2;
@@ -167,7 +167,7 @@ impl Grid {
             }
             strings::Builder::WriteByte(b, 10u8);
         }
-        return strings::Builder::String_(b);
+        return strings::Builder::String(b);
     }
 }
 
@@ -287,7 +287,7 @@ go_metadata! {
     pointer FirstAlive() -> (isize, isize, bool) = "FirstAlive() (int, int, bool)";
     pointer Neighbors(a0_: isize, a1_: isize) -> isize = "Neighbors(int, int) int";
     pointer Step(a0_: Rule) -> Grid = "Step(main.Rule) main.Grid";
-    value String_ as "String"() -> GoString = "String() string";
+    value String() -> GoString = "String() string";
 }
 
 go_metadata! {

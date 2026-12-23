@@ -793,7 +793,7 @@ func TypeParamsOf(n *types.Named) []*types.TypeParam {
 	if obj.Pkg() == nil || obj.Parent() == nil || obj.Parent() == obj.Pkg().Scope() {
 		return own
 	}
-	return append(list(localTypeParams(obj)), own...)
+	return append(localTypeParams(obj), own...)
 }
 
 func list(tps *types.TypeParamList) []*types.TypeParam {
@@ -806,7 +806,7 @@ func list(tps *types.TypeParamList) []*types.TypeParam {
 
 // localTypeParams is the type parameters of the generic function whose
 // body declares obj, a type; nil when the function is not generic.
-func localTypeParams(obj *types.TypeName) *types.TypeParamList {
+func localTypeParams(obj *types.TypeName) []*types.TypeParam {
 	// The function's scope is a file scope's child.
 	pkgScope := obj.Pkg().Scope()
 	s := obj.Parent()
@@ -831,13 +831,13 @@ func localTypeParams(obj *types.TypeName) *types.TypeParamList {
 		switch o := pkgScope.Lookup(name).(type) {
 		case *types.Func:
 			if o.Scope() == s {
-				return o.Signature().TypeParams()
+				return list(o.Signature().TypeParams())
 			}
 		case *types.TypeName:
 			if nt, ok := o.Type().(*types.Named); ok && !o.IsAlias() {
 				for i := 0; i < nt.NumMethods(); i++ {
 					if m := nt.Method(i); m.Scope() == s {
-						return m.Signature().RecvTypeParams()
+						return append(list(m.Signature().RecvTypeParams()), list(m.Signature().TypeParams())...)
 					}
 				}
 			}

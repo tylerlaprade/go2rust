@@ -43,6 +43,12 @@ func init() {
 		stdlibMappings["sync/atomic.CompareAndSwap"+suffix] = func(out *strings.Builder, call *ast.CallExpr) {
 			transpileAtomicIntCompareAndSwap(out, call, rustType)
 		}
+		stdlibMappings["sync/atomic.And"+suffix] = func(out *strings.Builder, call *ast.CallExpr) {
+			transpileAtomicIntBitwise(out, call, rustType, "&=")
+		}
+		stdlibMappings["sync/atomic.Or"+suffix] = func(out *strings.Builder, call *ast.CallExpr) {
+			transpileAtomicIntBitwise(out, call, rustType, "|=")
+		}
 	}
 }
 
@@ -173,6 +179,23 @@ func transpileAtomicIntCompareAndSwap(out *strings.Builder, call *ast.CallExpr, 
 	writeAtomicIntOperand(out, call.Args[2], rustType)
 	out.WriteString("; ")
 	writeAtomicIntUpdate(out, "if *__value == __old { *__value = __new; true } else { false }", "let __value = __guard.as_mut().unwrap(); if *__value == __old { *__value = __new; true } else { false }")
+	out.WriteString(" }")
+	WriteWrapperSuffix(out)
+}
+
+func transpileAtomicIntBitwise(out *strings.Builder, call *ast.CallExpr, rustType string, operator string) {
+	if len(call.Args) != 2 {
+		out.WriteString("unimplemented!(\"atomic And and Or take a pointer and a mask\")")
+		return
+	}
+	WriteWrapperPrefix(out)
+	out.WriteString("{ let __target = ")
+	writeAtomicTarget(out, call.Args[0])
+	out.WriteString("; let __mask = ")
+	writeAtomicIntOperand(out, call.Args[1], rustType)
+	out.WriteString("; ")
+	update := "let __old = *__value; *__value " + operator + " __mask; __old"
+	writeAtomicIntUpdate(out, update, "let __value = __guard.as_mut().unwrap(); "+update)
 	out.WriteString(" }")
 	WriteWrapperSuffix(out)
 }

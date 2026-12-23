@@ -5,8 +5,8 @@ members = [
     "vendor/go2rust_stdlib_stubs",
     "vendor/go_token",
     "vendor/internal_bytealg",
+    "vendor/internal_strconv",
     "vendor/internal_stringslite",
-    "vendor/math",
     "vendor/math_bits",
     "vendor/strconv",
     "vendor/unicode",
@@ -29,8 +29,8 @@ overflow-checks = false
 go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
 go_token = { path = "vendor/go_token" }
 internal_bytealg = { path = "vendor/internal_bytealg" }
+internal_strconv = { path = "vendor/internal_strconv" }
 internal_stringslite = { path = "vendor/internal_stringslite" }
-math = { path = "vendor/math" }
 math_bits = { path = "vendor/math_bits" }
 strconv = { path = "vendor/strconv" }
 unicode = { path = "vendor/unicode" }

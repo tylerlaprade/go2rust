@@ -3633,6 +3633,36 @@ func rangeLoopIdentAssigned(body *ast.BlockStmt, name string) bool {
 	return blockIdentAssigned(body, name)
 }
 
+func blockCallsPointerMethodOnArrayElement(body *ast.BlockStmt, array *ast.Ident) bool {
+	typeInfo := GetTypeInfo()
+	if body == nil || typeInfo == nil || typeInfo.info == nil {
+		return false
+	}
+	found := false
+	ast.Inspect(body, func(n ast.Node) bool {
+		sel, ok := n.(*ast.SelectorExpr)
+		if found || !ok {
+			return !found
+		}
+		selection := typeInfo.info.Selections[sel]
+		if selection == nil || selection.Kind() != types.MethodVal || !methodCallNeedsMutableReceiver(sel) {
+			return true
+		}
+		operand := unwrapParens(sel.X)
+		for {
+			index, ok := operand.(*ast.IndexExpr)
+			if !ok || !typeInfo.IsArray(index.X) {
+				break
+			}
+			operand = unwrapParens(index.X)
+		}
+		ident, ok := operand.(*ast.Ident)
+		found = ok && operand != unwrapParens(sel.X) && typeInfo.info.Uses[ident] == typeInfo.info.Defs[array]
+		return !found
+	})
+	return found
+}
+
 func rangeEmptyInterfaceValueMovedByIndexedWriteback(s *ast.RangeStmt) bool {
 	if s == nil || s.Tok != token.DEFINE || !rangeSliceElementIsEmptyInterface(s.X) {
 		return false
@@ -20662,7 +20692,7 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 		if s.Value != nil {
 			if ident, ok := s.Value.(*ast.Ident); ok {
 				valueName = ident.Name
-				valueAssigned = !rangeAssignsExisting && rangeLoopIdentAssigned(s.Body, valueName)
+				valueAssigned = !rangeAssignsExisting && (rangeLoopIdentAssigned(s.Body, valueName) || blockCallsPointerMethodOnArrayElement(s.Body, ident))
 				valueMutated = valueAssigned || (!rangeAssignsExisting && blockCallsPointerMethodOnValue(s.Body, valueName))
 				registeredValueType := valueType
 				// When using iter().enumerate(), the value is a reference
@@ -22538,15 +22568,22 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 					expr = typeAssert.X
 				}
 			}
-		} else if s.Init != nil {
-			// Has init statement
-			TranspileStatementSimple(out, s.Init, fnType, fileSet)
-			out.WriteString(";\n")
 		}
 
 		if expr == nil {
 			out.WriteString("// ERROR: Invalid type switch format")
 			break
+		}
+
+		restoreInitCaptureShadow := func() {}
+		wrapSwitchScope := s.Init != nil && initShadowsEnclosingLocal(s.Init)
+		if wrapSwitchScope {
+			out.WriteString("{\n    ")
+		}
+		if s.Init != nil {
+			TranspileStatementSimple(out, s.Init, fnType, fileSet)
+			restoreInitCaptureShadow = suppressCaptureRenamesDeclaredBy(s.Init)
+			out.WriteString("\n    ")
 		}
 
 		needsBreakTarget := switchNeedsSyntheticBreakTarget(s.Body)
@@ -22901,6 +22938,10 @@ func TranspileStatement(out *strings.Builder, stmt ast.Stmt, fnType *ast.FuncTyp
 			out.WriteString(";\n    break;\n}")
 			restoreBreakTarget()
 		}
+		if wrapSwitchScope {
+			out.WriteString("\n    }")
+		}
+		restoreInitCaptureShadow()
 
 	case *ast.LabeledStmt:
 		label := ToSnakeCase(s.Label.Name)

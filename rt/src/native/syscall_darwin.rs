@@ -79,3 +79,18 @@ pub fn Syscall9<E: GoUnder<Under = usize>>(trap: usize, a1: usize, a2: usize, a3
     let r = unsafe { libc::syscall(trap as i32, a1, a2, a3, a4, a5, a6, a7, a8, a9) } as usize;
     result(r, failed32(r))
 }
+
+pub fn syscalln<E: GoUnder<Under = usize>>(f: usize, args: crate::go::Variadic<usize>) -> (usize, usize, E) {
+    let args = args.0.as_slice();
+    let mut a = [0; 9];
+    a[..args.len()].copy_from_slice(args);
+    if let 3 | 4 | 6 = args.len() {
+        a[8] = a[args.len().min(4) - 1];
+    }
+    let r = unsafe { std::mem::transmute::<usize, C9>(f)(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8]) };
+    result(r, true)
+}
+
+pub fn rawsyscalln<E: GoUnder<Under = usize>>(f: usize, args: crate::go::Variadic<usize>) -> (usize, usize, E) {
+    syscalln(f, args)
+}

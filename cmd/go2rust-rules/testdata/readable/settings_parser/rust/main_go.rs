@@ -37,19 +37,19 @@ pub struct Settings {
 #[repr(C)]
 pub struct LineError {
     pub Line: isize,
-    pub Err_: error,
+    pub Err: error,
 }
 
 impl LineError {
     pub fn Error(mut self) -> GoString {
         return (((GoString::lit("line ") + strconv::Itoa(self.Line)) + GoString::lit(": "))
-            + error::Error(&self.Err_));
+            + error::Error(&self.Err));
     }
 }
 
 impl LineError {
     pub fn Unwrap(mut self) -> error {
-        return self.Err_;
+        return self.Err;
     }
 }
 
@@ -58,7 +58,7 @@ pub fn errNoValue() -> Ptr<error> {
     static V: std::sync::OnceLock<Ptr<error>> = std::sync::OnceLock::new();
     *V.get_or_init(|| Ptr::<error>::new_zero())
 }
-pub(crate) fn init_errNoValue() {
+pub(crate) fn init_errNoValue_() {
     errNoValue().store(errors::New(GoString::lit("no value")));
 }
 
@@ -66,7 +66,7 @@ pub fn defaults() -> Ptr<Settings> {
     static V: std::sync::OnceLock<Ptr<Settings>> = std::sync::OnceLock::new();
     *V.get_or_init(|| Ptr::<Settings>::new_zero())
 }
-pub(crate) fn init_defaults() {
+pub(crate) fn init_defaults_() {
     defaults().store(Settings {
         Host: GoString::lit("localhost"),
         Port: 8080isize,
@@ -82,13 +82,13 @@ pub fn parse(mut text: GoString) -> (Settings, error) {
         settings.store(defaults().load());
         let line: Ptr<isize> = Ptr::new_zero();
         {
-            defers.push(Box::new(move || {
+            defers.push(std::boxed::Box::new(move || {
                 gort::panic::deferred(Some(concat!(module_path!(), ":725")));
                 if !err.load().is_nil() {
                     err.store(
                         Iface::new(LineError {
                             Line: line.load(),
-                            Err_: err.load(),
+                            Err: err.load(),
                         })
                         .to::<error>(),
                     );
@@ -221,7 +221,7 @@ pub fn r#try(mut text: GoString) {
     let recover_frame = gort::panic::deferred_frame_of("main.try", self::r#try);
     defer_scope(|defers| {
         {
-            defers.push(Box::new(move || {
+            defers.push(std::boxed::Box::new(move || {
                 gort::panic::deferred(Some(concat!(module_path!(), ":1941")));
                 let recover_frame = gort::panic::deferred_frame(concat!(module_path!(), ":1941"));
                 {
@@ -274,7 +274,7 @@ go_metadata! {
 go_metadata! {
     struct LineError("main.LineError", "main", 24, comparable) {
         exported Line: isize,
-        exported Err_: error as "Err",
+        exported Err: error,
     }
     value Error() -> GoString = "Error() string";
     value Unwrap() -> error = "Unwrap() error";

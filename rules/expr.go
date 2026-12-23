@@ -136,6 +136,9 @@ func (e *Emitter) identExpr(x *ast.Ident) string {
 // funcValue is a named function used as a value, instantiated when
 // generic.
 func (e *Emitter) funcValue(x ast.Expr) string {
+	if sel, ok := selectorOf(x); ok && e.facts.Types.Selections[sel] != nil {
+		return e.selector(sel)
+	}
 	return "Func::from(" + e.funcName(x) + ")"
 }
 
@@ -159,15 +162,7 @@ func (e *Emitter) funcName(x ast.Expr) string {
 		return unsupported("function name", x)
 	}
 	obj := e.facts.Types.ObjectOf(id)
-	name := e.objName(obj)
-	if inst, ok := e.facts.Types.Instances[id]; ok && inst.TypeArgs.Len() > 0 {
-		var as []string
-		for i := 0; i < inst.TypeArgs.Len(); i++ {
-			as = append(as, e.rustType(inst.TypeArgs.At(i)))
-		}
-		name += "::<" + strings.Join(as, ", ") + ">"
-	}
-	return name
+	return e.objName(obj) + e.typeArgs(id)
 }
 
 // ---- Operators (4.7).

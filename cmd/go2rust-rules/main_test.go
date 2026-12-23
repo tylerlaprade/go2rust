@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"go2rust/rules"
 )
 
 // TestOutputIsDeterministic translates one package several times. The
@@ -97,5 +99,13 @@ func TestRustDoesNotFollowThePersonsRustfmtSettings(t *testing.T) {
 	}
 	if translate("") != translate("max_width = 40\ntab_spaces = 2\n") {
 		t.Error("a rustfmt.toml above the output changed the Rust")
+	}
+}
+
+func TestModuleNamesAreReserved(t *testing.T) {
+	for _, file := range []string{"main.go", "a-b.go", "system_linux.go"} {
+		if module := moduleName(file); rules.Ident(module) == module {
+			t.Errorf("the module of %s is %s, which a Go name can take", file, module)
+		}
 	}
 }

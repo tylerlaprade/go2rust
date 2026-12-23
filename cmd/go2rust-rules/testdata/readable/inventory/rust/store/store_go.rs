@@ -32,7 +32,7 @@ pub const Tool: Kind = Kind(1isize);
 pub const Supply: Kind = Kind(2isize);
 impl Kind {
     #[inline]
-    pub fn String_(mut self) -> GoString {
+    pub fn String(mut self) -> GoString {
         return {
             let t1 = [
                 GoString::lit("hardware"),
@@ -49,7 +49,7 @@ pub fn ErrNotFound() -> Ptr<error> {
     static V: std::sync::OnceLock<Ptr<error>> = std::sync::OnceLock::new();
     *V.get_or_init(|| Ptr::<error>::new_zero())
 }
-pub(crate) fn init_ErrNotFound() {
+pub(crate) fn init_ErrNotFound_() {
     ErrNotFound().store(errors::New(GoString::lit("not in stock")));
 }
 
@@ -114,23 +114,23 @@ pub struct Store {
 
 #[derive(Clone, Copy)]
 #[repr(transparent)]
-pub struct Option_(pub Func<dyn Fn(Ptr<Store>) + Send + Sync>);
+pub struct Option(pub Func<dyn Fn(Ptr<Store>) + Send + Sync>);
 
 #[inline]
-pub fn LowAt(mut n: isize) -> Option_ {
-    return Option_(Func::from(move |mut s: Ptr<Store>| -> () {
+pub fn LowAt(mut n: isize) -> Option {
+    return Option(Func::from(move |mut s: Ptr<Store>| -> () {
         set!(s.lowAt = n);
     }));
 }
 
 #[inline]
-pub fn New(Variadic(mut options): Variadic<Option_>) -> Ptr<Store> {
+pub fn New(Variadic(mut options): Variadic<Option>) -> Ptr<Store> {
     let mut s: Ptr<Store> = Ptr::new(Store {
         lines: Map::<GoString, Ptr<Line>>::new(),
         ..Zero::zero()
     });
     for (k1, v2) in options.range() {
-        let mut option: Option_ = v2;
+        let mut option: Option = v2;
         option.0.get()(s);
     }
     return s;
@@ -248,7 +248,7 @@ impl Store {
 go_metadata! {
     newtype Kind("store.Kind", "example.com/inventory/store", 8, comparable, Int)
     isize, compare, order, number, integer => gort::Parts::None;
-    value String_ as "String"() -> GoString = "String() string";
+    value String() -> GoString = "String() string";
 }
 
 go_metadata! {
@@ -289,6 +289,6 @@ go_metadata! {
 }
 
 go_metadata! {
-    newtype Option_("store.Option", "example.com/inventory/store", 8, plain as "Option", Func)
+    newtype Option("store.Option", "example.com/inventory/store", 8, plain, Func)
     Func<dyn Fn(Ptr<Store>) + Send + Sync> => gort::Parts::func::<Func<dyn Fn(Ptr<Store>) + Send + Sync>>();
 }

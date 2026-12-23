@@ -329,10 +329,10 @@ mod abi_data {
         let x = Ptr::new(5isize);
         let i = gort::iface::Iface::new(x);
         assert_eq!(i.w, x.raw() as *const u8, "a pointer is its interface's data word");
-        assert!(i.t.unwrap().kind_ & KIND_DIRECT_IFACE != 0);
+        assert!(i.t.unwrap().tflag & TFLAG_DIRECT_IFACE != 0);
         assert_eq!(i.val_opt().and_then(|v| v.downcast_ref::<Ptr<isize>>()).map(|p| p.load()), Some(5));
         let s = gort::iface::Iface::new(GoString::lit("s"));
-        assert!(s.t.unwrap().kind_ & KIND_DIRECT_IFACE == 0);
+        assert!(s.t.unwrap().tflag & TFLAG_DIRECT_IFACE == 0);
     }
 
     pub fn methods_are_in_the_uncommon_type() {
@@ -367,9 +367,9 @@ fn function_objects() {
     assert_eq!((a.get()(1), b.get()(2)), (2, 3));
     assert_eq!(object(a), object(b));
     assert_eq!(a.addr(), b.addr());
-    assert_eq!(a.frame(), b.frame());
+    assert!(matches!((a.frame(), b.frame()), (Some(gort::func::Frame::Code(x)), Some(gort::func::Frame::Code(y))) if x == y));
     let r = IntFunc::recovering(holds_nothing());
-    assert_eq!(r.frame(), Some(gort::func::Frame::First));
+    assert!(matches!(r.frame(), Some(gort::func::Frame::First)));
     assert_ne!(object(r), object(a));
     let adders: Vec<IntFunc> = (0..100).map(|n: isize| IntFunc::from(move |x| x + n)).collect();
     gort::gc::collect();
@@ -553,10 +553,12 @@ fn main() {
     if failed > 0 {
         std::process::exit(1);
     }
-    if filter.is_none_or(|w| "sleeps_end_on_time".contains(&w)) {
+    if filter.is_none_or(|w| "sleeps_end_on_time_in_a_background_process".contains(&w)) {
         gort::sched::run_main(|| {
+            #[cfg(target_os = "macos")]
+            assert_eq!(unsafe { libc::setpriority(libc::PRIO_DARWIN_PROCESS, 0, libc::PRIO_DARWIN_BG) }, 0);
             let ok = sleeps_end_on_time();
-            println!("test sleeps_end_on_time ... {}", if ok { "ok" } else { "FAILED" });
+            println!("test sleeps_end_on_time_in_a_background_process ... {}", if ok { "ok" } else { "FAILED" });
             std::process::exit(!ok as i32);
         });
     }

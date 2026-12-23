@@ -64,8 +64,8 @@ pub fn init() {
         go_strconv::init();
         go_strings::init();
         go_time::init();
-        init_errNoValue();
-        init_defaults();
+        init_errNoValue_();
+        init_defaults_();
     });
 }
 

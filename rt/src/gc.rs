@@ -350,6 +350,10 @@ extern "C" fn run_finalizer(obj: *mut c_void, _: *mut c_void) {
     }
 }
 
+pub fn on_heap(p: *mut u8) -> bool {
+    !unsafe { GC_base(p as *mut c_void) }.is_null()
+}
+
 /// Sets, or with None clears, the finalizer of the object at `obj`. An
 /// address that is not the start of an object on the collector's heap
 /// (a global, a zero-size value) gets none, as Go sets none on memory it
@@ -564,7 +568,6 @@ pub struct Thread(libc::pthread_t);
 static STARTING: std::sync::Mutex<Vec<usize>> = std::sync::Mutex::new(Vec::new());
 
 extern "C" fn start(arg: *mut c_void) -> *mut c_void {
-    crate::platform::wake_this_thread_on_time();
     unsafe {
         let mut sb = StackBase { mem_base: std::ptr::null_mut() };
         if GC_get_stack_base(&mut sb) != 0 {

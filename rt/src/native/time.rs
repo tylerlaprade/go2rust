@@ -1,11 +1,22 @@
 //! time's runtime hooks: the clocks.
 
 pub fn runtimeNano() -> i64 {
-    super::nanotime()
+    bubble::current().map_or_else(super::nanotime, |b| b.now())
+}
+
+pub fn runtimeIsBubbled() -> bool {
+    bubble::current().is_some()
 }
 
 /// The wall clock as seconds and nanoseconds, and the monotonic clock.
 pub fn runtimeNow() -> (i64, i32, i64) {
+    match bubble::current() {
+        Some(b) => (b.now() / 1_000_000_000, (b.now() % 1_000_000_000) as i32, 0),
+        None => now(),
+    }
+}
+
+pub fn now() -> (i64, i32, i64) {
     let d = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
     (d.as_secs() as i64, d.subsec_nanos() as i32, super::nanotime())
 }
@@ -13,6 +24,7 @@ pub fn runtimeNow() -> (i64, i32, i64) {
 use std::collections::HashMap;
 use std::sync::Mutex;
 
+use crate::bubble::{self, Bubble};
 use crate::func::Func;
 use crate::iface::Iface;
 use crate::mem::{Ptr, UPtr, Zero};
@@ -23,11 +35,10 @@ pub fn Sleep<D: crate::go::GoUnder<Under = i64>>(d: D) {
     if ns <= 0 {
         return;
     }
-    crate::sched::sleep(std::time::Duration::from_nanos(ns as u64));
-}
-
-pub fn now() -> (i64, i32, i64) {
-    runtimeNow()
+    match bubble::current() {
+        Some(b) => b.sleep(ns),
+        None => crate::sched::sleep(std::time::Duration::from_nanos(ns as u64)),
+    }
 }
 
 /// A timer: when it fires, it calls f(arg, seq, delay), as Go's runtime
@@ -42,6 +53,7 @@ struct TimerState {
     /// timer was freed and another took its address.
     gen: u64,
     active: bool,
+    bubble: Option<&'static Bubble>,
     /// The Timer object, which an address alone does not name: a freed
     /// timer's address is reused.
     obj: crate::gc::Weak,
@@ -83,36 +95,41 @@ fn entry<'a, T>(m: &'a mut HashMap<usize, TimerState>, t: &Ptr<T>) -> Option<&'a
     }
 }
 
-/// Has the monitor fire the timer at its time (sched::add_timer),
-/// unless it is stopped or reset first.
-fn arm(key: usize, gen: u64, when: i64) {
-    crate::sched::add_timer(when, key, gen);
+fn arm(bubble: Option<&'static Bubble>, key: usize, gen: u64, when: i64) {
+    match bubble {
+        None => crate::sched::add_timer(when, key, gen),
+        Some(b) if when <= b.now() => fire(key, gen),
+        Some(b) => b.add_timer(when, key, gen),
+    }
 }
 
-/// Fires the timer with `key` if it still has generation `gen`: calls its
-/// function, then arms it again if it is periodic. The monitor calls it,
-/// at the timer's time.
+fn count(bubble: Option<&'static Bubble>, d: i64) {
+    if bubble.is_none() {
+        crate::sched::sleeping(d);
+    }
+}
+
 pub(crate) fn fire(key: usize, gen: u64) {
     let fire = timers(|m| match m.get_mut(&key) {
         Some(t) if t.active && t.gen == gen => {
-            let delay = super::nanotime() - t.when;
+            let delay = t.bubble.map_or_else(super::nanotime, |b| b.now()) - t.when;
             let call = (t.f.clone(), t.arg.clone(), delay);
             if t.period > 0 {
                 t.when += t.period;
             } else {
                 deactivate(t);
             }
-            Some((call, t.period, t.when))
+            Some((call, t.period, t.when, t.bubble))
         }
         _ => None,
     });
-    if let Some(((f, arg, delay), period, next)) = fire {
+    if let Some(((f, arg, delay), period, next, bubble)) = fire {
         // A channel the function sends on wakes its own waiters.
         f.get()(arg, 0, delay);
         if period > 0 {
-            arm(key, gen, next);
+            arm(bubble, key, gen, next);
         } else {
-            crate::sched::sleeping(-1);
+            count(bubble, -1);
         }
     }
 }
@@ -136,6 +153,7 @@ pub fn newTimer<T: Zero + 'static>(when: i64, period: i64, f: Func<dyn Fn(Iface,
     unsafe { *(t.raw() as *mut u8).add(std::mem::size_of::<crate::chan::Chan<()>>()) = 1 };
     let key = key_of(&t);
     let gen = next_gen();
+    let bubble = bubble::current();
     let dropped = timers(|m| {
         // Sweep the entries of freed timers whenever the table has doubled.
         let mut dropped = Vec::new();
@@ -146,54 +164,67 @@ pub fn newTimer<T: Zero + 'static>(when: i64, period: i64, f: Func<dyn Fn(Iface,
             }
             SWEPT.store(m.len(), std::sync::atomic::Ordering::Relaxed);
         }
-        let state = TimerState { when, period, f, arg, gen, active: true, obj: crate::gc::Weak::new(t.raw() as *mut u8), hold: Some(UPtr { p: t.raw() as *mut u8 }) };
+        let state = TimerState { when, period, f, arg, gen, active: true, bubble, obj: crate::gc::Weak::new(t.raw() as *mut u8), hold: Some(UPtr { p: t.raw() as *mut u8 }) };
         dropped.extend(m.insert(key, state));
         dropped
     });
     // The entries dropped are freed timers', none active: an active
     // timer holds itself alive.
     drop(dropped);
-    crate::sched::sleeping(1);
-    arm(key, gen, when);
+    count(bubble, 1);
+    arm(bubble, key, gen, when);
     t
+}
+
+fn outside(s: Option<&mut TimerState>) -> bool {
+    s.is_some_and(|s| s.bubble.is_some()) && bubble::current().is_none()
+}
+
+fn check_outside(outside: bool, what: &str) {
+    if outside {
+        super::fatal(&crate::string::GoString::from_str(&format!("{what} of synctest timer from outside bubble")))
+    }
 }
 
 /// stopTimer: whether the timer was active.
 pub fn stopTimer<T>(t: Ptr<T>) -> bool {
+    check_outside(timers(|m| outside(entry(m, &t))), "stop");
     let was = timers(|m| match entry(m, &t) {
         Some(s) if s.active => {
             deactivate(s);
-            true
+            Some(s.bubble)
         }
-        _ => false,
+        _ => None,
     });
-    if was {
-        crate::sched::sleeping(-1);
+    if let Some(bubble) = was {
+        count(bubble, -1);
     }
-    was
+    was.is_some()
 }
 
 /// resetTimer: rearms the timer; whether it was active.
 pub fn resetTimer<T>(t: Ptr<T>, when: i64, period: i64) -> bool {
+    check_outside(timers(|m| outside(entry(m, &t))), "reset");
     let key = key_of(&t);
     let r = timers(|m| match entry(m, &t) {
         Some(s) => {
             let was = s.active;
             s.active = true;
+            s.bubble = s.bubble.and(bubble::current());
             s.gen = next_gen();
             s.when = when;
             s.period = period;
             s.hold = Some(UPtr { p: t.raw() as *mut u8 });
-            Some((was, s.gen))
+            Some((was, s.gen, s.bubble))
         }
         None => None,
     });
     match r {
-        Some((was, gen)) => {
+        Some((was, gen, bubble)) => {
             if !was {
-                crate::sched::sleeping(1);
+                count(bubble, 1);
             }
-            arm(key, gen, when);
+            arm(bubble, key, gen, when);
             was
         }
         None => panic!("go2rust: time: Reset of a timer that newTimer did not make"),

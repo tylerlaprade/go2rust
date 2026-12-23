@@ -166,16 +166,18 @@ func hoistMethodCallArgs(text string, method string, arity int) (string, bool) {
 	out.WriteString(args)
 	out.WriteString(",); ")
 	out.WriteString(text[:open+1])
-	for i := 0; i < arity; i++ {
-		if i > 0 {
-			out.WriteString(", ")
-		}
-		out.WriteString("__method_args.")
-		out.WriteString(strconv.Itoa(i))
-	}
+	out.WriteString(methodArgumentTupleFields(arity))
 	out.WriteString(text[close:])
 	out.WriteString(" }")
 	return out.String(), true
+}
+
+func methodArgumentTupleFields(arity int) string {
+	fields := make([]string, arity)
+	for i := range fields {
+		fields[i] = "__method_args." + strconv.Itoa(i)
+	}
+	return strings.Join(fields, ", ")
 }
 
 // rustPreludeBindsOnlyReceiver reports whether every let in the Rust before

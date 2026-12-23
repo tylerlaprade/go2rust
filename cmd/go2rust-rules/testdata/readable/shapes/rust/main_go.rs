@@ -47,7 +47,7 @@ impl Named {
         let f_ = this_.method::<fn(&gort::Val) -> f64>(1);
         f_(this_.val())
     }
-    pub fn String_(this_: &NonEmpty) -> GoString {
+    pub fn String(this_: &NonEmpty) -> GoString {
         let f_ = this_.method::<fn(&gort::Val) -> GoString>(2);
         f_(this_.val())
     }
@@ -80,7 +80,7 @@ impl Circle {
 }
 
 impl Circle {
-    pub fn String_(mut self) -> GoString {
+    pub fn String(mut self) -> GoString {
         return fmt::Sprintf(
             GoString::lit("circle of radius %g"),
             Variadic(Slice::from(vec![Iface::new(self.Radius)])),
@@ -137,7 +137,7 @@ pub fn NewSquare(mut label: GoString, mut side: f64) -> Ptr<Square> {
 }
 
 impl Square {
-    pub fn String_(mut s: Ptr<Square>) -> GoString {
+    pub fn String(mut s: Ptr<Square>) -> GoString {
         return (GoString::lit("square ") + get!(s.Label));
     }
 }
@@ -178,7 +178,7 @@ pub fn describe(mut shape: Shape) -> GoString {
             );
         } else if x1.implements(&["Area() float64", "Perimeter() float64", "String() string"]) {
             let mut s: Named = x1.to_any().to::<Named>();
-            return (GoString::lit("named ") + Named::String_(&s));
+            return (GoString::lit("named ") + Named::String(&s));
         } else {
             let mut s: Shape = x1;
             return fmt::Sprintf(GoString::lit("%T"), Variadic(Slice::from(vec![s.to_any()])));
@@ -305,7 +305,7 @@ go_metadata! {
     }
     value Area() -> f64 = "Area() float64";
     value Perimeter() -> f64 = "Perimeter() float64";
-    value String_ as "String"() -> GoString = "String() string";
+    value String() -> GoString = "String() string";
 }
 
 go_metadata! {
@@ -328,6 +328,6 @@ go_metadata! {
     promoted Height() -> f64 = "Height() float64" => { |v_| Rectangle::Height(v_.Rectangle), |p_| Rectangle::Height(get!(p_.Rectangle)) };
     promoted Perimeter() -> f64 = "Perimeter() float64" => { |v_| Rectangle::Perimeter(v_.Rectangle), |p_| Rectangle::Perimeter(get!(p_.Rectangle)) };
     pointer Scale(a0_: f64) -> () = "Scale(float64)";
-    pointer String_ as "String"() -> GoString = "String() string";
+    pointer String() -> GoString = "String() string";
     promoted Width() -> f64 = "Width() float64" => { |v_| Rectangle::Width(v_.Rectangle), |p_| Rectangle::Width(get!(p_.Rectangle)) };
 }

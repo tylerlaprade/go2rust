@@ -308,25 +308,19 @@ fn go_panic_value_text(__payload: &dyn Any) -> String {
         };
     }
     go_panic_display_text!(i64, i32, i16, i8, u64, u32, u16, u8, usize, isize, bool, char);
-    // Go prints a float in a panic as +1.500000e+000; a float32 is widened
-    // to float64 first, as Go's print does.
     let __float = __payload
         .downcast_ref::<f64>()
-        .copied()
-        .or_else(|| __payload.downcast_ref::<f32>().map(|__value| *__value as f64));
-    if let Some(__value) = __float {
-        if __value.is_nan() {
-            return String::from("NaN");
+        .map(|__value| (format!("{:e}", __value), __value.to_string()))
+        .or_else(|| __payload.downcast_ref::<f32>().map(|__value| (format!("{:e}", __value), __value.to_string())));
+    if let Some((__scientific, __plain)) = __float {
+        let Some((__digits, __exponent)) = __scientific.split_once('e') else {
+            return __plain.replace("inf", "Inf").replacen("Inf", if __plain.starts_with('-') { "Inf" } else { "+Inf" }, 1);
+        };
+        let __exponent: i32 = __exponent.parse().unwrap();
+        if (-4..6).contains(&__exponent) {
+            return __plain;
         }
-        if __value.is_infinite() {
-            return String::from(if __value > 0.0 { "+Inf" } else { "-Inf" });
-        }
-        let __text = format!("{:+.6e}", __value);
-        if let Some((__mantissa, __exponent)) = __text.split_once('e') {
-            let __exponent: i32 = __exponent.parse().unwrap_or(0);
-            return format!("{}e{}{:03}", __mantissa, if __exponent < 0 { '-' } else { '+' }, __exponent.abs());
-        }
-        return __text;
+        return format!("{}e{}{:02}", __digits, if __exponent < 0 { '-' } else { '+' }, __exponent.abs());
     }
     String::from(GO_UNPRINTABLE_PANIC_VALUE)
 }
@@ -1353,13 +1347,13 @@ fn main() {
         __eq
     }));
     let mut values = Arc::new(GoCell::new(Some(vec![Node { name: Arc::new(GoCell::new(Some("v".to_string()))), ..Default::default() }])));
-    let values_closure_clone = values.clone(); { let __elem_slice = values_closure_clone.clone(); let __elem_index = (0) as usize; let mut __elem_view = (*__elem_slice.lock().unwrap()).clone().unwrap_or_default(); let __result = __elem_view[__elem_index].visit(Arc::new(GoCell::new(Some({ let values_closure_clone_closure_clone = values_closure_clone.clone(); Arc::new(move || {
+    let values_closure_clone = values.clone(); { let __elem_slice = values_closure_clone.clone(); let __elem_index = (0) as usize; let mut __elem_view = (*__elem_slice.lock().unwrap()).clone().unwrap_or_default(); let __method_args = (Arc::new(GoCell::new(Some({ let values_closure_clone_closure_clone = values_closure_clone.clone(); Arc::new(move || {
         println!("{}", format!("{}", { let __map = { let __map_holder = { let __seq = { let __seq_holder = values_closure_clone_closure_clone.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.tags.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"seen".to_string())).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
-    }) as Arc<dyn Fn() -> () + Send + Sync> })))); __result };
-    let mut fixed: Arc<GoCell<Option<[Node; 1]>>> = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 1, _>(|_| Default::default()))));
-    let fixed_closure_clone = fixed.clone(); { let __elem_array = fixed_closure_clone.clone(); let __elem_index = (0) as usize; let __elem_ptr = { let mut __elem_guard = __elem_array.lock().unwrap(); std::ptr::addr_of_mut!(__elem_guard.as_mut().unwrap()[__elem_index]) }; let __result = unsafe { &mut *__elem_ptr }.visit(Arc::new(GoCell::new(Some({ let fixed_closure_clone_closure_clone = fixed_closure_clone.clone(); Arc::new(move || {
+    }) as Arc<dyn Fn() -> () + Send + Sync> }))),); let __result = __elem_view[__elem_index].visit(__method_args.0); __result };
+    let mut fixed: Arc<GoCell<Option<[Node; 1]>>> = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 1, _>(|_| Node::default()))));
+    let fixed_closure_clone = fixed.clone(); { let __elem_array = fixed_closure_clone.clone(); let __elem_index = (0) as usize; let __elem_ptr = { let mut __elem_guard = __elem_array.lock().unwrap(); std::ptr::addr_of_mut!(__elem_guard.as_mut().unwrap()[__elem_index]) }; let __method_args = (Arc::new(GoCell::new(Some({ let fixed_closure_clone_closure_clone = fixed_closure_clone.clone(); Arc::new(move || {
         println!("{}", format!("{}", { let __map = { let __map_holder = { let __seq = { let __seq_holder = fixed_closure_clone_closure_clone.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }.tags.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"seen".to_string())).map(|__v| __v.lock().unwrap().as_ref().unwrap().clone()).unwrap_or_else(|| 0) }));
-    }) as Arc<dyn Fn() -> () + Send + Sync> })))); __result };
+    }) as Arc<dyn Fn() -> () + Send + Sync> }))),); let __result = unsafe { &mut *__elem_ptr }.visit(__method_args.0); __result };
     let mut byKey = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<Node>>>>::from([("GoPtr".to_string(), Arc::new(GoCell::new(Some(Node { name: Arc::new(GoCell::new(Some("k".to_string()))), ..Default::default() }))).clone())]))));
     let byKey_closure_clone = byKey.clone(); { let __recv = { let __map = { let __map_holder = byKey_closure_clone.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; __map.as_ref().and_then(|__map| __map.get(&"GoPtr".to_string())).map(|__v| __v.clone()).unwrap_or_else(|| Default::default()) }; let __recv_ptr = go_hint_receiver_mut(&__recv); let __result = unsafe { &mut *__recv_ptr }.visit(
     Arc::new(GoCell::new(Some({ let byKey_closure_clone_closure_clone = byKey_closure_clone.clone(); Arc::new(move || {

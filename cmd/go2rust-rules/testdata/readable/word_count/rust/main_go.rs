@@ -61,14 +61,11 @@ pub fn countWords(
                         t4.append(&[word])
                     });
                 }
-                {
-                    let value = (counts.get(&word) + 1isize);
-                    counts.insert(word, value)
-                };
+                counts.update(word, |old| (old + 1isize));
             }
         }
     }
-    return (counts, byLength, bufio::Scanner::Err_(scanner));
+    return (counts, byLength, bufio::Scanner::Err(scanner));
 }
 
 pub fn top(mut counts: Map<GoString, isize>, mut n: isize) -> Slice<Count> {
@@ -232,7 +229,7 @@ pub fn main_go() {
     };
     {
         let t10 = Slice::from(vec![GoString::lit("A")]);
-        copy(&letters, &t10)
+        gort::slice::copy(&letters, &t10)
     };
     {
         let a11 = Iface::new(middle.len());
