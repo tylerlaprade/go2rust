@@ -1,0 +1,152 @@
+use super::{Index, Result, Sources, dwarf, run};
+use object::{Architecture, BinaryFormat, Endianness, SectionKind};
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::{env, fs};
+
+#[cfg(windows)]
+mod windows;
+
+pub enum Target {
+    Darwin,
+    Linux,
+    Windows,
+}
+
+const REQUIRED: &str = "go2rust-missing-position-table.o";
+
+pub fn install() -> Result<()> {
+    let os = env::var("CARGO_CFG_TARGET_OS")?;
+    let arch = env::var("CARGO_CFG_TARGET_ARCH")?;
+    let out = env::var_os("OUT_DIR").unwrap();
+    let dir = Path::new(&out).join(&arch).join(&os);
+    fs::create_dir_all(&dir)?;
+    let script = env::current_exe()?;
+    let install = |name: &str| -> Result<()> {
+        let link = dir.join(name);
+        if link.is_file() {
+            fs::remove_file(&link)?;
+        }
+        fs::hard_link(&script, link)?;
+        Ok(())
+    };
+    match os.as_str() {
+        "macos" | "linux" => {
+            for name in ["ld", "ld.bfd", "ld.lld", "ld.gold", "ld.mold"] {
+                install(name)?;
+            }
+            println!("cargo:rustc-link-arg-bins=-B{}", dir.display());
+            println!("cargo:rustc-link-arg-bins=-Wl,{REQUIRED}");
+        }
+        #[cfg(windows)]
+        "windows" => {
+            install("link.exe")?;
+            windows::install(&dir)?
+        }
+        _ if env::var("TARGET")? != env::var("HOST")? => {
+            println!("cargo:rustc-link-arg-bins={REQUIRED}")
+        }
+        _ => return Err(format!("no position linker for {os}/{arch}").into()),
+    }
+    Ok(())
+}
+
+pub struct Link {
+    target: Target,
+    arch: Architecture,
+    command: PathBuf,
+    args: Vec<OsString>,
+    pub output: PathBuf,
+}
+
+impl Link {
+    pub fn requested() -> Result<Self> {
+        let exe = env::current_exe()?;
+        let mut args: Vec<_> = env::args_os().skip(1).collect();
+        let dir = exe.parent().ok_or("missing linker directory")?;
+        let arch = match dir
+            .parent()
+            .and_then(Path::file_name)
+            .and_then(|a| a.to_str())
+        {
+            Some("x86_64") => Architecture::X86_64,
+            Some("aarch64") => Architecture::Aarch64,
+            Some("x86") => Architecture::I386,
+            Some("arm") => Architecture::Arm,
+            other => return Err(format!("unsupported architecture {other:?}").into()),
+        };
+        let target = match dir.file_name().and_then(|s| s.to_str()) {
+            Some("macos") => Target::Darwin,
+            Some("linux") => Target::Linux,
+            #[cfg(windows)]
+            Some("windows") => return windows::requested(arch, args),
+            other => return Err(format!("unknown linker target {other:?}").into()),
+        };
+        let marker = args
+            .iter()
+            .position(|s| s == REQUIRED)
+            .ok_or("missing go2rust linker arguments")?;
+        args.remove(marker);
+        let output = args
+            .windows(2)
+            .find(|p| p[0] == "-o")
+            .map(|p| PathBuf::from(&p[1]))
+            .ok_or("linker did not specify output")?;
+        let command = PathBuf::from(exe.file_name().unwrap());
+        Ok(Self {
+            target,
+            command,
+            args,
+            output,
+            arch,
+        })
+    }
+
+    pub fn link(&self, dir: &Path, data: &[u8]) -> Result<()> {
+        let mut cmd = Command::new(&self.command);
+        cmd.args(&self.args);
+        let path = dir.join("positions.o");
+        let (format, name) = match self.target {
+            Target::Darwin => {
+                fs::write(&path, data)?;
+                return run(cmd.args(["-sectcreate", "__DATA", "go_pc"]).arg(path));
+            }
+            Target::Linux => (BinaryFormat::Elf, "go_pc"),
+            Target::Windows => (BinaryFormat::Coff, "go_pc$m"),
+        };
+        let mut o = object::write::Object::new(format, self.arch, Endianness::Little);
+        let section = o.add_section(vec![], name.as_bytes().to_vec(), SectionKind::Data);
+        o.set_section_data(section, data, 1);
+        if format == BinaryFormat::Elf {
+            o.add_section(vec![], b".note.GNU-stack".to_vec(), SectionKind::Other);
+        }
+        fs::write(&path, o.write()?)?;
+        run(cmd.arg(path))
+    }
+
+    pub fn positions(
+        &self,
+        dir: &Path,
+        bytes: &[u8],
+        index: &mut Index,
+        sources: &Sources,
+    ) -> Result<()> {
+        match self.target {
+            Target::Darwin => {
+                let dsym = dir.join("symbols");
+                run(Command::new("dsymutil")
+                    .args(["-j", "2", "-f"])
+                    .arg(&self.output)
+                    .arg("-o")
+                    .arg(&dsym))?;
+                dwarf::read(&fs::read(dsym)?, index, sources)
+            }
+            Target::Linux => dwarf::read(bytes, index, sources),
+            #[cfg(windows)]
+            Target::Windows => windows::positions(&self.output, index, sources),
+            #[cfg(not(windows))]
+            Target::Windows => Err("reading PDB files requires a Windows host".into()),
+        }
+    }
+}

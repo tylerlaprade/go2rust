@@ -1,0 +1,22 @@
+name: Position trial
+on:
+  push:
+    branches: [cw/positions]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CARGO_BUILD_JOBS: 3
+      GOMAXPROCS: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: Translate the probe
+        run: |
+          go build -o "$RUNNER_TEMP/translate" ./cmd/go2rust-rules
+          "$RUNNER_TEMP/translate" -targets linux/amd64 -runtime "$PWD/rt" -cache "$RUNNER_TEMP/cache" "$PWD/tools/testdata/positions" "$RUNNER_TEMP/positions"
+      - name: Move the executable and remove its build tree
+        run: go run ./tools/positions "$RUNNER_TEMP/positions"
