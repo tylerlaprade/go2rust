@@ -83,7 +83,7 @@ func withoutRustfmt(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return filepath.Dir(goTool) + string(os.PathListSeparator) + "/usr/bin" + string(os.PathListSeparator) + "/bin"
+	return filepath.Dir(goTool)
 }
 
 func TestASharedCacheHoldsWhatEachProgramAloneWrites(t *testing.T) {
@@ -160,14 +160,11 @@ func TestACrateIsReusedOnlyWhileItIsWhatWasWritten(t *testing.T) {
 
 func TestACrateFormattedBadlyOrNotAtAllIsMadeAgain(t *testing.T) {
 	usual := os.Getenv("PATH")
-	failing := t.TempDir()
-	if err := os.WriteFile(filepath.Join(failing, "rustfmt"), []byte("#!/bin/sh\nif [ \"$1\" = --version ]; then echo rustfmt; exit 0; fi\nexit 1\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	failing := rustfmtForTest(t, "")
 	fresh := filepath.Join(t.TempDir(), "cache")
 	translateForLinux(t, fresh, "one")
 	for when, path := range map[string]string{
-		"after rustfmt failed":      failing + string(os.PathListSeparator) + usual,
+		"after rustfmt failed":      failing,
 		"after rustfmt was missing": withoutRustfmt(t),
 	} {
 		cache := filepath.Join(t.TempDir(), "cache")

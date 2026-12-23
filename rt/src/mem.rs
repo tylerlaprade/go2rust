@@ -161,6 +161,10 @@ pub fn boxed<T: Any + Send + Sync>(v: T) -> Gc<dyn Any + Send + Sync> {
 /// Every Go type's zero value.
 pub trait Zero {
     fn zero() -> Self;
+    fn boxed_zero() -> Box<Self> where Self: Sized {
+        Box::new(Self::zero())
+    }
+
     /// Whether the zero value is all zero bytes, so that a new variable
     /// of it can be made zeroed on the heap (Ptr::new_zero).
     const ZEROED: bool = false;
@@ -195,6 +199,13 @@ zero_default!(bool, i8, i16, i32, i64, u8, u16, u32, u64, f32, f64, (), usize, i
 impl<T: Zero, const N: usize> Zero for [T; N] {
     fn zero() -> Self {
         std::array::from_fn(|_| T::zero())
+    }
+    fn boxed_zero() -> Box<Self> {
+        let values: Vec<_> = std::iter::repeat_with(T::zero).take(N).collect();
+        match values.into_boxed_slice().try_into() {
+            Ok(array) => array,
+            Err(_) => unreachable!(),
+        }
     }
     const ZEROED: bool = T::ZEROED;
     const NO_POINTERS: bool = T::NO_POINTERS;
@@ -276,7 +287,7 @@ impl<T: Zero + Send + Sync + 'static> Ptr<T> {
             return Ptr { p: crate::gc::alloc_no_pointers::<T>(1) };
         }
         if !T::ZEROED {
-            return Ptr::new(T::zero());
+            return Ptr { p: Box::into_raw(T::boxed_zero()) };
         }
         let b: Box<std::mem::MaybeUninit<T>> = Box::new_zeroed();
         // T::ZEROED: all zero bytes are T's zero value.

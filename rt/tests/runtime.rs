@@ -566,7 +566,7 @@ fn profile_stacks_share_the_record() {
 
 fn main() {
     gort::gc::init();
-    let tests: &[(&str, fn())] = &[("append_with_spare_capacity", append_with_spare_capacity), ("append_shared_storage", append_shared_storage), ("profile_stacks_share_the_record", profile_stacks_share_the_record), ("switches_there_and_back", switches_there_and_back), ("thread_locals_hold_objects", thread_locals_hold_objects), #[cfg(target_os = "macos")] ("variadic_c_functions_get_their_arguments", variadic_c_functions_get_their_arguments), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("function_objects", function_objects), ("self_referring_generic_types_are_described", self_referring_generic_types_are_described), ("named_descriptors_keep_their_identity", named_descriptors_keep_their_identity), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
+    let tests: &[(&str, fn())] = &[("arrays_larger_than_the_stack", arrays_larger_than_the_stack), ("append_with_spare_capacity", append_with_spare_capacity), ("append_shared_storage", append_shared_storage), ("profile_stacks_share_the_record", profile_stacks_share_the_record), ("switches_there_and_back", switches_there_and_back), ("thread_locals_hold_objects", thread_locals_hold_objects), #[cfg(target_os = "macos")] ("variadic_c_functions_get_their_arguments", variadic_c_functions_get_their_arguments), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("function_objects", function_objects), ("self_referring_generic_types_are_described", self_referring_generic_types_are_described), ("named_descriptors_keep_their_identity", named_descriptors_keep_their_identity), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
     thread_locals_hold_objects();
     let filter = std::env::args().nth(1).filter(|a| !a.starts_with('-'));
     let mut failed = 0;
@@ -702,4 +702,25 @@ fn self_referring_generic_types_are_described() {
     let uncomparable = <Node<gort::Slice<isize>> as GoType>::go_type();
     assert_eq!(uncomparable.size(), 40);
     assert!(uncomparable.eq().is_none() && uncomparable.hash().is_none());
+}
+
+fn arrays_larger_than_the_stack() {
+    use gort::{go::GoType, GoString, Ptr};
+    type Strings = [GoString; 65536];
+    let (send, receive) = std::sync::mpsc::channel();
+    gort::gc::spawn(512 << 10, move || {
+        let t = Strings::go_type();
+        let values = (t.ptr.unwrap().new)();
+        let src = values.downcast_ref::<Ptr<Strings>>().unwrap();
+        let last = src.elem(65535);
+        assert!(last.load().as_bytes().is_empty());
+        last.store(GoString::lit("last"));
+        let copy = unsafe { (t.boxv)(src.raw().cast()) };
+        let zero = (t.zero)();
+        unsafe { (t.copy)(src.raw().cast(), zero.downcast_ref::<Strings>().unwrap().as_ptr().cast()) };
+        assert!(last.load().as_bytes().is_empty());
+        assert_eq!(copy.downcast_ref::<Strings>().unwrap()[65535].as_bytes(), b"last");
+        send.send(()).unwrap();
+    }).join();
+    receive.recv().unwrap();
 }

@@ -33,7 +33,7 @@ pub fn go_panic(v: Iface) -> ! {
 }
 
 /// The runtime's errors, with the Go type each has.
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct RtError {
     pub msg: GoString,
 }
@@ -43,7 +43,7 @@ fn rterror_error(v: &Val) -> GoString {
     GoString::lit_bytes(b"runtime error: ").concat(&e.msg)
 }
 fn plain_error(v: &Val) -> GoString {
-    v.downcast_ref::<RtError>().unwrap().msg.clone()
+    v.downcast_ref::<RtError>().unwrap().msg
 }
 fn rterror_marker(_: &Val) {}
 
@@ -120,7 +120,7 @@ pub fn error_value(msg: &str) -> Iface {
 }
 
 fn native_error_error(v: &Val) -> GoString {
-    v.downcast_ref::<RtError>().unwrap().msg.clone()
+    v.downcast_ref::<RtError>().unwrap().msg
 }
 
 pub static NATIVE_ERROR: Type = Type {
