@@ -6,6 +6,8 @@ use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
 
 use crate::func::Frame;
 use crate::iface::{Iface, Kind, Method, Type, Val};
+use crate::mem::{Ptr, Zero};
+use crate::native::runtime::{PanicNilError, TypeAssertionError};
 use crate::string::GoString;
 
 /// What a Go panic unwinds with.
@@ -26,7 +28,7 @@ pub struct GoPanic {
 pub fn go_panic(v: Iface) -> ! {
     // panic(nil) panics with a *runtime.PanicNilError, as Go's has since
     // 1.21.
-    let v = if v.is_nil() { Iface::with_type(&PANIC_NIL_ERROR, RtError { msg: GoString::lit_bytes(b"panic called with nil argument") }) } else { v };
+    let v = if v.is_nil() { Iface::new(Ptr::new(PanicNilError::zero())) } else { v };
     std::panic::panic_any(GoPanic { value: v, goexit: false, stack: Some(std::backtrace::Backtrace::force_capture()), earlier: Vec::new() })
 }
 
@@ -100,8 +102,6 @@ fn rterror_zero() -> crate::mem::Gc<Val> {
 rt_error_type!(ERROR_STRING, "runtime.errorString", rterror_error, true);
 rt_error_type!(BOUNDS_ERROR, "runtime.boundsError", rterror_error, true);
 rt_error_type!(PLAIN_ERROR, "runtime.plainError", plain_error, true);
-rt_error_type!(TYPE_ASSERTION_ERROR, "*runtime.TypeAssertionError", plain_error, true);
-rt_error_type!(PANIC_NIL_ERROR, "*runtime.PanicNilError", rterror_error, true);
 rt_error_type!(BUBBLE_DEADLOCK, "runtime.synctestDeadlockError", plain_error, false);
 
 fn raise(t: &'static Type, msg: String) -> ! {
@@ -264,7 +264,7 @@ pub fn type_assertion(iface: &str, have: Option<&'static Type>, want: &str, miss
         (Some(h), Some(m)) => format!("interface conversion: {} is not {}: missing method {}", h.name, want, m),
         (Some(h), None) => format!("interface conversion: {} is {}, not {}", iface, h.name, want),
     };
-    raise(&TYPE_ASSERTION_ERROR, msg)
+    go_panic(Iface::new(Ptr::new(TypeAssertionError { message: GoString::from_str(&msg) })))
 }
 
 /// A failed assertion to a concrete type, `want`. When the dynamic type
@@ -280,7 +280,7 @@ pub fn type_assertion_to(iface: &str, have: Option<&'static Type>, want: &'stati
             };
             let why = if pkg(h) != pkg(want) { "types from different packages" } else { "types from different scopes" };
             let msg = format!("interface conversion: {} is {}, not {} ({})", iface, h.name, want.name, why);
-            raise(&TYPE_ASSERTION_ERROR, msg)
+            go_panic(Iface::new(Ptr::new(TypeAssertionError { message: GoString::from_str(&msg) })))
         }
         _ => type_assertion(iface, have, want.name, None),
     }
@@ -590,7 +590,6 @@ pub fn recover(frame: Option<usize>) -> Iface {
     })
 }
 
-use crate::mem::Zero;
 
 /// Runs `f`, catching a panic.
 #[inline]

@@ -56,6 +56,88 @@ pub fn GOROOT() -> GoString {
 
 pub fn KeepAlive(_x: Iface) {}
 
+pub fn NumCgoCall() -> i64 {
+    0
+}
+
+pub fn SetCgoTraceback(version: isize, _traceback: crate::mem::UPtr, _context: crate::mem::UPtr, _symbolizer: crate::mem::UPtr) {
+    if version != 0 {
+        crate::panic::go_panic(Iface::new(GoString::lit("unsupported version")))
+    }
+}
+
+pub fn CPUProfile() -> crate::slice::Slice<u8> {
+    crate::panic::go_panic(Iface::new(GoString::lit("CPUProfile no longer available")))
+}
+
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct TypeAssertionError {
+    pub message: GoString,
+}
+
+crate::go_metadata!(struct TypeAssertionError ("runtime.TypeAssertionError", "runtime", std::mem::size_of::<Self>(), comparable) {
+    private message: GoString,
+}
+    pointer Error() -> GoString = "Error() string";
+    pointer RuntimeError() -> () = "RuntimeError()";
+);
+
+impl TypeAssertionError {
+    pub fn Error(e: Ptr<TypeAssertionError>) -> GoString {
+        e.load().message
+    }
+    pub fn RuntimeError(_: Ptr<TypeAssertionError>) {}
+}
+
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct PanicNilError {
+    pub _blank0: [Ptr<PanicNilError>; 0],
+}
+
+crate::go_metadata!(struct PanicNilError ("runtime.PanicNilError", "runtime", 0, comparable) {
+    [blank _blank0: [Ptr<PanicNilError>; 0]],
+}
+    pointer Error() -> GoString = "Error() string";
+    pointer RuntimeError() -> () = "RuntimeError()";
+);
+
+impl PanicNilError {
+    pub fn Error(_: Ptr<PanicNilError>) -> GoString {
+        GoString::lit("runtime error: panic called with nil argument")
+    }
+    pub fn RuntimeError(_: Ptr<PanicNilError>) {}
+}
+
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct Pinner {
+    pub refs: crate::slice::Slice<Iface>,
+}
+
+crate::go_metadata!(struct Pinner ("runtime.Pinner", "runtime", std::mem::size_of::<Self>(), plain) {
+    private refs: crate::slice::Slice<Iface>,
+}
+    pointer Pin(pointer: Iface) -> () = "Pin(interface {})";
+    pointer Unpin() -> () = "Unpin()";
+);
+
+impl Pinner {
+    pub fn Pin(p: Ptr<Pinner>, pointer: Iface) {
+        use crate::iface::Kind;
+        match pointer.t {
+            None => crate::panic::runtime_error("runtime.Pinner: argument is nil"),
+            Some(t) if !matches!(t.kind, Kind::Pointer | Kind::UnsafePointer) => crate::panic::runtime_error(&format!("runtime.Pinner: argument is not a pointer: {}", t.name)),
+            Some(_) => {}
+        }
+        p.with_mut(|p| p.refs = p.refs.append(&[pointer]));
+    }
+    pub fn Unpin(p: Ptr<Pinner>) {
+        p.with_mut(|p| p.refs = Zero::zero());
+    }
+}
+
 /// runtime.SetFinalizer: `finalizer` runs, on a goroutine of its own,
 /// after the collector finds `obj` unreachable. A nil finalizer clears
 /// the one set. As Go, the finalizer is called with obj, which it may
