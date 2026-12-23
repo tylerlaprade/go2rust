@@ -208,13 +208,112 @@ func TestNamesGeneratedCodeWritesInFullStayAsTheyAre(t *testing.T) {
 		"Unpin", "Drop", "FnMut", "FnOnce", "AsRef", "AsMut", "Into", "From", "Default", "Iterator", "Extend",
 		"IntoIterator", "DoubleEndedIterator", "ExactSizeIterator", "Eq", "PartialEq", "Ord", "PartialOrd",
 		"TryFrom", "TryInto", "FromIterator", "Hash", "Debug", "Arc", "drop", "clone", "copy", "recover",
-		"char", "str", "u128", "i128", "core", "alloc",
+		"char", "str", "u128", "i128", "core", "alloc", "Map", "Func", "Slice",
 	} {
 		if got := ident(name); got != name {
 			t.Errorf("ident(%q) = %q, and a Go name stays as it is", name, got)
 		}
 		if rust := emitTypes(t, "package p\ntype "+name+" struct{ n int }\n"); !strings.Contains(rust, "pub struct "+name+" {") {
 			t.Errorf("the Go type %s is not the Rust struct %s:\n%s", name, name, rust)
+		}
+	}
+}
+
+func TestMembersKeepGoNames(t *testing.T) {
+	names := slices.Concat(caseNames(t, "isRuntimeName"), caseNames(t, "isRustName"), caseNames(t, "isEmitterName"),
+		[]string{"String", "Ok", "Err", "GoString", "error", "Map", "Slice", "Func", "go_type", "go_hash", "go_div", "main_go", "_types", "clone", "eq", "zero", "load", "is_nil"})
+	slices.Sort(names)
+	for _, name := range slices.Compact(names) {
+		if token.IsKeyword(name) {
+			continue
+		}
+		rust := emitTypes(t, strings.ReplaceAll(`package p
+type S[T any] struct { NAME int }
+type N int
+func (n N) NAME() {}
+type I interface { NAME() }
+func f(s S[int], n N, i I) { n.NAME(); i.NAME(); s.NAME++ }
+`, "NAME", name))
+		for _, want := range []string{"pub " + name + ": isize", "pub fn " + name + "(mut self)", "pub fn " + name + "(this_", "N::" + name + "(", "I::" + name + "(", "s." + name + " =", "value " + name + "("} {
+			if !strings.Contains(rust, want) {
+				t.Errorf("missing %q for %s", want, name)
+			}
+		}
+	}
+}
+
+func TestLocalsKeepTypeAndCrateNames(t *testing.T) {
+	names := slices.Concat(caseNames(t, "isRustName"), caseNames(t, "isRuntimeName"), []string{"str", "String", "Map", "Slice", "Func", "file_go", "_types"})
+	for _, name := range names {
+		switch name {
+		case "Some", "None", "Variadic", "error", "copy_string", "defer_scope", "select":
+			continue
+		}
+		rust := emitTypes(t, strings.ReplaceAll(`package p
+func param(NAME int) int { return NAME }
+func local() int { NAME := 1; return NAME }
+`, "NAME", name))
+		for _, want := range []string{"param(mut " + name + ": isize)", "let mut " + name + ": isize", "return " + name + ";"} {
+			if !strings.Contains(rust, want) {
+				t.Errorf("missing %q for %s", want, name)
+			}
+		}
+	}
+}
+
+func TestLocalNameConflictsWithValues(t *testing.T) {
+	for _, name := range []string{"Ok", "Err", "Some", "None", "Variadic", "error", "copy_string", "defer_scope", "go_print", "defers", "main_go"} {
+		rust := emitTypes(t, "package p\nfunc f("+name+" int) int {return "+name+"}")
+		if !strings.Contains(rust, "mut "+name+"_: isize") {
+			t.Errorf("unprotected value %s in %s", name, rust)
+		}
+	}
+	rust := emitTypes(t, `package p
+type Point struct{}
+type Alias = int
+type Number int
+type Reader interface{ Read() }
+func f(Point, Alias, Number, Reader int) {
+	type Pair struct{}
+	type ID string
+	{
+		Pair, ID := 1, 2
+		_, _ = Pair, ID
+	}
+}
+`)
+	for _, want := range []string{"mut Point: isize", "mut Alias: isize", "mut Number__: isize", "mut Reader__: isize", "mut Pair: isize", "mut ID__: isize"} {
+		if !strings.Contains(rust, want) {
+			t.Errorf("missing %q in %s", want, rust)
+		}
+	}
+}
+
+func TestMembersKeepKeywordAndUnderscoreEscapes(t *testing.T) {
+	rust := emitTypes(t, `package p
+type S[T any] struct { _types, _types_, self, match int }
+func (s S[T]) loop() {}
+func (s S[T]) self_() {}
+`)
+	for _, want := range []string{"pub _types: isize", "pub _types___: isize", "pub _types_: std::marker::PhantomData", "pub self_: isize", "pub r#match: isize", "pub fn r#loop(", "pub fn self___("} {
+		if !strings.Contains(rust, want) {
+			t.Errorf("missing %q in %s", want, rust)
+		}
+	}
+}
+
+func TestSliceDataCallsTheRuntime(t *testing.T) {
+	rust := emitTypes(t, `package p
+import "unsafe"
+type Bytes []byte
+func (b Bytes) data() *byte { return &b[1] }
+func first(b Bytes) *byte { return unsafe.SliceData(b) }
+func second(b Bytes) *byte { return b.data() }
+func generic[T ~[]byte](b T) *byte { return unsafe.SliceData(b) }
+`)
+	for _, want := range []string{"gort::Slice::data(&b.0)", "Bytes::data(b)", "gort::Slice::data(&GoUnder::under(b))"} {
+		if !strings.Contains(rust, want) {
+			t.Errorf("missing %q in %s", want, rust)
 		}
 	}
 }

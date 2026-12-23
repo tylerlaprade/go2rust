@@ -31,10 +31,10 @@ pub struct Count {
     pub Times: isize,
 }
 
-pub fn words(mut line: GoString) -> Slice<GoString> {
+pub fn words(mut line: GoString) -> gort::Slice<GoString> {
     return {
         let a1 = strings::ToLower(line);
-        let a2 = Func::from(move |mut r: i32| -> bool {
+        let a2 = gort::Func::from(move |mut r: i32| -> bool {
             return !unicode::IsLetter(r);
         });
         strings::FieldsFunc(a1, a2)
@@ -43,9 +43,14 @@ pub fn words(mut line: GoString) -> Slice<GoString> {
 
 pub fn countWords(
     mut scanner: Ptr<bufio::Scanner>,
-) -> (Map<GoString, isize>, Map<isize, Slice<GoString>>, error) {
-    let mut counts: Map<GoString, isize> = Map::<GoString, isize>::new();
-    let mut byLength: Map<isize, Slice<GoString>> = Map::<isize, Slice<GoString>>::new();
+) -> (
+    gort::Map<GoString, isize>,
+    gort::Map<isize, gort::Slice<GoString>>,
+    error,
+) {
+    let mut counts: gort::Map<GoString, isize> = gort::Map::<GoString, isize>::new();
+    let mut byLength: gort::Map<isize, gort::Slice<GoString>> =
+        gort::Map::<isize, gort::Slice<GoString>>::new();
     {
         while bufio::Scanner::Scan(scanner) {
             for (k1, v2) in words(bufio::Scanner::Text(scanner)).range() {
@@ -68,8 +73,9 @@ pub fn countWords(
     return (counts, byLength, bufio::Scanner::Err(scanner));
 }
 
-pub fn top(mut counts: Map<GoString, isize>, mut n: isize) -> Slice<Count> {
-    let ranked: Ptr<Slice<Count>> = Ptr::new(Slice::<Count>::make(0isize, counts.len()));
+pub fn top(mut counts: gort::Map<GoString, isize>, mut n: isize) -> gort::Slice<Count> {
+    let ranked: Ptr<gort::Slice<Count>> =
+        Ptr::new(gort::Slice::<Count>::make(0isize, counts.len()));
     for (k1, v2) in counts.range() {
         let mut word: GoString = k1;
         let mut times: isize = v2;
@@ -84,7 +90,7 @@ pub fn top(mut counts: Map<GoString, isize>, mut n: isize) -> Slice<Count> {
     }
     {
         let a5 = Iface::new(ranked.load());
-        let a18 = Func::from(move |mut i: isize, mut j: isize| -> bool {
+        let a18 = gort::Func::from(move |mut i: isize, mut j: isize| -> bool {
             if ({
                 let t6 = ranked.load();
                 let t7 = i;
@@ -114,7 +120,7 @@ pub fn top(mut counts: Map<GoString, isize>, mut n: isize) -> Slice<Count> {
                 get!((t16.elem_ptr(t17)).Word)
             });
         });
-        sort::Slice_(a5, a18)
+        sort::Slice(a5, a18)
     };
     if ({
         let t19 = ranked.load();
@@ -132,7 +138,7 @@ pub fn top(mut counts: Map<GoString, isize>, mut n: isize) -> Slice<Count> {
 }
 
 pub fn reverse(mut s: GoString) -> GoString {
-    let mut runes: Slice<i32> = s.to_runes();
+    let mut runes: gort::Slice<i32> = s.to_runes();
     {
         let v1 = 0isize;
         let v2 = (runes.len() - 1isize);
@@ -162,8 +168,8 @@ pub fn reverse(mut s: GoString) -> GoString {
 
 pub fn main_go() {
     let (mut counts, mut byLength, mut err): (
-        Map<GoString, isize>,
-        Map<isize, Slice<GoString>>,
+        gort::Map<GoString, isize>,
+        gort::Map<isize, gort::Slice<GoString>>,
         error,
     ) = countWords(bufio::NewScanner(
         Iface::new(strings::NewReader(text)).to::<go_io::Reader>(),
@@ -171,7 +177,7 @@ pub fn main_go() {
     if !err.is_nil() {
         fmt::Fprintln(
             Iface::new(os::Stderr().load()).to::<go_io::Writer>(),
-            Variadic(Slice::from(vec![err.to_any()])),
+            Variadic(gort::Slice::from(vec![err.to_any()])),
         );
         os::Exit(1isize);
     }
@@ -182,20 +188,20 @@ pub fn main_go() {
             let a4 = Iface::new(strings::Repeat(GoString::lit("*"), c.Times));
             fmt::Printf(
                 GoString::lit("%-5s %s\n"),
-                Variadic(Slice::from(vec![a3, a4])),
+                Variadic(gort::Slice::from(vec![a3, a4])),
             )
         };
     }
     {
         let a5 = Iface::new(byLength.get(&5isize));
         let a6 = Iface::new(byLength.len());
-        fmt::Println(Variadic(Slice::from(vec![a5, a6])))
+        fmt::Println(Variadic(gort::Slice::from(vec![a5, a6])))
     };
     counts.delete(&GoString::lit("the"));
     {
         let (_, mut ok): (_, bool) = counts.get_ok(&GoString::lit("the"));
         if !ok {
-            fmt::Println(Variadic(Slice::from(vec![
+            fmt::Println(Variadic(gort::Slice::from(vec![
                 Iface::new(GoString::lit("the is gone,")),
                 Iface::new(counts.len()),
                 Iface::new(GoString::lit("words left")),
@@ -205,36 +211,36 @@ pub fn main_go() {
     for (k7, v8) in GoString::lit("né").runes() {
         let mut i: isize = k7;
         let mut r: i32 = v8;
-        fmt::Print(Variadic(Slice::from(vec![
+        fmt::Print(Variadic(gort::Slice::from(vec![
             Iface::new(i),
             Iface::new(GoString::lit(":")),
             Iface::new(GoString::from_rune(r as i64)),
             Iface::new(GoString::lit(" ")),
         ])));
     }
-    fmt::Println(Variadic(Slice::from(vec![Iface::new(reverse(
+    fmt::Println(Variadic(gort::Slice::from(vec![Iface::new(reverse(
         GoString::lit("naïve"),
     ))])));
-    let mut letters: Slice<GoString> = Slice::from(vec![
+    let mut letters: gort::Slice<GoString> = gort::Slice::from(vec![
         GoString::lit("a"),
         GoString::lit("b"),
         GoString::lit("c"),
         GoString::lit("d"),
         GoString::lit("e"),
     ]);
-    let mut middle: Slice<GoString> = letters.slice(Some(1isize), Some(3isize), None);
+    let mut middle: gort::Slice<GoString> = letters.slice(Some(1isize), Some(3isize), None);
     middle = {
         let a9 = GoString::lit("X");
         middle.append(&[a9])
     };
     {
-        let t10 = Slice::from(vec![GoString::lit("A")]);
+        let t10 = gort::Slice::from(vec![GoString::lit("A")]);
         gort::slice::copy(&letters, &t10)
     };
     {
         let a11 = Iface::new(middle.len());
         let a12 = Iface::new(middle.cap());
-        fmt::Println(Variadic(Slice::from(vec![
+        fmt::Println(Variadic(gort::Slice::from(vec![
             Iface::new(letters),
             Iface::new(middle),
             a11,

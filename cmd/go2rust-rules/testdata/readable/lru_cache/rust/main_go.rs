@@ -34,18 +34,18 @@ pub struct node<K, V> {
 #[repr(C)]
 pub struct Cache<K, V> {
     pub capacity: isize,
-    pub items: Map<K, Ptr<node<K, V>>>,
+    pub items: gort::Map<K, Ptr<node<K, V>>>,
     pub root: node<K, V>, // root.next is the newest, root.prev the oldest
-    pub onEvict: Func<dyn Fn(K, V) + Send + Sync>,
+    pub onEvict: gort::Func<dyn Fn(K, V) + Send + Sync>,
 }
 
 pub fn NewCache<K: GoValue + GoEq, V: GoValue>(
     mut capacity: isize,
-    mut onEvict: Func<dyn Fn(K, V) + Send + Sync>,
+    mut onEvict: gort::Func<dyn Fn(K, V) + Send + Sync>,
 ) -> Ptr<Cache<K, V>> {
     let mut c: Ptr<Cache<K, V>> = Ptr::new(Cache::<K, V> {
         capacity: capacity,
-        items: Map::<K, Ptr<node<K, V>>>::new(),
+        items: gort::Map::<K, Ptr<node<K, V>>>::new(),
         onEvict: onEvict,
         ..Zero::zero()
     });
@@ -164,7 +164,10 @@ impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
 }
 
 impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
-    pub fn Each(mut c: Ptr<Cache<K, V>>, mut r#yield: Func<dyn Fn(K, V) -> bool + Send + Sync>) {
+    pub fn Each(
+        mut c: Ptr<Cache<K, V>>,
+        mut r#yield: gort::Func<dyn Fn(K, V) -> bool + Send + Sync>,
+    ) {
         {
             let mut n: Ptr<node<K, V>> = get!(c.root.next);
             while n != addr!(c.root) {
@@ -185,7 +188,7 @@ impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
 #[repr(transparent)]
 pub struct Number(pub Iface);
 
-pub fn Sum<T: GoValue + GoEq + GoNumber>(mut values: Slice<T>) -> T {
+pub fn Sum<T: GoValue + GoEq + GoNumber>(mut values: gort::Slice<T>) -> T {
     let mut total: T = <T as Zero>::zero();
     for (k1, v2) in values.range() {
         let mut v: T = v2;
@@ -194,11 +197,11 @@ pub fn Sum<T: GoValue + GoEq + GoNumber>(mut values: Slice<T>) -> T {
     return total;
 }
 
-pub fn Map_<T: GoValue, U: GoValue>(
-    mut values: Slice<T>,
-    mut f: Func<dyn Fn(T) -> U + Send + Sync>,
-) -> Slice<U> {
-    let mut out: Slice<U> = Slice::<U>::make(0isize, values.len());
+pub fn Map<T: GoValue, U: GoValue>(
+    mut values: gort::Slice<T>,
+    mut f: gort::Func<dyn Fn(T) -> U + Send + Sync>,
+) -> gort::Slice<U> {
+    let mut out: gort::Slice<U> = gort::Slice::<U>::make(0isize, values.len());
     for (k1, v2) in values.range() {
         let mut v: T = v2;
         out = {
@@ -210,18 +213,18 @@ pub fn Map_<T: GoValue, U: GoValue>(
 }
 
 pub fn SortedKeys<
-    M: GoValue + GoUnder<Under = Map<K, V>>,
+    M: GoValue + GoUnder<Under = gort::Map<K, V>>,
     K: GoValue + GoEq + GoOrdered,
     V: GoValue,
 >(
     mut m: M,
-) -> Slice<K> {
-    let mut keys: Slice<K> = Slice::<K>::make(0isize, GoUnder::under(m).len());
+) -> gort::Slice<K> {
+    let mut keys: gort::Slice<K> = gort::Slice::<K>::make(0isize, GoUnder::under(m).len());
     for (k1, v2) in GoUnder::under(m).range() {
         let mut k: K = k1;
         keys = keys.append(&[k]);
     }
-    slices::Sort::<Slice<K>, K>(keys);
+    slices::Sort::<gort::Slice<K>, K>(keys);
     return keys;
 }
 
@@ -232,8 +235,8 @@ pub struct Celsius(pub f64);
 pub fn main_go() {
     let mut cache: Ptr<Cache<GoString, isize>> = NewCache::<GoString, isize>(
         2isize,
-        Func::from(move |mut key: GoString, mut value: isize| -> () {
-            fmt::Println(Variadic(Slice::from(vec![
+        gort::Func::from(move |mut key: GoString, mut value: isize| -> () {
+            fmt::Println(Variadic(gort::Slice::from(vec![
                 Iface::new(GoString::lit("evicted")),
                 Iface::new(key),
                 Iface::new(value),
@@ -245,36 +248,33 @@ pub fn main_go() {
     Cache::Get(cache, GoString::lit("one"));
     Cache::Put(cache, GoString::lit("three"), 3isize);
     let (_, mut found): (_, bool) = Cache::Get(cache, GoString::lit("two"));
-    fmt::Println(Variadic(Slice::from(vec![
+    fmt::Println(Variadic(gort::Slice::from(vec![
         Iface::new(GoString::lit("two found:")),
         Iface::new(found),
     ])));
     {
         let range_exit = Ptr::new("");
-        {
-            {
-                let r_ = cache;
-                Func::method(
-                    "(*main.Cache[K, V]).Each",
-                    move |a0_: Func<dyn Fn(GoString, isize) -> bool + Send + Sync>| -> () {
-                        Cache::Each(r_, a0_)
-                    },
-                )
+        gort::Func::get(&{
+            let r_ = cache;
+            gort::Func::method(
+                "(*main.Cache[K, V]).Each",
+                move |a0_: gort::Func<dyn Fn(GoString, isize) -> bool + Send + Sync>| -> () {
+                    Cache::Each(r_, a0_)
+                },
+            )
+        })(gort::Func::from(move |y3: GoString, y4: isize| -> bool {
+            if range_exit.load() != "" {
+                gort::range_continued()
             }
-            .get()(Func::from(move |y3: GoString, y4: isize| -> bool {
-                if range_exit.load() != "" {
-                    gort::range_continued()
-                }
-                let mut key: GoString = y3;
-                let mut value: isize = y4;
-                fmt::Println(Variadic(Slice::from(vec![
-                    Iface::new(key),
-                    Iface::new(value),
-                ])));
+            let mut key: GoString = y3;
+            let mut value: isize = y4;
+            fmt::Println(Variadic(gort::Slice::from(vec![
+                Iface::new(key),
+                Iface::new(value),
+            ])));
 
-                true
-            }));
-        }
+            true
+        }));
         match range_exit.load() {
             "" => {}
             "break" => range_exit.store(""),
@@ -282,31 +282,33 @@ pub fn main_go() {
         }
     }
     {
-        let a5 = Iface::new(Sum::<isize>(Slice::from(vec![1isize, 2isize, 3isize])));
-        let a6 = Iface::new(Sum::<Celsius>(Slice::from(vec![
+        let a5 = Iface::new(Sum::<isize>(gort::Slice::from(vec![
+            1isize, 2isize, 3isize,
+        ])));
+        let a6 = Iface::new(Sum::<Celsius>(gort::Slice::from(vec![
             Celsius(20.5f64),
             Celsius(1.25f64),
         ])));
-        fmt::Println(Variadic(Slice::from(vec![a5, a6])))
+        fmt::Println(Variadic(gort::Slice::from(vec![a5, a6])))
     };
-    fmt::Println(Variadic(Slice::from(vec![Iface::new({
-        let a7 = Slice::from(vec![1isize, 2isize, 3isize]);
-        let a8 = Func::from(move |mut n: isize| -> GoString {
-            return fmt::Sprint(Variadic(Slice::from(vec![Iface::new((n * n))])));
+    fmt::Println(Variadic(gort::Slice::from(vec![Iface::new({
+        let a7 = gort::Slice::from(vec![1isize, 2isize, 3isize]);
+        let a8 = gort::Func::from(move |mut n: isize| -> GoString {
+            return fmt::Sprint(Variadic(gort::Slice::from(vec![Iface::new((n * n))])));
         });
-        Map_::<isize, GoString>(a7, a8)
+        Map::<isize, GoString>(a7, a8)
     })])));
-    fmt::Println(Variadic(Slice::from(vec![Iface::new(SortedKeys::<
-        Map<GoString, bool>,
+    fmt::Println(Variadic(gort::Slice::from(vec![Iface::new(SortedKeys::<
+        gort::Map<GoString, bool>,
         GoString,
         bool,
-    >(Map::from(
-        vec![
+    >(
+        gort::Map::from(vec![
             (GoString::lit("b"), true),
             (GoString::lit("a"), false),
             (GoString::lit("c"), true),
-        ],
-    )))])));
+        ]),
+    ))])));
 }
 
 go_metadata! {
@@ -321,11 +323,11 @@ go_metadata! {
 go_metadata! {
     struct Cache<K: [GoValue + GoEq], V: [GoValue]>(|| format!("main.Cache[{}]", [<K as GoType>::go_type().name, <V as GoType>::go_type().name].join(",")), "main", gort::SIZE_FROM_PARTS, plain) {
         private capacity: isize,
-        private items: Map<K, Ptr<node<K, V>>>,
+        private items: gort::Map<K, Ptr<node<K, V>>>,
         private root: node<K, V>,
-        private onEvict: Func<dyn Fn(K, V) + Send + Sync>,
+        private onEvict: gort::Func<dyn Fn(K, V) + Send + Sync>,
     }
-    pointer Each(a0_: Func<dyn Fn(K, V) -> bool + Send + Sync>) -> () = "Each";
+    pointer Each(a0_: gort::Func<dyn Fn(K, V) -> bool + Send + Sync>) -> () = "Each";
     pointer Get(a0_: K) -> (V, bool) = "Get";
     pointer Put(a0_: K, a1_: V) -> () = "Put";
     pointer pushFront(a0_: Ptr<node<K, V>>) -> () = "main.pushFront";

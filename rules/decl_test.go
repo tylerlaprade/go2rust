@@ -2,6 +2,7 @@ package rules
 
 import (
 	"go/ast"
+	"go/importer"
 	"go/parser"
 	"go/token"
 	"go/types"
@@ -29,7 +30,7 @@ func emitTypes(t *testing.T, src string) string {
 		Selections: map[*ast.SelectorExpr]*types.Selection{},
 		Scopes:     map[ast.Node]*types.Scope{},
 	}
-	pkg, err := new(types.Config).Check("p", fset, files, info)
+	pkg, err := (&types.Config{Importer: importer.Default()}).Check("p", fset, files, info)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,6 +118,12 @@ gort = { path = "` + rt + `" }
 	rust := emitTypes(t, metadataProgram+`
 type Changed[T any] struct { A T; B int64 }
 type Added struct { N int }
+type Tag[T any] string
+type Word string
+func sum[T ~int | ~string](a, b T) T { return a + b }
+func join(a Word, b Tag[int], c ID[int]) (Word, Tag[int], ID[int]) {
+	return sum(a, a), sum(b, b), sum(c, c)
+}
 `)
 	check := func(src string) (string, error) {
 		t.Helper()

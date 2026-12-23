@@ -44,7 +44,7 @@ impl InsufficientFundsError {
             let a3 = Iface::new(get!(e.Wanted));
             fmt::Sprintf(
                 GoString::lit("%s has %d cents, not %d"),
-                Variadic(Slice::from(vec![a1, a2, a3])),
+                Variadic(gort::Slice::from(vec![a1, a2, a3])),
             )
         };
     }
@@ -56,7 +56,7 @@ impl InsufficientFundsError {
 pub struct Account {
     pub Owner: GoString,
     pub Balance: i64, // never negative
-    pub History: Slice<Entry>,
+    pub History: gort::Slice<Entry>,
 }
 
 #[derive(Clone, Copy)]
@@ -123,7 +123,7 @@ impl Account {
             let a3 = Iface::new(self.History.len());
             fmt::Sprintf(
                 GoString::lit("%-6s %8.2f in %d entries"),
-                Variadic(Slice::from(vec![a1, a2, a3])),
+                Variadic(gort::Slice::from(vec![a1, a2, a3])),
             )
         };
     }
@@ -132,12 +132,12 @@ impl Account {
 #[derive(Clone, Copy)]
 #[repr(C)]
 pub struct Bank {
-    pub accounts: Map<GoString, Ptr<Account>>,
+    pub accounts: gort::Map<GoString, Ptr<Account>>,
 }
 
 pub fn NewBank() -> Ptr<Bank> {
     return Ptr::new(Bank {
-        accounts: Map::<GoString, Ptr<Account>>::new(),
+        accounts: gort::Map::<GoString, Ptr<Account>>::new(),
     });
 }
 
@@ -164,7 +164,7 @@ impl Bank {
                 <Ptr<Account> as Zero>::zero(),
                 fmt::Errorf(
                     GoString::lit("find %q: %w"),
-                    Variadic(Slice::from(vec![
+                    Variadic(gort::Slice::from(vec![
                         Iface::new(owner),
                         ErrUnknownAccount().load().to_any(),
                     ])),
@@ -200,7 +200,7 @@ impl Bank {
             if !err.is_nil() {
                 return fmt::Errorf(
                     GoString::lit("transfer to %s: %w"),
-                    Variadic(Slice::from(vec![Iface::new(to), err.to_any()])),
+                    Variadic(gort::Slice::from(vec![Iface::new(to), err.to_any()])),
                 );
             }
         }
@@ -213,8 +213,8 @@ pub fn main_go() {
     let mut bank: Ptr<Bank> = NewBank();
     let mut ada: Ptr<Account> = Bank::Open(bank, GoString::lit("Ada"), 12500i64);
     Bank::Open(bank, GoString::lit("Grace"), 300i64);
-    let mut transfers: Slice<Struct_from_to_amount_4f30b3_<GoString, GoString, i64>> =
-        Slice::from(vec![
+    let mut transfers: gort::Slice<Struct_from_to_amount_4f30b3_<GoString, GoString, i64>> =
+        gort::Slice::from(vec![
             Struct_from_to_amount_4f30b3_::<GoString, GoString, i64> {
                 from: GoString::lit("Ada"),
                 to: GoString::lit("Grace"),
@@ -240,12 +240,12 @@ pub fn main_go() {
             if err.is_nil() {
                 fmt::Printf(
                     GoString::lit("%d: moved %d\n"),
-                    Variadic(Slice::from(vec![Iface::new(i), Iface::new(t.amount)])),
+                    Variadic(gort::Slice::from(vec![Iface::new(i), Iface::new(t.amount)])),
                 );
             } else if errors::As(err, Iface::new(short)) {
                 fmt::Printf(
                     GoString::lit("%d: %v (short by %d)\n"),
-                    Variadic(Slice::from(vec![
+                    Variadic(gort::Slice::from(vec![
                         Iface::new(i),
                         err.to_any(),
                         Iface::new(
@@ -262,7 +262,7 @@ pub fn main_go() {
             } else if errors::Is(err, ErrUnknownAccount().load()) {
                 fmt::Printf(
                     GoString::lit("%d: %v\n"),
-                    Variadic(Slice::from(vec![Iface::new(i), err.to_any()])),
+                    Variadic(gort::Slice::from(vec![Iface::new(i), err.to_any()])),
                 );
             }
         }
@@ -271,12 +271,12 @@ pub fn main_go() {
     // A copy of the struct does not see later deposits.
     let mut snapshot: Account = ada.load();
     Account::Deposit(ada, 1i64, GoString::lit("interest"));
-    fmt::Println(Variadic(Slice::from(vec![Iface::new(Account::Summary(
-        snapshot,
-    ))])));
-    fmt::Println(Variadic(Slice::from(vec![Iface::new(Account::Summary(
-        ada.load(),
-    ))])));
+    fmt::Println(Variadic(gort::Slice::from(vec![Iface::new(
+        Account::Summary(snapshot),
+    )])));
+    fmt::Println(Variadic(gort::Slice::from(vec![Iface::new(
+        Account::Summary(ada.load()),
+    )])));
     for (k5, v6) in get!(ada.History).range() {
         let mut entry: Entry = v6;
         {
@@ -284,7 +284,7 @@ pub fn main_go() {
             let a8 = Iface::new(entry.Note);
             fmt::Printf(
                 GoString::lit("  %+d %s\n"),
-                Variadic(Slice::from(vec![a7, a8])),
+                Variadic(gort::Slice::from(vec![a7, a8])),
             )
         };
     }
@@ -303,7 +303,7 @@ go_metadata! {
     struct Account("main.Account", "main", 48, plain) {
         exported Owner: GoString,
         exported Balance: i64,
-        exported History: Slice<Entry>,
+        exported History: gort::Slice<Entry>,
     }
     pointer Deposit(a0_: i64, a1_: GoString) -> () = "Deposit(int64, string)";
     value Summary() -> GoString = "Summary() string";
@@ -319,7 +319,7 @@ go_metadata! {
 
 go_metadata! {
     struct Bank("main.Bank", "main", 8, plain) {
-        private accounts: Map<GoString, Ptr<Account>>,
+        private accounts: gort::Map<GoString, Ptr<Account>>,
     }
     pointer Find(a0_: GoString) -> (Ptr<Account>, error) = "Find(string) (*main.Account, error)";
     pointer Open(a0_: GoString, a1_: i64) -> Ptr<Account> = "Open(string, int64) *main.Account";

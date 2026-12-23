@@ -43,11 +43,11 @@ func (e *Emitter) rustType(t types.Type) string {
 	case *types.Pointer:
 		return "Ptr<" + e.rustType(t.Elem()) + ">"
 	case *types.Slice:
-		return "Slice<" + e.rustType(t.Elem()) + ">"
+		return "gort::Slice<" + e.rustType(t.Elem()) + ">"
 	case *types.Array:
 		return fmt.Sprintf("[%s; %d]", e.rustType(t.Elem()), t.Len())
 	case *types.Map:
-		return "Map<" + e.rustType(t.Key()) + ", " + e.rustType(t.Elem()) + ">"
+		return "gort::Map<" + e.rustType(t.Key()) + ", " + e.rustType(t.Elem()) + ">"
 	case *types.Chan:
 		// A direction makes a type of its own, as in Go.
 		switch t.Dir() {
@@ -58,7 +58,7 @@ func (e *Emitter) rustType(t types.Type) string {
 		}
 		return "Chan<" + e.rustType(t.Elem()) + ">"
 	case *types.Signature:
-		return "Func<" + e.fnTraitType(t) + ">"
+		return "gort::Func<" + e.fnTraitType(t) + ">"
 	case *types.Interface:
 		if ifaceShaped(t) {
 			// Generic over its methods' parameter and result types

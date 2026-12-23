@@ -92,7 +92,7 @@ impl ShortageError {
             let a3 = Iface::new(get!(e.Want));
             fmt::Sprintf(
                 GoString::lit("%s: have %d, want %d"),
-                Variadic(Slice::from(vec![a1, a2, a3])),
+                Variadic(gort::Slice::from(vec![a1, a2, a3])),
             )
         };
     }
@@ -108,17 +108,17 @@ impl ShortageError {
 #[derive(Clone, Copy)]
 #[repr(C)]
 pub struct Store {
-    pub lines: Map<GoString, Ptr<Line>>,
+    pub lines: gort::Map<GoString, Ptr<Line>>,
     pub lowAt: isize,
 }
 
 #[derive(Clone, Copy)]
 #[repr(transparent)]
-pub struct Option(pub Func<dyn Fn(Ptr<Store>) + Send + Sync>);
+pub struct Option(pub gort::Func<dyn Fn(Ptr<Store>) + Send + Sync>);
 
 #[inline]
 pub fn LowAt(mut n: isize) -> Option {
-    return Option(Func::from(move |mut s: Ptr<Store>| -> () {
+    return Option(gort::Func::from(move |mut s: Ptr<Store>| -> () {
         set!(s.lowAt = n);
     }));
 }
@@ -126,7 +126,7 @@ pub fn LowAt(mut n: isize) -> Option {
 #[inline]
 pub fn New(Variadic(mut options): Variadic<Option>) -> Ptr<Store> {
     let mut s: Ptr<Store> = Ptr::new(Store {
-        lines: Map::<GoString, Ptr<Line>>::new(),
+        lines: gort::Map::<GoString, Ptr<Line>>::new(),
         ..Zero::zero()
     });
     for (k1, v2) in options.range() {
@@ -169,7 +169,7 @@ impl Store {
         if !ok {
             return fmt::Errorf(
                 GoString::lit("remove %s: %w"),
-                Variadic(Slice::from(vec![
+                Variadic(gort::Slice::from(vec![
                     Iface::new(sku),
                     ErrNotFound().load().to_any(),
                 ])),
@@ -195,8 +195,8 @@ impl Store {
 impl Store {
     /// Lines returns a copy of every line, ordered by SKU.
     #[inline]
-    pub fn Lines(mut s: Ptr<Store>) -> Slice<Line> {
-        let lines: Ptr<Slice<Line>> = Ptr::new(Slice::<Line>::make(
+    pub fn Lines(mut s: Ptr<Store>) -> gort::Slice<Line> {
+        let lines: Ptr<gort::Slice<Line>> = Ptr::new(gort::Slice::<Line>::make(
             0isize,
             {
                 let t1 = get!(s.lines);
@@ -214,7 +214,7 @@ impl Store {
         }
         {
             let a6 = Iface::new(lines.load());
-            let a11 = Func::from(move |mut i: isize, mut j: isize| -> bool {
+            let a11 = gort::Func::from(move |mut i: isize, mut j: isize| -> bool {
                 return ({
                     let t7 = lines.load();
                     let t8 = i;
@@ -225,7 +225,7 @@ impl Store {
                     get!((t9.elem_ptr(t10)).Item.SKU)
                 });
             });
-            sort::Slice_(a6, a11)
+            sort::Slice(a6, a11)
         };
         return lines.load();
     }
@@ -233,8 +233,8 @@ impl Store {
 
 impl Store {
     #[inline]
-    pub fn Low(mut s: Ptr<Store>) -> Slice<GoString> {
-        let mut skus: Slice<GoString> = <Slice<GoString> as Zero>::zero();
+    pub fn Low(mut s: Ptr<Store>) -> gort::Slice<GoString> {
+        let mut skus: gort::Slice<GoString> = <gort::Slice<GoString> as Zero>::zero();
         for (k1, v2) in Store::Lines(s).range() {
             let mut line: Line = v2;
             if line.Quantity < get!(s.lowAt) {
@@ -279,16 +279,16 @@ go_metadata! {
 
 go_metadata! {
     struct Store("store.Store", "example.com/inventory/store", 16, plain) {
-        private lines: Map<GoString, Ptr<Line>>,
+        private lines: gort::Map<GoString, Ptr<Line>>,
         private lowAt: isize,
     }
     pointer Add(a0_: Item, a1_: isize) -> () = "Add(example.com/inventory/store.Item, int)";
-    pointer Lines() -> Slice<Line> = "Lines() []example.com/inventory/store.Line";
-    pointer Low() -> Slice<GoString> = "Low() []string";
+    pointer Lines() -> gort::Slice<Line> = "Lines() []example.com/inventory/store.Line";
+    pointer Low() -> gort::Slice<GoString> = "Low() []string";
     pointer Remove(a0_: GoString, a1_: isize) -> error = "Remove(string, int) error";
 }
 
 go_metadata! {
     newtype Option("store.Option", "example.com/inventory/store", 8, plain, Func)
-    Func<dyn Fn(Ptr<Store>) + Send + Sync> => gort::Parts::func::<Func<dyn Fn(Ptr<Store>) + Send + Sync>>();
+    gort::Func<dyn Fn(Ptr<Store>) + Send + Sync> => gort::Parts::func::<gort::Func<dyn Fn(Ptr<Store>) + Send + Sync>>();
 }

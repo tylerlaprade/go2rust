@@ -84,7 +84,10 @@ pub fn halve(mut n: isize) -> (isize, error) {
             0isize,
             fmt::Errorf(
                 GoString::lit("halve %d: %w"),
-                Variadic(Slice::from(vec![Iface::new(n), errOdd().load().to_any()])),
+                Variadic(gort::Slice::from(vec![
+                    Iface::new(n),
+                    errOdd().load().to_any(),
+                ])),
             ),
         );
     }
@@ -127,8 +130,11 @@ pub fn worker(
     }
 }
 
-pub fn run(mut inputs: Slice<isize>, mut workers: isize) -> (Slice<Result>, Ptr<Stats>) {
-    let result0_ = Ptr::<Slice<Result>>::new_zero();
+pub fn run(
+    mut inputs: gort::Slice<isize>,
+    mut workers: isize,
+) -> (gort::Slice<Result>, Ptr<Stats>) {
+    let result0_ = Ptr::<gort::Slice<Result>>::new_zero();
     let result1_ = Ptr::<Ptr<Stats>>::new_zero();
     defer_scope(|defers| {
         let (mut ctx, mut cancel): (context::Context, context::CancelFunc) =
@@ -188,7 +194,7 @@ pub fn run(mut inputs: Slice<isize>, mut workers: isize) -> (Slice<Result>, Ptr<
                 results.close();
             });
         }
-        let mut ordered: Slice<Result> = Slice::<Result>::make_len(inputs.len());
+        let mut ordered: gort::Slice<Result> = gort::Slice::<Result>::make_len(inputs.len());
         {
             let ch10 = results;
             while let Some(k7) = ch10.recv_until_closed() {
@@ -212,8 +218,8 @@ pub fn run(mut inputs: Slice<isize>, mut workers: isize) -> (Slice<Result>, Ptr<
 }
 
 pub fn main_go() {
-    let (mut results, mut stats): (Slice<Result>, Ptr<Stats>) = run(
-        Slice::from(vec![4isize, 7isize, 10isize, 3isize, 0isize]),
+    let (mut results, mut stats): (gort::Slice<Result>, Ptr<Stats>) = run(
+        gort::Slice::from(vec![4isize, 7isize, 10isize, 3isize, 0isize]),
         3isize,
     );
     for (k1, v2) in results.range() {
@@ -227,7 +233,7 @@ pub fn main_go() {
                 let a5 = r.Err.to_any();
                 fmt::Printf(
                     GoString::lit("job %d failed: %v\n"),
-                    Variadic(Slice::from(vec![a4, a5])),
+                    Variadic(gort::Slice::from(vec![a4, a5])),
                 )
             };
             continue;
@@ -238,14 +244,14 @@ pub fn main_go() {
             let a8 = Iface::new(r.Output);
             fmt::Printf(
                 GoString::lit("job %d: %d -> %d\n"),
-                Variadic(Slice::from(vec![a6, a7, a8])),
+                Variadic(gort::Slice::from(vec![a6, a7, a8])),
             )
         };
     }
     {
         let a9 = Iface::new(get!(stats.finished));
         let a10 = Iface::new(get!(stats.failed));
-        fmt::Println(Variadic(Slice::from(vec![
+        fmt::Println(Variadic(gort::Slice::from(vec![
             a9,
             Iface::new(GoString::lit("finished,")),
             a10,
@@ -288,7 +294,7 @@ pub fn main_go() {
         let a14 = Iface::new(ticks.recv());
         let a15 = Iface::new(ticks.recv());
         let a16 = Iface::new(ticks.recv());
-        fmt::Println(Variadic(Slice::from(vec![a14, a15, a16])))
+        fmt::Println(Variadic(gort::Slice::from(vec![a14, a15, a16])))
     };
     quit.close();
     {
@@ -296,14 +302,14 @@ pub fn main_go() {
         let ch19 = Chan::<isize>::new(0);
         match select(vec![ch17.recv_case(), ch19.recv_case()], false) {
             (0, got18) => {
-                fmt::Println(Variadic(Slice::from(vec![Iface::new(GoString::lit(
-                    "timed out",
-                ))])));
+                fmt::Println(Variadic(gort::Slice::from(vec![Iface::new(
+                    GoString::lit("timed out"),
+                )])));
             }
             (1, got20) => {
-                fmt::Println(Variadic(Slice::from(vec![Iface::new(GoString::lit(
-                    "never",
-                ))])));
+                fmt::Println(Variadic(gort::Slice::from(vec![Iface::new(
+                    GoString::lit("never"),
+                )])));
             }
             _ => unreachable!(),
         }

@@ -15,6 +15,13 @@ import (
 
 // ---- Functions (translation_rules.md 3.11, 3.12, 4.5).
 
+func functionIdent(d *ast.FuncDecl) string {
+	if d.Recv != nil {
+		return memberIdent(d.Name.Name)
+	}
+	return ident(d.Name.Name)
+}
+
 // funcDecl writes a function, or a method as an associated function of
 // its receiver's type.
 func (e *Emitter) funcDecl(d *ast.FuncDecl) string {
@@ -51,7 +58,7 @@ func (e *Emitter) funcDecl(d *ast.FuncDecl) string {
 	}
 	tparams := e.typeParams(typeParamList(fn.Sig.TypeParams()))
 	res := e.tupleType(fn.Sig.Results())
-	head := fmt.Sprintf("%spub fn %s%s(%s)", docMark(d.Pos()), ident(d.Name.Name), tparams, strings.Join(params, ", "))
+	head := fmt.Sprintf("%spub fn %s%s(%s)", docMark(d.Pos()), functionIdent(d), tparams, strings.Join(params, ", "))
 	if res != "()" {
 		head += " -> " + res
 	}
@@ -388,7 +395,7 @@ func (e *Emitter) nativeFunc(d *ast.FuncDecl) string {
 		args = append(args, n)
 	}
 	res := e.tupleType(sig.Results())
-	head := fmt.Sprintf("%spub fn %s(%s)", docMark(d.Pos()), ident(d.Name.Name), strings.Join(params, ", "))
+	head := fmt.Sprintf("%spub fn %s(%s)", docMark(d.Pos()), functionIdent(d), strings.Join(params, ", "))
 	if res != "()" {
 		head += " -> " + res
 	}
@@ -398,7 +405,7 @@ func (e *Emitter) nativeFunc(d *ast.FuncDecl) string {
 	if call := e.linkedCall(d, args); call != "" {
 		return fmt.Sprintf("%s {\n    %s\n}\n\n", head, call)
 	}
-	return fmt.Sprintf("%s {\n    gort::native::%s::%s(%s)\n}\n\n", head, nativeModule(e.pkg.Path()), ident(d.Name.Name), strings.Join(args, ", "))
+	return fmt.Sprintf("%s {\n    gort::native::%s::%s(%s)\n}\n\n", head, nativeModule(e.pkg.Path()), functionIdent(d), strings.Join(args, ", "))
 }
 
 func trampolineBody(d *ast.FuncDecl) string {
@@ -493,7 +500,7 @@ func (e *Emitter) linkedCall(d *ast.FuncDecl, args []string) string {
 			if !ok {
 				return ""
 			}
-			return fmt.Sprintf("%s::%s(%s)", e.objName(tn), ident(sym[i+1:]), strings.Join(args, ", "))
+			return fmt.Sprintf("%s::%s(%s)", e.objName(tn), memberIdent(sym[i+1:]), strings.Join(args, ", "))
 		}
 		if fn, ok := pkg.Scope().Lookup(sym).(*types.Func); ok {
 			from := e.facts.Types.Defs[d.Name].Type().(*types.Signature).Params()
@@ -579,10 +586,15 @@ func (e *Emitter) typeSpec(s *ast.TypeSpec) (string, string) {
 				flags += ", seq"
 			}
 		}
-		if b, ok := u.(*types.Basic); ok && b.Info()&types.IsNumeric != 0 && len(facts.TypeParamsOf(named)) == 0 {
-			flags += ", number"
-			if b.Info()&types.IsInteger != 0 {
-				flags += ", integer"
+		if b, ok := u.(*types.Basic); ok {
+			switch {
+			case b.Info()&types.IsNumeric != 0 && len(facts.TypeParamsOf(named)) == 0:
+				flags += ", number"
+				if b.Info()&types.IsInteger != 0 {
+					flags += ", integer"
+				}
+			case b.Info()&(types.IsNumeric|types.IsString) != 0:
+				flags += ", add"
 			}
 		}
 		inner := e.rustType(u)
@@ -713,10 +725,7 @@ func methodSyntax(syntax ast.Expr) map[string]*ast.Field {
 	return declared
 }
 
-// phantomField is the field a generic struct has for type parameters no
-// Go field uses. It is a reserved name: a Go field of that name is
-// written with a trailing underscore.
-const phantomField = "_types"
+const phantomField = "_types_"
 
 // unusedTypeParams are a generic struct's type parameters that none of
 // its fields' types mentions.
@@ -791,7 +800,7 @@ func fieldIdent(st *types.Struct, i int) string {
 	if f.Name() == "_" {
 		return fmt.Sprintf("_blank%d_", i)
 	}
-	return ident(f.Name())
+	return memberIdent(f.Name())
 }
 
 // interfaceDecl declares a named interface type: a newtype of its values'
@@ -820,7 +829,7 @@ func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.N
 	fmt.Fprintf(&support, "go_metadata! {\n    interface %s(%s, %q, %s) {\n", e.metadataName(named), descName, pkgPath, inner)
 	ms := sortedMethods(it)
 	for _, m := range ms {
-		fmt.Fprintf(&support, "        %q => Func<%s>,\n", dynamicKey(m), e.fnTraitType(m.Type().(*types.Signature)))
+		fmt.Fprintf(&support, "        %q => gort::Func<%s>,\n", dynamicKey(m), e.fnTraitType(m.Type().(*types.Signature)))
 	}
 	support.WriteString("    }\n}\n\n")
 	if it.NumMethods() == 0 {
@@ -842,7 +851,7 @@ func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.N
 			as = append(as, p)
 		}
 		res := e.tupleType(sig.Results())
-		head := fmt.Sprintf("pub fn %s(this_: &NonEmpty%s)", ident(m.Name()), prefixComma(ps))
+		head := fmt.Sprintf("pub fn %s(this_: &NonEmpty%s)", memberIdent(m.Name()), prefixComma(ps))
 		if res != "()" {
 			head += " -> " + res
 		}
@@ -902,7 +911,7 @@ func shapeIfaceDecl(name string, it *types.Interface) string {
 		if res != "()" {
 			f += " -> " + res
 		}
-		ftypes = append(ftypes, "<Func<"+f+" + Send + Sync> as GoType>::go_type")
+		ftypes = append(ftypes, "<gort::Func<"+f+" + Send + Sync> as GoType>::go_type")
 		// The method, called through the value's itab at its place in the
 		// method set, as a named interface's are (interfaceDecl).
 		var params, as []string
@@ -910,7 +919,7 @@ func shapeIfaceDecl(name string, it *types.Interface) string {
 			params = append(params, fmt.Sprintf("a%d_: %s", i, p))
 			as = append(as, fmt.Sprintf("a%d_", i))
 		}
-		head := fmt.Sprintf("pub fn %s(this_: &NonEmpty%s)", ident(m.Name()), prefixComma(params))
+		head := fmt.Sprintf("pub fn %s(this_: &NonEmpty%s)", memberIdent(m.Name()), prefixComma(params))
 		if res != "()" {
 			head += " -> " + res
 		}
@@ -1016,7 +1025,7 @@ func (e *Emitter) embeddedValue(s *ast.ValueSpec, t types.Type) (string, bool) {
 	case *types.Basic:
 		return "GoString::lit_bytes(" + file(names[0]) + ")", true
 	case *types.Slice:
-		return "Slice::from(" + file(names[0]) + ".to_vec())", true
+		return "gort::Slice::from(" + file(names[0]) + ".to_vec())", true
 	case *types.Struct:
 		// embed.FS{files: &[]file{{name: …, data: …}, …}}.
 		fi := fieldIndex(u, "files")
@@ -1034,7 +1043,7 @@ func (e *Emitter) embeddedValue(s *ast.ValueSpec, t types.Type) (string, bool) {
 			elems = append(elems, fmt.Sprintf("%s { %s: %s, %s: %s, ..Zero::zero() }",
 				e.rustType(fileT), fieldIdent(fst, fieldIndex(fst, "name")), goStringLit(name), fieldIdent(fst, fieldIndex(fst, "data")), data))
 		}
-		return fmt.Sprintf("%s { %s: Ptr::new(Slice::from(vec![%s])), ..Zero::zero() }", e.rustType(t), fieldIdent(u, fi), strings.Join(elems, ", ")), true
+		return fmt.Sprintf("%s { %s: Ptr::new(gort::Slice::from(vec![%s])), ..Zero::zero() }", e.rustType(t), fieldIdent(u, fi), strings.Join(elems, ", ")), true
 	}
 	return unsupported("//go:embed into this type", s), true
 }

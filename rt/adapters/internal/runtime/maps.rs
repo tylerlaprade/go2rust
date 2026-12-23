@@ -1,4 +1,4 @@
-use crate::{Iter, Map_};
+use crate::{Iter, Map};
 use go_internal_abi as abi;
 use gort::abi::MapType;
 use gort::map::MapRuntime;
@@ -6,7 +6,7 @@ use gort::{Ptr, UPtr};
 
 const GO_MAX_ALLOC: usize = 1 << 48;
 
-const _: () = assert!(std::mem::align_of::<Map_>() <= std::mem::align_of::<usize>());
+const _: () = assert!(std::mem::align_of::<Map>() <= std::mem::align_of::<usize>());
 const _: () = assert!(std::mem::align_of::<Iter>() <= std::mem::align_of::<usize>());
 
 
@@ -26,7 +26,7 @@ same_layout!(Type, AbiType, Size___ size_, PtrBytes ptr_bytes, Hash hash_, TFlag
 same_layout!(UncommonType, UncommonType, PkgPath pkg_path, Mcount mcount, Xcount xcount, Moff moff, _blank4_ unused);
 same_layout!(Method, Method, Name name, Mtyp mtyp, Ifn ifn, Tfn tfn);
 same_layout!(Imethod, Imethod, Name name, Typ typ);
-same_layout!(ArrayType, ArrayType, Type t, Elem elem, Slice_ slice, Len len);
+same_layout!(ArrayType, ArrayType, Type t, Elem elem, Slice slice, Len len);
 same_layout!(ChanType, ChanType, Type t, Elem elem, Dir dir);
 same_layout!(FuncType, FuncType, Type t, InCount in_count, OutCount out_count);
 same_layout!(InterfaceType, InterfaceType, Type t, PkgPath pkg_path, Methods methods);
@@ -54,8 +54,8 @@ fn map_type(typ: *const MapType) -> Ptr<abi::MapType> {
     Ptr::from_raw(typ as *mut abi::MapType)
 }
 
-fn map(m: *mut u8) -> Ptr<Map_> {
-    Ptr::from_raw(m as *mut Map_)
+fn map(m: *mut u8) -> Ptr<Map> {
+    Ptr::from_raw(m as *mut Map)
 }
 
 fn key(k: *const u8) -> UPtr {
@@ -84,11 +84,11 @@ unsafe fn assign(typ: *const MapType, m: *mut u8, k: *const u8) -> *mut u8 {
 }
 
 unsafe fn delete(typ: *const MapType, m: *mut u8, k: *const u8) {
-    Map_::Delete(map(m), map_type(typ), key(k))
+    Map::Delete(map(m), map_type(typ), key(k))
 }
 
 unsafe fn clear(typ: *const MapType, m: *mut u8) {
-    Map_::Clear(map(m), map_type(typ))
+    Map::Clear(map(m), map_type(typ))
 }
 
 unsafe fn iter_init(it: *mut u8, typ: *const MapType, m: *mut u8) {
@@ -106,7 +106,7 @@ unsafe fn memhash(p: *const u8, seed: usize, len: usize) -> usize {
 }
 
 static RUNTIME: MapRuntime = MapRuntime {
-    map_size: std::mem::size_of::<Map_>(),
+    map_size: std::mem::size_of::<Map>(),
     iter_size: std::mem::size_of::<Iter>(),
     init,
     get,

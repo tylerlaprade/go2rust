@@ -205,7 +205,7 @@ impl Grid {
 pub fn period(mut start: Grid, mut limit: isize) -> (isize, isize) {
     let mut first: isize = 0isize;
     let mut length: isize = 0isize;
-    let mut seen: Map<Grid, isize> = Map::<Grid, isize>::new();
+    let mut seen: gort::Map<Grid, isize> = gort::Map::<Grid, isize>::new();
     {
         let v1 = 0isize;
         let v2 = start;
@@ -232,7 +232,7 @@ pub fn period(mut start: Grid, mut limit: isize) -> (isize, isize) {
 }
 
 pub fn main_go() {
-    let mut glider: Grid = Parse(Variadic(Slice::from(vec![
+    let mut glider: Grid = Parse(Variadic(gort::Slice::from(vec![
         GoString::lit(".#"),
         GoString::lit("..#"),
         GoString::lit("###"),
@@ -243,18 +243,21 @@ pub fn main_go() {
         while turn < 3isize {
             fmt::Printf(
                 GoString::lit("turn %d\n%v"),
-                Variadic(Slice::from(vec![Iface::new(turn), Iface::new(grid.load())])),
+                Variadic(gort::Slice::from(vec![
+                    Iface::new(turn),
+                    Iface::new(grid.load()),
+                ])),
             );
             grid.store(Grid::Step(grid, conway().load()));
             turn = (turn + 1isize);
         }
     }
-    fmt::Println(Variadic(Slice::from(vec![Iface::new(
+    fmt::Println(Variadic(gort::Slice::from(vec![Iface::new(
         (grid.load() == glider),
     )])));
     {
         let (r1, r2, r3) = Grid::FirstAlive(grid);
-        fmt::Println(Variadic(Slice::from(vec![
+        fmt::Println(Variadic(gort::Slice::from(vec![
             Iface::new(r1),
             Iface::new(r2),
             Iface::new(r3),
@@ -262,17 +265,23 @@ pub fn main_go() {
     };
     {
         let (r4, r5) = period(glider, 200isize);
-        fmt::Println(Variadic(Slice::from(vec![Iface::new(r4), Iface::new(r5)])))
+        fmt::Println(Variadic(gort::Slice::from(vec![
+            Iface::new(r4),
+            Iface::new(r5),
+        ])))
     };
     {
         let (r6, r7) = period(
-            Parse(Variadic(Slice::from(vec![
+            Parse(Variadic(gort::Slice::from(vec![
                 GoString::lit("...."),
                 GoString::lit(".###"),
             ]))),
             10isize,
         );
-        fmt::Println(Variadic(Slice::from(vec![Iface::new(r6), Iface::new(r7)])))
+        fmt::Println(Variadic(gort::Slice::from(vec![
+            Iface::new(r6),
+            Iface::new(r7),
+        ])))
     };
 }
 

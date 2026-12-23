@@ -163,9 +163,9 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 	case "unsafe.StringData":
 		return fmt.Sprintf("%s.data()", arg(0))
 	case "unsafe.Slice":
-		return fmt.Sprintf("Slice::from_raw_ptr(%s, %s)", e.builtinArg(x, 0), e.asInt(arg(1), x.Args[1]))
+		return fmt.Sprintf("gort::Slice::from_raw_ptr(%s, %s)", e.builtinArg(x, 0), e.asInt(arg(1), x.Args[1]))
 	case "unsafe.SliceData":
-		return fmt.Sprintf("%s.data()", arg(0))
+		return fmt.Sprintf("gort::Slice::data(&%s)", argU(0))
 	case "unsafe.Add":
 		return fmt.Sprintf("%s.add(%s as isize)", arg(0), arg(1))
 	}
@@ -224,12 +224,12 @@ func (e *Emitter) makeBuiltin(x *ast.CallExpr, t types.Type) string {
 	case *types.Slice:
 		if len(x.Args) < 3 {
 			// The length, evaluated once, is the capacity too.
-			v = fmt.Sprintf("Slice::<%s>::make_len(%s)", e.rustType(u.Elem()), n(1))
+			v = fmt.Sprintf("gort::Slice::<%s>::make_len(%s)", e.rustType(u.Elem()), n(1))
 			break
 		}
-		v = fmt.Sprintf("Slice::<%s>::make(%s, %s)", e.rustType(u.Elem()), n(1), n(2))
+		v = fmt.Sprintf("gort::Slice::<%s>::make(%s, %s)", e.rustType(u.Elem()), n(1), n(2))
 	case *types.Map:
-		v = fmt.Sprintf("Map::<%s, %s>::new()", e.rustType(u.Key()), e.rustType(u.Elem()))
+		v = fmt.Sprintf("gort::Map::<%s, %s>::new()", e.rustType(u.Key()), e.rustType(u.Elem()))
 		if hint := n(1); hint != "" {
 			// The size hint is evaluated, and a map grows as it needs.
 			v = fmt.Sprintf("{ let _ = %s; %s }", hint, v)
@@ -261,9 +261,9 @@ func (e *Emitter) composite(x *ast.CompositeLit, t types.Type) string {
 	case *types.Slice:
 		pre, elems := e.elements(x, u.Elem(), -1)
 		if len(x.Elts) == 0 {
-			return e.wrap(fmt.Sprintf("Slice::<%s>::make(0, 0)", e.rustType(u.Elem())), t)
+			return e.wrap(fmt.Sprintf("gort::Slice::<%s>::make(0, 0)", e.rustType(u.Elem())), t)
 		}
-		return block(pre, e.wrap("Slice::from(vec!["+strings.Join(elems, ", ")+"])", t))
+		return block(pre, e.wrap("gort::Slice::from(vec!["+strings.Join(elems, ", ")+"])", t))
 	case *types.Array:
 		if u.Len() == 0 {
 			// Nothing in it tells Rust its element type.
@@ -281,9 +281,9 @@ func (e *Emitter) composite(x *ast.CompositeLit, t types.Type) string {
 			kvs = append(kvs, fmt.Sprintf("(%s, %s)", e.element(kv.Key, u.Key()), e.element(kv.Value, u.Elem())))
 		}
 		if len(kvs) == 0 {
-			return e.wrap(fmt.Sprintf("Map::<%s, %s>::new()", e.rustType(u.Key()), e.rustType(u.Elem())), t)
+			return e.wrap(fmt.Sprintf("gort::Map::<%s, %s>::new()", e.rustType(u.Key()), e.rustType(u.Elem())), t)
 		}
-		return e.wrap("Map::from(vec!["+strings.Join(kvs, ", ")+"])", t)
+		return e.wrap("gort::Map::from(vec!["+strings.Join(kvs, ", ")+"])", t)
 	}
 	return unsupported("composite literal", x)
 }

@@ -59,6 +59,9 @@ func main() {
 }
 
 func check(rounds int, save, earlier, work string) ([]string, error) {
+	if rounds < 1 {
+		return nil, fmt.Errorf("need at least one round, got %d", rounds)
+	}
 	module, err := output("", "go", "env", "GOMOD")
 	if err != nil {
 		return nil, err
@@ -98,9 +101,13 @@ func check(rounds int, save, earlier, work string) ([]string, error) {
 }
 
 func build(repository, work string) (goProgram, rustProgram string, err error) {
+	exe, err := output(repository, "go", "env", "GOEXE")
+	if err != nil {
+		return "", "", err
+	}
 	source := filepath.Join(repository, "tools", "speed", "program")
-	translator := filepath.Join(work, "go2rust-rules")
-	goProgram = filepath.Join(work, "go-program")
+	translator := filepath.Join(work, "go2rust-rules"+exe)
+	goProgram = filepath.Join(work, "go-program"+exe)
 	translated := filepath.Join(work, "program")
 	target := filepath.Join(work, "target")
 	if _, err := output(repository, "go", "build", "-o", translator, "./cmd/go2rust-rules"); err != nil {
@@ -115,7 +122,7 @@ func build(repository, work string) (goProgram, rustProgram string, err error) {
 	if _, err := output(translated, "cargo", "build", "--release", "--target-dir", target); err != nil {
 		return "", "", err
 	}
-	return goProgram, filepath.Join(target, "release", "program"), nil
+	return goProgram, filepath.Join(target, "release", "program"+exe), nil
 }
 
 func output(dir, name string, args ...string) (string, error) {
@@ -174,16 +181,6 @@ func timed(program, name string) (string, time.Duration, error) {
 	start := time.Now()
 	out, err := output("", program, name)
 	return out, time.Since(start), err
-}
-
-func processor() string {
-	text, _ := os.ReadFile("/proc/cpuinfo")
-	for line := range strings.Lines(string(text)) {
-		if name, value, _ := strings.Cut(line, ":"); strings.TrimSpace(name) == "model name" {
-			return strings.TrimSpace(value)
-		}
-	}
-	return runtime.GOARCH
 }
 
 func readRecords(dir string) ([]record, error) {

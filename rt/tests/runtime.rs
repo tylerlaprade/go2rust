@@ -622,7 +622,7 @@ fn self_referring_generic_types_are_described() {
     assert_eq!(comparable.size(), 24);
     assert!(comparable.eq().is_some() && comparable.hash().is_some());
     assert_eq!(<[Node<isize>; 2] as GoType>::go_type().size(), 48);
-    let uncomparable = <Node<Slice<isize>> as GoType>::go_type();
+    let uncomparable = <Node<gort::Slice<isize>> as GoType>::go_type();
     assert_eq!(uncomparable.size(), 40);
     assert!(uncomparable.eq().is_none() && uncomparable.hash().is_none());
 }

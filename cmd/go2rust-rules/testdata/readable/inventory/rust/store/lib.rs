@@ -26,24 +26,24 @@ pub use store_go::*;
 // The package's unnamed types, which reflect finds by their strings
 // (gort::abi::typelinks).
 gort::type_links![
-    Func<dyn Fn() -> Slice<Line> + Send + Sync>,
-    Func<dyn Fn(GoString) -> error + Send + Sync>,
-    Func<dyn Fn(GoString, Variadic<Iface>) -> GoString + Send + Sync>,
-    Func<dyn Fn(GoString, Variadic<Iface>) -> error + Send + Sync>,
-    Func<dyn Fn(Iface, Func<dyn Fn(isize, isize) -> bool + Send + Sync>) + Send + Sync>,
-    Func<dyn Fn(Ptr<Store>) + Send + Sync>,
-    Func<dyn Fn(Variadic<Option>) -> Ptr<Store> + Send + Sync>,
-    Func<dyn Fn(isize) -> Option + Send + Sync>,
-    Func<dyn Fn(isize, isize) -> bool + Send + Sync>,
-    Map<GoString, Ptr<Line>>,
     Ptr<Line>,
     Ptr<ShortageError>,
     Ptr<Store>,
-    Slice<GoString>,
-    Slice<Iface>,
-    Slice<Line>,
-    Slice<Option>,
     [GoString; 3],
+    gort::Func<dyn Fn() -> gort::Slice<Line> + Send + Sync>,
+    gort::Func<dyn Fn(GoString) -> error + Send + Sync>,
+    gort::Func<dyn Fn(GoString, Variadic<Iface>) -> GoString + Send + Sync>,
+    gort::Func<dyn Fn(GoString, Variadic<Iface>) -> error + Send + Sync>,
+    gort::Func<dyn Fn(Iface, gort::Func<dyn Fn(isize, isize) -> bool + Send + Sync>) + Send + Sync>,
+    gort::Func<dyn Fn(Ptr<Store>) + Send + Sync>,
+    gort::Func<dyn Fn(Variadic<Option>) -> Ptr<Store> + Send + Sync>,
+    gort::Func<dyn Fn(isize) -> Option + Send + Sync>,
+    gort::Func<dyn Fn(isize, isize) -> bool + Send + Sync>,
+    gort::Map<GoString, Ptr<Line>>,
+    gort::Slice<GoString>,
+    gort::Slice<Iface>,
+    gort::Slice<Line>,
+    gort::Slice<Option>,
 ];
 
 /// The package initializer: the imported packages', then the
