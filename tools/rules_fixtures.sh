@@ -25,6 +25,10 @@ case "$system" in
     linux) skipped= ;;
     *) echo "no fixture policy for $system" >&2; exit 1 ;;
 esac
+skip_names=
+if [[ -n "$skipped" && -f "$skipped" ]]; then
+    skip_names=$(cut -d: -f1 "$skipped") || exit 1
+fi
 profile=${RULES_PROFILE:-dev}
 built=$profile
 [[ "$profile" == dev ]] && built=debug
@@ -61,7 +65,13 @@ for name in "$@"; do
     out="$work/out/$name"
     log="$work/logs/$name"
     mkdir -p "$log"
-    if [[ -n "$skipped" && -f "$skipped" ]] && grep -q "^${name#XFAIL/}:" "$skipped"; then
+    if [[ $'\n'"$skip_names"$'\n' == *$'\n'"${name#XFAIL/}"$'\n'* ]]; then
+        if [[ "$system" == windows ]] && ! "$go_truth" "$src" > "$log/go.txt" 2>&1; then
+            echo "$name failed Go validation"
+            cat "$log/go.txt"
+            run=$((run + 1))
+            continue
+        fi
         echo "$name skip"
         skip=$((skip + 1))
         continue

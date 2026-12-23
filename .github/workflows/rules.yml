@@ -129,6 +129,10 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+        env:
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: core.symlinks
+          GIT_CONFIG_VALUE_0: "true"
       - uses: ./.github/actions/rules-setup
       - name: Translate for all systems on Windows
         run: tools/rules_cross.sh translate "$RUNNER_TEMP/translated"
