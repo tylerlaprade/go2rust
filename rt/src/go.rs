@@ -1282,7 +1282,9 @@ pub trait GoArith: Sized {
 macro_rules! arith_int {
     ($($t:ty),*) => {
         $(impl GoArith for $t {
+            #[inline]
             fn div(self, b: Self) -> Self { GoInt::go_div(self, b) }
+            #[inline]
             fn rem(self, b: Self) -> Self { GoInt::go_rem(self, b) }
         })*
     };
@@ -1335,10 +1337,10 @@ pub trait ShiftCount: Copy {
     fn count(self) -> u64;
 }
 macro_rules! shift_signed {
-    ($($t:ty),*) => { $(impl ShiftCount for $t { fn count(self) -> u64 { crate::num::shift_count(self as i64) } })* };
+    ($($t:ty),*) => { $(impl ShiftCount for $t { #[inline] fn count(self) -> u64 { crate::num::shift_count(self as i64) } })* };
 }
 macro_rules! shift_unsigned {
-    ($($t:ty),*) => { $(impl ShiftCount for $t { fn count(self) -> u64 { self as u64 } })* };
+    ($($t:ty),*) => { $(impl ShiftCount for $t { #[inline] fn count(self) -> u64 { self as u64 } })* };
 }
 shift_signed!(i8, i16, i32, i64, isize);
 shift_unsigned!(u8, u16, u32, u64, usize);
@@ -1480,6 +1482,7 @@ pub fn go_offset(fields: &[(usize, usize)]) -> usize {
     off
 }
 
+#[inline]
 pub fn go_index(i: isize, len: usize) -> usize {
     if i < 0 || i as usize >= len {
         crate::panic::index_out_of_range(i, len as isize)
