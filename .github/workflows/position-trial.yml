@@ -4,13 +4,13 @@ on:
     branches: [cw/positions]
 permissions:
   contents: read
+env:
+  CARGO_BUILD_JOBS: 3
+  GOMAXPROCS: 3
 jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    env:
-      CARGO_BUILD_JOBS: 3
-      GOMAXPROCS: 3
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rules-setup
@@ -20,3 +20,32 @@ jobs:
           "$RUNNER_TEMP/translate" -targets linux/amd64 -runtime "$PWD/rt" -cache "$RUNNER_TEMP/cache" "$PWD/tools/testdata/positions" "$RUNNER_TEMP/positions"
       - name: Move the executable and remove its build tree
         run: go run ./tools/positions "$RUNNER_TEMP/positions"
+      - name: Try linkers
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/positions"
+          passed=0
+          for mode in -Clinker=/usr/bin/clang -Clink-arg=-fuse-ld=lld; do
+            if RUSTFLAGS=-Awarnings cargo rustc -- "$mode" && ./target/debug/positions 2>&1 | grep 'main.go:17 true'; then
+              passed=$((passed+1))
+            fi
+          done
+          test "$passed" -eq 2
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check MSVC
+        run: cargo check --manifest-path rt/positions/Cargo.toml
+      - name: Probe an ordinary shell
+        shell: pwsh
+        run: |
+          python .github/positions-probe.py
+          cargo build --manifest-path probe/Cargo.toml
+      - name: Probe a developer shell
+        if: always()
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\Common7\Tools\VsDevCmd.bat" -arch=x64
+          cargo build --manifest-path probe/Cargo.toml --target-dir second

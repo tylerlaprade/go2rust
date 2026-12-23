@@ -175,11 +175,15 @@ fn link(dir: &Path) -> Result<()> {
     let first = fs::read(output)?;
     let image = object::File::parse(&*first)?;
     let text = image.section_by_name(".text").ok_or("missing code")?;
-    let base = image
-        .segments()
-        .find(|s| s.file_range().1 != 0)
-        .ok_or("missing load segment")?
-        .address();
+    let base = if image.format() == object::BinaryFormat::Pe {
+        image.relative_address_base()
+    } else {
+        image
+            .segments()
+            .find(|s| s.file_range().1 != 0)
+            .ok_or("missing load segment")?
+            .address()
+    };
     let mut index = Index {
         text: text.address(),
         end: text.address() + text.size(),
@@ -189,7 +193,7 @@ fn link(dir: &Path) -> Result<()> {
     };
     let lines = section(&image, "go_lines")?;
     let sources = Sources::read(lines)?;
-    linker.positions(dir, &first, &mut index, &sources)?;
+    linker.positions(dir, &first, base, &mut index, &sources)?;
     let data = index.encode(base)?;
     let encoded = Instant::now();
     linker.link(dir, &data)?;

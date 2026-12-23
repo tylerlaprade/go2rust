@@ -118,6 +118,20 @@ impl Link {
         let mut o = object::write::Object::new(format, self.arch, Endianness::Little);
         let section = o.add_section(vec![], name.as_bytes().to_vec(), SectionKind::Data);
         o.set_section_data(section, data, 1);
+        if format == BinaryFormat::Coff {
+            cmd.arg("/INCREMENTAL:NO");
+            o.set_mangling(object::write::Mangling::None);
+            o.add_symbol(object::write::Symbol {
+                name: b"go2rust_missing_position_table".to_vec(),
+                value: 0,
+                size: data.len() as u64,
+                kind: object::SymbolKind::Data,
+                scope: object::SymbolScope::Linkage,
+                weak: false,
+                section: object::write::SymbolSection::Section(section),
+                flags: object::SymbolFlags::None,
+            });
+        }
         if format == BinaryFormat::Elf {
             o.add_section(vec![], b".note.GNU-stack".to_vec(), SectionKind::Other);
         }
@@ -129,6 +143,7 @@ impl Link {
         &self,
         dir: &Path,
         bytes: &[u8],
+        _base: u64,
         index: &mut Index,
         sources: &Sources,
     ) -> Result<()> {
@@ -144,7 +159,7 @@ impl Link {
             }
             Target::Linux => dwarf::read(bytes, index, sources),
             #[cfg(windows)]
-            Target::Windows => windows::positions(&self.output, index, sources),
+            Target::Windows => windows::positions(&self.output, _base, index, sources),
             #[cfg(not(windows))]
             Target::Windows => Err("reading PDB files requires a Windows host".into()),
         }
