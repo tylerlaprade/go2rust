@@ -45,11 +45,10 @@ func compare(crate string) error {
 	}
 	for _, profile := range []string{"debug", "release"} {
 		target := filepath.Join(dir, "target")
-		cmd := exec.Command("cargo", "build", "-q", "--target-dir", target)
+		cmd := exec.Command("cargo", "build", "-q", "--manifest-path", filepath.Join(crate, "Cargo.toml"), "--target-dir", target)
 		if profile == "release" {
 			cmd.Args = append(cmd.Args, "--release")
 		}
-		cmd.Dir = crate
 		cmd.Env = append(os.Environ(), "CARGO_INCREMENTAL=0")
 		if report, err := cmd.CombinedOutput(); err != nil {
 			return fmt.Errorf("%s build failed: %w\n%s", profile, err, report)
