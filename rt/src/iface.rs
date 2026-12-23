@@ -184,7 +184,7 @@ pub struct PtrTo {
 
 /// `new(T)`, boxed for an interface.
 pub fn new_erased<T: Zero + Send + Sync + 'static>() -> Gc<Val> {
-    boxed(crate::mem::Ptr::new(T::zero()))
+    boxed(Ptr::<T>::new_zero())
 }
 
 /// The operations of a slice, map or channel type that reflect needs
@@ -350,13 +350,12 @@ pub unsafe fn hash_at<T: GoHash>(a: *const u8, seed: usize) -> usize {
 }
 
 pub fn zero_erased<T: Zero + Send + Sync + 'static>() -> Gc<Val> {
-    boxed(T::zero())
+    Gc::from_box(T::boxed_zero())
 }
 
 /// Assignment of a value of type `T` between addresses.
-pub unsafe fn copy_erased<T: Clone>(dst: *mut u8, src: *const u8) {
-    let v = (*(src as *const T)).clone();
-    *(dst as *mut T) = v;
+pub unsafe fn copy_erased<T: Copy>(dst: *mut u8, src: *const u8) {
+    std::ptr::copy(src, dst, std::mem::size_of::<T>());
 }
 
 /// A value of type `T` at an address, boxed.
@@ -365,8 +364,10 @@ pub unsafe fn as_val_erased<T: Send + Sync + 'static>(p: *const u8) -> &'static 
     &*(p as *const T)
 }
 
-pub unsafe fn box_erased<T: Clone + Send + Sync + 'static>(src: *const u8) -> Gc<Val> {
-    boxed((*(src as *const T)).clone())
+pub unsafe fn box_erased<T: Copy + Send + Sync + 'static>(src: *const u8) -> Gc<Val> {
+    let mut value = Box::<T>::new_uninit();
+    copy_erased::<T>(value.as_mut_ptr().cast(), src);
+    Gc::from_box(value.assume_init())
 }
 
 /// Hashing consistent with Go's `==`: +0 and -0 hash alike.
