@@ -93,7 +93,7 @@ func (e *Emitter) goTypeImpls(n *types.Named) string {
 		if opaqueMethod(a) != opaqueMethod(b) {
 			return !opaqueMethod(a)
 		}
-		return strconv.Quote(descriptorKey(a)) < strconv.Quote(descriptorKey(b))
+		return strconv.Quote(dynamicKey(a)) < strconv.Quote(dynamicKey(b))
 	})
 	var b strings.Builder
 	for _, sel := range methods {
@@ -138,7 +138,7 @@ func (e *Emitter) methodRow(ptr, value *types.Selection) string {
 		kind += " [opaque]"
 	}
 	name := ident(m.Name())
-	return fmt.Sprintf("    %s %s%s(%s) -> %s = %q%s;\n", kind, name, originalName(name, m.Name()), strings.Join(params, ", "), e.tupleType(sig.Results()), descriptorKey(m), path)
+	return fmt.Sprintf("    %s %s%s(%s) -> %s = %q%s;\n", kind, name, originalName(name, m.Name()), strings.Join(params, ", "), e.tupleType(sig.Results()), dynamicKey(m), path)
 }
 
 // descriptorName is the name %T and reflect print for a named type, as a
@@ -488,21 +488,9 @@ func (e *Emitter) anonStructDecl(st *types.Struct) string {
 // reflect cannot make values of.
 func methodEntry(m *types.Func, recv, wrapper, sig string) string {
 	if opaqueMethod(m) {
-		return fmt.Sprintf("gort::Method::opaque(%q, %s as %s)", descriptorKey(m), wrapper, sig)
+		return fmt.Sprintf("gort::Method::opaque(%q, %s as %s)", dynamicKey(m), wrapper, sig)
 	}
-	return fmt.Sprintf("gort::Method::of::<%s, _>(%q, %s as %s)", recv, descriptorKey(m), wrapper, sig)
-}
-
-// descriptorKey is a method's key in its type's descriptor: methodKey,
-// or the name alone when the signature mentions the type's own type
-// parameters, which a generic impl cannot spell for each instance; the
-// runtime then matches the method by name.
-func descriptorKey(m *types.Func) string {
-	sig := m.Type().(*types.Signature)
-	if sig.RecvTypeParams().Len() > 0 && (hasTypeParam(sig.Params()) || hasTypeParam(sig.Results())) {
-		return keyID(m)
-	}
-	return methodKey(m)
+	return fmt.Sprintf("gort::Method::of::<%s, _>(%q, %s as %s)", recv, dynamicKey(m), wrapper, sig)
 }
 
 // reflectName is a type as reflect and %T print it: packages by name,
