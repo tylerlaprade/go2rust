@@ -161,6 +161,20 @@ mod tests {
     }
 
     #[test]
+    fn indices_run_once_in_order() {
+        both_alignments(|p| {
+            let order = Cell::new(0);
+            let index = |i: isize| {
+                order.set(order.get() * 10 + i);
+                go_index(i - 1, 2)
+            };
+            set!(p.grid.0[index(1)][index(2)] = 42);
+            assert_eq!(order.get(), 12);
+            assert_eq!(get!(p.grid.0[0][1]), 42);
+        });
+    }
+
+    #[test]
     fn operands_before_nil_check() {
         let p = Ptr::<State>::default();
         let step = Cell::new(0);
