@@ -1,6 +1,7 @@
 package main
 
 import (
+	"go/token"
 	"os"
 	"path/filepath"
 	"strings"
@@ -106,6 +107,20 @@ func TestModuleNamesAreReserved(t *testing.T) {
 	for _, file := range []string{"main.go", "a-b.go", "system_linux.go"} {
 		if module := moduleName(file); rules.Ident(module) == module {
 			t.Errorf("the module of %s is %s, which a Go name can take", file, module)
+		}
+	}
+}
+
+func TestSourceFilesHaveDistinctModuleNames(t *testing.T) {
+	names := map[string]string{}
+	for _, path := range []string{"x-y.go", "x_y.go", "x.y.go", "x_2dy.go", "__x_2dy.go", "7.go", "v1.2.go", "type.go"} {
+		name := moduleName(path)
+		if other, ok := names[name]; ok {
+			t.Errorf("%s and %s both become %s", path, other, name)
+		}
+		names[name] = path
+		if !token.IsIdentifier(name) || rules.Ident(name) == name {
+			t.Errorf("invalid or unprotected module %s for %s", name, path)
 		}
 	}
 }
