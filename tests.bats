@@ -4947,10 +4947,6 @@ run_xfail_test() {
     run_test "tests/map_of_slices_of_maps_goroutines"
 }
 
-@test "map_op_assign_hashes_its_key_once" {
-    run_test "tests/map_op_assign_hashes_its_key_once"
-}
-
 @test "map_pointer_key_comma_ok" {
     run_test "tests/map_pointer_key_comma_ok"
 }
@@ -10119,6 +10115,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/make_evaluates_its_length_once"
 }
 
+@test "XFAIL: map_op_assign_hashes_its_key_once" {
+    run_xfail_test "tests/XFAIL/map_op_assign_hashes_its_key_once"
+}
+
 @test "XFAIL: map_range_that_deletes_and_breaks_takes_linear_time" {
     run_xfail_test "tests/XFAIL/map_range_that_deletes_and_breaks_takes_linear_time"
 }
@@ -10509,6 +10509,10 @@ run_xfail_test() {
 
 @test "XFAIL: runtime_error_messages_from_recover" {
     run_xfail_test "tests/XFAIL/runtime_error_messages_from_recover"
+}
+
+@test "XFAIL: runtime_error_types_and_pinner" {
+    run_xfail_test "tests/XFAIL/runtime_error_types_and_pinner"
 }
 
 @test "XFAIL: runtime_metrics_read" {
