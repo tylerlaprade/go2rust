@@ -398,10 +398,13 @@ func TestFourTargetsTakeLittleMoreMemoryThanTwo(t *testing.T) {
 		}
 		return float64(most)
 	}
-	two, four := peak(everyTarget[2:]), peak(everyTarget)
-	t.Logf("four targets take %.2f times the memory of two", four/two)
-	if four > mostTimesTheMemoryOfTwo*two {
-		t.Errorf("four targets take %.2f times the memory of two, more than %.1f: the translator holds more than two targets' packages at once", four/two, mostTimesTheMemoryOfTwo)
+	two := peak(everyTarget[2:4])
+	for _, n := range slices.Compact([]int{4, len(everyTarget)}) {
+		most := peak(everyTarget[:n])
+		t.Logf("%d targets take %.2f times the memory of two", n, most/two)
+		if most > mostTimesTheMemoryOfTwo*two {
+			t.Errorf("%d targets take %.2f times the memory of two, more than %.1f", n, most/two, mostTimesTheMemoryOfTwo)
+		}
 	}
 }
 

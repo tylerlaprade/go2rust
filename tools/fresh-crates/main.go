@@ -11,13 +11,14 @@ import (
 	"slices"
 	"strings"
 
+	"go2rust/cmd/go2rust-rules/ports"
 	"go2rust/rules"
 	"go2rust/tools/internal/host"
 )
 
 const mostShown = 20
 
-var everyTarget = []string{"darwin/amd64", "darwin/arm64", "linux/amd64", "linux/arm64"}
+var everyTarget = ports.All()
 
 var sample = []string{
 	"cmd/go2rust-rules/testdata/reuse/one",
