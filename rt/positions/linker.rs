@@ -152,7 +152,7 @@ impl Link {
             Target::Windows => (BinaryFormat::Coff, "go_pc$m"),
         };
         let mut o = object::write::Object::new(format, self.arch, Endianness::Little);
-        let section = o.add_section(vec![], name.as_bytes().to_vec(), SectionKind::Data);
+        let section = o.add_section(vec![], name.as_bytes().to_vec(), SectionKind::ReadOnlyData);
         o.set_section_data(section, data, 1);
         if format == BinaryFormat::Coff {
             cmd.arg("/INCREMENTAL:NO");

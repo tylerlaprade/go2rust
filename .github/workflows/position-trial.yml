@@ -4,19 +4,44 @@ on:
     branches: [cw/positions]
 permissions:
   contents: read
+env:
+  CARGO_BUILD_JOBS: 3
+  GOMAXPROCS: 3
 jobs:
-  clang:
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
-    env:
-      CARGO_BUILD_JOBS: 3
-      GOMAXPROCS: 3
-      RUSTFLAGS: -Clinker=/usr/bin/clang
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/rules-setup
-      - name: Check positions with an absolute path to clang
+        with:
+          ref: 3ae549f37dcf41c324fc650404ef6661459cbfb2
+      - uses: actions/checkout@v4
+        with:
+          path: trial
+          fetch-depth: 0
+      - name: Apply the new position code to the Windows trial
+        shell: bash
         run: |
-          go build -o "$RUNNER_TEMP/translate" ./cmd/go2rust-rules
-          "$RUNNER_TEMP/translate" -targets linux/amd64 -runtime "$PWD/rt" -cache "$RUNNER_TEMP/cache" "$PWD/tools/testdata/positions" "$RUNNER_TEMP/positions"
-          go run ./tools/positions "$RUNNER_TEMP/positions"
+          git -C trial diff 7ffc67429 HEAD -- rt/build.rs | git apply
+          cp -R trial/rt/positions/. rt/positions/
+          cp -R trial/rt/src/lines/. rt/src/lines/
+          cp trial/rt/src/{lines,panic}.rs rt/src/
+          cp -R trial/tools/internal tools/
+          cp -R trial/tools/testdata/positions/. tools/testdata/positions/
+          cp trial/tools/positions/main.go tools/positions/
+          sed -i '/let mut frames = crate::lines::stack();/a\    if frames.is_empty() { return 0; }' rt/src/native/runtime.rs
+      - uses: ./.github/actions/rules-setup
+      - name: Prepare Boehm
+        shell: pwsh
+        run: |
+          $env:VCPKG_ROOT = $env:VCPKG_INSTALLATION_ROOT
+          "VCPKG_ROOT=$env:VCPKG_ROOT" >> $env:GITHUB_ENV
+          vcpkg install bdwgc:x64-windows-static-md
+      - name: Compare positions
+        shell: bash
+        run: |
+          grep -n "return 0;" rt/src/native/runtime.rs
+          go build -o rules.exe ./cmd/go2rust-rules
+          ./rules.exe -targets windows/amd64 -runtime rt -cache "$PWD/std" ./tools/testdata/positions "$PWD/out/positions"
+          GO2RUST_LINK_STATS="$PWD/times" go run ./tools/positions "$PWD/out/positions" || { cat times || true; exit 1; }
+          cat times

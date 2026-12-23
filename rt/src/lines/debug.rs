@@ -61,7 +61,18 @@ struct RustFrame {
 
 fn go_frame(n: &RustFrame) -> Option<GoFrame> {
     let file = n.file.as_ref()?;
-    let t = sources().files.get(key(Path::new(file)).as_str())?;
+    let path = Path::new(file);
+    let tables = &sources().files;
+    let t = if path.is_relative() && path.components().count() == 1 {
+        let (krate, _) = n.name.split_once("::")?;
+        let name = path.file_name()?.to_str()?;
+        tables
+            .iter()
+            .find(|(k, t)| t.krate == krate && k.rsplit('/').next() == Some(name))
+            .map(|(_, t)| t)?
+    } else {
+        tables.get(key(path).as_str())?
+    };
     let i = t.runs.partition_point(|r| r.rust_line <= n.line);
     let r = t.runs.get(i.checked_sub(1)?)?;
     let f = r.func?;
@@ -89,13 +100,13 @@ fn parse(text: &str) -> Vec<RustFrame> {
             line: 0,
         };
         if let Some(after) = rest.strip_prefix(", file: ") {
-            if let Some((file, after)) = quoted(after) {
+            if let Some((file, after)) = after.strip_prefix('"').and_then(|s| s.split_once('"')) {
                 rest = after;
                 if let Some(after) = rest.strip_prefix(", line: ") {
                     let digits: String = after.chars().take_while(|c| c.is_ascii_digit()).collect();
                     n.line = digits.parse().unwrap_or(0);
                     rest = &after[digits.len()..];
-                    n.file = Some(file);
+                    n.file = Some(file.to_owned());
                 }
             }
         }
@@ -120,4 +131,15 @@ fn quoted(s: &str) -> Option<(String, &str)> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn windows_file_names_are_literal() {
+        let frames = parse(r#"Backtrace [{ fn: "a::b", file: "D:\tmp\run\new.rs", line: 8 }]"#);
+        assert_eq!(frames[0].file.as_deref(), Some(r"D:\tmp\run\new.rs"));
+        assert_eq!(frames[0].line, 8);
+    }
 }
