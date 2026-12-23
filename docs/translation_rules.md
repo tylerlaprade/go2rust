@@ -167,7 +167,7 @@ The range expression is evaluated once, as Go does.
 | `for k, v := range m` | `for (k, v) in m.range()`: Go's rules for entries added or deleted while ranging |
 | `for v := range ch` | `while let Some(v) = ch.recv_until_closed()` |
 | `for i := range n` | `for i in 0..n` |
-| `for x := range seq` (a function) | `seq(gort::Func::from(move |x| -> bool { body; true }))`: the body is the yield function |
+| `for x := range seq` (a function) | `gort::Func::get(&seq)(gort::Func::from(move |x| -> bool { body; true }))` with the loop body as the yield function |
 
 The loop variables follow 1.2 and 3.5.
 

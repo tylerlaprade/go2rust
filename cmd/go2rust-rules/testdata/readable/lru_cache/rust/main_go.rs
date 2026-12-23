@@ -254,30 +254,27 @@ pub fn main_go() {
     ])));
     {
         let range_exit = Ptr::new("");
-        {
-            {
-                let r_ = cache;
-                gort::Func::method(
-                    "(*main.Cache[K, V]).Each",
-                    move |a0_: gort::Func<dyn Fn(GoString, isize) -> bool + Send + Sync>| -> () {
-                        Cache::Each(r_, a0_)
-                    },
-                )
+        gort::Func::get(&{
+            let r_ = cache;
+            gort::Func::method(
+                "(*main.Cache[K, V]).Each",
+                move |a0_: gort::Func<dyn Fn(GoString, isize) -> bool + Send + Sync>| -> () {
+                    Cache::Each(r_, a0_)
+                },
+            )
+        })(gort::Func::from(move |y3: GoString, y4: isize| -> bool {
+            if range_exit.load() != "" {
+                gort::range_continued()
             }
-            .get()(gort::Func::from(move |y3: GoString, y4: isize| -> bool {
-                if range_exit.load() != "" {
-                    gort::range_continued()
-                }
-                let mut key: GoString = y3;
-                let mut value: isize = y4;
-                fmt::Println(Variadic(gort::Slice::from(vec![
-                    Iface::new(key),
-                    Iface::new(value),
-                ])));
+            let mut key: GoString = y3;
+            let mut value: isize = y4;
+            fmt::Println(Variadic(gort::Slice::from(vec![
+                Iface::new(key),
+                Iface::new(value),
+            ])));
 
-                true
-            }));
-        }
+            true
+        }));
         match range_exit.load() {
             "" => {}
             "break" => range_exit.store(""),
