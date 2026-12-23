@@ -151,18 +151,29 @@ pub fn read(
                 range = next;
             }
         }
-        scopes.sort_unstable_by_key(|s| (s.start, s.depth));
+
         let mut rows = program.clone().rows();
+        let mut decoded = Vec::new();
+        while let Some((_, row)) = rows.next_row()? {
+            decoded.push((
+                row.address(),
+                row.file_index(),
+                row.line().map_or(0, std::num::NonZero::get),
+                row.end_sequence(),
+            ));
+        }
+        let assembling = std::time::Instant::now();
+        scopes.sort_unstable_by_key(|s| (s.start, s.depth));
         let mut active: Vec<&Scope> = Vec::new();
         let mut next = 0;
         let mut prev = None;
-        while let Some((_, row)) = rows.next_row()? {
+        for (address, file, line, end_sequence) in decoded {
             if let Some((mut pc, source)) = prev {
                 if next > 0 && scopes[next - 1].start > pc {
                     next = 0;
                     active.clear();
                 }
-                while pc < row.address() {
+                while pc < address {
                     while next < scopes.len() && scopes[next].start <= pc {
                         active.push(&scopes[next]);
                         next += 1;
@@ -170,9 +181,7 @@ pub fn read(
                     while active.last().is_some_and(|s| s.end <= pc) {
                         active.pop();
                     }
-                    let mut end = scopes
-                        .get(next)
-                        .map_or(row.address(), |s| s.start.min(row.address()));
+                    let mut end = scopes.get(next).map_or(address, |s| s.start.min(address));
                     let id = if let Some(s) = active.last() {
                         end = end.min(s.end);
                         index.frame(source, s.flags, s.parent, s.entry)
@@ -187,18 +196,13 @@ pub fn read(
                     pc = end;
                 }
             }
-            prev = if row.end_sequence() {
+            prev = if end_sequence {
                 None
             } else {
-                Some((
-                    row.address(),
-                    lookup(
-                        row.file_index(),
-                        row.line().map_or(0, std::num::NonZero::get),
-                    ),
-                ))
+                Some((address, lookup(file, line)))
             };
         }
+        index.indexing += assembling.elapsed();
     }
     Ok(())
 }

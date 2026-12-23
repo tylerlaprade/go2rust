@@ -51,6 +51,7 @@ impl Sources {
 
 type Frame = [u32; 3];
 struct Index {
+    indexing: std::time::Duration,
     base: u64,
     text: u64,
     end: u64,
@@ -157,6 +158,7 @@ fn link(dir: &Path) -> Result<()> {
             .address()
     };
     let mut index = Index {
+        indexing: std::time::Duration::ZERO,
         base,
         text: text.address(),
         end: text.address() + text.size(),
@@ -166,10 +168,13 @@ fn link(dir: &Path) -> Result<()> {
     };
     let lines = section(&image, "go_lines")?;
     let sources = Sources::read(lines)?;
+    let reading = Instant::now();
     linker.positions(&first, &mut index, &sources)?;
+    let sorting = Instant::now();
     let data = index.encode()?;
     let encoded = Instant::now();
     linker.link(dir, &data)?;
+    let verifying = Instant::now();
     let second = fs::read(output)?;
     let final_image = object::File::parse(&*second)?;
     if final_image
@@ -198,14 +203,19 @@ fn link(dir: &Path) -> Result<()> {
             return Err("unaligned COFF position table".into());
         }
     }
+    let finished = Instant::now();
     if let Some(stats) = std::env::var_os("GO2RUST_LINK_STATS") {
         fs::write(
             stats,
             format!(
-                "first {:?}, table {:?}, relink and verify {:?}, {} bytes for {} frames, {} PC runs, {} source bytes for {} functions\n",
+                "first {:?}, open image and source records {:?}, DWARF metadata and rows {:?}, assemble spans {:?}, sort and encode {:?}, second link {:?}, verify {:?}, {} bytes for {} frames, {} PC runs, {} source bytes for {} functions\n",
                 linked - start,
-                encoded - linked,
-                encoded.elapsed(),
+                reading - linked,
+                sorting - reading - index.indexing,
+                index.indexing,
+                encoded - sorting,
+                verifying - encoded,
+                finished - verifying,
                 data.len(),
                 index.frames.len(),
                 (data.len() - 12 - 12 * index.frames.len()) / 8,
@@ -234,6 +244,7 @@ mod tests {
 
     fn index() -> Index {
         Index {
+            indexing: std::time::Duration::ZERO,
             base: 0x1_0000_3000,
             text: 0x1_0000_4000,
             end: 0x1_0000_8000,
