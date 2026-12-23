@@ -1,6 +1,7 @@
 name: Standalone Windows programs
 on:
-  workflow_dispatch:
+  push:
+    branches: [cw/windows-paths]
 permissions:
   contents: read
 jobs:
@@ -11,7 +12,7 @@ jobs:
       matrix:
         os: [windows-latest, windows-11-arm]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rules-setup
@@ -31,6 +32,13 @@ jobs:
           path: programs/*.exe
           if-no-files-found: error
           retention-days: 3
+      - name: Compare files, processes and HTTP with native Go
+        shell: bash
+        run: |
+          src=cmd/go2rust-rules/testdata/files_processes_http
+          ./rules.exe -runtime rt -cache "$PWD/cache" "$src" "$PWD/out/files_processes_http"
+          (cd out/files_processes_http && cargo build --target-dir "$GITHUB_WORKSPACE/target" --message-format short)
+          go run ./tools/go-truth -program "$PWD/target/debug/files_processes_http.exe" "$src"
   transfer:
     needs: build
     strategy: *systems
