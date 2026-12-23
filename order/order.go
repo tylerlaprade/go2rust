@@ -398,7 +398,7 @@ func (p *pass) heldTargets(s *ast.AssignStmt) []ast.Stmt {
 	place = func(slot *ast.Expr) {
 		switch x := ast.Unparen(*slot).(type) {
 		case *ast.IndexExpr:
-			if _, isArray := underCore(p.info.TypeOf(x.X)).(*types.Array); isArray {
+			if facts.MayBeArray(p.info.TypeOf(x.X)) {
 				place(&x.X)
 			} else {
 				hold(&x.X)

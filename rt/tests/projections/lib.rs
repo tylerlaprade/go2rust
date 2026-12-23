@@ -44,10 +44,6 @@ mod go {
     pub fn has_pointers(_: &Type) -> bool {
         false
     }
-
-    pub fn go_index(i: isize, len: usize) -> usize {
-        usize::try_from(i).ok().filter(|i| *i < len).unwrap()
-    }
 }
 
 mod panic {
@@ -88,6 +84,7 @@ mod panic {
 #[cfg(test)]
 mod tests {
     use super::mem::Ptr;
+    use super::slice::{GoArray, GoSeq, Slice};
     use crate::{addr, get, set};
     use std::{cell::Cell, panic, thread};
 
@@ -196,6 +193,108 @@ mod tests {
     fn address_checks_nil_before_array_bounds() {
         let p = Ptr::<State>::default();
         let _ = addr!(p.grid.0[go_index(0, 2)][go_index(9, 2)]);
+    }
+
+    fn check_fields<S: GoSeq<Elem = Pair>>(p: Ptr<S>, array: Ptr<[Pair; 2]>) {
+        let item = || GoSeq::element(|| p, GoSeq::save(|| p), 0);
+        let a = addr!((item()).a);
+        a.store(7);
+        set!((GoArray::elem_ptr(array, 0)).b = 0);
+        assert_eq!(GoSeq::len(p), 2);
+        assert_eq!(GoSeq::cap(p), 2);
+        thread::scope(|scope| {
+            scope.spawn(|| {
+                assert_eq!(get!((GoArray::elem_ptr(array, 0)).a), 7);
+                assert_eq!(get!((item()).a), 7);
+                assert_eq!(a.load(), 7);
+            });
+            scope.spawn(|| {
+                set!((item()).b = 1);
+            });
+        });
+        assert_eq!(get!((item()).b), 1);
+        a.store(8);
+        assert_eq!(get!((item()).a), 8);
+        assert_eq!(get!((GoArray::elem_ptr(array, 0)).b), 1);
+    }
+
+    #[test]
+    fn generic_elements_have_independent_fields() {
+        both_alignments(|storage| {
+            let pairs = storage.cast::<[Pair; 2]>();
+            check_fields(pairs, pairs);
+            both_alignments(|header| {
+                let slice = header.cast::<Slice<Pair>>();
+                slice.store(Slice::from_raw(pairs.raw().cast::<Pair>(), 2, 2));
+                check_fields(slice, pairs);
+                let pointer = header.cast::<Ptr<[Pair; 2]>>();
+                pointer.store(pairs);
+                check_fields(pointer, pairs);
+            });
+        });
+    }
+
+    #[test]
+    fn only_sequence_handles_are_saved() {
+        let mut a = [1, 2];
+        let p = Ptr::from_raw(&raw mut a);
+        let calls = Cell::new(0);
+        let place = || {
+            calls.set(calls.get() + 1);
+            p
+        };
+        let saved = GoSeq::save(place);
+        assert_eq!(calls.get(), 0);
+        p.store([3, 4]);
+        GoSeq::element(place, saved, 0).store(5);
+        assert_eq!(calls.get(), 1);
+        assert_eq!(p.load(), [5, 4]);
+        let mut s = Slice::from_raw(p.raw().cast::<i32>(), 2, 2);
+        let sp = Ptr::from_raw(&raw mut s);
+        let base = || {
+            calls.set(calls.get() + 1);
+            sp
+        };
+        let first = GoSeq::save(base);
+        assert_eq!(calls.get(), 2);
+        sp.store(Slice::default());
+        GoSeq::element(base, first, 1).store(6);
+        assert_eq!(calls.get(), 2);
+        let mut q = p;
+        let qp = Ptr::from_raw(&raw mut q);
+        let old = GoSeq::save(|| qp);
+        qp.store(Ptr::default());
+        GoSeq::element(|| qp, old, 0).store(7);
+        assert_eq!(a, [7, 6]);
+    }
+
+    #[test]
+    fn generic_local_reads_and_updates() {
+        fn increment<S: GoSeq<Elem = i32>>(mut values: S) -> S {
+            let saved = GoSeq::save(|| Ptr::from_raw((&raw const values) as *mut S));
+            let old = GoSeq::element(|| Ptr::from_raw((&raw const values) as *mut S), saved, 0).load();
+            GoSeq::element(|| Ptr::from_raw(&raw mut values), saved, 0).store(old + 1);
+            values
+        }
+        let mut array = [3, 4];
+        assert_eq!(increment(array), [4, 4]);
+        let p = Ptr::from_raw(&raw mut array);
+        let slice = Slice::from_raw(p.raw().cast::<i32>(), 2, 2);
+        increment(slice);
+        assert_eq!(p.load(), [4, 4]);
+        increment(p);
+        assert_eq!(p.load(), [5, 4]);
+    }
+
+    #[test]
+    #[should_panic(expected = "nil pointer")]
+    fn generic_nil_array_pointer_checks_nil_before_bounds() {
+        let mut a = Ptr::<[u64; 2]>::default();
+        let p = Ptr::from_raw(&raw mut a);
+        assert_eq!(GoSeq::len(p), 2);
+        assert_eq!(GoSeq::cap(p), 2);
+        let saved = GoSeq::save(|| p);
+        GoSeq::element(|| p, saved, 9);
     }
 
     #[test]

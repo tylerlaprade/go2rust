@@ -292,7 +292,7 @@ go_metadata! {
 
 go_metadata! {
     newtype Grid("main.Grid", "main", 48, comparable, Array)
-    [[Cell; 8]; 6], compare, seq => gort::Parts::array::<[Cell; 8], 6>();
+    [[Cell; 8]; 6], compare, array => gort::Parts::array::<[Cell; 8], 6>();
     pointer FirstAlive() -> (isize, isize, bool) = "FirstAlive() (int, int, bool)";
     pointer Neighbors(a0_: isize, a1_: isize) -> isize = "Neighbors(int, int) int";
     pointer Step(a0_: Rule) -> Grid = "Step(main.Rule) main.Grid";
