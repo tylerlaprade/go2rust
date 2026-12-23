@@ -39,6 +39,9 @@ func writeTimeRuntimeHookBody(out *strings.Builder, fn *ast.FuncDecl, indent str
 		NeedGoTimeRuntime()
 		line("go_time_runtime_nano()")
 		return true
+	case "runtimeIsBubbled":
+		line("false")
+		return true
 	case "now", "runtimeNow":
 		NeedGoTimeRuntime()
 		line("let __wall = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();")

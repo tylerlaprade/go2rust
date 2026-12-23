@@ -335,11 +335,11 @@ func valueComparedErrorTypes() []*types.Named {
 	}
 	errorIface := types.Universe.Lookup("error").Type().Underlying().(*types.Interface)
 	var result []*types.Named
-	for i, pkg := range pkgs {
+	for _, pkg := range pkgs {
 		scope := pkg.Scope()
 		for _, name := range scope.Names() {
 			typeName, ok := scope.Lookup(name).(*types.TypeName)
-			if !ok || typeName.IsAlias() || (i > 0 && !typeName.Exported()) || sourceMappedDeclIsPruned(typeName) {
+			if !ok || typeName.IsAlias() || sourceMappedDeclIsPruned(typeName) {
 				continue
 			}
 			named, ok := typeName.Type().(*types.Named)

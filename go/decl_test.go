@@ -1060,7 +1060,7 @@ func TestStructWithSourceMappedStdlibFieldDoesNotDeriveDebug(t *testing.T) {
 		goPackageImports = prevImports
 	}()
 
-	selector := &ast.SelectorExpr{X: ast.NewIdent("abi"), Sel: ast.NewIdent("SwissMapType")}
+	selector := &ast.SelectorExpr{X: ast.NewIdent("abi"), Sel: ast.NewIdent("MapType")}
 	fieldType := &ast.StarExpr{X: selector}
 	structType := &ast.StructType{Fields: &ast.FieldList{List: []*ast.Field{{
 		Names: []*ast.Ident{ast.NewIdent("typ")},
@@ -1069,7 +1069,7 @@ func TestStructWithSourceMappedStdlibFieldDoesNotDeriveDebug(t *testing.T) {
 
 	abiPkg := types.NewPackage("internal/abi", "abi")
 	currentPkg := types.NewPackage("internal/runtime/maps", "maps")
-	named := types.NewNamed(types.NewTypeName(token.NoPos, abiPkg, "SwissMapType", nil), types.NewStruct(nil, nil), nil)
+	named := types.NewNamed(types.NewTypeName(token.NoPos, abiPkg, "MapType", nil), types.NewStruct(nil, nil), nil)
 	SetTypeInfo(&TypeInfo{
 		info: &types.Info{Types: map[ast.Expr]types.TypeAndValue{
 			selector:  {Type: named},

@@ -756,30 +756,10 @@ func transpileBuiltinPrintMacro(out *strings.Builder, call *ast.CallExpr, macro 
 }
 
 // transpileBuiltinPrintArg writes the text the builtin print and println
-// give an operand. A float or a complex number prints as the runtime prints
-// it, +1.500000e+000 and (+5.000000e+000+6.000000e+000i); the other kinds
-// print as fmt prints them.
+// give an operand.
 func transpileBuiltinPrintArg(out *strings.Builder, arg ast.Expr) {
 	if writeBuiltinPrintReferenceArg(out, arg) {
 		return
-	}
-	if typeInfo := GetTypeInfo(); typeInfo != nil {
-		if basic, ok := types.Unalias(typeInfo.GetType(arg)).(*types.Basic); ok {
-			switch {
-			case basic.Info()&types.IsFloat != 0:
-				NeedGoRuntimePrintFloat()
-				out.WriteString("{ let __text = go_runtime_print_float((")
-				transpilePrintArg(out, arg)
-				out.WriteString(") as f64); __text }")
-				return
-			case basic.Info()&types.IsComplex != 0:
-				NeedGoRuntimePrintFloat()
-				out.WriteString("{ let __complex = ")
-				writeNumericConversionValue(out, arg)
-				out.WriteString("; format!(\"({}{}i)\", go_runtime_print_float(__complex.re as f64), go_runtime_print_float(__complex.im as f64)) }")
-				return
-			}
-		}
 	}
 	transpilePrintArgString(out, arg)
 }
@@ -1094,14 +1074,11 @@ func writeErrorTypeNameFormatArg(out *strings.Builder, arg ast.Expr) bool {
 	}
 	type namedRustType struct{ rust, goName string }
 	var names []namedRustType
-	addErrorTypes := func(pkg *types.Package, exportedOnly bool) {
+	addErrorTypes := func(pkg *types.Package) {
 		scope := pkg.Scope()
 		for _, name := range scope.Names() {
 			tn, ok := scope.Lookup(name).(*types.TypeName)
 			if !ok || tn.IsAlias() || types.IsInterface(tn.Type()) || sourceMappedDeclIsPruned(tn) {
-				continue
-			}
-			if exportedOnly && !tn.Exported() {
 				continue
 			}
 			if named, ok := tn.Type().(*types.Named); !ok || named.TypeParams().Len() > 0 {
@@ -1128,14 +1105,12 @@ func writeErrorTypeNameFormatArg(out *strings.Builder, arg ast.Expr) bool {
 			}
 		}
 	}
-	addErrorTypes(typeInfo.pkg, false)
-	// The exported error types of the translated packages this one imports,
-	// as *time.ParseError and *strconv.NumError, are found the same way.
+	addErrorTypes(typeInfo.pkg)
 	for _, imported := range typeInfo.pkg.Imports() {
 		if imported == nil || imported.Scope() == nil || !isSourceMappedPackagePath(imported.Path()) || isStubBackedStdlibPackagePath(imported.Path()) {
 			continue
 		}
-		addErrorTypes(imported, true)
+		addErrorTypes(imported)
 	}
 	slices.SortFunc(names, func(a, b namedRustType) int { return strings.Compare(a.rust, b.rust) })
 	NeedGoErrorChain()
@@ -8418,7 +8393,11 @@ func transpileNamedSliceAppend(out *strings.Builder, call *ast.CallExpr) bool {
 			out.WriteString(stringBytesMethod(call.Args[1]) + ".iter().cloned()); ")
 		} else {
 			out.WriteString("__values.extend(")
-			TranspileExpression(out, call.Args[1])
+			if typeInfo := GetTypeInfo(); typeInfo != nil && expressionReturnsWrappedValueForExtraction(typeInfo, call.Args[1]) {
+				writeSliceCloneOrEmpty(out, call.Args[1])
+			} else {
+				TranspileExpression(out, call.Args[1])
+			}
 			out.WriteString(goElementCopyIter(call.Args[1]))
 			out.WriteString("); ")
 		}
@@ -9793,6 +9772,10 @@ func writeCopySliceLen(out *strings.Builder, slice *ast.SliceExpr) {
 
 func transpileNew(out *strings.Builder, call *ast.CallExpr) {
 	if len(call.Args) > 0 {
+		if elem, ok := newCallValueType(call); ok {
+			writeFunctionSignatureCallArgument(out, call.Args[0], elem)
+			return
+		}
 		if newCallAllocatesFunctionSlot(call) {
 			WriteWrappedNone(out)
 			return
@@ -9814,6 +9797,18 @@ func transpileNew(out *strings.Builder, call *ast.CallExpr) {
 		}
 		out.WriteString(")))")
 	}
+}
+
+func newCallValueType(call *ast.CallExpr) (types.Type, bool) {
+	typeInfo := GetTypeInfo()
+	if typeInfo == nil || typeInfo.info == nil || typeInfo.info.Types[call.Args[0]].IsType() {
+		return nil, false
+	}
+	ptr, ok := types.Unalias(typeInfo.GetType(call)).(*types.Pointer)
+	if !ok {
+		return nil, false
+	}
+	return ptr.Elem(), true
 }
 
 // newCallUnnamedArrayType returns the array type new([N]T) allocates, by

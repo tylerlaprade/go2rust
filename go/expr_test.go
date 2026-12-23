@@ -5956,7 +5956,7 @@ func TestInternalABITypeOfMapTypeCallUsesTypedMapIntrinsic(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"internal_abi::SwissMapType::default()",
+		"internal_abi::MapType::default()",
 		"internal_abi::Kind(Arc::new(GoCell::new(Some(internal_abi::MAP as u8))))",
 		"let __hasher: Arc<dyn Fn(Arc<GoCell<Option<usize>>>, Arc<GoCell<Option<usize>>>) -> usize + Send + Sync>",
 		"as *const GoCell<Option<String>>",
@@ -5992,7 +5992,7 @@ func TestInternalABITypeOfMapTypeGoPtrValueUsesLocalHandle(t *testing.T) {
 	abiPkg := types.NewPackage("internal/abi", "abi")
 	currentPkg := types.NewPackage("internal/sync", "sync")
 	mapType := types.NewMap(types.Typ[types.String], types.Typ[types.Int])
-	swissMapType := types.NewNamed(types.NewTypeName(token.NoPos, abiPkg, "SwissMapType", nil), types.NewStruct(nil, nil), nil)
+	abiMapType := types.NewNamed(types.NewTypeName(token.NoPos, abiPkg, "MapType", nil), types.NewStruct(nil, nil), nil)
 	currentTypeInfo = &TypeInfo{
 		info: &types.Info{
 			Uses: map[*ast.Ident]types.Object{
@@ -6008,7 +6008,7 @@ func TestInternalABITypeOfMapTypeGoPtrValueUsesLocalHandle(t *testing.T) {
 	SetTranspileContext(&TranspileContext{PackageMapping: map[string]string{"internal/abi": "internal_abi"}})
 
 	var out strings.Builder
-	info := goPtrResultInfo{elemRustType: "internal_abi::map_swiss::SwissMapType", elemType: swissMapType}
+	info := goPtrResultInfo{elemRustType: "internal_abi::map::MapType", elemType: abiMapType}
 	if !writeGoPtrCallArgumentWithQualifierForInfo(&out, call, info, "") {
 		t.Fatalf("internal/abi.TypeOf(map).MapType should lower as a GoPtr-compatible value")
 	}
@@ -6030,7 +6030,7 @@ func TestInternalABITypeOfMapTypeGoPtrValueUsesLocalHandle(t *testing.T) {
 	for _, want := range []string{
 		"GoPtr::local(Arc::new(GoCell::new(Some({\n",
 		"let mut __type = internal_abi::Type::default();",
-		"internal_abi::SwissMapType::default()",
+		"internal_abi::MapType::default()",
 		"GoComparable::go_hash(__key_value, __seed_value)",
 	} {
 		if !strings.Contains(got, want) {

@@ -52,7 +52,7 @@ var helperBindingNames = map[string]bool{
 	"left": true, "left_guard": true, "len": true, "let": true, "limit": true,
 	"list": true, "lo": true, "lock": true, "locked": true, "loop": true,
 	"low": true, "lower": true, "m": true, "magnitude": true, "maj": true,
-	"mantissa": true, "many": true, "map": true, "map_key": true,
+	"mantissa": true, "many": true, "map": true, "map_is_empty": true, "map_key": true,
 	"marker": true, "matched": true, "matches": true, "message": true,
 	"metadata": true, "method": true, "minus": true, "minute": true,
 	"mod_index": true, "mode": true, "month": true, "mp": true, "msg": true, "mutex": true,
