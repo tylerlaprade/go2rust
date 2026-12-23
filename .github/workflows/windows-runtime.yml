@@ -6,28 +6,34 @@ permissions:
   contents: read
 jobs:
   runtime:
-    strategy:
-      max-parallel: 1
-      fail-fast: false
-      matrix:
-        os: [windows-latest, windows-11-arm]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    runs-on: windows-11-arm
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rules-setup
-      - name: Metadata layout
-        shell: bash
-        run: go test ./rules -run '^TestMetadataRejectsFieldDrift$'
-      - name: Runtime library harness
-        if: ${{ !cancelled() }}
-        shell: bash
-        run: cargo test --manifest-path rt/Cargo.toml --lib
-      - name: Fiber transitions
-        if: ${{ !cancelled() }}
-        shell: bash
-        run: cargo test --manifest-path rt/Cargo.toml --test runtime switches_there_and_back
-      - name: Runtime suite
-        if: ${{ !cancelled() }}
-        shell: bash
-        run: cargo test --manifest-path rt/Cargo.toml --test runtime
+      - name: Identify the ARM64 test harness fault
+        shell: pwsh
+        run: |
+          $messages = cargo test --manifest-path rt/Cargo.toml --lib --no-run --message-format json
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $exe = ($messages | ConvertFrom-Json | Where-Object { $_.executable }).executable
+          if (!$exe) { throw "No library harness" }
+          Copy-Item $exe harness.exe
+          $start = Get-Date
+          & $exe --list
+          Write-Host "Listing result $LASTEXITCODE"
+          & $exe --test-threads 1
+          Write-Host "One thread result $LASTEXITCODE"
+          & $exe
+          $result = $LASTEXITCODE
+          Write-Host "Default result $result"
+          if ($result) {
+            Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=$start; Id=1000} -ErrorAction Continue | Select-Object -ExpandProperty Message
+            exit $result
+          }
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: arm64-test-harness
+          path: harness.exe
+          retention-days: 1
