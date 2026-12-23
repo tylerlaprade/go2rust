@@ -94,7 +94,7 @@ fn parse(text: &str) -> Vec<RustFrame> {
         };
         rest = after;
         let mut n = RustFrame {
-            closure: name.contains("{closure"),
+            closure: name.contains("{closure") || name.contains("::closure$"),
             name,
             file: None,
             line: 0,
@@ -138,7 +138,8 @@ mod tests {
     use super::*;
     #[test]
     fn windows_file_names_are_literal() {
-        let frames = parse(r#"Backtrace [{ fn: "a::b", file: "D:\tmp\run\new.rs", line: 8 }]"#);
+        let frames = parse(r#"Backtrace [{ fn: "a::b::closure$0", file: "D:\tmp\run\new.rs", line: 8 }]"#);
+        assert!(frames[0].closure);
         assert_eq!(frames[0].file.as_deref(), Some(r"D:\tmp\run\new.rs"));
         assert_eq!(frames[0].line, 8);
     }
