@@ -139,3 +139,16 @@ func pair() (int, int) { return 1, 2 }
 		}
 	}
 }
+
+func TestMixedSequenceAssignment(t *testing.T) {
+	body := rewritten(t, `
+func change() int { return 1 }
+func main[T ~[2]int | ~[]int](x, y T, p *T, i int) {
+	x, x[i] = y, 7
+	(*p)[0] = change()
+}
+`)
+	if !strings.Contains(body, "x, x[i] = y, 7") || !strings.Contains(body, "change1 := change()") {
+		t.Fatalf("wrong order or copied array:\n%s", body)
+	}
+}

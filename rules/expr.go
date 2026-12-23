@@ -410,6 +410,8 @@ func (e *Emitter) isAddressable(x ast.Expr) bool {
 			return e.isAddressable(x.X)
 		case *types.Pointer:
 			return true
+		case *types.TypeParam:
+			return e.facts.Types.Types[x].Addressable()
 		}
 	}
 	return false

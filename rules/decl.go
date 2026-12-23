@@ -211,6 +211,16 @@ func (e *Emitter) bound(tp *types.TypeParam) string {
 			// conversion and literals, which reshape it (4.8).
 			return strings.Join(bs, " + ")
 		}
+		switch u := c.(type) {
+		case *types.Array:
+			bs = append(bs, "gort::GoArray<Elem = "+e.rustType(u.Elem())+">")
+		case *types.Slice:
+			bs = append(bs, "gort::GoSeq<Elem = "+e.rustType(u.Elem())+">")
+		case *types.Pointer:
+			if a, ok := u.Elem().Underlying().(*types.Array); ok {
+				bs = append(bs, "gort::GoSeq<Elem = "+e.rustType(a.Elem())+">")
+			}
+		}
 		// One underlying type: the value's operations are that type's.
 		return strings.Join(append(bs, "GoUnder<Under = "+e.rustType(c)+">"), " + ")
 	}
@@ -579,7 +589,9 @@ func (e *Emitter) typeSpec(s *ast.TypeSpec) (string, string) {
 			flags += ", order"
 		}
 		switch u := u.(type) {
-		case *types.Slice, *types.Array:
+		case *types.Array:
+			flags += ", array"
+		case *types.Slice:
 			flags += ", seq"
 		case *types.Pointer:
 			if _, ok := u.Elem().Underlying().(*types.Array); ok {
