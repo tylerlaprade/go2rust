@@ -130,6 +130,9 @@ unsafe extern "system" fn begin(data: *mut c_void) {
     std::process::abort()
 }
 
+#[repr(C, align(16))]
+struct Registers(std::mem::MaybeUninit<CONTEXT>);
+
 pub unsafe fn switch_to(from: *mut Context, to: *mut Context, msg: usize) -> usize {
     if (*to).fiber.is_null() {
         let size = (*to).stack.as_ref().unwrap().0;
@@ -137,13 +140,13 @@ pub unsafe fn switch_to(from: *mut Context, to: *mut Context, msg: usize) -> usi
         assert!(!fiber.is_null(), "go2rust: creating fiber: {}", std::io::Error::last_os_error());
         (*to).fiber = fiber;
     }
-    let mut registers = std::mem::MaybeUninit::<CONTEXT>::uninit();
+    let mut registers = Registers(std::mem::MaybeUninit::uninit());
     crate::gc::lock();
-    RtlCaptureContext(registers.as_mut_ptr());
+    RtlCaptureContext(registers.0.as_mut_ptr());
     #[cfg(target_arch = "x86_64")]
-    let sp = (*registers.as_ptr()).Rsp;
+    let sp = (*registers.0.as_ptr()).Rsp;
     #[cfg(target_arch = "aarch64")]
-    let sp = (*registers.as_ptr()).Sp;
+    let sp = (*registers.0.as_ptr()).Sp;
     (*from).suspended = sp as *mut u8;
     (*to).message = msg;
     SwitchToFiber((*to).fiber);
