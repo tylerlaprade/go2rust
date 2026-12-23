@@ -752,7 +752,7 @@ func cargoToml(dir, rt string, versions []*crate, targets []string) string {
 		// The program is a workspace of its own, whatever directory it
 		// is written under.
 		fmt.Fprintf(&b, "\n[build-dependencies]\ngort-positions = { path = %q }\n", relPath(dir, filepath.Join(rt, "positions")))
-		b.WriteString("\n[profile.dev.package.gort-positions]\nopt-level = 2\n\n[profile.release.package.gort-positions]\nopt-level = 2\n")
+		b.WriteString("\n[profile.release.package.gort-positions]\nopt-level = 2\n")
 		b.WriteString("\n[workspace]\n")
 		// Go's integer arithmetic wraps on overflow.
 		b.WriteString("\n[profile.dev]\noverflow-checks = false\ndebug = \"line-tables-only\"\n\n[profile.release]\noverflow-checks = false\ndebug = \"line-tables-only\"\n")

@@ -8,36 +8,21 @@ env:
   CARGO_BUILD_JOBS: 3
   GOMAXPROCS: 3
 jobs:
-  windows:
-    runs-on: windows-latest
-    timeout-minutes: 45
+  cost:
+    runs-on: ${{ matrix.host }}
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [macos-latest, macos-15-intel, ubuntu-latest]
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: 3ae549f37dcf41c324fc650404ef6661459cbfb2
+      - uses: ./.github/actions/rules-setup
       - uses: actions/checkout@v4
         with:
-          path: trial
-          fetch-depth: 0
-      - name: Apply the new position code to the Windows trial
-        shell: bash
-        run: |
-          git -C trial diff 7ffc67429 HEAD -- rt/build.rs | git apply
-          cp -R trial/rt/positions/. rt/positions/
-          cp -R trial/rt/src/lines/. rt/src/lines/
-          cp trial/rt/src/{lines,panic}.rs rt/src/
-          cp trial/tools/positions/main.go tools/positions/
-      - uses: ./.github/actions/rules-setup
-      - name: Prepare Boehm
-        shell: pwsh
-        run: |
-          $env:VCPKG_ROOT = $env:VCPKG_INSTALLATION_ROOT
-          "VCPKG_ROOT=$env:VCPKG_ROOT" >> $env:GITHUB_ENV
-          vcpkg install bdwgc:x64-windows-static-md
-      - name: Compare positions
-        shell: bash
-        run: |
-          go build -o rules.exe ./cmd/go2rust-rules
-          ./rules.exe -targets windows/amd64 -runtime rt -cache "$PWD/std" ./tools/testdata/positions "$PWD/out/positions"
-          GO2RUST_LINK_STATS="$PWD/times" go run ./tools/positions "$PWD/out/positions" || { cat times || true; exit 1; }
-          cat times
+          ref: 1252f3628b184d6136c957ca84bf940ba0a98ae9
+          path: before
+      - name: First build and two edits
+        run: python3 .github/timing.py
+      - name: Check release stacks
+        run: RULES_PROFILE=release RULES_JOBS=3 tools/rules_fixtures.sh XFAIL/call_stacks_report_go_positions

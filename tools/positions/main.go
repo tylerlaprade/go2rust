@@ -77,6 +77,20 @@ func compare(crate string) error {
 		if !needsFolder && got != want {
 			return fmt.Errorf("%s after moving: got %q, Go printed %q", profile, got, want)
 		}
+		if profile == "release" && runtime.GOOS == "linux" {
+			stripped := filepath.Join(dir, "stripped")
+			if err := build(exec.Command("strip", "--strip-all", "-o", stripped, exe)); err != nil {
+				return err
+			}
+			trace, err := positions(stripped, false)
+			if err != nil {
+				return err
+			}
+			if trace != want {
+				return fmt.Errorf("stripped release: got %q, Go printed %q", trace, want)
+			}
+			fmt.Println("stripped", trace)
+		}
 		fmt.Println(profile, "after moving", got)
 	}
 	return nil
@@ -93,14 +107,14 @@ func positions(exe string, needsFolder bool) (string, error) {
 	text := strings.ReplaceAll(string(out), "\r\n", "\n")
 	if needsFolder {
 		if strings.Count(text, "go2rust: Go positions are unavailable.") != 1 ||
-			!strings.Contains(text, "--release") || !strings.Contains(text, "false\n") ||
-			strings.Contains(text, "runtime.goexit") || strings.Contains(text, ".s:") || strings.Contains(text, "main.go:") ||
+			!strings.Contains(text, "--release") || !strings.Contains(text, ".:0 false\n") || !strings.Contains(text, "in defer false\n") ||
+			strings.Contains(text, "runtime.gopanic") || strings.Contains(text, "runtime.goexit") || strings.Contains(text, ".s:") || strings.Contains(text, "main.go:") ||
 			!strings.Contains(text, "panic: runtime error: index out of range") {
 			return "", fmt.Errorf("expected one warning and no invented location after moving %s\n%s", exe, text)
 		}
 		return "reported missing debug information once", nil
 	}
-	m := regexp.MustCompile(`(?s)^([^\n]+\n[^\n]+)\npanic: .*?\n(main\.main)\([^\n]*\n\s+[^\n]*?(main\.go:\d+)`).FindStringSubmatch(text)
+	m := regexp.MustCompile(`(?s)^([^\n]+\n[^\n]+\nin defer true)\npanic: .*?\n(main\.main)\([^\n]*\n\s+[^\n]*?(main\.go:\d+)`).FindStringSubmatch(text)
 	if m == nil {
 		return "", fmt.Errorf("%s: missing caller, log or panic position\n%s", exe, out)
 	}

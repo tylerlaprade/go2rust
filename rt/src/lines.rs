@@ -116,6 +116,11 @@ pub fn frames(pcs: &Trace) -> Vec<GoFrame> {
             natives.extend(more);
         }
     }
+    if !go.iter().any(Option::is_some) {
+        static WARNING: std::sync::Once = std::sync::Once::new();
+        WARNING.call_once(|| eprintln!("go2rust: Go positions are unavailable. Keep the build folder or build with --release to move this program."));
+        return Vec::new();
+    }
     let mut out: Vec<(GoFrame, bool)> = Vec::new();
     for (i, n) in natives.iter().enumerate() {
         if Some(i) == spliced {
@@ -144,11 +149,6 @@ pub fn frames(pcs: &Trace) -> Vec<GoFrame> {
         out.push((g, n.closure));
     }
     let mut frames: Vec<GoFrame> = out.into_iter().map(|(g, _)| g).collect();
-    if frames.is_empty() {
-        static WARNING: std::sync::Once = std::sync::Once::new();
-        WARNING.call_once(|| eprintln!("go2rust: Go positions are unavailable. Keep the build folder or build with --release to move this program."));
-        return frames;
-    }
     let root = env!("GO2RUST_GOROOT");
     let leak = |s: String| -> &'static str { Box::leak(s.into_boxed_str()) };
     static FILES: OnceLock<(&'static str, &'static str)> = OnceLock::new();
