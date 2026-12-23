@@ -1,6 +1,13 @@
 true <nil>
 <nil>
 1 a <nil>
-"from child\n" <nil>
+<nil>
+<nil>
+"one\r\ntwo\n" <nil>
+<nil>
+false
+<nil>
+true
+"[\"from child\" \"\" \"a\\\"b\" \"café with spaces\\\\\"]\n" <nil>
 true <nil>
 done

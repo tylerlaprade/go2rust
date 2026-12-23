@@ -9,23 +9,41 @@ import (
 	"os/exec"
 	"os/user"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 )
 
 func main() {
-	if len(os.Args) == 3 {
-		fmt.Println(os.Args[1], os.Args[2])
+	if len(os.Args) > 1 {
+		fmt.Printf("%q\n", os.Args[1:])
 		return
 	}
 	exe, err := os.Executable()
 	fmt.Println(filepath.IsAbs(exe), err)
-	dir, _ := os.MkdirTemp("", "x")
+	dir, err := os.MkdirTemp("", "x")
+	if err != nil {
+		panic(err)
+	}
 	defer os.RemoveAll(dir)
 	fmt.Println(os.WriteFile(filepath.Join(dir, "a"), []byte("hi"), 0o600))
 	es, err := os.ReadDir(dir)
 	fmt.Println(len(es), es[0].Name(), err)
-	out, err := exec.Command(exe, "from", "child").CombinedOutput()
+	deep := filepath.Join(dir, strings.Repeat("a directory with spaces/", 12))
+	fmt.Println(os.MkdirAll(deep, 0o700))
+	path := filepath.Join(deep, "café.txt")
+	fmt.Println(os.WriteFile(path, []byte("one\r\ntwo\n"), 0o600))
+	data, err := os.ReadFile(path)
+	fmt.Printf("%q %v\n", data, err)
+	for _, mode := range []os.FileMode{0o400, 0o600} {
+		fmt.Println(os.Chmod(path, mode))
+		info, err := os.Stat(path)
+		if err != nil {
+			panic(err)
+		}
+		fmt.Println(info.Mode().Perm()&0o200 != 0)
+	}
+	out, err := exec.Command(exe, "from child", "", `a"b`, `café with spaces\`).CombinedOutput()
 	fmt.Printf("%q %v\n", out, err)
 	u, err := user.Current()
 	fmt.Println(u != nil && u.HomeDir != "", err)
