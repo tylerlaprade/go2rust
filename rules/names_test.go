@@ -317,3 +317,16 @@ func generic[T ~[]byte](b T) *byte { return unsafe.SliceData(b) }
 		}
 	}
 }
+
+func TestImportAliasesCannotCaptureOtherPackages(t *testing.T) {
+	rust := emitTypes(t, `package p
+import (
+	errors "strings"
+	real "errors"
+)
+func Describe() error { return real.New(errors.ToUpper("bad")) }
+`)
+	if strings.Contains(rust, "use go_strings as errors;") || !strings.Contains(rust, "errors::New(") || !strings.Contains(rust, "strings::ToUpper(") {
+		t.Errorf("a file alias changes the meaning of a package path:\n%s", rust)
+	}
+}

@@ -37,8 +37,10 @@ func (e *Emitter) File(f *ast.File) string {
 	b.WriteString(packageMark(f.Package))
 	b.WriteString("use gort::prelude::*;\n")
 	b.WriteString("use super::*;\n")
+	seen := map[string]bool{}
 	for _, imp := range f.Imports {
-		if use := e.importDecl(imp); use != "" {
+		if use := e.importDecl(imp); use != "" && !seen[use] {
+			seen[use] = true
 			b.WriteString(commentMark(imp.Pos()) + use + trailingMark(imp.Pos(), imp.End()))
 		}
 	}
@@ -53,7 +55,6 @@ func (e *Emitter) File(f *ast.File) string {
 	return b.String()
 }
 
-// importDecl names an imported package's crate by the name the file uses.
 func (e *Emitter) importDecl(imp *ast.ImportSpec) string {
 	pkgName := e.facts.Types.PkgNameOf(imp)
 	if pkgName == nil {
@@ -64,7 +65,13 @@ func (e *Emitter) importDecl(imp *ast.ImportSpec) string {
 		// unsafe is part of the language: its names are builtins.
 		return ""
 	}
-	return fmt.Sprintf("use %s as %s;\n", CrateName(pkgName.Imported().Path()), ident(name))
+	pkg := pkgName.Imported()
+	qualifier := e.pkgQualifier(pkg)
+	crate := CrateName(pkg.Path())
+	if qualifier == crate {
+		return ""
+	}
+	return fmt.Sprintf("use %s as %s;\n", crate, qualifier)
 }
 
 // CrateName is the Rust crate that holds a Go package.
