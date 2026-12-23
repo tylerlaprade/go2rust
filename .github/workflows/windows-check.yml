@@ -1,0 +1,28 @@
+name: Windows check
+on:
+  push:
+    branches: [cw/windows]
+permissions:
+  contents: read
+jobs:
+  hello:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      CARGO_BUILD_JOBS: 2
+      GOFLAGS: -p=2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: Translate hello_world on Windows
+        shell: bash
+        run: |
+          go build -o rules.exe ./cmd/go2rust-rules
+          ./rules.exe -targets windows/amd64 -runtime rt -cache "$PWD/std" tests/hello_world "$PWD/hello"
+      - name: Compare against Go on Windows
+        shell: bash
+        run: |
+          go build -o truth.exe ./tools/go-truth
+          ./truth.exe -jobs 2 tests/hello_world
+          cargo build --manifest-path hello/Cargo.toml
+          ./truth.exe -program "$PWD/hello/target/debug/hello.exe" tests/hello_world
