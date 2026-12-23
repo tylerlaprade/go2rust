@@ -118,6 +118,10 @@ gort = { path = "` + rt + `" }
 	rust := emitTypes(t, metadataProgram+`
 type Changed[T any] struct { A T; B int64 }
 type Added struct { N int }
+type FnOnce [2]int
+type Numbers []int
+func head[T FnOnce | Numbers | *FnOnce](p *T) *int { return &(*p)[0] }
+func pairs(a *FnOnce, b *Numbers, c **FnOnce) int { return *head(a) + *head(b) + *head(c) }
 type Tag[T any] string
 type Word string
 func sum[T ~int | ~string](a, b T) T { return a + b }

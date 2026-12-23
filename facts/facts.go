@@ -395,7 +395,7 @@ func (a *funcAnalysis) visit(n ast.Node) bool {
 		}
 	case *ast.SliceExpr:
 		// Slicing an array takes its address.
-		if t := a.f.Types.TypeOf(n.X); t != nil && mayBeArray(t) {
+		if t := a.f.Types.TypeOf(n.X); t != nil && MayBeArray(t) {
 			a.addressTaken(n.X)
 		}
 	case *ast.SelectorExpr:
@@ -463,7 +463,7 @@ func rootVar(info *types.Info, x ast.Expr) *types.Var {
 			if t == nil {
 				return nil
 			}
-			if !mayBeArray(t) {
+			if !MayBeArray(t) {
 				return nil
 			}
 			x = e.X
@@ -473,10 +473,7 @@ func rootVar(info *types.Info, x ast.Expr) *types.Var {
 	}
 }
 
-// mayBeArray reports whether a value of type t may be an array, whose
-// elements are the variable's own: an array type, or a type parameter
-// one of whose types is one ([]int | [5]int).
-func mayBeArray(t types.Type) bool {
+func MayBeArray(t types.Type) bool {
 	if _, ok := t.Underlying().(*types.Array); ok {
 		return true
 	}

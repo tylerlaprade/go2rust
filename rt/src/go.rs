@@ -1940,22 +1940,29 @@ macro_rules! go_newtype {
     };
     // A slice, an array or a pointer to an array, which generic code over
     // a union of them indexes.
+    (@array $name:ident [$($tp:ident),*] $u:ty) => {
+        $crate::go_newtype!(@seq $name [$($tp),*] $u);
+        impl<$($tp: $crate::go::GoValue),*> $crate::GoArray for $name<$($tp),*> {
+            const LEN: usize = <$u as $crate::GoArray>::LEN;
+        }
+    };
     (@seq $name:ident [$($tp:ident),*] $u:ty) => {
-        impl<$($tp: $crate::go::GoValue),*> std::ops::Index<$crate::At> for $name<$($tp),*> {
-            type Output = <$u as $crate::GoSeq>::Elem;
-            fn index(&self, i_: $crate::At) -> &Self::Output {
-                &self.0[i_]
-            }
-        }
-        impl<$($tp: $crate::go::GoValue),*> std::ops::IndexMut<$crate::At> for $name<$($tp),*> {
-            fn index_mut(&mut self, i_: $crate::At) -> &mut Self::Output {
-                &mut self.0[i_]
-            }
-        }
         impl<$($tp: $crate::go::GoValue),*> $crate::GoSeq for $name<$($tp),*> {
             type Elem = <$u as $crate::GoSeq>::Elem;
-            fn len(&self) -> isize {
-                $crate::GoSeq::len(&self.0)
+            type Saved = <$u as $crate::GoSeq>::Saved;
+            fn len(base_: $crate::Ptr<Self>) -> isize {
+                $crate::GoSeq::len($crate::addr!(base_.0))
+            }
+            fn cap(base_: $crate::Ptr<Self>) -> isize {
+                $crate::GoSeq::cap($crate::addr!(base_.0))
+            }
+            #[inline]
+            fn save(base_: impl std::ops::FnOnce() -> $crate::Ptr<Self>) -> Self::Saved {
+                <$u as $crate::GoSeq>::save(|| $crate::addr!((base_()).0))
+            }
+            #[inline]
+            fn element(base_: impl std::ops::FnOnce() -> $crate::Ptr<Self>, saved_: Self::Saved, i_: isize) -> $crate::Ptr<Self::Elem> {
+                <$u as $crate::GoSeq>::element(|| $crate::addr!((base_()).0), saved_, i_)
             }
         }
     };

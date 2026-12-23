@@ -34,7 +34,14 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 		// Of an array or a pointer to one: the array's length, after the
 		// operand's calls (a constant len without calls is a constant,
 		// written as one before this rule).
-		at := core(e.typeOf(x.Args[0]))
+		t := e.typeOf(x.Args[0])
+		at := core(t)
+		if tp, ok := types.Unalias(t).(*types.TypeParam); ok {
+			if _, array := at.(*types.Array); array || seqElem(tp) != nil {
+				pre, base := e.sequenceBase(x.Args[0], tp)
+				return block(pre, fmt.Sprintf("gort::GoSeq::%s(%s)", name, readRoot(base)))
+			}
+		}
 		if p, ok := at.(*types.Pointer); ok {
 			at = core(p.Elem())
 		}
