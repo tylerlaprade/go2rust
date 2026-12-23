@@ -121,6 +121,8 @@ pub struct MapRuntime {
     pub clear: unsafe fn(typ: *const MapType, m: *mut u8),
     pub iter_init: unsafe fn(iter: *mut u8, typ: *const MapType, m: *mut u8),
     pub iter_next: unsafe fn(iter: *mut u8) -> (*const u8, *const u8),
+    #[cfg(go127)]
+    pub memhash: unsafe fn(p: *const u8, seed: usize, len: usize) -> usize,
 }
 
 static RUNTIME: OnceLock<&'static MapRuntime> = OnceLock::new();
@@ -135,7 +137,7 @@ pub fn install(runtime: &'static MapRuntime) {
 }
 
 #[inline]
-fn runtime() -> &'static MapRuntime {
+pub(crate) fn runtime() -> &'static MapRuntime {
     match RUNTIME.get() {
         Some(installed) => installed,
         None => map_before_its_package(),

@@ -10,6 +10,7 @@
 static COLLECTED: gc::Collected = gc::Collected;
 
 pub mod abi;
+mod bubble;
 pub mod chan;
 pub mod func;
 pub mod gc;

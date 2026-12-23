@@ -71,11 +71,23 @@ impl Guard {
     /// Waits for a wake-up at `key`, with the lock released meanwhile,
     /// and locks again. Every goroutine waiting at once, with none asleep
     /// in a timer, is Go's deadlock.
-    pub fn wait(mut self, key: usize) -> Guard {
+    pub fn wait(self, key: usize) -> Guard {
+        self.wait_by(key, sched::park)
+    }
+
+    fn wait_by(mut self, key: usize, park: fn(Guards)) -> Guard {
         let who = sched::parker();
         self.waiters().push_back(Waiter { key, who, ticket: std::ptr::null() });
-        sched::park(Guards::One(self.g));
+        park(Guards::One(self.g));
         lock(key)
+    }
+
+    pub fn waited(&mut self, key: usize) -> bool {
+        self.waiters().iter().any(|w| w.key == key)
+    }
+
+    pub fn may_wake(&mut self, key: usize) -> bool {
+        self.waiters().iter().filter(|w| w.key == key).all(|w| sched::may_wake(&w.who))
     }
 
     /// Takes the longest waiting at `key` off the queue.
@@ -115,14 +127,27 @@ impl Guard {
 }
 
 /// Waits until `ready` holds, looking again after each wake-up at `key`.
-pub fn wait_until(key: usize, mut ready: impl FnMut() -> bool) {
+pub fn wait_until(key: usize, ready: impl FnMut() -> bool) {
+    wait_until_by(key, sched::park, ready)
+}
+
+pub fn wait_until_idle(key: usize, ready: impl FnMut() -> bool) {
+    wait_until_by(key, sched::park_idle, ready)
+}
+
+fn wait_until_by(key: usize, park: fn(Guards), mut ready: impl FnMut() -> bool) {
     if ready() {
         return;
     }
     let mut g = lock(key);
     while !ready() {
-        g = g.wait(key);
+        g = g.wait_by(key, park);
     }
+}
+
+pub fn wait_forever() -> ! {
+    wait_until_idle(0, || false);
+    unreachable!("go2rust: a goroutine waiting for good woke")
 }
 
 /// Wakes every goroutine waiting at `key` to look again.

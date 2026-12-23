@@ -18,6 +18,7 @@ use crate::sched::{self, Guards, Parked};
 struct State<T> {
     buf: Ring<T>,
     closed: bool,
+    bubble: u32,
     /// The receivers and senders parked on the channel, first to wait
     /// first: a sender only when no receiver waits and the buffer, if
     /// any, is full; a receiver only when no sender waits and the buffer
@@ -229,12 +230,32 @@ impl<T> ChanImpl<T> {
         unsafe { std::mem::transmute::<MutexGuard<'_, ()>, MutexGuard<'static, ()>>(g) }
     }
 
+    fn check_bubble(&self, g: &MutexGuard<'static, ()>, op: &str) {
+        let bubble = self.st(g).bubble;
+        if bubble != 0 && bubble != crate::bubble::current_id() {
+            wrong_bubble(op)
+        }
+    }
+
+    fn park(&self, g: MutexGuard<'static, ()>) {
+        if self.st(&g).bubble == 0 {
+            sched::park(Guards::One(g))
+        } else {
+            sched::park_idle(Guards::One(g))
+        }
+    }
+
     /// The state, under the lock.
     #[allow(clippy::mut_from_ref)]
     fn st(&self, _g: &MutexGuard<'static, ()>) -> &mut State<T> {
         // SAFETY: the lock is held.
         unsafe { &mut *self.st.get() }
     }
+}
+
+#[cold]
+fn wrong_bubble(op: &str) -> ! {
+    crate::native::fatal(&crate::string::GoString::from_str(&format!("{op} synctest channel from outside bubble")))
 }
 
 /// A channel's operations on its object, with values passed by address:
@@ -438,15 +459,6 @@ fn rand_index(n: usize) -> usize {
     (x % n as u64) as usize
 }
 
-/// Waits forever: an operation on a nil channel, or a select with no
-/// case that can run.
-fn block_forever() -> ! {
-    let mut g = sched::lock();
-    loop {
-        g = sched::wait_on(g, 0);
-    }
-}
-
 impl<T: Clone + Zero + Send + 'static> Chan<T> {
     /// `make(chan T, n)`.
     pub fn make(n: isize) -> Self {
@@ -456,7 +468,7 @@ impl<T: Clone + Zero + Send + 'static> Chan<T> {
         if n < 0 || bytes > 1u128 << 48 {
             plain_runtime_error("makechan: size out of range")
         }
-        let st = State { buf: Ring::new(n as usize), closed: false, recvq: WaitQ::new(), sendq: WaitQ::new() };
+        let st = State { buf: Ring::new(n as usize), closed: false, bubble: crate::bubble::current_id(), recvq: WaitQ::new(), sendq: WaitQ::new() };
         Chan { c: Some(Gc::new(ChanImpl { ops: &ChanImpl::<T>::OPS, cap: n as usize, lock: Mutex::new(()), st: UnsafeCell::new(st) })) }
     }
 }
@@ -544,8 +556,9 @@ impl<T: Clone + Zero + Send + 'static, const D: u8> Chan<T, D> {
 
     /// `ch <- v`.
     pub fn send(&self, v: T) {
-        let Some(c) = self.obj() else { block_forever() };
+        let Some(c) = self.obj() else { crate::sema::wait_forever() };
         let g = c.lock();
+        c.check_bubble(&g, "send on");
         let mut v = Some(v);
         match Self::send_now(c, &g, &mut v) {
             Now::Done(_, who) => {
@@ -565,7 +578,7 @@ impl<T: Clone + Zero + Send + 'static, const D: u8> Chan<T, D> {
         // SAFETY: the lock is held, and sg stays in this frame until a
         // receiver or close takes it off the queue and wakes it.
         unsafe { c.st(&g).sendq.push_back(&sg) };
-        sched::park(Guards::One(g));
+        c.park(g);
         if !sg.success.load(Ordering::Acquire) {
             plain_runtime_error("send on closed channel")
         }
@@ -573,8 +586,9 @@ impl<T: Clone + Zero + Send + 'static, const D: u8> Chan<T, D> {
 
     /// `v, ok := <-ch`.
     pub fn recv2(&self) -> (T, bool) {
-        let Some(c) = self.obj() else { block_forever() };
+        let Some(c) = self.obj() else { crate::sema::wait_forever() };
         let g = c.lock();
+        c.check_bubble(&g, "receive on");
         let mut out = None;
         if let Now::Done(ok, who) = Self::recv_now(c, &g, &mut out) {
             drop(g);
@@ -586,7 +600,7 @@ impl<T: Clone + Zero + Send + 'static, const D: u8> Chan<T, D> {
         let sg = Sudog::new(None, None);
         // SAFETY: as send's.
         unsafe { c.st(&g).recvq.push_back(&sg) };
-        sched::park(Guards::One(g));
+        c.park(g);
         if sg.success.load(Ordering::Acquire) {
             // SAFETY: the sender that woke it handed the value over.
             (unsafe { (*sg.elem.get()).take() }.unwrap_or_else(T::zero), true)
@@ -600,6 +614,7 @@ impl<T: Clone + Zero + Send + 'static, const D: u8> Chan<T, D> {
     pub fn close(&self) {
         let Some(c) = self.obj() else { plain_runtime_error("close of nil channel") };
         let g = c.lock();
+        c.check_bubble(&g, "close of");
         let s = c.st(&g);
         if s.closed {
             drop(g);
@@ -627,6 +642,7 @@ impl<T: Clone + Zero + Send + 'static, const D: u8> Chan<T, D> {
 pub trait SelectCase {
     /// The channel's lock, which orders the locks a select takes.
     fn lock_of(&self) -> Option<&'static Mutex<()>>;
+    fn bubble(&self, g: &MutexGuard<'static, ()>) -> u32;
     /// Does the case's operation if it can be done now, under the lock.
     fn now(&mut self, g: &MutexGuard<'static, ()>) -> Now;
     /// Parks the case in its channel's queue, under the lock.
@@ -683,6 +699,9 @@ impl<T: Clone + Zero + Send + 'static> SelectCase for SendCase<T> {
     fn lock_of(&self) -> Option<&'static Mutex<()>> {
         lock_ref(&self.ch)
     }
+    fn bubble(&self, g: &MutexGuard<'static, ()>) -> u32 {
+        self.ch.obj().unwrap().st(g).bubble
+    }
     fn now(&mut self, g: &MutexGuard<'static, ()>) -> Now {
         Chan::<T>::send_now(self.ch.obj().unwrap(), g, &mut self.v)
     }
@@ -707,6 +726,9 @@ impl<T: Clone + Zero + Send + 'static> SelectCase for SendCase<T> {
 impl<T: Clone + Zero + Send + 'static> SelectCase for RecvCase<T> {
     fn lock_of(&self) -> Option<&'static Mutex<()>> {
         lock_ref(&self.ch)
+    }
+    fn bubble(&self, g: &MutexGuard<'static, ()>) -> u32 {
+        self.ch.obj().unwrap().st(g).bubble
     }
     fn now(&mut self, g: &MutexGuard<'static, ()>) -> Now {
         Chan::<T>::recv_now(self.ch.obj().unwrap(), g, &mut self.v)
@@ -754,7 +776,7 @@ pub fn select(cases: &mut [&mut dyn SelectCase], blocking: bool) -> (isize, bool
     locks.dedup_by_key(|l| *l as *const Mutex<()> as usize);
     if locks.is_empty() {
         if blocking {
-            block_forever()
+            crate::sema::wait_forever()
         }
         return (-1, false);
     }
@@ -765,6 +787,16 @@ pub fn select(cases: &mut [&mut dyn SelectCase], blocking: bool) -> (isize, bool
         order.swap(k, rand_index(k + 1));
     }
     let guards = lock_all(&locks);
+    let mut bubbled = 0;
+    if crate::bubble::any() {
+        for &i in &order {
+            let bubble = cases[i].bubble(guard_of(&guards, &locks, cases[i].lock_of().unwrap()));
+            if bubble != 0 && bubble != crate::bubble::current_id() {
+                wrong_bubble("select on")
+            }
+            bubbled += usize::from(bubble != 0);
+        }
+    }
     for &i in &order {
         let l = cases[i].lock_of().unwrap();
         match cases[i].now(guard_of(&guards, &locks, l)) {
@@ -790,7 +822,11 @@ pub fn select(cases: &mut [&mut dyn SelectCase], blocking: bool) -> (isize, bool
         let l = cases[i].lock_of().unwrap();
         cases[i].enqueue(guard_of(&guards, &locks, l), &sel, i);
     }
-    sched::park(Guards::Many(guards));
+    if bubbled == order.len() {
+        sched::park_idle(Guards::Many(guards));
+    } else {
+        sched::park(Guards::Many(guards));
+    }
     // Chosen: the other cases come off their queues.
     let guards = lock_all(&locks);
     for &i in &order {

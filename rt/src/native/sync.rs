@@ -17,7 +17,7 @@ fn fatal(msg: &str) -> ! {
     super::fatal(&GoString::from_str(msg))
 }
 
-use crate::sema::{self, wait_until, wake};
+use crate::sema::{self, wait_until, wait_until_idle};
 
 /// The address a goroutine waits on for a change to `p`'s value.
 fn key<T>(p: &Ptr<T>) -> usize {
@@ -432,11 +432,12 @@ sync_type!(RWMutex, "sync.RWMutex", [Method::new("Lock()", rw_lock as fn(&Val)),
 #[derive(Clone, Copy)]
 pub struct WaitGroup {
     pub count: i64,
+    pub bubble: u32,
 }
 
 impl Zero for WaitGroup {
     fn zero() -> Self {
-        WaitGroup { count: 0 }
+        WaitGroup { count: 0, bubble: 0 }
     }
 }
 
@@ -444,14 +445,42 @@ fn wg_count(w: &Ptr<WaitGroup>) -> &'static std::sync::atomic::AtomicI64 {
     unsafe { std::sync::atomic::AtomicI64::from_ptr(w.project(|v| &mut v.count).raw()) }
 }
 
+fn wg_bubble(w: &Ptr<WaitGroup>) -> &'static AtomicU32 {
+    unsafe { AtomicU32::from_ptr(w.project(|v| &mut v.bubble).raw()) }
+}
+
 impl WaitGroup {
+    fn associate(w: &Ptr<WaitGroup>) {
+        let id = crate::bubble::current_id();
+        let own = wg_bubble(w);
+        let mixed = if id != 0 && crate::gc::on_heap(w.raw() as *mut u8) {
+            match own.compare_exchange(0, id, SeqCst, SeqCst) {
+                Ok(_) => wg_count(w).load(SeqCst) != 0,
+                Err(other) if other != id => fatal("sync: WaitGroup.Add called from multiple synctest bubbles"),
+                Err(_) => false,
+            }
+        } else {
+            own.load(SeqCst) != 0
+        };
+        if mixed {
+            fatal("sync: WaitGroup.Add called from inside and outside synctest bubble")
+        }
+    }
+
     pub fn Add(w: Ptr<WaitGroup>, delta: isize) {
+        if crate::bubble::any() {
+            WaitGroup::associate(&w);
+        }
         let n = wg_count(&w).fetch_add(delta as i64, SeqCst) + delta as i64;
         if n < 0 {
             crate::panic::go_panic(Iface::new(GoString::lit("sync: negative WaitGroup counter")))
         }
         if n == 0 {
-            wake(key(&w));
+            let mut g = sema::lock(key(&w));
+            if g.waited(key(&w)) {
+                wg_bubble(&w).store(0, SeqCst);
+                g.wake_all(key(&w));
+            }
         }
     }
 
@@ -461,15 +490,27 @@ impl WaitGroup {
 
     pub fn Wait(w: Ptr<WaitGroup>) {
         let c = wg_count(&w);
-        wait_until(key(&w), || c.load(SeqCst) == 0)
+        let id = crate::bubble::current_id();
+        if id == 0 || wg_bubble(&w).load(SeqCst) != id {
+            wait_until(key(&w), || c.load(SeqCst) == 0)
+        } else if c.load(SeqCst) == 0 {
+            wg_bubble(&w).store(0, SeqCst)
+        } else {
+            wait_until_idle(key(&w), || c.load(SeqCst) == 0)
+        }
     }
 
     /// Go 1.25's wg.Go(f): runs f in a goroutine counted by the group.
     pub fn Go(w: Ptr<WaitGroup>, f: Func<dyn Fn() + Send + Sync>) {
         WaitGroup::Add(w.clone(), 1);
         crate::func::go_spawn(move || {
-            f.get()();
-            WaitGroup::Done(w);
+            let r = crate::panic::catch(|| f.get()());
+            if r.as_ref().map_or_else(|p| p.downcast_ref::<crate::panic::GoPanic>().is_some_and(|p| p.goexit), |_| true) {
+                WaitGroup::Done(w);
+            }
+            if let Err(p) = r {
+                std::panic::resume_unwind(p)
+            }
         })
     }
 }
@@ -757,6 +798,14 @@ fn cond_counter(c: &Ptr<Cond>, f: fn(&mut Cond) -> &mut u64) -> &'static AtomicU
 }
 
 impl Cond {
+    fn lock_to_wake(c: &Ptr<Cond>) -> sema::Guard {
+        let mut g = sema::lock(key(c));
+        if !g.may_wake(key(c)) {
+            fatal("semaphore wake of synctest goroutine from outside bubble")
+        }
+        g
+    }
+
     pub fn Wait(c: Ptr<Cond>) {
         let next = cond_counter(&c, |v| &mut v.next);
         let woken = cond_counter(&c, |v| &mut v.woken);
@@ -766,14 +815,14 @@ impl Cond {
         };
         let l = c.with(|v| v.L.clone());
         Locker::Unlock(&l);
-        wait_until(key(&c), || woken.load(SeqCst) > ticket);
+        wait_until_idle(key(&c), || woken.load(SeqCst) > ticket);
         Locker::Lock(&l);
     }
 
     pub fn Signal(c: Ptr<Cond>) {
         let next = cond_counter(&c, |v| &mut v.next);
         let woken = cond_counter(&c, |v| &mut v.woken);
-        let mut g = sema::lock(key(&c));
+        let mut g = Cond::lock_to_wake(&c);
         if woken.load(SeqCst) < next.load(SeqCst) {
             woken.fetch_add(1, SeqCst);
         }
@@ -783,7 +832,7 @@ impl Cond {
     pub fn Broadcast(c: Ptr<Cond>) {
         let next = cond_counter(&c, |v| &mut v.next);
         let woken = cond_counter(&c, |v| &mut v.woken);
-        let mut g = sema::lock(key(&c));
+        let mut g = Cond::lock_to_wake(&c);
         woken.store(next.load(SeqCst), SeqCst);
         g.wake_all(key(&c));
     }

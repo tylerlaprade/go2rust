@@ -37,3 +37,31 @@ pub fn mapKeyError<T>(typ: Ptr<T>, key: UPtr) -> crate::go::error {
     }
     Zero::zero()
 }
+
+pub fn bootstrapRand() -> u64 {
+    super::rand64()
+}
+
+pub fn typeString<T>(typ: Ptr<T>) -> crate::string::GoString {
+    crate::string::GoString::from_str(&super::reflect::type_string(unsafe { &*(typ.raw() as *const AbiType) }))
+}
+
+pub fn checkMasksAndShiftsAlignment() -> bool {
+    true
+}
+
+pub fn memHashAES(_p: UPtr, _h: usize, _s: usize) -> usize {
+    no_aes()
+}
+
+pub fn memHash32AES(_k: u32, _h: usize) -> usize {
+    no_aes()
+}
+
+pub fn memHash64AES(_k: u64, _h: usize) -> usize {
+    no_aes()
+}
+
+fn no_aes() -> ! {
+    super::fatal(&crate::string::GoString::lit("go2rust: a map's hash used AES instructions"))
+}

@@ -46,18 +46,23 @@ fn plain_error(v: &Val) -> GoString {
 fn rterror_marker(_: &Val) {}
 
 macro_rules! rt_error_type {
-    ($name:ident, $go:expr, $err:expr) => {
+    ($name:ident, $go:expr, $err:expr, $runtime:expr) => {
         pub static $name: Type = Type {
             name: $go,
             named: $go,
             pkg_path: "runtime",
             kind: Kind::String,
             given_size: 16,
-            methods: &[
-                Method { name: "Error() string", f: &($err as fn(&Val) -> GoString), typ: <fn(&Val) -> GoString as crate::go::MethodFn>::func_type, bind: crate::go::bind_erased::<fn(&Val) -> GoString>, expr: None },
-                Method { name: "RuntimeError()", f: &(rterror_marker as fn(&Val)), typ: <fn(&Val) as crate::go::MethodFn>::func_type, bind: crate::go::bind_erased::<fn(&Val)>, expr: None },
-            ],
-            mnames: &["Error() string", "RuntimeError()"],
+            methods: {
+                const ERROR: Method = Method { name: "Error() string", f: &($err as fn(&Val) -> GoString), typ: <fn(&Val) -> GoString as crate::go::MethodFn>::func_type, bind: crate::go::bind_erased::<fn(&Val) -> GoString>, expr: None };
+                const RUNTIME_ERROR: Method = Method { name: "RuntimeError()", f: &(rterror_marker as fn(&Val)), typ: <fn(&Val) as crate::go::MethodFn>::func_type, bind: crate::go::bind_erased::<fn(&Val)>, expr: None };
+                if $runtime {
+                    &[ERROR, RUNTIME_ERROR]
+                } else {
+                    &[ERROR]
+                }
+            },
+            mnames: if $runtime { &["Error() string", "RuntimeError()"] } else { &["Error() string"] },
             given_eq: Some(crate::iface::eq_at::<RtError>),
             given_hash: None,
             from_parts: std::sync::OnceLock::new(),
@@ -92,11 +97,12 @@ fn rterror_zero() -> crate::mem::Gc<Val> {
     crate::mem::boxed(RtError { msg: GoString::lit_bytes(b"") })
 }
 
-rt_error_type!(ERROR_STRING, "runtime.errorString", rterror_error);
-rt_error_type!(BOUNDS_ERROR, "runtime.boundsError", rterror_error);
-rt_error_type!(PLAIN_ERROR, "runtime.plainError", plain_error);
-rt_error_type!(TYPE_ASSERTION_ERROR, "*runtime.TypeAssertionError", plain_error);
-rt_error_type!(PANIC_NIL_ERROR, "*runtime.PanicNilError", plain_error);
+rt_error_type!(ERROR_STRING, "runtime.errorString", rterror_error, true);
+rt_error_type!(BOUNDS_ERROR, "runtime.boundsError", rterror_error, true);
+rt_error_type!(PLAIN_ERROR, "runtime.plainError", plain_error, true);
+rt_error_type!(TYPE_ASSERTION_ERROR, "*runtime.TypeAssertionError", plain_error, true);
+rt_error_type!(PANIC_NIL_ERROR, "*runtime.PanicNilError", plain_error, true);
+rt_error_type!(BUBBLE_DEADLOCK, "runtime.synctestDeadlockError", plain_error, false);
 
 fn raise(t: &'static Type, msg: String) -> ! {
     go_panic(Iface::with_type(t, RtError { msg: GoString::from_str(&msg) }))
@@ -154,6 +160,10 @@ pub fn runtime_error(msg: &str) -> ! {
 
 pub fn plain_runtime_error(msg: &str) -> ! {
     raise(&PLAIN_ERROR, msg.to_string())
+}
+
+pub fn bubble_deadlock(msg: &str) -> ! {
+    raise(&BUBBLE_DEADLOCK, msg.to_string())
 }
 
 #[cold]

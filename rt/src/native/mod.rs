@@ -13,10 +13,13 @@
 
 #![allow(non_snake_case, non_camel_case_types, non_upper_case_globals)]
 
+pub mod crypto_fips140;
 pub mod crypto_internal_boring_sig;
 pub mod crypto_internal_fips140;
+pub mod crypto_internal_fips140deps_time;
 pub mod crypto_internal_sysrand;
 pub mod crypto_rand;
+pub mod crypto_subtle;
 #[cfg(target_os = "macos")]
 pub mod crypto_x509_internal_macos;
 pub mod internal_abi;
@@ -33,10 +36,14 @@ pub mod internal_runtime_maps;
 pub mod internal_runtime_sys;
 #[cfg(target_os = "linux")]
 pub mod internal_runtime_syscall;
+#[cfg(target_os = "linux")]
+pub use internal_runtime_syscall as internal_runtime_syscall_linux;
 pub mod internal_sync;
+pub mod internal_synctest;
 pub mod internal_syscall_unix;
 pub mod iter;
 pub mod hash_crc32;
+pub mod hash_maphash;
 pub mod maps;
 pub mod net;
 pub mod net_url;

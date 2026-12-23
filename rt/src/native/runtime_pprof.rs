@@ -21,6 +21,18 @@ pub fn pprof_goroutineProfileWithLabels<R>(_p: Slice<R>, _labels: Slice<UPtr>) -
     unsupported("the goroutine profile")
 }
 
+pub fn pprof_goroutineLeakProfileWithLabels<R>(_p: Slice<R>, _labels: Slice<UPtr>) -> (isize, bool) {
+    unsupported("the goroutine leak profile")
+}
+
+pub fn runtime_goroutineleakcount() -> isize {
+    0
+}
+
+pub fn runtime_goroutineLeakGC() {
+    unsupported("the goroutine leak profile")
+}
+
 /// Ticks of the clock the block and mutex profiles count in: nanoseconds.
 pub fn pprof_cyclesPerSecond() -> i64 {
     1_000_000_000

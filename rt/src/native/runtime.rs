@@ -13,7 +13,15 @@ static MAXPROCS: AtomicIsize = AtomicIsize::new(0);
 /// counts them at start.
 fn ncpu() -> isize {
     static NCPU: std::sync::OnceLock<isize> = std::sync::OnceLock::new();
-    *NCPU.get_or_init(|| std::thread::available_parallelism().map(|n| n.get() as isize).unwrap_or(1))
+    *NCPU.get_or_init(usable_cpus)
+}
+
+fn usable_cpus() -> isize {
+    std::thread::available_parallelism().map_or(1, |n| n.get() as isize)
+}
+
+pub fn SetDefaultGOMAXPROCS() {
+    MAXPROCS.store(usable_cpus(), SeqCst)
 }
 
 pub fn NumCPU() -> isize {

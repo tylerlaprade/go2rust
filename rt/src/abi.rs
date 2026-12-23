@@ -39,10 +39,14 @@ pub struct AbiType {
 }
 
 pub const TFLAG_UNCOMMON: u8 = 1 << 0;
+#[cfg(not(go127))]
 pub const KIND_DIRECT_IFACE: u8 = 1 << 5;
+#[cfg(go127)]
+pub const TFLAG_DIRECT_IFACE: u8 = 1 << 5;
 /// The kind's bits of `kind_`.
 pub const KIND_MASK: u8 = (1 << 5) - 1;
 pub const TFLAG_NAMED: u8 = 1 << 2;
+pub const TFLAG_REGULAR_MEMORY: u8 = 1 << 3;
 
 /// `abi.UncommonType`.
 #[repr(C)]
@@ -117,7 +121,16 @@ pub struct MapType {
     pub group: *const AbiType,
     pub hasher: Func<dyn Fn(UPtr, usize) -> usize + Send + Sync>,
     pub group_size: usize,
+    #[cfg(not(go127))]
     pub slot_size: usize,
+    #[cfg(go127)]
+    pub keys_off: usize,
+    #[cfg(go127)]
+    pub key_stride: usize,
+    #[cfg(go127)]
+    pub elems_off: usize,
+    #[cfg(go127)]
+    pub elem_stride: usize,
     pub elem_off: usize,
     pub flags: u32,
 }
@@ -536,7 +549,10 @@ fn made_descriptor(a: &AbiType) -> &'static Type {
         ops: crate::iface::Ops::None,
         ptr: None,
         slice_of: None,
+        #[cfg(not(go127))]
         direct: a.kind_ & KIND_DIRECT_IFACE != 0,
+        #[cfg(go127)]
+        direct: a.tflag & TFLAG_DIRECT_IFACE != 0,
         abi: AbiSlot { state: AtomicU8::new(BUILT), ptr: AtomicPtr::new(a as *const AbiType as *mut AbiType) },
     }));
     made.insert(key, t);
@@ -775,8 +791,8 @@ fn hash_name(s: &str) -> u32 {
     h
 }
 
-const MAP_GROUP_SLOTS: usize = 8;
-const MAP_MAX_INLINE_BYTES: usize = 128;
+pub const MAP_GROUP_SLOTS: usize = 8;
+pub const MAP_MAX_INLINE_BYTES: usize = 128;
 pub const MAP_NEED_KEY_UPDATE: u32 = 1 << 0;
 pub const MAP_HASH_MIGHT_PANIC: u32 = 1 << 1;
 pub const MAP_INDIRECT_KEY: u32 = 1 << 2;
@@ -784,6 +800,7 @@ pub const MAP_INDIRECT_ELEM: u32 = 1 << 3;
 
 struct MapGroupLayout {
     group_size: usize,
+    slots_off: usize,
     slot_size: usize,
     elem_off: usize,
     flags: u32,
@@ -797,7 +814,7 @@ fn go_struct_end(unpadded: usize, last_field_size: usize, align: usize) -> usize
 
 fn key_needs_update_on_overwrite(t: &'static Type) -> bool {
     match t.kind {
-        Kind::Float32 | Kind::Float64 | Kind::Complex64 | Kind::Complex128 | Kind::Interface | Kind::String => true,
+        Kind::Invalid | Kind::Float32 | Kind::Float64 | Kind::Complex64 | Kind::Complex128 | Kind::Interface | Kind::String => true,
         Kind::Array => t.elem.is_some_and(|e| key_needs_update_on_overwrite(e())),
         Kind::Struct => t.fields.iter().any(|f| key_needs_update_on_overwrite((f.typ)())),
         _ => false,
@@ -841,6 +858,7 @@ impl MapGroupLayout {
         }
         MapGroupLayout {
             group_size: go_struct_end(slots_off + slots_size, slots_size, group_align),
+            slots_off,
             slot_size,
             elem_off,
             flags,
@@ -910,6 +928,33 @@ fn gc_data(t: &'static Type) -> (usize, *const u8) {
     ((last + 1) * 8, Box::leak(bits.into_boxed_slice()).as_ptr())
 }
 
+fn regular_memory(t: &'static Type) -> bool {
+    match t.kind {
+        Kind::Bool
+        | Kind::Int
+        | Kind::Int8
+        | Kind::Int16
+        | Kind::Int32
+        | Kind::Int64
+        | Kind::Uint
+        | Kind::Uint8
+        | Kind::Uint16
+        | Kind::Uint32
+        | Kind::Uint64
+        | Kind::Uintptr
+        | Kind::Pointer
+        | Kind::Chan
+        | Kind::UnsafePointer => true,
+        Kind::Array => t.elem.is_some_and(|e| regular_memory(e()) || t.len == 0 && e().eq().is_some()),
+        Kind::Struct => {
+            let ends = t.fields.iter().skip(1).map(|f| f.offset).chain([t.size()]);
+            let packed = t.fields.iter().zip(ends).all(|(f, end)| f.offset + (f.typ)().size() == end);
+            packed && (t.size() == 0 || !t.fields.is_empty()) && t.fields.iter().all(|f| f.name != "_" && regular_memory((f.typ)()))
+        }
+        Kind::Invalid | Kind::Float32 | Kind::Float64 | Kind::Complex64 | Kind::Complex128 | Kind::Func | Kind::Interface | Kind::Map | Kind::Slice | Kind::String => false,
+    }
+}
+
 /// Writes a type's data where allocate made room.
 unsafe fn fill(t: &'static Type, p: *mut AbiType) {
     let mut tflag = 0;
@@ -918,6 +963,13 @@ unsafe fn fill(t: &'static Type, p: *mut AbiType) {
     }
     if uncommon(t) {
         tflag |= TFLAG_UNCOMMON;
+    }
+    if regular_memory(t) {
+        tflag |= TFLAG_REGULAR_MEMORY;
+    }
+    #[cfg(go127)]
+    if t.direct {
+        tflag |= TFLAG_DIRECT_IFACE;
     }
     let align = crate::go::go_align(t) as u8;
     let equal = match t.eq() {
@@ -932,7 +984,10 @@ unsafe fn fill(t: &'static Type, p: *mut AbiType) {
         tflag,
         align_: align,
         field_align_: align,
+        #[cfg(not(go127))]
         kind_: t.kind as u8 | if t.direct { KIND_DIRECT_IFACE } else { 0 },
+        #[cfg(go127)]
+        kind_: t.kind as u8,
         equal,
         gcdata,
         str_: name_off(new_name(t.name, "", false, false)),
@@ -980,7 +1035,17 @@ unsafe fn fill(t: &'static Type, p: *mut AbiType) {
                 let layout = MapGroupLayout::of(k(), e());
                 (*m).group = layout.group_type();
                 (*m).group_size = layout.group_size;
-                (*m).slot_size = layout.slot_size;
+                #[cfg(not(go127))]
+                {
+                    (*m).slot_size = layout.slot_size;
+                }
+                #[cfg(go127)]
+                {
+                    (*m).keys_off = layout.slots_off;
+                    (*m).key_stride = layout.slot_size;
+                    (*m).elems_off = layout.slots_off + layout.elem_off;
+                    (*m).elem_stride = layout.slot_size;
+                }
                 (*m).elem_off = layout.elem_off;
                 (*m).flags = layout.flags;
             }
