@@ -22,7 +22,7 @@ jobs:
           mkdir programs
           for name in hello_world worker_pools; do
             ./rules.exe -runtime rt -cache "$PWD/cache" "tests/$name" "$PWD/out/$name"
-            cargo build --manifest-path "out/$name/Cargo.toml" --target-dir "$PWD/target" --message-format short
+            (cd "out/$name" && cargo build --target-dir "$GITHUB_WORKSPACE/target" --message-format short)
             cp "target/debug/$name.exe" programs/
           done
       - uses: actions/upload-artifact@v4

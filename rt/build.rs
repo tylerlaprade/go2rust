@@ -49,10 +49,15 @@ fn runtime_lines(root: &str) {
 
 fn link_collector() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        let features = std::env::var("CARGO_CFG_TARGET_FEATURE").unwrap();
+        if !features.split(',').any(|feature| feature == "crt-static") {
+            println!("cargo::error=Build from the generated crate directory or add -C target-feature=+crt-static to your Windows Rust flags.");
+            return;
+        }
         println!("cargo:rerun-if-env-changed=VCPKG_ROOT");
         let triplet = match std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() {
-            Ok("x86_64") => "x64-windows-static-md",
-            Ok("aarch64") => "arm64-windows-static-md",
+            Ok("x86_64") => "x64-windows-static",
+            Ok("aarch64") => "arm64-windows-static",
             arch => panic!("go2rust: no Windows runtime for {arch:?}"),
         };
         if let Some(root) = std::env::var_os("VCPKG_ROOT") {

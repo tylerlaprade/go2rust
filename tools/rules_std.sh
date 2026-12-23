@@ -28,7 +28,7 @@ printf 'module every\n\ngo %s\n' "$go_version" > "$work/src/go.mod"
 cd "$work/out"
 failed=0
 for target in "${targets[@]}"; do
-    if RUSTFLAGS=-Awarnings cargo check -q --keep-going -j "$jobs" --target "$target" --target-dir "$work/target"; then
+    if cargo check -q --keep-going -j "$jobs" --target "$target" --target-dir "$work/target"; then
         echo "$target ok"
     else
         echo "$target failed"

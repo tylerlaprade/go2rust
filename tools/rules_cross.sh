@@ -32,7 +32,7 @@ run() {
     for program in "${programs[@]}"; do
         name=$(basename "$program")
         crate=$(awk -F'"' '/^name = / { print $2; exit }' "$dir/out/$name/Cargo.toml") || exit 1
-        if (cd "$dir/out/$name" && CARGO_INCREMENTAL=0 CARGO_TARGET_DIR="$dir/target" RUSTFLAGS=-Awarnings cargo build -q -j "$jobs") &&
+        if (cd "$dir/out/$name" && CARGO_INCREMENTAL=0 CARGO_TARGET_DIR="$dir/target" cargo build -q -j "$jobs") &&
             "$go_truth" -program "$dir/target/debug/$crate$suffix" "$repo/$program"; then
             echo "$name ok"
         else

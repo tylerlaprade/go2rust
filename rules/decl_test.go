@@ -135,8 +135,8 @@ func join(a Word, b Tag[int], c ID[int]) (Word, Tag[int], ID[int]) {
 		if err := os.WriteFile(filepath.Join(dir, "lib.rs"), []byte("mod p {\n"+src+"\n}"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		cmd := exec.Command("cargo", "check", "--jobs", "2", "--target-dir", filepath.Join(dir, "target"))
-		cmd.Dir = dir
+		cmd := exec.Command("cargo", "check", "--manifest-path", filepath.Join(dir, "Cargo.toml"), "--jobs", "2", "--target-dir", filepath.Join(dir, "target"))
+		cmd.Dir = rt
 		out, err := cmd.CombinedOutput()
 		return string(out), err
 	}

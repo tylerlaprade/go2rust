@@ -150,7 +150,7 @@ jobs:
         run: go test ./cmd/go2rust-rules ./rules ./facts ./order
       - name: Runtime tests
         if: ${{ !cancelled() }}
-        run: cargo test --manifest-path rt/Cargo.toml
+        run: cd rt && cargo test
       - name: Fixtures in debug and release
         if: ${{ !cancelled() }}
         run: |

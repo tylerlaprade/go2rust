@@ -42,7 +42,7 @@ runs:
         "RULES_JOBS=2" >> $env:GITHUB_ENV
         "CARGO_BUILD_JOBS=2" >> $env:GITHUB_ENV
         "GOFLAGS=-p=2" >> $env:GITHUB_ENV
-        vcpkg install "bdwgc:$arch-windows-static-md"
+        vcpkg install "bdwgc:$arch-windows-static"
     - name: Install rustfmt
       shell: bash
       run: rustup component add rustfmt

@@ -89,21 +89,24 @@ and [vcpkg](https://learn.microsoft.com/en-us/vcpkg/get_started/get-started).
 Set `VCPKG_ROOT` to the directory that contains `vcpkg.exe`.
 
 In PowerShell, run these commands from the root of this repository.
-On an ARM64 PC, use `arm64-windows-static-md` in the first command.
+On an ARM64 PC, use `arm64-windows-static` in the first command.
 
 ```powershell
-& "$env:VCPKG_ROOT\vcpkg.exe" install bdwgc:x64-windows-static-md
+& "$env:VCPKG_ROOT\vcpkg.exe" install bdwgc:x64-windows-static
 rustup component add rustfmt
 go build -o go2rust-rules.exe ./cmd/go2rust-rules
 .\go2rust-rules.exe -runtime rt -cache "$env:TEMP\go2rust-cache" ./tests/hello_world "$env:TEMP\hello"
-cargo run --manifest-path "$env:TEMP\hello\Cargo.toml"
+Set-Location "$env:TEMP\hello"
+cargo run
 ```
 
-The program prints `Hello, World!`. Cargo links the garbage collector
-into `hello.exe`. You can copy the executable to another PC without
-copying `gc.dll` or installing vcpkg. If Windows reports that
-`VCRUNTIME140.dll` is missing, install the
-[Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
+The program prints `Hello, World!`. Cargo links the collector and the
+Microsoft C runtime into `hello.exe`. Copy just the executable to the
+other Windows PC.
+
+Run Cargo from the generated directory so it reads `.cargo/config.toml`.
+If you use your own `RUSTFLAGS` or build from another workspace, include
+`-C target-feature=+crt-static` in your Windows MSVC flags.
 
 Windows support is experimental. A call to `syscall.NewCallback` or
 `syscall.NewCallbackCDecl` panics.

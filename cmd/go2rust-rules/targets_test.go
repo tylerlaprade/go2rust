@@ -176,3 +176,35 @@ func TestOptionalTypeLinksKeepTheirClosingBracket(t *testing.T) {
 		t.Fatalf("merged table:\n%s\nwant:\n%s", got, want)
 	}
 }
+
+func TestWindowsBuildConfig(t *testing.T) {
+	dir := t.TempDir()
+	out := filepath.Join(dir, "out")
+	cache := filepath.Join(dir, "cache")
+	src, err := filepath.Abs("../../tests/hello_world")
+	if err != nil {
+		t.Fatal(err)
+	}
+	targets := []string{"windows/arm64", "windows/amd64"}
+	if err := run(src, out, "../../rt", cache, targets); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(out, ".cargo", "config.toml")
+	config, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(config), `[target.'cfg(all(windows, target_env = "msvc"))']`) || !strings.Contains(string(config), "target-feature=+crt-static") {
+		t.Fatalf("expected a static CRT for Windows MSVC in %s", config)
+	}
+	custom := append(config, []byte("\n[build]\njobs = 2\n")...)
+	if err := os.WriteFile(path, custom, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(src, out, "../../rt", cache, targets); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != string(custom) {
+		t.Fatalf("retranslation changed Cargo settings: %q, %v", got, err)
+	}
+}
