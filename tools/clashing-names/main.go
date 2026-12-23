@@ -19,6 +19,7 @@ import (
 	"strings"
 
 	"go2rust/rules"
+	"go2rust/tools/internal/host"
 )
 
 const readable = "cmd/go2rust-rules/testdata/readable"
@@ -101,8 +102,8 @@ var (
 )
 
 type checker struct {
-	repository, translator, work, exe string
-	isolate                           bool
+	repository, translator, work string
+	isolate                      bool
 }
 
 func main() {
@@ -153,11 +154,8 @@ func check(chosen []string, work string, isolate bool) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	exe, err := output(repository, "go", "env", "GOEXE")
-	if err != nil {
-		return nil, err
-	}
-	c := checker{repository: repository, translator: filepath.Join(work, "go2rust-rules"+exe), work: work, exe: exe, isolate: isolate}
+
+	c := checker{repository: repository, translator: filepath.Join(work, host.Executable("go2rust-rules")), work: work, isolate: isolate}
 	if _, err := output(c.repository, "go", "build", "-o", c.translator, "./cmd/go2rust-rules"); err != nil {
 		return nil, err
 	}
@@ -517,7 +515,7 @@ func (c checker) try(source string, names []string, declare func([]string, []rec
 	if _, err := output(out, "cargo", "build", "--quiet", "--target-dir", target); err != nil {
 		return err.Error(), nil
 	}
-	got, err := printed(program, filepath.Join(target, "debug", filepath.Base(source)+c.exe))
+	got, err := printed(program, filepath.Join(target, "debug", host.Executable(filepath.Base(source))))
 	if err != nil {
 		return err.Error(), nil
 	}

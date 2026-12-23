@@ -57,7 +57,15 @@ func overLimits(emitted map[string]string, goLines int) []string {
 }
 
 func readableByRustfmt(text string) error {
-	cmd := exec.Command("rustfmt", "--edition", "2021", "--config-path", os.DevNull)
+	config, err := os.CreateTemp("", "go2rust-rustfmt-*.toml")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(config.Name())
+	if err := config.Close(); err != nil {
+		return err
+	}
+	cmd := exec.Command("rustfmt", "--edition", "2021", "--config-path", config.Name())
 	cmd.Stdin = strings.NewReader(text)
 	var complaint strings.Builder
 	cmd.Stderr = &complaint
