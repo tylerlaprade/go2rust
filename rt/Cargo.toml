@@ -7,7 +7,7 @@ description = "The runtime library of Rust that go2rust translates from Go"
 [lib]
 path = "src/lib.rs"
 
-[dependencies]
+[target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
 # Tests of the runtime's own machinery, run on threads the collector
@@ -15,3 +15,16 @@ libc = "0.2"
 [[test]]
 name = "runtime"
 harness = false
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.101", features = [
+    "Win32_Security",
+    "Win32_System_Console",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_Kernel",
+    "Win32_System_Memory",
+    "Win32_System_SystemInformation",
+    "Win32_System_SystemServices",
+    "Win32_System_Threading",
+    "Win32_System_WindowsProgramming",
+] }

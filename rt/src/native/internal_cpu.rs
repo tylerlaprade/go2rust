@@ -40,3 +40,8 @@ pub fn sysctlbynameInt32(_name: crate::slice::Slice<u8>) -> (i32, i32) {
 pub fn sysctlbynameBytes(_name: crate::slice::Slice<u8>, _out: crate::slice::Slice<u8>) -> i32 {
     0
 }
+
+#[cfg(windows)]
+pub fn isProcessorFeaturePresent(feature: u32) -> bool {
+    unsafe { windows_sys::Win32::System::Threading::IsProcessorFeaturePresent(feature) != 0 }
+}

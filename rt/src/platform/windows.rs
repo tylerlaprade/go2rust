@@ -1,0 +1,128 @@
+use std::ffi::c_void;
+use std::io::Write;
+use std::ops::Range;
+use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+use std::ptr::{null, null_mut};
+use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::time::Duration;
+use windows_sys::Win32::Foundation::{HANDLE, WAIT_OBJECT_0};
+use windows_sys::Win32::System::Memory::{VirtualAlloc, MEM_COMMIT, MEM_RESERVE, PAGE_READWRITE};
+use windows_sys::Win32::System::SystemServices::IMAGE_TLS_DIRECTORY64;
+use windows_sys::Win32::System::Threading::*;
+
+pub const GOOS: &str = "windows";
+
+macro_rules! linked_slice {
+    ($section:literal, $t:ty) => {{
+        #[used]
+        #[link_section = concat!($section, "$a")]
+        static START: usize = 0;
+        #[used]
+        #[link_section = concat!($section, "$z")]
+        static STOP: usize = 0;
+        let start = std::ptr::addr_of!(START).wrapping_add(1) as usize;
+        let bytes = std::ptr::addr_of!(STOP) as usize - start;
+        assert_eq!(bytes % std::mem::size_of::<$t>(), 0);
+        unsafe { std::slice::from_raw_parts::<'static, $t>(start as *const $t, bytes / std::mem::size_of::<$t>()) }
+    }};
+}
+pub(crate) use linked_slice;
+
+pub(crate) fn reserve(len: usize) -> *mut u8 {
+    unsafe { VirtualAlloc(null(), len, MEM_RESERVE, PAGE_READWRITE).cast() }
+}
+
+pub(crate) fn commit(base: *mut u8, len: usize) {
+    let p = unsafe { VirtualAlloc(base.cast(), len, MEM_COMMIT, PAGE_READWRITE) };
+    assert_eq!(p, base.cast(), "go2rust: cannot commit type data");
+}
+
+pub(crate) fn thread_locals_off_stack() -> Option<Range<*mut u8>> {
+    extern "C" {
+        static _tls_used: IMAGE_TLS_DIRECTORY64;
+    }
+    unsafe {
+        let slots: *const *mut u8;
+        #[cfg(target_arch = "x86_64")]
+        std::arch::asm!("mov {}, gs:[0x58]", out(reg) slots, options(readonly, nostack, preserves_flags));
+        #[cfg(target_arch = "aarch64")]
+        std::arch::asm!("ldr {}, [x18, #0x58]", out(reg) slots, options(readonly, nostack, preserves_flags));
+        let tls = &_tls_used;
+        let index = *(tls.AddressOfIndex as *const u32);
+        let base = *slots.add(index as usize);
+        let len = (tls.EndAddressOfRawData - tls.StartAddressOfRawData) as usize + tls.SizeOfZeroFill as usize;
+        Some(base..base.add(len))
+    }
+}
+
+fn owned(handle: HANDLE) -> OwnedHandle {
+    assert!(!handle.is_null(), "go2rust: {}", std::io::Error::last_os_error());
+    unsafe { OwnedHandle::from_raw_handle(handle) }
+}
+
+pub struct Thread(OwnedHandle);
+
+pub(crate) fn spawn(stack: usize, arg: *mut c_void) -> Thread {
+    unsafe extern "system" fn start(arg: *mut c_void) -> u32 {
+        crate::gc::start(arg);
+        0
+    }
+    Thread(owned(unsafe { CreateThread(null(), stack, Some(start), arg, STACK_SIZE_PARAM_IS_A_RESERVATION, null_mut()) }))
+}
+
+impl Thread {
+    pub fn join(self) {
+        assert_eq!(unsafe { WaitForSingleObject(self.0.as_raw_handle(), INFINITE) }, WAIT_OBJECT_0);
+    }
+
+    pub fn detach(self) {}
+}
+
+pub fn write_fd(fd: i32, bytes: &[u8]) -> isize {
+    let result = match fd {
+        1 => std::io::stdout().lock().write_all(bytes),
+        2 => std::io::stderr().lock().write_all(bytes),
+        _ => panic!("go2rust: unexpected standard descriptor {fd}"),
+    };
+    match result {
+        Ok(()) => bytes.len() as isize,
+        Err(e) => -(e.raw_os_error().unwrap_or(5) as isize),
+    }
+}
+
+pub fn debug_write(fd: usize, p: crate::mem::UPtr, n: i32) -> i32 {
+    if n == 0 {
+        return 0;
+    }
+    write_fd(fd as i32, unsafe { std::slice::from_raw_parts(p.p.cast(), n as usize) }) as i32
+}
+
+pub(crate) struct Alarm(OnceLock<(OwnedHandle, OwnedHandle)>);
+
+impl Alarm {
+    pub(crate) const fn new() -> Self {
+        Self(OnceLock::new())
+    }
+
+    pub(crate) fn ring<T>(&self, _: &MutexGuard<T>) {
+        if let Some((event, _)) = self.0.get() {
+            assert_ne!(unsafe { SetEvent(event.as_raw_handle()) }, 0);
+        }
+    }
+
+    pub(crate) fn wait<'a, T>(&self, lock: &'a Mutex<T>, held: MutexGuard<'a, T>, longest: Option<Duration>) -> MutexGuard<'a, T> {
+        let (event, timer) = self.0.get_or_init(|| unsafe {
+            (owned(CreateEventW(null(), 0, 0, null())), owned(CreateWaitableTimerExW(null(), null(), CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS)))
+        });
+        let handles = [event.as_raw_handle(), timer.as_raw_handle()];
+        if let Some(d) = longest {
+            let due = -(d.as_nanos().div_ceil(100).clamp(1, i64::MAX as u128) as i64);
+            assert_ne!(unsafe { SetWaitableTimer(handles[1], &due, 0, None, null(), 0) }, 0);
+        }
+        drop(held);
+        let count = 1 + u32::from(longest.is_some());
+        let result = unsafe { WaitForMultipleObjects(count, handles.as_ptr(), 0, INFINITE) };
+        assert!(result < count, "go2rust: timer wait failed");
+        lock.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}

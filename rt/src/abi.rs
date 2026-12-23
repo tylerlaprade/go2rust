@@ -743,6 +743,7 @@ pub(crate) mod arena {
         let end = top + n.next_multiple_of(8);
         assert!(end <= base + RESERVE, "go2rust: too much type data");
         while *rooted < end {
+            crate::platform::commit(*rooted as *mut u8, CHUNK);
             crate::gc::add_roots(*rooted as *mut u8, (*rooted + CHUNK) as *mut u8);
             *rooted += CHUNK;
         }

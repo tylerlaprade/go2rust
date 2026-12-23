@@ -48,6 +48,32 @@ fn runtime_lines(root: &str) {
 }
 
 fn link_collector() {
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        println!("cargo:rerun-if-env-changed=VCPKG_ROOT");
+        let triplet = match std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() {
+            Ok("x86_64") => "x64-windows-static-md",
+            Ok("aarch64") => "arm64-windows-static-md",
+            arch => panic!("go2rust: no Windows runtime for {arch:?}"),
+        };
+        if let Some(root) = std::env::var_os("VCPKG_ROOT") {
+            let dir = Path::new(&root).join("installed").join(triplet).join("lib");
+            println!("cargo:rustc-link-search=native={}", dir.display());
+        } else if cfg!(windows) {
+            panic!("go2rust: set VCPKG_ROOT and run vcpkg install bdwgc:{triplet}");
+        }
+        println!("cargo:rustc-link-lib=static=gc");
+        return;
+    }
+    link_unix_collector();
+}
+
+#[cfg(windows)]
+fn link_unix_collector() {
+    panic!("go2rust: cross-linking Unix libgc from Windows needs a Unix linker");
+}
+
+#[cfg(unix)]
+fn link_unix_collector() {
     if let Ok(out) = Command::new("pkg-config").args(["--libs-only-L", "bdw-gc"]).output() {
         if out.status.success() {
             for flag in String::from_utf8_lossy(&out.stdout).split_whitespace() {

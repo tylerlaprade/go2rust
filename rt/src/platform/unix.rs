@@ -96,3 +96,5 @@ pub(crate) fn reserve(len: usize) -> *mut u8 {
     let p = unsafe { libc::mmap(std::ptr::null_mut(), len, libc::PROT_READ | libc::PROT_WRITE, libc::MAP_PRIVATE | libc::MAP_ANONYMOUS | libc::MAP_NORESERVE, -1, 0) };
     if p == libc::MAP_FAILED { std::ptr::null_mut() } else { p.cast() }
 }
+
+pub(crate) fn commit(_base: *mut u8, _len: usize) {}

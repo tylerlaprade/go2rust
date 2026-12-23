@@ -11,16 +11,23 @@ mod unix;
 #[cfg(unix)]
 pub use unix::*;
 
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+pub use windows::*;
+
 #[macro_export]
 macro_rules! linked_entries {
     ($section:literal, $name:ident: [$t:ty; $n:expr] = $entries:expr) => {
         #[used]
         #[cfg_attr(target_os = "linux", link_section = $section)]
         #[cfg_attr(target_os = "macos", link_section = concat!("__DATA,", $section))]
+        #[cfg_attr(windows, link_section = concat!($section, "$m"))]
         static $name: [$t; $n] = $entries;
     };
 }
 
+#[cfg(unix)]
 macro_rules! linked_slice {
     ($section:literal, $t:ty) => {{
         extern "C" {
@@ -40,6 +47,7 @@ macro_rules! linked_slice {
         }
     }};
 }
+#[cfg(unix)]
 pub(crate) use linked_slice;
 
 #[cfg(target_arch = "x86_64")]

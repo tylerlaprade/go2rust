@@ -29,6 +29,7 @@ pub mod regabi;
 pub mod sched;
 pub mod sema;
 pub mod slice;
+#[cfg_attr(windows, path = "platform/windows/stack.rs")]
 pub mod stack;
 pub mod string;
 pub mod types;

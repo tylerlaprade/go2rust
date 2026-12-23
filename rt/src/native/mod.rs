@@ -84,6 +84,7 @@ pub(crate) fn fatal(msg: &GoString) -> ! {
     std::process::exit(2)
 }
 
+#[cfg(unix)]
 pub(crate) fn errno() -> i32 {
     std::io::Error::last_os_error().raw_os_error().unwrap_or(0)
 }
