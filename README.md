@@ -9,8 +9,7 @@ The last Go program you'll ever need!
 
 A conservative Go-to-Rust transpiler that prioritizes correctness over performance.
 
-Translated programs build and run on macOS and Linux. A change that breaks
-either one is a bug.
+Translated programs must build and run on every [supported target](#supported-targets).
 
 ## Usage
 
@@ -55,8 +54,8 @@ specification leaves the order of evaluation open, it follows gc's: a
 Go-to-Go pass (`order/`) moves the calls gc makes before a statement's
 other operands into variables first.
 
-The programs it writes do not run on macOS yet: the runtime builds only on
-Linux. That is a bug, and the translator in `go/` does not have it.
+On macOS, keep the Cargo build directory if the program needs Go source
+positions at runtime. Moving just the executable can lose those positions.
 
 Calling a value method on a nil `*T` through an interface always panics with
 `value method main.T.F called using nil *T pointer`; where Go 1.27's compiler
@@ -83,9 +82,16 @@ tools/rules_selfhost.sh
 It needs Go 1.27, whose standard library the runtime matches, and stops at
 once when the `go` command is another release.
 
-One translation covers macOS and Linux, on arm64 and amd64, whichever
-system wrote it. A Go file with a build constraint becomes a module with
-the matching `#[cfg]`, and everything the four targets share is written
+### Supported targets
+
+- `darwin/amd64`
+- `darwin/arm64`
+- `linux/amd64`
+- `linux/arm64`
+
+One translation covers every target above, whichever system wrote it.
+A Go file with a build constraint becomes a module with
+the matching `#[cfg]`, and everything the targets share is written
 once. `-targets linux/amd64,linux/arm64` translates for fewer. The
 translator stops, naming the target, when the program does not type-check
 for one of them, and names on stderr each of the program's Go files that
