@@ -1,12 +1,25 @@
 name: Rule emitter setup
 description: Installs Go, rustfmt and Boehm GC on macOS or Linux
 
+inputs:
+  go:
+    description: A Go release to use in place of go.mod's, such as go1.28rc1
+    default: ""
+
 runs:
   using: composite
   steps:
     - uses: actions/setup-go@v5
       with:
         go-version-file: go.mod
+    - name: Move to the Go release asked for
+      if: inputs.go != ''
+      shell: bash
+      env:
+        GO: ${{ inputs.go }}
+      run: |
+        go run ./tools/newest-go -move "$GO"
+        echo "GOTOOLCHAIN=$GO" >> "$GITHUB_ENV"
     - name: Install Boehm GC on Linux
       if: runner.os == 'Linux'
       shell: bash
