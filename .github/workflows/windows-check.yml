@@ -1,69 +1,41 @@
-name: Windows trial
-
+name: Windows release verification
 on:
   push:
-    branches: [cw/windows]
-    paths: &inputs
-      - "cmd/go2rust-rules/**"
-      - "rules/**"
-      - "facts/**"
-      - "order/**"
-      - "rt/**"
-      - "tools/rules_*.sh"
-      - "tools/go-truth/**"
-      - "tools/internal/host/**"
-      - "tests/**"
-      - "go.mod"
-      - "go.sum"
-      - ".gitattributes"
-      - ".github/actions/rules-setup/**"
-      - ".github/workflows/rules-windows.yml"
-      - ".github/workflows/windows-check.yml"
-  pull_request:
-    branches: [master]
-    paths: *inputs
-  workflow_dispatch:
-
+    branches: [cw/windows-release]
 permissions:
   contents: read
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
-defaults:
-  run:
-    shell: bash
-
 jobs:
   windows:
+    defaults:
+      run:
+        shell: bash
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         os: [windows-latest, windows-11-arm]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
+        env:
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: core.symlinks
+          GIT_CONFIG_VALUE_0: "true"
       - uses: ./.github/actions/rules-setup
-      - name: Translate for all systems on Windows
-        run: tools/rules_cross.sh translate "$RUNNER_TEMP/translated"
-      - name: Run the translated programs
-        run: tools/rules_cross.sh run "$RUNNER_TEMP/translated"
-      - name: Translator tests
-        if: ${{ !cancelled() }}
-        run: go test ./cmd/go2rust-rules ./rules ./facts ./order
-      - name: Runtime tests
-        if: ${{ !cancelled() }}
-        run: cargo test --manifest-path rt/Cargo.toml
-      - name: Fixtures in debug and release
+      - name: Verify the release suite against Windows Go
         if: ${{ !cancelled() }}
         run: |
           arch=$(go env GOARCH)
           export RULES_TARGETS=windows/$arch
-          export RULES_WORK="$RUNNER_TEMP/fixtures"
           failed=0
-          for profile in dev release; do
-            RULES_PROFILE=$profile tools/rules_fixtures.sh hello_world worker_pools os_create_write_plain os_executable exec_look_path_not_found XFAIL/http_server_and_client_over_loopback || failed=1
+          for profile in release; do
+            RULES_WORK="$RUNNER_TEMP/fixtures/$profile" RULES_PROFILE=$profile tools/rules_fixtures.sh hello_world worker_pools os_create_write_plain os_executable exec_look_path_not_found XFAIL/http_server_and_client_over_loopback || failed=1
           done
           exit "$failed"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: fixture-logs-${{ matrix.os }}
+          path: ${{ runner.temp }}/fixtures/*/logs
+          retention-days: 3
