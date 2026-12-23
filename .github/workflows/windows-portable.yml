@@ -1,7 +1,6 @@
 name: Standalone Windows programs
 on:
-  push:
-    branches: [cw/windows-portable]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
