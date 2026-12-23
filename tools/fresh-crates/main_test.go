@@ -359,6 +359,29 @@ exec %q "$@"
 	}
 }
 
+func TestFourTargetsTakeLittleMoreMemoryThanTwo(t *testing.T) {
+	const mostTimesTheMemoryOfTwo = 1.4
+	program, err := filepath.Abs("../../tests/XFAIL/http_client")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newScene(t)
+	peak := func(targets []string) float64 {
+		s.translation.targets = strings.Join(targets, ",")
+		dir := filepath.Join(s.dir, fmt.Sprint(len(targets)))
+		most, err := s.translation.peakMemory(program, filepath.Join(dir, "cache"), filepath.Join(dir, "out"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return float64(most)
+	}
+	two, four := peak(everyTarget[2:]), peak(everyTarget)
+	t.Logf("four targets take %.2f times the memory of two", four/two)
+	if four > mostTimesTheMemoryOfTwo*two {
+		t.Errorf("four targets take %.2f times the memory of two, more than %.1f: the translator holds more than two targets' packages at once", four/two, mostTimesTheMemoryOfTwo)
+	}
+}
+
 func TestDifferencesNamesEveryKindOfDifference(t *testing.T) {
 	fresh := tree{"a": []byte("1\n2\n"), "b": []byte("x"), "c": []byte("y")}
 	kept := tree{"a": []byte("1\n3\n"), "c": []byte("y"), "d": []byte("z")}

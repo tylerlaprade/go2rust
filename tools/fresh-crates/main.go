@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
 	"go2rust/rules"
 )
@@ -97,12 +98,17 @@ type translation struct {
 }
 
 func (t translation) run(program, cache, out string) error {
+	_, err := t.peakMemory(program, cache, out)
+	return err
+}
+
+func (t translation) peakMemory(program, cache, out string) (int64, error) {
 	cmd := exec.Command(t.translator, "-runtime", t.runtime, "-targets", t.targets, "-cache", cache, program, out)
 	cmd.Env = append(os.Environ(), t.environment...)
 	if text, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("translate %s: %w\n%s", program, err, text)
+		return 0, fmt.Errorf("translate %s: %w\n%s", program, err, text)
 	}
-	return nil
+	return cmd.ProcessState.SysUsage().(*syscall.Rusage).Maxrss, nil
 }
 
 func (t translation) checkSample(programs []string, work string) ([]string, error) {
