@@ -54,8 +54,15 @@ specification leaves the order of evaluation open, it follows gc's: a
 Go-to-Go pass (`order/`) moves the calls gc makes before a statement's
 other operands into variables first.
 
-On macOS, keep the Cargo build directory if the program needs Go source
-positions at runtime. Moving just the executable can lose those positions.
+On macOS and Linux, use `cargo build --release` to distribute a program. The executable
+carries the Go file names, line numbers and function names used by
+`runtime.Caller`, logs and panic traces. Keep the generated Cargo profile's
+line tables through linking. You can strip the release executable afterward.
+
+Debug builds use the compiler's line information directly. On macOS and
+Windows, keep the build directory with the debug executable. If the
+information is missing, the program warns once and reports no location.
+Windows release builds do not yet have Go source positions.
 
 Calling a value method on a nil `*T` through an interface always panics with
 `value method main.T.F called using nil *T pointer`; where Go 1.27's compiler

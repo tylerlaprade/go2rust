@@ -6,6 +6,10 @@ use std::path::Path;
 use std::process::Command;
 
 fn main() {
+    println!("cargo:rustc-check-cfg=cfg(go_debug)");
+    if std::env::var("PROFILE").unwrap() == "debug" {
+        println!("cargo:rustc-cfg=go_debug");
+    }
     let out = Command::new("go").args(["env", "GOROOT", "GOVERSION"]).output();
     let (root, version) = match out {
         Ok(o) if o.status.success() => {
