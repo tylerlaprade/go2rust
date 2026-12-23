@@ -324,10 +324,10 @@ go_metadata! {
         exported [embedded] Rectangle: Rectangle,
         exported Label: GoString,
     }
-    promoted Area() -> f64 = "Area() float64" => { |v_| Rectangle::Area(v_.Rectangle), |p_| Rectangle::Area(addr!(p_.Rectangle).load()) };
-    promoted Height() -> f64 = "Height() float64" => { |v_| Rectangle::Height(v_.Rectangle), |p_| Rectangle::Height(addr!(p_.Rectangle).load()) };
-    promoted Perimeter() -> f64 = "Perimeter() float64" => { |v_| Rectangle::Perimeter(v_.Rectangle), |p_| Rectangle::Perimeter(addr!(p_.Rectangle).load()) };
+    promoted Area() -> f64 = "Area() float64" => { |v_| Rectangle::Area(v_.Rectangle), |p_| Rectangle::Area(get!(p_.Rectangle)) };
+    promoted Height() -> f64 = "Height() float64" => { |v_| Rectangle::Height(v_.Rectangle), |p_| Rectangle::Height(get!(p_.Rectangle)) };
+    promoted Perimeter() -> f64 = "Perimeter() float64" => { |v_| Rectangle::Perimeter(v_.Rectangle), |p_| Rectangle::Perimeter(get!(p_.Rectangle)) };
     pointer Scale(a0_: f64) -> () = "Scale(float64)";
     pointer String_ as "String"() -> GoString = "String() string";
-    promoted Width() -> f64 = "Width() float64" => { |v_| Rectangle::Width(v_.Rectangle), |p_| Rectangle::Width(addr!(p_.Rectangle).load()) };
+    promoted Width() -> f64 = "Width() float64" => { |v_| Rectangle::Width(v_.Rectangle), |p_| Rectangle::Width(get!(p_.Rectangle)) };
 }

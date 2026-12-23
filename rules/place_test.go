@@ -9,7 +9,9 @@ func TestPointerProjections(t *testing.T) {
 	rust := emitTypes(t, `package p
 type Part struct{ Count int }
 func (p *Part) Inc() { p.Count++ }
+func (p Part) Total() int { return p.Count }
 type Outer struct{ Part }
+type Nested struct{ Outer }
 type Link struct{ *Part }
 type Grid [2][3]int
 func Field(p *Part) *int { return &p.Count }
@@ -20,6 +22,8 @@ func Update(g *Grid, x, y, n int) { g[y][x] = n }
 		"get!(p.Count)", "set!(p.Count = ", "addr!(p.Count)",
 		"get!(g.0[go_index(", "set!(g.0[go_index(",
 		"Part::Inc(addr!(p_.Part))", "Part::Inc(get!(p_.Part))",
+		"Part::Total(get!(p_.Part))", "Part::Total(get!(p_.Part).load())",
+		"Part::Total(get!(p_.Outer.Part))", "Part::Inc(addr!(p_.Outer.Part))",
 	} {
 		if !strings.Contains(rust, want) {
 			t.Errorf("missing %q in:\n%s", want, rust)
