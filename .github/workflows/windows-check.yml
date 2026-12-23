@@ -19,10 +19,33 @@ jobs:
         run: |
           go build -o rules.exe ./cmd/go2rust-rules
           ./rules.exe -targets windows/amd64 -runtime rt -cache "$PWD/std" tests/hello_world "$PWD/hello"
-      - name: Compare against Go on Windows
+      - name: Build with the static collector
+        shell: pwsh
+        run: |
+          $env:VCPKG_ROOT = $env:VCPKG_INSTALLATION_ROOT
+          vcpkg install bdwgc:x64-windows-static-md
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo build --manifest-path hello/Cargo.toml --message-format short
+      - uses: actions/upload-artifact@v4
+        with:
+          name: executable
+          path: hello/target/debug/hello.exe
+          if-no-files-found: error
+  compare:
+    needs: hello
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@v4
+        with:
+          name: executable
+      - name: Compare with native Go on a fresh runner
         shell: bash
         run: |
-          go build -o truth.exe ./tools/go-truth
+          go build -p 2 -o truth.exe ./tools/go-truth
           ./truth.exe -jobs 2 tests/hello_world
-          cargo build --manifest-path hello/Cargo.toml
-          ./truth.exe -program "$PWD/hello/target/debug/hello.exe" tests/hello_world
+          ./truth.exe -program "$PWD/hello.exe" tests/hello_world
