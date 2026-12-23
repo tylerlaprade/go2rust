@@ -55,7 +55,12 @@ fn read_object(
         if !sym.is_definition() {
             continue;
         }
-        if let Some(&(address, len)) = symbols.get(sym.name_bytes()?) {
+        let name = sym.name()?;
+        let key = match name.rsplit_once(".llvm.") {
+            Some((base, n)) if !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) => base,
+            _ => name,
+        };
+        if let Some(&(address, len)) = symbols.get(key.as_bytes()) {
             addresses.push((sym.address(), address, len));
         }
     }
