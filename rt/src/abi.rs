@@ -39,9 +39,6 @@ pub struct AbiType {
 }
 
 pub const TFLAG_UNCOMMON: u8 = 1 << 0;
-#[cfg(not(go127))]
-pub const KIND_DIRECT_IFACE: u8 = 1 << 5;
-#[cfg(go127)]
 pub const TFLAG_DIRECT_IFACE: u8 = 1 << 5;
 /// The kind's bits of `kind_`.
 pub const KIND_MASK: u8 = (1 << 5) - 1;
@@ -111,8 +108,6 @@ pub struct InterfaceType {
     pub methods: RawSlice<Imethod>,
 }
 
-/// `abi.SwissMapType`. The runtime's maps are its own: reflect reaches
-/// them through the runtime's hooks, and the group fields are zero.
 #[repr(C)]
 pub struct MapType {
     pub t: AbiType,
@@ -121,15 +116,9 @@ pub struct MapType {
     pub group: *const AbiType,
     pub hasher: Func<dyn Fn(UPtr, usize) -> usize + Send + Sync>,
     pub group_size: usize,
-    #[cfg(not(go127))]
-    pub slot_size: usize,
-    #[cfg(go127)]
     pub keys_off: usize,
-    #[cfg(go127)]
     pub key_stride: usize,
-    #[cfg(go127)]
     pub elems_off: usize,
-    #[cfg(go127)]
     pub elem_stride: usize,
     pub elem_off: usize,
     pub flags: u32,
@@ -549,9 +538,6 @@ fn made_descriptor(a: &AbiType) -> &'static Type {
         ops: crate::iface::Ops::None,
         ptr: None,
         slice_of: None,
-        #[cfg(not(go127))]
-        direct: a.kind_ & KIND_DIRECT_IFACE != 0,
-        #[cfg(go127)]
         direct: a.tflag & TFLAG_DIRECT_IFACE != 0,
         abi: AbiSlot { state: AtomicU8::new(BUILT), ptr: AtomicPtr::new(a as *const AbiType as *mut AbiType) },
     }));
@@ -967,7 +953,6 @@ unsafe fn fill(t: &'static Type, p: *mut AbiType) {
     if regular_memory(t) {
         tflag |= TFLAG_REGULAR_MEMORY;
     }
-    #[cfg(go127)]
     if t.direct {
         tflag |= TFLAG_DIRECT_IFACE;
     }
@@ -984,9 +969,6 @@ unsafe fn fill(t: &'static Type, p: *mut AbiType) {
         tflag,
         align_: align,
         field_align_: align,
-        #[cfg(not(go127))]
-        kind_: t.kind as u8 | if t.direct { KIND_DIRECT_IFACE } else { 0 },
-        #[cfg(go127)]
         kind_: t.kind as u8,
         equal,
         gcdata,
@@ -1035,17 +1017,10 @@ unsafe fn fill(t: &'static Type, p: *mut AbiType) {
                 let layout = MapGroupLayout::of(k(), e());
                 (*m).group = layout.group_type();
                 (*m).group_size = layout.group_size;
-                #[cfg(not(go127))]
-                {
-                    (*m).slot_size = layout.slot_size;
-                }
-                #[cfg(go127)]
-                {
-                    (*m).keys_off = layout.slots_off;
-                    (*m).key_stride = layout.slot_size;
-                    (*m).elems_off = layout.slots_off + layout.elem_off;
-                    (*m).elem_stride = layout.slot_size;
-                }
+                (*m).keys_off = layout.slots_off;
+                (*m).key_stride = layout.slot_size;
+                (*m).elems_off = layout.slots_off + layout.elem_off;
+                (*m).elem_stride = layout.slot_size;
                 (*m).elem_off = layout.elem_off;
                 (*m).flags = layout.flags;
             }

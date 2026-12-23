@@ -9,12 +9,7 @@ const GO_MAX_ALLOC: usize = 1 << 48;
 const _: () = assert!(std::mem::align_of::<Map_>() <= std::mem::align_of::<usize>());
 const _: () = assert!(std::mem::align_of::<Iter>() <= std::mem::align_of::<usize>());
 
-#[cfg(not(go127))]
-use abi::SwissMapType as GoMapType;
-#[cfg(go127)]
-use abi::MapType as GoMapType;
 
-#[cfg(go127)]
 macro_rules! same_layout {
     ($go:ident, $ours:ident, $($field:ident $our_field:ident),*) => {
         const _: () = {
@@ -27,34 +22,20 @@ macro_rules! same_layout {
     };
 }
 
-#[cfg(go127)]
 same_layout!(Type, AbiType, Size___ size_, PtrBytes ptr_bytes, Hash_ hash_, TFlag tflag, Align___ align_, FieldAlign___ field_align_, Kind___ kind_, Equal equal, GCData gcdata, Str str_, PtrToThis ptr_to_this);
-#[cfg(go127)]
 same_layout!(UncommonType, UncommonType, PkgPath pkg_path, Mcount mcount, Xcount xcount, Moff moff, _blank4 unused);
-#[cfg(go127)]
 same_layout!(Method, Method, Name name, Mtyp mtyp, Ifn ifn, Tfn tfn);
-#[cfg(go127)]
 same_layout!(Imethod, Imethod, Name name, Typ typ);
-#[cfg(go127)]
 same_layout!(ArrayType, ArrayType, Type t, Elem elem, Slice_ slice, Len len);
-#[cfg(go127)]
 same_layout!(ChanType, ChanType, Type t, Elem elem, Dir dir);
-#[cfg(go127)]
 same_layout!(FuncType, FuncType, Type t, InCount in_count, OutCount out_count);
-#[cfg(go127)]
 same_layout!(InterfaceType, InterfaceType, Type t, PkgPath pkg_path, Methods methods);
-#[cfg(go127)]
 same_layout!(MapType, MapType, Type t, Key key, Elem elem, Group group, Hasher hasher, GroupSize group_size, KeysOff keys_off, KeyStride key_stride, ElemsOff elems_off, ElemStride elem_stride, ElemOff elem_off, Flags flags);
-#[cfg(go127)]
 same_layout!(PtrType, PtrType, Type t, Elem elem);
-#[cfg(go127)]
 same_layout!(SliceType, SliceType, Type t, Elem elem);
-#[cfg(go127)]
 same_layout!(StructField, StructField, Name name, Typ typ, Offset offset);
-#[cfg(go127)]
 same_layout!(StructType, StructType, Type t, PkgPath pkg_path, Fields fields);
 
-#[cfg(go127)]
 const _: () = {
     assert!(abi::TFlagUncommon.0 == gort::abi::TFLAG_UNCOMMON);
     assert!(abi::TFlagNamed.0 == gort::abi::TFLAG_NAMED);
@@ -69,8 +50,8 @@ const _: () = {
     assert!(abi::MapMaxElemBytes as usize == gort::abi::MAP_MAX_INLINE_BYTES);
 };
 
-fn map_type(typ: *const MapType) -> Ptr<GoMapType> {
-    Ptr::from_raw(typ as *mut GoMapType)
+fn map_type(typ: *const MapType) -> Ptr<abi::MapType> {
+    Ptr::from_raw(typ as *mut abi::MapType)
 }
 
 fn map(m: *mut u8) -> Ptr<Map_> {
@@ -120,7 +101,6 @@ unsafe fn iter_next(it: *mut u8) -> (*const u8, *const u8) {
     (Iter::Key(it).p as *const u8, Iter::Elem(it).p as *const u8)
 }
 
-#[cfg(go127)]
 unsafe fn memhash(p: *const u8, seed: usize, len: usize) -> usize {
     crate::MemHash(key(p), seed, len)
 }
@@ -135,12 +115,10 @@ static RUNTIME: MapRuntime = MapRuntime {
     clear,
     iter_init,
     iter_next,
-    #[cfg(go127)]
     memhash,
 };
 
 pub fn install() {
-    #[cfg(go127)]
     crate::AlgInit();
     gort::map::install(&RUNTIME)
 }

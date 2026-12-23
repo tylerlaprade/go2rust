@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-const goRelease = "go1.24"
+const goRelease = "go1.27"
 
 func checkRelease(srcDir string) error {
 	cmd := exec.Command("go", "env", "GOVERSION")

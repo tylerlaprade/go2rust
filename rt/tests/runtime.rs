@@ -329,10 +329,10 @@ mod abi_data {
         let x = Ptr::new(5isize);
         let i = gort::iface::Iface::new(x);
         assert_eq!(i.w, x.raw() as *const u8, "a pointer is its interface's data word");
-        assert!(i.t.unwrap().kind_ & KIND_DIRECT_IFACE != 0);
+        assert!(i.t.unwrap().tflag & TFLAG_DIRECT_IFACE != 0);
         assert_eq!(i.val_opt().and_then(|v| v.downcast_ref::<Ptr<isize>>()).map(|p| p.load()), Some(5));
         let s = gort::iface::Iface::new(GoString::lit("s"));
-        assert!(s.t.unwrap().kind_ & KIND_DIRECT_IFACE == 0);
+        assert!(s.t.unwrap().tflag & TFLAG_DIRECT_IFACE == 0);
     }
 
     pub fn methods_are_in_the_uncommon_type() {

@@ -12,7 +12,7 @@ func TestOnlyTheRuntimesReleaseIsAccepted(t *testing.T) {
 		goRelease + ".13":  true,
 		goRelease + "0.1":  false,
 		"go1.23.4":         false,
-		"go1.27.5":         false,
+		"go1.26.12":        false,
 		"devel go1.28-abc": false,
 	} {
 		err := matchRelease(version)

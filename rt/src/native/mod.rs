@@ -35,9 +35,7 @@ pub mod internal_runtime_exithook;
 pub mod internal_runtime_maps;
 pub mod internal_runtime_sys;
 #[cfg(target_os = "linux")]
-pub mod internal_runtime_syscall;
-#[cfg(target_os = "linux")]
-pub use internal_runtime_syscall as internal_runtime_syscall_linux;
+pub mod internal_runtime_syscall_linux;
 pub mod internal_sync;
 pub mod internal_synctest;
 pub mod internal_syscall_unix;
