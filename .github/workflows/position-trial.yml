@@ -23,6 +23,7 @@ jobs:
         shell: bash
         run: |
           git -C trial diff 7ffc67429 HEAD -- rt/build.rs | git apply
+          cp trial/cmd/go2rust-rules/positions.go cmd/go2rust-rules/
           cp -R trial/rt/positions/. rt/positions/
           cp -R trial/rt/src/lines/. rt/src/lines/
           cp trial/rt/src/{lines,panic}.rs rt/src/
@@ -45,3 +46,21 @@ jobs:
           ./rules.exe -targets windows/amd64 -runtime rt -cache "$PWD/std" ./tools/testdata/positions "$PWD/out/positions"
           GO2RUST_LINK_STATS="$PWD/times" go run ./tools/positions "$PWD/out/positions" || { cat times || true; exit 1; }
           cat times
+
+  mac:
+    runs-on: ${{matrix.os}}
+    timeout-minutes: 80
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: Moved programs
+        run: |
+          go build -o "$RUNNER_TEMP/translate" ./cmd/go2rust-rules
+          "$RUNNER_TEMP/translate" -runtime "$PWD/rt" -cache "$RUNNER_TEMP/cache" "$PWD/tools/testdata/positions" "$RUNNER_TEMP/positions"
+          go run ./tools/positions "$RUNNER_TEMP/positions"
+      - name: Release stacks
+        run: RULES_PROFILE=release RULES_JOBS=3 tools/rules_fixtures.sh XFAIL/call_stacks_report_go_positions
