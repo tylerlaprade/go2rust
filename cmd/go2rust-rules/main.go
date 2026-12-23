@@ -644,6 +644,11 @@ func rustFormatter() formatterProgram {
 }
 
 func formatEachFileOnce(rustfmt, dir, rootFile string, changed []string) error {
+	config := filepath.Join(dir, "rustfmt.toml")
+	if err := os.WriteFile(config, []byte("newline_style = \"Unix\"\n"), 0o644); err != nil {
+		return err
+	}
+	style := []string{"--edition", "2021", "--config-path", config}
 	rootPath := filepath.Join(dir, rootFile)
 	rootChanged := false
 	var modules []string
@@ -656,28 +661,24 @@ func formatEachFileOnce(rustfmt, dir, rootFile string, changed []string) error {
 	}
 	var modulesErr, rootErr error
 	if len(modules) > 0 {
-		out, err := exec.Command(rustfmt, append(ownStyle(), modules...)...).CombinedOutput()
+		out, err := exec.Command(rustfmt, append(style, modules...)...).CombinedOutput()
 		if err != nil {
 			modulesErr = fmt.Errorf("%w\n%s", err, out)
 		}
 	}
 	if rootChanged {
-		rootErr = formatWithoutItsModules(rustfmt, rootPath)
+		rootErr = formatWithoutItsModules(rustfmt, rootPath, style)
 	}
 	return errors.Join(modulesErr, rootErr)
 }
 
-func ownStyle() []string {
-	return []string{"--edition", "2021", "--config-path", os.DevNull}
-}
-
-func formatWithoutItsModules(rustfmt, path string) error {
+func formatWithoutItsModules(rustfmt, path string, style []string) error {
 	text, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
 	var formatted, problems bytes.Buffer
-	cmd := exec.Command(rustfmt, ownStyle()...)
+	cmd := exec.Command(rustfmt, style...)
 	cmd.Dir = filepath.Dir(path)
 	cmd.Stdin = bytes.NewReader(text)
 	cmd.Stdout = &formatted
