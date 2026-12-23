@@ -9,10 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 )
-
-var parsedSources sync.Map
 
 var (
 	commentMark   = regexp.MustCompile("/\\*\x01([CDHTU])(\\d+)(?::(\\d+))?\\*/\n?")
@@ -95,7 +92,7 @@ func (t *rustText) blankLine() {
 	}
 }
 
-func withComments(rust string, fset *token.FileSet, file *ast.File) (string, error) {
+func withComments(rust string, fset *token.FileSet, file *ast.File, parsed sourceReader) (string, error) {
 	marks := commentMark.FindAllStringSubmatchIndex(rust, -1)
 	if len(marks) == 0 {
 		return rust, nil
@@ -103,11 +100,11 @@ func withComments(rust string, fset *token.FileSet, file *ast.File) (string, err
 	source := goSource{file: fset.File(file.Package)}
 	comments := goComments(file)
 	if len(comments) > 0 {
-		text, parsed := parsedSources.Load(source.file.Name())
-		if !parsed {
+		text, read := parsed(source.file.Name())
+		if !read {
 			return "", fmt.Errorf("%s was not parsed by this translation", source.file.Name())
 		}
-		source.text = text.([]byte)
+		source.text = text
 	}
 	places := make([]*commentPlace, 0, len(marks))
 	for _, m := range marks {

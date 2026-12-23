@@ -84,21 +84,22 @@ func forEach(targets []string, do func(i int, target string) error) error {
 	return errors.Join(errs...)
 }
 
-func load(mode packages.LoadMode, srcDir, target string, paths []string) ([]*packages.Package, error) {
+func load(mode packages.LoadMode, srcDir, target string, paths []string, parsed *sync.Map) ([]*packages.Package, error) {
 	goos, goarch, _ := strings.Cut(target, "/")
 	return packages.Load(&packages.Config{
 		Mode: mode,
 		Dir:  srcDir,
 		Env:  append(os.Environ(), "CGO_ENABLED=0", "GOFLAGS=-tags=purego,math_big_pure_go", "GOOS="+goos, "GOARCH="+goarch),
 		ParseFile: func(fset *token.FileSet, filename string, src []byte) (*ast.File, error) {
-			parsedSources.Store(filename, src)
+			parsed.Store(filename, src)
 			return parser.ParseFile(fset, filename, src, parser.AllErrors|parser.ParseComments)
 		},
 	}, append([]string{"."}, paths...)...)
 }
 
-func sharedPackages(srcDir string, adapters, targets []string) ([][]string, error) {
+func sharedPackages(srcDir string, adapters, targets []string) ([][]string, [][]*packages.Package, error) {
 	extra := make([][]string, len(targets))
+	graphs := make([][]*packages.Package, len(targets))
 	built := make([]map[string]bool, len(targets))
 	absent := make([]map[string]bool, len(targets))
 	for {
@@ -106,10 +107,11 @@ func sharedPackages(srcDir string, adapters, targets []string) ([][]string, erro
 			if built[i] != nil && len(extra[i]) == 0 {
 				return nil
 			}
-			pkgs, err := load(packages.NeedName|packages.NeedFiles|packages.NeedImports|packages.NeedDeps|packages.NeedModule, srcDir, target, slices.Concat(adapters, extra[i]))
+			pkgs, err := load(packages.NeedName|packages.NeedFiles|packages.NeedImports|packages.NeedDeps|packages.NeedModule, srcDir, target, slices.Concat(adapters, extra[i]), &sync.Map{})
 			if err != nil {
 				return err
 			}
+			graphs[i] = pkgs
 			built[i] = map[string]bool{}
 			packages.Visit(pkgs, translatesImports, func(p *packages.Package) {
 				if p.Module == nil && len(p.GoFiles) > 0 && p.Name != "main" {
@@ -119,7 +121,7 @@ func sharedPackages(srcDir string, adapters, targets []string) ([][]string, erro
 			return nil
 		})
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		again := false
 		for i := range targets {
@@ -143,7 +145,7 @@ func sharedPackages(srcDir string, adapters, targets []string) ([][]string, erro
 			sort.Strings(extra[i])
 		}
 		if !again {
-			return extra, nil
+			return extra, graphs, nil
 		}
 	}
 }

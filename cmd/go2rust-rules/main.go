@@ -12,6 +12,7 @@ import (
 	"flag"
 	"fmt"
 	"go/ast"
+	"go/token"
 	"go/types"
 	"io/fs"
 	"os"
@@ -20,6 +21,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 
 	"golang.org/x/tools/go/packages"
 
@@ -44,7 +46,7 @@ func main() {
 }
 
 func run(srcDir, outDir, rtDir, cacheDir string, targets []string) error {
-	translators, formatter, err := loadForTargets(srcDir, rtDir, cacheDir, targets)
+	translators, formatter, err := planForTargets(srcDir, rtDir, cacheDir, targets)
 	if err != nil {
 		return err
 	}
@@ -61,7 +63,7 @@ func run(srcDir, outDir, rtDir, cacheDir string, targets []string) error {
 	return writeCrates(translators, formatter)
 }
 
-func loadForTargets(srcDir, rtDir, cacheDir string, targets []string) ([]*translator, formatterProgram, error) {
+func planForTargets(srcDir, rtDir, cacheDir string, targets []string) ([]*translator, formatterProgram, error) {
 	formatter := rustFormatter()
 	executable, err := translatorHash()
 	if err != nil {
@@ -93,20 +95,22 @@ func loadForTargets(srcDir, rtDir, cacheDir string, targets []string) ([]*transl
 	if err := checkRelease(srcDir); err != nil {
 		return nil, formatter, err
 	}
-	extra, err := sharedPackages(srcDir, sortedPaths(adapters), targets)
+	extra, graphs, err := sharedPackages(srcDir, sortedPaths(adapters), targets)
 	if err != nil {
 		return nil, formatter, err
 	}
+	listed := &listing{fset: token.NewFileSet()}
 	translators := make([]*translator, len(targets))
 	err = forEach(targets, func(i int, target string) error {
-		translators[i] = &translator{target: target, rt: rtDir, cache: cacheFor(cacheDir, targets), done: map[string]string{}, crates: map[string]*crate{}, adapters: adapters, settings: settings}
-		return translators[i].load(srcDir, extra[i])
+		translators[i] = &translator{target: target, rt: rtDir, cache: cacheFor(cacheDir, targets), done: map[string]string{}, crates: map[string]*crate{}, adapters: adapters, settings: settings, srcDir: srcDir, extra: extra[i]}
+		return translators[i].plan(graphs[i], listed)
 	})
 	return translators, formatter, err
 }
 
-func (t *translator) load(srcDir string, extra []string) error {
-	pkgs, err := load(packages.LoadAllSyntax|packages.NeedModule, srcDir, t.target, slices.Concat(sortedPaths(t.adapters), extra))
+func (t *translator) load() error {
+	extra := t.extra
+	pkgs, err := load(packages.LoadAllSyntax|packages.NeedModule, t.srcDir, t.target, slices.Concat(sortedPaths(t.adapters), extra), &t.parsed)
 	if err != nil {
 		return err
 	}
@@ -126,11 +130,14 @@ func (t *translator) load(srcDir string, extra []string) error {
 	})
 	t.ownFiles(pkgs)
 	t.roots = pkgs
-	t.plan(slices.Concat(pkgs, t.shared))
+	t.read = t.crateKeys(slices.Concat(pkgs, t.shared), t.pushed, t.parsedSource)
 	return nil
 }
 
 func (t *translator) program(outDir string) error {
+	if err := t.load(); err != nil {
+		return err
+	}
 	adapters := t.adapters
 	var program []*packages.Package
 	for _, p := range t.roots {
@@ -154,7 +161,8 @@ func (t *translator) program(outDir string) error {
 			return err
 		}
 	}
-	t.runtimeSources = nil
+	t.runtimeSources, t.roots, t.shared = nil, nil, nil
+	t.parsed.Clear()
 	return nil
 }
 
@@ -225,8 +233,11 @@ type translator struct {
 	excluded       map[string]bool
 	roots, shared  []*packages.Package
 	settings       string
-	planned        map[string]string
+	srcDir         string
+	extra          []string
+	planned, read  map[string]string
 	current        map[string]bool
+	parsed         sync.Map
 }
 
 // pushedLinknames are the functions a package implements for another
@@ -372,6 +383,9 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 		dir = filepath.Join(t.cache, rules.CrateName(p.PkgPath))
 	}
 	if t.current[dir] {
+		if t.read[p.PkgPath] != t.planned[p.PkgPath] {
+			return "", fmt.Errorf("%s for %s is not what was listed when its crate was found current: its sources changed during the translation, so run it again", p.PkgPath, t.target)
+		}
 		t.done[p.PkgPath] = dir
 		return dir, nil
 	}
@@ -387,7 +401,7 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	f := facts.Compute(p.TypesInfo, p.Syntax)
 	e := rules.New(f, p.Types)
 	var mods []string
-	c := &crate{fset: p.Fset, files: map[string]rustFile{}, deps: map[string]string{}, key: t.planned[p.PkgPath]}
+	c := &crate{fset: p.Fset, files: map[string]rustFile{}, deps: map[string]string{}, key: t.read[p.PkgPath]}
 	symbols := p.PkgPath
 	if p.Name == "main" {
 		// gc names a command's functions main.f, whatever its path.
@@ -397,7 +411,7 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	for i, file := range p.Syntax {
 		name := moduleName(p.CompiledGoFiles[i])
 		mods = append(mods, name)
-		text, err := withComments(e.File(file), p.Fset, file)
+		text, err := withComments(e.File(file), p.Fset, file, t.parsedSource)
 		if err != nil {
 			return "", err
 		}

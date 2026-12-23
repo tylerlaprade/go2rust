@@ -3,9 +3,11 @@ package main
 import (
 	"bytes"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"golang.org/x/tools/go/packages"
@@ -33,7 +35,7 @@ func translateForLinux(t *testing.T, cache, program string) {
 
 func reusedForLinux(t *testing.T, cache, program string) map[string]bool {
 	t.Helper()
-	translators, _, err := loadForTargets(reuseProgram(t, program), "", cache, forLinux)
+	translators, _, err := planForTargets(reuseProgram(t, program), "", cache, forLinux)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +239,7 @@ func TestALineTableIsMadeAgainWhenItsGoFileMoves(t *testing.T) {
 
 func TestTheTranslationPlanIsWhatIsTranslated(t *testing.T) {
 	for _, program := range []string{"one", "two"} {
-		translators, _, err := loadForTargets(reuseProgram(t, program), "", filepath.Join(t.TempDir(), "cache"), everyTarget)
+		translators, _, err := planForTargets(reuseProgram(t, program), "", filepath.Join(t.TempDir(), "cache"), everyTarget)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -259,7 +261,61 @@ func TestTheTranslationPlanIsWhatIsTranslated(t *testing.T) {
 					t.Errorf("%s for %s: %s is translated and not planned", program, tr.target, path)
 				}
 			}
+			if !maps.Equal(tr.planned, tr.read) {
+				for path, key := range tr.read {
+					if tr.planned[path] != key {
+						t.Errorf("%s for %s: the key listed for %s is not the key of what was loaded", program, tr.target, path)
+					}
+				}
+				t.Errorf("%s for %s: %d crates are planned from the listing and %d from what was loaded", program, tr.target, len(tr.planned), len(tr.read))
+			}
 		}
+	}
+}
+
+func TestOnlyTheTargetBeingTranslatedIsLoaded(t *testing.T) {
+	translators, _, err := planForTargets(reuseProgram(t, "two"), "", filepath.Join(t.TempDir(), "cache"), everyTarget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loaded := func() int {
+		n := 0
+		for _, tr := range translators {
+			n += len(tr.roots) + len(tr.shared)
+		}
+		return n
+	}
+	if n := loaded(); n > 0 {
+		t.Fatalf("planning loaded %d packages", n)
+	}
+	out := filepath.Join(t.TempDir(), "out")
+	for _, tr := range translators {
+		if err := tr.program(out); err != nil {
+			t.Fatal(err)
+		}
+		if n := loaded(); n > 0 {
+			t.Fatalf("%d packages are still loaded after %s was translated", n, tr.target)
+		}
+	}
+}
+
+func TestACrateFoundCurrentIsNotSkippedWhenItsSourcesAreNotTheListedOnes(t *testing.T) {
+	cache := filepath.Join(t.TempDir(), "cache")
+	translateForLinux(t, cache, "one")
+	translators, _, err := planForTargets(reuseProgram(t, "one"), "", cache, forLinux)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := translators[0]
+	tr.current = currentCrates(translators)
+	dir, _ := utf8Crate(t, cache)
+	if !tr.current[dir] {
+		t.Fatal("the crate is not found current, so this test shows nothing")
+	}
+	tr.planned["unicode/utf8"] += "x"
+	err = tr.program(filepath.Join(t.TempDir(), "out"))
+	if err == nil || !strings.Contains(err.Error(), "unicode/utf8") {
+		t.Fatalf("a crate whose loaded sources differ from the listed ones was skipped: %v", err)
 	}
 }
 
@@ -344,7 +400,8 @@ func TestAPackageKeyFollowsItsFilesImportsAndPushedFunctions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pkgs, err := load(packages.LoadAllSyntax|packages.NeedModule, src, "linux/amd64", nil)
+	planning := &translator{target: "linux/amd64", cache: t.TempDir()}
+	pkgs, err := load(packages.LoadAllSyntax|packages.NeedModule, src, "linux/amd64", nil, &planning.parsed)
 	if err != nil || packages.PrintErrors(pkgs) > 0 {
 		t.Fatalf("loading %s: %v", src, err)
 	}
@@ -357,14 +414,13 @@ func TestAPackageKeyFollowsItsFilesImportsAndPushedFunctions(t *testing.T) {
 	if bits == nil {
 		t.Fatal("the program does not import math/bits")
 	}
-	base := packageKeys(pkgs, "linux/amd64", nil)
-	planning := &translator{target: "linux/amd64", cache: t.TempDir()}
-	planning.plan(pkgs)
-	if planning.planned["math/bits"] == "" || planning.planned["unicode/utf8"] == "" {
-		t.Fatalf("the plan has no key for a standard library package: %v", planning.planned)
+	base := packageKeys(pkgs, "linux/amd64", nil, planning.parsedSource)
+	planned := planning.crateKeys(pkgs, nil, planning.parsedSource)
+	if planned["math/bits"] == "" || planned["unicode/utf8"] == "" {
+		t.Fatalf("the plan has no key for a standard library package: %v", planned)
 	}
-	if key, planned := planning.planned["two"]; !planned || key != "" {
-		t.Fatalf("the plan for the program's own package is %q, %v, want it planned without a key", key, planned)
+	if key, listed := planned["two"]; !listed || key != "" {
+		t.Fatalf("the plan for the program's own package is %q, %v, want it planned without a key", key, listed)
 	}
 	differ := func(what string, keys map[string]string, changed ...string) {
 		t.Helper()
@@ -379,15 +435,25 @@ func TestAPackageKeyFollowsItsFilesImportsAndPushedFunctions(t *testing.T) {
 		}
 	}
 	file := bits.CompiledGoFiles[0]
-	original, _ := parsedSources.Load(file)
-	parsedSources.Store(file, append(bytes.Clone(original.([]byte)), '\n'))
-	edited := packageKeys(pkgs, "linux/amd64", nil)
-	parsedSources.Store(file, original)
+	original, _ := planning.parsed.Load(file)
+	planning.parsed.Store(file, append(bytes.Clone(original.([]byte)), '\n'))
+	edited := packageKeys(pkgs, "linux/amd64", nil, planning.parsedSource)
+	planning.parsed.Store(file, original)
+	second := &translator{target: "linux/amd64", cache: planning.cache}
+	planning.parsed.Range(func(name, text any) bool {
+		second.parsed.Store(name, text)
+		return true
+	})
+	second.parsed.Store(file, append(bytes.Clone(original.([]byte)), '\n'))
+	if own := packageKeys(pkgs, "linux/amd64", nil, planning.parsedSource); own["math/bits"] != base["math/bits"] {
+		t.Error("the text another target parsed changed this target's key")
+	}
+	if theirs := packageKeys(pkgs, "linux/amd64", nil, second.parsedSource); theirs["math/bits"] == base["math/bits"] {
+		t.Error("a target's key does not follow the text it parsed")
+	}
 	differ("a changed file of math/bits", edited, "math/bits", "two")
-	pushed := packageKeys(pkgs, "linux/amd64", map[string]string{"two.absent": "math/bits.absent"})
-	differ("a function math/bits implements for the program", pushed, "two")
-	native := packageKeys(pkgs, "linux/amd64", map[string]string{"math/bits.absent": "runtime.absent", "unicode/utf8.absent": "math/bits.absent"})
-	differ("functions the rules call the runtime for", native)
-	other := packageKeys(pkgs, "darwin/arm64", nil)
+	pushed := packageKeys(pkgs, "linux/amd64", map[string]string{"math/bits.absent": "runtime.absent"}, planning.parsedSource)
+	differ("a function another package implements for math/bits", pushed, "math/bits", "two")
+	other := packageKeys(pkgs, "darwin/arm64", nil, planning.parsedSource)
 	differ("another target", other, "math/bits", "unicode/utf8", "two")
 }

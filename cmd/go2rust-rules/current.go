@@ -3,13 +3,19 @@ package main
 import (
 	"bytes"
 	"crypto/sha256"
+	"errors"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"go/types"
 	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 
 	"golang.org/x/tools/go/packages"
 
@@ -35,13 +41,47 @@ func translatorHash() (string, error) {
 	return fmt.Sprintf("%x", h.Sum(nil)), nil
 }
 
-func reusable(p *packages.Package) bool {
-	if p.Module != nil || p.Name == "main" || len(p.CompiledGoFiles) == 0 || rules.NativePackage(p.PkgPath) {
+func goFiles(p *packages.Package) []string {
+	if p.PkgPath == "unsafe" {
+		return nil
+	}
+	if len(p.CompiledGoFiles) > 0 {
+		return p.CompiledGoFiles
+	}
+	return p.GoFiles
+}
+
+type sourceReader func(file string) ([]byte, bool)
+
+func (t *translator) parsedSource(file string) ([]byte, bool) {
+	src, _ := t.parsed.Load(file)
+	text, parsed := src.([]byte)
+	return text, parsed
+}
+
+type listing struct {
+	fset            *token.FileSet
+	sources, syntax sync.Map
+}
+
+func (l *listing) source(file string) ([]byte, bool) {
+	if text, read := l.sources.Load(file); read {
+		return text.([]byte), true
+	}
+	text, err := os.ReadFile(file)
+	if err != nil {
+		return nil, false
+	}
+	l.sources.Store(file, text)
+	return text, true
+}
+
+func reusable(p *packages.Package, source sourceReader) bool {
+	if p.Module != nil || p.Name == "main" || len(goFiles(p)) == 0 || rules.NativePackage(p.PkgPath) {
 		return false
 	}
-	for _, f := range p.CompiledGoFiles {
-		src, _ := parsedSources.Load(f)
-		if text, parsed := src.([]byte); !parsed || bytes.Contains(text, []byte("//go:embed")) {
+	for _, f := range goFiles(p) {
+		if text, read := source(f); !read || bytes.Contains(text, []byte("//go:embed")) {
 			return false
 		}
 	}
@@ -57,14 +97,13 @@ func linkedPackage(symbol string) string {
 	return symbol[:slash+1+dot]
 }
 
-func packageKeys(roots []*packages.Package, target string, pushed map[string]string) map[string]string {
+func packageKeys(roots []*packages.Package, target string, pushed map[string]string, source sourceReader) map[string]string {
 	keys := map[string]string{}
 	packages.Visit(roots, nil, func(p *packages.Package) {
 		h := sha256.New()
 		fmt.Fprintf(h, "package %s for %s\n", p.PkgPath, target)
-		for _, f := range p.CompiledGoFiles {
-			src, _ := parsedSources.Load(f)
-			text, _ := src.([]byte)
+		for _, f := range goFiles(p) {
+			text, _ := source(f)
 			fmt.Fprintf(h, "file %s %x\n", f, sha256.Sum256(text))
 		}
 		imports := make([]string, 0, len(p.Imports))
@@ -76,8 +115,7 @@ func packageKeys(roots []*packages.Package, target string, pushed map[string]str
 			fmt.Fprintf(h, "import %s\n", imp)
 		}
 		for _, declared := range sortedPaths(pushed) {
-			from := linkedPackage(pushed[declared])
-			if linkedPackage(declared) == p.PkgPath && p.Imports[from] != nil && !rules.NativePackage(from) {
+			if linkedPackage(declared) == p.PkgPath {
 				fmt.Fprintf(h, "pushed %s %s\n", declared, pushed[declared])
 			}
 		}
@@ -90,18 +128,60 @@ func translatesImports(p *packages.Package) bool {
 	return !rules.NativePackage(p.PkgPath)
 }
 
-func (t *translator) plan(roots []*packages.Package) {
-	read := packageKeys(roots, t.target, t.pushed)
-	t.planned = map[string]string{}
+func (t *translator) crateKeys(roots []*packages.Package, pushed map[string]string, source sourceReader) map[string]string {
+	read := packageKeys(roots, t.target, pushed, source)
+	keys := map[string]string{}
 	packages.Visit(roots, translatesImports, func(p *packages.Package) {
-		if rules.NativePackage(p.PkgPath) || p.PkgPath == "unsafe" {
+		if rules.NativePackage(p.PkgPath) || len(goFiles(p)) == 0 {
 			return
 		}
-		t.planned[p.PkgPath] = ""
-		if reusable(p) {
-			t.planned[p.PkgPath] = t.crateKey(p.PkgPath, read[p.PkgPath])
+		keys[p.PkgPath] = ""
+		if reusable(p, source) {
+			keys[p.PkgPath] = t.crateKey(p.PkgPath, read[p.PkgPath])
 		}
 	})
+	return keys
+}
+
+func (l *listing) parseLinked(graph []*packages.Package) error {
+	var problems []error
+	packages.Visit(graph, nil, func(p *packages.Package) {
+		p.Types = types.NewPackage(p.PkgPath, p.Name)
+		linked := false
+		for _, file := range goFiles(p) {
+			text, _ := l.source(file)
+			linked = linked || bytes.Contains(text, []byte("//go:linkname"))
+		}
+		if !linked {
+			return
+		}
+		for _, file := range goFiles(p) {
+			if parsed, ok := l.syntax.Load(file); ok {
+				p.Syntax = append(p.Syntax, parsed.(*ast.File))
+				continue
+			}
+			text, _ := l.source(file)
+			parsed, err := parser.ParseFile(l.fset, file, text, parser.ParseComments|parser.SkipObjectResolution)
+			if err != nil {
+				problems = append(problems, err)
+				continue
+			}
+			l.syntax.Store(file, parsed)
+			p.Syntax = append(p.Syntax, parsed)
+		}
+	})
+	return errors.Join(problems...)
+}
+
+func (t *translator) plan(graph []*packages.Package, l *listing) error {
+	if err := l.parseLinked(graph); err != nil {
+		return err
+	}
+	if err := importLinked(graph); err != nil {
+		return err
+	}
+	t.planned = t.crateKeys(graph, pushedLinknames(graph), l.source)
+	return nil
 }
 
 func (t *translator) crateKey(path, read string) string {
