@@ -7,6 +7,7 @@
 # Environment:
 #   RULES_WORK   working directory (default: $TMPDIR/go2rust-rules-fixtures)
 #   RULES_JOBS   cargo jobs (default: number of processors)
+#   RULES_PROFILE  cargo profile, such as release (default: dev)
 #
 set -u
 repo=$(cd "$(dirname "$0")/.." && pwd)
@@ -17,6 +18,9 @@ bin="$work/go2rust-rules"
 go_truth="$work/go-truth"
 (cd "$repo" && go build -o "$bin" ./cmd/go2rust-rules && go build -o "$go_truth" ./tools/go-truth) || exit 1
 system=$(uname) || exit 1
+profile=${RULES_PROFILE:-dev}
+built=$profile
+[[ "$profile" == dev ]] && built=debug
 
 if [[ $# -eq 0 ]]; then
     # The XFAIL fixtures too: they are the old translator's failures, not
@@ -61,13 +65,13 @@ for name in "$@"; do
         translate=$((translate + 1))
         continue
     fi
-    if ! (cd "$out" && CARGO_INCREMENTAL=0 CARGO_TARGET_DIR="$work/target" cargo build -q -j "$jobs" > "$log/build.txt" 2>&1); then
+    if ! (cd "$out" && CARGO_INCREMENTAL=0 CARGO_TARGET_DIR="$work/target" cargo build -q --profile "$profile" -j "$jobs" > "$log/build.txt" 2>&1); then
         echo "$name build"
         build=$((build + 1))
         continue
     fi
     crate=$(awk -F'"' '/^name = / { print $2; exit }' "$out/Cargo.toml")
-    exe="$work/target/debug/$crate"
+    exe="$work/target/$built/$crate"
     if "$go_truth" -program "$exe" -printed "$log/got.txt" -timeout 30s "$src" > "$log/run.txt" 2>&1; then
         echo "$name ok"
         ok=$((ok + 1))
@@ -78,7 +82,7 @@ for name in "$@"; do
     fi
     # The program's binaries: only the standard library's crates are
     # worth keeping between fixtures.
-    (cd "$out" && CARGO_TARGET_DIR="$work/target" cargo clean -q -p "${crate:?}") || exit 1
+    (cd "$out" && CARGO_TARGET_DIR="$work/target" cargo clean -q --profile "$profile" -p "${crate:?}") || exit 1
 done
 echo "ok=$ok run=$run build=$build translate=$translate skip=$skip"
 emitter_lines=0

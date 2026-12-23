@@ -2,8 +2,14 @@ name: Intel Mac fixtures
 
 on:
   schedule:
-    - cron: "17 7 * * 2,4,6"
+    - cron: "17 7 * * 2,6"
+    - cron: "17 7 * * 4"
   workflow_dispatch:
+    inputs:
+      profile:
+        type: choice
+        options: [dev, release]
+        default: dev
 
 concurrency:
   group: Mac fixtures
@@ -18,3 +24,4 @@ jobs:
       at-once: 2
       minutes: 330
       selfhost: true
+      profile: ${{ inputs.profile || (github.event.schedule == '17 7 * * 4' && 'release' || 'dev') }}
