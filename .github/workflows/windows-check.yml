@@ -4,37 +4,52 @@ on:
     branches: [cw/windows]
 permissions:
   contents: read
+env:
+  CARGO_BUILD_JOBS: 2
+  GOFLAGS: -p=2
+  PROGRAMS: tests/hello_world tests/worker_pools tests/os_create_write_plain tests/os_executable tests/exec_look_path_not_found cmd/go2rust-rules/testdata/system_only_files
 jobs:
-  hello:
-    runs-on: windows-latest
-    timeout-minutes: 25
-    env:
-      CARGO_BUILD_JOBS: 2
-      GOFLAGS: -p=2
+  build:
+    strategy: &windows
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            arch: x64
+          - runner: windows-11-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rules-setup
-      - name: Translate hello_world on Windows
-        shell: bash
-        run: |
-          go build -o rules.exe ./cmd/go2rust-rules
-          ./rules.exe -targets windows/amd64 -runtime rt -cache "$PWD/std" tests/hello_world "$PWD/hello"
-      - name: Build with the static collector
+      - name: Install the static collector
         shell: pwsh
         run: |
           $env:VCPKG_ROOT = $env:VCPKG_INSTALLATION_ROOT
-          vcpkg install bdwgc:x64-windows-static-md
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cargo build --manifest-path hello/Cargo.toml --message-format short
+          "VCPKG_ROOT=$env:VCPKG_ROOT" >> $env:GITHUB_ENV
+          vcpkg install bdwgc:${{ matrix.arch }}-windows-static-md
+      - name: Translate for all systems and build on Windows
+        shell: bash
+        run: |
+          go build -o rules.exe ./cmd/go2rust-rules
+          mkdir programs
+          for src in $PROGRAMS; do
+            name=${src##*/}
+            ./rules.exe -runtime rt -cache "$PWD/std" "$src" "$PWD/out/$name"
+            cargo build --target-dir "$PWD/target" --manifest-path "out/$name/Cargo.toml" --message-format short
+            cp "target/debug/$name.exe" programs/
+          done
       - uses: actions/upload-artifact@v4
         with:
-          name: executable
-          path: hello/target/debug/hello.exe
+          name: executables-${{ matrix.arch }}
+          path: programs/*.exe
           if-no-files-found: error
   compare:
-    needs: hello
-    runs-on: windows-latest
-    timeout-minutes: 10
+    needs: build
+    strategy: *windows
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -42,12 +57,18 @@ jobs:
           go-version-file: go.mod
       - uses: actions/download-artifact@v4
         with:
-          name: executable
+          name: executables-${{ matrix.arch }}
+          path: programs
       - name: Compare with native Go on a fresh runner
         shell: bash
         run: |
-          go build -p 2 -o truth.exe ./tools/go-truth
-          (cd tests/hello_world && go build -p 2 -o ../../native.exe .)
-          ./truth.exe -program "$PWD/native.exe" -printed go.txt tests/hello_world
-          ./truth.exe -program "$PWD/hello.exe" -printed rust.txt tests/hello_world
-          cmp go.txt rust.txt
+          go build -o truth.exe ./tools/go-truth
+          for src in $PROGRAMS; do
+            name=${src##*/}
+            here=$PWD
+            (cd "$src" && go build -o "$here/native.exe" .)
+            ./truth.exe -program "$PWD/native.exe" -printed go.txt "$src"
+            ./truth.exe -program "$PWD/programs/$name.exe" -printed rust.txt "$src"
+            cmp go.txt rust.txt
+            echo "$name matches Go"
+          done
