@@ -7,9 +7,18 @@ permissions:
 env:
   CARGO_BUILD_JOBS: 2
   GOFLAGS: -p=2
+  PROGRAMS: tests/hello_world tests/worker_pools tests/os_create_write_plain tests/os_executable tests/exec_look_path_not_found cmd/go2rust-rules/testdata/system_only_files cmd/go2rust-rules/testdata/files_processes_http
 jobs:
-  selfhost:
-    runs-on: windows-latest
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            arch: x64
+          - runner: windows-11-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -19,7 +28,28 @@ jobs:
         run: |
           $env:VCPKG_ROOT = $env:VCPKG_INSTALLATION_ROOT
           "VCPKG_ROOT=$env:VCPKG_ROOT" >> $env:GITHUB_ENV
-          vcpkg install bdwgc:x64-windows-static-md
-      - name: Self-host on Windows
+          vcpkg install bdwgc:${{ matrix.arch }}-windows-static-md
+      - name: Translate for all systems and build on Windows
         shell: bash
-        run: RULES_WORK="$PWD/selfhost" RULES_JOBS=2 tools/rules_selfhost.sh
+        run: |
+          go build -o rules.exe ./cmd/go2rust-rules
+          go build -o truth.exe ./tools/go-truth
+          for src in $PROGRAMS; do
+            name=${src##*/}
+            echo "Translating $name"
+            ./rules.exe -runtime rt -cache "$PWD/std" "$src" "$PWD/out/$name"
+            here=$PWD
+            (cd "$src" && go build -o "$here/native.exe" .)
+            ./truth.exe -program "$PWD/native.exe" -printed go.txt "$src"
+            for profile in debug release; do
+              flag=
+              if [[ $profile == release ]]; then flag=--release; fi
+              if ! cargo build $flag --target-dir "$PWD/target" --manifest-path "out/$name/Cargo.toml" --message-format short >build.txt 2>&1; then
+                grep -E 'error|ERROR' build.txt | tail -20
+                exit 1
+              fi
+              ./truth.exe -program "$PWD/target/$profile/$name.exe" -printed rust.txt "$src"
+              cmp go.txt rust.txt
+              echo "$name ($profile) matches Go"
+            done
+          done
