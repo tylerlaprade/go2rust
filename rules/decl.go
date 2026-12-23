@@ -1049,6 +1049,29 @@ func fieldIndex(st *types.Struct, name string) int {
 	return -1
 }
 
+func importedPointer(s *ast.ValueSpec, v *types.Var) string {
+	if s.Doc == nil || !isUnsafePointer(v.Type()) {
+		return ""
+	}
+	for _, c := range s.Doc.List {
+		rest, ok := strings.CutPrefix(c.Text, "//go:cgo_import_dynamic ")
+		f := strings.Fields(rest)
+		if !ok || len(f) != 3 || f[0] != v.Pkg().Name()+"."+v.Name() {
+			continue
+		}
+		symbol, _, _ := strings.Cut(f[1], "%")
+		return fmt.Sprintf(`{
+            %s
+            extern "system" {
+                #[link_name = %q]
+                fn imported_();
+            }
+            Ptr::new(UPtr::from_addr(imported_ as *const () as usize))
+        }`, linkAttribute(strings.Trim(f[2], `"`)), symbol)
+	}
+	return ""
+}
+
 // globalVarSpec declares package variables. Each is shared (1.2): a
 // static Ptr made on first use. Initialization order is the package
 // initializer's job, which assigns them in Go's order.
@@ -1064,6 +1087,9 @@ func (e *Emitter) globalVarSpec(s *ast.ValueSpec, d *ast.GenDecl) string {
 		init := fmt.Sprintf("Ptr::<%s>::new_zero()", t)
 		if value, ok := e.embeddedValue(s, v.Type()); ok {
 			init = "Ptr::new(" + value + ")"
+		}
+		if value := importedPointer(s, v); value != "" {
+			init = value
 		}
 		if runtimeVariable(v) {
 			init = fmt.Sprintf("Ptr::new(gort::native::%s::%s())", nativeModule(e.pkg.Path()), ident(n.Name))

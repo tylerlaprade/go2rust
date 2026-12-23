@@ -298,11 +298,28 @@ func (t *translator) pullPushed(p *packages.Package) {
 					linknames[fields[0]] = c.Text
 				}
 				if fields, ok := directive(c.Text, cgoImport); ok && len(fields) == 3 {
-					imports[fields[0]+"_trampoline"] = c.Text
+					if local, ok := strings.CutPrefix(fields[0], p.Name+"."); ok {
+						imports[local] = c.Text
+					} else {
+						imports[fields[0]+"_trampoline"] = c.Text
+					}
 				}
 			}
 		}
 		for _, d := range f.Decls {
+			if decl, ok := d.(*ast.GenDecl); ok && decl.Tok == token.VAR {
+				for _, spec := range decl.Specs {
+					v := spec.(*ast.ValueSpec)
+					for _, n := range v.Names {
+						if text, ok := imports[n.Name]; ok {
+							if v.Doc == nil {
+								v.Doc = &ast.CommentGroup{}
+							}
+							v.Doc.List = append(v.Doc.List, &ast.Comment{Slash: n.Pos(), Text: text})
+						}
+					}
+				}
+			}
 			fd, ok := d.(*ast.FuncDecl)
 			if !ok || fd.Recv != nil || fd.Body != nil || t.hasLinkname(p, fd) {
 				continue
