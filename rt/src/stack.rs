@@ -72,12 +72,12 @@ pub(crate) fn page() -> usize {
 /// Reserves `len` bytes of address space, readable and writable,
 /// committed as touched.
 fn reserve(len: usize) -> *mut u8 {
-    let p = unsafe { libc::mmap(std::ptr::null_mut(), len, libc::PROT_READ | libc::PROT_WRITE, libc::MAP_PRIVATE | libc::MAP_ANONYMOUS | libc::MAP_NORESERVE, -1, 0) };
-    if p == libc::MAP_FAILED {
+    let p = crate::platform::reserve(len);
+    if p.is_null() {
         crate::print::write_fd(2, b"fatal error: go2rust: out of address space for goroutine stacks\n");
         std::process::exit(2);
     }
-    p as *mut u8
+    p
 }
 
 /// Makes the page at `p` a guard: touching it faults.
