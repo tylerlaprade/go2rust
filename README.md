@@ -82,6 +82,30 @@ tools/rules_selfhost.sh
 It needs Go 1.27, whose standard library the runtime matches, and stops at
 once when the `go` command is another release.
 
+#### Trying the rule emitter on Windows
+
+Install Go 1.27, [Rust with MSVC](https://rust-lang.github.io/rustup/installation/windows-msvc.html)
+and [vcpkg](https://learn.microsoft.com/en-us/vcpkg/get_started/get-started).
+Set `VCPKG_ROOT` to the directory that contains `vcpkg.exe`.
+
+In PowerShell, run these commands from the root of this repository.
+On an ARM64 PC, use `arm64-windows-static-md` in the first command.
+
+```powershell
+& "$env:VCPKG_ROOT\vcpkg.exe" install bdwgc:x64-windows-static-md
+rustup component add rustfmt
+go build -o go2rust-rules.exe ./cmd/go2rust-rules
+.\go2rust-rules.exe -runtime rt -cache "$env:TEMP\go2rust-cache" ./tests/hello_world "$env:TEMP\hello"
+cargo run --manifest-path "$env:TEMP\hello\Cargo.toml"
+```
+
+The program prints `Hello, World!`. Cargo links the garbage collector
+into `hello.exe`, so you can run it on another PC without installing
+the collector there.
+
+Windows support is experimental. A call to `syscall.NewCallback` or
+`syscall.NewCallbackCDecl` panics.
+
 ### Supported targets
 
 - `darwin/amd64`
@@ -95,7 +119,7 @@ the matching `#[cfg]`, and everything the targets share is written
 once. `-targets linux/amd64,linux/arm64` translates for fewer. The
 translator stops, naming the target, when the program does not type-check
 for one of them, and names on stderr each of the program's Go files that
-no target builds, such as `_windows.go`. To move a translation to another
+no target builds, such as `_freebsd.go`. To move a translation to another
 machine, keep the output, the `-cache` directory and the `-runtime`
 directory in one folder and move the folder.
 

@@ -2,6 +2,9 @@
 
 ## Implementation Status
 
+The rule emitter can translate `hello_world` on Windows x64. The resulting
+executable passed the [comparison with Go on a second Windows runner](https://github.com/tylerlaprade/go2rust/actions/runs/51355572184).
+
 ### ✅ Phase 1: Hello World
 
 Basic program transpilation

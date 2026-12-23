@@ -262,6 +262,7 @@ The body of a range over a function is a closure, so it cannot leave the code ar
   - through an interface → `x.m(a)` on the trait object (4.6), panicking on nil.
 - A function declared without a body calls what its `//go:linkname` directive names: in its package, in one it imports, or in the runtime's module for the package. The directive may be anywhere in the file, and a function another package implements for it (os's `//go:linkname net_newUnixFile net.newUnixFile`) is named as if the package pulled it; the translator writes those directives on the function before the rules run.
 - On macOS the standard library calls C functions through assembly trampolines. `libc_open_trampoline`, declared without a body, is translated from the `//go:cgo_import_dynamic libc_open open "/usr/lib/libSystem.B.dylib"` directive in its file: the function declares the C symbol, linked from that library, and calls `gort::trampoline` with its address, which is what `abi.FuncPCABI0(libc_open_trampoline)` gives.
+- A `//go:cgo_import_dynamic` directive that names a package variable of type `unsafe.Pointer` gives the variable its initial value, the address of the imported symbol. In a Windows import such as `LoadLibraryExW%3`, the symbol name ends before the argument count.
 
 ### 4.6 Interfaces
 
