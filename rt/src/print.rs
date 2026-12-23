@@ -1,22 +1,10 @@
 //! The builtin print and println, and raw writes to the standard files.
 
-use std::io::Write;
-use std::mem::ManuallyDrop;
-use std::os::unix::io::FromRawFd;
+pub use crate::platform::write_fd;
 
 use crate::iface::{Iface, Kind};
 use crate::num::{C128, C64};
 use crate::string::GoString;
-
-/// Writes `b` to file descriptor `fd` with no buffering, as Go's os
-/// package and print builtins do.
-pub fn write_fd(fd: i32, b: &[u8]) -> isize {
-    let mut f = ManuallyDrop::new(unsafe { std::fs::File::from_raw_fd(fd) });
-    match f.write_all(b) {
-        Ok(()) => b.len() as isize,
-        Err(e) => -(e.raw_os_error().unwrap_or(5) as isize),
-    }
-}
 
 /// Nothing is buffered; kept for callers that flush before exiting.
 pub fn flush_stdout() {}

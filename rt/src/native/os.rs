@@ -7,16 +7,8 @@ pub fn runtime_args() -> Slice<GoString> {
     Slice::from_vec(std::env::args_os().map(|a| GoString::from_vec(a.into_encoded_bytes())).collect())
 }
 
-/// A write to a closed pipe on standard output or error kills the
-/// program with SIGPIPE, as Go's does. Rust starts with SIGPIPE ignored,
-/// so the default action comes back first.
-pub fn sigpipe() {
-    unsafe {
-        libc::signal(libc::SIGPIPE, libc::SIG_DFL);
-        libc::kill(libc::getpid(), libc::SIGPIPE);
-    }
-    std::process::exit(2)
-}
+#[cfg(unix)]
+pub use crate::platform::sigpipe;
 
 /// Go masks SIGSYS around a pidfd probe; nothing here installs a handler.
 pub fn ignoreSIGSYS() {}

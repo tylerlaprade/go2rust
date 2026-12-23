@@ -732,9 +732,8 @@ pub(crate) mod arena {
         let mut rooted = LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut base = BASE.load(Ordering::Acquire);
         if base == 0 {
-            // SAFETY: a fresh anonymous mapping.
-            let p = unsafe { libc::mmap(std::ptr::null_mut(), RESERVE, libc::PROT_READ | libc::PROT_WRITE, libc::MAP_PRIVATE | libc::MAP_ANONYMOUS | libc::MAP_NORESERVE, -1, 0) };
-            assert!(p != libc::MAP_FAILED, "go2rust: cannot reserve room for type data");
+            let p = crate::platform::reserve(RESERVE);
+            assert!(!p.is_null(), "go2rust: cannot reserve room for type data");
             base = p as usize;
             TOP.store(base, Ordering::Release);
             *rooted = base;
