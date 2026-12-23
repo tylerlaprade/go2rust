@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"go2rust/tools/internal/host"
 )
 
 var fixtureRoots = []string{
@@ -182,7 +184,7 @@ func (c checker) check(dir string) error {
 	}
 	defer os.RemoveAll(temp)
 
-	program := filepath.Join(temp, "program")
+	program := filepath.Join(temp, host.Executable("program"))
 	build := exec.Command("go", "build", "-o", program, ".")
 	build.Dir = dir
 	if out, err := build.CombinedOutput(); err != nil {

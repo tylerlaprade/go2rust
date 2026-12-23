@@ -10,9 +10,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 
 	"go2rust/rules"
+	"go2rust/tools/internal/host"
 )
 
 const mostShown = 20
@@ -72,7 +72,7 @@ func check(used, translator, targets, work string) ([]string, error) {
 		}
 		return t.checkUsed(used, work)
 	}
-	t.translator = filepath.Join(work, "go2rust-rules")
+	t.translator = filepath.Join(work, host.Executable("go2rust-rules"))
 	if err := buildTranslator(repository, t.translator); err != nil {
 		return nil, err
 	}
@@ -97,18 +97,17 @@ type translation struct {
 	environment                  []string
 }
 
-func (t translation) run(program, cache, out string) error {
-	_, err := t.peakMemory(program, cache, out)
-	return err
-}
-
-func (t translation) peakMemory(program, cache, out string) (int64, error) {
+func (t translation) command(program, cache, out string) *exec.Cmd {
 	cmd := exec.Command(t.translator, "-runtime", t.runtime, "-targets", t.targets, "-cache", cache, program, out)
 	cmd.Env = append(os.Environ(), t.environment...)
-	if text, err := cmd.CombinedOutput(); err != nil {
-		return 0, fmt.Errorf("translate %s: %w\n%s", program, err, text)
+	return cmd
+}
+
+func (t translation) run(program, cache, out string) error {
+	if text, err := t.command(program, cache, out).CombinedOutput(); err != nil {
+		return fmt.Errorf("translate %s: %w\n%s", program, err, text)
 	}
-	return cmd.ProcessState.SysUsage().(*syscall.Rusage).Maxrss, nil
+	return nil
 }
 
 func (t translation) checkSample(programs []string, work string) ([]string, error) {

@@ -55,6 +55,7 @@ jobs:
           goroutines_run_beside_one_collecting_in_a_loop
           channel_close_and_select_semantics
           channel_range_values_changed_in_their_bodies
+          disjoint_pointer_projections
           atomic_operations
           mutex_counter
           realistic_worker_pool_fan_in_and_rwmutex
@@ -79,6 +80,7 @@ jobs:
           converted_shift_counts
           integer_overflow_wraps
           nil_array_pointer_range
+          XFAIL/nil_projection_bounds
           panic_runtime_error_exit
           recover_nil_pointer_runtime_error
 

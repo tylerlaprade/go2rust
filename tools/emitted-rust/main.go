@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"go2rust/rules"
+	"go2rust/tools/internal/host"
 )
 
 const programs = "cmd/go2rust-rules/testdata/readable"
@@ -51,7 +52,7 @@ func check(work string, update, build bool, jobs int) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	translator := filepath.Join(work, "go2rust-rules")
+	translator := filepath.Join(work, host.Executable("go2rust-rules"))
 	if err := command("", "go", "build", "-o", translator, "./cmd/go2rust-rules"); err != nil {
 		return nil, err
 	}
@@ -189,7 +190,7 @@ func (p program) run(target string, jobs int) error {
 	if err != nil {
 		return err
 	}
-	printed, err := exec.Command(filepath.Join(target, "debug", p.name)).CombinedOutput()
+	printed, err := exec.Command(filepath.Join(target, "debug", host.Executable(p.name))).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("its Rust fails: %w\n%s", err, printed)
 	}

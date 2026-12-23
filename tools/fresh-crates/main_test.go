@@ -9,7 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
+
+	"go2rust/tools/internal/host"
 )
 
 const importer = `package main
@@ -28,6 +29,13 @@ func main() {
 var ours, theirs string
 
 func TestMain(m *testing.M) {
+	if filepath.Base(os.Args[0]) == host.Executable("rustfmt") {
+		if err := format(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	os.Exit(withTranslators(m.Run))
 }
 
@@ -38,7 +46,7 @@ func withTranslators(run func() int) int {
 		return 1
 	}
 	defer os.RemoveAll(dir)
-	ours, theirs = filepath.Join(dir, "go2rust-rules"), filepath.Join(dir, "another-go2rust-rules")
+	ours, theirs = filepath.Join(dir, host.Executable("go2rust-rules")), filepath.Join(dir, host.Executable("another-go2rust-rules"))
 	if err := buildBoth(dir); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
@@ -130,19 +138,27 @@ func (s *scene) replace(path, from, to string) {
 func (s *scene) copyTree(from, name string) string {
 	s.t.Helper()
 	to := filepath.Join(s.dir, name)
-	if out, err := exec.Command("cp", "-R", from, to).CombinedOutput(); err != nil {
-		s.t.Fatalf("copy %s: %v\n%s", from, err, out)
-	}
-	if out, err := exec.Command("chmod", "-R", "u+w", to).CombinedOutput(); err != nil {
-		s.t.Fatalf("make %s writable: %v\n%s", to, err, out)
+	if err := os.CopyFS(to, os.DirFS(from)); err != nil {
+		s.t.Fatalf("copy %s: %v", from, err)
 	}
 	return to
 }
 
-func (s *scene) rustfmt(script string) {
+func (s *scene) rustfmt(mode string) {
 	s.t.Helper()
-	path := s.write("rustfmt/rustfmt", "#!/bin/sh\n"+script, 0o755)
-	s.translation.environment = append(s.translation.environment, "PATH="+filepath.Dir(path)+":"+os.Getenv("PATH"))
+	executable, err := os.Executable()
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	binary, err := os.ReadFile(executable)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	path := s.write(host.Executable("rustfmt/rustfmt"), string(binary), 0o755)
+	s.translation.environment = append(s.translation.environment,
+		"PATH="+filepath.Dir(path)+string(os.PathListSeparator)+os.Getenv("PATH"),
+		"TEST_FORMATTER="+mode,
+		"REAL_FORMATTER="+s.realRustfmt())
 }
 
 func (s *scene) realRustfmt() string {
@@ -190,7 +206,7 @@ func TestAChangedInputIsTranslatedAgain(t *testing.T) {
 			s.t.Fatal(err)
 		}
 		root := s.copyTree(strings.TrimSpace(string(out)), "goroot")
-		s.translation.environment = []string{"GOROOT=" + root, "GOTOOLCHAIN=local", "PATH=" + filepath.Join(root, "bin") + ":" + os.Getenv("PATH")}
+		s.translation.environment = []string{"GOROOT=" + root, "GOTOOLCHAIN=local", "PATH=" + filepath.Join(root, "bin") + string(os.PathListSeparator) + os.Getenv("PATH")}
 		return root
 	}
 	for name, input := range map[string]struct{ prepare, change func(s *scene) }{
@@ -216,7 +232,7 @@ func TestAChangedInputIsTranslatedAgain(t *testing.T) {
 					s.t.Fatal(err)
 				}
 				for i, setting := range s.translation.environment {
-					s.translation.environment[i] = strings.ReplaceAll(setting, "/goroot", "/moved")
+					s.translation.environment[i] = strings.ReplaceAll(setting, filepath.Join(s.dir, "goroot"), filepath.Join(s.dir, "moved"))
 				}
 			},
 		},
@@ -234,7 +250,7 @@ func TestAChangedInputIsTranslatedAgain(t *testing.T) {
 			},
 		},
 		"rustfmt's version": {change: func(s *scene) {
-			s.rustfmt(fmt.Sprintf("[ \"$1\" = --version ] && { echo another rustfmt; exit; }\nexec %q --config max_width=60 \"$@\"\n", s.realRustfmt()))
+			s.rustfmt("different version")
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -251,17 +267,21 @@ func TestAChangedInputIsTranslatedAgain(t *testing.T) {
 }
 
 func TestACrateLeftUnformattedIsFormattedLater(t *testing.T) {
-	for name, script := range map[string]string{
-		"rustfmt fails":            "exit 1\n",
+	for name, mode := range map[string]string{
+		"rustfmt fails":            "fail",
 		"rustfmt is not installed": "",
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			s := newScene(t)
-			if script == "" {
-				s.translation.environment = []string{"PATH=" + s.onlyGo() + ":/usr/bin:/bin"}
+			if mode == "" {
+				root, err := exec.Command("go", "env", "GOROOT").Output()
+				if err != nil {
+					t.Fatal(err)
+				}
+				s.translation.environment = []string{"PATH=" + s.onlyGo(), "GOROOT=" + strings.TrimSpace(string(root)), "GOTOOLCHAIN=local"}
 			} else {
-				s.rustfmt(script)
+				s.rustfmt(mode)
 			}
 			before := s.translate("warm")
 			s.translation.environment = nil
@@ -276,11 +296,15 @@ func (s *scene) onlyGo() string {
 	if err != nil {
 		s.t.Fatal(err)
 	}
-	link := filepath.Join(s.dir, "only-go", "go")
+	link := filepath.Join(s.dir, "only-go", host.Executable("go"))
 	if err := os.Mkdir(filepath.Dir(link), 0o755); err != nil {
 		s.t.Fatal(err)
 	}
-	if err := os.Symlink(path, link); err != nil {
+	binary, err := os.ReadFile(path)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	if err := os.WriteFile(link, binary, 0o755); err != nil {
 		s.t.Fatal(err)
 	}
 	return filepath.Dir(link)
@@ -330,22 +354,16 @@ func TestTwoTranslatorsAtOnceLeaveNoMixedCrate(t *testing.T) {
 	second := s.translation
 	second.translator = theirs
 	cache := filepath.Join(s.dir, "warm", "cache")
-	started, finished := filepath.Join(s.dir, "started"), filepath.Join(s.dir, "finished")
-	s.rustfmt(fmt.Sprintf(`if mkdir %q 2>/dev/null; then
-	(PATH=%q %q -runtime %q -targets %q -cache %q %q %q >/dev/null 2>&1; echo $? > %q) &
-	for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s %[9]q ] && break; sleep 1; done
-fi
-exec %q "$@"
-`, started, os.Getenv("PATH"), second.translator, second.runtime, second.targets, cache, s.program, filepath.Join(s.dir, "second-out"), finished, s.realRustfmt()))
+	secondCommand := second.command(s.program, cache, filepath.Join(s.dir, "second-out"))
+	args, err := json.Marshal(secondCommand.Args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.rustfmt("second translator")
+	s.translation.environment = append(s.translation.environment, "SECOND_COMMAND="+string(args), "ORIGINAL_PATH="+os.Getenv("PATH"), "SCENE="+s.dir)
 	s.translate("warm")
-	for {
-		if status, err := os.ReadFile(finished); err == nil && len(status) > 0 {
-			if string(status) != "0\n" {
-				t.Fatalf("the second translator exited with %s", status)
-			}
-			break
-		}
-		time.Sleep(100 * time.Millisecond)
+	if _, err := os.Stat(filepath.Join(s.dir, "finished")); err != nil {
+		t.Fatalf("second translator did not finish: %v", err)
 	}
 	for name, translation := range map[string]translation{"first": first, "second": second} {
 		both := s.copyTree(filepath.Join(s.dir, "warm"), name)
@@ -369,9 +387,14 @@ func TestFourTargetsTakeLittleMoreMemoryThanTwo(t *testing.T) {
 	peak := func(targets []string) float64 {
 		s.translation.targets = strings.Join(targets, ",")
 		dir := filepath.Join(s.dir, fmt.Sprint(len(targets)))
-		most, err := s.translation.peakMemory(program, filepath.Join(dir, "cache"), filepath.Join(dir, "out"))
+		cmd := s.translation.command(program, filepath.Join(dir, "cache"), filepath.Join(dir, "out"))
+		cmd.Stderr = os.Stderr
+		most, err := peakMemory(cmd)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if most <= 0 {
+			t.Fatal("the OS reported no peak memory usage")
 		}
 		return float64(most)
 	}

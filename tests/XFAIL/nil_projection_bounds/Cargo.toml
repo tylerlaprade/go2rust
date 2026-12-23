@@ -1,0 +1,11 @@
+[package]
+name = "nil_projection_bounds"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "nil_projection_bounds"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

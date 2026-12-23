@@ -11,6 +11,7 @@ on:
       - "order/**"
       - "rt/adapters/**"
       - "tools/fresh-crates/**"
+      - "tools/internal/host/**"
       - "go.mod"
       - ".github/workflows/fresh-crates.yml"
   pull_request:
@@ -23,6 +24,7 @@ on:
       - "order/**"
       - "rt/adapters/**"
       - "tools/fresh-crates/**"
+      - "tools/internal/host/**"
       - "go.mod"
       - ".github/workflows/fresh-crates.yml"
   schedule:
