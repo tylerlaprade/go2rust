@@ -113,7 +113,7 @@ func (e *Emitter) methodRow(ptr, value *types.Selection) string {
 	sig := m.Type().(*types.Signature)
 	var params, args []string
 	for i := 0; i < sig.Params().Len(); i++ {
-		a := fmt.Sprintf("a%d", i)
+		a := fmt.Sprintf("a%d_", i)
 		params = append(params, a+": "+e.paramType(sig, i))
 		args = append(args, a)
 	}
@@ -123,9 +123,9 @@ func (e *Emitter) methodRow(ptr, value *types.Selection) string {
 		kind = "value"
 	case value != nil:
 		kind = "promoted"
-		path = " => { |v| " + e.selectedCall(value, "v", args) + ", |p| " + e.selectedCall(ptr, "p", args) + " }"
+		path = " => { |v_| " + e.selectedCall(value, "v_", args) + ", |p_| " + e.selectedCall(ptr, "p_", args) + " }"
 	case len(ptr.Index()) > 1:
-		path = " => { |p| " + e.selectedCall(ptr, "p", args) + " }"
+		path = " => { |p_| " + e.selectedCall(ptr, "p_", args) + " }"
 	}
 	if opaqueMethod(m) {
 		kind += " [opaque]"
@@ -188,7 +188,7 @@ func (e *Emitter) methodWrapper(sel *types.Selection, rustSelf, ptr, name, tpara
 	sig := m.Type().(*types.Signature)
 	var ps, as, ts []string
 	for i := 0; i < sig.Params().Len(); i++ {
-		a := fmt.Sprintf("a%d", i)
+		a := fmt.Sprintf("a%d_", i)
 		t := e.paramType(sig, i)
 		ps = append(ps, a+": "+t)
 		ts = append(ts, t)
@@ -196,8 +196,8 @@ func (e *Emitter) methodWrapper(sel *types.Selection, rustSelf, ptr, name, tpara
 	}
 	res := e.tupleType(sig.Results())
 	fnType := fmt.Sprintf("fn(&gort::Val%s) -> %s", prefixComma(ts), res)
-	body := e.selectedCall(sel, fmt.Sprintf("*r.downcast_ref::<%s>().unwrap()", rustSelf), as)
-	w := fmt.Sprintf("fn %s%s(r: &gort::Val%s) -> %s {\n    %s\n}\n", wrapperName(name, ptr, m.Name()), tparams, prefixComma(ps), res, body)
+	body := e.selectedCall(sel, fmt.Sprintf("*r_.downcast_ref::<%s>().unwrap()", rustSelf), as)
+	w := fmt.Sprintf("fn %s%s(r_: &gort::Val%s) -> %s {\n    %s\n}\n", wrapperName(name, ptr, m.Name()), tparams, prefixComma(ps), res, body)
 	return w, fnType
 }
 

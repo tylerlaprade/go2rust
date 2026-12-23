@@ -285,8 +285,8 @@ go_metadata! {
     newtype Grid("main.Grid", "main", 48, comparable, Array)
     [[Cell; 8]; 6], compare, seq => gort::Parts::array::<[Cell; 8], 6>();
     pointer FirstAlive() -> (isize, isize, bool) = "FirstAlive() (int, int, bool)";
-    pointer Neighbors(a0: isize, a1: isize) -> isize = "Neighbors(int, int) int";
-    pointer Step(a0: Rule) -> Grid = "Step(main.Rule) main.Grid";
+    pointer Neighbors(a0_: isize, a1_: isize) -> isize = "Neighbors(int, int) int";
+    pointer Step(a0_: Rule) -> Grid = "Step(main.Rule) main.Grid";
     value String_ as "String"() -> GoString = "String() string";
 }
 
@@ -295,5 +295,5 @@ go_metadata! {
         exported Born: u16,
         exported Survives: u16,
     }
-    value Next(a0: Cell, a1: isize) -> Cell = "Next(main.Cell, int) main.Cell";
+    value Next(a0_: Cell, a1_: isize) -> Cell = "Next(main.Cell, int) main.Cell";
 }

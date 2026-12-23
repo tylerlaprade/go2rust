@@ -1,0 +1,15 @@
+{Box_:{Width_:9 type_:t Self_:<nil>} r_:8 r:7} 9t kit_.Box_
+20 3 10 20 3
+{"width_":9} <nil>
+Make_ func(*main.holder, int) kit_.Box_
+String_ func(*main.holder) string
+Box_
+r_
+r
+10
+{clone:1 clone_:2} main.clone_
+inner 2 1
+12 <nil>
+a 2
+10 6
+1 2

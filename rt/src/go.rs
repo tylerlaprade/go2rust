@@ -1783,7 +1783,7 @@ macro_rules! go_struct {
             fn zero() -> Self {
                 $name { $($f: $crate::mem::Zero::zero()),* }
             }
-            const NO_POINTERS: bool = true $(&& $crate::mem::no_pointers_in(|s: &Self| &s.$f))*;
+            const NO_POINTERS: bool = true $(&& $crate::mem::no_pointers_in(|s_: &Self| &s_.$f))*;
         }
     };
     // == and hashing go by the compared fields' types, not by bounds on
@@ -1794,16 +1794,16 @@ macro_rules! go_struct {
         where
             $($ct: PartialEq),*
         {
-            fn eq(&self, __o: &Self) -> bool {
-                true $(&& self.$c == __o.$c)*
+            fn eq(&self, o_: &Self) -> bool {
+                true $(&& self.$c == o_.$c)*
             }
         }
         impl<$($tp),*> $crate::iface::GoHash for $name<$($tp),*>
         where
             $($ct: $crate::iface::GoHash),*
         {
-            fn go_hash(&self, __h: &mut dyn std::hash::Hasher) {
-                $($crate::iface::GoHash::go_hash(&self.$c, __h);)*
+            fn go_hash(&self, h_: &mut dyn std::hash::Hasher) {
+                $($crate::iface::GoHash::go_hash(&self.$c, h_);)*
             }
         }
     };
@@ -1848,8 +1848,8 @@ macro_rules! go_newtype {
             fn under(self) -> $u {
                 self.0
             }
-            fn wrap(__u: $u) -> Self {
-                $name(__u $(, $marker)?)
+            fn wrap(u_: $u) -> Self {
+                $name(u_ $(, $marker)?)
             }
             fn under_mut(&mut self) -> &mut $u {
                 &mut self.0
@@ -1864,31 +1864,31 @@ macro_rules! go_newtype {
             fn to_i64(self) -> i64 { self.0.to_i64() }
             fn to_u64(self) -> u64 { self.0.to_u64() }
             fn to_f64(self) -> f64 { self.0.to_f64() }
-            fn from_i64(__v: i64) -> Self { $name(<$u as $crate::go::GoNum>::from_i64(__v)) }
-            fn from_u64(__v: u64) -> Self { $name(<$u as $crate::go::GoNum>::from_u64(__v)) }
-            fn from_f64(__v: f64) -> Self { $name(<$u as $crate::go::GoNum>::from_f64(__v)) }
+            fn from_i64(v_: i64) -> Self { $name(<$u as $crate::go::GoNum>::from_i64(v_)) }
+            fn from_u64(v_: u64) -> Self { $name(<$u as $crate::go::GoNum>::from_u64(v_)) }
+            fn from_f64(v_: f64) -> Self { $name(<$u as $crate::go::GoNum>::from_f64(v_)) }
             fn to_c128(self) -> $crate::num::C128 { self.0.to_c128() }
-            fn from_c128(__v: $crate::num::C128) -> Self { $name(<$u as $crate::go::GoNum>::from_c128(__v)) }
+            fn from_c128(v_: $crate::num::C128) -> Self { $name(<$u as $crate::go::GoNum>::from_c128(v_)) }
         }
         impl $crate::go::GoArith for $name {
-            fn div(self, __b: Self) -> Self { $name($crate::go::GoArith::div(self.0, __b.0)) }
-            fn rem(self, __b: Self) -> Self { $name($crate::go::GoArith::rem(self.0, __b.0)) }
+            fn div(self, b_: Self) -> Self { $name($crate::go::GoArith::div(self.0, b_.0)) }
+            fn rem(self, b_: Self) -> Self { $name($crate::go::GoArith::rem(self.0, b_.0)) }
         }
-        impl std::ops::Add for $name { type Output = Self; fn add(self, __b: Self) -> Self { $name(self.0 + __b.0) } }
-        impl std::ops::Sub for $name { type Output = Self; fn sub(self, __b: Self) -> Self { $name(self.0 - __b.0) } }
-        impl std::ops::Mul for $name { type Output = Self; fn mul(self, __b: Self) -> Self { $name(self.0 * __b.0) } }
+        impl std::ops::Add for $name { type Output = Self; fn add(self, b_: Self) -> Self { $name(self.0 + b_.0) } }
+        impl std::ops::Sub for $name { type Output = Self; fn sub(self, b_: Self) -> Self { $name(self.0 - b_.0) } }
+        impl std::ops::Mul for $name { type Output = Self; fn mul(self, b_: Self) -> Self { $name(self.0 * b_.0) } }
         impl $crate::go::GoNeg for $name { fn go_neg(self) -> Self { $name($crate::go::go_neg(self.0)) } }
     };
     (@integer $name:ident [$($tp:ident),*] $u:ty) => {
         impl $crate::num::GoInt for $name {
-            fn go_div(self, __b: Self) -> Self { $name(self.0.go_div(__b.0)) }
-            fn go_rem(self, __b: Self) -> Self { $name(self.0.go_rem(__b.0)) }
-            fn go_shl(self, __s: u64) -> Self { $name(self.0.go_shl(__s)) }
-            fn go_shr(self, __s: u64) -> Self { $name(self.0.go_shr(__s)) }
+            fn go_div(self, b_: Self) -> Self { $name(self.0.go_div(b_.0)) }
+            fn go_rem(self, b_: Self) -> Self { $name(self.0.go_rem(b_.0)) }
+            fn go_shl(self, s_: u64) -> Self { $name(self.0.go_shl(s_)) }
+            fn go_shr(self, s_: u64) -> Self { $name(self.0.go_shr(s_)) }
         }
-        impl std::ops::BitAnd for $name { type Output = Self; fn bitand(self, __b: Self) -> Self { $name(self.0 & __b.0) } }
-        impl std::ops::BitOr for $name { type Output = Self; fn bitor(self, __b: Self) -> Self { $name(self.0 | __b.0) } }
-        impl std::ops::BitXor for $name { type Output = Self; fn bitxor(self, __b: Self) -> Self { $name(self.0 ^ __b.0) } }
+        impl std::ops::BitAnd for $name { type Output = Self; fn bitand(self, b_: Self) -> Self { $name(self.0 & b_.0) } }
+        impl std::ops::BitOr for $name { type Output = Self; fn bitor(self, b_: Self) -> Self { $name(self.0 | b_.0) } }
+        impl std::ops::BitXor for $name { type Output = Self; fn bitxor(self, b_: Self) -> Self { $name(self.0 ^ b_.0) } }
         impl std::ops::Not for $name { type Output = Self; fn not(self) -> Self { $name(!self.0) } }
     };
     // == and hashing go by the underlying type, not by bounds on the type
@@ -1898,16 +1898,16 @@ macro_rules! go_newtype {
         where
             $u: PartialEq,
         {
-            fn eq(&self, __o: &Self) -> bool {
-                self.0 == __o.0
+            fn eq(&self, o_: &Self) -> bool {
+                self.0 == o_.0
             }
         }
         impl<$($tp: $crate::go::GoValue),*> $crate::iface::GoHash for $name<$($tp),*>
         where
             $u: $crate::iface::GoHash,
         {
-            fn go_hash(&self, __h: &mut dyn std::hash::Hasher) {
-                $crate::iface::GoHash::go_hash(&self.0, __h)
+            fn go_hash(&self, h_: &mut dyn std::hash::Hasher) {
+                $crate::iface::GoHash::go_hash(&self.0, h_)
             }
         }
     };
@@ -1916,13 +1916,13 @@ macro_rules! go_newtype {
     (@seq $name:ident [$($tp:ident),*] $u:ty) => {
         impl<$($tp: $crate::go::GoValue),*> std::ops::Index<$crate::At> for $name<$($tp),*> {
             type Output = <$u as $crate::GoSeq>::Elem;
-            fn index(&self, __i: $crate::At) -> &Self::Output {
-                &self.0[__i]
+            fn index(&self, i_: $crate::At) -> &Self::Output {
+                &self.0[i_]
             }
         }
         impl<$($tp: $crate::go::GoValue),*> std::ops::IndexMut<$crate::At> for $name<$($tp),*> {
-            fn index_mut(&mut self, __i: $crate::At) -> &mut Self::Output {
-                &mut self.0[__i]
+            fn index_mut(&mut self, i_: $crate::At) -> &mut Self::Output {
+                &mut self.0[i_]
             }
         }
         impl<$($tp: $crate::go::GoValue),*> $crate::GoSeq for $name<$($tp),*> {
@@ -1937,8 +1937,8 @@ macro_rules! go_newtype {
         where
             $u: PartialOrd,
         {
-            fn partial_cmp(&self, __o: &Self) -> Option<std::cmp::Ordering> {
-                self.0.partial_cmp(&__o.0)
+            fn partial_cmp(&self, o_: &Self) -> Option<std::cmp::Ordering> {
+                self.0.partial_cmp(&o_.0)
             }
         }
         impl<$($tp: $crate::go::GoValue),*> $crate::go::GoMinMax for $name<$($tp),*>
@@ -2110,9 +2110,9 @@ macro_rules! go_interface {
         impl<$($tp),*> Copy for $name<$($tp),*> {}
         impl<$($tp),*> Clone for $name<$($tp),*> {
             fn clone(&self) -> Self {
-                let mut c: Self = $crate::mem::Zero::zero();
-                c.0 = self.0.clone();
-                c
+                let mut c_: Self = $crate::mem::Zero::zero();
+                c_.0 = self.0.clone();
+                c_
             }
         }
         impl<$($tp),*> $crate::mem::Zero for $name<$($tp),*> {
@@ -2121,18 +2121,18 @@ macro_rules! go_interface {
             }
         }
         impl<$($tp),*> PartialEq for $name<$($tp),*> {
-            fn eq(&self, __o: &Self) -> bool {
-                self.0 == __o.0
+            fn eq(&self, o_: &Self) -> bool {
+                self.0 == o_.0
             }
         }
         impl<$($tp),*> $crate::iface::GoHash for $name<$($tp),*> {
-            fn go_hash(&self, __h: &mut dyn std::hash::Hasher) {
-                $crate::iface::GoHash::go_hash(&self.0, __h)
+            fn go_hash(&self, h_: &mut dyn std::hash::Hasher) {
+                $crate::iface::GoHash::go_hash(&self.0, h_)
             }
         }
         impl<$($tp),*> $crate::print::Printable for $name<$($tp),*> {
-            fn print_to(&self, __out: &mut Vec<u8>) {
-                $crate::print::Printable::print_to(&self.0, __out)
+            fn print_to(&self, out_: &mut Vec<u8>) {
+                $crate::print::Printable::print_to(&self.0, out_)
             }
         }
         impl<$($tp),*> std::ops::Deref for $name<$($tp),*> {

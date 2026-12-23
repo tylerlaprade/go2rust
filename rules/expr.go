@@ -282,9 +282,7 @@ func (e *Emitter) unary(x *ast.UnaryExpr) string {
 		}
 		pPre, pRoot, pPath := e.placeOf(x.X)
 		if _, deref := unparen(x.X).(*ast.StarExpr); deref && pPath == "" {
-			// &*p is p, but evaluating *p panics when p is nil. The root
-			// may be a variable the place borrows: p is a copy of it.
-			return block(pPre, fmt.Sprintf("{ let p = %s; if p.is_nil() { gort::panic::nil_deref() } p }", pRoot))
+			return block(pPre, fmt.Sprintf("{ let p_ = %s; if p_.is_nil() { gort::panic::nil_deref() } p_ }", pRoot))
 		}
 		return block(pPre, e.addrPlace(pRoot, pPath))
 	case token.ARROW:

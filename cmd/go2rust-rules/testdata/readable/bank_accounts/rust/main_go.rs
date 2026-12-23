@@ -305,9 +305,9 @@ go_metadata! {
         exported Balance: i64,
         exported History: Slice<Entry>,
     }
-    pointer Deposit(a0: i64, a1: GoString) -> () = "Deposit(int64, string)";
+    pointer Deposit(a0_: i64, a1_: GoString) -> () = "Deposit(int64, string)";
     value Summary() -> GoString = "Summary() string";
-    pointer Withdraw(a0: i64, a1: GoString) -> error = "Withdraw(int64, string) error";
+    pointer Withdraw(a0_: i64, a1_: GoString) -> error = "Withdraw(int64, string) error";
 }
 
 go_metadata! {
@@ -321,7 +321,7 @@ go_metadata! {
     struct Bank("main.Bank", "main", 8, plain) {
         private accounts: Map<GoString, Ptr<Account>>,
     }
-    pointer Find(a0: GoString) -> (Ptr<Account>, error) = "Find(string) (*main.Account, error)";
-    pointer Open(a0: GoString, a1: i64) -> Ptr<Account> = "Open(string, int64) *main.Account";
-    pointer Transfer(a0: GoString, a1: GoString, a2: i64) -> error = "Transfer(string, string, int64) error";
+    pointer Find(a0_: GoString) -> (Ptr<Account>, error) = "Find(string) (*main.Account, error)";
+    pointer Open(a0_: GoString, a1_: i64) -> Ptr<Account> = "Open(string, int64) *main.Account";
+    pointer Transfer(a0_: GoString, a1_: GoString, a2_: i64) -> error = "Transfer(string, string, int64) error";
 }

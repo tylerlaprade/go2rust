@@ -58,10 +58,10 @@ impl Stats {
         defer_scope(|defers| {
             sync::Mutex::Lock(addr!(s.mu));
             {
-                let r = addr!(s.mu);
+                let r_ = addr!(s.mu);
                 defers.push(Box::new(move || {
                     gort::panic::deferred(Some("(*sync.Mutex).Unlock"));
-                    sync::Mutex::Unlock(r);
+                    sync::Mutex::Unlock(r_);
                 }));
             }
             {
@@ -150,10 +150,10 @@ pub fn run(mut inputs: Slice<isize>, mut workers: isize) -> (Slice<Result_>, Ptr
                 go_spawn(move || {
                     defer_scope(|defers| {
                         {
-                            let r = wg;
+                            let r_ = wg;
                             defers.push(Box::new(move || {
                                 gort::panic::deferred(Some("(*sync.WaitGroup).Done"));
-                                sync::WaitGroup::Done(r);
+                                sync::WaitGroup::Done(r_);
                             }));
                         }
                         worker(ctx, jobs.recv_only(), results.send_only(), stats);
@@ -331,5 +331,5 @@ go_metadata! {
         private finished: isize,
         private failed: isize,
     }
-    pointer record(a0: error) -> () = "main.record(error)";
+    pointer record(a0_: error) -> () = "main.record(error)";
 }

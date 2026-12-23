@@ -213,15 +213,12 @@ func (e *Emitter) declareVar(v *types.Var, value string) string {
 	return fmt.Sprintf("let mut %s: %s = %s;\n", name, e.rustType(v.Type()), value)
 }
 
-// localName is a local variable's Rust name: its Go name, with a
-// trailing underscore when its package declares a constant or a type of
-// that name, which a Rust let cannot shadow.
 func (e *Emitter) localName(v *types.Var) string {
 	if i := e.resultIndex(v); i >= 0 && (v.Name() == "_" || v.Name() == "") {
 		// A result without a usable name is a variable too: a bare
 		// return and a deferred function read it.
 		name := fmt.Sprintf("result%d", i)
-		for e.fn.Names[name] {
+		if e.fn.Names[name] {
 			name += "_"
 		}
 		return name
@@ -230,22 +227,22 @@ func (e *Emitter) localName(v *types.Var) string {
 	if e.pkg != nil && v.Name() != "_" {
 		switch e.pkg.Scope().Lookup(v.Name()).(type) {
 		case *types.Const, *types.TypeName, *types.Func:
-			return name + "_"
+			return hidingName(v.Name())
 		}
 	}
 	if v.Name() == "error" {
 		// The predeclared error is a newtype, which a let cannot shadow.
-		return name + "_"
+		return hidingName(v.Name())
 	}
 	if e.nearLocalType(v) {
 		// A type declared in a function is a Rust item, which a let
 		// cannot shadow anywhere in the item's block.
-		return name + "_"
+		return hidingName(v.Name())
 	}
 	if e.shadowsResult(v) {
 		// A return in v's scope sets the result v hides, which Rust could
 		// not name if v had its name.
-		return name + "_"
+		return hidingName(v.Name())
 	}
 	return name
 }

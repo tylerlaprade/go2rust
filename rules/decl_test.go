@@ -78,7 +78,7 @@ func TestMetadataRows(t *testing.T) {
 	rust := emitTypes(t, metadataProgram)
 	for _, row := range []string{
 		"struct Option_<T: [GoValue + GoEq]>", "as \"Option\"", "[blank _blank1: isize]",
-		"value String_ as \"String\"() -> GoString", "pointer Set(a0: T) -> ()",
+		"value String_ as \"String\"() -> GoString", "pointer Set(a0_: T) -> ()",
 		"interface Empty<T: [GoValue]>", "newtype ID<T: [GoValue]> marked",
 		"value [opaque] Big(", "value [opaque] Many(", "promoted [opaque] Big(",
 	} {

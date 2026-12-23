@@ -28,9 +28,9 @@ use gort::prelude::*;
 pub struct Source(pub NonEmpty);
 impl Source {
     /// Lines returns what to print, in any order.
-    pub fn Lines(this: &NonEmpty) -> Slice<store::Line> {
-        let f = this.method::<fn(&gort::Val) -> Slice<store::Line>>(0);
-        f(this.val())
+    pub fn Lines(this_: &NonEmpty) -> Slice<store::Line> {
+        let f_ = this_.method::<fn(&gort::Val) -> Slice<store::Line>>(0);
+        f_(this_.val())
     }
 }
 

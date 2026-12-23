@@ -19,7 +19,7 @@ func Update(g *Grid, x, y, n int) { g[y][x] = n }
 	for _, want := range []string{
 		"get!(p.Count)", "set!(p.Count = ", "addr!(p.Count)",
 		"get!(g.0[go_index(", "set!(g.0[go_index(",
-		"Part::Inc(addr!(p.Part))", "Part::Inc(get!(p.Part))",
+		"Part::Inc(addr!(p_.Part))", "Part::Inc(get!(p_.Part))",
 	} {
 		if !strings.Contains(rust, want) {
 			t.Errorf("missing %q in:\n%s", want, rust)
