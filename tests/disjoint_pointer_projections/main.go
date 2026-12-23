@@ -6,6 +6,16 @@ type pair struct {
 	a, b int
 }
 
+type container struct {
+	list []int
+	arr  [4]int
+}
+
+func report(action func()) {
+	defer func() { fmt.Println(recover()) }()
+	action()
+}
+
 func main() {
 	p := &pair{a: 3}
 	array := &[2]int{7, 0}
@@ -28,4 +38,9 @@ func main() {
 	sum := <-total
 	<-done
 	fmt.Println(sum, p.b, array[1])
+
+	var none *container
+	i := 9
+	report(func() { fmt.Println(none.list[i]) })
+	report(func() { fmt.Println(none.arr[0]) })
 }

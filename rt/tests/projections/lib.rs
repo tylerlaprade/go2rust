@@ -178,6 +178,27 @@ mod tests {
     }
 
     #[test]
+    #[should_panic(expected = "nil pointer")]
+    fn read_checks_nil_before_array_bounds() {
+        let p = Ptr::<State>::default();
+        let _ = get!(p.grid.0[go_index(0, 2)][go_index(9, 2)]);
+    }
+
+    #[test]
+    #[should_panic(expected = "nil pointer")]
+    fn write_checks_nil_before_array_bounds() {
+        let p = Ptr::<State>::default();
+        set!(p.grid.0[go_index(9, 2)][go_index(0, 2)] = 1);
+    }
+
+    #[test]
+    #[should_panic(expected = "nil pointer")]
+    fn address_checks_nil_before_array_bounds() {
+        let p = Ptr::<State>::default();
+        let _ = addr!(p.grid.0[go_index(0, 2)][go_index(9, 2)]);
+    }
+
+    #[test]
     fn indices_run_once_in_order() {
         both_alignments(|p| {
             let order = Cell::new(0);
