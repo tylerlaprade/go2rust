@@ -10,10 +10,15 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+
+	"go2rust/tools/internal/host"
 )
 
 func main() {
 	log.SetFlags(0)
+	if len(os.Args) != 2 {
+		log.Fatal("usage: positions <translated fixture directory>")
+	}
 	if err := compare(os.Args[1]); err != nil {
 		log.Fatal(err)
 	}
@@ -30,11 +35,7 @@ func compare(crate string) error {
 		return err
 	}
 	defer os.RemoveAll(dir)
-	suffix := ""
-	if runtime.GOOS == "windows" {
-		suffix = ".exe"
-	}
-	reference := filepath.Join(dir, "reference"+suffix)
+	reference := filepath.Join(dir, host.Executable("reference"))
 	if err := build(exec.Command("go", "build", "-o", reference, "./tools/testdata/positions")); err != nil {
 		return err
 	}
@@ -49,11 +50,11 @@ func compare(crate string) error {
 			cmd.Args = append(cmd.Args, "--release")
 		}
 		cmd.Dir = crate
-		cmd.Env = append(os.Environ(), "RUSTFLAGS=-Awarnings", "CARGO_INCREMENTAL=0")
-		if err := build(cmd); err != nil {
-			return err
+		cmd.Env = append(os.Environ(), "CARGO_INCREMENTAL=0")
+		if report, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("%s build failed: %w\n%s", profile, err, report)
 		}
-		product := filepath.Join(target, profile, filepath.Base(crate)+suffix)
+		product := filepath.Join(target, profile, host.Executable(filepath.Base(crate)))
 		got, err := positions(product, false)
 		if err != nil {
 			return err
@@ -62,7 +63,7 @@ func compare(crate string) error {
 			return fmt.Errorf("%s in place: got %q, Go printed %q", profile, got, want)
 		}
 		fmt.Println(profile, "in place", got)
-		exe := filepath.Join(dir, profile+suffix)
+		exe := filepath.Join(dir, host.Executable(profile))
 		if err := os.Rename(product, exe); err != nil {
 			return err
 		}

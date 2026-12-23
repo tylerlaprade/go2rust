@@ -44,7 +44,7 @@ impl Sources {
         let Some(rows) = self.rows.get(file) else {
             return 0;
         };
-        let end = rows.partition_point(|r| r.0 as u64 <= line);
+        let end = rows.partition_point(|r| u64::from(r.0) <= line);
         rows[..end].last().map_or(0, |r| r.1)
     }
 }
@@ -76,7 +76,7 @@ impl Index {
         }
     }
     fn encode(&mut self, base: u64) -> Result<Vec<u8>> {
-        if self.end - base > u32::MAX as u64 {
+        if self.end - base > u64::from(u32::MAX) {
             return Err("code exceeds 32-bit image offsets".into());
         }
         if !self
@@ -93,18 +93,18 @@ impl Index {
         put(self.frames.len() as u32);
         for frame in &self.frames {
             for v in frame {
-                put(*v)
+                put(*v);
             }
         }
         let (mut prev, mut last) = (0, 0);
         for &(pc, end, id) in &self.spans {
             if pc > prev && last != 0 {
                 put(prev);
-                put(0)
+                put(0);
             }
             if pc != prev || id != last {
                 put(pc);
-                put(id)
+                put(id);
             }
             prev = end;
             last = id;
@@ -118,7 +118,7 @@ impl Index {
 fn run(cmd: &mut Command) -> Result<()> {
     let status = cmd.status()?;
     if !status.success() {
-        return Err(format!("{:?}: {status}", cmd.get_program()).into());
+        return Err(format!("{}: {status}", Path::new(cmd.get_program()).display()).into());
     }
     Ok(())
 }
@@ -212,4 +212,71 @@ pub fn build() -> Result<()> {
     let result = link(&dir);
     fs::remove_dir_all(dir)?;
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn index() -> Index {
+        Index {
+            text: 0x1_0000_4000,
+            end: 0x1_0000_8000,
+            frames: vec![[0; 3]],
+            ids: HashMap::new(),
+            spans: vec![],
+        }
+    }
+
+    #[test]
+    fn require_source_positions_even_when_symbols_survive() {
+        let mut idx = index();
+        let runner = idx.frame(0, DEFER | PANIC, 0, 0);
+        idx.span(idx.text, idx.text + 16, runner);
+        assert!(idx.encode(0x1_0000_0000).is_err());
+    }
+
+    #[test]
+    fn inline_chain_and_gap_survive_relocation() {
+        let mut idx = index();
+        let outer = idx.frame(7, 0, 0, 0);
+        let inner = idx.frame(9, CLOSURE, outer, 8);
+        let text = idx.text;
+        idx.span(text + 32, text + 48, inner);
+        idx.span(text + 8, text + 12, inner);
+        idx.span(text + 12, text + 16, inner);
+        let data = idx.encode(text - 4096).unwrap();
+        assert_eq!(&data[..4], b"GOP1");
+        let words: Vec<_> = data[4..]
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .copied()
+            .map(u32::from_le_bytes)
+            .collect();
+        assert_eq!(
+            words,
+            [
+                4096,
+                3,
+                0,
+                0,
+                0,
+                7,
+                0,
+                0,
+                CLOSURE | 9,
+                outer,
+                8,
+                8,
+                inner,
+                16,
+                0,
+                32,
+                inner,
+                48,
+                0
+            ]
+        );
+    }
 }

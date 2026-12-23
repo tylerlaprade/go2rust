@@ -23,8 +23,7 @@ fn files<'a>(
     let cwd = unit
         .comp_dir
         .as_ref()
-        .map(|s| s.to_string_lossy())
-        .unwrap_or_default();
+        .map_or_else(Default::default, EndianSlice::to_string_lossy);
     for (id, slot) in files.iter_mut().enumerate() {
         let Some(f) = header.file(id as u64) else {
             continue;
@@ -37,8 +36,7 @@ fn files<'a>(
         let path = Path::new(cwd.as_ref())
             .join(
                 dir.as_ref()
-                    .map(|s| s.to_string_lossy())
-                    .unwrap_or_default()
+                    .map_or_else(Default::default, EndianSlice::to_string_lossy)
                     .as_ref(),
             )
             .join(name.to_string_lossy().as_ref());
@@ -50,10 +48,10 @@ fn files<'a>(
         };
         let key = format!("{}/{}", parent.to_string_lossy(), file.to_string_lossy());
         if let Some(n) = sources.files.get(&key) {
-            *slot = *n
+            *slot = *n;
         }
         if key == "src/panic.rs" {
-            *slot = usize::MAX
+            *slot = usize::MAX;
         }
     }
     Ok(files)
@@ -162,12 +160,12 @@ pub fn read(
             if let Some((mut pc, source)) = prev {
                 if next > 0 && scopes[next - 1].start > pc {
                     next = 0;
-                    active.clear()
+                    active.clear();
                 }
                 while pc < row.address() {
                     while next < scopes.len() && scopes[next].start <= pc {
                         active.push(&scopes[next]);
-                        next += 1
+                        next += 1;
                     }
                     while active.last().is_some_and(|s| s.end <= pc) {
                         active.pop();
@@ -194,7 +192,10 @@ pub fn read(
             } else {
                 Some((
                     row.address(),
-                    lookup(row.file_index(), row.line().map_or(0, |n| n.get())),
+                    lookup(
+                        row.file_index(),
+                        row.line().map_or(0, std::num::NonZero::get),
+                    ),
                 ))
             };
         }

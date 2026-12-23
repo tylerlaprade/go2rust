@@ -89,7 +89,7 @@ pub fn install() -> Result<()> {
             windows::install(&dir)?
         }
         _ if env::var("TARGET")? != env::var("HOST")? => {
-            println!("cargo:rustc-link-arg-bins={REQUIRED}")
+            println!("cargo:rustc-link-arg-bins={REQUIRED}");
         }
         _ => return Err(format!("no position linker for {os}/{arch}").into()),
     }
@@ -147,10 +147,10 @@ impl Link {
         };
         Ok(Self {
             target,
+            arch,
             command,
             args,
             output,
-            arch,
         })
     }
 
