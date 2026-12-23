@@ -1332,15 +1332,18 @@ func TestTestScriptIsolatesThreadExhaustion(t *testing.T) {
 set -eu
 mode=alone
 filter=.
+: > batch
 previous=""
 for arg; do
     [[ "$previous" != --filter ]] || filter=$arg
     previous=$arg
     [[ "$arg" != -j ]] || mode=parallel
     if [[ "$arg" == *.bats ]]; then
-        awk -F '"' -v mode="$mode" -v filter="$filter" '/^@test / && $2 ~ filter { print mode, $2 }' "$arg" >> runs
+        awk -F '"' -v mode="$mode" -v filter="$filter" '/^@test / && $2 ~ filter { print mode, $2 }' "$arg" >> batch
     fi
 done
+[[ -s batch ]] || exit 2
+cat batch >> runs
 echo "ok 1 test"
 [[ "$mode" != "$FAIL_BATCH" ]]
 `,
@@ -1358,6 +1361,7 @@ echo "ok 1 test"
 		{"", "", all}, {"", "alone", all}, {"", "parallel", all},
 		{"0/2", "", "parallel a\nalone XFAIL: stress\n"},
 		{"1/2", "", "parallel b\n"},
+		{"2/3", "", "alone XFAIL: stress\n"},
 	} {
 		if err := os.WriteFile(filepath.Join(dir, "runs"), nil, 0o644); err != nil {
 			t.Fatal(err)
