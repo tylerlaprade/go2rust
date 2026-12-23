@@ -6,7 +6,6 @@ on:
     paths:
       - "rt/src/mem.rs"
       - "rt/src/slice.rs"
-      - "rt/src/projection.rs"
       - "rt/tests/projections/**"
       - ".github/workflows/shared-memory.yml"
   pull_request:
@@ -14,7 +13,6 @@ on:
     paths:
       - "rt/src/mem.rs"
       - "rt/src/slice.rs"
-      - "rt/src/projection.rs"
       - "rt/tests/projections/**"
       - ".github/workflows/shared-memory.yml"
   schedule:
