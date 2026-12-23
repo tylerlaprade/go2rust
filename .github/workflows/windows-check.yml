@@ -1,14 +1,14 @@
-name: Windows check
+name: Windows positions
 on:
   push:
-    branches: [cw/windows]
+    branches: [cw/windows-positions]
 permissions:
   contents: read
 env:
   CARGO_BUILD_JOBS: 2
   GOFLAGS: -p=2
 jobs:
-  selfhost:
+  positions:
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
@@ -20,6 +20,9 @@ jobs:
           $env:VCPKG_ROOT = $env:VCPKG_INSTALLATION_ROOT
           "VCPKG_ROOT=$env:VCPKG_ROOT" >> $env:GITHUB_ENV
           vcpkg install bdwgc:x64-windows-static-md
-      - name: Self-host on Windows
+      - name: Compare source lines after moving the executable
         shell: bash
-        run: RULES_WORK="$PWD/selfhost" RULES_JOBS=2 tools/rules_selfhost.sh
+        run: |
+          go build -o rules.exe ./cmd/go2rust-rules
+          ./rules.exe -targets windows/amd64 -runtime rt -cache "$PWD/std" ./tools/testdata/positions "$PWD/out/positions"
+          go run ./tools/positions "$PWD/out/positions"

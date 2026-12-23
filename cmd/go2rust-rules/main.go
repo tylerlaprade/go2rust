@@ -743,6 +743,7 @@ func cargoToml(dir, rt string, versions []*crate, targets []string) string {
 	name, rootFile := versions[0].name, versions[0].rootFile
 	fmt.Fprintf(&b, "[package]\nname = %q\nversion = \"0.1.0\"\nedition = \"2021\"\n\n", name)
 	if rootFile == "main.rs" {
+		fmt.Fprintf(&b, "build = %q\n", relPath(dir, filepath.Join(rt, "positions", "build.rs")))
 		fmt.Fprintf(&b, "[[bin]]\nname = %q\npath = %q\n\n", name, rootFile)
 	} else {
 		fmt.Fprintf(&b, "[lib]\npath = %q\n\n", rootFile)
@@ -768,10 +769,10 @@ func cargoToml(dir, rt string, versions []*crate, targets []string) string {
 	if rootFile == "main.rs" {
 		// The program is a workspace of its own, whatever directory it
 		// is written under.
+		fmt.Fprintf(&b, "\n[build-dependencies]\ngort-positions = { path = %q }\n", relPath(dir, filepath.Join(rt, "positions")))
+		b.WriteString("\n[profile.dev.package.gort-positions]\nopt-level = 2\n\n[profile.release.package.gort-positions]\nopt-level = 2\n")
 		b.WriteString("\n[workspace]\n")
 		// Go's integer arithmetic wraps on overflow.
-		// Line tables, which runtime.Caller reads to find the Rust's
-		// lines, and through the crates' tables Go's (positions.go).
 		b.WriteString("\n[profile.dev]\noverflow-checks = false\ndebug = \"line-tables-only\"\n\n[profile.release]\noverflow-checks = false\ndebug = \"line-tables-only\"\n")
 	}
 	return b.String()

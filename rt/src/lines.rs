@@ -1,36 +1,33 @@
 //! Go's positions of the program's code, for runtime.Caller and the
 //! rest of its family.
 //!
-//! The translator gives each crate a table per Rust file, from the file's
-//! lines back to the Go functions and lines they were translated from,
-//! and puts the tables in the section `go_lines`
-//! (cmd/go2rust-rules/positions.go). The Rust is built with line tables,
-//! so a backtrace of the goroutine's thread finds the Rust file and line
-//! of each call, and the tables turn it into Go's.
-//!
 //! A program counter here is a number standing for one Go frame, a
 //! function and a line: the runtime numbers the frames it reports as it
 //! meets them. Go code passes program counters back to the runtime
 //! (CallersFrames, FuncForPC) and does no more with them.
 
 use std::collections::HashMap;
-use std::path::{Component, Path, PathBuf};
+mod trace;
+pub(crate) use trace::collect;
 use std::sync::{Mutex, OnceLock};
 
 #[macro_export]
 macro_rules! line_tables {
     ($($(#[$cfg:meta])* $file:literal),* $(,)?) => {
-        $crate::linked_entries!("go_lines", GO_LINES_: [&[u8]; { const N: usize = [$($(#[$cfg])* $file),*].len(); N }] = [$($(#[$cfg])* include_bytes!($file)),*]);
+        $(
+            $(#[$cfg])*
+            const _: () = {
+                $crate::linked_entries!("go_lines", GO_LINES_: [u8; include_bytes!($file).len()] = *include_bytes!($file));
+            };
+        )*
     };
 }
 
-// An empty table of the runtime's own, so that every program has the
-// section.
-crate::linked_entries!("go_lines", NONE: [&[u8]; 1] = [&[]]);
+crate::linked_entries!("go_lines", NONE: [u8; 1] = [0]);
+crate::linked_entries!("go_pc", EMPTY: [u8; 1] = [0]);
 
 /// One run of a Rust file's lines, all from one Go line of one function.
 struct Run {
-    rust: u32,
     go_line: u32,
     /// An index into the table's functions; None for Rust that is no Go
     /// function's.
@@ -54,22 +51,33 @@ struct Table {
     runs: Vec<Run>,
 }
 
-/// The tables, by their Rust files' crate directories and names.
-fn tables() -> &'static HashMap<String, Table> {
-    static TABLES: OnceLock<HashMap<String, Table>> = OnceLock::new();
-    TABLES.get_or_init(|| {
-        let mut m = HashMap::new();
-        for b in crate::platform::linked_slice!("go_lines", &'static [u8]) {
-            if let Some((rust, t)) = parse(b) {
-                m.insert(rust.to_string(), t);
-            }
+struct Sources {
+    files: HashMap<&'static str, Table>,
+    locations: Vec<Option<GoFrame>>,
+}
+
+fn sources() -> &'static Sources {
+    static SOURCES: OnceLock<Sources> = OnceLock::new();
+    SOURCES.get_or_init(|| {
+        let mut files = HashMap::new();
+        let mut locations = vec![None];
+        let mut data = crate::platform::linked_slice!("go_lines", u8);
+        while let Some(start) = data.iter().position(|b| *b != 0) {
+            data = &data[start..];
+            let (rust, t, used) = parse(data).expect("malformed Go source positions");
+            locations.extend(t.runs.iter().map(|r| Some(GoFrame {
+                function: t.funcs[r.func? as usize],
+                file: t.files.get(r.file as usize).copied().unwrap_or(t.go_file),
+                line: r.go_line,
+            })));
+            files.insert(rust, t);
+            data = &data[used..];
         }
-        m
+        Sources { files, locations }
     })
 }
 
-/// Reads a table (the format is in positions.go).
-fn parse(b: &'static [u8]) -> Option<(&'static str, Table)> {
+fn parse(b: &'static [u8]) -> Option<(&'static str, Table, usize)> {
     let mut at = 0usize;
     if b.get(0..4)? != b"GOL2" {
         return None;
@@ -106,40 +114,15 @@ fn parse(b: &'static [u8]) -> Option<(&'static str, Table)> {
     let mut runs = Vec::with_capacity(nr as usize);
     let u16_ = |at: usize| -> Option<u16> { Some(u16::from_le_bytes(b.get(at..at + 2)?.try_into().ok()?)) };
     for _ in 0..nr {
-        let rust = u32_(&mut at)?;
+        at += 4;
         let go_line = u32_(&mut at)?;
         let f = u16_(at)?;
         let file = u16_(at + 2)?;
         let flags = *b.get(at + 4)?;
         at += 8;
-        runs.push(Run { rust, go_line, func: if f == 0xffff { None } else { Some(f) }, file, entry: flags & 1 != 0 });
+        runs.push(Run { go_line, func: if f == 0xffff { None } else { Some(f) }, file, entry: flags & 1 != 0 });
     }
-    Some((rust, Table { krate, go_file, funcs, items, files, runs }))
-}
-
-/// A Rust file's key in the tables: its directory's name and its own.
-fn key(p: &Path) -> String {
-    let p = normalize(p);
-    let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let dir = p.parent().and_then(|d| d.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    format!("{dir}/{name}")
-}
-
-/// A path with `.` and `..` resolved by their names, made absolute
-/// against the working directory.
-fn normalize(p: &Path) -> PathBuf {
-    let p = if p.is_absolute() { p.to_path_buf() } else { std::env::current_dir().unwrap_or_default().join(p) };
-    let mut out = PathBuf::new();
-    for c in p.components() {
-        match c {
-            Component::CurDir => {}
-            Component::ParentDir => {
-                out.pop();
-            }
-            c => out.push(c),
-        }
-    }
-    out
+    Some((rust, Table { krate, go_file, funcs, items, files, runs }, at))
 }
 
 /// One Go frame: the function, its file, and the line in it.
@@ -150,31 +133,72 @@ pub struct GoFrame {
     pub line: u32,
 }
 
-/// A frame of the thread's stack as std's backtrace reports it.
+#[derive(Clone, Copy)]
 struct Native {
-    name: String,
+    go: Option<GoFrame>,
     closure: bool,
-    file: Option<String>,
-    line: u32,
+    defers: bool,
+    panicking: bool,
 }
 
-/// The Go frames of the calling goroutine, innermost first: the frames
-/// of translated Go code, without the runtime's and Rust's own, then the
-/// runtime frames Go reports at the bottom of a goroutine.
+struct AddressTable {
+    base: usize,
+    frames: &'static [[u8; 12]],
+    runs: &'static [[u8; 8]],
+}
+
+fn word(data: &[u8]) -> u32 {
+    u32::from_le_bytes(data[..4].try_into().unwrap())
+}
+
+fn addresses() -> Option<&'static AddressTable> {
+    static TABLE: OnceLock<Option<AddressTable>> = OnceLock::new();
+    TABLE.get_or_init(|| {
+        let data = crate::platform::linked_slice!("go_pc", u8);
+        let data = &data[data.iter().position(|b| *b != 0)?..];
+        assert!(data.starts_with(b"GOP1"), "invalid Go PC table");
+        let base = trace::base() + word(&data[4..]) as usize;
+        let n = word(&data[8..]) as usize;
+        let (frames, runs) = data[12..].split_at(12 * n);
+        Some(AddressTable { base, frames: frames.as_chunks().0, runs: runs.as_chunks().0 })
+    }).as_ref()
+}
+
+fn natives(pcs: &[usize]) -> Vec<Native> {
+    let Some(table) = addresses() else { return vec![] };
+    let mut out = Vec::new();
+    for pc in pcs {
+        let Ok(offset) = u32::try_from(pc.wrapping_sub(table.base)) else { continue };
+        let end = table.runs.partition_point(|r| word(r) <= offset);
+        if end == 0 { continue; }
+        let mut id = word(&table.runs[end-1][4..]);
+        while id != 0 {
+            let frame = &table.frames[id as usize];
+            let source = word(frame);
+            out.push(Native {
+                go: sources().locations[(source & 0x1fff_ffff) as usize],
+                closure: source & (1<<31) != 0,
+                defers: source & (1<<30) != 0,
+                panicking: source & (1<<29) != 0,
+            });
+            id = word(&frame[4..]);
+        }
+    }
+    out
+}
+
 pub fn stack() -> Vec<GoFrame> {
-    frames(&std::backtrace::Backtrace::force_capture())
+    frames(&collect())
 }
 
-/// The Go frames of a backtrace of a goroutine's thread, as stack.
-pub fn frames(bt: &std::backtrace::Backtrace) -> Vec<GoFrame> {
-    let text = format!("{bt:?}");
-    let mut natives = natives(&text);
-    let mut go: Vec<Option<GoFrame>> = natives.iter().map(go_frame).collect();
+pub fn frames(pcs: &[usize]) -> Vec<GoFrame> {
+    let mut natives = natives(pcs);
+    let mut go: Vec<_> = natives.iter().map(|n| n.go).collect();
     // A deferred call: the rules wrap it in a closure of the function
     // whose defers run, which Go does not have. It is the Go frame just
     // inside the runtime's defer runner, of the function just outside.
     for k in 0..natives.len() {
-        if !natives[k].name.contains("run_defers") {
+        if !natives[k].defers {
             continue;
         }
         let inner = (0..k).rev().find(|&j| go[j].is_some());
@@ -189,13 +213,13 @@ pub fn frames(bt: &std::backtrace::Backtrace) -> Vec<GoFrame> {
     // panicking frames, through runtime.gopanic, where the Rust has
     // unwound them. They are where the panic began.
     let mut spliced = None;
-    if let Some(k) = natives.iter().position(|n| n.name.contains("run_defers_panicking")) {
+    if let Some(k) = natives.iter().position(|n| n.panicking) {
         if let Some(at) = crate::panic::panicking_stack() {
             natives.truncate(k);
             go.truncate(k);
             spliced = Some(k);
             let more = self::natives(&at);
-            go.extend(more.iter().map(go_frame));
+            go.extend(more.iter().map(|n| n.go));
             natives.extend(more);
         }
     }
@@ -236,63 +260,6 @@ pub(crate) const fn go_line(line: &str) -> u32 {
         Ok(n) => n,
         Err(_) => panic!("rt/build.rs writes a number"),
     }
-}
-
-/// The Go frame of a Rust frame, from its file's table.
-fn go_frame(n: &Native) -> Option<GoFrame> {
-    let file = n.file.as_ref()?;
-    let t = tables().get(&key(Path::new(file)))?;
-    let i = t.runs.partition_point(|r| r.rust <= n.line);
-    let r = t.runs.get(i.checked_sub(1)?)?;
-    let f = r.func?;
-    let file = t.files.get(r.file as usize).copied().unwrap_or(t.go_file);
-    Some(GoFrame { function: t.funcs[f as usize], file, line: r.go_line })
-}
-
-/// The frames in std's Debug form of a backtrace:
-/// `Backtrace [{ fn: "f", file: "./x.rs", line: 3 }, …]`.
-fn natives(text: &str) -> Vec<Native> {
-    let mut out = Vec::new();
-    let mut rest = text;
-    while let Some(i) = rest.find("{ fn: ") {
-        rest = &rest[i + 6..];
-        let Some((name, after)) = quoted(rest) else { break };
-        rest = after;
-        let mut n = Native { closure: name.contains("{closure"), name, file: None, line: 0 };
-        if let Some(after) = rest.strip_prefix(", file: ") {
-            if let Some((file, after)) = quoted(after) {
-                rest = after;
-                if let Some(after) = rest.strip_prefix(", line: ") {
-                    let digits: String = after.chars().take_while(|c| c.is_ascii_digit()).collect();
-                    n.line = digits.parse().unwrap_or(0);
-                    rest = &after[digits.len()..];
-                    n.file = Some(file);
-                }
-            }
-        }
-        out.push(n);
-    }
-    out
-}
-
-/// A string in Debug's quotes at the start of `s`, unescaped, and what
-/// follows it.
-fn quoted(s: &str) -> Option<(String, &str)> {
-    let mut chars = s.strip_prefix('"')?.char_indices();
-    let mut out = String::new();
-    while let Some((i, c)) = chars.next() {
-        match c {
-            '"' => return Some((out, &s[i + 2..])),
-            '\\' => match chars.next()?.1 {
-                'n' => out.push('\n'),
-                't' => out.push('\t'),
-                'r' => out.push('\r'),
-                c => out.push(c),
-            },
-            c => out.push(c),
-        }
-    }
-    None
 }
 
 /// A goroutine's frames as Go's traceback prints them, after the
@@ -368,7 +335,7 @@ pub fn func_of_item(path: &str) -> Option<GoFrame> {
     let module = segs.next()?;
     let krate = path.split("::").next()?;
     let bare = |s: &str| s.strip_prefix("r#").unwrap_or(s).to_string();
-    for (key, t) in tables() {
+    for (key, t) in &sources().files {
         if t.krate != krate || key.rsplit('/').next() != Some(&format!("{module}.rs")) {
             continue;
         }
@@ -382,7 +349,7 @@ pub fn func_of_item(path: &str) -> Option<GoFrame> {
 
 /// The line a function starts at: its body's, from its tables.
 pub fn entry_line(function: &str, file: &str) -> u32 {
-    for t in tables().values() {
+    for t in sources().files.values() {
         if !t.files.contains(&file) {
             continue;
         }

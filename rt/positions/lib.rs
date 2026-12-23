@@ -1,0 +1,244 @@
+use object::{Object, ObjectSection, ObjectSegment, ObjectSymbol, SymbolKind};
+use std::collections::HashMap;
+use std::error::Error;
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+use std::time::Instant;
+
+mod dwarf;
+mod linker;
+type Result<T> = std::result::Result<T, Box<dyn Error>>;
+const CLOSURE: u32 = 1 << 31;
+const DEFER: u32 = 1 << 30;
+const PANIC: u32 = 1 << 29;
+
+#[derive(Default)]
+struct Sources {
+    files: HashMap<String, usize>,
+    rows: Vec<Vec<(u32, u32)>>,
+    functions: usize,
+}
+
+impl Sources {
+    fn read(mut data: &[u8]) -> Result<Self> {
+        fn number(data: &mut &[u8]) -> Result<u32> {
+            Ok(u32::from_le_bytes(
+                data.split_off(..4)
+                    .ok_or("truncated source table")?
+                    .try_into()?,
+            ))
+        }
+        fn string<'a>(data: &mut &'a [u8]) -> Result<&'a str> {
+            let n = number(data)? as usize;
+            Ok(std::str::from_utf8(
+                data.split_off(..n).ok_or("invalid string")?,
+            )?)
+        }
+        let mut sources = Self::default();
+        sources.rows.push(Vec::new());
+        let mut id = 0;
+        while let Some(at) = data.iter().position(|&v| v != 0) {
+            data = data[at..]
+                .strip_prefix(b"GOL2")
+                .ok_or("invalid go_lines section")?;
+            let key = string(&mut data)?;
+            string(&mut data)?;
+            string(&mut data)?;
+            let count = number(&mut data)?;
+            sources.functions += count as usize;
+            for _ in 0..count {
+                string(&mut data)?;
+                string(&mut data)?;
+            }
+            for _ in 0..number(&mut data)? {
+                string(&mut data)?;
+            }
+            let mut rows = Vec::new();
+            for _ in 0..number(&mut data)? {
+                id += 1;
+                if id >= PANIC {
+                    return Err("too many Go locations".into());
+                }
+                let line = number(&mut data)?;
+                let tail = data.split_off(..12).ok_or("truncated run")?;
+                rows.push((line, if tail[4..6] == [255, 255] { 0 } else { id }));
+            }
+            sources.files.insert(key.to_owned(), sources.rows.len());
+            sources.rows.push(rows);
+        }
+        Ok(sources)
+    }
+    fn lookup(&self, file: usize, line: u64) -> u32 {
+        let Some(rows) = self.rows.get(file) else {
+            return 0;
+        };
+        let end = rows.partition_point(|r| r.0 as u64 <= line);
+        rows[..end].last().map_or(0, |r| r.1)
+    }
+}
+
+type Frame = [u32; 3];
+struct Index {
+    text: u64,
+    end: u64,
+    frames: Vec<Frame>,
+    ids: HashMap<Frame, u32>,
+    spans: Vec<(u32, u32, u32)>,
+}
+
+impl Index {
+    fn frame(&mut self, source: u32, flags: u32, parent: u32, entry: u32) -> u32 {
+        if source == 0 && flags & DEFER == 0 {
+            return parent;
+        }
+        let frame = [source | flags, parent, entry];
+        *self.ids.entry(frame).or_insert_with(|| {
+            self.frames.push(frame);
+            self.frames.len() as u32 - 1
+        })
+    }
+    fn span(&mut self, start: u64, end: u64, id: u32) {
+        if id != 0 && start >= self.text && end <= self.end {
+            self.spans
+                .push(((start - self.text) as u32, (end - self.text) as u32, id));
+        }
+    }
+    fn encode(&mut self, base: u64) -> Result<Vec<u8>> {
+        if self.end - base > u32::MAX as u64 {
+            return Err("code exceeds 32-bit image offsets".into());
+        }
+        if !self
+            .spans
+            .iter()
+            .any(|&(_, _, id)| self.frames[id as usize][0] & (PANIC - 1) != 0)
+        {
+            return Err("no Go source positions found. Build with line-tables-only or more debug information and strip only after linking".into());
+        }
+        self.spans.sort_unstable();
+        let mut data = b"GOP1".to_vec();
+        let mut put = |v: u32| data.extend_from_slice(&v.to_le_bytes());
+        put((self.text - base) as u32);
+        put(self.frames.len() as u32);
+        for frame in &self.frames {
+            for v in frame {
+                put(*v)
+            }
+        }
+        let (mut prev, mut last) = (0, 0);
+        for &(pc, end, id) in &self.spans {
+            if pc > prev && last != 0 {
+                put(prev);
+                put(0)
+            }
+            if pc != prev || id != last {
+                put(pc);
+                put(id)
+            }
+            prev = end;
+            last = id;
+        }
+        put(prev);
+        put(0);
+        Ok(data)
+    }
+}
+
+fn run(cmd: &mut Command) -> Result<()> {
+    let status = cmd.status()?;
+    if !status.success() {
+        return Err(format!("{:?}: {status}", cmd.get_program()).into());
+    }
+    Ok(())
+}
+
+fn symbols<'a>(image: &'a object::File<'a>) -> impl Iterator<Item = (u64, &'a [u8])> {
+    image
+        .symbols()
+        .filter(|s| s.kind() == SymbolKind::Text && s.is_definition())
+        .map(|s| (s.address(), s.name_bytes().unwrap_or_default()))
+}
+
+fn section<'a>(image: &'a object::File<'a>, name: &str) -> Result<&'a [u8]> {
+    Ok(image
+        .section_by_name(name)
+        .ok_or_else(|| format!("missing {name} section"))?
+        .data()?)
+}
+
+fn link(dir: &Path) -> Result<()> {
+    let linker = linker::Link::requested()?;
+    let output = &linker.output;
+    let start = Instant::now();
+    linker.link(dir, &[0])?;
+    let linked = Instant::now();
+    let first = fs::read(output)?;
+    let image = object::File::parse(&*first)?;
+    let text = image.section_by_name(".text").ok_or("missing code")?;
+    let base = if image.format() == object::BinaryFormat::Pe {
+        image.relative_address_base()
+    } else {
+        image
+            .segments()
+            .find(|s| s.file_range().1 != 0)
+            .ok_or("missing load segment")?
+            .address()
+    };
+    let mut index = Index {
+        text: text.address(),
+        end: text.address() + text.size(),
+        frames: vec![[0; 3]],
+        ids: HashMap::new(),
+        spans: Vec::new(),
+    };
+    let lines = section(&image, "go_lines")?;
+    let sources = Sources::read(lines)?;
+    linker.positions(dir, &first, base, &mut index, &sources)?;
+    let data = index.encode(base)?;
+    let encoded = Instant::now();
+    linker.link(dir, &data)?;
+    let second = fs::read(output)?;
+    let final_image = object::File::parse(&*second)?;
+    if final_image
+        .section_by_name(".text")
+        .is_none_or(|s| s.address() != index.text || s.size() != index.end - index.text)
+        || !symbols(&image).eq(symbols(&final_image))
+        || lines != section(&final_image, "go_lines")?
+    {
+        return Err("linking the Go position table changed the code or source layout".into());
+    }
+    if !section(&final_image, "go_pc")?
+        .windows(data.len())
+        .any(|part| part == data)
+    {
+        return Err("position section missing after linking".into());
+    }
+    if let Some(stats) = std::env::var_os("GO2RUST_LINK_STATS") {
+        fs::write(
+            stats,
+            format!(
+                "first {:?}, table {:?}, relink and verify {:?}, {} bytes for {} frames, {} PC runs, {} source bytes for {} functions\n",
+                linked - start,
+                encoded - linked,
+                encoded.elapsed(),
+                data.len(),
+                index.frames.len(),
+                (data.len() - 12 - 12 * index.frames.len()) / 8,
+                lines.len(),
+                sources.functions
+            ),
+        )?;
+    }
+    Ok(())
+}
+
+pub fn build() -> Result<()> {
+    if std::env::args_os().len() == 1 {
+        return linker::install();
+    }
+    let dir = std::env::temp_dir().join(format!("go2rust-link-{}", std::process::id()));
+    fs::create_dir(&dir)?;
+    let result = link(&dir);
+    fs::remove_dir_all(dir)?;
+    result
+}
