@@ -469,11 +469,12 @@ func (pg *ProjectGenerator) generateInternal(skipExternalHandling bool) error {
 	session.GoPtrArrayFields = pg.goPtrArrayFields
 	session.GeneratedGoPtrFields = pg.generatedGoPtrFields
 	runCtx := &TranspileContext{
-		Session:                 session,
-		Package:                 packageState,
-		PackageMapping:          pg.packageMapping,
-		UsePackageExternalStubs: pg.useSharedStdlibStubCrate,
-		UsePackageHelpers:       pg.usePackageHelpers,
+		Session:                    session,
+		Package:                    packageState,
+		PackageMapping:             pg.packageMapping,
+		UsePackageExternalStubs:    pg.useSharedStdlibStubCrate,
+		UsePackageHelpers:          pg.usePackageHelpers,
+		DeferErrorSentinelRegistry: !pg.useSharedStdlibStubCrate,
 	}
 	runCtx.Package.FunctionNameOverrides = assignPackageFunctionNames(astFiles)
 	runCtx.Package.GlobalNameOverrides = assignPackageGlobalNameOverrides(astFiles, runCtx.Package.FunctionNameOverrides)
@@ -1480,6 +1481,9 @@ func (pg *ProjectGenerator) generateMainRs(fileSet *token.FileSet, astFilesByPat
 		mainRust.WriteString("\n")
 	}
 	mainRust.WriteString(mainContent)
+	if !pg.useSharedStdlibStubCrate {
+		writeRootExternalErrorSentinelModules(&mainRust, packageState, NeedsConcurrentWrapper())
+	}
 
 	mainRsPath := filepath.Join(pg.outputPath, "main.rs")
 	return os.WriteFile(mainRsPath, []byte(cellSpellingForMode(mainRust.String())), 0644)
@@ -1942,6 +1946,9 @@ func (pg *ProjectGenerator) generateLibRs(packageState *PackageState, astFilesBy
 		initDependencyCrates = pg.sortedCrateNames()
 	}
 	writeLibraryPackageInitAll(&libRust, initDependencyCrates, pg.initModules, pg.packageInitPlan(astFilesByPath), stubIoEOFRegistration(pg.typeInfoPackagePath(), packageState))
+	if !pg.useSharedStdlibStubCrate {
+		writeRootExternalErrorSentinelModules(&libRust, packageState, NeedsConcurrentWrapper())
+	}
 
 	libRsPath := filepath.Join(pg.outputPath, "lib.rs")
 	return os.WriteFile(libRsPath, []byte(cellSpellingForMode(libRust.String())), 0644)
