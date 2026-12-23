@@ -10,3 +10,6 @@ go.mod text eol=lf
 *.rs text eol=lf
 *.sh text eol=lf
 expected_output.txt -text
+tests/**/stdin.txt -text
+tests/**/go_embed_files_and_fs/greeting.txt -text
+tests/**/go_embed_files_and_fs/static/** -text
