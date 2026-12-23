@@ -15,6 +15,7 @@
 
 pub mod crypto_fips140;
 pub mod crypto_internal_boring_sig;
+pub mod crypto_internal_constanttime;
 pub mod crypto_internal_fips140;
 pub mod crypto_internal_fips140deps_time;
 pub mod crypto_internal_sysrand;

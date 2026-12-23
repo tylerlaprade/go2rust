@@ -23,7 +23,7 @@ func (e *Emitter) funcDecl(d *ast.FuncDecl) string {
 		// and drops it.
 		return ""
 	}
-	if d.Body == nil {
+	if d.Body == nil || panicsWith(d, `"unreachable; must be intrinsicified"`) {
 		return e.nativeFunc(d)
 	}
 	fn := e.facts.Funcs[d]
@@ -85,6 +85,10 @@ func (e *Emitter) isEscapeIntrinsic(d *ast.FuncDecl) bool {
 	default:
 		return false
 	}
+	return panicsWith(d, `"intrinsic"`)
+}
+
+func panicsWith(d *ast.FuncDecl, message string) bool {
 	if len(d.Body.List) != 1 {
 		return false
 	}
@@ -98,7 +102,7 @@ func (e *Emitter) isEscapeIntrinsic(d *ast.FuncDecl) bool {
 	}
 	fun, ok := call.Fun.(*ast.Ident)
 	arg, isLit := call.Args[0].(*ast.BasicLit)
-	return ok && fun.Name == "panic" && isLit && arg.Value == `"intrinsic"`
+	return ok && fun.Name == "panic" && isLit && arg.Value == message
 }
 
 // implHeader opens the impl block of a method's receiver type. A
