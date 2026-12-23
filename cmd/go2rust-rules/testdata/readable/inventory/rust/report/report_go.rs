@@ -39,6 +39,7 @@ impl Source {
 pub struct Order(pub Func<dyn Fn(store::Line, store::Line) -> bool + Send + Sync>);
 
 /// ByValue puts the most valuable line first.
+#[inline]
 pub fn ByValue(mut a: store::Line, mut b: store::Line) -> bool {
     return (store::Line::Value(a) > store::Line::Value(b));
 }
@@ -94,6 +95,7 @@ pub fn Write(mut w: io::Writer, mut source: Source, mut order: Order) {
     );
 }
 
+#[inline]
 pub fn money(mut cents: isize) -> GoString {
     return {
         let a1 = Iface::new(go_div(cents, 100isize));

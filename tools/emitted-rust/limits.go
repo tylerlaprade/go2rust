@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	mostRustForOneGoLine           = 4.4
+	mostRustForOneGoLine           = 4.45
 	mostRustForOneGoLineAltogether = 3.7
 )
 

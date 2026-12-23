@@ -102,7 +102,7 @@ func planForTargets(srcDir, rtDir, cacheDir string, targets []string) ([]*transl
 	listed := &listing{fset: token.NewFileSet()}
 	translators := make([]*translator, len(targets))
 	err = forEach(targets, func(i int, target string) error {
-		translators[i] = &translator{target: target, rt: rtDir, cache: cacheFor(cacheDir, targets), done: map[string]string{}, crates: map[string]*crate{}, adapters: adapters, settings: settings, srcDir: srcDir, extra: extra[i]}
+		translators[i] = &translator{target: target, rt: rtDir, cache: cacheFor(cacheDir, targets), done: map[string]string{}, crates: map[string]*crate{}, adapters: adapters, settings: settings, srcDir: srcDir, extra: extra[i], inlineBudget: inlineBudget}
 		return translators[i].plan(graphs[i], listed)
 	})
 	return translators, formatter, err
@@ -238,6 +238,7 @@ type translator struct {
 	planned, read  map[string]string
 	current        map[string]bool
 	parsed         sync.Map
+	inlineBudget   int
 }
 
 // pushedLinknames are the functions a package implements for another
@@ -411,7 +412,11 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	for i, file := range p.Syntax {
 		name := moduleName(p.CompiledGoFiles[i])
 		mods = append(mods, name)
-		text, err := withComments(e.File(file), p.Fset, file, t.parsedSource)
+		rust := e.File(file)
+		if p.Name != "main" {
+			rust = withInlineMarks(rust, file, t.inlineBudget)
+		}
+		text, err := withComments(rust, p.Fset, file, t.parsedSource)
 		if err != nil {
 			return "", err
 		}

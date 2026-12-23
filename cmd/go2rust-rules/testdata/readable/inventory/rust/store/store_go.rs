@@ -31,6 +31,7 @@ pub const Hardware: Kind = Kind(0isize); // screws, nails and hinges
 pub const Tool: Kind = Kind(1isize);
 pub const Supply: Kind = Kind(2isize);
 impl Kind {
+    #[inline]
     pub fn String_(mut self) -> GoString {
         return {
             let t1 = [
@@ -68,6 +69,7 @@ pub struct Line {
 }
 
 impl Line {
+    #[inline]
     pub fn Value(mut self) -> isize {
         return (self.Item.Price * self.Quantity);
     }
@@ -82,6 +84,7 @@ pub struct ShortageError {
 }
 
 impl ShortageError {
+    #[inline]
     pub fn Error(mut e: Ptr<ShortageError>) -> GoString {
         return {
             let a1 = Iface::new(e.with(|v_| v_.SKU));
@@ -96,6 +99,7 @@ impl ShortageError {
 }
 
 impl ShortageError {
+    #[inline]
     pub fn Missing(mut e: Ptr<ShortageError>) -> isize {
         return (e.with(|v_| v_.Want) - e.with(|v_| v_.Have));
     }
@@ -112,12 +116,14 @@ pub struct Store {
 #[repr(transparent)]
 pub struct Option_(pub Func<dyn Fn(Ptr<Store>) + Send + Sync>);
 
+#[inline]
 pub fn LowAt(mut n: isize) -> Option_ {
     return Option_(Func::from(move |mut s: Ptr<Store>| -> () {
         s.with_mut(|v_| v_.lowAt = n);
     }));
 }
 
+#[inline]
 pub fn New(Variadic(mut options): Variadic<Option_>) -> Ptr<Store> {
     let mut s: Ptr<Store> = Ptr::new(Store {
         lines: Map::<GoString, Ptr<Line>>::new(),
@@ -131,6 +137,7 @@ pub fn New(Variadic(mut options): Variadic<Option_>) -> Ptr<Store> {
 }
 
 impl Store {
+    #[inline]
     pub fn Add(mut s: Ptr<Store>, mut item: Item, mut quantity: isize) {
         {
             let (mut line, mut ok): (Ptr<Line>, bool) = s.with(|v_| v_.lines).get_ok(&item.SKU);
@@ -156,6 +163,7 @@ impl Store {
 }
 
 impl Store {
+    #[inline]
     pub fn Remove(mut s: Ptr<Store>, mut sku: GoString, mut quantity: isize) -> error {
         let (mut line, mut ok): (Ptr<Line>, bool) = s.with(|v_| v_.lines).get_ok(&sku);
         if !ok {
@@ -186,6 +194,7 @@ impl Store {
 
 impl Store {
     /// Lines returns a copy of every line, ordered by SKU.
+    #[inline]
     pub fn Lines(mut s: Ptr<Store>) -> Slice<Line> {
         let lines: Ptr<Slice<Line>> = Ptr::new(Slice::<Line>::make(
             0isize,
@@ -223,6 +232,7 @@ impl Store {
 }
 
 impl Store {
+    #[inline]
     pub fn Low(mut s: Ptr<Store>) -> Slice<GoString> {
         let mut skus: Slice<GoString> = <Slice<GoString> as Zero>::zero();
         for (k1, v2) in Store::Lines(s).range() {
