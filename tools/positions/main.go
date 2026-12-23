@@ -45,7 +45,8 @@ func compare(crate string) error {
 	}
 	for _, profile := range []string{"debug", "release"} {
 		target := filepath.Join(dir, "target")
-		cmd := exec.Command("cargo", "build", "-q", "--manifest-path", filepath.Join(crate, "Cargo.toml"), "--target-dir", target)
+		cmd := exec.Command("cargo", "build", "-q", "--manifest-path", "Cargo.toml", "--target-dir", target)
+		cmd.Dir = crate
 		if profile == "release" {
 			cmd.Args = append(cmd.Args, "--release")
 		}
