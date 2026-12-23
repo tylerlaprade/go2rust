@@ -1,9 +1,33 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func TestBuildHonorsTheGeneratedCargoConfig(t *testing.T) {
+	dir := t.TempDir()
+	for name, contents := range map[string]string{
+		"Cargo.toml":          "[package]\nname = \"configured\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+		".cargo/config.toml":  "[build]\nrustflags = [\"--cfg=from_project\"]\n",
+		"src/main.rs":         `fn main() { print!("{}", cfg!(from_project)); }`,
+		"expected_output.txt": "true",
+	} {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(contents), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := program{name: "configured", source: dir, out: dir}
+	if err := p.run(t.TempDir(), 1); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestLimits(t *testing.T) {
 	for _, test := range []struct {
