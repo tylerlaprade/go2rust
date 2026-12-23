@@ -349,6 +349,12 @@ impl<T> Ptr<T> {
         Ptr { p: f(p) }
     }
 
+    #[doc(hidden)]
+    #[inline]
+    pub fn store_field<U>(&self, value: U, place: impl FnOnce(*mut T) -> *mut U) {
+        self.field(place).store(value)
+    }
+
     pub fn project<U>(&self, f: impl FnOnce(&mut T) -> &mut U) -> Ptr<U> {
         self.field(|p| unsafe { f(&mut *p) as *mut U })
     }
@@ -390,8 +396,8 @@ impl<T> Ptr<T> {
 #[macro_export]
 macro_rules! addr {
     ($root:tt $([$head:expr])* $(.$field:tt $([$index:expr])*)*) => {
-        ($root).field(|p_| unsafe {
-            std::ptr::addr_of_mut!((*p_)$([$head])* $(.$field $([$index])*)*)
+        ($root).field(|v_| unsafe {
+            std::ptr::addr_of_mut!((*v_)$([$head])* $(.$field $([$index])*)*)
         })
     };
 }
@@ -399,18 +405,19 @@ macro_rules! addr {
 #[macro_export]
 macro_rules! get {
     ($root:tt $([$head:expr])* $(.$field:tt $([$index:expr])*)*) => {
-        ($root).field(|p_| unsafe {
-            std::ptr::addr_of!((*p_)$([$head])* $(.$field $([$index])*)*).cast_mut()
+        ($root).field(|v_| unsafe {
+            std::ptr::addr_of!((*v_)$([$head])* $(.$field $([$index])*)*).cast_mut()
         }).load()
     };
 }
 
 #[macro_export]
 macro_rules! set {
-    ($root:tt $([$head:expr])* $(.$field:tt $([$index:expr])*)* = $value:expr) => {{
-        let (base_, next_) = ($root, $value);
-        $crate::addr!(base_ $([$head])* $(.$field $([$index])*)*).store(next_)
-    }};
+    ($root:tt $([$head:expr])* $(.$field:tt $([$index:expr])*)* = $value:expr) => {
+        ($root).store_field($value, |v_| unsafe {
+            std::ptr::addr_of_mut!((*v_)$([$head])* $(.$field $([$index])*)*)
+        })
+    };
 }
 
 impl<T, const N: usize> Ptr<[T; N]> {
