@@ -1,0 +1,11 @@
+[package]
+name = "constants_named_like_generated_code"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "constants_named_like_generated_code"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

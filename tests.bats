@@ -9727,6 +9727,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/comparisons_and_switches_of_mixed_types"
 }
 
+@test "XFAIL: constants_named_like_generated_code" {
+    run_xfail_test "tests/XFAIL/constants_named_like_generated_code"
+}
+
 @test "XFAIL: copied_map_iterators_keep_their_entries" {
     run_xfail_test "tests/XFAIL/copied_map_iterators_keep_their_entries"
 }
@@ -10137,6 +10141,10 @@ run_xfail_test() {
 
 @test "XFAIL: named_pointer_type_fields" {
     run_xfail_test "tests/XFAIL/named_pointer_type_fields"
+}
+
+@test "XFAIL: names_ending_in_underscores" {
+    run_xfail_test "tests/XFAIL/names_ending_in_underscores"
 }
 
 @test "XFAIL: negative_index_panics_name_the_index" {
