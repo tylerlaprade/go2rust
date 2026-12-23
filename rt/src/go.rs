@@ -20,7 +20,7 @@ use crate::string::GoString;
 
 /// A Go type the runtime can describe: what an interface value holding
 /// one carries.
-pub trait GoType: Copy + Send + Sync + 'static {
+pub trait GoType: Copy + Send + Sync + Zero + 'static {
     fn go_type() -> &'static Type;
     /// The methods of a pointer to this type, for `*T` in an interface.
     fn ptr_methods() -> Vec<Method> {
@@ -52,7 +52,13 @@ pub trait GoType: Copy + Send + Sync + 'static {
 #[repr(transparent)]
 pub struct Variadic<T>(pub Slice<T>);
 
-impl<T: GoType + Zero> GoType for Variadic<T> {
+impl<T> Zero for Variadic<T> {
+    fn zero() -> Self {
+        Variadic(Slice::zero())
+    }
+}
+
+impl<T: GoType> GoType for Variadic<T> {
     fn go_type() -> &'static Type {
         <Slice<T> as GoType>::go_type()
     }
@@ -552,13 +558,16 @@ fn ptr_of<T: GoType + Zero>() -> Option<PtrTo> {
 /// The descriptor of `**T`, the pointer type of `*T`'s descriptor. It
 /// has no pointer type of its own, unlike every other descriptor: each
 /// would need the next, without end.
-fn ptr_ptr<T: GoType + Zero>() -> &'static Type {
-    let id = TypeId::of::<Ptr<Ptr<T>>>();
+fn ptr_ptr<T: GoType>() -> &'static Type {
+    pointer_descriptor(TypeId::of::<Ptr<Ptr<T>>>(), layout::<Ptr<Ptr<T>>>(), <Ptr<T> as GoType>::go_type, Vec::new, None)
+}
+
+fn pointer_descriptor(id: TypeId, layout: &ValueLayout, elem: fn() -> &'static Type, methods: fn() -> Vec<Method>, ptr: Option<PtrTo>) -> &'static Type {
     if let Some(t) = cached(id) {
         return t;
     }
-    let e = <Ptr<T> as GoType>::go_type();
-    let t = build::<Ptr<Ptr<T>>>(format!("*{}", e.name), "", Kind::Pointer, 8, Vec::new(), Parts::Elem(<Ptr<T> as GoType>::go_type), Some(eq_at::<Ptr<Ptr<T>>>), Some(hash_at::<Ptr<Ptr<T>>>), None);
+    let name = format!("*{}", elem().name);
+    let t = build(layout, name, "", Kind::Pointer, 8, methods(), Parts::Elem(elem), Some(eq_at::<UPtr>), Some(hash_at::<UPtr>), ptr);
     cache(id, t)
 }
 
@@ -566,7 +575,27 @@ fn ptr_ptr<T: GoType + Zero>() -> &'static Type {
 /// type arguments decide its Go size, which its parts give.
 pub const SIZE_FROM_PARTS: usize = usize::MAX;
 
-fn build<T: GoType + Zero>(name: String, pkg_path: &'static str, kind: Kind, size: usize, methods: Vec<Method>, parts: Parts, eq: Option<EqualAt>, hash: Option<HashAt>, ptr: Option<PtrTo>) -> Type {
+struct ValueLayout {
+    size: usize,
+    zero: fn() -> Gc<Val>,
+    copy: unsafe fn(*mut u8, *const u8),
+    boxv: unsafe fn(*const u8) -> Gc<Val>,
+    as_val: unsafe fn(*const u8) -> &'static Val,
+}
+
+fn layout<T: GoType + Zero>() -> &'static ValueLayout {
+    const {
+        &ValueLayout {
+            size: std::mem::size_of::<T>(),
+            zero: zero_erased::<T>,
+            copy: copy_erased::<T>,
+            boxv: box_erased::<T>,
+            as_val: crate::iface::as_val_erased::<T>,
+        }
+    }
+}
+
+fn build(layout: &ValueLayout, name: String, pkg_path: &'static str, kind: Kind, size: usize, methods: Vec<Method>, parts: Parts, eq: Option<EqualAt>, hash: Option<HashAt>, ptr: Option<PtrTo>) -> Type {
     let name: &'static str = Box::leak(name.into_boxed_str());
     let named = type_name(name, pkg_path);
     let (methods, mnames) = sorted(methods);
@@ -610,7 +639,7 @@ fn build<T: GoType + Zero>(name: String, pkg_path: &'static str, kind: Kind, siz
         given_hash: hash,
         from_parts: std::sync::OnceLock::new(),
         comparable_by_parts: false,
-        zero: zero_erased::<T>,
+        zero: layout.zero,
         elem,
         key,
         len,
@@ -623,10 +652,10 @@ fn build<T: GoType + Zero>(name: String, pkg_path: &'static str, kind: Kind, siz
         chan_dir,
         imethods: &[],
         itypes: &[],
-        rsize: std::mem::size_of::<T>(),
-        copy: copy_erased::<T>,
-        boxv: box_erased::<T>,
-        as_val: crate::iface::as_val_erased::<T>,
+        rsize: layout.size,
+        copy: layout.copy,
+        boxv: layout.boxv,
+        as_val: layout.as_val,
         ops,
         ptr,
         slice_of,
@@ -641,7 +670,7 @@ pub fn describe<T: GoType + Zero>(name: impl TypeName, pkg_path: &'static str, k
     if let Some(t) = cached(id) {
         return t;
     }
-    cache(id, build::<T>(name.type_name(), pkg_path, kind, size, methods(), parts, None, None, ptr_of::<T>()))
+    cache(id, build(layout::<T>(), name.type_name(), pkg_path, kind, size, methods(), parts, None, None, ptr_of::<T>()))
 }
 
 /// The descriptor of a named type Go can compare.
@@ -650,7 +679,7 @@ pub fn describe_comparable<T: GoType + Zero + PartialEq + GoHash>(name: impl Typ
     if let Some(t) = cached(id) {
         return t;
     }
-    cache(id, build::<T>(name.type_name(), pkg_path, kind, size, methods(), parts, Some(eq_at::<T>), Some(hash_at::<T>), ptr_of::<T>()))
+    cache(id, build(layout::<T>(), name.type_name(), pkg_path, kind, size, methods(), parts, Some(eq_at::<T>), Some(hash_at::<T>), ptr_of::<T>()))
 }
 
 /// A value of a struct type as a value of another struct type with the
@@ -680,7 +709,7 @@ pub fn describe_instance<T: GoType + Zero>(name: impl TypeName, pkg_path: &'stat
         Parts::Array(..) => (Some(eq_elems::<T>), Some(hash_elems::<T>)),
         _ => (None, None),
     };
-    let mut t = build::<T>(name.type_name(), pkg_path, kind, size, methods(), parts, eq, hash, ptr_of::<T>());
+    let mut t = build(layout::<T>(), name.type_name(), pkg_path, kind, size, methods(), parts, eq, hash, ptr_of::<T>());
     t.comparable_by_parts = true;
     cache(id, t)
 }
@@ -777,7 +806,7 @@ pub fn describe_interface<T: GoType + Zero + PartialEq + GoHash + GoInterface>(n
     if let Some(t) = cached(id) {
         return t;
     }
-    let mut t = build::<T>(name.type_name(), pkg_path, Kind::Interface, 16, Vec::new(), Parts::None, Some(eq_at::<T>), Some(hash_at::<T>), ptr_of::<T>());
+    let mut t = build(layout::<T>(), name.type_name(), pkg_path, Kind::Interface, 16, Vec::new(), Parts::None, Some(eq_at::<T>), Some(hash_at::<T>), ptr_of::<T>());
     t.itab = T::ITAB;
     t.imethods = imethods;
     t.itypes = leak(itypes());
@@ -807,15 +836,10 @@ macro_rules! basic_go_type {
 }
 basic_go_type!(bool => BOOL, i8 => INT8, i16 => INT16, i32 => INT32, isize => INT, i64 => INT64, u8 => UINT8, u16 => UINT16, u32 => UINT32, usize => UINT, u64 => UINT64, f32 => FLOAT32, f64 => FLOAT64, C64 => COMPLEX64, C128 => COMPLEX128, GoString => STRING, UPtr => UNSAFE_POINTER);
 
-impl<T: GoType + Zero> GoType for Ptr<T> {
+impl<T: GoType> GoType for Ptr<T> {
     fn go_type() -> &'static Type {
-        let id = TypeId::of::<Self>();
-        if let Some(t) = cached(id) {
-            return t;
-        }
-        let e = T::go_type();
-        let t = build::<Self>(format!("*{}", e.name), "", Kind::Pointer, 8, T::ptr_methods(), Parts::Elem(T::go_type), Some(eq_at::<Self>), Some(hash_at::<Self>), Some(PtrTo { typ: ptr_ptr::<T>, new: new_erased::<Self> }));
-        cache(id, t)
+        let ptr = PtrTo { typ: ptr_ptr::<T>, new: new_erased::<Self> };
+        pointer_descriptor(TypeId::of::<Self>(), layout::<Self>(), T::go_type, T::ptr_methods, Some(ptr))
     }
 }
 
@@ -825,7 +849,7 @@ impl<T: GoType + Zero> GoType for Slice<T> {
         if let Some(t) = cached(id) {
             return t;
         }
-        let t = build::<Self>(format!("[]{}", T::go_type().name), "", Kind::Slice, 24, Vec::new(), Parts::slice::<T>(), None, None, ptr_of::<Self>());
+        let t = build(layout::<Self>(), format!("[]{}", T::go_type().name), "", Kind::Slice, 24, Vec::new(), Parts::slice::<T>(), None, None, ptr_of::<Self>());
         cache(id, t)
     }
 }
@@ -836,7 +860,7 @@ impl<K: GoType + Zero + PartialEq + GoHash, V: GoType + Zero> GoType for Map<K, 
         if let Some(t) = cached(id) {
             return t;
         }
-        let t = build::<Self>(format!("map[{}]{}", K::go_type().name, V::go_type().name), "", Kind::Map, 8, Vec::new(), Parts::map::<K, V>(), None, None, ptr_of::<Self>());
+        let t = build(layout::<Self>(), format!("map[{}]{}", K::go_type().name, V::go_type().name), "", Kind::Map, 8, Vec::new(), Parts::map::<K, V>(), None, None, ptr_of::<Self>());
         cache(id, t)
     }
 }
@@ -911,7 +935,7 @@ impl<T: GoType + Zero + Clone + Send + 'static, const D: u8> GoType for Chan<T, 
             crate::chan::SEND => "chan<- ",
             _ => "chan ",
         };
-        let t = build::<Self>(format!("{dir}{}", T::go_type().name), "", Kind::Chan, 8, Vec::new(), Parts::chan_of::<T>(D), Some(eq_at::<Self>), Some(hash_at::<Self>), ptr_of::<Self>());
+        let t = build(layout::<Self>(), format!("{dir}{}", T::go_type().name), "", Kind::Chan, 8, Vec::new(), Parts::chan_of::<T>(D), Some(eq_at::<Self>), Some(hash_at::<Self>), ptr_of::<Self>());
         cache(id, t)
     }
 }
@@ -924,7 +948,11 @@ fn func_type<F: ?Sized + Send + Sync + 'static>(params: Vec<&'static Type>, vari
 where
     crate::func::Func<F>: GoType + Zero,
 {
-    let id = TypeId::of::<crate::func::Func<F>>();
+    type Value<F> = crate::func::Func<F>;
+    function_descriptor(TypeId::of::<Value<F>>(), layout::<Value<F>>(), ptr_of::<Value<F>>(), params, variadic, results, ops)
+}
+
+fn function_descriptor(id: TypeId, layout: &ValueLayout, ptr: Option<PtrTo>, params: Vec<&'static Type>, variadic: bool, results: Vec<&'static Type>, ops: Ops) -> &'static Type {
     if let Some(t) = cached(id) {
         return t;
     }
@@ -942,7 +970,7 @@ where
         1 => name = format!("{name} {}", results[0].name),
         _ => name = format!("{name} ({})", names(&results)),
     }
-    let mut t = build::<crate::func::Func<F>>(name, "", Kind::Func, 8, Vec::new(), Parts::None, None, None, ptr_of::<crate::func::Func<F>>());
+    let mut t = build(layout, name, "", Kind::Func, 8, Vec::new(), Parts::None, None, None, ptr);
     t.params = leak(params);
     t.results = leak(results);
     t.variadic = variadic;
@@ -1082,7 +1110,7 @@ impl GoType for Iface {
         if let Some(t) = cached(id) {
             return t;
         }
-        let t = build::<Self>("interface {}".to_string(), "", Kind::Interface, 16, Vec::new(), Parts::None, Some(eq_at::<Self>), Some(hash_at::<Self>), ptr_of::<Self>());
+        let t = build(layout::<Self>(), "interface {}".to_string(), "", Kind::Interface, 16, Vec::new(), Parts::None, Some(eq_at::<Self>), Some(hash_at::<Self>), ptr_of::<Self>());
         cache(id, t)
     }
 }
