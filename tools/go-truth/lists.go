@@ -53,6 +53,12 @@ func checkLists(fixtures []string) ([]string, error) {
 			problems = append(problems, fmt.Sprintf("%s: %s is not a fixture", skippedList, name))
 		}
 	}
+	windows, more, err := windowsRules()
+	if err != nil {
+		return nil, err
+	}
+	problems = append(problems, more...)
+	problems = append(problems, windows.checkNames(present)...)
 	removed, removedProblems, err := readList(removedList)
 	if err != nil {
 		return nil, err

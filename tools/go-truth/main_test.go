@@ -62,7 +62,7 @@ func TestTranslatedProgramIsComparedByteForByte(t *testing.T) {
 		t.Fatal(err)
 	}
 	check := func(expected, settings string) error {
-		return checkTranslated(fixture(t, "", expected, settings), program, "", 10*time.Second)
+		return (checker{timeout: 10 * time.Second}).checkTranslated(fixture(t, "", expected, settings), program, "")
 	}
 	if err := check("A\n\x00", "raw_argv_hex = \"41\"\n"); err != nil {
 		t.Error(err)
@@ -88,6 +88,55 @@ func TestExitStatusMustMatch(t *testing.T) {
 	}
 	if checkFixture(t, fixture(t, program, "panic: no\n", "")) == nil {
 		t.Error("a program that ends with status 2 passed with status 0 expected")
+	}
+}
+
+func TestNativeComparisonRequiresBothAnExplanationAndTheGoBytes(t *testing.T) {
+	const input = "package main\nimport \"fmt\"\nfunc main() { fmt.Print(\"A\\n\\x00\") }\n"
+	const cfg = "raw_argv_hex = \"41\"\n"
+	dir := fixture(t, input, "different\n", cfg)
+	name := filepath.Base(dir)
+	policy := windowsPolicy{different: map[string]string{}}
+	c := checker{runs: 2, timeout: 10 * time.Second, windows: &policy}
+	if err := c.check(dir); err == nil || !strings.Contains(err.Error(), windowsOutputList) {
+		t.Fatalf("unlisted difference: %v", err)
+	}
+	policy.different[name] = "native example"
+	t.Setenv("GO_TRUTH_ARGUMENT_TEST", "1")
+	t.Setenv("STATUS", "0")
+	program, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.checkTranslated(dir, program, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".go2rust.toml"), []byte("raw_argv_hex = \"42\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.checkTranslated(dir, program, ""); err == nil || !strings.Contains(err.Error(), "translated program") {
+		t.Fatalf("different bytes: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "expected_output.txt"), []byte("A\n\x00"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.check(dir); err == nil || !strings.Contains(err.Error(), "remove it") {
+		t.Fatalf("stale exception: %v", err)
+	}
+}
+
+func TestWindowsSkipRequiresTheRecordedGoFailure(t *testing.T) {
+	const entry = "undefined: syscall.Kill | uses POSIX signal delivery"
+	if err := verifyWindowsSkip("signals", entry, &buildFailure{fmt.Errorf("exit status 1"), "main.go:17: undefined: syscall.Kill"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, err := range []error{nil, fmt.Errorf("go: disk full"), fmt.Errorf("timeout"), fmt.Errorf("panic: undefined: syscall.Kill")} {
+		if verifyWindowsSkip("signals", entry, err) == nil {
+			t.Fatalf("allowed a skip for %v", err)
+		}
+	}
+	if _, err := windowsDiagnostic("signals", "undefined: syscall.Kill"); err == nil {
+		t.Fatal("a compiler diagnostic alone is not a reason")
 	}
 }
 

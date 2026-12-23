@@ -39,21 +39,49 @@ func main() {
 	printed := flag.String("printed", "", "with -program, write what the program printed to this file")
 	flag.Parse()
 
+	if *program != "" && *write {
+		fatal(errors.New("-program and -write cannot be combined"))
+	}
+	if *program != "" && flag.NArg() != 1 {
+		fatal(errors.New("-program needs the one fixture the program was translated from"))
+	}
+	if *runs < 1 || *jobs < 1 {
+		fatal(errors.New("-runs and -jobs must be positive"))
+	}
+	c := checker{runs: *runs, timeout: *timeout, write: *write}
+	source := flag.Arg(0)
 	if *program != "" {
-		if flag.NArg() != 1 {
-			fatal(errors.New("-program needs the one fixture the program was translated from"))
+		source = absolute(source)
+		*program = absolute(*program)
+		if *printed != "" {
+			*printed = absolute(*printed)
 		}
-		if err := checkTranslated(flag.Arg(0), *program, *printed, *timeout); err != nil {
+	}
+	if *program == "" || runtime.GOOS == "windows" {
+		if err := os.Chdir(repositoryRoot()); err != nil {
+			fatal(err)
+		}
+		if err := checkInstalledGo(); err != nil {
+			fatal(err)
+		}
+	}
+	if runtime.GOOS == "windows" {
+		w, problems, err := windowsRules()
+		if err != nil {
+			fatal(err)
+		}
+		if len(problems) > 0 {
+			fatal(errors.New(strings.Join(problems, "\n")))
+		}
+		c.windows = &w
+	}
+
+	if *program != "" {
+		if err := c.checkTranslated(source, *program, *printed); err != nil {
 			fmt.Println(err)
 			os.Exit(1)
 		}
 		return
-	}
-	if err := os.Chdir(repositoryRoot()); err != nil {
-		fatal(err)
-	}
-	if err := checkInstalledGo(); err != nil {
-		fatal(err)
 	}
 	fixtures, problems, err := findFixtures()
 	if err != nil {
@@ -77,15 +105,26 @@ func main() {
 		}
 	}
 
-	checker := checker{runs: *runs, timeout: *timeout, write: *write}
-	problems = append(problems, checker.all(fixtures, *jobs)...)
+	problems = append(problems, c.all(fixtures, *jobs)...)
 	for _, problem := range problems {
 		fmt.Println(problem)
 	}
-	fmt.Printf("%d fixtures run %d times with %s, %d problems\n", len(fixtures), *runs, goVersion(), len(problems))
+	if c.windows != nil {
+		fmt.Printf("%d fixtures checked with %s for Windows, %d problems\n", len(fixtures), goVersion(), len(problems))
+	} else {
+		fmt.Printf("%d fixtures run %d times with %s, %d problems\n", len(fixtures), *runs, goVersion(), len(problems))
+	}
 	if len(problems) > 0 {
 		os.Exit(1)
 	}
+}
+
+func absolute(path string) string {
+	name, err := filepath.Abs(path)
+	if err != nil {
+		fatal(err)
+	}
+	return name
 }
 
 func fatal(err error) {
@@ -148,6 +187,7 @@ type checker struct {
 	runs    int
 	timeout time.Duration
 	write   bool
+	windows *windowsPolicy
 }
 
 func (c checker) all(fixtures []string, jobs int) []string {
@@ -173,14 +213,19 @@ func (c checker) all(fixtures []string, jobs int) []string {
 	return slices.DeleteFunc(problems, func(problem string) bool { return problem == "" })
 }
 
-func (c checker) check(dir string) error {
-	settings, err := readSettings(dir)
-	if err != nil {
-		return err
-	}
+type buildFailure struct {
+	err    error
+	output string
+}
+
+func (e *buildFailure) Error() string {
+	return fmt.Sprintf("Go does not build it: %v\n%s", e.err, e.output)
+}
+
+func (c checker) goOutput(dir string, settings settings) ([]byte, error) {
 	temp, err := os.MkdirTemp("", "go-truth-")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer os.RemoveAll(temp)
 
@@ -188,57 +233,89 @@ func (c checker) check(dir string) error {
 	build := exec.Command("go", "build", "-o", program, ".")
 	build.Dir = dir
 	if out, err := build.CombinedOutput(); err != nil {
-		return fmt.Errorf("Go does not build it: %w\n%s", err, out)
+		return nil, &buildFailure{err, string(out)}
 	}
 
 	var first []byte
 	for run := range c.runs {
 		place := filepath.Join(temp, fmt.Sprint("run", run))
 		if err := os.Mkdir(place, 0o755); err != nil {
-			return err
+			return nil, err
 		}
 		printed, status, err := settings.run(program, dir, place, c.timeout)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if err := settings.checkStatus(status, printed); err != nil {
-			return err
+			return nil, err
 		}
 		printed = settings.comparable(printed)
 		if run == 0 {
 			first = printed
 		} else if !bytes.Equal(first, printed) {
-			return fmt.Errorf("Go prints something else on run %d than on run 1\n%s", run+1, difference(first, printed))
+			return nil, fmt.Errorf("Go prints something else on run %d than on run 1\n%s", run+1, difference(first, printed))
 		}
 	}
 
-	path := filepath.Join(dir, "expected_output.txt")
-	expected, err := os.ReadFile(path)
+	return first, nil
+}
+
+func (c checker) check(dir string) error {
+	s, err := readSettings(dir)
 	if err != nil {
 		return err
 	}
-	expected = settings.comparable(expected)
-	if bytes.Equal(expected, first) {
-		return nil
-	}
-	if c.write {
-		if err := os.WriteFile(path, first, 0o644); err != nil {
-			return err
+	if c.windows != nil {
+		name := filepath.Base(dir)
+		if reason, skip := c.windows.skipped[name]; skip {
+			_, err := c.goOutput(dir, s)
+			return verifyWindowsSkip(name, reason, err)
 		}
 	}
-	return fmt.Errorf("expected_output.txt is not what Go prints\n%s", difference(expected, first))
+	_, err = c.reference(dir, s)
+	return err
 }
 
-func checkTranslated(dir, program, printedFile string, timeout time.Duration) error {
+func (c checker) reference(dir string, s settings) ([]byte, error) {
+	path := filepath.Join(dir, "expected_output.txt")
+	expected, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	empty := len(expected) == 0
+	expected = s.comparable(expected)
+	actual, err := c.goOutput(dir, s)
+	if err != nil {
+		return nil, err
+	}
+	if c.windows != nil {
+		name := filepath.Base(dir)
+		if !c.write || !empty || c.windows.different[name] != "" {
+			return c.windows.reference(name, expected, actual)
+		}
+	}
+	if bytes.Equal(expected, actual) {
+		return actual, nil
+	}
+	if c.write {
+		if err := os.WriteFile(path, actual, 0o644); err != nil {
+			return nil, err
+		}
+	}
+	return nil, fmt.Errorf("expected_output.txt is not what Go prints\n%s", difference(expected, actual))
+}
+
+func (c checker) checkTranslated(dir, program, printedFile string) error {
 	settings, err := readSettings(dir)
 	if err != nil {
 		return err
 	}
-	expected, err := os.ReadFile(filepath.Join(dir, "expected_output.txt"))
-	if err != nil {
-		return err
+	var expected []byte
+	if c.windows == nil {
+		expected, err = os.ReadFile(filepath.Join(dir, "expected_output.txt"))
+	} else {
+		expected, err = c.reference(dir, settings)
 	}
-	program, err = filepath.Abs(program)
 	if err != nil {
 		return err
 	}
@@ -248,7 +325,7 @@ func checkTranslated(dir, program, printedFile string, timeout time.Duration) er
 	}
 	defer os.RemoveAll(place)
 
-	printed, status, runErr := settings.run(program, dir, place, timeout)
+	printed, status, runErr := settings.run(program, dir, place, c.timeout)
 	if printedFile != "" {
 		if err := os.WriteFile(printedFile, printed, 0o644); err != nil {
 			return err
@@ -262,7 +339,7 @@ func checkTranslated(dir, program, printedFile string, timeout time.Duration) er
 	}
 	expected, printed = settings.comparable(expected), settings.comparable(printed)
 	if !bytes.Equal(expected, printed) {
-		return fmt.Errorf("the program does not print expected_output.txt\n%s", difference(expected, printed))
+		return fmt.Errorf("the translated program does not print what Go prints\n%s", difference(expected, printed))
 	}
 	return nil
 }
