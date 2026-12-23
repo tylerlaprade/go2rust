@@ -10231,6 +10231,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/nil_list_len"
 }
 
+@test "XFAIL: nil_projection_bounds" {
+    run_xfail_test "tests/XFAIL/nil_projection_bounds"
+}
+
 @test "XFAIL: offsetof_generic_fields" {
     run_xfail_test "tests/XFAIL/offsetof_generic_fields"
 }

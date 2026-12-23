@@ -1,8 +1,10 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -42,10 +44,21 @@ func TestExpectedOutputIsComparedByteForByte(t *testing.T) {
 	}
 }
 
+func TestMain(m *testing.M) {
+	if os.Getenv("GO_TRUTH_ARGUMENT_TEST") == "1" {
+		fmt.Printf("%s\n\x00", os.Args[1])
+		status, _ := strconv.Atoi(os.Getenv("STATUS"))
+		os.Exit(status)
+	}
+	os.Exit(m.Run())
+}
+
 func TestTranslatedProgramIsComparedByteForByte(t *testing.T) {
 	const settings = "raw_argv_hex = \"41\"\nexit_status = \"3\"\n"
-	program := filepath.Join(t.TempDir(), "program")
-	if err := os.WriteFile(program, []byte("#!/bin/sh\nprintf '%s\\n\\0' \"$1\"\nexit ${STATUS:-0}\n"), 0o755); err != nil {
+	t.Setenv("GO_TRUTH_ARGUMENT_TEST", "1")
+	t.Setenv("STATUS", "0")
+	program, err := os.Executable()
+	if err != nil {
 		t.Fatal(err)
 	}
 	check := func(expected, settings string) error {

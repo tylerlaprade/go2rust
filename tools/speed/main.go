@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"go2rust/tools/internal/host"
 )
 
 type measurement struct {
@@ -101,13 +103,10 @@ func check(rounds int, save, earlier, work string) ([]string, error) {
 }
 
 func build(repository, work string) (goProgram, rustProgram string, err error) {
-	exe, err := output(repository, "go", "env", "GOEXE")
-	if err != nil {
-		return "", "", err
-	}
+
 	source := filepath.Join(repository, "tools", "speed", "program")
-	translator := filepath.Join(work, "go2rust-rules"+exe)
-	goProgram = filepath.Join(work, "go-program"+exe)
+	translator := filepath.Join(work, host.Executable("go2rust-rules"))
+	goProgram = filepath.Join(work, host.Executable("go-program"))
 	translated := filepath.Join(work, "program")
 	target := filepath.Join(work, "target")
 	if _, err := output(repository, "go", "build", "-o", translator, "./cmd/go2rust-rules"); err != nil {
@@ -122,7 +121,7 @@ func build(repository, work string) (goProgram, rustProgram string, err error) {
 	if _, err := output(translated, "cargo", "build", "--release", "--target-dir", target); err != nil {
 		return "", "", err
 	}
-	return goProgram, filepath.Join(target, "release", "program"+exe), nil
+	return goProgram, filepath.Join(target, "release", host.Executable("program")), nil
 }
 
 func output(dir, name string, args ...string) (string, error) {
