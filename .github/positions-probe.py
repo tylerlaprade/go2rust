@@ -16,7 +16,7 @@ build="../rt/positions/build.rs"
 [[bin]]
 name="probe"
 path="main.rs"
-[profile.dev]
+[profile.release]
 debug="line-tables-only"
 [build-dependencies]
 gort-positions={path="../rt/positions"}

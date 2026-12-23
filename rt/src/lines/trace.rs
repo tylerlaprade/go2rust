@@ -1,3 +1,5 @@
+use super::{Native, OnceLock, source, sources};
+pub type Trace = Vec<usize>;
 use std::ffi::c_void;
 
 #[cfg(unix)]
@@ -66,4 +68,61 @@ pub(super) fn base() -> usize {
         fn GetModuleHandleW(name: *const u16) -> *mut c_void;
     }
     unsafe { GetModuleHandleW(std::ptr::null()) as usize }
+}
+struct AddressTable {
+    base: usize,
+    frames: &'static [[u8; 12]],
+    runs: &'static [[u8; 8]],
+}
+
+fn word(data: &[u8]) -> u32 {
+    u32::from_le_bytes(data[..4].try_into().unwrap())
+}
+
+fn addresses() -> Option<&'static AddressTable> {
+    static TABLE: OnceLock<Option<AddressTable>> = OnceLock::new();
+    TABLE
+        .get_or_init(|| {
+            let data = crate::platform::linked_slice!("go_pc", u8);
+            let data = &data[data.iter().position(|b| *b != 0)?..];
+            assert!(data.starts_with(source::MAGIC), "invalid Go PC table");
+            let base = base() + word(&data[4..]) as usize;
+            let n = word(&data[8..]) as usize;
+            let (frames, runs) = data[12..].split_at(12 * n);
+            Some(AddressTable {
+                base,
+                frames: frames.as_chunks().0,
+                runs: runs.as_chunks().0,
+            })
+        })
+        .as_ref()
+}
+
+pub(super) fn natives(pcs: &Trace) -> Vec<Native> {
+    let Some(table) = addresses() else {
+        return vec![];
+    };
+    let mut out = Vec::new();
+    for pc in pcs {
+        let Ok(offset) = u32::try_from(pc.wrapping_sub(table.base)) else {
+            continue;
+        };
+        let end = table.runs.partition_point(|r| word(r) <= offset);
+        if end == 0 {
+            continue;
+        }
+        let mut id = word(&table.runs[end - 1][4..]);
+        while id != 0 {
+            let frame = &table.frames[id as usize];
+            let source = word(frame);
+            out.push(Native {
+                go: sources().locations[(source & source::INDEX) as usize],
+                closure: source & source::CLOSURE != 0,
+                defers: source & source::DEFER != 0,
+                panicking: source & source::PANIC != 0,
+            });
+            id = word(&frame[4..]);
+        }
+    }
+    out
 }

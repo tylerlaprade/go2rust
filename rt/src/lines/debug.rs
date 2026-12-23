@@ -1,0 +1,123 @@
+use super::{GoFrame, Native, sources};
+use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
+
+pub type Trace = Arc<std::backtrace::Backtrace>;
+pub fn collect() -> Trace {
+    Arc::new(std::backtrace::Backtrace::force_capture())
+}
+
+pub(super) fn natives(trace: &Trace) -> Vec<Native> {
+    parse(&format!("{trace:?}"))
+        .into_iter()
+        .map(|n| Native {
+            go: go_frame(&n),
+            closure: n.closure,
+            defers: n.name.contains("run_defers"),
+            panicking: n.name.contains("run_defers_panicking"),
+        })
+        .collect()
+}
+
+fn key(p: &Path) -> String {
+    let p = normalize(p);
+    let name = p
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let dir = p
+        .parent()
+        .and_then(|d| d.file_name())
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    format!("{dir}/{name}")
+}
+
+fn normalize(p: &Path) -> PathBuf {
+    let p = if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        std::env::current_dir().unwrap_or_default().join(p)
+    };
+    let mut out = PathBuf::new();
+    for c in p.components() {
+        match c {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                out.pop();
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+struct RustFrame {
+    name: String,
+    closure: bool,
+    file: Option<String>,
+    line: u32,
+}
+
+fn go_frame(n: &RustFrame) -> Option<GoFrame> {
+    let file = n.file.as_ref()?;
+    let t = sources().files.get(key(Path::new(file)).as_str())?;
+    let i = t.runs.partition_point(|r| r.rust_line <= n.line);
+    let r = t.runs.get(i.checked_sub(1)?)?;
+    let f = r.func?;
+    let file = t.files.get(r.file as usize).copied().unwrap_or(t.go_file);
+    Some(GoFrame {
+        function: t.funcs[f as usize],
+        file,
+        line: r.go_line,
+    })
+}
+
+fn parse(text: &str) -> Vec<RustFrame> {
+    let mut out = Vec::new();
+    let mut rest = text;
+    while let Some(i) = rest.find("{ fn: ") {
+        rest = &rest[i + 6..];
+        let Some((name, after)) = quoted(rest) else {
+            break;
+        };
+        rest = after;
+        let mut n = RustFrame {
+            closure: name.contains("{closure"),
+            name,
+            file: None,
+            line: 0,
+        };
+        if let Some(after) = rest.strip_prefix(", file: ") {
+            if let Some((file, after)) = quoted(after) {
+                rest = after;
+                if let Some(after) = rest.strip_prefix(", line: ") {
+                    let digits: String = after.chars().take_while(|c| c.is_ascii_digit()).collect();
+                    n.line = digits.parse().unwrap_or(0);
+                    rest = &after[digits.len()..];
+                    n.file = Some(file);
+                }
+            }
+        }
+        out.push(n);
+    }
+    out
+}
+
+fn quoted(s: &str) -> Option<(String, &str)> {
+    let mut chars = s.strip_prefix('"')?.char_indices();
+    let mut out = String::new();
+    while let Some((i, c)) = chars.next() {
+        match c {
+            '"' => return Some((out, &s[i + 2..])),
+            '\\' => match chars.next()?.1 {
+                'n' => out.push('\n'),
+                't' => out.push('\t'),
+                'r' => out.push('\r'),
+                c => out.push(c),
+            },
+            c => out.push(c),
+        }
+    }
+    None
+}

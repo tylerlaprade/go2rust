@@ -9,9 +9,9 @@ use std::time::Instant;
 mod dwarf;
 mod linker;
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
-const CLOSURE: u32 = 1 << 31;
-const DEFER: u32 = 1 << 30;
-const PANIC: u32 = 1 << 29;
+#[path = "../src/lines/source.rs"]
+pub mod source;
+use source::{CLOSURE, DEFER, PANIC};
 
 #[derive(Default)]
 struct Sources {
@@ -21,48 +21,19 @@ struct Sources {
 }
 
 impl Sources {
-    fn read(mut data: &[u8]) -> Result<Self> {
-        fn number(data: &mut &[u8]) -> Result<u32> {
-            Ok(u32::from_le_bytes(
-                data.split_off(..4)
-                    .ok_or("truncated source table")?
-                    .try_into()?,
-            ))
-        }
-        fn string<'a>(data: &mut &'a [u8]) -> Result<&'a str> {
-            let n = number(data)? as usize;
-            Ok(std::str::from_utf8(
-                data.split_off(..n).ok_or("invalid string")?,
-            )?)
-        }
+    fn read(data: &[u8]) -> Result<Self> {
         let mut sources = Self::default();
         sources.rows.push(Vec::new());
         let mut id = 0;
-        while let Some(at) = data.iter().position(|&v| v != 0) {
-            data = data[at..]
-                .strip_prefix(b"GOL2")
-                .ok_or("invalid go_lines section")?;
-            let key = string(&mut data)?;
-            string(&mut data)?;
-            string(&mut data)?;
-            let count = number(&mut data)?;
-            sources.functions += count as usize;
-            for _ in 0..count {
-                string(&mut data)?;
-                string(&mut data)?;
-            }
-            for _ in 0..number(&mut data)? {
-                string(&mut data)?;
-            }
+        for (key, table) in source::tables(data) {
+            sources.functions += table.funcs.len();
             let mut rows = Vec::new();
-            for _ in 0..number(&mut data)? {
+            for r in table.runs {
                 id += 1;
                 if id >= PANIC {
                     return Err("too many Go locations".into());
                 }
-                let line = number(&mut data)?;
-                let tail = data.split_off(..12).ok_or("truncated run")?;
-                rows.push((line, if tail[4..6] == [255, 255] { 0 } else { id }));
+                rows.push((r.rust_line, if r.func.is_some() { id } else { 0 }));
             }
             sources.files.insert(key.to_owned(), sources.rows.len());
             sources.rows.push(rows);
@@ -116,7 +87,7 @@ impl Index {
             return Err("no Go source positions found. Build with line-tables-only or more debug information and strip only after linking".into());
         }
         self.spans.sort_unstable();
-        let mut data = b"GOP1".to_vec();
+        let mut data = source::MAGIC.to_vec();
         let mut put = |v: u32| data.extend_from_slice(&v.to_le_bytes());
         put((self.text - base) as u32);
         put(self.frames.len() as u32);

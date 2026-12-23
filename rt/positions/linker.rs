@@ -35,7 +35,17 @@ pub fn install() -> Result<()> {
     };
     match os.as_str() {
         "macos" | "linux" => {
-            let driver = env::var_os("RUSTC_LINKER").unwrap_or_else(|| "cc".into());
+            let flags = env::var("CARGO_ENCODED_RUSTFLAGS").unwrap_or_default();
+            let driver = flags
+                .split('\u{1f}')
+                .rev()
+                .find_map(|s| {
+                    s.strip_prefix("-Clinker=")
+                        .or_else(|| s.strip_prefix("linker="))
+                })
+                .map(OsString::from)
+                .or_else(|| env::var_os("RUSTC_LINKER"))
+                .unwrap_or_else(|| "cc".into());
             let clang = os == "macos"
                 || Command::new(&driver)
                     .arg("--version")
@@ -51,8 +61,7 @@ pub fn install() -> Result<()> {
                     dir.join("coordinate").display()
                 );
             } else if os == "linux" {
-                let linker = env::var("CARGO_ENCODED_RUSTFLAGS").unwrap_or_default();
-                let linker = linker
+                let linker = flags
                     .split('\u{1f}')
                     .filter_map(|v| v.split_once("-fuse-ld=").map(|(_, n)| n))
                     .next_back()
@@ -176,6 +185,11 @@ impl Link {
             });
         }
         if format == BinaryFormat::Elf {
+            use object::elf;
+            o.section_mut(section).flags = object::SectionFlags::Elf {
+                sh_type: elf::SHT_PROGBITS,
+                sh_flags: elf::SHF_ALLOC | elf::SHF_WRITE | elf::SHF_GNU_RETAIN,
+            };
             o.add_section(vec![], b".note.GNU-stack".to_vec(), SectionKind::Other);
         }
         fs::write(&path, o.write()?)?;

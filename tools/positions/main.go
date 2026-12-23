@@ -38,7 +38,7 @@ func compare(crate string) error {
 	if err := build(exec.Command("go", "build", "-o", reference, "./tools/testdata/positions")); err != nil {
 		return err
 	}
-	want, err := positions(reference)
+	want, err := positions(reference, false)
 	if err != nil {
 		return err
 	}
@@ -53,26 +53,36 @@ func compare(crate string) error {
 		if err := build(cmd); err != nil {
 			return err
 		}
+		product := filepath.Join(target, profile, filepath.Base(crate)+suffix)
+		got, err := positions(product, false)
+		if err != nil {
+			return err
+		}
+		if got != want {
+			return fmt.Errorf("%s in place: got %q, Go printed %q", profile, got, want)
+		}
+		fmt.Println(profile, "in place", got)
 		exe := filepath.Join(dir, profile+suffix)
-		if err := os.Rename(filepath.Join(target, profile, filepath.Base(crate)+suffix), exe); err != nil {
+		if err := os.Rename(product, exe); err != nil {
 			return err
 		}
 		if err := os.RemoveAll(target); err != nil {
 			return err
 		}
-		got, err := positions(exe)
+		needsFolder := profile == "debug" && (runtime.GOOS == "darwin" || runtime.GOOS == "windows")
+		got, err = positions(exe, needsFolder)
 		if err != nil {
 			return err
 		}
-		if got != want {
+		if !needsFolder && got != want {
 			return fmt.Errorf("%s after moving: got %q, Go printed %q", profile, got, want)
 		}
-		fmt.Println(profile, got)
+		fmt.Println(profile, "after moving", got)
 	}
 	return nil
 }
 
-func positions(exe string) (string, error) {
+func positions(exe string, needsFolder bool) (string, error) {
 	cmd := exec.Command(exe)
 	cmd.Dir = filepath.Dir(exe)
 	out, err := cmd.CombinedOutput()
@@ -81,6 +91,15 @@ func positions(exe string) (string, error) {
 		return "", fmt.Errorf("%s: expected panic, got %v\n%s", exe, err, out)
 	}
 	text := strings.ReplaceAll(string(out), "\r\n", "\n")
+	if needsFolder {
+		if strings.Count(text, "go2rust: Go positions are unavailable.") != 1 ||
+			!strings.Contains(text, "--release") || !strings.Contains(text, "false\n") ||
+			strings.Contains(text, "runtime.goexit") || strings.Contains(text, ".s:") || strings.Contains(text, "main.go:") ||
+			!strings.Contains(text, "panic: runtime error: index out of range") {
+			return "", fmt.Errorf("expected one warning and no invented location after moving %s\n%s", exe, text)
+		}
+		return "reported missing debug information once", nil
+	}
 	m := regexp.MustCompile(`(?s)^([^\n]+\n[^\n]+)\npanic: .*?\n(main\.main)\([^\n]*\n\s+[^\n]*?(main\.go:\d+)`).FindStringSubmatch(text)
 	if m == nil {
 		return "", fmt.Errorf("%s: missing caller, log or panic position\n%s", exe, out)

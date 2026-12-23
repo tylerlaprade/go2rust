@@ -17,7 +17,7 @@ pub struct GoPanic {
     pub goexit: bool,
     /// The goroutine's stack where it panicked, which Go's deferred calls
     /// run on top of (crate::lines).
-    pub stack: Option<Vec<usize>>,
+    pub stack: Option<crate::lines::Trace>,
     /// The panics this one interrupted, oldest first, each with whether a
     /// deferred call had recovered it: a deferred call panicked while
     /// they were running their defers. Go prints them all.
@@ -291,7 +291,7 @@ pub(crate) struct Panicking {
     value: Iface,
     goexit: bool,
     recovered: bool,
-    stack: Option<Vec<usize>>,
+    stack: Option<crate::lines::Trace>,
     earlier: Vec<(Iface, bool)>,
 }
 
@@ -566,7 +566,7 @@ pub fn run_defers_panicking(d: &mut Defers, p: Box<dyn Any + Send>) -> bool {
     resume_unwind(Box::new(GoPanic { value: top.value, goexit: top.goexit, stack: top.stack, earlier: top.earlier }))
 }
 
-pub(crate) fn panicking_stack() -> Option<Vec<usize>> {
+pub(crate) fn panicking_stack() -> Option<crate::lines::Trace> {
     panics(|s| s.borrow().last().and_then(|t| t.stack.clone()))
 }
 
