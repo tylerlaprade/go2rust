@@ -1,0 +1,11 @@
+[package]
+name = "element_method_argument_reads_the_element"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "element_method_argument_reads_the_element"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

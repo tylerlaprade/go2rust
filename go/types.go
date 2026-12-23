@@ -1614,9 +1614,9 @@ func zeroValueForGoType(expr ast.Expr) string {
 			if typeInfo := GetTypeInfo(); typeInfo != nil {
 				if array, ok := types.Unalias(typeInfo.GetType(t)).(*types.Array); ok {
 					if isUnnamedMapType(array.Elem()) || isEmptyInterfaceType(array.Elem()) {
-						return arrayZeroValueFromFn(array.Len(), collectionElementZeroValue(array.Elem()))
+						return arrayZeroValueFromFn(array.Len(), array.Elem(), collectionElementZeroValue(array.Elem()))
 					}
-					return arrayZeroValueFromFn(array.Len(), zeroValueForGoType(t.Elt))
+					return arrayZeroValueFromFn(array.Len(), array.Elem(), zeroValueForGoType(t.Elt))
 				}
 			}
 			return "std::array::from_fn(|_| " + zeroValueForGoType(t.Elt) + ")"
@@ -1728,7 +1728,7 @@ func zeroValueForTypesType(typ types.Type) string {
 	case *types.Slice:
 		return bareSliceZeroValue()
 	case *types.Array:
-		return arrayZeroValueFromFn(t.Len(), collectionElementZeroValue(t.Elem()))
+		return arrayZeroValueFromFn(t.Len(), t.Elem(), collectionElementZeroValue(t.Elem()))
 	case *types.Map:
 		TrackImport("BTreeMap")
 		return "BTreeMap::new()"
@@ -2697,7 +2697,13 @@ func signatureToBoxDynFn(sig *types.Signature) string {
 // arrayZeroValueFromFn writes the zero value of an array of n elements. The
 // length is spelled out: an array inside another one, [3][3]int{}, has no
 // type annotation to take it from.
-func arrayZeroValueFromFn(n int64, elemZero string) string {
+func arrayZeroValueFromFn(n int64, elem types.Type, elemZero string) string {
+	if named, ok := types.Unalias(elem).(*types.Named); ok && elemZero == "Default::default()" && named.TypeArgs() == nil &&
+		named.Obj().Pkg() != nil && !isStubBackedStdlibPackagePath(named.Obj().Pkg().Path()) {
+		if _, isStruct := named.Underlying().(*types.Struct); isStruct {
+			elemZero = goTypesNamedTypeToRust(named) + "::default()"
+		}
+	}
 	return fmt.Sprintf("std::array::from_fn::<_, %d, _>(|_| %s)", n, elemZero)
 }
 

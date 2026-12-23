@@ -2731,6 +2731,10 @@ run_xfail_test() {
     run_test "tests/elem_ptr_call_args_goroutines"
 }
 
+@test "element_method_argument_reads_the_element" {
+    run_test "tests/element_method_argument_reads_the_element"
+}
+
 @test "element_pointers_print" {
     run_test "tests/element_pointers_print"
 }
@@ -6639,8 +6643,20 @@ run_xfail_test() {
     run_test "tests/pointer_in_interface_asserts_to_interface_goroutines"
 }
 
+@test "pointer_method_on_array_element_operands" {
+    run_test "tests/pointer_method_on_array_element_operands"
+}
+
+@test "pointer_method_on_array_element_operands_goroutines" {
+    run_test "tests/pointer_method_on_array_element_operands_goroutines"
+}
+
 @test "pointer_method_on_defined_type_element" {
     run_test "tests/pointer_method_on_defined_type_element"
+}
+
+@test "pointer_method_on_nested_element" {
+    run_test "tests/pointer_method_on_nested_element"
 }
 
 @test "pointer_method_reads_receiver_again" {
@@ -9949,6 +9965,10 @@ run_xfail_test() {
 
 @test "XFAIL: http_server_and_client_over_loopback" {
     run_xfail_test "tests/XFAIL/http_server_and_client_over_loopback"
+}
+
+@test "XFAIL: index_through_pointer_to_slice_element" {
+    run_xfail_test "tests/XFAIL/index_through_pointer_to_slice_element"
 }
 
 @test "XFAIL: invalid_utf8_copy_string" {

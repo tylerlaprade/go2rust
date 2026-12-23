@@ -1429,7 +1429,7 @@ impl table {
         let mut literals = Rc::new(RefCell::new((*literals.borrow()).clone()));
         { let __range_holder = literals.clone(); let __range_guard = __range_holder.borrow(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, literal) in __range_values.iter().copied().enumerate() {
         let i = __range_index as i64;
-        { let __elem_slice = self.codes.clone(); let __elem_index = (literal) as usize; let mut __elem_view = (*__elem_slice.borrow()).clone().unwrap_or_default(); let __result = __elem_view[__elem_index].set(Rc::new(RefCell::new(Some(i as u16))), Rc::new(RefCell::new(Some(1 as u8)))); __result };
+        { let __elem_slice = self.codes.clone(); let __elem_index = (literal) as usize; let mut __elem_view = (*__elem_slice.borrow()).clone().unwrap_or_default(); let __method_args = (Rc::new(RefCell::new(Some(i as u16))), Rc::new(RefCell::new(Some(1 as u8))),); let __result = __elem_view[__elem_index].set(__method_args.0, __method_args.1); __result };
     } }
     }
 }
