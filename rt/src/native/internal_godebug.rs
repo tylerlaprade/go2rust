@@ -1,7 +1,6 @@
 //! internal/godebug's runtime hooks.
 
 use crate::func::Func;
-use crate::mem::UPtr;
 use crate::string::GoString;
 
 /// The runtime reads metrics through these; nothing reads them here.
@@ -16,9 +15,4 @@ pub fn setUpdate(update: Func<dyn Fn(GoString, GoString) + Send + Sync>) {
     update.get()(GoString::lit(""), GoString::from_vec(env));
 }
 
-pub fn write(fd: usize, p: UPtr, n: i32) -> i32 {
-    match unsafe { libc::write(fd as i32, p.p as *const std::ffi::c_void, n as usize) } {
-        -1 => -super::errno(),
-        r => r as i32,
-    }
-}
+pub use crate::platform::debug_write as write;
