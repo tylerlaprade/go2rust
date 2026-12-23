@@ -122,6 +122,7 @@ jobs:
         shell: bash
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         os: [windows-latest, windows-11-arm]
     runs-on: ${{ matrix.os }}
