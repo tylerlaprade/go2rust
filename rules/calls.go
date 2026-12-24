@@ -587,11 +587,11 @@ func (e *Emitter) funcLit(x *ast.FuncLit) string {
 	// A literal that says recover checks first thing whether it is the
 	// deferred call (3.12); one that does not is no deferred call's
 	// recoverer, and its func value says so by its own code.
-	ctor := "gort::Func::from"
+	constructor := ""
 	if e.facts.Funcs[x].Names["recover"] {
-		ctor = "gort::Func::recovering"
+		constructor = "recovering, "
 	}
-	closure := fmt.Sprintf("%s(move |%s| -> %s {\n%s})", ctor, strings.Join(ps, ", "), res, body)
+	closure := fmt.Sprintf("gort::func!(%smove |%s| -> %s {\n%s})", constructor, strings.Join(ps, ", "), res, body)
 	if len(caps) == 0 {
 		return closure
 	}

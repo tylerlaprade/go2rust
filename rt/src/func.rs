@@ -225,6 +225,16 @@ pub trait Framed<C> {
     fn framed(frame: Frame, c: C) -> Self;
 }
 
+#[macro_export]
+macro_rules! func {
+    ($constructor:ident, $($closure:tt)+) => {
+        $crate::Func::$constructor(#[cfg_attr(windows, inline(never))] $($closure)+)
+    };
+    ($($closure:tt)+) => {
+        $crate::func!(from, $($closure)+)
+    };
+}
+
 /// A closure or a named function as a Go function value: the closure's
 /// signature names the `dyn Fn` type. Its calls reach its own code.
 macro_rules! from_arity {
