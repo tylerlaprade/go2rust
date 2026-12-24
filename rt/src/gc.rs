@@ -56,6 +56,9 @@ extern "C" {
     fn GC_expand_hp(n: usize) -> i32;
     fn GC_get_heap_size() -> usize;
     fn GC_set_free_space_divisor(d: usize);
+    fn GC_set_min_bytes_allocd(n: usize);
+    fn GC_exclude_static_roots(start: *const c_void, end: *const c_void);
+    fn GC_do_blocking(f: extern "C" fn(*mut c_void) -> *mut c_void, data: *mut c_void) -> *mut c_void;
     fn GC_disable();
     fn GC_enable();
     fn GC_gcollect_and_unmap();
@@ -114,26 +117,38 @@ pub fn alloc_atomic(n: usize) -> *mut u8 {
 /// Room for `n` (more than none) zeroed values of a type that holds no
 /// pointers, which the collector does not scan (Zero::NO_POINTERS).
 pub fn alloc_no_pointers<T>(n: usize) -> *mut T {
+    alloc_no_pointers_zeroed_from(n, 0)
+}
+
+pub fn alloc_no_pointers_zeroed_from<T>(n: usize, first_zero: usize) -> *mut T {
+    debug_assert!(first_zero <= n);
     let layout = Layout::array::<T>(n).unwrap_or_else(|_| crate::panic::plain_runtime_error("go2rust: an allocation too large"));
     // The collector's objects are aligned to 16 bytes, more than any Go
     // type needs.
     assert!(layout.align() <= 16, "go2rust: a type aligned to more than 16 bytes");
-    let p = alloc_atomic(layout.size());
+    let p = alloc_atomic(layout.size()) as *mut T;
     if p.is_null() {
         std::alloc::handle_alloc_error(layout);
     }
-    // SAFETY: a new object of layout.size() bytes.
-    unsafe { std::ptr::write_bytes(p, 0, layout.size()) };
-    p as *mut T
+    unsafe { std::ptr::write_bytes(p.add(first_zero), 0, n - first_zero) };
+    p
 }
 
 /// Starts the collector on the process's first thread.
 pub fn init() {
+    let without_heap_pointers = [
+        crate::platform::linked_slice!("go_pc", u8).as_ptr_range(),
+        crate::platform::linked_slice!("go_lines", u8).as_ptr_range(),
+        crate::platform::linked_slice!("go_types", u8).as_ptr_range(),
+    ];
     unsafe {
         GC_set_warn_proc(no_warning);
         GC_init();
         GC_allow_register_threads();
         root_thread_locals();
+        for section in without_heap_pointers {
+            GC_exclude_static_roots(section.start.cast(), section.end.cast());
+        }
         GC_set_on_collection_event(Some(collection_event));
     }
     set_gc_percent(gogc());
@@ -175,9 +190,12 @@ pub fn set_gc_percent(p: i32) -> i32 {
             GC_enable();
         }
         if p >= 0 {
-            GC_set_free_space_divisor((200 / p.max(1)).max(1) as usize);
             let min = (4usize << 20).saturating_mul(p as usize) / 100;
+            lock();
+            GC_set_free_space_divisor((200 / p.max(1)).max(1) as usize);
+            GC_set_min_bytes_allocd(min.max(1));
             let heap = GC_get_heap_size();
+            unlock();
             if min > heap {
                 // A heap the system will not give is grown as allocation needs.
                 GC_expand_hp(min - heap);
@@ -608,6 +626,26 @@ pub fn spawn(stack: usize, f: impl FnOnce() + Send + 'static) -> Thread {
     let arg = Box::into_raw(f) as *mut c_void;
     STARTING.lock().unwrap_or_else(|e| e.into_inner()).push(arg as usize);
     crate::platform::spawn(stack, arg)
+}
+
+pub(crate) fn waiting<R>(wait: impl FnOnce() -> R) -> R {
+    struct Call<F, R> {
+        wait: Option<F>,
+        result: Option<R>,
+    }
+    extern "C" fn run<F: FnOnce() -> R, R>(call: *mut c_void) -> *mut c_void {
+        let call = unsafe { &mut *call.cast::<Call<F, R>>() };
+        let wait = call.wait.take().expect("go2rust: a wait begun twice");
+        call.result = Some(wait());
+        std::ptr::null_mut()
+    }
+    fn runner<F: FnOnce() -> R, R>(_: &Call<F, R>) -> extern "C" fn(*mut c_void) -> *mut c_void {
+        run::<F, R>
+    }
+    let mut call = Call { wait: Some(wait), result: None };
+    let run = runner(&call);
+    unsafe { GC_do_blocking(run, (&raw mut call).cast()) };
+    call.result.expect("go2rust: a wait that never ran")
 }
 
 fn root_thread_locals() -> Option<std::ops::Range<*mut u8>> {

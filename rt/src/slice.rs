@@ -40,6 +40,10 @@ impl<T> Default for Slice<T> {
 
 /// A backing array of `cap` zero values, on the collector's heap.
 fn backing<T: Zero + 'static>(cap: usize) -> *mut T {
+    backing_zeroed_from(cap, 0)
+}
+
+fn backing_zeroed_from<T: Zero + 'static>(cap: usize, first_zero: usize) -> *mut T {
     if std::mem::size_of::<T>() == 0 {
         // Elements of size zero take no memory, however many: any
         // address that is not nil holds them, as gc's zerobase does.
@@ -47,7 +51,10 @@ fn backing<T: Zero + 'static>(cap: usize) -> *mut T {
     }
     if T::NO_POINTERS && cap > 0 {
         // Zero bytes are the zero value of a type without pointers.
-        return crate::gc::alloc_no_pointers::<T>(cap);
+        return crate::gc::alloc_no_pointers_zeroed_from::<T>(cap, first_zero);
+    }
+    if T::ZEROED && cap > 0 {
+        return Box::into_raw(Box::<[T]>::new_zeroed_slice(cap)) as *mut T;
     }
     let mut v: Vec<T> = Vec::with_capacity(cap);
     for _ in 0..cap {
@@ -327,14 +334,15 @@ impl<T: crate::go::GoValue> Slice<T> {
         if n == 0 {
             return *self;
         }
-        let len = self.grown_len(n);
         if std::mem::size_of::<T>() == 0 {
+            let len = self.grown_len(n);
             return Slice { p: backing::<T>(0), len, cap: len.max(self.cap) };
         }
+        let len = self.len + n;
         let (p, cap) = if len <= self.cap {
             (self.p, self.cap)
         } else {
-            let (p, cap) = Self::larger_backing(len, self.cap);
+            let (p, cap) = Self::larger_backing(self.grown_len(n), self.cap);
             if self.len != 0 {
                 std::ptr::copy_nonoverlapping(self.p.cast::<u8>(), p.cast::<u8>(), self.len * std::mem::size_of::<T>());
             }
@@ -348,7 +356,7 @@ impl<T: crate::go::GoValue> Slice<T> {
     fn larger_backing(len: usize, old_cap: usize) -> (*mut T, usize) {
         let t = T::go_type();
         let cap = grow_cap(len, old_cap, t.size(), !crate::go::has_pointers(t)).max(len);
-        (backing::<T>(cap), cap)
+        (backing_zeroed_from::<T>(cap, len), cap)
     }
 
     /// The length after appending `n` elements: past the largest length a
@@ -357,6 +365,37 @@ impl<T: crate::go::GoValue> Slice<T> {
         match self.len.checked_add(n) {
             Some(l) if l <= isize::MAX as usize => l,
             _ => gp::runtime_error("growslice: len out of range"),
+        }
+    }
+}
+
+impl crate::mem::Ptr<Slice<u8>> {
+    #[inline]
+    pub fn append_str(&self, more: crate::string::GoString) {
+        self.append(more.as_bytes())
+    }
+}
+
+impl<T: crate::go::GoValue> crate::mem::Ptr<Slice<T>> {
+    #[inline]
+    pub fn append(&self, more: &[T]) {
+        unsafe { self.append_from(more.as_ptr(), more.len()) }
+    }
+
+    #[inline]
+    pub fn append_slice(&self, more: &Slice<T>) {
+        unsafe { self.append_from(more.p, more.len) }
+    }
+
+    #[inline]
+    unsafe fn append_from(&self, src: *const T, n: usize) {
+        let s = self.load();
+        let len = s.len + n;
+        if len <= s.cap && std::mem::size_of::<T>() != 0 {
+            std::ptr::copy(src.cast::<u8>(), s.p.add(s.len).cast::<u8>(), n * std::mem::size_of::<T>());
+            self.field(|s| std::ptr::addr_of_mut!((*s).len)).store(len);
+        } else {
+            self.store(s.append_from(src, n));
         }
     }
 }

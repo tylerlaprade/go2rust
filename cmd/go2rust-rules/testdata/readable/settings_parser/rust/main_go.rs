@@ -192,13 +192,7 @@ impl Settings {
                 for (k11, v12) in strings::Split(value, GoString::lit(",")).range() {
                     let mut tag: GoString = v12;
                     let mut trimSpace1: GoString = strings::TrimSpace(tag);
-                    {
-                        let value14 = {
-                            let t13 = get!(s.Tags);
-                            t13.append(&[trimSpace1])
-                        };
-                        set!(s.Tags = value14)
-                    };
+                    addr!(s.Tags).append(&[trimSpace1]);
                 }
             } else {
                 err = fmt::Errorf(

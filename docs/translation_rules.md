@@ -311,6 +311,7 @@ The body of a range over a function is a closure, so it cannot leave the code ar
 | --- | --- |
 | `+ - *` on integers | `wrapping_add`, `wrapping_sub`, `wrapping_mul` |
 | `/ %` on integers | `go_div`, `go_rem`: truncation, and Go's panic on division by zero |
+| `x % 10`, `x / 7` on 64-bit integers, by a constant from 3 to 2³²-1 that isn't a power of two | `go_rem_by::<10, _>(x)`, `go_div_by::<7, _>(x)`: the same result by a multiplication when `x` is under 2³². Division uses it only for a divisor whose 32-bit reciprocal needs a correction; `x / 10` is `go_div` |
 | `<< >>` | `go_shl`, `go_shr`: a count at or past the width gives 0 (or -1 for a negative signed value shifted right); a negative count panics |
 | `&^` | `a & !b` |
 | `+` on strings | `a.concat(&b)` |
@@ -349,6 +350,7 @@ An ordered type supports comparison, min, max and addition. A defined string typ
 | --- | --- |
 | `len(x)`, `cap(x)` | `x.len()`, `x.cap()`: 0 for nil |
 | `append(s, a, b)` | `s.append(&[a, b])`: grows capacity as Go's runtime does, so sharing after append matches Go |
+| `p.f = append(p.f, a)` as a statement, the values already in variables or constant | `addr!(p.f).append(&[a])`, and `append_slice` and `append_str` alike: the slice grows where it is |
 | `append(s, t...)` | `s.append_slice(&t)`; of a string's bytes, `b.append_str(t)` |
 | `copy(dst, src)` | `copy(&dst, &src)`, overlap-safe |
 | `make([]T, n, c)`, `make(map[K]V, n)`, `make(chan T, n)` | `gort::Slice::make(n, c)`, `{ let _ = n; gort::Map::new() }` (the hint is evaluated; the map grows as it needs), `Chan::new(n)` |

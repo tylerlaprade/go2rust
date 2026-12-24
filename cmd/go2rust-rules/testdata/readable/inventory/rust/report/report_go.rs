@@ -98,7 +98,7 @@ pub fn Write(mut w: io::Writer, mut source: Source, mut order: Order) {
 pub fn money(mut cents: isize) -> GoString {
     return {
         let a1 = Iface::new(go_div(cents, 100isize));
-        let a2 = Iface::new(go_rem(cents, 100isize));
+        let a2 = Iface::new(go_rem_by::<100, _>(cents));
         fmt::Sprintf(
             GoString::lit("%d.%02d"),
             Variadic(gort::Slice::from(vec![a1, a2])),

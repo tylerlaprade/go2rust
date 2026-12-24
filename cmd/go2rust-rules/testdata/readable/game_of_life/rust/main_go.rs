@@ -94,7 +94,7 @@ impl Grid {
                                 break 'body_1; // the cell itself
                             }
                             if {
-                                let t1 = go_rem(((y + dy) + height), height);
+                                let t1 = go_rem_by::<6, _>(((y + dy) + height));
                                 let i2 = t1;
                                 let t3 = go_rem(((x + dx) + width), width);
                                 let i4 = t3;

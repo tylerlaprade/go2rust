@@ -1356,6 +1356,16 @@ pub fn go_div<T: GoArith>(a: T, b: T) -> T {
     a.div(b)
 }
 
+#[inline]
+pub fn go_div_by<const D: u32, T: crate::num::GoDivideBy>(a: T) -> T {
+    a.go_div_by::<D>()
+}
+
+#[inline]
+pub fn go_rem_by<const D: u32, T: crate::num::GoDivideBy>(a: T) -> T {
+    a.go_rem_by::<D>()
+}
+
 pub fn go_rem<T: GoArith>(a: T, b: T) -> T {
     a.rem(b)
 }
@@ -1988,7 +1998,7 @@ macro_rules! go_newtype {
 /// Everything translated code names unqualified.
 pub mod prelude {
     pub use super::{
-        defer_scope, go_convert, go_div, go_float_to_int, go_index, go_max, go_min, go_print, go_rem, go_shl, go_shr, select, error, go_neg, GoBytes, GoEq, GoInteger, GoNeg, GoNum, GoNumber, GoNumeric, GoOrdered, GoType, GoUnder, GoValue, Variadic,
+        defer_scope, go_convert, go_div, go_div_by, go_float_to_int, go_index, go_max, go_min, go_print, go_rem, go_rem_by, go_shl, go_shr, select, error, go_neg, GoBytes, GoEq, GoInteger, GoNeg, GoNum, GoNumber, GoNumeric, GoOrdered, GoType, GoUnder, GoValue, Variadic,
     };
     pub use crate::chan::{Chan, RecvChan, SendChan};
     pub use crate::func::go_spawn;

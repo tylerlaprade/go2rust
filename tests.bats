@@ -2723,6 +2723,10 @@ run_xfail_test() {
     run_test "tests/disjoint_pointer_projections"
 }
 
+@test "dividing_by_constants" {
+    run_test "tests/dividing_by_constants"
+}
+
 @test "dynamic_format_strings" {
     run_test "tests/dynamic_format_strings"
 }
@@ -9749,6 +9753,10 @@ run_xfail_test() {
 
 @test "XFAIL: append_past_the_largest_length_panics" {
     run_xfail_test "tests/XFAIL/append_past_the_largest_length_panics"
+}
+
+@test "XFAIL: appending_through_pointers" {
+    run_xfail_test "tests/XFAIL/appending_through_pointers"
 }
 
 @test "XFAIL: array_slice_function_result" {

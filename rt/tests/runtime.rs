@@ -355,6 +355,34 @@ mod abi_data {
         assert_eq!(name(resolve_name_off(m.name)), "Error");
         assert_eq!(name(resolve_name_off(unsafe { (*resolve_type_off(m.typ)).str_ })), "func() string");
     }
+
+    #[repr(transparent)]
+    pub struct Wide(pub gort::iface::NonEmpty);
+    gort::go_interface!(Wide: NonEmpty);
+
+    impl GoType for Wide {
+        fn go_type() -> &'static gort::iface::Type {
+            static METHODS: std::sync::LazyLock<&[&str]> = std::sync::LazyLock::new(|| (0..4000).map(|i| &*format!("Method{i:04}()").leak()).collect::<Vec<_>>().leak());
+            gort::go::describe_interface::<Self>("main.Wide", "main", *METHODS, Vec::new)
+        }
+    }
+
+    pub fn threads_agree_on_a_methods_name() {
+        const THREADS: usize = 8;
+        let methods = unsafe { &(*(Wide::go_type().abi() as *const AbiType as *const InterfaceType)).methods };
+        let offsets: Vec<i32> = (0..methods.len as usize).map(|i| unsafe { (*methods.ptr.add(i)).name }).collect();
+        let start = std::sync::Barrier::new(THREADS);
+        let resolve = || {
+            start.wait();
+            offsets.iter().map(|&off| resolve_name_off(off) as usize).collect::<Vec<_>>()
+        };
+        let seen: Vec<Vec<usize>> = std::thread::scope(|s| {
+            let threads: Vec<_> = (0..THREADS).map(|_| s.spawn(resolve)).collect();
+            threads.into_iter().map(|t| t.join().unwrap()).collect()
+        });
+        assert_eq!(name(seen[0][17] as *const u8), "Method0017");
+        assert!(seen.iter().all(|s| *s == seen[0]));
+    }
 }
 
 /// A closure that holds nothing, as a function value of its own each
@@ -586,11 +614,72 @@ fn profile_stacks_share_the_record() {
     assert_eq!(full.get(31), 42);
 }
 
+fn grown_slices_are_zero_past_their_length() {
+    use gort::{Slice, Zero};
+
+    fn check<T: Zero + gort::go::GoType + Copy>(used: T, is_zero: impl Fn(T) -> bool) {
+        for round in 0..20_000 {
+            let len = 1 + round % 700;
+            let grown = Slice::<T>::make(len, len).append(&[used]);
+            let spare = grown.slice(None, Some(grown.cap()), None);
+            assert!((0..len).chain(len + 1..spare.len()).all(|i| is_zero(spare.get(i))));
+            spare.as_mut_slice().fill(used);
+        }
+    }
+    check(0xffu8, |v| v == 0);
+    check(0x0123_4567_89ab_cdefu64, |v| v == 0);
+    check(Slice::copy_of(&[1u8]), |v| v.is_nil());
+}
+
+fn collections_wait_for_as_much_garbage_as_gos() {
+    const MINIMUM: usize = 4 << 20;
+    let before = gort::gc::stats();
+    while gort::gc::stats().total - before.total < 16 * MINIMUM {
+        for _ in 0..256 {
+            std::hint::black_box(gort::Slice::<u8>::make(4096, 4096));
+        }
+    }
+    let after = gort::gc::stats();
+    let collections = after.collections - before.collections;
+    assert!((1..=17).contains(&collections), "{collections} collections for 16 times Go's smallest heap");
+}
+
+fn dividing_by_constants_matches_the_processor() {
+    use gort::num::GoDivideBy;
+    fn check<const D: u32>() {
+        let d = D as u64;
+        let edges = [0, 1 << 31, 1 << 32, 1 << 33, 1 << 63, u32::MAX as u64 / d * d, u64::MAX / d * d];
+        let near = edges.into_iter().flat_map(|e| (0..=3 * d.min(100)).flat_map(move |n| [e.wrapping_add(n), e.wrapping_sub(n)]));
+        let spread = (0..200_000u64).map(|n| n.wrapping_mul(0x9e37_79b9_7f4a_7c15)).flat_map(|n| [n, n >> 32, n >> 40]);
+        for n in near.chain(spread).map(std::hint::black_box) {
+            let d = std::hint::black_box(d);
+            assert_eq!((n.go_div_by::<D>(), n.go_rem_by::<D>()), (n / d, n % d), "{n} by {D}");
+            assert_eq!(((n as usize).go_div_by::<D>(), (n as usize).go_rem_by::<D>()), ((n / d) as usize, (n % d) as usize), "{n} by {D}");
+            let (s, t) = (n as i64, d as i64);
+            assert_eq!((s.go_div_by::<D>(), s.go_rem_by::<D>()), (s / t, s % t), "{s} by {D}");
+            assert_eq!(((s as isize).go_div_by::<D>(), (s as isize).go_rem_by::<D>()), ((s / t) as isize, (s % t) as isize), "{s} by {D}");
+        }
+    }
+    check::<3>();
+    check::<5>();
+    check::<7>();
+    check::<10>();
+    check::<26>();
+    check::<60>();
+    check::<641>();
+    check::<1000>();
+    check::<65_537>();
+    check::<1_000_000_007>();
+    check::<0x7fff_ffff>();
+    check::<0x8000_0001>();
+    check::<0xffff_ffff>();
+}
+
 fn main() {
     gort::gc::init();
     let tests: &[(&str, fn())] = &[
         ("aligned_allocations_survive_neighbor_frees", aligned_allocations_survive_neighbor_frees),
-        ("arrays_larger_than_the_stack", arrays_larger_than_the_stack), ("append_with_spare_capacity", append_with_spare_capacity), ("append_shared_storage", append_shared_storage), ("copying_shared_storage", copying_shared_storage), ("profile_stacks_share_the_record", profile_stacks_share_the_record), ("switches_there_and_back", switches_there_and_back), ("thread_locals_hold_objects", thread_locals_hold_objects), #[cfg(target_os = "macos")] ("variadic_c_functions_get_their_arguments", variadic_c_functions_get_their_arguments), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("function_objects", function_objects), ("self_referring_generic_types_are_described", self_referring_generic_types_are_described), ("named_descriptors_keep_their_identity", named_descriptors_keep_their_identity), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
+        ("arrays_larger_than_the_stack", arrays_larger_than_the_stack), ("append_with_spare_capacity", append_with_spare_capacity), ("append_shared_storage", append_shared_storage), ("grown_slices_are_zero_past_their_length", grown_slices_are_zero_past_their_length), ("collections_wait_for_as_much_garbage_as_gos", collections_wait_for_as_much_garbage_as_gos), ("dividing_by_constants_matches_the_processor", dividing_by_constants_matches_the_processor), ("copying_shared_storage", copying_shared_storage), ("profile_stacks_share_the_record", profile_stacks_share_the_record), ("switches_there_and_back", switches_there_and_back), ("thread_locals_hold_objects", thread_locals_hold_objects), #[cfg(target_os = "macos")] ("variadic_c_functions_get_their_arguments", variadic_c_functions_get_their_arguments), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("threads_agree_on_a_methods_name", abi_data::threads_agree_on_a_methods_name), ("function_objects", function_objects), ("self_referring_generic_types_are_described", self_referring_generic_types_are_described), ("named_descriptors_keep_their_identity", named_descriptors_keep_their_identity), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
     thread_locals_hold_objects();
     let filter = std::env::args().nth(1).filter(|a| !a.starts_with('-'));
     let mut failed = 0;

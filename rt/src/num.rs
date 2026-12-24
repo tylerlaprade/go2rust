@@ -68,6 +68,73 @@ go_int!(u64, 64);
 go_int!(isize, 64);
 go_int!(usize, 64);
 
+pub trait GoDivideBy: Copy {
+    fn go_div_by<const D: u32>(self) -> Self;
+    fn go_rem_by<const D: u32>(self) -> Self;
+}
+
+struct Reciprocal {
+    multiplier: u64,
+    addend: u64,
+    shift: u32,
+}
+
+impl Reciprocal {
+    const fn of(d: u32) -> Self {
+        assert!(d > 2 && !d.is_power_of_two());
+        let d = d as u64;
+        let excess = d.ilog2();
+        let shift = 32 + excess;
+        let down = (1 << shift) / d;
+        let up = down + 1;
+        if up * d - (1 << shift) <= 1 << excess {
+            Reciprocal { multiplier: up, addend: 0, shift }
+        } else {
+            Reciprocal { multiplier: down, addend: down, shift }
+        }
+    }
+
+    #[inline]
+    const fn quotient(self, n: u32) -> u32 {
+        ((n as u64 * self.multiplier + self.addend) >> self.shift) as u32
+    }
+}
+
+#[inline]
+fn unspeculated<T>(mut n: T) -> T
+where
+    T: std::ops::BitXorAssign<T> + From<bool>,
+{
+    static NO: bool = false;
+    n ^= T::from(unsafe { std::ptr::read_volatile(&NO) });
+    n
+}
+
+macro_rules! divide_by {
+    ($($t:ty),*) => { $(
+        impl GoDivideBy for $t {
+            #[inline]
+            fn go_div_by<const D: u32>(self) -> Self {
+                if self as u64 <= u32::MAX as u64 {
+                    const { Reciprocal::of(D) }.quotient(self as u32) as $t
+                } else {
+                    unspeculated(self).wrapping_div(D as $t)
+                }
+            }
+            #[inline]
+            fn go_rem_by<const D: u32>(self) -> Self {
+                if self as u64 <= u32::MAX as u64 {
+                    let n = self as u32;
+                    n.wrapping_sub(const { Reciprocal::of(D) }.quotient(n).wrapping_mul(D)) as $t
+                } else {
+                    unspeculated(self).wrapping_rem(D as $t)
+                }
+            }
+        }
+    )* };
+}
+divide_by!(i64, u64, isize, usize);
+
 /// A shift count of a signed type: a negative one panics.
 #[inline]
 pub fn shift_count(s: i64) -> u64 {

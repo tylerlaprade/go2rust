@@ -55,13 +55,7 @@ pub fn WithPrefix(mut prefix: GoString) -> Option {
 
 pub fn WithMiddleware(Variadic(mut chain): Variadic<Middleware>) -> Option {
     return Option(gort::Func::from(move |mut r: Ptr<Router>| -> () {
-        {
-            let value = {
-                let t1 = get!(r.chain);
-                t1.append_slice(&chain)
-            };
-            set!(r.chain = value)
-        };
+        addr!(r.chain).append_slice(&chain);
     }));
 }
 

@@ -174,9 +174,15 @@ fn kind_size(k: Kind) -> usize {
 // ---- The tables offsets index.
 
 struct Tables {
-    names: Vec<usize>,
+    names: Vec<NameEntry>,
     types: Vec<TypeEntry>,
     texts: Vec<usize>,
+}
+
+#[derive(Clone, Copy)]
+enum NameEntry {
+    Built(usize),
+    Method(&'static str),
 }
 
 /// A type an offset stands for: its abi data, or a type whose abi data is
@@ -197,15 +203,14 @@ fn tables() -> std::sync::MutexGuard<'static, Tables> {
 /// The offset of a name; 0 is none.
 fn name_off(p: *const u8) -> i32 {
     let mut t = tables();
-    t.names.push(p as usize);
+    t.names.push(NameEntry::Built(p as usize));
     t.names.len() as i32
 }
 
-/// The offset of a type; 0 is none.
-fn type_off(p: *const AbiType) -> i32 {
+fn method_name_off(key: &'static str) -> i32 {
     let mut t = tables();
-    t.types.push(TypeEntry::Built(p as usize));
-    t.types.len() as i32
+    t.names.push(NameEntry::Method(key));
+    t.names.len() as i32
 }
 
 /// The offset of a type whose abi data is made when first resolved.
@@ -271,7 +276,22 @@ pub fn resolve_name_off(off: i32) -> *const u8 {
     if off == 0 {
         return std::ptr::null();
     }
-    tables().names.get(off as usize - 1).copied().unwrap_or(0) as *const u8
+    let entry = tables().names.get(off as usize - 1).copied();
+    match entry {
+        Some(NameEntry::Built(p)) => p as *const u8,
+        Some(NameEntry::Method(key)) => {
+            let (name, _) = split_key(key);
+            let built = new_name(name, "", is_exported(name), false);
+            let mut t = tables();
+            let entry = &mut t.names[off as usize - 1];
+            if let NameEntry::Built(first) = *entry {
+                return first as *const u8;
+            }
+            *entry = NameEntry::Built(built as usize);
+            built
+        }
+        None => std::ptr::null(),
+    }
 }
 
 /// runtime.resolveTypeOff: the type at an offset.
@@ -319,7 +339,8 @@ fn varint(buf: &mut Vec<u8>, mut n: usize) {
 
 /// abi.NewName: flags, the name's length and bytes, then the tag's.
 pub fn new_name(name: &str, tag: &str, exported: bool, embedded: bool) -> *const u8 {
-    let mut b = vec![0u8];
+    let mut b = Vec::with_capacity(4 + name.len() + if tag.is_empty() { 0 } else { 3 + tag.len() });
+    b.push(0u8);
     if exported {
         b[0] |= 1 << 0;
     }
@@ -998,9 +1019,8 @@ unsafe fn fill(t: &'static Type, p: *mut AbiType) {
             (*i).pkg_path = new_name(t.pkg_path, "", false, false);
             let mut ms = Vec::with_capacity(t.imethods.len());
             for (k, key) in t.imethods.iter().enumerate() {
-                let (name, _) = split_key(key);
-                let typ = t.itypes.get(k).map_or(0, |f| type_off(f().abi()));
-                ms.push(Imethod { name: name_off(new_name(name, "", is_exported(name), false)), typ });
+                let typ = t.itypes.get(k).map_or(0, |f| lazy_type_off(*f));
+                ms.push(Imethod { name: method_name_off(key), typ });
             }
             let ms = Box::leak(ms.into_boxed_slice());
             (*i).methods = RawSlice { ptr: ms.as_ptr(), len: ms.len(), cap: ms.len() };
@@ -1057,12 +1077,11 @@ unsafe fn fill(t: &'static Type, p: *mut AbiType) {
         });
         let mp = base.add(at + std::mem::size_of::<UncommonType>()) as *mut Method;
         for (k, m) in ms.iter().enumerate() {
-            let (name, _) = split_key(m.name);
             let code = m as *const crate::iface::Method as *const u8;
             METHOD_OWNERS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).insert(code as usize, t as *const Type as usize);
             mp.add(k).write(Method {
-                name: name_off(new_name(name, "", is_exported(name), false)),
-                mtyp: type_off((m.typ)().abi()),
+                name: method_name_off(m.name),
+                mtyp: lazy_type_off(m.typ),
                 // The interface convention's entry takes the receiver as one
                 // word; the method expression's takes it as an argument of
                 // its type. The entry's address, and one past it, stand for
