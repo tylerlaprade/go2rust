@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"log"
@@ -43,43 +44,44 @@ func compare(crate string) error {
 	if err != nil {
 		return err
 	}
+	target := filepath.Join(dir, "target")
 	for _, profile := range []string{"debug", "release"} {
-		target := filepath.Join(dir, "target")
-		cmd := exec.Command("cargo", "build", "-q", "--manifest-path", "Cargo.toml", "--target-dir", target)
-		cmd.Dir = crate
-		if profile == "release" {
-			cmd.Args = append(cmd.Args, "--release")
-		}
-		cmd.Env = append(os.Environ(), "CARGO_INCREMENTAL=0")
-		if report, err := cmd.CombinedOutput(); err != nil {
-			return fmt.Errorf("%s build failed: %w\n%s", profile, err, report)
-		}
-		product := filepath.Join(target, profile, host.Executable(filepath.Base(crate)))
-		got, err := positions(product, false)
-		if err != nil {
+		if err := compile(crate, dir, profile, want); err != nil {
 			return err
 		}
-		if got != want {
-			return fmt.Errorf("%s in place: got %q, Go printed %q", profile, got, want)
+	}
+	root := filepath.Dir(filepath.Dir(crate))
+	if err := build(exec.Command("go", "build", "-o", reference, filepath.Join(root, "edit", "main.go"))); err != nil {
+		return err
+	}
+	edited, err := positions(reference, false)
+	if err != nil {
+		return err
+	}
+	if edited == want {
+		return errors.New("the edit did not change Go's positions")
+	}
+	if err := rebuild(root, crate, dir, edited); err != nil {
+		return err
+	}
+	if err := os.RemoveAll(target); err != nil {
+		return err
+	}
+	for _, profile := range []string{"debug", "release", "rebuilt"} {
+		if profile == "rebuilt" {
+			want = edited
 		}
-		fmt.Println(profile, "in place", got)
 		exe := filepath.Join(dir, host.Executable(profile))
-		if err := os.Rename(product, exe); err != nil {
-			return err
-		}
-		if err := os.RemoveAll(target); err != nil {
-			return err
-		}
 		needsFolder := profile == "debug" && (runtime.GOOS == "darwin" || runtime.GOOS == "windows")
-		got, err = positions(exe, needsFolder)
+		got, err := positions(exe, needsFolder)
 		if err != nil {
 			return err
 		}
 		if !needsFolder && got != want {
 			return fmt.Errorf("%s after moving: got %q, Go printed %q", profile, got, want)
 		}
-		if profile == "release" && runtime.GOOS == "linux" {
-			stripped := filepath.Join(dir, "stripped")
+		if profile != "debug" && runtime.GOOS == "linux" {
+			stripped := filepath.Join(dir, profile+"-stripped")
 			if err := build(exec.Command("strip", "--strip-all", "-o", stripped, exe)); err != nil {
 				return err
 			}
@@ -95,6 +97,64 @@ func compare(crate string) error {
 		fmt.Println(profile, "after moving", got)
 	}
 	return nil
+}
+
+func rebuild(root, crate, dir, want string) (err error) {
+	edited := filepath.Join(root, "edited", filepath.Base(crate))
+	for _, name := range []string{"main_go.rs", "main_go.lines"} {
+		file := filepath.Join(crate, name)
+		before, readErr := os.ReadFile(file)
+		if readErr != nil {
+			return readErr
+		}
+		after, readErr := os.ReadFile(filepath.Join(edited, name))
+		if readErr != nil {
+			return readErr
+		}
+		if bytes.Equal(before, after) {
+			continue
+		}
+		defer func() { err = errors.Join(err, os.WriteFile(file, before, 0o644)) }()
+		if err := os.WriteFile(file, after, 0o644); err != nil {
+			return err
+		}
+	}
+	return compile(crate, dir, "rebuilt", want)
+}
+
+func compile(crate, dir, profile, want string) error {
+	target := filepath.Join(dir, "target")
+	cmd := exec.Command("cargo", "build", "-q", "--target-dir", target)
+	cmd.Dir = crate
+	mode := "debug"
+	if profile != "debug" {
+		cmd.Args = append(cmd.Args, "--release")
+		mode = "release"
+	}
+	stats := filepath.Join(dir, profile+".stats")
+	cmd.Env = append(os.Environ(), "CARGO_INCREMENTAL=0", "GO2RUST_LINK_STATS="+stats)
+	if report, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("%s build failed: %w\n%s", profile, err, report)
+	}
+	if profile == "rebuilt" && runtime.GOOS != "windows" {
+		report, err := os.ReadFile(stats)
+		if err != nil {
+			return err
+		}
+		if !strings.Contains(string(report), ", fill ") {
+			return fmt.Errorf("the rebuild did not fill the reserved position table: %s", report)
+		}
+	}
+	product := filepath.Join(target, mode, host.Executable(filepath.Base(crate)))
+	got, err := positions(product, false)
+	if err != nil {
+		return err
+	}
+	if got != want {
+		return fmt.Errorf("%s in place: got %q, Go printed %q", profile, got, want)
+	}
+	fmt.Println(profile, "in place", got)
+	return os.Rename(product, filepath.Join(dir, host.Executable(profile)))
 }
 
 func positions(exe string, needsFolder bool) (string, error) {

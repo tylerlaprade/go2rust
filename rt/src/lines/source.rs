@@ -2,7 +2,8 @@ pub const CLOSURE: u32 = 1 << 31;
 pub const DEFER: u32 = 1 << 30;
 pub const PANIC: u32 = 1 << 29;
 pub const INDEX: u32 = PANIC - 1;
-pub const MAGIC: &[u8; 4] = b"GOP1";
+pub const MAGIC: &[u8; 4] = b"GOP2";
+pub const HEADER: usize = 16;
 
 pub struct Run {
     pub rust_line: u32,

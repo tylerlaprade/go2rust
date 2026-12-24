@@ -2,16 +2,18 @@ use object::{Object, ObjectSection, ObjectSegment, ObjectSymbol, SymbolKind};
 use std::collections::HashMap;
 use std::error::Error;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc;
 use std::time::Instant;
 
 mod dwarf;
 mod linker;
-type Result<T> = std::result::Result<T, Box<dyn Error>>;
+type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
 #[path = "../src/lines/source.rs"]
 pub mod source;
-use source::{CLOSURE, DEFER, PANIC};
+use source::{CLOSURE, DEFER, HEADER, PANIC};
 
 #[derive(Default)]
 struct Sources {
@@ -60,15 +62,80 @@ struct Index {
 }
 
 impl Index {
-    fn frame(&mut self, source: u32, flags: u32, parent: u32, entry: u32) -> u32 {
-        if source == 0 && flags & DEFER == 0 {
-            return parent;
+    fn part(&self) -> Self {
+        Index {
+            base: self.base,
+            text: self.text,
+            end: self.end,
+            frames: vec![[0; 3]],
+            ids: HashMap::new(),
+            spans: Vec::new(),
         }
-        let frame = [source | flags, parent, entry];
+    }
+
+    fn absorb(&mut self, part: Self) {
+        let mut ids = vec![0; part.frames.len()];
+        for (old, &[source, parent, entry]) in part.frames.iter().enumerate().skip(1) {
+            ids[old] = self.id([source, ids[parent as usize], entry]);
+        }
+        self.spans.extend(
+            part.spans
+                .into_iter()
+                .map(|(start, end, id)| (start, end, ids[id as usize])),
+        );
+    }
+
+    fn collect<T: Sync>(
+        &mut self,
+        items: &[T],
+        read: impl Fn(&T, &mut Index) -> Result<()> + Sync,
+    ) -> Result<()> {
+        let next = AtomicUsize::new(0);
+        let (send, parts) = mpsc::channel();
+        let empty = &*self;
+        let mut parts = std::thread::scope(|s| {
+            for _ in 0..std::thread::available_parallelism()
+                .map_or(1, usize::from)
+                .min(8)
+                .min(items.len())
+            {
+                let send = send.clone();
+                let (next, read) = (&next, &read);
+                s.spawn(move || {
+                    while let Some((n, item)) = {
+                        let n = next.fetch_add(1, Ordering::Relaxed);
+                        items.get(n).map(|item| (n, item))
+                    } {
+                        let mut part = empty.part();
+                        let read = read(item, &mut part);
+                        if send.send((n, read.map(|()| part))).is_err() {
+                            break;
+                        }
+                    }
+                });
+            }
+            drop(send);
+            parts.into_iter().collect::<Vec<_>>()
+        });
+        parts.sort_unstable_by_key(|p| p.0);
+        for (_, part) in parts {
+            self.absorb(part?);
+        }
+        Ok(())
+    }
+
+    fn id(&mut self, frame: Frame) -> u32 {
         *self.ids.entry(frame).or_insert_with(|| {
             self.frames.push(frame);
             self.frames.len() as u32 - 1
         })
+    }
+
+    fn frame(&mut self, source: u32, flags: u32, parent: u32, entry: u32) -> u32 {
+        if source == 0 && flags & DEFER == 0 {
+            return parent;
+        }
+        self.id([source | flags, parent, entry])
     }
     fn span(&mut self, start: u64, end: u64, id: u32) {
         if id != 0 && start >= self.text && end <= self.end {
@@ -92,6 +159,7 @@ impl Index {
         let mut put = |v: u32| data.extend_from_slice(&v.to_le_bytes());
         put((self.text - self.base) as u32);
         put(self.frames.len() as u32);
+        put(0);
         for frame in &self.frames {
             for v in frame {
                 put(*v);
@@ -112,6 +180,8 @@ impl Index {
         }
         put(prev);
         put(0);
+        let runs = (data.len() - HEADER - 12 * self.frames.len()) / 8;
+        data[12..HEADER].copy_from_slice(&(runs as u32).to_le_bytes());
         Ok(data)
     }
 }
@@ -138,11 +208,59 @@ fn section<'a>(image: &'a object::File<'a>, name: &str) -> Result<&'a [u8]> {
         .data()?)
 }
 
+fn room(len: usize) -> usize {
+    len.next_multiple_of((len.next_power_of_two() / 32).max(4096))
+}
+
+fn reservation(output: &Path) -> PathBuf {
+    let mut name = output.as_os_str().to_owned();
+    name.push(".positions-size");
+    name.into()
+}
+
+fn relink(
+    linker: &linker::Link,
+    dir: &Path,
+    data: &[u8],
+    size: usize,
+    image: &object::File,
+    lines: &[u8],
+) -> Result<()> {
+    let mut table = data.to_vec();
+    table.resize(size, 0);
+    linker.link(dir, &table)?;
+    let second = fs::read(&linker.output)?;
+    let final_image = object::File::parse(&*second)?;
+    if final_image
+        .section_by_name(".text")
+        .map(|s| (s.address(), s.size()))
+        != image
+            .section_by_name(".text")
+            .map(|s| (s.address(), s.size()))
+        || !symbols(image).eq(symbols(&final_image))
+        || lines != section(&final_image, "go_lines")?
+    {
+        return Err("linking the Go position table changed the code or source layout".into());
+    }
+    let section = final_image
+        .section_by_name("go_pc")
+        .ok_or("position section missing after linking")?;
+    if !section.data()?.windows(data.len()).any(|part| part == data) {
+        return Err("position table missing after linking".into());
+    }
+    Ok(())
+}
+
 fn link(dir: &Path) -> Result<()> {
     let linker = linker::Link::requested()?;
     let output = &linker.output;
+    let reservation = reservation(output);
+    let reserved = fs::read_to_string(&reservation)
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(1);
     let start = Instant::now();
-    linker.link(dir, &[0])?;
+    linker.link(dir, &vec![0; reserved])?;
     let linked = Instant::now();
     let first = fs::read(output)?;
     let image = object::File::parse(&*first)?;
@@ -165,34 +283,34 @@ fn link(dir: &Path) -> Result<()> {
     linker.positions(&first, &mut index, &sources)?;
     let data = index.encode()?;
     let encoded = Instant::now();
-    linker.link(dir, &data)?;
-    let second = fs::read(output)?;
-    let final_image = object::File::parse(&*second)?;
-    if final_image
-        .section_by_name(".text")
-        .is_none_or(|s| s.address() != index.text || s.size() != index.end - index.text)
-        || !symbols(&image).eq(symbols(&final_image))
-        || lines != section(&final_image, "go_lines")?
-    {
-        return Err("linking the Go position table changed the code or source layout".into());
-    }
-    let section = final_image
+    let size = room(data.len());
+    let table = image
         .section_by_name("go_pc")
-        .ok_or("position section missing after linking")?;
-    if !section.data()?.windows(data.len()).any(|part| part == data) {
-        return Err("position table missing after linking".into());
+        .and_then(|s| s.file_range())
+        .ok_or("missing position section")?;
+    let relinked = size != reserved || !linker.can_fill();
+    if relinked {
+        relink(&linker, dir, &data, size, &image, lines)?;
+        fs::write(reservation, size.to_string())?;
+    } else {
+        linker.fill(&first, table.0 as usize, &data)?;
     }
     if let Some(stats) = std::env::var_os("GO2RUST_LINK_STATS") {
         fs::write(
             stats,
             format!(
-                "first {:?}, table {:?}, relink and verify {:?}, {} bytes for {} frames, {} PC runs, {} source bytes for {} functions\n",
+                "first {:?}, table {:?}, {} {:?}, {} bytes for {} frames, {} PC runs, {} source bytes for {} functions\n",
                 linked - start,
                 encoded - linked,
+                if relinked {
+                    "relink and verify"
+                } else {
+                    "fill"
+                },
                 encoded.elapsed(),
                 data.len(),
                 index.frames.len(),
-                (data.len() - 12 - 12 * index.frames.len()) / 8,
+                (data.len() - HEADER - 12 * index.frames.len()) / 8,
                 lines.len(),
                 sources.functions
             ),
@@ -245,7 +363,7 @@ mod tests {
         idx.span(text + 8, text + 12, inner);
         idx.span(text + 12, text + 16, inner);
         let data = idx.encode().unwrap();
-        assert_eq!(&data[..4], b"GOP1");
+        assert_eq!(&data[..4], b"GOP2");
         let words: Vec<_> = data[4..]
             .as_chunks::<4>()
             .0
@@ -258,6 +376,7 @@ mod tests {
             [
                 4096,
                 3,
+                4,
                 0,
                 0,
                 0,

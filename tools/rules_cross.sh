@@ -15,8 +15,12 @@ translate() {
         "$dir/bin/go2rust-rules" -runtime "$dir/rt" -cache "$dir/stdlib" "$repo/$program" "$dir/out/$(basename "$program")" || exit 1
     done
     "$dir/bin/go2rust-rules" -runtime "$dir/rt" -cache "$dir/stdlib" "$repo/tools/testdata/positions" "$dir/out/positions" || exit 1
+    mkdir -p "$dir/edit" || exit 1
+    printf 'module go2rust/tools/testdata/positions\n' > "$dir/edit/go.mod" || exit 1
+    { echo; cat "$repo/tools/testdata/positions/main.go"; } > "$dir/edit/main.go" || exit 1
+    "$dir/bin/go2rust-rules" -runtime "$dir/rt" -cache "$dir/stdlib" "$dir/edit" "$dir/edited/positions" || exit 1
     rm -r "${dir:?}/bin"
-    if grep -rl --include=Cargo.toml 'path = "/' "$dir/out" "$dir/stdlib"; then
+    if grep -rl --include=Cargo.toml 'path = "/' "$dir/out" "$dir/edited" "$dir/stdlib"; then
         echo "these crates name a path of the machine that translated them"
         exit 1
     fi
