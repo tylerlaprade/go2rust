@@ -1,0 +1,57 @@
+name: Windows translation comparison
+on:
+  push:
+    branches: [cw/windows-compare]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    strategy:
+      max-parallel: 2
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 6e9374a51aa5244acdaf68f225c8347fda219b55
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@v4
+        with:
+          name: translator-${{ matrix.os }}
+          run-id: 51658723328
+          github-token: ${{ github.token }}
+      - name: Go translator
+        shell: bash
+        run: |
+          rustup component add rustfmt
+          ./rules.exe -runtime rt -cache "$PWD/A/cache" ./cmd/go2rust-rules "$PWD/A/out"
+      - name: Rust translator
+        shell: pwsh
+        timeout-minutes: 32
+        run: |
+          $app = Start-Process -PassThru -NoNewWindow -FilePath ./target/debug/out.exe -ArgumentList '-runtime rt -cache B/cache ./cmd/go2rust-rules B/out'
+          foreach ($checkpoint in 1..30) {
+            if ($app.WaitForExit(60000)) { exit $app.ExitCode }
+            $app.Refresh()
+            $files = @(Get-ChildItem B -File -Recurse -ErrorAction SilentlyContinue)
+            Write-Host "minute=$checkpoint CPU=$($app.CPU) workingSet=$($app.WorkingSet64) files=$($files.Count)"
+          }
+          $app.Kill($true)
+          throw 'stage 1 exceeded thirty minutes'
+      - name: Compare both translations
+        shell: bash
+        run: |
+          diff -r -x Cargo.lock -I '^go2rust-key ' A B > difference.txt || { head -25 difference.txt; exit 1; }
+          echo "identical Rust from Go and Rust"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: differences-${{ matrix.os }}
+          path: difference.txt
+          retention-days: 2
