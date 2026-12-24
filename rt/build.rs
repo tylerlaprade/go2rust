@@ -60,15 +60,15 @@ fn link_collector() {
         }
         println!("cargo:rerun-if-env-changed=VCPKG_ROOT");
         let triplet = match std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() {
-            Ok("x86_64") => "x64-windows-static",
-            Ok("aarch64") => "arm64-windows-static",
+            Ok("x86_64") => "x64-windows-gort",
+            Ok("aarch64") => "arm64-windows-gort",
             arch => panic!("go2rust: no Windows runtime for {arch:?}"),
         };
         if let Some(root) = std::env::var_os("VCPKG_ROOT") {
             let dir = Path::new(&root).join("installed").join(triplet).join("lib");
             println!("cargo:rustc-link-search=native={}", dir.display());
         } else if cfg!(windows) {
-            panic!("go2rust: set VCPKG_ROOT and run vcpkg install bdwgc:{triplet}");
+            panic!("go2rust: set VCPKG_ROOT and run vcpkg install --overlay-triplets=rt/triplets bdwgc:{triplet}");
         }
         println!("cargo:rustc-link-lib=static:-bundle=gc");
         return;

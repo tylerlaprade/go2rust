@@ -1,0 +1,5 @@
+set(VCPKG_CRT_LINKAGE static)
+set(VCPKG_LIBRARY_LINKAGE static)
+if(PORT STREQUAL "bdwgc")
+    list(APPEND VCPKG_CMAKE_CONFIGURE_OPTIONS -Denable_large_config=ON)
+endif()

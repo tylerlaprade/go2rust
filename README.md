@@ -96,10 +96,11 @@ and [vcpkg](https://learn.microsoft.com/en-us/vcpkg/get_started/get-started).
 Set `VCPKG_ROOT` to the directory that contains `vcpkg.exe`.
 
 In PowerShell, run these commands from the root of this repository.
-On an ARM64 PC, use `arm64-windows-static` in the first command.
+The triplets in `rt/triplets` build the collector for large heaps and link it statically.
+On an ARM64 PC, use `arm64-windows-gort` in the first command.
 
 ```powershell
-& "$env:VCPKG_ROOT\vcpkg.exe" install bdwgc:x64-windows-static
+& "$env:VCPKG_ROOT\vcpkg.exe" install --overlay-triplets=rt/triplets bdwgc:x64-windows-gort
 rustup component add rustfmt
 go build -o go2rust-rules.exe ./cmd/go2rust-rules
 .\go2rust-rules.exe -runtime rt -cache "$env:TEMP\go2rust-cache" ./tests/hello_world "$env:TEMP\hello"
