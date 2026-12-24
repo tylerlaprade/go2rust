@@ -90,6 +90,7 @@ pub fn syscalln<E: GoUnder<Under = usize>>(function: usize, count: usize, args: 
         crate::panic::go_panic(crate::iface::Iface::new(crate::string::GoString::lit("syscall: n > len(args)")));
     }
     let mut call = Call { function, count, arguments: args.0.data().raw(), result: 0, second: 0 };
+    super::runtime::CGO_CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     let error = unsafe { call.invoke() };
     (call.result, call.second, E::wrap(error as usize))
 }

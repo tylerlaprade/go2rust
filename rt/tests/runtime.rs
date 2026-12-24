@@ -791,9 +791,11 @@ fn windows_call_arguments() {
         odd(a, b, c, d, e, f, g, h, i, j, 0)
     }
 
+    let before = gort::native::runtime::NumCgoCall();
     let args = Slice::from_vec((1usize..=11).collect());
     for (f, n, want) in [(odd as *const (), 11, 161792257794u64 as usize), (even as *const (), 10, 161792257783u64 as usize)] {
         let (value, _, error) = syscalln::<usize>(f as usize, n, Variadic(args));
         assert_eq!((value, error), (want, 42));
     }
+    assert_eq!(gort::native::runtime::NumCgoCall() - before, 2);
 }

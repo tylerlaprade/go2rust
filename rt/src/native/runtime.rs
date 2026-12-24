@@ -1,7 +1,7 @@
 //! The runtime package's functions that Go programs and the standard
 //! library call.
 
-use std::sync::atomic::{AtomicIsize, Ordering::SeqCst};
+use std::sync::atomic::{AtomicI64, AtomicIsize, Ordering::SeqCst};
 
 use crate::iface::{GoHash, Iface};
 use crate::mem::{Ptr, Zero};
@@ -56,8 +56,10 @@ pub fn GOROOT() -> GoString {
 
 pub fn KeepAlive(_x: Iface) {}
 
+pub(super) static CGO_CALLS: AtomicI64 = AtomicI64::new(0);
+
 pub fn NumCgoCall() -> i64 {
-    0
+    CGO_CALLS.load(SeqCst)
 }
 
 pub fn SetCgoTraceback(version: isize, _traceback: crate::mem::UPtr, _context: crate::mem::UPtr, _symbolizer: crate::mem::UPtr) {
