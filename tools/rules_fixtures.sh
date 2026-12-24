@@ -97,6 +97,14 @@ for name in "$@"; do
         cat "$log/run.txt"
         run=$((run + 1))
     fi
+    report="$TRACE_DIR/$crate"
+    mkdir "$report" || exit 1
+    cp "$exe" "${exe%.exe}.pdb" "$report" || exit 1
+    cp -R "$out" "$report/source" || exit 1
+    cp -R "$log" "$report/log" || exit 1
+    for item in frames.txt pcs.txt; do
+        if [[ -e "$TRACE_DIR/$item" ]]; then mv "$TRACE_DIR/$item" "$report"; fi
+    done
     # The program's binaries: only the standard library's crates are
     # worth keeping between fixtures.
     (cd "$out" && CARGO_TARGET_DIR="$work/target" cargo clean -q --profile "$profile" -p "${crate:?}") || exit 1

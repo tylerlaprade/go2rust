@@ -123,7 +123,11 @@ pub(super) fn natives(pcs: &Trace) -> Vec<Native> {
         return vec![];
     };
     let mut out = Vec::new();
+    use std::io::Write;
+    let mut trace = std::fs::OpenOptions::new().create(true).append(true).open(std::path::PathBuf::from(std::env::var_os("TRACE_DIR").unwrap()).join("pcs.txt")).unwrap();
+    writeln!(trace, "call").unwrap();
     for pc in pcs {
+        writeln!(trace, "rva {:x}", pc.wrapping_sub(base())).unwrap();
         let Ok(offset) = u32::try_from(pc.wrapping_sub(table.base)) else {
             continue;
         };
@@ -135,6 +139,9 @@ pub(super) fn natives(pcs: &Trace) -> Vec<Native> {
         while id != 0 {
             let frame = &table.frames[id as usize];
             let source = word(frame);
+            if let Some(g) = sources().locations[(source & source::INDEX) as usize] {
+                writeln!(trace, "  {} {} {source:x}", g.function, g.line).unwrap();
+            }
             out.push(Native {
                 go: sources().locations[(source & source::INDEX) as usize],
                 closure: source & source::CLOSURE != 0,

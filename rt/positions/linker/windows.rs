@@ -128,6 +128,8 @@ pub fn positions(exe: &Path, index: &mut Index, sources: &Sources) -> Result<()>
     }
     rows.sort_unstable();
     rows.dedup();
+    use std::io::Write;
+    let mut log = fs::File::create(PathBuf::from(env::var_os("TRACE_DIR").unwrap()).join("frames.txt"))?;
     let data = ContextPdbData::try_from_pdb(pdb)?;
     let ctx = data.make_context()?;
     for (i, &start) in rows.iter().enumerate() {
@@ -151,6 +153,9 @@ pub fn positions(exe: &Path, index: &mut Index, sources: &Sources) -> Result<()>
                 .get(&key)
                 .map_or(0, |&n| sources.lookup(n, frame.line.unwrap_or(0).into()));
             let name = frame.function.as_deref().unwrap_or("");
+            if key.contains("methods_with") || key.contains("call_stacks") || key.ends_with("/main_go.rs") {
+                writeln!(log, "{:x} {:x} {} {} {} {}", start, loc.end_rva.unwrap_or(start), key, frame.line.unwrap_or(0), source, name)?;
+            }
             let flags = if name.contains("run_defers_panicking") {
                 PANIC | DEFER
             } else if name.contains("run_defers") {
