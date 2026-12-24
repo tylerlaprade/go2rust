@@ -194,10 +194,12 @@ pub fn set_gc_percent(p: i32) -> i32 {
 /// holder must not allocate.
 pub fn lock() {
     unsafe { GC_alloc_lock() }
+    crate::samples::LOCK.store(unsafe { windows_sys::Win32::System::Threading::GetCurrentThreadId() }, Ordering::Relaxed);
 }
 
 /// Releases the collector's lock, on the thread that took it.
 pub fn unlock() {
+    crate::samples::LOCK.store(0, Ordering::Relaxed);
     unsafe { GC_alloc_unlock() }
 }
 
@@ -264,6 +266,8 @@ static COLLECTING: AtomicU64 = AtomicU64::new(0);
 /// The collector's notice of a step of a collection, given with its
 /// lock held: one collection runs at a time.
 extern "C" fn collection_event(event: std::ffi::c_int) {
+    crate::samples::GC_PHASE.store(event as u32, Ordering::Relaxed);
+    crate::samples::GC_THREAD.store(unsafe { windows_sys::Win32::System::Threading::GetCurrentThreadId() }, Ordering::Relaxed);
     // gc.h's GC_EVENT_START and GC_EVENT_END.
     const START: std::ffi::c_int = 0;
     const END: std::ffi::c_int = 5;
