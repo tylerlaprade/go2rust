@@ -15,10 +15,9 @@ import (
 var updatePorts = flag.Bool("update-ports", false, "write the supported targets to the README")
 
 var portGaps = map[string]int{
-	"linux/386":     1030,
-	"linux/arm":     1030,
-	"windows/386":   1030,
-	"windows/amd64": 1028,
+	"linux/386":   1030,
+	"linux/arm":   1030,
+	"windows/386": 1030,
 }
 
 func TestFirstClassPorts(t *testing.T) {

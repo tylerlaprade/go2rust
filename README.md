@@ -124,6 +124,8 @@ Windows support is experimental. A call to `syscall.NewCallback` or
 - `darwin/arm64`
 - `linux/amd64`
 - `linux/arm64`
+- `windows/amd64`
+- `windows/arm64`
 
 One translation covers every target above, whichever system wrote it.
 A Go file with a build constraint becomes a module with
