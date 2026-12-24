@@ -1,0 +1,59 @@
+name: Windows collector limits
+on:
+  push:
+    branches: [cw/windows-heap]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: windows-latest
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: Build the translator
+        shell: bash
+        run: |
+          go build -o rules.exe ./cmd/go2rust-rules
+          ./rules.exe -runtime rt -cache "$PWD/A/cache" ./cmd/go2rust-rules "$PWD/A/out"
+          cd A/out
+          CARGO_INCREMENTAL=0 cargo build --target-dir "$GITHUB_WORKSPACE/target" --message-format short > build.log 2>&1 || { tail -24 build.log; exit 1; }
+      - name: Identify the collector error
+        shell: pwsh
+        timeout-minutes: 4
+        run: |
+          $app = Start-Process -PassThru -NoNewWindow -FilePath ./target/debug/out.exe -ArgumentList '-runtime rt -cache baseline/cache ./cmd/go2rust-rules baseline/out' -RedirectStandardError baseline.txt
+          if (!$app.WaitForExit(180000)) {
+            $app.Kill($true)
+            throw 'baseline exceeded three minutes'
+          }
+          Get-Content baseline.txt -Tail 12
+          if ($app.ExitCode -eq 0) { throw 'baseline did not reproduce' }
+          if (!(Select-String -Path baseline.txt -SimpleMatch 'Too many heap sections')) { throw 'different collector error' }
+      - name: Build the same upstream collector with large heap support
+        shell: pwsh
+        run: |
+          vcpkg install bdwgc:x64-windows-static --overlay-triplets=rt/triplets "--x-install-root=$PWD/large/installed"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $configs = Get-ChildItem "$env:VCPKG_ROOT/buildtrees/bdwgc/*-rel/CMakeCache.txt"
+          if (!($configs | Select-String '^enable_large_config:BOOL=ON$')) { throw 'large config not enabled' }
+      - name: Relink stage 1
+        shell: bash
+        run: |
+          export VCPKG_ROOT="$GITHUB_WORKSPACE/large"
+          cd A/out
+          CARGO_INCREMENTAL=0 cargo build --target-dir "$GITHUB_WORKSPACE/target" --message-format short > build.log 2>&1 || { tail -24 build.log; exit 1; }
+          mv build.log "$GITHUB_WORKSPACE/relink.log"
+      - name: Check stage 1
+        shell: pwsh
+        timeout-minutes: 4
+        run: |
+          $app = Start-Process -PassThru -NoNewWindow -FilePath ./target/debug/out.exe -ArgumentList '-runtime rt -cache B/cache ./cmd/go2rust-rules B/out'
+          if (!$app.WaitForExit(180000)) {
+            $app.Kill($true)
+            throw 'stage 1 exceeded three minutes'
+          }
+          exit $app.ExitCode
+      - name: Compare both translations
+        shell: bash
+        run: diff -r -x Cargo.lock -I '^go2rust-key ' A B

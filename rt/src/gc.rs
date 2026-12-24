@@ -83,8 +83,9 @@ unsafe impl GlobalAlloc for Collected {
     }
 
     #[inline]
-    unsafe fn dealloc(&self, p: *mut u8, _: Layout) {
-        GC_free(p as *mut c_void)
+    unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
+        let p = p as *mut c_void;
+        GC_free(if l.align() <= GRANULE { p } else { GC_base(p) })
     }
 
     unsafe fn realloc(&self, p: *mut u8, l: Layout, n: usize) -> *mut u8 {
@@ -92,6 +93,9 @@ unsafe impl GlobalAlloc for Collected {
             return GC_realloc(p as *mut c_void, n) as *mut u8;
         }
         let q = self.alloc(Layout::from_size_align_unchecked(n, l.align()));
+        if q.is_null() {
+            return q;
+        }
         std::ptr::copy_nonoverlapping(p, q, l.size().min(n));
         self.dealloc(p, l);
         q
@@ -124,6 +128,8 @@ pub fn alloc_no_pointers<T>(n: usize) -> *mut T {
 /// Starts the collector on the process's first thread.
 pub fn init() {
     unsafe {
+        #[cfg(windows)]
+        crate::platform::report_collector_errors();
         GC_set_warn_proc(no_warning);
         GC_init();
         GC_allow_register_threads();

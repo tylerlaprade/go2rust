@@ -78,6 +78,24 @@ impl Thread {
     pub fn detach(self) {}
 }
 
+pub(crate) fn report_collector_errors() {
+    use std::ffi::{c_char, CStr};
+    extern "C" {
+        fn GC_set_abort_func(f: extern "C" fn(*const c_char));
+        fn _write(fd: i32, buf: *const u8, count: u32) -> i32;
+    }
+    extern "C" fn report(message: *const c_char) {
+        if !message.is_null() {
+            unsafe {
+                let bytes = CStr::from_ptr(message).to_bytes();
+                _write(2, bytes.as_ptr(), bytes.len() as u32);
+                _write(2, b"\n".as_ptr(), 1);
+            }
+        }
+    }
+    unsafe { GC_set_abort_func(report) };
+}
+
 pub fn write_fd(fd: i32, bytes: &[u8]) -> isize {
     let result = match fd {
         1 => std::io::stdout().lock().write_all(bytes),
