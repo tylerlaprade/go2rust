@@ -213,6 +213,17 @@ func start() (result int) {
 		Degrees: 21.5,
 	}
 	_ = reading
+	readings := map[string]Reading{
+		// above a map literal's entry
+		"north": {Degrees: 1}, // beside a map literal's entry
+	}
+	_ = readings
+	sparse := [5]int{
+		// above an array literal's element
+		3: 9, // beside an array literal's element
+		// after an array literal's last element
+	}
+	_ = sparse
 	// a local type has a doc comment too
 	type local struct {
 		n int // beside a local type's field
