@@ -17,7 +17,7 @@ A rule sees its own node and a fixed list of facts, each computed once, before a
 3. **The enclosing function's facts**: its signature and named results, and whether it uses `defer`, `goto` or `return` (a range over a function's body included, whose returns are its function's).
 4. **Branch targets**: which loop, `switch` or `select` a `break` or `continue` leaves, which label a `goto` names, and the Rust labels they use. A statement list that holds a `goto`'s label is one more target: the loop that runs it (3.10) has a label, which the labeled statement carries.
 
-The rules see the program after one Go-to-Go pass, `order` (1.4), which moves calls that gc evaluates before a statement's other operands into variables. It adds no fact.
+The rules see the program after one Go-to-Go pass, `order` (1.4), which moves the operations that gc runs before Rust would into variables. It adds no fact.
 
 Nothing else. No rule asks whether it is inside a closure, a call, an assignment, a goroutine or a loop, or what its siblings are. The emitter's tests enforce this: they fail when the emitter gains state, when the facts gain a kind, or when a rule function takes a flag or a parent. Those failures are design failures. They are fixed by changing a shape or a rule in this file, not by updating the tests; a new kind of fact needs Tyler's agreement first.
 
@@ -77,12 +77,32 @@ The unsafe code lives in the runtime, behind these calls. The generated program 
 
 Go evaluates calls, method calls and receives left to right. Rust evaluates a call's arguments, an operator's operands and a struct literal's fields left to right too, so writing operands in Go's order gives Go's order of calls.
 
-The specification leaves open when a statement's other operands are read relative to those calls, and gc reads most of them after the calls. gc's order pass (`cmd/compile/internal/walk/order.go`) evaluates a statement's *early* operations into temporaries, inner first, left to right, and the statement then reads its *late* operands. In `fmt.Println(x, f())` it calls `f`, then reads `x`; Rust reads `x` first. About 40 fixtures pin gc's order (`*_read_after_*`, `left_operand_reads_after_both_calls`, `operands_read_in_gc_order`).
+The specification leaves open when a statement's other operands are read relative to those calls, and what a statement has done when an operand panics. gc has an answer for each, and the translation gives the same one. gc works in three passes over a statement (`cmd/compile/internal/walk` and `ssagen`): it evaluates the *early* operations into temporaries, inner first, left to right; then its *middle* ones, the operands of the runtime calls the statement makes; then the *late* ones, left to right. In `fmt.Println(x, f())` it calls `f`, then reads `x`; Rust reads `x` first. In `fmt.Println(s[i], len(s[1:]))` it slices, then indexes, so an empty `s` panics with the slice's message.
 
 - **Early:** calls; receives; `append`, `copy`, `len`, `cap`, `min`, `max`, `real`, `imag`, `complex`, `make`, `new` and `unsafe`'s functions; `&&` and `||`, whole; slicing; a type assertion to a type that is not pointer-shaped; a map literal; `[]byte(s)` and `[]rune(s)`; an operand that is not addressable converted to an interface whose dynamic type gc takes by address (`bool`, `int8`, `complex64`, a struct of several fields: `dataWordFuncName` in gc's `walk/convert.go`); and a map index's key that is not a variable, when the map's runtime calls take keys by address, as they do for every key type but strings and integers and pointers of 4 or 8 bytes (`mapKeyTemp` in `walk/order.go`).
+- **Middle:** the operands of string concatenation and comparison and of conversions to a string; an operand converted to an interface; the values of a struct, array or slice literal, one whole value after another; a variadic call's packed arguments.
 - **Late:** everything else: variables, fields, indexes, map lookups, dereferences, arithmetic, comparisons, conversions.
 
-The package `order` makes this order explicit in the Go before the rules run, so that each rule still writes its operands left to right. A statement needs it when an early operation that can change memory (a call, a receive, `append`, `copy`) comes, in gc's order, after a late operand that Rust's order reads before it, and that operand can see the change or panic first: a package variable, a shared local (1.2), anything reached through a pointer, slice or map, an index that is not a constant, or an integer division. Then its early operations, up to the last that can change memory, become variables declared just before it, in gc's order, each named after the function it calls:
+Each statement puts these together in its own way:
+
+| Statement or operation | gc's order |
+| --- | --- |
+| `place = v` | early operations of both; the operands of `place` that are not a path of variables, fields and elements; `v`; the rest of `place`; the store |
+| `m[k] = v` | `v`, then `m` and `k` |
+| `x op= v` | the operands of `x`, `v`, `x`, the store; for a map, `v` first unless the operator divides |
+| `a, b = x, y` and `return x, y` | early operations; the operands an earlier store could change (`ascompatee` in `walk/assign.go`); then one assignment after another, so a panic in the second leaves the first made |
+| `f(x, y)` | the receiver, the arguments, the function value, then its nil check |
+| `append(s, x)` | `x`, then `s` |
+| `s[lo:hi]` | the bounds, then `s` |
+| `x == y` of interfaces | `y`, then `x` |
+| `p.a[i]`, `a` an array | the nil check of `p`, then `i` |
+| `map[K]V{k: v}` | each entry as `m[k] = v` |
+| `c <- v` | `v`, then `c`, unless `v` is addressable |
+| `go f(x)`, `defer f(x)` | `f`, then `x`, as a parallel assignment to temporaries |
+| `select` | every case's channel and value, in order |
+| `var x = T{a, b}` in a package | each element as a statement of its own |
+
+The package `order` makes this order explicit in the Go before the rules run, so that each rule still writes its operands left to right. It lists a statement's steps in gc's order, each with when Rust would run it and what can be seen of it: an effect, a read of what an effect can change, a panic and which one. A step becomes a variable declared just before the statement when Rust would run it after a step it can be told from, or when such a step has moved. Two panics with the same message cannot be told apart, so they move nothing. Each variable is named after the function it calls or what it reads:
 
 ```go
 fmt.Println(s[0], len(s), set())   →   len1 := len(s)
@@ -90,7 +110,16 @@ fmt.Println(s[0], len(s), set())   →   len1 := len(s)
                                        fmt.Println(s[0], len1, set1)
 ```
 
-The statement's own call stays in place (`f(x)` as a statement, `x := f()`, `return f()`), and so does what comes after the last call. The pass covers expression statements, assignments (whose places' operands are read after the values), `return`, sends, `go` and `defer` (whose arguments follow the same order), `var` declarations, an `if`'s condition and a `switch`'s tag, which move into a block with the statement's init. A `&&` or `||`'s right operand and a map literal's entries keep their own order inside them, as gc evaluates them one at a time. The rest of a statement's order is Rust's left to right: a `for` loop's condition and post statement, `case` expressions and `select` cases are not rewritten; nor are the operands of a statement whose label a `goto` names and which a `break` may also name, or which declares variables.
+The pass covers every statement and the values of package variables:
+
+- An `if`'s condition and a `switch`'s tag move into a block with the statement's init, and a `for`'s post statement into a block of its own.
+- The right operand of a `&&` or `||` whose steps move is computed in an `if`.
+- A map literal whose steps move is filled one entry at a time.
+- A `switch` whose cases' steps move finds the number of its case first, then switches on that.
+- A parallel assignment whose stores would come too early or too late becomes the assignments gc makes.
+- A package variable's value whose steps move is computed by a function literal.
+
+Two orders are not gc's: the operands of a statement whose label a `goto` names and which a `break` may also name, or which declares variables, are not rewritten; and a function that gc inlines into a package variable's value, `var x = f()` with `func f() []int { return []int{a, g()} }`, reads `a` after `g` as it does with inlining off (`-gcflags=-l`).
 
 ## 2. Places
 

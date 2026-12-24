@@ -1,0 +1,11 @@
+[package]
+name = "operands_run_in_order_in_every_statement"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "operands_run_in_order_in_every_statement"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

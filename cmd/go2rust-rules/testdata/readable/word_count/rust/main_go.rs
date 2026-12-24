@@ -145,13 +145,14 @@ pub fn reverse(mut s: GoString) -> GoString {
         let mut i: isize = v1;
         let mut j: isize = v2;
         while i < j {
+            let mut value1: i32 = runes.get(i);
             {
                 let t3 = runes;
                 let t4 = i;
                 let t5 = runes;
                 let t6 = j;
                 let v7 = runes.get(j);
-                let v8 = runes.get(i);
+                let v8 = value1;
                 t3.elem_ptr(t4).store(v7);
                 t5.elem_ptr(t6).store(v8);
             }

@@ -120,26 +120,28 @@ pub fn parse(mut text: GoString) -> (Settings, error) {
                     return;
                 }
             }
-            let mut trimSpace1: GoString = strings::TrimSpace(key);
-            let mut trimSpace2: GoString = strings::TrimSpace(value);
             {
-                let mut err__: error = Settings::set(settings, trimSpace1, trimSpace2);
+                let mut err__: error = {
+                    let a9 = strings::TrimSpace(key);
+                    let a10 = strings::TrimSpace(value);
+                    Settings::set(settings, a9, a10)
+                };
                 if !err__.is_nil() {
                     {
-                        let r9 = settings.load();
-                        let r10 = err__;
-                        settings.store(r9);
-                        err.store(r10);
+                        let r11 = settings.load();
+                        let r12 = err__;
+                        settings.store(r11);
+                        err.store(r12);
                         return;
                     }
                 }
             }
         }
         {
-            let r11 = settings.load();
-            let r12 = <error as Zero>::zero();
-            settings.store(r11);
-            err.store(r12);
+            let r13 = settings.load();
+            let r14 = <error as Zero>::zero();
+            settings.store(r13);
+            err.store(r14);
             return;
         }
     });

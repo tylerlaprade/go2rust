@@ -9775,6 +9775,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/call_stacks_report_go_positions"
 }
 
+@test "XFAIL: calls_change_values_already_read" {
+    run_xfail_test "tests/XFAIL/calls_change_values_already_read"
+}
+
 @test "XFAIL: cleanups_run_after_collection" {
     run_xfail_test "tests/XFAIL/cleanups_run_after_collection"
 }
@@ -10227,6 +10231,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/negative_index_panics_name_the_index"
 }
 
+@test "XFAIL: nil_function_called_after_its_arguments" {
+    run_xfail_test "tests/XFAIL/nil_function_called_after_its_arguments"
+}
+
 @test "XFAIL: nil_guarded_slice_element_field" {
     run_xfail_test "tests/XFAIL/nil_guarded_slice_element_field"
 }
@@ -10245,6 +10253,10 @@ run_xfail_test() {
 
 @test "XFAIL: operands_read_in_gc_order" {
     run_xfail_test "tests/XFAIL/operands_read_in_gc_order"
+}
+
+@test "XFAIL: operands_run_in_order_in_every_statement" {
+    run_xfail_test "tests/XFAIL/operands_run_in_order_in_every_statement"
 }
 
 @test "XFAIL: os_args_non_utf8" {
@@ -10475,6 +10487,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/panic_nil_recovers_panic_nil_error"
 }
 
+@test "XFAIL: panics_part_way_through_statements" {
+    run_xfail_test "tests/XFAIL/panics_part_way_through_statements"
+}
+
 @test "XFAIL: panics_print_the_panics_they_interrupt" {
     run_xfail_test "tests/XFAIL/panics_print_the_panics_they_interrupt"
 }
@@ -10617,6 +10633,10 @@ run_xfail_test() {
 
 @test "XFAIL: stopped_timers_do_not_hold_off_deadlock" {
     run_xfail_test "tests/XFAIL/stopped_timers_do_not_hold_off_deadlock"
+}
+
+@test "XFAIL: stores_and_panics_keep_their_order" {
+    run_xfail_test "tests/XFAIL/stores_and_panics_keep_their_order"
 }
 
 @test "XFAIL: string_map_keys_compare_by_bytes" {

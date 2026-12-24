@@ -1,0 +1,48 @@
+22 [2 3] map[4:4] 4 5 5
+22
+and true 2
+or true 3
+case new
+tag new
+elseif new
+for 77 8
+11 11
+112 12
+143g
+lit 14 14
+19 16 [19 17] {18 [18] <nil>} map[a:18 b:19]
+range 0 21
+range 1 21
+242
+253
+typeswitch 264
+{[25 0]} 40
+41041
+eq true true true
+4545 4646 4747
+4748 4949
+iface-concrete panic: runtime error: integer divide by zero
+concrete-iface panic: runtime error: invalid memory address or nil pointer dereference
+concrete-iface2 panic: runtime error: integer divide by zero
+iface var panic: runtime error: index out of range [5] with length 3
+method expr panic: runtime error: integer divide by zero
+method value panic: runtime error: invalid memory address or nil pointer dereference
+go panic: runtime error: invalid memory address or nil pointer dereference
+return pair panic: runtime error: index out of range [5] with length 3
+struct panic: runtime error: invalid memory address or nil pointer dereference
+array eq panic: runtime error: index out of range [5] with length 3
+string cat panic: runtime error: index out of range [5] with length 3
+shift panic: runtime error: index out of range [5] with length 3
+conv panic: runtime error: slice bounds out of range [5:3]
+assert panic: interface conversion: interface {} is int, not string
+assert2 panic: interface conversion: interface {} is int, not string
+assert ptr panic: interface conversion: interface {} is int, not *main.node
+assert ptr2 panic: interface conversion: interface {} is int, not *main.node
+make panic: runtime error: invalid memory address or nil pointer dereference
+make2 panic: runtime error: makeslice: len out of range
+min panic: runtime error: invalid memory address or nil pointer dereference
+and panic panic: runtime error: invalid memory address or nil pointer dereference
+float map panic: runtime error: invalid memory address or nil pointer dereference
+neg panic: runtime error: integer divide by zero
+closure call panic: runtime error: index out of range [5] with length 3
+defer 15 15

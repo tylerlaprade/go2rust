@@ -12,8 +12,7 @@ import (
 	"testing"
 )
 
-// rewritten type-checks src, runs the pass, and prints main's body.
-func rewritten(t *testing.T, src string) string {
+func ordered(t *testing.T, src string) *ast.File {
 	t.Helper()
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, "p.go", "package p\n\nimport \"fmt\"\n\nvar _ = fmt.Sprint\n"+src, 0)
@@ -34,13 +33,28 @@ func rewritten(t *testing.T, src string) string {
 		t.Fatal(err)
 	}
 	Package(info, pkg, []*ast.File{f})
-	for _, d := range f.Decls {
+	return f
+}
+
+func printed(t *testing.T, n ast.Node) string {
+	t.Helper()
+	var b bytes.Buffer
+	if err := printer.Fprint(&b, token.NewFileSet(), n); err != nil {
+		t.Fatal(err)
+	}
+	return b.String()
+}
+
+func program(t *testing.T, src string) string {
+	t.Helper()
+	return printed(t, ordered(t, src))
+}
+
+func rewritten(t *testing.T, src string) string {
+	t.Helper()
+	for _, d := range ordered(t, src).Decls {
 		if fd, ok := d.(*ast.FuncDecl); ok && fd.Name.Name == "main" {
-			var b bytes.Buffer
-			if err := printer.Fprint(&b, token.NewFileSet(), fd.Body); err != nil {
-				t.Fatal(err)
-			}
-			return b.String()
+			return printed(t, fd.Body)
 		}
 	}
 	t.Fatal("no main")
@@ -51,6 +65,7 @@ func TestOrder(t *testing.T) {
 	const decls = `
 var g = []int{1}
 var flag bool
+var q *int
 func set() int { g = nil; flag = true; return 0 }
 func pair() (int, int) { return 1, 2 }
 `
@@ -123,6 +138,56 @@ func pair() (int, int) { return 1, 2 }
 			`f := func() int { return g[0] + set() }; _ = f`,
 			[]string{"f := func() int {", "set1 := set()", "return g[0] + set1", "}", "_ = f"},
 		},
+		{
+			"a len after an index moves before the index's panic",
+			`s := []int{}; fmt.Println(s[0], len(s[1:]))`,
+			[]string{"s := []int{}", "value1 := s[1:]", "fmt.Println(s[0], len(value1))"},
+		},
+		{
+			"a map literal's value runs before its key is read",
+			`m := map[int]int{*q: set()}; _ = m`,
+			[]string{"value1 := map[int]int{}", "set1 := set()", "value1[*q] = set1", "m := value1", "_ = m"},
+		},
+		{
+			"the right side of && runs in an if",
+			`b := flag && *q+set() == 0; _ = b`,
+			[]string{"cond1 := flag", "if cond1 {", "set1 := set()", "cond1 = *q+set1 == 0", "}", "b := cond1", "_ = b"},
+		},
+		{
+			"a pointer's nil check comes before the index in its array",
+			`s := []int{}; var p *struct{ a [2]int }; fmt.Println(p.a[s[0]])`,
+			[]string{"s := []int{}", "var p *struct{ a [2]int }", "a1 := &p.a", "fmt.Println((*a1)[s[0]])"},
+		},
+		{
+			"an interface comparison runs its right operand first",
+			`s := []int{}; fmt.Println(any(*q) == any(s[0]))`,
+			[]string{"s := []int{}", "value1 := s[0]", "fmt.Println(any(*q) == any(value1))"},
+		},
+		{
+			"a swap reads the first value first",
+			`s := []int{}; s[0], s[1] = s[1], s[0]`,
+			[]string{"s := []int{}", "value1 := s[0]", "s[0], s[1] = s[1], value1"},
+		},
+		{
+			"an assignment that a later one's panic follows is made first",
+			`s, z := []int{}, 0; s[0], s[1] = 5, 1/z`,
+			[]string{"s, z := []int{}, 0", "s[0] = 5", "s[1] = 1 / z"},
+		},
+		{
+			"a nil argument of a deferred call",
+			`defer fmt.Println(nil, g[0])`,
+			[]string{"defer fmt.Println(nil, g[0])"},
+		},
+		{
+			"a select's received value goes to its place when nothing moves",
+			`c := make(chan int); select { case g[0] = <-c: }`,
+			[]string{"c := make(chan int)", "select {", "case g[0] = <-c:", "}"},
+		},
+		{
+			"a select's received value waits for a call in its place",
+			`c := make(chan int); select { case g[set()] = <-c: }`,
+			[]string{"c := make(chan int)", "select {", "case v1 := <-c:", "set1 := set()", "g[set1] = v1", "}"},
+		},
 	}
 	for _, c := range cases {
 		got := rewritten(t, decls+"func main() {\n"+c.body+"\n}\n")
@@ -136,6 +201,36 @@ func pair() (int, int) { return 1, 2 }
 		lines = lines[1 : len(lines)-1]
 		if strings.Join(lines, "\n") != strings.Join(c.want, "\n") {
 			t.Errorf("%s:\n%s\ngot:\n%s\nwant:\n%s", c.name, c.body, strings.Join(lines, "\n"), strings.Join(c.want, "\n"))
+		}
+	}
+}
+
+func TestPackageVariables(t *testing.T) {
+	got := program(t, `
+var base int
+func set() int { return 1 }
+var plain = base + 1
+var sum = base + set()
+var list = []int{base, set()}
+var f = func() int { return base + set() }
+var entries map[int]string
+var boxed []any
+var name, found = entries[set()]
+var number, isNumber = boxed[set()].(int)
+var one, two = pair(base, set())
+func pair(a, b int) (int, int) { return a, b }
+`)
+	for _, want := range []string{
+		"var plain = base + 1",
+		"var sum = func() int {; set1 := set(); return base + set1; }()",
+		"var list = []int{base, set()}",
+		"var f = func() int {; set1 := set(); return base + set1; }",
+		"var name, found = func() (string, bool) {; set1 := set(); value1, value2 := entries[set1]; return value1, value2; }()",
+		"var number, isNumber = func() (int, bool) {; set1 := set(); asserted1, asserted2 := boxed[set1].(int); return asserted1, asserted2; }()",
+		"var one, two = func() (int, int) {; set1 := set(); return pair(base, set1); }()",
+	} {
+		if !strings.Contains(strings.Join(strings.Fields(strings.ReplaceAll(got, "\n", "; ")), " "), want) {
+			t.Errorf("no %s in:\n%s", want, got)
 		}
 	}
 }

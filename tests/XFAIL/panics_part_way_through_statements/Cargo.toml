@@ -1,0 +1,11 @@
+[package]
+name = "panics_part_way_through_statements"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "panics_part_way_through_statements"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
