@@ -2,6 +2,7 @@ use super::{Native, OnceLock, source, sources};
 pub type Trace = Vec<usize>;
 use std::ffi::c_void;
 
+#[cfg(unix)]
 pub(crate) fn collect() -> Vec<usize> {
     unsafe extern "C" {
         fn _Unwind_Backtrace(
@@ -24,6 +25,7 @@ pub(crate) fn collect() -> Vec<usize> {
     trace
 }
 
+#[cfg(unix)]
 pub(super) fn base() -> usize {
     let mut info = std::mem::MaybeUninit::uninit();
     unsafe {
@@ -32,6 +34,41 @@ pub(super) fn base() -> usize {
     }
 }
 
+#[cfg(windows)]
+pub(crate) fn collect() -> Vec<usize> {
+    unsafe extern "system" {
+        fn RtlCaptureStackBackTrace(
+            skip: u32,
+            count: u32,
+            frames: *mut usize,
+            hash: *mut u32,
+        ) -> u16;
+    }
+    let mut trace = Vec::with_capacity(32);
+    loop {
+        let limit = trace.capacity().min(u16::MAX as usize);
+        let n = unsafe {
+            RtlCaptureStackBackTrace(0, limit as u32, trace.as_mut_ptr(), std::ptr::null_mut())
+        } as usize;
+        unsafe { trace.set_len(n) };
+        if n < limit || limit == u16::MAX as usize {
+            break;
+        }
+        trace.reserve(1);
+    }
+    for ip in &mut trace {
+        *ip = ip.saturating_sub(1);
+    }
+    trace
+}
+
+#[cfg(windows)]
+pub(super) fn base() -> usize {
+    unsafe extern "system" {
+        fn GetModuleHandleW(name: *const u16) -> *mut c_void;
+    }
+    unsafe { GetModuleHandleW(std::ptr::null()) as usize }
+}
 struct AddressTable {
     base: usize,
     frames: &'static [[u8; 12]],
@@ -42,11 +79,31 @@ fn word(data: &[u8]) -> u32 {
     u32::from_le_bytes(data[..4].try_into().unwrap())
 }
 
+#[cfg(windows)]
+fn table_data() -> &'static [u8] {
+    unsafe extern "C" {
+        static go2rust_positions: u8;
+        static go2rust_positions_end: u8;
+    }
+    let begin = std::ptr::addr_of!(go2rust_positions);
+    let end = std::ptr::addr_of!(go2rust_positions_end);
+    let len = end
+        .addr()
+        .checked_sub(begin.addr())
+        .expect("invalid position section bounds");
+    unsafe { std::slice::from_raw_parts(begin, len) }
+}
+
+#[cfg(unix)]
+fn table_data() -> &'static [u8] {
+    crate::platform::linked_slice!("go_pc", u8)
+}
+
 fn addresses() -> Option<&'static AddressTable> {
     static TABLE: OnceLock<Option<AddressTable>> = OnceLock::new();
     TABLE
         .get_or_init(|| {
-            let data = crate::platform::linked_slice!("go_pc", u8);
+            let data = table_data();
             let data = &data[data.iter().position(|b| *b != 0)?..];
             assert!(data.starts_with(source::MAGIC), "invalid Go PC table");
             let base = base() + word(&data[4..]) as usize;

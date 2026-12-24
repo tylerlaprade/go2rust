@@ -8,5 +8,9 @@ build = false
 path = "lib.rs"
 
 [dependencies]
-object = { version = "0.41", default-features = false, features = ["read_core", "std", "write_std", "archive", "macho", "elf"] }
+object = { version = "0.41", default-features = false, features = ["read_core", "std", "write_std", "archive", "macho", "elf", "pe"] }
 gimli = { version = "0.34", default-features = false, features = ["read", "std"] }
+
+[target.'cfg(windows)'.dependencies]
+pdb-addr2line = "0.12"
+find-msvc-tools = "0.1"

@@ -1,0 +1,50 @@
+name: Windows focused verification
+on:
+  push:
+    branches: [cw/windows-lines]
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      max-parallel: 2
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+        env:
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: core.symlinks
+          GIT_CONFIG_VALUE_0: "true"
+      - uses: ./.github/actions/rules-setup
+      - name: Runtime and caller-relative cache
+        shell: bash
+        run: |
+          go test ./cmd/go2rust-rules -run 'TestRelativeCache'
+          cd rt
+          cargo test --test runtime windows_call_arguments > "$RUNNER_TEMP/runtime.log" 2>&1 || { tail -20 "$RUNNER_TEMP/runtime.log"; exit 1; }
+          grep 'windows_call_arguments ... ok' "$RUNNER_TEMP/runtime.log"
+      - name: Six debug timeouts
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          export RULES_WORK="$RUNNER_TEMP/dev"
+          export RULES_TARGETS=windows/$(go env GOARCH)
+          tools/rules_fixtures.sh XFAIL/methods_with_their_own_type_parameters XFAIL/names_ending_in_underscores XFAIL/reflect_method_values_and_iteration XFAIL/reflect_select_and_channels XFAIL/reflect_type_methods XFAIL/runtime_error_types_and_pinner XFAIL/text_template_execute XFAIL/types_made_by_reflect
+      - name: Release failures and Go reference checks
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          export RULES_WORK="$RUNNER_TEMP/release"
+          export RULES_TARGETS=windows/$(go env GOARCH)
+          export RULES_PROFILE=release
+          tools/rules_fixtures.sh XFAIL/call_stacks_report_go_positions XFAIL/http_server_and_client_over_loopback XFAIL/methods_with_their_own_type_parameters XFAIL/panics_print_the_panics_they_interrupt XFAIL/runtime_error_types_and_pinner XFAIL/synctest_bubbles XFAIL/unsafe_slice_and_string_checks blank_imports_side_effects defer_method_receiver_evaluated_early goroutine_panic_runs_deferred_calls panic_float_payloads_goroutines panic_runs_deferred_calls panic_runs_deferred_calls_goroutines panic_runtime_error_exit panic_string_payloads panic_string_payloads_goroutines runtime_errors_recovered_as_error_values
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: failed-${{ matrix.os }}
+          path: ${{ runner.temp }}/*/logs
+          retention-days: 2
