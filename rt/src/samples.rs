@@ -20,6 +20,10 @@ pub fn start() {
 
 unsafe extern "system" fn sample(_: *mut std::ffi::c_void) -> u32 {
     Sleep(7000);
+    for module in [b"ntdll.dll\0".as_slice(), b"kernelbase.dll\0", b"kernel32.dll\0", b"ucrtbase.dll\0"] {
+        let base = windows_sys::Win32::System::LibraryLoader::GetModuleHandleA(module.as_ptr());
+        eprintln!("module {} {:x}", String::from_utf8_lossy(&module[..module.len()-1]), base as usize);
+    }
     let process = GetCurrentProcess();
     if SymInitialize(process, null(), 1) == 0 {
         eprintln!("SymInitialize failed: {}", std::io::Error::last_os_error());
@@ -66,16 +70,21 @@ unsafe fn frames(id: u32) {
     let mut pcs = [0u64; 64];
     if SuspendThread(thread) != u32::MAX {
         if GetThreadContext(thread, context) != 0 {
-            let mut frame = STACKFRAME64::default();
-            for (addr, offset) in [(&mut frame.AddrPC, context.Rip), (&mut frame.AddrStack, context.Rsp), (&mut frame.AddrFrame, context.Rbp)] {
-                addr.Mode = AddrModeFlat;
-                addr.Offset = offset;
-            }
             for pc in &mut pcs {
-                if StackWalk64(0x8664, process, thread, &mut frame, (context as *mut CONTEXT).cast(), None, Some(SymFunctionTableAccess64), Some(SymGetModuleBase64), None) == 0 {
+                if context.Rip == 0 || context.Rsp == 0 {
                     break;
                 }
-                *pc = frame.AddrPC.Offset;
+                *pc = context.Rip;
+                let mut base = 0;
+                let entry = RtlLookupFunctionEntry(context.Rip, &mut base, null_mut());
+                if entry.is_null() {
+                    context.Rip = (context.Rsp as *const u64).read_unaligned();
+                    context.Rsp += 8;
+                } else {
+                    let mut handler = null_mut();
+                    let mut frame = 0;
+                    RtlVirtualUnwind(0, base, context.Rip, entry, context, &mut handler, &mut frame, null_mut());
+                }
             }
         }
         ResumeThread(thread);
