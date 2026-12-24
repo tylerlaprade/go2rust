@@ -43,9 +43,9 @@ mod go {
         fn go_type() -> &'static Type;
     }
 
-    impl GoValue for isize {
+    impl<T: crate::mem::Zero + Clone + 'static> GoValue for T {
         fn go_type() -> &'static Type {
-            &Type(std::mem::size_of::<isize>())
+            &Type(std::mem::size_of::<T>())
         }
     }
 
