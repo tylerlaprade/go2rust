@@ -9,6 +9,10 @@ fn main() {
     println!("cargo:rustc-check-cfg=cfg(go_debug)");
     if std::env::var("PROFILE").unwrap() == "debug" {
         println!("cargo:rustc-cfg=go_debug");
+    } else if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        for bound in ["go2rust_positions", "go2rust_positions_end"] {
+            println!("cargo:rustc-link-arg=/ALTERNATENAME:{bound}=__ImageBase");
+        }
     }
     let out = Command::new("go").args(["env", "GOROOT", "GOVERSION"]).output();
     let (root, version) = match out {

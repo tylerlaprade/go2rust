@@ -147,11 +147,15 @@ fn link(dir: &Path) -> Result<()> {
     let first = fs::read(output)?;
     let image = object::File::parse(&*first)?;
     let text = image.section_by_name(".text").ok_or("missing code")?;
-    let base = image
-        .segments()
-        .find(|s| s.file_range().1 != 0)
-        .ok_or("missing load segment")?
-        .address();
+    let base = if image.format() == object::BinaryFormat::Pe {
+        image.relative_address_base()
+    } else {
+        image
+            .segments()
+            .find(|s| s.file_range().1 != 0)
+            .ok_or("missing load segment")?
+            .address()
+    };
     let mut index = Index {
         base,
         text: text.address(),
@@ -179,8 +183,20 @@ fn link(dir: &Path) -> Result<()> {
     let section = final_image
         .section_by_name("go_pc")
         .ok_or("position section missing after linking")?;
-    if !section.data()?.windows(data.len()).any(|part| part == data) {
-        return Err("position table missing after linking".into());
+    let at = section
+        .data()?
+        .windows(data.len())
+        .position(|part| part == data)
+        .ok_or("position table missing after linking")?;
+    if final_image.format() == object::BinaryFormat::Pe {
+        let width = final_image
+            .architecture()
+            .address_size()
+            .ok_or("unknown PE pointer width")?
+            .bytes();
+        if !(section.address() + at as u64).is_multiple_of(u64::from(width)) {
+            return Err("unaligned COFF position table".into());
+        }
     }
     if let Some(stats) = std::env::var_os("GO2RUST_LINK_STATS") {
         fs::write(
