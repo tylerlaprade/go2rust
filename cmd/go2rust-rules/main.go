@@ -51,10 +51,13 @@ func run(srcDir, outDir, rtDir, cacheDir string, targets []string) error {
 		return err
 	}
 	outDir, _ = filepath.Abs(outDir)
+	fmt.Fprintln(os.Stderr, "loaded targets")
 	current := currentCrates(translators)
 	err = forEach(targets, func(i int, target string) error {
 		translators[i].current = current
-		return translators[i].program(outDir)
+		err := translators[i].program(outDir)
+		fmt.Fprintln(os.Stderr, "translated", target, err)
+		return err
 	})
 	if err != nil {
 		return err

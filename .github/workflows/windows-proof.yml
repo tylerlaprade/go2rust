@@ -1,0 +1,61 @@
+name: Windows translation comparison
+on:
+  push:
+    branches: [cw/windows-proof]
+permissions:
+  contents: read
+jobs:
+  compare:
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: Check static collector and runtime on Windows
+        shell: bash
+        run: |
+          cd rt
+          cargo test --no-fail-fast > "$RUNNER_TEMP/runtime.log" 2>&1 || { tail -38 "$RUNNER_TEMP/runtime.log"; exit 1; }
+          grep 'test .* ok' "$RUNNER_TEMP/runtime.log"
+      - name: Translate and build the translator
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          go build -o rules.exe ./cmd/go2rust-rules
+          ./rules.exe -runtime rt -cache "$PWD/A/cache" ./cmd/go2rust-rules "$PWD/A/out"
+          cd A/out
+          CARGO_INCREMENTAL=0 cargo build --target-dir "$GITHUB_WORKSPACE/target" --message-format short > "$RUNNER_TEMP/build.log" 2>&1 || { tail -24 "$RUNNER_TEMP/build.log"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: translator-${{ matrix.os }}
+          path: |
+            rules.exe
+            target/debug/out.exe
+          if-no-files-found: error
+          retention-days: 3
+      - name: Check progress through stage 1
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        timeout-minutes: 7
+        run: |
+          $app = Start-Process -PassThru -NoNewWindow -FilePath ./target/debug/out.exe -ArgumentList '-runtime rt -cache B/cache ./cmd/go2rust-rules B/out'
+          foreach ($checkpoint in 1..6) {
+            if ($app.WaitForExit(60000)) { exit $app.ExitCode }
+            $app.Refresh()
+            $files = @(Get-ChildItem B -File -Recurse -ErrorAction SilentlyContinue)
+            Write-Host "minute=$checkpoint CPU=$($app.CPU) workingSet=$($app.WorkingSet64) files=$($files.Count)"
+          }
+          $app.Kill($true)
+          throw 'stage 1 exceeded six minutes'
+      - name: Compare both translations
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          diff -r -x Cargo.lock -I '^go2rust-key ' A B > "$RUNNER_TEMP/difference.txt" || { head -25 "$RUNNER_TEMP/difference.txt"; exit 1; }
+          echo "identical Rust from Go and Rust"
