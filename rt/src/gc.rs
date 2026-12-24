@@ -31,7 +31,9 @@ extern "C" {
     fn GC_add_roots(lo: *mut c_void, hi: *mut c_void);
     fn GC_remove_roots(lo: *mut c_void, hi: *mut c_void);
     fn GC_gcollect();
-    fn GC_get_heap_usage_safe(heap: *mut usize, free: *mut usize, unmapped: *mut usize, since_gc: *mut usize, total: *mut usize);
+    fn GC_get_free_bytes() -> usize;
+    fn GC_get_unmapped_bytes() -> usize;
+    fn GC_get_total_bytes() -> usize;
     fn GC_get_gc_no() -> usize;
     fn GC_base(p: *mut c_void) -> *mut c_void;
     fn GC_register_finalizer(obj: *mut c_void, f: Option<extern "C" fn(*mut c_void, *mut c_void)>, cd: *mut c_void, ofn: *mut c_void, ocd: *mut *mut c_void);
@@ -257,7 +259,7 @@ pub fn push_stacks(each: fn(&mut dyn FnMut(*mut u8, *mut u8))) {
 
 /// The collections so far.
 pub fn collections() -> usize {
-    unsafe { GC_get_gc_no() }
+    stats().collections
 }
 
 /// When the collection under way started, on the runtime's clock.
@@ -301,11 +303,13 @@ pub struct Stats {
 }
 
 pub fn stats() -> Stats {
-    let (mut heap, mut free, mut unmapped, mut since, mut total) = (0, 0, 0, 0, 0);
-    unsafe {
-        GC_get_heap_usage_safe(&mut heap, &mut free, &mut unmapped, &mut since, &mut total);
-        Stats { heap, free, unmapped, total: total + since, collections: GC_get_gc_no() }
-    }
+    lock();
+    let stats = unsafe {
+        let unmapped = GC_get_unmapped_bytes();
+        Stats { heap: GC_get_heap_size() + unmapped, free: GC_get_free_bytes(), unmapped, total: GC_get_total_bytes(), collections: GC_get_gc_no() }
+    };
+    unlock();
+    stats
 }
 
 // ---- Finalizers.

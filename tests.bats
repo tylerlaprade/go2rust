@@ -10187,6 +10187,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/maps_hold_many_nan_keys_in_linear_time"
 }
 
+@test "XFAIL: memory_statistics_add_up" {
+    run_xfail_test "tests/XFAIL/memory_statistics_add_up"
+}
+
 @test "XFAIL: method_expression_type_operand_init_order" {
     run_xfail_test "tests/XFAIL/method_expression_type_operand_init_order"
 }

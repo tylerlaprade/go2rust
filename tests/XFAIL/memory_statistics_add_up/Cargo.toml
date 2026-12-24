@@ -1,0 +1,11 @@
+[package]
+name = "memory_statistics_add_up"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "memory_statistics_add_up"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
