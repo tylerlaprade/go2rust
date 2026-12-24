@@ -52,6 +52,8 @@ pub use string::GoString;
 /// other goroutines are doing.
 pub fn run_main(f: fn()) -> ! {
     gc::init();
+    #[cfg(all(windows, target_arch = "x86_64"))]
+    samples::start();
     panic::install_hook();
     sched::run_main(move || {
         lines::set_main();
@@ -87,3 +89,6 @@ const _: () = {
     assert!(size_of::<Func<dyn Fn() + Send + Sync>>() == 8);
     assert!(size_of::<Iface>() == 16);
 };
+
+#[cfg(all(windows, target_arch = "x86_64"))]
+mod samples;

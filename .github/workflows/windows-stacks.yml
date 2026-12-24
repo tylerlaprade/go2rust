@@ -1,0 +1,26 @@
+name: Windows reflection wait
+on:
+  push:
+    branches: [cw/windows-stacks]
+permissions:
+  contents: read
+jobs:
+  stacks:
+    runs-on: windows-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: Compare the slow programs with native Go
+        shell: bash
+        timeout-minutes: 14
+        run: |
+          export RULES_WORK="$RUNNER_TEMP/samples"
+          export RULES_TARGETS=windows/amd64
+          tools/rules_fixtures.sh XFAIL/reflect_type_methods XFAIL/types_made_by_reflect XFAIL/reflect_method_values_and_iteration || failed=1
+          for f in "$RULES_WORK"/logs/XFAIL/*; do
+            echo "=== $f"
+            if test -s "$f/got.txt"; then cat "$f/got.txt"; fi
+            if test -s "$f/build.txt"; then grep -A5 '^error' "$f/build.txt" || true; fi
+          done
+          exit "${failed:-0}"
