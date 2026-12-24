@@ -84,6 +84,10 @@ func planForTargets(srcDir, rtDir, cacheDir string, targets []string) ([]*transl
 		}
 		cacheDir = filepath.Join(base, "go2rust-rules")
 	}
+	cacheDir, err = filepath.Abs(cacheDir)
+	if err != nil {
+		return nil, formatter, err
+	}
 	srcDir, _ = filepath.Abs(srcDir)
 	adapters, err := runtimeAdapters(rtDir)
 	if err != nil {

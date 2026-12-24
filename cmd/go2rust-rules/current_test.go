@@ -86,6 +86,26 @@ func withoutRustfmt(t *testing.T) string {
 	return filepath.Dir(goTool)
 }
 
+func TestRelativeCacheIsResolvedFromTheCaller(t *testing.T) {
+	src := reuseProgram(t, "one")
+	rt, err := filepath.Abs("../../rt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(t.TempDir())
+	if err := run(src, "out", rt, "cache", forLinux); err != nil {
+		t.Fatal(err)
+	}
+	dir, _ := utf8Crate(t, "cache")
+	manifest, err := os.ReadFile(filepath.Join("out", "Cargo.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(manifest), `path = "../`+filepath.ToSlash(dir)+`"`) {
+		t.Fatalf("wrong cache path in %s", manifest)
+	}
+}
+
 func TestASharedCacheHoldsWhatEachProgramAloneWrites(t *testing.T) {
 	cache := func(programs ...string) string {
 		dir := filepath.Join(t.TempDir(), "cache")
