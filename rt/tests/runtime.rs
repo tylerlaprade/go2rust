@@ -264,6 +264,22 @@ mod abi_data {
         // A string's data pointer is its one pointer, as gc's bitmap has it.
         assert_eq!((s.size_, s.ptr_bytes), (16, 8));
         assert_eq!(unsafe { *s.gcdata }, 0b1);
+        let iface = <gort::iface::Iface as GoType>::go_type().abi();
+        assert_eq!(unsafe { *iface.gcdata }, 0b10);
+        let small = <[GoString; 64] as GoType>::go_type().abi();
+        assert_eq!(small.ptr_bytes, 127 * std::mem::size_of::<usize>());
+        assert_eq!(small.tflag & 16, 0);
+        assert_eq!(unsafe { std::slice::from_raw_parts(small.gcdata, 16) }, &[0x55; 16]);
+        let large = <[GoString; 65] as GoType>::go_type().abi();
+        assert_eq!(large.ptr_bytes, 129 * std::mem::size_of::<usize>());
+        assert_ne!(large.tflag & 16, 0);
+        assert_eq!(unsafe { *large.gcdata.cast::<usize>() }, 0);
+        let huge = <[GoString; (1 << 28) - 1] as GoType>::go_type().abi();
+        assert_eq!(huge.ptr_bytes, huge.size_ - std::mem::size_of::<usize>());
+        assert_ne!(huge.tflag & 16, 0);
+        let empty = <[[GoString; 0]; 1000] as GoType>::go_type().abi();
+        assert_eq!(empty.ptr_bytes, 0);
+        assert!(empty.gcdata.is_null());
         assert!(!t.equal.is_nil(), "a comparable type has Equal");
         let a = 3i32;
         let b = 3i32;

@@ -39,6 +39,7 @@ pub struct AbiType {
 }
 
 pub const TFLAG_UNCOMMON: u8 = 1 << 0;
+pub const TFLAG_GC_MASK_ON_DEMAND: u8 = 1 << 4;
 pub const TFLAG_DIRECT_IFACE: u8 = 1 << 5;
 /// The kind's bits of `kind_`.
 pub const KIND_MASK: u8 = (1 << 5) - 1;
@@ -873,45 +874,71 @@ fn abi_of(f: fn() -> &'static Type) -> *const AbiType {
     f().abi()
 }
 
-/// The words of a value of the type, at `off` bytes into what holds it,
-/// that hold pointers, as gc's pointer bitmap marks them.
-fn pointer_words(t: &'static Type, off: usize, out: &mut Vec<usize>) {
-    match t.kind {
-        Kind::Pointer | Kind::Chan | Kind::Map | Kind::Func | Kind::UnsafePointer | Kind::String | Kind::Slice => out.push(off / 8),
-        Kind::Interface => out.extend([off / 8, off / 8 + 1]),
-        Kind::Array => {
-            if let Some(e) = t.elem {
-                let e = e();
-                if crate::go::has_pointers(e) {
-                    for i in 0..t.len {
-                        pointer_words(e, off + i * e.size(), out);
-                    }
-                }
-            }
-        }
-        Kind::Struct => {
-            for f in t.fields {
-                pointer_words((f.typ)(), off + f.offset, out);
-            }
-        }
-        _ => {}
-    }
+const POINTER_SIZE: usize = std::mem::size_of::<usize>();
+const MAX_PTRMASK_BYTES: usize = 16;
+
+#[derive(Default)]
+struct PointerMask {
+    ptr_bytes: usize,
+    bits: u128,
 }
 
-/// abi.Type's PtrBytes, the bytes of a value up to its last pointer, and
-/// GCData, a bit for each word of those that holds a pointer.
-fn gc_data(t: &'static Type) -> (usize, *const u8) {
-    if !crate::go::has_pointers(t) {
-        return (0, std::ptr::null());
+impl PointerMask {
+    fn of(t: &'static Type) -> Self {
+        match t.kind {
+            Kind::Pointer | Kind::Chan | Kind::Map | Kind::Func | Kind::UnsafePointer | Kind::String | Kind::Slice => Self { ptr_bytes: POINTER_SIZE, bits: 1 },
+            Kind::Interface => Self { ptr_bytes: 2 * POINTER_SIZE, bits: 2 },
+            Kind::Array => {
+                if t.len == 0 {
+                    return Self::default();
+                }
+                let elem = t.elem.expect("array descriptor without element")();
+                let part = Self::of(elem);
+                if part.ptr_bytes == 0 {
+                    return Self::default();
+                }
+                let mut mask = Self { ptr_bytes: (t.len - 1) * elem.size() + part.ptr_bytes, bits: 0 };
+                if !mask.on_demand() {
+                    for i in 0..t.len {
+                        mask.bits |= part.bits << (i * elem.size() / POINTER_SIZE);
+                    }
+                }
+                mask
+            }
+            Kind::Struct => {
+                let mut mask = Self::default();
+                for field in t.fields {
+                    let part = Self::of((field.typ)());
+                    if part.ptr_bytes != 0 {
+                        mask.ptr_bytes = mask.ptr_bytes.max(field.offset + part.ptr_bytes);
+                        if !mask.on_demand() {
+                            mask.bits |= part.bits << (field.offset / POINTER_SIZE);
+                        }
+                    }
+                }
+                mask
+            }
+            Kind::Bool | Kind::Int | Kind::Int8 | Kind::Int16 | Kind::Int32 | Kind::Int64
+            | Kind::Uint | Kind::Uint8 | Kind::Uint16 | Kind::Uint32 | Kind::Uint64 | Kind::Uintptr
+            | Kind::Float32 | Kind::Float64 | Kind::Complex64 | Kind::Complex128 => Self::default(),
+            Kind::Invalid => panic!("go2rust: invalid type in pointer mask"),
+        }
     }
-    let mut words = Vec::new();
-    pointer_words(t, 0, &mut words);
-    let Some(&last) = words.iter().max() else { return (0, std::ptr::null()) };
-    let mut bits = vec![0u8; (last + 1).div_ceil(8)];
-    for w in words {
-        bits[w / 8] |= 1 << (w % 8);
+
+    fn on_demand(&self) -> bool {
+        self.ptr_bytes > MAX_PTRMASK_BYTES * 8 * POINTER_SIZE
     }
-    ((last + 1) * 8, Box::leak(bits.into_boxed_slice()).as_ptr())
+
+    fn gc_data(&self, tflag: &mut u8) -> *const u8 {
+        if self.ptr_bytes == 0 {
+            return std::ptr::null();
+        }
+        if self.on_demand() {
+            *tflag |= TFLAG_GC_MASK_ON_DEMAND;
+            return Box::into_raw(Box::new(0usize)).cast();
+        }
+        Box::into_raw(Box::new(self.bits.to_le())).cast()
+    }
 }
 
 fn regular_memory(t: &'static Type) -> bool {
@@ -961,10 +988,11 @@ unsafe fn fill(t: &'static Type, p: *mut AbiType) {
         Some(eq) => Func::from(move |a: UPtr, b: UPtr| unsafe { eq(a.p, b.p) }),
         None => crate::mem::Zero::zero(),
     };
-    let (ptr_bytes, gcdata) = gc_data(t);
+    let mask = PointerMask::of(t);
+    let gcdata = mask.gc_data(&mut tflag);
     p.write(AbiType {
         size_: t.size(),
-        ptr_bytes,
+        ptr_bytes: mask.ptr_bytes,
         hash_: hash_name(t.name),
         tflag,
         align_: align,
