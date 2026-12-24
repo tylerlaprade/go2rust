@@ -905,7 +905,9 @@ fn gc_data(t: &'static Type) -> (usize, *const u8) {
         return (0, std::ptr::null());
     }
     let mut words = Vec::new();
+    if t.size() >= 1 << 26 { eprintln!("building bitmap {} size {}", t.name, t.size()); }
     pointer_words(t, 0, &mut words);
+    if t.size() >= 1 << 26 { eprintln!("pointer words {}", words.len()); }
     let Some(&last) = words.iter().max() else { return (0, std::ptr::null()) };
     let mut bits = vec![0u8; (last + 1).div_ceil(8)];
     for w in words {

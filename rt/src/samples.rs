@@ -20,7 +20,7 @@ unsafe extern "system" fn sample(_: *mut std::ffi::c_void) -> u32 {
         eprintln!("SymInitialize failed: {}", std::io::Error::last_os_error());
         return 1;
     }
-    for i in 1..=2 {
+    for (i, delay) in [(1,8000),(2,85000),(3,45000),(4,12000),(5,0)] {
         eprintln!("snapshot {i}");
         let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
         if snapshot == INVALID_HANDLE_VALUE {
@@ -38,7 +38,7 @@ unsafe extern "system" fn sample(_: *mut std::ffi::c_void) -> u32 {
             next = Thread32Next(snapshot, &mut entry);
         }
         CloseHandle(snapshot);
-        Sleep(8000);
+        Sleep(delay);
     }
     0
 }
@@ -85,7 +85,7 @@ unsafe fn frames(id: u32) {
         }
         let mut offset = 0;
         if SymFromAddr(process, pc, &mut offset, &mut info.si) == 0 {
-            eprintln!("  {pc:x}");
+            eprintln!("  {pc:x} module+{:x}", pc - SymGetModuleBase64(process, pc));
         } else {
             let name = std::slice::from_raw_parts(info.si.Name.as_ptr().cast(), info.si.NameLen as usize);
             eprintln!("  {}+{offset:x}", String::from_utf8_lossy(name));

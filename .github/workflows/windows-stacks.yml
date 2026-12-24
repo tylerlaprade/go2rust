@@ -7,20 +7,38 @@ permissions:
 jobs:
   stacks:
     runs-on: windows-latest
-    timeout-minutes: 22
+    timeout-minutes: 32
+    env:
+      CARGO_PROFILE_DEV_DEBUG: limited
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rules-setup
-      - name: Compare the slow programs with native Go
+      - name: Measure the Windows reflection example
         shell: bash
-        timeout-minutes: 14
+        timeout-minutes: 10
         run: |
           export RULES_WORK="$RUNNER_TEMP/samples"
           export RULES_TARGETS=windows/amd64
-          tools/rules_fixtures.sh XFAIL/reflect_type_methods XFAIL/types_made_by_reflect XFAIL/reflect_method_values_and_iteration || failed=1
-          for f in "$RULES_WORK"/logs/XFAIL/*; do
-            echo "=== $f"
-            if test -s "$f/got.txt"; then cat "$f/got.txt"; fi
-            if test -s "$f/build.txt"; then grep -A5 '^error' "$f/build.txt" || true; fi
-          done
+          tools/rules_fixtures.sh XFAIL/reflect_type_methods || failed=1
+          cat "$RULES_WORK/logs/XFAIL/reflect_type_methods/got.txt"
           exit "${failed:-0}"
+      - name: Build the translator with symbols
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          go build -o rules.exe ./cmd/go2rust-rules
+          ./rules.exe -runtime rt -cache "$PWD/A/cache" ./cmd/go2rust-rules "$PWD/A/out"
+          cd A/out
+          CARGO_INCREMENTAL=0 cargo build --target-dir "$GITHUB_WORKSPACE/target" --message-format short > build.log 2>&1 || { tail -30 build.log; exit 1; }
+      - name: Check stage 1 stacks
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        timeout-minutes: 4
+        run: |
+          $app = Start-Process -PassThru -NoNewWindow -FilePath ./target/debug/out.exe -ArgumentList '-runtime rt -cache B/cache ./cmd/go2rust-rules B/out'
+          if (!$app.WaitForExit(180000)) {
+            $app.Kill($true)
+            $app.WaitForExit()
+            throw 'stage 1 exceeded three minutes'
+          }
+          exit $app.ExitCode
