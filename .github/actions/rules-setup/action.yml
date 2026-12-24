@@ -9,6 +9,10 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Check the Windows exception context against the Go stack reserve
+      if: runner.os == 'Windows' && runner.arch == 'X64'
+      shell: pwsh
+      run: ./.github/actions/rules-setup/windows-context.ps1
     - uses: actions/setup-go@v5
       with:
         go-version-file: go.mod

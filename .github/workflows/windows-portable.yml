@@ -51,6 +51,10 @@ jobs:
           if (Get-Command gc.dll -ErrorAction SilentlyContinue) { throw 'gc.dll remains on PATH' }
           Write-Host 'No vcpkg installation or collector on PATH'
       - uses: actions/checkout@v4
+      - name: Check the Windows exception context against the Go stack reserve
+        if: runner.os == 'Windows' && runner.arch == 'X64'
+        shell: pwsh
+        run: ./.github/actions/rules-setup/windows-context.ps1
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
