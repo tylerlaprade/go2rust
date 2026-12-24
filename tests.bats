@@ -9975,6 +9975,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/goroutines_read_a_map_filtered_in_a_range"
 }
 
+@test "XFAIL: goto_two_labels_on_one_statement" {
+    run_xfail_test "tests/XFAIL/goto_two_labels_on_one_statement"
+}
+
 @test "XFAIL: hashes_of_comparable_values" {
     run_xfail_test "tests/XFAIL/hashes_of_comparable_values"
 }

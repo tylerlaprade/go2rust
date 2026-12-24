@@ -124,6 +124,21 @@ func pair() (int, int) { return 1, 2 }
 			[]string{"{", "set1 := set()", "L:", "switch g[0] + set1 {", "default:", "break L", "}", "}"},
 		},
 		{
+			"two labels on one statement are two statements",
+			`x := 0
+A:
+B:
+	x = g[0] + set()
+	if x > 1 {
+		goto A
+	}
+	if x > 0 {
+		goto B
+	}`,
+			[]string{"x := 0", "A:", ";", "B:", "{", "set1 := set()", "x = g[0] + set1", "}",
+				"if x > 1 {", "goto A", "}", "if x > 0 {", "goto B", "}"},
+		},
+		{
 			"a name in use is not reused",
 			`set1 := 0; fmt.Println(g[0], set(), set1)`,
 			[]string{"set1 := 0", "set2 := set()", "fmt.Println(g[0], set2, set1)"},

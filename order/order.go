@@ -215,10 +215,27 @@ func (p *pass) block(b *ast.BlockStmt) {
 
 func (p *pass) list(stmts []ast.Stmt) []ast.Stmt {
 	var out []ast.Stmt
-	for _, s := range splitVarGroups(stmts) {
+	for _, s := range splitVarGroups(splitLabels(stmts)) {
 		pre, s2 := p.stmt(s)
 		out = append(out, pre...)
 		out = append(out, s2)
+	}
+	return out
+}
+
+func splitLabels(stmts []ast.Stmt) []ast.Stmt {
+	var out []ast.Stmt
+	for _, s := range stmts {
+		for l, ok := s.(*ast.LabeledStmt); ok; l, ok = s.(*ast.LabeledStmt) {
+			inner, again := l.Stmt.(*ast.LabeledStmt)
+			if !again {
+				break
+			}
+			l.Stmt = &ast.EmptyStmt{Semicolon: l.Colon, Implicit: true}
+			out = append(out, l)
+			s = inner
+		}
+		out = append(out, s)
 	}
 	return out
 }

@@ -223,7 +223,7 @@ The body of a range over a function is a closure, so it cannot leave the code ar
 ### 3.10 `break`, `continue`, labels, `goto`
 
 - `break` and `continue` → the same; a Go label `L:` on a loop → a Rust label `'L:` (`'loop_:` for a label that is a Rust keyword).
-- `goto`: a statement list (a block or a case's body) that holds a label some `goto` jumps to is split at those labels into parts, run by `let mut goto_1_ = ""; 'goto_1: loop { match goto_1_ { "" => { … goto_1_ = "L"; } "L" => { … break 'goto_1; } } }`. `goto L` → `{ goto_1_ = "L"; continue 'goto_1; }`, from anywhere inside the list. Go forbids jumping into a block or over a declaration, so this covers every `goto`. The variables the list declares are declared before the loop, so every part sees them. A `break` or `continue` of a loop around the list names the loop's label, since the `goto` loop sits between them.
+- `goto`: a statement with two labels, `A: B: s`, is first written `A: ; B: s`. A statement list (a block or a case's body) that holds a label some `goto` jumps to is split at those labels into parts, run by `let mut goto_1_ = ""; 'goto_1: loop { match goto_1_ { "" => { … goto_1_ = "L"; } "L" => { … break 'goto_1; } } }`. `goto L` → `{ goto_1_ = "L"; continue 'goto_1; }`, from anywhere inside the list. Go forbids jumping into a block or over a declaration, so this covers every `goto`. The variables the list declares are declared before the loop, so every part sees them. A `break` or `continue` of a loop around the list names the loop's label, since the `goto` loop sits between them.
 
 ### 3.11 `return`
 
