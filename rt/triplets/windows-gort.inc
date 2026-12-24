@@ -1,5 +1,7 @@
 set(VCPKG_CRT_LINKAGE static)
 set(VCPKG_LIBRARY_LINKAGE static)
 if(PORT STREQUAL "bdwgc")
-    list(APPEND VCPKG_CMAKE_CONFIGURE_OPTIONS -Denable_large_config=ON)
+    set(VCPKG_C_FLAGS "/DNO_MSGBOX_ON_ERROR /DCONSOLE_LOG")
+    set(VCPKG_CXX_FLAGS "${VCPKG_C_FLAGS}")
+    list(APPEND VCPKG_CMAKE_CONFIGURE_OPTIONS -Denable_large_config=ON -Ddisable_gc_debug=ON)
 endif()

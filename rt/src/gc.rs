@@ -129,7 +129,7 @@ pub fn alloc_no_pointers<T>(n: usize) -> *mut T {
 pub fn init() {
     unsafe {
         #[cfg(windows)]
-        crate::platform::report_collector_errors();
+        crate::platform::report_out_of_memory();
         GC_set_warn_proc(no_warning);
         GC_init();
         GC_allow_register_threads();
