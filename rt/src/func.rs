@@ -155,8 +155,7 @@ impl<F: ?Sized> Func<F> {
     }
 
     /// The closure, to call. Calling nil panics as Go does.
-    #[cfg_attr(windows, inline(never))]
-    #[cfg_attr(not(windows), inline)]
+    #[inline]
     pub fn get(&self) -> &F {
         match self.object() {
             // SAFETY: f is the object's closure, as long-lived as it.
