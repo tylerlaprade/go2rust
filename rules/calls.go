@@ -591,7 +591,7 @@ func (e *Emitter) funcLit(x *ast.FuncLit) string {
 	if e.facts.Funcs[x].Names["recover"] {
 		ctor = "gort::Func::recovering"
 	}
-	closure := fmt.Sprintf("%s(move |%s| -> %s {\n%s})", ctor, strings.Join(ps, ", "), res, body)
+	closure := fmt.Sprintf("%s(#[cfg_attr(windows, inline(never))] move |%s| -> %s {\n%s})", ctor, strings.Join(ps, ", "), res, body)
 	if len(caps) == 0 {
 		return closure
 	}
