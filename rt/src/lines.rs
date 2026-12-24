@@ -11,14 +11,8 @@ use std::collections::HashMap;
 mod debug;
 #[cfg(go_debug)]
 use debug as trace;
-#[cfg(all(not(go_debug), not(windows)))]
+#[cfg(not(go_debug))]
 mod trace;
-#[cfg(all(not(go_debug), windows))]
-mod trace {
-    pub type Trace = ();
-    pub(crate) fn collect() {}
-    pub(super) fn natives(_: &Trace) -> Vec<super::Native> { Vec::new() }
-}
 use std::sync::{Mutex, OnceLock};
 pub use trace::Trace;
 pub(crate) use trace::collect;
@@ -44,7 +38,7 @@ use source::Table;
 
 struct Sources {
     files: HashMap<&'static str, Table<'static>>,
-    #[cfg(all(not(go_debug), not(windows)))]
+    #[cfg(not(go_debug))]
     locations: Vec<Option<GoFrame>>,
 }
 
@@ -52,10 +46,10 @@ fn sources() -> &'static Sources {
     static SOURCES: OnceLock<Sources> = OnceLock::new();
     SOURCES.get_or_init(|| {
         let mut files = HashMap::new();
-        #[cfg(all(not(go_debug), not(windows)))]
+        #[cfg(not(go_debug))]
         let mut locations = vec![None];
         for (rust, t) in source::tables(crate::platform::linked_slice!("go_lines", u8)) {
-            #[cfg(all(not(go_debug), not(windows)))]
+            #[cfg(not(go_debug))]
             locations.extend(t.runs.iter().map(|r| {
                 debug_assert!(r.rust_line > 0);
                 Some(GoFrame {
@@ -66,7 +60,7 @@ fn sources() -> &'static Sources {
             }));
             files.insert(rust, t);
         }
-        Sources { files, #[cfg(all(not(go_debug), not(windows)))] locations }
+        Sources { files, #[cfg(not(go_debug))] locations }
     })
 }
 
@@ -124,13 +118,7 @@ pub fn frames(pcs: &Trace) -> Vec<GoFrame> {
     }
     if !go.iter().any(Option::is_some) {
         static WARNING: std::sync::Once = std::sync::Once::new();
-        WARNING.call_once(|| {
-            if cfg!(all(windows, not(go_debug))) {
-                eprintln!("go2rust: Windows release builds do not yet have Go source positions.");
-            } else {
-                eprintln!("go2rust: Go positions are unavailable. Keep the build folder or build with --release to move this program.");
-            }
-        });
+        WARNING.call_once(|| eprintln!("go2rust: Go positions are unavailable. Keep the build folder or build with --release to move this program."));
         return Vec::new();
     }
     let mut out: Vec<(GoFrame, bool)> = Vec::new();

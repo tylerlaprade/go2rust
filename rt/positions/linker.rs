@@ -1,15 +1,19 @@
 use super::{Index, Result, Sources, dwarf, run};
-use object::{Architecture, BinaryFormat, Endianness, SectionKind, elf};
+use object::{Architecture, BinaryFormat, Endianness, SectionKind};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::{env, fs};
 
 mod darwin;
+#[cfg(windows)]
+mod windows;
 
 pub enum Target {
     Darwin,
     Linux,
+    #[cfg(windows)]
+    Windows,
 }
 
 const REQUIRED: &str = "go2rust-missing-position-table.o";
@@ -64,10 +68,10 @@ pub fn install() -> Result<()> {
             }
             println!("cargo:rustc-link-arg-bins=-Wl,{REQUIRED}");
         }
+        #[cfg(windows)]
         "windows" => {
-            println!(
-                "cargo:warning=Windows release builds do not yet have Go source positions. Use a debug build with its build directory for Go line numbers."
-            );
+            install("link.exe")?;
+            windows::install(&dir)?;
         }
         _ if env::var("TARGET")? != env::var("HOST")? => {
             println!("cargo:rustc-link-arg-bins={REQUIRED}");
@@ -104,7 +108,8 @@ impl Link {
         let target = match dir.file_name().and_then(|s| s.to_str()) {
             Some("macos") => Target::Darwin,
             Some("linux") => Target::Linux,
-
+            #[cfg(windows)]
+            Some("windows") => return windows::requested(arch, args),
             other => return Err(format!("unknown linker target {other:?}").into()),
         };
         let marker = args
@@ -143,6 +148,8 @@ impl Link {
                 return run(cmd.args(["-sectcreate", "__DATA", "go_pc"]).arg(path));
             }
             Target::Linux => (BinaryFormat::Elf, "go_pc"),
+            #[cfg(windows)]
+            Target::Windows => (BinaryFormat::Coff, "go_pc$m"),
         };
         let mut o = object::write::Object::new(format, self.arch, Endianness::Little);
         let section = o.add_section(vec![], name.as_bytes().to_vec(), SectionKind::ReadOnlyData);
@@ -152,22 +159,38 @@ impl Link {
             .ok_or("unknown target pointer width")?
             .bytes();
         o.set_section_data(section, data, u64::from(align));
-        cmd.arg("--undefined=go2rust_positions");
-        o.add_symbol(object::write::Symbol {
-            name: b"go2rust_positions".to_vec(),
-            value: 0,
-            size: data.len() as u64,
-            kind: object::SymbolKind::Data,
-            scope: object::SymbolScope::Linkage,
-            weak: false,
-            section: object::write::SymbolSection::Section(section),
-            flags: object::SymbolFlags::None,
-        });
-        o.section_mut(section).flags = object::SectionFlags::Elf {
-            sh_type: elf::SHT_PROGBITS,
-            sh_flags: elf::SHF_ALLOC | elf::SHF_WRITE,
-        };
-        o.add_section(vec![], b".note.GNU-stack".to_vec(), SectionKind::Other);
+        if format == BinaryFormat::Coff {
+            cmd.arg("/INCREMENTAL:NO");
+            o.set_mangling(object::write::Mangling::None);
+        } else {
+            cmd.arg("--undefined=go2rust_missing_position_table");
+        }
+        for (name, value) in [
+            ("go2rust_missing_position_table", 0),
+            ("go2rust_positions", 0),
+            ("go2rust_positions_end", data.len() as u64),
+        ] {
+            if format == BinaryFormat::Coff || name == "go2rust_missing_position_table" {
+                o.add_symbol(object::write::Symbol {
+                    name: name.as_bytes().to_vec(),
+                    value,
+                    size: 0,
+                    kind: object::SymbolKind::Data,
+                    scope: object::SymbolScope::Linkage,
+                    weak: false,
+                    section: object::write::SymbolSection::Section(section),
+                    flags: object::SymbolFlags::None,
+                });
+            }
+        }
+        if format == BinaryFormat::Elf {
+            use object::elf;
+            o.section_mut(section).flags = object::SectionFlags::Elf {
+                sh_type: elf::SHT_PROGBITS,
+                sh_flags: elf::SHF_ALLOC | elf::SHF_WRITE,
+            };
+            o.add_section(vec![], b".note.GNU-stack".to_vec(), SectionKind::Other);
+        }
         fs::write(&path, o.write()?)?;
         run(cmd.arg(path))
     }
@@ -176,6 +199,8 @@ impl Link {
         match self.target {
             Target::Darwin => darwin::read(bytes, index, sources),
             Target::Linux => dwarf::read(bytes, index, sources, Some),
+            #[cfg(windows)]
+            Target::Windows => windows::positions(&self.output, index, sources),
         }
     }
 }
