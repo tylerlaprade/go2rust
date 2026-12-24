@@ -900,7 +900,7 @@ func (e *Emitter) gotoList(list []ast.Stmt, label string) string {
 		}
 	}
 	b.WriteString("_ => unreachable!(),\n}\n}\n")
-	return b.String()
+	return b.String() + e.localTypeTables(list)
 }
 
 // localTypeDecl is a statement of a goto list that declares types, or

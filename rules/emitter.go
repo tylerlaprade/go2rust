@@ -29,11 +29,12 @@ func New(f *facts.Facts, pkg *types.Package) *Emitter {
 	return &Emitter{facts: f, pkg: pkg}
 }
 
+const fileHeader = "// Translated from Go by go2rust.\n\n"
+
 // File writes one Go file as a Rust module file.
-func (e *Emitter) File(f *ast.File) string {
+func (e *Emitter) File(f *ast.File) (program, tables string) {
 	var b, support strings.Builder
-	b.WriteString("// Translated from Go by go2rust.\n")
-	b.WriteString("#![allow(non_snake_case, non_camel_case_types, non_upper_case_globals, unused_mut, unused_variables, unused_parens, unreachable_code, arithmetic_overflow, unconditional_panic, dead_code, unused_imports, clippy::all)]\n\n")
+	b.WriteString(fileHeader)
 	b.WriteString(packageMark(f.Package))
 	b.WriteString("use gort::prelude::*;\n")
 	b.WriteString("use super::*;\n")
@@ -51,8 +52,11 @@ func (e *Emitter) File(f *ast.File) string {
 		b.WriteString(decl)
 		support.WriteString(extra)
 	}
-	b.WriteString(support.String())
-	return b.String()
+	return b.String(), support.String()
+}
+
+func TypeTables(tables string) string {
+	return fileHeader + "use gort::prelude::*;\nuse super::*;\n\n" + tables
 }
 
 func (e *Emitter) importDecl(imp *ast.ImportSpec) string {
@@ -84,6 +88,8 @@ func CrateName(path string) string {
 const cratePrefix = "go_"
 
 const ModuleSuffix = "_go"
+
+const TypeTablesFile = "types.rs"
 
 // decl writes a top-level declaration.
 func (e *Emitter) decl(d ast.Decl) (string, string) {

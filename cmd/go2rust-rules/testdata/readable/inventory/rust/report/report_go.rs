@@ -1,18 +1,4 @@
 // Translated from Go by go2rust.
-#![allow(
-    non_snake_case,
-    non_camel_case_types,
-    non_upper_case_globals,
-    unused_mut,
-    unused_variables,
-    unused_parens,
-    unreachable_code,
-    arithmetic_overflow,
-    unconditional_panic,
-    dead_code,
-    unused_imports,
-    clippy::all
-)]
 
 //! Package report prints stock for people to read.
 
@@ -104,15 +90,4 @@ pub fn money(mut cents: isize) -> GoString {
             Variadic(gort::Slice::from(vec![a1, a2])),
         )
     };
-}
-
-go_metadata! {
-    interface Source("report.Source", "example.com/inventory/report", NonEmpty) {
-        "Lines() []example.com/inventory/store.Line" => gort::Func<dyn Fn() -> gort::Slice<store::Line> + Send + Sync>,
-    }
-}
-
-go_metadata! {
-    newtype Order("report.Order", "example.com/inventory/report", 8, plain, Func)
-    gort::Func<dyn Fn(store::Line, store::Line) -> bool + Send + Sync> => gort::Parts::func::<gort::Func<dyn Fn(store::Line, store::Line) -> bool + Send + Sync>>();
 }

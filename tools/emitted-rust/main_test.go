@@ -95,3 +95,15 @@ func TestCompareSeesEveryFile(t *testing.T) {
 		}
 	}
 }
+
+func TestPackageTablesStayOutOfProgramFiles(t *testing.T) {
+	const table = "go_metadata! { A }\n"
+	for _, source := range []string{table, "pub fn main_go() {}\n" + table} {
+		if len(programAfterSupport(source)) != 1 {
+			t.Errorf("accepted a package table in %q", source)
+		}
+	}
+	if problems := programAfterSupport("fn f() {\n    " + table + "}\n"); problems != nil {
+		t.Errorf("local type table: %q", problems)
+	}
+}

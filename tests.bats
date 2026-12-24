@@ -10183,6 +10183,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/large_zero_variables"
 }
 
+@test "XFAIL: local_type_tables" {
+    run_xfail_test "tests/XFAIL/local_type_tables"
+}
+
 @test "XFAIL: make_evaluates_its_length_once" {
     run_xfail_test "tests/XFAIL/make_evaluates_its_length_once"
 }

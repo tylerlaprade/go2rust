@@ -1,18 +1,4 @@
 // Translated from Go by go2rust.
-#![allow(
-    non_snake_case,
-    non_camel_case_types,
-    non_upper_case_globals,
-    unused_mut,
-    unused_variables,
-    unused_parens,
-    unreachable_code,
-    arithmetic_overflow,
-    unconditional_panic,
-    dead_code,
-    unused_imports,
-    clippy::all
-)]
 
 use super::*;
 use go_context as context;
@@ -314,28 +300,4 @@ pub fn main_go() {
             _ => unreachable!(),
         }
     }
-}
-
-go_metadata! {
-    struct Job("main.Job", "main", 16, comparable) {
-        exported ID: isize,
-        exported Input: isize,
-    }
-}
-
-go_metadata! {
-    struct Result("main.Result", "main", 40, comparable) {
-        exported Job: Job,
-        exported Output: isize,
-        exported Err: error,
-    }
-}
-
-go_metadata! {
-    struct Stats("main.Stats", "main", 24, comparable) {
-        private mu: sync::Mutex,
-        private finished: isize,
-        private failed: isize,
-    }
-    pointer record(a0_: error) -> () = "main.record(error)";
 }

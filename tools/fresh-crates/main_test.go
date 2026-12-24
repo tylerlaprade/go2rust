@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -59,7 +58,7 @@ func buildBoth(dir string) error {
 	if err != nil {
 		return err
 	}
-	source := filepath.Join(repository, "rules", "crate.go")
+	source := filepath.Join(repository, "rules", "emitter.go")
 	text, err := os.ReadFile(source)
 	if err != nil {
 		return err
@@ -68,7 +67,7 @@ func buildBoth(dir string) error {
 	if !strings.Contains(string(text), line) {
 		return fmt.Errorf("%s does not write %q", source, line)
 	}
-	changed := filepath.Join(dir, "crate.go")
+	changed := filepath.Join(dir, "emitter.go")
 	if err := os.WriteFile(changed, []byte(strings.Replace(string(text), line, "Translated from Go by another go2rust.", 1)), 0o644); err != nil {
 		return err
 	}
@@ -314,34 +313,28 @@ func TestADamagedCrateIsWrittenAgain(t *testing.T) {
 	t.Parallel()
 	s := newScene(t)
 	before := s.translate("warm")
-	modules, err := filepath.Glob(filepath.Join(s.dir, "warm", "cache", "*", "*", "*_go.rs"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var crates []string
-	for _, module := range modules {
-		if dir := filepath.Dir(module); !slices.Contains(crates, dir) {
-			crates = append(crates, dir)
-		}
-	}
+	damaged := map[string]bool{}
 	damages := []func(path string) error{
 		os.Remove,
 		func(path string) error { return os.WriteFile(path, []byte("damaged"), 0o644) },
 		func(path string) error { return os.Truncate(path, 10) },
 	}
-	for _, name := range []string{"*_go.rs", "*_go.lines", "lib.rs", "Cargo.toml"} {
+	for _, name := range []string{"types.rs", "types.lines", "*_go.rs", "*_go.lines", "lib.rs", "Cargo.toml"} {
+		files, err := filepath.Glob(filepath.Join(s.dir, "warm", "cache", "*", "*", name))
+		if err != nil {
+			t.Fatal(err)
+		}
 		for _, damage := range damages {
-			if len(crates) == 0 {
-				t.Fatal("the program has too few crates to damage each in one way")
+			for len(files) > 0 && damaged[filepath.Dir(files[0])] {
+				files = files[1:]
 			}
-			files, err := filepath.Glob(filepath.Join(crates[0], name))
-			if err != nil || len(files) == 0 {
-				t.Fatalf("no %s in %s: %v", name, crates[0], err)
+			if len(files) == 0 {
+				t.Fatalf("too few distinct crates with %s to test each kind of damage", name)
 			}
 			if err := damage(files[0]); err != nil {
 				t.Fatal(err)
 			}
-			crates = crates[1:]
+			damaged[filepath.Dir(files[0])] = true
 		}
 	}
 	s.wantFresh(before, false)

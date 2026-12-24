@@ -1,18 +1,4 @@
 // Translated from Go by go2rust.
-#![allow(
-    non_snake_case,
-    non_camel_case_types,
-    non_upper_case_globals,
-    unused_mut,
-    unused_variables,
-    unused_parens,
-    unreachable_code,
-    arithmetic_overflow,
-    unconditional_panic,
-    dead_code,
-    unused_imports,
-    clippy::all
-)]
 
 use super::*;
 use go_errors as errors;
@@ -254,24 +240,4 @@ pub fn main_go() {
         let a3 = Iface::new(get!((r#where).Line));
         fmt::Println(Variadic(gort::Slice::from(vec![a1, a2, a3])))
     };
-}
-
-go_metadata! {
-    struct Settings("main.Settings", "main", 64, plain) {
-        exported Host: GoString,
-        exported Port: isize,
-        exported Debug: bool,
-        exported Timeout: time::Duration,
-        exported Tags: gort::Slice<GoString>,
-    }
-    pointer set(a0_: GoString, a1_: GoString) -> error = "main.set(string, string) error";
-}
-
-go_metadata! {
-    struct LineError("main.LineError", "main", 24, comparable) {
-        exported Line: isize,
-        exported Err: error,
-    }
-    value Error() -> GoString = "Error() string";
-    value Unwrap() -> error = "Unwrap() error";
 }

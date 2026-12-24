@@ -27,6 +27,17 @@ func (e *Emitter) stmtList(list []ast.Stmt) string {
 	for _, s := range list {
 		b.WriteString(e.stmt(s))
 	}
+	return b.String() + e.localTypeTables(list)
+}
+
+func (e *Emitter) localTypeTables(list []ast.Stmt) string {
+	var b strings.Builder
+	for _, s := range list {
+		if d := localTypeDecl(s); d != nil {
+			_, tables := e.genDecl(d.Decl.(*ast.GenDecl))
+			b.WriteString(tables)
+		}
+	}
 	return b.String()
 }
 
@@ -108,9 +119,8 @@ func (e *Emitter) declStmt(s *ast.DeclStmt) string {
 			}
 			b.WriteString(e.varSpec(sp))
 		case *ast.TypeSpec:
-			decl, support := e.typeSpec(sp)
+			decl, _ := e.typeSpec(sp)
 			b.WriteString(decl)
-			b.WriteString(support)
 		}
 	}
 	return b.String()

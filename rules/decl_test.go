@@ -17,6 +17,12 @@ import (
 
 func emitTypes(t *testing.T, src string) string {
 	t.Helper()
+	program, tables := emitFile(t, src)
+	return program + tables
+}
+
+func emitFile(t *testing.T, src string) (program, tables string) {
+	t.Helper()
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, "p.go", src, 0)
 	if err != nil {
@@ -37,6 +43,18 @@ func emitTypes(t *testing.T, src string) string {
 	return New(facts.Compute(info, files), pkg).File(file)
 }
 
+func requireInOrder(t *testing.T, rust string, items ...string) {
+	t.Helper()
+	rest := rust
+	for _, item := range items {
+		var found bool
+		_, rest, found = strings.Cut(rest, item)
+		if !found {
+			t.Fatalf("missing or misplaced %q in:\n%s", item, rust)
+		}
+	}
+}
+
 func TestTypeSupportPlacement(t *testing.T) {
 	const src = `package p
 type (
@@ -45,23 +63,36 @@ type (
 	Valuer interface{ Value() int }
 )
 func (l Line) Value() int { return l.Quantity }
-func Work() { type Local struct{ N int } }
+func Work() int {
+	type Local struct{ N int }
+	x := Local{1}
+	{
+		type Inner struct{ M int }
+		x.N += Inner{2}.M
+	}
+	return x.N
+}
+func Jump(n int) int {
+first:
+	type Marked struct{ K int }
+	n--
+	if n > 0 { goto first }
+	return Marked{n}.K
+}
 func Last() {}
 `
-	rust := emitTypes(t, src)
-	rest := rust
-	for _, item := range []string{
+	program, tables := emitFile(t, src)
+	requireInOrder(t, program,
 		"pub struct Line", "pub struct Count", "pub struct Valuer", "impl Valuer",
-		"impl Line", "pub fn Work", "pub struct Local", "go_metadata!", "struct Local(",
-		"pub fn Last", "go_metadata!", "struct Line(", "value Value() -> isize",
-		"newtype Count(", "interface Valuer(",
-	} {
-		var found bool
-		_, rest, found = strings.Cut(rest, item)
-		if !found {
-			t.Fatalf("missing or misplaced %q in:\n%s", item, rust)
-		}
+		"impl Line", "pub fn Work", "pub struct Local", "pub struct Inner", "Inner {",
+		"go_metadata!", "struct Inner(", "return ", "go_metadata!", "struct Local(",
+		"pub fn Jump", "pub struct Marked", "unreachable!()", "go_metadata!", "struct Marked(",
+		"pub fn Last")
+	if n := strings.Count(program, "go_metadata!"); n != 3 {
+		t.Errorf("%d tables in the program's file, want the 3 of its functions' types:\n%s", n, program)
 	}
+	requireInOrder(t, tables, "go_metadata!", "struct Line(", "value Value() -> isize",
+		"newtype Count(", "interface Valuer(")
 }
 
 const metadataProgram = `package p

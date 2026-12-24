@@ -1,0 +1,12 @@
+main.outer {Inner:true}
+main.outer {Name:kept Count:2}
+main.marked {K:0}
+main.tick {At:0}
+main.tick {At:1}
+main.tick {At:2}
+main.positive 4 int
+main.other [zero or less] slice
+{Value:3} {Value:three}
+false
+main.reason {Text:{7}}
+main.shown{Kind:struct Fields:1}
