@@ -32,18 +32,9 @@ jobs:
           rustup component add rustfmt
           ./rules.exe -runtime rt -cache "$PWD/A/cache" ./cmd/go2rust-rules "$PWD/A/out"
       - name: Rust translator
-        shell: pwsh
-        timeout-minutes: 32
-        run: |
-          $app = Start-Process -PassThru -NoNewWindow -FilePath ./target/debug/out.exe -ArgumentList '-runtime rt -cache B/cache ./cmd/go2rust-rules B/out'
-          foreach ($checkpoint in 1..30) {
-            if ($app.WaitForExit(60000)) { exit $app.ExitCode }
-            $app.Refresh()
-            $files = @(Get-ChildItem B -File -Recurse -ErrorAction SilentlyContinue)
-            Write-Host "minute=$checkpoint CPU=$($app.CPU) workingSet=$($app.WorkingSet64) files=$($files.Count)"
-          }
-          $app.Kill($true)
-          throw 'stage 1 exceeded thirty minutes'
+        shell: bash
+        timeout-minutes: 25
+        run: ./target/debug/out.exe -runtime rt -cache "$PWD/B/cache" ./cmd/go2rust-rules "$PWD/B/out"
       - name: Compare both translations
         shell: bash
         run: |
