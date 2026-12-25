@@ -54,6 +54,7 @@ jobs:
           tools/rules_fixtures.sh
           goroutines_run_beside_one_collecting_in_a_loop
           XFAIL/recover_works_when_a_goroutine_changes_threads
+          XFAIL/deadlock_is_reported_once
           channel_close_and_select_semantics
           channel_range_values_changed_in_their_bodies
           disjoint_pointer_projections

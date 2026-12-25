@@ -120,6 +120,7 @@ jobs:
           tools/rules_fixtures.sh
           XFAIL/thousands_of_goroutines_wait_at_once
           XFAIL/recover_works_when_a_goroutine_changes_threads
+          XFAIL/deadlock_is_reported_once
 
   mac-selfhost:
     runs-on: macos-latest

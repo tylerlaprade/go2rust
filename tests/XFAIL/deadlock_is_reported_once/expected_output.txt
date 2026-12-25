@@ -1,0 +1,4 @@
+main exits
+400 ["fatal error: all goroutines are asleep - deadlock!\n"] exit status 2
+main waits
+400 ["fatal error: all goroutines are asleep - deadlock!\n"] exit status 2
