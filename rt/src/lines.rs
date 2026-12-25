@@ -78,29 +78,12 @@ struct Native {
     closure: bool,
     defers: bool,
     panicking: bool,
+    exiting: bool,
     through_method: bool,
 }
 
-fn is_body_of(body: &str, function: &str) -> bool {
-    body.strip_prefix(function).is_some_and(|loops| {
-        loops.is_empty() || loops.strip_prefix("-range").is_some_and(|n| n.split("-range").all(|n| n.parse::<u32>().is_ok()))
-    })
-}
-
-#[derive(Clone)]
-pub struct Stack {
-    trace: Trace,
-    panicking: Option<std::sync::Arc<Stack>>,
-}
-
-impl Stack {
-    pub fn here() -> Stack {
-        Stack { trace: collect(), panicking: crate::panic::panicking_stack() }
-    }
-}
-
 pub fn stack() -> Vec<GoFrame> {
-    frames(&Stack::here())
+    frames(&collect())
 }
 
 fn unavailable() -> Vec<GoFrame> {
@@ -117,21 +100,6 @@ fn unavailable() -> Vec<GoFrame> {
 
 fn go_frames(natives: &[Native]) -> Vec<Option<GoFrame>> {
     let mut go: Vec<_> = natives.iter().map(|n| n.go).collect();
-    // A deferred call: the rules wrap it in a closure of the function
-    // whose defers run, which Go does not have. It is the Go frame just
-    // inside the runtime's defer runner, of the function just outside.
-    for k in 0..natives.len() {
-        if !natives[k].defers {
-            continue;
-        }
-        let inner = (0..k).rev().find(|&j| go[j].is_some());
-        let outer = (k + 1..natives.len()).find(|&j| go[j].is_some());
-        if let (Some(j), Some(m)) = (inner, outer) {
-            if go[j].zip(go[m]).is_some_and(|(j, m)| is_body_of(j.function, m.function)) {
-                go[j] = None;
-            }
-        }
-    }
     for k in 0..natives.len() {
         if !natives[k].through_method {
             continue;
@@ -145,44 +113,22 @@ fn go_frames(natives: &[Native]) -> Vec<Option<GoFrame>> {
     go
 }
 
-pub fn frames(stack: &Stack) -> Vec<GoFrame> {
+fn frames(trace: &Trace) -> Vec<GoFrame> {
     if cfg!(go_positions_withheld) {
         return unavailable();
     }
-    let mut natives = natives(&stack.trace);
-    let mut go = go_frames(&natives);
-    // A deferred call that a panic runs: Go runs it on top of the
-    // panicking frames, through runtime.gopanic, where the Rust has
-    // unwound them. They are where the panic began.
-    let mut spliced = Vec::new();
-    let mut panicking = stack.panicking.as_deref();
-    while let Some(under) = panicking {
-        let from = spliced.last().copied().unwrap_or(0);
-        let Some(k) = natives[from..].iter().position(|n| n.panicking) else { break };
-        natives.truncate(from + k);
-        go.truncate(from + k);
-        spliced.push(from + k);
-        let more = self::natives(&under.trace);
-        go.extend(go_frames(&more));
-        natives.extend(more);
-        panicking = under.panicking.as_deref();
-    }
+    let natives = natives(trace);
+    let go = go_frames(&natives);
     if !go.iter().any(Option::is_some) {
         return unavailable();
     }
     let mut out: Vec<(GoFrame, bool)> = Vec::new();
     for (i, n) in natives.iter().enumerate() {
-        if spliced.contains(&i) {
+        let runtime = [(n.panicking, "runtime.gopanic", env!("GO2RUST_GOPANIC_LINE")), (n.exiting, "runtime.Goexit", env!("GO2RUST_GOEXIT_CALLS_LINE"))];
+        for (_, function, line) in runtime.into_iter().filter(|r| r.0) {
             static PANIC_GO: OnceLock<&'static str> = OnceLock::new();
             let file = *PANIC_GO.get_or_init(|| Box::leak(format!("{}/src/runtime/panic.go", env!("GO2RUST_GOROOT")).into_boxed_str()));
-            out.push((
-                GoFrame {
-                    function: "runtime.gopanic",
-                    file,
-                    line: go_line(env!("GO2RUST_GOPANIC_LINE")),
-                },
-                false,
-            ));
+            out.push((GoFrame { function, file, line: go_line(line) }, false));
         }
         let Some(g) = go[i] else { continue };
         if let Some((last, closure)) = out.last_mut() {

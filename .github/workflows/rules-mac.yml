@@ -135,9 +135,23 @@ jobs:
           XFAIL/deferred_calls_report_the_return_line
           XFAIL/returns_report_their_lines_past_removed_code
           XFAIL/deferred_calls_see_the_panics_beneath_them
+          deferred_methods_recover_through_interfaces
+          XFAIL/deferred_literals_in_recursion_see_their_own_frames
+          XFAIL/runtime_panics_let_go_of_their_locks
+          XFAIL/random_panics_and_recovers
           XFAIL/generic_closures_and_range_bodies_report_go_lines
+
+  mac-without-flags:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
       - name: A build without the generated flags leaves out Go lines
-        if: ${{ !cancelled() }}
         run: python3 tools/rules_lines.py --without-flags
 
   mac-selfhost:

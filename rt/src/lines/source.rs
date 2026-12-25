@@ -2,8 +2,9 @@ pub const CLOSURE: u32 = 1 << 31;
 pub const DEFER: u32 = 1 << 30;
 pub const PANIC: u32 = 1 << 29;
 pub const METHOD: u32 = 1 << 28;
-pub const INDEX: u32 = METHOD - 1;
-pub const MAGIC: &[u8; 4] = b"GOP2";
+pub const EXIT: u32 = 1 << 27;
+pub const INDEX: u32 = EXIT - 1;
+pub const MAGIC: &[u8; 4] = b"GOP3";
 pub const WHOLE_LINE: u16 = u16::MAX;
 pub const HEADER: usize = 16;
 
@@ -21,6 +22,7 @@ pub fn frame_flags(name: &str, file: Option<&str>) -> u32 {
     match bare.map(|item| item.split('(').next().unwrap()) {
         Some("run_defers" | "run_defers_at_return") => DEFER,
         Some("run_defers_panicking") => DEFER | PANIC,
+        Some("run_defers_exiting") => DEFER | EXIT,
         _ => 0,
     }
 }

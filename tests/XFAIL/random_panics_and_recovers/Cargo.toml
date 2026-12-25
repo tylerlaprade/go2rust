@@ -1,0 +1,51 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/go2rust_stdlib_stubs",
+    "vendor/hash",
+    "vendor/hash_crc32",
+    "vendor/internal_bytealg",
+    "vendor/internal_byteorder",
+    "vendor/internal_chacha8rand",
+    "vendor/internal_race",
+    "vendor/internal_stringslite",
+    "vendor/io",
+    "vendor/iter",
+    "vendor/math",
+    "vendor/math_bits",
+    "vendor/math_rand_v2",
+    "vendor/strings",
+    "vendor/unicode",
+    "vendor/unicode_utf8",
+]
+
+[package]
+name = "random_panics_and_recovers"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "random_panics_and_recovers"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
+hash = { path = "vendor/hash" }
+hash_crc32 = { path = "vendor/hash_crc32" }
+internal_bytealg = { path = "vendor/internal_bytealg" }
+internal_byteorder = { path = "vendor/internal_byteorder" }
+internal_chacha8rand = { path = "vendor/internal_chacha8rand" }
+internal_race = { path = "vendor/internal_race" }
+internal_stringslite = { path = "vendor/internal_stringslite" }
+io = { path = "vendor/io" }
+iter = { path = "vendor/iter" }
+math = { path = "vendor/math" }
+math_bits = { path = "vendor/math_bits" }
+math_rand_v2 = { path = "vendor/math_rand_v2" }
+strings = { path = "vendor/strings" }
+unicode = { path = "vendor/unicode" }
+unicode_utf8 = { path = "vendor/unicode_utf8" }

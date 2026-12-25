@@ -15,7 +15,7 @@ mod strip;
 type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
 #[path = "../src/lines/source.rs"]
 pub mod source;
-use source::{CLOSURE, DEFER, HEADER, INDEX, METHOD, PANIC};
+use source::{CLOSURE, DEFER, EXIT, HEADER, INDEX, METHOD, PANIC};
 
 #[derive(Default)]
 struct Sources {
@@ -134,7 +134,7 @@ impl Index {
     }
 
     fn frame(&mut self, source: u32, flags: u32, parent: u32, entry: u32) -> u32 {
-        let flags = if source == 0 { flags & (DEFER | PANIC | METHOD) } else { flags & CLOSURE };
+        let flags = if source == 0 { flags & (DEFER | PANIC | EXIT | METHOD) } else { flags & CLOSURE };
         if source == 0 && flags == 0 {
             return parent;
         }
@@ -385,6 +385,8 @@ mod tests {
 
     #[test]
     fn runtime_frames_use_the_complete_symbol() {
+        assert_eq!(source::frame_flags("gort::panic::run_defers_exiting()", None), source::DEFER | source::EXIT);
+        assert_eq!(source::frame_flags("run_defers_exiting", Some("app/main_go.rs")), 0);
         assert_eq!(source::frame_flags("gort::panic::run_defers_at_return()", None), source::DEFER);
         assert_eq!(source::frame_flags("run_defers_at_return", Some("app/main_go.rs")), 0);
         assert_eq!(source::frame_flags("gort::panic::run_defers()", None), source::DEFER);
@@ -422,7 +424,7 @@ mod tests {
         idx.span(text + 8, text + 12, inner);
         idx.span(text + 12, text + 16, inner);
         let data = idx.encode().unwrap();
-        assert_eq!(&data[..4], b"GOP2");
+        assert_eq!(&data[..4], b"GOP3");
         let words: Vec<_> = data[4..]
             .as_chunks::<4>()
             .0

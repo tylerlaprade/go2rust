@@ -131,6 +131,42 @@ func packageNestedCalls(n int) int {
 	return total
 }
 
+func plainDefers(n int) int {
+	total := 0
+	for i := 0; i < n; i++ {
+		addLater(&total, i&3)
+	}
+	return total
+}
+
+//go:noinline
+func addLater(total *int, i int) {
+	defer func() { *total += i }()
+	*total++
+}
+
+func recoveredPanics(rounds, depth int) int {
+	total := 0
+	for i := 0; i < rounds; i++ {
+		total += recovered(depth, i&3)
+	}
+	return total
+}
+
+//go:noinline
+func recovered(depth, value int) (n int) {
+	defer func() { n = recover().(int) }()
+	return panicBelow(depth, value)
+}
+
+//go:noinline
+func panicBelow(depth, value int) int {
+	if depth == 0 {
+		panic(value)
+	}
+	return panicBelow(depth-1, value) + 1
+}
+
 func main() {
 	given := len(os.Args)
 	cases := []struct {
@@ -149,6 +185,9 @@ func main() {
 		{"method in another package", func() int { return packageMethod(operations) }},
 		{"grid in another package", func() int { return packageGrid(operations) }},
 		{"nested calls in another package", func() int { return packageNestedCalls(operations) }},
+		{"deferred call", func() int { return plainDefers(20_000_000) }},
+		{"recovered panic", func() int { return recoveredPanics(100_000, 1) }},
+		{"recovered panic beneath many calls", func() int { return recoveredPanics(5_000, 1000) }},
 	}
 	for _, c := range cases {
 		if given == 1 {

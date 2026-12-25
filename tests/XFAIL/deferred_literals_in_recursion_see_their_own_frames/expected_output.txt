@@ -1,0 +1,4 @@
+ returning.func1:26 returning:31 main:45
+ returning.func1:26 returning:31 returning.func1:28 returning:31 main:45
+ panicking.func1:35 panicking:41 main:46
+ panicking.func1:35 panicking:41 panicking.func1:37 panicking:41 main:46

@@ -1,0 +1,108 @@
+case 0
+value store recovered: sync/atomic: store of inconsistently typed value into Value
+1
+value store used
+case 1
+value nil recovered: sync/atomic: store of nil value into Value
+2
+value nil used
+case 2
+value swap recovered: sync/atomic: swap of inconsistently typed value into Value
+1
+value swap used
+case 3
+value cas recovered: sync/atomic: compare and swap of inconsistently typed value into Value
+true
+value cas used
+case 4
+value uncomparable recovered: runtime error: comparing uncomparable type []int
+[1]
+value uncomparable used
+case 5
+unique recovered: runtime error: hash of unhashable type []int
+1
+unique used
+case 6
+sync map recovered: runtime error: hash of unhashable type []int
+4 true
+sync map used
+sync map range recovered: range
+<nil> false
+sync map range used
+case 7
+map write recovered: runtime error: hash of unhashable type []int
+2
+map write used
+map read recovered: runtime error: hash of unhashable type []int
+1
+map read used
+case 8
+select recovered: send on closed channel
+1 0
+select used
+close twice recovered: close of closed channel
+0
+close twice used
+parked send recovered: send on closed channel
+0
+parked send used
+case 9
+reflect send recovered: send on closed channel
+0 false
+reflect send used
+reflect call recovered: called
+0
+reflect call used
+reflect made recovered: made
+func
+reflect made used
+case 10
+1 true
+sequence deferred ends
+0 false
+pull ends <nil>
+0 false
+case 11
+1 true
+sequence deferred panics
+pull panics in sequence
+0 false
+case 12
+1 true
+sequence deferred exits
+pull exits <nil>
+0 false
+case 13
+pool recovered: new
+2
+pool used
+case 14
+sort func recovered: compare
+[1 2 3]
+sort func used
+sort slice recovered: less
+[1 2 3]
+sort slice used
+case 15
+wait group recovered: sync: negative WaitGroup counter
+waited
+wait group used
+case 16
+once recovered: once
+once used
+once func recovered: once func
+once func again recovered: once func
+once func again used
+once func used
+case 17
+%!v(PANIC=String method: loud 1)
+%!v(PANIC=String method: loud 2) {3} fine
+case 18
+inner
+exiting <nil>
+case 19
+lock held recovered: runtime error: invalid memory address or nil pointer dereference
+free
+lock held used
+case 20
+moved

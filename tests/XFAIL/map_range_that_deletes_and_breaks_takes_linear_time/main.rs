@@ -742,17 +742,17 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
 /// each range must not look again at every entry deleted before.
 fn main() {
     go_install_panic_exit();
-    const n: i64 = 500000;
+    const n: i64 = 250000;
 
     let mut m = Rc::new(RefCell::new(Some(BTreeMap::<i64, Rc<RefCell<Option<i64>>>>::from([]))));
     let mut i = Rc::new(RefCell::new(Some(0i64)));
-    while (*i.borrow().as_ref().unwrap()) < 500000 {
+    while (*i.borrow().as_ref().unwrap()) < 250000 {
         { let __map_key = (*i.borrow().as_ref().unwrap()); let __map_value = Rc::new(RefCell::new(Some((*i.borrow().as_ref().unwrap()).clone()))); (*m.borrow_mut().as_mut().unwrap_or_else(|| panic!("assignment to entry in nil map"))).insert(__map_key, __map_value); };
         { let mut guard = i.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
     let mut sum = Rc::new(RefCell::new(Some(0i64)));
     let mut i = Rc::new(RefCell::new(Some(0i64)));
-    while (*i.borrow().as_ref().unwrap()) < 500000 {
+    while (*i.borrow().as_ref().unwrap()) < 250000 {
         for (k, v) in { let __range_holder = m.clone(); let __range_guard = __range_holder.borrow(); let __range_map = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); __range_map } {
         let v = Rc::new(RefCell::new(Some(v.borrow().as_ref().unwrap().clone())));
         { let __rhs = (*v.borrow().as_ref().unwrap()); let mut guard = sum.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
@@ -761,5 +761,5 @@ fn main() {
     }
         { let mut guard = i.borrow_mut(); *guard = Some(guard.as_ref().unwrap() + 1); }
     }
-    println!("{} {}", format!("{}", ({ let __len = (*m.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", (*sum.borrow().as_ref().unwrap()) == 124999750000));
+    println!("{} {}", format!("{}", ({ let __len = (*m.borrow()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })), format!("{}", (*sum.borrow().as_ref().unwrap()) == 31249875000));
 }

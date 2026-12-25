@@ -229,13 +229,9 @@ pub(crate) fn within(b: &'static Bubble, f: Func<dyn Fn() + Send + Sync>) {
     if own.get().is_some() {
         go_panic("goroutine is already bubbled")
     }
-    struct Leave;
-    impl Drop for Leave {
-        fn drop(&mut self) {
-            sched::local().bubble.set(None);
-        }
-    }
     own.set(Some(b));
-    let _leave = Leave;
-    f.get()()
+    crate::panic::defer_scope(|d| {
+        d.push_any(|| sched::local().bubble.set(None));
+        f.get()()
+    })
 }

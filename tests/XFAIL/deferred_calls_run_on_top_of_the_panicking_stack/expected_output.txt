@@ -1,0 +1,56 @@
+fail's deferred call: runtime.gopanic main.fail:43 main.recoversThenPanics:53 main.main:288
+inner recovers first
+fail's deferred call: runtime.gopanic main.fail:43 main.recoversThenPanics.func2:51 runtime.gopanic main.fail:43 main.recoversThenPanics:53 main.main:288
+outer recovers second
+outer: main.recoversThenPanics.func1:47 runtime.gopanic main.fail:43 main.recoversThenPanics.func2:51 runtime.gopanic main.fail:43 main.recoversThenPanics:53 main.main:288
+42
+fail's deferred call: runtime.gopanic main.fail:43 main.recoversThenExits:63 main.inGoroutine.func1:35
+recovers before Goexit
+after Goexit <nil>
+after Goexit: main.recoversThenExits.func1:58 runtime.Goexit main.recoversThenExits.func2:61 runtime.gopanic main.fail:43 main.recoversThenExits:63 main.inGoroutine.func1:35
+fail's deferred call: runtime.gopanic main.fail:43 main.exitsThenRecovers.func1.2:70 runtime.Goexit main.exitsThenRecovers.func1:71 main.exitsThenRecovers:72 main.inGoroutine.func1:35
+in between during Goexit
+first deferred: runtime.Goexit main.exitsThenRecovers.func1:71 main.exitsThenRecovers:72 main.inGoroutine.func1:35
+exits twice, inner: runtime.Goexit main.exitsTwice.func1:282 runtime.Goexit main.exitsTwice:284 main.inGoroutine.func1:35
+exits twice, last: runtime.Goexit main.exitsTwice.func1:282 runtime.Goexit main.exitsTwice:284 main.inGoroutine.func1:35
+deep 0
+fail's deferred call: runtime.gopanic main.fail:43 main.blocks:103 main.main:293
+blocked: main.blocks.func2:101 runtime.gopanic main.fail:43 main.blocks:103 main.main:293
+blocked and recovered blocks
+fail's deferred call: runtime.gopanic main.fail:43 main.grows:118 main.main:294
+grew 10000
+grew and recovered grows
+fail's deferred call: runtime.gopanic main.fail:43 main.tooDeep:127 main.main:295
+literal <nil>
+helper <nil>
+direct too deep
+fail's deferred call: runtime.gopanic main.fail:43 main.result:137 main.main:296
+42 wrapped: result
+held 5 true
+kept 499500
+each is done
+fail's deferred call: runtime.gopanic main.fail:43 main.rangeDefers-range1-range1:201 main.each:187 main.rangeDefers-range1:198 main.each:187 main.rangeDefers:196 main.main:298
+each is done
+each is done
+from the inner range 1 1
+from the inner range 1 0
+from the range 1
+from the inner range 0 2
+from the inner range 0 1
+from the inner range 0 0
+from the range 0
+the function's own
+range recovered in the range
+fail's deferred call: runtime.gopanic main.fail:43 main.rangeRecovers-range1:211 main.each:187 main.rangeRecovers:208 main.main:299
+each is done
+1 ranges; 0 <nil>; 
+once in once
+value in value 1
+value in value 1
+once and Goexit runtime error: panic called with nil argument
+2 2
+iterates runtime error: invalid memory address or nil pointer dereference
+wg deferred
+fail's deferred call: runtime.gopanic main.fail:43 main.mutexes.func1:262 main.mutexes:263 main.main:303
+free true
+loops 50000

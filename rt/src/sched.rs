@@ -911,6 +911,7 @@ pub fn yield_now() {
 pub struct Local {
     /// The panics in progress, innermost last, and their state (panic.rs).
     pub(crate) panics: std::cell::RefCell<Vec<crate::panic::Panicking>>,
+    pub(crate) defers: Cell<*const crate::panic::Defers>,
     pub(crate) pending: Cell<Option<usize>>,
     pub(crate) armed: Cell<Option<(usize, crate::panic::Callee)>>,
     /// Whether this is the main goroutine.
@@ -927,6 +928,7 @@ impl Local {
     pub(crate) const fn new() -> Local {
         Local {
             panics: std::cell::RefCell::new(Vec::new()),
+            defers: Cell::new(std::ptr::null()),
             pending: Cell::new(None),
             armed: Cell::new(None),
             main: Cell::new(false),

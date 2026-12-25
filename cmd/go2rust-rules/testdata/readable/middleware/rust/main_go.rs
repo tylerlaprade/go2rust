@@ -132,13 +132,12 @@ pub fn sequence(mut start: isize) -> gort::Func<dyn Fn() -> isize + Send + Sync>
         let result0_ = Ptr::<isize>::new_zero();
         defer_scope(|defers| {
             {
-                defers.push(std::boxed::Box::new(move || {
-                    gort::panic::deferred(Some(concat!(module_path!(), ":1590")));
+                defers.push(concat!(module_path!(), ":1590"), move || {
                     {
                         let value = (next.load() + 1isize);
                         next.store(value);
                     }
-                }));
+                });
             }
             {
                 let r1 = next.load();

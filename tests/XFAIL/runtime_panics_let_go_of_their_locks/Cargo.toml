@@ -1,0 +1,35 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/go2rust_stdlib_stubs",
+    "vendor/internal_bytealg",
+    "vendor/internal_race",
+    "vendor/internal_stringslite",
+    "vendor/iter",
+    "vendor/math_bits",
+    "vendor/sort",
+    "vendor/time",
+]
+
+[package]
+name = "runtime_panics_let_go_of_their_locks"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "runtime_panics_let_go_of_their_locks"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
+internal_bytealg = { path = "vendor/internal_bytealg" }
+internal_race = { path = "vendor/internal_race" }
+internal_stringslite = { path = "vendor/internal_stringslite" }
+iter = { path = "vendor/iter" }
+math_bits = { path = "vendor/math_bits" }
+sort = { path = "vendor/sort" }
+time = { path = "vendor/time" }
