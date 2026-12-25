@@ -35,7 +35,7 @@ if ! (cd "$work/A/out" && CARGO_INCREMENTAL=0 CARGO_TARGET_DIR="$work/target" ca
 fi
 
 echo "stage 1 translates the translator"
-"$work/target/debug/out" ${RULES_TARGETS:+-targets "$RULES_TARGETS"} -runtime "$src/rt" -cache "$work/B/cache" ./cmd/go2rust-rules "$work/B/out" || exit 1
+"$repo/tools/run_with_limit.sh" 1800 "$work/target/debug/out" ${RULES_TARGETS:+-targets "$RULES_TARGETS"} -runtime "$src/rt" -cache "$work/B/cache" ./cmd/go2rust-rules "$work/B/out" || exit 1
 
 if diff -r -x Cargo.lock -I '^go2rust-key ' "$work/A" "$work/B" > "$work/AB.diff"; then
     shopt -s nullglob
