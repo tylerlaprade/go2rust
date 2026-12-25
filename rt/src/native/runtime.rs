@@ -944,8 +944,7 @@ pub fn exitsyscall() {}
 
 macro_rules! mem_stats {
     ($($f:ident: $t:ty),* $(,)?) => {
-        /// runtime.MemStats, laid out as Go's (its last field, BySize, is
-        /// not here).
+        /// runtime.MemStats, laid out as Go's.
         #[derive(Clone, Copy, PartialEq)]
         #[repr(C)]
         pub struct MemStats {
@@ -985,12 +984,14 @@ mem_stats!(
     StackInuse: u64, StackSys: u64, MSpanInuse: u64, MSpanSys: u64, MCacheInuse: u64, MCacheSys: u64,
     BuckHashSys: u64, GCSys: u64, OtherSys: u64, NextGC: u64, LastGC: u64, PauseTotalNs: u64,
     PauseNs: [u64; 256], PauseEnd: [u64; 256], NumGC: u32, NumForcedGC: u32, GCCPUFraction: f64,
-    EnableGC: bool, DebugGC: bool,
+    EnableGC: bool, DebugGC: bool, BySize: [SizeClass; 61],
 );
+
+type SizeClass = super::shapes::Struct_Size_Mallocs_Frees_5c56fa_<u32, u64, u64>;
 
 /// runtime.ReadMemStats: the collector's heap, in Go's terms. What the
 /// collector does not count (objects, stacks, the allocator's own
-/// structures, pauses) reads zero.
+/// structures, pauses, each size's own) reads zero.
 pub fn ReadMemStats(m: Ptr<MemStats>) {
     let s = crate::gc::stats();
     let inuse = (s.heap - s.free - s.unmapped) as u64;
@@ -1005,5 +1006,8 @@ pub fn ReadMemStats(m: Ptr<MemStats>) {
     ms.HeapReleased = s.unmapped as u64;
     ms.NumGC = s.collections as u32;
     ms.EnableGC = true;
+    for (class, size) in ms.BySize.iter_mut().zip(crate::slice::CLASS_TO_SIZE) {
+        class.Size = size as u32;
+    }
     m.store(ms);
 }

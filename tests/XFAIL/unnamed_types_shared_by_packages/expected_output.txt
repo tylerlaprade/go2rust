@@ -1,0 +1,42 @@
+true true true
+plain struct { X int } true true true  1 true true true
+hidden struct { x int } false false false  0 false false false
+local struct { OnlyInBodies string } true true true  1 true true true
+own struct { c.Own } true true true  1 true true true
+generic struct { G int } true true true  1 true true true
+generic shape struct { G struct { X int } } true true true  1 true true true
+asker func(interface { Twice() int }) int true  1 false true true
+many 0 []struct { X int } true  1 true true true
+many 1 map[string]struct { X int } true  1 true true true
+many 2 *struct { Y struct { X int } } true false false  1 true true true
+many 3 [2]struct { X int } true true true  1 true true true
+many 4 chan struct { X int } true false false  1 false true true
+many 5 func(struct { X int }) struct { Y int } true  1 false true true
+many 6 c.Box[struct { X int }] true true true  1 true true true
+many 7 struct { c.T } true true true  1 true true true
+many 8 *struct { *c.T; X int } true false false  1 true true true
+many 9 struct { A interface {}; B interface {} } true true true  1 true true true
+many 10 struct { c.Own } true true true  1 true true true
+many 11 struct { int; X string } false false false  0 false false false
+{3 } {3 s} false
+5 6
+struct 1
+slice 1
+map 2
+pointer 3
+array 5
+func 20
+box 6
+embedded 14
+embedded pointer 20
+22 true
+18 true
+10
+true true true
+true a
+5
+{10}
+true true true true
+true true true
+{16 0 0} {18432 0 0} 61 true
+[61]struct { Size uint32; Mallocs uint64; Frees uint64 } 5776

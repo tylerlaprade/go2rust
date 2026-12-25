@@ -1,0 +1,31 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/example_a",
+    "vendor/example_b",
+    "vendor/example_c",
+    "vendor/example_pkg1",
+    "vendor/example_pkg2",
+    "vendor/go2rust_stdlib_stubs",
+]
+
+[package]
+name = "unnamed_types_shared_by_packages"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "unnamed_types_shared_by_packages"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+example_a = { path = "vendor/example_a" }
+example_b = { path = "vendor/example_b" }
+example_c = { path = "vendor/example_c" }
+example_pkg1 = { path = "vendor/example_pkg1" }
+example_pkg2 = { path = "vendor/example_pkg2" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }

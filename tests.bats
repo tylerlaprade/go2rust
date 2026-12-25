@@ -10911,6 +10911,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/unnamed_struct_promoted_methods"
 }
 
+@test "XFAIL: unnamed_types_shared_by_packages" {
+    run_xfail_test "tests/XFAIL/unnamed_types_shared_by_packages"
+}
+
 @test "XFAIL: unsafe_array_viewed_as_another_array_type" {
     run_xfail_test "tests/XFAIL/unsafe_array_viewed_as_another_array_type"
 }

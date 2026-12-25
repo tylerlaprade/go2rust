@@ -131,6 +131,8 @@ func (t *translator) load() error {
 		}
 		return false
 	})
+	t.infos = map[*types.Package]*types.Info{}
+	packages.Visit(slices.Concat(pkgs, t.shared), nil, func(p *packages.Package) { t.infos[p.Types] = p.TypesInfo })
 	t.ownFiles(pkgs)
 	t.roots = pkgs
 	t.read = t.crateKeys(slices.Concat(pkgs, t.shared), t.pushed, t.parsedSource)
@@ -164,7 +166,7 @@ func (t *translator) program(outDir string) error {
 			return err
 		}
 	}
-	t.runtimeSources, t.roots, t.shared = nil, nil, nil
+	t.runtimeSources, t.roots, t.shared, t.infos = nil, nil, nil, nil
 	t.parsed.Clear()
 	return nil
 }
@@ -243,6 +245,7 @@ type translator struct {
 	planned, read  map[string]string
 	current        map[string]bool
 	parsed         sync.Map
+	infos          map[*types.Package]*types.Info
 	inlineBudget   int
 }
 
@@ -448,7 +451,8 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	if file, ok := t.adapters[p.PkgPath]; ok {
 		adapter = relPath(dir, file)
 	}
-	root := e.CrateRoot(mods, tables, initOrder(p), inits, adapter)
+	shapes, shapesOf, shapeCrates := t.shapes(p.Types)
+	root := e.CrateRoot(mods, tables, initOrder(p), inits, adapter, shapes, shapesOf)
 	c.literalDepth = literalDepth(p.TypesInfo, p.Syntax)
 	if isMain {
 		root += rules.ProgramEntry()
@@ -493,6 +497,14 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 			below(q)
 		}
 	}
+	for path, text := range shapeCrates {
+		held, err := t.shapeCrate(path, text, all)
+		if err != nil {
+			return "", err
+		}
+		c.deps[path] = held
+		c.shapes = append(c.shapes, held)
+	}
 	c.name = rules.CrateName(p.PkgPath)
 	if isMain {
 		c.name = crateIdent(filepath.Base(dir))
@@ -510,7 +522,7 @@ const sourcesIndex = ".go2rust-sources"
 // when it is installed. A file whose text is the same as the last time
 // is left alone, so that cargo, which goes by modification times, does
 // not rebuild a standard library crate for every program.
-func writeRust(dir, rootFile string, files map[string]string, lines map[string]*fileLines, manifest string, formatter formatterProgram, keys []string) error {
+func writeRust(dir, rootFile string, files map[string]string, lines map[string]*fileLines, manifest string, shapes []string, formatter formatterProgram, keys []string) error {
 	_, index := readSourcesIndex(dir)
 	names := make([]string, 0, len(files))
 	for name := range files {
@@ -581,8 +593,14 @@ func writeRust(dir, rootFile string, files map[string]string, lines map[string]*
 	if err := install(filepath.Join(dir, "Cargo.toml"), []byte(manifest)); err != nil {
 		return err
 	}
-	h := fmt.Sprintf("%x", sha256.Sum256([]byte(manifest)))
-	entries = append(entries, indexEntry{h, h}.line("Cargo.toml"))
+	for _, name := range append(shapes, "Cargo.toml") {
+		content, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			return err
+		}
+		h := fmt.Sprintf("%x", sha256.Sum256(content))
+		entries = append(entries, indexEntry{h, h}.line(name))
+	}
 	sort.Strings(entries)
 	if complete {
 		for i, key := range keys {

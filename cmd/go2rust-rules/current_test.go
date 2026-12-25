@@ -158,6 +158,33 @@ func TestACrateIsReusedOnlyWhileItIsWhatWasWritten(t *testing.T) {
 	}
 }
 
+func TestTheCrateOfAnUnnamedTypeIsMadeAgainWhenItIsNotAsWritten(t *testing.T) {
+	cache := filepath.Join(t.TempDir(), "cache")
+	translateForLinux(t, cache, "unnamed")
+	written, err := filepath.Glob(filepath.Join(cache, "*", "go_shape_*", "*.*"))
+	if err != nil || len(written) == 0 {
+		t.Fatalf("the program's crates have no unnamed type's among them: %v", err)
+	}
+	for _, file := range written {
+		want, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for what, spoil := range map[string]func() error{
+			"lost":   func() error { return os.Remove(file) },
+			"edited": func() error { return os.WriteFile(file, append(bytes.Clone(want), '\n'), 0o644) },
+		} {
+			if err := spoil(); err != nil {
+				t.Fatal(err)
+			}
+			translateForLinux(t, cache, "unnamed")
+			if got, err := os.ReadFile(file); err != nil || !bytes.Equal(got, want) {
+				t.Errorf("%s, %s, is not as it was written again: %v", file, what, err)
+			}
+		}
+	}
+}
+
 func TestACrateFormattedBadlyOrNotAtAllIsMadeAgain(t *testing.T) {
 	usual := os.Getenv("PATH")
 	failing := rustfmtForTest(t, "")
@@ -219,7 +246,7 @@ func TestALineTableIsMadeAgainWhenItsGoFileMoves(t *testing.T) {
 		t.Helper()
 		files := map[string]string{"lib.rs": "pub fn f() {}\n"}
 		lines := map[string]*fileLines{"lib.rs": {goFile: goFile}}
-		if err := writeRust(dir, "lib.rs", files, lines, "[package]\n", formatterProgram{version: "none"}, nil); err != nil {
+		if err := writeRust(dir, "lib.rs", files, lines, "[package]\n", nil, formatterProgram{version: "none"}, nil); err != nil {
 			t.Fatal(err)
 		}
 		written, err := os.ReadFile(filepath.Join(dir, "lib.lines"))
@@ -332,7 +359,7 @@ func TestACrateIsReusedOnlyForTheTargetsItWasWrittenFrom(t *testing.T) {
 		t.Helper()
 		files := map[string]string{"lib.rs": "pub fn f() {}\n"}
 		lines := map[string]*fileLines{"lib.rs": {goFile: "/go/src/p/p.go"}}
-		if err := writeRust(dir, "lib.rs", files, lines, "[package]\n", formatterProgram{version: "none"}, keyEntries(targets, keys)); err != nil {
+		if err := writeRust(dir, "lib.rs", files, lines, "[package]\n", nil, formatterProgram{version: "none"}, keyEntries(targets, keys)); err != nil {
 			t.Fatal(err)
 		}
 	}

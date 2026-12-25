@@ -46,7 +46,7 @@ func TestRuntimeMethods(t *testing.T) {
 	}
 }
 
-func runtimeMethods(t *testing.T) string {
+func nativePackages(t *testing.T) []*packages.Package {
 	std, err := packages.Load(&packages.Config{Mode: packages.NeedName}, "std")
 	if err != nil {
 		t.Fatal(err)
@@ -62,6 +62,11 @@ func runtimeMethods(t *testing.T) string {
 		t.Fatal(err)
 	}
 	slices.SortFunc(pkgs, func(a, b *packages.Package) int { return strings.Compare(a.PkgPath, b.PkgPath) })
+	return pkgs
+}
+
+func runtimeMethods(t *testing.T) string {
+	pkgs := nativePackages(t)
 	src := readRuntime(t)
 	var b, modules strings.Builder
 	b.WriteString("#![allow(unused_imports)]\nuse crate as gort;\nuse super::{CheckMethods, RuntimeMethods};\n")

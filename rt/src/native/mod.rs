@@ -61,6 +61,7 @@ pub mod runtime_debug;
 pub mod runtime_metrics;
 pub mod runtime_pprof;
 pub mod runtime_trace;
+pub mod shapes;
 pub mod sync;
 pub mod sync_atomic;
 pub mod syscall;

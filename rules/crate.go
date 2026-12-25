@@ -9,15 +9,16 @@ import (
 	"strings"
 )
 
+const crateHeader = fileHeader + "#![allow(arithmetic_overflow, clippy::all, dead_code, nonstandard_style, unconditional_panic, unreachable_code, unused_braces, unused_imports, unused_mut, unused_parens, unused_variables)]\n\nuse gort::prelude::*;\n"
+
 // CrateRoot writes the root of a package's crate: its file modules and
 // the package initializer (imports first, then variables in Go's order,
-// then the init functions).
-func (e *Emitter) CrateRoot(mods []string, tables string, inits []*types.Initializer, imports []string, runtimeAdapter string) string {
+// then the init functions). It declares shapes, and shapesOf gives the
+// module that holds each other shape it names.
+func (e *Emitter) CrateRoot(mods []string, tables string, inits []*types.Initializer, imports []string, runtimeAdapter string, shapes []types.Type, shapesOf map[string]string) string {
 	e.tmp = 0
 	var b strings.Builder
-	b.WriteString(fileHeader)
-	b.WriteString("#![allow(arithmetic_overflow, clippy::all, dead_code, nonstandard_style, unconditional_panic, unreachable_code, unused_braces, unused_imports, unused_mut, unused_parens, unused_variables)]\n\n")
-	b.WriteString("use gort::prelude::*;\n")
+	b.WriteString(crateHeader)
 	// The imported packages by name, for the declarations below.
 	named := map[string]bool{}
 	var uses []string
@@ -27,6 +28,9 @@ func (e *Emitter) CrateRoot(mods []string, tables string, inits []*types.Initial
 		}
 		named[imp.Name()] = true
 		uses = append(uses, fmt.Sprintf("use %s as %s;\n", CrateName(imp.Path()), ident(imp.Name())))
+	}
+	for name, module := range shapesOf {
+		uses = append(uses, fmt.Sprintf("use %s::%s;\n", module, name))
 	}
 	sort.Strings(uses)
 	b.WriteString(strings.Join(uses, "") + "\n")
@@ -41,13 +45,8 @@ func (e *Emitter) CrateRoot(mods []string, tables string, inits []*types.Initial
 	}
 	// The package's unnamed struct types, each a Rust struct, and its
 	// unnamed interface types with methods, each a newtype of Iface.
-	for _, t := range e.shapes() {
-		switch t := t.(type) {
-		case *types.Struct:
-			b.WriteString("\n" + e.anonStructDecl(t))
-		case *types.Interface:
-			b.WriteString("\n" + shapeIfaceDecl(anonIface(t), t))
-		}
+	for _, t := range shapes {
+		b.WriteString("\n" + e.shapeDecl(t))
 	}
 	described, included := e.typeLinks()
 	if links := sortedKeys(described[""]); len(links) > 0 {

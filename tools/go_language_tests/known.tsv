@@ -20,7 +20,6 @@ fixedbugs/issue42032.go	translate	cgo isn't translated
 fixedbugs/issue42076.go	translate	cgo isn't translated
 fixedbugs/issue42401.go	exit	it reaches another package's variable through linkname
 fixedbugs/issue45045.go	exit/ok	the collector scans stacks conservatively, so an unused object may live on
-fixedbugs/issue4590.go	exit	issue 715
 fixedbugs/issue46725.go	exit/ok	the collector scans stacks conservatively, so an unused object may live on
 fixedbugs/issue46903.go	translate	cgo isn't translated
 fixedbugs/issue47227.go	translate	cgo isn't translated
@@ -49,5 +48,4 @@ stackobj3.go	exit/ok	the collector scans stacks conservatively, so an unused obj
 tinyfin.go	exit/ok	the collector scans stacks conservatively, so an unused object may live on
 typeparam/chans.go	time/ok	the collector scans stacks conservatively, so an unused object may live on
 typeparam/chansimp.go	time/ok	the collector scans stacks conservatively, so an unused object may live on
-typeparam/issue49241.go	exit	issue 715
 typeparam/nested.go	output	issue 704

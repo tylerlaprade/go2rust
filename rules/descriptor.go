@@ -460,7 +460,7 @@ func tagLit(st *types.Struct, i int) string {
 // for interfaces, as a named type's (goTypeImpls).
 func (e *Emitter) anonStructDecl(st *types.Struct) string {
 	var b strings.Builder
-	name := e.anonStruct(st)
+	name := anonStruct(st)
 	var tps, bounds, fields, ftypes, cmp, fieldDescs, nameArgs []string
 	// %T's name, struct { a int; b string }, with each field's type
 	// filled in when the instance is described: braces doubled for

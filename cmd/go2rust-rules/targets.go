@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"go/ast"
@@ -35,6 +36,7 @@ type crate struct {
 	funcs        *goFuncs
 	literalDepth int
 	deps         map[string]string
+	shapes       []string
 	native       string
 	manifest     string
 	key          string
@@ -189,12 +191,20 @@ func reportUncovered(translators []*translator) {
 
 func writeCrates(translators []*translator, formatter formatterProgram) error {
 	dirs := map[string]string{}
+	// A crate that is found current later is so with the shapes' crates it
+	// takes, so those are written first.
+	written := map[string]int{}
 	for _, t := range translators {
-		for dir := range t.crates {
+		for dir, c := range t.crates {
 			dirs[dir] = ""
+			if c.native == "" {
+				written[dir] = 1
+			}
 		}
 	}
-	for _, dir := range sortedPaths(dirs) {
+	order := sortedPaths(dirs)
+	slices.SortStableFunc(order, func(a, b string) int { return cmp.Compare(written[a], written[b]) })
+	for _, dir := range order {
 		var versions []*crate
 		var targets, keys []string
 		for _, t := range translators {
@@ -227,6 +237,13 @@ func writeCrate(dir, rt string, versions []*crate, targets []string, formatter f
 			goFiles[name] = f.goFile
 		}
 	}
+	var shapes []string
+	for _, c := range versions {
+		for _, shape := range c.shapes {
+			shapes = append(shapes, relPath(dir, filepath.Join(shape, "lib.rs")), relPath(dir, filepath.Join(shape, "Cargo.toml")))
+		}
+	}
+	slices.Sort(shapes)
 	files := map[string]string{}
 	lines := map[string]*fileLines{}
 	for _, name := range sortedPaths(goFiles) {
@@ -254,7 +271,7 @@ func writeCrate(dir, rt string, versions []*crate, targets []string, formatter f
 			return err
 		}
 	}
-	return writeRust(dir, first.rootFile, files, lines, cargoToml(dir, rt, versions, targets), formatter, keys)
+	return writeRust(dir, first.rootFile, files, lines, cargoToml(dir, rt, versions, targets), slices.Compact(shapes), formatter, keys)
 }
 
 func items(text string) []string {
