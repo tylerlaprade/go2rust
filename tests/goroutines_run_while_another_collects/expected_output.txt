@@ -1,0 +1,2 @@
+one goroutine keeps a tenth of its speed: true
+twelve goroutines run: true

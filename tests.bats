@@ -3899,6 +3899,10 @@ run_xfail_test() {
     run_test "tests/goroutines_run_beside_one_collecting_in_a_loop"
 }
 
+@test "goroutines_run_while_another_collects" {
+    run_test "tests/goroutines_run_while_another_collects"
+}
+
 @test "goroutines_share_captured_variables" {
     run_test "tests/goroutines_share_captured_variables"
 }

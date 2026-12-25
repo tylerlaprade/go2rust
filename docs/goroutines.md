@@ -87,8 +87,11 @@ ready to run, no worker is idle, and no worker has switched goroutines
 for 10 ms, gc's time slice. Time in collections, which stop every
 thread, does not count toward the 10 ms; a collection does not count as
 a switch either, so a goroutine that allocates or calls `runtime.GC`
-without end does not hold the others back. `runtime.GC` yields after
-its collection, as gc's caller waits while others run. The
+without end does not hold the others back. After a collection a
+program asks for, its goroutine yields, or sleeps for as long as the
+collection took when other workers are running: they wait for the
+collector's lock, which a goroutine that collects in a loop would take
+again before they wake. The
 long-running goroutine keeps its thread, which the OS time-slices, as
 today. Workers beyond `GOMAXPROCS` stop when they next find nothing to
 run. This needs no change to system calls and no preemption, and every
