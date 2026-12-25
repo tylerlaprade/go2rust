@@ -9971,6 +9971,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/go_embed_files_and_fs"
 }
 
+@test "XFAIL: goexit_in_main" {
+    run_xfail_test "tests/XFAIL/goexit_in_main"
+}
+
 @test "XFAIL: goroutines_read_a_map_filtered_in_a_range" {
     run_xfail_test "tests/XFAIL/goroutines_read_a_map_filtered_in_a_range"
 }

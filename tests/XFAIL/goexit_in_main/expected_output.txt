@@ -1,0 +1,70 @@
+exit in init: "init's defer\n" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
+alone: "" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
+defers run: "deferred\n" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
+recover sees nil: "recovered <nil>\n" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
+other sleeping: "still running\n" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
+other computing: "computed 75000000\n" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
+other finished: "finished\n" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
+other blocked before: "" "fatal error: all goroutines are asleep - deadlock!\n" exit status 2
+other blocks after: "blocking\n" "fatal error: all goroutines are asleep - deadlock!\n" exit status 2
+blocked on select: "" "fatal error: all goroutines are asleep - deadlock!\n" exit status 2
+blocked on nil channel: "" "fatal error: all goroutines are asleep - deadlock!\n" exit status 2
+blocked on mutex: "" "fatal error: all goroutines are asleep - deadlock!\n" exit status 2
+blocked on wait group: "" "fatal error: all goroutines are asleep - deadlock!\n" exit status 2
+other panics: "" "panic: main.level(3)\n" exit status 2
+other exits 0: "exiting\n" "" <nil>
+other exits 7: "" "" exit status 7
+other calls Goexit: "other deferred\n" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
+defer panics: "" "panic: in defer\n" exit status 2
+defer panics and recovers: "recovered in defer\nlast\n" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
+later defer recovers the panic: "recovered in defer\n" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
+goexit while panicking: "" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
+goexit while panicking with another left: "still running\n" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
+timer func pending: "fired\n" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
+timer func exits: "fired\n" "" exit status 3
+ticker with a reader: "tick\ntick\ntick\n" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
+context timeout: "context deadline exceeded\n" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
+workers pass values: "got 0\ngot 1\ngot 2\n" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
+defer waits for the other: "done\nwaited\n" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
+defer blocks for ever: "" "fatal error: all goroutines are asleep - deadlock!\n" exit status 2
+number of goroutines: "1\n" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
+from a nested call: "inner\n" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
+starts more goroutines: "grandchild\n" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
+no goexit, main returns: "" "" <nil>
+no goexit, main blocks: "" "fatal error: all goroutines are asleep - deadlock!\n" exit status 2
+fatal in other: "" "fatal error: sync: unlock of unlocked mutex\n" exit status 2
+a panic in a defer, recovered: "recovered in defer\nfirst defer\n" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
+the same in a goroutine: "recovered in defer\nfirst defer\ngoroutine's defer\n" "" <nil>
+exit replaces a panic: "recovered <nil>\n" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
+the same in another goroutine: "recovered <nil>\ngoroutine's defer\n" "" <nil>
+exit after recovering: "recovered one\n" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
+nested frames in a goroutine: "recovered in defer\nfirst defer\nouter recovered <nil>\ngoroutine's defer\n" "" <nil>
+nested frames: "recovered in defer\nfirst defer\nouter recovered <nil>\n" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
+panic, exit, panic: "" "panic: one\n\tpanic: two\n" exit status 2
+panic, exit, panic, recovered: "recovered two\n" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
+exit, panic, panic: "" "panic: one\n\tpanic: two\n" exit status 2
+a defer recovers its own panic: "recovered inner\ndefer goes on\nmain's defer\n" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
+exit twice: "" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
+exit from a defer: "" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
+exit in a range function: "1\n" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
+exit in a pulled iterator: "1 true\nmain's defer\n" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
+exit in sync.Once: "goroutine's defer\nonce done\n" "" <nil>
+exit in WaitGroup.Go: "waited\n" "" <nil>
+signals wanted: "other done\n" "" exit status 4
+main's thread locked: "other\n" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
+main unlocks as it exits: "locked\n" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
+a pipe: "read 7\n" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
+a goroutine recovers: "recovered close of closed channel\n" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
+a defer exits the program: "" "" exit status 6
+a defer recovers a nil dereference: "" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
+chain 1: "recovered two\n" "panic: one\n\tpanic: three\n" exit status 2
+chain 2: "recovered one\n" "panic: one [recovered]\n\tpanic: two\n" exit status 2
+chain 3: "recovered one\n" "panic: two\n" exit status 2
+chain 4: "recovered one\n" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
+chain 5: "" "panic: one\n\tpanic: one\n" exit status 2
+chain 6: "" "panic: (*int) ADDRESS\n\tpanic: (*int) ADDRESS\n" exit status 2
+chain 7: "" "panic: outer\n\tpanic: inner\n\tpanic: last\n" exit status 2
+chain 8: "recovered 1\nmain's defer\n" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
+chain 9: "recovered <nil>\n" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
+chain 10: "recovered two\nrecovered <nil>\n" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
+finalizers: "finalized\n" "" exit status 5

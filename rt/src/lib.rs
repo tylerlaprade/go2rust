@@ -50,16 +50,21 @@ pub use string::GoString;
 
 /// Runs a translated program: package initialization, then main, as the
 /// main goroutine. A Go program ends when main returns, whatever its
-/// other goroutines are doing.
+/// other goroutines are doing, and runs on without main when main calls
+/// runtime.Goexit.
 pub fn run_main(f: fn()) -> ! {
     gc::init();
     panic::install_hook();
     sched::run_main(move || {
         lines::set_main();
-        panic::run_goroutine(f);
-        panic::let_crashes_finish();
-        print::flush_stdout();
-        std::process::exit(0)
+        match panic::run_goroutine(f) {
+            panic::Ended::Returned => {
+                panic::let_crashes_finish();
+                print::flush_stdout();
+                std::process::exit(0)
+            }
+            panic::Ended::Goexit => sched::main_exited(),
+        }
     })
 }
 

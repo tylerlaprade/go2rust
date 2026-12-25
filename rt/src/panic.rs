@@ -601,6 +601,22 @@ fn to_go_panic(p: Box<dyn Any + Send>) -> GoPanic {
     }
 }
 
+fn stands_for_goexit(v: &Iface) -> bool {
+    v.is_nil()
+}
+
+impl Panicking {
+    fn resume_oldest_replaced_goexit(&mut self) -> bool {
+        let Some(i) = self.earlier.iter().position(|(v, _)| stands_for_goexit(v)) else { return false };
+        self.earlier.truncate(i);
+        self.value = Iface::zero();
+        self.goexit = true;
+        self.recovered = false;
+        self.stack = None;
+        true
+    }
+}
+
 /// Runs a function's deferred calls while a panic unwinds through it.
 /// Returns whether a deferred call recovered the panic; otherwise the panic
 /// goes on unwinding to the caller.
@@ -626,12 +642,9 @@ pub fn run_defers_panicking(d: &mut Defers, p: Box<dyn Any + Send>) -> bool {
             panics(|s| {
                 let mut s = s.borrow_mut();
                 let top = s.last_mut().unwrap();
-                if !top.goexit && !g2.goexit {
-                    let was = std::mem::replace(&mut top.value, Iface::zero());
-                    top.earlier.push((was, top.recovered));
-                    top.earlier.extend(g2.earlier);
-                }
-                top.value = g2.value;
+                let was = std::mem::replace(&mut top.value, g2.value);
+                top.earlier.push((was, top.recovered));
+                top.earlier.extend(g2.earlier);
                 top.goexit = g2.goexit;
                 top.recovered = false;
                 top.stack = g2.stack;
@@ -639,6 +652,10 @@ pub fn run_defers_panicking(d: &mut Defers, p: Box<dyn Any + Send>) -> bool {
         }
         let recovered = panics(|s| s.borrow().last().map(|t| t.recovered).unwrap_or(false));
         if recovered {
+            if panics(|s| s.borrow_mut().last_mut().is_some_and(Panicking::resume_oldest_replaced_goexit)) {
+                unrecovered = None;
+                continue;
+            }
             panics(|s| s.borrow_mut().pop());
             drop(unrecovered);
             // The function returns normally now; the rest of its defers run
@@ -728,12 +745,13 @@ fn panic_lines(g: &GoPanic) -> Vec<u8> {
         (x, y) => x.is_none() && y.is_none(),
     };
     let repanics = |i: usize| i > 0 && i < chain.len() && same_words(chain[i - 1].0, chain[i].0);
-    let newest_first: Vec<(usize, Vec<u8>)> = (0..chain.len()).rev().filter(|&i| !repanics(i)).map(|i| (i, indented(&panic_text(chain[i].0)))).collect();
+    let newest_first: Vec<(usize, Option<Vec<u8>>)> = (0..chain.len()).rev().filter(|&i| !repanics(i)).map(|i| (i, (!stands_for_goexit(chain[i].0)).then(|| indented(&panic_text(chain[i].0))))).collect();
     let mut s = Vec::new();
     for (i, text) in newest_first.iter().rev() {
-        if *i > 0 {
+        if *i > 0 && !stands_for_goexit(chain[i - 1].0) {
             s.push(b'\t');
         }
+        let Some(text) = text else { continue };
         s.extend_from_slice(b"panic: ");
         s.extend_from_slice(text);
         s.extend_from_slice(match (chain[*i].1, repanics(i + 1)) {
@@ -802,14 +820,19 @@ pub fn install_hook() {
     }));
 }
 
+pub enum Ended {
+    Returned,
+    Goexit,
+}
+
 /// Runs a goroutine's body: an unrecovered panic ends the program.
-pub fn run_goroutine(f: impl FnOnce()) {
+pub fn run_goroutine(f: impl FnOnce()) -> Ended {
     match catch_unwind(AssertUnwindSafe(f)) {
-        Ok(()) => {}
+        Ok(()) => Ended::Returned,
         Err(p) => {
             let g = to_go_panic(p);
             if g.goexit {
-                return;
+                return Ended::Goexit;
             }
             die(g)
         }
