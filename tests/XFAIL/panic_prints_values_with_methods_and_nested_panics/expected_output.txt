@@ -1,0 +1,65 @@
+value 0: "panic: errint 1\n" exit status 2
+value 1: "panic: strint 2\n" exit status 2
+value 2: "panic: from Error\n" exit status 2
+value 3: "panic: ptrerr 3\n" exit status 2
+value 4: "panic: (main.PtrErr) ADDRESS\n" exit status 2
+value 5: "panic: ptrstr 4\n" exit status 2
+value 6: "panic: (main.PtrStr) ADDRESS\n" exit status 2
+value 7: "panic: valerr\n\tsecond 5\n" exit status 2
+value 8: "panic: valerr\n\tsecond 6\n" exit status 2
+value 9: "panic: main.ErrPtrInt(3)\n" exit status 2
+value 10: "panic: errptrint\n" exit status 2
+value 11: "panic: errint 9\n" exit status 2
+value 12: "panic: errint 9\n" exit status 2
+value 13: "panic: inner\n" exit status 2
+value 14: "panic: main.WrongError(1)\n" exit status 2
+value 15: "panic: main.WrongString(1)\n" exit status 2
+value 16: "panic: main.GoStr(1)\n" exit status 2
+value 17: "panic: main.Int(8)\n" exit status 2
+value 18: "panic: plain error\n" exit status 2
+value 19: "panic: wrapped: x\n" exit status 2
+value 20: "panic: main.Local(2)\n" exit status 2
+value 21: "panic: (main.LocalStruct) ADDRESS\n" exit status 2
+value 22: "panic: (*main.LocalStruct) ADDRESS\n" exit status 2
+value 23: "panic: (*main.Int) ADDRESS\n" exit status 2
+value 24: "panic: (*interface {}) ADDRESS\n" exit status 2
+value 25: "panic: ([]interface {}) ADDRESS\n" exit status 2
+value 26: "fatal error: panic while printing panic value: inside\n" exit status 2
+value 27: "fatal error: panic while printing panic value: type main.Int\n" exit status 2
+value 28: "panic: runtime error: panic called with nil argument\n" exit status 2
+value 29: "fatal error: panic while printing panic value: type runtime.plainError\n" exit status 2
+case 0: "panic: (main.Hold) 0x0\n" exit status 2
+case 1: "panic: (main.HoldMap) 0x0\n" exit status 2
+case 2: "panic: ([1]*int) 0x0\n" exit status 2
+case 3: "panic: (main.Deep) 0x0\n" exit status 2
+case 4: "panic: ([0]int) ADDRESS\n" exit status 2
+case 5: "panic: main.Celsius(1.5)\n\tpanic: main.Name(\"second\")\n" exit status 2
+case 6: "panic: main.Name(\"a\n\tb\")\n" exit status 2
+case 7: "panic: main.Celsius(2) [recovered, repanicked]\n" exit status 2
+case 8: "panic: main.Name(\"x\") [recovered]\n\tpanic: x\n" exit status 2
+case 9: "panic: fail\n\t1 [recovered]\n\tpanic: fail\n\t2\n" exit status 2
+case 10: "panic: main.Celsius(3)\n" exit status 2
+case 11: "panic: text\n" exit status 2
+case 12: "panic: 3\n" exit status 2
+case 13: "panic: main.Sq(4)\n" exit status 2
+case 14: "panic: fail\n\t4\n" exit status 2
+case 15: "panic: runtime error: panic called with nil argument\n" exit status 2
+case 16: "panic: main.Name(\"in goroutine\")\n" exit status 2
+case 17: "panic: assignment to entry in nil map\n" exit status 2
+case 18: "panic: interface conversion: interface {} is main.Celsius, not main.Name\n" exit status 2
+case 19: "panic: runtime error: index out of range [5] with length 0\n" exit status 2
+case 20: "panic: runtime error: hash of unhashable type []int\n" exit status 2
+case 21: "panic: runtime error: integer divide by zero\n" exit status 2
+case 22: "panic: one\n\ttwo\n" exit status 2
+case 23: "panic: main.Name(\"tab\tnul\x00bell\a\")\n" exit status 2
+case 24: "panic: \xff\n\t\xfe\n" exit status 2
+case 25: "panic: (func() string) ADDRESS\n" exit status 2
+case 26: "panic: file does not exist\n" exit status 2
+case 27: "panic: runtime error: panic called with nil argument\n" exit status 2
+case 28: "panic: (struct { A int; B int }) ADDRESS\n" exit status 2
+case 29: "panic: runtime error: panic called with nil argument\n" exit status 2
+case 30: "panic: main.Name(\"first\")\n\tpanic: main.Name(\"second\")\n\tpanic: main.Name(\"third\")\n" exit status 2
+case 31: "panic: (main.Hold) ADDRESS [recovered, repanicked]\n" exit status 2
+case 32: "(ADDRESS,0x0) (ADDRESS,0x0) (ADDRESS,ADDRESS) (ADDRESS,ADDRESS)\n" <nil>
+case 33: "panic: (struct { A struct {}; B struct {} }) ADDRESS\n" exit status 2
+case 34: "panic: (struct { E struct {}; P *int }) 0x0\n" exit status 2

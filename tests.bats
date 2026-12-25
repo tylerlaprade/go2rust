@@ -10551,6 +10551,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/panic_prints_every_kind_of_value"
 }
 
+@test "XFAIL: panic_prints_values_with_methods_and_nested_panics" {
+    run_xfail_test "tests/XFAIL/panic_prints_values_with_methods_and_nested_panics"
+}
+
 @test "XFAIL: panicking_goroutine_wakes_main" {
     run_xfail_test "tests/XFAIL/panicking_goroutine_wakes_main"
 }
