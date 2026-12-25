@@ -57,7 +57,13 @@ other operands into variables first.
 On macOS and Linux, use `cargo build --release` to distribute a program. The executable
 carries the Go file names, line numbers and function names used by
 `runtime.Caller`, logs and panic traces. Keep the generated Cargo profile's
-`debug` setting, which the build reads them from. The finished executable has no
+`debug` setting, which the build reads them from. Run cargo in the generated
+program's folder, or install it with `cargo install --path`: its
+`.cargo/config.toml` stops the optimizer from merging calls on different Go
+lines. An optimized build without those flags, such as one that uses
+`--manifest-path` from another folder or sets `RUSTFLAGS`, still works. Cargo
+warns, and the program leaves Go's function names and lines out of its crash
+reports, because they could be wrong. The finished executable has no
 symbol table or debug information. To keep both for a profiler or a debugger, build
 with `CARGO_PROFILE_RELEASE_STRIP=none`.
 

@@ -112,7 +112,7 @@ jobs:
           timeouts_basic
           XFAIL/finalizers_run_after_collection
           XFAIL/panics_print_the_panics_they_interrupt
-      - name: Fixtures for goroutines in release
+      - name: Fixtures for goroutines and line numbers in release
         if: ${{ !cancelled() }}
         env:
           RULES_PROFILE: release
@@ -120,6 +120,10 @@ jobs:
           tools/rules_fixtures.sh
           XFAIL/thousands_of_goroutines_wait_at_once
           XFAIL/recover_works_when_a_goroutine_changes_threads
+          XFAIL/similar_statements_report_their_own_lines
+          XFAIL/identical_functions_and_tails_report_their_own_lines
+          XFAIL/deferred_calls_report_the_return_line
+          XFAIL/generic_closures_and_range_bodies_report_go_lines
 
   mac-selfhost:
     runs-on: macos-latest

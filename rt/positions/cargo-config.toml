@@ -1,0 +1,9 @@
+[build]
+rustflags = [
+    "-Cllvm-args=-enable-tail-merge=0",
+    "-Cllvm-args=-sink-common-insts=0",
+    "-Cllvm-args=-simplifycfg-hoist-common=0",
+    "-Cllvm-args=-simplifycfg-sink-common=0",
+    "-Cllvm-args=-opt-disable=mergefunc,tailcallelim",
+    "-Cllvm-args=-opt-bisect-verbose=false",
+]

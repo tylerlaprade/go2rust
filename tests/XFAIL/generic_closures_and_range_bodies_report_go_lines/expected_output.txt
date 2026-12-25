@@ -1,0 +1,25 @@
+ main.apply[...].func1:31 main.apply[...]:32 main.main:57
+recovered runtime error: index out of range [5] with length 0  main.apply[...].func3.1:35 main.apply[...].func3:37 main.apply[...]:38 main.main:57
+true
+deferred  main.apply[...].func2:33 main.apply[...]:40 main.main:57
+ main.apply[...].func1:31 main.apply[...]:32 main.main:58
+recovered runtime error: index out of range [5] with length 0  main.apply[...].func3.1:35 main.apply[...].func3:37 main.apply[...]:38 main.main:58
+true
+deferred  main.apply[...].func2:33 main.apply[...]:40 main.main:58
+ main.apply[...].func1:31 main.apply[...]:32 main.main:59
+recovered runtime error: index out of range [5] with length 0  main.apply[...].func3.1:35 main.apply[...].func3:37 main.apply[...]:38 main.main:59
+true
+deferred  main.apply[...].func2:33 main.apply[...]:40 main.main:59
+ main.apply[...].func1:31 main.apply[...]:32 main.main:60
+recovered runtime error: index out of range [5] with length 0  main.apply[...].func3.1:35 main.apply[...].func3:37 main.apply[...]:38 main.main:60
+true
+deferred  main.apply[...].func2:33 main.apply[...]:40 main.main:60
+ main.apply[...].func1:31 main.apply[...]:32 main.main:61
+recovered runtime error: index out of range [5] with length 0  main.apply[...].func3.1:35 main.apply[...].func3:37 main.apply[...]:38 main.main:61
+true
+deferred  main.apply[...].func2:33 main.apply[...]:40 main.main:61
+3  main.pair[...].method-range1:46 main.pair[...].method.func2:45 main.pair[...].method:45 main.main:62
+recovered in a range  main.pair[...].method.func1:44 main.pair[...].method-range1:47 main.pair[...].method.func2:45 main.pair[...].method:45 main.main:62
+3  main.pair[...].method-range1:46 main.pair[...].method.func2:45 main.pair[...].method:45 main.main:63
+recovered in a range  main.pair[...].method.func1:44 main.pair[...].method-range1:47 main.pair[...].method.func2:45 main.pair[...].method:45 main.main:63
+recovered 3  main.run_defers_panicking.func1:52 main.run_defers_panicking:53 main.main:64

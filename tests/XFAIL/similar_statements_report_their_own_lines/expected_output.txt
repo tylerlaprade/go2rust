@@ -1,0 +1,100 @@
+  at main.go 52 true
+calls 0 returned
+  at main.go 54 true
+calls 1 returned
+  at main.go 56 true
+calls 2 returned
+  at main.go 58 true
+calls 3 returned
+panics 0 same  main.try.func1:42 main.samePanics:65 main.try:45 main.main:235
+panics 1 same  main.try.func1:42 main.samePanics:67 main.try:45 main.main:235
+panics 2 same  main.try.func1:42 main.samePanics:69 main.try:45 main.main:235
+panics 3 same  main.try.func1:42 main.samePanics:71 main.try:45 main.main:235
+index 0 runtime error: index out of range [10] with length 3  main.try.func1:42 main.sameIndex:80 main.try:45 main.main:235
+index 1 runtime error: index out of range [11] with length 3  main.try.func1:42 main.sameIndex:82 main.try:45 main.main:235
+index 2 runtime error: index out of range [12] with length 3  main.try.func1:42 main.sameIndex:84 main.try:45 main.main:235
+index 3 runtime error: index out of range [13] with length 3  main.try.func1:42 main.sameIndex:86 main.try:45 main.main:235
+nil 0 runtime error: invalid memory address or nil pointer dereference  main.try.func1:42 main.sameNil:97 main.try:45 main.main:235
+nil 1 runtime error: invalid memory address or nil pointer dereference  main.try.func1:42 main.sameNil:99 main.try:45 main.main:235
+nil 2 runtime error: invalid memory address or nil pointer dereference  main.try.func1:42 main.sameNil:101 main.try:45 main.main:235
+nil 3 runtime error: invalid memory address or nil pointer dereference  main.try.func1:42 main.sameNil:103 main.try:45 main.main:235
+divide 0 runtime error: integer divide by zero  main.try.func1:42 main.sameDivide:112 main.try:45 main.main:235
+divide 1 runtime error: integer divide by zero  main.try.func1:42 main.sameDivide:114 main.try:45 main.main:235
+divide 2 runtime error: integer divide by zero  main.try.func1:42 main.sameDivide:116 main.try:45 main.main:235
+divide 3 runtime error: integer divide by zero  main.try.func1:42 main.sameDivide:118 main.try:45 main.main:235
+assert 0 interface conversion: interface {} is int, not string  main.try.func1:42 main.sameAssert:127 main.try:45 main.main:235
+assert 1 interface conversion: interface {} is int, not string  main.try.func1:42 main.sameAssert:129 main.try:45 main.main:235
+assert 2 interface conversion: interface {} is int, not string  main.try.func1:42 main.sameAssert:131 main.try:45 main.main:235
+assert 3 interface conversion: interface {} is int, not string  main.try.func1:42 main.sameAssert:131 main.try:45 main.main:235
+twins 0 runtime error: index out of range [7] with length 3  main.try.func1:42 main.twinA:135 main.twins:141 main.try:45 main.main:235
+twins 1 runtime error: index out of range [8] with length 3  main.try.func1:42 main.twinB:137 main.twins:143 main.try:45 main.main:235
+twins 2 runtime error: index out of range [9] with length 3  main.try.func1:42 main.twinA:135 main.twins:141 main.try:45 main.main:235
+twins 3 runtime error: index out of range [10] with length 3  main.try.func1:42 main.twinB:137 main.twins:143 main.try:45 main.main:235
+generic 0 runtime error: index out of range [20] with length 1  main.try.func1:42 main.set[...]:148 main.generic:153 main.try:45 main.main:235
+generic 1 runtime error: index out of range [21] with length 1  main.try.func1:42 main.set[...]:148 main.generic:155 main.try:45 main.main:235
+generic 2 runtime error: index out of range [22] with length 1  main.try.func1:42 main.set[...]:148 main.generic:153 main.try:45 main.main:235
+generic 3 runtime error: index out of range [23] with length 1  main.try.func1:42 main.set[...]:148 main.generic:155 main.try:45 main.main:235
+  leaf  main.leaf:161 main.tail:166 main.tails:171 main.try:45 main.main:235
+tails 0 returned
+  leaf  main.leaf:161 main.tail:166 main.tails:173 main.try:45 main.main:235
+tails 1 returned
+  leaf  main.leaf:161 main.tail:166 main.tails:173 main.try:45 main.main:235
+tails 2 returned
+  leaf  main.leaf:161 main.tail:166 main.tails:173 main.try:45 main.main:235
+tails 3 returned
+  at main.go 178 true
+  at main.go 179 true
+  at main.go 180 true
+consecutive 0 returned
+  at main.go 178 true
+  at main.go 179 true
+  at main.go 180 true
+consecutive 1 returned
+  at main.go 178 true
+  at main.go 179 true
+  at main.go 180 true
+consecutive 2 returned
+  at main.go 178 true
+  at main.go 179 true
+  at main.go 180 true
+consecutive 3 returned
+  at main.go 185 true
+  at main.go 185 true
+  at main.go 188 true
+  at main.go 188 true
+loops 0 returned
+  at main.go 185 true
+  at main.go 185 true
+  at main.go 188 true
+  at main.go 188 true
+loops 1 returned
+  at main.go 185 true
+  at main.go 185 true
+  at main.go 188 true
+  at main.go 188 true
+loops 2 returned
+  at main.go 185 true
+  at main.go 185 true
+  at main.go 188 true
+  at main.go 188 true
+loops 3 returned
+closures 0 closure  main.try.func1:42 main.closures.func1:194 main.closures:199 main.try:45 main.main:235
+closures 1 closure  main.try.func1:42 main.closures.func2:195 main.closures:199 main.try:45 main.main:235
+closures 2 closure  main.try.func1:42 main.closures.func3:196 main.closures:199 main.try:45 main.main:235
+closures 3 closure  main.try.func1:42 main.closures.func4:197 main.closures:199 main.try:45 main.main:235
+  at main.go 205 true
+deferred 0 returned
+  at main.go 208 true
+deferred 1 returned
+  at main.go 205 true
+deferred 2 returned
+  at main.go 208 true
+deferred 3 returned
+  goroutine  main.spawned.func1:213 main.spawned.func2:215
+spawned 0 returned
+  goroutine  main.spawned.func1:213 main.spawned.func3:217
+spawned 1 returned
+  goroutine  main.spawned.func1:213 main.spawned.func2:215
+spawned 2 returned
+  goroutine  main.spawned.func1:213 main.spawned.func3:217
+spawned 3 returned

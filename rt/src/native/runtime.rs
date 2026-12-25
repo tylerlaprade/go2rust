@@ -614,7 +614,7 @@ pub fn Callers(skip: isize, pc: crate::slice::Slice<usize>) -> isize {
 /// The program counter, file and line of the skip-th caller of Caller.
 pub fn Caller(skip: isize) -> (usize, GoString, isize, bool) {
     match crate::lines::stack().into_iter().nth(skip.max(0) as usize) {
-        Some(f) => (crate::lines::pc_of(f), GoString::from_str(f.file), f.line as isize, true),
+        Some(f) => (crate::lines::pc_of(f), GoString::from_str(f.file), f.line as isize, f.line != 0),
         None => (0, GoString::lit(""), 0, false),
     }
 }

@@ -478,7 +478,7 @@ func (p *pass) declare(st *step, pre *[]ast.Stmt) {
 	}
 	v := p.newVar(x.Pos(), st.name, st.typ)
 	*pre = append(*pre, p.define(v, x))
-	*st.slot = p.use(v)
+	*st.slot = p.inPlaceOf(x, v)
 }
 
 func (p *pass) defineResults(x ast.Expr, name string, tup *types.Tuple, uses *[]ast.Expr) ast.Stmt {
@@ -529,6 +529,12 @@ func (p *pass) use(v *types.Var) *ast.Ident {
 	id := &ast.Ident{NamePos: v.Pos(), Name: v.Name()}
 	p.info.Uses[id] = v
 	p.info.Types[id] = variable(v.Type())
+	return id
+}
+
+func (p *pass) inPlaceOf(x ast.Expr, v *types.Var) *ast.Ident {
+	id := p.use(v)
+	id.NamePos = x.End() - token.Pos(len(id.Name))
 	return id
 }
 
@@ -842,7 +848,7 @@ func (p *pass) parallel(sc *scan, s *ast.AssignStmt) ([]ast.Stmt, ast.Stmt) {
 		}
 		before, define := p.stmt(p.define(p.newVar(x.Pos(), p.nameFor(x), p.valueType(x, nil)), x))
 		pre = append(append(pre, before...), define)
-		*slot = p.use(p.info.Defs[define.(*ast.AssignStmt).Lhs[0].(*ast.Ident)].(*types.Var))
+		*slot = p.inPlaceOf(x, p.info.Defs[define.(*ast.AssignStmt).Lhs[0].(*ast.Ident)].(*types.Var))
 	}
 	for i := range s.Lhs {
 		before, one := p.stmt(&ast.AssignStmt{Lhs: s.Lhs[i : i+1 : i+1], TokPos: s.TokPos, Tok: token.ASSIGN, Rhs: s.Rhs[i : i+1 : i+1]})
