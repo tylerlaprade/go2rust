@@ -174,6 +174,15 @@ fn can_acquire(sema: &AtomicU32) -> bool {
 /// takes one. A waiter that waited before, as a woken sync.Mutex waiter
 /// does, queues first (`lifo`).
 pub fn acquire(sema: &AtomicU32, lifo: bool) {
+    acquire_by(sema, lifo, sched::park)
+}
+
+/// acquire by a goroutine that only its own synctest bubble can wake.
+pub fn acquire_idle(sema: &AtomicU32) {
+    acquire_by(sema, false, sched::park_idle)
+}
+
+fn acquire_by(sema: &AtomicU32, lifo: bool, park: fn(Guards)) {
     if can_acquire(sema) {
         return;
     }
@@ -192,7 +201,7 @@ pub fn acquire(sema: &AtomicU32, lifo: bool) {
         } else {
             g.waiters().push_back(w);
         }
-        sched::park(Guards::One(g.g));
+        park(Guards::One(g.g));
         if ticket.load(SeqCst) || can_acquire(sema) {
             return;
         }

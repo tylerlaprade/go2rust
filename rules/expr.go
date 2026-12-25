@@ -561,7 +561,7 @@ func (e *Emitter) typeAssert(x *ast.TypeAssertExpr) string {
 	t := e.typeOf(x.Type)
 	if isInterface(t) {
 		any := types.NewInterfaceType(nil, nil)
-		return e.ifaceAs(fmt.Sprintf("%s.assert_iface(%s, %s)", v, e.neededBy(t), e.assertedName(t)), any, t)
+		return e.ifaceAs(fmt.Sprintf("%s.assert_iface(%s)", v, e.neededBy(t)), any, t)
 	}
 	return fmt.Sprintf("%s.assert::<%s>()", v, e.rustType(t))
 }
@@ -586,16 +586,6 @@ func (e *Emitter) typeAssertOk(x *ast.TypeAssertExpr) string {
 // method's function type, as an instance's type arguments make it.
 func (e *Emitter) neededBy(t types.Type) string {
 	return "<" + e.rustType(t) + " as GoType>::go_type()"
-}
-
-// assertedName is the name of the interface type t in an assertion's
-// panic: a defined type's own, and otherwise its descriptor's, which the
-// runtime spells from the types it mentions.
-func (e *Emitter) assertedName(t types.Type) string {
-	if n, ok := types.Unalias(t).(*types.Named); ok && !hasTypeParam(t) && n.TypeArgs().Len() == 0 {
-		return strconv.Quote(e.definedName(n))
-	}
-	return "&<" + e.rustType(t) + " as GoType>::go_type().name"
 }
 
 // ---- Implicit conversions.

@@ -222,39 +222,13 @@ pub fn index_out_of_range(i: impl Index, len: isize) -> ! {
     bounds(Bounds::Index, i, len)
 }
 
-/// A failed type assertion: `iface` is the static interface type, `have`
-/// the dynamic type, `want` the asserted one, `missing` the method `have`
-/// lacks when `want` is an interface.
+/// A failed type assertion: of a value of the interface type `iface`,
+/// which Go gives only for an assertion to a concrete type, whose dynamic
+/// type is `have`, to `want`. `missing` is the method `have` lacks when
+/// `want` is an interface.
 #[cold]
-pub fn type_assertion(iface: &str, have: Option<&'static Type>, want: &str, missing: Option<&str>) -> ! {
-    let msg = match (have, missing) {
-        // Go names the asserted interface's static type for x.(T), and
-        // says only "interface" for x.(I) (its callers pass that).
-        (None, _) => format!("interface conversion: {} is nil, not {}", iface, want),
-        (Some(h), Some(m)) => format!("interface conversion: {} is not {}: missing method {}", h.name, want, m),
-        (Some(h), None) => format!("interface conversion: {} is {}, not {}", iface, h.name, want),
-    };
-    go_panic(Iface::new(Ptr::new(TypeAssertionError { message: GoString::from_str(&msg) })))
-}
-
-/// A failed assertion to a concrete type, `want`. When the dynamic type
-/// prints as the asserted one, Go says why they differ.
-#[cold]
-pub fn type_assertion_to(iface: &str, have: Option<&'static Type>, want: &'static Type) -> ! {
-    match have {
-        Some(h) if h.name == want.name => {
-            // The package of a defined type, or of a pointer's.
-            let pkg = |t: &'static Type| match (t.kind, t.elem) {
-                (crate::iface::Kind::Pointer, Some(e)) if t.pkg_path.is_empty() => e().pkg_path,
-                (crate::iface::Kind::Struct, _) if t.named.is_empty() && t.methods.is_empty() => t.fields_package(),
-                _ => t.pkg_path,
-            };
-            let why = if pkg(h) != pkg(want) { "types from different packages" } else { "types from different scopes" };
-            let msg = format!("interface conversion: {} is {}, not {} ({})", iface, h.name, want.name, why);
-            go_panic(Iface::new(Ptr::new(TypeAssertionError { message: GoString::from_str(&msg) })))
-        }
-        _ => type_assertion(iface, have, want.name, None),
-    }
+pub fn type_assertion(iface: Option<&'static Type>, have: Option<&'static Type>, want: &'static Type, missing: Option<&str>) -> ! {
+    go_panic(Iface::new(Ptr::new(TypeAssertionError::new(iface, have, want, missing.unwrap_or_default()))))
 }
 
 /// A panic in progress in this goroutine, while its defers run.

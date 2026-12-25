@@ -1317,15 +1317,15 @@ impl Iface {
     pub fn assert_from<T: GoType>(&self, from: fn() -> &'static Type) -> T {
         match self.downcast::<T>() {
             Some(v) => v,
-            None if T::go_type().kind == Kind::Interface => self.lacks(T::go_type(), T::go_type().name),
-            None => crate::panic::type_assertion_to(from().name, self.ty(), T::go_type()),
+            None if T::go_type().kind == Kind::Interface => self.lacks(T::go_type()),
+            None => crate::panic::type_assertion(Some(from()), self.ty(), T::go_type(), None),
         }
     }
 
     /// The panic of `x.(I)` when the dynamic type lacks a method of I.
-    fn lacks(&self, inter: &'static Type, to: &str) -> ! {
+    fn lacks(&self, inter: &'static Type) -> ! {
         let missing = self.t.and_then(|t| t.missing(inter));
-        crate::panic::type_assertion(if self.t.is_none() { "interface" } else { "interface {}" }, self.ty(), to, missing.as_deref())
+        crate::panic::type_assertion(None, self.ty(), inter, missing.as_deref())
     }
 
     /// `v, ok := x.(T)`.
@@ -1348,11 +1348,11 @@ impl Iface {
     }
 
     /// `x.(I)` for the interface type I, `inter`.
-    pub fn assert_iface(&self, inter: &'static Type, to: &str) -> Iface {
+    pub fn assert_iface(&self, inter: &'static Type) -> Iface {
         if self.implements(inter) {
             return self.clone();
         }
-        self.lacks(inter, to)
+        self.lacks(inter)
     }
 
     /// `v, ok := x.(I)`.
@@ -1404,24 +1404,16 @@ impl crate::iface::NonEmpty {
         self.to_any().implements(inter)
     }
 
-    pub fn assert_iface(&self, inter: &'static Type, to: &str) -> Iface {
-        self.to_any().assert_iface(inter, to)
+    pub fn assert_iface(&self, inter: &'static Type) -> Iface {
+        self.to_any().assert_iface(inter)
     }
 
     pub fn assert_iface_ok(&self, inter: &'static Type) -> (Iface, bool) {
         self.to_any().assert_iface_ok(inter)
     }
 
-    pub fn assert_iface_named(&self, inter: &'static Type, from: &str, to: &str) -> Iface {
-        self.to_any().assert_iface_named(inter, from, to)
-    }
-
     pub fn get<T: Clone + 'static>(&self, t: &'static Type) -> Option<T> {
         self.to_any().get::<T>(t)
-    }
-
-    pub fn assert_type<T: Clone + 'static>(&self, t: &'static Type, iface_name: &str) -> T {
-        self.to_any().assert_type::<T>(t, iface_name)
     }
 }
 

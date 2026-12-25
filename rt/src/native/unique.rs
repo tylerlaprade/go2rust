@@ -11,7 +11,7 @@ use std::hash::Hasher;
 use std::sync::Mutex;
 
 use crate::go::{describe_comparable, GoEq, GoType, GoValue, Parts};
-use crate::iface::{GoHash, Kind, Type};
+use crate::iface::{Field, GoHash, Kind, Type};
 use crate::mem::{Ptr, Zero};
 
 /// unique.Handle[T]: a pointer to the canonical copy of a value.
@@ -51,7 +51,7 @@ impl<T: Copy + 'static> Handle<T> {
 impl<T: GoType + Zero> GoType for Handle<T> {
     fn go_type() -> &'static Type {
         let name = || format!("unique.Handle[{}]", crate::go::link_name::<T>());
-        describe_comparable::<Self>(name, "unique", Kind::Struct, 8, <Self as crate::native::RuntimeMethods>::value_methods, Parts::None)
+        describe_comparable::<Self>(name, "unique", Kind::Struct, 8, <Self as crate::native::RuntimeMethods>::value_methods, Parts::Struct(|| vec![Field::new::<Ptr<T>>("value", 0, "unique", false, "")]))
     }
     fn ptr_methods() -> Vec<crate::iface::Method> {
         <Self as crate::native::RuntimeMethods>::pointer_methods()

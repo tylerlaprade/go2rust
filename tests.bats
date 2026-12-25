@@ -10751,6 +10751,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/runtime_panics_let_go_of_their_locks"
 }
 
+@test "XFAIL: runtime_structs_have_their_fields" {
+    run_xfail_test "tests/XFAIL/runtime_structs_have_their_fields"
+}
+
 @test "XFAIL: runtime_types_have_gos_methods" {
     run_xfail_test "tests/XFAIL/runtime_types_have_gos_methods"
 }

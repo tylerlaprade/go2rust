@@ -752,29 +752,12 @@ impl Iface {
         self.val_opt().and_then(|v| v.downcast_ref::<T>()).cloned()
     }
 
-    /// `x.(T)`: panics as Go does when the dynamic type is another.
-    pub fn assert_type<T: Clone + 'static>(&self, t: &'static Type, iface_name: &str) -> T {
-        match self.get::<T>(t) {
-            Some(v) => v,
-            None => crate::panic::type_assertion_to(iface_name, self.ty(), t),
-        }
-    }
-
     /// Whether the dynamic type has every method of an interface.
     pub fn implements(&self, inter: &'static Type) -> bool {
         match self.t {
             Some(t) => t.implements(inter),
             None => false,
         }
-    }
-
-    /// `x.(I)` of an interface type I.
-    pub fn assert_iface_named(&self, inter: &'static Type, from: &str, to: &str) -> Iface {
-        if self.implements(inter) {
-            return self.clone();
-        }
-        let missing = self.t.and_then(|t| t.runtime().missing(inter));
-        crate::panic::type_assertion(if self.t.is_none() { "interface" } else { from }, self.ty(), to, missing.as_deref())
     }
 
     /// The data word: the value of a direct type, else the address of the

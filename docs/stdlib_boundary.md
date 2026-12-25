@@ -157,8 +157,11 @@ one place.
   `runtime/trace`, `runtime/cgo` and the sanitizer packages stay native.
 - **`sync` is native.** Go's `Mutex`, `WaitGroup` and `Pool` are written
   against runtime semaphores and scheduler internals. The translator lowers
-  `sync.Mutex`, `RWMutex`, `WaitGroup`, `Once` and `Cond` to Rust
-  primitives.
+  `sync.Mutex`, `RWMutex`, `WaitGroup`, `Once` and `Cond` to the runtime's
+  own. Those have the fields of Go's, which `fmt` prints and `reflect`
+  lists, and gc's algorithms over them where the fields' values show, such
+  as a WaitGroup's count of waiters. `sync.Map` and `sync.Pool` have the
+  fields but not gc's tables behind them.
 - **`time` is source with hooks.** The clock and timers come from the runtime
   (seven or eight functions). Formatting, parsing, durations and calendar
   arithmetic are a few thousand lines of ordinary Go that are easy to get

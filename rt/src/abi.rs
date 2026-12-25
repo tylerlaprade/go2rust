@@ -17,10 +17,12 @@ use std::sync::{Condvar, Mutex};
 use std::thread::ThreadId;
 
 use crate::func::Func;
-use crate::iface::{Kind, Type};
-use crate::mem::UPtr;
+use crate::go::GoType;
+use crate::iface::{Field, Kind, Type};
+use crate::mem::{Ptr, UPtr, Zero};
 
 /// `abi.Type`.
+#[derive(Clone, Copy)]
 #[repr(C)]
 pub struct AbiType {
     // Named as Go names them, with an underscore where a field of the
@@ -36,6 +38,51 @@ pub struct AbiType {
     pub gcdata: *const u8,
     pub str_: i32,
     pub ptr_to_this: i32,
+}
+
+impl Zero for AbiType {
+    fn zero() -> Self {
+        AbiType { size_: 0, ptr_bytes: 0, hash_: 0, tflag: 0, align_: 0, field_align_: 0, kind_: 0, equal: Zero::zero(), gcdata: std::ptr::null(), str_: 0, ptr_to_this: 0 }
+    }
+}
+
+macro_rules! abi_number {
+    ($name:ident, $go:literal, $inner:ty, $size:literal, $kind:ident) => {
+        #[derive(Clone, Copy)]
+        #[repr(transparent)]
+        pub struct $name(pub $inner);
+        crate::go_metadata! {
+            newtype $name($go, "internal/abi", $size, comparable, $kind)
+            $inner, compare, order, number, integer => crate::go::Parts::None;
+        }
+    };
+}
+abi_number!(TFlag, "abi.TFlag", u8, 1, Uint8);
+abi_number!(AbiKind, "abi.Kind", u8, 1, Uint8);
+abi_number!(NameOff, "abi.NameOff", i32, 4, Int32);
+abi_number!(TypeOff, "abi.TypeOff", i32, 4, Int32);
+
+/// The runtime's own errors hold types (runtime.TypeAssertionError), which
+/// reflect.DeepEqual compares by what they point to.
+impl GoType for AbiType {
+    fn go_type() -> &'static Type {
+        use std::mem::offset_of;
+        crate::go::describe::<Self>("abi.Type", "internal/abi", Kind::Struct, std::mem::size_of::<Self>(), Vec::new, crate::go::Parts::Struct(|| {
+            vec![
+                Field::new::<crate::Uintptr>("Size_", offset_of!(AbiType, size_), "", false, ""),
+                Field::new::<crate::Uintptr>("PtrBytes", offset_of!(AbiType, ptr_bytes), "", false, ""),
+                Field::new::<u32>("Hash", offset_of!(AbiType, hash_), "", false, ""),
+                Field::new::<TFlag>("TFlag", offset_of!(AbiType, tflag), "", false, ""),
+                Field::new::<u8>("Align_", offset_of!(AbiType, align_), "", false, ""),
+                Field::new::<u8>("FieldAlign_", offset_of!(AbiType, field_align_), "", false, ""),
+                Field::new::<AbiKind>("Kind_", offset_of!(AbiType, kind_), "", false, ""),
+                Field::new::<Func<dyn Fn(UPtr, UPtr) -> bool + Send + Sync>>("Equal", offset_of!(AbiType, equal), "", false, ""),
+                Field::new::<Ptr<u8>>("GCData", offset_of!(AbiType, gcdata), "", false, ""),
+                Field::new::<NameOff>("Str", offset_of!(AbiType, str_), "", false, ""),
+                Field::new::<TypeOff>("PtrToThis", offset_of!(AbiType, ptr_to_this), "", false, ""),
+            ]
+        }))
+    }
 }
 
 pub const TFLAG_UNCOMMON: u8 = 1 << 0;

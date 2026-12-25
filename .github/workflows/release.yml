@@ -82,6 +82,7 @@ jobs:
           XFAIL/type_arguments_named_by_import_path
           XFAIL/types_defined_from_the_runtimes_structs
           XFAIL/goto_out_of_a_range_over_a_function
+          XFAIL/runtime_structs_have_their_fields
           XFAIL/deferred_and_spawned_prints
           XFAIL/crash_reports_for_nil_pointers_and_stack_overflows
           XFAIL/generic_closures_and_range_bodies_report_go_lines
