@@ -917,8 +917,10 @@ pub fn recovered(f: Arc<GoCell<Option<Arc<dyn Fn() -> () + Send + Sync>>>>) {
     }
 }
 
-pub fn signal() -> Arc<GoCell<Option<String>>> {
-    if false {
+pub fn signal(crash: Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<String>>> {
+    if false && strings::has_prefix(Arc::new(GoCell::new(Some({ let __arg_holder = crash.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some("nil write".to_string())))) {
+            return Arc::new(GoCell::new(Some("[signal 0xc0000005 code=0x1 ".to_string())));
+        } else if false {
             return Arc::new(GoCell::new(Some("[signal 0xc0000005 code=0x0 ".to_string())));
         } else if false && false {
             return Arc::new(GoCell::new(Some("[signal SIGSEGV: segmentation violation code=0x2 ".to_string())));
@@ -927,10 +929,10 @@ pub fn signal() -> Arc<GoCell<Option<String>>> {
         }
 }
 
-pub fn report(mut text: Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<String>>> {
+pub fn report(crash: Arc<GoCell<Option<String>>>, mut text: Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<String>>> {
     { let (__tmp_0, __tmp_1, __tmp_2) = strings::cut(Arc::new(GoCell::new(Some({ let __arg_holder = text.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some("\n\ngoroutine ".to_string())))); let __moved_tmp_0 = { let mut __guard = __tmp_0.lock().unwrap(); __guard.take() }; *text.lock().unwrap() = __moved_tmp_0; };
     { let (__tmp_0, __tmp_1, __tmp_2) = strings::cut(Arc::new(GoCell::new(Some({ let __arg_holder = text.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some("\n\nruntime stack:".to_string())))); let __moved_tmp_0 = { let mut __guard = __tmp_0.lock().unwrap(); __guard.take() }; *text.lock().unwrap() = __moved_tmp_0; };
-    { let new_val = strings::replace_all(Arc::new(GoCell::new(Some({ let __arg_holder = text.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), signal(), Arc::new(GoCell::new(Some("[this system's signal ".to_string())))); let __moved_val = { let mut __guard = new_val.lock().unwrap(); __guard.take() }; *text.lock().unwrap() = __moved_val; };
+    { let new_val = strings::replace_all(Arc::new(GoCell::new(Some({ let __arg_holder = text.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), signal(Arc::new(GoCell::new(Some({ let __arg_holder = crash.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))), Arc::new(GoCell::new(Some("[this system's signal ".to_string())))); let __moved_val = { let mut __guard = new_val.lock().unwrap(); __guard.take() }; *text.lock().unwrap() = __moved_val; };
     strings::trim_space({ let __recv = { let __global_ptr = (*stack_1.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }; let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.replace_all_string(
         { let __recv = { let __global_ptr = (*address_1.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }; let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.replace_all_string(Arc::new(GoCell::new(Some({ let __arg_holder = text.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some("$1".to_string())))); __result },
         Arc::new(GoCell::new(Some("runtime: stack".to_string()))),
@@ -1010,7 +1012,10 @@ fn main() {
             { let new_val = { let __recv = exit.clone(); let __recv_ptr: *mut exec_ExitError = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut exec_ExitError }; let __result = unsafe { &mut *__recv_ptr }.exit_code(); __result }; *code.lock().unwrap() = Some(new_val); };;
         }
     }
-        print!("{}: exit {}\n{}{}\n", format!("{}", (*c.name.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", { let __v = (*code.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", (*{ let __recv = out.clone(); let __recv_ptr: *const bytes::buffer::Buffer = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const bytes::buffer::Buffer }; let __result = unsafe { &*__recv_ptr }.string(); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", (*report({ let __recv = errs.clone(); let __recv_ptr: *const bytes::buffer::Buffer = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const bytes::buffer::Buffer }; let __result = unsafe { &*__recv_ptr }.string(); __result }).lock().unwrap().as_ref().unwrap())));
+        print!("{}: exit {}\n{}{}\n", format!("{}", (*c.name.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", { let __v = (*code.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", (*{ let __recv = out.clone(); let __recv_ptr: *const bytes::buffer::Buffer = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const bytes::buffer::Buffer }; let __result = unsafe { &*__recv_ptr }.string(); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", (*{ let __call_arg1 = { let __recv = errs.clone(); let __recv_ptr: *const bytes::buffer::Buffer = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const bytes::buffer::Buffer }; let __result = unsafe { &*__recv_ptr }.string(); __result }; report(
+    Arc::new(GoCell::new(Some({ let __selector_holder = c.name.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }))),
+    __call_arg1
+) }.lock().unwrap().as_ref().unwrap())));
     } }
 }
 

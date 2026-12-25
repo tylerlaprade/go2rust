@@ -122,8 +122,10 @@ var (
 	stack   = regexp.MustCompile(`(?m)^runtime: .*stack=\[0x[0-9a-f]+, 0x[0-9a-f]+\]$`)
 )
 
-func signal() string {
+func signal(crash string) string {
 	switch {
+	case runtime.GOOS == "windows" && strings.HasPrefix(crash, "nil write"):
+		return "[signal 0xc0000005 code=0x1 "
 	case runtime.GOOS == "windows":
 		return "[signal 0xc0000005 code=0x0 "
 	case runtime.GOOS == "darwin" && runtime.GOARCH == "arm64":
@@ -133,10 +135,10 @@ func signal() string {
 	}
 }
 
-func report(text string) string {
+func report(crash, text string) string {
 	text, _, _ = strings.Cut(text, "\n\ngoroutine ")
 	text, _, _ = strings.Cut(text, "\n\nruntime stack:")
-	text = strings.ReplaceAll(text, signal(), "[this system's signal ")
+	text = strings.ReplaceAll(text, signal(crash), "[this system's signal ")
 	return strings.TrimSpace(stack.ReplaceAllString(address.ReplaceAllString(text, "$1"), "runtime: stack"))
 }
 
@@ -165,6 +167,6 @@ func main() {
 		if exit, ok := errors.AsType[*exec.ExitError](cmd.Run()); ok {
 			code = exit.ExitCode()
 		}
-		fmt.Printf("%s: exit %d\n%s%s\n", c.name, code, out.String(), report(errs.String()))
+		fmt.Printf("%s: exit %d\n%s%s\n", c.name, code, out.String(), report(c.name, errs.String()))
 	}
 }
