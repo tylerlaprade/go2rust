@@ -10563,6 +10563,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/recover_through_deferred_func_values"
 }
 
+@test "XFAIL: recover_works_when_a_goroutine_changes_threads" {
+    run_xfail_test "tests/XFAIL/recover_works_when_a_goroutine_changes_threads"
+}
+
 @test "XFAIL: reflect_call_and_make_func" {
     run_xfail_test "tests/XFAIL/reflect_call_and_make_func"
 }
