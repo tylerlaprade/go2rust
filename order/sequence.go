@@ -505,8 +505,7 @@ func (s *scan) literal(slot *ast.Expr, x *ast.CompositeLit) (operand, *step) {
 		return operand{}, own
 	}
 	var o operand
-	for _, el := range elements(x, t) {
-		v := s.expr(el.slot, el.typ)
+	for _, v := range inSource(p.written(x, t), p.elements(x, t), func(el target) operand { return s.expr(el.slot, el.typ) }) {
 		o.early = append(o.early, v.early...)
 		o.mid = append(o.mid, v.run()...)
 	}
@@ -518,24 +517,64 @@ type target struct {
 	typ  types.Type
 }
 
-func elements(x *ast.CompositeLit, t types.Type) []target {
+// inSource scans a literal's elements in the order Rust writes them, which
+// is when it runs them, and gives what each scan gave in the source's
+// order, which is when gc runs them. The two differ when the promoted
+// fields of one embedded field are apart.
+func inSource[T any](written, source []target, scan func(target) T) []T {
+	scanned := map[*ast.Expr]T{}
+	for _, el := range written {
+		scanned[el.slot] = scan(el)
+	}
+	var out []T
+	for _, el := range source {
+		out = append(out, scanned[el.slot])
+	}
+	return out
+}
+
+// written are a literal's elements in the order Rust writes them.
+func (p *pass) written(x *ast.CompositeLit, t types.Type) []target {
+	st, ok := t.(*types.Struct)
+	if !ok {
+		return p.elements(x, t)
+	}
+	nested := &ast.CompositeLit{Elts: facts.NestedElts(x, st, p.pkg)}
+	var out []target
+	for i, el := range p.elements(nested, t) {
+		if in, ok := (*el.slot).(*ast.CompositeLit); ok && p.info.Types[in].Type == nil {
+			key := nested.Elts[i].(*ast.KeyValueExpr).Key.(*ast.Ident)
+			out = append(out, p.written(in, underCore(field(st, key.Name).Type()))...)
+			continue
+		}
+		out = append(out, el)
+	}
+	return out
+}
+
+func field(st *types.Struct, name string) *types.Var {
+	for f := range st.Fields() {
+		if f.Name() == name {
+			return f
+		}
+	}
+	return nil
+}
+
+func (p *pass) elements(x *ast.CompositeLit, t types.Type) []target {
 	var out []target
 	for i := range x.Elts {
-		slot := &x.Elts[i]
-		key := ""
-		if kv, ok := x.Elts[i].(*ast.KeyValueExpr); ok {
-			slot = &kv.Value
-			if id, ok := kv.Key.(*ast.Ident); ok {
-				key = id.Name
-			}
+		el := target{slot: &x.Elts[i]}
+		kv, keyed := x.Elts[i].(*ast.KeyValueExpr)
+		if keyed {
+			el.slot = &kv.Value
 		}
-		el := target{slot: slot}
 		switch t := t.(type) {
 		case *types.Struct:
-			for j := 0; j < t.NumFields(); j++ {
-				if (key == "" && j == i) || (key != "" && t.Field(j).Name() == key) {
-					el.typ = t.Field(j).Type()
-				}
+			if !keyed {
+				el.typ = t.Field(i).Type()
+			} else if f := p.info.Uses[kv.Key.(*ast.Ident)]; f != nil {
+				el.typ = f.Type()
 			}
 		case *types.Slice:
 			el.typ = t.Elem()
@@ -547,7 +586,9 @@ func elements(x *ast.CompositeLit, t types.Type) []target {
 	return out
 }
 
-func (p *pass) valuesOf(v target) []target {
+// valuesOf are the values a literal's elements give, those of literals in
+// it included, in the order elements gives a literal's.
+func (p *pass) valuesOf(v target, elements func(*ast.CompositeLit, types.Type) []target) []target {
 	x, ok := ast.Unparen(*v.slot).(*ast.CompositeLit)
 	if !ok || isIface(v.typ) {
 		return []target{v}
@@ -560,7 +601,7 @@ func (p *pass) valuesOf(v target) []target {
 	}
 	var out []target
 	for _, el := range elements(x, t) {
-		out = append(out, p.valuesOf(el)...)
+		out = append(out, p.valuesOf(el, elements)...)
 	}
 	return out
 }
@@ -585,8 +626,8 @@ func (s *scan) static(v target) sequence {
 			break
 		}
 		var seq sequence
-		for _, el := range elements(x, t) {
-			seq = append(seq, s.static(el)...)
+		for _, el := range inSource(p.written(x, t), p.elements(x, t), s.static) {
+			seq = append(seq, el...)
 		}
 		return seq
 	}

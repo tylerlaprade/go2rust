@@ -1,4 +1,3 @@
-complit2.go	exit	issue 720
 deferfin.go	exit/ok	the collector scans stacks conservatively, so an unused object may live on
 finprofiled.go	exit	runtime.MemProfile needs a heap profile, and the runtime keeps none
 fixedbugs/bug424.go	build	issue 724

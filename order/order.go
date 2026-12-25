@@ -986,9 +986,9 @@ func (s *scan) deferred(x *ast.CallExpr) sequence {
 				arg.typ = sig.Params().At(i).Type()
 			}
 		}
-		for _, v := range p.valuesOf(arg) {
-			o := s.expr(v.slot, v.typ)
-			add(*v.slot, v.typ, o)
+		values := p.valuesOf(arg, p.elements)
+		for i, o := range inSource(p.valuesOf(arg, p.written), values, func(v target) operand { return s.expr(v.slot, v.typ) }) {
+			add(*values[i].slot, values[i].typ, o)
 		}
 	}
 	var fun operand

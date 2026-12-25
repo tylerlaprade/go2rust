@@ -400,7 +400,8 @@ func (e *Emitter) elements(x *ast.CompositeLit, elem types.Type, n int64) ([]str
 
 // structLit is T{f: v}: every field present, the unnamed ones zero. The
 // fields are written in the literal's order, the order Rust evaluates
-// them in, as Go does.
+// them in, as Go does. A promoted field is written in a literal of the
+// embedded field that has it.
 func (e *Emitter) structLit(x *ast.CompositeLit, t types.Type, st *types.Struct) string {
 	if _, ok := types.Unalias(t).(*types.TypeParam); ok {
 		// A literal of a type parameter whose core type is a struct: the
@@ -411,7 +412,7 @@ func (e *Emitter) structLit(x *ast.CompositeLit, t types.Type, st *types.Struct)
 		return e.wrap(e.structLit(x, base, st), t)
 	}
 	var fields []string
-	for i, el := range x.Elts {
+	for i, el := range facts.NestedElts(x, st, e.pkg) {
 		if kv, ok := el.(*ast.KeyValueExpr); ok {
 			name := kv.Key.(*ast.Ident).Name
 			for j := 0; j < st.NumFields(); j++ {

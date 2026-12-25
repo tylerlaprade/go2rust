@@ -10627,6 +10627,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/println_of_type_parameters"
 }
 
+@test "XFAIL: promoted_fields_in_composite_literals" {
+    run_xfail_test "tests/XFAIL/promoted_fields_in_composite_literals"
+}
+
 @test "XFAIL: promoted_nil_receiver_error_goroutines" {
     run_xfail_test "tests/XFAIL/promoted_nil_receiver_error_goroutines"
 }

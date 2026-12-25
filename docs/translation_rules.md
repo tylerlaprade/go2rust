@@ -271,7 +271,7 @@ The body of a range over a function is a closure, so it cannot leave the code ar
 
 ### 4.2 Composite literals
 
-- `T{f: v, …}` → `T { f: v, …, other: zero() }`, every field present.
+- `T{f: v, …}` → `T { f: v, …, other: zero() }`, every field present. A promoted field is set in its embedded field: `T{a: 1, b: 2}` with `b` in `E` → `T { a: 1, E: E { b: 2, … }, … }`. The fields of `E` are written together, where the first of them is, and the order pass keeps the order Go evaluates them in.
 - `[]T{a, b}` → `gort::Slice::from(vec![a, b])`, `[N]T{…}` → `[a, b, …]`, keyed elements placed at their indexes. `[]T{}` → `gort::Slice::<T>::make(0, 0)`. A package whose slice and map literals nest more than 64 deep raises rustc's recursion limit in its crate root, `#![recursion_limit = "…"]`, since each `vec!` expands inside the one around it.
 - `[N]T{…}` giving fewer than N elements → `{ let mut a = [zero; N]; a[i] = v; …; a }`, each element stored at its index in the literal's order, the order Go evaluates them in; the zeros are not written out one by one.
 - `map[K]V{k: v}` → `gort::Map::from([(k, v)])`; `map[K]V{}` → `gort::Map::<K, V>::new()`.
