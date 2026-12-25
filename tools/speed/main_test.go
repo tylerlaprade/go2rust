@@ -64,9 +64,14 @@ func TestReportShowsEarlierRunsNewestFirst(t *testing.T) {
 	}
 }
 
-func TestSizeLimitRejectsInlineDescriptorBuilders(t *testing.T) {
-	if overSize(size{100, 8755}, stopgapTimesTheSizeOfGo) == nil {
-		t.Error("the size with inlined descriptor builders passed")
+func TestSizeLimitRejectsLostSavings(t *testing.T) {
+	for lost, times := range map[string]int64{
+		"building descriptors in one crate": 8755,
+		"leaving out symbols":               6944,
+	} {
+		if overSize(size{100, times}, stopgapTimesTheSizeOfGo) == nil {
+			t.Errorf("the size without the savings from %s passed", lost)
+		}
 	}
 }
 
