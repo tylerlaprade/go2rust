@@ -41,7 +41,7 @@ pub mod types;
 
 pub use chan::{Chan, RecvChan, SendChan};
 pub use func::{go_spawn, Frame, Framed, Func};
-pub use go::{describe, describe_comparable, describe_instance, describe_interface, describe_method_set, describe_struct, go_offset, prelude, Parts, TypeName, SIZE_FROM_PARTS};
+pub use go::{describe, describe_comparable, describe_instance, describe_interface, describe_method_set, describe_struct, go_offset, link_name, prelude, Parts, TypeName, SIZE_FROM_PARTS};
 pub use print::Printable;
 pub use iface::{Field, GoHash, Iface, Kind, Method, NonEmpty, Receiver, Type, Val};
 pub use map::{Map, MapIter, StrIter};

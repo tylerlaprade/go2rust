@@ -16,6 +16,7 @@ macro_rules! basic {
             name: $name,
             named: $named,
             pkg_path: $pkg,
+            number: "",
             kind: $kind,
             given_size: $size,
             methods: &[],

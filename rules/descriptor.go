@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"go2rust/facts"
 )
@@ -55,7 +56,7 @@ func (e *Emitter) fieldRow(n *types.Named, st *types.Struct, i int) string {
 	name := fieldIdent(st, i)
 	tag := ""
 	if st.Tag(i) != "" {
-		tag = " => " + strconv.Quote(st.Tag(i))
+		tag = " => " + tagLit(st, i)
 	}
 	if f.Name() == "_" {
 		return fmt.Sprintf("        [blank%s %s: %s%s],\n", home, name, e.rustType(f.Type()), tag)
@@ -151,26 +152,35 @@ func (e *Emitter) methodRow(ptr, value *types.Selection) string {
 // descriptorName is the name %T and reflect print for a named type, as a
 // Rust expression: main.Pair[string,int] for an instance of a generic
 // type, spelled by a closure the runtime calls when it first describes
-// the instance.
+// the instance. A type declared in a function has gc's number at the end,
+// which only the names of generic types' instances show.
 func (e *Emitter) descriptorName(n *types.Named) string {
+	base, number := e.definedName(n), ""
+	if i := localTypeNumber(n.Obj()); i > 0 {
+		number = fmt.Sprintf("·%d", i)
+	}
 	tps := facts.TypeParamsOf(n)
 	if len(tps) == 0 {
-		return fmt.Sprintf("%q", e.reflectName(n))
+		return strconv.Quote(base + number)
 	}
 	var args []string
 	for _, tp := range tps {
-		args = append(args, fmt.Sprintf("<%s as GoType>::go_type().name", tparamName(tp)))
-	}
-	base := e.reflectName(n)
-	if i := strings.Index(base, "["); i >= 0 {
-		base = base[:i]
+		args = append(args, "gort::link_name::<"+tparamName(tp)+">()")
 	}
 	// A generic type declared in a generic function: the function's
 	// type arguments, then its own, as gc names it (main.T[int;string]).
 	if outer := len(tps) - n.TypeParams().Len(); outer > 0 && n.TypeParams().Len() > 0 {
-		return fmt.Sprintf("|| format!(\"%s[{};{}]\", [%s].join(\",\"), [%s].join(\",\"))", base, strings.Join(args[:outer], ", "), strings.Join(args[outer:], ", "))
+		return fmt.Sprintf("|| format!(\"%s[{};{}]%s\", [%s].join(\",\"), [%s].join(\",\"))", base, number, strings.Join(args[:outer], ", "), strings.Join(args[outer:], ", "))
 	}
-	return fmt.Sprintf("|| format!(\"%s[{}]\", [%s].join(\",\"))", base, strings.Join(args, ", "))
+	return fmt.Sprintf("|| format!(\"%s[{}]%s\", [%s].join(\",\"))", base, number, strings.Join(args, ", "))
+}
+
+// definedName is a defined type's name after its package's: main.Pair.
+func (e *Emitter) definedName(n *types.Named) string {
+	if n.Obj().Pkg() == nil {
+		return n.Obj().Name()
+	}
+	return n.Obj().Pkg().Name() + "." + n.Obj().Name()
 }
 
 // descriptorPkgPath is reflect's PkgPath of a named type: "main" for a
@@ -393,6 +403,13 @@ func (e *Emitter) typeParts(t types.Type) string {
 	return "gort::Parts::None"
 }
 
+func tagLit(st *types.Struct, i int) string {
+	if !utf8.ValidString(st.Tag(i)) {
+		return unsupported("a struct tag that is not UTF-8", st)
+	}
+	return rustStrLit(st.Tag(i))
+}
+
 // anonStructDecl declares an unnamed struct shape: a struct generic over
 // its fields' types but its fixed fields', T0, T1, …, with its zero
 // value, equality where the types compare, and descriptor, whose name
@@ -427,7 +444,7 @@ func (e *Emitter) anonStructDecl(st *types.Struct) string {
 		if !f.Exported() {
 			pkg = packagePath(f.Pkg())
 		}
-		fieldDescs = append(fieldDescs, fmt.Sprintf("gort::Field::new::<%s>(%q, std::mem::offset_of!(Self, %s), %q, %v, %q)", ft, f.Name(), fi, pkg, f.Embedded(), st.Tag(i)))
+		fieldDescs = append(fieldDescs, fmt.Sprintf("gort::Field::new::<%s>(%q, std::mem::offset_of!(Self, %s), %q, %v, %s)", ft, f.Name(), fi, pkg, f.Embedded(), tagLit(st, i)))
 		if i > 0 {
 			nameFmt.WriteString("; ")
 		}
@@ -508,102 +525,4 @@ func methodEntry(m *types.Func, wrapper, sig string) string {
 		return fmt.Sprintf("gort::Method::opaque(%q, %s as %s)", dynamicKey(m), wrapper, sig)
 	}
 	return fmt.Sprintf("gort::Method::new(%q, %s as %s)", dynamicKey(m), wrapper, sig)
-}
-
-// reflectName is a type as reflect and %T print it: packages by name,
-// struct { A int; B string }, interface { M() }, type arguments as
-// [string,int].
-func (e *Emitter) reflectName(t types.Type) string {
-	switch t := types.Unalias(t).(type) {
-	case *types.Named:
-		s := t.Obj().Name()
-		if t.Obj().Pkg() != nil {
-			s = t.Obj().Pkg().Name() + "." + s
-		}
-		if t.TypeArgs().Len() > 0 {
-			var args []string
-			for i := 0; i < t.TypeArgs().Len(); i++ {
-				args = append(args, e.reflectName(t.TypeArgs().At(i)))
-			}
-			s += "[" + strings.Join(args, ",") + "]"
-		}
-		return s
-	case *types.Pointer:
-		return "*" + e.reflectName(t.Elem())
-	case *types.Slice:
-		return "[]" + e.reflectName(t.Elem())
-	case *types.Array:
-		return fmt.Sprintf("[%d]%s", t.Len(), e.reflectName(t.Elem()))
-	case *types.Map:
-		return "map[" + e.reflectName(t.Key()) + "]" + e.reflectName(t.Elem())
-	case *types.Chan:
-		switch t.Dir() {
-		case types.SendOnly:
-			return "chan<- " + e.reflectName(t.Elem())
-		case types.RecvOnly:
-			return "<-chan " + e.reflectName(t.Elem())
-		}
-		return "chan " + e.reflectName(t.Elem())
-	case *types.Signature:
-		return "func" + e.reflectSig(t)
-	case *types.Struct:
-		if t.NumFields() == 0 {
-			return "struct {}"
-		}
-		var fs []string
-		for i := 0; i < t.NumFields(); i++ {
-			f := t.Field(i)
-			s := f.Name() + " " + e.reflectName(f.Type())
-			if f.Embedded() {
-				s = e.reflectName(f.Type())
-			}
-			if tag := t.Tag(i); tag != "" {
-				s += " " + strconv.Quote(tag)
-			}
-			fs = append(fs, s)
-		}
-		return "struct { " + strings.Join(fs, "; ") + " }"
-	case *types.Interface:
-		if t.NumMethods() == 0 {
-			return "interface {}"
-		}
-		var ms []string
-		for i := 0; i < t.NumMethods(); i++ {
-			m := t.Method(i)
-			name := m.Name()
-			if !m.Exported() && m.Pkg() != nil {
-				// An unexported method by its package's name, as a type.
-				name = e.qualifier(m.Pkg()) + "." + name
-			}
-			ms = append(ms, name+e.reflectSig(m.Type().(*types.Signature)))
-		}
-		return "interface { " + strings.Join(ms, "; ") + " }"
-	}
-	return types.TypeString(t, e.qualifier)
-}
-
-// reflectSig is a signature as reflect prints it: (int, ...string) (int, error).
-func (e *Emitter) reflectSig(sig *types.Signature) string {
-	var ps []string
-	for i := 0; i < sig.Params().Len(); i++ {
-		pt := sig.Params().At(i).Type()
-		if sig.Variadic() && i == sig.Params().Len()-1 {
-			ps = append(ps, "..."+e.reflectName(pt.(*types.Slice).Elem()))
-			continue
-		}
-		ps = append(ps, e.reflectName(pt))
-	}
-	s := "(" + strings.Join(ps, ", ") + ")"
-	var rs []string
-	for i := 0; i < sig.Results().Len(); i++ {
-		rs = append(rs, e.reflectName(sig.Results().At(i).Type()))
-	}
-	switch len(rs) {
-	case 0:
-	case 1:
-		s += " " + rs[0]
-	default:
-		s += " (" + strings.Join(rs, ", ") + ")"
-	}
-	return s
 }

@@ -380,7 +380,7 @@ fn foreign_name(name: &str, pkg: &'static str) -> *const u8 {
 
 /// The name and package of a method key, `Name(sig) results` or
 /// `path/to/pkg.name(sig) results` for an unexported one.
-fn split_key(key: &'static str) -> (&'static str, &'static str) {
+pub(crate) fn split_key(key: &'static str) -> (&'static str, &'static str) {
     let head = &key[..key.find('(').unwrap_or(key.len())];
     match head.rfind('.') {
         Some(i) => (&head[i + 1..], &head[..i]),
@@ -603,6 +603,7 @@ fn made_descriptor(a: &AbiType) -> &'static Type {
         name: Box::leak(a.string().into_boxed_str()),
         named: "",
         pkg_path: "",
+        number: "",
         kind,
         given_size: a.size_,
         methods: Box::leak(methods.into_boxed_slice()),

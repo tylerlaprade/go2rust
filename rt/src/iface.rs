@@ -140,6 +140,9 @@ pub struct Type {
     /// path.
     pub named: &'static str,
     pub pkg_path: &'static str,
+    /// A type declared in a function: gc's number of it, "·3", which its
+    /// link name ends with (link_name).
+    pub number: &'static str,
     pub kind: Kind,
     pub given_size: usize,
     /// The methods called through interfaces, sorted by name.

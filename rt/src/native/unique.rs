@@ -50,7 +50,7 @@ impl<T: Copy + 'static> Handle<T> {
 
 impl<T: GoType + Zero> GoType for Handle<T> {
     fn go_type() -> &'static Type {
-        let name = || format!("unique.Handle[{}]", T::go_type().name);
+        let name = || format!("unique.Handle[{}]", crate::go::link_name::<T>());
         describe_comparable::<Self>(name, "unique", Kind::Struct, 8, <Self as crate::native::RuntimeMethods>::value_methods, Parts::None)
     }
     fn ptr_methods() -> Vec<crate::iface::Method> {

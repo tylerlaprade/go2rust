@@ -10843,6 +10843,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/time_zones_from_embedded_tzdata"
 }
 
+@test "XFAIL: type_arguments_named_by_import_path" {
+    run_xfail_test "tests/XFAIL/type_arguments_named_by_import_path"
+}
+
 @test "XFAIL: type_assertion_missing_unexported_method" {
     run_xfail_test "tests/XFAIL/type_assertion_missing_unexported_method"
 }

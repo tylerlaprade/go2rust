@@ -522,6 +522,131 @@ fn type_name(name: &'static str, pkg_path: &str) -> &'static str {
     }
 }
 
+/// A type's name without the number at its end, "·3", that gc gives a
+/// type declared in a function, and the number.
+fn split_number(name: &'static str) -> (&'static str, &'static str) {
+    match name.trim_end_matches(|c: char| c.is_ascii_digit()).strip_suffix('·') {
+        Some(base) => name.split_at(base.len()),
+        None => (name, ""),
+    }
+}
+
+/// The name an instance of a generic type gives its type argument T.
+pub fn link_name<T: GoType>() -> String {
+    link_name_of(T::go_type())
+}
+
+/// A type's name as gc's linker has it (LinkString): packages by their
+/// paths, unexported fields and methods with theirs, types declared in
+/// functions with their numbers, and an embedded field's name where it is
+/// not its type's.
+fn link_name_of(t: &'static Type) -> String {
+    let of = |f: Option<fn() -> &'static Type>| link_name_of(f.expect("a composite type's descriptor without its element")());
+    let list = |ts: &[&'static Type]| ts.iter().map(|t| link_name_of(t)).collect::<Vec<_>>().join(", ");
+    if !t.pkg_path.is_empty() {
+        return format!("{}.{}{}", path_prefix(t.pkg_path), t.named, t.number);
+    }
+    match t.kind {
+        Kind::Pointer => format!("*{}", of(t.elem)),
+        Kind::Slice => format!("[]{}", of(t.elem)),
+        Kind::Array => format!("[{}]{}", t.len, of(t.elem)),
+        Kind::Map => format!("map[{}]{}", of(t.key), of(t.elem)),
+        Kind::Chan => chan_name(t.chan_dir, &of(t.elem)),
+        Kind::Func => {
+            let mut params = list(t.params);
+            if let (true, Some((last, rest))) = (t.variadic, t.params.split_last()) {
+                let comma = if rest.is_empty() { "" } else { ", " };
+                params = format!("{}{comma}...{}", list(rest), of(last.elem));
+            }
+            match t.results {
+                [] => format!("func({params})"),
+                [r] => format!("func({params}) {}", link_name_of(r)),
+                rs => format!("func({params}) ({})", list(rs)),
+            }
+        }
+        Kind::Struct if !t.fields.is_empty() => {
+            let mut spelled = &t.name["struct { ".len()..];
+            let fields: Vec<String> = t.fields.iter().map(|f| link_field(f, &mut spelled)).collect();
+            format!("struct {{ {} }}", fields.join("; "))
+        }
+        Kind::Interface if t.name.starts_with("interface { ") => {
+            let method = |(key, typ): (&&'static str, &fn() -> &'static Type)| {
+                let (name, pkg) = crate::abi::split_key(key);
+                let sig = link_name_of(typ());
+                format!("{}{}", link_member(name, pkg), &sig["func".len()..])
+            };
+            let mut methods: Vec<_> = t.imethods.iter().zip(t.itypes).collect();
+            methods.sort_by_key(|(key, _)| {
+                let (name, pkg) = crate::abi::split_key(key);
+                (!pkg.is_empty(), name, pkg)
+            });
+            format!("interface {{ {} }}", methods.into_iter().map(method).collect::<Vec<_>>().join("; "))
+        }
+        _ => t.name.to_string(),
+    }
+}
+
+/// A field in its unnamed struct type's link name. `spelled` is what the
+/// type's own name has from this field on, which quotes the tag as Go
+/// does.
+fn link_field(f: &Field, spelled: &mut &'static str) -> String {
+    let t = (f.typ)();
+    let plain = if f.embedded { t.name.len() } else { f.name.len() + 1 + t.name.len() };
+    let tag = if f.tag.is_empty() { 0 } else { quoted_len(&spelled[plain + 1..]) + 1 };
+    let (tag, rest) = spelled[plain..].split_at(tag);
+    *spelled = rest.strip_prefix("; ").unwrap_or(rest);
+    let of = if t.kind == Kind::Pointer && t.named.is_empty() { t.elem.expect("a pointer type's descriptor without its element")() } else { t };
+    let own = f.embedded && of.named == f.name && of.number.is_empty() && !of.pkg_path.is_empty() && (f.pkg.is_empty() || f.pkg == of.pkg_path);
+    let name = match (own, f.embedded) {
+        (true, _) => String::new(),
+        (false, true) => link_member(f.name, f.pkg) + " = ",
+        (false, false) => link_member(f.name, f.pkg) + " ",
+    };
+    format!("{name}{}{tag}", link_name_of(t))
+}
+
+/// The length of the quoted string that `s` starts with.
+fn quoted_len(s: &str) -> usize {
+    let mut escaped = true;
+    let end = s.bytes().position(|b| {
+        let end = b == b'"' && !escaped;
+        escaped = b == b'\\' && !escaped;
+        end
+    });
+    end.expect("a quoted tag") + 1
+}
+
+/// A field's or method's name, an unexported one with its package.
+fn link_member(name: &str, pkg: &str) -> String {
+    if pkg.is_empty() { name.to_string() } else { format!("{}.{name}", path_prefix(pkg)) }
+}
+
+/// A package's path as gc's symbols have it (objabi.PathToPrefix): a dot
+/// after the last slash, and any byte that is not printable ASCII, a
+/// quote or a percent sign as %xx.
+fn path_prefix(path: &str) -> String {
+    let last = path.rfind('/').map_or(0, |i| i + 1);
+    let mut s = String::with_capacity(path.len());
+    for (i, b) in path.bytes().enumerate() {
+        if b <= b' ' || (b == b'.' && i >= last) || b == b'%' || b == b'"' || b >= 0x7f {
+            s.push_str(&format!("%{b:02x}"));
+        } else {
+            s.push(b as char);
+        }
+    }
+    s
+}
+
+/// A channel type's name: `chan (<-chan int)` needs its parentheses.
+fn chan_name(dir: u8, elem: &str) -> String {
+    match dir {
+        crate::chan::RECV => format!("<-chan {elem}"),
+        crate::chan::SEND => format!("chan<- {elem}"),
+        _ if elem.starts_with("<-chan ") => format!("chan ({elem})"),
+        _ => format!("chan {elem}"),
+    }
+}
+
 /// `*T` and `new(T)` for T's descriptor.
 fn ptr_of<T: GoType + Zero>() -> Option<PtrTo> {
     Some(PtrTo { typ: <Ptr<T> as GoType>::go_type, new: new_erased::<T> })
@@ -570,7 +695,7 @@ fn layout<T: GoType + Zero>() -> &'static ValueLayout {
 }
 
 fn build(layout: &ValueLayout, name: String, pkg_path: &'static str, kind: Kind, size: usize, methods: Vec<Method>, parts: Parts, eq: Option<EqualAt>, hash: Option<HashAt>, ptr: Option<PtrTo>) -> Type {
-    let name: &'static str = Box::leak(name.into_boxed_str());
+    let (name, number) = split_number(Box::leak(name.into_boxed_str()));
     let named = type_name(name, pkg_path);
     let methods = sorted(methods);
     let (mut elem, mut key, mut len, mut fields, mut ops, mut chan_dir) = (None, None, 0, &[][..], Ops::None, crate::chan::BOTH);
@@ -605,6 +730,7 @@ fn build(layout: &ValueLayout, name: String, pkg_path: &'static str, kind: Kind,
         name,
         named,
         pkg_path,
+        number,
         kind,
         given_size: size,
         methods,
@@ -904,12 +1030,7 @@ impl<T: GoType + Zero + Clone + Send + 'static, const D: u8> GoType for Chan<T, 
         if let Some(t) = cached(id) {
             return t;
         }
-        let dir = match D {
-            crate::chan::RECV => "<-chan ",
-            crate::chan::SEND => "chan<- ",
-            _ => "chan ",
-        };
-        let t = build(layout::<Self>(), format!("{dir}{}", T::go_type().name), "", Kind::Chan, 8, Vec::new(), Parts::chan_of::<T>(D), Some(eq_at::<Self>), Some(hash_at::<Self>), ptr_of::<Self>());
+        let t = build(layout::<Self>(), chan_name(D, T::go_type().name), "", Kind::Chan, 8, Vec::new(), Parts::chan_of::<T>(D), Some(eq_at::<Self>), Some(hash_at::<Self>), ptr_of::<Self>());
         cache(id, t)
     }
 }

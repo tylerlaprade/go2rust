@@ -4,7 +4,7 @@ use super::*;
 use gort::prelude::*;
 
 go_metadata! {
-    struct node<K: [GoValue + GoEq], V: [GoValue]>(|| format!("main.node[{}]", [<K as GoType>::go_type().name, <V as GoType>::go_type().name].join(",")), "main", gort::SIZE_FROM_PARTS, instance) {
+    struct node<K: [GoValue + GoEq], V: [GoValue]>(|| format!("main.node[{}]", [gort::link_name::<K>(), gort::link_name::<V>()].join(",")), "main", gort::SIZE_FROM_PARTS, instance) {
         private key: K,
         private value: V,
         private prev: Ptr<node<K, V>>,
@@ -13,7 +13,7 @@ go_metadata! {
 }
 
 go_metadata! {
-    struct Cache<K: [GoValue + GoEq], V: [GoValue]>(|| format!("main.Cache[{}]", [<K as GoType>::go_type().name, <V as GoType>::go_type().name].join(",")), "main", gort::SIZE_FROM_PARTS, plain) {
+    struct Cache<K: [GoValue + GoEq], V: [GoValue]>(|| format!("main.Cache[{}]", [gort::link_name::<K>(), gort::link_name::<V>()].join(",")), "main", gort::SIZE_FROM_PARTS, plain) {
         private capacity: isize,
         private items: gort::Map<K, Ptr<node<K, V>>>,
         private root: node<K, V>,

@@ -253,7 +253,7 @@ impl<T: 'static> Pointer<T> {
 
 impl<T: GoType + Zero> GoType for Pointer<T> {
     fn go_type() -> &'static Type {
-        let name = || format!("atomic.Pointer[{}]", T::go_type().name);
+        let name = || format!("atomic.Pointer[{}]", crate::go::link_name::<T>());
         describe_comparable::<Self>(name, "sync/atomic", Kind::Struct, 8, <Self as crate::native::RuntimeMethods>::value_methods, Parts::None)
     }
     fn ptr_methods() -> Vec<crate::iface::Method> {

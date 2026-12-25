@@ -126,6 +126,7 @@ pub static NATIVE_ERROR: Type = Type {
     name: "*errors.errorString",
     named: "",
     pkg_path: "",
+    number: "",
     kind: Kind::Pointer,
     given_size: 8,
     methods: &[Method { name: "Error() string", f: Wrapper::new(&(native_error_error as fn(Receiver) -> GoString)), typ: <fn(Receiver) -> GoString as crate::go::MethodFn>::func_type, bind: crate::go::bind_erased::<fn(Receiver) -> GoString> }],

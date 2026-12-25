@@ -589,18 +589,13 @@ func (e *Emitter) neededBy(t types.Type) string {
 }
 
 // assertedName is the name of the interface type t in an assertion's
-// panic: as reflect spells it, or, when it mentions type parameters, its
-// descriptor's name, which the instance's type arguments spell.
+// panic: a defined type's own, and otherwise its descriptor's, which the
+// runtime spells from the types it mentions.
 func (e *Emitter) assertedName(t types.Type) string {
-	if hasTypeParam(t) {
-		return "&<" + e.rustType(t) + " as GoType>::go_type().name"
+	if n, ok := types.Unalias(t).(*types.Named); ok && !hasTypeParam(t) && n.TypeArgs().Len() == 0 {
+		return strconv.Quote(e.definedName(n))
 	}
-	return strconv.Quote(e.reflectName(t))
-}
-
-// qualifier writes type names as Go's %T does: by package name.
-func (e *Emitter) qualifier(p *types.Package) string {
-	return p.Name()
+	return "&<" + e.rustType(t) + " as GoType>::go_type().name"
 }
 
 // ---- Implicit conversions.
@@ -802,27 +797,37 @@ func keySig(sig *types.Signature) string {
 	return key
 }
 
-// localTypeNumber counts the types of one name that a package's functions
-// declare, up to this one: 0 for a type declared outside functions.
+// localTypeNumber is gc's number of a type that a function declares: its
+// place among all those of its package's functions, by file and position,
+// aliases left out. 0 for a type declared outside functions.
 func localTypeNumber(o *types.TypeName) int {
-	if o.Parent() == nil || o.Parent() == o.Pkg().Scope() {
+	pkg := o.Pkg()
+	if pkg == nil || o.Parent() == nil || o.Parent() == pkg.Scope() {
 		return 0
 	}
 	n := 0
-	var count func(s *types.Scope) bool
-	count = func(s *types.Scope) bool {
-		for i := 0; i < s.NumChildren(); i++ {
-			c := s.Child(i)
-			if _, ok := c.Lookup(o.Name()).(*types.TypeName); ok {
+	var count func(s *types.Scope, upTo token.Pos)
+	count = func(s *types.Scope, upTo token.Pos) {
+		for _, name := range s.Names() {
+			t, ok := s.Lookup(name).(*types.TypeName)
+			if !ok || t.IsAlias() || upTo.IsValid() && t.Pos() > upTo {
+				continue
+			}
+			if _, param := t.Type().(*types.TypeParam); !param {
 				n++
 			}
-			if c == o.Parent() || count(c) {
-				return true
-			}
 		}
-		return false
+		for c := range s.Children() {
+			count(c, upTo)
+		}
 	}
-	count(o.Pkg().Scope())
+	for file := range pkg.Scope().Children() {
+		if file.Contains(o.Pos()) {
+			count(file, o.Pos())
+			break
+		}
+		count(file, token.NoPos)
+	}
 	return n
 }
 
