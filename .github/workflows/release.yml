@@ -66,6 +66,7 @@ jobs:
           XFAIL/deferred_literals_in_recursion_see_their_own_frames
           XFAIL/runtime_panics_let_go_of_their_locks
           XFAIL/random_panics_and_recovers
+          XFAIL/returns_from_ranges_over_functions_set_results_first
           XFAIL/generic_closures_and_range_bodies_report_go_lines
           channel_close_and_select_semantics
           channel_range_values_changed_in_their_bodies

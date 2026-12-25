@@ -10655,6 +10655,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/reserved_prefix_string_literal_goroutines"
 }
 
+@test "XFAIL: returns_from_ranges_over_functions_set_results_first" {
+    run_xfail_test "tests/XFAIL/returns_from_ranges_over_functions_set_results_first"
+}
+
 @test "XFAIL: returns_report_their_lines_past_removed_code" {
     run_xfail_test "tests/XFAIL/returns_report_their_lines_past_removed_code"
 }
