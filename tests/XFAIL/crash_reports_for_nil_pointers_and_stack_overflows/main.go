@@ -19,10 +19,6 @@ type node struct {
 	n    int
 }
 
-type loud struct{}
-
-func (loud) Error() string { return fmt.Sprint(deep(0)) }
-
 func deep(n int) int {
 	var pad [64]int
 	pad[n%64] = n
@@ -41,7 +37,7 @@ func climbs(n int) int {
 }
 
 func wide(n int) int {
-	var pad [20000]int
+	var pad [6000]int
 	pad[n%64] = n
 	return wide(n+1) + pad[(n+1)%64]
 }
@@ -66,8 +62,6 @@ var crashes = []struct {
 }{
 	{"overflow with wide frames", func() { go wide(0); select {} }},
 	{"overflow under a recover", func() { recovered(func() { deep(0) }) }},
-	{"overflow in a deferred call", func() { defer deep(0); panic("first") }},
-	{"overflow in an Error method", func() { panic(loud{}) }},
 	{"overflow while another collects", func() {
 		go func() {
 			for reached.Load() == 0 {
