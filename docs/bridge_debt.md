@@ -35,7 +35,7 @@ change, and a passing test is not evidence that no bridge debt was added.
 this list shrinks, or that the active source-stdlib target has a measured lower
 `--cargo-check` error count than the last commit that touched it. A flat list
 with no source-package error reduction is a stall, not progress. See
-AGENTS.md → "Strategy: Transpile stdlib, don't bridge it" → "Hard rules" and
+go/AGENTS.md → "Strategy: Transpile stdlib, don't bridge it" → "Hard rules" and
 "Checklist before editing bridge-like code anywhere".
 
 If you must add bridge debt:
