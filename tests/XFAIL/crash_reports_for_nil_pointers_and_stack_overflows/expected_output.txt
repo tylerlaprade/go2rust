@@ -1,0 +1,56 @@
+overflow with wide frames: exit 2
+printed before the crash
+runtime: goroutine stack exceeds 1000000000-byte limit
+runtime: stack
+fatal error: stack overflow
+overflow under a recover: exit 2
+printed before the crash
+runtime: goroutine stack exceeds 1000000000-byte limit
+runtime: stack
+fatal error: stack overflow
+overflow while another collects: exit 2
+printed before the crash
+runtime: goroutine stack exceeds 1000000000-byte limit
+runtime: stack
+fatal error: stack overflow
+deep recursion that returns: exit 0
+printed before the crash
+1000000
+500000
+
+nil read: exit 2
+printed before the crash
+panic: runtime error: invalid memory address or nil pointer dereference
+[this system's signal addr pc]
+nil write in a goroutine: exit 2
+printed before the crash
+panic: runtime error: invalid memory address or nil pointer dereference
+[this system's signal addr pc]
+nil recovered, then another panic: exit 2
+printed before the crash
+recovered runtime error: invalid memory address or nil pointer dereference
+panic: second
+nil panicked again: exit 2
+printed before the crash
+panic: runtime error: invalid memory address or nil pointer dereference [recovered, repanicked]
+[this system's signal addr pc]
+nil replaced: exit 2
+printed before the crash
+panic: runtime error: invalid memory address or nil pointer dereference
+	panic: replaced
+[this system's signal addr pc]
+nil recovered inside another panic: exit 2
+printed before the crash
+recovered runtime error: invalid memory address or nil pointer dereference
+panic: outer
+[this system's signal addr pc]
+nil function: exit 2
+printed before the crash
+panic: runtime error: invalid memory address or nil pointer dereference
+[this system's signal addr pc]
+nil map: exit 2
+printed before the crash
+panic: assignment to entry in nil map
+exit during a nil panic: exit 4
+printed before the crash
+

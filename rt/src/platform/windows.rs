@@ -28,6 +28,34 @@ macro_rules! linked_slice {
 }
 pub(super) use linked_slice;
 
+pub(crate) struct FaultStack;
+
+impl FaultStack {
+    pub(crate) fn of_this_thread() -> Self {
+        use windows_sys::Win32::System::Diagnostics::Debug::{AddVectoredExceptionHandler, EXCEPTION_POINTERS};
+
+        unsafe extern "system" fn overflow(info: *mut EXCEPTION_POINTERS) -> i32 {
+            use windows_sys::Win32::Foundation::EXCEPTION_STACK_OVERFLOW;
+            use windows_sys::Win32::Storage::FileSystem::WriteFile;
+            use windows_sys::Win32::System::Console::{GetStdHandle, STD_ERROR_HANDLE};
+
+            if (*(*info).ExceptionRecord).ExceptionCode != EXCEPTION_STACK_OVERFLOW {
+                return 0;
+            }
+            let message = b"fatal error: stack overflow\n";
+            let mut written = 0;
+            WriteFile(GetStdHandle(STD_ERROR_HANDLE), message.as_ptr(), message.len() as u32, &mut written, null_mut());
+            ExitProcess(2)
+        }
+
+        static WATCH: std::sync::Once = std::sync::Once::new();
+        WATCH.call_once(|| unsafe {
+            assert!(!AddVectoredExceptionHandler(1, Some(overflow)).is_null(), "go2rust: cannot report stack overflow");
+        });
+        Self
+    }
+}
+
 pub(crate) fn reserve(len: usize) -> *mut u8 {
     unsafe { VirtualAlloc(null(), len, MEM_RESERVE, PAGE_READWRITE).cast() }
 }

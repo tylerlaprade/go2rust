@@ -112,3 +112,73 @@ pub(crate) fn inherited_ignore(sig: u32) -> bool {
     let mut old = std::mem::MaybeUninit::<libc::sigaction>::uninit();
     unsafe { libc::sigaction(sig as i32, std::ptr::null(), old.as_mut_ptr()) == 0 && old.assume_init().sa_sigaction == libc::SIG_IGN }
 }
+
+pub(crate) struct FaultStack(*mut u8);
+
+impl FaultStack {
+    const SIZE: usize = 64 << 10;
+
+    pub(crate) fn of_this_thread() -> FaultStack {
+        static WATCHING: std::sync::Once = std::sync::Once::new();
+        let low = reserve(Self::SIZE);
+        if !low.is_null() {
+            unsafe { libc::sigaltstack(&libc::stack_t { ss_sp: low.cast(), ss_flags: 0, ss_size: Self::SIZE }, std::ptr::null_mut()) };
+            WATCHING.call_once(|| FAULTS.iter().for_each(watch));
+        }
+        FaultStack(low)
+    }
+
+    pub(crate) fn holds(&self, p: *const u8) -> bool {
+        let low = self.0 as usize;
+        low != 0 && (low..low + Self::SIZE).contains(&(p as usize))
+    }
+}
+
+impl Drop for FaultStack {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            unsafe {
+                libc::sigaltstack(&libc::stack_t { ss_sp: std::ptr::null_mut(), ss_flags: libc::SS_DISABLE, ss_size: Self::SIZE }, std::ptr::null_mut());
+                libc::munmap(self.0.cast(), Self::SIZE);
+            }
+        }
+    }
+}
+
+struct Fault {
+    signal: i32,
+    before: std::sync::OnceLock<libc::sigaction>,
+}
+
+static FAULTS: [Fault; 2] = [Fault { signal: libc::SIGSEGV, before: std::sync::OnceLock::new() }, Fault { signal: libc::SIGBUS, before: std::sync::OnceLock::new() }];
+
+fn watch(fault: &Fault) {
+    let mut before = std::mem::MaybeUninit::<libc::sigaction>::uninit();
+    let mut ours: libc::sigaction = unsafe { std::mem::zeroed() };
+    ours.sa_flags = libc::SA_SIGINFO | libc::SA_ONSTACK;
+    unsafe { libc::sigfillset(&mut ours.sa_mask) };
+    ours.sa_sigaction = faulted as extern "C" fn(i32, *mut libc::siginfo_t, *mut c_void) as usize;
+    unsafe {
+        if libc::sigaction(fault.signal, std::ptr::null(), before.as_mut_ptr()) == 0 && fault.before.set(before.assume_init()).is_ok() {
+            libc::sigaction(fault.signal, &ours, std::ptr::null_mut());
+        }
+    }
+}
+
+fn overflowed(info: &libc::siginfo_t, interrupted: *const c_void) -> Option<crate::stack::Stack> {
+    let stack = crate::sched::running_stack()?;
+    let touched: *const u8 = unsafe { info.si_addr() }.cast();
+    let no_room = || unsafe { super::stack_pointer_a_signal_found_no_room_at(info, interrupted) }.is_some_and(|sp| stack.has_no_room_for_a_signal(sp));
+    (stack.guard_holds(touched) || no_room()).then_some(stack)
+}
+
+extern "C" fn faulted(signal: i32, info: *mut libc::siginfo_t, interrupted: *mut c_void) {
+    if let Some(stack) = overflowed(unsafe { &*info }, interrupted) {
+        crate::panic::start_crash();
+        stack.print_overflow();
+        unsafe { libc::_exit(2) };
+    }
+    let before = FAULTS.iter().find(|f| f.signal == signal).and_then(|f| f.before.get());
+    let before = before.map_or(std::ptr::null(), std::ptr::from_ref);
+    unsafe { libc::sigaction(signal, before, std::ptr::null_mut()) };
+}

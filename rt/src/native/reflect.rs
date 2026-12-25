@@ -692,6 +692,13 @@ pub fn real_object(obj: *const u8) -> *const u8 {
     real as *const u8
 }
 
+fn method_expr_type(owner: &'static Type, sig: &'static Type) -> &'static Type {
+    let same = |a: &[&'static Type], b: &[&'static Type]| a.len() == b.len() && a.iter().zip(b).all(|(&a, &b)| std::ptr::eq(a, b));
+    let takes_owner_first = |t: &Type| t.params.split_first().is_some_and(|(&first, rest)| std::ptr::eq(first, owner) && same(rest, sig.params));
+    let found = crate::go::described().into_iter().find(|t| t.kind == crate::iface::Kind::Func && t.sig.is_none() && t.variadic == sig.variadic && takes_owner_first(t) && same(t.results, sig.results));
+    found.unwrap_or_else(|| panic!("go2rust: no function type takes a {} and then what {} takes", owner.name, sig.name))
+}
+
 /// The runtime's function object for a method expression's entry, which
 /// reflect's Method.Func holds as its code word (a word holding it is
 /// the function value's object in gc), once for each method.
@@ -699,9 +706,17 @@ fn method_expr_object(code: usize) -> *const u8 {
     if let Some(&r) = REAL.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).get(&code) {
         return r as *const u8;
     }
-    let Some((_, m, true)) = crate::abi::method_of_text(code) else { panic!("go2rust: an odd code word that is not a method's") };
-    let Some((_, make)) = m.expr else { crate::panic::go_panic(Iface::new(GoString::from_vec(format!("go2rust: the method {} has no method expression", m.name).into_bytes()))) };
-    let f = make(m.f);
+    let Some((owner, m, true)) = crate::abi::method_of_text(code) else { panic!("go2rust: an odd code word that is not a method's") };
+    let sig = (m.typ)().sig();
+    let ftyp = method_expr_type(owner, sig);
+    let Ops::Func { make, .. } = ftyp.ops else { panic!("go2rust: {} is not a function type", ftyp.name) };
+    let f = make(std::sync::Arc::new(move |args: Vec<Iface>| {
+        let mut args = args.into_iter();
+        let recv = args.next().expect("reflect: a method expression called without its receiver");
+        let mv = (m.bind)(m.f, owner, unsafe { (owner.boxv)(recv.value_addr()) });
+        let Ops::Func { call, .. } = sig.ops else { unreachable!() };
+        unsafe { call(Gc::as_ptr(&mv) as *const u8, args.collect()) }
+    }), crate::func::Frame::First);
     // SAFETY: the box holds a function value: its object's address.
     let real = unsafe { *(Gc::as_ptr(&f) as *const u8 as *const usize) };
     REAL.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).insert(code, real);

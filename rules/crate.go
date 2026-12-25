@@ -34,7 +34,7 @@ func (e *Emitter) CrateRoot(mods []string, tables string, inits []*types.Initial
 		fmt.Fprintf(&b, "mod %s;\npub use %s::*;\n", m, m)
 	}
 	if tables != "" {
-		fmt.Fprintf(&b, "#[path = %q]\nmod __types%s;\n", TypeTablesFile, ModuleSuffix)
+		fmt.Fprintf(&b, "#[path = %q]\npub mod __types%s;\n", TypeTablesFile, ModuleSuffix)
 	}
 	if runtimeAdapter != "" {
 		fmt.Fprintf(&b, "#[path = %q]\nmod runtime_adapter;\n", runtimeAdapter)
@@ -49,12 +49,12 @@ func (e *Emitter) CrateRoot(mods []string, tables string, inits []*types.Initial
 			b.WriteString("\n" + shapeIfaceDecl(anonIface(t), t))
 		}
 	}
-	if links := e.typeLinks(); len(links) > 0 {
-		b.WriteString("\n// The package's unnamed types, which reflect finds by their strings\n// (gort::abi::typelinks).\ngort::type_links![\n")
-		for _, t := range links {
-			fmt.Fprintf(&b, "    %s,\n", e.rustType(t))
-		}
-		b.WriteString("];\n")
+	described, included := e.typeLinks()
+	if links := sortedKeys(described[""]); len(links) > 0 {
+		b.WriteString("\n// The package's unnamed types, which reflect finds by their strings\n// (gort::abi::typelinks).\ngort::type_links![\n    " + strings.Join(links, ",\n    ") + ",\n];\n")
+	}
+	if lists := sortedKeys(included[""]); len(lists) > 0 {
+		b.WriteString("\ngort::type_lists![\n    " + strings.Join(lists, ",\n    ") + ",\n];\n")
 	}
 	b.WriteString("\n/// The package initializer: the imported packages', then the\n/// package's variables in Go's order, then its init functions.\n")
 	b.WriteString("pub fn init() {\n    static DONE: std::sync::Once = std::sync::Once::new();\n    DONE.call_once(|| {\n")

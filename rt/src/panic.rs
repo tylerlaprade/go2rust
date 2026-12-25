@@ -119,8 +119,8 @@ macro_rules! rt_error_type {
             kind: Kind::String,
             given_size: 16,
             methods: {
-                const ERROR: Method = Method { name: "Error() string", f: Wrapper::new(&($err as fn(Receiver) -> GoString)), typ: <fn(Receiver) -> GoString as crate::go::MethodFn>::func_type, bind: crate::go::bind_erased::<fn(Receiver) -> GoString>, expr: None };
-                const RUNTIME_ERROR: Method = Method { name: "RuntimeError()", f: Wrapper::new(&(rterror_marker as fn(Receiver))), typ: <fn(Receiver) as crate::go::MethodFn>::func_type, bind: crate::go::bind_erased::<fn(Receiver)>, expr: None };
+                const ERROR: Method = Method { name: "Error() string", f: Wrapper::new(&($err as fn(Receiver) -> GoString)), typ: <fn(Receiver) -> GoString as crate::go::MethodFn>::func_type, bind: crate::go::bind_erased::<fn(Receiver) -> GoString> };
+                const RUNTIME_ERROR: Method = Method { name: "RuntimeError()", f: Wrapper::new(&(rterror_marker as fn(Receiver))), typ: <fn(Receiver) as crate::go::MethodFn>::func_type, bind: crate::go::bind_erased::<fn(Receiver)> };
                 if $runtime {
                     &[ERROR, RUNTIME_ERROR]
                 } else {
@@ -193,7 +193,7 @@ pub static NATIVE_ERROR: Type = Type {
     pkg_path: "",
     kind: Kind::Pointer,
     given_size: 8,
-    methods: &[Method { name: "Error() string", f: Wrapper::new(&(native_error_error as fn(Receiver) -> GoString)), typ: <fn(Receiver) -> GoString as crate::go::MethodFn>::func_type, bind: crate::go::bind_erased::<fn(Receiver) -> GoString>, expr: None }],
+    methods: &[Method { name: "Error() string", f: Wrapper::new(&(native_error_error as fn(Receiver) -> GoString)), typ: <fn(Receiver) -> GoString as crate::go::MethodFn>::func_type, bind: crate::go::bind_erased::<fn(Receiver) -> GoString> }],
     mnames: &["Error() string"],
     given_eq: None,
     given_hash: None,
@@ -239,6 +239,7 @@ pub fn bubble_deadlock(msg: &str) -> ! {
 
 #[cold]
 pub fn nil_deref() -> ! {
+    crate::sched::local().met_a_nil_pointer.set(true);
     runtime_error("invalid memory address or nil pointer dereference")
 }
 
@@ -509,7 +510,8 @@ struct Call {
 }
 
 impl Call {
-    fn new<F: FnOnce() + 'static>(callee: Option<&'static str>, f: F) -> Call {
+    #[inline]
+    fn write<F: FnOnce() + 'static>(slot: &mut std::mem::MaybeUninit<Call>, callee: Option<&'static str>, f: F) {
         unsafe fn take<F: FnOnce()>(captured: *mut usize, run: bool) {
             let f = unsafe { captured.cast::<F>().read() };
             if run {
@@ -517,11 +519,20 @@ impl Call {
             }
         }
         if size_of::<F>() > size_of::<[usize; CAPTURED_WORDS]>() || align_of::<F>() > align_of::<usize>() {
-            return Call::new(callee, Box::new(f) as Box<dyn FnOnce()>);
+            return Call::write(slot, callee, Box::new(f) as Box<dyn FnOnce()>);
         }
-        let mut captured = [std::mem::MaybeUninit::uninit(); CAPTURED_WORDS];
-        unsafe { captured.as_mut_ptr().cast::<F>().write(f) };
-        Call { callee, captured, take: take::<F> }
+        let call = slot.as_mut_ptr();
+        unsafe {
+            (&raw mut (*call).callee).write(callee);
+            (&raw mut (*call).captured).cast::<F>().write(f);
+            (&raw mut (*call).take).write(take::<F>);
+        }
+    }
+
+    fn new<F: FnOnce() + 'static>(callee: Option<&'static str>, f: F) -> Call {
+        let mut call = std::mem::MaybeUninit::uninit();
+        Call::write(&mut call, callee, f);
+        unsafe { call.assume_init() }
     }
 
     fn run(self) {
@@ -554,12 +565,37 @@ impl Defers {
         Defers { local, first: UnsafeCell::new(std::mem::MaybeUninit::uninit()), has_first: Cell::new(false), more: RefCell::new(Vec::new()), range: Cell::new(None), outer, depth: depth_of(outer) + 1 }
     }
 
+    #[inline]
     pub fn push(&self, callee: &'static str, f: impl FnOnce() + 'static) {
-        self.add(Call::new(Some(callee), f))
+        self.write(Some(callee), f)
     }
 
+    #[inline]
     pub fn push_any(&self, f: impl FnOnce() + 'static) {
-        self.add(Call::new(None, f))
+        self.write(None, f)
+    }
+
+    #[inline]
+    fn write(&self, callee: Option<&'static str>, f: impl FnOnce() + 'static) {
+        if self.has_first.get() {
+            return self.more.borrow_mut().push(Call::new(callee, f));
+        }
+        Call::write(unsafe { &mut *self.first.get() }, callee, f);
+        self.has_first.set(true)
+    }
+
+    #[inline]
+    fn run_only(&self) -> bool {
+        if self.range.get().is_some() || !self.more.borrow().is_empty() {
+            return false;
+        }
+        if self.has_first.replace(false) {
+            self.local.pending.set(None);
+            self.local.armed.set(None);
+            let call = unsafe { (*self.first.get()).assume_init_mut() };
+            unsafe { (call.take)(call.captured.as_mut_ptr().cast(), true) }
+        }
+        true
     }
 
     fn add(&self, call: Call) {
@@ -603,6 +639,7 @@ impl Defers {
 }
 
 impl Drop for Defers {
+    #[inline]
     fn drop(&mut self) {
         if self.has_first.get() {
             unsafe { self.first.get_mut().assume_init_drop() }
@@ -618,6 +655,7 @@ fn set_innermost(d: *const Defers) {
     crate::sched::local().defers.set(d)
 }
 
+#[inline]
 fn depth_of(d: *const Defers) -> usize {
     unsafe { d.as_ref() }.map_or(0, |d| d.depth)
 }
@@ -725,6 +763,9 @@ impl Drop for FlushDefers<'_> {
 
 #[inline(always)]
 fn run_calls(d: &Defers) {
+    if d.run_only() {
+        return;
+    }
     if let Some(last) = d.pop() {
         // A deferred call on a return recovers nothing.
         d.local.pending.set(None);
@@ -737,10 +778,12 @@ fn run_calls(d: &Defers) {
 }
 
 /// Runs a function's deferred calls as it returns normally.
+#[inline]
 pub fn run_defers(d: &Defers) {
     run_calls(d)
 }
 
+#[inline]
 pub fn run_defers_at_return(d: &Defers) {
     run_calls(d)
 }
@@ -800,6 +843,15 @@ fn start_panic(value: Iface) -> ! {
     }
 }
 
+#[cfg(go_reports_skipped_drops)]
+fn scope_at(depth: usize) -> *const Defers {
+    let mut at = innermost();
+    while let Some(d) = unsafe { at.as_ref() }.filter(|d| d.depth != depth) {
+        at = d.outer;
+    }
+    at
+}
+
 fn return_from(depth: usize) -> ! {
     let to = panics(|s| {
         let mut s = s.borrow_mut();
@@ -809,8 +861,17 @@ fn return_from(depth: usize) -> ! {
             }
             s.pop();
         }
+        if s.is_empty() {
+            crate::sched::local().met_a_nil_pointer.set(false);
+        }
         Unwinding::ReturningFrom { depth }
     });
+    #[cfg(go_reports_skipped_drops)]
+    let _planted = crate::skipped_drops::Planted;
+    #[cfg(go_reports_skipped_drops)]
+    if let Unwinding::ReturningFrom { depth } = to {
+        crate::skipped_drops::report_frames_below(scope_at(depth));
+    }
     resume_unwind(Box::new(to))
 }
 
@@ -943,6 +1004,10 @@ fn die() -> ! {
     start_crash();
     drop(running);
     panics(|s| s.borrow_mut().iter_mut().for_each(|p| p.unrecovered = None));
+    #[cfg(unix)]
+    if crate::sched::local().met_a_nil_pointer.get() {
+        s.extend_from_slice(format!("[signal {} addr=0x0 pc={:#x}]\n", crate::platform::NIL_POINTER_SIGNAL, nil_deref as *const () as usize).as_bytes());
+    }
     s.push(b'\n');
     s.extend_from_slice(crate::lines::panic_traceback(&crate::lines::stack()).as_bytes());
     crate::print::flush_stdout();

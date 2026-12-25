@@ -87,8 +87,11 @@ ready to run, no worker is idle, and no worker has switched goroutines
 for 10 ms, gc's time slice. Time in collections, which stop every
 thread, does not count toward the 10 ms; a collection does not count as
 a switch either, so a goroutine that allocates or calls `runtime.GC`
-without end does not hold the others back. `runtime.GC` yields after
-its collection, as gc's caller waits while others run. The
+without end does not hold the others back. After a collection a
+program asks for, its goroutine yields, or sleeps for as long as the
+collection took when other workers are running: they wait for the
+collector's lock, which a goroutine that collects in a loop would take
+again before they wake. The
 long-running goroutine keeps its thread, which the OS time-slices, as
 today. Workers beyond `GOMAXPROCS` stop when they next find nothing to
 run. This needs no change to system calls and no preemption, and every
@@ -118,7 +121,10 @@ goroutine bring back the limit near 30,000. Slots have guard pages
 while the process has mappings to spare (the first 16,384 goroutines'
 slots); later slots have none, and a stack that overflows one of those
 runs into the slot below. A goroutine reaches the bottom of its slot
-only past 256 MiB of Rust frames.
+only past 256 MiB of Rust frames. Touching a guard page prints Go's
+`fatal error: stack overflow` and exits with status 2, from a signal
+handler on a stack of its own. The collector never reads a guard page: a
+thread it stopped there is read from the lowest address above it.
 
 ## What stays the same
 

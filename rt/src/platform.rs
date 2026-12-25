@@ -48,6 +48,10 @@ macro_rules! linked_slice {
     }};
 }
 
+pub(crate) fn go_type_lists() -> &'static [fn(&mut crate::abi::TypeLists)] {
+    linked_slice!("go_type_lists", fn(&mut crate::abi::TypeLists))
+}
+
 pub(crate) fn go_types() -> &'static [fn() -> &'static crate::Type] {
     linked_slice!("go_types", fn() -> &'static crate::Type)
 }

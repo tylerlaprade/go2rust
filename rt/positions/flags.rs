@@ -16,11 +16,11 @@ fn missing(given: &str) -> Vec<&'static str> {
 }
 
 fn optimizes(level: &str, given: &str) -> bool {
-    let asked = given.split('\u{1f}').filter_map(|g| match g {
+    let mut asked = given.split('\u{1f}').filter_map(|g| match g {
         "-O" => Some("3"),
         _ => g.strip_prefix("-C").unwrap_or(g).strip_prefix("opt-level="),
     });
-    asked.last().unwrap_or(level) != "0"
+    asked.next_back().unwrap_or(level) != "0"
 }
 
 pub fn missing_here() -> Vec<&'static str> {

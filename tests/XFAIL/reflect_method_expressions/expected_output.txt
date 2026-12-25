@@ -1,0 +1,42 @@
+{11 22} {3 6}
+{12 4} {12 4} {6 2}
+6 2 <nil>
+0 0 negative
+6-2 0 [] 6+2 3 [1 two <nil>]
+func(main.point, string, ...interface {}) string true
+{36 4}
+{6 2} true
+<nil> false
+{9 6}
+written written
+func(main.named) int func(main.named, int)
+1 {k 9}
+{z 26} 42
+[a b c]
+recovered for the method 6
+outer boom{6 2}
+nil receiver panics: value method main.point.Add called using nil *point pointer
+nil receiver called panics: value method main.point.Add called using nil *point pointer
+another type panics: interface conversion: interface {} is func(main.point, main.point) main.point, not func(main.point) main.point
+{7 8}
+main.point Add func(main.point, main.point) main.point func
+main.point Any func(main.point, interface {}) (interface {}, bool) func
+main.point Join func(main.point, string, ...interface {}) string func
+main.point Map func(main.point, func(int) int) main.point func
+main.point Panics func(main.point, string) func
+main.point Split func(main.point) (int, int, error) func
+*main.point Add func(*main.point, main.point) main.point func
+*main.point Any func(*main.point, interface {}) (interface {}, bool) func
+*main.point Join func(*main.point, string, ...interface {}) string func
+*main.point Map func(*main.point, func(int) int) main.point func
+*main.point Move func(*main.point, int) func
+*main.point Panics func(*main.point, string) func
+*main.point Recovers func(*main.point) func
+*main.point Split func(*main.point) (int, int, error) func
+main.pair[string,int] Swap func(main.pair[string,int], int) (int, main.pair[string,int]) func
+*main.pair[string,int] Set func(*main.pair[string,int], string, int) func
+*main.pair[string,int] Swap func(*main.pair[string,int], int) (int, main.pair[string,int]) func
+main.number Twice func(main.number) main.number func
+main.words Len func(main.words) int func
+main.words Less func(main.words, int, int) bool func
+main.words Swap func(main.words, int, int) func

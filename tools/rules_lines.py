@@ -438,9 +438,11 @@ def cargo(
     command: list[str | Path], work: Path, **settings: str
 ) -> subprocess.CompletedProcess[str]:
     done = subprocess.run(
-        ["cargo", *command, "-j", os.environ.get("RULES_JOBS", "2")],
+        ["cargo", *command],
         cwd=work,
-        env=os.environ | settings,
+        env=os.environ
+        | {"CARGO_BUILD_JOBS": os.environ.get("RULES_JOBS", "2")}
+        | settings,
         capture_output=True,
         encoding="utf-8",
         check=False,

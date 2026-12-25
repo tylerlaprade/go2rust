@@ -12,7 +12,7 @@ use crate::mem::{Ptr, UPtr, Zero};
 
 macro_rules! at {
     ($a:ty, $p:expr) => {
-        unsafe { <$a>::from_ptr($p.raw() as *mut _) }
+        unsafe { <$a>::from_ptr($p.check() as *mut _) }
     };
 }
 
@@ -54,7 +54,7 @@ int_funcs!(usize, AtomicUsize, pub fn AddUintptr, pub fn CompareAndSwapUintptr, 
 
 /// The slot an unsafe.Pointer lives in, as a raw address word.
 fn uptr_word(p: &Ptr<UPtr>) -> &'static AtomicPtr<u8> {
-    unsafe { AtomicPtr::from_ptr(p.raw() as *mut *mut u8) }
+    unsafe { AtomicPtr::from_ptr(p.check() as *mut *mut u8) }
 }
 
 pub fn LoadPointer(p: Ptr<UPtr>) -> UPtr {
@@ -283,11 +283,13 @@ impl GoType for Value {
 
 impl Value {
 pub fn Load(p: Ptr<Value>) -> Iface {
+    p.check();
     let _g = VALUE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     p.load().v
 }
 
 fn exchange(p: &Ptr<Value>, v: Iface) -> Option<Iface> {
+    p.check();
     let _g = VALUE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let cur = p.load().v;
     if !cur.is_nil() && !cur.has_type_of(&v) {

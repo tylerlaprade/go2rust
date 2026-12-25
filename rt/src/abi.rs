@@ -696,6 +696,35 @@ macro_rules! type_links {
 // A type of the runtime's own, so that every program has the section.
 crate::type_links![bool];
 
+#[macro_export]
+macro_rules! type_lists {
+    ($($(#[$cfg:meta])* $list:path),* $(,)?) => {
+        $crate::linked_entries!("go_type_lists", GO_TYPE_LISTS_: [fn(&mut $crate::abi::TypeLists); { const N: usize = [$($(#[$cfg])* stringify!($list)),*].len(); N }] = [$($(#[$cfg])* $list),*]);
+    };
+}
+
+crate::type_lists![no_types];
+
+fn no_types(_: &mut TypeLists) {}
+
+#[derive(Default)]
+pub struct TypeLists {
+    waiting: Vec<fn(&mut TypeLists)>,
+    seen: std::collections::HashSet<usize>,
+}
+
+impl TypeLists {
+    pub fn describe<T: crate::go::GoType>(&mut self) {
+        T::go_type();
+    }
+
+    pub fn include(&mut self, list: fn(&mut TypeLists)) {
+        if self.seen.insert(list as usize) {
+            self.waiting.push(list);
+        }
+    }
+}
+
 /// Describes the types the crates list in the section go_types, the
 /// unnamed types each package's code uses (rules' typeLinks), once.
 fn describe_linked() {
@@ -703,6 +732,13 @@ fn describe_linked() {
     DONE.call_once(|| {
         for f in crate::platform::go_types() {
             f();
+        }
+        let mut lists = TypeLists::default();
+        for list in crate::platform::go_type_lists() {
+            lists.include(*list);
+        }
+        while let Some(list) = lists.waiting.pop() {
+            list(&mut lists);
         }
     });
 }

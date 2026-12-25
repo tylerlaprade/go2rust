@@ -8,8 +8,8 @@ package main
 //
 // A table is little-endian:
 //
-//	"GOL3"
-//	u32 length, the Rust file: its crate's directory's name, /, its name
+//	"GOL4"
+//	u64 FNV-1a hash of the Rust file's text without its carriage returns
 //	u32 length, the crate's Rust name
 //	u32 length, the Go file's path
 //	u32 count, then each function's name as u32 length and bytes, and
@@ -29,6 +29,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"hash/fnv"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -39,7 +40,7 @@ import (
 
 // tableFormat names the tables' format: a crate written with another
 // is written again (writeRust).
-const tableFormat = "GOL3 keyed by crate directory, slash paths, 8-byte alignment, marks with U+0001\n"
+const tableFormat = "GOL4 keyed by a hash of the Rust, slash paths, 8-byte alignment, marks with U+0001\n"
 
 // goFuncs names a package's functions as gc names their code: main.f,
 // main.T.M, main.(*T).M, main.F[...], main.init.0, main.f.func1,
@@ -323,7 +324,7 @@ type goRun struct {
 
 // stripMarks takes the line marks out of a written Rust file, dropping
 // the lines that held only marks, and makes the file's table.
-func stripMarks(text, rustFile, crate string, fl *fileLines, placed []word) (string, []byte, error) {
+func stripMarks(text, crate string, fl *fileLines, placed []word) (string, []byte, error) {
 	var runs []goRun
 	cur := goRun{place: nowhere}
 	var b strings.Builder
@@ -370,12 +371,14 @@ func stripMarks(text, rustFile, crate string, fl *fileLines, placed []word) (str
 	}
 	runs, err := placeWords(b.String(), runs, placed)
 	var t bytes.Buffer
-	t.WriteString("GOL3")
+	t.WriteString("GOL4")
+	rust := fnv.New64a()
+	rust.Write(bytes.ReplaceAll([]byte(b.String()), []byte("\r"), nil))
+	binary.Write(&t, binary.LittleEndian, rust.Sum64())
 	str := func(s string) {
 		binary.Write(&t, binary.LittleEndian, uint32(len(s)))
 		t.WriteString(s)
 	}
-	str(rustFile)
 	str(crate)
 	str(filepath.ToSlash(fl.goFile))
 	binary.Write(&t, binary.LittleEndian, uint32(len(fl.funcs)))

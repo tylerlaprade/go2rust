@@ -445,6 +445,7 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 		}
 		c.files[name+".rs"] = rustFile{text: text, goFile: p.CompiledGoFiles[i]}
 	}
+	tables += e.TypeLists()
 	isMain := p.Name == "main"
 	inits := deps
 	if isMain {
@@ -577,7 +578,7 @@ func writeRust(dir, rootFile string, files map[string]string, lines map[string]*
 			if err != nil {
 				return err
 			}
-			text, table, err := stripMarks(string(b), filepath.Base(dir)+"/"+name, crateIdent(filepath.Base(dir)), lines[name], placed[name])
+			text, table, err := stripMarks(string(b), crateIdent(filepath.Base(dir)), lines[name], placed[name])
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "go2rust-rules: %s: %v\n", filepath.Join(dir, name), err)
 			}

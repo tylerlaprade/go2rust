@@ -325,7 +325,7 @@ impl Parts {
 
 impl Method {
     pub fn new<F: MethodFn>(name: &'static str, f: F) -> Method {
-        Method { name, f: Wrapper::new(Box::leak(Box::new(f))), typ: F::func_type, bind: bind_erased::<F>, expr: None }
+        Method { name, f: Wrapper::new(Box::leak(Box::new(f))), typ: F::func_type, bind: bind_erased::<F> }
     }
 
     /// A method entry whose wrapper has more parameters or results than
@@ -339,30 +339,13 @@ impl Method {
             no_type();
             unreachable!()
         }
-        Method { name, f: Wrapper::new(Box::leak(Box::new(f))), typ: no_type, bind: no_bind, expr: None }
-    }
-
-    /// A method entry of the receiver type Rv, with its method
-    /// expression for reflect's Type.Method.
-    pub fn of<Rv: GoType, F: MethodFn>(name: &'static str, f: F) -> Method {
-        Method { name, f: Wrapper::new(Box::leak(Box::new(f))), typ: F::func_type, bind: bind_erased::<F>, expr: Some((F::expr_type::<Rv>, expr_erased::<Rv, F>)) }
+        Method { name, f: Wrapper::new(Box::leak(Box::new(f))), typ: no_type, bind: no_bind }
     }
 }
 
 pub trait MethodFn: Copy + Send + Sync + 'static {
     fn func_type() -> &'static Type;
     fn bind(self, of: &'static Type, recv: Gc<Val>) -> Gc<Val>;
-    /// The method expression's function type, func(Rv, A…) R, for a
-    /// receiver of type Rv.
-    fn expr_type<Rv: GoType>() -> &'static Type;
-    /// The method expression: a function of that type that calls the
-    /// method on its first argument.
-    fn expr<Rv: GoType>(self) -> Gc<Val>;
-}
-
-/// MethodFn::expr for a Method's wrapper
-pub fn expr_erased<Rv: GoType, F: MethodFn>(f: Wrapper) -> Gc<Val> {
-    f.get::<F>().expect("go2rust: a method wrapper of another type").expr::<Rv>()
 }
 
 /// MethodFn::bind for a Method's wrapper
@@ -394,12 +377,6 @@ macro_rules! method_fns {
             }
             fn bind(self, of: &'static Type, recv: Gc<Val>) -> Gc<Val> {
                 crate::mem::boxed(crate::func::Func::<dyn Fn($($p),*) -> $res + Send + Sync>::any_method(move |$($p: $p),*| -> $res { self(Receiver::boxed(of, &*recv) $(, $p)*) }))
-            }
-            fn expr_type<Rv: GoType>() -> &'static Type {
-                <crate::func::Func<dyn Fn(Rv $(, $p)*) -> $res + Send + Sync> as GoType>::go_type()
-            }
-            fn expr<Rv: GoType>(self) -> Gc<Val> {
-                crate::mem::boxed(crate::func::Func::<dyn Fn(Rv $(, $p)*) -> $res + Send + Sync>::any_method(move |rv: Rv $(, $p: $p)*| -> $res { self(Receiver::new(&rv) $(, $p)*) }))
             }
         }
     };

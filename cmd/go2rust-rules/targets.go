@@ -6,6 +6,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -244,7 +245,7 @@ func writeCrate(dir, rt string, versions []*crate, targets []string, formatter f
 		}
 		split := items
 		if name == first.rootFile {
-			split = rootItems
+			split = rootItemsOf(texts)
 		}
 		files[name] = mergeTexts(texts, having, split)
 	}
@@ -335,18 +336,15 @@ func lineEnds(text string) []lineEnd {
 
 var rustLiteral = regexp.MustCompile(`^(?:[A-Za-z_][A-Za-z0-9_]*|"(?:[^"\\]|\\(?s:.))*"|'(?:[^'\\]|\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F]+\}|.))'|'[A-Za-z_][A-Za-z0-9_]*)`)
 
-func rootBlockEnd(line string) string {
-	switch line {
-	case "gort::type_links![", "gort::line_tables![":
-		return "];"
-	case "    DONE.call_once(|| {":
-		return "    });"
-	default:
-		return ""
-	}
+func rootItemsOf(texts []string) func(string) []string {
+	ends := map[string]string{"gort::type_links![": "];", "gort::type_lists![": "];", "gort::line_tables![": "];", "    DONE.call_once(|| {": "    });"}
+	maps.DeleteFunc(ends, func(start, _ string) bool {
+		return slices.ContainsFunc(texts, func(text string) bool { return !strings.Contains(text, "\n"+start+"\n") })
+	})
+	return func(text string) []string { return rootItems(text, ends) }
 }
 
-func rootItems(text string) []string {
+func rootItems(text string, ends map[string]string) []string {
 	var out []string
 	for _, item := range items(text) {
 		end := ""
@@ -357,8 +355,8 @@ func rootItems(text string) []string {
 				out = append(out, "")
 			} else if end != "" {
 				out = append(out, "")
-			} else {
-				end = rootBlockEnd(bare)
+			} else if ends[bare] != "" {
+				end = ends[bare]
 			}
 			out[len(out)-1] += line
 		}
@@ -380,22 +378,11 @@ func mergeTexts(texts, targets []string, split func(string) []string) string {
 		merged = alignItems(merged, split(text), targets[i])
 	}
 	var b strings.Builder
-	scope, end := targets, ""
 	for _, item := range merged {
-		if cfg := cfgFor(item.on, scope); cfg != "" && hasCode(item.text) {
+		if cfg := cfgFor(item.on, targets); cfg != "" && hasCode(item.text) {
 			fmt.Fprintf(&b, "#[cfg(%s)]\n", cfg)
 		}
 		b.WriteString(item.text)
-		if end != "" {
-			if strings.HasPrefix(item.text, end+"\n") {
-				scope, end = targets, ""
-			}
-		} else if len(item.on) != len(targets) {
-			text := strings.TrimSuffix(item.text, "\n")
-			if close := rootBlockEnd(text[strings.LastIndexByte(text, '\n')+1:]); close != "" {
-				scope, end = item.on, close
-			}
-		}
 	}
 	return b.String()
 }

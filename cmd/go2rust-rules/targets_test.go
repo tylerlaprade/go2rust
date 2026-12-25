@@ -32,6 +32,19 @@ func TestMergeMarksOnlyWhatDiffers(t *testing.T) {
 	}
 }
 
+func TestAListIsSplitOnlyWhereEveryTargetHasIt(t *testing.T) {
+	targets := []string{"darwin/arm64", "linux/arm64"}
+	mac, linux := "\nlist![\n    a,\n];\n", "\nlist![\n    a,\n    b,\n];\n"
+	mac, linux = strings.ReplaceAll(mac, "list!", "gort::type_lists!"), strings.ReplaceAll(linux, "list!", "gort::type_lists!")
+	merge := func(texts ...string) string { return mergeTexts(texts, targets, rootItemsOf(texts)) }
+	if got, want := merge(mac, linux), "\ngort::type_lists![\n    a,\n#[cfg(target_os = \"linux\")]\n    b,\n];\n"; got != want {
+		t.Errorf("both have it:\n%s\nwant:\n%s", got, want)
+	}
+	if got, want := merge("\n", linux), "\n#[cfg(target_os = \"linux\")]\ngort::type_lists![\n    a,\n    b,\n];\n"; got != want {
+		t.Errorf("only Linux has it:\n%s\nwant:\n%s", got, want)
+	}
+}
+
 func TestEachTargetKeepsItsOrder(t *testing.T) {
 	versions := [][]string{{"a\n", "b\n", "c\n"}, {"b\n", "a\n", "c\n"}, {"c\n", "a\n"}}
 	targets := []string{"darwin/arm64", "linux/amd64", "linux/arm64"}
@@ -166,14 +179,26 @@ func TestWindowsSourceForBothProcessors(t *testing.T) {
 }
 
 func TestOptionalTypeLinksKeepTheirClosingBracket(t *testing.T) {
-	const head = "gort::type_links![\n"
+	const head = "\ngort::type_links![\n"
 	const common = "    Ptr<u8>,\n"
 	const arm = "    Ptr<u16>,\n"
 	const tail = "];\n"
-	got := mergeTexts([]string{head + common + tail, head + common + arm + tail, ""}, []string{"linux/amd64", "linux/arm64", "windows/arm64"}, rootItems)
-	want := "#[cfg(target_os = \"linux\")]\n" + head + common + "#[cfg(target_arch = \"aarch64\")]\n" + arm + tail
+	texts := []string{head + common + tail, head + common + arm + tail, "\n"}
+	got := mergeTexts(texts, []string{"linux/amd64", "linux/arm64", "windows/arm64"}, rootItemsOf(texts))
+	want := "\n#[cfg(target_arch = \"x86_64\")]\n" + head[1:] + common + tail + "#[cfg(all(target_os = \"linux\", target_arch = \"aarch64\"))]\n" + head[1:] + common + arm + tail
 	if got != want {
 		t.Fatalf("merged table:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestDifferentListsDoNotShareAClosingBracket(t *testing.T) {
+	const links = "gort::type_links![\n    Ptr<u8>,\n];\n"
+	const lists = "gort::type_lists![\n    make_types,\n];\n"
+	texts := []string{"\n" + links, "\n" + lists}
+	got := mergeTexts(texts, []string{"linux/arm64", "windows/arm64"}, rootItemsOf(texts))
+	want := "\n#[cfg(target_os = \"linux\")]\n" + links + "#[cfg(target_os = \"windows\")]\n" + lists
+	if got != want {
+		t.Fatalf("merged lists:\n%s\nwant:\n%s", got, want)
 	}
 }
 

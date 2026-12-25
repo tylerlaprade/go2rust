@@ -131,7 +131,7 @@ macro_rules! go_metadata {
     (@count value pointer) => { 0 };
     (@count $table:ident $how:ident) => { 1 };
     (@method [] $table:ident $key:literal $f:ident) => {
-        $crate::Method::of::<$crate::go_metadata!(@receiver $table), _>($key, $f)
+        $crate::Method::new($key, $f)
     };
     (@method [opaque] $table:ident $key:literal $f:ident) => { $crate::Method::opaque($key, $f) };
     (@receiver value) => { Self };

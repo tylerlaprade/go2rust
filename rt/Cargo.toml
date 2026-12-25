@@ -10,6 +10,9 @@ path = "src/lib.rs"
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
+[dependencies]
+gort-lines = { path = "lines" }
+
 # Tests of the runtime's own machinery, run on threads the collector
 # knows: the default harness runs tests on threads it makes itself.
 [[test]]
@@ -19,6 +22,7 @@ harness = false
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.101", features = [
     "Win32_Security",
+    "Win32_Storage_FileSystem",
     "Win32_System_Console",
     "Win32_System_Diagnostics_Debug",
     "Win32_System_IO",
@@ -33,6 +37,5 @@ windows-sys = { version = "0.101", features = [
 
 [target.'cfg(windows)'.dev-dependencies]
 windows-sys = { version = "0.101", features = [
-    "Win32_Storage_FileSystem",
     "Win32_System_Diagnostics_ToolHelp",
 ] }

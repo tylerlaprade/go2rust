@@ -3903,6 +3903,10 @@ run_xfail_test() {
     run_test "tests/goroutines_run_beside_one_collecting_in_a_loop"
 }
 
+@test "goroutines_run_while_another_collects" {
+    run_test "tests/goroutines_run_while_another_collects"
+}
+
 @test "goroutines_share_captured_variables" {
     run_test "tests/goroutines_share_captured_variables"
 }
@@ -9775,6 +9779,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/assertion_names_types_alike"
 }
 
+@test "XFAIL: atomic_operations_on_nil_pointers_panic" {
+    run_xfail_test "tests/XFAIL/atomic_operations_on_nil_pointers_panic"
+}
+
 @test "XFAIL: blank_fields_and_array_slice_bounds" {
     run_xfail_test "tests/XFAIL/blank_fields_and_array_slice_bounds"
 }
@@ -9807,12 +9815,20 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/comparisons_and_switches_of_mixed_types"
 }
 
+@test "XFAIL: complex64_products_and_quotients_round_once" {
+    run_xfail_test "tests/XFAIL/complex64_products_and_quotients_round_once"
+}
+
 @test "XFAIL: constants_named_like_generated_code" {
     run_xfail_test "tests/XFAIL/constants_named_like_generated_code"
 }
 
 @test "XFAIL: copied_map_iterators_keep_their_entries" {
     run_xfail_test "tests/XFAIL/copied_map_iterators_keep_their_entries"
+}
+
+@test "XFAIL: crash_reports_for_nil_pointers_and_stack_overflows" {
+    run_xfail_test "tests/XFAIL/crash_reports_for_nil_pointers_and_stack_overflows"
 }
 
 @test "XFAIL: cross_file_nil_receiver_helper_qualification" {
@@ -10255,6 +10271,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/method_expression_type_operand_init_order"
 }
 
+@test "XFAIL: method_functions_called_without_naming_their_types" {
+    run_xfail_test "tests/XFAIL/method_functions_called_without_naming_their_types"
+}
+
 @test "XFAIL: methods_with_their_own_type_parameters" {
     run_xfail_test "tests/XFAIL/methods_with_their_own_type_parameters"
 }
@@ -10631,6 +10651,14 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/reflect_call_and_make_func"
 }
 
+@test "XFAIL: reflect_func_types_of_methods" {
+    run_xfail_test "tests/XFAIL/reflect_func_types_of_methods"
+}
+
+@test "XFAIL: reflect_method_expressions" {
+    run_xfail_test "tests/XFAIL/reflect_method_expressions"
+}
+
 @test "XFAIL: reflect_method_values_and_iteration" {
     run_xfail_test "tests/XFAIL/reflect_method_values_and_iteration"
 }
@@ -10645,6 +10673,10 @@ run_xfail_test() {
 
 @test "XFAIL: reflect_type_methods" {
     run_xfail_test "tests/XFAIL/reflect_type_methods"
+}
+
+@test "XFAIL: reflect_types_in_generic_functions" {
+    run_xfail_test "tests/XFAIL/reflect_types_in_generic_functions"
 }
 
 @test "XFAIL: reflect_value_clear" {

@@ -1,0 +1,11 @@
+[package]
+name = "reflect_types_in_generic_functions"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "reflect_types_in_generic_functions"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

@@ -10,6 +10,8 @@ use std::collections::HashMap;
 #[cfg(go_debug)]
 mod debug;
 #[cfg(go_debug)]
+mod key;
+#[cfg(go_debug)]
 use debug as trace;
 #[cfg(not(go_debug))]
 mod trace;
@@ -24,10 +26,22 @@ macro_rules! line_tables {
         $(
             $(#[$cfg])*
             const _: () = {
-                $crate::linked_entries!("go_lines", GO_LINES_: [u8; include_bytes!($file).len()] = *include_bytes!($file));
+                const PARTS: [&[u8]; 2] = $crate::lines::checked_table!($file);
+                $crate::linked_entries!("go_lines", GO_LINES_: [u8; PARTS[0].len() + PARTS[1].len()] = $crate::lines::joined(PARTS));
             };
         )*
     };
+}
+
+pub use gort_lines::checked_table;
+
+#[doc(hidden)]
+pub const fn joined<const N: usize>([head, table]: [&[u8]; 2]) -> [u8; N] {
+    let mut all = [0; N];
+    let (first, rest) = all.split_at_mut(head.len());
+    first.copy_from_slice(head);
+    rest.copy_from_slice(table);
+    all
 }
 
 crate::linked_entries!("go_lines", NONE: [usize; 1] = [0]);
@@ -38,6 +52,7 @@ use source::Table;
 
 struct Sources {
     files: HashMap<&'static str, Table<'static>>,
+    changed: Vec<&'static str>,
     #[cfg(not(go_debug))]
     locations: Vec<Option<GoFrame>>,
 }
@@ -46,6 +61,7 @@ fn sources() -> &'static Sources {
     static SOURCES: OnceLock<Sources> = OnceLock::new();
     SOURCES.get_or_init(|| {
         let mut files = HashMap::new();
+        let mut changed = Vec::new();
         #[cfg(not(go_debug))]
         let mut locations = vec![None];
         for (rust, t) in source::tables(crate::platform::go_lines()) {
@@ -58,9 +74,12 @@ fn sources() -> &'static Sources {
                     line: r.go_line,
                 })
             }));
+            if !t.current {
+                changed.push(rust);
+            }
             files.insert(rust, t);
         }
-        Sources { files, #[cfg(not(go_debug))] locations }
+        Sources { files, changed, #[cfg(not(go_debug))] locations }
     })
 }
 
@@ -91,8 +110,12 @@ fn unavailable() -> Vec<GoFrame> {
     WARNING.call_once(|| {
         if cfg!(go_positions_withheld) {
             eprintln!("go2rust: Go function names and Go lines are left out: this program was optimized without the compiler flags in its .cargo/config.toml, so they could be wrong.");
-        } else {
+        } else if !sources().changed.is_empty() {
+            eprintln!("go2rust: Go function names and Go lines are left out of stacks that pass through Rust files changed since go2rust wrote them, because they could be wrong: {}.", sources().changed.join(", "));
+        } else if cfg!(all(go_debug, any(windows, target_os = "macos"))) {
             eprintln!("go2rust: Go positions are unavailable. Keep the build folder or build with --release to move this program.");
+        } else {
+            eprintln!("go2rust: Go positions are unavailable for this stack.");
         }
     });
     Vec::new()
@@ -119,7 +142,7 @@ fn frames(trace: &Trace) -> Vec<GoFrame> {
     }
     let natives = natives(trace);
     let go = go_frames(&natives);
-    if !go.iter().any(Option::is_some) {
+    if go.iter().all(Option::is_none) || go.iter().flatten().any(|g| g.function.is_empty()) {
         return unavailable();
     }
     let mut out: Vec<(GoFrame, bool)> = Vec::new();

@@ -6,9 +6,14 @@ version = 4
 name = "gort"
 version = "0.1.0"
 dependencies = [
+ "gort-lines",
  "libc",
  "windows-sys",
 ]
+
+[[package]]
+name = "gort-lines"
+version = "0.1.0"
 
 [[package]]
 name = "libc"

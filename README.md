@@ -68,6 +68,15 @@ they could be wrong. The finished executable has no
 symbol table or debug information. To keep both for a profiler or a debugger, build
 with `CARGO_PROFILE_RELEASE_STRIP=none`.
 
+You can edit the generated Rust, format it, or rename its folder. An edit
+can move the Go lines, so a crash report that passes through a changed Rust
+file leaves them out and names the file. Translate the program again to get
+them back.
+
+When a program dies of a nil pointer, the crash report's `[signal SIGSEGV…]`
+line always says `addr=0x0`, where Go's gives the offset of the field the
+program was reading.
+
 Debug builds use the compiler's line information directly. On macOS and
 Windows, keep the build directory with the debug executable. If the
 information is missing, the program warns once and reports no location.
@@ -129,7 +138,9 @@ directory. If you build from another directory or set `RUSTFLAGS`, add
 `-C target-feature=+crt-static` to your Windows Rust flags.
 
 Windows support is experimental. A call to `syscall.NewCallback` or
-`syscall.NewCallbackCDecl` panics.
+`syscall.NewCallbackCDecl` panics. A [stack overflow](https://github.com/tylerlaprade/go2rust/issues/728)
+stops the program without Go’s full report. A [nil pointer crash](https://github.com/tylerlaprade/go2rust/issues/729)
+omits Go’s signal line.
 
 ### Supported targets
 

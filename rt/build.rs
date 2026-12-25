@@ -21,6 +21,11 @@ fn main() {
     if !flags::missing_here().is_empty() {
         println!("cargo:rustc-cfg=go_positions_withheld");
     }
+    println!("cargo:rustc-check-cfg=cfg(go_reports_skipped_drops)");
+    println!("cargo:rerun-if-env-changed=GO2RUST_REPORT_SKIPPED_DROPS");
+    if std::env::var_os("GO2RUST_REPORT_SKIPPED_DROPS").is_some() {
+        println!("cargo:rustc-cfg=go_reports_skipped_drops");
+    }
     let out = Command::new("go").args(["env", "GOROOT", "GOVERSION"]).output();
     let (root, version) = match out {
         Ok(o) if o.status.success() => {

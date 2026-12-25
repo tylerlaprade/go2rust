@@ -30,6 +30,8 @@ pub mod print;
 pub mod regabi;
 pub mod sched;
 pub mod sema;
+#[cfg(go_reports_skipped_drops)]
+mod skipped_drops;
 pub mod slice;
 #[cfg_attr(windows, path = "platform/windows/stack.rs")]
 pub mod stack;
