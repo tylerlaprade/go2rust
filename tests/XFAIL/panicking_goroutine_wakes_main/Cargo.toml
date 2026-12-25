@@ -1,0 +1,11 @@
+[package]
+name = "panicking_goroutine_wakes_main"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "panicking_goroutine_wakes_main"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

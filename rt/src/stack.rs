@@ -74,6 +74,7 @@ pub(crate) fn page() -> usize {
 fn reserve(len: usize) -> *mut u8 {
     let p = crate::platform::reserve(len);
     if p.is_null() {
+        crate::panic::start_crash();
         crate::print::write_fd(2, b"fatal error: go2rust: out of address space for goroutine stacks\n");
         std::process::exit(2);
     }

@@ -1,0 +1,3 @@
+main returns
+deferred call finished
+panic: worker failed

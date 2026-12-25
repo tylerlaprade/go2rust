@@ -572,11 +572,21 @@ pub fn can_spin(iter: usize) -> bool {
     if iter >= 4 || crate::native::runtime::NumCPU() <= 1 {
         return false;
     }
-    let busy = WORKERS.load(Ordering::Relaxed).saturating_sub(IDLE.load(Ordering::Relaxed) + SPINNING.load(Ordering::Relaxed));
-    if busy <= 1 {
+    if running_workers() <= 1 {
         return false;
     }
     worker().is_none_or(|w| w.shared.next.load(Ordering::Relaxed).is_null())
+}
+
+fn running_workers() -> usize {
+    WORKERS.load(Ordering::Relaxed).saturating_sub(IDLE.load(Ordering::Relaxed) + SPINNING.load(Ordering::Relaxed))
+}
+
+pub(crate) fn yield_a_turn_to_each_running_goroutine() {
+    if running_workers() > maxprocs() {
+        std::thread::sleep(SLICE);
+    }
+    yield_now();
 }
 
 /// gc's procyield(30), a spin's wait between looks.
@@ -1001,6 +1011,7 @@ pub fn new_coro(f: impl FnOnce(&'static Coro) + Send + 'static) -> &'static Coro
 /// returns.
 pub fn coroswitch(c: &Coro) {
     if c.exited.load(Ordering::Acquire) {
+        crate::panic::start_crash();
         crate::print::flush_stdout();
         crate::print::write_fd(2, b"fatal error: coroswitch on exited coro\n");
         std::process::exit(2);
