@@ -10655,6 +10655,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/reflect_type_methods"
 }
 
+@test "XFAIL: reflect_types_in_generic_functions" {
+    run_xfail_test "tests/XFAIL/reflect_types_in_generic_functions"
+}
+
 @test "XFAIL: reflect_value_clear" {
     run_xfail_test "tests/XFAIL/reflect_value_clear"
 }

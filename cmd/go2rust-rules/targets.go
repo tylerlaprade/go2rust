@@ -6,6 +6,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -241,7 +242,7 @@ func writeCrate(dir, rt string, versions []*crate, targets []string, formatter f
 		}
 		split := items
 		if name == first.rootFile {
-			split = rootItems
+			split = rootItemsOf(texts)
 		}
 		files[name] = mergeTexts(texts, having, split)
 	}
@@ -332,8 +333,15 @@ func lineEnds(text string) []lineEnd {
 
 var rustLiteral = regexp.MustCompile(`^(?:[A-Za-z_][A-Za-z0-9_]*|"(?:[^"\\]|\\(?s:.))*"|'(?:[^'\\]|\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F]+\}|.))'|'[A-Za-z_][A-Za-z0-9_]*)`)
 
-func rootItems(text string) []string {
-	ends := map[string]string{"gort::type_links![": "];", "gort::line_tables![": "];", "    DONE.call_once(|| {": "    });"}
+func rootItemsOf(texts []string) func(string) []string {
+	ends := map[string]string{"gort::type_links![": "];", "gort::type_lists![": "];", "gort::line_tables![": "];", "    DONE.call_once(|| {": "    });"}
+	maps.DeleteFunc(ends, func(start, _ string) bool {
+		return slices.ContainsFunc(texts, func(text string) bool { return !strings.Contains(text, "\n"+start+"\n") })
+	})
+	return func(text string) []string { return rootItems(text, ends) }
+}
+
+func rootItems(text string, ends map[string]string) []string {
 	var out []string
 	for _, item := range items(text) {
 		end := ""
