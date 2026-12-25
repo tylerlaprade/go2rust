@@ -19,8 +19,15 @@ fn main() {
     }
     println!("cargo:rustc-check-cfg=cfg(go_reports_skipped_drops)");
     println!("cargo:rerun-if-env-changed=GO2RUST_REPORT_SKIPPED_DROPS");
-    if std::env::var_os("GO2RUST_REPORT_SKIPPED_DROPS").is_some() {
+    let reports_skipped_drops = std::env::var_os("GO2RUST_REPORT_SKIPPED_DROPS").is_some();
+    if reports_skipped_drops {
         println!("cargo:rustc-cfg=go_reports_skipped_drops");
+    }
+    println!("cargo:rustc-check-cfg=cfg(go_recovers_by_unwinding)");
+    println!("cargo:rerun-if-env-changed=GO2RUST_RECOVER_BY_UNWINDING");
+    let lands = matches!(std::env::var("CARGO_CFG_TARGET_OS").as_deref(), Ok("linux" | "macos"));
+    if !lands || reports_skipped_drops || std::env::var_os("GO2RUST_RECOVER_BY_UNWINDING").is_some() {
+        println!("cargo:rustc-cfg=go_recovers_by_unwinding");
     }
     let out = Command::new("go").args(["env", "GOROOT", "GOVERSION"]).output();
     let (root, version) = match out {

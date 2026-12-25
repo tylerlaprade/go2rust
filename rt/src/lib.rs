@@ -18,6 +18,8 @@ pub mod func;
 pub mod gc;
 pub mod go;
 pub mod iface;
+#[cfg(not(go_recovers_by_unwinding))]
+mod landing;
 pub mod lines;
 pub mod map;
 pub mod mem;
