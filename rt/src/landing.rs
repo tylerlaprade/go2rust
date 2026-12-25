@@ -31,6 +31,7 @@ impl Landing {
     }
 
     pub(crate) unsafe fn land(&self) -> ! {
+        assert!(!std::thread::panicking(), "go2rust: a recovery in the middle of an unwind");
         unsafe { gort_land(self.0.get()) }
     }
 }
