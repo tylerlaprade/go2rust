@@ -170,6 +170,13 @@ func compile(crate, dir, profile, want string) error {
 		}
 	}
 	product := filepath.Join(target, mode, host.Executable(filepath.Base(crate)))
+	if mode == "release" {
+		info, statErr := os.Stat(strings.TrimSuffix(product, ".exe") + ".pdb")
+		if statErr != nil {
+			return statErr
+		}
+		fmt.Println(profile, "PDB bytes", info.Size())
+	}
 	got, err := positions(product, false)
 	if err != nil {
 		return err

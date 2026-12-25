@@ -1,0 +1,52 @@
+name: Windows integration checks
+on:
+  push:
+    branches: [cw/windows-integration]
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        os: [windows-2022, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: Runtime, child errors and first I/O deadline
+        run: |
+          cd rt
+          cargo test --no-fail-fast > "$RUNNER_TEMP/runtime.txt" 2>&1 || { tail -45 "$RUNNER_TEMP/runtime.txt"; exit 1; }
+          grep 'test .* ok' "$RUNNER_TEMP/runtime.txt"
+      - name: Translate the position examples
+        if: ${{ !cancelled() }}
+        run: tools/rules_cross.sh translate "$RUNNER_TEMP/translated"
+      - name: Build, edit and move the program
+        if: ${{ !cancelled() }}
+        env:
+          CARGO_PROFILE_RELEASE_STRIP: symbols
+        run: go run ./tools/positions "$RUNNER_TEMP/translated/out/positions" > "$RUNNER_TEMP/lines.log" 2>&1 || { grep -E 'error|failed|panicked|not found|linking|missing' "$RUNNER_TEMP/lines.log" | tail -16; exit 1; }
+      - name: Position results
+        if: ${{ !cancelled() }}
+        run: tail -25 "$RUNNER_TEMP/lines.log"
+      - name: Check call argument order and prior failures
+        if: ${{ !cancelled() }}
+        run: |
+          export RULES_WORK="$RUNNER_TEMP/dev"
+          export RULES_TARGETS=windows/$(go env GOARCH)
+          tools/rules_fixtures.sh XFAIL/nil_function_called_after_its_arguments XFAIL/methods_with_their_own_type_parameters XFAIL/call_stacks_report_go_positions defer_method_receiver_evaluated_early XFAIL/unsafe_slice_and_string_checks runtime_errors_recovered_as_error_values XFAIL/runtime_error_types_and_pinner
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: checks-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/runtime.txt
+            ${{ runner.temp }}/lines.log
+            ${{ runner.temp }}/dev/logs
+          retention-days: 2
