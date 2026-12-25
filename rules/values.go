@@ -243,6 +243,19 @@ func (e *Emitter) localName(v *types.Var) string {
 			}
 		}
 	}
+	if v.Parent() == nil || v.Name() == "_" || !e.inGotoList(v) {
+		return name
+	}
+	// Declared before the statements that may still name the variable it
+	// hides.
+	if _, outer := v.Parent().Parent().LookupParent(v.Name(), v.Pos()); outer != nil {
+		if o, ok := outer.(*types.Var); ok {
+			name = hidingName(v.Name())
+			if !e.isGlobal(o) && e.localName(o) == name {
+				name += "_"
+			}
+		}
+	}
 	return name
 }
 

@@ -42,7 +42,12 @@ func (e *Emitter) localTypeTables(list []ast.Stmt) string {
 }
 
 func (e *Emitter) stmt(s ast.Stmt) string {
-	text := e.stmtText(s)
+	return e.marked(s, e.stmtText(s))
+}
+
+// marked is a statement's text with the marks of its comments and
+// position.
+func (e *Emitter) marked(s ast.Stmt, text string) string {
 	if text == "" {
 		return ""
 	}
