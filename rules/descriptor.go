@@ -3,6 +3,7 @@ package rules
 import (
 	"fmt"
 	"go/ast"
+	"go/token"
 	"go/types"
 	"sort"
 	"strconv"
@@ -157,7 +158,7 @@ func (e *Emitter) methodRow(ptr, value *types.Selection) string {
 func (e *Emitter) descriptorName(n *types.Named) string {
 	base, number := e.definedName(n), ""
 	if i := localTypeNumber(n.Obj()); i > 0 {
-		number = fmt.Sprintf("·%d", i)
+		number = fmt.Sprintf("·%d", i+e.blankTypesBefore(n.Obj()))
 	}
 	tps := facts.TypeParamsOf(n)
 	if len(tps) == 0 {
@@ -173,6 +174,44 @@ func (e *Emitter) descriptorName(n *types.Named) string {
 		return fmt.Sprintf("|| format!(\"%s[{};{}]%s\", [%s].join(\",\"), [%s].join(\",\"))", base, number, strings.Join(args[:outer], ", "), strings.Join(args[outer:], ", "))
 	}
 	return fmt.Sprintf("|| format!(\"%s[{}]%s\", [%s].join(\",\"))", base, number, strings.Join(args, ", "))
+}
+
+// blankTypesBefore counts the types named _ that the package's functions
+// declare before o. gc numbers those too, and no scope lists them.
+func (e *Emitter) blankTypesBefore(o *types.TypeName) int {
+	file := func(at token.Pos) int {
+		i := 0
+		for f := range e.pkg.Scope().Children() {
+			if f.Contains(at) {
+				break
+			}
+			i++
+		}
+		return i
+	}
+	n := 0
+	for id, def := range e.facts.Types.Defs {
+		t, ok := def.(*types.TypeName)
+		if id.Name != "_" || !ok || t.IsAlias() || !e.inFunction(id) {
+			continue
+		}
+		if _, param := t.Type().(*types.TypeParam); param {
+			continue
+		}
+		if in, its := file(id.Pos()), file(o.Pos()); in < its || in == its && id.Pos() < o.Pos() {
+			n++
+		}
+	}
+	return n
+}
+
+func (e *Emitter) inFunction(n ast.Node) bool {
+	for f := range e.facts.Funcs {
+		if f.Pos() <= n.Pos() && n.Pos() < f.End() {
+			return true
+		}
+	}
+	return false
 }
 
 // definedName is a defined type's name after its package's: main.Pair.

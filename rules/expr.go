@@ -804,9 +804,9 @@ func keySig(sig *types.Signature) string {
 	return key
 }
 
-// localTypeNumber is gc's number of a type that a function declares: its
-// place among all those of its package's functions, by file and position,
-// aliases left out. 0 for a type declared outside functions.
+// localTypeNumber is the place of a type that a function declares among
+// all those of its package's functions, by file and position, aliases and
+// types named _ left out. 0 for a type declared outside functions.
 func localTypeNumber(o *types.TypeName) int {
 	pkg := o.Pkg()
 	if pkg == nil || o.Parent() == nil || o.Parent() == pkg.Scope() {

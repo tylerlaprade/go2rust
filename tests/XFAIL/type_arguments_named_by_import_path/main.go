@@ -132,7 +132,9 @@ func main() {
 	show[map[template.HTML]box[template.HTML]]()
 	show[box[reflect.Value]]()
 	show[box[Num]]()
+	type _ func()
 	type local int
+	type _ struct{ v local }
 	type gen[T any] struct{ v T }
 	show[local]()
 	show[box[local]]()
