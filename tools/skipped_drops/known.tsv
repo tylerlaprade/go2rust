@@ -10,6 +10,10 @@ gort::panic::defer_scope	<gort::panic::Call as core::ops::drop::Drop>::drop	a de
 gort::panic::defer_scope	<gort::panic::Call as core::ops::drop::Drop>::drop inside <gort::panic::Defers as core::ops::drop::Drop>::drop	a deferred call that will not run lets go of what it captured: Go values and pointers into collected memory
 gort::panic::defer_scope	<gort::panic::Defers as core::ops::drop::Drop>::drop	a deferred call that will not run lets go of what it captured: Go values and pointers into collected memory
 gort::panic::defer_scope	a call through a pointer	a deferred call that will not run lets go of what it captured: Go values and pointers into collected memory
+gort::panic::recovering_defer_scope	<gort::panic::Call as core::ops::drop::Drop>::drop	a deferred call that will not run lets go of what it captured: Go values and pointers into collected memory
+gort::panic::recovering_defer_scope	<gort::panic::Call as core::ops::drop::Drop>::drop inside <gort::panic::Defers as core::ops::drop::Drop>::drop	a deferred call that will not run lets go of what it captured: Go values and pointers into collected memory
+gort::panic::recovering_defer_scope	<gort::panic::Defers as core::ops::drop::Drop>::drop	a deferred call that will not run lets go of what it captured: Go values and pointers into collected memory
+gort::panic::recovering_defer_scope	a call through a pointer	a deferred call that will not run lets go of what it captured: Go values and pointers into collected memory
 gort::panic::return_from	<gort::skipped_drops::Planted as core::ops::drop::Drop>::drop	planted to show that the report finds one
 gort::panic::run_defers	<gort::panic::Call as core::ops::drop::Drop>::drop	a deferred call that will not run lets go of what it captured: Go values and pointers into collected memory
 gort::panic::run_defers	a call through a pointer	a deferred call that will not run lets go of what it captured: Go values and pointers into collected memory
