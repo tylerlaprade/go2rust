@@ -1217,31 +1217,74 @@ func coreType(tp *types.TypeParam) types.Type {
 	return c
 }
 
-// typeTerms are the types a constraint lists, through the interfaces it
-// embeds (constraints.Ordered); none for an interface of methods only.
+// typeTerms are the types a constraint allows; none when it lists none,
+// as an interface of methods only.
 func typeTerms(iface *types.Interface) []types.Type {
-	var terms []types.Type
-	for i := 0; i < iface.NumEmbeddeds(); i++ {
-		et := iface.EmbeddedType(i)
-		if u, ok := et.(*types.Union); ok {
-			for j := 0; j < u.Len(); j++ {
-				// A term may be a constraint itself (OrderedNumeric |
-				// Complex): its types are the union's.
-				if inner, ok := u.Term(j).Type().Underlying().(*types.Interface); ok {
-					terms = append(terms, typeTerms(inner)...)
-					continue
-				}
-				terms = append(terms, u.Term(j).Type())
-			}
-			continue
-		}
-		if inner, ok := et.Underlying().(*types.Interface); ok {
-			terms = append(terms, typeTerms(inner)...)
-			continue
-		}
-		terms = append(terms, et)
+	terms, _ := typeSet(iface)
+	var ts []types.Type
+	for _, t := range terms {
+		ts = append(ts, t.Type())
 	}
-	return terms
+	return ts
+}
+
+// typeSet is an interface's type set but for its methods: the types in
+// everything it embeds, or limited false for every type.
+func typeSet(iface *types.Interface) (terms []*types.Term, limited bool) {
+	for i := 0; i < iface.NumEmbeddeds(); i++ {
+		of, ok := embeddedSet(iface.EmbeddedType(i))
+		if !ok {
+			continue
+		}
+		if limited {
+			of = intersect(terms, of)
+		}
+		terms, limited = of, true
+	}
+	return terms, limited
+}
+
+// embeddedSet is the type set of an interface's embedded element: a
+// union's is each of its terms', which may be constraints themselves.
+func embeddedSet(t types.Type) (terms []*types.Term, limited bool) {
+	u, ok := types.Unalias(t).(*types.Union)
+	if !ok {
+		if iface, ok := t.Underlying().(*types.Interface); ok {
+			return typeSet(iface)
+		}
+		return []*types.Term{types.NewTerm(false, t)}, true
+	}
+	for j := 0; j < u.Len(); j++ {
+		iface, ok := u.Term(j).Type().Underlying().(*types.Interface)
+		if !ok {
+			terms = append(terms, u.Term(j))
+			continue
+		}
+		of, ok := typeSet(iface)
+		if !ok {
+			return nil, false
+		}
+		terms = append(terms, of...)
+	}
+	return terms, true
+}
+
+// intersect is the types in both of two unions.
+func intersect(as, bs []*types.Term) []*types.Term {
+	var both []*types.Term
+	for _, a := range as {
+		for _, b := range bs {
+			switch {
+			case types.Identical(a.Type(), b.Type()):
+				both = append(both, types.NewTerm(a.Tilde() && b.Tilde(), a.Type()))
+			case a.Tilde() && types.Identical(a.Type(), b.Type().Underlying()):
+				both = append(both, b)
+			case b.Tilde() && types.Identical(b.Type(), a.Type().Underlying()):
+				both = append(both, a)
+			}
+		}
+	}
+	return both
 }
 
 func isTypeParam(t types.Type) bool {
@@ -1290,19 +1333,11 @@ func (e *Emitter) isByteSeq(tp *types.TypeParam) bool {
 	if !ok {
 		return false
 	}
-	n := 0
-	for i := 0; i < iface.NumEmbeddeds(); i++ {
-		u, ok := iface.EmbeddedType(i).(*types.Union)
-		if !ok {
-			continue
-		}
-		for j := 0; j < u.Len(); j++ {
-			t := u.Term(j).Type().Underlying()
-			if !isString(t) && !isByteSlice(t) {
-				return false
-			}
-			n++
+	terms := typeTerms(iface)
+	for _, t := range terms {
+		if u := t.Underlying(); !isString(u) && !isByteSlice(u) {
+			return false
 		}
 	}
-	return n > 0
+	return len(terms) > 0
 }

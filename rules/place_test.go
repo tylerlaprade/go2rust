@@ -93,6 +93,31 @@ func Fixed[A ~[2]int](p *A) (int, int) { return len(*p), cap(*p) }
 	}
 }
 
+func TestCoreTypesKeepTheirOperationClass(t *testing.T) {
+	rust := emitTypes(t, `package p
+type text interface { ~int | ~string; ~string | ~bool }
+type open interface { any | ~int }
+func Text[A text](x A) {}
+func Int[B ~int](x B) {}
+func Float[C ~float64](x C) {}
+func Complex[D ~complex128](x D) {}
+func Bool[E ~bool](x E) {}
+func Open[F open](x F) {}
+`)
+	for _, want := range []string{
+		"A: GoValue + GoEq + GoOrdered + GoUnder<Under = GoString>",
+		"B: GoValue + GoEq + GoInteger + GoUnder<Under = isize>",
+		"C: GoValue + GoEq + GoNumber + GoUnder<Under = f64>",
+		"D: GoValue + GoEq + GoNumeric + GoUnder<Under = C128>",
+		"E: GoValue + GoEq + GoUnder<Under = bool>",
+		"F: GoValue>",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Errorf("missing bound %q in\n%s", want, rust)
+		}
+	}
+}
+
 func TestSequenceBoundsCompose(t *testing.T) {
 	rust := emitTypes(t, `package p
 type A [2]int

@@ -221,12 +221,32 @@ func (e *Emitter) bound(tp *types.TypeParam) string {
 				bs = append(bs, "gort::GoSeq<Elem = "+e.rustType(a.Elem())+">")
 			}
 		}
+		if class := operationClass(typeTerms(iface)); class != "" {
+			// A wider constraint asks for its own operations of the value.
+			bs = append(bs, class)
+		}
 		// One underlying type: the value's operations are that type's.
 		return strings.Join(append(bs, "GoUnder<Under = "+e.underType(c)+">"), " + ")
 	}
 	// A union: the operations every type in it has.
+	switch {
+	case e.isByteSeq(tp):
+		bs = append(bs, "GoBytes")
+	case seqElem(tp) != nil:
+		// []T | [N]T | *[N]T: indexes and a length.
+		bs = append(bs, "gort::GoSeq<Elem = "+e.rustType(seqElem(tp))+">")
+	default:
+		if class := operationClass(typeTerms(iface)); class != "" {
+			bs = append(bs, class)
+		}
+	}
+	return strings.Join(bs, " + ")
+}
+
+// operationClass is the runtime trait with the operations every type of a
+// constraint has, or "": each class of numbers has the ones above it.
+func operationClass(terms []types.Type) string {
 	all := func(f types.BasicInfo) bool {
-		terms := typeTerms(iface)
 		for _, t := range terms {
 			b, isBasic := t.Underlying().(*types.Basic)
 			if !isBasic || b.Info()&f == 0 {
@@ -236,22 +256,17 @@ func (e *Emitter) bound(tp *types.TypeParam) string {
 		return len(terms) > 0
 	}
 	switch {
-	case e.isByteSeq(tp):
-		bs = append(bs, "GoBytes")
-	case seqElem(tp) != nil:
-		// []T | [N]T | *[N]T: indexes and a length.
-		bs = append(bs, "gort::GoSeq<Elem = "+e.rustType(seqElem(tp))+">")
 	case all(types.IsInteger):
-		bs = append(bs, "GoInteger")
+		return "GoInteger"
 	case all(types.IsInteger | types.IsFloat):
-		bs = append(bs, "GoNumber")
+		return "GoNumber"
 	case all(types.IsNumeric):
 		// Complex numbers among them: arithmetic without order.
-		bs = append(bs, "GoNumeric")
+		return "GoNumeric"
 	case all(types.IsOrdered):
-		bs = append(bs, "GoOrdered")
+		return "GoOrdered"
 	}
-	return strings.Join(bs, " + ")
+	return ""
 }
 
 // funcBody writes a function's statements. A function with a defer runs
