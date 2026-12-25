@@ -359,6 +359,10 @@ def random_lines(seed: int) -> bool:
 
 GO_LINE = re.compile(r"main\.go[: ][1-9]|main\.[^\s:]+:[1-9]")
 CRASH = "panic: runtime error: index out of range [5] with length 0"
+STATIC_RUNTIME = "-Ctarget-feature=+crt-static"
+SHARED_RUNTIME = re.compile(
+    r"^error: .*add -C target-feature=\+crt-static", re.MULTILINE
+)
 WARNING = re.compile(r"^warning: .*\bGo lines?\b", re.MULTILINE)
 WHY = re.compile(r"^go2rust: .*\n", re.MULTILINE)
 
@@ -370,6 +374,22 @@ def unflagged_problems(report: str, output: str) -> list[str]:
     if GO_LINE.search(output):
         problems.append("the program printed a Go line")
     return problems
+
+
+def refuses_shared_runtime(code: int, report: str) -> bool:
+    return code != 0 and len(SHARED_RUNTIME.findall(report)) == 1
+
+
+def unflagged_ways(system: str) -> dict[str, dict[str, str]]:
+    static = [STATIC_RUNTIME] if system == "nt" else []
+    ways = {
+        "from another folder": static,
+        "with other compiler flags": [*static, "-Cforce-frame-pointers=yes"],
+    }
+    return {
+        way: {"RUSTFLAGS": " ".join(flags)} if flags else {}
+        for way, flags in ways.items()
+    }
 
 
 def crash_problems(report: str) -> list[str]:
@@ -428,10 +448,20 @@ def without_flags() -> bool:
             )
             print(f"{name} {way}: {'right' if right else 'WRONG'}", flush=True)
             good = good and right
-    for way, flags in {
-        "from another folder": {},
-        "with other compiler flags": {"RUSTFLAGS": "-Cforce-frame-pointers=yes"},
-    }.items():
+    if os.name == "nt":
+        manifest = work / "rust/similar/Cargo.toml"
+        done = cargo(
+            ["build", "--release", "--manifest-path", manifest],
+            work,
+            CARGO_TARGET_DIR=str(unflagged),
+        )
+        refused = refuses_shared_runtime(done.returncode, done.stderr)
+        print(
+            f"without the static C runtime: {'refused' if refused else 'WRONG'}",
+            flush=True,
+        )
+        good = good and refused
+    for way, flags in unflagged_ways(os.name).items():
         for name in sources:
             manifest = work / "rust" / name / "Cargo.toml"
             done = cargo(
