@@ -659,7 +659,7 @@ func (e *Emitter) returnStmt(s *ast.ReturnStmt) string {
 // false, and the code after the range returns the values (rangeExitMatch).
 func (e *Emitter) rangeReturn(s *ast.ReturnStmt) string {
 	values := e.resultValues(s, e.fn.Sig.Results(), e.resultVars(e.fn))
-	return fmt.Sprintf("{\n%s%s.store(\"return\");\nreturn false;\n}\n", values, rangeExit)
+	return fmt.Sprintf("{\n%s%s.store(\"return\");\nreturn %s.stop();\n}\n", values, rangeExit, rangeState)
 }
 
 // resultValues stores a return statement's values in the result
@@ -753,11 +753,11 @@ func (e *Emitter) branch(s *ast.BranchStmt) string {
 		}
 		switch {
 		case br.Target == rs && s.Tok == token.CONTINUE:
-			return "return true;\n"
+			return "return " + rangeState + ".next();\n"
 		case br.Target == rs:
-			jump = "break"
+			return "return " + rangeState + ".stop();\n"
 		}
-		return fmt.Sprintf("{ %s.store(%q); return false; }\n", rangeExit, jump)
+		return fmt.Sprintf("{ %s.store(%q); return %s.stop(); }\n", rangeExit, jump, rangeState)
 	}
 	if br.Label != "" {
 		return br.Keyword + " " + br.Label + ";\n"

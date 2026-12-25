@@ -239,32 +239,28 @@ pub fn main_go() {
         Iface::new(found),
     ])));
     {
-        let range_exit = Ptr::new("");
-        gort::Func::get(&{
-            let r_ = cache;
-            gort::Func::method(
-                "(*main.Cache[K, V]).Each",
-                move |a0_: gort::Func<dyn Fn(GoString, isize) -> bool + Send + Sync>| -> () {
-                    Cache::Each(r_, a0_)
-                },
-            )
-        })(gort::Func::from(move |y3: GoString, y4: isize| -> bool {
-            if range_exit.load() != "" {
-                gort::range_continued()
-            }
-            let mut key: GoString = y3;
-            let mut value: isize = y4;
-            fmt::Println(Variadic(gort::Slice::from(vec![
-                Iface::new(key),
-                Iface::new(value),
-            ])));
+        {
+            let range_state = gort::RangeState::new();
+            gort::Func::get(&{
+                let r_ = cache;
+                gort::Func::method(
+                    "(*main.Cache[K, V]).Each",
+                    move |a0_: gort::Func<dyn Fn(GoString, isize) -> bool + Send + Sync>| -> () {
+                        Cache::Each(r_, a0_)
+                    },
+                )
+            })(gort::Func::from(move |y3: GoString, y4: isize| -> bool {
+                range_state.enter();
+                let mut key: GoString = y3;
+                let mut value: isize = y4;
+                fmt::Println(Variadic(gort::Slice::from(vec![
+                    Iface::new(key),
+                    Iface::new(value),
+                ])));
 
-            true
-        }));
-        match range_exit.load() {
-            "" => {}
-            "break" => range_exit.store(""),
-            x_ => unreachable!("go2rust: range over a function left {x_}"),
+                range_state.next()
+            }));
+            range_state.end();
         }
     }
     {

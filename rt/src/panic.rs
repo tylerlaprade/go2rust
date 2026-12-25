@@ -651,6 +651,71 @@ pub fn recovering_defer_scope(body: impl FnOnce(&Defers)) {
     d.local.defers.set(d.outer);
 }
 
+/// How far a range over a function has got: gc's abi.RF_State, which it
+/// checks each time the iterator calls the body, and when it returns.
+#[derive(Clone, Copy)]
+pub struct RangeState(Ptr<usize>);
+
+const RANGE_DONE: usize = 0;
+const RANGE_READY: usize = 1;
+const RANGE_PANIC: usize = 2;
+const RANGE_EXHAUSTED: usize = 3;
+
+impl Default for RangeState {
+    fn default() -> Self {
+        RangeState(Ptr::new(RANGE_READY))
+    }
+}
+
+impl RangeState {
+    pub fn new() -> RangeState {
+        RangeState::default()
+    }
+
+    /// The iterator calls the body.
+    #[inline]
+    pub fn enter(&self) {
+        let was = self.0.load();
+        self.0.store(RANGE_PANIC);
+        if was != RANGE_READY {
+            range_called_again(was)
+        }
+    }
+
+    /// The body goes on to the next iteration.
+    #[inline]
+    pub fn next(&self) -> bool {
+        self.0.store(RANGE_READY);
+        true
+    }
+
+    /// The body ends the loop.
+    #[inline]
+    pub fn stop(&self) -> bool {
+        self.0.store(RANGE_DONE);
+        false
+    }
+
+    /// The iterator returned.
+    #[inline]
+    pub fn end(&self) {
+        if self.0.load() == RANGE_PANIC {
+            runtime_error("range function recovered a loop body panic and did not resume panicking")
+        }
+        self.0.store(RANGE_EXHAUSTED);
+    }
+}
+
+#[cold]
+fn range_called_again(state: usize) -> ! {
+    runtime_error(match state {
+        RANGE_DONE => "range function continued iteration after function for loop body returned false",
+        RANGE_PANIC => "range function continued iteration after loop body panic",
+        RANGE_EXHAUSTED => "range function continued iteration after whole loop exit",
+        _ => unreachable!("go2rust: a range over a function in state {state}"),
+    })
+}
+
 /// The calls deferred in the body of a range over a function: the body
 /// is a closure, and its deferred calls are the function's, so they wait
 /// here until the range ends and move to the function's list.

@@ -1,0 +1,90 @@
+ body 0
+  yield 0 true
+ body 1
+  yield 1 false
+  recovered runtime error: range function continued iteration after function for loop body returned false
+  yield 2 false
+  recovered runtime error: range function continued iteration after loop body panic
+  yield 3 false
+break then more -> runtime.Error runtime error: range function recovered a loop body panic and did not resume panicking
+ body 0
+  yield 0 true
+ body 1
+  recovered in body
+  yield 1 false
+  recovered runtime error: range function continued iteration after loop body panic
+  yield 2 false
+  recovered runtime error: range function continued iteration after loop body panic
+  yield 3 false
+panic then more -> runtime.Error runtime error: range function recovered a loop body panic and did not resume panicking
+  swallowed body 2
+continue then swallow -> runtime.Error runtime error: range function recovered a loop body panic and did not resume panicking
+  yield 0 true
+  yield 1 false
+  recovered runtime error: range function continued iteration after function for loop body returned false
+  yield 2 false
+1 found: runtime error: range function recovered a loop body panic and did not resume panicking
+1 <nil>
+-1 <nil>
+1
+plain finished
+plain -> <nil>
+  yield 0 true
+  yield 1 false
+  recovered runtime error: range function continued iteration after function for loop body returned false
+  yield 2 false
+plain stubborn -> runtime.Error runtime error: range function recovered a loop body panic and did not resume panicking
+  0 0 0
+  0 0 1
+  1 0 0
+  1 0 1
+  1 0 2
+  1 1 0
+  1 1 1
+  1 1 2
+  2 0 0
+nested finished
+nested -> <nil>
+  0 0
+  yield 0 true
+  yield 1 false
+  recovered runtime error: range function continued iteration after function for loop body returned false
+  yield 2 false
+nested over a stubborn inner -> runtime.Error runtime error: range function recovered a loop body panic and did not resume panicking
+  0 0
+  0 1
+  0 2
+  yield 0 true
+  1 0
+  yield 1 false
+  recovered runtime error: range function continued iteration after function for loop body returned false
+  yield 2 false
+nested over a stubborn outer -> runtime.Error runtime error: range function recovered a loop body panic and did not resume panicking
+  0 0
+  yield 0 true
+  yield 1 false
+  recovered runtime error: range function continued iteration after function for loop body returned false
+  yield 2 false
+a plain loop around -> runtime.Error runtime error: range function recovered a loop body panic and did not resume panicking
+ k 9
+kept -> runtime.Error runtime error: range function continued iteration after whole loop exit
+ k 5
+kept defined -> runtime.Error runtime error: range function continued iteration after whole loop exit
+  recovered runtime error: range function continued iteration after loop body panic
+kept twice -> runtime.Error runtime error: range function continued iteration after loop body panic
+ body 0
+inside itself -> runtime.Error runtime error: range function continued iteration after loop body panic
+ three
+no values -> runtime.Error runtime error: range function continued iteration after function for loop body returned false
+two values -> runtime.Error runtime error: range function recovered a loop body panic and did not resume panicking
+  swallowed second
+ deferred 2
+ deferred 1
+deferred in the body -> runtime.Error runtime error: range function recovered a loop body panic and did not resume panicking
+  0 20
+a literal in the body finished
+a literal in the body -> <nil>
+  0
+goexit finished
+goexit -> <nil>
+panic value kept -> through
