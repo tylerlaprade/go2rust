@@ -133,6 +133,7 @@ func arithmetic() {
 }
 
 func main() {
+	library()
 	arithmetic()
 	functions()
 }
