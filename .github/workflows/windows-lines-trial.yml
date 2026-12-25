@@ -1,0 +1,37 @@
+name: Windows lines trial
+on:
+  push:
+    branches: [guard-windows-trial]
+permissions:
+  contents: read
+jobs:
+  lines:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+        id: setup
+      - name: Lines in several seeds
+        env:
+          RULES_WORK: ${{ runner.temp }}/lines
+          RULES_PROFILE: release
+        run: |
+          failed=0
+          for seed in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            python3 tools/rules_lines.py --seed $seed || failed=$((failed + 1))
+          done
+          echo "RESULT seeds that failed: $failed"
+          exit $((failed > 0))
+      - name: Builds without the flags
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        env:
+          RULES_WORK: ${{ runner.temp }}/unflagged
+        run: python3 tools/rules_lines.py --without-flags
