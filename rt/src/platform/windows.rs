@@ -1,5 +1,5 @@
 use std::ffi::c_void;
-use std::io::Write;
+use std::io::{IsTerminal, Write};
 use std::ops::Range;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::ptr::{null, null_mut};
@@ -93,10 +93,23 @@ pub(crate) fn report_out_of_memory() {
     unsafe { GC_set_oom_fn(out_of_memory) };
 }
 
+fn write_bytes(out: &mut impl Write, terminal: bool, bytes: &[u8]) -> std::io::Result<()> {
+    if !terminal {
+        return out.write_all(bytes);
+    }
+    for chunk in bytes.utf8_chunks() {
+        out.write_all(chunk.valid().as_bytes())?;
+        for _ in chunk.invalid() {
+            out.write_all("�".as_bytes())?;
+        }
+    }
+    Ok(())
+}
+
 pub fn write_fd(fd: i32, bytes: &[u8]) -> isize {
     let result = match fd {
-        1 => std::io::stdout().lock().write_all(bytes),
-        2 => std::io::stderr().lock().write_all(bytes),
+        1 => write_bytes(&mut std::io::stdout().lock(), std::io::stdout().is_terminal(), bytes),
+        2 => write_bytes(&mut std::io::stderr().lock(), std::io::stderr().is_terminal(), bytes),
         _ => panic!("go2rust: unexpected standard descriptor {fd}"),
     };
     match result {
@@ -199,4 +212,15 @@ pub(crate) fn set_signal(sig: u32, action: super::Disposition) {
 
 pub(crate) fn inherited_ignore(_sig: u32) -> bool {
     false
+}
+
+#[test]
+fn console_replaces_each_invalid_byte_and_redirection_preserves_it() {
+    let input = b"ok\xff\xc3\xa9\xe2\x82";
+    let mut out = Vec::new();
+    write_bytes(&mut out, true, input).unwrap();
+    assert_eq!(out, "ok�é��".as_bytes());
+    out.clear();
+    write_bytes(&mut out, false, input).unwrap();
+    assert_eq!(out, input);
 }
