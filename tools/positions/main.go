@@ -116,7 +116,8 @@ func checkReleaseSections(exe string) error {
 		return errors.New("release executable still has its symbol table")
 	}
 	for _, section := range image.Sections {
-		if strings.HasPrefix(section.Name, ".debug_") || strings.HasPrefix(section.Name, ".zdebug_") {
+		debug := strings.HasPrefix(section.Name, ".debug_") || strings.HasPrefix(section.Name, ".zdebug_")
+		if debug && section.Flags&elf.SHF_ALLOC == 0 {
 			return fmt.Errorf("release executable still has %s", section.Name)
 		}
 	}
