@@ -1,0 +1,69 @@
+name: Windows deferred calls and positions
+on:
+  push:
+    branches: [cw/windows-merged-defers]
+permissions:
+  contents: read
+jobs:
+  release:
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        part: [0, 1]
+        os: [windows-2022, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 350
+    defaults:
+      run:
+        shell: bash
+    env:
+      RULES_PROFILE: release
+    steps:
+      - uses: actions/checkout@v4
+        env:
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: core.symlinks
+          GIT_CONFIG_VALUE_0: "true"
+      - uses: ./.github/actions/rules-setup
+        id: setup
+      - name: Release runtime
+        if: matrix.part == 0
+        run: |
+          cd rt
+          cargo test --release --no-fail-fast > "$RUNNER_TEMP/runtime.log" 2>&1 || { tail -55 "$RUNNER_TEMP/runtime.log"; exit 1; }
+          grep 'test .* ok' "$RUNNER_TEMP/runtime.log"
+      - name: Check call and panic positions
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.part == 0 }}
+        run: python3 tools/rules_lines.py --seed 1
+      - name: Check install, compiler flags and crash text
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.part == 0 }}
+        run: python3 tools/rules_lines.py --without-flags
+      - name: Deferred call, panic and recovery fixtures
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        env:
+          RULES_SHARD: ${{ matrix.part }}/2
+          RULES_WORK: ${{ runner.temp }}/focused
+        run: |
+          export RULES_TARGETS=windows/$(go env GOARCH)
+          fixtures=()
+          for f in tests/*/main.go tests/XFAIL/*/main.go; do
+            dir=${f%/main.go}
+            case "${dir##*/}" in
+              *defer*|*panic*|*recover*|*goexit*|map_range_that_deletes_and_breaks_takes_linear_time|call_stacks_report_go_positions|similar_statements_report_their_own_lines|generic_closures_and_range_bodies_report_go_lines|returns_report_their_lines_past_removed_code|identical_functions_and_tails_report_their_own_lines)
+                fixtures+=("${dir#tests/}")
+                ;;
+              *) continue ;;
+            esac
+          done
+          echo "Comparing ${#fixtures[@]} fixtures across the two shards"
+          test "${#fixtures[@]}" -gt 100
+          tools/rules_fixtures.sh "${fixtures[@]}"
+      - uses: actions/upload-artifact@v4
+        if: failure() && steps.setup.outcome == 'success'
+        with:
+          name: failures-${{ matrix.os }}-${{ matrix.part }}
+          path: |
+            ${{ runner.temp }}/runtime.log
+            ${{ runner.temp }}/focused/logs
+          retention-days: 3
