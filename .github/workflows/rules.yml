@@ -62,6 +62,9 @@ jobs:
         run: cd rt && cargo test
       - name: Position table tests
         run: cargo test --locked --manifest-path rt/positions/Cargo.toml
+      - name: The report of skipped destructors finds a guard in every container
+        if: runner.arch == 'ARM64'
+        run: cargo test --locked --manifest-path tools/skipped_drops/Cargo.toml
       - name: Translator tests
         run: go test ./cmd/go2rust-rules ./rules ./facts ./order
 
