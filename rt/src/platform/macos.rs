@@ -5,7 +5,16 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
 pub const GOOS: &str = "darwin";
+pub const NIL_POINTER_SIGNAL: &str = if cfg!(target_arch = "aarch64") {
+    "SIGSEGV: segmentation violation code=0x2"
+} else {
+    "SIGSEGV: segmentation violation code=0x1"
+};
 pub(crate) const PAGES_UNUSED: c_int = libc::MADV_FREE;
+
+pub(crate) unsafe fn stack_pointer_a_signal_found_no_room_at(_: &libc::siginfo_t, _: *const libc::c_void) -> Option<*const u8> {
+    None
+}
 
 pub(crate) struct Alarm {
     queue: std::sync::OnceLock<c_int>,

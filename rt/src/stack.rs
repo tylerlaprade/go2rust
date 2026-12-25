@@ -10,6 +10,7 @@
 //! calls.
 
 use std::ffi::c_void;
+use std::io::Write;
 use std::sync::Mutex;
 
 use crate::platform::PAGES_UNUSED;
@@ -152,6 +153,31 @@ impl Stack {
         pool.free.push(self);
     }
 
+    pub(crate) fn guard_holds(&self, p: *const u8) -> bool {
+        let low = self.top as usize - self.size;
+        (low..low + page()).contains(&(p as usize))
+    }
+
+    fn above_guard(&self) -> *mut u8 {
+        unsafe { self.top.sub(self.size - page()) }
+    }
+
+    pub(crate) fn has_no_room_for_a_signal(&self, sp: *const u8) -> bool {
+        const MOST_A_SIGNAL_TAKES: usize = 64 << 10;
+        let left = (sp as usize).checked_sub(self.above_guard() as usize);
+        self.guard_holds(sp) || left.is_some_and(|left| left < MOST_A_SIGNAL_TAKES)
+    }
+
+    pub(crate) fn print_overflow(&self) {
+        let mut text = [0; 256];
+        let mut to = &mut text[..];
+        let low = self.top as usize - self.size;
+        let limit = crate::native::runtime_debug::max_stack();
+        let _ = write!(to, "runtime: goroutine stack exceeds {limit}-byte limit\nruntime: stack=[{low:#x}, {:#x}]\nfatal error: stack overflow\n", self.top as usize);
+        let left = to.len();
+        crate::print::write_fd(2, &text[..text.len() - left]);
+    }
+
     /// Whether `p` is an address on this stack.
     pub fn holds(&self, p: *const u8) -> bool {
         let low = self.top as usize - self.size;
@@ -255,6 +281,14 @@ impl Context {
         }
         crate::gc::unlock();
         c
+    }
+
+    pub(crate) fn goroutine_stack(&self) -> Option<Stack> {
+        self.stack
+    }
+
+    pub(crate) fn lowest_readable(&self) -> *mut u8 {
+        self.stack.map_or(self.top, |s| s.above_guard())
     }
 
     /// Whether the context runs on a goroutine's stack and has not yet

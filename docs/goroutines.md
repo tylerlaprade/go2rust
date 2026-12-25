@@ -118,7 +118,10 @@ goroutine bring back the limit near 30,000. Slots have guard pages
 while the process has mappings to spare (the first 16,384 goroutines'
 slots); later slots have none, and a stack that overflows one of those
 runs into the slot below. A goroutine reaches the bottom of its slot
-only past 256 MiB of Rust frames.
+only past 256 MiB of Rust frames. Touching a guard page prints Go's
+`fatal error: stack overflow` and exits with status 2, from a signal
+handler on a stack of its own. The collector never reads a guard page: a
+thread it stopped there is read from the lowest address above it.
 
 ## What stays the same
 
