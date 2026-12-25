@@ -43,7 +43,7 @@ fixedbugs/issue7690.go	stderr	a printed stack shows (...) for a call's arguments
 fixedbugs/issue79186.go	time/ok	a debug build takes longer than the limit
 fixedbugs/issue79762.go	output	issue 721
 fixedbugs/issue79812.go	build	issue 724
-fixedbugs/issue8606b.go	exit	issue 723
+fixedbugs/issue8606b.go	exit	issue 730
 heapsampling.go	exit	runtime.MemProfile needs a heap profile, and the runtime keeps none
 newexpr.go	exit	issue 719
 nilptr.go	exit	it expects the linker to place a 256 MB variable below 256 MB
