@@ -99,7 +99,12 @@ for name in "$@"; do
     fi
     # The program's binaries: only the standard library's crates are
     # worth keeping between fixtures.
-    (cd "$out" && CARGO_TARGET_DIR="$work/target" cargo clean -q --profile "$profile" -p "${crate:?}") || exit 1
+    tries=30
+    until (cd "$out" && CARGO_TARGET_DIR="$work/target" cargo clean -q --profile "$profile" -p "${crate:?}"); do
+        tries=$((tries - 1))
+        [[ "$system" == windows && "$tries" -gt 0 ]] || exit 1
+        sleep 1
+    done
 done
 echo "ok=$ok run=$run build=$build translate=$translate skip=$skip"
 emitter_lines=0
