@@ -2,6 +2,9 @@
 //! runtime.Version report it, as a Go binary reports the toolchain that
 //! built it. And the collector, Boehm GC (libgc), linked in.
 
+#[path = "positions/flags.rs"]
+mod flags;
+
 use std::path::Path;
 use std::process::Command;
 
@@ -9,6 +12,10 @@ fn main() {
     println!("cargo:rustc-check-cfg=cfg(go_debug)");
     if std::env::var("PROFILE").unwrap() == "debug" {
         println!("cargo:rustc-cfg=go_debug");
+    }
+    println!("cargo:rustc-check-cfg=cfg(go_positions_withheld)");
+    if !flags::missing_here().is_empty() {
+        println!("cargo:rustc-cfg=go_positions_withheld");
     }
     let out = Command::new("go").args(["env", "GOROOT", "GOVERSION"]).output();
     let (root, version) = match out {

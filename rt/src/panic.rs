@@ -18,7 +18,7 @@ pub struct GoPanic {
     pub goexit: bool,
     /// The goroutine's stack where it panicked, which Go's deferred calls
     /// run on top of (crate::lines).
-    pub stack: Option<crate::lines::Trace>,
+    pub stack: Option<std::sync::Arc<crate::lines::Stack>>,
     /// The panics this one interrupted, oldest first, each with whether a
     /// deferred call had recovered it: a deferred call panicked while
     /// they were running their defers. Go prints them all.
@@ -100,7 +100,7 @@ pub fn go_panic(v: Iface) -> ! {
     // panic(nil) panics with a *runtime.PanicNilError, as Go's has since
     // 1.21.
     let v = if v.is_nil() { Iface::new(Ptr::new(PanicNilError::zero())) } else { v };
-    std::panic::panic_any(GoPanic { value: v, goexit: false, stack: Some(crate::lines::collect()), earlier: Vec::new(), unrecovered: Some(Unrecovered::new()) })
+    std::panic::panic_any(GoPanic { value: v, goexit: false, stack: Some(std::sync::Arc::new(crate::lines::Stack::here())), earlier: Vec::new(), unrecovered: Some(Unrecovered::new()) })
 }
 
 /// The runtime's errors, with the Go type each has.
@@ -370,7 +370,7 @@ pub(crate) struct Panicking {
     value: Iface,
     goexit: bool,
     recovered: bool,
-    stack: Option<crate::lines::Trace>,
+    stack: Option<std::sync::Arc<crate::lines::Stack>>,
     earlier: Vec<(Iface, bool)>,
 }
 
@@ -583,6 +583,13 @@ pub fn run_defers(d: &mut Defers) {
     }
 }
 
+pub fn run_defers_at_return(d: &mut Defers) {
+    while let Some(f) = d.pop() {
+        disarm();
+        f();
+    }
+}
+
 /// Turns any unwinding payload into a Go panic.
 fn to_go_panic(p: Box<dyn Any + Send>) -> GoPanic {
     match p.downcast::<GoPanic>() {
@@ -650,7 +657,7 @@ pub fn run_defers_panicking(d: &mut Defers, p: Box<dyn Any + Send>) -> bool {
     resume_unwind(Box::new(GoPanic { value: top.value, goexit: top.goexit, stack: top.stack, earlier: top.earlier, unrecovered }))
 }
 
-pub(crate) fn panicking_stack() -> Option<crate::lines::Trace> {
+pub(crate) fn panicking_stack() -> Option<std::sync::Arc<crate::lines::Stack>> {
     panics(|s| s.borrow().last().and_then(|t| t.stack.clone()))
 }
 

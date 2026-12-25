@@ -85,7 +85,7 @@ func (e *Emitter) fieldPlace(base ast.Expr, indexes []int) (pre []string, root, 
 			if pt, isPtr := core(t).(*types.Pointer); isPtr {
 				// An embedded pointer: read it, and continue from it.
 				tmp := e.fresh("p")
-				pre = append(pre, fmt.Sprintf("let %s = %s;", tmp, e.readPlace(root, path, t)))
+				pre = append(pre, fmt.Sprintf("let %s = %s;", tmp, placed(base.End(), e.readPlace(root, path, t))))
 				root, path = tmp, ""
 				t = pt.Elem()
 			}
@@ -109,9 +109,9 @@ func (e *Emitter) indexPlace(x *ast.IndexExpr) (pre []string, root, path string)
 		pre = append(pre, fmt.Sprintf("let %s = %s;", i, e.asInt(iv, x.Index)))
 		if tp, ok := types.Unalias(bt).(*types.TypeParam); ok {
 			base := sequenceAddress(root, path, tp)
-			return pre, fmt.Sprintf("gort::GoArray::elem_ptr(%s, %s)", base, i), ""
+			return pre, placed(x.Lbrack, fmt.Sprintf("gort::GoArray::elem_ptr(%s, %s)", base, i)), ""
 		}
-		return pre, root, fmt.Sprintf("%s[go_index(%s, %d)]", e.under(path, bt), i, u.Len())
+		return pre, root, fmt.Sprintf("%s[%s]", e.under(path, bt), indexAt(x, i, u))
 	case *types.Pointer:
 		arr := core(u.Elem()).(*types.Array)
 		pre, root = e.recvOperand(x.X)
@@ -120,7 +120,7 @@ func (e *Emitter) indexPlace(x *ast.IndexExpr) (pre []string, root, path string)
 		i := e.fresh("i")
 		pre = append(pre, fmt.Sprintf("let %s = %s;", i, e.asInt(iv, x.Index)))
 		root = e.under(root, bt)
-		return pre, root, fmt.Sprintf("%s[go_index(%s, %d)]", e.under("", u.Elem()), i, arr.Len())
+		return pre, root, fmt.Sprintf("%s[%s]", e.under("", u.Elem()), indexAt(x, i, arr))
 	case *types.Slice:
 		// The slice and the index now, the element (and its bounds
 		// check) when the place is read or written.
@@ -128,7 +128,7 @@ func (e *Emitter) indexPlace(x *ast.IndexExpr) (pre []string, root, path string)
 		pre, s = e.heldOperand(x.X)
 		ipre, iv := e.heldOperand(x.Index)
 		pre = append(pre, ipre...)
-		return pre, fmt.Sprintf("%s.elem_ptr(%s)", e.under(s, bt), e.asInt(iv, x.Index)), ""
+		return pre, placed(x.Lbrack, fmt.Sprintf("%s.elem_ptr(%s)", e.under(s, bt), e.asInt(iv, x.Index))), ""
 	}
 	if tp, ok := types.Unalias(bt).(*types.TypeParam); ok && seqElem(tp) != nil {
 		pre, base := e.sequenceBase(x.X, tp)
@@ -141,9 +141,13 @@ func (e *Emitter) indexPlace(x *ast.IndexExpr) (pre []string, root, path string)
 		if !facts.MayBeArray(bt) {
 			base = readRoot(base)
 		}
-		return pre, fmt.Sprintf("gort::GoSeq::element(|| %s, %s, %s)", base, saved, i), ""
+		return pre, placed(x.Lbrack, fmt.Sprintf("gort::GoSeq::element(|| %s, %s, %s)", base, saved, i)), ""
 	}
 	return nil, unsupported("index place", x), ""
+}
+
+func indexAt(x *ast.IndexExpr, i string, array *types.Array) string {
+	return placed(x.Lbrack, fmt.Sprintf("go_index(%s, %d)", i, array.Len()))
 }
 
 // asInt converts an index or a length to int (isize), whatever integer

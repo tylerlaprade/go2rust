@@ -1,4 +1,4 @@
-use super::{GoFrame, Native, sources};
+use super::{GoFrame, Native, source, sources};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
@@ -8,13 +8,22 @@ pub fn collect() -> Trace {
 }
 
 pub(super) fn natives(trace: &Trace) -> Vec<Native> {
-    parse(&format!("{trace:?}"))
+    parse(&format!("{trace:#}"))
         .into_iter()
-        .map(|n| Native {
-            go: go_frame(&n),
-            closure: n.closure,
-            defers: n.name.contains("run_defers"),
-            panicking: n.name.contains("run_defers_panicking"),
+        .map(|n| {
+            let go = go_frame(&n);
+            let runtime = |source: &str, name: &str| {
+                let file = n.file.as_deref().map(Path::new);
+                let without_type_arguments = n.name.split('<').next().unwrap_or_default();
+                go.is_none() && without_type_arguments.contains(name) && file.is_some_and(|f| f.ends_with(source))
+            };
+            Native {
+                go,
+                closure: n.closure,
+                defers: runtime("src/panic.rs", "run_defers"),
+                panicking: runtime("src/panic.rs", "run_defers_panicking"),
+                through_method: runtime("src/func.rs", "through_method"),
+            }
         })
         .collect()
 }
@@ -57,6 +66,7 @@ struct RustFrame {
     closure: bool,
     file: Option<String>,
     line: u32,
+    column: u16,
 }
 
 fn go_frame(n: &RustFrame) -> Option<GoFrame> {
@@ -73,74 +83,65 @@ fn go_frame(n: &RustFrame) -> Option<GoFrame> {
     } else {
         tables.get(key(path).as_str())?
     };
-    let i = t.runs.partition_point(|r| r.rust_line <= n.line);
+    let i = t.runs.partition_point(|r| (r.rust_line, r.rust_column) <= (n.line, n.column));
     let r = t.runs.get(i.checked_sub(1)?)?;
     let f = r.func?;
-    let file = t.files.get(r.file as usize).copied().unwrap_or(t.go_file);
     Some(GoFrame {
         function: t.funcs[f as usize],
-        file,
+        file: t.file(r),
         line: r.go_line,
     })
 }
 
 fn parse(text: &str) -> Vec<RustFrame> {
-    let mut out = Vec::new();
-    let mut rest = text;
-    while let Some(i) = rest.find("{ fn: ") {
-        rest = &rest[i + 6..];
-        let Some((name, after)) = quoted(rest) else {
-            break;
-        };
-        rest = after;
-        let mut n = RustFrame {
+    let mut out: Vec<RustFrame> = Vec::new();
+    for line in text.lines().map(str::trim) {
+        let place = line.strip_prefix("at ").and_then(file_line_column);
+        if let (Some((file, line, column)), Some(n)) = (place, out.last_mut().filter(|n| n.file.is_none())) {
+            (n.file, n.line, n.column) = (Some(file.to_owned()), line, column);
+            continue;
+        }
+        let name = line.split_once(" - ").map_or(line, |(_, name)| name);
+        out.push(RustFrame {
             closure: name.contains("{closure") || name.contains("::closure$"),
-            name,
+            name: name.to_owned(),
             file: None,
             line: 0,
-        };
-        if let Some(after) = rest.strip_prefix(", file: ") {
-            if let Some((file, after)) = after.strip_prefix('"').and_then(|s| s.split_once('"')) {
-                rest = after;
-                if let Some(after) = rest.strip_prefix(", line: ") {
-                    let digits: String = after.chars().take_while(|c| c.is_ascii_digit()).collect();
-                    n.line = digits.parse().unwrap_or(0);
-                    rest = &after[digits.len()..];
-                    n.file = Some(file.to_owned());
-                }
-            }
-        }
-        out.push(n);
+            column: source::WHOLE_LINE,
+        });
     }
     out
 }
 
-fn quoted(s: &str) -> Option<(String, &str)> {
-    let mut chars = s.strip_prefix('"')?.char_indices();
-    let mut out = String::new();
-    while let Some((i, c)) = chars.next() {
-        match c {
-            '"' => return Some((out, &s[i + 2..])),
-            '\\' => match chars.next()?.1 {
-                'n' => out.push('\n'),
-                't' => out.push('\t'),
-                'r' => out.push('\r'),
-                c => out.push(c),
-            },
-            c => out.push(c),
+fn file_line_column(place: &str) -> Option<(&str, u32, u16)> {
+    let (rest, last) = place.rsplit_once(':')?;
+    let last: u32 = last.parse().ok()?;
+    if let Some((file, line)) = rest.rsplit_once(':') {
+        if let Ok(line) = line.parse() {
+            return Some((file, line, source::column(Some(last.into()))));
         }
     }
-    None
+    Some((rest, last, source::WHOLE_LINE))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
     #[test]
-    fn windows_file_names_are_literal() {
-        let frames = parse(r#"Backtrace [{ fn: "a::b::closure$0", file: "D:\tmp\run\new.rs", line: 8 }]"#);
-        assert!(frames[0].closure);
-        assert_eq!(frames[0].file.as_deref(), Some(r"D:\tmp\run\new.rs"));
-        assert_eq!(frames[0].line, 8);
+    fn a_frame_has_its_place_with_or_without_a_column() {
+        let frames = parse(
+            "   7:        0x1047 - a::b::closure$0\n                    at D:\\tmp\\run\\new.rs:8\n                    c::d\n   8:        0x1048 - at::e\n                    at /tmp/run/new.rs:9:31\n   9:        0x1049 - f\n",
+        );
+        let places: Vec<_> = frames.iter().map(|f| (f.name.as_str(), f.closure, f.file.as_deref(), f.line, f.column)).collect();
+        assert_eq!(
+            places,
+            [
+                ("a::b::closure$0", true, Some(r"D:\tmp\run\new.rs"), 8, source::WHOLE_LINE),
+                ("c::d", false, None, 0, source::WHOLE_LINE),
+                ("at::e", false, Some("/tmp/run/new.rs"), 9, 31),
+                ("f", false, None, 0, source::WHOLE_LINE),
+            ]
+        );
     }
 }

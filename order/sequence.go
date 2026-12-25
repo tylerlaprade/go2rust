@@ -465,7 +465,7 @@ func (s *scan) shortCircuit(slot *ast.Expr, x *ast.BinaryExpr) (operand, *step) 
 			p.move(right.moved(), &body)
 			body = append(body, p.store(p.use(v), x.Y))
 			*pre = append(*pre, &ast.IfStmt{If: x.Pos(), Cond: cond, Body: &ast.BlockStmt{Lbrace: x.Pos(), List: body, Rbrace: x.End()}})
-			*slot = p.use(v)
+			*slot = p.inPlaceOf(x, v)
 		}
 	}
 	return operand{early: l.early, mid: l.mid, late: l.late}, own
@@ -604,7 +604,7 @@ func (p *pass) holdMap(slot *ast.Expr, x *ast.CompositeLit, m *types.Map, pre *[
 		before, store := p.stmt(p.store(entry, kv.Value))
 		*pre = append(append(*pre, before...), store)
 	}
-	*slot = p.use(v)
+	*slot = p.inPlaceOf(x, v)
 }
 
 func (s *scan) key(slot *ast.Expr, m *types.Map) operand {
@@ -744,9 +744,9 @@ func (p *pass) holdPointee(slot *ast.Expr, pre *[]ast.Stmt) {
 	if id, ok := ast.Unparen(x).(*ast.Ident); !ok || p.changeable(id) {
 		v := p.newVar(x.Pos(), p.nameFor(x), p.info.TypeOf(x))
 		*pre = append(*pre, p.define(v, x))
-		*slot = p.use(v)
+		*slot = p.inPlaceOf(x, v)
 	}
-	star := &ast.StarExpr{Star: x.Pos(), X: *slot}
+	star := &ast.StarExpr{Star: x.End(), X: *slot}
 	p.info.Types[star] = variable(underCore(p.info.TypeOf(x)).(*types.Pointer).Elem())
 	blank := &ast.Ident{NamePos: x.Pos(), Name: "_"}
 	*pre = append(*pre, &ast.AssignStmt{Lhs: []ast.Expr{blank}, TokPos: x.Pos(), Tok: token.ASSIGN, Rhs: []ast.Expr{star}})

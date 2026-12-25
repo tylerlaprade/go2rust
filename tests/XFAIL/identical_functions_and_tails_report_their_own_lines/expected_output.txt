@@ -1,0 +1,50 @@
+twin a main.twinA 8
+twin b main.twinB 14
+method a main.(*meters).check 21
+method b main.(*feet).check 24
+generic a main.generic[...] 26
+generic b main.generic[...] 26
+ternary a main.ternary 31
+ternary b main.ternary 33
+loop a main.loop 41
+loop b main.loop 43
+many 0 main.many 53
+many 1 main.many 55
+many 2 main.many 57
+many 3 main.many 59
+many 4 main.many 61
+many 5 main.many 63
+many 6 main.many 65
+main.middle:28 main.outer:25 main.tails:79 main.main:131 3
+main.count:33 main.count:36 main.count:36 main.count:36 main.tails:80 main.main:131 0
+main.even:42 main.odd:53 main.even:45 main.odd:53 main.even:45 main.tails:81 main.main:131 0
+main.dog.speak:61 main.say:64 main.tails:82 main.main:131 1
+main.dog.speak:61 main.say:64 main.tails:83 main.main:131 1
+main.apply:67 main.tails:84 main.main:131 1
+main.dog.speak:61 main.apply:67 main.tails:85 main.main:131 1
+main.sum:72 main.sum:75 main.sum:75 main.sum:75 main.sum:75 main.tails:86 main.main:131 -1
+6
+index a main.index 20
+throw a main.throw 32
+null a main.null 43
+divide a main.divide 54
+write a main.write 65
+convert a main.convert 76
+slice a main.slice 98
+call 87
+index b main.index 23
+throw b main.throw 34
+null b main.null 46
+divide b main.divide 57
+write b main.write 67
+convert b main.convert 79
+slice b main.slice 101
+call 89
+index c main.index 25
+throw c main.throw 36
+null c main.null 48
+divide c main.divide 59
+write c main.write 69
+convert c main.convert 81
+slice c main.slice 103
+call 91

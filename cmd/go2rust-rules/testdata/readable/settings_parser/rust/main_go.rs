@@ -103,7 +103,7 @@ pub fn parse(mut text: GoString) -> (Settings, error) {
                     let r8 = errNoValue().load();
                     settings.store(r7);
                     err.store(r8);
-                    return;
+                    return gort::panic::run_defers_at_return(defers);
                 }
             }
             {
@@ -118,7 +118,7 @@ pub fn parse(mut text: GoString) -> (Settings, error) {
                         let r12 = err__;
                         settings.store(r11);
                         err.store(r12);
-                        return;
+                        return gort::panic::run_defers_at_return(defers);
                     }
                 }
             }
@@ -128,7 +128,7 @@ pub fn parse(mut text: GoString) -> (Settings, error) {
             let r14 = <error as Zero>::zero();
             settings.store(r13);
             err.store(r14);
-            return;
+            return gort::panic::run_defers_at_return(defers);
         }
     });
     (settings.load(), err.load())

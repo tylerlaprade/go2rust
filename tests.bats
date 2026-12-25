@@ -9823,6 +9823,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/deeply_nested_slice_and_map_literals"
 }
 
+@test "XFAIL: deferred_calls_report_the_return_line" {
+    run_xfail_test "tests/XFAIL/deferred_calls_report_the_return_line"
+}
+
 @test "XFAIL: deferred_made_functions_recover_only_in_their_own_call" {
     run_xfail_test "tests/XFAIL/deferred_made_functions_recover_only_in_their_own_call"
 }
@@ -9943,6 +9947,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/functions_with_many_parameters"
 }
 
+@test "XFAIL: generic_closures_and_range_bodies_report_go_lines" {
+    run_xfail_test "tests/XFAIL/generic_closures_and_range_bodies_report_go_lines"
+}
+
 @test "XFAIL: generic_complex_numbers" {
     run_xfail_test "tests/XFAIL/generic_complex_numbers"
 }
@@ -9993,6 +10001,10 @@ run_xfail_test() {
 
 @test "XFAIL: http_server_and_client_over_loopback" {
     run_xfail_test "tests/XFAIL/http_server_and_client_over_loopback"
+}
+
+@test "XFAIL: identical_functions_and_tails_report_their_own_lines" {
+    run_xfail_test "tests/XFAIL/identical_functions_and_tails_report_their_own_lines"
 }
 
 @test "XFAIL: index_through_pointer_to_slice_element" {
@@ -10637,6 +10649,10 @@ run_xfail_test() {
 
 @test "XFAIL: shift_counts_untyped_constants" {
     run_xfail_test "tests/XFAIL/shift_counts_untyped_constants"
+}
+
+@test "XFAIL: similar_statements_report_their_own_lines" {
+    run_xfail_test "tests/XFAIL/similar_statements_report_their_own_lines"
 }
 
 @test "XFAIL: slicing_to_the_end_keeps_the_base" {

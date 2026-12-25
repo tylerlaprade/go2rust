@@ -147,7 +147,7 @@ pub fn sequence(mut start: isize) -> gort::Func<dyn Fn() -> isize + Send + Sync>
             {
                 let r1 = next.load();
                 result0_.store(r1);
-                return;
+                return gort::panic::run_defers_at_return(defers);
             }
         });
         result0_.load()
