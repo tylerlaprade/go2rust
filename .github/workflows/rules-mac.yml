@@ -16,6 +16,8 @@ on:
       - "tools/rules_order.py"
       - "tools/positions/**"
       - "tools/testdata/positions/**"
+      - "tools/testdata/floats/**"
+      - "tools/rules_floats.sh"
       - "tools/go-truth/**"
       - "go.mod"
       - "go.sum"
@@ -36,6 +38,8 @@ on:
       - "tools/rules_order.py"
       - "tools/positions/**"
       - "tools/testdata/positions/**"
+      - "tools/testdata/floats/**"
+      - "tools/rules_floats.sh"
       - "tools/go-truth/**"
       - "go.mod"
       - "go.sum"
@@ -158,6 +162,9 @@ jobs:
         run: python3 tools/rules_lines.py --without-flags
       - name: Edited, formatted and renamed Rust reports right Go lines or none
         run: python3 tools/changed_rust.py
+      - name: Floating-point results are Go's
+        if: ${{ !cancelled() }}
+        run: tools/rules_floats.sh
 
   mac-selfhost:
     runs-on: macos-latest
