@@ -363,16 +363,16 @@ func TestACrateIsReusedOnlyForTheTargetsItWasWrittenFrom(t *testing.T) {
 
 func TestACrateKeyFollowsEveryInput(t *testing.T) {
 	translating := func() *translator {
-		return &translator{target: "linux/amd64", rt: "/rt", cache: "/cache", adapters: map[string]string{"a": "/rt/adapters/a.rs"}, settings: translationSettings("translator", formatterProgram{version: "formatter"})}
+		return &translator{target: "linux/amd64", rt: "/rt", cache: "/cache", adapters: map[string]string{"a": "/rt/adapters/a.rs"}, settings: translationSettings("translator", formatterProgram{version: "formatter"}, &fusedSums{text: "sums"})}
 	}
 	base := translating().crateKey("p", "read")
 	for input, change := range map[string]func(tr *translator) string{
 		"the translator": func(tr *translator) string {
-			tr.settings = translationSettings("another translator", formatterProgram{version: "formatter"})
+			tr.settings = translationSettings("another translator", formatterProgram{version: "formatter"}, &fusedSums{text: "sums"})
 			return tr.crateKey("p", "read")
 		},
 		"the formatter": func(tr *translator) string {
-			tr.settings = translationSettings("translator", formatterProgram{version: "another formatter"})
+			tr.settings = translationSettings("translator", formatterProgram{version: "another formatter"}, &fusedSums{text: "sums"})
 			return tr.crateKey("p", "read")
 		},
 		"the runtime's folder": func(tr *translator) string {
