@@ -9819,6 +9819,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/cyclic_garbage_is_collected"
 }
 
+@test "XFAIL: deadlock_is_reported_once" {
+    run_xfail_test "tests/XFAIL/deadlock_is_reported_once"
+}
+
 @test "XFAIL: deep_recursion_on_main_and_goroutines" {
     run_xfail_test "tests/XFAIL/deep_recursion_on_main_and_goroutines"
 }
