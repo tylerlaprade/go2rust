@@ -1,0 +1,79 @@
+5 1x
+call get done
+8 <nil>
+call many done
+7
+call slice done
+9
+call set done
+none 9
+call none done
+{10}
+call through pointer done
+call boom panics: assignment to entry in nil map
+1.5
+call generic done
+9 7e
+call promoted done
+weird
+call weird done
+7
+call num done
+0s
+call library done
+3
+call buffer done
+nil receiver panics: value method main.T.Get called using nil *T pointer
+too few panics: reflect: Call with too few input arguments
+wrong receiver panics: reflect: Call using int as type main.T
+Boom func(main.T, map[string]int) func(main.T, map[string]int) func false
+Get func(main.T, int, string) string func(main.T, int, string) string func false
+Many func(main.T, ...int) (int, error) func(main.T, ...int) (int, error) func false
+None func(main.T) func(main.T) func false
+Self func(main.T, main.T) main.T func(main.T, main.T) main.T func false
+Weird func(main.T, func(main.T) error, chan<- *main.T) io.Reader func(main.T, func(main.T) error, chan<- *main.T) io.Reader func false
+Boom func(*main.T, map[string]int) func(*main.T, map[string]int) func false
+Get func(*main.T, int, string) string func(*main.T, int, string) string func false
+Many func(*main.T, ...int) (int, error) func(*main.T, ...int) (int, error) func false
+None func(*main.T) func(*main.T) func false
+Self func(*main.T, main.T) main.T func(*main.T, main.T) main.T func false
+Set func(*main.T, int) func(*main.T, int) func false
+Weird func(*main.T, func(main.T) error, chan<- *main.T) io.Reader func(*main.T, func(main.T) error, chan<- *main.T) io.Reader func false
+Boom func(main.Emb, map[string]int) func(main.Emb, map[string]int) func false
+Get func(main.Emb, int, string) string func(main.Emb, int, string) string func false
+Many func(main.Emb, ...int) (int, error) func(main.Emb, ...int) (int, error) func false
+None func(main.Emb) func(main.Emb) func false
+Self func(main.Emb, main.T) main.T func(main.Emb, main.T) main.T func false
+Set func(main.Emb, int) func(main.Emb, int) func false
+Weird func(main.Emb, func(main.T) error, chan<- *main.T) io.Reader func(main.Emb, func(main.T) error, chan<- *main.T) io.Reader func false
+Add func(main.Num, main.Num) main.Num func(main.Num, main.Num) main.Num func false
+Val func(main.Gen[string], *string) string func(main.Gen[string], *string) string func false
+types done
+Pb
+generic assertion done
+bc
+generic assertion of two done
+true
+generic miss done
+qr 2
+into a variable done
+{3}
+into a field done
+8 1n
+convert to a named type done
+none 77
+into any done
+3 Pm
+map of functions done
+true true true
+same pointer done
+false func([]uint8) (int, error)
+interface method done
+Panon
+anonymous struct done
+Panon
+anonymous struct asserted done
+Ploc
+local type done
+made
+made done

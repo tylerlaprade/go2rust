@@ -66,6 +66,8 @@ jobs:
           XFAIL/deferred_literals_in_recursion_see_their_own_frames
           XFAIL/runtime_panics_let_go_of_their_locks
           XFAIL/random_panics_and_recovers
+          XFAIL/reflect_method_expressions
+          XFAIL/method_functions_called_without_naming_their_types
           XFAIL/returns_from_ranges_over_functions_set_results_first
           XFAIL/crash_reports_for_nil_pointers_and_stack_overflows
           XFAIL/generic_closures_and_range_bodies_report_go_lines
