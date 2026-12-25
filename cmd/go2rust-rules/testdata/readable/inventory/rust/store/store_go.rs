@@ -104,7 +104,7 @@ pub struct Option(pub gort::Func<dyn Fn(Ptr<Store>) + Send + Sync>);
 
 #[inline]
 pub fn LowAt(mut n: isize) -> Option {
-    return Option(gort::Func::from(move |mut s: Ptr<Store>| -> () {
+    return Option(gort::func!(move |mut s: Ptr<Store>| -> () {
         set!(s.lowAt = n);
     }));
 }
@@ -200,7 +200,7 @@ impl Store {
         }
         {
             let a6 = Iface::new(lines.load());
-            let a11 = gort::Func::from(move |mut i: isize, mut j: isize| -> bool {
+            let a11 = gort::func!(move |mut i: isize, mut j: isize| -> bool {
                 return ({
                     let t7 = lines.load();
                     let t8 = i;

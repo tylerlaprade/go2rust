@@ -221,7 +221,7 @@ pub struct Celsius(pub f64);
 pub fn main_go() {
     let mut cache: Ptr<Cache<GoString, isize>> = NewCache::<GoString, isize>(
         2isize,
-        gort::Func::from(move |mut key: GoString, mut value: isize| -> () {
+        gort::func!(move |mut key: GoString, mut value: isize| -> () {
             fmt::Println(Variadic(gort::Slice::from(vec![
                 Iface::new(GoString::lit("evicted")),
                 Iface::new(key),
@@ -279,7 +279,7 @@ pub fn main_go() {
     };
     fmt::Println(Variadic(gort::Slice::from(vec![Iface::new({
         let a7 = gort::Slice::from(vec![1isize, 2isize, 3isize]);
-        let a8 = gort::Func::from(move |mut n: isize| -> GoString {
+        let a8 = gort::func!(move |mut n: isize| -> GoString {
             return fmt::Sprint(Variadic(gort::Slice::from(vec![Iface::new((n * n))])));
         });
         Map::<isize, GoString>(a7, a8)

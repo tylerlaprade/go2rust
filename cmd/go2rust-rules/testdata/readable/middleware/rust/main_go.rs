@@ -34,13 +34,13 @@ pub struct Router {
 }
 
 pub fn WithPrefix(mut prefix: GoString) -> Option {
-    return Option(gort::Func::from(move |mut r: Ptr<Router>| -> () {
+    return Option(gort::func!(move |mut r: Ptr<Router>| -> () {
         set!(r.prefix = prefix);
     }));
 }
 
 pub fn WithMiddleware(Variadic(mut chain): Variadic<Middleware>) -> Option {
-    return Option(gort::Func::from(move |mut r: Ptr<Router>| -> () {
+    return Option(gort::func!(move |mut r: Ptr<Router>| -> () {
         addr!(r.chain).append_slice(&chain);
     }));
 }
@@ -48,7 +48,7 @@ pub fn WithMiddleware(Variadic(mut chain): Variadic<Middleware>) -> Option {
 pub fn NewRouter(Variadic(mut options): Variadic<Option>) -> Ptr<Router> {
     let mut r: Ptr<Router> = Ptr::new(Router {
         routes: gort::Map::<GoString, Handler>::new(),
-        onError: gort::Func::from(move |mut err: error| -> GoString {
+        onError: gort::func!(move |mut err: error| -> GoString {
             return (GoString::lit("error: ") + error::Error(&err));
         }),
         ..Zero::zero()
@@ -103,36 +103,32 @@ impl Router {
 }
 
 pub fn counting(mut counts: gort::Map<GoString, isize>) -> Middleware {
-    return Middleware(gort::Func::from(move |mut next: Handler| -> Handler {
-        return Handler(gort::Func::from(
-            move |mut req: Request| -> (GoString, error) {
-                counts.update(req.Path, |old| (old + 1isize));
-                return next.0.get()(req);
-            },
-        ));
+    return Middleware(gort::func!(move |mut next: Handler| -> Handler {
+        return Handler(gort::func!(move |mut req: Request| -> (GoString, error) {
+            counts.update(req.Path, |old| (old + 1isize));
+            return next.0.get()(req);
+        }));
     }));
 }
 
 pub fn signedIn(mut next: Handler) -> Handler {
-    return Handler(gort::Func::from(
-        move |mut req: Request| -> (GoString, error) {
-            if req.User == GoString::lit("") {
-                return (
-                    GoString::lit(""),
-                    fmt::Errorf(
-                        GoString::lit("%s needs a user"),
-                        Variadic(gort::Slice::from(vec![Iface::new(req.Path)])),
-                    ),
-                );
-            }
-            return next.0.get()(req);
-        },
-    ));
+    return Handler(gort::func!(move |mut req: Request| -> (GoString, error) {
+        if req.User == GoString::lit("") {
+            return (
+                GoString::lit(""),
+                fmt::Errorf(
+                    GoString::lit("%s needs a user"),
+                    Variadic(gort::Slice::from(vec![Iface::new(req.Path)])),
+                ),
+            );
+        }
+        return next.0.get()(req);
+    }));
 }
 
 pub fn sequence(mut start: isize) -> gort::Func<dyn Fn() -> isize + Send + Sync> {
     let next: Ptr<isize> = Ptr::new(start);
-    return gort::Func::from(move || -> isize {
+    return gort::func!(move || -> isize {
         let result0_ = Ptr::<isize>::new_zero();
         defer_scope(|defers| {
             {
@@ -198,21 +194,19 @@ pub fn main_go() {
     Router::Handle(
         router,
         GoString::lit("/ticket"),
-        Handler(gort::Func::from(
-            move |mut req: Request| -> (GoString, error) {
-                return (
-                    {
-                        let a6 = Iface::new(strings::ToUpper(req.User));
-                        let a7 = Iface::new(ticket.get()());
-                        fmt::Sprintf(
-                            GoString::lit("%s has ticket %d"),
-                            Variadic(gort::Slice::from(vec![a6, a7])),
-                        )
-                    },
-                    <error as Zero>::zero(),
-                );
-            },
-        )),
+        Handler(gort::func!(move |mut req: Request| -> (GoString, error) {
+            return (
+                {
+                    let a6 = Iface::new(strings::ToUpper(req.User));
+                    let a7 = Iface::new(ticket.get()());
+                    fmt::Sprintf(
+                        GoString::lit("%s has ticket %d"),
+                        Variadic(gort::Slice::from(vec![a6, a7])),
+                    )
+                },
+                <error as Zero>::zero(),
+            );
+        })),
     );
     for (k8, v9) in gort::Slice::from(vec![
         Request {
@@ -256,7 +250,7 @@ pub fn main_go() {
         let mut i = i;
         while i.load() < 3isize {
             later = {
-                let a13 = gort::Func::from(move || -> () {
+                let a13 = gort::func!(move || -> () {
                     fmt::Print(Variadic(gort::Slice::from(vec![
                         Iface::new(i.load()),
                         Iface::new(GoString::lit(" ")),

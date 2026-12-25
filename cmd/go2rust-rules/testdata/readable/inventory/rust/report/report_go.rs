@@ -34,7 +34,7 @@ pub fn Write(mut w: io::Writer, mut source: Source, mut order: Order) {
     let mut lines: gort::Slice<store::Line> = Source::Lines(&source);
     sort::SliceStable(
         Iface::new(lines),
-        gort::Func::from(move |mut i: isize, mut j: isize| -> bool {
+        gort::func!(move |mut i: isize, mut j: isize| -> bool {
             return {
                 let a1 = lines.get(i);
                 let a2 = lines.get(j);

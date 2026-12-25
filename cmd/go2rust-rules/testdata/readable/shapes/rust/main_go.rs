@@ -220,7 +220,7 @@ pub fn main_go() {
     Square::Scale(square, 1.5f64);
     sort::Slice(
         Iface::new(shapes),
-        gort::Func::from(move |mut i: isize, mut j: isize| -> bool {
+        gort::func!(move |mut i: isize, mut j: isize| -> bool {
             return ({
                 let t1 = shapes;
                 let t2 = i;

@@ -20,7 +20,7 @@ pub struct Count {
 pub fn words(mut line: GoString) -> gort::Slice<GoString> {
     return {
         let a1 = strings::ToLower(line);
-        let a2 = gort::Func::from(move |mut r: i32| -> bool {
+        let a2 = gort::func!(move |mut r: i32| -> bool {
             return !unicode::IsLetter(r);
         });
         strings::FieldsFunc(a1, a2)
@@ -76,7 +76,7 @@ pub fn top(mut counts: gort::Map<GoString, isize>, mut n: isize) -> gort::Slice<
     }
     {
         let a5 = Iface::new(ranked.load());
-        let a18 = gort::Func::from(move |mut i: isize, mut j: isize| -> bool {
+        let a18 = gort::func!(move |mut i: isize, mut j: isize| -> bool {
             if ({
                 let t6 = ranked.load();
                 let t7 = i;
