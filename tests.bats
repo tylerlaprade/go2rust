@@ -9823,6 +9823,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/constants_named_like_generated_code"
 }
 
+@test "XFAIL: constants_of_unions_of_numbers" {
+    run_xfail_test "tests/XFAIL/constants_of_unions_of_numbers"
+}
+
 @test "XFAIL: copied_map_iterators_keep_their_entries" {
     run_xfail_test "tests/XFAIL/copied_map_iterators_keep_their_entries"
 }

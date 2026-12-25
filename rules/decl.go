@@ -1164,20 +1164,39 @@ func (e *Emitter) constValue(v constant.Value, t types.Type) string {
 		if c := coreType(tp); c != nil {
 			return e.wrap(e.operandConst(v, c), t)
 		}
-		// A number of a union type: made from the constant's exact
-		// value.
-		if v.Kind() == constant.Int {
-			if i, exact := constant.Int64Val(v); exact {
-				return fmt.Sprintf("<%s as GoNum>::from_i64(%di64)", e.rustType(t), i)
-			}
-		}
-		f, _ := constant.Float64Val(v)
-		return fmt.Sprintf("<%s as GoNum>::from_f64(%s)", e.rustType(t), fmtFloat(f))
+		return fmt.Sprintf("<%s as GoNum>::%s", e.rustType(t), unionConst(v))
 	}
 	if isNewtype(t) {
 		return e.wrap(e.operandConst(v, core(t)), t)
 	}
 	return e.operandConst(v, t)
+}
+
+// unionConst makes a number of a union type from a constant's exact value:
+// rounded once, to the type argument, as Go rounds it. A float32's value is
+// given beside the float64 where rounding that to a float32 would not give
+// it.
+func unionConst(v constant.Value) string {
+	if i := constant.ToInt(v); i.Kind() == constant.Int {
+		if n, exact := constant.Int64Val(i); exact {
+			return fmt.Sprintf("from_i64(%di64)", n)
+		}
+		if n, exact := constant.Uint64Val(i); exact {
+			return fmt.Sprintf("from_u64(%du64)", n)
+		}
+	}
+	re, _ := constant.Float64Val(constant.Real(v))
+	im, _ := constant.Float64Val(constant.Imag(v))
+	re32, _ := constant.Float32Val(constant.Real(v))
+	im32, _ := constant.Float32Val(constant.Imag(v))
+	wide := fmt.Sprintf("C128::new(%s, %s)", fmtFloat(re), fmtFloat(im))
+	switch {
+	case float32(re) != re32 || float32(im) != im32:
+		return fmt.Sprintf("from_constant(%s, C64::new(%s, %s))", wide, fmtFloat32(re32), fmtFloat32(im32))
+	case constant.Sign(constant.Imag(v)) != 0:
+		return "from_c128(" + wide + ")"
+	}
+	return "from_f64(" + fmtFloat(re) + ")"
 }
 
 // operandConst writes a constant as the operand of a built-in operation,

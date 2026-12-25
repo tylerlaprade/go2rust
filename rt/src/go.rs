@@ -157,6 +157,10 @@ pub trait GoNum: Copy {
     fn from_c128(v: C128) -> Self {
         Self::from_f64(v.re)
     }
+    /// A constant, rounded to 64 bits and to 32.
+    fn from_constant(wide: C128, _narrow: C64) -> Self {
+        Self::from_c128(wide)
+    }
 }
 
 macro_rules! go_num_complex {
@@ -173,6 +177,9 @@ macro_rules! go_num_complex {
             fn from_f64(v: f64) -> Self { $c::new(v as $f, 0.0) }
             fn to_c128(self) -> C128 { C128::new(self.re as f64, self.im as f64) }
             fn from_c128(v: C128) -> Self { $c::new(v.re as $f, v.im as $f) }
+            fn from_constant(wide: C128, narrow: C64) -> Self {
+                if size_of::<$f>() == 4 { $c::new(narrow.re as $f, narrow.im as $f) } else { Self::from_c128(wide) }
+            }
         })*
     };
 }
@@ -205,6 +212,9 @@ macro_rules! go_num_float {
             fn from_i64(v: i64) -> Self { v as $t }
             fn from_u64(v: u64) -> Self { v as $t }
             fn from_f64(v: f64) -> Self { v as $t }
+            fn from_constant(wide: C128, narrow: C64) -> Self {
+                if size_of::<$t>() == 4 { narrow.re as $t } else { wide.re as $t }
+            }
         })*
     };
 }
@@ -1984,6 +1994,7 @@ macro_rules! go_newtype {
             fn from_f64(v_: f64) -> Self { $name(<$u as $crate::go::GoNum>::from_f64(v_)) }
             fn to_c128(self) -> $crate::num::C128 { self.0.to_c128() }
             fn from_c128(v_: $crate::num::C128) -> Self { $name(<$u as $crate::go::GoNum>::from_c128(v_)) }
+            fn from_constant(wide_: $crate::num::C128, narrow_: $crate::num::C64) -> Self { $name(<$u as $crate::go::GoNum>::from_constant(wide_, narrow_)) }
         }
         impl $crate::go::GoArith for $name {
             fn div(self, b_: Self) -> Self { $name($crate::go::GoArith::div(self.0, b_.0)) }
