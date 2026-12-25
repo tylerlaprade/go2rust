@@ -1,0 +1,33 @@
+name: Thread ends trial
+on:
+  push:
+    branches: [guard-thread-linux]
+permissions:
+  contents: read
+jobs:
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+        runtime: [fixed, master]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/rules-setup
+      - if: ${{ matrix.runtime == 'master' }}
+        run: git checkout 3a00423ca -- rt
+      - name: Repeat the fixture
+        run: |
+          failed=0
+          for profile in dev release; do
+            for i in 1 2 3 4 5; do
+              RULES_PROFILE=$profile tools/rules_fixtures.sh XFAIL/threads_end_while_the_collector_runs > out.txt 2>&1 || failed=$((failed + 1))
+              echo "$profile $i"; grep -v "^emitter" out.txt | head -20
+            done
+          done
+          echo "RESULT ${{ matrix.os }} ${{ matrix.runtime }} failed $failed of 10"
+          exit $((failed > 0))
