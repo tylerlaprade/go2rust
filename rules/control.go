@@ -297,12 +297,12 @@ func (e *Emitter) leavesRange(bs *ast.BranchStmt, s *ast.RangeStmt) bool {
 	return !within(target, s.Body) && (target != s || e.rangeAround(bs) != s)
 }
 
-// branchesIn are the breaks and continues in the body of a range over a
-// function that belong to the function the range is in.
+// branchesIn are the breaks, continues and gotos in the body of a range
+// over a function that belong to the function the range is in.
 func (e *Emitter) branchesIn(s *ast.RangeStmt) []*ast.BranchStmt {
 	var in []*ast.BranchStmt
 	for bs := range e.facts.Branches {
-		if bs.Tok != token.GOTO && bs.Tok != token.FALLTHROUGH && within(bs, s.Body) && !e.inLiteral(bs, s) {
+		if bs.Tok != token.FALLTHROUGH && within(bs, s.Body) && !e.inLiteral(bs, s) {
 			in = append(in, bs)
 		}
 	}
@@ -333,8 +333,8 @@ func (e *Emitter) rangeAround(bs *ast.BranchStmt) *ast.RangeStmt {
 }
 
 // rangeExitMatch acts, after a range over a function, on what its body
-// left in range_exit: the branches out of the body to a loop of the
-// function around it, by facts.Branches, and in a function's own body a
+// left in range_exit: the branches out of the body to a loop or label of
+// the function around it, by facts.Branches, and in a function's own body a
 // return; anything else is for the range around this one.
 func (e *Emitter) rangeExitMatch(s *ast.RangeStmt, results *types.Tuple) string {
 	var b strings.Builder
@@ -342,15 +342,14 @@ func (e *Emitter) rangeExitMatch(s *ast.RangeStmt, results *types.Tuple) string 
 	var arms []string
 	seen := map[string]bool{}
 	for bs, br := range e.facts.Branches {
-		if bs.Tok == token.GOTO || bs.Tok == token.FALLTHROUGH || !within(bs, s.Body) || br.Target == s || within(br.Target, s.Body) {
+		if bs.Tok == token.FALLTHROUGH || !within(bs, s.Body) || br.Target == s || within(br.Target, s.Body) {
 			continue
 		}
-		jump := br.Keyword
-		if br.Label != "" {
-			jump += " " + br.Label
-		}
+		jump := branchExit(bs, br)
 		var arm string
 		switch {
+		case bs.Tok == token.GOTO && within(br.Target, e.fnBody()):
+			arm = fmt.Sprintf("%q => { %s.store(\"\"); %s }\n", jump, rangeExit, strings.TrimSpace(e.gotoJump(br)))
 		case within(br.Target, e.fnBody()):
 			arm = fmt.Sprintf("%q => { %s.store(\"\"); %s; }\n", jump, rangeExit, jump)
 		case br.Target == e.fn.Node && bs.Tok == token.CONTINUE:
@@ -391,6 +390,18 @@ func (e *Emitter) rangeExitMatch(s *ast.RangeStmt, results *types.Tuple) string 
 	}
 	b.WriteString("x_ => unreachable!(\"go2rust: range over a function left {x_}\"),\n}\n")
 	return b.String()
+}
+
+// branchExit is what a branch out of the body of a range over a function
+// leaves in range_exit.
+func branchExit(bs *ast.BranchStmt, br *facts.Branch) string {
+	switch {
+	case bs.Tok == token.GOTO:
+		return "goto " + bs.Label.Name
+	case br.Label != "":
+		return br.Keyword + " " + br.Label
+	}
+	return br.Keyword
 }
 
 // fnBody is the body of the function being written, or of the range

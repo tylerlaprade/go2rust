@@ -739,25 +739,22 @@ func (e *Emitter) branch(s *ast.BranchStmt) string {
 	case token.FALLTHROUGH:
 		// The switch rule writes it, as the end of its clause.
 		return unsupported("fallthrough not ending a switch clause", s) + ";\n"
-	case token.GOTO:
-		return e.gotoJump(br)
 	}
 	if rs, ok := e.fn.Node.(*ast.RangeStmt); ok && !within(br.Target, rs.Body) {
 		// In the body of a range over a function, the yield function:
 		// continue of the range returns true; break returns false,
-		// which ends the sequence. A branch to a loop outside it is
-		// left for the code after the range (rangeExitMatch).
-		jump := br.Keyword
-		if br.Label != "" {
-			jump += " " + br.Label
-		}
+		// which ends the sequence. A branch to a loop or label outside
+		// it is left for the code after the range (rangeExitMatch).
 		switch {
 		case br.Target == rs && s.Tok == token.CONTINUE:
 			return "return " + rangeState + ".next();\n"
 		case br.Target == rs:
 			return "return " + rangeState + ".stop();\n"
 		}
-		return fmt.Sprintf("{ %s.store(%q); return %s.stop(); }\n", rangeExit, jump, rangeState)
+		return fmt.Sprintf("{ %s.store(%q); return %s.stop(); }\n", rangeExit, branchExit(s, br), rangeState)
+	}
+	if s.Tok == token.GOTO {
+		return e.gotoJump(br)
 	}
 	if br.Label != "" {
 		return br.Keyword + " " + br.Label + ";\n"

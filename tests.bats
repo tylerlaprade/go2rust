@@ -10039,6 +10039,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/goroutines_read_a_map_filtered_in_a_range"
 }
 
+@test "XFAIL: goto_out_of_a_range_over_a_function" {
+    run_xfail_test "tests/XFAIL/goto_out_of_a_range_over_a_function"
+}
+
 @test "XFAIL: goto_two_labels_on_one_statement" {
     run_xfail_test "tests/XFAIL/goto_two_labels_on_one_statement"
 }

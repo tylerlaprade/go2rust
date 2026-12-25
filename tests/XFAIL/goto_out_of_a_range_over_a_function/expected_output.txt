@@ -1,0 +1,81 @@
+1 0
+each ends
+2 0
+each ends
+3 0
+3 1
+3 2
+each ends
+each ends
+each ends
+110 131
+each ends
+each ends
+each ends
+each ends
+each ends
+3 6
+pairs stopped
+pairs stopped
+pairs stopped
+pairs stopped
+pairs stopped
+pairs stopped
+each ends
+aaa fell off
+pairs stopped
+pairs stopped
+pairs stopped
+pairs stopped
+pairs stopped
+pairs stopped
+pairs stopped
+pairs stopped
+pairs stopped
+pairs stopped
+each ends
+ab.aab.ab.aab.a end
+pairs stopped
+pairs stopped
+pairs stopped
+pairs stopped
+pairs stopped
+pairs stopped
+pairs stopped
+pairs stopped
+each ends
+ab.aab.ab.ab.0a end
+each ends
+each ends
+each ends
+each ends
+each ends
+each ends
+0 11
+each ends
+each ends
+each ends
+each ends
+each ends
+each ends
+1 11
+each ends
+out
+each ends
+each ends
+each ends
+ d2 2 d2 1 d2 0 d2 0 d2 0 recovered runtime error: invalid memory address or nil pointer dereference
+each ends
+each ends
+each ends
+case 4 0
+each ends
+after 5
+default
+mixed 1 0 0
+each ends
+mixed 2 0 0
+each ends
+mixed 3 0 0
+each ends
+b 3
