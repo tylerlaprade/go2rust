@@ -21,4 +21,4 @@ jobs:
           wc -l stacks.txt
           head -n 150 stacks.txt
           test "$status" = 124
-          grep -q main_go stacks.txt
+          grep -q spins stacks.txt
