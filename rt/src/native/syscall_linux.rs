@@ -13,8 +13,7 @@ pub fn gettimeofday<T, E>(_tv: crate::mem::Ptr<T>) -> E {
 /// clone(2) for os/exec, as a fork: the child is a copy of the process,
 /// not a vfork sharing its memory, because the child runs translated Go
 /// code (forkAndExecInChild1 up to its execve), which allocates where Go's
-/// does not. glibc's fork keeps the allocator usable in the child. The
-/// child then sees r1 0, and the parent the child's pid.
+/// does not. The child then sees r1 0, and the parent the child's pid.
 pub fn rawVforkSyscall<E: crate::go::GoUnder<Under = usize>>(trap: usize, a1: usize, _a2: usize, _a3: usize) -> (usize, E) {
     const CSIGNAL: usize = libc::CSIGNAL as usize;
     const CLONE_VM: usize = libc::CLONE_VM as usize;
@@ -33,11 +32,7 @@ pub fn rawVforkSyscall<E: crate::go::GoUnder<Under = usize>>(trap: usize, a1: us
     if a1 & !(CLONE_VM | CLONE_VFORK | CSIGNAL) != 0 || a1 & CSIGNAL != SIGCHLD {
         unsupported("rawVforkSyscall with clone flags (namespaces) for the child")
     }
-    let pid = unsafe { libc::fork() };
-    if pid < 0 {
-        return (usize::MAX, E::wrap(super::errno() as usize));
-    }
-    (pid as usize, E::wrap(0))
+    super::syscall::fork()
 }
 
 pub fn runtime_doAllThreadsSyscall(_trap: usize, _a1: usize, _a2: usize, _a3: usize, _a4: usize, _a5: usize, _a6: usize) -> (usize, usize, usize) {

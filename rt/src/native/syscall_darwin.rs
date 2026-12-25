@@ -91,6 +91,15 @@ pub fn syscalln<E: GoUnder<Under = usize>>(f: usize, args: crate::go::Variadic<u
     result(r, true)
 }
 
+#[inline(never)]
+fn is_libc_fork(f: usize) -> bool {
+    f == libc::fork as *const () as usize
+}
+
 pub fn rawsyscalln<E: GoUnder<Under = usize>>(f: usize, args: crate::go::Variadic<usize>) -> (usize, usize, E) {
+    if is_libc_fork(f) {
+        let (pid, e) = super::syscall::fork();
+        return (pid, 0, e);
+    }
     syscalln(f, args)
 }

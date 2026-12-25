@@ -62,6 +62,8 @@ extern "C" {
     fn GC_disable();
     fn GC_enable();
     fn GC_gcollect_and_unmap();
+    #[cfg(unix)]
+    fn GC_set_handle_fork(on: std::ffi::c_int);
     fn GC_set_on_collection_event(f: Option<extern "C" fn(std::ffi::c_int)>);
 }
 
@@ -134,6 +136,21 @@ pub fn alloc_no_pointers_zeroed_from<T>(n: usize, first_zero: usize) -> *mut T {
     p
 }
 
+#[cfg(unix)]
+pub(crate) fn fork_with_a_child_that_allocates() -> std::io::Result<libc::pid_t> {
+    let codes = crate::func::lock_codes();
+    let forked = match unsafe { libc::fork() } {
+        -1 => Err(std::io::Error::last_os_error()),
+        0 => {
+            unsafe { GC_disable() };
+            Ok(0)
+        }
+        child => Ok(child),
+    };
+    drop(codes);
+    forked
+}
+
 /// Starts the collector on the process's first thread.
 pub fn init() {
     let without_heap_pointers = [
@@ -143,6 +160,8 @@ pub fn init() {
     ];
     unsafe {
         GC_set_warn_proc(no_warning);
+        #[cfg(unix)]
+        GC_set_handle_fork(1);
         GC_init();
         root_thread_locals();
         for section in without_heap_pointers {
