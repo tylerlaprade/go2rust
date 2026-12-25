@@ -1,6 +1,7 @@
 mod cleanup;
 mod names;
 mod program;
+mod stubs;
 
 use names::{crate_of, is_rust_library, without_type_arguments, A_CATCH};
 use std::collections::{BTreeMap, BTreeSet};
