@@ -77,6 +77,23 @@ class LineTests(unittest.TestCase):
             with self.subTest(report=report, output=output):
                 self.assertEqual(len(lines.unflagged_problems(report, output)), 1)
 
+    def test_windows_refuses_the_shared_c_runtime(self) -> None:
+        refused = (
+            "error: gort@0.1.0: Build from the generated crate directory or "
+            "add -C target-feature=+crt-static to your Windows Rust flags.\n"
+        )
+        self.assertTrue(lines.refuses_shared_runtime(101, refused))
+        self.assertFalse(lines.refuses_shared_runtime(0, refused))
+        self.assertFalse(lines.refuses_shared_runtime(101, "error: linking failed\n"))
+
+    def test_only_windows_builds_get_the_static_c_runtime(self) -> None:
+        for system in ("nt", "posix"):
+            for way, settings in lines.unflagged_ways(system).items():
+                with self.subTest(system=system, way=way):
+                    flags = settings.get("RUSTFLAGS", "").split()
+                    self.assertEqual(lines.STATIC_RUNTIME in flags, system == "nt")
+                    self.assertNotIn("llvm-args", " ".join(flags))
+
     def test_a_crash_keeps_its_message_and_says_why_lines_are_missing(self) -> None:
         self.assertEqual(lines.crash_problems(CRASHED), [])
         for bad in [
