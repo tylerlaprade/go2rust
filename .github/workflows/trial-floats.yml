@@ -1,0 +1,29 @@
+name: Trial floats
+on:
+  push:
+    branches: [trial-floats]
+jobs:
+  run:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, arch: intel}
+          - {os: ubuntu-24.04-arm, arch: arm}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - run: OUT=$PWD/out bash hard/fl.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: out-${{ matrix.arch }}
+          path: out
+  compare:
+    needs: run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+      - run: python3 hard/flcmp.py
