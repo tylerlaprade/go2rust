@@ -46,7 +46,7 @@ pub use map::{Map, MapIter, StrIter};
 pub use native::internal_abi::trampoline;
 pub use mem::{Gc, Ptr, UPtr, Zero};
 pub use num::{GoInt, C128, C64};
-pub use panic::{Defers, RangeDefers};
+pub use panic::{Defers, RangeDefers, RangeState};
 pub use slice::{index_of, GoArray, GoSeq, Slice};
 pub use types::Uintptr;
 pub use string::GoString;
@@ -69,12 +69,6 @@ pub fn run_main(f: fn()) -> ! {
             panic::Ended::Goexit => sched::main_exited(),
         }
     })
-}
-
-/// An iterator called its yield function again after the body of the
-/// range over it returned false: Go's runtime error.
-pub fn range_continued() -> ! {
-    panic::runtime_error("range function continued iteration after function for loop body returned false")
 }
 
 /// `os.Exit` and the like.

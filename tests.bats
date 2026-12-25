@@ -10603,6 +10603,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/range_assigns_key_and_value_in_parallel"
 }
 
+@test "XFAIL: range_functions_misused" {
+    run_xfail_test "tests/XFAIL/range_functions_misused"
+}
+
 @test "XFAIL: realistic_file_tree_csv_gzip_and_pipes" {
     run_xfail_test "tests/XFAIL/realistic_file_tree_csv_gzip_and_pipes"
 }

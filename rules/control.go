@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"slices"
 	"sort"
 	"strings"
 
@@ -161,12 +162,14 @@ func (e *Emitter) rangeLoop(s *ast.RangeStmt, head, binds, body string) string {
 }
 
 // rangeFunc ranges over an iterator function: the body becomes the yield
-// function, which returns false to stop (3.6). What the body does to the
-// code around the loop, a return or a break or continue of an outer
-// loop, it leaves in range_exit, which the loop acts on after the
-// iterator returns: "break", "return" (the values in the function's
-// result variables), or the branch as Rust writes it. A loop in another one's body shares
-// its state, and hands on what it does not act on.
+// function, which returns false to stop (3.6). The loop's range_state is
+// what Go checks an iterator by: whether it may call the body again, and
+// may return. What the body does to the code around the loop, a return or
+// a break or continue of an outer loop, it leaves in range_exit, which the
+// loop acts on after the iterator returns: "return" (the values in the
+// function's result variables), or the branch as Rust writes it. A loop in
+// another one's body shares its range_exit, and hands on what it does not
+// act on.
 func (e *Emitter) rangeFunc(s *ast.RangeStmt, x string, sig *types.Signature) string {
 	outer := e.fn
 	_, nested := outer.Node.(*ast.RangeStmt)
@@ -185,7 +188,7 @@ func (e *Emitter) rangeFunc(s *ast.RangeStmt, x string, sig *types.Signature) st
 	body := e.blockBody(s.Body)
 	// The closure copies range_exit and the result variables, Ptrs, as it
 	// moves them in.
-	var caps []string
+	caps := []string{fmt.Sprintf("let %s = gort::RangeState::new();", rangeState)}
 	if fn.HasDefer {
 		caps = append(caps, fmt.Sprintf("let %s = body_defers;", rangeDefers))
 	}
@@ -217,7 +220,9 @@ func (e *Emitter) rangeFunc(s *ast.RangeStmt, x string, sig *types.Signature) st
 	var b strings.Builder
 	b.WriteString("{\n")
 	if !nested {
-		fmt.Fprintf(&b, "let %s = Ptr::new(\"\");\n", rangeExit)
+		if e.usesRangeExit(s) {
+			fmt.Fprintf(&b, "let %s = Ptr::new(\"\");\n", rangeExit)
+		}
 		if fn.HasReturn && outer.Results == nil && !outer.HasDefer {
 			b.WriteString(e.declareUnnamedResults(outer))
 		}
@@ -232,19 +237,80 @@ func (e *Emitter) rangeFunc(s *ast.RangeStmt, x string, sig *types.Signature) st
 			b.WriteString("let _flush = body_defers.flush_on_drop(defers);\n")
 		}
 	}
-	call := fmt.Sprintf("gort::Func::get(&%s)(gort::Func::from(move |%s| -> bool {\n%sif %s.load() != \"\" { gort::range_continued() }\n%s%s\ntrue\n%s}));",
-		x, strings.Join(ps, ", "), entryMark(s.Body), rangeExit, binds, body, posMark(s.Pos()))
+	enter := posMark(s.Pos()) + rangeState + ".enter();\n"
+	if s.Tok == token.ASSIGN {
+		enter = binds + enter
+	} else {
+		enter += binds
+	}
+	call := fmt.Sprintf("gort::Func::get(&%s)(gort::Func::from(move |%s| -> bool {\n%s%s%s\n%s.next()\n%s}));\n%s.end();",
+		x, strings.Join(ps, ", "), entryMark(s.Body), enter, body, rangeState, posMark(s.Pos()), rangeState)
 	b.WriteString(block(caps, call) + "\n")
-	b.WriteString(e.rangeExitMatch(s, results))
+	if fn.HasReturn || slices.ContainsFunc(e.branchesIn(s), func(bs *ast.BranchStmt) bool { return e.leavesRange(bs, s) }) {
+		b.WriteString(e.rangeExitMatch(s, results))
+	}
 	b.WriteString("}\n")
 	return b.String()
 }
 
 // The state a range over a function shares with its body.
 const (
+	rangeState  = "range_state"
 	rangeExit   = "range_exit"
 	rangeDefers = "range_defers"
 )
+
+// usesRangeExit reports whether the body of a range over a function, or
+// of one inside it, leaves anything in range_exit.
+func (e *Emitter) usesRangeExit(s *ast.RangeStmt) bool {
+	return e.facts.Funcs[s].HasReturn || slices.ContainsFunc(e.branchesIn(s), func(bs *ast.BranchStmt) bool {
+		return e.leavesRange(bs, e.rangeAround(bs))
+	})
+}
+
+// leavesRange reports whether a branch in the body of a range over a
+// function, or of one inside it, goes further than the loop's own yield
+// function can: neither to a loop in the body, nor by a break or continue
+// of the range written in its own body.
+func (e *Emitter) leavesRange(bs *ast.BranchStmt, s *ast.RangeStmt) bool {
+	target := e.facts.Branches[bs].Target
+	return !within(target, s.Body) && (target != s || e.rangeAround(bs) != s)
+}
+
+// branchesIn are the breaks and continues in the body of a range over a
+// function that belong to the function the range is in.
+func (e *Emitter) branchesIn(s *ast.RangeStmt) []*ast.BranchStmt {
+	var in []*ast.BranchStmt
+	for bs := range e.facts.Branches {
+		if bs.Tok != token.GOTO && bs.Tok != token.FALLTHROUGH && within(bs, s.Body) && !e.inLiteral(bs, s) {
+			in = append(in, bs)
+		}
+	}
+	return in
+}
+
+// inLiteral reports whether a function literal in the range's body holds
+// the branch.
+func (e *Emitter) inLiteral(bs *ast.BranchStmt, s *ast.RangeStmt) bool {
+	for n := range e.facts.Funcs {
+		if lit, ok := n.(*ast.FuncLit); ok && within(lit, s.Body) && within(bs, lit) {
+			return true
+		}
+	}
+	return false
+}
+
+// rangeAround is the innermost range over a function whose body holds the
+// branch.
+func (e *Emitter) rangeAround(bs *ast.BranchStmt) *ast.RangeStmt {
+	var around *ast.RangeStmt
+	for n := range e.facts.Funcs {
+		if rs, ok := n.(*ast.RangeStmt); ok && within(bs, rs.Body) && (around == nil || within(rs, around)) {
+			around = rs
+		}
+	}
+	return around
+}
 
 // rangeExitMatch acts, after a range over a function, on what its body
 // left in range_exit: the branches out of the body to a loop of the
@@ -252,7 +318,7 @@ const (
 // return; anything else is for the range around this one.
 func (e *Emitter) rangeExitMatch(s *ast.RangeStmt, results *types.Tuple) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "match %s.load() {\n\"\" => {}\n\"break\" => %s.store(\"\"),\n", rangeExit, rangeExit)
+	fmt.Fprintf(&b, "match %s.load() {\n\"\" => {}\n", rangeExit)
 	var arms []string
 	seen := map[string]bool{}
 	for bs, br := range e.facts.Branches {
@@ -270,9 +336,9 @@ func (e *Emitter) rangeExitMatch(s *ast.RangeStmt, results *types.Tuple) string 
 		case br.Target == e.fn.Node && bs.Tok == token.CONTINUE:
 			// A continue of the range over a function whose body this
 			// is: its yield function returns true.
-			arm = fmt.Sprintf("%q => { %s.store(\"\"); return true; }\n", jump, rangeExit)
+			arm = fmt.Sprintf("%q => { %s.store(\"\"); return %s.next(); }\n", jump, rangeExit, rangeState)
 		case br.Target == e.fn.Node:
-			arm = fmt.Sprintf("%q => { %s.store(\"break\"); return false; }\n", jump, rangeExit)
+			arm = fmt.Sprintf("%q => { %s.store(\"\"); return %s.stop(); }\n", jump, rangeExit, rangeState)
 		default:
 			continue
 		}
@@ -284,7 +350,7 @@ func (e *Emitter) rangeExitMatch(s *ast.RangeStmt, results *types.Tuple) string 
 	sort.Strings(arms)
 	b.WriteString(strings.Join(arms, ""))
 	if _, nested := e.fn.Node.(*ast.RangeStmt); nested {
-		b.WriteString("_ => return false,\n}\n")
+		fmt.Fprintf(&b, "_ => return %s.stop(),\n}\n", rangeState)
 		return b.String()
 	}
 	if !e.facts.Funcs[s].HasReturn {
