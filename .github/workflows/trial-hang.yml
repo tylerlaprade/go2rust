@@ -1,0 +1,24 @@
+name: Trial hang stacks
+on:
+  push:
+    branches: [trial-hang-stacks]
+jobs:
+  hang:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - run: go run ./cmd/go2rust-rules -runtime "$PWD/rt" -cache "$RUNNER_TEMP/cache" ./hang "$RUNNER_TEMP/hang"
+      - run: cd "$RUNNER_TEMP/hang" && cargo build -q
+      - run: |
+          status=0
+          tools/run_with_limit.sh 5 "$RUNNER_TEMP/hang/target/debug/hang" > stacks.txt 2>&1 || status=$?
+          wc -l stacks.txt
+          head -n 150 stacks.txt
+          test "$status" = 124
+          grep -q main_go stacks.txt
