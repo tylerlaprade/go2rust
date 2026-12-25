@@ -1,0 +1,57 @@
+name: Windows native fixture inventory
+on:
+  push:
+    branches: [cw/windows-native-lines]
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        shard: [0, 1, 2, 3]
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        env:
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: core.symlinks
+          GIT_CONFIG_VALUE_0: "true"
+      - name: Measure the Windows x64 exception context
+        shell: pwsh
+        run: ./.github/actions/rules-setup/windows-context.ps1
+      - name: Require an unaffected x64 host
+        shell: pwsh
+        run: |
+          if ($env:GO2RUST_NATIVE_GO -eq 'unreliable') { throw 'Reassign before starting Go' }
+          Write-Host 'Native Go context check passed'
+      - name: Include the history needed to check for removed fixtures
+        shell: bash
+        run: git fetch --unshallow --filter=blob:none origin "$GITHUB_SHA"
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Check every fixture with native Go
+        shell: bash
+        env:
+          GOFLAGS: -p=2
+          GOMAXPROCS: "2"
+        run: |
+          index=${{ matrix.shard }}
+          go run ./tools/go-truth -jobs 2 -shard "$index/4" | tee report.txt
+          python - "$index" <<'PY'
+          import sys, re
+          from pathlib import Path
+          i = int(sys.argv[1])
+          roots = ["tests", "tests/XFAIL", "cmd/go2rust-rules/testdata", "cmd/go2rust-rules/testdata/readable"]
+          all_cases = [d for root in roots for d in sorted(Path(root).iterdir(), key=lambda d:d.name.encode()) if (d/"main.go").is_file() and (d/"expected_output.txt").is_file()]
+          skipped = {ln.split(":")[0] for ln in Path("tools/go-truth/skipped-windows.txt").read_text().splitlines()}
+          cases = all_cases[i::4]
+          report = Path("report.txt").read_text()
+          if "only fixtures listed" in report or not re.search(rf"^{len(cases)} fixtures checked with .* for Windows, 0 problems",report,re.M):
+              sys.exit("live count mismatch")
+          skip = sum(d.name in skipped for d in cases)
+          print(f"native shard {i}/4 checked={len(cases)} passed={len(cases)-skip} verified_skips={skip}")
+          PY
