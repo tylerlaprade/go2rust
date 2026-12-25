@@ -1,0 +1,56 @@
+name: Windows goroutine recovery
+on:
+  push:
+    branches: [cw/windows-recovery]
+permissions:
+  contents: read
+jobs:
+  recovery:
+    strategy:
+      max-parallel: 2
+      matrix:
+        os: [windows-2022, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: Build the release OnceFunc program
+        shell: bash
+        run: |
+          go build -o emitter.exe ./cmd/go2rust-rules
+          ./emitter.exe -runtime rt -cache "$PWD/stdlib" guard-trial/crash2 "$PWD/out/crash2"
+          cd out/crash2
+          CARGO_INCREMENTAL=0 cargo build --release --target-dir "$GITHUB_WORKSPACE/target" --message-format short > "$RUNNER_TEMP/once-build.log" 2>&1 || { tail -20 "$RUNNER_TEMP/once-build.log"; exit 1; }
+      - name: Check 150 independent OnceFunc processes
+        shell: bash
+        timeout-minutes: 6
+        run: |
+          printf 'recovered once\nrecovered once\nmain finished\n' > wanted.txt
+          for ((i=1; i<=150; i++)); do
+            ./target/release/crash2.exe once-func > got.txt 2>&1 || { code=$?; echo "OnceFunc run $i exited $code"; cat got.txt; exit "$code"; }
+            cmp wanted.txt got.txt || { echo "OnceFunc run $i output differed"; cat got.txt; exit 1; }
+          done
+          echo "150/150 OnceFunc runs matched, exit 0"
+      - name: Build the release thread migration program
+        shell: bash
+        run: |
+          ./emitter.exe -runtime rt -cache "$PWD/stdlib" guard-trial/shift "$PWD/out/shift"
+          cd out/shift
+          CARGO_INCREMENTAL=0 cargo build --release --target-dir "$GITHUB_WORKSPACE/target" --message-format short > "$RUNNER_TEMP/shift-build.log" 2>&1 || { tail -20 "$RUNNER_TEMP/shift-build.log"; exit 1; }
+      - name: Check 20 independent shift processes
+        shell: bash
+        timeout-minutes: 10
+        run: |
+          printf '0 0 0 0 0 0 0 0 done\n' > wanted.txt
+          for ((i=1; i<=20; i++)); do
+            ./target/release/shift.exe 300 > got.txt 2>&1 || { code=$?; echo "shift run $i exited $code"; cat got.txt; exit "$code"; }
+            cmp wanted.txt got.txt || { echo "shift run $i output differed"; cat got.txt; exit 1; }
+          done
+          echo "20/20 shift runs matched, exit 0"
+      - name: Check the translated recovery fixture against Go
+        shell: bash
+        run: |
+          export RULES_WORK="$GITHUB_WORKSPACE"
+          export RULES_PROFILE=release
+          tools/rules_fixtures.sh XFAIL/recover_works_when_a_goroutine_changes_threads
