@@ -10255,6 +10255,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/method_expression_type_operand_init_order"
 }
 
+@test "XFAIL: method_functions_called_without_naming_their_types" {
+    run_xfail_test "tests/XFAIL/method_functions_called_without_naming_their_types"
+}
+
 @test "XFAIL: methods_with_their_own_type_parameters" {
     run_xfail_test "tests/XFAIL/methods_with_their_own_type_parameters"
 }
