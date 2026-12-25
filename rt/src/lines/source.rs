@@ -19,7 +19,7 @@ pub fn frame_flags(name: &str, file: Option<&str>) -> u32 {
         file.filter(|path| path.rsplit(['/', '\\']).next() == Some("panic.rs")).map(|_| name)
     });
     match bare.map(|item| item.split('(').next().unwrap()) {
-        Some("run_defers") => DEFER,
+        Some("run_defers" | "run_defers_at_return") => DEFER,
         Some("run_defers_panicking") => DEFER | PANIC,
         _ => 0,
     }

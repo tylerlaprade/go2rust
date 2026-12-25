@@ -385,6 +385,8 @@ mod tests {
 
     #[test]
     fn runtime_frames_use_the_complete_symbol() {
+        assert_eq!(source::frame_flags("gort::panic::run_defers_at_return()", None), source::DEFER);
+        assert_eq!(source::frame_flags("run_defers_at_return", Some("app/main_go.rs")), 0);
         assert_eq!(source::frame_flags("gort::panic::run_defers()", None), source::DEFER);
         assert_eq!(source::frame_flags("gort::panic::run_defers_panicking", None), source::DEFER | source::PANIC);
         assert_eq!(source::frame_flags("main::main_go::closure::closure$0()", None), source::CLOSURE);
