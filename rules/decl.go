@@ -278,30 +278,16 @@ func (e *Emitter) funcBody(fn *facts.Func, body *ast.BlockStmt) string {
 	if !fn.HasDefer {
 		return b.String() + stmts + e.fallOffEnd(fn)
 	}
-	results := e.resultVars(fn)
-	for i, r := range results {
-		if i < len(fn.Results) {
-			continue
-		}
-		fmt.Fprintf(&b, "let %s = Ptr::<%s>::new_zero();\n", r, e.rustType(fn.Sig.Results().At(i).Type()))
+	if fn.Results == nil {
+		b.WriteString(e.declareUnnamedResults(fn))
 	}
 	// The defer scope runs the deferred calls when the function
 	// returns: where Go's do, at the body's end.
 	b.WriteString(posMark(body.Rbrace) + "defer_scope(|defers| {\n")
 	b.WriteString(stmts)
 	b.WriteString("});\n")
-	var loads []string
-	for i, r := range results {
-		if i < len(fn.Results) {
-			loads = append(loads, e.readVar(fn.Results[i]))
-		} else {
-			loads = append(loads, r+".load()")
-		}
-	}
-	if len(loads) == 1 {
-		b.WriteString(loads[0] + "\n")
-	} else if len(loads) > 1 {
-		b.WriteString("(" + strings.Join(loads, ", ") + ")\n")
+	if fn.Sig.Results().Len() > 0 {
+		b.WriteString(e.resultsValue(fn) + "\n")
 	}
 	return b.String()
 }
@@ -367,14 +353,40 @@ func (e *Emitter) fallOffEnd(fn *facts.Func) string {
 	return ""
 }
 
-// resultVars names the result variables of a function with a defer: its
-// named results, or one variable per result when they are unnamed.
+// resultVars names the result variables of a function with a defer or a
+// return in a range over a function: its named results, or one variable
+// per result when they are unnamed.
 func (e *Emitter) resultVars(fn *facts.Func) []string {
 	var rs []string
 	for i := 0; i < fn.Sig.Results().Len(); i++ {
 		rs = append(rs, e.localName(fn.Sig.Results().At(i)))
 	}
 	return rs
+}
+
+// declareUnnamedResults declares the result variables of a function whose
+// results have no names.
+func (e *Emitter) declareUnnamedResults(fn *facts.Func) string {
+	var b strings.Builder
+	for i, r := range e.resultVars(fn) {
+		fmt.Fprintf(&b, "let %s = Ptr::<%s>::new_zero();\n", r, e.rustType(fn.Sig.Results().At(i).Type()))
+	}
+	return b.String()
+}
+
+// resultsValue reads a function's result variables.
+func (e *Emitter) resultsValue(fn *facts.Func) string {
+	if fn.Results != nil {
+		return e.namedResultsValue(fn)
+	}
+	vs := e.resultVars(fn)
+	for i := range vs {
+		vs[i] += ".load()"
+	}
+	if len(vs) == 1 {
+		return vs[0]
+	}
+	return "(" + strings.Join(vs, ", ") + ")"
 }
 
 // namedResultsValue reads a function's named results, for a bare return.

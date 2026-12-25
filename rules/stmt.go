@@ -654,42 +654,16 @@ func (e *Emitter) returnStmt(s *ast.ReturnStmt) string {
 }
 
 // rangeReturn is a return in the body of a range over a function: the
-// values go to range_result, and the yield function returns false; the
-// code after the range returns them (rangeExitMatch).
+// values go to the function's result variables, which the iterator may
+// read and change before the function returns. The yield function returns
+// false, and the code after the range returns the values (rangeExitMatch).
 func (e *Emitter) rangeReturn(s *ast.ReturnStmt) string {
-	results := e.fn.Sig.Results()
-	var b strings.Builder
-	b.WriteString("{\n")
-	switch {
-	case results.Len() == 0:
-	case len(s.Results) == 0:
-		fmt.Fprintf(&b, "%s.store(%s);\n", rangeResult, e.namedResultsValue(e.fn))
-	case len(s.Results) == 1 && results.Len() > 1:
-		tup := e.typeOf(s.Results[0]).(*types.Tuple)
-		tmps := make([]string, tup.Len())
-		vals := make([]string, tup.Len())
-		for i := range tmps {
-			tmps[i] = e.fresh("r")
-			vals[i] = e.convertValue(tmps[i], tup.At(i).Type(), results.At(i).Type())
-		}
-		fmt.Fprintf(&b, "let (%s) = %s;\n%s.store((%s));\n", strings.Join(tmps, ", "), e.expr(s.Results[0]), rangeResult, strings.Join(vals, ", "))
-	default:
-		var vals []string
-		for i, r := range s.Results {
-			vals = append(vals, e.convert(r, results.At(i).Type()))
-		}
-		v := vals[0]
-		if len(vals) > 1 {
-			v = "(" + strings.Join(vals, ", ") + ")"
-		}
-		fmt.Fprintf(&b, "%s.store(%s);\n", rangeResult, v)
-	}
-	fmt.Fprintf(&b, "%s.store(\"return\");\nreturn false;\n}\n", rangeExit)
-	return b.String()
+	values := e.resultValues(s, e.fn.Sig.Results(), e.resultVars(e.fn))
+	return fmt.Sprintf("{\n%s%s.store(\"return\");\nreturn false;\n}\n", values, rangeExit)
 }
 
 // resultValues stores a return statement's values in the result
-// variables of a function with defers.
+// variables of the function it returns from.
 func (e *Emitter) resultValues(s *ast.ReturnStmt, results *types.Tuple, vars []string) string {
 	var b strings.Builder
 	switch {

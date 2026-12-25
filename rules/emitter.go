@@ -172,7 +172,7 @@ func isRustName(s string) bool {
 
 func isEmitterName(s string) bool {
 	switch s {
-	case "defers", "body_defers", "range_defers", "range_exit", "range_result", "_flush",
+	case "defers", "body_defers", "range_defers", "range_exit", "_flush",
 		// What a function that calls recover found on entry.
 		"recover_frame":
 		return true

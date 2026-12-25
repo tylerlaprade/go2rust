@@ -164,8 +164,8 @@ func (e *Emitter) rangeLoop(s *ast.RangeStmt, head, binds, body string) string {
 // function, which returns false to stop (3.6). What the body does to the
 // code around the loop, a return or a break or continue of an outer
 // loop, it leaves in range_exit, which the loop acts on after the
-// iterator returns: "break", "return" (the values in range_result),
-// or the branch as Rust writes it. A loop in another one's body shares
+// iterator returns: "break", "return" (the values in the function's
+// result variables), or the branch as Rust writes it. A loop in another one's body shares
 // its state, and hands on what it does not act on.
 func (e *Emitter) rangeFunc(s *ast.RangeStmt, x string, sig *types.Signature) string {
 	outer := e.fn
@@ -183,11 +183,9 @@ func (e *Emitter) rangeFunc(s *ast.RangeStmt, x string, sig *types.Signature) st
 	}
 	e.fn = fn
 	body := e.blockBody(s.Body)
-	// The closure copies range_exit and range_result, Ptrs, as it moves
-	// them in. The results a return in the body hands to the code after
-	// the loop; a body without a return has none to hand on.
+	// The closure copies range_exit and the result variables, Ptrs, as it
+	// moves them in.
 	var caps []string
-	returns := results.Len() > 0 && fn.HasReturn
 	if fn.HasDefer {
 		caps = append(caps, fmt.Sprintf("let %s = body_defers;", rangeDefers))
 	}
@@ -220,8 +218,8 @@ func (e *Emitter) rangeFunc(s *ast.RangeStmt, x string, sig *types.Signature) st
 	b.WriteString("{\n")
 	if !nested {
 		fmt.Fprintf(&b, "let %s = Ptr::new(\"\");\n", rangeExit)
-		if returns {
-			fmt.Fprintf(&b, "let %s = Ptr::new(<%s as Zero>::zero());\n", rangeResult, e.tupleType(results))
+		if fn.HasReturn && outer.Results == nil && !outer.HasDefer {
+			b.WriteString(e.declareUnnamedResults(outer))
 		}
 	}
 	if fn.HasDefer {
@@ -245,7 +243,6 @@ func (e *Emitter) rangeFunc(s *ast.RangeStmt, x string, sig *types.Signature) st
 // The state a range over a function shares with its body.
 const (
 	rangeExit   = "range_exit"
-	rangeResult = "range_result"
 	rangeDefers = "range_defers"
 )
 
@@ -295,34 +292,16 @@ func (e *Emitter) rangeExitMatch(s *ast.RangeStmt, results *types.Tuple) string 
 		b.WriteString("x_ => unreachable!(\"go2rust: range over a function left {x_}\"),\n}\n")
 		return b.String()
 	}
-	leave := returnThroughDefers(s.Body.Rbrace)
-	if e.facts.Funcs[s].HasDefer {
-		leave = "return;\n"
-	}
 	b.WriteString("\"return\" => ")
 	switch {
-	case results.Len() == 0 && !e.fn.HasDefer:
-		b.WriteString("return,\n")
+	case e.facts.Funcs[s].HasDefer:
+		b.WriteString("{\nreturn;\n}\n")
+	case e.fn.HasDefer:
+		b.WriteString("{\n" + returnThroughDefers(s.Body.Rbrace) + "}\n")
 	case results.Len() == 0:
-		b.WriteString("{\n" + leave + "}\n")
-	case !e.fn.HasDefer:
-		fmt.Fprintf(&b, "return %s.load(),\n", rangeResult)
+		b.WriteString("return,\n")
 	default:
-		// Results are variables, which the deferred calls may change.
-		vars := e.resultVars(e.fn)
-		tmps := make([]string, results.Len())
-		for i := range tmps {
-			tmps[i] = e.fresh("r")
-		}
-		pat := tmps[0]
-		if len(tmps) > 1 {
-			pat = "(" + strings.Join(tmps, ", ") + ")"
-		}
-		fmt.Fprintf(&b, "{\nlet %s = %s.load();\n", pat, rangeResult)
-		for i := range tmps {
-			b.WriteString(e.storeResult(i, vars[i], tmps[i]))
-		}
-		b.WriteString(leave + "}\n")
+		fmt.Fprintf(&b, "return %s,\n", e.resultsValue(e.fn))
 	}
 	b.WriteString("x_ => unreachable!(\"go2rust: range over a function left {x_}\"),\n}\n")
 	return b.String()
