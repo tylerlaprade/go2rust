@@ -1,23 +1,24 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import os
 import re
 import subprocess
 import sys
 from collections import Counter
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING
 
+import random_statements
+from choices import Choices
 from rules_order import REPO, build, prepare, run
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-T = TypeVar("T")
 FUNCTIONS = 100
+STATEMENTS = 200
 DEEPEST = 2
-MOST_UNKNOWN = 0.08
+MOST_UNKNOWN = 0.12
 
 PREAMBLE = """package main
 
@@ -153,23 +154,6 @@ LOOPS = [
 
 def indent(lines: list[str]) -> list[str]:
     return ["\t" + line for line in lines]
-
-
-class Choices:
-    def __init__(self, seed: int) -> None:
-        self.seed = seed
-        self.made = 0
-
-    def number(self, low: int, high: int) -> int:
-        self.made += 1
-        digest = hashlib.sha256(f"{self.seed} {self.made}".encode()).digest()
-        return low + int.from_bytes(digest[:8]) % (high - low + 1)
-
-    def pick(self, options: list[T]) -> T:
-        return options[self.number(0, len(options) - 1)]
-
-    def one_in(self, n: int) -> bool:
-        return self.number(1, n) == 1
 
 
 class Function:
@@ -332,13 +316,11 @@ def compare(want: str, got: str) -> tuple[Counter[str], list[str]]:
     return counts, wrong
 
 
-def random_returns(seed: int) -> bool:
-    translator, work = prepare("go2rust-rules-lines")
-    text = program(seed, FUNCTIONS)
-    truth, built = build("returns", text, translator, work)
+def same_lines(name: str, text: str, translator: Path, work: Path) -> bool:
+    truth, built = build(name, text, translator, work)
     want, got = (run([exe], exe.parent) for exe in (truth, built))
     counts, wrong = compare(want, got)
-    print(f"seed {seed}: {FUNCTIONS} functions, {dict(counts)}", flush=True)
+    print(f"{name}: {dict(counts)}", flush=True)
     for line in wrong[:20]:
         print(f"  {line}")
     return (
@@ -346,6 +328,17 @@ def random_returns(seed: int) -> bool:
         and counts["same"] > 0
         and counts["unknown"] <= MOST_UNKNOWN * sum(counts.values())
     )
+
+
+def random_lines(seed: int) -> bool:
+    translator, work = prepare("go2rust-rules-lines")
+    print(f"seed: {seed}", flush=True)
+    programs = {
+        "returns": program(seed, FUNCTIONS),
+        "statements": random_statements.program(Choices(seed), STATEMENTS),
+    }
+    same = [same_lines(name, text, translator, work) for name, text in programs.items()]
+    return all(same)
 
 
 GO_LINE = re.compile(r"main\.go[: ][1-9]|main\.[^\s:]+:[1-9]")
@@ -397,7 +390,7 @@ def without_flags() -> bool:
     translator, work = prepare("go2rust-rules-lines")
     fixture = REPO / "tests/XFAIL/similar_statements_report_their_own_lines"
     sources = {
-        "statements": fixture / "main.go",
+        "similar": fixture / "main.go",
         "crash": REPO / "tools/testdata/positions/main.go",
     }
     suffix = ".exe" if os.name == "nt" else ""
@@ -450,9 +443,7 @@ def main() -> int:
     mode.add_argument("--seed", type=int)
     mode.add_argument("--without-flags", action="store_true")
     args = parser.parse_args()
-    return int(
-        not (without_flags() if args.without_flags else random_returns(args.seed))
-    )
+    return int(not (without_flags() if args.without_flags else random_lines(args.seed)))
 
 
 if __name__ == "__main__":

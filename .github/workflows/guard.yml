@@ -33,7 +33,7 @@ jobs:
         if: ${{ !cancelled() }}
         timeout-minutes: 8
         run: python3 tools/rules_order.py
-      - name: Deferred calls report the same return lines as Go
+      - name: Calls, returns and panics report the same lines as Go
         if: ${{ !cancelled() }}
         timeout-minutes: 8
         run: python3 tools/rules_lines.py --seed 1
