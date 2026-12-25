@@ -424,6 +424,7 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 		}
 		c.files[name+".rs"] = rustFile{text: text, goFile: p.CompiledGoFiles[i]}
 	}
+	tables += e.TypeLists()
 	isMain := p.Name == "main"
 	inits := deps
 	if isMain {

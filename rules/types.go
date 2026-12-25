@@ -3,8 +3,10 @@ package rules
 import (
 	"fmt"
 	"go/ast"
+	"go/token"
 	"go/types"
 	"hash/fnv"
+	"slices"
 	"sort"
 	"strings"
 
@@ -360,48 +362,44 @@ func ifaceShaped(it *types.Interface) bool {
 	return it.NumMethods() > 0 && it.IsMethodSet()
 }
 
-// rootNameable reports whether a crate's root can name t: it mentions
-// no type parameter and no type declared in a function.
-func rootNameable(t types.Type) bool {
+func nameableOutsideFunctions(t types.Type) bool {
 	switch t := types.Unalias(t).(type) {
-	case *types.TypeParam:
-		return false
 	case *types.Named:
 		if o := t.Obj(); o.Pkg() != nil && o.Parent() != o.Pkg().Scope() {
 			return false
 		}
 		for i := 0; i < t.TypeArgs().Len(); i++ {
-			if !rootNameable(t.TypeArgs().At(i)) {
+			if !nameableOutsideFunctions(t.TypeArgs().At(i)) {
 				return false
 			}
 		}
 	case *types.Pointer:
-		return rootNameable(t.Elem())
+		return nameableOutsideFunctions(t.Elem())
 	case *types.Slice:
-		return rootNameable(t.Elem())
+		return nameableOutsideFunctions(t.Elem())
 	case *types.Array:
-		return rootNameable(t.Elem())
+		return nameableOutsideFunctions(t.Elem())
 	case *types.Chan:
-		return rootNameable(t.Elem())
+		return nameableOutsideFunctions(t.Elem())
 	case *types.Map:
-		return rootNameable(t.Key()) && rootNameable(t.Elem())
+		return nameableOutsideFunctions(t.Key()) && nameableOutsideFunctions(t.Elem())
 	case *types.Signature:
-		return rootNameable(t.Params()) && rootNameable(t.Results())
+		return nameableOutsideFunctions(t.Params()) && nameableOutsideFunctions(t.Results())
 	case *types.Tuple:
 		for i := 0; i < t.Len(); i++ {
-			if !rootNameable(t.At(i).Type()) {
+			if !nameableOutsideFunctions(t.At(i).Type()) {
 				return false
 			}
 		}
 	case *types.Struct:
 		for i := 0; i < t.NumFields(); i++ {
-			if !rootNameable(t.Field(i).Type()) {
+			if !nameableOutsideFunctions(t.Field(i).Type()) {
 				return false
 			}
 		}
 	case *types.Interface:
 		for i := 0; i < t.NumMethods(); i++ {
-			if !rootNameable(t.Method(i).Type()) {
+			if !nameableOutsideFunctions(t.Method(i).Type()) {
 				return false
 			}
 		}
@@ -666,13 +664,34 @@ func (e *Emitter) usedShapes() []types.Type {
 	return out
 }
 
-// typeLinks are the unnamed composite types a package's code uses that
-// the crate root can name, by their Rust names' order: the types gc's
-// linker lists for reflect (typelinks), so that reflect's SliceOf,
-// MapOf, FuncOf and the rest find the program's own types rather than
-// making new ones.
-func (e *Emitter) typeLinks() []types.Type {
-	seen := map[string]types.Type{}
+func (e *Emitter) typeLinks() (described, included map[string]map[string]bool) {
+	described, included = map[string]map[string]bool{}, map[string]map[string]bool{}
+	scopes := e.genericScopes(included)
+	link := func(linked map[string]map[string]bool, t types.Type, entry string) {
+		scope := ""
+		if tp := typeParamIn(t); tp != nil {
+			if scope = scopes[tp]; scope == "" {
+				return
+			}
+		}
+		if linked[scope] == nil {
+			linked[scope] = map[string]bool{}
+		}
+		linked[scope][entry] = true
+	}
+	include := func(list string, args []types.Type) {
+		var names []string
+		var vars []*types.Var
+		for _, a := range args {
+			vars = append(vars, types.NewVar(token.NoPos, nil, "", a))
+			names = append(names, e.rustType(a))
+		}
+		whole := types.NewTuple(vars...)
+		if !nameableOutsideFunctions(whole) || mentionsNative(whole, map[types.Type]bool{}) {
+			return
+		}
+		link(included, whole, fmt.Sprintf("%s::<%s>", list, strings.Join(names, ", ")))
+	}
 	seenNamed := map[*types.Named]bool{}
 	visited := map[types.Type]bool{}
 	var visit func(t types.Type)
@@ -693,8 +712,8 @@ func (e *Emitter) typeLinks() []types.Type {
 		}
 		visited[t] = true
 		add := func() {
-			if rootNameable(t) && !mentionsNative(t, map[types.Type]bool{}) {
-				seen[e.rustType(t)] = t
+			if nameableOutsideFunctions(t) && !mentionsNative(t, map[types.Type]bool{}) {
+				link(described, t, e.rustType(t))
 			}
 		}
 		switch t := t.(type) {
@@ -742,8 +761,16 @@ func (e *Emitter) typeLinks() []types.Type {
 				return
 			}
 			seenNamed[t] = true
-			if t.Obj().Pkg() == e.pkg || t.TypeArgs().Len() > 0 {
+			switch {
+			case t.TypeArgs().Len() > 0 && !NativePackage(t.Obj().Pkg().Path()):
+				if t.Obj().Parent() == t.Obj().Pkg().Scope() {
+					include(e.typeListOfType(t.Obj()), slices.Collect(t.TypeArgs().Types()))
+				}
+			case t.Obj().Pkg() == e.pkg || t.TypeArgs().Len() > 0:
 				visitMethods(t.NumMethods(), t.Method)
+			}
+			for a := range t.TypeArgs().Types() {
+				visit(a)
 			}
 			if t.Obj().Pkg() != e.pkg {
 				return
@@ -774,7 +801,16 @@ func (e *Emitter) typeLinks() []types.Type {
 	for x := range e.facts.Types.Types {
 		if call, ok := x.(*ast.CallExpr); ok {
 			callee := ast.Unparen(call.Fun)
-			called[callee] = e.namesPlainFunction(callee)
+			generic := callee
+			switch index := callee.(type) {
+			case *ast.IndexExpr:
+				generic = ast.Unparen(index.X)
+			case *ast.IndexListExpr:
+				generic = ast.Unparen(index.X)
+			}
+			if e.namesFunction(generic) {
+				called[callee], called[generic] = true, true
+			}
 		}
 	}
 	for x, tv := range e.facts.Types.Types {
@@ -796,14 +832,155 @@ func (e *Emitter) typeLinks() []types.Type {
 			visit(obj.Type())
 		}
 	}
-	var out []types.Type
-	for _, k := range sortedKeys(seen) {
-		out = append(out, seen[k])
+	for id, inst := range e.facts.Types.Instances {
+		if fn, ok := e.facts.Types.Uses[id].(*types.Func); ok && !NativePackage(fn.Pkg().Path()) {
+			var owner []types.Type
+			if recv := fn.Signature().Recv(); recv != nil {
+				owner = slices.Collect(receiverType(recv).TypeArgs().Types())
+			}
+			include(e.typeListOfFunc(fn.Origin()), append(owner, slices.Collect(inst.TypeArgs.Types())...))
+		}
 	}
-	return out
+	return described, included
 }
 
-func (e *Emitter) namesPlainFunction(x ast.Expr) bool {
+func (e *Emitter) genericScopes(included map[string]map[string]bool) map[*types.TypeParam]string {
+	scopes := map[*types.TypeParam]string{}
+	enter := func(list string, tps []*types.TypeParam) string {
+		scope := list + e.typeParams(tps)
+		included[scope] = map[string]bool{}
+		for _, tp := range tps {
+			scopes[tp] = scope
+		}
+		return scope
+	}
+	for _, obj := range e.facts.Types.Defs {
+		switch obj := obj.(type) {
+		case *types.Func:
+			sig := obj.Signature()
+			if tps := append(typeParamList(sig.RecvTypeParams()), typeParamList(sig.TypeParams())...); len(tps) > 0 && obj.Name() != "_" {
+				enter(e.typeListOfFunc(obj), tps)
+			}
+		case *types.TypeName:
+			n, ok := obj.Type().(*types.Named)
+			if !ok || obj.IsAlias() || n.TypeParams().Len() == 0 || obj.Parent() != e.pkg.Scope() || obj.Name() == "_" {
+				continue
+			}
+			tps := typeParamList(n.TypeParams())
+			scope := enter(e.typeListOfType(obj), tps)
+			for m := range n.Methods() {
+				if m.Signature().TypeParams().Len() == 0 && m.Name() != "_" {
+					included[scope][e.typeListOfFunc(m)+turbofish(n.TypeParams())] = true
+				}
+			}
+		}
+	}
+	return scopes
+}
+
+func (e *Emitter) typeListOfType(t *types.TypeName) string {
+	return e.typeList(t, "of", strings.TrimPrefix(ident(t.Name()), "r#"))
+}
+
+func (e *Emitter) typeListOfFunc(f *types.Func) string {
+	name := strings.TrimPrefix(ident(f.Name()), "r#")
+	if recv := f.Signature().Recv(); recv != nil {
+		owner := receiverType(recv).Obj()
+		return e.typeList(owner, "in", fmt.Sprintf("%d_%s_%s", len(owner.Name()), owner.Name(), name))
+	}
+	return e.typeList(f, "in", name)
+}
+
+func (e *Emitter) typeList(declared types.Object, relation, name string) string {
+	list := "__types" + ModuleSuffix + "::" + relation + "_" + name
+	if declared.Pkg() != e.pkg {
+		return e.pkgQualifier(declared.Pkg()) + "::" + list
+	}
+	return "crate::" + list
+}
+
+func receiverType(recv *types.Var) *types.Named {
+	t := recv.Type()
+	if p, ok := types.Unalias(t).(*types.Pointer); ok {
+		t = p.Elem()
+	}
+	return types.Unalias(t).(*types.Named)
+}
+
+func (e *Emitter) TypeLists() string {
+	described, included := e.typeLinks()
+	var b strings.Builder
+	for _, scope := range sortedKeys(included) {
+		if scope == "" {
+			continue
+		}
+		lists := "lists"
+		if len(described[scope])+len(included[scope]) == 0 {
+			lists = "_"
+		}
+		fmt.Fprintf(&b, "pub fn %s(%s: &mut gort::abi::TypeLists) {\n", scope[strings.LastIndex(scope[:strings.IndexByte(scope, '<')], "::")+2:], lists)
+		for _, t := range sortedKeys(described[scope]) {
+			fmt.Fprintf(&b, "    lists.describe::<%s>();\n", t)
+		}
+		for _, list := range sortedKeys(included[scope]) {
+			fmt.Fprintf(&b, "    lists.include(%s);\n", list)
+		}
+		b.WriteString("}\n\n")
+	}
+	return b.String()
+}
+
+func typeParamIn(t types.Type) *types.TypeParam {
+	switch t := types.Unalias(t).(type) {
+	case *types.TypeParam:
+		return t
+	case *types.Named:
+		for a := range t.TypeArgs().Types() {
+			if tp := typeParamIn(a); tp != nil {
+				return tp
+			}
+		}
+	case *types.Pointer:
+		return typeParamIn(t.Elem())
+	case *types.Slice:
+		return typeParamIn(t.Elem())
+	case *types.Array:
+		return typeParamIn(t.Elem())
+	case *types.Chan:
+		return typeParamIn(t.Elem())
+	case *types.Map:
+		if tp := typeParamIn(t.Key()); tp != nil {
+			return tp
+		}
+		return typeParamIn(t.Elem())
+	case *types.Signature:
+		if tp := typeParamIn(t.Params()); tp != nil {
+			return tp
+		}
+		return typeParamIn(t.Results())
+	case *types.Tuple:
+		for v := range t.Variables() {
+			if tp := typeParamIn(v.Type()); tp != nil {
+				return tp
+			}
+		}
+	case *types.Struct:
+		for f := range t.Fields() {
+			if tp := typeParamIn(f.Type()); tp != nil {
+				return tp
+			}
+		}
+	case *types.Interface:
+		for m := range t.Methods() {
+			if tp := typeParamIn(m.Type()); tp != nil {
+				return tp
+			}
+		}
+	}
+	return nil
+}
+
+func (e *Emitter) namesFunction(x ast.Expr) bool {
 	id, _ := x.(*ast.Ident)
 	if sel, ok := x.(*ast.SelectorExpr); ok {
 		id = sel.Sel
@@ -811,8 +988,8 @@ func (e *Emitter) namesPlainFunction(x ast.Expr) bool {
 	if id == nil {
 		return false
 	}
-	fn, ok := e.facts.Types.Uses[id].(*types.Func)
-	return ok && fn.Signature().TypeParams().Len() == 0
+	_, ok := e.facts.Types.Uses[id].(*types.Func)
+	return ok
 }
 
 // mentionsNative reports a type that mentions a named type of a package

@@ -32,6 +32,19 @@ func TestMergeMarksOnlyWhatDiffers(t *testing.T) {
 	}
 }
 
+func TestAListIsSplitOnlyWhereEveryTargetHasIt(t *testing.T) {
+	targets := []string{"darwin/arm64", "linux/arm64"}
+	mac, linux := "\nlist![\n    a,\n];\n", "\nlist![\n    a,\n    b,\n];\n"
+	mac, linux = strings.ReplaceAll(mac, "list!", "gort::type_lists!"), strings.ReplaceAll(linux, "list!", "gort::type_lists!")
+	merge := func(texts ...string) string { return mergeTexts(texts, targets, rootItemsOf(texts)) }
+	if got, want := merge(mac, linux), "\ngort::type_lists![\n    a,\n#[cfg(target_os = \"linux\")]\n    b,\n];\n"; got != want {
+		t.Errorf("both have it:\n%s\nwant:\n%s", got, want)
+	}
+	if got, want := merge("\n", linux), "\n#[cfg(target_os = \"linux\")]\ngort::type_lists![\n    a,\n    b,\n];\n"; got != want {
+		t.Errorf("only Linux has it:\n%s\nwant:\n%s", got, want)
+	}
+}
+
 func TestEachTargetKeepsItsOrder(t *testing.T) {
 	versions := [][]string{{"a\n", "b\n", "c\n"}, {"b\n", "a\n", "c\n"}, {"c\n", "a\n"}}
 	targets := []string{"darwin/arm64", "linux/amd64", "linux/arm64"}
