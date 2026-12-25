@@ -1,0 +1,28 @@
+name: Trial language tests
+
+on:
+  push:
+    branches: [trial-jump-language]
+
+jobs:
+  tests:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: Go's own language tests
+        env:
+          RULES_PROFILE: release
+          RULES_WORK: ${{ runner.temp }}/language
+        run: python3 tools/go_language_tests.py --results results.tsv
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: language-tests-${{ matrix.os }}
+          path: results.tsv
