@@ -57,7 +57,9 @@ other operands into variables first.
 On macOS and Linux, use `cargo build --release` to distribute a program. The executable
 carries the Go file names, line numbers and function names used by
 `runtime.Caller`, logs and panic traces. Keep the generated Cargo profile's
-line tables through linking. You can strip the release executable afterward.
+`debug` setting, which the build reads them from. The finished executable has no
+symbol table or debug information. To keep both for a profiler or a debugger, build
+with `CARGO_PROFILE_RELEASE_STRIP=none`.
 
 Debug builds use the compiler's line information directly. On macOS and
 Windows, keep the build directory with the debug executable. If the

@@ -774,7 +774,7 @@ func cargoToml(dir, rt string, versions []*crate, targets []string) string {
 		b.WriteString("\n[profile.release.package.gort-positions]\nopt-level = 2\n")
 		b.WriteString("\n[workspace]\n")
 		// Go's integer arithmetic wraps on overflow.
-		b.WriteString("\n[profile.dev]\noverflow-checks = false\ndebug = \"line-tables-only\"\n\n[profile.release]\noverflow-checks = false\ndebug = \"line-tables-only\"\n")
+		b.WriteString("\n[profile.dev]\noverflow-checks = false\ndebug = \"line-tables-only\"\n\n[profile.release]\noverflow-checks = false\ndebug = \"line-tables-only\"\nstrip = \"symbols\"\n")
 	}
 	return b.String()
 }
