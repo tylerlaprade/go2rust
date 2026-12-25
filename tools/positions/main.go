@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"debug/elf"
 	"errors"
 	"fmt"
 	"log"
@@ -81,6 +82,9 @@ func compare(crate string) error {
 			return fmt.Errorf("%s after moving: got %q, Go printed %q", profile, got, want)
 		}
 		if profile != "debug" && runtime.GOOS == "linux" {
+			if err := checkReleaseSections(exe); err != nil {
+				return fmt.Errorf("%s: %w", profile, err)
+			}
 			stripped := filepath.Join(dir, profile+"-stripped")
 			if err := build(exec.Command("strip", "--strip-all", "-o", stripped, exe)); err != nil {
 				return err
@@ -95,6 +99,26 @@ func compare(crate string) error {
 			fmt.Println("stripped", trace)
 		}
 		fmt.Println(profile, "after moving", got)
+	}
+	return nil
+}
+
+func checkReleaseSections(exe string) error {
+	image, err := elf.Open(exe)
+	if err != nil {
+		return err
+	}
+	defer image.Close()
+	if image.Section("go_pc") == nil {
+		return errors.New("missing Go position table")
+	}
+	if image.SectionByType(elf.SHT_SYMTAB) != nil {
+		return errors.New("release executable still has its symbol table")
+	}
+	for _, section := range image.Sections {
+		if strings.HasPrefix(section.Name, ".debug_") || strings.HasPrefix(section.Name, ".zdebug_") {
+			return fmt.Errorf("release executable still has %s", section.Name)
+		}
 	}
 	return nil
 }

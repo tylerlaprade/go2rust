@@ -1,4 +1,4 @@
-use super::{Index, Result, Sources, dwarf, run};
+use super::{Index, Result, Sources, dwarf, run, strip};
 use object::{Architecture, BinaryFormat, Endianness, SectionKind};
 use std::ffi::OsString;
 use std::io::{Seek, SeekFrom, Write};
@@ -87,6 +87,7 @@ pub struct Link {
     arch: Architecture,
     command: PathBuf,
     args: Vec<OsString>,
+    strip: bool,
     pub output: PathBuf,
 }
 
@@ -118,6 +119,11 @@ impl Link {
             .position(|s| s == REQUIRED)
             .ok_or("missing go2rust linker arguments")?;
         args.remove(marker);
+        let given = args.len();
+        if matches!(target, Target::Linux) {
+            args.retain(|a| a != "--strip-all" && a != "-s");
+        }
+        let strip = args.len() < given;
         let output = args
             .windows(2)
             .find(|p| p[0] == "-o")
@@ -135,6 +141,7 @@ impl Link {
             arch,
             command,
             args,
+            strip,
             output,
         })
     }
@@ -214,6 +221,13 @@ impl Link {
         for (at, data) in changes {
             file.seek(SeekFrom::Start(at as u64))?;
             file.write_all(&data)?;
+        }
+        Ok(())
+    }
+
+    pub fn strip(&self) -> Result<()> {
+        if self.strip {
+            fs::write(&self.output, strip::loaded(fs::read(&self.output)?)?)?;
         }
         Ok(())
     }

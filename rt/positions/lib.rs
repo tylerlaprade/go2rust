@@ -10,6 +10,7 @@ use std::time::Instant;
 
 mod dwarf;
 mod linker;
+mod strip;
 type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
 #[path = "../src/lines/source.rs"]
 pub mod source;
@@ -311,6 +312,7 @@ fn link(dir: &Path) -> Result<()> {
     } else {
         linker.fill(&first, table.0 as usize, &data)?;
     }
+    linker.strip()?;
     if let Some(stats) = std::env::var_os("GO2RUST_LINK_STATS") {
         fs::write(
             stats,

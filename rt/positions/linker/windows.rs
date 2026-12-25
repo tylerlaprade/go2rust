@@ -65,6 +65,7 @@ pub fn requested(arch: Architecture, args: Vec<OsString>) -> Result<Link> {
         if let Some(output) = output {
             return Ok(Link {
                 target: Target::Windows,
+                strip: false,
                 arch,
                 command,
                 args,
