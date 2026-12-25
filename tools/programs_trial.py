@@ -8,7 +8,7 @@ from pathlib import Path
 
 work = Path(os.environ.get("TMPDIR") or tempfile.gettempdir()) / "go2rust-rules-fixtures"
 profile = os.environ["RULES_PROFILE"]
-for name in ["several_goroutines_start_programs", "deadlock_is_reported_once"]:
+for name in ["several_goroutines_start_programs", "deadlock_is_reported_once", "programs_start_under_load"]:
     out = work / "out/XFAIL" / name
     target = work / "target"
     subprocess.run(
@@ -24,7 +24,7 @@ for name in ["several_goroutines_start_programs", "deadlock_is_reported_once"]:
     for _ in range(25):
         start = time.time()
         p = subprocess.Popen(
-            [exe], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True
+            [exe], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True
         )
         try:
             got, _ = p.communicate(timeout=30)

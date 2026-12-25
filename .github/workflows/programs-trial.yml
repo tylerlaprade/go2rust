@@ -5,18 +5,18 @@ on:
 jobs:
   programs:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15-intel, ubuntu-latest, ubuntu-24.04-arm]
+        os: [macos-15-intel, macos-latest, ubuntu-latest]
         profile: [dev, release]
     env:
       RULES_PROFILE: ${{ matrix.profile }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rules-setup
-      - run: tools/rules_fixtures.sh XFAIL/several_goroutines_start_programs XFAIL/deadlock_is_reported_once
+      - run: tools/rules_fixtures.sh XFAIL/several_goroutines_start_programs XFAIL/deadlock_is_reported_once XFAIL/programs_start_under_load
       - name: Repeat
         if: ${{ !cancelled() }}
         run: python3 tools/programs_trial.py
