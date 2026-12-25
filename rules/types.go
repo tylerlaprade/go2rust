@@ -17,6 +17,9 @@ import (
 func (e *Emitter) rustType(t types.Type) string {
 	switch t := types.Unalias(t).(type) {
 	case *types.Basic:
+		if isUintptr(t) {
+			return "gort::Uintptr"
+		}
 		return basicType(t)
 	case *types.Named:
 		// A named interface is a newtype of Iface, as every named type is
@@ -136,6 +139,17 @@ func (e *Emitter) tupleType(t *types.Tuple) string {
 	return "(" + strings.Join(rs, ", ") + ")"
 }
 
+// underType is the type of what under gives for a type whose core type
+// is c: a number's own Rust type, which for uintptr its newtype holds.
+func (e *Emitter) underType(c types.Type) string {
+	if b, ok := c.(*types.Basic); ok && isUintptr(b) {
+		return basicType(b)
+	}
+	return e.rustType(c)
+}
+
+// basicType is the Rust type of a predeclared type's values as operands:
+// a uintptr's is what its newtype holds.
 func basicType(t *types.Basic) string {
 	switch t.Kind() {
 	case types.Bool, types.UntypedBool:
@@ -1044,7 +1058,7 @@ func (e *Emitter) zeroValue(t types.Type) string {
 				return "GoString::new()"
 			}
 			if b.Info()&types.IsInteger != 0 {
-				return "0" + basicType(b)
+				return e.wrap("0"+basicType(b), t)
 			}
 			if b.Info()&types.IsFloat != 0 {
 				return "0.0" + basicType(b)
@@ -1054,9 +1068,13 @@ func (e *Emitter) zeroValue(t types.Type) string {
 	return "<" + e.rustType(t) + " as Zero>::zero()"
 }
 
-// isNamedNonStruct reports a defined type whose underlying type is not a
-// struct: a Rust newtype.
-func isNamedNonStruct(t types.Type) bool {
+// isNewtype reports a type that is a Rust newtype of its underlying
+// type: a defined type that is not a struct, or uintptr, which Rust would
+// not tell from uint.
+func isNewtype(t types.Type) bool {
+	if isUintptr(t) {
+		return true
+	}
 	n, ok := types.Unalias(t).(*types.Named)
 	if !ok {
 		return false
@@ -1064,6 +1082,10 @@ func isNamedNonStruct(t types.Type) bool {
 	_, isStruct := n.Underlying().(*types.Struct)
 	_, isIface := n.Underlying().(*types.Interface)
 	return !isStruct && !isIface
+}
+
+func isUintptr(t types.Type) bool {
+	return types.Identical(t, types.Typ[types.Uintptr])
 }
 
 // comparableShape reports a type Go can compare once its type

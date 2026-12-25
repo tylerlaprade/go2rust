@@ -19,7 +19,7 @@ func (e *Emitter) typeOf(x ast.Expr) types.Type {
 // under is a value of a newtype as its underlying value, the operand of
 // a built-in operation; other values are unchanged.
 func (e *Emitter) under(v string, t types.Type) string {
-	if isNamedNonStruct(t) {
+	if isNewtype(t) {
 		return v + ".0"
 	}
 	if tp, ok := types.Unalias(t).(*types.TypeParam); ok && coreType(tp) != nil {
@@ -33,7 +33,7 @@ func (e *Emitter) under(v string, t types.Type) string {
 
 // wrap makes an underlying value a value of t when t is a newtype.
 func (e *Emitter) wrap(v string, t types.Type) string {
-	if isNamedNonStruct(t) {
+	if isNewtype(t) {
 		// The newtype's constructor; Rust infers its type arguments.
 		name := e.rustType(t)
 		if i := strings.Index(name, "<"); i >= 0 {
@@ -529,7 +529,7 @@ func (e *Emitter) sliceExpr(x *ast.SliceExpr) string {
 // arrayPtrOf is a pointer to a Rust array as a pointer to arr, a named
 // array type when it is one: arrayPtr's other direction.
 func (e *Emitter) arrayPtrOf(p string, arr types.Type) string {
-	if isNamedNonStruct(arr) {
+	if isNewtype(arr) {
 		return p + ".cast::<" + e.rustType(arr) + ">()"
 	}
 	return p
@@ -538,7 +538,7 @@ func (e *Emitter) arrayPtrOf(p string, arr types.Type) string {
 // arrayPtr is a pointer to an array as a pointer to the Rust array: a
 // named array type's newtype has the array's layout.
 func (e *Emitter) arrayPtr(p string, arr types.Type) string {
-	if isNamedNonStruct(arr) {
+	if isNewtype(arr) {
 		return p + ".cast::<" + e.rustType(core(arr)) + ">()"
 	}
 	return p
@@ -636,12 +636,12 @@ func (e *Emitter) convertValue(v string, src, target types.Type) string {
 	if tp, ok := types.Unalias(target).(*types.TypeParam); ok && coreType(tp) != nil && !isTypeParam(src) {
 		return e.wrap(e.convertValue(v, src, coreType(tp)), target)
 	}
-	if isNamedNonStruct(target) && !isNamedNonStruct(src) && !types.Identical(src, target) {
+	if isNewtype(target) && !isNewtype(src) && !types.Identical(src, target) {
 		if _, srcNamed := types.Unalias(src).(*types.Named); !srcNamed {
 			return e.wrap(v, target)
 		}
 	}
-	if isNamedNonStruct(src) && !isNamedNonStruct(target) {
+	if isNewtype(src) && !isNewtype(target) {
 		if _, tgtNamed := types.Unalias(target).(*types.Named); !tgtNamed {
 			return v + ".0"
 		}

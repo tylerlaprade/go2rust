@@ -581,7 +581,7 @@ func (e *Emitter) unsafeConversion(v string, from, to types.Type) string {
 	case isUnsafePointer(to) && isIntegerType(core(from)):
 		return "UPtr::from_addr(" + v + " as usize)"
 	case isIntegerType(core(to)) && isUnsafePointer(from):
-		return "(" + v + ".addr() as " + e.rustType(core(to)) + ")"
+		return "(" + v + ".addr() as " + basicType(core(to).(*types.Basic)) + ")"
 	}
 	return v
 }

@@ -222,7 +222,7 @@ func (e *Emitter) bound(tp *types.TypeParam) string {
 			}
 		}
 		// One underlying type: the value's operations are that type's.
-		return strings.Join(append(bs, "GoUnder<Under = "+e.rustType(c)+">"), " + ")
+		return strings.Join(append(bs, "GoUnder<Under = "+e.underType(c)+">"), " + ")
 	}
 	// A union: the operations every type in it has.
 	all := func(f types.BasicInfo) bool {
@@ -622,6 +622,9 @@ func (e *Emitter) typeSpec(s *ast.TypeSpec) (string, string) {
 			}
 		}
 		inner := e.rustType(u)
+		if b, ok := u.(*types.Basic); ok {
+			inner = basicType(b)
+		}
 		marker, marked := "", ""
 		if newtypeMarked(named) {
 			// A type parameter the underlying type leaves unused, as in
@@ -1124,7 +1127,7 @@ func (e *Emitter) globalVarSpec(s *ast.ValueSpec, d *ast.GenDecl) string {
 func (e *Emitter) constValue(v constant.Value, t types.Type) string {
 	if tp, ok := types.Unalias(t).(*types.TypeParam); ok {
 		if c := coreType(tp); c != nil {
-			return e.wrap(e.constValue(v, c), t)
+			return e.wrap(e.operandConst(v, c), t)
 		}
 		// A number of a union type: made from the constant's exact
 		// value.
@@ -1136,9 +1139,15 @@ func (e *Emitter) constValue(v constant.Value, t types.Type) string {
 		f, _ := constant.Float64Val(v)
 		return fmt.Sprintf("<%s as GoNum>::from_f64(%s)", e.rustType(t), fmtFloat(f))
 	}
-	if isNamedNonStruct(t) {
-		return e.wrap(e.constValue(v, core(t)), t)
+	if isNewtype(t) {
+		return e.wrap(e.operandConst(v, core(t)), t)
 	}
+	return e.operandConst(v, t)
+}
+
+// operandConst writes a constant as the operand of a built-in operation,
+// without its type's newtype.
+func (e *Emitter) operandConst(v constant.Value, t types.Type) string {
 	b, ok := core(t).(*types.Basic)
 	if !ok {
 		// nil, or a constant of an interface type.

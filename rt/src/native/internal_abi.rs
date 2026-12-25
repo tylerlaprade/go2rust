@@ -5,6 +5,7 @@ use std::cell::Cell;
 
 use crate::func::Func;
 use crate::iface::Iface;
+use crate::types::Uintptr;
 
 this_thread! {
     static TRAMPOLINE_TO: Cell<usize> = const { Cell::new(0) };
@@ -19,11 +20,11 @@ pub fn trampoline(f: *const u8) {
 /// methodValueCall) to start the function objects it makes; the runtime
 /// notes which words those are, by the stubs' names, so that it knows
 /// such an object when a call meets one (crate::func::REFLECT_STUBS).
-pub fn FuncPCABI0(f: Iface) -> usize {
+pub fn FuncPCABI0(f: Iface) -> Uintptr {
     let code = code_of(&f);
     if let Some(name) = crate::func::code_name(code) {
         if name.ends_with("_trampoline") {
-            return trampoline_to(&f);
+            return Uintptr(trampoline_to(&f));
         }
         let stub = if name.ends_with("::makeFuncStub") {
             Some(0)
@@ -36,7 +37,7 @@ pub fn FuncPCABI0(f: Iface) -> usize {
             crate::func::REFLECT_STUBS[i].store(code, std::sync::atomic::Ordering::Relaxed);
         }
     }
-    code
+    Uintptr(code)
 }
 
 fn trampoline_to(f: &Iface) -> usize {
@@ -44,8 +45,8 @@ fn trampoline_to(f: &Iface) -> usize {
     TRAMPOLINE_TO.get()
 }
 
-pub fn FuncPCABIInternal(f: Iface) -> usize {
-    code_of(&f)
+pub fn FuncPCABIInternal(f: Iface) -> Uintptr {
+    Uintptr(code_of(&f))
 }
 
 /// The code word of the function value an interface holds.

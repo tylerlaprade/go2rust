@@ -10819,6 +10819,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/udp_unix_sockets_and_crypto"
 }
 
+@test "XFAIL: uintptr_is_not_uint" {
+    run_xfail_test "tests/XFAIL/uintptr_is_not_uint"
+}
+
 @test "XFAIL: unaligned_words_read_and_write" {
     run_xfail_test "tests/XFAIL/unaligned_words_read_and_write"
 }

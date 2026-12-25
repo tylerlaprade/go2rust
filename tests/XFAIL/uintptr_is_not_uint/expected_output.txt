@@ -1,0 +1,66 @@
+uintptr false true 1
+func(*main.own, uintptr) uintptr
+false true false
+1007 993 7000 142 6 0 1007 1007 1000 8000 500 18446744073709550616 18446744073709550615 1000
+false true false false true true 3 1000
+100 0 1 1 128 128
+528
+1000 528 true
+1 18446744073709551613 18446744073709551614 9223372036854775807 1 2 18446744073709551615 18446744073709551613 18446744073709551613 18446744073709551608 9223372036854775807 1 0 18446744073709551615
+false true false false true true 2 18446744073709551615
+1844674407370955161 5 0 0 4 4
+512
+18446744073709551615 512 true
+200 -56 200 200 200 200 200 200
+3 18446744073709551615 255 18446744073709551615 200 200 18446744073709551615
+4294967295 3 97 È
+true 9223372036854775808
+uint 2 uint
+uintptr 2 uintptr
+handle 2 main.handle
+[]uint []uint
+[]uintptr []uintptr
+func(uint) uint func(uint) uint
+func(uintptr) uintptr func(uintptr) uintptr
+map[uintptr]uint map[uintptr]uint
+map[uint]uintptr map[uint]uintptr
+*uintptr 7 *uintptr
+[2]uintptr 2 [2]uintptr
+chan uintptr chan uintptr
+other main.embeds main.embeds
+other struct { A uintptr } struct { A uintptr }
+other main.own main.own
+func(uintptr) uintptr func(uintptr) uintptr
+4096 4096 1000 1000 0x1000 10000 1000000000000 0x1000 uintptr
+{4 x} {uintptr:4 name:x} main.embeds{uintptr:0x4, name:"x"}
+[4]uintptr{0x1, 0x2, 0x10000000000, 0xffffffffffffffff} "page" []main.handle{0x1, 0x2}
+4 4 zero page true
+5 5 4
+8 11 5
+8 11 5
+18446744073709551615 4
+func(...uintptr) uintptr func(...uint) uint
+3 6 4102 false
+0=1 1=3 2=1099511627778 3=18446744073709551615 
+b [b c] 101 1099511627778
+runtime error: runtime error: index out of range [6] with length 3
+runtime error: runtime error: integer divide by zero
+uintptr 4096
+runtime error: interface conversion: interface {} is uintptr, not uint
+runtime error: interface conversion: interface {} is uint, not uintptr
+30 8 8 8 20
+12 0
+5 true 6 6
+4097 4097 false 4097 3 1 9 4096
+uintptr 12 true true false
+true false 8
+[]uintptr [0 12] true
+uintptr 4114
+map[uintptr]string twelve
+uintptr true true main.main
+uintptr uintptr true
+uintptr func(int, []uintptr) int func(*uintptr, uintptr) uintptr
+4096
+[3 3 5 1099511627778] ababab
+seven
+at 0x1000: bad 8192
