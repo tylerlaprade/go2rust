@@ -5,6 +5,8 @@
 
 use gort::stack::{switch_to, Context, Stack};
 use std::cell::Cell;
+use std::fs;
+use std::path::{Path, PathBuf};
 
 thread_local! {
     static BACK: Cell<*mut Context> = const { Cell::new(std::ptr::null_mut()) };
@@ -749,6 +751,40 @@ fn threads_start_when_needed(started: impl Fn() -> usize) {
     assert!(live.iter().enumerate().all(|(n, b)| b[63] == n));
 }
 
+fn rust_files(dir: &Path, found: &mut Vec<PathBuf>) {
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            rust_files(&path, found);
+        } else if path.extension().is_some_and(|e| e == "rs") {
+            found.push(path);
+        }
+    }
+}
+
+fn reaches_a_thread_directly(text: &str) -> bool {
+    text.split(|c: char| !c.is_alphanumeric() && c != '_').any(|word| word == "thread_local" || word == "LocalKey")
+}
+
+fn only_this_thread_rs_reaches_a_thread_directly() {
+    for refused in ["std::thread_local! {", "::std::thread_local!(", "#[thread_local]", "std::thread::LocalKey<u8>"] {
+        assert!(reaches_a_thread_directly(refused), "{refused}");
+    }
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    rust_files(&src, &mut files);
+    let direct: Vec<_> = files.into_iter().filter(|f| reaches_a_thread_directly(&fs::read_to_string(f).unwrap())).collect();
+    assert_eq!(direct, [src.join("this_thread.rs")], "a goroutine can change threads: declare the state with this_thread!");
+}
+
+fn no_wait_hides_its_registers_from_the_collector() {
+    let hidden = concat!("GC_do_", "blocking");
+    let mut files = Vec::new();
+    rust_files(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut files);
+    files.retain(|f| fs::read_to_string(f).unwrap().contains(hidden));
+    assert!(files.is_empty(), "{files:?}: the collector doesn't scan registers saved by {hidden}, so it frees what only they hold");
+}
+
 #[cfg(windows)]
 mod windows;
 
@@ -773,7 +809,7 @@ fn main() {
         #[cfg(windows)]
         ("first_io_deadline", windows::first_io_deadline),
         ("aligned_allocations_survive_neighbor_frees", aligned_allocations_survive_neighbor_frees),
-        ("arrays_larger_than_the_stack", arrays_larger_than_the_stack), ("append_with_spare_capacity", append_with_spare_capacity), ("append_shared_storage", append_shared_storage), ("grown_slices_are_zero_past_their_length", grown_slices_are_zero_past_their_length), ("collections_wait_for_as_much_garbage_as_gos", collections_wait_for_as_much_garbage_as_gos), ("dividing_by_constants_matches_the_processor", dividing_by_constants_matches_the_processor), ("copying_shared_storage", copying_shared_storage), ("profile_stacks_share_the_record", profile_stacks_share_the_record), ("switches_there_and_back", switches_there_and_back), ("thread_locals_hold_objects", thread_locals_hold_objects), #[cfg(target_os = "macos")] ("variadic_c_functions_get_their_arguments", variadic_c_functions_get_their_arguments), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("threads_agree_on_a_methods_name", abi_data::threads_agree_on_a_methods_name), ("function_objects", function_objects), ("self_referring_generic_types_are_described", self_referring_generic_types_are_described), ("named_descriptors_keep_their_identity", named_descriptors_keep_their_identity), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
+        ("arrays_larger_than_the_stack", arrays_larger_than_the_stack), ("append_with_spare_capacity", append_with_spare_capacity), ("append_shared_storage", append_shared_storage), ("grown_slices_are_zero_past_their_length", grown_slices_are_zero_past_their_length), ("collections_wait_for_as_much_garbage_as_gos", collections_wait_for_as_much_garbage_as_gos), ("dividing_by_constants_matches_the_processor", dividing_by_constants_matches_the_processor), ("copying_shared_storage", copying_shared_storage), ("profile_stacks_share_the_record", profile_stacks_share_the_record), ("switches_there_and_back", switches_there_and_back), ("thread_locals_hold_objects", thread_locals_hold_objects), #[cfg(target_os = "macos")] ("variadic_c_functions_get_their_arguments", variadic_c_functions_get_their_arguments), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("threads_agree_on_a_methods_name", abi_data::threads_agree_on_a_methods_name), ("function_objects", function_objects), ("only_this_thread_rs_reaches_a_thread_directly", only_this_thread_rs_reaches_a_thread_directly), ("no_wait_hides_its_registers_from_the_collector", no_wait_hides_its_registers_from_the_collector), ("self_referring_generic_types_are_described", self_referring_generic_types_are_described), ("named_descriptors_keep_their_identity", named_descriptors_keep_their_identity), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
     thread_locals_hold_objects();
     let filter = std::env::args().nth(1).filter(|a| !a.starts_with('-'));
     let mut failed = 0;

@@ -9827,6 +9827,14 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/deeply_nested_slice_and_map_literals"
 }
 
+@test "XFAIL: deferred_calls_report_the_return_line" {
+    run_xfail_test "tests/XFAIL/deferred_calls_report_the_return_line"
+}
+
+@test "XFAIL: deferred_calls_see_the_panics_beneath_them" {
+    run_xfail_test "tests/XFAIL/deferred_calls_see_the_panics_beneath_them"
+}
+
 @test "XFAIL: deferred_made_functions_recover_only_in_their_own_call" {
     run_xfail_test "tests/XFAIL/deferred_made_functions_recover_only_in_their_own_call"
 }
@@ -9947,6 +9955,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/functions_with_many_parameters"
 }
 
+@test "XFAIL: generic_closures_and_range_bodies_report_go_lines" {
+    run_xfail_test "tests/XFAIL/generic_closures_and_range_bodies_report_go_lines"
+}
+
 @test "XFAIL: generic_complex_numbers" {
     run_xfail_test "tests/XFAIL/generic_complex_numbers"
 }
@@ -9975,6 +9987,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/go_embed_files_and_fs"
 }
 
+@test "XFAIL: goexit_in_main" {
+    run_xfail_test "tests/XFAIL/goexit_in_main"
+}
+
 @test "XFAIL: goroutines_read_a_map_filtered_in_a_range" {
     run_xfail_test "tests/XFAIL/goroutines_read_a_map_filtered_in_a_range"
 }
@@ -9997,6 +10013,10 @@ run_xfail_test() {
 
 @test "XFAIL: http_server_and_client_over_loopback" {
     run_xfail_test "tests/XFAIL/http_server_and_client_over_loopback"
+}
+
+@test "XFAIL: identical_functions_and_tails_report_their_own_lines" {
+    run_xfail_test "tests/XFAIL/identical_functions_and_tails_report_their_own_lines"
 }
 
 @test "XFAIL: index_through_pointer_to_slice_element" {
@@ -10515,6 +10535,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/panic_nil_recovers_panic_nil_error"
 }
 
+@test "XFAIL: panic_prints_every_kind_of_value" {
+    run_xfail_test "tests/XFAIL/panic_prints_every_kind_of_value"
+}
+
 @test "XFAIL: panicking_goroutine_wakes_main" {
     run_xfail_test "tests/XFAIL/panicking_goroutine_wakes_main"
 }
@@ -10615,6 +10639,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/reserved_prefix_string_literal_goroutines"
 }
 
+@test "XFAIL: returns_report_their_lines_past_removed_code" {
+    run_xfail_test "tests/XFAIL/returns_report_their_lines_past_removed_code"
+}
+
 @test "XFAIL: runtime_coverage_without_cover" {
     run_xfail_test "tests/XFAIL/runtime_coverage_without_cover"
 }
@@ -10641,6 +10669,10 @@ run_xfail_test() {
 
 @test "XFAIL: shift_counts_untyped_constants" {
     run_xfail_test "tests/XFAIL/shift_counts_untyped_constants"
+}
+
+@test "XFAIL: similar_statements_report_their_own_lines" {
+    run_xfail_test "tests/XFAIL/similar_statements_report_their_own_lines"
 }
 
 @test "XFAIL: slicing_to_the_end_keeps_the_base" {

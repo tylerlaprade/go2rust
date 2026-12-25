@@ -197,6 +197,9 @@ func TestWindowsBuildConfig(t *testing.T) {
 	if !strings.Contains(string(config), `[target.'cfg(all(windows, target_env = "msvc"))']`) || !strings.Contains(string(config), "target-feature=+crt-static") {
 		t.Fatalf("expected a static CRT for Windows MSVC in %s", config)
 	}
+	if !strings.Contains(string(config), "[target.'cfg(all())']") || !strings.Contains(string(config), "mergefunc") {
+		t.Fatalf("the Windows crate needs the shared position flags too: %s", config)
+	}
 	custom := append(config, []byte("\n[build]\njobs = 2\n")...)
 	if err := os.WriteFile(path, custom, 0o644); err != nil {
 		t.Fatal(err)

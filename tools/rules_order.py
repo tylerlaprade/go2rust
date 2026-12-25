@@ -13,6 +13,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 SHARDS = 3
+BUILD_SECONDS = 1800
 PROGRAMS = [f"{mode}{shard}" for mode in ("shared", "plain") for shard in range(SHARDS)]
 
 OPERANDS = {
@@ -401,14 +402,16 @@ def results(printed: str) -> list[str]:
     return re.findall(r"(?s).*?panic: [^\n]*\n|.+\Z", printed)
 
 
-def run(command: list[str | Path], where: Path, **settings: str) -> str:
+def run(
+    command: list[str | Path], where: Path, seconds: int = 300, **settings: str
+) -> str:
     done = subprocess.run(
         command,
         cwd=where,
         env=os.environ | settings,
         capture_output=True,
         encoding="utf-8",
-        timeout=300,
+        timeout=seconds,
         check=False,
     )
     if done.returncode != 0 or (len(command) == 1 and done.stderr):
@@ -416,13 +419,11 @@ def run(command: list[str | Path], where: Path, **settings: str) -> str:
     return done.stdout
 
 
-def differs(
-    name: str, cases: list[tuple[str, str]], translator: Path, work: Path
-) -> bool:
+def build(name: str, text: str, translator: Path, work: Path) -> tuple[Path, Path]:
     suffix = ".exe" if os.name == "nt" else ""
     source, output = work / "go" / name, work / "rust" / name
     source.mkdir(parents=True, exist_ok=True)
-    (source / "main.go").write_text(program(cases), encoding="utf-8")
+    (source / "main.go").write_text(text, encoding="utf-8")
     (source / "go.mod").write_text(f"module {name}\ngo 1.24\n", encoding="utf-8")
     truth = work / f"{name}-go{suffix}"
     run(["go", "build", "-o", truth, "."], source)
@@ -447,12 +448,20 @@ def differs(
     run(
         ["cargo", "build", "-q", "--profile", profile, "-j", jobs],
         output,
+        seconds=BUILD_SECONDS,
         CARGO_TARGET_DIR=str(work / "target"),
     )
     built = (
         work / "target" / ("debug" if profile == "dev" else profile) / f"{name}{suffix}"
     )
-    want, got = results(run([truth], source)), results(run([built], output))
+    return truth, built
+
+
+def differs(
+    name: str, cases: list[tuple[str, str]], translator: Path, work: Path
+) -> bool:
+    truth, built = build(name, program(cases), translator, work)
+    want, got = (results(run([exe], exe.parent)) for exe in (truth, built))
     different = [
         (w, g) for w, g in zip_longest(want, got, fillvalue="not run") if w != g
     ]
@@ -465,19 +474,21 @@ def differs(
     return not want or len(want) != len(cases) or bool(different)
 
 
+def prepare(folder: str) -> tuple[Path, Path]:
+    work = Path(os.environ.get("RULES_WORK") or Path(tempfile.gettempdir()) / folder)
+    work.mkdir(parents=True, exist_ok=True)
+    translator = work / ("go2rust-rules.exe" if os.name == "nt" else "go2rust-rules")
+    run(["go", "build", "-o", translator, "./cmd/go2rust-rules"], REPO)
+    return translator, work
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--seed", type=int)
     mode.add_argument("--full", action="store_true")
     args = parser.parse_args()
-    work = Path(
-        os.environ.get("RULES_WORK")
-        or Path(tempfile.gettempdir()) / "go2rust-rules-order"
-    )
-    work.mkdir(parents=True, exist_ok=True)
-    translator = work / ("go2rust-rules.exe" if os.name == "nt" else "go2rust-rules")
-    run(["go", "build", "-o", translator, "./cmd/go2rust-rules"], REPO)
+    translator, work = prepare("go2rust-rules-order")
     if not args.full:
         print(
             f"seed: {args.seed}" if args.seed is not None else "fixed cases", flush=True

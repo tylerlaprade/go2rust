@@ -38,6 +38,8 @@ use crate::stack::{switch_to, Context, Stack};
 
 /// Goroutines that have started and not finished, main's included.
 static LIVE: AtomicI64 = AtomicI64::new(1);
+static MAIN_EXITED: AtomicBool = AtomicBool::new(false);
+static DEADLOCK_REPORTED: AtomicBool = AtomicBool::new(false);
 /// What Go's deadlock check weighs, in one word, so that one read sees
 /// all of it at one moment: in the high half, what can still wake a
 /// goroutine, every live goroutine and every armed timer (a sleeping
@@ -276,10 +278,25 @@ fn recheck(g: &mut MutexGuard<'static, World>) {
     }
 }
 
+pub(crate) fn main_exited() {
+    MAIN_EXITED.store(true, Ordering::SeqCst);
+    goroutine_finished();
+}
+
 /// Go's deadlock: every goroutine waits, and no timer will wake one.
 fn deadlock() -> ! {
+    if DEADLOCK_REPORTED.swap(true, Ordering::SeqCst) {
+        loop {
+            std::thread::park();
+        }
+    }
+    let text: &[u8] = match (live(), MAIN_EXITED.load(Ordering::SeqCst)) {
+        (0, _) => b"fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n",
+        (_, true) => b"fatal error: all goroutines are asleep - deadlock!\n",
+        (_, false) => b"fatal error: all goroutines are asleep - deadlock!\n\ngoroutine 1 [chan receive]:\nmain.main()\n",
+    };
     crate::print::flush_stdout();
-    crate::print::write_fd(2, b"fatal error: all goroutines are asleep - deadlock!\n\ngoroutine 1 [chan receive]:\nmain.main()\n");
+    crate::print::write_fd(2, text);
     std::process::exit(2);
 }
 

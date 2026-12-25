@@ -1,0 +1,9 @@
+constant switch 23
+constant case 34
+inlined constant 45
+local constant 58
+after a switch that returns 72
+after an endless loop 83
+after a select 95
+break before a defer 106
+constant right side 115

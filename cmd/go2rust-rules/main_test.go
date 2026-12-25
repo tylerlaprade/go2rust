@@ -34,6 +34,36 @@ func TestOutputIsDeterministic(t *testing.T) {
 	}
 }
 
+func TestATranslationRestoresTheCompilerFlagsPositionsNeed(t *testing.T) {
+	src, err := filepath.Abs("testdata/determinism")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmp := t.TempDir()
+	out := filepath.Join(tmp, "out")
+	translate := func() string {
+		t.Helper()
+		if err := run(src, out, "", filepath.Join(tmp, "cache"), everyTarget); err != nil {
+			t.Fatal(err)
+		}
+		held, err := os.ReadFile(filepath.Join(out, ".cargo", "config.toml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(held)
+	}
+	first := translate()
+	if !strings.Contains(first, "mergefunc") {
+		t.Fatalf("the flags don't stop the compiler merging functions:\n%s", first)
+	}
+	if err := os.WriteFile(filepath.Join(out, ".cargo", "config.toml"), []byte("[build]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if again := translate(); again != first {
+		t.Fatalf("a second translation left the flags as:\n%s", again)
+	}
+}
+
 func TestMain(m *testing.M) {
 	log, shim := os.LookupEnv("GO2RUST_TEST_RUSTFMT")
 	if !shim {

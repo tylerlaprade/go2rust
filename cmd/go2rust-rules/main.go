@@ -429,7 +429,7 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 		// gc names a command's functions main.f, whatever its path.
 		symbols = "main"
 	}
-	c.funcs = nameFuncs(symbols, p.Syntax)
+	c.funcs = nameFuncs(symbols, p.Syntax, p.TypesInfo)
 	tables := ""
 	for i, file := range p.Syntax {
 		name := moduleName(p.CompiledGoFiles[i])
@@ -556,9 +556,12 @@ func writeRust(dir, rootFile string, files map[string]string, lines map[string]*
 		}
 		defer os.RemoveAll(work)
 		var written []string
+		placed := map[string][]word{}
 		for _, name := range changed {
 			path := filepath.Join(work, name)
-			if err := os.WriteFile(path, []byte(files[name]), 0o644); err != nil {
+			var text string
+			text, placed[name] = takeExpressionMarks(files[name])
+			if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
 				return err
 			}
 			written = append(written, path)
@@ -574,7 +577,10 @@ func writeRust(dir, rootFile string, files map[string]string, lines map[string]*
 			if err != nil {
 				return err
 			}
-			text, table := stripMarks(string(b), filepath.Base(dir)+"/"+name, crateIdent(filepath.Base(dir)), lines[name])
+			text, table, err := stripMarks(string(b), filepath.Base(dir)+"/"+name, crateIdent(filepath.Base(dir)), lines[name], placed[name])
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "go2rust-rules: %s: %v\n", filepath.Join(dir, name), err)
+			}
 			tableName := filepath.Base(tablePath(name))
 			for file, content := range map[string][]byte{name: []byte(text), tableName: table} {
 				if err := install(filepath.Join(dir, file), content); err != nil {
@@ -628,6 +634,27 @@ func readSourcesIndex(dir string) ([]string, map[string]indexEntry) {
 		}
 	}
 	return keys, index
+}
+
+func installCompilerFlags(dir, rt string) error {
+	positions, err := os.ReadFile(filepath.Join(rt, "positions", "cargo-config.toml"))
+	if err != nil {
+		return err
+	}
+	platform, err := os.ReadFile(filepath.Join(rt, ".cargo", "config.toml"))
+	if err != nil {
+		return err
+	}
+	config := append(positions, platform...)
+	cargo := filepath.Join(dir, ".cargo")
+	if err := os.MkdirAll(cargo, 0o755); err != nil {
+		return err
+	}
+	path := filepath.Join(cargo, "config.toml")
+	if held, err := os.ReadFile(path); err == nil && bytes.HasPrefix(held, config) {
+		return nil
+	}
+	return install(path, config)
 }
 
 func install(path string, content []byte) error {

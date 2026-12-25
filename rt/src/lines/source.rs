@@ -1,13 +1,19 @@
 pub const CLOSURE: u32 = 1 << 31;
 pub const DEFER: u32 = 1 << 30;
 pub const PANIC: u32 = 1 << 29;
-pub const INDEX: u32 = PANIC - 1;
+pub const METHOD: u32 = 1 << 28;
+pub const INDEX: u32 = METHOD - 1;
 pub const MAGIC: &[u8; 4] = b"GOP2";
+pub const WHOLE_LINE: u16 = u16::MAX;
 pub const HEADER: usize = 16;
 
 pub fn frame_flags(name: &str, file: Option<&str>) -> u32 {
     if name.contains("{closure") || name.contains("::closure$") {
         return CLOSURE;
+    }
+    let name = name.split('<').next().unwrap_or(name).trim_end_matches("::");
+    if name == "gort::func::through_method" || name == "through_method" && file.is_some_and(|p| p.ends_with("func.rs")) {
+        return METHOD;
     }
     let bare = name.strip_prefix("gort::panic::").or_else(|| {
         file.filter(|path| path.rsplit(['/', '\\']).next() == Some("panic.rs")).map(|_| name)
@@ -21,6 +27,7 @@ pub fn frame_flags(name: &str, file: Option<&str>) -> u32 {
 
 pub struct Run {
     pub rust_line: u32,
+    pub rust_column: u16,
     pub go_line: u32,
     pub func: Option<u16>,
     pub file: u16,
@@ -36,6 +43,19 @@ pub struct Table<'a> {
     pub runs: Vec<Run>,
 }
 
+pub fn column(known: Option<u64>) -> u16 {
+    known.filter(|c| *c != 0).and_then(|c| u16::try_from(c).ok()).unwrap_or(WHOLE_LINE)
+}
+
+impl<'a> Table<'a> {
+    pub fn file(&self, r: &Run) -> &'a str {
+        if r.go_line == 0 {
+            return "";
+        }
+        self.files.get(r.file as usize).copied().unwrap_or(self.go_file)
+    }
+}
+
 fn number(bytes: &mut &[u8]) -> Option<u32> {
     Some(u32::from_le_bytes(bytes.split_off(..4)?.try_into().ok()?))
 }
@@ -46,7 +66,7 @@ fn string<'a>(bytes: &mut &'a [u8]) -> Option<&'a str> {
 }
 
 fn parse<'a>(bytes: &mut &'a [u8]) -> Option<(&'a str, Table<'a>)> {
-    *bytes = bytes.strip_prefix(b"GOL2")?;
+    *bytes = bytes.strip_prefix(b"GOL3")?;
     let key = string(bytes)?;
     let krate = string(bytes)?;
     let go_file = string(bytes)?;
@@ -71,6 +91,7 @@ fn parse<'a>(bytes: &mut &'a [u8]) -> Option<(&'a str, Table<'a>)> {
         }
         runs.push(Run {
             rust_line,
+            rust_column: u16::from_le_bytes([fields[6], fields[7]]),
             go_line,
             func: (f != u16::MAX).then_some(f),
             file: u16::from_le_bytes([fields[2], fields[3]]),

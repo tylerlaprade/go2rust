@@ -68,28 +68,28 @@ func (e *Emitter) expr(x ast.Expr) string {
 	case *ast.Ident:
 		return e.identExpr(x)
 	case *ast.BinaryExpr:
-		return e.binary(x)
+		return placed(exprPos(x), e.binary(x))
 	case *ast.UnaryExpr:
-		return e.unary(x)
+		return placed(exprPos(x), e.unary(x))
 	case *ast.StarExpr:
 		pPre, pVal := e.operand(x.X)
-		return block(pPre, e.under(pVal, e.typeOf(x.X))+".load()")
+		return placed(exprPos(x), block(pPre, e.under(pVal, e.typeOf(x.X))+".load()"))
 	case *ast.CallExpr:
-		return e.call(x)
+		return placed(exprPos(x), e.call(x))
 	case *ast.SelectorExpr:
-		return e.selector(x)
+		return placed(exprPos(x), e.selector(x))
 	case *ast.IndexExpr:
-		return e.index(x)
+		return placed(exprPos(x), e.index(x))
 	case *ast.IndexListExpr:
 		return e.funcValue(x)
 	case *ast.SliceExpr:
-		return e.sliceExpr(x)
+		return placed(exprPos(x), e.sliceExpr(x))
 	case *ast.CompositeLit:
 		return e.composite(x, e.typeOf(x))
 	case *ast.FuncLit:
-		return e.funcLit(x)
+		return placedLiteral(e.funcLit(x))
 	case *ast.TypeAssertExpr:
-		return e.typeAssert(x)
+		return placed(exprPos(x), e.typeAssert(x))
 	}
 	return unsupported("expression", x)
 }
@@ -312,9 +312,9 @@ func (e *Emitter) unary(x *ast.UnaryExpr) string {
 		}
 		pPre, pRoot, pPath := e.placeOf(x.X)
 		if _, deref := unparen(x.X).(*ast.StarExpr); deref && pPath == "" {
-			return block(pPre, fmt.Sprintf("{ let p_ = %s; if p_.is_nil() { gort::panic::nil_deref() } p_ }", pRoot))
+			return block(pPre, placed(e.accessPos(x.X), fmt.Sprintf("{ let p_ = %s; if p_.is_nil() { gort::panic::nil_deref() } p_ }", pRoot)))
 		}
-		return block(pPre, e.addrPlace(pRoot, pPath))
+		return block(pPre, e.addrAt(x.X, pRoot, pPath))
 	case token.ARROW:
 		return e.under(e.expr(x.X), e.typeOf(x.X)) + ".recv()"
 	case token.NOT:
@@ -376,7 +376,7 @@ func (e *Emitter) selector(x *ast.SelectorExpr) string {
 	case types.FieldVal:
 		if e.isAddressable(x.X) || isPointer(e.typeOf(x.X)) || e.hasPointerHop(x.X, sel.Index()) {
 			pPre, pRoot, pPath := e.fieldPlace(x.X, sel.Index())
-			return block(pPre, e.readPlace(pRoot, pPath, e.typeOf(x)))
+			return block(pPre, e.readAt(x, pRoot, pPath, e.typeOf(x)))
 		}
 		// A field of a value that is not a variable, such as a call's
 		// result: read it from the value.
@@ -485,7 +485,7 @@ func (e *Emitter) index(x *ast.IndexExpr) string {
 		}
 	}
 	pPre, pRoot, pPath := e.indexPlace(x)
-	return block(pPre, e.readPlace(pRoot, pPath, e.typeOf(x)))
+	return block(pPre, e.readAt(x, pRoot, pPath, e.typeOf(x)))
 }
 
 func (e *Emitter) sliceExpr(x *ast.SliceExpr) string {
@@ -505,7 +505,7 @@ func (e *Emitter) sliceExpr(x *ast.SliceExpr) string {
 		// and messages ("with length 3").
 		pPre, pRoot, pPath := e.placeOf(x.X)
 		pre = pPre
-		base = e.arrayPtr(e.addrPlace(pRoot, pPath), bt)
+		base = e.arrayPtr(e.addrAt(x.X, pRoot, pPath), bt)
 	case *types.Pointer:
 		oPre, oVal := e.operand(x.X)
 		pre = oPre

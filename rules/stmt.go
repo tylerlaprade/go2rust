@@ -117,7 +117,7 @@ func (e *Emitter) declStmt(s *ast.DeclStmt) string {
 				// block, before the Go constant's scope begins.
 				continue
 			}
-			b.WriteString(e.varSpec(sp))
+			b.WriteString(posMark(sp.Pos()) + e.varSpec(sp))
 		case *ast.TypeSpec:
 			decl, _ := e.typeSpec(sp)
 			b.WriteString(decl)
@@ -220,12 +220,12 @@ func (e *Emitter) tupleExpr(x ast.Expr, n int) string {
 		mt := core(e.typeOf(y.X)).(*types.Map)
 		k := e.convert(y.Index, mt.Key())
 		mPre, mVal := e.recvOperandBefore(y.X, k)
-		return block(mPre, fmt.Sprintf("%s.get_ok(&%s)", e.under(mVal, e.typeOf(y.X)), k))
+		return block(mPre, placed(exprPos(y), fmt.Sprintf("%s.get_ok(&%s)", e.under(mVal, e.typeOf(y.X)), k)))
 	case *ast.TypeAssertExpr:
-		return e.typeAssertOk(y)
+		return placed(exprPos(y), e.typeAssertOk(y))
 	case *ast.UnaryExpr:
 		if y.Op == token.ARROW {
-			return e.under(e.expr(y.X), e.typeOf(y.X)) + ".recv_ok()"
+			return placed(exprPos(y), e.under(e.expr(y.X), e.typeOf(y.X))+".recv_ok()")
 		}
 	}
 	return e.expr(x)
@@ -283,18 +283,18 @@ func (e *Emitter) assign(s *ast.AssignStmt) string {
 			mt := core(e.typeOf(m.X)).(*types.Map)
 			kPre, kv := e.mapKey(m)
 			v := e.convert(s.Rhs[0], mt.Elem())
-			return block(append(moPre, kPre...), fmt.Sprintf("%s.insert(%s, %s)", e.under(moVal, e.typeOf(m.X)), kv, v)) + ";\n"
+			return block(append(moPre, kPre...), placed(m.Lbrack, fmt.Sprintf("%s.insert(%s, %s)", e.under(moVal, e.typeOf(m.X)), kv, v))) + ";\n"
 		}
 		pPre, pRoot, pPath := e.placeOf(l)
 		if grow, ok := e.appendInPlace(l, s.Rhs[0]); ok && len(pPre) == 0 && pRoot != "" {
-			return e.addrPlace(pRoot, pPath) + grow + ";\n"
+			return e.addrAt(l, pRoot, pPath) + grow + ";\n"
 		}
 		v := e.convert(s.Rhs[0], e.typeOf(l))
 		if len(pPre) == 0 {
-			return e.writePlace(pRoot, pPath, v) + ";\n"
+			return e.writeAt(l, pRoot, pPath, v) + ";\n"
 		}
 		t := e.tmpName("value")
-		return "{ " + strings.Join(pPre, " ") + " let " + t + " = " + v + "; " + e.writePlace(pRoot, pPath, t) + "; }\n"
+		return "{ " + strings.Join(pPre, " ") + " let " + t + " = " + v + "; " + e.writeAt(l, pRoot, pPath, t) + "; }\n"
 	}
 	// a, b = x, y: every place's operands first, then every value, then
 	// every store, in order.
@@ -344,17 +344,23 @@ func (e *Emitter) placeStores(b *strings.Builder, lhs []ast.Expr) [][2]string {
 			for _, st := range append(mPre, kPre...) {
 				b.WriteString(st + "\n")
 			}
-			stores = append(stores, [2]string{e.under(mVal, e.typeOf(m.X)) + ".insert(" + kv + ", ", ");\n"})
+			stores = append(stores, aroundValue(placed(m.Lbrack, e.under(mVal, e.typeOf(m.X))+".insert("+kv+", "+valueHere+")")))
 			continue
 		}
 		pre, root, path := e.placeOf(l)
 		for _, st := range pre {
 			b.WriteString(st + "\n")
 		}
-		parts := strings.SplitN(e.writePlace(root, path, "\x00"), "\x00", 2)
-		stores = append(stores, [2]string{parts[0], parts[1] + ";\n"})
+		stores = append(stores, aroundValue(e.writeAt(l, root, path, valueHere)))
 	}
 	return stores
+}
+
+const valueHere = "\x00"
+
+func aroundValue(store string) [2]string {
+	before, after, _ := strings.Cut(store, valueHere)
+	return [2]string{before, after + ";\n"}
 }
 
 // mapIndex reports m[k] with m a map: an assignment inserts.
@@ -393,10 +399,10 @@ func (e *Emitter) store(l ast.Expr, value string) string {
 	if m, ok := e.mapIndex(l); ok {
 		moPre, moVal := e.recvOperand(m.X)
 		kPre, kv := e.mapKey(m)
-		return block(append(moPre, kPre...), fmt.Sprintf("%s.insert(%s, %s)", e.under(moVal, e.typeOf(m.X)), kv, value)) + ";\n"
+		return block(append(moPre, kPre...), placed(m.Lbrack, fmt.Sprintf("%s.insert(%s, %s)", e.under(moVal, e.typeOf(m.X)), kv, value))) + ";\n"
 	}
 	pPre, pRoot, pPath := e.placeOf(l)
-	return block(pPre, e.writePlace(pRoot, pPath, value)) + ";\n"
+	return block(pPre, e.writeAt(l, pRoot, pPath, value)) + ";\n"
 }
 
 // define is :=, declaring the new names and assigning the old ones.
@@ -519,8 +525,8 @@ func (e *Emitter) opAssign(s *ast.AssignStmt) string {
 		return e.updateMapEntry(m, op, rhs, lt, rt, s.Rhs[0])
 	}
 	pPre, pRoot, pPath := e.placeOf(l)
-	nv := e.applyOp(op, e.readPlace(pRoot, pPath, lt), rhs, lt, rt, s.Rhs[0])
-	return e.updatePlace(pPre, pRoot, pPath, nv)
+	nv := e.applyOp(op, e.readAt(l, pRoot, pPath, lt), rhs, lt, rt, s.Rhs[0])
+	return e.updatePlace(l, pPre, pRoot, pPath, nv)
 }
 
 func (e *Emitter) updateMapEntry(m *ast.IndexExpr, op token.Token, rhs string, lt, rt types.Type, operand ast.Expr) string {
@@ -530,8 +536,8 @@ func (e *Emitter) updateMapEntry(m *ast.IndexExpr, op token.Token, rhs string, l
 	pre := append(moPre, kPre...)
 	if op == token.QUO || op == token.REM {
 		tv := e.tmpName("value")
-		nv := e.applyOp(op, fmt.Sprintf("%s.get(&%s)", mv, kv), rhs, lt, rt, operand)
-		return block(pre, fmt.Sprintf("{ let %s = %s; %s.insert(%s, %s) }", tv, nv, mv, kv, tv)) + ";\n"
+		nv := e.applyOp(op, placed(m.Lbrack, fmt.Sprintf("%s.get(&%s)", mv, kv)), rhs, lt, rt, operand)
+		return block(pre, fmt.Sprintf("{ let %s = %s; %s }", tv, nv, placed(m.Lbrack, fmt.Sprintf("%s.insert(%s, %s)", mv, kv, tv)))) + ";\n"
 	}
 	if !isSimple(rhs) {
 		by := e.tmpName("by")
@@ -539,21 +545,21 @@ func (e *Emitter) updateMapEntry(m *ast.IndexExpr, op token.Token, rhs string, l
 		rhs = by
 	}
 	old := e.tmpName("old")
-	return block(pre, fmt.Sprintf("%s.update(%s, |%s| %s)", mv, kv, old, e.applyOp(op, old, rhs, lt, rt, operand))) + ";\n"
+	return block(pre, placed(m.Lbrack, fmt.Sprintf("%s.update(%s, |%s| %s)", mv, kv, old, e.applyOp(op, old, rhs, lt, rt, operand)))) + ";\n"
 }
 
 // updatePlace writes a place's new value computed from its old one: a
 // plain variable's path takes it directly, x = (x + 1); through a
 // pointer the value is computed first, outside the write.
-func (e *Emitter) updatePlace(pre []string, root, path, nv string) string {
+func (e *Emitter) updatePlace(place ast.Expr, pre []string, root, path, nv string) string {
 	if root == "" && len(pre) == 0 {
-		return e.writePlace(root, path, nv) + ";\n"
+		return e.writeAt(place, root, path, nv) + ";\n"
 	}
 	if root == "" {
-		return "{ " + strings.Join(pre, " ") + " " + e.writePlace(root, path, nv) + "; }\n"
+		return "{ " + strings.Join(pre, " ") + " " + e.writeAt(place, root, path, nv) + "; }\n"
 	}
 	tv := e.tmpName("value")
-	return "{ " + strings.Join(pre, " ") + " let " + tv + " = " + nv + "; " + e.writePlace(root, path, tv) + "; }\n"
+	return "{ " + strings.Join(pre, " ") + " let " + tv + " = " + nv + "; " + e.writeAt(place, root, path, tv) + "; }\n"
 }
 
 // applyOp is the arithmetic of op= and ++, as the binary rule writes it.
@@ -590,8 +596,8 @@ func (e *Emitter) incDec(s *ast.IncDecStmt) string {
 		return e.updateMapEntry(m, op, one, t, core(t), nil)
 	}
 	pPre, pRoot, pPath := e.placeOf(s.X)
-	nv := e.applyOp(op, e.readPlace(pRoot, pPath, t), one, t, core(t), nil)
-	return e.updatePlace(pPre, pRoot, pPath, nv)
+	nv := e.applyOp(op, e.readAt(s.X, pRoot, pPath, t), one, t, core(t), nil)
+	return e.updatePlace(s.X, pPre, pRoot, pPath, nv)
 }
 
 // ---- return (3.11).
@@ -609,7 +615,7 @@ func (e *Emitter) returnStmt(s *ast.ReturnStmt) string {
 		var b strings.Builder
 		b.WriteString("{\n")
 		b.WriteString(e.resultValues(s, results, vars))
-		b.WriteString("return;\n}\n")
+		b.WriteString(returnThroughDefers(s.Pos()) + "}\n")
 		return b.String()
 	}
 	if len(s.Results) == 0 {

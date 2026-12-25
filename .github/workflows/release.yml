@@ -55,6 +55,12 @@ jobs:
           tools/rules_fixtures.sh
           goroutines_run_beside_one_collecting_in_a_loop
           XFAIL/recover_works_when_a_goroutine_changes_threads
+          XFAIL/similar_statements_report_their_own_lines
+          XFAIL/identical_functions_and_tails_report_their_own_lines
+          XFAIL/deferred_calls_report_the_return_line
+          XFAIL/returns_report_their_lines_past_removed_code
+          XFAIL/deferred_calls_see_the_panics_beneath_them
+          XFAIL/generic_closures_and_range_bodies_report_go_lines
           channel_close_and_select_semantics
           channel_range_values_changed_in_their_bodies
           disjoint_pointer_projections
@@ -85,6 +91,9 @@ jobs:
           XFAIL/nil_projection_bounds
           panic_runtime_error_exit
           recover_nil_pointer_runtime_error
+      - name: A build without the generated flags leaves out Go lines
+        if: ${{ !cancelled() }}
+        run: python3 tools/rules_lines.py --without-flags
 
   runtime:
     if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}

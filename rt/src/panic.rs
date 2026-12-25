@@ -9,6 +9,7 @@ use crate::func::Frame;
 use crate::iface::{Iface, Kind, Method, Receiver, Type, Val, Wrapper};
 use crate::mem::{Ptr, Zero};
 use crate::native::runtime::{PanicNilError, TypeAssertionError};
+use crate::print::{Dyn, Printable};
 use crate::string::GoString;
 
 /// What a Go panic unwinds with.
@@ -18,7 +19,7 @@ pub struct GoPanic {
     pub goexit: bool,
     /// The goroutine's stack where it panicked, which Go's deferred calls
     /// run on top of (crate::lines).
-    pub stack: Option<crate::lines::Trace>,
+    pub stack: Option<std::sync::Arc<crate::lines::Stack>>,
     /// The panics this one interrupted, oldest first, each with whether a
     /// deferred call had recovered it: a deferred call panicked while
     /// they were running their defers. Go prints them all.
@@ -100,7 +101,7 @@ pub fn go_panic(v: Iface) -> ! {
     // panic(nil) panics with a *runtime.PanicNilError, as Go's has since
     // 1.21.
     let v = if v.is_nil() { Iface::new(Ptr::new(PanicNilError::zero())) } else { v };
-    std::panic::panic_any(GoPanic { value: v, goexit: false, stack: Some(crate::lines::collect()), earlier: Vec::new(), unrecovered: Some(Unrecovered::new()) })
+    std::panic::panic_any(GoPanic { value: v, goexit: false, stack: Some(std::sync::Arc::new(crate::lines::Stack::here())), earlier: Vec::new(), unrecovered: Some(Unrecovered::new()) })
 }
 
 /// The runtime's errors, with the Go type each has.
@@ -370,7 +371,7 @@ pub(crate) struct Panicking {
     value: Iface,
     goexit: bool,
     recovered: bool,
-    stack: Option<crate::lines::Trace>,
+    stack: Option<std::sync::Arc<crate::lines::Stack>>,
     earlier: Vec<(Iface, bool)>,
 }
 
@@ -583,6 +584,13 @@ pub fn run_defers(d: &mut Defers) {
     }
 }
 
+pub fn run_defers_at_return(d: &mut Defers) {
+    while let Some(f) = d.pop() {
+        disarm();
+        f();
+    }
+}
+
 /// Turns any unwinding payload into a Go panic.
 fn to_go_panic(p: Box<dyn Any + Send>) -> GoPanic {
     match p.downcast::<GoPanic>() {
@@ -597,6 +605,22 @@ fn to_go_panic(p: Box<dyn Any + Send>) -> GoPanic {
             };
             GoPanic { value: Iface::with_type(&crate::types::STRING, GoString::from_str(&format!("go2rust internal: {}", msg))), goexit: false, stack: None, earlier: Vec::new(), unrecovered: Some(Unrecovered::new()) }
         }
+    }
+}
+
+fn stands_for_goexit(v: &Iface) -> bool {
+    v.is_nil()
+}
+
+impl Panicking {
+    fn resume_oldest_replaced_goexit(&mut self) -> bool {
+        let Some(i) = self.earlier.iter().position(|(v, _)| stands_for_goexit(v)) else { return false };
+        self.earlier.truncate(i);
+        self.value = Iface::zero();
+        self.goexit = true;
+        self.recovered = false;
+        self.stack = None;
+        true
     }
 }
 
@@ -625,12 +649,9 @@ pub fn run_defers_panicking(d: &mut Defers, p: Box<dyn Any + Send>) -> bool {
             panics(|s| {
                 let mut s = s.borrow_mut();
                 let top = s.last_mut().unwrap();
-                if !top.goexit && !g2.goexit {
-                    let was = std::mem::replace(&mut top.value, Iface::zero());
-                    top.earlier.push((was, top.recovered));
-                    top.earlier.extend(g2.earlier);
-                }
-                top.value = g2.value;
+                let was = std::mem::replace(&mut top.value, g2.value);
+                top.earlier.push((was, top.recovered));
+                top.earlier.extend(g2.earlier);
                 top.goexit = g2.goexit;
                 top.recovered = false;
                 top.stack = g2.stack;
@@ -638,6 +659,10 @@ pub fn run_defers_panicking(d: &mut Defers, p: Box<dyn Any + Send>) -> bool {
         }
         let recovered = panics(|s| s.borrow().last().map(|t| t.recovered).unwrap_or(false));
         if recovered {
+            if panics(|s| s.borrow_mut().last_mut().is_some_and(Panicking::resume_oldest_replaced_goexit)) {
+                unrecovered = None;
+                continue;
+            }
             panics(|s| s.borrow_mut().pop());
             drop(unrecovered);
             // The function returns normally now; the rest of its defers run
@@ -650,7 +675,7 @@ pub fn run_defers_panicking(d: &mut Defers, p: Box<dyn Any + Send>) -> bool {
     resume_unwind(Box::new(GoPanic { value: top.value, goexit: top.goexit, stack: top.stack, earlier: top.earlier, unrecovered }))
 }
 
-pub(crate) fn panicking_stack() -> Option<crate::lines::Trace> {
+pub(crate) fn panicking_stack() -> Option<std::sync::Arc<crate::lines::Stack>> {
     panics(|s| s.borrow().last().and_then(|t| t.stack.clone()))
 }
 
@@ -685,30 +710,33 @@ pub fn goexit() -> ! {
 }
 
 /// The text Go prints after "panic: " for a panic value.
-pub fn panic_text(v: &Iface) -> String {
-    let Some(t) = v.t else { return "nil".to_string() };
-    if t.method("Error() string").is_some() {
-        let f = v.method::<fn(Receiver) -> GoString>("Error() string");
-        return f(v.receiver()).to_rust_lossy();
+fn panic_text(v: &Iface) -> Vec<u8> {
+    let Some(t) = v.t else { return b"nil".to_vec() };
+    for name in ["Error() string", "String() string"] {
+        if t.method(name).is_some() {
+            return v.method::<fn(Receiver) -> GoString>(name)(v.receiver()).as_bytes().to_vec();
+        }
     }
-    if t.method("String() string").is_some() {
-        let f = v.method::<fn(Receiver) -> GoString>("String() string");
-        return f(v.receiver()).to_rust_lossy();
+    let (open, close) = match t.kind {
+        Kind::Bool | Kind::Int | Kind::Int8 | Kind::Int16 | Kind::Int32 | Kind::Int64 => ("(", ")"),
+        Kind::Uint | Kind::Uint8 | Kind::Uint16 | Kind::Uint32 | Kind::Uint64 | Kind::Uintptr | Kind::Float32 | Kind::Float64 => ("(", ")"),
+        Kind::Complex64 | Kind::Complex128 => ("", ""),
+        Kind::String => ("(\"", "\")"),
+        Kind::Array | Kind::Chan | Kind::Func | Kind::Interface | Kind::Map | Kind::Pointer | Kind::Slice | Kind::Struct | Kind::UnsafePointer => {
+            return format!("({}) {:#x}", t.name, v.word_gc_holds()).into_bytes();
+        }
+        Kind::Invalid => unreachable!("go2rust: {} has no kind", t.name),
+    };
+    let mut value = Vec::new();
+    Dyn(v.clone()).print_to(&mut value);
+    if t.pkg_path.is_empty() {
+        return value;
     }
-    let base = crate::print::print_value(v);
-    // A defined type's value is printed with its type: main.MyInt(3).
-    if !t.pkg_path.is_empty() && t.kind != Kind::Struct && t.kind != Kind::Pointer {
-        let inner = match base {
-            Some(b) if t.kind == Kind::String => format!("\"{}\"", b),
-            Some(b) => b,
-            None => "?".to_string(),
-        };
-        return format!("{}({})", t.name, inner);
-    }
-    match base {
-        Some(b) => b,
-        None => format!("({}) {:p}", t.name, v.data_ptr()),
-    }
+    [t.name.as_bytes(), open.as_bytes(), &value, close.as_bytes()].concat()
+}
+
+fn indented(text: &[u8]) -> Vec<u8> {
+    text.split_inclusive(|&b| b == b'\n').flat_map(|line| line.iter().copied().chain(line.ends_with(b"\n").then_some(b'\t'))).collect()
 }
 
 pub(crate) fn as_repanicked(p: Box<dyn Any + Send>) -> Box<dyn Any + Send> {
@@ -717,27 +745,28 @@ pub(crate) fn as_repanicked(p: Box<dyn Any + Send>) -> Box<dyn Any + Send> {
     Box::new(g)
 }
 
-fn panic_lines(g: &GoPanic) -> String {
+fn panic_lines(g: &GoPanic) -> Vec<u8> {
     let chain: Vec<(&Iface, bool)> = g.earlier.iter().map(|(v, recovered)| (v, *recovered)).chain([(&g.value, false)]).collect();
     let same_words = |a: &Iface, b: &Iface| match (a.t, b.t) {
-        (Some(x), Some(y)) => std::ptr::eq(x, y) && a.data_ptr() == b.data_ptr(),
+        (Some(x), Some(y)) => std::ptr::eq(x, y) && a.word_gc_holds() == b.word_gc_holds(),
         (x, y) => x.is_none() && y.is_none(),
     };
     let repanics = |i: usize| i > 0 && i < chain.len() && same_words(chain[i - 1].0, chain[i].0);
-    let newest_first: Vec<(usize, String)> = (0..chain.len()).rev().filter(|&i| !repanics(i)).map(|i| (i, panic_text(chain[i].0).replace('\n', "\n\t"))).collect();
-    let mut s = String::new();
+    let newest_first: Vec<(usize, Option<Vec<u8>>)> = (0..chain.len()).rev().filter(|&i| !repanics(i)).map(|i| (i, (!stands_for_goexit(chain[i].0)).then(|| indented(&panic_text(chain[i].0))))).collect();
+    let mut s = Vec::new();
     for (i, text) in newest_first.iter().rev() {
-        if *i > 0 {
-            s.push('\t');
+        if *i > 0 && !stands_for_goexit(chain[i - 1].0) {
+            s.push(b'\t');
         }
-        s.push_str("panic: ");
-        s.push_str(text);
-        s.push_str(match (chain[*i].1, repanics(i + 1)) {
-            (true, true) => " [recovered, repanicked]",
-            (true, false) => " [recovered]",
-            (false, _) => "",
+        let Some(text) = text else { continue };
+        s.extend_from_slice(b"panic: ");
+        s.extend_from_slice(text);
+        s.extend_from_slice(match (chain[*i].1, repanics(i + 1)) {
+            (true, true) => b" [recovered, repanicked]".as_slice(),
+            (true, false) => b" [recovered]",
+            (false, _) => b"",
         });
-        s.push('\n');
+        s.push(b'\n');
     }
     s
 }
@@ -746,20 +775,19 @@ fn panic_lines(g: &GoPanic) -> String {
 /// status 2.
 pub fn die(g: GoPanic) -> ! {
     use std::io::Write;
-    let mut s = String::new();
     let running = g.unrecovered.as_ref().map(Unrecovered::runs_go_code);
-    match catch(|| panic_lines(&g)) {
-        Ok(lines) => s.push_str(&lines),
+    let mut s = match catch(|| panic_lines(&g)) {
+        Ok(lines) => lines,
         Err(p) => {
             let inner = to_go_panic(p).value;
             let what = match inner.t {
-                Some(t) if std::ptr::eq(t.runtime(), &crate::types::STRING) => inner.assert::<GoString>().to_rust_lossy(),
-                Some(t) => format!("type {}", t.name),
-                None => "type nil".to_string(),
+                Some(t) if std::ptr::eq(t.runtime(), &crate::types::STRING) => inner.assert::<GoString>().as_bytes().to_vec(),
+                Some(t) => format!("type {}", t.name).into_bytes(),
+                None => b"type nil".to_vec(),
             };
-            crate::native::fatal(&GoString::from_str(&format!("panic while printing panic value: {what}")))
+            crate::native::fatal(&GoString::from_bytes(&[b"panic while printing panic value: ", indented(&what).as_slice()].concat()))
         }
-    }
+    };
     start_crash();
     drop(running);
     drop(g.unrecovered);
@@ -771,13 +799,13 @@ pub fn die(g: GoPanic) -> ! {
             // Go adds the dynamic type only for printanycustomtype values.
         }
     }
-    s.push('\n');
+    s.push(b'\n');
     match &g.stack {
-        Some(bt) => s.push_str(&crate::lines::traceback(&crate::lines::frames(bt))),
-        None => s.push_str("goroutine 1 [running]:\nmain.main()\n"),
+        Some(bt) => s.extend_from_slice(crate::lines::traceback(&crate::lines::frames(bt)).as_bytes()),
+        None => s.extend_from_slice(b"goroutine 1 [running]:\nmain.main()\n"),
     }
     crate::print::flush_stdout();
-    let _ = std::io::stderr().write_all(s.as_bytes());
+    let _ = std::io::stderr().write_all(&s);
     finish_crash()
 }
 
@@ -799,14 +827,19 @@ pub fn install_hook() {
     }));
 }
 
+pub enum Ended {
+    Returned,
+    Goexit,
+}
+
 /// Runs a goroutine's body: an unrecovered panic ends the program.
-pub fn run_goroutine(f: impl FnOnce()) {
+pub fn run_goroutine(f: impl FnOnce()) -> Ended {
     match catch_unwind(AssertUnwindSafe(f)) {
-        Ok(()) => {}
+        Ok(()) => Ended::Returned,
         Err(p) => {
             let g = to_go_panic(p);
             if g.goexit {
-                return;
+                return Ended::Goexit;
             }
             die(g)
         }

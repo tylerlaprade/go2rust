@@ -70,7 +70,7 @@ impl<T> Printable for crate::slice::Slice<T> {
 impl Printable for Iface {
     fn print_to(&self, out: &mut Vec<u8>) {
         let t = self.t.map(|t| t as *const _ as usize).unwrap_or(0);
-        out.extend_from_slice(format!("({:#x},{:#x})", t, self.data_ptr() as usize).as_bytes())
+        out.extend_from_slice(format!("({:#x},{:#x})", t, self.word_gc_holds()).as_bytes())
     }
 }
 
@@ -79,7 +79,7 @@ impl Printable for Iface {
 impl Printable for crate::iface::NonEmpty {
     fn print_to(&self, out: &mut Vec<u8>) {
         let t = self.tab.map(|t| t as *const _ as usize).unwrap_or(0);
-        out.extend_from_slice(format!("({:#x},{:#x})", t, self.data_ptr() as usize).as_bytes())
+        out.extend_from_slice(format!("({:#x},{:#x})", t, self.to_any().word_gc_holds()).as_bytes())
     }
 }
 
@@ -126,34 +126,6 @@ pub fn print(args: &[&dyn Printable], ln: bool) {
         out.push(b'\n');
     }
     write_fd(2, &out);
-}
-
-/// How the runtime prints a value of a predeclared kind in a panic
-/// message, or None for other kinds.
-pub fn print_value(v: &Iface) -> Option<String> {
-    let t = v.t?;
-    let a = v.val_opt()?;
-    let mut out = Vec::new();
-    match t.kind {
-        Kind::Bool => a.downcast_ref::<bool>()?.print_to(&mut out),
-        Kind::Int => a.downcast_ref::<isize>()?.print_to(&mut out),
-        Kind::Int64 => a.downcast_ref::<i64>()?.print_to(&mut out),
-        Kind::Int8 => a.downcast_ref::<i8>()?.print_to(&mut out),
-        Kind::Int16 => a.downcast_ref::<i16>()?.print_to(&mut out),
-        Kind::Int32 => a.downcast_ref::<i32>()?.print_to(&mut out),
-        Kind::Uint | Kind::Uintptr => a.downcast_ref::<usize>()?.print_to(&mut out),
-        Kind::Uint64 => a.downcast_ref::<u64>()?.print_to(&mut out),
-        Kind::Uint8 => a.downcast_ref::<u8>()?.print_to(&mut out),
-        Kind::Uint16 => a.downcast_ref::<u16>()?.print_to(&mut out),
-        Kind::Uint32 => a.downcast_ref::<u32>()?.print_to(&mut out),
-        Kind::Float64 => a.downcast_ref::<f64>()?.print_to(&mut out),
-        Kind::Float32 => a.downcast_ref::<f32>()?.print_to(&mut out),
-        Kind::Complex128 => a.downcast_ref::<C128>()?.print_to(&mut out),
-        Kind::Complex64 => a.downcast_ref::<C64>()?.print_to(&mut out),
-        Kind::String => a.downcast_ref::<GoString>()?.print_to(&mut out),
-        _ => return None,
-    }
-    Some(String::from_utf8_lossy(&out).into_owned())
 }
 
 /// Function values, maps and channels print as their addresses, as Go's

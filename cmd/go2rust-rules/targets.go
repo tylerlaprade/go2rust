@@ -215,11 +215,6 @@ func writeCrates(translators []*translator, formatter formatterProgram) error {
 
 func writeCrate(dir, rt string, versions []*crate, targets []string, formatter formatterProgram, keys []string) error {
 	first := versions[0]
-	if first.rootFile == "main.rs" {
-		if err := installCargoConfig(dir, rt); err != nil {
-			return err
-		}
-	}
 	if first.native != "" {
 		if err := writeIfChanged(filepath.Join(dir, "lib.rs"), first.native); err != nil {
 			return err
@@ -256,24 +251,12 @@ func writeCrate(dir, rt string, versions []*crate, targets []string, formatter f
 	if depth > deepLiterals {
 		files[first.rootFile] = fmt.Sprintf("#![recursion_limit = \"%d\"]\n", 128+4*depth) + files[first.rootFile]
 	}
-	return writeRust(dir, first.rootFile, files, lines, cargoToml(dir, rt, versions, targets), formatter, keys)
-}
-
-func installCargoConfig(dir, rt string) error {
-	cargo := filepath.Join(dir, ".cargo")
-	for _, name := range []string{"config.toml", "config"} {
-		if _, err := os.Stat(filepath.Join(cargo, name)); !os.IsNotExist(err) {
+	if first.rootFile == "main.rs" {
+		if err := installCompilerFlags(dir, rt); err != nil {
 			return err
 		}
 	}
-	config, err := os.ReadFile(filepath.Join(rt, ".cargo", "config.toml"))
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(cargo, 0o755); err != nil {
-		return err
-	}
-	return install(filepath.Join(cargo, "config.toml"), config)
+	return writeRust(dir, first.rootFile, files, lines, cargoToml(dir, rt, versions, targets), formatter, keys)
 }
 
 func items(text string) []string {

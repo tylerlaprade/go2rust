@@ -150,7 +150,7 @@ pub fn positions(exe: &Path, index: &mut Index, sources: &Sources) -> Result<()>
             let source = sources
                 .files
                 .get(&key)
-                .map_or(0, |&n| sources.lookup(n, frame.line.unwrap_or(0).into()));
+                .map_or(0, |&n| sources.lookup(n, frame.line.unwrap_or(0).into(), None));
             let name = frame.function.as_deref().unwrap_or("");
             let flags = frame_flags(name, frame.file.as_deref());
             id = index.frame(

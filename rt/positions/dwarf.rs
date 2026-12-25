@@ -1,4 +1,4 @@
-use crate::{CLOSURE, DEFER, Index, PANIC, Result};
+use crate::{CLOSURE, DEFER, Index, METHOD, PANIC, Result};
 use gimli::{AttributeValue, Dwarf, EndianSlice, LittleEndian, Unit, UnitHeader, constants as dw};
 use object::{Object, ObjectSection, ReadRef};
 use std::path::Path;
@@ -94,7 +94,9 @@ pub fn read_unit<'a>(
         return Ok(());
     }
     let lookup =
-        |file: u64, line: u64| sources.lookup(files.get(file as usize).copied().unwrap_or(0), line);
+        |file: u64, line: u64, column: Option<u64>| {
+            sources.lookup(files.get(file as usize).copied().unwrap_or(0), line, column)
+        };
     let mut scopes: Vec<Scope> = vec![];
     let mut parents: Vec<usize> = Vec::new();
     let mut cursor = unit.entries();
@@ -121,7 +123,8 @@ pub fn read_unit<'a>(
         if let Some(attr) = decl.as_ref().unwrap_or(e).attr_value(dw::DW_AT_name) {
             let name = dwarf.attr_string(&unit, attr)?;
             flags = match name.slice() {
-                b"run_defers" => DEFER,
+                b"run_defers" | b"run_defers_at_return" => DEFER,
+                n if n.starts_with(b"through_method<") => METHOD,
                 b"run_defers_panicking" => DEFER | PANIC,
                 n if n.starts_with(b"{closure") => CLOSURE,
                 _ => 0,
@@ -140,7 +143,15 @@ pub fn read_unit<'a>(
                     .attr_value(dw::DW_AT_call_line)
                     .and_then(|v| v.udata_value())
                     .unwrap_or(0);
-                parent = index.frame(lookup(file, line), scope.flags, scope.parent, scope.entry);
+                let column = e
+                    .attr_value(dw::DW_AT_call_column)
+                    .and_then(|v| v.udata_value());
+                parent = index.frame(
+                    lookup(file, line, column),
+                    scope.flags,
+                    scope.parent,
+                    scope.entry,
+                );
             }
         }
         let entry = resolve(range.begin)
@@ -204,6 +215,10 @@ pub fn read_unit<'a>(
                 lookup(
                     row.file_index(),
                     row.line().map_or(0, std::num::NonZero::get),
+                    match row.column() {
+                        gimli::ColumnType::LeftEdge => None,
+                        gimli::ColumnType::Column(c) => Some(c.get()),
+                    },
                 ),
             ))
         };

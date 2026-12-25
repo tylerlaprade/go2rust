@@ -24,7 +24,7 @@ on:
       selfhost:
         type: boolean
         default: false
-      random-order-cases:
+      random-cases:
         type: boolean
         default: false
       go:
@@ -49,9 +49,15 @@ jobs:
       - name: The translator translates itself to the same Rust
         run: tools/rules_selfhost.sh
       - name: Random evaluation orders and panics agree with Go
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' && inputs.random-order-cases }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && inputs.random-cases }}
         timeout-minutes: 8
         run: python3 tools/rules_order.py --seed "${{ github.run_id }}"
+      - name: Calls, returns and panics in random functions report the same lines as Go
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && inputs.random-cases }}
+        timeout-minutes: 8
+        env:
+          RULES_PROFILE: release
+        run: python3 tools/rules_lines.py --seed "${{ github.run_id }}"
 
   fixtures:
     name: shard ${{ matrix.shard }}

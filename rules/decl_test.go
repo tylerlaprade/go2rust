@@ -19,7 +19,7 @@ import (
 func emitTypes(t *testing.T, src string) string {
 	t.Helper()
 	program, tables := emitFile(t, src)
-	return program + tables
+	return unplaced(program) + tables
 }
 
 func emitFile(t *testing.T, src string) (program, tables string) {

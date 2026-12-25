@@ -3,6 +3,7 @@ package rules
 import (
 	"fmt"
 	"go/ast"
+	"go/token"
 	"go/types"
 	"strconv"
 	"strings"
@@ -297,7 +298,7 @@ func (e *Emitter) receiver(x ast.Expr, sel *types.Selection) (string, []string) 
 		for _, i := range path {
 			if pt, ok := core(t).(*types.Pointer); ok {
 				// An embedded pointer on the way: what it points to.
-				v, t = v+".load()", pt.Elem()
+				v, t = placed(x.End(), v+".load()"), pt.Elem()
 			}
 			st := core(t).(*types.Struct)
 			v = v + "." + fieldIdent(st, i)
@@ -306,17 +307,20 @@ func (e *Emitter) receiver(x ast.Expr, sel *types.Selection) (string, []string) 
 		if _, ok := core(t).(*types.Pointer); ok && !ptrRecv {
 			// A value method promoted through an embedded pointer: the
 			// value it points to, which panics when it is nil.
-			v += ".load()"
+			v = placed(x.End(), v+".load()")
 		}
 		return v, pre
 	}
 	var pre []string
 	var root, ppath string
+	var at token.Pos
 	switch {
 	case len(path) == 0 && isPointer(xt):
 		pre, root = e.recvOperand(x)
+		at = x.End()
 	case len(path) == 0:
 		pre, root, ppath = e.placeOf(x)
+		at = e.accessPos(x)
 	default:
 		var embT types.Type = xt
 		for _, i := range path {
@@ -326,18 +330,20 @@ func (e *Emitter) receiver(x ast.Expr, sel *types.Selection) (string, []string) 
 			embT = core(embT).(*types.Struct).Field(i).Type()
 		}
 		pre, root, ppath = e.fieldPlace(x, path)
+		at = e.fieldPos(x, path)
 		if isPointer(embT) {
 			// The embedded field is itself a pointer: it points to the
 			// receiver.
 			tmp := e.fresh("p")
-			pre = append(pre, fmt.Sprintf("let %s = %s;", tmp, e.readPlace(root, ppath, embT)))
+			pre = append(pre, fmt.Sprintf("let %s = %s;", tmp, placed(at, e.readPlace(root, ppath, embT))))
+			at = x.End()
 			root, ppath = tmp, ""
 		}
 	}
 	if ptrRecv {
-		return e.addrPlace(root, ppath), pre
+		return placed(at, e.addrPlace(root, ppath)), pre
 	}
-	return e.readPlace(root, ppath, recvType), pre
+	return placed(at, e.readPlace(root, ppath, recvType)), pre
 }
 
 // methodValue is x.M not called: a function that calls M on the receiver
@@ -436,11 +442,11 @@ func (e *Emitter) conversion(x *ast.CallExpr) string {
 	// copied or shared.
 	if _, ok := fu.(*types.Slice); ok {
 		if a, ok := tu.(*types.Array); ok {
-			return e.wrap(fmt.Sprintf("%s.to_array::<%d>()", v, a.Len()), to)
+			return e.wrap(placed(exprPos(arg), fmt.Sprintf("%s.to_array::<%d>()", v, a.Len())), to)
 		}
 		if p, ok := tu.(*types.Pointer); ok {
 			if a, ok := core(p.Elem()).(*types.Array); ok {
-				return e.wrap(e.arrayPtrOf(fmt.Sprintf("%s.to_array_ptr::<%d>()", v, a.Len()), p.Elem()), to)
+				return e.wrap(e.arrayPtrOf(placed(exprPos(arg), fmt.Sprintf("%s.to_array_ptr::<%d>()", v, a.Len())), p.Elem()), to)
 			}
 		}
 	}
@@ -616,7 +622,7 @@ func (e *Emitter) funcLitParts(x *ast.FuncLit) (caps, ps []string, res, body str
 		ps = append(ps, e.sigParam(fn.Sig, i, &prologue))
 	}
 	res = e.tupleType(fn.Sig.Results())
-	return caps, ps, res, entryMark(x.Body) + prologue.String() + e.funcBody(fn, x.Body) + exitMark(x)
+	return caps, ps, res, entryMark(x.Body) + prologue.String() + e.funcBody(fn, x.Body) + posMark(x.Pos())
 }
 
 // captured binds a variable a closure captures, where the closure is

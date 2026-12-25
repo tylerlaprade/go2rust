@@ -51,7 +51,7 @@ struct Whole<F: ?Sized, C> {
 
 /// The objects of function values of a closure type `C` that holds
 /// nothing, of signature `F`: by the function their calls reach first.
-struct Constant<F: ?Sized, C>(std::marker::PhantomData<(*const F, C)>);
+struct Constant<F: ?Sized, C, N>(std::marker::PhantomData<(*const F, C, N)>);
 
 /// A function of its own for each closure type `C`, whose address stands
 /// for `C`'s code. It returns `C`'s TypeId, so that no two are the same
@@ -186,21 +186,21 @@ impl<F: ?Sized> Func<F> {
     where
         Self: Framed<C>,
     {
-        Self::framed(Frame::First, c)
+        Self::through(Frame::First, c)
     }
 
     pub fn method<C>(id: &'static str, c: C) -> Self
     where
         Self: Framed<C>,
     {
-        Self::framed(Frame::Named(id), c)
+        Self::through(Frame::Named(id), c)
     }
 
     pub fn interface_method<C>(t: Option<&'static crate::iface::Type>, name: &'static str, c: C) -> Self
     where
         Self: Framed<C>,
     {
-        Self::framed(t.map_or(Frame::First, |t| Frame::Method(t, name)), c)
+        Self::through(t.map_or(Frame::First, |t| Frame::Method(t, name)), c)
     }
 
     /// A closure that stands for another function value (reflect.MakeFunc
@@ -209,7 +209,7 @@ impl<F: ?Sized> Func<F> {
     where
         Self: Framed<C>,
     {
-        Self::framed(other.frame().unwrap_or(Frame::First), c)
+        Self::through(other.frame().unwrap_or(Frame::First), c)
     }
 
     /// The address that stands for the function's code, for %p and
@@ -230,6 +230,12 @@ pub trait NilCall: 'static {
 /// first.
 pub trait Framed<C> {
     fn framed(frame: Frame, c: C) -> Self;
+    fn through(frame: Frame, c: C) -> Self;
+}
+
+#[inline]
+fn through_method<R>(call: impl FnOnce() -> R) -> R {
+    call()
 }
 
 #[macro_export]
@@ -258,28 +264,37 @@ macro_rules! from_arity {
             Self: crate::go::GoType,
         {
             fn framed(frame: Frame, c: C) -> Self {
-                if std::mem::size_of::<C>() == 0 && !std::mem::needs_drop::<C>() {
-                    let obj: &'static Obj<dyn Fn($($a),*) -> R + Send + Sync> = match frame {
-                        Frame::First => &Constant::<dyn Fn($($a),*) -> R + Send + Sync, C>::FIRST,
-                        Frame::Code(t) if t == TypeId::of::<C>() => &Constant::<dyn Fn($($a),*) -> R + Send + Sync, C>::CODE,
-                        _ => return Self::whole(frame, c),
-                    };
-                    std::mem::forget(c);
-                    // SAFETY: the object is a constant, never written; a
-                    // Gc of it is only read.
-                    return Func { f: Some(unsafe { Gc::from_raw(obj as *const _ as *mut _) }) };
-                }
-                Self::whole(frame, c)
+                Self::named_for::<C, C>(frame, c)
+            }
+
+            #[allow(non_snake_case)]
+            fn through(frame: Frame, c: C) -> Self {
+                Self::named_for::<_, C>(frame, move |$($a: $a),*| through_method(|| c($($a),*)))
             }
         }
         impl<R $(, $a)*> Func<dyn Fn($($a),*) -> R + Send + Sync>
         where
             Self: crate::go::GoType,
         {
+            fn named_for<C: Fn($($a),*) -> R + Send + Sync + 'static, N: 'static>(frame: Frame, c: C) -> Self {
+                if std::mem::size_of::<C>() == 0 && !std::mem::needs_drop::<C>() {
+                    let obj: &'static Obj<dyn Fn($($a),*) -> R + Send + Sync> = match frame {
+                        Frame::First => &Constant::<dyn Fn($($a),*) -> R + Send + Sync, C, N>::FIRST,
+                        Frame::Code(t) if t == TypeId::of::<C>() => &Constant::<dyn Fn($($a),*) -> R + Send + Sync, C, N>::CODE,
+                        _ => return Self::whole::<C, N>(frame, c),
+                    };
+                    std::mem::forget(c);
+                    // SAFETY: the object is a constant, never written; a
+                    // Gc of it is only read.
+                    return Func { f: Some(unsafe { Gc::from_raw(obj as *const _ as *mut _) }) };
+                }
+                Self::whole::<C, N>(frame, c)
+            }
+
             /// A function value whose object holds its closure.
-            fn whole<C: Fn($($a),*) -> R + Send + Sync + 'static>(frame: Frame, c: C) -> Self {
+            fn whole<C: Fn($($a),*) -> R + Send + Sync + 'static, N: 'static>(frame: Frame, c: C) -> Self {
                 let f: *const (dyn Fn($($a),*) -> R + Send + Sync) = std::ptr::NonNull::<C>::dangling().as_ptr();
-                let w = Gc::new(Whole { obj: Obj { code: code_of::<C>, sig: <Self as crate::go::GoType>::go_type, frame, f }, c });
+                let w = Gc::new(Whole { obj: Obj { code: code_of::<N>, sig: <Self as crate::go::GoType>::go_type, frame, f }, c });
                 let p = Gc::as_ptr(&w) as *mut Whole<dyn Fn($($a),*) -> R + Send + Sync, C>;
                 // SAFETY: the object is new, and nothing else holds it yet;
                 // its closure lives as long as it, at a fixed address.
@@ -289,7 +304,7 @@ macro_rules! from_arity {
                 }
             }
         }
-        impl<C, R $(, $a)*> Constant<dyn Fn($($a),*) -> R + Send + Sync, C>
+        impl<C, R $(, $a)*, N: 'static> Constant<dyn Fn($($a),*) -> R + Send + Sync, C, N>
         where
             C: Fn($($a),*) -> R + Send + Sync + 'static,
             Func<dyn Fn($($a),*) -> R + Send + Sync>: crate::go::GoType,
@@ -298,9 +313,9 @@ macro_rules! from_arity {
             /// to no memory.
             const F: *const (dyn Fn($($a),*) -> R + Send + Sync) = std::ptr::NonNull::<C>::dangling().as_ptr();
             const CODE: Obj<dyn Fn($($a),*) -> R + Send + Sync> =
-                Obj { code: code_of::<C>, sig: <Func<dyn Fn($($a),*) -> R + Send + Sync> as crate::go::GoType>::go_type, frame: Frame::Code(TypeId::of::<C>()), f: Self::F };
+                Obj { code: code_of::<N>, sig: <Func<dyn Fn($($a),*) -> R + Send + Sync> as crate::go::GoType>::go_type, frame: Frame::Code(TypeId::of::<C>()), f: Self::F };
             const FIRST: Obj<dyn Fn($($a),*) -> R + Send + Sync> =
-                Obj { code: code_of::<C>, sig: <Func<dyn Fn($($a),*) -> R + Send + Sync> as crate::go::GoType>::go_type, frame: Frame::First, f: Self::F };
+                Obj { code: code_of::<N>, sig: <Func<dyn Fn($($a),*) -> R + Send + Sync> as crate::go::GoType>::go_type, frame: Frame::First, f: Self::F };
         }
         impl<C, R $(, $a)*> From<C> for Func<dyn Fn($($a),*) -> R + Send + Sync>
         where
