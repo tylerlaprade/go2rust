@@ -233,7 +233,12 @@ func trailingUnderscores(name string) int {
 
 // objName is the Rust path of a package-level object: qualified by its
 // package's crate name when another package declares it.
+const RuntimeNumbers = "gort::num"
+
 func (e *Emitter) objName(obj types.Object) string {
+	if obj.Pkg() != nil && obj.Pkg().Path() == RuntimeNumbers {
+		return RuntimeNumbers + "::" + obj.Name()
+	}
 	if f, ok := obj.(*types.Func); ok && f.Name() == "main" && f.Pkg() != nil && f.Pkg().Name() == "main" && f.Parent() == f.Pkg().Scope() {
 		// A program's main is main_go: Rust's main runs the program
 		// (crate.go), and a call of Go's main calls main_go.

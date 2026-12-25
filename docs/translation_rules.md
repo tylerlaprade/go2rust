@@ -121,6 +121,16 @@ The pass covers every statement and the values of package variables:
 
 Two orders are not gc's: the operands of a statement whose label a `goto` names and which a `break` may also name, or which declares variables, are not rewritten; and a function that gc inlines into a package variable's value, `var x = f()` with `func f() []int { return []int{a, g()} }`, reads `a` after `g` as it does with inlining off (`-gcflags=-l`).
 
+### 1.5 Sums rounded once
+
+On ARM, gc often computes a sum with a product, such as `x*y + z`, in one instruction that rounds once, where Rust rounds the product and then the sum. Which sums gc merges depends on its optimizer, so the translator takes the list from gc itself (`-d=fmahash`).
+
+For the standard library, `cmd/go2rust-rules/fused_sums` has that list for each Go release. After the evaluation order is made explicit, `order.RoundSumsOnce` replaces each listed sum with a call of `arm_mul_add`, `arm_add_mul`, `arm_mul_sub` or `arm_sub_mul`, which round once on ARM and twice on Intel, as gc does. When both sides of a sum are products, the list says which one gc merges: `<` the left, `>` the right. When a variable holds the product, its factors are kept in variables of their own if they can change before the sum.
+
+For a Go release without a list, the translator asks gc once and keeps the answer in its cache. A sum whose product it cannot tell is left with both roundings and named on standard error.
+
+gc can merge a sum in one inlined copy of a function and not in the function itself. The list has only what the function itself merges. In Go 1.27 that leaves out one sum of the standard library: `math.Modf`, inlined into `internal/trace`.
+
 ## 2. Places
 
 A place is something Go can assign to or take the address of. Places are built from a root and a chain of projections:

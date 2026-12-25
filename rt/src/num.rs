@@ -292,14 +292,14 @@ impl C128 {
         let (e, f);
         if m2.re.abs() >= m2.im.abs() {
             let ratio = m2.im / m2.re;
-            let denom = m2.re + ratio * m2.im;
-            e = (n.re + n.im * ratio) / denom;
-            f = (n.im - n.re * ratio) / denom;
+            let denom = arm_add_mul(m2.re, ratio, m2.im);
+            e = arm_add_mul(n.re, n.im, ratio) / denom;
+            f = arm_sub_mul(n.im, n.re, ratio) / denom;
         } else {
             let ratio = m2.re / m2.im;
-            let denom = m2.im + ratio * m2.re;
-            e = (n.re * ratio + n.im) / denom;
-            f = (n.im * ratio - n.re) / denom;
+            let denom = arm_add_mul(m2.im, ratio, m2.re);
+            e = arm_mul_add(n.re, ratio, n.im) / denom;
+            f = arm_mul_sub(n.im, ratio, n.re) / denom;
         }
         if e.is_nan() && f.is_nan() {
             let (mut a, mut b) = (n.re, n.im);
@@ -310,12 +310,12 @@ impl C128 {
             if (a.is_infinite() || b.is_infinite()) && c.is_finite() && d.is_finite() {
                 a = f64::from(a.is_infinite()).copysign(a);
                 b = f64::from(b.is_infinite()).copysign(b);
-                return C128 { re: f64::INFINITY * (a * c + b * d), im: f64::INFINITY * (b * c - a * d) };
+                return C128 { re: f64::INFINITY * arm_add_mul(a * c, b, d), im: f64::INFINITY * arm_sub_mul(b * c, a, d) };
             }
             if (c.is_infinite() || d.is_infinite()) && a.is_finite() && b.is_finite() {
                 c = f64::from(c.is_infinite()).copysign(c);
                 d = f64::from(d.is_infinite()).copysign(d);
-                return C128 { re: 0.0 * (a * c + b * d), im: 0.0 * (b * c - a * d) };
+                return C128 { re: 0.0 * arm_add_mul(a * c, b, d), im: 0.0 * arm_sub_mul(b * c, a, d) };
             }
         }
         C128 { re: e, im: f }
@@ -437,4 +437,7 @@ pub fn arm_add_mul<T: ArmFused>(c: T, a: T, b: T) -> T {
 #[inline(always)]
 pub fn arm_sub_mul<T: ArmFused>(c: T, a: T, b: T) -> T {
     ArmFused::sub_mul(c, a, b)
+}
+pub fn arm_complex_product(a: C128, b: C128) -> C128 {
+    C128 { re: arm_sub_mul(a.re * b.re, a.im, b.im), im: arm_add_mul(a.re * b.im, a.im, b.re) }
 }

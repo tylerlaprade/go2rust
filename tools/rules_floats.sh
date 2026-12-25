@@ -21,7 +21,7 @@ without_fused_multiply_add=-d=fmahash=n
 mkdir -p "$work"
 cd "$repo"
 
-if ! go build -gcflags="all=$without_fused_multiply_add" -o "$work/go" ./tools/testdata/floats > "$work/go-build.txt" 2>&1; then
+if ! go build -gcflags="$without_fused_multiply_add" -o "$work/go" ./tools/testdata/floats > "$work/go-build.txt" 2>&1; then
     tail -n 20 "$work/go-build.txt"
     exit 1
 fi
