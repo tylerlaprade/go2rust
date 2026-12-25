@@ -1,0 +1,115 @@
+add [10 23]
+sub [10 19]
+slices true 1 0: runtime error: integer divide by zero
+words a,bx
+shifts [1 0]
+reals [1 3]
+add [10 24]
+sub [10 19]
+div [10 19]
+clear [10 18]
+words a,by
+shifts [1 0]
+reals [1 5]
+slices true 1 9: runtime error: index out of range [9] with length 3
+words true 1 9: runtime error: index out of range [9] with length 2
+shifts true 1 9: runtime error: index out of range [9] with length 2
+reals true 1 9: runtime error: index out of range [9] with length 2
+slices true 7 0: runtime error: index out of range [7] with length 2
+words true 7 0: runtime error: index out of range [7] with length 2
+shifts true 7 0: runtime error: index out of range [7] with length 2
+reals true 7 0: runtime error: index out of range [7] with length 2
+slices true 7 1: runtime error: index out of range [7] with length 2
+words true 7 1: runtime error: index out of range [7] with length 2
+shifts true 7 1: runtime error: index out of range [7] with length 2
+reals true 7 1: runtime error: index out of range [7] with length 2
+slices true 7 9: runtime error: index out of range [7] with length 2
+words true 7 9: runtime error: index out of range [7] with length 2
+shifts true 7 9: runtime error: index out of range [7] with length 2
+reals true 7 9: runtime error: index out of range [7] with length 2
+add map[a:13]
+maps true 0: runtime error: integer divide by zero
+add map[a:13 b:3]
+new true 0: runtime error: integer divide by zero
+map[a:13 b:3]
+nil map true 0: assignment to entry in nil map
+keyed true 0: runtime error: integer divide by zero
+unhashable true 0: runtime error: hash of unhashable type []int
+1
+fields [6 4 5]
+fields [6 4 5]
+add map[a:14]
+div map[a:14]
+rem map[a:2]
+add map[a:2 b:4]
+div map[a:2 b:4]
+rem map[a:2 b:0]
+map[a:2 b:0]
+nil map true 1: assignment to entry in nil map
+keyed 1 10
+unhashable true 1: runtime error: hash of unhashable type []int
+1
+fields [3 8 5]
+fields [6 8 5]
+maps true 9: runtime error: index out of range [9] with length 3
+new true 9: runtime error: index out of range [9] with length 3
+map[a:10]
+nil map true 9: runtime error: index out of range [9] with length 3
+keyed true 9: runtime error: index out of range [9] with length 3
+unhashable true 9: runtime error: hash of unhashable type []int
+1
+fields true 9: runtime error: index out of range [9] with length 3
+nil fields true 9: runtime error: index out of range [9] with length 3
+slices false 1 0: runtime error: invalid memory address or nil pointer dereference
+words false 1 0: runtime error: invalid memory address or nil pointer dereference
+shifts false 1 0: runtime error: invalid memory address or nil pointer dereference
+reals false 1 0: runtime error: invalid memory address or nil pointer dereference
+slices false 1 1: runtime error: invalid memory address or nil pointer dereference
+words false 1 1: runtime error: invalid memory address or nil pointer dereference
+shifts false 1 1: runtime error: invalid memory address or nil pointer dereference
+reals false 1 1: runtime error: invalid memory address or nil pointer dereference
+slices false 1 9: runtime error: invalid memory address or nil pointer dereference
+words false 1 9: runtime error: invalid memory address or nil pointer dereference
+shifts false 1 9: runtime error: invalid memory address or nil pointer dereference
+reals false 1 9: runtime error: invalid memory address or nil pointer dereference
+slices false 7 0: runtime error: index out of range [7] with length 2
+words false 7 0: runtime error: index out of range [7] with length 2
+shifts false 7 0: runtime error: index out of range [7] with length 2
+reals false 7 0: runtime error: index out of range [7] with length 2
+slices false 7 1: runtime error: index out of range [7] with length 2
+words false 7 1: runtime error: index out of range [7] with length 2
+shifts false 7 1: runtime error: index out of range [7] with length 2
+reals false 7 1: runtime error: index out of range [7] with length 2
+slices false 7 9: runtime error: index out of range [7] with length 2
+words false 7 9: runtime error: index out of range [7] with length 2
+shifts false 7 9: runtime error: index out of range [7] with length 2
+reals false 7 9: runtime error: index out of range [7] with length 2
+maps false 0: runtime error: invalid memory address or nil pointer dereference
+new false 0: runtime error: invalid memory address or nil pointer dereference
+map[a:10]
+nil map false 0: runtime error: invalid memory address or nil pointer dereference
+keyed false 0: runtime error: invalid memory address or nil pointer dereference
+unhashable false 0: runtime error: hash of unhashable type []int
+1
+fields false 0: runtime error: invalid memory address or nil pointer dereference
+nil fields false 0: runtime error: invalid memory address or nil pointer dereference
+maps false 1: runtime error: invalid memory address or nil pointer dereference
+new false 1: runtime error: invalid memory address or nil pointer dereference
+map[a:10]
+nil map false 1: runtime error: invalid memory address or nil pointer dereference
+keyed false 1: runtime error: invalid memory address or nil pointer dereference
+unhashable false 1: runtime error: hash of unhashable type []int
+1
+fields false 1: runtime error: invalid memory address or nil pointer dereference
+nil fields false 1: runtime error: invalid memory address or nil pointer dereference
+maps false 9: runtime error: invalid memory address or nil pointer dereference
+new false 9: runtime error: invalid memory address or nil pointer dereference
+map[a:10]
+nil map false 9: runtime error: invalid memory address or nil pointer dereference
+keyed false 9: runtime error: invalid memory address or nil pointer dereference
+unhashable false 9: runtime error: hash of unhashable type []int
+1
+fields false 9: runtime error: index out of range [9] with length 3
+nil fields false 9: runtime error: invalid memory address or nil pointer dereference
+generic [1 6]
+generic nil: runtime error: index out of range [3] with length 1

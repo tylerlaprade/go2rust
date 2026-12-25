@@ -472,7 +472,7 @@ func (p *pass) stmt(s ast.Stmt) ([]ast.Stmt, ast.Stmt) {
 	case *ast.SendStmt:
 		return p.before(sc.send(s)), s
 	case *ast.IncDecStmt:
-		return p.before(sc.update(&s.X, nil, s.Tok)), s
+		return p.before(sc.update(&s.X, nil, s.Tok, nil)), s
 	case *ast.GoStmt:
 		return p.before(sc.deferred(s.Call)), s
 	case *ast.DeferStmt:
@@ -596,7 +596,7 @@ func (p *pass) inPlaceOf(x ast.Expr, v *types.Var) *ast.Ident {
 func (p *pass) assign(sc *scan, s *ast.AssignStmt) ([]ast.Stmt, ast.Stmt) {
 	switch {
 	case s.Tok != token.ASSIGN && s.Tok != token.DEFINE:
-		return p.before(sc.update(&s.Lhs[0], &s.Rhs[0], s.Tok)), s
+		return p.update(sc, s), s
 	case len(s.Lhs) != len(s.Rhs):
 		return p.assignResults(sc, s)
 	case len(s.Lhs) > 1:
@@ -611,6 +611,23 @@ func (p *pass) assign(sc *scan, s *ast.AssignStmt) ([]ast.Stmt, ast.Stmt) {
 		return p.before(join(place.early, v.early, v.run(), place.run(), last)), s
 	}
 	return p.before(join(place.early, v.early, place.mid, place.copied, v.run(), place.rest(), last)), s
+}
+
+func (p *pass) update(sc *scan, s *ast.AssignStmt) []ast.Stmt {
+	var old *types.Var
+	hold := func(pre *[]ast.Stmt) {
+		old = p.newVar(s.Pos(), p.nameFor(s.Lhs[0]), p.info.TypeOf(s.Lhs[0]))
+		*pre = append(*pre, p.define(old, s.Lhs[0]))
+	}
+	pre := p.before(sc.update(&s.Lhs[0], &s.Rhs[0], s.Tok, hold))
+	if old != nil {
+		by := &ast.ParenExpr{Lparen: s.Rhs[0].Pos(), X: s.Rhs[0], Rparen: s.Rhs[0].End()}
+		p.info.Types[by] = p.info.Types[s.Rhs[0]]
+		result := &ast.BinaryExpr{X: p.use(old), OpPos: s.TokPos, Op: s.Tok - token.ADD_ASSIGN + token.ADD, Y: by}
+		p.info.Types[result] = value(old.Type())
+		s.Tok, s.Rhs[0] = token.ASSIGN, result
+	}
+	return pre
 }
 
 func (s *scan) after(st *step) sequence {
@@ -642,13 +659,13 @@ func (p *pass) isMapEntry(x ast.Expr) bool {
 	return isMap
 }
 
-func (s *scan) update(slot, by *ast.Expr, tok token.Token) sequence {
+func (s *scan) update(slot, by *ast.Expr, tok token.Token, hold func(pre *[]ast.Stmt)) sequence {
 	p := s.p
 	place, reached := s.place(slot, storing)
 	var read sequence
 	if reached != nil {
 		r := *reached
-		r.effect, r.reads = false, true
+		r.effect, r.reads, r.hold = false, true, hold
 		read = s.after(&r)
 	}
 	var v operand

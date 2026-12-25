@@ -10967,6 +10967,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/unstopped_pulls_hold_no_threads"
 }
 
+@test "XFAIL: updates_of_elements_by_literal_indexes" {
+    run_xfail_test "tests/XFAIL/updates_of_elements_by_literal_indexes"
+}
+
 @test "XFAIL: value_method_through_nil_pointer" {
     run_xfail_test "tests/XFAIL/value_method_through_nil_pointer"
 }
