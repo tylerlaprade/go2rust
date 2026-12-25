@@ -1,0 +1,62 @@
+import unittest
+
+import rules_lines as lines
+
+WARNED = "   Compiling x\nwarning: x@0.1.0: this build leaves out Go lines\n"
+CRASHED = f"{lines.CRASH}\n\ngo2rust: no Go lines\nmain.main()\n"
+
+
+class LineTests(unittest.TestCase):
+    def test_a_wrong_line_is_wrong_and_a_missing_one_unknown(self) -> None:
+        go = "f0.1 12 true\nf0.2 14 true\n"
+        for rust, same, unknown, wrong in [
+            (go, 2, 0, 0),
+            (go.replace("12 true", "0 false"), 1, 1, 0),
+            (go.replace("12", "13"), 1, 0, 1),
+            (go.replace("12", "0"), 1, 0, 1),
+            (go.replace("f0.1", "f0.2"), 1, 0, 1),
+        ]:
+            with self.subTest(rust=rust):
+                counts, problems = lines.compare(go, rust)
+                self.assertEqual(
+                    (counts["same"], counts["unknown"], counts["wrong"]),
+                    (same, unknown, wrong),
+                )
+                self.assertEqual(len(problems), wrong)
+
+    def test_a_missing_or_extra_line_is_wrong(self) -> None:
+        go = "f0.1 12 true\n"
+        for rust in ["", go + go]:
+            with self.subTest(rust=rust):
+                self.assertTrue(lines.compare(go, rust)[1])
+
+    def test_seed_reproduces_the_program(self) -> None:
+        self.assertEqual(lines.program(5, 20), lines.program(5, 20))
+        self.assertNotEqual(lines.program(5, 20), lines.program(6, 20))
+
+    def test_a_build_without_flags_warns_and_prints_no_line(self) -> None:
+        quiet = "  at . 0 false\n"
+        self.assertEqual(lines.unflagged_problems(WARNED, quiet), [])
+        for report, output in [
+            ("   Compiling x\n", quiet),
+            (WARNED + WARNED, quiet),
+            (WARNED, "  at main.go 52 true\n"),
+            (WARNED, " main.trace:9"),
+            (WARNED, "\t/x/main.go:7\n"),
+        ]:
+            with self.subTest(report=report, output=output):
+                self.assertEqual(len(lines.unflagged_problems(report, output)), 1)
+
+    def test_a_crash_keeps_its_message_and_says_why_lines_are_missing(self) -> None:
+        self.assertEqual(lines.crash_problems(CRASHED), [])
+        for bad in [
+            CRASHED.replace("[5]", "[4]"),
+            CRASHED.replace("go2rust: no Go lines\n", ""),
+            CRASHED.replace("go2rust: no Go lines\n", "go2rust: no Go lines\n" * 2),
+        ]:
+            with self.subTest(bad=bad):
+                self.assertEqual(len(lines.crash_problems(bad)), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
