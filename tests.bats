@@ -9983,6 +9983,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/function_values_name_their_functions"
 }
 
+@test "XFAIL: functions_named_like_the_runtimes_own" {
+    run_xfail_test "tests/XFAIL/functions_named_like_the_runtimes_own"
+}
+
 @test "XFAIL: functions_with_many_parameters" {
     run_xfail_test "tests/XFAIL/functions_with_many_parameters"
 }

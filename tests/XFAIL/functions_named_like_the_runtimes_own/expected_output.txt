@@ -1,0 +1,59 @@
+== generic
+  main.main.func1 main.go:31
+  main.through_method[...] func.go:4
+  main.main main.go:31
+== plain
+  main.main.func2 main.go:32
+  main.through_method_plain func.go:10
+  main.plainly func.go:8
+  main.main main.go:32
+== a method of that name
+  main.main.func3 main.go:33
+  main.runner.through_method func.go:14
+  main.main main.go:33
+== method value
+  main.thing.method main.go:26
+  main.runner.through_method func.go:14
+  main.main main.go:34
+== bound
+  main.main.func4 main.go:36
+  main.runner.through_method func.go:14
+  main.main main.go:36
+== run_defers
+  main.main.func5 main.go:37
+  main.run_defers func.go:16
+  main.main main.go:37
+== run_defers_panicking
+  main.main.func6 main.go:38
+  main.run_defers_panicking[...] func.go:19
+  main.main main.go:38
+== run_defers_exiting
+  main.main.func7 main.go:39
+  main.run_defers_exiting func.go:23
+  main.main main.go:39
+== run_defers_at_return
+  main.main.func8 main.go:40
+  main.run_defers_at_return func.go:27
+  main.main main.go:40
+== run_defers_other
+  main.main.func9 main.go:41
+  main.run_defers_other panic.go:3
+  main.main main.go:41
+== generic after a panic
+  main.recovers.func1 panic.go:8
+  runtime.gopanic panic.go:859
+  main.boom main.go:28
+  main.main.func10.1 main.go:42
+  main.through_method[...] func.go:4
+  main.main.func10 main.go:42
+  main.recovers panic.go:10
+  main.main main.go:42
+== defers after a panic
+  main.recovers.func1 panic.go:8
+  runtime.gopanic panic.go:859
+  main.boom main.go:28
+  main.main.func11.1 main.go:43
+  main.run_defers func.go:16
+  main.main.func11 main.go:43
+  main.recovers panic.go:10
+  main.main main.go:43
