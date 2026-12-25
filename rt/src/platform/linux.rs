@@ -68,3 +68,28 @@ pub(crate) fn thread_locals_off_stack() -> Option<Range<*mut u8>> {
     #[cfg(target_arch = "aarch64")]
     return Some(tp as *mut u8..(tp + 16 + span) as *mut u8);
 }
+
+pub(crate) fn after_thread_locals_drop(f: extern "C" fn()) {
+    static KEY: std::sync::OnceLock<libc::pthread_key_t> = std::sync::OnceLock::new();
+    this_thread! {
+        static OTHER_KEYS_DROPPED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+    extern "C" fn call(f: *mut libc::c_void) {
+        if OTHER_KEYS_DROPPED.with(|d| d.replace(true)) {
+            unsafe { std::mem::transmute::<*mut libc::c_void, extern "C" fn()>(f)() }
+        } else {
+            set(f);
+        }
+    }
+    fn set(f: *mut libc::c_void) {
+        let key = *KEY.get_or_init(|| {
+            let mut key = 0;
+            let err = unsafe { libc::pthread_key_create(&mut key, Some(call)) };
+            assert!(err == 0, "go2rust: cannot learn when a thread ends: error {err}");
+            key
+        });
+        let err = unsafe { libc::pthread_setspecific(key, f) };
+        assert!(err == 0, "go2rust: cannot learn when this thread ends: error {err}");
+    }
+    set(f as *mut libc::c_void);
+}
