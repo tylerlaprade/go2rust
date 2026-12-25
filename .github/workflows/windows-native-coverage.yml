@@ -27,6 +27,9 @@ jobs:
         run: |
           if ($env:GO2RUST_NATIVE_GO -eq 'unreliable') { throw 'Reassign before starting Go' }
           Write-Host 'Native Go context check passed'
+      - name: Include the history needed to check for removed fixtures
+        shell: bash
+        run: git fetch --unshallow --filter=blob:none origin "$GITHUB_SHA"
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
