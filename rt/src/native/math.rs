@@ -9,24 +9,10 @@ pub fn archCeil(x: f64) -> f64 {
 pub fn archTrunc(x: f64) -> f64 {
     x.trunc()
 }
-#[cfg(target_arch = "x86_64")]
-pub fn archExp(x: f64) -> f64 {
-    x.exp()
-}
 #[cfg(target_arch = "aarch64")]
 pub use arm64::{archExp, archExp2, archModf};
-pub fn archLog(x: f64) -> f64 {
-    x.ln()
-}
-pub fn archHypot(p: f64, q: f64) -> f64 {
-    if p.is_infinite() || q.is_infinite() {
-        return f64::INFINITY;
-    }
-    if p.is_nan() || q.is_nan() {
-        return f64::NAN;
-    }
-    p.hypot(q)
-}
+#[cfg(target_arch = "x86_64")]
+pub use x86_64::{archExp, archHypot, archLog};
 /// Go's Max: +Inf wins, then NaN, and +0 is greater than -0.
 pub fn archMax(x: f64, y: f64) -> f64 {
     if x == f64::INFINITY || y == f64::INFINITY {
@@ -126,5 +112,120 @@ mod arm64 {
         let int = f.trunc();
         let sign = f.to_bits() & 1 << 63;
         (int, f64::from_bits((f - int).to_bits() | sign))
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+mod x86_64 {
+    const FRACTION: u64 = 0x000f_ffff_ffff_ffff;
+    const BIAS: i32 = 0x3ff;
+    const NAN: f64 = f64::from_bits(0x7ff8_0000_0000_0001);
+
+    pub fn archExp(x: f64) -> f64 {
+        #[target_feature(enable = "avx,fma")]
+        fn fused(x: f64) -> f64 {
+            exp::<true>(x)
+        }
+        if std::arch::is_x86_feature_detected!("avx") && std::arch::is_x86_feature_detected!("fma") {
+            return unsafe { fused(x) };
+        }
+        exp::<false>(x)
+    }
+
+    #[inline(always)]
+    fn multiply_add<const FUSED: bool>(a: f64, b: f64, c: f64) -> f64 {
+        if FUSED {
+            a.mul_add(b, c)
+        } else {
+            a * b + c
+        }
+    }
+
+    #[inline(always)]
+    fn exp<const FUSED: bool>(x: f64) -> f64 {
+        const LOG2_E: f64 = 1.4426950408889634073599246810018920;
+        const LN2_HI: f64 = 0.69314718055966295651160180568695068359375;
+        const LN2_LO: f64 = 0.28235290563031577122588448175013436025525412068e-12;
+        const OVERFLOW: f64 = 7.09782712893384e+02;
+        const TAYLOR: [f64; 8] = [2.4801587301587301587e-5, 1.9841269841269841270e-4, 1.3888888888888888889e-3, 8.3333333333333333333e-3, 4.1666666666666666667e-2, 1.6666666666666666667e-1, 0.5, 1.0];
+        if x == f64::NEG_INFINITY {
+            return 0.0;
+        }
+        if !x.is_finite() {
+            return x;
+        }
+        if x > OVERFLOW {
+            return f64::INFINITY;
+        }
+        let exponent = (x * LOG2_E).round_ties_even() as i32;
+        let k = f64::from(exponent);
+        let reduced = multiply_add::<FUSED>(-k, LN2_LO, multiply_add::<FUSED>(-k, LN2_HI, x)) * 0.0625;
+        let mut series = TAYLOR[0];
+        for term in &TAYLOR[1..] {
+            series = multiply_add::<FUSED>(series, reduced, *term);
+        }
+        let mut y = reduced * series;
+        for _ in 0..3 {
+            y *= y + 2.0;
+        }
+        y = multiply_add::<FUSED>(y, y + 2.0, 1.0);
+        let power_of_two = |biased: i32| f64::from_bits((biased as u64) << 52);
+        match exponent + BIAS {
+            ..-52 => 0.0,
+            biased @ -52..=0 => y * power_of_two(biased + BIAS - 1) * power_of_two(1),
+            biased @ 1..0x7ff => y * power_of_two(biased),
+            0x7ff.. => f64::INFINITY,
+        }
+    }
+
+    pub fn archLog(x: f64) -> f64 {
+        const LN2_HI: f64 = 6.93147180369123816490e-01;
+        const LN2_LO: f64 = 1.90821492927058770002e-10;
+        const L1: f64 = 6.666666666666735130e-01;
+        const L2: f64 = 3.999999999940941908e-01;
+        const L3: f64 = 2.857142874366239149e-01;
+        const L4: f64 = 2.222219843214978396e-01;
+        const L5: f64 = 1.818357216161805012e-01;
+        const L6: f64 = 1.531383769920937332e-01;
+        const L7: f64 = 1.479819860511658591e-01;
+        if x == 0.0 {
+            return f64::NEG_INFINITY;
+        }
+        if x.is_sign_negative() {
+            return NAN;
+        }
+        if !x.is_finite() {
+            return x;
+        }
+        let mut fraction = f64::from_bits(x.to_bits() & FRACTION | 0.5f64.to_bits());
+        let mut k = ((x.to_bits() >> 52) as i32 - (BIAS - 1)) as f64;
+        if fraction <= std::f64::consts::FRAC_1_SQRT_2 {
+            k -= 1.0;
+            fraction *= 2.0;
+        }
+        let f = fraction - 1.0;
+        let s = f / (2.0 + f);
+        let s2 = s * s;
+        let s4 = s2 * s2;
+        let t1 = s2 * (L1 + s4 * (L3 + s4 * (L5 + s4 * L7)));
+        let t2 = s4 * (L2 + s4 * (L4 + s4 * L6));
+        let half_square = 0.5 * f * f;
+        k * LN2_HI - ((half_square - (s * (half_square + (t1 + t2)) + k * LN2_LO)) - f)
+    }
+
+    pub fn archHypot(p: f64, q: f64) -> f64 {
+        let (p, q) = (p.abs(), q.abs());
+        if p.is_infinite() || q.is_infinite() {
+            return f64::INFINITY;
+        }
+        if p.is_nan() || q.is_nan() {
+            return NAN;
+        }
+        if p == 0.0 && q == 0.0 {
+            return 0.0;
+        }
+        let (large, small) = (p.max(q), p.min(q));
+        let ratio = small / large;
+        large * (ratio * ratio + 1.0).sqrt()
     }
 }
