@@ -207,6 +207,78 @@ fn deep_running_stacks_are_scanned_once() {
     }
 }
 
+static HELD_BY_MAIN: std::sync::OnceLock<gort::gc::Weak> = std::sync::OnceLock::new();
+
+#[inline(never)]
+fn hold(report: impl FnOnce(gort::gc::Weak), wait: impl FnOnce()) {
+    let object = std::hint::black_box(Box::into_raw(Box::new([7u8; 64])));
+    report(gort::gc::Weak::new(object.cast()));
+    wait();
+    assert!(unsafe { *std::hint::black_box(object) }.iter().all(|b| *b == 7));
+}
+
+fn every_thread_keeps_what_only_it_holds() {
+    use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+    use std::sync::{Arc, Mutex};
+    const EACH: usize = 6;
+
+    #[derive(Clone, Copy, Debug)]
+    enum Holds { Spinning, Sleeping, OnAGoroutine }
+
+    fn wait(how: Holds, ended: &AtomicBool) {
+        while !ended.load(SeqCst) {
+            match how {
+                Holds::Spinning | Holds::OnAGoroutine => std::hint::spin_loop(),
+                Holds::Sleeping => std::thread::sleep(std::time::Duration::from_millis(1)),
+            }
+        }
+    }
+
+    let mut threads = Vec::new();
+    for n in 0..EACH {
+        for how in [Holds::Spinning, Holds::Sleeping, Holds::OnAGoroutine] {
+            let held = Arc::new(Mutex::new(None));
+            let ended = Arc::new(AtomicBool::new(false));
+            let (report, end) = (held.clone(), ended.clone());
+            let thread = gort::gc::spawn(1 << 20, move || {
+                let report = move |weak| *report.lock().unwrap() = Some(weak);
+                if let Holds::OnAGoroutine = how {
+                    let mut me = Context::thread();
+                    BACK.with(|b| b.set(&mut *me));
+                    let mut c = Context::new(Stack::new(), move |_| {
+                        hold(report, || wait(how, &end));
+                        back(0);
+                        unreachable!()
+                    });
+                    HERE.with(|h| h.set(&mut *c));
+                    there(0);
+                } else {
+                    hold(report, || wait(how, &end));
+                }
+            });
+            while held.lock().unwrap().is_none() {
+                std::thread::yield_now();
+            }
+            threads.push((n, how, held, ended, thread));
+        }
+    }
+    let dropped: Vec<_> = (0..100).map(|_| gort::gc::Weak::new(Box::into_raw(Box::new([7u8; 64])).cast())).collect();
+    std::hint::black_box(deep_frames(16));
+    while !threads.is_empty() {
+        gort::gc::collect();
+        gort::gc::spawn(1 << 20, gort::gc::collect).join();
+        assert!(!HELD_BY_MAIN.get().unwrap().get().is_null(), "the main thread's object was freed");
+        for (n, how, held, ..) in &threads {
+            assert!(!held.lock().unwrap().as_ref().unwrap().get().is_null(), "the object held by thread {n} {how:?} was freed");
+        }
+        let (.., ended, thread) = threads.swap_remove(threads.len() / 2);
+        ended.store(true, SeqCst);
+        thread.join();
+    }
+    let freed = dropped.iter().filter(|w| w.get().is_null()).count();
+    assert!(freed > 50, "the collector freed only {freed} of 100 dropped objects");
+}
+
 /// An itab: the dynamic type's methods in the interface's order, one
 /// itab per pair, and none for a type without the methods.
 fn itabs() {
@@ -979,27 +1051,29 @@ fn main() {
         ("first_io_deadline", windows::first_io_deadline),
         ("aligned_allocations_survive_neighbor_frees", aligned_allocations_survive_neighbor_frees),
         ("a_thread_that_ends_keeps_its_state_until_it_drops_it", a_thread_that_ends_keeps_its_state_until_it_drops_it),
-        ("arrays_larger_than_the_stack", arrays_larger_than_the_stack), ("append_with_spare_capacity", append_with_spare_capacity), ("append_shared_storage", append_shared_storage), ("grown_slices_are_zero_past_their_length", grown_slices_are_zero_past_their_length), ("collections_wait_for_as_much_garbage_as_gos", collections_wait_for_as_much_garbage_as_gos), ("dividing_by_constants_matches_the_processor", dividing_by_constants_matches_the_processor), ("copying_shared_storage", copying_shared_storage), ("profile_stacks_share_the_record", profile_stacks_share_the_record), ("switches_there_and_back", switches_there_and_back), ("thread_locals_hold_objects", thread_locals_hold_objects), #[cfg(target_os = "macos")] ("variadic_c_functions_get_their_arguments", variadic_c_functions_get_their_arguments), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("deep_running_stacks_are_scanned_once", deep_running_stacks_are_scanned_once), ("itabs", itabs), ("coroutines", coroutines), #[cfg(target_os = "linux")] ("signals_without_room_are_a_stack_overflow", signals_without_room::are_a_stack_overflow), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("threads_agree_on_a_methods_name", abi_data::threads_agree_on_a_methods_name), ("function_objects", function_objects), ("only_this_thread_rs_reaches_a_thread_directly", only_this_thread_rs_reaches_a_thread_directly), ("no_wait_hides_its_registers_from_the_collector", no_wait_hides_its_registers_from_the_collector), #[cfg(all(unix, target_arch = "x86_64"))] ("objects_held_only_below_the_stack_pointer_stay", objects_held_only_below_the_stack_pointer_stay), ("self_referring_generic_types_are_described", self_referring_generic_types_are_described), ("named_descriptors_keep_their_identity", named_descriptors_keep_their_identity), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
+        ("arrays_larger_than_the_stack", arrays_larger_than_the_stack), ("append_with_spare_capacity", append_with_spare_capacity), ("append_shared_storage", append_shared_storage), ("grown_slices_are_zero_past_their_length", grown_slices_are_zero_past_their_length), ("collections_wait_for_as_much_garbage_as_gos", collections_wait_for_as_much_garbage_as_gos), ("dividing_by_constants_matches_the_processor", dividing_by_constants_matches_the_processor), ("copying_shared_storage", copying_shared_storage), ("profile_stacks_share_the_record", profile_stacks_share_the_record), ("switches_there_and_back", switches_there_and_back), ("thread_locals_hold_objects", thread_locals_hold_objects), #[cfg(target_os = "macos")] ("variadic_c_functions_get_their_arguments", variadic_c_functions_get_their_arguments), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("deep_running_stacks_are_scanned_once", deep_running_stacks_are_scanned_once), ("every_thread_keeps_what_only_it_holds", every_thread_keeps_what_only_it_holds), ("itabs", itabs), ("coroutines", coroutines), #[cfg(target_os = "linux")] ("signals_without_room_are_a_stack_overflow", signals_without_room::are_a_stack_overflow), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("threads_agree_on_a_methods_name", abi_data::threads_agree_on_a_methods_name), ("function_objects", function_objects), ("only_this_thread_rs_reaches_a_thread_directly", only_this_thread_rs_reaches_a_thread_directly), ("no_wait_hides_its_registers_from_the_collector", no_wait_hides_its_registers_from_the_collector), #[cfg(all(unix, target_arch = "x86_64"))] ("objects_held_only_below_the_stack_pointer_stay", objects_held_only_below_the_stack_pointer_stay), ("self_referring_generic_types_are_described", self_referring_generic_types_are_described), ("named_descriptors_keep_their_identity", named_descriptors_keep_their_identity), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
     thread_locals_hold_objects();
     let filter = std::env::args().nth(1).filter(|a| !a.starts_with('-'));
     let mut failed = 0;
-    for (name, f) in tests {
-        if filter.as_deref().is_some_and(|w| !name.contains(w)) {
-            continue;
-        }
-        let f = *f;
-        let ok = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let done = ok.clone();
-        gort::gc::spawn(64 << 20, move || {
-            if std::panic::catch_unwind(f).is_ok() {
-                done.store(true, std::sync::atomic::Ordering::SeqCst);
+    hold(|weak| assert!(HELD_BY_MAIN.set(weak).is_ok()), || {
+        for (name, f) in tests {
+            if filter.as_deref().is_some_and(|w| !name.contains(w)) {
+                continue;
             }
-        })
-        .join();
-        let ok = ok.load(std::sync::atomic::Ordering::SeqCst);
-        println!("test {name} ... {}", if ok { "ok" } else { "FAILED" });
-        failed += !ok as usize;
-    }
+            let f = *f;
+            let ok = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let done = ok.clone();
+            gort::gc::spawn(64 << 20, move || {
+                if std::panic::catch_unwind(f).is_ok() {
+                    done.store(true, std::sync::atomic::Ordering::SeqCst);
+                }
+            })
+            .join();
+            let ok = ok.load(std::sync::atomic::Ordering::SeqCst);
+            println!("test {name} ... {}", if ok { "ok" } else { "FAILED" });
+            failed += !ok as usize;
+        }
+    });
     if failed > 0 {
         std::process::exit(1);
     }
