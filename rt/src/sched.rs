@@ -648,6 +648,16 @@ pub(crate) fn yield_a_turn_to_each_running_goroutine() {
     yield_now();
 }
 
+pub(crate) fn collect_in_turns(collect: fn()) {
+    let before = crate::gc::collecting();
+    collect();
+    if running_workers() > 1 {
+        sleep(crate::gc::collecting() - before);
+    } else {
+        yield_now();
+    }
+}
+
 /// gc's procyield(30), a spin's wait between looks.
 pub fn do_spin() {
     for _ in 0..30 {

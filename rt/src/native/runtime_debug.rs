@@ -26,7 +26,7 @@ pub fn readGCStats<D: crate::go::GoUnder<Under = i64> + Zero + Clone + 'static>(
 }
 
 pub fn freeOSMemory() {
-    crate::gc::collect_and_unmap()
+    crate::sched::collect_in_turns(crate::gc::collect_and_unmap)
 }
 
 pub(crate) fn max_stack() -> isize {

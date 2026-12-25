@@ -583,8 +583,7 @@ pub fn NumGoroutine() -> isize {
 /// marks and sweeps, and other goroutines run meanwhile; this collector
 /// stops every thread instead, and the caller yields after it.
 pub fn GC() {
-    crate::gc::collect();
-    crate::sched::yield_now()
+    crate::sched::collect_in_turns(crate::gc::collect)
 }
 
 // Call stacks: the Go frames of the goroutine, from the translator's
