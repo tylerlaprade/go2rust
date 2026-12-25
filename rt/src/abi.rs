@@ -556,6 +556,7 @@ fn made_descriptor(a: &AbiType) -> &'static Type {
         copy: made_copy,
         boxv: made_boxv,
         as_val: made_as_val,
+        rust: std::any::TypeId::of::<Made>(),
         ops: crate::iface::Ops::None,
         ptr: None,
         slice_of: None,
@@ -565,6 +566,8 @@ fn made_descriptor(a: &AbiType) -> &'static Type {
     made.insert(key, t);
     t
 }
+
+struct Made;
 
 #[cold]
 fn made_op() -> ! {

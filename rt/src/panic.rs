@@ -5,7 +5,7 @@ use std::cell::{Cell, RefCell};
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
 
 use crate::func::Frame;
-use crate::iface::{Iface, Kind, Method, Type, Val};
+use crate::iface::{Iface, Kind, Method, Receiver, Type, Val, Wrapper};
 use crate::mem::{Ptr, Zero};
 use crate::native::runtime::{PanicNilError, TypeAssertionError};
 use crate::string::GoString;
@@ -38,14 +38,14 @@ pub struct RtError {
     pub msg: GoString,
 }
 
-fn rterror_error(v: &Val) -> GoString {
-    let e = v.downcast_ref::<RtError>().unwrap();
+fn rterror_error(v: Receiver) -> GoString {
+    let e = v.get::<RtError>();
     GoString::lit_bytes(b"runtime error: ").concat(&e.msg)
 }
-fn plain_error(v: &Val) -> GoString {
-    v.downcast_ref::<RtError>().unwrap().msg
+fn plain_error(v: Receiver) -> GoString {
+    v.get::<RtError>().msg
 }
-fn rterror_marker(_: &Val) {}
+fn rterror_marker(_: Receiver) {}
 
 macro_rules! rt_error_type {
     ($name:ident, $go:expr, $err:expr, $runtime:expr) => {
@@ -56,8 +56,8 @@ macro_rules! rt_error_type {
             kind: Kind::String,
             given_size: 16,
             methods: {
-                const ERROR: Method = Method { name: "Error() string", f: &($err as fn(&Val) -> GoString), typ: <fn(&Val) -> GoString as crate::go::MethodFn>::func_type, bind: crate::go::bind_erased::<fn(&Val) -> GoString>, expr: None };
-                const RUNTIME_ERROR: Method = Method { name: "RuntimeError()", f: &(rterror_marker as fn(&Val)), typ: <fn(&Val) as crate::go::MethodFn>::func_type, bind: crate::go::bind_erased::<fn(&Val)>, expr: None };
+                const ERROR: Method = Method { name: "Error() string", f: Wrapper::new(&($err as fn(Receiver) -> GoString)), typ: <fn(Receiver) -> GoString as crate::go::MethodFn>::func_type, bind: crate::go::bind_erased::<fn(Receiver) -> GoString>, expr: None };
+                const RUNTIME_ERROR: Method = Method { name: "RuntimeError()", f: Wrapper::new(&(rterror_marker as fn(Receiver))), typ: <fn(Receiver) as crate::go::MethodFn>::func_type, bind: crate::go::bind_erased::<fn(Receiver)>, expr: None };
                 if $runtime {
                     &[ERROR, RUNTIME_ERROR]
                 } else {
@@ -86,6 +86,7 @@ macro_rules! rt_error_type {
             copy: crate::iface::copy_erased::<RtError>,
             boxv: crate::iface::box_erased::<RtError>,
             as_val: crate::iface::as_val_erased::<RtError>,
+            rust: std::any::TypeId::of::<RtError>(),
             ops: crate::iface::Ops::None,
             ptr: None,
             slice_of: None,
@@ -119,8 +120,8 @@ pub fn error_value(msg: &str) -> Iface {
     Iface::with_type(&NATIVE_ERROR, RtError { msg: GoString::from_str(msg) })
 }
 
-fn native_error_error(v: &Val) -> GoString {
-    v.downcast_ref::<RtError>().unwrap().msg
+fn native_error_error(v: Receiver) -> GoString {
+    v.get::<RtError>().msg
 }
 
 pub static NATIVE_ERROR: Type = Type {
@@ -129,7 +130,7 @@ pub static NATIVE_ERROR: Type = Type {
     pkg_path: "",
     kind: Kind::Pointer,
     given_size: 8,
-    methods: &[Method { name: "Error() string", f: &(native_error_error as fn(&Val) -> GoString), typ: <fn(&Val) -> GoString as crate::go::MethodFn>::func_type, bind: crate::go::bind_erased::<fn(&Val) -> GoString>, expr: None }],
+    methods: &[Method { name: "Error() string", f: Wrapper::new(&(native_error_error as fn(Receiver) -> GoString)), typ: <fn(Receiver) -> GoString as crate::go::MethodFn>::func_type, bind: crate::go::bind_erased::<fn(Receiver) -> GoString>, expr: None }],
     mnames: &["Error() string"],
     given_eq: None,
     given_hash: None,
@@ -152,6 +153,7 @@ pub static NATIVE_ERROR: Type = Type {
     copy: crate::iface::copy_erased::<RtError>,
     boxv: crate::iface::box_erased::<RtError>,
             as_val: crate::iface::as_val_erased::<RtError>,
+            rust: std::any::TypeId::of::<RtError>(),
     ops: crate::iface::Ops::None,
     ptr: None,
     slice_of: None,
@@ -610,12 +612,12 @@ pub fn goexit() -> ! {
 pub fn panic_text(v: &Iface) -> String {
     let Some(t) = v.t else { return "nil".to_string() };
     if t.method("Error() string").is_some() {
-        let f = v.method::<fn(&Val) -> GoString>("Error() string");
-        return f(v.val()).to_rust_lossy();
+        let f = v.method::<fn(Receiver) -> GoString>("Error() string");
+        return f(v.receiver()).to_rust_lossy();
     }
     if t.method("String() string").is_some() {
-        let f = v.method::<fn(&Val) -> GoString>("String() string");
-        return f(v.val()).to_rust_lossy();
+        let f = v.method::<fn(Receiver) -> GoString>("String() string");
+        return f(v.receiver()).to_rust_lossy();
     }
     let base = crate::print::print_value(v);
     // A defined type's value is printed with its type: main.MyInt(3).

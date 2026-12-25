@@ -677,12 +677,12 @@ impl crate::go::GoType for Error {
 
 impl Error {
     pub fn Error(i: &crate::iface::NonEmpty) -> GoString {
-        let f = i.method::<fn(&crate::iface::Val) -> GoString>(0);
-        f(i.val())
+        let f = i.method::<fn(crate::iface::Receiver) -> GoString>(0);
+        f(i.receiver())
     }
     pub fn RuntimeError(i: &crate::iface::NonEmpty) {
-        let f = i.method::<fn(&crate::iface::Val)>(1);
-        f(i.val())
+        let f = i.method::<fn(crate::iface::Receiver)>(1);
+        f(i.receiver())
     }
 }
 

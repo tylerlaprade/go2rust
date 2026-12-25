@@ -11,13 +11,13 @@ pub struct Shape(pub NonEmpty);
 impl Shape {
     /// Area is in square units.
     pub fn Area(this_: &NonEmpty) -> f64 {
-        let f_ = this_.method::<fn(&gort::Val) -> f64>(0);
-        f_(this_.val())
+        let f_ = this_.method::<fn(gort::Receiver) -> f64>(0);
+        f_(this_.receiver())
     }
     // the length of the outline
     pub fn Perimeter(this_: &NonEmpty) -> f64 {
-        let f_ = this_.method::<fn(&gort::Val) -> f64>(1);
-        f_(this_.val())
+        let f_ = this_.method::<fn(gort::Receiver) -> f64>(1);
+        f_(this_.receiver())
     }
 }
 
@@ -26,16 +26,16 @@ impl Shape {
 pub struct Named(pub NonEmpty);
 impl Named {
     pub fn Area(this_: &NonEmpty) -> f64 {
-        let f_ = this_.method::<fn(&gort::Val) -> f64>(0);
-        f_(this_.val())
+        let f_ = this_.method::<fn(gort::Receiver) -> f64>(0);
+        f_(this_.receiver())
     }
     pub fn Perimeter(this_: &NonEmpty) -> f64 {
-        let f_ = this_.method::<fn(&gort::Val) -> f64>(1);
-        f_(this_.val())
+        let f_ = this_.method::<fn(gort::Receiver) -> f64>(1);
+        f_(this_.receiver())
     }
     pub fn String(this_: &NonEmpty) -> GoString {
-        let f_ = this_.method::<fn(&gort::Val) -> GoString>(2);
-        f_(this_.val())
+        let f_ = this_.method::<fn(gort::Receiver) -> GoString>(2);
+        f_(this_.receiver())
     }
 }
 

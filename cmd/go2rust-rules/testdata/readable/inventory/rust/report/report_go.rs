@@ -15,8 +15,8 @@ pub struct Source(pub NonEmpty);
 impl Source {
     /// Lines returns what to print, in any order.
     pub fn Lines(this_: &NonEmpty) -> gort::Slice<store::Line> {
-        let f_ = this_.method::<fn(&gort::Val) -> gort::Slice<store::Line>>(0);
-        f_(this_.val())
+        let f_ = this_.method::<fn(gort::Receiver) -> gort::Slice<store::Line>>(0);
+        f_(this_.receiver())
     }
 }
 

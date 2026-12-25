@@ -9,7 +9,7 @@ use crate::mem::Gc;
 
 use crate::chan::{Chan, SelectCase};
 use crate::func::Framed;
-use crate::iface::{box_erased, copy_erased, eq_at, hash_at, new_erased, zero_erased, EqualAt, Field, GoHash, HashAt, Iface, Kind, Method, Ops, PtrTo, Type, Val};
+use crate::iface::{box_erased, copy_erased, eq_at, hash_at, new_erased, zero_erased, EqualAt, Field, GoHash, HashAt, Iface, Kind, Method, Ops, PtrTo, Receiver, Type, Val, Wrapper};
 use crate::map::Map;
 use crate::mem::{Ptr, UPtr, Zero};
 use crate::num::{GoInt, C128, C64};
@@ -324,10 +324,8 @@ impl Parts {
 }
 
 impl Method {
-    /// A method entry: `f` is the method's wrapper, a fn pointer whose
-    /// first parameter is the receiver as `&Val`.
     pub fn new<F: MethodFn>(name: &'static str, f: F) -> Method {
-        Method { name, f: Box::leak(Box::new(f)), typ: F::func_type, bind: bind_erased::<F>, expr: None }
+        Method { name, f: Wrapper::new(Box::leak(Box::new(f))), typ: F::func_type, bind: bind_erased::<F>, expr: None }
     }
 
     /// A method entry whose wrapper has more parameters or results than
@@ -337,26 +335,23 @@ impl Method {
         fn no_type() -> &'static Type {
             crate::panic::go_panic(Iface::new(GoString::from_str("go2rust: reflect of a method with more than twelve parameters or results is not supported")))
         }
-        fn no_bind(_: &'static (dyn Any + Send + Sync), _: Gc<Val>) -> Gc<Val> {
+        fn no_bind(_: Wrapper, _: &'static Type, _: Gc<Val>) -> Gc<Val> {
             no_type();
             unreachable!()
         }
-        Method { name, f: Box::leak(Box::new(f)), typ: no_type, bind: no_bind, expr: None }
+        Method { name, f: Wrapper::new(Box::leak(Box::new(f))), typ: no_type, bind: no_bind, expr: None }
     }
 
     /// A method entry of the receiver type Rv, with its method
     /// expression for reflect's Type.Method.
     pub fn of<Rv: GoType, F: MethodFn>(name: &'static str, f: F) -> Method {
-        Method { name, f: Box::leak(Box::new(f)), typ: F::func_type, bind: bind_erased::<F>, expr: Some((F::expr_type::<Rv>, expr_erased::<Rv, F>)) }
+        Method { name, f: Wrapper::new(Box::leak(Box::new(f))), typ: F::func_type, bind: bind_erased::<F>, expr: Some((F::expr_type::<Rv>, expr_erased::<Rv, F>)) }
     }
 }
 
-/// A method's wrapper, `fn(&Val, A…) -> R`, as reflect sees the method:
-/// the function type of its method values, `func(A…) R`, and the method
-/// value of one receiver, a function of that type.
 pub trait MethodFn: Copy + Send + Sync + 'static {
     fn func_type() -> &'static Type;
-    fn bind(self, recv: Gc<Val>) -> Gc<Val>;
+    fn bind(self, of: &'static Type, recv: Gc<Val>) -> Gc<Val>;
     /// The method expression's function type, func(Rv, A…) R, for a
     /// receiver of type Rv.
     fn expr_type<Rv: GoType>() -> &'static Type;
@@ -365,14 +360,14 @@ pub trait MethodFn: Copy + Send + Sync + 'static {
     fn expr<Rv: GoType>(self) -> Gc<Val>;
 }
 
-/// MethodFn::expr for a Method's wrapper, kept as Any.
-pub fn expr_erased<Rv: GoType, F: MethodFn>(f: &'static (dyn Any + Send + Sync)) -> Gc<Val> {
-    f.downcast_ref::<F>().expect("go2rust: a method wrapper of another type").expr::<Rv>()
+/// MethodFn::expr for a Method's wrapper
+pub fn expr_erased<Rv: GoType, F: MethodFn>(f: Wrapper) -> Gc<Val> {
+    f.get::<F>().expect("go2rust: a method wrapper of another type").expr::<Rv>()
 }
 
-/// MethodFn::bind for a Method's wrapper, kept as Any.
-pub fn bind_erased<F: MethodFn>(f: &'static (dyn Any + Send + Sync), recv: Gc<Val>) -> Gc<Val> {
-    f.downcast_ref::<F>().expect("go2rust: a method wrapper of another type").bind(recv)
+/// MethodFn::bind for a Method's wrapper
+pub fn bind_erased<F: MethodFn>(f: Wrapper, of: &'static Type, recv: Gc<Val>) -> Gc<Val> {
+    f.get::<F>().expect("go2rust: a method wrapper of another type").bind(of, recv)
 }
 
 macro_rules! method_fns {
@@ -393,18 +388,18 @@ macro_rules! method_fns {
     // One result type (`()` for none), or a tuple of several.
     (@impl [$($p:ident),*] $($r:ident),*; $res:ty) => {
         #[allow(non_snake_case)]
-        impl<$($p: GoType,)* $($r: GoType),*> MethodFn for fn(&Val $(, $p)*) -> $res {
+        impl<$($p: GoType,)* $($r: GoType),*> MethodFn for fn(Receiver $(, $p)*) -> $res {
             fn func_type() -> &'static Type {
                 <crate::func::Func<dyn Fn($($p),*) -> $res + Send + Sync> as GoType>::go_type()
             }
-            fn bind(self, recv: Gc<Val>) -> Gc<Val> {
-                crate::mem::boxed(crate::func::Func::<dyn Fn($($p),*) -> $res + Send + Sync>::any_method(move |$($p: $p),*| -> $res { self(&*recv $(, $p)*) }))
+            fn bind(self, of: &'static Type, recv: Gc<Val>) -> Gc<Val> {
+                crate::mem::boxed(crate::func::Func::<dyn Fn($($p),*) -> $res + Send + Sync>::any_method(move |$($p: $p),*| -> $res { self(Receiver::boxed(of, &*recv) $(, $p)*) }))
             }
             fn expr_type<Rv: GoType>() -> &'static Type {
                 <crate::func::Func<dyn Fn(Rv $(, $p)*) -> $res + Send + Sync> as GoType>::go_type()
             }
             fn expr<Rv: GoType>(self) -> Gc<Val> {
-                crate::mem::boxed(crate::func::Func::<dyn Fn(Rv $(, $p)*) -> $res + Send + Sync>::any_method(move |rv: Rv $(, $p: $p)*| -> $res { self(&rv $(, $p)*) }))
+                crate::mem::boxed(crate::func::Func::<dyn Fn(Rv $(, $p)*) -> $res + Send + Sync>::any_method(move |rv: Rv $(, $p: $p)*| -> $res { self(Receiver::new(&rv) $(, $p)*) }))
             }
         }
     };
@@ -581,6 +576,7 @@ struct ValueLayout {
     copy: unsafe fn(*mut u8, *const u8),
     boxv: unsafe fn(*const u8) -> Gc<Val>,
     as_val: unsafe fn(*const u8) -> &'static Val,
+    rust: std::any::TypeId,
 }
 
 fn layout<T: GoType + Zero>() -> &'static ValueLayout {
@@ -591,6 +587,7 @@ fn layout<T: GoType + Zero>() -> &'static ValueLayout {
             copy: copy_erased::<T>,
             boxv: box_erased::<T>,
             as_val: crate::iface::as_val_erased::<T>,
+            rust: std::any::TypeId::of::<T>(),
         }
     }
 }
@@ -656,6 +653,7 @@ fn build(layout: &ValueLayout, name: String, pkg_path: &'static str, kind: Kind,
         copy: layout.copy,
         boxv: layout.boxv,
         as_val: layout.as_val,
+        rust: layout.rust,
         ops,
         ptr,
         slice_of,
@@ -2155,8 +2153,8 @@ impl GoType for error {
 #[allow(non_snake_case)]
 impl error {
     pub fn Error(i: &crate::iface::NonEmpty) -> GoString {
-        let f = i.method::<fn(&Val) -> GoString>(0);
-        f(i.val())
+        let f = i.method::<fn(Receiver) -> GoString>(0);
+        f(i.receiver())
     }
 }
 

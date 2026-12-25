@@ -47,12 +47,12 @@ impl SyntaxError {
 pub struct Node(pub NonEmpty);
 impl Node {
     pub fn Eval(this_: &NonEmpty, a0_: gort::Map<GoString, f64>) -> f64 {
-        let f_ = this_.method::<fn(&gort::Val, gort::Map<GoString, f64>) -> f64>(0);
-        f_(this_.val(), a0_)
+        let f_ = this_.method::<fn(gort::Receiver, gort::Map<GoString, f64>) -> f64>(0);
+        f_(this_.receiver(), a0_)
     }
     pub fn String(this_: &NonEmpty) -> GoString {
-        let f_ = this_.method::<fn(&gort::Val) -> GoString>(1);
-        f_(this_.val())
+        let f_ = this_.method::<fn(gort::Receiver) -> GoString>(1);
+        f_(this_.receiver())
     }
 }
 

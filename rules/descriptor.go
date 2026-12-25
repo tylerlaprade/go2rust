@@ -202,9 +202,9 @@ func (e *Emitter) methodWrapper(sel *types.Selection, rustSelf, ptr, name, tpara
 		as = append(as, a)
 	}
 	res := e.tupleType(sig.Results())
-	fnType := fmt.Sprintf("fn(&gort::Val%s) -> %s", prefixComma(ts), res)
-	body := e.selectedCall(sel, nil, fmt.Sprintf("*r_.downcast_ref::<%s>().unwrap()", rustSelf), as)
-	w := fmt.Sprintf("fn %s%s(r_: &gort::Val%s) -> %s {\n    %s\n}\n", wrapperName(name, ptr, m.Name()), tparams, prefixComma(ps), res, body)
+	fnType := fmt.Sprintf("fn(gort::Receiver%s) -> %s", prefixComma(ts), res)
+	body := e.selectedCall(sel, nil, fmt.Sprintf("*r_.get::<%s>()", rustSelf), as)
+	w := fmt.Sprintf("fn %s%s(r_: gort::Receiver%s) -> %s {\n    %s\n}\n", wrapperName(name, ptr, m.Name()), tparams, prefixComma(ps), res, body)
 	return w, fnType
 }
 

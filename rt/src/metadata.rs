@@ -121,8 +121,8 @@ macro_rules! go_metadata {
     (@entry $out:ident value pointer $($rest:tt)*) => {};
     (@entry $out:ident $table:ident $how:ident $opaque:tt $owner:tt $pkg:literal $m:ident $($go:literal)?
         ($($a:ident: $at:ty),*) -> $ret:ty = $key:literal $($path:tt)?) => {{
-        let f_: fn(&$crate::Val, $($at),*) -> $ret = |r_, $($a),*| {
-            let receiver_ = *r_.downcast_ref::<$crate::go_metadata!(@receiver $table)>().unwrap();
+        let f_: fn($crate::Receiver, $($at),*) -> $ret = |r_, $($a),*| {
+            let receiver_ = *r_.get::<$crate::go_metadata!(@receiver $table)>();
             $crate::go_metadata!(@call $table $how receiver_ $owner $pkg $m $($go)? ($($a),*) $($path)?)
         };
         $out.push($crate::go_metadata!(@method $opaque $table $key f_));

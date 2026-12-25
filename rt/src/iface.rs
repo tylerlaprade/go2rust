@@ -44,26 +44,68 @@ pub enum Kind {
     UnsafePointer,
 }
 
-/// A method of a type, called through an interface. `f` is a function
-/// whose first parameter is the receiver as `&Val`; the caller knows the
-/// rest of its signature and converts it back.
 pub struct Method {
     /// The method's key: its name, qualified by its package path when
     /// unexported, and its signature, as in "Unwrap() []error". Go's
     /// interfaces match a method by both.
     pub name: &'static str,
-    /// The method's wrapper, a fn pointer whose first parameter is the
-    /// receiver as `&Val`, kept as Any: a caller gets it back only as the
-    /// function type it was made with (Iface::method).
-    pub f: &'static (dyn std::any::Any + Send + Sync),
+    pub f: Wrapper,
     /// The function type of the method's values (crate::go::MethodFn).
     pub typ: fn() -> &'static Type,
     /// The method value of a receiver, boxed as `typ`, from `f`.
-    pub bind: fn(&'static (dyn std::any::Any + Send + Sync), Gc<Val>) -> Gc<Val>,
+    pub bind: fn(Wrapper, &'static Type, Gc<Val>) -> Gc<Val>,
     /// The method expression's function type, func(Recv, A…) R, and the
     /// method expression from `f` (crate::go::MethodFn::expr), when the
     /// entry knows its receiver type (Method::of).
-    pub expr: Option<(fn() -> &'static Type, fn(&'static (dyn std::any::Any + Send + Sync)) -> Gc<Val>)>,
+    pub expr: Option<(fn() -> &'static Type, fn(Wrapper) -> Gc<Val>)>,
+}
+
+#[derive(Clone, Copy)]
+pub struct Wrapper {
+    f: &'static (dyn std::any::Any + Send + Sync),
+    signature: std::any::TypeId,
+}
+
+impl Wrapper {
+    pub const fn new<F: Copy + Send + Sync + 'static>(f: &'static F) -> Wrapper {
+        Wrapper { f, signature: std::any::TypeId::of::<F>() }
+    }
+
+    #[inline]
+    pub fn get<F: Copy + 'static>(self) -> Option<F> {
+        (self.signature == std::any::TypeId::of::<F>()).then(|| unsafe { *std::ptr::from_ref(self.f).cast::<F>() })
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct Receiver<'a> {
+    at: *const u8,
+    rust: &'static std::any::TypeId,
+    lives: std::marker::PhantomData<&'a ()>,
+}
+
+impl<'a> Receiver<'a> {
+    pub fn new<T: 'static>(v: &'a T) -> Self {
+        Receiver { at: std::ptr::from_ref(v).cast(), rust: const { &std::any::TypeId::of::<T>() }, lives: std::marker::PhantomData }
+    }
+
+    pub fn boxed(t: &'static Type, v: &'a Val) -> Self {
+        t.holds(v.type_id());
+        Receiver { at: std::ptr::from_ref(v).cast(), rust: &t.rust, lives: std::marker::PhantomData }
+    }
+
+    #[inline]
+    pub fn get<T: 'static>(self) -> &'a T {
+        if *self.rust != std::any::TypeId::of::<T>() {
+            wrong_receiver(std::any::type_name::<T>())
+        }
+        unsafe { &*self.at.cast::<T>() }
+    }
+}
+
+#[cold]
+fn wrong_receiver(want: &str) -> ! {
+    panic!("go2rust: a method of {want} called on a value of another type")
 }
 
 /// A field of a struct type.
@@ -134,6 +176,7 @@ pub struct Type {
     /// The value at an address as a Val: what an interface's data word
     /// points to, seen as its type.
     pub as_val: unsafe fn(p: *const u8) -> &'static Val,
+    pub(crate) rust: std::any::TypeId,
     /// What reflect does to a slice, map or channel of the type.
     pub ops: Ops,
     /// `*T` and `new(T)`, for reflect.PointerTo, New and Addr.
@@ -233,6 +276,18 @@ pub enum Ops {
 }
 
 impl Type {
+    #[inline]
+    fn holds(&self, rust: std::any::TypeId) {
+        if self.rust != rust {
+            self.refuse()
+        }
+    }
+
+    #[cold]
+    fn refuse(&self) -> ! {
+        panic!("go2rust: a value of another type used as a {}", self.name)
+    }
+
     /// A func type's signature, parameters, results and operations: its
     /// own, or a named func type's underlying one's. A named func type's
     /// are found when first asked for, so that a type such as
@@ -248,7 +303,7 @@ impl Type {
     /// The method with this key ("Unwrap() []error"). A method of a
     /// generic type whose signature mentions the type's parameters is
     /// listed by its name alone, which then stands for any signature.
-    pub fn method(&'static self, key: &str) -> Option<&'static (dyn std::any::Any + Send + Sync)> {
+    pub fn method(&'static self, key: &str) -> Option<Wrapper> {
         self.method_entry(key).map(|m| m.f)
     }
 
@@ -442,8 +497,8 @@ impl<T: GoHash, const N: usize> GoHash for [T; N] {
 pub struct Iface {
     /// The dynamic type, as Go's first word holds it: its abi data
     /// (crate::abi), through which its runtime descriptor is read.
-    pub t: Option<&'static crate::abi::AbiType>,
-    pub w: *const u8,
+    pub(crate) t: Option<&'static crate::abi::AbiType>,
+    pub(crate) w: *const u8,
 }
 
 unsafe impl Send for Iface {}
@@ -522,6 +577,7 @@ impl Iface {
     /// Boxes `v`, a value of type `t`.
     #[inline]
     pub fn with_type<T: Any + Send + Sync + Zero>(t: &'static Type, v: T) -> Iface {
+        t.holds(std::any::TypeId::of::<T>());
         if t.direct {
             assert_eq!(std::mem::size_of::<T>(), std::mem::size_of::<*const u8>(), "go2rust: {} is not one word", t.name);
             let v = std::mem::ManuallyDrop::new(v);
@@ -544,6 +600,7 @@ impl Iface {
     #[inline]
     /// An interface value from a descriptor and an already boxed value.
     pub fn with_type_arc(t: &'static Type, v: Gc<Val>) -> Iface {
+        t.holds((*v).type_id());
         let p = Gc::as_ptr(&v) as *const u8;
         if t.direct {
             // SAFETY: the box holds one pointer, the data word itself.
@@ -588,6 +645,12 @@ impl Iface {
 
     /// The value, for calling a method on it. A nil interface panics.
     #[inline]
+    pub fn receiver(&self) -> Receiver<'_> {
+        let Some(t) = self.ty() else { crate::panic::nil_deref() };
+        Receiver { at: value_addr(Some(t), &self.w), rust: &t.rust, lives: std::marker::PhantomData }
+    }
+
+    #[inline]
     pub fn val(&self) -> &Val {
         match self.t {
             // SAFETY: as val_opt.
@@ -598,13 +661,10 @@ impl Iface {
 
     /// The method `name` of the dynamic type. A nil interface panics.
     #[inline]
-    /// The dynamic type's method with this key, as the function type F,
-    /// `fn(&Val, A…) -> R`: what an interface's method calls. A nil
-    /// interface panics as Go's does.
     pub fn method<F: Copy + 'static>(&self, name: &str) -> F {
         let Some(t) = self.t else { crate::panic::nil_deref() };
-        match t.method(name).map(|f| f.downcast_ref::<F>()) {
-            Some(Some(f)) => *f,
+        match t.method(name).map(|f| f.get::<F>()) {
+            Some(Some(f)) => f,
             Some(None) => panic!("go2rust: the method {} of {} is not a {}", name, t.name, std::any::type_name::<F>()),
             None => panic!("go2rust: {} has no method {}", t.name, name),
         }
@@ -668,8 +728,8 @@ impl Iface {
 #[derive(Clone, Copy)]
 #[repr(C)]
 pub struct NonEmpty {
-    pub tab: Option<&'static crate::abi::ITab>,
-    pub w: *const u8,
+    pub(crate) tab: Option<&'static crate::abi::ITab>,
+    pub(crate) w: *const u8,
 }
 
 unsafe impl Send for NonEmpty {}
@@ -700,6 +760,10 @@ impl NonEmpty {
                 None => panic!("go2rust: {} does not implement {}", t.name, inter.name),
             },
         }
+    }
+
+    pub fn itab(&self) -> Option<&'static crate::abi::ITab> {
+        self.tab
     }
 
     /// The same value as `any`: its dynamic type and data word.
@@ -734,6 +798,12 @@ impl NonEmpty {
 
     /// The value, for calling a method on it. A nil interface panics.
     #[inline]
+    pub fn receiver(&self) -> Receiver<'_> {
+        let Some(t) = self.ty() else { crate::panic::nil_deref() };
+        Receiver { at: value_addr(Some(t), &self.w), rust: &t.rust, lives: std::marker::PhantomData }
+    }
+
+    #[inline]
     pub fn val(&self) -> &Val {
         match self.val_opt() {
             Some(v) => v,
@@ -741,15 +811,12 @@ impl NonEmpty {
         }
     }
 
-    /// The dynamic type's method for the interface's `i`th method, in
-    /// sorted order, as the function type F, `fn(&Val, A…) -> R`. A nil
-    /// interface panics as Go's does.
     #[inline]
     pub fn method<F: Copy + 'static>(&self, i: usize) -> F {
         let Some(tab) = self.tab else { crate::panic::nil_deref() };
         let m = tab.method(i);
-        match m.f.downcast_ref::<F>() {
-            Some(f) => *f,
+        match m.f.get::<F>() {
+            Some(f) => f,
             None => panic!("go2rust: the method {} of {} is not a {}", m.name, tab.dyn_type().name, std::any::type_name::<F>()),
         }
     }

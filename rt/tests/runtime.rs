@@ -137,16 +137,34 @@ fn itabs() {
     assert!(std::ptr::eq(tab.dyn_type(), t));
     let m = tab.method(0);
     assert_eq!(m.name, "Error() string");
-    let f = m.f.downcast_ref::<fn(&gort::iface::Val) -> gort::GoString>().expect("Error's wrapper");
-    assert_eq!(f(e.val()).as_bytes(), b"boom");
+    let f = m.f.get::<fn(gort::Receiver) -> gort::GoString>().expect("Error's wrapper");
+    assert_eq!(f(e.receiver()).as_bytes(), b"boom");
     assert!(std::ptr::eq(itab(inter, t).unwrap(), tab));
     assert!(itab(inter, <isize as GoType>::go_type()).is_none());
 
     // A value of the interface type: its itab and the data word.
     let v = gort::NonEmpty::of(e, inter);
-    assert!(std::ptr::eq(v.tab.unwrap(), tab));
-    assert_eq!(v.method::<fn(&gort::iface::Val) -> gort::GoString>(0)(v.val()).as_bytes(), b"boom");
+    assert!(std::ptr::eq(v.itab().unwrap(), tab));
+    assert_eq!(v.method::<fn(gort::Receiver) -> gort::GoString>(0)(v.receiver()).as_bytes(), b"boom");
     assert!(std::ptr::eq(v.to_any().ty().unwrap(), t) && v.to_any().data_ptr() == e.data_ptr());
+
+    let refuses = |call: &dyn Fn()| std::panic::catch_unwind(std::panic::AssertUnwindSafe(call)).is_err();
+    let other = gort::Iface::new(7isize);
+    assert!(m.f.get::<fn(gort::Receiver) -> isize>().is_none() && m.f.get::<usize>().is_none());
+    let int = <isize as GoType>::go_type();
+    let pointer = <gort::UPtr as GoType>::go_type();
+    assert!(refuses(&|| { let _ = v.method::<fn(gort::Receiver) -> isize>(0); }));
+    assert!(refuses(&|| { let _ = f(other.receiver()); }));
+    assert!(refuses(&|| { let _ = f(gort::Receiver::new(&7isize)); }));
+    assert!(refuses(&|| { let _ = f(gort::Receiver::boxed(int, other.val())); }));
+    assert!(refuses(&|| { let _ = gort::Receiver::boxed(t, other.val()); }));
+    assert!(refuses(&|| { let _ = gort::Iface::with_type(t, 7isize); }));
+    assert!(refuses(&|| { let _ = gort::Iface::with_type(pointer, 7isize); }));
+    assert!(refuses(&|| { let _ = gort::Iface::with_type_arc(t, gort::mem::boxed(7isize)); }));
+    assert!(refuses(&|| { let _ = gort::Iface::with_type_arc(pointer, gort::mem::boxed(7isize)); }));
+    assert_eq!(*gort::Iface::with_type(int, 7isize).receiver().get::<isize>(), 7);
+    assert_eq!(*gort::Iface::with_type_arc(int, gort::mem::boxed(7isize)).receiver().get::<isize>(), 7);
+    assert_eq!(*other.receiver().get::<isize>(), 7);
     assert!(gort::NonEmpty::of(gort::Iface::default(), inter).is_nil());
 
     // The table grows past its first size and finds what it held: 584
@@ -340,11 +358,11 @@ mod abi_data {
     pub fn pointers_are_direct() {
         let x = Ptr::new(5isize);
         let i = gort::iface::Iface::new(x);
-        assert_eq!(i.w, x.raw() as *const u8, "a pointer is its interface's data word");
-        assert!(i.t.unwrap().tflag & TFLAG_DIRECT_IFACE != 0);
+        assert_eq!(i.data_ptr(), x.raw() as *const u8, "a pointer is its interface's data word");
+        assert!(i.ty().unwrap().abi().tflag & TFLAG_DIRECT_IFACE != 0);
         assert_eq!(i.val_opt().and_then(|v| v.downcast_ref::<Ptr<isize>>()).map(|p| p.load()), Some(5));
         let s = gort::iface::Iface::new(GoString::lit("s"));
-        assert!(s.t.unwrap().tflag & TFLAG_DIRECT_IFACE == 0);
+        assert!(s.ty().unwrap().abi().tflag & TFLAG_DIRECT_IFACE == 0);
     }
 
     pub fn methods_are_in_the_uncommon_type() {
