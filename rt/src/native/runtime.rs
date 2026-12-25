@@ -248,11 +248,11 @@ impl synctestDeadlockError {
 #[derive(Clone, Copy)]
 #[repr(C)]
 pub struct Pinner {
-    pub refs: crate::slice::Slice<Iface>,
+    pub pinner: Ptr<crate::slice::Slice<Iface>>,
 }
 
-crate::go_metadata!(struct Pinner ("runtime.Pinner", "runtime", std::mem::size_of::<Self>(), plain) {
-    private refs: crate::slice::Slice<Iface>,
+crate::go_metadata!(struct Pinner ("runtime.Pinner", "runtime", std::mem::size_of::<Self>(), comparable) {
+    private pinner: Ptr<crate::slice::Slice<Iface>>,
 }
     runtime
 );
@@ -265,10 +265,18 @@ impl Pinner {
             Some(t) if !matches!(t.kind, Kind::Pointer | Kind::UnsafePointer) => crate::panic::runtime_error(&format!("runtime.Pinner: argument is not a pointer: {}", t.name)),
             Some(_) => {}
         }
-        crate::set!(p.refs = crate::get!(p.refs).append(&[pointer]));
+        if crate::get!(p.pinner).is_nil() {
+            crate::set!(p.pinner = Ptr::new(Zero::zero()));
+        }
+        let refs = crate::get!(p.pinner);
+        refs.store(refs.load().append(&[pointer]));
     }
     pub fn Unpin(p: Ptr<Pinner>) {
-        crate::set!(p.refs = Zero::zero());
+        let refs = crate::get!(p.pinner);
+        if !refs.is_nil() {
+            refs.store(Zero::zero());
+            crate::set!(p.pinner = Zero::zero());
+        }
     }
 }
 

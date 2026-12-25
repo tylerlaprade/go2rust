@@ -10863,6 +10863,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/types_declared_in_generic_functions"
 }
 
+@test "XFAIL: types_defined_from_the_runtimes_structs" {
+    run_xfail_test "tests/XFAIL/types_defined_from_the_runtimes_structs"
+}
+
 @test "XFAIL: types_made_by_reflect" {
     run_xfail_test "tests/XFAIL/types_made_by_reflect"
 }

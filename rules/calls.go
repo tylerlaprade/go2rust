@@ -301,7 +301,7 @@ func (e *Emitter) receiver(x ast.Expr, sel *types.Selection) (string, []string) 
 				v, t = placed(x.End(), v+".load()"), pt.Elem()
 			}
 			st := core(t).(*types.Struct)
-			v = v + "." + fieldIdent(st, i)
+			v = v + fieldStep(t, st, i)
 			t = st.Field(i).Type()
 		}
 		if _, ok := core(t).(*types.Pointer); ok && !ptrRecv {

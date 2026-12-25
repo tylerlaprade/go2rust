@@ -389,7 +389,7 @@ func (e *Emitter) selector(x *ast.SelectorExpr) string {
 		t := e.typeOf(x.X)
 		for _, i := range sel.Index() {
 			st := core(t).(*types.Struct)
-			v = "(" + v + ")." + fieldIdent(st, i)
+			v = "(" + v + ")" + fieldStep(t, st, i)
 			t = st.Field(i).Type()
 		}
 		return v
@@ -636,12 +636,12 @@ func (e *Emitter) convertValue(v string, src, target types.Type) string {
 	if tp, ok := types.Unalias(target).(*types.TypeParam); ok && coreType(tp) != nil && !isTypeParam(src) {
 		return e.wrap(e.convertValue(v, src, coreType(tp)), target)
 	}
-	if isNewtype(target) && !isNewtype(src) && !types.Identical(src, target) {
+	if isNewtype(target) && !isNewtype(src) && !types.Identical(src, target) && runtimeStruct(target) == nil {
 		if _, srcNamed := types.Unalias(src).(*types.Named); !srcNamed {
 			return e.wrap(v, target)
 		}
 	}
-	if isNewtype(src) && !isNewtype(target) {
+	if isNewtype(src) && !isNewtype(target) && runtimeStruct(src) == nil {
 		if _, tgtNamed := types.Unalias(target).(*types.Named); !tgtNamed {
 			return v + ".0"
 		}
@@ -650,6 +650,13 @@ func (e *Emitter) convertValue(v string, src, target types.Type) string {
 		return e.wrap(r, target)
 	}
 	return v
+}
+
+func runtimeOr(base *types.Named, t types.Type) types.Type {
+	if base != nil {
+		return base
+	}
+	return t
 }
 
 // chanDirection converts a channel to a channel type's direction:
@@ -700,7 +707,7 @@ func (e *Emitter) sameMemory(v string, from, to types.Type) (string, bool) {
 	}
 	// A type parameter's value is its core struct's here: under and
 	// wrap reshape it.
-	from, to = structCore(from), structCore(to)
+	from, to = runtimeOr(runtimeStruct(from), structCore(from)), runtimeOr(runtimeStruct(to), structCore(to))
 	fs, ok := core(from).(*types.Struct)
 	if !ok || types.Identical(from, to) {
 		return v, false

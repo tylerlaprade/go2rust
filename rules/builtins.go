@@ -200,7 +200,7 @@ func (e *Emitter) goAlignOf(t types.Type) string {
 // struct or array type's depends on its type arguments: the runtime
 // works it out from the type's parts.
 func (e *Emitter) goSize(n *types.Named) string {
-	if len(facts.TypeParamsOf(n)) > 0 {
+	if len(facts.TypeParamsOf(n)) > 0 && runtimeStruct(n) == nil {
 		switch n.Underlying().(type) {
 		case *types.Struct, *types.Array:
 			return "gort::SIZE_FROM_PARTS"
@@ -403,6 +403,9 @@ func (e *Emitter) structLit(x *ast.CompositeLit, t types.Type, st *types.Struct)
 		// A literal of a type parameter whose core type is a struct: the
 		// unnamed struct's, reshaped (4.8).
 		return e.wrap(e.structLit(x, st, st), t)
+	}
+	if base := runtimeStruct(t); base != nil {
+		return e.wrap(e.structLit(x, base, st), t)
 	}
 	var fields []string
 	for i, el := range x.Elts {

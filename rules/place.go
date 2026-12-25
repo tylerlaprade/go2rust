@@ -79,7 +79,7 @@ func (e *Emitter) fieldPlace(base ast.Expr, indexes []int) (pre []string, root, 
 	}
 	for k, i := range indexes {
 		st := core(t).(*types.Struct)
-		path += "." + fieldIdent(st, i)
+		path += fieldStep(t, st, i)
 		t = st.Field(i).Type()
 		if k < len(indexes)-1 {
 			if pt, isPtr := core(t).(*types.Pointer); isPtr {

@@ -117,6 +117,7 @@ fn wrong_receiver(want: &str) -> ! {
 }
 
 /// A field of a struct type.
+#[derive(Clone, Copy)]
 pub struct Field {
     pub name: &'static str,
     /// The field's type, found when first asked for: a struct may contain

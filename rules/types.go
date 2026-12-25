@@ -1308,8 +1308,8 @@ func (e *Emitter) zeroValue(t types.Type) string {
 }
 
 // isNewtype reports a type that is a Rust newtype of its underlying
-// type: a defined type that is not a struct, or uintptr, which Rust would
-// not tell from uint.
+// type: a defined type that is not a struct, a type defined from one of
+// the runtime's structs, or uintptr, which Rust would not tell from uint.
 func isNewtype(t types.Type) bool {
 	if isUintptr(t) {
 		return true
@@ -1320,7 +1320,63 @@ func isNewtype(t types.Type) bool {
 	}
 	_, isStruct := n.Underlying().(*types.Struct)
 	_, isIface := n.Underlying().(*types.Interface)
-	return !isStruct && !isIface
+	return !isStruct && !isIface || runtimeStruct(n) != nil
+}
+
+// runtimeStruct is the runtime's struct type that t is defined from, as
+// sync.Mutex for type T sync.Mutex, or nil. The runtime's structs need
+// not have the fields of Go's, so such a type holds the runtime's (4.8).
+// Its fields are of the runtime's package, which no struct type written
+// in another package has.
+func runtimeStruct(t types.Type) *types.Named {
+	n, ok := types.Unalias(t).(*types.Named)
+	if !ok || n.Obj().Pkg() == nil || NativePackage(n.Obj().Pkg().Path()) {
+		return nil
+	}
+	st, ok := n.Underlying().(*types.Struct)
+	if !ok || st.NumFields() == 0 || !NativePackage(st.Field(0).Pkg().Path()) {
+		return nil
+	}
+	scope := st.Field(0).Pkg().Scope()
+	for _, name := range scope.Names() {
+		tn, ok := scope.Lookup(name).(*types.TypeName)
+		if !ok || tn.IsAlias() {
+			continue
+		}
+		base := tn.Type().(*types.Named)
+		bst, ok := base.Underlying().(*types.Struct)
+		if !ok || bst.NumFields() == 0 || bst.Field(0) != st.Field(0).Origin() {
+			continue
+		}
+		if base.TypeParams().Len() == 0 {
+			return base
+		}
+		args := make([]types.Type, base.TypeParams().Len())
+		for i := range bst.NumFields() {
+			bindTypeArgs(bst.Field(i).Type(), st.Field(i).Type(), args)
+		}
+		if inst, err := types.Instantiate(nil, base, args, false); err == nil {
+			return inst.(*types.Named)
+		}
+	}
+	return nil
+}
+
+// bindTypeArgs finds the type arguments that make a generic struct's
+// field type, a pointer to a type parameter or an array of those, t.
+func bindTypeArgs(generic, t types.Type, args []types.Type) {
+	switch g := generic.(type) {
+	case *types.TypeParam:
+		args[g.Index()] = t
+	case *types.Pointer:
+		if p, ok := t.(*types.Pointer); ok {
+			bindTypeArgs(g.Elem(), p.Elem(), args)
+		}
+	case *types.Array:
+		if a, ok := t.(*types.Array); ok {
+			bindTypeArgs(g.Elem(), a.Elem(), args)
+		}
+	}
 }
 
 func isUintptr(t types.Type) bool {

@@ -256,8 +256,8 @@ func (e *Emitter) selectedCall(sel *types.Selection, id *ast.Ident, recv string,
 	var fields string
 	for _, i := range path {
 		st := core(t).(*types.Struct)
+		field := fieldStep(t, st, i)
 		t = st.Field(i).Type()
-		field := "." + fieldIdent(st, i)
 		if isPtr {
 			fields += field
 		} else {
@@ -383,6 +383,9 @@ func kindOf(t types.Type) string {
 // key, what reflect does to a slice, map or channel, and a func type's
 // signature.
 func (e *Emitter) typeParts(t types.Type) string {
+	if base := runtimeStruct(t); base != nil {
+		return "gort::Parts::fields_of::<" + e.rustType(base) + ">()"
+	}
 	switch u := core(t).(type) {
 	case *types.Pointer:
 		return "gort::Parts::Elem(<" + e.rustType(u.Elem()) + " as GoType>::go_type)"

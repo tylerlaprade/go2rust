@@ -604,58 +604,64 @@ func (e *Emitter) typeSpec(s *ast.TypeSpec) (string, string) {
 	name := e.objName(obj)
 	// A generic type is declared without bounds; its impls carry them.
 	tparams := typeArgsOf(named)
+	base := runtimeStruct(named)
 	switch u := named.Underlying().(type) {
 	case *types.Struct:
-		decl, support := e.structDecl(name, tparams, u, named, s.Type)
-		return doc + decl, support
+		if base == nil {
+			decl, support := e.structDecl(name, tparams, u, named, s.Type)
+			return doc + decl, support
+		}
 	case *types.Interface:
 		decl, support := e.interfaceDecl(name, u, named, s.Type)
 		return doc + decl, support
-	default:
-		flags := ""
-		if types.Comparable(u) {
-			flags += ", compare"
-		}
-		if b, ok := u.(*types.Basic); ok && b.Info()&types.IsOrdered != 0 {
-			flags += ", order"
-		}
-		switch u := u.(type) {
-		case *types.Array:
-			flags += ", array"
-		case *types.Slice:
-			flags += ", seq"
-		case *types.Pointer:
-			if _, ok := u.Elem().Underlying().(*types.Array); ok {
-				flags += ", seq"
-			}
-		}
-		if b, ok := u.(*types.Basic); ok {
-			switch {
-			case b.Info()&types.IsNumeric != 0 && len(facts.TypeParamsOf(named)) == 0:
-				flags += ", number"
-				if b.Info()&types.IsInteger != 0 {
-					flags += ", integer"
-				}
-			case b.Info()&(types.IsNumeric|types.IsString) != 0:
-				flags += ", add"
-			}
-		}
-		inner := e.rustType(u)
-		if b, ok := u.(*types.Basic); ok {
-			inner = basicType(b)
-		}
-		marker, marked := "", ""
-		if newtypeMarked(named) {
-			// A type parameter the underlying type leaves unused, as in
-			// type ID[T any] int, is held by a marker.
-			marker = fmt.Sprintf(", pub std::marker::PhantomData<fn() -> (%s,)>", strings.Trim(tparams, "<>"))
-			marked = " marked"
-		}
-		decl := fmt.Sprintf("%s#[derive(Clone, Copy)]\n#[repr(transparent)]\npub struct %s%s(pub %s%s);\n\n", doc, name, tparams, inner, marker)
-		support := fmt.Sprintf("go_metadata! {\n    newtype %s%s(%s, %s)\n    %s%s => %s;\n%s}\n\n",
-			e.metadataName(named), marked, e.metadataHeader(named), kindOf(named), inner, flags, e.typeParts(named), e.goTypeImpls(named))
-		return decl, support
 	}
+	u := named.Underlying()
+	flags := ""
+	if types.Comparable(u) {
+		flags += ", compare"
+	}
+	if b, ok := u.(*types.Basic); ok && b.Info()&types.IsOrdered != 0 {
+		flags += ", order"
+	}
+	switch u := u.(type) {
+	case *types.Array:
+		flags += ", array"
+	case *types.Slice:
+		flags += ", seq"
+	case *types.Pointer:
+		if _, ok := u.Elem().Underlying().(*types.Array); ok {
+			flags += ", seq"
+		}
+	}
+	if b, ok := u.(*types.Basic); ok {
+		switch {
+		case b.Info()&types.IsNumeric != 0 && len(facts.TypeParamsOf(named)) == 0:
+			flags += ", number"
+			if b.Info()&types.IsInteger != 0 {
+				flags += ", integer"
+			}
+		case b.Info()&(types.IsNumeric|types.IsString) != 0:
+			flags += ", add"
+		}
+	}
+	inner := e.rustType(u)
+	if b, ok := u.(*types.Basic); ok {
+		inner = basicType(b)
+	}
+	if base != nil {
+		inner = e.rustType(base)
+	}
+	marker, marked := "", ""
+	if newtypeMarked(named) {
+		// A type parameter the underlying type leaves unused, as in
+		// type ID[T any] int, is held by a marker.
+		marker = fmt.Sprintf(", pub std::marker::PhantomData<fn() -> (%s,)>", strings.Trim(tparams, "<>"))
+		marked = " marked"
+	}
+	decl := fmt.Sprintf("%s#[derive(Clone, Copy)]\n#[repr(transparent)]\npub struct %s%s(pub %s%s);\n\n", doc, name, tparams, inner, marker)
+	support := fmt.Sprintf("go_metadata! {\n    newtype %s%s(%s, %s)\n    %s%s => %s;\n%s}\n\n",
+		e.metadataName(named), marked, e.metadataHeader(named), kindOf(named), inner, flags, e.typeParts(named), e.goTypeImpls(named))
+	return decl, support
 }
 
 // newtypeMarked reports a generic defined type, not a struct, whose
@@ -838,6 +844,16 @@ func mentionsType(t, in types.Type, seen map[types.Type]bool) bool {
 		return types.Identical(t, in)
 	}
 	return false
+}
+
+// fieldStep selects field i of a value of type t, whose underlying type
+// is st: through the newtype for a type defined from one of the
+// runtime's structs.
+func fieldStep(t types.Type, st *types.Struct, i int) string {
+	if runtimeStruct(t) != nil {
+		return ".0." + fieldIdent(st, i)
+	}
+	return "." + fieldIdent(st, i)
 }
 
 // fieldIdent is a struct field's Rust name: blank fields are numbered.

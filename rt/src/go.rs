@@ -269,6 +269,11 @@ pub enum Parts {
 }
 
 impl Parts {
+    /// The parts of a type defined from the runtime's struct type `T`.
+    pub fn fields_of<T: GoType>() -> Parts {
+        Parts::Struct(|| T::go_type().fields.to_vec())
+    }
+
     /// The parts of a named type whose underlying type is the func type
     /// `F`.
     pub fn func<F: GoType>() -> Parts {
