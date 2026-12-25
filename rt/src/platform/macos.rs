@@ -90,3 +90,13 @@ pub(crate) fn thread_locals_off_stack() -> Option<Range<*mut u8>> {
     crate::print::write_fd(2, b"fatal error: go2rust: cannot find a thread's thread-local storage\n");
     std::process::abort()
 }
+
+pub(crate) fn after_thread_locals_drop(f: extern "C" fn()) {
+    extern "C" {
+        fn _tlv_atexit(f: extern "C" fn(*mut libc::c_void), arg: *mut libc::c_void);
+    }
+    extern "C" fn call(f: *mut libc::c_void) {
+        unsafe { std::mem::transmute::<*mut libc::c_void, extern "C" fn()>(f)() }
+    }
+    unsafe { _tlv_atexit(call, f as *mut libc::c_void) }
+}

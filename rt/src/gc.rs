@@ -635,18 +635,26 @@ pub(crate) extern "C" fn start(arg: *mut c_void) -> *mut c_void {
         }
         GC_register_my_thread(&sb);
     }
-    let thread_locals = root_thread_locals();
+    crate::platform::after_thread_locals_drop(end);
+    THREAD_LOCALS.with(|r| r.set(root_thread_locals()));
     let f = if arg.is_null() { Box::new(Box::new(run_finalizers) as Box<dyn FnOnce() + Send>) } else { started(arg) };
     // A panic must not unwind into C. The runtime reports a goroutine's
     // panic before it gets here.
     let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f));
+    std::ptr::null_mut()
+}
+
+this_thread! {
+    static THREAD_LOCALS: std::cell::Cell<Option<std::ops::Range<*mut u8>>> = const { std::cell::Cell::new(None) };
+}
+
+extern "C" fn end() {
     unsafe {
-        if let Some(r) = thread_locals {
+        if let Some(r) = THREAD_LOCALS.with(std::cell::Cell::take) {
             GC_remove_roots(r.start as *mut c_void, r.end as *mut c_void);
         }
         GC_unregister_my_thread();
     }
-    std::ptr::null_mut()
 }
 
 fn started(arg: *mut c_void) -> Box<Box<dyn FnOnce() + Send>> {
