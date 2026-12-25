@@ -26,6 +26,27 @@ class LineTests(unittest.TestCase):
                 )
                 self.assertEqual(len(problems), wrong)
 
+    def test_a_nil_read_may_have_the_line_of_an_unoptimized_build(self) -> None:
+        error = "nil pointer dereference"
+        go, slow = f"p1.nil 5 true {error}\n", f"p1.nil 6 true {error}\n"
+        for want, got, unoptimized, count in [
+            (go, slow, slow, "reordered"),
+            (go, slow, go, "wrong"),
+            (go, slow.replace("6", "7"), slow, "wrong"),
+            (go, slow.replace("nil pointer", "index"), slow, "wrong"),
+            (go, go.replace("5 true", "0 false"), slow, "unknown"),
+            ("p1 returned\n", slow, slow, "wrong"),
+            (
+                "p1.panic 5 true x\n",
+                "p1.panic 6 true x\n",
+                "p1.panic 6 true x\n",
+                "wrong",
+            ),
+            ("f1.2 5 true\n", "f1.2 6 true\n", "f1.2 6 true\n", "wrong"),
+        ]:
+            with self.subTest(got=got, unoptimized=unoptimized):
+                self.assertEqual(lines.compare(want, got, unoptimized)[0], {count: 1})
+
     def test_a_missing_or_extra_line_is_wrong(self) -> None:
         go = "f0.1 12 true\n"
         for rust in ["", go + go]:

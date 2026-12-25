@@ -9827,6 +9827,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/deferred_calls_report_the_return_line"
 }
 
+@test "XFAIL: deferred_calls_see_the_panics_beneath_them" {
+    run_xfail_test "tests/XFAIL/deferred_calls_see_the_panics_beneath_them"
+}
+
 @test "XFAIL: deferred_made_functions_recover_only_in_their_own_call" {
     run_xfail_test "tests/XFAIL/deferred_made_functions_recover_only_in_their_own_call"
 }
