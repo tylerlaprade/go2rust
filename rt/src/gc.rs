@@ -51,6 +51,7 @@ extern "C" {
     fn GC_get_push_other_roots() -> Option<extern "C" fn()>;
     fn GC_set_push_other_roots(f: Option<extern "C" fn()>);
     fn GC_push_all_eager(lo: *mut c_void, hi: *mut c_void);
+    fn GC_set_sp_corrector(f: Option<extern "C" fn(*mut *mut c_void, *mut c_void)>);
     fn GC_get_stack_base(sb: *mut StackBase) -> i32;
     fn GC_register_my_thread(sb: *const StackBase) -> i32;
     fn GC_unregister_my_thread() -> i32;
@@ -292,6 +293,18 @@ pub fn push_stacks(each: fn(&mut dyn FnMut(*mut u8, *mut u8))) {
     if EACH.set(each).is_ok() {
         OTHER_ROOTS.get_or_init(|| unsafe { GC_get_push_other_roots() });
         unsafe { GC_set_push_other_roots(Some(push)) };
+    }
+}
+
+pub fn correct_stack_pointers(readable: fn(*mut u8) -> *mut u8) {
+    static READABLE: std::sync::OnceLock<fn(*mut u8) -> *mut u8> = std::sync::OnceLock::new();
+    extern "C" fn correct(sp: *mut *mut c_void, _thread: *mut c_void) {
+        if let Some(readable) = READABLE.get() {
+            unsafe { *sp = readable((*sp).cast()).cast() };
+        }
+    }
+    if READABLE.set(readable).is_ok() {
+        unsafe { GC_set_sp_corrector(Some(correct)) };
     }
 }
 

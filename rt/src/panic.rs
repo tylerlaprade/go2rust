@@ -239,6 +239,7 @@ pub fn bubble_deadlock(msg: &str) -> ! {
 
 #[cold]
 pub fn nil_deref() -> ! {
+    crate::sched::local().met_a_nil_pointer.set(true);
     runtime_error("invalid memory address or nil pointer dereference")
 }
 
@@ -860,6 +861,9 @@ fn return_from(depth: usize) -> ! {
             }
             s.pop();
         }
+        if s.is_empty() {
+            crate::sched::local().met_a_nil_pointer.set(false);
+        }
         Unwinding::ReturningFrom { depth }
     });
     #[cfg(go_reports_skipped_drops)]
@@ -1000,6 +1004,9 @@ fn die() -> ! {
     start_crash();
     drop(running);
     panics(|s| s.borrow_mut().iter_mut().for_each(|p| p.unrecovered = None));
+    if crate::sched::local().met_a_nil_pointer.get() {
+        s.extend_from_slice(format!("[signal {} addr=0x0 pc={:#x}]\n", crate::platform::NIL_POINTER_SIGNAL, nil_deref as *const () as usize).as_bytes());
+    }
     s.push(b'\n');
     s.extend_from_slice(crate::lines::traceback(&crate::lines::stack()).as_bytes());
     crate::print::flush_stdout();
