@@ -1,0 +1,46 @@
+name: Windows-specific output comparisons
+on:
+  push:
+    branches: [cw/windows-outputs]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: windows-2022
+    timeout-minutes: 325
+    steps:
+      - uses: actions/checkout@v4
+        env:
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: core.symlinks
+          GIT_CONFIG_VALUE_0: "true"
+      - uses: ./.github/actions/rules-setup
+        id: setup
+      - name: Compare the Windows-specific output with live Go
+        shell: bash
+        run: |
+          set -eo pipefail
+          cases=()
+          while IFS=: read -r name reason; do
+            test -n "$reason"
+            if [[ -f "tests/$name/main.go" ]]; then
+              cases+=("$name")
+            else
+              test -f "tests/XFAIL/$name/main.go"
+              cases+=("XFAIL/$name")
+            fi
+          done < tools/go-truth/windows-output.txt
+          echo "Comparing ${#cases[@]} cases with stock Windows Go in both profiles"
+          test "${#cases[@]}" -gt 0
+          export RULES_TARGETS=windows/amd64
+          failed=0
+          for profile in dev release; do
+            RULES_WORK="$RUNNER_TEMP/$profile" RULES_PROFILE=$profile tools/rules_fixtures.sh "${cases[@]}" || failed=1
+          done
+          exit "$failed"
+      - uses: actions/upload-artifact@v4
+        if: ${{ failure() && steps.setup.outcome == 'success' }}
+        with:
+          name: windows-specific-logs
+          path: ${{ runner.temp }}/*/logs
+          retention-days: 3

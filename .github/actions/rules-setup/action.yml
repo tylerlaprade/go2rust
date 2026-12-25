@@ -13,6 +13,13 @@ runs:
       if: runner.os == 'Windows' && runner.arch == 'X64'
       shell: pwsh
       run: ./.github/actions/rules-setup/windows-context.ps1
+    - name: Require a reliable native Go comparison for landing
+      if: runner.os == 'Windows' && runner.arch == 'X64'
+      shell: pwsh
+      run: |
+        if ($env:GO2RUST_NATIVE_GO -eq 'unreliable') {
+          throw 'Landing requires an unaffected Windows x64 host before Go starts'
+        }
     - uses: actions/setup-go@v5
       with:
         go-version-file: go.mod
