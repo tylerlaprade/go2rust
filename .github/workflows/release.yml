@@ -89,6 +89,9 @@ jobs:
           XFAIL/nil_projection_bounds
           panic_runtime_error_exit
           recover_nil_pointer_runtime_error
+      - name: A build without the generated flags leaves out Go lines
+        if: ${{ !cancelled() }}
+        run: python3 tools/rules_lines.py --without-flags
 
   runtime:
     if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
