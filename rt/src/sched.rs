@@ -943,12 +943,19 @@ this_thread! {
 }
 
 /// The running goroutine's own state.
+#[inline(never)]
 pub fn local() -> &'static Local {
-    let mut gp = current();
-    if gp.is_null() {
-        // A coroutine that a thread outside the workers switched to.
-        gp = OFF_WORKER.with(|o| o.get().1);
+    let w = WORKER.get_from_a_function_never_inlined();
+    if let Some(g) = unsafe { w.as_ref().and_then(|w| w.current.get().as_ref()) } {
+        return &g.local;
     }
+    local_off_worker()
+}
+
+#[cold]
+fn local_off_worker() -> &'static Local {
+    // A coroutine that a thread outside the workers switched to.
+    let gp = OFF_WORKER.with(|o| o.get().1);
     if !gp.is_null() {
         // SAFETY: the running goroutine lives while its code runs, and
         // only its code uses its state.

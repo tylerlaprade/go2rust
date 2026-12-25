@@ -18,6 +18,13 @@ impl<T: 'static> ThisThread<T> {
 }
 
 impl<T: Copy + 'static> ThisThread<Cell<T>> {
+    #[inline(always)]
+    pub(crate) fn get_from_a_function_never_inlined(&self) -> T {
+        let value = self.0.get();
+        compiler_fence(Ordering::SeqCst);
+        value
+    }
+
     pub(crate) fn get(&self) -> T {
         self.with(Cell::get)
     }
