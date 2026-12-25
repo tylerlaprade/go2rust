@@ -13,6 +13,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 SHARDS = 3
+BUILD_SECONDS = 1800
 PROGRAMS = [f"{mode}{shard}" for mode in ("shared", "plain") for shard in range(SHARDS)]
 
 OPERANDS = {
@@ -401,14 +402,16 @@ def results(printed: str) -> list[str]:
     return re.findall(r"(?s).*?panic: [^\n]*\n|.+\Z", printed)
 
 
-def run(command: list[str | Path], where: Path, **settings: str) -> str:
+def run(
+    command: list[str | Path], where: Path, seconds: int = 300, **settings: str
+) -> str:
     done = subprocess.run(
         command,
         cwd=where,
         env=os.environ | settings,
         capture_output=True,
         encoding="utf-8",
-        timeout=300,
+        timeout=seconds,
         check=False,
     )
     if done.returncode != 0 or (len(command) == 1 and done.stderr):
@@ -445,6 +448,7 @@ def build(name: str, text: str, translator: Path, work: Path) -> tuple[Path, Pat
     run(
         ["cargo", "build", "-q", "--profile", profile, "-j", jobs],
         output,
+        seconds=BUILD_SECONDS,
         CARGO_TARGET_DIR=str(work / "target"),
     )
     built = (
