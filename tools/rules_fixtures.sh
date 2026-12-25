@@ -99,10 +99,12 @@ for name in "$@"; do
     fi
     # The program's binaries: only the standard library's crates are
     # worth keeping between fixtures.
-    tries=30
-    until (cd "$out" && CARGO_TARGET_DIR="$work/target" cargo clean -q --profile "$profile" -p "${crate:?}"); do
+    tries=10
+    until (cd "$out" && CARGO_TARGET_DIR="$work/target" cargo clean -q --profile "$profile" -p "${crate:?}") 2> "$log/clean.txt"; do
+        cat "$log/clean.txt" >&2
         tries=$((tries - 1))
-        [[ "$system" == windows && "$tries" -gt 0 ]] || exit 1
+        [[ "$system" == windows && "$tries" -gt 0 ]] && grep -q '(os error 32)' "$log/clean.txt" || exit 1
+        echo "$name: trying again to delete its program" >&2
         sleep 1
     done
 done
