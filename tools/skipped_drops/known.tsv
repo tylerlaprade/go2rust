@@ -3,6 +3,7 @@
 *	<alloc::raw_vec::RawVec as core::ops::drop::Drop>::drop	frees memory, which the collector does anyway
 *	<alloc::vec::Vec as core::ops::drop::Drop>::drop	frees memory, which the collector does anyway
 *	<alloc::vec::into_iter::IntoIter as core::ops::drop::Drop>::drop	frees memory, which the collector does anyway
+_rust_try	a call through a pointer	the standard library's own try, which calls its handler only when a Rust panic arrives
 gort::go::select	a call through a pointer	a select's boxed cases hold a channel, a value and a place in its queue, which select leaves before it panics
 gort::panic::catch through __rust_try	a caught panic	runs only when a Rust panic arrives, and catch_unwind keeps no state until then
 gort::panic::defer_scope	<gort::panic::Call as core::ops::drop::Drop>::drop	a deferred call that will not run lets go of what it captured: Go values and pointers into collected memory

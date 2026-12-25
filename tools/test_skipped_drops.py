@@ -24,7 +24,7 @@ class SkippedDrops(unittest.TestCase):
 
     def test_what_translated_code_may_skip_the_runtime_may_not(self) -> None:
         entries = known(f"*\t{PLANTED}\tplanted\ntranslated code\tflush\tmoved\n")
-        for crate, count in {"main": 0, "gort": 1}.items():
+        for crate, count in {"main": 0, "gort": 1, "core": 1, "std": 1}.items():
             report = seen(f"{PLANT}{crate}\t{crate}::f\tflush\tone\n")
             self.assertEqual(len(problems(report, entries, every=False)), count)
 
