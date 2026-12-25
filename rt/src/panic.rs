@@ -842,6 +842,15 @@ fn start_panic(value: Iface) -> ! {
     }
 }
 
+#[cfg(go_reports_skipped_drops)]
+fn scope_at(depth: usize) -> *const Defers {
+    let mut at = innermost();
+    while let Some(d) = unsafe { at.as_ref() }.filter(|d| d.depth != depth) {
+        at = d.outer;
+    }
+    at
+}
+
 fn return_from(depth: usize) -> ! {
     let to = panics(|s| {
         let mut s = s.borrow_mut();
@@ -853,6 +862,12 @@ fn return_from(depth: usize) -> ! {
         }
         Unwinding::ReturningFrom { depth }
     });
+    #[cfg(go_reports_skipped_drops)]
+    let _planted = crate::skipped_drops::Planted;
+    #[cfg(go_reports_skipped_drops)]
+    if let Unwinding::ReturningFrom { depth } = to {
+        crate::skipped_drops::report_frames_below(scope_at(depth));
+    }
     resume_unwind(Box::new(to))
 }
 
