@@ -66,7 +66,7 @@ func (e *Emitter) funcDecl(d *ast.FuncDecl) string {
 	if !e.isEscapeIntrinsic(d) {
 		stmts = e.funcBody(fn, d.Body)
 	}
-	body := entryMark(d.Body) + prologue.String() + stmts + exitMark(d)
+	body := entryMark(d.Body) + prologue.String() + stmts + noFunctionMark
 	out := head + " {\n" + body + "}\n"
 	if d.Name.Name == "main" && d.Recv == nil && e.pkg.Name() == "main" {
 		out = strings.Replace(out, "pub fn main()", "pub fn main_go()", 1)

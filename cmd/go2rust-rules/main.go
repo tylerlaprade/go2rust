@@ -408,7 +408,7 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 		// gc names a command's functions main.f, whatever its path.
 		symbols = "main"
 	}
-	c.funcs = nameFuncs(symbols, p.Syntax)
+	c.funcs = nameFuncs(symbols, p.Syntax, p.TypesInfo)
 	tables := ""
 	for i, file := range p.Syntax {
 		name := moduleName(p.CompiledGoFiles[i])
@@ -607,6 +607,17 @@ func readSourcesIndex(dir string) ([]string, map[string]indexEntry) {
 		}
 	}
 	return keys, index
+}
+
+func installCompilerFlags(dir, rt string) error {
+	config, err := os.ReadFile(filepath.Join(rt, "positions", "cargo-config.toml"))
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Join(dir, ".cargo"), 0o755); err != nil {
+		return err
+	}
+	return install(filepath.Join(dir, ".cargo", "config.toml"), config)
 }
 
 func install(path string, content []byte) error {

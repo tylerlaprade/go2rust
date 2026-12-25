@@ -10,11 +10,19 @@ pub fn collect() -> Trace {
 pub(super) fn natives(trace: &Trace) -> Vec<Native> {
     parse(&format!("{trace:?}"))
         .into_iter()
-        .map(|n| Native {
-            go: go_frame(&n),
-            closure: n.closure,
-            defers: n.name.contains("run_defers"),
-            panicking: n.name.contains("run_defers_panicking"),
+        .map(|n| {
+            let go = go_frame(&n);
+            let runtime = |source: &str, name: &str| {
+                let file = n.file.as_deref().map(Path::new);
+                go.is_none() && n.name.contains(name) && file.is_some_and(|f| f.ends_with(source))
+            };
+            Native {
+                go,
+                closure: n.closure,
+                defers: runtime("src/panic.rs", "run_defers"),
+                panicking: runtime("src/panic.rs", "run_defers_panicking"),
+                through_method: runtime("src/func.rs", "through_method"),
+            }
         })
         .collect()
 }
@@ -76,10 +84,9 @@ fn go_frame(n: &RustFrame) -> Option<GoFrame> {
     let i = t.runs.partition_point(|r| r.rust_line <= n.line);
     let r = t.runs.get(i.checked_sub(1)?)?;
     let f = r.func?;
-    let file = t.files.get(r.file as usize).copied().unwrap_or(t.go_file);
     Some(GoFrame {
         function: t.funcs[f as usize],
-        file,
+        file: t.file(r),
         line: r.go_line,
     })
 }

@@ -248,6 +248,11 @@ func writeCrate(dir, rt string, versions []*crate, targets []string, formatter f
 	if depth > deepLiterals {
 		files[first.rootFile] = fmt.Sprintf("#![recursion_limit = \"%d\"]\n", 128+4*depth) + files[first.rootFile]
 	}
+	if first.rootFile == "main.rs" {
+		if err := installCompilerFlags(dir, rt); err != nil {
+			return err
+		}
+	}
 	return writeRust(dir, first.rootFile, files, lines, cargoToml(dir, rt, versions, targets), formatter, keys)
 }
 

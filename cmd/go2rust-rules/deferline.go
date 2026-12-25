@@ -1,0 +1,284 @@
+package main
+
+import (
+	"go/ast"
+	"go/constant"
+	"go/token"
+	"go/types"
+
+	"go2rust/facts"
+	"go2rust/rules"
+)
+
+const (
+	gcMaxOpenDefers            = 8
+	gcMaxOpenDefersTimesReturn = 15
+)
+
+type deferLine int
+
+const (
+	deferLineReturn deferLine = iota
+	deferLineBrace
+	deferLineUnknown
+)
+
+func deferLineOf(info *types.Info, typ *ast.FuncType, body *ast.BlockStmt) deferLine {
+	results := typ.Results.NumFields() > 0
+	c := gcExits{info: info, results: results, loopingLabels: loopingLabels(body)}
+	c.stmts(body.List, false)
+	switch {
+	case c.deferRepeats, c.defers > gcMaxOpenDefers, c.defers*c.returns > gcMaxOpenDefersTimesReturn:
+		return deferLineBrace
+	case c.resultsLeaveInRange || !resultsStayOnStack(info, typ, body):
+		return deferLineUnknown
+	}
+	return deferLineReturn
+}
+
+type gcExits struct {
+	info                *types.Info
+	results             bool
+	loopingLabels       map[string]bool
+	defers, returns     int
+	deferRepeats        bool
+	resultsLeaveInRange bool
+}
+
+func (c *gcExits) stmts(list []ast.Stmt, inLoop bool) {
+	lastLabel := -1
+	for i, s := range list {
+		if _, ok := s.(*ast.LabeledStmt); ok {
+			lastLabel = i
+		}
+	}
+	dead := false
+	for i, s := range list {
+		label, labeled := s.(*ast.LabeledStmt)
+		if dead && i > lastLabel && !labeled {
+			continue
+		}
+		inLoop = inLoop || labeled && c.loopingLabels[label.Label.Name]
+		c.stmt(s, inLoop)
+		dead = c.terminates(s)
+	}
+}
+
+func (c *gcExits) stmt(s ast.Stmt, inLoop bool) {
+	switch s := s.(type) {
+	case *ast.BlockStmt:
+		c.stmts(s.List, inLoop)
+	case *ast.LabeledStmt:
+		c.stmt(s.Stmt, inLoop)
+	case *ast.IfStmt:
+		always, never := c.static(s.Cond)
+		if !never {
+			c.stmts(s.Body.List, inLoop)
+		}
+		if s.Else != nil && !always {
+			c.stmt(s.Else, inLoop)
+		}
+	case *ast.ForStmt:
+		if s.Cond != nil {
+			if _, never := c.static(s.Cond); never {
+				return
+			}
+		}
+		c.stmts(s.Body.List, true)
+	case *ast.RangeStmt:
+		if rules.RangesOverFunc(c.info, s) {
+			c.rangeOverFunc(s)
+			return
+		}
+		c.stmts(s.Body.List, true)
+	case *ast.SwitchStmt:
+		c.stmts(s.Body.List, inLoop)
+	case *ast.TypeSwitchStmt:
+		c.stmts(s.Body.List, inLoop)
+	case *ast.SelectStmt:
+		c.stmts(s.Body.List, inLoop)
+	case *ast.CaseClause:
+		c.stmts(s.Body, inLoop)
+	case *ast.CommClause:
+		c.stmts(s.Body, inLoop)
+	case *ast.DeferStmt:
+		c.defers++
+		c.deferRepeats = c.deferRepeats || inLoop
+	case *ast.ReturnStmt:
+		c.returns++
+	case *ast.AssignStmt, *ast.BadStmt, *ast.BranchStmt, *ast.DeclStmt, *ast.EmptyStmt, *ast.ExprStmt, *ast.GoStmt, *ast.IncDecStmt, *ast.SendStmt:
+	default:
+		panic("go2rust: a statement of an unknown kind")
+	}
+}
+
+func (c *gcExits) rangeOverFunc(s *ast.RangeStmt) {
+	inner := gcExits{info: c.info, results: c.results, loopingLabels: c.loopingLabels}
+	inner.stmts(s.Body.List, false)
+	if inner.defers > 0 || inner.deferRepeats {
+		c.deferRepeats = true
+	}
+	if inner.returns > 0 {
+		c.returns++
+		c.resultsLeaveInRange = c.resultsLeaveInRange || c.results
+	}
+	c.resultsLeaveInRange = c.resultsLeaveInRange || inner.resultsLeaveInRange
+}
+
+func (c *gcExits) terminates(s ast.Stmt) bool {
+	switch s := s.(type) {
+	case *ast.BranchStmt:
+		return s.Tok == token.GOTO
+	case *ast.ReturnStmt:
+		return true
+	case *ast.ExprStmt:
+		call, ok := ast.Unparen(s.X).(*ast.CallExpr)
+		if !ok {
+			return false
+		}
+		id, ok := ast.Unparen(call.Fun).(*ast.Ident)
+		if !ok {
+			return false
+		}
+		b, ok := c.info.Uses[id].(*types.Builtin)
+		return ok && b.Name() == "panic"
+	case *ast.IfStmt:
+		always, never := c.static(s.Cond)
+		return (never || c.terminates(s.Body)) && (always || s.Else != nil && c.terminates(s.Else))
+	case *ast.BlockStmt:
+		for i := len(s.List) - 1; i >= 0; i-- {
+			if _, empty := s.List[i].(*ast.EmptyStmt); !empty {
+				return c.terminates(s.List[i])
+			}
+		}
+	}
+	return false
+}
+
+func (c *gcExits) static(x ast.Expr) (always, never bool) {
+	x = ast.Unparen(x)
+	if v := c.info.Types[x].Value; v != nil {
+		return constant.BoolVal(v), !constant.BoolVal(v)
+	}
+	switch x := x.(type) {
+	case *ast.UnaryExpr:
+		if x.Op == token.NOT {
+			always, never = c.static(x.X)
+			return never, always
+		}
+	case *ast.BinaryExpr:
+		if x.Op != token.LAND && x.Op != token.LOR {
+			break
+		}
+		leftAlways, leftNever := c.static(x.X)
+		rightAlways, rightNever := c.static(x.Y)
+		if x.Op == token.LAND {
+			return leftAlways && rightAlways, leftNever || rightNever
+		}
+		return leftAlways || rightAlways, leftNever && rightNever
+	}
+	return false, false
+}
+
+func loopingLabels(body *ast.BlockStmt) map[string]bool {
+	seen, looping := map[string]bool{}, map[string]bool{}
+	ast.Inspect(body, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.LabeledStmt:
+			seen[n.Label.Name] = true
+		case *ast.BranchStmt:
+			if n.Tok == token.GOTO && seen[n.Label.Name] {
+				looping[n.Label.Name] = true
+			}
+		}
+		return true
+	})
+	return looping
+}
+
+func resultsStayOnStack(info *types.Info, typ *ast.FuncType, body *ast.BlockStmt) bool {
+	named := map[types.Object]bool{}
+	if typ.Results != nil {
+		for _, field := range typ.Results.List {
+			for _, name := range field.Names {
+				named[info.Defs[name]] = name.Name != "_"
+			}
+		}
+	}
+	stay := true
+	calledInPlace := map[*ast.FuncLit]bool{}
+	mentions := func(n ast.Node) bool {
+		found := false
+		ast.Inspect(n, func(n ast.Node) bool {
+			id, ok := n.(*ast.Ident)
+			found = found || ok && named[info.Uses[id]]
+			return !found
+		})
+		return found
+	}
+	addressed := func(x ast.Expr) bool {
+		for {
+			switch y := ast.Unparen(x).(type) {
+			case *ast.Ident:
+				return named[info.Uses[y]]
+			case *ast.SelectorExpr:
+				if isPointer(info.TypeOf(y.X)) {
+					return false
+				}
+				x = y.X
+			case *ast.IndexExpr:
+				if !facts.MayBeArray(info.TypeOf(y.X)) {
+					return false
+				}
+				x = y.X
+			default:
+				return false
+			}
+		}
+	}
+	ast.Inspect(body, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.GoStmt:
+			if lit, ok := ast.Unparen(n.Call.Fun).(*ast.FuncLit); ok && mentions(lit) {
+				stay = false
+			}
+		case *ast.CallExpr:
+			if lit, ok := ast.Unparen(n.Fun).(*ast.FuncLit); ok {
+				calledInPlace[lit] = true
+			}
+		case *ast.FuncLit:
+			if !calledInPlace[n] && mentions(n) {
+				stay = false
+			}
+		case *ast.RangeStmt:
+			if rules.RangesOverFunc(info, n) && mentions(n) {
+				stay = false
+			}
+		case *ast.UnaryExpr:
+			if n.Op == token.AND && addressed(n.X) {
+				stay = false
+			}
+		case *ast.SliceExpr:
+			if facts.MayBeArray(info.TypeOf(n.X)) && addressed(n.X) {
+				stay = false
+			}
+		case *ast.SelectorExpr:
+			sel := info.Selections[n]
+			if sel == nil || sel.Kind() != types.MethodVal || !addressed(n.X) {
+				break
+			}
+			if recv := sel.Obj().(*types.Func).Signature().Recv(); recv != nil && isPointer(recv.Type()) && !isPointer(sel.Recv()) {
+				stay = false
+			}
+		}
+		return stay
+	})
+	return stay
+}
+
+func isPointer(t types.Type) bool {
+	_, ok := t.Underlying().(*types.Pointer)
+	return ok
+}

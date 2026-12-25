@@ -57,3 +57,36 @@ macro_rules! thread_local {
         compile_error!("a goroutine can change threads: declare the state with this_thread!");
     };
 }
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::path::{Path, PathBuf};
+
+    fn rust_files(dir: &Path, found: &mut Vec<PathBuf>) {
+        for entry in fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                rust_files(&path, found);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                found.push(path);
+            }
+        }
+    }
+
+    fn reaches_a_thread_directly(text: &str) -> bool {
+        text.split(|c: char| !c.is_alphanumeric() && c != '_').any(|word| word == "thread_local" || word == "LocalKey")
+    }
+
+    #[test]
+    fn only_this_file_reaches_a_thread_directly() {
+        for refused in ["std::thread_local! {", "::std::thread_local!(", "#[thread_local]", "std::thread::LocalKey<u8>"] {
+            assert!(reaches_a_thread_directly(refused), "{refused}");
+        }
+        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut files = Vec::new();
+        rust_files(&src, &mut files);
+        let direct: Vec<_> = files.into_iter().filter(|f| reaches_a_thread_directly(&fs::read_to_string(f).unwrap())).collect();
+        assert_eq!(direct, [src.join("this_thread.rs")], "a goroutine can change threads: declare the state with this_thread!");
+    }
+}

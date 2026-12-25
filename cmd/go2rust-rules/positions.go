@@ -27,6 +27,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
+	"go/types"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -53,12 +54,15 @@ type goFuncs struct {
 	// The Rust item of each function declared at the package level, not a
 	// method or an init, by its name: what a function value of it holds
 	// the code of, for FuncForPC.
-	rust map[string]string
+	rust     map[string]string
+	info     *types.Info
+	lineAt   map[token.Pos]token.Pos
+	defersAt map[token.Pos]token.Pos
 }
 
-func nameFuncs(pkgPath string, files []*ast.File) *goFuncs {
+func nameFuncs(pkgPath string, files []*ast.File, info *types.Info) *goFuncs {
 	// pkgPath is the package's path, or main for a command.
-	g := &goFuncs{in: map[token.Pos]string{}, entry: map[token.Pos]string{}, rust: map[string]string{}}
+	g := &goFuncs{in: map[token.Pos]string{}, entry: map[token.Pos]string{}, rust: map[string]string{}, info: info, lineAt: map[token.Pos]token.Pos{}, defersAt: map[token.Pos]token.Pos{}}
 	inits, lits := 0, 0
 	for _, f := range files {
 		for _, d := range f.Decls {
@@ -86,12 +90,14 @@ func nameFuncs(pkgPath string, files []*ast.File) *goFuncs {
 					}
 				}
 				g.body(d.Body, pkgPath+"."+name, ".func%d")
+				g.deferLines(d.Type, d.Body)
 			case *ast.GenDecl:
 				ast.Inspect(d, func(n ast.Node) bool {
 					if lit, ok := n.(*ast.FuncLit); ok {
 						lits++
 						g.in[lit.Pos()] = pkgPath + ".init"
 						g.body(lit.Body, fmt.Sprintf("%s.init.func%d", pkgPath, lits), ".%d")
+						g.deferLines(lit.Type, lit.Body)
 						return false
 					}
 					return true
@@ -109,21 +115,88 @@ func (g *goFuncs) body(b *ast.BlockStmt, name, suffix string) {
 	g.entry[b.Lbrace] = name
 	// Where deferred calls run on a return.
 	g.in[b.Rbrace] = name
-	n := 0
-	ast.Inspect(b, func(x ast.Node) bool {
+	n, ranges := 0, 0
+	var visit func(ast.Node) bool
+	var statements []ast.Node
+	visit = func(x ast.Node) bool {
+		if x == nil {
+			statements = statements[:len(statements)-1]
+			return false
+		}
+		statement := x
+		if _, ok := x.(ast.Stmt); !ok {
+			statement = statements[len(statements)-1]
+		}
 		switch x := x.(type) {
 		case *ast.FuncLit:
 			n++
 			g.in[x.Pos()] = name
+			g.lineAt[x.Pos()] = statementLine(statement)
+			g.deferLines(x.Type, x.Body)
 			g.body(x.Body, name+fmt.Sprintf(suffix, n), ".%d")
 			return false
+		case *ast.RangeStmt:
+			g.in[x.Pos()] = name
+			if rules.RangesOverFunc(g.info, x) {
+				ast.Inspect(x.X, visit)
+				ranges++
+				g.body(x.Body, name+fmt.Sprintf("-range%d", ranges), ".%d")
+				g.in[x.Body.Rbrace] = name
+				return false
+			}
 		case ast.Stmt:
 			if x != b {
 				g.in[x.Pos()] = name
+				g.lineAt[x.Pos()] = statementLine(x)
 			}
+		}
+		statements = append(statements, statement)
+		return true
+	}
+	ast.Inspect(b, visit)
+}
+
+func statementLine(s ast.Node) token.Pos {
+	if x, ok := s.(*ast.ExprStmt); ok {
+		if call, ok := ast.Unparen(x.X).(*ast.CallExpr); ok {
+			if _, ok := ast.Unparen(call.Fun).(*ast.FuncLit); ok {
+				return call.Lparen
+			}
+		}
+	}
+	return s.Pos()
+}
+
+func (g *goFuncs) deferLines(typ *ast.FuncType, body *ast.BlockStmt) {
+	var returns []token.Pos
+	defers := false
+	ast.Inspect(body, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.DeferStmt:
+			defers = true
+		case *ast.ReturnStmt:
+			returns = append(returns, n.Pos())
+		case *ast.RangeStmt:
+			returns = append(returns, n.Body.Rbrace)
 		}
 		return true
 	})
+	if !defers || len(returns) == 0 {
+		return
+	}
+	kind := deferLineOf(g.info, typ, body)
+	for _, at := range returns {
+		switch kind {
+		case deferLineReturn:
+			g.defersAt[at] = at
+		case deferLineBrace:
+			g.defersAt[at] = body.Rbrace
+		case deferLineUnknown:
+			g.defersAt[at] = token.NoPos
+		}
+	}
 }
 
 // recvName is a method's receiver type as gc names it: T, (*T),
@@ -152,7 +225,7 @@ func recvName(t ast.Expr) string {
 }
 
 var (
-	goMark   = regexp.MustCompile("/\\*\x01([PE])(\\d+)\\*/")
+	goMark   = regexp.MustCompile("/\\*\x01([PER])(\\d+)\\*/")
 	lineMark = regexp.MustCompile("/\\*\x01(?:L(\\d+)F(\\d+)G(\\d+)(E?)|N)\\*/")
 )
 
@@ -194,6 +267,18 @@ func lineMarks(text string, fset *token.FileSet, g *goFuncs, fl *fileLines) stri
 			entry = "E"
 		}
 		at := fset.Position(pos)
+		switch sub[1] {
+		case "P":
+			if line, ok := g.lineAt[pos]; ok {
+				at = fset.Position(line)
+			}
+		case "R":
+			if line := g.defersAt[pos]; line.IsValid() {
+				at = fset.Position(line)
+			} else {
+				at.Line = 0
+			}
+		}
 		file := lineFile(at.Filename, fl.goFile)
 		k := slices.Index(fl.files, file)
 		if k < 0 {

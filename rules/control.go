@@ -234,8 +234,8 @@ func (e *Emitter) rangeFunc(s *ast.RangeStmt, x string, sig *types.Signature) st
 			b.WriteString("let _flush = body_defers.flush_on_drop(&mut *defers);\n")
 		}
 	}
-	call := fmt.Sprintf("gort::Func::get(&%s)(gort::Func::from(move |%s| -> bool {\nif %s.load() != \"\" { gort::range_continued() }\n%s%s\ntrue\n}));",
-		x, strings.Join(ps, ", "), rangeExit, binds, body)
+	call := fmt.Sprintf("gort::Func::get(&%s)(gort::Func::from(move |%s| -> bool {\n%sif %s.load() != \"\" { gort::range_continued() }\n%s%s\ntrue\n%s}));",
+		x, strings.Join(ps, ", "), entryMark(s.Body), rangeExit, binds, body, posMark(s.Pos()))
 	b.WriteString(block(caps, call) + "\n")
 	b.WriteString(e.rangeExitMatch(s, results))
 	b.WriteString("}\n")
@@ -295,10 +295,16 @@ func (e *Emitter) rangeExitMatch(s *ast.RangeStmt, results *types.Tuple) string 
 		b.WriteString("x_ => unreachable!(\"go2rust: range over a function left {x_}\"),\n}\n")
 		return b.String()
 	}
+	leave := returnThroughDefers(s.Body.Rbrace)
+	if e.facts.Funcs[s].HasDefer {
+		leave = "return;\n"
+	}
 	b.WriteString("\"return\" => ")
 	switch {
-	case results.Len() == 0:
+	case results.Len() == 0 && !e.fn.HasDefer:
 		b.WriteString("return,\n")
+	case results.Len() == 0:
+		b.WriteString("{\n" + leave + "}\n")
 	case !e.fn.HasDefer:
 		fmt.Fprintf(&b, "return %s.load(),\n", rangeResult)
 	default:
@@ -316,7 +322,7 @@ func (e *Emitter) rangeExitMatch(s *ast.RangeStmt, results *types.Tuple) string 
 		for i := range tmps {
 			b.WriteString(e.storeResult(i, vars[i], tmps[i]))
 		}
-		b.WriteString("return;\n}\n")
+		b.WriteString(leave + "}\n")
 	}
 	b.WriteString("x_ => unreachable!(\"go2rust: range over a function left {x_}\"),\n}\n")
 	return b.String()

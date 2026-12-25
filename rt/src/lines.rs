@@ -60,7 +60,7 @@ fn sources() -> &'static Sources {
                 debug_assert!(r.rust_line > 0);
                 Some(GoFrame {
                     function: t.funcs[r.func? as usize],
-                    file: t.files.get(r.file as usize).copied().unwrap_or(t.go_file),
+                    file: t.file(r),
                     line: r.go_line,
                 })
             }));
@@ -84,6 +84,13 @@ struct Native {
     closure: bool,
     defers: bool,
     panicking: bool,
+    through_method: bool,
+}
+
+fn is_body_of(body: &str, function: &str) -> bool {
+    body.strip_prefix(function).is_some_and(|loops| {
+        loops.is_empty() || loops.strip_prefix("-range").is_some_and(|n| n.split("-range").all(|n| n.parse::<u32>().is_ok()))
+    })
 }
 
 pub fn stack() -> Vec<GoFrame> {
@@ -103,7 +110,17 @@ pub fn frames(pcs: &Trace) -> Vec<GoFrame> {
         let inner = (0..k).rev().find(|&j| go[j].is_some());
         let outer = (k + 1..natives.len()).find(|&j| go[j].is_some());
         if let (Some(j), Some(m)) = (inner, outer) {
-            if go[j].map(|g| g.function) == go[m].map(|g| g.function) {
+            if go[j].zip(go[m]).is_some_and(|(j, m)| is_body_of(j.function, m.function)) {
+                go[j] = None;
+            }
+        }
+    }
+    for k in 0..natives.len() {
+        if !natives[k].through_method {
+            continue;
+        }
+        if let Some(j) = (0..k).rev().find(|&j| go[j].is_some()) {
+            if natives[j].closure {
                 go[j] = None;
             }
         }
@@ -200,7 +217,8 @@ pub fn traceback(frames: &[GoFrame]) -> String {
     let id = if is_main() { 1 } else { 0 };
     let mut text = format!("goroutine {id} [running]:\n");
     for f in frames {
-        text.push_str(&format!("{}(...)\n\t{}:{}\n", f.function, f.file, f.line));
+        let file = if f.line == 0 { "?" } else { f.file };
+        text.push_str(&format!("{}(...)\n\t{file}:{}\n", f.function, f.line));
     }
     text
 }
@@ -278,10 +296,9 @@ pub fn func_of_item(path: &str) -> Option<GoFrame> {
             continue;
         };
         let r = t.runs.iter().find(|r| r.entry && r.func == Some(f as u16))?;
-        let file = t.files.get(r.file as usize).copied().unwrap_or(t.go_file);
         return Some(GoFrame {
             function: t.funcs[f],
-            file,
+            file: t.file(r),
             line: r.go_line,
         });
     }

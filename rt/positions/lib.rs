@@ -9,12 +9,13 @@ use std::sync::mpsc;
 use std::time::Instant;
 
 mod dwarf;
+mod flags;
 mod linker;
 mod strip;
 type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
 #[path = "../src/lines/source.rs"]
 pub mod source;
-use source::{CLOSURE, DEFER, HEADER, PANIC};
+use source::{CLOSURE, DEFER, HEADER, INDEX, METHOD, PANIC};
 
 #[derive(Default)]
 struct Sources {
@@ -33,7 +34,7 @@ impl Sources {
             let mut rows = Vec::new();
             for r in table.runs {
                 id += 1;
-                if id >= PANIC {
+                if id > INDEX {
                     return Err("too many Go locations".into());
                 }
                 rows.push((r.rust_line, if r.func.is_some() { id } else { 0 }));
@@ -133,7 +134,8 @@ impl Index {
     }
 
     fn frame(&mut self, source: u32, flags: u32, parent: u32, entry: u32) -> u32 {
-        if source == 0 && flags & DEFER == 0 {
+        let flags = if source == 0 { flags & (DEFER | PANIC | METHOD) } else { flags & CLOSURE };
+        if source == 0 && flags == 0 {
             return parent;
         }
         self.id([source | flags, parent, entry])
@@ -151,7 +153,7 @@ impl Index {
         if !self
             .spans
             .iter()
-            .any(|&(_, _, id)| self.frames[id as usize][0] & (PANIC - 1) != 0)
+            .any(|&(_, _, id)| self.frames[id as usize][0] & INDEX != 0)
         {
             return Err("no Go source positions found. Build with line-tables-only or more debug information and strip only after linking".into());
         }
@@ -320,6 +322,8 @@ fn link(dir: &Path) -> Result<()> {
     }
     Ok(())
 }
+
+pub use flags::check as check_flags;
 
 pub fn build() -> Result<()> {
     if std::env::args_os().len() == 1 {

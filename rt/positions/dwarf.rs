@@ -1,4 +1,4 @@
-use crate::{CLOSURE, DEFER, Index, PANIC, Result};
+use crate::{CLOSURE, DEFER, Index, METHOD, PANIC, Result};
 use gimli::{AttributeValue, Dwarf, EndianSlice, LittleEndian, Unit, UnitHeader, constants as dw};
 use object::{Object, ObjectSection, ReadRef};
 use std::path::Path;
@@ -121,7 +121,8 @@ pub fn read_unit<'a>(
         if let Some(attr) = decl.as_ref().unwrap_or(e).attr_value(dw::DW_AT_name) {
             let name = dwarf.attr_string(&unit, attr)?;
             flags = match name.slice() {
-                b"run_defers" => DEFER,
+                b"run_defers" | b"run_defers_at_return" => DEFER,
+                n if n.starts_with(b"through_method<") => METHOD,
                 b"run_defers_panicking" => DEFER | PANIC,
                 n if n.starts_with(b"{closure") => CLOSURE,
                 _ => 0,

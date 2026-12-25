@@ -83,6 +83,7 @@ pub(super) fn natives(pcs: &Trace) -> Vec<Native> {
                 closure: source & source::CLOSURE != 0,
                 defers: source & source::DEFER != 0,
                 panicking: source & source::PANIC != 0,
+                through_method: source & source::METHOD != 0,
             });
             id = word(&frame[4..]);
         }

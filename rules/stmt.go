@@ -609,7 +609,7 @@ func (e *Emitter) returnStmt(s *ast.ReturnStmt) string {
 		var b strings.Builder
 		b.WriteString("{\n")
 		b.WriteString(e.resultValues(s, results, vars))
-		b.WriteString("return;\n}\n")
+		b.WriteString(returnThroughDefers(s.Pos()) + "}\n")
 		return b.String()
 	}
 	if len(s.Results) == 0 {

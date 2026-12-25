@@ -197,7 +197,7 @@ pub fn run(
             let r12 = stats;
             result0_.store(r11);
             result1_.store(r12);
-            return;
+            return gort::panic::run_defers_at_return(defers);
         }
     });
     (result0_.load(), result1_.load())
@@ -264,7 +264,7 @@ pub fn main_go() {
                                 (0, _) => {}
                                 (1, got13) => {
                                     {
-                                        return;
+                                        return gort::panic::run_defers_at_return(defers);
                                     }
                                 }
                                 _ => unreachable!(),

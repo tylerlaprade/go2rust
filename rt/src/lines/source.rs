@@ -1,7 +1,8 @@
 pub const CLOSURE: u32 = 1 << 31;
 pub const DEFER: u32 = 1 << 30;
 pub const PANIC: u32 = 1 << 29;
-pub const INDEX: u32 = PANIC - 1;
+pub const METHOD: u32 = 1 << 28;
+pub const INDEX: u32 = METHOD - 1;
 pub const MAGIC: &[u8; 4] = b"GOP2";
 pub const HEADER: usize = 16;
 
@@ -20,6 +21,15 @@ pub struct Table<'a> {
     pub items: Vec<&'a str>,
     pub files: Vec<&'a str>,
     pub runs: Vec<Run>,
+}
+
+impl<'a> Table<'a> {
+    pub fn file(&self, r: &Run) -> &'a str {
+        if r.go_line == 0 {
+            return "";
+        }
+        self.files.get(r.file as usize).copied().unwrap_or(self.go_file)
+    }
 }
 
 fn number(bytes: &mut &[u8]) -> Option<u32> {

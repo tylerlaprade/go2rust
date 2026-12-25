@@ -583,6 +583,13 @@ pub fn run_defers(d: &mut Defers) {
     }
 }
 
+pub fn run_defers_at_return(d: &mut Defers) {
+    while let Some(f) = d.pop() {
+        disarm();
+        f();
+    }
+}
+
 /// Turns any unwinding payload into a Go panic.
 fn to_go_panic(p: Box<dyn Any + Send>) -> GoPanic {
     match p.downcast::<GoPanic>() {
