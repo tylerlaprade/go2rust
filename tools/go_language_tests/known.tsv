@@ -27,14 +27,11 @@ fixedbugs/issue54343.go	exit/ok	the collector scans stacks conservatively, so an
 fixedbugs/issue5493.go	exit/ok	the collector scans stacks conservatively, so an unused object may live on
 fixedbugs/issue57823.go	exit/ok	the collector scans stacks conservatively, so an unused object may live on
 fixedbugs/issue72063.go	build	issue 724
-fixedbugs/issue72844.go	exit	issue 721
-fixedbugs/issue73476.go	exit	issue 721
 fixedbugs/issue74648.go	build	assembly isn't translated
 fixedbugs/issue75365.go	output	Go leaves the data pointer of an empty string unspecified
 fixedbugs/issue75764.go	output/ok	each struct that embeds an interface adds a frame to a call through it
 fixedbugs/issue7690.go	stderr	a printed stack shows (...) for a call's arguments and leaves out its offset
 fixedbugs/issue79186.go	time/ok	a debug build takes longer than the limit
-fixedbugs/issue79762.go	output	issue 721
 fixedbugs/issue79812.go	build	issue 724
 fixedbugs/issue8606b.go	exit	issue 730
 heapsampling.go	exit	runtime.MemProfile needs a heap profile, and the runtime keeps none

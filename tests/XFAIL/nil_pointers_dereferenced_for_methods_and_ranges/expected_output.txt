@@ -1,0 +1,65 @@
+call runtime error: invalid memory address or nil pointer dereference
+ran
+plain <nil>
+ran
+iface <nil>
+note 1 args runtime error: invalid memory address or nil pointer dereference
+value runtime error: invalid memory address or nil pointer dereference
+made ran
+plain value <nil>
+defer runtime error: invalid memory address or nil pointer dereference
+deferred defer plain <nil>
+go runtime error: invalid memory address or nil pointer dereference
+inner runtime error: invalid memory address or nil pointer dereference
+inner plain runtime error: invalid memory address or nil pointer dereference
+inner E runtime error: invalid memory address or nil pointer dereference
+far far
+far <nil>
+far nil runtime error: invalid memory address or nil pointer dereference
+paren runtime error: invalid memory address or nil pointer dereference
+double runtime error: invalid memory address or nil pointer dereference
+double nil runtime error: invalid memory address or nil pointer dereference
+array type runtime error: invalid memory address or nil pointer dereference
+value method runtime error: invalid memory address or nil pointer dereference
+addr runtime error: invalid memory address or nil pointer dereference
+method expr runtime error: invalid memory address or nil pointer dereference
+called called runtime error: invalid memory address or nil pointer dereference
+called note 2 called args runtime error: invalid memory address or nil pointer dereference
+0123range <nil>
+0123range paren <nil>
+xxxxrange none <nil>
+range blank runtime error: invalid memory address or nil pointer dereference
+range blanks runtime error: invalid memory address or nil pointer dereference
+range values runtime error: invalid memory address or nil pointer dereference
+0123range pointer <nil>
+range pointer values runtime error: invalid memory address or nil pointer dereference
+0123range defined <nil>
+012range field <nil>
+012range deref field <nil>
+called range call runtime error: invalid memory address or nil pointer dereference
+called 0123range call pointer <nil>
+called range call field runtime error: invalid memory address or nil pointer dereference
+called 01range call array <nil>
+01range element <nil>
+01range slice element <nil>
+01range slice element deref <nil>
+note 9 range called element runtime error: index out of range [9] with length 3
+01range receive <nil>
+01range map <nil>
+01range assert <nil>
+note 1 01range literal <nil>
+0range func literal <nil>
+01range len <nil>
+0123range conversion <nil>
+4 4 3 4
+len <nil>
+called 4
+len call <nil>
+called len call deref runtime error: invalid memory address or nil pointer dereference
+called cap call deref runtime error: invalid memory address or nil pointer dereference
+called len call field runtime error: invalid memory address or nil pointer dereference
+2 2
+len element <nil>
+note 9 len called element runtime error: index out of range [9] with length 3
+note 9 len called pointer runtime error: index out of range [9] with length 0
+called len blank runtime error: invalid memory address or nil pointer dereference

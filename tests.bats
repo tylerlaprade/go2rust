@@ -10351,6 +10351,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/nil_list_len"
 }
 
+@test "XFAIL: nil_pointers_dereferenced_for_methods_and_ranges" {
+    run_xfail_test "tests/XFAIL/nil_pointers_dereferenced_for_methods_and_ranges"
+}
+
 @test "XFAIL: nil_projection_bounds" {
     run_xfail_test "tests/XFAIL/nil_projection_bounds"
 }

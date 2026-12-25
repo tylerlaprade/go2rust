@@ -302,6 +302,16 @@ func isNilExpr(e *Emitter, x ast.Expr) bool {
 	return isNil
 }
 
+// addrOf is the address of a place. That of *p is p, once it is known not
+// to be nil.
+func (e *Emitter) addrOf(place ast.Expr) ([]string, string) {
+	pre, root, path := e.placeOf(place)
+	if _, deref := unparen(place).(*ast.StarExpr); deref && path == "" {
+		return pre, placed(e.accessPos(place), fmt.Sprintf("{ let p_ = %s; if p_.is_nil() { gort::panic::nil_deref() } p_ }", root))
+	}
+	return pre, e.addrAt(place, root, path)
+}
+
 func (e *Emitter) unary(x *ast.UnaryExpr) string {
 	t := e.typeOf(x)
 	switch x.Op {
@@ -315,11 +325,7 @@ func (e *Emitter) unary(x *ast.UnaryExpr) string {
 			kPre, kv := e.mapKey(m)
 			return block(append(mPre, kPre...), placed(m.Lbrack, e.under(mVal, e.typeOf(m.X))+".entry("+kv+")"))
 		}
-		pPre, pRoot, pPath := e.placeOf(x.X)
-		if _, deref := unparen(x.X).(*ast.StarExpr); deref && pPath == "" {
-			return block(pPre, placed(e.accessPos(x.X), fmt.Sprintf("{ let p_ = %s; if p_.is_nil() { gort::panic::nil_deref() } p_ }", pRoot)))
-		}
-		return block(pPre, e.addrAt(x.X, pRoot, pPath))
+		return block(e.addrOf(x.X))
 	case token.ARROW:
 		return e.under(e.expr(x.X), e.typeOf(x.X)) + ".recv()"
 	case token.NOT:

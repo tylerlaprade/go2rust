@@ -318,6 +318,9 @@ func (e *Emitter) receiver(x ast.Expr, sel *types.Selection) (string, []string) 
 	case len(path) == 0 && isPointer(xt):
 		pre, root = e.recvOperand(x)
 		at = x.End()
+	case len(path) == 0 && ptrRecv:
+		pre, addr := e.addrOf(x)
+		return addr, pre
 	case len(path) == 0:
 		pre, root, ppath = e.placeOf(x)
 		at = e.accessPos(x)

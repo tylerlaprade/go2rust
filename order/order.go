@@ -340,6 +340,43 @@ func (p *pass) rangeTargets(s *ast.RangeStmt) {
 	s.Body.List = append(assigns, s.Body.List...)
 }
 
+// rangeLength gives a range over an array, or a pointer to one, that has no
+// place for a value its length to range over: Go evaluates the array only
+// for its calls and receives.
+func (p *pass) rangeLength(s *ast.RangeStmt) {
+	if s.Value != nil || p.calls(s.X) {
+		return
+	}
+	t := p.info.TypeOf(s.X).Underlying()
+	if ptr, ok := t.(*types.Pointer); ok {
+		t = ptr.Elem().Underlying()
+	}
+	if arr, ok := t.(*types.Array); ok {
+		n := &ast.BasicLit{ValuePos: s.X.Pos(), Kind: token.INT, Value: strconv.FormatInt(arr.Len(), 10)}
+		p.info.Types[n] = number(int(arr.Len()))
+		s.X = n
+	}
+}
+
+// calls reports an expression that calls a function or receives when it is
+// evaluated.
+func (p *pass) calls(x ast.Expr) bool {
+	found := false
+	ast.Inspect(x, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.CallExpr:
+			found = found || p.info.Types[n].Value == nil && !p.isType(n.Fun)
+		case *ast.UnaryExpr:
+			found = found || n.Op == token.ARROW
+		}
+		x, isExpr := n.(ast.Expr)
+		return !found && (!isExpr || p.info.Types[x].Value == nil)
+	})
+	return found
+}
+
 // isPlain reports a range target that is a variable, or none.
 func isPlain(x ast.Expr) bool {
 	if x == nil {
@@ -447,6 +484,7 @@ func (p *pass) stmt(s ast.Stmt) ([]ast.Stmt, ast.Stmt) {
 	case *ast.ForStmt:
 		return p.forStmt(s), s
 	case *ast.RangeStmt:
+		p.rangeLength(s)
 		return p.before(sc.expr(&s.X, nil).all()), s
 	case *ast.SwitchStmt:
 		return p.switchStmt(s)

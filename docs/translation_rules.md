@@ -206,6 +206,7 @@ The range expression is evaluated once, as Go does.
 | --- | --- |
 | `for i, v := range s` (slice) | `for (i, v) in s.range()`: length fixed at the start, `v` a copy of each element as it is reached |
 | `for i, v := range a` (array) | over a copy of the array, as Go copies it |
+| `for i := range a` (array, or a pointer to one) | over the length, `for i in 0..4isize`: Go evaluates `a` only when it has a call or a receive in it |
 | `for i, x[i] = range s` (assigning places it has) | assigns as `i, x[i] = k, v` would, in parallel: the order pass rewrites it to `for k1, v1 := range s { i, x[i] = k1, v1; … }` when the value's place reads the key's variable. Over a function, gc assigns the key, then the value, and so does this |
 | `for i, r := range str` | `for (i, r) in str.runes()`: byte offsets, U+FFFD for invalid bytes |
 | `for k, v := range m` | `for (k, v) in m.range()`: Go's rules for entries added or deleted while ranging |
@@ -301,7 +302,7 @@ The body of a range over a function is a closure, so it cannot leave the code ar
 - A call of a function value → `f.call((a, b))`, panicking on a nil function as Go does.
 - A method call `x.M(a)`:
   - value receiver → `T::m(x_read, a)` (the receiver is a copy);
-  - pointer receiver → `T::m(&x_ptr, a)`: `&x` per 2 when `x` is addressable, which makes `x` shared (1.2);
+  - pointer receiver → `T::m(&x_ptr, a)`: `&x` per 2 when `x` is addressable, which makes `x` shared (1.2). `(*p).M(a)` checks `p` for nil before the call, as `&*p` does, and `p.M(a)` does not;
   - through an interface → `x.m(a)` on the trait object (4.6), panicking on nil.
 - A function declared without a body calls what its `//go:linkname` directive names: in its package, in one it imports, or in the runtime's module for the package. The directive may be anywhere in the file, and a function another package implements for it (os's `//go:linkname net_newUnixFile net.newUnixFile`) is named as if the package pulled it; the translator writes those directives on the function before the rules run.
 - On macOS the standard library calls C functions through assembly trampolines. `libc_open_trampoline`, declared without a body, is translated from the `//go:cgo_import_dynamic libc_open open "/usr/lib/libSystem.B.dylib"` directive in its file: the function declares the C symbol, linked from that library, and calls `gort::trampoline` with its address, which is what `abi.FuncPCABI0(libc_open_trampoline)` gives.
