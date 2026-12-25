@@ -1,0 +1,21 @@
+3 true pkg 13
+123 20 s 2.5 97 (1+2i)
+*bool true *int *int32 *float64 *bool
+*int *uint8 *bool
+{1 2} {9 2} false
+[1 2 3] [7 2 3] 3
+[5 2] map[a:1]
+*main.shape 2
+{3 4} <nil>
+6
+{1 2} g [true false] 2 4
+1 101 101 101
+1 101 101
+a b c a b c
+before nil runtime error: invalid memory address or nil pointer dereference
+before index runtime error: index out of range [1] with length 1
+101
+blank 
+102 102 
+https://user:pw@example.com/a?b=c#d https://user:pw@other.example/a?b=c#d <nil> false
+{0 0} {1 1} 5

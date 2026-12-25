@@ -103,6 +103,9 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 	case "make":
 		return e.makeBuiltin(x, t)
 	case "new":
+		if tv := e.facts.Types.Types[x.Args[0]]; !tv.IsType() {
+			return "Ptr::new(" + e.convert(x.Args[0], core(t).(*types.Pointer).Elem()) + ")"
+		}
 		return "Ptr::<" + e.rustType(e.typeOf(x.Args[0])) + ">::new_zero()"
 	case "panic":
 		return "go_panic(" + e.convert(x.Args[0], types.Universe.Lookup("any").Type()) + ")"

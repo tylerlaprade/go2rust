@@ -370,6 +370,7 @@ An ordered type supports comparison, min, max and addition. A defined string typ
 | `copy(dst, src)` | `copy(&dst, &src)`, overlap-safe |
 | `make([]T, n, c)`, `make(map[K]V, n)`, `make(chan T, n)` | `gort::Slice::make(n, c)`, `{ let _ = n; gort::Map::new() }` (the hint is evaluated; the map grows as it needs), `Chan::new(n)` |
 | `new(T)` | `Ptr::<T>::new_zero()` |
+| `new(x)`, of a value | `Ptr::new(x)`: a new variable that holds it, an untyped constant as its default type |
 | `unsafe.SliceData(s)` | `gort::Slice::data(&s)` on the underlying slice. A defined slice passes `&s.0`, and a type parameter passes `&GoUnder::under(s)`. |
 | `delete(m, k)`, `clear(x)` | `m.delete(&k)`, `x.clear()` |
 | `close(ch)` | `ch.close()` |

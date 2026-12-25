@@ -10335,6 +10335,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/negative_index_panics_name_the_index"
 }
 
+@test "XFAIL: new_of_a_value" {
+    run_xfail_test "tests/XFAIL/new_of_a_value"
+}
+
 @test "XFAIL: nil_function_called_after_its_arguments" {
     run_xfail_test "tests/XFAIL/nil_function_called_after_its_arguments"
 }
