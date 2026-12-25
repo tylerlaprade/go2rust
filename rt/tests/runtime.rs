@@ -805,6 +805,8 @@ fn main() {
         #[cfg(windows)]
         ("windows_call_arguments", windows_call_arguments),
         #[cfg(windows)]
+        ("missing_crash_lines", windows::missing_crash_lines),
+        #[cfg(windows)]
         ("collector_errors", windows::collector_errors),
         #[cfg(windows)]
         ("first_io_deadline", windows::first_io_deadline),

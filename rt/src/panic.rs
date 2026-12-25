@@ -801,7 +801,7 @@ pub fn die(g: GoPanic) -> ! {
     }
     s.push(b'\n');
     match &g.stack {
-        Some(bt) => s.extend_from_slice(crate::lines::traceback(&crate::lines::frames(bt)).as_bytes()),
+        Some(bt) => s.extend_from_slice(crate::lines::panic_traceback(&crate::lines::frames(bt)).as_bytes()),
         None => s.extend_from_slice(b"goroutine 1 [running]:\nmain.main()\n"),
     }
     crate::print::flush_stdout();

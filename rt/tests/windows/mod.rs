@@ -89,3 +89,15 @@ fn check_child(arg: &str, code: i32, message: &str) {
     assert_eq!(output.status.code(), Some(code), "{arg}: {stderr}");
     assert_eq!(stderr.trim(), message, "{arg}");
 }
+
+pub fn missing_crash_lines() {
+    use gort::lines::{panic_traceback, traceback, GoFrame};
+    let frame = GoFrame { function: "main.main", file: "main.go", line: 7 };
+    let missing = GoFrame { line: 0, ..frame };
+    assert_eq!(panic_traceback(&[frame]), traceback(&[frame]));
+    assert!(!traceback(&[missing]).contains("column numbers"));
+    let report = panic_traceback(&[missing, frame, missing]);
+    assert_eq!(report.matches("column numbers").count(), 1);
+    assert!(report.contains("?:0"));
+    assert!(report.contains("main.go:7"));
+}

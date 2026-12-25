@@ -243,6 +243,15 @@ pub fn traceback(frames: &[GoFrame]) -> String {
     text
 }
 
+pub fn panic_traceback(frames: &[GoFrame]) -> String {
+    let text = traceback(frames);
+    #[cfg(windows)]
+    if frames.iter().any(|frame| frame.line == 0) {
+        return text + "go2rust: ?:0 means the Go line is unknown. Windows omits column numbers, so calls on the same Rust line can be hard to tell apart.\n";
+    }
+    text
+}
+
 /// Marks the running goroutine as main.
 pub fn set_main() {
     crate::sched::local().main.set(true);

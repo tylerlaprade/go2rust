@@ -72,6 +72,10 @@ Debug builds use the compiler's line information directly. On macOS and
 Windows, keep the build directory with the debug executable. If the
 information is missing, the program warns once and reports no location.
 
+On Windows, the compiler omits column numbers. When calls from different
+Go lines share a Rust line, a [crash report can show `?:0`](https://github.com/tylerlaprade/go2rust/issues/689)
+for that frame.
+
 Calling a value method on a nil `*T` through an interface always panics with
 `value method main.T.F called using nil *T pointer`; where Go 1.27's compiler
 can see which type the interface holds, Go says `invalid memory address or nil
