@@ -151,6 +151,8 @@ jobs:
       - uses: ./.github/actions/rules-setup
       - name: A build without the generated flags leaves out Go lines
         run: python3 tools/rules_lines.py --without-flags
+      - name: Edited, formatted and renamed Rust reports right Go lines or none
+        run: python3 tools/changed_rust.py
 
   mac-selfhost:
     runs-on: macos-latest

@@ -62,6 +62,8 @@ jobs:
         run: cd rt && cargo test
       - name: Position table tests
         run: cargo test --locked --manifest-path rt/positions/Cargo.toml
+      - name: Go lines are kept only for the Rust they were made from
+        run: cargo test --locked --manifest-path rt/lines/Cargo.toml
       - name: Translator tests
         run: go test ./cmd/go2rust-rules ./rules ./facts ./order
 
