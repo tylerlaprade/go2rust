@@ -1,0 +1,46 @@
+name: Windows release size with distinct functions
+on:
+  push:
+    branches: [cw/windows-size]
+permissions:
+  contents: read
+jobs:
+  size:
+    strategy:
+      max-parallel: 2
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: Compare release executables from the same program
+        shell: bash
+        run: |
+          go build -o rules.exe ./cmd/go2rust-rules
+          (cd tools/speed/program && go build -o "$GITHUB_WORKSPACE/native.exe" .)
+          ./rules.exe -targets windows/$(go env GOARCH) -cache "$PWD/cache" -runtime rt tools/speed/program "$PWD/program"
+          cp rt/positions/linker.rs "$RUNNER_TEMP/noicf.rs"
+          sed -i 's@cmd.args(\["/INCREMENTAL:NO", "/OPT:NOICF"\]);@cmd.arg("/INCREMENTAL:NO");@' rt/positions/linker.rs
+          grep -F 'cmd.arg("/INCREMENTAL:NO");' rt/positions/linker.rs
+          for mode in folded distinct; do
+            if [[ "$mode" == distinct ]]; then
+              cp "$RUNNER_TEMP/noicf.rs" rt/positions/linker.rs
+              grep -F '/OPT:NOICF' rt/positions/linker.rs
+            fi
+            (cd program && CARGO_INCREMENTAL=0 cargo build --release --message-format short) > "$RUNNER_TEMP/$mode.log" 2>&1 || { tail -20 "$RUNNER_TEMP/$mode.log"; exit 1; }
+            cp program/target/release/program.exe "$mode.exe"
+          done
+          wc -c native.exe folded.exe distinct.exe
+      - name: Inspect Go's nil pointer report
+        if: ${{ env.GO2RUST_NATIVE_GO != 'unreliable' }}
+        shell: bash
+        run: |
+          printf 'package main\nfunc main(){ var p *int; println(*p) }\n' > "$RUNNER_TEMP/nil.go"
+          go build -o nil.exe "$RUNNER_TEMP/nil.go"
+          result=0
+          ./nil.exe > nil.txt 2>&1 || result=$?
+          head -5 nil.txt
+          test "$result" = 2
