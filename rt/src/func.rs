@@ -66,7 +66,12 @@ type CodeOf = fn() -> (TypeId, &'static str);
 /// The code addresses Go code has seen (Value.Pointer, %p), and the names
 /// of the closure types they stand for: FuncForPC looks an address up
 /// here, since an address it is given may be anything.
-static CODES: std::sync::Mutex<Option<std::collections::HashMap<usize, &'static str>>> = std::sync::Mutex::new(None);
+static CODES: std::sync::Mutex<Codes> = std::sync::Mutex::new(None);
+type Codes = Option<std::collections::HashMap<usize, &'static str>>;
+
+pub(crate) fn lock_codes() -> std::sync::MutexGuard<'static, Codes> {
+    CODES.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 /// Records a function value's code address, as Go code sees it, with
 /// what it stands for.
@@ -76,12 +81,12 @@ pub(crate) fn note_code(addr: usize) {
     }
     // SAFETY: a function value's code word is a code_of instance.
     let name = unsafe { std::mem::transmute::<usize, CodeOf>(addr) }().1;
-    CODES.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).insert(addr, name);
+    lock_codes().get_or_insert_with(Default::default).insert(addr, name);
 }
 
 /// The Rust type a code address that Go code has seen stands for.
 pub(crate) fn code_name(addr: usize) -> Option<&'static str> {
-    CODES.lock().unwrap_or_else(|e| e.into_inner()).as_ref()?.get(&addr).copied()
+    lock_codes().as_ref()?.get(&addr).copied()
 }
 
 /// The function a func value's call reaches first, for recover: a deferred
