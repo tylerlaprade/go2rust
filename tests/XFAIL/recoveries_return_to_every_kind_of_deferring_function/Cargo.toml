@@ -1,0 +1,11 @@
+[package]
+name = "recoveries_return_to_every_kind_of_deferring_function"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "recoveries_return_to_every_kind_of_deferring_function"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
