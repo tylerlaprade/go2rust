@@ -2347,6 +2347,10 @@ run_xfail_test() {
     run_test "tests/deferred_literal_arguments_of_len_and_range_values_goroutines"
 }
 
+@test "deferred_methods_recover_through_interfaces" {
+    run_test "tests/deferred_methods_recover_through_interfaces"
+}
+
 @test "defined_any_slice_from_dependency" {
     run_test "tests/defined_any_slice_from_dependency"
 }
@@ -9835,6 +9839,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/deferred_calls_see_the_panics_beneath_them"
 }
 
+@test "XFAIL: deferred_literals_in_recursion_see_their_own_frames" {
+    run_xfail_test "tests/XFAIL/deferred_literals_in_recursion_see_their_own_frames"
+}
+
 @test "XFAIL: deferred_made_functions_recover_only_in_their_own_call" {
     run_xfail_test "tests/XFAIL/deferred_made_functions_recover_only_in_their_own_call"
 }
@@ -10571,6 +10579,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/promoted_nil_receiver_error_goroutines"
 }
 
+@test "XFAIL: random_panics_and_recovers" {
+    run_xfail_test "tests/XFAIL/random_panics_and_recovers"
+}
+
 @test "XFAIL: range_assigns_key_and_value_in_parallel" {
     run_xfail_test "tests/XFAIL/range_assigns_key_and_value_in_parallel"
 }
@@ -10657,6 +10669,10 @@ run_xfail_test() {
 
 @test "XFAIL: runtime_metrics_read" {
     run_xfail_test "tests/XFAIL/runtime_metrics_read"
+}
+
+@test "XFAIL: runtime_panics_let_go_of_their_locks" {
+    run_xfail_test "tests/XFAIL/runtime_panics_let_go_of_their_locks"
 }
 
 @test "XFAIL: select_leaves_other_queues_in_constant_time" {
