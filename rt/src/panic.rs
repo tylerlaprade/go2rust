@@ -119,8 +119,8 @@ macro_rules! rt_error_type {
             kind: Kind::String,
             given_size: 16,
             methods: {
-                const ERROR: Method = Method { name: "Error() string", f: Wrapper::new(&($err as fn(Receiver) -> GoString)), typ: <fn(Receiver) -> GoString as crate::go::MethodFn>::func_type, bind: crate::go::bind_erased::<fn(Receiver) -> GoString>, expr: None };
-                const RUNTIME_ERROR: Method = Method { name: "RuntimeError()", f: Wrapper::new(&(rterror_marker as fn(Receiver))), typ: <fn(Receiver) as crate::go::MethodFn>::func_type, bind: crate::go::bind_erased::<fn(Receiver)>, expr: None };
+                const ERROR: Method = Method { name: "Error() string", f: Wrapper::new(&($err as fn(Receiver) -> GoString)), typ: <fn(Receiver) -> GoString as crate::go::MethodFn>::func_type, bind: crate::go::bind_erased::<fn(Receiver) -> GoString> };
+                const RUNTIME_ERROR: Method = Method { name: "RuntimeError()", f: Wrapper::new(&(rterror_marker as fn(Receiver))), typ: <fn(Receiver) as crate::go::MethodFn>::func_type, bind: crate::go::bind_erased::<fn(Receiver)> };
                 if $runtime {
                     &[ERROR, RUNTIME_ERROR]
                 } else {
@@ -193,7 +193,7 @@ pub static NATIVE_ERROR: Type = Type {
     pkg_path: "",
     kind: Kind::Pointer,
     given_size: 8,
-    methods: &[Method { name: "Error() string", f: Wrapper::new(&(native_error_error as fn(Receiver) -> GoString)), typ: <fn(Receiver) -> GoString as crate::go::MethodFn>::func_type, bind: crate::go::bind_erased::<fn(Receiver) -> GoString>, expr: None }],
+    methods: &[Method { name: "Error() string", f: Wrapper::new(&(native_error_error as fn(Receiver) -> GoString)), typ: <fn(Receiver) -> GoString as crate::go::MethodFn>::func_type, bind: crate::go::bind_erased::<fn(Receiver) -> GoString> }],
     mnames: &["Error() string"],
     given_eq: None,
     given_hash: None,

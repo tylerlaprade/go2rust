@@ -10627,6 +10627,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/reflect_call_and_make_func"
 }
 
+@test "XFAIL: reflect_method_expressions" {
+    run_xfail_test "tests/XFAIL/reflect_method_expressions"
+}
+
 @test "XFAIL: reflect_method_values_and_iteration" {
     run_xfail_test "tests/XFAIL/reflect_method_values_and_iteration"
 }
