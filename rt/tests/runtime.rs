@@ -273,7 +273,12 @@ mod abi_data {
         }
     }
 
+    gort::type_links![[i32; 23]];
+
     pub fn headers_are_gcs() {
+        let (base, offsets) = typelinks();
+        let linked = <[i32; 23] as GoType>::go_type().abi() as *const AbiType as usize;
+        assert!(offsets.iter().any(|offset| base + *offset as usize == linked));
         let t = <i32 as GoType>::go_type().abi();
         assert_eq!((t.size_, t.kind_, t.align_, t.ptr_bytes), (4, Kind::Int32 as u8, 4, 0));
         assert_eq!(name(resolve_name_off(t.str_)), "int32");

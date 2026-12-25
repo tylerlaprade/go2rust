@@ -26,7 +26,7 @@ macro_rules! linked_slice {
         unsafe { std::slice::from_raw_parts::<'static, $t>(start as *const $t, bytes / std::mem::size_of::<$t>()) }
     }};
 }
-pub(crate) use linked_slice;
+pub(super) use linked_slice;
 
 pub(crate) fn reserve(len: usize) -> *mut u8 {
     unsafe { VirtualAlloc(null(), len, MEM_RESERVE, PAGE_READWRITE).cast() }

@@ -701,7 +701,7 @@ crate::type_links![bool];
 fn describe_linked() {
     static DONE: std::sync::Once = std::sync::Once::new();
     DONE.call_once(|| {
-        for f in crate::platform::linked_slice!("go_types", fn() -> &'static Type) {
+        for f in crate::platform::go_types() {
             f();
         }
     });

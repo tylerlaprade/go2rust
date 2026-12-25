@@ -47,8 +47,18 @@ macro_rules! linked_slice {
         }
     }};
 }
-#[cfg(unix)]
-pub(crate) use linked_slice;
+
+pub(crate) fn go_types() -> &'static [fn() -> &'static crate::Type] {
+    linked_slice!("go_types", fn() -> &'static crate::Type)
+}
+
+pub(crate) fn go_lines() -> &'static [u8] {
+    linked_slice!("go_lines", u8)
+}
+
+pub(crate) fn go_pc() -> &'static [u8] {
+    linked_slice!("go_pc", u8)
+}
 
 #[cfg(target_arch = "x86_64")]
 pub const GOARCH: &str = "amd64";

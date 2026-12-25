@@ -48,7 +48,7 @@ fn sources() -> &'static Sources {
         let mut files = HashMap::new();
         #[cfg(not(go_debug))]
         let mut locations = vec![None];
-        for (rust, t) in source::tables(crate::platform::linked_slice!("go_lines", u8)) {
+        for (rust, t) in source::tables(crate::platform::go_lines()) {
             #[cfg(not(go_debug))]
             locations.extend(t.runs.iter().map(|r| {
                 debug_assert!(r.rust_line > 0);

@@ -137,20 +137,19 @@ pub fn alloc_no_pointers_zeroed_from<T>(n: usize, first_zero: usize) -> *mut T {
 
 /// Starts the collector on the process's first thread.
 pub fn init() {
-    let without_heap_pointers = [
-        crate::platform::linked_slice!("go_pc", u8).as_ptr_range(),
-        crate::platform::linked_slice!("go_lines", u8).as_ptr_range(),
-        crate::platform::linked_slice!("go_types", u8).as_ptr_range(),
-    ];
+    fn exclude_static<T>(section: &[T]) {
+        let range = section.as_ptr_range();
+        unsafe { GC_exclude_static_roots(range.start.cast(), range.end.cast()) };
+    }
     unsafe {
         #[cfg(windows)]
         crate::platform::report_out_of_memory();
         GC_set_warn_proc(no_warning);
         GC_init();
         root_thread_locals();
-        for section in without_heap_pointers {
-            GC_exclude_static_roots(section.start.cast(), section.end.cast());
-        }
+        exclude_static(crate::platform::go_pc());
+        exclude_static(crate::platform::go_lines());
+        exclude_static(crate::platform::go_types());
         GC_set_on_collection_event(Some(collection_event));
         GC_set_finalize_on_demand(1);
         GC_set_finalizer_notifier(finalizers_ready);

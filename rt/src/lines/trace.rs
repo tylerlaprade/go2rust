@@ -96,7 +96,7 @@ fn table_data() -> &'static [u8] {
 
 #[cfg(unix)]
 fn table_data() -> &'static [u8] {
-    crate::platform::linked_slice!("go_pc", u8)
+    crate::platform::go_pc()
 }
 
 fn addresses() -> Option<&'static AddressTable> {
