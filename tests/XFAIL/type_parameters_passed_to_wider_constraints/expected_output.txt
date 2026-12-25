@@ -1,0 +1,16 @@
+b y q
+3 1.5 5
+9 4 8
+n 7 TOM
+n 14 14
+[a b c] [y z]
+j uuu
+6 2 88 -16 -4
+(-2-1i) 0 0
+960 314 294 486 6
+2 3
+true false true false true
+s <nil> 3
+[e k] k
+[half one] 1
+func([]main.name) main.name f

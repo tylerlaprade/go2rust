@@ -10831,6 +10831,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/type_assertion_missing_unexported_method"
 }
 
+@test "XFAIL: type_parameters_passed_to_wider_constraints" {
+    run_xfail_test "tests/XFAIL/type_parameters_passed_to_wider_constraints"
+}
+
 @test "XFAIL: typed_nil_error_panic_recovery_goroutines" {
     run_xfail_test "tests/XFAIL/typed_nil_error_panic_recovery_goroutines"
 }
