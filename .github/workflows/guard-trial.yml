@@ -1,0 +1,20 @@
+name: Guard trial
+on:
+  push:
+    branches: [trial-guard]
+permissions:
+  contents: read
+jobs:
+  threads:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: Threads
+        shell: bash
+        run: bash guard-trial/run.sh

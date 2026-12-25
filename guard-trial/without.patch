@@ -1,0 +1,205 @@
+diff --git a/rt/src/abi.rs b/rt/src/abi.rs
+index 0d243edc3..2afa816bb 100644
+--- a/rt/src/abi.rs
++++ b/rt/src/abi.rs
+@@ -407,7 +407,7 @@ struct BuildLock {
+ 
+ static BUILD: BuildLock = BuildLock { owner: Mutex::new(None), free: Condvar::new() };
+ 
+-this_thread! {
++thread_local! {
+     static DEPTH: Cell<usize> = const { Cell::new(0) };
+ }
+ 
+diff --git a/rt/src/gc.rs b/rt/src/gc.rs
+index 8b1410d32..84a184c62 100644
+--- a/rt/src/gc.rs
++++ b/rt/src/gc.rs
+@@ -226,7 +226,7 @@ pub fn unlock() {
+     unsafe { GC_alloc_unlock() }
+ }
+ 
+-this_thread! {
++thread_local! {
+     /// The collector's handle on this thread, and the top of the thread's
+     /// own stack mapping, which its thread-local storage ends.
+     static THREAD: std::cell::Cell<(*mut c_void, *mut u8)> = const { std::cell::Cell::new((std::ptr::null_mut(), std::ptr::null_mut())) };
+diff --git a/rt/src/go.rs b/rt/src/go.rs
+index 6a5420402..c32bd16fa 100644
+--- a/rt/src/go.rs
++++ b/rt/src/go.rs
+@@ -449,7 +449,7 @@ impl Field {
+ /// by all threads.
+ static DESCRIBED: Mutex<Option<HashMap<TypeId, &'static Type>>> = Mutex::new(None);
+ 
+-this_thread! {
++thread_local! {
+     /// The descriptors this thread has looked up: a lookup that finds its
+     /// type here takes no lock.
+     static SEEN: std::cell::RefCell<HashMap<TypeId, &'static Type, std::hash::BuildHasherDefault<IdHasher>>> = Default::default();
+diff --git a/rt/src/lib.rs b/rt/src/lib.rs
+index 09c7096a9..16ab8d31d 100644
+--- a/rt/src/lib.rs
++++ b/rt/src/lib.rs
+@@ -9,8 +9,6 @@
+ #[global_allocator]
+ static COLLECTED: gc::Collected = gc::Collected;
+ 
+-#[macro_use]
+-mod this_thread;
+ pub mod abi;
+ mod bubble;
+ pub mod chan;
+diff --git a/rt/src/native/internal_abi.rs b/rt/src/native/internal_abi.rs
+index 0d1b2d68c..c736c6074 100644
+--- a/rt/src/native/internal_abi.rs
++++ b/rt/src/native/internal_abi.rs
+@@ -6,7 +6,7 @@ use std::cell::Cell;
+ use crate::func::Func;
+ use crate::iface::Iface;
+ 
+-this_thread! {
++thread_local! {
+     static TRAMPOLINE_TO: Cell<usize> = const { Cell::new(0) };
+ }
+ 
+diff --git a/rt/src/native/mod.rs b/rt/src/native/mod.rs
+index 663737a33..575496ef3 100644
+--- a/rt/src/native/mod.rs
++++ b/rt/src/native/mod.rs
+@@ -102,7 +102,7 @@ pub(crate) fn nanotime() -> i64 {
+ /// The runtime's cheap random number source.
+ pub(crate) fn rand64() -> u64 {
+     use std::cell::Cell;
+-    this_thread! {
++    thread_local! {
+         static STATE: Cell<u64> = const { Cell::new(0) };
+     }
+     STATE.with(|s| {
+diff --git a/rt/src/platform/macos.rs b/rt/src/platform/macos.rs
+index 98c985c54..29cb60f1a 100644
+--- a/rt/src/platform/macos.rs
++++ b/rt/src/platform/macos.rs
+@@ -77,7 +77,7 @@ impl Alarm {
+ pub(crate) fn thread_locals_off_stack() -> Option<Range<*mut u8>> {
+     const GRANULE: usize = 16;
+     const LARGEST: usize = 1 << 24;
+-    this_thread! {
++    thread_local! {
+         static INSIDE: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
+     }
+     let inside = INSIDE.with(|b| b.as_ptr() as usize) / GRANULE * GRANULE;
+diff --git a/rt/src/sched.rs b/rt/src/sched.rs
+index dd4d24c5f..6e7c5dac9 100644
+--- a/rt/src/sched.rs
++++ b/rt/src/sched.rs
+@@ -157,7 +157,7 @@ pub struct Parker {
+     woken: AtomicBool,
+ }
+ 
+-this_thread! {
++thread_local! {
+     static PARKER: Arc<Parker> = Arc::new(Parker { wake: Condvar::new(), woken: AtomicBool::new(false) });
+ }
+ 
+@@ -202,7 +202,7 @@ enum Then {
+     Free,
+ }
+ 
+-this_thread! {
++thread_local! {
+     static WORKER: Cell<*const Worker> = const { Cell::new(std::ptr::null()) };
+ }
+ 
+@@ -416,7 +416,7 @@ pub struct ThreadPark {
+     wake: Condvar,
+ }
+ 
+-this_thread! {
++thread_local! {
+     static THREAD_PARK: Arc<ThreadPark> = Arc::new(ThreadPark { woken: Mutex::new(false), wake: Condvar::new() });
+ }
+ 
+@@ -917,7 +917,7 @@ impl Local {
+     }
+ }
+ 
+-this_thread! {
++thread_local! {
+     /// The state of a thread that runs Go code outside any goroutine: a
+     /// timer's, iter.Pull's.
+     static THREAD_LOCAL: Local = const { Local::new() };
+@@ -965,7 +965,7 @@ pub struct Coro {
+     exited: AtomicBool,
+ }
+ 
+-this_thread! {
++thread_local! {
+     /// On a thread outside the workers, the coroutine context it runs,
+     /// and the coroutine's goroutine: null when it runs its own context.
+     static OFF_WORKER: Cell<(*mut Context, *mut G)> = const { Cell::new((std::ptr::null_mut(), std::ptr::null_mut())) };
+diff --git a/rt/src/this_thread.rs b/rt/src/this_thread.rs
+deleted file mode 100644
+index f62d0bfc3..000000000
+--- a/rt/src/this_thread.rs
++++ /dev/null
+@@ -1,59 +0,0 @@
+-use std::cell::Cell;
+-use std::sync::atomic::{compiler_fence, Ordering};
+-use std::thread::{AccessError, LocalKey};
+-
+-pub(crate) struct ThisThread<T: 'static>(pub(crate) &'static LocalKey<T>);
+-
+-impl<T: 'static> ThisThread<T> {
+-    #[inline(never)]
+-    pub(crate) fn try_with<R>(&self, f: impl FnOnce(&T) -> R) -> Result<R, AccessError> {
+-        let result = self.0.try_with(f);
+-        compiler_fence(Ordering::SeqCst);
+-        result
+-    }
+-
+-    pub(crate) fn with<R>(&self, f: impl FnOnce(&T) -> R) -> R {
+-        self.try_with(f).expect("go2rust: a thread's state used after the thread ended")
+-    }
+-}
+-
+-impl<T: Copy + 'static> ThisThread<Cell<T>> {
+-    pub(crate) fn get(&self) -> T {
+-        self.with(Cell::get)
+-    }
+-
+-    pub(crate) fn set(&self, value: T) {
+-        self.with(|held| held.set(value))
+-    }
+-}
+-
+-macro_rules! this_thread {
+-    () => {};
+-    ($(#[$attribute:meta])* static $name:ident: $t:ty = const $init:block; $($rest:tt)*) => {
+-        $(#[$attribute])*
+-        static $name: $crate::this_thread::ThisThread<$t> = {
+-            ::std::thread_local! {
+-                static KEY: $t = const $init;
+-            }
+-            $crate::this_thread::ThisThread(&KEY)
+-        };
+-        this_thread! { $($rest)* }
+-    };
+-    ($(#[$attribute:meta])* static $name:ident: $t:ty = $init:expr; $($rest:tt)*) => {
+-        $(#[$attribute])*
+-        static $name: $crate::this_thread::ThisThread<$t> = {
+-            ::std::thread_local! {
+-                static KEY: $t = $init;
+-            }
+-            $crate::this_thread::ThisThread(&KEY)
+-        };
+-        this_thread! { $($rest)* }
+-    };
+-}
+-
+-#[expect(unused_macros)]
+-macro_rules! thread_local {
+-    ($($declared:tt)*) => {
+-        compile_error!("a goroutine can change threads: declare the state with this_thread!");
+-    };
+-}
