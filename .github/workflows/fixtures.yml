@@ -76,7 +76,7 @@ jobs:
           go: ${{ inputs.go }}
       - name: Fixtures
         env:
-          RULES_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+          RULES_SHARD: ${{ matrix.shard }}/8
           RULES_TARGETS: ${{ inputs.targets }}
           RULES_PROFILE: ${{ inputs.profile }}
           RULES_WORK: ${{ runner.temp }}/fixtures

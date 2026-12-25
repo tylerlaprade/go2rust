@@ -1,0 +1,33 @@
+name: Missing Windows comparisons
+on:
+  push:
+    branches: [cw/windows-remainder]
+permissions:
+  contents: read
+jobs:
+  remaining:
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - os: windows-11-arm
+            profile: dev
+            shards: "[0]"
+            selfhost: false
+          - os: windows-2022
+            profile: dev
+            shards: "[0, 2, 3, 4]"
+            selfhost: true
+          - os: windows-2022
+            profile: release
+            shards: "[1, 2, 3, 4, 7]"
+            selfhost: false
+    uses: ./.github/workflows/fixtures.yml
+    with:
+      os: ${{ matrix.os }}
+      profile: ${{ matrix.profile }}
+      shards: ${{ matrix.shards }}
+      at-once: 1
+      minutes: 330
+      selfhost: ${{ matrix.selfhost }}
