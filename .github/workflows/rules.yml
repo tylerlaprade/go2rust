@@ -12,6 +12,7 @@ on:
       - "tools/rules_*.sh"
       - "tools/positions/**"
       - "tools/testdata/positions/**"
+      - "tools/testdata/floats/**"
       - "tools/go-truth/**"
       - "go.mod"
       - "go.sum"
@@ -32,6 +33,7 @@ on:
       - "tools/rules_*.sh"
       - "tools/positions/**"
       - "tools/testdata/positions/**"
+      - "tools/testdata/floats/**"
       - "tools/go-truth/**"
       - "go.mod"
       - "go.sum"
@@ -64,6 +66,9 @@ jobs:
         run: cargo test --locked --manifest-path rt/positions/Cargo.toml
       - name: Translator tests
         run: go test ./cmd/go2rust-rules ./rules ./facts ./order
+      - name: Floating-point results are Go's
+        if: ${{ !cancelled() }}
+        run: tools/rules_floats.sh
 
   translator:
     needs: runtime

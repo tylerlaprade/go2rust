@@ -16,6 +16,8 @@ on:
       - "tools/rules_order.py"
       - "tools/positions/**"
       - "tools/testdata/positions/**"
+      - "tools/testdata/floats/**"
+      - "tools/rules_floats.sh"
       - "tools/go-truth/**"
       - "go.mod"
       - "go.sum"
@@ -36,6 +38,8 @@ on:
       - "tools/rules_order.py"
       - "tools/positions/**"
       - "tools/testdata/positions/**"
+      - "tools/testdata/floats/**"
+      - "tools/rules_floats.sh"
       - "tools/go-truth/**"
       - "go.mod"
       - "go.sum"
@@ -155,6 +159,9 @@ jobs:
       - uses: ./.github/actions/rules-setup
       - name: A build without the generated flags leaves out Go lines
         run: python3 tools/rules_lines.py --without-flags
+      - name: Floating-point results are Go's
+        if: ${{ !cancelled() }}
+        run: tools/rules_floats.sh
 
   mac-selfhost:
     runs-on: macos-latest
