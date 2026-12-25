@@ -154,7 +154,7 @@ func isRuntimeName(s string) bool {
 	case "C128", "C64", "Chan", "GoBytes", "GoEq", "GoHash", "GoInteger", "GoNeg", "GoNum",
 		"GoNumber", "GoNumeric", "GoOrdered", "GoString", "GoType", "GoUnder", "GoValue", "Iface",
 		"NonEmpty", "Ptr", "RecvChan", "SendChan", "UPtr", "Variadic", "Zero",
-		"copy_string", "defer_scope", "error", "select":
+		"copy_string", "defer_scope", "error", "recovering_defer_scope", "select":
 		return true
 	}
 	return false
@@ -203,7 +203,7 @@ func localIdent(name string) string {
 		return name + "_"
 	}
 	switch name {
-	case "main_go", "copy_string", "defer_scope", "select", "Some", "None", "Ok", "Err", "error", "Variadic":
+	case "main_go", "copy_string", "defer_scope", "recovering_defer_scope", "select", "Some", "None", "Ok", "Err", "error", "Variadic":
 		return name + "_"
 	}
 	return name

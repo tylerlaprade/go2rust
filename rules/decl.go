@@ -283,7 +283,11 @@ func (e *Emitter) funcBody(fn *facts.Func, body *ast.BlockStmt) string {
 	}
 	// The defer scope runs the deferred calls when the function
 	// returns: where Go's do, at the body's end.
-	b.WriteString(posMark(body.Rbrace) + "defer_scope(|defers| {\n")
+	scope := "defer_scope"
+	if fn.Names["recover"] {
+		scope = "recovering_defer_scope"
+	}
+	b.WriteString(posMark(body.Rbrace) + scope + "(|defers| {\n")
 	b.WriteString(stmts)
 	b.WriteString("});\n")
 	if fn.Sig.Results().Len() > 0 {
