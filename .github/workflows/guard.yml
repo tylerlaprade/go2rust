@@ -17,12 +17,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rules-setup
+        id: setup
       - name: First-class Go ports and the README
         run: go test ./cmd/go2rust-rules -run 'TestFirstClassPorts|TestReadmeTargets'
       - name: The checks' own tests
         run: |
           go test ./tools/emitted-rust ./tools/clashing-names
-          python3 -m unittest discover -s tools -p test_rules_order.py
+          python3 -m unittest discover -s tools -p 'test_*.py'
       - name: The Rust for the readable programs is the committed Rust, and runs
         run: go run ./tools/emitted-rust -run
       - name: Go declarations cannot capture generated Rust names
@@ -30,6 +31,6 @@ jobs:
           CARGO_INCREMENTAL: "0"
         run: go run ./tools/clashing-names
       - name: Evaluation order and panics agree with Go
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         timeout-minutes: 8
         run: python3 tools/rules_order.py

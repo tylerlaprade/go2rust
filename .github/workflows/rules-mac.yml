@@ -46,6 +46,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rules-setup
+        id: setup
       - name: Translate once for every system
         run: tools/rules_cross.sh translate "$RUNNER_TEMP/translated"
       - uses: actions/upload-artifact@v4
@@ -66,6 +67,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rules-setup
+        id: setup
       - name: Translate once for every system
         run: tools/rules_cross.sh translate "$RUNNER_TEMP/translated"
       - uses: actions/upload-artifact@v4
@@ -81,16 +83,16 @@ jobs:
       - name: Both systems write the same Rust
         run: tools/rules_cross.sh same "$RUNNER_TEMP/translated-on-linux" "$RUNNER_TEMP/translated"
       - name: Build and run Linux's Rust
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: tools/rules_cross.sh run "$RUNNER_TEMP/translated-on-linux"
       - name: Runtime tests
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: cd rt && cargo test
       - name: Translator tests
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: go test ./cmd/go2rust-rules ./rules ./facts ./order
       - name: Fixtures for files, processes, networking, signals and goroutines
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: >-
           tools/rules_fixtures.sh
           file_io
@@ -119,5 +121,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rules-setup
+        id: setup
       - name: The translator translates itself to the same Rust
         run: tools/rules_selfhost.sh

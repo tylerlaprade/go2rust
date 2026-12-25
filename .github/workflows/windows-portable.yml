@@ -15,6 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rules-setup
+        id: setup
       - name: Translate and link on Windows
         shell: bash
         run: |

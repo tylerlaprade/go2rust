@@ -36,18 +36,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rules-setup
+        id: setup
         with:
           go: ${{ needs.find.outputs.go }}
       - name: Runtime tests
         run: cd rt && cargo test
       - name: Translator tests
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: go test ./cmd/go2rust-rules ./rules ./facts ./order
       - name: Get the other targets
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: rustup target add aarch64-apple-darwin x86_64-apple-darwin aarch64-unknown-linux-gnu x86_64-pc-windows-msvc aarch64-pc-windows-msvc
       - name: Every standard library package compiles for every target
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: tools/rules_std.sh
 
   fixtures:

@@ -48,6 +48,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rules-setup
+        id: setup
       - name: The check's own tests
         run: go test ./tools/speed
       - name: Records of the last ten runs on master
@@ -61,7 +62,7 @@ jobs:
         shell: bash
         run: go run ./tools/speed -save "$RUNNER_TEMP/speed.json" -earlier "$RUNNER_TEMP/earlier" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         with:
           name: speed
           path: ${{ runner.temp }}/speed.json

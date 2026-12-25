@@ -43,10 +43,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rules-setup
+        id: setup
       - name: Runtime tests
         run: cd rt && cargo test --release
       - name: Fixtures for goroutines, unsafe, copies and order
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         env:
           RULES_PROFILE: release
           RULES_TARGETS: linux/amd64
@@ -91,6 +92,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rules-setup
+        id: setup
       - name: Runtime tests
         run: cd rt && cargo test --release
 

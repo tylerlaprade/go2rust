@@ -42,6 +42,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rules-setup
+        id: setup
       - name: A crate is made again when anything it was made from changes
         run: go test ./tools/fresh-crates
 
@@ -51,5 +52,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rules-setup
+        id: setup
       - name: Programs that share a cache get the crates they would get alone
         run: go run ./tools/fresh-crates

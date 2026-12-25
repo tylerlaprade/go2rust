@@ -43,12 +43,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rules-setup
+        id: setup
         with:
           go: ${{ inputs.go }}
       - name: The translator translates itself to the same Rust
         run: tools/rules_selfhost.sh
       - name: Random evaluation orders and panics agree with Go
-        if: ${{ !cancelled() && inputs.random-order-cases }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && inputs.random-order-cases }}
         timeout-minutes: 8
         run: python3 tools/rules_order.py --seed "${{ github.run_id }}"
 
@@ -70,6 +71,7 @@ jobs:
           GIT_CONFIG_KEY_0: core.symlinks
           GIT_CONFIG_VALUE_0: "true"
       - uses: ./.github/actions/rules-setup
+        id: setup
         with:
           go: ${{ inputs.go }}
       - name: Fixtures
@@ -80,13 +82,13 @@ jobs:
           RULES_WORK: ${{ runner.temp }}/fixtures
         run: tools/rules_fixtures.sh > results.txt || failed=1; grep -v ' ok$' results.txt; exit "${failed:-0}"
       - uses: actions/upload-artifact@v4
-        if: failure() && runner.os == 'Windows'
+        if: failure() && steps.setup.outcome == 'success' && runner.os == 'Windows'
         with:
           name: fixture-logs-${{ inputs.os }}-${{ inputs.profile }}-${{ matrix.shard }}
           path: ${{ runner.temp }}/fixtures/logs
           retention-days: 3
       - name: The standard library crates they shared are what a fresh translation writes
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         env:
           RULES_TARGETS: ${{ inputs.targets }}
           RULES_WORK: ${{ runner.temp }}/fixtures

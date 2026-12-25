@@ -62,6 +62,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rules-setup
+        id: setup
       - name: Runtime tests
         run: cd rt && cargo test
       - name: Position table tests
@@ -76,12 +77,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rules-setup
+        id: setup
       - name: Get the other targets
         run: rustup target add aarch64-apple-darwin x86_64-apple-darwin aarch64-unknown-linux-gnu x86_64-pc-windows-msvc aarch64-pc-windows-msvc
       - name: Every standard library package compiles for every target
         run: tools/rules_std.sh
       - name: The translator translates itself to the same Rust
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         env:
           RULES_TARGETS: linux/amd64
         run: tools/rules_selfhost.sh
@@ -93,6 +95,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rules-setup
+        id: setup
       - name: Translate once for every system
         run: tools/rules_cross.sh translate "$RUNNER_TEMP/translated"
       - uses: actions/upload-artifact@v4
@@ -114,6 +117,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rules-setup
+        id: setup
       - uses: actions/download-artifact@v4
         with:
           name: translated-on-ubuntu-latest
@@ -140,6 +144,7 @@ jobs:
           GIT_CONFIG_KEY_0: core.symlinks
           GIT_CONFIG_VALUE_0: "true"
       - uses: ./.github/actions/rules-setup
+        id: setup
       - name: Translate for all systems on Windows
         run: tools/rules_cross.sh translate "$RUNNER_TEMP/translated"
       - uses: actions/download-artifact@v4
@@ -149,16 +154,16 @@ jobs:
       - name: Windows and Linux write the same Rust
         run: tools/rules_cross.sh same "$RUNNER_TEMP/translated-on-linux" "$RUNNER_TEMP/translated"
       - name: Run the programs translated on Linux
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: tools/rules_cross.sh run "$RUNNER_TEMP/translated-on-linux"
       - name: Translator tests
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: go test ./cmd/go2rust-rules ./rules ./facts ./order
       - name: Runtime tests
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: cd rt && cargo test
       - name: Fixtures in debug and release
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: |
           arch=$(go env GOARCH)
           export RULES_TARGETS=windows/$arch
@@ -168,7 +173,7 @@ jobs:
           done
           exit "$failed"
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: failure() && steps.setup.outcome == 'success'
         with:
           name: fixture-logs-${{ matrix.os }}
           path: ${{ runner.temp }}/fixtures/*/logs
