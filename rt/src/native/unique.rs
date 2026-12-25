@@ -41,7 +41,7 @@ impl<T> GoHash for Handle<T> {
     }
 }
 
-impl<T: GoValue + GoEq + Clone + 'static> Handle<T> {
+impl<T: Copy + 'static> Handle<T> {
     /// A copy of the value the handle was made from.
     pub fn Value(h: Handle<T>) -> T {
         h.value.load()
@@ -51,7 +51,10 @@ impl<T: GoValue + GoEq + Clone + 'static> Handle<T> {
 impl<T: GoType + Zero> GoType for Handle<T> {
     fn go_type() -> &'static Type {
         let name = || format!("unique.Handle[{}]", T::go_type().name);
-        describe_comparable::<Self>(name, "unique", Kind::Struct, 8, || vec![], Parts::None)
+        describe_comparable::<Self>(name, "unique", Kind::Struct, 8, <Self as crate::native::RuntimeMethods>::value_methods, Parts::None)
+    }
+    fn ptr_methods() -> Vec<crate::iface::Method> {
+        <Self as crate::native::RuntimeMethods>::pointer_methods()
     }
 }
 

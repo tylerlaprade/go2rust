@@ -440,7 +440,7 @@ impl<T: Clone + 'static> Slice<T> {
     /// `(*[N]T)(s)`.
     pub fn to_array_ptr<const N: usize>(&self) -> Ptr<[T; N]> {
         if self.len < N {
-            gp::bounds(Bounds::Convert, self.len as isize, N as isize)
+            gp::bounds(Bounds::Convert, N as isize, self.len as isize)
         }
         if self.p.is_null() {
             return Ptr::zero();
@@ -451,7 +451,7 @@ impl<T: Clone + 'static> Slice<T> {
     /// `[N]T(s)`.
     pub fn to_array<const N: usize>(&self) -> [T; N] {
         if self.len < N {
-            gp::bounds(Bounds::Convert, self.len as isize, N as isize)
+            gp::bounds(Bounds::Convert, N as isize, self.len as isize)
         }
         std::array::from_fn(|i| unsafe { read_any(self.p.add(i)) })
     }

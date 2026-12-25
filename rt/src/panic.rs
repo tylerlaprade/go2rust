@@ -8,7 +8,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use crate::func::Frame;
 use crate::iface::{Iface, Kind, Method, Receiver, Type, Val, Wrapper};
 use crate::mem::{Ptr, Zero};
-use crate::native::runtime::{PanicNilError, TypeAssertionError};
+pub use crate::native::runtime::BoundsErrorCode as Bounds;
+use crate::native::runtime::{boundsError, errorString, plainError, synctestBubble, synctestDeadlockError, PanicNilError, TypeAssertionError};
 use crate::print::{Dyn, Printable};
 use crate::string::GoString;
 
@@ -95,68 +96,10 @@ pub fn go_panic(v: Iface) -> ! {
     start_panic(v)
 }
 
-/// The runtime's errors, with the Go type each has.
+/// The error a native returns (error_value).
 #[derive(Clone, Copy, PartialEq)]
 pub struct RtError {
     pub msg: GoString,
-}
-
-fn rterror_error(v: Receiver) -> GoString {
-    let e = v.get::<RtError>();
-    GoString::lit_bytes(b"runtime error: ").concat(&e.msg)
-}
-fn plain_error(v: Receiver) -> GoString {
-    v.get::<RtError>().msg
-}
-fn rterror_marker(_: Receiver) {}
-
-macro_rules! rt_error_type {
-    ($name:ident, $go:expr, $err:expr, $runtime:expr) => {
-        pub static $name: Type = Type {
-            name: $go,
-            named: $go,
-            pkg_path: "runtime",
-            kind: Kind::String,
-            given_size: 16,
-            methods: {
-                const ERROR: Method = Method { name: "Error() string", f: Wrapper::new(&($err as fn(Receiver) -> GoString)), typ: <fn(Receiver) -> GoString as crate::go::MethodFn>::func_type, bind: crate::go::bind_erased::<fn(Receiver) -> GoString> };
-                const RUNTIME_ERROR: Method = Method { name: "RuntimeError()", f: Wrapper::new(&(rterror_marker as fn(Receiver))), typ: <fn(Receiver) as crate::go::MethodFn>::func_type, bind: crate::go::bind_erased::<fn(Receiver)> };
-                if $runtime {
-                    &[ERROR, RUNTIME_ERROR]
-                } else {
-                    &[ERROR]
-                }
-            },
-            mnames: if $runtime { &["Error() string", "RuntimeError()"] } else { &["Error() string"] },
-            given_eq: Some(crate::iface::eq_at::<RtError>),
-            given_hash: None,
-            from_parts: std::sync::OnceLock::new(),
-            comparable_by_parts: false,
-            zero: rterror_zero,
-            elem: None,
-            key: None,
-            len: 0,
-            fields: &[],
-            params: &[],
-            results: &[],
-            variadic: false,
-            sig: None,
-            itab: false,
-            chan_dir: 0,
-            imethods: &[],
-            itypes: &[],
-            rsize: std::mem::size_of::<RtError>(),
-            copy: crate::iface::copy_erased::<RtError>,
-            boxv: crate::iface::box_erased::<RtError>,
-            as_val: crate::iface::as_val_erased::<RtError>,
-            rust: std::any::TypeId::of::<RtError>(),
-            ops: crate::iface::Ops::None,
-            ptr: None,
-            slice_of: None,
-            direct: false,
-            abi: crate::abi::AbiSlot::new(),
-        };
-    };
 }
 
 impl Zero for RtError {
@@ -167,15 +110,6 @@ impl Zero for RtError {
 
 fn rterror_zero() -> crate::mem::Gc<Val> {
     crate::mem::boxed(RtError::zero())
-}
-
-rt_error_type!(ERROR_STRING, "runtime.errorString", rterror_error, true);
-rt_error_type!(BOUNDS_ERROR, "runtime.boundsError", rterror_error, true);
-rt_error_type!(PLAIN_ERROR, "runtime.plainError", plain_error, true);
-rt_error_type!(BUBBLE_DEADLOCK, "runtime.synctestDeadlockError", plain_error, false);
-
-fn raise(t: &'static Type, msg: String) -> ! {
-    go_panic(Iface::with_type(t, RtError { msg: GoString::from_str(&msg) }))
 }
 
 /// An error value like errors.New's, for natives that return an error.
@@ -226,15 +160,15 @@ pub static NATIVE_ERROR: Type = Type {
 
 /// A runtime error of type runtime.errorString.
 pub fn runtime_error(msg: &str) -> ! {
-    raise(&ERROR_STRING, msg.to_string())
+    go_panic(Iface::new(errorString(GoString::from_str(msg))))
 }
 
 pub fn plain_runtime_error(msg: &str) -> ! {
-    raise(&PLAIN_ERROR, msg.to_string())
+    go_panic(Iface::new(plainError(GoString::from_str(msg))))
 }
 
 pub fn bubble_deadlock(msg: &str) -> ! {
-    raise(&BUBBLE_DEADLOCK, msg.to_string())
+    go_panic(Iface::new(synctestDeadlockError { reason: GoString::from_str(msg), bubble: Ptr::new(synctestBubble {}) }))
 }
 
 #[cold]
@@ -266,47 +200,10 @@ pub fn negative_shift() -> ! {
     runtime_error("negative shift amount")
 }
 
-/// The kinds of runtime.boundsError.
-#[derive(Clone, Copy)]
-pub enum Bounds {
-    Index,
-    SliceAlen,
-    SliceAcap,
-    SliceB,
-    Slice3Alen,
-    Slice3Acap,
-    Slice3B,
-    Slice3C,
-    Convert,
-}
-
 /// A bounds check failed: x against y, as Go words each case.
 #[cold]
 pub fn bounds(k: Bounds, x: isize, y: isize) -> ! {
-    let msg = if x < 0 {
-        match k {
-            Bounds::Index => format!("index out of range [{}]", x),
-            Bounds::SliceAlen | Bounds::SliceAcap => format!("slice bounds out of range [:{}]", x),
-            Bounds::SliceB => format!("slice bounds out of range [{}:]", x),
-            Bounds::Slice3Alen | Bounds::Slice3Acap => format!("slice bounds out of range [::{}]", x),
-            Bounds::Slice3B => format!("slice bounds out of range [:{}:]", x),
-            Bounds::Slice3C => format!("slice bounds out of range [{}::]", x),
-            Bounds::Convert => format!("cannot convert slice with length {} to array or pointer to array with length {}", x, y),
-        }
-    } else {
-        match k {
-            Bounds::Index => format!("index out of range [{}] with length {}", x, y),
-            Bounds::SliceAlen => format!("slice bounds out of range [:{}] with length {}", x, y),
-            Bounds::SliceAcap => format!("slice bounds out of range [:{}] with capacity {}", x, y),
-            Bounds::SliceB => format!("slice bounds out of range [{}:{}]", x, y),
-            Bounds::Slice3Alen => format!("slice bounds out of range [::{}] with length {}", x, y),
-            Bounds::Slice3Acap => format!("slice bounds out of range [::{}] with capacity {}", x, y),
-            Bounds::Slice3B => format!("slice bounds out of range [:{}:{}]", x, y),
-            Bounds::Slice3C => format!("slice bounds out of range [{}:{}:]", x, y),
-            Bounds::Convert => format!("cannot convert slice with length {} to array or pointer to array with length {}", x, y),
-        }
-    };
-    raise(&BOUNDS_ERROR, msg)
+    go_panic(Iface::new(boundsError { x: x as i64, y, signed: k != Bounds::Convert, code: k }))
 }
 
 #[cold]

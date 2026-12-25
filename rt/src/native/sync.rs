@@ -37,7 +37,7 @@ pub(crate) fn semrelease(sema: &Ptr<u32>) {
 /// methods, for interface values (a *Mutex is a Locker). Go compares
 /// these structs field by field; so does their PartialEq.
 macro_rules! sync_type {
-    ($t:ident, $name:expr, [$($m:expr),*]) => {
+    ($t:ident, $name:expr) => {
         impl PartialEq for $t {
             fn eq(&self, o: &Self) -> bool {
                 std::ptr::eq(self, o) || sync_bytes(self) == sync_bytes(o)
@@ -50,10 +50,10 @@ macro_rules! sync_type {
         }
         impl GoType for $t {
             fn go_type() -> &'static Type {
-                describe::<Self>($name, "sync", Kind::Struct, 8, || vec![], crate::go::Parts::None)
+                describe::<Self>($name, "sync", Kind::Struct, 8, <Self as crate::native::RuntimeMethods>::value_methods, crate::go::Parts::None)
             }
             fn ptr_methods() -> Vec<Method> {
-                vec![$($m),*]
+                <Self as crate::native::RuntimeMethods>::pointer_methods()
             }
         }
     };
@@ -62,10 +62,6 @@ macro_rules! sync_type {
 /// The bytes of a value with no pointers in it, for equality.
 fn sync_bytes<T>(v: &T) -> &[u8] {
     unsafe { std::slice::from_raw_parts(v as *const T as *const u8, std::mem::size_of::<T>()) }
-}
-
-fn recv<T: 'static>(r: Receiver) -> Ptr<T> {
-    *r.get::<Ptr<T>>()
 }
 
 // ---- Locker.
@@ -253,16 +249,7 @@ impl Mutex {
     }
 }
 
-fn mutex_lock(r: Receiver) {
-    Mutex::Lock(recv(r))
-}
-fn mutex_unlock(r: Receiver) {
-    Mutex::Unlock(recv(r))
-}
-fn mutex_trylock(r: Receiver) -> bool {
-    Mutex::TryLock(recv(r))
-}
-sync_type!(Mutex, "sync.Mutex", [Method::new("Lock()", mutex_lock as fn(Receiver)), Method::new("TryLock() bool", mutex_trylock as fn(Receiver) -> bool), Method::new("Unlock()", mutex_unlock as fn(Receiver))]);
+sync_type!(Mutex, "sync.Mutex");
 
 // ---- RWMutex: gc's algorithm (sync/rwmutex.go). Readers count
 // themselves in one word, and a writer, holding a Mutex against other
@@ -386,44 +373,30 @@ impl RWMutex {
 
     /// A Locker whose Lock and Unlock are RLock and RUnlock.
     pub fn RLocker(m: Ptr<RWMutex>) -> Locker {
-        Iface::new(RLockerOf { m }).to::<Locker>()
+        Iface::new(m.cast::<rlocker>()).to::<Locker>()
     }
 }
 
 #[derive(Clone, Copy)]
-struct RLockerOf {
-    m: Ptr<RWMutex>,
-}
-fn rlocker_lock(r: Receiver) {
-    RWMutex::RLock(r.get::<RLockerOf>().m)
-}
-fn rlocker_unlock(r: Receiver) {
-    RWMutex::RUnlock(r.get::<RLockerOf>().m)
-}
-impl Zero for RLockerOf {
-    fn zero() -> Self {
-        RLockerOf { m: Zero::zero() }
-    }
-}
-impl GoType for RLockerOf {
-    fn go_type() -> &'static Type {
-        describe::<Self>("*sync.rlocker", "sync", Kind::Pointer, 8, || vec![Method::new("Lock()", rlocker_lock as fn(Receiver)), Method::new("Unlock()", rlocker_unlock as fn(Receiver))], crate::go::Parts::None)
-    }
-}
+#[repr(transparent)]
+pub struct rlocker(pub RWMutex);
 
-fn rw_lock(r: Receiver) {
-    RWMutex::Lock(recv(r))
+impl rlocker {
+    pub fn Lock(r: Ptr<rlocker>) {
+        RWMutex::RLock(r.cast())
+    }
+    pub fn Unlock(r: Ptr<rlocker>) {
+        RWMutex::RUnlock(r.cast())
+    }
 }
-fn rw_unlock(r: Receiver) {
-    RWMutex::Unlock(recv(r))
+impl Zero for rlocker {
+    fn zero() -> Self {
+        rlocker(Zero::zero())
+    }
 }
-fn rw_rlock(r: Receiver) {
-    RWMutex::RLock(recv(r))
-}
-fn rw_runlock(r: Receiver) {
-    RWMutex::RUnlock(recv(r))
-}
-sync_type!(RWMutex, "sync.RWMutex", [Method::new("Lock()", rw_lock as fn(Receiver)), Method::new("RLock()", rw_rlock as fn(Receiver)), Method::new("RUnlock()", rw_runlock as fn(Receiver)), Method::new("Unlock()", rw_unlock as fn(Receiver))]);
+sync_type!(rlocker, "sync.rlocker");
+
+sync_type!(RWMutex, "sync.RWMutex");
 
 // ---- WaitGroup.
 
@@ -515,7 +488,7 @@ impl WaitGroup {
         })
     }
 }
-sync_type!(WaitGroup, "sync.WaitGroup", []);
+sync_type!(WaitGroup, "sync.WaitGroup");
 
 // ---- Once.
 
@@ -548,7 +521,7 @@ impl Once {
         })
     }
 }
-sync_type!(Once, "sync.Once", []);
+sync_type!(Once, "sync.Once");
 
 #[derive(Clone, Copy)]
 struct OnceCall {
@@ -664,7 +637,7 @@ impl Pool {
         crate::set!(p.items = crate::get!(p.items).append(&[x]));
     }
 }
-sync_type!(Pool, "sync.Pool", []);
+sync_type!(Pool, "sync.Pool");
 
 // ---- Map: map[any]any behind a lock.
 
@@ -803,7 +776,10 @@ impl Map {
 }
 impl GoType for Map {
     fn go_type() -> &'static Type {
-        describe::<Self>("sync.Map", "sync", Kind::Struct, 8, || vec![], crate::go::Parts::None)
+        describe::<Self>("sync.Map", "sync", Kind::Struct, 8, <Self as crate::native::RuntimeMethods>::value_methods, crate::go::Parts::None)
+    }
+    fn ptr_methods() -> Vec<crate::iface::Method> {
+        <Self as crate::native::RuntimeMethods>::pointer_methods()
     }
 }
 
@@ -867,7 +843,7 @@ impl Cond {
         g.wake_all(key(&c));
     }
 }
-sync_type!(Cond, "sync.Cond", []);
+sync_type!(Cond, "sync.Cond");
 
 // ---- Hooks other packages link to.
 

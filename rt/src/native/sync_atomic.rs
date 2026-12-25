@@ -119,7 +119,10 @@ macro_rules! int_type {
         }
         impl GoType for $name {
             fn go_type() -> &'static Type {
-                describe_comparable::<Self>($go, "sync/atomic", Kind::Struct, $size, || vec![], Parts::None)
+                describe_comparable::<Self>($go, "sync/atomic", Kind::Struct, $size, <Self as crate::native::RuntimeMethods>::value_methods, Parts::None)
+            }
+            fn ptr_methods() -> Vec<crate::iface::Method> {
+                <Self as crate::native::RuntimeMethods>::pointer_methods()
             }
         }
         impl $name {
@@ -171,7 +174,10 @@ impl GoHash for Bool {
 }
 impl GoType for Bool {
     fn go_type() -> &'static Type {
-        describe_comparable::<Self>("atomic.Bool", "sync/atomic", Kind::Struct, 4, || vec![], Parts::None)
+        describe_comparable::<Self>("atomic.Bool", "sync/atomic", Kind::Struct, 4, <Self as crate::native::RuntimeMethods>::value_methods, Parts::None)
+    }
+    fn ptr_methods() -> Vec<crate::iface::Method> {
+        <Self as crate::native::RuntimeMethods>::pointer_methods()
     }
 }
 impl Bool {
@@ -248,7 +254,10 @@ impl<T: 'static> Pointer<T> {
 impl<T: GoType + Zero> GoType for Pointer<T> {
     fn go_type() -> &'static Type {
         let name = || format!("atomic.Pointer[{}]", T::go_type().name);
-        describe_comparable::<Self>(name, "sync/atomic", Kind::Struct, 8, || vec![], Parts::None)
+        describe_comparable::<Self>(name, "sync/atomic", Kind::Struct, 8, <Self as crate::native::RuntimeMethods>::value_methods, Parts::None)
+    }
+    fn ptr_methods() -> Vec<crate::iface::Method> {
+        <Self as crate::native::RuntimeMethods>::pointer_methods()
     }
 }
 
@@ -277,7 +286,10 @@ fn value_panic(msg: &'static [u8]) -> ! {
 
 impl GoType for Value {
     fn go_type() -> &'static Type {
-        describe_comparable::<Self>("atomic.Value", "sync/atomic", Kind::Struct, 16, || vec![], Parts::None)
+        describe_comparable::<Self>("atomic.Value", "sync/atomic", Kind::Struct, 16, <Self as crate::native::RuntimeMethods>::value_methods, Parts::None)
+    }
+    fn ptr_methods() -> Vec<crate::iface::Method> {
+        <Self as crate::native::RuntimeMethods>::pointer_methods()
     }
 }
 

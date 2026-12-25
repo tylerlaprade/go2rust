@@ -79,8 +79,7 @@ pub struct TypeAssertionError {
 crate::go_metadata!(struct TypeAssertionError ("runtime.TypeAssertionError", "runtime", std::mem::size_of::<Self>(), comparable) {
     private message: GoString,
 }
-    pointer Error() -> GoString = "Error() string";
-    pointer RuntimeError() -> () = "RuntimeError()";
+    runtime
 );
 
 impl TypeAssertionError {
@@ -99,8 +98,7 @@ pub struct PanicNilError {
 crate::go_metadata!(struct PanicNilError ("runtime.PanicNilError", "runtime", 0, comparable) {
     [blank _blank0: [Ptr<PanicNilError>; 0]],
 }
-    pointer Error() -> GoString = "Error() string";
-    pointer RuntimeError() -> () = "RuntimeError()";
+    runtime
 );
 
 impl PanicNilError {
@@ -108,6 +106,142 @@ impl PanicNilError {
         GoString::lit("runtime error: panic called with nil argument")
     }
     pub fn RuntimeError(_: Ptr<PanicNilError>) {}
+}
+
+#[derive(Clone, Copy)]
+#[repr(transparent)]
+pub struct errorString(pub GoString);
+
+crate::go_metadata! {
+    newtype errorString("runtime.errorString", "runtime", std::mem::size_of::<Self>(), comparable, String)
+    GoString, compare, order, add => crate::go::Parts::None;
+    runtime
+}
+
+impl errorString {
+    pub fn Error(self) -> GoString {
+        GoString::lit("runtime error: ").concat(&self.0)
+    }
+    pub fn RuntimeError(self) {}
+}
+
+#[derive(Clone, Copy)]
+#[repr(transparent)]
+pub struct plainError(pub GoString);
+
+crate::go_metadata! {
+    newtype plainError("runtime.plainError", "runtime", std::mem::size_of::<Self>(), comparable, String)
+    GoString, compare, order, add => crate::go::Parts::None;
+    runtime
+}
+
+impl plainError {
+    pub fn Error(self) -> GoString {
+        self.0
+    }
+    pub fn RuntimeError(self) {}
+}
+
+#[derive(Clone, Copy)]
+#[repr(transparent)]
+pub struct BoundsErrorCode(pub u8);
+
+crate::go_metadata! {
+    newtype BoundsErrorCode("abi.BoundsErrorCode", "internal/abi", 1, comparable, Uint8)
+    u8, compare, order, number, integer => crate::go::Parts::None;
+}
+
+#[allow(non_upper_case_globals)]
+impl BoundsErrorCode {
+    pub const Index: Self = Self(0);
+    pub const SliceAlen: Self = Self(1);
+    pub const SliceAcap: Self = Self(2);
+    pub const SliceB: Self = Self(3);
+    pub const Slice3Alen: Self = Self(4);
+    pub const Slice3Acap: Self = Self(5);
+    pub const Slice3B: Self = Self(6);
+    pub const Slice3C: Self = Self(7);
+    pub const Convert: Self = Self(8);
+}
+
+const BOUNDS_ERROR_FMTS: [&str; 9] = [
+    "index out of range [%x] with length %y",
+    "slice bounds out of range [:%x] with length %y",
+    "slice bounds out of range [:%x] with capacity %y",
+    "slice bounds out of range [%x:%y]",
+    "slice bounds out of range [::%x] with length %y",
+    "slice bounds out of range [::%x] with capacity %y",
+    "slice bounds out of range [:%x:%y]",
+    "slice bounds out of range [%x:%y:]",
+    "cannot convert slice with length %y to array or pointer to array with length %x",
+];
+
+const BOUNDS_NEG_ERROR_FMTS: [&str; 8] = [
+    "index out of range [%x]",
+    "slice bounds out of range [:%x]",
+    "slice bounds out of range [:%x]",
+    "slice bounds out of range [%x:]",
+    "slice bounds out of range [::%x]",
+    "slice bounds out of range [::%x]",
+    "slice bounds out of range [:%x:]",
+    "slice bounds out of range [%x::]",
+];
+
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct boundsError {
+    pub x: i64,
+    pub y: isize,
+    pub signed: bool,
+    pub code: BoundsErrorCode,
+}
+
+crate::go_metadata!(struct boundsError ("runtime.boundsError", "runtime", std::mem::size_of::<Self>(), comparable) {
+    private x: i64,
+    private y: isize,
+    private signed: bool,
+    private code: BoundsErrorCode,
+}
+    runtime
+);
+
+impl boundsError {
+    pub fn Error(self) -> GoString {
+        let code = self.code.0 as usize;
+        let (fmt, x) = match self.signed {
+            true if self.x < 0 => (BOUNDS_NEG_ERROR_FMTS[code], self.x.to_string()),
+            true => (BOUNDS_ERROR_FMTS[code], self.x.to_string()),
+            false => (BOUNDS_ERROR_FMTS[code], (self.x as u64).to_string()),
+        };
+        GoString::from_str(&format!("runtime error: {}", fmt.replace("%x", &x).replace("%y", &self.y.to_string())))
+    }
+    pub fn RuntimeError(self) {}
+}
+
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct synctestBubble {}
+
+crate::go_metadata!(struct synctestBubble ("runtime.synctestBubble", "runtime", std::mem::size_of::<Self>(), plain) {});
+
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct synctestDeadlockError {
+    pub reason: GoString,
+    pub bubble: Ptr<synctestBubble>,
+}
+
+crate::go_metadata!(struct synctestDeadlockError ("runtime.synctestDeadlockError", "runtime", std::mem::size_of::<Self>(), comparable) {
+    private reason: GoString,
+    private bubble: Ptr<synctestBubble>,
+}
+    runtime
+);
+
+impl synctestDeadlockError {
+    pub fn Error(self) -> GoString {
+        self.reason
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -119,8 +253,7 @@ pub struct Pinner {
 crate::go_metadata!(struct Pinner ("runtime.Pinner", "runtime", std::mem::size_of::<Self>(), plain) {
     private refs: crate::slice::Slice<Iface>,
 }
-    pointer Pin(pointer: Iface) -> () = "Pin(interface {})";
-    pointer Unpin() -> () = "Unpin()";
+    runtime
 );
 
 impl Pinner {
@@ -214,7 +347,7 @@ impl crate::go::GoType for Cleanup {
             "runtime",
             crate::iface::Kind::Struct,
             std::mem::size_of::<Self>(),
-            || vec![],
+            <Self as crate::native::RuntimeMethods>::value_methods,
             crate::go::Parts::Struct(|| {
                 vec![
                     Field::new::<u64>("id", offset_of!(Cleanup, id), false, false, ""),
@@ -222,6 +355,9 @@ impl crate::go::GoType for Cleanup {
                 ]
             }),
         )
+    }
+    fn ptr_methods() -> Vec<crate::iface::Method> {
+        <Self as crate::native::RuntimeMethods>::pointer_methods()
     }
 }
 
@@ -305,12 +441,20 @@ impl GoHash for Frame {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 #[repr(C)]
 pub struct Frames {
     pub pcs: crate::slice::Slice<usize>,
     /// The next of pcs to report.
     pub next: isize,
+}
+impl crate::go::GoType for Frames {
+    fn go_type() -> &'static crate::iface::Type {
+        crate::go::describe::<Self>("runtime.Frames", "runtime", crate::iface::Kind::Struct, std::mem::size_of::<Self>(), <Self as crate::native::RuntimeMethods>::value_methods, crate::go::Parts::None)
+    }
+    fn ptr_methods() -> Vec<crate::iface::Method> {
+        <Self as crate::native::RuntimeMethods>::pointer_methods()
+    }
 }
 impl Zero for Frames {
     fn zero() -> Self {
@@ -388,7 +532,10 @@ impl GoHash for Func {
 
 impl crate::go::GoType for Func {
     fn go_type() -> &'static crate::iface::Type {
-        crate::go::describe_comparable::<Self>("runtime.Func", "runtime", crate::iface::Kind::Struct, 0, || vec![], crate::go::Parts::Struct(|| vec![]))
+        crate::go::describe_comparable::<Self>("runtime.Func", "runtime", crate::iface::Kind::Struct, 0, <Self as crate::native::RuntimeMethods>::value_methods, crate::go::Parts::Struct(|| vec![]))
+    }
+    fn ptr_methods() -> Vec<crate::iface::Method> {
+        <Self as crate::native::RuntimeMethods>::pointer_methods()
     }
 }
 
@@ -407,7 +554,7 @@ impl crate::go::GoType for Frame {
             "runtime",
             crate::iface::Kind::Struct,
             std::mem::size_of::<Self>(),
-            || vec![],
+            <Self as crate::native::RuntimeMethods>::value_methods,
             crate::go::Parts::Struct(|| {
                 vec![
                     Field::new::<usize>("PC", offset_of!(Frame, PC), true, false, ""),
@@ -421,6 +568,9 @@ impl crate::go::GoType for Frame {
                 ]
             }),
         )
+    }
+    fn ptr_methods() -> Vec<crate::iface::Method> {
+        <Self as crate::native::RuntimeMethods>::pointer_methods()
     }
 }
 
@@ -448,9 +598,12 @@ macro_rules! runtime_struct {
                     "runtime",
                     crate::iface::Kind::Struct,
                     std::mem::size_of::<Self>(),
-                    || vec![],
+                    <Self as crate::native::RuntimeMethods>::value_methods,
                     crate::go::Parts::Struct(|| vec![$(crate::iface::Field::new::<$t>(stringify!($f), std::mem::offset_of!($name, $f), true, false, "")),*]),
                 )
+            }
+            fn ptr_methods() -> Vec<crate::iface::Method> {
+                <Self as crate::native::RuntimeMethods>::pointer_methods()
             }
         }
     };
@@ -727,9 +880,12 @@ macro_rules! mem_stats {
                     "runtime",
                     crate::iface::Kind::Struct,
                     std::mem::size_of::<Self>(),
-                    || vec![],
+                    <Self as crate::native::RuntimeMethods>::value_methods,
                     crate::go::Parts::Struct(|| vec![$(crate::iface::Field::new::<$t>(stringify!($f), std::mem::offset_of!(MemStats, $f), true, false, "")),*]),
                 )
+            }
+            fn ptr_methods() -> Vec<crate::iface::Method> {
+                <Self as crate::native::RuntimeMethods>::pointer_methods()
             }
         }
     };
