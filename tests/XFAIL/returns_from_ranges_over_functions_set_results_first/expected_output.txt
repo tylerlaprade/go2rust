@@ -1,0 +1,26 @@
+after yield: false "early"
+early|iterator
+11 body
+n is 11
+20 10
+01|end
+1
+101
+body|end|deferred 1|deferred 0
+set|end|1 got body|0 got <nil>
+early|got iterator
+early|end|got deferred
+early|iterator|got late
+return 1 1|inner|outer
+early|end 1
+ 0 0 0|inner|outer 1 0 0 1 0 1|inner|outer end
+return |inner|inner|outer
+inner|own,seen|end
+early|pulled 1|end
+late 2
+{[2 9]} <nil>
+{[1]}
+12
+early|end
+pair|end 6
+4 blank|end
