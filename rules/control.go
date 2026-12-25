@@ -486,7 +486,7 @@ func (e *Emitter) typeSwitch(s *ast.TypeSwitchStmt) string {
 			case isNilExpr(e, t):
 				conds = append(conds, val+".is_nil()")
 			case isInterface(tt):
-				conds = append(conds, fmt.Sprintf("%s.implements(%s)", val, e.methodIDs(tt)))
+				conds = append(conds, fmt.Sprintf("%s.implements(%s)", val, e.neededBy(tt)))
 			default:
 				conds = append(conds, fmt.Sprintf("%s.is::<%s>()", val, e.rustType(tt)))
 			}

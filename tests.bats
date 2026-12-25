@@ -9987,6 +9987,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/generic_methods"
 }
 
+@test "XFAIL: generic_methods_match_by_signature" {
+    run_xfail_test "tests/XFAIL/generic_methods_match_by_signature"
+}
+
 @test "XFAIL: generic_named_types_printed_with_type_arguments" {
     run_xfail_test "tests/XFAIL/generic_named_types_printed_with_type_arguments"
 }

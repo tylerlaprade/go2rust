@@ -1,0 +1,27 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/example_a_p",
+    "vendor/example_b_p",
+    "vendor/example_gen",
+    "vendor/go2rust_stdlib_stubs",
+]
+
+[package]
+name = "generic_methods_match_by_signature"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "generic_methods_match_by_signature"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+example_a_p = { path = "vendor/example_a_p" }
+example_b_p = { path = "vendor/example_b_p" }
+example_gen = { path = "vendor/example_gen" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }

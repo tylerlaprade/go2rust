@@ -329,11 +329,11 @@ impl Method {
     }
 
     /// A method entry whose wrapper has more parameters or results than
-    /// function types go to (MethodFn's twelve): interfaces call it, and
+    /// function types go to (MethodFn's 31 and 12): interfaces call it, and
     /// reflect's method values and expressions of it panic.
     pub fn opaque<F: Copy + Any + Send + Sync>(name: &'static str, f: F) -> Method {
         fn no_type() -> &'static Type {
-            crate::panic::go_panic(Iface::new(GoString::from_str("go2rust: reflect of a method with more than twelve parameters or results is not supported")))
+            crate::panic::go_panic(Iface::new(GoString::from_str("go2rust: the type of a method with more than 31 parameters or 12 results is not supported")))
         }
         fn no_bind(_: Wrapper, _: &'static Type, _: Gc<Val>) -> Gc<Val> {
             no_type();
@@ -502,10 +502,9 @@ fn leak<T>(v: Vec<T>) -> &'static [T] {
     Box::leak(v.into_boxed_slice())
 }
 
-fn sorted(mut ms: Vec<Method>) -> (&'static [Method], &'static [&'static str]) {
+fn sorted(mut ms: Vec<Method>) -> &'static [Method] {
     ms.sort_by(|a, b| a.name.cmp(b.name));
-    let names: Vec<&'static str> = ms.iter().map(|m| m.name).collect();
-    (leak(ms), leak(names))
+    leak(ms)
 }
 
 /// Go's Type.Name(): a defined type's name without its package
@@ -572,7 +571,7 @@ fn layout<T: GoType + Zero>() -> &'static ValueLayout {
 fn build(layout: &ValueLayout, name: String, pkg_path: &'static str, kind: Kind, size: usize, methods: Vec<Method>, parts: Parts, eq: Option<EqualAt>, hash: Option<HashAt>, ptr: Option<PtrTo>) -> Type {
     let name: &'static str = Box::leak(name.into_boxed_str());
     let named = type_name(name, pkg_path);
-    let (methods, mnames) = sorted(methods);
+    let methods = sorted(methods);
     let (mut elem, mut key, mut len, mut fields, mut ops, mut chan_dir) = (None, None, 0, &[][..], Ops::None, crate::chan::BOTH);
     let mut slice_of = None;
     let mut sig = None;
@@ -608,7 +607,6 @@ fn build(layout: &ValueLayout, name: String, pkg_path: &'static str, kind: Kind,
         kind,
         given_size: size,
         methods,
-        mnames,
         given_eq: eq,
         given_hash: hash,
         from_parts: std::sync::OnceLock::new(),
@@ -1194,18 +1192,18 @@ impl Iface {
         self.val_opt().and_then(|v| v.downcast_ref::<T>()).cloned()
     }
 
-    /// `x.(I)` for an interface I that needs these methods.
-    pub fn assert_iface(&self, needs: impl crate::iface::Needs, to: &str) -> Iface {
-        if self.implements(needs) {
+    /// `x.(I)` for the interface type I, `inter`.
+    pub fn assert_iface(&self, inter: &'static Type, to: &str) -> Iface {
+        if self.implements(inter) {
             return self.clone();
         }
-        let missing = self.t.and_then(|t| needs.missing(t));
+        let missing = self.t.and_then(|t| t.missing(inter));
         crate::panic::type_assertion(if self.t.is_none() { "interface" } else { "interface {}" }, self.ty(), to, missing.as_deref())
     }
 
     /// `v, ok := x.(I)`.
-    pub fn assert_iface_ok(&self, needs: impl crate::iface::Needs) -> (Iface, bool) {
-        if self.implements(needs) {
+    pub fn assert_iface_ok(&self, inter: &'static Type) -> (Iface, bool) {
+        if self.implements(inter) {
             (self.clone(), true)
         } else {
             (Iface::zero(), false)
@@ -1248,20 +1246,20 @@ impl crate::iface::NonEmpty {
         self.to_any().assert_ok::<T>()
     }
 
-    pub fn implements(&self, needs: impl crate::iface::Needs) -> bool {
-        self.to_any().implements(needs)
+    pub fn implements(&self, inter: &'static Type) -> bool {
+        self.to_any().implements(inter)
     }
 
-    pub fn assert_iface(&self, needs: impl crate::iface::Needs, to: &str) -> Iface {
-        self.to_any().assert_iface(needs, to)
+    pub fn assert_iface(&self, inter: &'static Type, to: &str) -> Iface {
+        self.to_any().assert_iface(inter, to)
     }
 
-    pub fn assert_iface_ok(&self, needs: impl crate::iface::Needs) -> (Iface, bool) {
-        self.to_any().assert_iface_ok(needs)
+    pub fn assert_iface_ok(&self, inter: &'static Type) -> (Iface, bool) {
+        self.to_any().assert_iface_ok(inter)
     }
 
-    pub fn assert_iface_named(&self, needs: impl crate::iface::Needs, from: &str, to: &str) -> Iface {
-        self.to_any().assert_iface_named(needs, from, to)
+    pub fn assert_iface_named(&self, inter: &'static Type, from: &str, to: &str) -> Iface {
+        self.to_any().assert_iface_named(inter, from, to)
     }
 
     pub fn get<T: Clone + 'static>(&self, t: &'static Type) -> Option<T> {

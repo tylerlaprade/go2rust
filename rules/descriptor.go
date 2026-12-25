@@ -112,7 +112,7 @@ func describedMethod(m *types.Func) bool {
 
 func opaqueMethod(m *types.Func) bool {
 	sig := m.Type().(*types.Signature)
-	return sig.Params().Len() > 12 || sig.Results().Len() > 12
+	return sig.Params().Len() > 31 || sig.Results().Len() > 12
 }
 
 func (e *Emitter) methodRow(ptr, value *types.Selection) string {

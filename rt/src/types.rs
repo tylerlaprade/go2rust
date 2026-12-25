@@ -19,7 +19,6 @@ macro_rules! basic {
             kind: $kind,
             given_size: $size,
             methods: &[],
-            mnames: &[],
             given_eq: Some(eq_at::<$r>),
             given_hash: Some(hash_at::<$r>),
             from_parts: std::sync::OnceLock::new(),

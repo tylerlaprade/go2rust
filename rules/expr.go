@@ -552,7 +552,7 @@ func (e *Emitter) typeAssert(x *ast.TypeAssertExpr) string {
 	t := e.typeOf(x.Type)
 	if isInterface(t) {
 		any := types.NewInterfaceType(nil, nil)
-		return e.ifaceAs(fmt.Sprintf("%s.assert_iface(%s, %s)", v, e.methodIDs(t), e.assertedName(t)), any, t)
+		return e.ifaceAs(fmt.Sprintf("%s.assert_iface(%s, %s)", v, e.neededBy(t), e.assertedName(t)), any, t)
 	}
 	return fmt.Sprintf("%s.assert::<%s>()", v, e.rustType(t))
 }
@@ -563,31 +563,20 @@ func (e *Emitter) typeAssertOk(x *ast.TypeAssertExpr) string {
 	t := e.typeOf(x.Type)
 	if isInterface(t) {
 		if e.rustType(t) == "Iface" {
-			return fmt.Sprintf("%s.assert_iface_ok(%s)", v, e.methodIDs(t))
+			return fmt.Sprintf("%s.assert_iface_ok(%s)", v, e.neededBy(t))
 		}
 		r, ok := e.tmpName("r"), e.tmpName("ok")
 		any := types.NewInterfaceType(nil, nil)
-		return fmt.Sprintf("{ let (%s, %s) = %s.assert_iface_ok(%s); (%s, %s) }", r, ok, v, e.methodIDs(t), e.ifaceAs(r, any, t), ok)
+		return fmt.Sprintf("{ let (%s, %s) = %s.assert_iface_ok(%s); (%s, %s) }", r, ok, v, e.neededBy(t), e.ifaceAs(r, any, t), ok)
 	}
 	return fmt.Sprintf("%s.assert_ok::<%s>()", v, e.rustType(t))
 }
 
-// methodIDs is what a dynamic check needs of a type's methods for the
-// interface type t (gort::iface::Needs): its method keys (methodKey); or,
-// when its methods mention type parameters, which no key can spell, its
-// descriptor, which has each method's function type as the instance's
-// type arguments make it (Getter[T] and interface{ Get() T } in a
-// generic function).
-func (e *Emitter) methodIDs(t types.Type) string {
-	if hasTypeParam(t) {
-		return "<" + e.rustType(t) + " as GoType>::go_type()"
-	}
-	it := core(t).(*types.Interface)
-	var ids []string
-	for i := 0; i < it.NumMethods(); i++ {
-		ids = append(ids, fmt.Sprintf("%q", dynamicKey(it.Method(i))))
-	}
-	return "&[" + strings.Join(ids, ", ") + "]"
+// neededBy is what a dynamic check needs of a type's methods for the
+// interface type t: its descriptor, which has each
+// method's function type, as an instance's type arguments make it.
+func (e *Emitter) neededBy(t types.Type) string {
+	return "<" + e.rustType(t) + " as GoType>::go_type()"
 }
 
 // assertedName is the name of the interface type t in an assertion's
@@ -804,6 +793,30 @@ func keySig(sig *types.Signature) string {
 	return key
 }
 
+// localTypeNumber counts the types of one name that a package's functions
+// declare, up to this one: 0 for a type declared outside functions.
+func localTypeNumber(o *types.TypeName) int {
+	if o.Parent() == nil || o.Parent() == o.Pkg().Scope() {
+		return 0
+	}
+	n := 0
+	var count func(s *types.Scope) bool
+	count = func(s *types.Scope) bool {
+		for i := 0; i < s.NumChildren(); i++ {
+			c := s.Child(i)
+			if _, ok := c.Lookup(o.Name()).(*types.TypeName); ok {
+				n++
+			}
+			if c == o.Parent() || count(c) {
+				return true
+			}
+		}
+		return false
+	}
+	count(o.Pkg().Scope())
+	return n
+}
+
 // keyType spells a type for method keys: as types.TypeString with
 // packages by path, but with aliases resolved and byte and rune as uint8
 // and int32, so that one type has one spelling (os.FileMode is
@@ -816,6 +829,9 @@ func keyType(t types.Type) string {
 		s := t.Obj().Name()
 		if t.Obj().Pkg() != nil {
 			s = keyPkgPath(t.Obj().Pkg()) + "." + s
+			if n := localTypeNumber(t.Obj()); n > 0 {
+				s += fmt.Sprintf("·%d", n)
+			}
 		}
 		if t.TypeArgs().Len() > 0 {
 			var args []string
