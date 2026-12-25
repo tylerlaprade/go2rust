@@ -1,17 +1,15 @@
 package main
 
-import (
-	"fmt"
-	"os"
-)
+import "fmt"
 
-func at(values []int, i int) int { return values[i] }
+func at(v []int, i int) int { return v[i] }
+
+func sum(v []int, i int) int {
+	return at(v, i) +
+		at(v, 0)
+}
 
 func main() {
-	var values []int
-	fmt.Println(
-		len(values),
-		at(values, len(os.Args)+4),
-		at(values, 0),
-	)
+	fmt.Println(sum([]int{1, 2}, 1))
+	fmt.Println(sum(nil, 4))
 }
