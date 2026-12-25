@@ -449,7 +449,7 @@ impl Field {
 /// by all threads.
 static DESCRIBED: Mutex<Option<HashMap<TypeId, &'static Type>>> = Mutex::new(None);
 
-thread_local! {
+this_thread! {
     /// The descriptors this thread has looked up: a lookup that finds its
     /// type here takes no lock.
     static SEEN: std::cell::RefCell<HashMap<TypeId, &'static Type, std::hash::BuildHasherDefault<IdHasher>>> = Default::default();
