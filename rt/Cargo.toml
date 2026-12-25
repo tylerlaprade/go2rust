@@ -9,6 +9,7 @@ path = "src/lib.rs"
 
 [dependencies]
 libc = "0.2"
+gort-lines = { path = "lines" }
 
 # Tests of the runtime's own machinery, run on threads the collector
 # knows: the default harness runs tests on threads it makes itself.
