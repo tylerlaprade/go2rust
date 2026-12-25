@@ -52,6 +52,8 @@ pub use string::GoString;
 /// other goroutines are doing.
 pub fn run_main(f: fn()) -> ! {
     gc::init();
+    #[cfg(all(windows, target_arch = "x86_64"))]
+    platform::trace_crash();
     panic::install_hook();
     sched::run_main(move || {
         lines::set_main();

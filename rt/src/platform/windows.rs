@@ -224,3 +224,31 @@ fn console_replaces_each_invalid_byte_and_redirection_preserves_it() {
     write_bytes(&mut out, false, input).unwrap();
     assert_eq!(out, input);
 }
+
+#[cfg(target_arch = "x86_64")]
+pub fn trace_crash() {
+    use windows_sys::Win32::System::Diagnostics::Debug::*;
+    use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+    unsafe extern "system" fn report(p: *const EXCEPTION_POINTERS) -> i32 {
+        let base = GetModuleHandleW(null()) as u64;
+        let mut context = *(*p).ContextRecord;
+        let record = &*(*p).ExceptionRecord;
+        eprintln!("fault {:x} {:x} {:x} base {base:x}",record.ExceptionCode, record.ExceptionInformation[0], record.ExceptionInformation[1]);
+        for _ in 0..45 {
+            if context.Rip == 0 || context.Rsp == 0 { break; }
+            eprintln!("pc {:x}", context.Rip.wrapping_sub(base));
+            let mut image = 0;
+            let entry = RtlLookupFunctionEntry(context.Rip, &mut image, null_mut());
+            if entry.is_null() {
+                context.Rip = (context.Rsp as *const u64).read_unaligned();
+                context.Rsp += 8;
+            } else {
+                let mut handler = null_mut();
+                let mut frame = 0;
+                RtlVirtualUnwind(0, image, context.Rip, entry, &mut context, &mut handler, &mut frame, null_mut());
+            }
+        }
+        0
+    }
+    unsafe { SetUnhandledExceptionFilter(Some(report)); }
+}

@@ -1,0 +1,37 @@
+name: Windows reflection failure
+on:
+  push:
+    branches: [cw/windows-method]
+permissions:
+  contents: read
+jobs:
+  method:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+        id: setup
+      - name: Recheck the startup and location tests
+        shell: bash
+        run: |
+          cd rt
+          cargo test --no-fail-fast > "$RUNNER_TEMP/runtime.txt" 2>&1 || { grep -A6 -B4 'FAILED' "$RUNNER_TEMP/runtime.txt"; exit 1; }
+          grep 'test .* ok' "$RUNNER_TEMP/runtime.txt"
+      - name: Identify the failing frame
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        shell: bash
+        run: |
+          export RULES_WORK="$RUNNER_TEMP/dev"
+          export RULES_TARGETS=windows/amd64
+          tools/rules_fixtures.sh XFAIL/methods_with_their_own_type_parameters
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        with:
+          name: method
+          path: |
+            ${{ runner.temp }}/dev/logs
+            ${{ runner.temp }}/dev/out/XFAIL/methods_with_their_own_type_parameters
+            ${{ runner.temp }}/method.pdb
+            ${{ runner.temp }}/runtime.txt
+          retention-days: 2

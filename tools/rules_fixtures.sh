@@ -97,6 +97,7 @@ for name in "$@"; do
         cat "$log/run.txt"
         run=$((run + 1))
     fi
+    cp "${exe%.exe}.pdb" "$RUNNER_TEMP/method.pdb" || exit 1
     # The program's binaries: only the standard library's crates are
     # worth keeping between fixtures.
     (cd "$out" && CARGO_TARGET_DIR="$work/target" cargo clean -q --profile "$profile" -p "${crate:?}") || exit 1
