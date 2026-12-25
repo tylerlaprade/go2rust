@@ -47,7 +47,9 @@ extern "C" {
     fn GC_alloc_lock();
     fn GC_alloc_unlock();
     fn GC_get_my_stackbottom(sb: *mut StackBase) -> *mut c_void;
+    #[cfg(unix)]
     fn GC_set_stackbottom(thread: *mut c_void, sb: *const StackBase);
+    #[cfg(unix)]
     fn GC_get_push_other_roots() -> Option<extern "C" fn()>;
     fn GC_set_push_other_roots(f: Option<extern "C" fn()>);
     fn GC_push_all_eager(lo: *mut c_void, hi: *mut c_void);
@@ -58,6 +60,8 @@ extern "C" {
     fn GC_expand_hp(n: usize) -> i32;
     fn GC_get_heap_size() -> usize;
     fn GC_set_free_space_divisor(d: usize);
+    #[cfg(windows)]
+    fn GC_get_free_space_divisor() -> usize;
     fn GC_set_min_bytes_allocd(n: usize);
     fn GC_exclude_static_roots(start: *const c_void, end: *const c_void);
     fn GC_disable();
@@ -165,6 +169,8 @@ pub fn init() {
         #[cfg(unix)]
         GC_set_handle_fork(1);
         GC_init();
+        #[cfg(windows)]
+        crate::platform::thread_registered(thread_stack_top());
         root_thread_locals();
         exclude_static(crate::platform::go_pc());
         exclude_static(crate::platform::go_lines());
@@ -187,6 +193,14 @@ pub fn init() {
 
 /// GOGC's percentage, -1 for off.
 static GC_PERCENT: std::sync::Mutex<i32> = std::sync::Mutex::new(100);
+
+#[cfg(windows)]
+static LEAST_BETWEEN_COLLECTIONS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(1);
+
+#[cfg(windows)]
+fn pace_with_running_stacks(bytes: usize) {
+    unsafe { GC_set_min_bytes_allocd(LEAST_BETWEEN_COLLECTIONS.load(Ordering::Relaxed).max(2 * bytes / GC_get_free_space_divisor())) }
+}
 
 /// GOGC's percentage as the environment sets it at start: "off" is -1,
 /// and what does not parse is the default, 100.
@@ -216,6 +230,8 @@ pub fn set_gc_percent(p: i32) -> i32 {
             lock();
             GC_set_free_space_divisor((200 / p.max(1)).max(1) as usize);
             GC_set_min_bytes_allocd(min.max(1));
+            #[cfg(windows)]
+            LEAST_BETWEEN_COLLECTIONS.store(min.max(1), Ordering::Relaxed);
             let heap = GC_get_heap_size();
             unlock();
             if min > heap {
@@ -267,6 +283,7 @@ pub fn thread_stack_top() -> *mut u8 {
 
 /// Tells the collector that this thread now runs on the stack whose top
 /// is `top`. The caller holds the lock (`lock`).
+#[cfg(unix)]
 pub fn set_stack_top(top: *mut u8) {
     let h = THREAD.with(|t| t.get().0);
     debug_assert!(!h.is_null(), "go2rust: a thread switched stacks before thread_stack_top");
@@ -276,6 +293,7 @@ pub fn set_stack_top(top: *mut u8) {
 
 /// The function the collector called for other roots before
 /// `push_stacks` (the threads' stacks, for one).
+#[cfg(unix)]
 static OTHER_ROOTS: std::sync::OnceLock<Option<extern "C" fn()>> = std::sync::OnceLock::new();
 
 /// Has the collector push, at each collection, the memory from `lo` to
@@ -284,14 +302,19 @@ static OTHER_ROOTS: std::sync::OnceLock<Option<extern "C" fn()>> = std::sync::On
 pub fn push_stacks(each: fn(&mut dyn FnMut(*mut u8, *mut u8))) {
     static EACH: std::sync::OnceLock<fn(&mut dyn FnMut(*mut u8, *mut u8))> = std::sync::OnceLock::new();
     extern "C" fn push() {
+        let mut range = |lo: *mut u8, hi: *mut u8| unsafe { GC_push_all_eager(lo as *mut c_void, hi as *mut c_void) };
+        #[cfg(unix)]
         if let Some(Some(f)) = OTHER_ROOTS.get() {
             f();
         }
+        #[cfg(windows)]
+        pace_with_running_stacks(crate::platform::push_running_stacks(&mut range));
         if let Some(each) = EACH.get() {
-            each(&mut |lo, hi| unsafe { GC_push_all_eager(lo as *mut c_void, hi as *mut c_void) });
+            each(&mut range);
         }
     }
     if EACH.set(each).is_ok() {
+        #[cfg(unix)]
         OTHER_ROOTS.get_or_init(|| unsafe { GC_get_push_other_roots() });
         unsafe { GC_set_push_other_roots(Some(push)) };
     }
@@ -669,6 +692,8 @@ pub(crate) extern "C" fn start(arg: *mut c_void) -> *mut c_void {
             std::process::abort();
         }
         GC_register_my_thread(&sb);
+        #[cfg(windows)]
+        crate::platform::thread_registered(sb.mem_base.cast());
     }
     crate::platform::after_thread_locals_drop(end);
     THREAD_LOCALS.with(|r| r.set(root_thread_locals()));
@@ -688,6 +713,8 @@ extern "C" fn end() {
         if let Some(r) = THREAD_LOCALS.with(std::cell::Cell::take) {
             GC_remove_roots(r.start as *mut c_void, r.end as *mut c_void);
         }
+        #[cfg(windows)]
+        crate::platform::thread_unregistered();
         GC_unregister_my_thread();
     }
 }

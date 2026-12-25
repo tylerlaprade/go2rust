@@ -123,7 +123,7 @@ unsafe extern "system" fn begin(data: *mut c_void) {
     let (mut low, mut high) = (0, 0);
     GetCurrentThreadStackLimits(&mut low, &mut high);
     (*c).top = high as *mut u8;
-    crate::gc::set_stack_top((*c).top);
+    crate::platform::set_stack_top((*c).top);
     crate::gc::unlock();
     let f = (*c).start.take().expect("go2rust: a context started twice");
     f((*c).message);
@@ -152,7 +152,7 @@ pub unsafe fn switch_to(from: *mut Context, to: *mut Context, msg: usize) -> usi
     SwitchToFiber((*to).fiber);
     std::hint::black_box(&registers);
     (*from).suspended = null_mut();
-    crate::gc::set_stack_top((*from).top);
+    crate::platform::set_stack_top((*from).top);
     crate::gc::unlock();
     (*from).message
 }
