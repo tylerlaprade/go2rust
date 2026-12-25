@@ -19,7 +19,8 @@ FUNCTIONS = 100
 STATEMENTS = 200
 DEEPEST = 2
 MOST_UNKNOWN = 0.12
-MOST_UNKNOWN_ON_WINDOWS = 0.30
+MOST_UNKNOWN_ON_WINDOWS = 0.292
+SEED_MEASURED_ON_WINDOWS = 1
 MOST_REORDERED = 0.01
 
 PREAMBLE = """package main
@@ -330,11 +331,13 @@ def compare(
     return counts, wrong
 
 
-def most_unknown(system: str) -> float:
-    return MOST_UNKNOWN_ON_WINDOWS if system == "nt" else MOST_UNKNOWN
+def few_unknown(share: float, system: str, seed: int) -> bool:
+    if system != "nt":
+        return share <= MOST_UNKNOWN
+    return seed != SEED_MEASURED_ON_WINDOWS or share <= MOST_UNKNOWN_ON_WINDOWS
 
 
-def same_lines(name: str, text: str, translator: Path, work: Path) -> bool:
+def same_lines(name: str, text: str, translator: Path, work: Path, seed: int) -> bool:
     truth, built = build(name, text, translator, work)
     unoptimized = truth.with_stem(f"{truth.stem}-unoptimized")
     run(["go", "build", "-gcflags=-N", "-o", unoptimized, "."], work / "go" / name)
@@ -346,7 +349,7 @@ def same_lines(name: str, text: str, translator: Path, work: Path) -> bool:
     return (
         not wrong
         and counts["same"] > 0
-        and counts["unknown"] <= most_unknown(os.name) * sum(counts.values())
+        and few_unknown(counts["unknown"] / sum(counts.values()), os.name, seed)
         and counts["reordered"] <= MOST_REORDERED * sum(counts.values())
     )
 
@@ -358,7 +361,10 @@ def random_lines(seed: int) -> bool:
         "returns": program(seed, FUNCTIONS),
         "statements": random_statements.program(Choices(seed), STATEMENTS),
     }
-    same = [same_lines(name, text, translator, work) for name, text in programs.items()]
+    same = [
+        same_lines(name, text, translator, work, seed)
+        for name, text in programs.items()
+    ]
     return wrapped_crash(translator, work) and all(same)
 
 

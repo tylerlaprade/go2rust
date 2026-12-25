@@ -105,8 +105,11 @@ class LineTests(unittest.TestCase):
                 self.assertEqual(len(lines.crash_problems(bad)), 1)
 
     def test_only_windows_may_miss_more_lines(self) -> None:
-        self.assertEqual(lines.most_unknown("posix"), 0.12)
-        self.assertLessEqual(lines.most_unknown("nt"), 0.30)
+        for seed in 1, 2:
+            self.assertTrue(lines.few_unknown(0.12, "posix", seed))
+            self.assertFalse(lines.few_unknown(0.121, "posix", seed))
+        self.assertTrue(lines.few_unknown(219 / 751, "nt", 1))
+        self.assertFalse(lines.few_unknown(220 / 751, "nt", 1))
 
     def test_a_crash_gives_gos_lines_or_says_why_not(self) -> None:
         go = "main.at(...)\n\t/x/main.go:8\nmain.main()\n\t/x/main.go:14 +0x1c\n"

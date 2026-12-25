@@ -12,6 +12,30 @@ concurrency:
   group: ${{ github.workflow }}
 
 jobs:
+  lines:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+        id: setup
+      - name: Calls, returns and panics report the same lines as Go, and as few are missing as before
+        env:
+          RULES_PROFILE: release
+        run: python3 tools/rules_lines.py --seed 1
+      - name: Random ones report the same lines as Go
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        env:
+          RULES_PROFILE: release
+        run: python3 tools/rules_lines.py --seed "${{ github.run_id }}"
+
   fixtures:
     strategy:
       fail-fast: false
