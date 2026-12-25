@@ -1,0 +1,37 @@
+name: Trial skipped drops
+on:
+  push:
+    branches: [trial-skipped-drops]
+jobs:
+  drops:
+    uses: ./.github/workflows/fixtures.yml
+    with:
+      os: ubuntu-24.04-arm
+      shards: "[0, 1, 2, 3, 4]"
+      at-once: 2
+      minutes: 120
+      skipped-drops: true
+  ways:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - run: bash hard/ways.sh
+  random:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - run: bash hard/report.sh
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: random-drops
+          path: drops.txt
+          if-no-files-found: ignore
