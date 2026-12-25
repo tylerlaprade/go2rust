@@ -21,6 +21,7 @@ pub fn now() -> (i64, i32, i64) {
     (d.as_secs() as i64, d.subsec_nanos() as i32, super::nanotime())
 }
 
+use crate::types::Uintptr;
 use std::collections::HashMap;
 use std::sync::Mutex;
 
@@ -46,7 +47,7 @@ pub fn Sleep<D: crate::go::GoUnder<Under = i64>>(d: D) {
 struct TimerState {
     when: i64,
     period: i64,
-    f: Func<dyn Fn(Iface, usize, i64) + Send + Sync>,
+    f: Func<dyn Fn(Iface, Uintptr, i64) + Send + Sync>,
     arg: Iface,
     /// Unique among all timers, and changed on every stop and reset, so
     /// a sleeping thread knows its firing was cancelled, even when its
@@ -125,7 +126,7 @@ pub(crate) fn fire(key: usize, gen: u64) {
     });
     if let Some(((f, arg, delay), period, next, bubble)) = fire {
         // A channel the function sends on wakes its own waiters.
-        f.get()(arg, 0, delay);
+        f.get()(arg, Uintptr(0), delay);
         if period > 0 {
             arm(bubble, key, gen, next);
         } else {
@@ -145,7 +146,7 @@ fn deactivate(t: &mut TimerState) {
 
 /// newTimer makes a time.Timer: a zero Timer value of the time package's
 /// type, registered here by its address and object.
-pub fn newTimer<T: Zero + 'static>(when: i64, period: i64, f: Func<dyn Fn(Iface, usize, i64) + Send + Sync>, arg: Iface, _cp: UPtr) -> Ptr<T> {
+pub fn newTimer<T: Zero + 'static>(when: i64, period: i64, f: Func<dyn Fn(Iface, Uintptr, i64) + Send + Sync>, arg: Iface, _cp: UPtr) -> Ptr<T> {
     let t = Ptr::new(T::zero());
     // time.Timer is struct { C <-chan Time; initTimer bool }, the start of
     // the runtime's timer, which sets init: the bool after the channel.

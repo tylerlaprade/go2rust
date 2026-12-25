@@ -1,8 +1,10 @@
 //! internal/runtime/syscall: the raw Linux system call.
 
+use crate::types::Uintptr;
+
 /// Syscall6 makes a system call and returns Go's (r1, r2, errno): on
 /// failure r1 is -1 and errno the error number.
-pub fn Syscall6(num: usize, a1: usize, a2: usize, a3: usize, a4: usize, a5: usize, a6: usize) -> (usize, usize, usize) {
+pub fn Syscall6(Uintptr(num): Uintptr, Uintptr(a1): Uintptr, Uintptr(a2): Uintptr, Uintptr(a3): Uintptr, Uintptr(a4): Uintptr, Uintptr(a5): Uintptr, Uintptr(a6): Uintptr) -> (Uintptr, Uintptr, Uintptr) {
     // execve's argv and envp are Go []*byte, arrays of Ptr<u8>, each an
     // address with its keeper; the kernel reads arrays of bare addresses.
     let (argv, envp);
@@ -19,9 +21,9 @@ pub fn Syscall6(num: usize, a1: usize, a2: usize, a3: usize, a4: usize, a5: usiz
     };
     let (r1, r2) = unsafe { raw(num, a1, a2, a3, a4, a5, a6) };
     if r1 > (-4096i64) as usize {
-        return (usize::MAX, r2, r1.wrapping_neg());
+        return (Uintptr(usize::MAX), Uintptr(r2), Uintptr(r1.wrapping_neg()));
     }
-    (r1, r2, 0)
+    (Uintptr(r1), Uintptr(r2), Uintptr(0))
 }
 
 const SYS_EXECVE: usize = libc::SYS_execve as usize;

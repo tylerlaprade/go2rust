@@ -3,6 +3,7 @@
 //! stacks): reading one panics, naming what is not supported. Labels and
 //! the helpers that only move stacks around work.
 
+use crate::types::Uintptr;
 use crate::mem::{Ptr, UPtr};
 use crate::slice::Slice;
 use crate::string::GoString;
@@ -55,12 +56,12 @@ pub fn pprof_threadCreateInternal<R>(_p: Slice<R>) -> (isize, bool) {
 }
 
 /// Frame-pointer stacks, which have no inlined frames to expand here.
-pub fn pprof_fpunwindExpand(dst: Slice<usize>, src: Slice<usize>) -> isize {
+pub fn pprof_fpunwindExpand(dst: Slice<Uintptr>, src: Slice<Uintptr>) -> isize {
     crate::slice::copy(&dst, &src)
 }
 
 /// A buffer for a profile's stack, of Go's default depth.
-pub fn pprof_makeProfStack() -> Slice<usize> {
+pub fn pprof_makeProfStack() -> Slice<Uintptr> {
     Slice::make(1 + 6 + 128, 1 + 6 + 128)
 }
 
@@ -72,7 +73,7 @@ pub fn runtime_FrameSymbolName(f: Ptr<Frame>) -> GoString {
     crate::get!(f.Function)
 }
 
-pub fn runtime_expandFinalInlineFrame(stk: Slice<usize>) -> Slice<usize> {
+pub fn runtime_expandFinalInlineFrame(stk: Slice<Uintptr>) -> Slice<Uintptr> {
     stk
 }
 

@@ -6,7 +6,7 @@
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicPtr, AtomicU32, AtomicU64, AtomicUsize, Ordering::SeqCst};
 use std::sync::Mutex;
 
-use crate::go::{describe_comparable, GoType, Parts};
+use crate::go::{describe_comparable, GoType, GoUnder, Parts};
 use crate::iface::{GoHash, Iface, Kind, Type};
 use crate::mem::{Ptr, UPtr, Zero};
 
@@ -21,25 +21,25 @@ macro_rules! at {
 macro_rules! int_funcs {
     ($t:ty, $a:ty, pub fn $add:ident, pub fn $cas:ident, pub fn $load:ident, pub fn $store:ident, pub fn $swap:ident, pub fn $and:ident, pub fn $or:ident) => {
         pub fn $add(p: Ptr<$t>, d: $t) -> $t {
-            at!($a, p).fetch_add(d, SeqCst).wrapping_add(d)
+            <$t>::wrap(at!($a, p).fetch_add(d.under(), SeqCst).wrapping_add(d.under()))
         }
         pub fn $cas(p: Ptr<$t>, old: $t, new: $t) -> bool {
-            at!($a, p).compare_exchange(old, new, SeqCst, SeqCst).is_ok()
+            at!($a, p).compare_exchange(old.under(), new.under(), SeqCst, SeqCst).is_ok()
         }
         pub fn $load(p: Ptr<$t>) -> $t {
-            at!($a, p).load(SeqCst)
+            <$t>::wrap(at!($a, p).load(SeqCst))
         }
         pub fn $store(p: Ptr<$t>, v: $t) {
-            at!($a, p).store(v, SeqCst)
+            at!($a, p).store(v.under(), SeqCst)
         }
         pub fn $swap(p: Ptr<$t>, v: $t) -> $t {
-            at!($a, p).swap(v, SeqCst)
+            <$t>::wrap(at!($a, p).swap(v.under(), SeqCst))
         }
         pub fn $and(p: Ptr<$t>, m: $t) -> $t {
-            at!($a, p).fetch_and(m, SeqCst)
+            <$t>::wrap(at!($a, p).fetch_and(m.under(), SeqCst))
         }
         pub fn $or(p: Ptr<$t>, m: $t) -> $t {
-            at!($a, p).fetch_or(m, SeqCst)
+            <$t>::wrap(at!($a, p).fetch_or(m.under(), SeqCst))
         }
     };
 }
@@ -48,7 +48,7 @@ int_funcs!(i32, AtomicI32, pub fn AddInt32, pub fn CompareAndSwapInt32, pub fn L
 int_funcs!(i64, AtomicI64, pub fn AddInt64, pub fn CompareAndSwapInt64, pub fn LoadInt64, pub fn StoreInt64, pub fn SwapInt64, pub fn AndInt64, pub fn OrInt64);
 int_funcs!(u32, AtomicU32, pub fn AddUint32, pub fn CompareAndSwapUint32, pub fn LoadUint32, pub fn StoreUint32, pub fn SwapUint32, pub fn AndUint32, pub fn OrUint32);
 int_funcs!(u64, AtomicU64, pub fn AddUint64, pub fn CompareAndSwapUint64, pub fn LoadUint64, pub fn StoreUint64, pub fn SwapUint64, pub fn AndUint64, pub fn OrUint64);
-int_funcs!(usize, AtomicUsize, pub fn AddUintptr, pub fn CompareAndSwapUintptr, pub fn LoadUintptr, pub fn StoreUintptr, pub fn SwapUintptr, pub fn AndUintptr, pub fn OrUintptr);
+int_funcs!(crate::Uintptr, AtomicUsize, pub fn AddUintptr, pub fn CompareAndSwapUintptr, pub fn LoadUintptr, pub fn StoreUintptr, pub fn SwapUintptr, pub fn AndUintptr, pub fn OrUintptr);
 
 // unsafe.Pointer: one word, changed atomically.
 
@@ -109,7 +109,7 @@ macro_rules! int_type {
         }
         impl Zero for $name {
             fn zero() -> Self {
-                $name { v: 0 }
+                $name { v: Zero::zero() }
             }
         }
         impl GoHash for $name {
@@ -127,25 +127,25 @@ macro_rules! int_type {
         }
         impl $name {
             pub fn Load(p: Ptr<$name>) -> $t {
-                at!($a, p).load(SeqCst)
+                <$t>::wrap(at!($a, p).load(SeqCst))
             }
             pub fn Store(p: Ptr<$name>, v: $t) {
-                at!($a, p).store(v, SeqCst)
+                at!($a, p).store(v.under(), SeqCst)
             }
             pub fn Swap(p: Ptr<$name>, v: $t) -> $t {
-                at!($a, p).swap(v, SeqCst)
+                <$t>::wrap(at!($a, p).swap(v.under(), SeqCst))
             }
             pub fn CompareAndSwap(p: Ptr<$name>, old: $t, new: $t) -> bool {
-                at!($a, p).compare_exchange(old, new, SeqCst, SeqCst).is_ok()
+                at!($a, p).compare_exchange(old.under(), new.under(), SeqCst, SeqCst).is_ok()
             }
             pub fn Add(p: Ptr<$name>, d: $t) -> $t {
-                at!($a, p).fetch_add(d, SeqCst).wrapping_add(d)
+                <$t>::wrap(at!($a, p).fetch_add(d.under(), SeqCst).wrapping_add(d.under()))
             }
             pub fn And(p: Ptr<$name>, m: $t) -> $t {
-                at!($a, p).fetch_and(m, SeqCst)
+                <$t>::wrap(at!($a, p).fetch_and(m.under(), SeqCst))
             }
             pub fn Or(p: Ptr<$name>, m: $t) -> $t {
-                at!($a, p).fetch_or(m, SeqCst)
+                <$t>::wrap(at!($a, p).fetch_or(m.under(), SeqCst))
             }
         }
     };
@@ -155,7 +155,7 @@ int_type!(Int32, "atomic.Int32", 4, i32, AtomicI32);
 int_type!(Int64, "atomic.Int64", 8, i64, AtomicI64);
 int_type!(Uint32, "atomic.Uint32", 4, u32, AtomicU32);
 int_type!(Uint64, "atomic.Uint64", 8, u64, AtomicU64);
-int_type!(Uintptr, "atomic.Uintptr", 8, usize, AtomicUsize);
+int_type!(Uintptr, "atomic.Uintptr", 8, crate::Uintptr, AtomicUsize);
 
 #[derive(Clone, Copy, Default, PartialEq)]
 #[repr(C)]
@@ -188,10 +188,10 @@ impl Bool {
         at!(AtomicBool, p).store(v, SeqCst)
     }
     pub fn Swap(p: Ptr<Bool>, v: bool) -> bool {
-        at!(AtomicBool, p).swap(v, SeqCst)
+        at!(AtomicBool, p).swap(v.under(), SeqCst)
     }
     pub fn CompareAndSwap(p: Ptr<Bool>, old: bool, new: bool) -> bool {
-        at!(AtomicBool, p).compare_exchange(old, new, SeqCst, SeqCst).is_ok()
+        at!(AtomicBool, p).compare_exchange(old.under(), new.under(), SeqCst, SeqCst).is_ok()
     }
 }
 

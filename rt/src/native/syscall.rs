@@ -54,7 +54,7 @@ pub fn hasWaitingReaders(rw: crate::mem::Ptr<super::sync::RWMutex>) -> bool {
     super::sync::has_waiting_readers(&rw)
 }
 
-pub fn cgocaller(_f: crate::mem::UPtr, _args: crate::go::Variadic<usize>) -> usize {
+pub fn cgocaller(_f: crate::mem::UPtr, _args: crate::go::Variadic<crate::Uintptr>) -> crate::Uintptr {
     unsupported("cgocaller")
 }
 

@@ -12,7 +12,7 @@ mod runtime {
     use crate::prelude::*;
 
     crate::go_metadata!(methods BlockProfileRecord ("runtime")
-        pointer Stack() -> gort::Slice<usize> = "Stack() []uintptr" => { |p_| StackRecord::Stack(addr!(p_.StackRecord)) };
+        pointer Stack() -> gort::Slice<gort::Uintptr> = "Stack() []uintptr" => { |p_| StackRecord::Stack(addr!(p_.StackRecord)) };
     );
 
     crate::go_metadata!(methods Cleanup ("runtime")
@@ -27,15 +27,15 @@ mod runtime {
     );
 
     crate::go_metadata!(methods Func ("runtime")
-        pointer Entry() -> usize = "Entry() uintptr";
-        pointer FileLine(a0_: usize) -> (GoString, isize) = "FileLine(uintptr) (string, int)";
+        pointer Entry() -> gort::Uintptr = "Entry() uintptr";
+        pointer FileLine(a0_: gort::Uintptr) -> (GoString, isize) = "FileLine(uintptr) (string, int)";
         pointer Name() -> GoString = "Name() string";
     );
 
     crate::go_metadata!(methods MemProfileRecord ("runtime")
         pointer InUseBytes() -> i64 = "InUseBytes() int64";
         pointer InUseObjects() -> i64 = "InUseObjects() int64";
-        pointer Stack() -> gort::Slice<usize> = "Stack() []uintptr";
+        pointer Stack() -> gort::Slice<gort::Uintptr> = "Stack() []uintptr";
     );
 
     crate::go_metadata!(methods MemStats ("runtime")
@@ -52,7 +52,7 @@ mod runtime {
     );
 
     crate::go_metadata!(methods StackRecord ("runtime")
-        pointer Stack() -> gort::Slice<usize> = "Stack() []uintptr";
+        pointer Stack() -> gort::Slice<gort::Uintptr> = "Stack() []uintptr";
     );
 
     crate::go_metadata!(methods TypeAssertionError ("runtime")
@@ -235,13 +235,13 @@ mod sync_atomic {
     );
 
     crate::go_metadata!(methods Uintptr ("sync/atomic")
-        pointer Add(a0_: usize) -> usize = "Add(uintptr) uintptr";
-        pointer And(a0_: usize) -> usize = "And(uintptr) uintptr";
-        pointer CompareAndSwap(a0_: usize, a1_: usize) -> bool = "CompareAndSwap(uintptr, uintptr) bool";
-        pointer Load() -> usize = "Load() uintptr";
-        pointer Or(a0_: usize) -> usize = "Or(uintptr) uintptr";
-        pointer Store(a0_: usize) -> () = "Store(uintptr)";
-        pointer Swap(a0_: usize) -> usize = "Swap(uintptr) uintptr";
+        pointer Add(a0_: gort::Uintptr) -> gort::Uintptr = "Add(uintptr) uintptr";
+        pointer And(a0_: gort::Uintptr) -> gort::Uintptr = "And(uintptr) uintptr";
+        pointer CompareAndSwap(a0_: gort::Uintptr, a1_: gort::Uintptr) -> bool = "CompareAndSwap(uintptr, uintptr) bool";
+        pointer Load() -> gort::Uintptr = "Load() uintptr";
+        pointer Or(a0_: gort::Uintptr) -> gort::Uintptr = "Or(uintptr) uintptr";
+        pointer Store(a0_: gort::Uintptr) -> () = "Store(uintptr)";
+        pointer Swap(a0_: gort::Uintptr) -> gort::Uintptr = "Swap(uintptr) uintptr";
     );
 
     crate::go_metadata!(methods Value ("sync/atomic")

@@ -9851,6 +9851,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/deeply_nested_slice_and_map_literals"
 }
 
+@test "XFAIL: deferred_and_spawned_prints" {
+    run_xfail_test "tests/XFAIL/deferred_and_spawned_prints"
+}
+
 @test "XFAIL: deferred_calls_report_the_return_line" {
     run_xfail_test "tests/XFAIL/deferred_calls_report_the_return_line"
 }
@@ -10841,6 +10845,10 @@ run_xfail_test() {
 
 @test "XFAIL: udp_unix_sockets_and_crypto" {
     run_xfail_test "tests/XFAIL/udp_unix_sockets_and_crypto"
+}
+
+@test "XFAIL: uintptr_is_not_uint" {
+    run_xfail_test "tests/XFAIL/uintptr_is_not_uint"
 }
 
 @test "XFAIL: unaligned_words_read_and_write" {

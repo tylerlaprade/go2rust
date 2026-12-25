@@ -679,23 +679,28 @@ func (e *Emitter) deferredCallExpr(x *ast.CallExpr) ([]string, string, string) {
 	return pre, fmt.Sprintf("%s.get()(%s)", f, strings.Join(e.convertedArgs(x, sig, argVals), ", ")), f
 }
 
+// argTypes are the types of a call's arguments: f(g())'s are g's results.
+func (e *Emitter) argTypes(x *ast.CallExpr) []types.Type {
+	var ts []types.Type
+	for _, a := range x.Args {
+		if tup, ok := e.typeOf(a).(*types.Tuple); ok {
+			for v := range tup.Variables() {
+				ts = append(ts, v.Type())
+			}
+			continue
+		}
+		ts = append(ts, e.typeOf(a))
+	}
+	return ts
+}
+
 // convertedArgs converts already-evaluated arguments to the parameters'
 // types, packing a variadic tail.
 func (e *Emitter) convertedArgs(x *ast.CallExpr, sig *types.Signature, vals []string) []string {
 	if sig == nil {
 		return vals
 	}
-	// The arguments' types: f(g())'s are g's results.
-	var srcs []types.Type
-	for _, a := range x.Args {
-		if tup, ok := e.typeOf(a).(*types.Tuple); ok {
-			for j := 0; j < tup.Len(); j++ {
-				srcs = append(srcs, tup.At(j).Type())
-			}
-			continue
-		}
-		srcs = append(srcs, e.typeOf(a))
-	}
+	srcs := e.argTypes(x)
 	out := make([]string, len(vals))
 	for i, v := range vals {
 		var pt types.Type
@@ -742,8 +747,8 @@ func (e *Emitter) deferredBuiltin(x *ast.CallExpr, name string, vals []string) s
 		return "gort::panic::deferred_recover(recover_frame)"
 	case "print", "println":
 		var ps []string
-		for _, v := range vals {
-			ps = append(ps, "&"+v+" as &dyn gort::Printable")
+		for i, t := range e.argTypes(x) {
+			ps = append(ps, printable(e.printed(vals[i], t)))
 		}
 		return fmt.Sprintf("go_print(&[%s], %v)", strings.Join(ps, ", "), name == "println")
 	}

@@ -31,7 +31,7 @@ Every Go type has one Rust type, and every one is `Copy`: a Go copy is a Rust co
 | --- | --- | --- |
 | `bool` | `bool` | |
 | `int`, `int8` … `int64` | `isize`, `i8` … `i64` | `int` is the machine word, as `isize` is; `int64` is `i64`, so the two stay different types in interfaces and type switches. |
-| `uint`, `uint8` … `uint64`, `uintptr` | `usize`, `u8` … `u64`, `usize` | `uintptr` shares `usize` with `uint` (see 6). |
+| `uint`, `uint8` … `uint64`, `uintptr` | `usize`, `u8` … `u64`, `gort::Uintptr` | `gort::Uintptr` is a newtype over `usize`, as a defined type is, so an interface, a type switch and reflect tell it from `uint`. |
 | `float32`, `float64` | `f32`, `f64` | |
 | `complex64`, `complex128` | `Complex64`, `Complex128` | Runtime types with Go's arithmetic. |
 | `string` | `GoString` | Immutable bytes, any bytes (not only UTF-8); cloning shares them. |
@@ -362,7 +362,7 @@ An ordered type supports comparison, min, max and addition. A defined string typ
 | `min`, `max` | `go_min`, `go_max` (Go's rules for NaN and -0) |
 | `complex`, `real`, `imag` | the runtime's complex functions |
 | `panic`, `recover` | 3.12 |
-| `print`, `println` | write to standard error, as Go does |
+| `print`, `println` | write to standard error, as Go does, each value as its underlying type shows it, also when deferred or started with `go` |
 
 A builtin whose operands are one call's results, `copy(f())` or `complex(parts())`, has them as variables: the order pass writes `f1, f2 := f()` before the statement, with the statement's earlier early operations (1.4) before it so the calls keep Go's order, and the builtin takes `f1, f2`.
 
@@ -391,4 +391,3 @@ These are not decided yet. Each is local, so deciding one does not change any ot
 - **Interface literals:** an unnamed interface type with methods (`interface{ Unwrap() error }`) is a newtype of `NonEmpty`, generic over its methods' types (1.1, 4.6), so that it is a type of its own, as in Go: `[]interface{ M() }` is not `[]any` in `%T` and reflect, and a type parameter instantiated with it matches what implements it in a type switch. The alternative, `Iface` for every unnamed interface, reads simpler but loses those.
 - **Pointer receivers' spelling:** `T::m(&p, a)` is always right. An extension trait per type would allow `p.m(a)`, which reads better.
 - **Rust-style names:** converting `fooBar` to `foo_bar` reads better, but needs a check that no two names in one scope collide.
-- **`uintptr` versus `uint`**: both are `usize`, so a `uintptr` in an interface prints as `uint` with `%T`, and a type switch cannot tell them apart. A runtime newtype for `uintptr` would fix it; `uintptr` is rare outside the runtime layer.

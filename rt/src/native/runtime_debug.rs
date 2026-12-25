@@ -4,6 +4,7 @@
 //! The GC percentage paces the collector (crate::gc::set_gc_percent);
 //! the other settings keep their values, as Go's do, and change nothing.
 
+use crate::types::Uintptr;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicIsize, AtomicUsize, Ordering::SeqCst};
 
 use crate::mem::{Ptr, Zero};
@@ -65,12 +66,12 @@ pub fn modinfo() -> GoString {
 }
 
 /// SetCrashOutput's file descriptor; the previous one is returned.
-pub fn runtime_setCrashFD(fd: usize) -> usize {
-    CRASH_FD.swap(fd, SeqCst)
+pub fn runtime_setCrashFD(Uintptr(fd): Uintptr) -> Uintptr {
+    Uintptr(CRASH_FD.swap(fd, SeqCst))
 }
 
 /// A dump of the Go heap, which there is not.
-pub fn WriteHeapDump(_fd: usize) {
+pub fn WriteHeapDump(_fd: Uintptr) {
     crate::panic::go_panic(crate::iface::Iface::new(GoString::lit("go2rust: debug.WriteHeapDump is not supported: there is no Go heap to dump")))
 }
 

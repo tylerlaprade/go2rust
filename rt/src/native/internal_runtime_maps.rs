@@ -1,4 +1,5 @@
 use crate::abi::AbiType;
+use crate::types::Uintptr;
 use crate::mem::{Ptr, UPtr};
 
 pub fn fatal(s: crate::string::GoString) {
@@ -42,15 +43,15 @@ pub fn checkMasksAndShiftsAlignment() -> bool {
     true
 }
 
-pub fn memHashAES(_p: UPtr, _h: usize, _s: usize) -> usize {
+pub fn memHashAES(_p: UPtr, _h: Uintptr, _s: Uintptr) -> Uintptr {
     no_aes()
 }
 
-pub fn memHash32AES(_k: u32, _h: usize) -> usize {
+pub fn memHash32AES(_k: u32, _h: Uintptr) -> Uintptr {
     no_aes()
 }
 
-pub fn memHash64AES(_k: u64, _h: usize) -> usize {
+pub fn memHash64AES(_k: u64, _h: Uintptr) -> Uintptr {
     no_aes()
 }
 

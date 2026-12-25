@@ -510,7 +510,7 @@ mod abi_data {
         assert_eq!(hash(odd, 17), hash(addr(&42i64), 17));
         assert_ne!(hash(odd, 17), hash(odd, 18));
         let key = Ptr::from_raw(ints.key.cast_mut());
-        assert_eq!(hash(odd, 17), gort::native::reflect::typehash(key, odd, 17));
+        assert_eq!(hash(odd, 17), gort::native::reflect::typehash(key, odd, gort::Uintptr(17)).0);
 
         let pointers = key_type::<Ptr<i64>>();
         let same = unsafe { &*pointers.key }.equal.get();
@@ -777,15 +777,15 @@ fn variadic_c_functions_get_their_arguments() {
         let expected = reference.metadata().unwrap().permissions().mode() & 0o777;
         drop(reference);
         std::fs::remove_file(&path).unwrap();
-        let (fd, _, errno) = syscall::<usize>(libc::open as *const () as usize, c_path.as_ptr() as usize, create, mode);
+        let (fd, _, errno) = syscall::<usize>(gort::Uintptr(libc::open as *const () as usize), gort::Uintptr(c_path.as_ptr() as usize), gort::Uintptr(create), gort::Uintptr(mode));
         assert_eq!(errno, 0);
         assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, expected);
-        assert_eq!(syscall::<usize>(libc::close as *const () as usize, fd, 0, 0).2, 0);
+        assert_eq!(syscall::<usize>(gort::Uintptr(libc::close as *const () as usize), fd, gort::Uintptr(0), gort::Uintptr(0)).2, 0);
         std::fs::remove_file(&path).unwrap();
-        let (fd, _, errno) = syscall6::<usize>(libc::openat as *const () as usize, libc::AT_FDCWD as usize, c_path.as_ptr() as usize, create, mode, 0, 0);
+        let (fd, _, errno) = syscall6::<usize>(gort::Uintptr(libc::openat as *const () as usize), gort::Uintptr(libc::AT_FDCWD as usize), gort::Uintptr(c_path.as_ptr() as usize), gort::Uintptr(create), gort::Uintptr(mode), gort::Uintptr(0), gort::Uintptr(0));
         assert_eq!(errno, 0);
         assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, expected);
-        assert_eq!(syscall::<usize>(libc::close as *const () as usize, fd, 0, 0).2, 0);
+        assert_eq!(syscall::<usize>(gort::Uintptr(libc::close as *const () as usize), fd, gort::Uintptr(0), gort::Uintptr(0)).2, 0);
         std::fs::remove_file(&path).unwrap();
     }
 }
@@ -819,18 +819,18 @@ fn profile_stacks_share_the_record() {
     let record = Ptr::<StackRecord>::new_zero();
     let empty = StackRecord::Stack(record);
     assert_eq!((empty.len(), empty.cap()), (0, 32));
-    set!(record.Stack0[0] = 11);
+    set!(record.Stack0[0] = gort::Uintptr(11));
     let stack = StackRecord::Stack(record);
     assert_eq!((stack.len(), stack.cap()), (1, 32));
-    stack.set(0, 22);
-    assert_eq!(get!(record.Stack0[0]), 22);
+    stack.set(0, gort::Uintptr(22));
+    assert_eq!(get!(record.Stack0[0]).0, 22);
 
     let profile = Ptr::<MemProfileRecord>::new_zero();
-    set!(profile.Stack0 = [7; 32]);
+    set!(profile.Stack0 = [gort::Uintptr(7); 32]);
     let full = MemProfileRecord::Stack(profile);
     assert_eq!((full.len(), full.cap()), (32, 32));
-    set!(profile.Stack0[31] = 42);
-    assert_eq!(full.get(31), 42);
+    set!(profile.Stack0[31] = gort::Uintptr(42));
+    assert_eq!(full.get(31).0, 42);
 }
 
 fn grown_slices_are_zero_past_their_length() {

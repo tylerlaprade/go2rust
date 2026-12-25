@@ -4,6 +4,7 @@
 //! channels and function values. Pointers to values are addresses of
 //! memory laid out as Go lays the type out, as the runtime's values are.
 
+use crate::types::Uintptr;
 use crate::abi::AbiType;
 use crate::iface::{Iface, Ops, Type, Val};
 use crate::mem::{Gc, Ptr, UPtr};
@@ -107,7 +108,7 @@ pub fn typedmemclr<T>(t: Ptr<T>, ptr: UPtr) {
     unsafe { std::ptr::write_bytes(ptr.p, 0, abi(t).size_) }
 }
 
-pub fn typedmemclrpartial<T>(_t: Ptr<T>, ptr: UPtr, off: usize, size: usize) {
+pub fn typedmemclrpartial<T>(_t: Ptr<T>, ptr: UPtr, Uintptr(off): Uintptr, Uintptr(size): Uintptr) {
     // SAFETY: as typedmemclr, for part of the value.
     unsafe { std::ptr::write_bytes(ptr.p.add(off), 0, size) }
 }
@@ -126,7 +127,7 @@ pub fn typedslicecopy<T, S>(t: Ptr<T>, dst: S, src: S) -> isize {
     n
 }
 
-pub fn memmove(dst: UPtr, src: UPtr, size: usize) {
+pub fn memmove(dst: UPtr, src: UPtr, Uintptr(size): Uintptr) {
     // SAFETY: reflect's addresses hold `size` bytes.
     unsafe { std::ptr::copy(src.p, dst.p, size) }
 }
@@ -165,8 +166,8 @@ pub fn ifaceE2I<T>(t: Ptr<T>, src: Iface, dst: UPtr) {
 }
 
 /// The hash of the value of type `t` at `p`, mixed with `h`.
-pub fn typehash<T>(t: Ptr<T>, p: UPtr, h: usize) -> usize {
-    unsafe { crate::abi::made_hash(abi(t), p.p, h) }
+pub fn typehash<T>(t: Ptr<T>, p: UPtr, Uintptr(h): Uintptr) -> Uintptr {
+    Uintptr(unsafe { crate::abi::made_hash(abi(t), p.p, h) })
 }
 
 /// The integers 0 to 255, which reflect boxes small integers into.
@@ -183,7 +184,7 @@ pub fn getStaticuint64s() -> Ptr<[u64; 256]> {
     Ptr::from_raw(&VALUES as *const [u64; 256] as *mut [u64; 256])
 }
 
-pub fn verifyNotInHeapPtr(_p: usize) -> bool {
+pub fn verifyNotInHeapPtr(_p: Uintptr) -> bool {
     true
 }
 
