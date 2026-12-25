@@ -223,3 +223,33 @@ func TestSourceFilesHaveDistinctModuleNames(t *testing.T) {
 		}
 	}
 }
+
+func TestRelativePathFromALinkedFolderReachesItsTarget(t *testing.T) {
+	root := t.TempDir()
+	real, runtimeDir := filepath.Join(root, "deep", "er", "real"), filepath.Join(root, "runtime")
+	for _, dir := range []string{real, runtimeDir} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := filepath.Join(root, "link")
+	if err := os.Symlink(real, link); err != nil {
+		t.Skip(err)
+	}
+	want, err := os.Stat(runtimeDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(link, "out")
+	rel := relPath(out, runtimeDir)
+	if err := os.Mkdir(out, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.Stat(out + string(filepath.Separator) + rel)
+	if err != nil || !os.SameFile(got, want) {
+		t.Fatalf("%q from %s is not %s: %v", rel, out, runtimeDir, err)
+	}
+	if again := relPath(out, runtimeDir); again != rel {
+		t.Fatalf("the path was %q before the folder existed and %q after", rel, again)
+	}
+}
