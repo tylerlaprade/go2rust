@@ -9775,6 +9775,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/assertion_names_types_alike"
 }
 
+@test "XFAIL: atomic_operations_on_nil_pointers_panic" {
+    run_xfail_test "tests/XFAIL/atomic_operations_on_nil_pointers_panic"
+}
+
 @test "XFAIL: blank_fields_and_array_slice_bounds" {
     run_xfail_test "tests/XFAIL/blank_fields_and_array_slice_bounds"
 }
