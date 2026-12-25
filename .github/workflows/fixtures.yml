@@ -27,6 +27,9 @@ on:
       random-cases:
         type: boolean
         default: false
+      skipped-drops:
+        type: boolean
+        default: false
       go:
         type: string
         default: ""
@@ -75,11 +78,32 @@ jobs:
           RULES_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
           RULES_TARGETS: ${{ inputs.targets }}
           RULES_PROFILE: ${{ inputs.profile }}
+          RULES_SKIPPED_DROPS: ${{ inputs.skipped-drops && '1' || '' }}
           RULES_WORK: ${{ runner.temp }}/fixtures
         run: tools/rules_fixtures.sh > results.txt || failed=1; grep -v ' ok$' results.txt; exit "${failed:-0}"
+      - name: Keep the skipped destructors
+        if: ${{ !cancelled() && inputs.skipped-drops }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: skipped-drops-${{ matrix.shard }}
+          path: ${{ runner.temp }}/fixtures/drops.txt
       - name: The standard library crates they shared are what a fresh translation writes
         if: ${{ !cancelled() }}
         env:
           RULES_TARGETS: ${{ inputs.targets }}
           RULES_WORK: ${{ runner.temp }}/fixtures
         run: go run ./tools/fresh-crates -translator "$RULES_WORK/go2rust-rules" -cache "$RULES_WORK/stdlib" ${RULES_TARGETS:+-targets "$RULES_TARGETS"}
+
+  skipped-drops:
+    needs: fixtures
+    if: ${{ !cancelled() && inputs.skipped-drops }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: skipped-drops-*
+          path: reports
+      - name: A recovery skips the destructors we know, and no others
+        run: python3 tools/skipped_drops.py --every reports/*/drops.txt

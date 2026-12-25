@@ -1,0 +1,6 @@
+*	<alloc::boxed::Box as core::ops::drop::Drop>::drop	frees memory, which the collector does anyway
+*	<alloc::raw_vec::RawVec as core::ops::drop::Drop>::drop	frees memory, which the collector does anyway
+*	<alloc::vec::Vec as core::ops::drop::Drop>::drop	frees memory, which the collector does anyway
+*	<alloc::vec::into_iter::IntoIter as core::ops::drop::Drop>::drop	frees memory, which the collector does anyway
+*	<<alloc::vec::into_iter::IntoIter as core::ops::drop::Drop>::drop::DropGuard as core::ops::drop::Drop>::drop	frees memory, which the collector does anyway
+gort::panic::return_from	<gort::skipped_drops::Planted as core::ops::drop::Drop>::drop	planted to show that the report finds one
