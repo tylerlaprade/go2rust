@@ -125,6 +125,15 @@ func (seq sequence) has(s *step) bool {
 	return false
 }
 
+func (seq sequence) faults() bool {
+	for _, s := range seq {
+		if s.fault != never {
+			return true
+		}
+	}
+	return false
+}
+
 func join(parts ...sequence) sequence {
 	var out sequence
 	for _, p := range parts {
