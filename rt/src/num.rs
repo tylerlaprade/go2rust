@@ -144,32 +144,54 @@ pub fn shift_count(s: i64) -> u64 {
     s as u64
 }
 
-/// Float to integer conversions as Go on amd64 does them: a value out of
-/// range, or NaN, is the most negative integer.
 macro_rules! float_to_int {
-    ($name:ident, $f:ty, $i:ty) => {
+    ($f:ty, $to_i32:ident, $to_i64:ident, $to_u64:ident, $load:ident, $cvtt_i32:ident, $cvtt_i64:ident) => {
+        #[cfg(target_arch = "x86_64")]
         #[inline]
-        pub fn $name(x: $f) -> $i {
-            if x.is_nan() || x >= -(<$i>::MIN as $f) || x < <$i>::MIN as $f {
-                <$i>::MIN
+        pub fn $to_i32(x: $f) -> i32 {
+            use std::arch::x86_64::*;
+            unsafe { $cvtt_i32($load(x)) }
+        }
+
+        #[cfg(target_arch = "x86_64")]
+        #[inline]
+        pub fn $to_i64(x: $f) -> i64 {
+            use std::arch::x86_64::*;
+            unsafe { $cvtt_i64($load(x)) }
+        }
+
+        #[cfg(target_arch = "x86_64")]
+        #[inline]
+        pub fn $to_u64(x: $f) -> u64 {
+            const HALF: $f = (1u64 << 63) as $f;
+            if x < HALF {
+                $to_i64(x) as u64
             } else {
-                x as $i
+                $to_i64(x - HALF) as u64 | 1 << 63
             }
+        }
+
+        #[cfg(target_arch = "aarch64")]
+        #[inline]
+        pub fn $to_i32(x: $f) -> i32 {
+            x as i32
+        }
+
+        #[cfg(target_arch = "aarch64")]
+        #[inline]
+        pub fn $to_i64(x: $f) -> i64 {
+            x as i64
+        }
+
+        #[cfg(target_arch = "aarch64")]
+        #[inline]
+        pub fn $to_u64(x: $f) -> u64 {
+            x as u64
         }
     };
 }
-float_to_int!(f64_to_i64, f64, i64);
-float_to_int!(f32_to_i64, f32, i64);
-
-#[inline]
-pub fn f64_to_u64(x: f64) -> u64 {
-    // Go: values below 2^63 convert as int64, the rest by subtracting 2^63.
-    if x < 9223372036854775808.0 {
-        f64_to_i64(x) as u64
-    } else {
-        (f64_to_i64(x - 9223372036854775808.0) as u64) ^ (1u64 << 63)
-    }
-}
+float_to_int!(f64, f64_to_i32, f64_to_i64, f64_to_u64, _mm_set_sd, _mm_cvttsd_si32, _mm_cvttsd_si64);
+float_to_int!(f32, f32_to_i32, f32_to_i64, f32_to_u64, _mm_set_ss, _mm_cvttss_si32, _mm_cvttss_si64);
 
 /// complex128.
 #[derive(Clone, Copy, Default, PartialEq, Debug)]

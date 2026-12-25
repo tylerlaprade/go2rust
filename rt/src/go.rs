@@ -1366,56 +1366,26 @@ pub fn go_shr<T: GoInt, S: ShiftCount>(x: T, s: S) -> T {
     x.go_shr(s.count())
 }
 
-/// A float converted to an integer as Go on amd64 converts it: truncated,
-/// with a value out of range giving the integer type's minimum.
 pub trait FloatToInt<I> {
     fn to_int(self) -> I;
 }
-/// Go on amd64 truncates toward zero into a 64-bit register, giving the
-/// minimum int64 for a value out of its range, then keeps the low bits.
-fn to_i64(f: f64) -> i64 {
-    let t = f.trunc();
-    if t.is_nan() || t < -9223372036854775808.0 || t >= 9223372036854775808.0 {
-        i64::MIN
-    } else {
-        t as i64
-    }
-}
 macro_rules! float_to_int {
-    ($f:ty => $($i:ty),*) => {
+    ($f:ty, $to_i32:ident, $to_i64:ident, $to_u64:ident) => {
+        float_to_int!($f, $to_i32 => i8, i16, i32, u8, u16);
+        float_to_int!($f, $to_i64 => i64, isize, u32);
+        float_to_int!($f, $to_u64 => u64, usize);
+    };
+    ($f:ty, $through:ident => $($i:ty),*) => {
         $(impl FloatToInt<$i> for $f {
+            #[inline]
             fn to_int(self) -> $i {
-                to_i64(self as f64) as $i
+                crate::num::$through(self) as $i
             }
         })*
     };
 }
-float_to_int!(f64 => i8, i16, i32, i64, isize, u8, u16, u32);
-float_to_int!(f32 => i8, i16, i32, i64, isize, u8, u16, u32);
-impl FloatToInt<u64> for f64 {
-    fn to_int(self) -> u64 {
-        if self < 9223372036854775808.0 {
-            to_i64(self) as u64
-        } else {
-            (to_i64(self - 9223372036854775808.0) as u64) ^ 0x8000_0000_0000_0000
-        }
-    }
-}
-impl FloatToInt<u64> for f32 {
-    fn to_int(self) -> u64 {
-        (self as f64).to_int()
-    }
-}
-impl FloatToInt<usize> for f64 {
-    fn to_int(self) -> usize {
-        FloatToInt::<u64>::to_int(self) as usize
-    }
-}
-impl FloatToInt<usize> for f32 {
-    fn to_int(self) -> usize {
-        FloatToInt::<u64>::to_int(self as f64) as usize
-    }
-}
+float_to_int!(f64, f64_to_i32, f64_to_i64, f64_to_u64);
+float_to_int!(f32, f32_to_i32, f32_to_i64, f32_to_u64);
 
 pub fn go_float_to_int<F: FloatToInt<I>, I>(v: F) -> I {
     v.to_int()
