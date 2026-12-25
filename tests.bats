@@ -9811,6 +9811,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/comparisons_and_switches_of_mixed_types"
 }
 
+@test "XFAIL: complex64_products_and_quotients_round_once" {
+    run_xfail_test "tests/XFAIL/complex64_products_and_quotients_round_once"
+}
+
 @test "XFAIL: constants_named_like_generated_code" {
     run_xfail_test "tests/XFAIL/constants_named_like_generated_code"
 }

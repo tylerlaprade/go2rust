@@ -210,45 +210,8 @@ macro_rules! complex {
             pub fn sub(self, o: Self) -> Self {
                 $c { re: self.re - o.re, im: self.im - o.im }
             }
-            pub fn mul(self, o: Self) -> Self {
-                $c { re: self.re * o.re - self.im * o.im, im: self.re * o.im + self.im * o.re }
-            }
             pub fn neg(self) -> Self {
                 $c { re: -self.re, im: -self.im }
-            }
-            /// runtime.complex128div.
-            pub fn div(self, m: Self) -> Self {
-                let (n, m2) = (self, m);
-                let (e, f);
-                if m2.re.abs() >= m2.im.abs() {
-                    let ratio = m2.im / m2.re;
-                    let denom = m2.re + ratio * m2.im;
-                    e = (n.re + n.im * ratio) / denom;
-                    f = (n.im - n.re * ratio) / denom;
-                } else {
-                    let ratio = m2.re / m2.im;
-                    let denom = m2.im + ratio * m2.re;
-                    e = (n.re * ratio + n.im) / denom;
-                    f = (n.im * ratio - n.re) / denom;
-                }
-                if e.is_nan() && f.is_nan() {
-                    let (mut a, mut b) = (n.re, n.im);
-                    let (mut c, mut d) = (m2.re, m2.im);
-                    if c == 0.0 && d == 0.0 && (!a.is_nan() || !b.is_nan()) {
-                        return $c { re: (<$f>::INFINITY).copysign(c) * a, im: (<$f>::INFINITY).copysign(c) * b };
-                    }
-                    if (a.is_infinite() || b.is_infinite()) && c.is_finite() && d.is_finite() {
-                        a = (if a.is_infinite() { 1.0 } else { 0.0 } as $f).copysign(a);
-                        b = (if b.is_infinite() { 1.0 } else { 0.0 } as $f).copysign(b);
-                        return $c { re: <$f>::INFINITY * (a * c + b * d), im: <$f>::INFINITY * (b * c - a * d) };
-                    }
-                    if (c.is_infinite() || d.is_infinite()) && a.is_finite() && b.is_finite() {
-                        c = (if c.is_infinite() { 1.0 } else { 0.0 } as $f).copysign(c);
-                        d = (if d.is_infinite() { 1.0 } else { 0.0 } as $f).copysign(d);
-                        return $c { re: 0.0 * (a * c + b * d), im: 0.0 * (b * c - a * d) };
-                    }
-                }
-                $c { re: e, im: f }
             }
         }
     };
@@ -299,12 +262,54 @@ impl C128 {
     pub fn from_other(c: C64) -> C128 {
         C128 { re: c.re as f64, im: c.im as f64 }
     }
+    pub fn mul(self, o: Self) -> Self {
+        C128 { re: self.re * o.re - self.im * o.im, im: self.re * o.im + self.im * o.re }
+    }
+    pub fn div(self, m: Self) -> Self {
+        let (n, m2) = (self, m);
+        let (e, f);
+        if m2.re.abs() >= m2.im.abs() {
+            let ratio = m2.im / m2.re;
+            let denom = m2.re + ratio * m2.im;
+            e = (n.re + n.im * ratio) / denom;
+            f = (n.im - n.re * ratio) / denom;
+        } else {
+            let ratio = m2.re / m2.im;
+            let denom = m2.im + ratio * m2.re;
+            e = (n.re * ratio + n.im) / denom;
+            f = (n.im * ratio - n.re) / denom;
+        }
+        if e.is_nan() && f.is_nan() {
+            let (mut a, mut b) = (n.re, n.im);
+            let (mut c, mut d) = (m2.re, m2.im);
+            if c == 0.0 && d == 0.0 && (!a.is_nan() || !b.is_nan()) {
+                return C128 { re: f64::INFINITY.copysign(c) * a, im: f64::INFINITY.copysign(c) * b };
+            }
+            if (a.is_infinite() || b.is_infinite()) && c.is_finite() && d.is_finite() {
+                a = f64::from(a.is_infinite()).copysign(a);
+                b = f64::from(b.is_infinite()).copysign(b);
+                return C128 { re: f64::INFINITY * (a * c + b * d), im: f64::INFINITY * (b * c - a * d) };
+            }
+            if (c.is_infinite() || d.is_infinite()) && a.is_finite() && b.is_finite() {
+                c = f64::from(c.is_infinite()).copysign(c);
+                d = f64::from(d.is_infinite()).copysign(d);
+                return C128 { re: 0.0 * (a * c + b * d), im: 0.0 * (b * c - a * d) };
+            }
+        }
+        C128 { re: e, im: f }
+    }
 }
 
 impl C64 {
     /// complex64(c) of a complex128.
     pub fn from_other(c: C128) -> C64 {
         C64 { re: c.re as f32, im: c.im as f32 }
+    }
+    pub fn mul(self, o: Self) -> Self {
+        C64::from_other(C128::from_other(self).mul(C128::from_other(o)))
+    }
+    pub fn div(self, m: Self) -> Self {
+        C64::from_other(C128::from_other(self).div(C128::from_other(m)))
     }
 }
 
