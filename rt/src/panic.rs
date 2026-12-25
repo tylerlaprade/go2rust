@@ -414,11 +414,11 @@ pub(crate) enum Callee {
 /// the value's calls reach first (Func::frame).
 pub fn deferred_func<F: ?Sized>(f: &crate::func::Func<F>) {
     arm(match f.frame() {
-        Some(Frame::Code(t)) => Callee::Code(t),
+        Some(Frame::Code(t, _)) => Callee::Code(t),
         Some(Frame::Method(t, name)) => Callee::Method(t, name),
-        Some(Frame::Named(id)) => Callee::Name(id),
+        Some(Frame::Named(id, _)) => Callee::Name(id),
         // Calling nil panics before any function runs.
-        Some(Frame::First) | None => Callee::First,
+        Some(Frame::First(_)) | None => Callee::First,
     });
 }
 
