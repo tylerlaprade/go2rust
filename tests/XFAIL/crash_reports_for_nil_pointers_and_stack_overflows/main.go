@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -25,15 +26,32 @@ func deep(n int) int {
 	return deep(n+1) + pad[(n+1)%64]
 }
 
-var reached atomic.Int64
+const reportEvery = 100
 
-func climbs(n int) int {
+var nearTheEnd, collections atomic.Int64
+
+func climbs(n, almost int) int {
 	var pad [64]int
 	pad[n%64] = n
-	if n == 60000 {
-		reached.Store(1)
+	switch {
+	case almost == 0 && n%reportEvery == 0:
+		fmt.Println(n)
+	case n == almost:
+		nearTheEnd.Store(1)
+		for collections.Load() == 0 {
+		}
 	}
-	return climbs(n+1) + pad[(n+1)%64]
+	return climbs(n+1, almost) + pad[(n+1)%64]
+}
+
+func deepest() int {
+	out, _ := exec.Command(os.Args[0], "climb").Output()
+	lines := strings.Fields(string(out))
+	n, err := strconv.Atoi(lines[len(lines)-1])
+	if err != nil {
+		panic(err)
+	}
+	return n
 }
 
 func wide(n int) int {
@@ -63,15 +81,20 @@ var crashes = []struct {
 	{"overflow with wide frames", func() { go wide(0); select {} }},
 	{"overflow under a recover", func() { recovered(func() { deep(0) }) }},
 	{"overflow while another collects", func() {
+		almost, err := strconv.Atoi(os.Args[2])
+		if err != nil {
+			panic(err)
+		}
 		go func() {
-			for reached.Load() == 0 {
+			for nearTheEnd.Load() == 0 {
 				runtime.Gosched()
 			}
 			for {
 				runtime.GC()
+				collections.Add(1)
 			}
 		}()
-		go climbs(0)
+		go climbs(0, almost)
 		select {}
 	}},
 	{"deep recursion that returns", func() {
@@ -119,6 +142,10 @@ func report(text string) string {
 
 func main() {
 	if len(os.Args) > 1 {
+		if os.Args[1] == "climb" {
+			go climbs(0, 0)
+			select {}
+		}
 		for _, c := range crashes {
 			if c.name == os.Args[1] {
 				fmt.Println("printed before the crash")
@@ -130,6 +157,9 @@ func main() {
 	for _, c := range crashes {
 		var out, errs bytes.Buffer
 		cmd := exec.Command(os.Args[0], c.name)
+		if c.name == "overflow while another collects" {
+			cmd.Args = append(cmd.Args, strconv.Itoa(deepest()/20*19))
+		}
 		cmd.Stdout, cmd.Stderr = &out, &errs
 		code := 0
 		if exit, ok := errors.AsType[*exec.ExitError](cmd.Run()); ok {
