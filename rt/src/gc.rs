@@ -296,11 +296,13 @@ pub fn push_stacks(each: fn(&mut dyn FnMut(*mut u8, *mut u8))) {
     }
 }
 
+const USED_BELOW_A_PAUSED_STACK_POINTER: usize = if cfg!(all(target_os = "macos", target_arch = "x86_64")) { 128 } else { 0 };
+
 pub fn correct_stack_pointers(readable: fn(*mut u8) -> *mut u8) {
     static READABLE: std::sync::OnceLock<fn(*mut u8) -> *mut u8> = std::sync::OnceLock::new();
     extern "C" fn correct(sp: *mut *mut c_void, _thread: *mut c_void) {
         if let Some(readable) = READABLE.get() {
-            unsafe { *sp = readable((*sp).cast()).cast() };
+            unsafe { *sp = readable((*sp).cast::<u8>().wrapping_sub(USED_BELOW_A_PAUSED_STACK_POINTER)).cast() };
         }
     }
     if READABLE.set(readable).is_ok() {
