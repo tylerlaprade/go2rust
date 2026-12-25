@@ -47,7 +47,7 @@ jobs:
         if: ${{ !cancelled() && inputs.random-cases }}
         timeout-minutes: 8
         run: python3 tools/rules_order.py --seed "${{ github.run_id }}"
-      - name: Deferred calls in random functions report the same return lines as Go
+      - name: Calls, returns and panics in random functions report the same lines as Go
         if: ${{ !cancelled() && inputs.random-cases }}
         timeout-minutes: 8
         env:

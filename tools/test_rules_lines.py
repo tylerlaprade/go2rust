@@ -1,6 +1,8 @@
 import unittest
 
+import random_statements
 import rules_lines as lines
+from choices import Choices
 
 WARNED = "   Compiling x\nwarning: x@0.1.0: this build leaves out Go lines\n"
 CRASHED = f"{lines.CRASH}\n\ngo2rust: no Go lines\nmain.main()\n"
@@ -33,6 +35,13 @@ class LineTests(unittest.TestCase):
     def test_seed_reproduces_the_program(self) -> None:
         self.assertEqual(lines.program(5, 20), lines.program(5, 20))
         self.assertNotEqual(lines.program(5, 20), lines.program(6, 20))
+
+    def test_seed_reproduces_the_statements(self) -> None:
+        first, again, other = (
+            random_statements.program(Choices(seed), 20) for seed in (5, 5, 6)
+        )
+        self.assertEqual(first, again)
+        self.assertNotEqual(first, other)
 
     def test_a_build_without_flags_warns_and_prints_no_line(self) -> None:
         quiet = "  at . 0 false\n"
