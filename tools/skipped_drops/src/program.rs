@@ -1,6 +1,5 @@
-use object::macho::MachHeader64;
-use object::read::macho::{MachHeader, MachOFile64, Section as _};
-use object::{LittleEndian, Object, ObjectSection, ObjectSymbol};
+use crate::stubs::stubs;
+use object::{Object, ObjectSection, ObjectSymbol};
 use std::collections::BTreeMap;
 
 pub struct Program {
@@ -12,44 +11,10 @@ pub struct Program {
 
 type Error = Box<dyn std::error::Error>;
 
-fn stubs(file: &[u8]) -> Result<BTreeMap<u64, String>, Error> {
-    let header = MachHeader64::<LittleEndian>::parse(file, 0)?;
-    let endian = LittleEndian;
-    let (mut symbols, mut indirect, mut found) = (None, Vec::new(), BTreeMap::new());
-    let mut commands = header.load_commands(endian, file, 0)?;
-    while let Some(command) = commands.next()? {
-        if let Some(table) = command.symtab()? {
-            symbols = Some(table.symbols::<MachHeader64<_>, _>(endian, file)?);
-        }
-        if let Some(table) = command.dysymtab()? {
-            let start = table.indirectsymoff.get(endian) as usize;
-            let entries = &file[start..start + 4 * table.nindirectsyms.get(endian) as usize];
-            indirect = entries.as_chunks::<4>().0.iter().map(|w| u32::from_le_bytes(*w)).collect();
-        }
-    }
-    let symbols = symbols.ok_or("no symbol table")?;
-    let mut commands = header.load_commands(endian, file, 0)?;
-    while let Some(command) = commands.next()? {
-        let Some((segment, data)) = command.segment_64()? else { continue };
-        for section in object::read::macho::Segment::sections(segment, endian, data)? {
-            if section.name() != b"__stubs" {
-                continue;
-            }
-            let (first, size) = (section.reserved1.get(endian) as usize, u64::from(section.reserved2.get(endian)));
-            for i in 0..section.size.get(endian) / size {
-                let symbol = symbols.symbol(object::SymbolIndex(indirect[first + i as usize] as usize))?;
-                let name = object::read::macho::Nlist::name(symbol, endian, symbols.strings())?;
-                found.insert(section.addr.get(endian) + i * size, String::from_utf8_lossy(name).into_owned());
-            }
-        }
-    }
-    Ok(found)
-}
-
 impl Program {
     pub fn read(path: &str) -> Result<Program, Error> {
         let file = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
-        let object = MachOFile64::<LittleEndian>::parse(&*file)?;
+        let object = object::File::parse(&*file)?;
         if object.architecture() != object::Architecture::Aarch64 {
             return Err(format!("{path}: only ARM programs can be read").into());
         }
@@ -63,7 +28,7 @@ impl Program {
             }
         }
         let sections = object.sections().filter_map(|s| Some((s.address(), s.data().ok()?.to_vec()))).collect();
-        Ok(Program { functions, named, stubs: stubs(&file)?, sections })
+        Ok(Program { functions, named, stubs: stubs(&file, &object)?, sections })
     }
 
     pub fn address_of(&self, name: &str) -> Result<u64, Error> {

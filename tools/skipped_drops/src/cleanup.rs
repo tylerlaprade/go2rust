@@ -155,7 +155,7 @@ pub fn calls_reached(program: &Program, from: u64) -> Result<BTreeSet<String>, E
     Ok(reached)
 }
 
-#[cfg(all(test, target_os = "macos", target_arch = "aarch64"))]
+#[cfg(all(test, any(target_os = "linux", target_os = "macos"), target_arch = "aarch64"))]
 mod tests {
     use super::*;
     use std::cell::{Cell, RefCell};
