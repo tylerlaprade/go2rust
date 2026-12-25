@@ -461,7 +461,7 @@ func (e *Emitter) index(x *ast.IndexExpr) string {
 	bt := e.typeOf(x.X)
 	if tp, ok := core(bt).(*types.TypeParam); ok && e.isByteSeq(tp) {
 		sPre, sVal := e.recvOperand(x.X)
-		return block(sPre, fmt.Sprintf("%s.byte_at(%s)", sVal, e.asInt(e.expr(x.Index), x.Index)))
+		return block(sPre, fmt.Sprintf("%s.byte_at(%s)", sVal, e.asIndex(e.expr(x.Index), x.Index)))
 	}
 	switch u := core(bt).(type) {
 	case *types.Map:
@@ -470,17 +470,17 @@ func (e *Emitter) index(x *ast.IndexExpr) string {
 		return block(mPre, fmt.Sprintf("%s.get(&%s)", e.under(mVal, bt), k))
 	case *types.Basic:
 		sPre, sVal := e.recvOperand(x.X)
-		return block(sPre, fmt.Sprintf("%s.byte_at(%s)", e.under(sVal, bt), e.asInt(e.expr(x.Index), x.Index)))
+		return block(sPre, fmt.Sprintf("%s.byte_at(%s)", e.under(sVal, bt), e.asIndex(e.expr(x.Index), x.Index)))
 	case *types.Slice:
 		sPre, sVal := e.recvOperandBefore(x.X, e.expr(x.Index))
 		iPre, iVal := e.operand(x.Index)
-		v := fmt.Sprintf("%s.get(%s)", e.under(sVal, bt), e.asInt(iVal, x.Index))
+		v := fmt.Sprintf("%s.get(%s)", e.under(sVal, bt), e.asIndex(iVal, x.Index))
 		return block(append(sPre, iPre...), v)
 	case *types.Array:
 		if !e.isAddressable(x.X) {
 			aPre, aVal := e.operand(x.X)
 			iPre, iVal := e.operand(x.Index)
-			v := fmt.Sprintf("%s[go_index(%s, %d)]", e.under(aVal, bt), e.asInt(iVal, x.Index), u.Len())
+			v := fmt.Sprintf("%s[go_index(%s, %d)]", e.under(aVal, bt), e.asIndex(iVal, x.Index), u.Len())
 			return block(append(aPre, iPre...), v)
 		}
 	}
@@ -494,7 +494,11 @@ func (e *Emitter) sliceExpr(x *ast.SliceExpr) string {
 		if y == nil {
 			return "None"
 		}
-		return "Some(" + e.asInt(e.expr(y), y) + ")"
+		i := e.asIndex(e.expr(y), y)
+		if t := e.typeOf(y); isTypeParam(t) || pastInt(t) {
+			return i
+		}
+		return "Some(" + i + ")"
 	}
 	var base string
 	var pre []string

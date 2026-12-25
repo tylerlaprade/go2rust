@@ -1,0 +1,11 @@
+[package]
+name = "unsigned_indexes_past_the_largest_int"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "unsigned_indexes_past_the_largest_int"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

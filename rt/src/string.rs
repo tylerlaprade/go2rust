@@ -1,5 +1,7 @@
 //! Go strings: immutable byte sequences, UTF-8 or not.
 
+use crate::panic::Bounds;
+use crate::slice::{Bound, Index};
 use crate::mem::Zero;
 
 /// A Go string: the address of its bytes and their number, laid out as
@@ -82,22 +84,27 @@ impl GoString {
 
     /// `s[i]`.
     #[inline]
-    pub fn byte_at(&self, i: isize) -> u8 {
-        if i < 0 || i as usize >= self.len {
+    pub fn byte_at(&self, i: impl Index) -> u8 {
+        if i.at() < 0 || i.at() as usize >= self.len {
             crate::panic::index_out_of_range(i, self.len as isize)
         }
-        unsafe { *self.p.add(i as usize) }
+        unsafe { *self.p.add(i.at() as usize) }
     }
 
     /// `s[lo:hi]`, sharing the bytes.
-    pub fn substr(&self, lo: Option<isize>, hi: Option<isize>) -> GoString {
+    pub fn substr(&self, lo: impl Bound, hi: impl Bound) -> GoString {
+        let unsigned = crate::slice::unsigned(lo, hi, None);
+        self.substr_of(lo.at(), hi.at(), unsigned)
+    }
+
+    fn substr_of(&self, lo: Option<isize>, hi: Option<isize>, unsigned: u8) -> GoString {
         let lo = lo.unwrap_or(0);
         let hi = hi.unwrap_or(self.len as isize);
         if hi < 0 || hi as usize > self.len {
-            crate::panic::slice_bounds_string_hi(hi, self.len as isize)
+            crate::panic::bounds_of(Bounds::SliceAlen, hi, unsigned & 2 == 0, self.len as isize)
         }
         if lo < 0 || lo > hi {
-            crate::panic::slice_bounds_lo_hi(lo, hi)
+            crate::panic::bounds_of(Bounds::SliceB, lo, unsigned & 1 == 0, hi)
         }
         let len = (hi - lo) as usize;
         // An empty result keeps the base address, as gc's slicing does.
