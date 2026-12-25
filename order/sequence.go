@@ -865,6 +865,7 @@ func (s *scan) invoke(slot *ast.Expr, x *ast.CallExpr, args []operand) (operand,
 	}
 	o.late = join(receiver, fixed, fun.late)
 	own := s.step(slot, nil)
+	own.moves = p.ownLine[x] && !isTuple(p.info.TypeOf(x))
 	own.effect, own.fault = true, nilPointer
 	return o, own
 }

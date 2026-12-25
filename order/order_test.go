@@ -32,7 +32,7 @@ func ordered(t *testing.T, src string) *ast.File {
 	if err != nil {
 		t.Fatal(err)
 	}
-	Package(info, pkg, []*ast.File{f})
+	Package(fset, info, pkg, []*ast.File{f})
 	return f
 }
 

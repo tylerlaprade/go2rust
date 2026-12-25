@@ -39,7 +39,7 @@ import (
 )
 
 // Package rewrites the function bodies of a type-checked package.
-func Package(info *types.Info, pkg *types.Package, files []*ast.File) {
+func Package(fset *token.FileSet, info *types.Info, pkg *types.Package, files []*ast.File) {
 	f := facts.Compute(info, files)
 	for _, file := range files {
 		for _, d := range file.Decls {
@@ -48,7 +48,7 @@ func Package(info *types.Info, pkg *types.Package, files []*ast.File) {
 				if d.Body == nil {
 					continue
 				}
-				p := newPass(info, pkg, f.Shapes, d)
+				p := newPass(fset, info, pkg, f.Shapes, d)
 				var sig *types.Signature
 				if obj, ok := info.Defs[d.Name].(*types.Func); ok {
 					sig = obj.Type().(*types.Signature)
@@ -57,7 +57,7 @@ func Package(info *types.Info, pkg *types.Package, files []*ast.File) {
 			case *ast.GenDecl:
 				for _, spec := range d.Specs {
 					if vs, ok := spec.(*ast.ValueSpec); ok && d.Tok == token.VAR {
-						newPass(info, pkg, f.Shapes, vs).packageVars(vs)
+						newPass(fset, info, pkg, f.Shapes, vs).packageVars(vs)
 					}
 				}
 			}
@@ -65,10 +65,39 @@ func Package(info *types.Info, pkg *types.Package, files []*ast.File) {
 	}
 }
 
-func newPass(info *types.Info, pkg *types.Package, shapes map[*types.Var]facts.Shape, in ast.Node) *pass {
+func newPass(fset *token.FileSet, info *types.Info, pkg *types.Package, shapes map[*types.Var]facts.Shape, in ast.Node) *pass {
 	p := &pass{info: info, pkg: pkg, shapes: shapes, names: map[string]bool{}, gotos: map[string]bool{}, wrappers: map[*ast.BlockStmt]bool{}, fn: in, captured: map[*types.Var]bool{}}
 	p.capture(in)
+	p.ownLine = make(map[*ast.CallExpr]bool)
+	var parents []ast.Node
 	ast.Inspect(in, func(n ast.Node) bool {
+		if n == nil {
+			parents = parents[:len(parents)-1]
+			return true
+		}
+		if call, ok := n.(*ast.CallExpr); ok && len(parents) > 0 {
+			for i := len(parents) - 1; i >= 0; i-- {
+				parent := parents[i]
+				at := parent.Pos()
+				switch x := parent.(type) {
+				case *ast.ParenExpr:
+					continue
+				case *ast.CallExpr:
+					at = x.Lparen
+				case *ast.BinaryExpr:
+					at = x.OpPos
+				case *ast.IndexExpr:
+					at = x.Lbrack
+				case *ast.AssignStmt:
+					at = x.TokPos
+				}
+				if at.IsValid() && call.Lparen.IsValid() && fset.PositionFor(call.Lparen, false).Line != fset.PositionFor(at, false).Line {
+					p.ownLine[call] = true
+				}
+				break
+			}
+		}
+		parents = append(parents, n)
 		switch n := n.(type) {
 		case *ast.Ident:
 			p.names[n.Name] = true
@@ -188,9 +217,10 @@ func (p *pass) packageVars(vs *ast.ValueSpec) {
 }
 
 type pass struct {
-	info   *types.Info
-	pkg    *types.Package
-	shapes map[*types.Var]facts.Shape
+	ownLine map[*ast.CallExpr]bool
+	info    *types.Info
+	pkg     *types.Package
+	shapes  map[*types.Var]facts.Shape
 	// sig is the signature of the function whose statements these are.
 	sig      *types.Signature
 	fn       ast.Node
