@@ -23,7 +23,7 @@ jobs:
       - name: The checks' own tests
         run: |
           go test ./tools/emitted-rust ./tools/clashing-names
-          python3 -m unittest discover -s tools -p 'test_rules_*.py'
+          python3 -m unittest discover -s tools -p 'test_*.py'
       - name: The Rust for the readable programs is the committed Rust, and runs
         run: go run ./tools/emitted-rust -run
       - name: Go declarations cannot capture generated Rust names
