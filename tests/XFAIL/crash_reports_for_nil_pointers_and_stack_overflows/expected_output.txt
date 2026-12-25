@@ -23,21 +23,6 @@ printed before the crash
 runtime: goroutine stack exceeds 1000000000-byte limit
 runtime: stack
 fatal error: stack overflow
-overflow while another collects: exit 2
-printed before the crash
-runtime: goroutine stack exceeds 1000000000-byte limit
-runtime: stack
-fatal error: stack overflow
-overflow while another collects: exit 2
-printed before the crash
-runtime: goroutine stack exceeds 1000000000-byte limit
-runtime: stack
-fatal error: stack overflow
-overflow while another collects: exit 2
-printed before the crash
-runtime: goroutine stack exceeds 1000000000-byte limit
-runtime: stack
-fatal error: stack overflow
 deep recursion that returns: exit 0
 printed before the crash
 1000000

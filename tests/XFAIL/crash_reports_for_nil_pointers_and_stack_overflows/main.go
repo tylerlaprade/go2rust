@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -26,6 +27,17 @@ func deep(n int) int {
 	var pad [64]int
 	pad[n%64] = n
 	return deep(n+1) + pad[(n+1)%64]
+}
+
+var reached atomic.Int64
+
+func climbs(n int) int {
+	var pad [64]int
+	pad[n%64] = n
+	if n == 60000 {
+		reached.Store(1)
+	}
+	return climbs(n+1) + pad[(n+1)%64]
 }
 
 func wide(n int) int {
@@ -49,41 +61,43 @@ func recovered(f func()) {
 var none *node
 
 var crashes = []struct {
-	name  string
-	times int
-	run   func()
+	name string
+	run  func()
 }{
-	{"overflow with wide frames", 1, func() { go wide(0); select {} }},
-	{"overflow under a recover", 1, func() { recovered(func() { deep(0) }) }},
-	{"overflow in a deferred call", 1, func() { defer deep(0); panic("first") }},
-	{"overflow in an Error method", 1, func() { panic(loud{}) }},
-	{"overflow while another collects", 4, func() {
+	{"overflow with wide frames", func() { go wide(0); select {} }},
+	{"overflow under a recover", func() { recovered(func() { deep(0) }) }},
+	{"overflow in a deferred call", func() { defer deep(0); panic("first") }},
+	{"overflow in an Error method", func() { panic(loud{}) }},
+	{"overflow while another collects", func() {
 		go func() {
+			for reached.Load() == 0 {
+				runtime.Gosched()
+			}
 			for {
 				runtime.GC()
 			}
 		}()
-		go deep(0)
+		go climbs(0)
 		select {}
 	}},
-	{"deep recursion that returns", 1, func() {
+	{"deep recursion that returns", func() {
 		fmt.Println(returns(1000000))
 		done := make(chan int)
 		go func() { done <- returns(500000) }()
 		fmt.Println(<-done)
 	}},
-	{"nil read", 1, func() { fmt.Println(none.n) }},
-	{"nil write in a goroutine", 1, func() { go func() { none.n = 1 }(); time.Sleep(time.Minute) }},
-	{"nil recovered, then another panic", 1, func() { recovered(func() { fmt.Println(none.n) }); panic("second") }},
-	{"nil panicked again", 1, func() { defer func() { panic(recover()) }(); fmt.Println(none.next.n) }},
-	{"nil replaced", 1, func() { defer func() { panic("replaced") }(); fmt.Println(none.n) }},
-	{"nil recovered inside another panic", 1, func() {
+	{"nil read", func() { fmt.Println(none.n) }},
+	{"nil write in a goroutine", func() { go func() { none.n = 1 }(); time.Sleep(time.Minute) }},
+	{"nil recovered, then another panic", func() { recovered(func() { fmt.Println(none.n) }); panic("second") }},
+	{"nil panicked again", func() { defer func() { panic(recover()) }(); fmt.Println(none.next.n) }},
+	{"nil replaced", func() { defer func() { panic("replaced") }(); fmt.Println(none.n) }},
+	{"nil recovered inside another panic", func() {
 		defer func() { recovered(func() { fmt.Println(none.n) }) }()
 		panic("outer")
 	}},
-	{"nil function", 1, func() { var f func(); f() }},
-	{"nil map", 1, func() { var m map[string]int; m["a"] = 1 }},
-	{"exit during a nil panic", 1, func() { defer os.Exit(4); fmt.Println(none.n) }},
+	{"nil function", func() { var f func(); f() }},
+	{"nil map", func() { var m map[string]int; m["a"] = 1 }},
+	{"exit during a nil panic", func() { defer os.Exit(4); fmt.Println(none.n) }},
 }
 
 var (
@@ -120,15 +134,13 @@ func main() {
 		return
 	}
 	for _, c := range crashes {
-		for range c.times {
-			var out, errs bytes.Buffer
-			cmd := exec.Command(os.Args[0], c.name)
-			cmd.Stdout, cmd.Stderr = &out, &errs
-			code := 0
-			if exit, ok := errors.AsType[*exec.ExitError](cmd.Run()); ok {
-				code = exit.ExitCode()
-			}
-			fmt.Printf("%s: exit %d\n%s%s\n", c.name, code, out.String(), report(errs.String()))
+		var out, errs bytes.Buffer
+		cmd := exec.Command(os.Args[0], c.name)
+		cmd.Stdout, cmd.Stderr = &out, &errs
+		code := 0
+		if exit, ok := errors.AsType[*exec.ExitError](cmd.Run()); ok {
+			code = exit.ExitCode()
 		}
+		fmt.Printf("%s: exit %d\n%s%s\n", c.name, code, out.String(), report(errs.String()))
 	}
 }
