@@ -1,0 +1,49 @@
+name: Windows line accuracy
+on:
+  push:
+    branches: [cw/windows-returns]
+permissions:
+  contents: read
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        os: [windows-2022, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+        id: setup
+      - name: Compare generated call and panic locations with Go
+        env:
+          RULES_WORK: ${{ runner.temp }}/accuracy
+          RULES_PROFILE: release
+        run: python3 tools/rules_lines.py --seed 1
+      - name: Keep the generated line cases and their output
+        if: ${{ failure() && steps.setup.outcome == 'success' }}
+        run: |
+          cd "$RUNNER_TEMP/accuracy"
+          for name in returns statements; do
+            if [[ -x "target/release/$name.exe" ]]; then
+              "./target/release/$name.exe" > "$name.rust-output"
+              "./$name-go.exe" > "$name.go-output"
+              "./$name-go-unoptimized.exe" > "$name.slow-output"
+            fi
+          done
+      - uses: actions/upload-artifact@v4
+        if: ${{ failure() && steps.setup.outcome == 'success' }}
+        with:
+          name: positions-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/accuracy/go
+            ${{ runner.temp }}/accuracy/rust
+            ${{ runner.temp }}/accuracy/*.go-output
+            ${{ runner.temp }}/accuracy/*.rust-output
+            ${{ runner.temp }}/accuracy/*.slow-output
+          retention-days: 2
