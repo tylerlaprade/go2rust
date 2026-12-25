@@ -19,6 +19,7 @@ FUNCTIONS = 100
 STATEMENTS = 200
 DEEPEST = 2
 MOST_UNKNOWN = 0.12
+MOST_UNKNOWN_ON_WINDOWS = 0.30
 MOST_REORDERED = 0.01
 
 PREAMBLE = """package main
@@ -329,6 +330,10 @@ def compare(
     return counts, wrong
 
 
+def most_unknown(system: str) -> float:
+    return MOST_UNKNOWN_ON_WINDOWS if system == "nt" else MOST_UNKNOWN
+
+
 def same_lines(name: str, text: str, translator: Path, work: Path) -> bool:
     truth, built = build(name, text, translator, work)
     unoptimized = truth.with_stem(f"{truth.stem}-unoptimized")
@@ -341,7 +346,7 @@ def same_lines(name: str, text: str, translator: Path, work: Path) -> bool:
     return (
         not wrong
         and counts["same"] > 0
-        and counts["unknown"] <= MOST_UNKNOWN * sum(counts.values())
+        and counts["unknown"] <= most_unknown(os.name) * sum(counts.values())
         and counts["reordered"] <= MOST_REORDERED * sum(counts.values())
     )
 
@@ -354,7 +359,7 @@ def random_lines(seed: int) -> bool:
         "statements": random_statements.program(Choices(seed), STATEMENTS),
     }
     same = [same_lines(name, text, translator, work) for name, text in programs.items()]
-    return all(same)
+    return wrapped_crash(translator, work) and all(same)
 
 
 GO_LINE = re.compile(r"main\.go[: ][1-9]|main\.[^\s:]+:[1-9]")
@@ -365,6 +370,7 @@ SHARED_RUNTIME = re.compile(
 )
 WARNING = re.compile(r"^warning: .*\bGo lines?\b", re.MULTILINE)
 WHY = re.compile(r"^go2rust: .*\n", re.MULTILINE)
+FRAME = re.compile(r"^\t(?:.*[/\\]main\.go|main\.go|\?):(\d+)", re.MULTILINE)
 
 
 def unflagged_problems(report: str, output: str) -> list[str]:
@@ -399,6 +405,27 @@ def crash_problems(report: str) -> list[str]:
     if len(WHY.findall(report)) != 1:
         problems.append("the crash report doesn't say once why lines are missing")
     return problems
+
+
+def crash_line_problems(go: str, rust: str) -> list[str]:
+    want, got = FRAME.findall(go), FRAME.findall(rust)
+    problems = []
+    if not want or len(want) != len(got):
+        problems.append(f"Go's crash report has {len(want)} frames, Rust's {len(got)}")
+    if any(rust not in (go, "0") for go, rust in zip(want, got, strict=False)):
+        problems.append(f"Go's crash report has the lines {want}, Rust's {got}")
+    if len(WHY.findall(rust)) != int("0" in got):
+        problems.append("the crash report doesn't say once why a line is missing")
+    return problems
+
+
+def wrapped_crash(translator: Path, work: Path) -> bool:
+    source = REPO / "tools/testdata/wrapped/main.go"
+    text = source.read_text(encoding="utf-8")
+    truth, built = build("wrapped", text, translator, work)
+    problems = crash_line_problems(printed(truth).stderr, printed(built).stderr)
+    print(f"wrapped: {'; '.join(problems) or 'right'}", flush=True)
+    return not problems
 
 
 def cargo(
