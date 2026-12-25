@@ -148,7 +148,7 @@ pub fn calls_reached(program: &Program, from: u64) -> Result<BTreeSet<String>, E
             }
             Flow::Stop => false,
         };
-        if returns {
+        if returns && at + 4 < end {
             todo.push((at + 4, within));
         }
     }
@@ -235,6 +235,12 @@ mod tests {
     fn a_vec_of_plain_memory_holds_no_guard() {
         let reached = reached_by_dropping::<Vec<Vec<u8>>>();
         assert!(reached.iter().all(|name| is_destructor(name) && name.contains("Vec<")), "{reached:?}");
+    }
+
+    #[test]
+    fn a_function_that_ends_in_a_call_does_not_run_into_the_next_one() {
+        let program = Program::made_of(&[("core::ptr::drop_glue::<u8>", 0x9400_0002), ("next", 0xd63f_0000), ("core::option::unwrap_failed", 0xd420_0000)]);
+        assert_eq!(calls_reached(&program, 0).unwrap(), BTreeSet::new());
     }
 
     #[test]

@@ -31,6 +31,17 @@ impl Program {
         Ok(Program { functions, named, stubs: stubs(&file, &object)?, sections })
     }
 
+    #[cfg(test)]
+    pub fn made_of(functions: &[(&str, u32)]) -> Program {
+        let at = |i: usize| 4 * i as u64;
+        Program {
+            functions: functions.iter().enumerate().map(|(i, (name, _))| (at(i), name.to_string())).collect(),
+            named: BTreeMap::new(),
+            stubs: BTreeMap::new(),
+            sections: vec![(0, functions.iter().flat_map(|(_, instruction)| instruction.to_le_bytes()).collect())],
+        }
+    }
+
     pub fn address_of(&self, name: &str) -> Result<u64, Error> {
         self.named.get(name).copied().ok_or_else(|| format!("the program has no {name}").into())
     }
