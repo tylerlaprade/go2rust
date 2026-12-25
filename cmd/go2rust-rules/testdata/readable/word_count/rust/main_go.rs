@@ -1,18 +1,4 @@
 // Translated from Go by go2rust.
-#![allow(
-    non_snake_case,
-    non_camel_case_types,
-    non_upper_case_globals,
-    unused_mut,
-    unused_variables,
-    unused_parens,
-    unreachable_code,
-    arithmetic_overflow,
-    unconditional_panic,
-    dead_code,
-    unused_imports,
-    clippy::all
-)]
 
 use super::*;
 use go_bufio as bufio;
@@ -145,13 +131,14 @@ pub fn reverse(mut s: GoString) -> GoString {
         let mut i: isize = v1;
         let mut j: isize = v2;
         while i < j {
+            let mut value1: i32 = runes.get(i);
             {
                 let t3 = runes;
                 let t4 = i;
                 let t5 = runes;
                 let t6 = j;
                 let v7 = runes.get(j);
-                let v8 = runes.get(i);
+                let v8 = value1;
                 t3.elem_ptr(t4).store(v7);
                 t5.elem_ptr(t6).store(v8);
             }
@@ -247,11 +234,4 @@ pub fn main_go() {
             a12,
         ])))
     };
-}
-
-go_metadata! {
-    struct Count("main.Count", "main", 24, comparable) {
-        exported Word: GoString,
-        exported Times: isize,
-    }
 }

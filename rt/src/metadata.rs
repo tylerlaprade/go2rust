@@ -66,7 +66,6 @@ macro_rules! go_metadata {
         ($go:expr, $pkg:literal, $inner:ident) { $($key:literal => $ft:ty,)* }) => {
         $crate::go_metadata!(@interface [$name $(<$($tp),+>)?] $inner);
         impl$(<$($tp: $($bound)+),+>)? $crate::go::GoType for $name$(<$($tp),+>)? {
-            #[inline]
             fn go_type() -> &'static $crate::Type {
                 $crate::go_metadata!(@type [$($($tp),+)?] $crate::describe_interface::<Self>($go, $pkg, &[$($key),*],
                     || vec![$(<$ft as $crate::go::GoType>::go_type),*]))
@@ -100,7 +99,6 @@ macro_rules! go_metadata {
     (@impl $name:ident [$($tp:ident: [$($bound:tt)+]),*] ($go:expr, $pkg:literal, $size:expr, $cmp:ident, $kind:ident)
         $owner:tt $parts:block $($methods:tt)*) => {
         impl<$($tp: $($bound)+),*> $crate::go::GoType for $name<$($tp),*> {
-            #[inline]
             fn go_type() -> &'static $crate::Type {
                 $crate::go_metadata!(@type [$($tp),*] $crate::go_metadata!(@describe $cmp)($go, $pkg, $crate::Kind::$kind, $size,
                     || $crate::go_metadata!(@methods value $owner $pkg $($methods)*), $parts))
@@ -123,8 +121,8 @@ macro_rules! go_metadata {
     (@entry $out:ident value pointer $($rest:tt)*) => {};
     (@entry $out:ident $table:ident $how:ident $opaque:tt $owner:tt $pkg:literal $m:ident $($go:literal)?
         ($($a:ident: $at:ty),*) -> $ret:ty = $key:literal $($path:tt)?) => {{
-        let f_: fn(&$crate::Val, $($at),*) -> $ret = |r_, $($a),*| {
-            let receiver_ = *r_.downcast_ref::<$crate::go_metadata!(@receiver $table)>().unwrap();
+        let f_: fn($crate::Receiver, $($at),*) -> $ret = |r_, $($a),*| {
+            let receiver_ = *r_.get::<$crate::go_metadata!(@receiver $table)>();
             $crate::go_metadata!(@call $table $how receiver_ $owner $pkg $m $($go)? ($($a),*) $($path)?)
         };
         $out.push($crate::go_metadata!(@method $opaque $table $key f_));

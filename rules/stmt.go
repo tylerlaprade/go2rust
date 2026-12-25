@@ -27,6 +27,17 @@ func (e *Emitter) stmtList(list []ast.Stmt) string {
 	for _, s := range list {
 		b.WriteString(e.stmt(s))
 	}
+	return b.String() + e.localTypeTables(list)
+}
+
+func (e *Emitter) localTypeTables(list []ast.Stmt) string {
+	var b strings.Builder
+	for _, s := range list {
+		if d := localTypeDecl(s); d != nil {
+			_, tables := e.genDecl(d.Decl.(*ast.GenDecl))
+			b.WriteString(tables)
+		}
+	}
 	return b.String()
 }
 
@@ -108,9 +119,8 @@ func (e *Emitter) declStmt(s *ast.DeclStmt) string {
 			}
 			b.WriteString(e.varSpec(sp))
 		case *ast.TypeSpec:
-			decl, support := e.typeSpec(sp)
+			decl, _ := e.typeSpec(sp)
 			b.WriteString(decl)
-			b.WriteString(support)
 		}
 	}
 	return b.String()
@@ -276,6 +286,9 @@ func (e *Emitter) assign(s *ast.AssignStmt) string {
 			return block(append(moPre, kPre...), fmt.Sprintf("%s.insert(%s, %s)", e.under(moVal, e.typeOf(m.X)), kv, v)) + ";\n"
 		}
 		pPre, pRoot, pPath := e.placeOf(l)
+		if grow, ok := e.appendInPlace(l, s.Rhs[0]); ok && len(pPre) == 0 && pRoot != "" {
+			return e.addrPlace(pRoot, pPath) + grow + ";\n"
+		}
 		v := e.convert(s.Rhs[0], e.typeOf(l))
 		if len(pPre) == 0 {
 			return e.writePlace(pRoot, pPath, v) + ";\n"
@@ -428,6 +441,66 @@ func (e *Emitter) define(s *ast.AssignStmt) string {
 	return b.String()
 }
 
+func (e *Emitter) appendInPlace(place, value ast.Expr) (string, bool) {
+	call, ok := ast.Unparen(value).(*ast.CallExpr)
+	if !ok || len(call.Args) < 2 || !e.samePlace(place, call.Args[0]) {
+		return "", false
+	}
+	name, ok := ast.Unparen(call.Fun).(*ast.Ident)
+	if !ok || e.facts.Types.Uses[name] != types.Universe.Lookup("append") {
+		return "", false
+	}
+	for _, x := range call.Args[1:] {
+		if _, variable := ast.Unparen(x).(*ast.Ident); !variable && e.facts.Types.Types[x].Value == nil {
+			return "", false
+		}
+	}
+	slice, ok := types.Unalias(e.typeOf(place)).(*types.Slice)
+	if !ok {
+		return "", false
+	}
+	if call.Ellipsis.IsValid() {
+		more := e.expr(call.Args[1])
+		if !isSimple(more) {
+			return "", false
+		}
+		switch t := types.Unalias(e.typeOf(call.Args[1])).(type) {
+		case *types.Slice:
+			return ".append_slice(&" + more + ")", true
+		case *types.Basic:
+			return ".append_str(" + more + ")", isString(t)
+		}
+		return "", false
+	}
+	var elements []string
+	for _, x := range call.Args[1:] {
+		v := e.convert(x, slice.Elem())
+		if !isSimple(v) {
+			return "", false
+		}
+		elements = append(elements, v)
+	}
+	return ".append(&[" + strings.Join(elements, ", ") + "])", true
+}
+
+func (e *Emitter) samePlace(x, y ast.Expr) bool {
+	switch x := ast.Unparen(x).(type) {
+	case *ast.Ident:
+		y, ok := ast.Unparen(y).(*ast.Ident)
+		return ok && e.facts.Types.ObjectOf(x) == e.facts.Types.ObjectOf(y)
+	case *ast.SelectorExpr:
+		y, ok := ast.Unparen(y).(*ast.SelectorExpr)
+		if !ok || e.facts.Types.ObjectOf(x.Sel) != e.facts.Types.ObjectOf(y.Sel) {
+			return false
+		}
+		return e.facts.Types.Selections[x] == nil || e.samePlace(x.X, y.X)
+	case *ast.StarExpr:
+		y, ok := ast.Unparen(y).(*ast.StarExpr)
+		return ok && e.samePlace(x.X, y.X)
+	}
+	return false
+}
+
 // opAssign is x op= y: the place's operands once, then the new value.
 func (e *Emitter) opAssign(s *ast.AssignStmt) string {
 	op := map[token.Token]token.Token{
@@ -443,21 +516,21 @@ func (e *Emitter) opAssign(s *ast.AssignStmt) string {
 		rhs, rt = e.shiftCount(s.Rhs[0])
 	}
 	if m, ok := e.mapIndex(l); ok {
-		return e.updateMapEntry(m, op, rhs, lt, rt)
+		return e.updateMapEntry(m, op, rhs, lt, rt, s.Rhs[0])
 	}
 	pPre, pRoot, pPath := e.placeOf(l)
-	nv := e.applyOp(op, e.readPlace(pRoot, pPath, lt), rhs, lt, rt)
+	nv := e.applyOp(op, e.readPlace(pRoot, pPath, lt), rhs, lt, rt, s.Rhs[0])
 	return e.updatePlace(pPre, pRoot, pPath, nv)
 }
 
-func (e *Emitter) updateMapEntry(m *ast.IndexExpr, op token.Token, rhs string, lt, rt types.Type) string {
+func (e *Emitter) updateMapEntry(m *ast.IndexExpr, op token.Token, rhs string, lt, rt types.Type, operand ast.Expr) string {
 	moPre, moVal := e.recvOperand(m.X)
 	kPre, kv := e.mapKey(m)
 	mv := e.under(moVal, e.typeOf(m.X))
 	pre := append(moPre, kPre...)
 	if op == token.QUO || op == token.REM {
 		tv := e.tmpName("value")
-		nv := e.applyOp(op, fmt.Sprintf("%s.get(&%s)", mv, kv), rhs, lt, rt)
+		nv := e.applyOp(op, fmt.Sprintf("%s.get(&%s)", mv, kv), rhs, lt, rt, operand)
 		return block(pre, fmt.Sprintf("{ let %s = %s; %s.insert(%s, %s) }", tv, nv, mv, kv, tv)) + ";\n"
 	}
 	if !isSimple(rhs) {
@@ -466,7 +539,7 @@ func (e *Emitter) updateMapEntry(m *ast.IndexExpr, op token.Token, rhs string, l
 		rhs = by
 	}
 	old := e.tmpName("old")
-	return block(pre, fmt.Sprintf("%s.update(%s, |%s| %s)", mv, kv, old, e.applyOp(op, old, rhs, lt, rt))) + ";\n"
+	return block(pre, fmt.Sprintf("%s.update(%s, |%s| %s)", mv, kv, old, e.applyOp(op, old, rhs, lt, rt, operand))) + ";\n"
 }
 
 // updatePlace writes a place's new value computed from its old one: a
@@ -484,14 +557,12 @@ func (e *Emitter) updatePlace(pre []string, root, path, nv string) string {
 }
 
 // applyOp is the arithmetic of op= and ++, as the binary rule writes it.
-func (e *Emitter) applyOp(op token.Token, l, r string, lt, rt types.Type) string {
+func (e *Emitter) applyOp(op token.Token, l, r string, lt, rt types.Type, operand ast.Expr) string {
 	lu, ru := e.under(l, lt), e.under(r, rt)
 	var v string
 	switch op {
-	case token.QUO:
-		v = fmt.Sprintf("go_div(%s, %s)", lu, ru)
-	case token.REM:
-		v = fmt.Sprintf("go_rem(%s, %s)", lu, ru)
+	case token.QUO, token.REM:
+		v = e.divide(op, lu, ru, lt, operand)
 	case token.SHL:
 		v = fmt.Sprintf("go_shl(%s, %s)", lu, ru)
 	case token.SHR:
@@ -516,10 +587,10 @@ func (e *Emitter) incDec(s *ast.IncDecStmt) string {
 		one = e.constValue(constant.MakeFloat64(1), core(t))
 	}
 	if m, ok := e.mapIndex(s.X); ok {
-		return e.updateMapEntry(m, op, one, t, core(t))
+		return e.updateMapEntry(m, op, one, t, core(t), nil)
 	}
 	pPre, pRoot, pPath := e.placeOf(s.X)
-	nv := e.applyOp(op, e.readPlace(pRoot, pPath, t), one, t, core(t))
+	nv := e.applyOp(op, e.readPlace(pRoot, pPath, t), one, t, core(t), nil)
 	return e.updatePlace(pPre, pRoot, pPath, nv)
 }
 

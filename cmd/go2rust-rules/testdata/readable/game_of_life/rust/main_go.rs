@@ -1,18 +1,4 @@
 // Translated from Go by go2rust.
-#![allow(
-    non_snake_case,
-    non_camel_case_types,
-    non_upper_case_globals,
-    unused_mut,
-    unused_variables,
-    unused_parens,
-    unreachable_code,
-    arithmetic_overflow,
-    unconditional_panic,
-    dead_code,
-    unused_imports,
-    clippy::all
-)]
 
 //! Command game_of_life prints a few generations of a small grid.
 
@@ -94,7 +80,7 @@ impl Grid {
                                 break 'body_1; // the cell itself
                             }
                             if {
-                                let t1 = go_rem(((y + dy) + height), height);
+                                let t1 = go_rem_by::<6, _>(((y + dy) + height));
                                 let i2 = t1;
                                 let t3 = go_rem(((x + dx) + width), width);
                                 let i4 = t3;
@@ -283,26 +269,4 @@ pub fn main_go() {
             Iface::new(r7),
         ])))
     };
-}
-
-go_metadata! {
-    newtype Cell("main.Cell", "main", 1, comparable, Bool)
-    bool, compare => gort::Parts::None;
-}
-
-go_metadata! {
-    newtype Grid("main.Grid", "main", 48, comparable, Array)
-    [[Cell; 8]; 6], compare, array => gort::Parts::array::<[Cell; 8], 6>();
-    pointer FirstAlive() -> (isize, isize, bool) = "FirstAlive() (int, int, bool)";
-    pointer Neighbors(a0_: isize, a1_: isize) -> isize = "Neighbors(int, int) int";
-    pointer Step(a0_: Rule) -> Grid = "Step(main.Rule) main.Grid";
-    value String() -> GoString = "String() string";
-}
-
-go_metadata! {
-    struct Rule("main.Rule", "main", 4, comparable) {
-        exported Born: u16,
-        exported Survives: u16,
-    }
-    value Next(a0_: Cell, a1_: isize) -> Cell = "Next(main.Cell, int) main.Cell";
 }

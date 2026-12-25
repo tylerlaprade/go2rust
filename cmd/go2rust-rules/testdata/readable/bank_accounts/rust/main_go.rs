@@ -1,18 +1,4 @@
 // Translated from Go by go2rust.
-#![allow(
-    non_snake_case,
-    non_camel_case_types,
-    non_upper_case_globals,
-    unused_mut,
-    unused_variables,
-    unused_parens,
-    unreachable_code,
-    arithmetic_overflow,
-    unconditional_panic,
-    dead_code,
-    unused_imports,
-    clippy::all
-)]
 
 use super::*;
 use go_errors as errors;
@@ -288,40 +274,4 @@ pub fn main_go() {
             )
         };
     }
-}
-
-go_metadata! {
-    struct InsufficientFundsError("main.InsufficientFundsError", "main", 32, comparable) {
-        exported Owner: GoString,
-        exported Balance: i64,
-        exported Wanted: i64,
-    }
-    pointer Error() -> GoString = "Error() string";
-}
-
-go_metadata! {
-    struct Account("main.Account", "main", 48, plain) {
-        exported Owner: GoString,
-        exported Balance: i64,
-        exported History: gort::Slice<Entry>,
-    }
-    pointer Deposit(a0_: i64, a1_: GoString) -> () = "Deposit(int64, string)";
-    value Summary() -> GoString = "Summary() string";
-    pointer Withdraw(a0_: i64, a1_: GoString) -> error = "Withdraw(int64, string) error";
-}
-
-go_metadata! {
-    struct Entry("main.Entry", "main", 24, comparable) {
-        exported Note: GoString,
-        exported Amount: i64,
-    }
-}
-
-go_metadata! {
-    struct Bank("main.Bank", "main", 8, plain) {
-        private accounts: gort::Map<GoString, Ptr<Account>>,
-    }
-    pointer Find(a0_: GoString) -> (Ptr<Account>, error) = "Find(string) (*main.Account, error)";
-    pointer Open(a0_: GoString, a1_: i64) -> Ptr<Account> = "Open(string, int64) *main.Account";
-    pointer Transfer(a0_: GoString, a1_: GoString, a2_: i64) -> error = "Transfer(string, string, int64) error";
 }

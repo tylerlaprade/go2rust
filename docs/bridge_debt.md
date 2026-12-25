@@ -560,6 +560,24 @@ in the first place.
   route `errors.Is` through them, then delete the external-stub branch.
 - Added: 2026-11-20
 
+### errors-errunsupported-source-tier-sentinels
+
+- Location: `go/external_type_stubs.go` (`RegisterExternalPackageStubVariable`,
+  `writeStubExternalErrorSentinels`, `writeExternalPackageStubVariable`);
+  `go/external_error_sentinels.go` (`externalPackageSentinelErrorLiteral`)
+- Go symbol: `errors.ErrUnsupported` and other standard-library package
+  variables declared as `errors.New("...")` / `New("...")`
+- Transpiler gap: `errors` is a source-tier package and its sentinel variables
+  do not yet come from the source-stdlib pipeline. External package variable
+  stubs need the sentinel identity and message, so the stub reads the variable
+  declaration from GOROOT and synthesizes the error value in Rust.
+- Fixture: `tests/errors_unsupported_sentinel/`
+- Removal trigger: source-transpile `errors` (and any other package declaring
+  the sentinel) with `source_stdlib_packages`, emit its variable declarations
+  from source so ordinary callers get the real values, then delete
+  `writeStubExternalErrorSentinels` and this row.
+- Added: 2026-12-18
+
 ### json-marshal-helpers
 
 - Location: `go/external_type_stubs.go:1421`

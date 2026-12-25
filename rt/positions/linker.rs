@@ -1,6 +1,7 @@
 use super::{Index, Result, Sources, dwarf, run};
 use object::{Architecture, BinaryFormat, Endianness, SectionKind};
 use std::ffi::OsString;
+use std::io::{Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::{env, fs};
@@ -195,10 +196,32 @@ impl Link {
         run(cmd.arg(path))
     }
 
+    pub fn can_fill(&self) -> bool {
+        match self.target {
+            Target::Darwin => cfg!(target_os = "macos"),
+            Target::Linux => true,
+            #[cfg(windows)]
+            Target::Windows => false,
+        }
+    }
+
+    pub fn fill(&self, image: &[u8], at: usize, data: &[u8]) -> Result<()> {
+        let mut changes = vec![(at, data.to_vec())];
+        if matches!(self.target, Target::Darwin) {
+            changes.extend(darwin::signature(image, at, data)?);
+        }
+        let mut file = fs::OpenOptions::new().write(true).open(&self.output)?;
+        for (at, data) in changes {
+            file.seek(SeekFrom::Start(at as u64))?;
+            file.write_all(&data)?;
+        }
+        Ok(())
+    }
+
     pub fn positions(&self, bytes: &[u8], index: &mut Index, sources: &Sources) -> Result<()> {
         match self.target {
             Target::Darwin => darwin::read(bytes, index, sources),
-            Target::Linux => dwarf::read(bytes, index, sources, Some),
+            Target::Linux => dwarf::read(bytes, index, sources),
             #[cfg(windows)]
             Target::Windows => windows::positions(&self.output, index, sources),
         }

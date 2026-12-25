@@ -214,7 +214,7 @@ func (e *Emitter) ifaceCall(t types.Type, m *types.Func, recv string, args []str
 	// The arguments are read after r and f are bound: they must not be
 	// names the arguments use.
 	r, f := e.tmpName("r"), e.tmpName("f")
-	return fmt.Sprintf("{ let %s = %s; let %s = %s.method::<fn(&gort::Val%s) -> %s>(%s); %s(%s.val()%s) }",
+	return fmt.Sprintf("{ let %s = %s; let %s = %s.method::<fn(gort::Receiver%s) -> %s>(%s); %s(%s.receiver()%s) }",
 		r, recv, f, r, prefixComma(ts), e.tupleType(sig.Results()), which, f, r, prefixComma(args))
 }
 

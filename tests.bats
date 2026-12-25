@@ -2723,6 +2723,10 @@ run_xfail_test() {
     run_test "tests/disjoint_pointer_projections"
 }
 
+@test "dividing_by_constants" {
+    run_test "tests/dividing_by_constants"
+}
+
 @test "dynamic_format_strings" {
     run_test "tests/dynamic_format_strings"
 }
@@ -3041,6 +3045,14 @@ run_xfail_test() {
 
 @test "errors_received_from_channels_goroutines" {
     run_test "tests/errors_received_from_channels_goroutines"
+}
+
+@test "errors_unsupported_is_a_sentinel" {
+    run_test "tests/errors_unsupported_is_a_sentinel"
+}
+
+@test "errors_unsupported_sentinel" {
+    run_test "tests/errors_unsupported_sentinel"
 }
 
 @test "errors_wrap_is_as_unwrap" {
@@ -9747,6 +9759,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/append_past_the_largest_length_panics"
 }
 
+@test "XFAIL: appending_through_pointers" {
+    run_xfail_test "tests/XFAIL/appending_through_pointers"
+}
+
 @test "XFAIL: array_slice_function_result" {
     run_xfail_test "tests/XFAIL/array_slice_function_result"
 }
@@ -9769,6 +9785,10 @@ run_xfail_test() {
 
 @test "XFAIL: call_stacks_report_go_positions" {
     run_xfail_test "tests/XFAIL/call_stacks_report_go_positions"
+}
+
+@test "XFAIL: calls_change_values_already_read" {
+    run_xfail_test "tests/XFAIL/calls_change_values_already_read"
 }
 
 @test "XFAIL: cleanups_run_after_collection" {
@@ -9841,10 +9861,6 @@ run_xfail_test() {
 
 @test "XFAIL: error_equality_concrete_goroutines" {
     run_xfail_test "tests/XFAIL/error_equality_concrete_goroutines"
-}
-
-@test "XFAIL: errors_unsupported_is_a_sentinel" {
-    run_xfail_test "tests/XFAIL/errors_unsupported_is_a_sentinel"
 }
 
 @test "XFAIL: exec_cmd_env_process" {
@@ -9961,6 +9977,10 @@ run_xfail_test() {
 
 @test "XFAIL: goroutines_read_a_map_filtered_in_a_range" {
     run_xfail_test "tests/XFAIL/goroutines_read_a_map_filtered_in_a_range"
+}
+
+@test "XFAIL: goto_two_labels_on_one_statement" {
+    run_xfail_test "tests/XFAIL/goto_two_labels_on_one_statement"
 }
 
 @test "XFAIL: hashes_of_comparable_values" {
@@ -10167,6 +10187,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/large_zero_variables"
 }
 
+@test "XFAIL: local_type_tables" {
+    run_xfail_test "tests/XFAIL/local_type_tables"
+}
+
 @test "XFAIL: make_evaluates_its_length_once" {
     run_xfail_test "tests/XFAIL/make_evaluates_its_length_once"
 }
@@ -10181,6 +10205,10 @@ run_xfail_test() {
 
 @test "XFAIL: maps_hold_many_nan_keys_in_linear_time" {
     run_xfail_test "tests/XFAIL/maps_hold_many_nan_keys_in_linear_time"
+}
+
+@test "XFAIL: memory_statistics_add_up" {
+    run_xfail_test "tests/XFAIL/memory_statistics_add_up"
 }
 
 @test "XFAIL: method_expression_type_operand_init_order" {
@@ -10227,6 +10255,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/negative_index_panics_name_the_index"
 }
 
+@test "XFAIL: nil_function_called_after_its_arguments" {
+    run_xfail_test "tests/XFAIL/nil_function_called_after_its_arguments"
+}
+
 @test "XFAIL: nil_guarded_slice_element_field" {
     run_xfail_test "tests/XFAIL/nil_guarded_slice_element_field"
 }
@@ -10245,6 +10277,10 @@ run_xfail_test() {
 
 @test "XFAIL: operands_read_in_gc_order" {
     run_xfail_test "tests/XFAIL/operands_read_in_gc_order"
+}
+
+@test "XFAIL: operands_run_in_order_in_every_statement" {
+    run_xfail_test "tests/XFAIL/operands_run_in_order_in_every_statement"
 }
 
 @test "XFAIL: os_args_non_utf8" {
@@ -10475,6 +10511,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/panic_nil_recovers_panic_nil_error"
 }
 
+@test "XFAIL: panics_part_way_through_statements" {
+    run_xfail_test "tests/XFAIL/panics_part_way_through_statements"
+}
+
 @test "XFAIL: panics_print_the_panics_they_interrupt" {
     run_xfail_test "tests/XFAIL/panics_print_the_panics_they_interrupt"
 }
@@ -10617,6 +10657,10 @@ run_xfail_test() {
 
 @test "XFAIL: stopped_timers_do_not_hold_off_deadlock" {
     run_xfail_test "tests/XFAIL/stopped_timers_do_not_hold_off_deadlock"
+}
+
+@test "XFAIL: stores_and_panics_keep_their_order" {
+    run_xfail_test "tests/XFAIL/stores_and_panics_keep_their_order"
 }
 
 @test "XFAIL: string_map_keys_compare_by_bytes" {

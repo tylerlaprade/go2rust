@@ -116,7 +116,7 @@ struct Histogram {
 pub fn runtime_readMetrics(p: UPtr, n: isize, _cap: isize) {
     let s = crate::gc::stats();
     let inuse = (s.heap - s.free - s.unmapped) as u64;
-    let collections = crate::gc::collections() as u64;
+    let collections = s.collections as u64;
     let forced = crate::gc::forced_collections() as u64;
     let percent = crate::gc::gc_percent();
     let samples = p.p as *mut Sample;

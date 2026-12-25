@@ -156,11 +156,14 @@ impl<F: ?Sized> Func<F> {
 
     /// The closure, to call. Calling nil panics as Go does.
     #[inline]
-    pub fn get(&self) -> &F {
+    pub fn get(&self) -> &F
+    where
+        F: NilCall,
+    {
         match self.object() {
             // SAFETY: f is the object's closure, as long-lived as it.
             Some(b) => unsafe { &*b.f },
-            None => crate::panic::nil_deref(),
+            None => F::nil(),
         }
     }
 
@@ -219,6 +222,10 @@ impl<F: ?Sized> Func<F> {
     }
 }
 
+pub trait NilCall: 'static {
+    fn nil() -> &'static Self;
+}
+
 /// A function value made from a closure `C`, whose calls reach `frame`
 /// first.
 pub trait Framed<C> {
@@ -239,6 +246,12 @@ macro_rules! func {
 /// signature names the `dyn Fn` type. Its calls reach its own code.
 macro_rules! from_arity {
     ($($a:ident),*) => {
+        impl<R: 'static $(, $a: 'static)*> NilCall for dyn Fn($($a),*) -> R + Send + Sync {
+            #[inline]
+            fn nil() -> &'static Self {
+                &|$(_: $a),*| -> R { crate::panic::nil_deref() }
+            }
+        }
         impl<C, R $(, $a)*> Framed<C> for Func<dyn Fn($($a),*) -> R + Send + Sync>
         where
             C: Fn($($a),*) -> R + Send + Sync + 'static,

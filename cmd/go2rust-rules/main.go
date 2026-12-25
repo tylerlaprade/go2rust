@@ -430,10 +430,12 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 		symbols = "main"
 	}
 	c.funcs = nameFuncs(symbols, p.Syntax)
+	tables := ""
 	for i, file := range p.Syntax {
 		name := moduleName(p.CompiledGoFiles[i])
 		mods = append(mods, name)
-		rust := e.File(file)
+		rust, fileTables := e.File(file)
+		tables += fileTables
 		if p.Name != "main" {
 			rust = withInlineMarks(rust, file, t.inlineBudget)
 		}
@@ -460,7 +462,7 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	if file, ok := t.adapters[p.PkgPath]; ok {
 		adapter = relPath(dir, file)
 	}
-	root := e.CrateRoot(mods, initOrder(p), inits, adapter)
+	root := e.CrateRoot(mods, tables, initOrder(p), inits, adapter)
 	c.literalDepth = literalDepth(p.TypesInfo, p.Syntax)
 	if isMain {
 		root += rules.ProgramEntry()
@@ -472,6 +474,10 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	var rusts []string
 	for _, m := range mods {
 		rusts = append(rusts, m+".rs")
+	}
+	if tables != "" {
+		rusts = append(rusts, rules.TypeTablesFile)
+		c.files[rules.TypeTablesFile] = rustFile{text: rules.TypeTables(tables)}
 	}
 	root += linesSection(append(rusts, rootFile))
 	c.rootFile = rootFile

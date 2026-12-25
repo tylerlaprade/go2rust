@@ -64,6 +64,12 @@ func TestReportShowsEarlierRunsNewestFirst(t *testing.T) {
 	}
 }
 
+func TestSizeLimitRejectsInlineDescriptorBuilders(t *testing.T) {
+	if overSize(size{100, 8755}, stopgapTimesTheSizeOfGo) == nil {
+		t.Error("the size with inlined descriptor builders passed")
+	}
+}
+
 func TestOverSize(t *testing.T) {
 	if got := overSize(size{100, 300}, 3); got != nil {
 		t.Errorf("at the limit: got %q", got)

@@ -392,6 +392,7 @@ create_bats_shards() {
     local preamble_file="$shard_dir/preamble.bats"
 
     awk '/^# BEGIN GENERATED TESTS/ { exit } { print }' tests.bats > "$preamble_file"
+    cp "$preamble_file" "$shard_dir/alone.bats" || return 1
 
     for ((shard = 1; shard <= jobs; shard++)); do
         local shard_file
@@ -400,17 +401,32 @@ create_bats_shards() {
         echo "# BEGIN GENERATED TESTS - SHARD $shard/$jobs" >> "$shard_file"
     done
 
-    awk -v shard_dir="$shard_dir" -v jobs="$jobs" '
+    awk -v shard_dir="$shard_dir" -v jobs="$jobs" -v filter="$FILTER_PATTERN" '
+        function runs_alone(dir, config, line) {
+            config = dir "/.go2rust.toml"
+            while ((getline line < config) > 0) {
+                if (line ~ /^[[:space:]]*test_alone[[:space:]]*=[[:space:]]*true[[:space:]]*(#.*)?$/) {
+                    close(config)
+                    return 1
+                }
+            }
+            close(config)
+            return 0
+        }
         function emit_block() {
             if (block == "") {
                 return
             }
-            shard = (test_index % jobs) + 1
-            file = sprintf("%s/tests-shard-%02d.bats", shard_dir, shard)
+            if (runs_alone(dir)) {
+                file = shard_dir "/alone.bats"
+            } else {
+                shard = (test_index % jobs) + 1
+                file = sprintf("%s/tests-shard-%02d.bats", shard_dir, shard)
+                test_index++
+            }
             printf "%s", block >> file
             close(file)
             block = ""
-            test_index++
         }
         /^# BEGIN GENERATED TESTS/ {
             in_tests = 1
@@ -423,16 +439,24 @@ create_bats_shards() {
         }
         in_tests && /^@test / {
             emit_block()
+            split($0, quoted, "\"")
+            if (filter != "" && quoted[2] !~ filter) {
+                next
+            }
             block = $0 ORS
             next
         }
         in_tests {
             if (block != "") {
+                if ($1 == "run_test" || $1 == "run_xfail_test") {
+                    split($0, quoted, "\"")
+                    dir = quoted[2]
+                }
                 block = block $0 ORS
             }
             next
         }
-    ' tests.bats
+    ' tests.bats || return 1
 
     for ((shard = 1; shard <= jobs; shard++)); do
         local shard_file
@@ -566,6 +590,7 @@ START_TIME=$(date +%s)
 # Build bats command based on mode
 BATS_ARGS=(-T --tap)
 BATS_TARGETS=(tests.bats)
+ALONE=""
 SHARD_DIR=""
 if [[ "$JOBS" -eq 1 ]]; then
     if [[ -n "$JOBS_REASON" ]]; then
@@ -577,9 +602,16 @@ else
     echo "Running tests in parallel with $JOBS jobs (default timeout: $TIMEOUT per test)..."
     SHARD_DIR=$(mktemp -d "${TMPDIR:-/tmp}/go2rust-bats-shards.XXXXXX")
     echo "$$" > "$SHARD_DIR/go2rust-test.pid"
-    create_bats_shards "$SHARD_DIR" "$JOBS"
-    BATS_ARGS+=(-j "$JOBS")
+    create_bats_shards "$SHARD_DIR" "$JOBS" || exit 1
     BATS_TARGETS=("$SHARD_DIR"/tests-shard-*.bats)
+    if grep -q '^@test ' "${BATS_TARGETS[@]}"; then
+        BATS_ARGS+=(-j "$JOBS")
+        if grep -q '^@test ' "$SHARD_DIR/alone.bats"; then
+            ALONE="$SHARD_DIR/alone.bats"
+        fi
+    else
+        BATS_TARGETS=("$SHARD_DIR/alone.bats")
+    fi
 fi
 
 if [[ "$TRANSPILE_ONLY" = true ]]; then
@@ -587,13 +619,17 @@ if [[ "$TRANSPILE_ONLY" = true ]]; then
 fi
 
 # Add filter if specified
-if [[ -n "$FILTER_PATTERN" ]]; then
+if [[ "$JOBS" -eq 1 && -n "$FILTER_PATTERN" ]]; then
     BATS_ARGS+=(--filter "$FILTER_PATTERN")
 fi
 
 # Run tests and capture output
 TEST_OUTPUT=$(run_with_pressure_monitor bats "${BATS_ARGS[@]}" "${BATS_TARGETS[@]}" 2>&1)
 BATS_STATUS=$?
+if [[ -n "$ALONE" ]]; then
+    alone_output=$(run_with_pressure_monitor bats -T --tap "$ALONE" 2>&1) || BATS_STATUS=$?
+    TEST_OUTPUT+=$'\n'"$alone_output"
+fi
 
 remaining_xfails=(tests/XFAIL/*/main.go)
 if [[ "${registered_xfails[*]}" != "${remaining_xfails[*]}" ]]; then

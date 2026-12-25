@@ -1,6 +1,6 @@
 package main
 
-const stopgapTimesTheSizeOfGo = 94
+const stopgapTimesTheSizeOfGo = 74
 
 var mostTimesAsLongAsGo = map[string]float64{
 	"array behind a pointer":          1.5,

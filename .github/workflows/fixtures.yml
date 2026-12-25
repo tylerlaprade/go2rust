@@ -24,6 +24,9 @@ on:
       selfhost:
         type: boolean
         default: false
+      random-order-cases:
+        type: boolean
+        default: false
       go:
         type: string
         default: ""
@@ -44,6 +47,10 @@ jobs:
           go: ${{ inputs.go }}
       - name: The translator translates itself to the same Rust
         run: tools/rules_selfhost.sh
+      - name: Random evaluation orders and panics agree with Go
+        if: ${{ !cancelled() && inputs.random-order-cases }}
+        timeout-minutes: 8
+        run: python3 tools/rules_order.py --seed "${{ github.run_id }}"
 
   fixtures:
     name: shard ${{ matrix.shard }}

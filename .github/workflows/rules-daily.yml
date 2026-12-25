@@ -17,3 +17,4 @@ jobs:
       at-once: 5
       minutes: 120
       selfhost: true
+      random-order-cases: true

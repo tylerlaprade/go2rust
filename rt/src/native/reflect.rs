@@ -472,7 +472,7 @@ pub fn call<T, R>(_stack_args_type: Ptr<T>, f: UPtr, stack_args: UPtr, _stack_ar
             // SAFETY: the word is the receiver of the method's type.
             (d, unsafe { (owner.boxv)(at) })
         };
-        let mv = (m.bind)(m.f, recv);
+        let mv = (m.bind)(m.f, owner, recv);
         let args = read_args(&d, 1, sig.params, regs, frame);
         let Ops::Func { call, .. } = sig.ops else { panic!("go2rust: a method of type {} is not a function", sig.name) };
         // SAFETY: the box holds a function value of the method's type.
@@ -675,9 +675,9 @@ pub fn real_object(obj: *const u8) -> *const u8 {
     } else {
         // methodValue: the context, the method's index, the receiver.
         let (i, rcvr) = unsafe { (*(obj.add(CTXT) as *const isize) as usize, *(obj.add(CTXT + 8) as *const RawValue)) };
-        let (m, recv) = method_of_value(&rcvr, i);
+        let (m, owner, recv) = method_of_value(&rcvr, i);
         let mt = (m.typ)().sig();
-        let mv = (m.bind)(m.f, recv);
+        let mv = (m.bind)(m.f, owner, recv);
         (mt, std::sync::Arc::new(move |args: Vec<Iface>| {
             let Ops::Func { call, .. } = mt.ops else { unreachable!() };
             // SAFETY: the box holds a function value of the method's type.
@@ -712,7 +712,7 @@ fn method_expr_object(code: usize) -> *const u8 {
 /// an interface type, the dynamic type's method for the interface's i'th
 /// method; of another type, its i'th exported method, as reflect's
 /// methodReceiver finds them.
-fn method_of_value(rcvr: &RawValue, i: usize) -> (&'static crate::iface::Method, Gc<Val>) {
+fn method_of_value(rcvr: &RawValue, i: usize) -> (&'static crate::iface::Method, &'static Type, Gc<Val>) {
     // SAFETY: a Value's type is abi data.
     let t = unsafe { &*rcvr.typ }.runtime_opt().unwrap_or_else(|| crate::panic::go_panic(Iface::new(GoString::lit("go2rust: a method of a type reflect made"))));
     let at = if rcvr.flag & FLAG_INDIR != 0 { rcvr.ptr as *const u8 } else { &rcvr.ptr as *const *mut u8 as *const u8 };
@@ -723,11 +723,11 @@ fn method_of_value(rcvr: &RawValue, i: usize) -> (&'static crate::iface::Method,
         let key = t.imethods[i];
         let m = dt.method_entry(key).unwrap_or_else(|| panic!("go2rust: {} has no method {}", dt.name, key));
         // SAFETY: the data word's value, of the dynamic type.
-        return (m, unsafe { (dt.boxv)(v.value_addr()) });
+        return (m, dt, unsafe { (dt.boxv)(v.value_addr()) });
     }
     // Exported methods sort before the others: their names begin with
     // capital letters.
     let m = t.methods.iter().filter(|m| m.name.chars().next().is_some_and(|c| c.is_uppercase())).nth(i).unwrap_or_else(|| panic!("go2rust: {} has no method {}", t.name, i));
     // SAFETY: the Value holds a value of its type at `at`.
-    (m, unsafe { (t.boxv)(at) })
+    (m, t, unsafe { (t.boxv)(at) })
 }

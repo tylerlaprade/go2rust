@@ -1,18 +1,17 @@
 // Translated from Go by go2rust.
+
 #![allow(
-    non_snake_case,
-    non_camel_case_types,
-    non_upper_case_globals,
-    unused_mut,
-    unused_variables,
-    unused_parens,
-    unreachable_code,
     arithmetic_overflow,
-    unconditional_panic,
+    clippy::all,
     dead_code,
-    unused_imports,
+    nonstandard_style,
+    unconditional_panic,
+    unreachable_code,
     unused_braces,
-    clippy::all
+    unused_imports,
+    unused_mut,
+    unused_parens,
+    unused_variables
 )]
 
 use go_context as context;
@@ -24,6 +23,8 @@ use gort::prelude::*;
 
 mod main_go;
 pub use main_go::*;
+#[path = "types.rs"]
+mod __types_go;
 
 // The package's unnamed types, which reflect finds by their strings
 // (gort::abi::typelinks).
@@ -87,4 +88,4 @@ fn main() {
 
 // Where each line of this crate's Rust comes from in its Go, for
 // runtime.Caller (gort::lines).
-gort::line_tables!["main_go.lines", "main.lines",];
+gort::line_tables!["main_go.lines", "types.lines", "main.lines",];

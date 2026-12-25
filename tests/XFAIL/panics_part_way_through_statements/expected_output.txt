@@ -1,0 +1,52 @@
+ran value
+element store -> runtime error: index out of range [5] with length 3
+ran value
+element op -> runtime error: index out of range [5] with length 3
+ran value
+element field -> runtime error: index out of range [5] with length 1
+ran value
+array element -> runtime error: index out of range [5] with length 2
+ran value
+nil field store -> runtime error: invalid memory address or nil pointer dereference
+ran value
+nil inner field store -> runtime error: invalid memory address or nil pointer dereference
+ran value
+nil next store -> runtime error: invalid memory address or nil pointer dereference
+ran value
+nil next inner store -> runtime error: integer divide by zero
+nil store, bad index -> runtime error: index out of range [5] with length 3
+nil next store, bad index -> runtime error: index out of range [5] with length 3
+nil next inner, bad index -> runtime error: index out of range [5] with length 3
+nil next, bad division -> runtime error: integer divide by zero
+bad index, bad division -> runtime error: integer divide by zero
+bad index of nil slice field -> runtime error: integer divide by zero
+bad array index, bad division -> runtime error: integer divide by zero
+bad element field, bad division -> runtime error: integer divide by zero
+key k
+ran value
+nil map store -> assignment to entry in nil map
+key k
+ran value
+nil map field -> assignment to entry in nil map
+key k
+ran value
+nil map op -> assignment to entry in nil map
+ran first
+ran last
+append, bad element -> runtime error: index out of range [5] with length 3
+[1 2]
+pair, bad second store -> runtime error: index out of range [5] with length 3
+9
+pair, bad second value -> runtime error: integer divide by zero
+9 [1 2 3]
+pair, nil second store -> runtime error: invalid memory address or nil pointer dereference
+[1 20 3]
+ran first
+ran last
+arguments -> runtime error: index out of range [5] with length 3
+ran first
+ran last
+literal -> runtime error: integer divide by zero
+half 1 <nil> runtime error: integer divide by zero
+half index 1 2
+[1 2 3] 9 [1 2]

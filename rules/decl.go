@@ -869,7 +869,7 @@ func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.N
 		}
 		// The method's index in the interface's sorted method set, which
 		// its itabs follow.
-		fmt.Fprintf(&b, "    %s {\n        let f_ = this_.method::<fn(&gort::Val%s) -> %s>(%d);\n        f_(this_.val()%s)\n    }\n",
+		fmt.Fprintf(&b, "    %s {\n        let f_ = this_.method::<fn(gort::Receiver%s) -> %s>(%d);\n        f_(this_.receiver()%s)\n    }\n",
 			head, prefixComma(ts), res, methodIndex(ms, m), prefixComma(as))
 	}
 	if body, ok := ast.Unparen(syntax).(*ast.InterfaceType); ok {
@@ -935,7 +935,7 @@ func shapeIfaceDecl(name string, it *types.Interface) string {
 		if res != "()" {
 			head += " -> " + res
 		}
-		calls = append(calls, fmt.Sprintf("    %s {\n        let f_ = this_.method::<fn(&gort::Val%s) -> %s>(%d);\n        f_(this_.val()%s)\n    }\n",
+		calls = append(calls, fmt.Sprintf("    %s {\n        let f_ = this_.method::<fn(gort::Receiver%s) -> %s>(%d);\n        f_(this_.receiver()%s)\n    }\n",
 			head, prefixComma(ps), res, k, prefixComma(as)))
 	}
 	var b strings.Builder

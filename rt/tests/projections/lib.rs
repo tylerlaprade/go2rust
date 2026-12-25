@@ -10,6 +10,14 @@ mod gc {
         let values: Vec<T> = (0..n).map(|_| T::zero()).collect();
         Box::leak(values.into_boxed_slice()).as_mut_ptr()
     }
+
+    pub fn alloc_no_pointers_zeroed_from<T: crate::mem::Zero>(n: usize, first_zero: usize) -> *mut T {
+        let mut values = Box::<[T]>::new_uninit_slice(n);
+        for value in &mut values[first_zero..] {
+            value.write(T::zero());
+        }
+        Box::leak(values).as_mut_ptr().cast()
+    }
 }
 
 mod string {
@@ -35,9 +43,9 @@ mod go {
         fn go_type() -> &'static Type;
     }
 
-    impl GoValue for isize {
+    impl<T: crate::mem::Zero + Clone + 'static> GoValue for T {
         fn go_type() -> &'static Type {
-            &Type(std::mem::size_of::<isize>())
+            &Type(std::mem::size_of::<T>())
         }
     }
 

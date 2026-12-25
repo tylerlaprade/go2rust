@@ -109,6 +109,8 @@ type PackageState struct {
 	ExternalTypeStubMethods       map[string]map[string]externalTypeStubMethod
 	ExternalTypeStubConversions   map[string]map[string]bool
 	ExternalPackageStubs          map[string]*externalPackageStub
+	ExternalErrorSentinels        map[string]externalErrorSentinel
+	Concurrency                   *ConcurrencyDetector
 	JsonDecodeSupportNeeded       bool
 	Helpers                       *HelperTracker
 	GeneratedCrateDependencies    map[string]bool
@@ -155,15 +157,16 @@ type FileState struct {
 
 // TranspileContext holds the active session/package/file state for a transpilation call.
 type TranspileContext struct {
-	Session                 *TranspileSession
-	Package                 *PackageState
-	File                    *FileState
-	Imports                 *ImportTracker
-	Helpers                 *HelperTracker
-	PackageMapping          map[string]string // Go import path -> Rust crate name
-	UsePackageExternalStubs bool
-	UsePackageHelpers       bool
-	CurrentModuleName       string
+	Session                    *TranspileSession
+	Package                    *PackageState
+	File                       *FileState
+	Imports                    *ImportTracker
+	Helpers                    *HelperTracker
+	PackageMapping             map[string]string // Go import path -> Rust crate name
+	UsePackageExternalStubs    bool
+	UsePackageHelpers          bool
+	DeferErrorSentinelRegistry bool
+	CurrentModuleName          string
 }
 
 func NewTranspileSession(typeInfo *TypeInfo, packageMapping map[string]string) *TranspileSession {
@@ -246,6 +249,8 @@ func NewPackageState() *PackageState {
 		ExternalTypeStubMethods:       make(map[string]map[string]externalTypeStubMethod),
 		ExternalTypeStubConversions:   make(map[string]map[string]bool),
 		ExternalPackageStubs:          make(map[string]*externalPackageStub),
+		ExternalErrorSentinels:        make(map[string]externalErrorSentinel),
+		Concurrency:                   GetConcurrencyDetector(),
 		Helpers:                       &HelperTracker{},
 		GeneratedCrateDependencies:    make(map[string]bool),
 	}

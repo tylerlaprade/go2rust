@@ -1,18 +1,4 @@
 // Translated from Go by go2rust.
-#![allow(
-    non_snake_case,
-    non_camel_case_types,
-    non_upper_case_globals,
-    unused_mut,
-    unused_variables,
-    unused_parens,
-    unreachable_code,
-    arithmetic_overflow,
-    unconditional_panic,
-    dead_code,
-    unused_imports,
-    clippy::all
-)]
 
 //! Package report prints stock for people to read.
 
@@ -29,8 +15,8 @@ pub struct Source(pub NonEmpty);
 impl Source {
     /// Lines returns what to print, in any order.
     pub fn Lines(this_: &NonEmpty) -> gort::Slice<store::Line> {
-        let f_ = this_.method::<fn(&gort::Val) -> gort::Slice<store::Line>>(0);
-        f_(this_.val())
+        let f_ = this_.method::<fn(gort::Receiver) -> gort::Slice<store::Line>>(0);
+        f_(this_.receiver())
     }
 }
 
@@ -72,8 +58,10 @@ pub fn Write(mut w: io::Writer, mut source: Source, mut order: Order) {
             )
         };
         total = (total + store::Line::Value(line));
-        let mut value1: isize = store::Line::Value(line);
-        totals.update(line.Item.Kind, |old| (old + value1));
+        {
+            let by = store::Line::Value(line);
+            totals.update(line.Item.Kind, |old| (old + by))
+        };
     }
     fmt::Fprintln(
         w,
@@ -96,21 +84,10 @@ pub fn Write(mut w: io::Writer, mut source: Source, mut order: Order) {
 pub fn money(mut cents: isize) -> GoString {
     return {
         let a1 = Iface::new(go_div(cents, 100isize));
-        let a2 = Iface::new(go_rem(cents, 100isize));
+        let a2 = Iface::new(go_rem_by::<100, _>(cents));
         fmt::Sprintf(
             GoString::lit("%d.%02d"),
             Variadic(gort::Slice::from(vec![a1, a2])),
         )
     };
-}
-
-go_metadata! {
-    interface Source("report.Source", "example.com/inventory/report", NonEmpty) {
-        "Lines() []example.com/inventory/store.Line" => gort::Func<dyn Fn() -> gort::Slice<store::Line> + Send + Sync>,
-    }
-}
-
-go_metadata! {
-    newtype Order("report.Order", "example.com/inventory/report", 8, plain, Func)
-    gort::Func<dyn Fn(store::Line, store::Line) -> bool + Send + Sync> => gort::Parts::func::<gort::Func<dyn Fn(store::Line, store::Line) -> bool + Send + Sync>>();
 }

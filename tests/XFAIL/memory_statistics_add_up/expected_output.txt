@@ -1,0 +1,7 @@
+the total fell 0 times
+true true
+with a big slice true true true true
+collected true true true true
+true
+given back true true true true
+true true

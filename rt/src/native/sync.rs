@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, Ordering::S
 
 use crate::func::Func;
 use crate::go::{describe, GoType};
-use crate::iface::{Iface, Kind, Method, Type, Val};
+use crate::iface::{Iface, Kind, Method, Receiver, Type};
 use crate::mem::{Ptr, Zero};
 use crate::string::GoString;
 
@@ -64,8 +64,8 @@ fn sync_bytes<T>(v: &T) -> &[u8] {
     unsafe { std::slice::from_raw_parts(v as *const T as *const u8, std::mem::size_of::<T>()) }
 }
 
-fn recv<T: 'static>(r: &Val) -> Ptr<T> {
-    r.downcast_ref::<Ptr<T>>().expect("sync: receiver").clone()
+fn recv<T: 'static>(r: Receiver) -> Ptr<T> {
+    *r.get::<Ptr<T>>()
 }
 
 // ---- Locker.
@@ -85,12 +85,12 @@ impl GoType for Locker {
 
 impl Locker {
     pub fn Lock(i: &crate::iface::NonEmpty) {
-        let f = i.method::<fn(&Val)>(0);
-        f(i.val())
+        let f = i.method::<fn(Receiver)>(0);
+        f(i.receiver())
     }
     pub fn Unlock(i: &crate::iface::NonEmpty) {
-        let f = i.method::<fn(&Val)>(1);
-        f(i.val())
+        let f = i.method::<fn(Receiver)>(1);
+        f(i.receiver())
     }
 }
 
@@ -253,16 +253,16 @@ impl Mutex {
     }
 }
 
-fn mutex_lock(r: &Val) {
+fn mutex_lock(r: Receiver) {
     Mutex::Lock(recv(r))
 }
-fn mutex_unlock(r: &Val) {
+fn mutex_unlock(r: Receiver) {
     Mutex::Unlock(recv(r))
 }
-fn mutex_trylock(r: &Val) -> bool {
+fn mutex_trylock(r: Receiver) -> bool {
     Mutex::TryLock(recv(r))
 }
-sync_type!(Mutex, "sync.Mutex", [Method::new("Lock()", mutex_lock as fn(&Val)), Method::new("TryLock() bool", mutex_trylock as fn(&Val) -> bool), Method::new("Unlock()", mutex_unlock as fn(&Val))]);
+sync_type!(Mutex, "sync.Mutex", [Method::new("Lock()", mutex_lock as fn(Receiver)), Method::new("TryLock() bool", mutex_trylock as fn(Receiver) -> bool), Method::new("Unlock()", mutex_unlock as fn(Receiver))]);
 
 // ---- RWMutex: gc's algorithm (sync/rwmutex.go). Readers count
 // themselves in one word, and a writer, holding a Mutex against other
@@ -394,11 +394,11 @@ impl RWMutex {
 struct RLockerOf {
     m: Ptr<RWMutex>,
 }
-fn rlocker_lock(r: &Val) {
-    RWMutex::RLock(r.downcast_ref::<RLockerOf>().unwrap().m.clone())
+fn rlocker_lock(r: Receiver) {
+    RWMutex::RLock(r.get::<RLockerOf>().m)
 }
-fn rlocker_unlock(r: &Val) {
-    RWMutex::RUnlock(r.downcast_ref::<RLockerOf>().unwrap().m.clone())
+fn rlocker_unlock(r: Receiver) {
+    RWMutex::RUnlock(r.get::<RLockerOf>().m)
 }
 impl Zero for RLockerOf {
     fn zero() -> Self {
@@ -407,23 +407,23 @@ impl Zero for RLockerOf {
 }
 impl GoType for RLockerOf {
     fn go_type() -> &'static Type {
-        describe::<Self>("*sync.rlocker", "sync", Kind::Pointer, 8, || vec![Method::new("Lock()", rlocker_lock as fn(&Val)), Method::new("Unlock()", rlocker_unlock as fn(&Val))], crate::go::Parts::None)
+        describe::<Self>("*sync.rlocker", "sync", Kind::Pointer, 8, || vec![Method::new("Lock()", rlocker_lock as fn(Receiver)), Method::new("Unlock()", rlocker_unlock as fn(Receiver))], crate::go::Parts::None)
     }
 }
 
-fn rw_lock(r: &Val) {
+fn rw_lock(r: Receiver) {
     RWMutex::Lock(recv(r))
 }
-fn rw_unlock(r: &Val) {
+fn rw_unlock(r: Receiver) {
     RWMutex::Unlock(recv(r))
 }
-fn rw_rlock(r: &Val) {
+fn rw_rlock(r: Receiver) {
     RWMutex::RLock(recv(r))
 }
-fn rw_runlock(r: &Val) {
+fn rw_runlock(r: Receiver) {
     RWMutex::RUnlock(recv(r))
 }
-sync_type!(RWMutex, "sync.RWMutex", [Method::new("Lock()", rw_lock as fn(&Val)), Method::new("RLock()", rw_rlock as fn(&Val)), Method::new("RUnlock()", rw_runlock as fn(&Val)), Method::new("Unlock()", rw_unlock as fn(&Val))]);
+sync_type!(RWMutex, "sync.RWMutex", [Method::new("Lock()", rw_lock as fn(Receiver)), Method::new("RLock()", rw_rlock as fn(Receiver)), Method::new("RUnlock()", rw_runlock as fn(Receiver)), Method::new("Unlock()", rw_unlock as fn(Receiver))]);
 
 // ---- WaitGroup.
 

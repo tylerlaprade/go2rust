@@ -137,16 +137,34 @@ fn itabs() {
     assert!(std::ptr::eq(tab.dyn_type(), t));
     let m = tab.method(0);
     assert_eq!(m.name, "Error() string");
-    let f = m.f.downcast_ref::<fn(&gort::iface::Val) -> gort::GoString>().expect("Error's wrapper");
-    assert_eq!(f(e.val()).as_bytes(), b"boom");
+    let f = m.f.get::<fn(gort::Receiver) -> gort::GoString>().expect("Error's wrapper");
+    assert_eq!(f(e.receiver()).as_bytes(), b"boom");
     assert!(std::ptr::eq(itab(inter, t).unwrap(), tab));
     assert!(itab(inter, <isize as GoType>::go_type()).is_none());
 
     // A value of the interface type: its itab and the data word.
     let v = gort::NonEmpty::of(e, inter);
-    assert!(std::ptr::eq(v.tab.unwrap(), tab));
-    assert_eq!(v.method::<fn(&gort::iface::Val) -> gort::GoString>(0)(v.val()).as_bytes(), b"boom");
+    assert!(std::ptr::eq(v.itab().unwrap(), tab));
+    assert_eq!(v.method::<fn(gort::Receiver) -> gort::GoString>(0)(v.receiver()).as_bytes(), b"boom");
     assert!(std::ptr::eq(v.to_any().ty().unwrap(), t) && v.to_any().data_ptr() == e.data_ptr());
+
+    let refuses = |call: &dyn Fn()| std::panic::catch_unwind(std::panic::AssertUnwindSafe(call)).is_err();
+    let other = gort::Iface::new(7isize);
+    assert!(m.f.get::<fn(gort::Receiver) -> isize>().is_none() && m.f.get::<usize>().is_none());
+    let int = <isize as GoType>::go_type();
+    let pointer = <gort::UPtr as GoType>::go_type();
+    assert!(refuses(&|| { let _ = v.method::<fn(gort::Receiver) -> isize>(0); }));
+    assert!(refuses(&|| { let _ = f(other.receiver()); }));
+    assert!(refuses(&|| { let _ = f(gort::Receiver::new(&7isize)); }));
+    assert!(refuses(&|| { let _ = f(gort::Receiver::boxed(int, other.val())); }));
+    assert!(refuses(&|| { let _ = gort::Receiver::boxed(t, other.val()); }));
+    assert!(refuses(&|| { let _ = gort::Iface::with_type(t, 7isize); }));
+    assert!(refuses(&|| { let _ = gort::Iface::with_type(pointer, 7isize); }));
+    assert!(refuses(&|| { let _ = gort::Iface::with_type_arc(t, gort::mem::boxed(7isize)); }));
+    assert!(refuses(&|| { let _ = gort::Iface::with_type_arc(pointer, gort::mem::boxed(7isize)); }));
+    assert_eq!(*gort::Iface::with_type(int, 7isize).receiver().get::<isize>(), 7);
+    assert_eq!(*gort::Iface::with_type_arc(int, gort::mem::boxed(7isize)).receiver().get::<isize>(), 7);
+    assert_eq!(*other.receiver().get::<isize>(), 7);
     assert!(gort::NonEmpty::of(gort::Iface::default(), inter).is_nil());
 
     // The table grows past its first size and finds what it held: 584
@@ -356,11 +374,11 @@ mod abi_data {
     pub fn pointers_are_direct() {
         let x = Ptr::new(5isize);
         let i = gort::iface::Iface::new(x);
-        assert_eq!(i.w, x.raw() as *const u8, "a pointer is its interface's data word");
-        assert!(i.t.unwrap().tflag & TFLAG_DIRECT_IFACE != 0);
+        assert_eq!(i.data_ptr(), x.raw() as *const u8, "a pointer is its interface's data word");
+        assert!(i.ty().unwrap().abi().tflag & TFLAG_DIRECT_IFACE != 0);
         assert_eq!(i.val_opt().and_then(|v| v.downcast_ref::<Ptr<isize>>()).map(|p| p.load()), Some(5));
         let s = gort::iface::Iface::new(GoString::lit("s"));
-        assert!(s.t.unwrap().tflag & TFLAG_DIRECT_IFACE == 0);
+        assert!(s.ty().unwrap().abi().tflag & TFLAG_DIRECT_IFACE == 0);
     }
 
     pub fn methods_are_in_the_uncommon_type() {
@@ -370,6 +388,34 @@ mod abi_data {
         let m = unsafe { &*it.methods.ptr };
         assert_eq!(name(resolve_name_off(m.name)), "Error");
         assert_eq!(name(resolve_name_off(unsafe { (*resolve_type_off(m.typ)).str_ })), "func() string");
+    }
+
+    #[repr(transparent)]
+    pub struct Wide(pub gort::iface::NonEmpty);
+    gort::go_interface!(Wide: NonEmpty);
+
+    impl GoType for Wide {
+        fn go_type() -> &'static gort::iface::Type {
+            static METHODS: std::sync::LazyLock<&[&str]> = std::sync::LazyLock::new(|| (0..4000).map(|i| &*format!("Method{i:04}()").leak()).collect::<Vec<_>>().leak());
+            gort::go::describe_interface::<Self>("main.Wide", "main", *METHODS, Vec::new)
+        }
+    }
+
+    pub fn threads_agree_on_a_methods_name() {
+        const THREADS: usize = 8;
+        let methods = unsafe { &(*(Wide::go_type().abi() as *const AbiType as *const InterfaceType)).methods };
+        let offsets: Vec<i32> = (0..methods.len as usize).map(|i| unsafe { (*methods.ptr.add(i)).name }).collect();
+        let start = std::sync::Barrier::new(THREADS);
+        let resolve = || {
+            start.wait();
+            offsets.iter().map(|&off| resolve_name_off(off) as usize).collect::<Vec<_>>()
+        };
+        let seen: Vec<Vec<usize>> = std::thread::scope(|s| {
+            let threads: Vec<_> = (0..THREADS).map(|_| s.spawn(resolve)).collect();
+            threads.into_iter().map(|t| t.join().unwrap()).collect()
+        });
+        assert_eq!(name(seen[0][17] as *const u8), "Method0017");
+        assert!(seen.iter().all(|s| *s == seen[0]));
     }
 }
 
@@ -602,20 +648,119 @@ fn profile_stacks_share_the_record() {
     assert_eq!(full.get(31), 42);
 }
 
+fn grown_slices_are_zero_past_their_length() {
+    use gort::{Slice, Zero};
+
+    fn check<T: Zero + gort::go::GoType + Copy>(used: T, is_zero: impl Fn(T) -> bool) {
+        for round in 0..20_000 {
+            let len = 1 + round % 700;
+            let grown = Slice::<T>::make(len, len).append(&[used]);
+            let spare = grown.slice(None, Some(grown.cap()), None);
+            assert!((0..len).chain(len + 1..spare.len()).all(|i| is_zero(spare.get(i))));
+            spare.as_mut_slice().fill(used);
+        }
+    }
+    check(0xffu8, |v| v == 0);
+    check(0x0123_4567_89ab_cdefu64, |v| v == 0);
+    check(Slice::copy_of(&[1u8]), |v| v.is_nil());
+}
+
+fn collections_wait_for_as_much_garbage_as_gos() {
+    const MINIMUM: usize = 4 << 20;
+    let before = gort::gc::stats();
+    while gort::gc::stats().total - before.total < 16 * MINIMUM {
+        for _ in 0..256 {
+            std::hint::black_box(gort::Slice::<u8>::make(4096, 4096));
+        }
+    }
+    let after = gort::gc::stats();
+    let collections = after.collections - before.collections;
+    assert!((1..=17).contains(&collections), "{collections} collections for 16 times Go's smallest heap");
+}
+
+fn dividing_by_constants_matches_the_processor() {
+    use gort::num::GoDivideBy;
+    fn check<const D: u32>() {
+        let d = D as u64;
+        let edges = [0, 1 << 31, 1 << 32, 1 << 33, 1 << 63, u32::MAX as u64 / d * d, u64::MAX / d * d];
+        let near = edges.into_iter().flat_map(|e| (0..=3 * d.min(100)).flat_map(move |n| [e.wrapping_add(n), e.wrapping_sub(n)]));
+        let spread = (0..200_000u64).map(|n| n.wrapping_mul(0x9e37_79b9_7f4a_7c15)).flat_map(|n| [n, n >> 32, n >> 40]);
+        for n in near.chain(spread).map(std::hint::black_box) {
+            let d = std::hint::black_box(d);
+            assert_eq!((n.go_div_by::<D>(), n.go_rem_by::<D>()), (n / d, n % d), "{n} by {D}");
+            assert_eq!(((n as usize).go_div_by::<D>(), (n as usize).go_rem_by::<D>()), ((n / d) as usize, (n % d) as usize), "{n} by {D}");
+            let (s, t) = (n as i64, d as i64);
+            assert_eq!((s.go_div_by::<D>(), s.go_rem_by::<D>()), (s / t, s % t), "{s} by {D}");
+            assert_eq!(((s as isize).go_div_by::<D>(), (s as isize).go_rem_by::<D>()), ((s / t) as isize, (s % t) as isize), "{s} by {D}");
+        }
+    }
+    check::<3>();
+    check::<5>();
+    check::<7>();
+    check::<10>();
+    check::<26>();
+    check::<60>();
+    check::<641>();
+    check::<1000>();
+    check::<65_537>();
+    check::<1_000_000_007>();
+    check::<0x7fff_ffff>();
+    check::<0x8000_0001>();
+    check::<0xffff_ffff>();
+}
+
+fn threads() -> usize {
+    #[cfg(windows)]
+    return windows::threads();
+    #[cfg(target_os = "linux")]
+    return std::fs::read_dir("/proc/self/task").unwrap().count();
+    #[cfg(target_os = "macos")]
+    unsafe {
+        let mut info: libc::proc_taskinfo = std::mem::zeroed();
+        let size = std::mem::size_of_val(&info) as i32;
+        assert_eq!(libc::proc_pidinfo(libc::getpid(), libc::PROC_PIDTASKINFO, 0, (&raw mut info).cast(), size), size);
+        info.pti_threadnum as usize
+    }
+}
+
+fn threads_start_when_needed() {
+    extern "C" {
+        fn GC_get_parallel() -> i32;
+    }
+    let collections = gort::gc::collections();
+    for _ in 0..1 << 12 {
+        std::hint::black_box(gort::gc::alloc_atomic(1 << 14));
+    }
+    assert!(gort::gc::collections() > collections);
+    assert_eq!(threads(), 1);
+    let live: Vec<Box<[usize; 64]>> = (0..1 << 13).map(|n| Box::new([n; 64])).collect();
+    gort::gc::collect();
+    std::hint::black_box(gort::gc::alloc_atomic(1));
+    let helpers = unsafe { GC_get_parallel() } as usize;
+    assert_eq!(threads(), 1 + helpers);
+    if std::env::var_os("GC_MARKERS").is_none() && std::thread::available_parallelism().unwrap().get() > 1 {
+        assert!(helpers > 0);
+    }
+    assert!(live.iter().enumerate().all(|(n, b)| b[63] == n));
+}
+
 #[cfg(windows)]
-#[path = "windows/collector.rs"]
-mod windows_collector;
+mod windows;
 
 fn main() {
     gort::gc::init();
     #[cfg(windows)]
-    windows_collector::child();
+    windows::child();
+    threads_start_when_needed();
     let tests: &[(&str, fn())] = &[
         #[cfg(windows)]
         ("windows_call_arguments", windows_call_arguments),
         #[cfg(windows)]
-        ("collector_errors", windows_collector::errors),
-        ("arrays_larger_than_the_stack", arrays_larger_than_the_stack), ("append_with_spare_capacity", append_with_spare_capacity), ("append_shared_storage", append_shared_storage), ("copying_shared_storage", copying_shared_storage), ("profile_stacks_share_the_record", profile_stacks_share_the_record), ("switches_there_and_back", switches_there_and_back), ("thread_locals_hold_objects", thread_locals_hold_objects), #[cfg(target_os = "macos")] ("variadic_c_functions_get_their_arguments", variadic_c_functions_get_their_arguments), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("function_objects", function_objects), ("self_referring_generic_types_are_described", self_referring_generic_types_are_described), ("named_descriptors_keep_their_identity", named_descriptors_keep_their_identity), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
+        ("collector_errors", windows::collector_errors),
+        #[cfg(windows)]
+        ("first_io_deadline", windows::first_io_deadline),
+        ("aligned_allocations_survive_neighbor_frees", aligned_allocations_survive_neighbor_frees),
+        ("arrays_larger_than_the_stack", arrays_larger_than_the_stack), ("append_with_spare_capacity", append_with_spare_capacity), ("append_shared_storage", append_shared_storage), ("grown_slices_are_zero_past_their_length", grown_slices_are_zero_past_their_length), ("collections_wait_for_as_much_garbage_as_gos", collections_wait_for_as_much_garbage_as_gos), ("dividing_by_constants_matches_the_processor", dividing_by_constants_matches_the_processor), ("copying_shared_storage", copying_shared_storage), ("profile_stacks_share_the_record", profile_stacks_share_the_record), ("switches_there_and_back", switches_there_and_back), ("thread_locals_hold_objects", thread_locals_hold_objects), #[cfg(target_os = "macos")] ("variadic_c_functions_get_their_arguments", variadic_c_functions_get_their_arguments), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("threads_agree_on_a_methods_name", abi_data::threads_agree_on_a_methods_name), ("function_objects", function_objects), ("self_referring_generic_types_are_described", self_referring_generic_types_are_described), ("named_descriptors_keep_their_identity", named_descriptors_keep_their_identity), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
     thread_locals_hold_objects();
     let filter = std::env::args().nth(1).filter(|a| !a.starts_with('-'));
     let mut failed = 0;
@@ -806,4 +951,29 @@ fn windows_call_arguments() {
         assert_eq!((value, error), (want, 42));
     }
     assert_eq!(gort::native::runtime::NumCgoCall() - before, 2);
+}
+
+fn aligned_allocations_survive_neighbor_frees() {
+    use std::alloc::{alloc, dealloc, realloc, Layout};
+    let layout = Layout::from_size_align(17, 128).unwrap();
+    let grown = Layout::from_size_align(50, 128).unwrap();
+    unsafe {
+        let mut blocks = Vec::with_capacity(256);
+        for _ in 0..256 {
+            let p = alloc(layout);
+            assert!(!p.is_null() && (p as usize).is_multiple_of(128));
+            p.write_bytes(77, layout.size());
+            blocks.push(p);
+        }
+        blocks.sort_unstable();
+        for pair in blocks.chunks_exact(2) {
+            dealloc(pair[0], layout);
+        }
+        for pair in blocks.chunks_exact(2) {
+            let p = realloc(pair[1], layout, grown.size());
+            assert!(!p.is_null() && (p as usize).is_multiple_of(128));
+            assert_eq!(std::slice::from_raw_parts(p, 17), &[77; 17]);
+            dealloc(p, grown);
+        }
+    }
 }

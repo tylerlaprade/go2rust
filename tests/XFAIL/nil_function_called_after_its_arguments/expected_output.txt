@@ -1,0 +1,23 @@
+ran a
+one argument -> runtime error: invalid memory address or nil pointer dereference
+ran a
+ran b
+two arguments -> runtime error: invalid memory address or nil pointer dereference
+picked
+ran a
+function from a call -> runtime error: invalid memory address or nil pointer dereference
+ran a
+ran b
+field of a nil pointer -> runtime error: invalid memory address or nil pointer dereference
+ran a
+ran b
+nil field -> runtime error: invalid memory address or nil pointer dereference
+ran a
+pointer method -> runtime error: invalid memory address or nil pointer dereference
+ran a
+value method -> runtime error: invalid memory address or nil pointer dereference
+ran a
+nil interface -> runtime error: invalid memory address or nil pointer dereference
+ran x
+ran a
+result in an operand -> runtime error: invalid memory address or nil pointer dereference

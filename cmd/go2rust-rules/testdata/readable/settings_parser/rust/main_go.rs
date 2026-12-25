@@ -1,18 +1,4 @@
 // Translated from Go by go2rust.
-#![allow(
-    non_snake_case,
-    non_camel_case_types,
-    non_upper_case_globals,
-    unused_mut,
-    unused_variables,
-    unused_parens,
-    unreachable_code,
-    arithmetic_overflow,
-    unconditional_panic,
-    dead_code,
-    unused_imports,
-    clippy::all
-)]
 
 use super::*;
 use go_errors as errors;
@@ -120,26 +106,28 @@ pub fn parse(mut text: GoString) -> (Settings, error) {
                     return;
                 }
             }
-            let mut trimSpace1: GoString = strings::TrimSpace(key);
-            let mut trimSpace2: GoString = strings::TrimSpace(value);
             {
-                let mut err__: error = Settings::set(settings, trimSpace1, trimSpace2);
+                let mut err__: error = {
+                    let a9 = strings::TrimSpace(key);
+                    let a10 = strings::TrimSpace(value);
+                    Settings::set(settings, a9, a10)
+                };
                 if !err__.is_nil() {
                     {
-                        let r9 = settings.load();
-                        let r10 = err__;
-                        settings.store(r9);
-                        err.store(r10);
+                        let r11 = settings.load();
+                        let r12 = err__;
+                        settings.store(r11);
+                        err.store(r12);
                         return;
                     }
                 }
             }
         }
         {
-            let r11 = settings.load();
-            let r12 = <error as Zero>::zero();
-            settings.store(r11);
-            err.store(r12);
+            let r13 = settings.load();
+            let r14 = <error as Zero>::zero();
+            settings.store(r13);
+            err.store(r14);
             return;
         }
     });
@@ -190,13 +178,7 @@ impl Settings {
                 for (k11, v12) in strings::Split(value, GoString::lit(",")).range() {
                     let mut tag: GoString = v12;
                     let mut trimSpace1: GoString = strings::TrimSpace(tag);
-                    {
-                        let value14 = {
-                            let t13 = get!(s.Tags);
-                            t13.append(&[trimSpace1])
-                        };
-                        set!(s.Tags = value14)
-                    };
+                    addr!(s.Tags).append(&[trimSpace1]);
                 }
             } else {
                 err = fmt::Errorf(
@@ -258,24 +240,4 @@ pub fn main_go() {
         let a3 = Iface::new(get!((r#where).Line));
         fmt::Println(Variadic(gort::Slice::from(vec![a1, a2, a3])))
     };
-}
-
-go_metadata! {
-    struct Settings("main.Settings", "main", 64, plain) {
-        exported Host: GoString,
-        exported Port: isize,
-        exported Debug: bool,
-        exported Timeout: time::Duration,
-        exported Tags: gort::Slice<GoString>,
-    }
-    pointer set(a0_: GoString, a1_: GoString) -> error = "main.set(string, string) error";
-}
-
-go_metadata! {
-    struct LineError("main.LineError", "main", 24, comparable) {
-        exported Line: isize,
-        exported Err: error,
-    }
-    value Error() -> GoString = "Error() string";
-    value Unwrap() -> error = "Unwrap() error";
 }

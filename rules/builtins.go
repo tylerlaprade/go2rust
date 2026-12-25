@@ -270,7 +270,7 @@ func (e *Emitter) composite(x *ast.CompositeLit, t types.Type) string {
 		if len(x.Elts) == 0 {
 			return e.wrap(fmt.Sprintf("gort::Slice::<%s>::make(0, 0)", e.rustType(u.Elem())), t)
 		}
-		return block(pre, e.wrap("gort::Slice::from(vec!["+strings.Join(elems, ", ")+"])", t))
+		return block(pre, e.wrap("gort::Slice::from(vec!["+listed(x, elems)+"])", t))
 	case *types.Array:
 		if u.Len() == 0 {
 			// Nothing in it tells Rust its element type.
@@ -280,17 +280,18 @@ func (e *Emitter) composite(x *ast.CompositeLit, t types.Type) string {
 			return e.wrap(e.arrayFill(x, u), t)
 		}
 		pre, elems := e.elements(x, u.Elem(), u.Len())
-		return block(pre, e.wrap("["+strings.Join(elems, ", ")+"]", t))
+		return block(pre, e.wrap("["+listed(x, elems)+"]", t))
 	case *types.Map:
 		var kvs []string
 		for _, el := range x.Elts {
 			kv := el.(*ast.KeyValueExpr)
-			kvs = append(kvs, fmt.Sprintf("(%s, %s)", e.element(kv.Key, u.Key()), e.element(kv.Value, u.Elem())))
+			entry := fmt.Sprintf("(%s, %s)", e.element(kv.Key, u.Key()), e.element(kv.Value, u.Elem()))
+			kvs = append(kvs, listItem(el, entry))
 		}
 		if len(kvs) == 0 {
 			return e.wrap(fmt.Sprintf("gort::Map::<%s, %s>::new()", e.rustType(u.Key()), e.rustType(u.Elem())), t)
 		}
-		return e.wrap("gort::Map::from(vec!["+strings.Join(kvs, ", ")+"])", t)
+		return e.wrap("gort::Map::from(vec!["+listed(x, kvs)+"])", t)
 	}
 	return unsupported("composite literal", x)
 }
@@ -310,10 +311,19 @@ func (e *Emitter) arrayFill(x *ast.CompositeLit, u *types.Array) string {
 			next, _ = constIndex(e.facts.Types.Types[kv.Key].Value)
 			v = kv.Value
 		}
-		pre = append(pre, fmt.Sprintf("%s[%d] = %s;", a, next, e.element(v, u.Elem())))
+		store := fmt.Sprintf("%s[%d] = %s;\n", a, next, e.element(v, u.Elem()))
+		pre = append(pre, commentMark(el.Pos())+store+trailingMark(el.Pos(), el.End()))
 		next++
 	}
-	return block(pre, a)
+	return block(append(pre, commentMark(x.Rbrace)), a)
+}
+
+func listItem(el ast.Expr, text string) string {
+	return commentMark(el.Pos()) + text + ",\n" + trailingMark(el.Pos(), el.End())
+}
+
+func listed(x *ast.CompositeLit, items []string) string {
+	return "\n" + strings.Join(items, "") + commentMark(x.Rbrace)
 }
 
 // element is one element of a composite literal; an element literal may
@@ -357,7 +367,7 @@ func (e *Emitter) elements(x *ast.CompositeLit, elem types.Type, n int64) ([]str
 			pre = append(pre, fmt.Sprintf("let %s = %s;", t, val))
 			val = t
 		}
-		byIndex[next] = val
+		byIndex[next] = listItem(el, val)
 		next++
 		if next > max {
 			max = next
@@ -371,7 +381,7 @@ func (e *Emitter) elements(x *ast.CompositeLit, elem types.Type, n int64) ([]str
 		if v, ok := byIndex[i]; ok {
 			out[i] = v
 		} else {
-			out[i] = e.zeroValue(elem)
+			out[i] = e.zeroValue(elem) + ",\n"
 		}
 	}
 	return pre, out
@@ -392,7 +402,7 @@ func (e *Emitter) structLit(x *ast.CompositeLit, t types.Type, st *types.Struct)
 			name := kv.Key.(*ast.Ident).Name
 			for j := 0; j < st.NumFields(); j++ {
 				if st.Field(j).Name() == name {
-					fields = append(fields, fieldIdent(st, j)+": "+e.element(kv.Value, st.Field(j).Type()))
+					fields = append(fields, listItem(el, fieldIdent(st, j)+": "+e.element(kv.Value, st.Field(j).Type())))
 				}
 			}
 			continue
@@ -405,10 +415,10 @@ func (e *Emitter) structLit(x *ast.CompositeLit, t types.Type, st *types.Struct)
 			if tv, ok := e.facts.Types.Types[el]; !ok || tv.Value == nil {
 				v = "{ let _ = " + e.element(el, ft) + "; " + v + " }"
 			}
-			fields = append(fields, fieldIdent(st, i)+": "+v)
+			fields = append(fields, listItem(el, fieldIdent(st, i)+": "+v))
 			continue
 		}
-		fields = append(fields, fieldIdent(st, i)+": "+e.element(el, ft))
+		fields = append(fields, listItem(el, fieldIdent(st, i)+": "+e.element(el, ft)))
 	}
 	name := e.rustType(t)
 	if name == "()" {
@@ -420,11 +430,12 @@ func (e *Emitter) structLit(x *ast.CompositeLit, t types.Type, st *types.Struct)
 	}
 	if len(fields) < st.NumFields() {
 		// The fields the literal leaves out are zero.
-		fields = append(fields, "..Zero::zero()")
+		fields = append(fields, commentMark(x.Rbrace)+"..Zero::zero()")
+		return name + " {\n" + strings.Join(fields, "") + "}"
 	} else if n, ok := types.Unalias(t).(*types.Named); ok && len(unusedTypeParams(n.Origin(), n.Origin().Underlying().(*types.Struct))) > 0 {
-		fields = append(fields, phantomField+": std::marker::PhantomData")
+		fields = append(fields, phantomField+": std::marker::PhantomData,\n")
 	}
-	return name + " { " + strings.Join(fields, ", ") + " }"
+	return name + " {" + listed(x, fields) + "}"
 }
 
 // constIndex is a constant index of a keyed array or slice element.

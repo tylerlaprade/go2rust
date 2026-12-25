@@ -26,9 +26,11 @@ package order
 import (
 	"fmt"
 	"go/ast"
+	"go/constant"
 	"go/parser"
 	"go/token"
 	"go/types"
+	"strconv"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -41,34 +43,145 @@ func Package(info *types.Info, pkg *types.Package, files []*ast.File) {
 	f := facts.Compute(info, files)
 	for _, file := range files {
 		for _, d := range file.Decls {
-			fd, ok := d.(*ast.FuncDecl)
-			if !ok || fd.Body == nil {
-				continue
-			}
-			p := &pass{info: info, pkg: pkg, shapes: f.Shapes, names: map[string]bool{}, gotos: map[string]bool{}, wrappers: map[*ast.BlockStmt]bool{}}
-			var lits []*ast.FuncLit
-			ast.Inspect(fd, func(n ast.Node) bool {
-				switch n := n.(type) {
-				case *ast.Ident:
-					p.names[n.Name] = true
-				case *ast.BranchStmt:
-					if n.Tok == token.GOTO {
-						p.gotos[n.Label.Name] = true
-					}
-				case *ast.FuncLit:
-					lits = append(lits, n)
+			switch d := d.(type) {
+			case *ast.FuncDecl:
+				if d.Body == nil {
+					continue
 				}
-				return true
-			})
-			if obj, ok := info.Defs[fd.Name].(*types.Func); ok {
-				p.sig = obj.Type().(*types.Signature)
+				p := newPass(info, pkg, f.Shapes, d)
+				var sig *types.Signature
+				if obj, ok := info.Defs[d.Name].(*types.Func); ok {
+					sig = obj.Type().(*types.Signature)
+				}
+				p.functions(d, sig, d.Body)
+			case *ast.GenDecl:
+				for _, spec := range d.Specs {
+					if vs, ok := spec.(*ast.ValueSpec); ok && d.Tok == token.VAR {
+						newPass(info, pkg, f.Shapes, vs).packageVars(vs)
+					}
+				}
 			}
-			p.block(fd.Body)
-			// A function literal's statements are its own, and its returns
-			// return its results.
-			for _, lit := range lits {
-				p.sig, _ = info.TypeOf(lit).(*types.Signature)
-				p.block(lit.Body)
+		}
+	}
+}
+
+func newPass(info *types.Info, pkg *types.Package, shapes map[*types.Var]facts.Shape, in ast.Node) *pass {
+	p := &pass{info: info, pkg: pkg, shapes: shapes, names: map[string]bool{}, gotos: map[string]bool{}, wrappers: map[*ast.BlockStmt]bool{}, fn: in, captured: map[*types.Var]bool{}}
+	p.capture(in)
+	ast.Inspect(in, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.Ident:
+			p.names[n.Name] = true
+		case *ast.BranchStmt:
+			if n.Tok == token.GOTO {
+				p.gotos[n.Label.Name] = true
+			}
+		}
+		return true
+	})
+	return p
+}
+
+func (p *pass) capture(n ast.Node) {
+	ast.Inspect(n, func(n ast.Node) bool {
+		switch fn := n.(type) {
+		case *ast.FuncLit:
+			p.captures(fn)
+		case *ast.RangeStmt:
+			if _, overFunc := underCore(p.info.TypeOf(fn.X)).(*types.Signature); overFunc {
+				p.captures(fn)
+			}
+		}
+		return true
+	})
+}
+
+func (p *pass) captures(fn ast.Node) {
+	ast.Inspect(fn, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok {
+			if v, ok := p.info.Uses[id].(*types.Var); ok && (v.Pos() < fn.Pos() || v.Pos() >= fn.End()) {
+				p.captured[v] = true
+			}
+		}
+		return true
+	})
+}
+
+func (p *pass) functions(in ast.Node, sig *types.Signature, body *ast.BlockStmt) {
+	var lits []*ast.FuncLit
+	ast.Inspect(in, func(n ast.Node) bool {
+		if lit, ok := n.(*ast.FuncLit); ok {
+			lits = append(lits, lit)
+		}
+		return true
+	})
+	if body != nil {
+		p.fn, p.sig, p.defers = in, sig, defers(body)
+		p.block(body)
+	}
+	for _, lit := range lits {
+		p.fn = lit
+		p.sig, _ = p.info.TypeOf(lit).(*types.Signature)
+		p.defers = defers(lit.Body)
+		p.block(lit.Body)
+	}
+}
+
+func defers(body *ast.BlockStmt) bool {
+	found := false
+	ast.Inspect(body, func(n ast.Node) bool {
+		switch n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.DeferStmt:
+			found = true
+		}
+		return !found
+	})
+	return found
+}
+
+func (p *pass) packageVars(vs *ast.ValueSpec) {
+	p.functions(vs, nil, nil)
+	for i := range vs.Values {
+		x := vs.Values[i]
+		var t types.Type
+		if vs.Type != nil {
+			t = p.info.TypeOf(vs.Type)
+		}
+		result := p.valueType(x, t)
+		pre := p.before(p.newScan().static(target{&vs.Values[i], t}))
+		if len(pre) == 0 {
+			continue
+		}
+		var results []*types.Var
+		if tup, ok := result.(*types.Tuple); ok {
+			for v := range tup.Variables() {
+				results = append(results, types.NewParam(x.Pos(), p.pkg, "", v.Type()))
+			}
+		} else {
+			results = append(results, types.NewParam(x.Pos(), p.pkg, "", result))
+		}
+		sig := types.NewSignatureType(nil, nil, nil, nil, types.NewTuple(results...), false)
+		fields := &ast.FieldList{}
+		for _, r := range results {
+			name := &ast.Ident{NamePos: x.Pos(), Name: r.Type().String()}
+			fields.List = append(fields.List, &ast.Field{Type: name})
+		}
+		returned := []ast.Expr{vs.Values[i]}
+		if _, isCall := ast.Unparen(vs.Values[i]).(*ast.CallExpr); len(results) > 1 && !isCall {
+			returned = nil
+			pre = append(pre, p.defineResults(vs.Values[i], p.nameFor(x), result.(*types.Tuple), &returned))
+		}
+		body := &ast.BlockStmt{Lbrace: x.Pos(), List: append(pre, &ast.ReturnStmt{Return: x.Pos(), Results: returned}), Rbrace: x.End()}
+		lit := &ast.FuncLit{Type: &ast.FuncType{Func: x.Pos(), Params: &ast.FieldList{}, Results: fields}, Body: body}
+		p.info.Types[lit] = value(sig)
+		call := &ast.CallExpr{Fun: lit, Lparen: x.Pos(), Rparen: x.End()}
+		p.info.Types[call] = value(result)
+		vs.Values[i] = call
+		for _, in := range p.info.InitOrder {
+			if in.Rhs == x {
+				in.Rhs = call
 			}
 		}
 	}
@@ -79,7 +192,10 @@ type pass struct {
 	pkg    *types.Package
 	shapes map[*types.Var]facts.Shape
 	// sig is the signature of the function whose statements these are.
-	sig *types.Signature
+	sig      *types.Signature
+	fn       ast.Node
+	captured map[*types.Var]bool
+	defers   bool
 	// names are the identifiers of the function, which a new variable's
 	// name must not be.
 	names map[string]bool
@@ -99,10 +215,27 @@ func (p *pass) block(b *ast.BlockStmt) {
 
 func (p *pass) list(stmts []ast.Stmt) []ast.Stmt {
 	var out []ast.Stmt
-	for _, s := range splitVarGroups(stmts) {
+	for _, s := range splitVarGroups(splitLabels(stmts)) {
 		pre, s2 := p.stmt(s)
 		out = append(out, pre...)
 		out = append(out, s2)
+	}
+	return out
+}
+
+func splitLabels(stmts []ast.Stmt) []ast.Stmt {
+	var out []ast.Stmt
+	for _, s := range stmts {
+		for l, ok := s.(*ast.LabeledStmt); ok; l, ok = s.(*ast.LabeledStmt) {
+			inner, again := l.Stmt.(*ast.LabeledStmt)
+			if !again {
+				break
+			}
+			l.Stmt = &ast.EmptyStmt{Semicolon: l.Colon, Implicit: true}
+			out = append(out, l)
+			s = inner
+		}
+		out = append(out, s)
 	}
 	return out
 }
@@ -143,6 +276,13 @@ func (p *pass) nested(s ast.Stmt) {
 		p.block(s.Body)
 	case *ast.RangeStmt:
 		p.parallelRange(s)
+		if _, overFunc := underCore(p.info.TypeOf(s.X)).(*types.Signature); overFunc {
+			outer := p.fn
+			p.fn = s
+			p.block(s.Body)
+			p.fn = outer
+			return
+		}
 		p.block(s.Body)
 	case *ast.SwitchStmt:
 		p.clauses(s.Body)
@@ -188,27 +328,9 @@ func (p *pass) parallelRange(s *ast.RangeStmt) {
 	if kt == nil || vt == nil {
 		return
 	}
-	fresh := func(base string, t types.Type) (*ast.Ident, *ast.Ident) {
-		var name string
-		for i := 1; ; i++ {
-			name = fmt.Sprintf("%s%d", base, i)
-			if !p.names[name] {
-				break
-			}
-		}
-		p.names[name] = true
-		v := types.NewVar(s.For, p.pkg, name, t)
-		def := &ast.Ident{NamePos: s.For, Name: name}
-		use := &ast.Ident{NamePos: s.For, Name: name}
-		p.info.Defs[def] = v
-		p.info.Uses[use] = v
-		p.info.Types[use] = variable(t)
-		return def, use
-	}
-	kDef, kUse := fresh("k", kt)
-	vDef, vUse := fresh("v", vt)
-	assign := &ast.AssignStmt{Lhs: []ast.Expr{s.Key, s.Value}, TokPos: s.For, Tok: token.ASSIGN, Rhs: []ast.Expr{kUse, vUse}}
-	s.Key, s.Value, s.Tok = kDef, vDef, token.DEFINE
+	k, v := p.newVar(s.For, "k", kt), p.newVar(s.For, "v", vt)
+	assign := &ast.AssignStmt{Lhs: []ast.Expr{s.Key, s.Value}, TokPos: s.For, Tok: token.ASSIGN, Rhs: []ast.Expr{p.use(k), p.use(v)}}
+	s.Key, s.Value, s.Tok = p.def(k), p.def(v), token.DEFINE
 	s.Body.List = append([]ast.Stmt{assign}, s.Body.List...)
 }
 
@@ -242,9 +364,43 @@ func (p *pass) clauses(b *ast.BlockStmt) {
 		case *ast.CaseClause:
 			c.Body = p.list(c.Body)
 		case *ast.CommClause:
+			p.parallelReceive(c)
 			c.Body = p.list(c.Body)
 		}
 	}
+}
+
+func (p *pass) parallelReceive(c *ast.CommClause) {
+	s, ok := c.Comm.(*ast.AssignStmt)
+	if !ok || s.Tok != token.ASSIGN {
+		return
+	}
+	places := 0
+	moves := false
+	for i, l := range s.Lhs {
+		if isBlank(l) {
+			continue
+		}
+		sc := p.newScan()
+		places++
+		place, reached := sc.place(&s.Lhs[i], storing)
+		moves = moves || len(place.early) > 0 || len(join(place.run(), sc.after(reached)).moved()) > 0
+	}
+	if _, plain := ast.Unparen(s.Lhs[0]).(*ast.Ident); !moves && (places < 2 || plain) {
+		return
+	}
+	received := []types.Type{underCore(p.info.TypeOf(ast.Unparen(s.Rhs[0]).(*ast.UnaryExpr).X)).(*types.Chan).Elem(), types.Typ[types.Bool]}
+	assign := &ast.AssignStmt{TokPos: s.TokPos, Tok: token.ASSIGN}
+	for i, l := range s.Lhs {
+		if isBlank(l) {
+			continue
+		}
+		v := p.newVar(l.Pos(), "v", received[i])
+		assign.Lhs, assign.Rhs = append(assign.Lhs, l), append(assign.Rhs, p.use(v))
+		s.Lhs[i] = p.def(v)
+	}
+	s.Tok = token.DEFINE
+	c.Body = append([]ast.Stmt{assign}, c.Body...)
 }
 
 // stmt rewrites one statement: the statements to put before it, and the
@@ -254,95 +410,612 @@ func (p *pass) stmt(s ast.Stmt) ([]ast.Stmt, ast.Stmt) {
 	sc := p.newScan()
 	switch s := s.(type) {
 	case *ast.ExprStmt:
-		sc.top(&s.X, nil)
+		return p.before(sc.expr(&s.X, nil).all()), s
 	case *ast.AssignStmt:
-		p.assign(sc, s)
-		return append(p.rewrite(sc), p.heldTargets(s)...), s
+		return p.assign(sc, s)
 	case *ast.ReturnStmt:
-		var results *types.Tuple
-		if p.sig != nil {
-			results = p.sig.Results()
-		}
-		for i := range s.Results {
-			if len(s.Results) == 1 {
-				sc.top(&s.Results[i], at(results, i))
-			} else {
-				sc.expr(&s.Results[i], at(results, i))
-			}
-		}
+		return p.returns(sc, s), s
 	case *ast.SendStmt:
-		sc.expr(&s.Chan, nil)
-		var elem types.Type
-		if ch, ok := underCore(p.info.TypeOf(s.Chan)).(*types.Chan); ok {
-			elem = ch.Elem()
-		}
-		sc.expr(&s.Value, elem)
+		return p.before(sc.send(s)), s
 	case *ast.IncDecStmt:
-		sc.expr(&s.X, nil)
+		return p.before(sc.update(&s.X, nil, s.Tok)), s
 	case *ast.GoStmt:
-		sc.children(s.Call)
+		return p.before(sc.deferred(s.Call)), s
 	case *ast.DeferStmt:
-		sc.children(s.Call)
+		return p.before(sc.deferred(s.Call)), s
 	case *ast.DeclStmt:
-		g, ok := s.Decl.(*ast.GenDecl)
-		if !ok || g.Tok != token.VAR {
-			return nil, s
-		}
-		for _, spec := range g.Specs {
-			vs := spec.(*ast.ValueSpec)
-			var typ types.Type
-			if vs.Type != nil {
-				typ = p.info.TypeOf(vs.Type)
-			}
-			for i := range vs.Values {
-				if len(vs.Values) == 1 && len(g.Specs) == 1 {
-					sc.top(&vs.Values[i], typ)
-				} else {
-					sc.expr(&vs.Values[i], typ)
-				}
-			}
-		}
+		return p.declaration(sc, s), s
 	case *ast.IfStmt:
 		return p.ifStmt(s)
 	case *ast.ForStmt:
-		p.forStmt(s)
-		return nil, s
+		return p.forStmt(s), s
+	case *ast.RangeStmt:
+		return p.before(sc.expr(&s.X, nil).all()), s
 	case *ast.SwitchStmt:
 		return p.switchStmt(s)
+	case *ast.TypeSwitchStmt:
+		return p.typeSwitch(sc, s)
+	case *ast.SelectStmt:
+		return p.before(sc.selects(s)), s
 	case *ast.LabeledStmt:
 		return p.labeled(s)
-	default:
+	case *ast.BlockStmt, *ast.BranchStmt, *ast.EmptyStmt:
 		return nil, s
+	default:
+		panic(fmt.Sprintf("order: no rule for %T", s))
 	}
-	return p.rewrite(sc), s
 }
 
-// assign scans an assignment: its places' operands, then its values.
-func (p *pass) assign(sc *scan, s *ast.AssignStmt) {
-	switch s.Tok {
-	case token.DEFINE:
-	case token.ASSIGN:
-		for i := range s.Lhs {
-			sc.place(&s.Lhs[i])
+func (p *pass) before(seq sequence) []ast.Stmt {
+	var pre []ast.Stmt
+	p.move(seq.moved(), &pre)
+	return pre
+}
+
+func (p *pass) move(seq sequence, pre *[]ast.Stmt) {
+	for _, st := range seq {
+		if st.hold != nil {
+			st.hold(pre)
+			continue
 		}
-	default:
-		// x op= y reads x.
-		sc.expr(&s.Lhs[0], nil)
+		if st.slot == nil {
+			panic("order: a store cannot move before its statement")
+		}
+		p.declare(st, pre)
 	}
-	// In x = f() the call is the statement's own operation, unless the
-	// place's operands are read after it.
-	top := len(s.Rhs) == 1 && (s.Tok == token.ASSIGN || s.Tok == token.DEFINE) && sc.pending[0] == 0
+}
+
+func (p *pass) declare(st *step, pre *[]ast.Stmt) {
+	x := *st.slot
+	if tup, ok := st.typ.(*types.Tuple); ok {
+		if st.spread == nil {
+			panic("order: an operation with several results cannot move")
+		}
+		var uses []ast.Expr
+		*pre = append(*pre, p.defineResults(x, st.name, tup, &uses))
+		st.spread.Args = uses
+		return
+	}
+	v := p.newVar(x.Pos(), st.name, st.typ)
+	*pre = append(*pre, p.define(v, x))
+	*st.slot = p.use(v)
+}
+
+func (p *pass) defineResults(x ast.Expr, name string, tup *types.Tuple, uses *[]ast.Expr) ast.Stmt {
+	var defs []ast.Expr
+	for i := 0; i < tup.Len(); i++ {
+		v := p.newVar(x.Pos(), name, types.Default(tup.At(i).Type()))
+		defs, *uses = append(defs, p.def(v)), append(*uses, p.use(v))
+	}
+	return &ast.AssignStmt{Lhs: defs, TokPos: x.Pos(), Tok: token.DEFINE, Rhs: []ast.Expr{x}}
+}
+
+func (p *pass) define(v *types.Var, x ast.Expr) ast.Stmt {
+	return &ast.AssignStmt{Lhs: []ast.Expr{p.def(v)}, TokPos: x.Pos(), Tok: token.DEFINE, Rhs: []ast.Expr{x}}
+}
+
+func (p *pass) store(place, x ast.Expr) ast.Stmt {
+	return &ast.AssignStmt{Lhs: []ast.Expr{place}, TokPos: x.Pos(), Tok: token.ASSIGN, Rhs: []ast.Expr{x}}
+}
+
+func (p *pass) not(x ast.Expr) ast.Expr {
+	tv := value(p.info.TypeOf(x))
+	if _, isIdent := x.(*ast.Ident); !isIdent {
+		x = &ast.ParenExpr{Lparen: x.Pos(), X: x, Rparen: x.End()}
+		p.info.Types[x] = tv
+	}
+	not := &ast.UnaryExpr{OpPos: x.Pos(), Op: token.NOT, X: x}
+	p.info.Types[not] = tv
+	return not
+}
+
+func (p *pass) newVar(pos token.Pos, base string, t types.Type) *types.Var {
+	for i := 1; ; i++ {
+		name := fmt.Sprintf("%s%d", base, i)
+		if !p.names[name] {
+			p.names[name] = true
+			return types.NewVar(pos, p.pkg, name, t)
+		}
+	}
+}
+
+func (p *pass) def(v *types.Var) *ast.Ident {
+	id := &ast.Ident{NamePos: v.Pos(), Name: v.Name()}
+	p.info.Defs[id] = v
+	return id
+}
+
+func (p *pass) use(v *types.Var) *ast.Ident {
+	id := &ast.Ident{NamePos: v.Pos(), Name: v.Name()}
+	p.info.Uses[id] = v
+	p.info.Types[id] = variable(v.Type())
+	return id
+}
+
+func (p *pass) assign(sc *scan, s *ast.AssignStmt) ([]ast.Stmt, ast.Stmt) {
+	switch {
+	case s.Tok != token.ASSIGN && s.Tok != token.DEFINE:
+		return p.before(sc.update(&s.Lhs[0], &s.Rhs[0], s.Tok)), s
+	case len(s.Lhs) != len(s.Rhs):
+		return p.assignResults(sc, s)
+	case len(s.Lhs) > 1:
+		return p.parallel(sc, s)
+	case s.Tok == token.DEFINE || isBlank(s.Lhs[0]):
+		return p.before(sc.expr(&s.Rhs[0], nil).all()), s
+	}
+	place, reached := sc.place(&s.Lhs[0], storing)
+	v := sc.expr(&s.Rhs[0], p.info.TypeOf(s.Lhs[0]))
+	last := sc.after(reached)
+	if p.isMapEntry(s.Lhs[0]) {
+		return p.before(join(place.early, v.early, v.run(), place.run(), last)), s
+	}
+	return p.before(join(place.early, v.early, place.mid, place.copied, v.run(), place.rest(), last)), s
+}
+
+func (s *scan) after(st *step) sequence {
+	if st == nil {
+		return nil
+	}
+	s.clock++
+	st.at = s.clock
+	return sequence{st}
+}
+
+func (p *pass) isMapEntry(x ast.Expr) bool {
+	index, ok := ast.Unparen(x).(*ast.IndexExpr)
+	if !ok {
+		return false
+	}
+	_, isMap := underCore(p.info.TypeOf(index.X)).(*types.Map)
+	return isMap
+}
+
+func (s *scan) update(slot, by *ast.Expr, tok token.Token) sequence {
+	p := s.p
+	place, reached := s.place(slot, storing)
+	var read sequence
+	if reached != nil {
+		r := *reached
+		r.effect, r.reads = false, true
+		read = s.after(&r)
+	}
+	var v operand
+	var op sequence
+	divides := tok == token.QUO_ASSIGN || tok == token.REM_ASSIGN
+	if by != nil {
+		v = s.expr(by, nil)
+		t, _ := underCore(p.info.TypeOf(*slot)).(*types.Basic)
+		n, _ := underCore(p.info.TypeOf(*by)).(*types.Basic)
+		f := never
+		switch {
+		case p.info.Types[*by].Value != nil:
+		case divides && (t == nil || t.Info()&types.IsInteger != 0):
+			f = divide
+		case (tok == token.SHL_ASSIGN || tok == token.SHR_ASSIGN) && (n == nil || n.Info()&types.IsUnsigned == 0):
+			f = distinct
+		}
+		if f != never {
+			op = s.after(&step{fault: f})
+		}
+	}
+	last := s.after(reached)
+	switch {
+	case !p.isMapEntry(*slot):
+		return join(place.early, v.early, place.mid, place.copied, v.mid, place.rest(), read, v.late, op, last)
+	case divides:
+		return join(place.early, v.early, place.run(), read, v.run(), op, last)
+	default:
+		return join(place.early, v.early, v.run(), place.run(), op, last)
+	}
+}
+
+func (p *pass) assignResults(sc *scan, s *ast.AssignStmt) ([]ast.Stmt, ast.Stmt) {
+	if s.Tok == token.DEFINE {
+		return p.before(sc.expr(&s.Rhs[0], nil).all()), s
+	}
+	var early, places sequence
+	var stores []*step
+	for i := range s.Lhs {
+		if isBlank(s.Lhs[i]) {
+			continue
+		}
+		place, reached := sc.place(&s.Lhs[i], storing)
+		early, places = append(early, place.early...), append(places, place.run()...)
+		stores = append(stores, reached)
+	}
+	seq := join(early, sc.expr(&s.Rhs[0], nil).all(), places)
+	for _, st := range stores {
+		seq = append(seq, sc.after(st)...)
+	}
+	if len(seq.moved()) == 0 {
+		return p.heldTargets(s), s
+	}
+	var pre []ast.Stmt
+	p.move(early, &pre)
+	x := s.Rhs[0]
+	var results []ast.Expr
+	before, define := p.stmt(p.defineResults(x, p.nameFor(x), p.info.TypeOf(x).(*types.Tuple), &results))
+	pre = append(append(pre, before...), define)
+	s.Rhs = results
+	after, last := p.stmt(s)
+	return append(pre, after...), last
+}
+
+type aliases struct {
+	p        *pass
+	assigned map[types.Object]bool
+	memory   bool
+	results  bool
+}
+
+func (a *aliases) affected(x ast.Expr) bool {
+	found := a.results
+	ast.Inspect(x, func(n ast.Node) bool {
+		x, ok := n.(ast.Expr)
+		if found || !ok || a.p.isType(x) {
+			return !found && !ok
+		}
+		if id, ok := x.(*ast.Ident); ok && a.assigned[a.p.info.ObjectOf(id)] {
+			found = true
+		}
+		if a.p.when(x, nil) != late {
+			return false
+		}
+		found = found || a.memory && a.p.readsMemory(x)
+		_, isFunc := x.(*ast.FuncLit)
+		return !found && !isFunc
+	})
+	return found
+}
+
+func (a *aliases) stored(v *types.Var, isResult bool) {
+	switch {
+	case v == nil:
+		a.memory = true
+	case isResult:
+		a.results = true
+	case v.Name() == "_":
+	case a.p.inMemory(v):
+		a.memory = true
+	default:
+		a.assigned[v] = true
+	}
+}
+
+func (p *pass) inMemory(v *types.Var) bool {
+	if v.IsField() {
+		return false
+	}
+	if p.shared(v) || v.Pos() < p.fn.Pos() || v.Pos() >= p.fn.End() {
+		return true
+	}
+	if hasTypeParam(v.Type()) {
+		return false
+	}
+	size := gcSizes.Sizeof(v.Type())
+	return p.captured[v] && size > 128 || size > 128<<10
+}
+
+func (p *pass) readsMemory(x ast.Expr) bool {
+	if tv, ok := p.info.Types[x]; ok && (tv.Value != nil || tv.IsNil()) {
+		return false
+	}
+	switch x := x.(type) {
+	case *ast.Ident:
+		v, ok := p.info.Uses[x].(*types.Var)
+		return ok && p.inMemory(v)
+	case *ast.ParenExpr, *ast.TypeAssertExpr, *ast.KeyValueExpr, *ast.BasicLit:
+		return false
+	case *ast.SelectorExpr:
+		sel := p.info.Selections[x]
+		return sel != nil && (sel.Kind() != types.FieldVal || sel.Indirect() || isPointer(p.info.TypeOf(x.X)))
+	case *ast.UnaryExpr:
+		return x.Op == token.AND || x.Op == token.NOT
+	case *ast.BinaryExpr:
+		switch x.Op {
+		case token.EQL, token.NEQ, token.LSS, token.LEQ, token.GTR, token.GEQ:
+			return true
+		}
+		return isStringType(p.info.TypeOf(x))
+	case *ast.CallExpr:
+		return isStringType(p.info.TypeOf(x)) != isStringType(p.info.TypeOf(x.Args[0]))
+	}
+	return true
+}
+
+func (p *pass) parts(slot *ast.Expr) ([]*ast.Expr, *types.Var) {
+	switch x := ast.Unparen(*slot).(type) {
+	case *ast.Ident:
+		v, _ := p.info.ObjectOf(x).(*types.Var)
+		return nil, v
+	case *ast.SelectorExpr:
+		sel := p.info.Selections[x]
+		if sel == nil {
+			v, _ := p.info.Uses[x.Sel].(*types.Var)
+			return nil, v
+		}
+		if sel.Indirect() || isPointer(p.info.TypeOf(x.X)) {
+			return []*ast.Expr{&x.X}, nil
+		}
+		return p.parts(&x.X)
+	case *ast.IndexExpr:
+		if _, isArray := underCore(p.info.TypeOf(x.X)).(*types.Array); isArray {
+			parts, v := p.parts(&x.X)
+			return append([]*ast.Expr{&x.Index}, parts...), v
+		}
+		return []*ast.Expr{&x.X, &x.Index}, nil
+	case *ast.StarExpr:
+		return []*ast.Expr{&x.X}, nil
+	default:
+		panic(fmt.Sprintf("order: %T is not a place", x))
+	}
+}
+
+func (seq sequence) of(x ast.Expr) (in, others sequence) {
+	nodes := map[ast.Node]bool{}
+	ast.Inspect(x, func(n ast.Node) bool {
+		nodes[n] = true
+		return true
+	})
+	for _, st := range seq {
+		if st.slot != nil && nodes[*st.slot] {
+			in = append(in, st)
+		} else {
+			others = append(others, st)
+		}
+	}
+	return in, others
+}
+
+func (p *pass) parallel(sc *scan, s *ast.AssignStmt) ([]ast.Stmt, ast.Stmt) {
+	places, values := make([]operand, len(s.Lhs)), make([]operand, len(s.Rhs))
+	reached := make([]*step, len(s.Lhs))
+	stores := func(i int) bool { return s.Tok == token.ASSIGN && !isBlank(s.Lhs[i]) }
+	var early, saved, late sequence
+	for i := range s.Lhs {
+		if stores(i) {
+			places[i], reached[i] = sc.place(&s.Lhs[i], storing)
+			early = append(early, places[i].early...)
+		}
+	}
 	for i := range s.Rhs {
 		var typ types.Type
-		if len(s.Lhs) == len(s.Rhs) && !isBlank(s.Lhs[i]) {
+		if !isBlank(s.Lhs[i]) {
 			typ = p.info.TypeOf(s.Lhs[i])
 		}
-		if top {
-			sc.top(&s.Rhs[i], typ)
+		values[i] = sc.expr(&s.Rhs[i], typ)
+		early = append(early, values[i].early...)
+	}
+	a := &aliases{p: p, assigned: map[types.Object]bool{}}
+	var saves []*ast.Expr
+	for i := range s.Lhs {
+		place, v := places[i], (*types.Var)(nil)
+		if stores(i) {
+			var parts []*ast.Expr
+			parts, v = p.parts(&s.Lhs[i])
+			for _, part := range parts {
+				if !a.affected(*part) {
+					continue
+				}
+				saves = append(saves, part)
+				var mid, rest sequence
+				mid, place.mid = place.mid.of(*part)
+				rest, place.late = place.late.of(*part)
+				saved = join(saved, mid, rest)
+			}
 		} else {
-			sc.expr(&s.Rhs[i], typ)
+			v, _ = p.info.ObjectOf(s.Lhs[i].(*ast.Ident)).(*types.Var)
+		}
+		value := values[i].run()
+		if a.affected(s.Rhs[i]) {
+			saves = append(saves, &s.Rhs[i])
+			saved, value = append(saved, value...), nil
+		}
+		last := sc.after(reached[i])
+		if stores(i) && p.isMapEntry(s.Lhs[i]) {
+			late = join(late, place.run(), value, last)
+		} else {
+			late = join(late, place.mid, place.copied, value, place.rest(), last)
+		}
+		if v != nil || stores(i) {
+			a.stored(v, false)
 		}
 	}
+	moved := join(early, saved, late).moved()
+	split := false
+	for _, st := range moved {
+		split = split || st.slot == nil
+	}
+	var pre []ast.Stmt
+	if !split {
+		p.move(moved, &pre)
+		if s.Tok == token.ASSIGN {
+			pre = append(pre, p.heldTargets(s)...)
+		}
+		return pre, s
+	}
+	p.move(early, &pre)
+	for _, slot := range saves {
+		x := *slot
+		if tv, ok := p.info.Types[x]; ok && (tv.Value != nil || tv.IsNil()) {
+			continue
+		}
+		before, define := p.stmt(p.define(p.newVar(x.Pos(), p.nameFor(x), p.valueType(x, nil)), x))
+		pre = append(append(pre, before...), define)
+		*slot = p.use(p.info.Defs[define.(*ast.AssignStmt).Lhs[0].(*ast.Ident)].(*types.Var))
+	}
+	for i := range s.Lhs {
+		before, one := p.stmt(&ast.AssignStmt{Lhs: s.Lhs[i : i+1 : i+1], TokPos: s.TokPos, Tok: token.ASSIGN, Rhs: s.Rhs[i : i+1 : i+1]})
+		pre = append(append(pre, before...), one)
+	}
+	return pre[:len(pre)-1], pre[len(pre)-1]
+}
+
+func (p *pass) returns(sc *scan, s *ast.ReturnStmt) []ast.Stmt {
+	var results *types.Tuple
+	if p.sig != nil {
+		results = p.sig.Results()
+	}
+	if len(s.Results) == 1 {
+		return p.before(sc.expr(&s.Results[0], at(results, 0)).all())
+	}
+	values := make([]operand, len(s.Results))
+	var early, saved, late sequence
+	for i := range s.Results {
+		values[i] = sc.expr(&s.Results[i], at(results, i))
+		early = append(early, values[i].early...)
+	}
+	a := &aliases{p: p, assigned: map[types.Object]bool{}}
+	_, overFunc := p.fn.(*ast.RangeStmt)
+	for i := range s.Results {
+		v := results.At(i)
+		if id, ok := ast.Unparen(s.Results[i]).(*ast.Ident); ok && p.info.ObjectOf(id) == v && !overFunc {
+			continue
+		}
+		if a.affected(s.Results[i]) {
+			saved = append(saved, values[i].run()...)
+		} else {
+			late = append(late, values[i].run()...)
+		}
+		if overFunc {
+			a.memory = true
+		} else {
+			a.stored(v, p.defers)
+		}
+	}
+	return p.before(join(early, saved, late))
+}
+
+func (s *scan) send(x *ast.SendStmt) sequence {
+	p := s.p
+	c := s.expr(&x.Chan, nil)
+	var elem types.Type
+	if ch, ok := underCore(p.info.TypeOf(x.Chan)).(*types.Chan); ok {
+		elem = ch.Elem()
+	}
+	v := s.expr(&x.Value, elem)
+	if p.addressable(x.Value) && isIface(elem) == isIface(p.info.TypeOf(x.Value)) {
+		return join(c.early, v.early, c.run(), v.run())
+	}
+	return join(c.early, v.early, v.run(), c.run())
+}
+
+func (s *scan) deferred(x *ast.CallExpr) sequence {
+	p := s.p
+	var early, saved, late sequence
+	a := &aliases{p: p, assigned: map[types.Object]bool{}}
+	add := func(x ast.Expr, typ types.Type, o operand) {
+		if tv := p.info.Types[x]; tv.Value != nil || tv.IsNil() {
+			return
+		}
+		early = append(early, o.early...)
+		if a.affected(x) {
+			saved = append(saved, o.run()...)
+		} else {
+			late = append(late, o.run()...)
+		}
+		if t := p.valueType(x, typ); !isTuple(t) && !hasTypeParam(t) && gcSizes.Sizeof(t) > 128 {
+			a.memory = true
+		}
+	}
+	sel, _ := ast.Unparen(x.Fun).(*ast.SelectorExpr)
+	method := sel != nil && p.info.Selections[sel] != nil && p.info.Selections[sel].Kind() == types.MethodVal
+	if method {
+		recv := p.info.Selections[sel].Obj().Type().(*types.Signature).Recv().Type()
+		a.memory = !isIface(recv) && !hasTypeParam(recv) && gcSizes.Sizeof(recv) > 128
+	}
+	sig, _ := underCore(p.info.TypeOf(x.Fun)).(*types.Signature)
+	for i := range x.Args {
+		if isTuple(p.info.TypeOf(x.Args[i])) {
+			o := s.expr(&x.Args[i], nil)
+			o.early[len(o.early)-1].spread = x
+			add(x.Args[i], nil, o)
+			continue
+		}
+		arg := target{slot: &x.Args[i]}
+		if sig != nil {
+			n := sig.Params().Len()
+			if sig.Variadic() && i >= n-1 && !x.Ellipsis.IsValid() {
+				arg.typ = sig.Params().At(n - 1).Type().Underlying().(*types.Slice).Elem()
+			} else {
+				arg.typ = sig.Params().At(i).Type()
+			}
+		}
+		for _, v := range p.valuesOf(arg) {
+			o := s.expr(v.slot, v.typ)
+			add(*v.slot, v.typ, o)
+		}
+	}
+	var fun operand
+	var own *step
+	switch {
+	case p.builtin(x) != "" || p.isType(x.Fun):
+	case method:
+		fun, own = s.receiver(sel, &x.Fun)
+	default:
+		fun = s.expr(&x.Fun, nil)
+	}
+	if own != nil {
+		fun.late = append(fun.late, own)
+	}
+	return join(fun.early, early, saved, fun.run(), late)
+}
+
+func (s *scan) selects(x *ast.SelectStmt) sequence {
+	var seq sequence
+	for _, c := range x.Body.List {
+		switch comm := c.(*ast.CommClause).Comm.(type) {
+		case nil:
+		case *ast.SendStmt:
+			elem := underCore(s.p.info.TypeOf(comm.Chan)).(*types.Chan).Elem()
+			seq = join(seq, s.expr(&comm.Chan, nil).all(), s.expr(&comm.Value, elem).all())
+		case *ast.ExprStmt:
+			seq = append(seq, s.expr(&ast.Unparen(comm.X).(*ast.UnaryExpr).X, nil).all()...)
+		case *ast.AssignStmt:
+			seq = append(seq, s.expr(&ast.Unparen(comm.Rhs[0]).(*ast.UnaryExpr).X, nil).all()...)
+		default:
+			panic(fmt.Sprintf("order: no rule for a select case's %T", comm))
+		}
+	}
+	return seq
+}
+
+func (p *pass) declaration(sc *scan, s *ast.DeclStmt) []ast.Stmt {
+	g := s.Decl.(*ast.GenDecl)
+	if g.Tok != token.VAR {
+		return nil
+	}
+	spec := g.Specs[0].(*ast.ValueSpec)
+	var typ types.Type
+	if spec.Type != nil {
+		typ = p.info.TypeOf(spec.Type)
+	}
+	if len(spec.Values) == 1 {
+		return p.before(sc.expr(&spec.Values[0], typ).all())
+	}
+	values := make([]operand, len(spec.Values))
+	var early, saved, late sequence
+	for i := range spec.Values {
+		values[i] = sc.expr(&spec.Values[i], typ)
+		early = append(early, values[i].early...)
+	}
+	a := &aliases{p: p, assigned: map[types.Object]bool{}}
+	for i := range spec.Values {
+		if a.affected(spec.Values[i]) {
+			saved = append(saved, values[i].run()...)
+		} else {
+			late = append(late, values[i].run()...)
+		}
+		if v, ok := p.info.Defs[spec.Names[i]].(*types.Var); ok {
+			a.stored(v, false)
+		}
+	}
+	return p.before(join(early, saved, late))
+}
+
+func isTuple(t types.Type) bool {
+	_, ok := t.(*types.Tuple)
+	return ok
 }
 
 func isBlank(x ast.Expr) bool {
@@ -388,11 +1061,7 @@ func (p *pass) heldTargets(s *ast.AssignStmt) []ast.Stmt {
 		if tv, ok := p.info.Types[x]; (ok && tv.Value != nil) || !mentions(x) {
 			return
 		}
-		name := "value"
-		if id, ok := ast.Unparen(x).(*ast.Ident); ok {
-			name = lowerFirst(id.Name)
-		}
-		p.declare(early{slot: slot, typ: p.info.TypeOf(x), name: name}, &pre)
+		p.declare(&step{slot: slot, typ: p.info.TypeOf(x), name: p.nameFor(x)}, &pre)
 	}
 	var place func(slot *ast.Expr)
 	place = func(slot *ast.Expr) {
@@ -440,52 +1109,114 @@ func (p *pass) ifStmt(s *ast.IfStmt) ([]ast.Stmt, ast.Stmt) {
 	if s.Init != nil {
 		pre, s.Init = p.stmt(s.Init)
 	}
-	sc := p.newScan()
-	sc.expr(&s.Cond, nil)
-	moved := p.rewrite(sc)
+	moved := p.before(p.newScan().expr(&s.Cond, nil).all())
 	if len(moved) == 0 {
 		return pre, s
 	}
 	return pre, p.wrap(&s.Init, moved, s)
 }
 
-// forStmt moves the operations of a loop's condition, which runs before
-// each iteration, to the start of its body, which then breaks when the
-// condition is false: for init; ; post { ops; if !(cond) { break }; ... }.
-// A continue still runs post and then the condition.
-func (p *pass) forStmt(s *ast.ForStmt) {
+func (p *pass) forStmt(s *ast.ForStmt) []ast.Stmt {
+	var pre []ast.Stmt
+	if s.Init != nil {
+		pre, s.Init = p.stmt(s.Init)
+	}
+	if s.Post != nil {
+		moved, post := p.stmt(s.Post)
+		if len(moved) > 0 {
+			post = &ast.BlockStmt{Lbrace: post.Pos(), List: append(moved, post), Rbrace: post.End()}
+		}
+		s.Post = post
+	}
 	if s.Cond == nil {
-		return
+		return pre
 	}
-	// The condition's record, a boolean value, is the new operations'.
-	tv := p.info.Types[s.Cond]
-	sc := p.newScan()
-	sc.expr(&s.Cond, nil)
-	moved := p.rewrite(sc)
+	moved := p.before(p.newScan().expr(&s.Cond, nil).all())
 	if len(moved) == 0 {
-		return
+		return pre
 	}
-	paren := &ast.ParenExpr{Lparen: s.Cond.Pos(), X: s.Cond, Rparen: s.Cond.End()}
-	not := &ast.UnaryExpr{OpPos: s.Cond.Pos(), Op: token.NOT, X: paren}
-	p.info.Types[paren] = tv
-	p.info.Types[not] = tv
-	stop := &ast.IfStmt{If: s.Cond.Pos(), Cond: not, Body: &ast.BlockStmt{List: []ast.Stmt{&ast.BranchStmt{TokPos: s.Cond.Pos(), Tok: token.BREAK}}}}
+	stop := &ast.IfStmt{If: s.Cond.Pos(), Cond: p.not(s.Cond), Body: &ast.BlockStmt{List: []ast.Stmt{&ast.BranchStmt{TokPos: s.Cond.Pos(), Tok: token.BREAK}}}}
 	s.Body.List = append(append(moved, stop), s.Body.List...)
 	s.Cond = nil
+	return pre
 }
 
-// switchStmt is ifStmt for a switch's tag.
 func (p *pass) switchStmt(s *ast.SwitchStmt) ([]ast.Stmt, ast.Stmt) {
 	var pre []ast.Stmt
 	if s.Init != nil {
 		pre, s.Init = p.stmt(s.Init)
 	}
-	if s.Tag == nil {
+	var moved []ast.Stmt
+	if s.Tag != nil {
+		moved = p.before(p.newScan().expr(&s.Tag, nil).all())
+	}
+	moves := false
+	for _, c := range s.Body.List {
+		for i := range c.(*ast.CaseClause).List {
+			moves = moves || len(p.newScan().expr(&c.(*ast.CaseClause).List[i], nil).all().moved()) > 0
+		}
+	}
+	if moves {
+		moved = append(moved, p.tryCases(s)...)
+	}
+	if len(moved) == 0 {
 		return pre, s
 	}
-	sc := p.newScan()
-	sc.top(&s.Tag, nil)
-	moved := p.rewrite(sc)
+	return pre, p.wrap(&s.Init, moved, s)
+}
+
+func (p *pass) tryCases(s *ast.SwitchStmt) []ast.Stmt {
+	var out []ast.Stmt
+	var tag *types.Var
+	if s.Tag != nil {
+		tag = p.newVar(s.Tag.Pos(), "tag", p.valueType(s.Tag, nil))
+		out = append(out, p.define(tag, s.Tag))
+	}
+	chosen := p.newVar(s.Switch, "case", types.Typ[types.Int])
+	out = append(out, p.define(chosen, p.number(s.Switch, 0)))
+	for i, c := range s.Body.List {
+		clause := c.(*ast.CaseClause)
+		for _, x := range clause.List {
+			matches := x
+			if tag != nil {
+				matches = &ast.BinaryExpr{X: p.use(tag), OpPos: x.Pos(), Op: token.EQL, Y: x}
+				p.info.Types[matches] = value(types.Typ[types.Bool])
+			}
+			try := &ast.IfStmt{If: x.Pos(), Cond: matches, Body: &ast.BlockStmt{Lbrace: x.Pos(), List: []ast.Stmt{p.store(p.use(chosen), p.number(x.Pos(), i+1))}, Rbrace: x.End()}}
+			before, ordered := p.ifStmt(try)
+			none := &ast.BinaryExpr{X: p.use(chosen), OpPos: x.Pos(), Op: token.EQL, Y: p.number(x.Pos(), 0)}
+			p.info.Types[none] = value(types.Typ[types.Bool])
+			out = append(out, &ast.IfStmt{If: x.Pos(), Cond: none, Body: &ast.BlockStmt{Lbrace: x.Pos(), List: append(before, ordered), Rbrace: x.End()}})
+		}
+		if clause.List != nil {
+			clause.List = []ast.Expr{p.number(clause.Case, i+1)}
+		}
+	}
+	s.Tag = p.use(chosen)
+	return out
+}
+
+func (p *pass) number(pos token.Pos, n int) ast.Expr {
+	lit := &ast.BasicLit{ValuePos: pos, Kind: token.INT, Value: strconv.Itoa(n)}
+	p.info.Types[lit] = number(n)
+	return lit
+}
+
+func (p *pass) typeSwitch(sc *scan, s *ast.TypeSwitchStmt) ([]ast.Stmt, ast.Stmt) {
+	var pre []ast.Stmt
+	if s.Init != nil {
+		pre, s.Init = p.stmt(s.Init)
+	}
+	var x ast.Expr
+	switch a := s.Assign.(type) {
+	case *ast.ExprStmt:
+		x = a.X
+	case *ast.AssignStmt:
+		x = a.Rhs[0]
+	default:
+		panic(fmt.Sprintf("order: no rule for a type switch's %T", a))
+	}
+	moved := p.before(sc.expr(&ast.Unparen(x).(*ast.TypeAssertExpr).X, nil).all())
 	if len(moved) == 0 {
 		return pre, s
 	}
@@ -538,355 +1269,6 @@ func (p *pass) labeled(s *ast.LabeledStmt) ([]ast.Stmt, ast.Stmt) {
 	}
 	s.Stmt = in
 	return pre, s
-}
-
-// rewrite moves a statement's early operations, up to the last that can
-// change what others read, into variables, if the scan found that one of
-// them could change an operand Rust's order reads before it.
-func (p *pass) rewrite(sc *scan) []ast.Stmt {
-	if !sc.needs {
-		return nil
-	}
-	last := -1
-	for i, n := range sc.nodes {
-		if n.effect {
-			last = i
-		}
-	}
-	var pre []ast.Stmt
-	for _, n := range sc.nodes[:last+1] {
-		p.declare(n, &pre)
-	}
-	return pre
-}
-
-// declare moves one operation into a new variable: name1 := x. An
-// operation with several results stays where it is.
-func (p *pass) declare(n early, pre *[]ast.Stmt) {
-	x := *n.slot
-	t := n.typ
-	if t == nil {
-		return
-	}
-	if tup, ok := t.(*types.Tuple); ok {
-		if n.spread != nil {
-			// r1, r2 := f(), and the builtin's operands are r1, r2.
-			var defs, uses []ast.Expr
-			for i := 0; i < tup.Len(); i++ {
-				def, use := p.newVar(x.Pos(), n.name, tup.At(i).Type())
-				defs, uses = append(defs, def), append(uses, use)
-			}
-			*pre = append(*pre, &ast.AssignStmt{Lhs: defs, TokPos: x.Pos(), Tok: token.DEFINE, Rhs: []ast.Expr{x}})
-			n.spread.Args = uses
-			return
-		}
-		if tup.Len() != 1 {
-			return
-		}
-		t = tup.At(0).Type()
-	}
-	def, use := p.newVar(x.Pos(), n.name, t)
-	*pre = append(*pre, &ast.AssignStmt{Lhs: []ast.Expr{def}, TokPos: x.Pos(), Tok: token.DEFINE, Rhs: []ast.Expr{x}})
-	*n.slot = use
-}
-
-// newVar declares a variable named base1, or base2 when that name is
-// taken, and so on: the identifier that defines it and one that uses it.
-func (p *pass) newVar(pos token.Pos, base string, t types.Type) (def, use *ast.Ident) {
-	var name string
-	for i := 1; ; i++ {
-		name = fmt.Sprintf("%s%d", base, i)
-		if !p.names[name] {
-			break
-		}
-	}
-	p.names[name] = true
-	v := types.NewVar(pos, p.pkg, name, t)
-	def = &ast.Ident{NamePos: pos, Name: name}
-	use = &ast.Ident{NamePos: pos, Name: name}
-	p.info.Defs[def] = v
-	p.info.Uses[use] = v
-	p.info.Types[use] = variable(t)
-	return def, use
-}
-
-// scan follows one statement's operands in Go's order of evaluation.
-type scan struct {
-	p *pass
-	// pending counts, for the statement and for each early operation
-	// being evaluated, the operands it reads when it runs that a call
-	// could change or that could panic.
-	pending []int
-	// nodes are the early operations, in the order gc evaluates them.
-	nodes []early
-	// needs says an operation with an effect runs, in gc's order, before
-	// an operand that Rust's order reads before it.
-	needs bool
-}
-
-// early is an operation gc evaluates into a temporary as it comes.
-type early struct {
-	slot *ast.Expr
-	// effect says it can change what other operands read: a call, a
-	// receive.
-	effect bool
-	typ    types.Type
-	name   string
-	// spread is the builtin call whose operands are this call's
-	// results, each into its own variable.
-	spread *ast.CallExpr
-}
-
-func (p *pass) newScan() *scan {
-	return &scan{p: p, pending: []int{0}}
-}
-
-// top scans the statement's own operation (the call of f(x) as a
-// statement, the value of x := v), which runs last whatever it is.
-func (s *scan) top(slot *ast.Expr, target types.Type) {
-	x := ast.Unparen(*slot)
-	if s.p.when(x, target) == late {
-		s.expr(slot, target)
-		return
-	}
-	s.children(x)
-}
-
-// place scans the operands an assignment's place reads.
-func (s *scan) place(slot *ast.Expr) {
-	switch x := ast.Unparen(*slot).(type) {
-	case *ast.IndexExpr:
-		if _, isArray := underCore(s.p.info.TypeOf(x.X)).(*types.Array); isArray {
-			s.place(&x.X)
-		} else {
-			s.expr(&x.X, nil)
-		}
-		s.key(x)
-	case *ast.StarExpr:
-		s.expr(&x.X, nil)
-	case *ast.SelectorExpr:
-		sel := s.p.info.Selections[x]
-		if sel == nil {
-			return
-		}
-		if sel.Indirect() || isPointer(s.p.info.TypeOf(x.X)) {
-			s.expr(&x.X, nil)
-			return
-		}
-		s.place(&x.X)
-	}
-}
-
-// expr scans an operand; target is the type it is assigned or passed
-// to, which may convert it.
-func (s *scan) expr(slot *ast.Expr, target types.Type) {
-	x := *slot
-	if x == nil {
-		return
-	}
-	if par, ok := x.(*ast.ParenExpr); ok {
-		s.expr(&par.X, target)
-		return
-	}
-	if tv, ok := s.p.info.Types[x]; ok && (tv.Value != nil || tv.IsType() || tv.IsNil()) {
-		return
-	}
-	s.node(slot, s.p.when(x, target), target)
-}
-
-// node scans an operand gc evaluates at w.
-func (s *scan) node(slot *ast.Expr, w when, target types.Type) {
-	x := *slot
-	if w == late {
-		s.children(x)
-		if s.p.hazard(x) {
-			s.pending[len(s.pending)-1]++
-		}
-		return
-	}
-	s.pending = append(s.pending, 0)
-	s.children(x)
-	s.pending = s.pending[:len(s.pending)-1]
-	effect := w == effects || s.p.opaqueEffect(x)
-	if effect {
-		for _, n := range s.pending {
-			if n > 0 {
-				s.needs = true
-			}
-		}
-	}
-	t := s.p.info.TypeOf(x)
-	if b, ok := t.(*types.Basic); ok && b.Info()&types.IsUntyped != 0 {
-		if target != nil && !isIface(target) && !isTypeParam(target) {
-			t = target
-		} else {
-			t = types.Default(t)
-		}
-	}
-	s.nodes = append(s.nodes, early{slot: slot, effect: effect, typ: t, name: s.p.nameFor(x)})
-}
-
-// children scans an operation's operands, in order.
-func (s *scan) children(x ast.Expr) {
-	p := s.p
-	switch x := x.(type) {
-	case *ast.ParenExpr:
-		s.expr(&x.X, nil)
-	case *ast.SelectorExpr:
-		if p.info.Selections[x] != nil {
-			s.expr(&x.X, nil)
-		}
-	case *ast.IndexExpr:
-		if _, isFunc := underCore(p.info.TypeOf(x.X)).(*types.Signature); isFunc {
-			return
-		}
-		s.expr(&x.X, nil)
-		s.key(x)
-	case *ast.SliceExpr:
-		s.expr(&x.X, nil)
-		s.expr(&x.Low, nil)
-		s.expr(&x.High, nil)
-		s.expr(&x.Max, nil)
-	case *ast.StarExpr:
-		s.expr(&x.X, nil)
-	case *ast.UnaryExpr:
-		s.expr(&x.X, nil)
-	case *ast.TypeAssertExpr:
-		s.expr(&x.X, nil)
-	case *ast.BinaryExpr:
-		if x.Op == token.LAND || x.Op == token.LOR {
-			// The right operand runs only as the left says: its own
-			// order stays in it.
-			s.expr(&x.X, nil)
-			return
-		}
-		var tx, ty types.Type
-		if x.Op == token.EQL || x.Op == token.NEQ {
-			lt, rt := p.info.TypeOf(x.X), p.info.TypeOf(x.Y)
-			if isIface(lt) && !isIface(rt) {
-				ty = lt
-			} else if isIface(rt) && !isIface(lt) {
-				tx = rt
-			}
-		}
-		s.expr(&x.X, tx)
-		s.expr(&x.Y, ty)
-	case *ast.CompositeLit:
-		s.elements(x)
-	case *ast.CallExpr:
-		s.callArgs(x)
-	}
-}
-
-// key scans an index, or a map key, which gc copies into a temporary as
-// it comes when the map's runtime call takes the key by address
-// (mapKeyTemp in walk/order.go).
-func (s *scan) key(x *ast.IndexExpr) {
-	slot := &x.Index
-	m, isMap := underCore(s.p.info.TypeOf(x.X)).(*types.Map)
-	if tv, ok := s.p.info.Types[*slot]; !isMap || (ok && (tv.Value != nil || tv.IsNil())) {
-		s.expr(slot, s.p.keyType(x))
-		return
-	}
-	k := ast.Unparen(*slot)
-	if w := s.p.when(k, m.Key()); w == late && s.p.keyByAddress(m) && !s.p.addressable(k) {
-		s.node(&x.Index, earlyOp, m.Key())
-		return
-	}
-	s.expr(slot, m.Key())
-}
-
-// elements scans a composite literal's elements. A map literal's entries
-// are evaluated one at a time, each whole, and stay in it.
-func (s *scan) elements(x *ast.CompositeLit) {
-	t := underCore(s.p.info.TypeOf(x))
-	if ptr, ok := t.(*types.Pointer); ok {
-		t = underCore(ptr.Elem())
-	}
-	if _, isMap := t.(*types.Map); isMap {
-		return
-	}
-	for i := range x.Elts {
-		slot := &x.Elts[i]
-		key := ""
-		if kv, ok := x.Elts[i].(*ast.KeyValueExpr); ok {
-			slot = &kv.Value
-			if id, ok := kv.Key.(*ast.Ident); ok {
-				key = id.Name
-			}
-		}
-		var target types.Type
-		switch t := t.(type) {
-		case *types.Struct:
-			for j := 0; j < t.NumFields(); j++ {
-				if (key == "" && j == i) || (key != "" && t.Field(j).Name() == key) {
-					target = t.Field(j).Type()
-				}
-			}
-		case *types.Slice:
-			target = t.Elem()
-		case *types.Array:
-			target = t.Elem()
-		}
-		s.expr(slot, target)
-	}
-}
-
-// callArgs scans a call's function and arguments, or a conversion's or
-// a builtin's operands.
-func (s *scan) callArgs(c *ast.CallExpr) {
-	p := s.p
-	if p.isType(c.Fun) {
-		s.expr(&c.Args[0], nil)
-		return
-	}
-	if name := p.builtin(c); name != "" {
-		if len(c.Args) == 1 && isTuple(p.info.TypeOf(c.Args[0])) && p.info.TypeOf(c.Args[0]).(*types.Tuple).Len() > 1 {
-			// copy(f()), complex(f()): the call's results go into
-			// variables, in Go's order, which the builtin then takes
-			// as its operands.
-			s.node(&c.Args[0], effects, nil)
-			s.nodes[len(s.nodes)-1].spread = c
-			s.needs = true
-			return
-		}
-		var elem types.Type
-		if name == "append" && !c.Ellipsis.IsValid() {
-			if sl, ok := underCore(p.info.TypeOf(c)).(*types.Slice); ok {
-				elem = sl.Elem()
-			}
-		}
-		for i := range c.Args {
-			var target types.Type
-			if i > 0 {
-				target = elem
-			}
-			s.expr(&c.Args[i], target)
-		}
-		return
-	}
-	s.expr(&c.Fun, nil)
-	sig, _ := underCore(p.info.TypeOf(c.Fun)).(*types.Signature)
-	for i := range c.Args {
-		var target types.Type
-		if sig != nil && !isTuple(p.info.TypeOf(c.Args[i])) {
-			n := sig.Params().Len()
-			switch {
-			case sig.Variadic() && i >= n-1 && !c.Ellipsis.IsValid():
-				if sl, ok := sig.Params().At(n - 1).Type().Underlying().(*types.Slice); ok {
-					target = sl.Elem()
-				}
-			case i < n:
-				target = sig.Params().At(i).Type()
-			}
-		}
-		s.expr(&c.Args[i], target)
-	}
-}
-
-func isTuple(t types.Type) bool {
-	_, ok := t.(*types.Tuple)
-	return ok
 }
 
 // when says when gc evaluates an operation.
@@ -954,42 +1336,6 @@ func (p *pass) when(x ast.Expr, target types.Type) when {
 	return late
 }
 
-// opaqueEffect reports a call or receive in the part of an early
-// operation whose own order stays in it: a && or ||'s right operand, a
-// map literal's entries.
-func (p *pass) opaqueEffect(x ast.Expr) bool {
-	var parts []ast.Node
-	switch x := x.(type) {
-	case *ast.BinaryExpr:
-		if x.Op == token.LAND || x.Op == token.LOR {
-			parts = append(parts, x.Y)
-		}
-	case *ast.CompositeLit:
-		if _, ok := underCore(p.info.TypeOf(x)).(*types.Map); ok {
-			for _, el := range x.Elts {
-				parts = append(parts, el)
-			}
-		}
-	}
-	found := false
-	for _, part := range parts {
-		ast.Inspect(part, func(n ast.Node) bool {
-			switch n := n.(type) {
-			case *ast.FuncLit:
-				return false
-			case *ast.CallExpr:
-				if p.when(n, nil) == effects {
-					found = true
-				}
-			case *ast.UnaryExpr:
-				found = found || n.Op == token.ARROW
-			}
-			return !found
-		})
-	}
-	return found
-}
-
 // convertsEarly reports an operand that gc copies into a temporary to
 // convert it to an interface: one that is not addressable, of a type the
 // conversion takes by address.
@@ -1005,51 +1351,16 @@ func (p *pass) convertsEarly(x ast.Expr) bool {
 	return takenByAddress(t) && !p.addressable(x)
 }
 
-// hazard reports an operand, read when the statement runs, that a call
-// could change or that could panic.
-func (p *pass) hazard(x ast.Expr) bool {
-	switch x := x.(type) {
-	case *ast.Ident:
-		return p.changeable(x)
-	case *ast.SelectorExpr:
-		sel := p.info.Selections[x]
-		if sel == nil {
-			return p.changeable(x.Sel)
-		}
-		return sel.Kind() == types.FieldVal && (sel.Indirect() || isPointer(p.info.TypeOf(x.X)))
-	case *ast.IndexExpr:
-		switch underCore(p.info.TypeOf(x.X)).(type) {
-		case *types.Signature:
-			return false
-		case *types.Array:
-			return p.info.Types[x.Index].Value == nil
-		}
-		return true
-	case *ast.StarExpr, *ast.TypeAssertExpr:
-		return true
-	case *ast.BinaryExpr:
-		if x.Op == token.QUO || x.Op == token.REM {
-			if b, ok := underCore(p.info.TypeOf(x)).(*types.Basic); ok && b.Info()&types.IsInteger != 0 {
-				return p.info.Types[x.Y].Value == nil
-			}
-		}
-	case *ast.CallExpr:
-		// A slice converted to an array panics if it is too short.
-		if p.isType(x.Fun) {
-			_, fromSlice := underCore(p.info.TypeOf(x.Args[0])).(*types.Slice)
-			_, toSlice := underCore(p.info.TypeOf(x.Fun)).(*types.Slice)
-			return fromSlice && !toSlice
-		}
-	}
-	return false
-}
-
 // changeable reports an identifier of a variable a call can change: a
 // package variable, or a local a closure assigns or whose address is
 // taken.
 func (p *pass) changeable(id *ast.Ident) bool {
 	v, ok := p.info.Uses[id].(*types.Var)
-	if !ok || v.IsField() {
+	return ok && p.shared(v)
+}
+
+func (p *pass) shared(v *types.Var) bool {
+	if v.IsField() {
 		return false
 	}
 	if v.Pkg() != nil && v.Parent() == v.Pkg().Scope() {
@@ -1088,13 +1399,6 @@ func (p *pass) addressable(x ast.Expr) bool {
 	return false
 }
 
-func (p *pass) keyType(x *ast.IndexExpr) types.Type {
-	if m, ok := underCore(p.info.TypeOf(x.X)).(*types.Map); ok {
-		return m.Key()
-	}
-	return nil
-}
-
 // builtin is the name of the builtin function a call calls, or "".
 func (p *pass) builtin(c *ast.CallExpr) string {
 	var id *ast.Ident
@@ -1120,7 +1424,11 @@ func (p *pass) isType(x ast.Expr) bool {
 // nameFor is the base of the name of an operation's variable: the
 // function it calls, or what it is.
 func (p *pass) nameFor(x ast.Expr) string {
-	switch x := x.(type) {
+	switch x := ast.Unparen(x).(type) {
+	case *ast.Ident:
+		return lowerFirst(x.Name)
+	case *ast.SelectorExpr:
+		return lowerFirst(x.Sel.Name)
 	case *ast.CallExpr:
 		if p.isType(x.Fun) {
 			return "value"
@@ -1258,7 +1566,7 @@ var gcSizes = types.SizesFor("gc", "amd64")
 // address, so that it copies an operand that has none (dataWordFuncName
 // in cmd/compile/internal/walk/convert.go).
 func takenByAddress(t types.Type) bool {
-	if directIface(t) || hasTypeParam(t) {
+	if hasTypeParam(t) {
 		return false
 	}
 	size, align := gcSizes.Sizeof(t), gcSizes.Alignof(t)
@@ -1378,31 +1686,49 @@ func hasPointers(t types.Type) bool {
 	return true
 }
 
-var (
-	varMode     types.TypeAndValue
-	varModeOnce sync.Once
-)
-
-// variable is the type checker's record of an operand that is a variable
-// of type t, as it records any variable's use.
-func variable(t types.Type) types.TypeAndValue {
-	varModeOnce.Do(func() {
-		fset := token.NewFileSet()
-		f, err := parser.ParseFile(fset, "v.go", "package v\nvar x int\nvar _ = x\n", 0)
-		if err != nil {
-			panic(err)
-		}
-		info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}}
-		if _, err := (&types.Config{}).Check("v", fset, []*ast.File{f}, info); err != nil {
-			panic(err)
-		}
-		for x, tv := range info.Types {
-			if id, ok := x.(*ast.Ident); ok && id.Name == "x" && tv.Addressable() {
-				varMode = tv
+var modes = sync.OnceValue(func() map[string]types.TypeAndValue {
+	const src = "package v\nvar variable int\nvar _ = variable\nvar _ = -variable\nvar _ = 1\n"
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "v.go", src, 0)
+	if err != nil {
+		panic(err)
+	}
+	info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}}
+	if _, err := (&types.Config{}).Check("v", fset, []*ast.File{f}, info); err != nil {
+		panic(err)
+	}
+	out := map[string]types.TypeAndValue{}
+	for x, tv := range info.Types {
+		switch x.(type) {
+		case *ast.Ident:
+			if tv.Addressable() {
+				out["variable"] = tv
 			}
+		case *ast.UnaryExpr:
+			out["value"] = tv
+		case *ast.BasicLit:
+			out["constant"] = tv
 		}
-	})
-	tv := varMode
+	}
+	return out
+})
+
+func mode(name string, t types.Type) types.TypeAndValue {
+	tv := modes()[name]
 	tv.Type = t
+	return tv
+}
+
+func variable(t types.Type) types.TypeAndValue {
+	return mode("variable", t)
+}
+
+func value(t types.Type) types.TypeAndValue {
+	return mode("value", t)
+}
+
+func number(n int) types.TypeAndValue {
+	tv := mode("constant", types.Typ[types.Int])
+	tv.Value = constant.MakeInt64(int64(n))
 	return tv
 }

@@ -82,6 +82,8 @@ func programAfterSupport(text string) []string {
 		head, _, _ := strings.Cut(text[at[0]:], "{")
 		line := strings.Count(text[:at[0]], "\n") + 1
 		switch {
+		case strings.HasPrefix(head, "go_metadata!"):
+			problems = append(problems, fmt.Sprintf("%d has a package type table that belongs in types.rs", line))
 		case supportItem.MatchString(head):
 			if support == 0 {
 				support = line

@@ -108,11 +108,11 @@ fn addresses() -> Option<&'static AddressTable> {
             assert!(data.starts_with(source::MAGIC), "invalid Go PC table");
             let base = base() + word(&data[4..]) as usize;
             let n = word(&data[8..]) as usize;
-            let (frames, runs) = data[12..].split_at(12 * n);
+            let (frames, runs) = data[source::HEADER..].split_at(12 * n);
             Some(AddressTable {
                 base,
                 frames: frames.as_chunks().0,
-                runs: runs.as_chunks().0,
+                runs: &runs.as_chunks().0[..word(&data[12..]) as usize],
             })
         })
         .as_ref()

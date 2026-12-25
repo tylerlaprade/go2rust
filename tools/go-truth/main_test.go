@@ -156,6 +156,17 @@ func TestProgramThatHangsFails(t *testing.T) {
 	}
 }
 
+func TestHarnessSettingsLeaveProgramUnchanged(t *testing.T) {
+	dir := fixture(t, "", "", "test_alone = true\ntest_timeout = '30s'\n")
+	got, err := readSettings(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != (settings{}) {
+		t.Errorf("harness settings changed the program settings to %+v", got)
+	}
+}
+
 func TestUnknownSettingFails(t *testing.T) {
 	var s settings
 	if s.set("raw_umask", "077") == nil {
