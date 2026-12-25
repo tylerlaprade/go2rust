@@ -14,11 +14,12 @@ fi
 echo "still running after $limit seconds: $*"
 case $(uname -s) in
     Darwin)
-        report=$(mktemp)
-        sudo -n spindump "$pid" 2 -o "$report" > /dev/null
-        sed -n '/^Process:/,/^Binary Images:/p' "$report"
+        sudo -n spindump "$pid" 2 -onlyTarget -noFile -noBinary | sed -n '/^Process:/,/^Binary Images:/p'
         ;;
-    Linux) sudo -n gdb -p "$pid" -batch -ex "thread apply all backtrace 40" ;;
+    Linux)
+        sudo -n apt-get install -yq gdb > /dev/null
+        sudo -n gdb -p "$pid" -batch -ex "thread apply all backtrace 40"
+        ;;
     *) echo "no way to print stacks on this system" ;;
 esac
 kill -9 "$pid"
