@@ -59,7 +59,6 @@ extern "C" {
     fn GC_set_free_space_divisor(d: usize);
     fn GC_set_min_bytes_allocd(n: usize);
     fn GC_exclude_static_roots(start: *const c_void, end: *const c_void);
-    fn GC_do_blocking(f: extern "C" fn(*mut c_void) -> *mut c_void, data: *mut c_void) -> *mut c_void;
     fn GC_disable();
     fn GC_enable();
     fn GC_gcollect_and_unmap();
@@ -666,26 +665,6 @@ pub fn spawn(stack: usize, f: impl FnOnce() + Send + 'static) -> Thread {
     STARTING.lock().unwrap_or_else(|e| e.into_inner()).push(arg as usize);
     register_threads();
     crate::platform::spawn(stack, arg)
-}
-
-pub(crate) fn waiting<R>(wait: impl FnOnce() -> R) -> R {
-    struct Call<F, R> {
-        wait: Option<F>,
-        result: Option<R>,
-    }
-    extern "C" fn run<F: FnOnce() -> R, R>(call: *mut c_void) -> *mut c_void {
-        let call = unsafe { &mut *call.cast::<Call<F, R>>() };
-        let wait = call.wait.take().expect("go2rust: a wait begun twice");
-        call.result = Some(wait());
-        std::ptr::null_mut()
-    }
-    fn runner<F: FnOnce() -> R, R>(_: &Call<F, R>) -> extern "C" fn(*mut c_void) -> *mut c_void {
-        run::<F, R>
-    }
-    let mut call = Call { wait: Some(wait), result: None };
-    let run = runner(&call);
-    unsafe { GC_do_blocking(run, (&raw mut call).cast()) };
-    call.result.expect("go2rust: a wait that never ran")
 }
 
 fn root_thread_locals() -> Option<std::ops::Range<*mut u8>> {

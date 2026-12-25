@@ -698,7 +698,7 @@ fn run_worker(first: bool) {
             }
             g.idle += 1;
             IDLE.fetch_add(1, Ordering::Relaxed);
-            g = crate::gc::waiting(|| WORK.wait(g).unwrap_or_else(|e| e.into_inner()));
+            g = WORK.wait(g).unwrap_or_else(|e| e.into_inner());
             g.idle -= 1;
             IDLE.fetch_sub(1, Ordering::Relaxed);
             held = Some(g);
@@ -817,7 +817,7 @@ fn monitor() {
             (true, None) => Some(tick),
             (false, d) => d,
         };
-        g = crate::gc::waiting(|| MONITOR.wait(&WORLD, g, wait));
+        g = MONITOR.wait(&WORLD, g, wait);
     }
 }
 
