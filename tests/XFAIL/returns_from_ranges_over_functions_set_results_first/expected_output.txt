@@ -24,3 +24,9 @@ late 2
 early|end
 pair|end 6
 4 blank|end
+recovered after the return
+7 seven
+9
+halfway 8 8 boom
+42
+9 10 11

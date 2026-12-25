@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"iter"
 	"runtime"
+	"sync"
 )
 
 func count(n int, end func()) iter.Seq[int] {
@@ -246,6 +247,57 @@ func blankResult() (_ int, s string) {
 	return
 }
 
+func panicking(yield func() bool) { yield(); panic("after the return") }
+
+func recoveredUnnamed() (int, string) {
+	defer func() { fmt.Println("recovered", recover()) }()
+	for range panicking {
+		return 7, "seven"
+	}
+	return 0, "none"
+}
+
+func recoveredNested() int {
+	defer func() { recover() }()
+	for range panicking {
+		for range func(yield func() bool) { yield() } {
+			return 9
+		}
+	}
+	return 0
+}
+
+func halfway() (a, b int) {
+	defer func() { fmt.Println("halfway", a, b, recover()) }()
+	a, b = 7, 8
+	for range count(1, func() { a++ }) {
+		return 1, boom()
+	}
+	return
+}
+
+func escapes() (n int, get func() int) {
+	for range count(1, func() { n = 9 }) {
+		return 3, func() int { n++; return n }
+	}
+	return
+}
+
+func otherGoroutine() (n int) {
+	it := func(yield func() bool) {
+		var wg sync.WaitGroup
+		wg.Go(func() { yield(); n *= 2 })
+		wg.Wait()
+		runtime.GC()
+	}
+	for range it {
+		return 21
+	}
+	return
+}
+
+func boom() int { panic("boom") }
+
 func main() {
 	fmt.Println(readAfterYield())
 	fmt.Println(twoResults())
@@ -274,4 +326,10 @@ func main() {
 	fmt.Println(<-done)
 	fmt.Println(forwarded())
 	fmt.Println(blankResult())
+	fmt.Println(recoveredUnnamed())
+	fmt.Println(recoveredNested())
+	halfway()
+	fmt.Println(otherGoroutine())
+	m, get := escapes()
+	fmt.Println(m, get(), get())
 }
