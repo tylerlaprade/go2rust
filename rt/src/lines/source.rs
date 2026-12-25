@@ -18,6 +18,7 @@ pub struct Run {
 }
 
 pub struct Table<'a> {
+    pub current: bool,
     pub krate: &'a str,
     pub go_file: &'a str,
     pub funcs: Vec<&'a str>,
@@ -31,6 +32,11 @@ pub fn column(known: Option<u64>) -> u16 {
 }
 
 impl<'a> Table<'a> {
+    fn of_changed_rust() -> Self {
+        let whole_file = Run { rust_line: 1, rust_column: 0, go_line: 0, func: Some(0), file: 0, entry: false };
+        Table { current: false, krate: "", go_file: "", funcs: vec![""], items: Vec::new(), files: Vec::new(), runs: vec![whole_file] }
+    }
+
     pub fn file(&self, r: &Run) -> &'a str {
         if r.go_line == 0 {
             return "";
@@ -49,8 +55,14 @@ fn string<'a>(bytes: &mut &'a [u8]) -> Option<&'a str> {
 }
 
 fn parse<'a>(bytes: &mut &'a [u8]) -> Option<(&'a str, Table<'a>)> {
-    *bytes = bytes.strip_prefix(b"GOL3")?;
+    *bytes = bytes.strip_prefix(b"GOL4")?;
+    let current = number(bytes)? != 0;
     let key = string(bytes)?;
+    if !current {
+        return Some((key, Table::of_changed_rust()));
+    }
+    *bytes = bytes.strip_prefix(b"GOL4")?;
+    bytes.split_off(..8)?;
     let krate = string(bytes)?;
     let go_file = string(bytes)?;
     let mut funcs = Vec::new();
@@ -84,6 +96,7 @@ fn parse<'a>(bytes: &mut &'a [u8]) -> Option<(&'a str, Table<'a>)> {
     Some((
         key,
         Table {
+            current,
             krate,
             go_file,
             funcs,

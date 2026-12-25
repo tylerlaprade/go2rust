@@ -1,0 +1,9 @@
+[package]
+name = "gort-lines"
+version = "0.1.0"
+edition = "2021"
+description = "Checks that a program's tables of Go lines describe the Rust being compiled"
+
+[lib]
+path = "lib.rs"
+proc-macro = true

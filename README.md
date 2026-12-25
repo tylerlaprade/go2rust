@@ -67,6 +67,11 @@ reports, because they could be wrong. The finished executable has no
 symbol table or debug information. To keep both for a profiler or a debugger, build
 with `CARGO_PROFILE_RELEASE_STRIP=none`.
 
+You can edit the generated Rust, format it, or rename its folder. An edit
+can move the Go lines, so a crash report that passes through a changed Rust
+file leaves them out and names the file. Translate the program again to get
+them back.
+
 When a program dies of a nil pointer, the crash report's `[signal SIGSEGV…]`
 line always says `addr=0x0`, where Go's gives the offset of the field the
 program was reading. On Windows that line and `fatal error: stack overflow`
