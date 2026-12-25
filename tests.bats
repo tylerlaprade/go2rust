@@ -9963,6 +9963,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/finalizers_run_after_collection"
 }
 
+@test "XFAIL: finalizers_run_when_only_function_values_remain" {
+    run_xfail_test "tests/XFAIL/finalizers_run_when_only_function_values_remain"
+}
+
 @test "XFAIL: float_default_rounding_tie" {
     run_xfail_test "tests/XFAIL/float_default_rounding_tie"
 }
