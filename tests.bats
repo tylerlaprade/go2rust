@@ -10647,6 +10647,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/self_referring_generic_types"
 }
 
+@test "XFAIL: several_goroutines_start_programs" {
+    run_xfail_test "tests/XFAIL/several_goroutines_start_programs"
+}
+
 @test "XFAIL: shift_counts_untyped_constants" {
     run_xfail_test "tests/XFAIL/shift_counts_untyped_constants"
 }
