@@ -435,6 +435,9 @@ fn go_os_args() -> std::sync::Arc<GoCell<Option<Vec<String>>>> {
     __GO_OS_ARGS.clone()
 }
 
+pub(crate) const REPORT_EVERY: i64 = 100;
+
+
 #[derive(Debug, Clone)]
 pub struct node {
     pub next: Arc<GoCell<Option<node>>>,
@@ -488,7 +491,9 @@ impl PartialEq for node {
 }
 
 
-pub(crate) static reached: std::sync::LazyLock<std::sync::Arc<GoCell<Option<atomic_Int64>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(GoCell::new(None)));
+pub(crate) static nearTheEnd: std::sync::LazyLock<std::sync::Arc<GoCell<Option<atomic_Int64>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(GoCell::new(None)));
+
+pub(crate) static collections: std::sync::LazyLock<std::sync::Arc<GoCell<Option<atomic_Int64>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(GoCell::new(None)));
 
 pub(crate) static none: std::sync::LazyLock<std::sync::Arc<GoCell<Option<Arc<GoCell<Option<node>>>>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(GoCell::new(None)));
 
@@ -500,7 +505,8 @@ pub(crate) static stack_1: std::sync::LazyLock<std::sync::Arc<GoCell<Option<Arc<
 
 
 fn __go_init_globals() {
-    *reached.lock().unwrap() = Some(Default::default());
+    *nearTheEnd.lock().unwrap() = Some(Default::default());
+    *collections.lock().unwrap() = Some(Default::default());
     *none.lock().unwrap() = Some(Arc::new(GoCell::new(None)));
     *crashes.lock().unwrap() = Some(Vec::nil());
     *address_1.lock().unwrap() = Some(Arc::new(GoCell::new(None)));
@@ -540,13 +546,18 @@ fn __go_init_globals() {
         __go_slice.push(AnonymousStruct1 {
             name: Arc::new(GoCell::new(Some("overflow while another collects".to_string()))),
             run: Arc::new(GoCell::new(Some(Arc::new(move || {
+        let (mut almost, mut err) = strconv::atoi(Arc::new(GoCell::new(Some({ let __seq = { let __seq_holder = go_os_args().clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(2) as usize].clone() }))));
+        if { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result } {
+        std::panic::panic_any({ let __err_holder = err.clone(); let __err_guard = __err_holder.lock().unwrap(); match __err_guard.as_ref() { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__err) => Box::new(Arc::new(GoCell::new(Some(__err.clone())))) as Box<dyn Any + Send + Sync> } });
+    }
         std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        while { let __tmp_x = { let __recv = reached.clone(); let __recv_ptr: *mut atomic_Int64 = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut atomic_Int64 }; let __result = unsafe { &mut *__recv_ptr }.load(); __result }; let __tmp_y = 0 as i64; __tmp_x == __tmp_y } {
+        while { let __tmp_x = { let __recv = nearTheEnd.clone(); let __recv_ptr: *mut atomic_Int64 = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut atomic_Int64 }; let __result = unsafe { &mut *__recv_ptr }.load(); __result }; let __tmp_y = 0 as i64; __tmp_x == __tmp_y } {
         runtime::gosched();
     };
         loop {
         runtime::g_c();
+        { let __recv = collections.clone(); let __recv_ptr: *mut atomic_Int64 = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut atomic_Int64 }; let __result = unsafe { &mut *__recv_ptr }.add(1 as i64); __result };
     };;
     })) {
         let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
@@ -554,9 +565,9 @@ fn __go_init_globals() {
         std::process::exit(2);
     }
     });
-        std::thread::spawn(move || {
+        let almost_thread = almost.clone(); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        climbs(Arc::new(GoCell::new(Some(0))));
+        climbs(Arc::new(GoCell::new(Some(0))), Arc::new(GoCell::new(Some(almost_thread))));
     })) {
         let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
         eprintln!("panic: {}", __go_panic_text);
@@ -810,17 +821,41 @@ pub fn deep(n: Arc<GoCell<Option<i64>>>) -> i64 {
     };
 }
 
-pub fn climbs(n: Arc<GoCell<Option<i64>>>) -> i64 {
+pub fn climbs(n: Arc<GoCell<Option<i64>>>, almost: Arc<GoCell<Option<i64>>>) -> i64 {
     let mut pad: Arc<GoCell<Option<[i64; 64]>>> = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 64, _>(|_| 0))));
     { let __idx = ({ let __tmp_x = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 64; __tmp_x % __tmp_y }) as usize; let __rhs = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; (*pad.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
-    if { let __tmp_x = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 60000; __tmp_x == __tmp_y } {
-        { let __recv = reached.clone(); let __recv_ptr: *mut atomic_Int64 = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut atomic_Int64 }; let __result = unsafe { &mut *__recv_ptr }.store(1 as i64); __result };
+    if { let __tmp_x = { let __v = (*almost.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 0; __tmp_x == __tmp_y } && { let __tmp_x = { let __tmp_x = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 100; __tmp_x % __tmp_y }; let __tmp_y = 0; __tmp_x == __tmp_y } {
+            println!("{}", format!("{}", { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+        } else if { let __tmp_x = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*almost.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x == __tmp_y } {
+            { let __recv = nearTheEnd.clone(); let __recv_ptr: *mut atomic_Int64 = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut atomic_Int64 }; let __result = unsafe { &mut *__recv_ptr }.store(1 as i64); __result };
+            while { let __tmp_x = { let __recv = collections.clone(); let __recv_ptr: *mut atomic_Int64 = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut atomic_Int64 }; let __result = unsafe { &mut *__recv_ptr }.load(); __result }; let __tmp_y = 0 as i64; __tmp_x == __tmp_y } {
     }
+        }
     return {
-        let __tmp_x = climbs(Arc::new(GoCell::new(Some({ let __tmp_x = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 1; __tmp_x + __tmp_y }))));
+        let __tmp_x =
+            climbs(
+                Arc::new(GoCell::new(Some({ let __tmp_x = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 1; __tmp_x + __tmp_y }))),
+                Arc::new(GoCell::new(Some({ let __arg_holder = almost.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))
+            );
         let __tmp_y = { let __seq = { let __seq_holder = pad.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __tmp_x = ({ let __tmp_x = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 1; __tmp_x + __tmp_y }); let __tmp_y = 64; __tmp_x % __tmp_y }) as usize].clone() };
         __tmp_x + __tmp_y
     };
+}
+
+pub fn deepest() -> i64 {
+    let (mut out, _) = {
+        let __recv = exec::command({ let __seq = { let __seq_holder = go_os_args().clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }, ("climb".to_string(),));
+        let __result = (*__recv.lock().unwrap().as_mut().unwrap()).output();
+        __result
+    };
+    let mut out = { let __slice_header = GoSliceHeader::go_slice_header(&out); Arc::new(GoCell::new(__slice_header)) };
+    let mut lines = strings::fields(Arc::new(GoCell::new(Some({ let __arg_value = String::from_utf8(std::vec::Vec::from((out.lock().unwrap().as_ref().cloned().unwrap_or_default()))).unwrap(); __arg_value }))));
+    let mut lines = { let __slice_header = GoSliceHeader::go_slice_header(&lines); Arc::new(GoCell::new(__slice_header)) };
+    let (mut n, mut err) = strconv::atoi(Arc::new(GoCell::new(Some({ let __arg_value = { let __seq = { let __seq_holder = lines.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __tmp_x = (({ let __len = (*lines.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len }) as i64); let __tmp_y = 1; __tmp_x - __tmp_y }) as usize].clone() }; __arg_value }))));
+    if { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result } {
+        std::panic::panic_any({ let __err_holder = err.clone(); let __err_guard = __err_holder.lock().unwrap(); match __err_guard.as_ref() { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__err) => Box::new(Arc::new(GoCell::new(Some(__err.clone())))) as Box<dyn Any + Send + Sync> } });
+    }
+    n
 }
 
 pub fn wide(n: Arc<GoCell<Option<i64>>>) -> i64 {
@@ -921,6 +956,27 @@ fn main() {
 
     __go_init_all();
     if { let __tmp_x = (({ let __len = ({ let __len_target = { let __field = go_os_args().clone(); __field }; let __len_guard = __len_target.lock().unwrap(); __len_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }); __len }) as i64); let __tmp_y = 1; __tmp_x > __tmp_y } {
+        if {
+            let __tmp_x = { let __seq = { let __seq_holder = go_os_args().clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() };
+            let __tmp_y = "climb".to_string();
+            __tmp_x == __tmp_y
+        } {
+        std::thread::spawn(move || {
+    if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+        climbs(Arc::new(GoCell::new(Some(0))), Arc::new(GoCell::new(Some(0))));
+    })) {
+        let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
+        eprintln!("panic: {}", __go_panic_text);
+        std::process::exit(2);
+    }
+    });
+        {
+    loop {
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    unreachable!();
+    }
+    }
         { let __range_holder = crashes.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for c in __range_values.iter() {
         let c = &c.__go_value_clone();
         if {
@@ -938,6 +994,9 @@ fn main() {
         let c = &c.__go_value_clone();
         let mut out: Arc<GoCell<Option<bytes::buffer::Buffer>>> = Arc::new(GoCell::new(Some(Default::default())));let mut errs: Arc<GoCell<Option<bytes::buffer::Buffer>>> = Arc::new(GoCell::new(Some(Default::default())));
         let mut cmd = exec::command({ let __seq = { let __seq_holder = go_os_args().clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }, ({ let __go_arg = { let __selector_holder = c.name.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }; __go_arg },));
+        if { let __tmp_x = { let __selector_holder = c.name.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }; let __tmp_y = "overflow while another collects".to_string(); __tmp_x == __tmp_y } {
+        { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = (*cmd.lock().unwrap().as_ref().unwrap()).args.clone(); let __append_value = (*strconv::itoa(Arc::new(GoCell::new(Some({ let __tmp_x = { let __tmp_x = deepest(); let __tmp_y = 20; __tmp_x / __tmp_y }; let __tmp_y = 19; __tmp_x * __tmp_y })))).lock().unwrap().as_ref().unwrap()).clone(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *(*cmd.lock().unwrap().as_ref().unwrap()).args.lock().unwrap() = __slice_header; };
+    }
         {
             let __tmp_0 = out.clone();
             let __tmp_1 = errs.clone();
