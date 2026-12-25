@@ -10687,6 +10687,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/text_template_execute"
 }
 
+@test "XFAIL: thousands_of_goroutines_wait_at_once" {
+    run_xfail_test "tests/XFAIL/thousands_of_goroutines_wait_at_once"
+}
+
 @test "XFAIL: time_zones_from_embedded_tzdata" {
     run_xfail_test "tests/XFAIL/time_zones_from_embedded_tzdata"
 }

@@ -114,6 +114,11 @@ jobs:
           timeouts_basic
           XFAIL/finalizers_run_after_collection
           XFAIL/panics_print_the_panics_they_interrupt
+      - name: Thousands of goroutines in release
+        if: ${{ !cancelled() }}
+        env:
+          RULES_PROFILE: release
+        run: tools/rules_fixtures.sh XFAIL/thousands_of_goroutines_wait_at_once
 
   mac-selfhost:
     runs-on: macos-latest
