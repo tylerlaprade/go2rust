@@ -168,7 +168,7 @@ impl Link {
             .bytes();
         o.set_section_data(section, data, u64::from(align));
         if format == BinaryFormat::Coff {
-            cmd.arg("/INCREMENTAL:NO");
+            cmd.args(["/INCREMENTAL:NO", "/OPT:NOICF"]);
             o.set_mangling(object::write::Mangling::None);
         } else {
             cmd.arg("--undefined=go2rust_missing_position_table");
