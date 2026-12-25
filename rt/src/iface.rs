@@ -54,10 +54,6 @@ pub struct Method {
     pub typ: fn() -> &'static Type,
     /// The method value of a receiver, boxed as `typ`, from `f`.
     pub bind: fn(Wrapper, &'static Type, Gc<Val>) -> Gc<Val>,
-    /// The method expression's function type, func(Recv, A…) R, and the
-    /// method expression from `f` (crate::go::MethodFn::expr), when the
-    /// entry knows its receiver type (Method::of).
-    pub expr: Option<(fn() -> &'static Type, fn(Wrapper) -> Gc<Val>)>,
 }
 
 #[derive(Clone, Copy)]
