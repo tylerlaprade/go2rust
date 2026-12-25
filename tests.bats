@@ -10631,6 +10631,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/reserved_prefix_string_literal_goroutines"
 }
 
+@test "XFAIL: returns_report_their_lines_past_removed_code" {
+    run_xfail_test "tests/XFAIL/returns_report_their_lines_past_removed_code"
+}
+
 @test "XFAIL: runtime_coverage_without_cover" {
     run_xfail_test "tests/XFAIL/runtime_coverage_without_cover"
 }
