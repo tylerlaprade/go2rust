@@ -3,12 +3,19 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"os"
+	"runtime"
 	"slices"
 	"strings"
 )
 
 const windowsOutputList = "tools/go-truth/windows-output.txt"
 const windowsSkipList = "tools/go-truth/skipped-windows.txt"
+
+const (
+	nativeGo   = "GO2RUST_NATIVE_GO"
+	unreliable = "unreliable"
+)
 
 type windowsPolicy struct {
 	different, skipped map[string]string
@@ -33,6 +40,14 @@ func windowsRules() (windowsPolicy, []string, error) {
 		}
 	}
 	return windowsPolicy{different, skipped}, problems, nil
+}
+
+func savedOnly() bool {
+	value := os.Getenv(nativeGo)
+	if value != "" && value != unreliable {
+		fatal(fmt.Errorf("%s is %q; the only setting is %s", nativeGo, value, unreliable))
+	}
+	return value == unreliable && runtime.GOOS == "windows"
 }
 
 func windowsDiagnostic(name, entry string) (string, error) {

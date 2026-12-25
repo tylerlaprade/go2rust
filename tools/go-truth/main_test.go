@@ -125,6 +125,31 @@ func TestNativeComparisonRequiresBothAnExplanationAndTheGoBytes(t *testing.T) {
 	}
 }
 
+func TestUnreliableGoRunsOnlyForFixturesThatDifferOnWindows(t *testing.T) {
+	dir := fixture(t, "this is not Go\n", "A\n\x00", "raw_argv_hex = \"41\"\n")
+	policy := windowsPolicy{different: map[string]string{}}
+	c := checker{runs: 1, timeout: 10 * time.Second, windows: &policy, saved: true}
+	t.Setenv("GO_TRUTH_ARGUMENT_TEST", "1")
+	t.Setenv("STATUS", "0")
+	program, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.checkTranslated(dir, program, ""); err != nil {
+		t.Errorf("the saved output was not used: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "expected_output.txt"), []byte("B\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.checkTranslated(dir, program, ""); err == nil || !strings.Contains(err.Error(), "translated program") {
+		t.Errorf("a wrong translated program: %v", err)
+	}
+	policy.different[filepath.Base(dir)] = "native example"
+	if err := c.checkTranslated(dir, program, ""); err == nil || !strings.Contains(err.Error(), "does not build") {
+		t.Errorf("a listed fixture did not run Go: %v", err)
+	}
+}
+
 func TestWindowsSkipRequiresTheRecordedGoFailure(t *testing.T) {
 	const entry = "undefined: syscall.Kill | uses POSIX signal delivery"
 	if err := verifyWindowsSkip("signals", entry, &buildFailure{fmt.Errorf("exit status 1"), "main.go:17: undefined: syscall.Kill"}); err != nil {

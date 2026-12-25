@@ -48,7 +48,10 @@ func main() {
 	if *runs < 1 || *jobs < 1 {
 		fatal(errors.New("-runs and -jobs must be positive"))
 	}
-	c := checker{runs: *runs, timeout: *timeout, write: *write}
+	c := checker{runs: *runs, timeout: *timeout, write: *write, saved: savedOnly()}
+	if c.saved && c.write {
+		fatal(fmt.Errorf("-write needs Go's own output, which %s=%s rules out", nativeGo, unreliable))
+	}
 	source := flag.Arg(0)
 	if *program != "" {
 		source = absolute(source)
@@ -108,6 +111,9 @@ func main() {
 	problems = append(problems, c.all(fixtures, *jobs)...)
 	for _, problem := range problems {
 		fmt.Println(problem)
+	}
+	if c.saved {
+		fmt.Printf("only fixtures listed in %s ran with Go: %s=%s\n", windowsOutputList, nativeGo, unreliable)
 	}
 	if c.windows != nil {
 		fmt.Printf("%d fixtures checked with %s for Windows, %d problems\n", len(fixtures), goVersion(), len(problems))
@@ -188,6 +194,7 @@ type checker struct {
 	timeout time.Duration
 	write   bool
 	windows *windowsPolicy
+	saved   bool
 }
 
 func (c checker) all(fixtures []string, jobs int) []string {
@@ -284,6 +291,9 @@ func (c checker) reference(dir string, s settings) ([]byte, error) {
 	}
 	empty := len(expected) == 0
 	expected = s.comparable(expected)
+	if c.saved && c.windows.different[filepath.Base(dir)] == "" {
+		return expected, nil
+	}
 	actual, err := c.goOutput(dir, s)
 	if err != nil {
 		return nil, err

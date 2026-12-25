@@ -16,5 +16,6 @@ Write-Host "Windows x64 exception context is $context bytes"
 $stackSystem = 4096
 $dispatch = 2048
 if ($context + $dispatch -gt $stackSystem) {
-  throw "Windows needs more stack for exceptions than Go reserves on this runner. Run the entire job on a compatible x64 host. See https://go.dev/issue/81238"
+  "GO2RUST_NATIVE_GO=unreliable" >> $env:GITHUB_ENV
+  Write-Host "::warning::Go can corrupt its own memory on this runner (https://go.dev/issue/81238), so fixtures are compared with expected_output.txt"
 }
