@@ -365,6 +365,7 @@ pub(crate) struct Panicking {
     recovered: bool,
     began_in: usize,
     unrecovered: Option<Unrecovered>,
+    running: Option<RunningGoCode>,
 }
 
 impl Panicking {
@@ -373,7 +374,7 @@ impl Panicking {
         let unrecovered = (!goexit).then(Unrecovered::new);
         panics(|s| {
             let mut s = s.borrow_mut();
-            s.push(Panicking { value, goexit, recovered: false, began_in, unrecovered });
+            s.push(Panicking { value, goexit, recovered: false, began_in, unrecovered, running: None });
             s.len() - 1
         })
     }
@@ -556,13 +557,22 @@ pub struct Defers {
     range: Cell<Option<RangeDefers>>,
     outer: *const Defers,
     depth: usize,
+    #[cfg(not(go_recovers_by_unwinding))]
+    landing: crate::landing::Landing,
+}
+
+enum Left {
+    Returned,
+    #[cfg(not(go_recovers_by_unwinding))]
+    Landed,
+    Unwound(Box<dyn Any + Send>),
 }
 
 impl Defers {
     #[inline]
     fn inside(local: &'static crate::sched::Local) -> Defers {
         let outer = local.defers.get();
-        Defers { local, first: UnsafeCell::new(std::mem::MaybeUninit::uninit()), has_first: Cell::new(false), more: RefCell::new(Vec::new()), range: Cell::new(None), outer, depth: depth_of(outer) + 1 }
+        Defers { local, first: UnsafeCell::new(std::mem::MaybeUninit::uninit()), has_first: Cell::new(false), more: RefCell::new(Vec::new()), range: Cell::new(None), outer, depth: depth_of(outer) + 1, #[cfg(not(go_recovers_by_unwinding))] landing: crate::landing::Landing::new() }
     }
 
     #[inline]
@@ -620,19 +630,37 @@ impl Defers {
         })
     }
 
-    fn caught(&self, p: Box<dyn Any + Send>) -> Result<(), Box<dyn Any + Send>> {
+    #[cfg(go_recovers_by_unwinding)]
+    fn leave(&self, f: impl FnOnce()) -> Left {
+        catch(f).map_or_else(Left::Unwound, |()| Left::Returned)
+    }
+
+    #[cfg(not(go_recovers_by_unwinding))]
+    #[inline]
+    fn leave(&self, f: impl FnOnce()) -> Left {
+        match self.landing.run(|| catch(f)) {
+            Some(Ok(())) => Left::Returned,
+            Some(Err(p)) => Left::Unwound(p),
+            None => Left::Landed,
+        }
+    }
+
+    fn run_the_rest(&self) -> Left {
+        self.local.defers.set(self);
+        self.leave(|| run_defers(self))
+    }
+
+    fn caught(&self, p: Box<dyn Any + Send>) -> Left {
         match p.downcast::<Unwinding>() {
-            Ok(u) if matches!(*u, Unwinding::ReturningFrom { depth } if depth == self.depth) => {
-                self.local.defers.set(self);
-                catch(|| run_defers(self))
-            }
+            #[cfg(go_recovers_by_unwinding)]
+            Ok(u) if matches!(*u, Unwinding::ReturningFrom { depth } if depth == self.depth) => self.run_the_rest(),
             Ok(u) => {
                 self.local.defers.set(self.outer);
                 resume_unwind(u)
             }
             Err(p) => {
                 self.local.defers.set(self);
-                catch(|| start_panic(internal_error(p)))
+                self.leave(|| start_panic(internal_error(p)))
             }
         }
     }
@@ -663,12 +691,17 @@ fn depth_of(d: *const Defers) -> usize {
 pub fn defer_scope(body: impl FnOnce(&Defers)) {
     let d = Defers::inside(crate::sched::local());
     d.local.defers.set(&d);
-    let mut r = catch(|| {
+    let mut left = d.leave(|| {
         body(&d);
         run_defers(&d)
     });
-    while let Err(p) = r {
-        r = d.caught(p);
+    loop {
+        left = match left {
+            Left::Returned => break,
+            #[cfg(not(go_recovers_by_unwinding))]
+            Left::Landed => d.run_the_rest(),
+            Left::Unwound(p) => d.caught(p),
+        }
     }
     d.local.defers.set(d.outer);
 }
@@ -720,6 +753,14 @@ impl RangeDefers {
         }
     }
 
+    fn take(self) -> Vec<RangeCall> {
+        let RangeCalls { mut calls, range } = std::mem::take(&mut *self.state());
+        if let Some(skipped) = range {
+            calls.extend(skipped.take());
+        }
+        calls
+    }
+
     /// Moves the deferred calls to the function's list when the guard
     /// drops: when the range ends, also by a panic.
     pub fn flush_on_drop<'a>(&self, d: &'a Defers) -> FlushDefers<'a> {
@@ -746,7 +787,7 @@ pub struct FlushDefers<'a> {
 
 impl Drop for FlushDefers<'_> {
     fn drop(&mut self) {
-        let calls = std::mem::take(&mut self.from.state().calls);
+        let calls = self.from.take();
         match &self.to {
             DeferTarget::Function(d) => {
                 d.range.set(None);
@@ -813,9 +854,12 @@ fn run_deferred_calls(panic: usize) -> Option<usize> {
             if let Some(callee) = call.callee {
                 arm(Callee::Name(callee));
             }
-            let running = panics(|s| s.borrow()[panic].unrecovered.as_ref().map(Unrecovered::runs_go_code));
+            panics(|s| {
+                let p = &mut s.borrow_mut()[panic];
+                p.running = p.unrecovered.as_ref().map(Unrecovered::runs_go_code);
+            });
             call.run();
-            drop(running);
+            panics(|s| s.borrow_mut()[panic].running = None);
             disarm();
             if panics(|s| s.borrow()[panic].recovered) {
                 return Some(d.depth);
@@ -843,7 +887,7 @@ fn start_panic(value: Iface) -> ! {
     }
 }
 
-#[cfg(go_reports_skipped_drops)]
+#[cfg(any(go_reports_skipped_drops, not(go_recovers_by_unwinding)))]
 fn scope_at(depth: usize) -> *const Defers {
     let mut at = innermost();
     while let Some(d) = unsafe { at.as_ref() }.filter(|d| d.depth != depth) {
@@ -871,6 +915,10 @@ fn return_from(depth: usize) -> ! {
     #[cfg(go_reports_skipped_drops)]
     if let Unwinding::ReturningFrom { depth } = to {
         crate::skipped_drops::report_frames_below(scope_at(depth));
+    }
+    #[cfg(not(go_recovers_by_unwinding))]
+    if let Unwinding::ReturningFrom { depth } = to {
+        unsafe { (*scope_at(depth)).landing.land() }
     }
     resume_unwind(Box::new(to))
 }
