@@ -1,9 +1,8 @@
 name: Windows fixtures
 
 on:
-  schedule:
-    - cron: "37 3 * * *"
-  workflow_dispatch:
+  push:
+    branches: [cw/windows-landing]
 
 permissions:
   contents: read
@@ -12,18 +11,65 @@ concurrency:
   group: ${{ github.workflow }}
 
 jobs:
-  fixtures:
+  integrated:
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
+        os: [windows-2022, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        env:
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: core.symlinks
+          GIT_CONFIG_VALUE_0: "true"
+      - uses: ./.github/actions/rules-setup
+        id: setup
+      - name: Runtime startup, error paths and first deadline
+        run: |
+          cd rt
+          cargo test --no-fail-fast > "$RUNNER_TEMP/runtime.txt" 2>&1 || { tail -45 "$RUNNER_TEMP/runtime.txt"; exit 1; }
+          grep -E 'thread IDs|test .* ok' "$RUNNER_TEMP/runtime.txt"
+      - name: Check the merged Windows packages
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: |
+          go test ./tools/fresh-crates ./cmd/go2rust-rules -run 'Test(FirstClassPorts|ReadmeTargets|Windows|RelativeCache)'
+          export RULES_WORK="$RUNNER_TEMP/dev"
+          export RULES_TARGETS=windows/$(go env GOARCH)
+          tools/rules_fixtures.sh XFAIL/nil_function_called_after_its_arguments XFAIL/methods_with_their_own_type_parameters XFAIL/call_stacks_report_go_positions defer_method_receiver_evaluated_early XFAIL/unsafe_slice_and_string_checks runtime_errors_recovered_as_error_values XFAIL/runtime_error_types_and_pinner
+      - name: Compare Go source positions in place, after editing and after moving
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: |
+          tools/rules_cross.sh translate "$RUNNER_TEMP/translated"
+          go run ./tools/positions "$RUNNER_TEMP/translated/out/positions" > "$RUNNER_TEMP/lines.log" 2>&1 || { tail -18 "$RUNNER_TEMP/lines.log"; exit 1; }
+          cat "$RUNNER_TEMP/lines.log"
+      - uses: actions/upload-artifact@v4
+        if: ${{ failure() && steps.setup.outcome == 'success' }}
+        with:
+          name: checks-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/runtime.txt
+            ${{ runner.temp }}/lines.log
+            ${{ runner.temp }}/dev/logs
+          retention-days: 2
+  fixtures:
+    needs: integrated
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
         profile: [dev, release]
-        os: [windows-latest, windows-11-arm]
+        os: [windows-2022, windows-11-arm]
     uses: ./.github/workflows/fixtures.yml
     with:
       os: ${{ matrix.os }}
       profile: ${{ matrix.profile }}
       shards: "[0, 1, 2, 3, 4, 5, 6, 7]"
-      at-once: 1
+      at-once: 2
       minutes: 330
       selfhost: ${{ matrix.profile == 'dev' }}
