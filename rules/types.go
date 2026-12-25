@@ -2,6 +2,7 @@ package rules
 
 import (
 	"fmt"
+	"go/ast"
 	"go/types"
 	"hash/fnv"
 	"sort"
@@ -675,6 +676,16 @@ func (e *Emitter) typeLinks() []types.Type {
 	seenNamed := map[*types.Named]bool{}
 	visited := map[types.Type]bool{}
 	var visit func(t types.Type)
+	visitMethods := func(n int, method func(int) *types.Func) {
+		for i := range n {
+			m := method(i)
+			sig := m.Signature()
+			_, ofInterface := sig.Recv().Type().Underlying().(*types.Interface)
+			if (m.Exported() || ofInterface) && sig.TypeParams().Len() == 0 {
+				visit(types.NewSignatureType(nil, nil, nil, sig.Params(), sig.Results(), sig.Variadic()))
+			}
+		}
+	}
 	visit = func(t types.Type) {
 		t = types.Unalias(t)
 		if visited[t] {
@@ -725,11 +736,18 @@ func (e *Emitter) typeLinks() []types.Type {
 			if ifaceShaped(t) {
 				add()
 			}
+			visitMethods(t.NumMethods(), t.Method)
 		case *types.Named:
-			if seenNamed[t] || t.Obj().Pkg() != e.pkg {
+			if seenNamed[t] {
 				return
 			}
 			seenNamed[t] = true
+			if t.Obj().Pkg() == e.pkg || t.TypeArgs().Len() > 0 {
+				visitMethods(t.NumMethods(), t.Method)
+			}
+			if t.Obj().Pkg() != e.pkg {
+				return
+			}
 			// A struct or interface literal a type declaration spells is
 			// the named type's, not a type of its own: its parts are.
 			switch u := t.Underlying().(type) {
@@ -738,9 +756,7 @@ func (e *Emitter) typeLinks() []types.Type {
 					visit(u.Field(i).Type())
 				}
 			case *types.Interface:
-				for i := 0; i < u.NumMethods(); i++ {
-					visit(u.Method(i).Type())
-				}
+				visitMethods(u.NumMethods(), u.Method)
 			default:
 				visit(u)
 			}
@@ -754,15 +770,28 @@ func (e *Emitter) typeLinks() []types.Type {
 			}
 		}
 	}
-	for _, tv := range e.facts.Types.Types {
+	called := map[ast.Expr]bool{}
+	for x := range e.facts.Types.Types {
+		if call, ok := x.(*ast.CallExpr); ok {
+			callee := ast.Unparen(call.Fun)
+			called[callee] = e.namesPlainFunction(callee)
+		}
+	}
+	for x, tv := range e.facts.Types.Types {
 		// A builtin's operand is no value: the signature go/types
 		// records for one call of it is the type of nothing.
 		if tv.IsBuiltin() || tv.IsType() && declared[tv.Type] {
 			continue
 		}
+		if called[ast.Unparen(x)] {
+			continue
+		}
 		visit(tv.Type)
 	}
 	for _, obj := range e.facts.Types.Defs {
+		if _, isFunc := obj.(*types.Func); isFunc {
+			continue
+		}
 		if obj != nil && obj.Pkg() == e.pkg {
 			visit(obj.Type())
 		}
@@ -772,6 +801,18 @@ func (e *Emitter) typeLinks() []types.Type {
 		out = append(out, seen[k])
 	}
 	return out
+}
+
+func (e *Emitter) namesPlainFunction(x ast.Expr) bool {
+	id, _ := x.(*ast.Ident)
+	if sel, ok := x.(*ast.SelectorExpr); ok {
+		id = sel.Sel
+	}
+	if id == nil {
+		return false
+	}
+	fn, ok := e.facts.Types.Uses[id].(*types.Func)
+	return ok && fn.Signature().TypeParams().Len() == 0
 }
 
 // mentionsNative reports a type that mentions a named type of a package

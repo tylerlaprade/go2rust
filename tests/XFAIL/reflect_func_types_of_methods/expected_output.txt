@@ -1,0 +1,14 @@
+true func(main.point, int8) (main.point, bool)
+true func(int16, ...string)
+true func(int32) (float32, main.point)
+true true func(int32, [3]uint16) bool
+true func([4]uint16)
+true func(int64, uint16) main.box[int64]
+true
+true func(main.point, main.hook) uint8
+map[{5 2}:4] true func(uint32, []main.point) map[main.point]uint32
+2 true
+[2 5]
+map[{9 9}:7]
+func(string, string) (string, uint64)
+1 2
