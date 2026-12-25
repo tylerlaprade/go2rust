@@ -9823,6 +9823,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/cyclic_garbage_is_collected"
 }
 
+@test "XFAIL: deadlock_is_reported_once" {
+    run_xfail_test "tests/XFAIL/deadlock_is_reported_once"
+}
+
 @test "XFAIL: deep_recursion_on_main_and_goroutines" {
     run_xfail_test "tests/XFAIL/deep_recursion_on_main_and_goroutines"
 }
@@ -10655,6 +10659,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/reserved_prefix_string_literal_goroutines"
 }
 
+@test "XFAIL: returns_from_ranges_over_functions_set_results_first" {
+    run_xfail_test "tests/XFAIL/returns_from_ranges_over_functions_set_results_first"
+}
+
 @test "XFAIL: returns_report_their_lines_past_removed_code" {
     run_xfail_test "tests/XFAIL/returns_report_their_lines_past_removed_code"
 }
@@ -10685,6 +10693,10 @@ run_xfail_test() {
 
 @test "XFAIL: self_referring_generic_types" {
     run_xfail_test "tests/XFAIL/self_referring_generic_types"
+}
+
+@test "XFAIL: several_goroutines_start_programs" {
+    run_xfail_test "tests/XFAIL/several_goroutines_start_programs"
 }
 
 @test "XFAIL: shift_counts_untyped_constants" {
@@ -10753,6 +10765,10 @@ run_xfail_test() {
 
 @test "XFAIL: thousands_of_goroutines_wait_at_once" {
     run_xfail_test "tests/XFAIL/thousands_of_goroutines_wait_at_once"
+}
+
+@test "XFAIL: threads_end_while_the_collector_runs" {
+    run_xfail_test "tests/XFAIL/threads_end_while_the_collector_runs"
 }
 
 @test "XFAIL: time_zones_from_embedded_tzdata" {

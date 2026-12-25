@@ -257,8 +257,11 @@ func (a *funcAnalysis) visit(n ast.Node) bool {
 				a.fn.HasDefer = true
 			}
 			if lit.HasReturn {
-				// So does a return.
+				// So does a return, which assigns its results.
 				a.fn.HasReturn = true
+				for _, v := range a.fn.Results {
+					a.assigned[v]++
+				}
 			}
 			if n.Tok != token.DEFINE {
 				// for k, v = range f: the body assigns k and v, and uses
@@ -343,9 +346,9 @@ func (a *funcAnalysis) visit(n ast.Node) bool {
 				a.assigned[v]++
 			}
 		}
-		if _, ok := a.fn.Node.(*ast.RangeStmt); ok && len(n.Results) == 0 {
-			// A bare return in a range over a function reads the named
-			// results of the function it returns from.
+		if _, ok := a.fn.Node.(*ast.RangeStmt); ok {
+			// A return in a range over a function assigns or reads the
+			// named results of the function it returns from.
 			for _, v := range a.fn.Results {
 				if !a.own[v] && !containsVar(a.fn.Captures, v) {
 					a.fn.Captures = append(a.fn.Captures, v)

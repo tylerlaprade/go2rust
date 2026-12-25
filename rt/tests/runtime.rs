@@ -51,6 +51,33 @@ thread_local! {
     static HELD: [Cell<*mut u8>; 100] = const { [const { Cell::new(std::ptr::null_mut()) }; 100] };
 }
 
+struct CollectsWhenDropped(Vec<Box<usize>>);
+
+static KEPT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+impl Drop for CollectsWhenDropped {
+    fn drop(&mut self) {
+        gort::gc::collect();
+        let others: Vec<Box<usize>> = (0..self.0.len()).map(|_| Box::new(usize::MAX)).collect();
+        let kept = self.0.iter().enumerate().filter(|(i, held)| ***held == *i).count();
+        assert_eq!(others.len(), self.0.len());
+        KEPT.fetch_add(kept, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+fn a_thread_that_ends_keeps_its_state_until_it_drops_it() {
+    thread_local! {
+        static HELD: std::cell::RefCell<Option<CollectsWhenDropped>> = const { std::cell::RefCell::new(None) };
+    }
+    for _ in 0..10 {
+        gort::gc::spawn(1 << 20, || {
+            HELD.with(|h| *h.borrow_mut() = Some(CollectsWhenDropped((0..1000).map(Box::new).collect())));
+        })
+        .join();
+    }
+    assert_eq!(KEPT.load(std::sync::atomic::Ordering::SeqCst), 10_000);
+}
+
 #[inline(never)]
 fn held_and_dropped() -> (Vec<gort::gc::Weak>, Vec<gort::gc::Weak>) {
     let object = || Box::into_raw(Box::new([7u8; 64])) as *mut u8;
@@ -811,6 +838,7 @@ fn main() {
         #[cfg(windows)]
         ("first_io_deadline", windows::first_io_deadline),
         ("aligned_allocations_survive_neighbor_frees", aligned_allocations_survive_neighbor_frees),
+        ("a_thread_that_ends_keeps_its_state_until_it_drops_it", a_thread_that_ends_keeps_its_state_until_it_drops_it),
         ("arrays_larger_than_the_stack", arrays_larger_than_the_stack), ("append_with_spare_capacity", append_with_spare_capacity), ("append_shared_storage", append_shared_storage), ("grown_slices_are_zero_past_their_length", grown_slices_are_zero_past_their_length), ("collections_wait_for_as_much_garbage_as_gos", collections_wait_for_as_much_garbage_as_gos), ("dividing_by_constants_matches_the_processor", dividing_by_constants_matches_the_processor), ("copying_shared_storage", copying_shared_storage), ("profile_stacks_share_the_record", profile_stacks_share_the_record), ("switches_there_and_back", switches_there_and_back), ("thread_locals_hold_objects", thread_locals_hold_objects), #[cfg(target_os = "macos")] ("variadic_c_functions_get_their_arguments", variadic_c_functions_get_their_arguments), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("threads_agree_on_a_methods_name", abi_data::threads_agree_on_a_methods_name), ("function_objects", function_objects), ("only_this_thread_rs_reaches_a_thread_directly", only_this_thread_rs_reaches_a_thread_directly), ("no_wait_hides_its_registers_from_the_collector", no_wait_hides_its_registers_from_the_collector), ("self_referring_generic_types_are_described", self_referring_generic_types_are_described), ("named_descriptors_keep_their_identity", named_descriptors_keep_their_identity), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
     thread_locals_hold_objects();
     let filter = std::env::args().nth(1).filter(|a| !a.starts_with('-'));

@@ -60,6 +60,26 @@ fn owned(handle: HANDLE) -> OwnedHandle {
     unsafe { OwnedHandle::from_raw_handle(handle) }
 }
 
+this_thread! {
+    static ON_THREAD_DETACH: std::cell::Cell<Option<extern "C" fn()>> = const { std::cell::Cell::new(None) };
+}
+
+pub(crate) fn after_thread_locals_drop(f: extern "C" fn()) {
+    ON_THREAD_DETACH.set(Some(f));
+}
+
+#[used]
+#[link_section = ".CRT$XLY"]
+static THREAD_DETACH: unsafe extern "system" fn(*mut c_void, u32, *mut c_void) = thread_detach;
+
+unsafe extern "system" fn thread_detach(_: *mut c_void, reason: u32, _: *mut c_void) {
+    if reason == windows_sys::Win32::System::SystemServices::DLL_THREAD_DETACH {
+        if let Some(f) = ON_THREAD_DETACH.with(std::cell::Cell::take) {
+            f();
+        }
+    }
+}
+
 pub struct Thread(OwnedHandle);
 
 pub(crate) fn spawn(stack: usize, arg: *mut c_void) -> Thread {

@@ -1,0 +1,11 @@
+[package]
+name = "returns_from_ranges_over_functions_set_results_first"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "returns_from_ranges_over_functions_set_results_first"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

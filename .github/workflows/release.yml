@@ -54,7 +54,10 @@ jobs:
         run: >-
           tools/rules_fixtures.sh
           goroutines_run_beside_one_collecting_in_a_loop
+          XFAIL/threads_end_while_the_collector_runs
           XFAIL/recover_works_when_a_goroutine_changes_threads
+          XFAIL/deadlock_is_reported_once
+          XFAIL/several_goroutines_start_programs
           XFAIL/similar_statements_report_their_own_lines
           XFAIL/identical_functions_and_tails_report_their_own_lines
           XFAIL/deferred_calls_report_the_return_line
@@ -64,6 +67,7 @@ jobs:
           XFAIL/deferred_literals_in_recursion_see_their_own_frames
           XFAIL/runtime_panics_let_go_of_their_locks
           XFAIL/random_panics_and_recovers
+          XFAIL/returns_from_ranges_over_functions_set_results_first
           XFAIL/generic_closures_and_range_bodies_report_go_lines
           channel_close_and_select_semantics
           channel_range_values_changed_in_their_bodies

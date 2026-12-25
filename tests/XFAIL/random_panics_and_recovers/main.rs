@@ -1398,7 +1398,11 @@ impl world {
         } else if _switch_val == (9) {
             { let __recv = w.clone(); let __recv_ptr = go_hint_receiver_mut(&__recv); let __result = unsafe { &mut *__recv_ptr }.named(); __result };
         } else if _switch_val == (10) || _switch_val == (11) {
-            { let __recv = w.clone(); let __recv_ptr = go_hint_receiver_mut(&__recv); let __result = unsafe { &mut *__recv_ptr }.ranges(); __result };
+            { let __method_args = (
+    Arc::new(GoCell::new(Some("ranged %d".to_string()))),
+    Arc::new(GoCell::new(Some(vec![
+        Box::new({ let __recv = w.clone(); let __recv_ptr = go_hint_receiver_mut(&__recv); let __result = unsafe { &mut *__recv_ptr }.ranges(); __result }) as Box<dyn Any + Send + Sync>,
+    ]))),); { let __recv = w.clone(); let __recv_ptr = go_receiver_ptr_mut(&__recv); let __result = unsafe { &mut *__recv_ptr }.say(__method_args.0, __method_args.1); __result } };
         } else if _switch_val == (12) {
             { let __method_args = (
     Arc::new(GoCell::new(Some("result %d".to_string()))),
@@ -1461,7 +1465,7 @@ impl world {
         } else if _switch_val == (9) {
             self.named();
         } else if _switch_val == (10) || _switch_val == (11) {
-            self.ranges();
+            { let __method_arg0 = Arc::new(GoCell::new(Some("ranged %d".to_string()))); self.say(__method_arg0, Arc::new(GoCell::new(Some(vec![Box::new(self.ranges()) as Box<dyn Any + Send + Sync>])))) };
         } else if _switch_val == (12) {
             { let __method_arg0 = Arc::new(GoCell::new(Some("result %d".to_string()))); self.say(__method_arg0, Arc::new(GoCell::new(Some(vec![Box::new(self.result()) as Box<dyn Any + Send + Sync>])))) };
         } else if _switch_val == (13) {
@@ -2371,14 +2375,20 @@ impl world {
     }
 
     ///go:noinline
-    pub fn seq(&mut self, n: Arc<GoCell<Option<i64>>>) -> iter::r#mod::Seq<i64> {
+    pub fn ended(&self, result: Arc<GoCell<Option<i64>>>) {
+        { let mut guard = result.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
+        self.say(Arc::new(GoCell::new(Some("seq end %d".to_string()))), Arc::new(GoCell::new(Some(vec![{ let __arg_value = Box::new({ let __v = (*result.lock().unwrap().as_ref().unwrap()).clone(); __v }) as Box<dyn Any + Send + Sync>; __arg_value }]))));
+    }
+
+    ///go:noinline
+    pub fn seq(&mut self, n: Arc<GoCell<Option<i64>>>, result: Arc<GoCell<Option<i64>>>) -> iter::r#mod::Seq<i64> {
         if let Some(mut w) = go_take_receiver_handle::<Self>(self as *const Self as usize) {
-        let n_closure_clone = n.clone(); let w_closure_clone = w.clone(); return Arc::new(GoCell::new(Some(Arc::new(move |r#yield: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> bool + Send + Sync>>>>| {
+        let n_closure_clone = n.clone(); let result_closure_clone = result.clone(); let w_closure_clone = w.clone(); return Arc::new(GoCell::new(Some(Arc::new(move |r#yield: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> bool + Send + Sync>>>>| {
         let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
         let __go_previous_panic_hook = go_silence_panic_hook();
         let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let w_defer_captured = w_closure_clone.clone(); __defer_stack.push(Box::new(move || {
-        { let __recv = w_defer_captured.clone(); let __recv_ptr = go_receiver_ptr_mut(&__recv); let __result = unsafe { &mut *__recv_ptr }.say(Arc::new(GoCell::new(Some("seq end".to_string()))), Arc::new(GoCell::new(Some(vec![])))); __result };
+        let result_defer_captured = result_closure_clone.clone(); let w_defer_captured = w_closure_clone.clone(); __defer_stack.push(Box::new(move || {
+        { let __recv = w_defer_captured.clone(); let __recv_ptr = go_receiver_ptr_mut(&__recv); let __result = unsafe { &mut *__recv_ptr }.ended(result_defer_captured.clone()); __result };
     }));
         if { let __tmp_x = { let __recv = (*w_closure_clone.lock().unwrap().as_ref().unwrap()).r.clone(); let __recv_ptr: *const math_rand_v2::r#mod::Rand = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const math_rand_v2::r#mod::Rand }; let __result = unsafe { &*__recv_ptr }.int_n(Arc::new(GoCell::new(Some(3)))); __result }; let __tmp_y = 0; __tmp_x == __tmp_y } {
         let w_defer_captured = w_closure_clone.clone(); __defer_stack.push(Box::new(move || {
@@ -2426,13 +2436,13 @@ impl world {
         }
     }) as Arc<dyn Fn(Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> bool + Send + Sync>>>>) -> () + Send + Sync>)));
         } else {
-        let n_closure_clone = n.clone(); let mut w_closure_clone = (*self).clone(); return Arc::new(GoCell::new(Some(Arc::new(move |r#yield: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> bool + Send + Sync>>>>| {
+        let n_closure_clone = n.clone(); let result_closure_clone = result.clone(); let mut w_closure_clone = (*self).clone(); return Arc::new(GoCell::new(Some(Arc::new(move |r#yield: Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> bool + Send + Sync>>>>| {
         let mut w_closure_clone = w_closure_clone.clone();
         let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
         let __go_previous_panic_hook = go_silence_panic_hook();
         let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let mut w_defer_captured = w_closure_clone.clone(); __defer_stack.push(Box::new(move || {
-        w_defer_captured.say(Arc::new(GoCell::new(Some("seq end".to_string()))), Arc::new(GoCell::new(Some(vec![]))));
+        let result_defer_captured = result_closure_clone.clone(); let mut w_defer_captured = w_closure_clone.clone(); __defer_stack.push(Box::new(move || {
+        w_defer_captured.ended(result_defer_captured.clone());
     }));
         if { let __tmp_x = { let __recv = w_closure_clone.r.clone(); let __recv_ptr: *const math_rand_v2::r#mod::Rand = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const math_rand_v2::r#mod::Rand }; let __result = unsafe { &*__recv_ptr }.int_n(Arc::new(GoCell::new(Some(3)))); __result }; let __tmp_y = 0; __tmp_x == __tmp_y } {
         let mut w_defer_captured = w_closure_clone.clone(); __defer_stack.push(Box::new(move || {
@@ -2482,8 +2492,10 @@ impl world {
         }
     }
 
-    pub fn ranges(&mut self) {
+    pub fn ranges(&mut self) -> i64 {
         let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
+
+    let mut result: Arc<GoCell<Option<i64>>> = Arc::new(GoCell::new(Some(0)));
 
         if let Some(mut w) = go_take_receiver_handle::<Self>(self as *const Self as usize) {
         let __go_previous_panic_hook = go_silence_panic_hook();
@@ -2503,6 +2515,7 @@ impl world {
     }) as Arc<dyn Fn() -> () + Send + Sync>))); let __f: Arc<dyn Fn() -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() };
     }));
             let mut __rf_done_1: Arc<GoCell<Option<bool>>> = Arc::new(GoCell::new(Some(false)));
+            let mut __rf_result_1_0: Arc<GoCell<Option<[i64; 1]>>> = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 1, _>(|_| 0))));
             let mut __rf_defers_1: Arc<GoCell<Option<[Vec<Arc<GoCell<Option<Arc<dyn Fn() -> () + Send + Sync>>>>>; 1]>>> = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 1, _>(|_| Vec::nil()))));
             let __rf_defers_1_defer_captured = __rf_defers_1.clone(); __defer_stack.push(Box::new(move || {
         { let __f_holder = Arc::new(GoCell::new(Some(Arc::new(move || {
@@ -2543,8 +2556,11 @@ impl world {
         }
     }) as Arc<dyn Fn() -> () + Send + Sync>))); let __f: Arc<dyn Fn() -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() };
     }));
-            let __rf_defers_1_closure_clone = __rf_defers_1.clone(); let mut __rf_done_1_closure_clone = __rf_done_1.clone(); let id_closure_clone = id.clone(); let w_closure_clone = w.clone(); { let __f_holder = { let __method_args = (Arc::new(GoCell::new(Some({ let __tmp_x = 1; let __tmp_y = { let __recv = (*w_closure_clone.lock().unwrap().as_ref().unwrap()).r.clone(); let __recv_ptr: *const math_rand_v2::r#mod::Rand = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const math_rand_v2::r#mod::Rand }; let __result = unsafe { &*__recv_ptr }.int_n(Arc::new(GoCell::new(Some(3)))); __result }; __tmp_x + __tmp_y }))),); { let __recv = w_closure_clone.clone(); let __recv_ptr = go_hint_receiver_mut(&__recv); let __result = unsafe { &mut *__recv_ptr }.seq(__method_args.0); __result } }; let __f: Arc<dyn Fn(Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> bool + Send + Sync>>>>) -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(Arc::new(GoCell::new(Some({ let w_closure_clone_closure_clone = w_closure_clone.clone(); Arc::new(move |__rf_param_1_0: Arc<GoCell<Option<i64>>>| -> bool {
+            let __rf_defers_1_closure_clone = __rf_defers_1.clone(); let mut __rf_done_1_closure_clone = __rf_done_1.clone(); let __rf_result_1_0_closure_clone = __rf_result_1_0.clone(); let id_closure_clone = id.clone(); let mut result_closure_clone = result.clone(); let w_closure_clone = w.clone(); { let __f_holder = { let __method_args = (
+    Arc::new(GoCell::new(Some({ let __tmp_x = 1; let __tmp_y = { let __recv = (*w_closure_clone.lock().unwrap().as_ref().unwrap()).r.clone(); let __recv_ptr: *const math_rand_v2::r#mod::Rand = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const math_rand_v2::r#mod::Rand }; let __result = unsafe { &*__recv_ptr }.int_n(Arc::new(GoCell::new(Some(3)))); __result }; __tmp_x + __tmp_y }))),
+    result_closure_clone.clone(),); { let __recv = w_closure_clone.clone(); let __recv_ptr = go_hint_receiver_mut(&__recv); let __result = unsafe { &mut *__recv_ptr }.seq(__method_args.0, __method_args.1); __result } }; let __f: Arc<dyn Fn(Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> bool + Send + Sync>>>>) -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(Arc::new(GoCell::new(Some({ let mut result_closure_clone_closure_clone = result_closure_clone.clone(); let w_closure_clone_closure_clone = w_closure_clone.clone(); Arc::new(move |__rf_param_1_0: Arc<GoCell<Option<i64>>>| -> bool {
         let mut __rf_done_1_closure_clone = __rf_done_1_closure_clone.clone();
+        let mut result_closure_clone_closure_clone = result_closure_clone_closure_clone.clone();
         let mut i = { let __owned = __rf_param_1_0.lock().unwrap().as_ref().unwrap().clone(); Arc::new(GoCell::new(Some(__owned))) };
         let i_closure_clone = i.clone(); let id_closure_clone_closure_clone = id_closure_clone.clone(); let w_closure_clone_closure_clone_closure_clone = w_closure_clone_closure_clone.clone(); let mut __rf_call_1_1 = Arc::new(GoCell::new(Some({ let w_closure_clone_closure_clone_closure_clone_closure_clone = w_closure_clone_closure_clone_closure_clone.clone(); Arc::new(move || {
         let i_closure_clone_closure_clone = i_closure_clone.clone(); let id_closure_clone_closure_clone_closure_clone = id_closure_clone_closure_clone.clone(); let w_closure_clone_closure_clone_closure_clone_closure_clone_closure_clone = w_closure_clone_closure_clone_closure_clone_closure_clone.clone(); { let __f_holder = Arc::new(GoCell::new(Some({ let w_closure_clone_closure_clone_closure_clone_closure_clone_closure_clone_closure_clone = w_closure_clone_closure_clone_closure_clone_closure_clone_closure_clone.clone(); Arc::new(move || {
@@ -2555,7 +2571,8 @@ impl world {
         { let __idx = (0) as usize; let __rhs = { let __append_idx = (0) as usize; let __append_value = Arc::new(GoCell::new({ let __func_value = (*__rf_call_1_1.lock().unwrap()).clone(); __func_value })); let mut __appended = (*__rf_defers_1_closure_clone.lock().unwrap().as_ref().unwrap())[__append_idx].clone(); __appended.push(__append_value); __appended }; (*__rf_defers_1_closure_clone.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
         if { let __tmp_x = { let __recv = (*w_closure_clone_closure_clone.lock().unwrap().as_ref().unwrap()).r.clone(); let __recv_ptr: *const math_rand_v2::r#mod::Rand = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const math_rand_v2::r#mod::Rand }; let __result = unsafe { &*__recv_ptr }.int_n(Arc::new(GoCell::new(Some(4)))); __result }; let __tmp_y = 0; __tmp_x == __tmp_y } {
         let mut __rf_done_2: Arc<GoCell<Option<bool>>> = Arc::new(GoCell::new(Some(false)));
-        let __rf_defers_1_closure_clone_closure_clone = __rf_defers_1_closure_clone.clone(); let mut __rf_done_2_closure_clone = __rf_done_2.clone(); let i_closure_clone = i.clone(); let id_closure_clone_closure_clone = id_closure_clone.clone(); let w_closure_clone_closure_clone_closure_clone = w_closure_clone_closure_clone.clone(); { let __f_holder = { let __recv = w_closure_clone_closure_clone_closure_clone.clone(); let __recv_ptr = go_hint_receiver_mut(&__recv); let __result = unsafe { &mut *__recv_ptr }.seq(Arc::new(GoCell::new(Some(2)))); __result }; let __f: Arc<dyn Fn(Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> bool + Send + Sync>>>>) -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(Arc::new(GoCell::new(Some({ let w_closure_clone_closure_clone_closure_clone_closure_clone = w_closure_clone_closure_clone_closure_clone.clone(); Arc::new(move |__rf_param_2_0: Arc<GoCell<Option<i64>>>| -> bool {
+        let mut __rf_result_2_0: Arc<GoCell<Option<[i64; 1]>>> = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 1, _>(|_| 0))));
+        let __rf_defers_1_closure_clone_closure_clone = __rf_defers_1_closure_clone.clone(); let mut __rf_done_2_closure_clone = __rf_done_2.clone(); let __rf_result_2_0_closure_clone = __rf_result_2_0.clone(); let i_closure_clone = i.clone(); let id_closure_clone_closure_clone = id_closure_clone.clone(); let w_closure_clone_closure_clone_closure_clone = w_closure_clone_closure_clone.clone(); { let __f_holder = { let __recv = w_closure_clone_closure_clone_closure_clone.clone(); let __recv_ptr = go_hint_receiver_mut(&__recv); let __result = unsafe { &mut *__recv_ptr }.seq(Arc::new(GoCell::new(Some(2))), result_closure_clone_closure_clone.clone()); __result }; let __f: Arc<dyn Fn(Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> bool + Send + Sync>>>>) -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(Arc::new(GoCell::new(Some({ let w_closure_clone_closure_clone_closure_clone_closure_clone = w_closure_clone_closure_clone_closure_clone.clone(); Arc::new(move |__rf_param_2_0: Arc<GoCell<Option<i64>>>| -> bool {
         let mut __rf_done_2_closure_clone = __rf_done_2_closure_clone.clone();
         let mut j = { let __owned = __rf_param_2_0.lock().unwrap().as_ref().unwrap().clone(); Arc::new(GoCell::new(Some(__owned))) };
         let mut __rf_arg_1_2_1 = Arc::new(GoCell::new(Some(id_closure_clone_closure_clone)));
@@ -2568,6 +2585,7 @@ impl world {
         { let __recv = w_closure_clone_closure_clone_closure_clone_closure_clone.clone(); let __recv_ptr = go_hint_receiver_mut(&__recv); let __result = unsafe { &mut *__recv_ptr }.step(); __result };
         if { let __tmp_x = { let __recv = (*w_closure_clone_closure_clone_closure_clone_closure_clone.lock().unwrap().as_ref().unwrap()).r.clone(); let __recv_ptr: *const math_rand_v2::r#mod::Rand = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const math_rand_v2::r#mod::Rand }; let __result = unsafe { &*__recv_ptr }.int_n(Arc::new(GoCell::new(Some(4)))); __result }; let __tmp_y = 0; __tmp_x == __tmp_y } {
         {
+            { let __idx = (0) as usize; let __rhs = { let __tmp_x = 10; let __tmp_y = { let __recv = w_closure_clone_closure_clone_closure_clone_closure_clone.clone(); let __recv_ptr = go_receiver_ptr_mut(&__recv); let __result = unsafe { &mut *__recv_ptr }.next(); __result }; __tmp_x * __tmp_y }; (*__rf_result_2_0_closure_clone.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
             { let new_val = true; *__rf_done_2_closure_clone.lock().unwrap() = Some(new_val); };
             return false;
         }
@@ -2576,31 +2594,49 @@ impl world {
     }) as Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> bool + Send + Sync> })))) };
         if { let __v = (*__rf_done_2.lock().unwrap().as_ref().unwrap()).clone(); __v } {
         {
+            { let __idx = (0) as usize; let __rhs = { let __seq = { let __seq_holder = __rf_result_2_0.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }; (*__rf_result_1_0_closure_clone.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
             { let new_val = true; *__rf_done_1_closure_clone.lock().unwrap() = Some(new_val); };
             return false;
         }
     }
     }
         { let __recv = w_closure_clone_closure_clone.clone(); let __recv_ptr = go_hint_receiver_mut(&__recv); let __result = unsafe { &mut *__recv_ptr }.step(); __result };
-        if { let __tmp_x = { let __recv = (*w_closure_clone_closure_clone.lock().unwrap().as_ref().unwrap()).r.clone(); let __recv_ptr: *const math_rand_v2::r#mod::Rand = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const math_rand_v2::r#mod::Rand }; let __result = unsafe { &*__recv_ptr }.int_n(Arc::new(GoCell::new(Some(5)))); __result }; let __tmp_y = 0; __tmp_x == __tmp_y } {
-        return false;
+        { let _switch_val = { let __recv = (*w_closure_clone_closure_clone.lock().unwrap().as_ref().unwrap()).r.clone(); let __recv_ptr: *const math_rand_v2::r#mod::Rand = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const math_rand_v2::r#mod::Rand }; let __result = unsafe { &*__recv_ptr }.int_n(Arc::new(GoCell::new(Some(10)))); __result };
+    if _switch_val == (0) {
+            {
+                { let __idx = (0) as usize; let __rhs = { let __tmp_x = 100; let __tmp_y = { let __recv = w_closure_clone_closure_clone.clone(); let __recv_ptr = go_receiver_ptr_mut(&__recv); let __result = unsafe { &mut *__recv_ptr }.next(); __result }; __tmp_x * __tmp_y }; (*__rf_result_1_0_closure_clone.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
+                { let new_val = true; *__rf_done_1_closure_clone.lock().unwrap() = Some(new_val); };
+                return false;
+            }
+        } else if _switch_val == (1) {
+            {
+                { let __idx = (0) as usize; let __rhs = { let __v = (*result_closure_clone_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }; (*__rf_result_1_0_closure_clone.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
+                { let new_val = true; *__rf_done_1_closure_clone.lock().unwrap() = Some(new_val); };
+                return false;
+            }
+        } else if _switch_val == (2) {
+            { let __rhs = 1000; let mut guard = result_closure_clone_closure_clone.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+        }
     }
         true
     }) as Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> bool + Send + Sync> })))) };
             if { let __v = (*__rf_done_1.lock().unwrap().as_ref().unwrap()).clone(); __v } {
         {
+        { let new_val = { let __seq = { let __seq_holder = __rf_result_1_0.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }; *result.lock().unwrap() = Some(new_val); };;
         // Execute deferred functions
         while let Some(f) = __defer_stack.pop() {
             f();
         }
-        return;
+        return (*result.lock().unwrap().as_ref().unwrap());
     }
     }
-
-            // Execute deferred functions
-            while let Some(f) = __defer_stack.pop() {
-                f();
-            }
+            {
+        // Execute deferred functions
+        while let Some(f) = __defer_stack.pop() {
+            f();
+        }
+        return (*result.lock().unwrap().as_ref().unwrap());
+    }
         }));
         match __go_panic_result {
             Ok(__go_value) => {
@@ -2617,7 +2653,7 @@ impl world {
                 }
                 go_restore_panic_hook(__go_previous_panic_hook);
                 go_resume_unrecovered_panic(__go_outer_panic);
-                ()
+                (*result.lock().unwrap().as_ref().unwrap())
             }
         }
         } else {
@@ -2639,6 +2675,7 @@ impl world {
     }) as Arc<dyn Fn() -> () + Send + Sync>))); let __f: Arc<dyn Fn() -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() };
     }));
             let mut __rf_done_3: Arc<GoCell<Option<bool>>> = Arc::new(GoCell::new(Some(false)));
+            let mut __rf_result_3_0: Arc<GoCell<Option<[i64; 1]>>> = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 1, _>(|_| 0))));
             let mut __rf_defers_3: Arc<GoCell<Option<[Vec<Arc<GoCell<Option<Arc<dyn Fn() -> () + Send + Sync>>>>>; 1]>>> = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 1, _>(|_| Vec::nil()))));
             let __rf_defers_3_defer_captured = __rf_defers_3.clone(); __defer_stack.push(Box::new(move || {
         { let __f_holder = Arc::new(GoCell::new(Some(Arc::new(move || {
@@ -2679,8 +2716,9 @@ impl world {
         }
     }) as Arc<dyn Fn() -> () + Send + Sync>))); let __f: Arc<dyn Fn() -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() };
     }));
-            let __rf_defers_3_closure_clone = __rf_defers_3.clone(); let mut __rf_done_3_closure_clone = __rf_done_3.clone(); let id_closure_clone = id.clone(); let mut w_closure_clone = (*self).clone(); { let __f_holder = { let __method_arg0 = Arc::new(GoCell::new(Some({ let __tmp_x = 1; let __tmp_y = { let __recv = w_closure_clone.r.clone(); let __recv_ptr: *const math_rand_v2::r#mod::Rand = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const math_rand_v2::r#mod::Rand }; let __result = unsafe { &*__recv_ptr }.int_n(Arc::new(GoCell::new(Some(3)))); __result }; __tmp_x + __tmp_y }))); w_closure_clone.seq(__method_arg0) }; let __f: Arc<dyn Fn(Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> bool + Send + Sync>>>>) -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(Arc::new(GoCell::new(Some({ let mut w_closure_clone_closure_clone = w_closure_clone.clone(); Arc::new(move |__rf_param_3_0: Arc<GoCell<Option<i64>>>| -> bool {
+            let __rf_defers_3_closure_clone = __rf_defers_3.clone(); let mut __rf_done_3_closure_clone = __rf_done_3.clone(); let __rf_result_3_0_closure_clone = __rf_result_3_0.clone(); let id_closure_clone = id.clone(); let mut result_closure_clone = result.clone(); let mut w_closure_clone = (*self).clone(); { let __f_holder = { let __method_arg0 = Arc::new(GoCell::new(Some({ let __tmp_x = 1; let __tmp_y = { let __recv = w_closure_clone.r.clone(); let __recv_ptr: *const math_rand_v2::r#mod::Rand = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const math_rand_v2::r#mod::Rand }; let __result = unsafe { &*__recv_ptr }.int_n(Arc::new(GoCell::new(Some(3)))); __result }; __tmp_x + __tmp_y }))); let __method_arg1 = result_closure_clone.clone(); w_closure_clone.seq(__method_arg0, __method_arg1) }; let __f: Arc<dyn Fn(Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> bool + Send + Sync>>>>) -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(Arc::new(GoCell::new(Some({ let mut result_closure_clone_closure_clone = result_closure_clone.clone(); let mut w_closure_clone_closure_clone = w_closure_clone.clone(); Arc::new(move |__rf_param_3_0: Arc<GoCell<Option<i64>>>| -> bool {
         let mut __rf_done_3_closure_clone = __rf_done_3_closure_clone.clone();
+        let mut result_closure_clone_closure_clone = result_closure_clone_closure_clone.clone();
         let mut w_closure_clone_closure_clone = w_closure_clone_closure_clone.clone();
         let mut i = { let __owned = __rf_param_3_0.lock().unwrap().as_ref().unwrap().clone(); Arc::new(GoCell::new(Some(__owned))) };
         let i_closure_clone = i.clone(); let id_closure_clone_closure_clone = id_closure_clone.clone(); let mut w_closure_clone_closure_clone_closure_clone = w_closure_clone_closure_clone.clone(); let mut __rf_call_3_1 = Arc::new(GoCell::new(Some({ let mut w_closure_clone_closure_clone_closure_clone_closure_clone = w_closure_clone_closure_clone_closure_clone.clone(); Arc::new(move || {
@@ -2694,7 +2732,8 @@ impl world {
         { let __idx = (0) as usize; let __rhs = { let __append_idx = (0) as usize; let __append_value = Arc::new(GoCell::new({ let __func_value = (*__rf_call_3_1.lock().unwrap()).clone(); __func_value })); let mut __appended = (*__rf_defers_3_closure_clone.lock().unwrap().as_ref().unwrap())[__append_idx].clone(); __appended.push(__append_value); __appended }; (*__rf_defers_3_closure_clone.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
         if { let __tmp_x = { let __recv = w_closure_clone_closure_clone.r.clone(); let __recv_ptr: *const math_rand_v2::r#mod::Rand = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const math_rand_v2::r#mod::Rand }; let __result = unsafe { &*__recv_ptr }.int_n(Arc::new(GoCell::new(Some(4)))); __result }; let __tmp_y = 0; __tmp_x == __tmp_y } {
         let mut __rf_done_4: Arc<GoCell<Option<bool>>> = Arc::new(GoCell::new(Some(false)));
-        let __rf_defers_3_closure_clone_closure_clone = __rf_defers_3_closure_clone.clone(); let mut __rf_done_4_closure_clone = __rf_done_4.clone(); let i_closure_clone = i.clone(); let id_closure_clone_closure_clone = id_closure_clone.clone(); let mut w_closure_clone_closure_clone_closure_clone = w_closure_clone_closure_clone.clone(); { let __f_holder = w_closure_clone_closure_clone_closure_clone.seq(Arc::new(GoCell::new(Some(2)))); let __f: Arc<dyn Fn(Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> bool + Send + Sync>>>>) -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(Arc::new(GoCell::new(Some({ let mut w_closure_clone_closure_clone_closure_clone_closure_clone = w_closure_clone_closure_clone_closure_clone.clone(); Arc::new(move |__rf_param_4_0: Arc<GoCell<Option<i64>>>| -> bool {
+        let mut __rf_result_4_0: Arc<GoCell<Option<[i64; 1]>>> = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 1, _>(|_| 0))));
+        let __rf_defers_3_closure_clone_closure_clone = __rf_defers_3_closure_clone.clone(); let mut __rf_done_4_closure_clone = __rf_done_4.clone(); let __rf_result_4_0_closure_clone = __rf_result_4_0.clone(); let i_closure_clone = i.clone(); let id_closure_clone_closure_clone = id_closure_clone.clone(); let mut w_closure_clone_closure_clone_closure_clone = w_closure_clone_closure_clone.clone(); { let __f_holder = w_closure_clone_closure_clone_closure_clone.seq(Arc::new(GoCell::new(Some(2))), result_closure_clone_closure_clone.clone()); let __f: Arc<dyn Fn(Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> bool + Send + Sync>>>>) -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(Arc::new(GoCell::new(Some({ let mut w_closure_clone_closure_clone_closure_clone_closure_clone = w_closure_clone_closure_clone_closure_clone.clone(); Arc::new(move |__rf_param_4_0: Arc<GoCell<Option<i64>>>| -> bool {
         let mut __rf_done_4_closure_clone = __rf_done_4_closure_clone.clone();
         let mut w_closure_clone_closure_clone_closure_clone_closure_clone = w_closure_clone_closure_clone_closure_clone_closure_clone.clone();
         let mut j = { let __owned = __rf_param_4_0.lock().unwrap().as_ref().unwrap().clone(); Arc::new(GoCell::new(Some(__owned))) };
@@ -2709,6 +2748,7 @@ impl world {
         w_closure_clone_closure_clone_closure_clone_closure_clone.step();
         if { let __tmp_x = { let __recv = w_closure_clone_closure_clone_closure_clone_closure_clone.r.clone(); let __recv_ptr: *const math_rand_v2::r#mod::Rand = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const math_rand_v2::r#mod::Rand }; let __result = unsafe { &*__recv_ptr }.int_n(Arc::new(GoCell::new(Some(4)))); __result }; let __tmp_y = 0; __tmp_x == __tmp_y } {
         {
+            { let __idx = (0) as usize; let __rhs = { let __tmp_x = 10; let __tmp_y = w_closure_clone_closure_clone_closure_clone_closure_clone.next(); __tmp_x * __tmp_y }; (*__rf_result_4_0_closure_clone.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
             { let new_val = true; *__rf_done_4_closure_clone.lock().unwrap() = Some(new_val); };
             return false;
         }
@@ -2717,31 +2757,49 @@ impl world {
     }) as Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> bool + Send + Sync> })))) };
         if { let __v = (*__rf_done_4.lock().unwrap().as_ref().unwrap()).clone(); __v } {
         {
+            { let __idx = (0) as usize; let __rhs = { let __seq = { let __seq_holder = __rf_result_4_0.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }; (*__rf_result_3_0_closure_clone.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
             { let new_val = true; *__rf_done_3_closure_clone.lock().unwrap() = Some(new_val); };
             return false;
         }
     }
     }
         w_closure_clone_closure_clone.step();
-        if { let __tmp_x = { let __recv = w_closure_clone_closure_clone.r.clone(); let __recv_ptr: *const math_rand_v2::r#mod::Rand = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const math_rand_v2::r#mod::Rand }; let __result = unsafe { &*__recv_ptr }.int_n(Arc::new(GoCell::new(Some(5)))); __result }; let __tmp_y = 0; __tmp_x == __tmp_y } {
-        return false;
+        { let _switch_val = { let __recv = w_closure_clone_closure_clone.r.clone(); let __recv_ptr: *const math_rand_v2::r#mod::Rand = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const math_rand_v2::r#mod::Rand }; let __result = unsafe { &*__recv_ptr }.int_n(Arc::new(GoCell::new(Some(10)))); __result };
+    if _switch_val == (0) {
+            {
+                { let __idx = (0) as usize; let __rhs = { let __tmp_x = 100; let __tmp_y = w_closure_clone_closure_clone.next(); __tmp_x * __tmp_y }; (*__rf_result_3_0_closure_clone.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
+                { let new_val = true; *__rf_done_3_closure_clone.lock().unwrap() = Some(new_val); };
+                return false;
+            }
+        } else if _switch_val == (1) {
+            {
+                { let __idx = (0) as usize; let __rhs = { let __v = (*result_closure_clone_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }; (*__rf_result_3_0_closure_clone.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
+                { let new_val = true; *__rf_done_3_closure_clone.lock().unwrap() = Some(new_val); };
+                return false;
+            }
+        } else if _switch_val == (2) {
+            { let __rhs = 1000; let mut guard = result_closure_clone_closure_clone.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+        }
     }
         true
     }) as Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> bool + Send + Sync> })))) };
             if { let __v = (*__rf_done_3.lock().unwrap().as_ref().unwrap()).clone(); __v } {
         {
+        { let new_val = { let __seq = { let __seq_holder = __rf_result_3_0.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }; *result.lock().unwrap() = Some(new_val); };;
         // Execute deferred functions
         while let Some(f) = __defer_stack.pop() {
             f();
         }
-        return;
+        return (*result.lock().unwrap().as_ref().unwrap());
     }
     }
-
-            // Execute deferred functions
-            while let Some(f) = __defer_stack.pop() {
-                f();
-            }
+            {
+        // Execute deferred functions
+        while let Some(f) = __defer_stack.pop() {
+            f();
+        }
+        return (*result.lock().unwrap().as_ref().unwrap());
+    }
         }));
         match __go_panic_result {
             Ok(__go_value) => {
@@ -2758,7 +2816,7 @@ impl world {
                 }
                 go_restore_panic_hook(__go_previous_panic_hook);
                 go_resume_unrecovered_panic(__go_outer_panic);
-                ()
+                (*result.lock().unwrap().as_ref().unwrap())
             }
         }
         }
@@ -2770,7 +2828,8 @@ impl world {
         if let Some(mut w) = go_take_receiver_handle::<Self>(self as *const Self as usize) {
         let __go_previous_panic_hook = go_silence_panic_hook();
         let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let (mut next, mut stop) = iter::pull::<i64>({ let __recv = w.clone(); let __recv_ptr = go_hint_receiver_mut(&__recv); let __result = unsafe { &mut *__recv_ptr }.seq(Arc::new(GoCell::new(Some(2)))); __result });
+            let mut ended = Arc::new(GoCell::new(Some(0i64)));
+            let (mut next, mut stop) = iter::pull::<i64>({ let __recv = w.clone(); let __recv_ptr = go_hint_receiver_mut(&__recv); let __result = unsafe { &mut *__recv_ptr }.seq(Arc::new(GoCell::new(Some(2))), ended.clone()); __result });
             let mut next = { let __generic_fn = (*next.lock().unwrap()).clone(); Arc::new(GoCell::new(__generic_fn.map(|__f| Arc::new(move || { let __results = (__f)(); let __r0 = __results.0.lock().unwrap().as_ref().map(|__go_value| __go_value.clone()).unwrap_or_default(); let __r1 = __results.1; (__r0, __r1) }) as Arc<dyn Fn() -> (i64, bool) + Send + Sync>))) };
             let mut stop = Arc::new(GoCell::new(GoFuncValue::go_func_value(&stop)));
             let stop_defer_captured = Arc::new(GoCell::new((*stop.lock().unwrap()).clone())); __defer_stack.push(Box::new(move || {
@@ -2822,7 +2881,8 @@ impl world {
         } else {
         let __go_previous_panic_hook = go_silence_panic_hook();
         let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let (mut next, mut stop) = iter::pull::<i64>(self.seq(Arc::new(GoCell::new(Some(2)))));
+            let mut ended = Arc::new(GoCell::new(Some(0i64)));
+            let (mut next, mut stop) = iter::pull::<i64>(self.seq(Arc::new(GoCell::new(Some(2))), ended.clone()));
             let mut next = { let __generic_fn = (*next.lock().unwrap()).clone(); Arc::new(GoCell::new(__generic_fn.map(|__f| Arc::new(move || { let __results = (__f)(); let __r0 = __results.0.lock().unwrap().as_ref().map(|__go_value| __go_value.clone()).unwrap_or_default(); let __r1 = __results.1; (__r0, __r1) }) as Arc<dyn Fn() -> (i64, bool) + Send + Sync>))) };
             let mut stop = Arc::new(GoCell::new(GoFuncValue::go_func_value(&stop)));
             let stop_defer_captured = Arc::new(GoCell::new((*stop.lock().unwrap()).clone())); __defer_stack.push(Box::new(move || {

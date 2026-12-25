@@ -58,6 +58,14 @@ pub fn cgocaller(_f: crate::mem::UPtr, _args: crate::go::Variadic<usize>) -> usi
     unsupported("cgocaller")
 }
 
+#[cfg(unix)]
+pub(super) fn fork<E: crate::go::GoUnder<Under = usize>>() -> (usize, E) {
+    match crate::gc::fork_with_a_child_that_allocates() {
+        Ok(pid) => (pid as usize, E::wrap(0)),
+        Err(e) => (usize::MAX, E::wrap(e.raw_os_error().unwrap_or(libc::EAGAIN) as usize)),
+    }
+}
+
 pub fn runtime_BeforeFork() {
     crate::print::flush_stdout();
 }

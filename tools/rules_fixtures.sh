@@ -79,11 +79,13 @@ for name in "$@"; do
     rm -rf "$out"
     if ! "$bin" ${RULES_TARGETS:+-targets "$RULES_TARGETS"} -runtime "$repo/rt" -cache "$work/stdlib" "$src" "$out" > "$log/translate.txt" 2>&1; then
         echo "$name translate"
+        tail -n 40 "$log/translate.txt"
         translate=$((translate + 1))
         continue
     fi
     if ! (cd "$out" && CARGO_INCREMENTAL=0 CARGO_TARGET_DIR="$work/target" cargo build -q --profile "$profile" -j "$jobs" > "$log/build.txt" 2>&1); then
         echo "$name build"
+        tail -n 40 "$log/build.txt"
         build=$((build + 1))
         continue
     fi
