@@ -810,10 +810,21 @@ func crateIdent(s string) string {
 }
 
 func relPath(from, to string) string {
-	if r, err := filepath.Rel(from, to); err == nil && !strings.HasPrefix(r, "../../../../../") {
+	if r, err := filepath.Rel(withoutLinks(from), withoutLinks(to)); err == nil && !strings.HasPrefix(r, "../../../../../") {
 		return r
 	}
 	return to
+}
+
+func withoutLinks(path string) string {
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		return real
+	}
+	parent := filepath.Dir(path)
+	if parent == path {
+		return path
+	}
+	return filepath.Join(withoutLinks(parent), filepath.Base(path))
 }
 
 // native writes the crate of a native package: the runtime library's
