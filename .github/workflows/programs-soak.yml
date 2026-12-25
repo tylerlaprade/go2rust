@@ -1,0 +1,28 @@
+name: Programs soak
+on:
+  push:
+    branches: [guard-soak]
+jobs:
+  programs:
+    runs-on: macos-15-intel
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        names: [deadlock_is_reported_once, programs_start_under_load]
+    env:
+      RULES_PROFILE: dev
+      NAMES: ${{ matrix.names }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - run: tools/rules_fixtures.sh XFAIL/${{ matrix.names }}
+      - name: Repeat
+        run: python3 -B tools/programs_soak.py
+      - name: Crash reports
+        if: ${{ !cancelled() }}
+        run: |
+          for folder in "$HOME/Library/Logs/DiagnosticReports" /Library/Logs/DiagnosticReports; do
+            ls -la "$folder" || true
+            sudo head -c 20000 "$folder"/*.ips || true
+          done

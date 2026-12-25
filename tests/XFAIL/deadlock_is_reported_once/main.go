@@ -30,6 +30,9 @@ func ending(self, main string) string {
 			fatal = append(fatal, line)
 		}
 	}
+	if len(fatal) != 1 || err == nil || err.Error() != "exit status 2" {
+		return fmt.Sprintf("%q %v, whole output:\n%s", fatal, err, out)
+	}
 	return fmt.Sprintf("%q %v", fatal, err)
 }
 
