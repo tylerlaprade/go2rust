@@ -106,7 +106,7 @@ func (e *Emitter) indexPlace(x *ast.IndexExpr) (pre []string, root, path string)
 		// The index now, its check when the place is read or written
 		// (an assignment checks after storing what comes before, 3.3).
 		i := e.fresh("i")
-		pre = append(pre, fmt.Sprintf("let %s = %s;", i, e.asInt(iv, x.Index)))
+		pre = append(pre, fmt.Sprintf("let %s = %s;", i, e.asIndex(iv, x.Index)))
 		if tp, ok := types.Unalias(bt).(*types.TypeParam); ok {
 			base := sequenceAddress(root, path, tp)
 			return pre, placed(x.Lbrack, fmt.Sprintf("gort::GoArray::elem_ptr(%s, %s)", base, i)), ""
@@ -118,7 +118,7 @@ func (e *Emitter) indexPlace(x *ast.IndexExpr) (pre []string, root, path string)
 		ipre, iv := e.operand(x.Index)
 		pre = append(pre, ipre...)
 		i := e.fresh("i")
-		pre = append(pre, fmt.Sprintf("let %s = %s;", i, e.asInt(iv, x.Index)))
+		pre = append(pre, fmt.Sprintf("let %s = %s;", i, e.asIndex(iv, x.Index)))
 		root = e.under(root, bt)
 		return pre, root, fmt.Sprintf("%s[%s]", e.under("", u.Elem()), indexAt(x, i, arr))
 	case *types.Slice:
@@ -128,14 +128,14 @@ func (e *Emitter) indexPlace(x *ast.IndexExpr) (pre []string, root, path string)
 		pre, s = e.heldOperand(x.X)
 		ipre, iv := e.heldOperand(x.Index)
 		pre = append(pre, ipre...)
-		return pre, placed(x.Lbrack, fmt.Sprintf("%s.elem_ptr(%s)", e.under(s, bt), e.asInt(iv, x.Index))), ""
+		return pre, placed(x.Lbrack, fmt.Sprintf("%s.elem_ptr(%s)", e.under(s, bt), e.asIndex(iv, x.Index))), ""
 	}
 	if tp, ok := types.Unalias(bt).(*types.TypeParam); ok && seqElem(tp) != nil {
 		pre, base := e.sequenceBase(x.X, tp)
 		ipre, iv := e.operand(x.Index)
 		pre = append(pre, ipre...)
 		i := e.fresh("i")
-		pre = append(pre, fmt.Sprintf("let %s = %s;", i, e.asInt(iv, x.Index)))
+		pre = append(pre, fmt.Sprintf("let %s = %s;", i, e.asIndex(iv, x.Index)))
 		saved := e.fresh("seq")
 		pre = append(pre, fmt.Sprintf("let %s = gort::GoSeq::save(|| %s);", saved, readRoot(base)))
 		if !facts.MayBeArray(bt) {
@@ -150,18 +150,45 @@ func indexAt(x *ast.IndexExpr, i string, array *types.Array) string {
 	return placed(x.Lbrack, fmt.Sprintf("go_index(%s, %d)", i, array.Len()))
 }
 
-// asInt converts an index or a length to int (isize), whatever integer
-// type it has.
+// asInt converts a length to int (isize), whatever integer type it has.
 func (e *Emitter) asInt(v string, x ast.Expr) string {
 	t := e.typeOf(x)
-	if isTypeParam(t) {
+	switch {
+	case isTypeParam(t):
 		// An integer type parameter: Rust's as does not apply.
 		return fmt.Sprintf("go_convert::<%s, isize>(%s)", e.rustType(t), v)
-	}
-	if b, ok := core(t).(*types.Basic); ok && (b.Kind() == types.Int || b.Kind() == types.UntypedInt) {
+	case isInt(t):
 		return e.under(v, t)
+	default:
+		return "(" + e.under(v, t) + " as isize)"
 	}
-	return "(" + e.under(v, t) + " as isize)"
+}
+
+// asIndex is an index or a slice's bound as a bounds check takes it: an
+// int, or, when it may be past the largest int, a number with its type
+// (gort::index_of), which a failed check's message goes by.
+func (e *Emitter) asIndex(v string, x ast.Expr) string {
+	t := e.typeOf(x)
+	switch {
+	case isTypeParam(t):
+		return "gort::index_of(" + v + ")"
+	case pastInt(t):
+		return "gort::index_of(" + e.under(v, t) + ")"
+	default:
+		return e.asInt(v, x)
+	}
+}
+
+// isInt reports whether a type's values are ints, or constants that are.
+func isInt(t types.Type) bool {
+	b, ok := core(t).(*types.Basic)
+	return ok && (b.Kind() == types.Int || b.Kind() == types.UntypedInt)
+}
+
+// pastInt reports whether a type has values past the largest int.
+func pastInt(t types.Type) bool {
+	b, ok := core(t).(*types.Basic)
+	return ok && (b.Kind() == types.Uint || b.Kind() == types.Uint64 || b.Kind() == types.Uintptr)
 }
 
 const localBorrow = "\x02"

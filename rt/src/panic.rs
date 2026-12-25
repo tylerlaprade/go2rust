@@ -1,5 +1,6 @@
 //! Panics, runtime errors, defers and recover.
 
+use crate::slice::Index;
 use std::any::{Any, TypeId};
 use std::cell::{Cell, RefCell, UnsafeCell};
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
@@ -201,23 +202,23 @@ pub fn negative_shift() -> ! {
 
 /// A bounds check failed: x against y, as Go words each case.
 #[cold]
-pub fn bounds(k: Bounds, x: isize, y: isize) -> ! {
-    go_panic(Iface::new(boundsError { x: x as i64, y, signed: k != Bounds::Convert, code: k }))
+pub fn bounds(k: Bounds, i: impl Index, y: isize) -> ! {
+    bounds_of(k, i.at(), k != Bounds::Convert && signed(i), y)
+}
+
+fn signed<I: Index>(_: I) -> bool {
+    I::SIGNED
+}
+
+/// The same of an int, or, not `signed`, of an unsigned number's bits.
+#[cold]
+pub fn bounds_of(code: Bounds, x: isize, signed: bool, y: isize) -> ! {
+    go_panic(Iface::new(boundsError { x: x as i64, y, signed, code }))
 }
 
 #[cold]
-pub fn index_out_of_range(i: isize, len: isize) -> ! {
+pub fn index_out_of_range(i: impl Index, len: isize) -> ! {
     bounds(Bounds::Index, i, len)
-}
-
-#[cold]
-pub fn slice_bounds_string_hi(hi: isize, len: isize) -> ! {
-    bounds(Bounds::SliceAlen, hi, len)
-}
-
-#[cold]
-pub fn slice_bounds_lo_hi(lo: isize, hi: isize) -> ! {
-    bounds(Bounds::SliceB, lo, hi)
 }
 
 /// A failed type assertion: `iface` is the static interface type, `have`

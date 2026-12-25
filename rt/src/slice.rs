@@ -1,6 +1,7 @@
 //! Go slices: a window onto a backing array that other slices and
 //! pointers may share.
 
+use crate::go::{go_convert, GoNum};
 use crate::mem::{read_any, write_any, Ptr, Zero};
 use crate::panic::{self as gp, Bounds};
 
@@ -171,23 +172,23 @@ impl<T> Slice<T> {
     }
 
     #[inline]
-    fn check(&self, i: isize) -> usize {
-        if i < 0 || i as u64 >= self.len as u64 {
+    fn check(&self, i: impl Index) -> usize {
+        if i.at() < 0 || i.at() as u64 >= self.len as u64 {
             gp::bounds(Bounds::Index, i, self.len as isize)
         }
-        i as usize
+        i.at() as usize
     }
 
     /// `&s[i]`.
     #[inline]
-    pub fn index_addr(&self, i: isize) -> Ptr<T> {
+    pub fn index_addr(&self, i: impl Index) -> Ptr<T> {
         let i = self.check(i);
         Ptr::from_raw(unsafe { self.p.add(i) })
     }
 
     /// `s[i]`.
     #[inline]
-    pub fn get(&self, i: isize) -> T
+    pub fn get(&self, i: impl Index) -> T
     where
         T: Clone,
     {
@@ -197,14 +198,14 @@ impl<T> Slice<T> {
 
     /// `s[i] = v`.
     #[inline]
-    pub fn set(&self, i: isize, v: T) {
+    pub fn set(&self, i: impl Index, v: T) {
         let i = self.check(i);
         unsafe { write_any(self.p.add(i), v) }
     }
 
     /// `s[lo:hi:max]`.
-    pub fn slice(&self, lo: Option<isize>, hi: Option<isize>, max: Option<isize>) -> Slice<T> {
-        let (lo, hi, max) = slice_bounds(lo, hi, max, self.len as isize, self.cap as isize, false);
+    pub fn slice(&self, lo: impl Bound, hi: impl Bound, max: impl Bound) -> Slice<T> {
+        let (lo, hi, max) = slice_bounds(lo.at(), hi.at(), max.at(), unsigned(lo, hi, max), self.len as isize, self.cap as isize, false);
         self.reslice(lo, hi, max)
     }
 
@@ -233,34 +234,104 @@ pub(crate) fn advance<T>(p: *mut T, lo: usize, cap: usize) -> *mut T {
     }
 }
 
+/// An index: an int, or a value of any other integer type as go_index_of
+/// gives it.
+pub trait Index: Copy {
+    const SIGNED: bool;
+    /// The index as an int: negative for one past the largest int.
+    fn at(self) -> isize;
+}
+
+impl Index for isize {
+    const SIGNED: bool = true;
+    #[inline]
+    fn at(self) -> isize {
+        self
+    }
+}
+
+/// Whether an index of type T is an int once widened, as gc widens every
+/// type narrower than an int.
+const fn widens_to_int<T: GoNum>() -> bool {
+    T::IS_SIGNED || std::mem::size_of::<T>() < std::mem::size_of::<isize>()
+}
+
+/// An index or bound that may be past the largest int, which a failed
+/// check reports as the unsigned number it is.
+#[derive(Clone, Copy)]
+pub struct IndexOf<T>(T);
+
+#[inline]
+pub fn index_of<T: GoNum>(i: T) -> IndexOf<T> {
+    IndexOf(i)
+}
+
+impl<T: GoNum> Index for IndexOf<T> {
+    const SIGNED: bool = widens_to_int::<T>();
+    #[inline]
+    fn at(self) -> isize {
+        go_convert(self.0)
+    }
+}
+
+/// A bound of a slice expression: Some int, None when it is left out, or
+/// a value of another integer type.
+pub trait Bound: Copy {
+    const SIGNED: bool;
+    fn at(self) -> Option<isize>;
+}
+
+impl Bound for Option<isize> {
+    const SIGNED: bool = true;
+    #[inline]
+    fn at(self) -> Option<isize> {
+        self
+    }
+}
+
+impl<T: GoNum> Bound for IndexOf<T> {
+    const SIGNED: bool = widens_to_int::<T>();
+    #[inline]
+    fn at(self) -> Option<isize> {
+        Some(Index::at(self))
+    }
+}
+
+/// Which of a slice expression's bounds are unsigned: 1 for the low one,
+/// 2 for the high one, 4 for the capacity.
+#[inline]
+pub(crate) fn unsigned<L: Bound, H: Bound, M: Bound>(_: L, _: H, _: M) -> u8 {
+    const { !L::SIGNED as u8 | (!H::SIGNED as u8) << 1 | (!M::SIGNED as u8) << 2 }
+}
+
 /// Checks `[lo:hi:max]` against a length and capacity as Go does, in Go's
 /// order, and panics with its message.
-pub fn slice_bounds(lo: Option<isize>, hi: Option<isize>, max: Option<isize>, len: isize, cap: isize, array: bool) -> (usize, usize, usize) {
+pub fn slice_bounds(lo: Option<isize>, hi: Option<isize>, max: Option<isize>, unsigned: u8, len: isize, cap: isize, array: bool) -> (usize, usize, usize) {
     let lo_v = lo.unwrap_or(0);
     if let Some(m) = max {
         if m < 0 || m > cap {
-            gp::bounds(if array { Bounds::Slice3Alen } else { Bounds::Slice3Acap }, m, cap)
+            gp::bounds_of(if array { Bounds::Slice3Alen } else { Bounds::Slice3Acap }, m, unsigned & 4 == 0, cap)
         }
         let h = hi.unwrap_or(len);
         if h < 0 || h > m {
-            gp::bounds(Bounds::Slice3B, h, m)
+            gp::bounds_of(Bounds::Slice3B, h, unsigned & 2 == 0, m)
         }
         if lo_v < 0 || lo_v > h {
-            gp::bounds(Bounds::Slice3C, lo_v, h)
+            gp::bounds_of(Bounds::Slice3C, lo_v, unsigned & 1 == 0, h)
         }
         return (lo_v as usize, h as usize, m as usize);
     }
     let h = match hi {
         Some(h) => {
             if h < 0 || h > cap {
-                gp::bounds(if array { Bounds::SliceAlen } else { Bounds::SliceAcap }, h, cap)
+                gp::bounds_of(if array { Bounds::SliceAlen } else { Bounds::SliceAcap }, h, unsigned & 2 == 0, cap)
             }
             h
         }
         None => len,
     };
     if lo_v < 0 || lo_v > h {
-        gp::bounds(Bounds::SliceB, lo_v, h)
+        gp::bounds_of(Bounds::SliceB, lo_v, unsigned & 1 == 0, h)
     }
     (lo_v as usize, h as usize, cap as usize)
 }
@@ -423,14 +494,14 @@ fn copy_from<T: Copy>(dst: &Slice<T>, src: *const T, len: usize) -> isize {
 
 impl<T, const N: usize> Ptr<[T; N]> {
     /// `a[lo:hi:max]` of a pointer to an array, sharing it.
-    pub fn slice(&self, lo: Option<isize>, hi: Option<isize>, max: Option<isize>) -> Slice<T> {
+    pub fn slice(&self, lo: impl Bound, hi: impl Bound, max: impl Bound) -> Slice<T> {
         if self.is_nil() {
-            if lo.unwrap_or(0) == 0 && hi.unwrap_or(0) == 0 && max.unwrap_or(0) == 0 && N == 0 {
+            if lo.at().unwrap_or(0) == 0 && hi.at().unwrap_or(0) == 0 && max.at().unwrap_or(0) == 0 && N == 0 {
                 return Slice::zero();
             }
             gp::nil_deref()
         }
-        let (lo, hi, max) = slice_bounds(lo, hi, max, N as isize, N as isize, true);
+        let (lo, hi, max) = slice_bounds(lo.at(), hi.at(), max.at(), unsigned(lo, hi, max), N as isize, N as isize, true);
         let base = self.raw() as *mut T;
         Slice { p: advance(base, lo, max - lo), len: hi - lo, cap: max - lo }
     }
@@ -465,14 +536,14 @@ pub trait GoSeq: Sized {
         Self::len(base)
     }
     fn save(base: impl FnOnce() -> Ptr<Self>) -> Self::Saved;
-    fn element(base: impl FnOnce() -> Ptr<Self>, saved: Self::Saved, i: isize) -> Ptr<Self::Elem>;
+    fn element(base: impl FnOnce() -> Ptr<Self>, saved: Self::Saved, i: impl Index) -> Ptr<Self::Elem>;
 }
 
 pub trait GoArray: GoSeq<Saved = ()> {
     const LEN: usize;
 
     #[inline]
-    fn elem_ptr(p: Ptr<Self>, i: isize) -> Ptr<Self::Elem> {
+    fn elem_ptr(p: Ptr<Self>, i: impl Index) -> Ptr<Self::Elem> {
         Self::element(|| p, (), i)
     }
 }
@@ -495,7 +566,7 @@ impl<T> GoSeq for Slice<T> {
     }
 
     #[inline]
-    fn element(_: impl FnOnce() -> Ptr<Self>, saved: Self, i: isize) -> Ptr<T> {
+    fn element(_: impl FnOnce() -> Ptr<Self>, saved: Self, i: impl Index) -> Ptr<T> {
         saved.index_addr(i)
     }
 }
@@ -519,7 +590,7 @@ impl<T, const N: usize> GoSeq for [T; N] {
     fn save(_: impl FnOnce() -> Ptr<Self>) {}
 
     #[inline]
-    fn element(base: impl FnOnce() -> Ptr<Self>, _: (), i: isize) -> Ptr<T> {
+    fn element(base: impl FnOnce() -> Ptr<Self>, _: (), i: impl Index) -> Ptr<T> {
         base().elem(i)
     }
 }
@@ -541,7 +612,7 @@ impl<A: GoArray> GoSeq for Ptr<A> {
     }
 
     #[inline]
-    fn element(_: impl FnOnce() -> Ptr<Self>, saved: Self, i: isize) -> Ptr<A::Elem> {
+    fn element(_: impl FnOnce() -> Ptr<Self>, saved: Self, i: impl Index) -> Ptr<A::Elem> {
         A::elem_ptr(saved, i)
     }
 }

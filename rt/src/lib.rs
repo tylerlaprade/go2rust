@@ -49,7 +49,7 @@ pub use native::internal_abi::trampoline;
 pub use mem::{Gc, Ptr, UPtr, Zero};
 pub use num::{GoInt, C128, C64};
 pub use panic::{Defers, RangeDefers};
-pub use slice::{GoArray, GoSeq, Slice};
+pub use slice::{index_of, GoArray, GoSeq, Slice};
 pub use string::GoString;
 
 /// Runs a translated program: package initialization, then main, as the

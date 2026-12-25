@@ -1,6 +1,7 @@
 //! What translated code calls: the operations docs/translation_rules.md
 //! names, over the runtime's value types.
 
+use crate::slice::{Bound, Index};
 use std::any::{Any, TypeId};
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -1464,11 +1465,11 @@ pub fn go_offset(fields: &[(usize, usize)]) -> usize {
 }
 
 #[inline]
-pub fn go_index(i: isize, len: usize) -> usize {
-    if i < 0 || i as usize >= len {
+pub fn go_index(i: impl Index, len: usize) -> usize {
+    if i.at() < 0 || i.at() as usize >= len {
         crate::panic::index_out_of_range(i, len as isize)
     }
-    i as usize
+    i.at() as usize
 }
 
 // ---- defer, panic, recover (3.12) and go (3.13).
@@ -1497,7 +1498,7 @@ impl<T> Slice<T> {
     }
 
     /// A pointer to element i, bounds-checked.
-    pub fn elem_ptr(&self, i: isize) -> Ptr<T> {
+    pub fn elem_ptr(&self, i: impl Index) -> Ptr<T> {
         self.index_addr(i)
     }
 }
@@ -1902,7 +1903,7 @@ macro_rules! go_newtype {
                 <$u as $crate::GoSeq>::save(|| $crate::addr!((base_()).0))
             }
             #[inline]
-            fn element(base_: impl std::ops::FnOnce() -> $crate::Ptr<Self>, saved_: Self::Saved, i_: isize) -> $crate::Ptr<Self::Elem> {
+            fn element(base_: impl std::ops::FnOnce() -> $crate::Ptr<Self>, saved_: Self::Saved, i_: impl $crate::slice::Index) -> $crate::Ptr<Self::Elem> {
                 <$u as $crate::GoSeq>::element(|| $crate::addr!((base_()).0), saved_, i_)
             }
         }
@@ -1981,8 +1982,8 @@ pub fn go_neg<T: GoNeg>(v: T) -> T {
 /// A string or a byte slice, as generic code over both reads it.
 pub trait GoBytes: Sized {
     fn len(&self) -> isize;
-    fn byte_at(&self, i: isize) -> u8;
-    fn slice(&self, lo: Option<isize>, hi: Option<isize>, max: Option<isize>) -> Self;
+    fn byte_at(&self, i: impl Index) -> u8;
+    fn slice(&self, lo: impl Bound, hi: impl Bound, max: impl Bound) -> Self;
     fn to_go_string(&self) -> GoString;
     fn to_bytes(&self) -> Slice<u8>;
     fn from_go_string(s: GoString) -> Self;
@@ -1993,10 +1994,10 @@ impl<T: GoUnder<Under: ByteSeq> + Copy> GoBytes for T {
     fn len(&self) -> isize {
         ByteSeq::len(&self.under())
     }
-    fn byte_at(&self, i: isize) -> u8 {
+    fn byte_at(&self, i: impl Index) -> u8 {
         ByteSeq::byte_at(&self.under(), i)
     }
-    fn slice(&self, lo: Option<isize>, hi: Option<isize>, max: Option<isize>) -> Self {
+    fn slice(&self, lo: impl Bound, hi: impl Bound, max: impl Bound) -> Self {
         Self::wrap(ByteSeq::slice(&self.under(), lo, hi, max))
     }
     fn to_go_string(&self) -> GoString {
@@ -2015,8 +2016,8 @@ impl<T: GoUnder<Under: ByteSeq> + Copy> GoBytes for T {
 
 pub trait ByteSeq: Sized {
     fn len(&self) -> isize;
-    fn byte_at(&self, i: isize) -> u8;
-    fn slice(&self, lo: Option<isize>, hi: Option<isize>, max: Option<isize>) -> Self;
+    fn byte_at(&self, i: impl Index) -> u8;
+    fn slice(&self, lo: impl Bound, hi: impl Bound, max: impl Bound) -> Self;
     fn to_go_string(&self) -> GoString;
     fn to_bytes(&self) -> Slice<u8>;
     fn from_go_string(s: GoString) -> Self;
@@ -2027,10 +2028,10 @@ impl ByteSeq for GoString {
     fn len(&self) -> isize {
         GoString::len(self)
     }
-    fn byte_at(&self, i: isize) -> u8 {
+    fn byte_at(&self, i: impl Index) -> u8 {
         GoString::byte_at(self, i)
     }
-    fn slice(&self, lo: Option<isize>, hi: Option<isize>, _max: Option<isize>) -> Self {
+    fn slice(&self, lo: impl Bound, hi: impl Bound, _max: impl Bound) -> Self {
         self.substr(lo, hi)
     }
     fn to_go_string(&self) -> GoString {
@@ -2051,10 +2052,10 @@ impl ByteSeq for Slice<u8> {
     fn len(&self) -> isize {
         Slice::len(self)
     }
-    fn byte_at(&self, i: isize) -> u8 {
+    fn byte_at(&self, i: impl Index) -> u8 {
         self.get(i)
     }
-    fn slice(&self, lo: Option<isize>, hi: Option<isize>, max: Option<isize>) -> Self {
+    fn slice(&self, lo: impl Bound, hi: impl Bound, max: impl Bound) -> Self {
         Slice::slice(self, lo, hi, max)
     }
     fn to_go_string(&self) -> GoString {

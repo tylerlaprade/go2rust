@@ -14,7 +14,6 @@ fixedbugs/issue24491b.go	exit/ok	the collector scans stacks conservatively, so a
 fixedbugs/issue24693.go	build	issue 724
 fixedbugs/issue27201.go	exit	a printed stack shows (...) for a call's arguments and leaves out its offset
 fixedbugs/issue27518b.go	exit/ok	the collector scans stacks conservatively, so an unused object may live on
-fixedbugs/issue30116u.go	output	issue 699
 fixedbugs/issue32477.go	exit/ok	the collector scans stacks conservatively, so an unused object may live on
 fixedbugs/issue34968.go	translate	cgo isn't translated
 fixedbugs/issue36705.go	translate	cgo isn't translated

@@ -10879,6 +10879,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/unsafe_string_shares_its_bytes"
 }
 
+@test "XFAIL: unsigned_indexes_past_the_largest_int" {
+    run_xfail_test "tests/XFAIL/unsigned_indexes_past_the_largest_int"
+}
+
 @test "XFAIL: unstopped_pulls_hold_no_threads" {
     run_xfail_test "tests/XFAIL/unstopped_pulls_hold_no_threads"
 }
