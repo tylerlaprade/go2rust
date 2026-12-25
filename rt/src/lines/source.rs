@@ -9,17 +9,17 @@ pub const WHOLE_LINE: u16 = u16::MAX;
 pub const HEADER: usize = 16;
 
 pub fn frame_flags(name: &str, file: Option<&str>) -> u32 {
+    let function = name.split(['<', '(']).next().unwrap_or(name).trim_end_matches("::");
+    if function == "gort::func::through_method" || function == "through_method" && file.is_some_and(|p| p.ends_with("func.rs")) {
+        return METHOD;
+    }
     if name.contains("{closure") || name.contains("::closure$") {
         return CLOSURE;
     }
-    let name = name.split('<').next().unwrap_or(name).trim_end_matches("::");
-    if name == "gort::func::through_method" || name == "through_method" && file.is_some_and(|p| p.ends_with("func.rs")) {
-        return METHOD;
-    }
-    let bare = name.strip_prefix("gort::panic::").or_else(|| {
-        file.filter(|path| path.rsplit(['/', '\\']).next() == Some("panic.rs")).map(|_| name)
+    let bare = function.strip_prefix("gort::panic::").or_else(|| {
+        file.filter(|path| path.rsplit(['/', '\\']).next() == Some("panic.rs")).map(|_| function)
     });
-    match bare.map(|item| item.split('(').next().unwrap()) {
+    match bare {
         Some("run_defers" | "run_defers_at_return") => DEFER,
         Some("run_defers_panicking") => DEFER | PANIC,
         Some("run_defers_exiting") => DEFER | EXIT,

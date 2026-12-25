@@ -385,6 +385,9 @@ mod tests {
 
     #[test]
     fn runtime_frames_use_the_complete_symbol() {
+        assert_eq!(source::frame_flags("gort::func::through_method()", Some("src/func.rs")), METHOD);
+        assert_eq!(source::frame_flags("gort::func::through_method<closure$0>()", Some("src/func.rs")), METHOD);
+        assert_eq!(source::frame_flags("through_method()", Some("app/func_go.rs")), 0);
         assert_eq!(source::frame_flags("gort::panic::run_defers_exiting()", None), source::DEFER | source::EXIT);
         assert_eq!(source::frame_flags("run_defers_exiting", Some("app/main_go.rs")), 0);
         assert_eq!(source::frame_flags("gort::panic::run_defers_at_return()", None), source::DEFER);
