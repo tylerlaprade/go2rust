@@ -55,6 +55,16 @@ macro_rules! go_metadata {
             $parts
         } $($methods)*);
     };
+    (methods $name:ident $(<$($tp:ident: [$($bound:tt)+]),+>)? ($pkg:literal) $($methods:tt)*) => {
+        impl$(<$($tp: $($bound)+),+>)? $crate::native::RuntimeMethods for $name$(<$($tp),+>)? {
+            fn value_methods() -> std::vec::Vec<$crate::Method> {
+                $crate::go_metadata!(@methods value [$name] $pkg $($methods)*)
+            }
+            fn pointer_methods() -> std::vec::Vec<$crate::Method> {
+                $crate::go_metadata!(@methods pointer [$name] $pkg $($methods)*)
+            }
+        }
+    };
     (@tuple $s:ident $args:tt) => {
         let Self(_) = $s;
     };
@@ -109,8 +119,11 @@ macro_rules! go_metadata {
         }
     };
     (@methods $table:ident $owner:tt $pkg:literal) => { std::vec::Vec::new() };
+    (@methods value $owner:tt $pkg:literal runtime) => { <Self as $crate::native::RuntimeMethods>::value_methods() };
+    (@methods pointer $owner:tt $pkg:literal runtime) => { <Self as $crate::native::RuntimeMethods>::pointer_methods() };
     (@methods $table:ident $owner:tt $pkg:literal
         $($how:ident $([$opaque:ident])? $m:ident $(as $go:literal)? ($($a:ident: $at:ty),*) -> $ret:ty = $key:literal $(=> $path:tt)?;)+) => {{
+        #[allow(unused_mut)]
         let mut methods_ = std::vec::Vec::with_capacity(0 $(+ $crate::go_metadata!(@count $table $how))+);
         $(
             $crate::go_metadata!(@entry methods_ $table $how [$($opaque)?] $owner $pkg $m $($go)?

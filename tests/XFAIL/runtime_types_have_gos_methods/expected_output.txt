@@ -1,0 +1,289 @@
+*sync.Mutex ptr 3
+   Lock func(*sync.Mutex) func()
+   TryLock func(*sync.Mutex) bool func() bool
+   Unlock func(*sync.Mutex) func()
+sync.Mutex struct 0
+*sync.RWMutex ptr 7
+   Lock func(*sync.RWMutex) func()
+   RLock func(*sync.RWMutex) func()
+   RLocker func(*sync.RWMutex) sync.Locker func() sync.Locker
+   RUnlock func(*sync.RWMutex) func()
+   TryLock func(*sync.RWMutex) bool func() bool
+   TryRLock func(*sync.RWMutex) bool func() bool
+   Unlock func(*sync.RWMutex) func()
+sync.RWMutex struct 0
+*sync.WaitGroup ptr 4
+   Add func(*sync.WaitGroup, int) func(int)
+   Done func(*sync.WaitGroup) func()
+   Go func(*sync.WaitGroup, func()) func(func())
+   Wait func(*sync.WaitGroup) func()
+sync.WaitGroup struct 0
+*sync.Once ptr 1
+   Do func(*sync.Once, func()) func(func())
+sync.Once struct 0
+*sync.Pool ptr 2
+   Get func(*sync.Pool) interface {} func() interface {}
+   Put func(*sync.Pool, interface {}) func(interface {})
+sync.Pool struct 0
+*sync.Map ptr 10
+   Clear func(*sync.Map) func()
+   CompareAndDelete func(*sync.Map, interface {}, interface {}) bool func(interface {}, interface {}) bool
+   CompareAndSwap func(*sync.Map, interface {}, interface {}, interface {}) bool func(interface {}, interface {}, interface {}) bool
+   Delete func(*sync.Map, interface {}) func(interface {})
+   Load func(*sync.Map, interface {}) (interface {}, bool) func(interface {}) (interface {}, bool)
+   LoadAndDelete func(*sync.Map, interface {}) (interface {}, bool) func(interface {}) (interface {}, bool)
+   LoadOrStore func(*sync.Map, interface {}, interface {}) (interface {}, bool) func(interface {}, interface {}) (interface {}, bool)
+   Range func(*sync.Map, func(interface {}, interface {}) bool) func(func(interface {}, interface {}) bool)
+   Store func(*sync.Map, interface {}, interface {}) func(interface {}, interface {})
+   Swap func(*sync.Map, interface {}, interface {}) (interface {}, bool) func(interface {}, interface {}) (interface {}, bool)
+sync.Map struct 0
+*sync.Cond ptr 3
+   Broadcast func(*sync.Cond) func()
+   Signal func(*sync.Cond) func()
+   Wait func(*sync.Cond) func()
+sync.Cond struct 0
+*sync.rlocker ptr 2
+   Lock func(*sync.rlocker) func()
+   Unlock func(*sync.rlocker) func()
+*atomic.Bool ptr 4
+   CompareAndSwap func(*atomic.Bool, bool, bool) bool func(bool, bool) bool
+   Load func(*atomic.Bool) bool func() bool
+   Store func(*atomic.Bool, bool) func(bool)
+   Swap func(*atomic.Bool, bool) bool func(bool) bool
+atomic.Bool struct 0
+*atomic.Int32 ptr 7
+   Add func(*atomic.Int32, int32) int32 func(int32) int32
+   And func(*atomic.Int32, int32) int32 func(int32) int32
+   CompareAndSwap func(*atomic.Int32, int32, int32) bool func(int32, int32) bool
+   Load func(*atomic.Int32) int32 func() int32
+   Or func(*atomic.Int32, int32) int32 func(int32) int32
+   Store func(*atomic.Int32, int32) func(int32)
+   Swap func(*atomic.Int32, int32) int32 func(int32) int32
+atomic.Int32 struct 0
+*atomic.Int64 ptr 7
+   Add func(*atomic.Int64, int64) int64 func(int64) int64
+   And func(*atomic.Int64, int64) int64 func(int64) int64
+   CompareAndSwap func(*atomic.Int64, int64, int64) bool func(int64, int64) bool
+   Load func(*atomic.Int64) int64 func() int64
+   Or func(*atomic.Int64, int64) int64 func(int64) int64
+   Store func(*atomic.Int64, int64) func(int64)
+   Swap func(*atomic.Int64, int64) int64 func(int64) int64
+atomic.Int64 struct 0
+*atomic.Uint32 ptr 7
+   Add func(*atomic.Uint32, uint32) uint32 func(uint32) uint32
+   And func(*atomic.Uint32, uint32) uint32 func(uint32) uint32
+   CompareAndSwap func(*atomic.Uint32, uint32, uint32) bool func(uint32, uint32) bool
+   Load func(*atomic.Uint32) uint32 func() uint32
+   Or func(*atomic.Uint32, uint32) uint32 func(uint32) uint32
+   Store func(*atomic.Uint32, uint32) func(uint32)
+   Swap func(*atomic.Uint32, uint32) uint32 func(uint32) uint32
+atomic.Uint32 struct 0
+*atomic.Uint64 ptr 7
+   Add func(*atomic.Uint64, uint64) uint64 func(uint64) uint64
+   And func(*atomic.Uint64, uint64) uint64 func(uint64) uint64
+   CompareAndSwap func(*atomic.Uint64, uint64, uint64) bool func(uint64, uint64) bool
+   Load func(*atomic.Uint64) uint64 func() uint64
+   Or func(*atomic.Uint64, uint64) uint64 func(uint64) uint64
+   Store func(*atomic.Uint64, uint64) func(uint64)
+   Swap func(*atomic.Uint64, uint64) uint64 func(uint64) uint64
+atomic.Uint64 struct 0
+*atomic.Uintptr ptr 7
+   Add 2 1
+   And 2 1
+   CompareAndSwap 3 1
+   Load 1 1
+   Or 2 1
+   Store 2 0
+   Swap 2 1
+atomic.Uintptr struct 0
+*atomic.Value ptr 4
+   CompareAndSwap func(*atomic.Value, interface {}, interface {}) bool func(interface {}, interface {}) bool
+   Load func(*atomic.Value) interface {} func() interface {}
+   Store func(*atomic.Value, interface {}) func(interface {})
+   Swap func(*atomic.Value, interface {}) interface {} func(interface {}) interface {}
+atomic.Value struct 0
+*atomic.Pointer[int] ptr 4
+   CompareAndSwap func(*atomic.Pointer[int], *int, *int) bool func(*int, *int) bool
+   Load func(*atomic.Pointer[int]) *int func() *int
+   Store func(*atomic.Pointer[int], *int) func(*int)
+   Swap func(*atomic.Pointer[int], *int) *int func(*int) *int
+atomic.Pointer[int] struct 0
+*atomic.Pointer[sync.Once] ptr 4
+   CompareAndSwap func(*atomic.Pointer[sync.Once], *sync.Once, *sync.Once) bool func(*sync.Once, *sync.Once) bool
+   Load func(*atomic.Pointer[sync.Once]) *sync.Once func() *sync.Once
+   Store func(*atomic.Pointer[sync.Once], *sync.Once) func(*sync.Once)
+   Swap func(*atomic.Pointer[sync.Once], *sync.Once) *sync.Once func(*sync.Once) *sync.Once
+atomic.Pointer[sync.Once] struct 0
+*unique.Handle[string] ptr 1
+   Value func(*unique.Handle[string]) string func() string
+unique.Handle[string] struct 1
+   Value func(unique.Handle[string]) string func() string
+*runtime.BlockProfileRecord ptr 1
+   Stack 1 1
+runtime.BlockProfileRecord struct 0
+*runtime.Cleanup ptr 1
+   Stop func(*runtime.Cleanup) func()
+runtime.Cleanup struct 1
+   Stop func(runtime.Cleanup) func()
+*runtime.Frame ptr 0
+runtime.Frame struct 0
+*runtime.Frames ptr 1
+   Next func(*runtime.Frames) (runtime.Frame, bool) func() (runtime.Frame, bool)
+runtime.Frames struct 0
+*runtime.Func ptr 3
+   Entry 1 1
+   FileLine 2 2
+   Name 1 1
+runtime.Func struct 0
+*runtime.MemProfileRecord ptr 3
+   InUseBytes 1 1
+   InUseObjects 1 1
+   Stack 1 1
+runtime.MemProfileRecord struct 0
+*runtime.MemStats ptr 0
+runtime.MemStats struct 0
+*runtime.PanicNilError ptr 2
+   Error func(*runtime.PanicNilError) string func() string
+   RuntimeError func(*runtime.PanicNilError) func()
+runtime.PanicNilError struct 0
+*runtime.Pinner ptr 2
+   Pin func(*runtime.Pinner, interface {}) func(interface {})
+   Unpin func(*runtime.Pinner) func()
+runtime.Pinner struct 0
+*runtime.StackRecord ptr 1
+   Stack 1 1
+runtime.StackRecord struct 0
+*runtime.TypeAssertionError ptr 2
+   Error func(*runtime.TypeAssertionError) string func() string
+   RuntimeError func(*runtime.TypeAssertionError) func()
+runtime.TypeAssertionError struct 0
+runtime.boundsError struct 2
+   Error func(runtime.boundsError) string func() string
+   RuntimeError func(runtime.boundsError) func()
+runtime.errorString string 2
+   Error func(runtime.errorString) string func() string
+   RuntimeError func(runtime.errorString) func()
+runtime.errorString string 2
+   Error func(runtime.errorString) string func() string
+   RuntimeError func(runtime.errorString) func()
+runtime.plainError string 2
+   Error func(runtime.plainError) string func() string
+   RuntimeError func(runtime.plainError) func()
+runtime.plainError string 2
+   Error func(runtime.plainError) string func() string
+   RuntimeError func(runtime.plainError) func()
+*runtime.TypeAssertionError ptr 2
+   Error func(*runtime.TypeAssertionError) string func() string
+   RuntimeError func(*runtime.TypeAssertionError) func()
+*runtime.PanicNilError ptr 2
+   Error func(*runtime.PanicNilError) string func() string
+   RuntimeError func(*runtime.PanicNilError) func()
+runtime.errorString string 2
+   Error func(runtime.errorString) string func() string
+   RuntimeError func(runtime.errorString) func()
+*errors.errorString ptr 1
+   Error func(*errors.errorString) string func() string
+runtime error: index out of range [9] with length 3
+   runtime error: index out of range [9] with length 3
+runtime error: index out of range [-1]
+   runtime error: index out of range [-1]
+runtime error: slice bounds out of range [:9] with capacity 5
+   runtime error: slice bounds out of range [:9] with capacity 5
+runtime error: slice bounds out of range [:-1]
+   runtime error: slice bounds out of range [:-1]
+runtime error: slice bounds out of range [4:3]
+   runtime error: slice bounds out of range [4:3]
+runtime error: slice bounds out of range [-1:]
+   runtime error: slice bounds out of range [-1:]
+runtime error: slice bounds out of range [::9] with capacity 5
+   runtime error: slice bounds out of range [::9] with capacity 5
+runtime error: slice bounds out of range [:4:3]
+   runtime error: slice bounds out of range [:4:3]
+runtime error: slice bounds out of range [4:3:]
+   runtime error: slice bounds out of range [4:3:]
+runtime error: cannot convert slice with length 3 to array or pointer to array with length 4
+   runtime error: cannot convert slice with length 3 to array or pointer to array with length 4
+runtime error: index out of range [9] with length 4
+   runtime error: index out of range [9] with length 4
+runtime error: slice bounds out of range [9:4]
+   runtime error: slice bounds out of range [9:4]
+true false
+runtime error: index out of range [9] with length 3 runtime.boundsError runtime true
+   x int64 int64  0 false
+   y int int  8 false
+   signed bool bool  16 false
+   code abi.BoundsErrorCode uint8 internal/abi 17 false
+*main.locked ptr 3
+   Lock func(*main.locked) func()
+   TryLock func(*main.locked) bool func() bool
+   Unlock func(*main.locked) func()
+main.locked struct 0
+*main.waiting ptr 4
+   Add func(*main.waiting, int) func(int)
+   Done func(*main.waiting) func()
+   Go func(*main.waiting, func()) func(func())
+   Wait func(*main.waiting) func()
+main.waiting struct 4
+   Add func(main.waiting, int) func(int)
+   Done func(main.waiting) func()
+   Go func(main.waiting, func()) func(func())
+   Wait func(main.waiting) func()
+*main.counted ptr 7
+   Add func(*main.counted, int64) int64 func(int64) int64
+   And func(*main.counted, int64) int64 func(int64) int64
+   CompareAndSwap func(*main.counted, int64, int64) bool func(int64, int64) bool
+   Load func(*main.counted) int64 func() int64
+   Or func(*main.counted, int64) int64 func(int64) int64
+   Store func(*main.counted, int64) func(int64)
+   Swap func(*main.counted, int64) int64 func(int64) int64
+main.counted struct 0
+*atomic.Pointer[main.point] ptr 4
+   CompareAndSwap func(*atomic.Pointer[main.point], *main.point, *main.point) bool func(*main.point, *main.point) bool
+   Load func(*atomic.Pointer[main.point]) *main.point func() *main.point
+   Store func(*atomic.Pointer[main.point], *main.point) func(*main.point)
+   Swap func(*atomic.Pointer[main.point], *main.point) *main.point func(*main.point) *main.point
+atomic.Pointer[main.point] struct 0
+*unique.Handle[main.point] ptr 1
+   Value func(*unique.Handle[main.point]) main.point func() main.point
+unique.Handle[main.point] struct 1
+   Value func(unique.Handle[main.point]) main.point func() main.point
+*main.tree ptr 5
+   CompareAndSwap func(*main.tree, *main.tree, *main.tree) bool func(*main.tree, *main.tree) bool
+   Load func(*main.tree) *main.tree func() *main.tree
+   Store func(*main.tree, *main.tree) func(*main.tree)
+   Swap func(*main.tree, *main.tree) *main.tree func(*main.tree) *main.tree
+   Value func(*main.tree) main.point func() main.point
+main.tree struct 1
+   Value func(main.tree) main.point func() main.point
+Once.Do true
+Once value false
+Once.Do() false
+RWMutex Locker true
+locked Locker true
+waiting.Go true
+Frames.Next true
+Handle.Value true
+Pointer.Load true
+value -> interface conversion: sync.WaitGroup is not interface { Done() }: missing method Done
+missing -> interface conversion: *sync.Once is not sync.Locker: missing method Lock
+signature -> interface conversion: *atomic.Int32 is not main.loader: missing method Load
+handle -> interface conversion: unique.Handle[int] is not main.loader: missing method Load
+7
+12 12
+12 40
+Add 42 42
+9 9
+false false
+true
+false true
+true
+sync.rlocker struct true
+11
+3 true
+{3 4} {3 4}
+{5 6}
+boxed
+main.calls false
+main.calls
+false
+runtime.boundsError{x:4, y:2, signed:false, code:0x8}

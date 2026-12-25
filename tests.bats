@@ -10703,6 +10703,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/runtime_panics_let_go_of_their_locks"
 }
 
+@test "XFAIL: runtime_types_have_gos_methods" {
+    run_xfail_test "tests/XFAIL/runtime_types_have_gos_methods"
+}
+
 @test "XFAIL: select_leaves_other_queues_in_constant_time" {
     run_xfail_test "tests/XFAIL/select_leaves_other_queues_in_constant_time"
 }

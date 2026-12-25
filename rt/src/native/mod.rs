@@ -46,6 +46,7 @@ pub mod iter;
 pub mod hash_crc32;
 pub mod hash_maphash;
 pub mod maps;
+pub mod methods;
 pub mod net;
 pub mod net_url;
 pub mod math;
@@ -118,4 +119,17 @@ pub(crate) fn rand64() -> u64 {
         s.set(x);
         x.wrapping_mul(0x2545_F491_4F6C_DD1D)
     })
+}
+
+/// The methods of a type written here, as interfaces and reflect see them:
+/// methods.rs, which rules' TestRuntimeMethods writes from Go's source.
+pub trait RuntimeMethods {
+    fn value_methods() -> Vec<crate::iface::Method>;
+    fn pointer_methods() -> Vec<crate::iface::Method>;
+}
+
+/// What methods::check calls with each type the file gives methods.
+pub trait CheckMethods {
+    fn check<T: RuntimeMethods + crate::go::GoType>(&mut self);
+    fn check_interface<T: crate::go::GoType>(&mut self, methods: &[&str]);
 }
