@@ -24,6 +24,6 @@ jobs:
       os: ${{ matrix.os }}
       profile: ${{ matrix.profile }}
       shards: "[0, 1, 2, 3, 4, 5, 6, 7]"
-      at-once: 1
+      at-once: 2
       minutes: 330
       selfhost: ${{ matrix.profile == 'dev' }}
