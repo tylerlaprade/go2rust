@@ -165,6 +165,10 @@ jobs:
           XFAIL/promoted_fields_in_composite_literals
           XFAIL/nil_pointers_dereferenced_for_methods_and_ranges
           XFAIL/constants_of_unions_of_numbers
+          XFAIL/complex_constants_converted_to_type_parameters
+          XFAIL/type_parameters_hidden_by_local_types
+          XFAIL/unexported_methods_of_one_name
+          XFAIL/yield_functions_of_named_types
           XFAIL/deferred_and_spawned_prints
           XFAIL/crash_reports_for_nil_pointers_and_stack_overflows
           XFAIL/generic_closures_and_range_bodies_report_go_lines

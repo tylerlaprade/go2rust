@@ -1,0 +1,11 @@
+[package]
+name = "type_parameters_hidden_by_local_types"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "type_parameters_hidden_by_local_types"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

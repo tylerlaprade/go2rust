@@ -9819,6 +9819,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/complex64_products_and_quotients_round_once"
 }
 
+@test "XFAIL: complex_constants_converted_to_type_parameters" {
+    run_xfail_test "tests/XFAIL/complex_constants_converted_to_type_parameters"
+}
+
 @test "XFAIL: constants_named_like_generated_code" {
     run_xfail_test "tests/XFAIL/constants_named_like_generated_code"
 }
@@ -10875,6 +10879,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/type_assertion_missing_unexported_method"
 }
 
+@test "XFAIL: type_parameters_hidden_by_local_types" {
+    run_xfail_test "tests/XFAIL/type_parameters_hidden_by_local_types"
+}
+
 @test "XFAIL: type_parameters_passed_to_wider_constraints" {
     run_xfail_test "tests/XFAIL/type_parameters_passed_to_wider_constraints"
 }
@@ -10905,6 +10913,10 @@ run_xfail_test() {
 
 @test "XFAIL: unaligned_words_read_and_write" {
     run_xfail_test "tests/XFAIL/unaligned_words_read_and_write"
+}
+
+@test "XFAIL: unexported_methods_of_one_name" {
+    run_xfail_test "tests/XFAIL/unexported_methods_of_one_name"
 }
 
 @test "XFAIL: unexported_names_belong_to_their_package" {
@@ -10973,5 +10985,9 @@ run_xfail_test() {
 
 @test "XFAIL: weak_pointers" {
     run_xfail_test "tests/XFAIL/weak_pointers"
+}
+
+@test "XFAIL: yield_functions_of_named_types" {
+    run_xfail_test "tests/XFAIL/yield_functions_of_named_types"
 }
 # END GENERATED TESTS

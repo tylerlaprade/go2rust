@@ -104,10 +104,18 @@ func (e *Emitter) goTypeImpls(n *types.Named) string {
 		}
 		return strconv.Quote(dynamicKey(a)) < strconv.Quote(dynamicKey(b))
 	})
+	set := make([]*types.Func, len(methods))
+	for i, sel := range methods {
+		set[i] = sel.Obj().(*types.Func)
+	}
 	var b strings.Builder
-	for _, sel := range methods {
-		m := sel.Obj()
-		b.WriteString(e.methodRow(sel, values.Lookup(m.Pkg(), m.Name())))
+	for i, sel := range methods {
+		m := set[i]
+		name := methodIdent(m, set)
+		if len(sel.Index()) == 1 {
+			name = memberIdent(m.Name())
+		}
+		b.WriteString(e.methodRow(sel, values.Lookup(m.Pkg(), m.Name()), name))
 	}
 	return b.String()
 }
@@ -124,7 +132,7 @@ func opaqueMethod(m *types.Func) bool {
 	return sig.Params().Len() > 31 || sig.Results().Len() > 12
 }
 
-func (e *Emitter) methodRow(ptr, value *types.Selection) string {
+func (e *Emitter) methodRow(ptr, value *types.Selection, name string) string {
 	m := ptr.Obj().(*types.Func)
 	sig := m.Type().(*types.Signature)
 	var params, args []string
@@ -146,7 +154,6 @@ func (e *Emitter) methodRow(ptr, value *types.Selection) string {
 	if opaqueMethod(m) {
 		kind += " [opaque]"
 	}
-	name := memberIdent(m.Name())
 	return fmt.Sprintf("    %s %s%s(%s) -> %s = %q%s;\n", kind, name, originalName(name, m.Name()), strings.Join(params, ", "), e.tupleType(sig.Results()), dynamicKey(m), path)
 }
 
@@ -249,7 +256,7 @@ func wrapperName(typeName, ptr, method string) string {
 // methodWrapper writes the function an interface calls for one method:
 // it takes the receiver out of the box, follows embedded fields for a
 // promoted method, and calls the method.
-func (e *Emitter) methodWrapper(sel *types.Selection, rustSelf, ptr, name, tparams, args string) (string, string) {
+func (e *Emitter) methodWrapper(sel *types.Selection, wrapper, rustSelf, tparams string) (string, string) {
 	m := sel.Obj().(*types.Func)
 	sig := m.Type().(*types.Signature)
 	var ps, as, ts []string
@@ -263,7 +270,7 @@ func (e *Emitter) methodWrapper(sel *types.Selection, rustSelf, ptr, name, tpara
 	res := e.tupleType(sig.Results())
 	fnType := fmt.Sprintf("fn(gort::Receiver%s) -> %s", prefixComma(ts), res)
 	body := e.selectedCall(sel, nil, fmt.Sprintf("*r_.get::<%s>()", rustSelf), as)
-	w := fmt.Sprintf("fn %s%s(r_: gort::Receiver%s) -> %s {\n    %s\n}\n", wrapperName(name, ptr, m.Name()), tparams, prefixComma(ps), res, body)
+	w := fmt.Sprintf("fn %s%s(r_: gort::Receiver%s) -> %s {\n    %s\n}\n", wrapper, tparams, prefixComma(ps), res, body)
 	return w, fnType
 }
 
@@ -537,6 +544,11 @@ func (e *Emitter) anonStructDecl(st *types.Struct) string {
 		}
 		ms := types.NewMethodSet(t)
 		var entries []string
+		var set []*types.Func
+		for sel := range ms.Methods() {
+			set = append(set, sel.Obj().(*types.Func))
+		}
+		sortMethods(set)
 		for i := 0; i < ms.Len(); i++ {
 			sel := ms.At(i)
 			if !describedMethod(sel.Obj().(*types.Func)) {
@@ -545,9 +557,9 @@ func (e *Emitter) anonStructDecl(st *types.Struct) string {
 			if !fixedField(st, sel.Index()[0]) {
 				return unsupported("a method promoted through an embedded type declared in a function or generic", st)
 			}
-			w, sig := e.methodWrapper(sel, rustSelf, ptr, name, tparams, args)
+			wname := wrapperName(name, ptr, methodIdent(sel.Obj().(*types.Func), set))
+			w, sig := e.methodWrapper(sel, wname, rustSelf, tparams)
 			wrappers.WriteString(w)
-			wname := wrapperName(name, ptr, sel.Obj().Name())
 			if args != "" {
 				wname += "::" + args
 			}

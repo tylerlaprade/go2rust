@@ -166,7 +166,15 @@ func tparamName(tp *types.TypeParam) string {
 	if tp.Obj().Name() == "_" {
 		return fmt.Sprintf("_T%d_", tp.Index())
 	}
-	return ident(tp.Obj().Name())
+	// A type parameter of a type declared in a generic function may hide
+	// one of the function's, which the type takes too.
+	name := tp.Obj().Name()
+	for s := tp.Obj().Parent().Parent(); s != nil; s = s.Parent() {
+		if o, ok := s.Lookup(tp.Obj().Name()).(*types.TypeName); ok && isTypeParam(o.Type()) {
+			name += "·"
+		}
+	}
+	return ident(name)
 }
 
 // typeParams writes a generic parameter list with each constraint's
@@ -635,12 +643,12 @@ func (e *Emitter) typeSpec(s *ast.TypeSpec) (string, string) {
 	}
 	if b, ok := u.(*types.Basic); ok {
 		switch {
-		case b.Info()&types.IsNumeric != 0 && len(facts.TypeParamsOf(named)) == 0:
+		case b.Info()&types.IsNumeric != 0:
 			flags += ", number"
 			if b.Info()&types.IsInteger != 0 {
 				flags += ", integer"
 			}
-		case b.Info()&(types.IsNumeric|types.IsString) != 0:
+		case b.Info()&types.IsString != 0:
 			flags += ", add"
 		}
 	}
@@ -902,7 +910,7 @@ func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.N
 	for i := 0; i < it.NumMethods(); i++ {
 		m := it.Method(i)
 		sig := m.Type().(*types.Signature)
-		if f := declared[m.Name()]; f != nil {
+		if f := declared[m.Name()]; f != nil && (m.Exported() || m.Pkg() == e.pkg) {
 			b.WriteString(docMark(f.Pos()) + trailingAboveMark(f.Pos(), f.End()))
 		}
 		var ps, as, ts []string
@@ -913,7 +921,7 @@ func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.N
 			as = append(as, p)
 		}
 		res := e.tupleType(sig.Results())
-		head := fmt.Sprintf("pub fn %s(this_: &NonEmpty%s)", memberIdent(m.Name()), prefixComma(ps))
+		head := fmt.Sprintf("pub fn %s(this_: &NonEmpty%s)", methodIdent(m, ms), prefixComma(ps))
 		if res != "()" {
 			head += " -> " + res
 		}
@@ -937,7 +945,8 @@ func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.N
 // that call through the value's itab, as a named interface's are.
 func shapeIfaceDecl(name string, it *types.Interface) string {
 	var keys, names, ftypes, tps, calls []string
-	for k, m := range sortedMethods(it) {
+	ms := sortedMethods(it)
+	for k, m := range ms {
 		keys = append(keys, fmt.Sprintf("%q", keyID(m)))
 		n := m.Name()
 		if !m.Exported() && m.Pkg() != nil {
@@ -981,7 +990,7 @@ func shapeIfaceDecl(name string, it *types.Interface) string {
 			params = append(params, fmt.Sprintf("a%d_: %s", i, p))
 			as = append(as, fmt.Sprintf("a%d_", i))
 		}
-		head := fmt.Sprintf("pub fn %s(this_: &NonEmpty%s)", memberIdent(m.Name()), prefixComma(params))
+		head := fmt.Sprintf("pub fn %s(this_: &NonEmpty%s)", methodIdent(m, ms), prefixComma(params))
 		if res != "()" {
 			head += " -> " + res
 		}
@@ -1022,8 +1031,27 @@ func sortedMethods(it *types.Interface) []*types.Func {
 	for i := range ms {
 		ms[i] = it.Method(i)
 	}
-	sort.Slice(ms, func(i, j int) bool { return strconv.Quote(dynamicKey(ms[i])) < strconv.Quote(dynamicKey(ms[j])) })
+	sortMethods(ms)
 	return ms
+}
+
+func sortMethods(ms []*types.Func) {
+	sort.Slice(ms, func(i, j int) bool { return strconv.Quote(dynamicKey(ms[i])) < strconv.Quote(dynamicKey(ms[j])) })
+}
+
+// methodIdent names method m of a method set sorted by key. Unexported
+// methods of two packages may share a name in one set: they are numbered.
+func methodIdent(m *types.Func, set []*types.Func) string {
+	var same []*types.Func
+	for _, o := range set {
+		if o.Name() == m.Name() {
+			same = append(same, o)
+		}
+	}
+	if len(same) == 1 {
+		return memberIdent(m.Name())
+	}
+	return memberIdent(fmt.Sprintf("%s·%d", m.Name(), methodIndex(same, m)))
 }
 
 func prefixComma(xs []string) string {

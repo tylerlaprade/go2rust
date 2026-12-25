@@ -1982,39 +1982,39 @@ macro_rules! go_newtype {
     };
     (@number $name:ident [$($tp:ident),*] $u:ty) => {
         $crate::go_newtype!(@add $name [$($tp),*] $u);
-        impl $crate::go::GoNum for $name {
+        impl<$($tp: $crate::go::GoValue),*> $crate::go::GoNum for $name<$($tp),*> {
             const IS_FLOAT: bool = <$u as $crate::go::GoNum>::IS_FLOAT;
             const IS_SIGNED: bool = <$u as $crate::go::GoNum>::IS_SIGNED;
             const IS_COMPLEX: bool = <$u as $crate::go::GoNum>::IS_COMPLEX;
             fn to_i64(self) -> i64 { self.0.to_i64() }
             fn to_u64(self) -> u64 { self.0.to_u64() }
             fn to_f64(self) -> f64 { self.0.to_f64() }
-            fn from_i64(v_: i64) -> Self { $name(<$u as $crate::go::GoNum>::from_i64(v_)) }
-            fn from_u64(v_: u64) -> Self { $name(<$u as $crate::go::GoNum>::from_u64(v_)) }
-            fn from_f64(v_: f64) -> Self { $name(<$u as $crate::go::GoNum>::from_f64(v_)) }
+            fn from_i64(v_: i64) -> Self { <Self as $crate::go::GoUnder>::wrap(<$u as $crate::go::GoNum>::from_i64(v_)) }
+            fn from_u64(v_: u64) -> Self { <Self as $crate::go::GoUnder>::wrap(<$u as $crate::go::GoNum>::from_u64(v_)) }
+            fn from_f64(v_: f64) -> Self { <Self as $crate::go::GoUnder>::wrap(<$u as $crate::go::GoNum>::from_f64(v_)) }
             fn to_c128(self) -> $crate::num::C128 { self.0.to_c128() }
-            fn from_c128(v_: $crate::num::C128) -> Self { $name(<$u as $crate::go::GoNum>::from_c128(v_)) }
-            fn from_constant(wide_: $crate::num::C128, narrow_: $crate::num::C64) -> Self { $name(<$u as $crate::go::GoNum>::from_constant(wide_, narrow_)) }
+            fn from_c128(v_: $crate::num::C128) -> Self { <Self as $crate::go::GoUnder>::wrap(<$u as $crate::go::GoNum>::from_c128(v_)) }
+            fn from_constant(wide_: $crate::num::C128, narrow_: $crate::num::C64) -> Self { <Self as $crate::go::GoUnder>::wrap(<$u as $crate::go::GoNum>::from_constant(wide_, narrow_)) }
         }
-        impl $crate::go::GoArith for $name {
-            fn div(self, b_: Self) -> Self { $name($crate::go::GoArith::div(self.0, b_.0)) }
-            fn rem(self, b_: Self) -> Self { $name($crate::go::GoArith::rem(self.0, b_.0)) }
+        impl<$($tp: $crate::go::GoValue),*> $crate::go::GoArith for $name<$($tp),*> {
+            fn div(self, b_: Self) -> Self { <Self as $crate::go::GoUnder>::wrap($crate::go::GoArith::div(self.0, b_.0)) }
+            fn rem(self, b_: Self) -> Self { <Self as $crate::go::GoUnder>::wrap($crate::go::GoArith::rem(self.0, b_.0)) }
         }
-        impl std::ops::Sub for $name { type Output = Self; fn sub(self, b_: Self) -> Self { $name(self.0 - b_.0) } }
-        impl std::ops::Mul for $name { type Output = Self; fn mul(self, b_: Self) -> Self { $name(self.0 * b_.0) } }
-        impl $crate::go::GoNeg for $name { fn go_neg(self) -> Self { $name($crate::go::go_neg(self.0)) } }
+        impl<$($tp: $crate::go::GoValue),*> std::ops::Sub for $name<$($tp),*> { type Output = Self; fn sub(self, b_: Self) -> Self { <Self as $crate::go::GoUnder>::wrap(self.0 - b_.0) } }
+        impl<$($tp: $crate::go::GoValue),*> std::ops::Mul for $name<$($tp),*> { type Output = Self; fn mul(self, b_: Self) -> Self { <Self as $crate::go::GoUnder>::wrap(self.0 * b_.0) } }
+        impl<$($tp: $crate::go::GoValue),*> $crate::go::GoNeg for $name<$($tp),*> { fn go_neg(self) -> Self { <Self as $crate::go::GoUnder>::wrap($crate::go::go_neg(self.0)) } }
     };
     (@integer $name:ident [$($tp:ident),*] $u:ty) => {
-        impl $crate::num::GoInt for $name {
-            fn go_div(self, b_: Self) -> Self { $name(self.0.go_div(b_.0)) }
-            fn go_rem(self, b_: Self) -> Self { $name(self.0.go_rem(b_.0)) }
-            fn go_shl(self, s_: u64) -> Self { $name(self.0.go_shl(s_)) }
-            fn go_shr(self, s_: u64) -> Self { $name(self.0.go_shr(s_)) }
+        impl<$($tp: $crate::go::GoValue),*> $crate::num::GoInt for $name<$($tp),*> {
+            fn go_div(self, b_: Self) -> Self { <Self as $crate::go::GoUnder>::wrap(self.0.go_div(b_.0)) }
+            fn go_rem(self, b_: Self) -> Self { <Self as $crate::go::GoUnder>::wrap(self.0.go_rem(b_.0)) }
+            fn go_shl(self, s_: u64) -> Self { <Self as $crate::go::GoUnder>::wrap(self.0.go_shl(s_)) }
+            fn go_shr(self, s_: u64) -> Self { <Self as $crate::go::GoUnder>::wrap(self.0.go_shr(s_)) }
         }
-        impl std::ops::BitAnd for $name { type Output = Self; fn bitand(self, b_: Self) -> Self { $name(self.0 & b_.0) } }
-        impl std::ops::BitOr for $name { type Output = Self; fn bitor(self, b_: Self) -> Self { $name(self.0 | b_.0) } }
-        impl std::ops::BitXor for $name { type Output = Self; fn bitxor(self, b_: Self) -> Self { $name(self.0 ^ b_.0) } }
-        impl std::ops::Not for $name { type Output = Self; fn not(self) -> Self { $name(!self.0) } }
+        impl<$($tp: $crate::go::GoValue),*> std::ops::BitAnd for $name<$($tp),*> { type Output = Self; fn bitand(self, b_: Self) -> Self { <Self as $crate::go::GoUnder>::wrap(self.0 & b_.0) } }
+        impl<$($tp: $crate::go::GoValue),*> std::ops::BitOr for $name<$($tp),*> { type Output = Self; fn bitor(self, b_: Self) -> Self { <Self as $crate::go::GoUnder>::wrap(self.0 | b_.0) } }
+        impl<$($tp: $crate::go::GoValue),*> std::ops::BitXor for $name<$($tp),*> { type Output = Self; fn bitxor(self, b_: Self) -> Self { <Self as $crate::go::GoUnder>::wrap(self.0 ^ b_.0) } }
+        impl<$($tp: $crate::go::GoValue),*> std::ops::Not for $name<$($tp),*> { type Output = Self; fn not(self) -> Self { <Self as $crate::go::GoUnder>::wrap(!self.0) } }
     };
     // == and hashing go by the underlying type, not by bounds on the type
     // parameters: `type ID[T any] int` compares whatever T is.

@@ -194,7 +194,8 @@ func (e *Emitter) rangeFunc(s *ast.RangeStmt, x string, sig *types.Signature) st
 		caps = append(caps, fmt.Sprintf("let %s = body_defers;", rangeDefers))
 	}
 	caps = append(caps, captures...)
-	yield := core(sig.Params().At(0).Type()).(*types.Signature)
+	yieldType := sig.Params().At(0).Type()
+	yield := core(yieldType).(*types.Signature)
 	var ps []string
 	var binds string
 	for i := 0; i < yield.Params().Len(); i++ {
@@ -251,8 +252,9 @@ func (e *Emitter) rangeFunc(s *ast.RangeStmt, x string, sig *types.Signature) st
 	default:
 		enter += binds
 	}
-	call := fmt.Sprintf("gort::Func::get(&%s)(gort::Func::from(move |%s| -> bool {\n%s%s%s\n%s.next()\n%s}));\n%s.end();",
-		x, strings.Join(ps, ", "), entryMark(s.Body), enter, body, rangeState, posMark(s.Pos()), rangeState)
+	loop := fmt.Sprintf("gort::Func::from(move |%s| -> bool {\n%s%s%s\n%s.next()\n%s})",
+		strings.Join(ps, ", "), entryMark(s.Body), enter, body, rangeState, posMark(s.Pos()))
+	call := fmt.Sprintf("gort::Func::get(&%s)(%s);\n%s.end();", x, e.wrap(loop, yieldType), rangeState)
 	b.WriteString(block(caps, call) + "\n")
 	if fn.HasReturn || slices.ContainsFunc(e.branchesIn(s), func(bs *ast.BranchStmt) bool { return e.leavesRange(bs, s) }) {
 		b.WriteString(e.rangeExitMatch(s, results))
