@@ -1,0 +1,62 @@
+name: Windows release acceptance
+on:
+  push:
+    branches: [cw/windows-release-acceptance]
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        os: [windows-2022, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 175
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        env:
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: core.symlinks
+          GIT_CONFIG_VALUE_0: "true"
+      - uses: ./.github/actions/rules-setup
+        id: setup
+      - name: All 141 panic endings in debug
+        run: |
+          export RULES_WORK="$RUNNER_TEMP/debug"
+          tools/rules_fixtures.sh XFAIL/panic_prints_every_kind_of_value XFAIL/panic_prints_values_with_methods_and_nested_panics
+      - name: Self-host comparison
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: tools/rules_selfhost.sh
+      - name: Seed 1 line comparison
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        env:
+          RULES_PROFILE: release
+        run: python3 tools/rules_lines.py --seed 1
+      - name: New line comparison
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        env:
+          RULES_PROFILE: release
+        run: python3 tools/rules_lines.py --seed "${{ github.run_id }}"
+      - uses: actions/upload-artifact@v4
+        if: failure() && steps.setup.outcome == 'success'
+        with:
+          name: verify-${{ matrix.os }}
+          path: ${{ runner.temp }}/debug/logs
+          retention-days: 3
+  fixtures:
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-11-arm]
+    uses: ./.github/workflows/fixtures.yml
+    with:
+      os: ${{ matrix.os }}
+      profile: release
+      shards: "[0, 1, 2, 3, 4, 5, 6, 7]"
+      at-once: 4
+      minutes: 350
