@@ -557,6 +557,13 @@ impl<T: Clone + Zero + Send + 'static, const D: u8> Chan<T, D> {
     /// `ch <- v`.
     pub fn send(&self, v: T) {
         let Some(c) = self.obj() else { crate::sema::wait_forever() };
+        if !Self::sent(c, v) {
+            plain_runtime_error("send on closed channel")
+        }
+    }
+
+    #[inline]
+    fn sent(c: &ChanImpl<T>, v: T) -> bool {
         let g = c.lock();
         c.check_bubble(&g, "send on");
         let mut v = Some(v);
@@ -566,12 +573,9 @@ impl<T: Clone + Zero + Send + 'static, const D: u8> Chan<T, D> {
                 if let Some(who) = who {
                     wake(who);
                 }
-                return;
+                return true;
             }
-            Now::Closed => {
-                drop(g);
-                plain_runtime_error("send on closed channel")
-            }
+            Now::Closed => return false,
             Now::NotReady => {}
         }
         let sg = Sudog::new(v, None);
@@ -579,9 +583,7 @@ impl<T: Clone + Zero + Send + 'static, const D: u8> Chan<T, D> {
         // receiver or close takes it off the queue and wakes it.
         unsafe { c.st(&g).sendq.push_back(&sg) };
         c.park(g);
-        if !sg.success.load(Ordering::Acquire) {
-            plain_runtime_error("send on closed channel")
-        }
+        sg.success.load(Ordering::Acquire)
     }
 
     /// `v, ok := <-ch`.
@@ -613,12 +615,17 @@ impl<T: Clone + Zero + Send + 'static, const D: u8> Chan<T, D> {
     /// parked senders panic.
     pub fn close(&self) {
         let Some(c) = self.obj() else { plain_runtime_error("close of nil channel") };
+        if !Self::closed_now(c) {
+            plain_runtime_error("close of closed channel")
+        }
+    }
+
+    fn closed_now(c: &ChanImpl<T>) -> bool {
         let g = c.lock();
         c.check_bubble(&g, "close of");
         let s = c.st(&g);
         if s.closed {
-            drop(g);
-            plain_runtime_error("close of closed channel")
+            return false;
         }
         s.closed = true;
         let mut woken = Vec::new();
@@ -635,6 +642,7 @@ impl<T: Clone + Zero + Send + 'static, const D: u8> Chan<T, D> {
         for who in woken {
             wake(who);
         }
+        true
     }
 }
 
@@ -650,9 +658,7 @@ pub trait SelectCase {
     /// Takes the case off its channel's queue, if it is still there,
     /// under the lock.
     fn dequeue_self(&mut self, g: &MutexGuard<'static, ()>);
-    /// After the case was chosen while parked: for a receive, whether it
-    /// got a sent value. A send that close woke panics.
-    fn finish(&mut self) -> bool;
+    fn finish(&mut self) -> Option<bool>;
 }
 
 pub struct SendCase<T> {
@@ -715,11 +721,8 @@ impl<T: Clone + Zero + Send + 'static> SelectCase for SendCase<T> {
     fn dequeue_self(&mut self, g: &MutexGuard<'static, ()>) {
         remove(&mut self.ch.obj().unwrap().st(g).sendq, &self.sg);
     }
-    fn finish(&mut self) -> bool {
-        if !self.sg.as_ref().is_some_and(|sg| sg.success.load(Ordering::Acquire)) {
-            plain_runtime_error("send on closed channel")
-        }
-        false
+    fn finish(&mut self) -> Option<bool> {
+        self.sg.as_ref().is_some_and(|sg| sg.success.load(Ordering::Acquire)).then_some(false)
     }
 }
 
@@ -742,16 +745,16 @@ impl<T: Clone + Zero + Send + 'static> SelectCase for RecvCase<T> {
     fn dequeue_self(&mut self, g: &MutexGuard<'static, ()>) {
         remove(&mut self.ch.obj().unwrap().st(g).recvq, &self.sg);
     }
-    fn finish(&mut self) -> bool {
-        let Some(sg) = &self.sg else { return false };
-        if sg.success.load(Ordering::Acquire) {
+    fn finish(&mut self) -> Option<bool> {
+        let Some(sg) = &self.sg else { return Some(false) };
+        Some(if sg.success.load(Ordering::Acquire) {
             // SAFETY: the sender that chose this case handed the value over.
             self.v = unsafe { (*sg.elem.get()).take() };
             true
         } else {
             self.v = Some(T::zero());
             false
-        }
+        })
     }
 }
 
@@ -771,6 +774,10 @@ fn guard_of<'a>(guards: &'a [MutexGuard<'static, ()>], locks: &[&'static Mutex<(
 /// for a receive whether it received a value. A case on a nil channel
 /// is never chosen.
 pub fn select(cases: &mut [&mut dyn SelectCase], blocking: bool) -> (isize, bool) {
+    chosen(cases, blocking).unwrap_or_else(|| plain_runtime_error("send on closed channel"))
+}
+
+fn chosen(cases: &mut [&mut dyn SelectCase], blocking: bool) -> Option<(isize, bool)> {
     let mut locks: Vec<&'static Mutex<()>> = cases.iter().filter_map(|c| c.lock_of()).collect();
     locks.sort_by_key(|l| *l as *const Mutex<()> as usize);
     locks.dedup_by_key(|l| *l as *const Mutex<()> as usize);
@@ -778,7 +785,7 @@ pub fn select(cases: &mut [&mut dyn SelectCase], blocking: bool) -> (isize, bool
         if blocking {
             crate::sema::wait_forever()
         }
-        return (-1, false);
+        return Some((-1, false));
     }
     // The cases are looked at in a random order, as Go chooses among the
     // ready ones at random.
@@ -806,16 +813,13 @@ pub fn select(cases: &mut [&mut dyn SelectCase], blocking: bool) -> (isize, bool
                 if let Some(who) = who {
                     wake(who);
                 }
-                return (i as isize, ok);
+                return Some((i as isize, ok));
             }
-            Now::Closed => {
-                drop(guards);
-                plain_runtime_error("send on closed channel")
-            }
+            Now::Closed => return None,
         }
     }
     if !blocking {
-        return (-1, false);
+        return Some((-1, false));
     }
     let sel = SelectWait { done: AtomicBool::new(false), fired: AtomicUsize::new(usize::MAX) };
     for &i in &order {
@@ -835,6 +839,5 @@ pub fn select(cases: &mut [&mut dyn SelectCase], blocking: bool) -> (isize, bool
     }
     drop(guards);
     let i = sel.fired.load(Ordering::Acquire);
-    let ok = cases[i].finish();
-    (i as isize, ok)
+    cases[i].finish().map(|ok| (i as isize, ok))
 }
