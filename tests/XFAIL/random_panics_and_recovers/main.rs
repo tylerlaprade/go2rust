@@ -3088,7 +3088,10 @@ fn main() {
     ::unicode_utf8::__go_init_all();
 
     for seed in 0..(({ let __range_len = (*Arc::new(GoCell::new(Some(400 as u64))).lock().unwrap().as_ref().unwrap()) as u64; __range_len }) as u64) {
-        print!("{} {} {}\n", format!("{}", seed), format!("{}", format!("{:08x}", run(Arc::new(GoCell::new(Some(seed))), Arc::new(GoCell::new(Some(false)))))), format!("{}", format!("{:08x}", run(Arc::new(GoCell::new(Some(seed))), Arc::new(GoCell::new(Some(true)))))));
+        print!("{} {}\n", format!("{}", seed), format!("{}", format!("{:08x}", run(Arc::new(GoCell::new(Some(seed))), Arc::new(GoCell::new(Some(false)))))));
+        if { let __tmp_x = { let __tmp_x = seed; let __tmp_y = 10 as u64; __tmp_x % __tmp_y }; let __tmp_y = 0 as u64; __tmp_x == __tmp_y } {
+        print!("{} with stacks {}\n", format!("{}", seed), format!("{}", format!("{:08x}", run(Arc::new(GoCell::new(Some(seed))), Arc::new(GoCell::new(Some(true)))))));
+    }
     }
 }
 

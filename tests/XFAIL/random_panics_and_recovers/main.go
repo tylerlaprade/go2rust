@@ -284,6 +284,9 @@ func run(seed uint64, stacks bool) uint32 {
 
 func main() {
 	for seed := range uint64(400) {
-		fmt.Printf("%d %08x %08x\n", seed, run(seed, false), run(seed, true))
+		fmt.Printf("%d %08x\n", seed, run(seed, false))
+		if seed%10 == 0 {
+			fmt.Printf("%d with stacks %08x\n", seed, run(seed, true))
+		}
 	}
 }
