@@ -1,0 +1,48 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/bytes",
+    "vendor/go2rust_stdlib_stubs",
+    "vendor/internal_bytealg",
+    "vendor/internal_strconv",
+    "vendor/internal_stringslite",
+    "vendor/io",
+    "vendor/math_bits",
+    "vendor/regexp",
+    "vendor/regexp_syntax",
+    "vendor/sort",
+    "vendor/strconv",
+    "vendor/strings",
+    "vendor/unicode",
+    "vendor/unicode_utf8",
+]
+
+[package]
+name = "panic_prints_every_kind_of_value"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "panic_prints_every_kind_of_value"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+num = "0.4"
+bytes = { path = "vendor/bytes" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
+internal_bytealg = { path = "vendor/internal_bytealg" }
+internal_strconv = { path = "vendor/internal_strconv" }
+internal_stringslite = { path = "vendor/internal_stringslite" }
+io = { path = "vendor/io" }
+math_bits = { path = "vendor/math_bits" }
+regexp = { path = "vendor/regexp" }
+regexp_syntax = { path = "vendor/regexp_syntax" }
+sort = { path = "vendor/sort" }
+strconv = { path = "vendor/strconv" }
+strings = { path = "vendor/strings" }
+unicode = { path = "vendor/unicode" }
+unicode_utf8 = { path = "vendor/unicode_utf8" }

@@ -1,0 +1,141 @@
+value 0: "panic: main.Bool(true)\n" exit status 2
+value 1: "panic: main.Int(-3)\n" exit status 2
+value 2: "panic: main.Int8(-8)\n" exit status 2
+value 3: "panic: main.Int16(-16)\n" exit status 2
+value 4: "panic: main.Int32(-32)\n" exit status 2
+value 5: "panic: main.Int64(-64)\n" exit status 2
+value 6: "panic: main.Uint(3)\n" exit status 2
+value 7: "panic: main.Uint8(8)\n" exit status 2
+value 8: "panic: main.Uint16(16)\n" exit status 2
+value 9: "panic: main.Uint32(32)\n" exit status 2
+value 10: "panic: main.Uint64(9223372036854775808)\n" exit status 2
+value 11: "panic: main.Uptr(99)\n" exit status 2
+value 12: "panic: main.F32(1.5)\n" exit status 2
+value 13: "panic: main.F64(-2.25e+100)\n" exit status 2
+value 14: "panic: main.C64(1+2i)\n" exit status 2
+value 15: "panic: main.C128(-1.5-2i)\n" exit status 2
+value 16: "panic: main.Str(\"plain\")\n" exit status 2
+value 17: "panic: main.Str(\"two\n\tlines\")\n" exit status 2
+value 18: "panic: main.Str(\"quote\" and \xff byte\")\n" exit status 2
+value 19: "panic: main.Str(\"\")\n" exit status 2
+value 20: "panic: true\n" exit status 2
+value 21: "panic: -3\n" exit status 2
+value 22: "panic: -8\n" exit status 2
+value 23: "panic: -16\n" exit status 2
+value 24: "panic: 120\n" exit status 2
+value 25: "panic: -64\n" exit status 2
+value 26: "panic: 3\n" exit status 2
+value 27: "panic: 8\n" exit status 2
+value 28: "panic: 16\n" exit status 2
+value 29: "panic: 32\n" exit status 2
+value 30: "panic: 64\n" exit status 2
+value 31: "panic: 99\n" exit status 2
+value 32: "panic: 0.1\n" exit status 2
+value 33: "panic: 1e+21\n" exit status 2
+value 34: "panic: (1+2i)\n" exit status 2
+value 35: "panic: (1+2i)\n" exit status 2
+value 36: "panic: plain\n" exit status 2
+value 37: "panic: two\n\tlines\n" exit status 2
+value 38: "panic: raw \xff byte\n" exit status 2
+value 39: "panic: (main.Slice) ADDRESS\n" exit status 2
+value 40: "panic: (main.Array) ADDRESS\n" exit status 2
+value 41: "panic: (main.One) ADDRESS\n" exit status 2
+value 42: "panic: (main.Map) ADDRESS\n" exit status 2
+value 43: "panic: (main.Chan) ADDRESS\n" exit status 2
+value 44: "panic: (main.Func) ADDRESS\n" exit status 2
+value 45: "panic: (main.Ptr) ADDRESS\n" exit status 2
+value 46: "panic: (main.UPtr) ADDRESS\n" exit status 2
+value 47: "panic: (main.Point) ADDRESS\n" exit status 2
+value 48: "panic: (*main.Point) ADDRESS\n" exit status 2
+value 49: "panic: (main.Empty) ADDRESS\n" exit status 2
+value 50: "panic: (*main.Empty) ADDRESS\n" exit status 2
+value 51: "panic: (main.Wrap) ADDRESS\n" exit status 2
+value 52: "panic: (main.Gen[int]) ADDRESS\n" exit status 2
+value 53: "panic: (main.Gen[main.Point]) ADDRESS\n" exit status 2
+value 54: "panic: main.GInt[string](4)\n" exit status 2
+value 55: "panic: main.Nested(6)\n" exit status 2
+value 56: "panic: ([]int) ADDRESS\n" exit status 2
+value 57: "panic: ([2]int) ADDRESS\n" exit status 2
+value 58: "panic: (map[string]int) ADDRESS\n" exit status 2
+value 59: "panic: (chan int) ADDRESS\n" exit status 2
+value 60: "panic: (func()) ADDRESS\n" exit status 2
+value 61: "panic: (*int) ADDRESS\n" exit status 2
+value 62: "panic: (unsafe.Pointer) ADDRESS\n" exit status 2
+value 63: "panic: (struct { A int }) ADDRESS\n" exit status 2
+value 64: "panic: (main.Slice) ADDRESS\n" exit status 2
+value 65: "panic: (main.Map) 0x0\n" exit status 2
+value 66: "panic: (main.Chan) 0x0\n" exit status 2
+value 67: "panic: (main.Func) 0x0\n" exit status 2
+value 68: "panic: (main.Ptr) 0x0\n" exit status 2
+value 69: "panic: (*main.Point) 0x0\n" exit status 2
+value 70: "panic: (*int) 0x0\n" exit status 2
+value 71: "panic: (main.UPtr) 0x0\n" exit status 2
+value 72: "panic: errint 1\n" exit status 2
+value 73: "panic: strint 2\n" exit status 2
+value 74: "panic: from Error\n" exit status 2
+value 75: "panic: ptrerr 3\n" exit status 2
+value 76: "panic: (main.PtrErr) ADDRESS\n" exit status 2
+value 77: "panic: ptrstr 4\n" exit status 2
+value 78: "panic: (main.PtrStr) ADDRESS\n" exit status 2
+value 79: "panic: valerr\n\tsecond 5\n" exit status 2
+value 80: "panic: valerr\n\tsecond 6\n" exit status 2
+value 81: "panic: main.ErrPtrInt(3)\n" exit status 2
+value 82: "panic: errptrint\n" exit status 2
+value 83: "panic: errint 9\n" exit status 2
+value 84: "panic: errint 9\n" exit status 2
+value 85: "panic: inner\n" exit status 2
+value 86: "panic: main.WrongError(1)\n" exit status 2
+value 87: "panic: main.WrongString(1)\n" exit status 2
+value 88: "panic: main.GoStr(1)\n" exit status 2
+value 89: "panic: main.Int(8)\n" exit status 2
+value 90: "panic: plain error\n" exit status 2
+value 91: "panic: wrapped: x\n" exit status 2
+value 92: "panic: main.Local(2)\n" exit status 2
+value 93: "panic: (main.LocalStruct) ADDRESS\n" exit status 2
+value 94: "panic: (*main.LocalStruct) ADDRESS\n" exit status 2
+value 95: "panic: (*main.Int) ADDRESS\n" exit status 2
+value 96: "panic: (*interface {}) ADDRESS\n" exit status 2
+value 97: "panic: ([]interface {}) ADDRESS\n" exit status 2
+value 98: "fatal error: panic while printing panic value: inside\n" exit status 2
+value 99: "fatal error: panic while printing panic value: type main.Int\n" exit status 2
+value 100: "panic: runtime error: panic called with nil argument\n" exit status 2
+value 101: "fatal error: panic while printing panic value: type runtime.plainError\n" exit status 2
+value 102: "panic: main.F64(0)\n" exit status 2
+value 103: "panic: main.F32(3.4e+38)\n" exit status 2
+value 104: "panic: main.Uint8(0)\n" exit status 2
+value 105: "panic: main.Int32(97)\n" exit status 2
+case 0: "panic: (main.Hold) 0x0\n" exit status 2
+case 1: "panic: (main.HoldMap) 0x0\n" exit status 2
+case 2: "panic: ([1]*int) 0x0\n" exit status 2
+case 3: "panic: (main.Deep) 0x0\n" exit status 2
+case 4: "panic: ([0]int) ADDRESS\n" exit status 2
+case 5: "panic: main.Celsius(1.5)\n\tpanic: main.Name(\"second\")\n" exit status 2
+case 6: "panic: main.Name(\"a\n\tb\")\n" exit status 2
+case 7: "panic: main.Celsius(2) [recovered, repanicked]\n" exit status 2
+case 8: "panic: main.Name(\"x\") [recovered]\n\tpanic: x\n" exit status 2
+case 9: "panic: fail\n\t1 [recovered]\n\tpanic: fail\n\t2\n" exit status 2
+case 10: "panic: main.Celsius(3)\n" exit status 2
+case 11: "panic: text\n" exit status 2
+case 12: "panic: 3\n" exit status 2
+case 13: "panic: main.Sq(4)\n" exit status 2
+case 14: "panic: fail\n\t4\n" exit status 2
+case 15: "panic: runtime error: panic called with nil argument\n" exit status 2
+case 16: "panic: main.Name(\"in goroutine\")\n" exit status 2
+case 17: "panic: assignment to entry in nil map\n" exit status 2
+case 18: "panic: interface conversion: interface {} is main.Celsius, not main.Name\n" exit status 2
+case 19: "panic: runtime error: index out of range [5] with length 0\n" exit status 2
+case 20: "panic: runtime error: hash of unhashable type []int\n" exit status 2
+case 21: "panic: runtime error: integer divide by zero\n" exit status 2
+case 22: "panic: one\n\ttwo\n" exit status 2
+case 23: "panic: main.Name(\"tab\tnul\x00bell\a\")\n" exit status 2
+case 24: "panic: \xff\n\t\xfe\n" exit status 2
+case 25: "panic: (func() string) ADDRESS\n" exit status 2
+case 26: "panic: file does not exist\n" exit status 2
+case 27: "panic: runtime error: panic called with nil argument\n" exit status 2
+case 28: "panic: (struct { A int; B int }) ADDRESS\n" exit status 2
+case 29: "panic: runtime error: panic called with nil argument\n" exit status 2
+case 30: "panic: main.Name(\"first\")\n\tpanic: main.Name(\"second\")\n\tpanic: main.Name(\"third\")\n" exit status 2
+case 31: "panic: (main.Hold) ADDRESS [recovered, repanicked]\n" exit status 2
+case 32: "(ADDRESS,0x0) (ADDRESS,0x0) (ADDRESS,ADDRESS) (ADDRESS,ADDRESS)\n" <nil>
+case 33: "panic: (struct { A struct {}; B struct {} }) ADDRESS\n" exit status 2
+case 34: "panic: (struct { E struct {}; P *int }) 0x0\n" exit status 2

@@ -718,6 +718,14 @@ impl Iface {
     pub fn data_ptr(&self) -> *const u8 {
         self.w
     }
+
+    pub fn word_gc_holds(&self) -> usize {
+        match self.ty() {
+            // SAFETY: the value is one pointer.
+            Some(t) if t.size() == size_of::<usize>() && crate::go::has_pointers(t) => unsafe { *(self.value_addr() as *const usize) },
+            _ => self.w as usize,
+        }
+    }
 }
 
 /// A value of a non-empty interface type: the itab of its dynamic type

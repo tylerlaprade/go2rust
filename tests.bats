@@ -10511,6 +10511,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/panic_nil_recovers_panic_nil_error"
 }
 
+@test "XFAIL: panic_prints_every_kind_of_value" {
+    run_xfail_test "tests/XFAIL/panic_prints_every_kind_of_value"
+}
+
 @test "XFAIL: panicking_goroutine_wakes_main" {
     run_xfail_test "tests/XFAIL/panicking_goroutine_wakes_main"
 }
