@@ -5,12 +5,16 @@ pub const INDEX: u32 = PANIC - 1;
 pub const MAGIC: &[u8; 4] = b"GOP2";
 pub const HEADER: usize = 16;
 
-pub fn frame_flags(name: &str) -> u32 {
-    let item = name.split_once('(').map_or(name, |(item, _)| item);
-    match item {
-        "gort::panic::run_defers" => DEFER,
-        "gort::panic::run_defers_panicking" => DEFER | PANIC,
-        _ if item.contains("::{closure") || item.contains("::{{closure") || item.contains("::closure$") => CLOSURE,
+pub fn frame_flags(name: &str, file: Option<&str>) -> u32 {
+    if name.contains("{closure") || name.contains("::closure$") {
+        return CLOSURE;
+    }
+    let bare = name.strip_prefix("gort::panic::").or_else(|| {
+        file.filter(|path| path.rsplit(['/', '\\']).next() == Some("panic.rs")).map(|_| name)
+    });
+    match bare.map(|item| item.split('(').next().unwrap()) {
+        Some("run_defers") => DEFER,
+        Some("run_defers_panicking") => DEFER | PANIC,
         _ => 0,
     }
 }

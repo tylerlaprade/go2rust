@@ -152,7 +152,7 @@ pub fn positions(exe: &Path, index: &mut Index, sources: &Sources) -> Result<()>
                 .get(&key)
                 .map_or(0, |&n| sources.lookup(n, frame.line.unwrap_or(0).into()));
             let name = frame.function.as_deref().unwrap_or("");
-            let flags = frame_flags(name);
+            let flags = frame_flags(name, frame.file.as_deref());
             id = index.frame(
                 source,
                 flags,

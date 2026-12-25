@@ -12,11 +12,12 @@ pub(super) fn natives(trace: &Trace) -> Vec<Native> {
 }
 
 fn native(n: RustFrame) -> Native {
+    let flags = source::frame_flags(&n.name, n.file.as_deref());
     Native {
         go: go_frame(&n),
-        closure: n.flags & source::CLOSURE != 0,
-        defers: n.flags & source::DEFER != 0,
-        panicking: n.flags & source::PANIC != 0,
+        closure: flags & source::CLOSURE != 0,
+        defers: flags & source::DEFER != 0,
+        panicking: flags & source::PANIC != 0,
     }
 }
 
@@ -55,7 +56,6 @@ fn normalize(p: &Path) -> PathBuf {
 
 struct RustFrame {
     name: String,
-    flags: u32,
     file: Option<String>,
     line: u32,
 }
@@ -95,7 +95,6 @@ fn parse(text: &str) -> Vec<RustFrame> {
         };
         rest = after;
         let mut n = RustFrame {
-            flags: source::frame_flags(&name),
             name,
             file: None,
             line: 0,
@@ -138,28 +137,9 @@ fn quoted(s: &str) -> Option<(String, &str)> {
 mod tests {
     use super::*;
     #[test]
-    fn ordinary_go_names_are_not_runtime_frames() {
-        let names = ["main::main_go::closure", "main::main_go::enclosure()", "main::main_go::run_defers", "main::main_go::run_defers_panicking_now"];
-        for name in names {
-            let trace = parse(&format!("Backtrace [{{ fn: {name:?} }}]"));
-            assert_eq!(trace.len(), 1);
-            let frame = native(trace.into_iter().next().unwrap());
-            assert!(!frame.closure && !frame.defers && !frame.panicking, "{name}");
-        }
-    }
-
-    #[test]
-    fn runtime_frames_use_the_complete_symbol() {
-        assert_eq!(source::frame_flags("gort::panic::run_defers()"), source::DEFER);
-        assert_eq!(source::frame_flags("gort::panic::run_defers_panicking"), source::DEFER | source::PANIC);
-        assert_eq!(source::frame_flags("main::main_go::closure::closure$0()"), source::CLOSURE);
-        assert_eq!(source::frame_flags("main::main_go::f::{{closure}}"), source::CLOSURE);
-    }
-
-    #[test]
     fn windows_file_names_are_literal() {
         let frames = parse(r#"Backtrace [{ fn: "a::b::closure$0", file: "D:\tmp\run\new.rs", line: 8 }]"#);
-        assert_eq!(frames[0].flags, source::CLOSURE);
+        assert_eq!(source::frame_flags(&frames[0].name, frames[0].file.as_deref()), source::CLOSURE);
         assert_eq!(frames[0].file.as_deref(), Some(r"D:\tmp\run\new.rs"));
         assert_eq!(frames[0].line, 8);
     }

@@ -352,6 +352,31 @@ pub fn build() -> Result<()> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn ordinary_go_names_are_not_runtime_frames() {
+        for name in ["main::main_go::closure", "main::main_go::enclosure()", "main::main_go::run_defers", "main::main_go::run_defers_panicking_now"] {
+            assert_eq!(source::frame_flags(name, Some("app/main_go.rs")), 0, "{name}");
+        }
+    }
+
+    #[test]
+    fn abbreviated_and_generic_frames() {
+        for name in ["{closure#0}<isize>", "m::apply::<(i32, i32)>::{closure#0}", "m::apply::<dyn Fn<(i32, i32)>>::{closure#0}"] {
+            assert_eq!(source::frame_flags(name, None), CLOSURE, "{name}");
+        }
+        assert_eq!(source::frame_flags("run_defers_panicking", Some("rt/src/panic.rs")), PANIC | DEFER);
+        assert_eq!(source::frame_flags("run_defers", Some(r"rt\src\panic.rs")), DEFER);
+        assert_eq!(source::frame_flags("run_defers_panicking", Some("app/panic_go.rs")), 0);
+    }
+
+    #[test]
+    fn runtime_frames_use_the_complete_symbol() {
+        assert_eq!(source::frame_flags("gort::panic::run_defers()", None), source::DEFER);
+        assert_eq!(source::frame_flags("gort::panic::run_defers_panicking", None), source::DEFER | source::PANIC);
+        assert_eq!(source::frame_flags("main::main_go::closure::closure$0()", None), source::CLOSURE);
+        assert_eq!(source::frame_flags("main::main_go::f::{{closure}}", None), source::CLOSURE);
+    }
+
     fn index() -> Index {
         Index {
             base: 0x1_0000_3000,
