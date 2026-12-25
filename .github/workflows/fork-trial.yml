@@ -1,0 +1,33 @@
+name: Fork trial
+on:
+  push:
+    branches: [fork-with-locks-held]
+jobs:
+  fork:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-latest, ubuntu-latest, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+      - uses: ./.github/actions/rules-setup
+      - name: Count hangs before and after
+        run: |
+          go build -o /tmp/tr ./cmd/go2rust-rules
+          os=$(go env GOOS); arch=$(go env GOARCH); bad=0
+          for which in before after; do
+            commit=HEAD~1; [[ $which == before ]] && commit=HEAD~2
+            mkdir -p /tmp/$which; rm -rf rt && git checkout -q $commit -- rt
+            for p in hang hangfiles; do
+              /tmp/tr -targets $os/$arch -runtime "$PWD/rt" -cache "/tmp/cache-$which" "$PWD/forktrial/$p" "/tmp/$which/out-$p"
+              for prof in dev release; do (cd "/tmp/$which/out-$p" && CARGO_TARGET_DIR="/tmp/target-$which" cargo build -q --profile $prof 2>/dev/null); done
+              for d in debug release; do
+                echo "$which $p $d $(python3 forktrial/hangs.py "/tmp/target-$which/$d/out_$p" 15 | tee -a /tmp/$which.txt)"
+              done
+            done
+          done
+          ! grep -E "'(hung|failed)': [1-9]" /tmp/after.txt
