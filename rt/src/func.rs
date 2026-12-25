@@ -151,13 +151,16 @@ impl<F: ?Sized> PartialEq for Func<F> {
     }
 }
 
-/// The code words of reflect's stubs as internal/abi.FuncPCABI0 gave
-/// them out (crate::native::internal_abi): makeFuncStub's, which starts a
-/// function reflect.MakeFunc made, and methodValueCall's, which starts a
-/// method value reflect made. Such an object is reflect's, not one of
+/// The code words of reflect's stubs as internal/abi.FuncPCABI0 and
+/// FuncPCABIInternal gave them out (crate::native::internal_abi):
+/// makeFuncStub's, which starts a function reflect.MakeFunc made,
+/// methodValueCall's, which starts a method value reflect made, and
+/// embeddedIfaceMethStub's, the method of a struct reflect made that an
+/// embedded interface has. An object that starts with one of the first
+/// two is reflect's, not one of
 /// the runtime's; the runtime makes a function value of its own for it
 /// (crate::native::reflect::real_object). 0 until given out.
-pub static REFLECT_STUBS: [std::sync::atomic::AtomicUsize; 2] = [std::sync::atomic::AtomicUsize::new(0), std::sync::atomic::AtomicUsize::new(0)];
+pub static REFLECT_STUBS: [std::sync::atomic::AtomicUsize; 3] = [const { std::sync::atomic::AtomicUsize::new(0) }; 3];
 
 impl<F: ?Sized> Func<F> {
     pub fn is_nil(&self) -> bool {

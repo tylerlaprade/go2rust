@@ -182,7 +182,8 @@ struct Tables {
 #[derive(Clone, Copy)]
 enum NameEntry {
     Built(usize),
-    Method(&'static str),
+    /// A method's name by its key, in the data of a type of a package.
+    Method(&'static str, &'static str),
 }
 
 /// A type an offset stands for: its abi data, or a type whose abi data is
@@ -207,9 +208,11 @@ fn name_off(p: *const u8) -> i32 {
     t.names.len() as i32
 }
 
-fn method_name_off(key: &'static str) -> i32 {
+/// The offset of a method's name in the data of a type of the package
+/// `home`: an unexported name of another package holds that package's.
+fn method_name_off(key: &'static str, home: &'static str) -> i32 {
     let mut t = tables();
-    t.names.push(NameEntry::Method(key));
+    t.names.push(NameEntry::Method(key, home));
     t.names.len() as i32
 }
 
@@ -279,9 +282,9 @@ pub fn resolve_name_off(off: i32) -> *const u8 {
     let entry = tables().names.get(off as usize - 1).copied();
     match entry {
         Some(NameEntry::Built(p)) => p as *const u8,
-        Some(NameEntry::Method(key)) => {
-            let (name, _) = split_key(key);
-            let built = new_name(name, "", is_exported(name), false);
+        Some(NameEntry::Method(key, home)) => {
+            let (name, pkg) = split_key(key);
+            let built = if pkg == home || is_exported(name) { new_name(name, "", is_exported(name), false) } else { foreign_name(name, pkg) };
             let mut t = tables();
             let entry = &mut t.names[off as usize - 1];
             if let NameEntry::Built(first) = *entry {
@@ -317,7 +320,10 @@ pub fn resolve_type_off(off: i32) -> *const AbiType {
 
 /// runtime.resolveTextOff: a method's code at an offset.
 pub fn resolve_text_off(off: i32) -> *const u8 {
-    if off <= 0 {
+    if off < 0 {
+        return reflect_off(off);
+    }
+    if off == 0 {
         return std::ptr::null();
     }
     tables().texts.get(off as usize - 1).copied().unwrap_or(0) as *const u8
@@ -356,6 +362,19 @@ pub fn new_name(name: &str, tag: &str, exported: bool, embedded: bool) -> *const
         varint(&mut b, tag.len());
         b.extend_from_slice(tag.as_bytes());
     }
+    Box::leak(b.into_boxed_slice()).as_ptr()
+}
+
+/// An unexported name of another package than its type's: a flag, and
+/// after the name the offset of the package's path, which reflect
+/// resolves as a type's (pkgPath).
+fn foreign_name(name: &str, pkg: &'static str) -> *const u8 {
+    static PATHS: Mutex<Option<std::collections::HashMap<&'static str, i32>>> = Mutex::new(None);
+    let off = *PATHS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).entry(pkg).or_insert_with(|| add_reflect_off(new_name(pkg, "", false, false)));
+    let mut b = vec![1u8 << 2];
+    varint(&mut b, name.len());
+    b.extend_from_slice(name.as_bytes());
+    b.extend_from_slice(&off.to_ne_bytes());
     Box::leak(b.into_boxed_slice()).as_ptr()
 }
 
@@ -507,8 +526,60 @@ impl AbiType {
     }
 }
 
+/// The methods of a struct type reflect made, which are its embedded
+/// fields', in reflect's order, and the Rust type they take: that of the
+/// field at the struct's start, the only one with methods of its own that
+/// StructOf takes. reflect gives an interface's methods a body that
+/// panics. An unexported name belongs to no package, so no interface's
+/// method is it.
+fn made_methods(a: &AbiType) -> (Vec<crate::iface::Method>, std::any::TypeId) {
+    let (mut methods, mut rust) = (Vec::new(), std::any::TypeId::of::<Made>());
+    if a.kind_ & KIND_MASK != Kind::Struct as u8 || a.tflag & TFLAG_UNCOMMON == 0 {
+        return (methods, rust);
+    }
+    // SAFETY: a struct type's data, with the fields reflect gave it.
+    let fields = unsafe {
+        let s = &*(a as *const AbiType as *const StructType);
+        std::slice::from_raw_parts(s.fields.ptr, s.fields.len)
+    };
+    // SAFETY: an abi name starts with its flags.
+    for f in fields.iter().filter(|f| unsafe { *f.name } & 1 << 3 != 0) {
+        // SAFETY: a field's type is abi data.
+        let t = unsafe { &*f.typ }.runtime();
+        if t.kind == Kind::Interface {
+            methods.extend(t.imethods.iter().zip(t.itypes).map(|(name, typ)| crate::iface::Method { name, f: crate::iface::Wrapper::new(&EMBEDDED_INTERFACE_METHOD), typ: *typ, bind: |_, _, _| embedded_interface_method() }));
+        } else if !t.methods.is_empty() {
+            rust = t.rust;
+            methods.extend(t.methods.iter().map(|m| crate::iface::Method { name: m.name, f: m.f, typ: m.typ, bind: m.bind }));
+        }
+    }
+    methods.retain(|m| is_exported(split_key(m.name).0));
+    (methods, rust)
+}
+
+static EMBEDDED_INTERFACE_METHOD: fn() = || embedded_interface_method();
+
+/// reflect's embeddedIfaceMethStub.
+#[cold]
+pub fn embedded_interface_method() -> ! {
+    crate::panic::go_panic(crate::iface::Iface::new(crate::string::GoString::lit("reflect: StructOf does not support methods of embedded interfaces")))
+}
+
+/// The i'th method of a type reflect made, and the type whose method it
+/// is; None for an embedded interface's.
+pub fn made_method(a: &AbiType, i: usize) -> Option<(&'static Type, &'static crate::iface::Method)> {
+    // SAFETY: a type with methods has an uncommon type after its kind's
+    // data, and the methods where that says.
+    let ifn = unsafe {
+        let u = (a as *const AbiType as *const u8).add(std::mem::size_of::<StructType>()) as *const UncommonType;
+        let m = (u as *const u8).add((*u).moff as usize) as *const Method;
+        (*m.add(i)).ifn
+    };
+    method_of_text(resolve_text_off(ifn) as usize).map(|(t, m, _)| (t, m))
+}
+
 /// The runtime descriptor of a type reflect made, made once: its name,
-/// kind and size from its abi data, no methods, and none of the
+/// kind and size from its abi data, its methods, and none of the
 /// operations that need a Rust type. Equality and hashing of its values
 /// go through the abi data instead (made_equal, made_hash); reflect's own
 /// Go code does the rest over the abi data, so the runtime's operations
@@ -517,11 +588,12 @@ impl AbiType {
 fn made_descriptor(a: &AbiType) -> &'static Type {
     static MADE: std::sync::Mutex<Option<std::collections::HashMap<usize, &'static Type>>> = std::sync::Mutex::new(None);
     let key = a as *const AbiType as usize;
-    let mut made = MADE.lock().unwrap_or_else(|e| e.into_inner());
-    let made = made.get_or_insert_with(Default::default);
-    if let Some(t) = made.get(&key) {
+    let find = || MADE.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).get(&key).copied();
+    if let Some(t) = find() {
         return t;
     }
+    // Made outside the lock: a field's type may be one reflect made too.
+    let (methods, rust) = made_methods(a);
     let kind_num = a.kind_ & KIND_MASK;
     assert!(kind_num <= Kind::UnsafePointer as u8, "go2rust: a type reflect made of kind {kind_num}");
     // SAFETY: Kind is repr(u8), numbered as abi's kinds, checked above.
@@ -533,7 +605,7 @@ fn made_descriptor(a: &AbiType) -> &'static Type {
         pkg_path: "",
         kind,
         given_size: a.size_,
-        methods: &[],
+        methods: Box::leak(methods.into_boxed_slice()),
         given_eq: None,
         given_hash: None,
         from_parts: std::sync::OnceLock::new(),
@@ -555,15 +627,14 @@ fn made_descriptor(a: &AbiType) -> &'static Type {
         copy: made_copy,
         boxv: made_boxv,
         as_val: made_as_val,
-        rust: std::any::TypeId::of::<Made>(),
-        ops: crate::iface::Ops::None,
+        rust,
+        ops: crate::iface::Ops::Made,
         ptr: None,
         slice_of: None,
         direct: a.tflag & TFLAG_DIRECT_IFACE != 0,
         abi: AbiSlot { state: AtomicU8::new(BUILT), ptr: AtomicPtr::new(a as *const AbiType as *mut AbiType) },
     }));
-    made.insert(key, t);
-    t
+    MADE.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).entry(key).or_insert(t)
 }
 
 pub(crate) struct Made;
@@ -656,6 +727,17 @@ pub fn name_text(p: *const u8) -> String {
 /// methods.
 fn uncommon(t: &Type) -> bool {
     !t.named.is_empty() || !t.methods.is_empty()
+}
+
+/// The package a type's data is of, which its unexported methods' names
+/// belong to unless they say otherwise: a defined type's, or that of the
+/// defined type a pointer, slice, array or channel type is made of.
+fn package_of(t: &Type) -> &'static str {
+    match (t.kind, t.elem) {
+        (Kind::Array | Kind::Chan | Kind::Pointer | Kind::Slice, Some(elem)) if t.named.is_empty() && !elem().named.is_empty() => elem().pkg_path,
+        _ if t.named.is_empty() => "",
+        _ => t.pkg_path,
+    }
 }
 
 fn methods_of(t: &Type) -> &'static [crate::iface::Method] {
@@ -1058,7 +1140,7 @@ unsafe fn fill(t: &'static Type, p: *mut AbiType) {
             let mut ms = Vec::with_capacity(t.imethods.len());
             for (k, key) in t.imethods.iter().enumerate() {
                 let typ = t.itypes.get(k).map_or(0, |f| lazy_type_off(*f));
-                ms.push(Imethod { name: method_name_off(key), typ });
+                ms.push(Imethod { name: method_name_off(key, t.pkg_path), typ });
             }
             let ms = Box::leak(ms.into_boxed_slice());
             (*i).methods = RawSlice { ptr: ms.as_ptr(), len: ms.len(), cap: ms.len() };
@@ -1090,11 +1172,11 @@ unsafe fn fill(t: &'static Type, p: *mut AbiType) {
         }
         Kind::Struct => {
             let s = p as *mut StructType;
-            (*s).pkg_path = new_name(t.pkg_path, "", false, false);
+            (*s).pkg_path = new_name(t.fields_package(), "", false, false);
             let fs: Vec<StructField> = t
                 .fields
                 .iter()
-                .map(|f| StructField { name: new_name(f.name, f.tag, f.exported, f.embedded), typ: (f.typ)().abi(), offset: f.offset })
+                .map(|f| StructField { name: new_name(f.name, f.tag, f.pkg.is_empty(), f.embedded), typ: (f.typ)().abi(), offset: f.offset })
                 .collect();
             let fs = Box::leak(fs.into_boxed_slice());
             (*s).fields = RawSlice { ptr: fs.as_ptr(), len: fs.len(), cap: fs.len() };
@@ -1107,7 +1189,7 @@ unsafe fn fill(t: &'static Type, p: *mut AbiType) {
         let ms = methods_of(t);
         let xcount = ms.iter().filter(|m| is_exported(split_key(m.name).0)).count();
         u.write(UncommonType {
-            pkg_path: name_off(new_name(t.pkg_path, "", false, false)),
+            pkg_path: name_off(new_name(package_of(t), "", false, false)),
             mcount: ms.len() as u16,
             xcount: xcount as u16,
             moff: std::mem::size_of::<UncommonType>() as u32,
@@ -1118,7 +1200,7 @@ unsafe fn fill(t: &'static Type, p: *mut AbiType) {
             let code = m as *const crate::iface::Method as *const u8;
             METHOD_OWNERS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).insert(code as usize, t as *const Type as usize);
             mp.add(k).write(Method {
-                name: method_name_off(m.name),
+                name: method_name_off(m.name, package_of(t)),
                 mtyp: lazy_type_off(m.typ),
                 // The interface convention's entry takes the receiver as one
                 // word; the method expression's takes it as an argument of
@@ -1236,7 +1318,11 @@ fn build_itab(inter: &'static Type, t: &'static Type) -> Option<&'static ITab> {
     // Built outside the table's lock: building abi data may ask for
     // other itabs.
     let mut fun = Vec::with_capacity(inter.imethods.len());
-    for (k, m) in inter.imethods.iter().enumerate() {
+    let lacks = t.is_made() && t.missing(inter).is_some();
+    if lacks {
+        fun.push(0);
+    }
+    for (k, m) in inter.imethods.iter().enumerate().filter(|_| !lacks) {
         match t.method_for(m, inter.itypes.get(k).copied()) {
             Some(e) => fun.push(e as *const crate::iface::Method as usize),
             None => {

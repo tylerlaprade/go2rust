@@ -245,6 +245,7 @@ pub fn type_assertion_to(iface: &str, have: Option<&'static Type>, want: &'stati
             // The package of a defined type, or of a pointer's.
             let pkg = |t: &'static Type| match (t.kind, t.elem) {
                 (crate::iface::Kind::Pointer, Some(e)) if t.pkg_path.is_empty() => e().pkg_path,
+                (crate::iface::Kind::Struct, _) if t.named.is_empty() && t.methods.is_empty() => t.fields_package(),
                 _ => t.pkg_path,
             };
             let why = if pkg(h) != pkg(want) { "types from different packages" } else { "types from different scopes" };

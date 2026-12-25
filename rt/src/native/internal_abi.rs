@@ -26,18 +26,17 @@ pub fn FuncPCABI0(f: Iface) -> Uintptr {
         if name.ends_with("_trampoline") {
             return Uintptr(trampoline_to(&f));
         }
-        let stub = if name.ends_with("::makeFuncStub") {
-            Some(0)
-        } else if name.ends_with("::methodValueCall") {
-            Some(1)
-        } else {
-            None
-        };
-        if let (Some(i), true) = (stub, name.starts_with("go_reflect::")) {
-            crate::func::REFLECT_STUBS[i].store(code, std::sync::atomic::Ordering::Relaxed);
-        }
     }
+    note_reflect_stub(code);
     Uintptr(code)
+}
+
+fn note_reflect_stub(code: usize) {
+    let Some(name) = crate::func::code_name(code).and_then(|n| n.strip_prefix("go_reflect::")) else { return };
+    let stubs = ["makeFuncStub", "methodValueCall", "embeddedIfaceMethStub"];
+    if let Some(i) = stubs.iter().position(|s| name.rsplit("::").next() == Some(s)) {
+        crate::func::REFLECT_STUBS[i].store(code, std::sync::atomic::Ordering::Relaxed);
+    }
 }
 
 fn trampoline_to(f: &Iface) -> usize {
@@ -46,7 +45,9 @@ fn trampoline_to(f: &Iface) -> usize {
 }
 
 pub fn FuncPCABIInternal(f: Iface) -> Uintptr {
-    Uintptr(code_of(&f))
+    let code = code_of(&f);
+    note_reflect_stub(code);
+    Uintptr(code)
 }
 
 /// The code word of the function value an interface holds.

@@ -43,17 +43,24 @@ func (e *Emitter) metadataHeader(n *types.Named) string {
 	return fmt.Sprintf("%s, %q, %s, %s%s", e.descriptorName(n), descriptorPkgPath(n), e.goSize(n), compare, originalName(e.objName(n.Obj()), n.Obj().Name()))
 }
 
-func (e *Emitter) fieldRow(st *types.Struct, i int) string {
+// fieldRow describes a field of the defined type n's struct. An
+// unexported name belongs to the package that declares the field, which
+// is another than n's when n is defined from another package's struct.
+func (e *Emitter) fieldRow(n *types.Named, st *types.Struct, i int) string {
 	f := st.Field(i)
+	home := ""
+	if p := packagePath(f.Pkg()); !f.Exported() && p != descriptorPkgPath(n) {
+		home = "(" + strconv.Quote(p) + ")"
+	}
 	name := fieldIdent(st, i)
 	tag := ""
 	if st.Tag(i) != "" {
 		tag = " => " + strconv.Quote(st.Tag(i))
 	}
 	if f.Name() == "_" {
-		return fmt.Sprintf("        [blank %s: %s%s],\n", name, e.rustType(f.Type()), tag)
+		return fmt.Sprintf("        [blank%s %s: %s%s],\n", home, name, e.rustType(f.Type()), tag)
 	}
-	visibility := "private"
+	visibility := "private" + home
 	if f.Exported() {
 		visibility = "exported"
 	}
@@ -169,7 +176,10 @@ func (e *Emitter) descriptorName(n *types.Named) string {
 // descriptorPkgPath is reflect's PkgPath of a named type: "main" for a
 // type of package main, "" for a predeclared one.
 func descriptorPkgPath(n *types.Named) string {
-	p := n.Obj().Pkg()
+	return packagePath(n.Obj().Pkg())
+}
+
+func packagePath(p *types.Package) string {
 	switch {
 	case p == nil:
 		return ""
@@ -413,7 +423,11 @@ func (e *Emitter) anonStructDecl(st *types.Struct) string {
 		if f.Name() != "_" {
 			cmp = append(cmp, fi+": "+ft)
 		}
-		fieldDescs = append(fieldDescs, fmt.Sprintf("gort::Field::new::<%s>(%q, std::mem::offset_of!(Self, %s), %v, %v, %q)", ft, f.Name(), fi, f.Exported(), f.Embedded(), st.Tag(i)))
+		pkg := ""
+		if !f.Exported() {
+			pkg = packagePath(f.Pkg())
+		}
+		fieldDescs = append(fieldDescs, fmt.Sprintf("gort::Field::new::<%s>(%q, std::mem::offset_of!(Self, %s), %q, %v, %q)", ft, f.Name(), fi, pkg, f.Embedded(), st.Tag(i)))
 		if i > 0 {
 			nameFmt.WriteString("; ")
 		}

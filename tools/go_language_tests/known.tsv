@@ -2,14 +2,12 @@ complit2.go	exit	issue 720
 deferfin.go	exit/ok	the collector scans stacks conservatively, so an unused object may live on
 finprofiled.go	exit	runtime.MemProfile needs a heap profile, and the runtime keeps none
 fixedbugs/bug424.go	build	issue 724
-fixedbugs/bug468.go	exit	issue 707
 fixedbugs/bug514.go	translate	cgo isn't translated
 fixedbugs/issue11656.go	exit	it jumps to an address that holds no code
 fixedbugs/issue13169.go	time/ok	a debug build takes longer than the limit
 fixedbugs/issue15277.go	stderr/ok	the collector scans stacks conservatively, so an unused object may live on
 fixedbugs/issue15281.go	stderr/ok	the collector scans stacks conservatively, so an unused object may live on
 fixedbugs/issue15609.go	build/ok	its assembly for Intel isn't translated
-fixedbugs/issue18911.go	exit	issue 707
 fixedbugs/issue24491b.go	exit/ok	the collector scans stacks conservatively, so an unused object may live on
 fixedbugs/issue24693.go	build	issue 724
 fixedbugs/issue27201.go	exit	a printed stack shows (...) for a call's arguments and leaves out its offset
@@ -25,7 +23,6 @@ fixedbugs/issue45045.go	exit/ok	the collector scans stacks conservatively, so an
 fixedbugs/issue4590.go	exit	issue 715
 fixedbugs/issue46725.go	exit/ok	the collector scans stacks conservatively, so an unused object may live on
 fixedbugs/issue46903.go	translate	cgo isn't translated
-fixedbugs/issue47087.go	exit	issue 707
 fixedbugs/issue47227.go	translate	cgo isn't translated
 fixedbugs/issue51733.go	translate	cgo isn't translated
 fixedbugs/issue54343.go	exit/ok	the collector scans stacks conservatively, so an unused object may live on
@@ -53,5 +50,4 @@ tinyfin.go	exit/ok	the collector scans stacks conservatively, so an unused objec
 typeparam/chans.go	time/ok	the collector scans stacks conservatively, so an unused object may live on
 typeparam/chansimp.go	time/ok	the collector scans stacks conservatively, so an unused object may live on
 typeparam/issue49241.go	exit	issue 715
-typeparam/mdempsky/16.go	output	issue 708
 typeparam/nested.go	output	issue 704

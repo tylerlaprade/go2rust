@@ -56,6 +56,18 @@ pub struct Method {
     pub bind: fn(Wrapper, &'static Type, Gc<Val>) -> Gc<Val>,
 }
 
+impl Method {
+    /// Whether an interface's method with this key and function type is
+    /// this one (Type::method_for).
+    fn is(&self, key: &str, typ: fn() -> &'static Type) -> bool {
+        let spelled = |k: &str| method_name(k).len() < k.len();
+        if spelled(self.name) && spelled(key) {
+            return self.name == key;
+        }
+        method_name(self.name) == method_name(key) && same((self.typ)(), typ())
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct Wrapper {
     f: &'static (dyn std::any::Any + Send + Sync),
@@ -113,7 +125,9 @@ pub struct Field {
     /// The field's offset in the Rust struct.
     pub offset: usize,
     pub embedded: bool,
-    pub exported: bool,
+    /// The path of the package an unexported field's name belongs to;
+    /// empty for an exported one.
+    pub pkg: &'static str,
     pub tag: &'static str,
 }
 
@@ -228,6 +242,8 @@ pub fn new_erased<T: Zero + Send + Sync + 'static>() -> Gc<Val> {
 #[derive(Clone, Copy)]
 pub enum Ops {
     None,
+    /// None, for a type reflect made at run time.
+    Made,
     /// `make` of the slice type.
     Slice { make: fn(len: isize, cap: isize) -> Gc<Val> },
     /// The map at an address: its length, its entries (each key and
@@ -300,12 +316,26 @@ impl Type {
         self.method_entry(key).map(|m| m.f)
     }
 
+    /// The first method entry of this very name: a method set is sorted,
+    /// but for a type reflect made (made_methods).
+    fn find(&'static self, name: &str) -> Option<&'static Method> {
+        if self.is_made() {
+            return self.methods.iter().find(|m| m.name == name);
+        }
+        self.methods.binary_search_by(|m| m.name.cmp(name)).ok().map(|i| &self.methods[i])
+    }
+
+    /// The package of a struct type's unexported fields: they have one.
+    pub(crate) fn fields_package(&self) -> &'static str {
+        self.fields.iter().map(|f| f.pkg).find(|p| !p.is_empty()).unwrap_or("")
+    }
+
     /// The method entry with this key, matched as `method` matches it. A
     /// key of the method's name alone, which a call through an interface
     /// whose method mentions a type parameter makes, matches the method
     /// of that name: a method set has one.
     pub fn method_entry(&'static self, key: &str) -> Option<&'static Method> {
-        let find = |k: &str| self.methods.binary_search_by(|m| m.name.cmp(k)).ok().map(|i| &self.methods[i]);
+        let find = |k: &str| self.find(k);
         find(key).or_else(|| find(method_name(key))).or_else(|| {
             let name = method_name(key);
             if name.len() == key.len() {
@@ -323,7 +353,7 @@ impl Type {
     /// Without `typ` the key's own spelling does, which a function type's
     /// name has too for the predeclared types and what is made of them.
     pub fn method_for(&'static self, key: &str, typ: Option<fn() -> &'static Type>) -> Option<&'static Method> {
-        let find = |k: &str| self.methods.binary_search_by(|m| m.name.cmp(k)).ok().map(|i| &self.methods[i]);
+        let find = |k: &str| self.find(k);
         let exact = find(key);
         let name = method_name(key);
         let spelled = name.len() < key.len();
@@ -339,8 +369,8 @@ impl Type {
     }
 
     /// Whether the descriptor stands for a type reflect made at run time.
-    fn is_made(&self) -> bool {
-        self.rust == std::any::TypeId::of::<crate::abi::Made>()
+    pub(crate) fn is_made(&self) -> bool {
+        matches!(self.ops, Ops::Made)
     }
 
     /// Whether the method set has the method with this key.
@@ -350,12 +380,19 @@ impl Type {
 
     /// Whether the method set has every method of an interface type.
     pub fn implements(&'static self, inter: &'static Type) -> bool {
-        inter.imethods.is_empty() || if self.is_made() { self.missing(inter).is_none() } else { crate::abi::itab(inter, self).is_some() }
+        inter.imethods.is_empty() || crate::abi::itab(inter, self).is_some()
     }
 
     /// A method of an interface type that the method set lacks, by its
     /// name, for Go's message.
     pub fn missing(&'static self, inter: &'static Type) -> Option<String> {
+        if self.is_made() {
+            // Go reads both lists once, side by side, and reflect does not
+            // sort the methods of a struct it makes: one that comes before
+            // the last found is missed.
+            let mut rest = self.methods.iter();
+            return inter.imethods.iter().enumerate().find(|(k, key)| !rest.any(|m| m.is(key, inter.itypes[*k]))).map(|(_, key)| bare_method_name(key).to_string());
+        }
         inter.imethods.iter().enumerate().find(|(k, key)| self.method_for(key, inter.itypes.get(*k).copied()).is_none()).map(|(_, key)| bare_method_name(key).to_string())
     }
 }
@@ -407,7 +444,7 @@ fn same_parts(a: &'static Type, b: &'static Type, seen: &mut Vec<(*const Type, *
         && all(a.results, b.results, seen)
         && a.fields.len() == b.fields.len()
         && a.fields.iter().zip(b.fields).all(|(x, y)| {
-            x.name == y.name && x.tag == y.tag && x.embedded == y.embedded && (x.exported || !a.named.is_empty()) && same_parts((x.typ)(), (y.typ)(), seen)
+            x.name == y.name && x.tag == y.tag && x.embedded == y.embedded && x.pkg == y.pkg && same_parts((x.typ)(), (y.typ)(), seen)
         })
         && a.imethods.len() == b.imethods.len()
         && a.imethods.iter().zip(b.imethods).all(|(x, y)| method_name(x) == method_name(y))
@@ -848,6 +885,7 @@ impl NonEmpty {
         let m = tab.method(i);
         match m.f.get::<F>() {
             Some(f) => f,
+            None if m.f.get::<fn()>().is_some() => crate::abi::embedded_interface_method(),
             None => panic!("go2rust: the method {} of {} is not a {}", m.name, tab.dyn_type().name, std::any::type_name::<F>()),
         }
     }

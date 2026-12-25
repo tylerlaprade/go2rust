@@ -351,8 +351,8 @@ impl crate::go::GoType for Cleanup {
             <Self as crate::native::RuntimeMethods>::value_methods,
             crate::go::Parts::Struct(|| {
                 vec![
-                    Field::new::<u64>("id", offset_of!(Cleanup, id), false, false, ""),
-                    Field::new::<Uintptr>("ptr", offset_of!(Cleanup, ptr), false, false, ""),
+                    Field::new::<u64>("id", offset_of!(Cleanup, id), "runtime", false, ""),
+                    Field::new::<Uintptr>("ptr", offset_of!(Cleanup, ptr), "runtime", false, ""),
                 ]
             }),
         )
@@ -558,14 +558,14 @@ impl crate::go::GoType for Frame {
             <Self as crate::native::RuntimeMethods>::value_methods,
             crate::go::Parts::Struct(|| {
                 vec![
-                    Field::new::<Uintptr>("PC", offset_of!(Frame, PC), true, false, ""),
-                    Field::new::<Ptr<Func>>("Func", offset_of!(Frame, Func), true, false, ""),
-                    Field::new::<GoString>("Function", offset_of!(Frame, Function), true, false, ""),
-                    Field::new::<GoString>("File", offset_of!(Frame, File), true, false, ""),
-                    Field::new::<isize>("Line", offset_of!(Frame, Line), true, false, ""),
-                    Field::new::<isize>("startLine", offset_of!(Frame, startLine), false, false, ""),
-                    Field::new::<Uintptr>("Entry", offset_of!(Frame, Entry), true, false, ""),
-                    Field::new::<funcInfo>("funcInfo", offset_of!(Frame, funcInfo), false, false, ""),
+                    Field::new::<Uintptr>("PC", offset_of!(Frame, PC), "", false, ""),
+                    Field::new::<Ptr<Func>>("Func", offset_of!(Frame, Func), "", false, ""),
+                    Field::new::<GoString>("Function", offset_of!(Frame, Function), "", false, ""),
+                    Field::new::<GoString>("File", offset_of!(Frame, File), "", false, ""),
+                    Field::new::<isize>("Line", offset_of!(Frame, Line), "", false, ""),
+                    Field::new::<isize>("startLine", offset_of!(Frame, startLine), "runtime", false, ""),
+                    Field::new::<Uintptr>("Entry", offset_of!(Frame, Entry), "", false, ""),
+                    Field::new::<funcInfo>("funcInfo", offset_of!(Frame, funcInfo), "runtime", false, ""),
                 ]
             }),
         )
@@ -600,7 +600,7 @@ macro_rules! runtime_struct {
                     crate::iface::Kind::Struct,
                     std::mem::size_of::<Self>(),
                     <Self as crate::native::RuntimeMethods>::value_methods,
-                    crate::go::Parts::Struct(|| vec![$(crate::iface::Field::new::<$t>(stringify!($f), std::mem::offset_of!($name, $f), true, false, "")),*]),
+                    crate::go::Parts::Struct(|| vec![$(crate::iface::Field::new::<$t>(stringify!($f), std::mem::offset_of!($name, $f), "", false, "")),*]),
                 )
             }
             fn ptr_methods() -> Vec<crate::iface::Method> {
@@ -882,7 +882,7 @@ macro_rules! mem_stats {
                     crate::iface::Kind::Struct,
                     std::mem::size_of::<Self>(),
                     <Self as crate::native::RuntimeMethods>::value_methods,
-                    crate::go::Parts::Struct(|| vec![$(crate::iface::Field::new::<$t>(stringify!($f), std::mem::offset_of!(MemStats, $f), true, false, "")),*]),
+                    crate::go::Parts::Struct(|| vec![$(crate::iface::Field::new::<$t>(stringify!($f), std::mem::offset_of!(MemStats, $f), "", false, "")),*]),
                 )
             }
             fn ptr_methods() -> Vec<crate::iface::Method> {

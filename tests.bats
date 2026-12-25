@@ -10811,6 +10811,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/struct_core_types_build_and_convert"
 }
 
+@test "XFAIL: structs_made_by_reflect_have_their_fields_methods" {
+    run_xfail_test "tests/XFAIL/structs_made_by_reflect_have_their_fields_methods"
+}
+
 @test "XFAIL: switch_compares_narrowed_channels" {
     run_xfail_test "tests/XFAIL/switch_compares_narrowed_channels"
 }
@@ -10869,6 +10873,10 @@ run_xfail_test() {
 
 @test "XFAIL: unaligned_words_read_and_write" {
     run_xfail_test "tests/XFAIL/unaligned_words_read_and_write"
+}
+
+@test "XFAIL: unexported_names_belong_to_their_package" {
+    run_xfail_test "tests/XFAIL/unexported_names_belong_to_their_package"
 }
 
 @test "XFAIL: unique_handles" {

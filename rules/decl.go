@@ -718,7 +718,7 @@ func (e *Emitter) structDecl(name, tparams string, st *types.Struct, named *type
 	for i := 0; i < st.NumFields(); i++ {
 		f := st.Field(i)
 		fname := fieldIdent(st, i)
-		fields.WriteString(e.fieldRow(st, i))
+		fields.WriteString(e.fieldRow(named, st, i))
 		if declared[i] != nil && (i == 0 || declared[i-1] != declared[i]) {
 			b.WriteString(docMark(declared[i].Pos()))
 		}

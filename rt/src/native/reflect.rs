@@ -449,6 +449,9 @@ pub fn call<T, R>(_stack_args_type: Ptr<T>, f: UPtr, stack_args: UPtr, _stack_ar
     // SAFETY: f points to the code word.
     let code = unsafe { *(f.p as *const usize) };
     let frame = stack_args.p;
+    if code == crate::func::REFLECT_STUBS[2].load(std::sync::atomic::Ordering::Relaxed) {
+        crate::abi::embedded_interface_method();
+    }
     if let Some((owner, m, tfn)) = crate::abi::method_of_text(code) {
         // A method: the receiver, then the method's arguments.
         let sig = (m.typ)().sig();
@@ -730,8 +733,17 @@ fn method_expr_object(code: usize) -> *const u8 {
 /// methodReceiver finds them.
 fn method_of_value(rcvr: &RawValue, i: usize) -> (&'static crate::iface::Method, &'static Type, Gc<Val>) {
     // SAFETY: a Value's type is abi data.
-    let t = unsafe { &*rcvr.typ }.runtime_opt().unwrap_or_else(|| crate::panic::go_panic(Iface::new(GoString::lit("go2rust: a method of a type reflect made"))));
+    let t = unsafe { &*rcvr.typ }.runtime();
     let at = if rcvr.flag & FLAG_INDIR != 0 { rcvr.ptr as *const u8 } else { &rcvr.ptr as *const *mut u8 as *const u8 };
+    if t.is_made() {
+        let (owner, m) = crate::abi::made_method(t.abi(), i).unwrap_or_else(|| crate::abi::embedded_interface_method());
+        // The receiver word, as an interface's data word is for the struct,
+        // whose first field has the method: see `call`.
+        // SAFETY: the Value holds a value of its type at `at`.
+        let word = if t.direct { unsafe { *(at as *const usize) } } else { at as usize };
+        let recv = if owner.direct { &word as *const usize as *const u8 } else { word as *const u8 };
+        return (m, owner, unsafe { (owner.boxv)(recv) });
+    }
     if t.kind == crate::iface::Kind::Interface {
         // SAFETY: an interface value of its type.
         let v = unsafe { crate::iface::iface_at(t, at) };

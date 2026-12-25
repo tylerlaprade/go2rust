@@ -1,0 +1,45 @@
+main.hid: literal true getter true both true mixed false set false Expr false exprNode false TB false
+*main.hid: literal true getter true both true mixed false set true Expr false exprNode false TB false
+main.embeds: literal true getter true both true mixed false set false Expr false exprNode false TB false
+struct { main.hid }: literal true getter true both true mixed false set false Expr false exprNode false TB false
+*struct { main.hid }: literal true getter true both true mixed false set true Expr false exprNode false TB false
+main.getter: literal true getter true both false mixed false set false Expr false exprNode false TB false
+main.both: literal true getter true both true mixed false set false Expr false exprNode false TB false
+main.mixed: literal true getter true both false mixed true set false Expr true exprNode false TB false
+main.wrapped: literal false getter false both false mixed false set false Expr true exprNode false TB false
+*ast.Ident: literal false getter false both false mixed false set false Expr true exprNode false TB false
+testing.TB: literal false getter false both false mixed false set false Expr false exprNode false TB true
+main.getter "main": get/"main"/func() int/false
+interface { main.get() int } "": get/"main"/func() int/false
+main.both "main": Seen/""/func() int/true get/"main"/func() int/false
+main.mixed "main": End/""/func() token.Pos/true Pos/""/func() token.Pos/true exprNode/"go/ast"/func()/false get/"main"/func() int/false
+ast.Expr "go/ast": End/""/func() token.Pos/true Pos/""/func() token.Pos/true exprNode/"go/ast"/func()/false
+main.hid "main": Seen/""/func(main.hid) int/true
+*main.hid "": Seen/""/func(*main.hid) int/true
+struct { a int; B string } "" "main" ""
+true true
+value: true 1 true 5 5 5
+value and a field: true 1 struct { main.Plain; X string } 6 6
+pointer: true 3 107 107 true 207
+value whose pointer has it: false false 1 0 208
+unexported: false 1 false
+interface: true 1 panic: reflect: StructOf does not support methods of embedded interfaces
+interface called by reflect: panic: reflect: StructOf does not support methods of embedded interfaces
+stringer: int inttrue
+missing: panic: interface conversion: struct { main.Plain } is not fmt.Stringer: missing method String
+assert Stringer: panic: interface conversion: int is not fmt.Stringer: missing method String
+assert error nil: panic: interface conversion: interface is nil, not error
+assert any nil: panic: interface conversion: interface is nil, not interface {}
+assert int nil: panic: interface conversion: interface {} is nil, not int
+assert int: panic: interface conversion: interface {} is string, not int
+assert getter: panic: interface conversion: main.Plain is not main.getter: missing method get
+assert literal: panic: interface conversion: main.Plain is not interface { main.get() int }: missing method get
+assert from error: panic: interface conversion: main.hiddenErr is not fmt.Stringer: missing method String
+assert from error to a type: panic: interface conversion: error is main.hiddenErr, not *main.otherErr
+assert from nil error to a type: panic: interface conversion: error is nil, not *main.otherErr
+assert from a type parameter: panic: interface conversion: interface {} is main.hiddenErr, not *main.otherErr
+assert from a type parameter to Stringer: panic: interface conversion: main.hiddenErr is not fmt.Stringer: missing method String
+assert from a literal: panic: interface conversion: interface { main.get() int } is main.hid, not main.embeds
+plain Stringer: panic: interface conversion: int is not fmt.Stringer: missing method String
+plain error nil: panic: interface conversion: interface is nil, not error
+ok: hidden 3

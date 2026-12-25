@@ -418,8 +418,8 @@ method_fns!(A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12, A13, A14, A15, A1
 method_fns!(A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12, A13, A14, A15, A16, A17, A18, A19, A20, A21, A22, A23, A24, A25, A26, A27, A28, A29, A30, A31);
 
 impl Field {
-    pub fn new<F: GoType>(name: &'static str, offset: usize, exported: bool, embedded: bool, tag: &'static str) -> Field {
-        Field { name, typ: F::go_type, offset, embedded, exported, tag }
+    pub fn new<F: GoType>(name: &'static str, offset: usize, pkg: &'static str, embedded: bool, tag: &'static str) -> Field {
+        Field { name, typ: F::go_type, offset, embedded, pkg, tag }
     }
 }
 
@@ -1096,10 +1096,26 @@ impl GoType for Iface {
 pub trait GoInterface {
     /// Whether its values hold an itab (NonEmpty).
     const ITAB: bool;
+
+    /// The value as `any`.
+    fn dynamic(&self) -> Iface;
+
+    /// `x.(T)` of a value of this interface type, which Go's message
+    /// names.
+    fn assert<T: GoType>(&self) -> T
+    where
+        Self: GoType,
+    {
+        self.dynamic().assert_from::<T>(Self::go_type)
+    }
 }
 
 impl GoInterface for Iface {
     const ITAB: bool = false;
+
+    fn dynamic(&self) -> Iface {
+        *self
+    }
 }
 
 /// A value of the interface type T as `any`: its dynamic type and value.
@@ -1168,10 +1184,22 @@ impl Iface {
 
     /// `x.(T)`, panicking as Go does.
     pub fn assert<T: GoType>(&self) -> T {
+        self.assert_from::<T>(Iface::go_type)
+    }
+
+    /// `x.(T)` of a value of the interface type `from`.
+    pub fn assert_from<T: GoType>(&self, from: fn() -> &'static Type) -> T {
         match self.downcast::<T>() {
             Some(v) => v,
-            None => crate::panic::type_assertion_to("interface {}", self.ty(), T::go_type()),
+            None if T::go_type().kind == Kind::Interface => self.lacks(T::go_type(), T::go_type().name),
+            None => crate::panic::type_assertion_to(from().name, self.ty(), T::go_type()),
         }
+    }
+
+    /// The panic of `x.(I)` when the dynamic type lacks a method of I.
+    fn lacks(&self, inter: &'static Type, to: &str) -> ! {
+        let missing = self.t.and_then(|t| t.missing(inter));
+        crate::panic::type_assertion(if self.t.is_none() { "interface" } else { "interface {}" }, self.ty(), to, missing.as_deref())
     }
 
     /// `v, ok := x.(T)`.
@@ -1198,8 +1226,7 @@ impl Iface {
         if self.implements(inter) {
             return self.clone();
         }
-        let missing = self.t.and_then(|t| t.missing(inter));
-        crate::panic::type_assertion(if self.t.is_none() { "interface" } else { "interface {}" }, self.ty(), to, missing.as_deref())
+        self.lacks(inter, to)
     }
 
     /// `v, ok := x.(I)`.
@@ -1932,6 +1959,7 @@ pub mod prelude {
     pub use super::{
         defer_scope, go_convert, go_div, go_div_by, go_float_to_int, go_index, go_max, go_min, go_print, go_rem, go_rem_by, go_shl, go_shr, recovering_defer_scope, select, error, go_neg, GoBytes, GoEq, GoInteger, GoNeg, GoNum, GoNumber, GoNumeric, GoOrdered, GoType, GoUnder, GoValue, Variadic,
     };
+    pub use super::GoInterface;
     pub use crate::chan::{Chan, RecvChan, SendChan};
     pub use crate::func::go_spawn;
     // Field, Kind, Method, Type and Val, the descriptors' parts, are
@@ -2114,6 +2142,10 @@ macro_rules! go_interface {
     (@impls $name:ident [$($tp:ident),*] $inner:ident $itab:literal ($($zero:tt)*)) => {
         impl<$($tp),*> $crate::go::GoInterface for $name<$($tp),*> {
             const ITAB: bool = $itab;
+
+            fn dynamic(&self) -> $crate::iface::Iface {
+                self.0.to_any()
+            }
         }
         impl<$($tp),*> std::marker::Copy for $name<$($tp),*> {}
         impl<$($tp),*> std::clone::Clone for $name<$($tp),*> {
