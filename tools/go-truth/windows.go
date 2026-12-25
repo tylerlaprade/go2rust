@@ -2,8 +2,10 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -11,6 +13,7 @@ import (
 
 const windowsOutputList = "tools/go-truth/windows-output.txt"
 const windowsSkipList = "tools/go-truth/skipped-windows.txt"
+const windowsOpenList = "tools/go-truth/open-windows.txt"
 
 const (
 	nativeGo   = "GO2RUST_NATIVE_GO"
@@ -18,7 +21,7 @@ const (
 )
 
 type windowsPolicy struct {
-	different, skipped map[string]string
+	different, skipped, open map[string]string
 }
 
 func windowsRules() (windowsPolicy, []string, error) {
@@ -31,6 +34,19 @@ func windowsRules() (windowsPolicy, []string, error) {
 		return windowsPolicy{}, nil, err
 	}
 	problems = append(problems, more...)
+	open, more, err := readList(windowsOpenList)
+	if err != nil {
+		return windowsPolicy{}, nil, err
+	}
+	problems = append(problems, more...)
+	for name, reason := range open {
+		if !openIssue.MatchString(reason) {
+			problems = append(problems, fmt.Sprintf("%s: %s needs the number of an open issue, such as #1", windowsOpenList, name))
+		}
+		if _, ok := skipped[name]; ok {
+			problems = append(problems, fmt.Sprintf("%s cannot be both skipped and open on Windows", name))
+		}
+	}
 	for name, reason := range skipped {
 		if _, err := windowsDiagnostic(name, reason); err != nil {
 			problems = append(problems, err.Error())
@@ -39,7 +55,7 @@ func windowsRules() (windowsPolicy, []string, error) {
 			problems = append(problems, fmt.Sprintf("%s cannot be both skipped and compared with Windows Go", name))
 		}
 	}
-	return windowsPolicy{different, skipped}, problems, nil
+	return windowsPolicy{different, skipped, open}, problems, nil
 }
 
 func savedOnly() bool {
@@ -73,9 +89,32 @@ func verifyWindowsSkip(name, entry string, failure error) error {
 	return nil
 }
 
+var openIssue = regexp.MustCompile(`#\d+`)
+
+type wrongOutput struct{ difference string }
+
+func (e *wrongOutput) Error() string {
+	return "the translated program does not print what Go prints\n" + e.difference
+}
+
+func (w *windowsPolicy) verifyOpen(name string, failure error) error {
+	if w == nil || w.open[name] == "" {
+		return failure
+	}
+	if failure == nil {
+		return fmt.Errorf("%s prints what Go prints on Windows now; remove it from %s (%s)", name, windowsOpenList, w.open[name])
+	}
+	wrong, ok := errors.AsType[*wrongOutput](failure)
+	if !ok {
+		return failure
+	}
+	fmt.Printf("%s is open on Windows (%s)\n%s\n", name, w.open[name], wrong.difference)
+	return nil
+}
+
 func (w windowsPolicy) checkNames(present map[string]bool) []string {
 	var problems []string
-	for file, names := range map[string]map[string]string{windowsOutputList: w.different, windowsSkipList: w.skipped} {
+	for file, names := range map[string]map[string]string{windowsOutputList: w.different, windowsSkipList: w.skipped, windowsOpenList: w.open} {
 		for name := range names {
 			if !present[name] {
 				problems = append(problems, fmt.Sprintf("%s: %s is not a fixture", file, name))

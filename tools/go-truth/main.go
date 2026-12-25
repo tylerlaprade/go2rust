@@ -80,7 +80,8 @@ func main() {
 	}
 
 	if *program != "" {
-		if err := c.checkTranslated(source, *program, *printed); err != nil {
+		err := c.checkTranslated(source, *program, *printed)
+		if err := c.windows.verifyOpen(filepath.Base(source), err); err != nil {
 			fmt.Println(err)
 			os.Exit(1)
 		}
@@ -349,7 +350,7 @@ func (c checker) checkTranslated(dir, program, printedFile string) error {
 	}
 	expected, printed = settings.comparable(expected), settings.comparable(printed)
 	if !bytes.Equal(expected, printed) {
-		return fmt.Errorf("the translated program does not print what Go prints\n%s", difference(expected, printed))
+		return &wrongOutput{difference(expected, printed)}
 	}
 	return nil
 }
