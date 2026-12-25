@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"go/token"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -26,16 +27,16 @@ func TestOutputIsDeterministic(t *testing.T) {
 			t.Fatal(err)
 		}
 		files := map[string]string{}
-		entries, err := os.ReadDir(out)
+		err := filepath.WalkDir(out, func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return err
+			}
+			b, err := os.ReadFile(path)
+			files[strings.TrimPrefix(path, out)] = string(b)
+			return err
+		})
 		if err != nil {
 			t.Fatal(err)
-		}
-		for _, e := range entries {
-			b, err := os.ReadFile(filepath.Join(out, e.Name()))
-			if err != nil {
-				t.Fatal(err)
-			}
-			files[e.Name()] = string(b)
 		}
 		if first == nil {
 			first = files
@@ -46,6 +47,36 @@ func TestOutputIsDeterministic(t *testing.T) {
 				t.Fatalf("translation %d wrote a different %s:\n%s\nthe first wrote:\n%s", i+1, name, text, first[name])
 			}
 		}
+	}
+}
+
+func TestATranslationRestoresTheCompilerFlagsPositionsNeed(t *testing.T) {
+	src, err := filepath.Abs("testdata/determinism")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmp := t.TempDir()
+	out := filepath.Join(tmp, "out")
+	translate := func() string {
+		t.Helper()
+		if err := run(src, out, "", filepath.Join(tmp, "cache"), everyTarget); err != nil {
+			t.Fatal(err)
+		}
+		held, err := os.ReadFile(filepath.Join(out, ".cargo", "config.toml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(held)
+	}
+	first := translate()
+	if !strings.Contains(first, "mergefunc") {
+		t.Fatalf("the flags don't stop the compiler merging functions:\n%s", first)
+	}
+	if err := os.WriteFile(filepath.Join(out, ".cargo", "config.toml"), []byte("[build]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if again := translate(); again != first {
+		t.Fatalf("a second translation left the flags as:\n%s", again)
 	}
 }
 

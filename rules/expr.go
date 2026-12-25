@@ -68,28 +68,28 @@ func (e *Emitter) expr(x ast.Expr) string {
 	case *ast.Ident:
 		return e.identExpr(x)
 	case *ast.BinaryExpr:
-		return e.binary(x)
+		return placed(x.OpPos, e.binary(x))
 	case *ast.UnaryExpr:
-		return e.unary(x)
+		return placed(x.OpPos, e.unary(x))
 	case *ast.StarExpr:
 		pPre, pVal := e.operand(x.X)
-		return block(pPre, e.under(pVal, e.typeOf(x.X))+".load()")
+		return placed(x.Star, block(pPre, e.under(pVal, e.typeOf(x.X))+".load()"))
 	case *ast.CallExpr:
-		return e.call(x)
+		return placed(x.Lparen, e.call(x))
 	case *ast.SelectorExpr:
-		return e.selector(x)
+		return placed(x.X.End(), e.selector(x))
 	case *ast.IndexExpr:
-		return e.index(x)
+		return placed(x.Lbrack, e.index(x))
 	case *ast.IndexListExpr:
 		return e.funcValue(x)
 	case *ast.SliceExpr:
-		return e.sliceExpr(x)
+		return placed(x.Lbrack, e.sliceExpr(x))
 	case *ast.CompositeLit:
 		return e.composite(x, e.typeOf(x))
 	case *ast.FuncLit:
-		return e.funcLit(x)
+		return placedLiteral(e.funcLit(x))
 	case *ast.TypeAssertExpr:
-		return e.typeAssert(x)
+		return placed(x.X.End(), e.typeAssert(x))
 	}
 	return unsupported("expression", x)
 }

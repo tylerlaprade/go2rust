@@ -60,7 +60,7 @@ fn sources() -> &'static Sources {
                 debug_assert!(r.rust_line > 0);
                 Some(GoFrame {
                     function: t.funcs[r.func? as usize],
-                    file: t.files.get(r.file as usize).copied().unwrap_or(t.go_file),
+                    file: t.file(r),
                     line: r.go_line,
                 })
             }));
@@ -84,13 +84,37 @@ struct Native {
     closure: bool,
     defers: bool,
     panicking: bool,
+    through_method: bool,
+}
+
+fn is_body_of(body: &str, function: &str) -> bool {
+    body.strip_prefix(function).is_some_and(|loops| {
+        loops.is_empty() || loops.strip_prefix("-range").is_some_and(|n| n.split("-range").all(|n| n.parse::<u32>().is_ok()))
+    })
 }
 
 pub fn stack() -> Vec<GoFrame> {
     frames(&collect())
 }
 
+fn unavailable() -> Vec<GoFrame> {
+    static WARNING: std::sync::Once = std::sync::Once::new();
+    WARNING.call_once(|| {
+        if cfg!(go_positions_withheld) {
+            eprintln!("go2rust: Go function names and Go lines are left out: this program was optimized without the compiler flags in its .cargo/config.toml, so they could be wrong.");
+        } else if cfg!(all(windows, not(go_debug))) {
+            eprintln!("go2rust: Windows release builds do not yet have Go source positions.");
+        } else {
+            eprintln!("go2rust: Go positions are unavailable. Keep the build folder or build with --release to move this program.");
+        }
+    });
+    Vec::new()
+}
+
 pub fn frames(pcs: &Trace) -> Vec<GoFrame> {
+    if cfg!(go_positions_withheld) {
+        return unavailable();
+    }
     let mut natives = natives(pcs);
     let mut go: Vec<_> = natives.iter().map(|n| n.go).collect();
     // A deferred call: the rules wrap it in a closure of the function
@@ -103,7 +127,17 @@ pub fn frames(pcs: &Trace) -> Vec<GoFrame> {
         let inner = (0..k).rev().find(|&j| go[j].is_some());
         let outer = (k + 1..natives.len()).find(|&j| go[j].is_some());
         if let (Some(j), Some(m)) = (inner, outer) {
-            if go[j].map(|g| g.function) == go[m].map(|g| g.function) {
+            if go[j].zip(go[m]).is_some_and(|(j, m)| is_body_of(j.function, m.function)) {
+                go[j] = None;
+            }
+        }
+    }
+    for k in 0..natives.len() {
+        if !natives[k].through_method {
+            continue;
+        }
+        if let Some(j) = (0..k).rev().find(|&j| go[j].is_some()) {
+            if natives[j].closure {
                 go[j] = None;
             }
         }
@@ -123,15 +157,7 @@ pub fn frames(pcs: &Trace) -> Vec<GoFrame> {
         }
     }
     if !go.iter().any(Option::is_some) {
-        static WARNING: std::sync::Once = std::sync::Once::new();
-        WARNING.call_once(|| {
-            if cfg!(all(windows, not(go_debug))) {
-                eprintln!("go2rust: Windows release builds do not yet have Go source positions.");
-            } else {
-                eprintln!("go2rust: Go positions are unavailable. Keep the build folder or build with --release to move this program.");
-            }
-        });
-        return Vec::new();
+        return unavailable();
     }
     let mut out: Vec<(GoFrame, bool)> = Vec::new();
     for (i, n) in natives.iter().enumerate() {
@@ -200,7 +226,8 @@ pub fn traceback(frames: &[GoFrame]) -> String {
     let id = if is_main() { 1 } else { 0 };
     let mut text = format!("goroutine {id} [running]:\n");
     for f in frames {
-        text.push_str(&format!("{}(...)\n\t{}:{}\n", f.function, f.file, f.line));
+        let file = if f.line == 0 { "?" } else { f.file };
+        text.push_str(&format!("{}(...)\n\t{file}:{}\n", f.function, f.line));
     }
     text
 }
@@ -278,10 +305,9 @@ pub fn func_of_item(path: &str) -> Option<GoFrame> {
             continue;
         };
         let r = t.runs.iter().find(|r| r.entry && r.func == Some(f as u16))?;
-        let file = t.files.get(r.file as usize).copied().unwrap_or(t.go_file);
         return Some(GoFrame {
             function: t.funcs[f],
-            file,
+            file: t.file(r),
             line: r.go_line,
         });
     }

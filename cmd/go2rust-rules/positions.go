@@ -8,7 +8,7 @@ package main
 //
 // A table is little-endian:
 //
-//	"GOL2"
+//	"GOL3"
 //	u32 length, the Rust file: its crate's directory's name, /, its name
 //	u32 length, the crate's Rust name
 //	u32 length, the Go file's path
@@ -19,7 +19,8 @@ package main
 //	u32 count, then each run of lines: u32 first Rust line (from 1),
 //	    u32 Go line, u16 function (0xffff: no Go function's), u16 file,
 //	    u8 flags (1: the function's entry, before its first statement),
-//	    u8 0, u16 0
+//	    u8 0, u16 first column (0: the line's start; 0xffff: the line as
+//	    a whole, of which it isn't known where in it a call is)
 
 import (
 	"bytes"
@@ -27,9 +28,9 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
+	"go/types"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -38,7 +39,7 @@ import (
 
 // tableFormat names the tables' format: a crate written with another
 // is written again (writeRust).
-const tableFormat = "GOL2 keyed by crate directory, slash paths, 8-byte alignment, marks with U+0001\n"
+const tableFormat = "GOL3 keyed by crate directory, slash paths, 8-byte alignment, marks with U+0001\n"
 
 // goFuncs names a package's functions as gc names their code: main.f,
 // main.T.M, main.(*T).M, main.F[...], main.init.0, main.f.func1,
@@ -53,12 +54,20 @@ type goFuncs struct {
 	// The Rust item of each function declared at the package level, not a
 	// method or an init, by its name: what a function value of it holds
 	// the code of, for FuncForPC.
-	rust map[string]string
+	rust        map[string]string
+	initializer string
+	lineAt      map[token.Pos]token.Pos
+	defersAt    map[token.Pos]token.Pos
 }
 
-func nameFuncs(pkgPath string, files []*ast.File) *goFuncs {
+type funcNamer struct {
+	*goFuncs
+	info *types.Info
+}
+
+func nameFuncs(pkgPath string, files []*ast.File, info *types.Info) *goFuncs {
 	// pkgPath is the package's path, or main for a command.
-	g := &goFuncs{in: map[token.Pos]string{}, entry: map[token.Pos]string{}, rust: map[string]string{}}
+	g := funcNamer{&goFuncs{in: map[token.Pos]string{}, entry: map[token.Pos]string{}, rust: map[string]string{}, initializer: pkgPath + ".init", lineAt: map[token.Pos]token.Pos{}, defersAt: map[token.Pos]token.Pos{}}, info}
 	inits, lits := 0, 0
 	for _, f := range files {
 		for _, d := range f.Decls {
@@ -86,12 +95,14 @@ func nameFuncs(pkgPath string, files []*ast.File) *goFuncs {
 					}
 				}
 				g.body(d.Body, pkgPath+"."+name, ".func%d")
+				g.deferLines(d.Type, d.Body)
 			case *ast.GenDecl:
 				ast.Inspect(d, func(n ast.Node) bool {
 					if lit, ok := n.(*ast.FuncLit); ok {
 						lits++
 						g.in[lit.Pos()] = pkgPath + ".init"
 						g.body(lit.Body, fmt.Sprintf("%s.init.func%d", pkgPath, lits), ".%d")
+						g.deferLines(lit.Type, lit.Body)
 						return false
 					}
 					return true
@@ -99,31 +110,101 @@ func nameFuncs(pkgPath string, files []*ast.File) *goFuncs {
 			}
 		}
 	}
-	return g
+	return g.goFuncs
 }
 
 // body names a function's body name, its statements name's, and the
 // literals in it name plus suffix (".func%d" in a declared function,
 // ".%d" in a literal), numbered in order.
-func (g *goFuncs) body(b *ast.BlockStmt, name, suffix string) {
+func (g funcNamer) body(b *ast.BlockStmt, name, suffix string) {
 	g.entry[b.Lbrace] = name
 	// Where deferred calls run on a return.
 	g.in[b.Rbrace] = name
-	n := 0
-	ast.Inspect(b, func(x ast.Node) bool {
+	n, ranges := 0, 0
+	var visit func(ast.Node) bool
+	var statements []ast.Node
+	visit = func(x ast.Node) bool {
+		if x == nil {
+			statements = statements[:len(statements)-1]
+			return false
+		}
+		statement := x
+		if _, ok := x.(ast.Stmt); !ok {
+			statement = statements[len(statements)-1]
+		}
 		switch x := x.(type) {
 		case *ast.FuncLit:
 			n++
 			g.in[x.Pos()] = name
+			g.lineAt[x.Pos()] = statementLine(statement)
+			g.deferLines(x.Type, x.Body)
 			g.body(x.Body, name+fmt.Sprintf(suffix, n), ".%d")
 			return false
+		case *ast.RangeStmt:
+			g.in[x.Pos()] = name
+			if rules.RangesOverFunc(g.info, x) {
+				ast.Inspect(x.X, visit)
+				ranges++
+				g.body(x.Body, name+fmt.Sprintf("-range%d", ranges), ".%d")
+				g.in[x.Body.Rbrace] = name
+				return false
+			}
+		case *ast.ValueSpec:
+			g.in[x.Pos()] = name
 		case ast.Stmt:
 			if x != b {
 				g.in[x.Pos()] = name
+				g.lineAt[x.Pos()] = statementLine(x)
 			}
+		}
+		statements = append(statements, statement)
+		return true
+	}
+	ast.Inspect(b, visit)
+}
+
+func statementLine(s ast.Node) token.Pos {
+	switch s := s.(type) {
+	case *ast.AssignStmt:
+		return s.TokPos
+	case *ast.IncDecStmt:
+		return s.TokPos
+	case *ast.SendStmt:
+		return s.Arrow
+	}
+	return s.Pos()
+}
+
+func (g funcNamer) deferLines(typ *ast.FuncType, body *ast.BlockStmt) {
+	var returns []token.Pos
+	defers := false
+	ast.Inspect(body, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.DeferStmt:
+			defers = true
+		case *ast.ReturnStmt:
+			returns = append(returns, n.Pos())
+		case *ast.RangeStmt:
+			returns = append(returns, n.Body.Rbrace)
 		}
 		return true
 	})
+	if !defers || len(returns) == 0 {
+		return
+	}
+	kind := deferLineOf(g.info, typ, body)
+	for _, at := range returns {
+		switch kind {
+		case deferLineReturn:
+			g.defersAt[at] = at
+		case deferLineBrace:
+			g.defersAt[at] = body.Rbrace
+		case deferLineUnknown:
+			g.defersAt[at] = token.NoPos
+		}
+	}
 }
 
 // recvName is a method's receiver type as gc names it: T, (*T),
@@ -152,7 +233,7 @@ func recvName(t ast.Expr) string {
 }
 
 var (
-	goMark   = regexp.MustCompile("/\\*\x01([PE])(\\d+)\\*/")
+	goMark   = regexp.MustCompile("/\\*\x01([PERN<>{}])(\\d*)\\*/")
 	lineMark = regexp.MustCompile("/\\*\x01(?:L(\\d+)F(\\d+)G(\\d+)(E?)|N)\\*/")
 )
 
@@ -171,49 +252,80 @@ type fileLines struct {
 // lineMarks rewrites a file's position marks as Go lines and functions,
 // which do not change from one run to the next as positions do.
 func lineMarks(text string, fset *token.FileSet, g *goFuncs, fl *fileLines) string {
+	p := placer{placing: placing{statement: nowhere}}
 	return goMark.ReplaceAllStringFunc(text, func(m string) string {
 		sub := goMark.FindStringSubmatch(m)
-		p, _ := strconv.Atoi(sub[2])
-		pos := token.Pos(p)
+		n, _ := strconv.Atoi(sub[2])
+		pos := token.Pos(n)
 		names := g.in
-		if sub[1] == "E" {
+		switch sub[1] {
+		case "<":
+			at := g.expressionPlace(fset, pos, p.now(), fl)
+			kept := p.keep(at != p.now())
+			p.open(at)
+			if !kept {
+				return ""
+			}
+			return at.in("<")
+		case "{":
+			kept := p.keep(len(p.expressions) > 0)
+			p.enterLiteral()
+			if !kept {
+				return ""
+			}
+			return m
+		case ">", "}":
+			if sub[1] == ">" {
+				p.close()
+			} else {
+				p.leaveLiteral()
+			}
+			if !p.wasKept() {
+				return ""
+			}
+			return m
+		case "E":
 			names = g.entry
 		}
 		name, ok := names[pos]
 		if !ok {
+			p.statement = nowhere
 			return "/*\x01N*/"
-		}
-		i := slices.Index(fl.funcs, name)
-		if i < 0 {
-			i = len(fl.funcs)
-			fl.funcs = append(fl.funcs, name)
-			fl.rust = append(fl.rust, g.rust[name])
 		}
 		entry := ""
 		if sub[1] == "E" {
 			entry = "E"
 		}
 		at := fset.Position(pos)
-		file := lineFile(at.Filename, fl.goFile)
-		k := slices.Index(fl.files, file)
-		if k < 0 {
-			k = len(fl.files)
-			fl.files = append(fl.files, file)
+		switch sub[1] {
+		case "P":
+			if line, ok := g.lineAt[pos]; ok {
+				at = fset.Position(line)
+			}
+		case "R":
+			if line := g.defersAt[pos]; line.IsValid() {
+				at = fset.Position(line)
+			} else {
+				at.Line = 0
+			}
 		}
-		return fmt.Sprintf("/*\x01L%dF%dG%d%s*/", at.Line, i, k, entry)
+		p.statement = place{line: uint32(at.Line), fn: fl.function(name, g.rust[name]), file: fl.file(lineFile(at.Filename, fl.goFile))}
+		return strings.TrimSuffix(p.statement.in(""), "*/") + entry + "*/"
 	})
+}
+
+type goRun struct {
+	rust   uint32
+	column uint16
+	place
+	flags uint8
 }
 
 // stripMarks takes the line marks out of a written Rust file, dropping
 // the lines that held only marks, and makes the file's table.
-func stripMarks(text, rustFile, crate string, fl *fileLines) (string, []byte) {
-	type run struct {
-		rust, goLine uint32
-		fn, file     uint16
-		flags        uint8
-	}
-	var runs []run
-	cur := run{fn: 0xffff}
+func stripMarks(text, rustFile, crate string, fl *fileLines, placed []word) (string, []byte, error) {
+	var runs []goRun
+	cur := goRun{place: nowhere}
 	var b strings.Builder
 	line := uint32(0)
 	for _, l := range strings.SplitAfter(text, "\n") {
@@ -228,13 +340,13 @@ func stripMarks(text, rustFile, crate string, fl *fileLines) (string, []byte) {
 		}
 		for _, m := range ms {
 			if m[1] == "" {
-				cur = run{fn: 0xffff}
+				cur = goRun{place: nowhere}
 				continue
 			}
 			goLine, _ := strconv.Atoi(m[1])
 			fn, _ := strconv.Atoi(m[2])
 			file, _ := strconv.Atoi(m[3])
-			cur = run{goLine: uint32(goLine), fn: uint16(fn), file: uint16(file)}
+			cur = goRun{place: place{line: uint32(goLine), fn: uint16(fn), file: uint16(file)}}
 			if m[4] == "E" {
 				cur.flags = 1
 			}
@@ -242,7 +354,7 @@ func stripMarks(text, rustFile, crate string, fl *fileLines) (string, []byte) {
 		rest := lineMark.ReplaceAllString(l, "")
 		if strings.TrimSpace(rest) == "" {
 			// A line of marks only: what follows is theirs.
-			if last := len(runs) - 1; last < 0 || runs[last].goLine != cur.goLine || runs[last].fn != cur.fn || runs[last].file != cur.file || runs[last].flags != cur.flags {
+			if last := len(runs) - 1; last < 0 || runs[last].place != cur.place || runs[last].flags != cur.flags {
 				cur.rust = line + 1
 				runs = append(runs, cur)
 			}
@@ -256,8 +368,9 @@ func stripMarks(text, rustFile, crate string, fl *fileLines) (string, []byte) {
 		cur.rust = line
 		runs = append(runs, cur)
 	}
+	runs, err := placeWords(b.String(), runs, placed)
 	var t bytes.Buffer
-	t.WriteString("GOL2")
+	t.WriteString("GOL3")
 	str := func(s string) {
 		binary.Write(&t, binary.LittleEndian, uint32(len(s)))
 		t.WriteString(s)
@@ -277,17 +390,17 @@ func stripMarks(text, rustFile, crate string, fl *fileLines) (string, []byte) {
 	binary.Write(&t, binary.LittleEndian, uint32(len(runs)))
 	for _, r := range runs {
 		binary.Write(&t, binary.LittleEndian, r.rust)
-		binary.Write(&t, binary.LittleEndian, r.goLine)
+		binary.Write(&t, binary.LittleEndian, r.line)
 		binary.Write(&t, binary.LittleEndian, r.fn)
 		binary.Write(&t, binary.LittleEndian, r.file)
 		t.WriteByte(r.flags)
 		t.WriteByte(0)
-		binary.Write(&t, binary.LittleEndian, uint16(0))
+		binary.Write(&t, binary.LittleEndian, r.column)
 	}
 	for t.Len()%8 != 0 {
 		t.WriteByte(0)
 	}
-	return b.String(), t.Bytes()
+	return b.String(), t.Bytes(), err
 }
 
 // lineFile is the file a position is in as gc names it: the Go file,

@@ -616,7 +616,7 @@ func (e *Emitter) funcLitParts(x *ast.FuncLit) (caps, ps []string, res, body str
 		ps = append(ps, e.sigParam(fn.Sig, i, &prologue))
 	}
 	res = e.tupleType(fn.Sig.Results())
-	return caps, ps, res, entryMark(x.Body) + prologue.String() + e.funcBody(fn, x.Body) + exitMark(x)
+	return caps, ps, res, entryMark(x.Body) + prologue.String() + e.funcBody(fn, x.Body) + posMark(x.Pos())
 }
 
 // captured binds a variable a closure captures, where the closure is

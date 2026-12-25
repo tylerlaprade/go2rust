@@ -117,7 +117,7 @@ func (e *Emitter) declStmt(s *ast.DeclStmt) string {
 				// block, before the Go constant's scope begins.
 				continue
 			}
-			b.WriteString(e.varSpec(sp))
+			b.WriteString(posMark(sp.Pos()) + e.varSpec(sp))
 		case *ast.TypeSpec:
 			decl, _ := e.typeSpec(sp)
 			b.WriteString(decl)
@@ -609,7 +609,7 @@ func (e *Emitter) returnStmt(s *ast.ReturnStmt) string {
 		var b strings.Builder
 		b.WriteString("{\n")
 		b.WriteString(e.resultValues(s, results, vars))
-		b.WriteString("return;\n}\n")
+		b.WriteString(returnThroughDefers(s.Pos()) + "}\n")
 		return b.String()
 	}
 	if len(s.Results) == 0 {

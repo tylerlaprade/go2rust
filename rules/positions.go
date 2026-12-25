@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
+	"go/types"
+	"strings"
 )
 
 // ---- Positions (translation_rules.md 5).
@@ -21,21 +23,45 @@ func posMark(p token.Pos) string {
 	return fmt.Sprintf("/*\x01P%d*/\n", p)
 }
 
+func RangesOverFunc(info *types.Info, s *ast.RangeStmt) bool {
+	_, ok := core(info.TypeOf(s.X)).(*types.Signature)
+	return ok
+}
+
+func placed(p token.Pos, rust string) string {
+	if isSimple(rust) {
+		return rust
+	}
+	return fmt.Sprintf("/*\x01<%d*/%s/*\x01>*/", p, rust)
+}
+
+func unplaced(rust string) string {
+	var b strings.Builder
+	for {
+		before, mark, found := strings.Cut(rust, "/*\x01")
+		b.WriteString(before)
+		if !found {
+			return b.String()
+		}
+		_, rust, _ = strings.Cut(mark, "*/")
+	}
+}
+
+func placedLiteral(rust string) string {
+	return "/*\x01{*/" + rust + "/*\x01}*/"
+}
+
+func returnThroughDefers(p token.Pos) string {
+	return fmt.Sprintf("/*\x01R%d*/\nreturn gort::panic::run_defers_at_return(defers);\n", p)
+}
+
 // entryMark marks the start of a function's body: what comes before its
 // first statement is the function's own.
 func entryMark(body *ast.BlockStmt) string {
 	return fmt.Sprintf("/*\x01E%d*/\n", body.Lbrace)
 }
 
-// exitMark marks the end of a function's body. After a function literal
-// the Rust is again the function around it, where the literal is; after
-// a declared function it is no Go function's.
-func exitMark(fn ast.Node) string {
-	if lit, ok := fn.(*ast.FuncLit); ok {
-		return posMark(lit.Pos())
-	}
-	return "/*\x01N*/\n"
-}
+const noFunctionMark = "/*\x01N*/\n"
 
 func commentMark(p token.Pos) string {
 	return fmt.Sprintf("/*\x01C%d*/\n", p)
