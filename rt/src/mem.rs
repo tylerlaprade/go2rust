@@ -314,7 +314,7 @@ impl<T> Ptr<T> {
     }
 
     #[inline]
-    fn check(&self) -> *mut T {
+    pub(crate) fn check(&self) -> *mut T {
         if self.p.is_null() {
             nil_deref()
         }

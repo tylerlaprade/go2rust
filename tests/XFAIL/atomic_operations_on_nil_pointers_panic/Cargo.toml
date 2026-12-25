@@ -1,0 +1,11 @@
+[package]
+name = "atomic_operations_on_nil_pointers_panic"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "atomic_operations_on_nil_pointers_panic"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
