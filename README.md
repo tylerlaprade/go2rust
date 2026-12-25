@@ -67,6 +67,11 @@ reports, because they could be wrong. The finished executable has no
 symbol table or debug information. To keep both for a profiler or a debugger, build
 with `CARGO_PROFILE_RELEASE_STRIP=none`.
 
+When a program dies of a nil pointer, the crash report's `[signal SIGSEGV…]`
+line always says `addr=0x0`, where Go's gives the offset of the field the
+program was reading. On Windows that line and `fatal error: stack overflow`
+are not printed yet.
+
 Debug builds use the compiler's line information directly. On macOS and
 Windows, keep the build directory with the debug executable. If the
 information is missing, the program warns once and reports no location.

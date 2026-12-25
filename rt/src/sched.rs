@@ -171,6 +171,8 @@ struct Worker {
     shared: Arc<Shared>,
     current: Cell<*mut G>,
     then: Cell<Then>,
+    fault_stack: crate::platform::FaultStack,
+    next: Cell<*const Worker>,
 }
 
 /// What the monitor sees of a worker.
@@ -218,6 +220,46 @@ fn worker() -> Option<&'static Worker> {
 /// The goroutine this thread is running, if it runs one.
 fn current() -> *mut G {
     worker().map_or(std::ptr::null_mut(), |w| w.current.get())
+}
+
+pub(crate) fn running_stack() -> Option<Stack> {
+    unsafe { current().as_ref() }.and_then(|g| g.ctx.goroutine_stack())
+}
+
+struct Workers(std::cell::UnsafeCell<*const Worker>);
+
+unsafe impl Sync for Workers {}
+
+static RUNNING: Workers = Workers(std::cell::UnsafeCell::new(std::ptr::null()));
+
+fn worker_starts(w: &Worker) {
+    crate::gc::lock();
+    unsafe { w.next.set(RUNNING.0.get().replace(w)) };
+    crate::gc::unlock();
+}
+
+fn worker_ends(w: &Worker) {
+    crate::gc::lock();
+    let mut at = RUNNING.0.get();
+    unsafe {
+        while !std::ptr::eq(*at, w) {
+            at = (**at).next.as_ptr();
+        }
+        *at = w.next.get();
+    }
+    crate::gc::unlock();
+}
+
+fn readable_stack_pointer(sp: *mut u8) -> *mut u8 {
+    let mut at = unsafe { *RUNNING.0.get() };
+    while let Some(w) = unsafe { at.as_ref() } {
+        let running = unsafe { w.current.get().as_ref().map_or(w.ctx.as_ref(), |g| Some(&*g.ctx)) }.expect("go2rust: a worker with no stack");
+        if w.fault_stack.holds(sp) || running.goroutine_stack().is_some_and(|s| s.guard_holds(sp)) {
+            return running.lowest_readable();
+        }
+        at = w.next.get();
+    }
+    sp
 }
 
 /// Switches from the running goroutine back to its worker, leaving it
@@ -675,8 +717,10 @@ fn start_worker(g: &mut MutexGuard<'static, World>) {
 /// it finds nothing to run; the first stays.
 fn run_worker(first: bool) {
     let shared = Arc::new(Shared { switches: AtomicU64::new(0), next: std::sync::atomic::AtomicPtr::new(std::ptr::null_mut()) });
-    let w = Box::new(Worker { ctx: Box::into_raw(Context::thread()), shared, current: Cell::new(std::ptr::null_mut()), then: Cell::new(Then::Nothing) });
+    let w = Box::new(Worker { ctx: Box::into_raw(Context::thread()), shared, current: Cell::new(std::ptr::null_mut()), then: Cell::new(Then::Nothing), fault_stack: crate::platform::FaultStack::of_this_thread(), next: Cell::new(std::ptr::null()) });
     WORKER.with(|p| p.set(&*w));
+    crate::gc::correct_stack_pointers(readable_stack_pointer);
+    worker_starts(&w);
     let mut g = lock();
     g.shared.push(w.shared.clone());
     if !first {
@@ -756,6 +800,7 @@ fn run_worker(first: bool) {
             Then::Nothing => unreachable!("go2rust: a goroutine switched back with nothing to do"),
         }
     }
+    worker_ends(&w);
     WORKER.with(|p| p.set(std::ptr::null()));
     // SAFETY: the thread runs on its own context, which nothing else
     // refers to now.
@@ -908,6 +953,7 @@ pub struct Local {
     /// The panics in progress, innermost last, and their state (panic.rs).
     pub(crate) panics: std::cell::RefCell<Vec<crate::panic::Panicking>>,
     pub(crate) defers: Cell<*const crate::panic::Defers>,
+    pub(crate) met_a_nil_pointer: Cell<bool>,
     pub(crate) pending: Cell<Option<usize>>,
     pub(crate) armed: Cell<Option<(usize, crate::panic::Callee)>>,
     /// Whether this is the main goroutine.
@@ -925,6 +971,7 @@ impl Local {
         Local {
             panics: std::cell::RefCell::new(Vec::new()),
             defers: Cell::new(std::ptr::null()),
+            met_a_nil_pointer: Cell::new(false),
             pending: Cell::new(None),
             armed: Cell::new(None),
             main: Cell::new(false),
