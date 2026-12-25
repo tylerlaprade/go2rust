@@ -675,8 +675,42 @@ fn dividing_by_constants_matches_the_processor() {
     check::<0xffff_ffff>();
 }
 
+fn threads() -> usize {
+    #[cfg(target_os = "linux")]
+    return std::fs::read_dir("/proc/self/task").unwrap().count();
+    #[cfg(target_os = "macos")]
+    unsafe {
+        let mut info: libc::proc_taskinfo = std::mem::zeroed();
+        let size = std::mem::size_of_val(&info) as i32;
+        assert_eq!(libc::proc_pidinfo(libc::getpid(), libc::PROC_PIDTASKINFO, 0, (&raw mut info).cast(), size), size);
+        info.pti_threadnum as usize
+    }
+}
+
+fn threads_start_when_needed() {
+    extern "C" {
+        fn GC_get_parallel() -> i32;
+    }
+    let collections = gort::gc::collections();
+    for _ in 0..1 << 12 {
+        std::hint::black_box(gort::gc::alloc_atomic(1 << 14));
+    }
+    assert!(gort::gc::collections() > collections);
+    assert_eq!(threads(), 1);
+    let live: Vec<Box<[usize; 64]>> = (0..1 << 13).map(|n| Box::new([n; 64])).collect();
+    gort::gc::collect();
+    std::hint::black_box(gort::gc::alloc_atomic(1));
+    let helpers = unsafe { GC_get_parallel() } as usize;
+    assert_eq!(threads(), 1 + helpers);
+    if std::env::var_os("GC_MARKERS").is_none() && std::thread::available_parallelism().unwrap().get() > 1 {
+        assert!(helpers > 0);
+    }
+    assert!(live.iter().enumerate().all(|(n, b)| b[63] == n));
+}
+
 fn main() {
     gort::gc::init();
+    threads_start_when_needed();
     let tests: &[(&str, fn())] = &[
         ("aligned_allocations_survive_neighbor_frees", aligned_allocations_survive_neighbor_frees),
         ("arrays_larger_than_the_stack", arrays_larger_than_the_stack), ("append_with_spare_capacity", append_with_spare_capacity), ("append_shared_storage", append_shared_storage), ("grown_slices_are_zero_past_their_length", grown_slices_are_zero_past_their_length), ("collections_wait_for_as_much_garbage_as_gos", collections_wait_for_as_much_garbage_as_gos), ("dividing_by_constants_matches_the_processor", dividing_by_constants_matches_the_processor), ("copying_shared_storage", copying_shared_storage), ("profile_stacks_share_the_record", profile_stacks_share_the_record), ("switches_there_and_back", switches_there_and_back), ("thread_locals_hold_objects", thread_locals_hold_objects), #[cfg(target_os = "macos")] ("variadic_c_functions_get_their_arguments", variadic_c_functions_get_their_arguments), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("itabs", itabs), ("coroutines", coroutines), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("threads_agree_on_a_methods_name", abi_data::threads_agree_on_a_methods_name), ("function_objects", function_objects), ("self_referring_generic_types_are_described", self_referring_generic_types_are_described), ("named_descriptors_keep_their_identity", named_descriptors_keep_their_identity), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];

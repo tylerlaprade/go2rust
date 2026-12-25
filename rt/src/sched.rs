@@ -80,13 +80,14 @@ pub struct World {
     /// Whether the monitor is watching the workers, waking every
     /// millisecond, so that a goroutine made ready need not wake it.
     watching: bool,
+    monitored: bool,
 }
 
 // SAFETY: the goroutines the lock holds are touched only under it, or by
 // the worker that took one off the run queue.
 unsafe impl Send for World {}
 
-pub static WORLD: Mutex<World> = Mutex::new(World { waiting: None, ready: VecDeque::new(), timers: BinaryHeap::new(), workers: 0, starting: 0, idle: 0, taken: 0, shared: Vec::new(), watching: false });
+pub static WORLD: Mutex<World> = Mutex::new(World { waiting: None, ready: VecDeque::new(), timers: BinaryHeap::new(), workers: 0, starting: 0, idle: 0, taken: 0, shared: Vec::new(), watching: false, monitored: false });
 
 /// The most workers the monitor starts, as gc limits a program's threads.
 const MAX_WORKERS: usize = 10_000;
@@ -548,7 +549,18 @@ fn ready(g: &mut MutexGuard<'static, World>, gp: *mut G) {
     } else if g.workers < maxprocs() {
         start_worker(g);
     } else if !g.watching {
-        MONITOR.ring(g);
+        ring_monitor(g);
+    }
+}
+
+fn ring_monitor(g: &mut MutexGuard<'static, World>) {
+    start_monitor(g);
+    MONITOR.ring(g);
+}
+
+fn start_monitor(g: &mut MutexGuard<'static, World>) {
+    if !std::mem::replace(&mut g.monitored, true) {
+        crate::gc::spawn(1 << 20, monitor).detach();
     }
 }
 
@@ -590,6 +602,7 @@ pub fn spawn(f: impl FnOnce() + Send + 'static) {
     });
     unsafe { (*gp).local.bubble.set(bubble) };
     let mut g = lock();
+    start_monitor(&mut g);
     ready(&mut g, gp);
 }
 
@@ -618,7 +631,6 @@ pub fn run_main(f: impl FnOnce() + Send + 'static) -> ! {
         WORKERS.fetch_add(1, Ordering::Relaxed);
         g.push(gp);
     }
-    crate::gc::spawn(1 << 20, monitor).detach();
     run_worker(true);
     unreachable!()
 }
@@ -828,7 +840,7 @@ impl Progress {
 pub(crate) fn add_timer(when: i64, key: usize, gen: u64) {
     let mut g = lock();
     g.timers.push(Reverse((when, key, gen)));
-    MONITOR.ring(&g);
+    ring_monitor(&mut g);
 }
 
 /// time.Sleep: the goroutine waits for the monitor to wake it, and Go's
@@ -846,7 +858,7 @@ pub fn sleep(d: Duration) {
         let key = &token as *const u8 as usize;
         let mut g = lock();
         g.timers.push(Reverse((until, key, 0)));
-        MONITOR.ring(&g);
+        ring_monitor(&mut g);
         while crate::native::nanotime() < until {
             g = wait_on(g, key);
         }

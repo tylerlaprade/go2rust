@@ -16,7 +16,7 @@
 
 use std::alloc::{GlobalAlloc, Layout};
 use std::ffi::c_void;
-use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU64, AtomicU8, Ordering};
 
 use crate::mem::UPtr;
 
@@ -43,6 +43,7 @@ extern "C" {
     fn GC_call_with_alloc_lock(f: extern "C" fn(*mut c_void) -> *mut c_void, data: *mut c_void) -> *mut c_void;
     fn GC_general_register_disappearing_link(link: *mut *mut c_void, obj: *const c_void) -> i32;
     fn GC_allow_register_threads();
+    fn GC_start_mark_threads();
     fn GC_alloc_lock();
     fn GC_alloc_unlock();
     fn GC_get_my_stackbottom(sb: *mut StackBase) -> *mut c_void;
@@ -75,9 +76,9 @@ unsafe impl GlobalAlloc for Collected {
     #[inline]
     unsafe fn alloc(&self, l: Layout) -> *mut u8 {
         if l.align() <= GRANULE {
-            GC_malloc(l.size()) as *mut u8
+            new_object(GC_malloc(l.size()))
         } else {
-            GC_memalign(l.align(), l.size()) as *mut u8
+            new_object(GC_memalign(l.align(), l.size()))
         }
     }
 
@@ -111,7 +112,7 @@ unsafe impl GlobalAlloc for Collected {
 /// does not scan them. Their contents are undefined.
 #[inline]
 pub fn alloc_atomic(n: usize) -> *mut u8 {
-    unsafe { GC_malloc_atomic(n) as *mut u8 }
+    new_object(unsafe { GC_malloc_atomic(n) })
 }
 
 /// Room for `n` (more than none) zeroed values of a type that holds no
@@ -144,12 +145,13 @@ pub fn init() {
     unsafe {
         GC_set_warn_proc(no_warning);
         GC_init();
-        GC_allow_register_threads();
         root_thread_locals();
         for section in without_heap_pointers {
             GC_exclude_static_roots(section.start.cast(), section.end.cast());
         }
         GC_set_on_collection_event(Some(collection_event));
+        GC_set_finalize_on_demand(1);
+        GC_set_finalizer_notifier(finalizers_ready);
     }
     set_gc_percent(gogc());
 }
@@ -296,9 +298,42 @@ extern "C" fn collection_event(event: std::ffi::c_int) {
         END => {
             let took = crate::native::nanotime() - COLLECTION_STARTED.load(Ordering::Relaxed);
             COLLECTING.fetch_add(took.max(0) as u64, Ordering::Relaxed);
+            let used = unsafe { GC_get_heap_size() - GC_get_free_bytes() };
+            if used >= MARKED_ALONE {
+                let _ = HELPERS.compare_exchange(ABSENT, WANTED, Ordering::Relaxed, Ordering::Relaxed);
+            }
         }
         _ => {}
     }
+}
+
+const MARKED_ALONE: usize = 512 << 10;
+
+static HELPERS: AtomicU8 = AtomicU8::new(ABSENT);
+const ABSENT: u8 = 0;
+const WANTED: u8 = 1;
+const STARTED: u8 = 2;
+
+#[inline]
+fn new_object(p: *mut c_void) -> *mut u8 {
+    if HELPERS.load(Ordering::Relaxed) == WANTED {
+        start_helpers();
+    }
+    p.cast()
+}
+
+#[cold]
+fn start_helpers() {
+    HELPERS.store(STARTED, Ordering::Relaxed);
+    unsafe { GC_start_mark_threads() }
+}
+
+fn register_threads() {
+    static REGISTERED: std::sync::Once = std::sync::Once::new();
+    REGISTERED.call_once(|| {
+        HELPERS.store(STARTED, Ordering::Relaxed);
+        unsafe { GC_allow_register_threads() }
+    });
 }
 
 /// How long collections have taken so far, in all: time in which every
@@ -353,6 +388,8 @@ extern "C" fn finalizers_ready() {
         *ready = true;
         crate::sched::goroutine_started();
     }
+    drop(ready);
+    start_finalizer_thread();
     WAKE_FINALIZERS.notify_one();
 }
 
@@ -393,7 +430,6 @@ pub fn set_finalizer(obj: *mut u8, f: Option<Finalizer>) -> Option<bool> {
     if base != obj {
         return Some(false);
     }
-    start_finalizer_thread();
     let mut table = FINALIZERS.lock().unwrap_or_else(|e| e.into_inner());
     let table = table.get_or_insert_with(Default::default);
     if let Some(old) = table.remove(&!(obj as usize)) {
@@ -440,7 +476,6 @@ pub fn add_cleanup(p: *mut u8, f: Cleanup) -> Option<(u64, usize)> {
     if base.is_null() {
         return None;
     }
-    start_finalizer_thread();
     let id = NEXT_CLEANUP.fetch_add(1, Ordering::Relaxed);
     let key = !(base as usize);
     CLEANUPS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).entry(key).or_default().push((id, f));
@@ -471,24 +506,24 @@ pub fn stop_cleanup(id: u64, key: usize) {
 fn start_finalizer_thread() {
     static STARTED: std::sync::Once = std::sync::Once::new();
     STARTED.call_once(|| {
-        unsafe {
-            GC_set_finalize_on_demand(1);
-            GC_set_finalizer_notifier(finalizers_ready);
-        }
-        spawn(64 << 20, || loop {
-            let mut ready = READY.lock().unwrap_or_else(|e| e.into_inner());
-            while !*ready {
-                ready = WAKE_FINALIZERS.wait(ready).unwrap_or_else(|e| e.into_inner());
-            }
-            *ready = false;
-            drop(ready);
-            crate::panic::run_goroutine(|| unsafe {
-                GC_invoke_finalizers();
-            });
-            crate::sched::goroutine_finished();
-        })
-        .detach();
+        register_threads();
+        crate::platform::spawn(64 << 20, std::ptr::null_mut()).detach();
     });
+}
+
+fn run_finalizers() {
+    loop {
+        let mut ready = READY.lock().unwrap_or_else(|e| e.into_inner());
+        while !*ready {
+            ready = WAKE_FINALIZERS.wait(ready).unwrap_or_else(|e| e.into_inner());
+        }
+        *ready = false;
+        drop(ready);
+        crate::panic::run_goroutine(|| unsafe {
+            GC_invoke_finalizers();
+        });
+        crate::sched::goroutine_finished();
+    }
 }
 
 /// A weak reference to an object: its address, which the collector
@@ -602,12 +637,7 @@ pub(crate) extern "C" fn start(arg: *mut c_void) -> *mut c_void {
         GC_register_my_thread(&sb);
     }
     let thread_locals = root_thread_locals();
-    let mut starting = STARTING.lock().unwrap_or_else(|e| e.into_inner());
-    let i = starting.iter().position(|a| *a == arg as usize).expect("go2rust: a thread started that spawn did not make");
-    starting.swap_remove(i);
-    drop(starting);
-    // SAFETY: spawn passes a leaked Box of this type.
-    let f = unsafe { Box::from_raw(arg as *mut Box<dyn FnOnce() + Send>) };
+    let f = if arg.is_null() { Box::new(Box::new(run_finalizers) as Box<dyn FnOnce() + Send>) } else { started(arg) };
     // A panic must not unwind into C. The runtime reports a goroutine's
     // panic before it gets here.
     let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f));
@@ -620,11 +650,21 @@ pub(crate) extern "C" fn start(arg: *mut c_void) -> *mut c_void {
     std::ptr::null_mut()
 }
 
+fn started(arg: *mut c_void) -> Box<Box<dyn FnOnce() + Send>> {
+    let mut starting = STARTING.lock().unwrap_or_else(|e| e.into_inner());
+    let i = starting.iter().position(|a| *a == arg as usize).expect("go2rust: a thread started that spawn did not make");
+    starting.swap_remove(i);
+    drop(starting);
+    // SAFETY: spawn passes a leaked Box of this type.
+    unsafe { Box::from_raw(arg as *mut Box<dyn FnOnce() + Send>) }
+}
+
 /// Runs `f` on a new thread with a stack of `stack` bytes.
 pub fn spawn(stack: usize, f: impl FnOnce() + Send + 'static) -> Thread {
     let f: Box<Box<dyn FnOnce() + Send>> = Box::new(Box::new(f));
     let arg = Box::into_raw(f) as *mut c_void;
     STARTING.lock().unwrap_or_else(|e| e.into_inner()).push(arg as usize);
+    register_threads();
     crate::platform::spawn(stack, arg)
 }
 
