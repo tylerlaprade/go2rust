@@ -55,6 +55,7 @@ pub fn run_main(f: fn()) -> ! {
     sched::run_main(move || {
         lines::set_main();
         panic::run_goroutine(f);
+        panic::let_crashes_finish();
         print::flush_stdout();
         std::process::exit(0)
     })

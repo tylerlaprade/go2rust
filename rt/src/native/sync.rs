@@ -502,12 +502,13 @@ impl WaitGroup {
     pub fn Go(w: Ptr<WaitGroup>, f: Func<dyn Fn() + Send + Sync>) {
         WaitGroup::Add(w.clone(), 1);
         crate::func::go_spawn(move || {
-            let r = crate::panic::catch(|| f.get()());
-            if r.as_ref().map_or_else(|p| p.downcast_ref::<crate::panic::GoPanic>().is_some_and(|p| p.goexit), |_| true) {
-                WaitGroup::Done(w);
-            }
-            if let Err(p) = r {
-                std::panic::resume_unwind(p)
+            match crate::panic::catch(|| f.get()()) {
+                Ok(()) => WaitGroup::Done(w),
+                Err(p) if p.downcast_ref::<crate::panic::GoPanic>().is_some_and(|p| p.goexit) => {
+                    WaitGroup::Done(w);
+                    std::panic::resume_unwind(p)
+                }
+                Err(p) => std::panic::resume_unwind(crate::panic::as_repanicked(p)),
             }
         })
     }

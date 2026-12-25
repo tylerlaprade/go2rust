@@ -76,6 +76,7 @@ use crate::string::GoString;
 /// The runtime's fatal error: Go prints it and exits 2, and no deferred
 /// call or recover sees it.
 pub(crate) fn fatal(msg: &GoString) -> ! {
+    crate::panic::start_crash();
     crate::print::flush_stdout();
     let mut b = b"fatal error: ".to_vec();
     b.extend_from_slice(msg.as_bytes());
