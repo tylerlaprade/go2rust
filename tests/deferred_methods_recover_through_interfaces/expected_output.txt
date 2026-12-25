@@ -1,0 +1,17 @@
+interface 1
+interface of pointer 1
+interface of embedded 1
+method value 1
+concrete method value 1
+expression 1
+expression in variable 1
+pointer expression 1
+pointer to value expression 1
+embedded 1
+embedded pointer 1
+embedded twice 1
+embedded interface 1
+embedded expression 1
+embedded pointer method 1
+plain 1
+interface expression 1
