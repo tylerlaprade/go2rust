@@ -1,0 +1,40 @@
+name: Windows source position checks
+on:
+  push:
+    branches: [cw/windows-line-check]
+permissions:
+  contents: read
+jobs:
+  positions:
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        os: [windows-2022, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 190
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+        id: setup
+      - name: Runtime tests
+        run: |
+          cd rt
+          cargo test --no-fail-fast > "$RUNNER_TEMP/runtime.log" 2>&1 || { tail -45 "$RUNNER_TEMP/runtime.log"; exit 1; }
+          grep 'test .* ok' "$RUNNER_TEMP/runtime.log"
+      - name: Generated lines in release
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        env:
+          RULES_PROFILE: release
+        run: python3 tools/rules_lines.py --seed 1
+      - name: Installation, external directory and user flags
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: python3 tools/rules_lines.py --without-flags
+      - name: Move and edit executables
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: |
+          tools/rules_cross.sh translate "$RUNNER_TEMP/transferred"
+          go run ./tools/positions "$RUNNER_TEMP/transferred/out/positions"
