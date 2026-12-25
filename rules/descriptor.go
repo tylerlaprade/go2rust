@@ -455,8 +455,6 @@ func (e *Emitter) anonStructDecl(st *types.Struct) string {
 	fmt.Fprintf(&b, "go_struct!(%s%s { %s }%s);\n", self, parts, strings.Join(fields, ", "), compare)
 	var tables [2]string
 	var wrappers strings.Builder
-	// Each table's receiver type, for the method expressions.
-	recvSelf := [2]string{"Self", "Ptr<Self>"}
 	for k, ptr := range []string{"", "*"} {
 		var t types.Type = st
 		rustSelf := self
@@ -480,7 +478,7 @@ func (e *Emitter) anonStructDecl(st *types.Struct) string {
 			if args != "" {
 				wname += "::" + args
 			}
-			entries = append(entries, methodEntry(sel.Obj().(*types.Func), recvSelf[k], wname, sig))
+			entries = append(entries, methodEntry(sel.Obj().(*types.Func), wname, sig))
 		}
 		sort.Strings(entries)
 		tables[k] = strings.Join(entries, ", ")
@@ -491,15 +489,11 @@ func (e *Emitter) anonStructDecl(st *types.Struct) string {
 	return b.String()
 }
 
-// methodEntry is a method's entry in a descriptor's table: its key and
-// wrapper, with the receiver type for reflect's method expressions; past
-// the twelve parameters or results function types go to, an entry
-// reflect cannot make values of.
-func methodEntry(m *types.Func, recv, wrapper, sig string) string {
+func methodEntry(m *types.Func, wrapper, sig string) string {
 	if opaqueMethod(m) {
 		return fmt.Sprintf("gort::Method::opaque(%q, %s as %s)", dynamicKey(m), wrapper, sig)
 	}
-	return fmt.Sprintf("gort::Method::of::<%s, _>(%q, %s as %s)", recv, dynamicKey(m), wrapper, sig)
+	return fmt.Sprintf("gort::Method::new(%q, %s as %s)", dynamicKey(m), wrapper, sig)
 }
 
 // reflectName is a type as reflect and %T print it: packages by name,
