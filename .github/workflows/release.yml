@@ -75,6 +75,8 @@ jobs:
           XFAIL/uintptr_is_not_uint
           XFAIL/type_parameters_passed_to_wider_constraints
           XFAIL/range_functions_misused
+          XFAIL/map_entries_and_range_targets_in_order
+          XFAIL/range_function_targets_before_the_check
           XFAIL/deferred_and_spawned_prints
           XFAIL/crash_reports_for_nil_pointers_and_stack_overflows
           XFAIL/generic_closures_and_range_bodies_report_go_lines

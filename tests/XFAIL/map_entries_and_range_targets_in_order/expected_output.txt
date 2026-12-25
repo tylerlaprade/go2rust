@@ -1,0 +1,71 @@
+deref: map[1:0] x=0 -> runtime error: invalid memory address or nil pointer dereference
+deref after call: say2 map[1:0] x=0 -> runtime error: invalid memory address or nil pointer dereference
+existing key: map[1:5] x=0 -> runtime error: invalid memory address or nil pointer dereference
+second: map[] x=0 -> runtime error: invalid memory address or nil pointer dereference
+second reads memory: map[] x=0 -> runtime error: invalid memory address or nil pointer dereference
+divide: map[1:0] x=0 -> runtime error: integer divide by zero
+index: map[1:0] x=0 -> runtime error: index out of range [3] with length 0
+slice: map[] x=0 -> runtime error: slice bounds out of range [3:0]
+assert: map[] x=0 -> interface conversion: interface {} is nil, not int
+convert to array: map[1:[0 0]] x=0 -> runtime error: cannot convert slice with length 0 to array or pointer to array with length 2
+other's value: map[] x=0 -> runtime error: invalid memory address or nil pointer dereference
+nil map: -> assignment to entry in nil map
+nil map then divide: -> assignment to entry in nil map
+nil map in second: -> runtime error: invalid memory address or nil pointer dereference
+nil map's owner: -> runtime error: invalid memory address or nil pointer dereference
+unhashable: map[] x=0 -> runtime error: hash of unhashable type []int
+len: map[1:0] x=9 -> <nil>
+len both: map[1:0] x=0 -> <nil>
+len second: map[1:0] x=0 -> <nil>
+len in sum: say1 map[1:11 4:4] x=9 -> <nil>
+len alone: map[1:0] x=0 -> <nil>
+read back: map[1:4] x=9 -> <nil>
+swap: map[1:4 2:3] x=0 -> <nil>
+nan: 1 1 x=9 -> <nil>
+struct value: map[1:{0 0}] x=0 -> runtime error: invalid memory address or nil pointer dereference
+deep: map[1:0] x=0 -> runtime error: invalid memory address or nil pointer dereference
+maps of maps: map[] x=0 -> assignment to entry in nil map
+three: map[] x=0 -> runtime error: invalid memory address or nil pointer dereference
+three late: map[] x=0 -> runtime error: invalid memory address or nil pointer dereference
+key and value: map[] x=0 -> runtime error: invalid memory address or nil pointer dereference
+big value: 1 -> runtime error: invalid memory address or nil pointer dereference
+string: map[a:] x=0 -> runtime error: invalid memory address or nil pointer dereference
+closure: 1 -> runtime error: invalid memory address or nil pointer dereference
+interface: map[1:<nil>] x=0 -> runtime error: invalid memory address or nil pointer dereference
+interface len: map[1:0] x=9 -> <nil>
+global: map[1:0] x=9 -> <nil>
+append: map[] x=0 -> runtime error: invalid memory address or nil pointer dereference
+append len: map[1:[0]] x=9 -> <nil>
+range index: say1 0 [1 2 3] -> runtime error: invalid memory address or nil pointer dereference
+range map: say1 0 [1 2 3] map[] x=0 -> runtime error: invalid memory address or nil pointer dereference
+range key: say1 0 [1 2 3] -> runtime error: invalid memory address or nil pointer dereference
+range key only: say1 0 [1 2 3] -> runtime error: invalid memory address or nil pointer dereference
+range both: say0 say1 0 [1 2 3] -> runtime error: invalid memory address or nil pointer dereference
+range empty: 0 [1 2 3] -> <nil>
+range fine: say1 say1 1 [1 5 3] -> <nil>
+range chain: say1 0 [1 2 3] -> runtime error: invalid memory address or nil pointer dereference
+range over map: say1 0 [1 2 3] -> runtime error: invalid memory address or nil pointer dereference
+range over string: say1 0 [1 2 3] -> runtime error: invalid memory address or nil pointer dereference
+range over int: say1 0 [1 2 3] -> runtime error: invalid memory address or nil pointer dereference
+range over func: say1 4 [1 2 3] -> runtime error: invalid memory address or nil pointer dereference
+range over chan: say1 0 [1 2 3] -> runtime error: invalid memory address or nil pointer dereference
+range len: say1 say1 map[1:4 2:5] x=0 -> <nil>
+range over func into its key: 2 [1 5 6] -> <nil>
+range over func keeps: say0 say0 6 [2 2 3] -> <nil>
+range over func key: say0 0 [1 2 3] -> runtime error: invalid memory address or nil pointer dereference
+range blank key: say1 say1 0 [1 8 3] -> <nil>
+range blank value: say1 say1 0 [1 1 3] -> <nil>
+range array: 1 [8 2 3] -> <nil>
+range array pointer: 1 [8 2 3] -> <nil>
+range field: 40 2 [1 2 40] -> <nil>
+range continue: 1 [2 2 3] -> <nil>
+range to an interface: [word e word y <nil>] -> <nil>
+range uint8: say1 say1 say1 [9 2] -> <nil>
+range untyped: say1 say1 say1 [9 2] -> <nil>
+range closure: 8 1 [1 8 3] -> <nil>
+range nil map: -> assignment to entry in nil map
+range nil map empty: -> <nil>
+range labeled: 2 [8 9 3] -> <nil>
+split: say1 say5 map[] x=2 -> runtime error: integer divide by zero
+split entry: map[1:0] x=0 -> runtime error: invalid memory address or nil pointer dereference
+range into its key: 2 [8 9 3] -> <nil>

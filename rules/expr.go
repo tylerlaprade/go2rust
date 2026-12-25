@@ -310,6 +310,11 @@ func (e *Emitter) unary(x *ast.UnaryExpr) string {
 		if cl, ok := unparen(x.X).(*ast.CompositeLit); ok {
 			return "Ptr::new(" + e.composite(cl, e.typeOf(cl)) + ")"
 		}
+		if m, ok := e.mapIndex(x.X); ok {
+			mPre, mVal := e.operand(m.X)
+			kPre, kv := e.mapKey(m)
+			return block(append(mPre, kPre...), placed(m.Lbrack, e.under(mVal, e.typeOf(m.X))+".entry("+kv+")"))
+		}
 		pPre, pRoot, pPath := e.placeOf(x.X)
 		if _, deref := unparen(x.X).(*ast.StarExpr); deref && pPath == "" {
 			return block(pPre, placed(e.accessPos(x.X), fmt.Sprintf("{ let p_ = %s; if p_.is_nil() { gort::panic::nil_deref() } p_ }", pRoot)))

@@ -275,7 +275,7 @@ func (p *pass) nested(s ast.Stmt) {
 	case *ast.ForStmt:
 		p.block(s.Body)
 	case *ast.RangeStmt:
-		p.parallelRange(s)
+		p.rangeTargets(s)
 		if _, overFunc := underCore(p.info.TypeOf(s.X)).(*types.Signature); overFunc {
 			outer := p.fn
 			p.fn = s
@@ -293,69 +293,86 @@ func (p *pass) nested(s ast.Stmt) {
 	}
 }
 
-// parallelRange gives a range that assigns its key and value to places
-// it already has an assignment statement of their own, when the value's
-// place reads the key's variable: `for i, x[i] = range y { … }` becomes
-// `for k1, v1 := range y { i, x[i] = k1, v1; … }`. The range assigns as
-// that statement does, in parallel, so x is indexed with i as it was;
-// heldTargets then orders the statement as any other.
-func (p *pass) parallelRange(s *ast.RangeStmt) {
-	if s.Tok != token.ASSIGN || s.Key == nil || s.Value == nil {
-		return
-	}
-	key, ok := ast.Unparen(s.Key).(*ast.Ident)
-	if !ok || key.Name == "_" {
-		return
-	}
-	kv, ok := p.info.ObjectOf(key).(*types.Var)
-	if !ok {
-		return
-	}
-	if _, plain := ast.Unparen(s.Value).(*ast.Ident); plain {
-		return
-	}
-	reads := false
-	ast.Inspect(s.Value, func(n ast.Node) bool {
-		if id, ok := n.(*ast.Ident); ok && p.info.ObjectOf(id) == kv {
-			reads = true
-		}
-		return !reads
-	})
-	if !reads {
+// rangeTargets gives a range that assigns to places it already has, such as
+// `for i, x[f()] = range y { … }`, an assignment of its own at the body's
+// start: `for k1, v1 := range y { i, x[f()] = k1, v1; … }`. gc orders the
+// places' operands as that statement does, in every iteration. Over a
+// function, gc's rewrite of the body assigns the key and then the value, in
+// two statements, before it checks that the iterator may call the body: a
+// block at the range's own position holds them (rangeAssigns in rules).
+func (p *pass) rangeTargets(s *ast.RangeStmt) {
+	if s.Tok != token.ASSIGN || isPlain(s.Key) && isPlain(s.Value) {
 		return
 	}
 	kt, vt := rangeTypes(p.info.TypeOf(s.X))
-	if kt == nil || vt == nil {
-		return
+	if b, ok := kt.(*types.Basic); ok && b.Info()&types.IsUntyped != 0 {
+		kt = p.info.TypeOf(s.Key)
 	}
-	k, v := p.newVar(s.For, "k", kt), p.newVar(s.For, "v", vt)
-	assign := &ast.AssignStmt{Lhs: []ast.Expr{s.Key, s.Value}, TokPos: s.For, Tok: token.ASSIGN, Rhs: []ast.Expr{p.use(k), p.use(v)}}
-	s.Key, s.Value, s.Tok = p.def(k), p.def(v), token.DEFINE
-	s.Body.List = append([]ast.Stmt{assign}, s.Body.List...)
+	produced := func(target ast.Expr, name string, t types.Type) (def, use ast.Expr) {
+		if target == nil || isBlank(target) {
+			return target, target
+		}
+		v := p.newVar(s.For, name, t)
+		return p.def(v), p.use(v)
+	}
+	k, kv := produced(s.Key, "k", kt)
+	v, vv := produced(s.Value, "v", vt)
+	var assigns []ast.Stmt
+	assign := func(lhs, rhs []ast.Expr) {
+		assigns = append(assigns, &ast.AssignStmt{Lhs: lhs, TokPos: s.For, Tok: token.ASSIGN, Rhs: rhs})
+	}
+	_, overFunc := underCore(p.info.TypeOf(s.X)).(*types.Signature)
+	key, value := !isBlank(s.Key), s.Value != nil && !isBlank(s.Value)
+	if key && value && !overFunc {
+		assign([]ast.Expr{s.Key, s.Value}, []ast.Expr{kv, vv})
+	} else {
+		if key {
+			assign([]ast.Expr{s.Key}, []ast.Expr{kv})
+		}
+		if value {
+			assign([]ast.Expr{s.Value}, []ast.Expr{vv})
+		}
+	}
+	if overFunc {
+		assigns = []ast.Stmt{&ast.BlockStmt{Lbrace: s.For, List: assigns, Rbrace: s.For}}
+	}
+	s.Key, s.Value, s.Tok = k, v, token.DEFINE
+	s.Body.List = append(assigns, s.Body.List...)
+}
+
+// isPlain reports a range target that is a variable, or none.
+func isPlain(x ast.Expr) bool {
+	if x == nil {
+		return true
+	}
+	_, ok := ast.Unparen(x).(*ast.Ident)
+	return ok
 }
 
 // rangeTypes is the types of the key and value a range over a value of
-// type t produces, for parallelRange; nil for none.
+// type t produces; nil for one it does not produce.
 func rangeTypes(t types.Type) (types.Type, types.Type) {
 	switch u := underCore(t).(type) {
 	case *types.Basic:
 		if u.Info()&types.IsString != 0 {
 			return types.Typ[types.Int], types.Universe.Lookup("rune").Type()
 		}
+		return t, nil
 	case *types.Slice:
 		return types.Typ[types.Int], u.Elem()
 	case *types.Array:
 		return types.Typ[types.Int], u.Elem()
 	case *types.Pointer:
-		if a, ok := underCore(u.Elem()).(*types.Array); ok {
-			return types.Typ[types.Int], a.Elem()
-		}
+		return types.Typ[types.Int], underCore(u.Elem()).(*types.Array).Elem()
 	case *types.Map:
 		return u.Key(), u.Elem()
+	case *types.Chan:
+		return u.Elem(), nil
+	case *types.Signature:
+		yield := underCore(u.Params().At(0).Type()).(*types.Signature).Params()
+		return at(yield, 0), at(yield, 1)
 	}
-	// A range over a function is left as it is: gc's rewrite of its body
-	// assigns the key, then the value (range_over_func_results_and_bindings).
-	return nil, nil
+	return t, nil
 }
 
 func (p *pass) clauses(b *ast.BlockStmt) {
@@ -565,6 +582,17 @@ func (s *scan) after(st *step) sequence {
 	s.clock++
 	st.at = s.clock
 	return sequence{st}
+}
+
+// entry puts a map entry that one of several assignments sets in the map, as
+// gc does before the value's late operations: when one of them panics, the
+// entry is there with the value it had, or zero. A single assignment needs
+// none: gc evaluates its value first.
+func (s *scan) entry(slot *ast.Expr) *step {
+	st := s.step(slot, s.p.info.TypeOf(*slot))
+	st.effect, st.fault = true, distinct
+	st.hold = func(pre *[]ast.Stmt) { s.p.holdAddress(slot, pre) }
+	return st
 }
 
 func (p *pass) isMapEntry(x ast.Expr) bool {
@@ -778,6 +806,7 @@ func (p *pass) parallel(sc *scan, s *ast.AssignStmt) ([]ast.Stmt, ast.Stmt) {
 	reached := make([]*step, len(s.Lhs))
 	stores := func(i int) bool { return s.Tok == token.ASSIGN && !isBlank(s.Lhs[i]) }
 	var early, saved, late sequence
+	entered := make([]bool, len(s.Lhs))
 	for i := range s.Lhs {
 		if stores(i) {
 			places[i], reached[i] = sc.place(&s.Lhs[i], storing)
@@ -817,9 +846,13 @@ func (p *pass) parallel(sc *scan, s *ast.AssignStmt) ([]ast.Stmt, ast.Stmt) {
 			saves = append(saves, &s.Rhs[i])
 			saved, value = append(saved, value...), nil
 		}
+		var entry sequence
+		if stores(i) && p.isMapEntry(s.Lhs[i]) && value.faults() {
+			entry, entered[i] = sequence{sc.entry(&s.Lhs[i])}, true
+		}
 		last := sc.after(reached[i])
 		if stores(i) && p.isMapEntry(s.Lhs[i]) {
-			late = join(late, place.run(), value, last)
+			late = join(late, place.run(), entry, value, last)
 		} else {
 			late = join(late, place.mid, place.copied, value, place.rest(), last)
 		}
@@ -851,6 +884,12 @@ func (p *pass) parallel(sc *scan, s *ast.AssignStmt) ([]ast.Stmt, ast.Stmt) {
 		*slot = p.inPlaceOf(x, p.info.Defs[define.(*ast.AssignStmt).Lhs[0].(*ast.Ident)].(*types.Var))
 	}
 	for i := range s.Lhs {
+		if entered[i] {
+			var hold []ast.Stmt
+			p.holdAddress(&s.Lhs[i], &hold)
+			before, define := p.stmt(hold[0])
+			pre = append(append(pre, before...), define)
+		}
 		before, one := p.stmt(&ast.AssignStmt{Lhs: s.Lhs[i : i+1 : i+1], TokPos: s.TokPos, Tok: token.ASSIGN, Rhs: s.Rhs[i : i+1 : i+1]})
 		pre = append(append(pre, before...), one)
 	}

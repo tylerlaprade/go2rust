@@ -185,7 +185,8 @@ func (e *Emitter) rangeFunc(s *ast.RangeStmt, x string, sig *types.Signature) st
 		}
 	}
 	e.fn = fn
-	body := e.blockBody(s.Body)
+	assigns, rest := rangeAssigns(s)
+	body := e.blockBody(rest)
 	// The closure copies range_exit and the result variables, Ptrs, as it
 	// moves them in.
 	caps := []string{fmt.Sprintf("let %s = gort::RangeState::new();", rangeState)}
@@ -216,6 +217,10 @@ func (e *Emitter) rangeFunc(s *ast.RangeStmt, x string, sig *types.Signature) st
 			binds += e.store(target, p)
 		}
 	}
+	var assigned string
+	if assigns != nil {
+		assigned = e.stmt(assigns)
+	}
 	e.fn = outer
 	var b strings.Builder
 	b.WriteString("{\n")
@@ -238,9 +243,12 @@ func (e *Emitter) rangeFunc(s *ast.RangeStmt, x string, sig *types.Signature) st
 		}
 	}
 	enter := posMark(s.Pos()) + rangeState + ".enter();\n"
-	if s.Tok == token.ASSIGN {
+	switch {
+	case s.Tok == token.ASSIGN:
 		enter = binds + enter
-	} else {
+	case assigns != nil:
+		enter = binds + assigned + enter
+	default:
 		enter += binds
 	}
 	call := fmt.Sprintf("gort::Func::get(&%s)(gort::Func::from(move |%s| -> bool {\n%s%s%s\n%s.next()\n%s}));\n%s.end();",
@@ -251,6 +259,18 @@ func (e *Emitter) rangeFunc(s *ast.RangeStmt, x string, sig *types.Signature) st
 	}
 	b.WriteString("}\n")
 	return b.String()
+}
+
+// rangeAssigns is the block that assigns the key and value of a range over
+// a function to the places the range names, or nil, and the rest of the
+// body.
+func rangeAssigns(s *ast.RangeStmt) (assigns *ast.BlockStmt, body *ast.BlockStmt) {
+	if len(s.Body.List) > 0 {
+		if b, ok := s.Body.List[0].(*ast.BlockStmt); ok && b.Lbrace == s.For {
+			return b, &ast.BlockStmt{Lbrace: s.Body.Lbrace, List: s.Body.List[1:], Rbrace: s.Body.Rbrace}
+		}
+	}
+	return nil, s.Body
 }
 
 // The state a range over a function shares with its body.

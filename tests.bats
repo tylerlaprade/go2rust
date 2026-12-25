@@ -10263,6 +10263,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/make_evaluates_its_length_once"
 }
 
+@test "XFAIL: map_entries_and_range_targets_in_order" {
+    run_xfail_test "tests/XFAIL/map_entries_and_range_targets_in_order"
+}
+
 @test "XFAIL: map_op_assign_hashes_its_key_once" {
     run_xfail_test "tests/XFAIL/map_op_assign_hashes_its_key_once"
 }
@@ -10625,6 +10629,10 @@ run_xfail_test() {
 
 @test "XFAIL: range_assigns_key_and_value_in_parallel" {
     run_xfail_test "tests/XFAIL/range_assigns_key_and_value_in_parallel"
+}
+
+@test "XFAIL: range_function_targets_before_the_check" {
+    run_xfail_test "tests/XFAIL/range_function_targets_before_the_check"
 }
 
 @test "XFAIL: range_functions_misused" {
