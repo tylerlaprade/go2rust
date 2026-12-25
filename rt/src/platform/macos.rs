@@ -77,7 +77,7 @@ impl Alarm {
 pub(crate) fn thread_locals_off_stack() -> Option<Range<*mut u8>> {
     const GRANULE: usize = 16;
     const LARGEST: usize = 1 << 24;
-    thread_local! {
+    this_thread! {
         static INSIDE: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
     }
     let inside = INSIDE.with(|b| b.as_ptr() as usize) / GRANULE * GRANULE;

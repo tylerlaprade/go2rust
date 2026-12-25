@@ -80,6 +80,7 @@ use crate::string::GoString;
 /// The runtime's fatal error: Go prints it and exits 2, and no deferred
 /// call or recover sees it.
 pub(crate) fn fatal(msg: &GoString) -> ! {
+    crate::panic::start_crash();
     crate::print::flush_stdout();
     let mut b = b"fatal error: ".to_vec();
     b.extend_from_slice(msg.as_bytes());
@@ -106,7 +107,7 @@ pub(crate) fn nanotime() -> i64 {
 /// The runtime's cheap random number source.
 pub(crate) fn rand64() -> u64 {
     use std::cell::Cell;
-    thread_local! {
+    this_thread! {
         static STATE: Cell<u64> = const { Cell::new(0) };
     }
     STATE.with(|s| {

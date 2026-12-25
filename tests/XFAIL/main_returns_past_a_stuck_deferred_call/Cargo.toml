@@ -1,0 +1,11 @@
+[package]
+name = "main_returns_past_a_stuck_deferred_call"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "main_returns_past_a_stuck_deferred_call"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

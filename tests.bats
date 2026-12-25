@@ -10191,6 +10191,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/local_type_tables"
 }
 
+@test "XFAIL: main_returns_past_a_stuck_deferred_call" {
+    run_xfail_test "tests/XFAIL/main_returns_past_a_stuck_deferred_call"
+}
+
 @test "XFAIL: make_evaluates_its_length_once" {
     run_xfail_test "tests/XFAIL/make_evaluates_its_length_once"
 }
@@ -10511,6 +10515,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/panic_nil_recovers_panic_nil_error"
 }
 
+@test "XFAIL: panicking_goroutine_wakes_main" {
+    run_xfail_test "tests/XFAIL/panicking_goroutine_wakes_main"
+}
+
 @test "XFAIL: panics_part_way_through_statements" {
     run_xfail_test "tests/XFAIL/panics_part_way_through_statements"
 }
@@ -10565,6 +10573,10 @@ run_xfail_test() {
 
 @test "XFAIL: recover_through_deferred_func_values" {
     run_xfail_test "tests/XFAIL/recover_through_deferred_func_values"
+}
+
+@test "XFAIL: recover_works_when_a_goroutine_changes_threads" {
+    run_xfail_test "tests/XFAIL/recover_works_when_a_goroutine_changes_threads"
 }
 
 @test "XFAIL: reflect_call_and_make_func" {

@@ -6,7 +6,7 @@ use std::cell::Cell;
 use crate::func::Func;
 use crate::iface::Iface;
 
-thread_local! {
+this_thread! {
     static TRAMPOLINE_TO: Cell<usize> = const { Cell::new(0) };
 }
 

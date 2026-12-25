@@ -227,7 +227,7 @@ pub fn unlock() {
     unsafe { GC_alloc_unlock() }
 }
 
-thread_local! {
+this_thread! {
     /// The collector's handle on this thread, and the top of the thread's
     /// own stack mapping, which its thread-local storage ends.
     static THREAD: std::cell::Cell<(*mut c_void, *mut u8)> = const { std::cell::Cell::new((std::ptr::null_mut(), std::ptr::null_mut())) };
