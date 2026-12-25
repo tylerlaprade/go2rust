@@ -34,3 +34,12 @@ jobs:
         env:
           RULES_WORK: ${{ runner.temp }}/language
         run: python3 tools/go_language_tests.py
+
+  skipped-drops:
+    uses: ./.github/workflows/fixtures.yml
+    with:
+      os: ubuntu-24.04-arm
+      shards: "[0, 1, 2, 3, 4]"
+      at-once: 5
+      minutes: 120
+      skipped-drops: true

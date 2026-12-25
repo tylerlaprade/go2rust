@@ -48,6 +48,12 @@ if [[ -n "${RULES_SHARD:-}" ]]; then
     set -- "${mine[@]}"
 fi
 
+if [[ -n "${RULES_SKIPPED_DROPS:-}" ]]; then
+    (cd "$repo/tools/skipped_drops" && CARGO_TARGET_DIR="$work/skipped-drops" cargo build -q --locked -j "$jobs") || exit 1
+    export GO2RUST_REPORT_SKIPPED_DROPS=1
+    : > "$work/drops.txt"
+fi
+
 ok=0 run=0 build=0 translate=0 skip=0
 for name in "$@"; do
     src="$repo/tests/$name"
@@ -74,6 +80,8 @@ for name in "$@"; do
     fi
     crate=$(awk -F'"' '/^name = / { print $2; exit }' "$out/Cargo.toml")
     exe="$work/target/$built/$crate"
+    export GO2RUST_SKIPPED_DROPS_FILE="$log/frames.txt"
+    rm -f "$log/frames.txt"
     if "$go_truth" -program "$exe" -printed "$log/got.txt" -timeout 30s "$src" > "$log/run.txt" 2>&1; then
         echo "$name ok"
         ok=$((ok + 1))
@@ -81,6 +89,10 @@ for name in "$@"; do
         echo "$name run"
         cat "$log/run.txt"
         run=$((run + 1))
+    fi
+    if [[ -s "$log/frames.txt" ]]; then
+        "$work/skipped-drops/debug/skipped-drops" "$log/frames.txt" > "$log/drops.txt" || exit 1
+        sed "s|\$|	$name|" "$log/drops.txt" >> "$work/drops.txt"
     fi
     # The program's binaries: only the standard library's crates are
     # worth keeping between fixtures.
@@ -93,5 +105,9 @@ for f in "$repo"/rules/*.go "$repo"/facts/*.go; do
     n=$(wc -l < "$f")
     emitter_lines=$((emitter_lines + n))
 done
+if [[ -n "${RULES_SKIPPED_DROPS:-}" ]]; then
+    echo "skipped destructors:"
+    python3 "$repo/tools/skipped_drops.py" "$work/drops.txt" || run=$((run + 1))
+fi
 echo "emitter lines: $emitter_lines in rules/ and facts/, tests not counted"
 (( run + build + translate == 0 ))
