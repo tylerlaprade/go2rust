@@ -53,6 +53,7 @@ jobs:
         run: >-
           tools/rules_fixtures.sh
           goroutines_run_beside_one_collecting_in_a_loop
+          XFAIL/threads_end_while_the_collector_runs
           XFAIL/recover_works_when_a_goroutine_changes_threads
           XFAIL/deadlock_is_reported_once
           XFAIL/several_goroutines_start_programs

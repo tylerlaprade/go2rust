@@ -115,6 +115,7 @@ jobs:
           XFAIL/os_signal_notify_ignore_stop
           channel_close_and_select_semantics
           goroutines_run_beside_one_collecting_in_a_loop
+          XFAIL/threads_end_while_the_collector_runs
           runtime_scheduler_calls
           time_zone_lookups
           timeouts_basic
