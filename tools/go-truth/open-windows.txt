@@ -1,0 +1,1 @@
+crash_reports_for_nil_pointers_and_stack_overflows: #728 #729 | a stack overflow ends without Go's report, and a nil pointer without its signal line

@@ -93,6 +93,7 @@ for name in "$@"; do
     exe="$work/target/$built/$crate$suffix"
     if "$go_truth" -program "$exe" -printed "$log/got.txt" -timeout 30s "$src" > "$log/run.txt" 2>&1; then
         echo "$name ok"
+        cat "$log/run.txt"
         ok=$((ok + 1))
     else
         echo "$name run"

@@ -165,6 +165,29 @@ func TestWindowsSkipRequiresTheRecordedGoFailure(t *testing.T) {
 	}
 }
 
+func TestAnOpenWindowsFixtureMustPrintSomethingElseThanGo(t *testing.T) {
+	policy := &windowsPolicy{open: map[string]string{"overflow": "#1 #2 | no report yet"}}
+	wrong := &wrongOutput{"line 1"}
+	if err := policy.verifyOpen("overflow", wrong); err != nil {
+		t.Errorf("the recorded gap: %v", err)
+	}
+	if err := policy.verifyOpen("overflow", nil); err == nil || !strings.Contains(err.Error(), "remove it") {
+		t.Errorf("a gap that was closed: %v", err)
+	}
+	for _, failure := range []error{fmt.Errorf("still running after 30s"), &buildFailure{fmt.Errorf("exit status 1"), ""}} {
+		if err := policy.verifyOpen("overflow", failure); err != failure {
+			t.Errorf("%v became %v", failure, err)
+		}
+	}
+	if err := policy.verifyOpen("another", wrong); err != wrong {
+		t.Errorf("an unlisted fixture became %v", err)
+	}
+	var elsewhere *windowsPolicy
+	if err := elsewhere.verifyOpen("overflow", wrong); err != wrong {
+		t.Errorf("another system became %v", err)
+	}
+}
+
 func TestOutputThatVariesFails(t *testing.T) {
 	const program = "package main\n\nimport (\n\t\"fmt\"\n\t\"time\"\n)\n\nfunc main() { fmt.Println(time.Now().UnixNano()) }\n"
 	err := checkFixture(t, fixture(t, program, "0\n", ""))
