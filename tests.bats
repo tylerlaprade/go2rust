@@ -9827,6 +9827,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/deferred_calls_report_the_return_line"
 }
 
+@test "XFAIL: deferred_calls_run_on_top_of_the_panicking_stack" {
+    run_xfail_test "tests/XFAIL/deferred_calls_run_on_top_of_the_panicking_stack"
+}
+
 @test "XFAIL: deferred_calls_see_the_panics_beneath_them" {
     run_xfail_test "tests/XFAIL/deferred_calls_see_the_panics_beneath_them"
 }

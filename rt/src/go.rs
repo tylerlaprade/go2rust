@@ -1528,19 +1528,7 @@ pub fn go_index(i: isize, len: usize) -> usize {
 
 // ---- defer, panic, recover (3.12) and go (3.13).
 
-/// Runs a function body that defers calls: the deferred calls run when
-/// the body returns, or while a panic unwinds through it, last first. A
-/// recovered panic ends here, and the function returns normally.
-pub fn defer_scope(body: impl FnOnce(&mut crate::panic::Defers)) {
-    let mut d: crate::panic::Defers = Vec::new();
-    let r = crate::panic::catch(|| body(&mut d));
-    match r {
-        Ok(()) => crate::panic::run_defers(&mut d),
-        Err(p) => {
-            crate::panic::run_defers_panicking(&mut d, p);
-        }
-    }
-}
+pub use crate::panic::defer_scope;
 
 /// The builtin print and println: to standard error.
 pub fn go_print(args: &[&dyn crate::print::Printable], ln: bool) {

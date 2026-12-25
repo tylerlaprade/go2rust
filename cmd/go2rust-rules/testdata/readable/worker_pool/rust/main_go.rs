@@ -45,10 +45,9 @@ impl Stats {
             sync::Mutex::Lock(addr!(s.mu));
             {
                 let r_ = addr!(s.mu);
-                defers.push(std::boxed::Box::new(move || {
-                    gort::panic::deferred(Some("(*sync.Mutex).Unlock"));
+                defers.push("(*sync.Mutex).Unlock", move || {
                     sync::Mutex::Unlock(r_);
-                }));
+                });
             }
             {
                 let value = (get!(s.finished) + 1isize);
@@ -127,10 +126,10 @@ pub fn run(
             context::WithTimeout(context::Background(), time::Minute);
         {
             let f1 = cancel.0;
-            defers.push(std::boxed::Box::new(move || {
+            defers.push_any(move || {
                 gort::panic::deferred_func(&f1);
                 f1.get()();
-            }));
+            });
         }
         let mut jobs: Chan<Job> = Chan::<Job>::new(0);
         let mut results: Chan<Result> = Chan::<Result>::new(workers);
@@ -143,10 +142,9 @@ pub fn run(
                     defer_scope(|defers| {
                         {
                             let r_ = wg;
-                            defers.push(std::boxed::Box::new(move || {
-                                gort::panic::deferred(Some("(*sync.WaitGroup).Done"));
+                            defers.push("(*sync.WaitGroup).Done", move || {
                                 sync::WaitGroup::Done(r_);
-                            }));
+                            });
                         }
                         worker(ctx, jobs.recv_only(), results.send_only(), stats);
                     });
@@ -158,9 +156,9 @@ pub fn run(
                 defer_scope(|defers| {
                     {
                         let arg4 = jobs;
-                        defers.push(std::boxed::Box::new(move || {
+                        defers.push_any(move || {
                             arg4.close();
-                        }));
+                        });
                     }
                     for (k5, v6) in inputs.range() {
                         let mut i: isize = k5;
@@ -251,9 +249,9 @@ pub fn main_go() {
             defer_scope(|defers| {
                 {
                     let arg11 = ticks;
-                    defers.push(std::boxed::Box::new(move || {
+                    defers.push_any(move || {
                         arg11.close();
-                    }));
+                    });
                 }
                 {
                     let mut n: isize = 1isize;

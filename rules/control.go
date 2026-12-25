@@ -231,7 +231,7 @@ func (e *Emitter) rangeFunc(s *ast.RangeStmt, x string, sig *types.Signature) st
 		if nested {
 			fmt.Fprintf(&b, "let _flush = body_defers.flush_on_drop_to(&%s);\n", rangeDefers)
 		} else {
-			b.WriteString("let _flush = body_defers.flush_on_drop(&mut *defers);\n")
+			b.WriteString("let _flush = body_defers.flush_on_drop(defers);\n")
 		}
 	}
 	call := fmt.Sprintf("gort::Func::get(&%s)(gort::Func::from(move |%s| -> bool {\n%sif %s.load() != \"\" { gort::range_continued() }\n%s%s\ntrue\n%s}));",
@@ -559,6 +559,7 @@ func (e *Emitter) deferStmt(s *ast.DeferStmt) string {
 		// deferred calls, which wait in the range's list (rangeFunc).
 		list = rangeDefers
 	}
+	push := ".push_any("
 	switch callee := e.deferredCallee(s.Call.Fun); {
 	case callee == "None" && fv != "":
 		// A func value names the function its calls reach first.
@@ -567,9 +568,17 @@ func (e *Emitter) deferStmt(s *ast.DeferStmt) string {
 		sel, _ := selectorOf(unparen(s.Call.Fun))
 		call = fmt.Sprintf("gort::panic::deferred_method(r_.ty(), %q);\n", sel.Sel.Name) + call
 	case callee != "":
-		call = "gort::panic::deferred(" + callee + ");\n" + call
+		push = ".push(" + callee + ", "
 	}
-	return "{\n" + strings.Join(pre, "\n") + "\n" + list + ".push(std::boxed::Box::new(move || {\n" + call + "}));\n}\n"
+	if _, ok := e.calledBody(s.Call); !ok {
+		call = noFunctionMark + unplaced(call) + posMark(s.Pos())
+	}
+	return "{\n" + strings.Join(pre, "\n") + "\n" + list + push + "move || {\n" + call + "});\n}\n"
+}
+
+func (e *Emitter) calledBody(x *ast.CallExpr) (*ast.FuncLit, bool) {
+	lit, ok := unparen(x.Fun).(*ast.FuncLit)
+	return lit, ok && len(x.Args) == 0 && e.typeOf(lit).(*types.Signature).Results().Len() == 0
 }
 
 // deferredCallee names the function a deferred call calls, as its
@@ -577,12 +586,9 @@ func (e *Emitter) deferStmt(s *ast.DeferStmt) string {
 // a func value, or a method of an interface; "" for a builtin, which
 // is no function.
 func (e *Emitter) deferredCallee(fun ast.Expr) string {
-	some := func(f *types.Func) string {
-		return "Some(" + rustStrLit(frameName(f)) + ")"
-	}
 	switch f := unparen(fun).(type) {
 	case *ast.FuncLit:
-		return "Some(" + e.frameID(f) + ")"
+		return e.frameID(f)
 	case *ast.IndexExpr:
 		return e.deferredCallee(f.X)
 	case *ast.IndexListExpr:
@@ -590,7 +596,7 @@ func (e *Emitter) deferredCallee(fun ast.Expr) string {
 	case *ast.Ident:
 		switch obj := e.facts.Types.ObjectOf(f).(type) {
 		case *types.Func:
-			return some(obj)
+			return rustStrLit(frameName(obj))
 		case *types.Builtin:
 			return ""
 		}
@@ -598,12 +604,12 @@ func (e *Emitter) deferredCallee(fun ast.Expr) string {
 		if s := e.facts.Types.Selections[f]; s != nil {
 			fn, ok := s.Obj().(*types.Func)
 			if ok && s.Kind() != types.FieldVal && !isInterface(fn.Type().(*types.Signature).Recv().Type()) {
-				return some(fn)
+				return rustStrLit(frameName(fn))
 			}
 			return "None"
 		}
 		if fn, ok := e.facts.Types.ObjectOf(f.Sel).(*types.Func); ok {
-			return some(fn)
+			return rustStrLit(frameName(fn))
 		}
 	}
 	return "None"
@@ -657,7 +663,7 @@ func (e *Emitter) deferredCallExpr(x *ast.CallExpr) ([]string, string, string) {
 	if tv := e.facts.Types.Types[fun]; tv.IsType() {
 		return pre, e.expr(x), ""
 	}
-	if lit, ok := fun.(*ast.FuncLit); ok && len(x.Args) == 0 && e.typeOf(lit).(*types.Signature).Results().Len() == 0 {
+	if lit, ok := e.calledBody(x); ok {
 		// func() { … }(): the literal's body is the call, with its
 		// captured variables bound now, as the literal would bind them.
 		caps, _, _, body := e.funcLitParts(lit)

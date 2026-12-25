@@ -44,7 +44,7 @@ pub use map::{Map, MapIter, StrIter};
 pub use native::internal_abi::trampoline;
 pub use mem::{Gc, Ptr, UPtr, Zero};
 pub use num::{GoInt, C128, C64};
-pub use panic::{Defers, GoPanic, RangeDefers};
+pub use panic::{Defers, RangeDefers};
 pub use slice::{GoArray, GoSeq, Slice};
 pub use string::GoString;
 

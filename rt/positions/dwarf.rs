@@ -1,4 +1,4 @@
-use crate::{CLOSURE, DEFER, Index, METHOD, PANIC, Result};
+use crate::{CLOSURE, DEFER, EXIT, Index, METHOD, PANIC, Result};
 use gimli::{AttributeValue, Dwarf, EndianSlice, LittleEndian, Unit, UnitHeader, constants as dw};
 use object::{Object, ObjectSection, ReadRef};
 use std::path::Path;
@@ -126,6 +126,7 @@ pub fn read_unit<'a>(
                 b"run_defers" | b"run_defers_at_return" => DEFER,
                 n if n.starts_with(b"through_method<") => METHOD,
                 b"run_defers_panicking" => DEFER | PANIC,
+                b"run_defers_exiting" => DEFER | EXIT,
                 n if n.starts_with(b"{closure") => CLOSURE,
                 _ => 0,
             };

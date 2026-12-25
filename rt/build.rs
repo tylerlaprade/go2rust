@@ -43,6 +43,7 @@ fn runtime_lines(root: &str) {
     for (var, file, function, offset, statement) in [
         ("GO2RUST_MAIN_LINE", "proc.go", "func main() {", 0, "\tfn()"),
         ("GO2RUST_GOPANIC_LINE", "panic.go", "func gopanic(", 0, "\t\tfn()"),
+        ("GO2RUST_GOEXIT_CALLS_LINE", "panic.go", "func Goexit() {", 0, "\t\tfn()"),
         ("GO2RUST_CALLERS_LINE", "extern.go", "func Callers(", 0, "\treturn callers(skip, pc)"),
         ("GO2RUST_GOEXIT_LINE", asm, "TEXT runtime·goexit(SB)", 1, "TEXT runtime·goexit(SB)"),
     ] {

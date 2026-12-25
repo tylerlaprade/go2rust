@@ -909,6 +909,29 @@ impl PartialEq for Iface {
     }
 }
 
+impl Iface {
+    pub(crate) fn has_type_of(&self, o: &Iface) -> bool {
+        match (self.t, o.t) {
+            (Some(a), Some(b)) => same(a, b),
+            (None, None) => true,
+            _ => false,
+        }
+    }
+
+    pub(crate) fn is_the_same_word(&self, o: &Iface) -> bool {
+        self.w == o.w && self.has_type_of(o)
+    }
+
+    pub(crate) fn hashes_without_panic(&self) -> bool {
+        self.ty().is_none_or(|t| {
+            matches!(
+                t.kind,
+                Kind::Bool | Kind::Int | Kind::Int8 | Kind::Int16 | Kind::Int32 | Kind::Int64 | Kind::Uint | Kind::Uint8 | Kind::Uint16 | Kind::Uint32 | Kind::Uint64 | Kind::Uintptr | Kind::String | Kind::Pointer | Kind::Chan | Kind::UnsafePointer
+            )
+        })
+    }
+}
+
 impl GoHash for Iface {
     fn go_hash(&self, h: &mut dyn Hasher) {
         match self.t {

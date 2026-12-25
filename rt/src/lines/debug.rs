@@ -22,6 +22,7 @@ pub(super) fn natives(trace: &Trace) -> Vec<Native> {
                 closure: n.closure,
                 defers: runtime("src/panic.rs", "run_defers"),
                 panicking: runtime("src/panic.rs", "run_defers_panicking"),
+                exiting: runtime("src/panic.rs", "run_defers_exiting"),
                 through_method: runtime("src/func.rs", "through_method"),
             }
         })

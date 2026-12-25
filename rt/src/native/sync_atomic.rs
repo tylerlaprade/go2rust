@@ -287,65 +287,55 @@ pub fn Load(p: Ptr<Value>) -> Iface {
     p.load().v
 }
 
-fn check_store(p: &Ptr<Value>, v: &Iface) {
-    if v.is_nil() {
-        value_panic(b"sync/atomic: store of nil value into Value");
-    }
+fn exchange(p: &Ptr<Value>, v: Iface) -> Option<Iface> {
+    let _g = VALUE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let cur = p.load().v;
-    if let (Some(a), Some(b)) = (cur.t, v.t) {
-        if !crate::iface::same(a, b) {
-            value_panic(b"sync/atomic: store of inconsistently typed value into Value");
-        }
+    if !cur.is_nil() && !cur.has_type_of(&v) {
+        return None;
     }
+    p.store(Value { v });
+    Some(cur)
 }
 
 pub fn Store(p: Ptr<Value>, v: Iface) {
-    let _g = VALUE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    Value::check_store(&p, &v);
-    p.store(Value { v });
+    if v.is_nil() {
+        value_panic(b"sync/atomic: store of nil value into Value");
+    }
+    if Value::exchange(&p, v).is_none() {
+        value_panic(b"sync/atomic: store of inconsistently typed value into Value");
+    }
 }
 
 pub fn Swap(p: Ptr<Value>, v: Iface) -> Iface {
-    let _g = VALUE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     if v.is_nil() {
         value_panic(b"sync/atomic: swap of nil value into Value");
     }
-    let cur = p.load().v;
-    if let (Some(a), Some(b)) = (cur.t, v.t) {
-        if !crate::iface::same(a, b) {
-            value_panic(b"sync/atomic: swap of inconsistently typed value into Value");
-        }
+    match Value::exchange(&p, v) {
+        Some(old) => old,
+        None => value_panic(b"sync/atomic: swap of inconsistently typed value into Value"),
     }
-    p.store(Value { v });
-    cur
 }
 
 pub fn CompareAndSwap(p: Ptr<Value>, old: Iface, new: Iface) -> bool {
-    let _g = VALUE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     if new.is_nil() {
         value_panic(b"sync/atomic: compare and swap of nil value into Value");
     }
-    if let (Some(a), Some(b)) = (old.t, new.t) {
-        if !crate::iface::same(a, b) {
-            value_panic(b"sync/atomic: compare and swap of inconsistently typed values");
-        }
+    if !old.is_nil() && !old.has_type_of(&new) {
+        value_panic(b"sync/atomic: compare and swap of inconsistently typed values");
     }
-    let cur = p.load().v;
-    if cur.is_nil() {
-        if !old.is_nil() {
+    loop {
+        let cur = Value::Load(p);
+        if !cur.is_nil() && !cur.has_type_of(&new) {
+            value_panic(b"sync/atomic: compare and swap of inconsistently typed value into Value");
+        }
+        if cur.is_nil() != old.is_nil() || cur != old {
             return false;
         }
-    } else {
-        if let (Some(a), Some(b)) = (cur.t, new.t) {
-            if !crate::iface::same(a, b) {
-                value_panic(b"sync/atomic: compare and swap of inconsistently typed value into Value");
-            }
-        }
-        if cur != old {
-            return false;
+        let _g = VALUE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        if p.load().v.is_the_same_word(&cur) {
+            p.store(Value { v: new });
+            return true;
         }
     }
-    p.store(Value { v: new });
-    true
 }
 }

@@ -68,8 +68,7 @@ pub fn parse(mut text: GoString) -> (Settings, error) {
         settings.store(defaults().load());
         let line: Ptr<isize> = Ptr::new_zero();
         {
-            defers.push(std::boxed::Box::new(move || {
-                gort::panic::deferred(Some(concat!(module_path!(), ":725")));
+            defers.push(concat!(module_path!(), ":725"), move || {
                 if !err.load().is_nil() {
                     err.store(
                         Iface::new(LineError {
@@ -79,7 +78,7 @@ pub fn parse(mut text: GoString) -> (Settings, error) {
                         .to::<error>(),
                     );
                 }
-            }));
+            });
         }
         for (k1, v2) in strings::Split(text, GoString::lit("\n")).range() {
             let mut raw: GoString = v2;
@@ -203,8 +202,7 @@ pub fn r#try(mut text: GoString) {
     let recover_frame = gort::panic::deferred_frame_of("main.try", self::r#try);
     defer_scope(|defers| {
         {
-            defers.push(std::boxed::Box::new(move || {
-                gort::panic::deferred(Some(concat!(module_path!(), ":1941")));
+            defers.push(concat!(module_path!(), ":1941"), move || {
                 let recover_frame = gort::panic::deferred_frame(concat!(module_path!(), ":1941"));
                 {
                     let mut r: Iface = gort::panic::recover(recover_frame);
@@ -215,7 +213,7 @@ pub fn r#try(mut text: GoString) {
                         ])));
                     }
                 }
-            }));
+            });
         }
         fmt::Printf(
             GoString::lit("%+v\n"),

@@ -502,14 +502,16 @@ impl WaitGroup {
     pub fn Go(w: Ptr<WaitGroup>, f: Func<dyn Fn() + Send + Sync>) {
         WaitGroup::Add(w.clone(), 1);
         crate::func::go_spawn(move || {
-            match crate::panic::catch(|| f.get()()) {
-                Ok(()) => WaitGroup::Done(w),
-                Err(p) if p.downcast_ref::<crate::panic::GoPanic>().is_some_and(|p| p.goexit) => {
-                    WaitGroup::Done(w);
-                    std::panic::resume_unwind(p)
-                }
-                Err(p) => std::panic::resume_unwind(crate::panic::as_repanicked(p)),
-            }
+            crate::panic::defer_scope(|d| {
+                d.push_any(move || {
+                    let x = crate::panic::recover_in_runtime();
+                    if !x.is_nil() {
+                        crate::panic::go_panic(x)
+                    }
+                    WaitGroup::Done(w)
+                });
+                f.get()()
+            })
         })
     }
 }
@@ -537,68 +539,79 @@ impl Once {
         }
         let m = crate::addr!(o.m);
         Mutex::Lock(m.clone());
-        // The mutex is released and done set even if f panics, as Go's
-        // deferred calls do.
-        struct Release<'a>(&'a AtomicU32, Ptr<Mutex>);
-        impl Drop for Release<'_> {
-            fn drop(&mut self) {
-                self.0.store(1, SeqCst);
-                Mutex::Unlock(self.1.clone());
+        crate::panic::defer_scope(|d| {
+            d.push_any(move || Mutex::Unlock(m));
+            if done.load(SeqCst) == 0 {
+                d.push_any(move || atomic_word(crate::addr!(o.done), AtomicU32::from_ptr).store(1, SeqCst));
+                f.get()()
             }
-        }
-        if done.load(SeqCst) == 0 {
-            let _r = Release(done, m);
-            f.get()();
-        } else {
-            Mutex::Unlock(m);
-        }
+        })
     }
 }
 sync_type!(Once, "sync.Once", []);
 
+#[derive(Clone, Copy)]
+struct OnceCall {
+    once: Ptr<Once>,
+    valid: Ptr<bool>,
+    panicked: Ptr<Iface>,
+}
+
+impl OnceCall {
+    fn new() -> OnceCall {
+        OnceCall { once: Ptr::new(Once::zero()), valid: Ptr::new(false), panicked: Ptr::new(Iface::zero()) }
+    }
+
+    fn run(self, f: impl Fn() + Send + Sync + 'static) {
+        Once::Do(self.once, Func::from(move || {
+            crate::panic::defer_scope(|d| {
+                d.push_any(move || {
+                    self.panicked.store(crate::panic::recover_in_runtime());
+                    self.panic_unless_valid()
+                });
+                f();
+                self.valid.store(true)
+            })
+        }));
+        self.panic_unless_valid()
+    }
+
+    fn panic_unless_valid(self) {
+        if !self.valid.load() {
+            crate::panic::go_panic(self.panicked.load())
+        }
+    }
+}
+
 /// sync.OnceFunc.
 pub fn OnceFunc(f: Func<dyn Fn() + Send + Sync>) -> Func<dyn Fn() + Send + Sync> {
-    let once = Ptr::new(Once::zero());
-    let panicked: Ptr<Option<Iface>> = Ptr::new(None);
+    let once = OnceCall::new();
     Func::from(move || {
-        let p = panicked.clone();
-        let g = f.clone();
-        Once::Do(once.clone(), Func::from(move || {
-            let r = crate::panic::catch(|| g.get()());
-            if let Err(e) = r {
-                let v = match e.downcast::<crate::panic::GoPanic>() {
-                    Ok(gp) => gp.value,
-                    Err(_) => Iface::new(GoString::lit("panic")),
-                };
-                p.store(Some(v));
-            }
-        }));
-        if let Some(v) = panicked.load() {
-            crate::panic::go_panic(v)
-        }
+        let f = f.clone();
+        once.run(move || f.get()())
     })
 }
 
 /// sync.OnceValue.
 pub fn OnceValue<T: GoType + Clone + Zero + Send + Sync + 'static>(f: Func<dyn Fn() -> T + Send + Sync>) -> Func<dyn Fn() -> T + Send + Sync> {
-    let once = Ptr::new(Once::zero());
+    let once = OnceCall::new();
     let value: Ptr<T> = Ptr::new(T::zero());
     Func::from(move || {
         let v = value.clone();
-        let g = f.clone();
-        Once::Do(once.clone(), Func::from(move || v.store(g.get()())));
+        let f = f.clone();
+        once.run(move || v.store(f.get()()));
         value.load()
     })
 }
 
 /// sync.OnceValues.
 pub fn OnceValues<A: GoType + Clone + Zero + Send + Sync + 'static, B: GoType + Clone + Zero + Send + Sync + 'static>(f: Func<dyn Fn() -> (A, B) + Send + Sync>) -> Func<dyn Fn() -> (A, B) + Send + Sync> {
-    let once = Ptr::new(Once::zero());
+    let once = OnceCall::new();
     let value: Ptr<(A, B)> = Ptr::new((A::zero(), B::zero()));
     Func::from(move || {
         let v = value.clone();
-        let g = f.clone();
-        Once::Do(once.clone(), Func::from(move || v.store(g.get()())));
+        let f = f.clone();
+        once.run(move || v.store(f.get()()));
         value.load()
     })
 }
@@ -680,21 +693,33 @@ fn sync_map(p: &Ptr<Map>) -> crate::Map<Iface, Iface> {
     m
 }
 
+fn sync_map_for(p: &Ptr<Map>, k: &Iface) -> crate::Map<Iface, Iface> {
+    if !k.hashes_without_panic() {
+        crate::iface::GoHash::go_hash(k, &mut std::collections::hash_map::DefaultHasher::new());
+    }
+    sync_map(p)
+}
+
+fn locked<R>(f: impl FnOnce() -> R) -> R {
+    let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
+    f()
+}
+
 impl Map {
     pub fn Load(p: Ptr<Map>, k: Iface) -> (Iface, bool) {
-        let m = sync_map(&p);
+        let m = sync_map_for(&p, &k);
         let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
         m.get2(&k)
     }
 
     pub fn Store(p: Ptr<Map>, k: Iface, v: Iface) {
-        let m = sync_map(&p);
+        let m = sync_map_for(&p, &k);
         let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
         m.set(k, v)
     }
 
     pub fn LoadOrStore(p: Ptr<Map>, k: Iface, v: Iface) -> (Iface, bool) {
-        let m = sync_map(&p);
+        let m = sync_map_for(&p, &k);
         let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
         let (old, ok) = m.get2(&k);
         if ok {
@@ -705,7 +730,7 @@ impl Map {
     }
 
     pub fn LoadAndDelete(p: Ptr<Map>, k: Iface) -> (Iface, bool) {
-        let m = sync_map(&p);
+        let m = sync_map_for(&p, &k);
         let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
         let r = m.get2(&k);
         m.delete(&k);
@@ -717,7 +742,7 @@ impl Map {
     }
 
     pub fn Swap(p: Ptr<Map>, k: Iface, v: Iface) -> (Iface, bool) {
-        let m = sync_map(&p);
+        let m = sync_map_for(&p, &k);
         let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
         let r = m.get2(&k);
         m.set(k, v);
@@ -725,25 +750,35 @@ impl Map {
     }
 
     pub fn CompareAndSwap(p: Ptr<Map>, k: Iface, old: Iface, new: Iface) -> bool {
-        let m = sync_map(&p);
-        let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
-        let (cur, ok) = m.get2(&k);
-        if !ok || cur != old {
-            return false;
+        let m = sync_map_for(&p, &k);
+        loop {
+            let (cur, ok) = locked(|| m.get2(&k));
+            if !ok || cur != old {
+                return false;
+            }
+            let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
+            let (now, ok) = m.get2(&k);
+            if ok && now.is_the_same_word(&cur) {
+                m.set(k, new);
+                return true;
+            }
         }
-        m.set(k, new);
-        true
     }
 
     pub fn CompareAndDelete(p: Ptr<Map>, k: Iface, old: Iface) -> bool {
-        let m = sync_map(&p);
-        let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
-        let (cur, ok) = m.get2(&k);
-        if !ok || cur != old {
-            return false;
+        let m = sync_map_for(&p, &k);
+        loop {
+            let (cur, ok) = locked(|| m.get2(&k));
+            if !ok || cur != old {
+                return false;
+            }
+            let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
+            let (now, ok) = m.get2(&k);
+            if ok && now.is_the_same_word(&cur) {
+                m.delete(&k);
+                return true;
+            }
         }
-        m.delete(&k);
-        true
     }
 
     /// Calls f on each entry, with the map unlocked so f may change it.

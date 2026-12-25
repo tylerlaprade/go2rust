@@ -1,7 +1,7 @@
 //! Panics, runtime errors, defers and recover.
 
 use std::any::{Any, TypeId};
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, RefCell, UnsafeCell};
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -12,19 +12,10 @@ use crate::native::runtime::{PanicNilError, TypeAssertionError};
 use crate::print::{Dyn, Printable};
 use crate::string::GoString;
 
-/// What a Go panic unwinds with.
-pub struct GoPanic {
-    pub value: Iface,
-    /// runtime.Goexit, which runs defers but is not a panic.
-    pub goexit: bool,
-    /// The goroutine's stack where it panicked, which Go's deferred calls
-    /// run on top of (crate::lines).
-    pub stack: Option<std::sync::Arc<crate::lines::Stack>>,
-    /// The panics this one interrupted, oldest first, each with whether a
-    /// deferred call had recovered it: a deferred call panicked while
-    /// they were running their defers. Go prints them all.
-    pub earlier: Vec<(Iface, bool)>,
-    unrecovered: Option<Unrecovered>,
+enum Unwinding {
+    ReturningFrom { depth: usize },
+    BackToGoexit { panic: usize },
+    EndingGoroutine,
 }
 
 static UNRECOVERED: AtomicUsize = AtomicUsize::new(0);
@@ -101,7 +92,7 @@ pub fn go_panic(v: Iface) -> ! {
     // panic(nil) panics with a *runtime.PanicNilError, as Go's has since
     // 1.21.
     let v = if v.is_nil() { Iface::new(Ptr::new(PanicNilError::zero())) } else { v };
-    std::panic::panic_any(GoPanic { value: v, goexit: false, stack: Some(std::sync::Arc::new(crate::lines::Stack::here())), earlier: Vec::new(), unrecovered: Some(Unrecovered::new()) })
+    start_panic(v)
 }
 
 /// The runtime's errors, with the Go type each has.
@@ -371,8 +362,20 @@ pub(crate) struct Panicking {
     value: Iface,
     goexit: bool,
     recovered: bool,
-    stack: Option<std::sync::Arc<crate::lines::Stack>>,
-    earlier: Vec<(Iface, bool)>,
+    began_in: usize,
+    unrecovered: Option<Unrecovered>,
+}
+
+impl Panicking {
+    fn begin(value: Iface, goexit: bool) -> usize {
+        let began_in = depth_of(innermost());
+        let unrecovered = (!goexit).then(Unrecovered::new);
+        panics(|s| {
+            let mut s = s.borrow_mut();
+            s.push(Panicking { value, goexit, recovered: false, began_in, unrecovered });
+            s.len() - 1
+        })
+    }
 }
 
 /// The goroutine's panics in progress, innermost last.
@@ -387,7 +390,6 @@ fn pending<R>(f: impl FnOnce(&Cell<Option<usize>>) -> R) -> R {
     f(&crate::sched::local().pending)
 }
 
-/// That call's callee, once the deferred call names it (deferred).
 fn armed<R>(f: impl FnOnce(&Cell<Option<(usize, Callee)>>) -> R) -> R {
     f(&crate::sched::local().armed)
 }
@@ -404,13 +406,6 @@ pub(crate) enum Callee {
     /// of an interface, a method value's, a literal's own body.
     First,
     Method(&'static Type, &'static str),
-}
-
-/// The first thing a deferred call does: name the function it calls, so
-/// that only that function's recover() sees the panic (deferred_frame).
-/// None: a method of an interface, known only now.
-pub fn deferred(callee: Option<&'static str>) {
-    arm(callee.map_or(Callee::First, Callee::Name));
 }
 
 /// The first thing a deferred call of a func value does: name the function
@@ -448,7 +443,7 @@ fn is_method_of(id: &str, t: &'static Type, name: &str) -> bool {
             || t.fields.iter().any(|f| f.embedded && has((f.typ)(), receiver, name, seen))
     }
     let Some((receiver, method)) = id.rsplit_once('.') else { return false };
-    let receiver = receiver.strip_prefix("(*").and_then(|r| r.strip_suffix(')')).unwrap_or(receiver);
+    let receiver = receiver.strip_prefix('(').and_then(|r| r.strip_suffix(')')).map_or(receiver, |r| r.strip_prefix('*').unwrap_or(r));
     method == name && has(t, without_arguments(receiver), name, &mut Vec::new())
 }
 
@@ -493,10 +488,6 @@ fn claim(is_me: impl Fn(Callee) -> bool) -> Option<usize> {
     })
 }
 
-/// `defer recover()`: run as the function that deferred it returns
-/// normally, Go's recover is that function's direct call, and stops the
-/// panic whose deferred call the function is (`frame`); run by a panic
-/// unwinding through the function, it stops nothing.
 pub fn deferred_recover(frame: Option<usize>) {
     if pending(|p| p.get()).is_none() {
         recover(frame);
@@ -509,18 +500,160 @@ fn disarm() {
     armed(|a| a.set(None));
 }
 
+const CAPTURED_WORDS: usize = 4;
+
+struct Call {
+    callee: Option<&'static str>,
+    captured: [std::mem::MaybeUninit<usize>; CAPTURED_WORDS],
+    take: unsafe fn(*mut usize, run: bool),
+}
+
+impl Call {
+    fn new<F: FnOnce() + 'static>(callee: Option<&'static str>, f: F) -> Call {
+        unsafe fn take<F: FnOnce()>(captured: *mut usize, run: bool) {
+            let f = unsafe { captured.cast::<F>().read() };
+            if run {
+                f()
+            }
+        }
+        if size_of::<F>() > size_of::<[usize; CAPTURED_WORDS]>() || align_of::<F>() > align_of::<usize>() {
+            return Call::new(callee, Box::new(f) as Box<dyn FnOnce()>);
+        }
+        let mut captured = [std::mem::MaybeUninit::uninit(); CAPTURED_WORDS];
+        unsafe { captured.as_mut_ptr().cast::<F>().write(f) };
+        Call { callee, captured, take: take::<F> }
+    }
+
+    fn run(self) {
+        let mut call = std::mem::ManuallyDrop::new(self);
+        unsafe { (call.take)(call.captured.as_mut_ptr().cast(), true) }
+    }
+}
+
+impl Drop for Call {
+    fn drop(&mut self) {
+        unsafe { (self.take)(self.captured.as_mut_ptr().cast(), false) }
+    }
+}
+
 /// The deferred calls of one function, run last first.
-pub type Defers = Vec<Box<dyn FnOnce()>>;
+pub struct Defers {
+    local: &'static crate::sched::Local,
+    first: UnsafeCell<std::mem::MaybeUninit<Call>>,
+    has_first: Cell<bool>,
+    more: RefCell<Vec<Call>>,
+    range: Cell<Option<RangeDefers>>,
+    outer: *const Defers,
+    depth: usize,
+}
+
+impl Defers {
+    #[inline]
+    fn inside(local: &'static crate::sched::Local) -> Defers {
+        let outer = local.defers.get();
+        Defers { local, first: UnsafeCell::new(std::mem::MaybeUninit::uninit()), has_first: Cell::new(false), more: RefCell::new(Vec::new()), range: Cell::new(None), outer, depth: depth_of(outer) + 1 }
+    }
+
+    pub fn push(&self, callee: &'static str, f: impl FnOnce() + 'static) {
+        self.add(Call::new(Some(callee), f))
+    }
+
+    pub fn push_any(&self, f: impl FnOnce() + 'static) {
+        self.add(Call::new(None, f))
+    }
+
+    fn add(&self, call: Call) {
+        if self.has_first.replace(true) {
+            self.more.borrow_mut().push(call)
+        } else {
+            unsafe { (*self.first.get()).write(call) };
+        }
+    }
+
+    fn pop(&self) -> Option<Call> {
+        if let Some(call) = self.range.get().and_then(RangeDefers::pop) {
+            return Some(call);
+        }
+        if !self.has_first.get() {
+            return None;
+        }
+        let last = self.more.borrow_mut().pop();
+        last.or_else(|| {
+            self.has_first.set(false);
+            Some(unsafe { (*self.first.get()).assume_init_read() })
+        })
+    }
+
+    fn caught(&self, p: Box<dyn Any + Send>) -> Result<(), Box<dyn Any + Send>> {
+        match p.downcast::<Unwinding>() {
+            Ok(u) if matches!(*u, Unwinding::ReturningFrom { depth } if depth == self.depth) => {
+                self.local.defers.set(self);
+                catch(|| run_defers(self))
+            }
+            Ok(u) => {
+                self.local.defers.set(self.outer);
+                resume_unwind(u)
+            }
+            Err(p) => {
+                self.local.defers.set(self);
+                catch(|| start_panic(internal_error(p)))
+            }
+        }
+    }
+}
+
+impl Drop for Defers {
+    fn drop(&mut self) {
+        if self.has_first.get() {
+            unsafe { self.first.get_mut().assume_init_drop() }
+        }
+    }
+}
+
+fn innermost() -> *const Defers {
+    crate::sched::local().defers.get()
+}
+
+fn set_innermost(d: *const Defers) {
+    crate::sched::local().defers.set(d)
+}
+
+fn depth_of(d: *const Defers) -> usize {
+    unsafe { d.as_ref() }.map_or(0, |d| d.depth)
+}
+
+pub fn defer_scope(body: impl FnOnce(&Defers)) {
+    let d = Defers::inside(crate::sched::local());
+    d.local.defers.set(&d);
+    let mut r = catch(|| {
+        body(&d);
+        run_defers(&d)
+    });
+    while let Err(p) = r {
+        r = d.caught(p);
+    }
+    d.local.defers.set(d.outer);
+}
 
 /// The calls deferred in the body of a range over a function: the body
 /// is a closure, and its deferred calls are the function's, so they wait
 /// here until the range ends and move to the function's list.
 #[derive(Clone, Copy)]
-pub struct RangeDefers(crate::mem::Gc<std::sync::Mutex<Vec<Box<dyn FnOnce() + Send>>>>);
+pub struct RangeDefers(crate::mem::Gc<std::sync::Mutex<RangeCalls>>);
+
+struct RangeCall(Call);
+
+unsafe impl Send for RangeCall {}
+
+#[derive(Default)]
+struct RangeCalls {
+    calls: Vec<RangeCall>,
+    range: Option<RangeDefers>,
+}
 
 impl Default for RangeDefers {
     fn default() -> Self {
-        RangeDefers(crate::mem::Gc::new(std::sync::Mutex::new(Vec::new())))
+        RangeDefers(crate::mem::Gc::new(std::sync::Mutex::default()))
     }
 }
 
@@ -529,28 +662,42 @@ impl RangeDefers {
         Self::default()
     }
 
-    pub fn push(&self, f: Box<dyn FnOnce() + Send>) {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).push(f)
+    fn state(&self) -> std::sync::MutexGuard<'_, RangeCalls> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    fn take(&self) -> Vec<Box<dyn FnOnce() + Send>> {
-        std::mem::take(&mut *self.0.lock().unwrap_or_else(|e| e.into_inner()))
+    pub fn push(&self, callee: &'static str, f: impl FnOnce() + Send + 'static) {
+        self.state().calls.push(RangeCall(Call::new(Some(callee), f)))
+    }
+
+    pub fn push_any(&self, f: impl FnOnce() + Send + 'static) {
+        self.state().calls.push(RangeCall(Call::new(None, f)))
+    }
+
+    fn pop(self) -> Option<Call> {
+        let inner = self.state().range;
+        match inner.and_then(RangeDefers::pop) {
+            Some(call) => Some(call),
+            None => self.state().calls.pop().map(|call| call.0),
+        }
     }
 
     /// Moves the deferred calls to the function's list when the guard
     /// drops: when the range ends, also by a panic.
-    pub fn flush_on_drop<'a>(&self, d: &'a mut Defers) -> FlushDefers<'a> {
-        FlushDefers { from: self.clone(), to: DeferTarget::Function(d) }
+    pub fn flush_on_drop<'a>(&self, d: &'a Defers) -> FlushDefers<'a> {
+        d.range.set(Some(*self));
+        FlushDefers { from: *self, to: DeferTarget::Function(d) }
     }
 
     /// As flush_on_drop, to the list of the range around this one.
     pub fn flush_on_drop_to(&self, r: &RangeDefers) -> FlushDefers<'static> {
-        FlushDefers { from: self.clone(), to: DeferTarget::Range(r.clone()) }
+        r.state().range = Some(*self);
+        FlushDefers { from: *self, to: DeferTarget::Range(*r) }
     }
 }
 
 enum DeferTarget<'a> {
-    Function(&'a mut Defers),
+    Function(&'a Defers),
     Range(RangeDefers),
 }
 
@@ -561,122 +708,110 @@ pub struct FlushDefers<'a> {
 
 impl Drop for FlushDefers<'_> {
     fn drop(&mut self) {
-        let fs = self.from.take();
-        match &mut self.to {
-            DeferTarget::Function(d) => d.extend(fs.into_iter().map(|f| f as Box<dyn FnOnce()>)),
-            DeferTarget::Range(r) => r.0.lock().unwrap_or_else(|e| e.into_inner()).extend(fs),
+        let calls = std::mem::take(&mut self.from.state().calls);
+        match &self.to {
+            DeferTarget::Function(d) => {
+                d.range.set(None);
+                calls.into_iter().for_each(|call| d.add(call.0));
+            }
+            DeferTarget::Range(r) => {
+                let mut r = r.state();
+                r.range = None;
+                r.calls.extend(calls);
+            }
+        }
+    }
+}
+
+#[inline(always)]
+fn run_calls(d: &Defers) {
+    if let Some(last) = d.pop() {
+        // A deferred call on a return recovers nothing.
+        d.local.pending.set(None);
+        d.local.armed.set(None);
+        last.run();
+        while let Some(call) = d.pop() {
+            call.run()
         }
     }
 }
 
 /// Runs a function's deferred calls as it returns normally.
-pub fn run_defers(d: &mut Defers) {
-    while let Some(f) = d.pop() {
-        // A deferred call on a return recovers nothing.
-        disarm();
-        if let Err(p) = catch_unwind(AssertUnwindSafe(f)) {
-            // A deferred call panicked as the function returned: the panic
-            // unwinds through the rest of its deferred calls, which may
-            // recover it.
-            run_defers_panicking(d, p);
-            return;
-        }
-    }
+pub fn run_defers(d: &Defers) {
+    run_calls(d)
 }
 
-pub fn run_defers_at_return(d: &mut Defers) {
-    while let Some(f) = d.pop() {
-        disarm();
-        f();
-    }
+pub fn run_defers_at_return(d: &Defers) {
+    run_calls(d)
 }
 
-/// Turns any unwinding payload into a Go panic.
-fn to_go_panic(p: Box<dyn Any + Send>) -> GoPanic {
-    match p.downcast::<GoPanic>() {
-        Ok(g) => *g,
-        Err(p) => {
-            let msg = if let Some(s) = p.downcast_ref::<&str>() {
-                s.to_string()
-            } else if let Some(s) = p.downcast_ref::<String>() {
-                s.clone()
-            } else {
-                "unknown panic".to_string()
-            };
-            GoPanic { value: Iface::with_type(&crate::types::STRING, GoString::from_str(&format!("go2rust internal: {}", msg))), goexit: false, stack: None, earlier: Vec::new(), unrecovered: Some(Unrecovered::new()) }
-        }
-    }
+fn internal_error(p: Box<dyn Any + Send>) -> Iface {
+    let msg = if let Some(s) = p.downcast_ref::<&str>() {
+        s.to_string()
+    } else if let Some(s) = p.downcast_ref::<String>() {
+        s.clone()
+    } else {
+        "unknown panic".to_string()
+    };
+    Iface::with_type(&crate::types::STRING, GoString::from_str(&format!("go2rust internal: {}", msg)))
 }
 
 fn stands_for_goexit(v: &Iface) -> bool {
     v.is_nil()
 }
 
-impl Panicking {
-    fn resume_oldest_replaced_goexit(&mut self) -> bool {
-        let Some(i) = self.earlier.iter().position(|(v, _)| stands_for_goexit(v)) else { return false };
-        self.earlier.truncate(i);
-        self.value = Iface::zero();
-        self.goexit = true;
-        self.recovered = false;
-        self.stack = None;
-        true
-    }
-}
-
-/// Runs a function's deferred calls while a panic unwinds through it.
-/// Returns whether a deferred call recovered the panic; otherwise the panic
-/// goes on unwinding to the caller.
-pub fn run_defers_panicking(d: &mut Defers, p: Box<dyn Any + Send>) -> bool {
-    let g = to_go_panic(p);
-    let mut unrecovered = g.unrecovered;
-    let pi = panics(|s| {
-        let mut s = s.borrow_mut();
-        s.push(Panicking { value: g.value, goexit: g.goexit, recovered: false, stack: g.stack, earlier: g.earlier });
-        s.len() - 1
-    });
-    while let Some(f) = d.pop() {
-        disarm();
-        pending(|p| p.set(Some(pi)));
-        let running = unrecovered.as_ref().map(Unrecovered::runs_go_code);
-        let r = catch_unwind(AssertUnwindSafe(f));
-        drop(running);
-        disarm();
-        if let Err(p2) = r {
-            // A deferred call panicked: its panic replaces this one.
-            let g2 = to_go_panic(p2);
-            unrecovered = g2.unrecovered;
-            panics(|s| {
-                let mut s = s.borrow_mut();
-                let top = s.last_mut().unwrap();
-                let was = std::mem::replace(&mut top.value, g2.value);
-                top.earlier.push((was, top.recovered));
-                top.earlier.extend(g2.earlier);
-                top.goexit = g2.goexit;
-                top.recovered = false;
-                top.stack = g2.stack;
-            });
-        }
-        let recovered = panics(|s| s.borrow().last().map(|t| t.recovered).unwrap_or(false));
-        if recovered {
-            if panics(|s| s.borrow_mut().last_mut().is_some_and(Panicking::resume_oldest_replaced_goexit)) {
-                unrecovered = None;
-                continue;
+#[inline(always)]
+fn run_deferred_calls(panic: usize) -> Option<usize> {
+    let mut at = innermost();
+    while let Some(d) = unsafe { at.as_ref() } {
+        while let Some(call) = d.pop() {
+            disarm();
+            pending(|p| p.set(Some(panic)));
+            if let Some(callee) = call.callee {
+                arm(Callee::Name(callee));
             }
-            panics(|s| s.borrow_mut().pop());
-            drop(unrecovered);
-            // The function returns normally now; the rest of its defers run
-            // as they would on a return.
-            run_defers(d);
-            return true;
+            let running = panics(|s| s.borrow()[panic].unrecovered.as_ref().map(Unrecovered::runs_go_code));
+            call.run();
+            drop(running);
+            disarm();
+            if panics(|s| s.borrow()[panic].recovered) {
+                return Some(d.depth);
+            }
         }
+        at = d.outer;
     }
-    let top = panics(|s| s.borrow_mut().pop()).unwrap();
-    resume_unwind(Box::new(GoPanic { value: top.value, goexit: top.goexit, stack: top.stack, earlier: top.earlier, unrecovered }))
+    None
 }
 
-pub(crate) fn panicking_stack() -> Option<std::sync::Arc<crate::lines::Stack>> {
-    panics(|s| s.borrow().last().and_then(|t| t.stack.clone()))
+#[inline(never)]
+fn run_defers_panicking(panic: usize) -> Option<usize> {
+    run_deferred_calls(panic)
+}
+
+#[inline(never)]
+fn run_defers_exiting(panic: usize) {
+    run_deferred_calls(panic);
+}
+
+fn start_panic(value: Iface) -> ! {
+    match run_defers_panicking(Panicking::begin(value, false)) {
+        Some(depth) => return_from(depth),
+        None => die(),
+    }
+}
+
+fn return_from(depth: usize) -> ! {
+    let to = panics(|s| {
+        let mut s = s.borrow_mut();
+        while let Some(p) = s.last().filter(|p| p.began_in >= depth) {
+            if p.goexit {
+                return Unwinding::BackToGoexit { panic: s.len() - 1 };
+            }
+            s.pop();
+        }
+        Unwinding::ReturningFrom { depth }
+    });
+    resume_unwind(Box::new(to))
 }
 
 /// `recover()` in a function whose entry found `frame` (deferred_frame):
@@ -698,15 +833,35 @@ pub fn recover(frame: Option<usize>) -> Iface {
 }
 
 
-/// Runs `f`, catching a panic.
-#[inline]
-pub fn catch<R>(f: impl FnOnce() -> R) -> Result<R, Box<dyn Any + Send>> {
+fn catch<R>(f: impl FnOnce() -> R) -> Result<R, Box<dyn Any + Send>> {
     catch_unwind(AssertUnwindSafe(f))
+}
+
+pub(crate) fn recover_in_runtime() -> Iface {
+    arm(Callee::First);
+    recover(claim(|_| true))
 }
 
 /// runtime.Goexit.
 pub fn goexit() -> ! {
-    std::panic::panic_any(GoPanic { value: Iface::zero(), goexit: true, stack: None, earlier: Vec::new(), unrecovered: None })
+    let at = innermost();
+    let panic = Panicking::begin(Iface::zero(), true);
+    let mut r = catch(|| run_defers_exiting(panic));
+    while let Err(p) = r {
+        r = match p.downcast::<Unwinding>() {
+            Ok(u) if matches!(*u, Unwinding::BackToGoexit { panic: p } if p == panic) => {
+                set_innermost(at);
+                catch(|| run_defers_exiting(panic))
+            }
+            Ok(u) => resume_unwind(u),
+            Err(p) => {
+                set_innermost(at);
+                catch(|| start_panic(internal_error(p)))
+            }
+        };
+    }
+    panics(|s| s.borrow_mut().clear());
+    resume_unwind(Box::new(Unwinding::EndingGoroutine))
 }
 
 /// The text Go prints after "panic: " for a panic value.
@@ -739,23 +894,16 @@ fn indented(text: &[u8]) -> Vec<u8> {
     text.split_inclusive(|&b| b == b'\n').flat_map(|line| line.iter().copied().chain(line.ends_with(b"\n").then_some(b'\t'))).collect()
 }
 
-pub(crate) fn as_repanicked(p: Box<dyn Any + Send>) -> Box<dyn Any + Send> {
-    let mut g = to_go_panic(p);
-    g.earlier.push((g.value.clone(), true));
-    Box::new(g)
-}
-
-fn panic_lines(g: &GoPanic) -> Vec<u8> {
-    let chain: Vec<(&Iface, bool)> = g.earlier.iter().map(|(v, recovered)| (v, *recovered)).chain([(&g.value, false)]).collect();
+fn panic_lines(chain: &[(Iface, bool)]) -> Vec<u8> {
     let same_words = |a: &Iface, b: &Iface| match (a.t, b.t) {
         (Some(x), Some(y)) => std::ptr::eq(x, y) && a.word_gc_holds() == b.word_gc_holds(),
         (x, y) => x.is_none() && y.is_none(),
     };
-    let repanics = |i: usize| i > 0 && i < chain.len() && same_words(chain[i - 1].0, chain[i].0);
-    let newest_first: Vec<(usize, Option<Vec<u8>>)> = (0..chain.len()).rev().filter(|&i| !repanics(i)).map(|i| (i, (!stands_for_goexit(chain[i].0)).then(|| indented(&panic_text(chain[i].0))))).collect();
+    let repanics = |i: usize| i > 0 && i < chain.len() && same_words(&chain[i - 1].0, &chain[i].0);
+    let newest_first: Vec<(usize, Option<Vec<u8>>)> = (0..chain.len()).rev().filter(|&i| !repanics(i)).map(|i| (i, (!stands_for_goexit(&chain[i].0)).then(|| indented(&panic_text(&chain[i].0))))).collect();
     let mut s = Vec::new();
     for (i, text) in newest_first.iter().rev() {
-        if *i > 0 && !stands_for_goexit(chain[i - 1].0) {
+        if *i > 0 && !stands_for_goexit(&chain[i - 1].0) {
             s.push(b'\t');
         }
         let Some(text) = text else { continue };
@@ -773,37 +921,30 @@ fn panic_lines(g: &GoPanic) -> Vec<u8> {
 
 /// Prints an unrecovered panic the way Go's runtime does and exits with
 /// status 2.
-pub fn die(g: GoPanic) -> ! {
+fn die() -> ! {
     use std::io::Write;
-    let running = g.unrecovered.as_ref().map(Unrecovered::runs_go_code);
-    let mut s = match catch(|| panic_lines(&g)) {
-        Ok(lines) => lines,
-        Err(p) => {
-            let inner = to_go_panic(p).value;
-            let what = match inner.t {
-                Some(t) if std::ptr::eq(t.runtime(), &crate::types::STRING) => inner.assert::<GoString>().as_bytes().to_vec(),
-                Some(t) => format!("type {}", t.name).into_bytes(),
-                None => b"type nil".to_vec(),
-            };
-            crate::native::fatal(&GoString::from_bytes(&[b"panic while printing panic value: ", indented(&what).as_slice()].concat()))
-        }
+    let running = panics(|s| s.borrow().last().and_then(|p| p.unrecovered.as_ref().map(Unrecovered::runs_go_code)));
+    let chain: Vec<_> = panics(|s| s.borrow().iter().map(|p| (p.value.clone(), p.recovered)).collect());
+    let caught = Ptr::new(Iface::zero());
+    let mut lines = None;
+    defer_scope(|d| {
+        d.push_any(move || caught.store(recover_in_runtime()));
+        lines = Some(panic_lines(&chain));
+    });
+    let Some(mut s) = lines else {
+        let inner = caught.load();
+        let what = match inner.t {
+            Some(t) if std::ptr::eq(t.runtime(), &crate::types::STRING) => inner.assert::<GoString>().as_bytes().to_vec(),
+            Some(t) => format!("type {}", t.name).into_bytes(),
+            None => b"type nil".to_vec(),
+        };
+        crate::native::fatal(&GoString::from_bytes(&[b"panic while printing panic value: ", indented(&what).as_slice()].concat()))
     };
     start_crash();
     drop(running);
-    drop(g.unrecovered);
-    if let Some(t) = g.value.t {
-        if t.method("RuntimeError()").is_some() && t.method("Error() string").is_some() {
-            // runtime errors print as they are; others the same.
-        }
-        if t.method("Error() string").is_some() && !std::ptr::eq(t.runtime(), &ERROR_STRING) && !std::ptr::eq(t.runtime(), &BOUNDS_ERROR) && t.pkg_path != "runtime" {
-            // Go adds the dynamic type only for printanycustomtype values.
-        }
-    }
+    panics(|s| s.borrow_mut().iter_mut().for_each(|p| p.unrecovered = None));
     s.push(b'\n');
-    match &g.stack {
-        Some(bt) => s.extend_from_slice(crate::lines::traceback(&crate::lines::frames(bt)).as_bytes()),
-        None => s.extend_from_slice(b"goroutine 1 [running]:\nmain.main()\n"),
-    }
+    s.extend_from_slice(crate::lines::traceback(&crate::lines::stack()).as_bytes());
     crate::print::flush_stdout();
     let _ = std::io::stderr().write_all(&s);
     finish_crash()
@@ -812,7 +953,7 @@ pub fn die(g: GoPanic) -> ! {
 /// Installs the hook that keeps Rust from printing its own panic message.
 pub fn install_hook() {
     std::panic::set_hook(Box::new(|info| {
-        if info.payload().downcast_ref::<GoPanic>().is_some() {
+        if info.payload().is::<Unwinding>() {
             return;
         }
         let msg = if let Some(s) = info.payload().downcast_ref::<&str>() {
@@ -836,13 +977,10 @@ pub enum Ended {
 pub fn run_goroutine(f: impl FnOnce()) -> Ended {
     match catch_unwind(AssertUnwindSafe(f)) {
         Ok(()) => Ended::Returned,
-        Err(p) => {
-            let g = to_go_panic(p);
-            if g.goexit {
-                return Ended::Goexit;
-            }
-            die(g)
-        }
+        Err(p) => match p.downcast::<Unwinding>() {
+            Ok(_) => Ended::Goexit,
+            Err(p) => start_panic(internal_error(p)),
+        },
     }
 }
 
