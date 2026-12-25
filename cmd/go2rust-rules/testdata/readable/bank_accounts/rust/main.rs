@@ -21,7 +21,7 @@ use gort::prelude::*;
 mod main_go;
 pub use main_go::*;
 #[path = "types.rs"]
-mod __types_go;
+pub mod __types_go;
 
 #[derive(Clone, Copy)]
 #[repr(C)]
@@ -74,29 +74,14 @@ impl<T0_: GoValue, T1_: GoValue, T2_: GoValue> GoType
 // The package's unnamed types, which reflect finds by their strings
 // (gort::abi::typelinks).
 gort::type_links![
-    Ptr<Account>,
     Ptr<Bank>,
-    Ptr<InsufficientFundsError>,
     Ptr<Ptr<InsufficientFundsError>>,
-    Struct_from_to_amount_4f30b3_<GoString, GoString, i64>,
-    gort::Func<dyn Fn() + Send + Sync>,
     gort::Func<dyn Fn() -> GoString + Send + Sync>,
-    gort::Func<dyn Fn() -> Ptr<Bank> + Send + Sync>,
     gort::Func<dyn Fn(GoString) -> (Ptr<Account>, error) + Send + Sync>,
-    gort::Func<dyn Fn(GoString) -> error + Send + Sync>,
     gort::Func<dyn Fn(GoString, GoString, i64) -> error + Send + Sync>,
-    gort::Func<dyn Fn(GoString, Variadic<Iface>) -> (isize, error) + Send + Sync>,
-    gort::Func<dyn Fn(GoString, Variadic<Iface>) -> GoString + Send + Sync>,
-    gort::Func<dyn Fn(GoString, Variadic<Iface>) -> error + Send + Sync>,
     gort::Func<dyn Fn(GoString, i64) -> Ptr<Account> + Send + Sync>,
-    gort::Func<dyn Fn(Variadic<Iface>) -> (isize, error) + Send + Sync>,
-    gort::Func<dyn Fn(error, Iface) -> bool + Send + Sync>,
-    gort::Func<dyn Fn(error, error) -> bool + Send + Sync>,
     gort::Func<dyn Fn(i64, GoString) + Send + Sync>,
     gort::Func<dyn Fn(i64, GoString) -> error + Send + Sync>,
-    gort::Map<GoString, Ptr<Account>>,
-    gort::Slice<Entry>,
-    gort::Slice<Iface>,
     gort::Slice<Struct_from_to_amount_4f30b3_<GoString, GoString, i64>>,
 ];
 

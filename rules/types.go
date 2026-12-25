@@ -6,6 +6,8 @@ import (
 	"go/token"
 	"go/types"
 	"hash/fnv"
+	"iter"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -664,10 +666,10 @@ func (e *Emitter) usedShapes() []types.Type {
 	return out
 }
 
-func (e *Emitter) typeLinks() (described, included map[string]map[string]bool) {
-	described, included = map[string]map[string]bool{}, map[string]map[string]bool{}
-	scopes := e.genericScopes(included)
-	link := func(linked map[string]map[string]bool, t types.Type, entry string) {
+func (e *Emitter) typeLinks() (described, included map[string]map[string]types.Type) {
+	described, included = map[string]map[string]types.Type{}, map[string]map[string]types.Type{}
+	scopes := e.genericScopes(described, included)
+	link := func(linked map[string]map[string]types.Type, t types.Type, entry string, linkedType types.Type) {
 		scope := ""
 		if tp := typeParamIn(t); tp != nil {
 			if scope = scopes[tp]; scope == "" {
@@ -675,22 +677,14 @@ func (e *Emitter) typeLinks() (described, included map[string]map[string]bool) {
 			}
 		}
 		if linked[scope] == nil {
-			linked[scope] = map[string]bool{}
+			linked[scope] = map[string]types.Type{}
 		}
-		linked[scope][entry] = true
+		linked[scope][entry] = linkedType
 	}
-	include := func(list string, args []types.Type) {
-		var names []string
-		var vars []*types.Var
-		for _, a := range args {
-			vars = append(vars, types.NewVar(token.NoPos, nil, "", a))
-			names = append(names, e.rustType(a))
+	include := func(list string, args []types.Type, listed types.Type) {
+		if whole := tupleOf(args); describable(whole) {
+			link(included, whole, e.instanceOfList(list, args), listed)
 		}
-		whole := types.NewTuple(vars...)
-		if !nameableOutsideFunctions(whole) || mentionsNative(whole, map[types.Type]bool{}) {
-			return
-		}
-		link(included, whole, fmt.Sprintf("%s::<%s>", list, strings.Join(names, ", ")))
 	}
 	seenNamed := map[*types.Named]bool{}
 	visited := map[types.Type]bool{}
@@ -712,8 +706,8 @@ func (e *Emitter) typeLinks() (described, included map[string]map[string]bool) {
 		}
 		visited[t] = true
 		add := func() {
-			if nameableOutsideFunctions(t) && !mentionsNative(t, map[types.Type]bool{}) {
-				link(described, t, e.rustType(t))
+			if describable(t) {
+				link(described, t, e.rustType(t), t)
 			}
 		}
 		switch t := t.(type) {
@@ -764,7 +758,7 @@ func (e *Emitter) typeLinks() (described, included map[string]map[string]bool) {
 			switch {
 			case t.TypeArgs().Len() > 0 && !NativePackage(t.Obj().Pkg().Path()):
 				if t.Obj().Parent() == t.Obj().Pkg().Scope() {
-					include(e.typeListOfType(t.Obj()), slices.Collect(t.TypeArgs().Types()))
+					include(e.typeListOfType(t.Obj()), slices.Collect(t.TypeArgs().Types()), t)
 				}
 			case t.Obj().Pkg() == e.pkg || t.TypeArgs().Len() > 0:
 				visitMethods(t.NumMethods(), t.Method)
@@ -838,17 +832,248 @@ func (e *Emitter) typeLinks() (described, included map[string]map[string]bool) {
 			if recv := fn.Signature().Recv(); recv != nil {
 				owner = slices.Collect(receiverType(recv).TypeArgs().Types())
 			}
-			include(e.typeListOfFunc(fn.Origin()), append(owner, slices.Collect(inst.TypeArgs.Types())...))
+			include(e.typeListOfFunc(fn.Origin()), append(owner, slices.Collect(inst.TypeArgs.Types())...), nil)
 		}
 	}
+	e.dropRepeated(described, included)
 	return described, included
 }
 
-func (e *Emitter) genericScopes(included map[string]map[string]bool) map[*types.TypeParam]string {
+func (e *Emitter) dropRepeated(described, included map[string]map[string]types.Type) {
+	owners := map[string]*types.Named{}
+	ownList := map[string]string{}
+	for _, obj := range e.facts.Types.Defs {
+		switch obj := obj.(type) {
+		case *types.Func:
+			recv := obj.Signature().Recv()
+			if recv == nil || obj.Name() == "_" || obj.Signature().TypeParams().Len() > 0 {
+				continue
+			}
+			if tps := typeParamList(obj.Signature().RecvTypeParams()); len(tps) > 0 {
+				owners[e.typeListOfFunc(obj)+e.typeParams(tps)] = receiverType(recv)
+			}
+		case *types.TypeName:
+			if n, ok := obj.Type().(*types.Named); ok && !obj.IsAlias() && n.TypeParams().Len() > 0 {
+				ownList[e.typeListOfType(obj)+e.typeParams(typeParamList(n.TypeParams()))] = e.typeListOfType(obj) + turbofish(n.TypeParams())
+			}
+		}
+	}
+	for scope, lists := range included {
+		if own, ofType := ownList[scope]; ofType {
+			delete(lists, own)
+			e.dropParts(described[scope], nil)
+			continue
+		}
+		if owner := owners[scope]; owner != nil {
+			own := e.instanceOfList(e.typeListOfType(owner.Obj()), slices.Collect(owner.TypeArgs().Types()))
+			types, others := e.listedWith(owner)
+			delete(lists, own)
+			for list := range others {
+				delete(lists, list)
+			}
+			for t := range types {
+				delete(described[scope], t)
+			}
+		}
+		for _, list := range sortedKeys(lists) {
+			if t, ok := lists[list].(*types.Named); ok {
+				_, others := e.listedWith(t)
+				for other := range others {
+					if other != list {
+						delete(lists, other)
+					}
+				}
+			}
+		}
+		listed := map[string]bool{}
+		for _, t := range lists {
+			if n, ok := t.(*types.Named); ok {
+				types, _ := e.listedWith(n)
+				maps.Copy(listed, types)
+			}
+		}
+		e.dropParts(described[scope], listed)
+	}
+	for scope, types := range described {
+		if included[scope] == nil {
+			e.dropParts(types, nil)
+		}
+	}
+	for scope := range owners {
+		if len(described[scope])+len(included[scope]) > 0 {
+			continue
+		}
+		delete(described, scope)
+		delete(included, scope)
+		list := scope[:strings.IndexByte(scope, '<')]
+		for _, lists := range included {
+			for name := range lists {
+				if strings.HasPrefix(name, list+"::<") {
+					delete(lists, name)
+				}
+			}
+		}
+	}
+}
+
+func (e *Emitter) dropParts(described map[string]types.Type, listed map[string]bool) {
+	for _, name := range sortedKeys(described) {
+		if listed[name] {
+			delete(described, name)
+		}
+	}
+	for _, name := range sortedKeys(described) {
+		t, kept := described[name]
+		if !kept {
+			continue
+		}
+		for part := range e.partsOf(t) {
+			if part != name {
+				delete(described, part)
+			}
+		}
+	}
+}
+
+func (e *Emitter) partsOf(whole types.Type) map[string]bool {
+	parts := map[string]bool{}
+	seen := map[types.Type]bool{}
+	var walk func(t types.Type)
+	walk = func(t types.Type) {
+		for part := range describedWith(t) {
+			if part = types.Unalias(part); !seen[part] {
+				seen[part] = true
+				if describable(part) {
+					parts[e.rustType(part)] = true
+				}
+				walk(part)
+			}
+		}
+	}
+	walk(whole)
+	return parts
+}
+
+func describedWith(t types.Type) iter.Seq[types.Type] {
+	return func(yield func(types.Type) bool) {
+		if n, ok := types.Unalias(t).(*types.Named); ok && n.Obj().Pkg() != nil && NativePackage(n.Obj().Pkg().Path()) {
+			return
+		}
+		if isTypeParam(t) {
+			return
+		}
+		switch u := t.Underlying().(type) {
+		case *types.Pointer:
+			yield(u.Elem())
+		case *types.Slice:
+			yield(u.Elem())
+		case *types.Array:
+			yield(u.Elem())
+		case *types.Chan:
+			yield(u.Elem())
+		case *types.Map:
+			_ = yield(u.Key()) && yield(u.Elem())
+		case *types.Signature:
+			for _, vars := range []*types.Tuple{u.Params(), u.Results()} {
+				for v := range vars.Variables() {
+					if !yield(v.Type()) {
+						return
+					}
+				}
+			}
+		case *types.Struct:
+			for f := range u.Fields() {
+				if !yield(f.Type()) {
+					return
+				}
+			}
+		case *types.Interface, *types.Basic, *types.Tuple:
+		default:
+			panic(fmt.Sprintf("the parts of %T", u))
+		}
+	}
+}
+
+func (e *Emitter) listedWith(owner *types.Named) (described, included map[string]bool) {
+	described, included = map[string]bool{}, map[string]bool{}
+	seen := map[types.Type]bool{}
+	var walk func(t types.Type, home *types.Package)
+	walkType := func(n *types.Named) {
+		if byPointer(n) {
+			walk(types.NewPointer(n), n.Obj().Pkg())
+		}
+		for part := range describedWith(n) {
+			walk(part, n.Obj().Pkg())
+		}
+	}
+	walk = func(t types.Type, home *types.Package) {
+		t = types.Unalias(t)
+		if seen[t] {
+			return
+		}
+		seen[t] = true
+		if n, ok := t.(*types.Named); ok {
+			args := slices.Collect(n.TypeArgs().Types())
+			switch {
+			case n.Obj().Pkg() == nil || NativePackage(n.Obj().Pkg().Path()) || n.Obj().Parent() != n.Obj().Pkg().Scope():
+			case len(args) > 0:
+				if list := e.instanceOfList(e.typeListOfType(n.Obj()), args); describable(tupleOf(args)) && !included[list] {
+					included[list] = true
+					walkType(n)
+				}
+			case n.Obj().Pkg() == home:
+				for part := range describedWith(n) {
+					walk(part, home)
+				}
+			}
+			return
+		}
+		if describable(t) {
+			described[e.rustType(t)] = true
+			maps.Copy(described, e.partsOf(t))
+		}
+		for part := range describedWith(t) {
+			walk(part, home)
+		}
+	}
+	walkType(owner)
+	return described, included
+}
+
+func byPointer(n *types.Named) bool {
+	for m := range n.Origin().Methods() {
+		if _, ok := types.Unalias(m.Signature().Recv().Type()).(*types.Pointer); ok && m.Signature().TypeParams().Len() == 0 && m.Name() != "_" {
+			return true
+		}
+	}
+	return false
+}
+
+func describable(t types.Type) bool {
+	return nameableOutsideFunctions(t) && !mentionsNative(t, map[types.Type]bool{})
+}
+
+func tupleOf(ts []types.Type) *types.Tuple {
+	var vars []*types.Var
+	for _, t := range ts {
+		vars = append(vars, types.NewVar(token.NoPos, nil, "", t))
+	}
+	return types.NewTuple(vars...)
+}
+
+func (e *Emitter) instanceOfList(list string, args []types.Type) string {
+	var names []string
+	for _, a := range args {
+		names = append(names, e.rustType(a))
+	}
+	return fmt.Sprintf("%s::<%s>", list, strings.Join(names, ", "))
+}
+
+func (e *Emitter) genericScopes(described, included map[string]map[string]types.Type) map[*types.TypeParam]string {
 	scopes := map[*types.TypeParam]string{}
 	enter := func(list string, tps []*types.TypeParam) string {
 		scope := list + e.typeParams(tps)
-		included[scope] = map[string]bool{}
+		described[scope], included[scope] = map[string]types.Type{}, map[string]types.Type{}
 		for _, tp := range tps {
 			scopes[tp] = scope
 		}
@@ -868,9 +1093,22 @@ func (e *Emitter) genericScopes(included map[string]map[string]bool) map[*types.
 			}
 			tps := typeParamList(n.TypeParams())
 			scope := enter(e.typeListOfType(obj), tps)
+			if byPointer(n) {
+				var args []types.Type
+				for _, tp := range tps {
+					args = append(args, tp)
+				}
+				instance, err := types.Instantiate(nil, n, args, false)
+				if err != nil {
+					panic(err)
+				}
+				if pointer := types.NewPointer(instance); describable(pointer) {
+					described[scope][e.rustType(pointer)] = pointer
+				}
+			}
 			for m := range n.Methods() {
 				if m.Signature().TypeParams().Len() == 0 && m.Name() != "_" {
-					included[scope][e.typeListOfFunc(m)+turbofish(n.TypeParams())] = true
+					included[scope][e.typeListOfFunc(m)+turbofish(n.TypeParams())] = nil
 				}
 			}
 		}
@@ -909,21 +1147,22 @@ func receiverType(recv *types.Var) *types.Named {
 
 func (e *Emitter) TypeLists() string {
 	described, included := e.typeLinks()
+	lists := e.tmpName("lists")
 	var b strings.Builder
 	for _, scope := range sortedKeys(included) {
 		if scope == "" {
 			continue
 		}
-		lists := "lists"
+		parameter := lists
 		if len(described[scope])+len(included[scope]) == 0 {
-			lists = "_"
+			parameter = "_"
 		}
-		fmt.Fprintf(&b, "pub fn %s(%s: &mut gort::abi::TypeLists) {\n", scope[strings.LastIndex(scope[:strings.IndexByte(scope, '<')], "::")+2:], lists)
+		fmt.Fprintf(&b, "pub fn %s(%s: &mut gort::abi::TypeLists) {\n", scope[strings.LastIndex(scope[:strings.IndexByte(scope, '<')], "::")+2:], parameter)
 		for _, t := range sortedKeys(described[scope]) {
-			fmt.Fprintf(&b, "    lists.describe::<%s>();\n", t)
+			fmt.Fprintf(&b, "    %s.describe::<%s>();\n", lists, t)
 		}
 		for _, list := range sortedKeys(included[scope]) {
-			fmt.Fprintf(&b, "    lists.include(%s);\n", list)
+			fmt.Fprintf(&b, "    %s.include(%s);\n", lists, list)
 		}
 		b.WriteString("}\n\n")
 	}

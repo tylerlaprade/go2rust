@@ -21,34 +21,18 @@ use gort::prelude::*;
 mod main_go;
 pub use main_go::*;
 #[path = "types.rs"]
-mod __types_go;
+pub mod __types_go;
 
 // The package's unnamed types, which reflect finds by their strings
 // (gort::abi::typelinks).
 gort::type_links![
-    Ptr<Router>,
-    gort::Func<dyn Fn() + Send + Sync>,
-    gort::Func<dyn Fn() -> GoString + Send + Sync>,
     gort::Func<dyn Fn() -> isize + Send + Sync>,
-    gort::Func<dyn Fn(GoString) -> GoString + Send + Sync>,
-    gort::Func<dyn Fn(GoString) -> Option + Send + Sync>,
     gort::Func<dyn Fn(GoString, Handler) + Send + Sync>,
-    gort::Func<dyn Fn(GoString, Variadic<Iface>) -> GoString + Send + Sync>,
-    gort::Func<dyn Fn(GoString, Variadic<Iface>) -> error + Send + Sync>,
     gort::Func<dyn Fn(Handler) -> Handler + Send + Sync>,
     gort::Func<dyn Fn(Ptr<Router>) + Send + Sync>,
     gort::Func<dyn Fn(Request) -> (GoString, error) + Send + Sync>,
     gort::Func<dyn Fn(Request) -> GoString + Send + Sync>,
-    gort::Func<dyn Fn(Variadic<Iface>) -> (isize, error) + Send + Sync>,
-    gort::Func<dyn Fn(Variadic<Middleware>) -> Option + Send + Sync>,
-    gort::Func<dyn Fn(Variadic<Option>) -> Ptr<Router> + Send + Sync>,
-    gort::Func<dyn Fn(error) -> GoString + Send + Sync>,
-    gort::Func<dyn Fn(gort::Map<GoString, isize>) -> Middleware + Send + Sync>,
-    gort::Func<dyn Fn(isize) -> gort::Func<dyn Fn() -> isize + Send + Sync> + Send + Sync>,
-    gort::Map<GoString, Handler>,
     gort::Map<GoString, isize>,
-    gort::Slice<Iface>,
-    gort::Slice<Middleware>,
     gort::Slice<Option>,
     gort::Slice<Request>,
     gort::Slice<gort::Func<dyn Fn() + Send + Sync>>,

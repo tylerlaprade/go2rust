@@ -25,7 +25,7 @@ use gort::prelude::*;
 mod main_go;
 pub use main_go::*;
 #[path = "types.rs"]
-mod __types_go;
+pub mod __types_go;
 
 // The package's unnamed types, which reflect finds by their strings
 // (gort::abi::typelinks).
@@ -33,30 +33,11 @@ gort::type_links![
     Ptr<bufio::Scanner>,
     Ptr<os::File>,
     Ptr<strings::Reader>,
-    gort::Func<dyn Fn() + Send + Sync>,
-    gort::Func<dyn Fn() -> GoString + Send + Sync>,
-    gort::Func<dyn Fn() -> bool + Send + Sync>,
-    gort::Func<dyn Fn() -> error + Send + Sync>,
-    gort::Func<dyn Fn(GoString) -> GoString + Send + Sync>,
-    gort::Func<dyn Fn(GoString) -> Ptr<strings::Reader> + Send + Sync>,
-    gort::Func<dyn Fn(GoString) -> gort::Slice<GoString> + Send + Sync>,
-    gort::Func<dyn Fn(GoString, Variadic<Iface>) -> (isize, error) + Send + Sync>,
-    gort::Func<dyn Fn(GoString, gort::Func<dyn Fn(i32) -> bool + Send + Sync>) -> gort::Slice<GoString> + Send + Sync>,
-    gort::Func<dyn Fn(GoString, isize) -> GoString + Send + Sync>,
-    gort::Func<dyn Fn(Iface, gort::Func<dyn Fn(isize, isize) -> bool + Send + Sync>) + Send + Sync>,
-    gort::Func<dyn Fn(Ptr<bufio::Scanner>) -> (gort::Map<GoString, isize>, gort::Map<isize, gort::Slice<GoString>>, error) + Send + Sync>,
-    gort::Func<dyn Fn(Variadic<Iface>) -> (isize, error) + Send + Sync>,
-    gort::Func<dyn Fn(go_io::Reader) -> Ptr<bufio::Scanner> + Send + Sync>,
-    gort::Func<dyn Fn(go_io::Writer, Variadic<Iface>) -> (isize, error) + Send + Sync>,
-    gort::Func<dyn Fn(gort::Map<GoString, isize>, isize) -> gort::Slice<Count> + Send + Sync>,
     gort::Func<dyn Fn(i32) -> bool + Send + Sync>,
-    gort::Func<dyn Fn(isize) + Send + Sync>,
     gort::Func<dyn Fn(isize, isize) -> bool + Send + Sync>,
     gort::Map<GoString, isize>,
     gort::Map<isize, gort::Slice<GoString>>,
     gort::Slice<Count>,
-    gort::Slice<GoString>,
-    gort::Slice<Iface>,
     gort::Slice<i32>,
 ];
 
