@@ -169,6 +169,11 @@ jobs:
       - name: Runtime tests
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: cd rt && cargo test
+      - name: Floating-point results are Go's
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        env:
+          RULES_WORK: ${{ runner.temp }}/floats
+        run: tools/rules_floats.sh
       - name: Fixtures in debug and release
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: |
