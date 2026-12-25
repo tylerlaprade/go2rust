@@ -1,5 +1,5 @@
 use super::{Architecture, Index, Link, OsString, Path, PathBuf, Result, Sources, Target, env, fs};
-use crate::{CLOSURE, DEFER, PANIC};
+use crate::source::frame_flags;
 use pdb_addr2line::{
     ContextPdbData,
     pdb::{FallibleIterator, PDB, SymbolData},
@@ -152,15 +152,7 @@ pub fn positions(exe: &Path, index: &mut Index, sources: &Sources) -> Result<()>
                 .get(&key)
                 .map_or(0, |&n| sources.lookup(n, frame.line.unwrap_or(0).into()));
             let name = frame.function.as_deref().unwrap_or("");
-            let flags = if name.contains("run_defers_panicking") {
-                PANIC | DEFER
-            } else if name.contains("run_defers") {
-                DEFER
-            } else if name.contains("closure") {
-                CLOSURE
-            } else {
-                0
-            };
+            let flags = frame_flags(name);
             id = index.frame(
                 source,
                 flags,

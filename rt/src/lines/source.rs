@@ -5,6 +5,16 @@ pub const INDEX: u32 = PANIC - 1;
 pub const MAGIC: &[u8; 4] = b"GOP2";
 pub const HEADER: usize = 16;
 
+pub fn frame_flags(name: &str) -> u32 {
+    let item = name.split_once('(').map_or(name, |(item, _)| item);
+    match item {
+        "gort::panic::run_defers" => DEFER,
+        "gort::panic::run_defers_panicking" => DEFER | PANIC,
+        _ if item.contains("::{closure") || item.contains("::{{closure") || item.contains("::closure$") => CLOSURE,
+        _ => 0,
+    }
+}
+
 pub struct Run {
     pub rust_line: u32,
     pub go_line: u32,
