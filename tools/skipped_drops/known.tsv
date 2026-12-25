@@ -1,6 +1,22 @@
+*	<<alloc::vec::into_iter::IntoIter as core::ops::drop::Drop>::drop::DropGuard as core::ops::drop::Drop>::drop	frees memory, which the collector does anyway
 *	<alloc::boxed::Box as core::ops::drop::Drop>::drop	frees memory, which the collector does anyway
 *	<alloc::raw_vec::RawVec as core::ops::drop::Drop>::drop	frees memory, which the collector does anyway
 *	<alloc::vec::Vec as core::ops::drop::Drop>::drop	frees memory, which the collector does anyway
 *	<alloc::vec::into_iter::IntoIter as core::ops::drop::Drop>::drop	frees memory, which the collector does anyway
-*	<<alloc::vec::into_iter::IntoIter as core::ops::drop::Drop>::drop::DropGuard as core::ops::drop::Drop>::drop	frees memory, which the collector does anyway
+gort::go::select	a call through a pointer	a select's boxed cases hold a channel, a value and a place in its queue, which select leaves before it panics
+gort::panic::catch through __rust_try	a caught panic	runs only when a Rust panic arrives, and catch_unwind keeps no state until then
+gort::panic::defer_scope	<gort::panic::Call as core::ops::drop::Drop>::drop	a deferred call that will not run lets go of what it captured: Go values and pointers into collected memory
+gort::panic::defer_scope	<gort::panic::Call as core::ops::drop::Drop>::drop inside <gort::panic::Defers as core::ops::drop::Drop>::drop	a deferred call that will not run lets go of what it captured: Go values and pointers into collected memory
+gort::panic::defer_scope	<gort::panic::Defers as core::ops::drop::Drop>::drop	a deferred call that will not run lets go of what it captured: Go values and pointers into collected memory
+gort::panic::defer_scope	a call through a pointer	a deferred call that will not run lets go of what it captured: Go values and pointers into collected memory
 gort::panic::return_from	<gort::skipped_drops::Planted as core::ops::drop::Drop>::drop	planted to show that the report finds one
+gort::panic::run_defers	<gort::panic::Call as core::ops::drop::Drop>::drop	a deferred call that will not run lets go of what it captured: Go values and pointers into collected memory
+gort::panic::run_defers	a call through a pointer	a deferred call that will not run lets go of what it captured: Go values and pointers into collected memory
+gort::panic::run_defers_at_return	<gort::panic::Call as core::ops::drop::Drop>::drop	a deferred call that will not run lets go of what it captured: Go values and pointers into collected memory
+gort::panic::run_defers_at_return	a call through a pointer	a deferred call that will not run lets go of what it captured: Go values and pointers into collected memory
+gort::panic::run_defers_panicking	<gort::panic::Call as core::ops::drop::Drop>::drop	a deferred call that will not run lets go of what it captured: Go values and pointers into collected memory
+gort::panic::run_defers_panicking	a call through a pointer	a deferred call that will not run lets go of what it captured: Go values and pointers into collected memory
+translated code	<alloc::raw_vec::RawVec as core::ops::drop::Drop>::drop inside <gort::panic::FlushDefers as core::ops::drop::Drop>::drop	frees memory, which the collector does anyway
+translated code	<gort::panic::FlushDefers as core::ops::drop::Drop>::drop	moves a range body's deferred calls to its function, which finds them through its range when this is skipped
+translated code	<std::sync::poison::mutex::MutexGuard as core::ops::drop::Drop>::drop inside <gort::panic::FlushDefers as core::ops::drop::Drop>::drop	takes the lock and lets go of it, so skipping it never takes the lock
+translated code	a call through a pointer	a boxed Go function or a deferred call in a range body lets go of what it captured: Go values

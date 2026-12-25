@@ -8,12 +8,19 @@ from typing import NamedTuple
 
 KNOWN = Path(__file__).resolve().parent / "skipped_drops/known.tsv"
 ANY_FRAME = "*"
+TRANSLATED = "translated code"
+RUNTIME = "gort"
 PLANTED = "<gort::skipped_drops::Planted as core::ops::drop::Drop>::drop"
 
 
 class Drop(NamedTuple):
     frame: str
     destructor: str
+    crate: str = RUNTIME
+
+    def entries(self) -> set[Drop]:
+        place = self.frame if self.crate == RUNTIME else TRANSLATED
+        return {Drop(frame, self.destructor) for frame in (ANY_FRAME, place)}
 
 
 def known(text: str) -> dict[Drop, str]:
@@ -29,8 +36,8 @@ def known(text: str) -> dict[Drop, str]:
 def seen(text: str) -> dict[Drop, set[str]]:
     programs = defaultdict(set)
     for line in text.splitlines():
-        _, frame, destructor, program = line.split("\t")
-        programs[Drop(frame, destructor)].add(program)
+        crate, frame, destructor, program = line.split("\t")
+        programs[Drop(frame, destructor, crate)].add(program)
     return programs
 
 
@@ -42,7 +49,7 @@ def problems(
     used = set()
     found = []
     for drop, programs in sorted(drops.items()):
-        matches = {drop, Drop(ANY_FRAME, drop.destructor)} & entries.keys()
+        matches = drop.entries() & entries.keys()
         used |= matches
         if not matches:
             some = ", ".join(sorted(programs)[:3])

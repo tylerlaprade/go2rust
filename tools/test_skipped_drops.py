@@ -22,6 +22,12 @@ class SkippedDrops(unittest.TestCase):
     def test_a_known_destructor_in_another_function_fails(self) -> None:
         self.assertEqual(len(self.found(PLANT + "gort\tother\tguard\tone\n")), 1)
 
+    def test_what_translated_code_may_skip_the_runtime_may_not(self) -> None:
+        entries = known(f"*\t{PLANTED}\tplanted\ntranslated code\tflush\tmoved\n")
+        for crate, count in {"main": 0, "gort": 1}.items():
+            report = seen(f"{PLANT}{crate}\t{crate}::f\tflush\tone\n")
+            self.assertEqual(len(problems(report, entries, every=False)), count)
+
     def test_an_entry_that_is_never_seen_fails(self) -> None:
         self.assertEqual(self.found(PLANT), [])
         self.assertEqual(len(self.found(PLANT, every=True)), len(["box", "guard"]))
