@@ -102,7 +102,7 @@ pub(crate) fn nanotime() -> i64 {
 /// The runtime's cheap random number source.
 pub(crate) fn rand64() -> u64 {
     use std::cell::Cell;
-    thread_local! {
+    this_thread! {
         static STATE: Cell<u64> = const { Cell::new(0) };
     }
     STATE.with(|s| {

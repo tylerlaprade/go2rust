@@ -407,7 +407,7 @@ struct BuildLock {
 
 static BUILD: BuildLock = BuildLock { owner: Mutex::new(None), free: Condvar::new() };
 
-thread_local! {
+this_thread! {
     static DEPTH: Cell<usize> = const { Cell::new(0) };
 }
 

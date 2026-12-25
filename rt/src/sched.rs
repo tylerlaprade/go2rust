@@ -157,7 +157,7 @@ pub struct Parker {
     woken: AtomicBool,
 }
 
-thread_local! {
+this_thread! {
     static PARKER: Arc<Parker> = Arc::new(Parker { wake: Condvar::new(), woken: AtomicBool::new(false) });
 }
 
@@ -202,7 +202,7 @@ enum Then {
     Free,
 }
 
-thread_local! {
+this_thread! {
     static WORKER: Cell<*const Worker> = const { Cell::new(std::ptr::null()) };
 }
 
@@ -416,7 +416,7 @@ pub struct ThreadPark {
     wake: Condvar,
 }
 
-thread_local! {
+this_thread! {
     static THREAD_PARK: Arc<ThreadPark> = Arc::new(ThreadPark { woken: Mutex::new(false), wake: Condvar::new() });
 }
 
@@ -917,7 +917,7 @@ impl Local {
     }
 }
 
-thread_local! {
+this_thread! {
     /// The state of a thread that runs Go code outside any goroutine: a
     /// timer's, iter.Pull's.
     static THREAD_LOCAL: Local = const { Local::new() };
@@ -965,7 +965,7 @@ pub struct Coro {
     exited: AtomicBool,
 }
 
-thread_local! {
+this_thread! {
     /// On a thread outside the workers, the coroutine context it runs,
     /// and the coroutine's goroutine: null when it runs its own context.
     static OFF_WORKER: Cell<(*mut Context, *mut G)> = const { Cell::new((std::ptr::null_mut(), std::ptr::null_mut())) };

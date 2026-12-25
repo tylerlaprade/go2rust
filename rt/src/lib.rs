@@ -9,6 +9,8 @@
 #[global_allocator]
 static COLLECTED: gc::Collected = gc::Collected;
 
+#[macro_use]
+mod this_thread;
 pub mod abi;
 mod bubble;
 pub mod chan;
