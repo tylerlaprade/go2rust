@@ -368,3 +368,51 @@ pub fn go_max_float<T: Into<f64> + Copy + PartialOrd>(a: T, b: T) -> T {
         a
     }
 }
+
+pub trait ArmFused: Copy {
+    fn mul_add(a: Self, b: Self, c: Self) -> Self;
+    fn mul_sub(a: Self, b: Self, c: Self) -> Self;
+    fn add_mul(c: Self, a: Self, b: Self) -> Self;
+    fn sub_mul(c: Self, a: Self, b: Self) -> Self;
+}
+
+macro_rules! arm_fused {
+    ($($f:ty),*) => {$(
+        impl ArmFused for $f {
+            #[inline(always)]
+            fn mul_add(a: $f, b: $f, c: $f) -> $f {
+                if cfg!(target_arch = "aarch64") { <$f>::mul_add(b, a, c) } else { a * b + c }
+            }
+            #[inline(always)]
+            fn mul_sub(a: $f, b: $f, c: $f) -> $f {
+                if cfg!(target_arch = "aarch64") { <$f>::mul_add(b, a, -c) } else { a * b - c }
+            }
+            #[inline(always)]
+            fn add_mul(c: $f, a: $f, b: $f) -> $f {
+                if cfg!(target_arch = "aarch64") { <$f>::mul_add(b, a, c) } else { c + a * b }
+            }
+            #[inline(always)]
+            fn sub_mul(c: $f, a: $f, b: $f) -> $f {
+                if cfg!(target_arch = "aarch64") { <$f>::mul_add(-b, a, c) } else { c - a * b }
+            }
+        }
+    )*};
+}
+arm_fused!(f32, f64);
+
+#[inline(always)]
+pub fn arm_mul_add<T: ArmFused>(a: T, b: T, c: T) -> T {
+    ArmFused::mul_add(a, b, c)
+}
+#[inline(always)]
+pub fn arm_mul_sub<T: ArmFused>(a: T, b: T, c: T) -> T {
+    ArmFused::mul_sub(a, b, c)
+}
+#[inline(always)]
+pub fn arm_add_mul<T: ArmFused>(c: T, a: T, b: T) -> T {
+    ArmFused::add_mul(c, a, b)
+}
+#[inline(always)]
+pub fn arm_sub_mul<T: ArmFused>(c: T, a: T, b: T) -> T {
+    ArmFused::sub_mul(c, a, b)
+}
