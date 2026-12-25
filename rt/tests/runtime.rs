@@ -709,9 +709,8 @@ fn dividing_by_constants_matches_the_processor() {
     check::<0xffff_ffff>();
 }
 
+#[cfg(unix)]
 fn threads() -> usize {
-    #[cfg(windows)]
-    return windows::threads();
     #[cfg(target_os = "linux")]
     return std::fs::read_dir("/proc/self/task").unwrap().count();
     #[cfg(target_os = "macos")]
@@ -723,7 +722,7 @@ fn threads() -> usize {
     }
 }
 
-fn threads_start_when_needed() {
+fn threads_start_when_needed(started: impl Fn() -> usize) {
     extern "C" {
         fn GC_get_parallel() -> i32;
     }
@@ -732,12 +731,13 @@ fn threads_start_when_needed() {
         std::hint::black_box(gort::gc::alloc_atomic(1 << 14));
     }
     assert!(gort::gc::collections() > collections);
-    assert_eq!(threads(), 1);
+    assert_eq!(unsafe { GC_get_parallel() }, 0);
+    assert_eq!(started(), 0);
     let live: Vec<Box<[usize; 64]>> = (0..1 << 13).map(|n| Box::new([n; 64])).collect();
     gort::gc::collect();
     std::hint::black_box(gort::gc::alloc_atomic(1));
     let helpers = unsafe { GC_get_parallel() } as usize;
-    assert_eq!(threads(), 1 + helpers);
+    assert_eq!(started(), helpers);
     if std::env::var_os("GC_MARKERS").is_none() && std::thread::available_parallelism().unwrap().get() > 1 {
         assert!(helpers > 0);
     }
@@ -748,10 +748,18 @@ fn threads_start_when_needed() {
 mod windows;
 
 fn main() {
+    #[cfg(windows)]
+    let initial = windows::threads();
     gort::gc::init();
     #[cfg(windows)]
-    windows::child();
-    threads_start_when_needed();
+    {
+        windows::child();
+        println!("process thread IDs at entry {initial:?}, after collector initialization {:?}", windows::threads());
+    }
+    #[cfg(windows)]
+    threads_start_when_needed(|| windows::threads().difference(&initial).count());
+    #[cfg(unix)]
+    threads_start_when_needed(|| threads() - 1);
     let tests: &[(&str, fn())] = &[
         #[cfg(windows)]
         ("windows_call_arguments", windows_call_arguments),

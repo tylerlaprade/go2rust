@@ -11,21 +11,28 @@ extern "C" {
     fn GC_get_abort_func() -> extern "C" fn(*const c_char);
 }
 
-pub fn threads() -> usize {
-    use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+pub fn threads() -> std::collections::BTreeSet<u32> {
+    use windows_sys::Win32::Foundation::{ERROR_NO_MORE_FILES, GetLastError, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::System::Diagnostics::ToolHelp::*;
     use windows_sys::Win32::System::Threading::GetCurrentProcessId;
+    let mut ids = std::collections::BTreeSet::new();
     unsafe {
-        let handle = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        let handle = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
         assert_ne!(handle, INVALID_HANDLE_VALUE);
         let snapshot = OwnedHandle::from_raw_handle(handle);
-        let mut process = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
-        assert_ne!(Process32FirstW(snapshot.as_raw_handle(), &mut process), 0);
-        while process.th32ProcessID != GetCurrentProcessId() {
-            assert_ne!(Process32NextW(snapshot.as_raw_handle(), &mut process), 0);
+        let mut thread = THREADENTRY32 { dwSize: std::mem::size_of::<THREADENTRY32>() as u32, ..Default::default() };
+        assert_ne!(Thread32First(snapshot.as_raw_handle(), &mut thread), 0);
+        loop {
+            if thread.th32OwnerProcessID == GetCurrentProcessId() {
+                ids.insert(thread.th32ThreadID);
+            }
+            if Thread32Next(snapshot.as_raw_handle(), &mut thread) == 0 {
+                assert_eq!(GetLastError(), ERROR_NO_MORE_FILES);
+                break;
+            }
         }
-        process.cntThreads as usize
     }
+    ids
 }
 
 pub fn child() {
