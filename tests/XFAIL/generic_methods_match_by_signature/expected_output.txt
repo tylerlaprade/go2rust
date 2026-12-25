@@ -1,0 +1,75 @@
+0 int 1 itself none true false true false false true false
+1 string s none itself false true false false false false true
+2 mine {2} none none false false false false false false false
+3 *int false none none false false false true false false false
+4 *mine false none none false false false false true false false
+5 []int [3] slice none false false false false false false false
+6 string h none itself false true false false false false true
+7 int 4 itself none true false true false false true false
+8 string x none itself false true false false false false true
+9 *mine false none none false false false false true false false
+10 *int false none none false false false true false false false
+11 none none none false false false false false false false
+12 nil none none false false false false false false false
+13 none none none false false false false false false false
+14 none none none false false false false false false false
+true false false
+true false false
+true false false
+true false false false
+true false false
+true false false
+true false false
+true false false false
+true false false
+true false false true false true false
+false true {k 9} text
+false true {3} bad
+false
+true true true true false false
+true false false true
+load interface conversion: *main.box[int] is not main.loadString: missing method Load
+7
+load int <nil>
+generic interface conversion: *main.box[int] is not main.loader[string]: missing method Load
+pointer interface conversion: *atomic.Pointer[main.mine] is not main.ptrLoader[int]: missing method Load
+value receiver interface conversion: main.box[int] is not main.loadInt: missing method Load
+two interface conversion: main.pair[string,int] is not interface { Key() string; Value() string }: missing method Value
+true false
+from interface interface conversion: *main.box[int] is not interface { Self() *main.box[string] }: missing method Self
+0 a in a [true false false false false false true true false false true true]
+0 a in b [false false false false false false false false false false false false]
+0 b in a [false false false false false false false false false false false false]
+0 b in b [true false false false false false true true false false true true]
+1 a in a [false true false false false false false false true false false false]
+1 a in b [false true false false false false false false true false false false]
+1 b in a [false true false false false false false false true false false false]
+1 b in b [false true false false false false false false true false false false]
+2 a in a [false false true false false false false false false false false true]
+2 a in b [false false false false false false false false false false false false]
+2 b in a [false false false false false false false false false false false false]
+2 b in b [false false true false false false false false false false false true]
+3 a in a [false false false true false false false false false false false false]
+3 a in b [false false false false false false false false false false false false]
+3 b in a [false false false false false false false false false false false false]
+3 b in b [false false false true false false false false false false false false]
+4 a in a [false false false false true false false false false true false true]
+4 a in b [false false false false false false false false false false false false]
+4 b in a [false false false false false false false false false false false false]
+4 b in b [false false false false true false false false false true false true]
+5 a in a [false false false false false true false false false false false false]
+5 a in b [false false false false false false false false false false false false]
+5 b in a [false false false false false false false false false false false false]
+5 b in b [false false false false false true false false false false false false]
+true false
+false false false
+false false false
+true false false
+false true true
+false false false
+false false false
+false false false
+false true
+true 14
+false
+true false

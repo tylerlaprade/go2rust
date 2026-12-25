@@ -534,7 +534,6 @@ fn made_descriptor(a: &AbiType) -> &'static Type {
         kind,
         given_size: a.size_,
         methods: &[],
-        mnames: &[],
         given_eq: None,
         given_hash: None,
         from_parts: std::sync::OnceLock::new(),
@@ -567,7 +566,7 @@ fn made_descriptor(a: &AbiType) -> &'static Type {
     t
 }
 
-struct Made;
+pub(crate) struct Made;
 
 #[cold]
 fn made_op() -> ! {
@@ -1237,8 +1236,8 @@ fn build_itab(inter: &'static Type, t: &'static Type) -> Option<&'static ITab> {
     // Built outside the table's lock: building abi data may ask for
     // other itabs.
     let mut fun = Vec::with_capacity(inter.imethods.len());
-    for m in inter.imethods {
-        match t.method_entry(m) {
+    for (k, m) in inter.imethods.iter().enumerate() {
+        match t.method_for(m, inter.itypes.get(k).copied()) {
             Some(e) => fun.push(e as *const crate::iface::Method as usize),
             None => {
                 fun = vec![0];

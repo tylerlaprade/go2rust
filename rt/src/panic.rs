@@ -128,7 +128,6 @@ pub static NATIVE_ERROR: Type = Type {
     kind: Kind::Pointer,
     given_size: 8,
     methods: &[Method { name: "Error() string", f: Wrapper::new(&(native_error_error as fn(Receiver) -> GoString)), typ: <fn(Receiver) -> GoString as crate::go::MethodFn>::func_type, bind: crate::go::bind_erased::<fn(Receiver) -> GoString> }],
-    mnames: &["Error() string"],
     given_eq: None,
     given_hash: None,
     from_parts: std::sync::OnceLock::new(),
@@ -941,7 +940,7 @@ pub fn goexit() -> ! {
 fn panic_text(v: &Iface) -> Vec<u8> {
     let Some(t) = v.t else { return b"nil".to_vec() };
     for name in ["Error() string", "String() string"] {
-        if t.method(name).is_some() {
+        if t.has_method(name) {
             return v.method::<fn(Receiver) -> GoString>(name)(v.receiver()).as_bytes().to_vec();
         }
     }
