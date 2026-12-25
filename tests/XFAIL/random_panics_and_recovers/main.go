@@ -64,7 +64,7 @@ func (w *world) step() {
 	case 9:
 		w.named()
 	case 10, 11:
-		w.ranges()
+		w.say("ranged %d", w.ranges())
 	case 12:
 		w.say("result %d", w.result())
 	case 13:
@@ -216,9 +216,15 @@ func (w *world) repanics() {
 }
 
 //go:noinline
-func (w *world) seq(n int) iter.Seq[int] {
+func (w *world) ended(result *int) {
+	*result++
+	w.say("seq end %d", *result)
+}
+
+//go:noinline
+func (w *world) seq(n int, result *int) iter.Seq[int] {
 	return func(yield func(int) bool) {
-		defer w.say("seq end")
+		defer w.ended(result)
 		if w.r.IntN(3) == 0 {
 			defer w.step()
 		}
@@ -231,33 +237,40 @@ func (w *world) seq(n int) iter.Seq[int] {
 	}
 }
 
-func (w *world) ranges() {
+func (w *world) ranges() (result int) {
 	id := w.next()
 	defer func() {
 		if w.r.IntN(2) == 0 {
 			w.say("range %d %v", id, recover())
 		}
 	}()
-	for i := range w.seq(1 + w.r.IntN(3)) {
+	for i := range w.seq(1+w.r.IntN(3), &result) {
 		defer func() { w.say("body %d.%d", id, i); w.step() }()
 		if w.r.IntN(4) == 0 {
-			for j := range w.seq(2) {
+			for j := range w.seq(2, &result) {
 				defer w.say("inner %d.%d.%d", id, i, j)
 				w.step()
 				if w.r.IntN(4) == 0 {
-					return
+					return 10 * w.next()
 				}
 			}
 		}
 		w.step()
-		if w.r.IntN(5) == 0 {
-			break
+		switch w.r.IntN(10) {
+		case 0:
+			return 100 * w.next()
+		case 1:
+			return
+		case 2:
+			result += 1000
 		}
 	}
+	return result
 }
 
 func (w *world) pulls() {
-	next, stop := iter.Pull(w.seq(2))
+	ended := 0
+	next, stop := iter.Pull(w.seq(2, &ended))
 	defer stop()
 	for {
 		v, ok := next()
