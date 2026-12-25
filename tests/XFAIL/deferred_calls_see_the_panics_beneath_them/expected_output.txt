@@ -1,0 +1,17 @@
+first 1 three:37
+second 2 three.func2:34 three:37
+third 3 three.func2.1:31 three.func2:34 three:37
+three c
+inner recovered 4 recoverInside.func1.1.1:44 recoverInside.func1.1:45 recoverInside.func1:46 recoverInside:52
+inner done 2 recoverInside.func1:47 recoverInside:52
+assignment to entry in nil map
+outer recovered 2 recoverInside.func1:49 recoverInside:52
+after 1 recoverInside:53
+replaced 3 replaced.func1:57 replaced.func2:62 replaced:64
+runtime error: invalid memory address or nil pointer dereference
+leave 5 (*walker).leave:79 (*walker).walk:72 (*walker).walk:75 (*walker).walk:75 (*walker).walk:75
+leave 5 (*walker).leave:79 (*walker).walk:72 (*walker).walk:75 (*walker).walk:75 (*walker).walk:75
+leave 3 (*walker).leave:79 (*walker).walk:76 (*walker).walk:75
+leave 2 (*walker).leave:79 (*walker).walk:76
+caught 2 rethrow.func2:90 rethrow:93
+rethrown 3 rethrow.func1:87 rethrow.func2:91 rethrow:93

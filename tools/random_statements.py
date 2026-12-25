@@ -63,9 +63,14 @@ func sum(v ...int) int {
 }
 
 func where(name string) {
-	if recover() == nil {
+	err := recover()
+	if err == nil {
 		fmt.Println(name, "returned")
 		return
+	}
+	kind := ".panic"
+	if strings.Contains(fmt.Sprint(err), "nil pointer dereference") {
+		kind = ".nil"
 	}
 	pcs := make([]uintptr, 40)
 	frames := runtime.CallersFrames(pcs[:runtime.Callers(1, pcs)])
@@ -73,11 +78,11 @@ func where(name string) {
 		var f runtime.Frame
 		f, more = frames.Next()
 		if f.Function == "main."+name {
-			fmt.Println(name+".panic", f.Line, f.Line > 0)
+			fmt.Println(name+kind, f.Line, f.Line > 0, err)
 			return
 		}
 	}
-	fmt.Println(name+".panic", 0, false)
+	fmt.Println(name+kind, 0, false, err)
 }
 """
 PANICS = [

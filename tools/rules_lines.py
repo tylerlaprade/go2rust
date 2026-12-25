@@ -19,6 +19,7 @@ FUNCTIONS = 100
 STATEMENTS = 200
 DEEPEST = 2
 MOST_UNKNOWN = 0.12
+MOST_REORDERED = 0.01
 
 PREAMBLE = """package main
 
@@ -299,17 +300,29 @@ def program(seed: int, count: int) -> str:
     return "\n".join([PREAMBLE, *lines, "func main() {", *indent(main), "}", ""])
 
 
-def compare(want: str, got: str) -> tuple[Counter[str], list[str]]:
+def without_line(printed: str) -> str:
+    words = printed.split(" ", 3)
+    return " ".join([words[0], "0", "false", *words[3:]])
+
+
+def compare(
+    want: str, got: str, unoptimized: str = ""
+) -> tuple[Counter[str], list[str]]:
     counts: Counter[str] = Counter()
     wrong = []
     expected, printed = want.splitlines(), got.splitlines()
+    either_order = {
+        line for line in unoptimized.splitlines() if line.split()[0].endswith(".nil")
+    }
     if len(expected) != len(printed):
         wrong.append(f"Go printed {len(expected)} lines, Rust {len(printed)}")
     for go, rust in zip(expected, printed, strict=False):
         if go == rust:
             counts["same"] += 1
-        elif rust == f"{go.split()[0]} 0 false":
+        elif rust == without_line(go):
             counts["unknown"] += 1
+        elif rust in either_order and without_line(rust) == without_line(go):
+            counts["reordered"] += 1
         else:
             counts["wrong"] += 1
             wrong.append(f"Go    {go}\n  Rust  {rust}")
@@ -318,8 +331,10 @@ def compare(want: str, got: str) -> tuple[Counter[str], list[str]]:
 
 def same_lines(name: str, text: str, translator: Path, work: Path) -> bool:
     truth, built = build(name, text, translator, work)
-    want, got = (run([exe], exe.parent) for exe in (truth, built))
-    counts, wrong = compare(want, got)
+    unoptimized = truth.with_stem(f"{truth.stem}-unoptimized")
+    run(["go", "build", "-gcflags=-N", "-o", unoptimized, "."], work / "go" / name)
+    want, got, slow = (run([exe], exe.parent) for exe in (truth, built, unoptimized))
+    counts, wrong = compare(want, got, slow)
     print(f"{name}: {dict(counts)}", flush=True)
     for line in wrong[:20]:
         print(f"  {line}")
@@ -327,6 +342,7 @@ def same_lines(name: str, text: str, translator: Path, work: Path) -> bool:
         not wrong
         and counts["same"] > 0
         and counts["unknown"] <= MOST_UNKNOWN * sum(counts.values())
+        and counts["reordered"] <= MOST_REORDERED * sum(counts.values())
     )
 
 
