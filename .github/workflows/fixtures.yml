@@ -50,6 +50,20 @@ jobs:
         if: ${{ !cancelled() && inputs.random-cases }}
         timeout-minutes: 8
         run: python3 tools/rules_order.py --seed "${{ github.run_id }}"
+      - name: Keep the destructors that random programs skip
+        if: ${{ !cancelled() && inputs.random-cases && inputs.skipped-drops }}
+        env:
+          GO2RUST_REPORT_SKIPPED_DROPS: 1
+          GO2RUST_SKIPPED_DROPS_FILE: ${{ runner.temp }}/frames.txt
+        run: |
+          python3 tools/rules_order.py --seed "${{ github.run_id }}"
+          cargo run -q --locked --manifest-path tools/skipped_drops/Cargo.toml -- "$GO2RUST_SKIPPED_DROPS_FILE" > printed.txt
+          sed "s|\$|\trandom orders|" printed.txt > "$RUNNER_TEMP/drops.txt"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && inputs.random-cases && inputs.skipped-drops }}
+        with:
+          name: skipped-drops-random
+          path: ${{ runner.temp }}/drops.txt
       - name: Calls, returns and panics in random functions report the same lines as Go
         if: ${{ !cancelled() && inputs.random-cases }}
         timeout-minutes: 8
