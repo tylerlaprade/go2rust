@@ -9811,6 +9811,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/copied_map_iterators_keep_their_entries"
 }
 
+@test "XFAIL: crash_reports_for_nil_pointers_and_stack_overflows" {
+    run_xfail_test "tests/XFAIL/crash_reports_for_nil_pointers_and_stack_overflows"
+}
+
 @test "XFAIL: cross_file_nil_receiver_helper_qualification" {
     run_xfail_test "tests/XFAIL/cross_file_nil_receiver_helper_qualification"
 }
