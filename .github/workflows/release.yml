@@ -53,6 +53,10 @@ jobs:
         run: >-
           tools/rules_fixtures.sh
           goroutines_run_beside_one_collecting_in_a_loop
+          XFAIL/similar_statements_report_their_own_lines
+          XFAIL/identical_functions_and_tails_report_their_own_lines
+          XFAIL/deferred_calls_report_the_return_line
+          XFAIL/generic_closures_and_range_bodies_report_go_lines
           channel_close_and_select_semantics
           channel_range_values_changed_in_their_bodies
           disjoint_pointer_projections

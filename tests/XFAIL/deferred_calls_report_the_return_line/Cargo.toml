@@ -1,0 +1,11 @@
+[package]
+name = "deferred_calls_report_the_return_line"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "deferred_calls_report_the_return_line"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
