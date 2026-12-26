@@ -14,35 +14,21 @@ Translated programs must build and run on every [supported target](#supported-ta
 ## Usage
 
 ```bash
+# Install the garbage collector that translated programs use
+brew install bdw-gc pkgconf              # macOS
+sudo apt install libgc-dev pkg-config    # Debian and Ubuntu
+
 # Build the transpiler
-go build -o go2rust ./go
+go build -o go2rust ./cmd/go2rust-rules
 
-# Transpile a Go file
-./go2rust input.go > output.rs
-
-# Write the Rust (main.rs, Cargo.toml, vendor/) into another directory
-./go2rust --output-dir /tmp/out ./tests/hello_world
-
-# Run tests
-./test.sh
-
-# Check that the self-transpiled Rust builds
-CARGO_BUILD_JOBS=1 CARGO_INCREMENTAL=0 RUSTFLAGS=-Awarnings ./self_transpile_check.sh --cargo-check
-
-# Behavior gate: build the self-transpiled Rust transpiler and run the fixture
-# suite against that generated binary in a copied test workspace.
-CARGO_BUILD_JOBS=1 CARGO_INCREMENTAL=0 RUSTFLAGS=-Awarnings ./self_transpile_check.sh --behavior-suite
+# Transpile the Go program in a folder into a Rust crate, and run it
+./go2rust ./tests/hello_world /tmp/hello
+(cd /tmp/hello && cargo run)
 ```
 
-The self-transpile `cargo check` gate only proves that generated Rust compiles.
-The behavior gate is the required self-hosting acceptance check: the generated
-Rust transpiler must run the fixture suite and produce the same outputs as the
-Go implementation.
+On Windows, follow [these steps](#trying-the-rule-emitter-on-windows) instead.
 
-Current status: the generated Rust transpiler builds and runs the copied
-behavior suite, but self-hosting is not complete — not every fixture yet
-produces matching output through the generated binary. Run the behavior gate
-above for the current state.
+For now, the output folder holds only the program's `main` package. The other packages are in go2rust's cache folder and the runtime is in `rt/` here, and the output doesn't build without both.
 
 ### The rule emitter (`cmd/go2rust-rules`)
 
@@ -109,12 +95,8 @@ Go's in a stack trace or `runtime.FuncForPC`: where Go inlines the function
 around it, Go can say `main.main.func1.func1` for `main.main.func1.1`.
 
 ```bash
-go build -o go2rust-rules ./cmd/go2rust-rules
-./go2rust-rules -runtime rt -cache /tmp/go2rust-cache ./tests/hello_world /tmp/hello
-(cd /tmp/hello && cargo run)
-
 # Build tags come from GOFLAGS, as for go build
-GOFLAGS=-tags=<tag,...> ./go2rust-rules -runtime rt <dir> <output dir>
+GOFLAGS=-tags=<tag,...> ./go2rust <dir> <output dir>
 
 # One system's translation builds and runs on the others
 tools/rules_cross.sh translate <dir>
@@ -225,28 +207,7 @@ variable is made from them with `include_bytes!`.
 
 ### External Package Handling
 
-Go2Rust provides four modes for handling external package imports:
-
-1. **`transpile` (default)**: Recursively transpiles all dependencies to Rust
-   - Pure Rust output with no Go runtime dependency
-   - Currently in development
-   - Uses one workspace wrapper policy across the root package and transpiled dependencies
-   - Emits shared stdlib stand-ins and shared helper types in `vendor/go2rust_stdlib_stubs` so dependency crates agree on imported stdlib type identities
-
-2. **`stub`**: Generates stub implementations for external packages
-   - Creates placeholder Rust modules with helpful TODO comments
-   - Allows you to manually implement or use Rust equivalents
-   - Useful when automatic transpilation fails or when you want custom implementations
-   - Stub files are generated in `vendor/` directory
-
-3. **`ffi`**: Generates FFI bridge to call Go libraries from Rust
-   - Keeps Go packages as-is and generates bindings
-   - Useful for packages with cgo or complex dependencies
-   - Currently in development
-
-4. **`none`**: Fails if external packages are imported
-   - Useful for simple, self-contained programs
-   - Ensures no external dependencies
+The packages a program imports are transpiled with it, each into a Rust crate of its own. Files that use cgo are left out, and some packages with assembly [don't build yet](https://github.com/tylerlaprade/go2rust/issues/762).
 
 ## Example
 
@@ -271,39 +232,42 @@ func main() {
 }
 ```
 
-**Output (Rust) - Single-threaded code:**
+**Output (Rust):**
 
 ```rust
-use std::cell::{RefCell};
-use std::rc::{Rc};
+// Translated from Go by go2rust.
 
-pub fn get_greeting() -> Rc<RefCell<Option<String>>> {
-    Rc::new(RefCell::new(Some("Hello, World!".to_string())))
+use super::*;
+use go_fmt as fmt;
+use gort::prelude::*;
+
+pub fn GetGreeting() -> GoString {
+    return GoString::lit("Hello, World!");
 }
 
-pub fn get_year() -> i64 {
-    2024
+pub fn GetYear() -> isize {
+    return 2024isize;
 }
 
-fn main() {
-    println!("{}", format!("{}", (*get_greeting().borrow().as_ref().unwrap())));
-    eprintln!("{}", format!("{}", get_year()));
+pub fn main_go() {
+    fmt::Println(Variadic(gort::Slice::from(vec![Iface::new(GetGreeting())])));
+    go_print(
+        &[&{
+            let t1 = GetYear();
+            t1
+        } as &dyn gort::Printable] as &[&dyn gort::Printable],
+        true,
+    );
 }
 ```
 
-When the transpiler detects concurrency (goroutines, channels, or async stdlib calls), it automatically uses `Arc<Mutex<Option<T>>>` instead for thread safety.
-
 ## Philosophy
 
-This transpiler uses a "make it work first, optimize later" approach. Most Go values are wrapped for safety, but the wrapper type depends on concurrency needs:
-
-- **Single-threaded code**: Uses `Rc<RefCell<Option<T>>>` for better performance
-- **Concurrent code**: Uses `Arc<Mutex<Option<T>>>` for thread safety
-- **Predeclared Copy scalar return slots**: Function boundaries can use bare Rust scalars such as `i32` or `bool` once `go/types` proves the result type
-
-This ensures semantic correctness for ANY Go program, even edge cases like taking the address of function parameters. The generated code is verbose but correct. Users can optimize later.
+This transpiler uses a "make it work first, optimize later" approach. Apart from the differences listed above, the generated code does what the Go did, and users can optimize it later.
 
 ## Progress Tracking
+
+The tables below describe the old translator in `go/`, which is being removed.
 
 ### Go Keywords (25 total)
 
