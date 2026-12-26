@@ -30,7 +30,7 @@ func (e *Emitter) funcDecl(d *ast.FuncDecl) string {
 		// and drops it.
 		return ""
 	}
-	if d.Body == nil || panicsWith(d, `"unreachable; must be intrinsicified"`) {
+	if d.Body == nil || panicsWith(d, `"unreachable; must be intrinsicified"`) || isAnInstruction(e.pkg.Path(), d) {
 		return e.nativeFunc(d)
 	}
 	fn := e.facts.Funcs[d]
@@ -93,6 +93,29 @@ func (e *Emitter) isEscapeIntrinsic(d *ast.FuncDecl) bool {
 		return false
 	}
 	return panicsWith(d, `"intrinsic"`)
+}
+
+func isAnInstruction(path string, d *ast.FuncDecl) bool {
+	if d.Recv != nil {
+		return false
+	}
+	switch path {
+	case "math":
+		switch d.Name.Name {
+		case "Abs", "FMA", "Round", "RoundToEven", "sqrt",
+			"Float32bits", "Float32frombits", "Float64bits", "Float64frombits":
+			return true
+		}
+	case "math/bits":
+		switch d.Name.Name {
+		case "Add64", "Mul64", "Sub64",
+			"Len", "Len8", "Len16", "Len32", "Len64",
+			"OnesCount", "OnesCount8", "OnesCount16", "OnesCount32", "OnesCount64",
+			"TrailingZeros", "TrailingZeros8", "TrailingZeros16", "TrailingZeros32", "TrailingZeros64":
+			return true
+		}
+	}
+	return false
 }
 
 func panicsWith(d *ast.FuncDecl, message string) bool {
