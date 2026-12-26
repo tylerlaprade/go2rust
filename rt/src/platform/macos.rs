@@ -189,37 +189,82 @@ extern "C" {
 struct VectorRegisters([u32; 611]);
 
 #[cfg(target_arch = "aarch64")]
-const FLAVORS_WITH_VECTOR_REGISTERS: [(c_int, usize); 1] = {
-    const ARM_NEON_STATE64: c_int = 17;
-    [(ARM_NEON_STATE64, 132)]
-};
-#[cfg(target_arch = "x86_64")]
-const FLAVORS_WITH_VECTOR_REGISTERS: [(c_int, usize); 3] = {
-    const X86_FLOAT_STATE64: c_int = 5;
-    const X86_AVX_STATE64: c_int = 17;
-    const X86_AVX512_STATE64: c_int = 20;
-    [(X86_AVX512_STATE64, 611), (X86_AVX_STATE64, 211), (X86_FLOAT_STATE64, 131)]
-};
-
-#[cfg(target_arch = "aarch64")]
 const WORDS_OF_LOW_VECTOR_REGISTERS: Range<usize> = 0..128;
 #[cfg(target_arch = "x86_64")]
 const WORDS_OF_LOW_VECTOR_REGISTERS: Range<usize> = 42..106;
 const FIRST_WORD_OF_WIDER_VECTOR_REGISTERS: usize = 147;
 
+const KERN_FAILURE: c_int = 5;
+const KERN_ABORTED: c_int = 14;
+
+#[derive(Debug, PartialEq)]
+struct Unreadable {
+    state: c_int,
+    why: c_int,
+}
+
+fn read_when_ready(state: c_int, words: usize, not_ready: &[c_int], read: &mut impl FnMut(c_int, usize) -> Result<usize, c_int>) -> Result<usize, Unreadable> {
+    const LONGEST_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+    let mut first_try = None;
+    loop {
+        match read(state, words) {
+            Ok(known) => return Ok(known),
+            Err(why) if not_ready.contains(&why) && first_try.get_or_insert_with(std::time::Instant::now).elapsed() < LONGEST_WAIT => std::thread::yield_now(),
+            Err(why) => return Err(Unreadable { state, why }),
+        }
+    }
+}
+
+#[cfg(target_arch = "aarch64")]
+fn read_vector_registers(read: &mut impl FnMut(c_int, usize) -> Result<usize, c_int>) -> Result<usize, Unreadable> {
+    const ARM_NEON_STATE64: c_int = 17;
+    read_when_ready(ARM_NEON_STATE64, 132, &[KERN_ABORTED], read)
+}
+
+#[cfg(target_arch = "x86_64")]
+fn read_vector_registers(read: &mut impl FnMut(c_int, usize) -> Result<usize, c_int>) -> Result<usize, Unreadable> {
+    read_intel_vector_registers(std::arch::is_x86_feature_detected!("avx"), read)
+}
+
+#[cfg(any(target_arch = "x86_64", test))]
+fn read_intel_vector_registers(has_avx: bool, read: &mut impl FnMut(c_int, usize) -> Result<usize, c_int>) -> Result<usize, Unreadable> {
+    const X86_FLOAT_STATE64: c_int = 5;
+    const X86_AVX_STATE64: c_int = 17;
+    const X86_AVX512_STATE64: c_int = 20;
+    const NOT_SAVED_YET: c_int = KERN_FAILURE;
+    const NONE_IN_THIS_THREAD: c_int = KERN_FAILURE;
+    if !has_avx {
+        return read_when_ready(X86_FLOAT_STATE64, 131, &[KERN_ABORTED, NOT_SAVED_YET], read);
+    }
+    let saved = read_when_ready(X86_AVX_STATE64, 211, &[KERN_ABORTED, NOT_SAVED_YET], read)?;
+    match read_when_ready(X86_AVX512_STATE64, 611, &[KERN_ABORTED], read) {
+        Err(Unreadable { why: NONE_IN_THIS_THREAD, .. }) => Ok(saved),
+        wider => wider,
+    }
+}
+
+fn cannot_read_vector_registers(Unreadable { state, why }: Unreadable) -> ! {
+    use std::io::Write;
+    let mut message = [0; 160];
+    let mut rest = &mut message[..];
+    let _ = writeln!(rest, "fatal error: go2rust: cannot read a stopped thread's vector registers: error {why} for state {state}");
+    let unused = rest.len();
+    crate::print::write_fd(2, &message[..message.len() - unused]);
+    std::process::abort()
+}
+
 pub(crate) fn each_vector_register_of_stopped_threads(each: &mut dyn FnMut(*mut u8, *mut u8)) {
     let collecting = unsafe { libc::pthread_mach_thread_np(libc::pthread_self()) };
     let mut registers = VectorRegisters([0; 611]);
     for thread in stoppable_threads().map(|thread| thread.port.get()).filter(|thread| *thread != collecting) {
-        let known = FLAVORS_WITH_VECTOR_REGISTERS.iter().find_map(|&(flavor, words)| {
+        let known = read_vector_registers(&mut |state, words| {
             let mut words = words as u32;
-            let read = unsafe { thread_get_state(thread, flavor, registers.0.as_mut_ptr(), &mut words) } == 0;
-            read.then_some(words as usize)
-        });
-        let Some(known) = known else {
-            crate::print::write_fd(2, b"fatal error: go2rust: cannot read a stopped thread's vector registers\n");
-            std::process::abort()
-        };
+            match unsafe { thread_get_state(thread, state, registers.0.as_mut_ptr(), &mut words) } {
+                0 => Ok(words as usize),
+                why => Err(why),
+            }
+        })
+        .unwrap_or_else(|unreadable| cannot_read_vector_registers(unreadable));
         let low = registers.0[WORDS_OF_LOW_VECTOR_REGISTERS].as_mut_ptr_range();
         each(low.start.cast(), low.end.cast());
         if known > FIRST_WORD_OF_WIDER_VECTOR_REGISTERS {
@@ -227,5 +272,42 @@ pub(crate) fn each_vector_register_of_stopped_threads(each: &mut dyn FnMut(*mut 
             let wider = registers.0[FIRST_WORD_OF_WIDER_VECTOR_REGISTERS - 1..known - 1].as_mut_ptr_range();
             each(wider.start.cast(), wider.end.cast())
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read_from(has_avx: bool, answers: &[(c_int, Result<usize, c_int>)]) -> Result<usize, Unreadable> {
+        let mut answers = answers.iter();
+        let known = read_intel_vector_registers(has_avx, &mut |state, _| {
+            let (asked, answer) = answers.next().expect("one read too many");
+            assert_eq!(state, *asked);
+            *answer
+        });
+        assert_eq!(answers.next(), None);
+        known
+    }
+
+    #[test]
+    fn registers_not_saved_yet_are_read_again() {
+        assert_eq!(read_from(true, &[(17, Err(5)), (17, Err(5)), (17, Ok(211)), (20, Err(5))]), Ok(211));
+        assert_eq!(read_from(true, &[(17, Err(5)), (17, Ok(211)), (20, Ok(611))]), Ok(611));
+        assert_eq!(read_from(false, &[(5, Err(5)), (5, Ok(131))]), Ok(131));
+    }
+
+    #[test]
+    fn an_interrupted_read_is_made_again() {
+        assert_eq!(read_from(true, &[(17, Err(14)), (17, Ok(211)), (20, Err(14)), (20, Ok(611))]), Ok(611));
+        assert_eq!(read_from(true, &[(17, Ok(211)), (20, Err(14)), (20, Err(5))]), Ok(211));
+        assert_eq!(read_from(false, &[(5, Err(14)), (5, Ok(131))]), Ok(131));
+    }
+
+    #[test]
+    fn any_other_failure_is_reported() {
+        assert_eq!(read_from(true, &[(17, Err(4))]), Err(Unreadable { state: 17, why: 4 }));
+        assert_eq!(read_from(true, &[(17, Ok(211)), (20, Err(4))]), Err(Unreadable { state: 20, why: 4 }));
+        assert_eq!(read_from(false, &[(5, Err(37))]), Err(Unreadable { state: 5, why: 37 }));
     }
 }
