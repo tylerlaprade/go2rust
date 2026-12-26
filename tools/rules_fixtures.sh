@@ -8,6 +8,7 @@
 #   RULES_WORK   working directory (default: $TMPDIR/go2rust-rules-fixtures)
 #   RULES_JOBS   cargo jobs (default: number of processors)
 #   RULES_PROFILE  cargo profile, such as release (default: dev)
+#   RULES_TIMEOUT  how long each program may run (default: 30s)
 #
 set -u
 repo=$(cd "$(dirname "$0")/.." && pwd)
@@ -82,7 +83,7 @@ for name in "$@"; do
     exe="$work/target/$built/$crate"
     export GO2RUST_SKIPPED_DROPS_FILE="$log/frames.txt"
     rm -f "$log/frames.txt"
-    if "$go_truth" -program "$exe" -printed "$log/got.txt" -timeout 30s "$src" > "$log/run.txt" 2>&1; then
+    if "$go_truth" -program "$exe" -printed "$log/got.txt" -timeout "${RULES_TIMEOUT:-30s}" "$src" > "$log/run.txt" 2>&1; then
         echo "$name ok"
         ok=$((ok + 1))
     else
