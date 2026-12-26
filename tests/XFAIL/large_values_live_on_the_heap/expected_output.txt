@@ -1,0 +1,10 @@
+4 3
+4 5
+evaluated 1
+evaluated 2
+evaluated 3
+1 4 2 9 3 0 in
+[x y] [z ] true
+4 0
+4 8
+runtime error: invalid memory address or nil pointer dereference 4
