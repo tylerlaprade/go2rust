@@ -149,7 +149,7 @@ jobs:
           XFAIL/generic_methods_match_by_signature
           XFAIL/unsigned_indexes_past_the_largest_int
           XFAIL/uintptr_is_not_uint
-          XFAIL/type_parameters_passed_to_wider_constraints
+          type_parameters_passed_to_wider_constraints
           XFAIL/range_functions_misused
           XFAIL/map_entries_and_range_targets_in_order
           XFAIL/range_function_targets_before_the_check
