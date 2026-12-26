@@ -22,6 +22,7 @@ pub mod godebug;
 pub mod iface;
 #[cfg(not(go_recovers_by_unwinding))]
 mod landing;
+mod labels;
 pub mod lines;
 pub mod map;
 pub mod mem;
