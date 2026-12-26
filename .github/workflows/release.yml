@@ -11,6 +11,8 @@ on:
       - "order/**"
       - "rt/**"
       - "tools/rules_fixtures.sh"
+      - "tools/processor_limits.sh"
+      - "tools/processor_limits/**"
       - "go.mod"
       - ".github/actions/rules-setup/**"
       - ".github/workflows/release.yml"
@@ -24,6 +26,8 @@ on:
       - "order/**"
       - "rt/**"
       - "tools/rules_fixtures.sh"
+      - "tools/processor_limits.sh"
+      - "tools/processor_limits/**"
       - "go.mod"
       - ".github/actions/rules-setup/**"
       - ".github/workflows/release.yml"
@@ -142,6 +146,15 @@ jobs:
         run: python3 tools/rules_lines.py --without-flags
       - name: Edited, formatted and renamed Rust reports right Go lines or none
         run: python3 tools/changed_rust.py
+
+  processor-limits:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: Programs under a processor limit count processors as Go's do
+        run: tools/processor_limits.sh
 
   runtime:
     if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
