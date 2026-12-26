@@ -300,7 +300,8 @@ fn main() {
 
     let (mut home, mut err) = os::getwd();
     println!("{} {}", format!("{}", "home".to_string()), format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
-    let mut root = path_filepath::join(Arc::new(GoCell::new(Some(vec![{ let __arg_value = ({ let __v = (*home.lock().unwrap().as_ref().unwrap()).clone(); __v }); __arg_value }, "long".to_string()]))));
+    let (mut root, __tmp_1) = os::mkdir_temp("".to_string(), "long".to_string()); let __moved_tmp_1 = { let mut __guard = __tmp_1.lock().unwrap(); __guard.take() }; *err.lock().unwrap() = __moved_tmp_1;;
+    println!("{} {}", format!("{}", "root".to_string()), format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
     let mut deep = { let __owned = root.lock().unwrap().as_ref().unwrap().clone(); Arc::new(GoCell::new(Some(__owned))) };
     for (_, __range_c) in "abcdef".to_string().char_indices() {
         let c = __range_c as i32;
