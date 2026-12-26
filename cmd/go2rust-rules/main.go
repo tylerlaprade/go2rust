@@ -167,7 +167,7 @@ func (t *translator) program(outDir string) error {
 			return err
 		}
 	}
-	t.runtimeSources, t.roots, t.shared, t.infos = nil, nil, nil, nil
+	t.runtimeSources, t.roots, t.shared, t.infos, t.open = nil, nil, nil, nil, nil
 	t.parsed.Clear()
 	return nil
 }
@@ -248,6 +248,7 @@ type translator struct {
 	parsed         sync.Map
 	infos          map[*types.Package]*types.Info
 	inlineBudget   int
+	open           *loopsLeftOpen
 }
 
 // pushedLinknames are the functions a package implements for another
@@ -407,6 +408,10 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 		return "", err
 	}
 	// gc's order of calls and reads, made explicit in the Go first.
+	if t.open == nil {
+		t.open = loopsGcLeavesOpen(slices.Concat(t.roots, t.shared))
+	}
+	deferLines := deferLinesOf(p, t.open)
 	order.Package(p.TypesInfo, p.Types, p.Syntax)
 	t.roundedTwice = append(t.roundedTwice, t.sums.roundOnce(p)...)
 	f := facts.Compute(p.TypesInfo, p.Syntax)
@@ -418,7 +423,7 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 		// gc names a command's functions main.f, whatever its path.
 		symbols = "main"
 	}
-	c.funcs = nameFuncs(symbols, p.Syntax, p.TypesInfo)
+	c.funcs = nameFuncs(symbols, p.Syntax, p.TypesInfo, deferLines)
 	tables := ""
 	for i, file := range p.Syntax {
 		name := moduleName(p.CompiledGoFiles[i])

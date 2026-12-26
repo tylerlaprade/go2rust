@@ -8,6 +8,7 @@ import (
 
 	"go2rust/facts"
 	"go2rust/rules"
+	"golang.org/x/tools/go/packages"
 )
 
 const (
@@ -23,33 +24,82 @@ const (
 	deferLineUnknown
 )
 
-func deferLineOf(info *types.Info, typ *ast.FuncType, body *ast.BlockStmt) deferLine {
-	results := typ.Results.NumFields() > 0
-	looping := map[string]bool{}
-	labels := gcExits{info: info, passedLabels: map[string]bool{}, loopingLabels: looping}
-	labels.stmts(body.List, false)
-	c := gcExits{info: info, results: results, passedLabels: map[string]bool{}, loopingLabels: looping}
-	c.stmts(body.List, false)
+type gcLoop int
+
+const (
+	gcOutsideLoops gcLoop = iota
+	gcMayBeInLoop
+	gcInLoop
+)
+
+func deferLinesOf(p *packages.Package, open *loopsLeftOpen) map[token.Pos]deferLine {
+	lines := map[token.Pos]deferLine{}
+	seen := open.seenFrom(p)
+	add := func(typ *ast.FuncType, body *ast.BlockStmt) {
+		if body != nil && defers(body) {
+			lines[body.Lbrace] = deferLineOf(p.TypesInfo, typ, body, seen)
+		}
+	}
+	for _, file := range p.Syntax {
+		ast.Inspect(file, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.FuncDecl:
+				add(n.Type, n.Body)
+			case *ast.FuncLit:
+				add(n.Type, n.Body)
+			}
+			return true
+		})
+	}
+	return lines
+}
+
+func defers(body *ast.BlockStmt) bool {
+	found := false
+	ast.Inspect(body, func(n ast.Node) bool {
+		switch n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.DeferStmt:
+			found = true
+		}
+		return !found
+	})
+	return found
+}
+
+func deferLineOf(info *types.Info, typ *ast.FuncType, body *ast.BlockStmt, open *loopsLeftOpen) deferLine {
+	c, _ := exitsOf(info, typ, body, open)
 	switch {
-	case c.deferRepeats, c.defers > gcMaxOpenDefers, c.defers*c.returns > gcMaxOpenDefersTimesReturn:
+	case c.defersIn == gcInLoop, c.defers > gcMaxOpenDefers, c.defers*c.returns > gcMaxOpenDefersTimesReturn:
 		return deferLineBrace
-	case c.resultsLeaveInRange || !resultsStayOnStack(info, typ, body):
+	case c.defersIn == gcMayBeInLoop, c.resultsLeaveInRange, !resultsStayOnStack(info, typ, body):
 		return deferLineUnknown
 	}
 	return deferLineReturn
 }
 
+func exitsOf(info *types.Info, typ *ast.FuncType, body *ast.BlockStmt, open *loopsLeftOpen) (c gcExits, end gcLoop) {
+	looping := map[string]bool{}
+	labels := gcExits{info: info, open: open, passedLabels: map[string]bool{}, loopingLabels: looping}
+	labels.stmts(body.List, gcOutsideLoops)
+	c = gcExits{info: info, open: open, results: typ.Results.NumFields() > 0, passedLabels: map[string]bool{}, loopingLabels: looping}
+	end = c.stmts(body.List, gcOutsideLoops)
+	return c, end
+}
+
 type gcExits struct {
 	info                *types.Info
+	open                *loopsLeftOpen
 	results             bool
 	passedLabels        map[string]bool
 	loopingLabels       map[string]bool
 	defers, returns     int
-	deferRepeats        bool
+	defersIn            gcLoop
 	resultsLeaveInRange bool
 }
 
-func (c *gcExits) stmts(list []ast.Stmt, inLoop bool) {
+func (c *gcExits) stmts(list []ast.Stmt, in gcLoop) gcLoop {
 	lastLabel := -1
 	for i, s := range list {
 		if _, ok := s.(*ast.LabeledStmt); ok {
@@ -58,67 +108,122 @@ func (c *gcExits) stmts(list []ast.Stmt, inLoop bool) {
 	}
 	dead := false
 	for i, s := range list {
-		label, labeled := s.(*ast.LabeledStmt)
-		if dead && i > lastLabel && !labeled {
+		if _, labeled := s.(*ast.LabeledStmt); dead && i > lastLabel && !labeled {
 			continue
 		}
-		inLoop = inLoop || labeled && c.loopingLabels[label.Label.Name]
-		c.stmt(s, inLoop)
+		in = c.stmt(s, in)
 		dead = c.terminates(s)
 	}
+	return in
 }
 
-func (c *gcExits) stmt(s ast.Stmt, inLoop bool) {
+func (c *gcExits) stmt(s ast.Stmt, in gcLoop) gcLoop {
 	switch s := s.(type) {
+	case nil:
 	case *ast.BlockStmt:
-		c.stmts(s.List, inLoop)
+		return c.stmts(s.List, in)
 	case *ast.LabeledStmt:
 		c.passedLabels[s.Label.Name] = true
-		c.stmt(s.Stmt, inLoop)
+		if c.loopingLabels[s.Label.Name] {
+			in = gcInLoop
+		}
+		return c.stmt(s.Stmt, in)
 	case *ast.IfStmt:
+		in = c.exprs(c.stmt(s.Init, in), s.Cond)
 		always, never := c.static(s.Cond)
-		if !never {
-			c.stmts(s.Body.List, inLoop)
+		switch {
+		case always:
+			return c.stmts(s.Body.List, in)
+		case never:
+			return c.stmt(s.Else, in)
 		}
-		if s.Else != nil && !always {
-			c.stmt(s.Else, inLoop)
-		}
+		c.stmts(s.Body.List, in)
+		c.stmt(s.Else, in)
 	case *ast.ForStmt:
+		in = c.stmt(s.Init, in)
 		if s.Cond != nil {
+			in = c.exprs(in, s.Cond)
 			if _, never := c.static(s.Cond); never {
-				return
+				return in
 			}
 		}
-		c.stmts(s.Body.List, true)
+		in = c.stmt(s.Post, in)
+		c.stmts(s.Body.List, gcInLoop)
 	case *ast.RangeStmt:
+		in = c.exprs(in, s.X)
 		if rules.RangesOverFunc(c.info, s) {
-			c.rangeOverFunc(s)
-			return
+			return c.rangeOverFunc(s, in)
 		}
-		c.stmts(s.Body.List, true)
+		c.stmts(s.Body.List, gcInLoop)
 	case *ast.SwitchStmt:
-		c.stmts(c.clausesGcKeeps(s), inLoop)
+		in = c.stmt(s.Init, in)
+		if s.Tag != nil {
+			in = c.exprs(in, s.Tag)
+		}
+		return c.clauses(c.clausesGcKeeps(s), in)
 	case *ast.TypeSwitchStmt:
-		c.stmts(s.Body.List, inLoop)
+		return c.clauses(s.Body.List, c.stmt(s.Assign, c.stmt(s.Init, in)))
 	case *ast.SelectStmt:
-		c.stmts(s.Body.List, inLoop)
-	case *ast.CaseClause:
-		c.stmts(s.Body, inLoop)
-	case *ast.CommClause:
-		c.stmts(s.Body, inLoop)
+		return c.clauses(s.Body.List, in)
 	case *ast.DeferStmt:
+		in = c.callLater(s.Call, in)
 		c.defers++
-		c.deferRepeats = c.deferRepeats || inLoop
+		c.defersIn = max(c.defersIn, in)
+	case *ast.GoStmt:
+		in = c.callLater(s.Call, in)
 	case *ast.ReturnStmt:
 		c.returns++
+		in = c.exprs(in, s)
 	case *ast.BranchStmt:
 		if s.Tok == token.GOTO && c.passedLabels[s.Label.Name] {
 			c.loopingLabels[s.Label.Name] = true
 		}
-	case *ast.AssignStmt, *ast.BadStmt, *ast.DeclStmt, *ast.EmptyStmt, *ast.ExprStmt, *ast.GoStmt, *ast.IncDecStmt, *ast.SendStmt:
+	case *ast.AssignStmt, *ast.DeclStmt, *ast.ExprStmt, *ast.IncDecStmt, *ast.SendStmt:
+		in = c.exprs(in, s)
+	case *ast.BadStmt, *ast.EmptyStmt:
 	default:
 		panic("go2rust: a statement of an unknown kind")
 	}
+	return in
+}
+
+func (c *gcExits) clauses(list []ast.Stmt, in gcLoop) gcLoop {
+	for _, clause := range list {
+		switch clause := clause.(type) {
+		case *ast.CaseClause:
+			for _, x := range clause.List {
+				in = c.exprs(in, x)
+			}
+			c.stmts(clause.Body, in)
+		case *ast.CommClause:
+			in = c.stmt(clause.Comm, in)
+			c.stmts(clause.Body, in)
+		default:
+			panic("go2rust: a clause of an unknown kind")
+		}
+	}
+	return in
+}
+
+func (c *gcExits) exprs(in gcLoop, n ast.Node) gcLoop {
+	if c.open.mayBeLeftBy(c.info, n) {
+		return max(in, gcMayBeInLoop)
+	}
+	return in
+}
+
+func (c *gcExits) callLater(call *ast.CallExpr, in gcLoop) gcLoop {
+	switch fun := ast.Unparen(call.Fun).(type) {
+	case *ast.FuncLit, *ast.Ident:
+	case *ast.SelectorExpr:
+		in = c.exprs(in, fun.X)
+	default:
+		in = c.exprs(in, fun)
+	}
+	for _, x := range call.Args {
+		in = c.exprs(in, x)
+	}
+	return in
 }
 
 func (c *gcExits) clausesGcKeeps(s *ast.SwitchStmt) []ast.Stmt {
@@ -156,16 +261,21 @@ clauses:
 	return []ast.Stmt{target}
 }
 
-func (c *gcExits) rangeOverFunc(s *ast.RangeStmt) {
+func (c *gcExits) rangeOverFunc(s *ast.RangeStmt, in gcLoop) gcLoop {
 	written := c.exitsAsWritten(s.Body)
-	inner := gcExits{info: c.info, results: c.results, passedLabels: c.passedLabels, loopingLabels: c.loopingLabels}
-	inner.stmts(s.Body.List, false)
-	c.deferRepeats = c.deferRepeats || written.defers > 0
+	inner := gcExits{info: c.info, open: c.open, results: c.results, passedLabels: c.passedLabels, loopingLabels: c.loopingLabels}
+	if inner.stmts(s.Body.List, gcOutsideLoops) != gcOutsideLoops {
+		in = max(in, gcMayBeInLoop)
+	}
+	if written.defers > 0 {
+		c.defersIn = gcInLoop
+	}
 	if written.returns > 0 {
 		c.returns++
 	}
 	c.resultsLeaveInRange = c.resultsLeaveInRange || inner.returns > 0 && c.results
 	c.resultsLeaveInRange = c.resultsLeaveInRange || inner.resultsLeaveInRange
+	return in
 }
 
 func (c *gcExits) exitsAsWritten(body *ast.BlockStmt) gcExits {
