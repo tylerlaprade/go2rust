@@ -9991,6 +9991,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/exec_commands_from_several_goroutines"
 }
 
+@test "XFAIL: fallthrough_after_a_label" {
+    run_xfail_test "tests/XFAIL/fallthrough_after_a_label"
+}
+
 @test "XFAIL: faults_are_recovered_by_every_kind_of_deferred_function" {
     run_xfail_test "tests/XFAIL/faults_are_recovered_by_every_kind_of_deferred_function"
 }
@@ -11049,6 +11053,10 @@ run_xfail_test() {
 
 @test "XFAIL: unnamed_struct_promoted_methods" {
     run_xfail_test "tests/XFAIL/unnamed_struct_promoted_methods"
+}
+
+@test "XFAIL: unnamed_structs_embed_generic_types" {
+    run_xfail_test "tests/XFAIL/unnamed_structs_embed_generic_types"
 }
 
 @test "XFAIL: unnamed_types_hold_types_with_files_per_system" {
