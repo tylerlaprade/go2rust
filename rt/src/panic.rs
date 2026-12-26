@@ -200,7 +200,7 @@ impl Signal {
 #[cfg(unix)]
 #[derive(Clone, Copy)]
 pub(crate) struct Fault {
-    pub(crate) bus: bool,
+    pub(crate) signal: i32,
     pub(crate) code: i32,
     pub(crate) address: usize,
     pub(crate) pc: usize,
@@ -209,11 +209,22 @@ pub(crate) struct Fault {
 #[cfg(unix)]
 impl Fault {
     pub(crate) fn name(&self) -> &'static str {
-        if self.bus { "SIGBUS: bus error" } else { "SIGSEGV: segmentation violation" }
+        match self.signal {
+            libc::SIGSEGV => "SIGSEGV: segmentation violation",
+            libc::SIGBUS => "SIGBUS: bus error",
+            libc::SIGFPE => "SIGFPE: floating-point exception",
+            libc::SIGQUIT => "SIGQUIT: quit",
+            libc::SIGABRT => "SIGABRT: abort",
+            libc::SIGILL => "SIGILL: illegal instruction",
+            libc::SIGTRAP => "SIGTRAP: trace trap",
+            libc::SIGSYS => "SIGSYS: bad system call",
+            crate::platform::ANOTHER_SIGNAL_THAT_CRASHES => crate::platform::NAME_OF_THAT_SIGNAL,
+            _ => unreachable!("go2rust: signal {} ends no program", self.signal),
+        }
     }
 
     fn is_of_a_nil_pointer(&self) -> bool {
-        self.address < 0x1000 && if self.bus { self.code == 2 } else { matches!(self.code, 0..=2) }
+        self.address < 0x1000 && if self.signal == libc::SIGBUS { self.code == 2 } else { matches!(self.code, 0..=2) }
     }
 }
 
@@ -221,6 +232,14 @@ impl Fault {
 pub(crate) fn faulted(fault: Fault) -> ! {
     let local = crate::sched::local();
     if cfg!(not(go_recovers_by_unwinding)) {
+        if fault.signal == libc::SIGFPE {
+            local.signal.set(Some(Signal::Fault(fault)));
+            match fault.code {
+                crate::platform::DIVIDED_BY_ZERO => divide_by_zero(),
+                crate::platform::OVERFLOWED => runtime_error("integer overflow"),
+                _ => runtime_error("floating point error"),
+            }
+        }
         if fault.is_of_a_nil_pointer() {
             local.signal.set(Some(Signal::Fault(fault)));
             runtime_error(NIL_DEREFERENCE)
