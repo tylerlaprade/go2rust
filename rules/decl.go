@@ -1182,9 +1182,13 @@ func (e *Emitter) embeddedValue(s *ast.ValueSpec, t types.Type) (string, bool) {
 	}
 	switch u := t.Underlying().(type) {
 	case *types.Basic:
-		return "GoString::lit_bytes(" + file(names[0]) + ")", true
+		return e.wrap("GoString::lit_bytes("+file(names[0])+")", t), true
 	case *types.Slice:
-		return "gort::Slice::from(" + file(names[0]) + ".to_vec())", true
+		bytes := file(names[0]) + ".to_vec()"
+		if isNewtype(u.Elem()) {
+			bytes = file(names[0]) + ".iter().map(|b| " + e.wrap("*b", u.Elem()) + ").collect::<Vec<_>>()"
+		}
+		return e.wrap("gort::Slice::from("+bytes+")", t), true
 	case *types.Struct:
 		// embed.FS{files: &[]file{{name: …, data: …}, …}}.
 		fi := fieldIndex(u, "files")
