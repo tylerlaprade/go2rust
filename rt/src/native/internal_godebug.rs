@@ -11,6 +11,9 @@ pub fn registerMetric(name: GoString, read: Func<dyn Fn() -> u64 + Send + Sync>)
 
 pub fn setNewIncNonDefault(newInc: Func<dyn Fn(GoString) -> Func<dyn Fn() + Send + Sync> + Send + Sync>) {
     crate::godebug::count_panics_with_nil(newInc.get()(GoString::lit("panicnil")));
+    if super::runtime::a_limit_is_ignored() {
+        newInc.get()(GoString::lit("containermaxprocs")).get()();
+    }
 }
 
 pub fn setUpdate(update: Func<dyn Fn(GoString, GoString) + Send + Sync>) {

@@ -712,7 +712,7 @@ impl Pool {
         }
         let items = Ptr::new(Zero::zero());
         crate::set!(p.local = UPtr::from_ptr(&items));
-        crate::set!(p.localSize = Uintptr(super::runtime::GOMAXPROCS(0) as usize));
+        crate::set!(p.localSize = Uintptr(super::runtime::workers_at_once() as usize));
         items
     }
 

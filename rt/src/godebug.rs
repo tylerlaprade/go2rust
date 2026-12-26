@@ -15,7 +15,10 @@ static UPDATE: Mutex<Option<Update>> = Mutex::new(None);
 
 static PANIC_NIL: AtomicI32 = AtomicI32::new(0);
 pub(crate) static TRACEBACK_LABELS: AtomicI32 = AtomicI32::new(1);
+pub(crate) static CONTAINER_MAX_PROCS: AtomicI32 = AtomicI32::new(1);
+pub(crate) static UPDATE_MAX_PROCS: AtomicI32 = AtomicI32::new(1);
 
+static STAY_AS_AT_START: [(&str, &AtomicI32); 2] = [("containermaxprocs", &CONTAINER_MAX_PROCS), ("updatemaxprocs", &UPDATE_MAX_PROCS)];
 static CHANGE_WHILE_RUNNING: [(&str, &AtomicI32); 2] = [("panicnil", &PANIC_NIL), ("tracebacklabels", &TRACEBACK_LABELS)];
 
 type Count = Func<dyn Fn() -> u64 + Send + Sync>;
@@ -97,8 +100,8 @@ fn number(value: &[u8]) -> Option<i32> {
     std::str::from_utf8(value).ok()?.parse().ok()
 }
 
-fn set(name: &[u8], value: &[u8]) {
-    if let (Some((_, setting)), Some(n)) = (CHANGE_WHILE_RUNNING.iter().find(|(known, _)| known.as_bytes() == name), number(value)) {
+fn set(settings: &[(&str, &AtomicI32)], name: &[u8], value: &[u8]) {
+    if let (Some((_, setting)), Some(n)) = (settings.iter().find(|(known, _)| known.as_bytes() == name), number(value)) {
         setting.store(n, Ordering::SeqCst);
     }
 }
@@ -123,7 +126,10 @@ pub(crate) fn read_at_start() {
                         crate::native::runtime::MemProfileRate().store(rate);
                     }
                 }
-                _ => set(name, value),
+                _ => {
+                    set(&STAY_AS_AT_START, name, value);
+                    set(&CHANGE_WHILE_RUNNING, name, value);
+                }
             }
         }
         if cgo_check > 1 {
@@ -144,7 +150,7 @@ fn read_again() {
         for (name, value) in settings(text).rev() {
             if !seen.contains(&name) {
                 seen.push(name);
-                set(name, value);
+                set(&CHANGE_WHILE_RUNNING, name, value);
             }
         }
     }

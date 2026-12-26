@@ -2,7 +2,8 @@
 //! library call.
 
 use crate::types::Uintptr;
-use std::sync::atomic::{AtomicIsize, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicIsize, Ordering::{Relaxed, SeqCst}};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use crate::abi::AbiType;
 use crate::iface::{GoHash, Iface, Type};
@@ -10,41 +11,99 @@ use crate::mem::{Ptr, UPtr, Zero};
 use crate::string::GoString;
 
 static MAXPROCS: AtomicIsize = AtomicIsize::new(0);
+static CHOSEN_BY_THE_PROGRAM: Mutex<bool> = Mutex::new(false);
+static NEXT_LOOK_AT_THE_PROCESSORS: AtomicI64 = AtomicI64::new(i64::MAX);
+static A_LIMIT_IS_IGNORED: AtomicBool = AtomicBool::new(false);
+const BETWEEN_LOOKS: i64 = 1_000_000_000;
 
-/// The CPUs the process may use, counted once, at the first ask, as gc
-/// counts them at start.
-fn ncpu() -> isize {
-    static NCPU: std::sync::OnceLock<isize> = std::sync::OnceLock::new();
-    *NCPU.get_or_init(usable_cpus)
+pub fn NumCPU() -> isize {
+    static NCPU: OnceLock<isize> = OnceLock::new();
+    *NCPU.get_or_init(crate::platform::usable_processors)
 }
 
-fn usable_cpus() -> isize {
-    std::thread::available_parallelism().map_or(1, |n| n.get() as isize)
+fn within(limit: Option<f64>, processors: isize) -> isize {
+    limit.map_or(processors, |limit| limit.ceil().max(2.0).min(processors as f64) as isize)
+}
+
+pub(crate) fn choose_the_workers_at_start() -> isize {
+    let processors = NumCPU();
+    let mut chosen = CHOSEN_BY_THE_PROGRAM.lock().unwrap();
+    let already = MAXPROCS.load(SeqCst);
+    if already != 0 {
+        return already;
+    }
+    let follows_the_container = crate::godebug::CONTAINER_MAX_PROCS.load(SeqCst) > 0;
+    let limited = within(crate::platform::limit_on_processors_at_start(follows_the_container), processors);
+    A_LIMIT_IS_IGNORED.store(!follows_the_container && limited != processors, SeqCst);
+    let asked = std::env::var("GOMAXPROCS").ok().and_then(|v| v.parse::<i32>().ok()).filter(|n| *n > 0);
+    *chosen = asked.is_some();
+    let workers = asked.map_or(if follows_the_container { limited } else { processors }, |n| n as isize);
+    MAXPROCS.store(workers, SeqCst);
+    if crate::godebug::UPDATE_MAX_PROCS.load(SeqCst) != 0 {
+        NEXT_LOOK_AT_THE_PROCESSORS.store(super::nanotime() + BETWEEN_LOOKS, SeqCst);
+    }
+    workers
+}
+
+pub(crate) fn a_limit_is_ignored() -> bool {
+    A_LIMIT_IS_IGNORED.load(SeqCst)
+}
+
+pub(crate) fn workers_at_once() -> isize {
+    match MAXPROCS.load(SeqCst) {
+        0 => choose_the_workers_at_start(),
+        n => n,
+    }
+}
+
+fn change_workers(chosen: MutexGuard<'static, bool>, to: isize) {
+    let before = MAXPROCS.swap(to, SeqCst);
+    drop(chosen);
+    if to > before {
+        crate::sched::more_workers_may_run();
+    }
+}
+
+fn follow_the_processors(chosen: MutexGuard<'static, bool>) {
+    let now = within(crate::platform::limit_on_processors(), crate::platform::usable_processors());
+    if now != MAXPROCS.load(SeqCst) {
+        change_workers(chosen, now);
+    }
+}
+
+pub(crate) fn processors_may_have_changed(now: i64) -> bool {
+    now >= NEXT_LOOK_AT_THE_PROCESSORS.load(Relaxed)
+}
+
+pub(crate) fn look_at_the_processors() {
+    NEXT_LOOK_AT_THE_PROCESSORS.store(super::nanotime() + BETWEEN_LOOKS, Relaxed);
+    let chosen = CHOSEN_BY_THE_PROGRAM.lock().unwrap();
+    if !*chosen {
+        follow_the_processors(chosen);
+    }
 }
 
 pub fn SetDefaultGOMAXPROCS() {
-    MAXPROCS.store(usable_cpus(), SeqCst)
+    workers_at_once();
+    let mut chosen = CHOSEN_BY_THE_PROGRAM.lock().unwrap();
+    *chosen = false;
+    follow_the_processors(chosen);
 }
 
-pub fn NumCPU() -> isize {
-    ncpu()
-}
-
-/// GOMAXPROCS reports and sets the number of workers that run goroutines
-/// at once (sched.rs). Workers already running stay until they find
-/// nothing to run.
 pub fn GOMAXPROCS(n: isize) -> isize {
-    let mut prev = MAXPROCS.load(SeqCst);
-    if prev == 0 {
-        prev = std::env::var("GOMAXPROCS").ok().and_then(|v| v.parse().ok()).filter(|&v: &isize| v > 0).unwrap_or_else(ncpu);
-        MAXPROCS.store(prev, SeqCst);
-    }
-    // Only a change is stored: the scheduler asks at every switch, and a
-    // store each time would move the word between the workers' caches.
+    let before = workers_at_once();
     if n > 0 {
-        MAXPROCS.store(n, SeqCst);
+        let mut chosen = CHOSEN_BY_THE_PROGRAM.lock().unwrap();
+        *chosen = true;
+        let before = MAXPROCS.load(SeqCst);
+        change_workers(chosen, n);
+        return before;
     }
-    prev
+    if processors_may_have_changed(super::nanotime()) {
+        look_at_the_processors();
+        return workers_at_once();
+    }
+    before
 }
 
 /// $GOROOT, or the root of the Go toolchain the program was translated

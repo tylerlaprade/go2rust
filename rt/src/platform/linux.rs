@@ -3,7 +3,33 @@ use std::ops::Range;
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
+mod cgroup;
+
 pub const GOOS: &str = "linux";
+
+const MOST_PROCESSORS: usize = 64 * 1024;
+
+pub(crate) fn usable_processors() -> isize {
+    let mut usable = [0u64; MOST_PROCESSORS / 64];
+    let bytes = unsafe { libc::syscall(libc::SYS_sched_getaffinity, 0, size_of_val(&usable), usable.as_mut_ptr()) };
+    if bytes < 0 { 1 } else { usable.iter().map(|word| word.count_ones() as isize).sum::<isize>().max(1) }
+}
+
+static LIMIT: std::sync::OnceLock<cgroup::Limit> = std::sync::OnceLock::new();
+
+pub(crate) fn limit_on_processors_at_start(followed_later: bool) -> Option<f64> {
+    let limit = cgroup::Limit::of_this_process()?;
+    let processors = limit.processors();
+    if followed_later {
+        LIMIT.get_or_init(|| limit);
+    }
+    processors
+}
+
+pub(crate) fn limit_on_processors() -> Option<f64> {
+    LIMIT.get()?.processors()
+}
+
 unsafe extern "C" {
     fn GC_set_suspend_signal(signal: c_int);
     fn GC_set_thr_restart_signal(signal: c_int);
