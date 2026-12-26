@@ -2100,7 +2100,7 @@ pub mod prelude {
     pub use crate::panic::go_panic;
     pub use crate::slice::copy_string;
     pub use crate::string::GoString;
-    pub use crate::{addr, get, go_interface, go_metadata, go_newtype, go_struct, set};
+    pub use crate::{addr, get, go_interface, go_metadata, go_struct, set};
 }
 
 /// Negation as Go's: wrapping for integers, unsigned ones included.

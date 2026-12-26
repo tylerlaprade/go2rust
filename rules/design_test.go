@@ -223,3 +223,23 @@ func TestRulesWriteNoUnsafeBlocks(t *testing.T) {
 		})
 	}
 }
+
+func TestRulesAskForNoLiteralName(t *testing.T) {
+	exceptions := map[string]bool{"recover": true}
+	for _, f := range sources(t) {
+		ast.Inspect(f, func(n ast.Node) bool {
+			index, ok := n.(*ast.IndexExpr)
+			if !ok {
+				return true
+			}
+			sel, ok := index.X.(*ast.SelectorExpr)
+			if !ok || sel.Sel.Name != "Names" {
+				return true
+			}
+			if name, ok := index.Index.(*ast.BasicLit); ok && name.Kind == token.STRING && !exceptions[strings.Trim(name.Value, `"`)] {
+				t.Errorf("a rule looks up %s in a function's Names, which only keep temporaries apart from the function's own names; what a function does is a fact.\n%s", name.Value, designFailure)
+			}
+			return true
+		})
+	}
+}
