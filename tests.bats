@@ -10783,6 +10783,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/range_functions_misused"
 }
 
+@test "XFAIL: raw_memory_viewed_as_a_huge_array" {
+    run_xfail_test "tests/XFAIL/raw_memory_viewed_as_a_huge_array"
+}
+
 @test "XFAIL: realistic_file_tree_csv_gzip_and_pipes" {
     run_xfail_test "tests/XFAIL/realistic_file_tree_csv_gzip_and_pipes"
 }
