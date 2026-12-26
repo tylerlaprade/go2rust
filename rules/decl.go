@@ -606,7 +606,7 @@ func (e *Emitter) typeSpec(s *ast.TypeSpec) (string, string) {
 	obj := e.facts.Types.Defs[s.Name].(*types.TypeName)
 	doc := docMark(s.Pos()) + trailingAboveMark(s.Pos(), s.End())
 	if obj.IsAlias() {
-		return fmt.Sprintf("%spub type %s = %s;\n\n", doc, e.objName(obj), e.rustType(obj.Type())), ""
+		return fmt.Sprintf("%spub type %s%s = %s;\n\n", doc, e.objName(obj), aliasParams(obj.Type()), e.rustType(obj.Type())), ""
 	}
 	named := obj.Type().(*types.Named)
 	name := e.objName(obj)
@@ -806,6 +806,23 @@ func unusedTypeParams(named *types.Named, st *types.Struct) []string {
 	return out
 }
 
+func aliasParams(t types.Type) string {
+	alias, ok := t.(*types.Alias)
+	if !ok {
+		return ""
+	}
+	var names []string
+	for tp := range alias.TypeParams().TypeParams() {
+		if mentionsType(alias.Rhs(), tp, map[types.Type]bool{}) {
+			names = append(names, tparamName(tp))
+		}
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	return "<" + strings.Join(names, ", ") + ">"
+}
+
 // mentionsType reports whether a type is or contains another.
 func mentionsType(t, in types.Type, seen map[types.Type]bool) bool {
 	if types.Identical(t, in) {
@@ -847,9 +864,13 @@ func mentionsType(t, in types.Type, seen map[types.Type]bool) bool {
 			}
 		}
 	case *types.Interface:
-		// An interface field is Iface, or a newtype that holds its type
-		// parameters in a marker of its own.
-		return types.Identical(t, in)
+		if ifaceShaped(t) {
+			for m := range t.Methods() {
+				if mentionsType(m.Type(), in, seen) {
+					return true
+				}
+			}
+		}
 	}
 	return false
 }

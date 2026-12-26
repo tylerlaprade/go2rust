@@ -1,0 +1,11 @@
+[package]
+name = "type_aliases_with_type_parameters"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "type_aliases_with_type_parameters"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
