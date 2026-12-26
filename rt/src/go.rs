@@ -2087,7 +2087,7 @@ macro_rules! go_newtype {
 /// Everything translated code names unqualified.
 pub mod prelude {
     pub use super::{
-        defer_scope, go_convert, go_div, go_float_to_int, go_index, go_max, go_min, go_print, go_rem, go_shl, go_shr, recovering_defer_scope, select, error, go_neg, GoBytes, GoEq, GoInteger, GoNeg, GoNum, GoNumber, GoNumeric, GoOrdered, GoType, GoUnder, GoValue, Variadic,
+        defer_scope, go_convert, go_div, go_float_to_int, go_index, go_max, go_min, go_print, go_rem, go_shl, go_shr, recovering_defer_scope, select, error, go_neg, GoBytes, GoEq, GoInteger, GoNeg, GoNum, GoNumber, GoNumeric, GoOrdered, GoRunes, GoType, GoUnder, GoValue, Variadic,
     };
     pub use super::GoInterface;
     pub use crate::chan::{Chan, RecvChan, SendChan};
@@ -2221,13 +2221,83 @@ impl ByteSeq for Slice<u8> {
         GoString::from_bytes(self.as_slice())
     }
     fn to_bytes(&self) -> Slice<u8> {
-        Slice::copy_of(self.as_slice())
+        *self
     }
     fn from_go_string(s: GoString) -> Self {
         Slice::copy_of(s.as_bytes())
     }
     fn from_bytes(b: Slice<u8>) -> Self {
-        Slice::copy_of(b.as_slice())
+        b
+    }
+}
+
+pub trait GoRunes: Sized {
+    fn len(&self) -> isize;
+    fn to_go_string(&self) -> GoString;
+    fn to_runes(&self) -> Slice<i32>;
+    fn from_go_string(s: GoString) -> Self;
+    fn from_runes(rs: Slice<i32>) -> Self;
+}
+
+impl<T: GoUnder<Under: RuneSeq> + Copy> GoRunes for T {
+    fn len(&self) -> isize {
+        RuneSeq::len(&self.under())
+    }
+    fn to_go_string(&self) -> GoString {
+        RuneSeq::to_go_string(&self.under())
+    }
+    fn to_runes(&self) -> Slice<i32> {
+        RuneSeq::to_runes(&self.under())
+    }
+    fn from_go_string(s: GoString) -> Self {
+        Self::wrap(RuneSeq::from_go_string(s))
+    }
+    fn from_runes(rs: Slice<i32>) -> Self {
+        Self::wrap(RuneSeq::from_runes(rs))
+    }
+}
+
+pub trait RuneSeq: Sized {
+    fn len(&self) -> isize;
+    fn to_go_string(&self) -> GoString;
+    fn to_runes(&self) -> Slice<i32>;
+    fn from_go_string(s: GoString) -> Self;
+    fn from_runes(rs: Slice<i32>) -> Self;
+}
+
+impl RuneSeq for GoString {
+    fn len(&self) -> isize {
+        GoString::len(self)
+    }
+    fn to_go_string(&self) -> GoString {
+        *self
+    }
+    fn to_runes(&self) -> Slice<i32> {
+        GoString::to_runes(self)
+    }
+    fn from_go_string(s: GoString) -> Self {
+        s
+    }
+    fn from_runes(rs: Slice<i32>) -> Self {
+        GoString::from_runes(&rs)
+    }
+}
+
+impl RuneSeq for Slice<i32> {
+    fn len(&self) -> isize {
+        Slice::len(self)
+    }
+    fn to_go_string(&self) -> GoString {
+        GoString::from_runes(self)
+    }
+    fn to_runes(&self) -> Slice<i32> {
+        *self
+    }
+    fn from_go_string(s: GoString) -> Self {
+        s.to_runes()
+    }
+    fn from_runes(rs: Slice<i32>) -> Self {
+        rs
     }
 }
 

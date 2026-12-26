@@ -450,13 +450,17 @@ func (e *Emitter) conversion(x *ast.CallExpr) string {
 			r = "gort::Slice::from(" + e.elemsOf(r+".as_slice()", tu) + ")"
 		}
 	case isTypeParam(fu) && isString(tu):
-		r = "GoBytes::to_go_string(&" + v + ")"
+		r = textTrait(fu) + "::to_go_string(&" + v + ")"
 	case isTypeParam(fu) && isByteSlice(tu):
 		r = "GoBytes::to_bytes(&" + v + ")"
 	case isTypeParam(tu) && isString(fu):
-		return fmt.Sprintf("<%s as GoBytes>::from_go_string(%s)", e.rustType(to), v)
+		return fmt.Sprintf("<%s as %s>::from_go_string(%s)", e.rustType(to), textTrait(tu), v)
 	case isTypeParam(tu) && isByteSlice(fu):
 		return fmt.Sprintf("<%s as GoBytes>::from_bytes(%s)", e.rustType(to), v)
+	case isTypeParam(fu) && isRuneSlice(tu):
+		r = "GoRunes::to_runes(&" + v + ")"
+	case isTypeParam(tu) && isRuneSlice(fu):
+		return fmt.Sprintf("<%s as GoRunes>::from_runes(%s)", e.rustType(to), v)
 	case isTypeParam(tu) || isTypeParam(fu):
 		// A number to or from a union type parameter.
 		r = fmt.Sprintf("go_convert::<%s, %s>(%s)", e.rustType(from), e.rustType(to), e.expr(arg))
@@ -480,6 +484,13 @@ func (e *Emitter) conversion(x *ast.CallExpr) string {
 		r = v
 	}
 	return e.wrap(r, to)
+}
+
+func textTrait(t types.Type) string {
+	if isRuneSeq(types.Unalias(t).(*types.TypeParam)) {
+		return "GoRunes"
+	}
+	return "GoBytes"
 }
 
 func isIntegerType(t types.Type) bool {
