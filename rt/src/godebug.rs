@@ -14,8 +14,9 @@ static OF_THE_ENVIRONMENT: Mutex<Option<GoString>> = Mutex::new(None);
 static UPDATE: Mutex<Option<Update>> = Mutex::new(None);
 
 pub(crate) static PANIC_NIL: AtomicI32 = AtomicI32::new(0);
+pub(crate) static TRACEBACK_LABELS: AtomicI32 = AtomicI32::new(1);
 
-static CHANGE_WHILE_RUNNING: [(&str, &AtomicI32); 1] = [("panicnil", &PANIC_NIL)];
+static CHANGE_WHILE_RUNNING: [(&str, &AtomicI32); 2] = [("panicnil", &PANIC_NIL), ("tracebacklabels", &TRACEBACK_LABELS)];
 
 pub struct Defaults;
 

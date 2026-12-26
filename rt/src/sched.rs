@@ -769,11 +769,13 @@ pub(crate) fn spawn_from(by: StartedBy, f: impl FnOnce() + Send + 'static) {
         goroutine_finished();
     });
     unsafe { (*gp).local.bubble.set(bubble) };
-    let created = Created { by, in_goroutine: local().id.get() };
+    let starter = local();
+    let created = Created { by, in_goroutine: starter.id.get() };
     let mut g = lock();
     g.last_id += 1;
     unsafe {
         (*gp).local.created.set(Some(created));
+        (*gp).local.labels.set(starter.labels.get());
         (*gp).local.id.set(g.last_id);
     }
     start_monitor(&mut g);
@@ -1287,11 +1289,13 @@ pub fn new_coro(f: impl FnOnce(&'static Coro) + Send + 'static) -> &'static Coro
         unreachable!("go2rust: an exited coroutine resumed")
     });
     let gp = Box::into_raw(Box::new(G { ctx, local: Local::new(), woken: false, idle: Cell::new(None), locked_to: Cell::new(std::ptr::null()) }));
-    let created = Created { by: StartedBy::Pull, in_goroutine: local().id.get() };
+    let starter = local();
+    let created = Created { by: StartedBy::Pull, in_goroutine: starter.id.get() };
     let mut g = lock();
     g.last_id += 1;
     unsafe {
         (*gp).local.bubble.set(bubble);
+        (*gp).local.labels.set(starter.labels.get());
         (*gp).local.created.set(Some(created));
         (*gp).local.id.set(g.last_id);
     }
