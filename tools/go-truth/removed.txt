@@ -2,3 +2,5 @@ channel_directions: worker_pools passes channels to send-only and receive-only p
 closing_channels: channels_basic receives from a closed channel until it is empty; this one also printed from two goroutines at once, so its order varied
 range_over_channels: rate_limiting ranges over a channel closed with values still in it
 source_stdlib_flag_parsing: merged into flag_parsing in e40837cff
+deferred_calls_report_the_return_line: recorded where Go's compiler gives a deferred call the return's line; a translated function always has its closing brace's, which deferred_calls_report_the_closing_brace compares
+returns_report_their_lines_past_removed_code: recorded which line Go's compiler gives a deferred call after code it removes; deferred_calls_report_the_closing_brace compares the lines that don't depend on that
