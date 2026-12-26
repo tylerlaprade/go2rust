@@ -1,0 +1,46 @@
+name: Stack trial on Windows and Intel Macs
+on:
+  push:
+    branches: [trial-stack-elsewhere]
+jobs:
+  stack:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm, macos-15-intel]
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: Affinity compared with Go
+        if: runner.os == 'Windows'
+        shell: bash {0}
+        run: |
+          T=$(cygpath -m "$RUNNER_TEMP")
+          go build -o "$T/rules.exe" ./cmd/go2rust-rules || echo "RESULT translator failed"
+          (cd trial/affinity && go build -o "$T/affinity.go.exe" .) || echo "RESULT affinity go failed"
+          "$T/rules.exe" -targets "windows/$(go env GOARCH)" -runtime "$PWD/rt" -cache "$T/cache" trial/affinity "$T/out" 2>&1 | tail -5 | sed 's/^/RESULT /'
+          (cd "$T/out" && CARGO_TARGET_DIR="$T/t" cargo build -q --release 2>&1 | grep -A9 '^error' | head -40 | sed 's/^/RESULT /')
+          for i in 1 2; do
+            "$T/affinity.go.exe" > "$T/go.txt" 2>&1; echo "RESULT affinity go exit $?"
+            "$T/t/release/affinity.exe" > "$T/rs.txt" 2>&1; echo "RESULT affinity rust exit $?"
+            sed 's/^/RESULT go: /' "$T/go.txt"
+            if diff "$T/go.txt" "$T/rs.txt" > "$T/diff"; then echo "RESULT affinity same"; else echo "RESULT affinity DIFFERS"; sed 's/^/RESULT /' "$T/diff"; fi
+          done
+      - name: Runtime tests in release
+        shell: bash {0}
+        run: |
+          cd rt
+          cargo test --release > "$RUNNER_TEMP/t.log" 2>&1; echo "RESULT tests exit $?"
+          grep -E 'FAILED|panicked|^error|test result' "$RUNNER_TEMP/t.log" | head -40 | sed 's/^/RESULT /'
+      - name: Fixtures
+        shell: bash {0}
+        env:
+          RULES_PROFILE: release
+        run: |
+          names="XFAIL/locked_goroutines_stay_put XFAIL/godebug_counts_what_a_setting_changed XFAIL/godebug_settings_come_from_the_module XFAIL/traces_name_a_goroutine_s_labels"
+          [ "$RUNNER_OS" = Windows ] || names="$names XFAIL/signals_do_what_go_s_runtime_does_with_them XFAIL/signal_masks_stay_the_program_s_own"
+          tools/rules_fixtures.sh $names > "$RUNNER_TEMP/f.log" 2>&1; echo "RESULT fixtures exit $?"
+          tail -30 "$RUNNER_TEMP/f.log" | cut -c1-600 | sed 's/^/RESULT /'
