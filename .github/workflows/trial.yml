@@ -1,0 +1,45 @@
+name: Packages with assembly trial
+on:
+  push:
+    branches: [trial-assembly]
+jobs:
+  packages:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15-intel]
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/rules-setup
+      - name: Compare with Go
+        shell: bash {0}
+        run: |
+          T=$RUNNER_TEMP
+          go build -o "$T/after" ./cmd/go2rust-rules || exit 1
+          git worktree add -q "$T/old" "$(cat trial/before)" && (cd "$T/old" && go build -o "$T/before" ./cmd/go2rust-rules) || exit 1
+          translated() {
+            local side=$1 rt=$2 name=$3 profile=$4 flag=
+            [ "$profile" = release ] && flag=--release
+            "$T/$side" -targets "$(go env GOOS)/$(go env GOARCH)" -runtime "$rt" -cache "$T/cache-$side" "trial/$name" "$T/out-$side/$name" 2>&1 | grep -v 'not translated' | tail -5
+            (cd "$T/out-$side/$name" && RUSTFLAGS=-Awarnings CARGO_TARGET_DIR="$T/t-$side" cargo build -q $flag 2>&1 | grep -A9 '^error' | head -60)
+          }
+          for name in unixuse packages; do
+            (cd trial/$name && go build -o "$T/$name.go.bin" .) || echo "RESULT $name go failed"
+            "$T/$name.go.bin" > "$T/$name.go.txt" 2>&1; echo "RESULT $name go exit $?"
+            translated after "$PWD/rt" $name debug
+            "$T/t-after/debug/$name" > "$T/$name.rs.txt" 2>&1; echo "RESULT $name rust exit $?"
+            if diff "$T/$name.go.txt" "$T/$name.rs.txt" > "$T/$name.diff"; then echo "RESULT $name same $(wc -l < "$T/$name.go.txt")"; else echo "RESULT $name DIFFERS"; head -40 "$T/$name.diff" | cut -c1-400; fi
+          done
+          (cd trial/bigspeed && go build -o "$T/bigspeed.go.bin" .)
+          translated after "$PWD/rt" bigspeed release
+          translated before "$T/old/rt" bigspeed release
+          for i in 1 2 3; do
+            "$T/bigspeed.go.bin" | sed 's/^/RESULT speed go /'
+            "$T/t-before/release/bigspeed" | sed 's/^/RESULT speed before /'
+            "$T/t-after/release/bigspeed" | sed 's/^/RESULT speed after /'
+          done
