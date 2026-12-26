@@ -182,6 +182,8 @@ fn stoppable_threads() -> impl Iterator<Item = &'static StoppableThread> {
 }
 
 extern "C" {
+    fn thread_info(thread: libc::mach_port_t, flavor: c_int, info: *mut c_int, words: *mut u32) -> c_int;
+    fn dprintf(fd: c_int, format: *const std::ffi::c_char, ...) -> c_int;
     fn thread_get_state(thread: libc::mach_port_t, flavor: c_int, state: *mut u32, words: *mut u32) -> c_int;
 }
 
@@ -213,7 +215,22 @@ pub(crate) fn each_vector_register_of_stopped_threads(each: &mut dyn FnMut(*mut 
     for thread in stoppable_threads().map(|thread| thread.port.get()).filter(|thread| *thread != collecting) {
         let known = FLAVORS_WITH_VECTOR_REGISTERS.iter().find_map(|&(flavor, words)| {
             let mut words = words as u32;
-            let read = unsafe { thread_get_state(thread, flavor, registers.0.as_mut_ptr(), &mut words) } == 0;
+            let asked = words;
+            let first = unsafe { thread_get_state(thread, flavor, registers.0.as_mut_ptr(), &mut words) };
+            let mut code = first;
+            let mut tries = 0;
+            if first != 0 && !(first == 5 && flavor == 20) {
+                while code != 0 && tries < 1000 {
+                    words = asked;
+                    code = unsafe { thread_get_state(thread, flavor, registers.0.as_mut_ptr(), &mut words) };
+                    tries += 1;
+                }
+                let mut info = [0i32; 16];
+                let mut size = 10;
+                let told = unsafe { thread_info(thread, 3, info.as_mut_ptr(), &mut size) };
+                unsafe { dprintf(2, c"DIAG flavor %d first %d then %d after %d tries, port %u, info %d state %d flags %d suspended %d\n".as_ptr(), flavor, first, code, tries, thread, told, info[7], info[8], info[9]) };
+            }
+            let read = code == 0;
             read.then_some(words as usize)
         });
         let Some(known) = known else {
