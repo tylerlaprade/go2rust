@@ -38,6 +38,28 @@ pub fn threads() -> std::collections::BTreeSet<u32> {
 
 pub fn child() {
     let arg = std::env::args().nth(1);
+    if arg.as_deref() == Some("first-thread-holds") {
+        use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+        static COLLECTED: AtomicBool = AtomicBool::new(false);
+        let object = std::hint::black_box(Box::into_raw(Box::new([7usize; 64])));
+        gort::gc::spawn(1 << 20, || {
+            for _ in 0..10 {
+                gort::gc::collect();
+                for _ in 0..1000 {
+                    std::hint::black_box(Box::into_raw(Box::new([usize::MAX; 64])));
+                }
+            }
+            COLLECTED.store(true, SeqCst);
+        });
+        while !COLLECTED.load(SeqCst) {
+            std::thread::yield_now();
+        }
+        if unsafe { *std::hint::black_box(object) } != [7; 64] {
+            eprintln!("the object the first thread held was freed");
+            std::process::exit(1);
+        }
+        std::process::exit(0);
+    }
     if arg.as_deref() == Some("one-processor") {
         assert_eq!(gort::native::runtime::NumCPU(), 1);
         std::process::exit(0);
@@ -108,6 +130,10 @@ pub fn crashes_open_no_dialogs() {
     let mut flags = 0;
     assert_eq!(unsafe { WerGetFlags(GetCurrentProcess(), &mut flags) }, 0);
     assert_ne!(flags & WER_FAULT_REPORTING_NO_UI, 0);
+}
+
+pub fn the_first_thread_keeps_what_only_it_holds() {
+    check_child("first-thread-holds", 0, "");
 }
 
 fn usable_processors() -> usize {

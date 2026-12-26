@@ -445,6 +445,7 @@ fn pointers_that_move_while_others_collect_stay() {
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
     static DONE: AtomicBool = AtomicBool::new(false);
     static MOVES: AtomicUsize = AtomicUsize::new(0);
+    static COLLECTION: AtomicUsize = AtomicUsize::new(0);
     const VALUE: usize = 0x0707_0707;
 
     #[inline(never)]
@@ -468,7 +469,7 @@ fn pointers_that_move_while_others_collect_stay() {
             }
             for (n, object) in held.iter().chain(pairs.iter().flat_map(|(one, two)| [one, two])).enumerate() {
                 let expected = VALUE + if n < N { n } else { n - N };
-                assert_eq!(unsafe { **object }, [expected; 4], "an object {N} pointers move was freed");
+                assert_eq!(unsafe { **object }, [expected; 4], "an object {N} pointers move was freed by collection {}", COLLECTION.load(SeqCst));
             }
             MOVES.fetch_add(1, SeqCst);
         }
@@ -485,7 +486,8 @@ fn pointers_that_move_while_others_collect_stay() {
             })
         })
         .collect();
-    for _ in 0..500 {
+    for n in 0..500 {
+        COLLECTION.store(n, SeqCst);
         gort::gc::collect();
         for _ in 0..200 {
             std::hint::black_box(Box::into_raw(Box::new([usize::MAX; 4])));
@@ -1271,6 +1273,8 @@ fn main() {
         ("threads_get_no_priority_boosts", windows::threads_get_no_priority_boosts),
         #[cfg(windows)]
         ("crashes_open_no_dialogs", windows::crashes_open_no_dialogs),
+        #[cfg(windows)]
+        ("the_first_thread_keeps_what_only_it_holds", windows::the_first_thread_keeps_what_only_it_holds),
         #[cfg(windows)]
         ("only_usable_processors_count", windows::only_usable_processors_count),
         #[cfg(windows)]
