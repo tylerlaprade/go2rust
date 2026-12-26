@@ -1,0 +1,135 @@
+name: Signals from outside trial
+on:
+  push:
+    branches: [trial-outside-signals]
+jobs:
+  outside:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/rules-setup
+      - name: Sources
+        run: |
+          mkdir "$RUNNER_TEMP/p"
+          printf 'module m\n\ngo 1.27\n' > "$RUNNER_TEMP/p/go.mod"
+          cat > "$RUNNER_TEMP/p/main.go" <<'GO'
+          package main
+
+          import (
+          	"fmt"
+          	"os"
+          	"os/signal"
+          	"runtime"
+          	"runtime/debug"
+          	"sync/atomic"
+          	"syscall"
+          )
+
+          func main() {
+          	collects, asks := os.Args[1] == "collecting", os.Args[2] == "notify"
+          	done := make(chan os.Signal, 1)
+          	signal.Notify(done, syscall.SIGTERM)
+          	got := make(chan os.Signal, 1000)
+          	if asks {
+          		signal.Notify(got, syscall.SIGPWR, syscall.SIGXCPU)
+          	}
+          	var stop atomic.Bool
+          	if collects {
+          		for range 8 {
+          			go func() {
+          				for !stop.Load() {
+          					kept := make([][]int, 0)
+          					for i := range 100 {
+          						kept = append(kept, make([]int, i))
+          					}
+          					runtime.GC()
+          				}
+          			}()
+          		}
+          	} else {
+          		runtime.GC()
+          		debug.SetGCPercent(-1)
+          	}
+          	fmt.Println("ready")
+          	for {
+          		select {
+          		case s := <-got:
+          			fmt.Println(int(s.(syscall.Signal)))
+          		case <-done:
+          			stop.Store(true)
+          			fmt.Println("ended", len(got))
+          			return
+          		}
+          	}
+          }
+          GO
+          cat > "$RUNNER_TEMP/outside.py" <<'PY'
+          import os, queue, signal, subprocess, sys, threading, time
+          name, program, collects, asks, room, count = *sys.argv[1:6], int(sys.argv[6])
+          where = os.environ.get('WHERE', 'unshare')
+          command = (['unshare', '--pid', '--fork', '--mount-proc'] if where == 'unshare' else ['env']) + [program, collects, asks]
+          if room == 'full': command = ['prlimit', '--sigpending=0:0'] + command
+          p = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+          lines = queue.Queue()
+          threading.Thread(target=lambda: [lines.put(l.strip()) for l in p.stdout] and None, daemon=True).start()
+          def line(seconds):
+              try: return lines.get(timeout=seconds)
+              except queue.Empty: return None
+          errors = []
+          reading = threading.Thread(target=lambda: errors.append(p.stderr.read()), daemon=True); reading.start()
+          hung = line(15) != 'ready'
+          unready = hung
+          inner = int(open(f'/proc/{p.pid}/task/{p.pid}/children').read().split()[0]) if where == 'unshare' else p.pid
+          def stacks(why):
+              print('STACKS', name, collects, asks, room, where, why, open(f'/proc/{inner}/status').read().split('SigQ')[1][:200].replace('\n', ' '))
+              r = subprocess.run(['gdb', '-p', str(inner), '-batch', '-ex', 'thread apply all bt 14'], capture_output=True, text=True, timeout=90)
+              print('\n'.join('STACK ' + l[:170] for l in r.stdout.splitlines() if l.startswith(('#', 'Thread'))), flush=True)
+          heard = lost = extra = 0
+          for i in range(count if not hung else 0):
+              if lost > 3: break
+              s = signal.SIGPWR if i % 2 else signal.SIGXCPU
+              try: os.kill(inner, s)
+              except ProcessLookupError: print('RESULT', name, collects, asks, room, where, 'DIED', p.wait(), flush=True); reading.join(); print('STDERR', errors[0][-1500:]); sys.exit(1)
+              if asks == 'notify':
+                  end = time.monotonic() + 1
+                  while True:
+                      l = line(max(end - time.monotonic(), 0))
+                      if l is None: lost += 1; stacks('lost') if lost == 1 else None; break
+                      if l == str(int(s)): heard += 1; break
+                      extra += 1
+                  while not lines.empty(): lines.get(); extra += 1
+              else:
+                  time.sleep(0.002)
+                  while not lines.empty(): lines.get(); extra += 1
+          try: os.kill(inner, signal.SIGTERM)
+          except ProcessLookupError: print('RESULT', name, collects, asks, room, where, 'DIED', p.wait(), flush=True); reading.join(); print('STDERR', errors[0][-1500:]); sys.exit(1)
+          end = time.monotonic() + 20
+          while (l := line(max(end - time.monotonic(), 0))) and not l.startswith('ended'): extra += 1
+          hung |= l is None
+          if hung: stacks('unready' if unready else 'not ending')
+          if hung: os.kill(inner, signal.SIGKILL)
+          code = p.wait(); reading.join(); err = errors[0]
+          print(f'RESULT {name:14} {collects:10} {asks:7} queue {room:5} {where:7} sent {count} heard {heard} lost {lost} extra {extra} hung {hung} exit {code} warnings {err.count("Duplicate")} stderr {len(err)}', err[:300] if hung or code else '', flush=True)
+          PY
+      - name: Tests of the runtime
+        shell: bash {0}
+        run: |
+          (cd rt && cargo test --test runtime 2>&1 | grep -E '^test |FAILED|panicked|left|right|^error' | grep -v ok$)
+          many() { for i in $(seq $2); do (cd $1 && timeout 300 cargo test -q --test runtime ${3:-signals_of_the_collector} 2>&1 | grep '^test'); done | sort | uniq -c | sed "s/^/RESULT $4 /"; }
+          many rt 20 "" fixed
+          for mutant in first early unsent; do cp -r rt "$RUNNER_TEMP/rt-$mutant"; done
+          f=src/platform/linux.rs
+          perl -0pi -e 's/(fn is_to_stop[^\n]*\n)/$1        return STOPPING_THREAD.load(Ordering::SeqCst) != 0;\n/' "$RUNNER_TEMP/rt-first/$f"
+          perl -0pi -e 's/(fn is_to_stop[^\n]*\n)/$1        return self.may_be_told_after_its_signal();\n/' "$RUNNER_TEMP/rt-early/$f"
+          perl -0pi -e 's/if told.awaits_another_signal.swap\(false, Ordering::SeqCst\)/if false/' "$RUNNER_TEMP/rt-unsent/$f"
+          for mutant in first early unsent; do diff rt/$f "$RUNNER_TEMP/rt-$mutant/$f"; touch "$RUNNER_TEMP/rt-$mutant/$f"; many "$RUNNER_TEMP/rt-$mutant" 4 without_a_sender "$mutant"; done
+      - shell: bash {0}
+        run: cd rt && time cargo test -q --test runtime without_a_sender 2>&1 | tail -3
