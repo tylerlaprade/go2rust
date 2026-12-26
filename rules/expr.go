@@ -6,8 +6,6 @@ import (
 	"go/constant"
 	"go/token"
 	"go/types"
-	"math"
-	"math/bits"
 	"strconv"
 	"strings"
 )
@@ -239,7 +237,7 @@ func (e *Emitter) binary(x *ast.BinaryExpr) string {
 	var v string
 	switch x.Op {
 	case token.QUO, token.REM:
-		v = e.divide(x.Op, l, r, xt, x.Y)
+		v = divide(x.Op, l, r)
 	case token.AND_NOT:
 		v = fmt.Sprintf("(%s & !%s)", l, r)
 	default:
@@ -250,39 +248,8 @@ func (e *Emitter) binary(x *ast.BinaryExpr) string {
 	return e.wrap(v, t)
 }
 
-func (e *Emitter) divide(op token.Token, l, r string, t types.Type, divisor ast.Expr) string {
-	name := map[token.Token]string{token.QUO: "go_div", token.REM: "go_rem"}[op]
-	if d, ok := e.reciprocalDivisor(t, divisor); ok && (op == token.REM || reciprocalNeedsCorrection(d)) {
-		return fmt.Sprintf("%s_by::<%d, _>(%s)", name, d, l)
-	}
-	return fmt.Sprintf("%s(%s, %s)", name, l, r)
-}
-
-func (e *Emitter) reciprocalDivisor(t types.Type, x ast.Expr) (uint64, bool) {
-	if _, generic := types.Unalias(t).(*types.TypeParam); generic {
-		return 0, false
-	}
-	b, ok := t.Underlying().(*types.Basic)
-	if !ok {
-		return 0, false
-	}
-	switch b.Kind() {
-	case types.Int, types.Int64, types.Uint, types.Uint64, types.Uintptr:
-	default:
-		return 0, false
-	}
-	value := e.facts.Types.Types[x].Value
-	if value == nil {
-		return 0, false
-	}
-	d, exact := constant.Uint64Val(constant.ToInt(value))
-	return d, exact && d <= math.MaxUint32 && bits.OnesCount64(d) > 1
-}
-
-func reciprocalNeedsCorrection(d uint64) bool {
-	excess := bits.Len64(d) - 1
-	scale := uint64(1) << (32 + excess)
-	return (scale/d+1)*d-scale > 1<<excess
+func divide(op token.Token, l, r string) string {
+	return fmt.Sprintf("%s(%s, %s)", map[token.Token]string{token.QUO: "go_div", token.REM: "go_rem"}[op], l, r)
 }
 
 // isNilExpr reports the predeclared nil.

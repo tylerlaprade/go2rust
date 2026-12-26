@@ -527,21 +527,21 @@ func (e *Emitter) opAssign(s *ast.AssignStmt) string {
 		rhs, rt = e.shiftCount(s.Rhs[0])
 	}
 	if m, ok := e.mapIndex(l); ok {
-		return e.updateMapEntry(m, op, rhs, lt, rt, s.Rhs[0])
+		return e.updateMapEntry(m, op, rhs, lt, rt)
 	}
 	pPre, pRoot, pPath := e.placeOf(l)
-	nv := e.applyOp(op, e.readAt(l, pRoot, pPath, lt), rhs, lt, rt, s.Rhs[0])
+	nv := e.applyOp(op, e.readAt(l, pRoot, pPath, lt), rhs, lt, rt)
 	return e.updatePlace(l, pPre, pRoot, pPath, nv)
 }
 
-func (e *Emitter) updateMapEntry(m *ast.IndexExpr, op token.Token, rhs string, lt, rt types.Type, operand ast.Expr) string {
+func (e *Emitter) updateMapEntry(m *ast.IndexExpr, op token.Token, rhs string, lt, rt types.Type) string {
 	moPre, moVal := e.recvOperand(m.X)
 	kPre, kv := e.mapKey(m)
 	mv := e.under(moVal, e.typeOf(m.X))
 	pre := append(moPre, kPre...)
 	if op == token.QUO || op == token.REM {
 		tv := e.tmpName("value")
-		nv := e.applyOp(op, placed(m.Lbrack, fmt.Sprintf("%s.get(&%s)", mv, kv)), rhs, lt, rt, operand)
+		nv := e.applyOp(op, placed(m.Lbrack, fmt.Sprintf("%s.get(&%s)", mv, kv)), rhs, lt, rt)
 		return block(pre, fmt.Sprintf("{ let %s = %s; %s }", tv, nv, placed(m.Lbrack, fmt.Sprintf("%s.insert(%s, %s)", mv, kv, tv)))) + ";\n"
 	}
 	if !isSimple(rhs) {
@@ -550,7 +550,7 @@ func (e *Emitter) updateMapEntry(m *ast.IndexExpr, op token.Token, rhs string, l
 		rhs = by
 	}
 	old := e.tmpName("old")
-	return block(pre, placed(m.Lbrack, fmt.Sprintf("%s.update(%s, |%s| %s)", mv, kv, old, e.applyOp(op, old, rhs, lt, rt, operand)))) + ";\n"
+	return block(pre, placed(m.Lbrack, fmt.Sprintf("%s.update(%s, |%s| %s)", mv, kv, old, e.applyOp(op, old, rhs, lt, rt)))) + ";\n"
 }
 
 // updatePlace writes a place's new value computed from its old one: a
@@ -568,12 +568,12 @@ func (e *Emitter) updatePlace(place ast.Expr, pre []string, root, path, nv strin
 }
 
 // applyOp is the arithmetic of op= and ++, as the binary rule writes it.
-func (e *Emitter) applyOp(op token.Token, l, r string, lt, rt types.Type, operand ast.Expr) string {
+func (e *Emitter) applyOp(op token.Token, l, r string, lt, rt types.Type) string {
 	lu, ru := e.under(l, lt), e.under(r, rt)
 	var v string
 	switch op {
 	case token.QUO, token.REM:
-		v = e.divide(op, lu, ru, lt, operand)
+		v = divide(op, lu, ru)
 	case token.SHL:
 		v = fmt.Sprintf("go_shl(%s, %s)", lu, ru)
 	case token.SHR:
@@ -598,10 +598,10 @@ func (e *Emitter) incDec(s *ast.IncDecStmt) string {
 		one = e.constValue(constant.MakeFloat64(1), core(t))
 	}
 	if m, ok := e.mapIndex(s.X); ok {
-		return e.updateMapEntry(m, op, one, t, core(t), nil)
+		return e.updateMapEntry(m, op, one, t, core(t))
 	}
 	pPre, pRoot, pPath := e.placeOf(s.X)
-	nv := e.applyOp(op, e.readAt(s.X, pRoot, pPath, t), one, t, core(t), nil)
+	nv := e.applyOp(op, e.readAt(s.X, pRoot, pPath, t), one, t, core(t))
 	return e.updatePlace(s.X, pPre, pRoot, pPath, nv)
 }
 

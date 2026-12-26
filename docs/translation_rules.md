@@ -330,7 +330,6 @@ The body of a range over a function is a closure, so it cannot leave the code ar
 | --- | --- |
 | `+ - *` on integers | `wrapping_add`, `wrapping_sub`, `wrapping_mul` |
 | `/ %` on integers | `go_div`, `go_rem`: truncation, and Go's panic on division by zero |
-| `x % 10`, `x / 7` on 64-bit integers, by a constant from 3 to 2³²-1 that isn't a power of two | `go_rem_by::<10, _>(x)`, `go_div_by::<7, _>(x)`: the same result by a multiplication when `x` is under 2³². Division uses it only for a divisor whose 32-bit reciprocal needs a correction; `x / 10` is `go_div` |
 | `<< >>` | `go_shl`, `go_shr`: a count at or past the width gives 0 (or -1 for a negative signed value shifted right); a negative count panics |
 | `&^` | `a & !b` |
 | `+` on strings | `a.concat(&b)` |
