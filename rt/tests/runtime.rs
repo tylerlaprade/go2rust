@@ -1085,6 +1085,7 @@ fn main() {
     threads_start_when_needed(at_start);
     let tests: &[(&str, fn())] = &[
         ("aligned_allocations_survive_neighbor_frees", aligned_allocations_survive_neighbor_frees),
+        ("the_settings_of_every_go_version_are_go_lists", the_settings_of_every_go_version_are_go_lists),
         ("a_thread_that_ends_keeps_its_state_until_it_drops_it", a_thread_that_ends_keeps_its_state_until_it_drops_it),
         ("arrays_larger_than_the_stack", arrays_larger_than_the_stack), ("append_with_spare_capacity", append_with_spare_capacity), ("append_shared_storage", append_shared_storage), ("grown_slices_are_zero_past_their_length", grown_slices_are_zero_past_their_length), ("collections_wait_for_as_much_garbage_as_gos", collections_wait_for_as_much_garbage_as_gos), ("dividing_by_constants_matches_the_processor", dividing_by_constants_matches_the_processor), ("copying_shared_storage", copying_shared_storage), ("profile_stacks_share_the_record", profile_stacks_share_the_record), ("switches_there_and_back", switches_there_and_back), ("thread_locals_hold_objects", thread_locals_hold_objects), #[cfg(target_os = "macos")] ("variadic_c_functions_get_their_arguments", variadic_c_functions_get_their_arguments), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("objects_held_only_in_vector_registers_stay", objects_held_only_in_vector_registers_stay), ("pointers_that_move_while_others_collect_stay", pointers_that_move_while_others_collect_stay), ("itabs", itabs), ("coroutines", coroutines), #[cfg(target_os = "linux")] ("signals_without_room_are_a_stack_overflow", signals_without_room::are_a_stack_overflow), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("threads_agree_on_a_methods_name", abi_data::threads_agree_on_a_methods_name), ("a_product_in_a_sum_rounds_once_on_arm_only", a_product_in_a_sum_rounds_once_on_arm_only), ("function_objects", function_objects), ("runtime_types_have_their_methods", runtime_types_have_their_methods), ("only_this_thread_rs_reaches_a_thread_directly", only_this_thread_rs_reaches_a_thread_directly), ("no_wait_hides_its_registers_from_the_collector", no_wait_hides_its_registers_from_the_collector), #[cfg(all(unix, target_arch = "x86_64"))] ("objects_held_only_below_the_stack_pointer_stay", objects_held_only_below_the_stack_pointer_stay), ("self_referring_generic_types_are_described", self_referring_generic_types_are_described), ("named_descriptors_keep_their_identity", named_descriptors_keep_their_identity), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
     thread_locals_hold_objects();
@@ -1243,6 +1244,44 @@ fn arrays_larger_than_the_stack() {
         send.send(()).unwrap();
     }).join();
     receive.recv().unwrap();
+}
+
+fn the_settings_of_every_go_version_are_go_lists() {
+    use gort::func::Func;
+    use gort::string::GoString;
+    use std::process::Command;
+    use std::sync::Mutex;
+    static LINKED: Mutex<Option<GoString>> = Mutex::new(None);
+    let linked = || {
+        gort::native::internal_godebug::setUpdate(Func::from(|defaults, _| *LINKED.lock().unwrap() = Some(defaults)));
+        String::from_utf8(LINKED.lock().unwrap().unwrap().as_bytes().to_vec()).unwrap()
+    };
+    let go = |dir: &std::path::Path, args: &[&str]| {
+        let out = Command::new("go").args(args).current_dir(dir).env("GOWORK", "off").env("GOFLAGS", "").env_remove("GOFIPS140").output().unwrap();
+        assert!(out.status.success(), "go {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8(out.stdout).unwrap().trim_end().to_string()
+    };
+    let dir = std::env::temp_dir().join(format!("gort-godebug-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("main.go"), "package main\n\nfunc main() {}\n").unwrap();
+    let listed = |go_line: &str| {
+        std::fs::write(dir.join("go.mod"), format!("module program\n\n{go_line}\n")).unwrap();
+        go(&dir, &["list", "-f", "{{.DefaultGODEBUG}}", "."])
+    };
+    let newest: u32 = go(&dir, &["env", "GOVERSION"]).split('.').nth(1).unwrap().parse().unwrap();
+    for minor in 1..=newest {
+        gort::godebug::defaults_of_go(&format!("1.{minor}"));
+        assert_eq!(linked(), listed(&format!("go 1.{minor}")), "Go 1.{minor}");
+    }
+    gort::godebug::defaults_of_go("1.16");
+    assert_eq!(linked(), listed(""), "a module without a go line");
+    for minor in [20, 23, newest] {
+        gort::godebug::defaults_of_go(&format!("1.{minor}")).with("panicnil=0").with("http2client=0").with("x509usepolicies=0");
+        assert_eq!(linked(), listed(&format!("go 1.{minor}\n\ngodebug (\n\tx509usepolicies=0\n\tpanicnil=0\n\thttp2client=0\n)")), "Go 1.{minor} with settings of its own");
+    }
+    gort::godebug::defaults_of_go(&format!("1.{newest}"));
+    assert_eq!(linked(), "");
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 fn aligned_allocations_survive_neighbor_frees() {

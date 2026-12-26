@@ -39,15 +39,23 @@ pub fn Exit(code: isize) {
     std::process::exit(code as i32)
 }
 
-/// syscall's copy of the environment is the program's; the runtime only
-/// passes changes on to C's environ for cgo, which a program translated
-/// with CGO_ENABLED=0 has not (Go's setenv_c and unsetenv_c do nothing
-/// then). Keys Go accepts and C rejects, "" or "A=B", are no error.
-pub fn runtimeSetenv(_k: GoString, _v: GoString) {}
+pub fn runtimeSetenv(k: GoString, v: GoString) {
+    if k.as_bytes() == b"GODEBUG" {
+        crate::godebug::environment_changed(Some(v));
+    }
+}
 
-pub fn runtimeUnsetenv(_k: GoString) {}
+pub fn runtimeUnsetenv(k: GoString) {
+    if k.as_bytes() == b"GODEBUG" {
+        crate::godebug::environment_changed(None);
+    }
+}
 
-pub fn runtimeClearenv(_env: crate::map::Map<GoString, isize>) {}
+pub fn runtimeClearenv(env: crate::map::Map<GoString, isize>) {
+    if env.get2(&GoString::lit("GODEBUG")).1 {
+        crate::godebug::environment_changed(None);
+    }
+}
 
 /// Whether a goroutine waits to read-lock rw (syscall's fork lock).
 pub fn hasWaitingReaders(rw: crate::mem::Ptr<super::sync::RWMutex>) -> bool {

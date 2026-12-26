@@ -18,6 +18,7 @@ pub mod chan;
 pub mod func;
 pub mod gc;
 pub mod go;
+pub mod godebug;
 pub mod iface;
 #[cfg(not(go_recovers_by_unwinding))]
 mod landing;
@@ -61,6 +62,7 @@ pub use string::GoString;
 pub fn run_main(init: fn(), main: fn()) -> ! {
     gc::init();
     panic::install_hook();
+    godebug::read_at_start();
     sched::run_main(move || {
         lines::set_main();
         let ended = match sched::locked_by_the_runtime(|| panic::run_goroutine(init)) {

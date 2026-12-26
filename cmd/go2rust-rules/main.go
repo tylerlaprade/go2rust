@@ -456,7 +456,11 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	root := e.CrateRoot(mods, tables, initOrder(p), inits, adapter, shapes, shapesOf)
 	c.literalDepth = literalDepth(p.TypesInfo, p.Syntax)
 	if isMain {
-		root += rules.ProgramEntry()
+		godebug, err := linkedGodebug(t.srcDir, t.target, t.rt)
+		if err != nil {
+			return "", err
+		}
+		root += rules.ProgramEntry(godebug.version, godebug.chosen)
 	}
 	rootFile := "lib.rs"
 	if isMain {

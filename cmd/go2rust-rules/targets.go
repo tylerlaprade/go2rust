@@ -87,12 +87,18 @@ func forEach(targets []string, do func(i int, target string) error) error {
 	return errors.Join(errs...)
 }
 
-func load(mode packages.LoadMode, srcDir, target string, paths []string, parsed *sync.Map) ([]*packages.Package, error) {
+const buildTags = "purego,math_big_pure_go"
+
+func goEnvironment(target string) []string {
 	goos, goarch, _ := strings.Cut(target, "/")
+	return append(os.Environ(), "CGO_ENABLED=0", "GOFLAGS=-tags="+buildTags, "GOOS="+goos, "GOARCH="+goarch)
+}
+
+func load(mode packages.LoadMode, srcDir, target string, paths []string, parsed *sync.Map) ([]*packages.Package, error) {
 	return packages.Load(&packages.Config{
 		Mode: mode,
 		Dir:  srcDir,
-		Env:  append(os.Environ(), "CGO_ENABLED=0", "GOFLAGS=-tags=purego,math_big_pure_go", "GOOS="+goos, "GOARCH="+goarch),
+		Env:  goEnvironment(target),
 		ParseFile: func(fset *token.FileSet, filename string, src []byte) (*ast.File, error) {
 			parsed.Store(filename, src)
 			return parser.ParseFile(fset, filename, src, parser.AllErrors|parser.ParseComments)
