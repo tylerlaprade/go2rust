@@ -36,6 +36,22 @@ jobs:
           RULES_PROFILE: release
         run: python3 tools/rules_lines.py --seed "${{ github.run_id }}"
 
+  runtime:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: Runtime tests in release
+        run: cd rt && cargo test --release
+
   fixtures:
     strategy:
       fail-fast: false
