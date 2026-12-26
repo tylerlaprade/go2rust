@@ -483,6 +483,10 @@ func (e *Emitter) conversion(x *ast.CallExpr) string {
 		r = "GoRunes::to_runes(&" + v + ")"
 	case isTypeParam(tu) && isRuneSlice(fu):
 		return fmt.Sprintf("<%s as GoRunes>::from_runes(%s)", e.rustType(to), v)
+	case types.Identical(from, to) && isTypeParam(tu):
+		return v
+	case isText(tu) && isText(fu):
+		return fmt.Sprintf("%s::convert::<%s>(&%s)", textTrait(fu), e.rustType(to), v)
 	case isTypeParam(tu) || isTypeParam(fu):
 		// A number to or from a union type parameter.
 		r = fmt.Sprintf("go_convert::<%s, %s>(%s)", e.rustType(from), e.rustType(to), e.expr(arg))
@@ -506,6 +510,11 @@ func (e *Emitter) conversion(x *ast.CallExpr) string {
 		r = v
 	}
 	return e.wrap(r, to)
+}
+
+func isText(t types.Type) bool {
+	tp, ok := types.Unalias(t).(*types.TypeParam)
+	return ok && (isTextSeq(tp, isByteSlice) || isRuneSeq(tp))
 }
 
 func textTrait(t types.Type) string {
