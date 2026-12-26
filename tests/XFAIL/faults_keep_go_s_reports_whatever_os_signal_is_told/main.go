@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"runtime/debug"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -206,6 +207,21 @@ func run(cmd *exec.Cmd) string {
 	return strings.TrimSpace(out.String() + first + "\n" + end)
 }
 
+func sideBySide(cmds []*exec.Cmd) []string {
+	got := make([]string, len(cmds))
+	free := make(chan bool, 4)
+	var all sync.WaitGroup
+	for i, cmd := range cmds {
+		free <- true
+		all.Go(func() {
+			got[i] = run(cmd)
+			<-free
+		})
+	}
+	all.Wait()
+	return got
+}
+
 func main() {
 	closed, _ = syscall.Mmap(-1, 0, size, syscall.PROT_NONE, syscall.MAP_ANON|syscall.MAP_PRIVATE)
 	if len(os.Args) == 2 {
@@ -240,9 +256,16 @@ func main() {
 	signal.Reset()
 
 	reaches := runtime.GOOS == "linux"
+	var cmds []*exec.Cmd
 	for _, d := range done {
 		for _, t := range told {
-			got := run(exec.Command(os.Args[0], t.name, d.name))
+			cmds = append(cmds, exec.Command(os.Args[0], t.name, d.name))
+		}
+	}
+	results := sideBySide(cmds)
+	for i, d := range done {
+		for j, t := range told {
+			got := results[i*len(told)+j]
 			if name, sent := strings.CutPrefix(d.name, "sent "); sent {
 				want := map[string]string{"SIGSEGV": "SIGSEGV: segmentation violation", "SIGBUS": "SIGBUS: bus error"}[name] + "\nexit status 2"
 				switch {
@@ -261,10 +284,11 @@ func main() {
 	started := exec.Command("/bin/sh", "-c", `trap "" SEGV BUS; exec "$0" nothing "sent SIGSEGV"`, os.Args[0])
 	fmt.Printf("== started with the signals ignored\n%s\n", run(started))
 	if reaches {
-		if got := run(exec.Command(os.Args[0], "crowded")); got != "recovered 3000\nrecovered 3000\nrecovered 3000\nrecovered 3000\nreceived all three\n\nexit 0" {
+		results := sideBySide([]*exec.Cmd{exec.Command(os.Args[0], "crowded"), exec.Command(os.Args[0], "unasked")})
+		if got := results[0]; got != "recovered 3000\nrecovered 3000\nrecovered 3000\nrecovered 3000\nreceived all three\n\nexit 0" {
 			fmt.Println(got)
 		}
-		if got := run(exec.Command(os.Args[0], "unasked")); got != "goes on\n\nexit 0" {
+		if got := results[1]; got != "goes on\n\nexit 0" {
 			fmt.Println(got)
 		}
 	}
