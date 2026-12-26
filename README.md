@@ -99,6 +99,9 @@ go build -o go2rust-rules ./cmd/go2rust-rules
 ./go2rust-rules -runtime rt -cache /tmp/go2rust-cache ./tests/hello_world /tmp/hello
 (cd /tmp/hello && cargo run)
 
+# Build tags come from GOFLAGS, as for go build
+GOFLAGS=-tags=<tag,...> ./go2rust-rules -runtime rt <dir> <output dir>
+
 # One system's translation builds and runs on the others
 tools/rules_cross.sh translate <dir>
 tools/rules_cross.sh run <dir>

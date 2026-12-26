@@ -30,7 +30,7 @@ func TestEveryFusedSumIsRoundedOnce(t *testing.T) {
 		paths[path.Dir(file)] = file
 	}
 	var parsed sync.Map
-	pkgs, err := load(packages.LoadAllSyntax, ".", "linux/arm64", sortedPaths(paths), &parsed)
+	pkgs, err := load(packages.LoadAllSyntax, ".", "linux/arm64", parseBuildFlags(""), sortedPaths(paths), &parsed)
 	if err != nil {
 		t.Fatal(err)
 	}

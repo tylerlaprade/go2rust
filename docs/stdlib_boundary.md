@@ -306,6 +306,10 @@ A crate's Rust should not depend on which program asked for it, or programs shar
 
 Translated every time, whatever the cache holds: the program's own packages, packages outside the standard library, and a package with a `//go:embed` directive, whose crate holds the embedded files (`cmd/go2rust-rules/current.go`).
 
+Tags can change which files of a standard library package are built, so each set of tags from `GOFLAGS` has a cache folder of its own beside the untagged one (`cacheFor`).
+
+A package can import another only to run its init, while the other calls back into it through a linkname: `time` and `time/tzdata` do under `-tags=timetzdata`. Rust crates cannot depend on each other in a circle, so the first drops the import, and each package that imports the first also runs the other's init, after the first's and before its own variables (`cmd/go2rust-rules/linked.go`).
+
 ## When Go is upgraded
 
 Run the closure test. It fails with the package and function names when:

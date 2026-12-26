@@ -468,7 +468,7 @@ func TestAPackageKeyFollowsItsFilesImportsAndPushedFunctions(t *testing.T) {
 		t.Fatal(err)
 	}
 	planning := &translator{target: "linux/amd64", cache: t.TempDir()}
-	pkgs, err := load(packages.LoadAllSyntax|packages.NeedModule, src, "linux/amd64", nil, &planning.parsed)
+	pkgs, err := load(packages.LoadAllSyntax|packages.NeedModule, src, "linux/amd64", parseBuildFlags(""), nil, &planning.parsed)
 	if err != nil || packages.PrintErrors(pkgs) > 0 {
 		t.Fatalf("loading %s: %v", src, err)
 	}

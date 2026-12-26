@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"go/ast"
@@ -62,11 +63,14 @@ func checkTargets(targets []string) error {
 	return nil
 }
 
-func cacheFor(dir string, targets []string) string {
+func cacheFor(dir string, targets []string, build buildFlags) string {
 	name := goVersion()
 	if len(targets) < len(everyTarget) {
 		sorted := slices.Sorted(slices.Values(targets))
 		name += "-" + strings.ReplaceAll(strings.Join(sorted, "-"), "/", "_")
+	}
+	if len(build.tags) > len(translationTags) {
+		name += fmt.Sprintf("-tags_%.6x", sha256.Sum256([]byte(strings.Join(build.tags, ","))))
 	}
 	return filepath.Join(dir, name)
 }
@@ -90,12 +94,12 @@ func forEach(targets []string, do func(i int, target string) error) error {
 	return errors.Join(errs...)
 }
 
-func load(mode packages.LoadMode, srcDir, target string, paths []string, parsed *sync.Map) ([]*packages.Package, error) {
+func load(mode packages.LoadMode, srcDir, target string, build buildFlags, paths []string, parsed *sync.Map) ([]*packages.Package, error) {
 	goos, goarch, _ := strings.Cut(target, "/")
 	return packages.Load(&packages.Config{
 		Mode: mode,
 		Dir:  srcDir,
-		Env:  append(os.Environ(), "CGO_ENABLED=0", "GOFLAGS=-tags=purego,math_big_pure_go", "GOOS="+goos, "GOARCH="+goarch),
+		Env:  append(os.Environ(), "CGO_ENABLED=0", "GOFLAGS="+build.String(), "GOOS="+goos, "GOARCH="+goarch),
 		ParseFile: func(fset *token.FileSet, filename string, src []byte) (*ast.File, error) {
 			parsed.Store(filename, src)
 			return parser.ParseFile(fset, filename, src, parser.AllErrors|parser.ParseComments)
@@ -103,7 +107,7 @@ func load(mode packages.LoadMode, srcDir, target string, paths []string, parsed 
 	}, append([]string{"."}, paths...)...)
 }
 
-func sharedPackages(srcDir string, adapters, targets []string) ([][]string, [][]*packages.Package, error) {
+func sharedPackages(srcDir string, build buildFlags, adapters, targets []string) ([][]string, [][]*packages.Package, error) {
 	extra := make([][]string, len(targets))
 	graphs := make([][]*packages.Package, len(targets))
 	built := make([]map[string]bool, len(targets))
@@ -113,7 +117,7 @@ func sharedPackages(srcDir string, adapters, targets []string) ([][]string, [][]
 			if built[i] != nil && len(extra[i]) == 0 {
 				return nil
 			}
-			pkgs, err := load(packages.NeedName|packages.NeedFiles|packages.NeedImports|packages.NeedDeps|packages.NeedModule, srcDir, target, slices.Concat(adapters, extra[i]), &sync.Map{})
+			pkgs, err := load(packages.NeedName|packages.NeedFiles|packages.NeedImports|packages.NeedDeps|packages.NeedModule, srcDir, target, build, slices.Concat(adapters, extra[i]), &sync.Map{})
 			if err != nil {
 				return err
 			}
@@ -173,7 +177,7 @@ func (t *translator) ownFiles(pkgs []*packages.Package) {
 	}, nil)
 }
 
-func reportUncovered(translators []*translator) {
+func reportUncovered(translators []*translator, tags []string) {
 	uncovered := map[string]string{}
 	for _, t := range translators {
 		for f := range t.excluded {
@@ -188,7 +192,7 @@ func reportUncovered(translators []*translator) {
 		}
 	}
 	for _, f := range sortedPaths(uncovered) {
-		fmt.Fprintf(os.Stderr, "go2rust-rules: not translated: %s, which Go does not build for %s\n", f, strings.Join(targets, ", "))
+		fmt.Fprintf(os.Stderr, "go2rust-rules: not translated: %s, which Go does not build for %s with the build tags %s; GOFLAGS=-tags=... adds tags\n", f, strings.Join(targets, ", "), strings.Join(tags, ", "))
 	}
 }
 

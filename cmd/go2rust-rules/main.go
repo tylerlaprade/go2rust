@@ -61,7 +61,7 @@ func run(srcDir, outDir, rtDir, cacheDir string, targets []string) error {
 	if err != nil {
 		return err
 	}
-	reportUncovered(translators)
+	reportUncovered(translators, translators[0].build.tags)
 	reportRoundedTwice(translators)
 	return writeCrates(translators, formatter)
 }
@@ -104,14 +104,18 @@ func planForTargets(srcDir, rtDir, cacheDir string, targets []string) ([]*transl
 	}
 	sums := fusedSumsFor(srcDir, cacheDir, release)
 	settings := translationSettings(executable, formatter, sums)
-	extra, graphs, err := sharedPackages(srcDir, sortedPaths(adapters), targets)
+	build, err := buildFlagsIn(srcDir)
+	if err != nil {
+		return nil, formatter, err
+	}
+	extra, graphs, err := sharedPackages(srcDir, build, sortedPaths(adapters), targets)
 	if err != nil {
 		return nil, formatter, err
 	}
 	listed := &listing{fset: token.NewFileSet()}
 	translators := make([]*translator, len(targets))
 	err = forEach(targets, func(i int, target string) error {
-		translators[i] = &translator{target: target, rt: rtDir, cache: cacheFor(cacheDir, targets), done: map[string]string{}, crates: map[string]*crate{}, adapters: adapters, settings: settings, sums: sums, srcDir: srcDir, extra: extra[i], inlineBudget: inlineBudget}
+		translators[i] = &translator{target: target, rt: rtDir, cache: cacheFor(cacheDir, targets, build), build: build, done: map[string]string{}, crates: map[string]*crate{}, adapters: adapters, settings: settings, sums: sums, srcDir: srcDir, extra: extra[i], inlineBudget: inlineBudget}
 		return translators[i].plan(graphs[i], listed)
 	})
 	return translators, formatter, err
@@ -119,7 +123,7 @@ func planForTargets(srcDir, rtDir, cacheDir string, targets []string) ([]*transl
 
 func (t *translator) load() error {
 	extra := t.extra
-	pkgs, err := load(packages.LoadAllSyntax|packages.NeedModule, t.srcDir, t.target, slices.Concat(sortedPaths(t.adapters), extra), &t.parsed)
+	pkgs, err := load(packages.LoadAllSyntax|packages.NeedModule, t.srcDir, t.target, t.build, slices.Concat(sortedPaths(t.adapters), extra), &t.parsed)
 	if err != nil {
 		return err
 	}
@@ -247,6 +251,7 @@ type translator struct {
 	sums           *fusedSums
 	roundedTwice   []string
 	srcDir         string
+	build          buildFlags
 	extra          []string
 	planned, read  map[string]string
 	current        map[string]bool
