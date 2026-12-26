@@ -285,7 +285,7 @@ fn objects_held_only_in_vector_registers_stay() {
 
     #[inline(never)]
     fn object() -> (usize, gort::gc::Weak) {
-        let object = Box::into_raw(Box::new([7u64; 8])).cast::<u8>();
+        let object = Box::into_raw(Box::new([7u64; 57])).cast::<u8>();
         (!(object as usize), gort::gc::Weak::new(object))
     }
 
@@ -297,13 +297,16 @@ fn objects_held_only_in_vector_registers_stay() {
             std::arch::asm!(
                 "mov x0, xzr", "mov x1, xzr", "mov x2, xzr", "mov x3, xzr", "mov x4, xzr", "mov x5, xzr", "mov x6, xzr", "mov x7, xzr",
                 "mov x8, xzr", "mov x9, xzr", "mov x10, xzr", "mov x11, xzr", "mov x12, xzr", "mov x13, xzr", "mov x14, xzr", "mov x15, xzr",
-                "mov x16, xzr", "mov x17, xzr", clobber_abi("C"),
+                "mov x16, xzr", "mov x17, xzr",
+                "movi v0.2d, #0", "movi v1.2d, #0", "movi v2.2d, #0", "movi v3.2d, #0", "movi v4.2d, #0", "movi v5.2d, #0", "movi v6.2d, #0", "movi v7.2d, #0", "movi v16.2d, #0", "movi v17.2d, #0", "movi v18.2d, #0", "movi v19.2d, #0", "movi v20.2d, #0", "movi v21.2d, #0", "movi v22.2d, #0", "movi v23.2d, #0", "movi v24.2d, #0", "movi v25.2d, #0", "movi v26.2d, #0", "movi v27.2d, #0", "movi v28.2d, #0", "movi v29.2d, #0", "movi v30.2d, #0", "movi v31.2d, #0",
+                clobber_abi("C"),
             );
         }
         #[cfg(target_arch = "x86_64")]
         unsafe {
             std::arch::asm!(
                 "xor eax, eax", "xor ecx, ecx", "xor edx, edx", "xor r8d, r8d", "xor r9d, r9d", "xor r10d, r10d", "xor r11d, r11d",
+                "pxor xmm0, xmm0", "pxor xmm1, xmm1", "pxor xmm2, xmm2", "pxor xmm3, xmm3", "pxor xmm4, xmm4", "pxor xmm5, xmm5", "pxor xmm6, xmm6", "pxor xmm7, xmm7", "pxor xmm8, xmm8", "pxor xmm9, xmm9", "pxor xmm10, xmm10", "pxor xmm11, xmm11", "pxor xmm12, xmm12", "pxor xmm13, xmm13", "pxor xmm14, xmm14", "pxor xmm15, xmm15",
                 clobber_abi("C"),
             );
         }
@@ -371,6 +374,55 @@ fn objects_held_only_in_vector_registers_stay() {
     {
         kept.push(held_while_others_collect!("d7", "fmov d7, {object}", "fmov {object}, d7"));
         kept.push(held_while_others_collect!("the upper half of v7", "movi v7.2d, #0\nfmov v7.d[1], {object}", "fmov {object}, v7.d[1]"));
+    }
+    #[cfg(any(windows, target_arch = "aarch64"))]
+    {
+        extern "C" fn collect() {
+            gort::gc::collect();
+        }
+
+        macro_rules! held_while_collecting {
+            ($where:literal, $put:literal, $get:literal) => {{
+                #[inline(never)]
+                fn kept() -> bool {
+                    let (hidden, weak) = object();
+                    forget();
+                    let held: usize;
+                    #[cfg(target_arch = "x86_64")]
+                    unsafe {
+                        std::arch::asm!(
+                            "not rax", $put, "xor eax, eax", "sub rsp, 32", "call {collect}", "add rsp, 32", $get,
+                            inout("rax") hidden => held, collect = sym collect, out("xmm6") _, clobber_abi("C"),
+                        );
+                    }
+                    #[cfg(target_arch = "aarch64")]
+                    unsafe {
+                        std::arch::asm!(
+                            "mvn x0, x0", $put, "mov x0, xzr", "bl {collect}", $get,
+                            inout("x0") hidden => held, collect = sym collect, out("v8") _, clobber_abi("C"),
+                        );
+                    }
+                    std::hint::black_box(held);
+                    !weak.get().is_null()
+                }
+                let kept = kept();
+                println!("an object held only in {} of the collecting thread: {}", $where, if kept { "kept" } else { "freed" });
+                kept
+            }};
+        }
+
+        #[cfg(target_arch = "x86_64")]
+        let unheld = held_while_collecting!("no register", "pxor xmm6, xmm6", "movq rax, xmm6");
+        #[cfg(target_arch = "aarch64")]
+        let unheld = held_while_collecting!("no register", "movi v8.2d, #0", "fmov x0, d8");
+        assert!(!unheld, "an object nothing holds was kept, so this test cannot tell whether the collecting thread's registers are read");
+        #[cfg(target_arch = "x86_64")]
+        {
+            kept.push(held_while_collecting!("xmm6", "movq xmm6, rax", "movq rax, xmm6"));
+            kept.push(held_while_collecting!("the upper half of xmm6", "movq xmm6, rax\npslldq xmm6, 8", "psrldq xmm6, 8\nmovq rax, xmm6"));
+        }
+        #[cfg(target_arch = "aarch64")]
+        kept.push(held_while_collecting!("d8", "fmov d8, x0", "fmov x0, d8"));
     }
     assert!(kept.into_iter().all(|kept| kept), "the collector freed an object in use");
 }
