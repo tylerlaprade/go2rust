@@ -106,3 +106,9 @@ pub(crate) fn after_thread_locals_drop(f: extern "C" fn()) {
     }
     set(f as *mut libc::c_void);
 }
+
+pub(crate) fn this_thread_can_be_stopped() {}
+
+pub(crate) fn this_thread_ends() {}
+
+pub(crate) fn each_vector_register_of_stopped_threads(_: &mut dyn FnMut(*mut u8, *mut u8)) {}

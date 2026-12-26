@@ -1,6 +1,7 @@
+use std::cell::Cell;
 use std::ffi::c_int;
 use std::ops::Range;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -108,4 +109,87 @@ pub(crate) fn after_thread_locals_drop(f: extern "C" fn()) {
         unsafe { std::mem::transmute::<*mut libc::c_void, extern "C" fn()>(f)() }
     }
     unsafe { _tlv_atexit(call, f as *mut libc::c_void) }
+}
+
+struct StoppableThread {
+    port: Cell<libc::mach_port_t>,
+    next: Cell<*const StoppableThread>,
+}
+
+this_thread! {
+    static STOPPABLE: StoppableThread = const { StoppableThread { port: Cell::new(0), next: Cell::new(std::ptr::null()) } };
+}
+
+static STOPPABLE_THREADS: AtomicPtr<StoppableThread> = AtomicPtr::new(std::ptr::null_mut());
+
+pub(crate) fn this_thread_can_be_stopped() {
+    STOPPABLE.with(|thread| {
+        thread.port.set(unsafe { libc::pthread_mach_thread_np(libc::pthread_self()) });
+        thread.next.set(STOPPABLE_THREADS.swap(std::ptr::from_ref(thread).cast_mut(), Ordering::Relaxed));
+    })
+}
+
+pub(crate) fn this_thread_ends() {
+    STOPPABLE.with(|ending| {
+        let next = ending.next.get();
+        if std::ptr::eq(STOPPABLE_THREADS.load(Ordering::Relaxed), ending) {
+            STOPPABLE_THREADS.store(next.cast_mut(), Ordering::Relaxed);
+        } else if let Some(before) = stoppable_threads().find(|thread| std::ptr::eq(thread.next.get(), ending)) {
+            before.next.set(next);
+        }
+    })
+}
+
+fn stoppable_threads() -> impl Iterator<Item = &'static StoppableThread> {
+    let first = unsafe { STOPPABLE_THREADS.load(Ordering::Relaxed).as_ref() };
+    std::iter::successors(first, |thread| unsafe { thread.next.get().as_ref() })
+}
+
+extern "C" {
+    fn thread_get_state(thread: libc::mach_port_t, flavor: c_int, state: *mut u32, words: *mut u32) -> c_int;
+}
+
+#[repr(align(16))]
+struct VectorRegisters([u32; 611]);
+
+#[cfg(target_arch = "aarch64")]
+const FLAVORS_WITH_VECTOR_REGISTERS: [(c_int, usize); 1] = {
+    const ARM_NEON_STATE64: c_int = 17;
+    [(ARM_NEON_STATE64, 132)]
+};
+#[cfg(target_arch = "x86_64")]
+const FLAVORS_WITH_VECTOR_REGISTERS: [(c_int, usize); 3] = {
+    const X86_FLOAT_STATE64: c_int = 5;
+    const X86_AVX_STATE64: c_int = 17;
+    const X86_AVX512_STATE64: c_int = 20;
+    [(X86_AVX512_STATE64, 611), (X86_AVX_STATE64, 211), (X86_FLOAT_STATE64, 131)]
+};
+
+#[cfg(target_arch = "aarch64")]
+const WORDS_OF_LOW_VECTOR_REGISTERS: Range<usize> = 0..128;
+#[cfg(target_arch = "x86_64")]
+const WORDS_OF_LOW_VECTOR_REGISTERS: Range<usize> = 42..106;
+const FIRST_WORD_OF_WIDER_VECTOR_REGISTERS: usize = 147;
+
+pub(crate) fn each_vector_register_of_stopped_threads(each: &mut dyn FnMut(*mut u8, *mut u8)) {
+    let collecting = unsafe { libc::pthread_mach_thread_np(libc::pthread_self()) };
+    let mut registers = VectorRegisters([0; 611]);
+    for thread in stoppable_threads().map(|thread| thread.port.get()).filter(|thread| *thread != collecting) {
+        let known = FLAVORS_WITH_VECTOR_REGISTERS.iter().find_map(|&(flavor, words)| {
+            let mut words = words as u32;
+            let read = unsafe { thread_get_state(thread, flavor, registers.0.as_mut_ptr(), &mut words) } == 0;
+            read.then_some(words as usize)
+        });
+        let Some(known) = known else {
+            crate::print::write_fd(2, b"fatal error: go2rust: cannot read a stopped thread's vector registers\n");
+            std::process::abort()
+        };
+        let low = registers.0[WORDS_OF_LOW_VECTOR_REGISTERS].as_mut_ptr_range();
+        each(low.start.cast(), low.end.cast());
+        if known > FIRST_WORD_OF_WIDER_VECTOR_REGISTERS {
+            registers.0.copy_within(FIRST_WORD_OF_WIDER_VECTOR_REGISTERS..known, FIRST_WORD_OF_WIDER_VECTOR_REGISTERS - 1);
+            let wider = registers.0[FIRST_WORD_OF_WIDER_VECTOR_REGISTERS - 1..known - 1].as_mut_ptr_range();
+            each(wider.start.cast(), wider.end.cast())
+        }
+    }
 }
