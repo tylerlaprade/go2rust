@@ -1,0 +1,18 @@
+name: Fixture check trial
+on:
+  push:
+    branches: [trial-lock-stops]
+jobs:
+  mac:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - run: for i in 1 2 3 4 5; do tools/one_marking_thread/check.sh; done
+      - if: ${{ !cancelled() }}
+        run: cd rt && cargo test
