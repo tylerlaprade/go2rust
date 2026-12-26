@@ -376,6 +376,10 @@ extern "C" fn collection_event(event: std::ffi::c_int) {
     // gc.h's GC_EVENT_START and GC_EVENT_END.
     const START: std::ffi::c_int = 0;
     const END: std::ffi::c_int = 5;
+    #[cfg(target_os = "linux")]
+    const PRE_STOP_WORLD: std::ffi::c_int = 6;
+    #[cfg(target_os = "linux")]
+    const PRE_START_WORLD: std::ffi::c_int = 8;
     match event {
         START => COLLECTION_STARTED.store(crate::native::nanotime(), Ordering::Relaxed),
         END => {
@@ -386,6 +390,10 @@ extern "C" fn collection_event(event: std::ffi::c_int) {
                 let _ = HELPERS.compare_exchange(ABSENT, WANTED, Ordering::Relaxed, Ordering::Relaxed);
             }
         }
+        #[cfg(target_os = "linux")]
+        PRE_STOP_WORLD => crate::platform::this_thread_stops_the_others(),
+        #[cfg(target_os = "linux")]
+        PRE_START_WORLD => crate::platform::the_others_may_run_again(),
         _ => {}
     }
 }
@@ -723,15 +731,15 @@ pub(crate) extern "C" fn start(arg: *mut c_void) -> *mut c_void {
             crate::print::write_fd(2, b"fatal error: go2rust: cannot find a thread's stack\n");
             std::process::abort();
         }
-        GC_register_my_thread(&sb);
         #[cfg(unix)]
-        {
-            lock();
-            crate::platform::this_thread_can_be_stopped();
-            unlock();
-        }
+        crate::platform::register(|| {
+            GC_register_my_thread(&sb);
+        });
         #[cfg(windows)]
-        crate::platform::thread_registered(sb.mem_base.cast());
+        {
+            GC_register_my_thread(&sb);
+            crate::platform::thread_registered(sb.mem_base.cast());
+        }
     }
     crate::platform::after_thread_locals_drop(end);
     THREAD_LOCALS.with(|r| r.set(root_thread_locals()));
@@ -752,14 +760,14 @@ extern "C" fn end() {
             GC_remove_roots(r.start as *mut c_void, r.end as *mut c_void);
         }
         #[cfg(unix)]
-        {
-            lock();
-            crate::platform::this_thread_ends();
-            unlock();
-        }
+        crate::platform::unregister(|| {
+            GC_unregister_my_thread();
+        });
         #[cfg(windows)]
-        crate::platform::thread_unregistered();
-        GC_unregister_my_thread();
+        {
+            crate::platform::thread_unregistered();
+            GC_unregister_my_thread();
+        }
     }
 }
 
