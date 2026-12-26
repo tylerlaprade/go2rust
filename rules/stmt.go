@@ -630,14 +630,13 @@ func (e *Emitter) ifStmt(s *ast.IfStmt) string {
 // ---- break, continue, goto, fallthrough (3.10).
 
 func (e *Emitter) branch(s *ast.BranchStmt) string {
+	if s.Tok == token.FALLTHROUGH {
+		// The switch rule writes it, as the end of its clause.
+		return ""
+	}
 	br := e.facts.Branches[s]
 	if br == nil {
 		return unsupported("branch", s) + ";\n"
-	}
-	switch s.Tok {
-	case token.FALLTHROUGH:
-		// The switch rule writes it, as the end of its clause.
-		return unsupported("fallthrough not ending a switch clause", s) + ";\n"
 	}
 	if rs, ok := e.fn.Node.(*ast.RangeStmt); ok && !within(br.Target, rs.Body) {
 		// In the body of a range over a function, the yield function:
