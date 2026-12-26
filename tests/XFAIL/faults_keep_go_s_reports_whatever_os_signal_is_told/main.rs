@@ -538,7 +538,28 @@ pub fn deeper(n: Arc<GoCell<Option<i64>>>) -> i64 {
 
 pub fn overflow() {
     debug::set_max_stack(4194304);
-    println!("{}", format!("{}", deeper(Arc::new(GoCell::new(Some(0))))));
+    if {
+        let __tmp_x = { let __seq = { let __seq_holder = go_os_args().clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() };
+        let __tmp_y = "notify".to_string();
+        __tmp_x == __tmp_y
+    } {
+        println!("{}", format!("{}", deeper(Arc::new(GoCell::new(Some(0))))));
+    }
+    std::thread::spawn(move || {
+    if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+        println!("{}", format!("{}", deeper(Arc::new(GoCell::new(Some(0))))));;;
+    })) {
+        let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
+        eprintln!("panic: {}", __go_panic_text);
+        std::process::exit(2);
+    }
+    });
+    {
+    loop {
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    unreachable!();
+    }
 }
 
 pub fn fault() {

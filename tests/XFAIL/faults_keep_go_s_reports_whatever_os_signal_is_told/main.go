@@ -27,7 +27,11 @@ func deeper(n int) int {
 
 func overflow() {
 	debug.SetMaxStack(1 << 22)
-	fmt.Println(deeper(0))
+	if os.Args[1] == "notify" {
+		fmt.Println(deeper(0))
+	}
+	go func() { fmt.Println(deeper(0)) }()
+	select {}
 }
 
 func fault() {
