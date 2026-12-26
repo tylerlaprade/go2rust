@@ -10339,6 +10339,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/linked_variables"
 }
 
+@test "XFAIL: linkname_with_other_types" {
+    run_xfail_test "tests/XFAIL/linkname_with_other_types"
+}
+
 @test "XFAIL: local_type_tables" {
     run_xfail_test "tests/XFAIL/local_type_tables"
 }

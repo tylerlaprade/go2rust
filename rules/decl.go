@@ -573,18 +573,52 @@ func (e *Emitter) linkedCall(d *ast.FuncDecl, args []string) string {
 			return fmt.Sprintf("%s::%s(%s)", e.objName(tn), memberIdent(sym[i+1:]), strings.Join(args, ", "))
 		}
 		if fn, ok := pkg.Scope().Lookup(sym).(*types.Func); ok {
-			from := e.facts.Types.Defs[d.Name].Type().(*types.Signature).Params()
-			to := fn.Type().(*types.Signature).Params()
+			declared := e.facts.Types.Defs[d.Name].Type().(*types.Signature)
+			linked := fn.Type().(*types.Signature)
 			for i := range args {
-				if i < to.Len() && !types.Identical(from.At(i).Type(), to.At(i).Type()) {
-					args[i] = e.convertValue(args[i], from.At(i).Type(), to.At(i).Type())
+				if i < linked.Params().Len() {
+					args[i] = e.linkedValue(args[i], declared.Params().At(i).Type(), linked.Params().At(i).Type())
 				}
 			}
-			return fmt.Sprintf("%s(%s)", e.objName(fn), strings.Join(args, ", "))
+			call := fmt.Sprintf("%s(%s)", e.objName(fn), strings.Join(args, ", "))
+			return e.linkedResults(call, linked.Results(), declared.Results())
 		}
 		return ""
 	}
 	return ""
+}
+
+func (e *Emitter) linkedValue(v string, from, to types.Type) string {
+	switch {
+	case types.Identical(from, to):
+		return v
+	case isUnsafePointer(from) || isUnsafePointer(to):
+		return e.wrap(e.unsafeConversion(e.under(v, from), from, to), to)
+	}
+	switch from.Underlying().(type) {
+	case *types.Interface, *types.Struct:
+		return e.convertValue(v, from, to)
+	}
+	if types.Identical(from.Underlying(), to.Underlying()) {
+		return e.wrap(e.under(v, from), to)
+	}
+	return e.convertValue(v, from, to)
+}
+
+func (e *Emitter) linkedResults(call string, from, to *types.Tuple) string {
+	if from.Len() != to.Len() || types.Identical(from, to) {
+		return call
+	}
+	if from.Len() == 1 {
+		return e.linkedValue(call, from.At(0).Type(), to.At(0).Type())
+	}
+	var names, values []string
+	for i := range from.Len() {
+		n := fmt.Sprintf("r%d_", i)
+		names = append(names, n)
+		values = append(values, e.linkedValue(n, from.At(i).Type(), to.At(i).Type()))
+	}
+	return fmt.Sprintf("let (%s) = %s;\n    (%s)", strings.Join(names, ", "), call, strings.Join(values, ", "))
 }
 
 // nativeModule is the runtime module of a package's natives.
