@@ -259,11 +259,6 @@ func (e *Emitter) assign(s *ast.AssignStmt) string {
 		if isBlank(l) {
 			return e.store(l, e.expr(s.Rhs[0]))
 		}
-		if grow, ok := e.appendInPlace(l, s.Rhs[0]); ok {
-			if pre, root, path := e.placeOf(l); len(pre) == 0 && root != "" {
-				return e.addrAt(l, root, path) + grow + ";\n"
-			}
-		}
 		return e.store(l, e.convert(s.Rhs[0], e.typeOf(l)))
 	}
 	var value string
@@ -341,66 +336,6 @@ func (e *Emitter) target(l ast.Expr) (pre []string, root, path string) {
 		return e.elementPlace(m, bare(e.convert(m.Index, core(e.typeOf(m.X)).(*types.Map).Key())))
 	}
 	return e.placeOf(l)
-}
-
-func (e *Emitter) appendInPlace(place, value ast.Expr) (string, bool) {
-	call, ok := ast.Unparen(value).(*ast.CallExpr)
-	if !ok || len(call.Args) < 2 || !e.samePlace(place, call.Args[0]) {
-		return "", false
-	}
-	name, ok := ast.Unparen(call.Fun).(*ast.Ident)
-	if !ok || e.facts.Types.Uses[name] != types.Universe.Lookup("append") {
-		return "", false
-	}
-	for _, x := range call.Args[1:] {
-		if _, variable := ast.Unparen(x).(*ast.Ident); !variable && e.facts.Types.Types[x].Value == nil {
-			return "", false
-		}
-	}
-	slice, ok := types.Unalias(e.typeOf(place)).(*types.Slice)
-	if !ok {
-		return "", false
-	}
-	if call.Ellipsis.IsValid() {
-		more := e.expr(call.Args[1])
-		if !isSimple(more) {
-			return "", false
-		}
-		switch t := types.Unalias(e.typeOf(call.Args[1])).(type) {
-		case *types.Slice:
-			return ".append_slice(&" + more + ")", true
-		case *types.Basic:
-			return ".append_str(" + more + ")", isString(t)
-		}
-		return "", false
-	}
-	var elements []string
-	for _, x := range call.Args[1:] {
-		v := e.convert(x, slice.Elem())
-		if !isSimple(v) {
-			return "", false
-		}
-		elements = append(elements, v)
-	}
-	return ".append(&[" + strings.Join(elements, ", ") + "])", true
-}
-
-func (e *Emitter) samePlace(x, y ast.Expr) bool {
-	switch x := ast.Unparen(x).(type) {
-	case *ast.Ident:
-		y, ok := ast.Unparen(y).(*ast.Ident)
-		return ok && e.facts.Types.ObjectOf(x) == e.facts.Types.ObjectOf(y)
-	case *ast.SelectorExpr:
-		y, ok := ast.Unparen(y).(*ast.SelectorExpr)
-		if !ok || e.facts.Types.ObjectOf(x.Sel) != e.facts.Types.ObjectOf(y.Sel) {
-			return false
-		}
-		return e.facts.Types.Selections[x] == nil || e.samePlace(x.X, y.X)
-	case *ast.StarExpr:
-		y, ok := ast.Unparen(y).(*ast.StarExpr)
-		return ok && e.samePlace(x.X, y.X)
-	}
-	return false
 }
 
 func (e *Emitter) store(l ast.Expr, value string) string {

@@ -357,7 +357,6 @@ An ordered type supports comparison, min, max and addition. A defined string typ
 | --- | --- |
 | `len(x)`, `cap(x)` | `x.len()`, `x.cap()`: 0 for nil |
 | `append(s, a, b)` | `s.append(&[a, b])`: grows capacity as Go's runtime does, so sharing after append matches Go |
-| `p.f = append(p.f, a)` as a statement, the values already in variables or constant | `addr!(p.f).append(&[a])`, and `append_slice` and `append_str` alike: the slice grows where it is |
 | `append(s, t...)` | `s.append_slice(&t)`; of a string's bytes, `b.append_str(t)` |
 | `copy(dst, src)` | `copy(&dst, &src)`, overlap-safe |
 | `make([]T, n, c)`, `make(map[K]V, n)`, `make(chan T, n)` | `gort::Slice::make(n, c)`, `{ let _ = n; gort::Map::new() }` (the hint is evaluated; the map grows as it needs), `Chan::new(n)` |

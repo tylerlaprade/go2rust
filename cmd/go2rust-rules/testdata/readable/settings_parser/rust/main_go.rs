@@ -139,7 +139,7 @@ impl Settings {
             } else if tag1 == GoString::lit("tags") {
                 for (_, mut tag) in strings::Split(value, GoString::lit(",")).range() {
                     let mut trimSpace1: GoString = strings::TrimSpace(tag);
-                    addr!(s.Tags).append(&[trimSpace1]);
+                    set!(s.Tags = get!(s.Tags).append(&[trimSpace1]));
                 }
             } else {
                 err = fmt::Errorf(GoString::lit("unknown setting %q"), args![key]);

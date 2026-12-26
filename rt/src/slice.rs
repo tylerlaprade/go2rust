@@ -493,37 +493,6 @@ impl<T: crate::go::GoValue> Slice<T> {
     }
 }
 
-impl crate::mem::Ptr<Slice<u8>> {
-    #[inline]
-    pub fn append_str(&self, more: crate::string::GoString) {
-        self.append(more.as_bytes())
-    }
-}
-
-impl<T: crate::go::GoValue> crate::mem::Ptr<Slice<T>> {
-    #[inline]
-    pub fn append(&self, more: &[T]) {
-        unsafe { self.append_from(more.as_ptr(), more.len()) }
-    }
-
-    #[inline]
-    pub fn append_slice(&self, more: &Slice<T>) {
-        unsafe { self.append_from(more.p, more.len) }
-    }
-
-    #[inline]
-    unsafe fn append_from(&self, src: *const T, n: usize) {
-        let s = self.load();
-        let len = s.len + n;
-        if len <= s.cap && std::mem::size_of::<T>() != 0 {
-            std::ptr::copy(src.cast::<u8>(), s.p.add(s.len).cast::<u8>(), n * std::mem::size_of::<T>());
-            self.field(|s| std::ptr::addr_of_mut!((*s).len)).store(len);
-        } else {
-            self.store(s.append_from(src, n));
-        }
-    }
-}
-
 /// `copy(dst, src)`: the elements may overlap.
 pub fn copy<T: Copy>(dst: &Slice<T>, src: &Slice<T>) -> isize {
     copy_from(dst, src.p, src.len)
