@@ -500,6 +500,12 @@ pub fn on_heap(p: *mut u8) -> bool {
     !unsafe { GC_base(p as *mut c_void) }.is_null()
 }
 
+#[test]
+fn unit_tests_allocate_outside_the_collector() {
+    let mut value = Box::new(1_u64);
+    assert!(!on_heap((&raw mut *value).cast()));
+}
+
 /// Sets, or with None clears, the finalizer of the object at `obj`. An
 /// address that is not the start of an object on the collector's heap
 /// (a global, a zero-size value) gets none, as Go sets none on memory it
