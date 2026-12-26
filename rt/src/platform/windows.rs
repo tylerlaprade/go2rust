@@ -129,6 +129,10 @@ impl Thread {
     pub fn detach(self) {}
 }
 
+pub(crate) fn turn_off_priority_boosts() {
+    unsafe { SetProcessPriorityBoost(GetCurrentProcess(), 1) };
+}
+
 pub(crate) fn report_out_of_memory() {
     extern "C" {
         fn GC_set_oom_fn(f: extern "C" fn(usize) -> *mut c_void);

@@ -1268,6 +1268,8 @@ fn main() {
         #[cfg(windows)]
         ("the_collector_is_the_version_whose_scan_was_read", windows::the_collector_is_the_version_whose_scan_was_read),
         #[cfg(windows)]
+        ("threads_get_no_priority_boosts", windows::threads_get_no_priority_boosts),
+        #[cfg(windows)]
         ("first_io_deadline", windows::first_io_deadline),
         ("aligned_allocations_survive_neighbor_frees", aligned_allocations_survive_neighbor_frees),
         ("a_thread_that_ends_keeps_its_state_until_it_drops_it", a_thread_that_ends_keeps_its_state_until_it_drops_it),

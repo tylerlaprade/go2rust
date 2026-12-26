@@ -164,7 +164,10 @@ pub fn init() {
     }
     unsafe {
         #[cfg(windows)]
-        crate::platform::report_out_of_memory();
+        {
+            crate::platform::report_out_of_memory();
+            crate::platform::turn_off_priority_boosts();
+        }
         GC_set_warn_proc(no_warning);
         #[cfg(unix)]
         GC_set_handle_fork(1);

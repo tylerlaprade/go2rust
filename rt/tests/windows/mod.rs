@@ -82,6 +82,13 @@ pub fn the_collector_is_the_version_whose_scan_was_read() {
     );
 }
 
+pub fn threads_get_no_priority_boosts() {
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetProcessPriorityBoost};
+    let mut off = 0;
+    assert_ne!(unsafe { GetProcessPriorityBoost(GetCurrentProcess(), &mut off) }, 0);
+    assert_ne!(off, 0, "Go turns priority boosts off; with them on, each thread the collector resumes can take the collecting thread's processor for a whole time slice");
+}
+
 pub fn first_io_deadline() {
     check_child("io-deadline", 0, "");
 }
