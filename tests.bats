@@ -9959,6 +9959,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/exec_commands_from_several_goroutines"
 }
 
+@test "XFAIL: faults_at_unexpected_addresses_panic_when_asked" {
+    run_xfail_test "tests/XFAIL/faults_at_unexpected_addresses_panic_when_asked"
+}
+
 @test "XFAIL: fifty_thousand_waiting_goroutines" {
     run_xfail_test "tests/XFAIL/fifty_thousand_waiting_goroutines"
 }

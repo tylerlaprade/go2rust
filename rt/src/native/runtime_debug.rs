@@ -5,14 +5,13 @@
 //! the other settings keep their values, as Go's do, and change nothing.
 
 use crate::types::Uintptr;
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicIsize, AtomicUsize, Ordering::SeqCst};
+use std::sync::atomic::{AtomicI64, AtomicIsize, AtomicUsize, Ordering::SeqCst};
 
 use crate::mem::{Ptr, Zero};
 use crate::slice::Slice;
 use crate::string::GoString;
 
 static MAX_STACK: AtomicIsize = AtomicIsize::new(1_000_000_000);
-static PANIC_ON_FAULT: AtomicBool = AtomicBool::new(false);
 static MAX_THREADS: AtomicIsize = AtomicIsize::new(10000);
 static MEMORY_LIMIT: AtomicI64 = AtomicI64::new(i64::MAX);
 static CRASH_FD: AtomicUsize = AtomicUsize::new(usize::MAX);
@@ -43,7 +42,7 @@ pub fn setGCPercent(p: i32) -> i32 {
 }
 
 pub fn setPanicOnFault(on: bool) -> bool {
-    PANIC_ON_FAULT.swap(on, SeqCst)
+    crate::sched::local().panics_on_fault.replace(on)
 }
 
 pub fn setMaxThreads(n: isize) -> isize {

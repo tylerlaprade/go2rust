@@ -38,8 +38,8 @@ mod runtime {
     use super::*;
     use crate::native::runtime::{
         BlockProfileRecord, Cleanup, Error, Frame, Frames, Func, MemProfileRecord, MemStats,
-        PanicNilError, Pinner, StackRecord, TypeAssertionError, boundsError, errorString,
-        plainError, synctestDeadlockError,
+        PanicNilError, Pinner, StackRecord, TypeAssertionError, boundsError, errorAddressString,
+        errorString, plainError, synctestDeadlockError,
     };
     use crate::prelude::*;
 
@@ -97,6 +97,12 @@ mod runtime {
         value RuntimeError() -> () = "RuntimeError()";
     );
 
+    crate::go_metadata!(methods errorAddressString ("runtime")
+        value Addr() -> gort::Uintptr = "Addr() uintptr";
+        value Error() -> GoString = "Error() string";
+        value RuntimeError() -> () = "RuntimeError()";
+    );
+
     crate::go_metadata!(methods errorString ("runtime")
         value Error() -> GoString = "Error() string";
         value RuntimeError() -> () = "RuntimeError()";
@@ -126,6 +132,7 @@ mod runtime {
         check.check::<StackRecord>();
         check.check::<TypeAssertionError>();
         check.check::<boundsError>();
+        check.check::<errorAddressString>();
         check.check::<errorString>();
         check.check::<plainError>();
         check.check::<synctestDeadlockError>();

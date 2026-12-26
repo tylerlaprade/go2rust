@@ -963,7 +963,8 @@ pub struct Local {
     /// The panics in progress, innermost last, and their state (panic.rs).
     pub(crate) panics: std::cell::RefCell<Vec<crate::panic::Panicking>>,
     pub(crate) defers: Cell<*const crate::panic::Defers>,
-    pub(crate) met_a_nil_pointer: Cell<bool>,
+    pub(crate) signal: Cell<Option<crate::panic::Signal>>,
+    pub(crate) panics_on_fault: Cell<bool>,
     pub(crate) pending: Cell<Option<usize>>,
     pub(crate) armed: Cell<Option<(usize, crate::panic::Callee)>>,
     /// Whether this is the main goroutine.
@@ -981,7 +982,8 @@ impl Local {
         Local {
             panics: std::cell::RefCell::new(Vec::new()),
             defers: Cell::new(std::ptr::null()),
-            met_a_nil_pointer: Cell::new(false),
+            signal: Cell::new(None),
+            panics_on_fault: Cell::new(false),
             pending: Cell::new(None),
             armed: Cell::new(None),
             main: Cell::new(false),

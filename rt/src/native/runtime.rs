@@ -132,6 +132,30 @@ fn assertion_package(t: &'static Type) -> &'static str {
 
 #[derive(Clone, Copy)]
 #[repr(C)]
+pub struct errorAddressString {
+    pub msg: GoString,
+    pub addr: Uintptr,
+}
+
+crate::go_metadata!(struct errorAddressString ("runtime.errorAddressString", "runtime", std::mem::size_of::<Self>(), comparable) {
+    private msg: GoString,
+    private addr: Uintptr,
+}
+    runtime
+);
+
+impl errorAddressString {
+    pub fn Addr(e: errorAddressString) -> Uintptr {
+        e.addr
+    }
+    pub fn Error(e: errorAddressString) -> GoString {
+        GoString::lit_bytes(b"runtime error: ").concat(&e.msg)
+    }
+    pub fn RuntimeError(_: errorAddressString) {}
+}
+
+#[derive(Clone, Copy)]
+#[repr(C)]
 pub struct PanicNilError {
     pub _blank0: [Ptr<PanicNilError>; 0],
 }

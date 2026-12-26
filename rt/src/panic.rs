@@ -174,8 +174,62 @@ pub fn bubble_deadlock(msg: &str) -> ! {
 
 #[cold]
 pub fn nil_deref() -> ! {
-    crate::sched::local().met_a_nil_pointer.set(true);
-    runtime_error("invalid memory address or nil pointer dereference")
+    crate::sched::local().signal.set(Some(Signal::NilPointer));
+    runtime_error(NIL_DEREFERENCE)
+}
+
+const NIL_DEREFERENCE: &str = "invalid memory address or nil pointer dereference";
+
+#[derive(Clone, Copy)]
+pub(crate) enum Signal {
+    NilPointer,
+    #[cfg(unix)]
+    Fault(Fault),
+}
+
+impl Signal {
+    fn line(self) -> String {
+        match self {
+            Signal::NilPointer => format!("[signal {} addr=0x0 pc={:#x}]\n", crate::platform::NIL_POINTER_SIGNAL, nil_deref as *const () as usize),
+            #[cfg(unix)]
+            Signal::Fault(f) => format!("[signal {} code={:#x} addr={:#x} pc={:#x}]\n", if f.bus { "SIGBUS: bus error" } else { "SIGSEGV: segmentation violation" }, f.code, f.address, f.pc),
+        }
+    }
+}
+
+#[cfg(unix)]
+#[derive(Clone, Copy)]
+pub(crate) struct Fault {
+    pub(crate) bus: bool,
+    pub(crate) code: i32,
+    pub(crate) address: usize,
+    pub(crate) pc: usize,
+}
+
+#[cfg(unix)]
+impl Fault {
+    fn is_of_a_nil_pointer(&self) -> bool {
+        self.address < 0x1000 && if self.bus { self.code == 2 } else { matches!(self.code, 0..=2) }
+    }
+}
+
+#[cfg(unix)]
+pub(crate) fn faulted(fault: Fault) -> ! {
+    let local = crate::sched::local();
+    if cfg!(not(go_recovers_by_unwinding)) {
+        if fault.is_of_a_nil_pointer() {
+            local.signal.set(Some(Signal::Fault(fault)));
+            runtime_error(NIL_DEREFERENCE)
+        }
+        if local.panics_on_fault.get() {
+            local.signal.set(Some(Signal::Fault(fault)));
+            go_panic(Iface::new(crate::native::runtime::errorAddressString { msg: GoString::lit(NIL_DEREFERENCE), addr: crate::types::Uintptr(fault.address) }))
+        }
+    }
+    start_crash();
+    crate::print::flush_stdout();
+    eprintln!("unexpected fault address {:#x}\nfatal error: fault\n{}\n{}", fault.address, Signal::Fault(fault).line(), crate::lines::traceback(&crate::lines::stack()));
+    finish_crash()
 }
 
 /// A value method called through a nil pointer by the wrapper Go makes
@@ -901,7 +955,7 @@ fn drop_panics_since(depth: usize) -> Unwinding {
             s.pop();
         }
         if s.is_empty() {
-            crate::sched::local().met_a_nil_pointer.set(false);
+            crate::sched::local().signal.set(None);
         }
         Unwinding::ReturningFrom { depth }
     })
@@ -1057,8 +1111,8 @@ fn die() -> ! {
     start_crash();
     drop(running);
     panics(|s| s.borrow_mut().iter_mut().for_each(|p| p.unrecovered = None));
-    if crate::sched::local().met_a_nil_pointer.get() {
-        s.extend_from_slice(format!("[signal {} addr=0x0 pc={:#x}]\n", crate::platform::NIL_POINTER_SIGNAL, nil_deref as *const () as usize).as_bytes());
+    if let Some(signal) = crate::sched::local().signal.get() {
+        s.extend_from_slice(signal.line().as_bytes());
     }
     s.push(b'\n');
     s.extend_from_slice(crate::lines::traceback(&crate::lines::stack()).as_bytes());

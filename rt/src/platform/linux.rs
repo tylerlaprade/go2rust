@@ -19,6 +19,14 @@ pub(crate) unsafe fn stack_pointer_a_signal_found_no_room_at(fault: &libc::sigin
     Some(sp as *const u8)
 }
 
+pub(crate) unsafe fn registers(interrupted: *mut std::ffi::c_void) -> super::Registers {
+    let registers = unsafe { &mut (*interrupted.cast::<libc::ucontext_t>()).uc_mcontext };
+    #[cfg(target_arch = "x86_64")]
+    return super::Registers { pc: (&raw mut registers.gregs[libc::REG_RIP as usize]).cast(), sp: (&raw mut registers.gregs[libc::REG_RSP as usize]).cast(), lr: 0, fp: registers.gregs[libc::REG_RBP as usize] as usize };
+    #[cfg(target_arch = "aarch64")]
+    return super::Registers { pc: (&raw mut registers.pc).cast(), sp: (&raw mut registers.sp).cast(), lr: registers.regs[30] as usize, fp: registers.regs[29] as usize };
+}
+
 pub(crate) struct Alarm(std::sync::Condvar);
 
 impl Alarm {

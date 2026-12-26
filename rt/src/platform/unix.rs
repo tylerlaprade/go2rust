@@ -162,7 +162,112 @@ extern "C" fn faulted(signal: i32, info: *mut libc::siginfo_t, interrupted: *mut
         stack.print_overflow();
         unsafe { libc::_exit(2) };
     }
+    if crate::sched::running_stack().is_some_and(|s| unsafe { go_on_in_the_fault_handler(&s, signal, &*info, interrupted) }) {
+        return;
+    }
     let before = FAULTS.iter().find(|f| f.signal == signal).and_then(|f| f.before.get());
     let before = before.map_or(std::ptr::null(), std::ptr::from_ref);
     unsafe { libc::sigaction(signal, before, std::ptr::null_mut()) };
+}
+
+pub(crate) struct Registers {
+    pub(crate) pc: *mut usize,
+    pub(crate) sp: *mut usize,
+    pub(crate) lr: usize,
+    pub(crate) fp: usize,
+}
+
+#[repr(C, align(16))]
+struct Interrupted {
+    after_pc: usize,
+    sp: usize,
+    lr: usize,
+    fp: usize,
+    fault: crate::panic::Fault,
+}
+
+const BELOW_THE_STACK_POINTER: usize = 128;
+
+unsafe fn go_on_in_the_fault_handler(stack: &crate::stack::Stack, signal: i32, info: &libc::siginfo_t, interrupted: *mut c_void) -> bool {
+    let Registers { pc, sp, lr, fp } = unsafe { super::registers(interrupted) };
+    let (pc_then, sp_then) = unsafe { (*pc, *sp) };
+    let at = ((sp_then - BELOW_THE_STACK_POINTER) & !(align_of::<Interrupted>() - 1)) - size_of::<Interrupted>();
+    if !stack.holds(at as *const u8) || stack.guard_holds(at as *const u8) {
+        return false;
+    }
+    let fault = crate::panic::Fault { bus: signal == libc::SIGBUS, code: info.si_code, address: unsafe { info.si_addr() } as usize, pc: pc_then };
+    unsafe {
+        (at as *mut Interrupted).write(Interrupted { after_pc: pc_then + 1, sp: sp_then, lr, fp, fault });
+        *sp = at;
+        *pc = gort_after_a_fault as *const () as usize;
+    }
+    true
+}
+
+unsafe extern "C" {
+    fn _Unwind_FindEnclosingFunction(pc: *const c_void) -> *const c_void;
+}
+
+fn can_be_unwound(pc: usize) -> bool {
+    !unsafe { _Unwind_FindEnclosingFunction(pc as *const c_void) }.is_null()
+}
+
+impl Interrupted {
+    #[cfg(target_arch = "aarch64")]
+    fn go_on_from_the_caller(&mut self) {
+        self.after_pc = self.lr;
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    fn go_on_from_the_caller(&mut self) {
+        let word = |at: usize| unsafe { *(at as *const usize) };
+        if self.sp == self.fp {
+            self.fp = word(self.sp);
+            self.sp += size_of::<usize>();
+        }
+        self.after_pc = word(self.sp);
+        self.sp += size_of::<usize>();
+    }
+}
+
+extern "C-unwind" fn after_a_fault(interrupted: &mut Interrupted) -> ! {
+    if !can_be_unwound(interrupted.after_pc) {
+        interrupted.go_on_from_the_caller();
+    }
+    crate::panic::faulted(interrupted.fault)
+}
+
+#[cfg(target_arch = "x86_64")]
+#[unsafe(naked)]
+unsafe extern "C-unwind" fn gort_after_a_fault() -> ! {
+    std::arch::naked_asm!(
+        ".cfi_startproc",
+        ".cfi_escape 0x0f, 0x03, 0x77, 0x08, 0x06",
+        ".cfi_escape 0x10, 0x10, 0x02, 0x77, 0x00",
+        ".cfi_escape 0x10, 0x06, 0x02, 0x77, 0x18",
+        "mov rdi, rsp",
+        "call {after}",
+        "ud2",
+        ".cfi_endproc",
+        after = sym after_a_fault,
+    )
+}
+
+#[cfg(target_arch = "aarch64")]
+#[unsafe(naked)]
+unsafe extern "C-unwind" fn gort_after_a_fault() -> ! {
+    std::arch::naked_asm!(
+        ".cfi_startproc",
+        ".cfi_return_column {pc}",
+        ".cfi_escape 0x0f, 0x03, 0x8f, 0x08, 0x06",
+        ".cfi_escape 0x10, {pc}, 0x02, 0x8f, 0x00",
+        ".cfi_escape 0x10, 0x1e, 0x02, 0x8f, 0x10",
+        ".cfi_escape 0x10, 0x1d, 0x02, 0x8f, 0x18",
+        "mov x0, sp",
+        "bl {after}",
+        "brk #1",
+        ".cfi_endproc",
+        after = sym after_a_fault,
+        pc = const if cfg!(target_os = "macos") { 32 } else { 96 },
+    )
 }

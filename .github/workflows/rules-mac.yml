@@ -172,6 +172,7 @@ jobs:
           XFAIL/deferred_and_spawned_prints
           XFAIL/crash_reports_for_nil_pointers_and_stack_overflows
           XFAIL/generic_closures_and_range_bodies_report_go_lines
+          XFAIL/faults_at_unexpected_addresses_panic_when_asked
 
   mac-without-flags:
     runs-on: ${{ matrix.os }}
