@@ -7,6 +7,8 @@ import (
 	"go/types"
 	"strings"
 	"testing"
+
+	"golang.org/x/tools/go/packages"
 )
 
 const twoLineStatement = "/*\x01L10F0G0*/\n" +
@@ -96,10 +98,10 @@ func TestNamesThatAreRustKeywordsKeepTheirLines(t *testing.T) {
 	}
 }
 
-func checkedFunction(t *testing.T, src string) (*types.Info, *ast.FuncType, *ast.BlockStmt) {
+func checkedPackage(t *testing.T, src string) *packages.Package {
 	t.Helper()
 	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, "p.go", src, 0)
+	file, err := parser.ParseFile(fset, "p.go", src, parser.ParseComments)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,8 +109,14 @@ func checkedFunction(t *testing.T, src string) (*types.Info, *ast.FuncType, *ast
 	if _, err := (&types.Config{}).Check("p", fset, []*ast.File{file}, info); err != nil {
 		t.Fatal(err)
 	}
-	f := file.Decls[0].(*ast.FuncDecl)
-	return info, f.Type, f.Body
+	return &packages.Package{PkgPath: "p", Fset: fset, Syntax: []*ast.File{file}, TypesInfo: info}
+}
+
+func checkedFunction(t *testing.T, src string) (*types.Info, *ast.FuncType, *ast.BlockStmt) {
+	t.Helper()
+	p := checkedPackage(t, src)
+	f := p.Syntax[0].Decls[0].(*ast.FuncDecl)
+	return p.TypesInfo, f.Type, f.Body
 }
 
 func TestADeadGotoMakesNoLoop(t *testing.T) {
@@ -121,7 +129,7 @@ again:
 	}
 	goto again
 }`)
-	if got := deferLineOf(info, typ, body); got != deferLineReturn {
+	if got := deferLineOf(info, typ, body, &loopsLeftOpen{}); got != deferLineReturn {
 		t.Errorf("the deferred call runs at %v, want the return's line", got)
 	}
 }
@@ -145,8 +153,74 @@ func f(x int, each func(func() bool)) int {
 	}
 	return x
 }`)
-			if got := deferLineOf(info, typ, body); got != deferLineBrace {
+			if got := deferLineOf(info, typ, body, &loopsLeftOpen{}); got != deferLineBrace {
 				t.Errorf("the deferred call runs at %v, want the closing brace", got)
+			}
+		})
+	}
+}
+
+func TestALoopMadeByGotoReachesTheDefersAfterIt(t *testing.T) {
+	const loop = `
+	n := 0
+again:
+	n++
+	if n < 3 {
+		goto again
+	}
+`
+	for _, test := range []struct {
+		name, before string
+		want         deferLine
+	}{
+		{"in a block", "{" + loop + "}", deferLineBrace},
+		{"in a block of a block", "{ {" + loop + "} }", deferLineBrace},
+		{"in an if that is always taken", "if true {" + loop + "}", deferLineBrace},
+		{"in the else of an if that is never taken", "if false {} else {" + loop + "}", deferLineBrace},
+		{"in an if", "if x > 1 {" + loop + "}", deferLineReturn},
+		{"in a case", "switch x { case 1:" + loop + "}", deferLineReturn},
+		{"in a called literal", "func() {" + loop + "}()", deferLineUnknown},
+		{"in a literal that a goroutine runs", "go func() {" + loop + "}()", deferLineReturn},
+		{"in a called variable", "f := func() {" + loop + "}; f()", deferLineUnknown},
+		{"in a function", "looping(x)", deferLineUnknown},
+		{"in a function that a function calls", "callsLooping(x)", deferLineUnknown},
+		{"in a function called in an if", "if x > 1 { looping(x) }", deferLineReturn},
+		{"in a function called by an if's condition", "if looping(x) > 1 { return x }", deferLineUnknown},
+		{"in a function called by an if's initializer", "if y := looping(x); y > 1 { return x }", deferLineUnknown},
+		{"in a function called by a loop's condition", "for i := 0; i < looping(x); i++ {}", deferLineUnknown},
+		{"in a function called by a case", "switch { case looping(x) > 1: return x }", deferLineUnknown},
+		{"in a function that a goroutine's argument calls", "go println(looping(x))", deferLineUnknown},
+		{"in a function called by a range's key", "var a [9]int; for a[looping(0)] = range 2 {}", deferLineUnknown},
+		{"in a function called by a range's value", "var a [9]int; for _, a[looping(0)] = range []int{1} {}", deferLineUnknown},
+		{"in a function called by the key of a range over a function", "var a [9]int; for a[looping(0)] = range counted {}", deferLineUnknown},
+		{"in a function that a range's key calls without inlining", "var a [9]int; for a[kept(0)] = range 2 {}", deferLineReturn},
+		{"in a method called through an interface", "var l looper = looped{}; l.loop()", deferLineUnknown},
+		{"in a function that takes no inlining", "kept(x)", deferLineReturn},
+		{"in a function with a defer", "defers(x)", deferLineReturn},
+		{"in a function given to assembly", "assembly(looping)", deferLineReturn},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			p := checkedPackage(t, `package p
+func f(x int) int {
+	`+test.before+`
+	defer println()
+	return x
+}
+func looping(int) int {`+loop+`return n }
+func callsLooping(x int) int { return looping(x) + 1 }
+//go:noinline
+func kept(int) int {`+loop+`return n }
+func defers(int) int { defer println();`+loop+`return n }
+func assembly(func(int) int)
+func counted(yield func(int) bool) { yield(1) }
+type looper interface{ loop() }
+type looped struct{}
+func (looped) loop() {`+loop+`}
+`)
+			body := p.Syntax[0].Decls[0].(*ast.FuncDecl).Body
+			lines := deferLinesOf(p, loopsGcLeavesOpen([]*packages.Package{p}))
+			if got := lines[body.Lbrace]; got != test.want {
+				t.Errorf("the deferred call runs at %v, want %v", got, test.want)
 			}
 		})
 	}

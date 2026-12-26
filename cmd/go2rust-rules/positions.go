@@ -64,12 +64,13 @@ type goFuncs struct {
 
 type funcNamer struct {
 	*goFuncs
-	info *types.Info
+	info       *types.Info
+	deferLines map[token.Pos]deferLine
 }
 
-func nameFuncs(pkgPath string, files []*ast.File, info *types.Info) *goFuncs {
+func nameFuncs(pkgPath string, files []*ast.File, info *types.Info, deferLines map[token.Pos]deferLine) *goFuncs {
 	// pkgPath is the package's path, or main for a command.
-	g := funcNamer{&goFuncs{in: map[token.Pos]string{}, entry: map[token.Pos]string{}, rust: map[string]string{}, initializer: pkgPath + ".init", lineAt: map[token.Pos]token.Pos{}, defersAt: map[token.Pos]token.Pos{}, takesArguments: map[string]bool{}}, info}
+	g := funcNamer{&goFuncs{in: map[token.Pos]string{}, entry: map[token.Pos]string{}, rust: map[string]string{}, initializer: pkgPath + ".init", lineAt: map[token.Pos]token.Pos{}, defersAt: map[token.Pos]token.Pos{}, takesArguments: map[string]bool{}}, info, deferLines}
 	inits, lits := 0, 0
 	for _, f := range files {
 		for _, d := range f.Decls {
@@ -98,7 +99,7 @@ func nameFuncs(pkgPath string, files []*ast.File, info *types.Info) *goFuncs {
 				}
 				g.takesArguments[pkgPath+"."+name] = d.Recv != nil || d.Type.Params.NumFields() > 0
 				g.body(d.Body, pkgPath+"."+name, ".func%d")
-				g.deferLines(d.Type, d.Body)
+				g.placeDefers(d.Body)
 			case *ast.GenDecl:
 				ast.Inspect(d, func(n ast.Node) bool {
 					if lit, ok := n.(*ast.FuncLit); ok {
@@ -107,7 +108,7 @@ func nameFuncs(pkgPath string, files []*ast.File, info *types.Info) *goFuncs {
 						name := fmt.Sprintf("%s.init.func%d", pkgPath, lits)
 						g.takesArguments[name] = lit.Type.Params.NumFields() > 0
 						g.body(lit.Body, name, ".%d")
-						g.deferLines(lit.Type, lit.Body)
+						g.placeDefers(lit.Body)
 						return false
 					}
 					return true
@@ -150,7 +151,7 @@ func (g funcNamer) body(b *ast.BlockStmt, name, suffix string) {
 			n++
 			g.in[x.Pos()] = name
 			g.lineAt[x.Pos()] = statementLine(statement)
-			g.deferLines(x.Type, x.Body)
+			g.placeDefers(x.Body)
 			literal := name + fmt.Sprintf(suffix, n)
 			g.takesArguments[literal] = printsArguments(literal, x.Type.Params.NumFields())
 			g.body(x.Body, literal, ".%d")
@@ -192,15 +193,16 @@ func statementLine(s ast.Node) token.Pos {
 	return s.Pos()
 }
 
-func (g funcNamer) deferLines(typ *ast.FuncType, body *ast.BlockStmt) {
+func (g funcNamer) placeDefers(body *ast.BlockStmt) {
+	line, defers := g.deferLines[body.Lbrace]
+	if !defers {
+		return
+	}
 	var returns []token.Pos
-	defers := false
 	ast.Inspect(body, func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.FuncLit:
 			return false
-		case *ast.DeferStmt:
-			defers = true
 		case *ast.ReturnStmt:
 			returns = append(returns, n.Pos())
 		case *ast.RangeStmt:
@@ -208,12 +210,8 @@ func (g funcNamer) deferLines(typ *ast.FuncType, body *ast.BlockStmt) {
 		}
 		return true
 	})
-	if !defers || len(returns) == 0 {
-		return
-	}
-	kind := deferLineOf(g.info, typ, body)
 	for _, at := range returns {
-		switch kind {
+		switch line {
 		case deferLineReturn:
 			g.defersAt[at] = at
 		case deferLineBrace:
