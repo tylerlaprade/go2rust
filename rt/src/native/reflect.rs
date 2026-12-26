@@ -4,6 +4,7 @@
 //! channels and function values. Pointers to values are addresses of
 //! memory laid out as Go lays the type out, as the runtime's values are.
 
+use crate::types::Uintptr;
 use crate::abi::AbiType;
 use crate::iface::{Iface, Ops, Type, Val};
 use crate::mem::{Gc, Ptr, UPtr};
@@ -107,7 +108,7 @@ pub fn typedmemclr<T>(t: Ptr<T>, ptr: UPtr) {
     unsafe { std::ptr::write_bytes(ptr.p, 0, abi(t).size_) }
 }
 
-pub fn typedmemclrpartial<T>(_t: Ptr<T>, ptr: UPtr, off: usize, size: usize) {
+pub fn typedmemclrpartial<T>(_t: Ptr<T>, ptr: UPtr, Uintptr(off): Uintptr, Uintptr(size): Uintptr) {
     // SAFETY: as typedmemclr, for part of the value.
     unsafe { std::ptr::write_bytes(ptr.p.add(off), 0, size) }
 }
@@ -126,7 +127,7 @@ pub fn typedslicecopy<T, S>(t: Ptr<T>, dst: S, src: S) -> isize {
     n
 }
 
-pub fn memmove(dst: UPtr, src: UPtr, size: usize) {
+pub fn memmove(dst: UPtr, src: UPtr, Uintptr(size): Uintptr) {
     // SAFETY: reflect's addresses hold `size` bytes.
     unsafe { std::ptr::copy(src.p, dst.p, size) }
 }
@@ -165,8 +166,8 @@ pub fn ifaceE2I<T>(t: Ptr<T>, src: Iface, dst: UPtr) {
 }
 
 /// The hash of the value of type `t` at `p`, mixed with `h`.
-pub fn typehash<T>(t: Ptr<T>, p: UPtr, h: usize) -> usize {
-    unsafe { crate::abi::made_hash(abi(t), p.p, h) }
+pub fn typehash<T>(t: Ptr<T>, p: UPtr, Uintptr(h): Uintptr) -> Uintptr {
+    Uintptr(unsafe { crate::abi::made_hash(abi(t), p.p, h) })
 }
 
 /// The integers 0 to 255, which reflect boxes small integers into.
@@ -183,7 +184,7 @@ pub fn getStaticuint64s() -> Ptr<[u64; 256]> {
     Ptr::from_raw(&VALUES as *const [u64; 256] as *mut [u64; 256])
 }
 
-pub fn verifyNotInHeapPtr(_p: usize) -> bool {
+pub fn verifyNotInHeapPtr(_p: Uintptr) -> bool {
     true
 }
 
@@ -448,6 +449,9 @@ pub fn call<T, R>(_stack_args_type: Ptr<T>, f: UPtr, stack_args: UPtr, _stack_ar
     // SAFETY: f points to the code word.
     let code = unsafe { *(f.p as *const usize) };
     let frame = stack_args.p;
+    if code == crate::func::REFLECT_STUBS[2].load(std::sync::atomic::Ordering::Relaxed) {
+        crate::abi::embedded_interface_method();
+    }
     if let Some((owner, m, tfn)) = crate::abi::method_of_text(code) {
         // A method: the receiver, then the method's arguments.
         let sig = (m.typ)().sig();
@@ -640,7 +644,7 @@ pub fn real_object(obj: *const u8) -> *const u8 {
     // makeFuncImpl's Go function's, so that only that function's recover
     // sees a panic when the made function is deferred; a method value's
     // method.
-    let mut frame = crate::func::Frame::First;
+    let mut frame = crate::func::Frame::FIRST;
     let (ftyp, imp): (&'static Type, std::sync::Arc<dyn Fn(Vec<Iface>) -> Vec<Iface> + Send + Sync>) = if code == crate::func::REFLECT_STUBS[0].load(std::sync::atomic::Ordering::Relaxed) {
         // makeFuncImpl: the context, the function type, the Go function.
         let (ftyp_abi, user) = unsafe { (*(obj.add(CTXT) as *const *const AbiType), *(obj.add(CTXT + 8) as *const usize)) };
@@ -716,7 +720,7 @@ fn method_expr_object(code: usize) -> *const u8 {
         let mv = (m.bind)(m.f, owner, unsafe { (owner.boxv)(recv.value_addr()) });
         let Ops::Func { call, .. } = sig.ops else { unreachable!() };
         unsafe { call(Gc::as_ptr(&mv) as *const u8, args.collect()) }
-    }), crate::func::Frame::First);
+    }), crate::func::Frame::FIRST);
     // SAFETY: the box holds a function value: its object's address.
     let real = unsafe { *(Gc::as_ptr(&f) as *const u8 as *const usize) };
     REAL.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).insert(code, real);
@@ -729,8 +733,17 @@ fn method_expr_object(code: usize) -> *const u8 {
 /// methodReceiver finds them.
 fn method_of_value(rcvr: &RawValue, i: usize) -> (&'static crate::iface::Method, &'static Type, Gc<Val>) {
     // SAFETY: a Value's type is abi data.
-    let t = unsafe { &*rcvr.typ }.runtime_opt().unwrap_or_else(|| crate::panic::go_panic(Iface::new(GoString::lit("go2rust: a method of a type reflect made"))));
+    let t = unsafe { &*rcvr.typ }.runtime();
     let at = if rcvr.flag & FLAG_INDIR != 0 { rcvr.ptr as *const u8 } else { &rcvr.ptr as *const *mut u8 as *const u8 };
+    if t.is_made() {
+        let (owner, m) = crate::abi::made_method(t.abi(), i).unwrap_or_else(|| crate::abi::embedded_interface_method());
+        // The receiver word, as an interface's data word is for the struct,
+        // whose first field has the method: see `call`.
+        // SAFETY: the Value holds a value of its type at `at`.
+        let word = if t.direct { unsafe { *(at as *const usize) } } else { at as usize };
+        let recv = if owner.direct { &word as *const usize as *const u8 } else { word as *const u8 };
+        return (m, owner, unsafe { (owner.boxv)(recv) });
+    }
     if t.kind == crate::iface::Kind::Interface {
         // SAFETY: an interface value of its type.
         let v = unsafe { crate::iface::iface_at(t, at) };

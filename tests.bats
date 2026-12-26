@@ -751,6 +751,10 @@ run_xfail_test() {
 
 
 # BEGIN GENERATED TESTS - DO NOT EDIT
+@test "a_select_case_that_panics_is_recovered" {
+    run_test "tests/a_select_case_that_panics_is_recovered"
+}
+
 @test "address_assigned_to_empty_interface" {
     run_test "tests/address_assigned_to_empty_interface"
 }
@@ -9335,6 +9339,10 @@ run_xfail_test() {
     run_test "tests/type_named_like_helper_binding_taken_names"
 }
 
+@test "type_parameters_passed_to_wider_constraints" {
+    run_test "tests/type_parameters_passed_to_wider_constraints"
+}
+
 @test "type_switch_bindings_named_like_rust_keywords" {
     run_test "tests/type_switch_bindings_named_like_rust_keywords"
 }
@@ -9819,8 +9827,16 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/complex64_products_and_quotients_round_once"
 }
 
+@test "XFAIL: complex_constants_converted_to_type_parameters" {
+    run_xfail_test "tests/XFAIL/complex_constants_converted_to_type_parameters"
+}
+
 @test "XFAIL: constants_named_like_generated_code" {
     run_xfail_test "tests/XFAIL/constants_named_like_generated_code"
+}
+
+@test "XFAIL: constants_of_unions_of_numbers" {
+    run_xfail_test "tests/XFAIL/constants_of_unions_of_numbers"
 }
 
 @test "XFAIL: copied_map_iterators_keep_their_entries" {
@@ -9849,6 +9865,10 @@ run_xfail_test() {
 
 @test "XFAIL: deeply_nested_slice_and_map_literals" {
     run_xfail_test "tests/XFAIL/deeply_nested_slice_and_map_literals"
+}
+
+@test "XFAIL: deferred_and_spawned_prints" {
+    run_xfail_test "tests/XFAIL/deferred_and_spawned_prints"
 }
 
 @test "XFAIL: deferred_calls_report_the_return_line" {
@@ -9947,6 +9967,14 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/exec_commands_from_several_goroutines"
 }
 
+@test "XFAIL: faults_at_unexpected_addresses_panic_when_asked" {
+    run_xfail_test "tests/XFAIL/faults_at_unexpected_addresses_panic_when_asked"
+}
+
+@test "XFAIL: faults_keep_go_s_reports_whatever_os_signal_is_told" {
+    run_xfail_test "tests/XFAIL/faults_keep_go_s_reports_whatever_os_signal_is_told"
+}
+
 @test "XFAIL: fifty_thousand_waiting_goroutines" {
     run_xfail_test "tests/XFAIL/fifty_thousand_waiting_goroutines"
 }
@@ -9965,6 +9993,10 @@ run_xfail_test() {
 
 @test "XFAIL: finalizers_run_after_collection" {
     run_xfail_test "tests/XFAIL/finalizers_run_after_collection"
+}
+
+@test "XFAIL: finalizers_run_when_only_function_values_remain" {
+    run_xfail_test "tests/XFAIL/finalizers_run_when_only_function_values_remain"
 }
 
 @test "XFAIL: float_default_rounding_tie" {
@@ -10007,6 +10039,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/generic_methods"
 }
 
+@test "XFAIL: generic_methods_match_by_signature" {
+    run_xfail_test "tests/XFAIL/generic_methods_match_by_signature"
+}
+
 @test "XFAIL: generic_named_types_printed_with_type_arguments" {
     run_xfail_test "tests/XFAIL/generic_named_types_printed_with_type_arguments"
 }
@@ -10029,6 +10065,10 @@ run_xfail_test() {
 
 @test "XFAIL: goroutines_read_a_map_filtered_in_a_range" {
     run_xfail_test "tests/XFAIL/goroutines_read_a_map_filtered_in_a_range"
+}
+
+@test "XFAIL: goto_out_of_a_range_over_a_function" {
+    run_xfail_test "tests/XFAIL/goto_out_of_a_range_over_a_function"
 }
 
 @test "XFAIL: goto_two_labels_on_one_statement" {
@@ -10255,6 +10295,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/make_evaluates_its_length_once"
 }
 
+@test "XFAIL: map_entries_and_range_targets_in_order" {
+    run_xfail_test "tests/XFAIL/map_entries_and_range_targets_in_order"
+}
+
 @test "XFAIL: map_op_assign_hashes_its_key_once" {
     run_xfail_test "tests/XFAIL/map_op_assign_hashes_its_key_once"
 }
@@ -10319,6 +10363,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/negative_index_panics_name_the_index"
 }
 
+@test "XFAIL: new_of_a_value" {
+    run_xfail_test "tests/XFAIL/new_of_a_value"
+}
+
 @test "XFAIL: nil_function_called_after_its_arguments" {
     run_xfail_test "tests/XFAIL/nil_function_called_after_its_arguments"
 }
@@ -10329,6 +10377,10 @@ run_xfail_test() {
 
 @test "XFAIL: nil_list_len" {
     run_xfail_test "tests/XFAIL/nil_list_len"
+}
+
+@test "XFAIL: nil_pointers_dereferenced_for_methods_and_ranges" {
+    run_xfail_test "tests/XFAIL/nil_pointers_dereferenced_for_methods_and_ranges"
 }
 
 @test "XFAIL: nil_projection_bounds" {
@@ -10611,8 +10663,16 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/pointer_nil_keeps_alias_goroutines"
 }
 
+@test "XFAIL: printed_stacks_have_every_frame_go_prints" {
+    run_xfail_test "tests/XFAIL/printed_stacks_have_every_frame_go_prints"
+}
+
 @test "XFAIL: println_of_type_parameters" {
     run_xfail_test "tests/XFAIL/println_of_type_parameters"
+}
+
+@test "XFAIL: promoted_fields_in_composite_literals" {
+    run_xfail_test "tests/XFAIL/promoted_fields_in_composite_literals"
 }
 
 @test "XFAIL: promoted_nil_receiver_error_goroutines" {
@@ -10625,6 +10685,14 @@ run_xfail_test() {
 
 @test "XFAIL: range_assigns_key_and_value_in_parallel" {
     run_xfail_test "tests/XFAIL/range_assigns_key_and_value_in_parallel"
+}
+
+@test "XFAIL: range_function_targets_before_the_check" {
+    run_xfail_test "tests/XFAIL/range_function_targets_before_the_check"
+}
+
+@test "XFAIL: range_functions_misused" {
+    run_xfail_test "tests/XFAIL/range_functions_misused"
 }
 
 @test "XFAIL: realistic_file_tree_csv_gzip_and_pipes" {
@@ -10653,6 +10721,10 @@ run_xfail_test() {
 
 @test "XFAIL: recover_works_when_a_goroutine_changes_threads" {
     run_xfail_test "tests/XFAIL/recover_works_when_a_goroutine_changes_threads"
+}
+
+@test "XFAIL: recoveries_return_to_every_kind_of_deferring_function" {
+    run_xfail_test "tests/XFAIL/recoveries_return_to_every_kind_of_deferring_function"
 }
 
 @test "XFAIL: reflect_call_and_make_func" {
@@ -10731,6 +10803,14 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/runtime_panics_let_go_of_their_locks"
 }
 
+@test "XFAIL: runtime_structs_have_their_fields" {
+    run_xfail_test "tests/XFAIL/runtime_structs_have_their_fields"
+}
+
+@test "XFAIL: runtime_types_have_gos_methods" {
+    run_xfail_test "tests/XFAIL/runtime_types_have_gos_methods"
+}
+
 @test "XFAIL: select_leaves_other_queues_in_constant_time" {
     run_xfail_test "tests/XFAIL/select_leaves_other_queues_in_constant_time"
 }
@@ -10791,6 +10871,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/struct_core_types_build_and_convert"
 }
 
+@test "XFAIL: structs_made_by_reflect_have_their_fields_methods" {
+    run_xfail_test "tests/XFAIL/structs_made_by_reflect_have_their_fields_methods"
+}
+
 @test "XFAIL: switch_compares_narrowed_channels" {
     run_xfail_test "tests/XFAIL/switch_compares_narrowed_channels"
 }
@@ -10819,8 +10903,16 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/time_zones_from_embedded_tzdata"
 }
 
+@test "XFAIL: type_arguments_named_by_import_path" {
+    run_xfail_test "tests/XFAIL/type_arguments_named_by_import_path"
+}
+
 @test "XFAIL: type_assertion_missing_unexported_method" {
     run_xfail_test "tests/XFAIL/type_assertion_missing_unexported_method"
+}
+
+@test "XFAIL: type_parameters_hidden_by_local_types" {
+    run_xfail_test "tests/XFAIL/type_parameters_hidden_by_local_types"
 }
 
 @test "XFAIL: typed_nil_error_panic_recovery_goroutines" {
@@ -10831,6 +10923,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/types_declared_in_generic_functions"
 }
 
+@test "XFAIL: types_defined_from_the_runtimes_structs" {
+    run_xfail_test "tests/XFAIL/types_defined_from_the_runtimes_structs"
+}
+
 @test "XFAIL: types_made_by_reflect" {
     run_xfail_test "tests/XFAIL/types_made_by_reflect"
 }
@@ -10839,8 +10935,20 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/udp_unix_sockets_and_crypto"
 }
 
+@test "XFAIL: uintptr_is_not_uint" {
+    run_xfail_test "tests/XFAIL/uintptr_is_not_uint"
+}
+
 @test "XFAIL: unaligned_words_read_and_write" {
     run_xfail_test "tests/XFAIL/unaligned_words_read_and_write"
+}
+
+@test "XFAIL: unexported_methods_of_one_name" {
+    run_xfail_test "tests/XFAIL/unexported_methods_of_one_name"
+}
+
+@test "XFAIL: unexported_names_belong_to_their_package" {
+    run_xfail_test "tests/XFAIL/unexported_names_belong_to_their_package"
 }
 
 @test "XFAIL: unique_handles" {
@@ -10859,6 +10967,14 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/unnamed_struct_promoted_methods"
 }
 
+@test "XFAIL: unnamed_types_hold_types_with_files_per_system" {
+    run_xfail_test "tests/XFAIL/unnamed_types_hold_types_with_files_per_system"
+}
+
+@test "XFAIL: unnamed_types_shared_by_packages" {
+    run_xfail_test "tests/XFAIL/unnamed_types_shared_by_packages"
+}
+
 @test "XFAIL: unsafe_array_viewed_as_another_array_type" {
     run_xfail_test "tests/XFAIL/unsafe_array_viewed_as_another_array_type"
 }
@@ -10875,12 +10991,24 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/unsafe_string_shares_its_bytes"
 }
 
+@test "XFAIL: unsigned_indexes_past_the_largest_int" {
+    run_xfail_test "tests/XFAIL/unsigned_indexes_past_the_largest_int"
+}
+
 @test "XFAIL: unstopped_pulls_hold_no_threads" {
     run_xfail_test "tests/XFAIL/unstopped_pulls_hold_no_threads"
 }
 
+@test "XFAIL: updates_of_elements_by_literal_indexes" {
+    run_xfail_test "tests/XFAIL/updates_of_elements_by_literal_indexes"
+}
+
 @test "XFAIL: value_method_through_nil_pointer" {
     run_xfail_test "tests/XFAIL/value_method_through_nil_pointer"
+}
+
+@test "XFAIL: variables_declared_after_a_goto_label" {
+    run_xfail_test "tests/XFAIL/variables_declared_after_a_goto_label"
 }
 
 @test "XFAIL: variadic_function_types" {
@@ -10893,5 +11021,9 @@ run_xfail_test() {
 
 @test "XFAIL: weak_pointers" {
     run_xfail_test "tests/XFAIL/weak_pointers"
+}
+
+@test "XFAIL: yield_functions_of_named_types" {
+    run_xfail_test "tests/XFAIL/yield_functions_of_named_types"
 }
 # END GENERATED TESTS

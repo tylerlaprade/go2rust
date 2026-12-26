@@ -22,25 +22,16 @@ use gort::prelude::*;
 mod main_go;
 pub use main_go::*;
 #[path = "types.rs"]
-mod __types_go;
+pub mod __types_go;
 
 // The package's unnamed types, which reflect finds by their strings
 // (gort::abi::typelinks).
 gort::type_links![
     Ptr<Square>,
-    gort::Func<dyn Fn() + Send + Sync>,
     gort::Func<dyn Fn() -> GoString + Send + Sync>,
     gort::Func<dyn Fn() -> f64 + Send + Sync>,
-    gort::Func<dyn Fn(GoString, Variadic<Iface>) -> (isize, error) + Send + Sync>,
-    gort::Func<dyn Fn(GoString, Variadic<Iface>) -> GoString + Send + Sync>,
-    gort::Func<dyn Fn(GoString, f64) -> Ptr<Square> + Send + Sync>,
-    gort::Func<dyn Fn(Iface, gort::Func<dyn Fn(isize, isize) -> bool + Send + Sync>) + Send + Sync>,
-    gort::Func<dyn Fn(Shape) -> GoString + Send + Sync>,
-    gort::Func<dyn Fn(Variadic<Iface>) -> (isize, error) + Send + Sync>,
-    gort::Func<dyn Fn(Variadic<Shape>) -> (Shape, f64) + Send + Sync>,
     gort::Func<dyn Fn(f64) + Send + Sync>,
     gort::Func<dyn Fn(isize, isize) -> bool + Send + Sync>,
-    gort::Slice<Iface>,
     gort::Slice<Shape>,
 ];
 

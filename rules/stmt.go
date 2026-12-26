@@ -42,7 +42,12 @@ func (e *Emitter) localTypeTables(list []ast.Stmt) string {
 }
 
 func (e *Emitter) stmt(s ast.Stmt) string {
-	text := e.stmtText(s)
+	return e.marked(s, e.stmtText(s))
+}
+
+// marked is a statement's text with the marks of its comments and
+// position.
+func (e *Emitter) marked(s ast.Stmt, text string) string {
 	if text == "" {
 		return ""
 	}
@@ -659,7 +664,7 @@ func (e *Emitter) returnStmt(s *ast.ReturnStmt) string {
 // false, and the code after the range returns the values (rangeExitMatch).
 func (e *Emitter) rangeReturn(s *ast.ReturnStmt) string {
 	values := e.resultValues(s, e.fn.Sig.Results(), e.resultVars(e.fn))
-	return fmt.Sprintf("{\n%s%s.store(\"return\");\nreturn false;\n}\n", values, rangeExit)
+	return fmt.Sprintf("{\n%s%s.store(\"return\");\nreturn %s.stop();\n}\n", values, rangeExit, rangeState)
 }
 
 // resultValues stores a return statement's values in the result
@@ -739,25 +744,22 @@ func (e *Emitter) branch(s *ast.BranchStmt) string {
 	case token.FALLTHROUGH:
 		// The switch rule writes it, as the end of its clause.
 		return unsupported("fallthrough not ending a switch clause", s) + ";\n"
-	case token.GOTO:
-		return e.gotoJump(br)
 	}
 	if rs, ok := e.fn.Node.(*ast.RangeStmt); ok && !within(br.Target, rs.Body) {
 		// In the body of a range over a function, the yield function:
 		// continue of the range returns true; break returns false,
-		// which ends the sequence. A branch to a loop outside it is
-		// left for the code after the range (rangeExitMatch).
-		jump := br.Keyword
-		if br.Label != "" {
-			jump += " " + br.Label
-		}
+		// which ends the sequence. A branch to a loop or label outside
+		// it is left for the code after the range (rangeExitMatch).
 		switch {
 		case br.Target == rs && s.Tok == token.CONTINUE:
-			return "return true;\n"
+			return "return " + rangeState + ".next();\n"
 		case br.Target == rs:
-			jump = "break"
+			return "return " + rangeState + ".stop();\n"
 		}
-		return fmt.Sprintf("{ %s.store(%q); return false; }\n", rangeExit, jump)
+		return fmt.Sprintf("{ %s.store(%q); return %s.stop(); }\n", rangeExit, branchExit(s, br), rangeState)
+	}
+	if s.Tok == token.GOTO {
+		return e.gotoJump(br)
 	}
 	if br.Label != "" {
 		return br.Keyword + " " + br.Label + ";\n"

@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 use crate::abi::MapType;
 use crate::go::GoType;
 use crate::iface::GoHash;
-use crate::mem::Zero;
+use crate::mem::{Ptr, Zero};
 
 /// The hasher of map keys and of values hashed for them: a multiply and
 /// rotate over the words written, from a seed chosen once per process,
@@ -244,6 +244,15 @@ impl<K: GoType + Zero + PartialEq + GoHash + Clone, V: GoType + Clone + Zero> Ma
             let elem = (runtime().assign)(self.map_type(), self.m, &k as *const K as *const u8);
             crate::mem::write_any(elem as *mut V, v)
         }
+    }
+
+    /// Puts k in the map, with zero unless it is there, and returns where
+    /// its value is.
+    pub fn entry(&self, k: K) -> Ptr<V> {
+        if self.m.is_null() {
+            crate::panic::nil_map_write()
+        }
+        unsafe { Ptr::from_raw((runtime().assign)(self.map_type(), self.m, &k as *const K as *const u8) as *mut V) }
     }
 
     pub fn update(&self, k: K, new_value: impl FnOnce(V) -> V) {

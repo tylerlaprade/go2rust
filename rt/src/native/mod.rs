@@ -51,6 +51,7 @@ pub mod iter;
 pub mod hash_crc32;
 pub mod hash_maphash;
 pub mod maps;
+pub mod methods;
 pub mod net;
 pub mod net_url;
 pub mod math;
@@ -64,6 +65,7 @@ pub mod runtime_debug;
 pub mod runtime_metrics;
 pub mod runtime_pprof;
 pub mod runtime_trace;
+pub mod shapes;
 pub mod sync;
 pub mod sync_atomic;
 pub mod syscall;
@@ -130,4 +132,17 @@ mod syscall_windows;
 #[cfg(windows)]
 pub mod internal_runtime_syscall_windows {
     pub use super::syscall_windows::{asmstdcall, StdCall};
+}
+
+/// The methods of a type written here, as interfaces and reflect see them:
+/// methods.rs, which rules' TestRuntimeMethods writes from Go's source.
+pub trait RuntimeMethods {
+    fn value_methods() -> Vec<crate::iface::Method>;
+    fn pointer_methods() -> Vec<crate::iface::Method>;
+}
+
+/// What methods::check calls with each type the file gives methods.
+pub trait CheckMethods {
+    fn check<T: RuntimeMethods + crate::go::GoType>(&mut self);
+    fn check_interface<T: crate::go::GoType>(&mut self, methods: &[&str]);
 }

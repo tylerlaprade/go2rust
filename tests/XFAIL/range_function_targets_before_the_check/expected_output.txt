@@ -1,0 +1,6 @@
+after the end: [runtime error: range function continued iteration after whole loop exit] 0 [1 6 3] -> <nil>
+after the end, a variable: [runtime error: range function continued iteration after whole loop exit] 6 [1 2 3] -> <nil>
+after a break: say1 say1 7 [1 8 3] -> runtime error: range function continued iteration after function for loop body returned false
+target panics, yields again: say1 [runtime error: invalid memory address or nil pointer dereference] say1 [runtime error: invalid memory address or nil pointer dereference] 7 [1 2 3] -> <nil>
+target panics once: [runtime error: index out of range [9] with length 3] body 7 [8 2 3] -> <nil>
+map target: [assignment to entry in nil map] body map[1:8] -> <nil>

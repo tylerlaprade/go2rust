@@ -52,6 +52,26 @@ mod go {
     pub fn has_pointers(_: &Type) -> bool {
         false
     }
+
+    pub trait GoNum: Copy {
+        const IS_SIGNED: bool;
+        fn to_i64(self) -> i64;
+        fn from_i64(v: i64) -> Self;
+    }
+
+    impl GoNum for isize {
+        const IS_SIGNED: bool = true;
+        fn to_i64(self) -> i64 {
+            self as i64
+        }
+        fn from_i64(v: i64) -> Self {
+            v as isize
+        }
+    }
+
+    pub fn go_convert<A: GoNum, B: GoNum>(a: A) -> B {
+        B::from_i64(a.to_i64())
+    }
 }
 
 mod panic {
@@ -68,8 +88,15 @@ mod panic {
         Convert,
     }
 
-    pub fn bounds(kind: Bounds, i: isize, len: isize) -> ! {
-        panic!("{kind:?} {i} with length {len}")
+    pub fn bounds<I: crate::slice::Index>(kind: Bounds, i: I, len: isize) -> ! {
+        bounds_of(kind, i.at(), I::SIGNED, len)
+    }
+
+    pub fn bounds_of(kind: Bounds, i: isize, signed: bool, len: isize) -> ! {
+        if signed {
+            panic!("{kind:?} {i} with length {len}")
+        }
+        panic!("{kind:?} {} with length {len}", i as usize)
     }
 
     pub fn runtime_error(message: &str) -> ! {
@@ -80,8 +107,8 @@ mod panic {
         panic!("nil pointer")
     }
 
-    pub fn index_out_of_range(i: isize, len: isize) -> ! {
-        panic!("index {i} with length {len}")
+    pub fn index_out_of_range(i: impl crate::slice::Index, len: isize) -> ! {
+        panic!("index {} with length {len}", i.at())
     }
 
     pub fn value_method_nil(_: &str, _: &str) -> ! {

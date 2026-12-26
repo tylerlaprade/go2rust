@@ -57,7 +57,7 @@ pub fn abigen_runtime_cmpstring(a: GoString, b: GoString) -> isize {
     compare(a.as_bytes(), b.as_bytes())
 }
 
-pub fn abigen_runtime_memequal(a: crate::mem::UPtr, b: crate::mem::UPtr, size: usize) -> bool {
+pub fn abigen_runtime_memequal(a: crate::mem::UPtr, b: crate::mem::UPtr, crate::Uintptr(size): crate::Uintptr) -> bool {
     if size == 0 {
         return true;
     }

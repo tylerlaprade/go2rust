@@ -1,30 +1,57 @@
 pub const CLOSURE: u32 = 1 << 31;
-pub const DEFER: u32 = 1 << 30;
-pub const PANIC: u32 = 1 << 29;
+pub const CALLS_GO: u32 = 1 << 29;
 pub const METHOD: u32 = 1 << 28;
-pub const EXIT: u32 = 1 << 27;
-pub const INDEX: u32 = EXIT - 1;
-pub const MAGIC: &[u8; 4] = b"GOP3";
+pub const INDEX: u32 = METHOD - 1;
+pub const MAGIC: &[u8; 4] = b"GOP4";
 pub const WHOLE_LINE: u16 = u16::MAX;
 pub const HEADER: usize = 16;
 
+pub const CALLS_INTO_GO: [&str; 20] = [
+    "run_defers_panicking_",
+    "run_defers_exiting_",
+    "once_calls_",
+    "once_func_calls_",
+    "once_func_panics_",
+    "once_func_runs_",
+    "once_func_panics_again_",
+    "once_value_calls_",
+    "once_value_panics_",
+    "once_value_runs_",
+    "once_value_panics_again_",
+    "once_values_calls_",
+    "once_values_panics_",
+    "once_values_runs_",
+    "once_values_panics_again_",
+    "pool_makes_",
+    "map_ranges_",
+    "group_calls_",
+    "group_panics_",
+    "coroutine_starts_",
+];
+
+pub const FILES_CALLING_INTO_GO: [&str; 3] = ["src/panic.rs", "src/sched.rs", "native/sync.rs"];
+
+pub fn call_into_go(rust_function: &str) -> Option<u32> {
+    let without_type_arguments = rust_function.split('<').next()?;
+    CALLS_INTO_GO.iter().position(|name| *name == without_type_arguments).map(|i| i as u32)
+}
+
 pub fn frame_flags(name: &str, file: Option<&str>) -> u32 {
     let function = name.split(['<', '(']).next().unwrap_or(name).trim_end_matches("::");
-    if function == "gort::func::through_method" || function == "through_method" && file.is_some_and(|p| p.ends_with("func.rs")) {
+    let (module, function) = function.rsplit_once("::").unwrap_or(("", function));
+    let runtime_file = match module.strip_prefix("gort") {
+        Some(module) => format!("src{}.rs", module.replace("::", "/")),
+        None if module.is_empty() => file.unwrap_or_default().replace('\\', "/"),
+        None => String::new(),
+    };
+    if function == "through_method_" && runtime_file.ends_with("src/func.rs") {
         return METHOD;
     }
     if name.contains("{closure") || name.contains("::closure$") {
         return CLOSURE;
     }
-    let bare = function.strip_prefix("gort::panic::").or_else(|| {
-        file.filter(|path| path.rsplit(['/', '\\']).next() == Some("panic.rs")).map(|_| function)
-    });
-    match bare {
-        Some("run_defers" | "run_defers_at_return") => DEFER,
-        Some("run_defers_panicking") => DEFER | PANIC,
-        Some("run_defers_exiting") => DEFER | EXIT,
-        _ => 0,
-    }
+    let calls_go = call_into_go(function).filter(|_| FILES_CALLING_INTO_GO.iter().any(|file| runtime_file.ends_with(file)));
+    calls_go.map_or(0, |i| CALLS_GO | i)
 }
 
 pub struct Run {
@@ -41,6 +68,7 @@ pub struct Table<'a> {
     pub krate: &'a str,
     pub go_file: &'a str,
     pub funcs: Vec<&'a str>,
+    pub takes_arguments: Vec<bool>,
     pub items: Vec<&'a str>,
     pub files: Vec<&'a str>,
     pub runs: Vec<Run>,
@@ -53,7 +81,7 @@ pub fn column(known: Option<u64>) -> u16 {
 impl<'a> Table<'a> {
     fn of_changed_rust() -> Self {
         let whole_file = Run { rust_line: 1, rust_column: 0, go_line: 0, func: Some(0), file: 0, entry: false };
-        Table { current: false, krate: "", go_file: "", funcs: vec![""], items: Vec::new(), files: Vec::new(), runs: vec![whole_file] }
+        Table { current: false, krate: "", go_file: "", funcs: vec![""], takes_arguments: vec![false], items: Vec::new(), files: Vec::new(), runs: vec![whole_file] }
     }
 
     pub fn file(&self, r: &Run) -> &'a str {
@@ -74,21 +102,23 @@ fn string<'a>(bytes: &mut &'a [u8]) -> Option<&'a str> {
 }
 
 fn parse<'a>(bytes: &mut &'a [u8]) -> Option<(&'a str, Table<'a>)> {
-    *bytes = bytes.strip_prefix(b"GOL4")?;
+    *bytes = bytes.strip_prefix(b"GOL5")?;
     let current = number(bytes)? != 0;
     let key = string(bytes)?;
     if !current {
         return Some((key, Table::of_changed_rust()));
     }
-    *bytes = bytes.strip_prefix(b"GOL4")?;
+    *bytes = bytes.strip_prefix(b"GOL5")?;
     bytes.split_off(..8)?;
     let krate = string(bytes)?;
     let go_file = string(bytes)?;
     let mut funcs = Vec::new();
+    let mut takes_arguments = Vec::new();
     let mut items = Vec::new();
     for _ in 0..number(bytes)? {
         funcs.push(string(bytes)?);
         items.push(string(bytes)?);
+        takes_arguments.push(bytes.split_off(..1)? != [0]);
     }
     let mut files = Vec::new();
     for _ in 0..number(bytes)? {
@@ -119,6 +149,7 @@ fn parse<'a>(bytes: &mut &'a [u8]) -> Option<(&'a str, Table<'a>)> {
             krate,
             go_file,
             funcs,
+            takes_arguments,
             items,
             files,
             runs,

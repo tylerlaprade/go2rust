@@ -98,6 +98,22 @@ func functions() {
 	}
 }
 
+func complex64Edges() {
+	infinity := float32(math.Inf(1))
+	parts := []float32{0, float32(math.Copysign(0, -1)), 1, -1, infinity, -infinity, float32(math.NaN()), math.MaxFloat32, math.SmallestNonzeroFloat32}
+	var values []complex64
+	for _, re := range parts {
+		for _, im := range parts {
+			values = append(values, complex(re, im))
+		}
+	}
+	for _, x := range values {
+		for _, y := range values {
+			fmt.Println("complex64", x*y, x/y, "of", x, y)
+		}
+	}
+}
+
 func arithmetic() {
 	for range 1000 {
 		a, b, c := fraction()*10, fraction()*10, fraction()-5
@@ -132,7 +148,48 @@ func arithmetic() {
 	}
 }
 
+type celsius float64
+
+type degrees int16
+
+//go:noinline
+func converted[I int8 | int16 | int32 | int64 | int | uint8 | uint16 | uint32 | uint64 | uint | uintptr | degrees, F float32 | float64 | celsius](f F) I {
+	return I(f)
+}
+
+//go:noinline
+func integersFromFloat64(x float64) {
+	fmt.Println("integers-float64", int8(x), int16(x), int32(x), int64(x), int(x), uint8(x), uint16(x), uint32(x), uint64(x), uint(x), uintptr(x), degrees(celsius(x)), "of", x)
+	fmt.Println("generic-integers-float64", converted[int8](x), converted[int16](x), converted[int32](x), converted[int64](x), converted[int](x), converted[uint8](x), converted[uint16](x), converted[uint32](x), converted[uint64](x), converted[uint](x), converted[uintptr](x), converted[degrees](celsius(x)), "of", x)
+}
+
+//go:noinline
+func integersFromFloat32(x float32) {
+	fmt.Println("integers-float32", int8(x), int16(x), int32(x), int64(x), int(x), uint8(x), uint16(x), uint32(x), uint64(x), uint(x), uintptr(x), degrees(x), "of", x)
+	fmt.Println("generic-integers-float32", converted[int8](x), converted[int16](x), converted[int32](x), converted[int64](x), converted[int](x), converted[uint8](x), converted[uint16](x), converted[uint32](x), converted[uint64](x), converted[uint](x), converted[uintptr](x), converted[degrees](x), "of", x)
+}
+
+func integers() {
+	inputs := slices.Clone(edges)
+	for _, width := range []int{7, 8, 15, 16, 31, 32, 63, 64, 65, 80} {
+		limit := math.Ldexp(1, width)
+		for _, x := range []float64{limit, limit - 1, limit + 1, limit - 0.5, limit * 1.5, math.Nextafter(limit, 0), math.Nextafter(limit, math.Inf(1)), float64(math.Nextafter32(float32(limit), 0))} {
+			inputs = append(inputs, x, -x)
+		}
+	}
+	for range 1000 {
+		inputs = append(inputs, math.Ldexp(fraction()-0.5, int(bits()%70)), math.Float64frombits(bits()))
+	}
+	for _, x := range inputs {
+		integersFromFloat64(x)
+		integersFromFloat32(float32(x))
+	}
+}
+
 func main() {
+	library()
 	arithmetic()
+	complex64Edges()
 	functions()
+	integers()
 }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"go/ast"
@@ -38,6 +39,7 @@ type crate struct {
 	funcs        *goFuncs
 	literalDepth int
 	deps         map[string]string
+	shapes       map[string]string
 	native       string
 	manifest     string
 	key          string
@@ -192,12 +194,20 @@ func reportUncovered(translators []*translator) {
 
 func writeCrates(translators []*translator, formatter formatterProgram) error {
 	dirs := map[string]string{}
+	// A crate that is found current later is so with the shapes' crates it
+	// takes, so those are written first.
+	written := map[string]int{}
 	for _, t := range translators {
-		for dir := range t.crates {
+		for dir, c := range t.crates {
 			dirs[dir] = ""
+			if c.native == "" {
+				written[dir] = 1
+			}
 		}
 	}
-	for _, dir := range sortedPaths(dirs) {
+	order := sortedPaths(dirs)
+	slices.SortStableFunc(order, func(a, b string) int { return cmp.Compare(written[a], written[b]) })
+	for _, dir := range order {
 		var versions []*crate
 		var targets, keys []string
 		for _, t := range translators {
@@ -217,6 +227,11 @@ func writeCrates(translators []*translator, formatter formatterProgram) error {
 func writeCrate(dir, rt string, versions []*crate, targets []string, formatter formatterProgram, keys []string) error {
 	first := versions[0]
 	if first.native != "" {
+		for i, c := range versions {
+			if c.native != first.native || c.manifest != first.manifest {
+				return fmt.Errorf("the crate %s has one text for %s and another for %s", first.name, targets[0], targets[i])
+			}
+		}
 		if err := writeIfChanged(filepath.Join(dir, "lib.rs"), first.native); err != nil {
 			return err
 		}
@@ -228,6 +243,12 @@ func writeCrate(dir, rt string, versions []*crate, targets []string, formatter f
 		depth = max(depth, c.literalDepth)
 		for name, f := range c.files {
 			goFiles[name] = f.goFile
+		}
+	}
+	shapes := map[string]string{}
+	for _, c := range versions {
+		for file, text := range c.shapes {
+			shapes[relPath(dir, file)] = text
 		}
 	}
 	files := map[string]string{}
@@ -257,7 +278,7 @@ func writeCrate(dir, rt string, versions []*crate, targets []string, formatter f
 			return err
 		}
 	}
-	return writeRust(dir, first.rootFile, files, lines, cargoToml(dir, rt, versions, targets), formatter, keys)
+	return writeRust(dir, first.rootFile, files, lines, cargoToml(dir, rt, versions, targets), shapes, formatter, keys)
 }
 
 func items(text string) []string {

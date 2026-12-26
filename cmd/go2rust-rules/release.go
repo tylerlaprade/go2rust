@@ -8,14 +8,15 @@ import (
 
 const goRelease = "go1.27"
 
-func checkRelease(srcDir string) error {
+func checkRelease(srcDir string) (string, error) {
 	cmd := exec.Command("go", "env", "GOVERSION")
 	cmd.Dir = srcDir
 	out, err := cmd.Output()
 	if err != nil {
-		return fmt.Errorf("go env GOVERSION: %w", err)
+		return "", fmt.Errorf("go env GOVERSION: %w", err)
 	}
-	return matchRelease(strings.TrimSpace(string(out)))
+	release := strings.TrimSpace(string(out))
+	return release, matchRelease(release)
 }
 
 func matchRelease(installed string) error {

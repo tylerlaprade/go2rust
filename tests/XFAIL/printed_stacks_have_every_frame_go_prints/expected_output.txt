@@ -1,0 +1,1066 @@
+== value method
+goroutine N [running]:
+runtime/debug.Stack()
+	stack.go:26
+main.show(...)
+	main.go:107
+main.T.value(...)
+	main.go:25
+main.ordinary()
+	main.go:173
+main.main()
+	main.go:304
+== pointer method
+goroutine N [running]:
+runtime/debug.Stack()
+	stack.go:26
+main.show(...)
+	main.go:107
+main.(*T).pointer(...)
+	main.go:26
+main.ordinary()
+	main.go:174
+main.main()
+	main.go:304
+== unnamed receiver
+goroutine N [running]:
+runtime/debug.Stack()
+	stack.go:26
+main.show(...)
+	main.go:107
+main.T.unnamed(...)
+	main.go:29
+main.ordinary()
+	main.go:175
+main.main()
+	main.go:304
+== no arguments
+goroutine N [running]:
+runtime/debug.Stack()
+	stack.go:26
+main.show(...)
+	main.go:107
+main.none()
+	main.go:32
+main.ordinary()
+	main.go:176
+main.main()
+	main.go:304
+== one argument
+goroutine N [running]:
+runtime/debug.Stack()
+	stack.go:26
+main.show(...)
+	main.go:107
+main.one(...)
+	main.go:33
+main.ordinary()
+	main.go:177
+main.main()
+	main.go:304
+== blank argument
+goroutine N [running]:
+runtime/debug.Stack()
+	stack.go:26
+main.show(...)
+	main.go:107
+main.blank(...)
+	main.go:34
+main.ordinary()
+	main.go:178
+main.main()
+	main.go:304
+== variadic
+goroutine N [running]:
+runtime/debug.Stack()
+	stack.go:26
+main.show(...)
+	main.go:107
+main.variadic(...)
+	main.go:35
+main.ordinary()
+	main.go:179
+main.main()
+	main.go:304
+== generic
+goroutine N [running]:
+runtime/debug.Stack()
+	stack.go:26
+main.show(...)
+	main.go:107
+main.generic[...]()
+	main.go:38
+main.ordinary()
+	main.go:180
+main.main()
+	main.go:304
+== generic with one
+goroutine N [running]:
+runtime/debug.Stack()
+	stack.go:26
+main.show(...)
+	main.go:107
+main.genericOne[...](...)
+	main.go:39
+main.ordinary()
+	main.go:181
+main.main()
+	main.go:304
+== no arguments, in a generic function
+goroutine N [running]:
+runtime/debug.Stack()
+	stack.go:26
+main.show(...)
+	main.go:107
+main.genericClosures[...].func1()
+	main.go:57
+main.call(...)
+	main.go:42
+main.genericClosures[...](...)
+	main.go:57
+main.ordinary()
+	main.go:182
+main.main()
+	main.go:304
+a
+== one argument, in a generic function
+goroutine N [running]:
+runtime/debug.Stack()
+	stack.go:26
+main.show(...)
+	main.go:107
+main.genericClosures[...].func2()
+	main.go:58
+main.callOne[...](...)
+	main.go:45
+main.genericClosures[...](...)
+	main.go:58
+main.ordinary()
+	main.go:182
+main.main()
+	main.go:304
+a
+== two arguments, in a generic function
+goroutine N [running]:
+runtime/debug.Stack()
+	stack.go:26
+main.show(...)
+	main.go:107
+main.genericClosures[...].func3(...)
+	main.go:59
+main.callTwo[...](...)
+	main.go:48
+main.genericClosures[...](...)
+	main.go:59
+main.ordinary()
+	main.go:182
+main.main()
+	main.go:304
+a
+== range body of one value, in a generic function
+goroutine N [running]:
+runtime/debug.Stack()
+	stack.go:26
+main.show(...)
+	main.go:107
+main.genericClosures[...]-range1()
+	main.go:61
+main.each[...].func1()
+	main.go:51
+main.genericClosures[...](...)
+	main.go:60
+main.ordinary()
+	main.go:182
+main.main()
+	main.go:304
+a
+== range body of two values, in a generic function
+goroutine N [running]:
+runtime/debug.Stack()
+	stack.go:26
+main.show(...)
+	main.go:107
+main.genericClosures[...]-range2(...)
+	main.go:65
+main.pair[...].func1()
+	main.go:54
+main.genericClosures[...](...)
+	main.go:64
+main.ordinary()
+	main.go:182
+main.main()
+	main.go:304
+a
+== one argument, in a generic type's method
+goroutine N [running]:
+runtime/debug.Stack()
+	stack.go:26
+main.show(...)
+	main.go:107
+main.box[...].closures.func1()
+	main.go:73
+main.callOne[...](...)
+	main.go:45
+main.box[...].closures(...)
+	main.go:73
+main.ordinary()
+	main.go:183
+main.main()
+	main.go:304
+1
+== two arguments, in a generic type's method
+goroutine N [running]:
+runtime/debug.Stack()
+	stack.go:26
+main.show(...)
+	main.go:107
+main.box[...].closures.func2(...)
+	main.go:74
+main.callTwo[...](...)
+	main.go:48
+main.box[...].closures(...)
+	main.go:74
+main.ordinary()
+	main.go:183
+main.main()
+	main.go:304
+1
+== empty arguments
+goroutine N [running]:
+runtime/debug.Stack()
+	stack.go:26
+main.show(...)
+	main.go:107
+main.empty(...)
+	main.go:77
+main.ordinary()
+	main.go:184
+main.main()
+	main.go:304
+== results
+goroutine N [running]:
+runtime/debug.Stack()
+	stack.go:26
+main.show(...)
+	main.go:107
+main.results()
+	main.go:81
+main.ordinary()
+	main.go:185
+main.main()
+	main.go:304
+== literal with one
+goroutine N [running]:
+runtime/debug.Stack()
+	stack.go:26
+main.show(...)
+	main.go:107
+main.ordinary.func1(...)
+	main.go:186
+main.ordinary()
+	main.go:186
+main.main()
+	main.go:304
+== in a deferred call
+goroutine N [running]:
+runtime/debug.Stack()
+	stack.go:26
+main.show(...)
+	main.go:107
+main.panics.func1()
+	main.go:131
+panic(...)
+	panic.go:859
+main.panics()
+	main.go:134
+main.ordinary()
+	main.go:187
+main.main()
+	main.go:304
+== callers in a deferred call
+main.panics.func1 main.go 132
+runtime.gopanic panic.go 859
+main.panics main.go 134
+main.ordinary main.go 187
+main.main main.go 304
+== two panics
+goroutine N [running]:
+runtime/debug.Stack()
+	stack.go:26
+main.show(...)
+	main.go:107
+main.again.func2.1()
+	main.go:140
+panic(...)
+	panic.go:859
+main.again.func2()
+	main.go:141
+panic(...)
+	panic.go:859
+main.again()
+	main.go:143
+main.ordinary()
+	main.go:188
+main.main()
+	main.go:304
+outer first
+== deep
+goroutine N [running]:
+runtime/debug.Stack()
+	stack.go:26
+main.show(...)
+	main.go:107
+main.deep(...)
+	main.go:155
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.ordinary()
+	main.go:189
+main.main()
+	main.go:304
+== deep
+goroutine N [running]:
+runtime/debug.Stack()
+	stack.go:26
+main.show(...)
+	main.go:107
+main.deep(...)
+	main.go:155
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+...25 frames elided...
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.deep(...)
+	main.go:158
+main.ordinary()
+	main.go:190
+main.main()
+	main.go:304
+== go on a function
+goroutine N [running]:
+runtime/debug.Stack()
+	stack.go:26
+main.show(...)
+	main.go:107
+main.named(...)
+	main.go:165
+created by main.ordinary.func2 in goroutine N
+	main.go:191
+== callers in a goroutine
+main.named main.go 165
+runtime.goexit
+== go on a method
+goroutine N [running]:
+runtime/debug.Stack()
+	stack.go:26
+main.show(...)
+	main.go:107
+main.starter.run(...)
+	main.go:163
+created by main.ordinary.func3 in goroutine N
+	main.go:192
+== go on a literal
+goroutine N [running]:
+runtime/debug.Stack()
+	stack.go:26
+main.show(...)
+	main.go:107
+main.ordinary.func4.1()
+	main.go:193
+created by main.ordinary.func4 in goroutine N
+	main.go:193
+== go in a goroutine
+goroutine N [running]:
+runtime/debug.Stack()
+	stack.go:26
+main.show(...)
+	main.go:107
+main.ordinary.func5.1.1()
+	main.go:194
+created by main.ordinary.func5.1 in goroutine N
+	main.go:194
+== a timer
+goroutine N [running]:
+runtime/debug.Stack()
+	stack.go:26
+main.show(...)
+	main.go:107
+main.ordinary.func6.1()
+	main.go:195
+created by time.goFunc
+	sleep.go:182
+== wg.Go
+goroutine N [running]:
+runtime/debug.Stack()
+	stack.go:26
+main.show(...)
+	main.go:107
+main.ordinary.func7()
+	main.go:197
+sync.(*WaitGroup).Go.func1()
+	waitgroup.go:258
+created by sync.(*WaitGroup).Go in goroutine N
+	waitgroup.go:238
+== callers in wg.Go
+main.ordinary.func7 main.go 197
+sync.(*WaitGroup).Go.func1 waitgroup.go 258
+runtime.goexit
+== no arguments
+goroutine N [running]:
+runtime/debug.Stack()
+	stack.go:26
+main.show(...)
+	main.go:107
+main.none()
+	main.go:32
+sync.(*WaitGroup).Go.func1()
+	waitgroup.go:258
+created by sync.(*WaitGroup).Go in goroutine N
+	waitgroup.go:238
+== no arguments
+goroutine N [running]:
+runtime/debug.Stack()
+	stack.go:26
+main.show(...)
+	main.go:107
+main.none()
+	main.go:32
+sync.(*Once).doSlow(...)
+	once.go:78
+sync.(*Once).Do(...)
+	once.go:69
+main.ordinary()
+	main.go:201
+main.main()
+	main.go:304
+== no arguments
+goroutine N [running]:
+runtime/debug.Stack()
+	stack.go:26
+main.show(...)
+	main.go:107
+main.none()
+	main.go:32
+main.ordinary()
+	main.go:203
+main.main()
+	main.go:304
+== value method
+goroutine N [running]:
+runtime/debug.Stack()
+	stack.go:26
+main.show(...)
+	main.go:107
+main.T.value(...)
+	main.go:25
+main.ordinary()
+	main.go:205
+main.main()
+	main.go:304
+== once
+main.library.func1 main.go 209
+sync.(*Once).doSlow once.go 78
+sync.(*Once).Do once.go 69
+main.library main.go 209
+main.main main.go 305
+== OnceFunc
+main.library.func2 main.go 210
+sync.OnceFunc.closure oncefunc.go 33
+sync.(*Once).doSlow once.go 78
+sync.(*Once).Do once.go 69
+sync.OnceFunc.closure oncefunc.go 22
+main.library main.go 210
+main.main main.go 305
+== OnceValue
+main.library.func3 main.go 211
+sync.OnceValue[...].closure oncefunc.go 66
+sync.(*Once).doSlow once.go 78
+sync.(*Once).Do once.go 69
+sync.OnceValue[...].closure oncefunc.go 58
+main.library main.go 211
+main.main main.go 305
+== pool
+main.library.func4 main.go 212
+sync.(*Pool).Get pool.go 156
+main.library main.go 213
+main.main main.go 305
+== Map.Range
+main.library.func5 main.go 216
+internal/sync.(*HashTrieMap[...]).iter hashtriemap.go 512
+internal/sync.(*HashTrieMap[...]).Range hashtriemap.go 495
+sync.(*Map).Range map.go 114
+main.library main.go 216
+main.main main.go 305
+== reflect call
+main.library.func6 main.go 217
+reflect.Value.call value.go 586
+reflect.Value.Call value.go 369
+main.library main.go 217
+main.main main.go 305
+== reflect method
+main.T.Method main.go 27
+reflect.Value.call value.go 586
+reflect.Value.Call value.go 369
+main.library main.go 218
+main.main main.go 305
+== MakeFunc
+main.library.func8 main.go 219
+main.library main.go 220
+main.main main.go 305
+== sort.Slice
+main.library.func9 main.go 221
+sort.insertionSort_func zsortfunc.go 12
+sort.pdqsort_func zsortfunc.go 73
+sort.Slice slice.go 29
+main.library main.go 221
+main.main main.go 305
+== slices.SortFunc
+main.library.func10 main.go 222
+slices.insertionSortCmpFunc[...] zsortanyfunc.go 12
+slices.pdqsortCmpFunc[...] zsortanyfunc.go 73
+slices.SortFunc[...] sort.go 32
+main.library main.go 222
+main.main main.go 305
+== iter.Pull
+main.library.func11 main.go 223
+iter.Pull[...].func1 iter.go 301
+runtime.corostart coro.go 75
+runtime.goexit
+== a coroutine
+goroutine N [running]:
+runtime/debug.Stack()
+	stack.go:26
+main.show(...)
+	main.go:107
+main.library.func11(...)
+	main.go:223
+iter.Pull[...].func1()
+	iter.go:301
+created by iter.Pull[...] in goroutine N
+	iter.go:271
+== a coroutine of pairs
+goroutine N [running]:
+runtime/debug.Stack()
+	stack.go:26
+main.show(...)
+	main.go:107
+main.library.func12(...)
+	main.go:227
+iter.Pull2[...].func1()
+	iter.go:417
+created by iter.Pull2[...] in goroutine N
+	iter.go:387
+== a coroutine of a coroutine
+goroutine N [running]:
+runtime/debug.Stack()
+	stack.go:26
+main.show(...)
+	main.go:107
+main.library.func12.1(...)
+	main.go:228
+iter.Pull[...].func1()
+	iter.go:301
+created by iter.Pull[...] in goroutine N
+	iter.go:271
+== Stringer
+main.T.String main.go 28
+fmt.(*pp).handleMethods print.go 666
+fmt.(*pp).printArg print.go 746
+fmt.(*pp).doPrint print.go 1193
+fmt.Sprint print.go 271
+main.library main.go 235
+main.main main.go 305
+== strings.Map
+main.library.func13 main.go 236
+strings.Map strings.go 523
+main.library main.go 236
+main.main main.go 305
+== FieldsFunc
+main.library.func14 main.go 237
+strings.FieldsFunc strings.go 437
+main.library main.go 237
+main.main main.go 305
+== pprof.Do
+main.library.func15 main.go 238
+runtime/pprof.Do runtime.go 57
+main.library main.go 238
+main.main main.go 305
+== AfterFunc
+main.library.func16 main.go 240
+runtime.goexit
+== context.AfterFunc
+main.library.func17 main.go 243
+runtime.goexit
+== range over maps.Keys
+main.library-range1 main.go 247
+maps.Keys[...].func1 iter.go 28
+main.library main.go 246
+main.main main.go 305
+== OnceFunc panics
+main.caught.func1 main.go 168
+runtime.gopanic panic.go 859
+sync.OnceFunc.closure oncefunc.go 30
+runtime.gopanic panic.go 859
+main.once.func1 main.go 252
+sync.OnceFunc.closure oncefunc.go 33
+sync.(*Once).doSlow once.go 78
+sync.(*Once).Do once.go 69
+sync.OnceFunc.closure oncefunc.go 22
+main.caught main.go 169
+main.once main.go 253
+main.main main.go 306
+func
+== OnceFunc again
+main.caught.func1 main.go 168
+runtime.gopanic panic.go 859
+sync.OnceFunc.closure oncefunc.go 37
+main.caught main.go 169
+main.once main.go 254
+main.main main.go 306
+func
+== OnceValue panics
+main.caught.func1 main.go 168
+runtime.gopanic panic.go 859
+sync.OnceValue[...].closure oncefunc.go 63
+runtime.gopanic panic.go 859
+main.once.func2 main.go 255
+sync.OnceValue[...].closure oncefunc.go 66
+sync.(*Once).doSlow once.go 78
+sync.(*Once).Do once.go 69
+sync.OnceValue[...].closure oncefunc.go 58
+main.once.func3 main.go 256
+main.caught main.go 169
+main.once main.go 256
+main.main main.go 306
+value
+== OnceValue again
+main.caught.func1 main.go 168
+runtime.gopanic panic.go 859
+sync.OnceValue[...].closure oncefunc.go 70
+main.once.func4 main.go 257
+main.caught main.go 169
+main.once main.go 257
+main.main main.go 306
+value
+== OnceValues panics
+main.caught.func1 main.go 168
+runtime.gopanic panic.go 859
+sync.OnceValues[...].closure oncefunc.go 98
+runtime.gopanic panic.go 859
+main.once.func5 main.go 258
+sync.OnceValues[...].closure oncefunc.go 101
+sync.(*Once).doSlow once.go 78
+sync.(*Once).Do once.go 69
+sync.OnceValues[...].closure oncefunc.go 93
+main.once.func6 main.go 259
+main.caught main.go 169
+main.once main.go 259
+main.main main.go 306
+values
+== OnceValues again
+main.caught.func1 main.go 168
+runtime.gopanic panic.go 859
+sync.OnceValues[...].closure oncefunc.go 105
+main.once.func7 main.go 260
+main.caught main.go 169
+main.once main.go 260
+main.main main.go 306
+values
+== OnceValues
+main.once.func8 main.go 261
+sync.OnceValues[...].closure oncefunc.go 101
+sync.(*Once).doSlow once.go 78
+sync.(*Once).Do once.go 69
+sync.OnceValues[...].closure oncefunc.go 93
+main.once main.go 261
+main.main main.go 306
+== Once panics
+main.caught.func1 main.go 168
+runtime.gopanic panic.go 859
+main.once.func9.1 main.go 262
+sync.(*Once).doSlow once.go 78
+sync.(*Once).Do once.go 69
+main.once.func9 main.go 262
+main.caught main.go 169
+main.once main.go 262
+main.main main.go 306
+once
+== crash: main, exit status 2
+panic: 2
+
+goroutine N [running]:
+main.one2(...)
+	main.go:297
+main.crash(...)
+	main.go:283
+main.main()
+	main.go:301
+== crash: goroutine, exit status 2
+panic: 3
+
+goroutine N [running]:
+main.one2(...)
+	main.go:297
+main.crash.func1()
+	main.go:268
+created by main.crash in goroutine N
+	main.go:268
+== crash: group, exit status 2
+panic: in a group [recovered, repanicked]
+
+goroutine N [running]:
+sync.(*WaitGroup).Go.func1.1()
+	waitgroup.go:251
+panic(...)
+	panic.go:859
+main.crash.func2()
+	main.go:272
+sync.(*WaitGroup).Go.func1()
+	waitgroup.go:258
+created by sync.(*WaitGroup).Go in goroutine N
+	waitgroup.go:238
+== crash: once, exit status 2
+panic: once [recovered, repanicked]
+
+goroutine N [running]:
+sync.OnceFunc.closure
+	oncefunc.go:30
+panic(...)
+	panic.go:859
+main.crash.func3()
+	main.go:275
+sync.OnceFunc.closure
+	oncefunc.go:33
+sync.(*Once).doSlow(...)
+	once.go:78
+sync.(*Once).Do(...)
+	once.go:69
+sync.OnceFunc.closure
+	oncefunc.go:22
+main.crash(...)
+	main.go:275
+main.main()
+	main.go:301
+== crash: goexit, exit status 2
+panic: runtime error: panic called with nil argument
+
+goroutine N [running]:
+sync.OnceFunc.closure
+	oncefunc.go:30
+runtime.Goexit()
+	panic.go:694
+sync.OnceFunc.closure
+	oncefunc.go:33
+sync.(*Once).doSlow(...)
+	once.go:78
+sync.(*Once).Do(...)
+	once.go:69
+sync.OnceFunc.closure
+	oncefunc.go:22
+main.crash.func4()
+	main.go:279
+created by main.crash in goroutine N
+	main.go:277

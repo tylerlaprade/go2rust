@@ -1,5 +1,6 @@
 //! Panics, runtime errors, defers and recover.
 
+use crate::slice::Index;
 use std::any::{Any, TypeId};
 use std::cell::{Cell, RefCell, UnsafeCell};
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
@@ -8,7 +9,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use crate::func::Frame;
 use crate::iface::{Iface, Kind, Method, Receiver, Type, Val, Wrapper};
 use crate::mem::{Ptr, Zero};
-use crate::native::runtime::{PanicNilError, TypeAssertionError};
+pub use crate::native::runtime::BoundsErrorCode as Bounds;
+use crate::native::runtime::{boundsError, errorString, plainError, synctestBubble, synctestDeadlockError, PanicNilError, TypeAssertionError};
 use crate::print::{Dyn, Printable};
 use crate::string::GoString;
 
@@ -95,68 +97,10 @@ pub fn go_panic(v: Iface) -> ! {
     start_panic(v)
 }
 
-/// The runtime's errors, with the Go type each has.
+/// The error a native returns (error_value).
 #[derive(Clone, Copy, PartialEq)]
 pub struct RtError {
     pub msg: GoString,
-}
-
-fn rterror_error(v: Receiver) -> GoString {
-    let e = v.get::<RtError>();
-    GoString::lit_bytes(b"runtime error: ").concat(&e.msg)
-}
-fn plain_error(v: Receiver) -> GoString {
-    v.get::<RtError>().msg
-}
-fn rterror_marker(_: Receiver) {}
-
-macro_rules! rt_error_type {
-    ($name:ident, $go:expr, $err:expr, $runtime:expr) => {
-        pub static $name: Type = Type {
-            name: $go,
-            named: $go,
-            pkg_path: "runtime",
-            kind: Kind::String,
-            given_size: 16,
-            methods: {
-                const ERROR: Method = Method { name: "Error() string", f: Wrapper::new(&($err as fn(Receiver) -> GoString)), typ: <fn(Receiver) -> GoString as crate::go::MethodFn>::func_type, bind: crate::go::bind_erased::<fn(Receiver) -> GoString> };
-                const RUNTIME_ERROR: Method = Method { name: "RuntimeError()", f: Wrapper::new(&(rterror_marker as fn(Receiver))), typ: <fn(Receiver) as crate::go::MethodFn>::func_type, bind: crate::go::bind_erased::<fn(Receiver)> };
-                if $runtime {
-                    &[ERROR, RUNTIME_ERROR]
-                } else {
-                    &[ERROR]
-                }
-            },
-            mnames: if $runtime { &["Error() string", "RuntimeError()"] } else { &["Error() string"] },
-            given_eq: Some(crate::iface::eq_at::<RtError>),
-            given_hash: None,
-            from_parts: std::sync::OnceLock::new(),
-            comparable_by_parts: false,
-            zero: rterror_zero,
-            elem: None,
-            key: None,
-            len: 0,
-            fields: &[],
-            params: &[],
-            results: &[],
-            variadic: false,
-            sig: None,
-            itab: false,
-            chan_dir: 0,
-            imethods: &[],
-            itypes: &[],
-            rsize: std::mem::size_of::<RtError>(),
-            copy: crate::iface::copy_erased::<RtError>,
-            boxv: crate::iface::box_erased::<RtError>,
-            as_val: crate::iface::as_val_erased::<RtError>,
-            rust: std::any::TypeId::of::<RtError>(),
-            ops: crate::iface::Ops::None,
-            ptr: None,
-            slice_of: None,
-            direct: false,
-            abi: crate::abi::AbiSlot::new(),
-        };
-    };
 }
 
 impl Zero for RtError {
@@ -167,15 +111,6 @@ impl Zero for RtError {
 
 fn rterror_zero() -> crate::mem::Gc<Val> {
     crate::mem::boxed(RtError::zero())
-}
-
-rt_error_type!(ERROR_STRING, "runtime.errorString", rterror_error, true);
-rt_error_type!(BOUNDS_ERROR, "runtime.boundsError", rterror_error, true);
-rt_error_type!(PLAIN_ERROR, "runtime.plainError", plain_error, true);
-rt_error_type!(BUBBLE_DEADLOCK, "runtime.synctestDeadlockError", plain_error, false);
-
-fn raise(t: &'static Type, msg: String) -> ! {
-    go_panic(Iface::with_type(t, RtError { msg: GoString::from_str(&msg) }))
 }
 
 /// An error value like errors.New's, for natives that return an error.
@@ -191,10 +126,10 @@ pub static NATIVE_ERROR: Type = Type {
     name: "*errors.errorString",
     named: "",
     pkg_path: "",
+    number: "",
     kind: Kind::Pointer,
     given_size: 8,
     methods: &[Method { name: "Error() string", f: Wrapper::new(&(native_error_error as fn(Receiver) -> GoString)), typ: <fn(Receiver) -> GoString as crate::go::MethodFn>::func_type, bind: crate::go::bind_erased::<fn(Receiver) -> GoString> }],
-    mnames: &["Error() string"],
     given_eq: None,
     given_hash: None,
     from_parts: std::sync::OnceLock::new(),
@@ -226,21 +161,79 @@ pub static NATIVE_ERROR: Type = Type {
 
 /// A runtime error of type runtime.errorString.
 pub fn runtime_error(msg: &str) -> ! {
-    raise(&ERROR_STRING, msg.to_string())
+    go_panic(Iface::new(errorString(GoString::from_str(msg))))
 }
 
 pub fn plain_runtime_error(msg: &str) -> ! {
-    raise(&PLAIN_ERROR, msg.to_string())
+    go_panic(Iface::new(plainError(GoString::from_str(msg))))
 }
 
 pub fn bubble_deadlock(msg: &str) -> ! {
-    raise(&BUBBLE_DEADLOCK, msg.to_string())
+    go_panic(Iface::new(synctestDeadlockError { reason: GoString::from_str(msg), bubble: Ptr::new(synctestBubble {}) }))
 }
 
 #[cold]
 pub fn nil_deref() -> ! {
-    crate::sched::local().met_a_nil_pointer.set(true);
-    runtime_error("invalid memory address or nil pointer dereference")
+    crate::sched::local().signal.set(Some(Signal::NilPointer));
+    runtime_error(NIL_DEREFERENCE)
+}
+
+const NIL_DEREFERENCE: &str = "invalid memory address or nil pointer dereference";
+
+#[derive(Clone, Copy)]
+pub(crate) enum Signal {
+    NilPointer,
+    #[cfg(unix)]
+    Fault(Fault),
+}
+
+#[cfg(unix)]
+impl Signal {
+    fn line(self) -> String {
+        match self {
+            Signal::NilPointer => format!("[signal {} addr=0x0 pc={:#x}]\n", crate::platform::NIL_POINTER_SIGNAL, nil_deref as *const () as usize),
+            Signal::Fault(f) => format!("[signal {} code={:#x} addr={:#x} pc={:#x}]\n", f.name(), f.code, f.address, f.pc),
+        }
+    }
+}
+
+#[cfg(unix)]
+#[derive(Clone, Copy)]
+pub(crate) struct Fault {
+    pub(crate) bus: bool,
+    pub(crate) code: i32,
+    pub(crate) address: usize,
+    pub(crate) pc: usize,
+}
+
+#[cfg(unix)]
+impl Fault {
+    pub(crate) fn name(&self) -> &'static str {
+        if self.bus { "SIGBUS: bus error" } else { "SIGSEGV: segmentation violation" }
+    }
+
+    fn is_of_a_nil_pointer(&self) -> bool {
+        self.address < 0x1000 && if self.bus { self.code == 2 } else { matches!(self.code, 0..=2) }
+    }
+}
+
+#[cfg(unix)]
+pub(crate) fn faulted(fault: Fault) -> ! {
+    let local = crate::sched::local();
+    if cfg!(not(go_recovers_by_unwinding)) {
+        if fault.is_of_a_nil_pointer() {
+            local.signal.set(Some(Signal::Fault(fault)));
+            runtime_error(NIL_DEREFERENCE)
+        }
+        if local.panics_on_fault.get() {
+            local.signal.set(Some(Signal::Fault(fault)));
+            go_panic(Iface::new(crate::native::runtime::errorAddressString { msg: GoString::lit(NIL_DEREFERENCE), addr: crate::types::Uintptr(fault.address) }))
+        }
+    }
+    start_crash();
+    crate::print::flush_stdout();
+    eprintln!("unexpected fault address {:#x}\nfatal error: fault\n{}\n{}", fault.address, Signal::Fault(fault).line(), crate::lines::traceback_with_the_runtime());
+    finish_crash()
 }
 
 /// A value method called through a nil pointer by the wrapper Go makes
@@ -266,96 +259,34 @@ pub fn negative_shift() -> ! {
     runtime_error("negative shift amount")
 }
 
-/// The kinds of runtime.boundsError.
-#[derive(Clone, Copy)]
-pub enum Bounds {
-    Index,
-    SliceAlen,
-    SliceAcap,
-    SliceB,
-    Slice3Alen,
-    Slice3Acap,
-    Slice3B,
-    Slice3C,
-    Convert,
-}
-
 /// A bounds check failed: x against y, as Go words each case.
 #[cold]
-pub fn bounds(k: Bounds, x: isize, y: isize) -> ! {
-    let msg = if x < 0 {
-        match k {
-            Bounds::Index => format!("index out of range [{}]", x),
-            Bounds::SliceAlen | Bounds::SliceAcap => format!("slice bounds out of range [:{}]", x),
-            Bounds::SliceB => format!("slice bounds out of range [{}:]", x),
-            Bounds::Slice3Alen | Bounds::Slice3Acap => format!("slice bounds out of range [::{}]", x),
-            Bounds::Slice3B => format!("slice bounds out of range [:{}:]", x),
-            Bounds::Slice3C => format!("slice bounds out of range [{}::]", x),
-            Bounds::Convert => format!("cannot convert slice with length {} to array or pointer to array with length {}", x, y),
-        }
-    } else {
-        match k {
-            Bounds::Index => format!("index out of range [{}] with length {}", x, y),
-            Bounds::SliceAlen => format!("slice bounds out of range [:{}] with length {}", x, y),
-            Bounds::SliceAcap => format!("slice bounds out of range [:{}] with capacity {}", x, y),
-            Bounds::SliceB => format!("slice bounds out of range [{}:{}]", x, y),
-            Bounds::Slice3Alen => format!("slice bounds out of range [::{}] with length {}", x, y),
-            Bounds::Slice3Acap => format!("slice bounds out of range [::{}] with capacity {}", x, y),
-            Bounds::Slice3B => format!("slice bounds out of range [:{}:{}]", x, y),
-            Bounds::Slice3C => format!("slice bounds out of range [{}:{}:]", x, y),
-            Bounds::Convert => format!("cannot convert slice with length {} to array or pointer to array with length {}", x, y),
-        }
-    };
-    raise(&BOUNDS_ERROR, msg)
+pub fn bounds(k: Bounds, i: impl Index, y: isize) -> ! {
+    bounds_of(k, i.at(), k != Bounds::Convert && signed(i), y)
+}
+
+fn signed<I: Index>(_: I) -> bool {
+    I::SIGNED
+}
+
+/// The same of an int, or, not `signed`, of an unsigned number's bits.
+#[cold]
+pub fn bounds_of(code: Bounds, x: isize, signed: bool, y: isize) -> ! {
+    go_panic(Iface::new(boundsError { x: x as i64, y, signed, code }))
 }
 
 #[cold]
-pub fn index_out_of_range(i: isize, len: isize) -> ! {
+pub fn index_out_of_range(i: impl Index, len: isize) -> ! {
     bounds(Bounds::Index, i, len)
 }
 
+/// A failed type assertion: of a value of the interface type `iface`,
+/// which Go gives only for an assertion to a concrete type, whose dynamic
+/// type is `have`, to `want`. `missing` is the method `have` lacks when
+/// `want` is an interface.
 #[cold]
-pub fn slice_bounds_string_hi(hi: isize, len: isize) -> ! {
-    bounds(Bounds::SliceAlen, hi, len)
-}
-
-#[cold]
-pub fn slice_bounds_lo_hi(lo: isize, hi: isize) -> ! {
-    bounds(Bounds::SliceB, lo, hi)
-}
-
-/// A failed type assertion: `iface` is the static interface type, `have`
-/// the dynamic type, `want` the asserted one, `missing` the method `have`
-/// lacks when `want` is an interface.
-#[cold]
-pub fn type_assertion(iface: &str, have: Option<&'static Type>, want: &str, missing: Option<&str>) -> ! {
-    let msg = match (have, missing) {
-        // Go names the asserted interface's static type for x.(T), and
-        // says only "interface" for x.(I) (its callers pass that).
-        (None, _) => format!("interface conversion: {} is nil, not {}", iface, want),
-        (Some(h), Some(m)) => format!("interface conversion: {} is not {}: missing method {}", h.name, want, m),
-        (Some(h), None) => format!("interface conversion: {} is {}, not {}", iface, h.name, want),
-    };
-    go_panic(Iface::new(Ptr::new(TypeAssertionError { message: GoString::from_str(&msg) })))
-}
-
-/// A failed assertion to a concrete type, `want`. When the dynamic type
-/// prints as the asserted one, Go says why they differ.
-#[cold]
-pub fn type_assertion_to(iface: &str, have: Option<&'static Type>, want: &'static Type) -> ! {
-    match have {
-        Some(h) if h.name == want.name => {
-            // The package of a defined type, or of a pointer's.
-            let pkg = |t: &'static Type| match (t.kind, t.elem) {
-                (crate::iface::Kind::Pointer, Some(e)) if t.pkg_path.is_empty() => e().pkg_path,
-                _ => t.pkg_path,
-            };
-            let why = if pkg(h) != pkg(want) { "types from different packages" } else { "types from different scopes" };
-            let msg = format!("interface conversion: {} is {}, not {} ({})", iface, h.name, want.name, why);
-            go_panic(Iface::new(Ptr::new(TypeAssertionError { message: GoString::from_str(&msg) })))
-        }
-        _ => type_assertion(iface, have, want.name, None),
-    }
+pub fn type_assertion(iface: Option<&'static Type>, have: Option<&'static Type>, want: &'static Type, missing: Option<&str>) -> ! {
+    go_panic(Iface::new(Ptr::new(TypeAssertionError::new(iface, have, want, missing.unwrap_or_default()))))
 }
 
 /// A panic in progress in this goroutine, while its defers run.
@@ -365,6 +296,7 @@ pub(crate) struct Panicking {
     recovered: bool,
     began_in: usize,
     unrecovered: Option<Unrecovered>,
+    running: Option<RunningGoCode>,
 }
 
 impl Panicking {
@@ -373,7 +305,7 @@ impl Panicking {
         let unrecovered = (!goexit).then(Unrecovered::new);
         panics(|s| {
             let mut s = s.borrow_mut();
-            s.push(Panicking { value, goexit, recovered: false, began_in, unrecovered });
+            s.push(Panicking { value, goexit, recovered: false, began_in, unrecovered, running: None });
             s.len() - 1
         })
     }
@@ -385,7 +317,7 @@ fn panics<R>(f: impl FnOnce(&RefCell<Vec<Panicking>>) -> R) -> R {
 }
 
 /// The panic, by its index in the goroutine's panics, whose deferred
-/// call the runner is making: set for each call run_defers_panicking
+/// call the runner is making: set for each call run_defers_panicking_
 /// makes.
 fn pending<R>(f: impl FnOnce(&Cell<Option<usize>>) -> R) -> R {
     f(&crate::sched::local().pending)
@@ -413,11 +345,11 @@ pub(crate) enum Callee {
 /// the value's calls reach first (Func::frame).
 pub fn deferred_func<F: ?Sized>(f: &crate::func::Func<F>) {
     arm(match f.frame() {
-        Some(Frame::Code(t)) => Callee::Code(t),
+        Some(Frame::Code(t, _)) => Callee::Code(t),
         Some(Frame::Method(t, name)) => Callee::Method(t, name),
-        Some(Frame::Named(id)) => Callee::Name(id),
+        Some(Frame::Named(id, _)) => Callee::Name(id),
         // Calling nil panics before any function runs.
-        Some(Frame::First) | None => Callee::First,
+        Some(Frame::First(_)) | None => Callee::First,
     });
 }
 
@@ -548,21 +480,38 @@ impl Drop for Call {
 }
 
 /// The deferred calls of one function, run last first.
+#[repr(C, align(16))]
 pub struct Defers {
     local: &'static crate::sched::Local,
     first: UnsafeCell<std::mem::MaybeUninit<Call>>,
-    has_first: Cell<bool>,
     more: RefCell<Vec<Call>>,
     range: Cell<Option<RangeDefers>>,
     outer: *const Defers,
     depth: usize,
+    has_first: Cell<bool>,
+    #[cfg(not(go_recovers_by_unwinding))]
+    has_landing: bool,
+}
+
+#[cfg(not(go_recovers_by_unwinding))]
+#[repr(C)]
+struct DefersWithLanding {
+    defers: Defers,
+    landing: crate::landing::Landing,
+}
+
+enum Left {
+    Returned,
+    #[cfg(not(go_recovers_by_unwinding))]
+    Landed,
+    Unwound(Box<dyn Any + Send>),
 }
 
 impl Defers {
     #[inline]
-    fn inside(local: &'static crate::sched::Local) -> Defers {
+    fn inside(local: &'static crate::sched::Local, #[cfg(not(go_recovers_by_unwinding))] has_landing: bool) -> Defers {
         let outer = local.defers.get();
-        Defers { local, first: UnsafeCell::new(std::mem::MaybeUninit::uninit()), has_first: Cell::new(false), more: RefCell::new(Vec::new()), range: Cell::new(None), outer, depth: depth_of(outer) + 1 }
+        Defers { local, first: UnsafeCell::new(std::mem::MaybeUninit::uninit()), has_first: Cell::new(false), more: RefCell::new(Vec::new()), range: Cell::new(None), outer, depth: depth_of(outer) + 1, #[cfg(not(go_recovers_by_unwinding))] has_landing }
     }
 
     #[inline]
@@ -620,22 +569,64 @@ impl Defers {
         })
     }
 
-    fn caught(&self, p: Box<dyn Any + Send>) -> Result<(), Box<dyn Any + Send>> {
-        match p.downcast::<Unwinding>() {
-            Ok(u) if matches!(*u, Unwinding::ReturningFrom { depth } if depth == self.depth) => {
-                self.local.defers.set(self);
-                catch(|| run_defers(self))
-            }
-            Ok(u) => {
-                self.local.defers.set(self.outer);
-                resume_unwind(u)
-            }
-            Err(p) => {
-                self.local.defers.set(self);
-                catch(|| start_panic(internal_error(p)))
+    #[cfg(not(go_recovers_by_unwinding))]
+    #[inline]
+    unsafe fn landing<'a>(at: *const Defers) -> Option<&'a crate::landing::Landing> {
+        unsafe { (*at).has_landing.then(|| &(*at.cast::<DefersWithLanding>()).landing) }
+    }
+
+    unsafe fn leave(at: *const Defers, f: impl FnOnce()) -> Left {
+        #[cfg(not(go_recovers_by_unwinding))]
+        if let Some(landing) = unsafe { Defers::landing(at) } {
+            return leave_or_land(landing, f);
+        }
+        leave_by_unwinding(f)
+    }
+
+    #[cold]
+    #[inline(never)]
+    unsafe fn finish(at: *const Defers, mut left: Left) {
+        loop {
+            left = match left {
+                Left::Returned => break,
+                #[cfg(not(go_recovers_by_unwinding))]
+                Left::Landed => unsafe { Defers::run_the_rest(at) },
+                Left::Unwound(p) => unsafe { Defers::caught(at, p) },
             }
         }
     }
+
+    unsafe fn run_the_rest(at: *const Defers) -> Left {
+        let d = unsafe { &*at };
+        d.local.defers.set(at);
+        unsafe { Defers::leave(at, || run_defers(d)) }
+    }
+
+    unsafe fn caught(at: *const Defers, p: Box<dyn Any + Send>) -> Left {
+        let d = unsafe { &*at };
+        match p.downcast::<Unwinding>() {
+            Ok(u) if matches!(*u, Unwinding::ReturningFrom { depth } if depth == d.depth) => unsafe { Defers::run_the_rest(at) },
+            Ok(u) => {
+                d.local.defers.set(d.outer);
+                resume_unwind(u)
+            }
+            Err(p) => {
+                d.local.defers.set(at);
+                unsafe { Defers::leave(at, || start_panic(internal_error(p))) }
+            }
+        }
+    }
+}
+
+#[inline]
+fn leave_by_unwinding(f: impl FnOnce()) -> Left {
+    catch(f).map_or_else(Left::Unwound, |()| Left::Returned)
+}
+
+#[cfg(not(go_recovers_by_unwinding))]
+#[inline]
+fn leave_or_land(landing: &crate::landing::Landing, f: impl FnOnce()) -> Left {
+    landing.run(|| leave_by_unwinding(f)).unwrap_or(Left::Landed)
 }
 
 impl Drop for Defers {
@@ -661,16 +652,102 @@ fn depth_of(d: *const Defers) -> usize {
 }
 
 pub fn defer_scope(body: impl FnOnce(&Defers)) {
-    let d = Defers::inside(crate::sched::local());
+    let d = Defers::inside(crate::sched::local(), #[cfg(not(go_recovers_by_unwinding))] false);
     d.local.defers.set(&d);
-    let mut r = catch(|| {
+    let returned = catch(|| {
         body(&d);
         run_defers(&d)
     });
-    while let Err(p) = r {
-        r = d.caught(p);
+    if let Err(p) = returned {
+        unsafe { Defers::finish(&d, Left::Unwound(p)) }
     }
     d.local.defers.set(d.outer);
+}
+
+#[cfg(go_recovers_by_unwinding)]
+pub fn recovering_defer_scope(body: impl FnOnce(&Defers)) {
+    defer_scope(body)
+}
+
+#[cfg(not(go_recovers_by_unwinding))]
+pub fn recovering_defer_scope(body: impl FnOnce(&Defers)) {
+    let scope = DefersWithLanding { defers: Defers::inside(crate::sched::local(), true), landing: crate::landing::Landing::new() };
+    let at = (&raw const scope).cast::<Defers>();
+    let d = &scope.defers;
+    d.local.defers.set(at);
+    let left = leave_or_land(&scope.landing, || {
+        body(d);
+        run_defers(d)
+    });
+    if !matches!(left, Left::Returned) {
+        unsafe { Defers::finish(at, left) }
+    }
+    d.local.defers.set(d.outer);
+}
+
+/// How far a range over a function has got: gc's abi.RF_State, which it
+/// checks each time the iterator calls the body, and when it returns.
+#[derive(Clone, Copy)]
+pub struct RangeState(Ptr<usize>);
+
+const RANGE_DONE: usize = 0;
+const RANGE_READY: usize = 1;
+const RANGE_PANIC: usize = 2;
+const RANGE_EXHAUSTED: usize = 3;
+
+impl Default for RangeState {
+    fn default() -> Self {
+        RangeState(Ptr::new(RANGE_READY))
+    }
+}
+
+impl RangeState {
+    pub fn new() -> RangeState {
+        RangeState::default()
+    }
+
+    /// The iterator calls the body.
+    #[inline]
+    pub fn enter(&self) {
+        let was = self.0.load();
+        self.0.store(RANGE_PANIC);
+        if was != RANGE_READY {
+            range_called_again(was)
+        }
+    }
+
+    /// The body goes on to the next iteration.
+    #[inline]
+    pub fn next(&self) -> bool {
+        self.0.store(RANGE_READY);
+        true
+    }
+
+    /// The body ends the loop.
+    #[inline]
+    pub fn stop(&self) -> bool {
+        self.0.store(RANGE_DONE);
+        false
+    }
+
+    /// The iterator returned.
+    #[inline]
+    pub fn end(&self) {
+        if self.0.load() == RANGE_PANIC {
+            runtime_error("range function recovered a loop body panic and did not resume panicking")
+        }
+        self.0.store(RANGE_EXHAUSTED);
+    }
+}
+
+#[cold]
+fn range_called_again(state: usize) -> ! {
+    runtime_error(match state {
+        RANGE_DONE => "range function continued iteration after function for loop body returned false",
+        RANGE_PANIC => "range function continued iteration after loop body panic",
+        RANGE_EXHAUSTED => "range function continued iteration after whole loop exit",
+        _ => unreachable!("go2rust: a range over a function in state {state}"),
+    })
 }
 
 /// The calls deferred in the body of a range over a function: the body
@@ -720,6 +797,14 @@ impl RangeDefers {
         }
     }
 
+    fn take(self) -> Vec<RangeCall> {
+        let RangeCalls { mut calls, range } = std::mem::take(&mut *self.state());
+        if let Some(skipped) = range {
+            calls.extend(skipped.take());
+        }
+        calls
+    }
+
     /// Moves the deferred calls to the function's list when the guard
     /// drops: when the range ends, also by a panic.
     pub fn flush_on_drop<'a>(&self, d: &'a Defers) -> FlushDefers<'a> {
@@ -746,7 +831,7 @@ pub struct FlushDefers<'a> {
 
 impl Drop for FlushDefers<'_> {
     fn drop(&mut self) {
-        let calls = std::mem::take(&mut self.from.state().calls);
+        let calls = self.from.take();
         match &self.to {
             DeferTarget::Function(d) => {
                 d.range.set(None);
@@ -813,9 +898,12 @@ fn run_deferred_calls(panic: usize) -> Option<usize> {
             if let Some(callee) = call.callee {
                 arm(Callee::Name(callee));
             }
-            let running = panics(|s| s.borrow()[panic].unrecovered.as_ref().map(Unrecovered::runs_go_code));
+            panics(|s| {
+                let p = &mut s.borrow_mut()[panic];
+                p.running = p.unrecovered.as_ref().map(Unrecovered::runs_go_code);
+            });
             call.run();
-            drop(running);
+            panics(|s| s.borrow_mut()[panic].running = None);
             disarm();
             if panics(|s| s.borrow()[panic].recovered) {
                 return Some(d.depth);
@@ -827,23 +915,23 @@ fn run_deferred_calls(panic: usize) -> Option<usize> {
 }
 
 #[inline(never)]
-fn run_defers_panicking(panic: usize) -> Option<usize> {
+fn run_defers_panicking_(panic: usize) -> Option<usize> {
     run_deferred_calls(panic)
 }
 
 #[inline(never)]
-fn run_defers_exiting(panic: usize) {
+fn run_defers_exiting_(panic: usize) {
     run_deferred_calls(panic);
 }
 
 fn start_panic(value: Iface) -> ! {
-    match run_defers_panicking(Panicking::begin(value, false)) {
+    match run_defers_panicking_(Panicking::begin(value, false)) {
         Some(depth) => return_from(depth),
         None => die(),
     }
 }
 
-#[cfg(go_reports_skipped_drops)]
+#[cfg(any(go_reports_skipped_drops, not(go_recovers_by_unwinding)))]
 fn scope_at(depth: usize) -> *const Defers {
     let mut at = innermost();
     while let Some(d) = unsafe { at.as_ref() }.filter(|d| d.depth != depth) {
@@ -852,8 +940,17 @@ fn scope_at(depth: usize) -> *const Defers {
     at
 }
 
-fn return_from(depth: usize) -> ! {
-    let to = panics(|s| {
+#[cfg(not(go_recovers_by_unwinding))]
+#[inline(never)]
+fn land_if_possible(depth: usize) {
+    if let Some(landing) = unsafe { Defers::landing(scope_at(depth)) } {
+        unsafe { landing.land() }
+    }
+}
+
+#[inline(never)]
+fn drop_panics_since(depth: usize) -> Unwinding {
+    panics(|s| {
         let mut s = s.borrow_mut();
         while let Some(p) = s.last().filter(|p| p.began_in >= depth) {
             if p.goexit {
@@ -862,16 +959,30 @@ fn return_from(depth: usize) -> ! {
             s.pop();
         }
         if s.is_empty() {
-            crate::sched::local().met_a_nil_pointer.set(false);
+            crate::sched::local().signal.set(None);
         }
         Unwinding::ReturningFrom { depth }
-    });
-    #[cfg(go_reports_skipped_drops)]
-    let _planted = crate::skipped_drops::Planted;
+    })
+}
+
+#[inline(never)]
+fn land_or_choose_unwinding(depth: usize) -> Unwinding {
+    let to = drop_panics_since(depth);
     #[cfg(go_reports_skipped_drops)]
     if let Unwinding::ReturningFrom { depth } = to {
         crate::skipped_drops::report_frames_below(scope_at(depth));
     }
+    #[cfg(not(go_recovers_by_unwinding))]
+    if matches!(to, Unwinding::ReturningFrom { .. }) {
+        land_if_possible(depth)
+    }
+    to
+}
+
+fn return_from(depth: usize) -> ! {
+    #[cfg(go_reports_skipped_drops)]
+    let _planted = crate::skipped_drops::Planted;
+    let to = land_or_choose_unwinding(depth);
     resume_unwind(Box::new(to))
 }
 
@@ -907,12 +1018,12 @@ pub(crate) fn recover_in_runtime() -> Iface {
 pub fn goexit() -> ! {
     let at = innermost();
     let panic = Panicking::begin(Iface::zero(), true);
-    let mut r = catch(|| run_defers_exiting(panic));
+    let mut r = catch(|| run_defers_exiting_(panic));
     while let Err(p) = r {
         r = match p.downcast::<Unwinding>() {
             Ok(u) if matches!(*u, Unwinding::BackToGoexit { panic: p } if p == panic) => {
                 set_innermost(at);
-                catch(|| run_defers_exiting(panic))
+                catch(|| run_defers_exiting_(panic))
             }
             Ok(u) => resume_unwind(u),
             Err(p) => {
@@ -929,7 +1040,7 @@ pub fn goexit() -> ! {
 fn panic_text(v: &Iface) -> Vec<u8> {
     let Some(t) = v.t else { return b"nil".to_vec() };
     for name in ["Error() string", "String() string"] {
-        if t.method(name).is_some() {
+        if t.has_method(name) {
             return v.method::<fn(Receiver) -> GoString>(name)(v.receiver()).as_bytes().to_vec();
         }
     }
@@ -988,7 +1099,7 @@ fn die() -> ! {
     let chain: Vec<_> = panics(|s| s.borrow().iter().map(|p| (p.value.clone(), p.recovered)).collect());
     let caught = Ptr::new(Iface::zero());
     let mut lines = None;
-    defer_scope(|d| {
+    recovering_defer_scope(|d| {
         d.push_any(move || caught.store(recover_in_runtime()));
         lines = Some(panic_lines(&chain));
     });
@@ -1005,11 +1116,11 @@ fn die() -> ! {
     drop(running);
     panics(|s| s.borrow_mut().iter_mut().for_each(|p| p.unrecovered = None));
     #[cfg(unix)]
-    if crate::sched::local().met_a_nil_pointer.get() {
-        s.extend_from_slice(format!("[signal {} addr=0x0 pc={:#x}]\n", crate::platform::NIL_POINTER_SIGNAL, nil_deref as *const () as usize).as_bytes());
+    if let Some(signal) = crate::sched::local().signal.get() {
+        s.extend_from_slice(signal.line().as_bytes());
     }
     s.push(b'\n');
-    s.extend_from_slice(crate::lines::panic_traceback(&crate::lines::stack()).as_bytes());
+    s.extend_from_slice(crate::lines::panic_traceback().as_bytes());
     crate::print::flush_stdout();
     let _ = std::io::stderr().write_all(&s);
     finish_crash()

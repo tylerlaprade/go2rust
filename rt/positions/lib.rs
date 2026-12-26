@@ -15,7 +15,7 @@ mod strip;
 type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
 #[path = "../src/lines/source.rs"]
 pub mod source;
-use source::{CLOSURE, DEFER, EXIT, HEADER, INDEX, METHOD, PANIC};
+use source::{CALLS_GO, CLOSURE, HEADER, INDEX, METHOD};
 
 #[derive(Default)]
 struct Sources {
@@ -134,7 +134,7 @@ impl Index {
     }
 
     fn frame(&mut self, source: u32, flags: u32, parent: u32, entry: u32) -> u32 {
-        let flags = if source == 0 { flags & (DEFER | PANIC | EXIT | METHOD) } else { flags & CLOSURE };
+        let flags = if source == 0 { flags & !CLOSURE } else { flags & CLOSURE };
         if source == 0 && flags == 0 {
             return parent;
         }
@@ -153,7 +153,7 @@ impl Index {
         if !self
             .spans
             .iter()
-            .any(|&(_, _, id)| self.frames[id as usize][0] & INDEX != 0)
+            .any(|&(_, _, id)| self.frames[id as usize][0] & CALLS_GO == 0 && self.frames[id as usize][0] & INDEX != 0)
         {
             return Err("no Go source positions found. Build with line-tables-only or more debug information and strip only after linking".into());
         }
@@ -368,7 +368,7 @@ mod tests {
 
     #[test]
     fn ordinary_go_names_are_not_runtime_frames() {
-        for name in ["main::main_go::closure", "main::main_go::enclosure()", "main::main_go::run_defers", "main::main_go::run_defers_panicking_now"] {
+        for name in ["main::main_go::closure", "main::main_go::enclosure()", "main::main_go::once_calls_", "main::main_go::run_defers_panicking_now"] {
             assert_eq!(source::frame_flags(name, Some("app/main_go.rs")), 0, "{name}");
         }
     }
@@ -378,22 +378,26 @@ mod tests {
         for name in ["{closure#0}<isize>", "m::apply::<(i32, i32)>::{closure#0}", "m::apply::<dyn Fn<(i32, i32)>>::{closure#0}"] {
             assert_eq!(source::frame_flags(name, None), CLOSURE, "{name}");
         }
-        assert_eq!(source::frame_flags("run_defers_panicking", Some("rt/src/panic.rs")), PANIC | DEFER);
-        assert_eq!(source::frame_flags("run_defers", Some(r"rt\src\panic.rs")), DEFER);
-        assert_eq!(source::frame_flags("run_defers_panicking", Some("app/panic_go.rs")), 0);
+        assert_eq!(source::frame_flags("run_defers_panicking_", Some("rt/src/panic.rs")), into_go("run_defers_panicking_"));
+        assert_eq!(source::frame_flags("run_defers_exiting_", Some(r"rt\src\panic.rs")), into_go("run_defers_exiting_"));
+        assert_eq!(source::frame_flags("run_defers_panicking_", Some("app/panic_go.rs")), 0);
+    }
+
+    fn into_go(name: &str) -> u32 {
+        CALLS_GO | source::call_into_go(name).unwrap()
     }
 
     #[test]
     fn runtime_frames_use_the_complete_symbol() {
-        assert_eq!(source::frame_flags("gort::func::through_method()", Some("src/func.rs")), METHOD);
-        assert_eq!(source::frame_flags("gort::func::through_method<closure$0>()", Some("src/func.rs")), METHOD);
-        assert_eq!(source::frame_flags("through_method()", Some("app/func_go.rs")), 0);
-        assert_eq!(source::frame_flags("gort::panic::run_defers_exiting()", None), source::DEFER | source::EXIT);
-        assert_eq!(source::frame_flags("run_defers_exiting", Some("app/main_go.rs")), 0);
-        assert_eq!(source::frame_flags("gort::panic::run_defers_at_return()", None), source::DEFER);
-        assert_eq!(source::frame_flags("run_defers_at_return", Some("app/main_go.rs")), 0);
-        assert_eq!(source::frame_flags("gort::panic::run_defers()", None), source::DEFER);
-        assert_eq!(source::frame_flags("gort::panic::run_defers_panicking", None), source::DEFER | source::PANIC);
+        assert_eq!(source::frame_flags("gort::func::through_method_()", Some("src/func.rs")), METHOD);
+        assert_eq!(source::frame_flags("gort::func::through_method_<closure$0>()", Some("src/func.rs")), METHOD);
+        assert_eq!(source::frame_flags("through_method_()", Some("app/func_go.rs")), 0);
+        assert_eq!(source::frame_flags("gort::panic::run_defers_exiting_()", None), into_go("run_defers_exiting_"));
+        assert_eq!(source::frame_flags("run_defers_exiting_", Some("app/main_go.rs")), 0);
+        assert_eq!(source::frame_flags("gort::sched::coroutine_starts_<closure$0>()", None), into_go("coroutine_starts_"));
+        assert_eq!(source::frame_flags("gort::native::sync::once_calls_<closure$0>()", None), into_go("once_calls_"));
+        assert_eq!(source::frame_flags("once_calls_<closure$0>()", Some(r"rt\src\native\sync.rs")), into_go("once_calls_"));
+        assert_eq!(source::frame_flags("main::sync::once_calls_()", Some("native/sync.rs")), 0);
         assert_eq!(source::frame_flags("main::main_go::closure::closure$0()", None), source::CLOSURE);
         assert_eq!(source::frame_flags("main::main_go::f::{{closure}}", None), source::CLOSURE);
     }
@@ -412,7 +416,7 @@ mod tests {
     #[test]
     fn require_source_positions_even_when_symbols_survive() {
         let mut idx = index();
-        let runner = idx.frame(0, DEFER | PANIC, 0, 0);
+        let runner = idx.frame(0, CALLS_GO | 1, 0, 0);
         idx.span(idx.text, idx.text + 16, runner);
         assert!(idx.encode().is_err());
     }
@@ -427,7 +431,7 @@ mod tests {
         idx.span(text + 8, text + 12, inner);
         idx.span(text + 12, text + 16, inner);
         let data = idx.encode().unwrap();
-        assert_eq!(&data[..4], b"GOP3");
+        assert_eq!(&data[..4], b"GOP4");
         let words: Vec<_> = data[4..]
             .as_chunks::<4>()
             .0

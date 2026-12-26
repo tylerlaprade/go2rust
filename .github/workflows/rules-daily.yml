@@ -18,3 +18,30 @@ jobs:
       minutes: 120
       selfhost: true
       random-cases: true
+
+  language-tests:
+    name: Go's language tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: Go's own language tests
+        env:
+          RULES_WORK: ${{ runner.temp }}/language
+        run: python3 tools/go_language_tests.py
+
+  skipped-drops:
+    uses: ./.github/workflows/fixtures.yml
+    with:
+      os: ubuntu-24.04-arm
+      shards: "[0, 1, 2, 3, 4]"
+      at-once: 5
+      minutes: 120
+      selfhost: true
+      random-cases: true
+      skipped-drops: true

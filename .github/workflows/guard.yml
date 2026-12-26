@@ -39,3 +39,23 @@ jobs:
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         timeout-minutes: 8
         run: python3 tools/rules_lines.py --seed 1
+
+  shared-memory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: rt/tests/projections
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Miri
+        run: rustup toolchain install nightly --profile minimal --component miri,rust-src
+      - name: Goroutines share memory as Go lets them, under Stacked Borrows
+        env:
+          MIRIFLAGS: -Zmiri-ignore-leaks -Zmiri-many-seeds=0..32
+        run: cargo +nightly miri test --lib
+      - name: Goroutines share memory as Go lets them, under Tree Borrows
+        if: ${{ !cancelled() }}
+        env:
+          MIRIFLAGS: -Zmiri-ignore-leaks -Zmiri-many-seeds=0..32 -Zmiri-tree-borrows
+        run: cargo +nightly miri test --lib

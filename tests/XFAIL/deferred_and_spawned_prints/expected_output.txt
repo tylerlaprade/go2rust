@@ -1,0 +1,33 @@
+10 12 3 2
+8
+8
+generic 8
+3
+3
+generic 3
+g
+g
+generic g
+2
+kinds 2
+3
+kinds 3
+k
+kinds k
+went 10 4 5
+6
+4 11
+2 2 10
+2
+1
+inner 10
+1 true true
+9
+5 6
+1 97 2.5 s true 1099511627776 3 -3 0.5 (1+0i)
+0x0 0x0 0x0 (0x0,0x0) (0x0,0x0)
+true 1 0x0 0x0 0x0
+1 t true 1.5 (1+2i)
+9223372036854775808 4
+12 7
+

@@ -1,0 +1,11 @@
+[package]
+name = "variables_declared_after_a_goto_label"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "variables_declared_after_a_goto_label"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

@@ -1,0 +1,105 @@
+main.pair[int8,sync.Mutex] size 12 align 4: a int8 0 main; b sync.Mutex 4 main;
+main.pair[int8,sync/atomic.Int64] size 16 align 8: a int8 0 main; b atomic.Int64 8 main;
+main.pair[int8,sync/atomic.Int32] size 8 align 4: a int8 0 main; b atomic.Int32 4 main;
+main.pair[int8,sync/atomic.Bool] size 8 align 4: a int8 0 main; b atomic.Bool 4 main;
+main.pair[int8,unique.Handle[string]] size 16 align 8: a int8 0 main; b unique.Handle[string] 8 main;
+main.pair[int8,sync/atomic.Pointer[int]] size 16 align 8: a int8 0 main; b atomic.Pointer[int] 8 main;
+sync.Mutex size 8 align 4: _ sync.noCopy 0 sync; mu sync.Mutex 0 sync;
+sync.RWMutex size 24 align 4: w sync.Mutex 0 sync; writerSem uint32 8 sync; readerSem uint32 12 sync; readerCount atomic.Int32 16 sync; readerWait atomic.Int32 20 sync;
+sync.WaitGroup size 16 align 8: noCopy sync.noCopy 0 sync; state atomic.Uint64 0 sync; sema uint32 8 sync;
+sync.Once size 12 align 4: _ sync.noCopy 0 sync; done atomic.Bool 0 sync; m sync.Mutex 4 sync;
+sync.Pool size 40 align 8: noCopy sync.noCopy 0 sync; local unsafe.Pointer 0 sync; localSize uintptr 8 sync; victim unsafe.Pointer 16 sync; victimSize uintptr 24 sync; New func() interface {} 32 ;
+sync.Map size 48 align 8: _ sync.noCopy 0 sync; m sync.HashTrieMap[interface {},interface {}] 0 sync;
+sync.Cond size 56 align 8: noCopy sync.noCopy 0 sync; L sync.Locker 0 ; notify sync.notifyList 16 sync; checker sync.copyChecker 48 sync;
+atomic.Int32 size 4 align 4: _ atomic.noCopy 0 sync/atomic; v int32 0 sync/atomic;
+atomic.Int64 size 8 align 8: _ atomic.noCopy 0 sync/atomic; _ atomic.align64 0 sync/atomic; v int64 0 sync/atomic;
+atomic.Uintptr size 8 align 8: _ atomic.noCopy 0 sync/atomic; v uintptr 0 sync/atomic;
+atomic.Bool size 4 align 4: _ atomic.noCopy 0 sync/atomic; v uint32 0 sync/atomic;
+atomic.Value size 16 align 8: v interface {} 0 sync/atomic;
+atomic.Pointer[int] size 8 align 8: _ [0]*int 0 sync/atomic; _ atomic.noCopy 0 sync/atomic; v unsafe.Pointer 0 sync/atomic;
+unique.Handle[int] size 8 align 8: value *int 0 unique;
+runtime.Frame size 88 align 8: PC uintptr 0 ; Func *runtime.Func 8 ; Function string 16 ; File string 32 ; Line int 48 ; startLine int 56 runtime; Entry uintptr 64 ; funcInfo runtime.funcInfo 72 runtime;
+runtime.Frames size 232 align 8: callers []uintptr 0 runtime; nextPC uintptr 24 runtime; frames []runtime.Frame 32 runtime; frameStore [2]runtime.Frame 56 runtime;
+runtime.Func size 0 align 1: opaque struct {} 0 runtime;
+runtime.MemProfileRecord size 288 align 8: AllocBytes int64 0 ; FreeBytes int64 8 ; AllocObjects int64 16 ; FreeObjects int64 24 ; Stack0 [32]uintptr 32 ;
+runtime.BlockProfileRecord size 272 align 8: Count int64 0 ; Cycles int64 8 ; StackRecord runtime.StackRecord 16 ;
+runtime.StackRecord size 256 align 8: Stack0 [32]uintptr 0 ;
+runtime.PanicNilError size 0 align 8: _ [0]*runtime.PanicNilError 0 runtime;
+runtime.TypeAssertionError size 40 align 8: _interface *abi.Type 0 runtime; concrete *abi.Type 8 runtime; asserted *abi.Type 16 runtime; missingMethod string 24 runtime;
+runtime.Pinner size 8 align 8: pinner *runtime.pinner 0 runtime;
+runtime.Cleanup size 16 align 8: id uint64 0 runtime; ptr uintptr 8 runtime;
+{{} {0 0}} {{{} {0 0}} 0 0 {{} 0} {{} 0}} {{} {{} {} 0} 0} {{} {{} 0} {{} {0 0}}} {{} 0} {{} 0} {<nil>} {[] {} <nil>} {<nil>} {0 0} {[]}
+{{} {} 5} {_:{} _:{} v:5}
+&{mu:{_:{} mu:{state:0 sema:0}} rw:{w:{_:{} mu:{state:0 sema:0}} writerSem:0 readerSem:0 readerCount:{_:{} v:0} readerWait:{_:{} v:0}} wg:{noCopy:{} state:{_:{} _:{} v:0} sema:0} once:{_:{} done:{_:{} v:0} m:{_:{} mu:{state:0 sema:0}}} hits:{_:{} _:{} v:0} ready:{_:{} v:0} last:{v:<nil>} next:{_:[] _:{} v:<nil>}}
+in once {{} {{} 0} {{} {1 0}}}
+&{mu:{_:{} mu:{state:1 sema:0}} rw:{w:{_:{} mu:{state:0 sema:0}} writerSem:0 readerSem:0 readerCount:{_:{} v:2} readerWait:{_:{} v:0}} wg:{noCopy:{} state:{_:{} _:{} v:12884901888} sema:0} once:{_:{} done:{_:{} v:1} m:{_:{} mu:{state:0 sema:0}}} hits:{_:{} _:{} v:5} ready:{_:{} v:1} last:{v:x} next:{_:[] _:{} v:<nil>}}
+{{} {1 0}}
+sync.Mutex{_:sync.noCopy{}, mu:sync.Mutex{state:1, sema:0x0}}
+1 104 104
+false true false true
+{{{} {1 0}} 0 0 {{} -1073741824} {{} 0}}
+{{{} {0 0}} 0 0 {{} 0} {{} 0}} {{} {{} {} 0} 0} true
+{{} {{} {} 4294967300} 0}
+misuse sync: negative WaitGroup counter
+{{} {{} {} 0} 0} {{} {{} {} 0} 0}
+overflow sync: negative WaitGroup counter
+true
+signal sync.Cond is copied
+broadcast sync.Cond is copied
+wait sync.Cond is copied
+original <nil>
+1 2 3 3
+key runtime error: hash of unhashable type sync.Pool
+map key runtime error: hash of unhashable type sync.Map
+sync.Mutex true {_:{} mu:{state:0 sema:0}}
+sync.RWMutex true {w:{_:{} mu:{state:0 sema:0}} writerSem:0 readerSem:0 readerCount:{_:{} v:0} readerWait:{_:{} v:0}}
+sync.WaitGroup true {noCopy:{} state:{_:{} _:{} v:0} sema:0}
+sync.Once true {_:{} done:{_:{} v:0} m:{_:{} mu:{state:0 sema:0}}}
+sync.Pool false {noCopy:{} local:<nil> localSize:0 victim:<nil> victimSize:0 New:<nil>}
+sync.Map false {_:{} m:{inited:{_:{} v:0} initMu:{state:0 sema:0} root:{_:[] _:{} v:<nil>} keyHash:<nil> valEqual:<nil> seed:0}}
+sync.Cond true {noCopy:{} L:<nil> notify:{wait:0 notify:0 lock:0 head:<nil> tail:<nil>} checker:0}
+atomic.Value true {v:<nil>}
+unique.Handle[int] true {value:<nil>}
+runtime.Frames false {callers:[] nextPC:0 frames:[] frameStore:[{PC:0 Func:<nil> Function: File: Line:0 startLine:0 Entry:0 funcInfo:{_func:<nil> datap:<nil>}} {PC:0 Func:<nil> Function: File: Line:0 startLine:0 Entry:0 funcInfo:{_func:<nil> datap:<nil>}}]}
+runtime.Pinner true {pinner:<nil>}
+3 3 3
+interface conversion: interface {} is int, not string
+interface conversion: int is not main.namer: missing method Name
+interface conversion: interface is nil, not main.namer
+interface conversion: *errors.errorString is not interface { Is(error) bool }: missing method Is
+interface conversion: interface {} is nil, not main.other
+interface conversion: main.other is not interface { Name() string }: missing method Name
+interface conversion: interface {} is main.other, not main.other (types from different scopes)
+true false true false Name true
+zero runtime error: invalid memory address or nil pointer dereference
+true
+true main.main false
+false
+false
+true true
+sync.WaitGroup noCopy sync.noCopy sync true 2
+sync.WaitGroup state atomic.Uint64 sync/atomic false 7
+sync.WaitGroup sema uint32  false 0
+sync.Mutex _ sync.noCopy sync true 2
+sync.Mutex mu sync.Mutex internal/sync true 3
+atomic.Int64 _ atomic.noCopy sync/atomic true 2
+atomic.Int64 _ atomic.align64 sync/atomic false 0
+atomic.Int64 v int64  false 0
+false true
+true
+All func(*sync.HashTrieMap[interface {},interface {}]) func(func(interface {}, interface {}) bool)
+Clear func(*sync.HashTrieMap[interface {},interface {}])
+CompareAndDelete func(*sync.HashTrieMap[interface {},interface {}], interface {}, interface {}) bool
+CompareAndSwap func(*sync.HashTrieMap[interface {},interface {}], interface {}, interface {}, interface {}) bool
+Delete func(*sync.HashTrieMap[interface {},interface {}], interface {})
+Load func(*sync.HashTrieMap[interface {},interface {}], interface {}) (interface {}, bool)
+LoadAndDelete func(*sync.HashTrieMap[interface {},interface {}], interface {}) (interface {}, bool)
+LoadOrStore func(*sync.HashTrieMap[interface {},interface {}], interface {}, interface {}) (interface {}, bool)
+Range func(*sync.HashTrieMap[interface {},interface {}], func(interface {}, interface {}) bool)
+Store func(*sync.HashTrieMap[interface {},interface {}], interface {}, interface {})
+Swap func(*sync.HashTrieMap[interface {},interface {}], interface {}, interface {}) (interface {}, bool)
+1 false
+a [3]
+range a [3]
+all a [3]
+<nil> false

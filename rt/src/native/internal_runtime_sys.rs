@@ -21,7 +21,7 @@ pub fn DITSupported() -> crate::mem::Ptr<bool> {
 /// The caller's program counter, a compiler intrinsic. reflect asks for it
 /// only for the race detector, which go2rust does not have; the runtime's
 /// program counters are runtime.Callers'.
-pub fn GetCallerPC() -> usize {
+pub fn GetCallerPC() -> crate::Uintptr {
     crate::panic::go_panic(crate::iface::Iface::new(crate::string::GoString::lit("go2rust: sys.GetCallerPC is not supported")))
 }
 

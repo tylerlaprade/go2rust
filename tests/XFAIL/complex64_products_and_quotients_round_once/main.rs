@@ -230,7 +230,7 @@ fn main() {
         ({ let __v = (*infinity.lock().unwrap().as_ref().unwrap()).clone(); __v }),
         -(({ let __v = (*infinity.lock().unwrap().as_ref().unwrap()); __v })),
         { let __v = Arc::new(GoCell::new(Some(math::na_n() as f32))); let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned },
-        math::MAX_FLOAT32,
+        1.7014118346046923e+38,
         math::SMALLEST_NONZERO_FLOAT32,
     ])));
     let mut values: Arc<GoCell<Option<Vec<num::Complex<f32>>>>> = Arc::new(GoCell::new(None));

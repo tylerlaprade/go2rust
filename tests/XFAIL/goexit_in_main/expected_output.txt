@@ -53,7 +53,7 @@ exit in WaitGroup.Go: "waited\n" "" <nil>
 signals wanted: "other done\n" "" exit status 4
 main's thread locked: "other\n" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
 main unlocks as it exits: "locked\n" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
-a pipe: "read 7\n" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
+a pipe: "read 7\n" "" exit status 5
 a goroutine recovers: "recovered close of closed channel\n" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2
 a defer exits the program: "" "" exit status 6
 a defer recovers a nil dereference: "" "fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n" exit status 2

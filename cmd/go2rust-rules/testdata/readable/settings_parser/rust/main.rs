@@ -24,7 +24,7 @@ use gort::prelude::*;
 mod main_go;
 pub use main_go::*;
 #[path = "types.rs"]
-mod __types_go;
+pub mod __types_go;
 
 // The package's unnamed types, which reflect finds by their strings
 // (gort::abi::typelinks).
@@ -33,25 +33,7 @@ gort::type_links![
     Ptr<Settings>,
     gort::Func<dyn Fn() + Send + Sync>,
     gort::Func<dyn Fn() -> GoString + Send + Sync>,
-    gort::Func<dyn Fn(GoString) + Send + Sync>,
-    gort::Func<dyn Fn(GoString) -> (Settings, error) + Send + Sync>,
-    gort::Func<dyn Fn(GoString) -> (bool, error) + Send + Sync>,
-    gort::Func<dyn Fn(GoString) -> (isize, error) + Send + Sync>,
-    gort::Func<dyn Fn(GoString) -> (time::Duration, error) + Send + Sync>,
-    gort::Func<dyn Fn(GoString) -> GoString + Send + Sync>,
-    gort::Func<dyn Fn(GoString) -> Settings + Send + Sync>,
-    gort::Func<dyn Fn(GoString) -> error + Send + Sync>,
-    gort::Func<dyn Fn(GoString, GoString) -> (GoString, GoString, bool) + Send + Sync>,
-    gort::Func<dyn Fn(GoString, GoString) -> error + Send + Sync>,
-    gort::Func<dyn Fn(GoString, GoString) -> gort::Slice<GoString> + Send + Sync>,
-    gort::Func<dyn Fn(GoString, Variadic<Iface>) -> (isize, error) + Send + Sync>,
-    gort::Func<dyn Fn(GoString, Variadic<Iface>) -> error + Send + Sync>,
-    gort::Func<dyn Fn(Variadic<Iface>) -> (isize, error) + Send + Sync>,
-    gort::Func<dyn Fn(error, Iface) -> bool + Send + Sync>,
-    gort::Func<dyn Fn(error, error) -> bool + Send + Sync>,
-    gort::Func<dyn Fn(isize) -> GoString + Send + Sync>,
-    gort::Slice<GoString>,
-    gort::Slice<Iface>,
+    gort::Func<dyn Fn() -> error + Send + Sync>,
 ];
 
 /// The package initializer: the imported packages', then the

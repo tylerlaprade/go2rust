@@ -103,6 +103,9 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 	case "make":
 		return e.makeBuiltin(x, t)
 	case "new":
+		if tv := e.facts.Types.Types[x.Args[0]]; !tv.IsType() {
+			return "Ptr::new(" + e.convert(x.Args[0], core(t).(*types.Pointer).Elem()) + ")"
+		}
 		return "Ptr::<" + e.rustType(e.typeOf(x.Args[0])) + ">::new_zero()"
 	case "panic":
 		return "go_panic(" + e.convert(x.Args[0], types.Universe.Lookup("any").Type()) + ")"
@@ -114,13 +117,8 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 	case "print", "println":
 		var vals []string
 		for i := range x.Args {
-			v := argU(i)
-			if tp, ok := types.Unalias(e.typeOf(x.Args[i])).(*types.TypeParam); ok && coreType(tp) == nil {
-				// A value of a type parameter prints as its type
-				// argument's values do, by their kind.
-				v = "gort::print::Dyn(" + e.convert(x.Args[i], types.Universe.Lookup("any").Type()) + ")"
-			}
-			vals = append(vals, "&"+v+" as &dyn gort::Printable")
+			pre, v := e.recvOperand(x.Args[i])
+			vals = append(vals, printable(block(pre, e.printed(v, e.typeOf(x.Args[i])))))
 		}
 		return fmt.Sprintf("go_print(&[%s] as &[&dyn gort::Printable], %v)", strings.Join(vals, ", "), name == "println")
 	case "min", "max":
@@ -141,30 +139,30 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 		return argU(0) + ".im"
 	case "unsafe.Sizeof":
 		// A constant unless type arguments decide it.
-		return e.goSizeOf(e.typeOf(x.Args[0]))
+		return e.wrap(e.goSizeOf(e.typeOf(x.Args[0])), t)
 	case "unsafe.Alignof":
-		return e.goAlignOf(e.typeOf(x.Args[0]))
+		return e.wrap(e.goAlignOf(e.typeOf(x.Args[0])), t)
 	case "unsafe.Offsetof":
 		// A constant unless the struct's layout depends on type
 		// arguments: then the sum, along the selector's embedded
 		// fields, of each field's offset in Go's layout.
 		sel := e.facts.Types.Selections[unparen(x.Args[0]).(*ast.SelectorExpr)]
-		t := sel.Recv()
-		if p, ok := core(t).(*types.Pointer); ok {
+		recv := sel.Recv()
+		if p, ok := core(recv).(*types.Pointer); ok {
 			// r.f of a pointer r: the field of the struct it points to.
-			t = p.Elem()
+			recv = p.Elem()
 		}
 		var offs []string
 		for _, i := range sel.Index() {
-			st := core(t).(*types.Struct)
+			st := core(recv).(*types.Struct)
 			var fs []string
 			for j := 0; j <= i; j++ {
 				fs = append(fs, fmt.Sprintf("(%s, %s)", e.goSizeOf(st.Field(j).Type()), e.goAlignOf(st.Field(j).Type())))
 			}
 			offs = append(offs, "gort::go_offset(&["+strings.Join(fs, ", ")+"])")
-			t = st.Field(i).Type()
+			recv = st.Field(i).Type()
 		}
-		return strings.Join(offs, " + ")
+		return e.wrap(strings.Join(offs, " + "), t)
 	case "unsafe.String":
 		return fmt.Sprintf("GoString::from_raw(%s, %s)", e.builtinArg(x, 0), e.asInt(arg(1), x.Args[1]))
 	case "unsafe.StringData":
@@ -174,7 +172,7 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 	case "unsafe.SliceData":
 		return fmt.Sprintf("gort::Slice::data(&%s)", argU(0))
 	case "unsafe.Add":
-		return fmt.Sprintf("%s.add(%s as isize)", arg(0), arg(1))
+		return fmt.Sprintf("%s.add(%s)", arg(0), e.asInt(arg(1), x.Args[1]))
 	}
 	return unsupported("builtin "+name, x)
 }
@@ -205,7 +203,7 @@ func (e *Emitter) goAlignOf(t types.Type) string {
 // struct or array type's depends on its type arguments: the runtime
 // works it out from the type's parts.
 func (e *Emitter) goSize(n *types.Named) string {
-	if len(facts.TypeParamsOf(n)) > 0 {
+	if len(facts.TypeParamsOf(n)) > 0 && runtimeStruct(n) == nil {
 		switch n.Underlying().(type) {
 		case *types.Struct, *types.Array:
 			return "gort::SIZE_FROM_PARTS"
@@ -252,6 +250,19 @@ func (e *Emitter) makeBuiltin(x *ast.CallExpr, t types.Type) string {
 		return unsupported("make", x)
 	}
 	return e.wrap(v, t)
+}
+
+// printed is what print and println show of a value: its underlying one,
+// or for a value of a type parameter what its type argument's kind shows.
+func (e *Emitter) printed(v string, t types.Type) string {
+	if tp, ok := types.Unalias(t).(*types.TypeParam); ok && coreType(tp) == nil {
+		return "gort::print::Dyn(" + e.convertValue(v, t, types.Universe.Lookup("any").Type()) + ")"
+	}
+	return e.under(v, t)
+}
+
+func printable(v string) string {
+	return "&" + v + " as &dyn gort::Printable"
 }
 
 // ---- Composite literals (4.2).
@@ -389,15 +400,19 @@ func (e *Emitter) elements(x *ast.CompositeLit, elem types.Type, n int64) ([]str
 
 // structLit is T{f: v}: every field present, the unnamed ones zero. The
 // fields are written in the literal's order, the order Rust evaluates
-// them in, as Go does.
+// them in, as Go does. A promoted field is written in a literal of the
+// embedded field that has it.
 func (e *Emitter) structLit(x *ast.CompositeLit, t types.Type, st *types.Struct) string {
 	if _, ok := types.Unalias(t).(*types.TypeParam); ok {
 		// A literal of a type parameter whose core type is a struct: the
 		// unnamed struct's, reshaped (4.8).
 		return e.wrap(e.structLit(x, st, st), t)
 	}
+	if base := runtimeStruct(t); base != nil {
+		return e.wrap(e.structLit(x, base, st), t)
+	}
 	var fields []string
-	for i, el := range x.Elts {
+	for i, el := range facts.NestedElts(x, st, e.pkg) {
 		if kv, ok := el.(*ast.KeyValueExpr); ok {
 			name := kv.Key.(*ast.Ident).Name
 			for j := 0; j < st.NumFields(); j++ {

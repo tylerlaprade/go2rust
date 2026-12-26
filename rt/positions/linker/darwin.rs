@@ -80,9 +80,9 @@ fn read_object<'a, R: ReadRef<'a>>(
         (pc - start < size).then(|| addr + pc - start)
     };
     let dwarf = dwarf::load(&object)?;
-    let mut units = dwarf.units();
-    while let Some(header) = units.next()? {
-        dwarf::read_unit(&dwarf, header, index, sources, resolve)?;
+    let units = dwarf::units(&dwarf)?;
+    for unit in &units {
+        dwarf::read_unit(&dwarf, &units, unit, index, sources, resolve)?;
     }
     Ok(())
 }

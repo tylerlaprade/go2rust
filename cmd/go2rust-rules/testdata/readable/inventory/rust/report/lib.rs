@@ -24,25 +24,15 @@ use gort::prelude::*;
 mod report_go;
 pub use report_go::*;
 #[path = "types.rs"]
-mod __types_go;
+pub mod __types_go;
 
 // The package's unnamed types, which reflect finds by their strings
 // (gort::abi::typelinks).
 gort::type_links![
     gort::Func<dyn Fn() -> gort::Slice<store::Line> + Send + Sync>,
-    gort::Func<dyn Fn() -> isize + Send + Sync>,
-    gort::Func<dyn Fn(GoString, Variadic<Iface>) -> GoString + Send + Sync>,
-    gort::Func<dyn Fn(GoString, isize) -> GoString + Send + Sync>,
-    gort::Func<dyn Fn(Iface, gort::Func<dyn Fn(isize, isize) -> bool + Send + Sync>) + Send + Sync>,
-    gort::Func<dyn Fn(io::Writer, GoString, Variadic<Iface>) -> (isize, error) + Send + Sync>,
-    gort::Func<dyn Fn(io::Writer, Source, Order) + Send + Sync>,
-    gort::Func<dyn Fn(io::Writer, Variadic<Iface>) -> (isize, error) + Send + Sync>,
-    gort::Func<dyn Fn(isize) -> GoString + Send + Sync>,
     gort::Func<dyn Fn(isize, isize) -> bool + Send + Sync>,
     gort::Func<dyn Fn(store::Line, store::Line) -> bool + Send + Sync>,
     gort::Map<store::Kind, isize>,
-    gort::Slice<Iface>,
-    gort::Slice<store::Line>,
 ];
 
 /// The package initializer: the imported packages', then the

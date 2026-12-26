@@ -166,7 +166,15 @@ func tparamName(tp *types.TypeParam) string {
 	if tp.Obj().Name() == "_" {
 		return fmt.Sprintf("_T%d_", tp.Index())
 	}
-	return ident(tp.Obj().Name())
+	// A type parameter of a type declared in a generic function may hide
+	// one of the function's, which the type takes too.
+	name := tp.Obj().Name()
+	for s := tp.Obj().Parent().Parent(); s != nil; s = s.Parent() {
+		if o, ok := s.Lookup(tp.Obj().Name()).(*types.TypeName); ok && isTypeParam(o.Type()) {
+			name += "·"
+		}
+	}
+	return ident(name)
 }
 
 // typeParams writes a generic parameter list with each constraint's
@@ -221,12 +229,32 @@ func (e *Emitter) bound(tp *types.TypeParam) string {
 				bs = append(bs, "gort::GoSeq<Elem = "+e.rustType(a.Elem())+">")
 			}
 		}
+		if class := operationClass(typeTerms(iface)); class != "" {
+			// A wider constraint asks for its own operations of the value.
+			bs = append(bs, class)
+		}
 		// One underlying type: the value's operations are that type's.
-		return strings.Join(append(bs, "GoUnder<Under = "+e.rustType(c)+">"), " + ")
+		return strings.Join(append(bs, "GoUnder<Under = "+e.underType(c)+">"), " + ")
 	}
 	// A union: the operations every type in it has.
+	switch {
+	case e.isByteSeq(tp):
+		bs = append(bs, "GoBytes")
+	case seqElem(tp) != nil:
+		// []T | [N]T | *[N]T: indexes and a length.
+		bs = append(bs, "gort::GoSeq<Elem = "+e.rustType(seqElem(tp))+">")
+	default:
+		if class := operationClass(typeTerms(iface)); class != "" {
+			bs = append(bs, class)
+		}
+	}
+	return strings.Join(bs, " + ")
+}
+
+// operationClass is the runtime trait with the operations every type of a
+// constraint has, or "": each class of numbers has the ones above it.
+func operationClass(terms []types.Type) string {
 	all := func(f types.BasicInfo) bool {
-		terms := typeTerms(iface)
 		for _, t := range terms {
 			b, isBasic := t.Underlying().(*types.Basic)
 			if !isBasic || b.Info()&f == 0 {
@@ -236,22 +264,17 @@ func (e *Emitter) bound(tp *types.TypeParam) string {
 		return len(terms) > 0
 	}
 	switch {
-	case e.isByteSeq(tp):
-		bs = append(bs, "GoBytes")
-	case seqElem(tp) != nil:
-		// []T | [N]T | *[N]T: indexes and a length.
-		bs = append(bs, "gort::GoSeq<Elem = "+e.rustType(seqElem(tp))+">")
 	case all(types.IsInteger):
-		bs = append(bs, "GoInteger")
+		return "GoInteger"
 	case all(types.IsInteger | types.IsFloat):
-		bs = append(bs, "GoNumber")
+		return "GoNumber"
 	case all(types.IsNumeric):
 		// Complex numbers among them: arithmetic without order.
-		bs = append(bs, "GoNumeric")
+		return "GoNumeric"
 	case all(types.IsOrdered):
-		bs = append(bs, "GoOrdered")
+		return "GoOrdered"
 	}
-	return strings.Join(bs, " + ")
+	return ""
 }
 
 // funcBody writes a function's statements. A function with a defer runs
@@ -283,7 +306,11 @@ func (e *Emitter) funcBody(fn *facts.Func, body *ast.BlockStmt) string {
 	}
 	// The defer scope runs the deferred calls when the function
 	// returns: where Go's do, at the body's end.
-	b.WriteString(posMark(body.Rbrace) + "defer_scope(|defers| {\n")
+	scope := "defer_scope"
+	if fn.Names["recover"] {
+		scope = "recovering_defer_scope"
+	}
+	b.WriteString(posMark(body.Rbrace) + scope + "(|defers| {\n")
 	b.WriteString(stmts)
 	b.WriteString("});\n")
 	if fn.Sig.Results().Len() > 0 {
@@ -585,55 +612,64 @@ func (e *Emitter) typeSpec(s *ast.TypeSpec) (string, string) {
 	name := e.objName(obj)
 	// A generic type is declared without bounds; its impls carry them.
 	tparams := typeArgsOf(named)
+	base := runtimeStruct(named)
 	switch u := named.Underlying().(type) {
 	case *types.Struct:
-		decl, support := e.structDecl(name, tparams, u, named, s.Type)
-		return doc + decl, support
+		if base == nil {
+			decl, support := e.structDecl(name, tparams, u, named, s.Type)
+			return doc + decl, support
+		}
 	case *types.Interface:
 		decl, support := e.interfaceDecl(name, u, named, s.Type)
 		return doc + decl, support
-	default:
-		flags := ""
-		if types.Comparable(u) {
-			flags += ", compare"
-		}
-		if b, ok := u.(*types.Basic); ok && b.Info()&types.IsOrdered != 0 {
-			flags += ", order"
-		}
-		switch u := u.(type) {
-		case *types.Array:
-			flags += ", array"
-		case *types.Slice:
-			flags += ", seq"
-		case *types.Pointer:
-			if _, ok := u.Elem().Underlying().(*types.Array); ok {
-				flags += ", seq"
-			}
-		}
-		if b, ok := u.(*types.Basic); ok {
-			switch {
-			case b.Info()&types.IsNumeric != 0 && len(facts.TypeParamsOf(named)) == 0:
-				flags += ", number"
-				if b.Info()&types.IsInteger != 0 {
-					flags += ", integer"
-				}
-			case b.Info()&(types.IsNumeric|types.IsString) != 0:
-				flags += ", add"
-			}
-		}
-		inner := e.rustType(u)
-		marker, marked := "", ""
-		if newtypeMarked(named) {
-			// A type parameter the underlying type leaves unused, as in
-			// type ID[T any] int, is held by a marker.
-			marker = fmt.Sprintf(", pub std::marker::PhantomData<fn() -> (%s,)>", strings.Trim(tparams, "<>"))
-			marked = " marked"
-		}
-		decl := fmt.Sprintf("%s#[derive(Clone, Copy)]\n#[repr(transparent)]\npub struct %s%s(pub %s%s);\n\n", doc, name, tparams, inner, marker)
-		support := fmt.Sprintf("go_metadata! {\n    newtype %s%s(%s, %s)\n    %s%s => %s;\n%s}\n\n",
-			e.metadataName(named), marked, e.metadataHeader(named), kindOf(named), inner, flags, e.typeParts(named), e.goTypeImpls(named))
-		return decl, support
 	}
+	u := named.Underlying()
+	flags := ""
+	if types.Comparable(u) {
+		flags += ", compare"
+	}
+	if b, ok := u.(*types.Basic); ok && b.Info()&types.IsOrdered != 0 {
+		flags += ", order"
+	}
+	switch u := u.(type) {
+	case *types.Array:
+		flags += ", array"
+	case *types.Slice:
+		flags += ", seq"
+	case *types.Pointer:
+		if _, ok := u.Elem().Underlying().(*types.Array); ok {
+			flags += ", seq"
+		}
+	}
+	if b, ok := u.(*types.Basic); ok {
+		switch {
+		case b.Info()&types.IsNumeric != 0:
+			flags += ", number"
+			if b.Info()&types.IsInteger != 0 {
+				flags += ", integer"
+			}
+		case b.Info()&types.IsString != 0:
+			flags += ", add"
+		}
+	}
+	inner := e.rustType(u)
+	if b, ok := u.(*types.Basic); ok {
+		inner = basicType(b)
+	}
+	if base != nil {
+		inner = e.rustType(base)
+	}
+	marker, marked := "", ""
+	if newtypeMarked(named) {
+		// A type parameter the underlying type leaves unused, as in
+		// type ID[T any] int, is held by a marker.
+		marker = fmt.Sprintf(", pub std::marker::PhantomData<fn() -> (%s,)>", strings.Trim(tparams, "<>"))
+		marked = " marked"
+	}
+	decl := fmt.Sprintf("%s#[derive(Clone, Copy)]\n#[repr(transparent)]\npub struct %s%s(pub %s%s);\n\n", doc, name, tparams, inner, marker)
+	support := fmt.Sprintf("go_metadata! {\n    newtype %s%s(%s, %s)\n    %s%s => %s;\n%s}\n\n",
+		e.metadataName(named), marked, e.metadataHeader(named), kindOf(named), inner, flags, e.typeParts(named), e.goTypeImpls(named))
+	return decl, support
 }
 
 // newtypeMarked reports a generic defined type, not a struct, whose
@@ -696,7 +732,7 @@ func (e *Emitter) structDecl(name, tparams string, st *types.Struct, named *type
 	for i := 0; i < st.NumFields(); i++ {
 		f := st.Field(i)
 		fname := fieldIdent(st, i)
-		fields.WriteString(e.fieldRow(st, i))
+		fields.WriteString(e.fieldRow(named, st, i))
 		if declared[i] != nil && (i == 0 || declared[i-1] != declared[i]) {
 			b.WriteString(docMark(declared[i].Pos()))
 		}
@@ -818,6 +854,16 @@ func mentionsType(t, in types.Type, seen map[types.Type]bool) bool {
 	return false
 }
 
+// fieldStep selects field i of a value of type t, whose underlying type
+// is st: through the newtype for a type defined from one of the
+// runtime's structs.
+func fieldStep(t types.Type, st *types.Struct, i int) string {
+	if runtimeStruct(t) != nil {
+		return ".0." + fieldIdent(st, i)
+	}
+	return "." + fieldIdent(st, i)
+}
+
 // fieldIdent is a struct field's Rust name: blank fields are numbered.
 func fieldIdent(st *types.Struct, i int) string {
 	f := st.Field(i)
@@ -864,7 +910,7 @@ func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.N
 	for i := 0; i < it.NumMethods(); i++ {
 		m := it.Method(i)
 		sig := m.Type().(*types.Signature)
-		if f := declared[m.Name()]; f != nil {
+		if f := declared[m.Name()]; f != nil && (m.Exported() || m.Pkg() == e.pkg) {
 			b.WriteString(docMark(f.Pos()) + trailingAboveMark(f.Pos(), f.End()))
 		}
 		var ps, as, ts []string
@@ -875,7 +921,7 @@ func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.N
 			as = append(as, p)
 		}
 		res := e.tupleType(sig.Results())
-		head := fmt.Sprintf("pub fn %s(this_: &NonEmpty%s)", memberIdent(m.Name()), prefixComma(ps))
+		head := fmt.Sprintf("pub fn %s(this_: &NonEmpty%s)", methodIdent(m, ms), prefixComma(ps))
 		if res != "()" {
 			head += " -> " + res
 		}
@@ -899,7 +945,8 @@ func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.N
 // that call through the value's itab, as a named interface's are.
 func shapeIfaceDecl(name string, it *types.Interface) string {
 	var keys, names, ftypes, tps, calls []string
-	for k, m := range sortedMethods(it) {
+	ms := sortedMethods(it)
+	for k, m := range ms {
 		keys = append(keys, fmt.Sprintf("%q", keyID(m)))
 		n := m.Name()
 		if !m.Exported() && m.Pkg() != nil {
@@ -943,7 +990,7 @@ func shapeIfaceDecl(name string, it *types.Interface) string {
 			params = append(params, fmt.Sprintf("a%d_: %s", i, p))
 			as = append(as, fmt.Sprintf("a%d_", i))
 		}
-		head := fmt.Sprintf("pub fn %s(this_: &NonEmpty%s)", memberIdent(m.Name()), prefixComma(params))
+		head := fmt.Sprintf("pub fn %s(this_: &NonEmpty%s)", methodIdent(m, ms), prefixComma(params))
 		if res != "()" {
 			head += " -> " + res
 		}
@@ -984,8 +1031,27 @@ func sortedMethods(it *types.Interface) []*types.Func {
 	for i := range ms {
 		ms[i] = it.Method(i)
 	}
-	sort.Slice(ms, func(i, j int) bool { return strconv.Quote(dynamicKey(ms[i])) < strconv.Quote(dynamicKey(ms[j])) })
+	sortMethods(ms)
 	return ms
+}
+
+func sortMethods(ms []*types.Func) {
+	sort.Slice(ms, func(i, j int) bool { return strconv.Quote(dynamicKey(ms[i])) < strconv.Quote(dynamicKey(ms[j])) })
+}
+
+// methodIdent names method m of a method set sorted by key. Unexported
+// methods of two packages may share a name in one set: they are numbered.
+func methodIdent(m *types.Func, set []*types.Func) string {
+	var same []*types.Func
+	for _, o := range set {
+		if o.Name() == m.Name() {
+			same = append(same, o)
+		}
+	}
+	if len(same) == 1 {
+		return memberIdent(m.Name())
+	}
+	return memberIdent(fmt.Sprintf("%s·%d", m.Name(), methodIndex(same, m)))
 }
 
 func prefixComma(xs []string) string {
@@ -1150,21 +1216,46 @@ func (e *Emitter) globalVarSpec(s *ast.ValueSpec, d *ast.GenDecl) string {
 func (e *Emitter) constValue(v constant.Value, t types.Type) string {
 	if tp, ok := types.Unalias(t).(*types.TypeParam); ok {
 		if c := coreType(tp); c != nil {
-			return e.wrap(e.constValue(v, c), t)
+			return e.wrap(e.operandConst(v, c), t)
 		}
-		// A number of a union type: made from the constant's exact
-		// value.
-		if v.Kind() == constant.Int {
-			if i, exact := constant.Int64Val(v); exact {
-				return fmt.Sprintf("<%s as GoNum>::from_i64(%di64)", e.rustType(t), i)
-			}
+		return fmt.Sprintf("<%s as GoNum>::%s", e.rustType(t), unionConst(v))
+	}
+	if isNewtype(t) {
+		return e.wrap(e.operandConst(v, core(t)), t)
+	}
+	return e.operandConst(v, t)
+}
+
+// unionConst makes a number of a union type from a constant's exact value:
+// rounded once, to the type argument, as Go rounds it. A float32's value is
+// given beside the float64 where rounding that to a float32 would not give
+// it.
+func unionConst(v constant.Value) string {
+	if i := constant.ToInt(v); i.Kind() == constant.Int {
+		if n, exact := constant.Int64Val(i); exact {
+			return fmt.Sprintf("from_i64(%di64)", n)
 		}
-		f, _ := constant.Float64Val(v)
-		return fmt.Sprintf("<%s as GoNum>::from_f64(%s)", e.rustType(t), fmtFloat(f))
+		if n, exact := constant.Uint64Val(i); exact {
+			return fmt.Sprintf("from_u64(%du64)", n)
+		}
 	}
-	if isNamedNonStruct(t) {
-		return e.wrap(e.constValue(v, core(t)), t)
+	re, _ := constant.Float64Val(constant.Real(v))
+	im, _ := constant.Float64Val(constant.Imag(v))
+	re32, _ := constant.Float32Val(constant.Real(v))
+	im32, _ := constant.Float32Val(constant.Imag(v))
+	wide := fmt.Sprintf("C128::new(%s, %s)", fmtFloat(re), fmtFloat(im))
+	switch {
+	case float32(re) != re32 || float32(im) != im32:
+		return fmt.Sprintf("from_constant(%s, C64::new(%s, %s))", wide, fmtFloat32(re32), fmtFloat32(im32))
+	case constant.Sign(constant.Imag(v)) != 0:
+		return "from_c128(" + wide + ")"
 	}
+	return "from_f64(" + fmtFloat(re) + ")"
+}
+
+// operandConst writes a constant as the operand of a built-in operation,
+// without its type's newtype.
+func (e *Emitter) operandConst(v constant.Value, t types.Type) string {
 	b, ok := core(t).(*types.Basic)
 	if !ok {
 		// nil, or a constant of an interface type.

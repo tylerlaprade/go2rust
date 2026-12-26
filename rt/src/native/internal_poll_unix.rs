@@ -8,6 +8,7 @@
 //! As with gc's epoll, a regular file or a directory cannot be
 //! registered (EPERM), and internal/poll keeps it in blocking mode.
 
+use crate::types::Uintptr;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
@@ -72,25 +73,25 @@ impl PollDesc {
 
 /// Registers fd. A regular file or a directory is refused with EPERM,
 /// as epoll refuses it.
-pub fn runtime_pollOpen(fd: usize) -> (usize, isize) {
+pub fn runtime_pollOpen(Uintptr(fd): Uintptr) -> (Uintptr, isize) {
     let mut st = std::mem::MaybeUninit::<libc::stat>::uninit();
     if unsafe { libc::fstat(fd as i32, st.as_mut_ptr()) } == 0 {
         let kind = unsafe { st.assume_init() }.st_mode & libc::S_IFMT;
         if kind == libc::S_IFREG || kind == libc::S_IFDIR {
-            return (0, libc::EPERM as isize);
+            return (Uintptr(0), libc::EPERM as isize);
         }
     }
     let pd = Box::new(PollDesc { fd: fd as i32, rwake: Mutex::new(None), wwake: Mutex::new(None), closing: AtomicBool::new(false), rd: AtomicI64::new(0), wd: AtomicI64::new(0) });
-    (Box::into_raw(pd) as usize, 0)
+    (Uintptr(Box::into_raw(pd) as usize), 0)
 }
 
-pub fn runtime_pollClose(ctx: usize) {
+pub fn runtime_pollClose(Uintptr(ctx): Uintptr) {
     drop(unsafe { Box::from_raw(ctx as *mut PollDesc) });
 }
 
 /// Waits until the descriptor is ready for mode ('r' or 'w'), it is
 /// closing, or the mode's deadline passes.
-pub fn runtime_pollWait(ctx: usize, mode: isize) -> isize {
+pub fn runtime_pollWait(Uintptr(ctx): Uintptr, mode: isize) -> isize {
     let pd = desc(ctx);
     let wake = pd.wake_fd(mode);
     loop {
@@ -123,17 +124,17 @@ pub fn runtime_pollWait(ctx: usize, mode: isize) -> isize {
     }
 }
 
-pub fn runtime_pollWaitCanceled(_ctx: usize, _mode: isize) {
+pub fn runtime_pollWaitCanceled(_ctx: Uintptr, _mode: isize) {
     // Windows only.
 }
 
-pub fn runtime_pollReset(ctx: usize, mode: isize) -> isize {
+pub fn runtime_pollReset(Uintptr(ctx): Uintptr, mode: isize) -> isize {
     desc(ctx).check(mode)
 }
 
 /// Sets the deadline of mode ('r', 'w' or both): d nanoseconds from now,
 /// none for 0, past for a negative d.
-pub fn runtime_pollSetDeadline(ctx: usize, d: i64, mode: isize) {
+pub fn runtime_pollSetDeadline(Uintptr(ctx): Uintptr, d: i64, mode: isize) {
     let pd = desc(ctx);
     let at = if d > 0 { super::nanotime().saturating_add(d) } else { d.min(0).max(-1) };
     if mode == b'r' as isize || mode == (b'r' + b'w') as isize {
@@ -147,13 +148,13 @@ pub fn runtime_pollSetDeadline(ctx: usize, d: i64, mode: isize) {
 }
 
 /// The descriptor is closing: its waiters stop waiting.
-pub fn runtime_pollUnblock(ctx: usize) {
+pub fn runtime_pollUnblock(Uintptr(ctx): Uintptr) {
     let pd = desc(ctx);
     pd.closing.store(true, Ordering::SeqCst);
     pd.wake_waiter(b'r' as isize);
     pd.wake_waiter(b'w' as isize);
 }
 
-pub fn runtime_isPollServerDescriptor(_fd: usize) -> bool {
+pub fn runtime_isPollServerDescriptor(_fd: Uintptr) -> bool {
     false
 }

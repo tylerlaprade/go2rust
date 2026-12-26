@@ -140,7 +140,9 @@ directory. If you build from another directory or set `RUSTFLAGS`, add
 Windows support is experimental. A call to `syscall.NewCallback` or
 `syscall.NewCallbackCDecl` panics. A [stack overflow](https://github.com/tylerlaprade/go2rust/issues/728)
 stops the program without Go’s full report. A [nil pointer crash](https://github.com/tylerlaprade/go2rust/issues/729)
-omits Go’s signal line. On x64, a garbage
+omits Go’s signal line. A [memory fault](https://github.com/tylerlaprade/go2rust/issues/744)
+at any other address stops the program without Go’s report, even after
+`debug.SetPanicOnFault(true)`. On x64, a garbage
 collection can [pause for a fifth of a second](https://github.com/tylerlaprade/go2rust/issues/737)
 when other busy threads fill every processor while one collects.
 

@@ -204,7 +204,7 @@ func (e *Emitter) ifaceCall(t types.Type, m *types.Func, recv string, args []str
 		}
 	}
 	if owner != "" {
-		return owner + "::" + memberIdent(m.Name()) + "(&" + recv + prefixComma(args) + ")"
+		return owner + "::" + methodIdent(m, sortedMethods(core(t).(*types.Interface))) + "(&" + recv + prefixComma(args) + ")"
 	}
 	sig := m.Type().(*types.Signature)
 	var ts []string
@@ -301,7 +301,7 @@ func (e *Emitter) receiver(x ast.Expr, sel *types.Selection) (string, []string) 
 				v, t = placed(x.End(), v+".load()"), pt.Elem()
 			}
 			st := core(t).(*types.Struct)
-			v = v + "." + fieldIdent(st, i)
+			v = v + fieldStep(t, st, i)
 			t = st.Field(i).Type()
 		}
 		if _, ok := core(t).(*types.Pointer); ok && !ptrRecv {
@@ -318,6 +318,9 @@ func (e *Emitter) receiver(x ast.Expr, sel *types.Selection) (string, []string) 
 	case len(path) == 0 && isPointer(xt):
 		pre, root = e.recvOperand(x)
 		at = x.End()
+	case len(path) == 0 && ptrRecv:
+		pre, addr := e.addrOf(x)
+		return addr, pre
 	case len(path) == 0:
 		pre, root, ppath = e.placeOf(x)
 		at = e.accessPos(x)
@@ -480,6 +483,16 @@ func (e *Emitter) conversion(x *ast.CallExpr) string {
 		// A number to or from a union type parameter.
 		r = fmt.Sprintf("go_convert::<%s, %s>(%s)", e.rustType(from), e.rustType(to), e.expr(arg))
 		return r
+	case isNumeric(tu) && isNumeric(fu) && isComplex(fu) && !isComplex(tu):
+		// A constant to a type parameter: Go converts no other number
+		// between complex and real.
+		r = numericConversion(v+".re", types.Typ[types.Float64], tu.(*types.Basic))
+	case isNumeric(tu) && isNumeric(fu) && !isComplex(fu) && isComplex(tu):
+		part := types.Typ[types.Float64]
+		if tu.(*types.Basic).Kind() == types.Complex64 {
+			part = types.Typ[types.Float32]
+		}
+		r = fmt.Sprintf("%s::new(%s, 0.0)", basicType(tu.(*types.Basic)), numericConversion(v, fu.(*types.Basic), part))
 	case isNumeric(tu) && isNumeric(fu):
 		r = numericConversion(v, fu.(*types.Basic), tu.(*types.Basic))
 	case isUnsafePointer(tu) || isUnsafePointer(fu):
@@ -499,6 +512,11 @@ func isIntegerType(t types.Type) bool {
 func isNumeric(t types.Type) bool {
 	b, ok := t.(*types.Basic)
 	return ok && b.Info()&types.IsNumeric != 0
+}
+
+func isComplex(t types.Type) bool {
+	b, ok := t.(*types.Basic)
+	return ok && b.Info()&types.IsComplex != 0
 }
 
 func isUnsafePointer(t types.Type) bool {
@@ -581,7 +599,7 @@ func (e *Emitter) unsafeConversion(v string, from, to types.Type) string {
 	case isUnsafePointer(to) && isIntegerType(core(from)):
 		return "UPtr::from_addr(" + v + " as usize)"
 	case isIntegerType(core(to)) && isUnsafePointer(from):
-		return "(" + v + ".addr() as " + e.rustType(core(to)) + ")"
+		return "(" + v + ".addr() as " + basicType(core(to).(*types.Basic)) + ")"
 	}
 	return v
 }

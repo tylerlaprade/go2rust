@@ -1,6 +1,7 @@
 //! What translated code calls: the operations docs/translation_rules.md
 //! names, over the runtime's value types.
 
+use crate::slice::{Bound, Index};
 use std::any::{Any, TypeId};
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -156,6 +157,10 @@ pub trait GoNum: Copy {
     fn from_c128(v: C128) -> Self {
         Self::from_f64(v.re)
     }
+    /// A constant, rounded to 64 bits and to 32.
+    fn from_constant(wide: C128, _narrow: C64) -> Self {
+        Self::from_c128(wide)
+    }
 }
 
 macro_rules! go_num_complex {
@@ -172,6 +177,9 @@ macro_rules! go_num_complex {
             fn from_f64(v: f64) -> Self { $c::new(v as $f, 0.0) }
             fn to_c128(self) -> C128 { C128::new(self.re as f64, self.im as f64) }
             fn from_c128(v: C128) -> Self { $c::new(v.re as $f, v.im as $f) }
+            fn from_constant(wide: C128, narrow: C64) -> Self {
+                if size_of::<$f>() == 4 { $c::new(narrow.re as $f, narrow.im as $f) } else { Self::from_c128(wide) }
+            }
         })*
     };
 }
@@ -204,6 +212,9 @@ macro_rules! go_num_float {
             fn from_i64(v: i64) -> Self { v as $t }
             fn from_u64(v: u64) -> Self { v as $t }
             fn from_f64(v: f64) -> Self { v as $t }
+            fn from_constant(wide: C128, narrow: C64) -> Self {
+                if size_of::<$t>() == 4 { narrow.re as $t } else { wide.re as $t }
+            }
         })*
     };
 }
@@ -268,6 +279,11 @@ pub enum Parts {
 }
 
 impl Parts {
+    /// The parts of a type defined from the runtime's struct type `T`.
+    pub fn fields_of<T: GoType>() -> Parts {
+        Parts::Struct(|| T::go_type().fields.to_vec())
+    }
+
     /// The parts of a named type whose underlying type is the func type
     /// `F`.
     pub fn func<F: GoType>() -> Parts {
@@ -329,11 +345,11 @@ impl Method {
     }
 
     /// A method entry whose wrapper has more parameters or results than
-    /// function types go to (MethodFn's twelve): interfaces call it, and
+    /// function types go to (MethodFn's 31 and 12): interfaces call it, and
     /// reflect's method values and expressions of it panic.
     pub fn opaque<F: Copy + Any + Send + Sync>(name: &'static str, f: F) -> Method {
         fn no_type() -> &'static Type {
-            crate::panic::go_panic(Iface::new(GoString::from_str("go2rust: reflect of a method with more than twelve parameters or results is not supported")))
+            crate::panic::go_panic(Iface::new(GoString::from_str("go2rust: the type of a method with more than 31 parameters or 12 results is not supported")))
         }
         fn no_bind(_: Wrapper, _: &'static Type, _: Gc<Val>) -> Gc<Val> {
             no_type();
@@ -417,8 +433,8 @@ method_fns!(A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12, A13, A14, A15, A1
 method_fns!(A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12, A13, A14, A15, A16, A17, A18, A19, A20, A21, A22, A23, A24, A25, A26, A27, A28, A29, A30, A31);
 
 impl Field {
-    pub fn new<F: GoType>(name: &'static str, offset: usize, exported: bool, embedded: bool, tag: &'static str) -> Field {
-        Field { name, typ: F::go_type, offset, embedded, exported, tag }
+    pub fn new<F: GoType>(name: &'static str, offset: usize, pkg: &'static str, embedded: bool, tag: &'static str) -> Field {
+        Field { name, typ: F::go_type, offset, embedded, pkg, tag }
     }
 }
 
@@ -502,10 +518,9 @@ fn leak<T>(v: Vec<T>) -> &'static [T] {
     Box::leak(v.into_boxed_slice())
 }
 
-fn sorted(mut ms: Vec<Method>) -> (&'static [Method], &'static [&'static str]) {
+fn sorted(mut ms: Vec<Method>) -> &'static [Method] {
     ms.sort_by(|a, b| a.name.cmp(b.name));
-    let names: Vec<&'static str> = ms.iter().map(|m| m.name).collect();
-    (leak(ms), leak(names))
+    leak(ms)
 }
 
 /// Go's Type.Name(): a defined type's name without its package
@@ -519,6 +534,131 @@ fn type_name(name: &'static str, pkg_path: &str) -> &'static str {
     match name[..head].rfind('.') {
         Some(i) => &name[i + 1..],
         None => name,
+    }
+}
+
+/// A type's name without the number at its end, "·3", that gc gives a
+/// type declared in a function, and the number.
+fn split_number(name: &'static str) -> (&'static str, &'static str) {
+    match name.trim_end_matches(|c: char| c.is_ascii_digit()).strip_suffix('·') {
+        Some(base) => name.split_at(base.len()),
+        None => (name, ""),
+    }
+}
+
+/// The name an instance of a generic type gives its type argument T.
+pub fn link_name<T: GoType>() -> String {
+    link_name_of(T::go_type())
+}
+
+/// A type's name as gc's linker has it (LinkString): packages by their
+/// paths, unexported fields and methods with theirs, types declared in
+/// functions with their numbers, and an embedded field's name where it is
+/// not its type's.
+fn link_name_of(t: &'static Type) -> String {
+    let of = |f: Option<fn() -> &'static Type>| link_name_of(f.expect("a composite type's descriptor without its element")());
+    let list = |ts: &[&'static Type]| ts.iter().map(|t| link_name_of(t)).collect::<Vec<_>>().join(", ");
+    if !t.pkg_path.is_empty() {
+        return format!("{}.{}{}", path_prefix(t.pkg_path), t.named, t.number);
+    }
+    match t.kind {
+        Kind::Pointer => format!("*{}", of(t.elem)),
+        Kind::Slice => format!("[]{}", of(t.elem)),
+        Kind::Array => format!("[{}]{}", t.len, of(t.elem)),
+        Kind::Map => format!("map[{}]{}", of(t.key), of(t.elem)),
+        Kind::Chan => chan_name(t.chan_dir, &of(t.elem)),
+        Kind::Func => {
+            let mut params = list(t.params);
+            if let (true, Some((last, rest))) = (t.variadic, t.params.split_last()) {
+                let comma = if rest.is_empty() { "" } else { ", " };
+                params = format!("{}{comma}...{}", list(rest), of(last.elem));
+            }
+            match t.results {
+                [] => format!("func({params})"),
+                [r] => format!("func({params}) {}", link_name_of(r)),
+                rs => format!("func({params}) ({})", list(rs)),
+            }
+        }
+        Kind::Struct if !t.fields.is_empty() => {
+            let mut spelled = &t.name["struct { ".len()..];
+            let fields: Vec<String> = t.fields.iter().map(|f| link_field(f, &mut spelled)).collect();
+            format!("struct {{ {} }}", fields.join("; "))
+        }
+        Kind::Interface if t.name.starts_with("interface { ") => {
+            let method = |(key, typ): (&&'static str, &fn() -> &'static Type)| {
+                let (name, pkg) = crate::abi::split_key(key);
+                let sig = link_name_of(typ());
+                format!("{}{}", link_member(name, pkg), &sig["func".len()..])
+            };
+            let mut methods: Vec<_> = t.imethods.iter().zip(t.itypes).collect();
+            methods.sort_by_key(|(key, _)| {
+                let (name, pkg) = crate::abi::split_key(key);
+                (!pkg.is_empty(), name, pkg)
+            });
+            format!("interface {{ {} }}", methods.into_iter().map(method).collect::<Vec<_>>().join("; "))
+        }
+        _ => t.name.to_string(),
+    }
+}
+
+/// A field in its unnamed struct type's link name. `spelled` is what the
+/// type's own name has from this field on, which quotes the tag as Go
+/// does.
+fn link_field(f: &Field, spelled: &mut &'static str) -> String {
+    let t = (f.typ)();
+    let plain = if f.embedded { t.name.len() } else { f.name.len() + 1 + t.name.len() };
+    let tag = if f.tag.is_empty() { 0 } else { quoted_len(&spelled[plain + 1..]) + 1 };
+    let (tag, rest) = spelled[plain..].split_at(tag);
+    *spelled = rest.strip_prefix("; ").unwrap_or(rest);
+    let of = if t.kind == Kind::Pointer && t.named.is_empty() { t.elem.expect("a pointer type's descriptor without its element")() } else { t };
+    let own = f.embedded && of.named == f.name && of.number.is_empty() && !of.pkg_path.is_empty() && (f.pkg.is_empty() || f.pkg == of.pkg_path);
+    let name = match (own, f.embedded) {
+        (true, _) => String::new(),
+        (false, true) => link_member(f.name, f.pkg) + " = ",
+        (false, false) => link_member(f.name, f.pkg) + " ",
+    };
+    format!("{name}{}{tag}", link_name_of(t))
+}
+
+/// The length of the quoted string that `s` starts with.
+fn quoted_len(s: &str) -> usize {
+    let mut escaped = true;
+    let end = s.bytes().position(|b| {
+        let end = b == b'"' && !escaped;
+        escaped = b == b'\\' && !escaped;
+        end
+    });
+    end.expect("a quoted tag") + 1
+}
+
+/// A field's or method's name, an unexported one with its package.
+fn link_member(name: &str, pkg: &str) -> String {
+    if pkg.is_empty() { name.to_string() } else { format!("{}.{name}", path_prefix(pkg)) }
+}
+
+/// A package's path as gc's symbols have it (objabi.PathToPrefix): a dot
+/// after the last slash, and any byte that is not printable ASCII, a
+/// quote or a percent sign as %xx.
+fn path_prefix(path: &str) -> String {
+    let last = path.rfind('/').map_or(0, |i| i + 1);
+    let mut s = String::with_capacity(path.len());
+    for (i, b) in path.bytes().enumerate() {
+        if b <= b' ' || (b == b'.' && i >= last) || b == b'%' || b == b'"' || b >= 0x7f {
+            s.push_str(&format!("%{b:02x}"));
+        } else {
+            s.push(b as char);
+        }
+    }
+    s
+}
+
+/// A channel type's name: `chan (<-chan int)` needs its parentheses.
+fn chan_name(dir: u8, elem: &str) -> String {
+    match dir {
+        crate::chan::RECV => format!("<-chan {elem}"),
+        crate::chan::SEND => format!("chan<- {elem}"),
+        _ if elem.starts_with("<-chan ") => format!("chan ({elem})"),
+        _ => format!("chan {elem}"),
     }
 }
 
@@ -570,9 +710,9 @@ fn layout<T: GoType + Zero>() -> &'static ValueLayout {
 }
 
 fn build(layout: &ValueLayout, name: String, pkg_path: &'static str, kind: Kind, size: usize, methods: Vec<Method>, parts: Parts, eq: Option<EqualAt>, hash: Option<HashAt>, ptr: Option<PtrTo>) -> Type {
-    let name: &'static str = Box::leak(name.into_boxed_str());
+    let (name, number) = split_number(Box::leak(name.into_boxed_str()));
     let named = type_name(name, pkg_path);
-    let (methods, mnames) = sorted(methods);
+    let methods = sorted(methods);
     let (mut elem, mut key, mut len, mut fields, mut ops, mut chan_dir) = (None, None, 0, &[][..], Ops::None, crate::chan::BOTH);
     let mut slice_of = None;
     let mut sig = None;
@@ -605,10 +745,10 @@ fn build(layout: &ValueLayout, name: String, pkg_path: &'static str, kind: Kind,
         name,
         named,
         pkg_path,
+        number,
         kind,
         given_size: size,
         methods,
-        mnames,
         given_eq: eq,
         given_hash: hash,
         from_parts: std::sync::OnceLock::new(),
@@ -809,7 +949,7 @@ macro_rules! basic_go_type {
         })*
     };
 }
-basic_go_type!(bool => BOOL, i8 => INT8, i16 => INT16, i32 => INT32, isize => INT, i64 => INT64, u8 => UINT8, u16 => UINT16, u32 => UINT32, usize => UINT, u64 => UINT64, f32 => FLOAT32, f64 => FLOAT64, C64 => COMPLEX64, C128 => COMPLEX128, GoString => STRING, UPtr => UNSAFE_POINTER);
+basic_go_type!(bool => BOOL, i8 => INT8, i16 => INT16, i32 => INT32, isize => INT, i64 => INT64, u8 => UINT8, u16 => UINT16, u32 => UINT32, usize => UINT, crate::types::Uintptr => UINTPTR, u64 => UINT64, f32 => FLOAT32, f64 => FLOAT64, C64 => COMPLEX64, C128 => COMPLEX128, GoString => STRING, UPtr => UNSAFE_POINTER);
 
 impl<T: GoType> GoType for Ptr<T> {
     fn go_type() -> &'static Type {
@@ -905,12 +1045,7 @@ impl<T: GoType + Zero + Clone + Send + 'static, const D: u8> GoType for Chan<T, 
         if let Some(t) = cached(id) {
             return t;
         }
-        let dir = match D {
-            crate::chan::RECV => "<-chan ",
-            crate::chan::SEND => "chan<- ",
-            _ => "chan ",
-        };
-        let t = build(layout::<Self>(), format!("{dir}{}", T::go_type().name), "", Kind::Chan, 8, Vec::new(), Parts::chan_of::<T>(D), Some(eq_at::<Self>), Some(hash_at::<Self>), ptr_of::<Self>());
+        let t = build(layout::<Self>(), chan_name(D, T::go_type().name), "", Kind::Chan, 8, Vec::new(), Parts::chan_of::<T>(D), Some(eq_at::<Self>), Some(hash_at::<Self>), ptr_of::<Self>());
         cache(id, t)
     }
 }
@@ -1097,10 +1232,26 @@ impl GoType for Iface {
 pub trait GoInterface {
     /// Whether its values hold an itab (NonEmpty).
     const ITAB: bool;
+
+    /// The value as `any`.
+    fn dynamic(&self) -> Iface;
+
+    /// `x.(T)` of a value of this interface type, which Go's message
+    /// names.
+    fn assert<T: GoType>(&self) -> T
+    where
+        Self: GoType,
+    {
+        self.dynamic().assert_from::<T>(Self::go_type)
+    }
 }
 
 impl GoInterface for Iface {
     const ITAB: bool = false;
+
+    fn dynamic(&self) -> Iface {
+        *self
+    }
 }
 
 /// A value of the interface type T as `any`: its dynamic type and value.
@@ -1169,10 +1320,22 @@ impl Iface {
 
     /// `x.(T)`, panicking as Go does.
     pub fn assert<T: GoType>(&self) -> T {
+        self.assert_from::<T>(Iface::go_type)
+    }
+
+    /// `x.(T)` of a value of the interface type `from`.
+    pub fn assert_from<T: GoType>(&self, from: fn() -> &'static Type) -> T {
         match self.downcast::<T>() {
             Some(v) => v,
-            None => crate::panic::type_assertion_to("interface {}", self.ty(), T::go_type()),
+            None if T::go_type().kind == Kind::Interface => self.lacks(T::go_type()),
+            None => crate::panic::type_assertion(Some(from()), self.ty(), T::go_type(), None),
         }
+    }
+
+    /// The panic of `x.(I)` when the dynamic type lacks a method of I.
+    fn lacks(&self, inter: &'static Type) -> ! {
+        let missing = self.t.and_then(|t| t.missing(inter));
+        crate::panic::type_assertion(None, self.ty(), inter, missing.as_deref())
     }
 
     /// `v, ok := x.(T)`.
@@ -1194,18 +1357,17 @@ impl Iface {
         self.val_opt().and_then(|v| v.downcast_ref::<T>()).cloned()
     }
 
-    /// `x.(I)` for an interface I that needs these methods.
-    pub fn assert_iface(&self, needs: impl crate::iface::Needs, to: &str) -> Iface {
-        if self.implements(needs) {
+    /// `x.(I)` for the interface type I, `inter`.
+    pub fn assert_iface(&self, inter: &'static Type) -> Iface {
+        if self.implements(inter) {
             return self.clone();
         }
-        let missing = self.t.and_then(|t| needs.missing(t));
-        crate::panic::type_assertion(if self.t.is_none() { "interface" } else { "interface {}" }, self.ty(), to, missing.as_deref())
+        self.lacks(inter)
     }
 
     /// `v, ok := x.(I)`.
-    pub fn assert_iface_ok(&self, needs: impl crate::iface::Needs) -> (Iface, bool) {
-        if self.implements(needs) {
+    pub fn assert_iface_ok(&self, inter: &'static Type) -> (Iface, bool) {
+        if self.implements(inter) {
             (self.clone(), true)
         } else {
             (Iface::zero(), false)
@@ -1248,28 +1410,20 @@ impl crate::iface::NonEmpty {
         self.to_any().assert_ok::<T>()
     }
 
-    pub fn implements(&self, needs: impl crate::iface::Needs) -> bool {
-        self.to_any().implements(needs)
+    pub fn implements(&self, inter: &'static Type) -> bool {
+        self.to_any().implements(inter)
     }
 
-    pub fn assert_iface(&self, needs: impl crate::iface::Needs, to: &str) -> Iface {
-        self.to_any().assert_iface(needs, to)
+    pub fn assert_iface(&self, inter: &'static Type) -> Iface {
+        self.to_any().assert_iface(inter)
     }
 
-    pub fn assert_iface_ok(&self, needs: impl crate::iface::Needs) -> (Iface, bool) {
-        self.to_any().assert_iface_ok(needs)
-    }
-
-    pub fn assert_iface_named(&self, needs: impl crate::iface::Needs, from: &str, to: &str) -> Iface {
-        self.to_any().assert_iface_named(needs, from, to)
+    pub fn assert_iface_ok(&self, inter: &'static Type) -> (Iface, bool) {
+        self.to_any().assert_iface_ok(inter)
     }
 
     pub fn get<T: Clone + 'static>(&self, t: &'static Type) -> Option<T> {
         self.to_any().get::<T>(t)
-    }
-
-    pub fn assert_type<T: Clone + 'static>(&self, t: &'static Type, iface_name: &str) -> T {
-        self.to_any().assert_type::<T>(t, iface_name)
     }
 }
 
@@ -1366,56 +1520,26 @@ pub fn go_shr<T: GoInt, S: ShiftCount>(x: T, s: S) -> T {
     x.go_shr(s.count())
 }
 
-/// A float converted to an integer as Go on amd64 converts it: truncated,
-/// with a value out of range giving the integer type's minimum.
 pub trait FloatToInt<I> {
     fn to_int(self) -> I;
 }
-/// Go on amd64 truncates toward zero into a 64-bit register, giving the
-/// minimum int64 for a value out of its range, then keeps the low bits.
-fn to_i64(f: f64) -> i64 {
-    let t = f.trunc();
-    if t.is_nan() || t < -9223372036854775808.0 || t >= 9223372036854775808.0 {
-        i64::MIN
-    } else {
-        t as i64
-    }
-}
 macro_rules! float_to_int {
-    ($f:ty => $($i:ty),*) => {
+    ($f:ty, $to_i32:ident, $to_i64:ident, $to_u64:ident) => {
+        float_to_int!($f, $to_i32 => i8, i16, i32, u8, u16);
+        float_to_int!($f, $to_i64 => i64, isize, u32);
+        float_to_int!($f, $to_u64 => u64, usize);
+    };
+    ($f:ty, $through:ident => $($i:ty),*) => {
         $(impl FloatToInt<$i> for $f {
+            #[inline]
             fn to_int(self) -> $i {
-                to_i64(self as f64) as $i
+                crate::num::$through(self) as $i
             }
         })*
     };
 }
-float_to_int!(f64 => i8, i16, i32, i64, isize, u8, u16, u32);
-float_to_int!(f32 => i8, i16, i32, i64, isize, u8, u16, u32);
-impl FloatToInt<u64> for f64 {
-    fn to_int(self) -> u64 {
-        if self < 9223372036854775808.0 {
-            to_i64(self) as u64
-        } else {
-            (to_i64(self - 9223372036854775808.0) as u64) ^ 0x8000_0000_0000_0000
-        }
-    }
-}
-impl FloatToInt<u64> for f32 {
-    fn to_int(self) -> u64 {
-        (self as f64).to_int()
-    }
-}
-impl FloatToInt<usize> for f64 {
-    fn to_int(self) -> usize {
-        FloatToInt::<u64>::to_int(self) as usize
-    }
-}
-impl FloatToInt<usize> for f32 {
-    fn to_int(self) -> usize {
-        FloatToInt::<u64>::to_int(self as f64) as usize
-    }
-}
+float_to_int!(f64, f64_to_i32, f64_to_i64, f64_to_u64);
+float_to_int!(f32, f32_to_i32, f32_to_i64, f32_to_u64);
 
 pub fn go_float_to_int<F: FloatToInt<I>, I>(v: F) -> I {
     v.to_int()
@@ -1496,16 +1620,16 @@ pub fn go_offset(fields: &[(usize, usize)]) -> usize {
 }
 
 #[inline]
-pub fn go_index(i: isize, len: usize) -> usize {
-    if i < 0 || i as usize >= len {
+pub fn go_index(i: impl Index, len: usize) -> usize {
+    if i.at() < 0 || i.at() as usize >= len {
         crate::panic::index_out_of_range(i, len as isize)
     }
-    i as usize
+    i.at() as usize
 }
 
 // ---- defer, panic, recover (3.12) and go (3.13).
 
-pub use crate::panic::defer_scope;
+pub use crate::panic::{defer_scope, recovering_defer_scope};
 
 /// The builtin print and println: to standard error.
 pub fn go_print(args: &[&dyn crate::print::Printable], ln: bool) {
@@ -1529,7 +1653,7 @@ impl<T> Slice<T> {
     }
 
     /// A pointer to element i, bounds-checked.
-    pub fn elem_ptr(&self, i: isize) -> Ptr<T> {
+    pub fn elem_ptr(&self, i: impl Index) -> Ptr<T> {
         self.index_addr(i)
     }
 }
@@ -1858,38 +1982,39 @@ macro_rules! go_newtype {
     };
     (@number $name:ident [$($tp:ident),*] $u:ty) => {
         $crate::go_newtype!(@add $name [$($tp),*] $u);
-        impl $crate::go::GoNum for $name {
+        impl<$($tp: $crate::go::GoValue),*> $crate::go::GoNum for $name<$($tp),*> {
             const IS_FLOAT: bool = <$u as $crate::go::GoNum>::IS_FLOAT;
             const IS_SIGNED: bool = <$u as $crate::go::GoNum>::IS_SIGNED;
             const IS_COMPLEX: bool = <$u as $crate::go::GoNum>::IS_COMPLEX;
             fn to_i64(self) -> i64 { self.0.to_i64() }
             fn to_u64(self) -> u64 { self.0.to_u64() }
             fn to_f64(self) -> f64 { self.0.to_f64() }
-            fn from_i64(v_: i64) -> Self { $name(<$u as $crate::go::GoNum>::from_i64(v_)) }
-            fn from_u64(v_: u64) -> Self { $name(<$u as $crate::go::GoNum>::from_u64(v_)) }
-            fn from_f64(v_: f64) -> Self { $name(<$u as $crate::go::GoNum>::from_f64(v_)) }
+            fn from_i64(v_: i64) -> Self { <Self as $crate::go::GoUnder>::wrap(<$u as $crate::go::GoNum>::from_i64(v_)) }
+            fn from_u64(v_: u64) -> Self { <Self as $crate::go::GoUnder>::wrap(<$u as $crate::go::GoNum>::from_u64(v_)) }
+            fn from_f64(v_: f64) -> Self { <Self as $crate::go::GoUnder>::wrap(<$u as $crate::go::GoNum>::from_f64(v_)) }
             fn to_c128(self) -> $crate::num::C128 { self.0.to_c128() }
-            fn from_c128(v_: $crate::num::C128) -> Self { $name(<$u as $crate::go::GoNum>::from_c128(v_)) }
+            fn from_c128(v_: $crate::num::C128) -> Self { <Self as $crate::go::GoUnder>::wrap(<$u as $crate::go::GoNum>::from_c128(v_)) }
+            fn from_constant(wide_: $crate::num::C128, narrow_: $crate::num::C64) -> Self { <Self as $crate::go::GoUnder>::wrap(<$u as $crate::go::GoNum>::from_constant(wide_, narrow_)) }
         }
-        impl $crate::go::GoArith for $name {
-            fn div(self, b_: Self) -> Self { $name($crate::go::GoArith::div(self.0, b_.0)) }
-            fn rem(self, b_: Self) -> Self { $name($crate::go::GoArith::rem(self.0, b_.0)) }
+        impl<$($tp: $crate::go::GoValue),*> $crate::go::GoArith for $name<$($tp),*> {
+            fn div(self, b_: Self) -> Self { <Self as $crate::go::GoUnder>::wrap($crate::go::GoArith::div(self.0, b_.0)) }
+            fn rem(self, b_: Self) -> Self { <Self as $crate::go::GoUnder>::wrap($crate::go::GoArith::rem(self.0, b_.0)) }
         }
-        impl std::ops::Sub for $name { type Output = Self; fn sub(self, b_: Self) -> Self { $name(self.0 - b_.0) } }
-        impl std::ops::Mul for $name { type Output = Self; fn mul(self, b_: Self) -> Self { $name(self.0 * b_.0) } }
-        impl $crate::go::GoNeg for $name { fn go_neg(self) -> Self { $name($crate::go::go_neg(self.0)) } }
+        impl<$($tp: $crate::go::GoValue),*> std::ops::Sub for $name<$($tp),*> { type Output = Self; fn sub(self, b_: Self) -> Self { <Self as $crate::go::GoUnder>::wrap(self.0 - b_.0) } }
+        impl<$($tp: $crate::go::GoValue),*> std::ops::Mul for $name<$($tp),*> { type Output = Self; fn mul(self, b_: Self) -> Self { <Self as $crate::go::GoUnder>::wrap(self.0 * b_.0) } }
+        impl<$($tp: $crate::go::GoValue),*> $crate::go::GoNeg for $name<$($tp),*> { fn go_neg(self) -> Self { <Self as $crate::go::GoUnder>::wrap($crate::go::go_neg(self.0)) } }
     };
     (@integer $name:ident [$($tp:ident),*] $u:ty) => {
-        impl $crate::num::GoInt for $name {
-            fn go_div(self, b_: Self) -> Self { $name(self.0.go_div(b_.0)) }
-            fn go_rem(self, b_: Self) -> Self { $name(self.0.go_rem(b_.0)) }
-            fn go_shl(self, s_: u64) -> Self { $name(self.0.go_shl(s_)) }
-            fn go_shr(self, s_: u64) -> Self { $name(self.0.go_shr(s_)) }
+        impl<$($tp: $crate::go::GoValue),*> $crate::num::GoInt for $name<$($tp),*> {
+            fn go_div(self, b_: Self) -> Self { <Self as $crate::go::GoUnder>::wrap(self.0.go_div(b_.0)) }
+            fn go_rem(self, b_: Self) -> Self { <Self as $crate::go::GoUnder>::wrap(self.0.go_rem(b_.0)) }
+            fn go_shl(self, s_: u64) -> Self { <Self as $crate::go::GoUnder>::wrap(self.0.go_shl(s_)) }
+            fn go_shr(self, s_: u64) -> Self { <Self as $crate::go::GoUnder>::wrap(self.0.go_shr(s_)) }
         }
-        impl std::ops::BitAnd for $name { type Output = Self; fn bitand(self, b_: Self) -> Self { $name(self.0 & b_.0) } }
-        impl std::ops::BitOr for $name { type Output = Self; fn bitor(self, b_: Self) -> Self { $name(self.0 | b_.0) } }
-        impl std::ops::BitXor for $name { type Output = Self; fn bitxor(self, b_: Self) -> Self { $name(self.0 ^ b_.0) } }
-        impl std::ops::Not for $name { type Output = Self; fn not(self) -> Self { $name(!self.0) } }
+        impl<$($tp: $crate::go::GoValue),*> std::ops::BitAnd for $name<$($tp),*> { type Output = Self; fn bitand(self, b_: Self) -> Self { <Self as $crate::go::GoUnder>::wrap(self.0 & b_.0) } }
+        impl<$($tp: $crate::go::GoValue),*> std::ops::BitOr for $name<$($tp),*> { type Output = Self; fn bitor(self, b_: Self) -> Self { <Self as $crate::go::GoUnder>::wrap(self.0 | b_.0) } }
+        impl<$($tp: $crate::go::GoValue),*> std::ops::BitXor for $name<$($tp),*> { type Output = Self; fn bitxor(self, b_: Self) -> Self { <Self as $crate::go::GoUnder>::wrap(self.0 ^ b_.0) } }
+        impl<$($tp: $crate::go::GoValue),*> std::ops::Not for $name<$($tp),*> { type Output = Self; fn not(self) -> Self { <Self as $crate::go::GoUnder>::wrap(!self.0) } }
     };
     // == and hashing go by the underlying type, not by bounds on the type
     // parameters: `type ID[T any] int` compares whatever T is.
@@ -1934,7 +2059,7 @@ macro_rules! go_newtype {
                 <$u as $crate::GoSeq>::save(|| $crate::addr!((base_()).0))
             }
             #[inline]
-            fn element(base_: impl std::ops::FnOnce() -> $crate::Ptr<Self>, saved_: Self::Saved, i_: isize) -> $crate::Ptr<Self::Elem> {
+            fn element(base_: impl std::ops::FnOnce() -> $crate::Ptr<Self>, saved_: Self::Saved, i_: impl $crate::slice::Index) -> $crate::Ptr<Self::Elem> {
                 <$u as $crate::GoSeq>::element(|| $crate::addr!((base_()).0), saved_, i_)
             }
         }
@@ -1961,8 +2086,9 @@ macro_rules! go_newtype {
 /// Everything translated code names unqualified.
 pub mod prelude {
     pub use super::{
-        defer_scope, go_convert, go_div, go_div_by, go_float_to_int, go_index, go_max, go_min, go_print, go_rem, go_rem_by, go_shl, go_shr, select, error, go_neg, GoBytes, GoEq, GoInteger, GoNeg, GoNum, GoNumber, GoNumeric, GoOrdered, GoType, GoUnder, GoValue, Variadic,
+        defer_scope, go_convert, go_div, go_div_by, go_float_to_int, go_index, go_max, go_min, go_print, go_rem, go_rem_by, go_shl, go_shr, recovering_defer_scope, select, error, go_neg, GoBytes, GoEq, GoInteger, GoNeg, GoNum, GoNumber, GoNumeric, GoOrdered, GoType, GoUnder, GoValue, Variadic,
     };
+    pub use super::GoInterface;
     pub use crate::chan::{Chan, RecvChan, SendChan};
     pub use crate::func::go_spawn;
     // Field, Kind, Method, Type and Val, the descriptors' parts, are
@@ -2013,8 +2139,8 @@ pub fn go_neg<T: GoNeg>(v: T) -> T {
 /// A string or a byte slice, as generic code over both reads it.
 pub trait GoBytes: Sized {
     fn len(&self) -> isize;
-    fn byte_at(&self, i: isize) -> u8;
-    fn slice(&self, lo: Option<isize>, hi: Option<isize>, max: Option<isize>) -> Self;
+    fn byte_at(&self, i: impl Index) -> u8;
+    fn slice(&self, lo: impl Bound, hi: impl Bound, max: impl Bound) -> Self;
     fn to_go_string(&self) -> GoString;
     fn to_bytes(&self) -> Slice<u8>;
     fn from_go_string(s: GoString) -> Self;
@@ -2025,10 +2151,10 @@ impl<T: GoUnder<Under: ByteSeq> + Copy> GoBytes for T {
     fn len(&self) -> isize {
         ByteSeq::len(&self.under())
     }
-    fn byte_at(&self, i: isize) -> u8 {
+    fn byte_at(&self, i: impl Index) -> u8 {
         ByteSeq::byte_at(&self.under(), i)
     }
-    fn slice(&self, lo: Option<isize>, hi: Option<isize>, max: Option<isize>) -> Self {
+    fn slice(&self, lo: impl Bound, hi: impl Bound, max: impl Bound) -> Self {
         Self::wrap(ByteSeq::slice(&self.under(), lo, hi, max))
     }
     fn to_go_string(&self) -> GoString {
@@ -2047,8 +2173,8 @@ impl<T: GoUnder<Under: ByteSeq> + Copy> GoBytes for T {
 
 pub trait ByteSeq: Sized {
     fn len(&self) -> isize;
-    fn byte_at(&self, i: isize) -> u8;
-    fn slice(&self, lo: Option<isize>, hi: Option<isize>, max: Option<isize>) -> Self;
+    fn byte_at(&self, i: impl Index) -> u8;
+    fn slice(&self, lo: impl Bound, hi: impl Bound, max: impl Bound) -> Self;
     fn to_go_string(&self) -> GoString;
     fn to_bytes(&self) -> Slice<u8>;
     fn from_go_string(s: GoString) -> Self;
@@ -2059,10 +2185,10 @@ impl ByteSeq for GoString {
     fn len(&self) -> isize {
         GoString::len(self)
     }
-    fn byte_at(&self, i: isize) -> u8 {
+    fn byte_at(&self, i: impl Index) -> u8 {
         GoString::byte_at(self, i)
     }
-    fn slice(&self, lo: Option<isize>, hi: Option<isize>, _max: Option<isize>) -> Self {
+    fn slice(&self, lo: impl Bound, hi: impl Bound, _max: impl Bound) -> Self {
         self.substr(lo, hi)
     }
     fn to_go_string(&self) -> GoString {
@@ -2083,10 +2209,10 @@ impl ByteSeq for Slice<u8> {
     fn len(&self) -> isize {
         Slice::len(self)
     }
-    fn byte_at(&self, i: isize) -> u8 {
+    fn byte_at(&self, i: impl Index) -> u8 {
         self.get(i)
     }
-    fn slice(&self, lo: Option<isize>, hi: Option<isize>, max: Option<isize>) -> Self {
+    fn slice(&self, lo: impl Bound, hi: impl Bound, max: impl Bound) -> Self {
         Slice::slice(self, lo, hi, max)
     }
     fn to_go_string(&self) -> GoString {
@@ -2145,6 +2271,10 @@ macro_rules! go_interface {
     (@impls $name:ident [$($tp:ident),*] $inner:ident $itab:literal ($($zero:tt)*)) => {
         impl<$($tp),*> $crate::go::GoInterface for $name<$($tp),*> {
             const ITAB: bool = $itab;
+
+            fn dynamic(&self) -> $crate::iface::Iface {
+                self.0.to_any()
+            }
         }
         impl<$($tp),*> std::marker::Copy for $name<$($tp),*> {}
         impl<$($tp),*> std::clone::Clone for $name<$($tp),*> {

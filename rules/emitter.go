@@ -151,10 +151,10 @@ func isReservedName(s string) bool {
 
 func isRuntimeName(s string) bool {
 	switch s {
-	case "C128", "C64", "Chan", "GoBytes", "GoEq", "GoHash", "GoInteger", "GoNeg", "GoNum",
+	case "C128", "C64", "Chan", "GoBytes", "GoEq", "GoHash", "GoInteger", "GoInterface", "GoNeg", "GoNum",
 		"GoNumber", "GoNumeric", "GoOrdered", "GoString", "GoType", "GoUnder", "GoValue", "Iface",
 		"NonEmpty", "Ptr", "RecvChan", "SendChan", "UPtr", "Variadic", "Zero",
-		"copy_string", "defer_scope", "error", "select":
+		"copy_string", "defer_scope", "error", "recovering_defer_scope", "select":
 		return true
 	}
 	return false
@@ -172,7 +172,7 @@ func isRustName(s string) bool {
 
 func isEmitterName(s string) bool {
 	switch s {
-	case "defers", "body_defers", "range_defers", "range_exit", "_flush",
+	case "defers", "body_defers", "range_defers", "range_exit", "range_state", "_flush",
 		// What a function that calls recover found on entry.
 		"recover_frame":
 		return true
@@ -203,7 +203,7 @@ func localIdent(name string) string {
 		return name + "_"
 	}
 	switch name {
-	case "main_go", "copy_string", "defer_scope", "select", "Some", "None", "Ok", "Err", "error", "Variadic":
+	case "main_go", "copy_string", "defer_scope", "recovering_defer_scope", "select", "Some", "None", "Ok", "Err", "error", "Variadic":
 		return name + "_"
 	}
 	return name
@@ -233,7 +233,12 @@ func trailingUnderscores(name string) int {
 
 // objName is the Rust path of a package-level object: qualified by its
 // package's crate name when another package declares it.
+const RuntimeNumbers = "gort::num"
+
 func (e *Emitter) objName(obj types.Object) string {
+	if obj.Pkg() != nil && obj.Pkg().Path() == RuntimeNumbers {
+		return RuntimeNumbers + "::" + obj.Name()
+	}
 	if f, ok := obj.(*types.Func); ok && f.Name() == "main" && f.Pkg() != nil && f.Pkg().Name() == "main" && f.Parent() == f.Pkg().Scope() {
 		// A program's main is main_go: Rust's main runs the program
 		// (crate.go), and a call of Go's main calls main_go.

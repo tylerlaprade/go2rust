@@ -21,28 +21,20 @@ use gort::prelude::*;
 mod main_go;
 pub use main_go::*;
 #[path = "types.rs"]
-mod __types_go;
+pub mod __types_go;
 
 // The package's unnamed types, which reflect finds by their strings
 // (gort::abi::typelinks).
 gort::type_links![
     Ptr<Grid>,
-    [Cell; 8],
     [[Cell; 8]; 6],
-    gort::Func<dyn Fn() + Send + Sync>,
     gort::Func<dyn Fn() -> (isize, isize, bool) + Send + Sync>,
     gort::Func<dyn Fn() -> GoString + Send + Sync>,
     gort::Func<dyn Fn(Cell, isize) -> Cell + Send + Sync>,
-    gort::Func<dyn Fn(GoString, Variadic<Iface>) -> (isize, error) + Send + Sync>,
-    gort::Func<dyn Fn(Grid, isize) -> (isize, isize) + Send + Sync>,
     gort::Func<dyn Fn(Rule) -> Grid + Send + Sync>,
-    gort::Func<dyn Fn(Variadic<GoString>) -> Grid + Send + Sync>,
-    gort::Func<dyn Fn(Variadic<Iface>) -> (isize, error) + Send + Sync>,
     gort::Func<dyn Fn(isize, isize) -> isize + Send + Sync>,
-    gort::Func<dyn Fn(u8) -> error + Send + Sync>,
     gort::Map<Grid, isize>,
     gort::Slice<GoString>,
-    gort::Slice<Iface>,
 ];
 
 /// The package initializer: the imported packages', then the

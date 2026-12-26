@@ -50,10 +50,11 @@ type Func struct {
 	// Results are the named result variables, or nil.
 	Results  []*types.Var
 	HasDefer bool
-	HasGoto  bool
-	// HasReturn says the body has a return statement: one in the body
-	// of a range over a function too, which returns from this function,
-	// but not one in a function literal, which returns from the literal.
+	// HasGoto and HasReturn say the body has a goto or a return
+	// statement: one in the body of a range over a function too, which
+	// jumps in or returns from this function, but not one in a function
+	// literal, which does so in the literal.
+	HasGoto   bool
 	HasReturn bool
 	// Captures are the variables of enclosing functions a function
 	// literal uses, in order of first use.
@@ -255,6 +256,9 @@ func (a *funcAnalysis) visit(n ast.Node) bool {
 			if lit.HasDefer {
 				// A defer in the body defers to this function's return.
 				a.fn.HasDefer = true
+			}
+			if lit.HasGoto {
+				a.fn.HasGoto = true
 			}
 			if lit.HasReturn {
 				// So does a return, which assigns its results.

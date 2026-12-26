@@ -1,0 +1,24 @@
+strings.Reader strings: s/strings/false i/strings/false prevRune/strings/false
+main.reader main: s/strings/false i/strings/false prevRune/strings/false
+p.Inner example/p: hidden/example/p/false Shown//true
+main.inner main: hidden/example/p/false Shown//true
+main.holds main: Inner//true
+main.blank main: _/main/false A//true
+struct { a int } : a/example/p/false
+struct { p.Inner; b int } : Inner//true b/main/false
+true false false
+same text: panic: interface conversion: interface {} is struct { a int }, not struct { a int } (types from different packages)
+ true true true true true true false false true true
+sorted: true/true true/true true/true 2
+unsorted: true/true true/true false/false panic: interface conversion: struct { main.Z; main.A } is not main.AZ: missing method Zeta
+twice: true/true 3alphazeta
+arguments: 9 EOF4 33 EOF false/false
+pointer method value: 5 3 105 EOF
+function: 42 42 42
+stub's value: made panic: reflect: StructOf does not support methods of embedded interfaces
+pointer to made: false/false 0
+nested: true/true 2zeta
+two interfaces alike: true true false 1
+embedded from another package: fine
+promoted from another package: panic: reflect: embedded interface with unexported method(s) not implemented
+switch: alpha

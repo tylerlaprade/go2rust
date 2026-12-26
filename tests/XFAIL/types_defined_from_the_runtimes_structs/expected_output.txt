@@ -1,0 +1,37 @@
+false false true
+true true true
+false
+800 800 8
+true
+once
+new new true
+newer newer
+one true
+-4 4 1099511627776 9 true v 5 s map[a:1]
+true x 3
+true true 256 61
+8 4 8
+f.go 4 3 4 true
+main.main false main.newFrame
+[1 2 3]
+[7 9] 2 6 7 8
+[7 9] [7 9]
+5 9
+runtime error: panic called with nil argument true
+runtime error: invalid memory address or nil pointer dereference
+panic: runtime error: invalid memory address or nil pointer dereference
+2 3 1 1
+main.mine mine struct 8 0 false false
+main.again again struct 8 0 false false
+*main.mine  ptr 8 2 true false
+main.count count struct 8 0 false false
+main.ptrTo[string] ptrTo[string] struct 8 0 false false
+*main.ptrTo[string]  ptr 8 1 false false
+main.pairPtr[string,int] pairPtr[string,int] struct 8 0 false false
+main.handle handle struct 8 0 false false
+main.handleOf[int] handleOf[int] struct 8 0 false false
+main.stats stats struct 5776 0 false false
+main.record record struct 256 0 false false
+*main.block  ptr 8 1 false false
+main.pinner pinner struct 8 0 false false
+2 true true

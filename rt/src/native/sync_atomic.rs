@@ -3,11 +3,11 @@
 //! Every Go pointer is a raw address, so an atomic operation is the
 //! processor's atomic instruction on that address, as in Go.
 
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicPtr, AtomicU32, AtomicU64, AtomicUsize, Ordering::SeqCst};
+use std::sync::atomic::{AtomicI32, AtomicI64, AtomicPtr, AtomicU32, AtomicU64, AtomicUsize, Ordering::SeqCst};
 use std::sync::Mutex;
 
-use crate::go::{describe_comparable, GoType, Parts};
-use crate::iface::{GoHash, Iface, Kind, Type};
+use crate::go::{describe_comparable, GoType, GoUnder, Parts};
+use crate::iface::{Field, GoHash, Iface, Kind, Type};
 use crate::mem::{Ptr, UPtr, Zero};
 
 macro_rules! at {
@@ -21,25 +21,25 @@ macro_rules! at {
 macro_rules! int_funcs {
     ($t:ty, $a:ty, pub fn $add:ident, pub fn $cas:ident, pub fn $load:ident, pub fn $store:ident, pub fn $swap:ident, pub fn $and:ident, pub fn $or:ident) => {
         pub fn $add(p: Ptr<$t>, d: $t) -> $t {
-            at!($a, p).fetch_add(d, SeqCst).wrapping_add(d)
+            <$t>::wrap(at!($a, p).fetch_add(d.under(), SeqCst).wrapping_add(d.under()))
         }
         pub fn $cas(p: Ptr<$t>, old: $t, new: $t) -> bool {
-            at!($a, p).compare_exchange(old, new, SeqCst, SeqCst).is_ok()
+            at!($a, p).compare_exchange(old.under(), new.under(), SeqCst, SeqCst).is_ok()
         }
         pub fn $load(p: Ptr<$t>) -> $t {
-            at!($a, p).load(SeqCst)
+            <$t>::wrap(at!($a, p).load(SeqCst))
         }
         pub fn $store(p: Ptr<$t>, v: $t) {
-            at!($a, p).store(v, SeqCst)
+            at!($a, p).store(v.under(), SeqCst)
         }
         pub fn $swap(p: Ptr<$t>, v: $t) -> $t {
-            at!($a, p).swap(v, SeqCst)
+            <$t>::wrap(at!($a, p).swap(v.under(), SeqCst))
         }
         pub fn $and(p: Ptr<$t>, m: $t) -> $t {
-            at!($a, p).fetch_and(m, SeqCst)
+            <$t>::wrap(at!($a, p).fetch_and(m.under(), SeqCst))
         }
         pub fn $or(p: Ptr<$t>, m: $t) -> $t {
-            at!($a, p).fetch_or(m, SeqCst)
+            <$t>::wrap(at!($a, p).fetch_or(m.under(), SeqCst))
         }
     };
 }
@@ -48,7 +48,7 @@ int_funcs!(i32, AtomicI32, pub fn AddInt32, pub fn CompareAndSwapInt32, pub fn L
 int_funcs!(i64, AtomicI64, pub fn AddInt64, pub fn CompareAndSwapInt64, pub fn LoadInt64, pub fn StoreInt64, pub fn SwapInt64, pub fn AndInt64, pub fn OrInt64);
 int_funcs!(u32, AtomicU32, pub fn AddUint32, pub fn CompareAndSwapUint32, pub fn LoadUint32, pub fn StoreUint32, pub fn SwapUint32, pub fn AndUint32, pub fn OrUint32);
 int_funcs!(u64, AtomicU64, pub fn AddUint64, pub fn CompareAndSwapUint64, pub fn LoadUint64, pub fn StoreUint64, pub fn SwapUint64, pub fn AndUint64, pub fn OrUint64);
-int_funcs!(usize, AtomicUsize, pub fn AddUintptr, pub fn CompareAndSwapUintptr, pub fn LoadUintptr, pub fn StoreUintptr, pub fn SwapUintptr, pub fn AndUintptr, pub fn OrUintptr);
+int_funcs!(crate::Uintptr, AtomicUsize, pub fn AddUintptr, pub fn CompareAndSwapUintptr, pub fn LoadUintptr, pub fn StoreUintptr, pub fn SwapUintptr, pub fn AndUintptr, pub fn OrUintptr);
 
 // unsafe.Pointer: one word, changed atomically.
 
@@ -75,33 +75,40 @@ pub fn CompareAndSwapPointer(p: Ptr<UPtr>, old: UPtr, new: UPtr) -> bool {
 
 // ---- The types.
 
-/// Embedded to make `go vet` complain about copies; nothing at run time.
-#[derive(Clone, Copy, Default, PartialEq)]
+/// Embedded to make `go vet` complain about copies.
+#[derive(Clone, Copy)]
 #[repr(C)]
 pub struct noCopy {}
-impl Zero for noCopy {
-    fn zero() -> Self {
-        noCopy {}
-    }
-}
-impl GoHash for noCopy {
-    fn go_hash(&self, _h: &mut dyn std::hash::Hasher) {}
+
+crate::go_metadata!(struct noCopy ("atomic.noCopy", "sync/atomic", 0, comparable) {}
+    pointer Lock() -> () = "Lock()";
+    pointer Unlock() -> () = "Unlock()";
+);
+
+impl noCopy {
+    pub fn Lock(_: Ptr<noCopy>) {}
+    pub fn Unlock(_: Ptr<noCopy>) {}
 }
 
-#[derive(Clone, Copy, Default, PartialEq)]
+/// Aligns a 64-bit number where the processor's word is smaller.
+#[derive(Clone, Copy)]
 #[repr(C)]
 pub struct align64 {}
-impl Zero for align64 {
-    fn zero() -> Self {
-        align64 {}
-    }
+
+crate::go_metadata!(struct align64 ("atomic.align64", "sync/atomic", 0, comparable) {});
+
+/// A field of no size, which Go's struct begins with.
+fn first<T: GoType>() -> Field {
+    Field::new::<T>("_", 0, "sync/atomic", false, "")
 }
-impl GoHash for align64 {
-    fn go_hash(&self, _h: &mut dyn std::hash::Hasher) {}
+
+/// The one field with a value.
+fn value<T: GoType>() -> Field {
+    Field::new::<T>("v", 0, "sync/atomic", false, "")
 }
 
 macro_rules! int_type {
-    ($name:ident, $go:expr, $size:expr, $t:ty, $a:ty) => {
+    ($name:ident, $go:expr, $size:expr, $t:ty, $a:ty, [$($align:ty)?]) => {
         #[derive(Clone, Copy, Default, PartialEq)]
         #[repr(C)]
         pub struct $name {
@@ -109,7 +116,7 @@ macro_rules! int_type {
         }
         impl Zero for $name {
             fn zero() -> Self {
-                $name { v: 0 }
+                $name { v: Zero::zero() }
             }
         }
         impl GoHash for $name {
@@ -119,49 +126,52 @@ macro_rules! int_type {
         }
         impl GoType for $name {
             fn go_type() -> &'static Type {
-                describe_comparable::<Self>($go, "sync/atomic", Kind::Struct, $size, || vec![], Parts::None)
+                describe_comparable::<Self>($go, "sync/atomic", Kind::Struct, $size, <Self as crate::native::RuntimeMethods>::value_methods, Parts::Struct(|| vec![first::<noCopy>(), $(first::<$align>(),)? value::<$t>()]))
+            }
+            fn ptr_methods() -> Vec<crate::iface::Method> {
+                <Self as crate::native::RuntimeMethods>::pointer_methods()
             }
         }
         impl $name {
             pub fn Load(p: Ptr<$name>) -> $t {
-                at!($a, p).load(SeqCst)
+                <$t>::wrap(at!($a, p).load(SeqCst))
             }
             pub fn Store(p: Ptr<$name>, v: $t) {
-                at!($a, p).store(v, SeqCst)
+                at!($a, p).store(v.under(), SeqCst)
             }
             pub fn Swap(p: Ptr<$name>, v: $t) -> $t {
-                at!($a, p).swap(v, SeqCst)
+                <$t>::wrap(at!($a, p).swap(v.under(), SeqCst))
             }
             pub fn CompareAndSwap(p: Ptr<$name>, old: $t, new: $t) -> bool {
-                at!($a, p).compare_exchange(old, new, SeqCst, SeqCst).is_ok()
+                at!($a, p).compare_exchange(old.under(), new.under(), SeqCst, SeqCst).is_ok()
             }
             pub fn Add(p: Ptr<$name>, d: $t) -> $t {
-                at!($a, p).fetch_add(d, SeqCst).wrapping_add(d)
+                <$t>::wrap(at!($a, p).fetch_add(d.under(), SeqCst).wrapping_add(d.under()))
             }
             pub fn And(p: Ptr<$name>, m: $t) -> $t {
-                at!($a, p).fetch_and(m, SeqCst)
+                <$t>::wrap(at!($a, p).fetch_and(m.under(), SeqCst))
             }
             pub fn Or(p: Ptr<$name>, m: $t) -> $t {
-                at!($a, p).fetch_or(m, SeqCst)
+                <$t>::wrap(at!($a, p).fetch_or(m.under(), SeqCst))
             }
         }
     };
 }
 
-int_type!(Int32, "atomic.Int32", 4, i32, AtomicI32);
-int_type!(Int64, "atomic.Int64", 8, i64, AtomicI64);
-int_type!(Uint32, "atomic.Uint32", 4, u32, AtomicU32);
-int_type!(Uint64, "atomic.Uint64", 8, u64, AtomicU64);
-int_type!(Uintptr, "atomic.Uintptr", 8, usize, AtomicUsize);
+int_type!(Int32, "atomic.Int32", 4, i32, AtomicI32, []);
+int_type!(Int64, "atomic.Int64", 8, i64, AtomicI64, [align64]);
+int_type!(Uint32, "atomic.Uint32", 4, u32, AtomicU32, []);
+int_type!(Uint64, "atomic.Uint64", 8, u64, AtomicU64, [align64]);
+int_type!(Uintptr, "atomic.Uintptr", 8, crate::Uintptr, AtomicUsize, []);
 
 #[derive(Clone, Copy, Default, PartialEq)]
 #[repr(C)]
 pub struct Bool {
-    pub v: bool,
+    pub v: u32,
 }
 impl Zero for Bool {
     fn zero() -> Self {
-        Bool { v: false }
+        Bool { v: 0 }
     }
 }
 impl GoHash for Bool {
@@ -171,21 +181,24 @@ impl GoHash for Bool {
 }
 impl GoType for Bool {
     fn go_type() -> &'static Type {
-        describe_comparable::<Self>("atomic.Bool", "sync/atomic", Kind::Struct, 4, || vec![], Parts::None)
+        describe_comparable::<Self>("atomic.Bool", "sync/atomic", Kind::Struct, 4, <Self as crate::native::RuntimeMethods>::value_methods, Parts::Struct(|| vec![first::<noCopy>(), value::<u32>()]))
+    }
+    fn ptr_methods() -> Vec<crate::iface::Method> {
+        <Self as crate::native::RuntimeMethods>::pointer_methods()
     }
 }
 impl Bool {
     pub fn Load(p: Ptr<Bool>) -> bool {
-        at!(AtomicBool, p).load(SeqCst)
+        at!(AtomicU32, p).load(SeqCst) != 0
     }
     pub fn Store(p: Ptr<Bool>, v: bool) {
-        at!(AtomicBool, p).store(v, SeqCst)
+        at!(AtomicU32, p).store(v as u32, SeqCst)
     }
     pub fn Swap(p: Ptr<Bool>, v: bool) -> bool {
-        at!(AtomicBool, p).swap(v, SeqCst)
+        at!(AtomicU32, p).swap(v as u32, SeqCst) != 0
     }
     pub fn CompareAndSwap(p: Ptr<Bool>, old: bool, new: bool) -> bool {
-        at!(AtomicBool, p).compare_exchange(old, new, SeqCst, SeqCst).is_ok()
+        at!(AtomicU32, p).compare_exchange(old as u32, new as u32, SeqCst, SeqCst).is_ok()
     }
 }
 
@@ -247,8 +260,11 @@ impl<T: 'static> Pointer<T> {
 
 impl<T: GoType + Zero> GoType for Pointer<T> {
     fn go_type() -> &'static Type {
-        let name = || format!("atomic.Pointer[{}]", T::go_type().name);
-        describe_comparable::<Self>(name, "sync/atomic", Kind::Struct, 8, || vec![], Parts::None)
+        let name = || format!("atomic.Pointer[{}]", crate::go::link_name::<T>());
+        describe_comparable::<Self>(name, "sync/atomic", Kind::Struct, 8, <Self as crate::native::RuntimeMethods>::value_methods, Parts::Struct(|| vec![first::<[Ptr<T>; 0]>(), first::<noCopy>(), value::<UPtr>()]))
+    }
+    fn ptr_methods() -> Vec<crate::iface::Method> {
+        <Self as crate::native::RuntimeMethods>::pointer_methods()
     }
 }
 
@@ -277,7 +293,10 @@ fn value_panic(msg: &'static [u8]) -> ! {
 
 impl GoType for Value {
     fn go_type() -> &'static Type {
-        describe_comparable::<Self>("atomic.Value", "sync/atomic", Kind::Struct, 16, || vec![], Parts::None)
+        describe_comparable::<Self>("atomic.Value", "sync/atomic", Kind::Struct, 16, <Self as crate::native::RuntimeMethods>::value_methods, Parts::Struct(|| vec![value::<Iface>()]))
+    }
+    fn ptr_methods() -> Vec<crate::iface::Method> {
+        <Self as crate::native::RuntimeMethods>::pointer_methods()
     }
 }
 

@@ -1,0 +1,23 @@
+1 g 2 3 {a:0 B:{b:foo C:{c:<nil> c2:[0 0]} b2:0} D:{d:3 d2:0} z:0}
+{a:0 B:{b:g C:{c:<nil> c2:[0 0]} b2:0} D:{d:2 d2:1} z:3}
+foo {a:1 B:{b:foo C:{c:<nil> c2:[0 0]} b2:0} D:{d:0 d2:0} z:0}
+{a:0 B:{b:b C:{c:2 c2:[0 0]} b2:0} D:{d:0 d2:0} z:0}
+{a:0 B:{b: C:{c:3 c2:[0 0]} b2:0} D:{d:0 d2:0} z:0}
+map[k:{a:0 B:{b: C:{c:<nil> c2:[1 2]} b2:0} D:{d:4 d2:0} z:0}]
+[{a:0 B:{b: C:{c:<nil> c2:[0 0]} b2:0} D:{d:0 d2:1} z:0} {a:0 B:{b: C:{c:<nil> c2:[0 0]} b2:3} D:{d:0 d2:0} z:2}]
+true true
+1 2 3 4 5 6 7 {a:6 B:{b:1 C:{c:3 c2:[0 0]} b2:7} D:{d:2 d2:5} z:4}
+{a:21 B:{b: C:{c:21 c2:[0 0]} b2:21} D:{d:11 d2:21} z:0}
+1 2 3 4 {a:4 B:{b:2 C:{c:3 c2:[0 0]} b2:0} D:{d:1 d2:0} z:0}
+{d:1 d2:2}
+{Box:{val:4 In:{list:[4 4]}} n:2}
+{Box:{val:x In:{list:[x x]}} n:2}
+{Box:{val:true In:{list:[true]}} n:0}
+{D:{d:2 d2:0} k:1}
+{A:{a:0 B:{b:deep C:{c:5 c2:[0 0]} b2:0} D:{d:0 d2:0} z:6} q:1}
+{b:outer B:{b: C:{c:1 c2:[0 0]} b2:4}}
+order runtime error: invalid memory address or nil pointer dereference
+order2 runtime error: index out of range [4] with length 0
+x y calls runtime error: index out of range [21] with length 0
+{a:0 B:{b:commented! C:{c:7 c2:[0 0]} b2:0} D:{d:4 d2:0} z:0}
+{a:3 B:{b:one line C:{c:21 c2:[0 0]} b2:0} D:{d:0 d2:0} z:0}

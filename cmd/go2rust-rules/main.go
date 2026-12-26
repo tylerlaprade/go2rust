@@ -15,6 +15,7 @@ import (
 	"go/token"
 	"go/types"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -60,6 +61,7 @@ func run(srcDir, outDir, rtDir, cacheDir string, targets []string) error {
 		return err
 	}
 	reportUncovered(translators)
+	reportRoundedTwice(translators)
 	return writeCrates(translators, formatter)
 }
 
@@ -69,7 +71,6 @@ func planForTargets(srcDir, rtDir, cacheDir string, targets []string) ([]*transl
 	if err != nil {
 		return nil, formatter, err
 	}
-	settings := translationSettings(executable, formatter)
 	if rtDir == "" {
 		rtDir, err = findRuntime()
 		if err != nil {
@@ -96,9 +97,12 @@ func planForTargets(srcDir, rtDir, cacheDir string, targets []string) ([]*transl
 	if err := checkTargets(targets); err != nil {
 		return nil, formatter, err
 	}
-	if err := checkRelease(srcDir); err != nil {
+	release, err := checkRelease(srcDir)
+	if err != nil {
 		return nil, formatter, err
 	}
+	sums := fusedSumsFor(srcDir, cacheDir, release)
+	settings := translationSettings(executable, formatter, sums)
 	extra, graphs, err := sharedPackages(srcDir, sortedPaths(adapters), targets)
 	if err != nil {
 		return nil, formatter, err
@@ -106,7 +110,7 @@ func planForTargets(srcDir, rtDir, cacheDir string, targets []string) ([]*transl
 	listed := &listing{fset: token.NewFileSet()}
 	translators := make([]*translator, len(targets))
 	err = forEach(targets, func(i int, target string) error {
-		translators[i] = &translator{target: target, rt: rtDir, cache: cacheFor(cacheDir, targets), done: map[string]string{}, crates: map[string]*crate{}, adapters: adapters, settings: settings, srcDir: srcDir, extra: extra[i], inlineBudget: inlineBudget}
+		translators[i] = &translator{target: target, rt: rtDir, cache: cacheFor(cacheDir, targets), done: map[string]string{}, crates: map[string]*crate{}, adapters: adapters, settings: settings, sums: sums, srcDir: srcDir, extra: extra[i], inlineBudget: inlineBudget}
 		return translators[i].plan(graphs[i], listed)
 	})
 	return translators, formatter, err
@@ -132,6 +136,8 @@ func (t *translator) load() error {
 		}
 		return false
 	})
+	t.infos = map[*types.Package]*types.Info{}
+	packages.Visit(slices.Concat(pkgs, t.shared), nil, func(p *packages.Package) { t.infos[p.Types] = p.TypesInfo })
 	t.ownFiles(pkgs)
 	t.roots = pkgs
 	t.read = t.crateKeys(slices.Concat(pkgs, t.shared), t.pushed, t.parsedSource)
@@ -165,7 +171,7 @@ func (t *translator) program(outDir string) error {
 			return err
 		}
 	}
-	t.runtimeSources, t.roots, t.shared = nil, nil, nil
+	t.runtimeSources, t.roots, t.shared, t.infos = nil, nil, nil, nil
 	t.parsed.Clear()
 	return nil
 }
@@ -237,11 +243,14 @@ type translator struct {
 	excluded       map[string]bool
 	roots, shared  []*packages.Package
 	settings       string
+	sums           *fusedSums
+	roundedTwice   []string
 	srcDir         string
 	extra          []string
 	planned, read  map[string]string
 	current        map[string]bool
 	parsed         sync.Map
+	infos          map[*types.Package]*types.Info
 	inlineBudget   int
 }
 
@@ -420,6 +429,7 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	}
 	// gc's order of calls and reads, made explicit in the Go first.
 	order.Package(p.TypesInfo, p.Types, p.Syntax)
+	t.roundedTwice = append(t.roundedTwice, t.sums.roundOnce(p)...)
 	f := facts.Compute(p.TypesInfo, p.Syntax)
 	e := rules.New(f, p.Types)
 	var mods []string
@@ -463,7 +473,8 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	if file, ok := t.adapters[p.PkgPath]; ok {
 		adapter = relPath(dir, file)
 	}
-	root := e.CrateRoot(mods, tables, initOrder(p), inits, adapter)
+	shapes, shapesOf, shapeCrates := t.shapes(p.Types)
+	root := e.CrateRoot(mods, tables, initOrder(p), inits, adapter, shapes, shapesOf)
 	c.literalDepth = literalDepth(p.TypesInfo, p.Syntax)
 	if isMain {
 		root += rules.ProgramEntry()
@@ -508,6 +519,18 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 			below(q)
 		}
 	}
+	for path, text := range shapeCrates {
+		held, err := t.shapeCrate(path, text, all)
+		if err != nil {
+			return "", err
+		}
+		c.deps[path] = held
+		if c.shapes == nil {
+			c.shapes = map[string]string{}
+		}
+		c.shapes[filepath.Join(held, "lib.rs")] = text
+		c.shapes[filepath.Join(held, "Cargo.toml")] = t.crates[held].manifest
+	}
 	c.name = rules.CrateName(p.PkgPath)
 	if isMain {
 		c.name = crateIdent(filepath.Base(dir))
@@ -525,7 +548,7 @@ const sourcesIndex = ".go2rust-sources"
 // when it is installed. A file whose text is the same as the last time
 // is left alone, so that cargo, which goes by modification times, does
 // not rebuild a standard library crate for every program.
-func writeRust(dir, rootFile string, files map[string]string, lines map[string]*fileLines, manifest string, formatter formatterProgram, keys []string) error {
+func writeRust(dir, rootFile string, files map[string]string, lines map[string]*fileLines, manifest string, shapes map[string]string, formatter formatterProgram, keys []string) error {
 	_, index := readSourcesIndex(dir)
 	names := make([]string, 0, len(files))
 	for name := range files {
@@ -538,8 +561,7 @@ func writeRust(dir, rootFile string, files map[string]string, lines map[string]*
 	for _, name := range names {
 		table := lines[name]
 		made[name] = fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join([]string{
-			tableFormat, formatter.version, filepath.Base(dir), table.goFile,
-			strings.Join(table.funcs, "\x00"), strings.Join(table.rust, "\x00"), strings.Join(table.files, "\x00"),
+			tableFormat, formatter.version, filepath.Base(dir), fmt.Sprintf("%#v", *table),
 			files[name],
 		}, "\n"))))
 		tableName := filepath.Base(tablePath(name))
@@ -596,8 +618,12 @@ func writeRust(dir, rootFile string, files map[string]string, lines map[string]*
 	if err := install(filepath.Join(dir, "Cargo.toml"), []byte(manifest)); err != nil {
 		return err
 	}
-	h := fmt.Sprintf("%x", sha256.Sum256([]byte(manifest)))
-	entries = append(entries, indexEntry{h, h}.line("Cargo.toml"))
+	installed := map[string]string{"Cargo.toml": manifest}
+	maps.Copy(installed, shapes)
+	for name, text := range installed {
+		h := fmt.Sprintf("%x", sha256.Sum256([]byte(text)))
+		entries = append(entries, indexEntry{h, h}.line(name))
+	}
 	sort.Strings(entries)
 	if complete {
 		for i, key := range keys {
@@ -841,10 +867,21 @@ func crateIdent(s string) string {
 }
 
 func relPath(from, to string) string {
-	if r, err := filepath.Rel(from, to); err == nil && !strings.HasPrefix(filepath.ToSlash(r), "../../../../../") {
+	if r, err := filepath.Rel(withoutLinks(from), withoutLinks(to)); err == nil && !strings.HasPrefix(filepath.ToSlash(r), "../../../../../") {
 		return filepath.ToSlash(r)
 	}
 	return filepath.ToSlash(to)
+}
+
+func withoutLinks(path string) string {
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		return real
+	}
+	parent := filepath.Dir(path)
+	if parent == path {
+		return path
+	}
+	return filepath.Join(withoutLinks(parent), filepath.Base(path))
 }
 
 // native writes the crate of a native package: the runtime library's

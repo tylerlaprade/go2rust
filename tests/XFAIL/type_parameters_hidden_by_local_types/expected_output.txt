@@ -1,0 +1,9 @@
+-10 -10 -10
+false false
+-10 -10 -10
+false false
+-10 -10
+main.box[string,int;int,string] {v:a r:1}
+main.box[float64,string;string,float64] {v:2.5 r:b}
+main.own[string] {t:x p:{a:1 b:2}}
+true false

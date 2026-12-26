@@ -328,7 +328,7 @@ var cases = []struct {
 	}},
 	{"a pipe", func() {
 		r, w, _ := os.Pipe()
-		go func() { b := make([]byte, 1); r.Read(b); fmt.Println("read", b[0]) }()
+		go func() { b := make([]byte, 1); r.Read(b); fmt.Println("read", b[0]); os.Exit(5) }()
 		go func() { time.Sleep(3 * time.Millisecond); w.Write([]byte{7}) }()
 		runtime.Goexit()
 	}},

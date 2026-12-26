@@ -1,0 +1,621 @@
+uint64 slice: runtime error: index out of range [9223372036854775808] with length 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x0}
+uint64 array: runtime error: index out of range [9223372036854775808] with length 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x0}
+uint64 named array: runtime error: index out of range [9223372036854775808] with length 4
+	runtime.boundsError{x:-9223372036854775808, y:4, signed:false, code:0x0}
+uint64 array pointer: runtime error: index out of range [9223372036854775808] with length 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x0}
+uint64 string: runtime error: index out of range [9223372036854775808] with length 4
+	runtime.boundsError{x:-9223372036854775808, y:4, signed:false, code:0x0}
+uint64 named slice: runtime error: index out of range [9223372036854775808] with length 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x0}
+uint64 named string: runtime error: index out of range [9223372036854775808] with length 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x0}
+uint64 store: runtime error: index out of range [9223372036854775808] with length 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x0}
+uint64 array store: runtime error: index out of range [9223372036854775808] with length 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x0}
+uint64 pointer store: runtime error: index out of range [9223372036854775808] with length 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x0}
+uint64 address: runtime error: index out of range [9223372036854775808] with length 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x0}
+uint64 array address: runtime error: index out of range [9223372036854775808] with length 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x0}
+uint64 low: runtime error: slice bounds out of range [9223372036854775808:3]
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x3}
+uint64 high: runtime error: slice bounds out of range [:9223372036854775808] with capacity 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x2}
+uint64 both: runtime error: slice bounds out of range [:9223372036854775808] with capacity 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x2}
+uint64 low past high: runtime error: slice bounds out of range [9223372036854775808:1]
+	runtime.boundsError{x:-9223372036854775808, y:1, signed:false, code:0x3}
+uint64 max: runtime error: slice bounds out of range [::9223372036854775808] with capacity 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x5}
+uint64 high of max: runtime error: slice bounds out of range [:9223372036854775808:2]
+	runtime.boundsError{x:-9223372036854775808, y:2, signed:false, code:0x6}
+uint64 low of max: runtime error: slice bounds out of range [9223372036854775808:1:]
+	runtime.boundsError{x:-9223372036854775808, y:1, signed:false, code:0x7}
+uint64 array low: runtime error: slice bounds out of range [9223372036854775808:3]
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x3}
+uint64 array high: runtime error: slice bounds out of range [:9223372036854775808] with length 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x1}
+uint64 array max: runtime error: slice bounds out of range [::9223372036854775808] with length 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x4}
+uint64 string low: runtime error: slice bounds out of range [9223372036854775808:4]
+	runtime.boundsError{x:-9223372036854775808, y:4, signed:false, code:0x3}
+uint64 string high: runtime error: slice bounds out of range [:9223372036854775808] with length 4
+	runtime.boundsError{x:-9223372036854775808, y:4, signed:false, code:0x1}
+uint64 string low past high: runtime error: slice bounds out of range [9223372036854775808:1]
+	runtime.boundsError{x:-9223372036854775808, y:1, signed:false, code:0x3}
+uint64 nested: runtime error: index out of range [9223372036854775808] with length 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x0}
+uint64 generic: runtime error: index out of range [9223372036854775808] with length 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x0}
+uint64 generic store: runtime error: index out of range [9223372036854775808] with length 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x0}
+uint64 generic slice: runtime error: slice bounds out of range [:9223372036854775808] with capacity 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x2}
+uint64 generic max: runtime error: slice bounds out of range [::9223372036854775808] with capacity 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x5}
+uint64 generic bytes: runtime error: index out of range [9223372036854775808] with length 4
+	runtime.boundsError{x:-9223372036854775808, y:4, signed:false, code:0x0}
+uint64 two at once: runtime error: index out of range [9223372036854775808] with length 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x0}
+[5 2 3] [1 2 3] [1 2 3 4] [1 2 3]
+uint slice: runtime error: index out of range [9223372036854775813] with length 3
+	runtime.boundsError{x:-9223372036854775803, y:3, signed:false, code:0x0}
+uint array: runtime error: index out of range [9223372036854775813] with length 3
+	runtime.boundsError{x:-9223372036854775803, y:3, signed:false, code:0x0}
+uint named array: runtime error: index out of range [9223372036854775813] with length 4
+	runtime.boundsError{x:-9223372036854775803, y:4, signed:false, code:0x0}
+uint array pointer: runtime error: index out of range [9223372036854775813] with length 3
+	runtime.boundsError{x:-9223372036854775803, y:3, signed:false, code:0x0}
+uint string: runtime error: index out of range [9223372036854775813] with length 4
+	runtime.boundsError{x:-9223372036854775803, y:4, signed:false, code:0x0}
+uint named slice: runtime error: index out of range [9223372036854775813] with length 3
+	runtime.boundsError{x:-9223372036854775803, y:3, signed:false, code:0x0}
+uint named string: runtime error: index out of range [9223372036854775813] with length 3
+	runtime.boundsError{x:-9223372036854775803, y:3, signed:false, code:0x0}
+uint store: runtime error: index out of range [9223372036854775813] with length 3
+	runtime.boundsError{x:-9223372036854775803, y:3, signed:false, code:0x0}
+uint array store: runtime error: index out of range [9223372036854775813] with length 3
+	runtime.boundsError{x:-9223372036854775803, y:3, signed:false, code:0x0}
+uint pointer store: runtime error: index out of range [9223372036854775813] with length 3
+	runtime.boundsError{x:-9223372036854775803, y:3, signed:false, code:0x0}
+uint address: runtime error: index out of range [9223372036854775813] with length 3
+	runtime.boundsError{x:-9223372036854775803, y:3, signed:false, code:0x0}
+uint array address: runtime error: index out of range [9223372036854775813] with length 3
+	runtime.boundsError{x:-9223372036854775803, y:3, signed:false, code:0x0}
+uint low: runtime error: slice bounds out of range [9223372036854775813:3]
+	runtime.boundsError{x:-9223372036854775803, y:3, signed:false, code:0x3}
+uint high: runtime error: slice bounds out of range [:9223372036854775813] with capacity 3
+	runtime.boundsError{x:-9223372036854775803, y:3, signed:false, code:0x2}
+uint both: runtime error: slice bounds out of range [:9223372036854775813] with capacity 3
+	runtime.boundsError{x:-9223372036854775803, y:3, signed:false, code:0x2}
+uint low past high: runtime error: slice bounds out of range [9223372036854775813:1]
+	runtime.boundsError{x:-9223372036854775803, y:1, signed:false, code:0x3}
+uint max: runtime error: slice bounds out of range [::9223372036854775813] with capacity 3
+	runtime.boundsError{x:-9223372036854775803, y:3, signed:false, code:0x5}
+uint high of max: runtime error: slice bounds out of range [:9223372036854775813:2]
+	runtime.boundsError{x:-9223372036854775803, y:2, signed:false, code:0x6}
+uint low of max: runtime error: slice bounds out of range [9223372036854775813:1:]
+	runtime.boundsError{x:-9223372036854775803, y:1, signed:false, code:0x7}
+uint array low: runtime error: slice bounds out of range [9223372036854775813:3]
+	runtime.boundsError{x:-9223372036854775803, y:3, signed:false, code:0x3}
+uint array high: runtime error: slice bounds out of range [:9223372036854775813] with length 3
+	runtime.boundsError{x:-9223372036854775803, y:3, signed:false, code:0x1}
+uint array max: runtime error: slice bounds out of range [::9223372036854775813] with length 3
+	runtime.boundsError{x:-9223372036854775803, y:3, signed:false, code:0x4}
+uint string low: runtime error: slice bounds out of range [9223372036854775813:4]
+	runtime.boundsError{x:-9223372036854775803, y:4, signed:false, code:0x3}
+uint string high: runtime error: slice bounds out of range [:9223372036854775813] with length 4
+	runtime.boundsError{x:-9223372036854775803, y:4, signed:false, code:0x1}
+uint string low past high: runtime error: slice bounds out of range [9223372036854775813:1]
+	runtime.boundsError{x:-9223372036854775803, y:1, signed:false, code:0x3}
+uint nested: runtime error: index out of range [9223372036854775813] with length 3
+	runtime.boundsError{x:-9223372036854775803, y:3, signed:false, code:0x0}
+uint generic: runtime error: index out of range [9223372036854775813] with length 3
+	runtime.boundsError{x:-9223372036854775803, y:3, signed:false, code:0x0}
+uint generic store: runtime error: index out of range [9223372036854775813] with length 3
+	runtime.boundsError{x:-9223372036854775803, y:3, signed:false, code:0x0}
+uint generic slice: runtime error: slice bounds out of range [:9223372036854775813] with capacity 3
+	runtime.boundsError{x:-9223372036854775803, y:3, signed:false, code:0x2}
+uint generic max: runtime error: slice bounds out of range [::9223372036854775813] with capacity 3
+	runtime.boundsError{x:-9223372036854775803, y:3, signed:false, code:0x5}
+uint generic bytes: runtime error: index out of range [9223372036854775813] with length 4
+	runtime.boundsError{x:-9223372036854775803, y:4, signed:false, code:0x0}
+uint two at once: runtime error: index out of range [9223372036854775813] with length 3
+	runtime.boundsError{x:-9223372036854775803, y:3, signed:false, code:0x0}
+[5 2 3] [1 2 3] [1 2 3 4] [1 2 3]
+uintptr slice: runtime error: index out of range [18446744073709551615] with length 3
+	runtime.boundsError{x:-1, y:3, signed:false, code:0x0}
+uintptr array: runtime error: index out of range [18446744073709551615] with length 3
+	runtime.boundsError{x:-1, y:3, signed:false, code:0x0}
+uintptr named array: runtime error: index out of range [18446744073709551615] with length 4
+	runtime.boundsError{x:-1, y:4, signed:false, code:0x0}
+uintptr array pointer: runtime error: index out of range [18446744073709551615] with length 3
+	runtime.boundsError{x:-1, y:3, signed:false, code:0x0}
+uintptr string: runtime error: index out of range [18446744073709551615] with length 4
+	runtime.boundsError{x:-1, y:4, signed:false, code:0x0}
+uintptr named slice: runtime error: index out of range [18446744073709551615] with length 3
+	runtime.boundsError{x:-1, y:3, signed:false, code:0x0}
+uintptr named string: runtime error: index out of range [18446744073709551615] with length 3
+	runtime.boundsError{x:-1, y:3, signed:false, code:0x0}
+uintptr store: runtime error: index out of range [18446744073709551615] with length 3
+	runtime.boundsError{x:-1, y:3, signed:false, code:0x0}
+uintptr array store: runtime error: index out of range [18446744073709551615] with length 3
+	runtime.boundsError{x:-1, y:3, signed:false, code:0x0}
+uintptr pointer store: runtime error: index out of range [18446744073709551615] with length 3
+	runtime.boundsError{x:-1, y:3, signed:false, code:0x0}
+uintptr address: runtime error: index out of range [18446744073709551615] with length 3
+	runtime.boundsError{x:-1, y:3, signed:false, code:0x0}
+uintptr array address: runtime error: index out of range [18446744073709551615] with length 3
+	runtime.boundsError{x:-1, y:3, signed:false, code:0x0}
+uintptr low: runtime error: slice bounds out of range [18446744073709551615:3]
+	runtime.boundsError{x:-1, y:3, signed:false, code:0x3}
+uintptr high: runtime error: slice bounds out of range [:18446744073709551615] with capacity 3
+	runtime.boundsError{x:-1, y:3, signed:false, code:0x2}
+uintptr both: runtime error: slice bounds out of range [:18446744073709551615] with capacity 3
+	runtime.boundsError{x:-1, y:3, signed:false, code:0x2}
+uintptr low past high: runtime error: slice bounds out of range [18446744073709551615:1]
+	runtime.boundsError{x:-1, y:1, signed:false, code:0x3}
+uintptr max: runtime error: slice bounds out of range [::18446744073709551615] with capacity 3
+	runtime.boundsError{x:-1, y:3, signed:false, code:0x5}
+uintptr high of max: runtime error: slice bounds out of range [:18446744073709551615:2]
+	runtime.boundsError{x:-1, y:2, signed:false, code:0x6}
+uintptr low of max: runtime error: slice bounds out of range [18446744073709551615:1:]
+	runtime.boundsError{x:-1, y:1, signed:false, code:0x7}
+uintptr array low: runtime error: slice bounds out of range [18446744073709551615:3]
+	runtime.boundsError{x:-1, y:3, signed:false, code:0x3}
+uintptr array high: runtime error: slice bounds out of range [:18446744073709551615] with length 3
+	runtime.boundsError{x:-1, y:3, signed:false, code:0x1}
+uintptr array max: runtime error: slice bounds out of range [::18446744073709551615] with length 3
+	runtime.boundsError{x:-1, y:3, signed:false, code:0x4}
+uintptr string low: runtime error: slice bounds out of range [18446744073709551615:4]
+	runtime.boundsError{x:-1, y:4, signed:false, code:0x3}
+uintptr string high: runtime error: slice bounds out of range [:18446744073709551615] with length 4
+	runtime.boundsError{x:-1, y:4, signed:false, code:0x1}
+uintptr string low past high: runtime error: slice bounds out of range [18446744073709551615:1]
+	runtime.boundsError{x:-1, y:1, signed:false, code:0x3}
+uintptr nested: runtime error: index out of range [18446744073709551615] with length 3
+	runtime.boundsError{x:-1, y:3, signed:false, code:0x0}
+uintptr generic: runtime error: index out of range [18446744073709551615] with length 3
+	runtime.boundsError{x:-1, y:3, signed:false, code:0x0}
+uintptr generic store: runtime error: index out of range [18446744073709551615] with length 3
+	runtime.boundsError{x:-1, y:3, signed:false, code:0x0}
+uintptr generic slice: runtime error: slice bounds out of range [:18446744073709551615] with capacity 3
+	runtime.boundsError{x:-1, y:3, signed:false, code:0x2}
+uintptr generic max: runtime error: slice bounds out of range [::18446744073709551615] with capacity 3
+	runtime.boundsError{x:-1, y:3, signed:false, code:0x5}
+uintptr generic bytes: runtime error: index out of range [18446744073709551615] with length 4
+	runtime.boundsError{x:-1, y:4, signed:false, code:0x0}
+uintptr two at once: runtime error: index out of range [18446744073709551615] with length 3
+	runtime.boundsError{x:-1, y:3, signed:false, code:0x0}
+[5 2 3] [1 2 3] [1 2 3 4] [1 2 3]
+named slice: runtime error: index out of range [9223372036854775808] with length 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x0}
+named array: runtime error: index out of range [9223372036854775808] with length 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x0}
+named named array: runtime error: index out of range [9223372036854775808] with length 4
+	runtime.boundsError{x:-9223372036854775808, y:4, signed:false, code:0x0}
+named array pointer: runtime error: index out of range [9223372036854775808] with length 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x0}
+named string: runtime error: index out of range [9223372036854775808] with length 4
+	runtime.boundsError{x:-9223372036854775808, y:4, signed:false, code:0x0}
+named named slice: runtime error: index out of range [9223372036854775808] with length 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x0}
+named named string: runtime error: index out of range [9223372036854775808] with length 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x0}
+named store: runtime error: index out of range [9223372036854775808] with length 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x0}
+named array store: runtime error: index out of range [9223372036854775808] with length 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x0}
+named pointer store: runtime error: index out of range [9223372036854775808] with length 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x0}
+named address: runtime error: index out of range [9223372036854775808] with length 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x0}
+named array address: runtime error: index out of range [9223372036854775808] with length 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x0}
+named low: runtime error: slice bounds out of range [9223372036854775808:3]
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x3}
+named high: runtime error: slice bounds out of range [:9223372036854775808] with capacity 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x2}
+named both: runtime error: slice bounds out of range [:9223372036854775808] with capacity 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x2}
+named low past high: runtime error: slice bounds out of range [9223372036854775808:1]
+	runtime.boundsError{x:-9223372036854775808, y:1, signed:false, code:0x3}
+named max: runtime error: slice bounds out of range [::9223372036854775808] with capacity 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x5}
+named high of max: runtime error: slice bounds out of range [:9223372036854775808:2]
+	runtime.boundsError{x:-9223372036854775808, y:2, signed:false, code:0x6}
+named low of max: runtime error: slice bounds out of range [9223372036854775808:1:]
+	runtime.boundsError{x:-9223372036854775808, y:1, signed:false, code:0x7}
+named array low: runtime error: slice bounds out of range [9223372036854775808:3]
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x3}
+named array high: runtime error: slice bounds out of range [:9223372036854775808] with length 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x1}
+named array max: runtime error: slice bounds out of range [::9223372036854775808] with length 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x4}
+named string low: runtime error: slice bounds out of range [9223372036854775808:4]
+	runtime.boundsError{x:-9223372036854775808, y:4, signed:false, code:0x3}
+named string high: runtime error: slice bounds out of range [:9223372036854775808] with length 4
+	runtime.boundsError{x:-9223372036854775808, y:4, signed:false, code:0x1}
+named string low past high: runtime error: slice bounds out of range [9223372036854775808:1]
+	runtime.boundsError{x:-9223372036854775808, y:1, signed:false, code:0x3}
+named nested: runtime error: index out of range [9223372036854775808] with length 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x0}
+named generic: runtime error: index out of range [9223372036854775808] with length 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x0}
+named generic store: runtime error: index out of range [9223372036854775808] with length 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x0}
+named generic slice: runtime error: slice bounds out of range [:9223372036854775808] with capacity 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x2}
+named generic max: runtime error: slice bounds out of range [::9223372036854775808] with capacity 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x5}
+named generic bytes: runtime error: index out of range [9223372036854775808] with length 4
+	runtime.boundsError{x:-9223372036854775808, y:4, signed:false, code:0x0}
+named two at once: runtime error: index out of range [9223372036854775808] with length 3
+	runtime.boundsError{x:-9223372036854775808, y:3, signed:false, code:0x0}
+[5 2 3] [1 2 3] [1 2 3 4] [1 2 3]
+uint8 slice: runtime error: index out of range [200] with length 3
+	runtime.boundsError{x:200, y:3, signed:true, code:0x0}
+uint8 array: runtime error: index out of range [200] with length 3
+	runtime.boundsError{x:200, y:3, signed:true, code:0x0}
+uint8 named array: runtime error: index out of range [200] with length 4
+	runtime.boundsError{x:200, y:4, signed:true, code:0x0}
+uint8 array pointer: runtime error: index out of range [200] with length 3
+	runtime.boundsError{x:200, y:3, signed:true, code:0x0}
+uint8 string: runtime error: index out of range [200] with length 4
+	runtime.boundsError{x:200, y:4, signed:true, code:0x0}
+uint8 named slice: runtime error: index out of range [200] with length 3
+	runtime.boundsError{x:200, y:3, signed:true, code:0x0}
+uint8 named string: runtime error: index out of range [200] with length 3
+	runtime.boundsError{x:200, y:3, signed:true, code:0x0}
+uint8 store: runtime error: index out of range [200] with length 3
+	runtime.boundsError{x:200, y:3, signed:true, code:0x0}
+uint8 array store: runtime error: index out of range [200] with length 3
+	runtime.boundsError{x:200, y:3, signed:true, code:0x0}
+uint8 pointer store: runtime error: index out of range [200] with length 3
+	runtime.boundsError{x:200, y:3, signed:true, code:0x0}
+uint8 address: runtime error: index out of range [200] with length 3
+	runtime.boundsError{x:200, y:3, signed:true, code:0x0}
+uint8 array address: runtime error: index out of range [200] with length 3
+	runtime.boundsError{x:200, y:3, signed:true, code:0x0}
+uint8 low: runtime error: slice bounds out of range [200:3]
+	runtime.boundsError{x:200, y:3, signed:true, code:0x3}
+uint8 high: runtime error: slice bounds out of range [:200] with capacity 3
+	runtime.boundsError{x:200, y:3, signed:true, code:0x2}
+uint8 both: runtime error: slice bounds out of range [:200] with capacity 3
+	runtime.boundsError{x:200, y:3, signed:true, code:0x2}
+uint8 low past high: runtime error: slice bounds out of range [200:1]
+	runtime.boundsError{x:200, y:1, signed:true, code:0x3}
+uint8 max: runtime error: slice bounds out of range [::200] with capacity 3
+	runtime.boundsError{x:200, y:3, signed:true, code:0x5}
+uint8 high of max: runtime error: slice bounds out of range [:200:2]
+	runtime.boundsError{x:200, y:2, signed:true, code:0x6}
+uint8 low of max: runtime error: slice bounds out of range [200:1:]
+	runtime.boundsError{x:200, y:1, signed:true, code:0x7}
+uint8 array low: runtime error: slice bounds out of range [200:3]
+	runtime.boundsError{x:200, y:3, signed:true, code:0x3}
+uint8 array high: runtime error: slice bounds out of range [:200] with length 3
+	runtime.boundsError{x:200, y:3, signed:true, code:0x1}
+uint8 array max: runtime error: slice bounds out of range [::200] with length 3
+	runtime.boundsError{x:200, y:3, signed:true, code:0x4}
+uint8 string low: runtime error: slice bounds out of range [200:4]
+	runtime.boundsError{x:200, y:4, signed:true, code:0x3}
+uint8 string high: runtime error: slice bounds out of range [:200] with length 4
+	runtime.boundsError{x:200, y:4, signed:true, code:0x1}
+uint8 string low past high: runtime error: slice bounds out of range [200:1]
+	runtime.boundsError{x:200, y:1, signed:true, code:0x3}
+uint8 nested: runtime error: index out of range [200] with length 3
+	runtime.boundsError{x:200, y:3, signed:true, code:0x0}
+uint8 generic: runtime error: index out of range [200] with length 3
+	runtime.boundsError{x:200, y:3, signed:true, code:0x0}
+uint8 generic store: runtime error: index out of range [200] with length 3
+	runtime.boundsError{x:200, y:3, signed:true, code:0x0}
+uint8 generic slice: runtime error: slice bounds out of range [:200] with capacity 3
+	runtime.boundsError{x:200, y:3, signed:true, code:0x2}
+uint8 generic max: runtime error: slice bounds out of range [::200] with capacity 3
+	runtime.boundsError{x:200, y:3, signed:true, code:0x5}
+uint8 generic bytes: runtime error: index out of range [200] with length 4
+	runtime.boundsError{x:200, y:4, signed:true, code:0x0}
+uint8 two at once: runtime error: index out of range [200] with length 3
+	runtime.boundsError{x:200, y:3, signed:true, code:0x0}
+[5 2 3] [1 2 3] [1 2 3 4] [1 2 3]
+named uint8 slice: runtime error: index out of range [3] with length 3
+	runtime.boundsError{x:3, y:3, signed:true, code:0x0}
+named uint8 array: runtime error: index out of range [3] with length 3
+	runtime.boundsError{x:3, y:3, signed:true, code:0x0}
+4
+named uint8 named array finished
+named uint8 named array: <nil>
+	<nil>
+named uint8 array pointer: runtime error: index out of range [3] with length 3
+	runtime.boundsError{x:3, y:3, signed:true, code:0x0}
+121
+named uint8 string finished
+named uint8 string: <nil>
+	<nil>
+named uint8 named slice: runtime error: index out of range [3] with length 3
+	runtime.boundsError{x:3, y:3, signed:true, code:0x0}
+named uint8 named string: runtime error: index out of range [3] with length 3
+	runtime.boundsError{x:3, y:3, signed:true, code:0x0}
+named uint8 store: runtime error: index out of range [3] with length 3
+	runtime.boundsError{x:3, y:3, signed:true, code:0x0}
+named uint8 array store: runtime error: index out of range [3] with length 3
+	runtime.boundsError{x:3, y:3, signed:true, code:0x0}
+named uint8 pointer store: runtime error: index out of range [3] with length 3
+	runtime.boundsError{x:3, y:3, signed:true, code:0x0}
+named uint8 address: runtime error: index out of range [3] with length 3
+	runtime.boundsError{x:3, y:3, signed:true, code:0x0}
+named uint8 array address: runtime error: index out of range [3] with length 3
+	runtime.boundsError{x:3, y:3, signed:true, code:0x0}
+[]
+named uint8 low finished
+named uint8 low: <nil>
+	<nil>
+[1 2 3]
+named uint8 high finished
+named uint8 high: <nil>
+	<nil>
+[]
+named uint8 both finished
+named uint8 both: <nil>
+	<nil>
+named uint8 low past high: runtime error: slice bounds out of range [3:1]
+	runtime.boundsError{x:3, y:1, signed:true, code:0x3}
+[1]
+named uint8 max finished
+named uint8 max: <nil>
+	<nil>
+named uint8 high of max: runtime error: slice bounds out of range [:3:2]
+	runtime.boundsError{x:3, y:2, signed:true, code:0x6}
+named uint8 low of max: runtime error: slice bounds out of range [3:1:]
+	runtime.boundsError{x:3, y:1, signed:true, code:0x7}
+[]
+named uint8 array low finished
+named uint8 array low: <nil>
+	<nil>
+[1 2 3]
+named uint8 array high finished
+named uint8 array high: <nil>
+	<nil>
+[1]
+named uint8 array max finished
+named uint8 array max: <nil>
+	<nil>
+y
+named uint8 string low finished
+named uint8 string low: <nil>
+	<nil>
+hé
+named uint8 string high finished
+named uint8 string high: <nil>
+	<nil>
+named uint8 string low past high: runtime error: slice bounds out of range [3:1]
+	runtime.boundsError{x:3, y:1, signed:true, code:0x3}
+named uint8 nested: runtime error: index out of range [3] with length 3
+	runtime.boundsError{x:3, y:3, signed:true, code:0x0}
+named uint8 generic: runtime error: index out of range [3] with length 3
+	runtime.boundsError{x:3, y:3, signed:true, code:0x0}
+named uint8 generic store: runtime error: index out of range [3] with length 3
+	runtime.boundsError{x:3, y:3, signed:true, code:0x0}
+[]
+named uint8 generic slice finished
+named uint8 generic slice: <nil>
+	<nil>
+[1]
+named uint8 generic max finished
+named uint8 generic max: <nil>
+	<nil>
+121 121
+named uint8 generic bytes finished
+named uint8 generic bytes: <nil>
+	<nil>
+named uint8 two at once: runtime error: index out of range [3] with length 3
+	runtime.boundsError{x:3, y:3, signed:true, code:0x0}
+[5 2 3] [1 2 3] [1 2 3 4] [1 2 3]
+uint32 slice: runtime error: index out of range [4294967295] with length 3
+	runtime.boundsError{x:4294967295, y:3, signed:true, code:0x0}
+uint32 array: runtime error: index out of range [4294967295] with length 3
+	runtime.boundsError{x:4294967295, y:3, signed:true, code:0x0}
+uint32 named array: runtime error: index out of range [4294967295] with length 4
+	runtime.boundsError{x:4294967295, y:4, signed:true, code:0x0}
+uint32 array pointer: runtime error: index out of range [4294967295] with length 3
+	runtime.boundsError{x:4294967295, y:3, signed:true, code:0x0}
+uint32 string: runtime error: index out of range [4294967295] with length 4
+	runtime.boundsError{x:4294967295, y:4, signed:true, code:0x0}
+uint32 named slice: runtime error: index out of range [4294967295] with length 3
+	runtime.boundsError{x:4294967295, y:3, signed:true, code:0x0}
+uint32 named string: runtime error: index out of range [4294967295] with length 3
+	runtime.boundsError{x:4294967295, y:3, signed:true, code:0x0}
+uint32 store: runtime error: index out of range [4294967295] with length 3
+	runtime.boundsError{x:4294967295, y:3, signed:true, code:0x0}
+uint32 array store: runtime error: index out of range [4294967295] with length 3
+	runtime.boundsError{x:4294967295, y:3, signed:true, code:0x0}
+uint32 pointer store: runtime error: index out of range [4294967295] with length 3
+	runtime.boundsError{x:4294967295, y:3, signed:true, code:0x0}
+uint32 address: runtime error: index out of range [4294967295] with length 3
+	runtime.boundsError{x:4294967295, y:3, signed:true, code:0x0}
+uint32 array address: runtime error: index out of range [4294967295] with length 3
+	runtime.boundsError{x:4294967295, y:3, signed:true, code:0x0}
+uint32 low: runtime error: slice bounds out of range [4294967295:3]
+	runtime.boundsError{x:4294967295, y:3, signed:true, code:0x3}
+uint32 high: runtime error: slice bounds out of range [:4294967295] with capacity 3
+	runtime.boundsError{x:4294967295, y:3, signed:true, code:0x2}
+uint32 both: runtime error: slice bounds out of range [:4294967295] with capacity 3
+	runtime.boundsError{x:4294967295, y:3, signed:true, code:0x2}
+uint32 low past high: runtime error: slice bounds out of range [4294967295:1]
+	runtime.boundsError{x:4294967295, y:1, signed:true, code:0x3}
+uint32 max: runtime error: slice bounds out of range [::4294967295] with capacity 3
+	runtime.boundsError{x:4294967295, y:3, signed:true, code:0x5}
+uint32 high of max: runtime error: slice bounds out of range [:4294967295:2]
+	runtime.boundsError{x:4294967295, y:2, signed:true, code:0x6}
+uint32 low of max: runtime error: slice bounds out of range [4294967295:1:]
+	runtime.boundsError{x:4294967295, y:1, signed:true, code:0x7}
+uint32 array low: runtime error: slice bounds out of range [4294967295:3]
+	runtime.boundsError{x:4294967295, y:3, signed:true, code:0x3}
+uint32 array high: runtime error: slice bounds out of range [:4294967295] with length 3
+	runtime.boundsError{x:4294967295, y:3, signed:true, code:0x1}
+uint32 array max: runtime error: slice bounds out of range [::4294967295] with length 3
+	runtime.boundsError{x:4294967295, y:3, signed:true, code:0x4}
+uint32 string low: runtime error: slice bounds out of range [4294967295:4]
+	runtime.boundsError{x:4294967295, y:4, signed:true, code:0x3}
+uint32 string high: runtime error: slice bounds out of range [:4294967295] with length 4
+	runtime.boundsError{x:4294967295, y:4, signed:true, code:0x1}
+uint32 string low past high: runtime error: slice bounds out of range [4294967295:1]
+	runtime.boundsError{x:4294967295, y:1, signed:true, code:0x3}
+uint32 nested: runtime error: index out of range [4294967295] with length 3
+	runtime.boundsError{x:4294967295, y:3, signed:true, code:0x0}
+uint32 generic: runtime error: index out of range [4294967295] with length 3
+	runtime.boundsError{x:4294967295, y:3, signed:true, code:0x0}
+uint32 generic store: runtime error: index out of range [4294967295] with length 3
+	runtime.boundsError{x:4294967295, y:3, signed:true, code:0x0}
+uint32 generic slice: runtime error: slice bounds out of range [:4294967295] with capacity 3
+	runtime.boundsError{x:4294967295, y:3, signed:true, code:0x2}
+uint32 generic max: runtime error: slice bounds out of range [::4294967295] with capacity 3
+	runtime.boundsError{x:4294967295, y:3, signed:true, code:0x5}
+uint32 generic bytes: runtime error: index out of range [4294967295] with length 4
+	runtime.boundsError{x:4294967295, y:4, signed:true, code:0x0}
+uint32 two at once: runtime error: index out of range [4294967295] with length 3
+	runtime.boundsError{x:4294967295, y:3, signed:true, code:0x0}
+[5 2 3] [1 2 3] [1 2 3 4] [1 2 3]
+2
+inside slice finished
+inside slice: <nil>
+	<nil>
+2
+inside array finished
+inside array: <nil>
+	<nil>
+2
+inside named array finished
+inside named array: <nil>
+	<nil>
+2
+inside array pointer finished
+inside array pointer: <nil>
+	<nil>
+195
+inside string finished
+inside string: <nil>
+	<nil>
+2
+inside named slice finished
+inside named slice: <nil>
+	<nil>
+98
+inside named string finished
+inside named string: <nil>
+	<nil>
+inside store finished
+inside store: <nil>
+	<nil>
+inside array store finished
+inside array store: <nil>
+	<nil>
+inside pointer store finished
+inside pointer store: <nil>
+	<nil>
+7
+inside address finished
+inside address: <nil>
+	<nil>
+10
+inside array address finished
+inside array address: <nil>
+	<nil>
+[7 3]
+inside low finished
+inside low: <nil>
+	<nil>
+[1]
+inside high finished
+inside high: <nil>
+	<nil>
+[]
+inside both finished
+inside both: <nil>
+	<nil>
+[]
+inside low past high finished
+inside low past high: <nil>
+	<nil>
+[1]
+inside max finished
+inside max: <nil>
+	<nil>
+[1]
+inside high of max finished
+inside high of max: <nil>
+	<nil>
+[]
+inside low of max finished
+inside low of max: <nil>
+	<nil>
+[10 3]
+inside array low finished
+inside array low: <nil>
+	<nil>
+[1]
+inside array high finished
+inside array high: <nil>
+	<nil>
+[1]
+inside array max finished
+inside array max: <nil>
+	<nil>
+éy
+inside string low finished
+inside string low: <nil>
+	<nil>
+h
+inside string high finished
+inside string high: <nil>
+	<nil>
+
+inside string low past high finished
+inside string low past high: <nil>
+	<nil>
+7
+inside nested finished
+inside nested: <nil>
+	<nil>
+7
+inside generic finished
+inside generic: <nil>
+	<nil>
+inside generic store finished
+inside generic store: <nil>
+	<nil>
+[]
+inside generic slice finished
+inside generic slice: <nil>
+	<nil>
+[1]
+inside generic max finished
+inside generic max: <nil>
+	<nil>
+195 195
+inside generic bytes finished
+inside generic bytes: <nil>
+	<nil>
+inside two at once finished
+inside two at once: <nil>
+	<nil>
+[5 6 3] [1 10 3] [1 2 3 4] [1 2 3]
+int: runtime error: index out of range [-1]
+	runtime.boundsError{x:-1, y:3, signed:true, code:0x0}
+int8: runtime error: index out of range [-5]
+	runtime.boundsError{x:-5, y:3, signed:true, code:0x0}
+int32: runtime error: slice bounds out of range [9:3]
+	runtime.boundsError{x:9, y:3, signed:true, code:0x3}
+mixed: runtime error: slice bounds out of range [2:1]
+	runtime.boundsError{x:2, y:1, signed:true, code:0x3}
+mixed the other way: runtime error: slice bounds out of range [2:1]
+	runtime.boundsError{x:2, y:1, signed:true, code:0x3}
+make: runtime error: makeslice: len out of range
+	"makeslice: len out of range"
+make with a capacity: runtime error: makeslice: cap out of range
+	"makeslice: cap out of range"

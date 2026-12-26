@@ -22,7 +22,7 @@ use gort::prelude::*;
 mod main_go;
 pub use main_go::*;
 #[path = "types.rs"]
-mod __types_go;
+pub mod __types_go;
 
 // The package's unnamed types, which reflect finds by their strings
 // (gort::abi::typelinks).
@@ -30,24 +30,10 @@ gort::type_links![
     Ptr<Binary>,
     Ptr<Parser>,
     Ptr<SyntaxError>,
-    gort::Func<dyn Fn() + Send + Sync>,
-    gort::Func<dyn Fn() -> (Node, error) + Send + Sync>,
-    gort::Func<dyn Fn() -> Token + Send + Sync>,
-    gort::Func<dyn Fn(GoString) -> (Node, error) + Send + Sync>,
-    gort::Func<dyn Fn(GoString) -> gort::Slice<Token> + Send + Sync>,
-    gort::Func<dyn Fn(GoString, Variadic<Iface>) -> (isize, error) + Send + Sync>,
-    gort::Func<dyn Fn(GoString, Variadic<Iface>) -> GoString + Send + Sync>,
-    gort::Func<dyn Fn(GoString, i32) -> bool + Send + Sync>,
-    gort::Func<dyn Fn(GoString, isize) -> (f64, error) + Send + Sync>,
-    gort::Func<dyn Fn(GoString, u8) -> isize + Send + Sync>,
-    gort::Func<dyn Fn(f64, u8, isize, isize) -> GoString + Send + Sync>,
+    gort::Func<dyn Fn() -> GoString + Send + Sync>,
     gort::Func<dyn Fn(gort::Map<GoString, f64>) -> f64 + Send + Sync>,
-    gort::Func<dyn Fn(isize) -> (Node, error) + Send + Sync>,
-    gort::Map<GoString, f64>,
     gort::Map<GoString, isize>,
     gort::Slice<GoString>,
-    gort::Slice<Iface>,
-    gort::Slice<Token>,
 ];
 
 /// The package initializer: the imported packages', then the

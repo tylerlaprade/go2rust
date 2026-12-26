@@ -1,0 +1,87 @@
+main.box[main.other[html/template.HTML]·5] main.chain[main.local[int]·6] main.chain[main.local[html/template.HTML]·6]
+main.box[struct { A int "q\"b\\s\tt\a\x01\x7f"; main.b int "é é \u00a0 😀 \U000e0001 \u200b" }] | box[struct { A int "q\"b\\s\tt\a\x01\x7f"; main.b int "é é \u00a0 😀 \U000e0001 \u200b" }] | main
+struct { b int "é é \u00a0 😀 \U000e0001 \u200b" } |  | 
+"k:\"a\\u00e9\" \a\u00a0\x7f́" "aé"
+chan (<-chan template.HTML) |  | 
+interface conversion: int is not interface { Send(chan (<-chan template.HTML)) }: missing method Send
+main.box[html/template.HTML] | box[html/template.HTML] | main
+atomic.Pointer[html/template.HTML] | Pointer[html/template.HTML] | sync/atomic
+*atomic.Pointer[html/template.HTML] |  | 
+unique.Handle[html/template.HTML] | Handle[html/template.HTML] | unique
+main.box[main.box[html/template.HTML]] | box[main.box[html/template.HTML]] | main
+main.box[sync/atomic.Pointer[html/template.HTML]] | box[sync/atomic.Pointer[html/template.HTML]] | main
+main.pair[math/rand/v2.PCG,*math/rand/v2.Rand] | pair[math/rand/v2.PCG,*math/rand/v2.Rand] | main
+main.pair[string,interface {}] | pair[string,interface {}] | main
+main.box[error] | box[error] | main
+main.box[[]uint8] | box[[]uint8] | main
+main.box[int32] | box[int32] | main
+main.box[[]uint8] | box[[]uint8] | main
+main.box[unsafe.Pointer] | box[unsafe.Pointer] | main
+main.box[uintptr] | box[uintptr] | main
+main.box[[3]html/template.HTML] | box[[3]html/template.HTML] | main
+main.box[map[html/template.HTML][]html/template.JS] | box[map[html/template.HTML][]html/template.JS] | main
+main.box[func(html/template.HTML, ...html/template.JS)] | box[func(html/template.HTML, ...html/template.JS)] | main
+main.box[func(int, string) (html/template.HTML, error)] | box[func(int, string) (html/template.HTML, error)] | main
+main.box[func() html/template.HTML] | box[func() html/template.HTML] | main
+main.box[func(func(html/template.HTML) bool)] | box[func(func(html/template.HTML) bool)] | main
+main.box[iter.Seq[html/template.HTML]] | box[iter.Seq[html/template.HTML]] | main
+main.box[iter.Seq2[html/template.HTML,int]] | box[iter.Seq2[html/template.HTML,int]] | main
+main.box[chan html/template.HTML] | box[chan html/template.HTML] | main
+main.box[<-chan html/template.HTML] | box[<-chan html/template.HTML] | main
+main.box[chan<- html/template.HTML] | box[chan<- html/template.HTML] | main
+main.box[chan (<-chan html/template.HTML)] | box[chan (<-chan html/template.HTML)] | main
+main.box[struct {}] | box[struct {}] | main
+main.box[interface {}] | box[interface {}] | main
+main.box[struct { main.a html/template.HTML; B int "json:\"b\""; main._ int; main.c struct { main.d int } }] | box[struct { main.a html/template.HTML; B int "json:\"b\""; main._ int; main.c struct { main.d int } }] | main
+main.box[struct { html/template.HTML; *strings.Builder; main.Num }] | box[struct { html/template.HTML; *strings.Builder; main.Num }] | main
+main.box[struct { Int = int }] | box[struct { Int = int }] | main
+main.box[struct { main.int = int }] | box[struct { main.int = int }] | main
+main.box[struct { main.error = error }] | box[struct { main.error = error }] | main
+main.box[struct { main.box = main.box[int] }] | box[struct { main.box = main.box[int] }] | main
+main.box[struct { main.box = *main.box[html/template.HTML] }] | box[struct { main.box = *main.box[html/template.HTML] }] | main
+main.box[struct { Alias = example.com/x/q.Q }] | box[struct { Alias = example.com/x/q.Q }] | main
+q.Box[struct { Alias = example.com/x/q.Q; example.com/x/q.lower = example.com/x/q.Q; example.com/x/q.Q }] | Box[struct { Alias = example.com/x/q.Q; example.com/x/q.lower = example.com/x/q.Q; example.com/x/q.Q }] | example.com/x/q
+main.box[main.M] | box[main.M] | main
+main.box[main.C[html/template.HTML]] | box[main.C[html/template.HTML]] | main
+main.box[interface { Abe(int) int; Zed(); main.do(html/template.HTML) error }] | box[interface { Abe(int) int; Zed(); main.do(html/template.HTML) error }] | main
+main.box[example.com/x/q.I] | box[example.com/x/q.I] | main
+main.box[interface { Pub(example.com/x/q.Q) example.com/x/q.hidden; example.com/x/q.priv(...example.com/x/q.Q) }] | box[interface { Pub(example.com/x/q.Q) example.com/x/q.hidden; example.com/x/q.priv(...example.com/x/q.Q) }] | main
+main.box[example.com/x/dot%2ev2.D] | box[example.com/x/dot%2ev2.D] | main
+dot.D | D | example.com/x/dot.v2
+dot.G[example.com/x/dot%2ev2.D] | G[example.com/x/dot%2ev2.D] | example.com/x/dot.v2
+main.box[example.com/x/dot%2ev2.G[*example.com/x/dot%2ev2.D]] | box[example.com/x/dot%2ev2.G[*example.com/x/dot%2ev2.D]] | main
+main.list[html/template.HTML] | list[html/template.HTML] | main
+main.fn[html/template.HTML] | fn[html/template.HTML] | main
+struct { a main.box[html/template.HTML] } |  | 
+map[template.HTML]main.box[html/template.HTML] |  | 
+main.box[reflect.Value] | box[reflect.Value] | main
+main.box[main.Num] | box[main.Num] | main
+main.local | local | main
+main.box[main.local·11] | box[main.local·11] | main
+main.gen[main.local·11] | gen[main.local·11] | main
+main.box[*main.gen[html/template.HTML]·13] | box[*main.gen[html/template.HTML]·13] | main
+main.box[struct { main.local = main.local·11 }] | box[struct { main.local = main.local·11 }] | main
+main.box[main.local·14] | box[main.local·14] | main
+main.box[main.local·15] | box[main.local·15] | main
+main.own[int] | own[int] | main
+main.box[main.own[int]·8] | box[main.own[int]·8] | main
+main.gen[int;string] | gen[int;string] | main
+main.box[main.gen[int;html/template.HTML]·9] | box[main.gen[int;html/template.HTML]·9] | main
+main.own[html/template.HTML] | own[html/template.HTML] | main
+main.box[main.own[html/template.HTML]·8] | box[main.own[html/template.HTML]·8] | main
+main.gen[html/template.HTML;string] | gen[html/template.HTML;string] | main
+main.box[main.gen[html/template.HTML;html/template.HTML]·9] | box[main.gen[html/template.HTML;html/template.HTML]·9] | main
+main.own[main.local·11] | own[main.local·11] | main
+main.box[main.own[main.local·11]·8] | box[main.own[main.local·11]·8] | main
+main.gen[main.local·11;string] | gen[main.local·11;string] | main
+main.box[main.gen[main.local·11;html/template.HTML]·9] | box[main.gen[main.local·11;html/template.HTML]·9] | main
+q.Box[example.com/x/q.hidden]
+q.Box[struct { example.com/x/q.a int; example.com/x/q._ int }]
+q.Box[*example.com/x/q.Q]
+struct { a q.hidden }
+interface conversion: interface {} is main.box[html/template.HTML], not main.box[string]
+interface conversion: main.box[html/template.HTML] is not main.M: missing method Do
+interface conversion: main.box[html/template.HTML] is not main.C[html/template.HTML]: missing method Do
+runtime error: hash of unhashable type main.box[[]html/template.HTML]
+func(main.box[html/template.HTML]) template.HTML true
+main.box[html/template.HTML]{v:"x"}

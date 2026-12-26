@@ -77,7 +77,7 @@ pub fn child() {
         gort::sched::run_main(|| {
             let file = std::fs::File::options().read(true).custom_flags(FILE_FLAG_OVERLAPPED).open(std::env::current_exe().unwrap()).unwrap();
             runtime_pollServerInit();
-            let (context, err) = runtime_pollOpen(file.as_raw_handle() as usize);
+            let (context, err) = runtime_pollOpen(gort::Uintptr(file.as_raw_handle() as usize));
             assert_eq!(err, 0);
             let read = b'r' as isize;
             runtime_pollSetDeadline(context, 100_000_000, read);
@@ -178,13 +178,11 @@ fn check_child(arg: &str, code: i32, message: &str) {
 }
 
 pub fn missing_crash_lines() {
-    use gort::lines::{panic_traceback, traceback, GoFrame};
-    let frame = GoFrame { function: "main.main", file: "main.go", line: 7 };
-    let missing = GoFrame { line: 0, ..frame };
-    assert_eq!(panic_traceback(&[frame]), traceback(&[frame]));
-    assert!(!traceback(&[missing]).contains("column numbers"));
-    let report = panic_traceback(&[missing, frame, missing]);
+    use gort::lines::explain_missing_lines;
+    let known = "goroutine 1 [running]:\nmain.main()\n\tmain.go:7\n";
+    let missing = "main.f()\n\t?:0\n";
+    assert_eq!(explain_missing_lines(known.to_string()), known);
+    let report = explain_missing_lines(format!("{known}{missing}{missing}"));
     assert_eq!(report.matches("column numbers").count(), 1);
-    assert!(report.contains("?:0"));
-    assert!(report.contains("main.go:7"));
+    assert!(report.starts_with(&format!("{known}{missing}{missing}")));
 }

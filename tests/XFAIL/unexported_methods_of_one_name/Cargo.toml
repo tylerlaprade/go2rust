@@ -1,0 +1,23 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/example_lib",
+    "vendor/go2rust_stdlib_stubs",
+]
+
+[package]
+name = "unexported_methods_of_one_name"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "unexported_methods_of_one_name"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+example_lib = { path = "vendor/example_lib" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }

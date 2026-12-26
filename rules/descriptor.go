@@ -3,10 +3,12 @@ package rules
 import (
 	"fmt"
 	"go/ast"
+	"go/token"
 	"go/types"
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"go2rust/facts"
 )
@@ -43,17 +45,24 @@ func (e *Emitter) metadataHeader(n *types.Named) string {
 	return fmt.Sprintf("%s, %q, %s, %s%s", e.descriptorName(n), descriptorPkgPath(n), e.goSize(n), compare, originalName(e.objName(n.Obj()), n.Obj().Name()))
 }
 
-func (e *Emitter) fieldRow(st *types.Struct, i int) string {
+// fieldRow describes a field of the defined type n's struct. An
+// unexported name belongs to the package that declares the field, which
+// is another than n's when n is defined from another package's struct.
+func (e *Emitter) fieldRow(n *types.Named, st *types.Struct, i int) string {
 	f := st.Field(i)
+	home := ""
+	if p := packagePath(f.Pkg()); !f.Exported() && p != descriptorPkgPath(n) {
+		home = "(" + strconv.Quote(p) + ")"
+	}
 	name := fieldIdent(st, i)
 	tag := ""
 	if st.Tag(i) != "" {
-		tag = " => " + strconv.Quote(st.Tag(i))
+		tag = " => " + tagLit(st, i)
 	}
 	if f.Name() == "_" {
-		return fmt.Sprintf("        [blank %s: %s%s],\n", name, e.rustType(f.Type()), tag)
+		return fmt.Sprintf("        [blank%s %s: %s%s],\n", home, name, e.rustType(f.Type()), tag)
 	}
-	visibility := "private"
+	visibility := "private" + home
 	if f.Exported() {
 		visibility = "exported"
 	}
@@ -95,10 +104,18 @@ func (e *Emitter) goTypeImpls(n *types.Named) string {
 		}
 		return strconv.Quote(dynamicKey(a)) < strconv.Quote(dynamicKey(b))
 	})
+	set := make([]*types.Func, len(methods))
+	for i, sel := range methods {
+		set[i] = sel.Obj().(*types.Func)
+	}
 	var b strings.Builder
-	for _, sel := range methods {
-		m := sel.Obj()
-		b.WriteString(e.methodRow(sel, values.Lookup(m.Pkg(), m.Name())))
+	for i, sel := range methods {
+		m := set[i]
+		name := methodIdent(m, set)
+		if len(sel.Index()) == 1 {
+			name = memberIdent(m.Name())
+		}
+		b.WriteString(e.methodRow(sel, values.Lookup(m.Pkg(), m.Name()), name))
 	}
 	return b.String()
 }
@@ -112,10 +129,10 @@ func describedMethod(m *types.Func) bool {
 
 func opaqueMethod(m *types.Func) bool {
 	sig := m.Type().(*types.Signature)
-	return sig.Params().Len() > 12 || sig.Results().Len() > 12
+	return sig.Params().Len() > 31 || sig.Results().Len() > 12
 }
 
-func (e *Emitter) methodRow(ptr, value *types.Selection) string {
+func (e *Emitter) methodRow(ptr, value *types.Selection, name string) string {
 	m := ptr.Obj().(*types.Func)
 	sig := m.Type().(*types.Signature)
 	var params, args []string
@@ -137,39 +154,88 @@ func (e *Emitter) methodRow(ptr, value *types.Selection) string {
 	if opaqueMethod(m) {
 		kind += " [opaque]"
 	}
-	name := memberIdent(m.Name())
 	return fmt.Sprintf("    %s %s%s(%s) -> %s = %q%s;\n", kind, name, originalName(name, m.Name()), strings.Join(params, ", "), e.tupleType(sig.Results()), dynamicKey(m), path)
 }
 
 // descriptorName is the name %T and reflect print for a named type, as a
 // Rust expression: main.Pair[string,int] for an instance of a generic
 // type, spelled by a closure the runtime calls when it first describes
-// the instance.
+// the instance. A type declared in a function has gc's number at the end,
+// which only the names of generic types' instances show.
 func (e *Emitter) descriptorName(n *types.Named) string {
+	base, number := e.definedName(n), ""
+	if i := localTypeNumber(n.Obj()); i > 0 {
+		number = fmt.Sprintf("·%d", i+e.blankTypesBefore(n.Obj()))
+	}
 	tps := facts.TypeParamsOf(n)
 	if len(tps) == 0 {
-		return fmt.Sprintf("%q", e.reflectName(n))
+		return strconv.Quote(base + number)
 	}
 	var args []string
 	for _, tp := range tps {
-		args = append(args, fmt.Sprintf("<%s as GoType>::go_type().name", tparamName(tp)))
-	}
-	base := e.reflectName(n)
-	if i := strings.Index(base, "["); i >= 0 {
-		base = base[:i]
+		args = append(args, "gort::link_name::<"+tparamName(tp)+">()")
 	}
 	// A generic type declared in a generic function: the function's
 	// type arguments, then its own, as gc names it (main.T[int;string]).
 	if outer := len(tps) - n.TypeParams().Len(); outer > 0 && n.TypeParams().Len() > 0 {
-		return fmt.Sprintf("|| format!(\"%s[{};{}]\", [%s].join(\",\"), [%s].join(\",\"))", base, strings.Join(args[:outer], ", "), strings.Join(args[outer:], ", "))
+		return fmt.Sprintf("|| format!(\"%s[{};{}]%s\", [%s].join(\",\"), [%s].join(\",\"))", base, number, strings.Join(args[:outer], ", "), strings.Join(args[outer:], ", "))
 	}
-	return fmt.Sprintf("|| format!(\"%s[{}]\", [%s].join(\",\"))", base, strings.Join(args, ", "))
+	return fmt.Sprintf("|| format!(\"%s[{}]%s\", [%s].join(\",\"))", base, number, strings.Join(args, ", "))
+}
+
+// blankTypesBefore counts the types named _ that the package's functions
+// declare before o. gc numbers those too, and no scope lists them.
+func (e *Emitter) blankTypesBefore(o *types.TypeName) int {
+	file := func(at token.Pos) int {
+		i := 0
+		for f := range e.pkg.Scope().Children() {
+			if f.Contains(at) {
+				break
+			}
+			i++
+		}
+		return i
+	}
+	n := 0
+	for id, def := range e.facts.Types.Defs {
+		t, ok := def.(*types.TypeName)
+		if id.Name != "_" || !ok || t.IsAlias() || !e.inFunction(id) {
+			continue
+		}
+		if _, param := t.Type().(*types.TypeParam); param {
+			continue
+		}
+		if in, its := file(id.Pos()), file(o.Pos()); in < its || in == its && id.Pos() < o.Pos() {
+			n++
+		}
+	}
+	return n
+}
+
+func (e *Emitter) inFunction(n ast.Node) bool {
+	for f := range e.facts.Funcs {
+		if f.Pos() <= n.Pos() && n.Pos() < f.End() {
+			return true
+		}
+	}
+	return false
+}
+
+// definedName is a defined type's name after its package's: main.Pair.
+func (e *Emitter) definedName(n *types.Named) string {
+	if n.Obj().Pkg() == nil {
+		return n.Obj().Name()
+	}
+	return n.Obj().Pkg().Name() + "." + n.Obj().Name()
 }
 
 // descriptorPkgPath is reflect's PkgPath of a named type: "main" for a
 // type of package main, "" for a predeclared one.
 func descriptorPkgPath(n *types.Named) string {
-	p := n.Obj().Pkg()
+	return packagePath(n.Obj().Pkg())
+}
+
+func packagePath(p *types.Package) string {
 	switch {
 	case p == nil:
 		return ""
@@ -190,7 +256,7 @@ func wrapperName(typeName, ptr, method string) string {
 // methodWrapper writes the function an interface calls for one method:
 // it takes the receiver out of the box, follows embedded fields for a
 // promoted method, and calls the method.
-func (e *Emitter) methodWrapper(sel *types.Selection, rustSelf, ptr, name, tparams, args string) (string, string) {
+func (e *Emitter) methodWrapper(sel *types.Selection, wrapper, rustSelf, tparams string) (string, string) {
 	m := sel.Obj().(*types.Func)
 	sig := m.Type().(*types.Signature)
 	var ps, as, ts []string
@@ -204,7 +270,7 @@ func (e *Emitter) methodWrapper(sel *types.Selection, rustSelf, ptr, name, tpara
 	res := e.tupleType(sig.Results())
 	fnType := fmt.Sprintf("fn(gort::Receiver%s) -> %s", prefixComma(ts), res)
 	body := e.selectedCall(sel, nil, fmt.Sprintf("*r_.get::<%s>()", rustSelf), as)
-	w := fmt.Sprintf("fn %s%s(r_: gort::Receiver%s) -> %s {\n    %s\n}\n", wrapperName(name, ptr, m.Name()), tparams, prefixComma(ps), res, body)
+	w := fmt.Sprintf("fn %s%s(r_: gort::Receiver%s) -> %s {\n    %s\n}\n", wrapper, tparams, prefixComma(ps), res, body)
 	return w, fnType
 }
 
@@ -236,8 +302,8 @@ func (e *Emitter) selectedCall(sel *types.Selection, id *ast.Ident, recv string,
 	var fields string
 	for _, i := range path {
 		st := core(t).(*types.Struct)
+		field := fieldStep(t, st, i)
 		t = st.Field(i).Type()
-		field := "." + fieldIdent(st, i)
 		if isPtr {
 			fields += field
 		} else {
@@ -363,6 +429,9 @@ func kindOf(t types.Type) string {
 // key, what reflect does to a slice, map or channel, and a func type's
 // signature.
 func (e *Emitter) typeParts(t types.Type) string {
+	if base := runtimeStruct(t); base != nil {
+		return "gort::Parts::fields_of::<" + e.rustType(base) + ">()"
+	}
 	switch u := core(t).(type) {
 	case *types.Pointer:
 		return "gort::Parts::Elem(<" + e.rustType(u.Elem()) + " as GoType>::go_type)"
@@ -383,6 +452,13 @@ func (e *Emitter) typeParts(t types.Type) string {
 	return "gort::Parts::None"
 }
 
+func tagLit(st *types.Struct, i int) string {
+	if !utf8.ValidString(st.Tag(i)) {
+		return unsupported("a struct tag that is not UTF-8", st)
+	}
+	return rustStrLit(st.Tag(i))
+}
+
 // anonStructDecl declares an unnamed struct shape: a struct generic over
 // its fields' types but its fixed fields', T0, T1, …, with its zero
 // value, equality where the types compare, and descriptor, whose name
@@ -391,7 +467,7 @@ func (e *Emitter) typeParts(t types.Type) string {
 // for interfaces, as a named type's (goTypeImpls).
 func (e *Emitter) anonStructDecl(st *types.Struct) string {
 	var b strings.Builder
-	name := e.anonStruct(st)
+	name := anonStruct(st)
 	var tps, bounds, fields, ftypes, cmp, fieldDescs, nameArgs []string
 	// %T's name, struct { a int; b string }, with each field's type
 	// filled in when the instance is described: braces doubled for
@@ -413,7 +489,11 @@ func (e *Emitter) anonStructDecl(st *types.Struct) string {
 		if f.Name() != "_" {
 			cmp = append(cmp, fi+": "+ft)
 		}
-		fieldDescs = append(fieldDescs, fmt.Sprintf("gort::Field::new::<%s>(%q, std::mem::offset_of!(Self, %s), %v, %v, %q)", ft, f.Name(), fi, f.Exported(), f.Embedded(), st.Tag(i)))
+		pkg := ""
+		if !f.Exported() {
+			pkg = packagePath(f.Pkg())
+		}
+		fieldDescs = append(fieldDescs, fmt.Sprintf("gort::Field::new::<%s>(%q, std::mem::offset_of!(Self, %s), %q, %v, %s)", ft, f.Name(), fi, pkg, f.Embedded(), tagLit(st, i)))
 		if i > 0 {
 			nameFmt.WriteString("; ")
 		}
@@ -464,6 +544,11 @@ func (e *Emitter) anonStructDecl(st *types.Struct) string {
 		}
 		ms := types.NewMethodSet(t)
 		var entries []string
+		var set []*types.Func
+		for sel := range ms.Methods() {
+			set = append(set, sel.Obj().(*types.Func))
+		}
+		sortMethods(set)
 		for i := 0; i < ms.Len(); i++ {
 			sel := ms.At(i)
 			if !describedMethod(sel.Obj().(*types.Func)) {
@@ -472,9 +557,9 @@ func (e *Emitter) anonStructDecl(st *types.Struct) string {
 			if !fixedField(st, sel.Index()[0]) {
 				return unsupported("a method promoted through an embedded type declared in a function or generic", st)
 			}
-			w, sig := e.methodWrapper(sel, rustSelf, ptr, name, tparams, args)
+			wname := wrapperName(name, ptr, methodIdent(sel.Obj().(*types.Func), set))
+			w, sig := e.methodWrapper(sel, wname, rustSelf, tparams)
 			wrappers.WriteString(w)
-			wname := wrapperName(name, ptr, sel.Obj().Name())
 			if args != "" {
 				wname += "::" + args
 			}
@@ -494,102 +579,4 @@ func methodEntry(m *types.Func, wrapper, sig string) string {
 		return fmt.Sprintf("gort::Method::opaque(%q, %s as %s)", dynamicKey(m), wrapper, sig)
 	}
 	return fmt.Sprintf("gort::Method::new(%q, %s as %s)", dynamicKey(m), wrapper, sig)
-}
-
-// reflectName is a type as reflect and %T print it: packages by name,
-// struct { A int; B string }, interface { M() }, type arguments as
-// [string,int].
-func (e *Emitter) reflectName(t types.Type) string {
-	switch t := types.Unalias(t).(type) {
-	case *types.Named:
-		s := t.Obj().Name()
-		if t.Obj().Pkg() != nil {
-			s = t.Obj().Pkg().Name() + "." + s
-		}
-		if t.TypeArgs().Len() > 0 {
-			var args []string
-			for i := 0; i < t.TypeArgs().Len(); i++ {
-				args = append(args, e.reflectName(t.TypeArgs().At(i)))
-			}
-			s += "[" + strings.Join(args, ",") + "]"
-		}
-		return s
-	case *types.Pointer:
-		return "*" + e.reflectName(t.Elem())
-	case *types.Slice:
-		return "[]" + e.reflectName(t.Elem())
-	case *types.Array:
-		return fmt.Sprintf("[%d]%s", t.Len(), e.reflectName(t.Elem()))
-	case *types.Map:
-		return "map[" + e.reflectName(t.Key()) + "]" + e.reflectName(t.Elem())
-	case *types.Chan:
-		switch t.Dir() {
-		case types.SendOnly:
-			return "chan<- " + e.reflectName(t.Elem())
-		case types.RecvOnly:
-			return "<-chan " + e.reflectName(t.Elem())
-		}
-		return "chan " + e.reflectName(t.Elem())
-	case *types.Signature:
-		return "func" + e.reflectSig(t)
-	case *types.Struct:
-		if t.NumFields() == 0 {
-			return "struct {}"
-		}
-		var fs []string
-		for i := 0; i < t.NumFields(); i++ {
-			f := t.Field(i)
-			s := f.Name() + " " + e.reflectName(f.Type())
-			if f.Embedded() {
-				s = e.reflectName(f.Type())
-			}
-			if tag := t.Tag(i); tag != "" {
-				s += " " + strconv.Quote(tag)
-			}
-			fs = append(fs, s)
-		}
-		return "struct { " + strings.Join(fs, "; ") + " }"
-	case *types.Interface:
-		if t.NumMethods() == 0 {
-			return "interface {}"
-		}
-		var ms []string
-		for i := 0; i < t.NumMethods(); i++ {
-			m := t.Method(i)
-			name := m.Name()
-			if !m.Exported() && m.Pkg() != nil {
-				// An unexported method by its package's name, as a type.
-				name = e.qualifier(m.Pkg()) + "." + name
-			}
-			ms = append(ms, name+e.reflectSig(m.Type().(*types.Signature)))
-		}
-		return "interface { " + strings.Join(ms, "; ") + " }"
-	}
-	return types.TypeString(t, e.qualifier)
-}
-
-// reflectSig is a signature as reflect prints it: (int, ...string) (int, error).
-func (e *Emitter) reflectSig(sig *types.Signature) string {
-	var ps []string
-	for i := 0; i < sig.Params().Len(); i++ {
-		pt := sig.Params().At(i).Type()
-		if sig.Variadic() && i == sig.Params().Len()-1 {
-			ps = append(ps, "..."+e.reflectName(pt.(*types.Slice).Elem()))
-			continue
-		}
-		ps = append(ps, e.reflectName(pt))
-	}
-	s := "(" + strings.Join(ps, ", ") + ")"
-	var rs []string
-	for i := 0; i < sig.Results().Len(); i++ {
-		rs = append(rs, e.reflectName(sig.Results().At(i).Type()))
-	}
-	switch len(rs) {
-	case 0:
-	case 1:
-		s += " " + rs[0]
-	default:
-		s += " (" + strings.Join(rs, ", ") + ")"
-	}
-	return s
 }

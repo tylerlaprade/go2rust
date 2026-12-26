@@ -162,7 +162,7 @@ pub fn describe(mut shape: Shape) -> GoString {
                     Iface::new(Rectangle::Width(get!(s.Rectangle))),
                 ])),
             );
-        } else if x1.implements(&["Area() float64", "Perimeter() float64", "String() string"]) {
+        } else if x1.implements(<Named as GoType>::go_type()) {
             let mut s: Named = x1.to_any().to::<Named>();
             return (GoString::lit("named ") + Named::String(&s));
         } else {
@@ -251,7 +251,7 @@ pub fn main_go() {
     );
     {
         let (_, mut ok): (_, bool) = {
-            let (r, ok10) = best.assert_iface_ok(&["String() string"]);
+            let (r, ok10) = best.assert_iface_ok(<fmt::Stringer as GoType>::go_type());
             (r.to::<fmt::Stringer>(), ok10)
         };
         if ok {

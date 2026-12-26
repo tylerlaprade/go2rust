@@ -1,5 +1,6 @@
-use crate::{CLOSURE, DEFER, EXIT, Index, METHOD, PANIC, Result};
-use gimli::{AttributeValue, Dwarf, EndianSlice, LittleEndian, Unit, UnitHeader, constants as dw};
+use crate::source::{FILES_CALLING_INTO_GO, call_into_go};
+use crate::{CALLS_GO, CLOSURE, Index, METHOD, Result};
+use gimli::{AttributeValue, Dwarf, EndianSlice, LittleEndian, Unit, constants as dw};
 use object::{Object, ObjectSection, ReadRef};
 use std::path::Path;
 
@@ -50,7 +51,7 @@ fn files<'a>(
         if let Some(n) = sources.files.get(&key) {
             *slot = *n;
         }
-        if key == "src/panic.rs" {
+        if FILES_CALLING_INTO_GO.contains(&key.as_str()) {
             *slot = usize::MAX;
         }
     }
@@ -68,28 +69,33 @@ pub fn load<'a, R: ReadRef<'a>>(object: &object::File<'a, R>) -> Result<Dwarf<Re
     })?)
 }
 
+pub fn units<'a>(dwarf: &Dwarf<Reader<'a>>) -> Result<Vec<Unit<Reader<'a>>>> {
+    let mut headers = dwarf.units();
+    Ok(std::iter::from_fn(|| headers.next().transpose())
+        .map(|header| dwarf.unit(header?))
+        .collect::<gimli::Result<_>>()?)
+}
+
 pub fn read(data: &[u8], index: &mut Index, sources: &crate::Sources) -> Result<()> {
     let dwarf = load(&object::File::parse(data)?)?;
-    let mut units = dwarf.units();
-    let headers: Vec<_> =
-        std::iter::from_fn(|| units.next().transpose()).collect::<gimli::Result<_>>()?;
-    index.collect(&headers, |header, part| {
-        read_unit(&dwarf, *header, part, sources, Some)
+    let units = units(&dwarf)?;
+    index.collect(&units, |unit, part| {
+        read_unit(&dwarf, &units, unit, part, sources, Some)
     })
 }
 
 pub fn read_unit<'a>(
     dwarf: &Dwarf<Reader<'a>>,
-    header: UnitHeader<Reader<'a>>,
+    units: &[Unit<Reader<'a>>],
+    unit: &Unit<Reader<'a>>,
     index: &mut Index,
     sources: &crate::Sources,
     resolve: impl Fn(u64) -> Option<u64>,
 ) -> Result<()> {
-    let unit = dwarf.unit(header)?;
     let Some(program) = unit.line_program.as_ref() else {
         return Ok(());
     };
-    let files = files(dwarf, &unit, sources)?;
+    let files = files(dwarf, unit, sources)?;
     if files.iter().all(|id| *id == 0) {
         return Ok(());
     }
@@ -105,7 +111,7 @@ pub fn read_unit<'a>(
         if !inline && e.tag() != dw::DW_TAG_subprogram {
             continue;
         }
-        let mut ranges = dwarf.die_ranges(&unit, e)?;
+        let mut ranges = dwarf.die_ranges(unit, e)?;
         let Some(mut range) = ranges.next()? else {
             continue;
         };
@@ -116,19 +122,22 @@ pub fn read_unit<'a>(
             parents.pop();
         }
         let decl = match e.attr_value(dw::DW_AT_abstract_origin) {
-            Some(AttributeValue::UnitRef(off)) => Some(unit.entry(off)?),
+            Some(AttributeValue::UnitRef(off)) => Some((unit, unit.entry(off)?)),
+            Some(AttributeValue::DebugInfoRef(off)) => units
+                .iter()
+                .find_map(|other| Some((other, off.to_unit_offset(&other.header)?)))
+                .map(|(other, off)| other.entry(off).map(|e| (other, e)))
+                .transpose()?,
             _ => None,
         };
+        let (named_in, named) = decl.as_ref().map_or((unit, e), |(other, e)| (*other, e));
         let mut flags = 0;
-        if let Some(attr) = decl.as_ref().unwrap_or(e).attr_value(dw::DW_AT_name) {
-            let name = dwarf.attr_string(&unit, attr)?;
+        if let Some(attr) = named.attr_value(dw::DW_AT_name) {
+            let name = dwarf.attr_string(named_in, attr)?;
             flags = match name.slice() {
-                b"run_defers" | b"run_defers_at_return" => DEFER,
-                n if n.starts_with(b"through_method<") => METHOD,
-                b"run_defers_panicking" => DEFER | PANIC,
-                b"run_defers_exiting" => DEFER | EXIT,
+                n if n.starts_with(b"through_method_<") => METHOD,
                 n if n.starts_with(b"{closure") => CLOSURE,
-                _ => 0,
+                n => std::str::from_utf8(n).ok().and_then(call_into_go).map_or(0, |i| CALLS_GO | i),
             };
         }
         let mut parent = 0;

@@ -2,9 +2,9 @@ use crate::{Iter, Map};
 use go_internal_abi as abi;
 use gort::abi::MapType;
 use gort::map::MapRuntime;
-use gort::{Ptr, UPtr};
+use gort::{Ptr, UPtr, Uintptr};
 
-const GO_MAX_ALLOC: usize = 1 << 48;
+const GO_MAX_ALLOC: Uintptr = Uintptr(1 << 48);
 
 const _: () = assert!(std::mem::align_of::<Map>() <= std::mem::align_of::<usize>());
 const _: () = assert!(std::mem::align_of::<Iter>() <= std::mem::align_of::<usize>());
@@ -67,7 +67,7 @@ fn iter(it: *mut u8) -> Ptr<Iter> {
 }
 
 unsafe fn init(typ: *const MapType, hint: usize, m: *mut u8) {
-    crate::NewMap(map_type(typ), hint, map(m), GO_MAX_ALLOC);
+    crate::NewMap(map_type(typ), Uintptr(hint), map(m), GO_MAX_ALLOC);
 }
 
 unsafe fn get(typ: *const MapType, m: *mut u8, k: *const u8) -> *const u8 {
@@ -102,7 +102,7 @@ unsafe fn iter_next(it: *mut u8) -> (*const u8, *const u8) {
 }
 
 unsafe fn memhash(p: *const u8, seed: usize, len: usize) -> usize {
-    crate::MemHash(key(p), seed, len)
+    crate::MemHash(key(p), Uintptr(seed), Uintptr(len)).0
 }
 
 static RUNTIME: MapRuntime = MapRuntime {

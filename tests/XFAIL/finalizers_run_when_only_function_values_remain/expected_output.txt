@@ -1,0 +1,6 @@
+a finalizer that captures: true
+functions beside resources: true 99
+deleted from a map: true 0
+cleared from a map: true 0
+received from a channel: true 0
+method values: true 190

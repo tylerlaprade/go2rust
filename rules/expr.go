@@ -19,7 +19,7 @@ func (e *Emitter) typeOf(x ast.Expr) types.Type {
 // under is a value of a newtype as its underlying value, the operand of
 // a built-in operation; other values are unchanged.
 func (e *Emitter) under(v string, t types.Type) string {
-	if isNamedNonStruct(t) {
+	if isNewtype(t) {
 		return v + ".0"
 	}
 	if tp, ok := types.Unalias(t).(*types.TypeParam); ok && coreType(tp) != nil {
@@ -33,7 +33,7 @@ func (e *Emitter) under(v string, t types.Type) string {
 
 // wrap makes an underlying value a value of t when t is a newtype.
 func (e *Emitter) wrap(v string, t types.Type) string {
-	if isNamedNonStruct(t) {
+	if isNewtype(t) {
 		// The newtype's constructor; Rust infers its type arguments.
 		name := e.rustType(t)
 		if i := strings.Index(name, "<"); i >= 0 {
@@ -302,6 +302,16 @@ func isNilExpr(e *Emitter, x ast.Expr) bool {
 	return isNil
 }
 
+// addrOf is the address of a place. That of *p is p, once it is known not
+// to be nil.
+func (e *Emitter) addrOf(place ast.Expr) ([]string, string) {
+	pre, root, path := e.placeOf(place)
+	if _, deref := unparen(place).(*ast.StarExpr); deref && path == "" {
+		return pre, placed(e.accessPos(place), fmt.Sprintf("{ let p_ = %s; if p_.is_nil() { gort::panic::nil_deref() } p_ }", root))
+	}
+	return pre, e.addrAt(place, root, path)
+}
+
 func (e *Emitter) unary(x *ast.UnaryExpr) string {
 	t := e.typeOf(x)
 	switch x.Op {
@@ -310,11 +320,12 @@ func (e *Emitter) unary(x *ast.UnaryExpr) string {
 		if cl, ok := unparen(x.X).(*ast.CompositeLit); ok {
 			return "Ptr::new(" + e.composite(cl, e.typeOf(cl)) + ")"
 		}
-		pPre, pRoot, pPath := e.placeOf(x.X)
-		if _, deref := unparen(x.X).(*ast.StarExpr); deref && pPath == "" {
-			return block(pPre, placed(e.accessPos(x.X), fmt.Sprintf("{ let p_ = %s; if p_.is_nil() { gort::panic::nil_deref() } p_ }", pRoot)))
+		if m, ok := e.mapIndex(x.X); ok {
+			mPre, mVal := e.operand(m.X)
+			kPre, kv := e.mapKey(m)
+			return block(append(mPre, kPre...), placed(m.Lbrack, e.under(mVal, e.typeOf(m.X))+".entry("+kv+")"))
 		}
-		return block(pPre, e.addrAt(x.X, pRoot, pPath))
+		return block(e.addrOf(x.X))
 	case token.ARROW:
 		return e.under(e.expr(x.X), e.typeOf(x.X)) + ".recv()"
 	case token.NOT:
@@ -384,7 +395,7 @@ func (e *Emitter) selector(x *ast.SelectorExpr) string {
 		t := e.typeOf(x.X)
 		for _, i := range sel.Index() {
 			st := core(t).(*types.Struct)
-			v = "(" + v + ")." + fieldIdent(st, i)
+			v = "(" + v + ")" + fieldStep(t, st, i)
 			t = st.Field(i).Type()
 		}
 		return v
@@ -461,7 +472,7 @@ func (e *Emitter) index(x *ast.IndexExpr) string {
 	bt := e.typeOf(x.X)
 	if tp, ok := core(bt).(*types.TypeParam); ok && e.isByteSeq(tp) {
 		sPre, sVal := e.recvOperand(x.X)
-		return block(sPre, fmt.Sprintf("%s.byte_at(%s)", sVal, e.asInt(e.expr(x.Index), x.Index)))
+		return block(sPre, fmt.Sprintf("%s.byte_at(%s)", sVal, e.asIndex(e.expr(x.Index), x.Index)))
 	}
 	switch u := core(bt).(type) {
 	case *types.Map:
@@ -470,17 +481,17 @@ func (e *Emitter) index(x *ast.IndexExpr) string {
 		return block(mPre, fmt.Sprintf("%s.get(&%s)", e.under(mVal, bt), k))
 	case *types.Basic:
 		sPre, sVal := e.recvOperand(x.X)
-		return block(sPre, fmt.Sprintf("%s.byte_at(%s)", e.under(sVal, bt), e.asInt(e.expr(x.Index), x.Index)))
+		return block(sPre, fmt.Sprintf("%s.byte_at(%s)", e.under(sVal, bt), e.asIndex(e.expr(x.Index), x.Index)))
 	case *types.Slice:
 		sPre, sVal := e.recvOperandBefore(x.X, e.expr(x.Index))
 		iPre, iVal := e.operand(x.Index)
-		v := fmt.Sprintf("%s.get(%s)", e.under(sVal, bt), e.asInt(iVal, x.Index))
+		v := fmt.Sprintf("%s.get(%s)", e.under(sVal, bt), e.asIndex(iVal, x.Index))
 		return block(append(sPre, iPre...), v)
 	case *types.Array:
 		if !e.isAddressable(x.X) {
 			aPre, aVal := e.operand(x.X)
 			iPre, iVal := e.operand(x.Index)
-			v := fmt.Sprintf("%s[go_index(%s, %d)]", e.under(aVal, bt), e.asInt(iVal, x.Index), u.Len())
+			v := fmt.Sprintf("%s[go_index(%s, %d)]", e.under(aVal, bt), e.asIndex(iVal, x.Index), u.Len())
 			return block(append(aPre, iPre...), v)
 		}
 	}
@@ -494,7 +505,11 @@ func (e *Emitter) sliceExpr(x *ast.SliceExpr) string {
 		if y == nil {
 			return "None"
 		}
-		return "Some(" + e.asInt(e.expr(y), y) + ")"
+		i := e.asIndex(e.expr(y), y)
+		if t := e.typeOf(y); isTypeParam(t) || pastInt(t) {
+			return i
+		}
+		return "Some(" + i + ")"
 	}
 	var base string
 	var pre []string
@@ -525,7 +540,7 @@ func (e *Emitter) sliceExpr(x *ast.SliceExpr) string {
 // arrayPtrOf is a pointer to a Rust array as a pointer to arr, a named
 // array type when it is one: arrayPtr's other direction.
 func (e *Emitter) arrayPtrOf(p string, arr types.Type) string {
-	if isNamedNonStruct(arr) {
+	if isNewtype(arr) {
 		return p + ".cast::<" + e.rustType(arr) + ">()"
 	}
 	return p
@@ -534,7 +549,7 @@ func (e *Emitter) arrayPtrOf(p string, arr types.Type) string {
 // arrayPtr is a pointer to an array as a pointer to the Rust array: a
 // named array type's newtype has the array's layout.
 func (e *Emitter) arrayPtr(p string, arr types.Type) string {
-	if isNamedNonStruct(arr) {
+	if isNewtype(arr) {
 		return p + ".cast::<" + e.rustType(core(arr)) + ">()"
 	}
 	return p
@@ -552,7 +567,7 @@ func (e *Emitter) typeAssert(x *ast.TypeAssertExpr) string {
 	t := e.typeOf(x.Type)
 	if isInterface(t) {
 		any := types.NewInterfaceType(nil, nil)
-		return e.ifaceAs(fmt.Sprintf("%s.assert_iface(%s, %s)", v, e.methodIDs(t), e.assertedName(t)), any, t)
+		return e.ifaceAs(fmt.Sprintf("%s.assert_iface(%s)", v, e.neededBy(t)), any, t)
 	}
 	return fmt.Sprintf("%s.assert::<%s>()", v, e.rustType(t))
 }
@@ -563,46 +578,20 @@ func (e *Emitter) typeAssertOk(x *ast.TypeAssertExpr) string {
 	t := e.typeOf(x.Type)
 	if isInterface(t) {
 		if e.rustType(t) == "Iface" {
-			return fmt.Sprintf("%s.assert_iface_ok(%s)", v, e.methodIDs(t))
+			return fmt.Sprintf("%s.assert_iface_ok(%s)", v, e.neededBy(t))
 		}
 		r, ok := e.tmpName("r"), e.tmpName("ok")
 		any := types.NewInterfaceType(nil, nil)
-		return fmt.Sprintf("{ let (%s, %s) = %s.assert_iface_ok(%s); (%s, %s) }", r, ok, v, e.methodIDs(t), e.ifaceAs(r, any, t), ok)
+		return fmt.Sprintf("{ let (%s, %s) = %s.assert_iface_ok(%s); (%s, %s) }", r, ok, v, e.neededBy(t), e.ifaceAs(r, any, t), ok)
 	}
 	return fmt.Sprintf("%s.assert_ok::<%s>()", v, e.rustType(t))
 }
 
-// methodIDs is what a dynamic check needs of a type's methods for the
-// interface type t (gort::iface::Needs): its method keys (methodKey); or,
-// when its methods mention type parameters, which no key can spell, its
-// descriptor, which has each method's function type as the instance's
-// type arguments make it (Getter[T] and interface{ Get() T } in a
-// generic function).
-func (e *Emitter) methodIDs(t types.Type) string {
-	if hasTypeParam(t) {
-		return "<" + e.rustType(t) + " as GoType>::go_type()"
-	}
-	it := core(t).(*types.Interface)
-	var ids []string
-	for i := 0; i < it.NumMethods(); i++ {
-		ids = append(ids, fmt.Sprintf("%q", dynamicKey(it.Method(i))))
-	}
-	return "&[" + strings.Join(ids, ", ") + "]"
-}
-
-// assertedName is the name of the interface type t in an assertion's
-// panic: as reflect spells it, or, when it mentions type parameters, its
-// descriptor's name, which the instance's type arguments spell.
-func (e *Emitter) assertedName(t types.Type) string {
-	if hasTypeParam(t) {
-		return "&<" + e.rustType(t) + " as GoType>::go_type().name"
-	}
-	return strconv.Quote(e.reflectName(t))
-}
-
-// qualifier writes type names as Go's %T does: by package name.
-func (e *Emitter) qualifier(p *types.Package) string {
-	return p.Name()
+// neededBy is what a dynamic check needs of a type's methods for the
+// interface type t: its descriptor, which has each
+// method's function type, as an instance's type arguments make it.
+func (e *Emitter) neededBy(t types.Type) string {
+	return "<" + e.rustType(t) + " as GoType>::go_type()"
 }
 
 // ---- Implicit conversions.
@@ -643,12 +632,12 @@ func (e *Emitter) convertValue(v string, src, target types.Type) string {
 	if tp, ok := types.Unalias(target).(*types.TypeParam); ok && coreType(tp) != nil && !isTypeParam(src) {
 		return e.wrap(e.convertValue(v, src, coreType(tp)), target)
 	}
-	if isNamedNonStruct(target) && !isNamedNonStruct(src) && !types.Identical(src, target) {
+	if isNewtype(target) && !isNewtype(src) && !types.Identical(src, target) && runtimeStruct(target) == nil {
 		if _, srcNamed := types.Unalias(src).(*types.Named); !srcNamed {
 			return e.wrap(v, target)
 		}
 	}
-	if isNamedNonStruct(src) && !isNamedNonStruct(target) {
+	if isNewtype(src) && !isNewtype(target) && runtimeStruct(src) == nil {
 		if _, tgtNamed := types.Unalias(target).(*types.Named); !tgtNamed {
 			return v + ".0"
 		}
@@ -657,6 +646,13 @@ func (e *Emitter) convertValue(v string, src, target types.Type) string {
 		return e.wrap(r, target)
 	}
 	return v
+}
+
+func runtimeOr(base *types.Named, t types.Type) types.Type {
+	if base != nil {
+		return base
+	}
+	return t
 }
 
 // chanDirection converts a channel to a channel type's direction:
@@ -707,7 +703,7 @@ func (e *Emitter) sameMemory(v string, from, to types.Type) (string, bool) {
 	}
 	// A type parameter's value is its core struct's here: under and
 	// wrap reshape it.
-	from, to = structCore(from), structCore(to)
+	from, to = runtimeOr(runtimeStruct(from), structCore(from)), runtimeOr(runtimeStruct(to), structCore(to))
 	fs, ok := core(from).(*types.Struct)
 	if !ok || types.Identical(from, to) {
 		return v, false
@@ -804,6 +800,40 @@ func keySig(sig *types.Signature) string {
 	return key
 }
 
+// localTypeNumber is the place of a type that a function declares among
+// all those of its package's functions, by file and position, aliases and
+// types named _ left out. 0 for a type declared outside functions.
+func localTypeNumber(o *types.TypeName) int {
+	pkg := o.Pkg()
+	if pkg == nil || o.Parent() == nil || o.Parent() == pkg.Scope() {
+		return 0
+	}
+	n := 0
+	var count func(s *types.Scope, upTo token.Pos)
+	count = func(s *types.Scope, upTo token.Pos) {
+		for _, name := range s.Names() {
+			t, ok := s.Lookup(name).(*types.TypeName)
+			if !ok || t.IsAlias() || upTo.IsValid() && t.Pos() > upTo {
+				continue
+			}
+			if _, param := t.Type().(*types.TypeParam); !param {
+				n++
+			}
+		}
+		for c := range s.Children() {
+			count(c, upTo)
+		}
+	}
+	for file := range pkg.Scope().Children() {
+		if file.Contains(o.Pos()) {
+			count(file, o.Pos())
+			break
+		}
+		count(file, token.NoPos)
+	}
+	return n
+}
+
 // keyType spells a type for method keys: as types.TypeString with
 // packages by path, but with aliases resolved and byte and rune as uint8
 // and int32, so that one type has one spelling (os.FileMode is
@@ -816,6 +846,9 @@ func keyType(t types.Type) string {
 		s := t.Obj().Name()
 		if t.Obj().Pkg() != nil {
 			s = keyPkgPath(t.Obj().Pkg()) + "." + s
+			if n := localTypeNumber(t.Obj()); n > 0 {
+				s += fmt.Sprintf("·%d", n)
+			}
 		}
 		if t.TypeArgs().Len() > 0 {
 			var args []string

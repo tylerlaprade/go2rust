@@ -1,0 +1,71 @@
+false true
+write: runtime error: invalid memory address or nil pointer dereference (runtime.errorAddressString) true, in the closed page: true at 0
+read: runtime error: invalid memory address or nil pointer dereference (runtime.errorAddressString) true, in the closed page: true at 7
+copy: runtime error: invalid memory address or nil pointer dereference (runtime.errorAddressString) true, in the closed page: true
+string: runtime error: invalid memory address or nil pointer dereference (runtime.errorAddressString) true, in the closed page: true at 2
+word: runtime error: invalid memory address or nil pointer dereference (runtime.errorAddressString) true, in the closed page: true at 0
+low: runtime error: invalid memory address or nil pointer dereference (runtime.errorString) true
+nil: runtime error: invalid memory address or nil pointer dereference (runtime.errorString) true
+true
+true 10
+3 again2 again1 again0 again
+another goroutine false
+other: runtime error: invalid memory address or nil pointer dereference (runtime.errorAddressString) true, in the closed page: true at 1
+a third false
+done true
+not asked: exit 2
+printed before the crash
+unexpected fault address
+fatal error: fault
+[the signal]
+in main.init.func1 at line 143
+not asked, under a recover: exit 2
+printed before the crash
+unexpected fault address
+fatal error: fault
+[the signal]
+in main.init.func2.1 at line 144
+not asked, in a goroutine: exit 2
+printed before the crash
+unexpected fault address
+fatal error: fault
+[the signal]
+in main.init.func3.1 at line 145
+asked in another goroutine: exit 2
+printed before the crash
+unexpected fault address
+fatal error: fault
+[the signal]
+in main.init.func4 at line 150
+asked, not recovered: exit 2
+printed before the crash
+panic: runtime error: invalid memory address or nil pointer dereference
+[the signal]
+in main.init.func5 at line 152
+asked, recovered, then another panic: exit 2
+printed before the crash
+first: runtime error: invalid memory address or nil pointer dereference (runtime.errorAddressString) true, in the closed page: true at 1
+panic: second
+in main.init.func6 at line 156
+not asked, comparing: exit 2
+printed before the crash
+unexpected fault address
+fatal error: fault
+[the signal]
+in main.compares at line 135
+not asked, copying: exit 2
+printed before the crash
+unexpected fault address
+fatal error: fault
+[the signal]
+in main.copies at line 137
+asked, comparing, not recovered: exit 2
+printed before the crash
+panic: runtime error: invalid memory address or nil pointer dereference
+[the signal]
+in main.compares at line 135
+a low address: exit 2
+printed before the crash
+panic: runtime error: invalid memory address or nil pointer dereference
+[the signal]
+in main.init.func10 at line 164

@@ -135,12 +135,12 @@ pub(super) fn natives(pcs: &Trace) -> Vec<Native> {
         while id != 0 {
             let frame = &table.frames[id as usize];
             let source = word(frame);
+            let index = (source & source::INDEX) as usize;
+            let calls_go = source & source::CALLS_GO != 0;
             out.push(Native {
-                go: sources().locations[(source & source::INDEX) as usize],
+                go: if calls_go { None } else { sources().locations[index] },
                 closure: source & source::CLOSURE != 0,
-                defers: source & source::DEFER != 0,
-                panicking: source & source::PANIC != 0,
-                exiting: source & source::EXIT != 0,
+                stands_for: if calls_go { super::frames_of_runtime(source::CALLS_INTO_GO[index]) } else { &[] },
                 through_method: source & source::METHOD != 0,
             });
             id = word(&frame[4..]);

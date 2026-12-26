@@ -16,10 +16,10 @@ macro_rules! basic {
             name: $name,
             named: $named,
             pkg_path: $pkg,
+            number: "",
             kind: $kind,
             given_size: $size,
             methods: &[],
-            mnames: &[],
             given_eq: Some(eq_at::<$r>),
             given_hash: Some(hash_at::<$r>),
             from_parts: std::sync::OnceLock::new(),
@@ -62,13 +62,19 @@ basic!(UINT8, "uint8", Kind::Uint8, 1, u8);
 basic!(UINT16, "uint16", Kind::Uint16, 2, u16);
 basic!(UINT32, "uint32", Kind::Uint32, 4, u32);
 basic!(UINT64, "uint64", Kind::Uint64, 8, u64);
-basic!(UINTPTR, "uintptr", Kind::Uintptr, 8, usize);
+basic!(UINTPTR, "uintptr", Kind::Uintptr, 8, Uintptr);
 basic!(FLOAT32, "float32", Kind::Float32, 4, f32);
 basic!(FLOAT64, "float64", Kind::Float64, 8, f64);
 basic!(COMPLEX64, "complex64", Kind::Complex64, 8, C64);
 basic!(COMPLEX128, "complex128", Kind::Complex128, 16, C128);
 basic!(STRING, "string", Kind::String, 16, GoString);
 basic!(UNSAFE_POINTER, "unsafe.Pointer", "Pointer", "unsafe", Kind::UnsafePointer, 8, UPtr);
+
+/// Go's uintptr: a type of its own, which usize, being uint, cannot be.
+#[derive(Clone, Copy, Default)]
+#[repr(transparent)]
+pub struct Uintptr(pub usize);
+crate::go_newtype!(Uintptr, usize, compare, order, number, integer);
 
 /// Every descriptor the program has, registered before it starts, so the
 /// runtime can find a type by name: reflect's own types, and the types

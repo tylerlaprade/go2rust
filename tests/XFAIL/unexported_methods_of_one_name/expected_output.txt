@@ -1,0 +1,23 @@
+main.byValue v {5} lib.m 5 lib.m 5 main.byValue v, lib.m 5 main.byValue v, lib.m 5
+main.byPointer p! {6} lib.m 6 lib.m 6 main.byPointer p!!, lib.m 6
+main.generic 8 {7} lib.m 7 main.generic 8, lib.m 7 main.generic 8, lib.m 7
+main.byPointer p!!! lib.m 6 main.byPointer p!!!!, lib.m 6 main.byPointer p!!!!!, lib.m 6
+main.byValue v lib.m 5 main.byValue v, lib.m 5
+true true true 0
+true true true 0
+false false true 0
+true true true 0
+true true true 0
+true true true 0
+true true true 0
+main.m x lib.m 4 main.m x
+main.m x, lib.m 4 main.m x, lib.m 4 main.m x, lib.m 4
+true true true
+false false true
+true false false
+main.m x lib.m 4 main.m x, lib.m 4
+0 2 main.wants func(interface { lib.m() string; main.m() string }) string
+m example/lib func() string
+m main func() string
+true false true false
+interface conversion: main.localT is not main.wants: missing method m

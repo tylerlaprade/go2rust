@@ -1,0 +1,11 @@
+[package]
+name = "goto_out_of_a_range_over_a_function"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "goto_out_of_a_range_over_a_function"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

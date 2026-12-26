@@ -56,6 +56,18 @@ pub struct Method {
     pub bind: fn(Wrapper, &'static Type, Gc<Val>) -> Gc<Val>,
 }
 
+impl Method {
+    /// Whether an interface's method with this key and function type is
+    /// this one (Type::method_for).
+    fn is(&self, key: &str, typ: fn() -> &'static Type) -> bool {
+        let spelled = |k: &str| method_name(k).len() < k.len();
+        if spelled(self.name) && spelled(key) {
+            return self.name == key;
+        }
+        method_name(self.name) == method_name(key) && same((self.typ)(), typ())
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct Wrapper {
     f: &'static (dyn std::any::Any + Send + Sync),
@@ -105,6 +117,7 @@ fn wrong_receiver(want: &str) -> ! {
 }
 
 /// A field of a struct type.
+#[derive(Clone, Copy)]
 pub struct Field {
     pub name: &'static str,
     /// The field's type, found when first asked for: a struct may contain
@@ -113,7 +126,9 @@ pub struct Field {
     /// The field's offset in the Rust struct.
     pub offset: usize,
     pub embedded: bool,
-    pub exported: bool,
+    /// The path of the package an unexported field's name belongs to;
+    /// empty for an exported one.
+    pub pkg: &'static str,
     pub tag: &'static str,
 }
 
@@ -126,13 +141,13 @@ pub struct Type {
     /// path.
     pub named: &'static str,
     pub pkg_path: &'static str,
+    /// A type declared in a function: gc's number of it, "·3", which its
+    /// link name ends with (link_name).
+    pub number: &'static str,
     pub kind: Kind,
     pub given_size: usize,
     /// The methods called through interfaces, sorted by name.
     pub methods: &'static [Method],
-    /// The keys (Method::name) of every method in the type's method set,
-    /// sorted.
-    pub mnames: &'static [&'static str],
     pub given_eq: Option<EqualAt>,
     pub given_hash: Option<HashAt>,
     pub from_parts: std::sync::OnceLock<FromParts>,
@@ -231,6 +246,8 @@ pub fn new_erased<T: Zero + Send + Sync + 'static>() -> Gc<Val> {
 #[derive(Clone, Copy)]
 pub enum Ops {
     None,
+    /// None, for a type reflect made at run time.
+    Made,
     /// `make` of the slice type.
     Slice { make: fn(len: isize, cap: isize) -> Gc<Val> },
     /// The map at an address: its length, its entries (each key and
@@ -303,12 +320,26 @@ impl Type {
         self.method_entry(key).map(|m| m.f)
     }
 
+    /// The first method entry of this very name: a method set is sorted,
+    /// but for a type reflect made (made_methods).
+    fn find(&'static self, name: &str) -> Option<&'static Method> {
+        if self.is_made() {
+            return self.methods.iter().find(|m| m.name == name);
+        }
+        self.methods.binary_search_by(|m| m.name.cmp(name)).ok().map(|i| &self.methods[i])
+    }
+
+    /// The package of a struct type's unexported fields: they have one.
+    pub(crate) fn fields_package(&self) -> &'static str {
+        self.fields.iter().map(|f| f.pkg).find(|p| !p.is_empty()).unwrap_or("")
+    }
+
     /// The method entry with this key, matched as `method` matches it. A
     /// key of the method's name alone, which a call through an interface
     /// whose method mentions a type parameter makes, matches the method
     /// of that name: a method set has one.
     pub fn method_entry(&'static self, key: &str) -> Option<&'static Method> {
-        let find = |k: &str| self.methods.binary_search_by(|m| m.name.cmp(k)).ok().map(|i| &self.methods[i]);
+        let find = |k: &str| self.find(k);
         find(key).or_else(|| find(method_name(key))).or_else(|| {
             let name = method_name(key);
             if name.len() == key.len() {
@@ -319,73 +350,110 @@ impl Type {
         })
     }
 
-    /// Whether the method set has the method with this key, or, for a key
-    /// of a name alone, a method of that name.
-    pub fn has_method(&self, key: &str) -> bool {
+    /// The method an interface's method with this key is, when the method
+    /// set has it with the interface's signature: `typ` is that method's
+    /// function type. A key spells its signature and so does a method's,
+    /// but for the ones listed by name alone, whose function types decide.
+    /// Without `typ` the key's own spelling does, which a function type's
+    /// name has too for the predeclared types and what is made of them.
+    pub fn method_for(&'static self, key: &str, typ: Option<fn() -> &'static Type>) -> Option<&'static Method> {
+        let find = |k: &str| self.find(k);
+        let exact = find(key);
         let name = method_name(key);
-        self.mnames.binary_search(&key).is_ok() || self.mnames.binary_search(&name).is_ok() || (name.len() == key.len() && self.mnames.iter().any(|m| method_name(m) == name))
-    }
-
-    /// Whether the method set has every method an interface needs.
-    pub fn implements(&self, needs: impl Needs) -> bool {
-        needs.met_by(self)
-    }
-
-    /// Whether the method set has the method with this key; one keyed by
-    /// its name alone must also be of type `typ`, when that is known.
-    fn has_method_of(&self, key: &str, typ: Option<&fn() -> &'static Type>) -> bool {
-        match typ {
-            Some(typ) if !key.contains('(') => {
-                let want = typ();
-                self.methods.iter().any(|m| method_name(m.name) == key && same((m.typ)(), want))
-            }
-            _ => self.has_method(key),
+        let spelled = name.len() < key.len();
+        if spelled && exact.is_some() {
+            return exact;
         }
+        let m = if spelled { find(name) } else { exact.or_else(|| self.methods.iter().find(|m| method_name(m.name) == name)) }?;
+        let is = match typ {
+            Some(typ) => same((m.typ)(), typ()),
+            None => !spelled || (m.typ)().name.strip_prefix("func") == Some(&key[name.len()..]),
+        };
+        is.then_some(m)
+    }
+
+    /// Whether the descriptor stands for a type reflect made at run time.
+    pub(crate) fn is_made(&self) -> bool {
+        matches!(self.ops, Ops::Made)
+    }
+
+    /// Whether the method set has the method with this key.
+    pub fn has_method(&'static self, key: &str) -> bool {
+        self.method_for(key, None).is_some()
+    }
+
+    /// Whether the method set has every method of an interface type.
+    pub fn implements(&'static self, inter: &'static Type) -> bool {
+        inter.imethods.is_empty() || crate::abi::itab(inter, self).is_some()
+    }
+
+    /// A method of an interface type that the method set lacks, by its
+    /// name, for Go's message.
+    pub fn missing(&'static self, inter: &'static Type) -> Option<String> {
+        if self.is_made() {
+            // Go reads both lists once, side by side, and reflect does not
+            // sort the methods of a struct it makes: one that comes before
+            // the last found is missed.
+            let mut rest = self.methods.iter();
+            return inter.imethods.iter().enumerate().find(|(k, key)| !rest.any(|m| m.is(key, inter.itypes[*k]))).map(|(_, key)| bare_method_name(key).to_string());
+        }
+        inter.imethods.iter().enumerate().find(|(k, key)| self.method_for(key, inter.itypes.get(*k).copied()).is_none()).map(|(_, key)| bare_method_name(key).to_string())
     }
 }
 
-/// What an interface needs of a dynamic type's methods: their keys,
-/// which spell their signatures, or the interface type's descriptor,
-/// which has its methods' types, also where the keys cannot spell them:
-/// in a generic function a method of Getter[T] is keyed by its name
-/// alone, and only the instance's descriptor knows that Get returns int.
-pub trait Needs: Copy {
-    /// Whether the method set of `t` has every method needed.
-    fn met_by(self, t: &Type) -> bool;
-    /// A method needed that `t` lacks, by its name, for Go's message.
-    fn missing(self, t: &Type) -> Option<String>;
-}
-
-impl Needs for &[&str] {
-    fn met_by(self, t: &Type) -> bool {
-        self.iter().all(|m| t.has_method(m))
-    }
-    fn missing(self, t: &Type) -> Option<String> {
-        self.iter().find(|m| !t.has_method(m)).map(|m| bare_method_name(m).to_string())
-    }
-}
-
-impl<const N: usize> Needs for &[&str; N] {
-    fn met_by(self, t: &Type) -> bool {
-        (&self[..]).met_by(t)
-    }
-    fn missing(self, t: &Type) -> Option<String> {
-        (&self[..]).missing(t)
-    }
-}
-
-impl Needs for &'static Type {
-    fn met_by(self, t: &Type) -> bool {
-        self.imethods.iter().enumerate().all(|(k, key)| t.has_method_of(key, self.itypes.get(k)))
-    }
-    fn missing(self, t: &Type) -> Option<String> {
-        self.imethods.iter().enumerate().find(|(k, key)| !t.has_method_of(key, self.itypes.get(*k))).map(|(_, key)| bare_method_name(key).to_string())
-    }
-}
-
-/// The type of every Go value this crate boxes into an interface.
+/// Whether two descriptors are of one Go type. A type has one, but for an
+/// unnamed struct or interface type that packages declare apart, and what
+/// is made of it, and the runtime's own errors.
+#[inline]
 pub fn same(a: &'static Type, b: &'static Type) -> bool {
-    std::ptr::eq(a, b) || (a.name == b.name && a.pkg_path == b.pkg_path && a.kind == b.kind && a.named == b.named)
+    std::ptr::eq(a, b) || (same_name(a, b) && same_parts(a, b, &mut Vec::new()))
+}
+
+fn same_name(a: &Type, b: &Type) -> bool {
+    a.name == b.name && a.pkg_path == b.pkg_path && a.kind == b.kind && a.named == b.named
+}
+
+/// Whether two types that print alike are one: two functions may each
+/// declare a T, and two packages of one name each a type of one name.
+/// `seen` holds the pairs being compared, which a type that contains
+/// itself comes back to.
+#[cold]
+fn same_parts(a: &'static Type, b: &'static Type, seen: &mut Vec<(*const Type, *const Type)>) -> bool {
+    if std::ptr::eq(a, b) || seen.contains(&(std::ptr::from_ref(a), std::ptr::from_ref(b))) {
+        return true;
+    }
+    if !same_name(a, b) {
+        return false;
+    }
+    if a.is_made() || b.is_made() {
+        return true;
+    }
+    if !a.named.is_empty() && !a.named.contains('[') {
+        return false;
+    }
+    seen.push((a, b));
+    let mut opt = |x: Option<fn() -> &'static Type>, y: Option<fn() -> &'static Type>| match (x, y) {
+        (Some(x), Some(y)) => same_parts(x(), y(), seen),
+        _ => true,
+    };
+    if !opt(a.elem, b.elem) || !opt(a.key, b.key) || !opt(a.sig, b.sig) {
+        return false;
+    }
+    let all = |x: &[&'static Type], y: &[&'static Type], seen: &mut Vec<_>| x.len() == y.len() && x.iter().zip(y).all(|(x, y)| same_parts(x, y, seen));
+    let own_method = |m: &&Method| !m.name.contains('(');
+    a.len == b.len
+        && a.chan_dir == b.chan_dir
+        && a.variadic == b.variadic
+        && all(a.params, b.params, seen)
+        && all(a.results, b.results, seen)
+        && a.fields.len() == b.fields.len()
+        && a.fields.iter().zip(b.fields).all(|(x, y)| {
+            x.name == y.name && x.tag == y.tag && x.embedded == y.embedded && x.pkg == y.pkg && same_parts((x.typ)(), (y.typ)(), seen)
+        })
+        && a.imethods.len() == b.imethods.len()
+        && a.imethods.iter().zip(b.imethods).all(|(x, y)| method_name(x) == method_name(y))
+        && a.itypes.iter().zip(b.itypes).all(|(x, y)| same_parts(x(), y(), seen))
+        && a.methods.iter().filter(own_method).zip(b.methods.iter().filter(own_method)).all(|(x, y)| x.f.signature == y.f.signature || same_parts((x.typ)(), (y.typ)(), seen))
 }
 
 pub unsafe fn eq_at<T: PartialEq>(a: *const u8, b: *const u8) -> bool {
@@ -684,29 +752,12 @@ impl Iface {
         self.val_opt().and_then(|v| v.downcast_ref::<T>()).cloned()
     }
 
-    /// `x.(T)`: panics as Go does when the dynamic type is another.
-    pub fn assert_type<T: Clone + 'static>(&self, t: &'static Type, iface_name: &str) -> T {
-        match self.get::<T>(t) {
-            Some(v) => v,
-            None => crate::panic::type_assertion_to(iface_name, self.ty(), t),
-        }
-    }
-
     /// Whether the dynamic type has every method of an interface.
-    pub fn implements(&self, needs: impl Needs) -> bool {
+    pub fn implements(&self, inter: &'static Type) -> bool {
         match self.t {
-            Some(t) => t.implements(needs),
+            Some(t) => t.implements(inter),
             None => false,
         }
-    }
-
-    /// `x.(I)` of an interface type I.
-    pub fn assert_iface_named(&self, needs: impl Needs, from: &str, to: &str) -> Iface {
-        if self.implements(needs) {
-            return self.clone();
-        }
-        let missing = self.t.and_then(|t| needs.missing(t));
-        crate::panic::type_assertion(if self.t.is_none() { "interface" } else { from }, self.ty(), to, missing.as_deref())
     }
 
     /// The data word: the value of a direct type, else the address of the
@@ -821,6 +872,7 @@ impl NonEmpty {
         let m = tab.method(i);
         match m.f.get::<F>() {
             Some(f) => f,
+            None if m.f.get::<fn()>().is_some() => crate::abi::embedded_interface_method(),
             None => panic!("go2rust: the method {} of {} is not a {}", m.name, tab.dyn_type().name, std::any::type_name::<F>()),
         }
     }

@@ -200,7 +200,7 @@ pub fn mustParse(mut text: GoString) -> Settings {
 
 pub fn r#try(mut text: GoString) {
     let recover_frame = gort::panic::deferred_frame_of("main.try", self::r#try);
-    defer_scope(|defers| {
+    recovering_defer_scope(|defers| {
         {
             defers.push(concat!(module_path!(), ":1941"), move || {
                 let recover_frame = gort::panic::deferred_frame(concat!(module_path!(), ":1941"));

@@ -24,7 +24,7 @@ use gort::prelude::*;
 mod main_go;
 pub use main_go::*;
 #[path = "types.rs"]
-mod __types_go;
+pub mod __types_go;
 
 // The package's unnamed types, which reflect finds by their strings
 // (gort::abi::typelinks).
@@ -39,27 +39,6 @@ gort::type_links![
     RecvChan<time::Time>,
     SendChan<Result>,
     gort::Func<dyn Fn() + Send + Sync>,
-    gort::Func<dyn Fn() -> RecvChan<()> + Send + Sync>,
-    gort::Func<dyn Fn() -> context::Context + Send + Sync>,
-    gort::Func<dyn Fn(GoString) -> error + Send + Sync>,
-    gort::Func<dyn Fn(GoString, Variadic<Iface>) -> (isize, error) + Send + Sync>,
-    gort::Func<dyn Fn(GoString, Variadic<Iface>) -> error + Send + Sync>,
-    gort::Func<dyn Fn(Variadic<Iface>) -> (isize, error) + Send + Sync>,
-    gort::Func<dyn Fn(context::Context, RecvChan<Job>, SendChan<Result>, Ptr<Stats>) + Send + Sync>,
-    gort::Func<
-        dyn Fn(context::Context, time::Duration) -> (context::Context, context::CancelFunc)
-            + Send
-            + Sync,
-    >,
-    gort::Func<dyn Fn(error) + Send + Sync>,
-    gort::Func<dyn Fn(error, error) -> bool + Send + Sync>,
-    gort::Func<
-        dyn Fn(gort::Slice<isize>, isize) -> (gort::Slice<Result>, Ptr<Stats>) + Send + Sync,
-    >,
-    gort::Func<dyn Fn(isize) + Send + Sync>,
-    gort::Func<dyn Fn(isize) -> (isize, error) + Send + Sync>,
-    gort::Func<dyn Fn(time::Duration) -> RecvChan<time::Time> + Send + Sync>,
-    gort::Slice<Iface>,
     gort::Slice<Result>,
     gort::Slice<isize>,
 ];

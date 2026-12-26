@@ -6,6 +6,7 @@ use windows_sys::Win32::System::IO::{CreateIoCompletionPort, GetQueuedCompletion
 use windows_sys::Win32::System::Threading::INFINITE;
 use super::internal_poll::{POLL_ERR_CLOSING, POLL_ERR_TIMEOUT, POLL_NO_ERROR};
 use crate::sched;
+use crate::types::Uintptr;
 
 #[repr(C)]
 struct Operation {
@@ -119,34 +120,34 @@ pub fn runtime_pollServerInit() {
     });
 }
 
-pub fn runtime_pollOpen(fd: usize) -> (usize, isize) {
+pub fn runtime_pollOpen(Uintptr(fd): Uintptr) -> (Uintptr, isize) {
     let port = *PORT.get().expect("go2rust: uninitialized completion port");
     let pd = Box::<PollDesc>::default();
     let ctx = &*pd as *const PollDesc as usize;
     if unsafe { CreateIoCompletionPort(fd as HANDLE, port as HANDLE, ctx, 0) }.is_null() {
-        return (0, unsafe { GetLastError() } as isize);
+        return (Uintptr(0), unsafe { GetLastError() } as isize);
     }
-    (Box::into_raw(pd) as usize, 0)
+    (Uintptr(Box::into_raw(pd) as usize), 0)
 }
 
-pub fn runtime_pollClose(ctx: usize) {
+pub fn runtime_pollClose(Uintptr(ctx): Uintptr) {
     drop(unsafe { Box::from_raw(ctx as *mut PollDesc) });
 }
 
-pub fn runtime_pollWait(ctx: usize, mode: isize) -> isize {
+pub fn runtime_pollWait(Uintptr(ctx): Uintptr, mode: isize) -> isize {
     desc(ctx).wait(mode, false)
 }
 
-pub fn runtime_pollWaitCanceled(ctx: usize, mode: isize) {
+pub fn runtime_pollWaitCanceled(Uintptr(ctx): Uintptr, mode: isize) {
     desc(ctx).wait(mode, true);
 }
 
-pub fn runtime_pollReset(ctx: usize, mode: isize) -> isize {
+pub fn runtime_pollReset(Uintptr(ctx): Uintptr, mode: isize) -> isize {
     let pd = desc(ctx);
     pd.check(pd.direction(mode))
 }
 
-pub fn runtime_pollSetDeadline(ctx: usize, d: i64, mode: isize) {
+pub fn runtime_pollSetDeadline(Uintptr(ctx): Uintptr, d: i64, mode: isize) {
     let pd = desc(ctx);
     let at = if d > 0 { super::nanotime().saturating_add(d) } else { d };
     let mut g = sched::lock();
@@ -159,7 +160,7 @@ pub fn runtime_pollSetDeadline(ctx: usize, d: i64, mode: isize) {
     }
 }
 
-pub fn runtime_pollUnblock(ctx: usize) {
+pub fn runtime_pollUnblock(Uintptr(ctx): Uintptr) {
     let pd = desc(ctx);
     let mut g = sched::lock();
     pd.closing.store(true, Ordering::Release);
@@ -167,6 +168,6 @@ pub fn runtime_pollUnblock(ctx: usize) {
     sched::notify_key(&mut g, pd.write.key());
 }
 
-pub fn runtime_isPollServerDescriptor(fd: usize) -> bool {
+pub fn runtime_isPollServerDescriptor(Uintptr(fd): Uintptr) -> bool {
     PORT.get() == Some(&fd)
 }

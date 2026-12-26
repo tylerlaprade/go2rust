@@ -426,12 +426,12 @@ macro_rules! set {
 
 impl<T, const N: usize> Ptr<[T; N]> {
     /// `&a[i]` of a pointer to an array.
-    pub fn elem(&self, i: isize) -> Ptr<T> {
+    pub fn elem(&self, i: impl crate::slice::Index) -> Ptr<T> {
         let p = self.check();
-        if i < 0 || i as usize >= N {
+        if i.at() < 0 || i.at() as usize >= N {
             crate::panic::index_out_of_range(i, N as isize)
         }
-        Ptr { p: unsafe { (p as *mut T).add(i as usize) } }
+        Ptr { p: unsafe { (p as *mut T).add(i.at() as usize) } }
     }
 }
 

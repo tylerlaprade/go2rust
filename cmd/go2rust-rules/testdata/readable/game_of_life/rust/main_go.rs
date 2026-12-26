@@ -104,33 +104,24 @@ impl Grid {
 impl Grid {
     pub fn Step(mut g: Ptr<Grid>, mut rule: Rule) -> Grid {
         let mut next: Grid = <Grid as Zero>::zero();
-        {
-            let p10 = g;
-            for k1 in 0..6isize {
-                let mut y: isize = k1;
-                for (k3, v4) in {
-                    let i9 = y;
-                    get!(g.0[go_index(i9, 6)])
-                }
-                .into_iter()
-                .enumerate()
+        for k1 in 0..(6isize) {
+            let mut y: isize = k1;
+            for k3 in 0..(8isize) {
+                let mut x: isize = k3;
+                let mut neighbors1: isize = Grid::Neighbors(g, x, y);
                 {
-                    let mut x: isize = (k3 as isize);
-                    let mut neighbors1: isize = Grid::Neighbors(g, x, y);
-                    {
-                        let i5 = y;
-                        let i6 = x;
-                        let value = Rule::Next(
-                            rule,
-                            {
-                                let i7 = y;
-                                let i8 = x;
-                                get!(g.0[go_index(i7, 6)][go_index(i8, 8)])
-                            },
-                            neighbors1,
-                        );
-                        next.0[go_index(i5, 6)][go_index(i6, 8)] = value;
-                    }
+                    let i5 = y;
+                    let i6 = x;
+                    let value = Rule::Next(
+                        rule,
+                        {
+                            let i7 = y;
+                            let i8 = x;
+                            get!(g.0[go_index(i7, 6)][go_index(i8, 8)])
+                        },
+                        neighbors1,
+                    );
+                    next.0[go_index(i5, 6)][go_index(i6, 8)] = value;
                 }
             }
         }

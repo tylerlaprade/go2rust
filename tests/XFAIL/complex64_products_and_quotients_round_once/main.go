@@ -26,7 +26,7 @@ func main() {
 	}
 
 	infinity := float32(math.Inf(1))
-	edges := []float32{0, float32(math.Copysign(0, -1)), 1, -1, infinity, -infinity, float32(math.NaN()), math.MaxFloat32, math.SmallestNonzeroFloat32}
+	edges := []float32{0, float32(math.Copysign(0, -1)), 1, -1, infinity, -infinity, float32(math.NaN()), 0x1p127, math.SmallestNonzeroFloat32}
 	var values []complex64
 	for _, re := range edges {
 		for _, im := range edges {

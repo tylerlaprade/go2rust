@@ -302,8 +302,6 @@ impl Wake {
     }
 }
 
-static WANTED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
 unsafe extern "system" fn console_event(event: u32) -> i32 {
     use windows_sys::Win32::System::Console::*;
     let signal = match event {
@@ -311,7 +309,7 @@ unsafe extern "system" fn console_event(event: u32) -> i32 {
         CTRL_CLOSE_EVENT | CTRL_LOGOFF_EVENT | CTRL_SHUTDOWN_EVENT => 15,
         _ => return 0,
     };
-    if WANTED.load(std::sync::atomic::Ordering::Acquire) & (1 << signal) == 0 {
+    if !crate::native::os_signal::wants(signal) {
         return 0;
     }
     crate::native::os_signal::caught(signal);
@@ -321,19 +319,14 @@ unsafe extern "system" fn console_event(event: u32) -> i32 {
     1
 }
 
-pub(crate) fn set_signal(sig: u32, action: super::Disposition) {
-    use std::sync::atomic::Ordering;
+pub(crate) fn set_signal(_sig: u32, action: super::Disposition) {
     use windows_sys::Win32::System::Console::SetConsoleCtrlHandler;
-    let bit = 1u64 << (sig % 64);
     match action {
         super::Disposition::Catch => {
             static INSTALLED: std::sync::Once = std::sync::Once::new();
             INSTALLED.call_once(|| assert_ne!(unsafe { SetConsoleCtrlHandler(Some(console_event), 1) }, 0));
-            WANTED.fetch_or(bit, Ordering::Release);
         }
-        super::Disposition::Ignore | super::Disposition::Default => {
-            WANTED.fetch_and(!bit, Ordering::Release);
-        }
+        super::Disposition::Ignore | super::Disposition::Default => {}
     }
 }
 

@@ -1,0 +1,11 @@
+[package]
+name = "a_select_case_that_panics_is_recovered"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "a_select_case_that_panics_is_recovered"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

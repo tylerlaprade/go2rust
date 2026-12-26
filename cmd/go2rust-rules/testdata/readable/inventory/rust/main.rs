@@ -29,23 +29,9 @@ pub use main_go::*;
 gort::type_links![
     Ptr<Ptr<store::ShortageError>>,
     Ptr<os::File>,
-    Ptr<store::ShortageError>,
     Ptr<store::Store>,
-    gort::Func<dyn Fn() + Send + Sync>,
-    gort::Func<dyn Fn() -> gort::Slice<GoString> + Send + Sync>,
-    gort::Func<dyn Fn() -> isize + Send + Sync>,
-    gort::Func<dyn Fn(GoString, isize) -> error + Send + Sync>,
-    gort::Func<dyn Fn(Variadic<Iface>) -> (isize, error) + Send + Sync>,
-    gort::Func<dyn Fn(Variadic<store::Option>) -> Ptr<store::Store> + Send + Sync>,
-    gort::Func<dyn Fn(error, Iface) -> bool + Send + Sync>,
-    gort::Func<dyn Fn(error, error) -> bool + Send + Sync>,
-    gort::Func<dyn Fn(go_io::Writer, report::Source, report::Order) + Send + Sync>,
-    gort::Func<dyn Fn(isize) -> store::Option + Send + Sync>,
-    gort::Func<dyn Fn(store::Item, isize) + Send + Sync>,
     gort::Func<dyn Fn(store::Line, store::Line) -> bool + Send + Sync>,
     gort::Slice<GoString>,
-    gort::Slice<Iface>,
-    gort::Slice<store::Option>,
 ];
 
 /// The package initializer: the imported packages', then the

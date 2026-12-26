@@ -6,8 +6,9 @@ import (
 	"go/token"
 	"go/types"
 	"hash/fnv"
+	"iter"
+	"maps"
 	"slices"
-	"sort"
 	"strings"
 
 	"go2rust/facts"
@@ -17,6 +18,9 @@ import (
 func (e *Emitter) rustType(t types.Type) string {
 	switch t := types.Unalias(t).(type) {
 	case *types.Basic:
+		if isUintptr(t) {
+			return "gort::Uintptr"
+		}
 		return basicType(t)
 	case *types.Named:
 		// A named interface is a newtype of Iface, as every named type is
@@ -67,9 +71,9 @@ func (e *Emitter) rustType(t types.Type) string {
 			// Generic over its methods' parameter and result types
 			// (anonIface).
 			if args := e.ifaceArgs(t); len(args) > 0 {
-				return e.shapePath(t) + "<" + strings.Join(args, ", ") + ">"
+				return ShapeName(t) + "<" + strings.Join(args, ", ") + ">"
 			}
-			return e.shapePath(t)
+			return ShapeName(t)
 		}
 		return "Iface"
 	case *types.Struct:
@@ -86,9 +90,9 @@ func (e *Emitter) rustType(t types.Type) string {
 			}
 		}
 		if len(args) == 0 {
-			return e.shapePath(t)
+			return ShapeName(t)
 		}
-		return e.shapePath(t) + "<" + strings.Join(args, ", ") + ">"
+		return ShapeName(t) + "<" + strings.Join(args, ", ") + ">"
 	case *types.Tuple:
 		return e.tupleType(t)
 	}
@@ -136,6 +140,17 @@ func (e *Emitter) tupleType(t *types.Tuple) string {
 	return "(" + strings.Join(rs, ", ") + ")"
 }
 
+// underType is the type of what under gives for a type whose core type
+// is c: a number's own Rust type, which for uintptr its newtype holds.
+func (e *Emitter) underType(c types.Type) string {
+	if b, ok := c.(*types.Basic); ok && isUintptr(b) {
+		return basicType(b)
+	}
+	return e.rustType(c)
+}
+
+// basicType is the Rust type of a predeclared type's values as operands:
+// a uintptr's is what its newtype holds.
 func basicType(t *types.Basic) string {
 	switch t.Kind() {
 	case types.Bool, types.UntypedBool:
@@ -188,7 +203,7 @@ func basicType(t *types.Basic) string {
 // types are; and a field may be of a type declared in a function, which
 // only the struct's uses name. A fixed field's type is part of the
 // shape instead: the struct has its methods (fixedField).
-func (e *Emitter) anonStruct(st *types.Struct) string {
+func anonStruct(st *types.Struct) string {
 	var b strings.Builder
 	b.WriteString("Struct")
 	for i := 0; i < st.NumFields(); i++ {
@@ -247,60 +262,6 @@ func fixedField(st *types.Struct, i int) bool {
 		return false
 	}
 	return !hasTypeParam(n)
-}
-
-// shapePath names an unnamed struct or interface type where it is used.
-// It is declared once, in the lowest package below this one whose
-// declarations mention it, so that values passed between packages have
-// one Rust type; or in this package.
-func (e *Emitter) shapePath(t types.Type) string {
-	if home := shapeHome(e.pkg, t, map[*types.Package]bool{}); home != nil && home != e.pkg {
-		return e.pkgQualifier(home) + "::" + e.shapeName(t)
-	}
-	return e.shapeName(t)
-}
-
-// shapeName is the Rust name of an unnamed struct or interface type.
-func (e *Emitter) shapeName(t types.Type) string {
-	if it, ok := t.(*types.Interface); ok {
-		return anonIface(it)
-	}
-	return e.anonStruct(t.(*types.Struct))
-}
-
-// shapeHome is the lowest package at or below p whose declarations
-// mention t, looking at imports in path order; nil when none does. A
-// native package's crate is the runtime's, which declares no shapes.
-func shapeHome(p *types.Package, t types.Type, seen map[*types.Package]bool) *types.Package {
-	if seen[p] || NativePackage(p.Path()) {
-		return nil
-	}
-	seen[p] = true
-	imps := append([]*types.Package(nil), p.Imports()...)
-	sort.Slice(imps, func(i, j int) bool { return imps[i].Path() < imps[j].Path() })
-	for _, imp := range imps {
-		if h := shapeHome(imp, t, seen); h != nil {
-			return h
-		}
-	}
-	if mentions(p, t) {
-		return p
-	}
-	return nil
-}
-
-// sameShape reports whether a is a declared shape that is b's: an
-// unnamed struct of b's shape, or an unnamed interface of b's methods.
-func sameShape(a, b types.Type) bool {
-	switch a := a.(type) {
-	case *types.Struct:
-		bs, ok := b.(*types.Struct)
-		return ok && a.NumFields() > 0 && structShape(a) == structShape(bs)
-	case *types.Interface:
-		bi, ok := b.(*types.Interface)
-		return ok && ifaceShaped(a) && ifaceShape(a) == ifaceShape(bi)
-	}
-	return false
 }
 
 // anonIface names an unnamed interface type's Rust newtype of NonEmpty,
@@ -407,103 +368,6 @@ func nameableOutsideFunctions(t types.Type) bool {
 	return true
 }
 
-// mentions reports whether a package's declarations use the shape t: in
-// a declared type, variable, constant or function signature.
-func mentions(p *types.Package, shape types.Type) bool {
-	seen := map[types.Type]bool{}
-	instances := map[string]bool{}
-	var in func(t types.Type) bool
-	in = func(t types.Type) bool {
-		t = types.Unalias(t)
-		if seen[t] {
-			return false
-		}
-		seen[t] = true
-		switch t := t.(type) {
-		case *types.Struct:
-			if sameShape(t, shape) {
-				return true
-			}
-			for i := 0; i < t.NumFields(); i++ {
-				if in(t.Field(i).Type()) {
-					return true
-				}
-			}
-		case *types.Interface:
-			if sameShape(t, shape) {
-				return true
-			}
-			for i := 0; i < t.NumMethods(); i++ {
-				if in(t.Method(i).Type()) {
-					return true
-				}
-			}
-		case *types.Pointer:
-			return in(t.Elem())
-		case *types.Slice:
-			return in(t.Elem())
-		case *types.Array:
-			return in(t.Elem())
-		case *types.Map:
-			return in(t.Key()) || in(t.Elem())
-		case *types.Chan:
-			return in(t.Elem())
-		case *types.Signature:
-			return in(t.Params()) || in(t.Results())
-		case *types.Tuple:
-			for i := 0; i < t.Len(); i++ {
-				if in(t.At(i).Type()) {
-					return true
-				}
-			}
-		case *types.Named:
-			if t.Obj().Pkg() != p {
-				return false
-			}
-			if t.TypeArgs().Len() > 0 {
-				name := types.TypeString(t, nil)
-				if instances[name] {
-					return false
-				}
-				instances[name] = true
-			}
-			for i := 0; i < t.NumMethods(); i++ {
-				if in(t.Method(i).Type()) {
-					return true
-				}
-			}
-			switch u := t.Underlying().(type) {
-			case *types.Struct:
-				// A named struct type is declared as itself, not as an
-				// unnamed shape; its fields may mention one.
-				for i := 0; i < u.NumFields(); i++ {
-					if in(u.Field(i).Type()) {
-						return true
-					}
-				}
-				return false
-			case *types.Interface:
-				// So is a named interface type (usedShapes); its methods
-				// may mention one.
-				for i := 0; i < u.NumMethods(); i++ {
-					if in(u.Method(i).Type()) {
-						return true
-					}
-				}
-				return false
-			}
-			return in(t.Underlying())
-		}
-		return false
-	}
-	for _, name := range p.Scope().Names() {
-		if in(p.Scope().Lookup(name).Type()) {
-			return true
-		}
-	}
-	return false
-}
-
 // canonical spells a type with every alias resolved and packages by
 // path: one spelling for one type.
 func canonical(t types.Type) string {
@@ -551,123 +415,10 @@ func canonical(t types.Type) string {
 	return types.TypeString(t, func(p *types.Package) string { return p.Path() })
 }
 
-// shapes are the unnamed struct and interface types a package's code
-// uses, each declared once in its crate root, unless a package below
-// declares it.
-func (e *Emitter) shapes() []types.Type {
-	var out []types.Type
-	for _, t := range e.usedShapes() {
-		if home := shapeHome(e.pkg, t, map[*types.Package]bool{}); home == nil || home == e.pkg {
-			out = append(out, t)
-		}
-	}
-	return out
-}
-
-// usedShapes are the unnamed struct and interface types a package's code
-// uses that have Rust types of their own, by their names' order.
-func (e *Emitter) usedShapes() []types.Type {
-	seen := map[string]types.Type{}
-	seenNamed := map[*types.Named]bool{}
-	var visit func(t types.Type)
-	visit = func(t types.Type) {
-		switch t := types.Unalias(t).(type) {
-		case *types.Struct:
-			name := e.anonStruct(t)
-			if _, ok := seen[name]; ok {
-				return
-			}
-			seen[name] = t
-			if t.NumFields() == 0 {
-				// struct{} is ().
-				delete(seen, name)
-			}
-			for i := 0; i < t.NumFields(); i++ {
-				visit(t.Field(i).Type())
-			}
-		case *types.Interface:
-			if ifaceShaped(t) {
-				seen[anonIface(t)] = t
-			}
-			for i := 0; i < t.NumMethods(); i++ {
-				visit(t.Method(i).Type())
-			}
-		case *types.Pointer:
-			visit(t.Elem())
-		case *types.Slice:
-			visit(t.Elem())
-		case *types.Array:
-			visit(t.Elem())
-		case *types.Map:
-			visit(t.Key())
-			visit(t.Elem())
-		case *types.Chan:
-			visit(t.Elem())
-		case *types.Signature:
-			for i := 0; i < t.Params().Len(); i++ {
-				visit(t.Params().At(i).Type())
-			}
-			for i := 0; i < t.Results().Len(); i++ {
-				visit(t.Results().At(i).Type())
-			}
-		case *types.Named:
-			// A named type may contain itself through a pointer.
-			if seenNamed[t] {
-				return
-			}
-			seenNamed[t] = true
-			if t.Obj().Pkg() == e.pkg {
-				switch u := t.Underlying().(type) {
-				case *types.Struct:
-					for i := 0; i < u.NumFields(); i++ {
-						visit(u.Field(i).Type())
-					}
-				case *types.Interface:
-					for i := 0; i < u.NumMethods(); i++ {
-						visit(u.Method(i).Type())
-					}
-				}
-			}
-		}
-	}
-	// Every expression's type, as a conversion's (*struct{ r int })(nil)
-	// names a shape no declaration does, and the package's declarations;
-	// a shape a package below declares is that package's (shapes). The
-	// struct or interface literal a type declaration spells is the named
-	// type's underlying type, not a shape of its own: the named type
-	// visits its fields.
-	declared := map[types.Type]bool{}
-	for _, obj := range e.facts.Types.Defs {
-		if tn, ok := obj.(*types.TypeName); ok && !tn.IsAlias() {
-			if n, ok := tn.Type().(*types.Named); ok {
-				declared[n.Underlying()] = true
-			}
-		}
-	}
-	for _, tv := range e.facts.Types.Types {
-		// A builtin's operand is no value: the signature go/types
-		// records for one call of it is the type of nothing.
-		if tv.IsBuiltin() || tv.IsType() && declared[tv.Type] {
-			continue
-		}
-		visit(tv.Type)
-	}
-	for _, obj := range e.facts.Types.Defs {
-		if obj != nil && obj.Pkg() == e.pkg {
-			visit(obj.Type())
-		}
-	}
-	var out []types.Type
-	for _, k := range sortedKeys(seen) {
-		out = append(out, seen[k])
-	}
-	return out
-}
-
-func (e *Emitter) typeLinks() (described, included map[string]map[string]bool) {
-	described, included = map[string]map[string]bool{}, map[string]map[string]bool{}
-	scopes := e.genericScopes(included)
-	link := func(linked map[string]map[string]bool, t types.Type, entry string) {
+func (e *Emitter) typeLinks() (described, included map[string]map[string]types.Type) {
+	described, included = map[string]map[string]types.Type{}, map[string]map[string]types.Type{}
+	scopes := e.genericScopes(described, included)
+	link := func(linked map[string]map[string]types.Type, t types.Type, entry string, linkedType types.Type) {
 		scope := ""
 		if tp := typeParamIn(t); tp != nil {
 			if scope = scopes[tp]; scope == "" {
@@ -675,22 +426,14 @@ func (e *Emitter) typeLinks() (described, included map[string]map[string]bool) {
 			}
 		}
 		if linked[scope] == nil {
-			linked[scope] = map[string]bool{}
+			linked[scope] = map[string]types.Type{}
 		}
-		linked[scope][entry] = true
+		linked[scope][entry] = linkedType
 	}
-	include := func(list string, args []types.Type) {
-		var names []string
-		var vars []*types.Var
-		for _, a := range args {
-			vars = append(vars, types.NewVar(token.NoPos, nil, "", a))
-			names = append(names, e.rustType(a))
+	include := func(list string, args []types.Type, listed types.Type) {
+		if whole := tupleOf(args); describable(whole) {
+			link(included, whole, e.instanceOfList(list, args), listed)
 		}
-		whole := types.NewTuple(vars...)
-		if !nameableOutsideFunctions(whole) || mentionsNative(whole, map[types.Type]bool{}) {
-			return
-		}
-		link(included, whole, fmt.Sprintf("%s::<%s>", list, strings.Join(names, ", ")))
 	}
 	seenNamed := map[*types.Named]bool{}
 	visited := map[types.Type]bool{}
@@ -712,8 +455,8 @@ func (e *Emitter) typeLinks() (described, included map[string]map[string]bool) {
 		}
 		visited[t] = true
 		add := func() {
-			if nameableOutsideFunctions(t) && !mentionsNative(t, map[types.Type]bool{}) {
-				link(described, t, e.rustType(t))
+			if describable(t) {
+				link(described, t, e.rustType(t), t)
 			}
 		}
 		switch t := t.(type) {
@@ -764,7 +507,7 @@ func (e *Emitter) typeLinks() (described, included map[string]map[string]bool) {
 			switch {
 			case t.TypeArgs().Len() > 0 && !NativePackage(t.Obj().Pkg().Path()):
 				if t.Obj().Parent() == t.Obj().Pkg().Scope() {
-					include(e.typeListOfType(t.Obj()), slices.Collect(t.TypeArgs().Types()))
+					include(e.typeListOfType(t.Obj()), slices.Collect(t.TypeArgs().Types()), t)
 				}
 			case t.Obj().Pkg() == e.pkg || t.TypeArgs().Len() > 0:
 				visitMethods(t.NumMethods(), t.Method)
@@ -838,17 +581,248 @@ func (e *Emitter) typeLinks() (described, included map[string]map[string]bool) {
 			if recv := fn.Signature().Recv(); recv != nil {
 				owner = slices.Collect(receiverType(recv).TypeArgs().Types())
 			}
-			include(e.typeListOfFunc(fn.Origin()), append(owner, slices.Collect(inst.TypeArgs.Types())...))
+			include(e.typeListOfFunc(fn.Origin()), append(owner, slices.Collect(inst.TypeArgs.Types())...), nil)
 		}
 	}
+	e.dropRepeated(described, included)
 	return described, included
 }
 
-func (e *Emitter) genericScopes(included map[string]map[string]bool) map[*types.TypeParam]string {
+func (e *Emitter) dropRepeated(described, included map[string]map[string]types.Type) {
+	owners := map[string]*types.Named{}
+	ownList := map[string]string{}
+	for _, obj := range e.facts.Types.Defs {
+		switch obj := obj.(type) {
+		case *types.Func:
+			recv := obj.Signature().Recv()
+			if recv == nil || obj.Name() == "_" || obj.Signature().TypeParams().Len() > 0 {
+				continue
+			}
+			if tps := typeParamList(obj.Signature().RecvTypeParams()); len(tps) > 0 {
+				owners[e.typeListOfFunc(obj)+e.typeParams(tps)] = receiverType(recv)
+			}
+		case *types.TypeName:
+			if n, ok := obj.Type().(*types.Named); ok && !obj.IsAlias() && n.TypeParams().Len() > 0 {
+				ownList[e.typeListOfType(obj)+e.typeParams(typeParamList(n.TypeParams()))] = e.typeListOfType(obj) + turbofish(n.TypeParams())
+			}
+		}
+	}
+	for scope, lists := range included {
+		if own, ofType := ownList[scope]; ofType {
+			delete(lists, own)
+			e.dropParts(described[scope], nil)
+			continue
+		}
+		if owner := owners[scope]; owner != nil {
+			own := e.instanceOfList(e.typeListOfType(owner.Obj()), slices.Collect(owner.TypeArgs().Types()))
+			types, others := e.listedWith(owner)
+			delete(lists, own)
+			for list := range others {
+				delete(lists, list)
+			}
+			for t := range types {
+				delete(described[scope], t)
+			}
+		}
+		for _, list := range sortedKeys(lists) {
+			if t, ok := lists[list].(*types.Named); ok {
+				_, others := e.listedWith(t)
+				for other := range others {
+					if other != list {
+						delete(lists, other)
+					}
+				}
+			}
+		}
+		listed := map[string]bool{}
+		for _, t := range lists {
+			if n, ok := t.(*types.Named); ok {
+				types, _ := e.listedWith(n)
+				maps.Copy(listed, types)
+			}
+		}
+		e.dropParts(described[scope], listed)
+	}
+	for scope, types := range described {
+		if included[scope] == nil {
+			e.dropParts(types, nil)
+		}
+	}
+	for scope := range owners {
+		if len(described[scope])+len(included[scope]) > 0 {
+			continue
+		}
+		delete(described, scope)
+		delete(included, scope)
+		list := scope[:strings.IndexByte(scope, '<')]
+		for _, lists := range included {
+			for name := range lists {
+				if strings.HasPrefix(name, list+"::<") {
+					delete(lists, name)
+				}
+			}
+		}
+	}
+}
+
+func (e *Emitter) dropParts(described map[string]types.Type, listed map[string]bool) {
+	for _, name := range sortedKeys(described) {
+		if listed[name] {
+			delete(described, name)
+		}
+	}
+	for _, name := range sortedKeys(described) {
+		t, kept := described[name]
+		if !kept {
+			continue
+		}
+		for part := range e.partsOf(t) {
+			if part != name {
+				delete(described, part)
+			}
+		}
+	}
+}
+
+func (e *Emitter) partsOf(whole types.Type) map[string]bool {
+	parts := map[string]bool{}
+	seen := map[types.Type]bool{}
+	var walk func(t types.Type)
+	walk = func(t types.Type) {
+		for part := range describedWith(t) {
+			if part = types.Unalias(part); !seen[part] {
+				seen[part] = true
+				if describable(part) {
+					parts[e.rustType(part)] = true
+				}
+				walk(part)
+			}
+		}
+	}
+	walk(whole)
+	return parts
+}
+
+func describedWith(t types.Type) iter.Seq[types.Type] {
+	return func(yield func(types.Type) bool) {
+		if n, ok := types.Unalias(t).(*types.Named); ok && n.Obj().Pkg() != nil && NativePackage(n.Obj().Pkg().Path()) {
+			return
+		}
+		if isTypeParam(t) {
+			return
+		}
+		switch u := t.Underlying().(type) {
+		case *types.Pointer:
+			yield(u.Elem())
+		case *types.Slice:
+			yield(u.Elem())
+		case *types.Array:
+			yield(u.Elem())
+		case *types.Chan:
+			yield(u.Elem())
+		case *types.Map:
+			_ = yield(u.Key()) && yield(u.Elem())
+		case *types.Signature:
+			for _, vars := range []*types.Tuple{u.Params(), u.Results()} {
+				for v := range vars.Variables() {
+					if !yield(v.Type()) {
+						return
+					}
+				}
+			}
+		case *types.Struct:
+			for f := range u.Fields() {
+				if !yield(f.Type()) {
+					return
+				}
+			}
+		case *types.Interface, *types.Basic, *types.Tuple:
+		default:
+			panic(fmt.Sprintf("the parts of %T", u))
+		}
+	}
+}
+
+func (e *Emitter) listedWith(owner *types.Named) (described, included map[string]bool) {
+	described, included = map[string]bool{}, map[string]bool{}
+	seen := map[types.Type]bool{}
+	var walk func(t types.Type, home *types.Package)
+	walkType := func(n *types.Named) {
+		if byPointer(n) {
+			walk(types.NewPointer(n), n.Obj().Pkg())
+		}
+		for part := range describedWith(n) {
+			walk(part, n.Obj().Pkg())
+		}
+	}
+	walk = func(t types.Type, home *types.Package) {
+		t = types.Unalias(t)
+		if seen[t] {
+			return
+		}
+		seen[t] = true
+		if n, ok := t.(*types.Named); ok {
+			args := slices.Collect(n.TypeArgs().Types())
+			switch {
+			case n.Obj().Pkg() == nil || NativePackage(n.Obj().Pkg().Path()) || n.Obj().Parent() != n.Obj().Pkg().Scope():
+			case len(args) > 0:
+				if list := e.instanceOfList(e.typeListOfType(n.Obj()), args); describable(tupleOf(args)) && !included[list] {
+					included[list] = true
+					walkType(n)
+				}
+			case n.Obj().Pkg() == home:
+				for part := range describedWith(n) {
+					walk(part, home)
+				}
+			}
+			return
+		}
+		if describable(t) {
+			described[e.rustType(t)] = true
+			maps.Copy(described, e.partsOf(t))
+		}
+		for part := range describedWith(t) {
+			walk(part, home)
+		}
+	}
+	walkType(owner)
+	return described, included
+}
+
+func byPointer(n *types.Named) bool {
+	for m := range n.Origin().Methods() {
+		if _, ok := types.Unalias(m.Signature().Recv().Type()).(*types.Pointer); ok && m.Signature().TypeParams().Len() == 0 && m.Name() != "_" {
+			return true
+		}
+	}
+	return false
+}
+
+func describable(t types.Type) bool {
+	return nameableOutsideFunctions(t) && !mentionsNative(t, map[types.Type]bool{})
+}
+
+func tupleOf(ts []types.Type) *types.Tuple {
+	var vars []*types.Var
+	for _, t := range ts {
+		vars = append(vars, types.NewVar(token.NoPos, nil, "", t))
+	}
+	return types.NewTuple(vars...)
+}
+
+func (e *Emitter) instanceOfList(list string, args []types.Type) string {
+	var names []string
+	for _, a := range args {
+		names = append(names, e.rustType(a))
+	}
+	return fmt.Sprintf("%s::<%s>", list, strings.Join(names, ", "))
+}
+
+func (e *Emitter) genericScopes(described, included map[string]map[string]types.Type) map[*types.TypeParam]string {
 	scopes := map[*types.TypeParam]string{}
 	enter := func(list string, tps []*types.TypeParam) string {
 		scope := list + e.typeParams(tps)
-		included[scope] = map[string]bool{}
+		described[scope], included[scope] = map[string]types.Type{}, map[string]types.Type{}
 		for _, tp := range tps {
 			scopes[tp] = scope
 		}
@@ -868,9 +842,22 @@ func (e *Emitter) genericScopes(included map[string]map[string]bool) map[*types.
 			}
 			tps := typeParamList(n.TypeParams())
 			scope := enter(e.typeListOfType(obj), tps)
+			if byPointer(n) {
+				var args []types.Type
+				for _, tp := range tps {
+					args = append(args, tp)
+				}
+				instance, err := types.Instantiate(nil, n, args, false)
+				if err != nil {
+					panic(err)
+				}
+				if pointer := types.NewPointer(instance); describable(pointer) {
+					described[scope][e.rustType(pointer)] = pointer
+				}
+			}
 			for m := range n.Methods() {
 				if m.Signature().TypeParams().Len() == 0 && m.Name() != "_" {
-					included[scope][e.typeListOfFunc(m)+turbofish(n.TypeParams())] = true
+					included[scope][e.typeListOfFunc(m)+turbofish(n.TypeParams())] = nil
 				}
 			}
 		}
@@ -909,21 +896,22 @@ func receiverType(recv *types.Var) *types.Named {
 
 func (e *Emitter) TypeLists() string {
 	described, included := e.typeLinks()
+	lists := e.tmpName("lists")
 	var b strings.Builder
 	for _, scope := range sortedKeys(included) {
 		if scope == "" {
 			continue
 		}
-		lists := "lists"
+		parameter := lists
 		if len(described[scope])+len(included[scope]) == 0 {
-			lists = "_"
+			parameter = "_"
 		}
-		fmt.Fprintf(&b, "pub fn %s(%s: &mut gort::abi::TypeLists) {\n", scope[strings.LastIndex(scope[:strings.IndexByte(scope, '<')], "::")+2:], lists)
+		fmt.Fprintf(&b, "pub fn %s(%s: &mut gort::abi::TypeLists) {\n", scope[strings.LastIndex(scope[:strings.IndexByte(scope, '<')], "::")+2:], parameter)
 		for _, t := range sortedKeys(described[scope]) {
-			fmt.Fprintf(&b, "    lists.describe::<%s>();\n", t)
+			fmt.Fprintf(&b, "    %s.describe::<%s>();\n", lists, t)
 		}
 		for _, list := range sortedKeys(included[scope]) {
-			fmt.Fprintf(&b, "    lists.include(%s);\n", list)
+			fmt.Fprintf(&b, "    %s.include(%s);\n", lists, list)
 		}
 		b.WriteString("}\n\n")
 	}
@@ -1044,7 +1032,7 @@ func (e *Emitter) zeroValue(t types.Type) string {
 				return "GoString::new()"
 			}
 			if b.Info()&types.IsInteger != 0 {
-				return "0" + basicType(b)
+				return e.wrap("0"+basicType(b), t)
 			}
 			if b.Info()&types.IsFloat != 0 {
 				return "0.0" + basicType(b)
@@ -1054,16 +1042,80 @@ func (e *Emitter) zeroValue(t types.Type) string {
 	return "<" + e.rustType(t) + " as Zero>::zero()"
 }
 
-// isNamedNonStruct reports a defined type whose underlying type is not a
-// struct: a Rust newtype.
-func isNamedNonStruct(t types.Type) bool {
+// isNewtype reports a type that is a Rust newtype of its underlying
+// type: a defined type that is not a struct, a type defined from one of
+// the runtime's structs, or uintptr, which Rust would not tell from uint.
+func isNewtype(t types.Type) bool {
+	if isUintptr(t) {
+		return true
+	}
 	n, ok := types.Unalias(t).(*types.Named)
 	if !ok {
 		return false
 	}
 	_, isStruct := n.Underlying().(*types.Struct)
 	_, isIface := n.Underlying().(*types.Interface)
-	return !isStruct && !isIface
+	return !isStruct && !isIface || runtimeStruct(n) != nil
+}
+
+// runtimeStruct is the runtime's struct type that t is defined from, as
+// sync.Mutex for type T sync.Mutex, or nil. The runtime's structs need
+// not have the fields of Go's, so such a type holds the runtime's (4.8).
+// Its fields are of the runtime's package, which no struct type written
+// in another package has.
+func runtimeStruct(t types.Type) *types.Named {
+	n, ok := types.Unalias(t).(*types.Named)
+	if !ok || n.Obj().Pkg() == nil || NativePackage(n.Obj().Pkg().Path()) {
+		return nil
+	}
+	st, ok := n.Underlying().(*types.Struct)
+	if !ok || st.NumFields() == 0 || !NativePackage(st.Field(0).Pkg().Path()) {
+		return nil
+	}
+	scope := st.Field(0).Pkg().Scope()
+	for _, name := range scope.Names() {
+		tn, ok := scope.Lookup(name).(*types.TypeName)
+		if !ok || tn.IsAlias() {
+			continue
+		}
+		base := tn.Type().(*types.Named)
+		bst, ok := base.Underlying().(*types.Struct)
+		if !ok || bst.NumFields() == 0 || bst.Field(0) != st.Field(0).Origin() {
+			continue
+		}
+		if base.TypeParams().Len() == 0 {
+			return base
+		}
+		args := make([]types.Type, base.TypeParams().Len())
+		for i := range bst.NumFields() {
+			bindTypeArgs(bst.Field(i).Type(), st.Field(i).Type(), args)
+		}
+		if inst, err := types.Instantiate(nil, base, args, false); err == nil {
+			return inst.(*types.Named)
+		}
+	}
+	return nil
+}
+
+// bindTypeArgs finds the type arguments that make a generic struct's
+// field type, a pointer to a type parameter or an array of those, t.
+func bindTypeArgs(generic, t types.Type, args []types.Type) {
+	switch g := generic.(type) {
+	case *types.TypeParam:
+		args[g.Index()] = t
+	case *types.Pointer:
+		if p, ok := t.(*types.Pointer); ok {
+			bindTypeArgs(g.Elem(), p.Elem(), args)
+		}
+	case *types.Array:
+		if a, ok := t.(*types.Array); ok {
+			bindTypeArgs(g.Elem(), a.Elem(), args)
+		}
+	}
+}
+
+func isUintptr(t types.Type) bool {
+	return types.Identical(t, types.Typ[types.Uintptr])
 }
 
 // comparableShape reports a type Go can compare once its type
@@ -1195,31 +1247,74 @@ func coreType(tp *types.TypeParam) types.Type {
 	return c
 }
 
-// typeTerms are the types a constraint lists, through the interfaces it
-// embeds (constraints.Ordered); none for an interface of methods only.
+// typeTerms are the types a constraint allows; none when it lists none,
+// as an interface of methods only.
 func typeTerms(iface *types.Interface) []types.Type {
-	var terms []types.Type
-	for i := 0; i < iface.NumEmbeddeds(); i++ {
-		et := iface.EmbeddedType(i)
-		if u, ok := et.(*types.Union); ok {
-			for j := 0; j < u.Len(); j++ {
-				// A term may be a constraint itself (OrderedNumeric |
-				// Complex): its types are the union's.
-				if inner, ok := u.Term(j).Type().Underlying().(*types.Interface); ok {
-					terms = append(terms, typeTerms(inner)...)
-					continue
-				}
-				terms = append(terms, u.Term(j).Type())
-			}
-			continue
-		}
-		if inner, ok := et.Underlying().(*types.Interface); ok {
-			terms = append(terms, typeTerms(inner)...)
-			continue
-		}
-		terms = append(terms, et)
+	terms, _ := typeSet(iface)
+	var ts []types.Type
+	for _, t := range terms {
+		ts = append(ts, t.Type())
 	}
-	return terms
+	return ts
+}
+
+// typeSet is an interface's type set but for its methods: the types in
+// everything it embeds, or limited false for every type.
+func typeSet(iface *types.Interface) (terms []*types.Term, limited bool) {
+	for i := 0; i < iface.NumEmbeddeds(); i++ {
+		of, ok := embeddedSet(iface.EmbeddedType(i))
+		if !ok {
+			continue
+		}
+		if limited {
+			of = intersect(terms, of)
+		}
+		terms, limited = of, true
+	}
+	return terms, limited
+}
+
+// embeddedSet is the type set of an interface's embedded element: a
+// union's is each of its terms', which may be constraints themselves.
+func embeddedSet(t types.Type) (terms []*types.Term, limited bool) {
+	u, ok := types.Unalias(t).(*types.Union)
+	if !ok {
+		if iface, ok := t.Underlying().(*types.Interface); ok {
+			return typeSet(iface)
+		}
+		return []*types.Term{types.NewTerm(false, t)}, true
+	}
+	for j := 0; j < u.Len(); j++ {
+		iface, ok := u.Term(j).Type().Underlying().(*types.Interface)
+		if !ok {
+			terms = append(terms, u.Term(j))
+			continue
+		}
+		of, ok := typeSet(iface)
+		if !ok {
+			return nil, false
+		}
+		terms = append(terms, of...)
+	}
+	return terms, true
+}
+
+// intersect is the types in both of two unions.
+func intersect(as, bs []*types.Term) []*types.Term {
+	var both []*types.Term
+	for _, a := range as {
+		for _, b := range bs {
+			switch {
+			case types.Identical(a.Type(), b.Type()):
+				both = append(both, types.NewTerm(a.Tilde() && b.Tilde(), a.Type()))
+			case a.Tilde() && types.Identical(a.Type(), b.Type().Underlying()):
+				both = append(both, b)
+			case b.Tilde() && types.Identical(b.Type(), a.Type().Underlying()):
+				both = append(both, a)
+			}
+		}
+	}
+	return both
 }
 
 func isTypeParam(t types.Type) bool {
@@ -1268,19 +1363,11 @@ func (e *Emitter) isByteSeq(tp *types.TypeParam) bool {
 	if !ok {
 		return false
 	}
-	n := 0
-	for i := 0; i < iface.NumEmbeddeds(); i++ {
-		u, ok := iface.EmbeddedType(i).(*types.Union)
-		if !ok {
-			continue
-		}
-		for j := 0; j < u.Len(); j++ {
-			t := u.Term(j).Type().Underlying()
-			if !isString(t) && !isByteSlice(t) {
-				return false
-			}
-			n++
+	terms := typeTerms(iface)
+	for _, t := range terms {
+		if u := t.Underlying(); !isString(u) && !isByteSlice(u) {
+			return false
 		}
 	}
-	return n > 0
+	return len(terms) > 0
 }

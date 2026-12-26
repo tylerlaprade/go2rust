@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"slices"
 	"sort"
 	"strings"
 
@@ -161,12 +162,14 @@ func (e *Emitter) rangeLoop(s *ast.RangeStmt, head, binds, body string) string {
 }
 
 // rangeFunc ranges over an iterator function: the body becomes the yield
-// function, which returns false to stop (3.6). What the body does to the
-// code around the loop, a return or a break or continue of an outer
-// loop, it leaves in range_exit, which the loop acts on after the
-// iterator returns: "break", "return" (the values in the function's
-// result variables), or the branch as Rust writes it. A loop in another one's body shares
-// its state, and hands on what it does not act on.
+// function, which returns false to stop (3.6). The loop's range_state is
+// what Go checks an iterator by: whether it may call the body again, and
+// may return. What the body does to the code around the loop, a return or
+// a break or continue of an outer loop, it leaves in range_exit, which the
+// loop acts on after the iterator returns: "return" (the values in the
+// function's result variables), or the branch as Rust writes it. A loop in
+// another one's body shares its range_exit, and hands on what it does not
+// act on.
 func (e *Emitter) rangeFunc(s *ast.RangeStmt, x string, sig *types.Signature) string {
 	outer := e.fn
 	_, nested := outer.Node.(*ast.RangeStmt)
@@ -182,15 +185,17 @@ func (e *Emitter) rangeFunc(s *ast.RangeStmt, x string, sig *types.Signature) st
 		}
 	}
 	e.fn = fn
-	body := e.blockBody(s.Body)
+	assigns, rest := rangeAssigns(s)
+	body := e.blockBody(rest)
 	// The closure copies range_exit and the result variables, Ptrs, as it
 	// moves them in.
-	var caps []string
+	caps := []string{fmt.Sprintf("let %s = gort::RangeState::new();", rangeState)}
 	if fn.HasDefer {
 		caps = append(caps, fmt.Sprintf("let %s = body_defers;", rangeDefers))
 	}
 	caps = append(caps, captures...)
-	yield := core(sig.Params().At(0).Type()).(*types.Signature)
+	yieldType := sig.Params().At(0).Type()
+	yield := core(yieldType).(*types.Signature)
 	var ps []string
 	var binds string
 	for i := 0; i < yield.Params().Len(); i++ {
@@ -213,11 +218,17 @@ func (e *Emitter) rangeFunc(s *ast.RangeStmt, x string, sig *types.Signature) st
 			binds += e.store(target, p)
 		}
 	}
+	var assigned string
+	if assigns != nil {
+		assigned = e.stmt(assigns)
+	}
 	e.fn = outer
 	var b strings.Builder
 	b.WriteString("{\n")
 	if !nested {
-		fmt.Fprintf(&b, "let %s = Ptr::new(\"\");\n", rangeExit)
+		if e.usesRangeExit(s) {
+			fmt.Fprintf(&b, "let %s = Ptr::new(\"\");\n", rangeExit)
+		}
 		if fn.HasReturn && outer.Results == nil && !outer.HasDefer {
 			b.WriteString(e.declareUnnamedResults(outer))
 		}
@@ -232,47 +243,123 @@ func (e *Emitter) rangeFunc(s *ast.RangeStmt, x string, sig *types.Signature) st
 			b.WriteString("let _flush = body_defers.flush_on_drop(defers);\n")
 		}
 	}
-	call := fmt.Sprintf("gort::Func::get(&%s)(gort::Func::from(move |%s| -> bool {\n%sif %s.load() != \"\" { gort::range_continued() }\n%s%s\ntrue\n%s}));",
-		x, strings.Join(ps, ", "), entryMark(s.Body), rangeExit, binds, body, posMark(s.Pos()))
+	enter := posMark(s.Pos()) + rangeState + ".enter();\n"
+	switch {
+	case s.Tok == token.ASSIGN:
+		enter = binds + enter
+	case assigns != nil:
+		enter = binds + assigned + enter
+	default:
+		enter += binds
+	}
+	loop := fmt.Sprintf("gort::Func::from(move |%s| -> bool {\n%s%s%s\n%s.next()\n%s})",
+		strings.Join(ps, ", "), entryMark(s.Body), enter, body, rangeState, posMark(s.Pos()))
+	call := fmt.Sprintf("gort::Func::get(&%s)(%s);\n%s.end();", x, e.wrap(loop, yieldType), rangeState)
 	b.WriteString(block(caps, call) + "\n")
-	b.WriteString(e.rangeExitMatch(s, results))
+	if fn.HasReturn || slices.ContainsFunc(e.branchesIn(s), func(bs *ast.BranchStmt) bool { return e.leavesRange(bs, s) }) {
+		b.WriteString(e.rangeExitMatch(s, results))
+	}
 	b.WriteString("}\n")
 	return b.String()
 }
 
+// rangeAssigns is the block that assigns the key and value of a range over
+// a function to the places the range names, or nil, and the rest of the
+// body.
+func rangeAssigns(s *ast.RangeStmt) (assigns *ast.BlockStmt, body *ast.BlockStmt) {
+	if len(s.Body.List) > 0 {
+		if b, ok := s.Body.List[0].(*ast.BlockStmt); ok && b.Lbrace == s.For {
+			return b, &ast.BlockStmt{Lbrace: s.Body.Lbrace, List: s.Body.List[1:], Rbrace: s.Body.Rbrace}
+		}
+	}
+	return nil, s.Body
+}
+
 // The state a range over a function shares with its body.
 const (
+	rangeState  = "range_state"
 	rangeExit   = "range_exit"
 	rangeDefers = "range_defers"
 )
 
+// usesRangeExit reports whether the body of a range over a function, or
+// of one inside it, leaves anything in range_exit.
+func (e *Emitter) usesRangeExit(s *ast.RangeStmt) bool {
+	return e.facts.Funcs[s].HasReturn || slices.ContainsFunc(e.branchesIn(s), func(bs *ast.BranchStmt) bool {
+		return e.leavesRange(bs, e.rangeAround(bs))
+	})
+}
+
+// leavesRange reports whether a branch in the body of a range over a
+// function, or of one inside it, goes further than the loop's own yield
+// function can: neither to a loop in the body, nor by a break or continue
+// of the range written in its own body.
+func (e *Emitter) leavesRange(bs *ast.BranchStmt, s *ast.RangeStmt) bool {
+	target := e.facts.Branches[bs].Target
+	return !within(target, s.Body) && (target != s || e.rangeAround(bs) != s)
+}
+
+// branchesIn are the breaks, continues and gotos in the body of a range
+// over a function that belong to the function the range is in.
+func (e *Emitter) branchesIn(s *ast.RangeStmt) []*ast.BranchStmt {
+	var in []*ast.BranchStmt
+	for bs := range e.facts.Branches {
+		if bs.Tok != token.FALLTHROUGH && within(bs, s.Body) && !e.inLiteral(bs, s) {
+			in = append(in, bs)
+		}
+	}
+	return in
+}
+
+// inLiteral reports whether a function literal in the range's body holds
+// the branch.
+func (e *Emitter) inLiteral(bs *ast.BranchStmt, s *ast.RangeStmt) bool {
+	for n := range e.facts.Funcs {
+		if lit, ok := n.(*ast.FuncLit); ok && within(lit, s.Body) && within(bs, lit) {
+			return true
+		}
+	}
+	return false
+}
+
+// rangeAround is the innermost range over a function whose body holds the
+// branch.
+func (e *Emitter) rangeAround(bs *ast.BranchStmt) *ast.RangeStmt {
+	var around *ast.RangeStmt
+	for n := range e.facts.Funcs {
+		if rs, ok := n.(*ast.RangeStmt); ok && within(bs, rs.Body) && (around == nil || within(rs, around)) {
+			around = rs
+		}
+	}
+	return around
+}
+
 // rangeExitMatch acts, after a range over a function, on what its body
-// left in range_exit: the branches out of the body to a loop of the
-// function around it, by facts.Branches, and in a function's own body a
+// left in range_exit: the branches out of the body to a loop or label of
+// the function around it, by facts.Branches, and in a function's own body a
 // return; anything else is for the range around this one.
 func (e *Emitter) rangeExitMatch(s *ast.RangeStmt, results *types.Tuple) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "match %s.load() {\n\"\" => {}\n\"break\" => %s.store(\"\"),\n", rangeExit, rangeExit)
+	fmt.Fprintf(&b, "match %s.load() {\n\"\" => {}\n", rangeExit)
 	var arms []string
 	seen := map[string]bool{}
 	for bs, br := range e.facts.Branches {
-		if bs.Tok == token.GOTO || bs.Tok == token.FALLTHROUGH || !within(bs, s.Body) || br.Target == s || within(br.Target, s.Body) {
+		if bs.Tok == token.FALLTHROUGH || !within(bs, s.Body) || br.Target == s || within(br.Target, s.Body) {
 			continue
 		}
-		jump := br.Keyword
-		if br.Label != "" {
-			jump += " " + br.Label
-		}
+		jump := branchExit(bs, br)
 		var arm string
 		switch {
+		case bs.Tok == token.GOTO && within(br.Target, e.fnBody()):
+			arm = fmt.Sprintf("%q => { %s.store(\"\"); %s }\n", jump, rangeExit, strings.TrimSpace(e.gotoJump(br)))
 		case within(br.Target, e.fnBody()):
 			arm = fmt.Sprintf("%q => { %s.store(\"\"); %s; }\n", jump, rangeExit, jump)
 		case br.Target == e.fn.Node && bs.Tok == token.CONTINUE:
 			// A continue of the range over a function whose body this
 			// is: its yield function returns true.
-			arm = fmt.Sprintf("%q => { %s.store(\"\"); return true; }\n", jump, rangeExit)
+			arm = fmt.Sprintf("%q => { %s.store(\"\"); return %s.next(); }\n", jump, rangeExit, rangeState)
 		case br.Target == e.fn.Node:
-			arm = fmt.Sprintf("%q => { %s.store(\"break\"); return false; }\n", jump, rangeExit)
+			arm = fmt.Sprintf("%q => { %s.store(\"\"); return %s.stop(); }\n", jump, rangeExit, rangeState)
 		default:
 			continue
 		}
@@ -284,7 +371,7 @@ func (e *Emitter) rangeExitMatch(s *ast.RangeStmt, results *types.Tuple) string 
 	sort.Strings(arms)
 	b.WriteString(strings.Join(arms, ""))
 	if _, nested := e.fn.Node.(*ast.RangeStmt); nested {
-		b.WriteString("_ => return false,\n}\n")
+		fmt.Fprintf(&b, "_ => return %s.stop(),\n}\n", rangeState)
 		return b.String()
 	}
 	if !e.facts.Funcs[s].HasReturn {
@@ -305,6 +392,18 @@ func (e *Emitter) rangeExitMatch(s *ast.RangeStmt, results *types.Tuple) string 
 	}
 	b.WriteString("x_ => unreachable!(\"go2rust: range over a function left {x_}\"),\n}\n")
 	return b.String()
+}
+
+// branchExit is what a branch out of the body of a range over a function
+// leaves in range_exit.
+func branchExit(bs *ast.BranchStmt, br *facts.Branch) string {
+	switch {
+	case bs.Tok == token.GOTO:
+		return "goto " + bs.Label.Name
+	case br.Label != "":
+		return br.Keyword + " " + br.Label
+	}
+	return br.Keyword
 }
 
 // fnBody is the body of the function being written, or of the range
@@ -486,7 +585,7 @@ func (e *Emitter) typeSwitch(s *ast.TypeSwitchStmt) string {
 			case isNilExpr(e, t):
 				conds = append(conds, val+".is_nil()")
 			case isInterface(tt):
-				conds = append(conds, fmt.Sprintf("%s.implements(%s)", val, e.methodIDs(tt)))
+				conds = append(conds, fmt.Sprintf("%s.implements(%s)", val, e.neededBy(tt)))
 			default:
 				conds = append(conds, fmt.Sprintf("%s.is::<%s>()", val, e.rustType(tt)))
 			}
@@ -679,23 +778,28 @@ func (e *Emitter) deferredCallExpr(x *ast.CallExpr) ([]string, string, string) {
 	return pre, fmt.Sprintf("%s.get()(%s)", f, strings.Join(e.convertedArgs(x, sig, argVals), ", ")), f
 }
 
+// argTypes are the types of a call's arguments: f(g())'s are g's results.
+func (e *Emitter) argTypes(x *ast.CallExpr) []types.Type {
+	var ts []types.Type
+	for _, a := range x.Args {
+		if tup, ok := e.typeOf(a).(*types.Tuple); ok {
+			for v := range tup.Variables() {
+				ts = append(ts, v.Type())
+			}
+			continue
+		}
+		ts = append(ts, e.typeOf(a))
+	}
+	return ts
+}
+
 // convertedArgs converts already-evaluated arguments to the parameters'
 // types, packing a variadic tail.
 func (e *Emitter) convertedArgs(x *ast.CallExpr, sig *types.Signature, vals []string) []string {
 	if sig == nil {
 		return vals
 	}
-	// The arguments' types: f(g())'s are g's results.
-	var srcs []types.Type
-	for _, a := range x.Args {
-		if tup, ok := e.typeOf(a).(*types.Tuple); ok {
-			for j := 0; j < tup.Len(); j++ {
-				srcs = append(srcs, tup.At(j).Type())
-			}
-			continue
-		}
-		srcs = append(srcs, e.typeOf(a))
-	}
+	srcs := e.argTypes(x)
 	out := make([]string, len(vals))
 	for i, v := range vals {
 		var pt types.Type
@@ -742,8 +846,8 @@ func (e *Emitter) deferredBuiltin(x *ast.CallExpr, name string, vals []string) s
 		return "gort::panic::deferred_recover(recover_frame)"
 	case "print", "println":
 		var ps []string
-		for _, v := range vals {
-			ps = append(ps, "&"+v+" as &dyn gort::Printable")
+		for i, t := range e.argTypes(x) {
+			ps = append(ps, printable(e.printed(vals[i], t)))
 		}
 		return fmt.Sprintf("go_print(&[%s], %v)", strings.Join(ps, ", "), name == "println")
 	}
@@ -850,7 +954,8 @@ func recvOf(s ast.Stmt) (*ast.UnaryExpr, []ast.Expr, token.Token) {
 // to: split at those labels into parts that a loop runs one after
 // another, a goto choosing the next part by its label's name. The
 // variables the list declares are declared first, so every part sees
-// them, as Go's scoping lets it.
+// them, as Go's scoping lets it, and a part that runs a declaration
+// again makes the variable anew.
 func (e *Emitter) gotoList(list []ast.Stmt, label string) string {
 	var b strings.Builder
 	// The parts: the statements before the first label, then one per
@@ -874,7 +979,11 @@ func (e *Emitter) gotoList(list []ast.Stmt, label string) string {
 	}
 	for _, s := range list {
 		for _, v := range e.declaredVars(s) {
-			b.WriteString(e.declareVar(v, e.zeroValue(v.Type())))
+			name, typ, zero := e.localName(v), e.rustType(v.Type()), e.zeroValue(v.Type())
+			if e.facts.ShapeOf(v) == facts.Shared {
+				typ, zero = "Ptr<"+typ+">", "Zero::zero()"
+			}
+			fmt.Fprintf(&b, "let mut %s: %s = %s;\n", name, typ, zero)
 		}
 	}
 	state := e.gotoState(label)
@@ -913,25 +1022,31 @@ func (e *Emitter) declaredVars(s ast.Stmt) []*types.Var {
 	if l, ok := s.(*ast.LabeledStmt); ok {
 		s = l.Stmt
 	}
-	var vs []*types.Var
+	var names []*ast.Ident
 	switch s := s.(type) {
 	case *ast.AssignStmt:
 		if s.Tok == token.DEFINE {
 			for _, l := range s.Lhs {
-				if v, ok := e.facts.Types.Defs[l.(*ast.Ident)].(*types.Var); ok {
-					vs = append(vs, v)
-				}
+				names = append(names, l.(*ast.Ident))
 			}
 		}
 	case *ast.DeclStmt:
 		if g, ok := s.Decl.(*ast.GenDecl); ok && g.Tok == token.VAR {
 			for _, sp := range g.Specs {
-				for _, n := range sp.(*ast.ValueSpec).Names {
-					if v, ok := e.facts.Types.Defs[n].(*types.Var); ok {
-						vs = append(vs, v)
-					}
-				}
+				names = append(names, sp.(*ast.ValueSpec).Names...)
 			}
+		}
+	}
+	return e.newVars(names)
+}
+
+// newVars are the variables that names, on the left of a declaration,
+// declare: not a blank one, nor one a := assigns.
+func (e *Emitter) newVars(names []*ast.Ident) []*types.Var {
+	var vs []*types.Var
+	for _, n := range names {
+		if v, ok := e.facts.Types.Defs[n].(*types.Var); ok && n.Name != "_" {
+			vs = append(vs, v)
 		}
 	}
 	return vs
@@ -946,30 +1061,59 @@ func (e *Emitter) gotoStmt(s ast.Stmt) string {
 	if l, ok := s.(*ast.LabeledStmt); ok {
 		s = l.Stmt
 	}
-	switch s := s.(type) {
+	switch d := s.(type) {
 	case *ast.AssignStmt:
-		if s.Tok == token.DEFINE {
-			as := *s
-			as.Tok = token.ASSIGN
-			return e.assign(&as)
+		if d.Tok == token.DEFINE {
+			return e.marked(s, e.gotoDecl(d.Lhs, d.TokPos, d.Rhs))
 		}
 	case *ast.DeclStmt:
-		if g, ok := s.Decl.(*ast.GenDecl); ok && g.Tok == token.VAR {
+		if g, ok := d.Decl.(*ast.GenDecl); ok && g.Tok == token.VAR {
 			var b strings.Builder
 			for _, sp := range g.Specs {
 				vs := sp.(*ast.ValueSpec)
+				names := make([]ast.Expr, len(vs.Names))
 				for i, n := range vs.Names {
-					v, _ := e.facts.Types.Defs[n].(*types.Var)
-					if v == nil || i >= len(vs.Values) || len(vs.Values) != len(vs.Names) {
-						continue
-					}
-					b.WriteString(e.writeVar(v, e.convert(vs.Values[i], v.Type())) + ";\n")
+					names[i] = n
 				}
+				b.WriteString(e.gotoDecl(names, vs.Names[0].End(), vs.Values))
 			}
-			return b.String()
+			return e.marked(s, b.String())
 		}
 	}
 	return e.stmt(s)
+}
+
+// gotoDecl writes a declaration in a goto list. A shared variable is a
+// new one each time, since pointers and closures may keep the last; a
+// plain one is only its value.
+func (e *Emitter) gotoDecl(names []ast.Expr, at token.Pos, values []ast.Expr) string {
+	var b strings.Builder
+	idents := make([]*ast.Ident, len(names))
+	for i, n := range names {
+		idents[i] = n.(*ast.Ident)
+	}
+	for _, v := range e.newVars(idents) {
+		if e.facts.ShapeOf(v) == facts.Shared {
+			fmt.Fprintf(&b, "%s = Ptr::new_zero();\n", e.localName(v))
+		} else if len(values) == 0 {
+			b.WriteString(e.writeVar(v, e.zeroValue(v.Type())) + ";\n")
+		}
+	}
+	if len(values) > 0 {
+		b.WriteString(e.assign(&ast.AssignStmt{Lhs: names, TokPos: at, Tok: token.ASSIGN, Rhs: values}))
+	}
+	return b.String()
+}
+
+// inGotoList reports whether v is declared by a list that holds a
+// goto's label, and so before the statements around its declaration.
+func (e *Emitter) inGotoList(v *types.Var) bool {
+	for s, t := range e.facts.Targets {
+		if l, ok := s.(*ast.LabeledStmt); ok && t.Label != "" && v.Parent().Contains(l.Pos()) && v.Parent().Innermost(l.Pos()) == v.Parent() {
+			return true
+		}
+	}
+	return false
 }
 
 func (e *Emitter) gotoState(label string) string {

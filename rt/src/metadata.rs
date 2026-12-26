@@ -8,8 +8,8 @@ macro_rules! go_metadata {
     (@type [$($tp:ident),+] $create:expr) => { $create };
     (struct $name:ident $(<$($tp:ident: [$($bound:tt)+]),+>)? ($go:expr, $pkg:literal, $size:expr, $cmp:ident $(as $original_type:literal)?) $([marker $marker:ident : $mt:ty])? {
         $(
-            $($vis:ident $([$embed:ident])? $f:ident : $ft:ty $(as $original:literal)? $(=> $tag:literal)?)?
-            $([blank $blank:ident : $bt:ty $(=> $btag:literal)?])?,
+            $($vis:ident $(($home:literal))? $([$embed:ident])? $f:ident : $ft:ty $(as $original:literal)? $(=> $tag:literal)?)?
+            $([blank $(($blank_home:literal))? $blank:ident : $bt:ty $(=> $btag:literal)?])?,
         )*
     } $($methods:tt)*) => {
         $crate::go_metadata!(@zero $name [$($($tp),+)?] {
@@ -31,12 +31,12 @@ macro_rules! go_metadata {
                     $($crate::Field::new::<$ft>(
                         $crate::go_metadata!(@name $f $($original)?),
                         std::mem::offset_of!(Self, $f),
-                        $crate::go_metadata!(@exported $vis),
+                        $crate::go_metadata!(@package $vis $pkg $($home)?),
                         $crate::go_metadata!(@embedded $($embed)?),
                         $crate::go_metadata!(@tag $($tag)?),
                     ),)?
                     $($crate::Field::new::<$bt>(
-                        "_", std::mem::offset_of!(Self, $blank), false, false,
+                        "_", std::mem::offset_of!(Self, $blank), $crate::go_metadata!(@package private $pkg $($blank_home)?), false,
                         $crate::go_metadata!(@tag $($btag)?),
                     ),)?
                 )*
@@ -54,6 +54,16 @@ macro_rules! go_metadata {
             };
             $parts
         } $($methods)*);
+    };
+    (methods $name:ident $(<$($tp:ident: [$($bound:tt)+]),+>)? ($pkg:literal) $($methods:tt)*) => {
+        impl$(<$($tp: $($bound)+),+>)? $crate::native::RuntimeMethods for $name$(<$($tp),+>)? {
+            fn value_methods() -> std::vec::Vec<$crate::Method> {
+                $crate::go_metadata!(@methods value [$name] $pkg $($methods)*)
+            }
+            fn pointer_methods() -> std::vec::Vec<$crate::Method> {
+                $crate::go_metadata!(@methods pointer [$name] $pkg $($methods)*)
+            }
+        }
     };
     (@tuple $s:ident $args:tt) => {
         let Self(_) = $s;
@@ -83,8 +93,9 @@ macro_rules! go_metadata {
     };
     (@name $rust:ident) => { stringify!($rust) };
     (@name $rust:ident $go:literal) => { $go };
-    (@exported exported) => { true };
-    (@exported private) => { false };
+    (@package exported $pkg:literal) => { "" };
+    (@package private $pkg:literal) => { $pkg };
+    (@package private $pkg:literal $home:literal) => { $home };
     (@embedded embedded) => { true };
     (@embedded) => { false };
     (@tag $tag:literal) => { $tag };
@@ -109,8 +120,11 @@ macro_rules! go_metadata {
         }
     };
     (@methods $table:ident $owner:tt $pkg:literal) => { std::vec::Vec::new() };
+    (@methods value $owner:tt $pkg:literal runtime) => { <Self as $crate::native::RuntimeMethods>::value_methods() };
+    (@methods pointer $owner:tt $pkg:literal runtime) => { <Self as $crate::native::RuntimeMethods>::pointer_methods() };
     (@methods $table:ident $owner:tt $pkg:literal
         $($how:ident $([$opaque:ident])? $m:ident $(as $go:literal)? ($($a:ident: $at:ty),*) -> $ret:ty = $key:literal $(=> $path:tt)?;)+) => {{
+        #[allow(unused_mut)]
         let mut methods_ = std::vec::Vec::with_capacity(0 $(+ $crate::go_metadata!(@count $table $how))+);
         $(
             $crate::go_metadata!(@entry methods_ $table $how [$($opaque)?] $owner $pkg $m $($go)?

@@ -1,5 +1,6 @@
 use crate::go::{GoUnder, Variadic};
 use crate::mem::Ptr;
+use crate::types::Uintptr;
 use windows_sys::Win32::Foundation::{GetLastError, SetLastError};
 
 #[repr(C)]
@@ -85,16 +86,16 @@ pub fn asmstdcall<T>(call: Ptr<T>) {
     StdCall(call);
 }
 
-pub fn syscalln<E: GoUnder<Under = usize>>(function: usize, count: usize, args: Variadic<usize>) -> (usize, usize, E) {
+pub fn syscalln<E: GoUnder<Under = usize>>(Uintptr(function): Uintptr, Uintptr(count): Uintptr, args: Variadic<Uintptr>) -> (Uintptr, Uintptr, E) {
     if count > args.0.len() as usize {
         crate::panic::go_panic(crate::iface::Iface::new(crate::string::GoString::lit("syscall: n > len(args)")));
     }
-    let mut call = Call { function, count, arguments: args.0.data().raw(), result: 0, second: 0 };
+    let mut call = Call { function, count, arguments: args.0.data().raw().cast(), result: 0, second: 0 };
     super::runtime::CGO_CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     let error = unsafe { call.invoke() };
-    (call.result, call.second, E::wrap(error as usize))
+    (Uintptr(call.result), Uintptr(call.second), E::wrap(error as usize))
 }
 
-pub fn compileCallback(_function: crate::iface::Iface, _clean_stack: bool) -> usize {
+pub fn compileCallback(_function: crate::iface::Iface, _clean_stack: bool) -> Uintptr {
     super::syscall::unsupported("NewCallback")
 }

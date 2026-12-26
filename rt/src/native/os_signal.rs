@@ -15,6 +15,7 @@ const NSIG: u32 = 65;
 static PENDING: AtomicU64 = AtomicU64::new(0);
 /// Signals os/signal ignores (signal_ignore).
 static IGNORED: AtomicU64 = AtomicU64::new(0);
+static WANTED: AtomicU64 = AtomicU64::new(0);
 /// Whether signal_recv has returned a signal that os/signal is still
 /// delivering: it is idle again when it next asks for one.
 static DELIVERING: AtomicBool = AtomicBool::new(false);
@@ -24,11 +25,24 @@ fn wake() -> &'static Wake {
     WAKE.get_or_init(|| Wake::new().unwrap_or_else(|e| super::fatal(&crate::string::GoString::from_str(&format!("os/signal: no pipe for the signal queue: {e}")))))
 }
 
-/// The handler of a caught signal: async-signal-safe, an atomic and a
-/// write(2).
-pub(crate) extern "C" fn caught(sig: i32) {
+/// What the handler of a caught signal does: async-signal-safe, an atomic
+/// and a write(2).
+pub(crate) fn caught(sig: i32) {
     PENDING.fetch_or(1u64 << (sig as u32 % 64), Ordering::SeqCst);
     wake().wake();
+}
+
+pub(crate) fn wants(sig: i32) -> bool {
+    WANTED.load(Ordering::SeqCst) & (1u64 << (sig as u32 % 64)) != 0
+}
+
+#[cfg(unix)]
+pub(crate) fn takes(sig: i32) -> bool {
+    if wants(sig) {
+        crate::platform::caught(sig);
+        return true;
+    }
+    IGNORED.load(Ordering::SeqCst) & (1u64 << (sig as u32 % 64)) != 0
 }
 
 fn valid(sig: u32) -> bool {
@@ -42,12 +56,14 @@ pub fn signal_enable(sig: u32) {
     }
     wake();
     IGNORED.fetch_and(!(1u64 << (sig % 64)), Ordering::SeqCst);
+    WANTED.fetch_or(1u64 << (sig % 64), Ordering::SeqCst);
     crate::platform::set_signal(sig, crate::platform::Disposition::Catch);
 }
 
 /// Gives sig its default disposition again.
 pub fn signal_disable(sig: u32) {
     if valid(sig) {
+        WANTED.fetch_and(!(1u64 << (sig % 64)), Ordering::SeqCst);
         crate::platform::set_signal(sig, crate::platform::Disposition::Default);
     }
 }
@@ -55,6 +71,7 @@ pub fn signal_disable(sig: u32) {
 /// Ignores sig.
 pub fn signal_ignore(sig: u32) {
     if valid(sig) {
+        WANTED.fetch_and(!(1u64 << (sig % 64)), Ordering::SeqCst);
         IGNORED.fetch_or(1u64 << (sig % 64), Ordering::SeqCst);
         crate::platform::set_signal(sig, crate::platform::Disposition::Ignore);
     }

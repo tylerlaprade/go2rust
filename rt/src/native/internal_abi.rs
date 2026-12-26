@@ -5,6 +5,7 @@ use std::cell::Cell;
 
 use crate::func::Func;
 use crate::iface::Iface;
+use crate::types::Uintptr;
 
 this_thread! {
     static TRAMPOLINE_TO: Cell<usize> = const { Cell::new(0) };
@@ -19,24 +20,23 @@ pub fn trampoline(f: *const u8) {
 /// methodValueCall) to start the function objects it makes; the runtime
 /// notes which words those are, by the stubs' names, so that it knows
 /// such an object when a call meets one (crate::func::REFLECT_STUBS).
-pub fn FuncPCABI0(f: Iface) -> usize {
+pub fn FuncPCABI0(f: Iface) -> Uintptr {
     let code = code_of(&f);
     if let Some(name) = crate::func::code_name(code) {
         if name.ends_with("_trampoline") {
-            return trampoline_to(&f);
-        }
-        let stub = if name.ends_with("::makeFuncStub") {
-            Some(0)
-        } else if name.ends_with("::methodValueCall") {
-            Some(1)
-        } else {
-            None
-        };
-        if let (Some(i), true) = (stub, name.starts_with("go_reflect::")) {
-            crate::func::REFLECT_STUBS[i].store(code, std::sync::atomic::Ordering::Relaxed);
+            return Uintptr(trampoline_to(&f));
         }
     }
-    code
+    note_reflect_stub(code);
+    Uintptr(code)
+}
+
+fn note_reflect_stub(code: usize) {
+    let Some(name) = crate::func::code_name(code).and_then(|n| n.strip_prefix("go_reflect::")) else { return };
+    let stubs = ["makeFuncStub", "methodValueCall", "embeddedIfaceMethStub"];
+    if let Some(i) = stubs.iter().position(|s| name.rsplit("::").next() == Some(s)) {
+        crate::func::REFLECT_STUBS[i].store(code, std::sync::atomic::Ordering::Relaxed);
+    }
 }
 
 fn trampoline_to(f: &Iface) -> usize {
@@ -44,8 +44,10 @@ fn trampoline_to(f: &Iface) -> usize {
     TRAMPOLINE_TO.get()
 }
 
-pub fn FuncPCABIInternal(f: Iface) -> usize {
-    code_of(&f)
+pub fn FuncPCABIInternal(f: Iface) -> Uintptr {
+    let code = code_of(&f);
+    note_reflect_stub(code);
+    Uintptr(code)
 }
 
 /// The code word of the function value an interface holds.

@@ -70,8 +70,36 @@ jobs:
           XFAIL/reflect_method_expressions
           XFAIL/method_functions_called_without_naming_their_types
           XFAIL/returns_from_ranges_over_functions_set_results_first
+          XFAIL/runtime_types_have_gos_methods
+          XFAIL/generic_methods_match_by_signature
+          XFAIL/unsigned_indexes_past_the_largest_int
+          XFAIL/uintptr_is_not_uint
+          type_parameters_passed_to_wider_constraints
+          XFAIL/range_functions_misused
+          XFAIL/map_entries_and_range_targets_in_order
+          XFAIL/range_function_targets_before_the_check
+          XFAIL/unexported_names_belong_to_their_package
+          XFAIL/structs_made_by_reflect_have_their_fields_methods
+          XFAIL/type_arguments_named_by_import_path
+          XFAIL/types_defined_from_the_runtimes_structs
+          XFAIL/goto_out_of_a_range_over_a_function
+          XFAIL/runtime_structs_have_their_fields
+          XFAIL/variables_declared_after_a_goto_label
+          XFAIL/unnamed_types_shared_by_packages
+          XFAIL/new_of_a_value
+          XFAIL/promoted_fields_in_composite_literals
+          XFAIL/nil_pointers_dereferenced_for_methods_and_ranges
+          XFAIL/constants_of_unions_of_numbers
+          XFAIL/complex_constants_converted_to_type_parameters
+          XFAIL/type_parameters_hidden_by_local_types
+          XFAIL/unexported_methods_of_one_name
+          XFAIL/yield_functions_of_named_types
+          XFAIL/deferred_and_spawned_prints
           XFAIL/crash_reports_for_nil_pointers_and_stack_overflows
           XFAIL/generic_closures_and_range_bodies_report_go_lines
+          XFAIL/printed_stacks_have_every_frame_go_prints
+          XFAIL/faults_keep_go_s_reports_whatever_os_signal_is_told
+          XFAIL/faults_at_unexpected_addresses_panic_when_asked
           channel_close_and_select_semantics
           channel_range_values_changed_in_their_bodies
           disjoint_pointer_projections

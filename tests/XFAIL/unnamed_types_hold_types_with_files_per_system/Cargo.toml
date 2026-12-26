@@ -1,0 +1,31 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/example_aliases",
+    "vendor/example_files",
+    "vendor/example_hidden",
+    "vendor/example_pointers",
+    "vendor/example_receivers",
+    "vendor/go2rust_stdlib_stubs",
+]
+
+[package]
+name = "unnamed_types_hold_types_with_files_per_system"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "unnamed_types_hold_types_with_files_per_system"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+example_aliases = { path = "vendor/example_aliases" }
+example_files = { path = "vendor/example_files" }
+example_hidden = { path = "vendor/example_hidden" }
+example_pointers = { path = "vendor/example_pointers" }
+example_receivers = { path = "vendor/example_receivers" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }

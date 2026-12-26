@@ -1,0 +1,38 @@
+deferfin.go	exit/ok	the collector scans stacks conservatively, so an unused object may live on
+finprofiled.go	exit	runtime.MemProfile needs a heap profile, and the runtime keeps none
+fixedbugs/bug514.go	translate	cgo isn't translated
+fixedbugs/issue11656.go	exit	it jumps to an address that holds no code
+fixedbugs/issue13169.go	time/ok	a debug build takes longer than the limit
+fixedbugs/issue15277.go	stderr/ok	the collector scans stacks conservatively, so an unused object may live on
+fixedbugs/issue15281.go	stderr/ok	the collector scans stacks conservatively, so an unused object may live on
+fixedbugs/issue15609.go	build/ok	its assembly for Intel isn't translated
+fixedbugs/issue24491b.go	exit/ok	the collector scans stacks conservatively, so an unused object may live on
+fixedbugs/issue27201.go	exit	a printed stack shows (...) for a call's arguments and leaves out its offset
+fixedbugs/issue27518b.go	exit/ok	the collector scans stacks conservatively, so an unused object may live on
+fixedbugs/issue32477.go	exit/ok	the collector scans stacks conservatively, so an unused object may live on
+fixedbugs/issue34968.go	translate	cgo isn't translated
+fixedbugs/issue36705.go	translate	cgo isn't translated
+fixedbugs/issue40954.go	translate	cgo isn't translated
+fixedbugs/issue42032.go	translate	cgo isn't translated
+fixedbugs/issue42076.go	translate	cgo isn't translated
+fixedbugs/issue42401.go	exit	it reaches another package's variable through linkname
+fixedbugs/issue45045.go	exit/ok	the collector scans stacks conservatively, so an unused object may live on
+fixedbugs/issue46725.go	exit/ok	the collector scans stacks conservatively, so an unused object may live on
+fixedbugs/issue46903.go	translate	cgo isn't translated
+fixedbugs/issue47227.go	translate	cgo isn't translated
+fixedbugs/issue51733.go	translate	cgo isn't translated
+fixedbugs/issue54343.go	exit/ok	the collector scans stacks conservatively, so an unused object may live on
+fixedbugs/issue5493.go	exit/ok	the collector scans stacks conservatively, so an unused object may live on
+fixedbugs/issue57823.go	exit/ok	the collector scans stacks conservatively, so an unused object may live on
+fixedbugs/issue74648.go	build	assembly isn't translated
+fixedbugs/issue75365.go	output	Go leaves the data pointer of an empty string unspecified
+fixedbugs/issue75764.go	output/ok	each struct that embeds an interface adds a frame to a call through it
+fixedbugs/issue79186.go	time/ok	a debug build takes longer than the limit
+fixedbugs/issue8606b.go	exit	issue 730
+heapsampling.go	exit	runtime.MemProfile needs a heap profile, and the runtime keeps none
+nilptr.go	exit	it expects the linker to place a 256 MB variable below 256 MB
+stackobj.go	exit/ok	the collector scans stacks conservatively, so an unused object may live on
+stackobj3.go	exit/ok	the collector scans stacks conservatively, so an unused object may live on
+tinyfin.go	exit/ok	the collector scans stacks conservatively, so an unused object may live on
+typeparam/chans.go	time/ok	the collector scans stacks conservatively, so an unused object may live on
+typeparam/chansimp.go	time/ok	the collector scans stacks conservatively, so an unused object may live on

@@ -15,7 +15,7 @@ var mostTimesAsLongAsGo = map[string]float64{
 	"method in another package":          1.25,
 	"grid in another package":            1.1,
 	"nested calls in another package":    2,
-	"deferred call":                      16,
-	"recovered panic":                    15,
-	"recovered panic beneath many calls": 14,
+	"deferred call":                      3.4,
+	"recovered panic":                    1,
+	"recovered panic beneath many calls": 0.2,
 }
