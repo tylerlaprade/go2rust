@@ -20,8 +20,6 @@ gort::panic::panic_text	<core::array::iter::IntoIter as core::ops::drop::Drop>::
 gort::panic::return_from	<gort::skipped_drops::Planted as core::ops::drop::Drop>::drop	planted to show that the report finds one
 gort::panic::run_defers	<gort::panic::Call as core::ops::drop::Drop>::drop	a deferred call that will not run lets go of what it captured: Go values and pointers into collected memory
 gort::panic::run_defers	a call through a pointer	a deferred call that will not run lets go of what it captured: Go values and pointers into collected memory
-gort::panic::run_defers_at_return	<gort::panic::Call as core::ops::drop::Drop>::drop	a deferred call that will not run lets go of what it captured: Go values and pointers into collected memory
-gort::panic::run_defers_at_return	a call through a pointer	a deferred call that will not run lets go of what it captured: Go values and pointers into collected memory
 gort::panic::run_defers_panicking_	<gort::panic::Call as core::ops::drop::Drop>::drop	a deferred call that will not run lets go of what it captured: Go values and pointers into collected memory
 gort::panic::run_defers_panicking_	a call through a pointer	a deferred call that will not run lets go of what it captured: Go values and pointers into collected memory
 translated code	<alloc::raw_vec::RawVec as core::ops::drop::Drop>::drop inside <gort::panic::FlushDefers as core::ops::drop::Drop>::drop	frees memory, which the collector does anyway

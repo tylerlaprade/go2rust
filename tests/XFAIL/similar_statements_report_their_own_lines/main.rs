@@ -857,7 +857,9 @@ pub fn deferred(i: Arc<GoCell<Option<i64>>>) {
     let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         if { let __tmp_x = { let __tmp_x = { let __v = (*i.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 2; __tmp_x % __tmp_y }; let __tmp_y = 0; __tmp_x == __tmp_y } {
         __defer_stack.push(Box::new(move || {
+        { let __f_holder = Arc::new(GoCell::new(Some(Arc::new(move || {
         r#where();
+    }) as Arc<dyn Fn() -> () + Send + Sync>))); let __f: Arc<dyn Fn() -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() };
     }));
         {
         // Execute deferred functions
@@ -868,7 +870,9 @@ pub fn deferred(i: Arc<GoCell<Option<i64>>>) {
     }
     }
         __defer_stack.push(Box::new(move || {
+        { let __f_holder = Arc::new(GoCell::new(Some(Arc::new(move || {
         r#where();
+    }) as Arc<dyn Fn() -> () + Send + Sync>))); let __f: Arc<dyn Fn() -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() };
     }));
         {
         // Execute deferred functions

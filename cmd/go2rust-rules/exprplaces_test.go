@@ -1,10 +1,6 @@
 package main
 
 import (
-	"go/ast"
-	"go/parser"
-	"go/token"
-	"go/types"
 	"strings"
 	"testing"
 )
@@ -93,61 +89,5 @@ func TestNamesThatAreRustKeywordsKeepTheirLines(t *testing.T) {
 		if got := lineAt(runs, 1, uint16(strings.Index(formatted, "second")+1)); got != 12 {
 			t.Errorf("the call after %s is at Go line %d, want 12", name, got)
 		}
-	}
-}
-
-func checkedFunction(t *testing.T, src string) (*types.Info, *ast.FuncType, *ast.BlockStmt) {
-	t.Helper()
-	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, "p.go", src, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Uses: map[*ast.Ident]types.Object{}, Defs: map[*ast.Ident]types.Object{}}
-	if _, err := (&types.Config{}).Check("p", fset, []*ast.File{file}, info); err != nil {
-		t.Fatal(err)
-	}
-	f := file.Decls[0].(*ast.FuncDecl)
-	return info, f.Type, f.Body
-}
-
-func TestADeadGotoMakesNoLoop(t *testing.T) {
-	info, typ, body := checkedFunction(t, `package p
-func f(x int) int {
-again:
-	defer println()
-	if true || x > 1 {
-		return x
-	}
-	goto again
-}`)
-	if got := deferLineOf(info, typ, body); got != deferLineReturn {
-		t.Errorf("the deferred call runs at %v, want the return's line", got)
-	}
-}
-
-func TestDeadExitsOfARangeOverAFunctionCount(t *testing.T) {
-	for _, exit := range []struct{ label, statement string }{
-		{"", "defer println()"},
-		{"", "return x"},
-		{"again:", "goto again"},
-	} {
-		t.Run(exit.statement, func(t *testing.T) {
-			info, typ, body := checkedFunction(t, `package p
-func f(x int, each func(func() bool)) int {
-`+exit.label+`
-	defer println(); defer println(); defer println(); defer println()
-	defer println(); defer println(); defer println(); defer println()
-	for range each {
-		if false {
-			`+exit.statement+`
-		}
-	}
-	return x
-}`)
-			if got := deferLineOf(info, typ, body); got != deferLineBrace {
-				t.Errorf("the deferred call runs at %v, want the closing brace", got)
-			}
-		})
 	}
 }

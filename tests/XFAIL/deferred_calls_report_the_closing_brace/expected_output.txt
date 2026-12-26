@@ -1,0 +1,17 @@
+falls off the end falls:27
+returns returns:29
+named result named.func1:31 named:31
+deferred in a loop looped:41
+deferred in a loop looped:41
+deferred in a loop looped:41
+deferred in a loop looped:41
+returned from a range body rangesOverFunc:53
+returned from a range body rangesOverFunc:53
+before the recovery panics:61
+panics panics:62
+exits goexits:66 main.func2:110
+the deferred call panicked fails:72 returnsToPanic:83 recovers:90
+below a deferred panic fails:72 returnsToPanic:83 recovers:90
+below a deferred panic fails:72 returnsToPanic:83 recovers:90
+recovers recovers.func1:87 fails:72 returnsToPanic:83 recovers:90
+deferred

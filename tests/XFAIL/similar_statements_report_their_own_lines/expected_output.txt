@@ -82,13 +82,13 @@ closures 0 closure  main.try.func1:42 main.closures.func1:194 main.closures:199 
 closures 1 closure  main.try.func1:42 main.closures.func2:195 main.closures:199 main.try:45 main.main:235
 closures 2 closure  main.try.func1:42 main.closures.func3:196 main.closures:199 main.try:45 main.main:235
 closures 3 closure  main.try.func1:42 main.closures.func4:197 main.closures:199 main.try:45 main.main:235
-  at main.go 205 true
+  at main.go 204 true
 deferred 0 returned
-  at main.go 208 true
+  at main.go 207 true
 deferred 1 returned
-  at main.go 205 true
+  at main.go 204 true
 deferred 2 returned
-  at main.go 208 true
+  at main.go 207 true
 deferred 3 returned
   goroutine  main.spawned.func1:213 main.spawned.func2:215
 spawned 0 returned

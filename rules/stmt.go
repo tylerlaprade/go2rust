@@ -617,11 +617,11 @@ func (e *Emitter) returnStmt(s *ast.ReturnStmt) string {
 		// Results are variables; return assigns them and leaves the
 		// defer scope, which then runs the deferred calls.
 		vars := e.resultVars(fn)
-		var b strings.Builder
-		b.WriteString("{\n")
-		b.WriteString(e.resultValues(s, results, vars))
-		b.WriteString(returnThroughDefers(s.Pos()) + "}\n")
-		return b.String()
+		values := e.resultValues(s, results, vars)
+		if values == "" {
+			return "return;\n"
+		}
+		return "{\n" + values + "return;\n}\n"
 	}
 	if len(s.Results) == 0 {
 		if fn.Results != nil {

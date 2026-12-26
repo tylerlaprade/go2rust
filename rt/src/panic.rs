@@ -846,8 +846,9 @@ impl Drop for FlushDefers<'_> {
     }
 }
 
-#[inline(always)]
-fn run_calls(d: &Defers) {
+/// Runs a function's deferred calls as it returns normally.
+#[inline]
+pub fn run_defers(d: &Defers) {
     if d.run_only() {
         return;
     }
@@ -862,16 +863,6 @@ fn run_calls(d: &Defers) {
     }
 }
 
-/// Runs a function's deferred calls as it returns normally.
-#[inline]
-pub fn run_defers(d: &Defers) {
-    run_calls(d)
-}
-
-#[inline]
-pub fn run_defers_at_return(d: &Defers) {
-    run_calls(d)
-}
 
 fn internal_error(p: Box<dyn Any + Send>) -> Iface {
     let msg = if let Some(s) = p.downcast_ref::<&str>() {

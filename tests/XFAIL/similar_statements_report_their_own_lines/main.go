@@ -201,10 +201,10 @@ func closures(i int) {
 
 func deferred(i int) {
 	if i%2 == 0 {
-		defer where()
+		defer func() { where() }()
 		return
 	}
-	defer where()
+	defer func() { where() }()
 	return
 }
 

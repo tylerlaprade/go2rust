@@ -195,7 +195,7 @@ pub fn run(
             let r12 = stats;
             result0_.store(r11);
             result1_.store(r12);
-            return gort::panic::run_defers_at_return(defers);
+            return;
         }
     });
     (result0_.load(), result1_.load())
@@ -261,9 +261,7 @@ pub fn main_go() {
                             match select(vec![ticks.send_case(v12), quit.recv_case()], false) {
                                 (0, _) => {}
                                 (1, got13) => {
-                                    {
-                                        return gort::panic::run_defers_at_return(defers);
-                                    }
+                                    return;
                                 }
                                 _ => unreachable!(),
                             }

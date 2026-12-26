@@ -381,11 +381,7 @@ func (e *Emitter) rangeExitMatch(s *ast.RangeStmt, results *types.Tuple) string 
 	}
 	b.WriteString("\"return\" => ")
 	switch {
-	case e.facts.Funcs[s].HasDefer:
-		b.WriteString("{\nreturn;\n}\n")
-	case e.fn.HasDefer:
-		b.WriteString("{\n" + returnThroughDefers(s.Body.Rbrace) + "}\n")
-	case results.Len() == 0:
+	case e.fn.HasDefer, results.Len() == 0:
 		b.WriteString("return,\n")
 	default:
 		fmt.Fprintf(&b, "return %s,\n", e.resultsValue(e.fn))

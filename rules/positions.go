@@ -123,10 +123,6 @@ func placedLiteral(rust string) string {
 	return "/*\x01{*/" + rust + "/*\x01}*/"
 }
 
-func returnThroughDefers(p token.Pos) string {
-	return fmt.Sprintf("/*\x01R%d*/\nreturn gort::panic::run_defers_at_return(defers);\n", p)
-}
-
 // entryMark marks the start of a function's body: what comes before its
 // first statement is the function's own.
 func entryMark(body *ast.BlockStmt) string {

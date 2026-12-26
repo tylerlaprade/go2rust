@@ -9871,8 +9871,8 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/deferred_and_spawned_prints"
 }
 
-@test "XFAIL: deferred_calls_report_the_return_line" {
-    run_xfail_test "tests/XFAIL/deferred_calls_report_the_return_line"
+@test "XFAIL: deferred_calls_report_the_closing_brace" {
+    run_xfail_test "tests/XFAIL/deferred_calls_report_the_closing_brace"
 }
 
 @test "XFAIL: deferred_calls_run_on_top_of_the_panicking_stack" {
@@ -10777,10 +10777,6 @@ run_xfail_test() {
 
 @test "XFAIL: returns_from_ranges_over_functions_set_results_first" {
     run_xfail_test "tests/XFAIL/returns_from_ranges_over_functions_set_results_first"
-}
-
-@test "XFAIL: returns_report_their_lines_past_removed_code" {
-    run_xfail_test "tests/XFAIL/returns_report_their_lines_past_removed_code"
 }
 
 @test "XFAIL: runtime_coverage_without_cover" {

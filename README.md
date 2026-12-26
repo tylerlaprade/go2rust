@@ -89,6 +89,11 @@ A sum is written as the Go wrote it: `v.X*v.X + v.Y*v.Y` becomes
 `((v.X * v.X) + (v.Y * v.Y))`. The last digit of a floating-point result can
 differ between processors, as the same Go program's can.
 
+While a function's deferred calls run because it returns, its line in a crash
+report is that of its closing brace, where Go often gives the `return`'s. When
+an assignment is written over several lines, a crash report can name another
+line of the same statement.
+
 Calling a value method on a nil `*T` through an interface always panics with
 `value method main.T.F called using nil *T pointer`; where Go 1.27's compiler
 can see which type the interface holds, Go says `invalid memory address or nil
