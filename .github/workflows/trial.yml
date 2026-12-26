@@ -1,0 +1,37 @@
+name: Math trial
+on:
+  push:
+    branches: [trial-math]
+jobs:
+  math:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15-intel]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/rules-setup
+      - name: Math
+        shell: bash {0}
+        run: |
+          grep -m1 'model name' /proc/cpuinfo || sysctl -n machdep.cpu.brand_string
+          F=math_functions_give_the_bits_go_s_instructions_give; W=$RUNNER_TEMP
+          (cd tests/XFAIL/$F && go run .) | diff - tests/XFAIL/$F/expected_output.txt && echo "RESULT Go gives the expected output"
+          (cd rt && CARGO_TARGET_DIR=$W/t cargo test --lib native::math) || exit 1
+          go build -o $W/tr ./cmd/go2rust-rules; T=$(go env GOOS)/$(go env GOARCH)
+          mkdir $W/mastersrc; git archive ac72adcf357bf426654879a08e07b7114fc54fb3 | tar x -C $W/mastersrc; (cd $W/mastersrc && go build -o $W/tr-old ./cmd/go2rust-rules)
+          for n in pn frombits; do
+            (cd trial/$n && go build -o $W/$n-go .)
+            $W/tr -runtime rt -cache $W/cache -targets $T trial/$n $W/out/$n
+            $W/tr-old -runtime $W/mastersrc/rt -cache $W/cache-old -targets $T trial/$n $W/out-old/$n
+            for side in "" -old; do (cd $W/out$side/$n && CARGO_TARGET_DIR=$W/t$side cargo build -q --release > $W/log 2>&1) || tail -30 $W/log; done
+          done
+          paste <($W/pn-go 2>&1) <($W/t-old/release/pn 2>&1) <($W/t/release/pn 2>&1) | sed 's/^/RESULT /'
+          for i in 1 2; do paste <($W/frombits-go) <($W/t-old/release/frombits) <($W/t/release/frombits) | sed 's/^/RESULT /'; done
+          for profile in dev release; do RULES_JOBS=2 RULES_PROFILE=$profile tools/rules_fixtures.sh XFAIL/$F | tee -a $W/fixtures; done
+          [ "$(grep -c 'ok=1 ' $W/fixtures)" = 2 ]
