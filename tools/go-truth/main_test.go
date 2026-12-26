@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -286,5 +287,38 @@ func TestEachRunStartsInACleanCopy(t *testing.T) {
 	}
 	if exists(filepath.Join(dir, "made")) {
 		t.Error("the program ran in the fixture's own folder")
+	}
+}
+
+func TestAFailureOfAnAffectedGoIsTriedAgain(t *testing.T) {
+	calls := 0
+	printed, err := retried("name", func() ([]byte, error) {
+		if calls++; calls < 3 {
+			return nil, errors.New("corrupted")
+		}
+		return []byte("right"), nil
+	})
+	if err != nil || string(printed) != "right" || calls != 3 {
+		t.Errorf("got %q, %v after %d calls", printed, err, calls)
+	}
+	calls = 0
+	if _, err := retried("name", func() ([]byte, error) { calls++; return nil, errors.New("always") }); err == nil || calls != attemptsWithGo {
+		t.Errorf("got %v after %d calls", err, calls)
+	}
+}
+
+func TestOnlyAComparisonWithReliableGoIsRecorded(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "live.txt")
+	t.Setenv(liveComparisons, path)
+	for _, c := range []struct {
+		name  string
+		saved bool
+	}{{"one", false}, {"affected", true}, {"two", false}} {
+		if err := (checker{saved: c.saved}).recordLive(c.name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != "one\ntwo\n" {
+		t.Errorf("got %q, %v", got, err)
 	}
 }

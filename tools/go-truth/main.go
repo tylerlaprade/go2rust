@@ -277,7 +277,10 @@ func (c checker) check(dir string) error {
 		name := filepath.Base(dir)
 		if reason, skip := c.windows.skipped[name]; skip {
 			_, err := c.goOutput(dir, s)
-			return verifyWindowsSkip(name, reason, err)
+			if err := verifyWindowsSkip(name, reason, err); err != nil {
+				return err
+			}
+			return c.recordLive(name)
 		}
 	}
 	_, err = c.reference(dir, s)
@@ -295,14 +298,18 @@ func (c checker) reference(dir string, s settings) ([]byte, error) {
 	if c.saved && c.windows.different[filepath.Base(dir)] == "" {
 		return expected, nil
 	}
-	actual, err := c.goOutput(dir, s)
+	actual, err := c.liveOutput(dir, s)
 	if err != nil {
 		return nil, err
 	}
 	if c.windows != nil {
 		name := filepath.Base(dir)
 		if !c.write || !empty || c.windows.different[name] != "" {
-			return c.windows.reference(name, expected, actual)
+			compared, err := c.windows.reference(name, expected, actual)
+			if err != nil {
+				return nil, err
+			}
+			return compared, c.recordLive(name)
 		}
 	}
 	if bytes.Equal(expected, actual) {

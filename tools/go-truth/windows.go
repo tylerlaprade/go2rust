@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"slices"
@@ -18,6 +19,10 @@ const windowsOpenList = "tools/go-truth/open-windows.txt"
 const (
 	nativeGo   = "GO2RUST_NATIVE_GO"
 	unreliable = "unreliable"
+
+	liveComparisons  = "GO2RUST_LIVE_COMPARISONS"
+	attemptsWithGo   = 5
+	affectedAttempts = "%s: this machine's Go can corrupt its own memory; attempt %d of %d with it failed: %v\n"
 )
 
 type windowsPolicy struct {
@@ -64,6 +69,39 @@ func savedOnly() bool {
 		fatal(fmt.Errorf("%s is %q; the only setting is %s", nativeGo, value, unreliable))
 	}
 	return value == unreliable && runtime.GOOS == "windows"
+}
+
+func (c checker) liveOutput(dir string, s settings) ([]byte, error) {
+	if !c.saved {
+		return c.goOutput(dir, s)
+	}
+	return retried(filepath.Base(dir), func() ([]byte, error) { return c.goOutput(dir, s) })
+}
+
+func retried(name string, run func() ([]byte, error)) ([]byte, error) {
+	var failure error
+	for attempt := 1; attempt <= attemptsWithGo; attempt++ {
+		var printed []byte
+		if printed, failure = run(); failure == nil {
+			fmt.Printf("%s: compared with Go on a machine where Go can corrupt its own memory, at attempt %d\n", name, attempt)
+			return printed, nil
+		}
+		fmt.Fprintf(os.Stderr, affectedAttempts, name, attempt, attemptsWithGo, failure)
+	}
+	return nil, failure
+}
+
+func (c checker) recordLive(name string) error {
+	path := os.Getenv(liveComparisons)
+	if path == "" || c.saved {
+		return nil
+	}
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	_, err = file.WriteString(name + "\n")
+	return errors.Join(err, file.Close())
 }
 
 func windowsDiagnostic(name, entry string) (string, error) {

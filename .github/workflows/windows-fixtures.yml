@@ -4,9 +4,15 @@ on:
   schedule:
     - cron: "37 3 * * *"
   workflow_dispatch:
+    inputs:
+      start-record:
+        description: begin a new record of the last comparisons with live Go
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: ${{ github.workflow }}
@@ -68,3 +74,35 @@ jobs:
       at-once: 2
       minutes: 330
       selfhost: ${{ matrix.profile == 'dev' }}
+
+  live-go:
+    name: every fixture was compared with live Go lately
+    needs: fixtures
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: live-comparisons-*
+          path: compared
+      - name: No fixture's last comparison is older than 14 days
+        run: |
+          mkdir -p compared
+          mapfile -t lists < <(find compared -name live.txt)
+          python3 -B tools/live_comparisons.py ${{ inputs.start-record && '--start' || '' }} --write record.json "${lists[@]}"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && hashFiles('record.json') != '' }}
+        with:
+          name: last-live-comparisons
+          path: record.json
+          retention-days: 90
+      - name: Go still has the bug that rules out live comparisons
+        if: ${{ !cancelled() }}
+        run: python3 -B tools/go_memory_bug.py
