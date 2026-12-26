@@ -161,7 +161,11 @@ pub static NATIVE_ERROR: Type = Type {
 
 /// A runtime error of type runtime.errorString.
 pub fn runtime_error(msg: &str) -> ! {
-    go_panic(Iface::new(errorString(GoString::from_str(msg))))
+    go_panic(runtime_error_value(msg))
+}
+
+pub(crate) fn runtime_error_value(msg: &str) -> Iface {
+    Iface::new(errorString(GoString::from_str(msg)))
 }
 
 pub fn plain_runtime_error(msg: &str) -> ! {

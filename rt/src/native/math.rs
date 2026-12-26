@@ -1,14 +1,141 @@
 //! math's assembly routines, with Go's results.
 
-pub fn archFloor(x: f64) -> f64 {
-    x.floor()
+#[cfg(target_arch = "aarch64")]
+pub use arm64::{archCeil, archFloor, archTrunc, sqrt, Round, RoundToEven, FMA};
+#[cfg(target_arch = "x86_64")]
+pub use x86_64::{archCeil, archFloor, archTrunc, sqrt, Round, RoundToEven, FMA};
+
+#[inline]
+pub fn Abs(x: f64) -> f64 {
+    x.abs()
 }
-pub fn archCeil(x: f64) -> f64 {
-    x.ceil()
+
+#[inline]
+pub fn Float32bits(x: f32) -> u32 {
+    x.to_bits()
 }
-pub fn archTrunc(x: f64) -> f64 {
-    x.trunc()
+
+#[inline]
+pub fn Float32frombits(bits: u32) -> f32 {
+    f32::from_bits(bits)
 }
+
+#[inline]
+pub fn Float64bits(x: f64) -> u64 {
+    x.to_bits()
+}
+
+#[inline]
+pub fn Float64frombits(bits: u64) -> f64 {
+    f64::from_bits(bits)
+}
+
+#[cfg(any(target_arch = "x86_64", test))]
+mod portable {
+    const SIGN: u64 = 1 << 63;
+    const INFINITY: u64 = 0x7FF << 52;
+    const FRACTION: u64 = (1 << 52) - 1;
+    const BIAS: u64 = 1023;
+
+    fn exponent(bits: u64) -> u64 {
+        (bits >> 52) & 0x7FF
+    }
+
+    #[inline]
+    pub fn round(x: f64) -> f64 {
+        let mut bits = x.to_bits();
+        let e = exponent(bits);
+        if e < BIAS {
+            bits &= SIGN;
+            if e == BIAS - 1 {
+                bits |= BIAS << 52;
+            }
+        } else if e < BIAS + 52 {
+            let whole = e - BIAS;
+            bits = bits.wrapping_add((1 << 51) >> whole) & !(FRACTION >> whole);
+        }
+        f64::from_bits(bits)
+    }
+
+    #[inline]
+    pub fn round_to_even(x: f64) -> f64 {
+        let mut bits = x.to_bits();
+        let e = exponent(bits);
+        if e >= BIAS + 52 {
+            return x;
+        }
+        if e >= BIAS {
+            let whole = e - BIAS;
+            let odd = (bits >> (52 - whole)) & 1;
+            bits = bits.wrapping_add(((1 << 51) - 1 + odd) >> whole) & !(FRACTION >> whole);
+        } else if e == BIAS - 1 && bits & FRACTION != 0 {
+            bits = bits & SIGN | BIAS << 52;
+        } else {
+            bits &= SIGN;
+        }
+        f64::from_bits(bits)
+    }
+
+    fn split(bits: u64) -> (u64, i32, u64) {
+        let (e, fraction) = (exponent(bits) as i32, bits & FRACTION);
+        if e == 0 {
+            let shift = fraction.leading_zeros() - 11;
+            (bits >> 63, 1 - shift as i32, fraction << shift)
+        } else {
+            (bits >> 63, e, fraction | 1 << 52)
+        }
+    }
+
+    fn shifted_right_keeping_a_lost_bit(x: u128, by: u32) -> u128 {
+        match x.checked_shr(by) {
+            Some(kept) => kept | (kept << by != x) as u128,
+            None => (x != 0) as u128,
+        }
+    }
+
+    pub fn fma(x: f64, y: f64, z: f64) -> f64 {
+        if x == 0.0 || y == 0.0 || !x.is_finite() || !y.is_finite() {
+            return x * y + z;
+        }
+        if z == 0.0 {
+            return x * y;
+        }
+        if !z.is_finite() {
+            return z;
+        }
+        let (xs, xe, xm) = split(x.to_bits());
+        let (ys, ye, ym) = split(y.to_bits());
+        let (zs, ze, zm) = split(z.to_bits());
+        let product = (xm as u128) * (ym as u128) << 21;
+        let short = (!(product >> 126) & 1) as i32;
+        let mut large = (xs ^ ys, xe + ye - BIAS as i32 + 1 - short, product << short);
+        let mut small = (zs, ze, (zm as u128) << 74);
+        if (large.1, large.2) < (small.1, small.2) {
+            std::mem::swap(&mut large, &mut small);
+        }
+        let (sign, mut e, m) = large;
+        let other = shifted_right_keeping_a_lost_bit(small.2, (e - small.1) as u32);
+        let sum = if sign == small.0 { m + other } else { m - other };
+        if sum == 0 {
+            return 0.0;
+        }
+        let shift = sum.leading_zeros() as i32 - 1;
+        e -= shift;
+        let sum = if shift < 0 { shifted_right_keeping_a_lost_bit(sum, 1) } else { sum << shift };
+        let mut m = shifted_right_keeping_a_lost_bit(sum, 64) as u64;
+        if e <= 0 {
+            m = shifted_right_keeping_a_lost_bit(m as u128, (1 - e) as u32) as u64;
+            e = 0;
+        } else {
+            e -= 1;
+        }
+        let rounded = (m + (1 << 9)) >> 10;
+        let tie_to_even = (m & 1023 == 512) as u64;
+        let bits = ((e as u64) << 52) + (rounded & !tie_to_even);
+        f64::from_bits(sign << 63 | bits.min(INFINITY))
+    }
+}
+
 #[cfg(target_arch = "aarch64")]
 pub use arm64::{archExp, archExp2, archModf};
 #[cfg(target_arch = "x86_64")]
@@ -50,6 +177,34 @@ pub fn archMin(x: f64, y: f64) -> f64 {
 
 #[cfg(target_arch = "aarch64")]
 mod arm64 {
+    macro_rules! instruction {
+        ($name:ident, $instruction:literal) => {
+            #[inline]
+            pub fn $name(x: f64) -> f64 {
+                let result: f64;
+                unsafe {
+                    std::arch::asm!(concat!($instruction, " {0:d}, {1:d}"), lateout(vreg) result, in(vreg) x, options(pure, nomem, nostack, preserves_flags));
+                }
+                result
+            }
+        };
+    }
+    instruction!(sqrt, "fsqrt");
+    instruction!(archFloor, "frintm");
+    instruction!(archCeil, "frintp");
+    instruction!(archTrunc, "frintz");
+    instruction!(Round, "frinta");
+    instruction!(RoundToEven, "frintn");
+
+    #[inline]
+    pub fn FMA(x: f64, y: f64, z: f64) -> f64 {
+        let result: f64;
+        unsafe {
+            std::arch::asm!("fmadd {0:d}, {1:d}, {2:d}, {3:d}", lateout(vreg) result, in(vreg) y, in(vreg) x, in(vreg) z, options(pure, nomem, nostack, preserves_flags));
+        }
+        result
+    }
+
     const LN2_HI: f64 = 6.93147180369123816490e-01;
     const LN2_LO: f64 = 1.90821492927058770002e-10;
     const LOG2_E: f64 = 1.44269504088896338700e+00;
@@ -117,6 +272,63 @@ mod arm64 {
 
 #[cfg(target_arch = "x86_64")]
 mod x86_64 {
+    use super::portable;
+
+    #[inline]
+    pub fn sqrt(x: f64) -> f64 {
+        let result: f64;
+        unsafe {
+            std::arch::asm!("sqrtsd {0}, {0}", inout(xmm_reg) x => result, options(pure, nomem, nostack, preserves_flags));
+        }
+        result
+    }
+
+    macro_rules! rounding {
+        ($name:ident, $mode:literal, $portable:expr) => {
+            #[inline]
+            pub fn $name(x: f64) -> f64 {
+                if !std::arch::is_x86_feature_detected!("sse4.1") {
+                    return without_the_instruction(|[x]| $portable(x), [x]);
+                }
+                let result: f64;
+                unsafe {
+                    std::arch::asm!(concat!("roundsd {0}, {0}, ", $mode), inout(xmm_reg) x => result, options(pure, nomem, nostack, preserves_flags));
+                }
+                result
+            }
+        };
+    }
+    fn unless_nan(x: f64, rounded: fn(f64) -> f64) -> f64 {
+        if x.is_nan() {
+            x
+        } else {
+            rounded(x)
+        }
+    }
+    rounding!(archFloor, "9", |x| unless_nan(x, f64::floor));
+    rounding!(archCeil, "10", |x| unless_nan(x, f64::ceil));
+    rounding!(archTrunc, "11", |x| unless_nan(x, f64::trunc));
+    rounding!(RoundToEven, "8", portable::round_to_even);
+
+    #[cold]
+    #[inline(never)]
+    fn without_the_instruction<const N: usize>(portable: fn([f64; N]) -> f64, of: [f64; N]) -> f64 {
+        portable(of)
+    }
+    pub use portable::round as Round;
+
+    #[inline]
+    pub fn FMA(x: f64, y: f64, z: f64) -> f64 {
+        if !std::arch::is_x86_feature_detected!("fma") {
+            return without_the_instruction(|[x, y, z]| portable::fma(x, y, z), [x, y, z]);
+        }
+        let mut result = z;
+        unsafe {
+            std::arch::asm!("vfmadd231sd {0}, {1}, {2}", inout(xmm_reg) result, in(xmm_reg) x, in(xmm_reg) y, options(pure, nomem, nostack, preserves_flags));
+        }
+        result
+    }
+
     const FRACTION: u64 = 0x000f_ffff_ffff_ffff;
     const BIAS: i32 = 0x3ff;
     const NAN: f64 = f64::from_bits(0x7ff8_0000_0000_0001);
@@ -227,5 +439,101 @@ mod x86_64 {
         let (large, small) = (p.max(q), p.min(q));
         let ratio = small / large;
         large * (ratio * ratio + 1.0).sqrt()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const EDGES: [u64; 24] = [
+        0,
+        1,
+        0x000F_FFFF_FFFF_FFFF,
+        0x0010_0000_0000_0000,
+        0x3CA0_0000_0000_0000,
+        0x3FDF_FFFF_FFFF_FFFF,
+        0x3FE0_0000_0000_0000,
+        0x3FE0_0000_0000_0001,
+        0x3FEF_FFFF_FFFF_FFFF,
+        0x3FF0_0000_0000_0000,
+        0x3FF0_0000_0000_0001,
+        0x3FF8_0000_0000_0000,
+        0x4004_0000_0000_0000,
+        0x400C_0000_0000_0000,
+        0x431F_FFFF_FFFF_FFFF,
+        0x432F_FFFF_FFFF_FFFF,
+        0x4330_0000_0000_0000,
+        0x4330_0000_0000_0001,
+        0x4340_0000_0000_0000,
+        0x7FE0_0000_0000_0000,
+        0x7FEF_FFFF_FFFF_FFFF,
+        0x7FF0_0000_0000_0000,
+        0x7FF8_0000_0000_0000,
+        0x7FF8_0000_0000_0123,
+    ];
+
+    fn edges() -> impl Iterator<Item = f64> + Clone {
+        EDGES.iter().flat_map(|&bits| [f64::from_bits(bits), f64::from_bits(bits | 1 << 63)])
+    }
+
+    fn random(state: &mut u64) -> u64 {
+        *state ^= *state << 13;
+        *state ^= *state >> 7;
+        *state ^= *state << 17;
+        *state
+    }
+
+    fn near(state: &mut u64, exponent: u64, spread: u64) -> f64 {
+        let bits = random(state);
+        let e = exponent - spread + random(state) % (2 * spread);
+        let fraction = match bits & 3 {
+            0 => bits >> 12 & !0xFFFF_FFFF,
+            1 => bits >> 12 & 0xFF,
+            _ => bits >> 12,
+        };
+        f64::from_bits(bits & 1 << 63 | e << 52 | fraction)
+    }
+
+    fn assert_same(portable: f64, instruction: f64, of: &[f64]) {
+        assert!(portable.to_bits() == instruction.to_bits() || portable.is_nan() && instruction.is_nan(), "{of:?}: {portable:?} and {instruction:?}");
+    }
+
+    #[test]
+    fn rounding_without_the_instruction_gives_the_same_digits() {
+        let state = &mut 88172645463325252;
+        let some = (0..1_000_000).map(|_| near(state, 1040, 24));
+        for x in edges().chain(some) {
+            assert_same(portable::round(x), x.round(), &[x]);
+            assert_same(portable::round(x), Round(x), &[x]);
+            assert_same(portable::round_to_even(x), x.round_ties_even(), &[x]);
+            assert_same(portable::round_to_even(x), RoundToEven(x), &[x]);
+            assert_same(x.floor(), archFloor(x), &[x]);
+            assert_same(x.ceil(), archCeil(x), &[x]);
+            assert_same(x.trunc(), archTrunc(x), &[x]);
+            assert_same(x.sqrt(), sqrt(x), &[x]);
+        }
+    }
+
+    #[test]
+    fn multiplying_and_adding_without_the_instruction_gives_the_same_digits() {
+        for x in edges() {
+            for y in edges() {
+                for z in edges() {
+                    assert_same(portable::fma(x, y, z), x.mul_add(y, z), &[x, y, z]);
+                    assert_same(portable::fma(x, y, z), FMA(x, y, z), &[x, y, z]);
+                }
+            }
+        }
+        let state = &mut 88172645463325252;
+        for (exponent, of_the_sum) in [(1023, 1023), (512, 24), (520, 60), (1500, 1980), (30, 40)] {
+            for _ in 0..1_000_000 {
+                let (x, y, z) = (near(state, exponent, 24), near(state, exponent, 24), near(state, of_the_sum, 20));
+                assert_same(portable::fma(x, y, z), x.mul_add(y, z), &[x, y, z]);
+                assert_same(portable::fma(x, y, z), FMA(x, y, z), &[x, y, z]);
+                let z = -(x * y);
+                assert_same(portable::fma(x, y, z), FMA(x, y, z), &[x, y, z]);
+            }
+        }
     }
 }
