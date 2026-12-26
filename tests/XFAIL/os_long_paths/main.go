@@ -12,7 +12,8 @@ import (
 func main() {
 	home, err := os.Getwd()
 	fmt.Println("home", err)
-	root := filepath.Join(home, "long")
+	root, err := os.MkdirTemp("", "long")
+	fmt.Println("root", err)
 	deep := root
 	for _, c := range "abcdef" {
 		deep = filepath.Join(deep, strings.Repeat(string(c), 60))
