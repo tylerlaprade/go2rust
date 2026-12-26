@@ -85,9 +85,10 @@ On Windows, the compiler omits column numbers. When calls from different
 Go lines share a Rust line, a [crash report can show `?:0`](https://github.com/tylerlaprade/go2rust/issues/689)
 for that frame.
 
-A sum is written as the Go wrote it: `v.X*v.X + v.Y*v.Y` becomes
-`((v.X * v.X) + (v.Y * v.Y))`. The last digit of a floating-point result can
-differ between processors, as the same Go program's can.
+A sum is written as the Go wrote it on every processor, in a program and in the
+translated standard library: `v.X*v.X + v.Y*v.Y` becomes
+`((v.X * v.X) + (v.Y * v.Y))`. So on ARM a program can differ from Go's ARM
+build, usually in the last digit, and by more where a later step magnifies it.
 
 While a function's deferred calls run because it returns, its line in a crash
 report is that of its closing brace, where Go often gives the `return`'s. When

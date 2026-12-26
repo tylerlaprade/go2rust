@@ -62,7 +62,6 @@ func run(srcDir, outDir, rtDir, cacheDir string, targets []string) error {
 		return err
 	}
 	reportUncovered(translators, translators[0].build.tags)
-	reportRoundedTwice(translators)
 	return writeCrates(translators, formatter)
 }
 
@@ -98,12 +97,10 @@ func planForTargets(srcDir, rtDir, cacheDir string, targets []string) ([]*transl
 	if err := checkTargets(targets); err != nil {
 		return nil, formatter, err
 	}
-	release, err := checkRelease(srcDir)
-	if err != nil {
+	if err := checkRelease(srcDir); err != nil {
 		return nil, formatter, err
 	}
-	sums := fusedSumsFor(srcDir, cacheDir, release)
-	settings := translationSettings(executable, formatter, sums)
+	settings := translationSettings(executable, formatter)
 	build, err := buildFlagsIn(srcDir)
 	if err != nil {
 		return nil, formatter, err
@@ -115,7 +112,7 @@ func planForTargets(srcDir, rtDir, cacheDir string, targets []string) ([]*transl
 	listed := &listing{fset: token.NewFileSet()}
 	translators := make([]*translator, len(targets))
 	err = forEach(targets, func(i int, target string) error {
-		translators[i] = &translator{target: target, rt: rtDir, cache: cacheFor(cacheDir, targets, build), build: build, done: map[string]string{}, crates: map[string]*crate{}, adapters: adapters, settings: settings, sums: sums, srcDir: srcDir, extra: extra[i], inlineBudget: inlineBudget}
+		translators[i] = &translator{target: target, rt: rtDir, cache: cacheFor(cacheDir, targets, build), build: build, done: map[string]string{}, crates: map[string]*crate{}, adapters: adapters, settings: settings, srcDir: srcDir, extra: extra[i], inlineBudget: inlineBudget}
 		return translators[i].plan(graphs[i], listed)
 	})
 	return translators, formatter, err
@@ -248,8 +245,6 @@ type translator struct {
 	excluded       map[string]bool
 	roots, shared  []*packages.Package
 	settings       string
-	sums           *fusedSums
-	roundedTwice   []string
 	srcDir         string
 	build          buildFlags
 	extra          []string
@@ -435,7 +430,6 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	}
 	// gc's order of calls and reads, made explicit in the Go first.
 	order.Package(p.TypesInfo, p.Types, p.Syntax)
-	t.roundedTwice = append(t.roundedTwice, t.sums.roundOnce(p)...)
 	f := facts.Compute(p.TypesInfo, p.Syntax)
 	e := rules.New(f, p.Types)
 	var mods []string
