@@ -1,0 +1,47 @@
+name: Square root trial
+on:
+  push:
+    branches: [trial-square-root]
+jobs:
+  math:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest, macos-15-intel]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/rules-setup
+      - name: Programs
+        shell: bash {0}
+        run: |
+          W=$RUNNER_TEMP; T=$(go env GOOS)/$(go env GOARCH)
+          go build -o $W/tr ./cmd/go2rust-rules
+          mkdir $W/asm $W/own $W/call $W/mastersrc; for s in asm own call; do cp -r rt $W/$s/; done
+          cp trial/math_own.rs $W/own/rt/src/native/math.rs; cp trial/math_call.rs $W/call/rt/src/native/math.rs
+          git archive bdb8297414515635f7afb856b5f8ed099b291866 | tar x -C $W/mastersrc; (cd $W/mastersrc && go build -o $W/tr-master ./cmd/go2rust-rules); ln -s $W/mastersrc $W/master
+          for n in rawbits constants intrinsics ray nbody; do
+            (cd trial/$n && go build -o $W/$n-go .)
+            for side in asm own call master; do
+              case $side-$n in own-rawbits|own-constants|master-rawbits|master-constants) continue;; esac
+              tr=$W/tr; [ $side = master ] && tr=$W/tr-master
+              $tr -runtime $W/$side/rt -cache $W/cache-$side -targets $T trial/$n $W/out-$side/$n
+              (cd $W/out-$side/$n && CARGO_TARGET_DIR=$W/t cargo build -q --release > $W/log 2>&1) || tail -30 $W/log
+              cp $W/t/release/$n $W/$n-$side
+            done
+          done
+          for n in rawbits constants; do
+            $W/$n-go > $W/want
+            for side in asm call; do
+              if $W/$n-$side | cmp -s - $W/want; then echo "RESULT $n $side same"; else echo "RESULT $n $side differs"; diff $W/want <($W/$n-$side) | cut -c1-1200; fi
+            done
+          done
+          grep -m1 'model name' /proc/cpuinfo || sysctl -n machdep.cpu.brand_string
+          for i in 1 2 3 4 5; do for n in ray nbody; do for p in go asm call own master; do echo "RESULT $n $p $($W/$n-$p 2>&1 >/dev/null | tail -1)"; done; done; done
+          paste <($W/intrinsics-go) <($W/intrinsics-asm) <($W/intrinsics-call) <($W/intrinsics-own) <($W/intrinsics-master) | sed 's/^/RESULT /'
+          objdump -d --no-show-raw-insn $W/ray-call > $W/dis; grep -n -B14 -A2 -E '(call|bl)[a-z]*[[:space:]].*4math.*4sqrt' $W/dis | cut -c1-140 | head -150 | sed 's/^/DIS /'
+          (cd rt && CARGO_TARGET_DIR=$W/t2 cargo test --lib native::math 2>&1 | tail -8 | sed 's/^/RESULT /')
