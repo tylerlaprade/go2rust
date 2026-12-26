@@ -85,6 +85,14 @@ On Windows, the compiler omits column numbers. When calls from different
 Go lines share a Rust line, a [crash report can show `?:0`](https://github.com/tylerlaprade/go2rust/issues/689)
 for that frame.
 
+When an assignment written over several lines crashes, the report can name
+[another line of that assignment](https://github.com/tylerlaprade/go2rust/issues/759)
+than Go's does. The crash and its message are the same.
+
+On Linux, a program can miss a `SIGPWR` or `SIGXCPU` sent from outside its
+container if the signal arrives during a garbage collection while the kernel's
+queue of signals is full.
+
 A sum is written as the Go wrote it: `v.X*v.X + v.Y*v.Y` becomes
 `((v.X * v.X) + (v.Y * v.Y))`. The last digit of a floating-point result can
 differ between processors, as the same Go program's can.
