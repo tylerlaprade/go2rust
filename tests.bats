@@ -3895,6 +3895,10 @@ run_xfail_test() {
     run_test "tests/goroutines_pass_range_values_to_another_package"
 }
 
+@test "goroutines_ready_at_once_all_run" {
+    run_test "tests/goroutines_ready_at_once_all_run"
+}
+
 @test "goroutines_run_beside_one_allocating_in_a_loop" {
     run_test "tests/goroutines_run_beside_one_allocating_in_a_loop"
 }

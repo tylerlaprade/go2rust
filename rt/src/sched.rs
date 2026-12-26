@@ -603,6 +603,10 @@ fn ready_next(g: &mut MutexGuard<'static, World>, gp: *mut G) {
 /// one, a new one up to GOMAXPROCS, or else the monitor watches.
 fn ready(g: &mut MutexGuard<'static, World>, gp: *mut G) {
     g.push(gp);
+    find_a_worker(g);
+}
+
+fn find_a_worker(g: &mut MutexGuard<'static, World>) {
     if SPINNING.load(Ordering::SeqCst) > 0 {
         // A spinning worker will take it.
     } else if g.idle > 0 {
@@ -751,6 +755,7 @@ fn run_worker(first: bool) {
     // The scheduler's lock, when the worker holds it: a goroutine to run
     // next needs none.
     let mut held = Some(g);
+    let mut was_looking_for_work = true;
     loop {
         let mut gp = w.shared.next.swap(std::ptr::null_mut(), Ordering::SeqCst);
         if !gp.is_null() {
@@ -760,6 +765,9 @@ fn run_worker(first: bool) {
             if let Some(p) = g.pop() {
                 g.taken += 1;
                 gp = p;
+                if std::mem::take(&mut was_looking_for_work) && !g.ready.is_empty() {
+                    find_a_worker(&mut g);
+                }
                 drop(g);
             } else {
                 held = Some(g);
@@ -777,6 +785,7 @@ fn run_worker(first: bool) {
             // switched back has often woken one that comes within
             // microseconds, as in a ping-pong over a channel, and waking
             // a sleeping thread takes longer than the handoff.
+            was_looking_for_work = true;
             SPINNING.fetch_add(1, Ordering::SeqCst);
             drop(g);
             let until = Instant::now() + SPIN;
