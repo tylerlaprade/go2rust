@@ -41,8 +41,7 @@ func (e *Emitter) call(x *ast.CallExpr) string {
 		return block(pre, e.funcName(fun)+"("+strings.Join(args, ", ")+")")
 	}
 	// A function value of a named func type is its newtype's value.
-	fPre, fVal := e.operand(fun)
-	return block(append(fPre, pre...), e.under(fVal, e.typeOf(fun))+".get()("+strings.Join(args, ", ")+")")
+	return block(pre, startingAlso(x.Lparen, e.under(e.expr(fun), e.typeOf(fun)))+".get()("+strings.Join(args, ", ")+")")
 }
 
 // isNamedFunc reports a call of a declared function, not a function
@@ -96,32 +95,8 @@ func (e *Emitter) args(x *ast.CallExpr, sig *types.Signature) ([]string, []strin
 			return pre, e.packVariadic(sig, vals, x)
 		}
 	}
-	// A constant or a plain variable reads the same whenever it runs, and
-	// borrows nothing another argument uses: it is written in the call.
-	stable := func(a ast.Expr) bool {
-		if tv, ok := e.facts.Types.Types[a]; ok && tv.Value != nil {
-			return true
-		}
-		_, ok := e.borrowed(a)
-		_, isIdent := unparen(a).(*ast.Ident)
-		return ok && isIdent
-	}
-	others := 0
-	for _, a := range x.Args {
-		if !stable(a) {
-			others++
-		}
-	}
 	for i, a := range x.Args {
-		v := e.convert(a, paramType(i))
-		if !isSimple(v) && others > 1 && !stable(a) {
-			// Each argument in a temporary of its own keeps Go's order
-			// even when a later argument's Rust borrows an earlier one.
-			t := e.fresh("a")
-			pre = append(pre, fmt.Sprintf("let %s = %s;", t, v))
-			v = t
-		}
-		vals = append(vals, v)
+		vals = append(vals, bare(e.convert(a, paramType(i))))
 	}
 	return pre, e.packVariadic(sig, vals, x)
 }
@@ -141,11 +116,18 @@ func (e *Emitter) packVariadic(sig *types.Signature, vals []string, x *ast.CallE
 		return append(vals[:n:n], "Variadic("+vals[n]+")")
 	}
 	extra := vals[n:]
-	packed := "gort::Slice::nil()"
-	if len(extra) > 0 {
-		packed = "gort::Slice::from(vec![" + strings.Join(extra, ", ") + "])"
+	if len(extra) == 0 {
+		return append(vals[:n:n], "Variadic(gort::Slice::nil())")
 	}
-	return append(vals[:n:n], "Variadic("+packed+")")
+	boxed := make([]string, len(extra))
+	for i, v := range extra {
+		inner, ok := strings.CutPrefix(v, "Iface::new")
+		if !ok || !strings.HasSuffix(inner, ")") || bare(inner) == inner {
+			return append(vals[:n:n], "variadic!["+strings.Join(extra, ", ")+"]")
+		}
+		boxed[i] = bare(inner)
+	}
+	return append(vals[:n:n], "args!["+strings.Join(boxed, ", ")+"]")
 }
 
 // methodCall calls a method: through an interface by the interface's
@@ -165,9 +147,7 @@ func (e *Emitter) methodCall(x *ast.CallExpr, fun *ast.SelectorExpr, sel *types.
 			// A method of a type parameter's constraint: through the
 			// value in an interface, whose descriptor has its methods.
 			// The value is the receiver, a pointer as it is.
-			var v string
-			rpre, v = e.operand(fun.X)
-			recv = "Iface::new(" + v + ")"
+			recv = "Iface::new(" + e.expr(fun.X) + ")"
 			static = types.NewInterfaceType(nil, nil)
 		} else {
 			recv, rpre = e.receiver(fun.X, sel)
@@ -293,7 +273,7 @@ func (e *Emitter) receiver(x ast.Expr, sel *types.Selection) (string, []string) 
 	if !isPointer(xt) && !e.isAddressable(x) {
 		// A value that is not a variable, such as a call's result: only
 		// value methods apply, and the receiver is read from the value.
-		pre, v := e.operand(x)
+		v := e.expr(x)
 		t := xt
 		for _, i := range path {
 			if pt, ok := core(t).(*types.Pointer); ok {
@@ -309,21 +289,21 @@ func (e *Emitter) receiver(x ast.Expr, sel *types.Selection) (string, []string) 
 			// value it points to, which panics when it is nil.
 			v = placed(x.End(), v+".load()")
 		}
-		return v, pre
+		return v, nil
 	}
 	var pre []string
 	var root, ppath string
-	var at token.Pos
+	var at []token.Pos
 	switch {
 	case len(path) == 0 && isPointer(xt):
-		pre, root = e.recvOperand(x)
-		at = x.End()
+		root = e.recvOperand(x)
+		at = []token.Pos{x.End()}
 	case len(path) == 0 && ptrRecv:
 		pre, addr := e.addrOf(x)
 		return addr, pre
 	case len(path) == 0:
 		pre, root, ppath = e.placeOf(x)
-		at = e.accessPos(x)
+		at = e.accessPositions(x)
 	default:
 		var embT types.Type = xt
 		for _, i := range path {
@@ -333,20 +313,18 @@ func (e *Emitter) receiver(x ast.Expr, sel *types.Selection) (string, []string) 
 			embT = core(embT).(*types.Struct).Field(i).Type()
 		}
 		pre, root, ppath = e.fieldPlace(x, path)
-		at = e.fieldPos(x, path)
+		at = e.fieldPositions(x, path)
 		if isPointer(embT) {
 			// The embedded field is itself a pointer: it points to the
 			// receiver.
-			tmp := e.fresh("p")
-			pre = append(pre, fmt.Sprintf("let %s = %s;", tmp, placed(at, e.readPlace(root, ppath, embT))))
-			at = x.End()
-			root, ppath = tmp, ""
+			root, ppath = placedAcross(at, e.readPlace(root, ppath, embT)), ""
+			at = []token.Pos{x.End()}
 		}
 	}
 	if ptrRecv {
-		return placed(at, e.addrPlace(root, ppath)), pre
+		return placedAcross(at, e.addrPlace(root, ppath)), pre
 	}
-	return placed(at, e.readPlace(root, ppath, recvType)), pre
+	return placedAcross(at, e.readPlace(root, ppath, recvType)), pre
 }
 
 // methodValue is x.M not called: a function that calls M on the receiver
@@ -615,7 +593,7 @@ func (e *Emitter) funcLit(x *ast.FuncLit) string {
 	if e.facts.Funcs[x].Names["recover"] {
 		constructor = "recovering, "
 	}
-	closure := fmt.Sprintf("gort::func!(%smove |%s| -> %s {\n%s})", constructor, strings.Join(ps, ", "), res, body)
+	closure := fmt.Sprintf("gort::func!(%smove |%s| -> %s %s)", constructor, strings.Join(ps, ", "), res, placedLiteral("{\n"+body+"}"))
 	if len(caps) == 0 {
 		return closure
 	}

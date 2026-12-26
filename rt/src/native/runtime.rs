@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicI64, AtomicIsize, Ordering::SeqCst};
 use crate::abi::AbiType;
 use crate::iface::{GoHash, Iface, Type};
 use crate::mem::{Ptr, UPtr, Zero};
+use crate::place::Place;
 use crate::string::GoString;
 
 static MAXPROCS: AtomicIsize = AtomicIsize::new(0);

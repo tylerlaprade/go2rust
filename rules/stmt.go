@@ -6,6 +6,7 @@ import (
 	"go/constant"
 	"go/token"
 	"go/types"
+	"slices"
 	"strings"
 
 	"go2rust/facts"
@@ -96,10 +97,8 @@ func (e *Emitter) stmtText(s ast.Stmt) string {
 	case *ast.GoStmt:
 		return e.goStmt(s)
 	case *ast.SendStmt:
-		chPre, chVal := e.recvOperand(s.Chan)
 		ct := core(e.typeOf(s.Chan)).(*types.Chan)
-		v := e.convert(s.Value, ct.Elem())
-		return block(chPre, e.under(chVal, e.typeOf(s.Chan))+".send("+v+")") + ";\n"
+		return e.under(e.recvOperand(s.Chan), e.typeOf(s.Chan)) + ".send(" + bare(e.convert(s.Value, ct.Elem())) + ");\n"
 	case *ast.SelectStmt:
 		return e.selectStmt(s)
 	case *ast.EmptyStmt:
@@ -224,8 +223,7 @@ func (e *Emitter) tupleExpr(x ast.Expr, n int) string {
 	case *ast.IndexExpr:
 		mt := core(e.typeOf(y.X)).(*types.Map)
 		k := e.convert(y.Index, mt.Key())
-		mPre, mVal := e.recvOperandBefore(y.X, k)
-		return block(mPre, placed(exprPos(y), fmt.Sprintf("%s.get_ok(&%s)", e.under(mVal, e.typeOf(y.X)), k)))
+		return placed(exprPos(y), fmt.Sprintf("%s.get_ok(&%s)", e.under(e.recvOperand(y.X), e.typeOf(y.X)), k))
 	case *ast.TypeAssertExpr:
 		return placed(exprPos(y), e.typeAssertOk(y))
 	case *ast.UnaryExpr:
@@ -256,116 +254,71 @@ func (e *Emitter) assign(s *ast.AssignStmt) string {
 	if s.Tok != token.ASSIGN {
 		return e.opAssign(s)
 	}
-	if len(s.Rhs) == 1 && len(s.Lhs) > 1 {
-		// a, b = f(): every place's operands, then the tuple, then each
-		// store, in order (Go's two phases).
-		var b strings.Builder
-		b.WriteString("{\n")
-		stores := e.placeStores(&b, s.Lhs)
-		tmps := make([]string, len(s.Lhs))
-		for i := range s.Lhs {
-			tmps[i] = e.fresh("v")
-		}
-		fmt.Fprintf(&b, "let (%s) = %s;\n", strings.Join(tmps, ", "), e.tupleExpr(s.Rhs[0], len(s.Lhs)))
-		for i, st := range stores {
-			if st[0] == "" {
-				continue
-			}
-			b.WriteString(st[0] + e.convertValue(tmps[i], e.tupleElemType(s.Rhs[0], i), e.typeOf(s.Lhs[i])) + st[1])
-		}
-		b.WriteString("}\n")
-		return b.String()
-	}
 	if len(s.Lhs) == 1 {
 		l := s.Lhs[0]
 		if isBlank(l) {
-			return "let _ = " + e.expr(s.Rhs[0]) + ";\n"
+			return e.store(l, e.expr(s.Rhs[0]))
 		}
-		// The place's operands, then the value, then the store (Go's
-		// two phases).
-		if m, ok := e.mapIndex(l); ok {
-			moPre, moVal := e.recvOperand(m.X)
-			mt := core(e.typeOf(m.X)).(*types.Map)
-			kPre, kv := e.mapKey(m)
-			v := e.convert(s.Rhs[0], mt.Elem())
-			return block(append(moPre, kPre...), placed(m.Lbrack, fmt.Sprintf("%s.insert(%s, %s)", e.under(moVal, e.typeOf(m.X)), kv, v))) + ";\n"
+		if grow, ok := e.appendInPlace(l, s.Rhs[0]); ok {
+			if pre, root, path := e.placeOf(l); len(pre) == 0 && root != "" {
+				return e.addrAt(l, root, path) + grow + ";\n"
+			}
 		}
-		pPre, pRoot, pPath := e.placeOf(l)
-		if grow, ok := e.appendInPlace(l, s.Rhs[0]); ok && len(pPre) == 0 && pRoot != "" {
-			return e.addrAt(l, pRoot, pPath) + grow + ";\n"
-		}
-		v := e.convert(s.Rhs[0], e.typeOf(l))
-		if len(pPre) == 0 {
-			return e.writeAt(l, pRoot, pPath, v) + ";\n"
-		}
-		t := e.tmpName("value")
-		return "{ " + strings.Join(pPre, " ") + " let " + t + " = " + v + "; " + e.writeAt(l, pRoot, pPath, t) + "; }\n"
+		return e.store(l, e.convert(s.Rhs[0], e.typeOf(l)))
 	}
-	// a, b = x, y: every place's operands first, then every value, then
-	// every store, in order.
-	var b strings.Builder
-	b.WriteString("{\n")
-	stores := e.placeStores(&b, s.Lhs)
-	var vals []string
-	for i, r := range s.Rhs {
-		t := e.fresh("v")
-		var lt types.Type
-		if !isBlank(s.Lhs[i]) {
-			lt = e.typeOf(s.Lhs[i])
+	var value string
+	from := make([]types.Type, len(s.Lhs))
+	if len(s.Rhs) == 1 {
+		value = e.tupleExpr(s.Rhs[0], len(s.Lhs))
+		for i := range s.Lhs {
+			from[i] = e.tupleElemType(s.Rhs[0], i)
 		}
-		fmt.Fprintf(&b, "let %s = %s;\n", t, e.convert(r, lt))
-		vals = append(vals, t)
-	}
-	for i, st := range stores {
-		if st[0] == "" {
-			continue
+	} else {
+		vals := make([]string, len(s.Rhs))
+		for i, r := range s.Rhs {
+			if !isBlank(s.Lhs[i]) {
+				from[i] = e.typeOf(s.Lhs[i])
+			}
+			vals[i] = bare(e.convert(r, from[i]))
 		}
-		b.WriteString(st[0] + vals[i] + st[1])
+		value = "(" + strings.Join(vals, ", ") + ")"
 	}
-	b.WriteString("}\n")
-	return b.String()
-}
-
-// placeStores evaluates the operands of the places an assignment stores
-// to, in order, writing them to b, and returns each store as the Rust
-// before and after its value; blank places get none. A map key is read
-// now, into a variable unless it is one already: a variable the
-// assignment stores to first would otherwise be read with its new value.
-func (e *Emitter) placeStores(b *strings.Builder, lhs []ast.Expr) [][2]string {
-	var stores [][2]string
-	for _, l := range lhs {
+	targets := make([]string, len(s.Lhs))
+	var stores strings.Builder
+	direct := true
+	for i, l := range s.Lhs {
 		if isBlank(l) {
-			stores = append(stores, [2]string{})
+			targets[i] = "_"
 			continue
 		}
-		if m, ok := e.mapIndex(l); ok {
-			mPre, mVal := e.operand(m.X)
-			kPre, kv := e.mapKey(m)
-			if isSimple(kv) {
-				k := e.fresh("k")
-				kPre = append(kPre, fmt.Sprintf("let %s = %s;", k, kv))
-				kv = k
-			}
-			for _, st := range append(mPre, kPre...) {
-				b.WriteString(st + "\n")
-			}
-			stores = append(stores, aroundValue(placed(m.Lbrack, e.under(mVal, e.typeOf(m.X))+".insert("+kv+", "+valueHere+")")))
+		if v, ok := e.plainVar(l); ok && types.Identical(from[i], e.typeOf(l)) {
+			targets[i] = v
 			continue
 		}
-		pre, root, path := e.placeOf(l)
-		for _, st := range pre {
-			b.WriteString(st + "\n")
-		}
-		stores = append(stores, aroundValue(e.writeAt(l, root, path, valueHere)))
+		direct = false
 	}
-	return stores
+	if direct {
+		return "(" + strings.Join(targets, ", ") + ") = " + value + ";\n"
+	}
+	for i, l := range s.Lhs {
+		if targets[i] != "_" {
+			targets[i] = e.fresh("v")
+			stores.WriteString(e.store(l, e.convertValue(targets[i], from[i], e.typeOf(l))))
+		}
+	}
+	return "{\nlet (" + strings.Join(targets, ", ") + ") = " + value + ";\n" + stores.String() + "}\n"
 }
 
-const valueHere = "\x00"
-
-func aroundValue(store string) [2]string {
-	before, after, _ := strings.Cut(store, valueHere)
-	return [2]string{before, after + ";\n"}
+func (e *Emitter) plainVar(x ast.Expr) (string, bool) {
+	id, ok := unparen(x).(*ast.Ident)
+	if !ok {
+		return "", false
+	}
+	v, ok := e.facts.Types.ObjectOf(id).(*types.Var)
+	if !ok || e.isGlobal(v) || e.facts.ShapeOf(v) == facts.Shared {
+		return "", false
+	}
+	return e.varName(v), true
 }
 
 // mapIndex reports m[k] with m a map: an assignment inserts.
@@ -383,73 +336,11 @@ func isBlank(x ast.Expr) bool {
 	return ok && id.Name == "_"
 }
 
-// store writes a computed value to a place expression.
-// mapKey is the key of a map element being stored: converted to the
-// map's key type (nil as its zero) and held in a temporary, which a
-// compound assignment reads and then stores with.
-func (e *Emitter) mapKey(m *ast.IndexExpr) ([]string, string) {
-	kt := core(e.typeOf(m.X)).(*types.Map).Key()
-	kv := e.convert(m.Index, kt)
-	if isSimple(kv) {
-		return nil, kv
-	}
-	t := e.fresh("k")
-	return []string{fmt.Sprintf("let %s = %s;", t, kv)}, t
-}
-
-func (e *Emitter) store(l ast.Expr, value string) string {
-	if isBlank(l) {
-		return "let _ = " + value + ";\n"
-	}
+func (e *Emitter) target(l ast.Expr) (pre []string, root, path string) {
 	if m, ok := e.mapIndex(l); ok {
-		moPre, moVal := e.recvOperand(m.X)
-		kPre, kv := e.mapKey(m)
-		return block(append(moPre, kPre...), placed(m.Lbrack, fmt.Sprintf("%s.insert(%s, %s)", e.under(moVal, e.typeOf(m.X)), kv, value))) + ";\n"
+		return e.elementPlace(m, bare(e.convert(m.Index, core(e.typeOf(m.X)).(*types.Map).Key())))
 	}
-	pPre, pRoot, pPath := e.placeOf(l)
-	return block(pPre, e.writeAt(l, pRoot, pPath, value)) + ";\n"
-}
-
-// define is :=, declaring the new names and assigning the old ones.
-func (e *Emitter) define(s *ast.AssignStmt) string {
-	names := make([]*ast.Ident, len(s.Lhs))
-	for i, l := range s.Lhs {
-		names[i] = l.(*ast.Ident)
-	}
-	if len(s.Rhs) == 1 && len(s.Lhs) > 1 {
-		return e.declareFromTuple(names, s.Rhs[0])
-	}
-	var b strings.Builder
-	var tmps []string
-	single := len(s.Lhs) == 1
-	for i, r := range s.Rhs {
-		var target types.Type
-		if v, ok := e.facts.Types.ObjectOf(names[i]).(*types.Var); ok {
-			target = v.Type()
-		}
-		val := e.convert(r, target)
-		if single {
-			tmps = append(tmps, val)
-			continue
-		}
-		t := e.fresh("v")
-		fmt.Fprintf(&b, "let %s = %s;\n", t, val)
-		tmps = append(tmps, t)
-	}
-	for i, n := range names {
-		if n.Name == "_" {
-			if single {
-				fmt.Fprintf(&b, "let _ = %s;\n", tmps[i])
-			}
-			continue
-		}
-		if v, ok := e.facts.Types.Defs[n].(*types.Var); ok {
-			b.WriteString(e.declareVar(v, tmps[i]))
-		} else if v, ok := e.facts.Types.Uses[n].(*types.Var); ok {
-			b.WriteString(e.writeVar(v, tmps[i]) + ";\n")
-		}
-	}
-	return b.String()
+	return e.placeOf(l)
 }
 
 func (e *Emitter) appendInPlace(place, value ast.Expr) (string, bool) {
@@ -512,6 +403,64 @@ func (e *Emitter) samePlace(x, y ast.Expr) bool {
 	return false
 }
 
+func (e *Emitter) store(l ast.Expr, value string) string {
+	if isBlank(l) {
+		return "let _ = " + bare(value) + ";\n"
+	}
+	pre, root, path := e.target(l)
+	if len(pre) > 0 && !isSimple(value) {
+		t := e.tmpName("value")
+		return block(append([]string{"let " + t + " = " + value + ";"}, pre...), e.writeAt(l, root, path, t)) + ";\n"
+	}
+	return block(pre, e.writeAt(l, root, path, value)) + ";\n"
+}
+
+// define is :=, declaring the new names and assigning the old ones.
+func (e *Emitter) define(s *ast.AssignStmt) string {
+	names := make([]*ast.Ident, len(s.Lhs))
+	for i, l := range s.Lhs {
+		names[i] = l.(*ast.Ident)
+	}
+	if len(s.Rhs) == 1 && len(s.Lhs) > 1 {
+		return e.declareFromTuple(names, s.Rhs[0])
+	}
+	declared := make([]types.Type, len(names))
+	vals := make([]string, len(names))
+	for i, r := range s.Rhs {
+		if v, ok := e.facts.Types.ObjectOf(names[i]).(*types.Var); ok {
+			declared[i] = v.Type()
+		}
+		vals[i] = bare(e.convert(r, declared[i]))
+	}
+	declare := func(n *ast.Ident, value string) string {
+		if n.Name == "_" {
+			return "let _ = " + value + ";\n"
+		}
+		if v, ok := e.facts.Types.Defs[n].(*types.Var); ok {
+			return e.declareVar(v, value)
+		}
+		return e.writeVar(e.facts.Types.Uses[n].(*types.Var), value) + ";\n"
+	}
+	if len(names) == 1 {
+		return declare(names[0], vals[0])
+	}
+	pats, ts := make([]string, len(names)), make([]string, len(names))
+	var b strings.Builder
+	for i, n := range names {
+		pats[i], ts[i] = "_", "_"
+		if n.Name == "_" {
+			continue
+		}
+		if v, ok := e.facts.Types.Defs[n].(*types.Var); ok && e.facts.ShapeOf(v) != facts.Shared {
+			pats[i], ts[i] = "mut "+e.localName(v), e.rustType(v.Type())
+			continue
+		}
+		pats[i] = e.fresh("v")
+		b.WriteString(declare(n, pats[i]))
+	}
+	return "let (" + strings.Join(pats, ", ") + "): (" + strings.Join(ts, ", ") + ") = (" + strings.Join(vals, ", ") + ");\n" + b.String()
+}
+
 // opAssign is x op= y: the place's operands once, then the new value.
 func (e *Emitter) opAssign(s *ast.AssignStmt) string {
 	op := map[token.Token]token.Token{
@@ -526,45 +475,42 @@ func (e *Emitter) opAssign(s *ast.AssignStmt) string {
 	if op == token.SHL || op == token.SHR {
 		rhs, rt = e.shiftCount(s.Rhs[0])
 	}
-	if m, ok := e.mapIndex(l); ok {
-		return e.updateMapEntry(m, op, rhs, lt, rt)
-	}
-	pPre, pRoot, pPath := e.placeOf(l)
-	nv := e.applyOp(op, e.readAt(l, pRoot, pPath, lt), rhs, lt, rt)
-	return e.updatePlace(l, pPre, pRoot, pPath, nv)
+	return e.update(l, op, rhs, lt, rt)
 }
 
-func (e *Emitter) updateMapEntry(m *ast.IndexExpr, op token.Token, rhs string, lt, rt types.Type) string {
-	moPre, moVal := e.recvOperand(m.X)
-	kPre, kv := e.mapKey(m)
-	mv := e.under(moVal, e.typeOf(m.X))
-	pre := append(moPre, kPre...)
-	if op == token.QUO || op == token.REM {
-		tv := e.tmpName("value")
-		nv := e.applyOp(op, placed(m.Lbrack, fmt.Sprintf("%s.get(&%s)", mv, kv)), rhs, lt, rt)
-		return block(pre, fmt.Sprintf("{ let %s = %s; %s }", tv, nv, placed(m.Lbrack, fmt.Sprintf("%s.insert(%s, %s)", mv, kv, tv)))) + ";\n"
+func (e *Emitter) update(l ast.Expr, op token.Token, rhs string, lt, rt types.Type) string {
+	if m, ok := e.mapIndex(l); ok && op != token.QUO && op != token.REM {
+		var pre []string
+		if !isSimple(rhs) {
+			by := e.tmpName("by")
+			pre, rhs = append(pre, fmt.Sprintf("let %s = %s;", by, rhs)), by
+		}
+		mt := core(e.typeOf(m.X)).(*types.Map)
+		old := e.tmpName("old")
+		key, value := bare(e.convert(m.Index, mt.Key())), bare(e.applyOp(op, old, rhs, lt, rt))
+		return block(pre, placed(m.Lbrack, fmt.Sprintf("%s.update(%s, |%s| %s)", e.under(e.recvOperand(m.X), e.typeOf(m.X)), key, old, value))) + ";\n"
 	}
-	if !isSimple(rhs) {
-		by := e.tmpName("by")
-		pre = append(pre, fmt.Sprintf("let %s = %s;", by, rhs))
-		rhs = by
+	pre, root, path := e.target(l)
+	if len(pre) == 0 && updates(op, lt) && (root != "" || isSimple(path) || isSimple(rhs)) {
+		path, rhs = e.under(path, lt), bare(e.under(rhs, rt))
+		if root == "" {
+			return path + " " + op.String() + "= " + rhs + ";\n"
+		}
+		return placedAcross(e.accessPositions(l), "set!("+projection(root, path)+" "+op.String()+"= "+rhs+")") + ";\n"
 	}
-	old := e.tmpName("old")
-	return block(pre, placed(m.Lbrack, fmt.Sprintf("%s.update(%s, |%s| %s)", mv, kv, old, e.applyOp(op, old, rhs, lt, rt)))) + ";\n"
+	return block(pre, e.writeAt(l, root, path, e.applyOp(op, e.readAt(l, root, path, lt), rhs, lt, rt))) + ";\n"
 }
 
-// updatePlace writes a place's new value computed from its old one: a
-// plain variable's path takes it directly, x = (x + 1); through a
-// pointer the value is computed first, outside the write.
-func (e *Emitter) updatePlace(place ast.Expr, pre []string, root, path, nv string) string {
-	if root == "" && len(pre) == 0 {
-		return e.writeAt(place, root, path, nv) + ";\n"
+func updates(op token.Token, t types.Type) bool {
+	b, ok := core(t).(*types.Basic)
+	if !ok || isTypeParam(t) || b.Info()&(types.IsInteger|types.IsFloat) == 0 {
+		return false
 	}
-	if root == "" {
-		return "{ " + strings.Join(pre, " ") + " " + e.writeAt(place, root, path, nv) + "; }\n"
+	switch op {
+	case token.ADD, token.SUB, token.MUL, token.AND, token.OR, token.XOR:
+		return true
 	}
-	tv := e.tmpName("value")
-	return "{ " + strings.Join(pre, " ") + " let " + tv + " = " + nv + "; " + e.writeAt(place, root, path, tv) + "; }\n"
+	return false
 }
 
 // applyOp is the arithmetic of op= and ++, as the binary rule writes it.
@@ -597,12 +543,7 @@ func (e *Emitter) incDec(s *ast.IncDecStmt) string {
 	if b, ok := core(t).(*types.Basic); ok && b.Info()&types.IsFloat != 0 {
 		one = e.constValue(constant.MakeFloat64(1), core(t))
 	}
-	if m, ok := e.mapIndex(s.X); ok {
-		return e.updateMapEntry(m, op, one, t, core(t))
-	}
-	pPre, pRoot, pPath := e.placeOf(s.X)
-	nv := e.applyOp(op, e.readAt(s.X, pRoot, pPath, t), one, t, core(t))
-	return e.updatePlace(s.X, pPre, pRoot, pPath, nv)
+	return e.update(s.X, op, one, t, core(t))
 }
 
 // ---- return (3.11).
@@ -617,11 +558,7 @@ func (e *Emitter) returnStmt(s *ast.ReturnStmt) string {
 		// Results are variables; return assigns them and leaves the
 		// defer scope, which then runs the deferred calls.
 		vars := e.resultVars(fn)
-		values := e.resultValues(s, results, vars)
-		if values == "" {
-			return "return;\n"
-		}
-		return "{\n" + values + "return;\n}\n"
+		return e.resultValues(s, results, vars) + "return;\n"
 	}
 	if len(s.Results) == 0 {
 		if fn.Results != nil {
@@ -650,7 +587,7 @@ func (e *Emitter) returnStmt(s *ast.ReturnStmt) string {
 	}
 	var vals []string
 	for i, r := range s.Results {
-		vals = append(vals, e.convert(r, results.At(i).Type()))
+		vals = append(vals, bare(e.convert(r, results.At(i).Type())))
 	}
 	if len(vals) == 1 {
 		return "return " + vals[0] + ";\n"
@@ -685,13 +622,35 @@ func (e *Emitter) resultValues(s *ast.ReturnStmt, results *types.Tuple, vars []s
 			b.WriteString(e.storeResult(i, vars[i], e.convertValue(tmps[i], tup.At(i).Type(), results.At(i).Type())))
 		}
 	default:
-		tmps := make([]string, len(s.Results))
+		vals := make([]string, len(s.Results))
+		var first, rest []int
 		for i, r := range s.Results {
-			tmps[i] = e.fresh("r")
-			fmt.Fprintf(&b, "let %s = %s;\n", tmps[i], e.convert(r, results.At(i).Type()))
+			vals[i] = bare(e.convert(r, results.At(i).Type()))
+			result := -1
+			if id, ok := unparen(r).(*ast.Ident); ok {
+				v, _ := e.facts.Types.ObjectOf(id).(*types.Var)
+				result = slices.Index(e.fn.Results, v)
+			}
+			if result == i {
+				continue
+			}
+			if tv := e.facts.Types.Types[r]; tv.Value != nil || tv.IsNil() || result < 0 && isSimple(vals[i]) {
+				rest = append(rest, i)
+			} else {
+				first = append(first, i)
+			}
 		}
-		for i := range tmps {
-			b.WriteString(e.storeResult(i, vars[i], tmps[i]))
+		if len(first) > 1 {
+			var tmps, hold []string
+			for _, i := range first {
+				t := e.fresh("r")
+				tmps, hold = append(tmps, t), append(hold, vals[i])
+				vals[i] = t
+			}
+			fmt.Fprintf(&b, "let (%s) = (%s);\n", strings.Join(tmps, ", "), strings.Join(hold, ", "))
+		}
+		for _, i := range append(first, rest...) {
+			b.WriteString(e.storeResult(i, vars[i], vals[i]))
 		}
 	}
 	return b.String()

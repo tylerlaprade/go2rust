@@ -1,0 +1,187 @@
+use crate::go::GoType;
+use crate::iface::GoHash;
+use crate::map::Map;
+use crate::mem::{Ptr, Zero};
+use crate::slice::{Index, Slice};
+use crate::string::GoString;
+
+#[macro_export]
+macro_rules! addr {
+    ($root:tt $([$head:expr])* $(.$field:tt $([$index:expr])*)*) => {{
+        let place_ = $root;
+        $(let place_ = place_.at($head);)*
+        $(
+            let place_ = place_.base();
+            let place_ = $crate::Ptr::from_raw(unsafe { std::ptr::addr_of_mut!((*place_.raw()).$field) });
+            $(let place_ = place_.at($index);)*
+        )*
+        place_
+    }};
+    ($global:ident () $($path:tt)*) => {
+        $crate::addr!(($global()) $($path)*)
+    };
+}
+
+#[macro_export]
+macro_rules! get {
+    ($($path:tt)*) => {
+        $crate::addr!($($path)*).load()
+    };
+}
+
+#[macro_export]
+macro_rules! set {
+    ($root:tt $([$head:expr])* $(.$field:tt $([$index:expr])*)* = $value:expr) => {{
+        let next_ = $value;
+        $crate::addr!($root $([$head])* $(.$field $([$index])*)*).store(next_)
+    }};
+    ($root:tt $([$head:expr])* $(.$field:tt $([$index:expr])*)* += $value:expr) => {
+        $crate::update!($crate::addr!($root $([$head])* $(.$field $([$index])*)*), +=, $value)
+    };
+    ($root:tt $([$head:expr])* $(.$field:tt $([$index:expr])*)* -= $value:expr) => {
+        $crate::update!($crate::addr!($root $([$head])* $(.$field $([$index])*)*), -=, $value)
+    };
+    ($root:tt $([$head:expr])* $(.$field:tt $([$index:expr])*)* *= $value:expr) => {
+        $crate::update!($crate::addr!($root $([$head])* $(.$field $([$index])*)*), *=, $value)
+    };
+    ($root:tt $([$head:expr])* $(.$field:tt $([$index:expr])*)* &= $value:expr) => {
+        $crate::update!($crate::addr!($root $([$head])* $(.$field $([$index])*)*), &=, $value)
+    };
+    ($root:tt $([$head:expr])* $(.$field:tt $([$index:expr])*)* |= $value:expr) => {
+        $crate::update!($crate::addr!($root $([$head])* $(.$field $([$index])*)*), |=, $value)
+    };
+    ($root:tt $([$head:expr])* $(.$field:tt $([$index:expr])*)* ^= $value:expr) => {
+        $crate::update!($crate::addr!($root $([$head])* $(.$field $([$index])*)*), ^=, $value)
+    };
+    ($global:ident () $($path:tt)*) => {
+        $crate::set!(($global()) $($path)*)
+    };
+}
+
+#[doc(hidden)]
+#[macro_export]
+macro_rules! update {
+    ($place:expr, $op:tt, $value:expr) => {{
+        let place_ = $place;
+        let mut next_ = place_.load();
+        next_ $op $value;
+        place_.store(next_)
+    }};
+}
+
+#[macro_export]
+macro_rules! variadic {
+    ($($value:expr),*) => {
+        $crate::go::Variadic($crate::Slice::from(std::vec![$($value),*]))
+    };
+}
+
+#[macro_export]
+macro_rules! args {
+    ($($value:expr),*) => {
+        $crate::variadic![$($crate::Iface::new($value)),*]
+    };
+}
+
+pub trait Place<T> {
+    fn base(self) -> Ptr<T>;
+}
+
+impl<T> Place<T> for Ptr<T> {
+    #[inline(always)]
+    fn base(self) -> Ptr<T> {
+        if self.is_nil() {
+            crate::panic::nil_deref()
+        }
+        self
+    }
+}
+
+impl<T> Ptr<Ptr<T>> {
+    #[inline(always)]
+    pub fn base(self) -> Ptr<T> {
+        self.load().base()
+    }
+}
+
+impl<T, const N: usize> Ptr<[T; N]> {
+    #[inline(always)]
+    pub fn at(self, i: impl Index) -> Ptr<T> {
+        self.elem(i)
+    }
+}
+
+impl<T, const N: usize> Ptr<Ptr<[T; N]>> {
+    #[inline(always)]
+    pub fn at(self, i: impl Index) -> Ptr<T> {
+        self.load().elem(i)
+    }
+}
+
+impl<T> Ptr<Slice<T>> {
+    #[inline(always)]
+    pub fn at(self, i: impl Index) -> Ptr<T> {
+        self.load().elem_ptr(i)
+    }
+}
+
+impl<T> Slice<T> {
+    #[inline(always)]
+    pub fn at(&self, i: impl Index) -> Ptr<T> {
+        self.elem_ptr(i)
+    }
+}
+
+impl<K, V> Ptr<Map<K, V>> {
+    #[inline(always)]
+    pub fn at(self, k: K) -> Entry<K, V> {
+        self.load().at(k)
+    }
+}
+
+impl<K, V> Map<K, V> {
+    #[inline(always)]
+    pub fn at(&self, k: K) -> Entry<K, V> {
+        Entry { m: *self, k }
+    }
+}
+
+pub struct Entry<K, V> {
+    m: Map<K, V>,
+    k: K,
+}
+
+impl<K: GoType + Zero + PartialEq + GoHash + Clone, V: GoType + Zero + Clone> Entry<K, V> {
+    #[inline(always)]
+    pub fn load(&self) -> V {
+        self.m.get(&self.k)
+    }
+
+    #[inline(always)]
+    pub fn store(self, v: V) {
+        self.m.insert(self.k, v)
+    }
+}
+
+impl Ptr<GoString> {
+    #[inline(always)]
+    pub fn at(self, i: impl Index) -> Byte {
+        self.load().at(i)
+    }
+}
+
+impl GoString {
+    #[inline(always)]
+    pub fn at(&self, i: impl Index) -> Byte {
+        Byte(self.byte_at(i))
+    }
+}
+
+pub struct Byte(u8);
+
+impl Byte {
+    #[inline(always)]
+    pub fn load(&self) -> u8 {
+        self.0
+    }
+}

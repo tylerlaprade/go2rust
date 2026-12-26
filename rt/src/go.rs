@@ -2086,11 +2086,12 @@ pub mod prelude {
     // reflect.Kind), and generated code writes gort::Field instead.
     pub use crate::iface::{GoHash, Iface, NonEmpty};
     pub use crate::mem::{Ptr, UPtr, Zero};
+    pub use crate::place::Place as _;
     pub use crate::num::{C128, C64};
     pub use crate::panic::go_panic;
     pub use crate::slice::copy_string;
     pub use crate::string::GoString;
-    pub use crate::{addr, get, go_interface, go_metadata, go_struct, set};
+    pub use crate::{addr, args, get, go_interface, go_metadata, go_struct, set, variadic};
 }
 
 /// Negation as Go's: wrapping for integers, unsigned ones included.

@@ -105,9 +105,12 @@ func preludeExports(t *testing.T) []string {
 		if statement == "" {
 			continue
 		}
-		use := regexp.MustCompile(`^pub use (?:\w+::)+(?:\{([\w\s,]+)\}|(\w+))$`).FindStringSubmatch(statement)
+		use := regexp.MustCompile(`^pub use (?:\w+::)+(?:\{([\w\s,]+)\}|(\w+)(?: as _)?)$`).FindStringSubmatch(statement)
 		if use == nil {
 			t.Fatalf("this test cannot read the prelude's %q", statement)
+		}
+		if strings.HasSuffix(statement, " as _") {
+			continue
 		}
 		for _, name := range strings.Split(use[1]+use[2], ",") {
 			if name = strings.TrimSpace(name); name != "" && !macros[name] {
@@ -234,7 +237,7 @@ func (n N) NAME() {}
 type I interface { NAME() }
 func f(s S[int], n N, i I) { n.NAME(); i.NAME(); s.NAME++ }
 `, "NAME", name))
-		for _, want := range []string{"pub " + name + ": isize", "pub fn " + name + "(mut self)", "pub fn " + name + "(this_", "N::" + name + "(", "I::" + name + "(", "s." + name + " =", "value " + name + "("} {
+		for _, want := range []string{"pub " + name + ": isize", "pub fn " + name + "(mut self)", "pub fn " + name + "(this_", "N::" + name + "(", "I::" + name + "(", "s." + name + " +=", "value " + name + "("} {
 			if !strings.Contains(rust, want) {
 				t.Errorf("missing %q for %s", want, name)
 			}
@@ -282,7 +285,7 @@ func f(Point, Alias, Number, Reader int) {
 	}
 }
 `)
-	for _, want := range []string{"mut Point: isize", "mut Alias: isize", "mut Number__: isize", "mut Reader__: isize", "mut Pair: isize", "mut ID__: isize"} {
+	for _, want := range []string{"mut Point: isize", "mut Alias: isize", "mut Number__: isize", "mut Reader__: isize", "(mut Pair, mut ID__): (isize, isize)"} {
 		if !strings.Contains(rust, want) {
 			t.Errorf("missing %q in %s", want, rust)
 		}

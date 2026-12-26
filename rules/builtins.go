@@ -16,10 +16,7 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 	arg := func(i int) string { return e.expr(x.Args[i]) }
 	argU := func(i int) string { return e.under(e.expr(x.Args[i]), e.typeOf(x.Args[i])) }
 	// An operand that the call only borrows, as a method's receiver.
-	recvU := func(i int) string {
-		pre, v := e.recvOperand(x.Args[i])
-		return block(pre, e.under(v, e.typeOf(x.Args[i])))
-	}
+	recvU := func(i int) string { return e.under(e.recvOperand(x.Args[i]), e.typeOf(x.Args[i])) }
 	t := e.typeOf(x)
 	if len(x.Args) == 1 {
 		if tup, ok := e.typeOf(x.Args[0]).(*types.Tuple); ok && tup.Len() > 1 {
@@ -52,50 +49,38 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 	case "append":
 		st := e.typeOf(x.Args[0])
 		elem := core(st).(*types.Slice).Elem()
-		sPre, sVal := e.recvOperand(x.Args[0])
 		if x.Ellipsis.IsValid() {
-			morePre, moreVal := e.recvOperand(x.Args[1])
-			src := e.under(moreVal, e.typeOf(x.Args[1]))
+			src := recvU(1)
 			mt := e.typeOf(x.Args[1])
 			tp, isTP := types.Unalias(mt).(*types.TypeParam)
 			switch {
 			case isString(mt):
 				// append([]byte, s...): the string's bytes, copied once.
-				return block(append(sPre, morePre...), e.wrap(fmt.Sprintf("%s.append_str(%s)", e.under(sVal, st), src), t))
+				return e.wrap(fmt.Sprintf("%s.append_str(%s)", recvU(0), src), t)
 			case isTP && e.isByteSeq(tp):
 				// append([]byte, s...) where s is []byte or string.
 				src = "GoBytes::to_bytes(&" + src + ")"
 			}
-			return block(append(sPre, morePre...), e.wrap(fmt.Sprintf("%s.append_slice(&%s)", e.under(sVal, st), src), t))
+			return e.wrap(fmt.Sprintf("%s.append_slice(&%s)", recvU(0), src), t)
 		}
-		pre := sPre
 		var vals []string
 		for _, a := range x.Args[1:] {
-			v := e.convert(a, elem)
-			if !isSimple(v) {
-				tmp := e.fresh("a")
-				pre = append(pre, fmt.Sprintf("let %s = %s;", tmp, v))
-				v = tmp
-			}
-			vals = append(vals, v)
+			vals = append(vals, bare(e.convert(a, elem)))
 		}
-		return block(pre, e.wrap(fmt.Sprintf("%s.append(&[%s])", e.under(sVal, st), strings.Join(vals, ", ")), t))
+		return e.wrap(fmt.Sprintf("%s.append(&[%s])", recvU(0), strings.Join(vals, ", ")), t)
 	case "copy":
-		dPre, dVal := e.recvOperand(x.Args[0])
-		sPre, sVal := e.recvOperand(x.Args[1])
-		src := e.under(sVal, e.typeOf(x.Args[1]))
+		src := recvU(1)
 		if isString(e.typeOf(x.Args[1])) {
-			return block(append(dPre, sPre...), fmt.Sprintf("copy_string(&%s, &%s)", e.under(dVal, e.typeOf(x.Args[0])), src))
+			return fmt.Sprintf("copy_string(&%s, &%s)", recvU(0), src)
 		}
 		if tp, ok := types.Unalias(e.typeOf(x.Args[1])).(*types.TypeParam); ok && e.isByteSeq(tp) {
 			// copy([]byte, s) where s is []byte or string.
 			src = "GoBytes::to_bytes(&" + src + ")"
 		}
-		return block(append(dPre, sPre...), fmt.Sprintf("gort::slice::copy(&%s, &%s)", e.under(dVal, e.typeOf(x.Args[0])), src))
+		return fmt.Sprintf("gort::slice::copy(&%s, &%s)", recvU(0), src)
 	case "delete":
-		mPre, mVal := e.recvOperand(x.Args[0])
 		mt := core(e.typeOf(x.Args[0])).(*types.Map)
-		return block(mPre, fmt.Sprintf("%s.delete(&%s)", e.under(mVal, e.typeOf(x.Args[0])), e.convert(x.Args[1], mt.Key())))
+		return fmt.Sprintf("%s.delete(&%s)", recvU(0), e.convert(x.Args[1], mt.Key()))
 	case "clear":
 		return recvU(0) + ".clear()"
 	case "close":
@@ -117,8 +102,7 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 	case "print", "println":
 		var vals []string
 		for i := range x.Args {
-			pre, v := e.recvOperand(x.Args[i])
-			vals = append(vals, printable(block(pre, e.printed(v, e.typeOf(x.Args[i])))))
+			vals = append(vals, printable(e.printed(e.recvOperand(x.Args[i]), e.typeOf(x.Args[i]))))
 		}
 		return fmt.Sprintf("go_print(&[%s] as &[&dyn gort::Printable], %v)", strings.Join(vals, ", "), name == "println")
 	case "min", "max":

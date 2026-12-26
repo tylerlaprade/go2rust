@@ -49,15 +49,9 @@ impl Stats {
                     sync::Mutex::Unlock(r_);
                 });
             }
-            {
-                let value = (get!(s.finished) + 1isize);
-                set!(s.finished = value);
-            }
+            set!(s.finished += 1isize);
             if !err.is_nil() {
-                {
-                    let value = (get!(s.failed) + 1isize);
-                    set!(s.failed = value);
-                }
+                set!(s.failed += 1isize);
             }
         });
     }
@@ -69,10 +63,7 @@ pub fn halve(mut n: isize) -> (isize, error) {
             0isize,
             fmt::Errorf(
                 GoString::lit("halve %d: %w"),
-                Variadic(gort::Slice::from(vec![
-                    Iface::new(n),
-                    errOdd().load().to_any(),
-                ])),
+                variadic![Iface::new(n), errOdd().load().to_any()],
             ),
         );
     }
@@ -135,7 +126,7 @@ pub fn run(
         let mut results: Chan<Result> = Chan::<Result>::new(workers);
         let mut stats: Ptr<Stats> = Ptr::new(Stats { ..Zero::zero() });
         let wg: Ptr<sync::WaitGroup> = Ptr::new_zero();
-        for k2 in 0..(workers) {
+        for k2 in 0..workers {
             sync::WaitGroup::Add(wg, 1isize);
             {
                 go_spawn(move || {
@@ -160,9 +151,7 @@ pub fn run(
                             arg4.close();
                         });
                     }
-                    for (k5, v6) in inputs.range() {
-                        let mut i: isize = k5;
-                        let mut input: isize = v6;
+                    for (mut i, mut input) in inputs.range() {
                         jobs.send(Job {
                             ID: i,
                             Input: input,
@@ -180,23 +169,15 @@ pub fn run(
         }
         let mut ordered: gort::Slice<Result> = gort::Slice::<Result>::make_len(inputs.len());
         {
-            let ch10 = results;
-            while let Some(k7) = ch10.recv_until_closed() {
+            let ch9 = results;
+            while let Some(k7) = ch9.recv_until_closed() {
                 let mut result: Result = k7;
-                {
-                    let t9 = ordered;
-                    let value = result;
-                    t9.elem_ptr(result.Job.ID).store(value);
-                }
+                set!(ordered[result.Job.ID] = result);
             }
         }
-        {
-            let r11 = ordered;
-            let r12 = stats;
-            result0_.store(r11);
-            result1_.store(r12);
-            return;
-        }
+        result0_.store(ordered);
+        result1_.store(stats);
+        return;
     });
     (result0_.load(), result1_.load())
 }
@@ -206,92 +187,66 @@ pub fn main_go() {
         gort::Slice::from(vec![4isize, 7isize, 10isize, 3isize, 0isize]),
         3isize,
     );
-    for (k1, v2) in results.range() {
-        let mut r: Result = v2;
-        if {
-            let a3 = errOdd().load();
-            errors::Is(r.Err, a3)
-        } {
-            {
-                let a4 = Iface::new(r.Job.ID);
-                let a5 = r.Err.to_any();
-                fmt::Printf(
-                    GoString::lit("job %d failed: %v\n"),
-                    Variadic(gort::Slice::from(vec![a4, a5])),
-                )
-            };
+    for (_, mut r) in results.range() {
+        if errors::Is(r.Err, errOdd().load()) {
+            fmt::Printf(
+                GoString::lit("job %d failed: %v\n"),
+                variadic![Iface::new(r.Job.ID), r.Err.to_any()],
+            );
             continue;
         }
-        {
-            let a6 = Iface::new(r.Job.ID);
-            let a7 = Iface::new(r.Job.Input);
-            let a8 = Iface::new(r.Output);
-            fmt::Printf(
-                GoString::lit("job %d: %d -> %d\n"),
-                Variadic(gort::Slice::from(vec![a6, a7, a8])),
-            )
-        };
+        fmt::Printf(
+            GoString::lit("job %d: %d -> %d\n"),
+            args![r.Job.ID, r.Job.Input, r.Output],
+        );
     }
-    {
-        let a9 = Iface::new(get!(stats.finished));
-        let a10 = Iface::new(get!(stats.failed));
-        fmt::Println(Variadic(gort::Slice::from(vec![
-            a9,
-            Iface::new(GoString::lit("finished,")),
-            a10,
-            Iface::new(GoString::lit("failed")),
-        ])))
-    };
+    fmt::Println(args![
+        get!(stats.finished),
+        GoString::lit("finished,"),
+        get!(stats.failed),
+        GoString::lit("failed")
+    ]);
     let mut quit: Chan<()> = Chan::<()>::new(0);
     let mut ticks: Chan<isize> = Chan::<isize>::new(0);
     {
         go_spawn(move || {
             defer_scope(|defers| {
                 {
-                    let arg11 = ticks;
+                    let arg3 = ticks;
                     defers.push_any(move || {
-                        arg11.close();
+                        arg3.close();
                     });
                 }
                 {
                     let mut n: isize = 1isize;
                     loop {
                         {
-                            let v12 = n;
-                            match select(vec![ticks.send_case(v12), quit.recv_case()], false) {
+                            let v4 = n;
+                            match select(vec![ticks.send_case(v4), quit.recv_case()], false) {
                                 (0, _) => {}
-                                (1, got13) => {
+                                (1, got5) => {
                                     return;
                                 }
                                 _ => unreachable!(),
                             }
                         }
-                        n = (n + 1isize);
+                        n += 1isize;
                     }
                 }
             });
         });
     }
-    {
-        let a14 = Iface::new(ticks.recv());
-        let a15 = Iface::new(ticks.recv());
-        let a16 = Iface::new(ticks.recv());
-        fmt::Println(Variadic(gort::Slice::from(vec![a14, a15, a16])))
-    };
+    fmt::Println(args![ticks.recv(), ticks.recv(), ticks.recv()]);
     quit.close();
     {
-        let ch17 = time::After(time::Millisecond);
-        let ch19 = Chan::<isize>::new(0);
-        match select(vec![ch17.recv_case(), ch19.recv_case()], false) {
-            (0, got18) => {
-                fmt::Println(Variadic(gort::Slice::from(vec![Iface::new(
-                    GoString::lit("timed out"),
-                )])));
+        let ch6 = time::After(time::Millisecond);
+        let ch8 = Chan::<isize>::new(0);
+        match select(vec![ch6.recv_case(), ch8.recv_case()], false) {
+            (0, got7) => {
+                fmt::Println(args![GoString::lit("timed out")]);
             }
-            (1, got20) => {
-                fmt::Println(Variadic(gort::Slice::from(vec![Iface::new(
-                    GoString::lit("never"),
-                )])));
+            (1, got9) => {
+                fmt::Println(args![GoString::lit("never")]);
             }
             _ => unreachable!(),
         }

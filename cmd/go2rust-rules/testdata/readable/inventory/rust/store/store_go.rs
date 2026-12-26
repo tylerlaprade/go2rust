@@ -19,14 +19,11 @@ pub const Supply: Kind = Kind(2isize);
 impl Kind {
     #[inline]
     pub fn String(mut self) -> GoString {
-        return {
-            let t1 = [
-                GoString::lit("hardware"),
-                GoString::lit("tool"),
-                GoString::lit("supply"),
-            ];
-            t1[go_index(self.0, 3)]
-        };
+        return [
+            GoString::lit("hardware"),
+            GoString::lit("tool"),
+            GoString::lit("supply"),
+        ][go_index(self.0, 3)];
     }
 }
 
@@ -57,7 +54,7 @@ pub struct Line {
 impl Line {
     #[inline]
     pub fn Value(mut self) -> isize {
-        return (self.Item.Price * self.Quantity);
+        return self.Item.Price * self.Quantity;
     }
 }
 
@@ -72,22 +69,17 @@ pub struct ShortageError {
 impl ShortageError {
     #[inline]
     pub fn Error(mut e: Ptr<ShortageError>) -> GoString {
-        return {
-            let a1 = Iface::new(get!(e.SKU));
-            let a2 = Iface::new(get!(e.Have));
-            let a3 = Iface::new(get!(e.Want));
-            fmt::Sprintf(
-                GoString::lit("%s: have %d, want %d"),
-                Variadic(gort::Slice::from(vec![a1, a2, a3])),
-            )
-        };
+        return fmt::Sprintf(
+            GoString::lit("%s: have %d, want %d"),
+            args![get!(e.SKU), get!(e.Have), get!(e.Want)],
+        );
     }
 }
 
 impl ShortageError {
     #[inline]
     pub fn Missing(mut e: Ptr<ShortageError>) -> isize {
-        return (get!(e.Want) - get!(e.Have));
+        return get!(e.Want) - get!(e.Have);
     }
 }
 
@@ -115,8 +107,7 @@ pub fn New(Variadic(mut options): Variadic<Option>) -> Ptr<Store> {
         lines: gort::Map::<GoString, Ptr<Line>>::new(),
         ..Zero::zero()
     });
-    for (k1, v2) in options.range() {
-        let mut option: Option = v2;
+    for (_, mut option) in options.range() {
         option.0.get()(s);
     }
     return s;
@@ -128,23 +119,16 @@ impl Store {
         {
             let (mut line, mut ok): (Ptr<Line>, bool) = get!(s.lines).get_ok(&item.SKU);
             if ok {
-                {
-                    let value = (get!(line.Quantity) + quantity);
-                    set!(line.Quantity = value);
-                }
+                set!(line.Quantity += quantity);
                 return;
             }
         }
-        {
-            let t1 = get!(s.lines);
-            t1.insert(
-                item.SKU,
-                Ptr::new(Line {
-                    Item: item,
-                    Quantity: quantity,
-                }),
-            )
-        };
+        set!(
+            s.lines[item.SKU] = Ptr::new(Line {
+                Item: item,
+                Quantity: quantity,
+            })
+        );
     }
 }
 
@@ -155,10 +139,7 @@ impl Store {
         if !ok {
             return fmt::Errorf(
                 GoString::lit("remove %s: %w"),
-                Variadic(gort::Slice::from(vec![
-                    Iface::new(sku),
-                    ErrNotFound().load().to_any(),
-                ])),
+                variadic![Iface::new(sku), ErrNotFound().load().to_any()],
             );
         }
         if get!(line.Quantity) < quantity {
@@ -170,10 +151,7 @@ impl Store {
             .to::<error>();
         }
         // Nothing changes until the whole quantity is known to be there.
-        {
-            let value = (get!(line.Quantity) - quantity);
-            set!(line.Quantity = value);
-        }
+        set!(line.Quantity -= quantity);
         return <error as Zero>::zero();
     }
 }
@@ -182,37 +160,17 @@ impl Store {
     /// Lines returns a copy of every line, ordered by SKU.
     #[inline]
     pub fn Lines(mut s: Ptr<Store>) -> gort::Slice<Line> {
-        let lines: Ptr<gort::Slice<Line>> = Ptr::new(gort::Slice::<Line>::make(
-            0isize,
-            {
-                let t1 = get!(s.lines);
-                t1
-            }
-            .len(),
-        ));
-        for (k2, v3) in get!(s.lines).range() {
-            let mut line: Ptr<Line> = v3;
-            lines.store({
-                let t4 = lines.load();
-                let a5 = line.load();
-                t4.append(&[a5])
-            });
+        let lines: Ptr<gort::Slice<Line>> =
+            Ptr::new(gort::Slice::<Line>::make(0isize, get!(s.lines).len()));
+        for (_, mut line) in get!(s.lines).range() {
+            lines.store(lines.load().append(&[line.load()]));
         }
-        {
-            let a6 = Iface::new(lines.load());
-            let a11 = gort::func!(move |mut i: isize, mut j: isize| -> bool {
-                return ({
-                    let t7 = lines.load();
-                    let t8 = i;
-                    get!((t7.elem_ptr(t8)).Item.SKU)
-                } < {
-                    let t9 = lines.load();
-                    let t10 = j;
-                    get!((t9.elem_ptr(t10)).Item.SKU)
-                });
-            });
-            sort::Slice(a6, a11)
-        };
+        sort::Slice(
+            Iface::new(lines.load()),
+            gort::func!(move |mut i: isize, mut j: isize| -> bool {
+                return get!(lines[i].Item.SKU) < get!(lines[j].Item.SKU);
+            }),
+        );
         return lines.load();
     }
 }
@@ -221,8 +179,7 @@ impl Store {
     #[inline]
     pub fn Low(mut s: Ptr<Store>) -> gort::Slice<GoString> {
         let mut skus: gort::Slice<GoString> = <gort::Slice<GoString> as Zero>::zero();
-        for (k1, v2) in Store::Lines(s).range() {
-            let mut line: Line = v2;
+        for (_, mut line) in Store::Lines(s).range() {
             if line.Quantity < get!(s.lowAt) {
                 skus = skus.append(&[line.Item.SKU]);
             }

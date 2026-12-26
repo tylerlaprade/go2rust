@@ -28,8 +28,8 @@ pub struct LineError {
 
 impl LineError {
     pub fn Error(mut self) -> GoString {
-        return (((GoString::lit("line ") + strconv::Itoa(self.Line)) + GoString::lit(": "))
-            + error::Error(&self.Err));
+        return ((GoString::lit("line ") + strconv::Itoa(self.Line)) + GoString::lit(": "))
+            + error::Error(&self.Err);
     }
 }
 
@@ -80,16 +80,9 @@ pub fn parse(mut text: GoString) -> (Settings, error) {
                 }
             });
         }
-        for (k1, v2) in strings::Split(text, GoString::lit("\n")).range() {
-            let mut raw: GoString = v2;
-            {
-                let value3 = (line.load() + 1isize);
-                line.store(value3);
-            }
-            {
-                let (v4, v5, v6) = strings::Cut(raw, GoString::lit("#"));
-                raw = v4;
-            }
+        for (_, mut raw) in strings::Split(text, GoString::lit("\n")).range() {
+            set!(line += 1isize);
+            (raw, _, _) = strings::Cut(raw, GoString::lit("#"));
             raw = strings::TrimSpace(raw);
             if raw == GoString::lit("") {
                 continue;
@@ -97,38 +90,20 @@ pub fn parse(mut text: GoString) -> (Settings, error) {
             let (mut key, mut value, mut found): (GoString, GoString, bool) =
                 strings::Cut(raw, GoString::lit("="));
             if !found {
-                {
-                    let r7 = settings.load();
-                    let r8 = errNoValue().load();
-                    settings.store(r7);
-                    err.store(r8);
+                err.store(errNoValue().load());
+                return;
+            }
+            {
+                let mut err__: error =
+                    Settings::set(settings, strings::TrimSpace(key), strings::TrimSpace(value));
+                if !err__.is_nil() {
+                    err.store(err__);
                     return;
                 }
             }
-            {
-                let mut err__: error = {
-                    let a9 = strings::TrimSpace(key);
-                    let a10 = strings::TrimSpace(value);
-                    Settings::set(settings, a9, a10)
-                };
-                if !err__.is_nil() {
-                    {
-                        let r11 = settings.load();
-                        let r12 = err__;
-                        settings.store(r11);
-                        err.store(r12);
-                        return;
-                    }
-                }
-            }
         }
-        {
-            let r13 = settings.load();
-            let r14 = <error as Zero>::zero();
-            settings.store(r13);
-            err.store(r14);
-            return;
-        }
+        err.store(<error as Zero>::zero());
+        return;
     });
     (settings.load(), err.load())
 }
@@ -142,48 +117,32 @@ impl Settings {
                 set!(s.Host = value);
             } else if tag1 == GoString::lit("port") {
                 {
-                    let (v3, v4) = strconv::Atoi(value);
-                    {
-                        let value2 = v3;
-                        set!(s.Port = value2)
-                    };
-                    err = v4;
+                    let (v2, v3) = strconv::Atoi(value);
+                    set!(s.Port = v2);
+                    err = v3;
                 }
                 if err.is_nil() && ((get!(s.Port) < 1isize) || (get!(s.Port) > 65535isize)) {
-                    err = fmt::Errorf(
-                        GoString::lit("port %d out of range"),
-                        Variadic(gort::Slice::from(vec![Iface::new(get!(s.Port))])),
-                    );
+                    err = fmt::Errorf(GoString::lit("port %d out of range"), args![get!(s.Port)]);
                 }
             } else if tag1 == GoString::lit("debug") || tag1 == GoString::lit("verbose") {
                 {
-                    let (v6, v7) = strconv::ParseBool(value);
-                    {
-                        let value5 = v6;
-                        set!(s.Debug = value5)
-                    };
-                    err = v7;
+                    let (v4, v5) = strconv::ParseBool(value);
+                    set!(s.Debug = v4);
+                    err = v5;
                 }
             } else if tag1 == GoString::lit("timeout") {
                 {
-                    let (v9, v10) = time::ParseDuration(value);
-                    {
-                        let value8 = v9;
-                        set!(s.Timeout = value8)
-                    };
-                    err = v10;
+                    let (v6, v7) = time::ParseDuration(value);
+                    set!(s.Timeout = v6);
+                    err = v7;
                 }
             } else if tag1 == GoString::lit("tags") {
-                for (k11, v12) in strings::Split(value, GoString::lit(",")).range() {
-                    let mut tag: GoString = v12;
+                for (_, mut tag) in strings::Split(value, GoString::lit(",")).range() {
                     let mut trimSpace1: GoString = strings::TrimSpace(tag);
                     addr!(s.Tags).append(&[trimSpace1]);
                 }
             } else {
-                err = fmt::Errorf(
-                    GoString::lit("unknown setting %q"),
-                    Variadic(gort::Slice::from(vec![Iface::new(key)])),
-                );
+                err = fmt::Errorf(GoString::lit("unknown setting %q"), args![key]);
             }
         }
         return err;
@@ -207,18 +166,12 @@ pub fn r#try(mut text: GoString) {
                 {
                     let mut r: Iface = gort::panic::recover(recover_frame);
                     if !r.is_nil() {
-                        fmt::Println(Variadic(gort::Slice::from(vec![
-                            Iface::new(GoString::lit("recovered:")),
-                            r,
-                        ])));
+                        fmt::Println(variadic![Iface::new(GoString::lit("recovered:")), r]);
                     }
                 }
             });
         }
-        fmt::Printf(
-            GoString::lit("%+v\n"),
-            Variadic(gort::Slice::from(vec![Iface::new(mustParse(text))])),
-        );
+        fmt::Printf(GoString::lit("%+v\n"), args![mustParse(text)]);
     });
 }
 
@@ -232,10 +185,9 @@ pub fn main_go() {
     r#try(GoString::lit("color = red"));
     let (_, mut err): (_, error) = parse(GoString::lit("host = x\nnonsense"));
     let r#where: Ptr<LineError> = Ptr::new_zero();
-    {
-        let a1 = Iface::new(errors::Is(err, errNoValue().load()));
-        let a2 = Iface::new(errors::As(err, Iface::new(r#where)));
-        let a3 = Iface::new(get!((r#where).Line));
-        fmt::Println(Variadic(gort::Slice::from(vec![a1, a2, a3])))
-    };
+    fmt::Println(args![
+        errors::Is(err, errNoValue().load()),
+        errors::As(err, Iface::new(r#where)),
+        get!((r#where).Line)
+    ]);
 }

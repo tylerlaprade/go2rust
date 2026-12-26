@@ -5,6 +5,7 @@
 
 use crate::types::Uintptr;
 use crate::mem::{Ptr, UPtr};
+use crate::place::Place;
 use crate::slice::Slice;
 use crate::string::GoString;
 

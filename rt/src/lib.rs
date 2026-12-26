@@ -28,6 +28,7 @@ mod metadata;
 pub mod native;
 pub mod num;
 pub mod panic;
+pub mod place;
 pub mod platform;
 pub mod print;
 pub mod regabi;

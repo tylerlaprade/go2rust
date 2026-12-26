@@ -121,6 +121,8 @@ var runtimeNamesByGo = []struct{ names, source string }{
 	{"Slice::from", `var x = []int{1}`},
 	{"Slice", `var x []int`},
 	{"Slice::nil Variadic", `func f(n ...int) int { return len(n) }; var x = f()`},
+	{"args", `import "fmt"; func f(n int) { fmt.Println(n) }`},
+	{"variadic", `func f(n ...int) int { return len(n) }; var x = f(1)`},
 	{"Slice::from_raw_ptr Slice::data", `import "unsafe"; func f(p *int, s []int) (*int, []int) { return unsafe.SliceData(s), unsafe.Slice(p, 2) }`},
 	{"Map", `var x map[string]int`},
 	{"Map::from", `var x = map[string]int{"a": 1}`},

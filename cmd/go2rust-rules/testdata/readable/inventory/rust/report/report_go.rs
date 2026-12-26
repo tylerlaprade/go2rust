@@ -27,7 +27,7 @@ pub struct Order(pub gort::Func<dyn Fn(store::Line, store::Line) -> bool + Send 
 /// ByValue puts the most valuable line first.
 #[inline]
 pub fn ByValue(mut a: store::Line, mut b: store::Line) -> bool {
-    return (store::Line::Value(a) > store::Line::Value(b));
+    return store::Line::Value(a) > store::Line::Value(b);
 }
 
 pub fn Write(mut w: io::Writer, mut source: Source, mut order: Order) {
@@ -35,59 +35,36 @@ pub fn Write(mut w: io::Writer, mut source: Source, mut order: Order) {
     sort::SliceStable(
         Iface::new(lines),
         gort::func!(move |mut i: isize, mut j: isize| -> bool {
-            return {
-                let a1 = lines.get(i);
-                let a2 = lines.get(j);
-                order.0.get()(a1, a2)
-            };
+            return order.0.get()(get!(lines[i]), get!(lines[j]));
         }),
     );
     let mut total: isize = 0isize; // in cents
     let mut totals: gort::Map<store::Kind, isize> = gort::Map::<store::Kind, isize>::new();
-    for (k3, v4) in lines.range() {
-        let mut line: store::Line = v4;
-        {
-            let a5 = Iface::new(line.Item.SKU);
-            let a6 = Iface::new(line.Item.Kind);
-            let a7 = Iface::new(line.Quantity);
-            let a8 = Iface::new(money(store::Line::Value(line)));
-            fmt::Fprintf(
-                w,
-                GoString::lit("%-6s %-9v %4d %8s\n"),
-                Variadic(gort::Slice::from(vec![a5, a6, a7, a8])),
-            )
-        };
-        total = (total + store::Line::Value(line));
+    for (_, mut line) in lines.range() {
+        fmt::Fprintf(
+            w,
+            GoString::lit("%-6s %-9v %4d %8s\n"),
+            args![
+                line.Item.SKU,
+                line.Item.Kind,
+                line.Quantity,
+                money(store::Line::Value(line))
+            ],
+        );
+        total += store::Line::Value(line);
         {
             let by = store::Line::Value(line);
-            totals.update(line.Item.Kind, |old| (old + by))
+            totals.update(line.Item.Kind, |old| old + by)
         };
     }
-    fmt::Fprintln(
-        w,
-        Variadic(gort::Slice::from(vec![Iface::new(strings::Repeat(
-            GoString::lit("-"),
-            30isize,
-        ))])),
-    );
-    fmt::Fprintln(
-        w,
-        Variadic(gort::Slice::from(vec![
-            Iface::new(GoString::lit("total")),
-            Iface::new(money(total)),
-            Iface::new(totals),
-        ])),
-    );
+    fmt::Fprintln(w, args![strings::Repeat(GoString::lit("-"), 30isize)]);
+    fmt::Fprintln(w, args![GoString::lit("total"), money(total), totals]);
 }
 
 #[inline]
 pub fn money(mut cents: isize) -> GoString {
-    return {
-        let a1 = Iface::new(go_div(cents, 100isize));
-        let a2 = Iface::new(go_rem(cents, 100isize));
-        fmt::Sprintf(
-            GoString::lit("%d.%02d"),
-            Variadic(gort::Slice::from(vec![a1, a2])),
-        )
-    };
+    return fmt::Sprintf(
+        GoString::lit("%d.%02d"),
+        args![go_div(cents, 100isize), go_rem(cents, 100isize)],
+    );
 }

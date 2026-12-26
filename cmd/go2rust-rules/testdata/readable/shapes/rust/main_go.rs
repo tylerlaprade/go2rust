@@ -55,22 +55,19 @@ pub struct Circle {
 
 impl Circle {
     pub fn Area(mut self) -> f64 {
-        return ((math::Pi * self.Radius) * self.Radius);
+        return (math::Pi * self.Radius) * self.Radius;
     }
 }
 
 impl Circle {
     pub fn Perimeter(mut self) -> f64 {
-        return (6.283185307179586f64 * self.Radius);
+        return 6.283185307179586f64 * self.Radius;
     }
 }
 
 impl Circle {
     pub fn String(mut self) -> GoString {
-        return fmt::Sprintf(
-            GoString::lit("circle of radius %g"),
-            Variadic(gort::Slice::from(vec![Iface::new(self.Radius)])),
-        );
+        return fmt::Sprintf(GoString::lit("circle of radius %g"), args![self.Radius]);
     }
 }
 
@@ -83,25 +80,25 @@ pub struct Rectangle {
 
 impl Rectangle {
     pub fn Width(mut self) -> f64 {
-        return (self.Max.X - self.Min.X);
+        return self.Max.X - self.Min.X;
     }
 }
 
 impl Rectangle {
     pub fn Height(mut self) -> f64 {
-        return (self.Max.Y - self.Min.Y);
+        return self.Max.Y - self.Min.Y;
     }
 }
 
 impl Rectangle {
     pub fn Area(mut self) -> f64 {
-        return (Rectangle::Width(self) * Rectangle::Height(self));
+        return Rectangle::Width(self) * Rectangle::Height(self);
     }
 }
 
 impl Rectangle {
     pub fn Perimeter(mut self) -> f64 {
-        return (2.0f64 * (Rectangle::Width(self) + Rectangle::Height(self)));
+        return 2.0f64 * (Rectangle::Width(self) + Rectangle::Height(self));
     }
 }
 
@@ -124,20 +121,14 @@ pub fn NewSquare(mut label: GoString, mut side: f64) -> Ptr<Square> {
 
 impl Square {
     pub fn String(mut s: Ptr<Square>) -> GoString {
-        return (GoString::lit("square ") + get!(s.Label));
+        return GoString::lit("square ") + get!(s.Label);
     }
 }
 
 impl Square {
     pub fn Scale(mut s: Ptr<Square>, mut factor: f64) {
-        {
-            let value = (get!(s.Rectangle.Max.X) * factor);
-            set!(s.Rectangle.Max.X = value);
-        }
-        {
-            let value = (get!(s.Rectangle.Max.Y) * factor);
-            set!(s.Rectangle.Max.Y = value);
-        }
+        set!(s.Rectangle.Max.X *= factor);
+        set!(s.Rectangle.Max.Y *= factor);
     }
 }
 
@@ -149,28 +140,19 @@ pub fn describe(mut shape: Shape) -> GoString {
             return GoString::lit("nothing");
         } else if x1.is::<Circle>() {
             let mut s: Circle = x1.assert::<Circle>();
-            return fmt::Sprintf(
-                GoString::lit("round, center %v"),
-                Variadic(gort::Slice::from(vec![Iface::new(s.Center)])),
-            );
+            return fmt::Sprintf(GoString::lit("round, center %v"), args![s.Center]);
         } else if x1.is::<Ptr<Square>>() {
             let mut s: Ptr<Square> = x1.assert::<Ptr<Square>>();
             return fmt::Sprintf(
                 GoString::lit("%s, side %.1f"),
-                Variadic(gort::Slice::from(vec![
-                    Iface::new(s),
-                    Iface::new(Rectangle::Width(get!(s.Rectangle))),
-                ])),
+                args![s, Rectangle::Width(get!(s.Rectangle))],
             );
         } else if x1.implements(<Named as GoType>::go_type()) {
             let mut s: Named = x1.to_any().to::<Named>();
-            return (GoString::lit("named ") + Named::String(&s));
+            return GoString::lit("named ") + Named::String(&s);
         } else {
             let mut s: Shape = x1;
-            return fmt::Sprintf(
-                GoString::lit("%T"),
-                Variadic(gort::Slice::from(vec![s.to_any()])),
-            );
+            return fmt::Sprintf(GoString::lit("%T"), variadic![s.to_any()]);
         }
     }
     unreachable!("go2rust: missing return")
@@ -179,17 +161,11 @@ pub fn describe(mut shape: Shape) -> GoString {
 pub fn largest(Variadic(mut shapes): Variadic<Shape>) -> (Shape, f64) {
     let mut best: Shape = <Shape as Zero>::zero();
     let mut area: f64 = 0.0f64;
-    for (k1, v2) in shapes.range() {
-        let mut s: Shape = v2;
+    for (_, mut s) in shapes.range() {
         {
             let mut a: f64 = Shape::Area(&s);
             if a > area {
-                {
-                    let v3 = s;
-                    let v4 = a;
-                    best = v3;
-                    area = v4;
-                }
+                (best, area) = (s, a);
             }
         }
     }
@@ -221,46 +197,28 @@ pub fn main_go() {
     sort::Slice(
         Iface::new(shapes),
         gort::func!(move |mut i: isize, mut j: isize| -> bool {
-            return ({
-                let t1 = shapes;
-                let t2 = i;
-                Shape::Area(&t1.elem_ptr(t2).load())
-            } < {
-                let t3 = shapes;
-                let t4 = j;
-                Shape::Area(&t3.elem_ptr(t4).load())
-            });
+            return Shape::Area(&get!(shapes[i])) < Shape::Area(&get!(shapes[j]));
         }),
     );
-    for (k5, v6) in shapes.range() {
-        let mut s: Shape = v6;
-        {
-            let a7 = Iface::new(Shape::Area(&s));
-            let a8 = Iface::new(Shape::Perimeter(&s));
-            let a9 = Iface::new(describe(s));
-            fmt::Printf(
-                GoString::lit("%6.2f %6.2f  %s\n"),
-                Variadic(gort::Slice::from(vec![a7, a8, a9])),
-            )
-        };
+    for (_, mut s) in shapes.range() {
+        fmt::Printf(
+            GoString::lit("%6.2f %6.2f  %s\n"),
+            args![Shape::Area(&s), Shape::Perimeter(&s), describe(s)],
+        );
     }
     let (mut best, mut area): (Shape, f64) = largest(Variadic(shapes));
     fmt::Printf(
         GoString::lit("largest: %v (%.2f)\n"),
-        Variadic(gort::Slice::from(vec![best.to_any(), Iface::new(area)])),
+        variadic![best.to_any(), Iface::new(area)],
     );
     {
         let (_, mut ok): (_, bool) = {
-            let (r, ok10) = best.assert_iface_ok(<fmt::Stringer as GoType>::go_type());
-            (r.to::<fmt::Stringer>(), ok10)
+            let (r, ok3) = best.assert_iface_ok(<fmt::Stringer as GoType>::go_type());
+            (r.to::<fmt::Stringer>(), ok3)
         };
         if ok {
-            fmt::Println(Variadic(gort::Slice::from(vec![Iface::new(
-                GoString::lit("the largest has a name"),
-            )])));
+            fmt::Println(args![GoString::lit("the largest has a name")]);
         }
     }
-    fmt::Println(Variadic(gort::Slice::from(vec![Iface::new(describe(
-        <Shape as Zero>::zero(),
-    ))])));
+    fmt::Println(args![describe(<Shape as Zero>::zero())]);
 }

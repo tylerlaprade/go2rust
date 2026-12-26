@@ -1058,7 +1058,7 @@ fn copying_shared_storage() {
 
 fn profile_stacks_share_the_record() {
     use gort::native::runtime::{MemProfileRecord, StackRecord};
-    use gort::{get, set, Ptr};
+    use gort::{get, place::Place, set, Ptr};
 
     let record = Ptr::<StackRecord>::new_zero();
     let empty = StackRecord::Stack(record);

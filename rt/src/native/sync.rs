@@ -12,6 +12,7 @@ use crate::func::Func;
 use crate::go::GoType;
 use crate::iface::{Iface, Receiver};
 use crate::mem::{Ptr, UPtr, Zero};
+use crate::place::Place;
 use crate::string::GoString;
 use crate::Uintptr;
 

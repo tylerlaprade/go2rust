@@ -1,6 +1,8 @@
 package main
 
 import (
+	"fmt"
+	"go/token"
 	"strings"
 	"testing"
 )
@@ -88,6 +90,27 @@ func TestNamesThatAreRustKeywordsKeepTheirLines(t *testing.T) {
 		}
 		if got := lineAt(runs, 1, uint16(strings.Index(formatted, "second")+1)); got != 12 {
 			t.Errorf("the call after %s is at Go line %d, want 12", name, got)
+		}
+	}
+}
+
+func TestPathOverSeveralLinesNamesNone(t *testing.T) {
+	fset := token.NewFileSet()
+	file := fset.AddFile("p.go", -1, 40)
+	file.SetLines([]int{0, 10, 20, 30})
+	first, same, below := file.Pos(12), file.Pos(15), file.Pos(25)
+	for _, c := range []struct {
+		steps string
+		line  int
+	}{
+		{fmt.Sprintf("%d", first), 2},
+		{fmt.Sprintf("%d,%d", first, same), 2},
+		{fmt.Sprintf("%d,%d", first, below), 0},
+		{fmt.Sprintf("%d,%d,%d", first, below, first), 0},
+	} {
+		marked := lineMarks("/*\x01<"+c.steps+"*/get!(b.arr[i])/*\x01>*/", fset, &goFuncs{}, &fileLines{goFile: "p.go"})
+		if want := fmt.Sprintf("/*\x01<L%dF0G0*/get!(b.arr[i])/*\x01>*/", c.line); marked != want {
+			t.Errorf("steps %s: got %q, want %q", c.steps, marked, want)
 		}
 	}
 }

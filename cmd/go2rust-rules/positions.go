@@ -214,7 +214,7 @@ func recvName(t ast.Expr) string {
 }
 
 var (
-	goMark   = regexp.MustCompile("/\\*\x01([PEN<>{}])(\\d*)\\*/")
+	goMark   = regexp.MustCompile("/\\*\x01([PEN<>{}])(\\d*)((?:,\\d+)*)\\*/")
 	lineMark = regexp.MustCompile("/\\*\x01(?:L(\\d+)F(\\d+)G(\\d+)(E?)|N)\\*/")
 )
 
@@ -243,6 +243,11 @@ func lineMarks(text string, fset *token.FileSet, g *goFuncs, fl *fileLines) stri
 		switch sub[1] {
 		case "<":
 			at := g.expressionPlace(fset, pos, p.now(), fl)
+			for _, step := range strings.FieldsFunc(sub[3], func(c rune) bool { return c == ',' }) {
+				if g.expressionPlace(fset, token.Pos(atoi(step)), p.now(), fl) != at {
+					at.line = 0
+				}
+			}
 			kept := p.keep(at != p.now())
 			p.open(at)
 			if !kept {

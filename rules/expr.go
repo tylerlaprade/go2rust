@@ -32,6 +32,7 @@ func (e *Emitter) under(v string, t types.Type) string {
 // wrap makes an underlying value a value of t when t is a newtype.
 func (e *Emitter) wrap(v string, t types.Type) string {
 	if isNewtype(t) {
+		v = bare(v)
 		// The newtype's constructor; Rust infers its type arguments.
 		name := e.rustType(t)
 		if i := strings.Index(name, "<"); i >= 0 {
@@ -62,7 +63,11 @@ func (e *Emitter) expr(x ast.Expr) string {
 	}
 	switch x := x.(type) {
 	case *ast.ParenExpr:
-		return "(" + e.expr(x.X) + ")"
+		v := e.expr(x.X)
+		if isSimple(v) || bare(v) != v {
+			return v
+		}
+		return "(" + v + ")"
 	case *ast.Ident:
 		return e.identExpr(x)
 	case *ast.BinaryExpr:
@@ -70,8 +75,7 @@ func (e *Emitter) expr(x ast.Expr) string {
 	case *ast.UnaryExpr:
 		return placed(exprPos(x), e.unary(x))
 	case *ast.StarExpr:
-		pPre, pVal := e.operand(x.X)
-		return placed(exprPos(x), block(pPre, e.under(pVal, e.typeOf(x.X))+".load()"))
+		return placed(exprPos(x), e.under(e.expr(x.X), e.typeOf(x.X))+".load()")
 	case *ast.CallExpr:
 		return placed(exprPos(x), e.call(x))
 	case *ast.SelectorExpr:
@@ -85,7 +89,7 @@ func (e *Emitter) expr(x ast.Expr) string {
 	case *ast.CompositeLit:
 		return e.composite(x, e.typeOf(x))
 	case *ast.FuncLit:
-		return placedLiteral(e.funcLit(x))
+		return e.funcLit(x)
 	case *ast.TypeAssertExpr:
 		return placed(exprPos(x), e.typeAssert(x))
 	}
@@ -274,7 +278,7 @@ func isNilExpr(e *Emitter, x ast.Expr) bool {
 func (e *Emitter) addrOf(place ast.Expr) ([]string, string) {
 	pre, root, path := e.placeOf(place)
 	if _, deref := unparen(place).(*ast.StarExpr); deref && path == "" {
-		return pre, placed(e.accessPos(place), fmt.Sprintf("{ let p_ = %s; if p_.is_nil() { gort::panic::nil_deref() } p_ }", root))
+		return pre, placedAcross(e.accessPositions(place), fmt.Sprintf("{ let p_ = %s; if p_.is_nil() { gort::panic::nil_deref() } p_ }", root))
 	}
 	return pre, e.addrAt(place, root, path)
 }
@@ -288,9 +292,8 @@ func (e *Emitter) unary(x *ast.UnaryExpr) string {
 			return "Ptr::new(" + e.composite(cl, e.typeOf(cl)) + ")"
 		}
 		if m, ok := e.mapIndex(x.X); ok {
-			mPre, mVal := e.operand(m.X)
-			kPre, kv := e.mapKey(m)
-			return block(append(mPre, kPre...), placed(m.Lbrack, e.under(mVal, e.typeOf(m.X))+".entry("+kv+")"))
+			mt := core(e.typeOf(m.X)).(*types.Map)
+			return placed(m.Lbrack, e.under(e.recvOperand(m.X), e.typeOf(m.X))+".entry("+bare(e.convert(m.Index, mt.Key()))+")")
 		}
 		return block(e.addrOf(x.X))
 	case token.ARROW:
@@ -438,28 +441,21 @@ func (e *Emitter) index(x *ast.IndexExpr) string {
 	}
 	bt := e.typeOf(x.X)
 	if tp, ok := core(bt).(*types.TypeParam); ok && e.isByteSeq(tp) {
-		sPre, sVal := e.recvOperand(x.X)
-		return block(sPre, fmt.Sprintf("%s.byte_at(%s)", sVal, e.asIndex(e.expr(x.Index), x.Index)))
+		return fmt.Sprintf("%s.byte_at(%s)", e.recvOperand(x.X), bare(e.asIndex(e.expr(x.Index), x.Index)))
 	}
 	switch u := core(bt).(type) {
 	case *types.Map:
-		k := e.convert(x.Index, u.Key())
-		mPre, mVal := e.recvOperandBefore(x.X, k)
-		return block(mPre, fmt.Sprintf("%s.get(&%s)", e.under(mVal, bt), k))
+		pre, root, path := e.elementPlace(x, bare(e.convert(x.Index, u.Key())))
+		return block(pre, e.readPlace(root, path, e.typeOf(x)))
 	case *types.Basic:
-		sPre, sVal := e.recvOperand(x.X)
-		return block(sPre, fmt.Sprintf("%s.byte_at(%s)", e.under(sVal, bt), e.asIndex(e.expr(x.Index), x.Index)))
-	case *types.Slice:
-		sPre, sVal := e.recvOperandBefore(x.X, e.expr(x.Index))
-		iPre, iVal := e.operand(x.Index)
-		v := fmt.Sprintf("%s.get(%s)", e.under(sVal, bt), e.asIndex(iVal, x.Index))
-		return block(append(sPre, iPre...), v)
+		if e.facts.Types.Types[x.X].Value != nil {
+			return fmt.Sprintf("%s.byte_at(%s)", e.under(e.expr(x.X), bt), bare(e.asIndex(e.expr(x.Index), x.Index)))
+		}
+		pre, root, path := e.elementPlace(x, bare(e.asIndex(e.expr(x.Index), x.Index)))
+		return block(pre, e.readPlace(root, path, e.typeOf(x)))
 	case *types.Array:
 		if !e.isAddressable(x.X) {
-			aPre, aVal := e.operand(x.X)
-			iPre, iVal := e.operand(x.Index)
-			v := fmt.Sprintf("%s[go_index(%s, %d)]", e.under(aVal, bt), e.asIndex(iVal, x.Index), u.Len())
-			return block(append(aPre, iPre...), v)
+			return fmt.Sprintf("%s[go_index(%s, %d)]", e.under(e.expr(x.X), bt), bare(e.asIndex(e.expr(x.Index), x.Index)), u.Len())
 		}
 	}
 	pPre, pRoot, pPath := e.indexPlace(x)
@@ -472,7 +468,7 @@ func (e *Emitter) sliceExpr(x *ast.SliceExpr) string {
 		if y == nil {
 			return "None"
 		}
-		i := e.asIndex(e.expr(y), y)
+		i := bare(e.asIndex(e.expr(y), y))
 		if t := e.typeOf(y); isTypeParam(t) || pastInt(t) {
 			return i
 		}
@@ -489,13 +485,9 @@ func (e *Emitter) sliceExpr(x *ast.SliceExpr) string {
 		pre = pPre
 		base = e.arrayPtr(e.addrAt(x.X, pRoot, pPath), bt)
 	case *types.Pointer:
-		oPre, oVal := e.operand(x.X)
-		pre = oPre
-		base = e.arrayPtr(e.under(oVal, bt), u.Elem())
+		base = e.arrayPtr(e.under(e.expr(x.X), bt), u.Elem())
 	default:
-		oPre, oVal := e.recvOperand(x.X)
-		pre = oPre
-		base = e.under(oVal, bt)
+		base = e.under(e.recvOperand(x.X), bt)
 	}
 	v := fmt.Sprintf("%s.slice(%s, %s, %s)", base, opt(x.Low), opt(x.High), opt(x.Max))
 	if isString(bt) {

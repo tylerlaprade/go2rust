@@ -717,7 +717,7 @@ func (s *scan) element(x *ast.IndexExpr, use placeUse, reach func(bool) *step) (
 		base = s.expr(&x.X, nil)
 	}
 	index := s.expr(&x.Index, nil)
-	if inner != nil {
+	if _, star := ast.Unparen(x.X).(*ast.StarExpr); star && inner != nil {
 		s.clock++
 		inner.at = s.clock
 	}
@@ -732,7 +732,7 @@ func (s *scan) element(x *ast.IndexExpr, use placeUse, reach func(bool) *step) (
 		o.late = join(base.late, sequence{inner}, index.late)
 		return o, reach(faults)
 	}
-	if inner != nil && len(index.run()) > 0 {
+	if inner != nil && len(index.all()) > 0 {
 		o.late = join(base.late, sequence{inner}, index.late)
 		return o, reach(faults)
 	}

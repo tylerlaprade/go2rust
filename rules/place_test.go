@@ -15,12 +15,13 @@ type Nested struct{ Outer }
 type Link struct{ *Part }
 type Grid [2][3]int
 func Field(p *Part) *int { return &p.Count }
+func Read(p *Part) int { return p.Count }
 func Cell(g *Grid, x, y int) int { return g[y][x] }
 func Update(g *Grid, x, y, n int) { g[y][x] = n }
 `)
 	for _, want := range []string{
-		"get!(p.Count)", "set!(p.Count = ", "addr!(p.Count)",
-		"get!(g.0[go_index(", "set!(g.0[go_index(",
+		"get!(p.Count)", "set!(p.Count += 1isize)", "addr!(p.Count)",
+		"get!(g.0[y][x])", "set!(g.0[y][x] = n)",
 		"Part::Inc(addr!(p_.Part))", "Part::Inc(get!(p_.Part))",
 		"Part::Total(get!(p_.Part))", "Part::Total(get!(p_.Part).load())",
 		"Part::Total(get!(p_.Outer.Part))", "Part::Inc(addr!(p_.Outer.Part))",
@@ -66,7 +67,7 @@ func Address[T ~[2]Pair | ~[]Pair | ~*[2]Pair](p *T, i int) *int { return &(*p)[
 func Local[T ~[2]Pair | ~[]Pair](x T, i int) int { x[i].B++; return x[i].A }
 `)
 	for _, want := range []string{
-		"get!((gort::GoArray::elem_ptr(p, i1)).A)",
+		"get!((gort::GoArray::elem_ptr(p, i)).A)",
 		"get!((gort::GoSeq::element(|| p, seq",
 		"set!((gort::GoSeq::element(|| addr!(p.Values), seq",
 		"addr!((gort::GoSeq::element(|| p, seq",

@@ -15,26 +15,30 @@ runtime faster instead.
 `
 
 func TestSameGoSameRust(t *testing.T) {
-	operands := map[string]string{"n": "n", "height": "height", "6": "6isize", "8": "8isize", "a.b": "a.b", "s.n": "get!(s.n)", "call()": "call()"}
-	for _, statement := range []string{
-		"x = x % OPERAND",
-		"x = x / OPERAND",
-		"x %= OPERAND",
-		"x /= OPERAND",
-		"x = x*OPERAND + x",
-		"s.n = x % OPERAND",
-		"s.f[x] = OPERAND",
+	number := map[string]string{"n": "n", "height": "height", "6": "6isize", "8": "8isize", "a.b": "a.b", "s.n": "get!(s.n)", "call()": "call()"}
+	for _, construct := range []struct {
+		statement string
+		operands  map[string]string
+	}{
+		{"x = x % OPERAND", number},
+		{"x = x / OPERAND", number},
+		{"x %= OPERAND", number},
+		{"x /= OPERAND", number},
+		{"x = x*OPERAND + x", number},
+		{"s.n = x % OPERAND", number},
+		{"s.n = OPERAND", number},
+		{"s.f[x] = OPERAND", number},
 	} {
 		forms := map[string][]string{}
-		for operand, rust := range operands {
-			body := bodyOf(t, strings.ReplaceAll(statement, "OPERAND", operand))
+		for operand, rust := range construct.operands {
+			body := bodyOf(t, strings.ReplaceAll(construct.statement, "OPERAND", operand))
 			form := regexp.MustCompile(`(^|[^\w.])`+regexp.QuoteMeta(rust)+`($|\W)`).ReplaceAllString(body, "${1}OPERAND${2}")
 			forms[form] = append(forms[form], operand)
 		}
 		if len(forms) > 1 {
-			t.Errorf("%s has %d forms:", statement, len(forms))
-			for form, with := range forms {
-				t.Errorf("  with %s: %s", strings.Join(with, ", "), form)
+			t.Errorf("%s has %d forms:", construct.statement, len(forms))
+			for form, operands := range forms {
+				t.Errorf("  with %s: %s", strings.Join(operands, ", "), form)
 			}
 		}
 	}

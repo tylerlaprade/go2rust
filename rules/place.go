@@ -11,11 +11,12 @@ import (
 )
 
 // A place (translation_rules.md 2) is an assignable, addressable
-// location, written as three parts: the statements that evaluate the
-// operands its path needs (indexes, pointers met on the way) in Go's
-// order; a root pointer; and a path of field and array projections from
-// the root, "" for the root itself. A plain variable (1.2) has no root:
-// its path starts with its name.
+// location, written as a root pointer and a path from it, "" for the
+// root itself. The path is the one Go writes: get!, set! and addr!
+// follow the pointers on it and check its indexes, left to right. A
+// plain variable (1.2) has no root: its path starts with its name. An
+// element of a type parameter's array or slice also needs statements
+// before it.
 
 // placeOf resolves a place expression.
 func (e *Emitter) placeOf(x ast.Expr) (pre []string, root, path string) {
@@ -32,8 +33,7 @@ func (e *Emitter) placeOf(x ast.Expr) (pre []string, root, path string) {
 	case *ast.StarExpr:
 		// The pointer, out of a named pointer type or a type parameter
 		// whose core type is a pointer.
-		pre, v := e.recvOperand(x.X)
-		return pre, e.under(v, e.typeOf(x.X)), ""
+		return nil, e.under(e.expr(x.X), e.typeOf(x.X)), ""
 	case *ast.SelectorExpr:
 		sel := e.facts.Types.Selections[x]
 		if sel == nil {
@@ -66,13 +66,11 @@ func (e *Emitter) varRoot(v *types.Var) (root, path string) {
 }
 
 // fieldPlace follows a field selection's path of (embedded) fields from
-// a base expression. Each pointer met on the way starts a new root.
+// a base expression.
 func (e *Emitter) fieldPlace(base ast.Expr, indexes []int) (pre []string, root, path string) {
 	t := e.typeOf(base)
 	if pt, isPtr := core(t).(*types.Pointer); isPtr {
-		// The pointer, out of a named pointer type (type PS *dch).
-		pre, root = e.recvOperand(base)
-		root = e.under(root, t)
+		pre, root, path = e.throughPointer(base)
 		t = pt.Elem()
 	} else {
 		pre, root, path = e.placeOf(base)
@@ -83,10 +81,7 @@ func (e *Emitter) fieldPlace(base ast.Expr, indexes []int) (pre []string, root, 
 		t = st.Field(i).Type()
 		if k < len(indexes)-1 {
 			if pt, isPtr := core(t).(*types.Pointer); isPtr {
-				// An embedded pointer: read it, and continue from it.
-				tmp := e.fresh("p")
-				pre = append(pre, fmt.Sprintf("let %s = %s;", tmp, placed(base.End(), e.readPlace(root, path, t))))
-				root, path = tmp, ""
+				root, path = pointee(root, e.under(path, t))
 				t = pt.Elem()
 			}
 		}
@@ -94,41 +89,47 @@ func (e *Emitter) fieldPlace(base ast.Expr, indexes []int) (pre []string, root, 
 	return pre, root, path
 }
 
+func (e *Emitter) throughPointer(x ast.Expr) (pre []string, root, path string) {
+	t := e.typeOf(x)
+	if !e.isAddressable(x) || isTypeParam(t) {
+		return nil, e.under(e.expr(x), t), ""
+	}
+	pre, root, path = e.placeOf(x)
+	root, path = pointee(root, e.under(path, t))
+	return pre, root, path
+}
+
+func pointee(root, path string) (string, string) {
+	if root == "" {
+		return path, ""
+	}
+	return root, path
+}
+
 // indexPlace is an element of an array, a pointer to an array, or a
-// slice. A map element is not a place in Go.
+// slice. A map element is a place only at the end of a path that is read
+// or stored to whole (elementPlace).
 func (e *Emitter) indexPlace(x *ast.IndexExpr) (pre []string, root, path string) {
 	bt := e.typeOf(x.X)
 	switch u := core(bt).(type) {
 	case *types.Array:
-		pre, root, path = e.placeOf(x.X)
-		ipre, iv := e.operand(x.Index)
-		pre = append(pre, ipre...)
-		// The index now, its check when the place is read or written
-		// (an assignment checks after storing what comes before, 3.3).
-		i := e.fresh("i")
-		pre = append(pre, fmt.Sprintf("let %s = %s;", i, e.asIndex(iv, x.Index)))
 		if tp, ok := types.Unalias(bt).(*types.TypeParam); ok {
-			base := sequenceAddress(root, path, tp)
-			return pre, placed(x.Lbrack, fmt.Sprintf("gort::GoArray::elem_ptr(%s, %s)", base, i)), ""
+			pre, root, path = e.placeOf(x.X)
+			ipre, iv := e.operand(x.Index)
+			pre = append(pre, ipre...)
+			return pre, placed(x.Lbrack, fmt.Sprintf("gort::GoArray::elem_ptr(%s, %s)", sequenceAddress(root, path, tp), e.asIndex(iv, x.Index))), ""
 		}
-		return pre, root, fmt.Sprintf("%s[%s]", e.under(path, bt), indexAt(x, i, u))
+		index := bare(e.asIndex(e.expr(x.Index), x.Index))
+		pre, root, path = e.placeOf(x.X)
+		if root == "" {
+			return pre, "", fmt.Sprintf("%s[%s]", e.under(path, bt), placed(x.Lbrack, fmt.Sprintf("go_index(%s, %d)", index, u.Len())))
+		}
+		return pre, root, e.under(path, bt) + "[" + index + "]"
 	case *types.Pointer:
-		arr := core(u.Elem()).(*types.Array)
-		pre, root = e.recvOperand(x.X)
-		ipre, iv := e.operand(x.Index)
-		pre = append(pre, ipre...)
-		i := e.fresh("i")
-		pre = append(pre, fmt.Sprintf("let %s = %s;", i, e.asIndex(iv, x.Index)))
-		root = e.under(root, bt)
-		return pre, root, fmt.Sprintf("%s[%s]", e.under("", u.Elem()), indexAt(x, i, arr))
+		pre, root, path = e.throughPointer(x.X)
+		return pre, root, e.under(path, u.Elem()) + "[" + bare(e.asIndex(e.expr(x.Index), x.Index)) + "]"
 	case *types.Slice:
-		// The slice and the index now, the element (and its bounds
-		// check) when the place is read or written.
-		var s string
-		pre, s = e.heldOperand(x.X)
-		ipre, iv := e.heldOperand(x.Index)
-		pre = append(pre, ipre...)
-		return pre, placed(x.Lbrack, fmt.Sprintf("%s.elem_ptr(%s)", e.under(s, bt), e.asIndex(iv, x.Index))), ""
+		return e.elementPlace(x, bare(e.asIndex(e.expr(x.Index), x.Index)))
 	}
 	if tp, ok := types.Unalias(bt).(*types.TypeParam); ok && seqElem(tp) != nil {
 		pre, base := e.sequenceBase(x.X, tp)
@@ -146,8 +147,16 @@ func (e *Emitter) indexPlace(x *ast.IndexExpr) (pre []string, root, path string)
 	return nil, unsupported("index place", x), ""
 }
 
-func indexAt(x *ast.IndexExpr, i string, array *types.Array) string {
-	return placed(x.Lbrack, fmt.Sprintf("go_index(%s, %d)", i, array.Len()))
+func (e *Emitter) elementPlace(x *ast.IndexExpr, k string) (pre []string, root, path string) {
+	bt := e.typeOf(x.X)
+	if !e.isAddressable(x.X) || isTypeParam(bt) {
+		return nil, e.under(e.expr(x.X), bt), "[" + k + "]"
+	}
+	pre, root, path = e.placeOf(x.X)
+	if root == "" {
+		return pre, e.under(path, bt), "[" + k + "]"
+	}
+	return pre, root, e.under(path, bt) + "[" + k + "]"
 }
 
 // asInt converts a length to int (isize), whatever integer type it has.
@@ -217,7 +226,7 @@ func readRoot(root string) string {
 }
 
 func projection(root, path string) string {
-	if !token.IsIdentifier(root) {
+	if name, ok := strings.CutSuffix(root, "()"); !token.IsIdentifier(root) && !(ok && token.IsIdentifier(name)) {
 		root = "(" + root + ")"
 	}
 	return root + path
@@ -235,21 +244,16 @@ func (e *Emitter) readPlace(root, path string, t types.Type) string {
 	return "get!(" + projection(root, path) + ")"
 }
 
-// writePlace stores an already-computed value at a place.
+// writePlace stores a value at a place, evaluating the value first.
 func (e *Emitter) writePlace(root, path, value string) string {
 	root = strings.ReplaceAll(root, localBorrow, "mut")
-	if path == "" {
-		return root + ".store(" + value + ")"
-	}
 	if root == "" {
-		return path + " = " + value
+		return path + " = " + bare(value)
 	}
-	target := "set!(" + projection(root, path) + " = "
-	if !isSimple(value) {
-		t := e.tmpName("value")
-		return fmt.Sprintf("{ let %s = %s; %s%s) }", t, value, target, t)
+	if path == "" && (isStable(root) || isSimple(value)) {
+		return root + ".store(" + bare(value) + ")"
 	}
-	return target + value + ")"
+	return "set!(" + projection(root, path) + " = " + bare(value) + ")"
 }
 
 // addrPlace is a pointer to a place. A plain variable's address is
@@ -289,29 +293,12 @@ func (e *Emitter) operand(x ast.Expr) (pre []string, value string) {
 // recvOperand is an operand used only as the receiver of a runtime
 // method that borrows it (a map's get or insert, a channel's send, a
 // slice's len or append): a plain variable, or a field of one, is
-// borrowed where it is, not copied into a temporary first, since no
-// expression assigns it.
-func (e *Emitter) recvOperand(x ast.Expr) (pre []string, value string) {
+// borrowed where it is.
+func (e *Emitter) recvOperand(x ast.Expr) string {
 	if v, ok := e.borrowed(x); ok {
-		return nil, v
+		return v
 	}
-	return e.operand(x)
-}
-
-// recvOperandBefore is recvOperand for a receiver whose call's later
-// operands are these: when each is a name or a literal, which reads the
-// same whenever it runs, the receiver is written in the call, not read
-// into a temporary first.
-func (e *Emitter) recvOperandBefore(x ast.Expr, later ...string) (pre []string, value string) {
-	if v, ok := e.borrowed(x); ok {
-		return nil, v
-	}
-	for _, l := range later {
-		if !isSimple(l) {
-			return e.operand(x)
-		}
-	}
-	return nil, e.expr(x)
+	return e.expr(x)
 }
 
 // borrowed is a plain variable, or a field path from one with no
@@ -343,20 +330,6 @@ func (e *Emitter) borrowed(x ast.Expr) (string, bool) {
 	}
 }
 
-// heldOperand is an operand read now: as operand, and a plain variable
-// read into a temporary too, since the statement may assign it before
-// the operand is used (a, s[a] = 1, 2 indexes with a's old value).
-func (e *Emitter) heldOperand(x ast.Expr) (pre []string, value string) {
-	pre, v := e.operand(x)
-	if id, ok := unparen(x).(*ast.Ident); ok && len(pre) == 0 {
-		if _, isVar := e.facts.Types.ObjectOf(id).(*types.Var); isVar {
-			t := e.fresh("t")
-			return []string{fmt.Sprintf("let %s = %s;", t, v)}, t
-		}
-	}
-	return pre, v
-}
-
 // isSimple reports Rust that is a name or literal, which evaluates to
 // the same thing whenever it runs.
 func isSimple(v string) bool {
@@ -369,4 +342,42 @@ func isSimple(v string) bool {
 		}
 	}
 	return !strings.Contains(v, "..")
+}
+
+func isStable(root string) bool {
+	return isSimple(strings.TrimSuffix(root, "()"))
+}
+
+func bare(v string) string {
+	if !wrapped(unplaced(v)) {
+		return v
+	}
+	first, last := strings.IndexByte(v, '('), strings.LastIndexByte(v, ')')
+	return v[:first] + v[first+1:last] + v[last+1:]
+}
+
+func wrapped(v string) bool {
+	if !strings.HasPrefix(v, "(") || strings.Contains(v, "'") {
+		return false
+	}
+	depth, quoted := 0, false
+	for i := 0; i < len(v); i++ {
+		switch c := v[i]; {
+		case quoted && c == '\\':
+			i++
+		case c == '"':
+			quoted = !quoted
+		case quoted:
+		case c == '(' || c == '[' || c == '{':
+			depth++
+		case c == ')' || c == ']' || c == '}':
+			depth--
+			if depth == 0 {
+				return i == len(v)-1 && len(v) > 2
+			}
+		case c == ',' && depth == 1:
+			return false
+		}
+	}
+	return false
 }

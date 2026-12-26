@@ -47,6 +47,26 @@ func placed(p token.Pos, rust string) string {
 	return fmt.Sprintf("/*\x01<%d*/%s/*\x01>*/", p, rust)
 }
 
+func placedAcross(steps []token.Pos, rust string) string {
+	if len(steps) == 0 || isSimple(rust) {
+		return rust
+	}
+	at := make([]string, len(steps))
+	for i, p := range steps {
+		at[i] = fmt.Sprint(int(p))
+	}
+	return "/*\x01<" + strings.Join(at, ",") + "*/" + rust + "/*\x01>*/"
+}
+
+func startingAlso(p token.Pos, rust string) string {
+	start := len(rust) - len(strings.TrimLeft(rust, " \n([{*&-!|<"))
+	mark, rest, found := strings.Cut(rust[start:], "*/")
+	if !found || !strings.HasPrefix(mark, "/*\x01<") {
+		return rust
+	}
+	return rust[:start] + mark + fmt.Sprintf(",%d*/", p) + startingAlso(p, rest)
+}
+
 func exprPos(x ast.Expr) token.Pos {
 	switch x := x.(type) {
 	case *ast.BinaryExpr:
@@ -69,42 +89,51 @@ func exprPos(x ast.Expr) token.Pos {
 	return x.Pos()
 }
 
-func (e *Emitter) accessPos(place ast.Expr) token.Pos {
+func (e *Emitter) accessPositions(place ast.Expr) []token.Pos {
 	switch x := place.(type) {
 	case *ast.ParenExpr:
-		return e.accessPos(x.X)
+		return e.accessPositions(x.X)
 	case *ast.StarExpr:
-		return exprPos(x)
+		return []token.Pos{exprPos(x)}
 	case *ast.SelectorExpr:
 		if sel := e.facts.Types.Selections[x]; sel != nil {
-			return e.fieldPos(x.X, sel.Index())
+			return e.fieldPositions(x.X, sel.Index())
 		}
 	case *ast.IndexExpr:
-		if _, ok := core(e.typeOf(x.X)).(*types.Array); ok {
-			return e.accessPos(x.X)
+		before := e.basePositions(x.X)
+		if _, ok := core(e.typeOf(x.X)).(*types.Array); ok && e.facts.Types.Types[x.Index].Value != nil {
+			return before
 		}
-		return exprPos(x)
+		return append(before, exprPos(x))
 	}
-	return token.NoPos
+	return nil
 }
 
-func (e *Emitter) fieldPos(base ast.Expr, indexes []int) token.Pos {
-	if isPointer(e.typeOf(base)) || e.hasPointerHop(base, indexes) {
-		return base.End()
+func (e *Emitter) basePositions(base ast.Expr) []token.Pos {
+	if !e.isAddressable(base) || isTypeParam(e.typeOf(base)) {
+		return nil
 	}
-	return e.accessPos(base)
+	return e.accessPositions(base)
+}
+
+func (e *Emitter) fieldPositions(base ast.Expr, indexes []int) []token.Pos {
+	before := e.basePositions(base)
+	if isPointer(e.typeOf(base)) || e.hasPointerHop(base, indexes) {
+		return append(before, base.End())
+	}
+	return before
 }
 
 func (e *Emitter) readAt(place ast.Expr, root, path string, t types.Type) string {
-	return placed(e.accessPos(place), e.readPlace(root, path, t))
+	return placedAcross(e.accessPositions(place), e.readPlace(root, path, t))
 }
 
 func (e *Emitter) writeAt(place ast.Expr, root, path, value string) string {
-	return placed(e.accessPos(place), e.writePlace(root, path, value))
+	return placedAcross(e.accessPositions(place), e.writePlace(root, path, value))
 }
 
 func (e *Emitter) addrAt(place ast.Expr, root, path string) string {
-	return placed(e.accessPos(place), e.addrPlace(root, path))
+	return placedAcross(e.accessPositions(place), e.addrPlace(root, path))
 }
 
 func unplaced(rust string) string {

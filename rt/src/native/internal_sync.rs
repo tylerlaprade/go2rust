@@ -9,6 +9,7 @@ use std::mem::offset_of;
 use crate::go::{describe, GoType, Parts};
 use crate::iface::{Field, GoHash, Iface, Kind, Method, Type};
 use crate::mem::{Ptr, UPtr, Zero};
+use crate::place::Place;
 use crate::string::GoString;
 use crate::Uintptr;
 

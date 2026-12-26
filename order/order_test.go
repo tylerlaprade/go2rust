@@ -104,9 +104,9 @@ func pair() (int, int) { return 1, 2 }
 			[]string{"x := set()", "_ = x"},
 		},
 		{
-			"an index place's operands are read after the value",
+			"an index place's operands are read after the value, as Rust reads them",
 			`g[0] = set()`,
-			[]string{"set1 := set()", "g[0] = set1"},
+			[]string{"g[0] = set()"},
 		},
 		{
 			"an if's condition moves into a block with its init",
@@ -161,7 +161,7 @@ B:
 		{
 			"a map literal's value runs before its key is read",
 			`m := map[int]int{*q: set()}; _ = m`,
-			[]string{"value1 := map[int]int{}", "set1 := set()", "value1[*q] = set1", "m := value1", "_ = m"},
+			[]string{"value1 := map[int]int{}", "value1[*q] = set()", "m := value1", "_ = m"},
 		},
 		{
 			"the right side of && runs in an if",
@@ -172,6 +172,21 @@ B:
 			"an index in a pointer's array stays, though it can panic before the nil check",
 			`s := []int{}; var p *struct{ a [2]int }; fmt.Println(p.a[s[0]])`,
 			[]string{"s := []int{}", "var p *struct{ a [2]int }", "fmt.Println(p.a[s[0]])"},
+		},
+		{
+			"a call in an index runs before the nil check of the struct that has the array",
+			`var p *struct{ a [2]int }; fmt.Println(p.a[set()])`,
+			[]string{"var p *struct{ a [2]int }", "set1 := set()", "fmt.Println(p.a[set1])"},
+		},
+		{
+			"a call in the index of a pointer's array stays, as the pointer is read after it",
+			`var p *[2]int; fmt.Println((*p)[set()])`,
+			[]string{"var p *[2]int", "fmt.Println((*p)[set()])"},
+		},
+		{
+			"a select case that assigns a variable and an element it indexes assigns both in its body",
+			`c := make(chan int); i, b := 0, []bool{}; select { case i, b[i] = <-c: }`,
+			[]string{"c := make(chan int)", "i, b := 0, []bool{}", "select {", "case v1, v2 := <-c:", "i1 := i", "i, b[i1] = v1, v2", "}"},
 		},
 		{
 			"an interface comparison's operands stay, though the left can panic first",
@@ -258,7 +273,7 @@ func main[T ~[2]int | ~[]int](x, y T, p *T, i int) {
 	(*p)[0] = change()
 }
 `)
-	if !strings.Contains(body, "x, x[i] = y, 7") || !strings.Contains(body, "change1 := change()") {
+	if !strings.Contains(body, "x, x[i] = y, 7") || !strings.Contains(body, "(*p)[0] = change()") {
 		t.Fatalf("wrong order or copied array:\n%s", body)
 	}
 }

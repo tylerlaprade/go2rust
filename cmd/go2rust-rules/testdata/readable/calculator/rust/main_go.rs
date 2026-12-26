@@ -32,14 +32,10 @@ pub struct SyntaxError {
 
 impl SyntaxError {
     pub fn Error(mut e: Ptr<SyntaxError>) -> GoString {
-        return {
-            let a1 = Iface::new((get!(e.At) + 1isize));
-            let a2 = Iface::new(get!(e.Message));
-            fmt::Sprintf(
-                GoString::lit("column %d: %s"),
-                Variadic(gort::Slice::from(vec![a1, a2])),
-            )
-        };
+        return fmt::Sprintf(
+            GoString::lit("column %d: %s"),
+            args![(get!(e.At) + 1isize), get!(e.Message)],
+        );
     }
 }
 
@@ -80,25 +76,25 @@ impl Literal {
 
 impl Variable {
     pub fn Eval(mut self, mut vars: gort::Map<GoString, f64>) -> f64 {
-        return vars.get(&self.0);
+        return get!(vars[self.0]);
     }
 }
 
 impl Binary {
     pub fn Eval(mut n: Ptr<Binary>, mut vars: gort::Map<GoString, f64>) -> f64 {
-        let v1 = Node::Eval(&get!(n.Left), vars);
-        let v2 = Node::Eval(&get!(n.Right), vars);
-        let mut left: f64 = v1;
-        let mut right: f64 = v2;
+        let (mut left, mut right): (f64, f64) = (
+            Node::Eval(&get!(n.Left), vars),
+            Node::Eval(&get!(n.Right), vars),
+        );
         {
-            let tag3 = get!(n.Op);
-            if tag3 == 43u8 {
-                return (left + right);
-            } else if tag3 == 45u8 {
-                return (left - right);
-            } else if tag3 == 42u8 {
-                return (left * right);
-            } else if tag3 == 47u8 {
+            let tag1 = get!(n.Op);
+            if tag1 == 43u8 {
+                return left + right;
+            } else if tag1 == 45u8 {
+                return left - right;
+            } else if tag1 == 42u8 {
+                return left * right;
+            } else if tag1 == 47u8 {
                 return go_div(left, right);
             }
         }
@@ -110,7 +106,7 @@ impl Binary {
 
 impl Literal {
     pub fn String(mut self) -> GoString {
-        return strconv::FormatFloat(self.0, 103u8, (-1isize), 64isize);
+        return strconv::FormatFloat(self.0, 103u8, -1isize, 64isize);
     }
 }
 
@@ -122,15 +118,14 @@ impl Variable {
 
 impl Binary {
     pub fn String(mut n: Ptr<Binary>) -> GoString {
-        return {
-            let a1 = get!(n.Left).to_any();
-            let a2 = Iface::new(get!(n.Op));
-            let a3 = get!(n.Right).to_any();
-            fmt::Sprintf(
-                GoString::lit("(%v %c %v)"),
-                Variadic(gort::Slice::from(vec![a1, a2, a3])),
-            )
-        };
+        return fmt::Sprintf(
+            GoString::lit("(%v %c %v)"),
+            variadic![
+                get!(n.Left).to_any(),
+                Iface::new(get!(n.Op)),
+                get!(n.Right).to_any()
+            ],
+        );
     }
 }
 
@@ -141,71 +136,56 @@ pub fn tokenize(mut input: GoString) -> gort::Slice<Token> {
         'loop_1: while i < input.len() {
             let mut start: isize = i;
             {
-                let mut c: u8 = input.byte_at(i);
+                let mut c: u8 = get!(input[i]);
                 if (c == 32u8) {
-                    i = (i + 1isize);
+                    i += 1isize;
                     continue 'loop_1;
                 } else if (strings::IndexByte(GoString::lit("+-*/"), c) >= 0isize) {
-                    i = (i + 1isize);
-                    tokens = {
-                        let a1 = Token {
-                            Kind: Operator,
-                            Text: input.substr(Some(start), Some(i)),
-                            At: start,
-                        };
-                        tokens.append(&[a1])
-                    };
+                    i += 1isize;
+                    tokens = tokens.append(&[Token {
+                        Kind: Operator,
+                        Text: input.substr(Some(start), Some(i)),
+                        At: start,
+                    }]);
                 } else if (c == 40u8) {
-                    i = (i + 1isize);
-                    tokens = {
-                        let a2 = Token {
-                            Kind: Open,
-                            Text: GoString::lit("("),
-                            At: start,
-                        };
-                        tokens.append(&[a2])
-                    };
+                    i += 1isize;
+                    tokens = tokens.append(&[Token {
+                        Kind: Open,
+                        Text: GoString::lit("("),
+                        At: start,
+                    }]);
                 } else if (c == 41u8) {
-                    i = (i + 1isize);
-                    tokens = {
-                        let a3 = Token {
-                            Kind: Close,
-                            Text: GoString::lit(")"),
-                            At: start,
-                        };
-                        tokens.append(&[a3])
-                    };
+                    i += 1isize;
+                    tokens = tokens.append(&[Token {
+                        Kind: Close,
+                        Text: GoString::lit(")"),
+                        At: start,
+                    }]);
                 } else {
                     {
                         while (i < input.len())
                             && !strings::ContainsRune(
                                 GoString::lit(" +-*/()"),
-                                (input.byte_at(i) as i32),
+                                get!(input[i]) as i32,
                             )
                         {
-                            i = (i + 1isize);
+                            i += 1isize;
                         }
                     }
-                    tokens = {
-                        let a4 = Token {
-                            Kind: Number,
-                            Text: input.substr(Some(start), Some(i)),
-                            At: start,
-                        };
-                        tokens.append(&[a4])
-                    };
+                    tokens = tokens.append(&[Token {
+                        Kind: Number,
+                        Text: input.substr(Some(start), Some(i)),
+                        At: start,
+                    }]);
                 }
             }
         }
     }
-    return {
-        let a5 = Token {
-            Kind: End,
-            At: input.len(),
-            ..Zero::zero()
-        };
-        tokens.append(&[a5])
-    };
+    return tokens.append(&[Token {
+        Kind: End,
+        At: input.len(),
+        ..Zero::zero()
+    }]);
 }
 
 #[derive(Clone, Copy)]
@@ -217,16 +197,9 @@ pub struct Parser {
 
 impl Parser {
     pub fn next(mut p: Ptr<Parser>) -> Token {
-        let mut token: Token = {
-            let t1 = get!(p.tokens);
-            let t2 = get!(p.pos);
-            t1.get(t2)
-        };
+        let mut token: Token = get!(p.tokens[get!(p.pos)]);
         if token.Kind != End {
-            {
-                let value = (get!(p.pos) + 1isize);
-                set!(p.pos = value);
-            }
+            set!(p.pos += 1isize);
         }
         return token;
     }
@@ -254,23 +227,19 @@ impl Parser {
         }
         {
             loop {
-                let mut token: Token = {
-                    let t1 = get!(p.tokens);
-                    let t2 = get!(p.pos);
-                    t1.get(t2)
-                };
-                let mut rank: isize = precedence().load().get(&token.Text);
+                let mut token: Token = get!(p.tokens[get!(p.pos)]);
+                let mut rank: isize = get!(precedence()[token.Text]);
                 if (token.Kind != Operator) || (rank < least) {
                     return (left, <error as Zero>::zero());
                 }
                 Parser::next(p);
                 // rank+1 makes operators of equal rank group to the left.
-                let (mut right, mut err): (Node, error) = Parser::expression(p, (rank + 1isize));
+                let (mut right, mut err): (Node, error) = Parser::expression(p, rank + 1isize);
                 if !err.is_nil() {
                     return (<Node as Zero>::zero(), err);
                 }
                 left = Iface::new(Ptr::new(Binary {
-                    Op: token.Text.byte_at(0isize),
+                    Op: get!((token.Text)[0isize]),
                     Left: left,
                     Right: right,
                 }))
@@ -325,10 +294,7 @@ impl Parser {
                     <Node as Zero>::zero(),
                     Iface::new(Ptr::new(SyntaxError {
                         At: token.At,
-                        Message: fmt::Sprintf(
-                            GoString::lit("unexpected %q"),
-                            Variadic(gort::Slice::from(vec![Iface::new(token.Text)])),
-                        ),
+                        Message: fmt::Sprintf(GoString::lit("unexpected %q"), args![token.Text]),
                     }))
                     .to::<error>(),
                 );
@@ -344,19 +310,9 @@ pub fn parse(mut input: GoString) -> (Node, error) {
         ..Zero::zero()
     });
     let (mut node, mut err): (Node, error) = Parser::expression(p, 1isize);
-    if err.is_nil()
-        && ({
-            let t1 = get!(p.tokens);
-            let t2 = get!(p.pos);
-            get!((t1.elem_ptr(t2)).Kind)
-        } != End)
-    {
+    if err.is_nil() && (get!(p.tokens[get!(p.pos)].Kind) != End) {
         err = Iface::new(Ptr::new(SyntaxError {
-            At: {
-                let t3 = get!(p.tokens);
-                let t4 = get!(p.pos);
-                get!((t3.elem_ptr(t4)).At)
-            },
+            At: get!(p.tokens[get!(p.pos)].At),
             Message: GoString::lit("trailing input"),
         }))
         .to::<error>();
@@ -369,7 +325,7 @@ pub fn main_go() {
         (GoString::lit("x"), 4.0f64),
         (GoString::lit("rate"), 0.5f64),
     ]);
-    for (k1, v2) in gort::Slice::from(vec![
+    for (_, mut input) in gort::Slice::from(vec![
         GoString::lit("1 + 2 * 3"),
         GoString::lit("(1 + 2) * x - 10 / 4"),
         GoString::lit("x * rate / 0"),
@@ -378,22 +334,21 @@ pub fn main_go() {
     ])
     .range()
     {
-        let mut input: GoString = v2;
         let (mut node, mut err): (Node, error) = parse(input);
         if !err.is_nil() {
             fmt::Printf(
                 GoString::lit("%-22s %v\n"),
-                Variadic(gort::Slice::from(vec![Iface::new(input), err.to_any()])),
+                variadic![Iface::new(input), err.to_any()],
             );
             continue;
         }
         fmt::Printf(
             GoString::lit("%-22s %v = %g\n"),
-            Variadic(gort::Slice::from(vec![
+            variadic![
                 Iface::new(input),
                 node.to_any(),
-                Iface::new(Node::Eval(&node, vars)),
-            ])),
+                Iface::new(Node::Eval(&node, vars))
+            ],
         );
     }
 }

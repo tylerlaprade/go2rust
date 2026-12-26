@@ -398,32 +398,6 @@ impl<T> Ptr<T> {
     }
 }
 
-#[macro_export]
-macro_rules! addr {
-    ($root:tt $([$head:expr])* $(.$field:tt $([$index:expr])*)*) => {
-        ($root).field(|p_| unsafe {
-            std::ptr::addr_of_mut!((*p_)$([$head])* $(.$field $([$index])*)*)
-        })
-    };
-}
-
-#[macro_export]
-macro_rules! get {
-    ($root:tt $([$head:expr])* $(.$field:tt $([$index:expr])*)*) => {
-        ($root).field(|p_| unsafe {
-            std::ptr::addr_of!((*p_)$([$head])* $(.$field $([$index])*)*).cast_mut()
-        }).load()
-    };
-}
-
-#[macro_export]
-macro_rules! set {
-    ($root:tt $([$head:expr])* $(.$field:tt $([$index:expr])*)* = $value:expr) => {{
-        let (base_, next_) = ($root, $value);
-        $crate::addr!(base_ $([$head])* $(.$field $([$index])*)*).store(next_)
-    }};
-}
-
 impl<T, const N: usize> Ptr<[T; N]> {
     /// `&a[i]` of a pointer to an array.
     pub fn elem(&self, i: impl crate::slice::Index) -> Ptr<T> {

@@ -113,6 +113,10 @@ func (e *Emitter) rangeStmt(s *ast.RangeStmt) string {
 	x := e.under(e.expr(s.X), xt)
 	head := ""
 	var kt, vt types.Type
+	if ek, ev := rangeElems(core(xt)); ek != nil && s.Tok == token.DEFINE {
+		k, key = e.loopVar(key, k, ek)
+		v, val = e.loopVar(val, v, ev)
+	}
 	switch u := core(xt).(type) {
 	case *types.Basic:
 		if isString(u) {
@@ -120,7 +124,7 @@ func (e *Emitter) rangeStmt(s *ast.RangeStmt) string {
 			kt, vt = types.Typ[types.Int], types.Typ[types.Rune]
 		} else {
 			// range over an integer: the keys are of its type.
-			head = fmt.Sprintf("for %s in 0..(%s)", k, x)
+			head = fmt.Sprintf("for %s in 0..%s", k, x)
 			return e.rangeLoop(s, head, bind(key, e.wrap(k, xt), xt), body)
 		}
 	case *types.Slice:
@@ -155,6 +159,36 @@ func (e *Emitter) rangeStmt(s *ast.RangeStmt) string {
 		return unsupported("range", s) + ";\n"
 	}
 	return e.rangeLoop(s, head, bind(key, k, kt)+bind(val, v, vt), body)
+}
+
+func (e *Emitter) loopVar(x ast.Expr, tmp string, t types.Type) (string, ast.Expr) {
+	if x == nil || isBlank(x) {
+		return "_", nil
+	}
+	v, ok := e.facts.Types.Defs[x.(*ast.Ident)].(*types.Var)
+	if !ok || e.facts.ShapeOf(v) == facts.Shared || !types.Identical(v.Type(), t) {
+		return tmp, x
+	}
+	return "mut " + e.localName(v), nil
+}
+
+func rangeElems(t types.Type) (types.Type, types.Type) {
+	switch u := t.(type) {
+	case *types.Basic:
+		switch {
+		case u.Info()&types.IsString != 0:
+			return types.Typ[types.Int], types.Typ[types.Rune]
+		case u.Kind() == types.Uintptr:
+			return nil, nil
+		default:
+			return t, t
+		}
+	case *types.Slice:
+		return types.Typ[types.Int], u.Elem()
+	case *types.Map:
+		return u.Key(), u.Elem()
+	}
+	return nil, nil
 }
 
 func (e *Emitter) rangeLoop(s *ast.RangeStmt, head, binds, body string) string {
@@ -895,12 +929,6 @@ func (e *Emitter) selectStmt(s *ast.SelectStmt) string {
 			var bind strings.Builder
 			got := e.fresh("got")
 			elem := core(e.typeOf(recv.X)).(*types.Chan).Elem()
-			// v, ok = <-ch is an assignment: every place's operands, then
-			// the stores (Go's two phases).
-			var stores [][2]string
-			if tok == token.ASSIGN {
-				stores = e.placeStores(&bind, lhs)
-			}
 			for i, l := range lhs {
 				if isBlank(l) {
 					continue
@@ -917,7 +945,7 @@ func (e *Emitter) selectStmt(s *ast.SelectStmt) string {
 				} else {
 					// Into a variable of another type: v of an interface
 					// type, ok of a named bool type.
-					bind.WriteString(stores[i][0] + e.convertValue(part, pt, e.typeOf(l)) + stores[i][1])
+					bind.WriteString(e.store(l, e.convertValue(part, pt, e.typeOf(l))))
 				}
 			}
 			arms = append(arms, fmt.Sprintf("(%d, %s) => {\n%s%s%s}\n", idx, got, commentMark(cc.Pos()), bind.String(), e.stmtList(cc.Body)))

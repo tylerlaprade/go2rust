@@ -430,17 +430,19 @@ func (p *pass) parallelReceive(c *ast.CommClause) {
 		return
 	}
 	places := 0
-	moves := false
+	moves, plain := false, true
 	for i, l := range s.Lhs {
 		if isBlank(l) {
 			continue
 		}
 		sc := p.newScan()
 		places++
+		_, name := ast.Unparen(l).(*ast.Ident)
+		plain = plain && name
 		place, reached := sc.place(&s.Lhs[i], storing)
 		moves = moves || len(place.early) > 0 || len(join(place.run(), sc.after(reached)).moved()) > 0
 	}
-	if _, plain := ast.Unparen(s.Lhs[0]).(*ast.Ident); !moves && (places < 2 || plain) {
+	if !moves && (places < 2 || plain) {
 		return
 	}
 	received := []types.Type{underCore(p.info.TypeOf(ast.Unparen(s.Rhs[0]).(*ast.UnaryExpr).X)).(*types.Chan).Elem(), types.Typ[types.Bool]}
@@ -604,8 +606,8 @@ func (p *pass) assign(sc *scan, s *ast.AssignStmt) ([]ast.Stmt, ast.Stmt) {
 	case s.Tok == token.DEFINE || isBlank(s.Lhs[0]):
 		return p.before(sc.expr(&s.Rhs[0], nil).all()), s
 	}
-	place, reached := sc.place(&s.Lhs[0], storing)
 	v := sc.expr(&s.Rhs[0], p.info.TypeOf(s.Lhs[0]))
+	place, reached := sc.place(&s.Lhs[0], storing)
 	last := sc.after(reached)
 	if p.isMapEntry(s.Lhs[0]) {
 		return p.before(join(place.early, v.early, v.run(), place.run(), last)), s
@@ -661,18 +663,29 @@ func (p *pass) isMapEntry(x ast.Expr) bool {
 
 func (s *scan) update(slot, by *ast.Expr, tok token.Token, hold func(pre *[]ast.Stmt)) sequence {
 	p := s.p
+	divides := tok == token.QUO_ASSIGN || tok == token.REM_ASSIGN
+	valueFirst := p.isMapEntry(*slot) && !divides
+	var v operand
+	if by != nil && valueFirst {
+		v = s.expr(by, nil)
+	}
 	place, reached := s.place(slot, storing)
+	if !valueFirst {
+		for _, st := range place.all() {
+			st.moves = st.moves || st.effect
+		}
+	}
 	var read sequence
 	if reached != nil {
 		r := *reached
 		r.effect, r.reads, r.hold = false, true, hold
 		read = s.after(&r)
 	}
-	var v operand
 	var op sequence
-	divides := tok == token.QUO_ASSIGN || tok == token.REM_ASSIGN
 	if by != nil {
-		v = s.expr(by, nil)
+		if !valueFirst {
+			v = s.expr(by, nil)
+		}
 		t, _ := underCore(p.info.TypeOf(*slot)).(*types.Basic)
 		n, _ := underCore(p.info.TypeOf(*by)).(*types.Basic)
 		integer := t == nil || t.Info()&types.IsInteger != 0
@@ -697,21 +710,21 @@ func (p *pass) assignResults(sc *scan, s *ast.AssignStmt) ([]ast.Stmt, ast.Stmt)
 	if s.Tok == token.DEFINE {
 		return p.before(sc.expr(&s.Rhs[0], nil).all()), s
 	}
-	var early, places sequence
-	var stores []*step
+	call := sc.expr(&s.Rhs[0], nil).all()
+	a := &aliases{p: p, assigned: map[types.Object]bool{}}
+	var early, saved, late sequence
 	for i := range s.Lhs {
 		if isBlank(s.Lhs[i]) {
 			continue
 		}
 		place, reached := sc.place(&s.Lhs[i], storing)
-		early, places = append(early, place.early...), append(places, place.run()...)
-		stores = append(stores, reached)
+		early = append(early, place.early...)
+		held, _, v := p.changedParts(a, &place, &s.Lhs[i])
+		saved = append(saved, held...)
+		late = join(late, place.run(), sc.after(reached))
+		a.stored(v, false)
 	}
-	seq := join(early, sc.expr(&s.Rhs[0], nil).all(), places)
-	for _, st := range stores {
-		seq = append(seq, sc.after(st)...)
-	}
-	if len(seq.moved()) == 0 {
+	if len(join(early, call, saved, late).moved()) == 0 {
 		return p.heldTargets(s), s
 	}
 	var pre []ast.Stmt
@@ -851,24 +864,47 @@ func (seq sequence) of(x ast.Expr) (in, others sequence) {
 	return in, others
 }
 
+func (p *pass) changedParts(a *aliases, place *operand, slot *ast.Expr) (held sequence, changed []*ast.Expr, v *types.Var) {
+	parts, v := p.parts(slot)
+	for _, part := range parts {
+		if !a.affected(*part) {
+			continue
+		}
+		changed = append(changed, part)
+		var mid, rest sequence
+		mid, place.mid = place.mid.of(*part)
+		rest, place.late = place.late.of(*part)
+		held = join(held, mid, rest)
+	}
+	return held, changed, v
+}
+
 func (p *pass) parallel(sc *scan, s *ast.AssignStmt) ([]ast.Stmt, ast.Stmt) {
 	places, values := make([]operand, len(s.Lhs)), make([]operand, len(s.Rhs))
-	reached := make([]*step, len(s.Lhs))
+	last, entry := make([]sequence, len(s.Lhs)), make([]*step, len(s.Lhs))
 	stores := func(i int) bool { return s.Tok == token.ASSIGN && !isBlank(s.Lhs[i]) }
 	var early, saved, late sequence
 	entered := make([]bool, len(s.Lhs))
-	for i := range s.Lhs {
-		if stores(i) {
-			places[i], reached[i] = sc.place(&s.Lhs[i], storing)
-			early = append(early, places[i].early...)
-		}
-	}
 	for i := range s.Rhs {
 		var typ types.Type
 		if !isBlank(s.Lhs[i]) {
 			typ = p.info.TypeOf(s.Lhs[i])
 		}
 		values[i] = sc.expr(&s.Rhs[i], typ)
+	}
+	for i := range s.Lhs {
+		if !stores(i) {
+			continue
+		}
+		var reached *step
+		places[i], reached = sc.place(&s.Lhs[i], storing)
+		early = append(early, places[i].early...)
+		if p.isMapEntry(s.Lhs[i]) {
+			entry[i] = sc.entry(&s.Lhs[i])
+		}
+		last[i] = sc.after(reached)
+	}
+	for i := range values {
 		early = append(early, values[i].early...)
 	}
 	a := &aliases{p: p, assigned: map[types.Object]bool{}}
@@ -876,18 +912,10 @@ func (p *pass) parallel(sc *scan, s *ast.AssignStmt) ([]ast.Stmt, ast.Stmt) {
 	for i := range s.Lhs {
 		place, v := places[i], (*types.Var)(nil)
 		if stores(i) {
+			var held sequence
 			var parts []*ast.Expr
-			parts, v = p.parts(&s.Lhs[i])
-			for _, part := range parts {
-				if !a.affected(*part) {
-					continue
-				}
-				saves = append(saves, part)
-				var mid, rest sequence
-				mid, place.mid = place.mid.of(*part)
-				rest, place.late = place.late.of(*part)
-				saved = join(saved, mid, rest)
-			}
+			held, parts, v = p.changedParts(a, &place, &s.Lhs[i])
+			saves, saved = append(saves, parts...), append(saved, held...)
 		} else {
 			v, _ = p.info.ObjectOf(s.Lhs[i].(*ast.Ident)).(*types.Var)
 		}
@@ -896,15 +924,14 @@ func (p *pass) parallel(sc *scan, s *ast.AssignStmt) ([]ast.Stmt, ast.Stmt) {
 			saves = append(saves, &s.Rhs[i])
 			saved, value = append(saved, value...), nil
 		}
-		var entry sequence
-		if stores(i) && p.isMapEntry(s.Lhs[i]) && value.faults() {
-			entry, entered[i] = sequence{sc.entry(&s.Lhs[i])}, true
-		}
-		last := sc.after(reached[i])
-		if stores(i) && p.isMapEntry(s.Lhs[i]) {
-			late = join(late, place.run(), entry, value, last)
-		} else {
-			late = join(late, place.mid, place.copied, value, place.rest(), last)
+		switch {
+		case entry[i] == nil:
+			late = join(late, place.mid, place.copied, value, place.rest(), last[i])
+		case value.faults():
+			entered[i] = true
+			late = join(late, place.run(), sequence{entry[i]}, value, last[i])
+		default:
+			late = join(late, place.run(), value, last[i])
 		}
 		if v != nil || stores(i) {
 			a.stored(v, false)

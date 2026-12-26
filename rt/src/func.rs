@@ -186,7 +186,6 @@ impl<F: ?Sized> Func<F> {
         Some(b)
     }
 
-    /// The closure, to call. Calling nil panics as Go does.
     #[inline]
     pub fn get(&self) -> &F
     where
