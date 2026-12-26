@@ -320,11 +320,14 @@ extern "C" fn push_other_roots() {
 
 const USED_BELOW_A_PAUSED_STACK_POINTER: usize = if cfg!(all(target_os = "macos", target_arch = "x86_64")) { 128 } else { 0 };
 
-pub fn correct_stack_pointers(readable: fn(*mut u8) -> *mut u8) {
-    static READABLE: std::sync::OnceLock<fn(*mut u8) -> *mut u8> = std::sync::OnceLock::new();
+type ReadableStackPointer = fn(*mut u8, &mut dyn FnMut(*mut u8, *mut u8)) -> *mut u8;
+
+pub fn correct_stack_pointers(readable: ReadableStackPointer) {
+    static READABLE: std::sync::OnceLock<ReadableStackPointer> = std::sync::OnceLock::new();
     extern "C" fn correct(sp: *mut *mut c_void, _thread: *mut c_void) {
         if let Some(readable) = READABLE.get() {
-            unsafe { *sp = readable((*sp).cast::<u8>().wrapping_sub(USED_BELOW_A_PAUSED_STACK_POINTER)).cast() };
+            let push = &mut |lo: *mut u8, hi: *mut u8| unsafe { GC_push_all_eager(lo.cast(), hi.cast()) };
+            unsafe { *sp = readable((*sp).cast::<u8>().wrapping_sub(USED_BELOW_A_PAUSED_STACK_POINTER), push).cast() };
         }
     }
     if READABLE.set(readable).is_ok() {
