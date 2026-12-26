@@ -522,7 +522,6 @@ func (e *Emitter) switchStmt(s *ast.SwitchStmt) string {
 		body := c.(*ast.CaseClause).Body
 		next := ""
 		if FallsThrough(body) {
-			body = body[:len(body)-1]
 			next = fmt.Sprintf("%s = %d; // fallthrough\n", clause, i+2)
 		}
 		fmt.Fprintf(&b, "if %s == %d {\n%s%s}\n", clause, i+1, e.clauseBody(c.Pos(), body), next)
@@ -1160,9 +1159,17 @@ func parenthesized(c string) bool {
 }
 
 func FallsThrough(body []ast.Stmt) bool {
-	if n := len(body); n > 0 {
-		br, ok := body[n-1].(*ast.BranchStmt)
-		return ok && br.Tok == token.FALLTHROUGH
+	if len(body) == 0 {
+		return false
 	}
-	return false
+	last := body[len(body)-1]
+	for {
+		l, ok := last.(*ast.LabeledStmt)
+		if !ok {
+			break
+		}
+		last = l.Stmt
+	}
+	br, ok := last.(*ast.BranchStmt)
+	return ok && br.Tok == token.FALLTHROUGH
 }
