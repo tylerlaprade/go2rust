@@ -98,6 +98,22 @@ func functions() {
 	}
 }
 
+func complex64Edges() {
+	infinity := float32(math.Inf(1))
+	parts := []float32{0, float32(math.Copysign(0, -1)), 1, -1, infinity, -infinity, float32(math.NaN()), math.MaxFloat32, math.SmallestNonzeroFloat32}
+	var values []complex64
+	for _, re := range parts {
+		for _, im := range parts {
+			values = append(values, complex(re, im))
+		}
+	}
+	for _, x := range values {
+		for _, y := range values {
+			fmt.Println("complex64", x*y, x/y, "of", x, y)
+		}
+	}
+}
+
 func arithmetic() {
 	for range 1000 {
 		a, b, c := fraction()*10, fraction()*10, fraction()-5
@@ -173,6 +189,7 @@ func integers() {
 func main() {
 	library()
 	arithmetic()
+	complex64Edges()
 	functions()
 	integers()
 }
