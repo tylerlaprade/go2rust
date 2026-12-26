@@ -237,3 +237,21 @@ func TestRelativePathFromALinkedFolderReachesItsTarget(t *testing.T) {
 		t.Fatalf("the path was %q before the folder existed and %q after", rel, again)
 	}
 }
+
+func TestAFarPathIsWrittenAsItWasNamed(t *testing.T) {
+	root := t.TempDir()
+	version, link := filepath.Join(root, "1.0"), filepath.Join(root, "current")
+	out := filepath.Join(root, "a", "b", "c", "d", "e", "f")
+	for _, dir := range []string{filepath.Join(version, "runtime"), out} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(version, link); err != nil {
+		t.Skip(err)
+	}
+	named := filepath.Join(link, "runtime")
+	if got := relPath(out, named); got != filepath.ToSlash(named) {
+		t.Errorf("%q, not %q", got, named)
+	}
+}
