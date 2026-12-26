@@ -19,7 +19,10 @@ pub fn Syscall6(Uintptr(num): Uintptr, Uintptr(a1): Uintptr, Uintptr(a2): Uintpt
         }
         _ => (a2, a3, a4),
     };
-    let (r1, r2) = unsafe { raw(num, a1, a2, a3, a4, a5, a6) };
+    let (r1, r2) = match num {
+        SYS_TGKILL if a1 == std::process::id() as usize && crate::platform::stops_threads(a3 as i32) => unsafe { send_one_of_the_collector_s_signals(a2, a3) },
+        _ => unsafe { raw(num, a1, a2, a3, a4, a5, a6) },
+    };
     if r1 > (-4096i64) as usize {
         return (Uintptr(usize::MAX), Uintptr(r2), Uintptr(r1.wrapping_neg()));
     }
@@ -28,6 +31,24 @@ pub fn Syscall6(Uintptr(num): Uintptr, Uintptr(a1): Uintptr, Uintptr(a2): Uintpt
 
 const SYS_EXECVE: usize = libc::SYS_execve as usize;
 const SYS_EXECVEAT: usize = libc::SYS_execveat as usize;
+const SYS_TGKILL: usize = libc::SYS_tgkill as usize;
+
+#[repr(C)]
+struct QueuedSignal {
+    signal: i32,
+    errno: i32,
+    code: i32,
+    padding: i32,
+    from: u32,
+    user: u32,
+    rest: [i32; 26],
+}
+
+unsafe fn send_one_of_the_collector_s_signals(thread: usize, signal: usize) -> (usize, usize) {
+    let process = std::process::id();
+    let info = QueuedSignal { signal: signal as i32, errno: 0, code: libc::SI_QUEUE, padding: 0, from: process, user: libc::getuid(), rest: [0; 26] };
+    raw(libc::SYS_rt_tgsigqueueinfo as usize, process as usize, thread, signal, &info as *const QueuedSignal as usize, 0, 0)
+}
 
 /// The addresses of a null-terminated array of Ptr<u8>, as the kernel
 /// reads such an array: addresses alone, the last null. None for a null

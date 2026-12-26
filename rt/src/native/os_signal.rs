@@ -8,14 +8,47 @@ use std::sync::OnceLock;
 
 use crate::platform::Wake;
 
-/// The signals a mask holds: 1 to 64.
 const NSIG: u32 = 65;
 
+pub(crate) struct Signals([AtomicU64; NSIG.div_ceil(64) as usize]);
+
+impl Signals {
+    pub(crate) const fn none() -> Signals {
+        Signals([const { AtomicU64::new(0) }; NSIG.div_ceil(64) as usize])
+    }
+
+    fn word_and_bit(&self, sig: i32) -> (&AtomicU64, u64) {
+        (&self.0[sig as usize / 64], 1 << (sig % 64))
+    }
+
+    pub(crate) fn has(&self, sig: i32) -> bool {
+        let (word, bit) = self.word_and_bit(sig);
+        word.load(Ordering::SeqCst) & bit != 0
+    }
+
+    pub(crate) fn add(&self, sig: i32) -> bool {
+        let (word, bit) = self.word_and_bit(sig);
+        word.fetch_or(bit, Ordering::SeqCst) & bit == 0
+    }
+
+    pub(crate) fn remove(&self, sig: i32) -> bool {
+        let (word, bit) = self.word_and_bit(sig);
+        word.fetch_and(!bit, Ordering::SeqCst) & bit != 0
+    }
+
+    fn lowest(&self) -> Option<i32> {
+        (0..).zip(&self.0).find_map(|(at, word)| match word.load(Ordering::SeqCst) {
+            0 => None,
+            held => Some(at * 64 + held.trailing_zeros() as i32),
+        })
+    }
+}
+
 /// Caught signals not yet received, bit s for signal s.
-static PENDING: AtomicU64 = AtomicU64::new(0);
+static PENDING: Signals = Signals::none();
 /// Signals os/signal ignores (signal_ignore).
-static IGNORED: AtomicU64 = AtomicU64::new(0);
-static WANTED: AtomicU64 = AtomicU64::new(0);
+pub(crate) static IGNORED: Signals = Signals::none();
+static WANTED: Signals = Signals::none();
 /// Whether signal_recv has returned a signal that os/signal is still
 /// delivering: it is idle again when it next asks for one.
 static DELIVERING: AtomicBool = AtomicBool::new(false);
@@ -28,12 +61,13 @@ fn wake() -> &'static Wake {
 /// What the handler of a caught signal does: async-signal-safe, an atomic
 /// and a write(2).
 pub(crate) fn caught(sig: i32) {
-    PENDING.fetch_or(1u64 << (sig as u32 % 64), Ordering::SeqCst);
-    wake().wake();
+    if PENDING.add(sig) {
+        wake().wake();
+    }
 }
 
 pub(crate) fn wants(sig: i32) -> bool {
-    WANTED.load(Ordering::SeqCst) & (1u64 << (sig as u32 % 64)) != 0
+    WANTED.has(sig)
 }
 
 #[cfg(unix)]
@@ -42,74 +76,61 @@ pub(crate) fn takes(sig: i32) -> bool {
         crate::platform::caught(sig);
         return true;
     }
-    IGNORED.load(Ordering::SeqCst) & (1u64 << (sig as u32 % 64)) != 0
+    IGNORED.has(sig)
 }
 
-fn valid(sig: u32) -> bool {
-    sig > 0 && sig < NSIG
+fn valid(sig: u32) -> Option<i32> {
+    (sig < NSIG).then_some(sig as i32)
 }
 
 /// Catches sig, so that signal_recv receives it.
 pub fn signal_enable(sig: u32) {
-    if !valid(sig) {
-        return;
-    }
+    let Some(sig) = valid(sig) else { return };
     wake();
-    IGNORED.fetch_and(!(1u64 << (sig % 64)), Ordering::SeqCst);
-    WANTED.fetch_or(1u64 << (sig % 64), Ordering::SeqCst);
+    IGNORED.remove(sig);
+    WANTED.add(sig);
     crate::platform::set_signal(sig, crate::platform::Disposition::Catch);
 }
 
-/// Gives sig its default disposition again.
 pub fn signal_disable(sig: u32) {
-    if valid(sig) {
-        WANTED.fetch_and(!(1u64 << (sig % 64)), Ordering::SeqCst);
-        crate::platform::set_signal(sig, crate::platform::Disposition::Default);
-    }
+    let Some(sig) = valid(sig) else { return };
+    WANTED.remove(sig);
+    crate::platform::set_signal(sig, crate::platform::Disposition::Default);
 }
 
 /// Ignores sig.
 pub fn signal_ignore(sig: u32) {
-    if valid(sig) {
-        WANTED.fetch_and(!(1u64 << (sig % 64)), Ordering::SeqCst);
-        IGNORED.fetch_or(1u64 << (sig % 64), Ordering::SeqCst);
-        crate::platform::set_signal(sig, crate::platform::Disposition::Ignore);
-    }
+    let Some(sig) = valid(sig) else { return };
+    WANTED.remove(sig);
+    IGNORED.add(sig);
+    crate::platform::set_signal(sig, crate::platform::Disposition::Ignore);
 }
 
 /// Whether sig is ignored: by os/signal, or as the process started, as
 /// nohup leaves SIGHUP.
 pub fn signal_ignored(sig: u32) -> bool {
-    if !valid(sig) {
-        return false;
-    }
-    if IGNORED.load(Ordering::SeqCst) & (1u64 << (sig % 64)) != 0 {
-        return true;
-    }
-    crate::platform::inherited_ignore(sig)
+    valid(sig).is_some_and(|sig| IGNORED.has(sig))
 }
 
 /// Waits for a caught signal and returns it, the lowest first.
 pub fn signal_recv() -> u32 {
     DELIVERING.store(false, Ordering::SeqCst);
     loop {
-        let p = PENDING.load(Ordering::SeqCst);
-        if p != 0 {
-            let s = p.trailing_zeros();
-            if PENDING.fetch_and(!(1u64 << s), Ordering::SeqCst) & (1u64 << s) != 0 {
+        match PENDING.lowest() {
+            Some(sig) if PENDING.remove(sig) => {
                 DELIVERING.store(true, Ordering::SeqCst);
-                return s;
+                return sig as u32;
             }
-            continue;
+            Some(_) => {}
+            None => wake().wait(),
         }
-        wake().wait();
     }
 }
 
 /// Waits until os/signal has delivered the signals it received: Stop
 /// returns after them.
 pub fn signalWaitUntilIdle() {
-    while DELIVERING.load(Ordering::SeqCst) || PENDING.load(Ordering::SeqCst) != 0 {
+    while DELIVERING.load(Ordering::SeqCst) || PENDING.lowest().is_some() {
         crate::sched::sleep(std::time::Duration::from_millis(1));
     }
 }
