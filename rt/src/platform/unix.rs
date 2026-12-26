@@ -164,6 +164,13 @@ pub(crate) fn reserve(len: usize) -> *mut u8 {
     if p == libc::MAP_FAILED { std::ptr::null_mut() } else { p.cast() }
 }
 
+#[cfg(go_watches_variables)]
+pub(crate) fn make_unreachable(p: *mut u8, len: usize) {
+    let len = len.max(1).next_multiple_of(crate::stack::page());
+    let closed = unsafe { libc::mmap(p.cast(), len, libc::PROT_NONE, libc::MAP_PRIVATE | libc::MAP_ANONYMOUS | libc::MAP_NORESERVE | libc::MAP_FIXED, -1, 0) };
+    assert!(closed != libc::MAP_FAILED, "go2rust: cannot close the page of a variable that ended: {}", std::io::Error::last_os_error());
+}
+
 pub(crate) struct FaultStack(*mut u8);
 
 impl FaultStack {

@@ -16,6 +16,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"slices"
 )
 
 // Facts is everything the rules of one package may read beyond their
@@ -34,8 +35,6 @@ type Shape int
 const (
 	// Plain: a Rust `let mut`.
 	Plain Shape = iota
-	// Shared: its address is taken, or a closure shares it with
-	// assignments. A `Ptr` to a heap variable of its own.
 	Shared
 )
 
@@ -88,7 +87,11 @@ type Target struct {
 }
 
 // Compute analyzes the files of one type-checked package.
-func Compute(info *types.Info, files []*ast.File) *Facts {
+func Compute(info *types.Info, files []*ast.File, kept KeptPointers) *Facts {
+	fl := &pointerFlow{info: info, kept: kept}
+	if kept != nil {
+		fl.parents = parentsOf(files)
+	}
 	f := &Facts{
 		Types:    info,
 		Shapes:   map[*types.Var]Shape{},
@@ -115,7 +118,7 @@ func Compute(info *types.Info, files []*ast.File) *Facts {
 						for _, x := range vs.Values {
 							ast.Inspect(x, func(n ast.Node) bool {
 								if lit, ok := n.(*ast.FuncLit); ok {
-									f.function(lit, lit.Type, lit.Body, nil)
+									f.function(lit, lit.Type, lit.Body, nil, fl)
 									return false
 								}
 								return true
@@ -125,7 +128,7 @@ func Compute(info *types.Info, files []*ast.File) *Facts {
 				}
 			case *ast.FuncDecl:
 				if d.Body != nil {
-					f.function(d, d.Type, d.Body, nil)
+					f.function(d, d.Type, d.Body, nil, fl)
 				}
 			}
 		}
@@ -133,18 +136,7 @@ func Compute(info *types.Info, files []*ast.File) *Facts {
 	return f
 }
 
-// unwrapPlainVariables turns on the escape analysis: a variable that is
-// never shared becomes a plain Rust variable. It was off until every
-// program was correct with every variable wrapped, as Tyler's plan
-// ordered it: correctness first, then make it smarter, measured by the
-// tests.
-const unwrapPlainVariables = true
-
-// ShapeOf is a variable's shape: shared, until the escape analysis is on.
 func (f *Facts) ShapeOf(v *types.Var) Shape {
-	if !unwrapPlainVariables {
-		return Shared
-	}
 	return f.Shapes[v]
 }
 
@@ -152,7 +144,7 @@ func (f *Facts) ShapeOf(v *types.Var) Shape {
 // function analyzes a function: a declaration, a literal, or the body of
 // a range over a function, whose returns return from returnsFrom: its
 // Sig and Results are that function's.
-func (f *Facts) function(node ast.Node, typ *ast.FuncType, body *ast.BlockStmt, returnsFrom *Func) {
+func (f *Facts) function(node ast.Node, typ *ast.FuncType, body *ast.BlockStmt, returnsFrom *Func, fl *pointerFlow) {
 	fn := &Func{Node: node, Names: map[string]bool{}}
 	switch n := node.(type) {
 	case *ast.FuncDecl:
@@ -171,7 +163,7 @@ func (f *Facts) function(node ast.Node, typ *ast.FuncType, body *ast.BlockStmt, 
 		}
 	}
 	f.Funcs[node] = fn
-	a := &funcAnalysis{f: f, fn: fn, own: map[*types.Var]bool{}, assigned: map[*types.Var]int{}, decl: map[*types.Var]bool{}}
+	a := &funcAnalysis{f: f, fn: fn, own: map[*types.Var]bool{}, assigned: map[*types.Var]int{}, decl: map[*types.Var]bool{}, neverLent: map[*types.Var]bool{}, lent: map[*types.Var]bool{}, fl: fl}
 	if typ != nil {
 		a.declareParams(typ)
 	}
@@ -205,7 +197,10 @@ type funcAnalysis struct {
 	assigned map[*types.Var]int
 	decl     map[*types.Var]bool
 	// captured are variables used inside a nested function literal.
-	captured []*types.Var
+	captured  []*types.Var
+	neverLent map[*types.Var]bool
+	lent      map[*types.Var]bool
+	fl        *pointerFlow
 }
 
 func (a *funcAnalysis) declareParams(typ *ast.FuncType) {
@@ -237,7 +232,7 @@ func (a *funcAnalysis) visit(n ast.Node) bool {
 	var litBody *ast.BlockStmt
 	switch n := n.(type) {
 	case *ast.FuncLit:
-		a.f.function(n, n.Type, n.Body, nil)
+		a.f.function(n, n.Type, n.Body, nil, a.fl)
 		lit, litBody = a.f.Funcs[n], n.Body
 	case *ast.RangeStmt:
 		if _, ok := f0(a.f.Types.TypeOf(n.X)); ok {
@@ -251,7 +246,7 @@ func (a *funcAnalysis) visit(n ast.Node) bool {
 					}
 				}
 			}
-			a.f.function(n, nil, n.Body, a.fn)
+			a.f.function(n, nil, n.Body, a.fn, a.fl)
 			lit, litBody = a.f.Funcs[n], n.Body
 			if lit.HasDefer {
 				// A defer in the body defers to this function's return.
@@ -396,9 +391,20 @@ func (a *funcAnalysis) visit(n ast.Node) bool {
 				}
 			}
 		}
+	case *ast.ForStmt:
+		a.neverLend(n.Init)
+	case *ast.LabeledStmt:
+		switch s := n.Stmt.(type) {
+		case *ast.IfStmt:
+			a.neverLend(s.Init)
+		case *ast.SwitchStmt:
+			a.neverLend(s.Init)
+		case *ast.TypeSwitchStmt:
+			a.neverLend(s.Init)
+		}
 	case *ast.UnaryExpr:
 		if n.Op == token.AND {
-			a.addressTaken(n.X)
+			a.addressUsed(n.X, func() bool { return a.fl.pointerStays(n) })
 		}
 	case *ast.SliceExpr:
 		// Slicing an array takes its address.
@@ -414,7 +420,7 @@ func (a *funcAnalysis) visit(n ast.Node) bool {
 				if recv != nil {
 					if _, isPtr := recv.Type().(*types.Pointer); isPtr {
 						if _, xPtr := sel.Recv().Underlying().(*types.Pointer); !xPtr {
-							a.addressTaken(n.X)
+							a.addressUsed(n.X, func() bool { return a.fl.receiverStays(n, sel) })
 						}
 					}
 				}
@@ -422,6 +428,31 @@ func (a *funcAnalysis) visit(n ast.Node) bool {
 		}
 	}
 	return true
+}
+
+func (a *funcAnalysis) neverLend(init ast.Stmt) {
+	s, ok := init.(*ast.AssignStmt)
+	if !ok || s.Tok != token.DEFINE {
+		return
+	}
+	for _, x := range s.Lhs {
+		if v, ok := a.f.Types.Defs[x.(*ast.Ident)].(*types.Var); ok {
+			a.neverLent[v] = true
+		}
+	}
+}
+
+func (a *funcAnalysis) addressUsed(x ast.Expr, stays func() bool) {
+	v := rootVar(a.f.Types, x)
+	if v == nil || a.f.Shapes[v] == Shared {
+		return
+	}
+	if a.fl.kept == nil || !a.own[v] || a.neverLent[v] || !fitsOnTheStack(v.Type()) || !stays() {
+		a.f.Shapes[v] = Shared
+		return
+	}
+	a.lent[v] = true
+	a.assigned[v]++
 }
 
 // addressTaken marks the variable at the root of a place as shared.
@@ -435,6 +466,13 @@ func (a *funcAnalysis) addressTaken(x ast.Expr) {
 // variable a closure captures and that is assigned after its declaration
 // is shared.
 func (a *funcAnalysis) finish() {
+	if a.fn.HasDefer || slices.ContainsFunc(a.fn.Results, func(v *types.Var) bool { return v.Name() == "_" }) {
+		for _, v := range a.fn.Results {
+			if a.lent[v] {
+				a.f.Shapes[v] = Shared
+			}
+		}
+	}
 	for _, v := range a.captured {
 		if a.assigned[v] > 0 {
 			a.f.Shapes[v] = Shared

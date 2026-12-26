@@ -10667,6 +10667,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/pointer_nil_keeps_alias_goroutines"
 }
 
+@test "XFAIL: pointers_to_variables_for_calls" {
+    run_xfail_test "tests/XFAIL/pointers_to_variables_for_calls"
+}
+
 @test "XFAIL: printed_stacks_have_every_frame_go_prints" {
     run_xfail_test "tests/XFAIL/printed_stacks_have_every_frame_go_prints"
 }

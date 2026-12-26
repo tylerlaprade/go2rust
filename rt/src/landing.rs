@@ -32,6 +32,8 @@ impl Landing {
 
     pub(crate) unsafe fn land(&self) -> ! {
         assert!(!std::thread::panicking(), "go2rust: a recovery in the middle of an unwind");
+        #[cfg(go_watches_variables)]
+        crate::watched::frames_dropped_below(self.0.get());
         unsafe { gort_land(self.0.get()) }
     }
 }

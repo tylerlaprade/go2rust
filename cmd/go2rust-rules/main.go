@@ -26,7 +26,6 @@ import (
 
 	"golang.org/x/tools/go/packages"
 
-	"go2rust/facts"
 	"go2rust/order"
 	"go2rust/rules"
 )
@@ -51,11 +50,15 @@ func run(srcDir, outDir, rtDir, cacheDir string, targets []string) error {
 	if err != nil {
 		return err
 	}
+	return translateCrates(translators, outDir, formatter)
+}
+
+func translateCrates(translators []*translator, outDir string, formatter formatterProgram) error {
 	outDir, _ = filepath.Abs(outDir)
 	current := currentCrates(translators)
-	err = forEach(targets, func(i int, target string) error {
-		translators[i].current = current
-		return translators[i].program(outDir)
+	err := forEach(translators, func(_ int, t *translator) error {
+		t.current = current
+		return t.program(outDir)
 	})
 	if err != nil {
 		return err
@@ -97,8 +100,12 @@ func planForTargets(srcDir, rtDir, cacheDir string, targets []string) ([]*transl
 	if err != nil {
 		return nil, formatter, err
 	}
+	addressed, err := addressedVariablesFromEnvironment()
+	if err != nil {
+		return nil, formatter, err
+	}
 	sums := fusedSumsFor(srcDir, cacheDir, release)
-	settings := translationSettings(executable, formatter, sums)
+	settings := translationSettings(executable, formatter, sums, addressed)
 	extra, graphs, err := sharedPackages(srcDir, sortedPaths(adapters), targets)
 	if err != nil {
 		return nil, formatter, err
@@ -106,7 +113,7 @@ func planForTargets(srcDir, rtDir, cacheDir string, targets []string) ([]*transl
 	listed := &listing{fset: token.NewFileSet()}
 	translators := make([]*translator, len(targets))
 	err = forEach(targets, func(i int, target string) error {
-		translators[i] = &translator{target: target, rt: rtDir, cache: cacheFor(cacheDir, targets), done: map[string]string{}, crates: map[string]*crate{}, adapters: adapters, settings: settings, sums: sums, srcDir: srcDir, extra: extra[i], inlineBudget: inlineBudget}
+		translators[i] = &translator{target: target, rt: rtDir, cache: cacheFor(cacheDir, targets), done: map[string]string{}, crates: map[string]*crate{}, adapters: adapters, settings: settings, sums: sums, srcDir: srcDir, extra: extra[i], inlineBudget: inlineBudget, addressed: addressed, kept: map[string][]bool{}}
 		return translators[i].plan(graphs[i], listed)
 	})
 	return translators, formatter, err
@@ -249,6 +256,8 @@ type translator struct {
 	infos          map[*types.Package]*types.Info
 	inlineBudget   int
 	open           *loopsLeftOpen
+	addressed      addressedVariables
+	kept           map[string][]bool
 }
 
 // pushedLinknames are the functions a package implements for another
@@ -398,7 +407,7 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 			return "", fmt.Errorf("%s for %s is not what was listed when its crate was found current: its sources changed during the translation, so run it again", p.PkgPath, t.target)
 		}
 		t.done[p.PkgPath] = dir
-		return dir, nil
+		return dir, t.learnKeptPointersOf(dir)
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
@@ -414,10 +423,10 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	deferLines := deferLinesOf(p, t.open)
 	order.Package(p.TypesInfo, p.Types, p.Syntax)
 	t.roundedTwice = append(t.roundedTwice, t.sums.roundOnce(p)...)
-	f := facts.Compute(p.TypesInfo, p.Syntax)
+	f, kept := t.factsOf(p)
 	e := rules.New(f, p.Types)
 	var mods []string
-	c := &crate{fset: p.Fset, files: map[string]rustFile{}, deps: map[string]string{}, key: t.read[p.PkgPath]}
+	c := &crate{fset: p.Fset, files: map[string]rustFile{}, deps: map[string]string{}, key: t.read[p.PkgPath], kept: kept}
 	symbols := p.PkgPath
 	if p.Name == "main" {
 		// gc names a command's functions main.f, whatever its path.
@@ -536,7 +545,7 @@ const sourcesIndex = ".go2rust-sources"
 // when it is installed. A file whose text is the same as the last time
 // is left alone, so that cargo, which goes by modification times, does
 // not rebuild a standard library crate for every program.
-func writeRust(dir, rootFile string, files map[string]string, lines map[string]*fileLines, manifest string, shapes map[string]string, formatter formatterProgram, keys []string) error {
+func writeRust(dir, rootFile string, files map[string]string, lines map[string]*fileLines, manifest, keptPointers string, shapes map[string]string, formatter formatterProgram, keys []string) error {
 	_, index := readSourcesIndex(dir)
 	names := make([]string, 0, len(files))
 	for name := range files {
@@ -603,10 +612,12 @@ func writeRust(dir, rootFile string, files map[string]string, lines map[string]*
 			}
 		}
 	}
-	if err := install(filepath.Join(dir, "Cargo.toml"), []byte(manifest)); err != nil {
-		return err
+	installed := map[string]string{"Cargo.toml": manifest, keptPointersFile: keptPointers}
+	for name, text := range installed {
+		if err := install(filepath.Join(dir, name), []byte(text)); err != nil {
+			return err
+		}
 	}
-	installed := map[string]string{"Cargo.toml": manifest}
 	maps.Copy(installed, shapes)
 	for name, text := range installed {
 		h := fmt.Sprintf("%x", sha256.Sum256([]byte(text)))

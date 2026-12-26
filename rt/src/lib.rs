@@ -41,6 +41,8 @@ pub mod slice;
 pub mod stack;
 pub mod string;
 pub mod types;
+#[cfg(go_watches_variables)]
+pub mod watched;
 
 pub use chan::{Chan, RecvChan, SendChan};
 pub use func::{go_spawn, Frame, Framed, Func};

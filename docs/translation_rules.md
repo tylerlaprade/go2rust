@@ -54,10 +54,16 @@ A function with several results returns a tuple.
 
 ### 1.2 Variables
 
-Each variable's shape is decided once, at its declaration, from the function it is declared in (`facts.unwrapPlainVariables` turns this on; with it off, every variable is shared, which is how the rules were first made correct):
+Each variable's shape is decided once, at its declaration, from the function it is declared in:
 
-- **Shared**, if its address is taken (`&x`, slicing an array `x[:]`, or a pointer-method call on `x`), or a closure captures it and the closure or the function assigns it after the capture (a `return` with values assigns the named results). It is declared as `let x = Ptr::new(v);`, a variable of its own on the heap, and every use is a call: `x.load()` reads a copy, `x.store(v)` writes. `&x` is then `x`.
-- **Plain** otherwise: `let mut x: T = v;` and every use is `x`; a runtime method that only borrows its receiver borrows `x` where it is (`m.insert(k, v)`, `s.append(&[v])`, `ch.send(v)`), and so do comparisons, select's channels and a field of `x`, since no expression assigns it. A field or element of it is a path from it, `x.f = v`, with no pointer at the root (2). A closure that captures it moves in its own copy where the closure is made, as Go's would see it: nothing assigns it afterwards.
+- **Shared**, if a pointer to it may be kept (below), or a closure captures it and the closure or the function assigns it after the capture (a `return` with values assigns the named results). It is declared as `let x = Ptr::new(v);`, a variable of its own on the heap, and every use is a call: `x.load()` reads a copy, `x.store(v)` writes. `&x` is then `x`.
+- **Plain** otherwise: `let mut x: T = v;` and every use is `x`; a runtime method that only borrows its receiver borrows `x` where it is (`m.insert(k, v)`, `s.append(&[v])`, `ch.send(v)`), and so do comparisons, select's channels and a field of `x`, since no expression assigns it. A field or element of it is a path from it, `x.f = v`, with no pointer at the root (2). A closure that captures it moves in its own copy where the closure is made, as Go's would see it: nothing assigns it afterwards. Its address, where a call that lets go of the pointer takes it, is `addr!(mut x)`, or `addr!(mut x.f)` for a part of it. In `addr!`, `mut` means the name is the variable itself, and without it the name is a pointer.
+
+A pointer to a variable comes from `&x`, `&x.f`, `&x[i]` of an array, or a call of a pointer method on `x`. It is let go when it is only read or written through, compared, or passed, as an argument or a receiver, to a function that lets go of that parameter and is called there. Everything else may keep it: assigning, returning, sending or converting the pointer; a function literal that uses it, unless it is called where it is written; `go`, and `defer` in the function that declares the variable; a method value; and a call of a function value, of an interface's method, or of a function whose Go body the translator has not analyzed, such as one the runtime provides. Slicing an array always makes it shared.
+
+`facts/escape.go` works out which parameters each function lets go, package by package, from the functions' bodies and from what the packages they import let go. A parameter counts as kept as soon as one use of it may keep it. One function is known by name: `internal/abi.NoEscape`, with which the standard library hides a pointer from Go's own analysis, lets go of its argument. A variable stays shared, whatever happens to its address, when it is larger than 128 KB, Go's own limit for a stack variable, when a `for` statement's init declares it, because each iteration has its own, or when `watched` (below) could not tell where it ends: a named result of a function that defers or has a result named `_`, and a variable that the init of a labeled `if` or `switch` declares.
+
+`GO2RUST_ADDRESSED_VARIABLES` says where the variables this analysis leaves plain live. `stack` is the default. `heap` makes every variable whose address is taken shared, for a comparison or to rule the analysis out. `watched` is for testing the analysis: each of those variables gets memory of its own, which is closed when its scope ends, so a read or write through a pointer that was kept stops the program and names the variable. Set it both for the translator and for `cargo`.
 
 A use never decides the shape; it only follows it. Package variables are always shared: other packages and goroutines reach them. Parameters and results follow the same rule as locals, with a shared parameter copied into a cell at the top of the function.
 
@@ -150,7 +156,7 @@ Three operations use a place, each with one rule:
 
 - **Read** with `get!(root.path)`, or just `x.path` for a plain root.
 - **Write** with `set!(root.path = value)`, or `x.path = value` for a plain root. The macro evaluates the pointer and then the value before checking the pointer and storing.
-- **Address** (`&place`) gives the shared variable's own `Ptr`, `addr!(root.path)` for a projection, or `s.elem_ptr(i)` for a slice element.
+- **Address** (`&place`) gives the shared variable's own `Ptr`, `addr!(root.path)` for a projection, `s.elem_ptr(i)` for a slice element, or `addr!(mut x)` and `addr!(mut x.path)` for a plain variable.
 
 For fields and array indices these macros form a raw pointer without borrowing the enclosing value. A computed root goes in parentheses, as in `get!((s.elem_ptr(i)).f)`.
 
@@ -285,7 +291,7 @@ The body of a range over a function is a closure, so it cannot leave the code ar
 
 - `s[i]` on a slice, array or string → the place read (2), bounds-checked with Go's message: `index out of range [5] with length 3`.
 - `m[k]` → `m.get(&k)`, the zero value when absent; `v, ok := m[k]` → `m.get_ok(&k)`.
-- `s[lo:hi:max]` → `s.slice(lo, hi, max)`, sharing the array, with Go's bounds checks. On a string, `str.slice(lo, hi)` shares the bytes. On an array, the slice shares the array: the array must be a place, and is shared (1.2: slicing takes its address).
+- `s[lo:hi:max]` → `s.slice(lo, hi, max)`, sharing the array, with Go's bounds checks. On a string, `str.slice(lo, hi)` shares the bytes. On an array, the slice shares the array: the array must be a place, and is shared (1.2).
 - `f[T]`, an instantiation → `f::<T>`.
 
 ### 4.4 Selectors
@@ -304,7 +310,7 @@ The body of a range over a function is a closure, so it cannot leave the code ar
 - A call of a function value → `f.call((a, b))`, panicking on a nil function as Go does.
 - A method call `x.M(a)`:
   - value receiver → `T::m(x_read, a)` (the receiver is a copy);
-  - pointer receiver → `T::m(&x_ptr, a)`: `&x` per 2 when `x` is addressable, which makes `x` shared (1.2). `(*p).M(a)` checks `p` for nil before the call, as `&*p` does, and `p.M(a)` does not;
+  - pointer receiver → `T::m(&x_ptr, a)`: `&x` per 2 when `x` is addressable, which makes `x` shared if `M` may keep its receiver (1.2). `(*p).M(a)` checks `p` for nil before the call, as `&*p` does, and `p.M(a)` does not;
   - through an interface → `x.m(a)` on the trait object (4.6), panicking on nil.
 - A function declared without a body calls what its `//go:linkname` directive names: in its package, in one it imports, or in the runtime's module for the package. The directive may be anywhere in the file, and a function another package implements for it (os's `//go:linkname net_newUnixFile net.newUnixFile`) is named as if the package pulled it; the translator writes those directives on the function before the rules run.
 - On macOS the standard library calls C functions through assembly trampolines. `libc_open_trampoline`, declared without a body, is translated from the `//go:cgo_import_dynamic libc_open open "/usr/lib/libSystem.B.dylib"` directive in its file: the function declares the C symbol, linked from that library, and calls `gort::trampoline` with its address, which is what `abi.FuncPCABI0(libc_open_trampoline)` gives.

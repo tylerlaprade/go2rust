@@ -232,6 +232,13 @@ impl Fault {
 
 #[cfg(unix)]
 pub(crate) fn faulted(fault: Fault) -> ! {
+    #[cfg(go_watches_variables)]
+    if let Some(name) = crate::watched::variable_that_ended(fault.address as *const u8) {
+        start_crash();
+        crate::print::flush_stdout();
+        eprintln!("fatal error: go2rust: a pointer outlived its variable, {}\n\n{}", String::from_utf8_lossy(name.as_bytes()), crate::lines::traceback());
+        finish_crash()
+    }
     let local = crate::sched::local();
     if cfg!(not(go_recovers_by_unwinding)) {
         if fault.signal == libc::SIGFPE {
