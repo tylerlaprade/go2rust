@@ -1,0 +1,66 @@
+name: Trial registers among signals
+on:
+  push:
+    branches: [trial-registers-test]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: Codes
+        run: |
+          sw_vers; sysctl -n machdep.cpu.brand_string
+          clang -o codes codes.c && ./codes
+          if [ "$(uname -m)" = arm64 ]; then
+            softwareupdate --install-rosetta --agree-to-license > /dev/null 2>&1 || true
+            clang -arch x86_64 -o codes86 codes.c && ./codes86 || true
+            for f in optional.avx1_0 optional.avx2_0 optional.avx512f; do arch -x86_64 /usr/sbin/sysctl hw.$f || true; done
+          fi
+      - name: Master
+        run: |
+          cp rt/src/platform/macos.rs fixed.rs
+          cp macos_master.rs rt/src/platform/macos.rs
+          (cd rt && CARGO_TERM_COLOR=never cargo test --test runtime -- vector_registers_stay > ../m 2>&1 || true)
+          B=$(sed -n 's/.*Running tests.runtime.rs (\(.*\))/\1/p' m)
+          tail -5 m; echo "binary $B"
+          for i in 1 2 3; do echo "-- $i"; ($B vector_registers_stay 2>&1 || true) | grep -E 'interrupt|fatal|^test|avx' || true; done
+          cp fixed.rs rt/src/platform/macos.rs; touch rt/src/platform/macos.rs
+      - name: Fixed
+        run: |
+          (cd rt && CARGO_TERM_COLOR=never cargo test --test runtime -- vector_registers_stay > ../f 2>&1 || true); tail -5 f
+          B=$(sed -n 's/.*Running tests.runtime.rs (\(.*\))/\1/p' f)
+          for i in $(seq 5); do $B vector_registers_stay 2>&1 | grep -E 'interrupt|fatal|^test' || true; done | sort | uniq -c
+          (cd rt && cargo test 2>&1 | grep -E '^test result|FAILED|panicked|fatal' ) || true
+  repeat:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: macos-15-intel, copy: 1}
+          - {os: macos-15-intel, copy: 2}
+          - {os: macos-latest, copy: 1}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: Repeat
+        env:
+          RULES_WORK: ${{ runner.temp }}/work
+        run: |
+          name=finalizers_run_after_collection
+          tools/rules_fixtures.sh XFAIL/$name || true
+          out=$RULES_WORK/out/XFAIL/$name
+          (cd $out && CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=$RULES_WORK/kept/$name cargo build -q)
+          crate=$(awk -F'"' '/^name = / { print $2; exit }' $out/Cargo.toml)
+          for together in 1 4; do
+            python3 repeat754.py $RULES_WORK/kept/$name/debug/$crate tests/XFAIL/$name/expected_output.txt 12 $together
+          done
