@@ -1,0 +1,94 @@
+name: Trial stacks and faults
+on:
+  push:
+    branches: [trial-locks]
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - uses: bats-core/bats-action@3.0.0
+        with:
+          bats-version: "1.13.0"
+      - run: |
+          for n in signals_do_what_go_s_runtime_does_with_them locked_goroutines_keep_their_thread signal_masks_stay_the_program_s_own math_functions_give_the_bits_go_s_instructions_give; do
+            go run ./tests/XFAIL/$n > tests/XFAIL/$n/expected_output.txt
+            ./test.sh -t 300s $n > /tmp/log 2>&1 || true; grep -E 'Promoting|Passing|XFAIL: 1' /tmp/log || tail -20 /tmp/log
+          done
+          rm -rf tests/*/vendor tests/XFAIL/*/vendor
+          git add -A tests tests.bats; git diff --cached --stat | cat; git status --short | head; git diff --cached --binary > fixtures.patch
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fixtures
+          path: fixtures.patch
+  stacks:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - run: |
+          go build -o /tmp/translator ./cmd/go2rust-rules
+          bad=0
+          for n in goroutines_ready_at_once_all_run printed_stacks_have_every_frame_go_prints faults_at_unexpected_addresses_panic_when_asked faults_keep_go_s_reports_whatever_os_signal_is_told signals_do_what_go_s_runtime_does_with_them locked_goroutines_keep_their_thread signal_masks_stay_the_program_s_own math_functions_give_the_bits_go_s_instructions_give; do
+            mkdir -p /tmp/$n; cp $(ls tests/$n/*.go tests/XFAIL/$n/*.go 2>/dev/null) /tmp/$n/; printf 'module p\n\ngo 1.27\n' > /tmp/$n/go.mod
+            (cd /tmp/$n && go build -o ../$n-go . && ../$n-go > ../$n-want 2>&1)
+            /tmp/translator -runtime rt -cache /tmp/cache -targets $(go env GOOS)/$(go env GOARCH) /tmp/$n /tmp/out-$n
+            for profile in dev release; do
+              dir=debug; [ $profile = release ] && dir=release
+              (cd /tmp/out-$n && cargo build -q --profile $profile --target-dir /tmp/target) > /tmp/log 2>&1 || { tail -30 /tmp/log; bad=1; }
+              program=$(ls -t /tmp/target/$dir/out* | grep -v '\.d$' | head -1)
+              cp "$program" /tmp/$n-$dir
+              timeout -k 5 100 "$program" > /tmp/got 2>&1; echo "$n $profile exit $?, $(wc -l < /tmp/got) lines"
+              diff /tmp/$n-want /tmp/got | head -60; cmp -s /tmp/$n-want /tmp/got || bad=1
+            done
+          done
+          exit $bad
+        shell: bash {0}
+      - name: Trial programs
+        if: ${{ !cancelled() }}
+        run: |
+          bad=0
+          for n in rawbits allsig intrinsics nbody ray div; do
+            (cd trial/$n && go build -o /tmp/$n-go . && /tmp/$n-go > /tmp/$n-want 2>/tmp/$n-want-err; echo "$n Go exit $?")
+            /tmp/translator -runtime rt -cache /tmp/cache -targets $(go env GOOS)/$(go env GOARCH) trial/$n /tmp/out-$n
+            (cd /tmp/out-$n && cargo build -q --release --target-dir /tmp/target) > /tmp/log 2>&1 || { tail -30 /tmp/log; bad=1; }
+            program=$(ls -t /tmp/target/release/out* | grep -v '\.d$' | head -1); cp "$program" /tmp/$n-release
+            timeout -k 5 100 /tmp/$n-release > /tmp/$n-got 2>/tmp/$n-got-err; echo "$n Rust exit $?"
+            [ $n = intrinsics ] || [ $n = div ] || diff /tmp/$n-want /tmp/$n-got | head -20
+          done
+          for how in default ignore; do for i in 1 2 3; do env --$how-signal=PIPE /tmp/allsig-go > /tmp/w 2>&1; env --$how-signal=PIPE /tmp/allsig-release 2>&1 | diff /tmp/w - | cut -c1-90; echo "SIGPIPE $how, run $i"; done; done
+          w=goroutines_ready_at_once_all_run; for i in $(seq 20); do for p in debug release; do timeout -k 5 20 /tmp/$w-$p > /dev/null; code=$?; echo "$w $p exit $code"; done; done | sort | uniq -c
+          grep -m1 'model name' /proc/cpuinfo
+          for i in 1 2 3; do for n in nbody ray; do /tmp/$n-go 2>&1 >/dev/null | tail -1; /tmp/$n-release 2>&1 >/dev/null | tail -1; done; done | paste - - - -
+          paste /tmp/intrinsics-want /tmp/intrinsics-got; paste /tmp/div-want /tmp/div-got
+          exit $bad
+        shell: bash {0}
+      - name: Go's own masks
+        if: ${{ !cancelled() }}
+        run: cat /tmp/signal_masks_stay_the_program_s_own-want; for i in 1 2 3 4 5; do /tmp/locked_goroutines_keep_their_thread-go | diff - /tmp/locked_goroutines_keep_their_thread-want; done
+      - name: Every runtime test
+        if: ${{ !cancelled() }}
+        run: cd rt && cargo test  && cargo test --release 
+      - run: |
+          for n in goroutines_ready_at_once_all_run signals_do_what_go_s_runtime_does_with_them locked_goroutines_keep_their_thread signal_masks_stay_the_program_s_own math_functions_give_the_bits_go_s_instructions_give; do for i in $(seq 4); do for p in debug release; do timeout -k 5 100 /tmp/$n-$p 2>&1 | diff /tmp/$n-want - | head -8; done; done; echo "$n exit 0, 8 more runs compared"; done
+        if: ${{ !cancelled() }}
+        shell: bash {0}
+      - run: |
+          f=faults_keep_go_s_reports_whatever_os_signal_is_told
+          /tmp/$f-go unasked; echo "Go: $?"
+          p=/tmp/target/release/out_$f; file "$p"
+          for i in $(seq 10); do for c in unasked crowded; do "$p" $c > /tmp/one 2>&1; echo "$c $? $(tr '\n' ' ' < /tmp/one)"; done; done | sort | uniq -c
+        if: ${{ !cancelled() }}
+        shell: bash {0}
+      - run: |
+          for p in dev release; do RULES_PROFILE=$p python3 tools/go_language_tests.py recover4.go fixedbugs/issue7690.go || exit 1; done
+        if: ${{ !cancelled() }}
+        shell: bash {0}
