@@ -24,6 +24,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/tools/go/packages"
 
@@ -565,9 +567,6 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 		c.shapes[filepath.Join(held, "Cargo.toml")] = t.crates[held].manifest
 	}
 	c.name = rules.CrateName(p.PkgPath)
-	if isMain {
-		c.name = crateIdent(filepath.Base(dir))
-	}
 	t.crates[dir] = c
 	t.done[p.PkgPath] = dir
 	return dir, nil
@@ -581,7 +580,7 @@ const sourcesIndex = ".go2rust-sources"
 // when it is installed. A file whose text is the same as the last time
 // is left alone, so that cargo, which goes by modification times, does
 // not rebuild a standard library crate for every program.
-func writeRust(dir, rootFile string, files map[string]string, lines map[string]*fileLines, manifest string, shapes map[string]string, formatter formatterProgram, keys []string) error {
+func writeRust(dir, crate, rootFile string, files map[string]string, lines map[string]*fileLines, manifest string, shapes map[string]string, formatter formatterProgram, keys []string) error {
 	_, index := readSourcesIndex(dir)
 	names := make([]string, 0, len(files))
 	for name := range files {
@@ -633,7 +632,7 @@ func writeRust(dir, rootFile string, files map[string]string, lines map[string]*
 			if err != nil {
 				return err
 			}
-			text, table, err := stripMarks(string(b), crateIdent(filepath.Base(dir)), lines[name], placed[name])
+			text, table, err := stripMarks(string(b), crate, lines[name], placed[name])
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "go2rust-rules: %s: %v\n", filepath.Join(dir, name), err)
 			}
@@ -927,16 +926,20 @@ func cargoToml(dir, rt string, versions []*crate, targets []string) string {
 	return b.String()
 }
 
-// crateIdent is a directory's name as a crate's: a Cargo package name
-// cannot start with a digit (Go's test/235.go), so one that does gets a
-// prefix.
-func crateIdent(s string) string {
-	r := strings.NewReplacer("-", "_", ".", "_")
-	s = r.Replace(s)
-	if s != "" && s[0] >= '0' && s[0] <= '9' {
-		s = "go_" + s
+var cargoFolders = []string{"build", "deps", "examples", "incremental"}
+
+func programName(folder string, taken map[string]bool) string {
+	name := strings.Map(func(r rune) rune {
+		if r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return r
+		}
+		return '_'
+	}, folder)
+	first, _ := utf8.DecodeRuneInString(name)
+	if strings.Trim(name, "_") == "" || unicode.IsDigit(first) || taken[name] || slices.Contains(cargoFolders, name) {
+		return "program_" + name
 	}
-	return s
+	return name
 }
 
 func relPath(from, to string) string {
