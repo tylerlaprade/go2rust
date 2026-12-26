@@ -1,0 +1,31 @@
+name: Trial placement of the builder's fields
+on:
+  push:
+    branches: [trial-nil]
+jobs:
+  frame:
+    name: machine ${{ matrix.machine }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - shell: bash {0}
+        run: |
+          grep -m1 'model name' /proc/cpuinfo
+          mkdir -p /tmp/p; go build -o /tmp/translator ./cmd/go2rust-rules
+          (cd tools/speed/program && go build -o /tmp/p/go-0 .)
+          python3 frame2.py /tmp/p /tmp/translator $PWD/rt $PWD/tools/speed/program
+      - if: matrix.machine == 1
+        uses: actions/upload-artifact@v4
+        with:
+          name: loops
+          path: |
+            /tmp/p/stack-a0-0
+            /tmp/p/stackcold-a0-0
+            /tmp/p/heap-a0-0
+            /tmp/p/heapcold-a0-0
