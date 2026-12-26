@@ -1,0 +1,34 @@
+name: Forge
+on: push
+permissions:
+  contents: read
+jobs:
+  forge:
+    runs-on: ubuntu-24.04
+    steps:
+      - shell: bash {0}
+        run: |
+          cat > f.c <<'C'
+          #define _GNU_SOURCE
+          #include <errno.h>
+          #include <pthread.h>
+          #include <signal.h>
+          #include <stdio.h>
+          #include <string.h>
+          #include <sys/syscall.h>
+          #include <unistd.h>
+          static volatile int got, code, from, on, other;
+          static void h(int s, siginfo_t *i, void *u) { got++; code = i->si_code; from = i->si_pid; on = gettid(); }
+          static int forge(int tgid, int tid) { siginfo_t i; memset(&i, 0, sizeof i); i.si_signo = SIGPWR; i.si_code = SI_USER; int r = syscall(SYS_rt_tgsigqueueinfo, tgid, tid, SIGPWR, &i); int e = errno; usleep(20000); printf("to %s: r %d errno %s got %d code %d pid %d right thread %d\n", tid == getpid() ? "main" : "other", r, r ? strerror(e) : "-", got, code, from, on == tid); return r; }
+          static void nested(int s) { siginfo_t i; memset(&i, 0, sizeof i); i.si_signo = SIGPWR; i.si_code = SI_USER; int r = syscall(SYS_rt_tgsigqueueinfo, getpid(), gettid(), SIGPWR, &i); int e = errno; dprintf(1, "nested r %d %s\n", r, r ? strerror(e) : "-"); }
+          static void *t(void *a) { other = gettid(); printf("from other, "); forge(getpid(), gettid()); printf("from other, "); forge(getpid(), getpid()); usleep(300000); return 0; }
+          int main(void) {
+            struct sigaction a; memset(&a, 0, sizeof a); a.sa_sigaction = h; a.sa_flags = SA_SIGINFO | SA_RESTART; sigaction(SIGPWR, &a, 0);
+            signal(SIGUSR1, nested);
+            printf("from main, "); forge(getpid(), getpid());
+            pthread_t p; pthread_create(&p, 0, t, 0); usleep(150000);
+            printf("from main, "); forge(getpid(), other);
+            syscall(SYS_tgkill, getpid(), other, SIGUSR1); usleep(50000); printf("got %d right thread %d\n", got, on == other);
+            pthread_join(p, 0); return 0; }
+          C
+          uname -r; gcc -o f f.c -lpthread && ./f
