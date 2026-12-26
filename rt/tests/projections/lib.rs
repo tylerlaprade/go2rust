@@ -24,11 +24,27 @@ mod gc {
     }
 }
 
+mod stack {
+    pub const MAIN_SIZE: usize = 1 << 30;
+}
+
+mod native {
+    pub fn fatal(_: &crate::GoString) -> ! {
+        unreachable!()
+    }
+}
+
+pub use string::GoString;
+
 mod string {
     #[derive(Clone)]
     pub struct GoString;
 
     impl GoString {
+        pub fn lit(_: &'static str) -> GoString {
+            GoString
+        }
+
         pub fn as_bytes(&self) -> &[u8] {
             unreachable!()
         }
