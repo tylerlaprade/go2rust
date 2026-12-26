@@ -228,7 +228,10 @@ fn every_thread_keeps_what_only_it_holds() {
     fn wait(how: Holds, ended: &AtomicBool) {
         while !ended.load(SeqCst) {
             match how {
-                Holds::Spinning | Holds::OnAGoroutine => std::hint::spin_loop(),
+                Holds::Spinning | Holds::OnAGoroutine => {
+                    (0..10_000).for_each(|_| std::hint::spin_loop());
+                    std::thread::yield_now();
+                }
                 Holds::Sleeping => std::thread::sleep(std::time::Duration::from_millis(1)),
             }
         }
