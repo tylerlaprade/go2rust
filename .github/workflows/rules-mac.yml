@@ -19,6 +19,7 @@ on:
       - "tools/testdata/floats/**"
       - "tools/rules_floats.sh"
       - "tools/go-truth/**"
+      - "tools/one_marking_thread/**"
       - "go.mod"
       - "go.sum"
       - ".github/actions/rules-setup/**"
@@ -41,6 +42,7 @@ on:
       - "tools/testdata/floats/**"
       - "tools/rules_floats.sh"
       - "tools/go-truth/**"
+      - "tools/one_marking_thread/**"
       - "go.mod"
       - "go.sum"
       - ".github/actions/rules-setup/**"
@@ -193,6 +195,9 @@ jobs:
       - name: Floating-point results are Go's
         if: ${{ !cancelled() }}
         run: tools/rules_floats.sh
+      - name: The collector still needs one marking thread
+        if: ${{ !cancelled() }}
+        run: tools/one_marking_thread/check.sh
 
   mac-selfhost:
     runs-on: macos-latest

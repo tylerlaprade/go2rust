@@ -959,7 +959,7 @@ fn threads_start_when_needed(at_start: usize) {
     let helpers = unsafe { GC_get_parallel() } as usize;
     assert_eq!(threads(), at_start + helpers);
     if std::env::var_os("GC_MARKERS").is_none() && std::thread::available_parallelism().unwrap().get() > 1 {
-        assert!(helpers > 0);
+        assert_eq!(helpers > 0, !cfg!(target_os = "macos"));
     }
     assert!(live.iter().enumerate().all(|(n, b)| b[63] == n));
 }

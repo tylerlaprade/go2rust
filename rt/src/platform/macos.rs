@@ -12,6 +12,18 @@ pub(crate) fn stops_threads(_signal: c_int) -> bool {
 
 pub(crate) fn share_the_collector_s_signals() {}
 
+unsafe extern "C" {
+    fn GC_set_markers_count(count: std::ffi::c_uint);
+}
+
+#[used]
+#[unsafe(link_section = "__DATA,__mod_init_func")]
+static BEFORE_ANYTHING_ALLOCATES: extern "C" fn() = mark_with_one_thread;
+
+extern "C" fn mark_with_one_thread() {
+    unsafe { GC_set_markers_count(1) }
+}
+
 pub(crate) fn errno_of_this_thread() -> *mut c_int {
     unsafe { libc::__error() }
 }
