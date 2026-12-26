@@ -3,6 +3,10 @@ package main
 import (
 	"fmt"
 	"go/ast"
+	"go/types"
+	"maps"
+	"slices"
+	"strconv"
 	"strings"
 
 	"golang.org/x/tools/go/packages"
@@ -13,7 +17,8 @@ import (
 func importLinked(pkgs []*packages.Package) error {
 	loaded := map[string]*packages.Package{}
 	packages.Visit(pkgs, nil, func(p *packages.Package) { loaded[p.PkgPath] = p })
-	for _, p := range loaded {
+	for _, name := range slices.Sorted(maps.Keys(loaded)) {
+		p := loaded[name]
 		if rules.NativePackage(p.PkgPath) {
 			continue
 		}
@@ -28,6 +33,9 @@ func importLinked(pkgs []*packages.Package) error {
 			if from == nil {
 				return fmt.Errorf("%s calls %s through a linkname, so a program that imports %s must import %s too, as Go's linker requires", p.PkgPath, function, p.PkgPath, path)
 			}
+			if from.Imports[p.PkgPath] == p && importedBlank(from, p.PkgPath) {
+				initializeAfter(p, from, loaded)
+			}
 			if dependsOn(from, p) {
 				return fmt.Errorf("%s calls %s through a linkname and %s imports %s, but Rust crates cannot depend on each other in a circle", p.PkgPath, function, path, p.PkgPath)
 			}
@@ -36,6 +44,27 @@ func importLinked(pkgs []*packages.Package) error {
 		}
 	}
 	return nil
+}
+
+func importedBlank(p *packages.Package, path string) bool {
+	for _, f := range p.Syntax {
+		for _, imp := range f.Imports {
+			if imp.Path.Value == strconv.Quote(path) && (imp.Name == nil || imp.Name.Name != "_") {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func initializeAfter(p, from *packages.Package, loaded map[string]*packages.Package) {
+	delete(from.Imports, p.PkgPath)
+	from.Types.SetImports(slices.DeleteFunc(slices.Clone(from.Types.Imports()), func(imp *types.Package) bool { return imp == p.Types }))
+	for _, importer := range loaded {
+		if importer != p && importer.Imports[from.PkgPath] == from {
+			importer.Imports[p.PkgPath] = p
+		}
+	}
 }
 
 func linkedFunctions(p *packages.Package) []string {
