@@ -34,7 +34,6 @@ if [[ -n "${RULES_SKIPPED_DROPS:-}" ]]; then
     faults_become_panics=$(cut -d: -f1 "$repo/tools/skipped_drops/skipped.txt") || exit 1
     skip_names+=$'\n'$faults_become_panics
 fi
-not_on_windows=$(cut -d: -f1 "$repo/tools/go-truth/skipped-windows.txt") || exit 1
 profile=${RULES_PROFILE:-dev}
 built=$profile
 [[ "$profile" == dev ]] && built=debug
@@ -89,11 +88,7 @@ for name in "$@"; do
         continue
     fi
     rm -rf "$out"
-    targets=${RULES_TARGETS:-}
-    if [[ -z "$targets" && $'\n'"$not_on_windows"$'\n' == *$'\n'"${name#XFAIL/}"$'\n'* ]]; then
-        targets=darwin/amd64,darwin/arm64,linux/amd64,linux/arm64
-    fi
-    if ! "$bin" ${targets:+-targets "$targets"} -runtime "$repo/rt" -cache "$work/stdlib" "$src" "$out" > "$log/translate.txt" 2>&1; then
+    if ! "$bin" ${RULES_TARGETS:+-targets "$RULES_TARGETS"} -runtime "$repo/rt" -cache "$work/stdlib" "$src" "$out" > "$log/translate.txt" 2>&1; then
         echo "$name translate"
         tail -n 40 "$log/translate.txt"
         translate=$((translate + 1))

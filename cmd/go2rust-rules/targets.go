@@ -121,6 +121,11 @@ func sharedPackages(srcDir string, build buildFlags, adapters, targets []string)
 			if err != nil {
 				return err
 			}
+			if built[i] == nil {
+				if err := compileErrors(pkgs, target); err != nil {
+					return err
+				}
+			}
 			graphs[i] = pkgs
 			built[i] = map[string]bool{}
 			packages.Visit(pkgs, translatesImports, func(p *packages.Package) {
