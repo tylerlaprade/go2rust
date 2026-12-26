@@ -1,0 +1,53 @@
+the module's: panic(nil) gives <nil>, a seed repeats true, colons are refused true
+panicnil=0: panic(nil) gives runtime error: panic called with nil argument, a seed repeats true, colons are refused true
+randseednop=1: panic(nil) gives <nil>, a seed repeats false, colons are refused true
+urlstrictcolons=0: panic(nil) gives <nil>, a seed repeats true, colons are refused false
+panicnil=0,panicnil=1: panic(nil) gives <nil>, a seed repeats true, colons are refused true
+panicnil=1,panicnil=0: panic(nil) gives runtime error: panic called with nil argument, a seed repeats true, colons are refused true
+panicnil=0,panicnil=x: panic(nil) gives runtime error: panic called with nil argument, a seed repeats true, colons are refused true
+panicnil: panic(nil) gives <nil>, a seed repeats true, colons are refused true
+nosuch=1: panic(nil) gives <nil>, a seed repeats true, colons are refused true
+: panic(nil) gives <nil>, a seed repeats true, colons are refused true
+panicnil=2: panic(nil) gives runtime error: panic called with nil argument, a seed repeats true, colons are refused true
+asynctimerchan=1: panic(nil) gives <nil>, a seed repeats true, colons are refused true
+unset: panic(nil) gives <nil>, a seed repeats true, colons are refused true
+GODEBUG=, show, <nil>, ""
+  at start: panic(nil) gives <nil>, a seed repeats true, colons are refused true
+  unset: panic(nil) gives <nil>, a seed repeats true, colons are refused true
+GODEBUG=panicnil=0, show, <nil>, ""
+  at start: panic(nil) gives runtime error: panic called with nil argument, a seed repeats true, colons are refused true
+  unset: panic(nil) gives <nil>, a seed repeats true, colons are refused true
+GODEBUG=randseednop=1,urlstrictcolons=0, show, <nil>, ""
+  at start: panic(nil) gives <nil>, a seed repeats false, colons are refused false
+  unset: panic(nil) gives <nil>, a seed repeats true, colons are refused true
+GODEBUG=panicnil=0,panicnil=x, show, <nil>, ""
+  at start: panic(nil) gives runtime error: panic called with nil argument, a seed repeats true, colons are refused true
+  unset: panic(nil) gives <nil>, a seed repeats true, colons are refused true
+GODEBUG=nosuch=1, show, <nil>, ""
+  at start: panic(nil) gives <nil>, a seed repeats true, colons are refused true
+  unset: panic(nil) gives <nil>, a seed repeats true, colons are refused true
+GODEBUG=asynctimerchan=0, show, <nil>, ""
+  at start: panic(nil) gives <nil>, a seed repeats true, colons are refused true
+  unset: panic(nil) gives <nil>, a seed repeats true, colons are refused true
+GODEBUG=asynctimerchan=1, show, exit status 2, "fatal error: removed GODEBUG \"asynctimerchan\" set to old value \"1\" in environment (https://go.dev/doc/godebug#go-127)"
+GODEBUG=asynctimerchan=2, show, exit status 2, "fatal error: removed GODEBUG \"asynctimerchan\" set to old value \"2\" in environment (https://go.dev/doc/godebug#go-127)"
+GODEBUG=panicnil=0,x509sha1=1,tlskyber=0, show, exit status 2, "fatal error: removed GODEBUG \"x509sha1\" set to old value \"1\" in environment (https://go.dev/doc/godebug#go-124)"
+GODEBUG=x509keypairleaf=0, show, exit status 2, "fatal error: removed GODEBUG \"x509keypairleaf\" set to old value \"0\" in environment (https://go.dev/doc/godebug#go-127)"
+GODEBUG=cgocheck=0, show, <nil>, ""
+  at start: panic(nil) gives <nil>, a seed repeats true, colons are refused true
+  unset: panic(nil) gives <nil>, a seed repeats true, colons are refused true
+GODEBUG=cgocheck=2, show, exit status 2, "fatal error: cgocheck > 1 mode is no longer supported at runtime. Use GOEXPERIMENT=cgocheck2 at build time instead."
+GODEBUG=cgocheck=2,x509sha1=1, show, exit status 2, "fatal error: removed GODEBUG \"x509sha1\" set to old value \"1\" in environment (https://go.dev/doc/godebug#go-124)"
+GODEBUG=x509sha1=1,cgocheck=2, show, exit status 2, "fatal error: removed GODEBUG \"x509sha1\" set to old value \"1\" in environment (https://go.dev/doc/godebug#go-124)"
+GODEBUG=panicnil=0, crash, exit status 2, "panic: runtime error: panic called with nil argument"
+GODEBUG=panicnil=1, crash, exit status 2, "panic: nil"
+GODEBUG=panicnil=0, crash twice, exit status 2, "panic: runtime error: panic called with nil argument [recovered, repanicked]"
+  recovered runtime error: panic called with nil argument
+GODEBUG=panicnil=1, crash twice, exit status 2, "panic: nil [recovered, repanicked]"
+  recovered <nil>
+GODEBUG=panicnil=0, crash after another, exit status 2, "panic: another\n\tpanic: runtime error: panic called with nil argument"
+GODEBUG=panicnil=1, crash after another, exit status 2, "panic: another\n\tpanic: nil"
+GODEBUG=panicnil=0, crash while exiting, exit status 2, "panic: runtime error: panic called with nil argument"
+GODEBUG=panicnil=1, crash while exiting, exit status 2, ""
+GODEBUG=, crash, exit status 2, "panic: nil"
+cleared: panic(nil) gives <nil>, a seed repeats true, colons are refused true

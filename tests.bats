@@ -10055,6 +10055,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/go_embed_files_and_fs"
 }
 
+@test "XFAIL: godebug_settings_come_from_the_module" {
+    run_xfail_test "tests/XFAIL/godebug_settings_come_from_the_module"
+}
+
 @test "XFAIL: goexit_in_main" {
     run_xfail_test "tests/XFAIL/goexit_in_main"
 }

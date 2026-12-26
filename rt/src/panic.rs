@@ -91,9 +91,7 @@ pub(crate) fn let_crashes_finish() {
 
 /// `panic(v)`.
 pub fn go_panic(v: Iface) -> ! {
-    // panic(nil) panics with a *runtime.PanicNilError, as Go's has since
-    // 1.21.
-    let v = if v.is_nil() { Iface::new(Ptr::new(PanicNilError::zero())) } else { v };
+    let v = if v.is_nil() && crate::godebug::PANIC_NIL.load(Ordering::SeqCst) != 1 { Iface::new(Ptr::new(PanicNilError::zero())) } else { v };
     start_panic(v)
 }
 
@@ -907,10 +905,6 @@ fn internal_error(p: Box<dyn Any + Send>) -> Iface {
     Iface::with_type(&crate::types::STRING, GoString::from_str(&format!("go2rust internal: {}", msg)))
 }
 
-fn stands_for_goexit(v: &Iface) -> bool {
-    v.is_nil()
-}
-
 #[inline(always)]
 fn run_deferred_calls(panic: usize) -> Option<usize> {
     let mut at = innermost();
@@ -1089,22 +1083,28 @@ fn indented(text: &[u8]) -> Vec<u8> {
     text.split_inclusive(|&b| b == b'\n').flat_map(|line| line.iter().copied().chain(line.ends_with(b"\n").then_some(b'\t'))).collect()
 }
 
-fn panic_lines(chain: &[(Iface, bool)]) -> Vec<u8> {
+struct InProgress {
+    value: Iface,
+    recovered: bool,
+    goexit: bool,
+}
+
+fn panic_lines(chain: &[InProgress]) -> Vec<u8> {
     let same_words = |a: &Iface, b: &Iface| match (a.t, b.t) {
         (Some(x), Some(y)) => std::ptr::eq(x, y) && a.word_gc_holds() == b.word_gc_holds(),
         (x, y) => x.is_none() && y.is_none(),
     };
-    let repanics = |i: usize| i > 0 && i < chain.len() && same_words(&chain[i - 1].0, &chain[i].0);
-    let newest_first: Vec<(usize, Option<Vec<u8>>)> = (0..chain.len()).rev().filter(|&i| !repanics(i)).map(|i| (i, (!stands_for_goexit(&chain[i].0)).then(|| indented(&panic_text(&chain[i].0))))).collect();
+    let repanics = |i: usize| i > 0 && i < chain.len() && same_words(&chain[i - 1].value, &chain[i].value);
+    let newest_first: Vec<(usize, Option<Vec<u8>>)> = (0..chain.len()).rev().filter(|&i| !repanics(i)).map(|i| (i, (!chain[i].goexit).then(|| indented(&panic_text(&chain[i].value))))).collect();
     let mut s = Vec::new();
     for (i, text) in newest_first.iter().rev() {
-        if *i > 0 && !stands_for_goexit(&chain[i - 1].0) {
+        if *i > 0 && !chain[i - 1].goexit {
             s.push(b'\t');
         }
         let Some(text) = text else { continue };
         s.extend_from_slice(b"panic: ");
         s.extend_from_slice(text);
-        s.extend_from_slice(match (chain[*i].1, repanics(i + 1)) {
+        s.extend_from_slice(match (chain[*i].recovered, repanics(i + 1)) {
             (true, true) => b" [recovered, repanicked]".as_slice(),
             (true, false) => b" [recovered]",
             (false, _) => b"",
@@ -1122,7 +1122,7 @@ fn die() -> ! {
         crate::sched::end_the_runtime_s_lock();
     }
     let running = panics(|s| s.borrow().last().and_then(|p| p.unrecovered.as_ref().map(Unrecovered::runs_go_code)));
-    let chain: Vec<_> = panics(|s| s.borrow().iter().map(|p| (p.value.clone(), p.recovered)).collect());
+    let chain: Vec<_> = panics(|s| s.borrow().iter().map(|p| InProgress { value: p.value.clone(), recovered: p.recovered, goexit: p.goexit }).collect());
     let caught = Ptr::new(Iface::zero());
     let mut lines = None;
     recovering_defer_scope(|d| {
