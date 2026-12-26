@@ -10023,6 +10023,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/functions_with_many_parameters"
 }
 
+@test "XFAIL: functions_with_many_results" {
+    run_xfail_test "tests/XFAIL/functions_with_many_results"
+}
+
 @test "XFAIL: generic_closures_and_range_bodies_report_go_lines" {
     run_xfail_test "tests/XFAIL/generic_closures_and_range_bodies_report_go_lines"
 }
