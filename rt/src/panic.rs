@@ -672,6 +672,7 @@ fn depth_of(d: *const Defers) -> usize {
     unsafe { d.as_ref() }.map_or(0, |d| d.depth)
 }
 
+#[inline]
 pub fn defer_scope(body: impl FnOnce(&Defers)) {
     let d = Defers::inside(crate::sched::local(), #[cfg(not(go_recovers_by_unwinding))] false);
     d.local.defers.set(&d);
