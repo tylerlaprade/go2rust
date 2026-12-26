@@ -1,0 +1,13 @@
+true false
+true false
+Élan from élan Abc from abc
+Abc from Abc Abc
+één two
+#én #wo
+één 5
+één 3
+-bc from abc -bc from abc
+-bc from -bc -bc
+abc abc
+#bc #bc
+false false true true

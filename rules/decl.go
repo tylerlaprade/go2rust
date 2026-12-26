@@ -240,6 +240,8 @@ func (e *Emitter) bound(tp *types.TypeParam) string {
 	switch {
 	case e.isByteSeq(tp):
 		bs = append(bs, "GoBytes")
+	case isRuneSeq(tp):
+		bs = append(bs, "GoRunes")
 	case seqElem(tp) != nil:
 		// []T | [N]T | *[N]T: indexes and a length.
 		bs = append(bs, "gort::GoSeq<Elem = "+e.rustType(seqElem(tp))+">")
