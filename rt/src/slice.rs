@@ -74,6 +74,23 @@ pub(crate) const CLASS_TO_SIZE: [usize; 68] = [
     19072, 20480, 21760, 24576, 27264, 28672, 32768,
 ];
 
+static CLASS_BY_8: [u8; 129] = classes_of_steps(0, 8);
+static CLASS_BY_128: [u8; 249] = classes_of_steps(1024, 128);
+
+const fn classes_of_steps<const N: usize>(from: usize, step: usize) -> [u8; N] {
+    let mut classes = [0; N];
+    let mut class = 0;
+    let mut i = 0;
+    while i < N {
+        while CLASS_TO_SIZE[class] < from + i * step {
+            class += 1;
+        }
+        classes[i] = class as u8;
+        i += 1;
+    }
+    classes
+}
+
 /// runtime.roundupsize: the size Go's allocator gives a request of `size`
 /// bytes, which is what decides the capacity `append` grows a slice to.
 fn roundupsize(size: usize, noscan: bool) -> usize {
@@ -82,8 +99,8 @@ fn roundupsize(size: usize, noscan: bool) -> usize {
         if !noscan && req > 512 {
             req += 8;
         }
-        let class = CLASS_TO_SIZE.iter().copied().find(|&c| c >= req).unwrap_or(32768);
-        return class - (req - size);
+        let class = if req <= 1024 { CLASS_BY_8[req.div_ceil(8)] } else { CLASS_BY_128[(req - 1024).div_ceil(128)] };
+        return CLASS_TO_SIZE[class as usize] - (req - size);
     }
     let page = 8192;
     let r = req + page - 1;
@@ -125,6 +142,42 @@ pub fn grow_cap(new_len: usize, old_cap: usize, size: usize, noscan: bool) -> us
     }
     let mem = roundupsize(newcap.saturating_mul(size), noscan);
     mem / size
+}
+
+#[test]
+fn every_step_has_the_least_class_that_holds_it() {
+    let by_8 = CLASS_BY_8.iter().enumerate().map(|(i, &class)| (i * 8, class as usize));
+    let by_128 = CLASS_BY_128.iter().enumerate().map(|(i, &class)| (1024 + i * 128, class as usize));
+    for (size, class) in by_8.chain(by_128) {
+        assert!(CLASS_TO_SIZE[class] >= size && (class == 0 || CLASS_TO_SIZE[class - 1] < size), "{size} bytes in class {class}");
+    }
+}
+
+#[test]
+fn sizes_beside_a_step_round_up_to_go_s_sizes() {
+    for (size, without_pointers, with_pointers) in [
+        (0, 0, 0),
+        (1, 8, 8),
+        (8, 8, 8),
+        (9, 16, 16),
+        (512, 512, 512),
+        (513, 576, 568),
+        (568, 576, 568),
+        (569, 576, 632),
+        (1016, 1024, 1016),
+        (1017, 1024, 1144),
+        (1024, 1024, 1144),
+        (1025, 1152, 1144),
+        (1152, 1152, 1272),
+        (1153, 1280, 1272),
+        (28672, 28672, 32760),
+        (28673, 32768, 32760),
+        (32760, 32768, 32760),
+        (32761, 32768, 32768),
+        (32769, 40960, 40960),
+    ] {
+        assert_eq!((roundupsize(size, true), roundupsize(size, false)), (without_pointers, with_pointers), "{size} bytes");
+    }
 }
 
 impl<T> Slice<T> {
