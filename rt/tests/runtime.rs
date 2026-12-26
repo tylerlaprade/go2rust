@@ -1063,6 +1063,107 @@ mod signals_without_room {
     }
 }
 
+#[cfg(unix)]
+mod registers_a_signal_interrupts {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
+
+    pub const RUN: &str = "--collect-while-signals-arrive";
+    const TIMES: usize = 3000;
+
+    static HELD: AtomicBool = AtomicBool::new(false);
+    static COLLECTED: AtomicBool = AtomicBool::new(false);
+    static ENDED: AtomicBool = AtomicBool::new(false);
+    static HOLDER: AtomicUsize = AtomicUsize::new(0);
+
+    #[inline(never)]
+    fn object() -> (usize, gort::gc::Weak) {
+        let object = Box::into_raw(Box::new([7u64; 57])).cast::<u8>();
+        (!(object as usize), gort::gc::Weak::new(object))
+    }
+
+    #[inline(never)]
+    fn forget() {
+        std::hint::black_box(&mut [0u8; 4096]);
+        #[cfg(target_arch = "aarch64")]
+        unsafe {
+            std::arch::asm!(
+                "mov x0, xzr", "mov x1, xzr", "mov x2, xzr", "mov x3, xzr", "mov x4, xzr", "mov x5, xzr", "mov x6, xzr", "mov x7, xzr",
+                "mov x8, xzr", "mov x9, xzr", "mov x10, xzr", "mov x11, xzr", "mov x12, xzr", "mov x13, xzr", "mov x14, xzr", "mov x15, xzr",
+                "mov x16, xzr", "mov x17, xzr",
+                "movi v0.2d, #0", "movi v1.2d, #0", "movi v2.2d, #0", "movi v3.2d, #0", "movi v4.2d, #0", "movi v5.2d, #0", "movi v6.2d, #0", "movi v7.2d, #0", "movi v16.2d, #0", "movi v17.2d, #0", "movi v18.2d, #0", "movi v19.2d, #0", "movi v20.2d, #0", "movi v21.2d, #0", "movi v22.2d, #0", "movi v23.2d, #0", "movi v24.2d, #0", "movi v25.2d, #0", "movi v26.2d, #0", "movi v27.2d, #0", "movi v28.2d, #0", "movi v29.2d, #0", "movi v30.2d, #0", "movi v31.2d, #0",
+                clobber_abi("C"),
+            );
+        }
+        #[cfg(target_arch = "x86_64")]
+        unsafe {
+            std::arch::asm!(
+                "xor eax, eax", "xor ecx, ecx", "xor edx, edx", "xor r8d, r8d", "xor r9d, r9d", "xor r10d, r10d", "xor r11d, r11d",
+                "pxor xmm0, xmm0", "pxor xmm1, xmm1", "pxor xmm2, xmm2", "pxor xmm3, xmm3", "pxor xmm4, xmm4", "pxor xmm5, xmm5", "pxor xmm6, xmm6", "pxor xmm7, xmm7", "pxor xmm8, xmm8", "pxor xmm9, xmm9", "pxor xmm10, xmm10", "pxor xmm11, xmm11", "pxor xmm12, xmm12", "pxor xmm13, xmm13", "pxor xmm14, xmm14", "pxor xmm15, xmm15",
+                clobber_abi("C"),
+            );
+        }
+    }
+
+    #[inline(never)]
+    fn keep_an_object() -> bool {
+        HELD.store(false, SeqCst);
+        COLLECTED.store(false, SeqCst);
+        let (hidden, weak) = object();
+        forget();
+        let held: usize;
+        #[cfg(target_arch = "x86_64")]
+        unsafe {
+            std::arch::asm!(
+                "not rdi", "mov byte ptr [{held}], 1", "2:", "pause", "cmp byte ptr [{collected}], 0", "je 2b",
+                inout("rdi") hidden => held, held = in(reg) HELD.as_ptr(), collected = in(reg) COLLECTED.as_ptr(),
+            );
+        }
+        #[cfg(target_arch = "aarch64")]
+        unsafe {
+            std::arch::asm!(
+                "mvn x0, x0", "mov {seen:w}, #1", "strb {seen:w}, [{held}]", "2:", "yield", "ldrb {seen:w}, [{collected}]", "cbz {seen:w}, 2b",
+                inout("x0") hidden => held, seen = out(reg) _, held = in(reg) HELD.as_ptr(), collected = in(reg) COLLECTED.as_ptr(),
+            );
+        }
+        let kept = !weak.get().is_null();
+        std::hint::black_box(held);
+        kept
+    }
+
+    pub fn run() -> ! {
+        gort::gc::init();
+        gort::sched::run_main(|| {
+            HOLDER.store(unsafe { libc::pthread_self() } as usize, SeqCst);
+            let collector = gort::gc::spawn(1 << 20, || {
+                while !ENDED.load(SeqCst) {
+                    if HELD.swap(false, SeqCst) {
+                        gort::gc::collect();
+                        COLLECTED.store(true, SeqCst);
+                    }
+                    std::hint::spin_loop();
+                }
+            });
+            let sender = gort::gc::spawn(1 << 20, || {
+                while !ENDED.load(SeqCst) {
+                    unsafe { libc::pthread_kill(HOLDER.load(SeqCst) as libc::pthread_t, libc::SIGWINCH) };
+                    std::thread::sleep(std::time::Duration::from_micros(5));
+                }
+            });
+            let freed = (0..TIMES).filter(|_| !keep_an_object()).count();
+            ENDED.store(true, SeqCst);
+            collector.join();
+            sender.join();
+            println!("{freed} of {TIMES} freed");
+            std::process::exit((freed > 0) as i32)
+        })
+    }
+
+    pub fn stay() {
+        let out = std::process::Command::new(std::env::current_exe().unwrap()).arg(RUN).output().unwrap();
+        assert!(out.status.success(), "{:?}: {}{}", out.status, String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    }
+}
+
 fn a_product_in_a_sum_rounds_once_on_arm_only() {
     use gort::num::{arm_add_mul, arm_mul_add, arm_mul_sub, arm_sub_mul};
     use std::hint::black_box;
@@ -1080,13 +1181,17 @@ fn main() {
     if std::env::args().nth(1).as_deref() == Some(signals_without_room::RUN) {
         signals_without_room::run();
     }
+    #[cfg(unix)]
+    if std::env::args().nth(1).as_deref() == Some(registers_a_signal_interrupts::RUN) {
+        registers_a_signal_interrupts::run();
+    }
     let at_start = threads();
     gort::gc::init();
     threads_start_when_needed(at_start);
     let tests: &[(&str, fn())] = &[
         ("aligned_allocations_survive_neighbor_frees", aligned_allocations_survive_neighbor_frees),
         ("a_thread_that_ends_keeps_its_state_until_it_drops_it", a_thread_that_ends_keeps_its_state_until_it_drops_it),
-        ("arrays_larger_than_the_stack", arrays_larger_than_the_stack), ("append_with_spare_capacity", append_with_spare_capacity), ("append_shared_storage", append_shared_storage), ("grown_slices_are_zero_past_their_length", grown_slices_are_zero_past_their_length), ("collections_wait_for_as_much_garbage_as_gos", collections_wait_for_as_much_garbage_as_gos), ("dividing_by_constants_matches_the_processor", dividing_by_constants_matches_the_processor), ("copying_shared_storage", copying_shared_storage), ("profile_stacks_share_the_record", profile_stacks_share_the_record), ("switches_there_and_back", switches_there_and_back), ("thread_locals_hold_objects", thread_locals_hold_objects), #[cfg(target_os = "macos")] ("variadic_c_functions_get_their_arguments", variadic_c_functions_get_their_arguments), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("objects_held_only_in_vector_registers_stay", objects_held_only_in_vector_registers_stay), ("pointers_that_move_while_others_collect_stay", pointers_that_move_while_others_collect_stay), ("itabs", itabs), ("coroutines", coroutines), #[cfg(target_os = "linux")] ("signals_without_room_are_a_stack_overflow", signals_without_room::are_a_stack_overflow), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("threads_agree_on_a_methods_name", abi_data::threads_agree_on_a_methods_name), ("a_product_in_a_sum_rounds_once_on_arm_only", a_product_in_a_sum_rounds_once_on_arm_only), ("function_objects", function_objects), ("runtime_types_have_their_methods", runtime_types_have_their_methods), ("only_this_thread_rs_reaches_a_thread_directly", only_this_thread_rs_reaches_a_thread_directly), ("no_wait_hides_its_registers_from_the_collector", no_wait_hides_its_registers_from_the_collector), #[cfg(all(unix, target_arch = "x86_64"))] ("objects_held_only_below_the_stack_pointer_stay", objects_held_only_below_the_stack_pointer_stay), ("self_referring_generic_types_are_described", self_referring_generic_types_are_described), ("named_descriptors_keep_their_identity", named_descriptors_keep_their_identity), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
+        ("arrays_larger_than_the_stack", arrays_larger_than_the_stack), ("append_with_spare_capacity", append_with_spare_capacity), ("append_shared_storage", append_shared_storage), ("grown_slices_are_zero_past_their_length", grown_slices_are_zero_past_their_length), ("collections_wait_for_as_much_garbage_as_gos", collections_wait_for_as_much_garbage_as_gos), ("dividing_by_constants_matches_the_processor", dividing_by_constants_matches_the_processor), ("copying_shared_storage", copying_shared_storage), ("profile_stacks_share_the_record", profile_stacks_share_the_record), ("switches_there_and_back", switches_there_and_back), ("thread_locals_hold_objects", thread_locals_hold_objects), #[cfg(target_os = "macos")] ("variadic_c_functions_get_their_arguments", variadic_c_functions_get_their_arguments), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("objects_held_only_in_vector_registers_stay", objects_held_only_in_vector_registers_stay), #[cfg(unix)] ("objects_held_only_in_registers_a_signal_interrupts_stay", registers_a_signal_interrupts::stay), ("pointers_that_move_while_others_collect_stay", pointers_that_move_while_others_collect_stay), ("itabs", itabs), ("coroutines", coroutines), #[cfg(target_os = "linux")] ("signals_without_room_are_a_stack_overflow", signals_without_room::are_a_stack_overflow), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("threads_agree_on_a_methods_name", abi_data::threads_agree_on_a_methods_name), ("a_product_in_a_sum_rounds_once_on_arm_only", a_product_in_a_sum_rounds_once_on_arm_only), ("function_objects", function_objects), ("runtime_types_have_their_methods", runtime_types_have_their_methods), ("only_this_thread_rs_reaches_a_thread_directly", only_this_thread_rs_reaches_a_thread_directly), ("no_wait_hides_its_registers_from_the_collector", no_wait_hides_its_registers_from_the_collector), #[cfg(all(unix, target_arch = "x86_64"))] ("objects_held_only_below_the_stack_pointer_stay", objects_held_only_below_the_stack_pointer_stay), ("self_referring_generic_types_are_described", self_referring_generic_types_are_described), ("named_descriptors_keep_their_identity", named_descriptors_keep_their_identity), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
     thread_locals_hold_objects();
     let filter = std::env::args().nth(1).filter(|a| !a.starts_with('-'));
     let mut failed = 0;
