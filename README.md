@@ -142,7 +142,7 @@ Windows support is experimental. A call to `syscall.NewCallback` or
 stops the program without Go’s full report. A [nil pointer crash](https://github.com/tylerlaprade/go2rust/issues/729)
 omits Go’s signal line. On x64, a garbage
 collection can [pause for a fifth of a second](https://github.com/tylerlaprade/go2rust/issues/737)
-when more threads are busy than there are processors.
+when at least as many threads are busy as there are processors.
 
 ### Supported targets
 
