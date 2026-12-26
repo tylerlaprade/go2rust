@@ -529,20 +529,49 @@ impl WaitGroup {
     /// Go 1.25's wg.Go(f): runs f in a goroutine counted by the group.
     pub fn Go(w: Ptr<WaitGroup>, f: Func<dyn Fn() + Send + Sync>) {
         WaitGroup::Add(w.clone(), 1);
-        crate::func::go_spawn(move || {
+        crate::sched::spawn_from(crate::lines::StartedBy::WaitGroup, move || {
             crate::panic::recovering_defer_scope(|d| {
                 d.push_any(move || {
                     let x = crate::panic::recover_in_runtime();
                     if !x.is_nil() {
-                        crate::panic::go_panic(x)
+                        group_panics_(|| crate::panic::go_panic(x))
                     }
                     WaitGroup::Done(w)
                 });
-                f.get()()
+                group_calls_(f.get())
             })
         })
     }
 }
+macro_rules! calls_into_go {
+    ($($name:ident),* $(,)?) => {
+        $(
+            fn $name<R>(call: impl FnOnce() -> R) -> R {
+                call()
+            }
+        )*
+    };
+}
+calls_into_go!(
+    once_calls_,
+    once_func_calls_,
+    once_func_panics_,
+    once_func_runs_,
+    once_func_panics_again_,
+    once_value_calls_,
+    once_value_panics_,
+    once_value_runs_,
+    once_value_panics_again_,
+    once_values_calls_,
+    once_values_panics_,
+    once_values_runs_,
+    once_values_panics_again_,
+    pool_makes_,
+    map_ranges_,
+    group_calls_,
+    group_panics_,
+);
+
 // ---- Once.
 
 #[derive(Clone, Copy)]
@@ -573,7 +602,7 @@ impl Once {
             d.push_any(move || Mutex::Unlock(m));
             if done.load(SeqCst) == 0 {
                 d.push_any(move || atomic_word(crate::addr!(o.done.v), AtomicU32::from_ptr).store(1, SeqCst));
-                f.get()()
+                once_calls_(f.get())
             }
         })
     }
@@ -590,18 +619,17 @@ impl OnceCall {
         OnceCall { once: Ptr::new(Once::zero()), valid: Ptr::new(false), panicked: Ptr::new(Iface::zero()) }
     }
 
-    fn run(self, f: impl Fn() + Send + Sync + 'static) {
+    fn run(self, f: impl Fn() + Send + Sync + 'static, panics: fn(&dyn Fn())) {
         Once::Do(self.once, Func::from(move || {
             crate::panic::recovering_defer_scope(|d| {
                 d.push_any(move || {
                     self.panicked.store(crate::panic::recover_in_runtime());
-                    self.panic_unless_valid()
+                    panics(&|| self.panic_unless_valid())
                 });
                 f();
                 self.valid.store(true)
             })
         }));
-        self.panic_unless_valid()
     }
 
     fn panic_unless_valid(self) {
@@ -616,7 +644,8 @@ pub fn OnceFunc(f: Func<dyn Fn() + Send + Sync>) -> Func<dyn Fn() + Send + Sync>
     let once = OnceCall::new();
     Func::from(move || {
         let f = f.clone();
-        once.run(move || f.get()())
+        once_func_runs_(|| once.run(move || once_func_calls_(f.get()), |again| once_func_panics_(again)));
+        once_func_panics_again_(|| once.panic_unless_valid())
     })
 }
 
@@ -627,7 +656,8 @@ pub fn OnceValue<T: GoType + Clone + Zero + Send + Sync + 'static>(f: Func<dyn F
     Func::from(move || {
         let v = value.clone();
         let f = f.clone();
-        once.run(move || v.store(f.get()()));
+        once_value_runs_(|| once.run(move || v.store(once_value_calls_(f.get())), |again| once_value_panics_(again)));
+        once_value_panics_again_(|| once.panic_unless_valid());
         value.load()
     })
 }
@@ -639,7 +669,8 @@ pub fn OnceValues<A: GoType + Clone + Zero + Send + Sync + 'static, B: GoType + 
     Func::from(move || {
         let v = value.clone();
         let f = f.clone();
-        once.run(move || v.store(f.get()()));
+        once_values_runs_(|| once.run(move || v.store(once_values_calls_(f.get())), |again| once_values_panics_(again)));
+        once_values_panics_again_(|| once.panic_unless_valid());
         value.load()
     })
 }
@@ -706,7 +737,7 @@ impl Pool {
         if new.is_nil() {
             return Iface::zero();
         }
-        new.get()()
+        pool_makes_(new.get())
     }
 
     pub fn Put(p: Ptr<Pool>, x: Iface) {
@@ -838,11 +869,13 @@ impl Map {
             let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
             m.keys().into_iter().map(|k| (k.clone(), m.get(&k))).collect()
         };
-        for (k, v) in entries {
-            if !f.get()(k, v) {
-                break;
+        map_ranges_(|| {
+            for (k, v) in entries {
+                if !f.get()(k, v) {
+                    break;
+                }
             }
-        }
+        })
     }
 
     pub fn Clear(p: Ptr<Map>) {

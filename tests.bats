@@ -10643,6 +10643,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/pointer_nil_keeps_alias_goroutines"
 }
 
+@test "XFAIL: printed_stacks_have_every_frame_go_prints" {
+    run_xfail_test "tests/XFAIL/printed_stacks_have_every_frame_go_prints"
+}
+
 @test "XFAIL: println_of_type_parameters" {
     run_xfail_test "tests/XFAIL/println_of_type_parameters"
 }

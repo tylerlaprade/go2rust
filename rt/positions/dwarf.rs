@@ -1,4 +1,5 @@
-use crate::{CLOSURE, DEFER, EXIT, Index, METHOD, PANIC, Result};
+use crate::source::{FILES_CALLING_INTO_GO, call_into_go};
+use crate::{CALLS_GO, CLOSURE, Index, METHOD, Result};
 use gimli::{AttributeValue, Dwarf, EndianSlice, LittleEndian, Unit, constants as dw};
 use object::{Object, ObjectSection, ReadRef};
 use std::path::Path;
@@ -50,7 +51,7 @@ fn files<'a>(
         if let Some(n) = sources.files.get(&key) {
             *slot = *n;
         }
-        if key == "src/panic.rs" {
+        if FILES_CALLING_INTO_GO.contains(&key.as_str()) {
             *slot = usize::MAX;
         }
     }
@@ -134,12 +135,9 @@ pub fn read_unit<'a>(
         if let Some(attr) = named.attr_value(dw::DW_AT_name) {
             let name = dwarf.attr_string(named_in, attr)?;
             flags = match name.slice() {
-                b"run_defers" | b"run_defers_at_return" => DEFER,
-                n if n.starts_with(b"through_method<") => METHOD,
-                b"run_defers_panicking" => DEFER | PANIC,
-                b"run_defers_exiting" => DEFER | EXIT,
+                n if n.starts_with(b"through_method_<") => METHOD,
                 n if n.starts_with(b"{closure") => CLOSURE,
-                _ => 0,
+                n => std::str::from_utf8(n).ok().and_then(call_into_go).map_or(0, |i| CALLS_GO | i),
             };
         }
         let mut parent = 0;

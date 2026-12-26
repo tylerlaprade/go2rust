@@ -34,6 +34,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use crate::bubble::Bubble;
+use crate::lines::{Created, StartedBy};
 use crate::stack::{switch_to, Context, Stack};
 
 /// Goroutines that have started and not finished, main's included.
@@ -83,13 +84,14 @@ pub struct World {
     /// millisecond, so that a goroutine made ready need not wake it.
     watching: bool,
     monitored: bool,
+    last_id: u64,
 }
 
 // SAFETY: the goroutines the lock holds are touched only under it, or by
 // the worker that took one off the run queue.
 unsafe impl Send for World {}
 
-pub static WORLD: Mutex<World> = Mutex::new(World { waiting: None, ready: VecDeque::new(), timers: BinaryHeap::new(), workers: 0, starting: 0, idle: 0, taken: 0, shared: Vec::new(), watching: false, monitored: false });
+pub static WORLD: Mutex<World> = Mutex::new(World { waiting: None, ready: VecDeque::new(), timers: BinaryHeap::new(), workers: 0, starting: 0, idle: 0, taken: 0, shared: Vec::new(), watching: false, monitored: false, last_id: crate::lines::MAIN });
 
 /// The most workers the monitor starts, as gc limits a program's threads.
 const MAX_WORKERS: usize = 10_000;
@@ -665,8 +667,12 @@ pub fn do_spin() {
     }
 }
 
-/// `go f()`: starts a goroutine running `f`.
+#[track_caller]
 pub fn spawn(f: impl FnOnce() + Send + 'static) {
+    spawn_from(StartedBy::Statement(std::panic::Location::caller()), f)
+}
+
+pub(crate) fn spawn_from(by: StartedBy, f: impl FnOnce() + Send + 'static) {
     goroutine_started();
     let bubble = crate::bubble::current();
     if let Some(b) = bubble {
@@ -680,7 +686,13 @@ pub fn spawn(f: impl FnOnce() + Send + 'static) {
         goroutine_finished();
     });
     unsafe { (*gp).local.bubble.set(bubble) };
+    let created = Created { by, in_goroutine: local().id.get() };
     let mut g = lock();
+    g.last_id += 1;
+    unsafe {
+        (*gp).local.created.set(Some(created));
+        (*gp).local.id.set(g.last_id);
+    }
     start_monitor(&mut g);
     ready(&mut g, gp);
 }
@@ -967,8 +979,8 @@ pub struct Local {
     pub(crate) panics_on_fault: Cell<bool>,
     pub(crate) pending: Cell<Option<usize>>,
     pub(crate) armed: Cell<Option<(usize, crate::panic::Callee)>>,
-    /// Whether this is the main goroutine.
-    pub(crate) main: Cell<bool>,
+    pub(crate) id: Cell<u64>,
+    pub(crate) created: Cell<Option<crate::lines::Created>>,
     /// runtime/pprof's labels.
     pub(crate) labels: Cell<crate::mem::UPtr>,
     /// crypto/internal/fips140's service indicator.
@@ -986,7 +998,8 @@ impl Local {
             panics_on_fault: Cell::new(false),
             pending: Cell::new(None),
             armed: Cell::new(None),
-            main: Cell::new(false),
+            id: Cell::new(0),
+            created: Cell::new(None),
             labels: Cell::new(crate::mem::UPtr { p: std::ptr::null_mut() }),
             fips_indicator: Cell::new(0),
             fips_bypass: Cell::new(false),
@@ -1062,6 +1075,10 @@ this_thread! {
 /// gc's newcoro: a coroutine that will run `f` with itself once some
 /// goroutine first switches to it. It is collected with the last
 /// reference to it.
+fn coroutine_starts_(sequence: impl FnOnce()) {
+    sequence()
+}
+
 pub fn new_coro(f: impl FnOnce(&'static Coro) + Send + 'static) -> &'static Coro {
     let c: &'static Coro = Box::leak(Box::new(Coro { ctx: AtomicPtr::new(std::ptr::null_mut()), gp: AtomicPtr::new(std::ptr::null_mut()), own: AtomicPtr::new(std::ptr::null_mut()), exited: AtomicBool::new(false) }));
     let bubble = crate::bubble::current();
@@ -1070,7 +1087,7 @@ pub fn new_coro(f: impl FnOnce(&'static Coro) + Send + 'static) -> &'static Coro
     }
     let ctx = Context::later(move |_| {
         // As gc's corostart: Goexit too ends the coroutine.
-        crate::panic::run_goroutine(|| f(c));
+        crate::panic::run_goroutine(|| coroutine_starts_(|| f(c)));
         if let Some(b) = crate::bubble::current() {
             b.coroutines(-1);
         }
@@ -1083,7 +1100,15 @@ pub fn new_coro(f: impl FnOnce(&'static Coro) + Send + 'static) -> &'static Coro
         unreachable!("go2rust: an exited coroutine resumed")
     });
     let gp = Box::into_raw(Box::new(G { ctx, local: Local::new(), woken: false, idle: Cell::new(None) }));
-    unsafe { (*gp).local.bubble.set(bubble) };
+    let created = Created { by: StartedBy::Pull, in_goroutine: local().id.get() };
+    let mut g = lock();
+    g.last_id += 1;
+    unsafe {
+        (*gp).local.bubble.set(bubble);
+        (*gp).local.created.set(Some(created));
+        (*gp).local.id.set(g.last_id);
+    }
+    drop(g);
     c.own.store(gp, Ordering::Release);
     c.gp.store(gp, Ordering::Release);
     // SAFETY: the goroutine was just made.

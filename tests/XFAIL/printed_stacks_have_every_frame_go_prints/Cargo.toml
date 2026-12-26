@@ -1,0 +1,55 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/bytes",
+    "vendor/context",
+    "vendor/go2rust_stdlib_stubs",
+    "vendor/internal_bytealg",
+    "vendor/internal_race",
+    "vendor/internal_strconv",
+    "vendor/internal_stringslite",
+    "vendor/io",
+    "vendor/iter",
+    "vendor/math_bits",
+    "vendor/regexp",
+    "vendor/regexp_syntax",
+    "vendor/sort",
+    "vendor/strconv",
+    "vendor/strings",
+    "vendor/time",
+    "vendor/unicode",
+    "vendor/unicode_utf8",
+]
+
+[package]
+name = "printed_stacks_have_every_frame_go_prints"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "printed_stacks_have_every_frame_go_prints"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+bytes = { path = "vendor/bytes" }
+context = { path = "vendor/context" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
+internal_bytealg = { path = "vendor/internal_bytealg" }
+internal_race = { path = "vendor/internal_race" }
+internal_strconv = { path = "vendor/internal_strconv" }
+internal_stringslite = { path = "vendor/internal_stringslite" }
+io = { path = "vendor/io" }
+iter = { path = "vendor/iter" }
+math_bits = { path = "vendor/math_bits" }
+regexp = { path = "vendor/regexp" }
+regexp_syntax = { path = "vendor/regexp_syntax" }
+sort = { path = "vendor/sort" }
+strconv = { path = "vendor/strconv" }
+strings = { path = "vendor/strings" }
+time = { path = "vendor/time" }
+unicode = { path = "vendor/unicode" }
+unicode_utf8 = { path = "vendor/unicode_utf8" }

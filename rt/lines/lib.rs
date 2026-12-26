@@ -17,7 +17,7 @@ fn describes(table: &[u8], rust: &[u8]) -> bool {
 
 fn head(key: &str, current: bool) -> Vec<u8> {
     let mut head = vec![0; (8 - (12 + key.len()) % 8) % 8];
-    head.extend_from_slice(b"GOL4");
+    head.extend_from_slice(b"GOL5");
     head.extend_from_slice(&u32::from(current).to_le_bytes());
     head.extend_from_slice(&(key.len() as u32).to_le_bytes());
     head.extend_from_slice(key.as_bytes());
@@ -58,7 +58,7 @@ mod tests {
     use super::*;
 
     fn table_of(rust: &[u8]) -> Vec<u8> {
-        [b"GOL4".as_slice(), &fnv1a_without_carriage_returns(rust).to_le_bytes(), b"the rest"].concat()
+        [b"GOL5".as_slice(), &fnv1a_without_carriage_returns(rust).to_le_bytes(), b"the rest"].concat()
     }
 
     #[test]
@@ -69,7 +69,7 @@ mod tests {
         for moved in [b"\nfn f() {}\nfn g() {}\n".as_slice(), b"fn f() {}fn\n g() {}\n", b""] {
             assert!(!describes(&table, moved));
         }
-        assert!(!describes(b"GOL4", b""));
+        assert!(!describes(b"GOL5", b""));
     }
 
     #[test]

@@ -266,7 +266,7 @@ pub trait Framed<C> {
 }
 
 #[inline]
-fn through_method<R>(call: impl FnOnce() -> R) -> R {
+fn through_method_<R>(call: impl FnOnce() -> R) -> R {
     call()
 }
 
@@ -291,7 +291,7 @@ macro_rules! from_arity {
 
             #[allow(non_snake_case)]
             fn through(frame: Frame, c: C) -> Self {
-                Self::named_for::<_, C>(frame, move |$($a: $a),*| through_method(|| c($($a),*)))
+                Self::named_for::<_, C>(frame, move |$($a: $a),*| through_method_(|| c($($a),*)))
             }
         }
         impl<R $(, $a)*> Func<dyn Fn($($a),*) -> R + Send + Sync>
@@ -387,6 +387,7 @@ from_arity!(A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12, A13, A14, A15, A1
 from_arity!(A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12, A13, A14, A15, A16, A17, A18, A19, A20, A21, A22, A23, A24, A25, A26, A27, A28, A29, A30, A31, A32);
 
 /// `go f(...)`: runs `f` on a goroutine of its own.
+#[track_caller]
 pub fn go_spawn(f: impl FnOnce() + Send + 'static) {
     crate::sched::spawn(f)
 }

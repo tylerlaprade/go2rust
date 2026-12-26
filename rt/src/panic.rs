@@ -232,7 +232,7 @@ pub(crate) fn faulted(fault: Fault) -> ! {
     }
     start_crash();
     crate::print::flush_stdout();
-    eprintln!("unexpected fault address {:#x}\nfatal error: fault\n{}\n{}", fault.address, Signal::Fault(fault).line(), crate::lines::traceback(&crate::lines::stack()));
+    eprintln!("unexpected fault address {:#x}\nfatal error: fault\n{}\n{}", fault.address, Signal::Fault(fault).line(), crate::lines::traceback_with_the_runtime());
     finish_crash()
 }
 
@@ -317,7 +317,7 @@ fn panics<R>(f: impl FnOnce(&RefCell<Vec<Panicking>>) -> R) -> R {
 }
 
 /// The panic, by its index in the goroutine's panics, whose deferred
-/// call the runner is making: set for each call run_defers_panicking
+/// call the runner is making: set for each call run_defers_panicking_
 /// makes.
 fn pending<R>(f: impl FnOnce(&Cell<Option<usize>>) -> R) -> R {
     f(&crate::sched::local().pending)
@@ -915,17 +915,17 @@ fn run_deferred_calls(panic: usize) -> Option<usize> {
 }
 
 #[inline(never)]
-fn run_defers_panicking(panic: usize) -> Option<usize> {
+fn run_defers_panicking_(panic: usize) -> Option<usize> {
     run_deferred_calls(panic)
 }
 
 #[inline(never)]
-fn run_defers_exiting(panic: usize) {
+fn run_defers_exiting_(panic: usize) {
     run_deferred_calls(panic);
 }
 
 fn start_panic(value: Iface) -> ! {
-    match run_defers_panicking(Panicking::begin(value, false)) {
+    match run_defers_panicking_(Panicking::begin(value, false)) {
         Some(depth) => return_from(depth),
         None => die(),
     }
@@ -1018,12 +1018,12 @@ pub(crate) fn recover_in_runtime() -> Iface {
 pub fn goexit() -> ! {
     let at = innermost();
     let panic = Panicking::begin(Iface::zero(), true);
-    let mut r = catch(|| run_defers_exiting(panic));
+    let mut r = catch(|| run_defers_exiting_(panic));
     while let Err(p) = r {
         r = match p.downcast::<Unwinding>() {
             Ok(u) if matches!(*u, Unwinding::BackToGoexit { panic: p } if p == panic) => {
                 set_innermost(at);
-                catch(|| run_defers_exiting(panic))
+                catch(|| run_defers_exiting_(panic))
             }
             Ok(u) => resume_unwind(u),
             Err(p) => {
@@ -1119,7 +1119,7 @@ fn die() -> ! {
         s.extend_from_slice(signal.line().as_bytes());
     }
     s.push(b'\n');
-    s.extend_from_slice(crate::lines::traceback(&crate::lines::stack()).as_bytes());
+    s.extend_from_slice(crate::lines::traceback().as_bytes());
     crate::print::flush_stdout();
     let _ = std::io::stderr().write_all(&s);
     finish_crash()

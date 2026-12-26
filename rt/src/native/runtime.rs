@@ -841,7 +841,7 @@ pub fn Callers(skip: isize, pc: crate::slice::Slice<Uintptr>) -> isize {
     if frames.is_empty() {
         return 0;
     }
-    let callers = crate::lines::GoFrame { function: "runtime.Callers", file: runtime_file("extern.go"), line: crate::lines::go_line(env!("GO2RUST_CALLERS_LINE")) };
+    let callers = crate::lines::GoFrame { function: "runtime.Callers", file: runtime_file("extern.go"), line: crate::lines::go_line(env!("GO2RUST_CALLERS_LINE")), takes_arguments: true };
     frames.insert(0, callers);
     let mut n = 0;
     for f in frames.into_iter().skip(skip.max(0) as usize) {
@@ -923,7 +923,7 @@ fn frame_at(Uintptr(pc): Uintptr) -> Option<Frame> {
 
 /// The goroutine's stack as Go prints it, as much as fits in buf.
 pub fn Stack(buf: crate::slice::Slice<u8>, _all: bool) -> isize {
-    let text = crate::lines::traceback(&crate::lines::stack());
+    let text = crate::lines::traceback();
     let src = crate::slice::Slice::from(text.into_bytes());
     crate::slice::copy(&buf, &src)
 }

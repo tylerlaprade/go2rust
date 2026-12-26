@@ -264,6 +264,26 @@ func TestALineTableIsMadeAgainWhenItsGoFileMoves(t *testing.T) {
 	}
 }
 
+func TestALineTableIsMadeAgainWhenOnlyTheTableChanges(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{"lib.rs": "pub fn f() {}\n"}
+	var tables [][]byte
+	for _, takesArguments := range []bool{false, true} {
+		lines := map[string]*fileLines{"lib.rs": {goFile: "/go/src/p/p.go", funcs: []string{"p.f"}, rust: []string{"f"}, takesArguments: []bool{takesArguments}, files: []string{"/go/src/p/p.go"}}}
+		if err := writeRust(dir, "lib.rs", files, lines, "[package]\n", nil, formatterProgram{version: "none"}, nil); err != nil {
+			t.Fatal(err)
+		}
+		table, err := os.ReadFile(filepath.Join(dir, "lib.lines"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		tables = append(tables, table)
+	}
+	if bytes.Equal(tables[0], tables[1]) {
+		t.Error("the table of a function that now takes arguments was left as it was")
+	}
+}
+
 func TestTheTranslationPlanIsWhatIsTranslated(t *testing.T) {
 	for _, program := range []string{"one", "two"} {
 		translators, _, err := planForTargets(reuseProgram(t, program), "", filepath.Join(t.TempDir(), "cache"), everyTarget)

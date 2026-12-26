@@ -540,8 +540,7 @@ func writeRust(dir, rootFile string, files map[string]string, lines map[string]*
 	for _, name := range names {
 		table := lines[name]
 		made[name] = fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join([]string{
-			tableFormat, formatter.version, filepath.Base(dir), table.goFile,
-			strings.Join(table.funcs, "\x00"), strings.Join(table.rust, "\x00"), strings.Join(table.files, "\x00"),
+			tableFormat, formatter.version, filepath.Base(dir), fmt.Sprintf("%#v", *table),
 			files[name],
 		}, "\n"))))
 		tableName := filepath.Base(tablePath(name))

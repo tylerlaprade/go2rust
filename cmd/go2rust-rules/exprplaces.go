@@ -133,17 +133,18 @@ func (g *goFuncs) expressionPlace(fset *token.FileSet, pos token.Pos, around pla
 	at := fset.Position(pos)
 	p := place{line: uint32(at.Line), fn: around.fn, file: fl.file(lineFile(at.Filename, fl.goFile))}
 	if around == nowhere {
-		p.fn = fl.function(g.initializer, "")
+		p.fn = fl.function(g.initializer, "", false)
 	}
 	return p
 }
 
-func (fl *fileLines) function(name, rust string) uint16 {
+func (fl *fileLines) function(name, rust string, takesArguments bool) uint16 {
 	i := slices.Index(fl.funcs, name)
 	if i < 0 {
 		i = len(fl.funcs)
 		fl.funcs = append(fl.funcs, name)
 		fl.rust = append(fl.rust, rust)
+		fl.takesArguments = append(fl.takesArguments, takesArguments)
 	}
 	return uint16(i)
 }

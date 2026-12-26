@@ -28,6 +28,18 @@ func RangesOverFunc(info *types.Info, s *ast.RangeStmt) bool {
 	return ok
 }
 
+func YieldedValues(info *types.Info, s *ast.RangeStmt) int {
+	sequence, ok := core(info.TypeOf(s.X)).(*types.Signature)
+	if !ok {
+		return 0
+	}
+	yield, ok := core(sequence.Params().At(0).Type()).(*types.Signature)
+	if !ok {
+		return 0
+	}
+	return yield.Params().Len()
+}
+
 func placed(p token.Pos, rust string) string {
 	if !p.IsValid() || isSimple(rust) {
 		return rust
