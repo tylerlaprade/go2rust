@@ -129,8 +129,52 @@ impl Thread {
     pub fn detach(self) {}
 }
 
-pub(crate) fn turn_off_priority_boosts() {
+pub(crate) fn prepare_process() {
+    prevent_error_dialogs();
+    long_paths_work();
     unsafe { SetProcessPriorityBoost(GetCurrentProcess(), 1) };
+}
+
+fn prevent_error_dialogs() {
+    use windows_sys::Win32::System::Diagnostics::Debug::{GetErrorMode, SetErrorMode, SEM_FAILCRITICALERRORS, SEM_NOGPFAULTERRORBOX, SEM_NOOPENFILEERRORBOX};
+    use windows_sys::Win32::System::ErrorReporting::{WerGetFlags, WerSetFlags, WER_FAULT_REPORTING_NO_UI};
+    unsafe {
+        SetErrorMode(GetErrorMode() | SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
+        let mut flags = 0;
+        WerGetFlags(GetCurrentProcess(), &mut flags);
+        WerSetFlags(flags | WER_FAULT_REPORTING_NO_UI);
+    }
+}
+
+pub(crate) fn long_paths_work() -> bool {
+    use windows_sys::Win32::System::SystemInformation::OSVERSIONINFOW;
+    #[link(name = "ntdll")]
+    unsafe extern "system" {
+        fn RtlGetVersion(info: *mut OSVERSIONINFOW) -> i32;
+        fn RtlGetCurrentPeb() -> *mut PEB;
+    }
+    const FIRST_BUILD: (u32, u32, u32) = (10, 0, 15063);
+    const IS_LONG_PATH_AWARE_PROCESS: u8 = 0x80;
+    static WORK: OnceLock<bool> = OnceLock::new();
+    *WORK.get_or_init(|| unsafe {
+        let mut info = OSVERSIONINFOW { dwOSVersionInfoSize: std::mem::size_of::<OSVERSIONINFOW>() as u32, ..Default::default() };
+        RtlGetVersion(&mut info);
+        let work = (info.dwMajorVersion, info.dwMinorVersion, info.dwBuildNumber) >= FIRST_BUILD;
+        if work {
+            (*RtlGetCurrentPeb()).Reserved2[0] |= IS_LONG_PATH_AWARE_PROCESS;
+        }
+        work
+    })
+}
+
+pub(crate) fn usable_cpus() -> isize {
+    let (mut own, mut all) = (0, 0);
+    let known = unsafe { GetProcessAffinityMask(GetCurrentProcess(), &mut own, &mut all) } != 0;
+    if known && own != 0 {
+        own.count_ones() as isize
+    } else {
+        std::thread::available_parallelism().map_or(1, |n| n.get() as isize)
+    }
 }
 
 pub(crate) fn report_out_of_memory() {
@@ -195,7 +239,9 @@ impl Alarm {
 
     pub(crate) fn wait<'a, T>(&self, lock: &'a Mutex<T>, held: MutexGuard<'a, T>, longest: Option<Duration>) -> MutexGuard<'a, T> {
         let (event, timer) = self.0.get_or_init(|| unsafe {
-            (owned(CreateEventW(null(), 0, 0, null())), owned(CreateWaitableTimerExW(null(), null(), CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS)))
+            let event = owned(CreateEventW(null(), 0, 0, null()));
+            ring_when_the_computer_wakes(event.as_raw_handle());
+            (event, owned(CreateWaitableTimerExW(null(), null(), CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS)))
         });
         let handles = [event.as_raw_handle(), timer.as_raw_handle()];
         if let Some(d) = longest {
@@ -207,6 +253,31 @@ impl Alarm {
         let result = unsafe { WaitForMultipleObjects(count, handles.as_ptr(), 0, INFINITE) };
         assert!(result < count, "go2rust: timer wait failed");
         lock.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+unsafe extern "system" fn computer_woke(event: *const c_void, _: u32, _: *const c_void) -> u32 {
+    SetEvent(event.cast_mut());
+    0
+}
+
+fn ring_when_the_computer_wakes(event: HANDLE) {
+    use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32};
+    use windows_sys::Win32::System::Power::DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS;
+    type Register = unsafe extern "system" fn(u32, *const DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS, *mut *mut c_void) -> u32;
+    const DEVICE_NOTIFY_CALLBACK: u32 = 2;
+    unsafe {
+        let library = LoadLibraryExW(windows_sys::w!("powrprof.dll"), null_mut(), LOAD_LIBRARY_SEARCH_SYSTEM32);
+        if library.is_null() {
+            return;
+        }
+        let Some(register) = GetProcAddress(library, windows_sys::s!("PowerRegisterSuspendResumeNotification")) else {
+            return;
+        };
+        let register: Register = std::mem::transmute(register);
+        let parameters = DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS { Callback: Some(computer_woke), Context: event };
+        let mut registration = null_mut();
+        register(DEVICE_NOTIFY_CALLBACK, &parameters, &mut registration);
     }
 }
 
@@ -278,4 +349,19 @@ fn console_replaces_each_invalid_byte_and_redirection_preserves_it() {
     out.clear();
     write_bytes(&mut out, false, input).unwrap();
     assert_eq!(out, input);
+}
+
+#[test]
+fn a_waking_computer_ends_a_long_wait() {
+    static ALARM: Alarm = Alarm::new();
+    static LOCK: Mutex<()> = Mutex::new(());
+    let waiter = std::thread::spawn(|| drop(ALARM.wait(&LOCK, LOCK.lock().unwrap(), Some(Duration::from_secs(3600)))));
+    let event = loop {
+        if let Some((event, _)) = ALARM.0.get() {
+            break event;
+        }
+        std::thread::yield_now();
+    };
+    unsafe { computer_woke(event.as_raw_handle(), 0, null()) };
+    waiter.join().unwrap();
 }

@@ -38,6 +38,12 @@ pub fn threads() -> std::collections::BTreeSet<u32> {
 
 pub fn child() {
     let arg = std::env::args().nth(1);
+    if arg.as_deref() == Some("one-processor") {
+        use windows_sys::Win32::System::Threading::{GetCurrentProcess, SetProcessAffinityMask};
+        assert_ne!(unsafe { SetProcessAffinityMask(GetCurrentProcess(), 1) }, 0);
+        assert_eq!(gort::native::runtime::NumCPU(), 1);
+        std::process::exit(0);
+    }
     if arg.as_deref() == Some("io-deadline") {
         use gort::native::internal_poll::*;
         use std::os::windows::fs::OpenOptionsExt;
@@ -87,6 +93,21 @@ pub fn threads_get_no_priority_boosts() {
     let mut off = 0;
     assert_ne!(unsafe { GetProcessPriorityBoost(GetCurrentProcess(), &mut off) }, 0);
     assert_ne!(off, 0, "Go turns priority boosts off; with them on, each thread the collector resumes can take the collecting thread's processor for a whole time slice");
+}
+
+pub fn crashes_open_no_dialogs() {
+    use windows_sys::Win32::System::Diagnostics::Debug::{GetErrorMode, SEM_FAILCRITICALERRORS, SEM_NOGPFAULTERRORBOX, SEM_NOOPENFILEERRORBOX};
+    use windows_sys::Win32::System::ErrorReporting::{WerGetFlags, WER_FAULT_REPORTING_NO_UI};
+    use windows_sys::Win32::System::Threading::GetCurrentProcess;
+    let modes = SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX;
+    assert_eq!(unsafe { GetErrorMode() } & modes, modes);
+    let mut flags = 0;
+    assert_eq!(unsafe { WerGetFlags(GetCurrentProcess(), &mut flags) }, 0);
+    assert_ne!(flags & WER_FAULT_REPORTING_NO_UI, 0);
+}
+
+pub fn only_usable_processors_count() {
+    check_child("one-processor", 0, "");
 }
 
 pub fn first_io_deadline() {

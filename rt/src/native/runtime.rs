@@ -16,6 +16,10 @@ fn ncpu() -> isize {
     *NCPU.get_or_init(usable_cpus)
 }
 
+#[cfg(windows)]
+use crate::platform::usable_cpus;
+
+#[cfg(unix)]
 fn usable_cpus() -> isize {
     std::thread::available_parallelism().map_or(1, |n| n.get() as isize)
 }

@@ -1197,7 +1197,11 @@ func fitsInt64(v constant.Value) bool {
 }
 
 func runtimeVariable(v *types.Var) bool {
-	return v.Pkg().Path() == "os" && v.Name() == "executablePath"
+	switch v.Pkg().Path() + "." + v.Name() {
+	case "os.executablePath", "internal/syscall/windows.CanUseLongPaths":
+		return true
+	}
+	return false
 }
 
 func NativePackage(path string) bool {

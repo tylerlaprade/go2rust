@@ -1,0 +1,14 @@
+home <nil>
+make <nil>
+write <nil>
+read deep <nil>
+missing true
+resolve top <nil>
+resolve deep 366 <nil>
+enter <nil>
+write here <nil>
+where ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff <nil>
+list [- file.txt - here.txt] <nil>
+leave <nil>
+remove <nil>
+gone true

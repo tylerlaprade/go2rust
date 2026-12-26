@@ -10427,6 +10427,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/os_link_paths_goroutines"
 }
 
+@test "XFAIL: os_long_paths" {
+    run_xfail_test "tests/XFAIL/os_long_paths"
+}
+
 @test "XFAIL: os_lookup_env_non_utf8" {
     run_xfail_test "tests/XFAIL/os_lookup_env_non_utf8"
 }

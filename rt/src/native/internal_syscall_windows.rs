@@ -10,6 +10,10 @@ pub fn GetSystemDirectory() -> GoString {
     GoString::from_vec(buf)
 }
 
+pub fn CanUseLongPaths() -> bool {
+    crate::platform::long_paths_work()
+}
+
 pub fn QueryPerformanceCounter() -> i64 {
     let mut counter = 0;
     assert_ne!(unsafe { Performance::QueryPerformanceCounter(&mut counter) }, 0);

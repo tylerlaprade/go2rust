@@ -166,7 +166,7 @@ pub fn init() {
         #[cfg(windows)]
         {
             crate::platform::report_out_of_memory();
-            crate::platform::turn_off_priority_boosts();
+            crate::platform::prepare_process();
         }
         GC_set_warn_proc(no_warning);
         #[cfg(unix)]
