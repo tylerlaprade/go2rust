@@ -6,11 +6,12 @@ import re
 import subprocess
 import sys
 from collections import Counter
+from difflib import unified_diff
 from typing import TYPE_CHECKING
 
 import random_statements
 from choices import Choices
-from rules_order import REPO, build, prepare, run
+from rules_order import REPO, build, failure, matches_go, prepare, printed, run
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -341,13 +342,19 @@ def same_lines(name: str, text: str, translator: Path, work: Path, seed: int) ->
     truth, built = build(name, text, translator, work)
     unoptimized = truth.with_stem(f"{truth.stem}-unoptimized")
     run(["go", "build", "-gcflags=-N", "-o", unoptimized, "."], work / "go" / name)
-    want, got, slow = (run([exe], exe.parent) for exe in (truth, built, unoptimized))
-    counts, wrong = compare(want, got, slow)
-    print(f"{name}: {dict(counts)}", flush=True)
-    for line in wrong[:20]:
-        print(f"  {line}")
+    got = run([built], built.parent)
+    counts: Counter[str] = Counter()
+
+    def problems() -> list[str]:
+        go, slow = printed(truth), printed(unoptimized)
+        found, wrong = compare(go.stdout, got, slow.stdout)
+        counts.clear()
+        counts.update(found)
+        print(f"{name}: {dict(counts)}", flush=True)
+        return failure(go) + failure(slow) + wrong[:20]
+
     return (
-        not wrong
+        matches_go(name, problems, os.environ)
         and counts["same"] > 0
         and few_unknown(counts["unknown"] / sum(counts.values()), os.name, seed)
         and counts["reordered"] <= MOST_REORDERED * sum(counts.values())
@@ -429,9 +436,14 @@ def wrapped_crash(translator: Path, work: Path) -> bool:
     source = REPO / "tools/testdata/wrapped/main.go"
     text = source.read_text(encoding="utf-8")
     truth, built = build("wrapped", text, translator, work)
-    problems = crash_line_problems(printed(truth).stderr, printed(built).stderr)
-    print(f"wrapped: {'; '.join(problems) or 'right'}", flush=True)
-    return not problems
+    report = printed(built).stderr
+    right = matches_go(
+        "wrapped",
+        lambda: crash_line_problems(printed(truth).stderr, report),
+        os.environ,
+    )
+    print(f"wrapped: {'right' if right else 'WRONG'}", flush=True)
+    return right
 
 
 def cargo(
@@ -452,8 +464,25 @@ def cargo(
     return done
 
 
-def printed(exe: Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run([exe], capture_output=True, encoding="utf-8", check=False)
+def output_problems(
+    go: subprocess.CompletedProcess[str], rust: subprocess.CompletedProcess[str]
+) -> list[str]:
+    problems = []
+    if go.returncode != rust.returncode:
+        problems.append(
+            f"Go ended with status {go.returncode}, Rust with {rust.returncode}"
+        )
+    if GO_LINE.search(go.stdout) is None:
+        problems.append("Go printed no line of the program")
+    difference = unified_diff(
+        go.stdout.split("\n"), rust.stdout.split("\n"), "Go", "Rust", "", "", 0, ""
+    )
+    return problems + list(difference)
+
+
+def same_output(name: str, truth: Path, exe: Path) -> bool:
+    rust = printed(exe)
+    return matches_go(name, lambda: output_problems(printed(truth), rust), os.environ)
 
 
 def without_flags() -> bool:
@@ -471,16 +500,11 @@ def without_flags() -> bool:
     for name, source in sources.items():
         text = source.read_text(encoding="utf-8")
         truth, built = build(name, text, translator, work)
-        want = printed(truth).stdout
         folder = work / "rust" / name
         done = cargo([*install, folder], work, CARGO_TARGET_DIR=str(work / "target"))
         there = installed / "bin" / f"{name}{suffix}"
         for way, exe in {"in its folder": built, "installed": there}.items():
-            right = (
-                done.returncode == 0
-                and GO_LINE.search(want) is not None
-                and printed(exe).stdout == want
-            )
+            right = done.returncode == 0 and same_output(f"{name} {way}", truth, exe)
             print(f"{name} {way}: {'right' if right else 'WRONG'}", flush=True)
             good = good and right
     if os.name == "nt":

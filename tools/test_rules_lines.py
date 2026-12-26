@@ -1,4 +1,5 @@
 import unittest
+from subprocess import CompletedProcess
 
 import random_statements
 import rules_lines as lines
@@ -52,6 +53,23 @@ class LineTests(unittest.TestCase):
         for rust in ["", go + go]:
             with self.subTest(rust=rust):
                 self.assertTrue(lines.compare(go, rust)[1])
+
+    def test_a_different_output_or_status_is_a_problem(self) -> None:
+        good = "main.go:12 a\nmain.go:14 b\n"
+        for go, rust, status, right in [
+            (good, good, 0, True),
+            (good, good.replace("14", "15"), 0, False),
+            (good, good + good, 0, False),
+            (good, good[:-1], 0, False),
+            (good, good, 2, False),
+            ("", "", 0, False),
+        ]:
+            with self.subTest(go=go, rust=rust, status=status):
+                problems = lines.output_problems(
+                    CompletedProcess(["go"], 0, go, ""),
+                    CompletedProcess(["rust"], status, rust, ""),
+                )
+                self.assertEqual(not problems, right)
 
     def test_seed_reproduces_the_program(self) -> None:
         self.assertEqual(lines.program(5, 20), lines.program(5, 20))

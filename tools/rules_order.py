@@ -10,10 +10,15 @@ import sys
 import tempfile
 from itertools import zip_longest
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping
 
 REPO = Path(__file__).resolve().parent.parent
 SHARDS = 3
 BUILD_SECONDS = 1800
+GO_TRIES = 5
 PROGRAMS = [f"{mode}{shard}" for mode in ("shared", "plain") for shard in range(SHARDS)]
 
 OPERANDS = {
@@ -457,21 +462,57 @@ def build(name: str, text: str, translator: Path, work: Path) -> tuple[Path, Pat
     return truth, built
 
 
+def printed(exe: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [exe], capture_output=True, encoding="utf-8", timeout=300, check=False
+    )
+
+
+def failure(go: subprocess.CompletedProcess[str]) -> list[str]:
+    if go.returncode == 0 and not go.stderr:
+        return []
+    return [f"Go ended with status {go.returncode}:\n{go.stderr[-4000:]}"]
+
+
+def matches_go(
+    name: str,
+    compare_with_new_go_run: Callable[[], list[str]],
+    settings: Mapping[str, str],
+) -> bool:
+    tries = GO_TRIES if settings.get("GO2RUST_NATIVE_GO") == "unreliable" else 1
+    for attempt in range(1, tries + 1):
+        problems = compare_with_new_go_run()
+        if not problems:
+            return True
+        print(f"{name}: differs from run {attempt} of {tries} of Go", flush=True)
+        for problem in problems:
+            print(f"  {problem}", flush=True)
+    return False
+
+
 def differs(
     name: str, cases: list[tuple[str, str]], translator: Path, work: Path
 ) -> bool:
     truth, built = build(name, program(cases), translator, work)
-    want, got = (results(run([exe], exe.parent)) for exe in (truth, built))
-    different = [
-        (w, g) for w, g in zip_longest(want, got, fillvalue="not run") if w != g
-    ]
-    print(
-        f"{name}: {len(want)} statements, {len(got)} ran, {len(different)} differ",
-        flush=True,
-    )
-    for w, g in different:
-        print(f"  Go    {w}\n  Rust  {g}")
-    return not want or len(want) != len(cases) or bool(different)
+    got = results(run([built], built.parent))
+
+    def problems() -> list[str]:
+        go = printed(truth)
+        want = results(go.stdout)
+        different = [
+            f"Go    {w}\n  Rust  {g}"
+            for w, g in zip_longest(want, got, fillvalue="not run")
+            if w != g
+        ]
+        print(
+            f"{name}: {len(want)} statements, {len(got)} ran, {len(different)} differ",
+            flush=True,
+        )
+        if len(want) != len(cases):
+            different.append(f"Go ran {len(want)} of {len(cases)} statements")
+        return failure(go) + different
+
+    return not matches_go(name, problems, os.environ)
 
 
 def prepare(folder: str) -> tuple[Path, Path]:
