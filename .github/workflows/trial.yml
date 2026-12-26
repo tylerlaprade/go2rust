@@ -1,0 +1,31 @@
+name: Affinity trial
+on:
+  push:
+    branches: [trial-affinity]
+jobs:
+  stack:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: Affinity compared with Go
+        if: runner.os == 'Windows'
+        shell: bash {0}
+        run: |
+          T=$(cygpath -m "$RUNNER_TEMP")
+          go build -o "$T/rules.exe" ./cmd/go2rust-rules || echo "RESULT translator failed"
+          (cd trial/affinity && go build -o "$T/affinity.go.exe" .) || echo "RESULT affinity go failed"
+          "$T/rules.exe" -targets "windows/$(go env GOARCH)" -runtime "$PWD/rt" -cache "$T/cache" trial/affinity "$T/affinity" 2>&1 | tail -5 | sed 's/^/RESULT /'
+          (cd "$T/affinity" && CARGO_TARGET_DIR="$T/t" cargo build -q --release 2>&1 | grep -A9 '^error' | head -40 | sed 's/^/RESULT /')
+          for i in 1 2; do
+            "$T/affinity.go.exe" > "$T/go.txt" 2>&1; echo "RESULT affinity go exit $?"
+            "$T/t/release/affinity.exe" > "$T/rs.txt" 2>&1; echo "RESULT affinity rust exit $?"
+            sed 's/^/RESULT go: /' "$T/go.txt"
+            if diff "$T/go.txt" "$T/rs.txt" > "$T/diff"; then echo "RESULT affinity same"; else echo "RESULT affinity DIFFERS"; sed 's/^/RESULT /' "$T/diff"; fi
+          done
