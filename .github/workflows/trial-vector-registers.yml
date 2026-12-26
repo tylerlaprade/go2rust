@@ -1,0 +1,33 @@
+name: Trial vector registers
+
+on:
+  push:
+    branches: [trial-vector-registers]
+
+jobs:
+  registers:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-latest, ubuntu-latest, ubuntu-24.04-arm, windows-2022, windows-11-arm]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        env:
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: core.symlinks
+          GIT_CONFIG_VALUE_0: "true"
+      - uses: ./.github/actions/rules-setup
+      - name: Debug
+        run: cd rt && cargo test --test runtime -- held_only_in_vector
+      - name: Release
+        if: ${{ !cancelled() }}
+        run: cd rt && cargo test --release --test runtime -- held_only_in_vector
+      - name: Pointers that move
+        if: ${{ !cancelled() }}
+        run: cd rt && cargo test --release --test runtime -- pointers_that_move
