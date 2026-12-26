@@ -144,32 +144,54 @@ pub fn shift_count(s: i64) -> u64 {
     s as u64
 }
 
-/// Float to integer conversions as Go on amd64 does them: a value out of
-/// range, or NaN, is the most negative integer.
 macro_rules! float_to_int {
-    ($name:ident, $f:ty, $i:ty) => {
+    ($f:ty, $to_i32:ident, $to_i64:ident, $to_u64:ident, $load:ident, $cvtt_i32:ident, $cvtt_i64:ident) => {
+        #[cfg(target_arch = "x86_64")]
         #[inline]
-        pub fn $name(x: $f) -> $i {
-            if x.is_nan() || x >= -(<$i>::MIN as $f) || x < <$i>::MIN as $f {
-                <$i>::MIN
+        pub fn $to_i32(x: $f) -> i32 {
+            use std::arch::x86_64::*;
+            unsafe { $cvtt_i32($load(x)) }
+        }
+
+        #[cfg(target_arch = "x86_64")]
+        #[inline]
+        pub fn $to_i64(x: $f) -> i64 {
+            use std::arch::x86_64::*;
+            unsafe { $cvtt_i64($load(x)) }
+        }
+
+        #[cfg(target_arch = "x86_64")]
+        #[inline]
+        pub fn $to_u64(x: $f) -> u64 {
+            const HALF: $f = (1u64 << 63) as $f;
+            if x < HALF {
+                $to_i64(x) as u64
             } else {
-                x as $i
+                $to_i64(x - HALF) as u64 | 1 << 63
             }
+        }
+
+        #[cfg(target_arch = "aarch64")]
+        #[inline]
+        pub fn $to_i32(x: $f) -> i32 {
+            x as i32
+        }
+
+        #[cfg(target_arch = "aarch64")]
+        #[inline]
+        pub fn $to_i64(x: $f) -> i64 {
+            x as i64
+        }
+
+        #[cfg(target_arch = "aarch64")]
+        #[inline]
+        pub fn $to_u64(x: $f) -> u64 {
+            x as u64
         }
     };
 }
-float_to_int!(f64_to_i64, f64, i64);
-float_to_int!(f32_to_i64, f32, i64);
-
-#[inline]
-pub fn f64_to_u64(x: f64) -> u64 {
-    // Go: values below 2^63 convert as int64, the rest by subtracting 2^63.
-    if x < 9223372036854775808.0 {
-        f64_to_i64(x) as u64
-    } else {
-        (f64_to_i64(x - 9223372036854775808.0) as u64) ^ (1u64 << 63)
-    }
-}
+float_to_int!(f64, f64_to_i32, f64_to_i64, f64_to_u64, _mm_set_sd, _mm_cvttsd_si32, _mm_cvttsd_si64);
+float_to_int!(f32, f32_to_i32, f32_to_i64, f32_to_u64, _mm_set_ss, _mm_cvttss_si32, _mm_cvttss_si64);
 
 /// complex128.
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
@@ -270,14 +292,14 @@ impl C128 {
         let (e, f);
         if m2.re.abs() >= m2.im.abs() {
             let ratio = m2.im / m2.re;
-            let denom = m2.re + ratio * m2.im;
-            e = (n.re + n.im * ratio) / denom;
-            f = (n.im - n.re * ratio) / denom;
+            let denom = arm_add_mul(m2.re, ratio, m2.im);
+            e = arm_add_mul(n.re, n.im, ratio) / denom;
+            f = arm_sub_mul(n.im, n.re, ratio) / denom;
         } else {
             let ratio = m2.re / m2.im;
-            let denom = m2.im + ratio * m2.re;
-            e = (n.re * ratio + n.im) / denom;
-            f = (n.im * ratio - n.re) / denom;
+            let denom = arm_add_mul(m2.im, ratio, m2.re);
+            e = arm_mul_add(n.re, ratio, n.im) / denom;
+            f = arm_mul_sub(n.im, ratio, n.re) / denom;
         }
         if e.is_nan() && f.is_nan() {
             let (mut a, mut b) = (n.re, n.im);
@@ -288,12 +310,12 @@ impl C128 {
             if (a.is_infinite() || b.is_infinite()) && c.is_finite() && d.is_finite() {
                 a = f64::from(a.is_infinite()).copysign(a);
                 b = f64::from(b.is_infinite()).copysign(b);
-                return C128 { re: f64::INFINITY * (a * c + b * d), im: f64::INFINITY * (b * c - a * d) };
+                return C128 { re: f64::INFINITY * arm_add_mul(a * c, b, d), im: f64::INFINITY * arm_sub_mul(b * c, a, d) };
             }
             if (c.is_infinite() || d.is_infinite()) && a.is_finite() && b.is_finite() {
                 c = f64::from(c.is_infinite()).copysign(c);
                 d = f64::from(d.is_infinite()).copysign(d);
-                return C128 { re: 0.0 * (a * c + b * d), im: 0.0 * (b * c - a * d) };
+                return C128 { re: 0.0 * arm_add_mul(a * c, b, d), im: 0.0 * arm_sub_mul(b * c, a, d) };
             }
         }
         C128 { re: e, im: f }
@@ -367,4 +389,55 @@ pub fn go_max_float<T: Into<f64> + Copy + PartialOrd>(a: T, b: T) -> T {
     } else {
         a
     }
+}
+
+pub trait ArmFused: Copy {
+    fn mul_add(a: Self, b: Self, c: Self) -> Self;
+    fn mul_sub(a: Self, b: Self, c: Self) -> Self;
+    fn add_mul(c: Self, a: Self, b: Self) -> Self;
+    fn sub_mul(c: Self, a: Self, b: Self) -> Self;
+}
+
+macro_rules! arm_fused {
+    ($($f:ty),*) => {$(
+        impl ArmFused for $f {
+            #[inline(always)]
+            fn mul_add(a: $f, b: $f, c: $f) -> $f {
+                if cfg!(target_arch = "aarch64") { <$f>::mul_add(b, a, c) } else { a * b + c }
+            }
+            #[inline(always)]
+            fn mul_sub(a: $f, b: $f, c: $f) -> $f {
+                if cfg!(target_arch = "aarch64") { <$f>::mul_add(b, a, -c) } else { a * b - c }
+            }
+            #[inline(always)]
+            fn add_mul(c: $f, a: $f, b: $f) -> $f {
+                if cfg!(target_arch = "aarch64") { <$f>::mul_add(b, a, c) } else { c + a * b }
+            }
+            #[inline(always)]
+            fn sub_mul(c: $f, a: $f, b: $f) -> $f {
+                if cfg!(target_arch = "aarch64") { <$f>::mul_add(-b, a, c) } else { c - a * b }
+            }
+        }
+    )*};
+}
+arm_fused!(f32, f64);
+
+#[inline(always)]
+pub fn arm_mul_add<T: ArmFused>(a: T, b: T, c: T) -> T {
+    ArmFused::mul_add(a, b, c)
+}
+#[inline(always)]
+pub fn arm_mul_sub<T: ArmFused>(a: T, b: T, c: T) -> T {
+    ArmFused::mul_sub(a, b, c)
+}
+#[inline(always)]
+pub fn arm_add_mul<T: ArmFused>(c: T, a: T, b: T) -> T {
+    ArmFused::add_mul(c, a, b)
+}
+#[inline(always)]
+pub fn arm_sub_mul<T: ArmFused>(c: T, a: T, b: T) -> T {
+    ArmFused::sub_mul(c, a, b)
+}
+pub fn arm_complex_product(a: C128, b: C128) -> C128 {
+    C128 { re: arm_sub_mul(a.re * b.re, a.im, b.im), im: arm_add_mul(a.re * b.im, a.im, b.re) }
 }

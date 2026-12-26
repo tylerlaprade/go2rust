@@ -19,8 +19,20 @@ fn main() {
     }
     println!("cargo:rustc-check-cfg=cfg(go_reports_skipped_drops)");
     println!("cargo:rerun-if-env-changed=GO2RUST_REPORT_SKIPPED_DROPS");
-    if std::env::var_os("GO2RUST_REPORT_SKIPPED_DROPS").is_some() {
+    let reports_skipped_drops = std::env::var_os("GO2RUST_REPORT_SKIPPED_DROPS").is_some();
+    if reports_skipped_drops {
         println!("cargo:rustc-cfg=go_reports_skipped_drops");
+    }
+    println!("cargo:rustc-check-cfg=cfg(go_watches_variables)");
+    println!("cargo:rerun-if-env-changed=GO2RUST_ADDRESSED_VARIABLES");
+    if std::env::var("GO2RUST_ADDRESSED_VARIABLES").as_deref() == Ok("watched") {
+        println!("cargo:rustc-cfg=go_watches_variables");
+    }
+    println!("cargo:rustc-check-cfg=cfg(go_recovers_by_unwinding)");
+    println!("cargo:rerun-if-env-changed=GO2RUST_RECOVER_BY_UNWINDING");
+    let lands = matches!(std::env::var("CARGO_CFG_TARGET_OS").as_deref(), Ok("linux" | "macos"));
+    if !lands || reports_skipped_drops || std::env::var_os("GO2RUST_RECOVER_BY_UNWINDING").is_some() {
+        println!("cargo:rustc-cfg=go_recovers_by_unwinding");
     }
     let out = Command::new("go").args(["env", "GOROOT", "GOVERSION"]).output();
     let (root, version) = match out {
@@ -41,27 +53,71 @@ fn main() {
 
 fn runtime_lines(root: &str) {
     let asm = match std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() {
-        Ok("x86_64") => "asm_amd64.s",
-        Ok("aarch64") => "asm_arm64.s",
+        Ok("x86_64") => "runtime/asm_amd64.s",
+        Ok("aarch64") => "runtime/asm_arm64.s",
         arch => panic!("go2rust: no runtime for {arch:?}"),
     };
     for (var, file, function, offset, statement) in [
-        ("GO2RUST_MAIN_LINE", "proc.go", "func main() {", 0, "\tfn()"),
-        ("GO2RUST_GOPANIC_LINE", "panic.go", "func gopanic(", 0, "\t\tfn()"),
-        ("GO2RUST_GOEXIT_CALLS_LINE", "panic.go", "func Goexit() {", 0, "\t\tfn()"),
-        ("GO2RUST_CALLERS_LINE", "extern.go", "func Callers(", 0, "\treturn callers(skip, pc)"),
+        ("GO2RUST_MAIN_LINE", "runtime/proc.go", "func main() {", 0, "\tfn()"),
+        ("GO2RUST_CALLERS_LINE", "runtime/extern.go", "func Callers(", 0, "\treturn callers(skip, pc)"),
         ("GO2RUST_GOEXIT_LINE", asm, "TEXT runtime·goexit(SB)", 1, "TEXT runtime·goexit(SB)"),
+        ("GO2RUST_WAIT_GROUP_GO_LINE", "sync/waitgroup.go", "func (wg *WaitGroup) Go(", 0, "\tgo func() {"),
+        ("GO2RUST_PULL_LINE", "iter/iter.go", "func Pull[", 0, "\tc := newcoro(func(c *coro) {"),
+        ("GO2RUST_PULL2_LINE", "iter/iter.go", "func Pull2[", 0, "\tc := newcoro(func(c *coro) {"),
     ] {
-        let path = Path::new(root).join("src/runtime").join(file);
-        let line = match std::fs::read_to_string(&path) {
-            Ok(text) => {
-                let found = text.lines().enumerate().skip_while(|(_, l)| !l.starts_with(function)).find(|(_, l)| l.starts_with(statement));
-                found.unwrap_or_else(|| panic!("go2rust: {} has no {statement:?} in {function:?}", path.display())).0 + 1 + offset
-            }
-            Err(_) => 0,
-        };
-        println!("cargo:rustc-env={var}={line}");
+        println!("cargo:rustc-env={var}={}", line_of(root, file, function, statement).map_or(0, |line| line + offset));
     }
+    let once = [("sync.(*Once).doSlow", true, "sync/once.go", "func (o *Once) doSlow(", "\t\tf()"), ("sync.(*Once).Do", true, "sync/once.go", "func (o *Once) Do(", "\t\to.doSlow(f)")];
+    let mut frames: Vec<(&str, Vec<CallIntoGo>)> = vec![
+        ("run_defers_panicking_", vec![("runtime.gopanic", true, "runtime/panic.go", "func gopanic(", "\t\tfn()")]),
+        ("run_defers_exiting_", vec![("runtime.Goexit", false, "runtime/panic.go", "func Goexit() {", "\t\tfn()")]),
+        ("once_calls_", once.to_vec()),
+    ];
+    for (markers, name, function, call) in [
+        (["once_func_calls_", "once_func_panics_", "once_func_runs_", "once_func_panics_again_"], ["sync.OnceFunc.func1", "sync.OnceFunc.func1.1", "sync.OnceFunc.func1.1.1"], "func OnceFunc(", "\t\t\td.f()"),
+        (["once_value_calls_", "once_value_panics_", "once_value_runs_", "once_value_panics_again_"], ["sync.OnceValue[...].func1", "sync.OnceValue[...].func1.1", "sync.OnceValue[...].func1.1.1"], "func OnceValue[", "\t\t\td.result = d.f()"),
+        (["once_values_calls_", "once_values_panics_", "once_values_runs_", "once_values_panics_again_"], ["sync.OnceValues[...].func1", "sync.OnceValues[...].func1.1", "sync.OnceValues[...].func1.1.1"], "func OnceValues[", "\t\t\td.r1, d.r2 = d.f()"),
+    ] {
+        let file = "sync/oncefunc.go";
+        frames.push((markers[0], vec![(name[1], false, file, function, call)]));
+        frames.push((markers[1], vec![(name[2], false, file, function, "\t\t\t\t\tpanic(d.p)")]));
+        frames.push((markers[2], vec![(name[0], false, file, function, "\t\td.once.Do(func() {")]));
+        frames.push((markers[3], vec![(name[0], false, file, function, "\t\t\tpanic(d.p)")]));
+    }
+    frames.extend([
+        ("pool_makes_", vec![("sync.(*Pool).Get", true, "sync/pool.go", "func (p *Pool) Get(", "\t\tx = p.New()")]),
+        ("map_ranges_", vec![
+            ("internal/sync.(*HashTrieMap[...]).iter", true, "internal/sync/hashtriemap.go", "func (ht *HashTrieMap[K, V]) iter(", "\t\t\tif !yield(e.key, e.value) {"),
+            ("internal/sync.(*HashTrieMap[...]).Range", true, "internal/sync/hashtriemap.go", "func (ht *HashTrieMap[K, V]) Range(", "\tht.iter("),
+            ("sync.(*Map).Range", true, "sync/map.go", "func (m *Map) Range(", "\tm.m.Range(f)"),
+        ]),
+        ("group_calls_", vec![("sync.(*WaitGroup).Go.func1", false, "sync/waitgroup.go", "func (wg *WaitGroup) Go(", "\t\tf()")]),
+        ("group_panics_", vec![("sync.(*WaitGroup).Go.func1.1", false, "sync/waitgroup.go", "func (wg *WaitGroup) Go(", "\t\t\t\tpanic(x)")]),
+        ("coroutine_starts_", vec![("runtime.corostart", false, "runtime/coro.go", "func corostart() {", "\tc.f(c)")]),
+    ]);
+    let mut text = format!("static RUNTIME_FRAMES: [(&str, &[GoFrame]); {}] = [\n", frames.len());
+    for (marker, stands_for) in frames {
+        let frames: Vec<String> = stands_for
+            .into_iter()
+            .map(|(name, takes_arguments, file, function, statement)| {
+                let line = line_of(root, file, function, statement).unwrap_or(0);
+                format!("GoFrame {{ function: {name:?}, file: {:?}, line: {line}, takes_arguments: {takes_arguments} }}", format!("{root}/src/{file}"))
+            })
+            .collect();
+        text.push_str(&format!("    ({marker:?}, &[{}]),\n", frames.join(", ")));
+    }
+    text.push_str("];\n");
+    let to = Path::new(&std::env::var("OUT_DIR").expect("cargo sets OUT_DIR")).join("runtime_frames.rs");
+    std::fs::write(&to, text).unwrap_or_else(|e| panic!("{}: {e}", to.display()));
+}
+
+type CallIntoGo = (&'static str, bool, &'static str, &'static str, &'static str);
+
+fn line_of(root: &str, file: &str, function: &str, statement: &str) -> Option<usize> {
+    let path = Path::new(root).join("src").join(file);
+    let text = std::fs::read_to_string(&path).ok()?;
+    let found = text.lines().enumerate().skip_while(|(_, l)| !l.starts_with(function)).find(|(_, l)| l.starts_with(statement));
+    Some(found.unwrap_or_else(|| panic!("go2rust: {} has no {statement:?} in {function:?}", path.display())).0 + 1)
 }
 
 fn link_collector() {

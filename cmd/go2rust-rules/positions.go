@@ -8,7 +8,7 @@ package main
 //
 // A table is little-endian:
 //
-//	"GOL4"
+//	"GOL5"
 //	u64 FNV-1a hash of the Rust file's text without its carriage returns
 //	u32 length, the crate's Rust name
 //	u32 length, the Go file's path
@@ -40,7 +40,7 @@ import (
 
 // tableFormat names the tables' format: a crate written with another
 // is written again (writeRust).
-const tableFormat = "GOL4 keyed by a hash of the Rust, slash paths, 8-byte alignment, marks with U+0001\n"
+const tableFormat = "GOL5 keyed by a hash of the Rust, slash paths, 8-byte alignment, marks with U+0001\n"
 
 // goFuncs names a package's functions as gc names their code: main.f,
 // main.T.M, main.(*T).M, main.F[...], main.init.0, main.f.func1,
@@ -55,10 +55,11 @@ type goFuncs struct {
 	// The Rust item of each function declared at the package level, not a
 	// method or an init, by its name: what a function value of it holds
 	// the code of, for FuncForPC.
-	rust        map[string]string
-	initializer string
-	lineAt      map[token.Pos]token.Pos
-	defersAt    map[token.Pos]token.Pos
+	rust           map[string]string
+	initializer    string
+	lineAt         map[token.Pos]token.Pos
+	defersAt       map[token.Pos]token.Pos
+	takesArguments map[string]bool
 }
 
 type funcNamer struct {
@@ -68,7 +69,7 @@ type funcNamer struct {
 
 func nameFuncs(pkgPath string, files []*ast.File, info *types.Info) *goFuncs {
 	// pkgPath is the package's path, or main for a command.
-	g := funcNamer{&goFuncs{in: map[token.Pos]string{}, entry: map[token.Pos]string{}, rust: map[string]string{}, initializer: pkgPath + ".init", lineAt: map[token.Pos]token.Pos{}, defersAt: map[token.Pos]token.Pos{}}, info}
+	g := funcNamer{&goFuncs{in: map[token.Pos]string{}, entry: map[token.Pos]string{}, rust: map[string]string{}, initializer: pkgPath + ".init", lineAt: map[token.Pos]token.Pos{}, defersAt: map[token.Pos]token.Pos{}, takesArguments: map[string]bool{}}, info}
 	inits, lits := 0, 0
 	for _, f := range files {
 		for _, d := range f.Decls {
@@ -95,6 +96,7 @@ func nameFuncs(pkgPath string, files []*ast.File, info *types.Info) *goFuncs {
 						g.rust[pkgPath+"."+name] = "main_go"
 					}
 				}
+				g.takesArguments[pkgPath+"."+name] = d.Recv != nil || d.Type.Params.NumFields() > 0
 				g.body(d.Body, pkgPath+"."+name, ".func%d")
 				g.deferLines(d.Type, d.Body)
 			case *ast.GenDecl:
@@ -102,7 +104,9 @@ func nameFuncs(pkgPath string, files []*ast.File, info *types.Info) *goFuncs {
 					if lit, ok := n.(*ast.FuncLit); ok {
 						lits++
 						g.in[lit.Pos()] = pkgPath + ".init"
-						g.body(lit.Body, fmt.Sprintf("%s.init.func%d", pkgPath, lits), ".%d")
+						name := fmt.Sprintf("%s.init.func%d", pkgPath, lits)
+						g.takesArguments[name] = lit.Type.Params.NumFields() > 0
+						g.body(lit.Body, name, ".%d")
 						g.deferLines(lit.Type, lit.Body)
 						return false
 					}
@@ -112,6 +116,14 @@ func nameFuncs(pkgPath string, files []*ast.File, info *types.Info) *goFuncs {
 		}
 	}
 	return g.goFuncs
+}
+
+func printsArguments(function string, parameters int) bool {
+	takenForTheDictionary := 0
+	if strings.Contains(function, "[") {
+		takenForTheDictionary = 1
+	}
+	return parameters > takenForTheDictionary
 }
 
 // body names a function's body name, its statements name's, and the
@@ -139,14 +151,18 @@ func (g funcNamer) body(b *ast.BlockStmt, name, suffix string) {
 			g.in[x.Pos()] = name
 			g.lineAt[x.Pos()] = statementLine(statement)
 			g.deferLines(x.Type, x.Body)
-			g.body(x.Body, name+fmt.Sprintf(suffix, n), ".%d")
+			literal := name + fmt.Sprintf(suffix, n)
+			g.takesArguments[literal] = printsArguments(literal, x.Type.Params.NumFields())
+			g.body(x.Body, literal, ".%d")
 			return false
 		case *ast.RangeStmt:
 			g.in[x.Pos()] = name
 			if rules.RangesOverFunc(g.info, x) {
 				ast.Inspect(x.X, visit)
 				ranges++
-				g.body(x.Body, name+fmt.Sprintf("-range%d", ranges), ".%d")
+				body := fmt.Sprintf("%s-range%d", name, ranges)
+				g.takesArguments[body] = printsArguments(body, rules.YieldedValues(g.info, x))
+				g.body(x.Body, body, ".%d")
 				g.in[x.Body.Rbrace] = name
 				return false
 			}
@@ -244,7 +260,8 @@ type fileLines struct {
 	goFile string
 	funcs  []string
 	// Each function's Rust item, or "" (goFuncs.rust).
-	rust []string
+	rust           []string
+	takesArguments []bool
 	// The files the Go lines are in: the Go file's, and others that
 	// //line directives name.
 	files []string
@@ -310,7 +327,7 @@ func lineMarks(text string, fset *token.FileSet, g *goFuncs, fl *fileLines) stri
 				at.Line = 0
 			}
 		}
-		p.statement = place{line: uint32(at.Line), fn: fl.function(name, g.rust[name]), file: fl.file(lineFile(at.Filename, fl.goFile))}
+		p.statement = place{line: uint32(at.Line), fn: fl.function(name, g.rust[name], g.takesArguments[name]), file: fl.file(lineFile(at.Filename, fl.goFile))}
 		return strings.TrimSuffix(p.statement.in(""), "*/") + entry + "*/"
 	})
 }
@@ -371,7 +388,7 @@ func stripMarks(text, crate string, fl *fileLines, placed []word) (string, []byt
 	}
 	runs, err := placeWords(b.String(), runs, placed)
 	var t bytes.Buffer
-	t.WriteString("GOL4")
+	t.WriteString("GOL5")
 	rust := fnv.New64a()
 	rust.Write(bytes.ReplaceAll([]byte(b.String()), []byte("\r"), nil))
 	binary.Write(&t, binary.LittleEndian, rust.Sum64())
@@ -385,6 +402,11 @@ func stripMarks(text, crate string, fl *fileLines, placed []word) (string, []byt
 	for i, f := range fl.funcs {
 		str(f)
 		str(fl.rust[i])
+		takes := byte(0)
+		if fl.takesArguments[i] {
+			takes = 1
+		}
+		t.WriteByte(takes)
 	}
 	binary.Write(&t, binary.LittleEndian, uint32(len(fl.files)))
 	for _, f := range fl.files {

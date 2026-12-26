@@ -18,6 +18,8 @@ pub mod func;
 pub mod gc;
 pub mod go;
 pub mod iface;
+#[cfg(not(go_recovers_by_unwinding))]
+mod landing;
 pub mod lines;
 pub mod map;
 pub mod mem;
@@ -36,6 +38,8 @@ pub mod slice;
 pub mod stack;
 pub mod string;
 pub mod types;
+#[cfg(go_watches_variables)]
+pub mod watched;
 
 pub use chan::{Chan, RecvChan, SendChan};
 pub use func::{go_spawn, Frame, Framed, Func};

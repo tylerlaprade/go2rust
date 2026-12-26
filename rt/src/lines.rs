@@ -9,7 +9,6 @@
 use std::collections::HashMap;
 #[cfg(go_debug)]
 mod debug;
-#[cfg(go_debug)]
 mod key;
 #[cfg(go_debug)]
 use debug as trace;
@@ -74,11 +73,7 @@ fn sources() -> &'static Sources {
             #[cfg(all(not(go_debug), not(windows)))]
             locations.extend(t.runs.iter().map(|r| {
                 debug_assert!(r.rust_line > 0);
-                Some(GoFrame {
-                    function: t.funcs[r.func? as usize],
-                    file: t.file(r),
-                    line: r.go_line,
-                })
+                go_frame(&t, r)
             }));
             if !t.current {
                 changed.push(rust);
@@ -95,15 +90,26 @@ pub struct GoFrame {
     pub function: &'static str,
     pub file: &'static str,
     pub line: u32,
+    pub takes_arguments: bool,
+}
+
+include!(concat!(env!("OUT_DIR"), "/runtime_frames.rs"));
+
+fn frames_of_runtime(rust_function: &str) -> &'static [GoFrame] {
+    let known = RUNTIME_FRAMES.iter().find(|(name, _)| *name == rust_function);
+    known.unwrap_or_else(|| panic!("go2rust: rt/build.rs has no Go frames for {rust_function}")).1
+}
+
+fn go_frame(t: &Table<'static>, r: &source::Run) -> Option<GoFrame> {
+    let f = r.func? as usize;
+    Some(GoFrame { function: t.funcs[f], file: t.file(r), line: r.go_line, takes_arguments: t.takes_arguments[f] })
 }
 
 #[derive(Clone, Copy)]
 struct Native {
     go: Option<GoFrame>,
     closure: bool,
-    defers: bool,
-    panicking: bool,
-    exiting: bool,
+    stands_for: &'static [GoFrame],
     through_method: bool,
 }
 
@@ -155,12 +161,7 @@ fn frames(trace: &Trace) -> Vec<GoFrame> {
     }
     let mut out: Vec<(GoFrame, bool)> = Vec::new();
     for (i, n) in natives.iter().enumerate() {
-        let runtime = [(n.panicking, "runtime.gopanic", env!("GO2RUST_GOPANIC_LINE")), (n.exiting, "runtime.Goexit", env!("GO2RUST_GOEXIT_CALLS_LINE"))];
-        for (_, function, line) in runtime.into_iter().filter(|r| r.0) {
-            static PANIC_GO: OnceLock<&'static str> = OnceLock::new();
-            let file = *PANIC_GO.get_or_init(|| Box::leak(format!("{}/src/runtime/panic.go", env!("GO2RUST_GOROOT")).into_boxed_str()));
-            out.push((GoFrame { function, file, line: go_line(line) }, false));
-        }
+        out.extend(n.stands_for.iter().map(|f| (*f, false)));
         let Some(g) = go[i] else { continue };
         if let Some((last, closure)) = out.last_mut() {
             // A Rust closure of a Go function, as the rules write for a
@@ -174,7 +175,11 @@ fn frames(trace: &Trace) -> Vec<GoFrame> {
         }
         out.push((g, n.closure));
     }
+    let in_a_closure = out.last().is_some_and(|(_, closure)| *closure);
     let mut frames: Vec<GoFrame> = out.into_iter().map(|(g, _)| g).collect();
+    if in_a_closure && created().and_then(|c| c.by.frame(&frames)).is_some_and(|creator| frames.last().is_some_and(|f| f.function == creator.function)) {
+        frames.pop();
+    }
     let root = env!("GO2RUST_GOROOT");
     let leak = |s: String| -> &'static str { Box::leak(s.into_boxed_str()) };
     static FILES: OnceLock<(&'static str, &'static str)> = OnceLock::new();
@@ -189,12 +194,14 @@ fn frames(trace: &Trace) -> Vec<GoFrame> {
             function: "runtime.main",
             file: proc_go,
             line: go_line(env!("GO2RUST_MAIN_LINE")),
+            takes_arguments: false,
         });
     }
     frames.push(GoFrame {
         function: "runtime.goexit",
         file: asm,
         line: go_line(env!("GO2RUST_GOEXIT_LINE")),
+        takes_arguments: false,
     });
     frames
 }
@@ -206,28 +213,122 @@ pub(crate) const fn go_line(line: &str) -> u32 {
     }
 }
 
-/// A goroutine's frames as Go's traceback prints them, after the
-/// goroutine's header. Go prints each call's arguments, which are not
-/// known here: `(...)`. The main goroutine is goroutine 1; others have
-/// no IDs here.
-pub fn traceback(frames: &[GoFrame]) -> String {
-    let id = if is_main() { 1 } else { 0 };
-    let mut text = format!("goroutine {id} [running]:\n");
-    for f in frames {
-        let file = if f.line == 0 { "?" } else { f.file };
-        text.push_str(&format!("{}(...)\n\t{file}:{}\n", f.function, f.line));
+#[derive(Clone, Copy)]
+pub(crate) enum StartedBy {
+    Statement(&'static std::panic::Location<'static>),
+    WaitGroup,
+    Pull,
+}
+
+impl StartedBy {
+    fn frame(self, frames: &[GoFrame]) -> Option<GoFrame> {
+        match self {
+            StartedBy::Statement(at) => frame_at(at),
+            StartedBy::WaitGroup => {
+                static FILE: OnceLock<String> = OnceLock::new();
+                let file = FILE.get_or_init(|| format!("{}/src/sync/waitgroup.go", env!("GO2RUST_GOROOT")));
+                Some(GoFrame { function: "sync.(*WaitGroup).Go", file, line: go_line(env!("GO2RUST_WAIT_GROUP_GO_LINE")), takes_arguments: true })
+            }
+            StartedBy::Pull => frames.iter().rev().find_map(|f| {
+                let (function, line) = match f.function {
+                    "iter.Pull[...].func1" => ("iter.Pull[...]", env!("GO2RUST_PULL_LINE")),
+                    "iter.Pull2[...].func1" => ("iter.Pull2[...]", env!("GO2RUST_PULL2_LINE")),
+                    _ => return None,
+                };
+                Some(GoFrame { function, file: f.file, line: go_line(line), takes_arguments: true })
+            }),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Created {
+    pub(crate) by: StartedBy,
+    pub(crate) in_goroutine: u64,
+}
+
+fn created() -> Option<Created> {
+    crate::sched::local().created.get()
+}
+
+fn frame_at(at: &std::panic::Location) -> Option<GoFrame> {
+    let path = std::path::Path::new(at.file());
+    let files = &sources().files;
+    let table = if path.is_relative() && path.components().count() == 1 {
+        let program = files.values().find(|t| t.items.contains(&"main_go"))?.krate;
+        let (_, table) = files.iter().find(|(rust, t)| t.krate == program && rust.rsplit('/').next() == Some(at.file()))?;
+        table
+    } else {
+        files.get(key::key(path).as_str())?
+    };
+    let column = source::column(Some(at.column().into()));
+    let i = table.runs.partition_point(|r| (r.rust_line, r.rust_column) <= (at.line(), column));
+    go_frame(table, table.runs.get(i.checked_sub(1)?)?).filter(|f| !f.function.is_empty())
+}
+
+const PRINTED_AT_EACH_END: usize = 50;
+
+fn is_hidden(function: &str) -> bool {
+    function.strip_prefix("runtime.").is_some_and(|name| {
+        let (receiver, name) = name.rsplit_once('.').unwrap_or(("", name));
+        let receiver = receiver.strip_prefix("(*").and_then(|r| r.strip_suffix(')')).unwrap_or(receiver);
+        let exported = |name: &str| name.starts_with(|c: char| c.is_ascii_uppercase());
+        !(exported(name) && (receiver.is_empty() || exported(receiver)))
+    })
+}
+
+fn printed(f: &GoFrame) -> String {
+    let name = if f.function == "runtime.gopanic" { "panic" } else { f.function };
+    let arguments = if f.takes_arguments { "..." } else { "" };
+    format!("{name}({arguments})\n{}", place(f))
+}
+
+fn place(f: &GoFrame) -> String {
+    format!("\t{}:{}\n", if f.line == 0 { "?" } else { f.file }, f.line)
+}
+
+pub fn traceback() -> String {
+    let mut frames = stack();
+    let everything = frames.clone();
+    let mut first = true;
+    frames.retain(|f| {
+        let shown = !is_hidden(f.function) || (f.function == "runtime.gopanic" && !first);
+        first &= !shown;
+        shown
+    });
+    printed_stack(if frames.is_empty() { &everything } else { &frames })
+}
+
+pub fn traceback_with_the_runtime() -> String {
+    printed_stack(&stack())
+}
+
+fn printed_stack(frames: &[GoFrame]) -> String {
+    let mut text = format!("goroutine {} [running]:\n", crate::sched::local().id.get());
+    let hidden = frames.len().saturating_sub(2 * PRINTED_AT_EACH_END);
+    let (inner, outer) = frames.split_at(if hidden == 0 { 0 } else { PRINTED_AT_EACH_END });
+    inner.iter().for_each(|f| text.push_str(&printed(f)));
+    if hidden > 0 {
+        text.push_str(&format!("...{hidden} frames elided...\n"));
+    }
+    outer[hidden..].iter().for_each(|f| text.push_str(&printed(f)));
+    if let Some((created, by)) = created().filter(|_| !frames.is_empty()).and_then(|c| Some((c, c.by.frame(frames)?))) {
+        let goroutine = if created.in_goroutine == 0 { String::new() } else { format!(" in goroutine {}", created.in_goroutine) };
+        text.push_str(&format!("created by {}{goroutine}\n{}", by.function, place(&by)));
     }
     text
 }
 
+pub(crate) const MAIN: u64 = 1;
+
 /// Marks the running goroutine as main.
 pub fn set_main() {
-    crate::sched::local().main.set(true);
+    crate::sched::local().id.set(MAIN);
 }
 
 /// Whether the running goroutine is main.
 pub fn is_main() -> bool {
-    crate::sched::local().main.get()
+    crate::sched::local().id.get() == MAIN
 }
 
 // ---- Program counters.
@@ -293,11 +394,7 @@ pub fn func_of_item(path: &str) -> Option<GoFrame> {
             continue;
         };
         let r = t.runs.iter().find(|r| r.entry && r.func == Some(f as u16))?;
-        return Some(GoFrame {
-            function: t.funcs[f],
-            file: t.file(r),
-            line: r.go_line,
-        });
+        return go_frame(t, r);
     }
     None
 }

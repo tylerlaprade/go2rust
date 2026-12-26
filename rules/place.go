@@ -225,15 +225,14 @@ func (e *Emitter) writePlace(root, path, value string) string {
 	return target + value + ")"
 }
 
-// addrPlace is a pointer to a place. A plain variable's address is
-// never taken: taking it makes the variable shared.
+// addrPlace is a pointer to a place.
 func (e *Emitter) addrPlace(root, path string) string {
 	root = strings.ReplaceAll(root, localBorrow, "mut")
 	if path == "" {
 		return root
 	}
 	if root == "" {
-		return unsupported("the address of a plain variable", path)
+		return "addr!(mut " + path + ")"
 	}
 	return "addr!(" + projection(root, path) + ")"
 }

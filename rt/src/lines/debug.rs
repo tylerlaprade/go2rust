@@ -12,19 +12,19 @@ pub(super) fn natives(trace: &Trace) -> Vec<Native> {
     parse(&format!("{trace:#}"))
         .into_iter()
         .map(|n| {
-            let go = go_frame(&n);
+            let go = go_frame_of(&n);
             let runtime = |source: &str, name: &str| {
                 let file = n.file.as_deref().map(Path::new);
                 let without_type_arguments = n.name.split('<').next().unwrap_or_default();
                 go.is_none() && without_type_arguments.contains(name) && file.is_some_and(|f| f.ends_with(source))
             };
+            let rust_function = n.name.split('<').next().unwrap_or_default().trim_end_matches("::").rsplit("::").next().unwrap_or_default();
+            let calls_go = source::call_into_go(rust_function).filter(|_| source::FILES_CALLING_INTO_GO.iter().any(|file| runtime(file, rust_function)));
             Native {
                 go,
                 closure: n.closure,
-                defers: runtime("src/panic.rs", "run_defers"),
-                panicking: runtime("src/panic.rs", "run_defers_panicking"),
-                exiting: runtime("src/panic.rs", "run_defers_exiting"),
-                through_method: runtime("src/func.rs", "through_method"),
+                stands_for: calls_go.map_or(&[], |i| super::frames_of_runtime(source::CALLS_INTO_GO[i as usize])),
+                through_method: runtime("src/func.rs", "through_method_"),
             }
         })
         .collect()
@@ -38,7 +38,7 @@ struct RustFrame {
     column: u16,
 }
 
-fn go_frame(n: &RustFrame) -> Option<GoFrame> {
+fn go_frame_of(n: &RustFrame) -> Option<GoFrame> {
     let file = n.file.as_ref()?;
     let path = Path::new(file);
     let tables = &sources().files;
@@ -54,12 +54,7 @@ fn go_frame(n: &RustFrame) -> Option<GoFrame> {
     };
     let i = t.runs.partition_point(|r| (r.rust_line, r.rust_column) <= (n.line, n.column));
     let r = t.runs.get(i.checked_sub(1)?)?;
-    let f = r.func?;
-    Some(GoFrame {
-        function: t.funcs[f as usize],
-        file: t.file(r),
-        line: r.go_line,
-    })
+    super::go_frame(t, r)
 }
 
 fn parse(text: &str) -> Vec<RustFrame> {
@@ -96,6 +91,15 @@ fn file_line_column(place: &str) -> Option<(&str, u32, u16)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_call_into_go_exists_and_stands_for_go_frames() {
+        let runtime = [include_str!("../panic.rs"), include_str!("../sched.rs"), include_str!("../native/sync.rs")];
+        for name in source::CALLS_INTO_GO {
+            assert!(!super::super::frames_of_runtime(name).is_empty(), "{name}");
+            assert!(runtime.iter().any(|text| text.matches(name).count() > 1), "{name}");
+        }
+    }
 
     #[test]
     fn a_frame_has_its_place_with_or_without_a_column() {

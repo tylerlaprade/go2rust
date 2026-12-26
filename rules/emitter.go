@@ -154,7 +154,7 @@ func isRuntimeName(s string) bool {
 	case "C128", "C64", "Chan", "GoBytes", "GoEq", "GoHash", "GoInteger", "GoNeg", "GoNum",
 		"GoNumber", "GoNumeric", "GoOrdered", "GoString", "GoType", "GoUnder", "GoValue", "Iface",
 		"NonEmpty", "Ptr", "RecvChan", "SendChan", "UPtr", "Variadic", "Zero",
-		"copy_string", "defer_scope", "error", "select":
+		"copy_string", "defer_scope", "error", "recovering_defer_scope", "select":
 		return true
 	}
 	return false
@@ -203,7 +203,7 @@ func localIdent(name string) string {
 		return name + "_"
 	}
 	switch name {
-	case "main_go", "copy_string", "defer_scope", "select", "Some", "None", "Ok", "Err", "error", "Variadic":
+	case "main_go", "copy_string", "defer_scope", "recovering_defer_scope", "select", "Some", "None", "Ok", "Err", "error", "Variadic":
 		return name + "_"
 	}
 	return name
@@ -233,7 +233,15 @@ func trailingUnderscores(name string) int {
 
 // objName is the Rust path of a package-level object: qualified by its
 // package's crate name when another package declares it.
+const (
+	RuntimeNumbers  = "gort::num"
+	RuntimeWatching = "gort::watched"
+)
+
 func (e *Emitter) objName(obj types.Object) string {
+	if obj.Pkg() != nil && (obj.Pkg().Path() == RuntimeNumbers || obj.Pkg().Path() == RuntimeWatching) {
+		return obj.Pkg().Path() + "::" + obj.Name()
+	}
 	if f, ok := obj.(*types.Func); ok && f.Name() == "main" && f.Pkg() != nil && f.Pkg().Name() == "main" && f.Parent() == f.Pkg().Scope() {
 		// A program's main is main_go: Rust's main runs the program
 		// (crate.go), and a call of Go's main calls main_go.

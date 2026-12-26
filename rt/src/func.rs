@@ -94,17 +94,41 @@ pub(crate) fn code_name(addr: usize) -> Option<&'static str> {
 /// (gort::panic::deferred_func), as Go's recover stops a panic only in the
 /// deferred function's own call.
 #[derive(Clone, Copy)]
+#[repr(usize)]
 pub enum Frame {
     /// The closure's own code, by the Rust type of the closure or of the
     /// named function: a function literal that does not say recover takes
     /// no panic, and a named function's entry check names its own type.
-    Code(TypeId),
+    Code(TypeId, Zeroed<1>),
     /// A method value's method, or a function literal that says recover:
     /// the first function the call reaches that checks takes the panic.
     /// That is the method, or the literal itself, first thing.
-    First,
+    First(Zeroed<3>),
     Method(&'static crate::iface::Type, &'static str),
-    Named(&'static str),
+    Named(&'static str, Zeroed<1>),
+}
+
+type Zeroed<const WORDS: usize> = [usize; WORDS];
+
+const _EVERY_FRAME_FILLS_ITS_WORDS: () = {
+    let words = std::mem::size_of::<Frame>();
+    let tag = std::mem::size_of::<usize>();
+    assert!(words == tag + std::mem::size_of::<TypeId>() + std::mem::size_of::<Zeroed<1>>());
+    assert!(words == tag + std::mem::size_of::<Zeroed<3>>());
+    assert!(words == tag + std::mem::size_of::<&'static crate::iface::Type>() + std::mem::size_of::<&'static str>());
+    assert!(words == tag + std::mem::size_of::<&'static str>() + std::mem::size_of::<Zeroed<1>>());
+};
+
+impl Frame {
+    pub const FIRST: Frame = Frame::First([0; 3]);
+
+    pub const fn code(t: TypeId) -> Frame {
+        Frame::Code(t, [0])
+    }
+
+    pub const fn named(id: &'static str) -> Frame {
+        Frame::Named(id, [0])
+    }
 }
 
 impl<F: ?Sized> Clone for Func<F> {
@@ -182,7 +206,7 @@ impl<F: ?Sized> Func<F> {
     where
         Self: Framed<C>,
     {
-        Self::framed(Frame::First, c)
+        Self::framed(Frame::FIRST, c)
     }
 
     /// A method value or method expression: a closure that calls the
@@ -191,21 +215,21 @@ impl<F: ?Sized> Func<F> {
     where
         Self: Framed<C>,
     {
-        Self::through(Frame::First, c)
+        Self::through(Frame::FIRST, c)
     }
 
     pub fn method<C>(id: &'static str, c: C) -> Self
     where
         Self: Framed<C>,
     {
-        Self::through(Frame::Named(id), c)
+        Self::through(Frame::named(id), c)
     }
 
     pub fn interface_method<C>(t: Option<&'static crate::iface::Type>, name: &'static str, c: C) -> Self
     where
         Self: Framed<C>,
     {
-        Self::through(t.map_or(Frame::First, |t| Frame::Method(t, name)), c)
+        Self::through(t.map_or(Frame::FIRST, |t| Frame::Method(t, name)), c)
     }
 
     /// A closure that stands for another function value (reflect.MakeFunc
@@ -214,7 +238,7 @@ impl<F: ?Sized> Func<F> {
     where
         Self: Framed<C>,
     {
-        Self::through(other.frame().unwrap_or(Frame::First), c)
+        Self::through(other.frame().unwrap_or(Frame::FIRST), c)
     }
 
     /// The address that stands for the function's code, for %p and
@@ -239,7 +263,7 @@ pub trait Framed<C> {
 }
 
 #[inline]
-fn through_method<R>(call: impl FnOnce() -> R) -> R {
+fn through_method_<R>(call: impl FnOnce() -> R) -> R {
     call()
 }
 
@@ -264,7 +288,7 @@ macro_rules! from_arity {
 
             #[allow(non_snake_case)]
             fn through(frame: Frame, c: C) -> Self {
-                Self::named_for::<_, C>(frame, move |$($a: $a),*| through_method(|| c($($a),*)))
+                Self::named_for::<_, C>(frame, move |$($a: $a),*| through_method_(|| c($($a),*)))
             }
         }
         impl<R $(, $a)*> Func<dyn Fn($($a),*) -> R + Send + Sync>
@@ -274,8 +298,8 @@ macro_rules! from_arity {
             fn named_for<C: Fn($($a),*) -> R + Send + Sync + 'static, N: 'static>(frame: Frame, c: C) -> Self {
                 if std::mem::size_of::<C>() == 0 && !std::mem::needs_drop::<C>() {
                     let obj: &'static Obj<dyn Fn($($a),*) -> R + Send + Sync> = match frame {
-                        Frame::First => &Constant::<dyn Fn($($a),*) -> R + Send + Sync, C, N>::FIRST,
-                        Frame::Code(t) if t == TypeId::of::<C>() => &Constant::<dyn Fn($($a),*) -> R + Send + Sync, C, N>::CODE,
+                        Frame::First(_) => &Constant::<dyn Fn($($a),*) -> R + Send + Sync, C, N>::FIRST,
+                        Frame::Code(t, _) if t == TypeId::of::<C>() => &Constant::<dyn Fn($($a),*) -> R + Send + Sync, C, N>::CODE,
                         _ => return Self::whole::<C, N>(frame, c),
                     };
                     std::mem::forget(c);
@@ -308,9 +332,9 @@ macro_rules! from_arity {
             /// to no memory.
             const F: *const (dyn Fn($($a),*) -> R + Send + Sync) = std::ptr::NonNull::<C>::dangling().as_ptr();
             const CODE: Obj<dyn Fn($($a),*) -> R + Send + Sync> =
-                Obj { code: code_of::<N>, sig: <Func<dyn Fn($($a),*) -> R + Send + Sync> as crate::go::GoType>::go_type, frame: Frame::Code(TypeId::of::<C>()), f: Self::F };
+                Obj { code: code_of::<N>, sig: <Func<dyn Fn($($a),*) -> R + Send + Sync> as crate::go::GoType>::go_type, frame: Frame::code(TypeId::of::<C>()), f: Self::F };
             const FIRST: Obj<dyn Fn($($a),*) -> R + Send + Sync> =
-                Obj { code: code_of::<N>, sig: <Func<dyn Fn($($a),*) -> R + Send + Sync> as crate::go::GoType>::go_type, frame: Frame::First, f: Self::F };
+                Obj { code: code_of::<N>, sig: <Func<dyn Fn($($a),*) -> R + Send + Sync> as crate::go::GoType>::go_type, frame: Frame::FIRST, f: Self::F };
         }
         impl<C, R $(, $a)*> From<C> for Func<dyn Fn($($a),*) -> R + Send + Sync>
         where
@@ -318,7 +342,7 @@ macro_rules! from_arity {
             Self: crate::go::GoType,
         {
             fn from(c: C) -> Self {
-                Self::framed(Frame::Code(TypeId::of::<C>()), c)
+                Self::framed(Frame::code(TypeId::of::<C>()), c)
             }
         }
     };
@@ -360,6 +384,7 @@ from_arity!(A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12, A13, A14, A15, A1
 from_arity!(A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12, A13, A14, A15, A16, A17, A18, A19, A20, A21, A22, A23, A24, A25, A26, A27, A28, A29, A30, A31, A32);
 
 /// `go f(...)`: runs `f` on a goroutine of its own.
+#[track_caller]
 pub fn go_spawn(f: impl FnOnce() + Send + 'static) {
     crate::sched::spawn(f)
 }

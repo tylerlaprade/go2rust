@@ -164,6 +164,11 @@ pub fn init() {
         #[cfg(unix)]
         GC_set_handle_fork(1);
         GC_init();
+        #[cfg(unix)]
+        crate::platform::share_the_collector_s_signals();
+        crate::platform::this_thread_can_be_stopped();
+        OTHER_ROOTS.get_or_init(|| GC_get_push_other_roots());
+        GC_set_push_other_roots(Some(push_other_roots));
         root_thread_locals();
         for section in without_heap_pointers {
             GC_exclude_static_roots(section.start.cast(), section.end.cast());
@@ -281,19 +286,38 @@ static OTHER_ROOTS: std::sync::OnceLock<Option<extern "C" fn()>> = std::sync::On
 /// `hi` of each range `each` calls it with. `each` runs with every other
 /// thread stopped and must not allocate or take a lock.
 pub fn push_stacks(each: fn(&mut dyn FnMut(*mut u8, *mut u8))) {
-    static EACH: std::sync::OnceLock<fn(&mut dyn FnMut(*mut u8, *mut u8))> = std::sync::OnceLock::new();
-    extern "C" fn push() {
-        if let Some(Some(f)) = OTHER_ROOTS.get() {
-            f();
-        }
-        if let Some(each) = EACH.get() {
-            each(&mut |lo, hi| unsafe { GC_push_all_eager(lo as *mut c_void, hi as *mut c_void) });
-        }
+    EACH_STACK.get_or_init(|| each);
+}
+
+static EACH_STACK: std::sync::OnceLock<fn(&mut dyn FnMut(*mut u8, *mut u8))> = std::sync::OnceLock::new();
+
+#[cfg(target_arch = "aarch64")]
+#[inline(always)]
+fn each_vector_register_calls_preserve(each: &mut dyn FnMut(*mut u8, *mut u8)) {
+    let mut preserved = [0u64; 8];
+    unsafe {
+        std::arch::asm!(
+            "stp d8, d9, [{to}]", "stp d10, d11, [{to}, #16]", "stp d12, d13, [{to}, #32]", "stp d14, d15, [{to}, #48]",
+            to = in(reg) preserved.as_mut_ptr(), options(nostack, preserves_flags),
+        );
     }
-    if EACH.set(each).is_ok() {
-        OTHER_ROOTS.get_or_init(|| unsafe { GC_get_push_other_roots() });
-        unsafe { GC_set_push_other_roots(Some(push)) };
+    let preserved = preserved.as_mut_ptr_range();
+    each(preserved.start.cast(), preserved.end.cast());
+}
+
+extern "C" fn push_other_roots() {
+    if let Some(Some(f)) = OTHER_ROOTS.get() {
+        f();
     }
+    let push = &mut |lo: *mut u8, hi: *mut u8| unsafe { GC_push_all_eager(lo.cast(), hi.cast()) };
+    #[cfg(target_arch = "aarch64")]
+    each_vector_register_calls_preserve(push);
+    crate::platform::each_vector_register_of_stopped_threads(push);
+    if let Some(each) = EACH_STACK.get() {
+        each(push);
+    }
+    #[cfg(go_watches_variables)]
+    crate::watched::each_root(push);
 }
 
 const USED_BELOW_A_PAUSED_STACK_POINTER: usize = if cfg!(all(target_os = "macos", target_arch = "x86_64")) { 128 } else { 0 };
@@ -668,6 +692,9 @@ pub(crate) extern "C" fn start(arg: *mut c_void) -> *mut c_void {
             std::process::abort();
         }
         GC_register_my_thread(&sb);
+        lock();
+        crate::platform::this_thread_can_be_stopped();
+        unlock();
     }
     crate::platform::after_thread_locals_drop(end);
     THREAD_LOCALS.with(|r| r.set(root_thread_locals()));
@@ -687,6 +714,9 @@ extern "C" fn end() {
         if let Some(r) = THREAD_LOCALS.with(std::cell::Cell::take) {
             GC_remove_roots(r.start as *mut c_void, r.end as *mut c_void);
         }
+        lock();
+        crate::platform::this_thread_ends();
+        unlock();
         GC_unregister_my_thread();
     }
 }

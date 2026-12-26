@@ -1,0 +1,460 @@
+cleaned
+literal recovered first
+0 0 returned after a recovery
+cleaned
+cleaned
+literal recovered second
+0 0 returned after a recovery
+cleaned
+named recovered first
+0 1 returned
+cleaned
+cleaned
+literal recovered second
+0 1 returned after a recovery
+cleaned
+method recovered first
+0 2 returned
+cleaned
+cleaned
+literal recovered second
+0 2 returned after a recovery
+cleaned
+interface recovered first
+0 3 returned
+cleaned
+cleaned
+literal recovered second
+0 3 returned after a recovery
+cleaned
+generic 7 recovered first
+0 4 returned
+cleaned
+cleaned
+literal recovered second
+0 4 returned after a recovery
+cleaned
+value recovered first
+0 5 returned
+cleaned
+cleaned
+literal recovered second
+0 5 returned after a recovery
+cleaned
+literal recovered first
+1 0 returned after a recovery
+cleaned
+cleaned
+named recovered second
+1 0 returned
+cleaned
+named recovered first
+1 1 returned
+cleaned
+cleaned
+named recovered second
+1 1 returned
+cleaned
+method recovered first
+1 2 returned
+cleaned
+cleaned
+named recovered second
+1 2 returned
+cleaned
+interface recovered first
+1 3 returned
+cleaned
+cleaned
+named recovered second
+1 3 returned
+cleaned
+generic 7 recovered first
+1 4 returned
+cleaned
+cleaned
+named recovered second
+1 4 returned
+cleaned
+value recovered first
+1 5 returned
+cleaned
+cleaned
+named recovered second
+1 5 returned
+cleaned
+literal recovered first
+2 0 returned after a recovery
+cleaned
+cleaned
+method recovered second
+2 0 returned
+cleaned
+named recovered first
+2 1 returned
+cleaned
+cleaned
+method recovered second
+2 1 returned
+cleaned
+method recovered first
+2 2 returned
+cleaned
+cleaned
+method recovered second
+2 2 returned
+cleaned
+interface recovered first
+2 3 returned
+cleaned
+cleaned
+method recovered second
+2 3 returned
+cleaned
+generic 7 recovered first
+2 4 returned
+cleaned
+cleaned
+method recovered second
+2 4 returned
+cleaned
+value recovered first
+2 5 returned
+cleaned
+cleaned
+method recovered second
+2 5 returned
+cleaned
+literal recovered first
+3 0 returned after a recovery
+cleaned
+cleaned
+interface recovered second
+3 0 returned
+cleaned
+named recovered first
+3 1 returned
+cleaned
+cleaned
+interface recovered second
+3 1 returned
+cleaned
+method recovered first
+3 2 returned
+cleaned
+cleaned
+interface recovered second
+3 2 returned
+cleaned
+interface recovered first
+3 3 returned
+cleaned
+cleaned
+interface recovered second
+3 3 returned
+cleaned
+generic 7 recovered first
+3 4 returned
+cleaned
+cleaned
+interface recovered second
+3 4 returned
+cleaned
+value recovered first
+3 5 returned
+cleaned
+cleaned
+interface recovered second
+3 5 returned
+cleaned
+literal recovered first
+4 0 returned after a recovery
+cleaned
+cleaned
+generic 7 recovered second
+4 0 returned
+cleaned
+named recovered first
+4 1 returned
+cleaned
+cleaned
+generic 7 recovered second
+4 1 returned
+cleaned
+method recovered first
+4 2 returned
+cleaned
+cleaned
+generic 7 recovered second
+4 2 returned
+cleaned
+interface recovered first
+4 3 returned
+cleaned
+cleaned
+generic 7 recovered second
+4 3 returned
+cleaned
+generic 7 recovered first
+4 4 returned
+cleaned
+cleaned
+generic 7 recovered second
+4 4 returned
+cleaned
+value recovered first
+4 5 returned
+cleaned
+cleaned
+generic 7 recovered second
+4 5 returned
+cleaned
+literal recovered first
+5 0 returned after a recovery
+cleaned
+cleaned
+value recovered second
+5 0 returned
+cleaned
+named recovered first
+5 1 returned
+cleaned
+cleaned
+value recovered second
+5 1 returned
+cleaned
+method recovered first
+5 2 returned
+cleaned
+cleaned
+value recovered second
+5 2 returned
+cleaned
+interface recovered first
+5 3 returned
+cleaned
+cleaned
+value recovered second
+5 3 returned
+cleaned
+generic 7 recovered first
+5 4 returned
+cleaned
+cleaned
+value recovered second
+5 4 returned
+cleaned
+value recovered first
+5 5 returned
+cleaned
+cleaned
+value recovered second
+5 5 returned
+literal recovered inner
+while panicking: returned after a recovery
+literal recovered outer
+returned after a recovery
+literal recovered inner
+while panicking: returned after a recovery
+replaced by again
+literal recovered runtime error: invalid memory address or nil pointer dereference
+returned after a recovery
+cleaned
+literal recovered runtime error: invalid memory address or nil pointer dereference
+returned after a recovery
+literal recovered deep
+returned after a recovery
+literal recovered before
+returned after a recovery
+yielded beneath
+literal recovered after a yield
+literal recovered last
+returned after a recovery
+named recovered inner
+while panicking: returned
+literal recovered outer
+returned after a recovery
+named recovered inner
+while panicking: returned
+replaced by again
+named recovered runtime error: invalid memory address or nil pointer dereference
+returned
+cleaned
+named recovered runtime error: invalid memory address or nil pointer dereference
+returned
+named recovered deep
+returned
+named recovered before
+returned
+yielded beneath
+named recovered after a yield
+named recovered last
+returned
+method recovered inner
+while panicking: returned
+literal recovered outer
+returned after a recovery
+method recovered inner
+while panicking: returned
+replaced by again
+method recovered runtime error: invalid memory address or nil pointer dereference
+returned
+cleaned
+method recovered runtime error: invalid memory address or nil pointer dereference
+returned
+method recovered deep
+returned
+method recovered before
+returned
+yielded beneath
+method recovered after a yield
+method recovered last
+returned
+interface recovered inner
+while panicking: returned
+literal recovered outer
+returned after a recovery
+interface recovered inner
+while panicking: returned
+replaced by again
+interface recovered runtime error: invalid memory address or nil pointer dereference
+returned
+cleaned
+interface recovered runtime error: invalid memory address or nil pointer dereference
+returned
+interface recovered deep
+returned
+interface recovered before
+returned
+yielded beneath
+interface recovered after a yield
+interface recovered last
+returned
+generic 7 recovered inner
+while panicking: returned
+literal recovered outer
+returned after a recovery
+generic 7 recovered inner
+while panicking: returned
+replaced by again
+generic 7 recovered runtime error: invalid memory address or nil pointer dereference
+returned
+cleaned
+generic 7 recovered runtime error: invalid memory address or nil pointer dereference
+returned
+generic 7 recovered deep
+returned
+generic 7 recovered before
+returned
+yielded beneath
+generic 7 recovered after a yield
+generic 7 recovered last
+returned
+value recovered inner
+while panicking: returned
+literal recovered outer
+returned after a recovery
+value recovered inner
+while panicking: returned
+replaced by again
+value recovered runtime error: invalid memory address or nil pointer dereference
+returned
+cleaned
+value recovered runtime error: invalid memory address or nil pointer dereference
+returned
+value recovered deep
+returned
+value recovered before
+returned
+yielded beneath
+value recovered after a yield
+value recovered last
+returned
+seq done
+waiting 2
+waiting 1
+waiting 0
+range's function recovered in the range
+returned
+seq done
+waiting 1
+range body 1 recovered in the range
+waiting 0
+returned
+seq done
+waiting 2
+waiting 1
+waiting 0
+literal range's function in the range
+returned
+seq done
+waiting 1
+literal range body 1 in the range
+waiting 0
+literal range body 0 <nil>
+returned
+seq done
+range literal 1 in the range
+range literal 0 <nil>
+returned
+literal recovered before
+returned after a recovery
+yielded beneath
+literal recovered after a yield
+literal recovered last
+returned after a recovery
+the sequence's own
+literal recovered out of the sequence
+returned after a recovery
+literal recovered first in Goexit
+returned after a recovery
+literal recovered second in Goexit
+returned after a recovery
+last <nil>
+a panic over Goexit recovered over Goexit
+value recovered before
+returned
+yielded beneath
+value recovered after a yield
+value recovered last
+returned
+the sequence's own
+literal recovered out of the sequence
+returned after a recovery
+literal recovered first in Goexit
+returned after a recovery
+value recovered second in Goexit
+returned
+last <nil>
+a panic over Goexit recovered over Goexit
+literal recovered before
+returned after a recovery
+yielded beneath
+literal recovered after a yield
+literal recovered last
+returned after a recovery
+the sequence's own
+value recovered out of the sequence
+returned
+value recovered first in Goexit
+returned
+literal recovered second in Goexit
+returned after a recovery
+last <nil>
+a panic over Goexit recovered over Goexit
+value recovered before
+returned
+yielded beneath
+value recovered after a yield
+value recovered last
+returned
+the sequence's own
+value recovered out of the sequence
+returned
+value recovered first in Goexit
+returned
+value recovered second in Goexit
+returned
+last <nil>
+a panic over Goexit recovered over Goexit
+again 19999 21200 true

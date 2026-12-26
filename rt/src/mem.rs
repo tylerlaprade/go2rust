@@ -400,6 +400,9 @@ impl<T> Ptr<T> {
 
 #[macro_export]
 macro_rules! addr {
+    (mut $($place:tt)+) => {
+        $crate::Ptr::from_raw(&raw mut $($place)+)
+    };
     ($root:tt $([$head:expr])* $(.$field:tt $([$index:expr])*)*) => {
         ($root).field(|p_| unsafe {
             std::ptr::addr_of_mut!((*p_)$([$head])* $(.$field $([$index])*)*)

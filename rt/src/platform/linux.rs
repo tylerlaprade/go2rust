@@ -4,6 +4,58 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
 pub const GOOS: &str = "linux";
+unsafe extern "C" {
+    fn GC_get_suspend_signal() -> c_int;
+    fn GC_get_thr_restart_signal() -> c_int;
+}
+
+type CollectorHandler = extern "C" fn(c_int, *mut libc::siginfo_t, *mut std::ffi::c_void);
+
+static COLLECTOR_HANDLERS: std::sync::OnceLock<[(c_int, CollectorHandler); 2]> = std::sync::OnceLock::new();
+
+fn collector_handler(signal: c_int) -> Option<CollectorHandler> {
+    COLLECTOR_HANDLERS.get()?.iter().find(|(s, _)| *s == signal).map(|(_, handler)| *handler)
+}
+
+pub(crate) fn stops_threads(signal: c_int) -> bool {
+    collector_handler(signal).is_some()
+}
+
+pub(crate) fn share_the_collector_s_signals() {
+    let installed = |signal| unsafe {
+        let mut action = std::mem::MaybeUninit::<libc::sigaction>::uninit();
+        assert_eq!(libc::sigaction(signal, std::ptr::null(), action.as_mut_ptr()), 0);
+        (signal, action.assume_init())
+    };
+    let actions = unsafe { [GC_get_suspend_signal(), GC_get_thr_restart_signal()] }.map(installed);
+    COLLECTOR_HANDLERS.get_or_init(|| actions.map(|(signal, action)| (signal, unsafe { std::mem::transmute::<usize, CollectorHandler>(action.sa_sigaction) })));
+    for (signal, mut action) in actions {
+        action.sa_flags |= libc::SA_SIGINFO;
+        action.sa_sigaction = stop_or_notify as CollectorHandler as usize;
+        assert_eq!(unsafe { libc::sigaction(signal, &action, std::ptr::null_mut()) }, 0);
+    }
+}
+
+extern "C" fn stop_or_notify(signal: c_int, info: *mut libc::siginfo_t, interrupted: *mut std::ffi::c_void) {
+    let from_this_process = unsafe { (*info).si_code == libc::SI_TKILL && (*info).si_pid() == libc::getpid() };
+    match collector_handler(signal) {
+        Some(handler) if from_this_process => handler(signal, info, interrupted),
+        _ => {
+            crate::native::os_signal::takes(signal);
+        }
+    }
+}
+
+pub(crate) fn errno_of_this_thread() -> *mut c_int {
+    unsafe { libc::__errno_location() }
+}
+
+pub(crate) const A_SENT_SIGNAL_REACHES_THE_PROGRAM: bool = true;
+
+pub(crate) unsafe fn was_sent(info: &libc::siginfo_t, _interrupted: *const std::ffi::c_void) -> bool {
+    matches!(info.si_code, libc::SI_USER | libc::SI_TKILL)
+}
+
 pub const NIL_POINTER_SIGNAL: &str = "SIGSEGV: segmentation violation code=0x1";
 pub(crate) const PAGES_UNUSED: c_int = libc::MADV_DONTNEED;
 
@@ -17,6 +69,14 @@ pub(crate) unsafe fn stack_pointer_a_signal_found_no_room_at(fault: &libc::sigin
     #[cfg(target_arch = "aarch64")]
     let sp = registers.sp as usize;
     Some(sp as *const u8)
+}
+
+pub(crate) unsafe fn registers(interrupted: *mut std::ffi::c_void) -> super::Registers {
+    let registers = unsafe { &mut (*interrupted.cast::<libc::ucontext_t>()).uc_mcontext };
+    #[cfg(target_arch = "x86_64")]
+    return super::Registers { pc: (&raw mut registers.gregs[libc::REG_RIP as usize]).cast(), sp: (&raw mut registers.gregs[libc::REG_RSP as usize]).cast(), lr: 0, fp: registers.gregs[libc::REG_RBP as usize] as usize };
+    #[cfg(target_arch = "aarch64")]
+    return super::Registers { pc: (&raw mut registers.pc).cast(), sp: (&raw mut registers.sp).cast(), lr: registers.regs[30] as usize, fp: registers.regs[29] as usize };
 }
 
 pub(crate) struct Alarm(std::sync::Condvar);
@@ -106,3 +166,9 @@ pub(crate) fn after_thread_locals_drop(f: extern "C" fn()) {
     }
     set(f as *mut libc::c_void);
 }
+
+pub(crate) fn this_thread_can_be_stopped() {}
+
+pub(crate) fn this_thread_ends() {}
+
+pub(crate) fn each_vector_register_of_stopped_threads(_: &mut dyn FnMut(*mut u8, *mut u8)) {}

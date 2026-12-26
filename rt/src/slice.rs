@@ -73,6 +73,23 @@ const CLASS_TO_SIZE: [usize; 68] = [
     19072, 20480, 21760, 24576, 27264, 28672, 32768,
 ];
 
+static CLASS_BY_8: [u8; 129] = classes_of_steps(0, 8);
+static CLASS_BY_128: [u8; 249] = classes_of_steps(1024, 128);
+
+const fn classes_of_steps<const N: usize>(from: usize, step: usize) -> [u8; N] {
+    let mut classes = [0; N];
+    let mut class = 0;
+    let mut i = 0;
+    while i < N {
+        while CLASS_TO_SIZE[class] < from + i * step {
+            class += 1;
+        }
+        classes[i] = class as u8;
+        i += 1;
+    }
+    classes
+}
+
 /// runtime.roundupsize: the size Go's allocator gives a request of `size`
 /// bytes, which is what decides the capacity `append` grows a slice to.
 fn roundupsize(size: usize, noscan: bool) -> usize {
@@ -81,8 +98,8 @@ fn roundupsize(size: usize, noscan: bool) -> usize {
         if !noscan && req > 512 {
             req += 8;
         }
-        let class = CLASS_TO_SIZE.iter().copied().find(|&c| c >= req).unwrap_or(32768);
-        return class - (req - size);
+        let class = if req <= 1024 { CLASS_BY_8[req.div_ceil(8)] } else { CLASS_BY_128[(req - 1024).div_ceil(128)] };
+        return CLASS_TO_SIZE[class as usize] - (req - size);
     }
     let page = 8192;
     let r = req + page - 1;
@@ -124,6 +141,19 @@ pub fn grow_cap(new_len: usize, old_cap: usize, size: usize, noscan: bool) -> us
     }
     let mem = roundupsize(newcap.saturating_mul(size), noscan);
     mem / size
+}
+
+#[test]
+fn every_small_size_takes_the_least_class_that_holds_it() {
+    for size in 0..=32768 - 8 {
+        let least = CLASS_TO_SIZE.iter().copied().find(|&c| c >= size).unwrap();
+        assert_eq!(roundupsize(size, true), least, "{size} bytes without pointers");
+        let header = if size > 512 { 8 } else { 0 };
+        if size + header <= 32768 {
+            let least = CLASS_TO_SIZE.iter().copied().find(|&c| c >= size + header).unwrap();
+            assert_eq!(roundupsize(size, false), least - header, "{size} bytes with pointers");
+        }
+    }
 }
 
 impl<T> Slice<T> {

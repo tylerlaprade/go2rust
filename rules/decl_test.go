@@ -40,7 +40,7 @@ func emitFile(t *testing.T, src string) (program, tables string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return New(facts.Compute(info, files), pkg).File(file)
+	return New(facts.Compute(info, files, nil), pkg).File(file)
 }
 
 func requireInOrder(t *testing.T, rust string, items ...string) {

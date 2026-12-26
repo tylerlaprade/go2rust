@@ -9811,10 +9811,6 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/comparisons_and_switches_of_mixed_types"
 }
 
-@test "XFAIL: complex64_products_and_quotients_round_once" {
-    run_xfail_test "tests/XFAIL/complex64_products_and_quotients_round_once"
-}
-
 @test "XFAIL: constants_named_like_generated_code" {
     run_xfail_test "tests/XFAIL/constants_named_like_generated_code"
 }
@@ -10267,10 +10263,6 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/method_expression_type_operand_init_order"
 }
 
-@test "XFAIL: method_functions_called_without_naming_their_types" {
-    run_xfail_test "tests/XFAIL/method_functions_called_without_naming_their_types"
-}
-
 @test "XFAIL: methods_with_their_own_type_parameters" {
     run_xfail_test "tests/XFAIL/methods_with_their_own_type_parameters"
 }
@@ -10637,6 +10629,10 @@ run_xfail_test() {
 
 @test "XFAIL: recover_works_when_a_goroutine_changes_threads" {
     run_xfail_test "tests/XFAIL/recover_works_when_a_goroutine_changes_threads"
+}
+
+@test "XFAIL: recoveries_return_to_every_kind_of_deferring_function" {
+    run_xfail_test "tests/XFAIL/recoveries_return_to_every_kind_of_deferring_function"
 }
 
 @test "XFAIL: reflect_call_and_make_func" {

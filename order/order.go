@@ -40,7 +40,7 @@ import (
 
 // Package rewrites the function bodies of a type-checked package.
 func Package(info *types.Info, pkg *types.Package, files []*ast.File) {
-	f := facts.Compute(info, files)
+	f := facts.Compute(info, files, nil)
 	for _, file := range files {
 		for _, d := range file.Decls {
 			switch d := d.(type) {

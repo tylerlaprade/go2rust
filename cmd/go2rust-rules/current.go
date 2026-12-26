@@ -195,8 +195,8 @@ func (t *translator) crateKey(path, read string) string {
 	return fmt.Sprintf("%x", h.Sum(nil))
 }
 
-func translationSettings(translator string, formatter formatterProgram) string {
-	return "translator " + translator + "\nformatter " + formatter.version
+func translationSettings(translator string, formatter formatterProgram, sums *fusedSums, addressed addressedVariables) string {
+	return "translator " + translator + "\nformatter " + formatter.version + fmt.Sprintf("\nsums %x", sha256.Sum256([]byte(sums.text))) + "\naddressed variables " + string(addressed)
 }
 
 func keyEntries(targets, keys []string) []string {
