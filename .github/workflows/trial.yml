@@ -1,0 +1,74 @@
+name: Trial variables on the stack
+on:
+  push:
+    branches: [trial-escape]
+jobs:
+  fixtures:
+    name: ${{ matrix.how }} ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        how: [watched, stack]
+        shard: [0, 1, 2]
+    env:
+      GO2RUST_ADDRESSED_VARIABLES: ${{ matrix.how }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - env:
+          RULES_SHARD: ${{ matrix.shard }}/3
+          RULES_TARGETS: linux/amd64
+          RULES_WORK: ${{ runner.temp }}/fixtures
+          RULES_TIMEOUT: 180s
+        run: tools/rules_fixtures.sh > results.txt || failed=1; grep -v ' ok$' results.txt || true; grep -c ' ok$' results.txt; exit "${failed:-0}"
+  bigger:
+    name: ${{ matrix.how }} selfhost and random programs
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      matrix:
+        how: [watched, stack]
+    env:
+      GO2RUST_ADDRESSED_VARIABLES: ${{ matrix.how }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - run: go test ./cmd/go2rust-rules ./rules ./facts ./order
+        if: ${{ matrix.how == 'stack' }}
+      - run: sed -i 's/ 1800 / 6000 /' tools/rules_selfhost.sh && tools/rules_selfhost.sh
+        if: ${{ !cancelled() }}
+      - run: python3 tools/rules_order.py --seed "${{ github.run_id }}"
+        if: ${{ !cancelled() }}
+        timeout-minutes: 12
+      - run: python3 tools/rules_lines.py --seed "${{ github.run_id }}"
+        if: ${{ !cancelled() }}
+        timeout-minutes: 12
+        env:
+          RULES_PROFILE: release
+      - name: Translated gofmt
+        if: ${{ !cancelled() }}
+        run: |
+          cat > /tmp/mkgofmt.sh <<'END'
+          d=$1; mkdir -p $d/internal/diff; root=$(go env GOROOT)
+          for f in gofmt internal rewrite simplify; do grep -v 'counter' $root/src/cmd/gofmt/$f.go | sed 's|"internal/diff"|"gofmt/internal/diff"|' > $d/$f.go; done
+          cp $root/src/internal/diff/diff.go $d/internal/diff/
+          printf 'module gofmt\n\ngo 1.27\n\nrequire golang.org/x/sync v0.25.0\n' > $d/go.mod
+          grep 'golang.org/x/sync v0.25.0' go.sum > $d/go.sum
+          (cd $d && go build -o ./gofmt-go .)
+          END
+          cat > /tmp/checkgofmt.sh <<'END'
+          go_one=$1; rust=$2; list=$3; bad=0; n=0
+          while read -r f; do n=$((n+1)); "$go_one" "$f" > ${TMPDIR:-/tmp}/gf-want 2>&1; a=$?; "$rust" "$f" > ${TMPDIR:-/tmp}/gf-got 2>&1; b=$?
+           if [ $a != $b ] || ! cmp -s ${TMPDIR:-/tmp}/gf-want ${TMPDIR:-/tmp}/gf-got; then bad=$((bad+1)); echo "differs: $f ($a, $b)"; head -5 ${TMPDIR:-/tmp}/gf-got; fi; done < "$list"
+          echo "$n files, $bad differ"; [ $bad = 0 ] && [ $n -gt 0 ]
+          END
+          bash /tmp/mkgofmt.sh /tmp/gofmtsrc
+          go run ./cmd/go2rust-rules -runtime rt -cache /tmp/cache-gofmt -targets linux/amd64 /tmp/gofmtsrc /tmp/out-gofmt
+          (cd /tmp/out-gofmt && cargo build -q --release --target-dir /tmp/target-gofmt 2>&1 | grep -A5 '^error' || true)
+          find $(go env GOROOT)/src/go $(go env GOROOT)/src/net $(go env GOROOT)/src/runtime $(go env GOROOT)/test -name '*.go' | head -3000 > /tmp/list
+          bash /tmp/checkgofmt.sh /tmp/gofmtsrc/gofmt-go $(ls /tmp/target-gofmt/release/out* | grep -v '\.d$' | head -1) /tmp/list > /tmp/checked; code=$?; tail -30 /tmp/checked; exit $code
+        shell: bash {0}
