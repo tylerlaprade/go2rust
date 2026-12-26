@@ -48,9 +48,17 @@ run() {
     exit "$failed"
 }
 
+same() {
+    local other=$1 failed=0
+    diff -r -x '*.lines' -x .go2rust-sources -x Cargo.lock "$dir/out" "$other/out" || failed=1
+    diff -r -x '*.lines' -x .go2rust-sources "$dir/stdlib" "$other/stdlib" || failed=1
+    [ "$failed" = 0 ] && echo "the same Rust"
+    exit "$failed"
+}
+
 case $command in
     translate) translate ;;
     run) run ;;
-    same) diff -r -x '*.lines' -x .go2rust-sources -x Cargo.lock "$dir/out" "${3:?$usage}/out" && diff -r -x '*.lines' -x .go2rust-sources "$dir/stdlib" "$3/stdlib" && echo "the same Rust" ;;
+    same) same "${3:?$usage}" ;;
     *) echo "$usage"; exit 2 ;;
 esac
