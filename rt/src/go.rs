@@ -1877,25 +1877,36 @@ macro_rules! go_struct {
     // The type parameters, written once in each expansion: a macro
     // cannot repeat them inside the optional compare part.
     ($name:ident <$($tp:ident),*> { $($f:ident),* } compare { $($c:ident : $ct:ty),* }) => {
-        $crate::go_struct!(@zero ($crate::go::GoValue) $name [$($tp),*] { $($f),* });
+        $crate::go_struct!(@zero $name [$($tp),*] { $($f),* });
         $crate::go_struct!(@compare $name [$($tp),*] { $($c : $ct),* });
     };
     ($name:ident <$($tp:ident),*> { $($f:ident),* }) => {
-        $crate::go_struct!(@zero ($crate::go::GoValue) $name [$($tp),*] { $($f),* });
+        $crate::go_struct!(@zero $name [$($tp),*] { $($f),* });
     };
-    ($name:ident <$($tp:ident),*> parts { $($f:ident),* } compare { $($c:ident : $ct:ty),* }) => {
-        $crate::go_struct!(@zero ($crate::mem::Zero) $name [$($tp),*] { $($f),* });
+    ($name:ident <$($tp:ident),*> parts { $($f:ident : $ft:ty),* } compare { $($c:ident : $ct:ty),* }) => {
+        $crate::go_struct!(@parts $name [$($tp),*] { $($f : $ft),* });
         $crate::go_struct!(@compare $name [$($tp),*] { $($c : $ct),* });
     };
-    ($name:ident <$($tp:ident),*> parts { $($f:ident),* }) => {
-        $crate::go_struct!(@zero ($crate::mem::Zero) $name [$($tp),*] { $($f),* });
+    ($name:ident <$($tp:ident),*> parts { $($f:ident : $ft:ty),* }) => {
+        $crate::go_struct!(@parts $name [$($tp),*] { $($f : $ft),* });
     };
     ($name:ident { $($f:ident),* } $(compare { $($c:ident : $ct:ty),* })?) => {
-        $crate::go_struct!(@zero ($crate::go::GoValue) $name [] { $($f),* });
+        $crate::go_struct!(@zero $name [] { $($f),* });
         $($crate::go_struct!(@compare $name [] { $($c : $ct),* });)?
     };
-    (@zero ($bound:path) $name:ident [$($tp:ident),*] { $($f:ident),* }) => {
-        impl<$($tp: $bound),*> $crate::mem::Zero for $name<$($tp),*> {
+    (@parts $name:ident [$($tp:ident),*] { $($f:ident : $ft:ty),* }) => {
+        impl<$($tp),*> $crate::mem::Zero for $name<$($tp),*>
+        where
+            $($ft: $crate::mem::Zero),*
+        {
+            fn zero() -> Self {
+                $name { $($f: $crate::mem::Zero::zero()),* }
+            }
+            const NO_POINTERS: bool = true $(&& $crate::mem::no_pointers_in(|s_: &Self| &s_.$f))*;
+        }
+    };
+    (@zero $name:ident [$($tp:ident),*] { $($f:ident),* }) => {
+        impl<$($tp: $crate::go::GoValue),*> $crate::mem::Zero for $name<$($tp),*> {
             fn zero() -> Self {
                 $name { $($f: $crate::mem::Zero::zero()),* }
             }
