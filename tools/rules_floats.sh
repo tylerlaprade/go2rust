@@ -17,7 +17,7 @@ profile=${RULES_PROFILE:-release}
 jobs=${RULES_JOBS:-$(getconf _NPROCESSORS_ONLN)}
 built=$profile
 [[ $profile == dev ]] && built=debug
-without_fused_multiply_add=-d=fmahash=n
+without_fused_multiply_add=all=-d=fmahash=n
 mkdir -p "$work"
 cd "$repo"
 
