@@ -1,0 +1,13 @@
+[1 2] 2
+{1 a}
+true false
+8
+[b]
+2.5 1.5 true
+[10 20]
+[[1] [2 3]]
+[[false false] [true false]]
+21.5 degrees
+[]int map[string]bool int
+4 4
+[1 2]
