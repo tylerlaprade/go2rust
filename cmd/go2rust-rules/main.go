@@ -741,6 +741,20 @@ func formatEachFileOnce(rustfmt, dir, rootFile string, changed []string) error {
 			modules = append(modules, path)
 		}
 	}
+	long := map[string]longFile{}
+	for _, path := range changed {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if text, pieces := takeLongRuns(string(b), statementsAtOnce); len(pieces) > 0 {
+			long[path] = longFile{string(b), pieces}
+			if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+				return err
+			}
+		}
+	}
+	format := func(text string) (string, error) { return formatText(rustfmt, dir, text, style) }
 	var modulesErr, rootErr error
 	if len(modules) > 0 {
 		out, err := exec.Command(rustfmt, append(style, modules...)...).CombinedOutput()
@@ -749,26 +763,52 @@ func formatEachFileOnce(rustfmt, dir, rootFile string, changed []string) error {
 		}
 	}
 	if rootChanged {
-		rootErr = formatWithoutItsModules(rustfmt, rootPath, style)
+		rootErr = rewriteFile(rootPath, format)
 	}
-	return errors.Join(modulesErr, rootErr)
+	err := errors.Join(modulesErr, rootErr)
+	for path, file := range long {
+		if err == nil {
+			err = rewriteFile(path, func(text string) (string, error) { return putLongRunsBack(text, file.pieces, format) })
+		}
+	}
+	if err != nil {
+		for path, file := range long {
+			if writeErr := os.WriteFile(path, []byte(file.text), 0o644); writeErr != nil {
+				err = errors.Join(err, writeErr)
+			}
+		}
+	}
+	return err
 }
 
-func formatWithoutItsModules(rustfmt, path string, style []string) error {
-	text, err := os.ReadFile(path)
+type longFile struct {
+	text   string
+	pieces []string
+}
+
+func rewriteFile(path string, change func(string) (string, error)) error {
+	b, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
+	text, err := change(string(b))
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, []byte(text), 0o644)
+}
+
+func formatText(rustfmt, dir, text string, style []string) (string, error) {
 	var formatted, problems bytes.Buffer
 	cmd := exec.Command(rustfmt, style...)
-	cmd.Dir = filepath.Dir(path)
-	cmd.Stdin = bytes.NewReader(text)
+	cmd.Dir = dir
+	cmd.Stdin = strings.NewReader(text)
 	cmd.Stdout = &formatted
 	cmd.Stderr = &problems
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("%w\n%s", err, problems.Bytes())
+		return "", fmt.Errorf("%w\n%s", err, problems.Bytes())
 	}
-	return os.WriteFile(path, formatted.Bytes(), 0o644)
+	return formatted.String(), nil
 }
 
 // tablePath is a Rust file's table of Go lines: x.rs's is x.lines.

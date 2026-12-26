@@ -116,7 +116,7 @@ func takeExpressionMarks(text string) (string, []word) {
 			p.open(at)
 		}
 		drop(start, end)
-	})
+	}, func(int) {})
 	b.WriteString(text[copied:])
 	return b.String(), placed
 }
@@ -170,7 +170,7 @@ func placeWords(text string, statements []goRun, placed []word) ([]goRun, error)
 	var words []word
 	lexRust(text, func(start, end int) {
 		words = append(words, word{text: text[start:end], start: start})
-	}, func(int, int) {})
+	}, func(int, int) {}, func(int) {})
 	if !slices.EqualFunc(words, placed, func(a, b word) bool { return a.text == b.text }) {
 		for i := range statements {
 			statements[i].line = 0
@@ -209,7 +209,7 @@ func placeWords(text string, statements []goRun, placed []word) ([]goRun, error)
 	return runs, nil
 }
 
-func lexRust(text string, onWord, onComment func(start, end int)) {
+func lexRust(text string, onWord, onComment func(start, end int), onSymbol func(at int)) {
 	for i := 0; i < len(text); {
 		end := i + 1
 		switch c := text[i]; {
@@ -240,6 +240,8 @@ func lexRust(text string, onWord, onComment func(start, end int)) {
 			default:
 				onWord(i, end)
 			}
+		default:
+			onSymbol(i)
 		}
 		i = end
 	}
