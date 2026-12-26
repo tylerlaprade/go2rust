@@ -132,6 +132,7 @@ var runtimeNamesByGo = []struct{ names, source string }{
 	{"GoNumeric", `func f[T ~int | ~complex128](a, b T) T { return a - b }`},
 	{"GoUnder", `func f[T ~int](v T) int { return int(v) }`},
 	{"GoBytes", `func f[T ~string | ~[]byte](v T) byte { return v[0] }`},
+	{"GoRunes", `func f[T ~string | ~[]rune](v T) string { return string(v) }`},
 	{"GoArray GoArray::elem_ptr", `func f[T ~[2]int](v T, i int) T { v[i] = 1; return v }`},
 	{"GoSeq GoSeq:: GoSeq::element GoSeq::save", `func f[T []int | *[2]int](v T, i int) int { v[i] = 1; return len(v) }`},
 	{"go::reshape", `type point struct{ x int }; func f[T point](v T) struct{ x int } { return struct{ x int }(v) }`},

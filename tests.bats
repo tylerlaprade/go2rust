@@ -9839,6 +9839,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/constants_of_unions_of_numbers"
 }
 
+@test "XFAIL: conversions_of_text_type_parameters" {
+    run_xfail_test "tests/XFAIL/conversions_of_text_type_parameters"
+}
+
 @test "XFAIL: copied_map_iterators_keep_their_entries" {
     run_xfail_test "tests/XFAIL/copied_map_iterators_keep_their_entries"
 }

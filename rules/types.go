@@ -1412,13 +1412,21 @@ func seqElem(tp *types.TypeParam) types.Type {
 }
 
 func (e *Emitter) isByteSeq(tp *types.TypeParam) bool {
+	return isTextSeq(tp, isByteSlice)
+}
+
+func isRuneSeq(tp *types.TypeParam) bool {
+	return isTextSeq(tp, isRuneSlice)
+}
+
+func isTextSeq(tp *types.TypeParam, isSlice func(types.Type) bool) bool {
 	iface, ok := tp.Constraint().Underlying().(*types.Interface)
 	if !ok {
 		return false
 	}
 	terms := typeTerms(iface)
 	for _, t := range terms {
-		if u := t.Underlying(); !isString(u) && !isByteSlice(u) {
+		if u := t.Underlying(); !isString(u) && !isSlice(u) {
 			return false
 		}
 	}
