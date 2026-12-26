@@ -1,7 +1,9 @@
 import unittest
 from contextlib import redirect_stdout
 from io import StringIO
+from pathlib import Path
 from subprocess import CompletedProcess
+from tempfile import TemporaryDirectory
 
 import rules_order as order
 
@@ -19,6 +21,34 @@ class OrderTests(unittest.TestCase):
         ]:
             with self.subTest(bad=bad):
                 self.assertNotEqual(order.results(good), order.results(bad))
+
+    def test_another_panic_is_one_go_gives_the_repaired_statement(self) -> None:
+        divide = "runtime error: integer divide by zero\n"
+        index = "runtime error: index out of range [5] with length 3\n"
+        nil = "runtime error: invalid memory address or nil pointer dereference\n"
+        cases = [
+            ("plain", "np.n = s[five] / zero"),
+            ("plain", "r = s[five]"),
+            ("plain", "r = copy(np.s, s[two(st.n, st.n):])"),
+        ]
+        with TemporaryDirectory() as folder:
+            both, one, call = order.panics_go_can_give(cases, Path(folder))
+        self.assertLessEqual({divide, index, nil}, both)
+        self.assertFalse({divide, index, nil} & one)
+        self.assertIn(nil, call)
+
+    def test_a_panic_never_stands_for_none(self) -> None:
+        for go, rust, both in [
+            ("say1 panic: a\n", "say1 panic: b\n", True),
+            ("say1 panic: a\n", "say2 panic: b\n", False),
+            ("say1 panic: a\n", "panic: b\n", False),
+            ("panic: a\n", "panic: <nil>\n", False),
+            ("panic: <nil>\n", "panic: b\n", False),
+            ("panic: a\n", "not run", False),
+            ("panic: a\n", "panic: ", False),
+        ]:
+            with self.subTest(go=go, rust=rust):
+                self.assertEqual(order.both_panic_after_the_same(go, rust), both)
 
     def test_only_an_unreliable_go_runs_again(self) -> None:
         for settings, answers, right, runs in [

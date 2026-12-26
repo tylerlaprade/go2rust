@@ -53,6 +53,97 @@ class LineTests(unittest.TestCase):
             with self.subTest(got=got, unoptimized=unoptimized):
                 self.assertEqual(lines.compare(want, got, unoptimized)[0], {count: 1})
 
+    def test_only_a_return_may_have_its_functions_closing_brace(self) -> None:
+        text = """func f0(x int) int {
+\tdefer mark("f0.1")
+\tfunc() {
+\t\tdefer mark("f0.2")
+\t\tif x > 1 {
+\t\t\treturn
+\t\t}
+\t}()
+\tif x > 4 {
+\t\tpanic("p")
+\t}
+\treturn x
+}
+"""
+        exits = lines.returns_and_braces(text)
+        self.assertEqual(exits, {"f0.1": ({"12"}, "13"), "f0.2": ({"6"}, "8")})
+        for go, rust, count in [
+            ("f0.1 12 true\n", "f0.1 13 true\n", "brace"),
+            ("f0.2 6 true\n", "f0.2 8 true\n", "brace"),
+            ("f0.1 13 true\n", "f0.1 13 true\n", "same"),
+            ("f0.1 12 true\n", "f0.1 8 true\n", "wrong"),
+            ("f0.2 6 true\n", "f0.2 13 true\n", "wrong"),
+            ("f0.1 6 true\n", "f0.1 13 true\n", "wrong"),
+            ("f0.1 10 true\n", "f0.1 13 true\n", "wrong"),
+            ("f0.1 12 true\n", "f0.2 13 true\n", "wrong"),
+            ("f0.1 13 true\n", "f0.1 12 true\n", "wrong"),
+            ("p1 returned\n", "p1 13\n", "wrong"),
+        ]:
+            with self.subTest(go=go, rust=rust):
+                self.assertEqual(lines.compare(go, rust, "", exits)[0], {count: 1})
+
+    def test_a_return_out_of_a_range_over_a_function_has_the_loops_brace(self) -> None:
+        text = """func f0(x int) {
+\tdefer mark("f0.1")
+\tfor i := range upto(2) {
+\t\tfunc() {
+\t\t\treturn
+\t\t}()
+\t}
+\tfor i := range upto(2) {
+\t\tif x > 1 {
+\t\t\treturn
+\t\t}
+\t}
+\tfor i := range 2 {
+\t\treturn
+\t}
+}
+"""
+        exits = lines.returns_and_braces(text)
+        self.assertEqual(exits, {"f0.1": ({"10", "12", "14"}, "16")})
+
+    def test_another_panic_counts_only_in_the_same_statement(self) -> None:
+        text = f"""{random_statements.PREAMBLE}
+func p1() {{
+defer where("p1")
+x, b, m := 1, &box{{n: 1}}, map[string]int{{}}
+_, _ = b, m
+{{
+b.next.
+n = x / zero
+}}
+{{
+nm["k"] = 1
+}}
+}}
+func main() {{
+p1()
+}}
+"""
+        first = text.splitlines().index("b.next.") + 1
+        nil = "runtime error: invalid memory address or nil pointer dereference"
+        go = f"p1.panic {first + 1} true runtime error: integer divide by zero\n"
+        with TemporaryDirectory() as folder:
+            work = Path(folder)
+            for rust, possible in [
+                (f"p1.nil {first} true {nil}", True),
+                (f"p1.nil {first + 1} true {nil}", False),
+                (f"p1.panic {first} true boom", False),
+                (f"p1.panic {first + 4} true assignment to entry in nil map", False),
+                ("p1 returned", False),
+            ]:
+                with self.subTest(rust=rust):
+                    found = lines.panics_go_can_give(text, go, rust + "\n", work)
+                    self.assertEqual(found, {rust} if possible else set())
+                    count = "other panic" if possible else "wrong"
+                    self.assertEqual(
+                        lines.compare(go, rust, other_panics=found)[0], {count: 1}
+                    )
+
     def test_a_missing_or_extra_line_is_wrong(self) -> None:
         go = "f0.1 12 true\n"
         for rust in ["", go + go]:

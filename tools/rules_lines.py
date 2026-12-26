@@ -5,15 +5,19 @@ import os
 import re
 import subprocess
 import sys
+from bisect import bisect
 from collections import Counter
 from difflib import unified_diff
+from types import MappingProxyType
 from typing import TYPE_CHECKING
 
 import random_statements
 from choices import Choices
+from repairs import repaired
 from rules_order import (
     REPO,
     build,
+    build_go,
     failure,
     go_is_unreliable,
     matches_go,
@@ -23,7 +27,7 @@ from rules_order import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Collection, Mapping
     from pathlib import Path
 
 FUNCTIONS = 100
@@ -318,8 +322,48 @@ def without_line(printed: str) -> str:
     return " ".join([words[0], "0", "false", *words[3:]])
 
 
+FUNCTION = re.compile(r"(\t*)(?:func |var \w+ = func|func\(\)).*\{")
+RANGE_OVER_FUNCTION = re.compile(r"(\t+)for i := range upto\(.*\{")
+PANIC = re.compile(r"(p\d+)\.(?:panic|nil) (\d+) ")
+MARK = re.compile(r'\t*defer mark\("([^"]+)"\)')
+
+
+def returns_and_braces(text: str) -> dict[str, tuple[set[str], str]]:
+    found: dict[str, tuple[set[str], str]] = {}
+    functions: list[tuple[str, set[str], list[str]]] = []
+    loops: list[tuple[str, int]] = []
+    for number, line in enumerate(text.splitlines(), 1):
+        if start := FUNCTION.fullmatch(line):
+            functions.append((start[1], set(), []))
+        elif start := RANGE_OVER_FUNCTION.fullmatch(line):
+            loops.append((start[1], len(functions[-1][1])))
+        elif loops and line == loops[-1][0] + "}":
+            _, returns_before = loops.pop()
+            returns = functions[-1][1]
+            if len(returns) > returns_before:
+                returns.add(str(number))
+        elif functions and line in {functions[-1][0] + "}", functions[-1][0] + "}()"}:
+            _, returns, marks = functions.pop()
+            found |= dict.fromkeys(marks, (returns, str(number)))
+        elif functions and re.match(r"\t+return\b", line):
+            functions[-1][1].add(str(number))
+        elif mark := MARK.fullmatch(line):
+            functions[-1][2].append(mark[1])
+    return found
+
+
+def at_the_brace(go: str, exits: Mapping[str, tuple[set[str], str]]) -> str | None:
+    name, line, *rest = go.split(" ")
+    returns, brace = exits.get(name, (set[str](), ""))
+    return " ".join([name, brace, *rest]) if line in returns else None
+
+
 def compare(
-    want: str, got: str, unoptimized: str = ""
+    want: str,
+    got: str,
+    unoptimized: str = "",
+    exits: Mapping[str, tuple[set[str], str]] = MappingProxyType({}),
+    other_panics: Collection[str] = (),
 ) -> tuple[Counter[str], list[str]]:
     counts: Counter[str] = Counter()
     wrong = []
@@ -336,10 +380,45 @@ def compare(
             counts["unknown"] += 1
         elif rust in either_order and without_line(rust) == without_line(go):
             counts["reordered"] += 1
+        elif rust == at_the_brace(go, exits):
+            counts["brace"] += 1
+        elif rust in other_panics:
+            counts["other panic"] += 1
         else:
             counts["wrong"] += 1
             wrong.append(f"Go    {go}\n  Rust  {rust}")
     return counts, wrong
+
+
+def block_around(lines: list[str], number: int) -> tuple[int, int]:
+    edges = [
+        i
+        for i, line in enumerate(lines)
+        if line in {"{", random_statements.USE_ALL} or line.startswith("func ")
+    ]
+    after = bisect(edges, number - 1)
+    return edges[after - 1], [*edges, len(lines)][after]
+
+
+def panics_go_can_give(text: str, want: str, got: str, work: Path) -> set[str]:
+    lines = text.splitlines()
+    possible = set()
+    for go, rust in zip(want.splitlines(), got.splitlines(), strict=False):
+        go_panic, rust_panic = PANIC.match(go), PANIC.match(rust)
+        if go == rust or not go_panic or not rust_panic:
+            continue
+        name, line = go_panic.groups()
+        start, end = block_around(lines, int(line))
+        if rust_panic[1] != name or not start < int(rust_panic[2]) <= end:
+            continue
+        for changed in repaired("\n".join(lines[start:end]), random_statements.REPAIRS):
+            source, truth = work / "go" / "repaired", work / "repaired-go"
+            again = "\n".join([*lines[:start], changed, *lines[end:], ""])
+            build_go("repaired", again, source, truth)
+            if rust in printed(truth).stdout.splitlines():
+                possible.add(rust)
+                break
+    return possible
 
 
 def few_unknown(share: float, system: str, seed: int) -> bool:
@@ -357,7 +436,13 @@ def same_lines(name: str, text: str, translator: Path, work: Path, seed: int) ->
 
     def problems() -> list[str]:
         go, slow = printed(truth), printed(unoptimized)
-        found, wrong = compare(go.stdout, got, slow.stdout)
+        found, wrong = compare(
+            go.stdout,
+            got,
+            slow.stdout,
+            returns_and_braces(text),
+            panics_go_can_give(text, go.stdout, got, work),
+        )
         counts.clear()
         counts.update(found)
         print(f"{name}: {dict(counts)}", flush=True)

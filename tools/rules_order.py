@@ -12,6 +12,8 @@ from itertools import zip_longest
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from repairs import repaired
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
@@ -231,6 +233,23 @@ TWO_OPERANDS = [
     "for a, s[{X}] = 0, {Y}; a < 1; a++ {{ }}",
 ]
 
+REPAIRS = {
+    r"\bfive\b": "one",
+    r"\bzero\b": "one",
+    r"\btwo\(": "two(0*",
+    r"\bnp\b": "p",
+    r"\bnm\b": "m",
+    r"\bparr\b": "(&arr)",
+    r"(?<!\.)\bfnil\b": "st.f",
+    r"\.fnil\b": ".f",
+    r"\bgnil\b": "two",
+    r"\binil\b": "st",
+    r"\benil\b": "emb",
+    r"\*(\w+\.)?ip\b": "loc",
+    r"\b\w+\.next\b": "p",
+    r"\bpick\(nil\)": "pick(st.f)",
+}
+
 SHOW = "show(r, st, s, arr, m, loc, a, b, ss, sts, other)"
 
 PREAMBLE = """package main
@@ -290,6 +309,8 @@ func show(r any, st *node, s []int, arr [3]int, m map[int]int, loc, a, b int, ss
 	fmt.Println("=>", r, st.n, st.s, st.arr, st.a2, st.m, st.str, st.sts, sent, s, arr, m, loc, a, b, ss, sts[0].n, sts[1].n, sts[2].n, other.n)
 }
 """
+
+NO_PANIC = "<nil>\n"
 
 GUARD = """
 func guard(f func()) {
@@ -424,14 +445,18 @@ def run(
     return done.stdout
 
 
-def build(name: str, text: str, translator: Path, work: Path) -> tuple[Path, Path]:
-    suffix = ".exe" if os.name == "nt" else ""
-    source, output = work / "go" / name, work / "rust" / name
+def build_go(name: str, text: str, source: Path, truth: Path) -> None:
     source.mkdir(parents=True, exist_ok=True)
     (source / "main.go").write_text(text, encoding="utf-8")
     (source / "go.mod").write_text(f"module {name}\ngo 1.24\n", encoding="utf-8")
-    truth = work / f"{name}-go{suffix}"
     run(["go", "build", "-o", truth, "."], source)
+
+
+def build(name: str, text: str, translator: Path, work: Path) -> tuple[Path, Path]:
+    suffix = ".exe" if os.name == "nt" else ""
+    source, output = work / "go" / name, work / "rust" / name
+    truth = work / f"{name}-go{suffix}"
+    build_go(name, text, source, truth)
     run(
         [
             translator,
@@ -494,6 +519,24 @@ def matches_go(
     return False
 
 
+def both_panic_after_the_same(want: str, got: str) -> bool:
+    before, panicked, go = want.rpartition("panic: ")
+    same, also, rust = got.rpartition("panic: ")
+    panics = panicked and also and go and rust and NO_PANIC not in {go, rust}
+    return bool(panics) and same == before
+
+
+def panics_go_can_give(cases: list[tuple[str, str]], work: Path) -> list[set[str]]:
+    repairs = [[(kinds, c) for c in repaired(code, REPAIRS)] for kinds, code in cases]
+    every = [case for some in repairs for case in some]
+    if not every:
+        return [set() for _ in cases]
+    source, truth = work / "go" / "repaired", work / "repaired-go"
+    build_go("repaired", program(every), source, truth)
+    ran = iter(results(run([truth], work)))
+    return [{next(ran).rpartition("panic: ")[2] for _ in some} for some in repairs]
+
+
 def differs(
     name: str, cases: list[tuple[str, str]], translator: Path, work: Path
 ) -> bool:
@@ -503,13 +546,26 @@ def differs(
     def problems() -> list[str]:
         go = printed(truth)
         want = results(go.stdout)
+        pairs = list(zip_longest(want, got, fillvalue="not run"))
+        two_panics = [
+            i
+            for i, (w, g) in enumerate(pairs[: len(cases)])
+            if w != g and both_panic_after_the_same(w, g)
+        ]
+        possible = panics_go_can_give([cases[i] for i in two_panics], work)
+        other = {
+            i
+            for i, panics in zip(two_panics, possible, strict=True)
+            if pairs[i][1].rpartition("panic: ")[2] in panics
+        }
         different = [
             f"Go    {w}\n  Rust  {g}"
-            for w, g in zip_longest(want, got, fillvalue="not run")
-            if w != g
+            for i, (w, g) in enumerate(pairs)
+            if w != g and i not in other
         ]
         print(
-            f"{name}: {len(want)} statements, {len(got)} ran, {len(different)} differ",
+            f"{name}: {len(want)} statements, {len(got)} ran, "
+            f"{len(other)} give another of their panics, {len(different)} differ",
             flush=True,
         )
         if len(want) != len(cases):

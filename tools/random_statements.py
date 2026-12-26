@@ -26,6 +26,7 @@ type box struct {
 func (b *box) add(v int) *box            { b.n += v; return b }
 func (b *box) at(name string, v int) *box { mark(name); return b }
 func (b *box) boom(v int) int            { panic("boom") }
+func (b *box) same(v int) int            { return v }
 func (b box) get() int                   { return b.n }
 
 type getter interface{ get() int }
@@ -219,6 +220,25 @@ RESULTS = {
     " int": ("return $i", "_ = "),
     " (int, string)": ("return $i,~ $t", "_, _ = "),
 }
+REPAIRS = {
+    r"\b(zero|big|neg)\b": "1",
+    r"\*(\n?)np\b": r"*\1&x",
+    r"\*(\n?)b\.(\n?)p\b": r"*\1&b.\2n",
+    r"\bnb\b": "b",
+    r"\bnf\b": "g",
+    r"\bni\b": "b",
+    r"\bnm\b": "m",
+    r"\bb\.(\n?)next\.": r"b.\1add(0).",
+    r"\bb\.(\n?)s\[": r"b.\1arr[",
+    r"\bb\.(\n?)(f|boom)\(": r"b.\1same(",
+    r"\bboom\(": "id(",
+    r"\bword\b": "any(1)",
+    r"\bany\((\n?)x\)\.(\n?)\(getter\)": r"any(\1b).\2(getter)",
+    r"\[4\]int\(": "[3]int(",
+    r"\*(\n?)\(\*\[\]int\)\((\n?)nil\)": r"*\1(\2&s)",
+    r"\bpanic\(": "use(",
+}
+USE_ALL = "use(x, s, b, m, t, c, g)"
 HOLE = re.compile(r"~|@|\$[itb]")
 
 
@@ -262,7 +282,7 @@ class Statements:
             "b, m := &box{n: 1}, map[string]int{}",
             "g := func(v int) int { return v + x }",
             *(self.statement() for _ in range(self.choices.number(1, 2))),
-            "use(x, s, b, m, t, c, g)",
+            USE_ALL,
             self.fill(leave, 2),
             "}",
         ]
