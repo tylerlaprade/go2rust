@@ -85,7 +85,7 @@ macro_rules! go_metadata {
     (@interface [$($name:tt)+] Iface) => { $crate::go_interface!($($name)+); };
     (@interface [$($name:tt)+] NonEmpty) => { $crate::go_interface!($($name)+: NonEmpty); };
     (@zero $name:ident $args:tt { $($f:ident,)* }) => {
-        $crate::go_struct!(@zero ($crate::go::GoValue) $name $args { $($f),* });
+        $crate::go_struct!(@zero $name $args { $($f),* });
     };
     (@check $s:ident.$f:tt: $t:ty) => {
         let actual_ = [&$s.$f];
