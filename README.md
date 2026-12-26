@@ -82,6 +82,10 @@ Windows, keep the build directory with the debug executable. If the
 information is missing, the program warns once and reports no location.
 Windows release builds do not yet have Go source positions.
 
+A sum is written as the Go wrote it: `v.X*v.X + v.Y*v.Y` becomes
+`((v.X * v.X) + (v.Y * v.Y))`. The last digit of a floating-point result can
+differ between processors, as the same Go program's can.
+
 Calling a value method on a nil `*T` through an interface always panics with
 `value method main.T.F called using nil *T pointer`; where Go 1.27's compiler
 can see which type the interface holds, Go says `invalid memory address or nil
