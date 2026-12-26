@@ -53,6 +53,12 @@ func main() {
 	fmt.Println(r[2], r[3], r[1] == [2]string{})
 	all := []*S{{p: &n}, nil}
 	fmt.Println(*all[0].p, all[0].a[1])
+	bytes := make([][4 * size]byte, 1)
+	bytes[0][5] = 6
+	made := make([]S, 2)
+	made[1].p = &n
+	made[1].a[3] = 7
+	fmt.Println(bytes[0][5], bytes[0][6], *made[1].p, made[1].a[3], made[0].p == nil)
 	v := S{p: &n}
 	w := &v
 	w.a[2] = 8
