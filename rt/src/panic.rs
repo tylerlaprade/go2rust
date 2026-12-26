@@ -91,7 +91,7 @@ pub(crate) fn let_crashes_finish() {
 
 /// `panic(v)`.
 pub fn go_panic(v: Iface) -> ! {
-    let v = if v.is_nil() && crate::godebug::PANIC_NIL.load(Ordering::SeqCst) != 1 { Iface::new(Ptr::new(PanicNilError::zero())) } else { v };
+    let v = if v.is_nil() && !crate::godebug::panics_with_nil() { Iface::new(Ptr::new(PanicNilError::zero())) } else { v };
     start_panic(v)
 }
 
