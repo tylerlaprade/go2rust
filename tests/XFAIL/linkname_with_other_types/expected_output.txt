@@ -1,0 +1,5 @@
+square
+7 5 true
+b 1 true
+true true false
+5 file! 6
