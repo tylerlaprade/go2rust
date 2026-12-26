@@ -35,22 +35,59 @@ import (
 func main() {
 	rt := flag.String("runtime", "", "the gort runtime crate (default: rt/ in this repository)")
 	cache := flag.String("cache", "", "where translated standard library crates are kept (default: $XDG_CACHE_HOME/go2rust-rules)")
-	covered := flag.String("targets", strings.Join(everyTarget, ","), "the systems and processors the Rust is for, as GOOS/GOARCH,...")
+	covered := flag.String("targets", "", "the systems and processors the Rust is for, as GOOS/GOARCH,... (default: every supported one the Go program compiles for)")
 	flag.Parse()
 	if flag.NArg() != 2 {
 		fmt.Fprintln(os.Stderr, "usage: go2rust-rules [-runtime dir] [-cache dir] [-targets list] <package dir> <output dir>")
 		os.Exit(2)
 	}
-	if err := run(flag.Arg(0), flag.Arg(1), *rt, *cache, strings.Split(*covered, ",")); err != nil {
+	var targets []string
+	if *covered != "" {
+		targets = strings.Split(*covered, ",")
+	}
+	if err := run(flag.Arg(0), flag.Arg(1), *rt, *cache, targets); err != nil {
 		fmt.Fprintln(os.Stderr, "go2rust-rules:", err)
 		os.Exit(1)
 	}
 }
 
-func run(srcDir, outDir, rtDir, cacheDir string, targets []string) error {
+func run(srcDir, outDir, rtDir, cacheDir string, named []string) error {
+	targets := named
+	if len(named) == 0 {
+		targets = everyTarget
+	}
+	var leftOut []*notCompiled
+	for {
+		translators, formatter, err := translateFor(srcDir, outDir, rtDir, cacheDir, targets)
+		if err == nil {
+			reportLeftOut(leftOut)
+			reportUncovered(translators)
+			reportRoundedTwice(translators)
+			return writeCrates(translators, formatter)
+		}
+		failed := targetsNotCompiled(err)
+		if len(failed) == 0 {
+			return err
+		}
+		leftOut = append(leftOut, failed...)
+		if len(named) > 0 {
+			printCompileErrors(failed)
+			return err
+		}
+		if len(leftOut) == len(everyTarget) {
+			printCompileErrors(leftOut)
+			return errors.New("the Go program does not compile for any system go2rust supports")
+		}
+		targets = slices.DeleteFunc(slices.Clone(targets), func(target string) bool {
+			return slices.ContainsFunc(failed, func(f *notCompiled) bool { return f.target == target })
+		})
+	}
+}
+
+func translateFor(srcDir, outDir, rtDir, cacheDir string, targets []string) ([]*translator, formatterProgram, error) {
 	translators, formatter, err := planForTargets(srcDir, rtDir, cacheDir, targets)
 	if err != nil {
-		return err
+		return nil, formatter, err
 	}
 	outDir, _ = filepath.Abs(outDir)
 	current := currentCrates(translators)
@@ -58,12 +95,7 @@ func run(srcDir, outDir, rtDir, cacheDir string, targets []string) error {
 		translators[i].current = current
 		return translators[i].program(outDir)
 	})
-	if err != nil {
-		return err
-	}
-	reportUncovered(translators)
-	reportRoundedTwice(translators)
-	return writeCrates(translators, formatter)
+	return translators, formatter, err
 }
 
 func planForTargets(srcDir, rtDir, cacheDir string, targets []string) ([]*translator, formatterProgram, error) {
@@ -123,8 +155,8 @@ func (t *translator) load() error {
 	if err != nil {
 		return err
 	}
-	if packages.PrintErrors(pkgs) > 0 {
-		return fmt.Errorf("the Go program does not type-check for %s; -targets names the systems to translate it for", t.target)
+	if err := compileErrors(pkgs, t.target); err != nil {
+		return err
 	}
 	if err := importLinked(pkgs); err != nil {
 		return err
