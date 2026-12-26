@@ -49,6 +49,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rules-setup
+        id: setup
       - name: Runtime tests in release
         run: cd rt && cargo test --release
 
