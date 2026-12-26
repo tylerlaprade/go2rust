@@ -246,7 +246,7 @@ func TestALineTableIsMadeAgainWhenItsGoFileMoves(t *testing.T) {
 		t.Helper()
 		files := map[string]string{"lib.rs": "pub fn f() {}\n"}
 		lines := map[string]*fileLines{"lib.rs": {goFile: goFile}}
-		if err := writeRust(dir, "lib.rs", files, lines, "[package]\n", nil, formatterProgram{version: "none"}, nil); err != nil {
+		if err := writeRust(dir, "lib.rs", files, lines, "[package]\n", "", nil, formatterProgram{version: "none"}, nil); err != nil {
 			t.Fatal(err)
 		}
 		written, err := os.ReadFile(filepath.Join(dir, "lib.lines"))
@@ -270,7 +270,7 @@ func TestALineTableIsMadeAgainWhenOnlyTheTableChanges(t *testing.T) {
 	var tables [][]byte
 	for _, takesArguments := range []bool{false, true} {
 		lines := map[string]*fileLines{"lib.rs": {goFile: "/go/src/p/p.go", funcs: []string{"p.f"}, rust: []string{"f"}, takesArguments: []bool{takesArguments}, files: []string{"/go/src/p/p.go"}}}
-		if err := writeRust(dir, "lib.rs", files, lines, "[package]\n", nil, formatterProgram{version: "none"}, nil); err != nil {
+		if err := writeRust(dir, "lib.rs", files, lines, "[package]\n", "", nil, formatterProgram{version: "none"}, nil); err != nil {
 			t.Fatal(err)
 		}
 		table, err := os.ReadFile(filepath.Join(dir, "lib.lines"))
@@ -379,7 +379,7 @@ func TestACrateIsReusedOnlyForTheTargetsItWasWrittenFrom(t *testing.T) {
 		t.Helper()
 		files := map[string]string{"lib.rs": "pub fn f() {}\n"}
 		lines := map[string]*fileLines{"lib.rs": {goFile: "/go/src/p/p.go"}}
-		if err := writeRust(dir, "lib.rs", files, lines, "[package]\n", nil, formatterProgram{version: "none"}, keyEntries(targets, keys)); err != nil {
+		if err := writeRust(dir, "lib.rs", files, lines, "[package]\n", "", nil, formatterProgram{version: "none"}, keyEntries(targets, keys)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -410,16 +410,16 @@ func TestACrateIsReusedOnlyForTheTargetsItWasWrittenFrom(t *testing.T) {
 
 func TestACrateKeyFollowsEveryInput(t *testing.T) {
 	translating := func() *translator {
-		return &translator{target: "linux/amd64", rt: "/rt", cache: "/cache", adapters: map[string]string{"a": "/rt/adapters/a.rs"}, settings: translationSettings("translator", formatterProgram{version: "formatter"}, &fusedSums{text: "sums"})}
+		return &translator{target: "linux/amd64", rt: "/rt", cache: "/cache", adapters: map[string]string{"a": "/rt/adapters/a.rs"}, settings: translationSettings("translator", formatterProgram{version: "formatter"}, &fusedSums{text: "sums"}, addressedOnStack)}
 	}
 	base := translating().crateKey("p", "read")
 	for input, change := range map[string]func(tr *translator) string{
 		"the translator": func(tr *translator) string {
-			tr.settings = translationSettings("another translator", formatterProgram{version: "formatter"}, &fusedSums{text: "sums"})
+			tr.settings = translationSettings("another translator", formatterProgram{version: "formatter"}, &fusedSums{text: "sums"}, addressedOnStack)
 			return tr.crateKey("p", "read")
 		},
 		"the formatter": func(tr *translator) string {
-			tr.settings = translationSettings("translator", formatterProgram{version: "another formatter"}, &fusedSums{text: "sums"})
+			tr.settings = translationSettings("translator", formatterProgram{version: "another formatter"}, &fusedSums{text: "sums"}, addressedOnStack)
 			return tr.crateKey("p", "read")
 		},
 		"the runtime's folder": func(tr *translator) string {

@@ -40,6 +40,7 @@ type crate struct {
 	native       string
 	manifest     string
 	key          string
+	kept         []string
 }
 
 type rustFile struct {
@@ -70,7 +71,7 @@ func cacheFor(dir string, targets []string) string {
 
 const atOnce = 2
 
-func forEach(targets []string, do func(i int, target string) error) error {
+func forEach[T any](targets []T, do func(i int, target T) error) error {
 	errs := make([]error, len(targets))
 	running := make(chan struct{}, atOnce)
 	var wg sync.WaitGroup
@@ -281,7 +282,7 @@ func writeCrate(dir, rt string, versions []*crate, targets []string, formatter f
 			return err
 		}
 	}
-	return writeRust(dir, first.rootFile, files, lines, cargoToml(dir, rt, versions, targets), shapes, formatter, keys)
+	return writeRust(dir, first.rootFile, files, lines, cargoToml(dir, rt, versions, targets), keptPointersOf(versions), shapes, formatter, keys)
 }
 
 func items(text string) []string {

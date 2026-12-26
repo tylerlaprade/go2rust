@@ -319,6 +319,8 @@ extern "C" fn push_other_roots() {
     if let Some(each) = EACH_STACK.get() {
         each(push);
     }
+    #[cfg(go_watches_variables)]
+    crate::watched::each_root(push);
 }
 
 const USED_BELOW_A_PAUSED_STACK_POINTER: usize = if cfg!(all(target_os = "macos", target_arch = "x86_64")) { 128 } else { 0 };

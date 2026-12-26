@@ -23,6 +23,11 @@ fn main() {
     if reports_skipped_drops {
         println!("cargo:rustc-cfg=go_reports_skipped_drops");
     }
+    println!("cargo:rustc-check-cfg=cfg(go_watches_variables)");
+    println!("cargo:rerun-if-env-changed=GO2RUST_ADDRESSED_VARIABLES");
+    if std::env::var("GO2RUST_ADDRESSED_VARIABLES").as_deref() == Ok("watched") {
+        println!("cargo:rustc-cfg=go_watches_variables");
+    }
     println!("cargo:rustc-check-cfg=cfg(go_recovers_by_unwinding)");
     println!("cargo:rerun-if-env-changed=GO2RUST_RECOVER_BY_UNWINDING");
     let lands = matches!(std::env::var("CARGO_CFG_TARGET_OS").as_deref(), Ok("linux" | "macos"));

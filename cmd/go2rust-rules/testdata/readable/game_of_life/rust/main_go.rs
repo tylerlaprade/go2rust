@@ -131,20 +131,20 @@ impl Grid {
 
 impl Grid {
     pub fn String(mut self) -> GoString {
-        let b: Ptr<strings::Builder> = Ptr::new_zero();
+        let mut b: strings::Builder = <strings::Builder as Zero>::zero();
         for (k1, v2) in self.0.into_iter().enumerate() {
             let mut row: [Cell; 8] = v2;
             for (k3, v4) in row.into_iter().enumerate() {
                 let mut cell: Cell = v4;
                 if cell.0 {
-                    strings::Builder::WriteByte(b, 35u8);
+                    strings::Builder::WriteByte(addr!(mut b), 35u8);
                 } else {
-                    strings::Builder::WriteByte(b, 46u8);
+                    strings::Builder::WriteByte(addr!(mut b), 46u8);
                 }
             }
-            strings::Builder::WriteByte(b, 10u8);
+            strings::Builder::WriteByte(addr!(mut b), 10u8);
         }
-        return strings::Builder::String(b);
+        return strings::Builder::String(addr!(mut b));
     }
 }
 
@@ -214,26 +214,23 @@ pub fn main_go() {
         GoString::lit("..#"),
         GoString::lit("###"),
     ])));
-    let grid: Ptr<Grid> = Ptr::new(glider);
+    let mut grid: Grid = glider;
     {
         let mut turn: isize = 0isize;
         while turn < 3isize {
             fmt::Printf(
                 GoString::lit("turn %d\n%v"),
-                Variadic(gort::Slice::from(vec![
-                    Iface::new(turn),
-                    Iface::new(grid.load()),
-                ])),
+                Variadic(gort::Slice::from(vec![Iface::new(turn), Iface::new(grid)])),
             );
-            grid.store(Grid::Step(grid, conway().load()));
+            grid = Grid::Step(addr!(mut grid), conway().load());
             turn = (turn + 1isize);
         }
     }
     fmt::Println(Variadic(gort::Slice::from(vec![Iface::new(
-        (grid.load() == glider),
+        (grid == glider),
     )])));
     {
-        let (r1, r2, r3) = Grid::FirstAlive(grid);
+        let (r1, r2, r3) = Grid::FirstAlive(addr!(mut grid));
         fmt::Println(Variadic(gort::Slice::from(vec![
             Iface::new(r1),
             Iface::new(r2),
