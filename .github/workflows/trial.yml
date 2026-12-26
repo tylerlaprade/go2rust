@@ -1,0 +1,26 @@
+name: Trial cold nil test
+on:
+  push:
+    branches: [trial-cold-nil]
+jobs:
+  cold:
+    name: ${{ matrix.os }} ${{ matrix.machine }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        machine: [1, 2, 3, 4]
+        include:
+          - {os: ubuntu-24.04-arm, machine: 1}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - run: |
+          grep -m1 'model name' /proc/cpuinfo || true
+          mkdir -p /tmp/p; go build -o /tmp/translator ./cmd/go2rust-rules
+          (cd tools/speed/program && go build -o /tmp/p/go-speed .)
+          mkdir -p /tmp/s; bash mkgofmt.sh /tmp/s/gofmt; cp -r nils /tmp/s/nils; (cd nils && go build -o /tmp/p/go-nils .)
+          (cd /tmp/s/gofmt && go build -o /tmp/p/go-gofmt .)
+          python3 cold.py /tmp/p /tmp/translator $PWD/rt $PWD/tools/speed/program /tmp/s/nils /tmp/s/gofmt
