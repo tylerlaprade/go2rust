@@ -1,0 +1,33 @@
+name: Trial processors as Go counts them
+on:
+  push:
+    branches: [trial-processors]
+jobs:
+  limits:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - run: |
+          go build -o /tmp/translator ./cmd/go2rust-rules || exit 1
+          bad=0
+          for v in 1.24 1.27; do
+            p=/tmp/procs$v; mkdir -p $p; cp tools/tmp735/main.go $p/main.go
+            printf "module p\n\ngo $v\n" > $p/go.mod
+            (cd $p && go build -o /tmp/go-$v .) || exit 1
+            /tmp/translator -runtime rt -cache /tmp/cache -targets linux/$(go env GOARCH) $p /tmp/out-$v || exit 1
+            (cd /tmp/out-$v && cargo build -q --release --target-dir /tmp/target-$v) > /tmp/log 2>&1 || { tail -30 /tmp/log; exit 1; }
+            cp $(ls /tmp/target-$v/release/out* | grep -v '\.d$' | head -1) /tmp/ours-$v
+          done
+          for v in 1.24 1.27; do bash limits.sh /tmp/go-$v /tmp/ours-$v $v > /tmp/limits-$v 2>&1 & done
+          wait
+          cat /tmp/limits-1.24 /tmp/limits-1.27; ! grep -q DIFFERS /tmp/limits-1.24 /tmp/limits-1.27 && grep -q 'version 1, 250000' /tmp/limits-1.27
+        shell: bash {0}
+      - run: cd rt && cargo test --lib platform
+        if: ${{ !cancelled() }}
