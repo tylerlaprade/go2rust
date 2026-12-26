@@ -184,7 +184,7 @@ jobs:
           export RULES_TARGETS=windows/$arch
           failed=0
           for profile in dev release; do
-            RULES_WORK="$RUNNER_TEMP/fixtures/$profile" RULES_PROFILE=$profile tools/rules_fixtures.sh hello_world worker_pools os_create_write_plain os_executable exec_look_path_not_found XFAIL/http_server_and_client_over_loopback || failed=1
+            RULES_WORK="$RUNNER_TEMP/fixtures/$profile" RULES_PROFILE=$profile tools/rules_fixtures.sh hello_world worker_pools os_create_write_plain os_executable exec_look_path_not_found XFAIL/http_server_and_client_over_loopback XFAIL/runtime_types_have_gos_methods || failed=1
           done
           exit "$failed"
       - uses: actions/upload-artifact@v4

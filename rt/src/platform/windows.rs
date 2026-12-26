@@ -23,7 +23,14 @@ macro_rules! linked_slice {
         #[used]
         #[link_section = concat!($section, "$z")]
         static STOP: usize = 0;
-        let start = std::ptr::addr_of!(START).wrapping_add(1) as usize;
+        let marker: usize;
+        unsafe {
+            #[cfg(target_arch = "x86_64")]
+            std::arch::asm!("lea {}, [rip + {}]", out(reg) marker, sym START, options(nomem, nostack, preserves_flags));
+            #[cfg(target_arch = "aarch64")]
+            std::arch::asm!("adrp {0}, {1}", "add {0}, {0}, :lo12:{1}", out(reg) marker, sym START, options(nomem, nostack, preserves_flags));
+        }
+        let start = marker + std::mem::size_of_val(&START);
         let bytes = std::ptr::addr_of!(STOP) as usize - start;
         assert_eq!(bytes % std::mem::size_of::<$t>(), 0);
         unsafe { std::slice::from_raw_parts::<'static, $t>(start as *const $t, bytes / std::mem::size_of::<$t>()) }
