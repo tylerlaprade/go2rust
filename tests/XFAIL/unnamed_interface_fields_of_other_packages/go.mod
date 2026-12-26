@@ -1,0 +1,3 @@
+module unnamed_interface_fields_of_other_packages
+
+go 1.24
