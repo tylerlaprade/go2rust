@@ -24,10 +24,6 @@ mod gc {
     }
 }
 
-mod stack {
-    pub const MAIN_SIZE: usize = 1 << 30;
-}
-
 mod native {
     pub fn fatal(_: &crate::GoString) -> ! {
         unreachable!()
