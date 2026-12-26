@@ -1,0 +1,51 @@
+name: Trial speed of variables on the stack
+on:
+  push:
+    branches: [trial-escape-speed]
+jobs:
+  speed:
+    name: ${{ matrix.os }} ${{ matrix.machine }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        machine: [1, 2, 3, 4]
+        include:
+          - {os: ubuntu-24.04-arm, machine: 1}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - run: |
+          grep -m1 'model name' /proc/cpuinfo || lscpu | grep -i 'model name'
+          go build -o /tmp/speed ./tools/speed
+          for round in 1 2; do for how in heap stack; do
+            echo "== $how, round $round"
+            GO2RUST_ADDRESSED_VARIABLES=$how /tmp/speed -work /tmp/work-$how -save /tmp/$how-$round.json || echo "exit $?"
+          done; done
+      - name: Translated gofmt over Go's own source
+        if: ${{ !cancelled() }}
+        run: |
+          cat > /tmp/mkgofmt.sh <<'END'
+          d=$1; mkdir -p $d/internal/diff; root=$(go env GOROOT)
+          for f in gofmt internal rewrite simplify; do grep -v 'counter' $root/src/cmd/gofmt/$f.go | sed 's|"internal/diff"|"gofmt/internal/diff"|' > $d/$f.go; done
+          cp $root/src/internal/diff/diff.go $d/internal/diff/
+          printf 'module gofmt\n\ngo 1.27\n\nrequire golang.org/x/sync v0.25.0\n' > $d/go.mod
+          grep 'golang.org/x/sync v0.25.0' go.sum > $d/go.sum
+          (cd $d && go build -o ./gofmt-go .)
+          END
+          bash /tmp/mkgofmt.sh /tmp/gofmtsrc
+          go build -o /tmp/translator ./cmd/go2rust-rules
+          for how in heap stack; do
+            export GO2RUST_ADDRESSED_VARIABLES=$how
+            /tmp/translator -runtime rt -cache /tmp/cache-$how -targets linux/$(go env GOARCH) /tmp/gofmtsrc /tmp/gofmt-$how
+            (cd /tmp/gofmt-$how && cargo build -q --release --target-dir /tmp/target-$how 2>&1 | grep -A5 '^error')
+            cp $(ls /tmp/target-$how/release/gofmt* | grep -v '\.d$' | head -1) /tmp/gofmt-of-$how
+          done
+          cp /tmp/gofmtsrc/gofmt-go /tmp/gofmt-of-go
+          for round in 1 2 3 4 5 6; do for how in go heap stack; do
+            s=$(date +%s%N); /tmp/gofmt-of-$how -l $(go env GOROOT)/src/go $(go env GOROOT)/src/net > /tmp/list-$how; e=$(date +%s%N)
+            echo "gofmt $how $(( (e - s) / 1000000 )) ms"; cmp /tmp/list-go /tmp/list-$how
+          done; done
+        shell: bash {0}
