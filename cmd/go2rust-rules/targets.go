@@ -210,6 +210,10 @@ func writeCrates(translators []*translator, formatter formatterProgram) error {
 			}
 		}
 	}
+	var all []string
+	for _, t := range translators {
+		all = append(all, t.target)
+	}
 	order := sortedPaths(dirs)
 	slices.SortStableFunc(order, func(a, b string) int { return cmp.Compare(written[a], written[b]) })
 	for _, dir := range order {
@@ -222,14 +226,14 @@ func writeCrates(translators []*translator, formatter formatterProgram) error {
 				keys = append(keys, c.key)
 			}
 		}
-		if err := writeCrate(dir, translators[0].rt, versions, targets, formatter, keyEntries(targets, keys)); err != nil {
+		if err := writeCrate(dir, translators[0].rt, versions, targets, all, formatter, keyEntries(targets, keys)); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func writeCrate(dir, rt string, versions []*crate, targets []string, formatter formatterProgram, keys []string) error {
+func writeCrate(dir, rt string, versions []*crate, targets, all []string, formatter formatterProgram, keys []string) error {
 	first := versions[0]
 	if first.native != "" {
 		for i, c := range versions {
@@ -237,7 +241,7 @@ func writeCrate(dir, rt string, versions []*crate, targets []string, formatter f
 				return fmt.Errorf("the crate %s has one text for %s and another for %s", first.name, targets[0], targets[i])
 			}
 		}
-		if err := writeIfChanged(filepath.Join(dir, "lib.rs"), first.native); err != nil {
+		if err := writeIfChanged(filepath.Join(dir, "lib.rs"), onlyFor(all, first.name, first.native)); err != nil {
 			return err
 		}
 		return writeIfChanged(filepath.Join(dir, "Cargo.toml"), first.manifest)
@@ -277,6 +281,9 @@ func writeCrate(dir, rt string, versions []*crate, targets []string, formatter f
 	}
 	if depth > deepLiterals {
 		files[first.rootFile] = fmt.Sprintf("#![recursion_limit = \"%d\"]\n", 128+4*depth) + files[first.rootFile]
+	}
+	if first.rootFile == "lib.rs" {
+		files["lib.rs"] = onlyFor(all, first.name, files["lib.rs"])
 	}
 	if first.rootFile == "main.rs" {
 		if err := installCompilerFlags(dir, rt); err != nil {

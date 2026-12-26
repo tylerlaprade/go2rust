@@ -76,7 +76,7 @@ func run(srcDir, outDir, rtDir, cacheDir string, named []string) error {
 		}
 		if len(leftOut) == len(everyTarget) {
 			printCompileErrors(leftOut)
-			return errors.New("the Go program does not compile for any system go2rust supports")
+			return errors.New("the Go program does not compile for any system go2rust supports, with cgo off")
 		}
 		targets = slices.DeleteFunc(slices.Clone(targets), func(target string) bool {
 			return slices.ContainsFunc(failed, func(f *notCompiled) bool { return f.target == target })

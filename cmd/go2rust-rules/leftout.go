@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 
+	"go2rust/rules"
+
 	"golang.org/x/tools/go/packages"
 )
 
@@ -87,4 +89,16 @@ func reportLeftOut(leftOut []*notCompiled) {
 		named[name] = true
 	}
 	fmt.Fprintf(os.Stderr, "To ask for them and see all of Go's errors, pass -targets %s\n", strings.Join(targets, ","))
+}
+
+func onlyFor(targets []string, crate, text string) string {
+	built := cfgFor(targets, everyTarget)
+	if built == "" {
+		return text
+	}
+	if crate == rules.CrateName("internal/runtime/sys") {
+		reason := "this Rust was translated only for " + strings.Join(targets, ", ") + ", so it does not build for this system"
+		return fmt.Sprintf("%s\n#[cfg(not(%s))]\ncompile_error!(%q);\n", text, built, reason)
+	}
+	return fmt.Sprintf("#![cfg(%s)]\n%s", built, text)
 }
