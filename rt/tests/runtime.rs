@@ -303,7 +303,7 @@ fn objects_held_only_in_vector_registers_stay() {
         #[cfg(target_arch = "x86_64")]
         unsafe {
             std::arch::asm!(
-                "xor eax, eax", "xor ecx, ecx", "xor edx, edx", "xor esi, esi", "xor edi, edi", "xor r8d, r8d", "xor r9d, r9d", "xor r10d, r10d", "xor r11d, r11d",
+                "xor eax, eax", "xor ecx, ecx", "xor edx, edx", "xor r8d, r8d", "xor r9d, r9d", "xor r10d, r10d", "xor r11d, r11d",
                 clobber_abi("C"),
             );
         }

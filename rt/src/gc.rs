@@ -170,7 +170,10 @@ pub fn init() {
         GC_set_handle_fork(1);
         GC_init();
         #[cfg(windows)]
-        crate::platform::thread_registered(thread_stack_top());
+        {
+            crate::platform::thread_registered(thread_stack_top());
+            GC_set_push_other_roots(Some(push_every_stack));
+        }
         root_thread_locals();
         exclude_static(crate::platform::go_pc());
         exclude_static(crate::platform::go_lines());
@@ -296,27 +299,31 @@ pub fn set_stack_top(top: *mut u8) {
 #[cfg(unix)]
 static OTHER_ROOTS: std::sync::OnceLock<Option<extern "C" fn()>> = std::sync::OnceLock::new();
 
+static OTHER_STACKS: std::sync::OnceLock<fn(&mut dyn FnMut(*mut u8, *mut u8))> = std::sync::OnceLock::new();
+
+extern "C" fn push_every_stack() {
+    let mut range = |lo: *mut u8, hi: *mut u8| unsafe { GC_push_all_eager(lo as *mut c_void, hi as *mut c_void) };
+    #[cfg(unix)]
+    if let Some(Some(f)) = OTHER_ROOTS.get() {
+        f();
+    }
+    #[cfg(windows)]
+    pace_with_running_stacks(crate::platform::push_running_stacks(&mut range));
+    if let Some(each) = OTHER_STACKS.get() {
+        each(&mut range);
+    }
+}
+
 /// Has the collector push, at each collection, the memory from `lo` to
 /// `hi` of each range `each` calls it with. `each` runs with every other
 /// thread stopped and must not allocate or take a lock.
 pub fn push_stacks(each: fn(&mut dyn FnMut(*mut u8, *mut u8))) {
-    static EACH: std::sync::OnceLock<fn(&mut dyn FnMut(*mut u8, *mut u8))> = std::sync::OnceLock::new();
-    extern "C" fn push() {
-        let mut range = |lo: *mut u8, hi: *mut u8| unsafe { GC_push_all_eager(lo as *mut c_void, hi as *mut c_void) };
+    if OTHER_STACKS.set(each).is_ok() {
         #[cfg(unix)]
-        if let Some(Some(f)) = OTHER_ROOTS.get() {
-            f();
+        {
+            OTHER_ROOTS.get_or_init(|| unsafe { GC_get_push_other_roots() });
+            unsafe { GC_set_push_other_roots(Some(push_every_stack)) };
         }
-        #[cfg(windows)]
-        pace_with_running_stacks(crate::platform::push_running_stacks(&mut range));
-        if let Some(each) = EACH.get() {
-            each(&mut range);
-        }
-    }
-    if EACH.set(each).is_ok() {
-        #[cfg(unix)]
-        OTHER_ROOTS.get_or_init(|| unsafe { GC_get_push_other_roots() });
-        unsafe { GC_set_push_other_roots(Some(push)) };
     }
 }
 
