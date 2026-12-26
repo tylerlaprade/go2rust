@@ -474,12 +474,16 @@ def failure(go: subprocess.CompletedProcess[str]) -> list[str]:
     return [f"Go ended with status {go.returncode}:\n{go.stderr[-4000:]}"]
 
 
+def go_is_unreliable(settings: Mapping[str, str]) -> bool:
+    return settings.get("GO2RUST_NATIVE_GO") == "unreliable"
+
+
 def matches_go(
     name: str,
     compare_with_new_go_run: Callable[[], list[str]],
     settings: Mapping[str, str],
 ) -> bool:
-    tries = GO_TRIES if settings.get("GO2RUST_NATIVE_GO") == "unreliable" else 1
+    tries = GO_TRIES if go_is_unreliable(settings) else 1
     for attempt in range(1, tries + 1):
         problems = compare_with_new_go_run()
         if not problems:

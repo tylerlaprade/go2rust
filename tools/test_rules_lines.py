@@ -1,5 +1,10 @@
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
+from pathlib import Path
 from subprocess import CompletedProcess
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 import random_statements
 import rules_lines as lines
@@ -70,6 +75,39 @@ class LineTests(unittest.TestCase):
                     CompletedProcess(["rust"], status, rust, ""),
                 )
                 self.assertEqual(not problems, right)
+
+    def test_an_unreliable_go_gives_way_to_the_saved_output(self) -> None:
+        good, bad = "main.go:12 a\n", "main.go:13 a\n"
+        unreliable = {"GO2RUST_NATIVE_GO": "unreliable"}
+        for go, rust, settings, right in [
+            (bad, good, unreliable, True),
+            (bad, bad, unreliable, False),
+            (bad, bad, {}, True),
+            (bad, good, {}, False),
+        ]:
+            with (
+                self.subTest(go=go, rust=rust, settings=settings),
+                TemporaryDirectory() as folder,
+                redirect_stdout(StringIO()),
+            ):
+                saved, answers = (
+                    Path(folder, "expected_output.txt"),
+                    {"go": go, "rust": rust},
+                )
+                saved.write_text(good, encoding="utf-8")
+
+                def run(
+                    exe: Path, answers: dict[str, str] = answers
+                ) -> CompletedProcess[str]:
+                    return CompletedProcess([exe], 0, answers[exe.name], "")
+
+                with patch.object(lines, "printed", run):
+                    self.assertEqual(
+                        lines.same_output(
+                            "x", Path("go"), Path("rust"), saved, settings
+                        ),
+                        right,
+                    )
 
     def test_seed_reproduces_the_program(self) -> None:
         self.assertEqual(lines.program(5, 20), lines.program(5, 20))

@@ -11,9 +11,19 @@ from typing import TYPE_CHECKING
 
 import random_statements
 from choices import Choices
-from rules_order import REPO, build, failure, matches_go, prepare, printed, run
+from rules_order import (
+    REPO,
+    build,
+    failure,
+    go_is_unreliable,
+    matches_go,
+    prepare,
+    printed,
+    run,
+)
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
 
 FUNCTIONS = 100
@@ -480,9 +490,19 @@ def output_problems(
     return problems + list(difference)
 
 
-def same_output(name: str, truth: Path, exe: Path) -> bool:
+def same_output(
+    name: str, truth: Path, exe: Path, saved: Path, settings: Mapping[str, str]
+) -> bool:
     rust = printed(exe)
-    return matches_go(name, lambda: output_problems(printed(truth), rust), os.environ)
+    if go_is_unreliable(settings) and saved.exists():
+        print(f"{name}: compared with {saved.name}, not with Go", flush=True)
+        text = saved.read_text(encoding="utf-8")
+        problems = output_problems(
+            subprocess.CompletedProcess([saved], 0, text, ""), rust
+        )
+        print("\n".join(problems), end="\n" if problems else "", flush=True)
+        return not problems
+    return matches_go(name, lambda: output_problems(printed(truth), rust), settings)
 
 
 def without_flags() -> bool:
@@ -504,7 +524,13 @@ def without_flags() -> bool:
         done = cargo([*install, folder], work, CARGO_TARGET_DIR=str(work / "target"))
         there = installed / "bin" / f"{name}{suffix}"
         for way, exe in {"in its folder": built, "installed": there}.items():
-            right = done.returncode == 0 and same_output(f"{name} {way}", truth, exe)
+            right = done.returncode == 0 and same_output(
+                f"{name} {way}",
+                truth,
+                exe,
+                source.with_name("expected_output.txt"),
+                os.environ,
+            )
             print(f"{name} {way}: {'right' if right else 'WRONG'}", flush=True)
             good = good and right
     if os.name == "nt":
