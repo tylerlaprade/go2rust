@@ -52,7 +52,7 @@ same() {
     local other=$1 failed=0
     diff -r -x '*.lines' -x .go2rust-sources -x Cargo.lock "$dir/out" "$other/out" || failed=1
     diff -r -x '*.lines' -x .go2rust-sources "$dir/stdlib" "$other/stdlib" || failed=1
-    [ "$failed" = 0 ] && echo "the same Rust"
+    [[ "$failed" == 0 ]] && echo "the same Rust"
     exit "$failed"
 }
 
