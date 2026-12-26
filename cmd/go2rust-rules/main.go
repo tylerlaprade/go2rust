@@ -333,16 +333,22 @@ func pushedLinknames(pkgs []*packages.Package) map[string]string {
 // the function. The rules then call the implementation
 // (translation_rules.md 4.5).
 func (t *translator) pullPushed(p *packages.Package) {
+	linknames := map[string]string{}
 	for _, f := range p.Syntax {
-		// The file's directives, which need not be next to the
-		// function: net/http's badServeHTTP has a comment between.
-		linknames := map[string]string{}
-		imports := map[string]string{}
 		for _, cg := range f.Comments {
 			for _, c := range cg.List {
 				if fields, ok := rules.Linkname(c.Text); ok && len(fields) == 2 {
 					linknames[fields[0]] = c.Text
 				}
+			}
+		}
+	}
+	for _, f := range p.Syntax {
+		// The file's directives, which need not be next to the
+		// function: net/http's badServeHTTP has a comment between.
+		imports := map[string]string{}
+		for _, cg := range f.Comments {
+			for _, c := range cg.List {
 				if fields, ok := directive(c.Text, cgoImport); ok && len(fields) == 3 {
 					if local, ok := strings.CutPrefix(fields[0], p.Name+"."); ok {
 						imports[local] = c.Text
@@ -358,6 +364,12 @@ func (t *translator) pullPushed(p *packages.Package) {
 					v := spec.(*ast.ValueSpec)
 					for _, n := range v.Names {
 						if text, ok := imports[n.Name]; ok {
+							if v.Doc == nil {
+								v.Doc = &ast.CommentGroup{}
+							}
+							v.Doc.List = append(v.Doc.List, &ast.Comment{Slash: n.Pos(), Text: text})
+						}
+						if text, ok := linknames[n.Name]; ok && len(v.Values) == 0 {
 							if v.Doc == nil {
 								v.Doc = &ast.CommentGroup{}
 							}
