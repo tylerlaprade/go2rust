@@ -2021,12 +2021,25 @@ let mut __go_call_arg_16 = Arc::new(GoCell::new(GoFuncValue::go_func_value(&__go
         println!("{} {}", format!("{}", { let __left_holder = Arc::new(GoCell::new(Some(Box::new({ let __recv = e.clone(); let __recv_ptr: *mut node = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut node }; let __result = unsafe { &mut *__recv_ptr }.up(); __result }) as Box<dyn Any + Send + Sync>))); go_any_eq(&__left_holder, &Arc::new(GoCell::new(Some(Box::new((*{ let __field = (*e.lock().unwrap().as_ref().unwrap()).n.clone(); __field }.lock().unwrap().as_ref().unwrap())) as Box<dyn Any + Send + Sync>)))) }), format!("{}", { let __go_cmp_call_6 = { let __recv = e.clone(); let __recv_ptr: *mut node = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut node }; let __result = unsafe { &mut *__recv_ptr }.up(); __result }; let __go_binary_value = go_any_eq(&Arc::new(GoCell::new(Some(Box::new((*{ let __field = (*e.lock().unwrap().as_ref().unwrap()).n.clone(); __field }.lock().unwrap().as_ref().unwrap())) as Box<dyn Any + Send + Sync>))), &Arc::new(GoCell::new(Some(Box::new(__go_cmp_call_6) as Box<dyn Any + Send + Sync>)))); __go_binary_value }));
     }) as Arc<dyn Fn() -> () + Send + Sync>)))
     );
-    let __cell_p_1_closure_clone = __cell_p_1.clone(); let five_closure_clone = five.clone(); let np_closure_clone = np.clone(); let one_closure_clone = one.clone(); let zero_closure_clone = zero.clone(); guard(
-        Arc::new(GoCell::new(Some("array grid3".to_string()))),
+    let __cell_p_1_closure_clone = __cell_p_1.clone(); let five_closure_clone = five.clone(); let one_closure_clone = one.clone(); guard(
+        Arc::new(GoCell::new(Some("array grid3 row".to_string()))),
         Arc::new(GoCell::new(Some(Arc::new(move || {
-        { let __outer_idx = ({ let __v = (*five_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __idx = ({ let __tmp_x = { let __v = (*one_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*zero_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }; i64::wrapping_div(__tmp_x, __tmp_y) }) as usize; let __rhs = (*{ let __field = (*np_closure_clone.lock().unwrap().as_ref().unwrap()).n.clone(); __field }.lock().unwrap().as_ref().unwrap()); (*(*{ let __base = (*__cell_p_1_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone(); __base }.lock().unwrap().as_ref().unwrap()).grid.lock().unwrap().as_mut().unwrap())[__outer_idx][__idx] = __rhs; };
+        { let __outer_idx = ({ let __v = (*five_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __idx = ({ let __v = (*one_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __rhs = (*(*{ let __base = (*__cell_p_1_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone(); __base }.lock().unwrap().as_ref().unwrap()).n.lock().unwrap().as_ref().unwrap()); (*(*{ let __base = (*__cell_p_1_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone(); __base }.lock().unwrap().as_ref().unwrap()).grid.lock().unwrap().as_mut().unwrap())[__outer_idx][__idx] = __rhs; };
     }) as Arc<dyn Fn() -> () + Send + Sync>)))
     );
+    let __cell_p_1_closure_clone = __cell_p_1.clone(); let one_closure_clone = one.clone(); let zero_closure_clone = zero.clone(); guard(
+        Arc::new(GoCell::new(Some("array grid3 column".to_string()))),
+        Arc::new(GoCell::new(Some(Arc::new(move || {
+        { let __outer_idx = ({ let __v = (*one_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __idx = ({ let __tmp_x = { let __v = (*one_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*zero_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }; i64::wrapping_div(__tmp_x, __tmp_y) }) as usize; let __rhs = (*(*{ let __base = (*__cell_p_1_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone(); __base }.lock().unwrap().as_ref().unwrap()).n.lock().unwrap().as_ref().unwrap()); (*(*{ let __base = (*__cell_p_1_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone(); __base }.lock().unwrap().as_ref().unwrap()).grid.lock().unwrap().as_mut().unwrap())[__outer_idx][__idx] = __rhs; };
+    }) as Arc<dyn Fn() -> () + Send + Sync>)))
+    );
+    let __cell_p_1_closure_clone = __cell_p_1.clone(); let np_closure_clone = np.clone(); let one_closure_clone = one.clone(); guard(
+        Arc::new(GoCell::new(Some("array grid3 value".to_string()))),
+        Arc::new(GoCell::new(Some(Arc::new(move || {
+        { let __outer_idx = ({ let __v = (*one_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __idx = ({ let __v = (*one_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __rhs = (*{ let __field = (*np_closure_clone.lock().unwrap().as_ref().unwrap()).n.clone(); __field }.lock().unwrap().as_ref().unwrap()); (*(*{ let __base = (*__cell_p_1_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone(); __base }.lock().unwrap().as_ref().unwrap()).grid.lock().unwrap().as_mut().unwrap())[__outer_idx][__idx] = __rhs; };
+    }) as Arc<dyn Fn() -> () + Send + Sync>)))
+    );
+    println!("{}", format!("{}", { let __formatted = format_nested_slice_values(&(*(*{ let __base = (*__cell_p_1.lock().unwrap().as_ref().unwrap()).v.clone(); __base }.lock().unwrap().as_ref().unwrap()).grid.lock().unwrap().as_ref().unwrap()).clone()); __formatted }));
     let five_closure_clone = five.clone(); let np_closure_clone = np.clone(); let s_closure_clone = s.clone(); guard(
         Arc::new(GoCell::new(Some("append get".to_string()))),
         Arc::new(GoCell::new(Some(Arc::new(move || {

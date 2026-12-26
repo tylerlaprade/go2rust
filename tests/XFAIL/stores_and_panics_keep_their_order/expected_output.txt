@@ -42,7 +42,10 @@ go big panic: runtime error: index out of range [5] with length 3
 iface eq panic: runtime error: index out of range [5] with length 3
 true true
 eq var ok
-array grid3 panic: runtime error: integer divide by zero
+array grid3 row panic: runtime error: index out of range [5] with length 3
+array grid3 column panic: runtime error: integer divide by zero
+array grid3 value panic: runtime error: invalid memory address or nil pointer dereference
+[[0 0 0] [0 0 0] [0 0 0]]
 append get panic: runtime error: slice bounds out of range [:5] with capacity 3
 fprintln panic: runtime error: invalid memory address or nil pointer dereference
 concat panic: runtime error: index out of range [5] with length 3
