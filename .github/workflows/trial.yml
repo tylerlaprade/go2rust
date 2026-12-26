@@ -1,0 +1,31 @@
+name: Trial vector registers
+on:
+  push:
+    branches: [trial-registers]
+permissions:
+  contents: read
+jobs:
+  repeat:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-latest]
+        copy: [1, 2]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: Repeat
+        env:
+          RULES_WORK: ${{ runner.temp }}/work
+        run: |
+          name=finalizers_run_after_collection
+          (cd rt && cargo test --test runtime -- signals_to_the > "$RUNNER_TEMP/t" 2>&1 || true; grep -v '^DIAG' "$RUNNER_TEMP/t" | tail -3; grep '^DIAG' "$RUNNER_TEMP/t" | sed 's/port [0-9]*/port/' | sort | uniq -c | sort -rn | head -20)
+          tools/rules_fixtures.sh XFAIL/$name || true
+          out=$RULES_WORK/out/XFAIL/$name
+          (cd $out && CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=$RULES_WORK/kept/$name cargo build -q)
+          crate=$(awk -F'"' '/^name = / { print $2; exit }' $out/Cargo.toml)
+          for together in 1 4; do
+            python3 repeat754.py $RULES_WORK/kept/$name/debug/$crate tests/XFAIL/$name/expected_output.txt 12 $together
+          done
