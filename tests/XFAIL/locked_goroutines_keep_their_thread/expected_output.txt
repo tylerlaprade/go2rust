@@ -1,0 +1,70 @@
+at start [running, locked to thread]: true
+unlocked [running]:
+locked [running, locked to thread]:
+locked twice and unlocked [running, locked to thread]:
+in a sequence [running, locked to thread]:
+in a sequence [running, locked to thread]:
+in a sequence [running, locked to thread]:
+after it [running, locked to thread]:
+a goroutine it started [running]:
+unlocked again [running]:
+moved 0 times
+moved 0 times
+moved 0 times
+moved 0 times
+locked threads: 4 shared: 0
+threads left locked: 20
+used again: 0
+threads with its name: 0
+in turns 6000
+locks inside: exit status 2
+  coro: got thread 0x?, want 0x?
+  coro: got lock internal 0, want 0
+  coro: got lock external 1, want 0
+  fatal error: coro: OS thread locking must match locking at coroutine creation
+unlocks inside: exit status 2
+  coro: got thread 0x?, want 0x?
+  coro: got lock internal 0, want 0
+  coro: got lock external 0, want 1
+  fatal error: coro: OS thread locking must match locking at coroutine creation
+locks after: exit status 2
+  coro: got thread 0x?, want 0x?
+  coro: got lock internal 0, want 0
+  coro: got lock external 1, want 0
+  fatal error: coro: OS thread locking must match locking at coroutine creation
+unlocks after: exit status 2
+  coro: got thread 0x?, want 0x?
+  coro: got lock internal 0, want 0
+  coro: got lock external 0, want 1
+  fatal error: coro: OS thread locking must match locking at coroutine creation
+locks again after: exit status 2
+  coro: got thread 0x?, want 0x?
+  coro: got lock internal 0, want 0
+  coro: got lock external 2, want 1
+  fatal error: coro: OS thread locking must match locking at coroutine creation
+locks and unlocks after: <nil>
+goes on
+locks inside and returns: exit status 2
+  coro: got thread 0x?, want 0x?
+  coro: got lock internal 0, want 0
+  coro: got lock external 1, want 0
+  fatal error: coro: OS thread locking must match locking at coroutine creation
+resumes on another locked thread: exit status 2
+  coro: got thread 0x?, want 0x?
+  coro: got lock internal 0, want 0
+  coro: got lock external 1, want 1
+  fatal error: coro: OS thread locking must match locking at coroutine creation
+panics: exit status 2
+  panic: locked
+  goroutine 1 [running, locked to thread]:
+main leaves its thread: exit status 3
+the others go on
+main leaves its thread to nothing: exit status 2
+  fatal error: no goroutines (main called runtime.Goexit) - deadlock!
+locked in init: <nil>
+main moved: false shared: false [running, locked to thread]:
+goexit in init: exit status 4
+the others go on
+panics in init: exit status 2
+  panic: in init
+  goroutine 1 [running]:
