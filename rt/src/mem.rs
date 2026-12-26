@@ -151,6 +151,7 @@ pub fn boxed<T: Any + Send + Sync>(v: T) -> Gc<dyn Any + Send + Sync> {
 pub trait Zero {
     fn zero() -> Self;
     fn boxed_zero() -> Box<Self> where Self: Sized {
+        crate::must_fit_a_stack!(Self);
         Box::new(Self::zero())
     }
 
@@ -180,6 +181,22 @@ impl<T: ?Sized> Zero for std::marker::PhantomData<T> {
     const NO_POINTERS: bool = true;
 }
 
+pub const MOST_A_STACK_HOLDS: usize = crate::stack::MAIN_SIZE;
+
+#[macro_export]
+macro_rules! must_fit_a_stack {
+    ($t:ty) => {
+        if const { std::mem::size_of::<$t>() > $crate::mem::MOST_A_STACK_HOLDS } {
+            $crate::mem::no_stack_holds_it()
+        }
+    };
+}
+
+#[cold]
+pub fn no_stack_holds_it() -> ! {
+    crate::native::fatal(&crate::GoString::lit("go2rust: a value too large for a stack"))
+}
+
 macro_rules! zero_default {
     ($($t:ty),*) => { $(impl Zero for $t { #[inline] fn zero() -> Self { Default::default() } const ZEROED: bool = true; const NO_POINTERS: bool = true; })* };
 }
@@ -187,6 +204,7 @@ zero_default!(bool, i8, i16, i32, i64, u8, u16, u32, u64, f32, f64, (), usize, i
 
 impl<T: Zero, const N: usize> Zero for [T; N] {
     fn zero() -> Self {
+        crate::must_fit_a_stack!(Self);
         std::array::from_fn(|_| T::zero())
     }
     fn boxed_zero() -> Box<Self> {
@@ -383,6 +401,7 @@ impl<T> Ptr<T> {
             return unsafe { f(&*p) };
         }
         // A value at an address not aligned for it: through a copy.
+        crate::must_fit_a_stack!(T);
         unsafe { with_unaligned(p, f) }
     }
 
@@ -395,6 +414,7 @@ impl<T> Ptr<T> {
             return unsafe { f(&mut *p) };
         }
         // A value at an address not aligned for it: changed in a copy.
+        crate::must_fit_a_stack!(T);
         unsafe { with_mut_unaligned(p, f) }
     }
 }
