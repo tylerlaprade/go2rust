@@ -1301,9 +1301,12 @@ fn main() {
         let mut none: Rc<RefCell<Option<stack>>> = Rc::new(RefCell::new(None));
         { let __recv = none.clone(); let __recv_ptr: *mut stack = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut stack }; let __result = unsafe { &mut *__recv_ptr }.push_all(Rc::new(RefCell::new(None))); __result };
     }) as Rc<dyn Fn() -> ()>))));
-    let captured_closure_clone = captured.clone(); r#try(Rc::new(RefCell::new(Some("nil receiver, operand out of range:".to_string()))), Rc::new(RefCell::new(Some(Rc::new(move || {
+    let captured_closure_clone = captured.clone(); r#try(Rc::new(RefCell::new(Some("nil receiver, operand in range:".to_string()))), Rc::new(RefCell::new(Some(Rc::new(move || {
         let mut none: Rc<RefCell<Option<stack>>> = Rc::new(RefCell::new(None));
-        element(none.clone(), captured_closure_clone.clone(), Rc::new(RefCell::new(Some(5))));
+        element(none.clone(), captured_closure_clone.clone(), Rc::new(RefCell::new(Some(0))));
+    }) as Rc<dyn Fn() -> ()>))));
+    let captured_closure_clone = captured.clone(); r#try(Rc::new(RefCell::new(Some("operand out of range:".to_string()))), Rc::new(RefCell::new(Some(Rc::new(move || {
+        element(Rc::new(RefCell::new(Some(stack { items: Default::default() }))), captured_closure_clone.clone(), Rc::new(RefCell::new(Some(5))));
     }) as Rc<dyn Fn() -> ()>))));
     r#try(Rc::new(RefCell::new(Some("nil pointer inside:".to_string()))), Rc::new(RefCell::new(Some(Rc::new(move || {
         { let __recv = (Rc::new(RefCell::new(Some(holder { r#in: Default::default() })))); let __recv_ptr: *mut holder = { let mut __recv_guard = __recv.borrow_mut(); __recv_guard.as_mut().unwrap() as *mut holder }; let __result = unsafe { &mut *__recv_ptr }.push(Rc::new(RefCell::new(Some(1))), Rc::new(RefCell::new(Some(2)))); __result };

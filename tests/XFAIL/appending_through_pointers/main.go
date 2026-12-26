@@ -70,7 +70,8 @@ func main() {
 
 	try("nil receiver:", func() { var none *stack; none.push(1) })
 	try("nil receiver, nothing to add:", func() { var none *stack; none.pushAll(nil) })
-	try("nil receiver, operand out of range:", func() { var none *stack; element(none, captured, 5) })
+	try("nil receiver, operand in range:", func() { var none *stack; element(none, captured, 0) })
+	try("operand out of range:", func() { element(&stack{}, captured, 5) })
 	try("nil pointer inside:", func() { (&holder{}).push(1, 2) })
 	try("nil bytes:", func() { text(nil, "x") })
 }

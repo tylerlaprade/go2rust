@@ -10,6 +10,7 @@ hello 5 8
 [3] [3 4]
 nil receiver: runtime error: invalid memory address or nil pointer dereference
 nil receiver, nothing to add: runtime error: invalid memory address or nil pointer dereference
-nil receiver, operand out of range: runtime error: index out of range [5] with length 2
+nil receiver, operand in range: runtime error: invalid memory address or nil pointer dereference
+operand out of range: runtime error: index out of range [5] with length 2
 nil pointer inside: runtime error: invalid memory address or nil pointer dereference
 nil bytes: runtime error: invalid memory address or nil pointer dereference
