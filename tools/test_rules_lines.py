@@ -106,6 +106,34 @@ class LineTests(unittest.TestCase):
         exits = lines.returns_and_braces(text)
         self.assertEqual(exits, {"f0.1": ({"10", "12", "14"}, "16")})
 
+    def test_a_deferred_call_that_panics_can_have_the_brace(self) -> None:
+        for deferred, count in [
+            ("defer func() {\nx = x / zero\n}()\n", "brace"),
+            ("", "wrong"),
+        ]:
+            text = f"""func p1() int {{
+defer where("p1")
+{deferred}{random_statements.USE_ALL}
+return g(
+1)
+}}
+func main() {{
+}}
+"""
+            written = text.splitlines()
+            first = written.index("return g(") + 1
+            go, brace = f"p1.panic {first} true zero\n", first + 2
+            exits = lines.last_returns_and_braces(text)
+            for line, expected in [
+                (brace, count),
+                (first + 1, "wrong"),
+                (first, "same"),
+            ]:
+                with self.subTest(deferred=deferred, line=line):
+                    rust = f"p1.panic {line} true zero\n"
+                    found = lines.compare(go, rust, "", exits)[0]
+                    self.assertEqual(found, {expected: 1})
+
     def test_another_panic_counts_only_in_the_same_statement(self) -> None:
         text = f"""{random_statements.PREAMBLE}
 func p1() {{

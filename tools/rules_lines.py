@@ -352,6 +352,25 @@ def returns_and_braces(text: str) -> dict[str, tuple[set[str], str]]:
     return found
 
 
+def last_returns_and_braces(text: str) -> dict[str, tuple[set[str], str]]:
+    found: dict[str, tuple[set[str], str]] = {}
+    name, defers, last = "", False, ""
+    lines = text.splitlines()
+    for number, line in enumerate(lines, 1):
+        following = lines[number] if number < len(lines) else "func "
+        if start := re.match(r"func (p\d+)\(", line):
+            name, defers, last = start[1], False, ""
+        elif re.match(r"defer (?!where\()", line):
+            defers = True
+        elif lines[number - 2] == random_statements.USE_ALL:
+            last = str(number) if re.match(r"return\b", line) else ""
+        elif name and line == "}" and following.startswith("func "):
+            if defers and last:
+                found[f"{name}.panic"] = {last}, str(number)
+            name = ""
+    return found
+
+
 def at_the_brace(go: str, exits: Mapping[str, tuple[set[str], str]]) -> str | None:
     name, line, *rest = go.split(" ")
     returns, brace = exits.get(name, (set[str](), ""))
@@ -440,7 +459,7 @@ def same_lines(name: str, text: str, translator: Path, work: Path, seed: int) ->
             go.stdout,
             got,
             slow.stdout,
-            returns_and_braces(text),
+            returns_and_braces(text) | last_returns_and_braces(text),
             panics_go_can_give(text, go.stdout, got, work),
         )
         counts.clear()
