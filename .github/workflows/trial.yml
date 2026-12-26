@@ -1,0 +1,26 @@
+name: Fixture check trial
+on:
+  push:
+    branches: [trial-lock-linux]
+jobs:
+  linux:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - shell: bash {0}
+        run: |
+          sudo apt-get install -yq gdb pkgconf > /dev/null
+          cd slow; pkg-config --modversion bdw-gc
+          cc -O2 -shared -fPIC -o libslow.so slow_wake_linux.c -ldl
+          cc -O2 -g $(pkg-config --cflags bdw-gc) -o collect collect.c ./libslow.so $(pkg-config --libs bdw-gc) -lpthread -Wl,-rpath,$PWD
+          sed 's/for (;;) GC_gcollect();/for (;;) { GC_gcollect(); usleep(300); }/' collect.c > gentle.c
+          cc -O2 -g $(pkg-config --cflags bdw-gc) -o gentle gentle.c ./libslow.so $(pkg-config --libs bdw-gc) -lpthread -Wl,-rpath,$PWD
+          for i in 1 2 3 4 5 6 7 8; do echo "RESULT slow, gentle, 4 markers: $(GC_MARKERS=4 ./gentle 30)"; done
+          for i in 1 2 3; do echo "RESULT slow, gentle, 8 markers: $(GC_MARKERS=8 ./gentle 30)"; done
+          for i in 1 2 3; do echo "RESULT slow, 4 markers: $(GC_MARKERS=4 ./collect 20)"; done
