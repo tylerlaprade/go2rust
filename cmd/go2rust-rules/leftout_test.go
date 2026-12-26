@@ -2,7 +2,9 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -136,5 +138,55 @@ func TestAProgramThatCompilesNowhereStops(t *testing.T) {
 	}
 	if len(made) != 0 {
 		t.Errorf("translated into %v", made)
+	}
+}
+
+func TestRustForOtherSystemsRefusesToBuildHere(t *testing.T) {
+	here := runtime.GOOS + "/" + runtime.GOARCH
+	elsewhere := slices.DeleteFunc(slices.Clone(everyTarget), func(target string) bool { return target == here })
+	otherProcessor := elsewhere[slices.IndexFunc(elsewhere, func(target string) bool { return strings.HasPrefix(target, runtime.GOOS+"/") })]
+	otherSystem := elsewhere[slices.IndexFunc(elsewhere, func(target string) bool { return !strings.HasPrefix(target, runtime.GOOS+"/") })]
+	built := t.TempDir()
+	check := func(source string, targets []string) string {
+		dir := t.TempDir()
+		for name, text := range map[string]string{"go.mod": "module program\n\ngo 1.27\n", "main.go": source} {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		out := filepath.Join(dir, "out")
+		if err := run(dir, out, "../../rt", filepath.Join(dir, "cache"), targets); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("cargo", "check", "--jobs", "2", "--manifest-path", filepath.Join(out, "Cargo.toml"), "--target-dir", built)
+		said, err := cmd.CombinedOutput()
+		if err == nil {
+			t.Errorf("the Rust for %v builds on %s", targets, here)
+		}
+		return string(said)
+	}
+	const small = "package main\n\nfunc main() { println(1) }\n"
+	const large = "package main\n\nimport (\n\t\"fmt\"\n\t\"os\"\n\t\"syscall\"\n)\n\nfunc main() { fmt.Println(os.Getpid(), syscall.Getpagesize()) }\n"
+	for _, c := range []struct {
+		source  string
+		targets []string
+	}{
+		{small, elsewhere},
+		{small, []string{otherProcessor}},
+		{small, []string{otherSystem}},
+		{large, []string{otherProcessor}},
+		{large, []string{otherSystem}},
+	} {
+		said := check(c.source, c.targets)
+		wantReport(t, said, "this Rust was translated only for "+strings.Join(c.targets, ", ")+", so it does not build for this system")
+		if errors := strings.Count(said, "\nerror: ") + strings.Count(said, "\nerror["); errors != 2 {
+			t.Errorf("for %v, cargo gives %d errors, not one and that the crate does not compile:\n%s", c.targets, errors, said)
+		}
+	}
+}
+
+func TestRustForEverySystemSaysNothingOfIt(t *testing.T) {
+	if got := onlyFor(everyTarget, "go_internal_runtime_sys", "text"); got != "text" {
+		t.Errorf("a crate for every system: %s", got)
 	}
 }

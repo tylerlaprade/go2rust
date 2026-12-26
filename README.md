@@ -167,7 +167,8 @@ calls `syscall.Kill`, which Windows lacks, the Rust leaves that system out,
 and the translator's warning gives the first file and line that stops it
 there. `-targets linux/amd64,linux/arm64` names the targets instead, and
 the translator then stops with Go's errors when the program does not
-compile for one of them. It also names on stderr each of the program's Go
+compile for one of them. Cargo refuses to build the Rust for a system it was
+not translated for. The translator also names on stderr each of the program's Go
 files that no target builds, such as `_freebsd.go`. To move a translation to another
 machine, keep the output, the `-cache` directory and the `-runtime`
 directory in one folder and move the folder.
