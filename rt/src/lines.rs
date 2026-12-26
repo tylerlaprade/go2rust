@@ -304,7 +304,7 @@ pub fn traceback_with_the_runtime() -> String {
 }
 
 fn printed_stack(frames: &[GoFrame]) -> String {
-    let mut text = format!("goroutine {} [running]:\n", crate::sched::local().id.get());
+    let mut text = format!("goroutine {} [running{}]:\n", crate::sched::local().id.get(), if crate::sched::is_locked_to_its_thread() { ", locked to thread" } else { "" });
     let hidden = frames.len().saturating_sub(2 * PRINTED_AT_EACH_END);
     let (inner, outer) = frames.split_at(if hidden == 0 { 0 } else { PRINTED_AT_EACH_END });
     inner.iter().for_each(|f| text.push_str(&printed(f)));

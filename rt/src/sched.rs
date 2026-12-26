@@ -85,13 +85,15 @@ pub struct World {
     watching: bool,
     monitored: bool,
     last_id: u64,
+    spare: Vec<Arc<Shared>>,
+    wanted_of_the_monitor: usize,
 }
 
 // SAFETY: the goroutines the lock holds are touched only under it, or by
 // the worker that took one off the run queue.
 unsafe impl Send for World {}
 
-pub static WORLD: Mutex<World> = Mutex::new(World { waiting: None, ready: VecDeque::new(), timers: BinaryHeap::new(), workers: 0, starting: 0, idle: 0, taken: 0, shared: Vec::new(), watching: false, monitored: false, last_id: crate::lines::MAIN });
+pub static WORLD: Mutex<World> = Mutex::new(World { waiting: None, ready: VecDeque::new(), timers: BinaryHeap::new(), workers: 0, starting: 0, idle: 0, taken: 0, shared: Vec::new(), watching: false, monitored: false, last_id: crate::lines::MAIN, spare: Vec::new(), wanted_of_the_monitor: 0 });
 
 /// The most workers the monitor starts, as gc limits a program's threads.
 const MAX_WORKERS: usize = 10_000;
@@ -118,6 +120,11 @@ impl World {
         READY.store(self.ready.len(), Ordering::Relaxed);
     }
 
+    fn push_front(&mut self, gp: *mut G) {
+        self.ready.push_front(gp);
+        READY.store(self.ready.len(), Ordering::Relaxed);
+    }
+
     fn pop(&mut self) -> Option<*mut G> {
         let gp = self.ready.pop_front();
         READY.store(self.ready.len(), Ordering::Relaxed);
@@ -135,6 +142,7 @@ pub struct G {
     /// under the lock.
     woken: bool,
     idle: Cell<Option<&'static Bubble>>,
+    locked_to: Cell<*const Shared>,
 }
 
 /// One waiting: a goroutine, or a thread that is not a goroutine's.
@@ -188,6 +196,9 @@ struct Shared {
     /// the worker's goroutine and its worker, and by the monitor, which
     /// moves it to the run queue if the worker's goroutine keeps running.
     next: std::sync::atomic::AtomicPtr<G>,
+    wake: Condvar,
+    given: AtomicPtr<G>,
+    resumed: AtomicBool,
 }
 
 /// What a goroutine that switches back to its worker leaves it to do.
@@ -210,6 +221,66 @@ enum Then {
 
 this_thread! {
     static WORKER: Cell<*const Worker> = const { Cell::new(std::ptr::null()) };
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct Locks {
+    by_the_program: u32,
+    by_the_runtime: u32,
+}
+
+const UNLOCKED: Locks = Locks { by_the_program: 0, by_the_runtime: 0 };
+
+this_thread! {
+    static LOCKS: Cell<Locks> = const { Cell::new(UNLOCKED) };
+}
+
+#[inline(never)]
+fn locks() -> &'static Cell<Locks> {
+    LOCKS.with(|l| unsafe { &*(l as *const Cell<Locks>) })
+}
+
+pub(crate) fn is_locked_to_its_thread() -> bool {
+    locks().get() != UNLOCKED
+}
+
+fn set_locks(to: Locks) {
+    locks().set(to);
+    if let Some(w) = worker() {
+        if let Some(g) = unsafe { w.current.get().as_ref() } {
+            g.locked_to.set(if to == UNLOCKED { std::ptr::null() } else { Arc::as_ptr(&w.shared) });
+        }
+    }
+}
+
+pub(crate) fn lock_to_thread() {
+    let held = locks().get();
+    if held.by_the_program == 0 {
+        start_monitor(&mut lock());
+        crate::gc::start_finalizer_thread();
+    }
+    let Some(by_the_program) = held.by_the_program.checked_add(1) else {
+        crate::panic::go_panic(crate::iface::Iface::new(crate::string::GoString::lit("LockOSThread nesting overflow")))
+    };
+    set_locks(Locks { by_the_program, ..held });
+}
+
+pub(crate) fn unlock_from_thread() {
+    let held = locks().get();
+    if held.by_the_program > 0 {
+        set_locks(Locks { by_the_program: held.by_the_program - 1, ..held });
+    }
+}
+
+pub(crate) fn locked_by_the_runtime<R>(f: impl FnOnce() -> R) -> R {
+    set_locks(Locks { by_the_runtime: 1, ..locks().get() });
+    let r = f();
+    end_the_runtime_s_lock();
+    r
+}
+
+pub(crate) fn end_the_runtime_s_lock() {
+    set_locks(Locks { by_the_runtime: 0, ..locks().get() });
 }
 
 fn worker() -> Option<&'static Worker> {
@@ -720,7 +791,7 @@ fn new_g(stack: Option<Stack>, f: impl FnOnce() + Send + 'static) -> *mut G {
         Some(stack) => Context::new(stack, run),
         None => Context::later(run),
     };
-    Box::into_raw(Box::new(G { ctx, local: Local::new(), woken: false, idle: Cell::new(None) }))
+    Box::into_raw(Box::new(G { ctx, local: Local::new(), woken: false, idle: Cell::new(None), locked_to: Cell::new(std::ptr::null()) }))
 }
 
 /// Runs the program: `f` as the main goroutine, on main's stack, with
@@ -743,14 +814,66 @@ fn start_worker(g: &mut MutexGuard<'static, World>) {
     g.workers += 1;
     WORKERS.fetch_add(1, Ordering::Relaxed);
     g.starting += 1;
+    if let Some(s) = g.spare.pop() {
+        s.resumed.store(true, Ordering::Relaxed);
+        s.wake.notify_one();
+    } else if locks().get().by_the_program > 0 {
+        g.wanted_of_the_monitor += 1;
+        ring_monitor(g);
+    } else {
+        start_worker_thread();
+    }
+}
+
+fn start_worker_thread() {
     crate::gc::spawn(1 << 20, || run_worker(false)).detach();
+}
+
+fn give_up_place(w: &Worker, g: &mut MutexGuard<'static, World>) {
+    g.workers -= 1;
+    WORKERS.fetch_sub(1, Ordering::Relaxed);
+    let next = w.shared.next.swap(std::ptr::null_mut(), Ordering::SeqCst);
+    if !next.is_null() {
+        g.push_front(next);
+    }
+    if !g.ready.is_empty() {
+        find_a_worker(g);
+    }
+}
+
+fn wait_for_the_locked_goroutine(w: &Worker, gp: *mut G) -> *mut G {
+    let mut g = lock();
+    if g.ready.front() == Some(&gp) && w.shared.next.load(Ordering::SeqCst).is_null() {
+        g.taken += 1;
+        return g.pop().expect("go2rust: an empty run queue with a first goroutine");
+    }
+    give_up_place(w, &mut g);
+    loop {
+        let given = w.shared.given.swap(std::ptr::null_mut(), Ordering::Relaxed);
+        if !given.is_null() {
+            return given;
+        }
+        g = w.shared.wake.wait(g).unwrap_or_else(|e| e.into_inner());
+    }
+}
+
+fn give_place_to(to: &Shared, gp: *mut G, w: &Worker) -> MutexGuard<'static, World> {
+    let mut g = lock();
+    to.given.store(gp, Ordering::Relaxed);
+    to.wake.notify_one();
+    g.spare.push(w.shared.clone());
+    while !w.shared.resumed.swap(false, Ordering::Relaxed) {
+        g = w.shared.wake.wait(g).unwrap_or_else(|e| e.into_inner());
+    }
+    g.starting -= 1;
+    g
 }
 
 /// A worker's loop: take a goroutine off the run queue, run it until it
 /// switches back, do what it asks. A worker beyond GOMAXPROCS stops when
 /// it finds nothing to run; the first stays.
 fn run_worker(first: bool) {
-    let shared = Arc::new(Shared { switches: AtomicU64::new(0), next: std::sync::atomic::AtomicPtr::new(std::ptr::null_mut()) });
+    let shared = Arc::new(Shared { switches: AtomicU64::new(0), next: std::sync::atomic::AtomicPtr::new(std::ptr::null_mut()), wake: Condvar::new(), given: AtomicPtr::new(std::ptr::null_mut()), resumed: AtomicBool::new(false) });
     let w = Box::new(Worker { ctx: Box::into_raw(Context::thread()), shared, current: Cell::new(std::ptr::null_mut()), then: Cell::new(Then::Nothing), fault_stack: crate::platform::FaultStack::of_this_thread(), next: Cell::new(std::ptr::null()) });
     WORKER.with(|p| p.set(&*w));
     crate::gc::correct_stack_pointers(readable_stack_pointer);
@@ -764,8 +887,11 @@ fn run_worker(first: bool) {
     // next needs none.
     let mut held = Some(g);
     let mut was_looking_for_work = true;
+    let mut ran = std::ptr::null_mut();
+    let locks = locks();
     loop {
-        let mut gp = w.shared.next.swap(std::ptr::null_mut(), Ordering::SeqCst);
+        let is_locked = locks.get() != UNLOCKED;
+        let mut gp = if is_locked { wait_for_the_locked_goroutine(&w, ran) } else { w.shared.next.swap(std::ptr::null_mut(), Ordering::SeqCst) };
         if !gp.is_null() {
             drop(held.take());
         } else {
@@ -814,6 +940,11 @@ fn run_worker(first: bool) {
             held = Some(g);
             continue;
         }
+        let locked_to = unsafe { (*gp).locked_to.get() };
+        if !is_locked && !locked_to.is_null() {
+            held = Some(give_place_to(unsafe { &*locked_to }, gp, &w));
+            continue;
+        }
         w.shared.switches.fetch_add(1, Ordering::Relaxed);
         w.current.set(gp);
         // SAFETY: the goroutine came off the run queue, so it is
@@ -822,6 +953,7 @@ fn run_worker(first: bool) {
         // The goroutine that switched back: this one, or the other side
         // of a coroutine it handed the worker to.
         let gp = w.current.replace(std::ptr::null_mut());
+        ran = gp;
         match w.then.take() {
             Then::Release(guard) => drop(guard),
             Then::Unlock(guards) => drop(guards),
@@ -835,7 +967,18 @@ fn run_worker(first: bool) {
                 g.push(gp);
             }
             // SAFETY: the goroutine has left its stack for good.
-            Then::Free => drop(unsafe { Box::from_raw(gp) }),
+            Then::Free => {
+                drop(unsafe { Box::from_raw(gp) });
+                if locks.get() != UNLOCKED {
+                    let mut g = lock();
+                    give_up_place(&w, &mut g);
+                    while first {
+                        g = w.shared.wake.wait(g).unwrap_or_else(|e| e.into_inner());
+                    }
+                    g.shared.retain(|p| !Arc::ptr_eq(p, &w.shared));
+                    break;
+                }
+            }
             Then::Nothing => unreachable!("go2rust: a goroutine switched back with nothing to do"),
         }
     }
@@ -861,6 +1004,9 @@ fn monitor() {
     let mut last: HashMap<usize, u64> = HashMap::new();
     let mut stale: Vec<*mut G> = Vec::new();
     loop {
+        for _ in 0..std::mem::take(&mut g.wanted_of_the_monitor) {
+            start_worker_thread();
+        }
         let now = Instant::now();
         let clock = crate::native::nanotime();
         let mut fire = Vec::new();
@@ -1078,6 +1224,29 @@ pub struct Coro {
     /// return hands back to frees it.
     own: AtomicPtr<G>,
     exited: AtomicBool,
+    created_locked: Option<(usize, Locks)>,
+}
+
+fn thread_and_locks() -> Option<(usize, Locks)> {
+    let l = locks();
+    (l.get() != UNLOCKED).then(|| (l as *const Cell<Locks> as usize, l.get()))
+}
+
+fn check_locks_match(c: &Coro) {
+    let got = thread_and_locks();
+    if got == c.created_locked {
+        return;
+    }
+    let (thread, got) = got.unwrap_or((locks() as *const Cell<Locks> as usize, UNLOCKED));
+    let (wanted_thread, want) = c.created_locked.unwrap_or((0, UNLOCKED));
+    crate::panic::start_crash();
+    crate::print::flush_stdout();
+    let text = format!(
+        "coro: got thread {thread:#x}, want {wanted_thread:#x}\ncoro: got lock internal {}, want {}\ncoro: got lock external {}, want {}\nfatal error: coro: OS thread locking must match locking at coroutine creation\n",
+        got.by_the_runtime, want.by_the_runtime, got.by_the_program, want.by_the_program,
+    );
+    crate::print::write_fd(2, text.as_bytes());
+    std::process::exit(2);
 }
 
 this_thread! {
@@ -1097,7 +1266,7 @@ fn coroutine_starts_(sequence: impl FnOnce()) {
 }
 
 pub fn new_coro(f: impl FnOnce(&'static Coro) + Send + 'static) -> &'static Coro {
-    let c: &'static Coro = Box::leak(Box::new(Coro { ctx: AtomicPtr::new(std::ptr::null_mut()), gp: AtomicPtr::new(std::ptr::null_mut()), own: AtomicPtr::new(std::ptr::null_mut()), exited: AtomicBool::new(false) }));
+    let c: &'static Coro = Box::leak(Box::new(Coro { ctx: AtomicPtr::new(std::ptr::null_mut()), gp: AtomicPtr::new(std::ptr::null_mut()), own: AtomicPtr::new(std::ptr::null_mut()), exited: AtomicBool::new(false), created_locked: thread_and_locks() }));
     let bubble = crate::bubble::current();
     if let Some(b) = bubble {
         b.coroutines(1);
@@ -1108,6 +1277,7 @@ pub fn new_coro(f: impl FnOnce(&'static Coro) + Send + 'static) -> &'static Coro
         if let Some(b) = crate::bubble::current() {
             b.coroutines(-1);
         }
+        check_locks_match(c);
         c.exited.store(true, Ordering::Release);
         let own = c.own.load(Ordering::Acquire);
         // SAFETY: the coroutine's own goroutine is running here; whichever
@@ -1116,7 +1286,7 @@ pub fn new_coro(f: impl FnOnce(&'static Coro) + Send + 'static) -> &'static Coro
         unsafe { hand_over(c, &mut *(*own).ctx) };
         unreachable!("go2rust: an exited coroutine resumed")
     });
-    let gp = Box::into_raw(Box::new(G { ctx, local: Local::new(), woken: false, idle: Cell::new(None) }));
+    let gp = Box::into_raw(Box::new(G { ctx, local: Local::new(), woken: false, idle: Cell::new(None), locked_to: Cell::new(std::ptr::null()) }));
     let created = Created { by: StartedBy::Pull, in_goroutine: local().id.get() };
     let mut g = lock();
     g.last_id += 1;
@@ -1137,6 +1307,7 @@ pub fn new_coro(f: impl FnOnce(&'static Coro) + Send + 'static) -> &'static Coro
 /// one on it, until the other side switches back or its function
 /// returns.
 pub fn coroswitch(c: &Coro) {
+    check_locks_match(c);
     if c.exited.load(Ordering::Acquire) {
         crate::panic::start_crash();
         crate::print::flush_stdout();
@@ -1186,6 +1357,7 @@ unsafe fn hand_over(c: &Coro, from: *mut Context) {
         // time slice stays with the pair.
         Some(w) => {
             assert!(!to_gp.is_null(), "go2rust: a coroutine switched to another thread's own stack");
+            unsafe { (*to_gp).locked_to.set((*from_gp).locked_to.replace(std::ptr::null())) };
             w.current.set(to_gp);
         }
         None => OFF_WORKER.with(|o| o.set(if to_gp.is_null() { (std::ptr::null_mut(), std::ptr::null_mut()) } else { (to, to_gp) })),

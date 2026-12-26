@@ -58,12 +58,16 @@ pub use string::GoString;
 /// main goroutine. A Go program ends when main returns, whatever its
 /// other goroutines are doing, and runs on without main when main calls
 /// runtime.Goexit.
-pub fn run_main(f: fn()) -> ! {
+pub fn run_main(init: fn(), main: fn()) -> ! {
     gc::init();
     panic::install_hook();
     sched::run_main(move || {
         lines::set_main();
-        match panic::run_goroutine(f) {
+        let ended = match sched::locked_by_the_runtime(|| panic::run_goroutine(init)) {
+            panic::Ended::Returned => panic::run_goroutine(main),
+            panic::Ended::Goexit => panic::Ended::Goexit,
+        };
+        match ended {
             panic::Ended::Returned => {
                 panic::let_crashes_finish();
                 print::flush_stdout();

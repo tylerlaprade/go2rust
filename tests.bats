@@ -10283,6 +10283,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/local_type_tables"
 }
 
+@test "XFAIL: locked_goroutines_keep_their_thread" {
+    run_xfail_test "tests/XFAIL/locked_goroutines_keep_their_thread"
+}
+
 @test "XFAIL: main_returns_past_a_stuck_deferred_call" {
     run_xfail_test "tests/XFAIL/main_returns_past_a_stuck_deferred_call"
 }
