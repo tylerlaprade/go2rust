@@ -20,6 +20,7 @@ fn collector_s_signals() -> [c_int; 2] {
 static BEFORE_ANYTHING_ALLOCATES: extern "C" fn() = before_rust_s_startup;
 
 extern "C" fn before_rust_s_startup() {
+    super::unix::mask_at_start();
     crate::native::os_signal::remember_if_ignored(libc::SIGPIPE);
     choose_the_collector_s_signals();
 }
@@ -30,6 +31,63 @@ fn choose_the_collector_s_signals() {
         GC_set_suspend_signal(suspend);
         GC_set_thr_restart_signal(restart);
     }
+}
+
+this_thread! {
+    static BLOCKED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    static ARRIVED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+fn bit(signal: c_int) -> u64 {
+    1 << (signal - 1)
+}
+
+fn collector_s_bits() -> u64 {
+    collector_s_signals().into_iter().map(bit).fold(0, |all, one| all | one)
+}
+
+fn system_mask(how: c_int, to: Option<u64>) -> Result<u64, usize> {
+    let mut before = 0u64;
+    let to = to.as_ref().map_or(std::ptr::null(), |mask| mask as *const u64);
+    let (r, _) = unsafe { crate::native::internal_runtime_syscall_linux::raw(libc::SYS_rt_sigprocmask as usize, how as usize, to as usize, &mut before as *mut u64 as usize, size_of::<u64>(), 0, 0) };
+    if r == 0 { Ok(before) } else { Err(r) }
+}
+
+pub(crate) fn mask_without_the_collector_s_signals(mask: u64) -> u64 {
+    mask & !collector_s_bits()
+}
+
+pub(crate) fn change_mask_as_asked(how: c_int, to: Option<u64>) -> Result<u64, usize> {
+    let ours = collector_s_bits();
+    let blocked = BLOCKED.get();
+    let before = system_mask(how, to.map(mask_without_the_collector_s_signals))? | blocked;
+    if let Some(to) = to {
+        BLOCKED.set(match how {
+            libc::SIG_BLOCK => blocked | to & ours,
+            libc::SIG_UNBLOCK => blocked & !to,
+            _ => to & ours,
+        });
+        let arrived = ARRIVED.get() & !BLOCKED.get();
+        ARRIVED.set(ARRIVED.get() & !arrived);
+        collector_s_signals().into_iter().filter(|s| arrived & bit(*s) != 0).for_each(take_or_end);
+    }
+    Ok(before)
+}
+
+pub(crate) fn change_mask(how: c_int, to: &libc::sigset_t) -> libc::sigset_t {
+    let words = (to as *const libc::sigset_t).cast::<u64>();
+    let mut before = *to;
+    let mask = change_mask_as_asked(how, Some(unsafe { words.read() })).expect("go2rust: a thread's signal mask could not be changed");
+    unsafe { (&mut before as *mut libc::sigset_t).cast::<u64>().write(mask) };
+    before
+}
+
+pub(crate) fn block_what_the_program_blocks() {
+    let _ = system_mask(libc::SIG_BLOCK, Some(BLOCKED.get()));
+}
+
+pub(crate) fn unblock_the_collector_s_signals() {
+    let _ = system_mask(libc::SIG_UNBLOCK, Some(collector_s_bits()));
 }
 
 type CollectorHandler = extern "C" fn(c_int, *mut libc::siginfo_t, *mut std::ffi::c_void);
@@ -64,6 +122,13 @@ extern "C" fn stop_or_notify(signal: c_int, info: *mut libc::siginfo_t, interrup
     let from_this_process = unsafe { (*info).si_code == libc::SI_TKILL && (*info).si_pid() == libc::getpid() };
     match collector_handler(signal) {
         Some(handler) if from_this_process => handler(signal, info, interrupted),
+        _ if BLOCKED.get() & bit(signal) != 0 => ARRIVED.set(ARRIVED.get() | bit(signal)),
+        _ => take_or_end(signal),
+    }
+}
+
+fn take_or_end(signal: c_int) {
+    match signal {
         _ if SIGNALS_OF_THE_C_LIBRARY.contains(&signal) => super::end_with(signal),
         _ => {
             crate::native::os_signal::takes(signal);

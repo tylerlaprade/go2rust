@@ -81,7 +81,7 @@ pub fn runtime_AfterForkInChild() {
     #[cfg(unix)]
     {
         crate::native::os_signal::reset_in_a_child();
-        crate::platform::take_signals_after_a_fork();
+        crate::platform::take_signals_in_a_child();
     }
 }
 
