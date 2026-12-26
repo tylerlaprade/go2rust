@@ -27,4 +27,4 @@ gort::panic::run_defers_panicking	a call through a pointer	a deferred call that 
 translated code	<alloc::raw_vec::RawVec as core::ops::drop::Drop>::drop inside <gort::panic::FlushDefers as core::ops::drop::Drop>::drop	frees memory, which the collector does anyway
 translated code	<gort::panic::FlushDefers as core::ops::drop::Drop>::drop	moves a range body's deferred calls to its function, which finds them through its range when this is skipped
 translated code	<std::sync::poison::mutex::MutexGuard as core::ops::drop::Drop>::drop inside <gort::panic::FlushDefers as core::ops::drop::Drop>::drop	takes the lock and lets go of it, so skipping it never takes the lock
-translated code	a call through a pointer	a boxed Go function or a deferred call in a range body lets go of what it captured: Go values
+translated code	a call through a pointer	a boxed Go function, a deferred call in a range body or the value a select received lets go of what it holds: Go values

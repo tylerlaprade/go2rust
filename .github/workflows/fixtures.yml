@@ -109,7 +109,7 @@ jobs:
         run: go run ./tools/fresh-crates -translator "$RULES_WORK/go2rust-rules" -cache "$RULES_WORK/stdlib" ${RULES_TARGETS:+-targets "$RULES_TARGETS"}
 
   skipped-drops:
-    needs: fixtures
+    needs: [fixtures, selfhost]
     if: ${{ !cancelled() && inputs.skipped-drops }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

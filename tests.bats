@@ -9751,6 +9751,10 @@ run_xfail_test() {
     run_test "tests/zlib_base32_pem_from_source_goroutines"
 }
 
+@test "XFAIL: a_select_case_that_panics_is_recovered" {
+    run_xfail_test "tests/XFAIL/a_select_case_that_panics_is_recovered"
+}
+
 @test "XFAIL: addresses_of_elements_of_slice_or_array_unions" {
     run_xfail_test "tests/XFAIL/addresses_of_elements_of_slice_or_array_unions"
 }

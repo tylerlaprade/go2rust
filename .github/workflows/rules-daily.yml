@@ -42,4 +42,6 @@ jobs:
       shards: "[0, 1, 2, 3, 4]"
       at-once: 5
       minutes: 120
+      selfhost: true
+      random-cases: true
       skipped-drops: true
