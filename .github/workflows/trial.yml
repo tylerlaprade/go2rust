@@ -1,0 +1,29 @@
+name: Trial lines of assignments
+on:
+  push:
+    branches: [trial-lines]
+jobs:
+  lines:
+    name: lines ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - env:
+          RULES_PROFILE: release
+          RULES_JOBS: 2
+        run: tools/rules_fixtures.sh XFAIL/assignments_through_a_nil_pointer_report_go_s_line XFAIL/similar_statements_report_their_own_lines XFAIL/deferred_calls_report_the_return_line
+      - if: ${{ !cancelled() }}
+        env:
+          RULES_PROFILE: release
+        run: |
+          failed=0
+          for i in 1 2 3 4 5 6; do
+            python3 tools/rules_lines.py --seed "${{ github.run_id }}$i" || failed=1
+          done
+          exit $failed
