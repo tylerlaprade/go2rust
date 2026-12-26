@@ -3658,6 +3658,26 @@ impl reflect_Kind {
 
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub struct reflect_Value;
+
+impl std::fmt::Display for reflect_Value {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "<reflect_Value>")
+    }
+}
+
+
+impl reflect_Value {
+    pub fn downcast_ref<T: 'static>(&self) -> Option<&T> {
+        None
+    }
+    pub fn pointer(&self) -> usize {
+        panic!("reflect_Value.pointer bridge: generic stub method body has no implementation; add a custom emitter or remove the call — see AGENTS.md 'Strategy: Transpile stdlib, don't bridge it' and docs/bridge_debt.md")
+    }
+}
+
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct reflect_ValueError;
 
 impl std::fmt::Display for reflect_ValueError {
@@ -5256,7 +5276,11 @@ fn main() {
         __result
     };
     println!("{} {} {}", format!("{}", (*{ let __field = (*fr.lock().unwrap().as_ref().unwrap()).function.clone(); __field }.lock().unwrap().as_ref().unwrap()).clone()), format!("{}", more), format!("{}", (*{
-        let __recv = { let __layout_source = { let __layout_source = runtime::func_for_p_c({ let __seq = { let __seq_holder = pcs.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }); let __layout_guard = __layout_source.lock().unwrap(); match __layout_guard.as_ref() { Some(__layout_value) => Arc::new(GoCell::new(Some(r#fn { opaque: __layout_value.opaque.clone() }))), None => Arc::new(GoCell::new(None::<r#fn>)) } }; let __layout_guard = __layout_source.lock().unwrap(); match __layout_guard.as_ref() { Some(__layout_value) => Arc::new(GoCell::new(Some(runtime_Func { opaque: __layout_value.opaque.clone() }))), None => Arc::new(GoCell::new(None::<runtime_Func>)) } };
+        let __recv = { let __layout_source = { let __layout_source = runtime::func_for_p_c({
+            let __recv = Arc::new(GoCell::new(Some(GoReflectValue { typ: Arc::new(GoCell::new(Some(GoReflectType { name: Arc::new(GoCell::new(Some("".to_string()))), kind: Arc::new(GoCell::new(Some(reflect_Kind(0)))), elem: Arc::new(GoCell::new(None::<Box<GoReflectType>>)), fields: Arc::new(GoCell::new(Some(vec![]))) }))), fields: Arc::new(GoCell::new(Some(vec![]))), bool_getter: Arc::new(GoCell::new(None)), bool_setter: Arc::new(GoCell::new(None)), unsupported: Some("reflect.ValueOf requires statically known pointer-to-struct type") })));
+            let __result = (*__recv.lock().unwrap().as_ref().unwrap()).pointer();
+            __result
+        }); let __layout_guard = __layout_source.lock().unwrap(); match __layout_guard.as_ref() { Some(__layout_value) => Arc::new(GoCell::new(Some(r#fn { opaque: __layout_value.opaque.clone() }))), None => Arc::new(GoCell::new(None::<r#fn>)) } }; let __layout_guard = __layout_source.lock().unwrap(); match __layout_guard.as_ref() { Some(__layout_value) => Arc::new(GoCell::new(Some(runtime_Func { opaque: __layout_value.opaque.clone() }))), None => Arc::new(GoCell::new(None::<runtime_Func>)) } };
         let __result = (*__recv.lock().unwrap().as_mut().unwrap()).name();
         __result
     }.lock().unwrap().as_ref().unwrap())));

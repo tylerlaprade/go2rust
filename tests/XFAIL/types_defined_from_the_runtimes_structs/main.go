@@ -168,7 +168,7 @@ func main() {
 	runtime.Callers(1, pcs)
 	fs := (*frames)(runtime.CallersFrames(pcs))
 	fr, more := (*runtime.Frames)(fs).Next()
-	fmt.Println(fr.Function, more, (*runtime.Func)((*fn)(runtime.FuncForPC(pcs[0]))).Name())
+	fmt.Println(fr.Function, more, (*runtime.Func)((*fn)(runtime.FuncForPC(reflect.ValueOf(newFrame).Pointer()))).Name())
 
 	r := record{Stack0: [32]uintptr{1, 2}}
 	r.Stack0[2] = 3
