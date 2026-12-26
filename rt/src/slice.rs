@@ -58,8 +58,11 @@ fn backing_zeroed_from<T: Zero + 'static>(cap: usize, first_zero: usize) -> *mut
         return Box::into_raw(Box::<[T]>::new_zeroed_slice(cap)) as *mut T;
     }
     let mut v: Vec<T> = Vec::with_capacity(cap);
-    for _ in 0..cap {
-        v.push(T::zero());
+    for i in 0..cap {
+        unsafe {
+            T::zero_at(v.as_mut_ptr().add(i));
+            v.set_len(i + 1);
+        }
     }
     // A zero-capacity slice that is not nil still has an address, which
     // an empty Vec gives.
