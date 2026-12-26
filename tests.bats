@@ -10819,6 +10819,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/shift_counts_untyped_constants"
 }
 
+@test "XFAIL: signal_masks_stay_the_program_s_own" {
+    run_xfail_test "tests/XFAIL/signal_masks_stay_the_program_s_own"
+}
+
 @test "XFAIL: signals_do_what_go_s_runtime_does_with_them" {
     run_xfail_test "tests/XFAIL/signals_do_what_go_s_runtime_does_with_them"
 }

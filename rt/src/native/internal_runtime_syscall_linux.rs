@@ -19,7 +19,16 @@ pub fn Syscall6(Uintptr(num): Uintptr, Uintptr(a1): Uintptr, Uintptr(a2): Uintpt
         }
         _ => (a2, a3, a4),
     };
+    let mut waiting = without_the_collector_s_signals(num, [a1, a2, a3, a4, a5, a6]);
+    let [a1, a2, a3, a4, a5, a6] = waiting.arguments();
     let (r1, r2) = match num {
+        SYS_RT_SIGPROCMASK if a4 == SIZE_OF_A_MASK => unsafe { change_mask(a1, a2, a3) },
+        SYS_EXECVE | SYS_EXECVEAT => {
+            crate::platform::block_what_the_program_blocks();
+            let failed = unsafe { raw(num, a1, a2, a3, a4, a5, a6) };
+            crate::platform::unblock_the_collector_s_signals();
+            failed
+        }
         SYS_TGKILL if a1 == std::process::id() as usize && crate::platform::stops_threads(a3 as i32) => unsafe { send_one_of_the_collector_s_signals(a2, a3) },
         _ => unsafe { raw(num, a1, a2, a3, a4, a5, a6) },
     };
@@ -32,6 +41,102 @@ pub fn Syscall6(Uintptr(num): Uintptr, Uintptr(a1): Uintptr, Uintptr(a2): Uintpt
 const SYS_EXECVE: usize = libc::SYS_execve as usize;
 const SYS_EXECVEAT: usize = libc::SYS_execveat as usize;
 const SYS_TGKILL: usize = libc::SYS_tgkill as usize;
+const SYS_RT_SIGPROCMASK: usize = libc::SYS_rt_sigprocmask as usize;
+const SYS_RT_SIGSUSPEND: usize = libc::SYS_rt_sigsuspend as usize;
+const SYS_PPOLL: usize = libc::SYS_ppoll as usize;
+const SYS_PSELECT6: usize = libc::SYS_pselect6 as usize;
+const SYS_EPOLL_PWAIT: usize = libc::SYS_epoll_pwait as usize;
+const SYS_EPOLL_PWAIT2: usize = libc::SYS_epoll_pwait2 as usize;
+
+const SIZE_OF_A_MASK: usize = size_of::<u64>();
+const NO_WAY_TO_CHANGE_A_MASK: usize = usize::MAX;
+
+fn kernel_reads(from: usize) -> bool {
+    let (r, _) = unsafe { raw(SYS_RT_SIGPROCMASK, NO_WAY_TO_CHANGE_A_MASK, from, 0, SIZE_OF_A_MASK, 0, 0) };
+    r != (libc::EFAULT as usize).wrapping_neg()
+}
+
+fn word_the_kernel_reads(from: usize) -> Option<usize> {
+    kernel_reads(from).then(|| unsafe { (from as *const usize).read_unaligned() })
+}
+
+unsafe fn change_mask(how: usize, to: usize, before: usize) -> (usize, usize) {
+    let to = match to {
+        0 => None,
+        _ => match word_the_kernel_reads(to) {
+            Some(mask) => Some(mask as u64),
+            None => return ((libc::EFAULT as usize).wrapping_neg(), 0),
+        },
+    };
+    match crate::platform::change_mask_as_asked(how as i32, to) {
+        Ok(_) if before == 0 => (0, 0),
+        Ok(mask) => {
+            let (written, _) = raw(SYS_RT_SIGPROCMASK, 0, 0, before, SIZE_OF_A_MASK, 0, 0);
+            if written == 0 {
+                (before as *mut u64).write_unaligned(mask);
+            }
+            (written, 0)
+        }
+        Err(e) => (e, 0),
+    }
+}
+
+struct WhileWaiting {
+    arguments: [usize; 6],
+    mask: u64,
+    pointer_and_size: [usize; 2],
+    place: Place,
+}
+
+enum Place {
+    Nowhere,
+    Argument(usize),
+    BehindTheSixth,
+}
+
+fn without_the_collector_s_signals(num: usize, arguments: [usize; 6]) -> WhileWaiting {
+    let mut w = WhileWaiting { arguments, mask: 0, pointer_and_size: [0; 2], place: Place::Nowhere };
+    let place = match num {
+        SYS_RT_SIGSUSPEND => Place::Argument(0),
+        SYS_PPOLL => Place::Argument(3),
+        SYS_EPOLL_PWAIT | SYS_EPOLL_PWAIT2 => Place::Argument(4),
+        SYS_PSELECT6 if arguments[5] != 0 => {
+            let words = (word_the_kernel_reads(arguments[5]), word_the_kernel_reads(arguments[5].wrapping_add(size_of::<usize>())));
+            let (Some(pointer), Some(size)) = words else { return w };
+            w.pointer_and_size = [pointer, size];
+            Place::BehindTheSixth
+        }
+        _ => return w,
+    };
+    let from = match place {
+        Place::Argument(i) => arguments[i],
+        _ => w.pointer_and_size[0],
+    };
+    if from == 0 {
+        return w;
+    }
+    if let Some(mask) = word_the_kernel_reads(from) {
+        w.mask = crate::platform::mask_without_the_collector_s_signals(mask as u64);
+        w.place = place;
+    }
+    w
+}
+
+impl WhileWaiting {
+    fn arguments(&mut self) -> [usize; 6] {
+        let mut arguments = self.arguments;
+        let mask = &self.mask as *const u64 as usize;
+        match self.place {
+            Place::Nowhere => {}
+            Place::Argument(i) => arguments[i] = mask,
+            Place::BehindTheSixth => {
+                self.pointer_and_size[0] = mask;
+                arguments[5] = &self.pointer_and_size as *const [usize; 2] as usize;
+            }
+        }
+        arguments
+    }
+}
 
 #[repr(C)]
 struct QueuedSignal {

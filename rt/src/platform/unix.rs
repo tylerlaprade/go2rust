@@ -98,20 +98,49 @@ this_thread! {
 }
 
 pub(crate) fn hold_signals_for_a_fork() {
-    let mut before = std::mem::MaybeUninit::<libc::sigset_t>::uninit();
-    unsafe {
-        let mut all = every_signal();
-        for signal in (1..=super::LAST_SIGNAL).filter(|s| super::stops_threads(*s)) {
-            libc::sigdelset(&mut all, signal);
-        }
-        libc::pthread_sigmask(libc::SIG_SETMASK, &all, before.as_mut_ptr());
-        MASK_BEFORE_A_FORK.with(|m| m.set(Some(before.assume_init())));
-    }
+    let before = super::change_mask(libc::SIG_SETMASK, &every_signal());
+    MASK_BEFORE_A_FORK.with(|m| m.set(Some(before)));
 }
 
 pub(crate) fn take_signals_after_a_fork() {
     if let Some(before) = MASK_BEFORE_A_FORK.with(|m| m.get()) {
-        unsafe { libc::pthread_sigmask(libc::SIG_SETMASK, &before, std::ptr::null_mut()) };
+        super::change_mask(libc::SIG_SETMASK, &before);
+    }
+}
+
+pub(crate) fn take_signals_in_a_child() {
+    take_signals_after_a_fork();
+    super::block_what_the_program_blocks();
+}
+
+pub(crate) fn mask_at_start() -> libc::sigset_t {
+    static MASK: std::sync::OnceLock<libc::sigset_t> = std::sync::OnceLock::new();
+    *MASK.get_or_init(|| super::change_mask(libc::SIG_BLOCK, &no_signal()))
+}
+
+pub(crate) fn start_with_the_mask_at_start() {
+    let mut mask = mask_at_start();
+    for signal in (1..=super::LAST_SIGNAL).filter(|s| is_never_blocked_at_first(*s)) {
+        unsafe { libc::sigdelset(&mut mask, signal) };
+    }
+    super::change_mask(libc::SIG_SETMASK, &mask);
+}
+
+fn is_never_blocked_at_first(signal: i32) -> bool {
+    use crate::native::os_signal::Unasked;
+    match crate::native::os_signal::unasked(signal) {
+        Unasked::Ends | Unasked::Crashes | Unasked::Panics | Unasked::IsProfiling => true,
+        Unasked::GoesOn => signal == libc::SIGCHLD || signal == libc::SIGURG,
+        Unasked::IsTheSystems => super::SIGNALS_OF_THE_C_LIBRARY.contains(&signal),
+        Unasked::StopsOrContinues => false,
+    }
+}
+
+fn no_signal() -> libc::sigset_t {
+    let mut none = std::mem::MaybeUninit::uninit();
+    unsafe {
+        libc::sigemptyset(none.as_mut_ptr());
+        none.assume_init()
     }
 }
 
