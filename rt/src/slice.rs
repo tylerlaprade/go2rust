@@ -243,7 +243,7 @@ impl<T> Slice<T> {
     #[inline]
     pub fn get(&self, i: impl Index) -> T
     where
-        T: Clone,
+        T: Copy,
     {
         let i = self.check(i);
         unsafe { read_any(self.p.add(i)) }
@@ -251,7 +251,10 @@ impl<T> Slice<T> {
 
     /// `s[i] = v`.
     #[inline]
-    pub fn set(&self, i: impl Index, v: T) {
+    pub fn set(&self, i: impl Index, v: T)
+    where
+        T: Copy,
+    {
         let i = self.check(i);
         unsafe { write_any(self.p.add(i), v) }
     }
@@ -411,7 +414,7 @@ impl<T: Zero + 'static> Slice<T> {
     }
 }
 
-impl<T: Clone + Zero + 'static> Slice<T> {
+impl<T: Copy + Zero + 'static> Slice<T> {
     /// A new slice holding `v`, as a composite literal or a conversion
     /// makes.
     pub fn from_vec(v: Vec<T>) -> Slice<T> {
@@ -560,7 +563,7 @@ impl<T, const N: usize> Ptr<[T; N]> {
     }
 }
 
-impl<T: Clone + 'static> Slice<T> {
+impl<T: Copy + 'static> Slice<T> {
     /// `(*[N]T)(s)`.
     pub fn to_array_ptr<const N: usize>(&self) -> Ptr<[T; N]> {
         if self.len < N {
