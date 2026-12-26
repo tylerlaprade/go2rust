@@ -476,26 +476,37 @@ fn pointers_that_move_while_others_collect_stay() {
     }
 
     static FAILED: AtomicUsize = AtomicUsize::new(0);
-    let threads: Vec<_> = [move_about::<2>, move_about::<3>, move_about::<5>, move_about::<9>, move_about::<17>, move_about::<33>]
-        .into_iter()
-        .map(|moves: fn()| {
-            gort::gc::spawn(1 << 20, move || {
-                if std::panic::catch_unwind(moves).is_err() {
-                    FAILED.fetch_add(1, SeqCst);
-                }
+    let movers: [fn(); 6] = [move_about::<2>, move_about::<3>, move_about::<5>, move_about::<9>, move_about::<17>, move_about::<33>];
+    let (at_once, collections) = if cfg!(windows) {
+        ((gort::native::runtime::NumCPU() as usize).saturating_sub(1).clamp(1, movers.len()), 20_000)
+    } else {
+        (movers.len(), 500)
+    };
+    let groups = movers.chunks(at_once);
+    let collections_each = collections / groups.len();
+    for group in groups {
+        DONE.store(false, SeqCst);
+        let threads: Vec<_> = group
+            .iter()
+            .map(|&moves| {
+                gort::gc::spawn(1 << 20, move || {
+                    if std::panic::catch_unwind(moves).is_err() {
+                        FAILED.fetch_add(1, SeqCst);
+                    }
+                })
             })
-        })
-        .collect();
-    for n in 0..500 {
-        COLLECTION.store(n, SeqCst);
-        gort::gc::collect();
-        for _ in 0..200 {
-            std::hint::black_box(Box::into_raw(Box::new([usize::MAX; 4])));
+            .collect();
+        for n in 0..collections_each {
+            COLLECTION.store(n, SeqCst);
+            gort::gc::collect();
+            for _ in 0..200 {
+                std::hint::black_box(Box::into_raw(Box::new([usize::MAX; 4])));
+            }
         }
+        DONE.store(true, SeqCst);
+        threads.into_iter().for_each(gort::gc::Thread::join);
     }
-    DONE.store(true, SeqCst);
-    threads.into_iter().for_each(gort::gc::Thread::join);
-    println!("{} rounds of moves during 500 collections", MOVES.load(SeqCst));
+    println!("{} rounds of moves by {at_once} threads at once during {collections} collections", MOVES.load(SeqCst));
     assert_eq!(FAILED.load(SeqCst), 0);
 }
 
