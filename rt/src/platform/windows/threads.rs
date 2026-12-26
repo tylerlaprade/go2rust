@@ -1,11 +1,11 @@
 use std::cell::{Cell, UnsafeCell};
-use std::ptr::{addr_of, null, null_mut};
+use std::ptr::{null, null_mut};
 use windows_sys::Win32::Foundation::{CloseHandle, DuplicateHandle, HANDLE};
-use windows_sys::Win32::System::Diagnostics::Debug::{GetThreadContext, CONTEXT};
+use windows_sys::Win32::System::Diagnostics::Debug::{GetThreadContext, InitializeContext, CONTEXT};
 #[cfg(target_arch = "aarch64")]
-use windows_sys::Win32::System::Diagnostics::Debug::{CONTEXT_CONTROL_ARM64 as CONTROL, CONTEXT_INTEGER_ARM64 as INTEGER};
+use windows_sys::Win32::System::Diagnostics::Debug::CONTEXT_FULL_ARM64;
 #[cfg(target_arch = "x86_64")]
-use windows_sys::Win32::System::Diagnostics::Debug::{CONTEXT_CONTROL_AMD64 as CONTROL, CONTEXT_INTEGER_AMD64 as INTEGER};
+use windows_sys::Win32::System::Diagnostics::Debug::{GetEnabledXStateFeatures, SetXStateFeaturesMask, CONTEXT_FULL_AMD64, CONTEXT_XSTATE_AMD64};
 use windows_sys::Win32::System::Memory::{VirtualQuery, MEMORY_BASIC_INFORMATION, PAGE_GUARD, PAGE_READWRITE};
 use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetCurrentThread, GetCurrentThreadId, THREAD_GET_CONTEXT};
 
@@ -70,30 +70,54 @@ fn lowest_readable(sp: *mut u8) -> *mut u8 {
     }
 }
 
-#[repr(C, align(16))]
-struct Registers(CONTEXT);
+#[repr(C, align(64))]
+struct Registers([u8; 16 << 10]);
+
+fn must(done: i32) {
+    if done == 0 {
+        crate::print::write_fd(2, b"fatal error: go2rust: cannot read a stopped thread's registers\n");
+        std::process::abort();
+    }
+}
+
+fn read_registers(thread: HANDLE, into: &mut Registers) -> (usize, *mut u8) {
+    let mut context: *mut CONTEXT = null_mut();
+    let mut length = std::mem::size_of_val(into) as u32;
+    #[cfg(target_arch = "aarch64")]
+    let kinds = CONTEXT_FULL_ARM64;
+    #[cfg(target_arch = "x86_64")]
+    let (kinds, extended) = match unsafe { GetEnabledXStateFeatures() } {
+        0 => (CONTEXT_FULL_AMD64, 0),
+        features => (CONTEXT_FULL_AMD64 | CONTEXT_XSTATE_AMD64, features),
+    };
+    unsafe {
+        must(InitializeContext(into.0.as_mut_ptr().cast(), kinds, &mut context, &mut length));
+        #[cfg(target_arch = "x86_64")]
+        if extended != 0 {
+            must(SetXStateFeaturesMask(context, extended));
+        }
+        must(GetThreadContext(thread, context));
+        #[cfg(target_arch = "x86_64")]
+        let sp = (*context).Rsp;
+        #[cfg(target_arch = "aarch64")]
+        let sp = (*context).Sp;
+        (length as usize, sp as *mut u8)
+    }
+}
 
 pub(crate) fn push_running_stacks(push: &mut dyn FnMut(*mut u8, *mut u8)) -> usize {
     let me = unsafe { GetCurrentThreadId() };
     let mut pushed = 0;
     let mut at = unsafe { *REGISTERED.0.get() };
     while let Some(t) = unsafe { at.as_ref() } {
-        let mut registers = Registers(CONTEXT { ContextFlags: CONTROL | INTEGER, ..Default::default() });
+        let mut registers = Registers([0; 16 << 10]);
         let top = t.stack_top.get();
         let low = if t.id.get() == me {
-            addr_of!(registers).cast_mut().cast()
+            registers.0.as_mut_ptr()
         } else {
-            if unsafe { GetThreadContext(t.handle.get(), &mut registers.0) } == 0 {
-                crate::print::write_fd(2, b"fatal error: go2rust: cannot read a stopped thread's registers\n");
-                std::process::abort();
-            }
-            let start = std::ptr::addr_of_mut!(registers);
-            push(start.cast(), start.wrapping_add(1).cast());
-            #[cfg(target_arch = "x86_64")]
-            let sp = registers.0.Rsp;
-            #[cfg(target_arch = "aarch64")]
-            let sp = registers.0.Sp;
-            lowest_readable(sp as *mut u8)
+            let (length, sp) = read_registers(t.handle.get(), &mut registers);
+            push(registers.0.as_mut_ptr(), registers.0.as_mut_ptr().wrapping_add(length));
+            lowest_readable(sp)
         };
         push(low, top);
         pushed += (top as usize).saturating_sub(low as usize);

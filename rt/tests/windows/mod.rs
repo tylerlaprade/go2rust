@@ -8,6 +8,7 @@ extern "C" {
     fn GC_set_max_heap_size(size: usize);
     fn GC_get_heap_size() -> usize;
     fn GC_malloc(size: usize) -> *mut c_void;
+    fn GC_get_version() -> u32;
     fn GC_get_abort_func() -> extern "C" fn(*const c_char);
 }
 
@@ -70,6 +71,15 @@ pub fn child() {
 pub fn collector_errors() {
     check_child("collector-report", 0, "collector test");
     check_child("collector-limit", 2, "fatal error: out of memory");
+}
+
+pub fn the_collector_is_the_version_whose_scan_was_read() {
+    let version = unsafe { GC_get_version() };
+    assert_eq!(
+        (version >> 16, version >> 8 & 0xff, version & 0xff),
+        (8, 2, 12),
+        "the runtime scans threads in place of the collector's GC_default_push_other_roots: read what that does in this version, bring push_running_stacks up to it, then change the version here",
+    );
 }
 
 pub fn first_io_deadline() {
