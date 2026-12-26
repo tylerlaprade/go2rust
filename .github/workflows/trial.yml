@@ -1,0 +1,26 @@
+name: Trial loop alignment
+on:
+  push:
+    branches: [trial-placement]
+jobs:
+  align:
+    name: ${{ matrix.os }} ${{ matrix.machine }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        machine: [1, 2, 3, 4, 5, 6]
+        include:
+          - {os: ubuntu-24.04-arm, machine: 1}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - run: |
+          grep -m1 'model name' /proc/cpuinfo || true
+          mkdir -p /tmp/p; go build -o /tmp/translator ./cmd/go2rust-rules
+          (cd tools/speed/program && go build -o /tmp/p/go-speed .)
+          bash mkgofmt.sh /tmp/gofmt-source
+          (cd /tmp/gofmt-source && go build -o /tmp/p/go-gofmt .)
+          python3 align.py /tmp/p /tmp/translator $PWD/rt $PWD/tools/speed/program /tmp/gofmt-source
