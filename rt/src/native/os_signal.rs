@@ -15,6 +15,7 @@ const NSIG: u32 = 65;
 static PENDING: AtomicU64 = AtomicU64::new(0);
 /// Signals os/signal ignores (signal_ignore).
 static IGNORED: AtomicU64 = AtomicU64::new(0);
+static WANTED: AtomicU64 = AtomicU64::new(0);
 /// Whether signal_recv has returned a signal that os/signal is still
 /// delivering: it is idle again when it next asks for one.
 static DELIVERING: AtomicBool = AtomicBool::new(false);
@@ -27,8 +28,26 @@ fn wake() -> &'static Wake {
 /// The handler of a caught signal: async-signal-safe, an atomic and a
 /// write(2).
 extern "C" fn caught(sig: i32) {
+    let errno = crate::platform::errno_of_this_thread();
+    let interrupted = unsafe { *errno };
     PENDING.fetch_or(1u64 << (sig as u32 % 64), Ordering::SeqCst);
     wake().wake();
+    unsafe { *errno = interrupted };
+}
+
+pub(crate) fn takes(sig: i32) -> bool {
+    let bit = 1u64 << (sig as u32 % 64);
+    if WANTED.load(Ordering::SeqCst) & bit != 0 {
+        caught(sig);
+        return true;
+    }
+    IGNORED.load(Ordering::SeqCst) & bit != 0
+}
+
+fn dispose(sig: u32, to: libc::sighandler_t) {
+    if !crate::platform::keeps_its_handler(sig as i32) {
+        unsafe { libc::signal(sig as i32, to) };
+    }
 }
 
 fn valid(sig: u32) -> bool {
@@ -42,21 +61,24 @@ pub fn signal_enable(sig: u32) {
     }
     wake();
     IGNORED.fetch_and(!(1u64 << (sig % 64)), Ordering::SeqCst);
-    unsafe { libc::signal(sig as i32, caught as extern "C" fn(i32) as usize) };
+    WANTED.fetch_or(1u64 << (sig % 64), Ordering::SeqCst);
+    dispose(sig, caught as extern "C" fn(i32) as usize);
 }
 
 /// Gives sig its default disposition again.
 pub fn signal_disable(sig: u32) {
     if valid(sig) {
-        unsafe { libc::signal(sig as i32, libc::SIG_DFL) };
+        WANTED.fetch_and(!(1u64 << (sig % 64)), Ordering::SeqCst);
+        dispose(sig, libc::SIG_DFL);
     }
 }
 
 /// Ignores sig.
 pub fn signal_ignore(sig: u32) {
     if valid(sig) {
+        WANTED.fetch_and(!(1u64 << (sig % 64)), Ordering::SeqCst);
         IGNORED.fetch_or(1u64 << (sig % 64), Ordering::SeqCst);
-        unsafe { libc::signal(sig as i32, libc::SIG_IGN) };
+        dispose(sig, libc::SIG_IGN);
     }
 }
 

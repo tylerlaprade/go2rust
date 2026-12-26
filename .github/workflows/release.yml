@@ -96,6 +96,7 @@ jobs:
           XFAIL/deferred_and_spawned_prints
           XFAIL/crash_reports_for_nil_pointers_and_stack_overflows
           XFAIL/generic_closures_and_range_bodies_report_go_lines
+          XFAIL/faults_keep_go_s_reports_whatever_os_signal_is_told
           XFAIL/faults_at_unexpected_addresses_panic_when_asked
           channel_close_and_select_semantics
           channel_range_values_changed_in_their_bodies

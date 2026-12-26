@@ -192,7 +192,7 @@ impl Signal {
         match self {
             Signal::NilPointer => format!("[signal {} addr=0x0 pc={:#x}]\n", crate::platform::NIL_POINTER_SIGNAL, nil_deref as *const () as usize),
             #[cfg(unix)]
-            Signal::Fault(f) => format!("[signal {} code={:#x} addr={:#x} pc={:#x}]\n", if f.bus { "SIGBUS: bus error" } else { "SIGSEGV: segmentation violation" }, f.code, f.address, f.pc),
+            Signal::Fault(f) => format!("[signal {} code={:#x} addr={:#x} pc={:#x}]\n", f.name(), f.code, f.address, f.pc),
         }
     }
 }
@@ -208,6 +208,10 @@ pub(crate) struct Fault {
 
 #[cfg(unix)]
 impl Fault {
+    pub(crate) fn name(&self) -> &'static str {
+        if self.bus { "SIGBUS: bus error" } else { "SIGSEGV: segmentation violation" }
+    }
+
     fn is_of_a_nil_pointer(&self) -> bool {
         self.address < 0x1000 && if self.bus { self.code == 2 } else { matches!(self.code, 0..=2) }
     }

@@ -164,6 +164,8 @@ pub fn init() {
         #[cfg(unix)]
         GC_set_handle_fork(1);
         GC_init();
+        #[cfg(unix)]
+        crate::platform::share_the_collector_s_signals();
         crate::platform::this_thread_can_be_stopped();
         OTHER_ROOTS.get_or_init(|| GC_get_push_other_roots());
         GC_set_push_other_roots(Some(push_other_roots));

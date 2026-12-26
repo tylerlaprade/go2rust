@@ -6,6 +6,34 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
 pub const GOOS: &str = "darwin";
+pub(crate) fn stops_threads(_signal: c_int) -> bool {
+    false
+}
+
+pub(crate) fn share_the_collector_s_signals() {}
+
+pub(crate) fn errno_of_this_thread() -> *mut c_int {
+    unsafe { libc::__error() }
+}
+
+pub(crate) const A_SENT_SIGNAL_REACHES_THE_PROGRAM: bool = false;
+
+#[cfg(target_arch = "x86_64")]
+pub(crate) unsafe fn was_sent(_info: &libc::siginfo_t, interrupted: *const std::ffi::c_void) -> bool {
+    const SYSTEM_CALL_TRAP: u16 = 133;
+    const SYSTEM_CALL: [u8; 2] = [0x0f, 0x05];
+    let state = unsafe { &*(*interrupted.cast::<libc::ucontext_t>()).uc_mcontext };
+    state.__es.__trapno == SYSTEM_CALL_TRAP && unsafe { (state.__ss.__rip as *const [u8; 2]).sub(1).read() } == SYSTEM_CALL
+}
+
+#[cfg(target_arch = "aarch64")]
+pub(crate) unsafe fn was_sent(_info: &libc::siginfo_t, interrupted: *const std::ffi::c_void) -> bool {
+    const SYSTEM_CALL_CLASS: u32 = 0x15;
+    const SYSTEM_CALL: u32 = 0xd400_1001;
+    let state = unsafe { &*(*interrupted.cast::<libc::ucontext_t>()).uc_mcontext };
+    state.__es.__esr >> 26 == SYSTEM_CALL_CLASS && unsafe { (state.__ss.__pc as *const u32).sub(1).read() } == SYSTEM_CALL
+}
+
 pub const NIL_POINTER_SIGNAL: &str = if cfg!(target_arch = "aarch64") {
     "SIGSEGV: segmentation violation code=0x2"
 } else {

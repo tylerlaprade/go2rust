@@ -1,0 +1,237 @@
+at the start false false
+after Ignore true false
+after Reset true false
+after Notify false false
+== overflow after nothing
+runtime: goroutine stack exceeds 4194304-byte limit
+exit status 2
+== overflow after notify
+runtime: goroutine stack exceeds 4194304-byte limit
+exit status 2
+== overflow after notify all
+runtime: goroutine stack exceeds 4194304-byte limit
+exit status 2
+== overflow after ignore
+runtime: goroutine stack exceeds 4194304-byte limit
+exit status 2
+== overflow after notify, reset
+runtime: goroutine stack exceeds 4194304-byte limit
+exit status 2
+== overflow after notify, stop
+runtime: goroutine stack exceeds 4194304-byte limit
+exit status 2
+== overflow after ignore, notify
+runtime: goroutine stack exceeds 4194304-byte limit
+exit status 2
+== overflow after notify, ignore
+runtime: goroutine stack exceeds 4194304-byte limit
+exit status 2
+== overflow after ignore all but SIGCHLD
+runtime: goroutine stack exceeds 4194304-byte limit
+exit status 2
+== overflow after ignore, reset
+runtime: goroutine stack exceeds 4194304-byte limit
+exit status 2
+== fault after nothing
+recovered true
+recovered true
+fatal error: fault
+exit status 2
+== fault after notify
+recovered true
+recovered true
+fatal error: fault
+exit status 2
+== fault after notify all
+recovered true
+recovered true
+fatal error: fault
+exit status 2
+== fault after ignore
+recovered true
+recovered true
+fatal error: fault
+exit status 2
+== fault after notify, reset
+recovered true
+recovered true
+fatal error: fault
+exit status 2
+== fault after notify, stop
+recovered true
+recovered true
+fatal error: fault
+exit status 2
+== fault after ignore, notify
+recovered true
+recovered true
+fatal error: fault
+exit status 2
+== fault after notify, ignore
+recovered true
+recovered true
+fatal error: fault
+exit status 2
+== fault after ignore all but SIGCHLD
+recovered true
+recovered true
+fatal error: fault
+exit status 2
+== fault after ignore, reset
+recovered true
+recovered true
+fatal error: fault
+exit status 2
+== nil after nothing
+panic: runtime error: invalid memory address or nil pointer dereference
+exit status 2
+== nil after notify
+panic: runtime error: invalid memory address or nil pointer dereference
+exit status 2
+== nil after notify all
+panic: runtime error: invalid memory address or nil pointer dereference
+exit status 2
+== nil after ignore
+panic: runtime error: invalid memory address or nil pointer dereference
+exit status 2
+== nil after notify, reset
+panic: runtime error: invalid memory address or nil pointer dereference
+exit status 2
+== nil after notify, stop
+panic: runtime error: invalid memory address or nil pointer dereference
+exit status 2
+== nil after ignore, notify
+panic: runtime error: invalid memory address or nil pointer dereference
+exit status 2
+== nil after notify, ignore
+panic: runtime error: invalid memory address or nil pointer dereference
+exit status 2
+== nil after ignore all but SIGCHLD
+panic: runtime error: invalid memory address or nil pointer dereference
+exit status 2
+== nil after ignore, reset
+panic: runtime error: invalid memory address or nil pointer dereference
+exit status 2
+== sent SIGSEGV after nothing
+as Go does
+== sent SIGSEGV after notify
+as Go does
+== sent SIGSEGV after notify all
+as Go does
+== sent SIGSEGV after ignore
+as Go does
+== sent SIGSEGV after notify, reset
+as Go does
+== sent SIGSEGV after notify, stop
+as Go does
+== sent SIGSEGV after ignore, notify
+as Go does
+== sent SIGSEGV after notify, ignore
+as Go does
+== sent SIGSEGV after ignore all but SIGCHLD
+as Go does
+== sent SIGSEGV after ignore, reset
+as Go does
+== sent SIGBUS after nothing
+as Go does
+== sent SIGBUS after notify
+as Go does
+== sent SIGBUS after notify all
+as Go does
+== sent SIGBUS after ignore
+as Go does
+== sent SIGBUS after notify, reset
+as Go does
+== sent SIGBUS after notify, stop
+as Go does
+== sent SIGBUS after ignore, notify
+as Go does
+== sent SIGBUS after notify, ignore
+as Go does
+== sent SIGBUS after ignore all but SIGCHLD
+as Go does
+== sent SIGBUS after ignore, reset
+as Go does
+== collections after nothing
+collected
+
+exit 0
+== collections after notify
+collected
+
+exit 0
+== collections after notify all
+collected
+
+exit 0
+== collections after ignore
+collected
+
+exit 0
+== collections after notify, reset
+collected
+
+exit 0
+== collections after notify, stop
+collected
+
+exit 0
+== collections after ignore, notify
+collected
+
+exit 0
+== collections after notify, ignore
+collected
+
+exit 0
+== collections after ignore all but SIGCHLD
+collected
+
+exit 0
+== collections after ignore, reset
+collected
+
+exit 0
+== a child after nothing
+signal: segmentation fault
+
+exit 0
+== a child after notify
+signal: segmentation fault
+
+exit 0
+== a child after notify all
+signal: segmentation fault
+
+exit 0
+== a child after ignore
+signal: segmentation fault
+
+exit 0
+== a child after notify, reset
+signal: segmentation fault
+
+exit 0
+== a child after notify, stop
+signal: segmentation fault
+
+exit 0
+== a child after ignore, notify
+signal: segmentation fault
+
+exit 0
+== a child after notify, ignore
+signal: segmentation fault
+
+exit 0
+== a child after ignore all but SIGCHLD
+signal: segmentation fault
+
+exit 0
+== a child after ignore, reset
+signal: segmentation fault
+
+exit 0
+== started with the signals ignored
+SIGSEGV: segmentation violation
+exit status 2
