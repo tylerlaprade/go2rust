@@ -383,6 +383,19 @@ mod tests {
         assert_eq!(source::frame_flags("run_defers_panicking_", Some("app/panic_go.rs")), 0);
     }
 
+    #[test]
+    fn a_closure_among_the_type_arguments_does_not_make_a_closure() {
+        for (name, marker) in [
+            ("gort::native::sync::once_func_runs_<tuple$<>,gort::native::sync::OnceFunc::closure$0::closure_env$0>()", "once_func_runs_"),
+            ("gort::native::sync::group_panics_<tuple$<>,gort::native::sync::impl$6::Go::closure$0::closure$0::closure$0::closure_env$0>()", "group_panics_"),
+        ] {
+            assert_eq!(source::frame_flags(name, Some(r"rt\src\native\sync.rs")), into_go(marker), "{name}");
+        }
+        let nested = "main::main_go::f::closure$0::closure_env$0";
+        assert_eq!(source::frame_flags(&format!("main::main_go::each<{nested}>()"), Some("app/main_go.rs")), 0);
+        assert_eq!(source::frame_flags(&format!("main::main_go::each::closure$0<{nested}>()"), Some("app/main_go.rs")), CLOSURE);
+    }
+
     fn into_go(name: &str) -> u32 {
         CALLS_GO | source::call_into_go(name).unwrap()
     }

@@ -172,6 +172,9 @@ jobs:
       - name: Runtime tests
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: cd rt && cargo test
+      - name: Position table tests
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: cargo test --locked --manifest-path rt/positions/Cargo.toml
       - name: Floating-point results are Go's
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         env:
@@ -183,9 +186,10 @@ jobs:
           arch=$(go env GOARCH)
           export RULES_TARGETS=windows/$arch
           failed=0
-          for profile in dev release; do
-            RULES_WORK="$RUNNER_TEMP/fixtures/$profile" RULES_PROFILE=$profile tools/rules_fixtures.sh hello_world worker_pools os_create_write_plain os_executable exec_look_path_not_found XFAIL/http_server_and_client_over_loopback XFAIL/runtime_types_have_gos_methods || failed=1
-          done
+          both="hello_world worker_pools os_create_write_plain os_executable exec_look_path_not_found XFAIL/http_server_and_client_over_loopback XFAIL/runtime_types_have_gos_methods XFAIL/printed_stacks_have_every_frame_go_prints"
+          read_their_own_positions="XFAIL/call_stacks_report_go_positions XFAIL/deferred_calls_report_the_return_line XFAIL/deferred_calls_run_on_top_of_the_panicking_stack XFAIL/deferred_calls_see_the_panics_beneath_them XFAIL/deferred_literals_in_recursion_see_their_own_frames XFAIL/function_values_name_their_functions XFAIL/functions_named_like_the_runtimes_own XFAIL/generic_closures_and_range_bodies_report_go_lines XFAIL/identical_functions_and_tails_report_their_own_lines XFAIL/methods_with_their_own_type_parameters XFAIL/random_panics_and_recovers XFAIL/returns_report_their_lines_past_removed_code XFAIL/runtime_structs_have_their_fields XFAIL/similar_statements_report_their_own_lines XFAIL/types_defined_from_the_runtimes_structs XFAIL/uintptr_is_not_uint"
+          RULES_WORK="$RUNNER_TEMP/fixtures/dev" RULES_PROFILE=dev tools/rules_fixtures.sh $both || failed=1
+          RULES_WORK="$RUNNER_TEMP/fixtures/release" RULES_PROFILE=release tools/rules_fixtures.sh $both $read_their_own_positions || failed=1
           exit "$failed"
       - uses: actions/upload-artifact@v4
         if: failure() && steps.setup.outcome == 'success'

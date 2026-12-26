@@ -36,9 +36,27 @@ pub fn call_into_go(rust_function: &str) -> Option<u32> {
     CALLS_INTO_GO.iter().position(|name| *name == without_type_arguments).map(|i| i as u32)
 }
 
+fn without_type_arguments(name: &str) -> String {
+    let mut depth = 0_usize;
+    name.chars()
+        .filter(|c| match c {
+            '<' => {
+                depth += 1;
+                false
+            }
+            '>' => {
+                depth = depth.saturating_sub(1);
+                false
+            }
+            _ => depth == 0,
+        })
+        .collect()
+}
+
 pub fn frame_flags(name: &str, file: Option<&str>) -> u32 {
-    let function = name.split(['<', '(']).next().unwrap_or(name).trim_end_matches("::");
-    let (module, function) = function.rsplit_once("::").unwrap_or(("", function));
+    let path = without_type_arguments(name);
+    let path = path.split('(').next().unwrap_or_default().trim_end_matches("::");
+    let (module, function) = path.rsplit_once("::").unwrap_or(("", path));
     let runtime_file = match module.strip_prefix("gort") {
         Some(module) => format!("src{}.rs", module.replace("::", "/")),
         None if module.is_empty() => file.unwrap_or_default().replace('\\', "/"),
@@ -47,7 +65,7 @@ pub fn frame_flags(name: &str, file: Option<&str>) -> u32 {
     if function == "through_method_" && runtime_file.ends_with("src/func.rs") {
         return METHOD;
     }
-    if name.contains("{closure") || name.contains("::closure$") {
+    if path.contains("{closure") || path.contains("::closure$") {
         return CLOSURE;
     }
     let calls_go = call_into_go(function).filter(|_| FILES_CALLING_INTO_GO.iter().any(|file| runtime_file.ends_with(file)));
