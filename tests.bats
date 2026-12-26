@@ -10067,6 +10067,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/go_embed_files_and_fs"
 }
 
+@test "XFAIL: go_embed_into_named_types" {
+    run_xfail_test "tests/XFAIL/go_embed_into_named_types"
+}
+
 @test "XFAIL: goexit_in_main" {
     run_xfail_test "tests/XFAIL/goexit_in_main"
 }
