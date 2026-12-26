@@ -39,9 +39,13 @@ pub fn threads() -> std::collections::BTreeSet<u32> {
 pub fn child() {
     let arg = std::env::args().nth(1);
     if arg.as_deref() == Some("one-processor") {
-        use windows_sys::Win32::System::Threading::{GetCurrentProcess, SetProcessAffinityMask};
-        assert_ne!(unsafe { SetProcessAffinityMask(GetCurrentProcess(), 1) }, 0);
         assert_eq!(gort::native::runtime::NumCPU(), 1);
+        std::process::exit(0);
+    }
+    if arg.as_deref() == Some("fewer-processors-later") {
+        let usable = usable_processors();
+        use_processors(1);
+        assert_eq!(gort::native::runtime::NumCPU(), usable.count_ones() as isize);
         std::process::exit(0);
     }
     if arg.as_deref() == Some("io-deadline") {
@@ -106,8 +110,27 @@ pub fn crashes_open_no_dialogs() {
     assert_ne!(flags & WER_FAULT_REPORTING_NO_UI, 0);
 }
 
+fn usable_processors() -> usize {
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetProcessAffinityMask};
+    let (mut own, mut all) = (0, 0);
+    assert_ne!(unsafe { GetProcessAffinityMask(GetCurrentProcess(), &mut own, &mut all) }, 0);
+    own
+}
+
+fn use_processors(mask: usize) {
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, SetProcessAffinityMask};
+    assert_ne!(unsafe { SetProcessAffinityMask(GetCurrentProcess(), mask) }, 0);
+}
+
 pub fn only_usable_processors_count() {
+    let usable = usable_processors();
+    use_processors(1);
     check_child("one-processor", 0, "");
+    use_processors(usable);
+}
+
+pub fn processors_are_counted_at_the_start() {
+    check_child("fewer-processors-later", 0, "");
 }
 
 pub fn first_io_deadline() {

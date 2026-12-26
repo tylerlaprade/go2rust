@@ -1274,6 +1274,8 @@ fn main() {
         #[cfg(windows)]
         ("only_usable_processors_count", windows::only_usable_processors_count),
         #[cfg(windows)]
+        ("processors_are_counted_at_the_start", windows::processors_are_counted_at_the_start),
+        #[cfg(windows)]
         ("first_io_deadline", windows::first_io_deadline),
         ("aligned_allocations_survive_neighbor_frees", aligned_allocations_survive_neighbor_frees),
         ("a_thread_that_ends_keeps_its_state_until_it_drops_it", a_thread_that_ends_keeps_its_state_until_it_drops_it),

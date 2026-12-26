@@ -132,6 +132,7 @@ impl Thread {
 pub(crate) fn prepare_process() {
     prevent_error_dialogs();
     long_paths_work();
+    crate::native::runtime::NumCPU();
     unsafe { SetProcessPriorityBoost(GetCurrentProcess(), 1) };
 }
 
