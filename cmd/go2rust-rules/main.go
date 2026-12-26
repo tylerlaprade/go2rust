@@ -300,7 +300,11 @@ func pushedLinknames(pkgs []*packages.Package) map[string]string {
 // file, or one another package pushes to it, as if the package pulled
 // the function. The rules then call the implementation
 // (translation_rules.md 4.5).
-func (t *translator) pullPushed(p *packages.Package) {
+func (t *translator) pullPushed(p *packages.Package) error {
+	inAssembly, err := assemblyOf(p)
+	if err != nil {
+		return err
+	}
 	for _, f := range p.Syntax {
 		// The file's directives, which need not be next to the
 		// function: net/http's badServeHTTP has a comment between.
@@ -320,6 +324,7 @@ func (t *translator) pullPushed(p *packages.Package) {
 				}
 			}
 		}
+		inAssembly.giveAddresses(f, imports)
 		for _, d := range f.Decls {
 			if decl, ok := d.(*ast.GenDecl); ok && decl.Tok == token.VAR {
 				for _, spec := range decl.Specs {
@@ -335,7 +340,18 @@ func (t *translator) pullPushed(p *packages.Package) {
 				}
 			}
 			fd, ok := d.(*ast.FuncDecl)
-			if !ok || fd.Recv != nil || fd.Body != nil || t.hasLinkname(p, fd) {
+			if !ok || fd.Recv != nil || fd.Body != nil {
+				continue
+			}
+			behind := inAssembly.goFunctionBehind(fd.Name.Name, p.PkgPath)
+			if fields, linked := rules.Linkname(linknames[fd.Name.Name]); linked {
+				behind = fields[1]
+			}
+			if native := nativeOfTheRuntime(p, behind); native != "" {
+				addDirective(&fd.Doc, fd, rules.RuntimeFunction+native)
+				continue
+			}
+			if t.hasLinkname(p, fd) {
 				continue
 			}
 			name := fd.Name.Name
@@ -347,15 +363,16 @@ func (t *translator) pullPushed(p *packages.Package) {
 			if !ok {
 				text, ok = linknames[name]
 			}
+			if !ok && behind != "" {
+				text, ok = linkname+name+" "+behind, true
+			}
 			if !ok {
 				continue
 			}
-			if fd.Doc == nil {
-				fd.Doc = &ast.CommentGroup{}
-			}
-			fd.Doc.List = append(fd.Doc.List, &ast.Comment{Slash: fd.Pos(), Text: text})
+			addDirective(&fd.Doc, fd, text)
 		}
 	}
+	return nil
 }
 
 const (
@@ -424,7 +441,9 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	t.pullPushed(p)
+	if err := t.pullPushed(p); err != nil {
+		return "", err
+	}
 	if err := writeEmbeds(p, dir); err != nil {
 		return "", err
 	}

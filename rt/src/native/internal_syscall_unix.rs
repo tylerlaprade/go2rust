@@ -7,10 +7,7 @@ pub fn fcntl(fd: i32, cmd: i32, arg: i32) -> (i32, i32) {
     }
 }
 
-/// The vDSO getrandom is not used: the system call is.
-pub fn vgetrandom(_p: crate::slice::Slice<u8>, _flags: u32) -> (isize, bool) {
-    (-1, false)
-}
+pub use super::runtime::vgetrandom;
 
 fn unsupported(what: &str) -> ! {
     crate::panic::go_panic(crate::iface::Iface::new(crate::string::GoString::from_str(&format!("go2rust: {what} is not supported yet"))))

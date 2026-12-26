@@ -34,6 +34,41 @@ pub fn NumCPU() -> isize {
     ncpu()
 }
 
+pub fn getAuxv() -> crate::slice::Slice<Uintptr> {
+    static AUXV: std::sync::OnceLock<Vec<usize>> = std::sync::OnceLock::new();
+    let entries = AUXV.get_or_init(|| {
+        let raw = if cfg!(target_os = "linux") { std::fs::read("/proc/self/auxv").unwrap_or_default() } else { Vec::new() };
+        let words: Vec<usize> = raw.as_chunks().0.iter().map(|word| usize::from_ne_bytes(*word)).collect();
+        words.as_chunks::<2>().0.iter().take_while(|[kind, _]| *kind != 0).flatten().copied().collect()
+    });
+    crate::slice::Slice::from(entries.iter().copied().map(Uintptr).collect::<Vec<_>>())
+}
+
+pub fn nanotime() -> i64 {
+    super::nanotime()
+}
+
+pub fn cputicks() -> i64 {
+    #[cfg(target_arch = "x86_64")]
+    return unsafe { std::arch::x86_64::_rdtsc() } as i64;
+    #[cfg(not(target_arch = "x86_64"))]
+    super::nanotime()
+}
+
+pub fn fastrand() -> u32 {
+    super::rand64() as u32
+}
+
+pub use super::hash_maphash::runtime_memhash as memhash;
+
+pub fn memclrNoHeapPointers(p: UPtr, Uintptr(n): Uintptr) {
+    unsafe { p.p.write_bytes(0, n) }
+}
+
+pub fn vgetrandom(_p: crate::slice::Slice<u8>, _flags: u32) -> (isize, bool) {
+    (-1, false)
+}
+
 /// GOMAXPROCS reports and sets the number of workers that run goroutines
 /// at once (sched.rs). Workers already running stay until they find
 /// nothing to run.

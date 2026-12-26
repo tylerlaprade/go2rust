@@ -95,7 +95,7 @@ func load(mode packages.LoadMode, srcDir, target string, paths []string, parsed 
 	return packages.Load(&packages.Config{
 		Mode: mode,
 		Dir:  srcDir,
-		Env:  append(os.Environ(), "CGO_ENABLED=0", "GOFLAGS=-tags=purego,math_big_pure_go", "GOOS="+goos, "GOARCH="+goarch),
+		Env:  append(os.Environ(), "CGO_ENABLED=0", "GOFLAGS=-tags=purego,noasm,codec.safe", "GOOS="+goos, "GOARCH="+goarch),
 		ParseFile: func(fset *token.FileSet, filename string, src []byte) (*ast.File, error) {
 			parsed.Store(filename, src)
 			return parser.ParseFile(fset, filename, src, parser.AllErrors|parser.ParseComments)

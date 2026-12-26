@@ -8,8 +8,9 @@ pub fn rawSyscallNoError(Uintptr(trap): Uintptr, Uintptr(a1): Uintptr, Uintptr(a
     (Uintptr(r1), Uintptr(r2))
 }
 
-pub fn gettimeofday<T, E>(_tv: crate::mem::Ptr<T>) -> E {
-    unsupported("gettimeofday")
+pub fn gettimeofday<T, E: crate::go::GoUnder<Under = usize>>(tv: crate::mem::Ptr<T>) -> E {
+    let failed = unsafe { libc::gettimeofday(tv.raw().cast(), std::ptr::null_mut()) } != 0;
+    E::wrap(if failed { super::errno() as usize } else { 0 })
 }
 
 /// clone(2) for os/exec, as a fork: the child is a copy of the process,

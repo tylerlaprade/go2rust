@@ -451,10 +451,28 @@ func (e *Emitter) nativeFunc(d *ast.FuncDecl) string {
 	if body := trampolineBody(d); body != "" {
 		return fmt.Sprintf("%s {\n%s}\n\n", head, body)
 	}
+	if native := runtimeFunction(d); native != "" {
+		return fmt.Sprintf("%s {\n    gort::native::%s(%s)\n}\n\n", head, native, strings.Join(args, ", "))
+	}
 	if call := e.linkedCall(d, args); call != "" {
 		return fmt.Sprintf("%s {\n    %s\n}\n\n", head, call)
 	}
 	return fmt.Sprintf("%s {\n    gort::native::%s::%s(%s)\n}\n\n", head, nativeModule(e.pkg.Path()), functionIdent(d), strings.Join(args, ", "))
+}
+
+const RuntimeFunction = "//go2rust:runtime "
+
+func runtimeFunction(d *ast.FuncDecl) string {
+	if d.Doc == nil {
+		return ""
+	}
+	for _, c := range d.Doc.List {
+		if function, ok := strings.CutPrefix(c.Text, RuntimeFunction); ok {
+			dot := strings.LastIndex(function, ".")
+			return nativeModule(function[:dot]) + "::" + ident(function[dot+1:])
+		}
+	}
+	return ""
 }
 
 func trampolineBody(d *ast.FuncDecl) string {
@@ -466,9 +484,26 @@ func trampolineBody(d *ast.FuncDecl) string {
 		if !strings.HasPrefix(c.Text, "//go:cgo_import_dynamic ") || len(f) != 3 || f[0]+"_trampoline" != d.Name.Name {
 			continue
 		}
-		return fmt.Sprintf("    %s\n    extern \"C\" {\n        %s\n        static %s: u8;\n    }\n    gort::trampoline(&raw const %s)\n", linkAttribute(strings.Trim(f[2], `"`)), linkName(f[1]), f[0], f[0])
+		return fmt.Sprintf("%s    gort::trampoline(&raw const %s)\n", importedSymbol(f), f[0])
 	}
 	return ""
+}
+
+func importedSymbol(f []string) string {
+	return fmt.Sprintf("    %s\n    extern \"C\" {\n        %s\n        static %s: u8;\n    }\n", linkAttribute(strings.Trim(f[2], `"`)), linkName(f[1]), f[0])
+}
+
+func importedAddress(s *ast.ValueSpec, name string) (string, bool) {
+	if s.Doc == nil {
+		return "", false
+	}
+	for _, c := range s.Doc.List {
+		rest, ok := strings.CutPrefix(c.Text, "//go:cgo_import_dynamic ")
+		if f := strings.Fields(rest); ok && len(f) == 3 && f[0]+"_trampoline_addr" == name {
+			return fmt.Sprintf("{\n%s    (&raw const %s).addr()\n    }", importedSymbol(f), f[0]), true
+		}
+	}
+	return "", false
 }
 
 func linkName(symbol string) string {
@@ -552,14 +587,20 @@ func (e *Emitter) linkedCall(d *ast.FuncDecl, args []string) string {
 			return fmt.Sprintf("%s::%s(%s)", e.objName(tn), memberIdent(sym[i+1:]), strings.Join(args, ", "))
 		}
 		if fn, ok := pkg.Scope().Lookup(sym).(*types.Func); ok {
-			from := e.facts.Types.Defs[d.Name].Type().(*types.Signature).Params()
-			to := fn.Type().(*types.Signature).Params()
+			declared, called := e.facts.Types.Defs[d.Name].Type().(*types.Signature), fn.Type().(*types.Signature)
+			from, to := declared.Params(), called.Params()
 			for i := range args {
 				if i < to.Len() && !types.Identical(from.At(i).Type(), to.At(i).Type()) {
 					args[i] = e.convertValue(args[i], from.At(i).Type(), to.At(i).Type())
 				}
 			}
-			return fmt.Sprintf("%s(%s)", e.objName(fn), strings.Join(args, ", "))
+			call := fmt.Sprintf("%s(%s)", e.objName(fn), strings.Join(args, ", "))
+			if results := called.Results(); results.Len() == 1 && declared.Results().Len() == 1 {
+				if have, want := results.At(0).Type(), declared.Results().At(0).Type(); !types.Identical(have, want) {
+					return e.convertValue(call, have, want)
+				}
+			}
+			return call
 		}
 		return ""
 	}
@@ -1189,6 +1230,8 @@ func (e *Emitter) globalVarSpec(s *ast.ValueSpec, d *ast.GenDecl) string {
 		}
 		if value := importedPointer(s, v); value != "" {
 			init = value
+		} else if address, ok := importedAddress(s, n.Name); ok {
+			init = "Ptr::new(" + e.wrap(address, v.Type()) + ")"
 		}
 		if runtimeVariable(v) {
 			init = fmt.Sprintf("Ptr::new(gort::native::%s::%s())", nativeModule(e.pkg.Path()), ident(n.Name))

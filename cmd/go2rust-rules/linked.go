@@ -17,7 +17,11 @@ func importLinked(pkgs []*packages.Package) error {
 		if rules.NativePackage(p.PkgPath) {
 			continue
 		}
-		for _, function := range linkedFunctions(p) {
+		functions, err := linkedFunctions(p)
+		if err != nil {
+			return err
+		}
+		for _, function := range functions {
 			slash := strings.LastIndex(function, "/")
 			path, _, _ := strings.Cut(function[slash+1:], ".")
 			path = function[:slash+1] + path
@@ -38,13 +42,20 @@ func importLinked(pkgs []*packages.Package) error {
 	return nil
 }
 
-func linkedFunctions(p *packages.Package) []string {
+func linkedFunctions(p *packages.Package) ([]string, error) {
+	inAssembly, err := assemblyOf(p)
+	if err != nil {
+		return nil, err
+	}
 	var functions []string
 	for _, f := range p.Syntax {
 		bodyless := map[string]bool{}
 		for _, d := range f.Decls {
 			if fd, ok := d.(*ast.FuncDecl); ok && fd.Recv == nil && fd.Body == nil {
 				bodyless[fd.Name.Name] = true
+				if behind := inAssembly.goFunctionBehind(fd.Name.Name, p.PkgPath); behind != "" {
+					functions = append(functions, behind)
+				}
 			}
 		}
 		for _, group := range f.Comments {
@@ -55,7 +66,7 @@ func linkedFunctions(p *packages.Package) []string {
 			}
 		}
 	}
-	return functions
+	return functions, nil
 }
 
 func dependsOn(p, other *packages.Package) bool {
