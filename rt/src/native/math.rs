@@ -1,14 +1,66 @@
 //! math's assembly routines, with Go's results.
 
-pub fn archFloor(x: f64) -> f64 {
-    x.floor()
+#[cfg(target_arch = "aarch64")]
+pub use arm64::{sqrt, FMA};
+#[cfg(target_arch = "x86_64")]
+pub use x86_64::{sqrt, FMA};
+
+#[inline]
+fn quieted(nan: f64) -> f64 {
+    f64::from_bits(nan.to_bits() | 1 << 51)
 }
-pub fn archCeil(x: f64) -> f64 {
-    x.ceil()
+
+macro_rules! rounding {
+    ($name:ident, $rounded:ident) => {
+        #[inline]
+        pub fn $name(x: f64) -> f64 {
+            if cfg!(target_arch = "x86_64") && x.is_nan() {
+                quieted(x)
+            } else {
+                x.$rounded()
+            }
+        }
+    };
 }
-pub fn archTrunc(x: f64) -> f64 {
-    x.trunc()
+rounding!(archFloor, floor);
+rounding!(archCeil, ceil);
+rounding!(archTrunc, trunc);
+rounding!(RoundToEven, round_ties_even);
+
+#[inline]
+pub fn Round(x: f64) -> f64 {
+    if cfg!(target_arch = "x86_64") && x.is_nan() {
+        x
+    } else {
+        x.round()
+    }
 }
+
+#[inline]
+pub fn Abs(x: f64) -> f64 {
+    x.abs()
+}
+
+#[inline]
+pub fn Float32bits(x: f32) -> u32 {
+    x.to_bits()
+}
+
+#[inline]
+pub fn Float32frombits(bits: u32) -> f32 {
+    f32::from_bits(bits)
+}
+
+#[inline]
+pub fn Float64bits(x: f64) -> u64 {
+    x.to_bits()
+}
+
+#[inline]
+pub fn Float64frombits(bits: u64) -> f64 {
+    f64::from_bits(bits)
+}
+
 #[cfg(target_arch = "aarch64")]
 pub use arm64::{archExp, archExp2, archModf};
 #[cfg(target_arch = "x86_64")]
@@ -50,6 +102,24 @@ pub fn archMin(x: f64, y: f64) -> f64 {
 
 #[cfg(target_arch = "aarch64")]
 mod arm64 {
+    #[inline]
+    pub fn sqrt(x: f64) -> f64 {
+        let result: f64;
+        unsafe {
+            std::arch::asm!("fsqrt {0:d}, {1:d}", lateout(vreg) result, in(vreg) x, options(pure, nomem, nostack, preserves_flags));
+        }
+        result
+    }
+
+    #[inline]
+    pub fn FMA(x: f64, y: f64, z: f64) -> f64 {
+        let result: f64;
+        unsafe {
+            std::arch::asm!("fmadd {0:d}, {1:d}, {2:d}, {3:d}", lateout(vreg) result, in(vreg) y, in(vreg) x, in(vreg) z, options(pure, nomem, nostack, preserves_flags));
+        }
+        result
+    }
+
     const LN2_HI: f64 = 6.93147180369123816490e-01;
     const LN2_LO: f64 = 1.90821492927058770002e-10;
     const LOG2_E: f64 = 1.44269504088896338700e+00;
@@ -117,6 +187,37 @@ mod arm64 {
 
 #[cfg(target_arch = "x86_64")]
 mod x86_64 {
+    #[inline]
+    pub fn sqrt(x: f64) -> f64 {
+        let result: f64;
+        unsafe {
+            std::arch::asm!("sqrtsd {0}, {0}", inout(xmm_reg) x => result, options(pure, nomem, nostack, preserves_flags));
+        }
+        result
+    }
+
+    #[cold]
+    #[inline(never)]
+    pub(super) fn fma_without_the_instruction(x: f64, y: f64, z: f64) -> f64 {
+        if x.is_finite() && y.is_finite() && z.is_finite() {
+            x.mul_add(y, z)
+        } else {
+            x * y + z
+        }
+    }
+
+    #[inline]
+    pub fn FMA(x: f64, y: f64, z: f64) -> f64 {
+        if !std::arch::is_x86_feature_detected!("fma") {
+            return fma_without_the_instruction(x, y, z);
+        }
+        let mut result = z;
+        unsafe {
+            std::arch::asm!("vfmadd231sd {0}, {1}, {2}", inout(xmm_reg) result, in(xmm_reg) x, in(xmm_reg) y, options(pure, nomem, nostack, preserves_flags));
+        }
+        result
+    }
+
     const FRACTION: u64 = 0x000f_ffff_ffff_ffff;
     const BIAS: i32 = 0x3ff;
     const NAN: f64 = f64::from_bits(0x7ff8_0000_0000_0001);
@@ -227,5 +328,102 @@ mod x86_64 {
         let (large, small) = (p.max(q), p.min(q));
         let ratio = small / large;
         large * (ratio * ratio + 1.0).sqrt()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rounding_quiets_the_nans_that_go_s_instructions_quiet() {
+        for signaling in [0x7FF0_0000_0000_0001, 0xFFF0_0000_0000_0123] {
+            let of = |rounded: fn(f64) -> f64| rounded(std::hint::black_box(f64::from_bits(signaling))).to_bits();
+            let quiet = signaling | 1 << 51;
+            for rounded in [archFloor, archCeil, archTrunc, RoundToEven, sqrt] {
+                assert_eq!(of(rounded), quiet);
+            }
+            assert_eq!(of(Round), if cfg!(target_arch = "x86_64") { signaling } else { quiet });
+        }
+    }
+}
+
+#[cfg(all(test, target_arch = "x86_64"))]
+mod tests_of_fma {
+    use super::FMA;
+
+    const EDGES: [u64; 24] = [
+        0,
+        1,
+        0x000F_FFFF_FFFF_FFFF,
+        0x0010_0000_0000_0000,
+        0x3CA0_0000_0000_0000,
+        0x3FDF_FFFF_FFFF_FFFF,
+        0x3FE0_0000_0000_0000,
+        0x3FE0_0000_0000_0001,
+        0x3FEF_FFFF_FFFF_FFFF,
+        0x3FF0_0000_0000_0000,
+        0x3FF0_0000_0000_0001,
+        0x3FF8_0000_0000_0000,
+        0x4004_0000_0000_0000,
+        0x400C_0000_0000_0000,
+        0x431F_FFFF_FFFF_FFFF,
+        0x432F_FFFF_FFFF_FFFF,
+        0x4330_0000_0000_0000,
+        0x4330_0000_0000_0001,
+        0x4340_0000_0000_0000,
+        0x7FE0_0000_0000_0000,
+        0x7FEF_FFFF_FFFF_FFFF,
+        0x7FF0_0000_0000_0000,
+        0x7FF8_0000_0000_0000,
+        0x7FF8_0000_0000_0123,
+    ];
+
+    fn edges() -> impl Iterator<Item = f64> + Clone {
+        EDGES.iter().flat_map(|&bits| [f64::from_bits(bits), f64::from_bits(bits | 1 << 63)])
+    }
+
+    fn random(state: &mut u64) -> u64 {
+        *state ^= *state << 13;
+        *state ^= *state >> 7;
+        *state ^= *state << 17;
+        *state
+    }
+
+    fn near(state: &mut u64, exponent: u64, spread: u64) -> f64 {
+        let bits = random(state);
+        let e = exponent - spread + random(state) % (2 * spread);
+        let fraction = match bits & 3 {
+            0 => bits >> 12 & !0xFFFF_FFFF,
+            1 => bits >> 12 & 0xFF,
+            _ => bits >> 12,
+        };
+        f64::from_bits(bits & 1 << 63 | e << 52 | fraction)
+    }
+
+    fn assert_same(ours: f64, instruction: f64, of: &[f64]) {
+        assert!(ours.to_bits() == instruction.to_bits() || ours.is_nan() && instruction.is_nan(), "{of:?}: {ours:?} and {instruction:?}");
+    }
+
+    #[test]
+    fn multiplying_and_adding_without_the_instruction_gives_the_same_digits() {
+        assert!(std::arch::is_x86_feature_detected!("fma"));
+        let without = super::x86_64::fma_without_the_instruction;
+        for x in edges() {
+            for y in edges() {
+                for z in edges() {
+                    assert_same(without(x, y, z), FMA(x, y, z), &[x, y, z]);
+                }
+            }
+        }
+        let state = &mut 88172645463325252;
+        for (exponent, of_the_sum) in [(1023, 1023), (512, 24), (520, 60), (1500, 1980), (30, 40)] {
+            for _ in 0..1_000_000 {
+                let (x, y, z) = (near(state, exponent, 24), near(state, exponent, 24), near(state, of_the_sum, 20));
+                assert_same(without(x, y, z), FMA(x, y, z), &[x, y, z]);
+                let z = -(x * y);
+                assert_same(without(x, y, z), FMA(x, y, z), &[x, y, z]);
+            }
+        }
     }
 }
