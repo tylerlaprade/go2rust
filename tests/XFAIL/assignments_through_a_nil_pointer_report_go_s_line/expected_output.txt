@@ -1,0 +1,52 @@
+a field 34 runtime error: invalid memory address or nil pointer dereference
+a field in a sum 43 runtime error: invalid memory address or nil pointer dereference
+another field 53 runtime error: invalid memory address or nil pointer dereference
+an element at a constant index 62 runtime error: invalid memory address or nil pointer dereference
+an element of a map 72 runtime error: invalid memory address or nil pointer dereference
+through a field's pointer 82 runtime error: invalid memory address or nil pointer dereference
+a pointer 92 runtime error: invalid memory address or nil pointer dereference
+a variable 103 runtime error: invalid memory address or nil pointer dereference
+a bounds check after the read 112 runtime error: invalid memory address or nil pointer dereference
+a bounds check after an array element's read 121 runtime error: invalid memory address or nil pointer dereference
+a division after the read 130 runtime error: invalid memory address or nil pointer dereference
+a condition around the read 141 runtime error: invalid memory address or nil pointer dereference
+another pointer 151 runtime error: invalid memory address or nil pointer dereference
+an append in place 159 runtime error: invalid memory address or nil pointer dereference
+a literal's element read first 172 runtime error: invalid memory address or nil pointer dereference
+a struct on the heap 181 runtime error: invalid memory address or nil pointer dereference
+a field in an if 189 runtime error: invalid memory address or nil pointer dereference
+a field in a loop 200 runtime error: invalid memory address or nil pointer dereference
+a field in a sum in an if 211 runtime error: invalid memory address or nil pointer dereference
+a field in a sum in a loop 223 runtime error: invalid memory address or nil pointer dereference
+another field in an if 235 runtime error: invalid memory address or nil pointer dereference
+another field in a loop 246 runtime error: invalid memory address or nil pointer dereference
+an element at a constant index in an if 257 runtime error: invalid memory address or nil pointer dereference
+an element at a constant index in a loop 269 runtime error: invalid memory address or nil pointer dereference
+an element of a map in an if 281 runtime error: invalid memory address or nil pointer dereference
+an element of a map in a loop 293 runtime error: invalid memory address or nil pointer dereference
+through a field's pointer in an if 305 runtime error: invalid memory address or nil pointer dereference
+through a field's pointer in a loop 317 runtime error: invalid memory address or nil pointer dereference
+a pointer in an if 329 runtime error: invalid memory address or nil pointer dereference
+a pointer in a loop 340 runtime error: invalid memory address or nil pointer dereference
+a variable in an if 353 runtime error: invalid memory address or nil pointer dereference
+a variable in a loop 365 runtime error: invalid memory address or nil pointer dereference
+a bounds check after the read in an if 376 runtime error: invalid memory address or nil pointer dereference
+a bounds check after the read in a loop 387 runtime error: invalid memory address or nil pointer dereference
+a bounds check after an array element's read in an if 398 runtime error: invalid memory address or nil pointer dereference
+a bounds check after an array element's read in a loop 409 runtime error: invalid memory address or nil pointer dereference
+a division after the read in an if 420 runtime error: invalid memory address or nil pointer dereference
+a division after the read in a loop 432 runtime error: invalid memory address or nil pointer dereference
+a condition around the read in an if 445 runtime error: invalid memory address or nil pointer dereference
+a condition around the read in a loop 457 runtime error: invalid memory address or nil pointer dereference
+another pointer in an if 469 runtime error: invalid memory address or nil pointer dereference
+another pointer in a loop 480 runtime error: invalid memory address or nil pointer dereference
+an append in place in an if 490 runtime error: invalid memory address or nil pointer dereference
+an append in place in a loop 502 runtime error: invalid memory address or nil pointer dereference
+a literal's element read first in an if 517 runtime error: invalid memory address or nil pointer dereference
+a literal's element read first in a loop 530 runtime error: invalid memory address or nil pointer dereference
+a struct on the heap in an if 541 runtime error: invalid memory address or nil pointer dereference
+a struct on the heap in a loop 552 runtime error: invalid memory address or nil pointer dereference
+a map read beside an indexed literal 561 runtime error: invalid memory address or nil pointer dereference
+a map read beside an indexed literal in an if 574 runtime error: invalid memory address or nil pointer dereference
+a map read beside an indexed literal in a loop 587 runtime error: invalid memory address or nil pointer dereference
+another pointer 151 runtime error: invalid memory address or nil pointer dereference

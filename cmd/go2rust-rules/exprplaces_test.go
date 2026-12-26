@@ -105,7 +105,7 @@ func checkedPackage(t *testing.T, src string) *packages.Package {
 	if err != nil {
 		t.Fatal(err)
 	}
-	info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Uses: map[*ast.Ident]types.Object{}, Defs: map[*ast.Ident]types.Object{}}
+	info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Uses: map[*ast.Ident]types.Object{}, Defs: map[*ast.Ident]types.Object{}, Selections: map[*ast.SelectorExpr]*types.Selection{}}
 	if _, err := (&types.Config{}).Check("p", fset, []*ast.File{file}, info); err != nil {
 		t.Fatal(err)
 	}
@@ -223,5 +223,81 @@ func (looped) loop() {`+loop+`}
 				t.Errorf("the deferred call runs at %v, want %v", got, test.want)
 			}
 		})
+	}
+}
+
+func TestAnAssignmentThroughANilPointerHasItsPlacesLine(t *testing.T) {
+	const own, places, unknown = 3, 2, 0
+	for _, test := range []struct {
+		name, place, value string
+		want               int
+	}{
+		{"a field read", "p.n", "p.n", places},
+		{"a field read in arithmetic", "p.n", "p.n + 1", places},
+		{"another field", "p.n", "p.arr[1]", places},
+		{"an element at a constant index", "p.arr[1]", "p.n", places},
+		{"an element of an array", "p.arr[i]", "p.n", unknown},
+		{"an element of a slice", "p.s[i]", "p.n", unknown},
+		{"through a pointer", "*r", "*r + 1", places},
+		{"a read before a call", "p.n", "p.n + f(i)", places},
+		{"a variable", "i", "p.n", own},
+		{"another pointer", "p.n", "*r", own},
+		{"a read before a bounds check", "p.n", "p.s[i]", own},
+		{"a read before a division", "p.n", "p.n / i", own},
+		{"a read in a condition", "p.b", "p.b && p.b", own},
+		{"a read that is boxed", "p.any", "p.n", own},
+		{"a call's argument", "p.n", "f(p.n)", unknown},
+		{"a masked index", "p.n", "p.arr[i & 1]", unknown},
+		{"another pointer of the type", "p.n", "q.n", unknown},
+		{"an element after a bounds check", "p.s[i]", "s[i] + p.n", unknown},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			p := checkedPackage(t, "package p; type box struct { n int; b bool; arr [3]int; s []int; any any }; func f(int) int\nfunc g(p, q *box, r *int, s []int, i int) { "+test.place+" =\n"+test.value+" }")
+			lines := linesOfReads(p)
+			got := own
+			for at, line := range lines {
+				if p.Fset.Position(at).Line == own {
+					got = p.Fset.Position(line).Line
+				}
+			}
+			if got != test.want {
+				t.Errorf("the read is at line %d, want %d", got, test.want)
+			}
+		})
+	}
+}
+
+func TestReadsWhoseOrderDependsOnTheSurroundingsHaveNoLine(t *testing.T) {
+	for _, test := range []struct{ name, statement string }{
+		{"an append of what it reads", "p.s = append(p.s,\np.n)"},
+		{"an append to a variable", "s = append(p.s,\np.n)"},
+		{"an update with a read inside min", "p.n += p.n +\nmin(p.arr[1], i)"},
+		{"an update of an element with a read inside min", "p.arr[i] += p.n +\nmin(p.arr[1], i)"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			p := checkedPackage(t, "package p; type box struct { n int; arr [3]int; s []int }\nfunc g(p *box, s []int, i int) { "+test.statement+" }")
+			unknown := 0
+			for _, line := range linesOfReads(p) {
+				if !line.IsValid() {
+					unknown++
+				}
+			}
+			if unknown == 0 {
+				t.Error("every read has a line")
+			}
+		})
+	}
+}
+
+func TestAnAppendInPlaceHasItsSlicesLine(t *testing.T) {
+	p := checkedPackage(t, "package p; type box struct { s []int }\nfunc g(p *box) { p.s = append(\np.s, 1) }")
+	lines := linesOfReads(p)
+	if len(lines) != 1 {
+		t.Fatalf("%d reads are placed, want 1", len(lines))
+	}
+	for at, line := range lines {
+		if from, to := p.Fset.Position(at).Line, p.Fset.Position(line).Line; from != 2 || to != 3 {
+			t.Errorf("line %d is reported as %d, want 2 as 3", from, to)
+		}
 	}
 }

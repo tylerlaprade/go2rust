@@ -131,6 +131,9 @@ func atoi(s string) int {
 
 func (g *goFuncs) expressionPlace(fset *token.FileSet, pos token.Pos, around place, fl *fileLines) place {
 	at := fset.Position(pos)
+	if instead, moved := g.readAt[pos]; moved {
+		at.Line = fset.Position(instead).Line
+	}
 	p := place{line: uint32(at.Line), fn: around.fn, file: fl.file(lineFile(at.Filename, fl.goFile))}
 	if around == nowhere {
 		p.fn = fl.function(g.initializer, "", false)

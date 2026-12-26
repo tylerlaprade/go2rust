@@ -411,8 +411,8 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	if t.open == nil {
 		t.open = loopsGcLeavesOpen(slices.Concat(t.roots, t.shared))
 	}
-	deferLines := deferLinesOf(p, t.open)
-	order.Package(p.TypesInfo, p.Types, p.Syntax)
+	deferLines, readLines := deferLinesOf(p, t.open), linesOfReads(p)
+	order.Package(p.Fset, p.TypesInfo, p.Types, p.Syntax)
 	t.roundedTwice = append(t.roundedTwice, t.sums.roundOnce(p)...)
 	f := facts.Compute(p.TypesInfo, p.Syntax)
 	e := rules.New(f, p.Types)
@@ -424,6 +424,7 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 		symbols = "main"
 	}
 	c.funcs = nameFuncs(symbols, p.Syntax, p.TypesInfo, deferLines)
+	c.funcs.readAt = readLines
 	tables := ""
 	for i, file := range p.Syntax {
 		name := moduleName(p.CompiledGoFiles[i])

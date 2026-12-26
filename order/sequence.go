@@ -21,18 +21,36 @@ type step struct {
 	reads  bool
 	fault  fault
 	moves  bool
+	splits bool
+	stores bool
 	at     int
 	parts  sequence
 }
 
-type fault int
+type fault struct {
+	kind faultKind
+	line int
+}
+
+type faultKind int
 
 const (
-	never fault = iota
+	neverFaults faultKind = iota
 	nilPointer
 	divide
-	distinct
+	unlikeOthers
 )
+
+var (
+	never    = fault{}
+	distinct = fault{kind: unlikeOthers}
+)
+
+func (p *pass) faultAt(kind faultKind, pos token.Pos) fault {
+	return fault{kind, p.fset.PositionFor(pos, false).Line}
+}
+
+const severalLines = -1
 
 func (f fault) and(g fault) fault {
 	switch {
@@ -40,27 +58,52 @@ func (f fault) and(g fault) fault {
 		return g
 	case g == never:
 		return f
+	case f.kind == nilPointer && g.kind == nilPointer:
+		return fault{nilPointer, severalLines}
 	}
 	return distinct
 }
 
-func conflict(a, b *step) bool {
+func (f fault) sameAs(g fault) bool {
+	return f == g && f != distinct && f.line != severalLines
+}
+
+func (st *step) endsBlock() bool {
+	return st.splits || st.effect || st.fault.kind == divide || st.fault.kind == unlikeOthers
+}
+
+func conflict(a, b *step, blockEnds bool) bool {
 	seen := func(s *step) bool { return s.effect || s.reads || s.fault != never }
 	if a.effect && seen(b) || b.effect && seen(a) {
 		return true
 	}
-	return a.fault != never && b.fault != never && a.fault.and(b.fault) == distinct
+	if a.fault == never || b.fault == never || a.fault.sameAs(b.fault) {
+		return false
+	}
+	if a.fault.kind == nilPointer && b.fault.kind == nilPointer {
+		return blockEnds || b.stores || a.at < b.at
+	}
+	return true
 }
 
-func inverted(a, b *step) bool {
+func inverted(a, b *step, blockEnds bool) bool {
 	for _, x := range a.each() {
 		for _, y := range b.each() {
-			if y.at < x.at && conflict(x, y) {
+			if y.at < x.at && conflict(x, y, blockEnds) {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+func (seq sequence) storing() sequence {
+	for _, st := range seq {
+		for _, part := range st.each() {
+			part.stores = true
+		}
+	}
+	return seq
 }
 
 func (st *step) each() sequence {
@@ -79,6 +122,7 @@ func (st *step) include(others sequence) {
 		st.effect = st.effect || o.effect
 		st.reads = st.reads || o.reads
 		st.fault = st.fault.and(o.fault)
+		st.splits = st.splits || o.splits
 	}
 	st.parts = append(parts, &own)
 }
@@ -86,12 +130,10 @@ func (st *step) include(others sequence) {
 func (seq sequence) moved() sequence {
 	var out sequence
 	for i := len(seq) - 1; i >= 0; i-- {
-		must := seq[i].moves
+		must, blockEnds := seq[i].moves, seq[i].endsBlock()
 		for _, b := range seq[i+1:] {
-			must = must || inverted(seq[i], b)
-		}
-		for _, b := range out {
-			must = must || conflict(seq[i], b)
+			must = must || inverted(seq[i], b, blockEnds) || out.has(b) && conflict(seq[i], b, blockEnds)
+			blockEnds = blockEnds || b.endsBlock()
 		}
 		if must {
 			out = append(sequence{seq[i]}, out...)
@@ -151,8 +193,9 @@ func (o operand) run() sequence {
 }
 
 type scan struct {
-	p     *pass
-	clock int
+	p       *pass
+	clock   int
+	indexed ast.Expr
 }
 
 func (p *pass) newScan() *scan {
@@ -416,7 +459,7 @@ func (s *scan) binary(slot *ast.Expr, x *ast.BinaryExpr) (operand, *step) {
 			return o, nil
 		}
 		own := s.step(slot, p.info.TypeOf(x))
-		own.fault = divide
+		own.fault = p.faultAt(divide, x.OpPos)
 		return o, own
 	case token.SHL, token.SHR:
 		if n, ok := underCore(rt).(*types.Basic); constant || ok && n.Info()&types.IsUnsigned != 0 {
@@ -461,6 +504,7 @@ func (s *scan) shortCircuit(slot *ast.Expr, x *ast.BinaryExpr) (operand, *step) 
 	l := s.expr(&x.X, nil)
 	right := s.expr(&x.Y, nil).all()
 	own := s.step(slot, nil)
+	own.splits = true
 	own.include(right)
 	if own.moves = len(right.moved()) > 0; own.moves {
 		own.hold = func(pre *[]ast.Stmt) {
@@ -498,6 +542,7 @@ func (s *scan) literal(slot *ast.Expr, x *ast.CompositeLit) (operand, *step) {
 			entries = append(entries, entry...)
 		}
 		own := s.step(slot, nil)
+		own.splits = true
 		own.include(entries)
 		if own.moves = moves; moves {
 			own.hold = func(pre *[]ast.Stmt) { p.holdMap(slot, x, m, pre) }
@@ -508,6 +553,11 @@ func (s *scan) literal(slot *ast.Expr, x *ast.CompositeLit) (operand, *step) {
 	for _, v := range inSource(p.written(x, t), p.elements(x, t), func(el target) operand { return s.expr(el.slot, el.typ) }) {
 		o.early = append(o.early, v.early...)
 		o.mid = append(o.mid, v.run()...)
+	}
+	if _, isSlice := t.(*types.Slice); isSlice && s.indexed != x {
+		for _, st := range o.mid {
+			st.splits = true
+		}
 	}
 	return o, nil
 }
@@ -705,16 +755,16 @@ func (s *scan) place(slot *ast.Expr, use placeUse) (operand, *step) {
 			return operand{safe: true}, reach(never)
 		}
 		if isPointer(p.info.TypeOf(x.X)) {
-			return s.expr(&x.X, nil), reach(nilPointer)
+			return s.expr(&x.X, nil), reach(p.faultAt(nilPointer, x.X.End()))
 		}
 		o, inner := s.place(&x.X, addressing)
 		f := never
 		if sel.Indirect() {
-			f = nilPointer
+			f = p.faultAt(nilPointer, x.X.End())
 		}
 		return o, reach(f.and(inner.faulting()))
 	case *ast.StarExpr:
-		return s.expr(&x.X, nil), reach(nilPointer)
+		return s.expr(&x.X, nil), reach(p.faultAt(nilPointer, x.Star))
 	case *ast.IndexExpr:
 		return s.element(x, use, reach)
 	}
@@ -749,6 +799,7 @@ func (s *scan) element(x *ast.IndexExpr, use placeUse, reach func(fault) *step) 
 	if facts.MayBeArray(t) {
 		base, inner = s.place(&x.X, addressing)
 	} else {
+		s.indexed = ast.Unparen(x.X)
 		base = s.expr(&x.X, nil)
 	}
 	index := s.expr(&x.Index, nil)
@@ -758,7 +809,7 @@ func (s *scan) element(x *ast.IndexExpr, use placeUse, reach func(fault) *step) 
 	}
 	if isPointer(t) {
 		inner = s.step(&x.X, nil)
-		inner.fault = nilPointer
+		inner.fault = p.faultAt(nilPointer, x.X.End())
 		inner.hold = func(pre *[]ast.Stmt) { p.holdPointee(&x.X, pre) }
 	}
 	o := operand{early: join(base.early, index.early), mid: join(base.mid, index.mid), copied: join(base.copied, index.copied), safe: true}
@@ -842,7 +893,7 @@ func (s *scan) receiver(x *ast.SelectorExpr, slot *ast.Expr) (operand, *step) {
 	}
 	own := s.step(slot, p.info.TypeOf(x))
 	own.name = p.nameFor(x)
-	own.reads, own.fault = true, nilPointer.and(inner.faulting())
+	own.reads, own.fault = true, p.faultAt(nilPointer, x.X.End()).and(inner.faulting())
 	return o, own
 }
 
@@ -915,7 +966,7 @@ func (s *scan) invoke(slot *ast.Expr, x *ast.CallExpr, args []operand) (operand,
 	}
 	o.late = join(receiver, fixed, fun.late)
 	own := s.step(slot, nil)
-	own.effect, own.fault = true, nilPointer
+	own.effect, own.fault = true, p.faultAt(nilPointer, x.Lparen)
 	return o, own
 }
 
@@ -969,7 +1020,11 @@ func (s *scan) builtinCall(slot *ast.Expr, x *ast.CallExpr, name string) (operan
 	}
 	own := s.step(slot, nil)
 	switch name {
-	case "len", "cap", "min", "max", "real", "imag", "complex", "new", "recover", "print", "println",
+	case "len", "cap":
+		_, isMap := underCore(p.info.TypeOf(x.Args[0])).(*types.Map)
+		_, isChan := underCore(p.info.TypeOf(x.Args[0])).(*types.Chan)
+		own.splits = isMap || isChan
+	case "min", "max", "real", "imag", "complex", "new", "recover", "print", "println",
 		"Sizeof", "Alignof", "Offsetof", "Add", "SliceData", "StringData":
 	case "copy", "clear", "delete", "close", "panic", "make", "Slice", "String":
 		own.fault = distinct

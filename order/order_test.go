@@ -32,7 +32,7 @@ func ordered(t *testing.T, src string) *ast.File {
 	if err != nil {
 		t.Fatal(err)
 	}
-	Package(info, pkg, []*ast.File{f})
+	Package(fset, info, pkg, []*ast.File{f})
 	return f
 }
 
@@ -97,6 +97,31 @@ func pair() (int, int) { return 1, 2 }
 			"early operations after the last call stay",
 			`fmt.Println(g[0], set(), len(g))`,
 			[]string{"set1 := set()", "fmt.Println(g[0], set1, len(g))"},
+		},
+		{
+			"a nil pointer read early on another line moves",
+			"p, r := q, q; _ = *p +\nlen([]int{*r})",
+			[]string{"p, r := q, q", "len1 := len([]int{*r})", "_ = *p + len1"},
+		},
+		{
+			"a nil pointer read in an indexed literal stays",
+			"p, r := q, q; _ = *p +\n[]int{*r}[0]",
+			[]string{"p, r := q, q", "_ = *p + []int{*r}[0]"},
+		},
+		{
+			"a nil pointer read early in the same block stays",
+			"p, r := q, q; _ = *p +\nmin(*r, 2)",
+			[]string{"p, r := q, q", "_ = *p + min(*r, 2)"},
+		},
+		{
+			"a nil pointer read early before a call moves",
+			"p, r := q, q; _ = *p +\nmin(*r, 2) + set()",
+			[]string{"p, r := q, q", "min1 := min(*r, 2)", "set1 := set()", "_ = *p + min1 + set1"},
+		},
+		{
+			"a nil pointer read early on the same line stays",
+			"p, r := q, q; _ = *p + len([]int{*r})",
+			[]string{"p, r := q, q", "_ = *p + len([]int{*r})"},
 		},
 		{
 			"the statement's own call stays",

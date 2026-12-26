@@ -39,7 +39,7 @@ import (
 )
 
 // Package rewrites the function bodies of a type-checked package.
-func Package(info *types.Info, pkg *types.Package, files []*ast.File) {
+func Package(fset *token.FileSet, info *types.Info, pkg *types.Package, files []*ast.File) {
 	f := facts.Compute(info, files)
 	for _, file := range files {
 		for _, d := range file.Decls {
@@ -48,7 +48,7 @@ func Package(info *types.Info, pkg *types.Package, files []*ast.File) {
 				if d.Body == nil {
 					continue
 				}
-				p := newPass(info, pkg, f.Shapes, d)
+				p := newPass(fset, info, pkg, f.Shapes, d)
 				var sig *types.Signature
 				if obj, ok := info.Defs[d.Name].(*types.Func); ok {
 					sig = obj.Type().(*types.Signature)
@@ -57,7 +57,7 @@ func Package(info *types.Info, pkg *types.Package, files []*ast.File) {
 			case *ast.GenDecl:
 				for _, spec := range d.Specs {
 					if vs, ok := spec.(*ast.ValueSpec); ok && d.Tok == token.VAR {
-						newPass(info, pkg, f.Shapes, vs).packageVars(vs)
+						newPass(fset, info, pkg, f.Shapes, vs).packageVars(vs)
 					}
 				}
 			}
@@ -65,8 +65,8 @@ func Package(info *types.Info, pkg *types.Package, files []*ast.File) {
 	}
 }
 
-func newPass(info *types.Info, pkg *types.Package, shapes map[*types.Var]facts.Shape, in ast.Node) *pass {
-	p := &pass{info: info, pkg: pkg, shapes: shapes, names: map[string]bool{}, gotos: map[string]bool{}, wrappers: map[*ast.BlockStmt]bool{}, fn: in, captured: map[*types.Var]bool{}}
+func newPass(fset *token.FileSet, info *types.Info, pkg *types.Package, shapes map[*types.Var]facts.Shape, in ast.Node) *pass {
+	p := &pass{fset: fset, info: info, pkg: pkg, shapes: shapes, names: map[string]bool{}, gotos: map[string]bool{}, wrappers: map[*ast.BlockStmt]bool{}, fn: in, captured: map[*types.Var]bool{}}
 	p.capture(in)
 	ast.Inspect(in, func(n ast.Node) bool {
 		switch n := n.(type) {
@@ -188,6 +188,7 @@ func (p *pass) packageVars(vs *ast.ValueSpec) {
 }
 
 type pass struct {
+	fset   *token.FileSet
 	info   *types.Info
 	pkg    *types.Package
 	shapes map[*types.Var]facts.Shape
@@ -608,9 +609,9 @@ func (p *pass) assign(sc *scan, s *ast.AssignStmt) ([]ast.Stmt, ast.Stmt) {
 	v := sc.expr(&s.Rhs[0], p.info.TypeOf(s.Lhs[0]))
 	last := sc.after(reached)
 	if p.isMapEntry(s.Lhs[0]) {
-		return p.before(join(place.early, v.early, v.run(), place.run(), last)), s
+		return p.before(join(place.early, v.early, v.run(), join(place.run(), last).storing())), s
 	}
-	return p.before(join(place.early, v.early, place.mid, place.copied, v.run(), place.rest(), last)), s
+	return p.before(join(place.early, v.early, place.mid, place.copied, v.run(), join(place.rest(), last).storing())), s
 }
 
 func (p *pass) update(sc *scan, s *ast.AssignStmt) []ast.Stmt {
@@ -679,7 +680,7 @@ func (s *scan) update(slot, by *ast.Expr, tok token.Token, hold func(pre *[]ast.
 		switch {
 		case p.info.Types[*by].Value != nil:
 		case divides && (t == nil || t.Info()&types.IsInteger != 0):
-			f = divide
+			f = p.faultAt(divide, (*slot).End())
 		case (tok == token.SHL_ASSIGN || tok == token.SHR_ASSIGN) && (n == nil || n.Info()&types.IsUnsigned == 0):
 			f = distinct
 		}

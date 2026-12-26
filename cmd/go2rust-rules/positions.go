@@ -59,6 +59,7 @@ type goFuncs struct {
 	initializer    string
 	lineAt         map[token.Pos]token.Pos
 	defersAt       map[token.Pos]token.Pos
+	readAt         map[token.Pos]token.Pos
 	takesArguments map[string]bool
 }
 

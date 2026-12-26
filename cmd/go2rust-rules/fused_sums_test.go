@@ -39,7 +39,7 @@ func TestEveryFusedSumIsRoundedOnce(t *testing.T) {
 		if paths[p.PkgPath] == "" {
 			return
 		}
-		order.Package(p.TypesInfo, p.Types, p.Syntax)
+		order.Package(p.Fset, p.TypesInfo, p.Types, p.Syntax)
 		before := 0
 		for _, file := range p.Syntax {
 			before += len(sums.in(p.Fset, file))

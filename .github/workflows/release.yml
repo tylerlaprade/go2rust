@@ -61,6 +61,7 @@ jobs:
           XFAIL/identical_functions_and_tails_report_their_own_lines
           XFAIL/deferred_calls_report_the_return_line
           XFAIL/returns_report_their_lines_past_removed_code
+          XFAIL/assignments_through_a_nil_pointer_report_go_s_line
           XFAIL/deferred_calls_see_the_panics_beneath_them
           deferred_methods_recover_through_interfaces
           XFAIL/deferred_literals_in_recursion_see_their_own_frames

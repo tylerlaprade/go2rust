@@ -48,7 +48,6 @@ type product struct {
 
 type rounding struct {
 	*pass
-	fset   *token.FileSet
 	places map[Place]Merged
 	before map[ast.Stmt][]ast.Stmt
 }
@@ -59,7 +58,7 @@ func RoundSumsOnce(fset *token.FileSet, info *types.Info, pkg *types.Package, fi
 		if len(left) == 0 {
 			break
 		}
-		r := &rounding{pass: newPass(info, pkg, nil, d), fset: fset, places: left, before: map[ast.Stmt][]ast.Stmt{}}
+		r := &rounding{pass: newPass(fset, info, pkg, nil, d), places: left, before: map[ast.Stmt][]ast.Stmt{}}
 		r.sums(d)
 	}
 	return slices.SortedFunc(maps.Keys(left), Place.Compare)

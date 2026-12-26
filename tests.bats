@@ -9787,6 +9787,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/assertion_names_types_alike"
 }
 
+@test "XFAIL: assignments_through_a_nil_pointer_report_go_s_line" {
+    run_xfail_test "tests/XFAIL/assignments_through_a_nil_pointer_report_go_s_line"
+}
+
 @test "XFAIL: atomic_operations_on_nil_pointers_panic" {
     run_xfail_test "tests/XFAIL/atomic_operations_on_nil_pointers_panic"
 }
