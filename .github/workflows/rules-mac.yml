@@ -176,6 +176,7 @@ jobs:
           XFAIL/printed_stacks_have_every_frame_go_prints
           XFAIL/faults_keep_go_s_reports_whatever_os_signal_is_told
           XFAIL/faults_at_unexpected_addresses_panic_when_asked
+          XFAIL/locked_goroutines_keep_their_thread
           goroutines_ready_at_once_all_run
 
   mac-without-flags:

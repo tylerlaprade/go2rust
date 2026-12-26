@@ -57,10 +57,7 @@ pub fn init() {
 }
 
 fn main() {
-    gort::run_main(|| {
-        init();
-        main_go();
-    })
+    gort::run_main(init, main_go)
 }
 
 // Where each line of this crate's Rust comes from in its Go, for

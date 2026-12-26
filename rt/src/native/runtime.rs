@@ -952,11 +952,13 @@ impl Error {
     }
 }
 
-/// Each goroutine already runs on a thread of its own, so it stays on
-/// its thread without being locked to it.
-pub fn LockOSThread() {}
+pub fn LockOSThread() {
+    crate::sched::lock_to_thread()
+}
 
-pub fn UnlockOSThread() {}
+pub fn UnlockOSThread() {
+    crate::sched::unlock_from_thread()
+}
 
 /// A goroutine entering or leaving a system call: each goroutine has a
 /// thread of its own, so a blocking call blocks only it.

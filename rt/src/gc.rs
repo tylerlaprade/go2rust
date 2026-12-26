@@ -561,7 +561,7 @@ pub fn stop_cleanup(id: u64, key: usize) {
 
 /// Starts, once, the thread that runs finalizers as the collector
 /// readies them: Go runs them on a goroutine of their own.
-fn start_finalizer_thread() {
+pub(crate) fn start_finalizer_thread() {
     static STARTED: std::sync::Once = std::sync::Once::new();
     STARTED.call_once(|| {
         register_threads();
