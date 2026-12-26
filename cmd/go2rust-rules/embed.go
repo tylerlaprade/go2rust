@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
+	"go/types"
 	"os"
 	"path"
 	"path/filepath"
@@ -59,7 +60,7 @@ func writeEmbeds(p *packages.Package, crateDir string) error {
 					}
 				}
 				names := files
-				if obj := p.TypesInfo.Defs[s.Names[0]]; obj != nil && obj.Type().String() == "embed.FS" {
+				if obj := p.TypesInfo.Defs[s.Names[0]]; obj != nil && types.Unalias(obj.Type()).String() == "embed.FS" {
 					names = fsEntries(files)
 				}
 				if s.Doc == nil {

@@ -1,0 +1,6 @@
+main.table "one\n\x01\xfftwo\n" 1
+main.raw "One\n\x01\xfftwo\n" 912
+[]main.octet [111 110 101 10 1 255 116 119 111 10] 510
+main.octets 10 510
+string "one\n\x01\xfftwo\n"
+"one\n\x01\xfftwo\n" <nil>
