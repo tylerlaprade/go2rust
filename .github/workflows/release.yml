@@ -131,7 +131,7 @@ jobs:
           panic_runtime_error_exit
           recover_nil_pointer_runtime_error
       - name: A build without the generated flags leaves out Go lines
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: python3 tools/rules_lines.py --without-flags
       - name: Edited, formatted and renamed Rust reports right Go lines or none
         run: python3 tools/changed_rust.py

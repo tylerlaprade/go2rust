@@ -30,6 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rules-setup
+        id: setup
       - name: Go's own language tests
         env:
           RULES_WORK: ${{ runner.temp }}/language

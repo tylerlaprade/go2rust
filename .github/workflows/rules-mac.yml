@@ -128,7 +128,7 @@ jobs:
           XFAIL/finalizers_run_after_collection
           XFAIL/panics_print_the_panics_they_interrupt
       - name: Fixtures for goroutines and line numbers in release
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         env:
           RULES_PROFILE: release
         run: >-
@@ -188,12 +188,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rules-setup
+        id: setup
       - name: A build without the generated flags leaves out Go lines
         run: python3 tools/rules_lines.py --without-flags
       - name: Edited, formatted and renamed Rust reports right Go lines or none
         run: python3 tools/changed_rust.py
       - name: Floating-point results are Go's
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: tools/rules_floats.sh
 
   mac-selfhost:

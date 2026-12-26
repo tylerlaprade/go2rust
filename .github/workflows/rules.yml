@@ -77,7 +77,7 @@ jobs:
       - name: Translator tests
         run: go test ./cmd/go2rust-rules ./rules ./facts ./order
       - name: Floating-point results are Go's
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: tools/rules_floats.sh
 
   translator:

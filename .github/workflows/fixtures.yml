@@ -56,7 +56,7 @@ jobs:
         timeout-minutes: 8
         run: python3 tools/rules_order.py --seed "${{ github.run_id }}"
       - name: Keep the destructors that random programs skip
-        if: ${{ !cancelled() && inputs.random-cases && inputs.skipped-drops }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && inputs.random-cases && inputs.skipped-drops }}
         env:
           GO2RUST_REPORT_SKIPPED_DROPS: 1
           GO2RUST_SKIPPED_DROPS_FILE: ${{ runner.temp }}/frames.txt
@@ -65,7 +65,7 @@ jobs:
           cargo run -q --locked --manifest-path tools/skipped_drops/Cargo.toml -- "$GO2RUST_SKIPPED_DROPS_FILE" > printed.txt
           sed "s|\$|\trandom orders|" printed.txt > "$RUNNER_TEMP/drops.txt"
       - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() && inputs.random-cases && inputs.skipped-drops }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && inputs.random-cases && inputs.skipped-drops }}
         with:
           name: skipped-drops-random
           path: ${{ runner.temp }}/drops.txt
@@ -112,7 +112,7 @@ jobs:
           path: ${{ runner.temp }}/fixtures/logs
           retention-days: 3
       - name: Keep the skipped destructors
-        if: ${{ !cancelled() && inputs.skipped-drops }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && inputs.skipped-drops }}
         uses: actions/upload-artifact@v4
         with:
           name: skipped-drops-${{ matrix.shard }}
