@@ -153,6 +153,38 @@ fn many_stacks() {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn collect_while_signals_interrupt() {
+    use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+    static DONE: AtomicBool = AtomicBool::new(false);
+    extern "C" fn nothing(_: i32) {}
+    let nothing: extern "C" fn(i32) = nothing;
+    let before = unsafe { libc::signal(libc::SIGURG, nothing as libc::sighandler_t) };
+    let collecting = unsafe { libc::pthread_self() } as usize;
+    let busy = [(); 3].map(|_| {
+        gort::gc::spawn(1 << 20, || {
+            while !DONE.load(SeqCst) {
+                std::hint::spin_loop();
+            }
+        })
+    });
+    let signaling = [(); 3].map(|_| {
+        std::thread::spawn(move || {
+            while !DONE.load(SeqCst) {
+                assert_eq!(unsafe { libc::pthread_kill(collecting as libc::pthread_t, libc::SIGURG) }, 0);
+            }
+        })
+    });
+    let started = std::time::Instant::now();
+    while started.elapsed() < std::time::Duration::from_secs(3) {
+        gort::gc::collect();
+    }
+    DONE.store(true, SeqCst);
+    busy.into_iter().for_each(gort::gc::Thread::join);
+    signaling.into_iter().for_each(|thread| thread.join().unwrap());
+    unsafe { libc::signal(libc::SIGURG, before) };
+}
+
 fn objects_held_only_in_vector_registers_stay() {
     use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 
@@ -186,7 +218,8 @@ fn objects_held_only_in_vector_registers_stay() {
     }
 
     macro_rules! held_while_others_collect {
-        ($where:literal, $put:literal, $get:literal) => {{
+        ($where:literal, $put:literal, $get:literal) => { held_while_others_collect!($where, $put, $get, gort::gc::collect) };
+        ($where:literal, $put:literal, $get:literal, $collect:path) => {{
             static HELD: AtomicBool = AtomicBool::new(false);
             static COLLECTED: AtomicBool = AtomicBool::new(false);
             static KEPT: AtomicBool = AtomicBool::new(false);
@@ -218,7 +251,7 @@ fn objects_held_only_in_vector_registers_stay() {
             while !HELD.load(SeqCst) {
                 std::hint::spin_loop();
             }
-            gort::gc::collect();
+            $collect();
             COLLECTED.store(true, SeqCst);
             holder.join();
             println!("an object held only in {}: {}", $where, if KEPT.load(SeqCst) { "kept" } else { "freed" });
@@ -238,6 +271,8 @@ fn objects_held_only_in_vector_registers_stay() {
         kept.push(held_while_others_collect!("the upper half of xmm7", "movq xmm7, {object}\npslldq xmm7, 8", "psrldq xmm7, 8\nmovq {object}, xmm7"));
         if std::arch::is_x86_feature_detected!("avx") {
             kept.push(held_while_others_collect!("the upper half of ymm7", "vmovq xmm7, {object}\nvxorps xmm6, xmm6, xmm6\nvinsertf128 ymm7, ymm6, xmm7, 1", "vextractf128 xmm7, ymm7, 1\nvmovq {object}, xmm7\nvzeroupper"));
+            #[cfg(target_os = "macos")]
+            kept.push(held_while_others_collect!("the upper half of ymm7 while signals interrupt", "vmovq xmm7, {object}\nvxorps xmm6, xmm6, xmm6\nvinsertf128 ymm7, ymm6, xmm7, 1", "vextractf128 xmm7, ymm7, 1\nvmovq {object}, xmm7\nvzeroupper", collect_while_signals_interrupt));
         }
         if std::arch::is_x86_feature_detected!("avx512f") {
             kept.push(held_while_others_collect!("the upper half of zmm7", "vmovq xmm7, {object}\nvxorps xmm6, xmm6, xmm6\nvinsertf64x4 zmm7, zmm6, ymm7, 1", "vextractf64x4 ymm7, zmm7, 1\nvmovq {object}, xmm7\nvzeroupper"));
@@ -247,6 +282,8 @@ fn objects_held_only_in_vector_registers_stay() {
     {
         kept.push(held_while_others_collect!("d7", "fmov d7, {object}", "fmov {object}, d7"));
         kept.push(held_while_others_collect!("the upper half of v7", "movi v7.2d, #0\nfmov v7.d[1], {object}", "fmov {object}, v7.d[1]"));
+        #[cfg(target_os = "macos")]
+        kept.push(held_while_others_collect!("the upper half of v7 while signals interrupt", "movi v7.2d, #0\nfmov v7.d[1], {object}", "fmov {object}, v7.d[1]", collect_while_signals_interrupt));
     }
     #[cfg(target_arch = "aarch64")]
     {
