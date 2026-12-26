@@ -85,6 +85,10 @@ On Windows, the compiler omits column numbers. When calls from different
 Go lines share a Rust line, a [crash report can show `?:0`](https://github.com/tylerlaprade/go2rust/issues/689)
 for that frame.
 
+A sum is written as the Go wrote it: `v.X*v.X + v.Y*v.Y` becomes
+`((v.X * v.X) + (v.Y * v.Y))`. The last digit of a floating-point result can
+differ between processors, as the same Go program's can.
+
 Calling a value method on a nil `*T` through an interface always panics with
 `value method main.T.F called using nil *T pointer`; where Go 1.27's compiler
 can see which type the interface holds, Go says `invalid memory address or nil
