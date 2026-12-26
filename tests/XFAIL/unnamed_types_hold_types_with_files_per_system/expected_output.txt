@@ -1,0 +1,10 @@
+a method one system adds: true true
+through a pointer: true true
+a receiver that differs: Alice true
+through a pointer: Alice true
+a method one system promotes: Bob true
+through a pointer: Bob true
+a field that is a pointer on one system: Carol true
+through a pointer: Carol true
+a field with another name on one system: Dave true
+through a pointer: Dave true

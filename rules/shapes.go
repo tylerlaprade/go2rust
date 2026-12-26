@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"go2rust/facts"
+	"strings"
 )
 
 // ---- Unnamed struct and interface types: shapes (1.1).
@@ -75,13 +76,50 @@ func reaches(p, q *types.Package, seen map[*types.Package]bool) bool {
 
 // ShapeCrate is the crate of a shape that no package declares, as programs
 // share it: a path to take a package's place, from the shape and the
-// crate's text, since a fixed field's type may have other methods on
+// methods it has, since a fixed field's type may have other methods on
 // another target; and the text.
 func ShapeCrate(t types.Type) (path, text string) {
-	text = crateHeader + "\n" + shapeEmitter().shapeDecl(t)
 	h := fnv.New64a()
-	h.Write([]byte(ShapeName(t) + "\n" + text))
-	return fmt.Sprintf("shape_%016x", h.Sum64()), text
+	if it, ok := t.(*types.Interface); ok {
+		h.Write([]byte(ifaceShape(it)))
+	} else {
+		st := t.(*types.Struct)
+		h.Write([]byte(structShape(st)))
+		for i := range st.NumFields() {
+			fmt.Fprint(h, " ", fixedField(st, i) && !types.Comparable(st.Field(i).Type()))
+		}
+		for _, t := range []types.Type{st, types.NewPointer(st)} {
+			for sel := range types.NewMethodSet(t).Methods() {
+				fmt.Fprint(h, "\n", promotion(sel))
+			}
+			fmt.Fprintln(h)
+		}
+	}
+	return fmt.Sprintf("shape_%016x", h.Sum64()), crateHeader + "\n" + shapeEmitter().shapeDecl(t)
+}
+
+// promotion is a method of a shape and the way to it: each type on the
+// path, a pointer or not, with the step to its embedded field; the
+// interface at the end, if it is one; and the method's receiver.
+func promotion(sel *types.Selection) string {
+	m := sel.Obj().(*types.Func)
+	var b strings.Builder
+	t := sel.Recv()
+	for _, i := range sel.Index()[:len(sel.Index())-1] {
+		fmt.Fprint(&b, canonical(t))
+		if p, ok := core(t).(*types.Pointer); ok {
+			t = p.Elem()
+		}
+		st := core(t).(*types.Struct)
+		fmt.Fprint(&b, fieldStep(t, st, i), " ")
+		t = st.Field(i).Type()
+	}
+	fmt.Fprint(&b, canonical(t))
+	if isInterface(t) {
+		fmt.Fprint(&b, " ", canonical(t.Underlying()))
+	}
+	fmt.Fprintf(&b, " (%s) %s %s", canonical(m.Signature().Recv().Type()), m.Id(), canonical(m.Type()))
+	return b.String()
 }
 
 // shapeEmitter writes a shape as no package's: every named type by its

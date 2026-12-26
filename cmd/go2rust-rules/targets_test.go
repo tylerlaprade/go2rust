@@ -147,3 +147,18 @@ func TestACommentAboveAnItemTravelsWithIt(t *testing.T) {
 		t.Errorf("merged:\n%s\nwant:\n%s", got, want)
 	}
 }
+
+func TestACrateWithATextForEachTargetIsRefused(t *testing.T) {
+	dir := t.TempDir()
+	targets := []string{"linux/amd64", "darwin/arm64"}
+	text := func(method string) *crate {
+		return &crate{name: "go_shape_1", rootFile: "lib.rs", native: method, manifest: "[package]\n"}
+	}
+	err := writeCrate(dir, dir, []*crate{text("Outer::Name"), text("Inner::Name")}, targets, formatterProgram{version: "none"}, nil)
+	if err == nil || !strings.Contains(err.Error(), "linux/amd64") || !strings.Contains(err.Error(), "darwin/arm64") {
+		t.Errorf("two texts for one crate give the error %v", err)
+	}
+	if err := writeCrate(dir, dir, []*crate{text("Outer::Name"), text("Outer::Name")}, targets, formatterProgram{version: "none"}, nil); err != nil {
+		t.Error(err)
+	}
+}

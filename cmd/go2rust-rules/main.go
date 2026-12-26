@@ -15,6 +15,7 @@ import (
 	"go/token"
 	"go/types"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -503,7 +504,11 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 			return "", err
 		}
 		c.deps[path] = held
-		c.shapes = append(c.shapes, held)
+		if c.shapes == nil {
+			c.shapes = map[string]string{}
+		}
+		c.shapes[filepath.Join(held, "lib.rs")] = text
+		c.shapes[filepath.Join(held, "Cargo.toml")] = t.crates[held].manifest
 	}
 	c.name = rules.CrateName(p.PkgPath)
 	if isMain {
@@ -522,7 +527,7 @@ const sourcesIndex = ".go2rust-sources"
 // when it is installed. A file whose text is the same as the last time
 // is left alone, so that cargo, which goes by modification times, does
 // not rebuild a standard library crate for every program.
-func writeRust(dir, rootFile string, files map[string]string, lines map[string]*fileLines, manifest string, shapes []string, formatter formatterProgram, keys []string) error {
+func writeRust(dir, rootFile string, files map[string]string, lines map[string]*fileLines, manifest string, shapes map[string]string, formatter formatterProgram, keys []string) error {
 	_, index := readSourcesIndex(dir)
 	names := make([]string, 0, len(files))
 	for name := range files {
@@ -593,12 +598,10 @@ func writeRust(dir, rootFile string, files map[string]string, lines map[string]*
 	if err := install(filepath.Join(dir, "Cargo.toml"), []byte(manifest)); err != nil {
 		return err
 	}
-	for _, name := range append(shapes, "Cargo.toml") {
-		content, err := os.ReadFile(filepath.Join(dir, name))
-		if err != nil {
-			return err
-		}
-		h := fmt.Sprintf("%x", sha256.Sum256(content))
+	installed := map[string]string{"Cargo.toml": manifest}
+	maps.Copy(installed, shapes)
+	for name, text := range installed {
+		h := fmt.Sprintf("%x", sha256.Sum256([]byte(text)))
 		entries = append(entries, indexEntry{h, h}.line(name))
 	}
 	sort.Strings(entries)

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"go/types"
 	"os"
 	"path/filepath"
@@ -53,6 +54,9 @@ func (t *translator) shapeCrate(path, text string, below map[string]string) (str
 	}
 	c := &crate{name: rules.CrateName(path), rootFile: "lib.rs", deps: deps, native: text}
 	c.manifest = cargoToml(dir, t.rt, []*crate{c}, []string{t.target})
+	if other := t.crates[dir]; other != nil && other.native != text {
+		return "", fmt.Errorf("the crate %s has two texts for %s", c.name, t.target)
+	}
 	t.crates[dir] = c
 	return dir, nil
 }

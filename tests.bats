@@ -10939,6 +10939,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/unnamed_struct_promoted_methods"
 }
 
+@test "XFAIL: unnamed_types_hold_types_with_files_per_system" {
+    run_xfail_test "tests/XFAIL/unnamed_types_hold_types_with_files_per_system"
+}
+
 @test "XFAIL: unnamed_types_shared_by_packages" {
     run_xfail_test "tests/XFAIL/unnamed_types_shared_by_packages"
 }
