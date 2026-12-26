@@ -94,6 +94,10 @@ Calling a value method on a nil `*T` through an interface always panics with
 can see which type the interface holds, Go says `invalid memory address or nil
 pointer dereference` instead.
 
+The name of a function literal written inside another function can differ from
+Go's in a stack trace or `runtime.FuncForPC`: where Go inlines the function
+around it, Go can say `main.main.func1.func1` for `main.main.func1.1`.
+
 ```bash
 go build -o go2rust-rules ./cmd/go2rust-rules
 ./go2rust-rules -runtime rt -cache /tmp/go2rust-cache ./tests/hello_world /tmp/hello
