@@ -37,5 +37,28 @@ class Setup(unittest.TestCase):
         self.assertEqual(ungated(job + "  next:\n    steps:\n      - run: x\n        if: ${{ !cancelled() }}\n"), [5])
 
 
+def fixtures_named(text):
+    named = set(re.findall(r"\bXFAIL/\w+", text))
+    for listed in re.findall(r"tools/rules_fixtures\.sh\n((?:          [\w/]+\n)+)", text):
+        named.update(listed.split())
+    return named
+
+
+class Fixtures(unittest.TestCase):
+    def test_every_fixture_a_workflow_names_is_there(self):
+        named = {}
+        for workflow in WORKFLOWS.glob("*.yml"):
+            for fixture in fixtures_named(workflow.read_text(encoding="utf-8")):
+                named.setdefault(fixture, []).append(workflow.name)
+        self.assertGreater(len(named), 50)
+        tests = WORKFLOWS.parent.parent / "tests"
+        missing = {name: files for name, files in named.items() if not (tests / name / "main.go").exists()}
+        self.assertEqual(missing, {})
+
+    def test_finds_plain_names_and_known_failures(self):
+        text = "          tools/rules_fixtures.sh\n          worker_pools\n          XFAIL/new_of_a_value\n      - run: x\n"
+        self.assertEqual(fixtures_named(text), {"worker_pools", "XFAIL/new_of_a_value"})
+
+
 if __name__ == "__main__":
     unittest.main()
