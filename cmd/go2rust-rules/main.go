@@ -868,10 +868,11 @@ func crateIdent(s string) string {
 }
 
 func relPath(from, to string) string {
+	start, end := from, to
 	if runtime.GOOS != "windows" {
-		from, to = withoutLinks(from), withoutLinks(to)
+		start, end = withoutLinks(from), withoutLinks(to)
 	}
-	if r, err := filepath.Rel(from, to); err == nil && !strings.HasPrefix(filepath.ToSlash(r), "../../../../../") {
+	if r, err := filepath.Rel(start, end); err == nil && !strings.HasPrefix(filepath.ToSlash(r), "../../../../../") {
 		return filepath.ToSlash(r)
 	}
 	return filepath.ToSlash(to)
