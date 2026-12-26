@@ -1,7 +1,6 @@
 deferfin.go	exit/ok	the collector scans stacks conservatively, so an unused object may live on
 finprofiled.go	exit	runtime.MemProfile needs a heap profile, and the runtime keeps none
 fixedbugs/bug514.go	translate	cgo isn't translated
-fixedbugs/issue11656.go	exit	it jumps to an address that holds no code
 fixedbugs/issue13169.go	time/ok	a debug build takes longer than the limit
 fixedbugs/issue15277.go	stderr/ok	the collector scans stacks conservatively, so an unused object may live on
 fixedbugs/issue15281.go	stderr/ok	the collector scans stacks conservatively, so an unused object may live on

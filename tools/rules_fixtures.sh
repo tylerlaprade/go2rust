@@ -30,6 +30,10 @@ skip_names=
 if [[ -n "$skipped" && -f "$skipped" ]]; then
     skip_names=$(cut -d: -f1 "$skipped") || exit 1
 fi
+if [[ -n "${RULES_SKIPPED_DROPS:-}" ]]; then
+    faults_become_panics=$(cut -d: -f1 "$repo/tools/skipped_drops/skipped.txt") || exit 1
+    skip_names+=$'\n'$faults_become_panics
+fi
 not_on_windows=$(cut -d: -f1 "$repo/tools/go-truth/skipped-windows.txt") || exit 1
 profile=${RULES_PROFILE:-dev}
 built=$profile
