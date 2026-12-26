@@ -19,6 +19,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -867,7 +868,10 @@ func crateIdent(s string) string {
 }
 
 func relPath(from, to string) string {
-	if r, err := filepath.Rel(withoutLinks(from), withoutLinks(to)); err == nil && !strings.HasPrefix(filepath.ToSlash(r), "../../../../../") {
+	if runtime.GOOS != "windows" {
+		from, to = withoutLinks(from), withoutLinks(to)
+	}
+	if r, err := filepath.Rel(from, to); err == nil && !strings.HasPrefix(filepath.ToSlash(r), "../../../../../") {
 		return filepath.ToSlash(r)
 	}
 	return filepath.ToSlash(to)
