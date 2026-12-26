@@ -1,0 +1,15 @@
+[{a r0} {b r1} {c r2}]
+[{1.5 r0} {2.5 r1}]
+true false
+struct { int; main.Result[int] } {int:1 Result:{Value:7 Name:}}
+true false false
+7 true
+false
+{7 7}
+y pointer
+2.5 interface
+3.5 1.5
+Add func(*struct { main.Sum[float64]; main.Keyed[string,float64] }, float64) float64
+At func(*struct { main.Sum[float64]; main.Keyed[string,float64] }, string) float64
+recovered: runtime error: comparing uncomparable type struct { int; main.Result[[]int] }
+["" ""]
