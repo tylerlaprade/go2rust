@@ -1100,6 +1100,113 @@ mod signals_without_room {
     }
 }
 
+#[cfg(target_os = "linux")]
+mod signals_of_the_collector {
+    use std::process::{Command, Output};
+
+    pub const COLLECT: &str = "--collect-while-threads-allocate";
+    pub const COLLECT_WITHOUT_ROOM: &str = "--collect-with-no-room-for-a-queued-signal";
+    pub const COLLECT_AMONG_OTHERS: &str = "--collect-among-signals-without-a-sender";
+    const RETRIES: &str = "GC_RETRY_SIGNALS";
+
+    static WITHOUT_A_SENDER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+    extern "C" fn signal_this_thread_without_a_sender(_: libc::c_int) {
+        for signal in [libc::SIGPWR, libc::SIGXCPU] {
+            let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+            (info.si_signo, info.si_code) = (signal, libc::SI_USER);
+            let sent = unsafe { libc::syscall(libc::SYS_rt_tgsigqueueinfo, libc::getpid(), libc::gettid(), signal, &info) };
+            WITHOUT_A_SENDER.fetch_add((sent == 0) as usize, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
+    pub fn collect_among_others() -> ! {
+        use std::sync::atomic::{AtomicI32, Ordering};
+        static THREADS: [AtomicI32; 4] = [const { AtomicI32::new(0) }; 4];
+        unsafe { libc::alarm(60) };
+        gort::gc::init();
+        unsafe { libc::signal(libc::SIGUSR1, signal_this_thread_without_a_sender as extern "C" fn(libc::c_int) as usize) };
+        let threads: Vec<_> = THREADS
+            .iter()
+            .map(|thread| {
+                gort::gc::spawn(1 << 20, || {
+                    thread.store(unsafe { libc::gettid() }, Ordering::SeqCst);
+                    while WITHOUT_A_SENDER.load(Ordering::Relaxed) < 10_000 {
+                        gort::gc::collect();
+                    }
+                    thread.store(0, Ordering::SeqCst);
+                })
+            })
+            .collect();
+        let running = || THREADS.iter().map(|t| t.load(Ordering::SeqCst)).filter(|&t| t != 0);
+        while running().count() < THREADS.len() {
+            std::thread::yield_now();
+        }
+        while running().count() > 0 {
+            for thread in running() {
+                unsafe { libc::syscall(libc::SYS_tgkill, libc::getpid(), thread, libc::SIGUSR1) };
+            }
+            std::thread::sleep(std::time::Duration::from_micros(20));
+        }
+        threads.into_iter().for_each(|t| t.join());
+        std::process::exit(0)
+    }
+
+    pub fn collect() -> ! {
+        unsafe { libc::alarm(60) };
+        gort::gc::init();
+        let threads: Vec<_> = (0..4)
+            .map(|_| {
+                gort::gc::spawn(1 << 20, || {
+                    for n in 0..2000 {
+                        std::hint::black_box(vec![n; 100]);
+                        if n % 100 == 0 {
+                            gort::gc::collect();
+                        }
+                    }
+                })
+            })
+            .collect();
+        threads.into_iter().for_each(|t| t.join());
+        println!("{:?}", std::env::var(RETRIES).ok());
+        std::process::exit(0)
+    }
+
+    pub fn collect_without_room() -> ! {
+        let none = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+        assert_eq!(unsafe { libc::setrlimit(libc::RLIMIT_SIGPENDING, &none) }, 0);
+        collect()
+    }
+
+    fn run(what: &str, told: Option<&str>) -> Output {
+        let mut run = Command::new(std::env::current_exe().unwrap());
+        run.arg(what).env("GC_PRINT_STATS", "1").env_remove(RETRIES);
+        if let Some(told) = told {
+            run.env(RETRIES, told);
+        }
+        run.output().unwrap()
+    }
+
+    pub fn are_sent_again_only_when_asked() {
+        for told in [None, Some("0"), Some("1")] {
+            let out = run(COLLECT, told);
+            let retries = String::from_utf8_lossy(&out.stderr).contains("Will retry suspend");
+            assert_eq!((out.status.code(), retries, String::from_utf8_lossy(&out.stdout).trim()), (Some(0), told == Some("1"), format!("{told:?}").as_str()));
+        }
+    }
+
+    pub fn are_told_from_others_without_a_sender() {
+        let mut run = Command::new(std::env::current_exe().unwrap());
+        let out = run.arg(COLLECT_AMONG_OTHERS).output().unwrap();
+        assert_eq!((out.status.code(), String::from_utf8_lossy(&out.stderr).as_ref()), (Some(0), ""), "{:?}", out.status);
+    }
+
+    pub fn arrive_without_room_in_the_queue() {
+        let out = run(COLLECT_WITHOUT_ROOM, None);
+        assert_eq!(out.status.code(), Some(0), "{:?}", out.status);
+    }
+}
+
 fn a_product_in_a_sum_rounds_once_on_arm_only() {
     use gort::num::{arm_add_mul, arm_mul_add, arm_mul_sub, arm_sub_mul};
     use std::hint::black_box;
@@ -1117,13 +1224,20 @@ fn main() {
     if std::env::args().nth(1).as_deref() == Some(signals_without_room::RUN) {
         signals_without_room::run();
     }
+    #[cfg(target_os = "linux")]
+    match std::env::args().nth(1).as_deref() {
+        Some(signals_of_the_collector::COLLECT) => signals_of_the_collector::collect(),
+        Some(signals_of_the_collector::COLLECT_AMONG_OTHERS) => signals_of_the_collector::collect_among_others(),
+        Some(signals_of_the_collector::COLLECT_WITHOUT_ROOM) => signals_of_the_collector::collect_without_room(),
+        _ => {}
+    }
     let at_start = threads();
     gort::gc::init();
     threads_start_when_needed(at_start);
     let tests: &[(&str, fn())] = &[
         ("aligned_allocations_survive_neighbor_frees", aligned_allocations_survive_neighbor_frees),
         ("a_thread_that_ends_keeps_its_state_until_it_drops_it", a_thread_that_ends_keeps_its_state_until_it_drops_it),
-        ("arrays_larger_than_the_stack", arrays_larger_than_the_stack), ("append_with_spare_capacity", append_with_spare_capacity), ("append_shared_storage", append_shared_storage), ("grown_slices_are_zero_past_their_length", grown_slices_are_zero_past_their_length), ("collections_wait_for_as_much_garbage_as_gos", collections_wait_for_as_much_garbage_as_gos), ("dividing_by_constants_matches_the_processor", dividing_by_constants_matches_the_processor), ("copying_shared_storage", copying_shared_storage), ("profile_stacks_share_the_record", profile_stacks_share_the_record), ("switches_there_and_back", switches_there_and_back), ("thread_locals_hold_objects", thread_locals_hold_objects), #[cfg(target_os = "macos")] ("variadic_c_functions_get_their_arguments", variadic_c_functions_get_their_arguments), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("objects_held_only_in_vector_registers_stay", objects_held_only_in_vector_registers_stay), ("pointers_that_move_while_others_collect_stay", pointers_that_move_while_others_collect_stay), ("itabs", itabs), ("coroutines", coroutines), #[cfg(target_os = "linux")] ("signals_without_room_are_a_stack_overflow", signals_without_room::are_a_stack_overflow), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("threads_agree_on_a_methods_name", abi_data::threads_agree_on_a_methods_name), ("a_product_in_a_sum_rounds_once_on_arm_only", a_product_in_a_sum_rounds_once_on_arm_only), ("function_objects", function_objects), ("runtime_types_have_their_methods", runtime_types_have_their_methods), ("only_this_thread_rs_reaches_a_thread_directly", only_this_thread_rs_reaches_a_thread_directly), ("no_wait_hides_its_registers_from_the_collector", no_wait_hides_its_registers_from_the_collector), #[cfg(all(unix, target_arch = "x86_64"))] ("objects_held_only_below_the_stack_pointer_stay", objects_held_only_below_the_stack_pointer_stay), ("self_referring_generic_types_are_described", self_referring_generic_types_are_described), ("named_descriptors_keep_their_identity", named_descriptors_keep_their_identity), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
+        ("arrays_larger_than_the_stack", arrays_larger_than_the_stack), ("append_with_spare_capacity", append_with_spare_capacity), ("append_shared_storage", append_shared_storage), ("grown_slices_are_zero_past_their_length", grown_slices_are_zero_past_their_length), ("collections_wait_for_as_much_garbage_as_gos", collections_wait_for_as_much_garbage_as_gos), ("dividing_by_constants_matches_the_processor", dividing_by_constants_matches_the_processor), ("copying_shared_storage", copying_shared_storage), ("profile_stacks_share_the_record", profile_stacks_share_the_record), ("switches_there_and_back", switches_there_and_back), ("thread_locals_hold_objects", thread_locals_hold_objects), #[cfg(target_os = "macos")] ("variadic_c_functions_get_their_arguments", variadic_c_functions_get_their_arguments), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("objects_held_only_in_vector_registers_stay", objects_held_only_in_vector_registers_stay), ("pointers_that_move_while_others_collect_stay", pointers_that_move_while_others_collect_stay), ("itabs", itabs), ("coroutines", coroutines), #[cfg(target_os = "linux")] ("signals_without_room_are_a_stack_overflow", signals_without_room::are_a_stack_overflow), #[cfg(target_os = "linux")] ("signals_of_the_collector_are_sent_again_only_when_asked", signals_of_the_collector::are_sent_again_only_when_asked), #[cfg(target_os = "linux")] ("signals_of_the_collector_are_told_from_others_without_a_sender", signals_of_the_collector::are_told_from_others_without_a_sender), #[cfg(target_os = "linux")] ("signals_of_the_collector_arrive_without_room_in_the_queue", signals_of_the_collector::arrive_without_room_in_the_queue), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("threads_agree_on_a_methods_name", abi_data::threads_agree_on_a_methods_name), ("a_product_in_a_sum_rounds_once_on_arm_only", a_product_in_a_sum_rounds_once_on_arm_only), ("function_objects", function_objects), ("runtime_types_have_their_methods", runtime_types_have_their_methods), ("only_this_thread_rs_reaches_a_thread_directly", only_this_thread_rs_reaches_a_thread_directly), ("no_wait_hides_its_registers_from_the_collector", no_wait_hides_its_registers_from_the_collector), #[cfg(all(unix, target_arch = "x86_64"))] ("objects_held_only_below_the_stack_pointer_stay", objects_held_only_below_the_stack_pointer_stay), ("self_referring_generic_types_are_described", self_referring_generic_types_are_described), ("named_descriptors_keep_their_identity", named_descriptors_keep_their_identity), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
     thread_locals_hold_objects();
     let filter = std::env::args().nth(1).filter(|a| !a.starts_with('-'));
     let mut failed = 0;
