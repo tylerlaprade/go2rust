@@ -5,8 +5,31 @@ use std::time::Duration;
 
 pub const GOOS: &str = "linux";
 unsafe extern "C" {
+    fn GC_set_suspend_signal(signal: c_int);
+    fn GC_set_thr_restart_signal(signal: c_int);
     fn GC_get_suspend_signal() -> c_int;
     fn GC_get_thr_restart_signal() -> c_int;
+}
+
+fn collector_s_signals() -> [c_int; 2] {
+    [libc::SIGRTMIN(), libc::SIGRTMAX()]
+}
+
+#[used]
+#[unsafe(link_section = ".init_array")]
+static BEFORE_ANYTHING_ALLOCATES: extern "C" fn() = before_rust_s_startup;
+
+extern "C" fn before_rust_s_startup() {
+    crate::native::os_signal::remember_if_ignored(libc::SIGPIPE);
+    choose_the_collector_s_signals();
+}
+
+fn choose_the_collector_s_signals() {
+    let [suspend, restart] = collector_s_signals();
+    unsafe {
+        GC_set_suspend_signal(suspend);
+        GC_set_thr_restart_signal(restart);
+    }
 }
 
 type CollectorHandler = extern "C" fn(c_int, *mut libc::siginfo_t, *mut std::ffi::c_void);
@@ -22,12 +45,13 @@ pub(crate) fn stops_threads(signal: c_int) -> bool {
 }
 
 pub(crate) fn share_the_collector_s_signals() {
+    assert_eq!(unsafe { [GC_get_suspend_signal(), GC_get_thr_restart_signal()] }, collector_s_signals(), "go2rust: the collector started before its signals were chosen");
     let installed = |signal| unsafe {
         let mut action = std::mem::MaybeUninit::<libc::sigaction>::uninit();
         assert_eq!(libc::sigaction(signal, std::ptr::null(), action.as_mut_ptr()), 0);
         (signal, action.assume_init())
     };
-    let actions = unsafe { [GC_get_suspend_signal(), GC_get_thr_restart_signal()] }.map(installed);
+    let actions = collector_s_signals().map(installed);
     COLLECTOR_HANDLERS.get_or_init(|| actions.map(|(signal, action)| (signal, unsafe { std::mem::transmute::<usize, CollectorHandler>(action.sa_sigaction) })));
     for (signal, mut action) in actions {
         action.sa_flags |= libc::SA_SIGINFO;
@@ -40,6 +64,7 @@ extern "C" fn stop_or_notify(signal: c_int, info: *mut libc::siginfo_t, interrup
     let from_this_process = unsafe { (*info).si_code == libc::SI_TKILL && (*info).si_pid() == libc::getpid() };
     match collector_handler(signal) {
         Some(handler) if from_this_process => handler(signal, info, interrupted),
+        _ if SIGNALS_OF_THE_C_LIBRARY.contains(&signal) => super::end_with(signal),
         _ => {
             crate::native::os_signal::takes(signal);
         }
@@ -50,7 +75,17 @@ pub(crate) fn errno_of_this_thread() -> *mut c_int {
     unsafe { libc::__errno_location() }
 }
 
-pub(crate) const A_SENT_SIGNAL_REACHES_THE_PROGRAM: bool = true;
+pub(crate) const LAST_SIGNAL: c_int = 64;
+pub(crate) const DIVIDED_BY_ZERO: c_int = 1;
+pub(crate) const OVERFLOWED: c_int = 2;
+pub(crate) const SIGNALS_OF_THE_C_LIBRARY: std::ops::RangeInclusive<c_int> = 32..=34;
+pub(crate) const ANOTHER_SIGNAL_THAT_CRASHES: c_int = libc::SIGSTKFLT;
+pub(crate) const NAME_OF_THAT_SIGNAL: &str = "SIGSTKFLT: stack fault";
+pub(crate) const SIGPIPE_REACHES_THE_PROGRAM: bool = true;
+
+pub(crate) fn a_sent_fault_reaches_the_program(_signal: c_int) -> bool {
+    true
+}
 
 pub(crate) unsafe fn was_sent(info: &libc::siginfo_t, _interrupted: *const std::ffi::c_void) -> bool {
     matches!(info.si_code, libc::SI_USER | libc::SI_TKILL)

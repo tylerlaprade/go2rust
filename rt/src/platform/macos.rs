@@ -16,10 +16,40 @@ pub(crate) fn errno_of_this_thread() -> *mut c_int {
     unsafe { libc::__error() }
 }
 
-pub(crate) const A_SENT_SIGNAL_REACHES_THE_PROGRAM: bool = false;
+pub(crate) const LAST_SIGNAL: c_int = 31;
+pub(crate) const DIVIDED_BY_ZERO: c_int = 7;
+pub(crate) const OVERFLOWED: c_int = 8;
+pub(crate) const SIGNALS_OF_THE_C_LIBRARY: std::ops::Range<c_int> = 0..0;
+pub(crate) const ANOTHER_SIGNAL_THAT_CRASHES: c_int = libc::SIGEMT;
+pub(crate) const NAME_OF_THAT_SIGNAL: &str = "SIGEMT: emulate instruction executed";
+pub(crate) const SIGPIPE_REACHES_THE_PROGRAM: bool = false;
+
+pub(crate) fn a_sent_fault_reaches_the_program(signal: c_int) -> bool {
+    signal == libc::SIGFPE
+}
+
+pub(crate) unsafe fn was_sent(info: &libc::siginfo_t, interrupted: *const std::ffi::c_void) -> bool {
+    match info.si_signo {
+        libc::SIGSEGV | libc::SIGBUS => unsafe { was_in_a_system_call(interrupted) },
+        libc::SIGTRAP => !unsafe { is_at_a_breakpoint(interrupted) },
+        _ => info.si_code == 0,
+    }
+}
 
 #[cfg(target_arch = "x86_64")]
-pub(crate) unsafe fn was_sent(_info: &libc::siginfo_t, interrupted: *const std::ffi::c_void) -> bool {
+unsafe fn is_at_a_breakpoint(interrupted: *const std::ffi::c_void) -> bool {
+    let before = unsafe { ((*(*interrupted.cast::<libc::ucontext_t>()).uc_mcontext).__ss.__rip as *const [u8; 2]).sub(1).read() };
+    before[1] == 0xcc || before == [0xcd, 3]
+}
+
+#[cfg(target_arch = "aarch64")]
+unsafe fn is_at_a_breakpoint(interrupted: *const std::ffi::c_void) -> bool {
+    let pc = unsafe { (*(*interrupted.cast::<libc::ucontext_t>()).uc_mcontext).__ss.__pc } as *const u32;
+    unsafe { [pc.sub(1).read(), pc.read()] }.iter().any(|instruction| instruction & 0xffe0_001f == 0xd420_0000)
+}
+
+#[cfg(target_arch = "x86_64")]
+unsafe fn was_in_a_system_call(interrupted: *const std::ffi::c_void) -> bool {
     const SYSTEM_CALL_TRAP: u16 = 133;
     const SYSTEM_CALL: [u8; 2] = [0x0f, 0x05];
     let state = unsafe { &*(*interrupted.cast::<libc::ucontext_t>()).uc_mcontext };
@@ -27,7 +57,7 @@ pub(crate) unsafe fn was_sent(_info: &libc::siginfo_t, interrupted: *const std::
 }
 
 #[cfg(target_arch = "aarch64")]
-pub(crate) unsafe fn was_sent(_info: &libc::siginfo_t, interrupted: *const std::ffi::c_void) -> bool {
+unsafe fn was_in_a_system_call(interrupted: *const std::ffi::c_void) -> bool {
     const SYSTEM_CALL_CLASS: u32 = 0x15;
     const SYSTEM_CALL: u32 = 0xd400_1001;
     let state = unsafe { &*(*interrupted.cast::<libc::ucontext_t>()).uc_mcontext };

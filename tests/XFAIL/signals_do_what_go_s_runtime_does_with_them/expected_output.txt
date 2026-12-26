@@ -1,0 +1,640 @@
+HUP, nothing: false false ; ended by HUP
+HUP, a child after nothing: false false ; ended by HUP; <nil>
+HUP, ignored by the parent, nothing: true true goes on; <nil>
+HUP, notify: false false received true; <nil>
+HUP, a child after notify: false false ; ended by HUP; <nil>
+HUP, ignored by the parent, notify: true false received true; <nil>
+HUP, notify, stop: false false ; ended by HUP
+HUP, a child after notify, stop: false false ; ended by HUP; <nil>
+HUP, ignored by the parent, notify, stop: true false goes on; <nil>
+HUP, ignore: false true goes on; <nil>
+HUP, a child after ignore: false true goes on
+; <nil>; <nil>
+HUP, ignored by the parent, ignore: true true goes on; <nil>
+HUP, ignore, notify: false false received true; <nil>
+HUP, a child after ignore, notify: false false ; ended by HUP; <nil>
+HUP, ignored by the parent, ignore, notify: true false received true; <nil>
+HUP, ignore, reset: false true goes on; <nil>
+HUP, a child after ignore, reset: false true goes on
+; <nil>; <nil>
+HUP, ignored by the parent, ignore, reset: true true goes on; <nil>
+HUP, ignore, notify, stop: false false goes on; <nil>
+HUP, a child after ignore, notify, stop: false false goes on
+; <nil>; <nil>
+HUP, ignored by the parent, ignore, notify, stop: true false goes on; <nil>
+HUP, reset: false false ; ended by HUP
+HUP, a child after reset: false false ; ended by HUP; <nil>
+HUP, ignored by the parent, reset: true true goes on; <nil>
+INT, nothing: false false ; ended by INT
+INT, a child after nothing: false false ; ended by INT; <nil>
+INT, ignored by the parent, nothing: true true goes on; <nil>
+INT, notify: false false received true; <nil>
+INT, a child after notify: false false ; ended by INT; <nil>
+INT, ignored by the parent, notify: true false received true; <nil>
+INT, notify, stop: false false ; ended by INT
+INT, a child after notify, stop: false false ; ended by INT; <nil>
+INT, ignored by the parent, notify, stop: true false goes on; <nil>
+INT, ignore: false true goes on; <nil>
+INT, a child after ignore: false true goes on
+; <nil>; <nil>
+INT, ignored by the parent, ignore: true true goes on; <nil>
+INT, ignore, notify: false false received true; <nil>
+INT, a child after ignore, notify: false false ; ended by INT; <nil>
+INT, ignored by the parent, ignore, notify: true false received true; <nil>
+INT, ignore, reset: false true goes on; <nil>
+INT, a child after ignore, reset: false true goes on
+; <nil>; <nil>
+INT, ignored by the parent, ignore, reset: true true goes on; <nil>
+INT, ignore, notify, stop: false false goes on; <nil>
+INT, a child after ignore, notify, stop: false false goes on
+; <nil>; <nil>
+INT, ignored by the parent, ignore, notify, stop: true false goes on; <nil>
+INT, reset: false false ; ended by INT
+INT, a child after reset: false false ; ended by INT; <nil>
+INT, ignored by the parent, reset: true true goes on; <nil>
+QUIT, nothing: false false ; exit status 2 SIGQUIT: quit
+QUIT, a child after nothing: false false ; ended by QUIT; <nil>
+QUIT, ignored by the parent, nothing: false false ; exit status 2 SIGQUIT: quit
+QUIT, notify: false false received true; <nil>
+QUIT, a child after notify: false false ; ended by QUIT; <nil>
+QUIT, ignored by the parent, notify: false false received true; <nil>
+QUIT, notify, stop: false false ; exit status 2 SIGQUIT: quit
+QUIT, a child after notify, stop: false false ; ended by QUIT; <nil>
+QUIT, ignored by the parent, notify, stop: false false ; exit status 2 SIGQUIT: quit
+QUIT, ignore: false true goes on; <nil>
+QUIT, a child after ignore: false true goes on
+; <nil>; <nil>
+QUIT, ignored by the parent, ignore: false true goes on; <nil>
+QUIT, ignore, notify: false false received true; <nil>
+QUIT, a child after ignore, notify: false false ; ended by QUIT; <nil>
+QUIT, ignored by the parent, ignore, notify: false false received true; <nil>
+QUIT, ignore, reset: false true goes on; <nil>
+QUIT, a child after ignore, reset: false true goes on
+; <nil>; <nil>
+QUIT, ignored by the parent, ignore, reset: false true goes on; <nil>
+QUIT, ignore, notify, stop: false false ; exit status 2 SIGQUIT: quit
+QUIT, a child after ignore, notify, stop: false false ; ended by QUIT; <nil>
+QUIT, ignored by the parent, ignore, notify, stop: false false ; exit status 2 SIGQUIT: quit
+QUIT, reset: false false ; exit status 2 SIGQUIT: quit
+QUIT, a child after reset: false false ; ended by QUIT; <nil>
+QUIT, ignored by the parent, reset: false false ; exit status 2 SIGQUIT: quit
+ILL, nothing: false false ; exit status 2 SIGILL: illegal instruction
+ILL, a child after nothing: false false ; ended by ILL; <nil>
+ILL, ignored by the parent, nothing: false false ; exit status 2 SIGILL: illegal instruction
+ILL, notify: false false received true; <nil>
+ILL, a child after notify: false false ; ended by ILL; <nil>
+ILL, ignored by the parent, notify: false false received true; <nil>
+ILL, notify, stop: false false ; exit status 2 SIGILL: illegal instruction
+ILL, a child after notify, stop: false false ; ended by ILL; <nil>
+ILL, ignored by the parent, notify, stop: false false ; exit status 2 SIGILL: illegal instruction
+ILL, ignore: false true goes on; <nil>
+ILL, a child after ignore: false true ; ended by ILL; <nil>
+ILL, ignored by the parent, ignore: false true goes on; <nil>
+ILL, ignore, notify: false false received true; <nil>
+ILL, a child after ignore, notify: false false ; ended by ILL; <nil>
+ILL, ignored by the parent, ignore, notify: false false received true; <nil>
+ILL, ignore, reset: false true goes on; <nil>
+ILL, a child after ignore, reset: false true ; ended by ILL; <nil>
+ILL, ignored by the parent, ignore, reset: false true goes on; <nil>
+ILL, ignore, notify, stop: false false ; exit status 2 SIGILL: illegal instruction
+ILL, a child after ignore, notify, stop: false false ; ended by ILL; <nil>
+ILL, ignored by the parent, ignore, notify, stop: false false ; exit status 2 SIGILL: illegal instruction
+ILL, reset: false false ; exit status 2 SIGILL: illegal instruction
+ILL, a child after reset: false false ; ended by ILL; <nil>
+ILL, ignored by the parent, reset: false false ; exit status 2 SIGILL: illegal instruction
+TRAP, nothing: false false ; exit status 2 SIGTRAP: trace trap
+TRAP, a child after nothing: false false ; ended by TRAP; <nil>
+TRAP, ignored by the parent, nothing: false false ; exit status 2 SIGTRAP: trace trap
+TRAP, notify: false false received true; <nil>
+TRAP, a child after notify: false false ; ended by TRAP; <nil>
+TRAP, ignored by the parent, notify: false false received true; <nil>
+TRAP, notify, stop: false false ; exit status 2 SIGTRAP: trace trap
+TRAP, a child after notify, stop: false false ; ended by TRAP; <nil>
+TRAP, ignored by the parent, notify, stop: false false ; exit status 2 SIGTRAP: trace trap
+TRAP, ignore: false true goes on; <nil>
+TRAP, a child after ignore: false true ; ended by TRAP; <nil>
+TRAP, ignored by the parent, ignore: false true goes on; <nil>
+TRAP, ignore, notify: false false received true; <nil>
+TRAP, a child after ignore, notify: false false ; ended by TRAP; <nil>
+TRAP, ignored by the parent, ignore, notify: false false received true; <nil>
+TRAP, ignore, reset: false true goes on; <nil>
+TRAP, a child after ignore, reset: false true ; ended by TRAP; <nil>
+TRAP, ignored by the parent, ignore, reset: false true goes on; <nil>
+TRAP, ignore, notify, stop: false false ; exit status 2 SIGTRAP: trace trap
+TRAP, a child after ignore, notify, stop: false false ; ended by TRAP; <nil>
+TRAP, ignored by the parent, ignore, notify, stop: false false ; exit status 2 SIGTRAP: trace trap
+TRAP, reset: false false ; exit status 2 SIGTRAP: trace trap
+TRAP, a child after reset: false false ; ended by TRAP; <nil>
+TRAP, ignored by the parent, reset: false false ; exit status 2 SIGTRAP: trace trap
+ABRT, nothing: false false ; exit status 2 SIGABRT: abort
+ABRT, a child after nothing: false false ; ended by ABRT; <nil>
+ABRT, ignored by the parent, nothing: false false ; exit status 2 SIGABRT: abort
+ABRT, notify: false false received true; <nil>
+ABRT, a child after notify: false false ; ended by ABRT; <nil>
+ABRT, ignored by the parent, notify: false false received true; <nil>
+ABRT, notify, stop: false false ; exit status 2 SIGABRT: abort
+ABRT, a child after notify, stop: false false ; ended by ABRT; <nil>
+ABRT, ignored by the parent, notify, stop: false false ; exit status 2 SIGABRT: abort
+ABRT, ignore: false true goes on; <nil>
+ABRT, a child after ignore: false true goes on
+; <nil>; <nil>
+ABRT, ignored by the parent, ignore: false true goes on; <nil>
+ABRT, ignore, notify: false false received true; <nil>
+ABRT, a child after ignore, notify: false false ; ended by ABRT; <nil>
+ABRT, ignored by the parent, ignore, notify: false false received true; <nil>
+ABRT, ignore, reset: false true goes on; <nil>
+ABRT, a child after ignore, reset: false true goes on
+; <nil>; <nil>
+ABRT, ignored by the parent, ignore, reset: false true goes on; <nil>
+ABRT, ignore, notify, stop: false false ; exit status 2 SIGABRT: abort
+ABRT, a child after ignore, notify, stop: false false ; ended by ABRT; <nil>
+ABRT, ignored by the parent, ignore, notify, stop: false false ; exit status 2 SIGABRT: abort
+ABRT, reset: false false ; exit status 2 SIGABRT: abort
+ABRT, a child after reset: false false ; ended by ABRT; <nil>
+ABRT, ignored by the parent, reset: false false ; exit status 2 SIGABRT: abort
+FPE, nothing: false false ; exit status 2 SIGFPE: floating-point exception
+FPE, a child after nothing: false false ; ended by FPE; <nil>
+FPE, ignored by the parent, nothing: false false ; exit status 2 SIGFPE: floating-point exception
+FPE, notify: false false received true; <nil>
+FPE, a child after notify: false false ; ended by FPE; <nil>
+FPE, ignored by the parent, notify: false false received true; <nil>
+FPE, notify, stop: false false ; exit status 2 SIGFPE: floating-point exception
+FPE, a child after notify, stop: false false ; ended by FPE; <nil>
+FPE, ignored by the parent, notify, stop: false false ; exit status 2 SIGFPE: floating-point exception
+FPE, ignore: false true goes on; <nil>
+FPE, a child after ignore: false true ; ended by FPE; <nil>
+FPE, ignored by the parent, ignore: false true goes on; <nil>
+FPE, ignore, notify: false false received true; <nil>
+FPE, a child after ignore, notify: false false ; ended by FPE; <nil>
+FPE, ignored by the parent, ignore, notify: false false received true; <nil>
+FPE, ignore, reset: false true goes on; <nil>
+FPE, a child after ignore, reset: false true ; ended by FPE; <nil>
+FPE, ignored by the parent, ignore, reset: false true goes on; <nil>
+FPE, ignore, notify, stop: false false ; exit status 2 SIGFPE: floating-point exception
+FPE, a child after ignore, notify, stop: false false ; ended by FPE; <nil>
+FPE, ignored by the parent, ignore, notify, stop: false false ; exit status 2 SIGFPE: floating-point exception
+FPE, reset: false false ; exit status 2 SIGFPE: floating-point exception
+FPE, a child after reset: false false ; ended by FPE; <nil>
+FPE, ignored by the parent, reset: false false ; exit status 2 SIGFPE: floating-point exception
+SYS, nothing: false false ; exit status 2 SIGSYS: bad system call
+SYS, a child after nothing: false false ; ended by SYS; <nil>
+SYS, ignored by the parent, nothing: false false ; exit status 2 SIGSYS: bad system call
+SYS, notify: false false received true; <nil>
+SYS, a child after notify: false false ; ended by SYS; <nil>
+SYS, ignored by the parent, notify: false false received true; <nil>
+SYS, notify, stop: false false ; exit status 2 SIGSYS: bad system call
+SYS, a child after notify, stop: false false ; ended by SYS; <nil>
+SYS, ignored by the parent, notify, stop: false false ; exit status 2 SIGSYS: bad system call
+SYS, ignore: false true goes on; <nil>
+SYS, a child after ignore: false true ; ended by SYS; <nil>
+SYS, ignored by the parent, ignore: false true goes on; <nil>
+SYS, ignore, notify: false false received true; <nil>
+SYS, a child after ignore, notify: false false ; ended by SYS; <nil>
+SYS, ignored by the parent, ignore, notify: false false received true; <nil>
+SYS, ignore, reset: false true goes on; <nil>
+SYS, a child after ignore, reset: false true ; ended by SYS; <nil>
+SYS, ignored by the parent, ignore, reset: false true goes on; <nil>
+SYS, ignore, notify, stop: false false ; exit status 2 SIGSYS: bad system call
+SYS, a child after ignore, notify, stop: false false ; ended by SYS; <nil>
+SYS, ignored by the parent, ignore, notify, stop: false false ; exit status 2 SIGSYS: bad system call
+SYS, reset: false false ; exit status 2 SIGSYS: bad system call
+SYS, a child after reset: false false ; ended by SYS; <nil>
+SYS, ignored by the parent, reset: false false ; exit status 2 SIGSYS: bad system call
+USR1, nothing: false false goes on; <nil>
+USR1, a child after nothing: false false ; ended by USR1; <nil>
+USR1, ignored by the parent, nothing: false false goes on; <nil>
+USR1, notify: false false received true; <nil>
+USR1, a child after notify: false false ; ended by USR1; <nil>
+USR1, ignored by the parent, notify: false false received true; <nil>
+USR1, notify, stop: false false goes on; <nil>
+USR1, a child after notify, stop: false false ; ended by USR1; <nil>
+USR1, ignored by the parent, notify, stop: false false goes on; <nil>
+USR1, ignore: false true goes on; <nil>
+USR1, a child after ignore: false true goes on
+; <nil>; <nil>
+USR1, ignored by the parent, ignore: false true goes on; <nil>
+USR1, ignore, notify: false false received true; <nil>
+USR1, a child after ignore, notify: false false ; ended by USR1; <nil>
+USR1, ignored by the parent, ignore, notify: false false received true; <nil>
+USR1, ignore, reset: false true goes on; <nil>
+USR1, a child after ignore, reset: false true goes on
+; <nil>; <nil>
+USR1, ignored by the parent, ignore, reset: false true goes on; <nil>
+USR1, ignore, notify, stop: false false goes on; <nil>
+USR1, a child after ignore, notify, stop: false false ; ended by USR1; <nil>
+USR1, ignored by the parent, ignore, notify, stop: false false goes on; <nil>
+USR1, reset: false false goes on; <nil>
+USR1, a child after reset: false false ; ended by USR1; <nil>
+USR1, ignored by the parent, reset: false false goes on; <nil>
+USR2, nothing: false false goes on; <nil>
+USR2, a child after nothing: false false ; ended by USR2; <nil>
+USR2, ignored by the parent, nothing: false false goes on; <nil>
+USR2, notify: false false received true; <nil>
+USR2, a child after notify: false false ; ended by USR2; <nil>
+USR2, ignored by the parent, notify: false false received true; <nil>
+USR2, notify, stop: false false goes on; <nil>
+USR2, a child after notify, stop: false false ; ended by USR2; <nil>
+USR2, ignored by the parent, notify, stop: false false goes on; <nil>
+USR2, ignore: false true goes on; <nil>
+USR2, a child after ignore: false true goes on
+; <nil>; <nil>
+USR2, ignored by the parent, ignore: false true goes on; <nil>
+USR2, ignore, notify: false false received true; <nil>
+USR2, a child after ignore, notify: false false ; ended by USR2; <nil>
+USR2, ignored by the parent, ignore, notify: false false received true; <nil>
+USR2, ignore, reset: false true goes on; <nil>
+USR2, a child after ignore, reset: false true goes on
+; <nil>; <nil>
+USR2, ignored by the parent, ignore, reset: false true goes on; <nil>
+USR2, ignore, notify, stop: false false goes on; <nil>
+USR2, a child after ignore, notify, stop: false false ; ended by USR2; <nil>
+USR2, ignored by the parent, ignore, notify, stop: false false goes on; <nil>
+USR2, reset: false false goes on; <nil>
+USR2, a child after reset: false false ; ended by USR2; <nil>
+USR2, ignored by the parent, reset: false false goes on; <nil>
+PIPE, nothing: false false goes on; <nil>
+PIPE, a child after nothing: false false ; ended by PIPE; <nil>
+PIPE, ignored by the parent, nothing: false false goes on; <nil>
+PIPE, notify: false false received true; <nil>
+PIPE, a child after notify: false false ; ended by PIPE; <nil>
+PIPE, ignored by the parent, notify: false false received true; <nil>
+PIPE, notify, stop: false false goes on; <nil>
+PIPE, a child after notify, stop: false false ; ended by PIPE; <nil>
+PIPE, ignored by the parent, notify, stop: false false goes on; <nil>
+PIPE, ignore: false true goes on; <nil>
+PIPE, a child after ignore: false true goes on
+; <nil>; <nil>
+PIPE, ignored by the parent, ignore: false true goes on; <nil>
+PIPE, ignore, notify: false false received true; <nil>
+PIPE, a child after ignore, notify: false false ; ended by PIPE; <nil>
+PIPE, ignored by the parent, ignore, notify: false false received true; <nil>
+PIPE, ignore, reset: false true goes on; <nil>
+PIPE, a child after ignore, reset: false true goes on
+; <nil>; <nil>
+PIPE, ignored by the parent, ignore, reset: false true goes on; <nil>
+PIPE, ignore, notify, stop: false false goes on; <nil>
+PIPE, a child after ignore, notify, stop: false false ; ended by PIPE; <nil>
+PIPE, ignored by the parent, ignore, notify, stop: false false goes on; <nil>
+PIPE, reset: false false goes on; <nil>
+PIPE, a child after reset: false false ; ended by PIPE; <nil>
+PIPE, ignored by the parent, reset: false false goes on; <nil>
+ALRM, nothing: false false goes on; <nil>
+ALRM, a child after nothing: false false ; ended by ALRM; <nil>
+ALRM, ignored by the parent, nothing: false false goes on; <nil>
+ALRM, notify: false false received true; <nil>
+ALRM, a child after notify: false false ; ended by ALRM; <nil>
+ALRM, ignored by the parent, notify: false false received true; <nil>
+ALRM, notify, stop: false false goes on; <nil>
+ALRM, a child after notify, stop: false false ; ended by ALRM; <nil>
+ALRM, ignored by the parent, notify, stop: false false goes on; <nil>
+ALRM, ignore: false true goes on; <nil>
+ALRM, a child after ignore: false true goes on
+; <nil>; <nil>
+ALRM, ignored by the parent, ignore: false true goes on; <nil>
+ALRM, ignore, notify: false false received true; <nil>
+ALRM, a child after ignore, notify: false false ; ended by ALRM; <nil>
+ALRM, ignored by the parent, ignore, notify: false false received true; <nil>
+ALRM, ignore, reset: false true goes on; <nil>
+ALRM, a child after ignore, reset: false true goes on
+; <nil>; <nil>
+ALRM, ignored by the parent, ignore, reset: false true goes on; <nil>
+ALRM, ignore, notify, stop: false false goes on; <nil>
+ALRM, a child after ignore, notify, stop: false false ; ended by ALRM; <nil>
+ALRM, ignored by the parent, ignore, notify, stop: false false goes on; <nil>
+ALRM, reset: false false goes on; <nil>
+ALRM, a child after reset: false false ; ended by ALRM; <nil>
+ALRM, ignored by the parent, reset: false false goes on; <nil>
+TERM, nothing: false false ; ended by TERM
+TERM, a child after nothing: false false ; ended by TERM; <nil>
+TERM, ignored by the parent, nothing: false false ; ended by TERM
+TERM, notify: false false received true; <nil>
+TERM, a child after notify: false false ; ended by TERM; <nil>
+TERM, ignored by the parent, notify: false false received true; <nil>
+TERM, notify, stop: false false ; ended by TERM
+TERM, a child after notify, stop: false false ; ended by TERM; <nil>
+TERM, ignored by the parent, notify, stop: false false ; ended by TERM
+TERM, ignore: false true goes on; <nil>
+TERM, a child after ignore: false true goes on
+; <nil>; <nil>
+TERM, ignored by the parent, ignore: false true goes on; <nil>
+TERM, ignore, notify: false false received true; <nil>
+TERM, a child after ignore, notify: false false ; ended by TERM; <nil>
+TERM, ignored by the parent, ignore, notify: false false received true; <nil>
+TERM, ignore, reset: false true goes on; <nil>
+TERM, a child after ignore, reset: false true goes on
+; <nil>; <nil>
+TERM, ignored by the parent, ignore, reset: false true goes on; <nil>
+TERM, ignore, notify, stop: false false ; ended by TERM
+TERM, a child after ignore, notify, stop: false false ; ended by TERM; <nil>
+TERM, ignored by the parent, ignore, notify, stop: false false ; ended by TERM
+TERM, reset: false false ; ended by TERM
+TERM, a child after reset: false false ; ended by TERM; <nil>
+TERM, ignored by the parent, reset: false false ; ended by TERM
+CHLD, nothing: false false goes on; <nil>
+CHLD, a child after nothing: false false goes on
+; <nil>; <nil>
+CHLD, ignored by the parent, nothing: false false goes on; <nil>
+CHLD, notify: false false received true; <nil>
+CHLD, a child after notify: false false goes on
+; <nil>; <nil>
+CHLD, ignored by the parent, notify: false false received true; <nil>
+CHLD, notify, stop: false false goes on; <nil>
+CHLD, a child after notify, stop: false false goes on
+; <nil>; <nil>
+CHLD, ignored by the parent, notify, stop: false false goes on; <nil>
+CHLD, ignore: false true goes on; <nil>
+CHLD, a child after ignore: false true goes on
+; wait: no child processes; <nil>
+CHLD, ignored by the parent, ignore: false true goes on; <nil>
+CHLD, ignore, notify: false false received true; <nil>
+CHLD, a child after ignore, notify: false false goes on
+; <nil>; <nil>
+CHLD, ignored by the parent, ignore, notify: false false received true; <nil>
+CHLD, ignore, reset: false true goes on; <nil>
+CHLD, a child after ignore, reset: false true goes on
+; wait: no child processes; <nil>
+CHLD, ignored by the parent, ignore, reset: false true goes on; <nil>
+CHLD, ignore, notify, stop: false false goes on; <nil>
+CHLD, a child after ignore, notify, stop: false false goes on
+; <nil>; <nil>
+CHLD, ignored by the parent, ignore, notify, stop: false false goes on; <nil>
+CHLD, reset: false false goes on; <nil>
+CHLD, a child after reset: false false goes on
+; <nil>; <nil>
+CHLD, ignored by the parent, reset: false false goes on; <nil>
+CONT, nothing: false false goes on; <nil>
+CONT, a child after nothing: false false goes on
+; <nil>; <nil>
+CONT, ignored by the parent, nothing: false false goes on; <nil>
+CONT, notify: false false received true; <nil>
+CONT, a child after notify: false false goes on
+; <nil>; <nil>
+CONT, ignored by the parent, notify: false false received true; <nil>
+CONT, notify, stop: false false goes on; <nil>
+CONT, a child after notify, stop: false false goes on
+; <nil>; <nil>
+CONT, ignored by the parent, notify, stop: false false goes on; <nil>
+CONT, ignore: false true goes on; <nil>
+CONT, a child after ignore: false true goes on
+; <nil>; <nil>
+CONT, ignored by the parent, ignore: false true goes on; <nil>
+CONT, ignore, notify: false false received true; <nil>
+CONT, a child after ignore, notify: false false goes on
+; <nil>; <nil>
+CONT, ignored by the parent, ignore, notify: false false received true; <nil>
+CONT, ignore, reset: false true goes on; <nil>
+CONT, a child after ignore, reset: false true goes on
+; <nil>; <nil>
+CONT, ignored by the parent, ignore, reset: false true goes on; <nil>
+CONT, ignore, notify, stop: false false goes on; <nil>
+CONT, a child after ignore, notify, stop: false false goes on
+; <nil>; <nil>
+CONT, ignored by the parent, ignore, notify, stop: false false goes on; <nil>
+CONT, reset: false false goes on; <nil>
+CONT, a child after reset: false false goes on
+; <nil>; <nil>
+CONT, ignored by the parent, reset: false false goes on; <nil>
+TSTP, notify: false false received true; <nil>
+TSTP, ignored by the parent, notify: false false received true; <nil>
+TSTP, notify, stop: false false goes on; <nil>
+TSTP, ignored by the parent, notify, stop: false false goes on; <nil>
+TSTP, ignore: false true goes on; <nil>
+TSTP, a child after ignore: false true goes on
+; <nil>; <nil>
+TSTP, ignored by the parent, ignore: false true goes on; <nil>
+TSTP, ignore, notify: false false received true; <nil>
+TSTP, ignored by the parent, ignore, notify: false false received true; <nil>
+TSTP, ignore, reset: false true goes on; <nil>
+TSTP, a child after ignore, reset: false true goes on
+; <nil>; <nil>
+TSTP, ignored by the parent, ignore, reset: false true goes on; <nil>
+TSTP, ignore, notify, stop: false false goes on; <nil>
+TSTP, ignored by the parent, ignore, notify, stop: false false goes on; <nil>
+TTIN, notify: false false received true; <nil>
+TTIN, ignored by the parent, notify: false false received true; <nil>
+TTIN, notify, stop: false false goes on; <nil>
+TTIN, ignored by the parent, notify, stop: false false goes on; <nil>
+TTIN, ignore: false true goes on; <nil>
+TTIN, a child after ignore: false true goes on
+; <nil>; <nil>
+TTIN, ignored by the parent, ignore: false true goes on; <nil>
+TTIN, ignore, notify: false false received true; <nil>
+TTIN, ignored by the parent, ignore, notify: false false received true; <nil>
+TTIN, ignore, reset: false true goes on; <nil>
+TTIN, a child after ignore, reset: false true goes on
+; <nil>; <nil>
+TTIN, ignored by the parent, ignore, reset: false true goes on; <nil>
+TTIN, ignore, notify, stop: false false goes on; <nil>
+TTIN, ignored by the parent, ignore, notify, stop: false false goes on; <nil>
+TTOU, notify: false false received true; <nil>
+TTOU, ignored by the parent, notify: false false received true; <nil>
+TTOU, notify, stop: false false goes on; <nil>
+TTOU, ignored by the parent, notify, stop: false false goes on; <nil>
+TTOU, ignore: false true goes on; <nil>
+TTOU, a child after ignore: false true goes on
+; <nil>; <nil>
+TTOU, ignored by the parent, ignore: false true goes on; <nil>
+TTOU, ignore, notify: false false received true; <nil>
+TTOU, ignored by the parent, ignore, notify: false false received true; <nil>
+TTOU, ignore, reset: false true goes on; <nil>
+TTOU, a child after ignore, reset: false true goes on
+; <nil>; <nil>
+TTOU, ignored by the parent, ignore, reset: false true goes on; <nil>
+TTOU, ignore, notify, stop: false false goes on; <nil>
+TTOU, ignored by the parent, ignore, notify, stop: false false goes on; <nil>
+URG, nothing: false false goes on; <nil>
+URG, a child after nothing: false false goes on
+; <nil>; <nil>
+URG, ignored by the parent, nothing: false false goes on; <nil>
+URG, notify: false false received true; <nil>
+URG, a child after notify: false false goes on
+; <nil>; <nil>
+URG, ignored by the parent, notify: false false received true; <nil>
+URG, notify, stop: false false goes on; <nil>
+URG, a child after notify, stop: false false goes on
+; <nil>; <nil>
+URG, ignored by the parent, notify, stop: false false goes on; <nil>
+URG, ignore: false true goes on; <nil>
+URG, a child after ignore: false true goes on
+; <nil>; <nil>
+URG, ignored by the parent, ignore: false true goes on; <nil>
+URG, ignore, notify: false false received true; <nil>
+URG, a child after ignore, notify: false false goes on
+; <nil>; <nil>
+URG, ignored by the parent, ignore, notify: false false received true; <nil>
+URG, ignore, reset: false true goes on; <nil>
+URG, a child after ignore, reset: false true goes on
+; <nil>; <nil>
+URG, ignored by the parent, ignore, reset: false true goes on; <nil>
+URG, ignore, notify, stop: false false goes on; <nil>
+URG, a child after ignore, notify, stop: false false goes on
+; <nil>; <nil>
+URG, ignored by the parent, ignore, notify, stop: false false goes on; <nil>
+URG, reset: false false goes on; <nil>
+URG, a child after reset: false false goes on
+; <nil>; <nil>
+URG, ignored by the parent, reset: false false goes on; <nil>
+XCPU, nothing: false false goes on; <nil>
+XCPU, a child after nothing: false false ; ended by XCPU; <nil>
+XCPU, ignored by the parent, nothing: false false goes on; <nil>
+XCPU, notify: false false received true; <nil>
+XCPU, a child after notify: false false ; ended by XCPU; <nil>
+XCPU, ignored by the parent, notify: false false received true; <nil>
+XCPU, notify, stop: false false goes on; <nil>
+XCPU, a child after notify, stop: false false ; ended by XCPU; <nil>
+XCPU, ignored by the parent, notify, stop: false false goes on; <nil>
+XCPU, ignore: false true goes on; <nil>
+XCPU, a child after ignore: false true goes on
+; <nil>; <nil>
+XCPU, ignored by the parent, ignore: false true goes on; <nil>
+XCPU, ignore, notify: false false received true; <nil>
+XCPU, a child after ignore, notify: false false ; ended by XCPU; <nil>
+XCPU, ignored by the parent, ignore, notify: false false received true; <nil>
+XCPU, ignore, reset: false true goes on; <nil>
+XCPU, a child after ignore, reset: false true goes on
+; <nil>; <nil>
+XCPU, ignored by the parent, ignore, reset: false true goes on; <nil>
+XCPU, ignore, notify, stop: false false goes on; <nil>
+XCPU, a child after ignore, notify, stop: false false ; ended by XCPU; <nil>
+XCPU, ignored by the parent, ignore, notify, stop: false false goes on; <nil>
+XCPU, reset: false false goes on; <nil>
+XCPU, a child after reset: false false ; ended by XCPU; <nil>
+XCPU, ignored by the parent, reset: false false goes on; <nil>
+XFSZ, nothing: false false goes on; <nil>
+XFSZ, a child after nothing: false false ; ended by XFSZ; <nil>
+XFSZ, ignored by the parent, nothing: false false goes on; <nil>
+XFSZ, notify: false false received true; <nil>
+XFSZ, a child after notify: false false ; ended by XFSZ; <nil>
+XFSZ, ignored by the parent, notify: false false received true; <nil>
+XFSZ, notify, stop: false false goes on; <nil>
+XFSZ, a child after notify, stop: false false ; ended by XFSZ; <nil>
+XFSZ, ignored by the parent, notify, stop: false false goes on; <nil>
+XFSZ, ignore: false true goes on; <nil>
+XFSZ, a child after ignore: false true goes on
+; <nil>; <nil>
+XFSZ, ignored by the parent, ignore: false true goes on; <nil>
+XFSZ, ignore, notify: false false received true; <nil>
+XFSZ, a child after ignore, notify: false false ; ended by XFSZ; <nil>
+XFSZ, ignored by the parent, ignore, notify: false false received true; <nil>
+XFSZ, ignore, reset: false true goes on; <nil>
+XFSZ, a child after ignore, reset: false true goes on
+; <nil>; <nil>
+XFSZ, ignored by the parent, ignore, reset: false true goes on; <nil>
+XFSZ, ignore, notify, stop: false false goes on; <nil>
+XFSZ, a child after ignore, notify, stop: false false ; ended by XFSZ; <nil>
+XFSZ, ignored by the parent, ignore, notify, stop: false false goes on; <nil>
+XFSZ, reset: false false goes on; <nil>
+XFSZ, a child after reset: false false ; ended by XFSZ; <nil>
+XFSZ, ignored by the parent, reset: false false goes on; <nil>
+VTALRM, nothing: false false goes on; <nil>
+VTALRM, a child after nothing: false false ; ended by VTALRM; <nil>
+VTALRM, ignored by the parent, nothing: false false goes on; <nil>
+VTALRM, notify: false false received true; <nil>
+VTALRM, a child after notify: false false ; ended by VTALRM; <nil>
+VTALRM, ignored by the parent, notify: false false received true; <nil>
+VTALRM, notify, stop: false false goes on; <nil>
+VTALRM, a child after notify, stop: false false ; ended by VTALRM; <nil>
+VTALRM, ignored by the parent, notify, stop: false false goes on; <nil>
+VTALRM, ignore: false true goes on; <nil>
+VTALRM, a child after ignore: false true goes on
+; <nil>; <nil>
+VTALRM, ignored by the parent, ignore: false true goes on; <nil>
+VTALRM, ignore, notify: false false received true; <nil>
+VTALRM, a child after ignore, notify: false false ; ended by VTALRM; <nil>
+VTALRM, ignored by the parent, ignore, notify: false false received true; <nil>
+VTALRM, ignore, reset: false true goes on; <nil>
+VTALRM, a child after ignore, reset: false true goes on
+; <nil>; <nil>
+VTALRM, ignored by the parent, ignore, reset: false true goes on; <nil>
+VTALRM, ignore, notify, stop: false false goes on; <nil>
+VTALRM, a child after ignore, notify, stop: false false ; ended by VTALRM; <nil>
+VTALRM, ignored by the parent, ignore, notify, stop: false false goes on; <nil>
+VTALRM, reset: false false goes on; <nil>
+VTALRM, a child after reset: false false ; ended by VTALRM; <nil>
+VTALRM, ignored by the parent, reset: false false goes on; <nil>
+PROF, nothing: false false goes on; <nil>
+PROF, a child after nothing: false false ; ended by PROF; <nil>
+PROF, ignored by the parent, nothing: false false goes on; <nil>
+PROF, notify: false false goes on; <nil>
+PROF, a child after notify: false false ; ended by PROF; <nil>
+PROF, ignored by the parent, notify: false false goes on; <nil>
+PROF, notify, stop: false false goes on; <nil>
+PROF, a child after notify, stop: false false ; ended by PROF; <nil>
+PROF, ignored by the parent, notify, stop: false false goes on; <nil>
+PROF, ignore: false true goes on; <nil>
+PROF, a child after ignore: false true ; ended by PROF; <nil>
+PROF, ignored by the parent, ignore: false true goes on; <nil>
+PROF, ignore, notify: false false goes on; <nil>
+PROF, a child after ignore, notify: false false ; ended by PROF; <nil>
+PROF, ignored by the parent, ignore, notify: false false goes on; <nil>
+PROF, ignore, reset: false true goes on; <nil>
+PROF, a child after ignore, reset: false true ; ended by PROF; <nil>
+PROF, ignored by the parent, ignore, reset: false true goes on; <nil>
+PROF, ignore, notify, stop: false false goes on; <nil>
+PROF, a child after ignore, notify, stop: false false ; ended by PROF; <nil>
+PROF, ignored by the parent, ignore, notify, stop: false false goes on; <nil>
+PROF, reset: false false goes on; <nil>
+PROF, a child after reset: false false ; ended by PROF; <nil>
+PROF, ignored by the parent, reset: false false goes on; <nil>
+WINCH, nothing: false false goes on; <nil>
+WINCH, a child after nothing: false false goes on
+; <nil>; <nil>
+WINCH, ignored by the parent, nothing: false false goes on; <nil>
+WINCH, notify: false false received true; <nil>
+WINCH, a child after notify: false false goes on
+; <nil>; <nil>
+WINCH, ignored by the parent, notify: false false received true; <nil>
+WINCH, notify, stop: false false goes on; <nil>
+WINCH, a child after notify, stop: false false goes on
+; <nil>; <nil>
+WINCH, ignored by the parent, notify, stop: false false goes on; <nil>
+WINCH, ignore: false true goes on; <nil>
+WINCH, a child after ignore: false true goes on
+; <nil>; <nil>
+WINCH, ignored by the parent, ignore: false true goes on; <nil>
+WINCH, ignore, notify: false false received true; <nil>
+WINCH, a child after ignore, notify: false false goes on
+; <nil>; <nil>
+WINCH, ignored by the parent, ignore, notify: false false received true; <nil>
+WINCH, ignore, reset: false true goes on; <nil>
+WINCH, a child after ignore, reset: false true goes on
+; <nil>; <nil>
+WINCH, ignored by the parent, ignore, reset: false true goes on; <nil>
+WINCH, ignore, notify, stop: false false goes on; <nil>
+WINCH, a child after ignore, notify, stop: false false goes on
+; <nil>; <nil>
+WINCH, ignored by the parent, ignore, notify, stop: false false goes on; <nil>
+WINCH, reset: false false goes on; <nil>
+WINCH, a child after reset: false false goes on
+; <nil>; <nil>
+WINCH, ignored by the parent, reset: false false goes on; <nil>
+IO, nothing: false false goes on; <nil>
+IO, ignored by the parent, nothing: false false goes on; <nil>
+IO, notify: false false received true; <nil>
+IO, ignored by the parent, notify: false false received true; <nil>
+IO, notify, stop: false false goes on; <nil>
+IO, ignored by the parent, notify, stop: false false goes on; <nil>
+IO, ignore: false true goes on; <nil>
+IO, a child after ignore: false true goes on
+; <nil>; <nil>
+IO, ignored by the parent, ignore: false true goes on; <nil>
+IO, ignore, notify: false false received true; <nil>
+IO, ignored by the parent, ignore, notify: false false received true; <nil>
+IO, ignore, reset: false true goes on; <nil>
+IO, a child after ignore, reset: false true goes on
+; <nil>; <nil>
+IO, ignored by the parent, ignore, reset: false true goes on; <nil>
+IO, ignore, notify, stop: false false goes on; <nil>
+IO, ignored by the parent, ignore, notify, stop: false false goes on; <nil>
+IO, reset: false false goes on; <nil>
+IO, ignored by the parent, reset: false false goes on; <nil>
+PIPE, a closed standard output, nothing: ; ended by PIPE
+PIPE, a closed standard output, notify: ; <nil> write /dev/stdout: broken pipe; received true
+PIPE, a closed standard output, notify, stop: ; ended by PIPE
+PIPE, a closed standard output, ignore: ; <nil> write /dev/stdout: broken pipe
+PIPE, a closed standard output, ignore, notify: ; <nil> write /dev/stdout: broken pipe; received true
+PIPE, a closed standard output, ignore, reset: ; <nil> write /dev/stdout: broken pipe
+PIPE, a closed standard output, ignore, notify, stop: ; ended by PIPE
+PIPE, a closed standard output, reset: ; ended by PIPE
+signal 0: false true goes on; <nil>
+a closed pipe: false false broken pipe; <nil>

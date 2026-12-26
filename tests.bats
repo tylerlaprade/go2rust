@@ -10815,6 +10815,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/shift_counts_untyped_constants"
 }
 
+@test "XFAIL: signals_do_what_go_s_runtime_does_with_them" {
+    run_xfail_test "tests/XFAIL/signals_do_what_go_s_runtime_does_with_them"
+}
+
 @test "XFAIL: similar_statements_report_their_own_lines" {
     run_xfail_test "tests/XFAIL/similar_statements_report_their_own_lines"
 }

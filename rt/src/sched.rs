@@ -219,6 +219,10 @@ fn worker() -> Option<&'static Worker> {
     unsafe { w.as_ref() }
 }
 
+pub(crate) fn runs_a_goroutine() -> bool {
+    !current().is_null()
+}
+
 /// The goroutine this thread is running, if it runs one.
 fn current() -> *mut G {
     worker().map_or(std::ptr::null_mut(), |w| w.current.get())
@@ -252,11 +256,15 @@ fn worker_ends(w: &Worker) {
     crate::gc::unlock();
 }
 
-fn readable_stack_pointer(sp: *mut u8) -> *mut u8 {
+fn readable_stack_pointer(sp: *mut u8, push: &mut dyn FnMut(*mut u8, *mut u8)) -> *mut u8 {
     let mut at = unsafe { *RUNNING.0.get() };
     while let Some(w) = unsafe { at.as_ref() } {
         let running = unsafe { w.current.get().as_ref().map_or(w.ctx.as_ref(), |g| Some(&*g.ctx)) }.expect("go2rust: a worker with no stack");
-        if w.fault_stack.holds(sp) || running.goroutine_stack().is_some_and(|s| s.guard_holds(sp)) {
+        let handling_a_signal = w.fault_stack.holds(sp);
+        if handling_a_signal {
+            push(sp, w.fault_stack.end());
+        }
+        if handling_a_signal || running.goroutine_stack().is_some_and(|s| s.guard_holds(sp)) {
             return running.lowest_readable();
         }
         at = w.next.get();
