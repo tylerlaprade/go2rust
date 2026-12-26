@@ -1,0 +1,11 @@
+[package]
+name = "large_values_live_on_the_heap"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "large_values_live_on_the_heap"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

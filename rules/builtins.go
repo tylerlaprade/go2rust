@@ -271,7 +271,7 @@ func (e *Emitter) composite(x *ast.CompositeLit, t types.Type) string {
 	if p, ok := core(t).(*types.Pointer); ok {
 		// An element &T{...} written {...} in a literal of pointers, of
 		// the element type, which may be a defined pointer type.
-		return e.wrap("Ptr::new("+e.composite(x, p.Elem())+")", t)
+		return e.wrap(e.newLiteral(x, p.Elem()), t)
 	}
 	switch u := core(t).(type) {
 	case *types.Struct:
@@ -327,6 +327,88 @@ func (e *Emitter) arrayFill(x *ast.CompositeLit, u *types.Array) string {
 		next++
 	}
 	return block(append(pre, commentMark(x.Rbrace)), a)
+}
+
+const mostOnGoStack = 64 << 10
+
+func (e *Emitter) filledInPlace(t types.Type) bool {
+	if hasTypeParam(t) || runtimeStruct(t) != nil || e.sizeof(t) <= mostOnGoStack {
+		return false
+	}
+	switch core(t).(type) {
+	case *types.Struct, *types.Array:
+		return true
+	}
+	return false
+}
+
+func (e *Emitter) newLiteral(x *ast.CompositeLit, t types.Type) string {
+	if !e.filledInPlace(t) {
+		return "Ptr::new(" + e.composite(x, t) + ")"
+	}
+	p := e.fresh("p")
+	pre := []string{fmt.Sprintf("let %s = Ptr::<%s>::new_zero();\n", p, e.rustType(t))}
+	return block(append(pre, e.fill(x, t, p, "")...), commentMark(x.Rbrace)+p)
+}
+
+func (e *Emitter) fill(x *ast.CompositeLit, t types.Type, root, path string) []string {
+	if len(x.Elts) == 0 {
+		return nil
+	}
+	put := func(el, value ast.Expr, t types.Type, path string) []string {
+		if cl, ok := unparen(value).(*ast.CompositeLit); ok && e.filledInPlace(t) && types.Identical(t, e.literalType(cl, t)) {
+			return e.fill(cl, t, root, path)
+		}
+		store := e.writePlace(root, path, e.element(value, t)) + ";\n"
+		return []string{commentMark(el.Pos()) + store + trailingMark(el.Pos(), el.End())}
+	}
+	var out []string
+	switch u := core(t).(type) {
+	case *types.Struct:
+		for i, el := range facts.NestedElts(x, u, e.pkg) {
+			value := el
+			if kv, ok := el.(*ast.KeyValueExpr); ok {
+				i = fieldNamed(u, kv.Key.(*ast.Ident).Name)
+				value = kv.Value
+			}
+			if u.Field(i).Name() == "_" {
+				out = append(out, "let _ = "+e.element(value, u.Field(i).Type())+";\n")
+				continue
+			}
+			out = append(out, put(el, value, u.Field(i).Type(), path+fieldStep(t, u, i))...)
+		}
+	case *types.Array:
+		if int64(len(x.Elts)) == u.Len() {
+			return []string{e.writePlace(root, path, e.composite(x, t)) + ";\n"}
+		}
+		next := int64(0)
+		for _, el := range x.Elts {
+			value := el
+			if kv, ok := el.(*ast.KeyValueExpr); ok {
+				next, _ = constIndex(e.facts.Types.Types[kv.Key].Value)
+				value = kv.Value
+			}
+			out = append(out, put(el, value, u.Elem(), fmt.Sprintf("%s[%d]", e.under(path, t), next))...)
+			next++
+		}
+	}
+	return out
+}
+
+func (e *Emitter) literalType(x *ast.CompositeLit, omitted types.Type) types.Type {
+	if x.Type == nil {
+		return omitted
+	}
+	return e.typeOf(x)
+}
+
+func fieldNamed(st *types.Struct, name string) int {
+	for i := range st.NumFields() {
+		if st.Field(i).Name() == name {
+			return i
+		}
+	}
+	panic("rules: a struct literal names a field its type does not have: " + name)
 }
 
 func listItem(el ast.Expr, text string) string {

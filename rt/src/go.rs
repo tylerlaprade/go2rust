@@ -1900,8 +1900,11 @@ macro_rules! go_struct {
             $($ft: $crate::mem::Zero),*
         {
             fn zero() -> Self {
-                $crate::must_fit_a_stack!(Self);
+                $crate::must_fit_a_frame!(Self);
                 $name { $($f: $crate::mem::Zero::zero()),* }
+            }
+            unsafe fn zero_at(p_: *mut Self) {
+                $(unsafe { $crate::mem::Zero::zero_at(&raw mut (*p_).$f) };)*
             }
             const NO_POINTERS: bool = true $(&& $crate::mem::no_pointers_in(|s_: &Self| &s_.$f))*;
         }
@@ -1909,8 +1912,11 @@ macro_rules! go_struct {
     (@zero $name:ident [$($tp:ident),*] { $($f:ident),* }) => {
         impl<$($tp: $crate::go::GoValue),*> $crate::mem::Zero for $name<$($tp),*> {
             fn zero() -> Self {
-                $crate::must_fit_a_stack!(Self);
+                $crate::must_fit_a_frame!(Self);
                 $name { $($f: $crate::mem::Zero::zero()),* }
+            }
+            unsafe fn zero_at(p_: *mut Self) {
+                $(unsafe { $crate::mem::Zero::zero_at(&raw mut (*p_).$f) };)*
             }
             const NO_POINTERS: bool = true $(&& $crate::mem::no_pointers_in(|s_: &Self| &s_.$f))*;
         }
@@ -1968,8 +1974,11 @@ macro_rules! go_newtype {
     (@zero $name:ident [$($tp:ident),*] $u:ty $(, $marker:expr)?) => {
         impl<$($tp: $crate::go::GoValue),*> $crate::mem::Zero for $name<$($tp),*> {
             fn zero() -> Self {
-                $crate::must_fit_a_stack!(Self);
+                $crate::must_fit_a_frame!(Self);
                 $name($crate::mem::Zero::zero() $(, $marker)?)
+            }
+            unsafe fn zero_at(p_: *mut Self) {
+                unsafe { $crate::mem::Zero::zero_at(&raw mut (*p_).0) }
             }
             const NO_POINTERS: bool = <$u as $crate::mem::Zero>::NO_POINTERS;
         }

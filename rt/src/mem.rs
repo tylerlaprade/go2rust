@@ -161,9 +161,15 @@ pub fn boxed<T: Any + Send + Sync>(v: T) -> Gc<dyn Any + Send + Sync> {
 /// Every Go type's zero value.
 pub trait Zero {
     fn zero() -> Self;
+    unsafe fn zero_at(p: *mut Self) where Self: Sized {
+        unsafe { p.write(Self::zero()) }
+    }
     fn boxed_zero() -> Box<Self> where Self: Sized {
-        crate::must_fit_a_stack!(Self);
-        Box::new(Self::zero())
+        let mut b = Box::<Self>::new_uninit();
+        unsafe {
+            Self::zero_at(b.as_mut_ptr());
+            b.assume_init()
+        }
     }
 
     /// Whether the zero value is all zero bytes, so that a new variable
@@ -192,20 +198,20 @@ impl<T: ?Sized> Zero for std::marker::PhantomData<T> {
     const NO_POINTERS: bool = true;
 }
 
-pub const MOST_A_STACK_HOLDS: usize = crate::stack::MAIN_SIZE;
+pub const LARGEST_FRAME: u64 = 1 << 40;
 
 #[macro_export]
-macro_rules! must_fit_a_stack {
+macro_rules! must_fit_a_frame {
     ($t:ty) => {
-        if const { std::mem::size_of::<$t>() > $crate::mem::MOST_A_STACK_HOLDS } {
-            $crate::mem::no_stack_holds_it()
+        if const { std::mem::size_of::<$t>() as u64 > $crate::mem::LARGEST_FRAME } {
+            $crate::mem::no_frame_holds_it()
         }
     };
 }
 
 #[cold]
-pub fn no_stack_holds_it() -> ! {
-    crate::native::fatal(&crate::GoString::lit("go2rust: a value too large for a stack"))
+pub fn no_frame_holds_it() -> ! {
+    crate::native::fatal(&crate::GoString::lit("go2rust: a value of more than a terabyte"))
 }
 
 macro_rules! zero_default {
@@ -215,14 +221,15 @@ zero_default!(bool, i8, i16, i32, i64, u8, u16, u32, u64, f32, f64, (), usize, i
 
 impl<T: Zero, const N: usize> Zero for [T; N] {
     fn zero() -> Self {
-        crate::must_fit_a_stack!(Self);
+        crate::must_fit_a_frame!(Self);
         std::array::from_fn(|_| T::zero())
     }
-    fn boxed_zero() -> Box<Self> {
-        let values: Vec<_> = std::iter::repeat_with(T::zero).take(N).collect();
-        match values.into_boxed_slice().try_into() {
-            Ok(array) => array,
-            Err(_) => unreachable!(),
+    unsafe fn zero_at(p: *mut Self) {
+        if T::ZEROED || T::NO_POINTERS {
+            return unsafe { p.write_bytes(0, 1) };
+        }
+        for i in 0..N {
+            unsafe { T::zero_at(p.cast::<T>().add(i)) }
         }
     }
     const ZEROED: bool = T::ZEROED;
@@ -400,7 +407,7 @@ impl<T> Ptr<T> {
             return unsafe { f(&*p) };
         }
         // A value at an address not aligned for it: through a copy.
-        crate::must_fit_a_stack!(T);
+        crate::must_fit_a_frame!(T);
         unsafe { with_unaligned(p, f) }
     }
 
@@ -413,7 +420,7 @@ impl<T> Ptr<T> {
             return unsafe { f(&mut *p) };
         }
         // A value at an address not aligned for it: changed in a copy.
-        crate::must_fit_a_stack!(T);
+        crate::must_fit_a_frame!(T);
         unsafe { with_mut_unaligned(p, f) }
     }
 }

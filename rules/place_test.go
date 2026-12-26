@@ -140,3 +140,25 @@ func slice[T ~[]int](x T) int { return first(x) }
 		}
 	}
 }
+
+func TestLargeLiteralsAreFilledOnTheHeap(t *testing.T) {
+	rust := emitTypes(t, `package p
+type Large struct {
+	Name string
+	Rows [2][1 << 20]int
+}
+type Small struct{ Name string }
+func Make(n int) *Large { return &Large{Name: "a", Rows: [2][1 << 20]int{1: {5: n}}} }
+func Address() *Large { v := Large{Name: "b"}; return &v }
+func Listed() []*Large { return []*Large{{Name: "c"}} }
+func Little() *Small { return &Small{Name: "d"} }
+`)
+	for _, want := range []string{"::<Large>::new_zero()", ".Rows[1][5] = n)", "Ptr::new(Small {"} {
+		if !strings.Contains(rust, want) {
+			t.Errorf("missing %q in:\n%s", want, rust)
+		}
+	}
+	if strings.Contains(rust, "Ptr::new(Large") || strings.Count(rust, "::<Large>::new_zero()") != 3 {
+		t.Errorf("a large literal is built on the stack in:\n%s", rust)
+	}
+}

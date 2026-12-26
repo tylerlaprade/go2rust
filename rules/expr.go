@@ -318,7 +318,7 @@ func (e *Emitter) unary(x *ast.UnaryExpr) string {
 	case token.AND:
 		// &T{...} is a new variable; &place is the place's address.
 		if cl, ok := unparen(x.X).(*ast.CompositeLit); ok {
-			return "Ptr::new(" + e.composite(cl, e.typeOf(cl)) + ")"
+			return e.newLiteral(cl, e.typeOf(cl))
 		}
 		if m, ok := e.mapIndex(x.X); ok {
 			mPre, mVal := e.operand(m.X)

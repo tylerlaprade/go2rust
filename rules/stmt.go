@@ -150,7 +150,7 @@ func (e *Emitter) varSpec(sp *ast.ValueSpec) string {
 		b.WriteString(e.declareFromTuple(sp.Names, sp.Values[0]))
 	case len(sp.Names) == 1:
 		if vars[0] != nil {
-			b.WriteString(e.declareVar(vars[0], e.convert(sp.Values[0], vars[0].Type())))
+			b.WriteString(e.declareWith(vars[0], sp.Values[0]))
 		} else {
 			fmt.Fprintf(&b, "let _ = %s;\n", e.expr(sp.Values[0]))
 		}
@@ -174,6 +174,14 @@ func (e *Emitter) varSpec(sp *ast.ValueSpec) string {
 		}
 	}
 	return b.String()
+}
+
+func (e *Emitter) declareWith(v *types.Var, x ast.Expr) string {
+	cl, ok := unparen(x).(*ast.CompositeLit)
+	if ok && e.facts.ShapeOf(v) == facts.Shared && e.filledInPlace(v.Type()) && types.Identical(v.Type(), e.typeOf(cl)) {
+		return fmt.Sprintf("let %s: Ptr<%s> = %s;\n", e.localName(v), e.rustType(v.Type()), e.newLiteral(cl, v.Type()))
+	}
+	return e.declareVar(v, e.convert(x, v.Type()))
 }
 
 // declareFromTuple declares variables from one multi-valued expression.
@@ -419,9 +427,12 @@ func (e *Emitter) define(s *ast.AssignStmt) string {
 	if len(s.Rhs) == 1 && len(s.Lhs) > 1 {
 		return e.declareFromTuple(names, s.Rhs[0])
 	}
+	single := len(s.Lhs) == 1
+	if v, ok := e.facts.Types.Defs[names[0]].(*types.Var); ok && single {
+		return e.declareWith(v, s.Rhs[0])
+	}
 	var b strings.Builder
 	var tmps []string
-	single := len(s.Lhs) == 1
 	for i, r := range s.Rhs {
 		var target types.Type
 		if v, ok := e.facts.Types.ObjectOf(names[i]).(*types.Var); ok {
