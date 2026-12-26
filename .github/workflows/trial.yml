@@ -1,0 +1,40 @@
+name: Trial godebug
+on:
+  push:
+    branches: [trial-signals-linux]
+jobs:
+  godebug:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - run: |
+          bad=0
+          for n in godebug_settings_come_from_the_module traces_name_a_goroutine_s_labels godebug_counts_what_a_setting_changed; do
+            (cd tests/XFAIL/$n && go build -o /tmp/$n-go . && /tmp/$n-go > /tmp/$n-live 2>&1); echo "$n Go exit $?"
+            diff tests/XFAIL/$n/expected_output.txt /tmp/$n-live && echo "$n: live Go is the expected output" || bad=1
+          done
+          go build -o /tmp/translator ./cmd/go2rust-rules
+          for n in godebug_settings_come_from_the_module traces_name_a_goroutine_s_labels godebug_counts_what_a_setting_changed; do
+            /tmp/translator -runtime rt -cache /tmp/cache -targets $(go env GOOS)/$(go env GOARCH) tests/XFAIL/$n /tmp/out-$n || bad=1
+            for profile in dev release; do
+              dir=debug; [ $profile = release ] && dir=release
+              (cd /tmp/out-$n && cargo build -q --profile $profile --target-dir /tmp/target) > /tmp/log 2>&1 || { tail -30 /tmp/log; bad=1; }
+              program=$(ls -t /tmp/target/$dir/out* | grep -v '\.d$' | head -1)
+              for i in 1 2 3 4 5; do timeout -k 5 100 "$program" > /tmp/got 2>&1; echo "$n $profile exit $?"; diff /tmp/$n-live /tmp/got | head -40; cmp -s /tmp/$n-live /tmp/got || bad=1; done
+            done
+          done
+          exit $bad
+        shell: bash {0}
+      - run: go run ./tools/emitted-rust
+        if: ${{ !cancelled() }}
+      - run: go test ./rules ./facts ./order ./cmd/go2rust-rules
+        if: ${{ !cancelled() }}
+      - run: cd rt && cargo test && cargo test --release
+        if: ${{ !cancelled() }}
