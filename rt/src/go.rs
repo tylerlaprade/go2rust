@@ -1641,7 +1641,7 @@ pub use crate::run_main;
 
 // ---- Slices (4.3, 4.10).
 
-impl<T: Clone + Zero + 'static> From<Vec<T>> for Slice<T> {
+impl<T: Copy + Zero + 'static> From<Vec<T>> for Slice<T> {
     fn from(v: Vec<T>) -> Self {
         Slice::from_vec(v)
     }
@@ -1675,7 +1675,7 @@ pub fn has_pointers(t: &Type) -> bool {
     }
 }
 
-impl<T: Clone> Slice<T> {
+impl<T: Copy> Slice<T> {
     /// The slice's elements in order, with the length fixed when ranging
     /// starts, as Go's range is.
     pub fn range(self) -> impl Iterator<Item = (isize, T)> {

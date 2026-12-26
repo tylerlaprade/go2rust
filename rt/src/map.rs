@@ -315,7 +315,7 @@ pub struct MapIter<K, V> {
     state: IterState,
 }
 
-impl<K: Clone, V: Clone + Zero> MapIter<K, V> {
+impl<K: Copy, V: Copy + Zero> MapIter<K, V> {
     pub fn next(&mut self) -> (bool, K, V)
     where
         K: Zero,
