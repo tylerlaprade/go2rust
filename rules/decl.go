@@ -1190,6 +1190,9 @@ func (e *Emitter) globalVarSpec(s *ast.ValueSpec, d *ast.GenDecl) string {
 		if value := importedPointer(s, v); value != "" {
 			init = value
 		}
+		if value := e.linkedVariable(s, v); value != "" {
+			init = value
+		}
 		if runtimeVariable(v) {
 			init = fmt.Sprintf("Ptr::new(gort::native::%s::%s())", nativeModule(e.pkg.Path()), ident(n.Name))
 		}
@@ -1287,9 +1290,34 @@ func fitsInt64(v constant.Value) bool {
 	return exact
 }
 
+func (e *Emitter) linkedVariable(s *ast.ValueSpec, v *types.Var) string {
+	if s.Doc == nil {
+		return ""
+	}
+	for _, c := range s.Doc.List {
+		target, ok := LinknameTarget(c.Text, v.Name())
+		slash := strings.LastIndex(target, "/")
+		dot := strings.Index(target[slash+1:], ".")
+		if !ok || dot < 0 {
+			continue
+		}
+		path, name := target[:slash+1+dot], target[slash+1+dot+1:]
+		held := "gort::go::reshape::<Ptr<" + e.rustType(v.Type()) + ">, _>"
+		if NativePackage(path) {
+			return fmt.Sprintf("%s(gort::native::%s::%s())", held, nativeModule(path), ident(name))
+		}
+		for _, imported := range e.pkg.Imports() {
+			if linked, ok := imported.Scope().Lookup(name).(*types.Var); ok && imported.Path() == path {
+				return fmt.Sprintf("%s(%s())", held, e.objName(linked))
+			}
+		}
+	}
+	return ""
+}
+
 func runtimeVariable(v *types.Var) bool {
 	switch v.Pkg().Path() + "." + v.Name() {
-	case "os.executablePath", "internal/syscall/windows.CanUseLongPaths":
+	case "os.executablePath", "internal/syscall/windows.CanUseLongPaths", "internal/runtime/maps.errNilAssign":
 		return true
 	}
 	return false

@@ -1,0 +1,11 @@
+overflow runtime error: integer overflow true true
+divide runtime error: integer divide by zero true false
+divide a word runtime error: integer divide by zero true false
+remainder runtime error: integer divide by zero true false
+divide 32 bits runtime error: integer divide by zero true false
+overflow of 32 bits runtime error: integer overflow true true
+a function value runtime error: integer divide by zero true false
+a nil map assignment to entry in nil map true false
+12 12
+[one two] {1 9}
+1 20

@@ -1,0 +1,25 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/go2rust_stdlib_stubs",
+    "vendor/go2rust_tests_xfail_linked_variables_counts",
+    "vendor/math_bits",
+]
+
+[package]
+name = "linked_variables"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "linked_variables"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
+go2rust_tests_xfail_linked_variables_counts = { path = "vendor/go2rust_tests_xfail_linked_variables_counts" }
+math_bits = { path = "vendor/math_bits" }
