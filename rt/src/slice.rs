@@ -136,10 +136,10 @@ fn nextslicecap(new_len: usize, old_cap: usize) -> usize {
 /// The capacity Go gives a slice grown to hold `new_len` elements of
 /// `size` bytes each, from `old_cap`.
 pub fn grow_cap(new_len: usize, old_cap: usize, size: usize, noscan: bool) -> usize {
-    let newcap = nextslicecap(new_len, old_cap);
     if size == 0 {
-        return newcap;
+        return new_len;
     }
+    let newcap = nextslicecap(new_len, old_cap);
     let mem = roundupsize(newcap.saturating_mul(size), noscan);
     mem / size
 }
