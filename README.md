@@ -162,10 +162,13 @@ when other busy threads fill every processor while one collects.
 One translation covers every target above, whichever system wrote it.
 A Go file with a build constraint becomes a module with
 the matching `#[cfg]`, and everything the targets share is written
-once. `-targets linux/amd64,linux/arm64` translates for fewer. The
-translator stops, naming the target, when the program does not type-check
-for one of them, and names on stderr each of the program's Go files that
-no target builds, such as `_freebsd.go`. To move a translation to another
+once. When the Go program does not compile for one of them, as when it
+calls `syscall.Kill`, which Windows lacks, the Rust leaves that system out,
+and the translator's warning gives the first file and line that stops it
+there. `-targets linux/amd64,linux/arm64` names the targets instead, and
+the translator then stops with Go's errors when the program does not
+compile for one of them. It also names on stderr each of the program's Go
+files that no target builds, such as `_freebsd.go`. To move a translation to another
 machine, keep the output, the `-cache` directory and the `-runtime`
 directory in one folder and move the folder.
 
