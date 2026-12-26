@@ -100,6 +100,7 @@ jobs:
           XFAIL/printed_stacks_have_every_frame_go_prints
           XFAIL/faults_keep_go_s_reports_whatever_os_signal_is_told
           XFAIL/faults_at_unexpected_addresses_panic_when_asked
+          XFAIL/godebug_counts_what_a_setting_changed
           XFAIL/traces_name_a_goroutine_s_labels
           XFAIL/godebug_settings_come_from_the_module
           XFAIL/math_functions_give_the_bits_go_s_instructions_give

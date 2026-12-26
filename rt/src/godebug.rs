@@ -5,7 +5,7 @@ use crate::func::Func;
 use crate::string::GoString;
 
 mod table;
-use table::{CHANGED, REMOVED};
+use table::{CHANGED, COUNTED, REMOVED};
 
 pub(crate) type Update = Func<dyn Fn(GoString, GoString) + Send + Sync>;
 
@@ -13,10 +13,44 @@ static OF_THE_PROGRAM: Mutex<Option<GoString>> = Mutex::new(None);
 static OF_THE_ENVIRONMENT: Mutex<Option<GoString>> = Mutex::new(None);
 static UPDATE: Mutex<Option<Update>> = Mutex::new(None);
 
-pub(crate) static PANIC_NIL: AtomicI32 = AtomicI32::new(0);
+static PANIC_NIL: AtomicI32 = AtomicI32::new(0);
 pub(crate) static TRACEBACK_LABELS: AtomicI32 = AtomicI32::new(1);
 
 static CHANGE_WHILE_RUNNING: [(&str, &AtomicI32); 2] = [("panicnil", &PANIC_NIL), ("tracebacklabels", &TRACEBACK_LABELS)];
+
+type Count = Func<dyn Fn() -> u64 + Send + Sync>;
+type CountOne = Func<dyn Fn() + Send + Sync>;
+
+static COUNTS: Mutex<Vec<(GoString, Count)>> = Mutex::new(Vec::new());
+static COUNT_A_PANIC_WITH_NIL: Mutex<Option<CountOne>> = Mutex::new(None);
+
+pub(crate) fn count_with(metric: GoString, count: Count) {
+    COUNTS.lock().unwrap().push((metric, count));
+}
+
+pub(crate) fn is_a_count(metric: &str) -> bool {
+    metric.strip_prefix("/godebug/non-default-behavior/").and_then(|rest| rest.strip_suffix(":events")).is_some_and(|setting| COUNTED.contains(&setting))
+}
+
+pub(crate) fn count(metric: &GoString) -> Option<u64> {
+    let count = COUNTS.lock().unwrap().iter().find(|(name, _)| name == metric).map(|(_, count)| *count)?;
+    Some(count.get()())
+}
+
+pub(crate) fn count_panics_with_nil(count_one: CountOne) {
+    *COUNT_A_PANIC_WITH_NIL.lock().unwrap() = Some(count_one);
+}
+
+pub(crate) fn panics_with_nil() -> bool {
+    if PANIC_NIL.load(Ordering::SeqCst) != 1 {
+        return false;
+    }
+    let count_one = *COUNT_A_PANIC_WITH_NIL.lock().unwrap();
+    if let Some(count_one) = count_one {
+        count_one.get()();
+    }
+    true
+}
 
 pub struct Defaults;
 
