@@ -77,6 +77,9 @@ line always says `addr=0x0`, where Go's gives the offset of the field the
 program was reading. On Windows that line and `fatal error: stack overflow`
 are not printed yet.
 
+On a Mac, garbage collection marks with one thread, because stopping a thread
+while it unlocks a macOS mutex can leave another marking thread asleep forever.
+
 Debug builds use the compiler's line information directly. On macOS and
 Windows, keep the build directory with the debug executable. If the
 information is missing, the program warns once and reports no location.
