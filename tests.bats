@@ -751,6 +751,10 @@ run_xfail_test() {
 
 
 # BEGIN GENERATED TESTS - DO NOT EDIT
+@test "a_select_case_that_panics_is_recovered" {
+    run_test "tests/a_select_case_that_panics_is_recovered"
+}
+
 @test "address_assigned_to_empty_interface" {
     run_test "tests/address_assigned_to_empty_interface"
 }
@@ -9749,10 +9753,6 @@ run_xfail_test() {
 
 @test "zlib_base32_pem_from_source_goroutines" {
     run_test "tests/zlib_base32_pem_from_source_goroutines"
-}
-
-@test "XFAIL: a_select_case_that_panics_is_recovered" {
-    run_xfail_test "tests/XFAIL/a_select_case_that_panics_is_recovered"
 }
 
 @test "XFAIL: addresses_of_elements_of_slice_or_array_unions" {
