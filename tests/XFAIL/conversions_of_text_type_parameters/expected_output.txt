@@ -11,3 +11,7 @@ Abc from Abc Abc
 abc abc
 #bc #bc
 false false true true
+#bc abc abc x
+true false
+#én één één true
+true same #bc [1 2] [3]

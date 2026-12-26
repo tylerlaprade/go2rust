@@ -2146,6 +2146,7 @@ pub trait GoBytes: Sized {
     fn to_bytes(&self) -> Slice<u8>;
     fn from_go_string(s: GoString) -> Self;
     fn from_bytes(b: Slice<u8>) -> Self;
+    fn convert<U: GoBytes>(&self) -> U;
 }
 
 impl<T: GoUnder<Under: ByteSeq> + Copy> GoBytes for T {
@@ -2170,6 +2171,9 @@ impl<T: GoUnder<Under: ByteSeq> + Copy> GoBytes for T {
     fn from_bytes(b: Slice<u8>) -> Self {
         Self::wrap(ByteSeq::from_bytes(b))
     }
+    fn convert<U: GoBytes>(&self) -> U {
+        ByteSeq::convert(&self.under())
+    }
 }
 
 pub trait ByteSeq: Sized {
@@ -2180,6 +2184,7 @@ pub trait ByteSeq: Sized {
     fn to_bytes(&self) -> Slice<u8>;
     fn from_go_string(s: GoString) -> Self;
     fn from_bytes(b: Slice<u8>) -> Self;
+    fn convert<U: GoBytes>(&self) -> U;
 }
 
 impl ByteSeq for GoString {
@@ -2203,6 +2208,9 @@ impl ByteSeq for GoString {
     }
     fn from_bytes(b: Slice<u8>) -> Self {
         GoString::from_bytes(b.as_slice())
+    }
+    fn convert<U: GoBytes>(&self) -> U {
+        U::from_go_string(*self)
     }
 }
 
@@ -2228,6 +2236,9 @@ impl ByteSeq for Slice<u8> {
     fn from_bytes(b: Slice<u8>) -> Self {
         b
     }
+    fn convert<U: GoBytes>(&self) -> U {
+        U::from_bytes(*self)
+    }
 }
 
 pub trait GoRunes: Sized {
@@ -2236,6 +2247,7 @@ pub trait GoRunes: Sized {
     fn to_runes(&self) -> Slice<i32>;
     fn from_go_string(s: GoString) -> Self;
     fn from_runes(rs: Slice<i32>) -> Self;
+    fn convert<U: GoRunes>(&self) -> U;
 }
 
 impl<T: GoUnder<Under: RuneSeq> + Copy> GoRunes for T {
@@ -2254,6 +2266,9 @@ impl<T: GoUnder<Under: RuneSeq> + Copy> GoRunes for T {
     fn from_runes(rs: Slice<i32>) -> Self {
         Self::wrap(RuneSeq::from_runes(rs))
     }
+    fn convert<U: GoRunes>(&self) -> U {
+        RuneSeq::convert(&self.under())
+    }
 }
 
 pub trait RuneSeq: Sized {
@@ -2262,6 +2277,7 @@ pub trait RuneSeq: Sized {
     fn to_runes(&self) -> Slice<i32>;
     fn from_go_string(s: GoString) -> Self;
     fn from_runes(rs: Slice<i32>) -> Self;
+    fn convert<U: GoRunes>(&self) -> U;
 }
 
 impl RuneSeq for GoString {
@@ -2280,6 +2296,9 @@ impl RuneSeq for GoString {
     fn from_runes(rs: Slice<i32>) -> Self {
         GoString::from_runes(&rs)
     }
+    fn convert<U: GoRunes>(&self) -> U {
+        U::from_go_string(*self)
+    }
 }
 
 impl RuneSeq for Slice<i32> {
@@ -2297,6 +2316,9 @@ impl RuneSeq for Slice<i32> {
     }
     fn from_runes(rs: Slice<i32>) -> Self {
         rs
+    }
+    fn convert<U: GoRunes>(&self) -> U {
+        U::from_runes(*self)
     }
 }
 
