@@ -1,14 +1,65 @@
 //! math's assembly routines, with Go's results.
 
+#[inline]
+pub fn sqrt(x: f64) -> f64 {
+    x.sqrt()
+}
+
+#[inline]
 pub fn archFloor(x: f64) -> f64 {
     x.floor()
 }
+
+#[inline]
 pub fn archCeil(x: f64) -> f64 {
     x.ceil()
 }
+
+#[inline]
 pub fn archTrunc(x: f64) -> f64 {
     x.trunc()
 }
+
+#[inline]
+pub fn Round(x: f64) -> f64 {
+    x.round()
+}
+
+#[inline]
+pub fn RoundToEven(x: f64) -> f64 {
+    x.round_ties_even()
+}
+
+#[inline]
+pub fn FMA(x: f64, y: f64, z: f64) -> f64 {
+    y.mul_add(x, z)
+}
+
+#[inline]
+pub fn Abs(x: f64) -> f64 {
+    x.abs()
+}
+
+#[inline]
+pub fn Float32bits(x: f32) -> u32 {
+    x.to_bits()
+}
+
+#[inline]
+pub fn Float32frombits(bits: u32) -> f32 {
+    f32::from_bits(bits)
+}
+
+#[inline]
+pub fn Float64bits(x: f64) -> u64 {
+    x.to_bits()
+}
+
+#[inline]
+pub fn Float64frombits(bits: u64) -> f64 {
+    f64::from_bits(bits)
+}
+
 #[cfg(target_arch = "aarch64")]
 pub use arm64::{archExp, archExp2, archModf};
 #[cfg(target_arch = "x86_64")]
