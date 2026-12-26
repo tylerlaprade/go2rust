@@ -50,6 +50,7 @@ pub mod methods;
 pub mod net;
 pub mod net_url;
 pub mod math;
+pub mod math_bits;
 pub mod math_rand;
 pub mod math_rand_v2;
 pub mod os;

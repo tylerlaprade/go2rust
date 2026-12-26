@@ -6,6 +6,7 @@ import (
 	"go/constant"
 	"go/token"
 	"go/types"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -30,7 +31,7 @@ func (e *Emitter) funcDecl(d *ast.FuncDecl) string {
 		// and drops it.
 		return ""
 	}
-	if d.Body == nil || panicsWith(d, `"unreachable; must be intrinsicified"`) {
+	if d.Body == nil || panicsWith(d, `"unreachable; must be intrinsicified"`) || isAnInstruction(e.pkg.Path(), d) {
 		return e.nativeFunc(d)
 	}
 	fn := e.facts.Funcs[d]
@@ -93,6 +94,29 @@ func (e *Emitter) isEscapeIntrinsic(d *ast.FuncDecl) bool {
 		return false
 	}
 	return panicsWith(d, `"intrinsic"`)
+}
+
+func isAnInstruction(path string, d *ast.FuncDecl) bool {
+	if d.Recv != nil {
+		return false
+	}
+	switch path {
+	case "math":
+		switch d.Name.Name {
+		case "Abs", "FMA", "Round", "RoundToEven", "sqrt",
+			"Float32bits", "Float32frombits", "Float64bits", "Float64frombits":
+			return true
+		}
+	case "math/bits":
+		switch d.Name.Name {
+		case "Add64", "Mul64", "Sub64",
+			"Len", "Len8", "Len16", "Len32", "Len64",
+			"OnesCount", "OnesCount8", "OnesCount16", "OnesCount32", "OnesCount64",
+			"TrailingZeros", "TrailingZeros8", "TrailingZeros16", "TrailingZeros32", "TrailingZeros64":
+			return true
+		}
+	}
+	return false
 }
 
 func panicsWith(d *ast.FuncDecl, message string) bool {
@@ -1164,7 +1188,7 @@ func (e *Emitter) globalVarSpec(s *ast.ValueSpec, d *ast.GenDecl) string {
 		if value, ok := e.embeddedValue(s, v.Type()); ok {
 			init = "Ptr::new(" + value + ")"
 		}
-		if runtimeVariable(v) {
+		if runtimeVariable(v) || linkedToTheRuntime(d, n.Name) {
 			init = fmt.Sprintf("Ptr::new(gort::native::%s::%s())", nativeModule(e.pkg.Path()), ident(n.Name))
 		}
 		fmt.Fprintf(&b, "pub fn %s() -> Ptr<%s> {\n    static V: std::sync::OnceLock<Ptr<%s>> = std::sync::OnceLock::new();\n    *V.get_or_init(|| %s)\n}\n", ident(n.Name), t, t, init)
@@ -1263,6 +1287,16 @@ func fitsInt64(v constant.Value) bool {
 
 func runtimeVariable(v *types.Var) bool {
 	return v.Pkg().Path() == "os" && v.Name() == "executablePath"
+}
+
+func linkedToTheRuntime(d *ast.GenDecl, name string) bool {
+	if d.Doc == nil {
+		return false
+	}
+	return slices.ContainsFunc(d.Doc.List, func(c *ast.Comment) bool {
+		target, ok := LinknameTarget(c.Text, name)
+		return ok && strings.HasPrefix(target, "runtime.") && target != "runtime.zeroVal"
+	})
 }
 
 func NativePackage(path string) bool {
