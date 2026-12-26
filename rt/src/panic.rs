@@ -1114,6 +1114,9 @@ fn panic_lines(chain: &[(Iface, bool)]) -> Vec<u8> {
 /// status 2.
 fn die() -> ! {
     use std::io::Write;
+    if crate::lines::is_main() {
+        crate::sched::end_the_runtime_s_lock();
+    }
     let running = panics(|s| s.borrow().last().and_then(|p| p.unrecovered.as_ref().map(Unrecovered::runs_go_code)));
     let chain: Vec<_> = panics(|s| s.borrow().iter().map(|p| (p.value.clone(), p.recovered)).collect());
     let caught = Ptr::new(Iface::zero());
