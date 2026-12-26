@@ -6,6 +6,7 @@
 #![allow(clippy::missing_safety_doc)]
 
 /// Every allocation comes from the collector's heap (gc.rs).
+#[cfg(not(test))]
 #[global_allocator]
 static COLLECTED: gc::Collected = gc::Collected;
 

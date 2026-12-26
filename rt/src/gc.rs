@@ -371,6 +371,7 @@ const STARTED: u8 = 2;
 
 #[inline]
 fn new_object(p: *mut c_void) -> *mut u8 {
+    assert!(!cfg!(test), "a test that needs the collector belongs in rt/tests");
     if HELPERS.load(Ordering::Relaxed) == WANTED {
         start_helpers();
     }
