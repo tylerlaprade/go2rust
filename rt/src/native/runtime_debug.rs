@@ -20,7 +20,7 @@ static CRASH_FD: AtomicUsize = AtomicUsize::new(usize::MAX);
 /// number of collections and their total pause, after the pauses and
 /// their end times. The collector keeps no history of its pauses, so
 /// there are none, and the time and the total are 0.
-pub fn readGCStats<D: crate::go::GoUnder<Under = i64> + Zero + Clone + 'static>(pauses: Ptr<Slice<D>>) {
+pub fn readGCStats<D: crate::go::GoUnder<Under = i64> + Zero + Copy + 'static>(pauses: Ptr<Slice<D>>) {
     let n = crate::gc::collections() as i64;
     pauses.store(Slice::from(vec![D::wrap(0), D::wrap(n), D::wrap(0)]))
 }

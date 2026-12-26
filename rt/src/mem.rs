@@ -23,28 +23,21 @@ pub(crate) fn aligned<T>(p: *const T) -> bool {
     (p as usize) & (std::mem::align_of::<T>() - 1) == 0
 }
 
+#[repr(C, packed)]
+struct AtAnyAddress<T>(T);
+
 /// `*p`, at any address (aligned).
 ///
 /// # Safety
 /// `p` points to a live `T`.
 #[inline(always)]
-pub(crate) unsafe fn read_any<T: Clone>(p: *const T) -> T {
-    if aligned(p) {
-        return (*p).clone();
-    }
-    read_unaligned_clone(p)
+pub(crate) unsafe fn read_any<T: Copy>(p: *const T) -> T {
+    (*p.cast::<AtAnyAddress<T>>()).0
 }
 
 /// The unaligned paths are functions of their own, so that the aligned
 /// ones' frames hold no copy of a value, which for a large array would
 /// fill a goroutine's stack in a build without optimizations.
-#[cold]
-#[inline(never)]
-unsafe fn read_unaligned_clone<T: Clone>(p: *const T) -> T {
-    // A bitwise copy, cloned and then forgotten: the value stays at p.
-    (*std::mem::ManuallyDrop::new(std::ptr::read_unaligned(p))).clone()
-}
-
 #[cold]
 #[inline(never)]
 unsafe fn with_unaligned<T, R>(p: *mut T, f: impl FnOnce(&T) -> R) -> R {
@@ -69,12 +62,8 @@ unsafe fn with_mut_unaligned<T, R>(p: *mut T, f: impl FnOnce(&mut T) -> R) -> R 
 /// # Safety
 /// `p` points to a live `T`.
 #[inline(always)]
-pub(crate) unsafe fn write_any<T>(p: *mut T, v: T) {
-    if aligned(p) {
-        *p = v
-    } else {
-        std::ptr::write_unaligned(p, v)
-    }
+pub(crate) unsafe fn write_any<T: Copy>(p: *mut T, v: T) {
+    (*p.cast::<AtAnyAddress<T>>()).0 = v
 }
 
 /// A heap object: one value that pointers can point into.
@@ -325,7 +314,7 @@ impl<T> Ptr<T> {
     #[inline]
     pub fn load(&self) -> T
     where
-        T: Clone,
+        T: Copy,
     {
         let p = self.check();
         unsafe { read_any(p) }
@@ -337,7 +326,7 @@ impl<T> Ptr<T> {
     #[inline]
     pub fn load_receiver(&self, method: &str, typ: &str) -> T
     where
-        T: Clone,
+        T: Copy,
     {
         if self.p.is_null() {
             crate::panic::value_method_nil(method, typ)
@@ -347,7 +336,10 @@ impl<T> Ptr<T> {
 
     /// `*p = v`.
     #[inline]
-    pub fn store(&self, v: T) {
+    pub fn store(&self, v: T)
+    where
+        T: Copy,
+    {
         let p = self.check();
         unsafe { write_any(p, v) }
     }
