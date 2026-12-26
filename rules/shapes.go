@@ -2,6 +2,7 @@ package rules
 
 import (
 	"fmt"
+	"go/ast"
 	"go/types"
 	"hash/fnv"
 	"slices"
@@ -152,6 +153,30 @@ func pointerTo(t types.Type) types.Type {
 	return types.NewPointer(t)
 }
 
+func filledFields(info *types.Info, lit *ast.CompositeLit) []*types.Var {
+	t := core(info.TypeOf(lit))
+	if p, ok := t.(*types.Pointer); ok {
+		t = core(p.Elem())
+	}
+	st, ok := t.(*types.Struct)
+	if !ok {
+		return nil
+	}
+	var fields []*types.Var
+	for i, x := range lit.Elts {
+		if kv, ok := x.(*ast.KeyValueExpr); ok {
+			for f := range st.Fields() {
+				if f.Name() == kv.Key.(*ast.Ident).Name {
+					fields = append(fields, f)
+				}
+			}
+			continue
+		}
+		fields = append(fields, st.Field(i))
+	}
+	return fields
+}
+
 // UsedShapes are the unnamed struct and interface types a package's code
 // uses that have Rust types of their own, by their names' order.
 func UsedShapes(info *types.Info, pkg *types.Package) []types.Type {
@@ -218,6 +243,11 @@ func UsedShapes(info *types.Info, pkg *types.Package) []types.Type {
 			for i := 0; i < t.TypeArgs().Len(); i++ {
 				visit(t.TypeArgs().At(i))
 			}
+			switch t.Underlying().(type) {
+			case *types.Struct, *types.Interface:
+			default:
+				visit(t.Underlying())
+			}
 			if t.Obj().Pkg() == pkg {
 				switch u := t.Underlying().(type) {
 				case *types.Struct:
@@ -246,13 +276,18 @@ func UsedShapes(info *types.Info, pkg *types.Package) []types.Type {
 			}
 		}
 	}
-	for _, tv := range info.Types {
+	for x, tv := range info.Types {
 		// A builtin's operand is no value: the signature go/types
 		// records for one call of it is the type of nothing.
 		if tv.IsBuiltin() || tv.IsType() && declared[tv.Type] {
 			continue
 		}
 		visit(tv.Type)
+		if lit, ok := x.(*ast.CompositeLit); ok {
+			for _, f := range filledFields(info, lit) {
+				visit(f.Type())
+			}
+		}
 	}
 	for _, obj := range info.Defs {
 		if obj != nil && obj.Pkg() == pkg {
