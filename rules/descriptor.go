@@ -467,8 +467,9 @@ func tagLit(st *types.Struct, i int) string {
 // for interfaces, as a named type's (goTypeImpls).
 func (e *Emitter) anonStructDecl(st *types.Struct) string {
 	var b strings.Builder
+	st = openStruct(st)
 	name := anonStruct(st)
-	var tps, bounds, fields, ftypes, cmp, fieldDescs, nameArgs []string
+	var tps, bounds, fields, ftypes, cmp, parts, fieldDescs, nameArgs []string
 	// %T's name, struct { a int; b string }, with each field's type
 	// filled in when the instance is described: braces doubled for
 	// format!, but in the {} for each type.
@@ -482,10 +483,17 @@ func (e *Emitter) anonStructDecl(st *types.Struct) string {
 			ft = fmt.Sprintf("T%d_", i)
 			tps = append(tps, ft)
 			bounds = append(bounds, ft+": GoValue")
+		} else if n := embeddedGeneric(f); n != nil {
+			for arg := range n.TypeArgs().Types() {
+				tp := arg.(*types.TypeParam)
+				tps = append(tps, tparamName(tp))
+				bounds = append(bounds, tparamName(tp)+": "+e.bound(tp))
+			}
 		}
 		ftypes = append(ftypes, ft)
 		fi := fieldIdent(st, i)
 		fields = append(fields, fi)
+		parts = append(parts, fi+": "+ft)
 		if f.Name() != "_" {
 			cmp = append(cmp, fi+": "+ft)
 		}
@@ -524,15 +532,15 @@ func (e *Emitter) anonStructDecl(st *types.Struct) string {
 	// incomparable; any other field's type decides for each instance.
 	compare := " compare { " + strings.Join(cmp, ", ") + " }"
 	for i := 0; i < st.NumFields(); i++ {
-		if fixedField(st, i) && !types.Comparable(st.Field(i).Type()) {
+		if fixedField(st, i) && !comparableShape(st.Field(i).Type()) {
 			compare = ""
 		}
 	}
-	parts := ""
+	zeros := " { " + strings.Join(fields, ", ") + " }"
 	if len(tps) > 0 {
-		parts = " parts"
+		zeros = " parts { " + strings.Join(parts, ", ") + " }"
 	}
-	fmt.Fprintf(&b, "go_struct!(%s%s { %s }%s);\n", self, parts, strings.Join(fields, ", "), compare)
+	fmt.Fprintf(&b, "go_struct!(%s%s%s);\n", self, zeros, compare)
 	var tables [2]string
 	var wrappers strings.Builder
 	for k, ptr := range []string{"", "*"} {
@@ -555,7 +563,7 @@ func (e *Emitter) anonStructDecl(st *types.Struct) string {
 				continue
 			}
 			if !fixedField(st, sel.Index()[0]) {
-				return unsupported("a method promoted through an embedded type declared in a function or generic", st)
+				return unsupported("a method promoted through an embedded type declared in a function", st)
 			}
 			wname := wrapperName(name, ptr, methodIdent(sel.Obj().(*types.Func), set))
 			w, sig := e.methodWrapper(sel, wname, rustSelf, tparams)
