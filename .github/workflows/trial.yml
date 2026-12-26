@@ -1,0 +1,44 @@
+name: Math with Rust's own functions trial
+on:
+  push:
+    branches: [trial-own-math]
+jobs:
+  math:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest, macos-15-intel]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/rules-setup
+      - name: Programs
+        shell: bash {0}
+        run: |
+          W=$RUNNER_TEMP; T=$(go env GOOS)/$(go env GOARCH)
+          go build -o $W/tr ./cmd/go2rust-rules
+          mkdir $W/asm; git archive 1a6f09d9a rt | tar x -C $W/asm
+          mkdir $W/own; cp -r rt $W/own/
+          mkdir $W/swapped; cp -r rt $W/swapped/; perl -pi -e 's/^    y\.mul_add\(x, z\)$/    x.mul_add(y, z)/' $W/swapped/rt/src/native/math.rs
+          for n in rawbits constants intrinsics ray nbody; do
+            (cd trial/$n && go build -o $W/$n-go .)
+            for side in asm own swapped; do
+              [ $side = swapped ] && case $n in intrinsics|ray|nbody) continue;; esac
+              $W/tr -runtime $W/$side/rt -cache $W/cache-$side -targets $T trial/$n $W/out-$side/$n
+              (cd $W/out-$side/$n && CARGO_TARGET_DIR=$W/t cargo build -q --release > $W/log 2>&1) || tail -30 $W/log
+              cp $W/t/release/$n $W/$n-$side
+            done
+          done
+          for n in rawbits constants; do
+            $W/$n-go > $W/want
+            for side in asm own swapped; do
+              if $W/$n-$side | cmp -s - $W/want; then echo "RESULT $n $side same"; else echo "RESULT $n $side differs"; diff $W/want <($W/$n-$side) | cut -c1-1200; fi
+            done
+          done
+          grep -m1 'model name' /proc/cpuinfo || sysctl -n machdep.cpu.brand_string
+          for i in 1 2 3; do for n in ray nbody; do for p in go asm own; do echo "RESULT $n $p $($W/$n-$p 2>&1 >/dev/null | tail -1)"; done; done; done
+          paste <($W/intrinsics-go) <($W/intrinsics-asm) <($W/intrinsics-own) | sed 's/^/RESULT /'
