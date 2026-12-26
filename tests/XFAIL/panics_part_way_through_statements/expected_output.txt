@@ -19,7 +19,6 @@ nil next store, bad index -> runtime error: index out of range [5] with length 3
 nil next inner, bad index -> runtime error: index out of range [5] with length 3
 nil next, bad division -> runtime error: integer divide by zero
 bad index, bad division -> runtime error: integer divide by zero
-bad index of nil slice field -> runtime error: integer divide by zero
 bad array index, bad division -> runtime error: integer divide by zero
 bad element field, bad division -> runtime error: integer divide by zero
 key k

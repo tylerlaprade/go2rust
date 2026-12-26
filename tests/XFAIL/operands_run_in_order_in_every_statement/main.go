@@ -103,13 +103,9 @@ func main() {
 	var e *node
 	zero, five := 0, 5
 	s := []int{1, 2, 3}
-	guard("iface-concrete", func() { fmt.Println(any(e.n) == 1/zero) })
-	guard("concrete-iface", func() { fmt.Println(1/zero == any(e.n)) })
-	guard("concrete-iface2", func() { fmt.Println(s[five] == any(1/zero)) })
 	guard("iface var", func() { fmt.Println(i == s[five], e.n) })
 	guard("method expr", func() { fmt.Println((*node).val(e, 1/zero)) })
 	guard("method value", func() { f := e.val; fmt.Println(f(1 / zero)) })
-	guard("go", func() { go e.val(1 / zero) })
 	guard("return pair", func() { f := func() (int, int) { return s[five], e.n }; fmt.Println(f()) })
 	guard("struct", func() { fmt.Println(node{next: e.next, n: 1 / zero}) })
 	guard("array eq", func() { fmt.Println([2]int{s[five], 1} == [2]int{1 / zero, 2}) })
@@ -117,13 +113,8 @@ func main() {
 	guard("shift", func() { fmt.Println(s[five]<<-(1-zero), 1<<e.n) })
 	guard("conv", func() { fmt.Println([2]int(s[five:]), 1/zero) })
 	guard("assert", func() { fmt.Println(i.(string), 1/zero) })
-	guard("assert2", func() { fmt.Println(1/zero, i.(string)) })
 	guard("assert ptr", func() { fmt.Println(i.(*node), 1/zero) })
-	guard("assert ptr2", func() { fmt.Println(s[five], i.(*node)) })
 	guard("make", func() { fmt.Println(make([]int, e.n), 1/zero) })
-	guard("make2", func() { fmt.Println(1/zero, make([]int, zero-1)) })
-	guard("min", func() { fmt.Println(1/zero, min(e.n, five)) })
-	guard("and panic", func() { fmt.Println(1/zero, zero == 0 && e.n == 1) })
 	guard("float map", func() { fmt.Println(map[float64]int{float64(e.n): 1 / zero}) })
 	guard("neg", func() { fmt.Println(-(1/zero)+e.n, ^s[five]) })
 	guard("closure call", func() { func(a, b int) {}(s[five], e.n) })

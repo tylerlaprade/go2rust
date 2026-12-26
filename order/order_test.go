@@ -154,9 +154,9 @@ B:
 			[]string{"f := func() int {", "set1 := set()", "return g[0] + set1", "}", "_ = f"},
 		},
 		{
-			"a len after an index moves before the index's panic",
+			"a len after an index stays, though the index can panic first",
 			`s := []int{}; fmt.Println(s[0], len(s[1:]))`,
-			[]string{"s := []int{}", "value1 := s[1:]", "fmt.Println(s[0], len(value1))"},
+			[]string{"s := []int{}", "fmt.Println(s[0], len(s[1:]))"},
 		},
 		{
 			"a map literal's value runs before its key is read",
@@ -169,19 +169,19 @@ B:
 			[]string{"cond1 := flag", "if cond1 {", "set1 := set()", "cond1 = *q+set1 == 0", "}", "b := cond1", "_ = b"},
 		},
 		{
-			"a pointer's nil check comes before the index in its array",
+			"an index in a pointer's array stays, though it can panic before the nil check",
 			`s := []int{}; var p *struct{ a [2]int }; fmt.Println(p.a[s[0]])`,
-			[]string{"s := []int{}", "var p *struct{ a [2]int }", "a1 := &p.a", "fmt.Println((*a1)[s[0]])"},
+			[]string{"s := []int{}", "var p *struct{ a [2]int }", "fmt.Println(p.a[s[0]])"},
 		},
 		{
-			"an interface comparison runs its right operand first",
+			"an interface comparison's operands stay, though the left can panic first",
 			`s := []int{}; fmt.Println(any(*q) == any(s[0]))`,
-			[]string{"s := []int{}", "value1 := s[0]", "fmt.Println(any(*q) == any(value1))"},
+			[]string{"s := []int{}", "fmt.Println(any(*q) == any(s[0]))"},
 		},
 		{
-			"a swap reads the first value first",
+			"a swap stays, though either index can panic first",
 			`s := []int{}; s[0], s[1] = s[1], s[0]`,
-			[]string{"s := []int{}", "value1 := s[0]", "s[0], s[1] = s[1], value1"},
+			[]string{"s := []int{}", "s[0], s[1] = s[1], s[0]"},
 		},
 		{
 			"an assignment that a later one's panic follows is made first",

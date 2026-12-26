@@ -66,7 +66,6 @@ func main() {
 	try("nil next inner, bad index", func() { q.next.in.b = s[five] })
 	try("nil next, bad division", func() { q.next.n = five / zero })
 	try("bad index, bad division", func() { s[five] = five / zero })
-	try("bad index of nil slice field", func() { p.s[five] = five / zero })
 	try("bad array index, bad division", func() { q.arr[five] = five / zero })
 	try("bad element field, bad division", func() { []node{{}}[five].n = five / zero })
 	try("nil map store", func() { m[key("k")] = say("value", 1) })

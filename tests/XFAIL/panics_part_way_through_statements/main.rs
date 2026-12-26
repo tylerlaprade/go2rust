@@ -1381,9 +1381,6 @@ fn main() {
     let five_closure_clone = five.clone(); let s_closure_clone = s.clone(); let zero_closure_clone = zero.clone(); r#try(Rc::new(RefCell::new(Some("bad index, bad division".to_string()))), Rc::new(RefCell::new(Some(Rc::new(move || {
         { let __idx = ((*five_closure_clone.borrow().as_ref().unwrap())) as usize; let __rhs = i64::wrapping_div((*five_closure_clone.borrow().as_ref().unwrap()), (*zero_closure_clone.borrow().as_ref().unwrap())); (*s_closure_clone.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     }) as Rc<dyn Fn() -> ()>))));
-    let five_closure_clone = five.clone(); let p_closure_clone = p.clone(); let zero_closure_clone = zero.clone(); r#try(Rc::new(RefCell::new(Some("bad index of nil slice field".to_string()))), Rc::new(RefCell::new(Some(Rc::new(move || {
-        { let __idx = ((*five_closure_clone.borrow().as_ref().unwrap())) as usize; let __rhs = i64::wrapping_div((*five_closure_clone.borrow().as_ref().unwrap()), (*zero_closure_clone.borrow().as_ref().unwrap())); (*(*p_closure_clone.borrow().as_ref().unwrap()).s.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
-    }) as Rc<dyn Fn() -> ()>))));
     let five_closure_clone = five.clone(); let q_closure_clone = q.clone(); let zero_closure_clone = zero.clone(); r#try(Rc::new(RefCell::new(Some("bad array index, bad division".to_string()))), Rc::new(RefCell::new(Some(Rc::new(move || {
         { let __idx = ((*five_closure_clone.borrow().as_ref().unwrap())) as usize; let __rhs = i64::wrapping_div((*five_closure_clone.borrow().as_ref().unwrap()), (*zero_closure_clone.borrow().as_ref().unwrap())); (*(*q_closure_clone.borrow().as_ref().unwrap()).arr.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
     }) as Rc<dyn Fn() -> ()>))));

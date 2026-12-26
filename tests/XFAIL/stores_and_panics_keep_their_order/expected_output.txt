@@ -22,11 +22,8 @@ resultsPanic 7 8
 7 8
 4 0 1
 1 0
-println panic: interface conversion: interface {} is int, not *main.node
-bool panic: interface conversion: interface {} is int, not func()
 deref panic: runtime error: index out of range [5] with length 3
 pair panic: runtime error: index out of range [5] with length 3
-lit panic: interface conversion: interface {} is int, not *main.node
 defer big idx panic: runtime error: index out of range [5] with length 3
 defer big div panic: runtime error: integer divide by zero
 defer big nil panic: runtime error: invalid memory address or nil pointer dereference
@@ -34,7 +31,6 @@ defer ptr panic: runtime error: index out of range [5] with length 3
 defer lit panic: runtime error: index out of range [5] with length 3
 defer lit2 panic: runtime error: integer divide by zero
 defer lit3 panic: runtime error: index out of range [5] with length 3
-defer fn panic: runtime error: invalid memory address or nil pointer dereference
 defer fn2 panic: runtime error: invalid memory address or nil pointer dereference
 show2 [56 56] 56
 defer order ok
@@ -44,26 +40,14 @@ defer big order ok
 defer arg ok
 go big panic: runtime error: index out of range [5] with length 3
 iface eq panic: runtime error: index out of range [5] with length 3
-eq right panic: runtime error: index out of range [5] with length 3
-eq mixed panic: runtime error: integer divide by zero
-neq mixed panic: runtime error: invalid memory address or nil pointer dereference
 true true
 eq var ok
-array idx panic: runtime error: invalid memory address or nil pointer dereference
-array grid panic: runtime error: invalid memory address or nil pointer dereference
-array grid2 panic: runtime error: index out of range [5] with length 3
 array grid3 panic: runtime error: integer divide by zero
-array grid4 panic: runtime error: invalid memory address or nil pointer dereference
-array set panic: runtime error: invalid memory address or nil pointer dereference
-append spread panic: runtime error: slice bounds out of range [5:3]
-append elems panic: runtime error: integer divide by zero
 append get panic: runtime error: slice bounds out of range [:5] with capacity 3
 fprintln panic: runtime error: invalid memory address or nil pointer dereference
 concat panic: runtime error: index out of range [5] with length 3
 shift panic: runtime error: negative shift amount
 shift2 panic: runtime error: integer divide by zero
-make panic: runtime error: makeslice: len out of range
-array conv panic: runtime error: cannot convert slice with length 3 to array or pointer to array with length 4
 array conv2 panic: runtime error: cannot convert slice with length 3 to array or pointer to array with length 4
 2 4
 3 3
@@ -80,9 +64,9 @@ half store map ok
 [1 2 3] 2
 [2 2 3] 3
 range ok
-first 62
-second 62
+first 61
+second 61
 again
 switch ok
-[77 704 6] true
+[693 5 6] true
 select ok

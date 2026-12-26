@@ -645,7 +645,7 @@ func (s *scan) after(st *step) sequence {
 // none: gc evaluates its value first.
 func (s *scan) entry(slot *ast.Expr) *step {
 	st := s.step(slot, s.p.info.TypeOf(*slot))
-	st.effect, st.fault = true, distinct
+	st.effect, st.faults = true, true
 	st.hold = func(pre *[]ast.Stmt) { s.p.holdAddress(slot, pre) }
 	return st
 }
@@ -675,16 +675,11 @@ func (s *scan) update(slot, by *ast.Expr, tok token.Token, hold func(pre *[]ast.
 		v = s.expr(by, nil)
 		t, _ := underCore(p.info.TypeOf(*slot)).(*types.Basic)
 		n, _ := underCore(p.info.TypeOf(*by)).(*types.Basic)
-		f := never
-		switch {
-		case p.info.Types[*by].Value != nil:
-		case divides && (t == nil || t.Info()&types.IsInteger != 0):
-			f = divide
-		case (tok == token.SHL_ASSIGN || tok == token.SHR_ASSIGN) && (n == nil || n.Info()&types.IsUnsigned == 0):
-			f = distinct
-		}
-		if f != never {
-			op = s.after(&step{fault: f})
+		integer := t == nil || t.Info()&types.IsInteger != 0
+		signed := n == nil || n.Info()&types.IsUnsigned == 0
+		shifts := tok == token.SHL_ASSIGN || tok == token.SHR_ASSIGN
+		if p.info.Types[*by].Value == nil && (divides && integer || shifts && signed) {
+			op = s.after(&step{faults: true})
 		}
 	}
 	last := s.after(reached)

@@ -10391,6 +10391,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/offsetof_generic_fields"
 }
 
+@test "XFAIL: operands_copied_before_a_later_call" {
+    run_xfail_test "tests/XFAIL/operands_copied_before_a_later_call"
+}
+
 @test "XFAIL: operands_read_in_gc_order" {
     run_xfail_test "tests/XFAIL/operands_read_in_gc_order"
 }

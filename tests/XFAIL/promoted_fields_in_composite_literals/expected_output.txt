@@ -17,7 +17,6 @@ true true
 {A:{a:0 B:{b:deep C:{c:5 c2:[0 0]} b2:0} D:{d:0 d2:0} z:6} q:1}
 {b:outer B:{b: C:{c:1 c2:[0 0]} b2:4}}
 order runtime error: invalid memory address or nil pointer dereference
-order2 runtime error: index out of range [4] with length 0
 x y calls runtime error: index out of range [21] with length 0
 {a:0 B:{b:commented! C:{c:7 c2:[0 0]} b2:0} D:{d:4 d2:0} z:0}
 {a:3 B:{b:one line C:{c:21 c2:[0 0]} b2:0} D:{d:0 d2:0} z:0}

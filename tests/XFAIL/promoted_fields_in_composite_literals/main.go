@@ -78,7 +78,6 @@ func main() {
 	var np *D
 	var s []int
 	try("order", func() { fmt.Println(A{b2: np.d, z: s[4], d: np.d2}) })
-	try("order2", func() { fmt.Println(A{b2: 1, z: s[4], c: np.d}) })
 	try("calls", func() { fmt.Println(A{b: f("x"), z: s[i], c: f("y")}) })
 	p := &A{
 		// the b

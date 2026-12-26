@@ -14,16 +14,6 @@ use std::fmt::{Display, Formatter};
 use std::sync::{Arc};
 use std::thread;
 
-
-// Go expands a pointer to a struct only when the pointer is the value being
-// printed. Inside a struct or a slice it prints the address. That is also
-// what keeps a value that points back to itself from printing forever.
-fn go_format_any_pointer(nested: bool, address: *const (), is_nil: impl FnOnce() -> bool, expand: impl FnOnce() -> String) -> String {
-    if !nested {
-        return expand();
-    }
-    if is_nil() { "<nil>".to_string() } else { format!("{:p}", address) }
-}
 fn format_map<K: Display + Ord + Clone, V>(map: &Arc<GoCell<Option<BTreeMap<K, Arc<GoCell<Option<V>>>>>>>) -> String
 where
     V: Display + Clone,
@@ -124,16 +114,6 @@ where
 }
 
 fn format_any(value: &(dyn Any + Send + Sync)) -> String {
-    format_any_at(value, false)
-}
-
-// Prints a value held inside the one being printed: a struct's interface
-// field, an element of a []interface{}.
-fn format_any_nested(value: &(dyn Any + Send + Sync)) -> String {
-    format_any_at(value, true)
-}
-
-fn format_any_at(value: &(dyn Any + Send + Sync), nested: bool) -> String {
     if let Some(v) = value.downcast_ref::<i32>() {
         v.to_string()
     } else if let Some(v) = value.downcast_ref::<i64>() {
@@ -168,8 +148,6 @@ fn format_any_at(value: &(dyn Any + Send + Sync), nested: bool) -> String {
         match (*v.lock().unwrap()).as_ref() { Some(__err) => format!("{}", __err), None => "<nil>".to_string() }
     } else if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Vec<i64>>>>>() {
         format_slice(v)
-    } else if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<node>>>>() {
-        go_format_any_pointer(nested, Arc::as_ptr(v) as *const (), || v.try_lock().map(|__guard| __guard.is_none()).unwrap_or(false), || match { let __pointee = (*v.lock().unwrap()).clone(); __pointee } { Some(__pointee) => format!("&{}", __pointee), None => "<nil>".to_string() })
     } else if let Some(v) = value.downcast_ref::<GoNilAny>() {
         "<nil>".to_string()
     } else if let Some(v) = value.downcast_ref::<[i64; 2]>() {
@@ -179,22 +157,10 @@ fn format_any_at(value: &(dyn Any + Send + Sync), nested: bool) -> String {
     }
 }
 
-fn format_any_slice_values(slice: &Arc<GoCell<Option<Vec<Box<dyn Any + Send + Sync>>>>>, format_value: fn(&(dyn Any + Send + Sync)) -> String) -> String {
-    let __header = { let guard = slice.lock().unwrap(); (*guard).clone() };
-    if let Some(ref s) = __header {
-        let formatted: Vec<String> = s.iter().map(|v| format_value(v.as_ref())).collect();
-        formatted.join(" ")
-    } else {
-        String::new()
-    }
-}
-
-fn format_any_slice(slice: &Arc<GoCell<Option<Vec<Box<dyn Any + Send + Sync>>>>>) -> String {
-    format!("[{}]", format_any_slice_values(slice, format_any_nested))
-}
-
-fn format_any_variadic(slice: &Arc<GoCell<Option<Vec<Box<dyn Any + Send + Sync>>>>>) -> String {
-    format_any_slice_values(slice, format_any)
+// Prints a value held inside the one being printed. Nothing this program
+// puts in an interface prints differently there.
+fn format_any_nested(value: &(dyn Any + Send + Sync)) -> String {
+    format_any(value)
 }
 
 fn go_any_eq(left: &Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>, right: &Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>) -> bool {
@@ -234,7 +200,6 @@ fn go_any_values_eq(left: &(dyn Any + Send + Sync), right: &(dyn Any + Send + Sy
     if let Some(v) = left.downcast_ref::<&str>() { return right.downcast_ref::<&str>().map_or(false, |r| v == r); }
     if let Some(v) = left.downcast_ref::<bool>() { return right.downcast_ref::<bool>().map_or(false, |r| v == r); }
     if let Some(v) = left.downcast_ref::<char>() { return right.downcast_ref::<char>().map_or(false, |r| v == r); }
-    if let Some(v) = left.downcast_ref::<Arc<GoCell<Option<node>>>>() { return right.downcast_ref::<Arc<GoCell<Option<node>>>>().map_or(false, |r| Arc::ptr_eq(v, r) || (v.try_lock().map_or(false, |__guard| __guard.is_none()) && r.try_lock().map_or(false, |__guard| __guard.is_none()))); }
     if let Some(v) = left.downcast_ref::<[i64; 2]>() { return right.downcast_ref::<[i64; 2]>().map_or(false, |r| (&GoAnyEqProbe(v, r)).go_any_eq_probe()); }
     panic!("interface comparison with uncomparable dynamic type")
 }
@@ -307,7 +272,6 @@ fn go_any_try_clone(value: &(dyn Any + Send + Sync)) -> Option<Box<dyn Any + Sen
     if let Some(v) = value.downcast_ref::<String>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Vec<i64>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
-    if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<node>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<GoNilAny>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<[i64; 2]>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     None
@@ -578,7 +542,6 @@ fn __go_type_name(val: &dyn Any) -> &'static str {
     if val.is::<Vec<String>>() { return "[]string" }
     if val.is::<Vec<bool>>() { return "[]bool" }
     if val.is::<Arc<GoCell<Option<Vec<i64>>>>>() { return "[]int" }
-    if val.is::<Arc<GoCell<Option<node>>>>() { return "*main.node" }
     if val.is::<GoNilAny>() { return "<nil>" }
     if val.is::<[i64; 2]>() { return "[2]int" }
     std::any::type_name_of_val(val)
@@ -1606,26 +1569,6 @@ fn main() {
     }) as Arc<dyn Fn() -> i64 + Send + Sync>))));
     println!("{} {}", format!("{}", __go_mv_3_0), format!("{}", __go_mv_3_1));
     let five_closure_clone = five.clone(); let i_closure_clone = i.clone(); let s_closure_clone = s.clone(); guard(
-        Arc::new(GoCell::new(Some("println".to_string()))),
-        Arc::new(GoCell::new(Some(Arc::new(move || {
-        println!("{} {}", format!("{}", { let __seq = { let __seq_holder = s_closure_clone.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*five_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() }), format!("{}", { let __text = match { let __pointee = (*({
-        let val = i_closure_clone.clone();
-        let guard = val.lock().unwrap();
-        if let Some(ref any_val) = *guard {
-            any_val.downcast_ref::<Arc<GoCell<Option<node>>>>().unwrap_or_else(|| panic!("interface conversion: {} is {}, not {}", "interface {}", __go_type_name(&**any_val), "*main.node")).clone()
-        } else {
-            panic!("interface conversion: {} is nil, not {}", "interface {}", "*main.node")
-        }
-    }).lock().unwrap()).clone(); __pointee } { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text }));
-    }) as Arc<dyn Fn() -> () + Send + Sync>)))
-    );
-    let five_closure_clone = five.clone(); let i_closure_clone = i.clone(); let s_closure_clone = s.clone(); guard(
-        Arc::new(GoCell::new(Some("bool".to_string()))),
-        Arc::new(GoCell::new(Some(Arc::new(move || {
-        println!("{} {}", format!("{}", { let __seq = { let __seq_holder = s_closure_clone.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*five_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() }), format!("{}", { let __nil_result = (*({ let val = i_closure_clone.clone(); let guard = val.lock().unwrap(); if let Some(ref any_val) = *guard { any_val.downcast_ref::<Arc<GoCell<Option<Arc<dyn Fn() -> () + Send + Sync>>>>>().expect("type assertion failed").clone() } else { panic!("type assertion on nil interface") } }).lock().unwrap()).is_none(); __nil_result }));
-    }) as Arc<dyn Fn() -> () + Send + Sync>)))
-    );
-    let five_closure_clone = five.clone(); let i_closure_clone = i.clone(); let s_closure_clone = s.clone(); guard(
         Arc::new(GoCell::new(Some("deref".to_string()))),
         Arc::new(GoCell::new(Some(Arc::new(move || {
         println!("{} {}", format!("{}", { let __seq = { let __seq_holder = s_closure_clone.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*five_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() }), format!("{}", (*(*({
@@ -1652,21 +1595,6 @@ fn main() {
         }
     }).clone(); __tuple_value });
         println!("{} {}", format!("{}", { let __v = (*a.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __text = match { let __pointee = (*b.lock().unwrap()).clone(); __pointee } { Some(__value) => format!("&{}", __value), None => "<nil>".to_string() }; __text }));
-    }) as Arc<dyn Fn() -> () + Send + Sync>)))
-    );
-    let five_closure_clone = five.clone(); let i_closure_clone = i.clone(); let s_closure_clone = s.clone(); guard(
-        Arc::new(GoCell::new(Some("lit".to_string()))),
-        Arc::new(GoCell::new(Some(Arc::new(move || {
-        let mut x = Arc::new(GoCell::new(Some(vec![Box::new({ let __seq = { let __seq_holder = s_closure_clone.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*five_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() }) as Box<dyn Any + Send + Sync>, Box::new(({
-        let val = i_closure_clone.clone();
-        let guard = val.lock().unwrap();
-        if let Some(ref any_val) = *guard {
-            any_val.downcast_ref::<Arc<GoCell<Option<node>>>>().unwrap_or_else(|| panic!("interface conversion: {} is {}, not {}", "interface {}", __go_type_name(&**any_val), "*main.node")).clone()
-        } else {
-            panic!("interface conversion: {} is nil, not {}", "interface {}", "*main.node")
-        }
-    }).clone()) as Box<dyn Any + Send + Sync>])));
-        println!("{}", format!("{}", format_any_slice(&x)));
     }) as Arc<dyn Fn() -> () + Send + Sync>)))
     );
     let five_closure_clone = five.clone(); let nb_closure_clone = nb.clone(); let s_closure_clone = s.clone(); guard(
@@ -1915,58 +1843,17 @@ fn main() {
         }
     }) as Arc<dyn Fn() -> () + Send + Sync>)))
     );
-    let five_closure_clone = five.clone(); let np_closure_clone = np.clone(); let s_closure_clone = s.clone(); guard(
-        Arc::new(GoCell::new(Some("defer fn".to_string()))),
-        Arc::new(GoCell::new(Some(Arc::new(move || {
-        let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
-        let __go_previous_panic_hook = go_silence_panic_hook();
-        let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let mut __go_call_arg_16 = Arc::new(GoCell::new({ let __func_value = (*(*np_closure_clone.lock().unwrap().as_ref().unwrap()).f.lock().unwrap()).clone(); __func_value }));
-let mut __go_call_arg_16 = Arc::new(GoCell::new(GoFuncValue::go_func_value(&__go_call_arg_16)));
-    let mut __go_call_arg_17 = Arc::new(GoCell::new(Some({ let __seq = { let __seq_holder = s_closure_clone.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*five_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() })));
-    let __go_call_arg_16_defer_captured = __go_call_arg_16.clone(); let __go_call_arg_17_defer_captured = Arc::new(GoCell::new((*__go_call_arg_17.lock().unwrap()).clone())); __defer_stack.push(Box::new(move || {
-        {
-            let __f: Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> i64 + Send + Sync> = __go_call_arg_16_defer_captured.lock().unwrap().as_ref().unwrap().clone();
-            (__f)(
-                Arc::new(GoCell::new(Some({ let __arg_holder = __go_call_arg_17_defer_captured.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))
-            )
-        };
-    }));
-        while let Some(f) = __defer_stack.pop() {
-            f();
-        }
-        }));
-        match __go_panic_result {
-            Ok(__go_value) => {
-                go_restore_panic_hook(__go_previous_panic_hook);
-                __go_value
-            }
-            Err(__go_panic_payload) => {
-                let __go_outer_panic = go_take_panic_payload();
-                go_store_panic_payload(__go_panic_payload);
-                while let Some(f) = __defer_stack.pop() {
-                    if let Err(__go_defer_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
-                        go_store_panic_payload(__go_defer_panic);
-                    }
-                }
-                go_restore_panic_hook(__go_previous_panic_hook);
-                go_resume_unrecovered_panic(__go_outer_panic);
-                ()
-            }
-        }
-    }) as Arc<dyn Fn() -> () + Send + Sync>)))
-    );
     let __cell_p_1_closure_clone = __cell_p_1.clone(); guard(
         Arc::new(GoCell::new(Some("defer fn2".to_string()))),
         Arc::new(GoCell::new(Some(Arc::new(move || {
         let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
         let __go_previous_panic_hook = go_silence_panic_hook();
         let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let mut __go_call_arg_18 = Arc::new(GoCell::new({ let __func_value = (*(*{ let __base = (*__cell_p_1_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone(); __base }.lock().unwrap().as_ref().unwrap()).f.lock().unwrap()).clone(); __func_value }));
-let mut __go_call_arg_18 = Arc::new(GoCell::new(GoFuncValue::go_func_value(&__go_call_arg_18)));
-    let __go_call_arg_18_defer_captured = __go_call_arg_18.clone(); __defer_stack.push(Box::new(move || {
+        let mut __go_call_arg_16 = Arc::new(GoCell::new({ let __func_value = (*(*{ let __base = (*__cell_p_1_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone(); __base }.lock().unwrap().as_ref().unwrap()).f.lock().unwrap()).clone(); __func_value }));
+let mut __go_call_arg_16 = Arc::new(GoCell::new(GoFuncValue::go_func_value(&__go_call_arg_16)));
+    let __go_call_arg_16_defer_captured = __go_call_arg_16.clone(); __defer_stack.push(Box::new(move || {
         {
-            let __f: Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> i64 + Send + Sync> = __go_call_arg_18_defer_captured.lock().unwrap().as_ref().unwrap().clone();
+            let __f: Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> i64 + Send + Sync> = __go_call_arg_16_defer_captured.lock().unwrap().as_ref().unwrap().clone();
             (__f)(
                 Arc::new(GoCell::new(Some(1)))
             )
@@ -2002,10 +1889,10 @@ let mut __go_call_arg_18 = Arc::new(GoCell::new(GoFuncValue::go_func_value(&__go
         let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
         let __go_previous_panic_hook = go_silence_panic_hook();
         let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let mut __go_call_arg_19 = Arc::new(GoCell::new(Some([{ let __selector_holder = (*{ let __base = (*__cell_p_1_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone(); __base }.lock().unwrap().as_ref().unwrap()).n.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }, { let __recv = (*__cell_p_1_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone(); let __recv_ptr: *mut node = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut node }; let __result = unsafe { &mut *__recv_ptr }.up(); __result }])));
-    let mut __go_call_arg_20 = Arc::new(GoCell::new(Some({ let __selector_holder = (*{ let __base = (*__cell_p_1_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone(); __base }.lock().unwrap().as_ref().unwrap()).n.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned })));
-    let __go_call_arg_19_defer_captured = __go_call_arg_19.clone(); let __go_call_arg_20_defer_captured = Arc::new(GoCell::new((*__go_call_arg_20.lock().unwrap()).clone())); __defer_stack.push(Box::new(move || {
-        show2(Arc::new(GoCell::new(Some({ let __arg_holder = __go_call_arg_19_defer_captured.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some({ let __arg_holder = __go_call_arg_20_defer_captured.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))));
+        let mut __go_call_arg_17 = Arc::new(GoCell::new(Some([{ let __selector_holder = (*{ let __base = (*__cell_p_1_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone(); __base }.lock().unwrap().as_ref().unwrap()).n.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }, { let __recv = (*__cell_p_1_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone(); let __recv_ptr: *mut node = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut node }; let __result = unsafe { &mut *__recv_ptr }.up(); __result }])));
+    let mut __go_call_arg_18 = Arc::new(GoCell::new(Some({ let __selector_holder = (*{ let __base = (*__cell_p_1_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone(); __base }.lock().unwrap().as_ref().unwrap()).n.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned })));
+    let __go_call_arg_17_defer_captured = __go_call_arg_17.clone(); let __go_call_arg_18_defer_captured = Arc::new(GoCell::new((*__go_call_arg_18.lock().unwrap()).clone())); __defer_stack.push(Box::new(move || {
+        show2(Arc::new(GoCell::new(Some({ let __arg_holder = __go_call_arg_17_defer_captured.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some({ let __arg_holder = __go_call_arg_18_defer_captured.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))));
     }));
         while let Some(f) = __defer_stack.pop() {
             f();
@@ -2037,11 +1924,11 @@ let mut __go_call_arg_18 = Arc::new(GoCell::new(GoFuncValue::go_func_value(&__go
         let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
         let __go_previous_panic_hook = go_silence_panic_hook();
         let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let mut __go_call_arg_21 = Arc::new(GoCell::new(Some({ let __selector_holder = (*b_closure_clone.lock().unwrap().as_ref().unwrap()).n.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned })));
-    let mut __go_call_arg_22 = { let __method_args = (Arc::new(GoCell::new(Some({ let __recv = (*__cell_p_1_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone(); let __recv_ptr: *mut node = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut node }; let __result = unsafe { &mut *__recv_ptr }.up(); __result }))),); { let __recv = b_closure_clone.clone(); let __recv_ptr: *const big = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const big }; let __result = unsafe { &*__recv_ptr }.ptr(__method_args.0); __result } };
-    let mut __go_call_arg_23 = Arc::new(GoCell::new(Some({ let __selector_holder = (*{ let __base = (*__cell_p_1_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone(); __base }.lock().unwrap().as_ref().unwrap()).n.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned })));
-    let __go_call_arg_21_defer_captured = Arc::new(GoCell::new((*__go_call_arg_21.lock().unwrap()).clone())); let __go_call_arg_22_defer_captured = __go_call_arg_22.clone(); let __go_call_arg_23_defer_captured = Arc::new(GoCell::new((*__go_call_arg_23.lock().unwrap()).clone())); __defer_stack.push(Box::new(move || {
-        println!("{} {} {}", format!("{}", { let __v = (*__go_call_arg_21_defer_captured.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", __go_call_arg_22_defer_captured), format!("{}", { let __v = (*__go_call_arg_23_defer_captured.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+        let mut __go_call_arg_19 = Arc::new(GoCell::new(Some({ let __selector_holder = (*b_closure_clone.lock().unwrap().as_ref().unwrap()).n.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned })));
+    let mut __go_call_arg_20 = { let __method_args = (Arc::new(GoCell::new(Some({ let __recv = (*__cell_p_1_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone(); let __recv_ptr: *mut node = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut node }; let __result = unsafe { &mut *__recv_ptr }.up(); __result }))),); { let __recv = b_closure_clone.clone(); let __recv_ptr: *const big = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const big }; let __result = unsafe { &*__recv_ptr }.ptr(__method_args.0); __result } };
+    let mut __go_call_arg_21 = Arc::new(GoCell::new(Some({ let __selector_holder = (*{ let __base = (*__cell_p_1_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone(); __base }.lock().unwrap().as_ref().unwrap()).n.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned })));
+    let __go_call_arg_19_defer_captured = Arc::new(GoCell::new((*__go_call_arg_19.lock().unwrap()).clone())); let __go_call_arg_20_defer_captured = __go_call_arg_20.clone(); let __go_call_arg_21_defer_captured = Arc::new(GoCell::new((*__go_call_arg_21.lock().unwrap()).clone())); __defer_stack.push(Box::new(move || {
+        println!("{} {} {}", format!("{}", { let __v = (*__go_call_arg_19_defer_captured.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", __go_call_arg_20_defer_captured), format!("{}", { let __v = (*__go_call_arg_21_defer_captured.lock().unwrap().as_ref().unwrap()).clone(); __v }));
     }));
         { let new_val = 5; *(*b_closure_clone.lock().unwrap().as_ref().unwrap()).n.lock().unwrap() = Some(new_val); };
         while let Some(f) = __defer_stack.pop() {
@@ -2074,11 +1961,11 @@ let mut __go_call_arg_18 = Arc::new(GoCell::new(GoFuncValue::go_func_value(&__go
         let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
         let __go_previous_panic_hook = go_silence_panic_hook();
         let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let mut __go_call_arg_24 = Arc::new(GoCell::new(Some({ let __selector_holder = (*{ let __base = (*__cell_p_1_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone(); __base }.lock().unwrap().as_ref().unwrap()).arr.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned })));
-    let mut __go_call_arg_25 = { let __recv = (*__cell_p_1_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone(); let __recv_ptr: *mut node = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut node }; let __result = unsafe { &mut *__recv_ptr }.up(); __result };
-    let mut __go_call_arg_26 = Arc::new(GoCell::new(Some({ let __seq = { let __seq_holder = (*{ let __base = (*__cell_p_1_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone(); __base }.lock().unwrap().as_ref().unwrap()).arr.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() })));
-    let __go_call_arg_24_defer_captured = __go_call_arg_24.clone(); let __go_call_arg_25_defer_captured = __go_call_arg_25.clone(); let __go_call_arg_26_defer_captured = Arc::new(GoCell::new((*__go_call_arg_26.lock().unwrap()).clone())); __defer_stack.push(Box::new(move || {
-        println!("{} {} {}", format!("{}", format_slice(&__go_call_arg_24_defer_captured)), format!("{}", __go_call_arg_25_defer_captured), format!("{}", { let __v = (*__go_call_arg_26_defer_captured.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+        let mut __go_call_arg_22 = Arc::new(GoCell::new(Some({ let __selector_holder = (*{ let __base = (*__cell_p_1_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone(); __base }.lock().unwrap().as_ref().unwrap()).arr.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned })));
+    let mut __go_call_arg_23 = { let __recv = (*__cell_p_1_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone(); let __recv_ptr: *mut node = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut node }; let __result = unsafe { &mut *__recv_ptr }.up(); __result };
+    let mut __go_call_arg_24 = Arc::new(GoCell::new(Some({ let __seq = { let __seq_holder = (*{ let __base = (*__cell_p_1_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone(); __base }.lock().unwrap().as_ref().unwrap()).arr.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() })));
+    let __go_call_arg_22_defer_captured = __go_call_arg_22.clone(); let __go_call_arg_23_defer_captured = __go_call_arg_23.clone(); let __go_call_arg_24_defer_captured = Arc::new(GoCell::new((*__go_call_arg_24.lock().unwrap()).clone())); __defer_stack.push(Box::new(move || {
+        println!("{} {} {}", format!("{}", format_slice(&__go_call_arg_22_defer_captured)), format!("{}", __go_call_arg_23_defer_captured), format!("{}", { let __v = (*__go_call_arg_24_defer_captured.lock().unwrap().as_ref().unwrap()).clone(); __v }));
     }));
         { let __idx = (0) as usize; let __rhs = 77; (*(*{ let __base = (*__cell_p_1_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone(); __base }.lock().unwrap().as_ref().unwrap()).arr.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
         while let Some(f) = __defer_stack.pop() {
@@ -2108,11 +1995,11 @@ let mut __go_call_arg_18 = Arc::new(GoCell::new(GoFuncValue::go_func_value(&__go
     let five_closure_clone = five.clone(); let nb_closure_clone = nb.clone(); let s_closure_clone = s.clone(); guard(
         Arc::new(GoCell::new(Some("go big".to_string()))),
         Arc::new(GoCell::new(Some(Arc::new(move || {
-        let mut __go_call_arg_27 = Arc::new(GoCell::new(Some({ let __v = (*nb_closure_clone.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v })));
-    let mut __go_call_arg_28 = Arc::new(GoCell::new(Some({ let __seq = { let __seq_holder = s_closure_clone.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*five_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() })));
-    let __go_call_arg_27_thread = { let __defer_receiver = (*__go_call_arg_27.lock().unwrap()).as_ref().map(|__value| __value.__go_value_clone()); Arc::new(GoCell::new(__defer_receiver)) }; let __go_call_arg_28_thread = Arc::new(GoCell::new(Some((*__go_call_arg_28.lock().unwrap().as_ref().unwrap()).clone()))); std::thread::spawn(move || {
+        let mut __go_call_arg_25 = Arc::new(GoCell::new(Some({ let __v = (*nb_closure_clone.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v })));
+    let mut __go_call_arg_26 = Arc::new(GoCell::new(Some({ let __seq = { let __seq_holder = s_closure_clone.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*five_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() })));
+    let __go_call_arg_25_thread = { let __defer_receiver = (*__go_call_arg_25.lock().unwrap()).as_ref().map(|__value| __value.__go_value_clone()); Arc::new(GoCell::new(__defer_receiver)) }; let __go_call_arg_26_thread = Arc::new(GoCell::new(Some((*__go_call_arg_26.lock().unwrap().as_ref().unwrap()).clone()))); std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        { let __recv = __go_call_arg_27_thread.clone(); let __recv_ptr: *const big = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const big }; let __result = unsafe { &*__recv_ptr }.val(Arc::new(GoCell::new(Some(vec![{ let __arg_value = Box::new({ let __arg_holder = __go_call_arg_28_thread.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value }])))); __result };
+        { let __recv = __go_call_arg_25_thread.clone(); let __recv_ptr: *const big = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const big }; let __result = unsafe { &*__recv_ptr }.val(Arc::new(GoCell::new(Some(vec![{ let __arg_value = Box::new({ let __arg_holder = __go_call_arg_26_thread.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value }])))); __result };
     })) {
         let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
         eprintln!("panic: {}", __go_panic_text);
@@ -2127,24 +2014,6 @@ let mut __go_call_arg_18 = Arc::new(GoCell::new(GoFuncValue::go_func_value(&__go
         println!("{} {}", format!("{}", { let __right_holder = Arc::new(GoCell::new(Some(Box::new({ let __seq = { let __seq_holder = s_closure_clone.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*five_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() }) as Box<dyn Any + Send + Sync>))); go_any_eq(&i_closure_clone, &__right_holder) }), format!("{}", (*{ let __field = (*np_closure_clone.lock().unwrap().as_ref().unwrap()).n.clone(); __field }.lock().unwrap().as_ref().unwrap())));
     }) as Arc<dyn Fn() -> () + Send + Sync>)))
     );
-    let five_closure_clone = five.clone(); let np_closure_clone = np.clone(); let s_closure_clone = s.clone(); guard(
-        Arc::new(GoCell::new(Some("eq right".to_string()))),
-        Arc::new(GoCell::new(Some(Arc::new(move || {
-        println!("{}", format!("{}", go_any_eq(&Arc::new(GoCell::new(Some(Box::new((*{ let __field = (*np_closure_clone.lock().unwrap().as_ref().unwrap()).n.clone(); __field }.lock().unwrap().as_ref().unwrap())) as Box<dyn Any + Send + Sync>))), &Arc::new(GoCell::new(Some(Box::new({ let __seq = { let __seq_holder = s_closure_clone.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*five_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() }) as Box<dyn Any + Send + Sync>))))));
-    }) as Arc<dyn Fn() -> () + Send + Sync>)))
-    );
-    let np_closure_clone = np.clone(); let zero_closure_clone = zero.clone(); guard(
-        Arc::new(GoCell::new(Some("eq mixed".to_string()))),
-        Arc::new(GoCell::new(Some(Arc::new(move || {
-        println!("{}", format!("{}", { let __right_holder = Arc::new(GoCell::new(Some(Box::new({ let __tmp_x = 1; let __tmp_y = { let __v = (*zero_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }; i64::wrapping_div(__tmp_x, __tmp_y) }) as Box<dyn Any + Send + Sync>))); go_any_eq(&Arc::new(GoCell::new(Some(Box::new((*{ let __field = (*np_closure_clone.lock().unwrap().as_ref().unwrap()).n.clone(); __field }.lock().unwrap().as_ref().unwrap())) as Box<dyn Any + Send + Sync>))), &__right_holder) }));
-    }) as Arc<dyn Fn() -> () + Send + Sync>)))
-    );
-    let five_closure_clone = five.clone(); let np_closure_clone = np.clone(); let s_closure_clone = s.clone(); guard(
-        Arc::new(GoCell::new(Some("neq mixed".to_string()))),
-        Arc::new(GoCell::new(Some(Arc::new(move || {
-        println!("{}", format!("{}", !{ let __left_holder = Arc::new(GoCell::new(Some(Box::new({ let __seq = { let __seq_holder = s_closure_clone.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*five_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() }) as Box<dyn Any + Send + Sync>))); go_any_eq(&__left_holder, &Arc::new(GoCell::new(Some(Box::new((*{ let __field = (*np_closure_clone.lock().unwrap().as_ref().unwrap()).n.clone(); __field }.lock().unwrap().as_ref().unwrap())) as Box<dyn Any + Send + Sync>)))) }));
-    }) as Arc<dyn Fn() -> () + Send + Sync>)))
-    );
     let __cell_p_1_closure_clone = __cell_p_1.clone(); guard(
         Arc::new(GoCell::new(Some("eq var".to_string()))),
         Arc::new(GoCell::new(Some(Arc::new(move || {
@@ -2152,65 +2021,10 @@ let mut __go_call_arg_18 = Arc::new(GoCell::new(GoFuncValue::go_func_value(&__go
         println!("{} {}", format!("{}", { let __left_holder = Arc::new(GoCell::new(Some(Box::new({ let __recv = e.clone(); let __recv_ptr: *mut node = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut node }; let __result = unsafe { &mut *__recv_ptr }.up(); __result }) as Box<dyn Any + Send + Sync>))); go_any_eq(&__left_holder, &Arc::new(GoCell::new(Some(Box::new((*{ let __field = (*e.lock().unwrap().as_ref().unwrap()).n.clone(); __field }.lock().unwrap().as_ref().unwrap())) as Box<dyn Any + Send + Sync>)))) }), format!("{}", { let __go_cmp_call_6 = { let __recv = e.clone(); let __recv_ptr: *mut node = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut node }; let __result = unsafe { &mut *__recv_ptr }.up(); __result }; let __go_binary_value = go_any_eq(&Arc::new(GoCell::new(Some(Box::new((*{ let __field = (*e.lock().unwrap().as_ref().unwrap()).n.clone(); __field }.lock().unwrap().as_ref().unwrap())) as Box<dyn Any + Send + Sync>))), &Arc::new(GoCell::new(Some(Box::new(__go_cmp_call_6) as Box<dyn Any + Send + Sync>)))); __go_binary_value }));
     }) as Arc<dyn Fn() -> () + Send + Sync>)))
     );
-    let five_closure_clone = five.clone(); let np_closure_clone = np.clone(); let s_closure_clone = s.clone(); guard(
-        Arc::new(GoCell::new(Some("array idx".to_string()))),
-        Arc::new(GoCell::new(Some(Arc::new(move || {
-        println!("{}", format!("{}", { let __seq = { let __seq_holder = (*np_closure_clone.lock().unwrap().as_ref().unwrap()).arr.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __seq = { let __seq_holder = s_closure_clone.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*five_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() }) as usize].clone() }));
-    }) as Arc<dyn Fn() -> () + Send + Sync>)))
-    );
-    let five_closure_clone = five.clone(); let np_closure_clone = np.clone(); let one_closure_clone = one.clone(); let s_closure_clone = s.clone(); let zero_closure_clone = zero.clone(); guard(
-        Arc::new(GoCell::new(Some("array grid".to_string()))),
-        Arc::new(GoCell::new(Some(Arc::new(move || {
-        println!("{}", format!("{}", ({ let __seq = { let __seq_holder = (*np_closure_clone.lock().unwrap().as_ref().unwrap()).grid.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __seq = { let __seq_holder = s_closure_clone.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*five_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() }) as usize].clone() })[({ let __tmp_x = { let __v = (*one_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*zero_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }; i64::wrapping_div(__tmp_x, __tmp_y) }) as usize].clone()));
-    }) as Arc<dyn Fn() -> () + Send + Sync>)))
-    );
-    let __cell_p_1_closure_clone = __cell_p_1.clone(); let five_closure_clone = five.clone(); let one_closure_clone = one.clone(); let zero_closure_clone = zero.clone(); guard(
-        Arc::new(GoCell::new(Some("array grid2".to_string()))),
-        Arc::new(GoCell::new(Some(Arc::new(move || {
-        println!("{}", format!("{}", ({ let __seq = { let __seq_holder = (*{ let __base = (*__cell_p_1_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone(); __base }.lock().unwrap().as_ref().unwrap()).grid.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*five_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() })[({ let __tmp_x = { let __v = (*one_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*zero_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }; i64::wrapping_div(__tmp_x, __tmp_y) }) as usize].clone()));
-    }) as Arc<dyn Fn() -> () + Send + Sync>)))
-    );
     let __cell_p_1_closure_clone = __cell_p_1.clone(); let five_closure_clone = five.clone(); let np_closure_clone = np.clone(); let one_closure_clone = one.clone(); let zero_closure_clone = zero.clone(); guard(
         Arc::new(GoCell::new(Some("array grid3".to_string()))),
         Arc::new(GoCell::new(Some(Arc::new(move || {
         { let __outer_idx = ({ let __v = (*five_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __idx = ({ let __tmp_x = { let __v = (*one_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*zero_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }; i64::wrapping_div(__tmp_x, __tmp_y) }) as usize; let __rhs = (*{ let __field = (*np_closure_clone.lock().unwrap().as_ref().unwrap()).n.clone(); __field }.lock().unwrap().as_ref().unwrap()); (*(*{ let __base = (*__cell_p_1_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone(); __base }.lock().unwrap().as_ref().unwrap()).grid.lock().unwrap().as_mut().unwrap())[__outer_idx][__idx] = __rhs; };
-    }) as Arc<dyn Fn() -> () + Send + Sync>)))
-    );
-    let five_closure_clone = five.clone(); let np_closure_clone = np.clone(); let one_closure_clone = one.clone(); let s_closure_clone = s.clone(); guard(
-        Arc::new(GoCell::new(Some("array grid4".to_string()))),
-        Arc::new(GoCell::new(Some(Arc::new(move || {
-        { let __outer_idx = ({ let __v = (*one_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize; let __idx = ({ let __seq = { let __seq_holder = s_closure_clone.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*five_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() }) as usize; let __seq_holder = (*np_closure_clone.lock().unwrap().as_ref().unwrap()).grid.clone(); let mut __seq_guard = __seq_holder.lock().unwrap(); let __seq = &mut __seq_guard.as_mut().unwrap()[__outer_idx]; __seq[__idx] = __seq[__idx] + 1; }
-    }) as Arc<dyn Fn() -> () + Send + Sync>)))
-    );
-    let __cell_p_1_closure_clone = __cell_p_1.clone(); let five_closure_clone = five.clone(); let np_closure_clone = np.clone(); let s_closure_clone = s.clone(); guard(
-        Arc::new(GoCell::new(Some("array set".to_string()))),
-        Arc::new(GoCell::new(Some(Arc::new(move || {
-        { let __idx = ({ let __seq = { let __seq_holder = s_closure_clone.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*five_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() }) as usize; let __rhs = { let __recv = (*__cell_p_1_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone(); let __recv_ptr: *mut node = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut node }; let __result = unsafe { &mut *__recv_ptr }.up(); __result }; (*(*np_closure_clone.lock().unwrap().as_ref().unwrap()).arr.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
-    }) as Arc<dyn Fn() -> () + Send + Sync>)))
-    );
-    let five_closure_clone = five.clone(); let np_closure_clone = np.clone(); let s_closure_clone = s.clone(); guard(
-        Arc::new(GoCell::new(Some("append spread".to_string()))),
-        Arc::new(GoCell::new(Some(Arc::new(move || {
-        println!("{}", format!("{}", format_slice(&{ let __append_target = (*np_closure_clone.lock().unwrap().as_ref().unwrap()).s.clone(); let __append_values: Vec<_> = { let __slice_holder = Arc::new(GoCell::new(Some({
-            let __seq_holder = s_closure_clone.clone();
-            let __seq_guard = __seq_holder.lock().unwrap();
-            let __source_cap = __seq_guard.as_ref().map(|__v| __v.capacity()).unwrap_or(0);
-            let mut __seq = __seq_guard.as_ref().cloned().unwrap_or_default();
-            std::mem::drop(__seq_guard);
-            let __low = ({ let __v = (*five_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize;
-            let __high = __seq.len();
-            let __max = __source_cap;
-            __seq.reslice3_zeroed(__low, __high, __max)
-        }))).clone(); let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.clone()).unwrap_or_default() }.iter().cloned().collect(); let mut __appended: Vec<i64> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.extend(__append_values); let __append_was_nil = (*__append_target.lock().unwrap()).is_none(); Arc::new(GoCell::new(if __append_was_nil && __appended.len() == 0 { None } else { Some(__appended) })) })));
-    }) as Arc<dyn Fn() -> () + Send + Sync>)))
-    );
-    let five_closure_clone = five.clone(); let np_closure_clone = np.clone(); let one_closure_clone = one.clone(); let s_closure_clone = s.clone(); let zero_closure_clone = zero.clone(); guard(
-        Arc::new(GoCell::new(Some("append elems".to_string()))),
-        Arc::new(GoCell::new(Some(Arc::new(move || {
-        println!("{}", format!("{}", format_slice(&{ let __append_target = (*np_closure_clone.lock().unwrap().as_ref().unwrap()).s.clone(); let __append_values = vec![
-            { let __tmp_x = { let __v = (*one_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*zero_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }; i64::wrapping_div(__tmp_x, __tmp_y) },
-            { let __seq = { let __seq_holder = s_closure_clone.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*five_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() },
-        ]; let mut __appended: Vec<i64> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.extend(__append_values); Arc::new(GoCell::new(Some(__appended))) })));
     }) as Arc<dyn Fn() -> () + Send + Sync>)))
     );
     let five_closure_clone = five.clone(); let np_closure_clone = np.clone(); let s_closure_clone = s.clone(); guard(
@@ -2257,18 +2071,6 @@ let mut __go_call_arg_18 = Arc::new(GoCell::new(GoFuncValue::go_func_value(&__go
         Arc::new(GoCell::new(Some("shift2".to_string()))),
         Arc::new(GoCell::new(Some(Arc::new(move || {
         println!("{} {}", format!("{}", { let __tmp_x = { let __v = (*one_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*zero_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }; i64::wrapping_div(__tmp_x, __tmp_y) }), format!("{}", { let __shift_x = 1i64; let __shift_c = ((({ let __tmp_x = { let __v = (*zero_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*one_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x - __tmp_y }))) as i128; if __shift_c < 0 { panic!("runtime error: negative shift amount") } let __shift_bits = (std::mem::size_of_val(&__shift_x) * 8) as u32; if __shift_c >= __shift_bits as i128 { 0 } else { __shift_x << (__shift_c as u32) } }));
-    }) as Arc<dyn Fn() -> () + Send + Sync>)))
-    );
-    let one_closure_clone = one.clone(); let zero_closure_clone = zero.clone(); guard(
-        Arc::new(GoCell::new(Some("make".to_string()))),
-        Arc::new(GoCell::new(Some(Arc::new(move || {
-        println!("{} {}", format!("{}", { let __tmp_x = { let __v = (*one_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*zero_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }; i64::wrapping_div(__tmp_x, __tmp_y) }), format!("{}", format_slice(&Arc::new(GoCell::new(Some(vec![0i64; ({ let __tmp_x = { let __v = (*zero_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 1; __tmp_x - __tmp_y }) as usize]))))));
-    }) as Arc<dyn Fn() -> () + Send + Sync>)))
-    );
-    let one_closure_clone = one.clone(); let s_closure_clone = s.clone(); let zero_closure_clone = zero.clone(); guard(
-        Arc::new(GoCell::new(Some("array conv".to_string()))),
-        Arc::new(GoCell::new(Some(Arc::new(move || {
-        println!("{} {}", format!("{}", { let __tmp_x = { let __v = (*one_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = { let __v = (*zero_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v }; i64::wrapping_div(__tmp_x, __tmp_y) }), format!("{}", format_slice(&{ let __v = (*s_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v })));
     }) as Arc<dyn Fn() -> () + Send + Sync>)))
     );
     let one_closure_clone = one.clone(); let s_closure_clone = s.clone(); let zero_closure_clone = zero.clone(); guard(

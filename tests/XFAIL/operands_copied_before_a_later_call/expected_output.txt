@@ -1,0 +1,11 @@
+bool true 2
+int 3 2
+int8 1 2
+struct {1 1} 2
+array [1 1] 2
+complex (1+0i) 2
+struct key 102
+float key 102
+byte key 102
+int key 202
+large element 102

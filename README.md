@@ -95,6 +95,10 @@ report is that of its closing brace, where Go often gives the `return`'s. When
 an assignment is written over several lines, a crash report can name another
 line of the same statement.
 
+When two parts of one statement would both panic, as in `s[5] == 1/zero`, the
+program can report the other of the two panics. Calls still run in Go's order,
+and a statement that doesn't panic gives Go's values.
+
 Calling a value method on a nil `*T` through an interface always panics with
 `value method main.T.F called using nil *T pointer`; where Go 1.27's compiler
 can see which type the interface holds, Go says `invalid memory address or nil
