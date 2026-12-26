@@ -1,0 +1,189 @@
+name: Collector signals trial
+on:
+  push:
+    branches: [trial-collector-signals]
+jobs:
+  signals:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04-arm, side: after, gc: installed}
+          - {os: ubuntu-24.04, side: after, gc: installed}
+          - {os: ubuntu-24.04-arm, side: after, gc: 8.2.12}
+          - {os: ubuntu-24.04, side: after, gc: 8.2.12}
+    name: ${{ matrix.os }} ${{ matrix.side }} ${{ matrix.gc }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/rules-setup
+      - name: Sources
+        run: |
+          cat > "$RUNNER_TEMP/stress.go" <<'GO'
+          package main
+
+          import (
+          	"fmt"
+          	"os"
+          	"os/signal"
+          	"path/filepath"
+          	"runtime"
+          	"strconv"
+          	"sync"
+          	"sync/atomic"
+          	"syscall"
+          	"time"
+          )
+
+          type node struct {
+          	left, right *node
+          	n           int
+          }
+
+          func grow(depth, n int) *node {
+          	if depth == 0 {
+          		return &node{n: n}
+          	}
+          	return &node{grow(depth-1, n), grow(depth-1, n), n}
+          }
+
+          func (t *node) sum() int {
+          	if t == nil {
+          		return 0
+          	}
+          	return t.n + t.left.sum() + t.right.sum()
+          }
+
+          func main() {
+          	threads, _ := strconv.Atoi(os.Args[1])
+          	seconds, _ := strconv.Atoi(os.Args[2])
+          	runtime.GOMAXPROCS(threads)
+          	got := make(chan os.Signal, 1<<16)
+          	sent := []syscall.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGQUIT, syscall.SIGABRT}
+          	signal.Notify(got, syscall.SIGINT, syscall.SIGTERM, syscall.SIGQUIT, syscall.SIGABRT)
+          	var received, bad, rounds atomic.Int64
+          	go func() {
+          		for range got {
+          			received.Add(1)
+          		}
+          	}()
+          	var stop atomic.Bool
+          	var all sync.WaitGroup
+          	for i := 1; i <= threads; i++ {
+          		all.Go(func() {
+          			kept := grow(8, i)
+          			for !stop.Load() {
+          				if grow(6, i).sum() != 127*i || kept.sum() != 511*i {
+          					bad.Add(1)
+          				}
+          				rounds.Add(1)
+          			}
+          		})
+          	}
+          	all.Go(func() {
+          		for !stop.Load() {
+          			runtime.GC()
+          		}
+          	})
+          	all.Go(func() {
+          		pid := syscall.Getpid()
+          		for n := 0; !stop.Load(); n++ {
+          			tasks, _ := filepath.Glob("/proc/self/task/*")
+          			for i, task := range tasks {
+          				tid, _ := strconv.Atoi(filepath.Base(task))
+          				syscall.Tgkill(pid, tid, sent[(n+i)%len(sent)])
+          			}
+          			syscall.Kill(pid, sent[n%len(sent)])
+          			time.Sleep(50 * time.Microsecond)
+          		}
+          	})
+          	time.Sleep(time.Duration(seconds) * time.Second)
+          	stop.Store(true)
+          	all.Wait()
+          	var m runtime.MemStats
+          	runtime.ReadMemStats(&m)
+          	fmt.Println("bad", bad.Load(), "received", received.Load() > 0)
+          	fmt.Fprintln(os.Stderr, "rounds", rounds.Load(), "collections", m.NumGC, "signals", received.Load())
+          }
+          GO
+          cat > "$RUNNER_TEMP/runs.py" <<'PY'
+          import subprocess, sys, threading, time
+          name, together, minutes, limit, want = sys.argv[1], int(sys.argv[2]), float(sys.argv[3]), float(sys.argv[4]), sys.argv[5]
+          command = sys.argv[6:]
+          want = open(want).read() if want.startswith('/') else want + '\n'
+          end, lock, runs, wrong, hung = time.monotonic() + minutes * 60, threading.Lock(), 0, 0, 0
+          def repeat():
+              global runs, wrong, hung
+              while time.monotonic() < end:
+                  p = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+                  late = False
+                  try:
+                      out, err = p.communicate(timeout=limit)
+                  except subprocess.TimeoutExpired:
+                      late = True
+                      subprocess.run(['sudo', 'pkill', '-KILL', '-s', str(p.pid)])
+                      out, err = p.communicate()
+                  with lock:
+                      runs += 1
+                      hung += late
+                      different = not late and out != want
+                      wrong += different
+                      if late or different:
+                          print(name, 'HUNG' if late else 'DIFFERENT', p.returncode, out[-300:], err[-600:], flush=True)
+                      elif runs <= 3:
+                          print(name, 'fine', err[-200:].strip(), flush=True)
+          threads = [threading.Thread(target=repeat) for _ in range(together)]
+          [t.start() for t in threads]
+          [t.join() for t in threads]
+          print('RESULT', name, 'runs', runs, 'hung', hung, 'different', wrong, flush=True)
+          PY
+      - name: Before
+        if: matrix.side == 'before'
+        run: git checkout -q 102d731df -- rt/src
+      - name: Collector
+        if: matrix.gc != 'installed'
+        run: |
+          git clone -q --depth 1 --branch v${{ matrix.gc }} https://github.com/bdwgc/bdwgc "$RUNNER_TEMP/bdwgc"
+          cmake -S "$RUNNER_TEMP/bdwgc" -B "$RUNNER_TEMP/gc" -DCMAKE_BUILD_TYPE=Release -Denable_large_config=ON > /dev/null
+          cmake --build "$RUNNER_TEMP/gc" -j 4 > /dev/null
+          ls "$RUNNER_TEMP"/gc/libgc.so*
+          echo "LD_LIBRARY_PATH=$RUNNER_TEMP/gc" >> "$GITHUB_ENV"
+      - name: Build
+        run: |
+          go build -o "$RUNNER_TEMP/tr" ./cmd/go2rust-rules
+          one() {
+            mkdir "$RUNNER_TEMP/$1"
+            printf 'module m\n\ngo 1.27\n' > "$RUNNER_TEMP/$1/go.mod"
+            cp "$2" "$RUNNER_TEMP/$1/main.go"
+            (cd "$RUNNER_TEMP/$1" && "$RUNNER_TEMP/tr" -targets "linux/$(go env GOARCH)" -runtime "$GITHUB_WORKSPACE/rt" -cache "$RUNNER_TEMP/cache" . "$RUNNER_TEMP/out-$1")
+            (cd "$RUNNER_TEMP/out-$1" && CARGO_INCREMENTAL=0 CARGO_TARGET_DIR="$RUNNER_TEMP/target-$1" cargo build -q $3 2> "$RUNNER_TEMP/build.log" || (tail -40 "$RUNNER_TEMP/build.log"; exit 1))
+          }
+          one faults tests/XFAIL/faults_keep_go_s_reports_whatever_os_signal_is_told/main.go ""
+          one given tests/XFAIL/programs_and_their_children_see_only_the_variables_they_are_given/main.go ""
+          one stress "$RUNNER_TEMP/stress.go" --release
+          ldd "$RUNNER_TEMP/target-stress/release/out_stress" | grep libgc
+      - name: Tests of the runtime
+        shell: bash {0}
+        run: |
+          (cd rt && cargo test --test runtime 2>&1 | grep -E '^test |FAILED|panicked|left|right' | grep -v ok$)
+          for i in $(seq 10); do (cd rt && timeout 300 cargo test -q --test runtime signals_of_the_collector 2>&1 | grep '^test'); done | sort | uniq -c | sed 's/^/RESULT /'
+      - name: Variables
+        shell: bash {0}
+        run: |
+          x=$RUNNER_TEMP/target-given/debug/out_given
+          "$x" | diff - tests/XFAIL/programs_and_their_children_see_only_the_variables_they_are_given/expected_output.txt && echo RESULT variables the same
+      - name: Runs under load
+        shell: bash {0}
+        run: |
+          stress=$RUNNER_TEMP/target-stress/release/out_stress
+          faults=$RUNNER_TEMP/target-faults/debug/out_faults
+          want=$GITHUB_WORKSPACE/tests/XFAIL/faults_keep_go_s_reports_whatever_os_signal_is_told/expected_output.txt
+          python3 "$RUNNER_TEMP/runs.py" "stress, 64 threads" 2 6 90 "bad 0 received true" "$stress" 64 10
+          python3 "$RUNNER_TEMP/runs.py" "stress, 8 threads" 2 4 90 "bad 0 received true" "$stress" 8 10
+          for i in $(seq $(nproc)); do (while :; do :; done) & done
+          python3 "$RUNNER_TEMP/runs.py" "stress, 64 threads, loaded" 2 6 120 "bad 0 received true" "$stress" 64 10
+          python3 "$RUNNER_TEMP/runs.py" "faults, loaded" 6 22 150 "$want" "$faults"
+          kill $(jobs -p)
