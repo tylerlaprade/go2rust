@@ -10671,6 +10671,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/println_of_type_parameters"
 }
 
+@test "XFAIL: programs_and_their_children_see_only_the_variables_they_are_given" {
+    run_xfail_test "tests/XFAIL/programs_and_their_children_see_only_the_variables_they_are_given"
+}
+
 @test "XFAIL: promoted_fields_in_composite_literals" {
     run_xfail_test "tests/XFAIL/promoted_fields_in_composite_literals"
 }

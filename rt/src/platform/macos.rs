@@ -158,6 +158,20 @@ this_thread! {
 
 static STOPPABLE_THREADS: AtomicPtr<StoppableThread> = AtomicPtr::new(std::ptr::null_mut());
 
+pub(crate) fn register(with_the_collector: impl FnOnce()) {
+    with_the_collector();
+    crate::gc::lock();
+    this_thread_can_be_stopped();
+    crate::gc::unlock();
+}
+
+pub(crate) fn unregister(with_the_collector: impl FnOnce()) {
+    crate::gc::lock();
+    this_thread_ends();
+    crate::gc::unlock();
+    with_the_collector();
+}
+
 pub(crate) fn this_thread_can_be_stopped() {
     STOPPABLE.with(|thread| {
         thread.port.set(unsafe { libc::pthread_mach_thread_np(libc::pthread_self()) });
@@ -165,7 +179,7 @@ pub(crate) fn this_thread_can_be_stopped() {
     })
 }
 
-pub(crate) fn this_thread_ends() {
+fn this_thread_ends() {
     STOPPABLE.with(|ending| {
         let next = ending.next.get();
         if std::ptr::eq(STOPPABLE_THREADS.load(Ordering::Relaxed), ending) {
