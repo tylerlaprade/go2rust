@@ -11,7 +11,6 @@ import (
 	"go/types"
 	"io"
 	"os"
-	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -185,11 +184,11 @@ func (t *translator) plan(graph []*packages.Package, l *listing) error {
 }
 
 func (t *translator) crateKey(path, read string) string {
-	dir := filepath.Join(t.cache, rules.CrateName(path))
+	dir := t.dir(path)
 	h := sha256.New()
-	fmt.Fprintf(h, "%s\nruntime %s\n", t.settings, relPath(dir, t.rt))
+	fmt.Fprintf(h, "%s\nruntime %s\n", t.settings, t.rel(dir, t.rt))
 	for _, adapted := range sortedPaths(t.adapters) {
-		fmt.Fprintf(h, "adapter %s %s\n", adapted, relPath(dir, t.adapters[adapted]))
+		fmt.Fprintf(h, "adapter %s %s\n", adapted, t.rel(dir, t.adapters[adapted]))
 	}
 	fmt.Fprintf(h, "read %s\n", read)
 	return fmt.Sprintf("%x", h.Sum(nil))
@@ -211,17 +210,8 @@ func keyEntries(targets, keys []string) []string {
 }
 
 func currentCrates(translators []*translator) map[string]bool {
-	targets, keys := map[string][]string{}, map[string][]string{}
-	for _, t := range translators {
-		for path, key := range t.planned {
-			dir := filepath.Join(t.cache, rules.CrateName(path))
-			targets[dir] = append(targets[dir], t.target)
-			keys[dir] = append(keys[dir], key)
-		}
-	}
 	current := map[string]bool{}
-	for dir := range keys {
-		wanted := keyEntries(targets[dir], keys[dir])
+	for dir, wanted := range plannedKeys(translators) {
 		recorded, index := readSourcesIndex(dir)
 		current[dir] = wanted != nil && slices.Equal(recorded, wanted) && index["Cargo.toml"].written != ""
 		for name, entry := range index {

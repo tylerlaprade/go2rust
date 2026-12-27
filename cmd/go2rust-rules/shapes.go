@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"go/types"
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 
@@ -42,7 +41,7 @@ func (t *translator) usesShape(p *types.Package, name string) bool {
 // shapeCrate writes the crate of an unnamed type, which depends on the
 // packages below its user that its text names.
 func (t *translator) shapeCrate(path, text string, below map[string]string) (string, error) {
-	dir := filepath.Join(t.cache, rules.CrateName(path))
+	dir := t.dir(path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
@@ -53,7 +52,7 @@ func (t *translator) shapeCrate(path, text string, below map[string]string) (str
 		}
 	}
 	c := &crate{name: rules.CrateName(path), rootFile: "lib.rs", deps: deps, native: text}
-	c.manifest = cargoToml(dir, t.rt, []*crate{c}, []string{t.target})
+	c.manifest = t.manifest(dir, []*crate{c}, []string{t.target}, []string{t.target})
 	if other := t.crates[dir]; other != nil && other.native != text {
 		return "", fmt.Errorf("the crate %s has two texts for %s", c.name, t.target)
 	}
