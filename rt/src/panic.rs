@@ -3,22 +3,16 @@
 use crate::slice::Index;
 use std::any::{Any, TypeId};
 use std::cell::{Cell, RefCell, UnsafeCell};
-use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::func::Frame;
 use crate::iface::{Iface, Kind, Method, Receiver, Type, Val, Wrapper};
+use crate::landing::Landing;
 use crate::mem::{Ptr, Zero};
 pub use crate::native::runtime::BoundsErrorCode as Bounds;
 use crate::native::runtime::{boundsError, errorString, plainError, synctestBubble, synctestDeadlockError, PanicNilError, TypeAssertionError};
 use crate::print::{Dyn, Printable};
 use crate::string::GoString;
-
-enum Unwinding {
-    ReturningFrom { depth: usize },
-    BackToGoexit { panic: usize },
-    EndingGoroutine,
-}
 
 static UNRECOVERED: AtomicUsize = AtomicUsize::new(0);
 static RUNNING_GO_CODE: AtomicUsize = AtomicUsize::new(0);
@@ -309,7 +303,7 @@ pub fn type_assertion(iface: Option<&'static Type>, have: Option<&'static Type>,
 /// A panic in progress in this goroutine, while its defers run.
 pub(crate) struct Panicking {
     value: Iface,
-    goexit: bool,
+    goexit: Option<*const Landing>,
     recovered: bool,
     began_in: usize,
     unrecovered: Option<Unrecovered>,
@@ -317,9 +311,9 @@ pub(crate) struct Panicking {
 }
 
 impl Panicking {
-    fn begin(value: Iface, goexit: bool) -> usize {
+    fn begin(value: Iface, goexit: Option<*const Landing>) -> usize {
         let began_in = depth_of(innermost());
-        let unrecovered = (!goexit).then(Unrecovered::new);
+        let unrecovered = goexit.is_none().then(Unrecovered::new);
         panics(|s| {
             let mut s = s.borrow_mut();
             s.push(Panicking { value, goexit, recovered: false, began_in, unrecovered, running: None });
@@ -506,29 +500,20 @@ pub struct Defers {
     outer: *const Defers,
     depth: usize,
     has_first: Cell<bool>,
-    #[cfg(not(go_recovers_by_unwinding))]
-    has_landing: bool,
-}
-
-#[cfg(not(go_recovers_by_unwinding))]
-#[repr(C)]
-struct DefersWithLanding {
-    defers: Defers,
-    landing: crate::landing::Landing,
+    landing: Landing,
 }
 
 enum Left {
     Returned,
-    #[cfg(not(go_recovers_by_unwinding))]
     Landed,
     Unwound(Box<dyn Any + Send>),
 }
 
 impl Defers {
     #[inline]
-    fn inside(local: &'static crate::sched::Local, #[cfg(not(go_recovers_by_unwinding))] has_landing: bool) -> Defers {
+    fn inside(local: &'static crate::sched::Local) -> Defers {
         let outer = local.defers.get();
-        Defers { local, first: UnsafeCell::new(std::mem::MaybeUninit::uninit()), has_first: Cell::new(false), more: RefCell::new(Vec::new()), range: Cell::new(None), outer, depth: depth_of(outer) + 1, #[cfg(not(go_recovers_by_unwinding))] has_landing }
+        Defers { local, first: UnsafeCell::new(std::mem::MaybeUninit::uninit()), has_first: Cell::new(false), more: RefCell::new(Vec::new()), range: Cell::new(None), outer, depth: depth_of(outer) + 1, landing: Landing::new() }
     }
 
     #[inline]
@@ -586,64 +571,33 @@ impl Defers {
         })
     }
 
-    #[cfg(not(go_recovers_by_unwinding))]
-    #[inline]
-    unsafe fn landing<'a>(at: *const Defers) -> Option<&'a crate::landing::Landing> {
-        unsafe { (*at).has_landing.then(|| &(*at.cast::<DefersWithLanding>()).landing) }
-    }
-
-    unsafe fn leave(at: *const Defers, f: impl FnOnce()) -> Left {
-        #[cfg(not(go_recovers_by_unwinding))]
-        if let Some(landing) = unsafe { Defers::landing(at) } {
-            return leave_or_land(landing, f);
-        }
-        leave_by_unwinding(f)
-    }
-
     #[cold]
     #[inline(never)]
     unsafe fn finish(at: *const Defers, mut left: Left) {
+        let d = unsafe { &*at };
         loop {
             left = match left {
                 Left::Returned => break,
-                #[cfg(not(go_recovers_by_unwinding))]
-                Left::Landed => unsafe { Defers::run_the_rest(at) },
-                Left::Unwound(p) => unsafe { Defers::caught(at, p) },
-            }
-        }
-    }
-
-    unsafe fn run_the_rest(at: *const Defers) -> Left {
-        let d = unsafe { &*at };
-        d.local.defers.set(at);
-        unsafe { Defers::leave(at, || run_defers(d)) }
-    }
-
-    unsafe fn caught(at: *const Defers, p: Box<dyn Any + Send>) -> Left {
-        let d = unsafe { &*at };
-        match p.downcast::<Unwinding>() {
-            Ok(u) if matches!(*u, Unwinding::ReturningFrom { depth } if depth == d.depth) => unsafe { Defers::run_the_rest(at) },
-            Ok(u) => {
-                d.local.defers.set(d.outer);
-                resume_unwind(u)
-            }
-            Err(p) => {
-                d.local.defers.set(at);
-                unsafe { Defers::leave(at, || start_panic(internal_error(p))) }
+                Left::Landed => {
+                    d.local.defers.set(at);
+                    leave(&d.landing, || run_defers(d))
+                }
+                Left::Unwound(p) => {
+                    d.local.defers.set(at);
+                    leave(&d.landing, || start_panic(internal_error(p)))
+                }
             }
         }
     }
 }
 
 #[inline]
-fn leave_by_unwinding(f: impl FnOnce()) -> Left {
-    catch(f).map_or_else(Left::Unwound, |()| Left::Returned)
-}
-
-#[cfg(not(go_recovers_by_unwinding))]
-#[inline]
-fn leave_or_land(landing: &crate::landing::Landing, f: impl FnOnce()) -> Left {
-    landing.run(|| leave_by_unwinding(f)).unwrap_or(Left::Landed)
+fn leave(landing: &Landing, f: impl FnOnce()) -> Left {
+    match landing.catch(f) {
+        Some(Ok(())) => Left::Returned,
+        None => Left::Landed,
+        Some(Err(p)) => Left::Unwound(p),
+    }
 }
 
 impl Drop for Defers {
@@ -670,32 +624,12 @@ fn depth_of(d: *const Defers) -> usize {
 
 #[inline]
 pub fn defer_scope(body: impl FnOnce(&Defers)) {
-    let d = Defers::inside(crate::sched::local(), #[cfg(not(go_recovers_by_unwinding))] false);
-    d.local.defers.set(&d);
-    let returned = catch(|| {
+    let d = Defers::inside(crate::sched::local());
+    let at = &raw const d;
+    d.local.defers.set(at);
+    let left = leave(&d.landing, || {
         body(&d);
         run_defers(&d)
-    });
-    if let Err(p) = returned {
-        unsafe { Defers::finish(&d, Left::Unwound(p)) }
-    }
-    d.local.defers.set(d.outer);
-}
-
-#[cfg(go_recovers_by_unwinding)]
-pub fn recovering_defer_scope(body: impl FnOnce(&Defers)) {
-    defer_scope(body)
-}
-
-#[cfg(not(go_recovers_by_unwinding))]
-pub fn recovering_defer_scope(body: impl FnOnce(&Defers)) {
-    let scope = DefersWithLanding { defers: Defers::inside(crate::sched::local(), true), landing: crate::landing::Landing::new() };
-    let at = (&raw const scope).cast::<Defers>();
-    let d = &scope.defers;
-    d.local.defers.set(at);
-    let left = leave_or_land(&scope.landing, || {
-        body(d);
-        run_defers(d)
     });
     if !matches!(left, Left::Returned) {
         unsafe { Defers::finish(at, left) }
@@ -930,13 +864,12 @@ fn run_defers_exiting_(panic: usize) {
 }
 
 fn start_panic(value: Iface) -> ! {
-    match run_defers_panicking_(Panicking::begin(value, false)) {
+    match run_defers_panicking_(Panicking::begin(value, None)) {
         Some(depth) => return_from(depth),
         None => die(),
     }
 }
 
-#[cfg(any(go_reports_skipped_drops, not(go_recovers_by_unwinding)))]
 fn scope_at(depth: usize) -> *const Defers {
     let mut at = innermost();
     while let Some(d) = unsafe { at.as_ref() }.filter(|d| d.depth != depth) {
@@ -945,50 +878,33 @@ fn scope_at(depth: usize) -> *const Defers {
     at
 }
 
-#[cfg(not(go_recovers_by_unwinding))]
 #[inline(never)]
-fn land_if_possible(depth: usize) {
-    if let Some(landing) = unsafe { Defers::landing(scope_at(depth)) } {
-        unsafe { landing.land() }
-    }
-}
-
-#[inline(never)]
-fn drop_panics_since(depth: usize) -> Unwinding {
+fn drop_panics_since(depth: usize) -> *const Landing {
     panics(|s| {
         let mut s = s.borrow_mut();
         while let Some(p) = s.last().filter(|p| p.began_in >= depth) {
-            if p.goexit {
-                return Unwinding::BackToGoexit { panic: s.len() - 1 };
+            if let Some(landing) = p.goexit {
+                return landing;
             }
             s.pop();
         }
         if s.is_empty() {
             crate::sched::local().signal.set(None);
         }
-        Unwinding::ReturningFrom { depth }
+        unsafe { &raw const (*scope_at(depth)).landing }
     })
 }
 
-#[inline(never)]
-fn land_or_choose_unwinding(depth: usize) -> Unwinding {
-    let to = drop_panics_since(depth);
+fn land_at(landing: *const Landing) -> ! {
     #[cfg(go_reports_skipped_drops)]
-    if let Unwinding::ReturningFrom { depth } = to {
-        crate::skipped_drops::report_frames_below(scope_at(depth));
-    }
-    #[cfg(not(go_recovers_by_unwinding))]
-    if matches!(to, Unwinding::ReturningFrom { .. }) {
-        land_if_possible(depth)
-    }
-    to
+    let _planted = crate::skipped_drops::Planted;
+    #[cfg(go_reports_skipped_drops)]
+    crate::skipped_drops::report_frames_below(landing);
+    unsafe { (*landing).land() }
 }
 
 fn return_from(depth: usize) -> ! {
-    #[cfg(go_reports_skipped_drops)]
-    let _planted = crate::skipped_drops::Planted;
-    let to = land_or_choose_unwinding(depth);
-    resume_unwind(Box::new(to))
+    land_at(drop_panics_since(depth))
 }
 
 /// `recover()` in a function whose entry found `frame` (deferred_frame):
@@ -1000,7 +916,7 @@ pub fn recover(frame: Option<usize>) -> Iface {
         let mut s = s.borrow_mut();
         let top = s.len().checked_sub(1);
         match s.last_mut() {
-            Some(t) if top == Some(pi) && !t.recovered && !t.goexit => {
+            Some(t) if top == Some(pi) && !t.recovered && t.goexit.is_none() => {
                 t.recovered = true;
                 t.value.clone()
             }
@@ -1010,10 +926,6 @@ pub fn recover(frame: Option<usize>) -> Iface {
 }
 
 
-fn catch<R>(f: impl FnOnce() -> R) -> Result<R, Box<dyn Any + Send>> {
-    catch_unwind(AssertUnwindSafe(f))
-}
-
 pub(crate) fn recover_in_runtime() -> Iface {
     arm(Callee::First);
     recover(claim(|_| true))
@@ -1022,23 +934,24 @@ pub(crate) fn recover_in_runtime() -> Iface {
 /// runtime.Goexit.
 pub fn goexit() -> ! {
     let at = innermost();
-    let panic = Panicking::begin(Iface::zero(), true);
-    let mut r = catch(|| run_defers_exiting_(panic));
-    while let Err(p) = r {
-        r = match p.downcast::<Unwinding>() {
-            Ok(u) if matches!(*u, Unwinding::BackToGoexit { panic: p } if p == panic) => {
+    let landing = Landing::new();
+    let panic = Panicking::begin(Iface::zero(), Some(&raw const landing));
+    let mut left = leave(&landing, || run_defers_exiting_(panic));
+    loop {
+        left = match left {
+            Left::Returned => break,
+            Left::Landed => {
                 set_innermost(at);
-                catch(|| run_defers_exiting_(panic))
+                leave(&landing, || run_defers_exiting_(panic))
             }
-            Ok(u) => resume_unwind(u),
-            Err(p) => {
+            Left::Unwound(p) => {
                 set_innermost(at);
-                catch(|| start_panic(internal_error(p)))
+                leave(&landing, || start_panic(internal_error(p)))
             }
         };
     }
     panics(|s| s.borrow_mut().clear());
-    resume_unwind(Box::new(Unwinding::EndingGoroutine))
+    land_at(crate::sched::local().ends_at.get())
 }
 
 /// The text Go prints after "panic: " for a panic value.
@@ -1110,10 +1023,10 @@ fn die() -> ! {
         crate::sched::end_the_runtime_s_lock();
     }
     let running = panics(|s| s.borrow().last().and_then(|p| p.unrecovered.as_ref().map(Unrecovered::runs_go_code)));
-    let chain: Vec<_> = panics(|s| s.borrow().iter().map(|p| InProgress { value: p.value.clone(), recovered: p.recovered, goexit: p.goexit }).collect());
+    let chain: Vec<_> = panics(|s| s.borrow().iter().map(|p| InProgress { value: p.value.clone(), recovered: p.recovered, goexit: p.goexit.is_some() }).collect());
     let caught = Ptr::new(Iface::zero());
     let mut lines = None;
-    recovering_defer_scope(|d| {
+    defer_scope(|d| {
         d.push_any(move || caught.store(recover_in_runtime()));
         lines = Some(panic_lines(&chain));
     });
@@ -1143,9 +1056,6 @@ fn die() -> ! {
 /// Installs the hook that keeps Rust from printing its own panic message.
 pub fn install_hook() {
     std::panic::set_hook(Box::new(|info| {
-        if info.payload().is::<Unwinding>() {
-            return;
-        }
         let msg = if let Some(s) = info.payload().downcast_ref::<&str>() {
             s.to_string()
         } else if let Some(s) = info.payload().downcast_ref::<String>() {
@@ -1165,12 +1075,15 @@ pub enum Ended {
 
 /// Runs a goroutine's body: an unrecovered panic ends the program.
 pub fn run_goroutine(f: impl FnOnce()) -> Ended {
-    match catch_unwind(AssertUnwindSafe(f)) {
-        Ok(()) => Ended::Returned,
-        Err(p) => match p.downcast::<Unwinding>() {
-            Ok(_) => Ended::Goexit,
-            Err(p) => start_panic(internal_error(p)),
-        },
+    let landing = Landing::new();
+    crate::sched::local().ends_at.set(&raw const landing);
+    match leave(&landing, f) {
+        Left::Returned => Ended::Returned,
+        Left::Landed => {
+            set_innermost(std::ptr::null());
+            Ended::Goexit
+        }
+        Left::Unwound(p) => start_panic(internal_error(p)),
     }
 }
 

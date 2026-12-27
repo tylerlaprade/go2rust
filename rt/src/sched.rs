@@ -1160,6 +1160,7 @@ pub struct Local {
     /// The panics in progress, innermost last, and their state (panic.rs).
     pub(crate) panics: std::cell::RefCell<Vec<crate::panic::Panicking>>,
     pub(crate) defers: Cell<*const crate::panic::Defers>,
+    pub(crate) ends_at: Cell<*const crate::landing::Landing>,
     pub(crate) signal: Cell<Option<crate::panic::Signal>>,
     pub(crate) panics_on_fault: Cell<bool>,
     pub(crate) pending: Cell<Option<usize>>,
@@ -1179,6 +1180,7 @@ impl Local {
         Local {
             panics: std::cell::RefCell::new(Vec::new()),
             defers: Cell::new(std::ptr::null()),
+            ends_at: Cell::new(std::ptr::null()),
             signal: Cell::new(None),
             panics_on_fault: Cell::new(false),
             pending: Cell::new(None),
