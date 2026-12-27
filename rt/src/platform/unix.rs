@@ -1,3 +1,6 @@
+mod signals;
+pub(crate) use signals::*;
+
 use std::ffi::c_void;
 use std::io::{PipeReader, PipeWriter, Read, Write};
 use std::mem::ManuallyDrop;
@@ -74,15 +77,53 @@ impl Wake {
     }
 }
 
-/// A write to a closed pipe on standard output or error kills the
-/// program with SIGPIPE, as Go's does. Rust starts with SIGPIPE ignored,
-/// so the default action comes back first.
 pub fn sigpipe() {
-    unsafe {
-        libc::signal(libc::SIGPIPE, libc::SIG_DFL);
-        libc::kill(libc::getpid(), libc::SIGPIPE);
+    if !crate::native::os_signal::takes(libc::SIGPIPE) {
+        end_with(libc::SIGPIPE);
     }
-    std::process::exit(2)
+}
+
+pub(crate) fn end_with(signal: i32) -> ! {
+    unsafe {
+        let mut only = std::mem::MaybeUninit::<libc::sigset_t>::uninit();
+        libc::sigemptyset(only.as_mut_ptr());
+        libc::sigaddset(only.as_mut_ptr(), signal);
+        libc::signal(signal, libc::SIG_DFL);
+        libc::pthread_sigmask(libc::SIG_UNBLOCK, only.as_ptr(), std::ptr::null_mut());
+        libc::raise(signal);
+        libc::usleep(1000);
+        libc::_exit(128 + signal)
+    }
+}
+
+this_thread! {
+    static MASK_BEFORE_A_FORK: std::cell::Cell<Option<libc::sigset_t>> = const { std::cell::Cell::new(None) };
+}
+
+pub(crate) fn hold_signals_for_a_fork() {
+    let mut before = std::mem::MaybeUninit::<libc::sigset_t>::uninit();
+    unsafe {
+        let mut all = every_signal();
+        for signal in (1..=super::LAST_SIGNAL).filter(|s| super::stops_threads(*s)) {
+            libc::sigdelset(&mut all, signal);
+        }
+        libc::pthread_sigmask(libc::SIG_SETMASK, &all, before.as_mut_ptr());
+        MASK_BEFORE_A_FORK.with(|m| m.set(Some(before.assume_init())));
+    }
+}
+
+pub(crate) fn take_signals_after_a_fork() {
+    if let Some(before) = MASK_BEFORE_A_FORK.with(|m| m.get()) {
+        unsafe { libc::pthread_sigmask(libc::SIG_SETMASK, &before, std::ptr::null_mut()) };
+    }
+}
+
+fn every_signal() -> libc::sigset_t {
+    let mut all = std::mem::MaybeUninit::uninit();
+    unsafe {
+        libc::sigfillset(all.as_mut_ptr());
+        all.assume_init()
+    }
 }
 
 pub fn debug_write(fd: usize, p: crate::mem::UPtr, n: i32) -> i32 {
@@ -99,28 +140,11 @@ pub(crate) fn reserve(len: usize) -> *mut u8 {
 
 pub(crate) fn commit(_base: *mut u8, _len: usize) {}
 
-pub(crate) extern "C" fn caught(sig: i32) {
+pub(crate) fn caught(sig: i32) {
     let errno = super::errno_of_this_thread();
     let interrupted = unsafe { *errno };
     crate::native::os_signal::caught(sig);
     unsafe { *errno = interrupted };
-}
-
-pub(crate) fn set_signal(sig: u32, action: super::Disposition) {
-    if keeps_its_handler(sig as i32) {
-        return;
-    }
-    let handler = match action {
-        super::Disposition::Catch => caught as *const () as usize,
-        super::Disposition::Default => libc::SIG_DFL,
-        super::Disposition::Ignore => libc::SIG_IGN,
-    };
-    unsafe { libc::signal(sig as i32, handler) };
-}
-
-pub(crate) fn inherited_ignore(sig: u32) -> bool {
-    let mut old = std::mem::MaybeUninit::<libc::sigaction>::uninit();
-    unsafe { libc::sigaction(sig as i32, std::ptr::null(), old.as_mut_ptr()) == 0 && old.assume_init().sa_sigaction == libc::SIG_IGN }
 }
 
 pub(crate) struct FaultStack(*mut u8);
@@ -133,9 +157,16 @@ impl FaultStack {
         let low = reserve(Self::SIZE);
         if !low.is_null() {
             unsafe { libc::sigaltstack(&libc::stack_t { ss_sp: low.cast(), ss_flags: 0, ss_size: Self::SIZE }, std::ptr::null_mut()) };
-            WATCHING.call_once(|| FAULTS.iter().for_each(watch));
+            WATCHING.call_once(|| {
+                FAULTS.iter().for_each(watch);
+                signals::start();
+            });
         }
         FaultStack(low)
+    }
+
+    pub(crate) fn end(&self) -> *mut u8 {
+        self.0.wrapping_add(Self::SIZE)
     }
 
     pub(crate) fn holds(&self, p: *const u8) -> bool {
@@ -160,13 +191,49 @@ struct Fault {
     before: std::sync::OnceLock<libc::sigaction>,
 }
 
-static FAULTS: [Fault; 2] = [Fault { signal: libc::SIGSEGV, before: std::sync::OnceLock::new() }, Fault { signal: libc::SIGBUS, before: std::sync::OnceLock::new() }];
+static FAULTS: [Fault; 3] = [Fault { signal: libc::SIGSEGV, before: std::sync::OnceLock::new() }, Fault { signal: libc::SIGBUS, before: std::sync::OnceLock::new() }, Fault { signal: libc::SIGFPE, before: std::sync::OnceLock::new() }];
+
+pub(crate) fn handle(signal: i32) {
+    let mut ours: libc::sigaction = unsafe { std::mem::zeroed() };
+    ours.sa_flags = libc::SA_SIGINFO | libc::SA_ONSTACK | libc::SA_RESTART;
+    ours.sa_mask = every_signal();
+    ours.sa_sigaction = arrived as extern "C" fn(i32, *mut libc::siginfo_t, *mut c_void) as usize;
+    unsafe { libc::sigaction(signal, &ours, std::ptr::null_mut()) };
+}
+
+fn sigpipe_reaches_the_program() -> bool {
+    super::SIGPIPE_REACHES_THE_PROGRAM && (crate::sched::runs_a_goroutine() || !signals::sigpipe_was_ignored())
+}
+
+extern "C" fn arrived(signal: i32, info: *mut libc::siginfo_t, interrupted: *mut c_void) {
+    use crate::native::os_signal::takes;
+    use signals::{unasked, Unasked};
+    match unasked(signal) {
+        Unasked::Panics => faulted(signal, info, interrupted),
+        Unasked::IsProfiling => {}
+        Unasked::GoesOn if signal == libc::SIGPIPE && !sigpipe_reaches_the_program() => {}
+        Unasked::GoesOn | Unasked::StopsOrContinues | Unasked::IsTheSystems => {
+            takes(signal);
+        }
+        Unasked::Ends => {
+            if !takes(signal) {
+                end_with(signal);
+            }
+        }
+        Unasked::Crashes => {
+            let may_be_taken = matches!(signal, libc::SIGQUIT | libc::SIGABRT) || unsafe { super::was_sent(&*info, interrupted) };
+            if !(may_be_taken && takes(signal)) {
+                crash_from_a_signal(&fault_of(signal, unsafe { &*info }, unsafe { *super::registers(interrupted).pc }));
+            }
+        }
+    }
+}
 
 fn watch(fault: &Fault) {
     let mut before = std::mem::MaybeUninit::<libc::sigaction>::uninit();
     let mut ours: libc::sigaction = unsafe { std::mem::zeroed() };
     ours.sa_flags = libc::SA_SIGINFO | libc::SA_ONSTACK;
-    unsafe { libc::sigfillset(&mut ours.sa_mask) };
+    ours.sa_mask = every_signal();
     ours.sa_sigaction = faulted as extern "C" fn(i32, *mut libc::siginfo_t, *mut c_void) as usize;
     unsafe {
         if libc::sigaction(fault.signal, std::ptr::null(), before.as_mut_ptr()) == 0 && fault.before.set(before.assume_init()).is_ok() {
@@ -182,15 +249,23 @@ fn overflowed(info: &libc::siginfo_t, interrupted: *const c_void) -> Option<crat
     (stack.guard_holds(touched) || no_room()).then_some(stack)
 }
 
-pub(crate) fn keeps_its_handler(signal: i32) -> bool {
-    super::stops_threads(signal) || FAULTS.iter().any(|f| f.signal == signal && f.before.get().is_some())
-}
-
-fn crash_from_a_sent_signal(fault: &crate::panic::Fault) -> ! {
+fn crash_from_a_signal(fault: &crate::panic::Fault) -> ! {
     crate::panic::start_crash();
-    let mut text = [0; 256];
+    let mut text = [0; 512];
     let mut to = &mut text[..];
-    let _ = write!(to, "{}\nPC={:#x} sigcode={} addr={:#x}\n", fault.name(), fault.pc, fault.code, fault.address);
+    let _ = write!(to, "{}\nPC={:#x} sigcode={}", fault.name(), fault.pc, fault.code);
+    if matches!(fault.signal, libc::SIGSEGV | libc::SIGBUS) {
+        let _ = write!(to, " addr={:#x}", fault.address);
+    }
+    let _ = to.write_all(b"\n");
+    if matches!(fault.signal, libc::SIGILL | libc::SIGFPE) {
+        let _ = to.write_all(b"instruction bytes:");
+        let on_its_page = crate::stack::page() - fault.pc % crate::stack::page();
+        for at in fault.pc..fault.pc + on_its_page.min(16) {
+            let _ = write!(to, " {:#x}", unsafe { *(at as *const u8) });
+        }
+        let _ = to.write_all(b"\n");
+    }
     let left = to.len();
     crate::print::write_fd(2, &text[..text.len() - left]);
     unsafe { libc::_exit(2) }
@@ -198,8 +273,8 @@ fn crash_from_a_sent_signal(fault: &crate::panic::Fault) -> ! {
 
 extern "C" fn faulted(signal: i32, info: *mut libc::siginfo_t, interrupted: *mut c_void) {
     if unsafe { super::was_sent(&*info, interrupted) } {
-        if !(super::A_SENT_SIGNAL_REACHES_THE_PROGRAM && crate::native::os_signal::takes(signal)) {
-            crash_from_a_sent_signal(&fault_of(signal, unsafe { &*info }, unsafe { *super::registers(interrupted).pc }));
+        if !(super::a_sent_fault_reaches_the_program(signal) && crate::native::os_signal::takes(signal)) {
+            crash_from_a_signal(&fault_of(signal, unsafe { &*info }, unsafe { *super::registers(interrupted).pc }));
         }
         return;
     }
@@ -233,7 +308,7 @@ struct Interrupted {
 }
 
 fn fault_of(signal: i32, info: &libc::siginfo_t, pc: usize) -> crate::panic::Fault {
-    crate::panic::Fault { bus: signal == libc::SIGBUS, code: info.si_code, address: unsafe { info.si_addr() } as usize, pc }
+    crate::panic::Fault { signal, code: info.si_code, address: unsafe { info.si_addr() } as usize, pc }
 }
 
 const BELOW_THE_STACK_POINTER: usize = 128;
