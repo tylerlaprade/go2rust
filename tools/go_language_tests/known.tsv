@@ -14,7 +14,6 @@ fixedbugs/issue36705.go	translate	cgo isn't translated
 fixedbugs/issue40954.go	translate	cgo isn't translated
 fixedbugs/issue42032.go	translate	cgo isn't translated
 fixedbugs/issue42076.go	translate	cgo isn't translated
-fixedbugs/issue42401.go	exit	it reaches another package's variable through linkname
 fixedbugs/issue45045.go	exit/ok	the collector scans stacks conservatively, so an unused object may live on
 fixedbugs/issue46725.go	exit/ok	the collector scans stacks conservatively, so an unused object may live on
 fixedbugs/issue46903.go	translate	cgo isn't translated
@@ -30,6 +29,7 @@ fixedbugs/issue79186.go	time/ok	a debug build takes longer than the limit
 fixedbugs/issue8606b.go	exit	issue 730
 heapsampling.go	exit	runtime.MemProfile needs a heap profile, and the runtime keeps none
 nilptr.go	exit	it expects the linker to place a 256 MB variable below 256 MB
+noinit.go	translate	it reads the linker's record of main's initializers through linkname
 stackobj.go	exit/ok	the collector scans stacks conservatively, so an unused object may live on
 stackobj3.go	exit/ok	the collector scans stacks conservatively, so an unused object may live on
 tinyfin.go	exit/ok	the collector scans stacks conservatively, so an unused object may live on
