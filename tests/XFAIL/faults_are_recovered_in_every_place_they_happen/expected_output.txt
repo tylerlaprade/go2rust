@@ -1,0 +1,241 @@
+named, none: held held went on false <nil>
+named, load: held held  true runtime error: invalid memory address or nil pointer dereference
+named, store: held held  true runtime error: invalid memory address or nil pointer dereference
+named, leaf: held held  true runtime error: invalid memory address or nil pointer dereference
+named, floats: held held  true runtime error: invalid memory address or nil pointer dereference
+named, wide: held held  true runtime error: invalid memory address or nil pointer dereference
+named, struct: held held  true runtime error: invalid memory address or nil pointer dereference
+named, copy: held held  true runtime error: invalid memory address or nil pointer dereference
+named, copy to: held held  true runtime error: invalid memory address or nil pointer dereference
+named, clear: held held  true runtime error: invalid memory address or nil pointer dereference
+named, text: held held  true runtime error: invalid memory address or nil pointer dereference
+named, map key: held held  true runtime error: invalid memory address or nil pointer dereference
+named, locked: held held  true runtime error: invalid memory address or nil pointer dereference
+named, map loop: held held  true runtime error: invalid memory address or nil pointer dereference
+named, iterator: held held  true runtime error: invalid memory address or nil pointer dereference
+named, sort: held held  true runtime error: invalid memory address or nil pointer dereference
+named, slices: held held  true runtime error: invalid memory address or nil pointer dereference
+named, strings: held held  true runtime error: invalid memory address or nil pointer dereference
+named, stringer: held held  true runtime error: invalid memory address or nil pointer dereference
+named, reflect: held held  true runtime error: invalid memory address or nil pointer dereference
+named, once: held held  true runtime error: invalid memory address or nil pointer dereference
+named, plain panic: held held  false plain 7
+named, nil: held held  true runtime error: invalid memory address or nil pointer dereference
+named, nil whole: held held  true runtime error: invalid memory address or nil pointer dereference
+method, none: went on
+method, load:  [kkk] runtime error: invalid memory address or nil pointer dereference
+method, store:  [kkk] runtime error: invalid memory address or nil pointer dereference
+method, leaf:  [kkk] runtime error: invalid memory address or nil pointer dereference
+method, floats:  [kkk] runtime error: invalid memory address or nil pointer dereference
+method, wide:  [kkk] runtime error: invalid memory address or nil pointer dereference
+method, struct:  [kkk] runtime error: invalid memory address or nil pointer dereference
+method, copy:  [kkk] runtime error: invalid memory address or nil pointer dereference
+method, copy to:  [kkk] runtime error: invalid memory address or nil pointer dereference
+method, clear:  [kkk] runtime error: invalid memory address or nil pointer dereference
+method, text:  [kkk] runtime error: invalid memory address or nil pointer dereference
+method, map key:  [kkk] runtime error: invalid memory address or nil pointer dereference
+method, locked:  [kkk] runtime error: invalid memory address or nil pointer dereference
+method, map loop:  [kkk] runtime error: invalid memory address or nil pointer dereference
+method, iterator:  [kkk] runtime error: invalid memory address or nil pointer dereference
+method, sort:  [kkk] runtime error: invalid memory address or nil pointer dereference
+method, slices:  [kkk] runtime error: invalid memory address or nil pointer dereference
+method, strings:  [kkk] runtime error: invalid memory address or nil pointer dereference
+method, stringer:  [kkk] runtime error: invalid memory address or nil pointer dereference
+method, reflect:  [kkk] runtime error: invalid memory address or nil pointer dereference
+method, once:  [kkk] runtime error: invalid memory address or nil pointer dereference
+method, plain panic:  [kkk] plain 7
+method, nil:  [kkk] runtime error: invalid memory address or nil pointer dereference
+method, nil whole:  [kkk] runtime error: invalid memory address or nil pointer dereference
+interface, none: went on
+interface, load:  [e] runtime error: invalid memory address or nil pointer dereference
+interface, store:  [e] runtime error: invalid memory address or nil pointer dereference
+interface, leaf:  [e] runtime error: invalid memory address or nil pointer dereference
+interface, floats:  [e] runtime error: invalid memory address or nil pointer dereference
+interface, wide:  [e] runtime error: invalid memory address or nil pointer dereference
+interface, struct:  [e] runtime error: invalid memory address or nil pointer dereference
+interface, copy:  [e] runtime error: invalid memory address or nil pointer dereference
+interface, copy to:  [e] runtime error: invalid memory address or nil pointer dereference
+interface, clear:  [e] runtime error: invalid memory address or nil pointer dereference
+interface, text:  [e] runtime error: invalid memory address or nil pointer dereference
+interface, map key:  [e] runtime error: invalid memory address or nil pointer dereference
+interface, locked:  [e] runtime error: invalid memory address or nil pointer dereference
+interface, map loop:  [e] runtime error: invalid memory address or nil pointer dereference
+interface, iterator:  [e] runtime error: invalid memory address or nil pointer dereference
+interface, sort:  [e] runtime error: invalid memory address or nil pointer dereference
+interface, slices:  [e] runtime error: invalid memory address or nil pointer dereference
+interface, strings:  [e] runtime error: invalid memory address or nil pointer dereference
+interface, stringer:  [e] runtime error: invalid memory address or nil pointer dereference
+interface, reflect:  [e] runtime error: invalid memory address or nil pointer dereference
+interface, once:  [e] runtime error: invalid memory address or nil pointer dereference
+interface, plain panic:  [e] plain 7
+interface, nil:  [e] runtime error: invalid memory address or nil pointer dereference
+interface, nil whole:  [e] runtime error: invalid memory address or nil pointer dereference
+stored, none: went on false <nil>
+stored, load:  true runtime error: invalid memory address or nil pointer dereference
+stored, store:  true runtime error: invalid memory address or nil pointer dereference
+stored, leaf:  true runtime error: invalid memory address or nil pointer dereference
+stored, floats:  true runtime error: invalid memory address or nil pointer dereference
+stored, wide:  true runtime error: invalid memory address or nil pointer dereference
+stored, struct:  true runtime error: invalid memory address or nil pointer dereference
+stored, copy:  true runtime error: invalid memory address or nil pointer dereference
+stored, copy to:  true runtime error: invalid memory address or nil pointer dereference
+stored, clear:  true runtime error: invalid memory address or nil pointer dereference
+stored, text:  true runtime error: invalid memory address or nil pointer dereference
+stored, map key:  true runtime error: invalid memory address or nil pointer dereference
+stored, locked:  true runtime error: invalid memory address or nil pointer dereference
+stored, map loop:  true runtime error: invalid memory address or nil pointer dereference
+stored, iterator:  true runtime error: invalid memory address or nil pointer dereference
+stored, sort:  true runtime error: invalid memory address or nil pointer dereference
+stored, slices:  true runtime error: invalid memory address or nil pointer dereference
+stored, strings:  true runtime error: invalid memory address or nil pointer dereference
+stored, stringer:  true runtime error: invalid memory address or nil pointer dereference
+stored, reflect:  true runtime error: invalid memory address or nil pointer dereference
+stored, once:  true runtime error: invalid memory address or nil pointer dereference
+stored, plain panic:  false plain 7
+stored, nil:  true runtime error: invalid memory address or nil pointer dereference
+stored, nil whole:  true runtime error: invalid memory address or nil pointer dereference
+generic, none: went on{1 2 3 4 5} false <nil>
+generic, load: {1 2 3 4 5} true runtime error: invalid memory address or nil pointer dereference
+generic, store: {1 2 3 4 5} true runtime error: invalid memory address or nil pointer dereference
+generic, leaf: {1 2 3 4 5} true runtime error: invalid memory address or nil pointer dereference
+generic, floats: {1 2 3 4 5} true runtime error: invalid memory address or nil pointer dereference
+generic, wide: {1 2 3 4 5} true runtime error: invalid memory address or nil pointer dereference
+generic, struct: {1 2 3 4 5} true runtime error: invalid memory address or nil pointer dereference
+generic, copy: {1 2 3 4 5} true runtime error: invalid memory address or nil pointer dereference
+generic, copy to: {1 2 3 4 5} true runtime error: invalid memory address or nil pointer dereference
+generic, clear: {1 2 3 4 5} true runtime error: invalid memory address or nil pointer dereference
+generic, text: {1 2 3 4 5} true runtime error: invalid memory address or nil pointer dereference
+generic, map key: {1 2 3 4 5} true runtime error: invalid memory address or nil pointer dereference
+generic, locked: {1 2 3 4 5} true runtime error: invalid memory address or nil pointer dereference
+generic, map loop: {1 2 3 4 5} true runtime error: invalid memory address or nil pointer dereference
+generic, iterator: {1 2 3 4 5} true runtime error: invalid memory address or nil pointer dereference
+generic, sort: {1 2 3 4 5} true runtime error: invalid memory address or nil pointer dereference
+generic, slices: {1 2 3 4 5} true runtime error: invalid memory address or nil pointer dereference
+generic, strings: {1 2 3 4 5} true runtime error: invalid memory address or nil pointer dereference
+generic, stringer: {1 2 3 4 5} true runtime error: invalid memory address or nil pointer dereference
+generic, reflect: {1 2 3 4 5} true runtime error: invalid memory address or nil pointer dereference
+generic, once: {1 2 3 4 5} true runtime error: invalid memory address or nil pointer dereference
+generic, plain panic: {1 2 3 4 5} false plain 7
+generic, nil: {1 2 3 4 5} true runtime error: invalid memory address or nil pointer dereference
+generic, nil whole: {1 2 3 4 5} true runtime error: invalid memory address or nil pointer dereference
+literal, none: went on <nil>
+literal, load:  runtime error: invalid memory address or nil pointer dereference
+literal, store:  runtime error: invalid memory address or nil pointer dereference
+literal, leaf:  runtime error: invalid memory address or nil pointer dereference
+literal, floats:  runtime error: invalid memory address or nil pointer dereference
+literal, wide:  runtime error: invalid memory address or nil pointer dereference
+literal, struct:  runtime error: invalid memory address or nil pointer dereference
+literal, copy:  runtime error: invalid memory address or nil pointer dereference
+literal, copy to:  runtime error: invalid memory address or nil pointer dereference
+literal, clear:  runtime error: invalid memory address or nil pointer dereference
+literal, text:  runtime error: invalid memory address or nil pointer dereference
+literal, map key:  runtime error: invalid memory address or nil pointer dereference
+literal, locked:  runtime error: invalid memory address or nil pointer dereference
+literal, map loop:  runtime error: invalid memory address or nil pointer dereference
+literal, iterator:  runtime error: invalid memory address or nil pointer dereference
+literal, sort:  runtime error: invalid memory address or nil pointer dereference
+literal, slices:  runtime error: invalid memory address or nil pointer dereference
+literal, strings:  runtime error: invalid memory address or nil pointer dereference
+literal, stringer:  runtime error: invalid memory address or nil pointer dereference
+literal, reflect:  runtime error: invalid memory address or nil pointer dereference
+literal, once:  runtime error: invalid memory address or nil pointer dereference
+literal, plain panic:  plain 7
+literal, nil:  runtime error: invalid memory address or nil pointer dereference
+literal, nil whole:  runtime error: invalid memory address or nil pointer dereference
+layers, none: held held  true runtime error: invalid memory address or nil pointer dereference false <nil>
+layers, load: held held  true runtime error: invalid memory address or nil pointer dereference true runtime error: invalid memory address or nil pointer dereference
+layers, store: held held  true runtime error: invalid memory address or nil pointer dereference true runtime error: invalid memory address or nil pointer dereference
+layers, leaf: held held  true runtime error: invalid memory address or nil pointer dereference true runtime error: invalid memory address or nil pointer dereference
+layers, floats: held held  true runtime error: invalid memory address or nil pointer dereference true runtime error: invalid memory address or nil pointer dereference
+layers, wide: held held  true runtime error: invalid memory address or nil pointer dereference true runtime error: invalid memory address or nil pointer dereference
+layers, struct: held held  true runtime error: invalid memory address or nil pointer dereference true runtime error: invalid memory address or nil pointer dereference
+layers, copy: held held  true runtime error: invalid memory address or nil pointer dereference true runtime error: invalid memory address or nil pointer dereference
+layers, copy to: held held  true runtime error: invalid memory address or nil pointer dereference true runtime error: invalid memory address or nil pointer dereference
+layers, clear: held held  true runtime error: invalid memory address or nil pointer dereference true runtime error: invalid memory address or nil pointer dereference
+layers, text: held held  true runtime error: invalid memory address or nil pointer dereference true runtime error: invalid memory address or nil pointer dereference
+layers, map key: held held  true runtime error: invalid memory address or nil pointer dereference true runtime error: invalid memory address or nil pointer dereference
+layers, locked: held held  true runtime error: invalid memory address or nil pointer dereference true runtime error: invalid memory address or nil pointer dereference
+layers, map loop: held held  true runtime error: invalid memory address or nil pointer dereference true runtime error: invalid memory address or nil pointer dereference
+layers, iterator: held held  true runtime error: invalid memory address or nil pointer dereference true runtime error: invalid memory address or nil pointer dereference
+layers, sort: held held  true runtime error: invalid memory address or nil pointer dereference true runtime error: invalid memory address or nil pointer dereference
+layers, slices: held held  true runtime error: invalid memory address or nil pointer dereference true runtime error: invalid memory address or nil pointer dereference
+layers, strings: held held  true runtime error: invalid memory address or nil pointer dereference true runtime error: invalid memory address or nil pointer dereference
+layers, stringer: held held  true runtime error: invalid memory address or nil pointer dereference true runtime error: invalid memory address or nil pointer dereference
+layers, reflect: held held  true runtime error: invalid memory address or nil pointer dereference true runtime error: invalid memory address or nil pointer dereference
+layers, once: held held  true runtime error: invalid memory address or nil pointer dereference true runtime error: invalid memory address or nil pointer dereference
+layers, plain panic: held held  true runtime error: invalid memory address or nil pointer dereference false plain 7
+layers, nil: held held  true runtime error: invalid memory address or nil pointer dereference true runtime error: invalid memory address or nil pointer dereference
+layers, nil whole: held held  true runtime error: invalid memory address or nil pointer dereference true runtime error: invalid memory address or nil pointer dereference
+exits, none:  false <nil> ended
+exits, load:  true runtime error: invalid memory address or nil pointer dereference ended
+exits, store:  true runtime error: invalid memory address or nil pointer dereference ended
+exits, leaf:  true runtime error: invalid memory address or nil pointer dereference ended
+exits, floats:  true runtime error: invalid memory address or nil pointer dereference ended
+exits, wide:  true runtime error: invalid memory address or nil pointer dereference ended
+exits, struct:  true runtime error: invalid memory address or nil pointer dereference ended
+exits, copy:  true runtime error: invalid memory address or nil pointer dereference ended
+exits, copy to:  true runtime error: invalid memory address or nil pointer dereference ended
+exits, clear:  true runtime error: invalid memory address or nil pointer dereference ended
+exits, text:  true runtime error: invalid memory address or nil pointer dereference ended
+exits, map key:  true runtime error: invalid memory address or nil pointer dereference ended
+exits, locked:  true runtime error: invalid memory address or nil pointer dereference ended
+exits, map loop:  true runtime error: invalid memory address or nil pointer dereference ended
+exits, iterator:  true runtime error: invalid memory address or nil pointer dereference ended
+exits, sort:  true runtime error: invalid memory address or nil pointer dereference ended
+exits, slices:  true runtime error: invalid memory address or nil pointer dereference ended
+exits, strings:  true runtime error: invalid memory address or nil pointer dereference ended
+exits, stringer:  true runtime error: invalid memory address or nil pointer dereference ended
+exits, reflect:  true runtime error: invalid memory address or nil pointer dereference ended
+exits, once:  true runtime error: invalid memory address or nil pointer dereference ended
+exits, plain panic:  false plain 7 ended
+exits, nil:  true runtime error: invalid memory address or nil pointer dereference ended
+exits, nil whole:  true runtime error: invalid memory address or nil pointer dereference ended
+exits inside, none:  false <nil>
+exits inside, load:  false <nil>
+exits inside, store:  false <nil>
+exits inside, leaf:  false <nil>
+exits inside, floats:  false <nil>
+exits inside, wide:  false <nil>
+exits inside, struct:  false <nil>
+exits inside, copy:  false <nil>
+exits inside, copy to:  false <nil>
+exits inside, clear:  false <nil>
+exits inside, text:  false <nil>
+exits inside, map key:  false <nil>
+exits inside, locked:  false <nil>
+exits inside, map loop:  false <nil>
+exits inside, iterator:  false <nil>
+exits inside, sort:  false <nil>
+exits inside, slices:  false <nil>
+exits inside, strings:  false <nil>
+exits inside, stringer:  false <nil>
+exits inside, reflect:  false <nil>
+exits inside, once:  false <nil>
+exits inside, plain panic:  false <nil>
+exits inside, nil:  false <nil>
+exits inside, nil whole:  false <nil>
+again, none:  false <nil> true runtime error: invalid memory address or nil pointer dereference
+again, load:  false <nil> true runtime error: invalid memory address or nil pointer dereference
+again, store:  false <nil> true runtime error: invalid memory address or nil pointer dereference
+again, leaf:  false <nil> true runtime error: invalid memory address or nil pointer dereference
+again, floats:  false <nil> true runtime error: invalid memory address or nil pointer dereference
+again, wide:  false <nil> true runtime error: invalid memory address or nil pointer dereference
+again, struct:  false <nil> true runtime error: invalid memory address or nil pointer dereference
+again, copy:  false <nil> true runtime error: invalid memory address or nil pointer dereference
+again, copy to:  false <nil> true runtime error: invalid memory address or nil pointer dereference
+again, clear:  false <nil> true runtime error: invalid memory address or nil pointer dereference
+again, text:  false <nil> true runtime error: invalid memory address or nil pointer dereference
+again, map key:  false <nil> true runtime error: invalid memory address or nil pointer dereference
+again, locked:  false <nil> true runtime error: invalid memory address or nil pointer dereference
+again, map loop:  false <nil> true runtime error: invalid memory address or nil pointer dereference
+again, iterator:  false <nil> true runtime error: invalid memory address or nil pointer dereference
+again, sort:  false <nil> true runtime error: invalid memory address or nil pointer dereference
+again, slices:  false <nil> true runtime error: invalid memory address or nil pointer dereference
+again, strings:  false <nil> true runtime error: invalid memory address or nil pointer dereference
+again, stringer:  false <nil> true runtime error: invalid memory address or nil pointer dereference
+again, reflect:  false <nil> true runtime error: invalid memory address or nil pointer dereference
+again, once:  false <nil> true runtime error: invalid memory address or nil pointer dereference
+again, plain panic:  false <nil> true runtime error: invalid memory address or nil pointer dereference
+again, nil:  false <nil> true runtime error: invalid memory address or nil pointer dereference
+again, nil whole:  false <nil> true runtime error: invalid memory address or nil pointer dereference
+differed 0
