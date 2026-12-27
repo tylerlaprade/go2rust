@@ -87,9 +87,15 @@ translated standard library: `v.X*v.X + v.Y*v.Y` becomes
 build, usually in the last digit, and by more where a later step magnifies it.
 
 While a function's deferred calls run because it returns, its line in a crash
-report is that of its closing brace, where Go often gives the `return`'s. When
-an assignment is written over several lines, a crash report can name another
-line of the same statement.
+report is that of its closing brace, where Go often gives the `return`'s.
+
+When an assignment written over several lines crashes, the report can name
+[a different line of it](https://github.com/tylerlaprade/go2rust/issues/759)
+than Go's does. The crash and its message are the same.
+
+On Linux, a program can miss a `SIGPWR` or `SIGXCPU` sent from outside its
+container if the signal arrives during a garbage collection while the kernel's
+queue of signals is full.
 
 When two parts of one statement would both panic, as in `s[5] == 1/zero`, the
 program can report the other of the two panics. Calls still run in Go's order,
