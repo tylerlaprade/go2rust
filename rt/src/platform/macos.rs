@@ -12,6 +12,16 @@ pub(crate) fn stops_threads(_signal: c_int) -> bool {
 
 pub(crate) fn share_the_collector_s_signals() {}
 
+pub(crate) fn change_mask(how: c_int, to: &libc::sigset_t) -> libc::sigset_t {
+    let mut before = std::mem::MaybeUninit::uninit();
+    unsafe {
+        assert_eq!(libc::pthread_sigmask(how, to, before.as_mut_ptr()), 0);
+        before.assume_init()
+    }
+}
+
+pub(crate) fn block_what_the_program_blocks() {}
+
 pub(crate) fn errno_of_this_thread() -> *mut c_int {
     unsafe { libc::__error() }
 }
