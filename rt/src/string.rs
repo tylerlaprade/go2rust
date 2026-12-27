@@ -1,6 +1,5 @@
 //! Go strings: immutable byte sequences, UTF-8 or not.
 
-use crate::panic::Bounds;
 use crate::slice::{Bound, Index};
 use crate::mem::Zero;
 
@@ -93,22 +92,10 @@ impl GoString {
 
     /// `s[lo:hi]`, sharing the bytes.
     pub fn substr(&self, lo: impl Bound, hi: impl Bound) -> GoString {
-        let unsigned = crate::slice::unsigned(lo, hi, None);
-        self.substr_of(lo.at(), hi.at(), unsigned)
-    }
-
-    fn substr_of(&self, lo: Option<isize>, hi: Option<isize>, unsigned: u8) -> GoString {
-        let lo = lo.unwrap_or(0);
-        let hi = hi.unwrap_or(self.len as isize);
-        if hi < 0 || hi as usize > self.len {
-            crate::panic::bounds_of(Bounds::SliceAlen, hi, unsigned & 2 == 0, self.len as isize)
-        }
-        if lo < 0 || lo > hi {
-            crate::panic::bounds_of(Bounds::SliceB, lo, unsigned & 1 == 0, hi)
-        }
-        let len = (hi - lo) as usize;
+        let len = self.len as isize;
+        let (lo, hi, _) = crate::slice::slice_bounds(lo.at(), hi.at(), None, crate::slice::unsigned(lo, hi, None), len, len, true);
         // An empty result keeps the base address, as gc's slicing does.
-        GoString { p: crate::slice::advance(self.p as *mut u8, lo as usize, len), len }
+        GoString { p: crate::slice::advance(self.p as *mut u8, lo, hi - lo), len: hi - lo }
     }
 
     /// `a + b`.
