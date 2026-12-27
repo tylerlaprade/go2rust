@@ -175,7 +175,15 @@ pub(crate) fn long_paths_work() -> bool {
     })
 }
 
-pub(crate) fn usable_cpus() -> isize {
+pub(crate) fn limit_on_processors_at_start(_followed_later: bool) -> Option<f64> {
+    None
+}
+
+pub(crate) fn limit_on_processors() -> Option<f64> {
+    None
+}
+
+pub(crate) fn usable_processors() -> isize {
     let (mut own, mut all) = (0, 0);
     let known = unsafe { GetProcessAffinityMask(GetCurrentProcess(), &mut own, &mut all) } != 0;
     if known && own != 0 {
