@@ -102,6 +102,9 @@ func (e *Emitter) initializer(in *types.Initializer) string {
 	if len(in.Lhs) == 1 {
 		v := in.Lhs[0]
 		if v.Name() == "_" {
+			if e.readsThroughAPointer(in.Rhs) {
+				return e.discard(in.Rhs)
+			}
 			return "let _ = " + e.convert(in.Rhs, v.Type()) + ";\n"
 		}
 		return e.writeVar(v, e.convert(in.Rhs, v.Type())) + ";\n"
