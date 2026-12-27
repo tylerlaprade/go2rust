@@ -101,6 +101,15 @@ func show(what, last string) {
 	linux("  and", last, func() string { return realTime(mask) })
 }
 
+var ignoredAtLaunch = func() (mask uint64) {
+	for _, s := range signals {
+		if signal.Ignored(s.sig) {
+			mask |= bit(s.sig)
+		}
+	}
+	return mask
+}()
+
 func child(what, blocks, last, ignores, lastIgnored string) {
 	command := exec.Command("true")
 	if onLinux {
@@ -113,7 +122,7 @@ func child(what, blocks, last, ignores, lastIgnored string) {
 	fmt.Println(what+":", strings.Replace(fmt.Sprint(err), "waitid:", "wait:", 1))
 	linux("  a child blocks", blocks, func() string { return names(blocked) })
 	linux("  and", last, func() string { return realTime(blocked) })
-	linux("  ignores", ignores, func() string { return names(ignored &^ bit(syscall.SIGPIPE)) })
+	linux("  ignores", ignores, func() string { return names(ignored &^ (bit(syscall.SIGPIPE) | ignoredAtLaunch)) })
 	linux("  and", lastIgnored, func() string { return realTime(ignored) })
 }
 
@@ -323,6 +332,7 @@ func main() {
 	linux("held 64", "blocked: nothing yet, unblocked: received 64, <nil>", func() string { return output("held", "64") })
 	c := make(chan os.Signal, 100)
 	signal.Notify(c)
+	ignoredAtLaunch = 0
 	child("notify of everything", "", "", "", "")
 	signal.Stop(c)
 	signal.Ignore()
