@@ -34,11 +34,14 @@ pub(crate) unsafe fn was_sent(_info: &libc::siginfo_t, interrupted: *const std::
     state.__es.__esr >> 26 == SYSTEM_CALL_CLASS && unsafe { (state.__ss.__pc as *const u32).sub(1).read() } == SYSTEM_CALL
 }
 
-pub const NIL_POINTER_SIGNAL: &str = if cfg!(target_arch = "aarch64") {
-    "SIGSEGV: segmentation violation code=0x2"
-} else {
-    "SIGSEGV: segmentation violation code=0x1"
-};
+pub(crate) fn nil_pointer_signal(_writes: bool) -> &'static str {
+    if cfg!(target_arch = "aarch64") {
+        "SIGSEGV: segmentation violation code=0x2"
+    } else {
+        "SIGSEGV: segmentation violation code=0x1"
+    }
+}
+
 pub(crate) const PAGES_UNUSED: c_int = libc::MADV_FREE;
 
 pub(crate) unsafe fn stack_pointer_a_signal_found_no_room_at(_: &libc::siginfo_t, _: *const libc::c_void) -> Option<*const u8> {

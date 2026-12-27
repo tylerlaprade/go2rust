@@ -4,6 +4,7 @@ use crate::map::Map;
 use crate::mem::{Ptr, Zero};
 use crate::slice::{Index, Slice};
 use crate::string::GoString;
+use std::marker::PhantomData;
 
 #[macro_export]
 macro_rules! addr {
@@ -33,7 +34,14 @@ macro_rules! get {
 macro_rules! set {
     ($root:tt $([$head:expr])* $(.$field:tt $([$index:expr])*)* = $value:expr) => {{
         let next_ = $value;
-        $crate::addr!($root $([$head])* $(.$field $([$index])*)*).store(next_)
+        let place_ = $root;
+        $(let place_ = place_.at($head);)*
+        $(
+            let place_ = place_.to_set().base();
+            let place_ = place_.within(unsafe { std::ptr::addr_of_mut!((*place_.raw()).$field) });
+            $(let place_ = place_.whole().at($index);)*
+        )*
+        place_.to_set().store(next_)
     }};
     ($root:tt $([$head:expr])* $(.$field:tt $([$index:expr])*)* += $value:expr) => {
         $crate::update!($crate::addr!($root $([$head])* $(.$field $([$index])*)*), +=, $value)
@@ -83,13 +91,13 @@ macro_rules! args {
     };
 }
 
-pub trait Place<T> {
-    fn base(self) -> Ptr<T>;
+pub trait Place {
+    fn base(self) -> Self;
 }
 
-impl<T> Place<T> for Ptr<T> {
+impl<T> Place for Ptr<T> {
     #[inline(always)]
-    fn base(self) -> Ptr<T> {
+    fn base(self) -> Self {
         if self.is_nil() {
             crate::panic::nil_deref()
         }
@@ -101,6 +109,98 @@ impl<T> Ptr<Ptr<T>> {
     #[inline(always)]
     pub fn base(self) -> Ptr<T> {
         self.load().base()
+    }
+}
+
+pub trait Access {
+    fn nil() -> !;
+}
+
+pub struct Read;
+
+impl Access for Read {
+    fn nil() -> ! {
+        crate::panic::nil_deref()
+    }
+}
+
+pub struct Write<T>(PhantomData<T>);
+
+impl<T: Zero> Access for Write<T> {
+    fn nil() -> ! {
+        if stores_a_number_first::<T>() { crate::panic::nil_deref_to_write() } else { crate::panic::nil_deref() }
+    }
+}
+
+const fn stores_a_number_first<T: Zero>() -> bool {
+    const WORD: usize = size_of::<usize>();
+    const IN_PIECES: usize = 4 * WORD;
+    const NUMBERS_IN_PIECES: usize = if cfg!(target_arch = "aarch64") { 8 * WORD } else { IN_PIECES };
+    if T::NO_POINTERS { size_of::<T>() <= NUMBERS_IN_PIECES } else { WORD < size_of::<T>() && size_of::<T>() <= IN_PIECES }
+}
+
+pub struct Target<T, A> {
+    place: Ptr<T>,
+    access: PhantomData<A>,
+}
+
+impl<T, A> Target<T, A> {
+    #[inline(always)]
+    pub fn to_set(self) -> Self {
+        self
+    }
+
+    #[inline(always)]
+    pub fn raw(&self) -> *mut T {
+        self.place.raw()
+    }
+
+    #[inline(always)]
+    pub fn within<U>(&self, part: *mut U) -> Target<U, A> {
+        Target { place: Ptr::from_raw(part), access: PhantomData }
+    }
+}
+
+impl<T> Target<T, Read> {
+    #[inline(always)]
+    pub fn whole(self) -> Ptr<T> {
+        self.place
+    }
+}
+
+impl<T: Zero> Target<T, Write<T>> {
+    #[inline(always)]
+    pub fn store(self, v: T) {
+        self.place.store(v)
+    }
+}
+
+impl<T, A: Access> Place for Target<T, A> {
+    #[inline(always)]
+    fn base(self) -> Self {
+        if self.place.is_nil() {
+            A::nil()
+        }
+        self
+    }
+}
+
+impl<T> Target<Ptr<T>, Read> {
+    #[inline(always)]
+    pub fn base<A: Access>(self) -> Target<T, A> {
+        self.place.load().to_set().base()
+    }
+}
+
+impl<T> Ptr<T> {
+    #[inline(always)]
+    pub fn to_set<A>(self) -> Target<T, A> {
+        Target { place: self, access: PhantomData }
+    }
+
+    #[inline(always)]
+    pub fn whole(self) -> Self {
+        self
     }
 }
 
@@ -149,6 +249,13 @@ impl<K, V> Map<K, V> {
 pub struct Entry<K, V> {
     m: Map<K, V>,
     k: K,
+}
+
+impl<K, V> Entry<K, V> {
+    #[inline(always)]
+    pub fn to_set(self) -> Self {
+        self
+    }
 }
 
 impl<K: GoType + Zero + PartialEq + GoHash + Clone, V: GoType + Zero + Clone> Entry<K, V> {

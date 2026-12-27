@@ -1,1 +1,1 @@
-crash_reports_for_nil_pointers_and_stack_overflows: #728 #729 | a stack overflow ends without Go's report, and a nil pointer without its signal line
+faults_at_unexpected_addresses_panic_when_asked: #744 | a fault caused through unsafe stops the program, even at a nil pointer's address or after debug.SetPanicOnFault(true)

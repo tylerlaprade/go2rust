@@ -224,6 +224,11 @@ fn current() -> *mut G {
     worker().map_or(std::ptr::null_mut(), |w| w.current.get())
 }
 
+#[cfg(windows)]
+pub(crate) fn runs_a_goroutine() -> bool {
+    !current().is_null()
+}
+
 #[cfg(unix)]
 pub(crate) fn running_stack() -> Option<Stack> {
     unsafe { current().as_ref() }.and_then(|g| g.ctx.goroutine_stack())

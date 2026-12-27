@@ -10,6 +10,9 @@ extern "C" {
     fn GC_malloc(size: usize) -> *mut c_void;
     fn GC_get_version() -> u32;
     fn GC_get_abort_func() -> extern "C" fn(*const c_char);
+    fn GC_get_push_other_roots() -> extern "C" fn();
+    fn GC_set_push_other_roots(f: extern "C" fn());
+    fn GC_push_all_eager(low: *mut c_void, high: *mut c_void);
 }
 
 pub fn threads() -> std::collections::BTreeSet<u32> {
@@ -86,6 +89,32 @@ pub fn child() {
             std::process::exit(0);
         });
     }
+    if arg.as_deref() == Some("vanishing-memory") {
+        gort::sched::run_main(|| {
+            for _ in 0..100 {
+                collect_while_memory_vanishes();
+            }
+            std::process::exit(0);
+        });
+    }
+    if let Some(words) = arg.as_deref().and_then(|a| a.strip_prefix("overflow-")) {
+        let overflow = OVERFLOWS.iter().find(|(size, _)| size.to_string() == words).unwrap().1;
+        gort::sched::run_main(move || {
+            gort::gc::spawn(1 << 20, move || unsafe {
+                use windows_sys::Win32::System::Threading::{ConvertThreadToFiber, CreateFiber, SwitchToFiber};
+                assert!(!ConvertThreadToFiber(std::ptr::null()).is_null());
+                let fiber = CreateFiber(1 << 20, Some(overflow_with_the_least_stack), (&raw const overflow).cast());
+                assert!(!fiber.is_null());
+                SwitchToFiber(fiber);
+            });
+            loop {
+                std::thread::park();
+            }
+        });
+    }
+    if arg.as_deref() == Some("damaged-stack") {
+        gort::sched::run_main(|| fault_on_a_damaged_stack());
+    }
     if arg.as_deref() == Some("collector-limit") {
         unsafe {
             let size = GC_get_heap_size();
@@ -103,6 +132,42 @@ pub fn child() {
 pub fn collector_errors() {
     check_child("collector-report", 0, "collector test");
     check_child("collector-limit", 2, "fatal error: out of memory");
+}
+
+fn collect_while_memory_vanishes() {
+    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+    use windows_sys::Win32::System::Memory::{MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, PAGE_NOACCESS, PAGE_READWRITE, VirtualAlloc, VirtualFree, VirtualProtect};
+    const SIZE: usize = 4096;
+    static PAGE: AtomicUsize = AtomicUsize::new(0);
+    static SCANS: AtomicUsize = AtomicUsize::new(0);
+    static OTHERS: AtomicUsize = AtomicUsize::new(0);
+    extern "C" fn push_a_page_that_vanishes_once() {
+        let page = PAGE.load(SeqCst) as *mut c_void;
+        let access = if SCANS.fetch_add(1, SeqCst) == 0 { PAGE_NOACCESS } else { PAGE_READWRITE };
+        let mut before = 0;
+        unsafe {
+            VirtualProtect(page, SIZE, access, &mut before);
+            GC_push_all_eager(page, page.byte_add(SIZE));
+            std::mem::transmute::<usize, extern "C" fn()>(OTHERS.load(SeqCst))();
+        }
+    }
+    unsafe {
+        let page = VirtualAlloc(std::ptr::null(), SIZE, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+        assert!(!page.is_null());
+        PAGE.store(page as usize, SeqCst);
+        SCANS.store(0, SeqCst);
+        let others = GC_get_push_other_roots();
+        OTHERS.store(others as usize, SeqCst);
+        GC_set_push_other_roots(push_a_page_that_vanishes_once);
+        gort::gc::collect();
+        GC_set_push_other_roots(others);
+        assert!(SCANS.load(SeqCst) >= 2);
+        assert_ne!(VirtualFree(page, 0, MEM_RELEASE), 0);
+    }
+}
+
+pub fn the_collector_starts_again_when_memory_vanishes() {
+    check_child("vanishing-memory", 0, "");
 }
 
 pub fn the_collector_is_the_version_whose_scan_was_read() {
@@ -159,11 +224,79 @@ pub fn processors_are_counted_at_the_start() {
     check_child("fewer-processors-later", 0, "");
 }
 
+fn load(address: usize) -> usize {
+    unsafe { std::ptr::read_volatile(std::hint::black_box(address) as *const usize) }
+}
+
+#[inline(never)]
+fn fault_on_a_damaged_stack() {
+    let mut here = 0usize;
+    let words = std::hint::black_box(&raw mut here);
+    let (mut low, mut high) = (0, 0);
+    unsafe { windows_sys::Win32::System::Threading::GetCurrentThreadStackLimits(&mut low, &mut high) };
+    let damage: Vec<usize> = (0x7fff_0000..0x7fff_0100).collect();
+    let above = (high - words as usize) / size_of::<usize>();
+    unsafe { damage.as_ptr().copy_to(words, damage.len().min(above)) };
+    std::hint::black_box(words);
+    load(0x7fff_0000);
+}
+
+fn overflow<const WORDS: usize>(depth: usize) -> usize {
+    let words = std::hint::black_box([depth; WORDS]);
+    overflow::<WORDS>(depth + 1) + std::hint::black_box(&words)[depth % WORDS]
+}
+
+const OVERFLOWS: [(usize, fn(usize) -> usize); 4] = [(1, overflow::<1>), (64, overflow::<64>), (700, overflow::<700>), (6000, overflow::<6000>)];
+
+#[cfg(target_arch = "x86_64")]
+fn unsaved_tile_registers() -> u32 {
+    use windows_sys::Win32::System::Diagnostics::Debug::GetEnabledXStateFeatures;
+    const TILE_DATA: u64 = 1 << 18;
+    if unsafe { GetEnabledXStateFeatures() } & TILE_DATA == 0 { 8 << 10 } else { 0 }
+}
+
+#[cfg(target_arch = "aarch64")]
+fn unsaved_tile_registers() -> u32 {
+    8 << 10
+}
+
+unsafe extern "system" fn overflow_with_the_least_stack(overflow: *mut c_void) {
+    use windows_sys::Win32::System::Threading::SetThreadStackGuarantee;
+    let least = gort::stack::LEFT_FOR_AN_OVERFLOW - unsaved_tile_registers();
+    let (mut wanted, mut kept) = (least, 0);
+    unsafe {
+        assert_ne!(SetThreadStackGuarantee(&mut wanted), 0);
+        assert_ne!(SetThreadStackGuarantee(&mut kept), 0);
+        assert_eq!(kept, least);
+        (*overflow.cast::<fn(usize) -> usize>())(0);
+    }
+}
+
+pub fn a_stack_overflow_is_reported_on_every_processor() {
+    for (words, _) in OVERFLOWS {
+        let (code, report) = run_child(&format!("overflow-{words}"));
+        assert_eq!(code, Some(2), "{words}: {report}");
+        assert!(report.ends_with("fatal error: stack overflow\n"), "{words}: {report}");
+    }
+}
+
+pub fn a_damaged_stack_ends_its_crash_report() {
+    let (code, report) = run_child("damaged-stack");
+    assert_eq!(code, Some(2), "{report}");
+    assert!(report.contains("unexpected fault address 0x7fff0000\nfatal error: fault\n[signal 0xc0000005 code=0x0 "), "{report}");
+}
+
 pub fn first_io_deadline() {
     check_child("io-deadline", 0, "");
 }
 
 fn check_child(arg: &str, code: i32, message: &str) {
+    let (exit, stderr) = run_child(arg);
+    assert_eq!(exit, Some(code), "{arg}: {stderr}");
+    assert_eq!(stderr.trim(), message, "{arg}");
+}
+
+fn run_child(arg: &str) -> (Option<i32>, String) {
     let mut child = Command::new(std::env::current_exe().unwrap()).arg(arg).stderr(Stdio::piped()).spawn().unwrap();
     let status = unsafe { WaitForSingleObject(child.as_raw_handle(), 10000) };
     if status != WAIT_OBJECT_0 {
@@ -172,9 +305,7 @@ fn check_child(arg: &str, code: i32, message: &str) {
         panic!("{arg} did not exit, wait status {status}");
     }
     let output = child.wait_with_output().unwrap();
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert_eq!(output.status.code(), Some(code), "{arg}: {stderr}");
-    assert_eq!(stderr.trim(), message, "{arg}");
+    (output.status.code(), String::from_utf8_lossy(&output.stderr).into_owned())
 }
 
 pub fn missing_crash_lines() {

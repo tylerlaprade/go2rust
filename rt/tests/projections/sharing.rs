@@ -12,6 +12,12 @@ struct Point {
     y: isize,
 }
 
+impl Zero for Point {
+    fn zero() -> Self {
+        Point { x: 0, y: 0 }
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Server {
     handler: Handler,
@@ -25,6 +31,12 @@ struct Server {
 
 #[derive(Clone, Copy)]
 struct Handler(Ptr<isize>);
+
+impl Zero for Handler {
+    fn zero() -> Self {
+        Handler(Ptr::zero())
+    }
+}
 
 impl Handler {
     fn serve(&self, s: Ptr<Server>) -> isize {
@@ -40,6 +52,12 @@ struct Pipe {
 
 #[derive(Clone, Copy)]
 struct Chan(Option<Gc<Pipe>>);
+
+impl Zero for Chan {
+    fn zero() -> Self {
+        Chan(None)
+    }
+}
 
 impl Chan {
     fn new() -> Chan {

@@ -12,7 +12,7 @@ use std::any::Any;
 use std::cell::UnsafeCell;
 use std::ptr::NonNull;
 
-use crate::panic::nil_deref;
+use crate::panic::{nil_deref, nil_deref_to_write};
 
 /// Whether `p` is aligned for `T`. Go reads and writes a value at any
 /// address on amd64, where unsafe.Pointer can put a word over bytes at an
@@ -366,8 +366,10 @@ impl<T> Ptr<T> {
     /// `*p = v`.
     #[inline]
     pub fn store(&self, v: T) {
-        let p = self.check();
-        unsafe { write_any(p, v) }
+        if self.p.is_null() {
+            nil_deref_to_write()
+        }
+        unsafe { write_any(self.p, v) }
     }
 
     /// `&p.f`, given how to find the field in the value: a nil `p` panics,

@@ -1,33 +1,38 @@
 use super::key::key;
 use super::{GoFrame, Native, source, sources};
 use std::path::Path;
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
 
-pub type Trace = Arc<std::backtrace::Backtrace>;
-pub fn collect() -> Trace {
-    Arc::new(std::backtrace::Backtrace::force_capture())
+pub(super) fn natives(pcs: &[usize]) -> Vec<Native> {
+    static KNOWN: OnceLock<Mutex<HashMap<usize, Vec<Native>>>> = OnceLock::new();
+    let mut known = KNOWN.get_or_init(Mutex::default).lock().unwrap_or_else(|e| e.into_inner());
+    if pcs.iter().any(|pc| !known.contains_key(pc)) {
+        for (pc, frames) in parse(&format!("{:#}", std::backtrace::Backtrace::force_capture())) {
+            known.insert(pc, frames.iter().map(native).collect());
+        }
+        for pc in pcs {
+            known.entry(*pc).or_default();
+        }
+    }
+    pcs.iter().flat_map(|pc| &known[pc]).copied().collect()
 }
 
-pub(super) fn natives(trace: &Trace) -> Vec<Native> {
-    parse(&format!("{trace:#}"))
-        .into_iter()
-        .map(|n| {
-            let go = go_frame_of(&n);
-            let runtime = |source: &str, name: &str| {
-                let file = n.file.as_deref().map(Path::new);
-                let without_type_arguments = n.name.split('<').next().unwrap_or_default();
-                go.is_none() && without_type_arguments.contains(name) && file.is_some_and(|f| f.ends_with(source))
-            };
-            let rust_function = n.name.split('<').next().unwrap_or_default().trim_end_matches("::").rsplit("::").next().unwrap_or_default();
-            let calls_go = source::call_into_go(rust_function).filter(|_| source::FILES_CALLING_INTO_GO.iter().any(|file| runtime(file, rust_function)));
-            Native {
-                go,
-                closure: n.closure,
-                stands_for: calls_go.map_or(&[], |i| super::frames_of_runtime(source::CALLS_INTO_GO[i as usize])),
-                through_method: runtime("src/func.rs", "through_method_"),
-            }
-        })
-        .collect()
+fn native(n: &RustFrame) -> Native {
+    let go = go_frame_of(n);
+    let runtime = |source: &str, name: &str| {
+        let file = n.file.as_deref().map(Path::new);
+        let without_type_arguments = n.name.split('<').next().unwrap_or_default();
+        go.is_none() && without_type_arguments.contains(name) && file.is_some_and(|f| f.ends_with(source))
+    };
+    let rust_function = n.name.split('<').next().unwrap_or_default().trim_end_matches("::").rsplit("::").next().unwrap_or_default();
+    let calls_go = source::call_into_go(rust_function).filter(|_| source::FILES_CALLING_INTO_GO.iter().any(|file| runtime(file, rust_function)));
+    Native {
+        go,
+        closure: n.closure,
+        stands_for: calls_go.map_or(&[], |i| super::frames_of_runtime(source::CALLS_INTO_GO[i as usize])),
+        through_method: runtime("src/func.rs", "through_method_"),
+    }
 }
 
 struct RustFrame {
@@ -57,16 +62,24 @@ fn go_frame_of(n: &RustFrame) -> Option<GoFrame> {
     super::go_frame(t, r)
 }
 
-fn parse(text: &str) -> Vec<RustFrame> {
-    let mut out: Vec<RustFrame> = Vec::new();
+fn parse(text: &str) -> Vec<(usize, Vec<RustFrame>)> {
+    let mut out: Vec<(usize, Vec<RustFrame>)> = Vec::new();
     for line in text.lines().map(str::trim) {
         let place = line.strip_prefix("at ").and_then(file_line_column);
-        if let (Some((file, line, column)), Some(n)) = (place, out.last_mut().filter(|n| n.file.is_none())) {
+        let last = out.last_mut().and_then(|(_, frames)| frames.last_mut());
+        if let (Some((file, line, column)), Some(n)) = (place, last.filter(|n| n.file.is_none())) {
             (n.file, n.line, n.column) = (Some(file.to_owned()), line, column);
             continue;
         }
-        let name = line.split_once(" - ").map_or(line, |(_, name)| name);
-        out.push(RustFrame {
+        let name = match numbered(line) {
+            Some((after, name)) => {
+                out.push((after.saturating_sub(1), Vec::new()));
+                name
+            }
+            None => line,
+        };
+        let Some((_, frames)) = out.last_mut() else { continue };
+        frames.push(RustFrame {
             closure: name.contains("{closure") || name.contains("::closure$"),
             name: name.to_owned(),
             file: None,
@@ -75,6 +88,12 @@ fn parse(text: &str) -> Vec<RustFrame> {
         });
     }
     out
+}
+
+fn numbered(line: &str) -> Option<(usize, &str)> {
+    let (place, name) = line.split_once(" - ")?;
+    let (_, address) = place.split_once(':')?;
+    Some((usize::from_str_radix(address.trim().strip_prefix("0x")?, 16).ok()?, name))
 }
 
 fn file_line_column(place: &str) -> Option<(&str, u32, u16)> {
@@ -106,14 +125,14 @@ mod tests {
         let frames = parse(
             "   7:        0x1047 - a::b::closure$0\n                    at D:\\tmp\\run\\new.rs:8\n                    c::d\n   8:        0x1048 - at::e\n                    at /tmp/run/new.rs:9:31\n   9:        0x1049 - f\n",
         );
-        let places: Vec<_> = frames.iter().map(|f| (f.name.as_str(), f.closure, f.file.as_deref(), f.line, f.column)).collect();
+        let places: Vec<_> = frames.iter().flat_map(|(pc, frames)| frames.iter().map(move |f| (*pc, f.name.as_str(), f.closure, f.file.as_deref(), f.line, f.column))).collect();
         assert_eq!(
             places,
             [
-                ("a::b::closure$0", true, Some(r"D:\tmp\run\new.rs"), 8, source::WHOLE_LINE),
-                ("c::d", false, None, 0, source::WHOLE_LINE),
-                ("at::e", false, Some("/tmp/run/new.rs"), 9, 31),
-                ("f", false, None, 0, source::WHOLE_LINE),
+                (0x1046, "a::b::closure$0", true, Some(r"D:\tmp\run\new.rs"), 8, source::WHOLE_LINE),
+                (0x1046, "c::d", false, None, 0, source::WHOLE_LINE),
+                (0x1047, "at::e", false, Some("/tmp/run/new.rs"), 9, 31),
+                (0x1048, "f", false, None, 0, source::WHOLE_LINE),
             ]
         );
     }
