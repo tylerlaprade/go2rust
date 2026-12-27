@@ -267,6 +267,15 @@ pub(crate) fn faulted(fault: Fault) -> ! {
     finish_crash()
 }
 
+#[cfg(windows)]
+pub(crate) fn exception_outside_the_program(exception: i32, information: [usize; 2], pc: usize) -> ! {
+    start_crash();
+    crate::print::flush_stdout();
+    let stacks = if crate::sched::runs_a_goroutine() { crate::lines::traceback_with_the_runtime() } else { String::new() };
+    eprintln!("Exception {exception:#x} {:#x} {:#x} {pc:#x}\nPC={pc:#x}\n\n{stacks}", information[0], information[1]);
+    finish_crash()
+}
+
 /// A value method called through a nil pointer by the wrapper Go makes
 /// for the pointer type's method set, through an interface or a method
 /// expression: runtime.panicwrap's message, for the method `pkg.T.M`.

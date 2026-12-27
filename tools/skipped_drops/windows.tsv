@@ -1,0 +1,40 @@
+abi::arena::alloc	std::sync::MutexGuard<'_, usize>	is held while Windows commits memory; when that fails, the Rust panic unwinds
+lines::explain_missing_lines	std::string::String	text, which the collector frees, and nothing here panics
+native::fatal	std::vec::Vec<u8>	is made only as the program ends
+native::internal_poll_windows::<impl at src/native/internal_poll_windows.rs>::wait	std::sync::MutexGuard<'_, sched::World>	goes to the scheduler while the goroutine waits, and a wait ends by returning or with the program
+native::internal_poll_windows::completions	std::sync::MutexGuard<'_, sched::World>	belongs to a thread that runs no Go code
+native::internal_poll_windows::runtime_pollOpen	std::boxed::Box<native::internal_poll_windows::PollDesc>	is held only across system calls
+native::internal_poll_windows::runtime_pollServerInit::{closure#0}	std::io::Error	is made only for a Rust panic, which unwinds
+native::internal_poll_windows::runtime_pollSetDeadline	std::array::IntoIter<isize, 2>	two numbers
+native::internal_poll_windows::runtime_pollSetDeadline	std::sync::MutexGuard<'_, sched::World>	is held while the scheduler wakes a goroutine, which runs no Go code
+native::internal_poll_windows::runtime_pollUnblock	std::sync::MutexGuard<'_, sched::World>	is held while the scheduler wakes a goroutine, which runs no Go code
+native::internal_syscall_windows::GetSystemDirectory	std::vec::Vec<u8>	is held only across a system call, and the collector frees it
+native::runtime::choose_the_workers_at_start	std::sync::MutexGuard<'_, bool>	is held only while the numbers of processors are read and stored, where nothing panics
+native::runtime::fatal	std::string::String	is made only as the program ends
+native::runtime::follow_the_processors	std::sync::MutexGuard<'_, bool>	is held only while the numbers of processors are read and stored, where nothing panics
+panic::<impl at src/panic.rs>::line	std::string::String	is made only as the program ends
+panic::exception_outside_the_program	std::string::String	is made only as the program ends
+platform::windows::<impl at src/platform/windows.rs>::detach	platform::windows::Thread	is closed at once, with nothing called before
+platform::windows::<impl at src/platform/windows.rs>::join	platform::windows::Thread	is held only across a system call
+platform::windows::<impl at src/platform/windows.rs>::wait	std::sync::MutexGuard<'_, T>	belongs to a thread that runs no Go code
+platform::windows::<impl at src/platform/windows.rs>::wait::{closure#0}	std::os::windows::io::OwnedHandle	belongs to a thread that runs no Go code
+platform::windows::owned	std::io::Error	is made only for a Rust panic, which unwinds
+platform::windows::threads::thread_registered	std::io::Error	is made only for a Rust panic, which unwinds
+platform::windows::walk::collect	std::vec::Vec<usize>	numbers, which the collector frees, held while the stack is read
+platform::windows::write_fd	std::io::Error	is held only while its number is read
+platform::windows::write_fd	std::io::StderrLock<'_>	is held only while Windows writes
+platform::windows::write_fd	std::io::StdoutLock<'_>	is held only while Windows writes
+print::print	std::vec::Vec<u8>	is held only while Windows writes, and the collector frees it
+sched::check_locks_match	std::string::String	is made only as the program ends
+sched::monitor	std::collections::HashMap<usize, u64>	belongs to a thread that runs no Go code
+sched::monitor	std::option::Option<(std::time::Instant, std::time::Duration, sched::Progress)>	belongs to a thread that runs no Go code
+sched::monitor	std::sync::MutexGuard<'_, sched::World>	belongs to a thread that runs no Go code
+sched::monitor	std::vec::Vec<(usize, u64)>	belongs to a thread that runs no Go code
+sched::monitor	std::vec::Vec<*mut sched::G>	belongs to a thread that runs no Go code
+sched::run_worker	std::cell::Cell<sched::Then>	belongs to the worker's own stack, where no Go code runs
+sched::run_worker	std::sync::Arc<sched::Shared>	belongs to the worker's own stack, where no Go code runs
+stack::<impl at src/platform/windows/stack.rs>::later	impl FnOnce(usize) + 'static	moves into the new stack before anything can panic
+stack::<impl at src/platform/windows/stack.rs>::link	std::boxed::Box<stack::Context>	is held only while the collector's lock is taken
+stack::<impl at src/platform/windows/stack.rs>::link	std::io::Error	is made only for a Rust panic, which unwinds
+stack::<impl at src/platform/windows/stack.rs>::link	std::option::Option<std::boxed::Box<dyn std::ops::FnOnce(usize)>>	moves into the new stack before anything can panic
+stack::switch_to	std::io::Error	is made only for a Rust panic, which unwinds

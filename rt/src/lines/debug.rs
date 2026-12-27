@@ -8,14 +8,20 @@ pub(super) fn natives(pcs: &[usize]) -> Vec<Native> {
     static KNOWN: OnceLock<Mutex<HashMap<usize, Vec<Native>>>> = OnceLock::new();
     let mut known = KNOWN.get_or_init(Mutex::default).lock().unwrap_or_else(|e| e.into_inner());
     if pcs.iter().any(|pc| !known.contains_key(pc)) {
-        for (pc, frames) in parse(&format!("{:#}", std::backtrace::Backtrace::force_capture())) {
-            known.insert(pc, frames.iter().map(native).collect());
-        }
-        for pc in pcs {
-            known.entry(*pc).or_default();
-        }
+        learn(&mut known, pcs, &format!("{:#}", std::backtrace::Backtrace::force_capture()));
     }
-    pcs.iter().flat_map(|pc| &known[pc]).copied().collect()
+    pcs.iter().filter_map(|pc| known.get(pc)).flatten().copied().collect()
+}
+
+fn learn(known: &mut HashMap<usize, Vec<Native>>, pcs: &[usize], walk: &str) {
+    let walked = parse(walk);
+    let passed = pcs.iter().rposition(|pc| walked.iter().any(|(reached, _)| reached == pc)).map_or(0, |last| last + 1);
+    for (pc, frames) in walked {
+        known.insert(pc, frames.iter().map(native).collect());
+    }
+    for pc in &pcs[..passed] {
+        known.entry(*pc).or_default();
+    }
 }
 
 fn native(n: &RustFrame) -> Native {
@@ -118,6 +124,17 @@ mod tests {
             assert!(!super::super::frames_of_runtime(name).is_empty(), "{name}");
             assert!(runtime.iter().any(|text| text.matches(name).count() > 1), "{name}");
         }
+    }
+
+    #[test]
+    fn a_walk_that_stops_early_leaves_the_callers_it_missed_to_the_next_one() {
+        let trace = [0x1046, 0x1047, 0x1048, 0x1049];
+        let mut known = HashMap::new();
+        learn(&mut known, &trace, "0: 0x1047 - inner\n 1: 0x1049 - middle\n");
+        let found = |known: &HashMap<usize, Vec<Native>>| trace.map(|pc| known.get(&pc).map(Vec::len));
+        assert_eq!(found(&known), [Some(1), Some(0), Some(1), None]);
+        learn(&mut known, &trace, "0: 0x1047 - inner\n 1: 0x1049 - middle\n 2: 0x104a - outer\n");
+        assert_eq!(found(&known), [Some(1), Some(0), Some(1), Some(1)]);
     }
 
     #[test]

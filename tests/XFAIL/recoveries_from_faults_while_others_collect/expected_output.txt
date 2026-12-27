@@ -1,0 +1,8 @@
+load: held held held 57 true runtime error: invalid memory address or nil pointer dereference (0 differed)
+store: held held held 57 true runtime error: invalid memory address or nil pointer dereference (0 differed)
+floats: held held held 57 true runtime error: invalid memory address or nil pointer dereference (0 differed)
+compare: held held held 57 true runtime error: invalid memory address or nil pointer dereference (0 differed)
+copy: held held held 57 true runtime error: invalid memory address or nil pointer dereference (0 differed)
+nested: true 3 26 true 2 26 true 1 26 true 0 26  (0 differed)
+replaced: true third after second 26 (0 differed)
+exits: true <nil> 26 (0 differed)
