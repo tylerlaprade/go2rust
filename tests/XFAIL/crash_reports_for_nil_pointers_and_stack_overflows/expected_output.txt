@@ -26,6 +26,22 @@ nil write in a goroutine: exit 2
 printed before the crash
 panic: runtime error: invalid memory address or nil pointer dereference
 [this system's signal addr pc]
+nil write of a whole struct: exit 2
+printed before the crash
+panic: runtime error: invalid memory address or nil pointer dereference
+[this system's signal addr pc]
+nil read before a pointer is written: exit 2
+printed before the crash
+panic: runtime error: invalid memory address or nil pointer dereference
+[this system's signal addr pc]
+nil read before an element is written: exit 2
+printed before the crash
+panic: runtime error: invalid memory address or nil pointer dereference
+[this system's signal addr pc]
+nil read before a number is added to: exit 2
+printed before the crash
+panic: runtime error: invalid memory address or nil pointer dereference
+[this system's signal addr pc]
 nil recovered, then another panic: exit 2
 printed before the crash
 recovered runtime error: invalid memory address or nil pointer dereference
@@ -51,6 +67,13 @@ panic: runtime error: invalid memory address or nil pointer dereference
 nil map: exit 2
 printed before the crash
 panic: assignment to entry in nil map
+store in a function without a frame: exit 2
+printed before the crash
+in main.main
+in main.init.func17
+unexpected fault address 0x7fff0000
+fatal error: fault
+[this system's signal addr pc]
 exit during a nil panic: exit 4
 printed before the crash
 

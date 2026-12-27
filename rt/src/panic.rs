@@ -51,6 +51,16 @@ pub(crate) fn start_crash() {
     CRASHES_STARTED.fetch_add(1, Ordering::SeqCst);
 }
 
+pub(crate) fn print_stack_overflow(low: usize, top: usize) {
+    use std::io::Write;
+    let mut text = [0; 256];
+    let mut to = &mut text[..];
+    let limit = crate::native::runtime_debug::max_stack();
+    let _ = write!(to, "runtime: goroutine stack exceeds {limit}-byte limit\nruntime: stack=[{low:#x}, {top:#x}]\nfatal error: stack overflow\n");
+    let left = to.len();
+    crate::print::write_fd(2, &text[..text.len() - left]);
+}
+
 fn finish_crash() -> ! {
     if CRASHES_PRINTED.fetch_add(1, Ordering::SeqCst) + 1 < CRASHES_STARTED.load(Ordering::SeqCst) {
         wait_for_exit();
@@ -166,7 +176,16 @@ pub fn bubble_deadlock(msg: &str) -> ! {
 
 #[cold]
 pub fn nil_deref() -> ! {
-    crate::sched::local().signal.set(Some(Signal::NilPointer));
+    nil_pointer_used(false)
+}
+
+#[cold]
+pub fn nil_deref_to_write() -> ! {
+    nil_pointer_used(true)
+}
+
+fn nil_pointer_used(writes: bool) -> ! {
+    crate::sched::local().signal.set(Some(Signal::NilPointer { writes }));
     runtime_error(NIL_DEREFERENCE)
 }
 
@@ -174,20 +193,21 @@ const NIL_DEREFERENCE: &str = "invalid memory address or nil pointer dereference
 
 #[derive(Clone, Copy)]
 pub(crate) enum Signal {
-    NilPointer,
-    #[cfg(unix)]
+    NilPointer { writes: bool },
     Fault(Fault),
 }
 
-#[cfg(unix)]
 impl Signal {
     fn line(self) -> String {
         match self {
-            Signal::NilPointer => format!("[signal {} addr=0x0 pc={:#x}]\n", crate::platform::NIL_POINTER_SIGNAL, nil_deref as *const () as usize),
+            Signal::NilPointer { writes } => format!("[signal {} addr=0x0 pc={:#x}]\n", crate::platform::nil_pointer_signal(writes), nil_deref as *const () as usize),
             Signal::Fault(f) => format!("[signal {} code={:#x} addr={:#x} pc={:#x}]\n", f.name(), f.code, f.address, f.pc),
         }
     }
 }
+
+#[cfg(windows)]
+use crate::platform::Fault;
 
 #[cfg(unix)]
 #[derive(Clone, Copy)]
@@ -220,10 +240,10 @@ impl Fault {
     }
 }
 
-#[cfg(unix)]
 pub(crate) fn faulted(fault: Fault) -> ! {
     let local = crate::sched::local();
     if cfg!(not(go_recovers_by_unwinding)) {
+        #[cfg(unix)]
         if fault.signal == libc::SIGFPE {
             local.signal.set(Some(Signal::Fault(fault)));
             match fault.code {
@@ -1071,7 +1091,6 @@ fn die() -> ! {
     start_crash();
     drop(running);
     panics(|s| s.borrow_mut().iter_mut().for_each(|p| p.unrecovered = None));
-    #[cfg(unix)]
     if let Some(signal) = crate::sched::local().signal.get() {
         s.extend_from_slice(signal.line().as_bytes());
     }

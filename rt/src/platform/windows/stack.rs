@@ -9,6 +9,8 @@ use windows_sys::Win32::System::WindowsProgramming::FIBER_FLAG_FLOAT_SWITCH;
 pub const SIZE: usize = 256 << 20;
 pub const MAIN_SIZE: usize = 1 << 30;
 
+pub const LEFT_FOR_AN_OVERFLOW: u32 = 16 << 10;
+
 pub(crate) fn page() -> usize {
     let mut info = SYSTEM_INFO::default();
     unsafe { GetSystemInfo(&mut info) };
@@ -122,6 +124,8 @@ unsafe extern "system" fn begin(data: *mut c_void) {
     let c = data.cast::<Context>();
     let (mut low, mut high) = (0, 0);
     GetCurrentThreadStackLimits(&mut low, &mut high);
+    let mut left = LEFT_FOR_AN_OVERFLOW;
+    assert_ne!(SetThreadStackGuarantee(&mut left), 0);
     (*c).top = high as *mut u8;
     crate::platform::set_stack_top((*c).top);
     crate::gc::unlock();
@@ -131,7 +135,7 @@ unsafe extern "system" fn begin(data: *mut c_void) {
 }
 
 #[repr(C, align(16))]
-struct Registers(std::mem::MaybeUninit<CONTEXT>);
+pub(crate) struct Registers(pub(crate) std::mem::MaybeUninit<CONTEXT>);
 
 pub unsafe fn switch_to(from: *mut Context, to: *mut Context, msg: usize) -> usize {
     if (*to).fiber.is_null() {

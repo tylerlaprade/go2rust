@@ -71,7 +71,9 @@ them back.
 
 When a program dies of a nil pointer, the crash report's `[signal SIGSEGV…]`
 line always says `addr=0x0`, where Go's gives the offset of the field the
-program was reading.
+program was reading. On Windows, its `code=` says whether the program was
+reading or writing. That differs from Go's for some assignments, and on Intel
+for some updates, such as `p.n++`.
 
 In an optimized build, reading through a pointer that is neither nil nor valid
 doesn't crash when nothing uses the value, as in `x := *p; _ = x`. `_ = *p`
@@ -163,13 +165,12 @@ directory. If you build from another directory or set `RUSTFLAGS`, add
 `-C target-feature=+crt-static` to your Windows Rust flags.
 
 Windows support is experimental. A call to `syscall.NewCallback` or
-`syscall.NewCallbackCDecl` panics. A [stack overflow](https://github.com/tylerlaprade/go2rust/issues/728)
-stops the program without Go’s full report. A [nil pointer crash](https://github.com/tylerlaprade/go2rust/issues/729)
-omits Go’s signal line. A [memory fault](https://github.com/tylerlaprade/go2rust/issues/744)
-at any other address stops the program without Go’s report, even after
-`debug.SetPanicOnFault(true)`. On x64, a garbage
-collection can [pause for a fifth of a second](https://github.com/tylerlaprade/go2rust/issues/737)
-when other busy threads fill every processor while one collects.
+`syscall.NewCallbackCDecl` panics. A
+[memory fault](https://github.com/tylerlaprade/go2rust/issues/744) that a
+program causes through `unsafe` stops it with Go’s report, even at a nil
+pointer’s address or after `debug.SetPanicOnFault(true)`. A fault in a system
+library, or a call to an address outside the program, ends it with Windows’
+own exit code and no report.
 
 ### Supported targets
 

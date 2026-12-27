@@ -37,7 +37,7 @@ mod native {
 pub use string::GoString;
 
 mod string {
-    #[derive(Clone)]
+    #[derive(Clone, Copy)]
     pub struct GoString;
 
     impl GoString {
@@ -171,6 +171,10 @@ mod panic {
         panic!("nil pointer")
     }
 
+    pub fn nil_deref_to_write() -> ! {
+        nil_deref()
+    }
+
     pub fn index_out_of_range(i: impl crate::slice::Index, len: isize) -> ! {
         panic!("index {} with length {len}", i.at())
     }
@@ -182,7 +186,7 @@ mod panic {
 
 #[cfg(test)]
 mod tests {
-    use super::mem::Ptr;
+    use super::mem::{Ptr, Zero};
     use super::place::Place;
     use super::slice::{GoArray, GoSeq, Slice};
     use crate::{addr, get, set};
@@ -205,6 +209,12 @@ mod tests {
         pair: Pair,
         grid: Grid,
         count: u64,
+    }
+
+    impl Zero for State {
+        fn zero() -> Self {
+            State { pair: Pair { a: 0, b: 0 }, grid: Grid([[0; 2]; 2]), count: 0 }
+        }
     }
 
     fn both_alignments(test: impl Fn(Ptr<State>)) {

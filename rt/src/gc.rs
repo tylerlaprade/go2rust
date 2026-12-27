@@ -379,12 +379,20 @@ static COLLECTING: AtomicU64 = AtomicU64::new(0);
 extern "C" fn collection_event(event: std::ffi::c_int) {
     // gc.h's GC_EVENT_START and GC_EVENT_END.
     const START: std::ffi::c_int = 0;
+    #[cfg(windows)]
+    const MARK_START: std::ffi::c_int = 1;
+    #[cfg(windows)]
+    const MARK_END: std::ffi::c_int = 2;
     const END: std::ffi::c_int = 5;
     #[cfg(target_os = "linux")]
     const PRE_STOP_WORLD: std::ffi::c_int = 6;
     #[cfg(target_os = "linux")]
     const PRE_START_WORLD: std::ffi::c_int = 8;
     match event {
+        #[cfg(windows)]
+        MARK_START => MARKING.set(true),
+        #[cfg(windows)]
+        MARK_END => MARKING.set(false),
         START => COLLECTION_STARTED.store(crate::native::nanotime(), Ordering::Relaxed),
         END => {
             let took = crate::native::nanotime() - COLLECTION_STARTED.load(Ordering::Relaxed);
@@ -400,6 +408,16 @@ extern "C" fn collection_event(event: std::ffi::c_int) {
         PRE_START_WORLD => crate::platform::the_others_may_run_again(),
         _ => {}
     }
+}
+
+#[cfg(windows)]
+this_thread! {
+    static MARKING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(windows)]
+pub(crate) fn this_thread_is_marking() -> bool {
+    MARKING.get()
 }
 
 const MARKED_ALONE: usize = 512 << 10;

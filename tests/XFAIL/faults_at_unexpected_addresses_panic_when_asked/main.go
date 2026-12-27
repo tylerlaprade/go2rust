@@ -80,11 +80,11 @@ func nested(depth int) (s string) {
 }
 
 func main() {
-	data, _ = syscall.Mmap(-1, 0, 2*size, syscall.PROT_READ|syscall.PROT_WRITE, syscall.MAP_ANON|syscall.MAP_PRIVATE)
+	data = mapped(2 * size)
 	for i := range data {
 		data[i] = byte(i)
 	}
-	syscall.Mprotect(data[size:], syscall.PROT_NONE)
+	forbid(data[size:])
 	for _, c := range crashes {
 		if len(os.Args) > 1 && c.name == os.Args[1] {
 			fmt.Println("printed before the crash")
@@ -165,7 +165,7 @@ var crashes = []struct {
 }
 
 var (
-	signal  = regexp.MustCompile(`\[signal SIG[A-Z]+: [a-z ]+ code=0x[0-9a-f]+ addr=0x[0-9a-f]+ pc=0x[0-9a-f]+\]`)
+	signal  = regexp.MustCompile(`\[signal (?:SIG[A-Z]+: [a-z ]+|0xc0000005) code=0x[0-9a-f]+ addr=0x[0-9a-f]+ pc=0x[0-9a-f]+\]`)
 	address = regexp.MustCompile(`address 0x[0-9a-f]+`)
 	frame   = regexp.MustCompile(`(?m)^(main\.[^(]*)\(.*\n.*/main\.go:([0-9]+)`)
 )
