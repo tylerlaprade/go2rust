@@ -1592,6 +1592,12 @@ fn main() {
         ("a_damaged_stack_ends_its_crash_report", windows::a_damaged_stack_ends_its_crash_report),
         #[cfg(windows)]
         ("a_stack_overflow_is_reported_on_every_processor", windows::a_stack_overflow_is_reported_on_every_processor),
+        #[cfg(windows)]
+        ("a_call_to_nowhere_is_reported", windows::a_call_to_nowhere_is_reported),
+        #[cfg(windows)]
+        ("faults_are_recovered_under_windows_own_code", windows::faults_are_recovered_under_windows_own_code),
+        #[cfg(windows)]
+        ("a_debugger_sees_faults_and_lets_them_be_recovered", windows::a_debugger_sees_faults_and_lets_them_be_recovered),
         ("aligned_allocations_survive_neighbor_frees", aligned_allocations_survive_neighbor_frees),
         ("the_settings_of_every_go_version_are_go_lists", the_settings_of_every_go_version_are_go_lists),
         ("a_thread_that_ends_keeps_its_state_until_it_drops_it", a_thread_that_ends_keeps_its_state_until_it_drops_it),

@@ -165,12 +165,7 @@ directory. If you build from another directory or set `RUSTFLAGS`, add
 `-C target-feature=+crt-static` to your Windows Rust flags.
 
 Windows support is experimental. A call to `syscall.NewCallback` or
-`syscall.NewCallbackCDecl` panics. A
-[memory fault](https://github.com/tylerlaprade/go2rust/issues/744) that a
-program causes through `unsafe` stops it with Go’s report, even at a nil
-pointer’s address or after `debug.SetPanicOnFault(true)`. A fault in a system
-library, or a call to an address outside the program, ends it with Windows’
-own exit code and no report.
+`syscall.NewCallbackCDecl` panics.
 
 ### Supported targets
 

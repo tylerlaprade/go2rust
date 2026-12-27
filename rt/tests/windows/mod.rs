@@ -115,6 +115,19 @@ pub fn child() {
     if arg.as_deref() == Some("damaged-stack") {
         gort::sched::run_main(|| fault_on_a_damaged_stack());
     }
+    if arg.as_deref() == Some("call-to-nowhere") {
+        gort::sched::run_main(|| unsafe { std::mem::transmute::<usize, extern "C" fn()>(std::hint::black_box(0x1000))() });
+    }
+    if arg.as_deref() == Some("recoveries") {
+        gort::sched::run_main(|| {
+            recover_from_faults();
+            assert_eq!(unsafe { lstrlenA(16 as *const u8) }, 0);
+            recover_from_faults();
+            recover_under_a_callback();
+            recover_from_faults();
+            std::process::exit(0);
+        });
+    }
     if arg.as_deref() == Some("collector-limit") {
         unsafe {
             let size = GC_get_heap_size();
@@ -224,8 +237,35 @@ pub fn processors_are_counted_at_the_start() {
     check_child("fewer-processors-later", 0, "");
 }
 
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn lstrlenA(text: *const u8) -> i32;
+}
+
 fn load(address: usize) -> usize {
     unsafe { std::ptr::read_volatile(std::hint::black_box(address) as *const usize) }
+}
+
+fn recovers(body: impl FnOnce()) -> bool {
+    let recovered = std::rc::Rc::new(std::cell::Cell::new(false));
+    let seen = recovered.clone();
+    gort::panic::defer_scope(|defers| {
+        defers.push("recovers", move || seen.set(!gort::panic::recover(gort::panic::deferred_frame("recovers")).is_nil()));
+        body()
+    });
+    recovered.get()
+}
+
+fn recover_from_faults() {
+    for address in (8..4096).step_by(8) {
+        assert!(recovers(|| {
+            assert!(recovers(|| {
+                load(address);
+            }));
+            load(address);
+        }));
+    }
+    assert!(!recovers(|| ()));
 }
 
 #[inline(never)]
@@ -284,6 +324,86 @@ pub fn a_damaged_stack_ends_its_crash_report() {
     let (code, report) = run_child("damaged-stack");
     assert_eq!(code, Some(2), "{report}");
     assert!(report.contains("unexpected fault address 0x7fff0000\nfatal error: fault\n[signal 0xc0000005 code=0x0 "), "{report}");
+}
+
+pub fn a_call_to_nowhere_is_reported() {
+    let (code, report) = run_child("call-to-nowhere");
+    assert_eq!(code, Some(2), "{report}");
+    assert!(report.contains("Exception 0xc0000005 0x8 0x1000 0x1000\nPC=0x1000\n"), "{report}");
+}
+
+unsafe extern "system" fn call_once(_: *mut windows_sys::Win32::System::Threading::INIT_ONCE, body: *mut c_void, _: *mut *mut c_void) -> i32 {
+    let body = unsafe { &mut *body.cast::<Option<&mut dyn FnMut()>>() };
+    body.take().unwrap()();
+    1
+}
+
+fn call_through_windows(mut body: impl FnMut()) {
+    use windows_sys::Win32::System::Threading::{INIT_ONCE, InitOnceExecuteOnce};
+    let mut body: Option<&mut dyn FnMut()> = Some(&mut body);
+    let mut once = INIT_ONCE::default();
+    assert_ne!(unsafe { InitOnceExecuteOnce(&mut once, Some(call_once), (&raw mut body).cast(), std::ptr::null_mut()) }, 0);
+    assert!(body.is_none());
+}
+
+fn recover_under_a_callback() {
+    for _ in 0..100 {
+        let mut inside = false;
+        assert!(recovers(|| {
+            call_through_windows(|| inside = recovers(|| call_through_windows(recover_from_faults_once)));
+            load(16);
+        }));
+        assert!(!inside);
+    }
+}
+
+fn recover_from_faults_once() {
+    assert!(recovers(|| {
+        load(24);
+    }));
+}
+
+pub fn faults_are_recovered_under_windows_own_code() {
+    check_child("recoveries", 0, "");
+}
+
+pub fn a_debugger_sees_faults_and_lets_them_be_recovered() {
+    use std::os::windows::process::CommandExt;
+    use windows_sys::Win32::Foundation::{CloseHandle, DBG_CONTINUE, DBG_EXCEPTION_NOT_HANDLED, EXCEPTION_ACCESS_VIOLATION, EXCEPTION_BREAKPOINT};
+    use windows_sys::Win32::System::Diagnostics::Debug::*;
+    use windows_sys::Win32::System::Threading::DEBUG_ONLY_THIS_PROCESS;
+    let mut child = Command::new(std::env::current_exe().unwrap()).arg("recoveries").creation_flags(DEBUG_ONLY_THIS_PROCESS).spawn().unwrap();
+    let mut faults = 0;
+    loop {
+        let mut event = DEBUG_EVENT::default();
+        assert_ne!(unsafe { WaitForDebugEvent(&mut event, 60_000) }, 0, "no debug event for a minute");
+        let mut answer = DBG_CONTINUE;
+        match event.dwDebugEventCode {
+            CREATE_PROCESS_DEBUG_EVENT => unsafe {
+                CloseHandle(event.u.CreateProcessInfo.hFile);
+            },
+            LOAD_DLL_DEBUG_EVENT => unsafe {
+                CloseHandle(event.u.LoadDll.hFile);
+            },
+            EXCEPTION_DEBUG_EVENT => {
+                let exception = unsafe { event.u.Exception };
+                assert_ne!(exception.dwFirstChance, 0, "nothing handled exception {:#x}", exception.ExceptionRecord.ExceptionCode);
+                if exception.ExceptionRecord.ExceptionCode == EXCEPTION_ACCESS_VIOLATION {
+                    faults += 1;
+                }
+                if exception.ExceptionRecord.ExceptionCode != EXCEPTION_BREAKPOINT {
+                    answer = DBG_EXCEPTION_NOT_HANDLED;
+                }
+            }
+            _ => {}
+        }
+        assert_ne!(unsafe { ContinueDebugEvent(event.dwProcessId, event.dwThreadId, answer) }, 0);
+        if event.dwDebugEventCode == EXIT_PROCESS_DEBUG_EVENT {
+            break;
+        }
+    }
+    assert_eq!(child.wait().unwrap().code(), Some(0));
+    assert!(faults > 3000, "the debugger saw {faults} faults");
 }
 
 pub fn first_io_deadline() {

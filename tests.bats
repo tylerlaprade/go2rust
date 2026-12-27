@@ -10815,6 +10815,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/recover_works_when_a_goroutine_changes_threads"
 }
 
+@test "XFAIL: recoveries_from_faults_while_others_collect" {
+    run_xfail_test "tests/XFAIL/recoveries_from_faults_while_others_collect"
+}
+
 @test "XFAIL: recoveries_return_to_every_kind_of_deferring_function" {
     run_xfail_test "tests/XFAIL/recoveries_return_to_every_kind_of_deferring_function"
 }

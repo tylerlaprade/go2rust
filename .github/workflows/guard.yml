@@ -59,3 +59,15 @@ jobs:
         env:
           MIRIFLAGS: -Zmiri-ignore-leaks -Zmiri-many-seeds=0..32 -Zmiri-tree-borrows
         run: cargo +nightly miri test --lib
+
+  skipped-on-windows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+        id: setup
+      - name: Install nightly Rust, which prints full names
+        run: rustup toolchain install nightly --profile minimal --target x86_64-unknown-linux-gnu,x86_64-pc-windows-msvc,aarch64-pc-windows-msvc
+      - name: Every destructor that a recovery skips only on Windows is known
+        run: python3 tools/windows_frames.py

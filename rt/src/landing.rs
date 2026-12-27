@@ -58,7 +58,7 @@ impl Landing {
     }
 }
 
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(unix, target_arch = "x86_64"))]
 #[inline(always)]
 unsafe fn call_with_landing<F: FnOnce()>(data: *mut Call<F>, place: *mut Place) -> usize {
     let how;
@@ -82,7 +82,7 @@ unsafe fn call_with_landing<F: FnOnce()>(data: *mut Call<F>, place: *mut Place) 
     how
 }
 
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(unix, target_arch = "x86_64"))]
 #[unsafe(naked)]
 unsafe extern "C" fn gort_land(place: *const Place) -> ! {
     naked_asm!(
@@ -91,6 +91,62 @@ unsafe extern "C" fn gort_land(place: *const Place) -> ! {
         "mov rbx, [rdi + 16]",
         "mov eax, 1",
         "sub rsp, 8",
+        "ret",
+    )
+}
+
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[inline(always)]
+unsafe fn call_with_landing<F: FnOnce()>(data: *mut Call<F>, place: *mut Place) -> usize {
+    let how;
+    unsafe {
+        asm!(
+            "call {body}",
+            body = sym call_with_room_for_its_arguments::<F>,
+            inlateout("rcx") data => _,
+            inlateout("rdx") place => _,
+            lateout("rax") how,
+            lateout("rsi") _,
+            lateout("rdi") _,
+            lateout("r12") _,
+            lateout("r13") _,
+            lateout("r14") _,
+            lateout("r15") _,
+            clobber_abi("C"),
+        );
+    }
+    how
+}
+
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[unsafe(naked)]
+unsafe extern "C-unwind" fn call_with_room_for_its_arguments<F: FnOnce()>(data: *mut Call<F>, place: *mut Place) -> usize {
+    naked_asm!(
+        ".seh_proc {this}",
+        "sub rsp, 40",
+        ".seh_stackalloc 40",
+        ".seh_endprologue",
+        "mov [rdx], rsp",
+        "mov [rdx + 8], rbp",
+        "mov [rdx + 16], rbx",
+        "call {body}",
+        "add rsp, 40",
+        "ret",
+        ".seh_endproc",
+        this = sym call_with_room_for_its_arguments::<F>,
+        body = sym call::<F>,
+    )
+}
+
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[unsafe(naked)]
+unsafe extern "C" fn gort_land(place: *const Place) -> ! {
+    naked_asm!(
+        "mov rsp, [rcx]",
+        "mov rbp, [rcx + 8]",
+        "mov rbx, [rcx + 16]",
+        "mov eax, 1",
+        "add rsp, 40",
         "ret",
     )
 }
@@ -148,6 +204,17 @@ mod tests {
         #[cfg(target_arch = "x86_64")]
         unsafe {
             asm!("mov r12, -1", "mov r13, -1", "mov r14, -1", "mov r15, -1", out("r12") _, out("r13") _, out("r14") _, out("r15") _);
+        }
+        #[cfg(all(windows, target_arch = "x86_64"))]
+        unsafe {
+            asm!(
+                "mov rsi, -1", "mov rdi, -1",
+                "pcmpeqd xmm6, xmm6", "pcmpeqd xmm7, xmm7", "pcmpeqd xmm8, xmm8", "pcmpeqd xmm9, xmm9", "pcmpeqd xmm10, xmm10",
+                "pcmpeqd xmm11, xmm11", "pcmpeqd xmm12, xmm12", "pcmpeqd xmm13, xmm13", "pcmpeqd xmm14, xmm14", "pcmpeqd xmm15, xmm15",
+                out("rsi") _, out("rdi") _,
+                out("xmm6") _, out("xmm7") _, out("xmm8") _, out("xmm9") _, out("xmm10") _,
+                out("xmm11") _, out("xmm12") _, out("xmm13") _, out("xmm14") _, out("xmm15") _,
+            );
         }
         #[cfg(target_arch = "aarch64")]
         unsafe {
