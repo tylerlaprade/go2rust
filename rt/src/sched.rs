@@ -363,7 +363,7 @@ pub fn lock() -> MutexGuard<'static, World> {
 
 /// The number of workers Go code runs on at once.
 fn maxprocs() -> usize {
-    crate::native::runtime::GOMAXPROCS(0).max(1) as usize
+    crate::native::runtime::workers_at_once() as usize
 }
 
 pub fn goroutine_started() {
@@ -699,6 +699,13 @@ fn find_a_worker(g: &mut MutexGuard<'static, World>) {
     }
 }
 
+pub(crate) fn more_workers_may_run() {
+    let mut g = lock();
+    if !g.ready.is_empty() {
+        find_a_worker(&mut g);
+    }
+}
+
 fn ring_monitor(g: &mut MutexGuard<'static, World>) {
     start_monitor(g);
     MONITOR.ring(g);
@@ -1014,6 +1021,12 @@ fn monitor() {
         }
         let now = Instant::now();
         let clock = crate::native::nanotime();
+        if crate::native::runtime::processors_may_have_changed(clock) {
+            drop(g);
+            crate::native::runtime::look_at_the_processors();
+            g = lock();
+            continue;
+        }
         let mut fire = Vec::new();
         while let Some(&Reverse((when, key, gen))) = g.timers.peek() {
             if when > clock {
