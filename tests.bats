@@ -11003,6 +11003,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/unnamed_generic_interfaces_cross_calls"
 }
 
+@test "XFAIL: unnamed_interface_fields_of_other_packages" {
+    run_xfail_test "tests/XFAIL/unnamed_interface_fields_of_other_packages"
+}
+
 @test "XFAIL: unnamed_interface_types" {
     run_xfail_test "tests/XFAIL/unnamed_interface_types"
 }
