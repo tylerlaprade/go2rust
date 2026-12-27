@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime"
 	"slices"
 	"strings"
 )
@@ -37,6 +38,11 @@ func main() {
 	fmt.Println("inherited", slices.Equal(environment(nil), mine))
 	for _, v := range []string{"", "0", "1"} {
 		given := append(slices.Clone(mine), key+"="+v)
-		fmt.Printf("%q %v\n", v, slices.Equal(environment(given), given))
+		seen := environment(given)
+		if runtime.GOOS == "windows" {
+			slices.Sort(seen)
+			slices.Sort(given)
+		}
+		fmt.Printf("%q %v\n", v, slices.Equal(seen, given))
 	}
 }
