@@ -1,0 +1,64 @@
+name: Trial of signals on Macs
+on:
+  push:
+    branches: [trial-mac-signals]
+permissions:
+  contents: read
+jobs:
+  signals:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: Build
+        run: |
+          WORK="$PWD/../signals"; echo "WORK=$WORK" >> "$GITHUB_ENV"; mkdir -p "$WORK"
+          go build -o "$WORK/tr" ./cmd/go2rust-rules
+          name=faults_keep_go_s_reports_whatever_os_signal_is_told
+          (cd tests/XFAIL/$name && go build -o "$WORK/go" .)
+          for pair in line:a2b3c62498e5fd287e7e414e4904564dbf23a367 strict:edff633952818f90f5031ba7cad2a0dca0dae26c large:3f8e1dbd621f37e023ee579b5b67cc518c95845d; do
+            side=${pair%%:*}; mkdir -p "$WORK/$side"
+            git fetch -q --depth 1 origin ${pair##*:} && git archive FETCH_HEAD rt | tar -x -C "$WORK/$side"
+            "$WORK/tr" -targets "$(go env GOOS)/$(go env GOARCH)" -runtime "$WORK/$side/rt" -cache "$WORK/cache-$side" "$PWD/tests/XFAIL/$name" "$WORK/out-$side"
+            (cd "$WORK/out-$side" && CARGO_TARGET_DIR="$WORK/target-$side" cargo build -q --release)
+            cp "$(find "$WORK/target-$side/release" -maxdepth 1 -type f -perm +111 | head -1)" "$WORK/run-$side"
+          done
+          cp "$WORK/go" "$WORK/run-go"
+      - name: Count
+        run: |
+          cat > "$WORK/one.py" <<'P'
+          import subprocess, sys, time
+          work = sys.argv[1]
+          want = open(sys.argv[2], "rb").read()
+          times = {}
+          end = time.time() + 55 * 60
+          turn = 0
+          while turn < 40 and time.time() < end:
+              turn += 1
+              for side in ("go", "line", "strict", "large"):
+                  start = time.time()
+                  p = subprocess.Popen([work + "/run-" + side], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+                  try:
+                      out, _ = p.communicate(timeout=60)
+                      said = "same" if out == want else "differs"
+                  except subprocess.TimeoutExpired:
+                      import os, signal
+                      os.killpg(p.pid, signal.SIGKILL)
+                      p.communicate()
+                      said = "hung"
+                  times.setdefault(side, []).append((said, round(time.time() - start, 1)))
+              if turn % 10 == 0:
+                  print("turn", turn, flush=True)
+          for side, all in times.items():
+              took = sorted(t for s, t in all if s != "hung")
+              print("COUNT", side, len(all), "hung", sum(s == "hung" for s, _ in all), "differs", sum(s == "differs" for s, _ in all), "s", took[:1], took[len(took) // 2:][:1], took[-1:])
+          P
+          python3 "$WORK/one.py" "$WORK" tests/XFAIL/faults_keep_go_s_reports_whatever_os_signal_is_told/expected_output.txt
