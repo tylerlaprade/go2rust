@@ -9927,6 +9927,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/error_equality_concrete_goroutines"
 }
 
+@test "XFAIL: every_bound_of_a_slice_expression" {
+    run_xfail_test "tests/XFAIL/every_bound_of_a_slice_expression"
+}
+
 @test "XFAIL: exec_cmd_env_process" {
     run_xfail_test "tests/XFAIL/exec_cmd_env_process"
 }
