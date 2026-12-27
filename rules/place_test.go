@@ -163,3 +163,43 @@ func Little() *Small { return &Small{Name: "d"} }
 		t.Errorf("a large literal is built on the stack in:\n%s", rust)
 	}
 }
+
+func TestLargeVariablesLiveOnTheHeap(t *testing.T) {
+	rust := emitTypes(t, `package p
+type Large [128<<10 + 1]byte
+func use(func()) {}
+func Held() (*Large, byte) {
+	var pointed, captured, moved Large
+	use(func() { captured[1]++ })
+	use(func() { _ = moved[1] })
+	return &pointed, captured[1]
+}
+type Fits [128 << 10]byte
+func Declared(all []Large) (result Large) {
+	var zero Large
+	var fits Fits
+	copied := all[0]
+	for _, ranged := range all { copied = ranged }
+	left, right := all[1], all[2]
+	left, right = right, left
+	zero[1] = copied[2] + fits[3] + left[4] + right[5]
+	return zero
+}
+func Taken(parameter Large) byte { return parameter[1] }
+func Generic[T any](x T) { all := [2 << 20]T{}; all[0] = x }
+`)
+	for _, want := range []string{
+		"let mut zero: Box<Large> = Zero::zero();", "let mut copied: Box<Large>", "let mut ranged: Box<Large>", "let mut fits: Fits", "let mut all: Box<[T; 2097152]>",
+		"*copied = *ranged;", "let mut left: Box<Large>", "let mut right: Box<Large>", "(*left, *right) = (*right, *left);", "zero.0[", "return *zero;",
+		"let pointed: Ptr<Large>", "let captured: Ptr<Large>", "let moved: Ptr<Large>",
+	} {
+		if !strings.Contains(rust, want) {
+			t.Errorf("missing %q in:\n%s", want, rust)
+		}
+	}
+	for _, kept := range []string{"result", "parameter"} {
+		if strings.Contains(rust, kept+": Ptr<Large>") || strings.Contains(rust, kept+": Box<Large>") {
+			t.Errorf("%s is on the heap in:\n%s", kept, rust)
+		}
+	}
+}

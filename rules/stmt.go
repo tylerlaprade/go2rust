@@ -184,8 +184,13 @@ func (e *Emitter) varSpec(sp *ast.ValueSpec) string {
 
 func (e *Emitter) declareWith(v *types.Var, x ast.Expr) string {
 	cl, ok := unparen(x).(*ast.CompositeLit)
-	if ok && e.facts.ShapeOf(v) == facts.Shared && e.filledInPlace(v.Type()) && types.Identical(v.Type(), e.typeOf(cl)) {
-		return fmt.Sprintf("let %s: Ptr<%s> = %s;\n", e.localName(v), e.rustType(v.Type()), e.newLiteral(cl, v.Type()))
+	if ok && e.filledInPlace(v.Type()) && types.Identical(v.Type(), e.typeOf(cl)) {
+		switch {
+		case e.facts.ShapeOf(v) == facts.Shared:
+			return fmt.Sprintf("let %s: Ptr<%s> = %s;\n", e.localName(v), e.rustType(v.Type()), e.newLiteral(cl, v.Type()))
+		case e.isBoxed(v):
+			return fmt.Sprintf("let mut %s: Box<%s> = %s;\n", e.localName(v), e.rustType(v.Type()), e.boxedLiteral(cl, v.Type()))
+		}
 	}
 	return e.declareVar(v, bare(e.convert(x, v.Type())))
 }
@@ -202,7 +207,7 @@ func (e *Emitter) declareFromTuple(names []*ast.Ident, x ast.Expr) string {
 			continue
 		}
 		v, ok := e.facts.Types.Defs[n].(*types.Var)
-		if !ok || e.facts.ShapeOf(v) == facts.Shared || !types.Identical(v.Type(), e.tupleElemType(x, i)) {
+		if !ok || !e.isOnStack(v) || !types.Identical(v.Type(), e.tupleElemType(x, i)) {
 			pats = nil
 			break
 		}
@@ -332,7 +337,7 @@ func (e *Emitter) plainVar(x ast.Expr) (string, bool) {
 	if !ok || e.isGlobal(v) || e.facts.ShapeOf(v) == facts.Shared {
 		return "", false
 	}
-	return e.varName(v), true
+	return e.ownedVar(v), true
 }
 
 // mapIndex reports m[k] with m a map: an assignment inserts.
@@ -507,7 +512,7 @@ func (e *Emitter) define(s *ast.AssignStmt) string {
 		if n.Name == "_" {
 			continue
 		}
-		if v, ok := e.facts.Types.Defs[n].(*types.Var); ok && e.facts.ShapeOf(v) != facts.Shared {
+		if v, ok := e.facts.Types.Defs[n].(*types.Var); ok && e.isOnStack(v) {
 			pats[i], ts[i] = "mut "+e.localName(v), e.rustType(v.Type())
 			continue
 		}
