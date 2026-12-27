@@ -64,10 +64,21 @@ func TestATranslationRestoresTheCompilerFlagsPositionsNeed(t *testing.T) {
 	}
 }
 
+var savedForTests string
+
 func TestMain(m *testing.M) {
 	log, shim := os.LookupEnv("GO2RUST_TEST_RUSTFMT")
 	if !shim {
-		os.Exit(m.Run())
+		dir, err := os.MkdirTemp("", "go2rust-saved-")
+		if err != nil {
+			panic(err)
+		}
+		savedForTests = dir
+		status := m.Run()
+		if err := os.RemoveAll(dir); err != nil {
+			panic(err)
+		}
+		os.Exit(status)
 	}
 	if len(os.Args) == 2 && os.Args[1] == "--version" {
 		fmt.Println("rustfmt")

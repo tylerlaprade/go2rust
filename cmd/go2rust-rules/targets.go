@@ -95,19 +95,24 @@ func forEach(targets []string, do func(i int, target string) error) error {
 }
 
 func load(mode packages.LoadMode, srcDir, target string, build buildFlags, paths []string, parsed *sync.Map) ([]*packages.Package, error) {
-	goos, goarch, _ := strings.Cut(target, "/")
-	return packages.Load(&packages.Config{
-		Mode: mode,
-		Dir:  srcDir,
-		Env:  append(os.Environ(), "CGO_ENABLED=0", "GOFLAGS="+build.String(), "GOOS="+goos, "GOARCH="+goarch),
-		ParseFile: func(fset *token.FileSet, filename string, src []byte) (*ast.File, error) {
-			parsed.Store(filename, src)
-			return parser.ParseFile(fset, filename, src, parser.AllErrors|parser.ParseComments)
-		},
-	}, append([]string{"."}, paths...)...)
+	config := loadConfig(mode, srcDir, target, build)
+	config.ParseFile = func(fset *token.FileSet, filename string, src []byte) (*ast.File, error) {
+		parsed.Store(filename, src)
+		return parser.ParseFile(fset, filename, src, parser.AllErrors|parser.ParseComments)
+	}
+	return packages.Load(config, paths...)
 }
 
-func sharedPackages(srcDir string, build buildFlags, adapters, targets []string) ([][]string, [][]*packages.Package, error) {
+func loadConfig(mode packages.LoadMode, dir, target string, build buildFlags) *packages.Config {
+	goos, goarch, _ := strings.Cut(target, "/")
+	return &packages.Config{
+		Mode: mode,
+		Dir:  dir,
+		Env:  append(os.Environ(), "CGO_ENABLED=0", "GOFLAGS="+build.String(), "GOOS="+goos, "GOARCH="+goarch),
+	}
+}
+
+func sharedPackages(srcDir string, build buildFlags, wanted, targets []string) ([][]string, [][]*packages.Package, error) {
 	extra := make([][]string, len(targets))
 	graphs := make([][]*packages.Package, len(targets))
 	built := make([]map[string]bool, len(targets))
@@ -117,7 +122,7 @@ func sharedPackages(srcDir string, build buildFlags, adapters, targets []string)
 			if built[i] != nil && len(extra[i]) == 0 {
 				return nil
 			}
-			pkgs, err := load(packages.NeedName|packages.NeedFiles|packages.NeedImports|packages.NeedDeps|packages.NeedModule, srcDir, target, build, slices.Concat(adapters, extra[i]), &sync.Map{})
+			pkgs, err := load(packages.NeedName|packages.NeedFiles|packages.NeedImports|packages.NeedDeps|packages.NeedModule|packages.NeedEmbedFiles, srcDir, target, build, slices.Concat(wanted, extra[i]), &sync.Map{})
 			if err != nil {
 				return err
 			}
@@ -230,14 +235,14 @@ func writeCrates(translators []*translator, formatter formatterProgram) error {
 				keys = append(keys, c.key)
 			}
 		}
-		if err := writeCrate(dir, translators[0].rt, versions, targets, all, formatter, keyEntries(targets, keys)); err != nil {
+		if err := translators[0].writeCrate(dir, versions, targets, all, formatter, keyEntries(targets, keys)); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func writeCrate(dir, rt string, versions []*crate, targets, all []string, formatter formatterProgram, keys []string) error {
+func (t *translator) writeCrate(dir string, versions []*crate, targets, all []string, formatter formatterProgram, keys []string) error {
 	first := versions[0]
 	if first.native != "" {
 		for i, c := range versions {
@@ -261,7 +266,7 @@ func writeCrate(dir, rt string, versions []*crate, targets, all []string, format
 	shapes := map[string]string{}
 	for _, c := range versions {
 		for file, text := range c.shapes {
-			shapes[relPath(dir, file)] = text
+			shapes[t.rel(dir, file)] = text
 		}
 	}
 	files := map[string]string{}
@@ -277,24 +282,54 @@ func writeCrate(dir, rt string, versions []*crate, targets, all []string, format
 			texts = append(texts, lineMarks(f.text, c.fset, c.funcs, lines[name]))
 			having = append(having, targets[i])
 		}
+		if name == "main.rs" && t.tree != nil {
+			for _, target := range all {
+				if !slices.Contains(targets, target) {
+					texts, having = append(texts, notBuiltHere(texts[0], first.name)), append(having, target)
+				}
+			}
+		}
 		split := items
 		if name == first.rootFile {
 			split = rootItemsOf(texts)
 		}
 		files[name] = mergeTexts(texts, having, split)
 	}
+	built := all
+	if t.tree != nil {
+		built = targets
+	}
 	if depth > deepLiterals {
 		files[first.rootFile] = fmt.Sprintf("#![recursion_limit = \"%d\"]\n", 128+4*depth) + files[first.rootFile]
 	}
 	if first.rootFile == "lib.rs" {
-		files["lib.rs"] = onlyFor(all, first.name, files["lib.rs"])
+		files["lib.rs"] = onlyFor(built, first.name, files["lib.rs"])
 	}
-	if first.rootFile == "main.rs" {
-		if err := installCompilerFlags(dir, rt); err != nil {
+	if first.rootFile == "main.rs" && t.tree == nil {
+		if err := installCompilerFlags(dir, t.rt); err != nil {
 			return err
 		}
 	}
-	return writeRust(dir, first.rootFile, files, lines, cargoToml(dir, rt, versions, targets), shapes, formatter, keys)
+	read := targets
+	if t.tree != nil {
+		read = all
+	}
+	return writeRust(dir, first.name, first.rootFile, files, lines, t.manifest(dir, versions, targets, read), shapes, formatter, keys)
+}
+
+func notBuiltHere(text, command string) string {
+	var header strings.Builder
+	parts := items(text)
+	last := -1
+	for i, part := range parts {
+		if strings.Contains("\n"+part, "\n#![") || strings.Contains("\n"+part, "\n//!") {
+			last = i
+		}
+	}
+	for _, part := range parts[:last+1] {
+		header.WriteString(part)
+	}
+	return fmt.Sprintf("%s\nfn main() {\n    eprintln!(%q);\n    std::process::exit(1);\n}\n", header.String(), command+": Go does not build this command for this system")
 }
 
 func items(text string) []string {

@@ -26,6 +26,10 @@ func writeEmbeds(p *packages.Package, crateDir string) error {
 		return nil
 	}
 	pkgDir := filepath.Dir(p.GoFiles[0])
+	embedded := map[string]bool{}
+	for _, file := range p.EmbedFiles {
+		embedded[file] = true
+	}
 	for _, f := range p.Syntax {
 		for _, d := range f.Decls {
 			g, ok := d.(*ast.GenDecl)
@@ -41,7 +45,7 @@ func writeEmbeds(p *packages.Package, crateDir string) error {
 				if len(patterns) == 0 || len(s.Names) != 1 {
 					continue
 				}
-				files, err := embedFiles(pkgDir, patterns)
+				files, err := embedFiles(pkgDir, patterns, embedded)
 				if err != nil {
 					return fmt.Errorf("%s: //go:embed: %v", p.Fset.Position(s.Pos()), err)
 				}
@@ -116,7 +120,7 @@ func embedPatterns(doc *ast.CommentGroup) []string {
 // pattern is a path or a glob relative to the package's directory, and
 // a directory stands for the files under it but those whose names start
 // with . or _, which an all: prefix keeps.
-func embedFiles(pkgDir string, patterns []string) ([]string, error) {
+func embedFiles(pkgDir string, patterns []string, embedded map[string]bool) ([]string, error) {
 	seen := map[string]bool{}
 	for _, pat := range patterns {
 		pat, all := strings.CutPrefix(pat, "all:")
@@ -138,7 +142,7 @@ func embedFiles(pkgDir string, patterns []string) ([]string, error) {
 					}
 					return nil
 				}
-				if d.Type().IsRegular() {
+				if embedded[file] {
 					rel, err := filepath.Rel(pkgDir, file)
 					if err != nil {
 						return err

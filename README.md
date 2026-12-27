@@ -21,14 +21,24 @@ sudo apt install libgc-dev pkg-config    # Debian and Ubuntu
 # Build the transpiler
 go build -o go2rust ./cmd/go2rust-rules
 
-# Transpile the Go program in a folder into a Rust crate, and run it
+# Transpile the Go package in a folder and everything it uses, and run it
 ./go2rust ./tests/hello_world /tmp/hello
 (cd /tmp/hello && cargo run)
 ```
 
 On Windows, follow [these steps](#trying-the-rule-emitter-on-windows) instead.
 
-For now, the output folder holds only the program's `main` package. The other packages are in go2rust's cache folder and the runtime is in `rt/` here, and the output doesn't build without both.
+Name the folder of a `go.mod` to transpile every package of that module into one Cargo workspace:
+
+```bash
+./go2rust ~/my-module /tmp/my-module-in-rust
+```
+
+The output needs nothing else from go2rust, so you can move it to another folder or machine and build it there. Your packages keep their Go paths. `vendor/` holds the packages of other modules, and `vendor/go/` holds Go's library and the runtime.
+
+You can transpile into the same folder again. If you have changed a file there or added your own, go2rust stops and names it, unless you pass `-force`.
+
+The output folder can be inside a Go module. go2rust then writes a `go.mod` there, so that Go leaves the folder out of your module.
 
 ### The rule emitter (`cmd/go2rust-rules`)
 
@@ -127,13 +137,13 @@ On an ARM64 PC, use `arm64-windows-gort` in the first command.
 & "$env:VCPKG_ROOT\vcpkg.exe" install --overlay-triplets=rt/triplets bdwgc:x64-windows-gort
 rustup component add rustfmt
 go build -o go2rust-rules.exe ./cmd/go2rust-rules
-.\go2rust-rules.exe -runtime rt -cache "$env:TEMP\go2rust-cache" ./tests/hello_world "$env:TEMP\hello"
+.\go2rust-rules.exe ./tests/hello_world "$env:TEMP\hello"
 Set-Location "$env:TEMP\hello"
 cargo run
 ```
 
 The program prints `Hello, World!`. Cargo links the collector and the
-Microsoft C runtime into `hello.exe`. Copy just the executable to the
+Microsoft C runtime into `hello_world.exe`. Copy just the executable to the
 other Windows PC.
 
 Cargo reads `.cargo/config.toml` when you run it from the generated crate
@@ -168,9 +178,7 @@ there. `-targets linux/amd64,linux/arm64` names the targets instead, and
 the translator then stops with Go's errors when the program does not
 compile for one of them. Cargo refuses to build the Rust for a system it was
 not translated for. The translator also names on stderr each of the program's Go
-files that no target builds, such as `_freebsd.go`. To move a translation to another
-machine, keep the output, the `-cache` directory and the `-runtime`
-directory in one folder and move the folder.
+files that no target builds, such as `_freebsd.go`.
 
 It self-hosts: built from its own Rust translation, it writes the same Rust
 for all 139 packages of its source (go/types, go/parser,

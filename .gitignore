@@ -13,4 +13,5 @@ tests/**/vendor/**/*.rs
 tests/**/vendor/**/Cargo.toml
 .worktrees/
 !Brewfile
+!LICENSE
 !tests/**/regular-link
