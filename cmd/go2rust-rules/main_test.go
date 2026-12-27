@@ -67,6 +67,9 @@ func TestATranslationRestoresTheCompilerFlagsPositionsNeed(t *testing.T) {
 var savedForTests string
 
 func TestMain(m *testing.M) {
+	if goTool, shim := os.LookupEnv("GO2RUST_TEST_GO"); shim && strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe") == "go" {
+		os.Exit(olderGo(goTool))
+	}
 	log, shim := os.LookupEnv("GO2RUST_TEST_RUSTFMT")
 	if !shim {
 		dir, err := os.MkdirTemp("", "go2rust-saved-")
@@ -110,6 +113,12 @@ func TestMain(m *testing.M) {
 
 func rustfmtForTest(t *testing.T, log string) string {
 	t.Helper()
+	t.Setenv("GO2RUST_TEST_RUSTFMT", log)
+	return standInFor(t, "rustfmt")
+}
+
+func standInFor(t *testing.T, tool string) string {
+	t.Helper()
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -123,10 +132,9 @@ func rustfmtForTest(t *testing.T, log string) string {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "rustfmt"+filepath.Ext(goTool)), body, 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, tool+filepath.Ext(goTool)), body, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("GO2RUST_TEST_RUSTFMT", log)
 	return dir + string(os.PathListSeparator) + os.Getenv("PATH")
 }
 

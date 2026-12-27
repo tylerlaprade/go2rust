@@ -170,7 +170,7 @@ func planCrates(srcDir, rtDir, cacheDir string, tree *outputTree, targets []stri
 	if err := checkTargets(targets); err != nil {
 		return nil, formatter, err
 	}
-	if err := checkRelease(srcDir); err != nil {
+	if err := useRelease(srcDir); err != nil {
 		return nil, formatter, err
 	}
 	settings := translationSettings(executable, formatter)
