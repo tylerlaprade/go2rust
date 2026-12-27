@@ -19,6 +19,14 @@ func (b buildFlags) String() string {
 	return strings.Join(append([]string{"-tags=" + strings.Join(b.tags, ",")}, b.modules...), " ")
 }
 
+func (b buildFlags) arguments() []string {
+	arguments := []string{"-tags=" + strings.Join(b.tags, ",")}
+	for _, flag := range b.modules {
+		arguments = append(arguments, strings.Trim(flag, `'"`))
+	}
+	return arguments
+}
+
 func buildFlagsIn(srcDir string) (buildFlags, error) {
 	cmd := exec.Command("go", "env", "GOFLAGS")
 	cmd.Dir = srcDir
