@@ -23,6 +23,8 @@ use gort::prelude::*;
 
 mod main_go;
 pub use main_go::*;
+#[path = "start_packages.rs"]
+mod __start_packages_go;
 
 // The package's unnamed types, which reflect finds by their strings
 // (gort::abi::typelinks).
@@ -40,11 +42,7 @@ pub fn init() {
     static DONE: std::sync::Once = std::sync::Once::new();
     DONE.call_once(|| {
         go_internal_runtime_maps::init();
-        go_errors::init();
-        go_example_com_inventory_report::init();
-        go_example_com_inventory_store::init();
-        go_fmt::init();
-        go_os::init();
+        __start_packages_go::start_packages();
     });
 }
 
@@ -55,4 +53,4 @@ fn main() {
 
 // Where each line of this crate's Rust comes from in its Go, for
 // runtime.Caller (gort::lines).
-gort::line_tables!["main_go.lines", "main.lines",];
+gort::line_tables!["main_go.lines", "start_packages.lines", "main.lines",];

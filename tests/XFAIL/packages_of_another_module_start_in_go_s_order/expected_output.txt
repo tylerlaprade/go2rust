@@ -1,0 +1,6 @@
+prints: a variable's value
+prints: init
+raises: 10
+reads: 10 11
+ours: 11
+11 10 27 [one two]

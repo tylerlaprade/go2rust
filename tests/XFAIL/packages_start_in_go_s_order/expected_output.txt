@@ -1,0 +1,12 @@
+c starts
+d.f starts
+d-e starts
+early starts
+z starts
+b starts
+zz_works starts
+early_too starts
+sets_gopath starts
+asks, after SHA-256, starts
+asks, after gif, starts
+GOPATH: set by a package that go/build does not know
