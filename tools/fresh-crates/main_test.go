@@ -402,6 +402,36 @@ func TestFourTargetsTakeLittleMoreMemoryThanTwo(t *testing.T) {
 	}
 }
 
+func TestCratesForEachSetOfSystemsAreCompared(t *testing.T) {
+	s := newScene(t)
+	cache := filepath.Join(s.dir, "cache")
+	for i, targets := range []string{"linux/amd64", "darwin/arm64,linux/amd64", strings.Join(everyTarget, ",")} {
+		s.translation.targets = targets
+		if err := s.translation.run(s.program, cache, filepath.Join(s.dir, fmt.Sprint("out", i))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	found, err := s.translation.checkUsed(cache, filepath.Join(s.dir, "work"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	report(t, found)
+	crates, err := filepath.Glob(filepath.Join(cache, "*", "go_strconv", "lib.rs"))
+	if err != nil || len(crates) != 3 {
+		t.Fatalf("the crates of strconv are %q, %v, want three", crates, err)
+	}
+	for _, crate := range crates {
+		s.replace(crate, "Translated from Go by go2rust.", "Changed.")
+	}
+	found, err = s.translation.checkUsed(cache, filepath.Join(s.dir, "again"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(found) != len(crates) {
+		t.Errorf("a change in each of %d folders gives %q", len(crates), found)
+	}
+}
+
 func TestDifferencesNamesEveryKindOfDifference(t *testing.T) {
 	fresh := tree{"a": []byte("1\n2\n"), "b": []byte("x"), "c": []byte("y")}
 	kept := tree{"a": []byte("1\n3\n"), "c": []byte("y"), "d": []byte("z")}
