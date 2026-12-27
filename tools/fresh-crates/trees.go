@@ -47,6 +47,16 @@ func (t tree) crates(names map[string]bool) tree {
 	return kept
 }
 
+func (t tree) under(folder string) tree {
+	kept := tree{}
+	for file, text := range t {
+		if strings.HasPrefix(file, folder+string(filepath.Separator)) {
+			kept[file] = text
+		}
+	}
+	return kept
+}
+
 func (t tree) inFoldersOf(other tree) tree {
 	folders := map[string]bool{}
 	for file := range other {

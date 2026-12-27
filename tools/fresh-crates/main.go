@@ -18,6 +18,8 @@ import (
 
 const mostShown = 20
 
+const everyTargetFolder = "go"
+
 var everyTarget = ports.All()
 
 var sample = []string{
@@ -32,7 +34,7 @@ var sample = []string{
 func main() {
 	used := flag.String("cache", "", "check the standard library crates in this cache, which other translations filled, in place of the sample programs")
 	translator := flag.String("translator", "", "the go2rust-rules that filled -cache")
-	targets := flag.String("targets", strings.Join(everyTarget, ","), "the targets to translate for")
+	targets := flag.String("targets", strings.Join(everyTarget, ","), "the targets to translate the sample programs for")
 	work := flag.String("work", filepath.Join(os.TempDir(), "go2rust-fresh-crates"), "where translations are kept")
 	flag.Parse()
 
@@ -148,6 +150,56 @@ func (t translation) checkSample(programs []string, work string) ([]string, erro
 }
 
 func (t translation) checkUsed(used, work string) ([]string, error) {
+	folders, err := os.ReadDir(used)
+	if err != nil {
+		return nil, err
+	}
+	var problems []string
+	checked := 0
+	for _, folder := range folders {
+		if !folder.IsDir() {
+			continue
+		}
+		targets, err := targetsOf(folder.Name())
+		if err != nil {
+			return nil, err
+		}
+		t.targets = strings.Join(targets, ",")
+		found, err := t.checkFolder(used, folder.Name(), filepath.Join(work, folder.Name()))
+		if err != nil {
+			return nil, err
+		}
+		problems = append(problems, found...)
+		checked++
+	}
+	if checked == 0 {
+		return nil, fmt.Errorf("%s holds no folder of crates", used)
+	}
+	return problems, nil
+}
+
+func targetsOf(folder string) ([]string, error) {
+	if folder == everyTargetFolder {
+		return everyTarget, nil
+	}
+	named, ok := strings.CutPrefix(folder, everyTargetFolder+"-")
+	if !ok {
+		return nil, fmt.Errorf("the folder %s does not say which targets its crates are for", folder)
+	}
+	names := strings.Split(named, "-")
+	var targets []string
+	for _, target := range everyTarget {
+		if slices.Contains(names, strings.ReplaceAll(target, "/", "_")) {
+			targets = append(targets, target)
+		}
+	}
+	if len(targets) != len(names) {
+		return nil, fmt.Errorf("the folder %s names a target that is not one of %s", folder, strings.Join(everyTarget, ", "))
+	}
+	return targets, nil
+}
+
+func (t translation) checkFolder(used, folder, work string) ([]string, error) {
 	paths, err := standardPackages(strings.Split(t.targets, ","))
 	if err != nil {
 		return nil, err
@@ -156,6 +208,7 @@ func (t translation) checkUsed(used, work string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	kept = kept.under(folder)
 	standard := map[string]bool{}
 	for _, path := range paths {
 		standard[rules.CrateName(path)] = true
@@ -172,7 +225,7 @@ func (t translation) checkUsed(used, work string) ([]string, error) {
 		}
 	}
 	if len(imports) == 0 {
-		return nil, fmt.Errorf("%s holds no crate of a package a program can import", used)
+		return nil, fmt.Errorf("%s holds no crate of a package a program can import", filepath.Join(used, folder))
 	}
 	program := filepath.Join(work, "every")
 	if err := writeProgram(program, imports); err != nil {
@@ -186,7 +239,7 @@ func (t translation) checkUsed(used, work string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	fmt.Printf("%d crates in %s, compared with a fresh translation of %d imports\n", len(have), used, len(imports))
+	fmt.Printf("%d crates in %s, compared with a fresh translation of %d imports\n", len(have), filepath.Join(used, folder), len(imports))
 	return differences(kept, fresh.crates(have)), nil
 }
 

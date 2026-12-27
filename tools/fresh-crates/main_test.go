@@ -402,6 +402,59 @@ func TestFourTargetsTakeLittleMoreMemoryThanTwo(t *testing.T) {
 	}
 }
 
+func TestCratesForFewerSystemsAreComparedWithTheirOwn(t *testing.T) {
+	t.Parallel()
+	s := newScene(t)
+	cache := filepath.Join(s.dir, "used")
+	fewer := "go-darwin_arm64-linux_amd64"
+	for _, targets := range []string{strings.Join(everyTarget, ","), "darwin/arm64,linux/amd64"} {
+		s.translation.targets = targets
+		if err := s.translation.run(s.program, cache, filepath.Join(s.dir, "used-out")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func() []string {
+		problems, err := s.translation.checkUsed(cache, filepath.Join(t.TempDir(), "work"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return problems
+	}
+	if problems := check(); len(problems) > 0 {
+		report(t, problems)
+	}
+	crates, err := filepath.Glob(filepath.Join(cache, fewer, "go_*", "lib.rs"))
+	if err != nil || len(crates) == 0 {
+		t.Fatalf("no crates in %s: %v", fewer, err)
+	}
+	if err := os.WriteFile(crates[0], []byte("damaged"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	damaged, err := filepath.Rel(cache, crates[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if problems := check(); len(problems) != 1 || !strings.HasPrefix(problems[0], damaged+" is not what a fresh translation writes") {
+		t.Errorf("the check of a damaged %s found %q", damaged, problems)
+	}
+}
+
+func TestAFolderSaysWhichTargetsItsCratesAreFor(t *testing.T) {
+	for folder, want := range map[string]string{
+		"go":                          strings.Join(everyTarget, ","),
+		"go-linux_amd64":              "linux/amd64",
+		"go-darwin_arm64-linux_amd64": "darwin/arm64,linux/amd64",
+		"go-plan9_amd64":              "",
+		"go-tags_0a1b2c":              "",
+		"other":                       "",
+	} {
+		targets, err := targetsOf(folder)
+		if got := strings.Join(targets, ","); got != want || (err != nil) != (want == "") {
+			t.Errorf("%s is for %q, %v; want %q", folder, got, err, want)
+		}
+	}
+}
+
 func TestDifferencesNamesEveryKindOfDifference(t *testing.T) {
 	fresh := tree{"a": []byte("1\n2\n"), "b": []byte("x"), "c": []byte("y")}
 	kept := tree{"a": []byte("1\n3\n"), "c": []byte("y"), "d": []byte("z")}
