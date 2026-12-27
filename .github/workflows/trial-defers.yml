@@ -1,0 +1,63 @@
+name: Trial of deferred call records
+on:
+  push:
+    branches: [trial-defers]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: Build Go's program and the translations
+        run: |
+          T=$RUNNER_TEMP; mkdir -p $T/bin
+          cp -R tools/speed/program $T/speed; (cd $T/speed && go build -o $T/bin/go .)
+          go build -o $T/tr ./cmd/go2rust-rules
+          for v in after slim code inline; do
+            cp -R rt $T/rt-$v
+            [ $v = after ] || cp variants/$v/*.rs $T/rt-$v/src/
+            $T/tr -runtime $T/rt-$v -cache $T/cache-$v $T/speed $T/$v/timed
+            (cd $T/$v/timed && cargo build -q --release --target-dir $T/target-$v)
+            cp $T/target-$v/release/timed $T/bin/$v
+          done
+          cp variants/time.py $T/bin/time.py
+          [ $RUNNER_OS = macOS ] || cp -L $(ldd $T/bin/after | awk '/libgc|atomic_ops/ {print $3}') $T/bin/ || true
+      - name: Time here
+        run: |
+          cd $RUNNER_TEMP/bin
+          echo "RESULT here $(sysctl -n machdep.cpu.brand_string 2>/dev/null || lscpu | sed -n 's/^Model name: *//p')"
+          python3 time.py go=./go after=./after slim=./slim code=./code inline=./inline
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux'
+        with:
+          name: programs
+          path: ${{ runner.temp }}/bin
+  time:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3, 4, 5, 6, 7, 8]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: programs
+          path: programs
+      - name: Time
+        working-directory: programs
+        env:
+          LD_LIBRARY_PATH: .
+        run: |
+          chmod +x go after slim code inline
+          echo "RESULT processor $(lscpu | sed -n 's/^Model name: *//p')"
+          python3 time.py go=./go after=./after slim=./slim code=./code inline=./inline
