@@ -9,6 +9,7 @@ from typing import NamedTuple
 KNOWN = Path(__file__).resolve().parent / "skipped_drops/known.tsv"
 ANY_FRAME = "*"
 TRANSLATED = "translated code"
+THROUGH = " through "
 RUNTIME = "gort"
 NOT_TRANSLATED = {RUNTIME, "_rust_try", "alloc", "core", "std"}
 PLANTED = "<gort::skipped_drops::Planted as core::ops::drop::Drop>::drop"
@@ -20,7 +21,9 @@ class Drop(NamedTuple):
     crate: str = RUNTIME
 
     def entries(self) -> set[Drop]:
-        place = self.frame if self.crate in NOT_TRANSLATED else TRANSLATED
+        _, through, library = self.frame.partition(THROUGH)
+        translated = TRANSLATED + through + library
+        place = self.frame if self.crate in NOT_TRANSLATED else translated
         return {Drop(frame, self.destructor) for frame in (ANY_FRAME, place)}
 
 
