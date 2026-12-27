@@ -15,15 +15,12 @@ gort::bubble::run	memcpy	run moves its State into the leaked Bubble before it ca
 gort::go::select	a call through a pointer	a select's boxed cases hold a channel, a value and a place in its queue, which select leaves before it panics
 gort::panic::defer_scope	<alloc::raw_vec::RawVec as core::ops::drop::Drop>::drop inside <gort::panic::Defers as core::ops::drop::Drop>::drop	frees memory, which the collector does anyway
 gort::panic::defer_scope	<alloc::vec::Vec as core::ops::drop::Drop>::drop inside <gort::panic::Defers as core::ops::drop::Drop>::drop	frees memory, which the collector does anyway
-gort::panic::defer_scope	<gort::panic::Call as core::ops::drop::Drop>::drop	a deferred call that will not run lets go of what it captured: Go values and pointers into collected memory
 gort::panic::defer_scope	<gort::panic::Call as core::ops::drop::Drop>::drop inside <gort::panic::Defers as core::ops::drop::Drop>::drop	a deferred call that will not run lets go of what it captured: Go values and pointers into collected memory
 gort::panic::defer_scope	<gort::panic::Defers as core::ops::drop::Drop>::drop	a deferred call that will not run lets go of what it captured: Go values and pointers into collected memory
 gort::panic::defer_scope	a call through a pointer	a deferred call that will not run lets go of what it captured: Go values and pointers into collected memory
 gort::panic::goexit	a call through a pointer	the payload of a Rust panic that interrupted the exit, which only frees memory
 gort::panic::land_at	<gort::skipped_drops::Planted as core::ops::drop::Drop>::drop	planted to show that the report finds one
 gort::panic::panic_text	<core::array::iter::IntoIter as core::ops::drop::Drop>::drop	a list of borrowed method names, which hold nothing to let go of
-gort::panic::run_defers	<gort::panic::Call as core::ops::drop::Drop>::drop	a deferred call that will not run lets go of what it captured: Go values and pointers into collected memory
-gort::panic::run_defers	a call through a pointer	a deferred call that will not run lets go of what it captured: Go values and pointers into collected memory
 gort::panic::run_defers_exiting_	<gort::panic::Call as core::ops::drop::Drop>::drop	a deferred call that will not run lets go of what it captured: Go values and pointers into collected memory
 gort::panic::run_defers_exiting_	a call through a pointer	a deferred call that will not run lets go of what it captured: Go values and pointers into collected memory
 gort::panic::run_defers_panicking_	<gort::panic::Call as core::ops::drop::Drop>::drop	a deferred call that will not run lets go of what it captured: Go values and pointers into collected memory
