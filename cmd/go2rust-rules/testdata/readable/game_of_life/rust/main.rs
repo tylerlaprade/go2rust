@@ -50,6 +50,7 @@ pub fn init() {
 }
 
 fn main() {
+    gort::godebug::defaults_of_go("1.24");
     gort::run_main(init, main_go)
 }
 
