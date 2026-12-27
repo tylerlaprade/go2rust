@@ -80,7 +80,7 @@ func (e *Emitter) importDecl(imp *ast.ImportSpec) string {
 
 // CrateName is the Rust crate that holds a Go package.
 func CrateName(path string) string {
-	r := strings.NewReplacer("/", "_", ".", "_", "-", "_")
+	r := strings.NewReplacer("/", "_", ".", "_", "-", "_", "~", "_", "+", "_")
 	name := cratePrefix + r.Replace(path)
 	return name + strings.Repeat("_", trailingUnderscores(name))
 }
