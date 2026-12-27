@@ -11058,6 +11058,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/types_made_by_reflect"
 }
 
+@test "XFAIL: types_of_packages_named_alike" {
+    run_xfail_test "tests/XFAIL/types_of_packages_named_alike"
+}
+
 @test "XFAIL: udp_unix_sockets_and_crypto" {
     run_xfail_test "tests/XFAIL/udp_unix_sockets_and_crypto"
 }

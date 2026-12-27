@@ -1,0 +1,10 @@
+github.com/klauspost/compress/huff0
+github.com/klauspost/compress/s2
+github.com/remyoudompheng/bigfft
+github.com/ugorji/go/codec
+golang.org/x/sys/cpu
+golang.org/x/sys/unix
+golang.org/x/text/internal/colltab
+golang.org/x/text/language/display
+gonum.org/v1/gonum/internal/math32
+sigs.k8s.io/structured-merge-diff/v7/typed

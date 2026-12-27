@@ -1,0 +1,28 @@
+init a/util
+init func a/util
+init b/util
+init func b/util
+init util
+init func util
+a.T util.T util.T "example.com/id/a/util" a/util
+b.T util.T util.T "example.com/id/b/util" b/util
+util.T util.T util.T "example.com/id/util" util
+a.Pair util.Pair[int] util.Pair[int] "example.com/id/a/util" {A:1 B:2}
+b.Pair util.Pair[int] util.Pair[int] "example.com/id/b/util" {A:1 B:2}
+[]a.T []util.T []util.T "" []
+[]b.T []util.T []util.T "" []
+map a b map[util.T]util.T map[util.T]util.T "" map[]
+map b a map[util.T]util.T map[util.T]util.T "" map[]
+false false false
+secret a/util a/util: no secret b/util util: no
+5 1 2 3 4 5
+a b <nil>
+data of a/util
+data of b/util
+data of util
+a/util b/util 1 2 3 a/util b/util
+<nil> true
+<nil> a.T b.T
+[{"N":1},{"A":"x","B":"y"}] <nil>
+interface conversion: interface {} is util.T, not util.T (types from different packages)
+interface conversion: util.T is not util.Secret: missing method secret
