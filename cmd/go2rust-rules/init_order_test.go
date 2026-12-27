@@ -39,7 +39,7 @@ func TestEachCommandStartsItsOwnPackagesInOrder(t *testing.T) {
 		"cmd/quiet/main.go": command(),
 	})
 	out := filepath.Join(t.TempDir(), "out")
-	if _, err := printedBy(t, func() error { return runWhole(src, out, savedForTests, oneOfEach[:1], false) }); err != nil {
+	if _, err := printedBy(t, func() error { return runWhole(src, out, savedForTests, oneOfEach[:1], false, true) }); err != nil {
 		t.Fatal(err)
 	}
 	for name, want := range map[string]string{
@@ -115,7 +115,7 @@ func TestGoOrderIsTheOrderGoStartsPackagesIn(t *testing.T) {
 				t.Fatal(err)
 			}
 			tr := &translator{srcDir: dir, target: runtime.GOOS + "/" + runtime.GOARCH}
-			roots, err := load(packages.LoadAllSyntax|packages.NeedModule, dir, tr.target, tr.build, nil, &tr.parsed)
+			roots, err := load(packages.LoadAllSyntax|packages.NeedModule, dir, tr.target, tr.build, nil, nil, &tr.parsed)
 			if err != nil {
 				t.Fatal(err)
 			}

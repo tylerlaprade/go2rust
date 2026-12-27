@@ -17,7 +17,7 @@ func TestLinkedPackageMissingFromTheProgram(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	err := run(src, t.TempDir(), "../../rt", t.TempDir(), []string{"linux/amd64"})
+	err := run(src, t.TempDir(), "../../rt", t.TempDir(), []string{"linux/amd64"}, true)
 	if err == nil || !strings.Contains(err.Error(), "must import time too") {
 		t.Errorf("a program with time/tzdata and without time: %v", err)
 	}
@@ -40,7 +40,7 @@ func main() { println(entry != nil) }
 		}
 	}
 	out := t.TempDir()
-	if err := run(src, out, "../../rt", t.TempDir(), []string{"windows/amd64"}); err != nil {
+	if err := run(src, out, "../../rt", t.TempDir(), []string{"windows/amd64"}, true); err != nil {
 		t.Fatal(err)
 	}
 	text, err := os.ReadFile(filepath.Join(out, "main_go.rs"))
@@ -70,7 +70,7 @@ func TestEmbeddedZonesFromATagAreReadyBeforeTheProgram(t *testing.T) {
 		}
 	}
 	t.Setenv("GOFLAGS", "-tags=timetzdata")
-	if err := run(src, out, "../../rt", cache, []string{"linux/amd64"}); err != nil {
+	if err := run(src, out, "../../rt", cache, []string{"linux/amd64"}, true); err != nil {
 		t.Fatal(err)
 	}
 	roots, _ := filepath.Glob(filepath.Join(cache, "*", "go_zones_early", "lib.rs"))
@@ -136,7 +136,7 @@ func TestLinkedVariables(t *testing.T) {
 				}
 			}
 			cache := t.TempDir()
-			err := run(src, t.TempDir(), "../../rt", cache, []string{"linux/amd64"})
+			err := run(src, t.TempDir(), "../../rt", cache, []string{"linux/amd64"}, true)
 			if test.stopsWith != "" {
 				if err == nil || !strings.Contains(err.Error(), test.stopsWith) {
 					t.Errorf("stopped with %v, want %s", err, test.stopsWith)

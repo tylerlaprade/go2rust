@@ -109,6 +109,30 @@ When two parts of one statement would both panic, as in `s[5] == 1/zero`, the
 program can report the other of the two panics. Calls still run in Go's order,
 and a statement that doesn't panic gives Go's values.
 
+Some packages have functions written in assembly, with a Go version that they
+use when built with the tag `noasm`. When a program needs such a function, the
+translator sets that tag and names the packages it changed. Their results can
+then differ from the usual Go build's:
+
+- `github.com/klauspost/compress/s2` can compress the same input to other bytes,
+  which decompress to the same data. `EncodeBest` and `EncodeSnappyBest` don't
+  change. Its `zstd` refuses the same damaged data, sometimes with another error
+  text.
+- On Intel, `gonum`'s sums, dot products and matrix products can differ in their
+  last digits, and so can what it computes from them, such as `mat.Inverse` and
+  `mat.Det`.
+
+Other packages have no such tag, but give processors without assembly a Go
+version of the same functions, as `github.com/dgraph-io/ristretto/v2/z/simd`
+does. The translator uses that version and names those packages too. The two
+can disagree: on Intel, that package's `Search` reads past the end of a slice
+whose length isn't a multiple of 8, so it can return another index than its Go
+version, which stays inside the slice.
+
+`go build -tags noasm` gives the program to compare with for packages that have
+the tag. With `-noasm=false`, the translator uses neither version: it stops and
+names the functions instead.
+
 Calling a value method on a nil `*T` through an interface always panics with
 `value method main.T.F called using nil *T pointer`; where Go 1.27's compiler
 can see which type the interface holds, Go says `invalid memory address or nil

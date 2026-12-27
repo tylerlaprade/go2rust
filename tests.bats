@@ -9823,6 +9823,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/cleanups_run_after_collection"
 }
 
+@test "XFAIL: code_for_other_processors" {
+    run_xfail_test "tests/XFAIL/code_for_other_processors"
+}
+
 @test "XFAIL: collector_statistics_count_collections" {
     run_xfail_test "tests/XFAIL/collector_statistics_count_collections"
 }
@@ -10341,6 +10345,10 @@ run_xfail_test() {
 
 @test "XFAIL: library_calls_are_left_by_panics_and_goexit" {
     run_xfail_test "tests/XFAIL/library_calls_are_left_by_panics_and_goexit"
+}
+
+@test "XFAIL: linked_runtime_functions" {
+    run_xfail_test "tests/XFAIL/linked_runtime_functions"
 }
 
 @test "XFAIL: linked_variables" {
