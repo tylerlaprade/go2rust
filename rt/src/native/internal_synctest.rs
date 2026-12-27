@@ -16,6 +16,14 @@ pub fn IsInBubble() -> bool {
     bubble::current().is_some()
 }
 
+pub fn isInBubble() -> bool {
+    IsInBubble()
+}
+
+pub fn activeBubbles() -> super::internal_runtime_atomic::Int32 {
+    super::internal_runtime_atomic::Int32 { v: 1 }
+}
+
 pub fn acquire() -> Iface {
     match bubble::current() {
         Some(b) => {

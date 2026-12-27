@@ -1,1 +1,1 @@
-pub use super::sync_atomic::Uint32;
+pub use super::sync_atomic::{Int32, Uint32};

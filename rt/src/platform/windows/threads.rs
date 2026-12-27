@@ -7,7 +7,7 @@ use windows_sys::Win32::System::Diagnostics::Debug::CONTEXT_FULL_ARM64;
 #[cfg(target_arch = "x86_64")]
 use windows_sys::Win32::System::Diagnostics::Debug::{GetEnabledXStateFeatures, SetXStateFeaturesMask, CONTEXT_FULL_AMD64, CONTEXT_XSTATE_AMD64};
 use windows_sys::Win32::System::Memory::{VirtualQuery, MEMORY_BASIC_INFORMATION, PAGE_GUARD, PAGE_READWRITE};
-use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetCurrentThread, GetCurrentThreadId, THREAD_GET_CONTEXT};
+use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetCurrentThread, GetCurrentThreadId, THREAD_GET_CONTEXT, THREAD_TERMINATE};
 
 struct Registered {
     id: Cell<u32>,
@@ -28,7 +28,7 @@ pub(crate) fn thread_registered(stack_top: *mut u8) {
     let mut handle = null_mut();
     let duplicated = unsafe {
         let process = GetCurrentProcess();
-        DuplicateHandle(process, GetCurrentThread(), process, &mut handle, THREAD_GET_CONTEXT, 0, 0)
+        DuplicateHandle(process, GetCurrentThread(), process, &mut handle, THREAD_GET_CONTEXT | THREAD_TERMINATE, 0, 0)
     };
     assert_ne!(duplicated, 0, "go2rust: duplicating a thread's handle: {}", std::io::Error::last_os_error());
     THIS.with(|t| {
@@ -39,6 +39,10 @@ pub(crate) fn thread_registered(stack_top: *mut u8) {
         t.next.set(unsafe { REGISTERED.0.get().replace(t) });
         crate::gc::unlock();
     });
+}
+
+pub(crate) fn thread_handle() -> HANDLE {
+    THIS.with(|t| t.handle.get())
 }
 
 pub(crate) fn thread_unregistered() {

@@ -7,6 +7,10 @@ fn index_byte(b: &[u8], c: u8) -> isize {
     b.iter().position(|&x| x == c).map(|i| i as isize).unwrap_or(-1)
 }
 
+fn last_index_byte(b: &[u8], c: u8) -> isize {
+    b.iter().rposition(|&x| x == c).map(|i| i as isize).unwrap_or(-1)
+}
+
 fn index(a: &[u8], b: &[u8]) -> isize {
     if b.is_empty() {
         return 0;
@@ -27,6 +31,12 @@ pub fn IndexByte(b: Slice<u8>, c: u8) -> isize {
 }
 pub fn IndexByteString(s: GoString, c: u8) -> isize {
     index_byte(s.as_bytes(), c)
+}
+pub fn LastIndexByte(b: Slice<u8>, c: u8) -> isize {
+    last_index_byte(b.as_slice(), c)
+}
+pub fn LastIndexByteString(s: GoString, c: u8) -> isize {
+    last_index_byte(s.as_bytes(), c)
 }
 pub fn Count(b: Slice<u8>, c: u8) -> isize {
     b.as_slice().iter().filter(|&&x| x == c).count() as isize

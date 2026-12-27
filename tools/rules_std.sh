@@ -7,6 +7,9 @@ targets=(aarch64-apple-darwin x86_64-apple-darwin aarch64-unknown-linux-gnu x86_
 not_importable='(^|/)internal(/|$)|^vendor/|^cmd/|^plugin$|^runtime/(cgo|race|msan|asan)$'
 
 cd "$repo"
+if GOEXPERIMENT=nosimdstable go env GOEXPERIMENT > /dev/null 2>&1; then
+    export GOEXPERIMENT=nosimdstable
+fi
 packages=$(go list std)
 importable=$(grep -vE "$not_importable" <<< "$packages")
 go_version=$(go list -m -f '{{.GoVersion}}')

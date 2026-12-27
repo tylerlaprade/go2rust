@@ -458,6 +458,41 @@ func within(n, in ast.Node) bool {
 
 // ---- switch (3.7).
 
+func guarded(x ast.Expr, test string) string {
+	if showsLiteral(x) {
+		return "(" + test + ")"
+	}
+	return test
+}
+
+func showsLiteral(x ast.Expr) bool {
+	switch x := x.(type) {
+	case *ast.CompositeLit:
+		return true
+	case *ast.BinaryExpr:
+		return showsLiteral(x.X) || showsLiteral(x.Y)
+	case *ast.UnaryExpr:
+		return showsLiteral(x.X)
+	case *ast.StarExpr:
+		return showsLiteral(x.X)
+	case *ast.SelectorExpr:
+		return showsLiteral(x.X)
+	case *ast.IndexExpr:
+		return showsLiteral(x.X)
+	case *ast.SliceExpr:
+		return showsLiteral(x.X)
+	case *ast.TypeAssertExpr:
+		return showsLiteral(x.X)
+	case *ast.CallExpr:
+		return showsLiteral(x.Fun)
+	case *ast.ParenExpr:
+		return showsLiteral(x.X)
+	case *ast.Ident, *ast.BasicLit, *ast.FuncLit, *ast.IndexListExpr, *ast.ArrayType, *ast.StructType, *ast.FuncType, *ast.InterfaceType, *ast.MapType, *ast.ChanType:
+		return false
+	}
+	panic(fmt.Sprintf("rules: no rule for %T in a case", x))
+}
+
 func (e *Emitter) switchStmt(s *ast.SwitchStmt) string {
 	var b strings.Builder
 	b.WriteString(e.label(s) + "{\n")
@@ -478,10 +513,10 @@ func (e *Emitter) switchStmt(s *ast.SwitchStmt) string {
 			if s.Tag == nil {
 				if xt := e.typeOf(x); isInterface(xt) {
 					// The tag is true: an interface case compares with it.
-					conds = append(conds, fmt.Sprintf("%s == %s", e.convertValue("true", types.Typ[types.Bool], xt), e.expr(x)))
+					conds = append(conds, fmt.Sprintf("%s == %s", e.convertValue("true", types.Typ[types.Bool], xt), guarded(x, e.expr(x))))
 					continue
 				}
-				conds = append(conds, e.under(e.expr(x), e.typeOf(x)))
+				conds = append(conds, guarded(x, e.under(e.expr(x), e.typeOf(x))))
 			} else {
 				if isNilExpr(e, x) {
 					// case nil: the comparison with nil, the only one of
@@ -490,7 +525,7 @@ func (e *Emitter) switchStmt(s *ast.SwitchStmt) string {
 					continue
 				}
 				ct := commonType(tagType, e.typeOf(x))
-				conds = append(conds, fmt.Sprintf("%s == %s", e.convertValue(tag, tagType, ct), e.convert(x, ct)))
+				conds = append(conds, fmt.Sprintf("%s == %s", e.convertValue(tag, tagType, ct), guarded(x, e.convert(x, ct))))
 			}
 		}
 		return strings.Join(conds, " || ")

@@ -8,6 +8,8 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, AtomicUsize
 
 use super::internal_sync::{self, HashTrieMap};
 use super::sync_atomic as atomic;
+#[cfg(go_sync_counter)]
+pub use super::sync_counter::Counter;
 use crate::func::Func;
 use crate::go::GoType;
 use crate::iface::{Iface, Receiver};

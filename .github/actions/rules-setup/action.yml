@@ -23,6 +23,13 @@ runs:
         GO: ${{ inputs.go }}
       run: |
         go run ./tools/newest-go -move "$GO"
+        GOTOOLCHAIN=$GO go test ./rules -run TestRuntimeMethods -update-runtime-methods
+        {
+          echo "What $GO changes in rt/src/native/methods.rs:"
+          echo '```diff'
+          git diff --no-ext-diff -- rt/src/native/methods.rs
+          echo '```'
+        } >> "$GITHUB_STEP_SUMMARY"
         echo "GOTOOLCHAIN=$GO" >> "$GITHUB_ENV"
     - name: Install Boehm GC on Linux
       if: runner.os == 'Linux'

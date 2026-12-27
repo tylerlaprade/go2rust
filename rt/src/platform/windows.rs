@@ -11,7 +11,7 @@ use windows_sys::Win32::System::SystemServices::IMAGE_TLS_DIRECTORY64;
 use windows_sys::Win32::System::Threading::*;
 
 mod threads;
-pub(crate) use threads::{push_running_stacks, set_stack_top, thread_registered, thread_unregistered};
+pub(crate) use threads::{push_running_stacks, set_stack_top, thread_handle, thread_registered, thread_unregistered};
 
 pub const GOOS: &str = "windows";
 

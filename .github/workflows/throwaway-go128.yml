@@ -1,0 +1,48 @@
+name: Throwaway Go 1.28
+on:
+  push:
+    branches: ["throwaway-go128*"]
+env:
+  FIXTURES: XFAIL/struct_literals_in_cases XFAIL/pointers_to_maps_in_literals
+jobs:
+  go127:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        part: [runtime, translator, fixtures]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - if: matrix.part == 'runtime'
+        run: cd rt && cargo test
+      - if: matrix.part == 'translator'
+        shell: bash
+        run: go test ./rules ./order ./facts && go test ./cmd/go2rust-rules -count=1 -run 'SIMD|Simd|simd|Release|KeepsTheRules|TheLibraryIsChecked|AMovedOutput|AWholeModule'
+      - if: matrix.part == 'fixtures'
+        shell: bash
+        run: tools/rules_fixtures.sh $FIXTURES
+      - if: matrix.part == 'fixtures' && runner.os == 'macOS'
+        run: tools/rules_cross.sh translate "$RUNNER_TEMP/cross" && tools/rules_cross.sh run "$RUNNER_TEMP/cross"
+  go128:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [runtime, translator, library, fixtures]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+        with:
+          go: go1.28rc1
+      - if: matrix.part == 'runtime'
+        run: cd rt && cargo test
+      - if: matrix.part == 'translator'
+        run: go test ./cmd/go2rust-rules ./rules ./facts ./order
+      - if: matrix.part == 'library'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin aarch64-unknown-linux-gnu x86_64-pc-windows-msvc aarch64-pc-windows-msvc && tools/rules_std.sh
+      - if: matrix.part == 'fixtures'
+        run: tools/rules_fixtures.sh $FIXTURES

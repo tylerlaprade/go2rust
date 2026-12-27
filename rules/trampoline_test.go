@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"strings"
 	"testing"
 )
@@ -30,5 +31,18 @@ func TestTrampolinesNameTheSymbolGoLinks(t *testing.T) {
 				t.Errorf("%s: no %s in\n%s", symbol, line, body)
 			}
 		}
+	}
+}
+
+func TestATrampolinesAddressIsTheSymbolGoLinks(t *testing.T) {
+	const directive = "//go:cgo_import_dynamic libc_sysctlbyname sysctlbyname \"/usr/lib/libSystem.B.dylib\""
+	spec := &ast.ValueSpec{Doc: &ast.CommentGroup{List: []*ast.Comment{{Text: directive}}}}
+	pkg := types.NewPackage("p", "p")
+	address := types.NewVar(token.NoPos, pkg, "libc_sysctlbyname_trampoline_addr", types.Typ[types.Uintptr])
+	if value := trampolineAddress(spec, address); !strings.Contains(value, `#[link_name = "sysctlbyname"]`) || !strings.Contains(value, "gort::Uintptr(&raw const libc_sysctlbyname as usize)") {
+		t.Errorf("the address is written %q", value)
+	}
+	if value := trampolineAddress(spec, types.NewVar(token.NoPos, pkg, "libc_open_trampoline_addr", types.Typ[types.Uintptr])); value != "" {
+		t.Errorf("another function's address is written %q", value)
 	}
 }

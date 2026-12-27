@@ -15,3 +15,10 @@ pub fn clone(m: Iface) -> Iface {
         Iface::with_type_arc(t, (t.boxv)(crate::mem::Gc::as_ptr(&fresh) as *const u8))
     }
 }
+
+pub fn grow(m: Iface, n: isize) {
+    let object = unsafe { *(m.value_addr() as *const *const u8) };
+    if n != 0 && object.is_null() {
+        crate::panic::nil_map_write();
+    }
+}

@@ -36,3 +36,9 @@ pub fn Len64(x: u64) -> isize {
 pub fn OnesCount64(x: u64) -> isize {
     x.count_ones() as isize
 }
+
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct NotInHeap {}
+
+crate::go_metadata!(struct NotInHeap ("sys.NotInHeap", "internal/runtime/sys", 0, comparable) {});

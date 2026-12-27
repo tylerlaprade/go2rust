@@ -102,7 +102,11 @@ func runtimeMethods(t *testing.T) string {
 			if tps := n.TypeParams(); tps.Len() > 0 {
 				var ps []string
 				for i := 0; i < tps.Len(); i++ {
-					ps = append(ps, tparamName(tps.At(i))+": [crate::go::GoType + crate::mem::Zero]")
+					bound := "crate::go::GoType + crate::mem::Zero"
+					if class := operationClass(typeTerms(tps.At(i).Constraint().Underlying().(*types.Interface))); class != "" {
+						bound += " + crate::go::" + class
+					}
+					ps = append(ps, tparamName(tps.At(i))+": ["+bound+"]")
 				}
 				params = "<" + strings.Join(ps, ", ") + ">"
 			}

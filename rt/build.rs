@@ -47,6 +47,10 @@ fn main() {
     let version = translated_with.unwrap_or(installed);
     println!("cargo:rustc-env=GO2RUST_GOROOT={root}");
     println!("cargo:rustc-env=GO2RUST_GOVERSION={version}");
+    println!("cargo:rustc-check-cfg=cfg(go_sync_counter)");
+    if include_str!("src/native/methods.rs").contains("(methods Counter<") {
+        println!("cargo:rustc-cfg=go_sync_counter");
+    }
     runtime_lines(&root);
     println!("cargo:rerun-if-env-changed=GOROOT");
     println!("cargo:rerun-if-env-changed=PATH");

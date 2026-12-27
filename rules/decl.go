@@ -568,7 +568,7 @@ func (e *Emitter) linkedCall(d *ast.FuncDecl, args []string) string {
 
 // nativeModule is the runtime module of a package's natives.
 func nativeModule(path string) string {
-	return strings.NewReplacer("/", "_", ".", "_").Replace(path)
+	return strings.NewReplacer("/", "_", ".", "_").Replace(strings.TrimPrefix(path, "vendor/"))
 }
 
 // ---- Declarations of types, variables and constants (3.1).
@@ -1169,6 +1169,28 @@ func fieldIndex(st *types.Struct, name string) int {
 	return -1
 }
 
+func trampolineAddress(s *ast.ValueSpec, v *types.Var) string {
+	if s.Doc == nil || !types.Identical(v.Type(), types.Typ[types.Uintptr]) {
+		return ""
+	}
+	for _, c := range s.Doc.List {
+		rest, ok := strings.CutPrefix(c.Text, "//go:cgo_import_dynamic ")
+		f := strings.Fields(rest)
+		if !ok || len(f) != 3 || f[0]+"_trampoline_addr" != v.Name() {
+			continue
+		}
+		return fmt.Sprintf(`{
+            %s
+            extern "C" {
+                %s
+                static %s: u8;
+            }
+            Ptr::new(gort::Uintptr(&raw const %s as usize))
+        }`, linkAttribute(strings.Trim(f[2], `"`)), linkName(f[1]), f[0], f[0])
+	}
+	return ""
+}
+
 func importedPointer(s *ast.ValueSpec, v *types.Var) string {
 	if s.Doc == nil || !isUnsafePointer(v.Type()) {
 		return ""
@@ -1209,6 +1231,9 @@ func (e *Emitter) globalVarSpec(s *ast.ValueSpec, d *ast.GenDecl) string {
 			init = "Ptr::new(" + value + ")"
 		}
 		if value := importedPointer(s, v); value != "" {
+			init = value
+		}
+		if value := trampolineAddress(s, v); value != "" {
 			init = value
 		}
 		if runtimeVariable(v) {
@@ -1310,7 +1335,7 @@ func fitsInt64(v constant.Value) bool {
 
 func runtimeVariable(v *types.Var) bool {
 	switch v.Pkg().Path() + "." + v.Name() {
-	case "os.executablePath", "internal/syscall/windows.CanUseLongPaths":
+	case "os.executablePath", "internal/syscall/windows.CanUseLongPaths", "internal/synctest.activeBubbles":
 		return true
 	}
 	return false
