@@ -5663,6 +5663,10 @@ run_xfail_test() {
     run_test "tests/names_ending_in_local"
 }
 
+@test "nans_from_arithmetic_on_constants" {
+    run_test "tests/nans_from_arithmetic_on_constants"
+}
+
 @test "native_struct_field_offset" {
     run_test "tests/native_struct_field_offset"
 }
