@@ -1133,6 +1133,24 @@ fn go_runtime_error_text_of_string(__text: String) -> String {
     __text
 }
 
+fn go_embedded_owner_registry() -> &'static std::sync::Mutex<std::collections::HashMap<usize, Box<dyn Any + Send + Sync>>> {
+    static REGISTRY: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<usize, Box<dyn Any + Send + Sync>>>> = std::sync::OnceLock::new();
+    REGISTRY.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+}
+
+fn go_register_embedded_owner<T: Send + Sync + 'static>(embedded_key: usize, owner: Arc<GoCell<Option<T>>>) {
+    go_embedded_owner_registry().lock().unwrap().insert(embedded_key, Box::new(owner));
+}
+
+fn go_lookup_embedded_owner<T: Send + Sync + 'static>(embedded_key: usize, target: &str) -> Arc<GoCell<Option<T>>> {
+    let registry = go_embedded_owner_registry().lock().unwrap();
+    let owner = registry.get(&embedded_key).unwrap_or_else(|| panic!("embedded owner registry missing {}", target));
+    owner
+        .downcast_ref::<Arc<GoCell<Option<T>>>>()
+        .unwrap_or_else(|| panic!("embedded owner registry type mismatch for {}", target))
+        .clone()
+}
+
 fn go_float_string(__value: f64, __single: bool) -> String {
     // The names are prefixed: this helper is at the crate root, where a Go
     // package variable of the same name would be a static it cannot shadow.
@@ -1478,6 +1496,10 @@ pub fn behind_an_embedded_pointer(e: Arc<GoCell<Option<embedded>>>) {
     let _ = &(*(*e.lock().unwrap().as_mut().unwrap()).pair.lock().unwrap().as_mut().unwrap()).b;
 }
 
+pub fn behind_two_structs(p: Arc<GoCell<Option<embedded>>>) {
+    let _ = &(*(*p.lock().unwrap().as_mut().unwrap()).pair.lock().unwrap().as_mut().unwrap()).b;
+}
+
 pub fn declared(p: Arc<GoCell<Option<i64>>>) {
     let _ = Arc::new(GoCell::new(Some({ let __v = (*p.lock().unwrap().as_ref().unwrap()).clone(); __v })));
 }
@@ -1534,6 +1556,31 @@ pub fn called(p: Arc<GoCell<Option<[i64; 4]>>>, i: Arc<GoCell<Option<Arc<dyn Fn(
 
         )
     }) as usize].clone() };
+}
+
+pub fn both_called(p: Arc<GoCell<Option<Arc<dyn Fn() -> i64 + Send + Sync>>>>, i: Arc<GoCell<Option<Arc<dyn Fn() -> i64 + Send + Sync>>>>, a: Arc<GoCell<Option<[i64; 4]>>>) {
+    let a_closure_clone = a.clone(); let p_closure_clone = p.clone(); let _ = { let __seq = { let __seq_holder = { let __f_holder = Arc::new(GoCell::new(Some(Arc::new(move || -> Arc<GoCell<Option<[i64; 4]>>> {
+        {
+            let __f: Arc<dyn Fn() -> i64 + Send + Sync> = p_closure_clone.lock().unwrap().as_ref().unwrap().clone();
+            (__f)(
+
+            )
+        };
+        a_closure_clone.clone()
+    }) as Arc<dyn Fn() -> Arc<GoCell<Option<[i64; 4]>>> + Send + Sync>))); let __f: Arc<dyn Fn() -> Arc<GoCell<Option<[i64; 4]>>> + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() }.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[({
+        let __f: Arc<dyn Fn() -> i64 + Send + Sync> = i.lock().unwrap().as_ref().unwrap().clone();
+        (__f)(
+
+        )
+    }) as usize].clone() };
+}
+
+pub fn changed_by_a_call(p: Arc<GoCell<Option<[i64; 4]>>>) {
+    let mut __cell_p_1 = Arc::new(GoCell::new(Some(AnonymousStruct3 { v: p.clone() })));
+    let __cell_p_1_closure_clone = __cell_p_1.clone(); let _ = { let __seq = { let __seq_holder = (*__cell_p_1_closure_clone.lock().unwrap().as_ref().unwrap()).v.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __f_holder = Arc::new(GoCell::new(Some({ let __cell_p_1_closure_clone_closure_clone = __cell_p_1_closure_clone.clone(); Arc::new(move || -> i64 {
+        { let new_val = Arc::new(GoCell::new(None)); (*__cell_p_1_closure_clone_closure_clone.lock().unwrap().as_mut().unwrap()).v = new_val; };
+        1
+    }) as Arc<dyn Fn() -> i64 + Send + Sync> }))); let __f: Arc<dyn Fn() -> i64 + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() }) as usize].clone() };
 }
 
 pub fn r#try(name: Arc<GoCell<Option<String>>>, f: Arc<GoCell<Option<Arc<dyn Fn() -> () + Send + Sync>>>>) {
@@ -1716,6 +1763,53 @@ fn main() {
     }) as Arc<dyn Fn() -> () + Send + Sync>)))
         );
         let p_closure_clone = p.clone(); r#try(
+            Arc::new(GoCell::new(Some("behind two structs".to_string()))),
+            Arc::new(GoCell::new(Some(Arc::new(move || {
+        behind_two_structs({
+            let __owner = Arc::new(GoCell::new(Some(embedded {
+                pair: Arc::new(GoCell::new({ let __ptr = p_closure_clone.clone(); let __ptr_guard = __ptr.lock().unwrap(); if __ptr_guard.as_ref().map(|__v| *__v == 0).unwrap_or(true) { None } else { Some::<pair>(unimplemented!("unsafe.Pointer conversion to pair")) } })).clone(),
+                ..Default::default()
+            })));
+            let __embedded = { let __owner_guard = __owner.lock().unwrap(); __owner_guard.as_ref().unwrap().pair.clone() };
+            let __embedded_key = { let __embedded_guard = __embedded.lock().unwrap(); __embedded_guard.as_ref().map(|__v| __v as *const _ as usize).unwrap_or(0) };
+            go_register_embedded_owner(__embedded_key, __owner.clone());
+            __owner
+        });
+    }) as Arc<dyn Fn() -> () + Send + Sync>)))
+        );
+        let p_closure_clone = p.clone(); r#try(
+            Arc::new(GoCell::new(Some("behind two structs, the first bad".to_string()))),
+            Arc::new(GoCell::new(Some(Arc::new(move || {
+        behind_two_structs(Arc::new(GoCell::new({ let __ptr = p_closure_clone.clone(); let __ptr_guard = __ptr.lock().unwrap(); if __ptr_guard.as_ref().map(|__v| *__v == 0).unwrap_or(true) { None } else { Some::<embedded>(unimplemented!("unsafe.Pointer conversion to embedded")) } })));
+    }) as Arc<dyn Fn() -> () + Send + Sync>)))
+        );
+        let p_closure_clone = p.clone(); r#try(
+            Arc::new(GoCell::new(Some("both called".to_string()))),
+            Arc::new(GoCell::new(Some(Arc::new(move || {
+        both_called(
+            index(Arc::new(GoCell::new(Some(7)))),
+            index(Arc::new(GoCell::new(Some(2)))),
+            Arc::new(GoCell::new({ let __ptr = p_closure_clone.clone(); let __ptr_guard = __ptr.lock().unwrap(); if __ptr_guard.as_ref().map(|__v| *__v == 0).unwrap_or(true) { None } else { Some::<[i64; 4]>(unimplemented!("unsafe.Pointer conversion to [i64; 4]")) } }))
+        );
+    }) as Arc<dyn Fn() -> () + Send + Sync>)))
+        );
+        let p_closure_clone = p.clone(); r#try(
+            Arc::new(GoCell::new(Some("both called and out of range".to_string()))),
+            Arc::new(GoCell::new(Some(Arc::new(move || {
+        both_called(
+            index(Arc::new(GoCell::new(Some(7)))),
+            index(Arc::new(GoCell::new(Some(4)))),
+            Arc::new(GoCell::new({ let __ptr = p_closure_clone.clone(); let __ptr_guard = __ptr.lock().unwrap(); if __ptr_guard.as_ref().map(|__v| *__v == 0).unwrap_or(true) { None } else { Some::<[i64; 4]>(unimplemented!("unsafe.Pointer conversion to [i64; 4]")) } }))
+        );
+    }) as Arc<dyn Fn() -> () + Send + Sync>)))
+        );
+        let p_closure_clone = p.clone(); r#try(
+            Arc::new(GoCell::new(Some("changed by a call".to_string()))),
+            Arc::new(GoCell::new(Some(Arc::new(move || {
+        changed_by_a_call(Arc::new(GoCell::new({ let __ptr = p_closure_clone.clone(); let __ptr_guard = __ptr.lock().unwrap(); if __ptr_guard.as_ref().map(|__v| *__v == 0).unwrap_or(true) { None } else { Some::<[i64; 4]>(unimplemented!("unsafe.Pointer conversion to [i64; 4]")) } })));
+    }) as Arc<dyn Fn() -> () + Send + Sync>)))
+        );
+        let p_closure_clone = p.clone(); r#try(
             Arc::new(GoCell::new(Some("declared".to_string()))),
             Arc::new(GoCell::new(Some(Arc::new(move || {
         declared(Arc::new(GoCell::new({ let __ptr = p_closure_clone.clone(); let __ptr_guard = __ptr.lock().unwrap(); if __ptr_guard.as_ref().map(|__v| *__v == 0).unwrap_or(true) { None } else { Some::<i64>(unimplemented!("unsafe.Pointer conversion to i64")) } })));
@@ -1839,19 +1933,19 @@ fn main() {
     }
     } }
     let mut nothing = Arc::new(GoCell::new(Some(AnonymousStruct2 {  })));
-    let mut __cell_nothing_1 = Arc::new(GoCell::new(Some(AnonymousStruct3 { v: nothing.clone() })));
-    let __cell_nothing_1_closure_clone = __cell_nothing_1.clone(); r#try(Arc::new(GoCell::new(Some("of no size".to_string()))), Arc::new(GoCell::new(Some(Arc::new(move || {
-        let _ = { let __v = (*(*__cell_nothing_1_closure_clone.lock().unwrap().as_ref().unwrap()).v.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v };
+    let mut __cell_nothing_2 = Arc::new(GoCell::new(Some(AnonymousStruct4 { v: nothing.clone() })));
+    let __cell_nothing_2_closure_clone = __cell_nothing_2.clone(); r#try(Arc::new(GoCell::new(Some("of no size".to_string()))), Arc::new(GoCell::new(Some(Arc::new(move || {
+        let _ = { let __v = (*(*__cell_nothing_2_closure_clone.lock().unwrap().as_ref().unwrap()).v.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v };
     }) as Arc<dyn Fn() -> () + Send + Sync>))));
-    { let new_val = Arc::new(GoCell::new(None)); (*__cell_nothing_1.lock().unwrap().as_mut().unwrap()).v = new_val; };
-    let __cell_nothing_1_closure_clone = __cell_nothing_1.clone(); r#try(Arc::new(GoCell::new(Some("of no size and nil".to_string()))), Arc::new(GoCell::new(Some(Arc::new(move || {
-        let _ = { let __v = (*(*__cell_nothing_1_closure_clone.lock().unwrap().as_ref().unwrap()).v.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v };
+    { let new_val = Arc::new(GoCell::new(None)); (*__cell_nothing_2.lock().unwrap().as_mut().unwrap()).v = new_val; };
+    let __cell_nothing_2_closure_clone = __cell_nothing_2.clone(); r#try(Arc::new(GoCell::new(Some("of no size and nil".to_string()))), Arc::new(GoCell::new(Some(Arc::new(move || {
+        let _ = { let __v = (*(*__cell_nothing_2_closure_clone.lock().unwrap().as_ref().unwrap()).v.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v };
     }) as Arc<dyn Fn() -> () + Send + Sync>))));
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct AnonymousStruct3 {
-    pub v: Arc<GoCell<Option<AnonymousStruct2>>>,
+    pub v: Arc<GoCell<Option<[i64; 4]>>>,
 }
 impl AnonymousStruct3 {
     pub fn __go_value_clone(&self) -> Self {
@@ -1864,6 +1958,28 @@ impl AnonymousStruct3 {
 
 
 impl std::fmt::Display for AnonymousStruct3 {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let __go_fmt_0 = format!("{}", format_slice(&self.v));
+        write!(f, "{{{}}}", __go_fmt_0)
+    }
+}
+
+
+#[derive(Debug, Clone, Default)]
+pub struct AnonymousStruct4 {
+    pub v: Arc<GoCell<Option<AnonymousStruct2>>>,
+}
+impl AnonymousStruct4 {
+    pub fn __go_value_clone(&self) -> Self {
+        let __go_clone_0_0 = self.v.clone();
+        Self {
+            v: __go_clone_0_0,
+        }
+    }
+}
+
+
+impl std::fmt::Display for AnonymousStruct4 {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         let __go_fmt_0 = format!("{}", { let __guard = self.v.lock().unwrap(); match __guard.as_ref() { Some(__v) => format!("{:p}", __v as *const _), None => "<nil>".to_string() } });
         write!(f, "{{{}}}", __go_fmt_0)

@@ -44,6 +44,7 @@ func elementOfValue(p *[4]int, i int)     { _ = (*p)[i] }
 func deep(p *nested, i int)               { _ = p.inner.list[i].b }
 func behindAField(p *nested)              { _ = p.next.a }
 func behindAnEmbeddedPointer(e embedded)  { _ = e.b }
+func behindTwoStructs(p *embedded)        { _ = p.b }
 func declared(p *int)                     { var _ = *p }
 func declaredWithAnother(p *pair) int     { var a, _ = 1, p.b; return a }
 func definedWithAnother(p *pair) int      { a, _ := 1, p.b; return a }
@@ -55,6 +56,10 @@ func ofNoSize(p *large)                   { _ = p.nothing }
 func behindAPointer(p **int)              { _ = **p }
 func inTwoArrays(p *[4][4]int, i, j int)  { _ = p[i][j] }
 func called(p *[4]int, i func() int)      { _ = p[i()] }
+func bothCalled(p, i func() int, a *[4]int) {
+	_ = func() *[4]int { p(); return a }()[i()]
+}
+func changedByACall(p *[4]int) { _ = p[func() int { p = nil; return 1 }()] }
 
 func try(name string, f func()) {
 	defer func() {
@@ -100,6 +105,11 @@ func main() {
 			try("behind a field", func() { behindAField(&nested{next: (*pair)(p)}) })
 		}
 		try("behind an embedded pointer", func() { behindAnEmbeddedPointer(embedded{(*pair)(p)}) })
+		try("behind two structs", func() { behindTwoStructs(&embedded{(*pair)(p)}) })
+		try("behind two structs, the first bad", func() { behindTwoStructs((*embedded)(p)) })
+		try("both called", func() { bothCalled(index(7), index(2), (*[4]int)(p)) })
+		try("both called and out of range", func() { bothCalled(index(7), index(4), (*[4]int)(p)) })
+		try("changed by a call", func() { changedByACall((*[4]int)(p)) })
 		try("declared", func() { declared((*int)(p)) })
 		try("declared with another", func() { declaredWithAnother((*pair)(p)) })
 		try("defined with another", func() { definedWithAnother((*pair)(p)) })
