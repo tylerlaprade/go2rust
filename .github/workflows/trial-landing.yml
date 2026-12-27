@@ -1,0 +1,39 @@
+name: Trial of landing
+on:
+  push:
+    branches: [trial-landing]
+permissions:
+  contents: read
+jobs:
+  landing:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+      - uses: ./.github/actions/rules-setup
+        id: setup
+      - name: What a deferred call and a recovery cost
+        if: ${{ !cancelled() }}
+        run: |
+          T=$RUNNER_TEMP; mkdir -p $T/before
+          git archive HEAD~2 | tar -x -C $T/before
+          go build -o $T/after.tr ./cmd/go2rust-rules
+          (cd $T/before && go build -o $T/before.tr ./cmd/go2rust-rules)
+          cp -R tools/speed/program $T/speed; (cd $T/speed && go build -o $T/speed.go .)
+          for v in before after; do
+            rt=$GITHUB_WORKSPACE/rt; [ $v = before ] && rt=$T/before/rt
+            $T/$v.tr -runtime $rt $T/speed $T/$v/timed
+            (cd $T/$v/timed && cargo build -q --release --target-dir $T/target-$v)
+          done
+          python3 prog/time.py go=$T/speed.go before=$T/target-before/release/timed after=$T/target-after/release/timed
