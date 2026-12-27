@@ -360,36 +360,37 @@ pub(crate) fn unsigned<L: Bound, H: Bound, M: Bound>(_: L, _: H, _: M) -> u8 {
     const { !L::SIGNED as u8 | (!H::SIGNED as u8) << 1 | (!M::SIGNED as u8) << 2 }
 }
 
-/// Checks `[lo:hi:max]` against a length and capacity as Go does, in Go's
-/// order, and panics with its message.
+/// Checks `[lo:hi:max]` against a length and capacity as Go does.
+#[inline]
 pub fn slice_bounds(lo: Option<isize>, hi: Option<isize>, max: Option<isize>, unsigned: u8, len: isize, cap: isize, array: bool) -> (usize, usize, usize) {
+    let l = lo.unwrap_or(0) as usize;
+    let h = hi.unwrap_or(len) as usize;
+    let m = max.unwrap_or(cap) as usize;
+    if m > cap as usize || h > m || l > h {
+        slice_out_of_range(lo, hi, max, unsigned, len, cap, array)
+    }
+    (l, h, m)
+}
+
+/// Panics with Go's message for the first bound that fails, in Go's order.
+#[cold]
+#[inline(never)]
+fn slice_out_of_range(lo: Option<isize>, hi: Option<isize>, max: Option<isize>, unsigned: u8, len: isize, cap: isize, array: bool) -> ! {
     let lo_v = lo.unwrap_or(0);
+    let h = hi.unwrap_or(len);
     if let Some(m) = max {
         if m < 0 || m > cap {
             gp::bounds_of(if array { Bounds::Slice3Alen } else { Bounds::Slice3Acap }, m, unsigned & 4 == 0, cap)
         }
-        let h = hi.unwrap_or(len);
         if h < 0 || h > m {
             gp::bounds_of(Bounds::Slice3B, h, unsigned & 2 == 0, m)
         }
-        if lo_v < 0 || lo_v > h {
-            gp::bounds_of(Bounds::Slice3C, lo_v, unsigned & 1 == 0, h)
-        }
-        return (lo_v as usize, h as usize, m as usize);
+        gp::bounds_of(Bounds::Slice3C, lo_v, unsigned & 1 == 0, h)
     }
-    let h = match hi {
-        Some(h) => {
-            if h < 0 || h > cap {
-                gp::bounds_of(if array { Bounds::SliceAlen } else { Bounds::SliceAcap }, h, unsigned & 2 == 0, cap)
-            }
-            h
-        }
-        None => len,
-    };
-    if lo_v < 0 || lo_v > h {
-        gp::bounds_of(Bounds::SliceB, lo_v, unsigned & 1 == 0, h)
+    if h < 0 || h > cap {
+        gp::bounds_of(if array { Bounds::SliceAlen } else { Bounds::SliceAcap }, h, unsigned & 2 == 0, cap)
     }
-    (lo_v as usize, h as usize, cap as usize)
+    gp::bounds_of(Bounds::SliceB, lo_v, unsigned & 1 == 0, h)
 }
 
 impl<T: Zero + 'static> Slice<T> {
