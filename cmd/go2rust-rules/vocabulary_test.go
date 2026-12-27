@@ -149,7 +149,7 @@ var runtimeNamesByGo = []struct{ names, source string }{
 	{"trampoline", "\n//go:cgo_import_dynamic libc_open open \"/usr/lib/libSystem.B.dylib\"\nfunc libc_open_trampoline()"},
 	{"abi::typelinks type_links!", `var x any = []int{1}`},
 	{"type_lists!", `func f[T any]() any { return []T{} }; var x = f[int]()`},
-	{"prelude lines line_tables! run_main", `func main() {}`},
+	{"prelude lines line_tables! run_main godebug::defaults_of_go", `func main() {}`},
 	{"SIZE_FROM_PARTS link_name abi::TypeLists", `type pair[T any] struct{ a, b T }; var x any = pair[int]{}`},
 	{"Parts:: Parts::Elem", `type list []int; type pointer *int; type ch chan int; var x, y, z any = list(nil), pointer(nil), ch(nil)`},
 	{"Parts::array", `type a [2]int; var x any = a{}`},
@@ -217,7 +217,7 @@ func rustOf(t *testing.T, source string) string {
 	rust, tables := e.File(file)
 	tables += e.TypeLists()
 	root := e.CrateRoot([]string{"p"}, tables, info.InitOrder, nil, "", rules.UsedShapes(info, pkg), nil)
-	return rust + tables + root + rules.ProgramEntry() + linesSection([]string{"p.rs"})
+	return rust + tables + root + rules.ProgramEntry("1.20", nil) + linesSection([]string{"p.rs"})
 }
 
 func TestEmitterVocabulary(t *testing.T) {
