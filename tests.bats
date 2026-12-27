@@ -10927,6 +10927,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/time_zones_from_embedded_tzdata"
 }
 
+@test "XFAIL: traces_name_a_goroutine_s_labels" {
+    run_xfail_test "tests/XFAIL/traces_name_a_goroutine_s_labels"
+}
+
 @test "XFAIL: type_aliases_with_type_parameters" {
     run_xfail_test "tests/XFAIL/type_aliases_with_type_parameters"
 }
