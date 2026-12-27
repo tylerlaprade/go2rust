@@ -73,6 +73,12 @@ When a program dies of a nil pointer, the crash report's `[signal SIGSEGV…]`
 line always says `addr=0x0`, where Go's gives the offset of the field the
 program was reading.
 
+In an optimized build, reading through a pointer that is neither nil nor valid
+doesn't crash when nothing uses the value, as in `x := *p; _ = x`. `_ = *p`
+does crash, as in Go. In any build, `&p.f` and `p[:]` don't crash for such a
+pointer, though Go checks it there too, and neither does reading a value of
+no size, such as a `struct{}`.
+
 Debug builds use the compiler's line information directly. On macOS and
 Windows, keep the build directory with the debug executable. If the
 information is missing, the program warns once and reports no location.
