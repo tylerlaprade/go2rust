@@ -1,0 +1,43 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/go2rust_stdlib_stubs",
+    "vendor/main_b",
+    "vendor/main_c",
+    "vendor/main_d_e",
+    "vendor/main_d_f",
+    "vendor/main_early",
+    "vendor/main_early_too",
+    "vendor/main_sets_gopath",
+    "vendor/main_starts",
+    "vendor/main_z",
+    "vendor/main_zz_table",
+    "vendor/main_zz_works",
+]
+
+[package]
+name = "packages_start_in_go_s_order"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "packages_start_in_go_s_order"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
+main_b = { path = "vendor/main_b" }
+main_c = { path = "vendor/main_c" }
+main_d_e = { path = "vendor/main_d_e" }
+main_d_f = { path = "vendor/main_d_f" }
+main_early = { path = "vendor/main_early" }
+main_early_too = { path = "vendor/main_early_too" }
+main_sets_gopath = { path = "vendor/main_sets_gopath" }
+main_starts = { path = "vendor/main_starts" }
+main_z = { path = "vendor/main_z" }
+main_zz_table = { path = "vendor/main_zz_table" }
+main_zz_works = { path = "vendor/main_zz_works" }

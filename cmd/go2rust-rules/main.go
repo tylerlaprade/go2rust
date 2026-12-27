@@ -507,8 +507,13 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 		for _, q := range t.runtimeSources {
 			inits = append(inits, q.PkgPath)
 		}
+		first, err := t.startedFirst(p)
+		if err != nil {
+			return "", err
+		}
+		inits = append(inits, first...)
 		for _, dep := range deps {
-			if _, ok := t.adapters[dep]; !ok {
+			if _, ok := t.adapters[dep]; !ok && !slices.Contains(first, dep) {
 				inits = append(inits, dep)
 			}
 		}
