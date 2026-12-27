@@ -1,0 +1,91 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/bytes",
+    "vendor/crypto",
+    "vendor/crypto_internal_boring",
+    "vendor/crypto_internal_boring_sig",
+    "vendor/crypto_internal_fips140",
+    "vendor/crypto_internal_fips140_sha256",
+    "vendor/crypto_internal_fips140deps_byteorder",
+    "vendor/crypto_internal_fips140deps_godebug",
+    "vendor/crypto_sha256",
+    "vendor/go2rust_stdlib_stubs",
+    "vendor/hash",
+    "vendor/internal_bisect",
+    "vendor/internal_bytealg",
+    "vendor/internal_byteorder",
+    "vendor/internal_godebug",
+    "vendor/internal_godebugs",
+    "vendor/internal_strconv",
+    "vendor/internal_stringslite",
+    "vendor/io",
+    "vendor/main_asks",
+    "vendor/main_b",
+    "vendor/main_c",
+    "vendor/main_d_e",
+    "vendor/main_d_f",
+    "vendor/main_early",
+    "vendor/main_early_too",
+    "vendor/main_sets_gopath",
+    "vendor/main_starts",
+    "vendor/main_z",
+    "vendor/main_zz_table",
+    "vendor/main_zz_works",
+    "vendor/math_bits",
+    "vendor/strconv",
+    "vendor/strings",
+    "vendor/unicode",
+    "vendor/unicode_utf8",
+]
+
+[package]
+name = "packages_start_in_go_s_order"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "packages_start_in_go_s_order"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+bytes = { path = "vendor/bytes" }
+crypto = { path = "vendor/crypto" }
+crypto_internal_boring = { path = "vendor/crypto_internal_boring" }
+crypto_internal_boring_sig = { path = "vendor/crypto_internal_boring_sig" }
+crypto_internal_fips140 = { path = "vendor/crypto_internal_fips140" }
+crypto_internal_fips140_sha256 = { path = "vendor/crypto_internal_fips140_sha256" }
+crypto_internal_fips140deps_byteorder = { path = "vendor/crypto_internal_fips140deps_byteorder" }
+crypto_internal_fips140deps_godebug = { path = "vendor/crypto_internal_fips140deps_godebug" }
+crypto_sha256 = { path = "vendor/crypto_sha256" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
+hash = { path = "vendor/hash" }
+internal_bisect = { path = "vendor/internal_bisect" }
+internal_bytealg = { path = "vendor/internal_bytealg" }
+internal_byteorder = { path = "vendor/internal_byteorder" }
+internal_godebug = { path = "vendor/internal_godebug" }
+internal_godebugs = { path = "vendor/internal_godebugs" }
+internal_strconv = { path = "vendor/internal_strconv" }
+internal_stringslite = { path = "vendor/internal_stringslite" }
+io = { path = "vendor/io" }
+main_asks = { path = "vendor/main_asks" }
+main_b = { path = "vendor/main_b" }
+main_c = { path = "vendor/main_c" }
+main_d_e = { path = "vendor/main_d_e" }
+main_d_f = { path = "vendor/main_d_f" }
+main_early = { path = "vendor/main_early" }
+main_early_too = { path = "vendor/main_early_too" }
+main_sets_gopath = { path = "vendor/main_sets_gopath" }
+main_starts = { path = "vendor/main_starts" }
+main_z = { path = "vendor/main_z" }
+main_zz_table = { path = "vendor/main_zz_table" }
+main_zz_works = { path = "vendor/main_zz_works" }
+math_bits = { path = "vendor/math_bits" }
+strconv = { path = "vendor/strconv" }
+strings = { path = "vendor/strings" }
+unicode = { path = "vendor/unicode" }
+unicode_utf8 = { path = "vendor/unicode_utf8" }

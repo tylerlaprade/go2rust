@@ -15,7 +15,7 @@ const crateHeader = fileHeader + "#![allow(arithmetic_overflow, clippy::all, dea
 // the package initializer (imports first, then variables in Go's order,
 // then the init functions). It declares shapes, and shapesOf gives the
 // module that holds each other shape it names.
-func (e *Emitter) CrateRoot(mods []string, tables string, inits []*types.Initializer, imports []string, runtimeAdapter string, shapes []types.Type, shapesOf map[string]string) string {
+func (e *Emitter) CrateRoot(mods []string, tables string, inits []*types.Initializer, imports []string, startPackages string, runtimeAdapter string, shapes []types.Type, shapesOf map[string]string) string {
 	e.tmp = 0
 	var b strings.Builder
 	b.WriteString(crateHeader)
@@ -40,6 +40,9 @@ func (e *Emitter) CrateRoot(mods []string, tables string, inits []*types.Initial
 	if tables != "" {
 		fmt.Fprintf(&b, "#[path = %q]\npub mod __types%s;\n", TypeTablesFile, ModuleSuffix)
 	}
+	if startPackages != "" {
+		fmt.Fprintf(&b, "#[path = %q]\nmod __start_packages%s;\n", StartPackagesFile, ModuleSuffix)
+	}
 	if runtimeAdapter != "" {
 		fmt.Fprintf(&b, "#[path = %q]\nmod runtime_adapter;\n", runtimeAdapter)
 	}
@@ -63,6 +66,9 @@ func (e *Emitter) CrateRoot(mods []string, tables string, inits []*types.Initial
 	for _, imp := range imports {
 		fmt.Fprintf(&b, "        %s::init();\n", CrateName(imp))
 	}
+	if startPackages != "" {
+		fmt.Fprintf(&b, "        __start_packages%s::start_packages();\n", ModuleSuffix)
+	}
 	for _, in := range inits {
 		fmt.Fprintf(&b, "        %s();\n", e.initializerName(in))
 	}
@@ -70,6 +76,21 @@ func (e *Emitter) CrateRoot(mods []string, tables string, inits []*types.Initial
 		fmt.Fprintf(&b, "        init_%d_();\n", i+1)
 	}
 	b.WriteString("    });\n}\n")
+	return b.String()
+}
+
+const StartPackagesFile = "start_packages.rs"
+
+func StartPackages(paths []string) string {
+	if len(paths) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString(fileHeader + "pub fn start_packages() {\n")
+	for _, path := range paths {
+		fmt.Fprintf(&b, "    %s::init();\n", CrateName(path))
+	}
+	b.WriteString("}\n")
 	return b.String()
 }
 
