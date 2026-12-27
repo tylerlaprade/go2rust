@@ -1,0 +1,38 @@
+name: Trial of the discarded reads fixture
+on:
+  push:
+    branches: [trial-discarded-reads]
+permissions:
+  contents: read
+jobs:
+  runs:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: Run each version many times
+        run: |
+          want=$PWD/tests/XFAIL/discarded_reads_fault/expected_output.txt
+          for side in before beforeoff after afteroff; do
+            (cd trial-reads/$side && printf 'module reads\n\ngo 1.25\n' > go.mod && go build -o "$RUNNER_TEMP/$side" .)
+          done
+          one() {
+            got=$(mktemp); GOGC=$2 "$RUNNER_TEMP/$1" > $got 2>&1; code=$?
+            cmp -s $got "$3" || { diff "$3" $got | head -${LINES_SHOWN:-6} | sed -E 's/0x[0-9a-f]{6,}/ADDRESS/g' | tr '\n' '~'; echo "exit $code"; }
+            rm $got
+          }
+          export -f one
+          for side in after afteroff before beforeoff; do
+            for gogc in 100 1; do
+              seq 40000 | xargs -P 12 -I{} bash -c "one $side $gogc $want" > wrong
+              echo "== $side GOGC=$gogc: $(wc -l < wrong) wrong of 40000"
+              sort wrong | uniq -c | sort -rn | head -5 | cut -c1-900
+            done
+          done
+          echo "== collections in one run"
+          for side in before after; do GODEBUG=gctrace=1 "$RUNNER_TEMP/$side" 2>&1 | grep -c '^gc ' || true; done
