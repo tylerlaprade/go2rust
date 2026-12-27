@@ -24,6 +24,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/tools/go/packages"
 
@@ -595,8 +597,8 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 		c.shapes[filepath.Join(held, "Cargo.toml")] = t.crates[held].manifest
 	}
 	c.name = rules.CrateName(p.PkgPath)
-	if isMain {
-		c.name = t.commandName(p.PkgPath, dir)
+	if isMain && t.tree != nil {
+		c.name = t.tree.names[p.PkgPath]
 	}
 	t.crates[dir] = c
 	t.done[p.PkgPath] = dir
@@ -965,16 +967,18 @@ const positionsProfile = "\n[profile.release.package.gort-positions]\nopt-level 
 // Go's integer arithmetic wraps on overflow.
 const profiles = "\n[profile.dev]\noverflow-checks = false\ndebug = \"line-tables-only\"\n\n[profile.release]\noverflow-checks = false\ndebug = \"line-tables-only\"\nstrip = \"symbols\"\n"
 
-// crateIdent is a directory's name as a crate's: a Cargo package name
-// cannot start with a digit (Go's test/235.go), so one that does gets a
-// prefix.
 func crateIdent(s string) string {
-	r := strings.NewReplacer("-", "_", ".", "_")
-	s = r.Replace(s)
-	if s != "" && s[0] >= '0' && s[0] <= '9' {
-		s = "go_" + s
+	name := strings.Map(func(r rune) rune {
+		if r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return r
+		}
+		return '_'
+	}, s)
+	first, _ := utf8.DecodeRuneInString(name)
+	if strings.Trim(name, "_") == "" || unicode.IsDigit(first) {
+		return "go_" + name
 	}
-	return s
+	return name
 }
 
 func relPath(from, to string) string {

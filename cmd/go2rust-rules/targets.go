@@ -223,6 +223,21 @@ func writeCrates(translators []*translator, formatter formatterProgram) error {
 	for _, t := range translators {
 		all = append(all, t.target)
 	}
+	taken := reservedCrateNames()
+	for _, t := range translators {
+		for _, dir := range t.done {
+			if c := t.crates[dir]; c == nil || c.rootFile != "main.rs" {
+				taken[filepath.Base(dir)] = true
+			}
+		}
+	}
+	for _, t := range translators {
+		for dir, c := range t.crates {
+			if c.rootFile == "main.rs" && t.tree == nil {
+				c.name = freeName(crateIdent(filepath.Base(dir)), taken)
+			}
+		}
+	}
 	order := sortedPaths(dirs)
 	slices.SortStableFunc(order, func(a, b string) int { return cmp.Compare(written[a], written[b]) })
 	for _, dir := range order {
