@@ -1,0 +1,45 @@
+name: Trial of packages with assembly
+on:
+  push:
+    branches: [trial-assembly]
+permissions:
+  contents: read
+jobs:
+  assembly:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: Unit tests
+        run: go test -timeout 60m ./cmd/go2rust-rules ./rules ./facts ./order ./tools/...
+      - name: Fixtures
+        if: always()
+        run: |
+          failed=0
+          for profile in dev release; do
+            RULES_PROFILE=$profile RULES_WORK="$RUNNER_TEMP/fixtures-$profile" tools/rules_fixtures.sh XFAIL/code_for_other_processors XFAIL/linked_runtime_functions XFAIL/linked_variables XFAIL/functions_with_many_results XFAIL/packages_start_in_go_s_order XFAIL/packages_of_another_module_start_in_go_s_order > "$RUNNER_TEMP/log" 2>&1 || failed=1
+            echo "== $profile"; grep -vE ' ok.?$' "$RUNNER_TEMP/log" | tail -40
+          done
+          exit $failed
+      - name: Whole programs
+        if: always()
+        run: |
+          go build -o "$RUNNER_TEMP/tr$(go env GOEXE)" ./cmd/go2rust-rules
+          mkdir -p "$RUNNER_TEMP/p" && cd "$RUNNER_TEMP/p"
+          cp "$GITHUB_WORKSPACE/trial-assembly/main.go" . && go mod init trial && go mod tidy
+          go run -tags noasm . > ../want
+          "$RUNNER_TEMP/tr" -targets "$(go env GOOS)/$(go env GOARCH)" . ../out 2> ../said
+          cat ../said
+          grep -q 'noasm' ../said
+          (cd ../out && cargo run -q) > ../got
+          diff ../want ../got && echo same
+          if "$RUNNER_TEMP/tr" -noasm=false -targets "$(go env GOOS)/$(go env GOARCH)" . ../out2 2> ../refused; then echo "not refused"; exit 1; fi
+          head -5 ../refused
