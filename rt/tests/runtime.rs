@@ -1573,6 +1573,8 @@ fn main() {
         #[cfg(windows)]
         ("collector_errors", windows::collector_errors),
         #[cfg(windows)]
+        ("the_collector_starts_again_when_memory_vanishes", windows::the_collector_starts_again_when_memory_vanishes),
+        #[cfg(windows)]
         ("the_collector_is_the_version_whose_scan_was_read", windows::the_collector_is_the_version_whose_scan_was_read),
         #[cfg(windows)]
         ("threads_get_no_priority_boosts", windows::threads_get_no_priority_boosts),
@@ -1586,6 +1588,10 @@ fn main() {
         ("processors_are_counted_at_the_start", windows::processors_are_counted_at_the_start),
         #[cfg(windows)]
         ("first_io_deadline", windows::first_io_deadline),
+        #[cfg(windows)]
+        ("a_damaged_stack_ends_its_crash_report", windows::a_damaged_stack_ends_its_crash_report),
+        #[cfg(windows)]
+        ("a_stack_overflow_is_reported_on_every_processor", windows::a_stack_overflow_is_reported_on_every_processor),
         ("aligned_allocations_survive_neighbor_frees", aligned_allocations_survive_neighbor_frees),
         ("the_settings_of_every_go_version_are_go_lists", the_settings_of_every_go_version_are_go_lists),
         ("a_thread_that_ends_keeps_its_state_until_it_drops_it", a_thread_that_ends_keeps_its_state_until_it_drops_it),

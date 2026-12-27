@@ -10,7 +10,6 @@
 //! calls.
 
 use std::ffi::c_void;
-use std::io::Write;
 use std::sync::Mutex;
 
 use crate::platform::PAGES_UNUSED;
@@ -169,13 +168,7 @@ impl Stack {
     }
 
     pub(crate) fn print_overflow(&self) {
-        let mut text = [0; 256];
-        let mut to = &mut text[..];
-        let low = self.top as usize - self.size;
-        let limit = crate::native::runtime_debug::max_stack();
-        let _ = write!(to, "runtime: goroutine stack exceeds {limit}-byte limit\nruntime: stack=[{low:#x}, {:#x}]\nfatal error: stack overflow\n", self.top as usize);
-        let left = to.len();
-        crate::print::write_fd(2, &text[..text.len() - left]);
+        crate::panic::print_stack_overflow(self.top as usize - self.size, self.top as usize);
     }
 
     /// Whether `p` is an address on this stack.

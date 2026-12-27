@@ -14,9 +14,11 @@ mod key;
 use debug as trace;
 #[cfg(not(go_debug))]
 mod trace;
+#[cfg(windows)]
+use crate::platform::walk;
+#[cfg(unix)]
+mod walk;
 use std::sync::{Mutex, OnceLock};
-pub use trace::Trace;
-pub(crate) use trace::collect;
 use trace::natives;
 
 #[macro_export]
@@ -108,7 +110,7 @@ struct Native {
 }
 
 pub fn stack() -> Vec<GoFrame> {
-    frames(&collect())
+    frames(&walk::collect())
 }
 
 fn unavailable() -> Vec<GoFrame> {
@@ -142,7 +144,7 @@ fn go_frames(natives: &[Native]) -> Vec<Option<GoFrame>> {
     go
 }
 
-fn frames(trace: &Trace) -> Vec<GoFrame> {
+fn frames(trace: &[usize]) -> Vec<GoFrame> {
     if cfg!(go_positions_withheld) {
         return unavailable();
     }

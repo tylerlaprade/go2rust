@@ -1,0 +1,136 @@
+use windows_sys::Win32::Foundation::{EXCEPTION_ACCESS_VIOLATION, EXCEPTION_IN_PAGE_ERROR, EXCEPTION_STACK_OVERFLOW};
+use windows_sys::Win32::System::Diagnostics::Debug::{AddVectoredExceptionHandler, CONTEXT, EXCEPTION_CONTINUE_EXECUTION, EXCEPTION_CONTINUE_SEARCH, EXCEPTION_POINTERS, EXCEPTION_RECORD, IMAGE_NT_HEADERS64};
+use windows_sys::Win32::System::SystemServices::IMAGE_DOS_HEADER;
+use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetCurrentThreadStackLimits, TerminateProcess};
+
+pub(crate) struct FaultStack;
+
+impl FaultStack {
+    pub(crate) fn of_this_thread() -> Self {
+        static WATCHING: std::sync::Once = std::sync::Once::new();
+        WATCHING.call_once(|| unsafe {
+            assert!(!AddVectoredExceptionHandler(1, Some(faulted)).is_null(), "go2rust: cannot watch for faults");
+        });
+        Self
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Fault {
+    exception: i32,
+    pub(crate) code: usize,
+    pub(crate) address: usize,
+    pub(crate) pc: usize,
+}
+
+impl Fault {
+    pub(crate) fn name(&self) -> String {
+        format!("{:#x}", self.exception)
+    }
+
+    pub(crate) fn is_of_a_nil_pointer(&self) -> bool {
+        self.address < 0x1000
+    }
+}
+
+pub(crate) fn nil_pointer_signal(writes: bool) -> &'static str {
+    if writes { "0xc0000005 code=0x1" } else { "0xc0000005 code=0x0" }
+}
+
+unsafe extern "system" fn faulted(info: *mut EXCEPTION_POINTERS) -> i32 {
+    let (record, interrupted) = unsafe { (&*(*info).ExceptionRecord, &mut *(*info).ContextRecord) };
+    match record.ExceptionCode {
+        EXCEPTION_STACK_OVERFLOW => overflowed(),
+        EXCEPTION_ACCESS_VIOLATION | EXCEPTION_IN_PAGE_ERROR if crate::sched::runs_a_goroutine() && !crate::gc::this_thread_is_marking() && is_of_this_program(record.ExceptionAddress as usize) => {
+            go_on_in_the_fault_handler(record, interrupted);
+            EXCEPTION_CONTINUE_EXECUTION
+        }
+        _ => EXCEPTION_CONTINUE_SEARCH,
+    }
+}
+
+fn overflowed() -> ! {
+    let (mut low, mut top) = (0, 0);
+    unsafe { GetCurrentThreadStackLimits(&mut low, &mut top) };
+    crate::panic::start_crash();
+    crate::panic::print_stack_overflow(low, top);
+    unsafe { TerminateProcess(GetCurrentProcess(), 2) };
+    unreachable!("go2rust: a process that ended itself")
+}
+
+fn is_of_this_program(pc: usize) -> bool {
+    unsafe extern "C" {
+        static __ImageBase: IMAGE_DOS_HEADER;
+    }
+    let base = (&raw const __ImageBase) as usize;
+    let headers = unsafe { &*((base + __ImageBase.e_lfanew as usize) as *const IMAGE_NT_HEADERS64) };
+    (base..base + headers.OptionalHeader.SizeOfImage as usize).contains(&pc)
+}
+
+#[cfg(target_arch = "x86_64")]
+fn go_on_in_the_fault_handler(record: &EXCEPTION_RECORD, interrupted: &mut CONTEXT) {
+    interrupted.Rcx = record.ExceptionInformation[1] as u64;
+    interrupted.Rdx = record.ExceptionInformation[0] as u64;
+    interrupted.R8 = interrupted.Rip + 1;
+    interrupted.R9 = interrupted.Rsp;
+    interrupted.R10 = record.ExceptionCode as u32 as u64;
+    interrupted.Rax = after_a_fault as *const () as u64;
+    interrupted.Rsp &= !15;
+    interrupted.Rip = gort_after_a_fault as *const () as u64;
+}
+
+#[cfg(target_arch = "aarch64")]
+fn go_on_in_the_fault_handler(record: &EXCEPTION_RECORD, interrupted: &mut CONTEXT) {
+    let registers = unsafe { &mut interrupted.Anonymous.X };
+    registers[0] = record.ExceptionInformation[1] as u64;
+    registers[1] = record.ExceptionInformation[0] as u64;
+    registers[2] = interrupted.Pc + 1;
+    registers[3] = interrupted.Sp;
+    registers[4] = record.ExceptionCode as u32 as u64;
+    registers[5] = after_a_fault as *const () as u64;
+    interrupted.Pc = gort_after_a_fault as *const () as u64;
+}
+
+extern "C-unwind" fn after_a_fault(address: usize, code: usize, after_pc: usize, exception: i32) -> ! {
+    crate::panic::faulted(Fault { exception, code, address, pc: after_pc - 1 })
+}
+
+#[cfg(target_arch = "x86_64")]
+#[unsafe(naked)]
+pub(super) unsafe extern "C-unwind" fn gort_after_a_fault() -> ! {
+    std::arch::naked_asm!(
+        ".seh_proc {this}",
+        "push 0",
+        "push r9",
+        "push 0",
+        "push 0",
+        "push r8",
+        ".seh_pushframe",
+        "sub rsp, 40",
+        ".seh_stackalloc 40",
+        ".seh_endprologue",
+        "mov r9, r10",
+        "call rax",
+        "ud2",
+        ".seh_endproc",
+        this = sym gort_after_a_fault,
+    )
+}
+
+#[cfg(target_arch = "aarch64")]
+#[unsafe(naked)]
+pub(super) unsafe extern "C-unwind" fn gort_after_a_fault() -> ! {
+    std::arch::naked_asm!(
+        ".seh_proc {this}",
+        "stp x3, x2, [sp, #-16]!",
+        ".seh_pushframe",
+        "str x30, [sp, #-16]!",
+        ".seh_save_reg_x x30, 16",
+        ".seh_endprologue",
+        "mov x3, x4",
+        "blr x5",
+        "brk #1",
+        ".seh_endproc",
+        this = sym gort_after_a_fault,
+    )
+}

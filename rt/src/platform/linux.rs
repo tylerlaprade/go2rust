@@ -326,7 +326,9 @@ pub(crate) unsafe fn was_sent(info: &libc::siginfo_t, _interrupted: *const std::
     matches!(info.si_code, libc::SI_USER | libc::SI_TKILL)
 }
 
-pub const NIL_POINTER_SIGNAL: &str = "SIGSEGV: segmentation violation code=0x1";
+pub(crate) fn nil_pointer_signal(_writes: bool) -> &'static str {
+    "SIGSEGV: segmentation violation code=0x1"
+}
 pub(crate) const PAGES_UNUSED: c_int = libc::MADV_DONTNEED;
 
 pub(crate) unsafe fn stack_pointer_a_signal_found_no_room_at(fault: &libc::siginfo_t, interrupted: *const libc::c_void) -> Option<*const u8> {

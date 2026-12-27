@@ -1894,6 +1894,8 @@ macro_rules! go_struct {
                 $name { $($f: $crate::mem::Zero::zero()),* }
             }
             const NO_POINTERS: bool = true $(&& $crate::mem::no_pointers_in(|s_: &Self| &s_.$f))*;
+            const COPIED_AS_A_BLOCK: bool = $crate::mem::more_fields_than_registers(&[$(stringify!($f)),*]) $(|| $crate::mem::copies_a_block_in(|s_: &Self| &s_.$f))*;
+            const ONLY_POINTERS: bool = !<Self as $crate::mem::Zero>::NO_POINTERS $(&& $crate::mem::only_pointers_in(|s_: &Self| &s_.$f))*;
         }
     };
     (@zero $name:ident [$($tp:ident),*] { $($f:ident),* }) => {
@@ -1903,6 +1905,8 @@ macro_rules! go_struct {
                 $name { $($f: $crate::mem::Zero::zero()),* }
             }
             const NO_POINTERS: bool = true $(&& $crate::mem::no_pointers_in(|s_: &Self| &s_.$f))*;
+            const COPIED_AS_A_BLOCK: bool = $crate::mem::more_fields_than_registers(&[$(stringify!($f)),*]) $(|| $crate::mem::copies_a_block_in(|s_: &Self| &s_.$f))*;
+            const ONLY_POINTERS: bool = !<Self as $crate::mem::Zero>::NO_POINTERS $(&& $crate::mem::only_pointers_in(|s_: &Self| &s_.$f))*;
         }
     };
     // == and hashing go by the compared fields' types, not by bounds on
@@ -1962,6 +1966,8 @@ macro_rules! go_newtype {
                 $name($crate::mem::Zero::zero() $(, $marker)?)
             }
             const NO_POINTERS: bool = <$u as $crate::mem::Zero>::NO_POINTERS;
+            const COPIED_AS_A_BLOCK: bool = <$u as $crate::mem::Zero>::COPIED_AS_A_BLOCK;
+            const ONLY_POINTERS: bool = <$u as $crate::mem::Zero>::ONLY_POINTERS;
         }
         impl<$($tp),*> $crate::go::GoUnder for $name<$($tp),*> {
             type Under = $u;
@@ -2458,5 +2464,66 @@ impl<T: 'static> Slice<T> {
             return Zero::zero();
         }
         Slice::from_raw(p.raw(), n as usize, n as usize)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::mem::Ptr;
+    use crate::place::stores_a_number_first;
+
+    struct FourNumbers {
+        a: isize,
+        b: isize,
+        c: isize,
+        d: isize,
+    }
+    crate::go_struct!(FourNumbers<> { a, b, c, d });
+    struct FiveBytes {
+        a: u8,
+        b: u8,
+        c: u8,
+        d: u8,
+        e: u8,
+    }
+    crate::go_struct!(FiveBytes<> { a, b, c, d, e });
+    struct PointerAndNumber {
+        p: Ptr<isize>,
+        n: isize,
+    }
+    crate::go_struct!(PointerAndNumber<> { p, n });
+    struct OnePointer {
+        p: Ptr<isize>,
+    }
+    crate::go_struct!(OnePointer<> { p });
+    struct TwoPointers {
+        p: Ptr<isize>,
+        q: OnePointer,
+    }
+    crate::go_struct!(TwoPointers<> { p, q });
+    struct HoldsPointers {
+        a: [Ptr<isize>; 2],
+    }
+    crate::go_struct!(HoldsPointers<> { a });
+
+    #[test]
+    fn a_store_through_nil_reads_or_writes_as_go_does() {
+        const ON_ARM: bool = cfg!(target_arch = "aarch64");
+        assert!(stores_a_number_first::<isize>());
+        assert!(stores_a_number_first::<FourNumbers>());
+        assert!(stores_a_number_first::<FiveBytes>());
+        assert!(stores_a_number_first::<PointerAndNumber>());
+        assert!(stores_a_number_first::<crate::GoString>());
+        assert!(stores_a_number_first::<[isize; 2]>());
+        assert_eq!(stores_a_number_first::<[isize; 3]>(), ON_ARM);
+        assert_eq!(stores_a_number_first::<[u8; 17]>(), ON_ARM);
+        assert_eq!(stores_a_number_first::<[isize; 8]>(), ON_ARM);
+        assert!(!stores_a_number_first::<[isize; 9]>());
+        assert!(!stores_a_number_first::<Ptr<isize>>());
+        assert!(!stores_a_number_first::<OnePointer>());
+        assert!(!stores_a_number_first::<TwoPointers>());
+        assert!(!stores_a_number_first::<[OnePointer; 1]>());
+        assert!(!stores_a_number_first::<[Ptr<isize>; 2]>());
+        assert!(!stores_a_number_first::<HoldsPointers>());
     }
 }

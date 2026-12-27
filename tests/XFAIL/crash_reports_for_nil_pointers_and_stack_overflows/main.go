@@ -12,12 +12,14 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+	"unsafe"
 )
 
 type node struct {
-	next *node
-	pad  [6]int
-	n    int
+	next  *node
+	pad   [6]int
+	n     int
+	small byte
 }
 
 func deep(n int) int {
@@ -74,6 +76,8 @@ func recovered(f func()) {
 
 var none *node
 
+var whole node
+
 var crashes = []struct {
 	name string
 	run  func()
@@ -105,6 +109,10 @@ var crashes = []struct {
 	}},
 	{"nil read", func() { fmt.Println(none.n) }},
 	{"nil write in a goroutine", func() { go func() { none.n = 1 }(); time.Sleep(time.Minute) }},
+	{"nil write of a whole struct", func() { *none = whole }},
+	{"nil read before a pointer is written", func() { none.next = &whole }},
+	{"nil read before an element is written", func() { none.pad[len(os.Args)] = 1 }},
+	{"nil read before a number is added to", func() { none.small += byte(len(os.Args)) }},
 	{"nil recovered, then another panic", func() { recovered(func() { fmt.Println(none.n) }); panic("second") }},
 	{"nil panicked again", func() { defer func() { panic(recover()) }(); fmt.Println(none.next.n) }},
 	{"nil replaced", func() { defer func() { panic("replaced") }(); fmt.Println(none.n) }},
@@ -114,17 +122,19 @@ var crashes = []struct {
 	}},
 	{"nil function", func() { var f func(); f() }},
 	{"nil map", func() { var m map[string]int; m["a"] = 1 }},
+	{"store in a function without a frame", func() { *(*int)(unsafe.Pointer(uintptr(0x7fff0000))) = 1 }},
 	{"exit during a nil panic", func() { defer os.Exit(4); fmt.Println(none.n) }},
 }
 
 var (
 	address = regexp.MustCompile(`(addr|pc)=0x[0-9a-f]+`)
+	caller  = regexp.MustCompile(`(?m)^(main\.[^(\n]*)\(`)
 	stack   = regexp.MustCompile(`(?m)^runtime: .*stack=\[0x[0-9a-f]+, 0x[0-9a-f]+\]$`)
 )
 
 func signal(crash string) string {
 	switch {
-	case runtime.GOOS == "windows" && strings.HasPrefix(crash, "nil write"):
+	case runtime.GOOS == "windows" && (strings.HasPrefix(crash, "nil write") || strings.HasPrefix(crash, "store")):
 		return "[signal 0xc0000005 code=0x1 "
 	case runtime.GOOS == "windows":
 		return "[signal 0xc0000005 code=0x0 "
@@ -136,6 +146,11 @@ func signal(crash string) string {
 }
 
 func report(crash, text string) string {
+	if strings.HasPrefix(crash, "store") {
+		for _, c := range caller.FindAllStringSubmatch(text, -1) {
+			text = "in " + c[1] + "\n" + text
+		}
+	}
 	text, _, _ = strings.Cut(text, "\n\ngoroutine ")
 	text, _, _ = strings.Cut(text, "\n\nruntime stack:")
 	text = strings.ReplaceAll(text, signal(crash), "[this system's signal ")
