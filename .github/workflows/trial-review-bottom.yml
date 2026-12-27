@@ -1,0 +1,43 @@
+name: Trial at the bottom of a stack
+on:
+  push:
+    branches: [trial-review-bottom]
+permissions:
+  contents: read
+jobs:
+  bottom:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: Build
+        run: |
+          WORK="$PWD/../review"; mkdir -p "$WORK/before"; echo "WORK=$WORK" >> "$GITHUB_ENV"
+          git fetch -q --depth 1 origin c705c89af7b77b4d1e30390b470d47938b7f15e1 && git archive FETCH_HEAD rt | tar -x -C "$WORK/before"
+          go build -o "$WORK/tr" ./cmd/go2rust-rules
+          printf 'module review\n\ngo 1.26\n' > trial-review/go.mod
+          for side in before after; do
+            rt="$PWD/rt"; [ $side = before ] && rt="$WORK/before/rt"
+            "$WORK/tr" -targets "$(go env GOOS)/$(go env GOARCH)" -runtime "$rt" -cache "$WORK/cache-$side" "$PWD/trial-review/bottom" "$WORK/out-$side"
+            (cd "$WORK/out-$side" && CARGO_TARGET_DIR="$WORK/target-$side" cargo build -q --release)
+            cp "$(find "$WORK/target-$side/release" -maxdepth 1 -type f -executable | head -1)" "$WORK/bottom-$side"
+          done
+          (cd rt && CARGO_TARGET_DIR="$WORK/target-tests" cargo test -q --lib --no-run)
+      - name: Unit tests of stacks
+        run: |
+          cd rt; for mode in 0 2; do
+            sudo sysctl vm.overcommit_memory=$mode vm.overcommit_ratio=90
+            CARGO_TARGET_DIR="$WORK/target-tests" cargo test -q --lib -- stack::tests::a_stop stack::tests::large --test-threads 1
+          done
+      - name: At the bottom of a stack
+        if: always()
+        run: |
+          for mode in 2 0; do
+            sudo sysctl vm.overcommit_memory=$mode vm.overcommit_ratio=90
+            for side in before after; do echo "=== mode $mode $side"; timeout 900 python3 trial-review/bottom.py "$WORK/bottom-$side"; done
+          done
