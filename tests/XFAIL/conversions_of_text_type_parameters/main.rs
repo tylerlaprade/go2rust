@@ -1103,6 +1103,68 @@ pub fn is_nil__octets(s: Rc<RefCell<Option<octets>>>) -> bool {
     { let __nil_result = (*{ let __slice_header = GoSliceHeader::go_slice_header(&({ let __named_slice = s.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice })); Rc::new(RefCell::new(__slice_header)) }.borrow()).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result }
 }
 
+pub fn between__slice_byte__octets(v: Rc<RefCell<Option<Vec<u8>>>>) -> Rc<RefCell<Option<octets>>> {
+    let mut v = Rc::new(RefCell::new((*v.borrow()).clone()));
+    return Rc::new(RefCell::new(Some(octets({ let __slice_header = GoSliceHeader::go_slice_header(&(v.clone())); Rc::new(RefCell::new(__slice_header)) }))));
+}
+
+pub fn between__slice_byte__name(v: Rc<RefCell<Option<Vec<u8>>>>) -> Rc<RefCell<Option<name_>>> {
+    let mut v = Rc::new(RefCell::new((*v.borrow()).clone()));
+    return Rc::new(RefCell::new(Some(name_(Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((v.borrow().as_ref().cloned().unwrap_or_default()))).unwrap())))))));
+}
+
+pub fn between__name__slice_byte(v: Rc<RefCell<Option<name_>>>) -> Rc<RefCell<Option<Vec<u8>>>> {
+    Rc::new(RefCell::new(Some(((*(*v.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()).clone()).as_bytes().to_go_slice())))
+}
+
+pub fn between__string__name(v: Rc<RefCell<Option<String>>>) -> Rc<RefCell<Option<name_>>> {
+    Rc::new(RefCell::new(Some(name_(Rc::new(RefCell::new(Some((*v.borrow().as_ref().unwrap()).clone())))))))
+}
+
+pub fn between__string__octets(v: Rc<RefCell<Option<String>>>) -> Rc<RefCell<Option<octets>>> {
+    Rc::new(RefCell::new(Some(octets(Rc::new(RefCell::new(Some(((*v.borrow().as_ref().unwrap())).as_bytes().to_go_slice())))))))
+}
+
+pub fn between_runes__slice_rune__runes(v: Rc<RefCell<Option<Vec<i32>>>>) -> Rc<RefCell<Option<runes>>> {
+    let mut v = Rc::new(RefCell::new((*v.borrow()).clone()));
+    return Rc::new(RefCell::new(Some(runes({ let __slice_header = GoSliceHeader::go_slice_header(&(v.clone())); Rc::new(RefCell::new(__slice_header)) }))));
+}
+
+pub fn between_runes__slice_rune__name(v: Rc<RefCell<Option<Vec<i32>>>>) -> Rc<RefCell<Option<name_>>> {
+    let mut v = Rc::new(RefCell::new((*v.borrow()).clone()));
+    return Rc::new(RefCell::new(Some(name_(Rc::new(RefCell::new(Some({ let __rune_slice_holder = v.clone(); let __rune_slice_guard = __rune_slice_holder.borrow(); match __rune_slice_guard.as_ref() { Some(__runes) => (*__runes).iter().map(|&c| char::from_u32(c as u32).unwrap_or('\u{FFFD}')).collect::<String>(), None => String::new() } })))))));
+}
+
+pub fn between_runes__name__runes(v: Rc<RefCell<Option<name_>>>) -> Rc<RefCell<Option<runes>>> {
+    Rc::new(RefCell::new(Some(runes(Rc::new(RefCell::new(Some((*(*v.borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap()).clone().chars().map(|c| c as i32).collect::<Vec<_>>())))))))
+}
+
+pub fn between_runes__runes__slice_rune(v: Rc<RefCell<Option<runes>>>) -> Rc<RefCell<Option<Vec<i32>>>> {
+    { let __slice_header = GoSliceHeader::go_slice_header(&({ let __named_slice = v.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice })); Rc::new(RefCell::new(__slice_header)) }
+}
+
+pub fn between_runes__string__name(v: Rc<RefCell<Option<String>>>) -> Rc<RefCell<Option<name_>>> {
+    Rc::new(RefCell::new(Some(name_(Rc::new(RefCell::new(Some((*v.borrow().as_ref().unwrap()).clone())))))))
+}
+
+pub fn same__string(v: Rc<RefCell<Option<String>>>) -> Rc<RefCell<Option<String>>> {
+    Rc::new(RefCell::new(Some((*v.borrow().as_ref().unwrap()).to_string())))
+}
+
+pub fn same__slice_byte(v: Rc<RefCell<Option<Vec<u8>>>>) -> Rc<RefCell<Option<Vec<u8>>>> {
+    let mut v = Rc::new(RefCell::new((*v.borrow()).clone()));
+    return Rc::new(RefCell::new((*v.borrow()).clone()));
+}
+
+pub fn same_list__array2_int(v: Rc<RefCell<Option<[i64; 2]>>>) -> Rc<RefCell<Option<[i64; 2]>>> {
+    (*v.borrow().as_ref().unwrap())
+}
+
+pub fn same_list__slice_int(v: Rc<RefCell<Option<Vec<i64>>>>) -> Rc<RefCell<Option<Vec<i64>>>> {
+    let mut v = Rc::new(RefCell::new((*v.borrow()).clone()));
+    return (*v.borrow().as_ref().unwrap());
+}
+
 fn main() {
     go_install_panic_exit();
     println!("{} {}", format!("{}", contains__string(Rc::new(RefCell::new(Some(('\u{e9}' as i32) as i32))), Rc::new(RefCell::new(Some("caf\u{e9}".to_string()))))), format!("{}", contains__string(Rc::new(RefCell::new(Some(('x' as i32) as i32))), Rc::new(RefCell::new(Some("caf\u{e9}".to_string()))))));
@@ -1126,4 +1188,16 @@ fn main() {
     println!("{} {}", format!("{}", (*from_bytes__string(Rc::new(RefCell::new(Some(("abc".to_string()).as_bytes().to_go_slice())))).borrow().as_ref().unwrap())), format!("{}", (*from_bytes__name(Rc::new(RefCell::new(Some(("abc".to_string()).as_bytes().to_go_slice())))).borrow().as_ref().unwrap())));
     println!("{} {}", format!("{}", (*Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((from_bytes__slice_byte(Rc::new(RefCell::new(Some(("abc".to_string()).as_bytes().to_go_slice())))).borrow().as_ref().cloned().unwrap_or_default()))).unwrap()))).borrow().as_ref().unwrap())), format!("{}", (*Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from({ let __bytes = { let __named_slice = from_bytes__octets(Rc::new(RefCell::new(Some(("abc".to_string()).as_bytes().to_go_slice())))).borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }; let __bytes_guard = __bytes.borrow(); let __bytes_value = __bytes_guard.as_ref().cloned().unwrap_or_default(); __bytes_value })).unwrap()))).borrow().as_ref().unwrap())));
     println!("{} {} {} {}", format!("{}", is_nil__string(Rc::new(RefCell::new(Some("".to_string()))))), format!("{}", is_nil__slice_byte(Rc::new(RefCell::new(Some(Vec::<u8>::new()))))), format!("{}", is_nil__slice_byte(Rc::new(RefCell::new(None::<Vec<u8>>)))), format!("{}", is_nil__octets(Rc::new(RefCell::new(Some(octets(Rc::new(RefCell::new(None::<Vec<u8>>)))))))));
+
+    let mut text = Rc::new(RefCell::new(Some(("abc".to_string()).as_bytes().to_go_slice())));
+    let (mut again, mut copied) = (between__slice_byte__octets(text.clone()), between__slice_byte__name(text.clone()));
+    { let __idx = (0) as usize; let __rhs = ('#' as u8) as u8; (*{ let __named_slice = again.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
+    println!("{} {} {} {}", format!("{}", (*Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((text.borrow().as_ref().cloned().unwrap_or_default()))).unwrap()))).borrow().as_ref().unwrap())), format!("{}", { let __v = (*copied.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", (*Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((between__name__slice_byte(Rc::new(RefCell::new(Some({ let __arg_holder = copied.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() })))).borrow().as_ref().cloned().unwrap_or_default()))).unwrap()))).borrow().as_ref().unwrap())), format!("{}", (*between__string__name(Rc::new(RefCell::new(Some("x".to_string())))).borrow().as_ref().unwrap())));
+    println!("{} {}", format!("{}", { let __slice_holder = { let __named_slice = between__slice_byte__octets(Rc::new(RefCell::new(None))).borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.borrow(); let __nil = (*__slice_guard).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil }), format!("{}", { let __slice_holder = { let __named_slice = between__string__octets(Rc::new(RefCell::new(Some("".to_string())))).borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.borrow(); let __nil = (*__slice_guard).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil }));
+
+    let mut letters = Rc::new(RefCell::new(Some(("\u{e9}\u{e9}n".to_string()).chars().map(|c| c as i32).collect::<Vec<_>>())));
+    let (mut list, mut word) = (between_runes__slice_rune__runes(letters.clone()), between_runes__slice_rune__name(letters.clone()));
+    { let __idx = (0) as usize; let __rhs = ('#' as i32); (*{ let __named_slice = list.borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }.borrow_mut().as_mut().unwrap())[__idx] = __rhs; };
+    println!("{} {} {} {}", format!("{}", (*Rc::new(RefCell::new(Some({ let __rune_slice_holder = letters.clone(); let __rune_slice_guard = __rune_slice_holder.borrow(); match __rune_slice_guard.as_ref() { Some(__runes) => (*__runes).iter().map(|&c| char::from_u32(c as u32).unwrap_or('\u{FFFD}')).collect::<String>(), None => String::new() } }))).borrow().as_ref().unwrap())), format!("{}", { let __v = (*word.borrow().as_ref().unwrap()).clone(); __v }), format!("{}", (*Rc::new(RefCell::new(Some({ let __rune_slice_holder = { let __named_slice = between_runes__name__runes(Rc::new(RefCell::new(Some({ let __arg_holder = word.clone(); let __arg_guard = __arg_holder.borrow(); (*__arg_guard.as_ref().unwrap()).clone() })))).borrow().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Rc::new(RefCell::new(None))); __named_slice }; let __rune_slice_guard = __rune_slice_holder.borrow(); match __rune_slice_guard.as_ref() { Some(__runes) => (*__runes).iter().map(|&c| char::from_u32(c as u32).unwrap_or('\u{FFFD}')).collect::<String>(), None => String::new() } }))).borrow().as_ref().unwrap())), format!("{}", { let __nil_result = (*between_runes__runes__slice_rune(Rc::new(RefCell::new(Some(Default::default())))).borrow()).as_ref().map_or(true, |__slice| __slice.is_nil()); __nil_result }));
+    println!("{} {} {} {} {}", format!("{}", (*between_runes__string__name(Rc::new(RefCell::new(Some(String::from_utf8_lossy(&[0x61u8, 0xffu8, 0x62u8]).into_owned().to_string())))).borrow().as_ref().unwrap()).0.borrow().as_ref().unwrap().clone() == String::from_utf8_lossy(&[0x61u8, 0xffu8, 0x62u8]).into_owned().to_string()), format!("{}", (*same__string(Rc::new(RefCell::new(Some("same".to_string())))).borrow().as_ref().unwrap())), format!("{}", (*Rc::new(RefCell::new(Some(String::from_utf8(std::vec::Vec::from((same__slice_byte(text.clone()).borrow().as_ref().cloned().unwrap_or_default()))).unwrap()))).borrow().as_ref().unwrap())), format!("{}", format_slice(&same_list__array2_int(Rc::new(RefCell::new(Some([1i64, 2i64])))))), format!("{}", format_slice(&same_list__slice_int(Rc::new(RefCell::new(Some(vec![3i64])))))));
 }
