@@ -73,10 +73,16 @@ func (e *Emitter) CrateRoot(mods []string, tables string, inits []*types.Initial
 	return b.String()
 }
 
-// ProgramEntry is the Rust main of package main: initialize, then run
-// Go's main.
-func ProgramEntry() string {
-	return "\nfn main() {\n    gort::run_main(init, main_go)\n}\n"
+func ProgramEntry(goVersion string, godebug []string) string {
+	settings := ""
+	if goVersion != "" {
+		settings = "    gort::godebug::defaults_of_go(" + rustStrLit(goVersion) + ")"
+		for _, setting := range godebug {
+			settings += ".with(" + rustStrLit(setting) + ")"
+		}
+		settings += ";\n"
+	}
+	return "\nfn main() {\n" + settings + "    gort::run_main(init, main_go)\n}\n"
 }
 
 func (e *Emitter) initializerName(in *types.Initializer) string {
