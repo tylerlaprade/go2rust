@@ -101,7 +101,7 @@ func TestGoOrderIsTheOrderGoStartsPackagesIn(t *testing.T) {
 	} {
 		t.Run(filepath.Base(dir), func(t *testing.T) {
 			t.Parallel()
-			program := filepath.Join(t.TempDir(), "program")
+			program := filepath.Join(t.TempDir(), "program.exe")
 			build := exec.Command("go", "build", "-o", program, ".")
 			build.Dir, build.Env = dir, append(os.Environ(), "CGO_ENABLED=0")
 			if out, err := build.CombinedOutput(); err != nil {
