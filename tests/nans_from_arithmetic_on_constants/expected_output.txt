@@ -1,0 +1,5 @@
+0/0 has the processor's bits
+infinity minus infinity has the processor's bits
+infinity times 0 has the processor's bits
+float32 has the processor's bits
+the sign bit is set on Intel only: true
