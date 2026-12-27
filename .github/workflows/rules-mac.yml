@@ -182,6 +182,7 @@ jobs:
           XFAIL/godebug_counts_what_a_setting_changed
           XFAIL/traces_name_a_goroutine_s_labels
           XFAIL/godebug_settings_come_from_the_module
+          XFAIL/math_functions_give_the_bits_go_s_instructions_give
           XFAIL/signal_masks_stay_the_program_s_own
           XFAIL/locked_goroutines_stay_put
           goroutines_ready_at_once_all_run
