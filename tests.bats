@@ -10767,6 +10767,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/recoveries_return_to_every_kind_of_deferring_function"
 }
 
+@test "XFAIL: reflect_append_of_empty_structs" {
+    run_xfail_test "tests/XFAIL/reflect_append_of_empty_structs"
+}
+
 @test "XFAIL: reflect_call_and_make_func" {
     run_xfail_test "tests/XFAIL/reflect_call_and_make_func"
 }
