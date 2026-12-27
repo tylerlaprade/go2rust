@@ -1,0 +1,11 @@
+[package]
+name = "goroutines_go_as_deep_as_main"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "goroutines_go_as_deep_as_main"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

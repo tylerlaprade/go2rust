@@ -1,13 +1,17 @@
 use std::cell::UnsafeCell;
 use std::ffi::c_void;
 use std::ptr::null_mut;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use windows_sys::Win32::System::Diagnostics::Debug::{RtlCaptureContext, CONTEXT};
 use windows_sys::Win32::System::SystemInformation::{GetSystemInfo, SYSTEM_INFO};
 use windows_sys::Win32::System::Threading::*;
 use windows_sys::Win32::System::WindowsProgramming::FIBER_FLAG_FLOAT_SWITCH;
 
-pub const SIZE: usize = 256 << 20;
-pub const MAIN_SIZE: usize = 1 << 30;
+pub const LARGE: usize = 1 << 30;
+pub const SMALL: usize = 256 << 20;
+const MOST_LARGE: usize = 16384;
+
+static LARGE_IN_USE: AtomicUsize = AtomicUsize::new(0);
 
 pub const LEFT_FOR_AN_OVERFLOW: u32 = 16 << 10;
 
@@ -17,15 +21,41 @@ pub(crate) fn page() -> usize {
     info.dwPageSize as usize
 }
 
-pub struct Stack(usize);
+pub enum Stack {
+    Main,
+    Unsized,
+    Large,
+    Small,
+}
 
 impl Stack {
     pub fn new() -> Self {
-        Self(SIZE)
+        Self::Unsized
     }
 
     pub fn main() -> Self {
-        Self(MAIN_SIZE)
+        Self::Main
+    }
+
+    fn size(&mut self) -> usize {
+        if matches!(self, Self::Unsized) {
+            let one_more = |n| (n < MOST_LARGE).then_some(n + 1);
+            let fits = LARGE_IN_USE.fetch_update(Ordering::Relaxed, Ordering::Relaxed, one_more).is_ok();
+            *self = if fits { Self::Large } else { Self::Small };
+        }
+        match self {
+            Self::Main | Self::Large => LARGE,
+            Self::Small => SMALL,
+            Self::Unsized => unreachable!("go2rust: a goroutine's stack runs without a size"),
+        }
+    }
+}
+
+impl Drop for Stack {
+    fn drop(&mut self) {
+        if matches!(self, Self::Large) {
+            LARGE_IN_USE.fetch_sub(1, Ordering::Relaxed);
+        }
     }
 }
 
@@ -139,7 +169,7 @@ pub(crate) struct Registers(pub(crate) std::mem::MaybeUninit<CONTEXT>);
 
 pub unsafe fn switch_to(from: *mut Context, to: *mut Context, msg: usize) -> usize {
     if (*to).fiber.is_null() {
-        let size = (*to).stack.as_ref().unwrap().0;
+        let size = (*to).stack.as_mut().unwrap().size();
         let fiber = CreateFiberEx(0, size, FIBER_FLAG_FLOAT_SWITCH, Some(begin), to.cast());
         assert!(!fiber.is_null(), "go2rust: creating fiber: {}", std::io::Error::last_os_error());
         (*to).fiber = fiber;
