@@ -10295,6 +10295,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/large_zero_variables"
 }
 
+@test "XFAIL: linked_variables" {
+    run_xfail_test "tests/XFAIL/linked_variables"
+}
+
 @test "XFAIL: local_type_tables" {
     run_xfail_test "tests/XFAIL/local_type_tables"
 }
