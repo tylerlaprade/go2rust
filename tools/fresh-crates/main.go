@@ -148,11 +148,34 @@ func (t translation) checkSample(programs []string, work string) ([]string, erro
 }
 
 func (t translation) checkUsed(used, work string) ([]string, error) {
-	paths, err := standardPackages(strings.Split(t.targets, ","))
+	files, err := readTree(used)
 	if err != nil {
 		return nil, err
 	}
-	kept, err := readTree(used)
+	var problems []string
+	for folder, kept := range files.byFolder() {
+		t.targets = strings.Join(targetsNamedIn(folder), ",")
+		found, err := t.checkFolder(folder, kept, filepath.Join(work, folder))
+		if err != nil {
+			return nil, err
+		}
+		problems = append(problems, found...)
+	}
+	return problems, nil
+}
+
+func targetsNamedIn(folder string) []string {
+	named := slices.DeleteFunc(slices.Clone(everyTarget), func(target string) bool {
+		return !strings.Contains(folder, strings.ReplaceAll(target, "/", "_"))
+	})
+	if len(named) == 0 {
+		return everyTarget
+	}
+	return named
+}
+
+func (t translation) checkFolder(folder string, kept tree, work string) ([]string, error) {
+	paths, err := standardPackages(strings.Split(t.targets, ","))
 	if err != nil {
 		return nil, err
 	}
@@ -172,7 +195,7 @@ func (t translation) checkUsed(used, work string) ([]string, error) {
 		}
 	}
 	if len(imports) == 0 {
-		return nil, fmt.Errorf("%s holds no crate of a package a program can import", used)
+		return nil, fmt.Errorf("%s holds no crate of a package a program can import", folder)
 	}
 	program := filepath.Join(work, "every")
 	if err := writeProgram(program, imports); err != nil {
@@ -186,7 +209,7 @@ func (t translation) checkUsed(used, work string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	fmt.Printf("%d crates in %s, compared with a fresh translation of %d imports\n", len(have), used, len(imports))
+	fmt.Printf("%d crates in %s, compared with a fresh translation of %d imports for %s\n", len(have), folder, len(imports), t.targets)
 	return differences(kept, fresh.crates(have)), nil
 }
 
