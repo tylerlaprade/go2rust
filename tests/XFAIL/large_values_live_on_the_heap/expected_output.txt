@@ -8,4 +8,13 @@ evaluated 3
 4 0
 6 0 4 7 true
 4 8
+4 9 true 9 false
+10 12 4
+196608 393216 true false 196608
+393216 196608
+false 1 false
+5 1
+528152
+2999
+496 496 496
 runtime error: invalid memory address or nil pointer dereference 4

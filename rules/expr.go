@@ -8,6 +8,8 @@ import (
 	"go/types"
 	"strconv"
 	"strings"
+
+	"go2rust/facts"
 )
 
 func (e *Emitter) typeOf(x ast.Expr) types.Type {
@@ -18,7 +20,7 @@ func (e *Emitter) typeOf(x ast.Expr) types.Type {
 // a built-in operation; other values are unchanged.
 func (e *Emitter) under(v string, t types.Type) string {
 	if isNewtype(t) {
-		return v + ".0"
+		return stepsFrom(v) + ".0"
 	}
 	if tp, ok := types.Unalias(t).(*types.TypeParam); ok && coreType(tp) != nil {
 		if c, ok := coreType(tp).(*types.Struct); ok {
@@ -709,7 +711,7 @@ func methodKey(m *types.Func) string {
 // runtime then matches the method of that name, which a method set has
 // one of.
 func dynamicKey(m *types.Func) string {
-	if hasTypeParam(m.Type()) {
+	if facts.HasTypeParam(m.Type()) {
 		return keyID(m)
 	}
 	return methodKey(m)

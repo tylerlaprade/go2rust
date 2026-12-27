@@ -131,6 +131,9 @@ func (e *Emitter) rangeStmt(s *ast.RangeStmt) string {
 		head = fmt.Sprintf("for (%s, %s) in %s.range()", k, v, x)
 		kt, vt = types.Typ[types.Int], u.Elem()
 	case *types.Array:
+		if owner, ok := strings.CutPrefix(x, "*"); ok {
+			x = owner + ".clone()"
+		}
 		head = fmt.Sprintf("for (%s, %s) in %s.into_iter().enumerate()", k, v, x)
 		kt, vt = types.Typ[types.Int], u.Elem()
 		return e.rangeLoop(s, head, bind(key, "("+k+" as isize)", kt)+bind(val, v, vt), body)
@@ -166,7 +169,7 @@ func (e *Emitter) loopVar(x ast.Expr, tmp string, t types.Type) (string, ast.Exp
 		return "_", nil
 	}
 	v, ok := e.facts.Types.Defs[x.(*ast.Ident)].(*types.Var)
-	if !ok || e.facts.ShapeOf(v) == facts.Shared || !types.Identical(v.Type(), t) {
+	if !ok || !e.isOnStack(v) || !types.Identical(v.Type(), t) {
 		return tmp, x
 	}
 	return "mut " + e.localName(v), nil
@@ -1005,6 +1008,8 @@ func (e *Emitter) gotoList(list []ast.Stmt, label string) string {
 			name, typ, zero := e.localName(v), e.rustType(v.Type()), e.zeroValue(v.Type())
 			if e.facts.ShapeOf(v) == facts.Shared {
 				typ, zero = "Ptr<"+typ+">", "Zero::zero()"
+			} else if e.isBoxed(v) {
+				typ, zero = "Box<"+typ+">", "Zero::zero()"
 			}
 			fmt.Fprintf(&b, "let mut %s: %s = %s;\n", name, typ, zero)
 		}

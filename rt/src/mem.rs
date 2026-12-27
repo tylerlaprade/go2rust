@@ -183,6 +183,18 @@ pub trait Zero {
     const NO_POINTERS: bool = false;
 }
 
+impl<T: Zero> Zero for Box<T> {
+    fn zero() -> Self {
+        if T::NO_POINTERS && std::mem::size_of::<T>() > 0 {
+            return unsafe { Box::from_raw(crate::gc::alloc_known_unaliased::<T>()) };
+        }
+        if !T::ZEROED {
+            return T::boxed_zero();
+        }
+        unsafe { Box::new_zeroed().assume_init() }
+    }
+}
+
 /// Whether a struct's field holds no pointers, by the field's type: the
 /// structs Go declares say whether they hold pointers with one call for
 /// each field (go_struct!).
@@ -311,13 +323,7 @@ impl<T: Zero + Send + Sync + 'static> Ptr<T> {
             // Zero bytes are the zero value of a type without pointers.
             return Ptr { p: crate::gc::alloc_no_pointers::<T>(1) };
         }
-        if !T::ZEROED {
-            return Ptr { p: Box::into_raw(T::boxed_zero()) };
-        }
-        let b: Box<std::mem::MaybeUninit<T>> = Box::new_zeroed();
-        // T::ZEROED: all zero bytes are T's zero value.
-        let b: Box<T> = unsafe { b.assume_init() };
-        Ptr { p: Box::into_raw(b) }
+        Ptr { p: Box::into_raw(Zero::zero()) }
     }
 }
 

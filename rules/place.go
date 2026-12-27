@@ -60,9 +60,13 @@ func (e *Emitter) varRoot(v *types.Var) (root, path string) {
 		return e.varName(v) + "()", ""
 	}
 	if e.facts.ShapeOf(v) != facts.Shared {
-		return "", e.varName(v)
+		return "", e.ownedVar(v)
 	}
 	return e.varName(v), ""
+}
+
+func stepsFrom(path string) string {
+	return strings.TrimPrefix(path, "*")
 }
 
 // fieldPlace follows a field selection's path of (embedded) fields from
@@ -77,7 +81,7 @@ func (e *Emitter) fieldPlace(base ast.Expr, indexes []int) (pre []string, root, 
 	}
 	for k, i := range indexes {
 		st := core(t).(*types.Struct)
-		path += fieldStep(t, st, i)
+		path = stepsFrom(path) + fieldStep(t, st, i)
 		t = st.Field(i).Type()
 		if k < len(indexes)-1 {
 			if pt, isPtr := core(t).(*types.Pointer); isPtr {
@@ -122,7 +126,7 @@ func (e *Emitter) indexPlace(x *ast.IndexExpr) (pre []string, root, path string)
 		index := bare(e.asIndex(e.expr(x.Index), x.Index))
 		pre, root, path = e.placeOf(x.X)
 		if root == "" {
-			return pre, "", fmt.Sprintf("%s[%s]", e.under(path, bt), placed(x.Lbrack, fmt.Sprintf("go_index(%s, %d)", index, u.Len())))
+			return pre, "", fmt.Sprintf("%s[%s]", stepsFrom(e.under(path, bt)), placed(x.Lbrack, fmt.Sprintf("go_index(%s, %d)", index, u.Len())))
 		}
 		return pre, root, e.under(path, bt) + "[" + index + "]"
 	case *types.Pointer:

@@ -10,6 +10,10 @@ pub mod slice;
 pub use mem::Ptr;
 
 mod gc {
+    pub fn alloc_known_unaliased<T: crate::mem::Zero>() -> *mut T {
+        alloc_no_pointers(1)
+    }
+
     pub fn alloc_no_pointers<T: crate::mem::Zero>(n: usize) -> *mut T {
         let values: Vec<T> = (0..n).map(|_| T::zero()).collect();
         Box::leak(values.into_boxed_slice()).as_mut_ptr()

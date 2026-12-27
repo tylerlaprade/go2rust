@@ -263,7 +263,7 @@ func fixedField(st *types.Struct, i int) bool {
 	if o := n.Obj(); o.Pkg() != nil && o.Parent() != o.Pkg().Scope() {
 		return false
 	}
-	return !hasTypeParam(n) || embeddedGeneric(f) != nil
+	return !facts.HasTypeParam(n) || embeddedGeneric(f) != nil
 }
 
 func embeddedGeneric(f *types.Var) *types.Named {
@@ -279,7 +279,7 @@ func embeddedGeneric(f *types.Var) *types.Named {
 		return nil
 	}
 	for tp := range n.TypeParams().TypeParams() {
-		if hasTypeParam(tp.Constraint()) {
+		if facts.HasTypeParam(tp.Constraint()) {
 			return nil
 		}
 	}
@@ -1214,55 +1214,6 @@ func isInterface(t types.Type) bool {
 	}
 	_, ok := t.Underlying().(*types.Interface)
 	return ok
-}
-
-// hasTypeParam reports a type that mentions a type parameter.
-func hasTypeParam(t types.Type) bool {
-	switch t := types.Unalias(t).(type) {
-	case *types.TypeParam:
-		return true
-	case *types.Pointer:
-		return hasTypeParam(t.Elem())
-	case *types.Slice:
-		return hasTypeParam(t.Elem())
-	case *types.Array:
-		return hasTypeParam(t.Elem())
-	case *types.Map:
-		return hasTypeParam(t.Key()) || hasTypeParam(t.Elem())
-	case *types.Chan:
-		return hasTypeParam(t.Elem())
-	case *types.Named:
-		for i := 0; i < t.TypeArgs().Len(); i++ {
-			if hasTypeParam(t.TypeArgs().At(i)) {
-				return true
-			}
-		}
-		if len(facts.TypeParamsOf(t)) > t.TypeParams().Len() {
-			// Declared in a generic function.
-			return true
-		}
-	case *types.Struct:
-		for i := 0; i < t.NumFields(); i++ {
-			if hasTypeParam(t.Field(i).Type()) {
-				return true
-			}
-		}
-	case *types.Tuple:
-		for i := 0; i < t.Len(); i++ {
-			if hasTypeParam(t.At(i).Type()) {
-				return true
-			}
-		}
-	case *types.Signature:
-		return hasTypeParam(t.Params()) || hasTypeParam(t.Results())
-	case *types.Interface:
-		for i := 0; i < t.NumMethods(); i++ {
-			if hasTypeParam(t.Method(i).Type()) {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // core is the type that a value's operations work on: a type's

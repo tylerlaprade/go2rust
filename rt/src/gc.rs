@@ -127,6 +127,12 @@ pub fn alloc_no_pointers<T>(n: usize) -> *mut T {
     alloc_no_pointers_zeroed_from(n, 0)
 }
 
+#[inline]
+pub fn alloc_known_unaliased<T>() -> *mut T {
+    let layout = Layout::new::<T>();
+    unsafe { std::alloc::realloc(alloc_no_pointers::<T>(1) as *mut u8, layout, layout.size()) as *mut T }
+}
+
 pub fn alloc_no_pointers_zeroed_from<T>(n: usize, first_zero: usize) -> *mut T {
     debug_assert!(first_zero <= n);
     let layout = Layout::array::<T>(n).unwrap_or_else(|_| crate::panic::plain_runtime_error("go2rust: an allocation too large"));
