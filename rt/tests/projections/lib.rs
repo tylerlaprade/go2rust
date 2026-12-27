@@ -1,9 +1,13 @@
 #[path = "../../src/mem.rs"]
 pub mod mem;
+#[path = "../../src/place.rs"]
+pub mod place;
 #[cfg(test)]
 mod sharing;
 #[path = "../../src/slice.rs"]
 pub mod slice;
+
+pub use mem::Ptr;
 
 mod gc {
     pub fn alloc_no_pointers<T: crate::mem::Zero>(n: usize) -> *mut T {
@@ -21,16 +25,60 @@ mod gc {
 }
 
 mod string {
+    #[derive(Clone)]
     pub struct GoString;
 
     impl GoString {
         pub fn as_bytes(&self) -> &[u8] {
             unreachable!()
         }
+
+        pub fn byte_at(&self, _: impl crate::slice::Index) -> u8 {
+            unreachable!()
+        }
+    }
+}
+
+mod iface {
+    pub trait GoHash {}
+}
+
+mod map {
+    use std::marker::PhantomData;
+
+    pub struct Map<K, V>(PhantomData<(K, V)>);
+
+    impl<K, V> Clone for Map<K, V> {
+        fn clone(&self) -> Self {
+            *self
+        }
+    }
+
+    impl<K, V> Copy for Map<K, V> {}
+
+    impl<K, V> Map<K, V> {
+        pub fn get(&self, _: &K) -> V {
+            unreachable!()
+        }
+
+        pub fn insert(&self, _: K, _: V) {
+            unreachable!()
+        }
     }
 }
 
 mod go {
+    use crate::mem::Ptr;
+    use crate::slice::{Index, Slice};
+
+    pub trait GoType {}
+
+    impl<T> Slice<T> {
+        pub fn elem_ptr(&self, i: impl Index) -> Ptr<T> {
+            self.index_addr(i)
+        }
+    }
+
     pub struct Type(usize);
 
     impl Type {
@@ -119,6 +167,7 @@ mod panic {
 #[cfg(test)]
 mod tests {
     use super::mem::Ptr;
+    use super::place::Place;
     use super::slice::{GoArray, GoSeq, Slice};
     use crate::{addr, get, set};
     use std::{cell::Cell, panic, thread};
@@ -153,13 +202,6 @@ mod tests {
             assert_eq!(raw.is_aligned(), offset == 0);
             test(Ptr::from_raw(raw));
         }
-    }
-
-    fn go_index(i: isize, len: usize) -> usize {
-        if i < 0 || i as usize >= len {
-            super::panic::index_out_of_range(i, len as isize);
-        }
-        i as usize
     }
 
     #[test]
@@ -199,12 +241,12 @@ mod tests {
                 });
                 scope.spawn(|| {
                     for i in 1..=16 {
-                        addr!(g.0[go_index(1, 2)][go_index(1, 2)]).store(i);
+                        addr!(g.0[1][1]).store(i);
                     }
                 });
             });
             assert_eq!(get!(p.pair.b), 16);
-            assert_eq!(get!(g.0[go_index(0, 2)][go_index(1, 2)]), 17);
+            assert_eq!(get!(g.0[0][1]), 17);
             assert_eq!(get!(p.grid.0[1][1]), 16);
         });
     }
@@ -213,21 +255,21 @@ mod tests {
     #[should_panic(expected = "nil pointer")]
     fn read_checks_nil_before_array_bounds() {
         let p = Ptr::<State>::default();
-        let _ = get!(p.grid.0[go_index(0, 2)][go_index(9, 2)]);
+        let _ = get!(p.grid.0[0][9]);
     }
 
     #[test]
     #[should_panic(expected = "nil pointer")]
     fn write_checks_nil_before_array_bounds() {
         let p = Ptr::<State>::default();
-        set!(p.grid.0[go_index(9, 2)][go_index(0, 2)] = 1);
+        set!(p.grid.0[9][0] = 1);
     }
 
     #[test]
     #[should_panic(expected = "nil pointer")]
     fn address_checks_nil_before_array_bounds() {
         let p = Ptr::<State>::default();
-        let _ = addr!(p.grid.0[go_index(0, 2)][go_index(9, 2)]);
+        let _ = addr!(p.grid.0[0][9]);
     }
 
     fn check_fields<S: GoSeq<Elem = Pair>>(p: Ptr<S>, array: Ptr<[Pair; 2]>) {
@@ -338,7 +380,7 @@ mod tests {
             let order = Cell::new(0);
             let index = |i: isize| {
                 order.set(order.get() * 10 + i);
-                go_index(i - 1, 2)
+                i - 1
             };
             set!(p.grid.0[index(1)][index(2)] = 42);
             assert_eq!(order.get(), 12);
@@ -351,11 +393,11 @@ mod tests {
         let p = Ptr::<State>::default();
         let step = Cell::new(0);
         let root = || {
-            assert_eq!(step.replace(1), 0);
+            assert_eq!(step.replace(2), 1);
             p
         };
         let value = || {
-            assert_eq!(step.replace(2), 1);
+            assert_eq!(step.replace(1), 0);
             1
         };
         assert!(

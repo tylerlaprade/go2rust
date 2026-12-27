@@ -1,4 +1,5 @@
 use super::mem::{Gc, Ptr, Zero};
+use super::place::Place;
 use super::slice::{Slice, copy};
 use crate::{addr, get, set};
 use std::sync::atomic::{AtomicI32, AtomicU32, Ordering::SeqCst};
