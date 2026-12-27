@@ -175,6 +175,7 @@ pub fn init() {
         #[cfg(unix)]
         {
             crate::platform::share_the_collector_s_signals();
+            crate::platform::start_with_the_mask_at_start();
             crate::platform::this_thread_can_be_stopped();
             OTHER_ROOTS.get_or_init(|| GC_get_push_other_roots());
         }
@@ -729,6 +730,8 @@ pub use crate::platform::Thread;
 static STARTING: std::sync::Mutex<Vec<usize>> = std::sync::Mutex::new(Vec::new());
 
 pub(crate) extern "C" fn start(arg: *mut c_void) -> *mut c_void {
+    #[cfg(unix)]
+    crate::platform::start_with_the_mask_at_start();
     unsafe {
         let mut sb = StackBase { mem_base: std::ptr::null_mut() };
         if GC_get_stack_base(&mut sb) != 0 {
