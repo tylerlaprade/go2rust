@@ -187,6 +187,7 @@ var runtimeNamesByGo = []struct{ names, source string }{
 	{"copy_string", `func f(b []byte) int { return copy(b, "a") }`},
 	{"slice::copy", `func f(b, c []byte) int { return copy(b, c) }`},
 	{"error", `func f(err error) string { return err.Error() }`},
+	{"go::reshape", "import _ \"unsafe\"\nvar (\n//go:linkname overflow runtime.overflowError\noverflow error\n)"},
 }
 
 func rustOf(t *testing.T, source string) string {
