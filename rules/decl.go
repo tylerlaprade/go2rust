@@ -1240,7 +1240,7 @@ func (e *Emitter) globalVarSpec(s *ast.ValueSpec, d *ast.GenDecl) string {
 		if runtimeVariable(v) {
 			init = fmt.Sprintf("Ptr::new(gort::native::%s::%s())", nativeModule(e.pkg.Path()), ident(n.Name))
 		}
-		fmt.Fprintf(&b, "pub fn %s() -> Ptr<%s> {\n    static V: std::sync::OnceLock<Ptr<%s>> = std::sync::OnceLock::new();\n    *V.get_or_init(|| %s)\n}\n", ident(n.Name), t, t, init)
+		fmt.Fprintf(&b, "#[inline]\npub fn %s() -> Ptr<%s> {\n    static V: std::sync::OnceLock<Ptr<%s>> = std::sync::OnceLock::new();\n    *V.get_or_init(|| %s)\n}\n", ident(n.Name), t, t, init)
 	}
 	// The variables' initializer, which the package initializer calls in
 	// Go's order. It is written here, in the file that declares the
