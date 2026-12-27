@@ -2,6 +2,7 @@ faults_at_unexpected_addresses_panic_when_asked: undefined: syscall.Mmap | maps 
 faults_keep_go_s_reports_whatever_os_signal_is_told: undefined: syscall.Kill | sends SIGSEGV and SIGBUS to its own process
 os_signal_notify_ignore_stop: undefined: syscall.Kill | sends POSIX user signals to its own process
 select_leaves_other_queues_in_constant_time: build constraints exclude all Go files | the upstream test selects only macOS and Linux
+signal_masks_stay_the_program_s_own: undefined: syscall.SIGSYS | reads and sets signal masks with Unix calls
 signals_do_what_go_s_runtime_does_with_them: undefined: syscall.SIGSYS | sends POSIX signals to its own process
 stub_struct_zero_values: undefined: syscall.Iovec | checks the zero value of a Unix scatter/gather buffer
 stub_struct_zero_values_goroutines: undefined: syscall.Iovec | checks the zero value of a Unix scatter/gather buffer
