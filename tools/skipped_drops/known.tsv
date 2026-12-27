@@ -13,6 +13,8 @@ gort::bubble::run	<alloc::sync::Weak as core::ops::drop::Drop>::drop	run moves i
 gort::bubble::run	_aarch64_ldadd8_rel	run moves its State into the leaked Bubble before it can panic, so none of it is left to drop
 gort::bubble::run	memcpy	run moves its State into the leaked Bubble before it can panic, so none of it is left to drop
 gort::go::select	a call through a pointer	a select's boxed cases hold a channel, a value and a place in its queue, which select leaves before it panics
+gort::panic::defer_scope	<alloc::raw_vec::RawVec as core::ops::drop::Drop>::drop inside <gort::panic::Defers as core::ops::drop::Drop>::drop	frees memory, which the collector does anyway
+gort::panic::defer_scope	<alloc::vec::Vec as core::ops::drop::Drop>::drop inside <gort::panic::Defers as core::ops::drop::Drop>::drop	frees memory, which the collector does anyway
 gort::panic::defer_scope	<gort::panic::Call as core::ops::drop::Drop>::drop	a deferred call that will not run lets go of what it captured: Go values and pointers into collected memory
 gort::panic::defer_scope	<gort::panic::Call as core::ops::drop::Drop>::drop inside <gort::panic::Defers as core::ops::drop::Drop>::drop	a deferred call that will not run lets go of what it captured: Go values and pointers into collected memory
 gort::panic::defer_scope	<gort::panic::Defers as core::ops::drop::Drop>::drop	a deferred call that will not run lets go of what it captured: Go values and pointers into collected memory
@@ -27,6 +29,8 @@ gort::panic::run_defers_exiting_	a call through a pointer	a deferred call that w
 gort::panic::run_defers_panicking_	<gort::panic::Call as core::ops::drop::Drop>::drop	a deferred call that will not run lets go of what it captured: Go values and pointers into collected memory
 gort::panic::run_defers_panicking_	a call through a pointer	a deferred call that will not run lets go of what it captured: Go values and pointers into collected memory
 translated code	<alloc::raw_vec::RawVec as core::ops::drop::Drop>::drop inside <gort::panic::FlushDefers as core::ops::drop::Drop>::drop	frees memory, which the collector does anyway
+translated code	<alloc::vec::set_len_on_drop::SetLenOnDrop as core::ops::drop::Drop>::drop inside <gort::panic::FlushDefers as core::ops::drop::Drop>::drop	sets a list's length once calls are added to it, so skipping it never adds them
+translated code	<core::cell::BorrowRefMut as core::ops::drop::Drop>::drop inside <gort::panic::FlushDefers as core::ops::drop::Drop>::drop	takes the borrow and gives it back, so skipping it never takes the borrow
 translated code	<gort::panic::FlushDefers as core::ops::drop::Drop>::drop	moves a range body's deferred calls to its function, which finds them through its range when this is skipped
 translated code	<std::sync::poison::mutex::MutexGuard as core::ops::drop::Drop>::drop inside <gort::panic::FlushDefers as core::ops::drop::Drop>::drop	takes the lock and lets go of it, so skipping it never takes the lock
 translated code	a call through a pointer	a boxed Go function, a deferred call in a range body or the value a select received lets go of what it holds: Go values

@@ -1,157 +1,186 @@
-use std::cell::Cell;
+use std::any::Any;
+use std::arch::{asm, naked_asm};
+use std::cell::UnsafeCell;
 use std::mem::MaybeUninit;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
-pub(crate) struct Landing(Cell<*mut u8>);
-
-type Body = unsafe extern "C-unwind" fn(*mut u8);
-
-struct Call<F, R> {
-    body: MaybeUninit<F>,
-    result: MaybeUninit<R>,
+#[repr(C)]
+struct Place {
+    stack: *mut u8,
+    frame: usize,
+    reserved: usize,
+    #[cfg(target_arch = "aarch64")]
+    resume: usize,
 }
 
-unsafe extern "C-unwind" fn call<F: FnOnce() -> R, R>(at: *mut u8) {
-    let at = unsafe { &mut *at.cast::<Call<F, R>>() };
-    let body = unsafe { at.body.assume_init_read() };
-    at.result.write(body());
+pub(crate) struct Landing(UnsafeCell<MaybeUninit<Place>>);
+
+struct Call<F> {
+    body: MaybeUninit<F>,
+    unwound_with: MaybeUninit<Box<dyn Any + Send>>,
 }
 
 const RETURNED: usize = 0;
+const LANDED: usize = 1;
+const UNWOUND: usize = 2;
+
+unsafe extern "C-unwind" fn call<F: FnOnce()>(at: *mut Call<F>) -> usize {
+    let at = unsafe { &mut *at };
+    let body = unsafe { at.body.assume_init_read() };
+    match catch_unwind(AssertUnwindSafe(body)) {
+        Ok(()) => RETURNED,
+        Err(p) => {
+            at.unwound_with.write(p);
+            UNWOUND
+        }
+    }
+}
 
 impl Landing {
     pub(crate) const fn new() -> Landing {
-        Landing(Cell::new(std::ptr::null_mut()))
+        Landing(UnsafeCell::new(MaybeUninit::uninit()))
     }
 
     #[inline]
-    pub(crate) fn catch(&self, f: impl FnOnce()) -> Option<std::thread::Result<()>> {
-        self.run(|| catch_unwind(AssertUnwindSafe(f)))
-    }
-
-    #[inline]
-    fn run<F: FnOnce() -> R, R>(&self, body: F) -> Option<R> {
-        let mut data = Call { body: MaybeUninit::new(body), result: MaybeUninit::uninit() };
-        let how = unsafe { gort_run_with_landing((&raw mut data).cast(), call::<F, R>, self.0.as_ptr()) };
-        (how == RETURNED).then(|| unsafe { data.result.assume_init_read() })
+    pub(crate) fn catch<F: FnOnce()>(&self, f: F) -> Option<std::thread::Result<()>> {
+        let mut data = Call { body: MaybeUninit::new(f), unwound_with: MaybeUninit::uninit() };
+        match unsafe { call_with_landing(&raw mut data, self.0.get().cast()) } {
+            RETURNED => Some(Ok(())),
+            LANDED => None,
+            UNWOUND => Some(Err(unsafe { data.unwound_with.assume_init_read() })),
+            how => unreachable!("go2rust: a landing that ended with {how}"),
+        }
     }
 
     pub(crate) unsafe fn land(&self) -> ! {
         assert!(!std::thread::panicking(), "go2rust: a recovery in the middle of an unwind");
-        unsafe { gort_land(self.0.get()) }
+        unsafe { gort_land(self.0.get().cast()) }
     }
 }
 
 #[cfg(target_arch = "x86_64")]
-#[unsafe(naked)]
-unsafe extern "C-unwind" fn gort_run_with_landing(data: *mut u8, body: Body, landing: *mut *mut u8) -> usize {
-    std::arch::naked_asm!(
-        ".cfi_startproc",
-        "push rbp",
-        ".cfi_def_cfa_offset 16",
-        ".cfi_offset rbp, -16",
-        "mov rbp, rsp",
-        ".cfi_def_cfa_register rbp",
-        "push rbx",
-        ".cfi_offset rbx, -24",
-        "push r12",
-        ".cfi_offset r12, -32",
-        "push r13",
-        ".cfi_offset r13, -40",
-        "push r14",
-        ".cfi_offset r14, -48",
-        "push r15",
-        ".cfi_offset r15, -56",
-        "sub rsp, 8",
-        "mov [rdx], rsp",
-        "call rsi",
-        "xor eax, eax",
-        "leave",
-        "ret",
-        ".cfi_endproc",
-    )
+#[inline(always)]
+unsafe fn call_with_landing<F: FnOnce()>(data: *mut Call<F>, place: *mut Place) -> usize {
+    let how;
+    unsafe {
+        asm!(
+            "mov [rsi], rsp",
+            "mov [rsi + 8], rbp",
+            "mov [rsi + 16], rbx",
+            "call {body}",
+            body = sym call::<F>,
+            in("rdi") data,
+            in("rsi") place,
+            lateout("rax") how,
+            lateout("r12") _,
+            lateout("r13") _,
+            lateout("r14") _,
+            lateout("r15") _,
+            clobber_abi("C"),
+        );
+    }
+    how
 }
 
 #[cfg(target_arch = "x86_64")]
 #[unsafe(naked)]
-unsafe extern "C" fn gort_land(landing: *mut u8) -> ! {
-    std::arch::naked_asm!(
-        "mov rsp, rdi",
+unsafe extern "C" fn gort_land(place: *const Place) -> ! {
+    naked_asm!(
+        "mov rsp, [rdi]",
+        "mov rbp, [rdi + 8]",
+        "mov rbx, [rdi + 16]",
         "mov eax, 1",
-        "add rsp, 8",
-        "pop r15",
-        "pop r14",
-        "pop r13",
-        "pop r12",
-        "pop rbx",
-        "pop rbp",
+        "sub rsp, 8",
         "ret",
     )
 }
 
 #[cfg(target_arch = "aarch64")]
-#[unsafe(naked)]
-unsafe extern "C-unwind" fn gort_run_with_landing(data: *mut u8, body: Body, landing: *mut *mut u8) -> usize {
-    std::arch::naked_asm!(
-        ".cfi_startproc",
-        "stp x29, x30, [sp, #-160]!",
-        ".cfi_def_cfa_offset 160",
-        ".cfi_offset x29, -160",
-        ".cfi_offset x30, -152",
-        "stp x19, x20, [sp, #16]",
-        ".cfi_offset x19, -144",
-        ".cfi_offset x20, -136",
-        "stp x21, x22, [sp, #32]",
-        ".cfi_offset x21, -128",
-        ".cfi_offset x22, -120",
-        "stp x23, x24, [sp, #48]",
-        ".cfi_offset x23, -112",
-        ".cfi_offset x24, -104",
-        "stp x25, x26, [sp, #64]",
-        ".cfi_offset x25, -96",
-        ".cfi_offset x26, -88",
-        "stp x27, x28, [sp, #80]",
-        ".cfi_offset x27, -80",
-        ".cfi_offset x28, -72",
-        "stp d8, d9, [sp, #96]",
-        ".cfi_offset d8, -64",
-        ".cfi_offset d9, -56",
-        "stp d10, d11, [sp, #112]",
-        ".cfi_offset d10, -48",
-        ".cfi_offset d11, -40",
-        "stp d12, d13, [sp, #128]",
-        ".cfi_offset d12, -32",
-        ".cfi_offset d13, -24",
-        "stp d14, d15, [sp, #144]",
-        ".cfi_offset d14, -16",
-        ".cfi_offset d15, -8",
-        "mov x29, sp",
-        "str x29, [x2]",
-        "blr x1",
-        "mov x0, #0",
-        "ldp x29, x30, [sp], #160",
-        ".cfi_def_cfa_offset 0",
-        "ret",
-        ".cfi_endproc",
-    )
+#[inline(always)]
+unsafe fn call_with_landing<F: FnOnce()>(data: *mut Call<F>, place: *mut Place) -> usize {
+    let how;
+    unsafe {
+        asm!(
+            "mov x2, sp",
+            "adr x3, 2f",
+            "stp x2, x29, [x1]",
+            "stp x19, x3, [x1, #16]",
+            "bl {body}",
+            "2:",
+            body = sym call::<F>,
+            inlateout("x0") data => how,
+            in("x1") place,
+            lateout("x20") _,
+            lateout("x21") _,
+            lateout("x22") _,
+            lateout("x23") _,
+            lateout("x24") _,
+            lateout("x25") _,
+            lateout("x26") _,
+            lateout("x27") _,
+            lateout("x28") _,
+            clobber_abi("C"),
+        );
+    }
+    how
 }
 
 #[cfg(target_arch = "aarch64")]
 #[unsafe(naked)]
-unsafe extern "C" fn gort_land(landing: *mut u8) -> ! {
-    std::arch::naked_asm!(
-        "mov sp, x0",
+unsafe extern "C" fn gort_land(place: *const Place) -> ! {
+    naked_asm!(
+        "ldp x2, x29, [x0]",
+        "ldp x19, x3, [x0, #16]",
+        "mov sp, x2",
         "mov x0, #1",
-        "ldp d14, d15, [sp, #144]",
-        "ldp d12, d13, [sp, #128]",
-        "ldp d10, d11, [sp, #112]",
-        "ldp d8, d9, [sp, #96]",
-        "ldp x27, x28, [sp, #80]",
-        "ldp x25, x26, [sp, #64]",
-        "ldp x23, x24, [sp, #48]",
-        "ldp x21, x22, [sp, #32]",
-        "ldp x19, x20, [sp, #16]",
-        "ldp x29, x30, [sp], #160",
-        "ret",
+        "ret x3",
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Landing;
+    use std::arch::asm;
+    use std::hint::black_box;
+
+    #[inline(always)]
+    fn scramble_the_registers_a_call_preserves() {
+        #[cfg(target_arch = "x86_64")]
+        unsafe {
+            asm!("mov r12, -1", "mov r13, -1", "mov r14, -1", "mov r15, -1", out("r12") _, out("r13") _, out("r14") _, out("r15") _);
+        }
+        #[cfg(target_arch = "aarch64")]
+        unsafe {
+            asm!(
+                "mov x20, #-1", "mov x21, #-1", "mov x22, #-1", "mov x23, #-1", "mov x24, #-1",
+                "mov x25, #-1", "mov x26, #-1", "mov x27, #-1", "mov x28, #-1",
+                "fmov d8, #1.0", "fmov d9, #1.0", "fmov d10, #1.0", "fmov d11, #1.0",
+                "fmov d12, #1.0", "fmov d13, #1.0", "fmov d14, #1.0", "fmov d15, #1.0",
+                out("x20") _, out("x21") _, out("x22") _, out("x23") _, out("x24") _,
+                out("x25") _, out("x26") _, out("x27") _, out("x28") _,
+                out("d8") _, out("d9") _, out("d10") _, out("d11") _,
+                out("d12") _, out("d13") _, out("d14") _, out("d15") _,
+            );
+        }
+    }
+
+    #[test]
+    fn a_landing_keeps_what_its_function_had_in_registers() {
+        let one = black_box(1u64);
+        let half = black_box(0.5f64);
+        let (mut a, mut b, mut c, mut d, mut e, mut f) = (one, one * 2, one * 3, one * 4, one * 5, one * 6);
+        let (mut p, mut q, mut r, mut s, mut t, mut u, mut v, mut w) = (half, half * 2.0, half * 3.0, half * 4.0, half * 5.0, half * 6.0, half * 7.0, half * 8.0);
+        for _ in 0..100 {
+            let landing = Landing::new();
+            let landed = landing.catch(|| {
+                scramble_the_registers_a_call_preserves();
+                unsafe { landing.land() }
+            });
+            assert!(landed.is_none());
+            (a, b, c, d, e, f) = (a + one, b + one, c + one, d + one, e + one, f + one);
+            (p, q, r, s, t, u, v, w) = (p + half, q + half, r + half, s + half, t + half, u + half, v + half, w + half);
+        }
+        assert_eq!([a, b, c, d, e, f], [101, 102, 103, 104, 105, 106]);
+        assert_eq!([p, q, r, s, t, u, v, w], [50.5, 51.0, 51.5, 52.0, 52.5, 53.0, 53.5, 54.0]);
+    }
 }

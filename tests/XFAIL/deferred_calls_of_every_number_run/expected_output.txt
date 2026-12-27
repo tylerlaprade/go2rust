@@ -1,0 +1,164 @@
+one returned
+one: recovered <nil>
+body, deferred
+one: recovered in the deferred call
+body, deferred
+one after a panic: recovered again
+deferred first
+100
+looped returned
+looped: recovered <nil>
+
+100
+looped returned
+looped: recovered <nil>
+0
+101
+looped returned
+looped: recovered <nil>
+1, 0
+110
+looped returned
+looped: recovered <nil>
+4, 3, 2, 1, 0
+looped: recovered at 0
+0
+looped: recovered at 0
+4, 3, 2, 1, 0
+looped: recovered at 2
+4, 3, 2, 1, 0
+looped: recovered at 4
+4, 3, 2, 1, 0
+45
+1, 2, 4, 5, 7, 8
+ok one <nil>
+paths returned
+paths: recovered <nil>
+ok two one <nil>
+paths returned
+paths: recovered <nil>
+ok three [2 2 3 4 5 6 7 8] one <nil>
+paths returned
+paths: recovered <nil>
+ok three [2 2 3 4 5 6 7 8] two one <nil>
+paths returned
+paths: recovered <nil>
+ one paths
+paths returned
+paths: recovered <nil>
+ two one paths
+paths returned
+paths: recovered <nil>
+ three [2 2 3 4 5 6 7 8] one paths
+paths returned
+paths: recovered <nil>
+ three [2 2 3 4 5 6 7 8] two one paths
+paths returned
+paths: recovered <nil>
+3 7 6
+[0 1 2 0 0 0 0 0]xx, [0 1 0 0 0 0 0 0]x, [0 0 0 0 0 0 0 0]
+iterator done
+iterator done
+iterator done
+iterator done
+iterator done
+end
+ranged returned
+ranged: recovered <nil>
+inner 3 1, inner 3 0, range 3, inner 2 1, inner 2 0, range 2, inner 1 1, inner 1 0, range 1, inner 0 1, inner 0 0, range 0
+iterator done
+iterator done
+range 0: body 0
+ranged returned
+ranged: recovered <nil>
+inner 0 1, inner 0 0, range 0
+iterator done
+iterator done
+iterator done
+iterator done
+range 2: body 2
+ranged returned
+ranged: recovered <nil>
+inner 2 1, inner 2 0, range 2, inner 1 1, inner 1 0, range 1, inner 0 1, inner 0 0, range 0
+iterator done
+iterator done
+iterator done
+iterator done
+iterator done
+end
+ranged returned
+ranged: recovered <nil>
+inner 3 1, inner 3 0, range 3, inner 2 1, inner 2 0, range 2, inner 1 1, inner 1 0, range 1, inner 0 1, inner 0 0, range 0, before
+iterator done
+iterator done
+range 0: body 0
+ranged returned
+ranged: recovered <nil>
+inner 0 1, inner 0 0, range 0, before
+iterator done
+iterator done
+iterator done
+iterator done
+range 2: body 2
+ranged returned
+ranged: recovered <nil>
+inner 2 1, inner 2 0, range 2, inner 1 1, inner 1 0, range 1, inner 0 1, inner 0 0, range 0, before
+iterator done
+iterator done
+iterator done
+iterator done
+iterator done
+end
+ranged returned
+ranged: recovered <nil>
+after, inner 3 1, inner 3 0, range 3, inner 2 1, inner 2 0, range 2, inner 1 1, inner 1 0, range 1, inner 0 1, inner 0 0, range 0
+iterator done
+iterator done
+range 0: body 0
+ranged returned
+ranged: recovered <nil>
+inner 0 1, inner 0 0, range 0
+iterator done
+iterator done
+iterator done
+iterator done
+range 2: body 2
+ranged returned
+ranged: recovered <nil>
+inner 2 1, inner 2 0, range 2, inner 1 1, inner 1 0, range 1, inner 0 1, inner 0 0, range 0
+iterator done
+iterator done
+iterator done
+iterator done
+iterator done
+end
+ranged returned
+ranged: recovered <nil>
+after, inner 3 1, inner 3 0, range 3, inner 2 1, inner 2 0, range 2, inner 1 1, inner 1 0, range 1, inner 0 1, inner 0 0, range 0, before
+iterator done
+iterator done
+range 0: body 0
+ranged returned
+ranged: recovered <nil>
+inner 0 1, inner 0 0, range 0, before
+iterator done
+iterator done
+iterator done
+iterator done
+range 2: body 2
+ranged returned
+ranged: recovered <nil>
+inner 2 1, inner 2 0, range 2, inner 1 1, inner 1 0, range 1, inner 0 1, inner 0 0, range 0, before
+recovered assignment to entry in nil map
+nested returned
+nested: recovered <nil>
+out 5, out 4, out 3, out 2, out 1, out 0
+exiting
+exiting, extra while exiting
+the body ends
+runs
+nil: recovered runtime error: invalid memory address or nil pointer dereference
+the body ends
+runs too
+runs
+nil: recovered runtime error: invalid memory address or nil pointer dereference
