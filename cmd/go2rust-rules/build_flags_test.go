@@ -4,7 +4,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+
+	"golang.org/x/tools/go/packages"
 )
 
 func TestTheUsersTagsJoinTheTranslators(t *testing.T) {
@@ -63,6 +66,32 @@ func TestTagsFromGOFLAGSChooseTheFiles(t *testing.T) {
 		}
 		if !strings.Contains(string(text), `"`+want+`"`) {
 			t.Errorf("GOFLAGS=%s translates %s, want the file that returns %q", goflags, files[0], want)
+		}
+	}
+}
+
+func TestAModuleFileFromGOFLAGSChoosesTheModules(t *testing.T) {
+	const replaced = "\n\nrequire example.com/used v0.0.0\n\nreplace example.com/used => ./used\n"
+	src := filesIn(t, map[string]string{
+		"go.mod":           "module program\n\ngo 1.24\n",
+		"other mod/go.mod": "module program\n\ngo 1.24" + replaced,
+		"used/go.mod":      "module example.com/used\n",
+		"used/used.go":     "package used\n",
+		"main.go":          "package main\n\nimport _ \"example.com/used\"\n\nfunc main() {}\n",
+	})
+	t.Setenv("GOWORK", "off")
+	for goflags, compiles := range map[string]bool{"": false, `"-modfile=other mod/go.mod"`: true} {
+		t.Setenv("GOFLAGS", goflags)
+		build, err := buildFlagsIn(src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pkgs, err := load(packages.NeedName|packages.NeedImports|packages.NeedDeps, src, "linux/amd64", build, nil, &sync.Map{})
+		if err != nil {
+			t.Fatalf("GOFLAGS=%s: %v", goflags, err)
+		}
+		if got := packages.PrintErrors(pkgs) == 0; got != compiles {
+			t.Errorf("GOFLAGS=%s finds the module: %t, want %t", goflags, got, compiles)
 		}
 	}
 }

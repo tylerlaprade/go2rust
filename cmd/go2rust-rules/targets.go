@@ -110,9 +110,10 @@ func load(mode packages.LoadMode, srcDir, target string, build buildFlags, paths
 
 func loadConfig(mode packages.LoadMode, dir, target string, build buildFlags) *packages.Config {
 	return &packages.Config{
-		Mode: mode,
-		Dir:  dir,
-		Env:  goEnvironment(target, build),
+		Mode:       mode,
+		Dir:        dir,
+		Env:        goEnvironment(target, buildFlags{}),
+		BuildFlags: build.arguments(),
 	}
 }
 
