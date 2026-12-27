@@ -104,7 +104,7 @@ for name in "$@"; do
     exe="$work/target/$built/$crate$suffix"
     export GO2RUST_SKIPPED_DROPS_FILE="$log/frames.txt"
     rm -f "$log/frames.txt"
-    if "$go_truth" -program "$exe" -printed "$log/got.txt" -timeout "${RULES_TIMEOUT:-30s}" "$src" > "$log/run.txt" 2>&1; then
+    if "$go_truth" -program "$exe" -profile "$profile" -printed "$log/got.txt" -timeout "${RULES_TIMEOUT:-30s}" "$src" > "$log/run.txt" 2>&1; then
         echo "$name ok"
         cat "$log/run.txt"
         ok=$((ok + 1))
