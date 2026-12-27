@@ -94,6 +94,11 @@ func forEach(targets []string, do func(i int, target string) error) error {
 	return errors.Join(errs...)
 }
 
+func goEnvironment(target string, build buildFlags) []string {
+	goos, goarch, _ := strings.Cut(target, "/")
+	return append(os.Environ(), "CGO_ENABLED=0", "GOFLAGS="+build.String(), "GOOS="+goos, "GOARCH="+goarch)
+}
+
 func load(mode packages.LoadMode, srcDir, target string, build buildFlags, paths []string, parsed *sync.Map) ([]*packages.Package, error) {
 	config := loadConfig(mode, srcDir, target, build)
 	config.ParseFile = func(fset *token.FileSet, filename string, src []byte) (*ast.File, error) {
@@ -104,11 +109,10 @@ func load(mode packages.LoadMode, srcDir, target string, build buildFlags, paths
 }
 
 func loadConfig(mode packages.LoadMode, dir, target string, build buildFlags) *packages.Config {
-	goos, goarch, _ := strings.Cut(target, "/")
 	return &packages.Config{
 		Mode: mode,
 		Dir:  dir,
-		Env:  append(os.Environ(), "CGO_ENABLED=0", "GOFLAGS="+build.String(), "GOOS="+goos, "GOARCH="+goarch),
+		Env:  goEnvironment(target, build),
 	}
 }
 
