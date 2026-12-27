@@ -1,1 +1,2 @@
 crash_reports_for_nil_pointers_and_stack_overflows: windows | #728 #729 | a stack overflow ends without Go's report, and a nil pointer without its signal line
+nans_from_arithmetic_on_constants: amd64 | #771 | a NaN made from constants is positive, because rustc works it out while compiling
