@@ -495,12 +495,24 @@ impl Drop for Call {
 pub struct Defers {
     local: &'static crate::sched::Local,
     first: UnsafeCell<std::mem::MaybeUninit<Call>>,
-    more: RefCell<Vec<Call>>,
-    range: Cell<Option<RangeDefers>>,
+    several: UnsafeCell<std::mem::MaybeUninit<Several>>,
     outer: *const Defers,
     depth: usize,
-    has_first: Cell<bool>,
+    holds: Cell<Holds>,
     landing: Landing,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Holds {
+    Nothing,
+    First,
+    Several,
+}
+
+#[derive(Default)]
+struct Several {
+    calls: RefCell<Vec<Call>>,
+    range: Cell<Option<RangeDefers>>,
 }
 
 enum Left {
@@ -513,7 +525,7 @@ impl Defers {
     #[inline]
     fn inside(local: &'static crate::sched::Local) -> Defers {
         let outer = local.defers.get();
-        Defers { local, first: UnsafeCell::new(std::mem::MaybeUninit::uninit()), has_first: Cell::new(false), more: RefCell::new(Vec::new()), range: Cell::new(None), outer, depth: depth_of(outer) + 1, landing: Landing::new() }
+        Defers { local, first: UnsafeCell::new(std::mem::MaybeUninit::uninit()), several: UnsafeCell::new(std::mem::MaybeUninit::uninit()), outer, depth: depth_of(outer) + 1, holds: Cell::new(Holds::Nothing), landing: Landing::new() }
     }
 
     #[inline]
@@ -528,47 +540,49 @@ impl Defers {
 
     #[inline]
     fn write(&self, callee: Option<&'static str>, f: impl FnOnce() + 'static) {
-        if self.has_first.get() {
-            return self.more.borrow_mut().push(Call::new(callee, f));
+        if self.holds.get() != Holds::Nothing {
+            return self.add(Call::new(callee, f));
         }
         Call::write(unsafe { &mut *self.first.get() }, callee, f);
-        self.has_first.set(true)
+        self.holds.set(Holds::First)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn add(&self, call: Call) {
+        self.several().calls.borrow_mut().push(call)
+    }
+
+    fn several(&self) -> &Several {
+        let several = unsafe { &mut *self.several.get() };
+        if self.holds.get() == Holds::Several {
+            return unsafe { several.assume_init_ref() };
+        }
+        let first = (self.holds.get() == Holds::First).then(|| unsafe { (*self.first.get()).assume_init_read() });
+        let several = several.write(Several { calls: RefCell::new(first.into_iter().collect()), range: Cell::new(None) });
+        self.holds.set(Holds::Several);
+        several
     }
 
     #[inline]
-    fn run_only(&self) -> bool {
-        if self.range.get().is_some() || !self.more.borrow().is_empty() {
-            return false;
-        }
-        if self.has_first.replace(false) {
-            self.local.pending.set(None);
-            self.local.armed.set(None);
-            let call = unsafe { (*self.first.get()).assume_init_mut() };
-            unsafe { (call.take)(call.captured.as_mut_ptr().cast(), true) }
-        }
-        true
-    }
-
-    fn add(&self, call: Call) {
-        if self.has_first.replace(true) {
-            self.more.borrow_mut().push(call)
-        } else {
-            unsafe { (*self.first.get()).write(call) };
-        }
+    unsafe fn run_first(&self) {
+        self.holds.set(Holds::Nothing);
+        let call = unsafe { (*self.first.get()).assume_init_mut() };
+        unsafe { (call.take)(call.captured.as_mut_ptr().cast(), true) }
     }
 
     fn pop(&self) -> Option<Call> {
-        if let Some(call) = self.range.get().and_then(RangeDefers::pop) {
-            return Some(call);
+        match self.holds.get() {
+            Holds::Nothing => None,
+            Holds::First => {
+                self.holds.set(Holds::Nothing);
+                Some(unsafe { (*self.first.get()).assume_init_read() })
+            }
+            Holds::Several => {
+                let several = self.several();
+                several.range.get().and_then(RangeDefers::pop).or_else(|| several.calls.borrow_mut().pop())
+            }
         }
-        if !self.has_first.get() {
-            return None;
-        }
-        let last = self.more.borrow_mut().pop();
-        last.or_else(|| {
-            self.has_first.set(false);
-            Some(unsafe { (*self.first.get()).assume_init_read() })
-        })
     }
 
     #[cold]
@@ -603,8 +617,10 @@ fn leave(landing: &Landing, f: impl FnOnce()) -> Left {
 impl Drop for Defers {
     #[inline]
     fn drop(&mut self) {
-        if self.has_first.get() {
-            unsafe { self.first.get_mut().assume_init_drop() }
+        match self.holds.get() {
+            Holds::Nothing => {}
+            Holds::First => unsafe { self.first.get_mut().assume_init_drop() },
+            Holds::Several => unsafe { self.several.get_mut().assume_init_drop() },
         }
     }
 }
@@ -760,7 +776,7 @@ impl RangeDefers {
     /// Moves the deferred calls to the function's list when the guard
     /// drops: when the range ends, also by a panic.
     pub fn flush_on_drop<'a>(&self, d: &'a Defers) -> FlushDefers<'a> {
-        d.range.set(Some(*self));
+        d.several().range.set(Some(*self));
         FlushDefers { from: *self, to: DeferTarget::Function(d) }
     }
 
@@ -786,8 +802,9 @@ impl Drop for FlushDefers<'_> {
         let calls = self.from.take();
         match &self.to {
             DeferTarget::Function(d) => {
-                d.range.set(None);
-                calls.into_iter().for_each(|call| d.add(call.0));
+                let several = d.several();
+                several.range.set(None);
+                several.calls.borrow_mut().extend(calls.into_iter().map(|call| call.0));
             }
             DeferTarget::Range(r) => {
                 let mut r = r.state();
@@ -801,17 +818,29 @@ impl Drop for FlushDefers<'_> {
 /// Runs a function's deferred calls as it returns normally.
 #[inline]
 pub fn run_defers(d: &Defers) {
-    if d.run_only() {
-        return;
-    }
-    if let Some(last) = d.pop() {
-        // A deferred call on a return recovers nothing.
-        d.local.pending.set(None);
-        d.local.armed.set(None);
-        last.run();
-        while let Some(call) = d.pop() {
-            call.run()
+    match d.holds.get() {
+        Holds::Nothing => {}
+        Holds::First => {
+            recover_nothing(d.local);
+            unsafe { d.run_first() }
         }
+        Holds::Several => run_several(d),
+    }
+}
+
+/// A deferred call on a return recovers nothing.
+#[inline]
+fn recover_nothing(local: &crate::sched::Local) {
+    local.pending.set(None);
+    local.armed.set(None);
+}
+
+#[cold]
+#[inline(never)]
+fn run_several(d: &Defers) {
+    recover_nothing(d.local);
+    while let Some(call) = d.pop() {
+        call.run()
     }
 }
 
