@@ -1,0 +1,46 @@
+name: Trial recoveries
+on:
+  push:
+    branches: [trial-recoveries]
+permissions:
+  contents: read
+jobs:
+  every-system:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest, windows-11-arm]
+    defaults:
+      run:
+        shell: bash
+    env:
+      FIXTURES: >-
+        XFAIL/deferred_calls_of_every_number_run
+        XFAIL/recoveries_return_to_every_kind_of_deferring_function
+        XFAIL/faults_are_recovered_by_every_kind_of_deferred_function
+        XFAIL/faults_are_recovered_in_every_place_they_happen
+        XFAIL/library_calls_are_left_by_panics_and_goexit
+        XFAIL/discarded_reads_fault
+        XFAIL/random_panics_and_recovers
+        XFAIL/deferred_calls_see_the_panics_beneath_them
+        XFAIL/recover_works_when_a_goroutine_changes_threads
+        XFAIL/deferred_literals_in_recursion_see_their_own_frames
+        XFAIL/returns_from_ranges_over_functions_set_results_first
+        XFAIL/runtime_panics_let_go_of_their_locks
+        XFAIL/printed_stacks_have_every_frame_go_prints
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+        id: setup
+      - name: Runtime tests in release
+        run: cd rt && cargo test --release
+      - name: Fixtures in debug
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: tools/rules_fixtures.sh $FIXTURES
+      - name: Fixtures in release
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        env:
+          RULES_PROFILE: release
+        run: tools/rules_fixtures.sh $FIXTURES
