@@ -22,6 +22,9 @@ pub mod godebug;
 pub mod iface;
 #[cfg(not(go_recovers_by_unwinding))]
 mod landing;
+#[cfg(go_recovers_by_unwinding)]
+#[path = "landing_by_unwinding.rs"]
+mod landing;
 mod labels;
 pub mod lines;
 pub mod map;
