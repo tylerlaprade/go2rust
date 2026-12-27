@@ -1,0 +1,60 @@
+Third-party notices for the fixtures
+
+These files contain code copied or adapted from the Go standard library and
+Go's own tests (https://go.dev), under the license below:
+
+    XFAIL/builtin_operands_from_one_call/main.go
+    XFAIL/embedded_local_aliases_name_their_types/main.go
+    XFAIL/functions_with_many_parameters/main.go
+    XFAIL/offsetof_generic_fields/main.go
+    XFAIL/select_leaves_other_queues_in_constant_time/main.go
+    XFAIL/types_made_by_reflect/main.go
+    XFAIL/unnamed_types_shared_by_packages/pkg1/pkg1.go
+    XFAIL/unnamed_types_shared_by_packages/pkg2/pkg2.go
+    case_table_lookup_with_named_arrays/main.go
+    case_table_lookup_with_named_arrays_goroutines/main.go
+    container_heap_from_source/main.go
+    defined_array_pointer_elements/main.go
+    external_simple/vendor/github.com/shopspring/decimal/decimal-go.go
+    external_simple/vendor/github.com/shopspring/decimal/rounding.go
+    fprintf_printer_writer_pattern/main.go
+    make_channel_capacity_out_of_range/main.go
+    named_type_over_named_basic/main.go
+    nil_receiver_method_on_reassigned_range_value/main.go
+    parallel_assignment_into_interfaces_and_receivers/main.go
+    stdlib_package_test_unicode_utf8_constants/main.go
+    switch_default_before_cases_with_fallthrough/main.go
+    switch_default_before_cases_with_fallthrough_goroutines/main.go
+    time_source_shapes/main.go
+    time_source_shapes_goroutines/main.go
+    unnamed_generic_interfaces_need_their_method_types/main.go
+    unsafe_float_bits/main.go
+    unsafe_float_bits_goroutines/main.go
+
+Copyright 2009 The Go Authors.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * Neither the name of Google LLC nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
