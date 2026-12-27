@@ -1,0 +1,3 @@
+20000 goroutines wait
+exit status 2
+fatal error: stack overflow
