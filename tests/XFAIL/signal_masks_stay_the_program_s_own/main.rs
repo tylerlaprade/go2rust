@@ -381,10 +381,13 @@ pub(crate) static onLinux: std::sync::LazyLock<std::sync::Arc<GoCell<Option<bool
 
 pub(crate) static signals: std::sync::LazyLock<std::sync::Arc<GoCell<Option<Vec<AnonymousStruct1>>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(GoCell::new(None)));
 
+pub(crate) static ignoredAtLaunch: std::sync::LazyLock<std::sync::Arc<GoCell<Option<u64>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(GoCell::new(None)));
+
 
 fn __go_init_globals() {
     *onLinux.lock().unwrap() = Some(false);
     *signals.lock().unwrap() = Some(Vec::nil());
+    *ignoredAtLaunch.lock().unwrap() = Some(0);
     *onLinux.lock().unwrap() = Some(true);
     {
         let mut __go_slice = Vec::<AnonymousStruct1>::with_capacity(27);
@@ -418,6 +421,17 @@ fn __go_init_globals() {
         let __go_slice = Vec::from(__go_slice.into_boxed_slice().into_vec());
         *signals.lock().unwrap() = Some(__go_slice);
     }
+    *ignoredAtLaunch.lock().unwrap() = Some({ let __f_holder = Arc::new(GoCell::new(Some(Arc::new(move || -> (u64) {
+    let mut mask: Arc<GoCell<Option<u64>>> = Arc::new(GoCell::new(Some(0)));
+
+        { let __range_holder = signals.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for s in __range_values.iter() {
+        let s = &s.__go_value_clone();
+        if signal::ignored({ let __go_arg = { let __selector_holder = s.sig.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }; __go_arg }) {
+        { let __rhs = bit(Arc::new(GoCell::new(Some({ let __selector_holder = s.sig.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned })))); let mut guard = mask.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() | __rhs); };
+    }
+    } }
+        return { let __v = (*mask.lock().unwrap().as_ref().unwrap()).clone(); __v };
+    }) as Arc<dyn Fn() -> (u64) + Send + Sync>))); let __f: Arc<dyn Fn() -> (u64) + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() });
 }
 
 
@@ -554,7 +568,7 @@ pub fn child(what: Arc<GoCell<Option<String>>>, blocks: Arc<GoCell<Option<String
         Arc::new(GoCell::new(Some("  ignores".to_string()))),
         Arc::new(GoCell::new(Some({ let __arg_holder = ignores.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))),
         Arc::new(GoCell::new(Some(Arc::new(move || -> Arc<GoCell<Option<String>>> {
-        names(Arc::new(GoCell::new(Some({ let __go_rhs_1 = Arc::new(GoCell::new(Some(bit(Arc::new(GoCell::new(Some(syscall::S_I_G_P_I_P_E))))))); let __go_binary_value = { let __tmp_x = ignored_closure_clone; let __tmp_y = { let __v = (*__go_rhs_1.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x & ! __tmp_y }; __go_binary_value }))))
+        names(Arc::new(GoCell::new(Some({ let __go_rhs_1 = Arc::new(GoCell::new(Some(({ let __tmp_x = bit(Arc::new(GoCell::new(Some(syscall::S_I_G_P_I_P_E)))); let __tmp_y = (*ignoredAtLaunch.lock().unwrap().as_ref().unwrap()); __tmp_x | __tmp_y })))); let __go_binary_value = { let __tmp_x = ignored_closure_clone; let __tmp_y = { let __v = (*__go_rhs_1.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x & ! __tmp_y }; __go_binary_value }))))
     }) as Arc<dyn Fn() -> Arc<GoCell<Option<String>>> + Send + Sync>)))
     );
     let ignored_closure_clone = ignored.clone(); linux(
@@ -995,6 +1009,7 @@ fn main() {
     );
     let mut c = GoChannel::<os_Signal>::new_buffered(100 as usize);
     signal::notify(c, ());
+    { let new_val = 0 as u64; *ignoredAtLaunch.lock().unwrap() = Some(new_val); };
     child(
         Arc::new(GoCell::new(Some("notify of everything".to_string()))),
         Arc::new(GoCell::new(Some("".to_string()))),
