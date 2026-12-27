@@ -58,3 +58,7 @@ pub fn memHash64AES(_k: u64, _h: Uintptr) -> Uintptr {
 fn no_aes() -> ! {
     super::fatal(&crate::string::GoString::lit("go2rust: a map's hash used AES instructions"))
 }
+
+pub fn errNilAssign() -> crate::go::error {
+    super::runtime::assignment_to_a_nil_map()
+}

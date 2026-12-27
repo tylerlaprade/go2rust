@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, AtomicI64, AtomicIsize, Ordering::{Relaxed, 
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use crate::abi::AbiType;
-use crate::iface::{GoHash, Iface, Type};
+use crate::iface::{GoHash, Iface, NonEmpty, Type};
 use crate::mem::{Ptr, UPtr, Zero};
 use crate::place::Place;
 use crate::string::GoString;
@@ -1098,4 +1098,27 @@ pub fn ReadMemStats(m: Ptr<MemStats>) {
         class.Size = size as u32;
     }
     m.store(ms);
+}
+
+fn error_of(message: Iface) -> crate::go::error {
+    crate::go::error(NonEmpty::of(message, <crate::go::error as crate::go::GoType>::go_type()))
+}
+
+pub fn overflowError() -> Ptr<crate::go::error> {
+    static SHARED: OnceLock<Ptr<crate::go::error>> = OnceLock::new();
+    *SHARED.get_or_init(|| Ptr::new(error_of(Iface::new(errorString(GoString::lit("integer overflow"))))))
+}
+
+pub fn divideError() -> Ptr<crate::go::error> {
+    static SHARED: OnceLock<Ptr<crate::go::error>> = OnceLock::new();
+    *SHARED.get_or_init(|| Ptr::new(error_of(Iface::new(errorString(GoString::lit("integer divide by zero"))))))
+}
+
+pub fn zeroVal() -> Ptr<[u8; 1024]> {
+    static SHARED: OnceLock<Ptr<[u8; 1024]>> = OnceLock::new();
+    *SHARED.get_or_init(Ptr::new_zero)
+}
+
+pub(crate) fn assignment_to_a_nil_map() -> crate::go::error {
+    error_of(Iface::new(plainError(GoString::lit("assignment to entry in nil map"))))
 }
