@@ -156,6 +156,14 @@ func TestCrateNamesAreReserved(t *testing.T) {
 	}
 }
 
+func TestCrateNamesAreIdentifiers(t *testing.T) {
+	for _, path := range []string{"git.sr.ht/~someone/kit", "example.com/c++/v2", "example.com/a_b-c"} {
+		if crate := CrateName(path); !token.IsIdentifier(crate) {
+			t.Errorf("the crate of %s is %s, which is not a name in Rust", path, crate)
+		}
+	}
+}
+
 func TestCratesOfPathsEndingInUnderscoresAreNotGoNames(t *testing.T) {
 	if crate := CrateName("example.com/kit_"); crate == ident("go_example_com_kit") {
 		t.Errorf("the crate of example.com/kit_ is %s, which is also the Go name go_example_com_kit", crate)
