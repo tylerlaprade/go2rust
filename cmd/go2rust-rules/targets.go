@@ -222,6 +222,21 @@ func writeCrates(translators []*translator, formatter formatterProgram) error {
 	for _, t := range translators {
 		all = append(all, t.target)
 	}
+	taken := map[string]bool{"gort": true}
+	for _, t := range translators {
+		for _, dir := range t.done {
+			if c := t.crates[dir]; c == nil || c.rootFile != "main.rs" {
+				taken[filepath.Base(dir)] = true
+			}
+		}
+	}
+	for _, t := range translators {
+		for dir, c := range t.crates {
+			if c.rootFile == "main.rs" {
+				c.name = programName(filepath.Base(dir), taken)
+			}
+		}
+	}
 	order := sortedPaths(dirs)
 	slices.SortStableFunc(order, func(a, b string) int { return cmp.Compare(written[a], written[b]) })
 	for _, dir := range order {
@@ -298,7 +313,7 @@ func writeCrate(dir, rt string, versions []*crate, targets, all []string, format
 			return err
 		}
 	}
-	return writeRust(dir, first.rootFile, files, lines, cargoToml(dir, rt, versions, targets), shapes, formatter, keys)
+	return writeRust(dir, first.name, first.rootFile, files, lines, cargoToml(dir, rt, versions, targets), shapes, formatter, keys)
 }
 
 func items(text string) []string {
