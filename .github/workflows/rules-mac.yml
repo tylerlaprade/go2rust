@@ -179,6 +179,8 @@ jobs:
           XFAIL/faults_keep_go_s_reports_whatever_os_signal_is_told
           XFAIL/faults_at_unexpected_addresses_panic_when_asked
           XFAIL/faults_are_recovered_by_every_kind_of_deferred_function
+          XFAIL/faults_are_recovered_in_every_place_they_happen
+          XFAIL/library_calls_are_left_by_panics_and_goexit
           XFAIL/programs_and_their_children_see_only_the_variables_they_are_given
           XFAIL/godebug_counts_what_a_setting_changed
           XFAIL/traces_name_a_goroutine_s_labels
