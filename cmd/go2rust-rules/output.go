@@ -483,10 +483,15 @@ func (o *outputTree) finish() error {
 	if err := install(manifest, append(root, o.workspace()...)); err != nil {
 		return err
 	}
+	version, err := goOutput(o.module.dir, "env", "GOVERSION")
+	if err != nil {
+		return err
+	}
 	for name, content := range map[string][]byte{
-		".gitignore":                []byte("/target/\n"),
-		".gitattributes":            []byte("* -text\n"),
-		libraryDir + "/std/LICENSE": goLicense,
+		libraryDir + "/gort/go-version": []byte(version + "\n"),
+		".gitignore":                    []byte("/target/\n"),
+		".gitattributes":                []byte("* -text\n"),
+		libraryDir + "/std/LICENSE":     goLicense,
 	} {
 		if err := writeBelow(o.top, name, content); err != nil {
 			return err

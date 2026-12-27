@@ -131,8 +131,13 @@ func TestAMovedOutputBuildsAlone(t *testing.T) {
 	if err := os.RemoveAll(saved); err != nil {
 		t.Fatal(err)
 	}
+	goTool, err := exec.LookPath("go")
+	if err != nil {
+		t.Fatal(err)
+	}
 	build := exec.Command("cargo", "build", "--quiet", "--target-dir", "target")
 	build.Dir = moved
+	build.Env = append(os.Environ(), "GO2RUST_TEST_GO="+goTool, "GOTOOLCHAIN=", "PATH="+standInFor(t, "go"))
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("cargo build: %v\n%s", err, out)
 	}
@@ -147,6 +152,35 @@ func TestAMovedOutputBuildsAlone(t *testing.T) {
 		if err != nil || string(got) != string(want) {
 			t.Errorf("%s printed %q (%v), Go %q", name, got, err, want)
 		}
+	}
+
+	older := t.TempDir()
+	for name, text := range map[string]string{"VERSION": "go1.24.0\n", "src/sync/waitgroup.go": "package sync\n\ntype WaitGroup struct{}\n"} {
+		if err := writeBelow(older, name, []byte(text)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	again := exec.Command("cargo", "build", "--quiet", "--target-dir", "target", "--bin", "demo")
+	again.Dir = moved
+	again.Env = append(build.Env, "GO2RUST_TEST_ONLY_GO="+older, "GOROOT="+older)
+	if out, err := again.CombinedOutput(); err != nil {
+		t.Fatalf("cargo build where the only Go is older: %v, printed\n%s", err, out)
+	}
+	root, err := exec.Command("go", "env", "GOROOT").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	native := exec.Command("go", "run", "./examples/demo")
+	native.Dir = src
+	want, err := native.CombinedOutput()
+	if err != nil {
+		t.Fatal(err)
+	}
+	demo := exec.Command(filepath.Join(moved, "target", "debug", "demo"))
+	demo.Env = append(os.Environ(), "GOROOT=")
+	got, err := demo.CombinedOutput()
+	if unknown := strings.Replace(string(want), strings.TrimSpace(string(root)), "", 1); err != nil || string(got) != unknown {
+		t.Errorf("built where the only Go is older, demo printed %q (%v), want %q", got, err, unknown)
 	}
 }
 
