@@ -125,7 +125,7 @@ func TestMainNamesTheSettingsOfEachSystem(t *testing.T) {
 		"elsewhere.go": "//go:build !linux\n\n//go:debug default=go1.20\npackage main\n",
 	})
 	out := filepath.Join(dir, "out")
-	if err := run(dir, out, "", filepath.Join(dir, "cache"), []string{"darwin/arm64", "linux/amd64"}); err != nil {
+	if err := run(dir, out, "", filepath.Join(dir, "cache"), []string{"darwin/arm64", "linux/amd64"}, true); err != nil {
 		t.Fatal(err)
 	}
 	text, err := os.ReadFile(filepath.Join(out, "main.rs"))

@@ -6,6 +6,7 @@ import (
 	"go/constant"
 	"go/token"
 	"go/types"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -453,10 +454,34 @@ func (e *Emitter) nativeFunc(d *ast.FuncDecl) string {
 	if body := trampolineBody(d); body != "" {
 		return fmt.Sprintf("%s {\n%s}\n\n", head, body)
 	}
+	if d.Doc != nil && slices.ContainsFunc(d.Doc.List, func(c *ast.Comment) bool { return c.Text == WithoutABody }) {
+		return fmt.Sprintf("%s {\n    unreachable!(%q)\n}\n\n", head, e.pkg.Path()+"."+d.Name.Name+" has no Go body")
+	}
+	if native := runtimeFunction(d); native != "" {
+		return fmt.Sprintf("%s {\n    gort::native::%s(%s)\n}\n\n", head, native, strings.Join(args, ", "))
+	}
 	if call := e.linkedCall(d, args); call != "" {
 		return fmt.Sprintf("%s {\n    %s\n}\n\n", head, call)
 	}
-	return fmt.Sprintf("%s {\n    gort::native::%s::%s(%s)\n}\n\n", head, nativeModule(e.pkg.Path()), functionIdent(d), strings.Join(args, ", "))
+	return fmt.Sprintf("%s {\n    gort::native::%s::%s(%s)\n}\n\n", head, NativeModule(e.pkg.Path()), functionIdent(d), strings.Join(args, ", "))
+}
+
+const (
+	RuntimeFunction = "//go2rust:runtime "
+	WithoutABody    = "//go2rust:without-a-body"
+)
+
+func runtimeFunction(d *ast.FuncDecl) string {
+	if d.Doc == nil {
+		return ""
+	}
+	for _, c := range d.Doc.List {
+		if function, ok := strings.CutPrefix(c.Text, RuntimeFunction); ok {
+			dot := strings.LastIndex(function, ".")
+			return NativeModule(function[:dot]) + "::" + ident(function[dot+1:])
+		}
+	}
+	return ""
 }
 
 func trampolineBody(d *ast.FuncDecl) string {
@@ -468,9 +493,26 @@ func trampolineBody(d *ast.FuncDecl) string {
 		if !strings.HasPrefix(c.Text, "//go:cgo_import_dynamic ") || len(f) != 3 || f[0]+"_trampoline" != d.Name.Name {
 			continue
 		}
-		return fmt.Sprintf("    %s\n    extern \"C\" {\n        %s\n        static %s: u8;\n    }\n    gort::trampoline(&raw const %s)\n", linkAttribute(strings.Trim(f[2], `"`)), linkName(f[1]), f[0], f[0])
+		return fmt.Sprintf("%s    gort::trampoline(&raw const %s)\n", importedSymbol(f), f[0])
 	}
 	return ""
+}
+
+func importedSymbol(f []string) string {
+	return fmt.Sprintf("    %s\n    extern \"C\" {\n        %s\n        static %s: u8;\n    }\n", linkAttribute(strings.Trim(f[2], `"`)), linkName(f[1]), f[0])
+}
+
+func importedAddress(s *ast.ValueSpec, name string) (string, bool) {
+	if s.Doc == nil {
+		return "", false
+	}
+	for _, c := range s.Doc.List {
+		rest, ok := strings.CutPrefix(c.Text, "//go:cgo_import_dynamic ")
+		if f := strings.Fields(rest); ok && len(f) == 3 && f[0]+"_trampoline_addr" == name {
+			return fmt.Sprintf("{\n%s    (&raw const %s).addr()\n    }", importedSymbol(f), f[0]), true
+		}
+	}
+	return "", false
 }
 
 func linkName(symbol string) string {
@@ -595,9 +637,9 @@ func (e *Emitter) linkedResults(call string, from, to *types.Tuple) string {
 	return fmt.Sprintf("let (%s) = %s;\n    (%s)", strings.Join(names, ", "), call, strings.Join(values, ", "))
 }
 
-// nativeModule is the runtime module of a package's natives.
-func nativeModule(path string) string {
-	return strings.NewReplacer("/", "_", ".", "_").Replace(path)
+// NativeModule is the runtime module of a package's natives.
+func NativeModule(path string) string {
+	return strings.NewReplacer("/", "_", ".", "_", "-", "_").Replace(path)
 }
 
 // ---- Declarations of types, variables and constants (3.1).
@@ -1243,12 +1285,14 @@ func (e *Emitter) globalVarSpec(s *ast.ValueSpec, d *ast.GenDecl) string {
 		}
 		if value := importedPointer(s, v); value != "" {
 			init = value
+		} else if address, ok := importedAddress(s, n.Name); ok {
+			init = "Ptr::new(" + e.wrap(address, v.Type()) + ")"
 		}
 		if value := e.linkedVariable(s, v); value != "" {
 			init = value
 		}
 		if runtimeVariable(v) {
-			init = fmt.Sprintf("Ptr::new(gort::native::%s::%s())", nativeModule(e.pkg.Path()), ident(n.Name))
+			init = fmt.Sprintf("Ptr::new(gort::native::%s::%s())", NativeModule(e.pkg.Path()), ident(n.Name))
 		}
 		fmt.Fprintf(&b, "pub fn %s() -> Ptr<%s> {\n    static V: std::sync::OnceLock<Ptr<%s>> = std::sync::OnceLock::new();\n    *V.get_or_init(|| %s)\n}\n", ident(n.Name), t, t, init)
 	}
@@ -1358,7 +1402,7 @@ func (e *Emitter) linkedVariable(s *ast.ValueSpec, v *types.Var) string {
 		path, name := target[:slash+1+dot], target[slash+1+dot+1:]
 		held := "gort::go::reshape::<Ptr<" + e.rustType(v.Type()) + ">, _>"
 		if NativePackage(path) {
-			return fmt.Sprintf("%s(gort::native::%s::%s())", held, nativeModule(path), ident(name))
+			return fmt.Sprintf("%s(gort::native::%s::%s())", held, NativeModule(path), ident(name))
 		}
 		for _, imported := range e.pkg.Imports() {
 			if linked, ok := imported.Scope().Lookup(name).(*types.Var); ok && imported.Path() == path {

@@ -28,14 +28,14 @@ func reuseProgram(t *testing.T, program string) string {
 
 func translateForLinux(t *testing.T, cache, program string) {
 	t.Helper()
-	if err := run(reuseProgram(t, program), filepath.Join(t.TempDir(), "out"), "", cache, forLinux); err != nil {
+	if err := run(reuseProgram(t, program), filepath.Join(t.TempDir(), "out"), "", cache, forLinux, true); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func reusedForLinux(t *testing.T, cache, program string) map[string]bool {
 	t.Helper()
-	translators, _, err := planForTargets(reuseProgram(t, program), "", cache, forLinux)
+	translators, _, err := planForTargets(reuseProgram(t, program), "", cache, forLinux, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestRelativeCacheIsResolvedFromTheCaller(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Chdir(t.TempDir())
-	if err := run(src, "out", rt, "cache", forLinux); err != nil {
+	if err := run(src, "out", rt, "cache", forLinux, true); err != nil {
 		t.Fatal(err)
 	}
 	dir, _ := utf8Crate(t, "cache")
@@ -306,7 +306,7 @@ func TestALineTableIsMadeAgainWhenOnlyTheTableChanges(t *testing.T) {
 
 func TestTheTranslationPlanIsWhatIsTranslated(t *testing.T) {
 	for _, program := range []string{"one", "two"} {
-		translators, _, err := planForTargets(reuseProgram(t, program), "", filepath.Join(t.TempDir(), "cache"), everyTarget)
+		translators, _, err := planForTargets(reuseProgram(t, program), "", filepath.Join(t.TempDir(), "cache"), everyTarget, true)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -341,7 +341,7 @@ func TestTheTranslationPlanIsWhatIsTranslated(t *testing.T) {
 }
 
 func TestOnlyTheTargetBeingTranslatedIsLoaded(t *testing.T) {
-	translators, _, err := planForTargets(reuseProgram(t, "two"), "", filepath.Join(t.TempDir(), "cache"), everyTarget)
+	translators, _, err := planForTargets(reuseProgram(t, "two"), "", filepath.Join(t.TempDir(), "cache"), everyTarget, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -369,7 +369,7 @@ func TestOnlyTheTargetBeingTranslatedIsLoaded(t *testing.T) {
 func TestACrateFoundCurrentIsNotSkippedWhenItsSourcesAreNotTheListedOnes(t *testing.T) {
 	cache := filepath.Join(t.TempDir(), "cache")
 	translateForLinux(t, cache, "one")
-	translators, _, err := planForTargets(reuseProgram(t, "one"), "", cache, forLinux)
+	translators, _, err := planForTargets(reuseProgram(t, "one"), "", cache, forLinux, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -468,7 +468,7 @@ func TestAPackageKeyFollowsItsFilesImportsAndPushedFunctions(t *testing.T) {
 		t.Fatal(err)
 	}
 	planning := &translator{target: "linux/amd64", cache: t.TempDir()}
-	pkgs, err := load(packages.LoadAllSyntax|packages.NeedModule, src, "linux/amd64", parseBuildFlags(""), nil, &planning.parsed)
+	pkgs, err := load(packages.LoadAllSyntax|packages.NeedModule, src, "linux/amd64", parseBuildFlags(""), nil, nil, &planning.parsed)
 	if err != nil || packages.PrintErrors(pkgs) > 0 {
 		t.Fatalf("loading %s: %v", src, err)
 	}

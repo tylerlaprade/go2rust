@@ -38,6 +38,7 @@ func main() {
 	rt := flag.String("runtime", "", "the gort runtime crate (default: rt/ in this repository)")
 	cache := flag.String("cache", "", "where translated standard library crates are kept (default: $XDG_CACHE_HOME/go2rust-rules)")
 	covered := flag.String("targets", "", "the systems and processors the Rust is for, as GOOS/GOARCH,... (default: every supported one the Go program compiles for)")
+	plain := flag.Bool(plainGo, true, "where a package has functions in assembly, translate the Go version it builds with the tag "+plainGo)
 	flag.Parse()
 	if flag.NArg() != 2 {
 		fmt.Fprintln(os.Stderr, "usage: go2rust-rules [-runtime dir] [-cache dir] [-targets list] <package dir> <output dir>")
@@ -47,22 +48,23 @@ func main() {
 	if *covered != "" {
 		targets = strings.Split(*covered, ",")
 	}
-	if err := run(flag.Arg(0), flag.Arg(1), *rt, *cache, targets); err != nil {
+	if err := run(flag.Arg(0), flag.Arg(1), *rt, *cache, targets, *plain); err != nil {
 		fmt.Fprintln(os.Stderr, "go2rust-rules:", err)
 		os.Exit(1)
 	}
 }
 
-func run(srcDir, outDir, rtDir, cacheDir string, named []string) error {
+func run(srcDir, outDir, rtDir, cacheDir string, named []string, allowPlainGo bool) error {
 	targets := named
 	if len(named) == 0 {
 		targets = everyTarget
 	}
 	var leftOut []*notCompiled
 	for {
-		translators, formatter, err := translateFor(srcDir, outDir, rtDir, cacheDir, targets)
+		translators, formatter, err := translateFor(srcDir, outDir, rtDir, cacheDir, targets, allowPlainGo)
 		if err == nil {
 			reportLeftOut(leftOut)
+			reportPlainGo(translators)
 			reportUncovered(translators, translators[0].build.tags)
 			return writeCrates(translators, formatter)
 		}
@@ -85,8 +87,8 @@ func run(srcDir, outDir, rtDir, cacheDir string, named []string) error {
 	}
 }
 
-func translateFor(srcDir, outDir, rtDir, cacheDir string, targets []string) ([]*translator, formatterProgram, error) {
-	translators, formatter, err := planForTargets(srcDir, rtDir, cacheDir, targets)
+func translateFor(srcDir, outDir, rtDir, cacheDir string, targets []string, allowPlainGo bool) ([]*translator, formatterProgram, error) {
+	translators, formatter, err := planForTargets(srcDir, rtDir, cacheDir, targets, allowPlainGo)
 	if err != nil {
 		return nil, formatter, err
 	}
@@ -99,7 +101,7 @@ func translateFor(srcDir, outDir, rtDir, cacheDir string, targets []string) ([]*
 	return translators, formatter, err
 }
 
-func planForTargets(srcDir, rtDir, cacheDir string, targets []string) ([]*translator, formatterProgram, error) {
+func planForTargets(srcDir, rtDir, cacheDir string, targets []string, allowPlainGo bool) ([]*translator, formatterProgram, error) {
 	formatter := rustFormatter()
 	executable, err := translatorHash()
 	if err != nil {
@@ -139,27 +141,27 @@ func planForTargets(srcDir, rtDir, cacheDir string, targets []string) ([]*transl
 	if err != nil {
 		return nil, formatter, err
 	}
-	extra, graphs, err := sharedPackages(srcDir, build, sortedPaths(adapters), targets)
+	graphs, err := sharedPackages(srcDir, rtDir, build, sortedPaths(adapters), targets, allowPlainGo)
 	if err != nil {
 		return nil, formatter, err
 	}
 	listed := &listing{fset: token.NewFileSet()}
 	translators := make([]*translator, len(targets))
 	err = forEach(targets, func(i int, target string) error {
-		translators[i] = &translator{target: target, rt: rtDir, cache: cacheFor(cacheDir, targets, build), build: build, done: map[string]string{}, crates: map[string]*crate{}, adapters: adapters, settings: settings, srcDir: srcDir, extra: extra[i], inlineBudget: inlineBudget}
-		return translators[i].plan(graphs[i], listed)
+		translators[i] = &translator{target: target, rt: rtDir, cache: cacheFor(cacheDir, targets, build), build: graphs[i].build, done: map[string]string{}, crates: map[string]*crate{}, adapters: adapters, settings: settings, srcDir: srcDir, extra: graphs[i].extra, swapped: graphs[i].swapped, plainGo: graphs[i].plainGo, otherProcessors: graphs[i].otherProcessors, inlineBudget: inlineBudget}
+		return translators[i].plan(graphs[i].roots, listed)
 	})
 	return translators, formatter, err
 }
 
 func (t *translator) load() error {
 	extra := t.extra
-	pkgs, err := load(packages.LoadAllSyntax|packages.NeedModule, t.srcDir, t.target, t.build, slices.Concat(sortedPaths(t.adapters), extra), &t.parsed)
+	pkgs, err := load(packages.LoadAllSyntax|packages.NeedModule, t.srcDir, t.target, t.build, t.swapped, slices.Concat(sortedPaths(t.adapters), extra), &t.parsed)
 	if err != nil {
 		return err
 	}
 	if err := compileErrors(pkgs, t.target); err != nil {
-		return err
+		return t.withoutReplacingAssembly(err)
 	}
 	if err := importLinked(pkgs); err != nil {
 		return err
@@ -174,10 +176,34 @@ func (t *translator) load() error {
 	})
 	t.infos = map[*types.Package]*types.Info{}
 	packages.Visit(slices.Concat(pkgs, t.shared), nil, func(p *packages.Package) { t.infos[p.Types] = p.TypesInfo })
+	if t.unwritten, err = t.missingFromTheRuntime(slices.Concat(pkgs, t.shared)); err != nil {
+		return err
+	}
 	t.ownFiles(pkgs)
 	t.roots = pkgs
 	t.read = t.crateKeys(slices.Concat(pkgs, t.shared), t.pushed, t.parsedSource)
 	return nil
+}
+
+func (t *translator) withoutReplacingAssembly(failed error) error {
+	replaced := append(slices.Clone(t.plainGo), t.otherProcessors...)
+	if len(replaced) == 0 {
+		return failed
+	}
+	build, err := buildFlagsIn(t.srcDir)
+	if err != nil {
+		return err
+	}
+	pkgs, err := load(packages.LoadAllSyntax|packages.NeedModule, t.srcDir, t.target, build, nil, sortedPaths(t.adapters), &sync.Map{})
+	if err != nil {
+		return err
+	}
+	if err := compileErrors(pkgs, t.target); err != nil {
+		return err
+	}
+	var broken *notCompiled
+	errors.As(failed, &broken)
+	return fmt.Errorf("the Go that replaces the assembly of %s does not compile for %s: %s", strings.Join(replaced, ", "), t.target, strings.Join(broken.errs, "\n"))
 }
 
 func (t *translator) program(outDir string) error {
@@ -272,21 +298,24 @@ type translator struct {
 	done map[string]string
 	// pushed are functions packages implement for others (see
 	// pushedLinknames).
-	pushed         map[string]string
-	adapters       map[string]string
-	runtimeSources []*packages.Package
-	translated     map[string]bool
-	excluded       map[string]bool
-	roots, shared  []*packages.Package
-	settings       string
-	srcDir         string
-	build          buildFlags
-	extra          []string
-	planned, read  map[string]string
-	current        map[string]bool
-	parsed         sync.Map
-	infos          map[*types.Package]*types.Info
-	inlineBudget   int
+	pushed                   map[string]string
+	adapters                 map[string]string
+	runtimeSources           []*packages.Package
+	translated               map[string]bool
+	excluded                 map[string]bool
+	roots, shared            []*packages.Package
+	settings                 string
+	srcDir                   string
+	build                    buildFlags
+	extra                    []string
+	swapped                  swappedFiles
+	otherProcessors, plainGo []string
+	unwritten                map[string]bool
+	planned, read            map[string]string
+	current                  map[string]bool
+	parsed                   sync.Map
+	infos                    map[*types.Package]*types.Info
+	inlineBudget             int
 }
 
 // pushedLinknames are the functions a package implements for another
@@ -331,47 +360,29 @@ func pushedLinknames(pkgs []*packages.Package) map[string]string {
 
 // pullPushed writes, on each function a package declares without a body,
 // the directive that names its implementation: one elsewhere in its
-// file, or one another package pushes to it, as if the package pulled
+// package, or one another package pushes to it, as if the package pulled
 // the function. The rules then call the implementation
 // (translation_rules.md 4.5).
-func (t *translator) pullPushed(p *packages.Package) {
-	linknames := map[string]string{}
-	for _, f := range p.Syntax {
-		for _, cg := range f.Comments {
-			for _, c := range cg.List {
-				if fields, ok := rules.Linkname(c.Text); ok && len(fields) == 2 {
-					linknames[fields[0]] = c.Text
-				}
-			}
-		}
+func (t *translator) pullPushed(p *packages.Package) error {
+	inAssembly, err := assemblyOf(p)
+	if err != nil {
+		return err
 	}
+	from := directivesOf(p)
 	for _, f := range p.Syntax {
-		// The file's directives, which need not be next to the
-		// function: net/http's badServeHTTP has a comment between.
-		imports := map[string]string{}
-		for _, cg := range f.Comments {
-			for _, c := range cg.List {
-				if fields, ok := directive(c.Text, cgoImport); ok && len(fields) == 3 {
-					if local, ok := strings.CutPrefix(fields[0], p.Name+"."); ok {
-						imports[local] = c.Text
-					} else {
-						imports[fields[0]+"_trampoline"] = c.Text
-					}
-				}
-			}
-		}
+		inAssembly.giveAddresses(f, from.imports)
 		for _, d := range f.Decls {
 			if decl, ok := d.(*ast.GenDecl); ok && decl.Tok == token.VAR {
 				for _, spec := range decl.Specs {
 					v := spec.(*ast.ValueSpec)
 					for _, n := range v.Names {
-						if text, ok := imports[n.Name]; ok {
+						if text, ok := from.imports[n.Name]; ok {
 							if v.Doc == nil {
 								v.Doc = &ast.CommentGroup{}
 							}
 							v.Doc.List = append(v.Doc.List, &ast.Comment{Slash: n.Pos(), Text: text})
 						}
-						if text, ok := linknames[n.Name]; ok && len(v.Values) == 0 {
+						if text, ok := from.linknames[n.Name]; ok && len(v.Values) == 0 && !t.unwritten[p.PkgPath+"."+n.Name] {
 							if v.Doc == nil {
 								v.Doc = &ast.CommentGroup{}
 							}
@@ -381,27 +392,71 @@ func (t *translator) pullPushed(p *packages.Package) {
 				}
 			}
 			fd, ok := d.(*ast.FuncDecl)
-			if !ok || fd.Recv != nil || fd.Body != nil || t.hasLinkname(p, fd) {
+			if !ok || fd.Recv != nil || fd.Body != nil {
 				continue
 			}
-			name := fd.Name.Name
-			text, ok := imports[name]
-			if !ok {
-				impl, pushed := t.pushed[p.PkgPath+"."+name]
-				text, ok = linkname+name+" "+impl, pushed
+			text := t.implementation(p, inAssembly, from, fd)
+			if t.unwritten[p.PkgPath+"."+fd.Name.Name] {
+				text = rules.WithoutABody
 			}
-			if !ok {
-				text, ok = linknames[name]
+			if text != "" {
+				addDirective(&fd.Doc, fd, text)
 			}
-			if !ok {
-				continue
-			}
-			if fd.Doc == nil {
-				fd.Doc = &ast.CommentGroup{}
-			}
-			fd.Doc.List = append(fd.Doc.List, &ast.Comment{Slash: fd.Pos(), Text: text})
 		}
 	}
+	return nil
+}
+
+type packageDirectives struct {
+	linknames, imports map[string]string
+}
+
+func directivesOf(p *packages.Package) packageDirectives {
+	from := packageDirectives{linknames: map[string]string{}, imports: map[string]string{}}
+	for _, f := range p.Syntax {
+		for _, cg := range f.Comments {
+			for _, c := range cg.List {
+				if fields, ok := rules.Linkname(c.Text); ok && len(fields) == 2 {
+					from.linknames[fields[0]] = c.Text
+				}
+				if fields, ok := directive(c.Text, cgoImport); ok && len(fields) == 3 {
+					if local, ok := strings.CutPrefix(fields[0], p.Name+"."); ok {
+						from.imports[local] = c.Text
+					} else {
+						from.imports[fields[0]+"_trampoline"] = c.Text
+					}
+				}
+			}
+		}
+	}
+	return from
+}
+
+func (t *translator) implementation(p *packages.Package, inAssembly assembly, from packageDirectives, fd *ast.FuncDecl) string {
+	name := fd.Name.Name
+	behind := inAssembly.goFunctionBehind(name, p.PkgPath)
+	if fields, linked := rules.Linkname(from.linknames[name]); linked {
+		behind = fields[1]
+	}
+	if native := nativeOfTheRuntime(p, behind); native != "" {
+		return rules.RuntimeFunction + native
+	}
+	if t.hasLinkname(p, fd) {
+		return ""
+	}
+	if text, ok := from.imports[name]; ok {
+		return text
+	}
+	if impl, ok := t.pushed[p.PkgPath+"."+name]; ok {
+		return linkname + name + " " + impl
+	}
+	if text, ok := from.linknames[name]; ok {
+		return text
+	}
+	if behind != "" {
+		return linkname + name + " " + behind
+	}
+	return ""
 }
 
 const (
@@ -470,7 +525,9 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	t.pullPushed(p)
+	if err := t.pullPushed(p); err != nil {
+		return "", err
+	}
 	if err := writeEmbeds(p, dir); err != nil {
 		return "", err
 	}

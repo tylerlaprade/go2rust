@@ -100,7 +100,7 @@ func TestSharedCratesDoNotDependOnTheProgram(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if err := run(filepath.Join(dir, "src"), filepath.Join(dir, "out"), "", filepath.Join(dir, "cache"), everyTarget); err != nil {
+		if err := run(filepath.Join(dir, "src"), filepath.Join(dir, "out"), "", filepath.Join(dir, "cache"), everyTarget, true); err != nil {
 			t.Fatal(err)
 		}
 		texts := map[string]string{}
@@ -161,7 +161,7 @@ func TestWindowsSourceForBothProcessors(t *testing.T) {
 		}
 	}
 	out := filepath.Join(dir, "out")
-	if err := run(dir, out, "../../rt", filepath.Join(dir, "cache"), everyTarget); err != nil {
+	if err := run(dir, out, "../../rt", filepath.Join(dir, "cache"), everyTarget, true); err != nil {
 		t.Fatal(err)
 	}
 	root, err := os.ReadFile(filepath.Join(out, "main.rs"))
@@ -211,7 +211,7 @@ func TestWindowsBuildConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	targets := []string{"windows/arm64", "windows/amd64"}
-	if err := run(src, out, "../../rt", cache, targets); err != nil {
+	if err := run(src, out, "../../rt", cache, targets, true); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(out, ".cargo", "config.toml")
@@ -229,7 +229,7 @@ func TestWindowsBuildConfig(t *testing.T) {
 	if err := os.WriteFile(path, custom, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := run(src, out, "../../rt", cache, targets); err != nil {
+	if err := run(src, out, "../../rt", cache, targets, true); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := os.ReadFile(path); err != nil || string(got) != string(custom) {

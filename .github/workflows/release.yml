@@ -109,6 +109,9 @@ jobs:
           XFAIL/godebug_counts_what_a_setting_changed
           XFAIL/traces_name_a_goroutine_s_labels
           XFAIL/godebug_settings_come_from_the_module
+          XFAIL/code_for_other_processors
+          XFAIL/functions_with_many_results
+          XFAIL/linked_runtime_functions
           XFAIL/signal_masks_stay_the_program_s_own
           XFAIL/locked_goroutines_stay_put
           goroutines_ready_at_once_all_run
@@ -154,6 +157,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rules-setup
+        id: setup
       - name: Programs under a processor limit count processors as Go's do
         run: tools/processor_limits.sh
 

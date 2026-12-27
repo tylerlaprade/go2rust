@@ -9,12 +9,12 @@ import (
 
 func TestTheUsersTagsJoinTheTranslators(t *testing.T) {
 	for _, c := range []struct{ goflags, want string }{
-		{"", "-tags=purego,math_big_pure_go"},
-		{"-tags=special\n", "-tags=purego,math_big_pure_go,special"},
-		{"--tags=b,a,b,purego -v", "-tags=purego,math_big_pure_go,a,b"},
-		{`'-tags=b a' "-ldflags=-s -w"`, "-tags=purego,math_big_pure_go,a,b"},
-		{"-tags=first -tags=last", "-tags=purego,math_big_pure_go,last"},
-		{`-mod=mod "-modfile=other mod/go.mod" -race`, `-tags=purego,math_big_pure_go -mod=mod "-modfile=other mod/go.mod"`},
+		{"", "-tags=purego"},
+		{"-tags=special\n", "-tags=purego,special"},
+		{"--tags=b,a,b,purego -v", "-tags=purego,a,b"},
+		{`'-tags=b a' "-ldflags=-s -w"`, "-tags=purego,a,b"},
+		{"-tags=first -tags=last", "-tags=purego,last"},
+		{`-mod=mod "-modfile=other mod/go.mod" -race`, `-tags=purego -mod=mod "-modfile=other mod/go.mod"`},
 	} {
 		if got := parseBuildFlags(c.goflags).String(); got != c.want {
 			t.Errorf("GOFLAGS=%s loads with %s, want %s", c.goflags, got, c.want)
@@ -50,7 +50,7 @@ func TestTagsFromGOFLAGSChooseTheFiles(t *testing.T) {
 	for goflags, want := range map[string]string{"": "without", "-tags=special": "with"} {
 		t.Setenv("GOFLAGS", goflags)
 		out := filepath.Join(t.TempDir(), "out")
-		if err := run(src, out, "", filepath.Join(t.TempDir(), "cache"), []string{"linux/amd64"}); err != nil {
+		if err := run(src, out, "", filepath.Join(t.TempDir(), "cache"), []string{"linux/amd64"}, true); err != nil {
 			t.Fatal(err)
 		}
 		files, _ := filepath.Glob(filepath.Join(out, "tag_*.rs"))

@@ -1088,38 +1088,66 @@ fn function_descriptor(id: TypeId, layout: &ValueLayout, ptr: Option<PtrTo>, par
     cache(id, t)
 }
 
-/// A function's single result in interfaces: none for `()`.
-fn result_ifaces<R: GoType>(r: R) -> Vec<Iface> {
-    if TypeId::of::<R>() == TypeId::of::<()>() {
-        Vec::new()
-    } else {
-        vec![Iface::new(r)]
+trait Results: 'static {
+    fn types() -> Vec<&'static Type>;
+    fn to_ifaces(self) -> Vec<Iface>;
+    fn from_ifaces(results: Vec<Iface>) -> Self;
+}
+
+impl<R: GoType> Results for R {
+    fn types() -> Vec<&'static Type> {
+        if TypeId::of::<R>() == TypeId::of::<()>() {
+            Vec::new()
+        } else {
+            vec![R::go_type()]
+        }
+    }
+
+    fn to_ifaces(self) -> Vec<Iface> {
+        if TypeId::of::<R>() == TypeId::of::<()>() {
+            Vec::new()
+        } else {
+            vec![Iface::new(self)]
+        }
+    }
+
+    fn from_ifaces(results: Vec<Iface>) -> R {
+        if TypeId::of::<R>() == TypeId::of::<()>() {
+            return Iface::new(()).assert::<R>();
+        }
+        R::from_arg(results.into_iter().next().expect("reflect: wrong return count from function created by MakeFunc"))
     }
 }
 
-/// A function's single result from interfaces, as MakeFunc's function
-/// returned them.
-fn result_from<R: GoType>(out: Vec<Iface>) -> R {
-    if TypeId::of::<R>() == TypeId::of::<()>() {
-        return Iface::new(()).assert::<R>();
-    }
-    R::from_arg(out.into_iter().next().expect("reflect: wrong return count from function created by MakeFunc"))
-}
+macro_rules! several_results {
+    ($first:ident) => {};
+    ($first:ident $($more:ident)+) => {
+        #[allow(non_snake_case)]
+        impl<$first: GoType, $($more: GoType),+> Results for ($first, $($more),+) {
+            fn types() -> Vec<&'static Type> {
+                vec![$first::go_type(), $($more::go_type()),+]
+            }
 
-/// A single result's descriptor; `()` is no result. (So `func() struct{}`
-/// is described as `func()`: the one Go result type that is `()`.)
-fn result_types<R: GoType>() -> Vec<&'static Type> {
-    if TypeId::of::<R>() == TypeId::of::<()>() {
-        Vec::new()
-    } else {
-        vec![R::go_type()]
-    }
+            fn to_ifaces(self) -> Vec<Iface> {
+                let ($first, $($more),+) = self;
+                vec![Iface::new($first), $(Iface::new($more)),+]
+            }
+
+            fn from_ifaces(results: Vec<Iface>) -> Self {
+                let mut results = results.into_iter();
+                let mut next = || results.next().expect("reflect: wrong return count from function created by MakeFunc");
+                ($first::from_arg(next()), $($more::from_arg(next())),+)
+            }
+        }
+        several_results!($($more)+);
+    };
 }
+several_results!(R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R13 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29 R30 R31 R32);
 
 macro_rules! func_go_types {
     ($($p:ident),*) => {
         #[allow(non_snake_case, unused_mut, unused_variables)]
-        impl<$($p: GoType,)* R: GoType> GoType for crate::func::Func<dyn Fn($($p),*) -> R + Send + Sync> {
+        impl<$($p: GoType,)* R: Results> GoType for crate::func::Func<dyn Fn($($p),*) -> R + Send + Sync> {
             fn go_type() -> &'static Type {
                 type F<$($p,)* R> = dyn Fn($($p),*) -> R + Send + Sync;
                 let ops = Ops::Func {
@@ -1127,46 +1155,12 @@ macro_rules! func_go_types {
                         // SAFETY: the caller's word is a function value of this type.
                         let f = unsafe { &*(f as *const crate::func::Func<F<$($p,)* R>>) };
                         let mut it = args.into_iter();
-                        result_ifaces::<R>((f.get())($(<$p as GoType>::from_arg(it.next().expect("reflect: too few arguments"))),*))
+                        R::to_ifaces((f.get())($(<$p as GoType>::from_arg(it.next().expect("reflect: too few arguments"))),*))
                     },
-                    make: |imp, frame| crate::mem::boxed(crate::func::Func::<F<$($p,)* R>>::framed(frame, move |$($p: $p),*| -> R { result_from::<R>(imp(vec![$($p.to_arg()),*])) })),
+                    make: |imp, frame| crate::mem::boxed(crate::func::Func::<F<$($p,)* R>>::framed(frame, move |$($p: $p),*| -> R { R::from_ifaces(imp(vec![$($p.to_arg()),*])) })),
                 };
                 let variadic = [false $(, <$p as GoType>::VARIADIC)*].last().copied().unwrap_or(false);
-                func_type::<F<$($p,)* R>>(vec![$($p::go_type()),*], variadic, result_types::<R>(), ops)
-            }
-        }
-        func_go_types!(@results [$($p),*] R1 R2);
-        func_go_types!(@results [$($p),*] R1 R2 R3);
-        func_go_types!(@results [$($p),*] R1 R2 R3 R4);
-        func_go_types!(@results [$($p),*] R1 R2 R3 R4 R5);
-        func_go_types!(@results [$($p),*] R1 R2 R3 R4 R5 R6);
-        func_go_types!(@results [$($p),*] R1 R2 R3 R4 R5 R6 R7);
-        func_go_types!(@results [$($p),*] R1 R2 R3 R4 R5 R6 R7 R8);
-        func_go_types!(@results [$($p),*] R1 R2 R3 R4 R5 R6 R7 R8 R9);
-        func_go_types!(@results [$($p),*] R1 R2 R3 R4 R5 R6 R7 R8 R9 R10);
-        func_go_types!(@results [$($p),*] R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R11);
-        func_go_types!(@results [$($p),*] R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R11 R12);
-    };
-    (@results [$($p:ident),*] $($r:ident)*) => {
-        #[allow(non_snake_case, unused_mut, unused_variables)]
-        impl<$($p: GoType,)* $($r: GoType),*> GoType for crate::func::Func<dyn Fn($($p),*) -> ($($r),*) + Send + Sync> {
-            fn go_type() -> &'static Type {
-                type F<$($p,)* $($r),*> = dyn Fn($($p),*) -> ($($r),*) + Send + Sync;
-                let ops = Ops::Func {
-                    call: |f, args| {
-                        // SAFETY: the caller's word is a function value of this type.
-                        let f = unsafe { &*(f as *const crate::func::Func<F<$($p,)* $($r),*>>) };
-                        let mut it = args.into_iter();
-                        let ($($r),*) = (f.get())($(<$p as GoType>::from_arg(it.next().expect("reflect: too few arguments"))),*);
-                        vec![$(Iface::new($r)),*]
-                    },
-                    make: |imp, frame| crate::mem::boxed(crate::func::Func::<F<$($p,)* $($r),*>>::framed(frame, move |$($p: $p),*| -> ($($r),*) {
-                        let mut out = imp(vec![$($p.to_arg()),*]).into_iter();
-                        ($(<$r as GoType>::from_arg(out.next().expect("reflect: wrong return count from function created by MakeFunc"))),*)
-                    })),
-                };
-                let variadic = [false $(, <$p as GoType>::VARIADIC)*].last().copied().unwrap_or(false);
-                func_type::<F<$($p,)* $($r),*>>(vec![$($p::go_type()),*], variadic, vec![$($r::go_type()),*], ops)
+                func_type::<F<$($p,)* R>>(vec![$($p::go_type()),*], variadic, R::types(), ops)
             }
         }
     };

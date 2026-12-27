@@ -40,7 +40,7 @@ func TestProgramBuildsWhateverItsFolderIsCalled(t *testing.T) {
 	}
 	for _, folder := range []string{"build", "examples", "go-cmp", "gort", "my shop+1"} {
 		out := filepath.Join(dir, folder)
-		if err := run(dir, out, "../../rt", filepath.Join(dir, "cache"), []string{runtime.GOOS + "/" + runtime.GOARCH}); err != nil {
+		if err := run(dir, out, "../../rt", filepath.Join(dir, "cache"), []string{runtime.GOOS + "/" + runtime.GOARCH}, true); err != nil {
 			t.Fatal(err)
 		}
 		cmd := exec.Command("cargo", "run", "--quiet", "--jobs", "2", "--target-dir", filepath.Join(dir, "target"))

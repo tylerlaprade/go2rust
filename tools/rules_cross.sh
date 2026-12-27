@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
-programs=(tests/hello_world cmd/go2rust-rules/testdata/files_processes_http cmd/go2rust-rules/testdata/system_only_files cmd/go2rust-rules/testdata/comments)
+programs=(tests/hello_world cmd/go2rust-rules/testdata/files_processes_http cmd/go2rust-rules/testdata/system_only_files cmd/go2rust-rules/testdata/assembly_that_only_jumps cmd/go2rust-rules/testdata/comments)
 usage="usage: rules_cross.sh translate <dir> | run <dir> | same <dir> <dir>"
 command=${1:?$usage}
 dir=${2:?$usage}

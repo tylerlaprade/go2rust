@@ -167,8 +167,8 @@ one place.
   arithmetic are a few thousand lines of ordinary Go that are easy to get
   subtly wrong by hand.
 - **`math` and `math/big` are source with hooks.** Their bodyless functions
-  are CPU accelerators with complete Go fallbacks. `-tags=math_big_pure_go`
-  removes every hook from `math/big`.
+  are CPU accelerators with complete Go fallbacks. The runtime has the six
+  loops of `math/big` as native code.
 
 ## Rules for native-tier code
 

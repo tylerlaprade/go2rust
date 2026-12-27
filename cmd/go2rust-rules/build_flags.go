@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-var translationTags = []string{"purego", "math_big_pure_go"}
+var translationTags = []string{"purego"}
 
 type buildFlags struct {
 	tags    []string
@@ -17,6 +17,13 @@ type buildFlags struct {
 
 func (b buildFlags) String() string {
 	return strings.Join(append([]string{"-tags=" + strings.Join(b.tags, ",")}, b.modules...), " ")
+}
+
+func (b buildFlags) with(tag string) buildFlags {
+	if slices.Contains(b.tags, tag) {
+		return b
+	}
+	return buildFlags{tags: append(slices.Clone(b.tags), tag), modules: b.modules}
 }
 
 func buildFlagsIn(srcDir string) (buildFlags, error) {

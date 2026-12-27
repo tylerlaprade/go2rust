@@ -9819,6 +9819,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/cleanups_run_after_collection"
 }
 
+@test "XFAIL: code_for_other_processors" {
+    run_xfail_test "tests/XFAIL/code_for_other_processors"
+}
+
 @test "XFAIL: collector_statistics_count_collections" {
     run_xfail_test "tests/XFAIL/collector_statistics_count_collections"
 }
@@ -10033,6 +10037,10 @@ run_xfail_test() {
 
 @test "XFAIL: functions_with_many_parameters" {
     run_xfail_test "tests/XFAIL/functions_with_many_parameters"
+}
+
+@test "XFAIL: functions_with_many_results" {
+    run_xfail_test "tests/XFAIL/functions_with_many_results"
 }
 
 @test "XFAIL: generic_closures_and_range_bodies_report_go_lines" {
@@ -10305,6 +10313,10 @@ run_xfail_test() {
 
 @test "XFAIL: large_zero_variables" {
     run_xfail_test "tests/XFAIL/large_zero_variables"
+}
+
+@test "XFAIL: linked_runtime_functions" {
+    run_xfail_test "tests/XFAIL/linked_runtime_functions"
 }
 
 @test "XFAIL: linked_variables" {
