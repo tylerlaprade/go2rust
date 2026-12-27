@@ -33,21 +33,40 @@ fn main() {
     if !lands || reports_skipped_drops || std::env::var_os("GO2RUST_RECOVER_BY_UNWINDING").is_some() {
         println!("cargo:rustc-cfg=go_recovers_by_unwinding");
     }
-    let out = Command::new("go").args(["env", "GOROOT", "GOVERSION"]).output();
-    let (root, version) = match out {
-        Ok(o) if o.status.success() => {
-            let text = String::from_utf8_lossy(&o.stdout).into_owned();
-            let mut lines = text.lines();
-            (lines.next().unwrap_or("").to_string(), lines.next().unwrap_or("").to_string())
-        }
-        _ => (String::new(), String::new()),
+    let translated_with = std::fs::read_to_string("go-version").ok().map(|version| version.trim().to_string());
+    if translated_with.is_some() {
+        println!("cargo:rerun-if-changed=go-version");
+    }
+    let found = match &translated_with {
+        Some(version) => toolchain(Command::new("go").env("GOTOOLCHAIN", release(version)).env("GOPROXY", "off"))
+            .filter(|(root, _)| is_release(root, version))
+            .or_else(|| toolchain(&mut Command::new("go")).filter(|(root, _)| is_release(root, version))),
+        None => toolchain(&mut Command::new("go")),
     };
+    let (root, installed) = found.unwrap_or_default();
+    let version = translated_with.unwrap_or(installed);
     println!("cargo:rustc-env=GO2RUST_GOROOT={root}");
     println!("cargo:rustc-env=GO2RUST_GOVERSION={version}");
     runtime_lines(&root);
     println!("cargo:rerun-if-env-changed=GOROOT");
     println!("cargo:rerun-if-env-changed=PATH");
     link_collector();
+}
+
+fn toolchain(go: &mut Command) -> Option<(String, String)> {
+    let out = go.args(["env", "GOROOT", "GOVERSION"]).output().ok().filter(|out| out.status.success())?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let mut lines = text.lines();
+    Some((lines.next()?.to_string(), lines.next()?.to_string()))
+}
+
+fn is_release(root: &str, version: &str) -> bool {
+    std::fs::read_to_string(Path::new(root).join("VERSION")).is_ok_and(|text| text.lines().next() == Some(release(version)))
+}
+
+fn release(version: &str) -> &str {
+    let experiments = ["-X:", " X:"].iter().filter_map(|mark| version.find(mark)).min();
+    &version[..experiments.unwrap_or(version.len())]
 }
 
 fn runtime_lines(root: &str) {
