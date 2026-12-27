@@ -9879,6 +9879,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/deferred_and_spawned_prints"
 }
 
+@test "XFAIL: deferred_calls_of_every_number_run" {
+    run_xfail_test "tests/XFAIL/deferred_calls_of_every_number_run"
+}
+
 @test "XFAIL: deferred_calls_report_the_closing_brace" {
     run_xfail_test "tests/XFAIL/deferred_calls_report_the_closing_brace"
 }
