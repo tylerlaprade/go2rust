@@ -92,16 +92,17 @@ var told = []struct {
 }
 
 var done = []struct {
-	name string
-	do   func(c chan os.Signal)
+	name   string
+	atOnce int
+	do     func(c chan os.Signal)
 }{
-	{"overflow", func(chan os.Signal) { overflow() }},
-	{"fault", func(chan os.Signal) { asked(); asked(); fault() }},
-	{"nil", func(chan os.Signal) { var p *int; fmt.Println(*p) }},
-	{"sent SIGSEGV", func(c chan os.Signal) { send(syscall.SIGSEGV); received(c, syscall.SIGSEGV) }},
-	{"sent SIGBUS", func(c chan os.Signal) { send(syscall.SIGBUS); received(c, syscall.SIGBUS) }},
-	{"collections", func(chan os.Signal) { collect(); fmt.Println("collected") }},
-	{"a child", func(chan os.Signal) {
+	{"overflow", 1, func(chan os.Signal) { overflow() }},
+	{"fault", 4, func(chan os.Signal) { asked(); asked(); fault() }},
+	{"nil", 4, func(chan os.Signal) { var p *int; fmt.Println(*p) }},
+	{"sent SIGSEGV", 4, func(c chan os.Signal) { send(syscall.SIGSEGV); received(c, syscall.SIGSEGV) }},
+	{"sent SIGBUS", 4, func(c chan os.Signal) { send(syscall.SIGBUS); received(c, syscall.SIGBUS) }},
+	{"collections", 4, func(chan os.Signal) { collect(); fmt.Println("collected") }},
+	{"a child", 4, func(chan os.Signal) {
 		out, err := exec.Command("/bin/sh", "-c", "kill -SEGV $$; echo survived").Output()
 		fmt.Print(string(out), strings.TrimSuffix(err.Error(), " (core dumped)"), "\n")
 	}},
@@ -208,9 +209,9 @@ func run(cmd *exec.Cmd) string {
 	return strings.TrimSpace(out.String() + first + "\n" + end)
 }
 
-func sideBySide(cmds []*exec.Cmd) []string {
+func sideBySide(atOnce int, cmds []*exec.Cmd) []string {
 	got := make([]string, len(cmds))
-	free := make(chan bool, 4)
+	free := make(chan bool, atOnce)
 	var all sync.WaitGroup
 	for i, cmd := range cmds {
 		free <- true
@@ -257,13 +258,14 @@ func main() {
 	signal.Reset()
 
 	reaches := runtime.GOOS == "linux"
-	var cmds []*exec.Cmd
+	var results []string
 	for _, d := range done {
+		var cmds []*exec.Cmd
 		for _, t := range told {
 			cmds = append(cmds, exec.Command(os.Args[0], t.name, d.name))
 		}
+		results = append(results, sideBySide(d.atOnce, cmds)...)
 	}
-	results := sideBySide(cmds)
 	for i, d := range done {
 		for j, t := range told {
 			got := results[i*len(told)+j]
@@ -285,7 +287,7 @@ func main() {
 	started := exec.Command("/bin/sh", "-c", `trap "" SEGV BUS; exec "$0" nothing "sent SIGSEGV"`, os.Args[0])
 	fmt.Printf("== started with the signals ignored\n%s\n", run(started))
 	if reaches {
-		results := sideBySide([]*exec.Cmd{exec.Command(os.Args[0], "crowded"), exec.Command(os.Args[0], "unasked")})
+		results := sideBySide(2, []*exec.Cmd{exec.Command(os.Args[0], "crowded"), exec.Command(os.Args[0], "unasked")})
 		if got := results[0]; got != "recovered 3000\nrecovered 3000\nrecovered 3000\nrecovered 3000\nreceived all three\n\nexit 0" {
 			fmt.Println(got)
 		}

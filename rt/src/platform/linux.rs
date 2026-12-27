@@ -334,6 +334,14 @@ pub(crate) fn nil_pointer_signal(_writes: bool) -> &'static str {
     "SIGSEGV: segmentation violation code=0x1"
 }
 
+pub(crate) fn address_space() -> usize {
+    let on_the_stack = 0u8;
+    let allowed = 1usize << (usize::BITS - (&raw const on_the_stack as usize).leading_zeros());
+    let mut limit = libc::rlimit { rlim_cur: libc::RLIM_INFINITY, rlim_max: libc::RLIM_INFINITY };
+    unsafe { libc::getrlimit(libc::RLIMIT_AS, &mut limit) };
+    allowed.min(limit.rlim_cur as usize)
+}
+
 pub(crate) fn counts_untouched_memory() -> bool {
     static COUNTS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *COUNTS.get_or_init(|| {

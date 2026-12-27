@@ -457,6 +457,7 @@ fn __go_init_globals() {
         let mut __go_slice = Vec::<AnonymousStruct2>::with_capacity(7);
         __go_slice.push(AnonymousStruct2 {
             name: Arc::new(GoCell::new(Some("overflow".to_string()))),
+            at_once: Arc::new(GoCell::new(Some(1))),
             r#do: Arc::new(GoCell::new(Some(Arc::new(move |_: GoChannel<os_Signal>| {
         overflow();
     }) as Arc<dyn Fn(GoChannel<os_Signal>) -> () + Send + Sync>))),
@@ -464,6 +465,7 @@ fn __go_init_globals() {
         });
         __go_slice.push(AnonymousStruct2 {
             name: Arc::new(GoCell::new(Some("fault".to_string()))),
+            at_once: Arc::new(GoCell::new(Some(4))),
             r#do: Arc::new(GoCell::new(Some(Arc::new(move |_: GoChannel<os_Signal>| {
         asked();
         asked();
@@ -473,6 +475,7 @@ fn __go_init_globals() {
         });
         __go_slice.push(AnonymousStruct2 {
             name: Arc::new(GoCell::new(Some("nil".to_string()))),
+            at_once: Arc::new(GoCell::new(Some(4))),
             r#do: Arc::new(GoCell::new(Some(Arc::new(move |_: GoChannel<os_Signal>| {
         let mut p: Arc<GoCell<Option<i64>>> = Arc::new(GoCell::new(None));
         println!("{}", format!("{}", { let __v = (*p.lock().unwrap().as_ref().unwrap()).clone(); __v }));
@@ -481,6 +484,7 @@ fn __go_init_globals() {
         });
         __go_slice.push(AnonymousStruct2 {
             name: Arc::new(GoCell::new(Some("sent SIGSEGV".to_string()))),
+            at_once: Arc::new(GoCell::new(Some(4))),
             r#do: Arc::new(GoCell::new(Some(Arc::new(move |c: GoChannel<os_Signal>| {
         send(Arc::new(GoCell::new(Some(syscall::S_I_G_S_E_G_V))));
         received(c.clone(), Arc::new(GoCell::new(Some(syscall::S_I_G_S_E_G_V))));
@@ -489,6 +493,7 @@ fn __go_init_globals() {
         });
         __go_slice.push(AnonymousStruct2 {
             name: Arc::new(GoCell::new(Some("sent SIGBUS".to_string()))),
+            at_once: Arc::new(GoCell::new(Some(4))),
             r#do: Arc::new(GoCell::new(Some(Arc::new(move |c: GoChannel<os_Signal>| {
         send(Arc::new(GoCell::new(Some(syscall::S_I_G_B_U_S))));
         received(c.clone(), Arc::new(GoCell::new(Some(syscall::S_I_G_B_U_S))));
@@ -497,6 +502,7 @@ fn __go_init_globals() {
         });
         __go_slice.push(AnonymousStruct2 {
             name: Arc::new(GoCell::new(Some("collections".to_string()))),
+            at_once: Arc::new(GoCell::new(Some(4))),
             r#do: Arc::new(GoCell::new(Some(Arc::new(move |_: GoChannel<os_Signal>| {
         collect();
         println!("{}", format!("{}", "collected".to_string()));
@@ -505,6 +511,7 @@ fn __go_init_globals() {
         });
         __go_slice.push(AnonymousStruct2 {
             name: Arc::new(GoCell::new(Some("a child".to_string()))),
+            at_once: Arc::new(GoCell::new(Some(4))),
             r#do: Arc::new(GoCell::new(Some(Arc::new(move |_: GoChannel<os_Signal>| {
         let (mut out, mut err) = {
             let __recv = exec::command("/bin/sh".to_string(), ("-c".to_string(), "kill -SEGV $$; echo survived".to_string()));
@@ -900,10 +907,10 @@ pub fn run(cmd: Arc<GoCell<Option<exec_Cmd>>>) -> Arc<GoCell<Option<String>>> {
     }
 }
 
-pub fn side_by_side(cmds: Arc<GoCell<Option<Vec<Arc<GoCell<Option<exec_Cmd>>>>>>>) -> Arc<GoCell<Option<Vec<String>>>> {
+pub fn side_by_side(atOnce: Arc<GoCell<Option<i64>>>, cmds: Arc<GoCell<Option<Vec<Arc<GoCell<Option<exec_Cmd>>>>>>>) -> Arc<GoCell<Option<Vec<String>>>> {
     let mut cmds = Arc::new(GoCell::new((*cmds.lock().unwrap()).clone()));
     let mut got = Arc::new(GoCell::new(Some(vec!["".to_string(); (({ let __len = (*cmds.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })) as usize])));
-    let mut free = GoChannel::<bool>::new_buffered(4 as usize);
+    let mut free = GoChannel::<bool>::new_buffered({ let __cap = (({ let __v = (*atOnce.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize) as isize; if __cap < 0 || (__cap as u128) * (std::mem::size_of::<bool>().max(1) as u128) > (1u128 << 48) { panic!("makechan: size out of range") } __cap as usize });
     let mut all = WaitGroup::new();
     { let __range_holder = cmds.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, cmd) in __range_values.iter().enumerate() {
         let i = __range_index as i64;
@@ -978,16 +985,16 @@ fn main() {
     ignored(Arc::new(GoCell::new(Some("after Notify".to_string()))));
     signal::reset(());
     let mut reaches = Arc::new(GoCell::new(Some(true)));
-    let mut cmds: Arc<GoCell<Option<Vec<Arc<GoCell<Option<exec_Cmd>>>>>>> = Arc::new(GoCell::new(None));
+    let mut results: Arc<GoCell<Option<Vec<String>>>> = Arc::new(GoCell::new(None));
     { let __range_holder = done_1.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for d in __range_values.iter() {
         let d = &d.__go_value_clone();
+        let mut cmds: Arc<GoCell<Option<Vec<Arc<GoCell<Option<exec_Cmd>>>>>>> = Arc::new(GoCell::new(None));
         { let __range_holder = told.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for t in __range_values.iter() {
         let t = &t.__go_value_clone();
         { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = cmds.clone(); let __append_value = exec::command({ let __seq = { let __seq_holder = go_os_args().clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }, ({ let __go_arg = { let __selector_holder = t.name.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }; __go_arg }, { let __go_arg = { let __selector_holder = d.name.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }; __go_arg })); let mut __appended: Vec<Arc<GoCell<Option<exec_Cmd>>>> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.push(__append_value); Arc::new(GoCell::new(Some(__appended))) })); *cmds.lock().unwrap() = __slice_header; };
     } }
+        { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = results.clone(); let __append_values: Vec<_> = { let __slice_holder = side_by_side(Arc::new(GoCell::new(Some({ let __selector_holder = d.at_once.clone(); let __selector_guard = __selector_holder.lock().unwrap(); let __cloned = (*__selector_guard.as_ref().unwrap()).clone(); std::mem::drop(__selector_guard); __cloned }))), cmds.clone()).clone(); let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.clone()).unwrap_or_default() }.iter().cloned().collect(); let mut __appended: Vec<String> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.extend(__append_values); let __append_was_nil = (*__append_target.lock().unwrap()).is_none(); Arc::new(GoCell::new(if __append_was_nil && __appended.len() == 0 { None } else { Some(__appended) })) })); *results.lock().unwrap() = __slice_header; };
     } }
-    let mut results = side_by_side(cmds.clone());
-    let mut results = { let __slice_header = GoSliceHeader::go_slice_header(&results); Arc::new(GoCell::new(__slice_header)) };
     { let __range_holder = done_1.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for (__range_index, d) in __range_values.iter().enumerate() {
         let i = __range_index as i64;
         let d = &d.__go_value_clone();
@@ -1063,7 +1070,10 @@ fn main() {
     let mut started = exec::command("/bin/sh".to_string(), ("-c".to_string(), "trap \"\" SEGV BUS; exec \"$0\" nothing \"sent SIGSEGV\"".to_string(), { let __seq = { let __seq_holder = go_os_args().clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }));
     print!("== started with the signals ignored\n{}\n", (*run(started.clone()).lock().unwrap().as_ref().unwrap()));
     if { let __v = (*reaches.lock().unwrap().as_ref().unwrap()).clone(); __v } {
-        let mut results = side_by_side(Arc::new(GoCell::new(Some({ let __arg_value = vec![exec::command({ let __seq = { let __seq_holder = go_os_args().clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }, ("crowded".to_string(),)), exec::command({ let __seq = { let __seq_holder = go_os_args().clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }, ("unasked".to_string(),))]; __arg_value }))));
+        let mut results = side_by_side(
+            Arc::new(GoCell::new(Some(2))),
+            Arc::new(GoCell::new(Some({ let __arg_value = vec![exec::command({ let __seq = { let __seq_holder = go_os_args().clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }, ("crowded".to_string(),)), exec::command({ let __seq = { let __seq_holder = go_os_args().clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() }, ("unasked".to_string(),))]; __arg_value })))
+        );
         let mut results = { let __slice_header = GoSliceHeader::go_slice_header(&results); Arc::new(GoCell::new(__slice_header)) };
         {
         let mut got = Arc::new(GoCell::new(Some({ let __seq = { let __seq_holder = results.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() })));;
@@ -1120,15 +1130,18 @@ impl std::fmt::Display for AnonymousStruct1 {
 #[derive(Clone)]
 pub struct AnonymousStruct2 {
     pub name: Arc<GoCell<Option<String>>>,
+    pub at_once: Arc<GoCell<Option<i64>>>,
     pub r#do: Arc<GoCell<Option<Arc<dyn Fn(GoChannel<os_Signal>) -> () + Send + Sync>>>>,
 }
 impl AnonymousStruct2 {
     pub fn __go_value_clone(&self) -> Self {
         let __go_clone_0_0 = { let __guard = self.name.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
-        let __go_clone_1_0 = { let __guard = self.r#do.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
+        let __go_clone_1_0 = { let __guard = self.at_once.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
+        let __go_clone_2_0 = { let __guard = self.r#do.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
         Self {
             name: __go_clone_0_0,
-            r#do: __go_clone_1_0,
+            at_once: __go_clone_1_0,
+            r#do: __go_clone_2_0,
         }
     }
 }
@@ -1137,10 +1150,12 @@ impl AnonymousStruct2 {
 impl Default for AnonymousStruct2 {
     fn default() -> Self {
         let __go_default_0_0 = Arc::new(GoCell::new(Some(String::new())));
-        let __go_default_1_0 = Arc::new(GoCell::new(None));
+        let __go_default_1_0 = Arc::new(GoCell::new(Some(0)));
+        let __go_default_2_0 = Arc::new(GoCell::new(None));
         Self {
             name: __go_default_0_0,
-            r#do: __go_default_1_0,
+            at_once: __go_default_1_0,
+            r#do: __go_default_2_0,
         }
     }
 }
@@ -1148,8 +1163,9 @@ impl Default for AnonymousStruct2 {
 impl std::fmt::Display for AnonymousStruct2 {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         let __go_fmt_0 = format!("{}", (*self.name.lock().unwrap().as_ref().unwrap()));
-        let __go_fmt_1 = format!("{}", "<func>");
-        write!(f, "{{{} {}}}", __go_fmt_0, __go_fmt_1)
+        let __go_fmt_1 = format!("{}", (*self.at_once.lock().unwrap().as_ref().unwrap()));
+        let __go_fmt_2 = format!("{}", "<func>");
+        write!(f, "{{{} {} {}}}", __go_fmt_0, __go_fmt_1, __go_fmt_2)
     }
 }
 
