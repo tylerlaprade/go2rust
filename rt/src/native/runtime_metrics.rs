@@ -17,10 +17,6 @@ const HISTOGRAM: isize = 3;
 
 /// The metrics metrics.All describes, by name, with their
 /// kinds: a name that is not one of them is read as KindBad.
-fn counts_a_godebug_setting(name: &str) -> bool {
-    name.strip_prefix("/godebug/non-default-behavior/").and_then(|rest| rest.strip_suffix(":events")).is_some_and(|setting| !setting.is_empty() && setting.bytes().all(|b| b.is_ascii_alphanumeric()))
-}
-
 static METRICS: &[(&str, isize)] = &[
     ("/cgo/go-to-c-calls:calls", UINT64),
     ("/cpu/classes/gc/mark/assist:cpu-seconds", FLOAT64),
@@ -124,7 +120,7 @@ pub fn runtime_readMetrics(p: UPtr, n: isize, _cap: isize) {
         // SAFETY: Read passes its slice's first element and length.
         let sample = unsafe { &mut *samples.add(i) };
         let name = String::from_utf8_lossy(sample.name.as_bytes()).into_owned();
-        let kind = METRICS.iter().find(|(m, _)| *m == name).map_or_else(|| if counts_a_godebug_setting(&name) { UINT64 } else { BAD }, |&(_, k)| k);
+        let kind = METRICS.iter().find(|(m, _)| *m == name).map_or_else(|| if crate::godebug::is_a_count(&name) { UINT64 } else { BAD }, |&(_, k)| k);
         let scalar = match name.as_str() {
             "/gc/cycles/automatic:gc-cycles" => collections.saturating_sub(forced),
             "/gc/cycles/forced:gc-cycles" => forced,
@@ -140,7 +136,7 @@ pub fn runtime_readMetrics(p: UPtr, n: isize, _cap: isize) {
             "/memory/classes/total:bytes" => s.heap as u64,
             "/sched/gomaxprocs:threads" => crate::native::runtime::GOMAXPROCS(0) as u64,
             "/sched/goroutines:goroutines" => crate::native::runtime::NumGoroutine() as u64,
-            _ => 0,
+            _ => crate::godebug::count(&sample.name).unwrap_or(0),
         };
         sample.value = match kind {
             UINT64 => Value { kind, scalar, pointer: UPtr { p: std::ptr::null_mut() } },
