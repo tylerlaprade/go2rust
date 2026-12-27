@@ -121,13 +121,19 @@ func TestOnlySmallFunctionsThatAreFunctionsAreMarked(t *testing.T) {
 		mark("big") + "pub fn big() {}\n" +
 		mark("replaced") + "pub use other::replaced;\n" +
 		mark("declared") + "pub fn declared() {}\n" +
-		mark("small") + "    fn small_again() {}\n"
+		mark("small") + "    fn small_again() {}\n" +
+		mark("big") + "pub fn sqrt(x: f64) -> f64 {\n    gort::native::math::sqrt(x)\n}\n" +
+		mark("declared") + "pub fn Len(x: usize) -> isize {\n    gort::native::math_bits::Len(x)\n}\n" +
+		mark("declared") + "pub fn other() {\n    gort::native::time::other()\n}\n"
 	got := withInlineMarks(rust, file, inlineBudget)
 	want := mark("small") + "#[inline]\n/*\x01P1*/\npub fn small() {}\n" +
 		mark("big") + "pub fn big() {}\n" +
 		mark("replaced") + "pub use other::replaced;\n" +
 		mark("declared") + "pub fn declared() {}\n" +
-		mark("small") + "#[inline]\n    fn small_again() {}\n"
+		mark("small") + "#[inline]\n    fn small_again() {}\n" +
+		mark("big") + "#[inline]\npub fn sqrt(x: f64) -> f64 {\n    gort::native::math::sqrt(x)\n}\n" +
+		mark("declared") + "#[inline]\npub fn Len(x: usize) -> isize {\n    gort::native::math_bits::Len(x)\n}\n" +
+		mark("declared") + "pub fn other() {\n    gort::native::time::other()\n}\n"
 	if got != want {
 		t.Errorf("marked:\n%q\nwant:\n%q", got, want)
 	}
