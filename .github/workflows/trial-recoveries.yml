@@ -1,0 +1,25 @@
+name: Trial recoveries
+on:
+  push:
+    branches: [trial-skipped-destructors]
+permissions:
+  contents: read
+jobs:
+  destructors:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - run: >-
+          tools/rules_fixtures.sh XFAIL/deferred_calls_of_every_number_run
+          XFAIL/recoveries_return_to_every_kind_of_deferring_function
+          XFAIL/deferred_calls_run_on_top_of_the_panicking_stack XFAIL/goexit_in_main
+          XFAIL/random_panics_and_recovers XFAIL/deadlock_is_reported_once
+          XFAIL/deferred_calls_see_the_panics_beneath_them XFAIL/locked_goroutines_stay_put
+          XFAIL/assertion_names_types_alike XFAIL/append_past_the_largest_length_panics
+        env:
+          RULES_SKIPPED_DROPS: 1
+          RULES_WORK: ${{ runner.temp }}/fixtures
+      - if: always()
+        run: cat "$RUNNER_TEMP/fixtures/drops.txt"
