@@ -538,13 +538,6 @@ pub fn deeper(n: Arc<GoCell<Option<i64>>>) -> i64 {
 
 pub fn overflow() {
     debug::set_max_stack(4194304);
-    if {
-        let __tmp_x = { let __seq = { let __seq_holder = go_os_args().clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = __seq_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() };
-        let __tmp_y = "notify".to_string();
-        __tmp_x == __tmp_y
-    } {
-        println!("{}", format!("{}", deeper(Arc::new(GoCell::new(Some(0))))));
-    }
     std::thread::spawn(move || {
     if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         println!("{}", format!("{}", deeper(Arc::new(GoCell::new(Some(0))))));;;
