@@ -1,5 +1,6 @@
 use std::cell::Cell;
 use std::mem::MaybeUninit;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 
 pub(crate) struct Landing(Cell<*mut u8>);
 
@@ -24,7 +25,12 @@ impl Landing {
     }
 
     #[inline]
-    pub(crate) fn run<F: FnOnce() -> R, R>(&self, body: F) -> Option<R> {
+    pub(crate) fn catch(&self, f: impl FnOnce()) -> Option<std::thread::Result<()>> {
+        self.run(|| catch_unwind(AssertUnwindSafe(f)))
+    }
+
+    #[inline]
+    fn run<F: FnOnce() -> R, R>(&self, body: F) -> Option<R> {
         let mut data = Call { body: MaybeUninit::new(body), result: MaybeUninit::uninit() };
         let how = unsafe { gort_run_with_landing((&raw mut data).cast(), call::<F, R>, self.0.as_ptr()) };
         (how == RETURNED).then(|| unsafe { data.result.assume_init_read() })
@@ -60,13 +66,7 @@ unsafe extern "C-unwind" fn gort_run_with_landing(data: *mut u8, body: Body, lan
         "mov [rdx], rsp",
         "call rsi",
         "xor eax, eax",
-        "add rsp, 8",
-        "pop r15",
-        "pop r14",
-        "pop r13",
-        "pop r12",
-        "pop rbx",
-        "pop rbp",
+        "leave",
         "ret",
         ".cfi_endproc",
     )
@@ -129,15 +129,6 @@ unsafe extern "C-unwind" fn gort_run_with_landing(data: *mut u8, body: Body, lan
         "str x29, [x2]",
         "blr x1",
         "mov x0, #0",
-        "ldp d14, d15, [sp, #144]",
-        "ldp d12, d13, [sp, #128]",
-        "ldp d10, d11, [sp, #112]",
-        "ldp d8, d9, [sp, #96]",
-        "ldp x27, x28, [sp, #80]",
-        "ldp x25, x26, [sp, #64]",
-        "ldp x23, x24, [sp, #48]",
-        "ldp x21, x22, [sp, #32]",
-        "ldp x19, x20, [sp, #16]",
         "ldp x29, x30, [sp], #160",
         ".cfi_def_cfa_offset 0",
         "ret",
