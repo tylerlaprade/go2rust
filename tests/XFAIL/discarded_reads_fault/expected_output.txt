@@ -9,6 +9,15 @@ element of a value: <nil>
 deep: <nil>
 behind a field: <nil>
 behind an embedded pointer: <nil>
+behind two structs: <nil>
+behind two structs, the first bad: runtime error: invalid memory address or nil pointer dereference
+index 7
+index 2
+both called: <nil>
+index 7
+index 4
+both called and out of range: runtime error: index out of range [4] with length 4
+changed by a call: runtime error: invalid memory address or nil pointer dereference
 declared: <nil>
 declared with another: <nil>
 defined with another: <nil>
@@ -37,6 +46,15 @@ element of a value: runtime error: invalid memory address or nil pointer derefer
 deep: runtime error: invalid memory address or nil pointer dereference
 behind a field: runtime error: invalid memory address or nil pointer dereference
 behind an embedded pointer: runtime error: invalid memory address or nil pointer dereference
+behind two structs: runtime error: invalid memory address or nil pointer dereference
+behind two structs, the first bad: runtime error: invalid memory address or nil pointer dereference
+index 7
+index 2
+both called: runtime error: invalid memory address or nil pointer dereference
+index 7
+index 4
+both called and out of range: runtime error: invalid memory address or nil pointer dereference
+changed by a call: runtime error: invalid memory address or nil pointer dereference
 declared: runtime error: invalid memory address or nil pointer dereference
 declared with another: runtime error: invalid memory address or nil pointer dereference
 defined with another: runtime error: invalid memory address or nil pointer dereference
@@ -67,6 +85,15 @@ element of a value: runtime error: invalid memory address or nil pointer derefer
 deep: runtime error: invalid memory address or nil pointer dereference
 behind a field: runtime error: invalid memory address or nil pointer dereference
 behind an embedded pointer: runtime error: invalid memory address or nil pointer dereference
+behind two structs: runtime error: invalid memory address or nil pointer dereference
+behind two structs, the first bad: runtime error: invalid memory address or nil pointer dereference
+index 7
+index 2
+both called: runtime error: invalid memory address or nil pointer dereference
+index 7
+index 4
+both called and out of range: runtime error: invalid memory address or nil pointer dereference
+changed by a call: runtime error: invalid memory address or nil pointer dereference
 declared: runtime error: invalid memory address or nil pointer dereference
 declared with another: runtime error: invalid memory address or nil pointer dereference
 defined with another: runtime error: invalid memory address or nil pointer dereference
@@ -97,6 +124,15 @@ element of a value: runtime error: invalid memory address or nil pointer derefer
 deep: runtime error: invalid memory address or nil pointer dereference at 0x5000
 behind a field: runtime error: invalid memory address or nil pointer dereference at 0x5000
 behind an embedded pointer: runtime error: invalid memory address or nil pointer dereference at 0x5000
+behind two structs: runtime error: invalid memory address or nil pointer dereference at 0x5000
+behind two structs, the first bad: runtime error: invalid memory address or nil pointer dereference at 0x5000
+index 7
+index 2
+both called: runtime error: invalid memory address or nil pointer dereference at 0x5000
+index 7
+index 4
+both called and out of range: runtime error: invalid memory address or nil pointer dereference at 0x5000
+changed by a call: runtime error: invalid memory address or nil pointer dereference
 declared: runtime error: invalid memory address or nil pointer dereference at 0x5000
 declared with another: runtime error: invalid memory address or nil pointer dereference at 0x5000
 defined with another: runtime error: invalid memory address or nil pointer dereference at 0x5000
