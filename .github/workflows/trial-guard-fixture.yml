@@ -1,0 +1,84 @@
+name: Trial of the guard page fixture
+on:
+  push:
+    branches: [trial-guard-fixture]
+permissions:
+  contents: read
+jobs:
+  guards:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-22.04, container: {image: "ubuntu:24.04", options: --privileged}}
+          - {os: ubuntu-24.04}
+          - {os: ubuntu-24.04-arm}
+          - {os: macos-latest}
+          - {os: macos-15-intel}
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: What the container lacks
+        if: matrix.container
+        run: |
+          apt-get update -q && apt-get install -qy sudo curl git ca-certificates build-essential procps python3 pkg-config xz-utils unzip
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: Build
+        run: |
+          git config --global --add safe.directory "$PWD"
+          WORK="$PWD/../guards"; mkdir -p "$WORK/before"; echo "WORK=$WORK" >> "$GITHUB_ENV"
+          git fetch -q --depth 1 origin 298323519be5d9863d33dfdaefb0da8b973d1400 && git archive FETCH_HEAD rt | tar -x -C "$WORK/before"
+          printf 'module guards\n\ngo 1.25\n' > trial-guards/go.mod
+          mkdir trial-guards/endless && cp tests/XFAIL/endless_recursion_among_many_goroutines/main.go trial-guards/endless/
+          go build -o "$WORK/tr" ./cmd/go2rust-rules
+          for p in many switches endless lowered leaves locked; do
+            [ $p = locked ] && [ "$RUNNER_OS" != Linux ] && continue
+            (cd trial-guards && go build -o "$WORK/go-$p" ./$p)
+            for side in before after; do
+              rt="$PWD/rt"; [ $side = before ] && rt="$WORK/before/rt"
+              "$WORK/tr" -targets "$(go env GOOS)/$(go env GOARCH)" -runtime "$rt" -cache "$WORK/cache-$side" "$PWD/trial-guards/$p" "$WORK/out-$side/$p" 2>/dev/null
+              (cd "$WORK/out-$side/$p" && CARGO_TARGET_DIR="$WORK/target-$side" cargo build -q --release 2>/dev/null)
+            done
+          done
+      - name: The new fixture before the change and after
+        run: |
+          failed=0; set +e
+          want=tests/XFAIL/endless_recursion_among_many_goroutines/expected_output.txt
+          limits=as-is; [ "$RUNNER_OS" = Linux ] && limits="65530 1048576"
+          for limit in $limits; do
+            [ "$RUNNER_OS" = Linux ] && sudo sysctl vm.max_map_count=$limit
+            for side in go before after; do
+              p="$WORK/target-$side/release/endless"; [ $side = go ] && p="$WORK/go-endless"
+              for turn in 1 2 3 4 5; do
+                start=$SECONDS; "$p" > "$WORK/got" 2>&1
+                if cmp -s "$want" "$WORK/got"; then echo "$side as Go, $((SECONDS - start)) s"; else echo "$side differs, $((SECONDS - start)) s"; cat "$WORK/got"; [ $side = before ] || failed=1; fi
+                [ $side = before ] && break
+              done
+            done
+          done
+          for profile in dev release; do
+            RULES_PROFILE=$profile RULES_WORK="$WORK/fixture-$profile" tools/rules_fixtures.sh XFAIL/endless_recursion_among_many_goroutines XFAIL/crash_reports_for_nil_pointers_and_stack_overflows 2>&1 | tail -4; [ ${PIPESTATUS[0]} = 0 ] || failed=1
+          done
+          exit $failed
+      - name: Locked memory
+        if: always() && runner.os == 'Linux' && !matrix.container
+        run: |
+          set +e
+          for side in go before after; do
+            p="$WORK/target-$side/release/locked"; [ $side = go ] && p="$WORK/go-locked"
+            sudo systemd-run --pipe --wait -p MemoryMax=4G -p LimitMEMLOCK=infinity -p RuntimeMaxSec=60 "$(realpath "$p")" 2>&1 | head -20; echo "$side exit ${PIPESTATUS[0]}"
+          done
+          sudo dmesg | grep -iE "oom|killed process" | tail -6; true
+      - name: Fixtures
+        if: always()
+        run: |
+          RULES_PROFILE=release RULES_WORK="$WORK/fixtures" tools/rules_fixtures.sh $(cat trial-guards/fixtures) > "$WORK/log" 2>&1; code=$?
+          grep -vE ' ok$' "$WORK/log" | tail -40
+          exit $code
