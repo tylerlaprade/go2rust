@@ -320,6 +320,15 @@ impl<T> Ptr<T> {
         unsafe { read_any(p) }
     }
 
+    /// `_ = *p`: nothing uses the value, but reading it can fault.
+    #[inline]
+    pub fn probe(&self) {
+        let p = self.check();
+        if size_of::<T>() != 0 {
+            unsafe { p.cast::<u8>().read_volatile() };
+        }
+    }
+
     /// The receiver a value method's wrapper takes from the pointer it is
     /// called through: `*p`, or Go's panicwrap for a nil `p`, naming the
     /// method `pkg.T.M`.

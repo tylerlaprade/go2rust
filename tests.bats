@@ -9903,6 +9903,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/directional_channel_types"
 }
 
+@test "XFAIL: discarded_reads_fault" {
+    run_xfail_test "tests/XFAIL/discarded_reads_fault"
+}
+
 @test "XFAIL: embedded_local_aliases_name_their_types" {
     run_xfail_test "tests/XFAIL/embedded_local_aliases_name_their_types"
 }

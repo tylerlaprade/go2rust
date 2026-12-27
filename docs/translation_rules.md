@@ -173,7 +173,7 @@ The index runs once. The bounds check stays at the access, after any earlier sto
 - `a, b = e1, e2`: evaluate every operand on both sides into `let` temporaries in Go's order, then write each place in order. This is Go's two-phase rule, and it is what makes `a, b = b, a` swap. A place's operand that mentions a variable the same assignment assigns (the `cur` of `prev, cur, cur.next = cur, cur.next, prev`) is read into a variable first by the order pass, after the statement's early operations, so the place a rule writes reads only what no store of the statement changes. gc puts a map entry in the map before the late operands of its value, so in `m[k], x = p.n, 9` a nil `p` panics with the key already there: when such a value can panic, the pass writes `let e = m.entry(k)`, which finds or adds the entry, and stores through `e`.
 - `a, b = f()`: `let (t1, t2) = f();` then write each.
 - `v, ok = m[k]`, `v, ok = x.(T)`, `v, ok = <-ch`: the comma-ok form of the expression (4.3, 4.6, 4.10) returns a tuple.
-- `_ = e`: `let _ = e;`
+- `_ = e`: `let _ = e;`. Where `e` is read through a pointer, as in `_ = *p`, `_ = p.f` and `_ = p.a[i]`, Go reads one byte at `p` itself, never the field or the element, and then checks the index. So each is `p.probe();`, and the last is followed by `let _ = go_index(i, n);`.
 
 ### 3.4 `if`
 

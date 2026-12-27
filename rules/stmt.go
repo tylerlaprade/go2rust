@@ -149,7 +149,9 @@ func (e *Emitter) varSpec(sp *ast.ValueSpec) string {
 	case len(sp.Values) == 1 && len(sp.Names) > 1:
 		b.WriteString(e.declareFromTuple(sp.Names, sp.Values[0]))
 	case len(sp.Names) == 1:
-		if vars[0] != nil {
+		if isBlank(sp.Names[0]) && e.readsThroughAPointer(sp.Values[0]) {
+			b.WriteString(e.discard(sp.Values[0]))
+		} else if vars[0] != nil {
 			b.WriteString(e.declareVar(vars[0], e.convert(sp.Values[0], vars[0].Type())))
 		} else {
 			fmt.Fprintf(&b, "let _ = %s;\n", e.expr(sp.Values[0]))
@@ -158,6 +160,11 @@ func (e *Emitter) varSpec(sp *ast.ValueSpec) string {
 		// All values first, in order, then the variables.
 		var tmps []string
 		for i, x := range sp.Values {
+			if isBlank(sp.Names[i]) && e.readsThroughAPointer(x) {
+				b.WriteString(e.discard(x))
+				tmps = append(tmps, "")
+				continue
+			}
 			t := e.fresh("v")
 			var target types.Type
 			if vars[i] != nil {
@@ -167,7 +174,7 @@ func (e *Emitter) varSpec(sp *ast.ValueSpec) string {
 			tmps = append(tmps, t)
 		}
 		for i, v := range vars {
-			if v == nil {
+			if v == nil || tmps[i] == "" {
 				continue
 			}
 			b.WriteString(e.declareVar(v, tmps[i]))
@@ -279,7 +286,7 @@ func (e *Emitter) assign(s *ast.AssignStmt) string {
 	if len(s.Lhs) == 1 {
 		l := s.Lhs[0]
 		if isBlank(l) {
-			return "let _ = " + e.expr(s.Rhs[0]) + ";\n"
+			return e.discard(s.Rhs[0])
 		}
 		// The place's operands, then the value, then the store (Go's
 		// two phases).
@@ -308,6 +315,11 @@ func (e *Emitter) assign(s *ast.AssignStmt) string {
 	stores := e.placeStores(&b, s.Lhs)
 	var vals []string
 	for i, r := range s.Rhs {
+		if isBlank(s.Lhs[i]) && e.readsThroughAPointer(r) {
+			b.WriteString(e.discard(r))
+			vals = append(vals, "")
+			continue
+		}
 		t := e.fresh("v")
 		var lt types.Type
 		if !isBlank(s.Lhs[i]) {
@@ -378,6 +390,71 @@ func (e *Emitter) mapIndex(l ast.Expr) (*ast.IndexExpr, bool) {
 	return ix, isMap
 }
 
+func (e *Emitter) discard(x ast.Expr) string {
+	if !e.readsThroughAPointer(x) {
+		return "let _ = " + e.expr(x) + ";\n"
+	}
+	operands, probe, checks := e.probe(x)
+	statements := strings.Join(append(append(operands, probe), checks...), "\n") + "\n"
+	if len(operands) == 0 {
+		return statements
+	}
+	return "{\n" + statements + "}\n"
+}
+
+func (e *Emitter) probe(x ast.Expr) (operands []string, probe string, checks []string) {
+	switch x := unparen(x).(type) {
+	case *ast.SelectorExpr:
+		field := e.facts.Types.Selections[x]
+		if !field.Indirect() {
+			return e.probe(x.X)
+		}
+		operands, pointer, _ := e.fieldPlace(x.X, field.Index())
+		return operands, probeAt(e.accessPos(x), pointer), nil
+	case *ast.IndexExpr:
+		t := e.typeOf(x.X)
+		if p, ok := core(t).(*types.Pointer); ok {
+			operands, probe = e.probePointer(x.X, exprPos(x))
+			t = p.Elem()
+		} else {
+			operands, probe, checks = e.probe(x.X)
+		}
+		if e.facts.Types.Types[x.Index].Value != nil {
+			return operands, probe, checks
+		}
+		before, index := e.operand(x.Index)
+		check := fmt.Sprintf("let _ = %s;", indexAt(x, e.asIndex(index, x.Index), core(t).(*types.Array)))
+		return append(operands, before...), probe, append(checks, check)
+	case *ast.StarExpr:
+		operands, probe = e.probePointer(x.X, exprPos(x))
+		return operands, probe, nil
+	}
+	return nil, unsupported("discarded read", x) + ";", nil
+}
+
+func (e *Emitter) probePointer(x ast.Expr, at token.Pos) (operands []string, probe string) {
+	operands, pointer := e.recvOperand(x)
+	return operands, probeAt(at, e.under(pointer, e.typeOf(x)))
+}
+
+func probeAt(at token.Pos, pointer string) string {
+	return placed(at, pointer+".probe()") + ";"
+}
+
+func (e *Emitter) readsThroughAPointer(x ast.Expr) bool {
+	switch x := unparen(x).(type) {
+	case *ast.StarExpr:
+		return true
+	case *ast.SelectorExpr:
+		field := e.facts.Types.Selections[x]
+		return field != nil && field.Kind() == types.FieldVal && (field.Indirect() || e.readsThroughAPointer(x.X))
+	case *ast.IndexExpr:
+		_, isArray := core(e.typeOf(x.X)).(*types.Array)
+		return isPointer(e.typeOf(x.X)) || isArray && e.readsThroughAPointer(x.X)
+	}
+	return false
+}
+
 func isBlank(x ast.Expr) bool {
 	id, ok := x.(*ast.Ident)
 	return ok && id.Name == "_"
@@ -423,6 +500,11 @@ func (e *Emitter) define(s *ast.AssignStmt) string {
 	var tmps []string
 	single := len(s.Lhs) == 1
 	for i, r := range s.Rhs {
+		if !single && isBlank(names[i]) && e.readsThroughAPointer(r) {
+			b.WriteString(e.discard(r))
+			tmps = append(tmps, "")
+			continue
+		}
 		var target types.Type
 		if v, ok := e.facts.Types.ObjectOf(names[i]).(*types.Var); ok {
 			target = v.Type()
