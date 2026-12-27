@@ -1,12 +1,40 @@
+use std::cell::Cell;
 use std::ffi::c_int;
 use std::ops::Range;
+use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
 pub const GOOS: &str = "linux";
 unsafe extern "C" {
     fn GC_get_suspend_signal() -> c_int;
+    fn GC_set_on_thread_event(told: Option<extern "C" fn(c_int, *mut std::ffi::c_void)>);
     fn GC_get_thr_restart_signal() -> c_int;
+    fn GC_get_version() -> std::ffi::c_uint;
+}
+
+const RETRIES: &std::ffi::CStr = c"GC_RETRY_SIGNALS";
+const FIRST_COLLECTOR_THAT_RETRIES: std::ffi::c_uint = 8 << 16 | 2 << 8;
+
+static TOLD_NOT_TO_RETRY: AtomicBool = AtomicBool::new(false);
+
+#[used]
+#[unsafe(link_section = ".init_array")]
+static BEFORE_ANYTHING_ALLOCATES: extern "C" fn() = tell_the_collector_not_to_retry;
+
+extern "C" fn tell_the_collector_not_to_retry() {
+    unsafe {
+        if GC_get_version() >= FIRST_COLLECTOR_THAT_RETRIES && libc::getenv(RETRIES.as_ptr()).is_null() {
+            assert_eq!(libc::setenv(RETRIES.as_ptr(), c"0".as_ptr(), 0), 0);
+            TOLD_NOT_TO_RETRY.store(true, Ordering::Relaxed);
+        }
+    }
+}
+
+fn hide_what_the_collector_was_told() {
+    if TOLD_NOT_TO_RETRY.swap(false, Ordering::Relaxed) {
+        assert_eq!(unsafe { libc::unsetenv(RETRIES.as_ptr()) }, 0);
+    }
 }
 
 type CollectorHandler = extern "C" fn(c_int, *mut libc::siginfo_t, *mut std::ffi::c_void);
@@ -22,6 +50,8 @@ pub(crate) fn stops_threads(signal: c_int) -> bool {
 }
 
 pub(crate) fn share_the_collector_s_signals() {
+    hide_what_the_collector_was_told();
+    unsafe { GC_set_on_thread_event(Some(a_thread_was_told)) };
     let installed = |signal| unsafe {
         let mut action = std::mem::MaybeUninit::<libc::sigaction>::uninit();
         assert_eq!(libc::sigaction(signal, std::ptr::null(), action.as_mut_ptr()), 0);
@@ -36,14 +66,147 @@ pub(crate) fn share_the_collector_s_signals() {
     }
 }
 
-extern "C" fn stop_or_notify(signal: c_int, info: *mut libc::siginfo_t, interrupted: *mut std::ffi::c_void) {
-    let from_this_process = unsafe { (*info).si_code == libc::SI_TKILL && (*info).si_pid() == libc::getpid() };
-    match collector_handler(signal) {
-        Some(handler) if from_this_process => handler(signal, info, interrupted),
-        _ => {
-            crate::native::os_signal::takes(signal);
+struct StoppableThread {
+    id: AtomicUsize,
+    told_to_stop: AtomicBool,
+    awaits_another_signal: AtomicBool,
+    restart_is_due: Cell<bool>,
+    next: Cell<*const StoppableThread>,
+}
+
+this_thread! {
+    static STOPPABLE: StoppableThread = const {
+        StoppableThread { id: AtomicUsize::new(0), told_to_stop: AtomicBool::new(false), awaits_another_signal: AtomicBool::new(false), restart_is_due: Cell::new(false), next: Cell::new(std::ptr::null()) }
+    };
+}
+
+static STOPPABLE_THREADS: AtomicPtr<StoppableThread> = AtomicPtr::new(std::ptr::null_mut());
+static STOPPING_THREAD: AtomicUsize = AtomicUsize::new(0);
+
+fn this_thread_s_id() -> usize {
+    unsafe { libc::pthread_self() as usize }
+}
+
+fn stoppable_threads() -> impl Iterator<Item = &'static StoppableThread> {
+    let first = unsafe { STOPPABLE_THREADS.load(Ordering::Relaxed).as_ref() };
+    std::iter::successors(first, |thread| unsafe { thread.next.get().as_ref() })
+}
+
+impl StoppableThread {
+    fn takes_its_order_to_stop(&self) -> bool {
+        self.told_to_stop.swap(false, Ordering::SeqCst)
+    }
+
+    fn may_be_told_after_its_signal(&self) -> bool {
+        let stopping = STOPPING_THREAD.load(Ordering::SeqCst);
+        stopping != 0 && stopping != this_thread_s_id()
+    }
+
+    fn is_to_stop(&self) -> bool {
+        self.takes_its_order_to_stop()
+            || self.may_be_told_after_its_signal() && {
+                self.awaits_another_signal.store(true, Ordering::SeqCst);
+                self.takes_its_order_to_stop()
+            }
+    }
+}
+
+extern "C" fn a_thread_was_told(event: c_int, thread: *mut std::ffi::c_void) {
+    const THREAD_SUSPENDED: c_int = 10;
+    if event != THREAD_SUSPENDED {
+        return;
+    }
+    if let Some(told) = stoppable_threads().find(|t| t.id.load(Ordering::Relaxed) == thread as usize) {
+        told.told_to_stop.store(true, Ordering::SeqCst);
+        if told.awaits_another_signal.swap(false, Ordering::SeqCst) {
+            unsafe { libc::pthread_kill(thread as libc::pthread_t, GC_get_suspend_signal()) };
         }
     }
+}
+
+pub(crate) fn this_thread_stops_the_others() {
+    STOPPING_THREAD.store(this_thread_s_id(), Ordering::SeqCst);
+}
+
+pub(crate) fn the_others_may_run_again() {
+    STOPPING_THREAD.store(0, Ordering::SeqCst);
+}
+
+enum Sender {
+    ThisProcess,
+    Outside,
+    Unnamed,
+}
+
+unsafe fn sender(info: *const libc::siginfo_t) -> Sender {
+    match unsafe { ((*info).si_code, (*info).si_pid()) } {
+        (libc::SI_TKILL, pid) if pid == unsafe { libc::getpid() } => Sender::ThisProcess,
+        (libc::SI_USER, 0) => Sender::Unnamed,
+        _ => Sender::Outside,
+    }
+}
+
+extern "C" fn stop_or_notify(signal: c_int, info: *mut libc::siginfo_t, interrupted: *mut std::ffi::c_void) {
+    let Some(handler) = collector_handler(signal) else { return };
+    let stops = signal == unsafe { GC_get_suspend_signal() };
+    let sender = unsafe { sender(info) };
+    STOPPABLE.with(|thread| {
+        let for_the_program = match sender {
+            Sender::ThisProcess => false,
+            Sender::Outside => true,
+            Sender::Unnamed => {
+                let expected = if stops { thread.may_be_told_after_its_signal() } else { thread.restart_is_due.get() };
+                !(expected && the_queue_of_signals_is_full())
+            }
+        };
+        if for_the_program {
+            crate::native::os_signal::takes(signal);
+        }
+        match sender {
+            Sender::Outside => {}
+            Sender::ThisProcess | Sender::Unnamed if stops => {
+                if thread.is_to_stop() {
+                    thread.restart_is_due.set(true);
+                    handler(signal, info, interrupted);
+                }
+            }
+            Sender::ThisProcess | Sender::Unnamed => {
+                thread.restart_is_due.set(false);
+                handler(signal, info, interrupted);
+            }
+        }
+    })
+}
+
+fn the_queue_of_signals_is_full() -> bool {
+    const LABEL: &[u8] = b"\nSigQ:\t";
+    let errno = errno_of_this_thread();
+    let interrupted = unsafe { *errno };
+    let status = unsafe { libc::open(c"/proc/self/status".as_ptr(), libc::O_RDONLY | libc::O_CLOEXEC) };
+    let (mut matched, mut queued, mut number, mut full) = (0, 0u64, 0u64, None);
+    let mut part = [0u8; 256];
+    while full.is_none() {
+        let n = unsafe { libc::read(status, part.as_mut_ptr().cast(), part.len()) };
+        if n <= 0 {
+            break;
+        }
+        for &byte in &part[..n as usize] {
+            match byte {
+                _ if matched < LABEL.len() => matched = if byte == LABEL[matched] { matched + 1 } else { (byte == LABEL[0]) as usize },
+                b'0'..=b'9' => number = number.saturating_mul(10).saturating_add((byte - b'0') as u64),
+                b'/' => (queued, number) = (number, 0),
+                _ => {
+                    full = Some(queued >= number);
+                    break;
+                }
+            }
+        }
+    }
+    unsafe {
+        libc::close(status);
+        *errno = interrupted;
+    }
+    full.unwrap_or(false)
 }
 
 pub(crate) fn errno_of_this_thread() -> *mut c_int {
@@ -167,8 +330,32 @@ pub(crate) fn after_thread_locals_drop(f: extern "C" fn()) {
     set(f as *mut libc::c_void);
 }
 
-pub(crate) fn this_thread_can_be_stopped() {}
+pub(crate) fn this_thread_can_be_stopped() {
+    STOPPABLE.with(|thread| {
+        thread.id.store(this_thread_s_id(), Ordering::Relaxed);
+        thread.next.set(STOPPABLE_THREADS.swap(std::ptr::from_ref(thread).cast_mut(), Ordering::Relaxed));
+    })
+}
 
-pub(crate) fn this_thread_ends() {}
+pub(crate) fn register(with_the_collector: impl FnOnce()) {
+    crate::gc::lock();
+    this_thread_can_be_stopped();
+    crate::gc::unlock();
+    with_the_collector();
+}
+
+pub(crate) fn unregister(with_the_collector: impl FnOnce()) {
+    with_the_collector();
+    crate::gc::lock();
+    STOPPABLE.with(|ending| {
+        let next = ending.next.get();
+        if std::ptr::eq(STOPPABLE_THREADS.load(Ordering::Relaxed), ending) {
+            STOPPABLE_THREADS.store(next.cast_mut(), Ordering::Relaxed);
+        } else if let Some(before) = stoppable_threads().find(|thread| std::ptr::eq(thread.next.get(), ending)) {
+            before.next.set(next);
+        }
+    });
+    crate::gc::unlock();
+}
 
 pub(crate) fn each_vector_register_of_stopped_threads(_: &mut dyn FnMut(*mut u8, *mut u8)) {}
