@@ -10383,6 +10383,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/names_ending_in_underscores"
 }
 
+@test "XFAIL: nans_from_arithmetic_on_constants" {
+    run_xfail_test "tests/XFAIL/nans_from_arithmetic_on_constants"
+}
+
 @test "XFAIL: negative_index_panics_name_the_index" {
     run_xfail_test "tests/XFAIL/negative_index_panics_name_the_index"
 }
