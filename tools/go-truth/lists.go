@@ -59,6 +59,12 @@ func checkLists(fixtures []string) ([]string, error) {
 	}
 	problems = append(problems, more...)
 	problems = append(problems, windows.checkNames(present)...)
+	open, more, err := readOpen()
+	if err != nil {
+		return nil, err
+	}
+	problems = append(problems, more...)
+	problems = append(problems, open.checkNames(present, windows.skipped)...)
 	removed, removedProblems, err := readList(removedList)
 	if err != nil {
 		return nil, err
