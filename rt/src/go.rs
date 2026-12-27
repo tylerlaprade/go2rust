@@ -1900,16 +1900,16 @@ macro_rules! go_struct {
         where
             $($ct: std::cmp::PartialEq),*
         {
-            fn eq(&self, o_: &Self) -> bool {
-                true $(&& self.$c == o_.$c)*
+            fn eq(&self, _o: &Self) -> bool {
+                true $(&& self.$c == _o.$c)*
             }
         }
         impl<$($tp),*> $crate::iface::GoHash for $name<$($tp),*>
         where
             $($ct: $crate::iface::GoHash),*
         {
-            fn go_hash(&self, h_: &mut dyn std::hash::Hasher) {
-                $($crate::iface::GoHash::go_hash(&self.$c, h_);)*
+            fn go_hash(&self, _h: &mut dyn std::hash::Hasher) {
+                $($crate::iface::GoHash::go_hash(&self.$c, _h);)*
             }
         }
     };

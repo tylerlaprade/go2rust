@@ -138,8 +138,8 @@ func TestAMovedOutputBuildsAlone(t *testing.T) {
 	build := exec.Command("cargo", "build", "--quiet", "--target-dir", "target")
 	build.Dir = moved
 	build.Env = append(os.Environ(), "GO2RUST_TEST_GO="+goTool, "GOTOOLCHAIN=", "PATH="+standInFor(t, "go"))
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("cargo build: %v\n%s", err, out)
+	if out, err := build.CombinedOutput(); err != nil || len(out) > 0 {
+		t.Fatalf("cargo build: %v, printed\n%s", err, out)
 	}
 	for name, pkg := range map[string]string{"serve": "./cmd/serve", "one_tool": "./cmd/one/tool", "two_tool": "./cmd/two/tool", "demo": "./examples/demo"} {
 		native := exec.Command("go", "run", pkg)

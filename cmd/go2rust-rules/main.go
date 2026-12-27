@@ -24,6 +24,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"unicode"
 
 	"golang.org/x/tools/go/packages"
 
@@ -539,6 +540,7 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	shapes, shapesOf, shapeCrates := t.shapes(p.Types)
 	root := e.CrateRoot(mods, tables, initOrder(p), inits, adapter, shapes, shapesOf)
 	c.literalDepth = literalDepth(p.TypesInfo, p.Syntax)
+	c.pastASCII = namesPastASCII(p.TypesInfo)
 	if isMain {
 		root += rules.ProgramEntry()
 	}
@@ -1013,6 +1015,15 @@ func (t *translator) native(p *packages.Package) (string, error) {
 	t.crates[dir] = c
 	t.done[p.PkgPath] = dir
 	return dir, nil
+}
+
+func namesPastASCII(info *types.Info) bool {
+	for name := range info.Defs {
+		if strings.ContainsFunc(name.Name, func(r rune) bool { return r > unicode.MaxASCII }) {
+			return true
+		}
+	}
+	return false
 }
 
 // deepLiterals is the depth of nested slice and map literals past which
