@@ -325,6 +325,7 @@ def without_line(printed: str) -> str:
 FUNCTION = re.compile(r"(\t*)(?:func |var \w+ = func|func\(\)).*\{")
 RANGE_OVER_FUNCTION = re.compile(r"(\t+)for i := range upto\(.*\{")
 PANIC = re.compile(r"(p\d+)\.(?:panic|nil) (\d+) ")
+WHOLE_PANIC = re.compile(PANIC.pattern + ".*")
 MARK = re.compile(r'\t*defer mark\("([^"]+)"\)')
 
 
@@ -382,7 +383,7 @@ def compare(
     got: str,
     unoptimized: str = "",
     exits: Mapping[str, tuple[set[str], str]] = MappingProxyType({}),
-    other_panics: Collection[str] = (),
+    other_panics: Collection[tuple[str, str]] = (),
 ) -> tuple[Counter[str], list[str]]:
     counts: Counter[str] = Counter()
     wrong = []
@@ -401,8 +402,8 @@ def compare(
             counts["reordered"] += 1
         elif rust == at_the_brace(go, exits):
             counts["brace"] += 1
-        elif rust in other_panics:
-            counts["other panic"] += 1
+        elif (go, rust) in other_panics:
+            counts["unknown" if rust == without_line(rust) else "other panic"] += 1
         else:
             counts["wrong"] += 1
             wrong.append(f"Go    {go}\n  Rust  {rust}")
@@ -419,7 +420,9 @@ def block_around(lines: list[str], number: int) -> tuple[int, int]:
     return edges[after - 1], [*edges, len(lines)][after]
 
 
-def panics_go_can_give(text: str, want: str, got: str, work: Path) -> set[str]:
+def panics_go_can_give(
+    text: str, want: str, got: str, work: Path
+) -> set[tuple[str, str]]:
     lines = text.splitlines()
     possible = set()
     for go, rust in zip(want.splitlines(), got.splitlines(), strict=False):
@@ -428,14 +431,25 @@ def panics_go_can_give(text: str, want: str, got: str, work: Path) -> set[str]:
             continue
         name, line = go_panic.groups()
         start, end = block_around(lines, int(line))
-        if rust_panic[1] != name or not start < int(rust_panic[2]) <= end:
+        in_the_statement = range(start + 1, end + 1)
+        has_no_line = rust == without_line(rust)
+        if rust_panic[1] != name or not (
+            has_no_line or int(rust_panic[2]) in in_the_statement
+        ):
             continue
         for changed in repaired("\n".join(lines[start:end]), random_statements.REPAIRS):
             source, truth = work / "go" / "repaired", work / "repaired-go"
             again = "\n".join([*lines[:start], changed, *lines[end:], ""])
             build_go("repaired", again, source, truth)
-            if rust in printed(truth).stdout.splitlines():
-                possible.add(rust)
+            panics = {
+                without_line(panic[0]) if has_no_line else panic[0]
+                for panic in map(
+                    WHOLE_PANIC.fullmatch, printed(truth).stdout.splitlines()
+                )
+                if panic and panic[1] == name and int(panic[2]) in in_the_statement
+            }
+            if rust in panics:
+                possible.add((go, rust))
                 break
     return possible
 

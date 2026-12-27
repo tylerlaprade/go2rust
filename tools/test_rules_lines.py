@@ -157,19 +157,29 @@ p1()
         go = f"p1.panic {first + 1} true runtime error: integer divide by zero\n"
         with TemporaryDirectory() as folder:
             work = Path(folder)
-            for rust, possible in [
-                (f"p1.nil {first} true {nil}", True),
-                (f"p1.nil {first + 1} true {nil}", False),
-                (f"p1.panic {first} true boom", False),
-                (f"p1.panic {first + 4} true assignment to entry in nil map", False),
-                ("p1 returned", False),
+            for rust, count in [
+                (f"p1.nil {first} true {nil}", "other panic"),
+                (f"p1.nil 0 false {nil}", "unknown"),
+                (f"p1.nil {first + 1} true {nil}", "wrong"),
+                (f"p1.panic {first} true boom", "wrong"),
+                ("p1.panic 0 false boom", "wrong"),
+                (f"p2.nil 0 false {nil}", "wrong"),
+                (f"p1.panic {first + 4} true assignment to entry in nil map", "wrong"),
+                ("p1.panic 0 false assignment to entry in nil map", "wrong"),
+                ("p1 returned", "wrong"),
             ]:
                 with self.subTest(rust=rust):
                     found = lines.panics_go_can_give(text, go, rust + "\n", work)
-                    self.assertEqual(found, {rust} if possible else set())
-                    count = "other panic" if possible else "wrong"
+                    self.assertEqual(
+                        found, set() if count == "wrong" else {(go.strip(), rust)}
+                    )
                     self.assertEqual(
                         lines.compare(go, rust, other_panics=found)[0], {count: 1}
+                    )
+                    elsewhere = go.replace(str(first + 1), str(first + 4))
+                    self.assertEqual(
+                        lines.compare(elsewhere, rust, other_panics=found)[0],
+                        {"wrong": 1},
                     )
 
     def test_a_missing_or_extra_line_is_wrong(self) -> None:
