@@ -18,11 +18,7 @@ const FIRST_COLLECTOR_THAT_RETRIES: std::ffi::c_uint = 8 << 16 | 2 << 8;
 
 static TOLD_NOT_TO_RETRY: AtomicBool = AtomicBool::new(false);
 
-#[used]
-#[unsafe(link_section = ".init_array")]
-static BEFORE_ANYTHING_ALLOCATES: extern "C" fn() = tell_the_collector_not_to_retry;
-
-extern "C" fn tell_the_collector_not_to_retry() {
+fn tell_the_collector_not_to_retry() {
     unsafe {
         if GC_get_version() >= FIRST_COLLECTOR_THAT_RETRIES && libc::getenv(RETRIES.as_ptr()).is_null() {
             assert_eq!(libc::setenv(RETRIES.as_ptr(), c"0".as_ptr(), 0), 0);
@@ -35,6 +31,15 @@ fn hide_what_the_collector_was_told() {
     if TOLD_NOT_TO_RETRY.swap(false, Ordering::Relaxed) {
         assert_eq!(unsafe { libc::unsetenv(RETRIES.as_ptr()) }, 0);
     }
+}
+
+#[used]
+#[unsafe(link_section = ".init_array")]
+static BEFORE_ANYTHING_ALLOCATES: extern "C" fn() = before_rust_s_startup;
+
+extern "C" fn before_rust_s_startup() {
+    super::remember_if_ignored(libc::SIGPIPE);
+    tell_the_collector_not_to_retry();
 }
 
 type CollectorHandler = extern "C" fn(c_int, *mut libc::siginfo_t, *mut std::ffi::c_void);
@@ -213,7 +218,17 @@ pub(crate) fn errno_of_this_thread() -> *mut c_int {
     unsafe { libc::__errno_location() }
 }
 
-pub(crate) const A_SENT_SIGNAL_REACHES_THE_PROGRAM: bool = true;
+pub(crate) const LAST_SIGNAL: c_int = 64;
+pub(crate) const DIVIDED_BY_ZERO: c_int = 1;
+pub(crate) const OVERFLOWED: c_int = 2;
+pub(crate) const SIGNALS_OF_THE_C_LIBRARY: std::ops::RangeInclusive<c_int> = 32..=34;
+pub(crate) const ANOTHER_SIGNAL_THAT_CRASHES: c_int = libc::SIGSTKFLT;
+pub(crate) const NAME_OF_THAT_SIGNAL: &str = "SIGSTKFLT: stack fault";
+pub(crate) const SIGPIPE_REACHES_THE_PROGRAM: bool = true;
+
+pub(crate) fn a_sent_fault_reaches_the_program(_signal: c_int) -> bool {
+    true
+}
 
 pub(crate) unsafe fn was_sent(info: &libc::siginfo_t, _interrupted: *const std::ffi::c_void) -> bool {
     matches!(info.si_code, libc::SI_USER | libc::SI_TKILL)
