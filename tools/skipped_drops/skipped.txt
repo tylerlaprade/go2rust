@@ -1,3 +1,4 @@
+discarded_reads_fault: a build that unwinds to recover can't turn a fault into a panic
 faults_are_recovered_by_every_kind_of_deferred_function: a build that unwinds to recover can't turn a fault into a panic
 faults_are_recovered_in_every_place_they_happen: a build that unwinds to recover can't turn a fault into a panic
 faults_at_unexpected_addresses_panic_when_asked: a build that unwinds to recover can't turn a fault into a panic
