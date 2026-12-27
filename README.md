@@ -114,6 +114,14 @@ Calling a value method on a nil `*T` through an interface always panics with
 can see which type the interface holds, Go says `invalid memory address or nil
 pointer dereference` instead.
 
+While 16,384 goroutines have stacks, each more gets one of 256 MB, where Go's
+can all grow to 1 GB; on Windows every goroutine but the first gets 256 MB. A
+program runs out of address space at [several hundred thousand
+goroutines](https://github.com/tylerlaprade/go2rust/issues/765) with stacks at
+once, where Go can run millions. Both limits are lower with a processor or a
+`ulimit -v` that allows less address space. `debug.SetMaxStack` changes only the
+limit a stack overflow's message names.
+
 The name of a function literal written inside another function can differ from
 Go's in a stack trace or `runtime.FuncForPC`: where Go inlines the function
 around it, Go can say `main.main.func1.func1` for `main.main.func1.1`.
