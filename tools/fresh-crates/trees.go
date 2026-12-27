@@ -37,6 +37,18 @@ func readTree(dir string) (tree, error) {
 	return files, nil
 }
 
+func (t tree) byFolder() map[string]tree {
+	folders := map[string]tree{}
+	for file, text := range t {
+		folder, _, _ := strings.Cut(filepath.ToSlash(file), "/")
+		if folders[folder] == nil {
+			folders[folder] = tree{}
+		}
+		folders[folder][file] = text
+	}
+	return folders
+}
+
 func (t tree) crates(names map[string]bool) tree {
 	kept := tree{}
 	for file, text := range t {
