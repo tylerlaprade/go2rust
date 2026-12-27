@@ -50,6 +50,14 @@ func isNil[T ~string | ~[]byte](s T) bool {
 	return []byte(s) == nil
 }
 
+func between[T, U ~string | ~[]byte](v T) U { return U(v) }
+
+func betweenRunes[T, U ~string | ~[]rune](v T) U { return U(v) }
+
+func same[T ~string | ~[]byte](v T) T { return T(v) }
+
+func sameList[T ~[]int | ~[2]int](v T) T { return T(v) }
+
 func main() {
 	fmt.Println(contains('é', "café"), contains('x', "café"))
 	fmt.Println(contains('é', []rune("café")), contains('x', []rune("café")))
@@ -72,4 +80,16 @@ func main() {
 	fmt.Println(fromBytes[string]([]byte("abc")), fromBytes[name]([]byte("abc")))
 	fmt.Println(string(fromBytes[[]byte]([]byte("abc"))), string(fromBytes[octets]([]byte("abc"))))
 	fmt.Println(isNil(""), isNil([]byte{}), isNil([]byte(nil)), isNil(octets(nil)))
+
+	text := []byte("abc")
+	again, copied := between[[]byte, octets](text), between[[]byte, name](text)
+	again[0] = '#'
+	fmt.Println(string(text), copied, string(between[name, []byte](copied)), between[string, name]("x"))
+	fmt.Println(between[[]byte, octets](nil) == nil, between[string, octets]("") == nil)
+
+	letters := []rune("één")
+	list, word := betweenRunes[[]rune, runes](letters), betweenRunes[[]rune, name](letters)
+	list[0] = '#'
+	fmt.Println(string(letters), word, string(betweenRunes[name, runes](word)), betweenRunes[runes, []rune](nil) == nil)
+	fmt.Println(betweenRunes[string, name]("a\xffb") == "a\xffb", same("same"), string(same(text)), sameList([2]int{1, 2}), sameList([]int{3}))
 }
