@@ -1,3 +1,4 @@
+endless_recursion_among_many_goroutines: undefined: syscall.Kill | Windows doesn't print Go's report for a goroutine that runs out of stack yet
 faults_keep_go_s_reports_whatever_os_signal_is_told: undefined: syscall.Kill | sends SIGSEGV and SIGBUS to its own process
 os_signal_notify_ignore_stop: undefined: syscall.Kill | sends POSIX user signals to its own process
 select_leaves_other_queues_in_constant_time: build constraints exclude all Go files | the upstream test selects only macOS and Linux
