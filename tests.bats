@@ -9983,6 +9983,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/exec_commands_from_several_goroutines"
 }
 
+@test "XFAIL: faults_are_recovered_by_every_kind_of_deferred_function" {
+    run_xfail_test "tests/XFAIL/faults_are_recovered_by_every_kind_of_deferred_function"
+}
+
 @test "XFAIL: faults_at_unexpected_addresses_panic_when_asked" {
     run_xfail_test "tests/XFAIL/faults_at_unexpected_addresses_panic_when_asked"
 }
