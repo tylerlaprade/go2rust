@@ -1,0 +1,119 @@
+value: <nil>
+in parentheses: <nil>
+struct: <nil>
+field: <nil>
+field of a value: <nil>
+element: <nil>
+element out of range: runtime error: index out of range [4] with length 4
+element of a value: <nil>
+deep: <nil>
+behind a field: <nil>
+behind an embedded pointer: <nil>
+declared: <nil>
+declared with another: <nil>
+defined with another: <nil>
+assigned with another: <nil>
+of any type: <nil>
+far field: <nil>
+far element: <nil>
+far element out of range: runtime error: index out of range [1048576] with length 1048576
+field of no size: <nil>
+in two arrays: <nil>
+in two arrays, out of range: runtime error: index out of range [4] with length 4
+out of range: runtime error: index out of range [4] with length 4
+index 2
+called: <nil>
+index 4
+called and out of range: runtime error: index out of range [4] with length 4
+0x0
+value: runtime error: invalid memory address or nil pointer dereference
+in parentheses: runtime error: invalid memory address or nil pointer dereference
+struct: runtime error: invalid memory address or nil pointer dereference
+field: runtime error: invalid memory address or nil pointer dereference
+field of a value: runtime error: invalid memory address or nil pointer dereference
+element: runtime error: invalid memory address or nil pointer dereference
+element out of range: runtime error: index out of range [4] with length 4
+element of a value: runtime error: invalid memory address or nil pointer dereference
+deep: runtime error: invalid memory address or nil pointer dereference
+behind a field: runtime error: invalid memory address or nil pointer dereference
+behind an embedded pointer: runtime error: invalid memory address or nil pointer dereference
+declared: runtime error: invalid memory address or nil pointer dereference
+declared with another: runtime error: invalid memory address or nil pointer dereference
+defined with another: runtime error: invalid memory address or nil pointer dereference
+assigned with another: runtime error: invalid memory address or nil pointer dereference
+of any type: runtime error: invalid memory address or nil pointer dereference
+far field: runtime error: invalid memory address or nil pointer dereference
+far element: runtime error: invalid memory address or nil pointer dereference
+far element out of range: runtime error: invalid memory address or nil pointer dereference
+field of no size: runtime error: invalid memory address or nil pointer dereference
+in two arrays: runtime error: invalid memory address or nil pointer dereference
+in two arrays, out of range: runtime error: invalid memory address or nil pointer dereference
+out of range: runtime error: invalid memory address or nil pointer dereference
+index 2
+called: runtime error: invalid memory address or nil pointer dereference
+index 4
+called and out of range: runtime error: invalid memory address or nil pointer dereference
+behind a pointer: runtime error: invalid memory address or nil pointer dereference
+behind two pointers: runtime error: invalid memory address or nil pointer dereference
+0x8
+value: runtime error: invalid memory address or nil pointer dereference
+in parentheses: runtime error: invalid memory address or nil pointer dereference
+struct: runtime error: invalid memory address or nil pointer dereference
+field: runtime error: invalid memory address or nil pointer dereference
+field of a value: runtime error: invalid memory address or nil pointer dereference
+element: runtime error: invalid memory address or nil pointer dereference
+element out of range: runtime error: index out of range [4] with length 4
+element of a value: runtime error: invalid memory address or nil pointer dereference
+deep: runtime error: invalid memory address or nil pointer dereference
+behind a field: runtime error: invalid memory address or nil pointer dereference
+behind an embedded pointer: runtime error: invalid memory address or nil pointer dereference
+declared: runtime error: invalid memory address or nil pointer dereference
+declared with another: runtime error: invalid memory address or nil pointer dereference
+defined with another: runtime error: invalid memory address or nil pointer dereference
+assigned with another: runtime error: invalid memory address or nil pointer dereference
+of any type: runtime error: invalid memory address or nil pointer dereference
+far field: runtime error: invalid memory address or nil pointer dereference
+far element: runtime error: invalid memory address or nil pointer dereference
+far element out of range: runtime error: invalid memory address or nil pointer dereference
+field of no size: runtime error: invalid memory address or nil pointer dereference
+in two arrays: runtime error: invalid memory address or nil pointer dereference
+in two arrays, out of range: runtime error: invalid memory address or nil pointer dereference
+out of range: runtime error: invalid memory address or nil pointer dereference
+index 2
+called: runtime error: invalid memory address or nil pointer dereference
+index 4
+called and out of range: runtime error: invalid memory address or nil pointer dereference
+behind a pointer: runtime error: invalid memory address or nil pointer dereference
+behind two pointers: runtime error: invalid memory address or nil pointer dereference
+0x5000
+value: runtime error: invalid memory address or nil pointer dereference at 0x5000
+in parentheses: runtime error: invalid memory address or nil pointer dereference at 0x5000
+struct: runtime error: invalid memory address or nil pointer dereference at 0x5000
+field: runtime error: invalid memory address or nil pointer dereference at 0x5000
+field of a value: runtime error: invalid memory address or nil pointer dereference at 0x5000
+element: runtime error: invalid memory address or nil pointer dereference at 0x5000
+element out of range: runtime error: index out of range [4] with length 4
+element of a value: runtime error: invalid memory address or nil pointer dereference at 0x5000
+deep: runtime error: invalid memory address or nil pointer dereference at 0x5000
+behind a field: runtime error: invalid memory address or nil pointer dereference at 0x5000
+behind an embedded pointer: runtime error: invalid memory address or nil pointer dereference at 0x5000
+declared: runtime error: invalid memory address or nil pointer dereference at 0x5000
+declared with another: runtime error: invalid memory address or nil pointer dereference at 0x5000
+defined with another: runtime error: invalid memory address or nil pointer dereference at 0x5000
+assigned with another: runtime error: invalid memory address or nil pointer dereference at 0x5000
+of any type: runtime error: invalid memory address or nil pointer dereference at 0x5000
+far field: runtime error: invalid memory address or nil pointer dereference at 0x5000
+far element: runtime error: invalid memory address or nil pointer dereference at 0x5000
+far element out of range: runtime error: invalid memory address or nil pointer dereference at 0x5000
+field of no size: runtime error: invalid memory address or nil pointer dereference at 0x5000
+in two arrays: runtime error: invalid memory address or nil pointer dereference at 0x5000
+in two arrays, out of range: runtime error: invalid memory address or nil pointer dereference at 0x5000
+out of range: runtime error: invalid memory address or nil pointer dereference at 0x5000
+index 2
+called: runtime error: invalid memory address or nil pointer dereference at 0x5000
+index 4
+called and out of range: runtime error: invalid memory address or nil pointer dereference at 0x5000
+behind a pointer: runtime error: invalid memory address or nil pointer dereference at 0x5000
+behind two pointers: runtime error: invalid memory address or nil pointer dereference at 0x5000
+of no size: <nil>
+of no size and nil: runtime error: invalid memory address or nil pointer dereference
