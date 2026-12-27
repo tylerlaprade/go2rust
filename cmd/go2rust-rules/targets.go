@@ -101,9 +101,10 @@ func goEnvironment(target string, build buildFlags) []string {
 
 func load(mode packages.LoadMode, srcDir, target string, build buildFlags, paths []string, parsed *sync.Map) ([]*packages.Package, error) {
 	return packages.Load(&packages.Config{
-		Mode: mode,
-		Dir:  srcDir,
-		Env:  goEnvironment(target, build),
+		Mode:       mode,
+		Dir:        srcDir,
+		Env:        goEnvironment(target, buildFlags{}),
+		BuildFlags: build.arguments(),
 		ParseFile: func(fset *token.FileSet, filename string, src []byte) (*ast.File, error) {
 			parsed.Store(filename, src)
 			return parser.ParseFile(fset, filename, src, parser.AllErrors|parser.ParseComments)
