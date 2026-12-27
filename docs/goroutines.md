@@ -46,8 +46,10 @@ Go's: goroutines are coroutines that a few OS threads run.
   its thread's scheduler, which runs the next goroutine ready to run.
 - **Workers.** `GOMAXPROCS` threads run goroutines from one run queue.
 - **Stacks** are slots in one reserved region of address space
-  (`MAP_NORESERVE`): 256 MiB for each goroutine, 1 GiB for main, as gc
-  allows 1 GB. Pages are committed when touched. A goroutine takes its
+  (`MAP_NORESERVE`): 1 GiB for main and for up to 16,384 goroutines at
+  once, as gc allows 1 GB, and 256 MiB for the others, so that more of
+  them fit. The large ones take at most an eighth of the address space.
+  Pages are committed when touched. A goroutine takes its
   slot when it first runs, not when it is started, so goroutines
   waiting to run hold none, and it takes the slot the last goroutine to
   finish gave back, whose pages are still there. A finished goroutine's
