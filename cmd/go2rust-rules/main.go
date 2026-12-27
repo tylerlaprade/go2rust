@@ -540,7 +540,15 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	root := e.CrateRoot(mods, tables, initOrder(p), inits, adapter, shapes, shapesOf)
 	c.literalDepth = literalDepth(p.TypesInfo, p.Syntax)
 	if isMain {
-		root += rules.ProgramEntry()
+		command, err := folderBelow(t.srcDir, p)
+		if err != nil {
+			return "", err
+		}
+		godebug, err := linkedGodebug(t.srcDir, command, t.target, t.build, t.rt)
+		if err != nil {
+			return "", err
+		}
+		root += rules.ProgramEntry(godebug.version, godebug.chosen)
 	}
 	rootFile := "lib.rs"
 	if isMain {
@@ -986,6 +994,15 @@ func relPath(from, to string) string {
 		return filepath.ToSlash(r)
 	}
 	return filepath.ToSlash(to)
+}
+
+func folderBelow(srcDir string, p *packages.Package) (string, error) {
+	from, err := filepath.Abs(srcDir)
+	if err != nil {
+		return "", err
+	}
+	below, err := filepath.Rel(withoutLinks(from), withoutLinks(filepath.Dir(p.GoFiles[0])))
+	return "./" + filepath.ToSlash(below), err
 }
 
 func withoutLinks(path string) string {
