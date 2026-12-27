@@ -1,0 +1,16 @@
+five ints 5 6
+one byte 1 8
+bytes of a string 30 32
+600 ints 600 848
+empty structs 2 2
+three strings 3 3
+three points 3 3
+three pointers 3 3
+past twice the old 11 12
+from 300 301 608
+past the size classes 40001 57344
+bytes 8 16 32 64 128 256 512 896 1408 2048 3072
+ints 1 2 4 8 16 32 64 128 256 512 848 1280 1792 2560 3408
+strings 1 2 4 8 16 32 71 143 303 591 1023 1535 2560 3584
+points 1 2 4 8 16 32 64 128 256 512 853 1365 2048 3072
+interfaces 1 2 4 8 16 32 71 143 303 591 1023 1535 2560 3584

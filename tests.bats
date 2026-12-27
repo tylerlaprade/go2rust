@@ -9771,6 +9771,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/alignof_type_parameters"
 }
 
+@test "XFAIL: append_grows_capacity_as_go_does" {
+    run_xfail_test "tests/XFAIL/append_grows_capacity_as_go_does"
+}
+
 @test "XFAIL: append_past_the_largest_length_panics" {
     run_xfail_test "tests/XFAIL/append_past_the_largest_length_panics"
 }
