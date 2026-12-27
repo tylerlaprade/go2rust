@@ -37,6 +37,7 @@ func main() {
 	write := flag.Bool("write", false, "replace each expected_output.txt that differs with what Go printed")
 	program := flag.String("program", "", "run this translated program once in the one fixture named, in place of Go's")
 	printed := flag.String("printed", "", "with -program, write what the program printed to this file")
+	profile := flag.String("profile", "", "with -program, the cargo profile it was built with, such as release")
 	flag.Parse()
 
 	if *program != "" && *write {
@@ -44,6 +45,9 @@ func main() {
 	}
 	if *program != "" && flag.NArg() != 1 {
 		fatal(errors.New("-program needs the one fixture the program was translated from"))
+	}
+	if (*program != "") != slices.Contains(knownProfiles, *profile) {
+		fatal(fmt.Errorf("-program needs -profile, one of %s", strings.Join(knownProfiles, ", ")))
 	}
 	if *runs < 1 || *jobs < 1 {
 		fatal(errors.New("-runs and -jobs must be positive"))
@@ -60,10 +64,10 @@ func main() {
 			*printed = absolute(*printed)
 		}
 	}
+	if err := os.Chdir(repositoryRoot()); err != nil {
+		fatal(err)
+	}
 	if *program == "" || runtime.GOOS == "windows" {
-		if err := os.Chdir(repositoryRoot()); err != nil {
-			fatal(err)
-		}
 		if err := checkInstalledGo(); err != nil {
 			fatal(err)
 		}
@@ -80,8 +84,15 @@ func main() {
 	}
 
 	if *program != "" {
-		err := c.checkTranslated(source, *program, *printed)
-		if err := c.windows.verifyOpen(filepath.Base(source), err); err != nil {
+		open, problems, err := readOpen()
+		if err != nil {
+			fatal(err)
+		}
+		if len(problems) > 0 {
+			fatal(errors.New(strings.Join(problems, "\n")))
+		}
+		err = c.checkTranslated(source, *program, *printed)
+		if err := open.verify(filepath.Base(source), thisBuild(*profile), err); err != nil {
 			fmt.Println(err)
 			os.Exit(1)
 		}
