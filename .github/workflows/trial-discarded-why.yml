@@ -1,0 +1,19 @@
+name: Trial of why the discarded reads fixture varies
+on:
+  push:
+    branches: [trial-discarded-why]
+permissions:
+  contents: read
+jobs:
+  why:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: Say why
+        run: |
+          for side in after moves; do (cd trial-reads/$side && printf 'module reads\n\ngo 1.25\n' > go.mod && go build -o "$RUNNER_TEMP/$side" .); done
+          seq 80000 | GOGC=1 xargs -P 12 -I{} sh -c "\"$RUNNER_TEMP/after\" 2>&1 | grep -E '^(fatal error|runtime: bad pointer)'" | sed -E 's/0x[0-9a-f]{6,}/ADDRESS/g' | sort | uniq -c
+          echo "== moves"
+          seq 20000 | xargs -P 12 -I{} sh -c "\"$RUNNER_TEMP/moves\" 2>&1 | grep MOVED" | sort | uniq -c
