@@ -326,7 +326,7 @@ unsafe extern "system" fn console_event(event: u32) -> i32 {
     1
 }
 
-pub(crate) fn set_signal(_sig: u32, action: super::Disposition) {
+pub(crate) fn set_signal(_sig: i32, action: super::Disposition) {
     use windows_sys::Win32::System::Console::SetConsoleCtrlHandler;
     match action {
         super::Disposition::Catch => {
@@ -335,10 +335,6 @@ pub(crate) fn set_signal(_sig: u32, action: super::Disposition) {
         }
         super::Disposition::Ignore | super::Disposition::Default => {}
     }
-}
-
-pub(crate) fn inherited_ignore(_sig: u32) -> bool {
-    false
 }
 
 #[test]
