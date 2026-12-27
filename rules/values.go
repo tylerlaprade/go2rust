@@ -138,7 +138,22 @@ func (e *Emitter) readVar(v *types.Var) string {
 	if e.facts.ShapeOf(v) == facts.Shared {
 		return name + ".load()"
 	}
-	return name
+	return e.ownedVar(v)
+}
+
+func (e *Emitter) isBoxed(v *types.Var) bool {
+	return e.facts.ShapeOf(v) == facts.Plain && facts.IsLargeLocal(v)
+}
+
+func (e *Emitter) isOnStack(v *types.Var) bool {
+	return e.facts.ShapeOf(v) == facts.Plain && !facts.IsLargeLocal(v)
+}
+
+func (e *Emitter) ownedVar(v *types.Var) string {
+	if e.isBoxed(v) {
+		return "*" + e.varName(v)
+	}
+	return e.varName(v)
 }
 
 // borrowVar is a variable as a value to borrow, not copy: for a call
@@ -159,7 +174,7 @@ func (e *Emitter) writeVar(v *types.Var, value string) string {
 	if e.facts.ShapeOf(v) == facts.Shared {
 		return name + ".store(" + value + ")"
 	}
-	return name + " = " + value
+	return e.ownedVar(v) + " = " + value
 }
 
 // varPtr is a variable's address: the shared variable itself (1.2).
@@ -210,7 +225,20 @@ func (e *Emitter) declareVar(v *types.Var, value string) string {
 		}
 		return fmt.Sprintf("let %s: Ptr<%s> = Ptr::new(%s);\n", name, e.rustType(v.Type()), value)
 	}
+	if e.isBoxed(v) {
+		return fmt.Sprintf("let mut %s: Box<%s> = %s;\n", name, e.rustType(v.Type()), e.boxed(v.Type(), value))
+	}
 	return fmt.Sprintf("let mut %s: %s = %s;\n", name, e.rustType(v.Type()), value)
+}
+
+func (e *Emitter) boxed(t types.Type, value string) string {
+	if value == e.zeroValue(t) {
+		return "Zero::zero()"
+	}
+	if owner, ok := strings.CutPrefix(value, "*"); ok && isSimple(owner) {
+		return owner + ".clone()"
+	}
+	return "Box::new(" + value + ")"
 }
 
 func (e *Emitter) localName(v *types.Var) string {

@@ -167,7 +167,7 @@ func (e *Emitter) sizeof(t types.Type) int64 {
 
 // goSizeOf is Go's size of a type, which a type argument may decide.
 func (e *Emitter) goSizeOf(t types.Type) string {
-	if hasTypeParam(t) {
+	if facts.HasTypeParam(t) {
 		return fmt.Sprintf("<%s as GoType>::go_type().size()", e.rustType(t))
 	}
 	return fmt.Sprintf("%dusize", e.sizeof(t))
@@ -177,7 +177,7 @@ func (e *Emitter) goSizeOf(t types.Type) string {
 // decide. A Rust type's alignment is Go's: the largest of its parts',
 // whatever order Rust lays them in.
 func (e *Emitter) goAlignOf(t types.Type) string {
-	if hasTypeParam(t) {
+	if facts.HasTypeParam(t) {
 		return fmt.Sprintf("std::mem::align_of::<%s>()", e.rustType(t))
 	}
 	return fmt.Sprintf("%dusize", types.SizesFor("gc", "amd64").Alignof(t))
@@ -316,7 +316,7 @@ func (e *Emitter) arrayFill(x *ast.CompositeLit, u *types.Array) string {
 const mostOnGoStack = 64 << 10
 
 func (e *Emitter) filledInPlace(t types.Type) bool {
-	if hasTypeParam(t) || runtimeStruct(t) != nil || e.sizeof(t) <= mostOnGoStack {
+	if facts.HasTypeParam(t) || runtimeStruct(t) != nil || e.sizeof(t) <= mostOnGoStack {
 		return false
 	}
 	switch core(t).(type) {
@@ -333,6 +333,12 @@ func (e *Emitter) newLiteral(x *ast.CompositeLit, t types.Type) string {
 	p := e.fresh("p")
 	pre := []string{fmt.Sprintf("let %s = Ptr::<%s>::new_zero();\n", p, e.rustType(t))}
 	return block(append(pre, e.fill(x, t, p, "")...), commentMark(x.Rbrace)+p)
+}
+
+func (e *Emitter) boxedLiteral(x *ast.CompositeLit, t types.Type) string {
+	b := e.fresh("b")
+	pre := []string{fmt.Sprintf("let mut %s: Box<%s> = Zero::zero();\n", b, e.rustType(t))}
+	return block(append(pre, e.fill(x, t, "", "*"+b)...), commentMark(x.Rbrace)+b)
 }
 
 func (e *Emitter) fill(x *ast.CompositeLit, t types.Type, root, path string) []string {
@@ -359,7 +365,7 @@ func (e *Emitter) fill(x *ast.CompositeLit, t types.Type, root, path string) []s
 				out = append(out, "let _ = "+e.element(value, u.Field(i).Type())+";\n")
 				continue
 			}
-			out = append(out, put(el, value, u.Field(i).Type(), path+fieldStep(t, u, i))...)
+			out = append(out, put(el, value, u.Field(i).Type(), stepsFrom(path)+fieldStep(t, u, i))...)
 		}
 	case *types.Array:
 		if int64(len(x.Elts)) == u.Len() {
@@ -372,7 +378,7 @@ func (e *Emitter) fill(x *ast.CompositeLit, t types.Type, root, path string) []s
 				next, _ = constIndex(e.facts.Types.Types[kv.Key].Value)
 				value = kv.Value
 			}
-			out = append(out, put(el, value, u.Elem(), fmt.Sprintf("%s[%d]", e.under(path, t), next))...)
+			out = append(out, put(el, value, u.Elem(), fmt.Sprintf("%s[%d]", stepsFrom(e.under(path, t)), next))...)
 			next++
 		}
 	}
@@ -530,7 +536,7 @@ func constIndex(v constant.Value) (int64, bool) {
 // sizeOrZero is Go's size of a type, or 0 when it depends on type
 // arguments.
 func (e *Emitter) sizeOrZero(t types.Type) int64 {
-	if hasTypeParam(t) {
+	if facts.HasTypeParam(t) {
 		return 0
 	}
 	return e.sizeof(t)

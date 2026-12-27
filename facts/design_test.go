@@ -1,6 +1,12 @@
 package facts
 
 import (
+	"go/ast"
+	"go/importer"
+	"go/parser"
+	"go/token"
+	"go/types"
+	"path/filepath"
 	"reflect"
 	"sort"
 	"strings"
@@ -56,7 +62,34 @@ func TestFactsAreOnlyTheFourKindsOfSectionZero(t *testing.T) {
 }
 
 func TestShapesAreOnlyPlainAndShared(t *testing.T) {
-	if Shared != 1 || Plain != 0 {
-		t.Fatalf("the shapes changed.\n%s", designFailure)
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	var parsed []*ast.File
+	for _, file := range files {
+		if strings.HasSuffix(file, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, file, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		parsed = append(parsed, f)
+	}
+	pkg, err := (&types.Config{Importer: importer.ForCompiler(fset, "source", nil)}).Check("facts", fset, parsed, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shape := pkg.Scope().Lookup("Shape").Type()
+	var got []string
+	for _, name := range pkg.Scope().Names() {
+		if c, ok := pkg.Scope().Lookup(name).(*types.Const); ok && types.Identical(c.Type(), shape) {
+			got = append(got, name)
+		}
+	}
+	if strings.Join(got, ",") != "Plain,Shared" {
+		t.Fatalf("the shapes are %v; the allowed shapes are Plain and Shared.\n%s", got, designFailure)
 	}
 }

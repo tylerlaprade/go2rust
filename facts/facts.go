@@ -34,8 +34,6 @@ type Shape int
 const (
 	// Plain: a Rust `let mut`.
 	Plain Shape = iota
-	// Shared: its address is taken, or a closure shares it with
-	// assignments. A `Ptr` to a heap variable of its own.
 	Shared
 )
 
@@ -131,6 +129,34 @@ func Compute(info *types.Info, files []*ast.File) *Facts {
 		}
 	}
 	return f
+}
+
+const largestOnGoStack = 128 << 10
+
+func sizeWithWordsForTypeParams(t types.Type) int64 {
+	sizes := types.SizesFor("gc", "amd64")
+	if _, ok := types.Unalias(t).(*types.TypeParam); ok {
+		return sizes.Sizeof(types.Typ[types.Uintptr])
+	}
+	if !HasTypeParam(t) {
+		return sizes.Sizeof(t)
+	}
+	switch u := t.Underlying().(type) {
+	case *types.Array:
+		return u.Len() * sizeWithWordsForTypeParams(u.Elem())
+	case *types.Struct:
+		var total int64
+		for field := range u.Fields() {
+			total += sizeWithWordsForTypeParams(field.Type())
+		}
+		return total
+	default:
+		return sizes.Sizeof(u)
+	}
+}
+
+func IsLargeLocal(v *types.Var) bool {
+	return v.Kind() == types.LocalVar && sizeWithWordsForTypeParams(v.Type()) > largestOnGoStack
 }
 
 // unwrapPlainVariables turns on the escape analysis: a variable that is
@@ -436,7 +462,7 @@ func (a *funcAnalysis) addressTaken(x ast.Expr) {
 // is shared.
 func (a *funcAnalysis) finish() {
 	for _, v := range a.captured {
-		if a.assigned[v] > 0 {
+		if a.assigned[v] > 0 || IsLargeLocal(v) {
 			a.f.Shapes[v] = Shared
 		}
 	}
@@ -798,6 +824,54 @@ func TypeParamsOf(n *types.Named) []*types.TypeParam {
 		return own
 	}
 	return append(localTypeParams(obj), own...)
+}
+
+func HasTypeParam(t types.Type) bool {
+	switch t := types.Unalias(t).(type) {
+	case *types.TypeParam:
+		return true
+	case *types.Pointer:
+		return HasTypeParam(t.Elem())
+	case *types.Slice:
+		return HasTypeParam(t.Elem())
+	case *types.Array:
+		return HasTypeParam(t.Elem())
+	case *types.Map:
+		return HasTypeParam(t.Key()) || HasTypeParam(t.Elem())
+	case *types.Chan:
+		return HasTypeParam(t.Elem())
+	case *types.Named:
+		for i := 0; i < t.TypeArgs().Len(); i++ {
+			if HasTypeParam(t.TypeArgs().At(i)) {
+				return true
+			}
+		}
+		if len(TypeParamsOf(t)) > t.TypeParams().Len() {
+			// Declared in a generic function.
+			return true
+		}
+	case *types.Struct:
+		for i := 0; i < t.NumFields(); i++ {
+			if HasTypeParam(t.Field(i).Type()) {
+				return true
+			}
+		}
+	case *types.Tuple:
+		for i := 0; i < t.Len(); i++ {
+			if HasTypeParam(t.At(i).Type()) {
+				return true
+			}
+		}
+	case *types.Signature:
+		return HasTypeParam(t.Params()) || HasTypeParam(t.Results())
+	case *types.Interface:
+		for i := 0; i < t.NumMethods(); i++ {
+			if HasTypeParam(t.Method(i).Type()) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func list(tps *types.TypeParamList) []*types.TypeParam {
