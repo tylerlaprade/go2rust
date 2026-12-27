@@ -965,16 +965,20 @@ const positionsProfile = "\n[profile.release.package.gort-positions]\nopt-level 
 // Go's integer arithmetic wraps on overflow.
 const profiles = "\n[profile.dev]\noverflow-checks = false\ndebug = \"line-tables-only\"\n\n[profile.release]\noverflow-checks = false\ndebug = \"line-tables-only\"\nstrip = \"symbols\"\n"
 
+const longestProgramName = 65
+
 // crateIdent is a directory's name as a crate's: a Cargo package name
 // cannot start with a digit (Go's test/235.go), so one that does gets a
 // prefix.
 func crateIdent(s string) string {
-	r := strings.NewReplacer("-", "_", ".", "_")
-	s = r.Replace(s)
-	if s != "" && s[0] >= '0' && s[0] <= '9' {
-		s = "go_" + s
+	name := rules.Underscored(s)
+	if len(name) > longestProgramName {
+		name = rules.Shortened(s, longestProgramName)
 	}
-	return s
+	if name != "" && name[0] >= '0' && name[0] <= '9' {
+		name = "go_" + name
+	}
+	return name
 }
 
 func relPath(from, to string) string {

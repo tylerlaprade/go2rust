@@ -1,0 +1,7 @@
+dash.Named {8}
+line.Named {8}
+dot.Named {8}
+wave.Named {8}
+plus.Named {8}
+slash.Named {8}
+long.Named {8}

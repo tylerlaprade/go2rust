@@ -454,6 +454,37 @@ func TestCommandsNamedLikeOtherCratesAreRenamed(t *testing.T) {
 	}
 }
 
+func TestCommandsOfOneSpellingHaveNamesOfTheirOwn(t *testing.T) {
+	long := strings.Repeat("long", 30)
+	commands := map[string]bool{
+		"example.com/x/a-b": true, "example.com/x/a_b": true, "example.com/x/a.b": true, "example.com/tool": true, "example.com/tool/v2": true,
+		"example.com/one/" + long: true, "example.com/two/" + long: true, "example.com/x/235": true, "example.com/library": false,
+	}
+	names := func() map[string]string {
+		tree := &outputTree{names: map[string]string{}}
+		tree.nameCommands(commands)
+		return tree.names
+	}
+	got := names()
+	taken := map[string]bool{}
+	for command, wanted := range commands {
+		name := got[command]
+		if wanted != (name != "") || taken[name] || len(name) > longestProgramName+len("go_") {
+			t.Errorf("the commands are %v", got)
+			break
+		}
+		taken[name] = wanted
+	}
+	if got["example.com/x/235"] != "go_235" {
+		t.Errorf("example.com/x/235 is %s", got["example.com/x/235"])
+	}
+	for range 20 {
+		if again := names(); !maps.Equal(got, again) {
+			t.Fatalf("the commands are %v, and then %v", got, again)
+		}
+	}
+}
+
 func TestAnOutputDoesNotDependOnWhatWasSaved(t *testing.T) {
 	unix := writeModule(t, map[string]string{
 		"go.mod":  "module program\n\ngo 1.27\n",
@@ -610,7 +641,6 @@ func TestWhatCannotBeTranslatedIsNamed(t *testing.T) {
 		{"a workspace's own folder", ".", map[string]string{"go.work": "go 1.27\n\nuse ./program\n", "program/go.mod": goMod, "program/main.go": command}, "in none of its modules"},
 		{"a package at target", ".", map[string]string{"go.mod": goMod, "target/target.go": "package target\n"}, "program/target"},
 		{"a package at tests/go", ".", map[string]string{"go.mod": goMod, "tests/go/x.go": "package x\n"}, "program/tests/go"},
-		{"two packages of one crate", ".", map[string]string{"go.mod": goMod, "a/b/x.go": "package b\n", "a_b/x.go": "package b\n"}, "program/a_b"},
 		{"no package", ".", map[string]string{"go.mod": goMod}, "no packages"},
 	} {
 		t.Run(c.what, func(t *testing.T) {

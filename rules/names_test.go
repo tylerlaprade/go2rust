@@ -156,6 +156,74 @@ func TestCrateNamesAreReserved(t *testing.T) {
 	}
 }
 
+func TestNoTwoShortPathsShareACrate(t *testing.T) {
+	taken := map[string]string{}
+	var try func(path string, more int)
+	try = func(path string, more int) {
+		if path != "" {
+			name := CrateName(path)
+			if other, ok := taken[name]; ok {
+				t.Errorf("%s and %s are both the crate %s", other, path, name)
+			}
+			taken[name] = path
+		}
+		if more > 0 {
+			for _, next := range "aA1./-_" {
+				try(path+string(next), more-1)
+			}
+		}
+	}
+	try("", 6)
+}
+
+func TestNoTwoPathsShareACrate(t *testing.T) {
+	long := strings.Repeat("deep/", 30)
+	paths := []string{
+		"a/b", "a-b", "a_b", "a.b", "a~b", "a+b", "a/b_", "a/b-", "_a/b",
+		"github.com/x", "github/com/x", "github-com/x", "github.com", "github/com", "sub.github.com/x", "sub/github.com/x",
+		"github/com-x", "github-com/x-y", "a.b/c-d", "a.b/c--d", "a.b/c/d", "a.b/c/-d", "a.b/c-/d", "a.b/-c/d", "a.b/c/d-", "a.b/c_d", "a.b/c__d", "a-a.b/c", "a/b-c/d", "a/b/c-d",
+		"github.com/Sirupsen/logrus", "github.com/sirupsen/logrus", "GitHub.com/sirupsen/logrus",
+		"a.b/c", "a.b/c/v2", "a.b/c-v2", "a.b/c.v2", "a.b/c_v2", "a.b/cv2", "gopkg.in/yaml.v3", "gopkg.in/yaml/v3", "gopkg.in/yaml-v3", "gopkg-in/yaml.v3", "gopkg.in-yaml/v3",
+		"a.b/1", "a.b/-1", "a.b/c1/2", "a.b/c/12", "a.b/c-1/2", "a.b/c/1-2", "a1.b/c", "a.1b/c",
+		long + "one", long + "two", "example.com/" + long + "one", "example.com/" + long + "one/two",
+	}
+	for _, path := range paths[:len(paths):len(paths)] {
+		if name := CrateName(path); strings.HasPrefix(name, "go__") {
+			paths = append(paths, strings.TrimLeft(strings.TrimPrefix(name, "go_"), "_"), strings.ReplaceAll(strings.TrimPrefix(name, "go__"), "_", "/"))
+		}
+	}
+	taken := map[string]string{}
+	for _, path := range paths {
+		name := CrateName(path)
+		if other, ok := taken[name]; ok {
+			t.Errorf("%s and %s are both the crate %s", other, path, name)
+		}
+		taken[name] = path
+		if len(name) > longestCrateName || !token.IsIdentifier(name) {
+			t.Errorf("the crate of %s is %s", path, name)
+		}
+	}
+}
+
+func TestPlainPathsKeepTheirWordsInTheirCrates(t *testing.T) {
+	for path, want := range map[string]string{
+		"fmt":                          "go_fmt",
+		"internal/runtime/maps":        "go_internal_runtime_maps",
+		"github.com/google/uuid":       "go_github_com__google_uuid",
+		"sigs.k8s.io/yaml":             "go_sigs_k8s_io__yaml",
+		"github.com/gin-gonic/gin":     "go_github_com__gin__gonic_gin",
+		"github.com/redis/go-redis/v9": "go_github_com__redis_go__redis_v9",
+		"k8s.io/client-go/rest":        "go_k8s_io__client__go_rest",
+	} {
+		if got := CrateName(path); got != want {
+			t.Errorf("the crate of %s is %s, not %s", path, got, want)
+		}
+	}
+	if got := CrateName("gopkg.in/yaml.v3"); !strings.HasPrefix(got, "go__gopkg_in_yaml_v3_") {
+		t.Errorf("the crate of github.com/gin-gonic/gin is %s", got)
+	}
+}
+
 func TestCratesOfPathsEndingInUnderscoresAreNotGoNames(t *testing.T) {
 	if crate := CrateName("example.com/kit_"); crate == ident("go_example_com_kit") {
 		t.Errorf("the crate of example.com/kit_ is %s, which is also the Go name go_example_com_kit", crate)
