@@ -1,0 +1,11 @@
+[package]
+name = "every_bound_of_a_slice_expression"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "every_bound_of_a_slice_expression"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
