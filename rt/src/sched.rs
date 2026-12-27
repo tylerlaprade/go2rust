@@ -304,6 +304,17 @@ pub(crate) fn running_stack() -> Option<Stack> {
     unsafe { current().as_ref() }.and_then(|g| g.ctx.goroutine_stack())
 }
 
+#[cfg(target_os = "linux")]
+pub(crate) fn stops_at(sp: usize) {
+    if let Some(w) = unsafe { WORKER.get().as_ref() } {
+        let lowest = (sp - crate::platform::BELOW_THE_STACK_POINTER) as *mut u8;
+        if let Some(stack) = running_stack().filter(|s| s.holds(lowest)) {
+            stack.open_down_to(lowest);
+        }
+        w.fault_stack.stops_at(lowest);
+    }
+}
+
 struct Workers(std::cell::UnsafeCell<*const Worker>);
 
 unsafe impl Sync for Workers {}
@@ -312,6 +323,8 @@ static RUNNING: Workers = Workers(std::cell::UnsafeCell::new(std::ptr::null()));
 
 fn worker_starts(w: &Worker) {
     crate::gc::lock();
+    #[cfg(unix)]
+    w.fault_stack.takes_signals();
     unsafe { w.next.set(RUNNING.0.get().replace(w)) };
     crate::gc::unlock();
 }
@@ -325,6 +338,8 @@ fn worker_ends(w: &Worker) {
         }
         *at = w.next.get();
     }
+    #[cfg(unix)]
+    w.fault_stack.leaves_signals();
     crate::gc::unlock();
 }
 
@@ -336,6 +351,9 @@ fn readable_stack_pointer(sp: *mut u8, push: &mut dyn FnMut(*mut u8, *mut u8)) -
         let handling_a_signal = w.fault_stack.holds(sp);
         if handling_a_signal {
             push(sp, w.fault_stack.end());
+            if let Some(stopped_at) = w.fault_stack.stopped_at() {
+                return stopped_at;
+            }
         }
         if handling_a_signal || running.goroutine_stack().is_some_and(|s| s.guard_holds(sp)) {
             return running.lowest_readable();
