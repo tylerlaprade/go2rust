@@ -28,6 +28,18 @@ class SkippedDrops(unittest.TestCase):
             report = seen(f"{PLANT}{crate}\t{crate}::f\tflush\tone\n")
             self.assertEqual(len(problems(report, entries, every=False)), count)
 
+    def test_an_entry_for_a_library_function_is_no_excuse_elsewhere(self) -> None:
+        entries = known(
+            f"*\t{PLANTED}\tplanted\ntranslated code through once\tunlock\tended\n"
+        )
+        for frame, count in {
+            "main::init through once": 0,
+            "main::init through lock": 1,
+            "main::init": 1,
+        }.items():
+            report = seen(f"{PLANT}main\t{frame}\tunlock\tone\n")
+            self.assertEqual(len(problems(report, entries, every=False)), count)
+
     def test_an_entry_that_is_never_seen_fails(self) -> None:
         self.assertEqual(self.found(PLANT), [])
         self.assertEqual(len(self.found(PLANT, every=True)), len(["box", "guard"]))

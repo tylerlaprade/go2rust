@@ -3,6 +3,7 @@
 *	<alloc::raw_vec::RawVec as core::ops::drop::Drop>::drop	frees memory, which the collector does anyway
 *	<alloc::vec::Vec as core::ops::drop::Drop>::drop	frees memory, which the collector does anyway
 *	<alloc::vec::into_iter::IntoIter as core::ops::drop::Drop>::drop	frees memory, which the collector does anyway
+<gort::panic::Defers>::finish	a call through a pointer	the payload of a Rust panic that interrupted a deferred call, which only frees memory
 _rust_try	a call through a pointer	the standard library's own try, which calls its handler only when a Rust panic arrives
 gort::bubble::run	<<alloc::collections::btree::node::Handle>::drop_key_val::Dropper as core::ops::drop::Drop>::drop	run moves its State into the leaked Bubble before it can panic, so none of it is left to drop
 gort::bubble::run	<alloc::collections::btree::map::BTreeMap as core::ops::drop::Drop>::drop	run moves its State into the leaked Bubble before it can panic, so none of it is left to drop
@@ -29,3 +30,5 @@ translated code	<alloc::raw_vec::RawVec as core::ops::drop::Drop>::drop inside <
 translated code	<gort::panic::FlushDefers as core::ops::drop::Drop>::drop	moves a range body's deferred calls to its function, which finds them through its range when this is skipped
 translated code	<std::sync::poison::mutex::MutexGuard as core::ops::drop::Drop>::drop inside <gort::panic::FlushDefers as core::ops::drop::Drop>::drop	takes the lock and lets go of it, so skipping it never takes the lock
 translated code	a call through a pointer	a boxed Go function, a deferred call in a range body or the value a select received lets go of what it holds: Go values
+translated code through <std::sys::sync::once::futex::Once>::call	_aarch64_swp4_rel	an init function called Goexit, which ended the only goroutine that initializes packages, so nothing asks this Once again
+translated code through <std::sys::sync::once::futex::Once>::call	syscall	an init function called Goexit, which ended the only goroutine that initializes packages, so nothing asks this Once again
