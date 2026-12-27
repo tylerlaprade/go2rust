@@ -87,6 +87,10 @@ func (e *Emitter) rustType(t types.Type) string {
 		for i := 0; i < t.NumFields(); i++ {
 			if !fixedField(t, i) {
 				args = append(args, e.rustType(t.Field(i).Type()))
+			} else if n := embeddedGeneric(t.Field(i)); n != nil {
+				for arg := range n.TypeArgs().Types() {
+					args = append(args, e.rustType(arg))
+				}
 			}
 		}
 		if len(args) == 0 {
@@ -233,17 +237,15 @@ func structShape(st *types.Struct) string {
 			// With aliases resolved: two local aliases named C may
 			// stand for different types.
 			typ = canonical(f.Type())
+			if n := embeddedGeneric(f); n != nil {
+				typ = canonical(embeddedAs(f, n.Origin()))
+			}
 		}
 		fs = append(fs, fmt.Sprintf("%s %s %v %q %s", pkg, f.Name(), f.Embedded(), st.Tag(i), typ))
 	}
 	return "struct{" + strings.Join(fs, "; ") + "}"
 }
 
-// fixedField reports whether field i of an unnamed struct has the type
-// it has in every instance of the struct's shape: an embedded field,
-// whose methods the struct has, as a method set cannot be generic, of a
-// type the crate root can name, not one declared in a function or
-// mentioning a type parameter.
 func fixedField(st *types.Struct, i int) bool {
 	f := st.Field(i)
 	if !f.Embedded() {
@@ -261,7 +263,58 @@ func fixedField(st *types.Struct, i int) bool {
 	if o := n.Obj(); o.Pkg() != nil && o.Parent() != o.Pkg().Scope() {
 		return false
 	}
-	return !hasTypeParam(n)
+	return !hasTypeParam(n) || embeddedGeneric(f) != nil
+}
+
+func embeddedGeneric(f *types.Var) *types.Named {
+	if !f.Embedded() {
+		return nil
+	}
+	t := types.Unalias(f.Type())
+	if p, ok := t.(*types.Pointer); ok {
+		t = types.Unalias(p.Elem())
+	}
+	n, ok := t.(*types.Named)
+	if !ok || n.TypeArgs().Len() == 0 {
+		return nil
+	}
+	for tp := range n.TypeParams().TypeParams() {
+		if hasTypeParam(tp.Constraint()) {
+			return nil
+		}
+	}
+	return n
+}
+
+func embeddedAs(f *types.Var, n types.Type) types.Type {
+	if _, ok := types.Unalias(f.Type()).(*types.Pointer); ok {
+		return types.NewPointer(n)
+	}
+	return n
+}
+
+func openStruct(st *types.Struct) *types.Struct {
+	var fields []*types.Var
+	var tags []string
+	for i := range st.NumFields() {
+		f := st.Field(i)
+		tags = append(tags, st.Tag(i))
+		if n := embeddedGeneric(f); n != nil && fixedField(st, i) {
+			var args []types.Type
+			for tp := range n.TypeParams().TypeParams() {
+				name := types.NewTypeName(token.NoPos, nil, fmt.Sprintf("T%d_%d_", i, tp.Index()), nil)
+				types.NewScope(nil, token.NoPos, token.NoPos, "").Insert(name)
+				args = append(args, types.NewTypeParam(name, tp.Constraint()))
+			}
+			inst, err := types.Instantiate(nil, n.Origin(), args, false)
+			if err != nil {
+				panic(err)
+			}
+			f = types.NewField(f.Pos(), f.Pkg(), f.Name(), embeddedAs(f, inst), true)
+		}
+		fields = append(fields, f)
+	}
+	return types.NewStruct(fields, tags)
 }
 
 // anonIface names an unnamed interface type's Rust newtype of NonEmpty,

@@ -33,7 +33,7 @@ func ShapeHome(t types.Type) *types.Package {
 		}
 		return nil
 	}
-	st := t.(*types.Struct)
+	st := openStruct(t.(*types.Struct))
 	var fixed []*types.Package
 	for i := 0; i < st.NumFields(); i++ {
 		if f := st.Field(i); !f.Exported() {
@@ -83,10 +83,10 @@ func ShapeCrate(t types.Type) (path, text string) {
 	if it, ok := t.(*types.Interface); ok {
 		h.Write([]byte(ifaceShape(it)))
 	} else {
-		st := t.(*types.Struct)
+		st := openStruct(t.(*types.Struct))
 		h.Write([]byte(structShape(st)))
 		for i := range st.NumFields() {
-			fmt.Fprint(h, " ", fixedField(st, i) && !types.Comparable(st.Field(i).Type()))
+			fmt.Fprint(h, " ", fixedField(st, i) && !comparableShape(st.Field(i).Type()))
 		}
 		for _, t := range []types.Type{st, types.NewPointer(st)} {
 			for sel := range types.NewMethodSet(t).Methods() {
