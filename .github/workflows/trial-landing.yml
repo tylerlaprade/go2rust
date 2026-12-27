@@ -5,35 +5,54 @@ on:
 permissions:
   contents: read
 jobs:
-  landing:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15-intel]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    defaults:
-      run:
-        shell: bash
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       CARGO_INCREMENTAL: 0
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 3
+          fetch-depth: 4
       - uses: ./.github/actions/rules-setup
-        id: setup
-      - name: What a deferred call and a recovery cost
-        if: ${{ !cancelled() }}
+      - name: Build Go's program and both translations
         run: |
-          T=$RUNNER_TEMP; mkdir -p $T/before
-          git archive HEAD~2 | tar -x -C $T/before
+          T=$RUNNER_TEMP; mkdir -p $T/before $T/bin
+          git archive HEAD~3 | tar -x -C $T/before
           go build -o $T/after.tr ./cmd/go2rust-rules
           (cd $T/before && go build -o $T/before.tr ./cmd/go2rust-rules)
-          cp -R tools/speed/program $T/speed; (cd $T/speed && go build -o $T/speed.go .)
+          cp -R tools/speed/program $T/speed; (cd $T/speed && go build -o $T/bin/go .)
           for v in before after; do
             rt=$GITHUB_WORKSPACE/rt; [ $v = before ] && rt=$T/before/rt
             $T/$v.tr -runtime $rt $T/speed $T/$v/timed
             (cd $T/$v/timed && cargo build -q --release --target-dir $T/target-$v)
+            cp $T/target-$v/release/timed $T/bin/$v
           done
-          python3 prog/time.py go=$T/speed.go before=$T/target-before/release/timed after=$T/target-after/release/timed
+          cp prog/time.py $T/bin/time.py
+          ldd $T/bin/after
+          cp -L $(ldd $T/bin/after | awk '/libgc|atomic_ops/ {print $3}') $T/bin/ || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: programs
+          path: ${{ runner.temp }}/bin
+  time:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3, 4, 5, 6, 7, 8]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: programs
+          path: programs
+      - name: Time a deferred call and a recovery
+        working-directory: programs
+        env:
+          LD_LIBRARY_PATH: .
+        run: |
+          chmod +x go before after
+          echo "RESULT processor $(lscpu | sed -n 's/^Model name: *//p')"
+          python3 time.py go=./go before=./before after=./after
