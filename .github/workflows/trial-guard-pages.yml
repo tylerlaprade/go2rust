@@ -1,0 +1,160 @@
+name: Trial of guard pages
+on:
+  push:
+    branches: [trial-guard-pages]
+permissions:
+  contents: read
+jobs:
+  guards:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-22.04, container: {image: "ubuntu:24.04", options: --privileged}}
+          - {os: ubuntu-24.04}
+          - {os: ubuntu-24.04-arm}
+          - {os: macos-latest}
+          - {os: macos-15-intel}
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: What the container lacks
+        if: matrix.container
+        run: |
+          apt-get update -q && apt-get install -qy sudo curl git ca-certificates build-essential procps python3 pkg-config xz-utils unzip
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: Runtime's tests
+        run: |
+          set -o pipefail
+          uname -sr
+          if [ "$RUNNER_OS" = Linux ]; then cat /proc/sys/vm/max_map_count; sudo sysctl vm.max_map_count=65530; fi
+          cd rt && cargo test --lib -- --test-threads 1 2>&1 | tail -20
+      - name: Build
+        run: |
+          git config --global --add safe.directory "$PWD"
+          WORK="$PWD/../guards"; mkdir -p "$WORK/before"; echo "WORK=$WORK" >> "$GITHUB_ENV"
+          git fetch -q --depth 1 origin 298323519be5d9863d33dfdaefb0da8b973d1400 && git archive FETCH_HEAD rt | tar -x -C "$WORK/before"
+          printf 'module guards\n\ngo 1.25\n' > trial-guards/go.mod
+          mkdir trial-guards/endless && cp tests/XFAIL/endless_recursion_among_many_goroutines/main.go trial-guards/endless/
+          go build -o "$WORK/tr" ./cmd/go2rust-rules
+          for p in many switches endless lowered leaves locked; do
+            [ $p = locked ] && [ "$RUNNER_OS" != Linux ] && continue
+            (cd trial-guards && go build -o "$WORK/go-$p" ./$p)
+            for side in before after; do
+              rt="$PWD/rt"; [ $side = before ] && rt="$WORK/before/rt"
+              "$WORK/tr" -targets "$(go env GOOS)/$(go env GOARCH)" -runtime "$rt" -cache "$WORK/cache-$side" "$PWD/trial-guards/$p" "$WORK/out-$side/$p" 2>/dev/null
+              (cd "$WORK/out-$side/$p" && CARGO_TARGET_DIR="$WORK/target-$side" cargo build -q --release 2>/dev/null)
+            done
+          done
+      - name: The new fixture before the change and after
+        run: |
+          failed=0; set +e
+          want=tests/XFAIL/endless_recursion_among_many_goroutines/expected_output.txt
+          limits=as-is; [ "$RUNNER_OS" = Linux ] && limits="65530 1048576"
+          for limit in $limits; do
+            [ "$RUNNER_OS" = Linux ] && sudo sysctl vm.max_map_count=$limit
+            for side in go before after; do
+              p="$WORK/target-$side/release/endless"; [ $side = go ] && p="$WORK/go-endless"
+              for turn in 1 2 3; do
+                start=$SECONDS; "$p" > "$WORK/got" 2>&1
+                if cmp -s "$want" "$WORK/got"; then echo "$side as Go, $((SECONDS - start)) s"; else echo "$side differs, $((SECONDS - start)) s"; cat "$WORK/got"; [ $side = before ] || failed=1; fi
+                [ $side = before ] && break
+              done
+            done
+          done
+          for profile in dev release; do
+            RULES_PROFILE=$profile RULES_WORK="$WORK/fixture-$profile" tools/rules_fixtures.sh XFAIL/endless_recursion_among_many_goroutines XFAIL/crash_reports_for_nil_pointers_and_stack_overflows 2>&1 | tail -4; [ ${PIPESTATUS[0]} = 0 ] || failed=1
+          done
+          exit $failed
+      - name: Every way to leave a stack
+        if: always()
+        run: |
+          failed=0; set +e
+          [ "$RUNNER_OS" = Linux ] && { sudo sysctl vm.max_map_count=65530; export COUNT=yes; }
+          for turn in 1 2 3; do
+            for side in go after; do
+              p="$WORK/target-$side/release/leaves"; [ $side = go ] && p="$WORK/go-leaves"
+              bash trial-guards/capped.sh "$p" > "$WORK/log" 2>&1; echo "$side exit $?"; head -3 "$WORK/log"
+              grep -q '^2000 40000 2000 2000$' "$WORK/log" || failed=1
+              bash trial-guards/capped.sh "$p" overflow > "$WORK/log" 2>&1; code=$?
+              echo "$side overflow exit $code"; { [ $code = 2 ] && grep -q '^fatal error: stack overflow' "$WORK/log"; } || { failed=1; head -5 "$WORK/log"; }
+            done
+          done
+          exit $failed
+      - name: Locked memory
+        if: always() && runner.os == 'Linux' && !matrix.container
+        run: |
+          set +e
+          for side in go before after; do
+            p="$WORK/target-$side/release/locked"; [ $side = go ] && p="$WORK/go-locked"
+            sudo systemd-run --quiet --pipe --wait -p MemoryMax=4G -p LimitMEMLOCK=infinity -p RuntimeMaxSec=60 "$(realpath "$p")" 2>&1 | head -5; echo "$side exit ${PIPESTATUS[0]}"
+          done
+          true
+      - name: The limit lowered under a running program
+        if: always() && runner.os == 'Linux'
+        run: |
+          set +e
+          uname -r
+          for side in go before after; do
+            p="$WORK/target-$side/release/lowered"; [ $side = go ] && p="$WORK/go-lowered"
+            sudo sysctl -q vm.max_map_count=65530
+            rm -f "$WORK/ready" "$WORK/go-on"
+            bash trial-guards/capped.sh "$p" "$WORK/ready" "$WORK/go-on" > "$WORK/log" 2>&1 & waiter=$!
+            for _ in $(seq 600); do [ -e "$WORK/ready" ] && break; sleep 0.1; done
+            sudo sysctl -q vm.max_map_count=30000
+            touch "$WORK/go-on"; wait $waiter; echo "$side exit $?"
+            sudo sysctl -q vm.max_map_count=65530
+            head -5 "$WORK/log"
+          done
+          true
+      - name: Times and mappings
+        if: always()
+        run: |
+          set +e
+          limits=as-is; [ "$RUNNER_OS" = Linux ] && limits=65530
+          [ "$RUNNER_OS" = Linux ] && sudo sysctl vm.max_map_count=65530
+          run() {
+            for side in go before after; do
+              p="$WORK/target-$side/release/$1"; [ $side = go ] && p="$WORK/go-$1"
+              bash trial-guards/capped.sh "$p" $2 $3 2>&1 | head -5 | sed "s/^/$side $1 $2: /"
+            done
+          }
+          for turn in 1 2 3; do run many 1000; run many 20000; run switches 1000 200; run switches 20000 20; done
+          for turn in 1 2; do run many 100000; run switches 100000 5; done
+          export GOMAXPROCS=1; for turn in 1 2; do run switches 1000 200; run switches 20000 20; run switches 100000 5; done; unset GOMAXPROCS
+          if [ "$RUNNER_OS" = Linux ]; then export COUNT=yes; run switches 20000 20; run switches 100000 5; fi
+          true
+      - name: Fixtures
+        if: always()
+        run: |
+          RULES_PROFILE=release RULES_WORK="$WORK/fixtures" tools/rules_fixtures.sh $(cat trial-guards/fixtures) > "$WORK/log" 2>&1; code=$?
+          grep -vE ' ok$' "$WORK/log" | tail -40
+          exit $code
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: Fixtures
+        run: |
+          set +e; failed=0
+          go test ./tools/go-truth || failed=1
+          for p in dev release; do
+            RULES_PROFILE=$p tools/rules_fixtures.sh XFAIL/goroutines_go_as_deep_as_main XFAIL/endless_recursion_among_many_goroutines || failed=1
+          done
+          exit $failed
