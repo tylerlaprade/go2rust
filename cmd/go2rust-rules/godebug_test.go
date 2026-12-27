@@ -69,6 +69,8 @@ func TestAProgramHasTheSettingsGoLinksIn(t *testing.T) {
 		{name: "a command in a folder", files: map[string]string{"go.mod": module("go 1.22"), "cmd/tool/main.go": directive("panicnil=1")}, folder: "cmd/tool", version: "1.22", chosen: "panicnil=1"},
 		{name: "a workspace", files: map[string]string{"go.work": "go 1.24\n\nuse ./program\n\ngodebug panicnil=1\n", "program/go.mod": module("go 1.20"), "program/main.go": emptyProgram}, folder: "program", version: "1.24", chosen: "panicnil=1"},
 		{name: "a workspace turned off", files: map[string]string{"go.work": "go 1.24\n\nuse ./program\n", "program/go.mod": module("go 1.20"), "program/main.go": emptyProgram}, folder: "program", environment: []string{"GOWORK=off"}, version: "1.20"},
+		{name: "another module file", files: map[string]string{"go.mod": module("go 1.23"), "other.mod": module("go 1.20\n\ngodebug panicnil=0"), "main.go": emptyProgram}, environment: []string{"GOFLAGS=-modfile=other.mod"}, version: "1.20", chosen: "panicnil=0"},
+		{name: "another module file for a command in a folder", files: map[string]string{"go.mod": module("go 1.23"), "other/go.mod": module("go 1.21"), "cmd/tool/main.go": emptyProgram}, folder: "cmd/tool", environment: []string{"GOFLAGS=-modfile=../../other/go.mod"}, version: "1.21"},
 		{name: "outside module mode", files: map[string]string{"main.go": emptyProgram}, environment: []string{"GO111MODULE=off"}, version: "1.20"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -78,14 +80,18 @@ func TestAProgramHasTheSettingsGoLinksIn(t *testing.T) {
 				t.Setenv(name, value)
 			}
 			dir := filepath.Join(filesIn(t, test.files), test.folder)
-			got, err := linkedGodebug(dir, "linux/amd64", parseBuildFlags(""), "../../rt")
+			build, err := buildFlagsIn(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := linkedGodebug(dir, "linux/amd64", build, "../../rt")
 			if err != nil {
 				t.Fatal(err)
 			}
 			if got.version != test.version || strings.Join(got.chosen, " ") != test.chosen {
 				t.Errorf("the settings are Go %s with %q, want Go %s with %q", got.version, got.chosen, test.version, test.chosen)
 			}
-			listed, err := askGo(dir, "linux/amd64", parseBuildFlags(""), "list", "-f", "{{.DefaultGODEBUG}}", ".")
+			listed, err := askGo(dir, "linux/amd64", build, "list", "-f", "{{.DefaultGODEBUG}}", ".")
 			if err != nil {
 				t.Fatal(err)
 			}
