@@ -3,3 +3,6 @@ square
 b 1 true
 true true false
 5 file! 6
+10 map[10:total] map[a:1 b:2 total:10] [0 0]
+0 total 3 0 2 0
+70 [8 9]

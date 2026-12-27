@@ -26,6 +26,25 @@ func open(p string, t tags) (handle, string)
 //go:linkname closeHandle linkname_with_other_types/shapes.closeHandle
 func closeHandle(h handle) shapes.Handle
 
+type num int
+
+type entry struct {
+	Key   num
+	Marks [2]num
+}
+
+//go:linkname total linkname_with_other_types/shapes.total
+func total(byName map[string]num, more ...num) (num, map[num]string)
+
+//go:linkname spread linkname_with_other_types/shapes.spread
+func spread(nums ...shapes.Num) int
+
+//go:linkname gather linkname_with_other_types/shapes.gather
+func gather(nums []num) int
+
+//go:linkname feed linkname_with_other_types/shapes.feed
+func feed(c chan num, f func(num) num, e entry) (<-chan num, [2]num)
+
 func main() {
 	fmt.Println(newNamed("square").Name())
 
@@ -41,4 +60,13 @@ func main() {
 
 	h, name := open("file", tags{"new"})
 	fmt.Println(h, name, closeHandle(h))
+
+	byName, more := map[string]num{"a": 1, "b": 2}, []num{3, 4}
+	n1, names := total(byName, more...)
+	fmt.Println(n1, names, byName, more)
+	n1, names = total(map[string]num{})
+	fmt.Println(n1, names[0], spread(1, 2, 3), spread(), gather(more), gather(nil))
+
+	out, marks := feed(make(chan num, 1), func(n num) num { return n * 10 }, entry{7, [2]num{8, 9}})
+	fmt.Println(<-out, marks)
 }
