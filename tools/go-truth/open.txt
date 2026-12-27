@@ -1,3 +1,4 @@
 crash_reports_for_nil_pointers_and_stack_overflows: windows | #728 #729 | a stack overflow ends without Go's report, and a nil pointer without its signal line
 faults_are_recovered_by_every_kind_of_deferred_function: windows | #744 | a build that unwinds to recover can't turn a fault into a panic
+faults_are_recovered_in_every_place_they_happen: windows | #744 | a build that unwinds to recover can't turn a fault into a panic
 nans_from_arithmetic_on_constants: amd64 | #771 | a NaN made from constants is positive, because rustc works it out while compiling

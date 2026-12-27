@@ -1,0 +1,177 @@
+straight, goexit:
+straight, panic: recovered plain
+straight, goexit in a panic:
+straight, panic in a goexit:
+straight, goexit twice:
+once, goexit: then not again
+once, panic: recovered plain then not again
+once, goexit in a panic: then not again
+once, panic in a goexit: then not again
+once, goexit twice: then not again
+once func, goexit: recovered runtime error: panic called with nil argument
+once func, panic: recovered plain
+once func, goexit in a panic: recovered runtime error: panic called with nil argument
+once func, panic in a goexit: recovered runtime error: panic called with nil argument
+once func, goexit twice: recovered runtime error: panic called with nil argument
+once value, goexit: recovered runtime error: panic called with nil argument
+once value, panic: recovered plain
+once value, goexit in a panic: recovered runtime error: panic called with nil argument
+once value, panic in a goexit: recovered runtime error: panic called with nil argument
+once value, goexit twice: recovered runtime error: panic called with nil argument
+pool, goexit: then true
+pool, panic: recovered plain then true
+pool, goexit in a panic: then true
+pool, panic in a goexit: then true
+pool, goexit twice: then true
+sync map, goexit: then 6
+sync map, panic: recovered plain then 6
+sync map, goexit in a panic: then 6
+sync map, panic in a goexit: then 6
+sync map, goexit twice: then 6
+map range, goexit: then 3
+map range, panic: recovered plain then 3
+map range, goexit in a panic: then 3
+map range, panic in a goexit: then 3
+map range, goexit twice: then 3
+map key, goexit: recovered runtime error: hash of unhashable type main.loud then 2
+map key, panic: recovered runtime error: hash of unhashable type main.loud then 2
+map key, goexit in a panic: recovered runtime error: hash of unhashable type main.loud then 2
+map key, panic in a goexit: recovered runtime error: hash of unhashable type main.loud then 2
+map key, goexit twice: recovered runtime error: hash of unhashable type main.loud then 2
+map iterator, goexit:
+map iterator, panic: recovered plain
+map iterator, goexit in a panic:
+map iterator, panic in a goexit:
+map iterator, goexit twice:
+sort, goexit:
+sort, panic: recovered plain
+sort, goexit in a panic:
+sort, panic in a goexit:
+sort, goexit twice:
+sort slice, goexit:
+sort slice, panic: recovered plain
+sort slice, goexit in a panic:
+sort slice, panic in a goexit:
+sort slice, goexit twice:
+slices sort, goexit:
+slices sort, panic: recovered plain
+slices sort, goexit in a panic:
+slices sort, panic in a goexit:
+slices sort, goexit twice:
+strings map, goexit:
+strings map, panic: recovered plain
+strings map, goexit in a panic:
+strings map, panic in a goexit:
+strings map, goexit twice:
+regexp, goexit: then x x
+regexp, panic: recovered plain then x x
+regexp, goexit in a panic: then x x
+regexp, panic in a goexit: then x x
+regexp, goexit twice: then x x
+print, goexit: then said
+print, panic: returned then said
+print, goexit in a panic: then said
+print, panic in a goexit: then said
+print, goexit twice: then said
+print error, goexit: then 5
+print error, panic: returned then 5
+print error, goexit in a panic: then 5
+print error, panic in a goexit: then 5
+print error, goexit twice: then 5
+print to, goexit:
+print to, panic: recovered plain
+print to, goexit in a panic:
+print to, panic in a goexit:
+print to, goexit twice:
+json, goexit: then "said"<nil>
+json, panic: recovered plain then "said"<nil>
+json, goexit in a panic: then "said"<nil>
+json, panic in a goexit: then "said"<nil>
+json, goexit twice: then "said"<nil>
+read all, goexit:
+read all, panic: recovered plain
+read all, goexit in a panic:
+read all, panic in a goexit:
+read all, goexit twice:
+template, goexit: then said
+template, panic: returned then said
+template, goexit in a panic: then said
+template, panic in a goexit: then said
+template, goexit twice: then said
+reflect call, goexit:
+reflect call, panic: recovered plain
+reflect call, goexit in a panic:
+reflect call, panic in a goexit:
+reflect call, goexit twice:
+reflect method, goexit:
+reflect method, panic: recovered plain
+reflect method, goexit in a panic:
+reflect method, panic in a goexit:
+reflect method, goexit twice:
+made func, goexit:
+made func, panic: recovered plain
+made func, goexit in a panic:
+made func, panic in a goexit:
+made func, goexit twice:
+mutex, goexit: then locks
+mutex, panic: recovered plain then locks
+mutex, goexit in a panic: then locks
+mutex, panic in a goexit: then locks
+mutex, goexit twice: then locks
+read lock, goexit: then locks
+read lock, panic: recovered plain then locks
+read lock, goexit in a panic: then locks
+read lock, panic in a goexit: then locks
+read lock, goexit twice: then locks
+cond, goexit:
+cond, panic: recovered plain
+cond, goexit in a panic:
+cond, panic in a goexit:
+cond, goexit twice:
+pull, goexit:
+pull, panic: recovered plain
+pull, goexit in a panic:
+pull, panic in a goexit:
+pull, goexit twice:
+pull stop, goexit:
+pull stop, panic: recovered plain
+pull stop, goexit in a panic:
+pull stop, panic in a goexit:
+pull stop, goexit twice:
+range func, goexit:
+range func, panic: recovered plain
+range func, goexit in a panic:
+range func, panic in a goexit:
+range func, goexit twice:
+select, goexit:
+select, panic: recovered plain
+select, goexit in a panic:
+select, panic in a goexit:
+select, goexit twice:
+append, goexit:
+append, panic: recovered plain
+append, goexit in a panic:
+append, panic in a goexit:
+append, goexit twice:
+context, goexit:
+context, panic: recovered plain
+context, goexit in a panic:
+context, panic in a goexit:
+context, goexit twice:
+wait group, goexit: returned
+wait group, panic: returned
+wait group, goexit in a panic: returned
+wait group, panic in a goexit: returned
+wait group, goexit twice: returned
+deep, goexit:
+deep, panic: recovered plain
+deep, goexit in a panic:
+deep, panic in a goexit:
+deep, goexit twice:
+many defers, goexit:
+many defers, panic: recovered plain
+many defers, goexit in a panic:
+many defers, panic in a goexit:
+many defers, goexit twice:
+timers go on
+differed 0

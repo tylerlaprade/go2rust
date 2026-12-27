@@ -9983,6 +9983,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/faults_are_recovered_by_every_kind_of_deferred_function"
 }
 
+@test "XFAIL: faults_are_recovered_in_every_place_they_happen" {
+    run_xfail_test "tests/XFAIL/faults_are_recovered_in_every_place_they_happen"
+}
+
 @test "XFAIL: faults_at_unexpected_addresses_panic_when_asked" {
     run_xfail_test "tests/XFAIL/faults_at_unexpected_addresses_panic_when_asked"
 }
@@ -10305,6 +10309,10 @@ run_xfail_test() {
 
 @test "XFAIL: large_zero_variables" {
     run_xfail_test "tests/XFAIL/large_zero_variables"
+}
+
+@test "XFAIL: library_calls_are_left_by_panics_and_goexit" {
+    run_xfail_test "tests/XFAIL/library_calls_are_left_by_panics_and_goexit"
 }
 
 @test "XFAIL: linked_variables" {
