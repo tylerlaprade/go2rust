@@ -501,24 +501,24 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	}
 	tables += e.TypeLists()
 	isMain := p.Name == "main"
-	inits := deps
+	inits, startPackages := deps, ""
 	if isMain {
 		inits = nil
 		for _, q := range t.runtimeSources {
 			inits = append(inits, q.PkgPath)
 		}
-		for _, dep := range deps {
-			if _, ok := t.adapters[dep]; !ok {
-				inits = append(inits, dep)
-			}
+		started, err := t.packagesToStart(p)
+		if err != nil {
+			return "", err
 		}
+		startPackages = rules.StartPackages(started)
 	}
 	adapter := ""
 	if file, ok := t.adapters[p.PkgPath]; ok {
 		adapter = relPath(dir, file)
 	}
 	shapes, shapesOf, shapeCrates := t.shapes(p.Types)
-	root := e.CrateRoot(mods, tables, initOrder(p), inits, adapter, shapes, shapesOf)
+	root := e.CrateRoot(mods, tables, initOrder(p), inits, startPackages, adapter, shapes, shapesOf)
 	c.literalDepth = literalDepth(p.TypesInfo, p.Syntax)
 	if isMain {
 		godebug, err := linkedGodebug(t.srcDir, t.target, t.build, t.rt)
@@ -538,6 +538,10 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	if tables != "" {
 		rusts = append(rusts, rules.TypeTablesFile)
 		c.files[rules.TypeTablesFile] = rustFile{text: rules.TypeTables(tables)}
+	}
+	if startPackages != "" {
+		rusts = append(rusts, rules.StartPackagesFile)
+		c.files[rules.StartPackagesFile] = rustFile{text: startPackages}
 	}
 	root += linesSection(append(rusts, rootFile))
 	c.rootFile = rootFile

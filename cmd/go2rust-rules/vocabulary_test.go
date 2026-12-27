@@ -215,7 +215,7 @@ func rustOf(t *testing.T, source string) string {
 	e := rules.New(facts.Compute(info, files), pkg)
 	rust, tables := e.File(file)
 	tables += e.TypeLists()
-	root := e.CrateRoot([]string{"p"}, tables, info.InitOrder, nil, "", rules.UsedShapes(info, pkg), nil)
+	root := e.CrateRoot([]string{"p"}, tables, info.InitOrder, nil, "", "", rules.UsedShapes(info, pkg), nil)
 	return rust + tables + root + rules.ProgramEntry("1.20", nil) + linesSection([]string{"p.rs"})
 }
 

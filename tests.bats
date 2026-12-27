@@ -10651,6 +10651,14 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/os_user_home_dir_goroutines"
 }
 
+@test "XFAIL: packages_of_another_module_start_in_go_s_order" {
+    run_xfail_test "tests/XFAIL/packages_of_another_module_start_in_go_s_order"
+}
+
+@test "XFAIL: packages_start_in_go_s_order" {
+    run_xfail_test "tests/XFAIL/packages_start_in_go_s_order"
+}
+
 @test "XFAIL: panic_any_cross_package" {
     run_xfail_test "tests/XFAIL/panic_any_cross_package"
 }
