@@ -1,0 +1,31 @@
+name: Overflow on an Intel Mac trial
+on:
+  push:
+    branches: [trial-overflow]
+jobs:
+  overflow:
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [before, after]
+    name: ${{ matrix.side }}
+    runs-on: macos-15-intel
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/rules-setup
+      - name: Time each overflow
+        shell: bash {0}
+        run: |
+          T=$RUNNER_TEMP
+          tree=$PWD
+          if [ ${{ matrix.side }} = before ]; then git worktree add -q "$T/old" "$(cat trial/before)" || exit 1; tree=$T/old; fi
+          (cd "$tree" && go build -o "$T/translate" ./cmd/go2rust-rules) || exit 1
+          name=faults_keep_go_s_reports_whatever_os_signal_is_told
+          "$T/translate" -targets darwin/amd64 -runtime "$tree/rt" -cache "$T/cache" "tests/XFAIL/$name" "$T/out" 2>&1 | tail -3
+          (cd "$T/out" && RUSTFLAGS=-Awarnings CARGO_TARGET_DIR="$T/t" cargo build -q --release 2>&1 | grep -A9 '^error' | head -40)
+          exe=$T/t/release/$(awk -F'"' '/^name = / { print $2; exit }' "$T/out/Cargo.toml")
+          ls -l "$exe" || exit 1
+          python3 trial/overflow.py "$exe" "$T"
