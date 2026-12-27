@@ -6,6 +6,19 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
 pub const GOOS: &str = "darwin";
+
+pub(crate) fn usable_processors() -> isize {
+    std::thread::available_parallelism().map_or(1, |n| n.get() as isize)
+}
+
+pub(crate) fn limit_on_processors_at_start(_followed_later: bool) -> Option<f64> {
+    None
+}
+
+pub(crate) fn limit_on_processors() -> Option<f64> {
+    None
+}
+
 pub(crate) fn stops_threads(_signal: c_int) -> bool {
     false
 }
