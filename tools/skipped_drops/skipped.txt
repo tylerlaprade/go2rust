@@ -1,2 +1,3 @@
+faults_are_recovered_by_every_kind_of_deferred_function: a build that unwinds to recover can't turn a fault into a panic
 faults_at_unexpected_addresses_panic_when_asked: a build that unwinds to recover can't turn a fault into a panic
 faults_keep_go_s_reports_whatever_os_signal_is_told: a build that unwinds to recover can't turn a fault into a panic

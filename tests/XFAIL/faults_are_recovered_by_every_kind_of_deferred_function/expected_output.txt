@@ -1,0 +1,92 @@
+%!v(PANIC=String method: runtime error: invalid memory address or nil pointer dereference) %!v(PANIC=Error method: runtime error: invalid memory address or nil pointer dereference)
+%!v(PANIC=String method: runtime error: invalid memory address or nil pointer dereference) 7 %!s(PANIC=Error method: runtime error: invalid memory address or nil pointer dereference)
+elsewhere, none: went on elsewhere: <nil>
+elsewhere, load:  elsewhere: runtime error: invalid memory address or nil pointer dereference
+elsewhere, load in the literal:  elsewhere: runtime error: invalid memory address or nil pointer dereference
+elsewhere, locked:  elsewhere: runtime error: invalid memory address or nil pointer dereference
+elsewhere, sort:  elsewhere: runtime error: invalid memory address or nil pointer dereference
+elsewhere, panic:  elsewhere: plain
+method, none: went on method: <nil>
+method, load:  method: runtime error: invalid memory address or nil pointer dereference
+method, load in the literal:  method: runtime error: invalid memory address or nil pointer dereference
+method, locked:  method: runtime error: invalid memory address or nil pointer dereference
+method, sort:  method: runtime error: invalid memory address or nil pointer dereference
+method, panic:  method: plain
+method value, none: went on value: <nil>
+method value, load:  value: runtime error: invalid memory address or nil pointer dereference
+method value, load in the literal:  value: runtime error: invalid memory address or nil pointer dereference
+method value, locked:  value: runtime error: invalid memory address or nil pointer dereference
+method value, sort:  value: runtime error: invalid memory address or nil pointer dereference
+method value, panic:  value: plain
+method expression, none: went on expression: <nil>
+method expression, load:  expression: runtime error: invalid memory address or nil pointer dereference
+method expression, load in the literal:  expression: runtime error: invalid memory address or nil pointer dereference
+method expression, locked:  expression: runtime error: invalid memory address or nil pointer dereference
+method expression, sort:  expression: runtime error: invalid memory address or nil pointer dereference
+method expression, panic:  expression: plain
+interface, none: went on interface: <nil>
+interface, load:  interface: runtime error: invalid memory address or nil pointer dereference
+interface, load in the literal:  interface: runtime error: invalid memory address or nil pointer dereference
+interface, locked:  interface: runtime error: invalid memory address or nil pointer dereference
+interface, sort:  interface: runtime error: invalid memory address or nil pointer dereference
+interface, panic:  interface: plain
+generic, none: went on [generic call]: <nil>
+generic, load:  [generic call]: runtime error: invalid memory address or nil pointer dereference
+generic, load in the literal:  [generic call]: runtime error: invalid memory address or nil pointer dereference
+generic, locked:  [generic call]: runtime error: invalid memory address or nil pointer dereference
+generic, sort:  [generic call]: runtime error: invalid memory address or nil pointer dereference
+generic, panic:  [generic call]: plain
+[iterator done]in a range, none: went on elsewhere: <nil> elsewhere: <nil>
+[iterator done]in a range, load:  elsewhere: runtime error: invalid memory address or nil pointer dereference elsewhere: <nil>
+[iterator done]in a range, load in the literal:  elsewhere: runtime error: invalid memory address or nil pointer dereference elsewhere: <nil>
+[iterator done]in a range, locked:  elsewhere: runtime error: invalid memory address or nil pointer dereference elsewhere: <nil>
+[iterator done]in a range, sort:  elsewhere: runtime error: invalid memory address or nil pointer dereference elsewhere: <nil>
+[iterator done]in a range, panic:  elsewhere: plain elsewhere: <nil>
+[iterator done]range recovers, none:  elsewhere: <nil> elsewhere: <nil>
+[iterator done]range recovers, load:  elsewhere: runtime error: invalid memory address or nil pointer dereference elsewhere: runtime error: invalid memory address or nil pointer dereference
+[iterator done]range recovers, load in the literal:  elsewhere: runtime error: invalid memory address or nil pointer dereference elsewhere: runtime error: invalid memory address or nil pointer dereference
+[iterator done]range recovers, locked:  elsewhere: runtime error: invalid memory address or nil pointer dereference elsewhere: runtime error: invalid memory address or nil pointer dereference
+[iterator done]range recovers, sort:  elsewhere: runtime error: invalid memory address or nil pointer dereference elsewhere: runtime error: invalid memory address or nil pointer dereference
+[iterator done]range recovers, panic:  elsewhere: plain elsewhere: plain
+panics again, none: went on elsewhere: again <nil>
+panics again, load:  elsewhere: again runtime error: invalid memory address or nil pointer dereference
+panics again, load in the literal:  elsewhere: again runtime error: invalid memory address or nil pointer dereference
+panics again, locked:  elsewhere: again runtime error: invalid memory address or nil pointer dereference
+panics again, sort:  elsewhere: again runtime error: invalid memory address or nil pointer dereference
+panics again, panic:  elsewhere: again plain
+in a deferred call, none: returned elsewhere: <nil>
+in a deferred call, load: returned elsewhere: runtime error: invalid memory address or nil pointer dereference
+in a deferred call, load in the literal: returned elsewhere: runtime error: invalid memory address or nil pointer dereference
+in a deferred call, locked: returned elsewhere: runtime error: invalid memory address or nil pointer dereference
+in a deferred call, sort: returned elsewhere: runtime error: invalid memory address or nil pointer dereference
+in a deferred call, panic: returned elsewhere: plain
+only directly, none: went on inner: <nil> elsewhere: <nil>
+only directly, load:  inner: <nil> elsewhere: runtime error: invalid memory address or nil pointer dereference
+only directly, load in the literal:  inner: <nil> elsewhere: runtime error: invalid memory address or nil pointer dereference
+only directly, locked:  inner: <nil> elsewhere: runtime error: invalid memory address or nil pointer dereference
+only directly, sort:  inner: <nil> elsewhere: runtime error: invalid memory address or nil pointer dereference
+only directly, panic:  inner: <nil> elsewhere: plain
+exits after, none: went on elsewhere: <nil> ended
+exits after, load:  elsewhere: runtime error: invalid memory address or nil pointer dereference ended
+exits after, load in the literal:  elsewhere: runtime error: invalid memory address or nil pointer dereference ended
+exits after, locked:  elsewhere: runtime error: invalid memory address or nil pointer dereference ended
+exits after, sort:  elsewhere: runtime error: invalid memory address or nil pointer dereference ended
+exits after, panic:  elsewhere: plain ended
+exits during, none:  elsewhere: <nil> ended
+exits during, load:  elsewhere: <nil> ended
+exits during, load in the literal:  elsewhere: <nil> ended
+exits during, locked:  elsewhere: <nil> ended
+exits during, sort:  elsewhere: <nil> ended
+exits during, panic:  elsewhere: <nil> ended
+exit interrupted, none:  elsewhere: <nil> ended
+exit interrupted, load:  elsewhere: runtime error: invalid memory address or nil pointer dereference ended
+exit interrupted, load in the literal:  elsewhere: runtime error: invalid memory address or nil pointer dereference ended
+exit interrupted, locked:  elsewhere: runtime error: invalid memory address or nil pointer dereference ended
+exit interrupted, sort:  elsewhere: runtime error: invalid memory address or nil pointer dereference ended
+exit interrupted, panic:  elsewhere: plain ended
+exit goes on, none:  elsewhere: <nil> ended
+exit goes on, load:  elsewhere: runtime error: invalid memory address or nil pointer dereference ended
+exit goes on, load in the literal:  elsewhere: runtime error: invalid memory address or nil pointer dereference ended
+exit goes on, locked:  elsewhere: runtime error: invalid memory address or nil pointer dereference ended
+exit goes on, sort:  elsewhere: runtime error: invalid memory address or nil pointer dereference ended
+exit goes on, panic:  elsewhere: plain ended

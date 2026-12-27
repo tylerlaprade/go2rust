@@ -530,7 +530,7 @@ impl WaitGroup {
     pub fn Go(w: Ptr<WaitGroup>, f: Func<dyn Fn() + Send + Sync>) {
         WaitGroup::Add(w.clone(), 1);
         crate::sched::spawn_from(crate::lines::StartedBy::WaitGroup, move || {
-            crate::panic::recovering_defer_scope(|d| {
+            crate::panic::defer_scope(|d| {
                 d.push_any(move || {
                     let x = crate::panic::recover_in_runtime();
                     if !x.is_nil() {
@@ -621,7 +621,7 @@ impl OnceCall {
 
     fn run(self, f: impl Fn() + Send + Sync + 'static, panics: fn(&dyn Fn())) {
         Once::Do(self.once, Func::from(move || {
-            crate::panic::recovering_defer_scope(|d| {
+            crate::panic::defer_scope(|d| {
                 d.push_any(move || {
                     self.panicked.store(crate::panic::recover_in_runtime());
                     panics(&|| self.panic_unless_valid())
