@@ -68,9 +68,23 @@ pub(super) fn fork<E: crate::go::GoUnder<Under = usize>>() -> (usize, E) {
 
 pub fn runtime_BeforeFork() {
     crate::print::flush_stdout();
+    #[cfg(unix)]
+    crate::platform::hold_signals_for_a_fork();
 }
-pub fn runtime_AfterFork() {}
-pub fn runtime_AfterForkInChild() {}
+
+pub fn runtime_AfterFork() {
+    #[cfg(unix)]
+    crate::platform::take_signals_after_a_fork();
+}
+
+pub fn runtime_AfterForkInChild() {
+    #[cfg(unix)]
+    {
+        crate::platform::reset_in_a_child();
+        crate::platform::take_signals_after_a_fork();
+    }
+}
+
 pub fn runtime_BeforeExec() {}
 pub fn runtime_AfterExec() {}
 
