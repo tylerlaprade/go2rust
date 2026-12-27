@@ -190,6 +190,17 @@ func differentCrates(dirs map[string]string) error {
 
 var majorVersion = regexp.MustCompile(`^v[0-9]+$`)
 
+func reservedCrateNames() map[string]bool {
+	return map[string]bool{"build": true, "deps": true, "examples": true, "incremental": true, "gort": true, "gort_lines": true, "gort_positions": true}
+}
+
+func freeName(name string, taken map[string]bool) string {
+	for taken[name] {
+		name = "go_" + name
+	}
+	return name
+}
+
 func (o *outputTree) nameCommands(commands map[string]bool) {
 	parts := map[string][]string{}
 	for pkgPath, command := range commands {
@@ -217,7 +228,7 @@ func (o *outputTree) nameCommands(commands map[string]bool) {
 			}
 		}
 	}
-	taken := map[string]bool{"build": true, "deps": true, "examples": true, "incremental": true, "gort": true, "gort_lines": true, "gort_positions": true}
+	taken := reservedCrateNames()
 	for pkgPath := range o.dirs {
 		taken[rules.CrateName(pkgPath)] = true
 	}
@@ -233,10 +244,7 @@ func (o *outputTree) nameCommands(commands map[string]bool) {
 		taken[name] = true
 	}
 	for _, pkgPath := range renamed {
-		name := "go_" + names[pkgPath]
-		for taken[name] {
-			name = "go_" + name
-		}
+		name := freeName(names[pkgPath], taken)
 		taken[name] = true
 		o.names[pkgPath] = name
 	}
@@ -259,13 +267,6 @@ func (t *translator) rel(from, to string) string {
 		}
 	}
 	return relPath(from, to)
-}
-
-func (t *translator) commandName(pkgPath, dir string) string {
-	if t.tree != nil {
-		return t.tree.names[pkgPath]
-	}
-	return crateIdent(filepath.Base(dir))
 }
 
 func runWhole(srcDir, outDir, savedDir string, named []string, force bool) error {
