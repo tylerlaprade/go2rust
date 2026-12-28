@@ -1,0 +1,41 @@
+name: Trial of goroutine order
+on:
+  push:
+    branches: [cw/goroutine-order-trial]
+permissions:
+  contents: read
+jobs:
+  order:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: bash
+    env:
+      RULES_PROFILE: release
+      PYTHONIOENCODING: utf-8
+      BEFORE: e0085c4ba50ad7b2aba830aad348f2d70099eb12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 4
+      - uses: ./.github/actions/rules-setup
+      - name: Real Go gives its usual orders
+        if: always()
+        run: |
+          go run ./tests/XFAIL/goroutines_run_in_go_s_order > ../go.txt; echo "FIX go exit $?"
+          tr -d '\r' < ../go.txt | diff - tests/XFAIL/goroutines_run_in_go_s_order/expected_output.txt | sed 's/^/FIX go /'
+      - name: Fixtures
+        if: always()
+        run: |
+          set +e
+          RULES_WORK="$PWD/../fixtures" tools/rules_fixtures.sh XFAIL/goroutines_run_in_go_s_order XFAIL/thousands_of_goroutines_wait_at_once XFAIL/recover_works_when_a_goroutine_changes_threads XFAIL/deadlock_is_reported_once XFAIL/panicking_goroutine_wakes_main XFAIL/locked_goroutines_stay_put XFAIL/goroutines_go_as_deep_as_main XFAIL/endless_recursion_among_many_goroutines > ../log 2>&1; code=$?
+          sed 's/^/FIX /' ../log | cut -c1-900 | tail -40
+          exit $code
+      - name: The runtime's tests
+        if: always()
+        run: cd rt && cargo test --release
