@@ -1,0 +1,38 @@
+name: Trial of overflows that stall
+on:
+  push:
+    branches: [trial-stalled-overflow]
+permissions:
+  contents: read
+jobs:
+  stalls:
+    runs-on: macos-15-intel
+    timeout-minutes: 125
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - run: |
+          set +e; sysctl hw.memsize hw.ncpu
+          src="$PWD/tests/XFAIL/stacks_that_overflow_at_the_same_moment_give_go_s_report"
+          git fetch -q --depth 1 origin ae99d96cb04a7679c70ef49c90f2c862fb93778b && mkdir ../master && git archive FETCH_HEAD | tar -x -C ../master || exit 1
+          cp -R "$src" ../master/overflows && (cd ../master && git init -q .)
+          make_program() {
+            (cd "$2" && go build -o "$OLDPWD/../tr-$1" ./cmd/go2rust) || exit 1
+            for profile in release; do
+              (cd "$2" && "$OLDPWD/../tr-$1" -targets darwin/amd64 -runtime "$PWD/rt" -cache "$OLDPWD/../cache-$1" "$3" "$OLDPWD/../out_$1_$profile") || exit 1
+              flag=; dir=debug; [ $profile = release ] && flag=--release && dir=release
+              (cd "../out_$1_$profile" && CARGO_PROFILE_RELEASE_STRIP=false CARGO_TARGET_DIR="$PWD/../target" cargo build -q $flag) || exit 1
+              cp "../target/$dir/out_$1_$profile" "../$1-$profile" || exit 1
+            done
+          }
+          make_program batch "$PWD" "$src"
+          make_program master "$PWD/../master" "$PWD/../master/overflows"
+          clang -O2 -o ../touch trial-touch.c || exit 1
+          python3 trial-stalled-overflow.py ..
