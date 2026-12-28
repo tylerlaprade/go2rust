@@ -1072,6 +1072,9 @@ func (t *translator) manifest(dir string, versions []*crate, targets, all []stri
 		}
 		tables[cfgFor(users[path], all)] += fmt.Sprintf("%s = { %spath = %q }\n", rules.CrateName(path), renamed, t.rel(dir, dirs[path]))
 	}
+	if t.tree.vendors(dir) {
+		b.WriteString("[lints.rust]\nunused_assignments = \"allow\"\n\n")
+	}
 	b.WriteString("[dependencies]\n" + tables[""])
 	for _, cfg := range sortedPaths(tables) {
 		if cfg != "" {
