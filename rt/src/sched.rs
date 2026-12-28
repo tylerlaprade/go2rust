@@ -354,7 +354,7 @@ fn readable_stack_pointer(sp: *mut u8, push: &mut dyn FnMut(*mut u8, *mut u8)) -
             }
         }
         if handling_a_signal || running.goroutine_stack().is_some_and(|s| s.guard_holds(sp)) {
-            return running.lowest_readable();
+            return running.lowest_touched();
         }
         at = w.next.get();
     }
