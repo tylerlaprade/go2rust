@@ -9,7 +9,6 @@
 //! entry. Unwinding stops there: it is the bottom of the goroutine's
 //! calls.
 
-use std::ffi::c_void;
 use std::sync::Mutex;
 
 use crate::platform::{commit, counts_untouched_memory, decommit};
@@ -26,10 +25,6 @@ const PART_FOR_LARGE: usize = 8;
 
 /// Slots reserved at a time, in one mapping.
 const SLOTS_PER_CHUNK: usize = 64;
-/// Slots with a guard page below them. A guard page is a mapping of its
-/// own, which the system limits (`vm.max_map_count`, 65,530 by default);
-/// slots made after these have none.
-const GUARDED: usize = 16384;
 /// What a finished goroutine's slot keeps committed, at its top, for the
 /// next goroutine to use, unless every slot of its mapping is free.
 const KEEP: usize = 64 << 10;
@@ -47,6 +42,13 @@ pub struct Stack {
     /// The mapping it is a slot of, by its index in the pool: none for
     /// main's.
     chunk: Option<usize>,
+    guard: Guard,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Guard {
+    Always,
+    WhileRunning,
 }
 
 unsafe impl Send for Stack {}
@@ -91,8 +93,8 @@ fn reserve(len: usize) -> *mut u8 {
 }
 
 /// Makes the page at `p` a guard: touching it faults.
-fn guard(p: *mut u8) {
-    unsafe { libc::mprotect(p as *mut c_void, page(), libc::PROT_NONE) };
+fn guard(p: *mut u8) -> Guard {
+    if crate::platform::guard(p, page()) { Guard::Always } else { Guard::WhileRunning }
 }
 
 fn most_large(address_space: usize) -> usize {
@@ -114,11 +116,8 @@ impl Pool {
         self.chunks.push(Chunk { base, size, free: SLOTS_PER_CHUNK });
         for i in (0..SLOTS_PER_CHUNK).rev() {
             let low = unsafe { base.add(i * size) };
-            if self.made < GUARDED {
-                guard(low);
-            }
             self.made += 1;
-            self.slots(size).push(Stack { top: unsafe { low.add(size) }, size, chunk });
+            self.slots(size).push(Stack { top: unsafe { low.add(size) }, size, chunk, guard: guard(low) });
         }
     }
 }
@@ -146,8 +145,7 @@ impl Stack {
     /// Main's stack, of a mapping of its own.
     pub fn main() -> Stack {
         let low = reserve(LARGE);
-        guard(low);
-        let s = Stack { top: unsafe { low.add(LARGE) }, size: LARGE, chunk: None };
+        let s = Stack { top: unsafe { low.add(LARGE) }, size: LARGE, chunk: None, guard: guard(low) };
         s.open_top();
         s
     }
@@ -194,6 +192,28 @@ impl Stack {
             commit(low as *mut u8, self.top as usize - low);
         }
         true
+    }
+
+    fn guard_to_run(&self) {
+        match self.guard {
+            Guard::Always => {}
+            Guard::WhileRunning => {
+                if !crate::platform::forbid(unsafe { self.top.sub(self.size) }, page()) {
+                    crate::panic::start_crash();
+                    crate::print::write_fd(2, b"fatal error: go2rust: out of memory mappings for a goroutine's guard page\n");
+                    std::process::exit(2);
+                }
+            }
+        }
+    }
+
+    fn lift_guard_to_leave(&self, sp: *const u8) {
+        match self.guard {
+            Guard::WhileRunning if !self.has_no_room_for_a_signal(sp) => {
+                crate::platform::allow(unsafe { self.top.sub(self.size) }, page());
+            }
+            Guard::Always | Guard::WhileRunning => {}
+        }
     }
 
     #[cfg(target_os = "linux")]
@@ -392,6 +412,13 @@ pub unsafe fn switch_to(from: *mut Context, to: *mut Context, msg: usize) -> usi
     if (*to).stack.is_none() && (*to).start.is_some() {
         (*to).take_stack();
     }
+    if let Some(stack) = &(*to).stack {
+        stack.guard_to_run();
+    }
+    if let Some(stack) = &(*from).stack {
+        let here = 0u8;
+        stack.lift_guard_to_leave(&here);
+    }
     crate::gc::lock();
     (*from).running = false;
     (*to).running = true;
@@ -559,5 +586,38 @@ mod tests {
         assert_eq!(most_large(1 << 39), 64);
         assert_eq!(most_large((1 << 39) - 1), 0);
         assert_eq!(most_large(0), 0);
+    }
+
+    fn count_that_can_be_written(stacks: &[Stack]) -> usize {
+        let mut ends = [0; 2];
+        assert_eq!(unsafe { libc::pipe(ends.as_mut_ptr()) }, 0);
+        let readable = |p: *const u8| unsafe { libc::write(ends[1], p.cast(), 1) == 1 && libc::read(ends[0], (&mut 0u8 as *mut u8).cast(), 1) == 1 };
+        let mut count = 0;
+        for s in stacks {
+            s.guard_to_run();
+            count += readable(unsafe { s.top.sub(s.size) }) as usize;
+            s.lift_guard_to_leave(s.top);
+        }
+        for end in ends {
+            unsafe { libc::close(end) };
+        }
+        count
+    }
+
+    #[test]
+    fn every_stack_has_a_guard_page_when_it_runs() {
+        const STACKS: usize = MOST_LARGE + 4096;
+        let take = || (0..STACKS).map(|_| Stack::new()).collect::<Vec<_>>();
+        let first = take();
+        assert_eq!(count_that_can_be_written(&first), 0);
+        for s in &first {
+            s.release(s.above_guard());
+        }
+        let again = take();
+        assert!(again.iter().all(|s| first.contains(s)));
+        assert_eq!(count_that_can_be_written(&again), 0);
+        for s in again {
+            s.release(s.top);
+        }
     }
 }
