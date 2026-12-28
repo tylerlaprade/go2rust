@@ -11110,6 +11110,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/timers_forget_their_old_deadlines"
 }
 
+@test "XFAIL: too_many_threads_end_the_program" {
+    run_xfail_test "tests/XFAIL/too_many_threads_end_the_program"
+}
+
 @test "XFAIL: traces_name_a_goroutine_s_labels" {
     run_xfail_test "tests/XFAIL/traces_name_a_goroutine_s_labels"
 }
