@@ -359,8 +359,8 @@ impl Context {
         self.stack
     }
 
-    pub(crate) fn lowest_readable(&self) -> *mut u8 {
-        self.stack.map_or(self.top, |s| s.above_guard())
+    pub(crate) fn lowest_touched(&self) -> *mut u8 {
+        self.stack.map_or(self.top, |s| crate::platform::lowest_touched(s.above_guard(), s.top))
     }
 
     /// Whether the context runs on a goroutine's stack and has not yet
