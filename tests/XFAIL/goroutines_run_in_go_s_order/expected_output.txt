@@ -1,0 +1,16 @@
+start gives the order Go usually gives
+start-1000 gives the order Go usually gives
+start-slowly gives the order Go usually gives
+yield-and-start gives the order Go usually gives
+yield-200 gives the order Go usually gives
+close gives the order Go usually gives
+broadcast gives the order Go usually gives
+rwmutex gives the order Go usually gives
+channels gives the order Go usually gives
+buffered gives the order Go usually gives
+timers gives the order Go usually gives
+starved: false
+starved: false
+starved: false
+starved: false
+starved: false

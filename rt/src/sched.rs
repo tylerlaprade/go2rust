@@ -65,6 +65,8 @@ fn dead(w: u64) -> bool {
 pub struct World {
     waiting: Option<HashMap<usize, Vec<Waiter>>>,
     ready: VecDeque<*mut G>,
+    yielded: VecDeque<*mut G>,
+    next_without_a_worker: Option<*mut G>,
     /// What the monitor does at a time on the runtime's clock (nanotime):
     /// wake a goroutine asleep in time.Sleep, by the address it waits on,
     /// with a generation of 0; or fire a timer, by its key and generation
@@ -75,6 +77,7 @@ pub struct World {
     workers: usize,
     starting: usize,
     idle: usize,
+    called: usize,
     /// Goroutines taken off the run queue so far: the monitor's measure
     /// of whether it moves.
     taken: u64,
@@ -90,7 +93,7 @@ pub struct World {
 // the worker that took one off the run queue.
 unsafe impl Send for World {}
 
-pub static WORLD: Mutex<World> = Mutex::new(World { waiting: None, ready: VecDeque::new(), timers: BinaryHeap::new(), workers: 0, starting: 0, idle: 0, taken: 0, shared: Vec::new(), monitored: false, last_id: crate::lines::MAIN, spare: Vec::new(), wanted_of_the_monitor: 0 });
+pub static WORLD: Mutex<World> = Mutex::new(World { waiting: None, ready: VecDeque::new(), yielded: VecDeque::new(), next_without_a_worker: None, timers: BinaryHeap::new(), workers: 0, starting: 0, idle: 0, called: 0, taken: 0, shared: Vec::new(), monitored: false, last_id: crate::lines::MAIN, spare: Vec::new(), wanted_of_the_monitor: 0 });
 
 /// How long every worker must hold one goroutine, with others ready,
 /// before the monitor starts another worker.
@@ -100,30 +103,83 @@ const SLICE: Duration = Duration::from_millis(10);
 static WORK: Condvar = Condvar::new();
 /// The run queue's length, read without the lock by spinning workers.
 static READY: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-/// Workers spinning for a goroutine to run before they sleep.
-static SPINNING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static LOOKING_FOR_WORK: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 /// How long a worker that finds nothing to run spins before it sleeps.
 const SPIN: Duration = Duration::from_micros(50);
 /// World's workers and idle workers, for can_spin to read without the
 /// lock. Changed with them, under the lock.
 static WORKERS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 static IDLE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static YIELDED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static LISTS_OF_WORKERS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+const MOST_READY: usize = 256;
+const TURNS_BETWEEN_YIELDED: u64 = 61;
+const LEFT_TO_ITS_WORKER: Duration = Duration::from_micros(3);
 
 impl World {
     fn push(&mut self, gp: *mut G) {
-        self.ready.push_back(gp);
-        READY.store(self.ready.len(), Ordering::Relaxed);
+        if self.ready.len() == MOST_READY {
+            self.yielded.extend(self.ready.drain(..MOST_READY / 2));
+            self.yielded.push_back(gp);
+        } else {
+            self.ready.push_back(gp);
+        }
+        self.count_the_ready();
     }
 
     fn push_front(&mut self, gp: *mut G) {
         self.ready.push_front(gp);
-        READY.store(self.ready.len(), Ordering::Relaxed);
+        self.count_the_ready();
     }
 
-    fn pop(&mut self) -> Option<*mut G> {
-        let gp = self.ready.pop_front();
-        READY.store(self.ready.len(), Ordering::Relaxed);
+    fn push_displaced(&mut self, gp: *mut G) {
+        match if worker().is_none() { self.next_without_a_worker.replace(gp) } else { Some(gp) } {
+            Some(gp) => self.push(gp),
+            None => self.count_the_ready(),
+        }
+    }
+
+    fn push_yielded(&mut self, gp: *mut G) {
+        self.yielded.push_back(gp);
+        self.count_the_ready();
+    }
+
+    fn pop(&mut self, turn: u64) -> Option<*mut G> {
+        let yielded = if turn.is_multiple_of(TURNS_BETWEEN_YIELDED) { self.yielded.pop_front() } else { None };
+        let gp = yielded.or_else(|| self.next_without_a_worker.take()).or_else(|| self.ready.pop_front()).or_else(|| self.take_yielded());
+        self.count_the_ready();
         gp
+    }
+
+    fn take_yielded(&mut self) -> Option<*mut G> {
+        let share = (self.yielded.len() / maxprocs() + 1).min(MOST_READY / 2);
+        let first = self.yielded.pop_front()?;
+        let others = (share - 1).min(self.yielded.len());
+        self.ready.extend(self.yielded.drain(..others));
+        Some(first)
+    }
+
+    fn first(&self) -> Option<*mut G> {
+        self.next_without_a_worker.or(self.ready.front().or(self.yielded.front()).copied())
+    }
+
+    fn count_the_ready(&self) {
+        READY.store(self.next_without_a_worker.iter().len() + self.ready.len() + self.yielded.len(), Ordering::Relaxed);
+        YIELDED.store(self.yielded.len(), Ordering::Relaxed);
+    }
+
+    fn has_work(&self) -> bool {
+        self.first().is_some() || self.shared.iter().any(|s| !s.next.load(Ordering::SeqCst).is_null())
+    }
+
+    fn has_a_place(&self) -> bool {
+        self.workers - self.idle < maxprocs()
+    }
+
+    fn change_workers(&mut self, change: impl FnOnce(&mut Vec<Arc<Shared>>)) {
+        change(&mut self.shared);
+        LISTS_OF_WORKERS.fetch_add(1, Ordering::Relaxed);
     }
 }
 /// Whether the monitor is watching the workers, waking every
@@ -189,11 +245,8 @@ struct Shared {
     /// Its switches to goroutines: the monitor's measure of whether one
     /// goroutine holds it.
     switches: AtomicU64,
-    /// The goroutine it runs next: one its goroutine woke, which usually
-    /// waits for it to wait in turn, as in a ping-pong over a channel.
-    /// Running it here saves a switch of threads. Swapped atomically, by
-    /// the worker's goroutine and its worker, and by the monitor, which
-    /// moves it to the run queue if the worker's goroutine keeps running.
+    turns: AtomicU64,
+    turn_is_over: AtomicBool,
     next: std::sync::atomic::AtomicPtr<G>,
     wake: Condvar,
     given: AtomicPtr<G>,
@@ -212,8 +265,8 @@ enum Then {
     /// reason (park).
     Unlock(Guards),
     Idle(Guards, &'static Bubble),
-    /// Put it back on the run queue.
-    Requeue,
+    Yield,
+    GoBehindTheReady,
     /// Free it: it has finished.
     Free,
 }
@@ -662,12 +715,10 @@ pub(crate) fn unpark(p: Parked) {
             if let Some(b) = unsafe { (*gp).idle.take() } {
                 b.woken();
             }
-            let gp = run_next(gp);
-            if !gp.is_null() {
-                ready(&mut lock(), gp);
-            }
-            if !WATCHING.load(Ordering::Relaxed) {
-                ring_monitor(&mut lock());
+            match run_next(gp) {
+                Some(gp) => ready(&mut lock(), gp),
+                None if wants_a_worker() => find_a_worker(&mut lock()),
+                None => {}
             }
         }
     }
@@ -693,48 +744,63 @@ fn wake(g: &mut MutexGuard<'static, World>, w: Waiter) {
     }
 }
 
-/// Readies a goroutine woken by the running one, to run next on the same
-/// worker; the goroutine that was to run next goes on the run queue.
-/// Woken by a thread that is not a goroutine's, it goes on the run queue.
-fn ready_next(g: &mut MutexGuard<'static, World>, gp: *mut G) {
-    let gp = run_next(gp);
-    if !gp.is_null() {
-        ready(g, gp);
-    }
-    if !WATCHING.load(Ordering::Relaxed) {
-        ring_monitor(g);
-    }
-}
-
-fn run_next(gp: *mut G) -> *mut G {
-    match worker() {
+fn run_next(gp: *mut G) -> Option<*mut G> {
+    let before = match worker() {
         Some(w) if !w.current.get().is_null() => w.shared.next.swap(gp, Ordering::SeqCst),
         _ => gp,
-    }
+    };
+    (!before.is_null()).then_some(before)
 }
 
-/// Puts a goroutine on the run queue, and finds a worker for it: an idle
-/// one, a new one up to GOMAXPROCS, or else the monitor watches.
-fn ready(g: &mut MutexGuard<'static, World>, gp: *mut G) {
-    g.push(gp);
+fn ready_next(g: &mut MutexGuard<'static, World>, gp: *mut G) {
+    if let Some(gp) = run_next(gp) {
+        g.push_displaced(gp);
+    }
     find_a_worker(g);
 }
 
+fn ready(g: &mut MutexGuard<'static, World>, gp: *mut G) {
+    g.push_displaced(gp);
+    find_a_worker(g);
+}
+
+fn wants_a_worker() -> bool {
+    LOOKING_FOR_WORK.load(Ordering::SeqCst) == 0 && (WORKERS.load(Ordering::Relaxed).saturating_sub(IDLE.load(Ordering::Relaxed)) < maxprocs() || !WATCHING.load(Ordering::Relaxed))
+}
+
 fn find_a_worker(g: &mut MutexGuard<'static, World>) {
-    if SPINNING.load(Ordering::SeqCst) > 0 {
-        // A spinning worker will take it.
-    } else if g.idle > 0 {
-        WORK.notify_one();
-    } else if g.workers < maxprocs() {
-        start_worker(g);
+    if LOOKING_FOR_WORK.load(Ordering::SeqCst) > 0 {
+        return;
+    }
+    if g.has_a_place() {
+        call_a_worker(g);
     } else if !WATCHING.load(Ordering::Relaxed) {
         ring_monitor(g);
     }
 }
 
+fn call_a_worker(g: &mut MutexGuard<'static, World>) {
+    LOOKING_FOR_WORK.fetch_add(1, Ordering::SeqCst);
+    if g.idle > 0 {
+        g.idle -= 1;
+        IDLE.fetch_sub(1, Ordering::Relaxed);
+        g.called += 1;
+        WORK.notify_one();
+    } else {
+        start_worker(g);
+    }
+}
+
+fn found_work(g: &mut MutexGuard<'static, World>) {
+    LOOKING_FOR_WORK.fetch_sub(1, Ordering::SeqCst);
+    if g.has_work() {
+        find_a_worker(g);
+    }
+}
+
 pub(crate) fn more_workers_may_run() {
     let mut g = lock();
-    if !g.ready.is_empty() {
+    if g.has_work() {
         find_a_worker(&mut g);
     }
 }
@@ -766,7 +832,7 @@ pub fn can_spin(iter: usize) -> bool {
 }
 
 fn running_workers() -> usize {
-    WORKERS.load(Ordering::Relaxed).saturating_sub(IDLE.load(Ordering::Relaxed) + SPINNING.load(Ordering::Relaxed))
+    WORKERS.load(Ordering::Relaxed).saturating_sub(IDLE.load(Ordering::Relaxed) + LOOKING_FOR_WORK.load(Ordering::Relaxed))
 }
 
 pub(crate) fn yield_a_turn_to_each_running_goroutine() {
@@ -819,7 +885,7 @@ pub fn spawn(f: impl FnOnce() + Send + 'static) {
         (*gp).local.id.set(g.last_id);
     }
     start_monitor(&mut g);
-    ready(&mut g, gp);
+    ready_next(&mut g, gp);
 }
 
 /// A goroutine that runs `f` on `stack`, or a goroutine's stack from the
@@ -845,6 +911,7 @@ pub fn run_main(f: impl FnOnce() + Send + 'static) -> ! {
         let mut g = lock();
         g.workers += 1;
         WORKERS.fetch_add(1, Ordering::Relaxed);
+        LOOKING_FOR_WORK.fetch_add(1, Ordering::SeqCst);
         g.push(gp);
     }
     run_worker(true);
@@ -878,16 +945,16 @@ fn give_up_place(w: &Worker, g: &mut MutexGuard<'static, World>) {
     if !next.is_null() {
         g.push_front(next);
     }
-    if !g.ready.is_empty() {
+    if g.has_work() {
         find_a_worker(g);
     }
 }
 
 fn wait_for_the_locked_goroutine(w: &Worker, gp: *mut G) -> *mut G {
     let mut g = lock();
-    if g.ready.front() == Some(&gp) && w.shared.next.load(Ordering::SeqCst).is_null() {
+    if g.first() == Some(gp) && w.shared.next.load(Ordering::SeqCst).is_null() {
         g.taken += 1;
-        return g.pop().expect("go2rust: an empty run queue with a first goroutine");
+        return g.pop(1).expect("go2rust: an empty run queue with a first goroutine");
     }
     give_up_place(w, &mut g);
     loop {
@@ -901,6 +968,10 @@ fn wait_for_the_locked_goroutine(w: &Worker, gp: *mut G) -> *mut G {
 
 fn give_place_to(to: &Shared, gp: *mut G, w: &Worker) -> MutexGuard<'static, World> {
     let mut g = lock();
+    let not_yet_given_up = to.next.swap(w.shared.next.swap(std::ptr::null_mut(), Ordering::SeqCst), Ordering::SeqCst);
+    if !not_yet_given_up.is_null() {
+        g.push_front(not_yet_given_up);
+    }
     to.given.store(gp, Ordering::Relaxed);
     to.wake.notify_one();
     g.spare.push(w.shared.clone());
@@ -911,13 +982,90 @@ fn give_place_to(to: &Shared, gp: *mut G, w: &Worker) -> MutexGuard<'static, Wor
     g
 }
 
+impl Shared {
+    fn take_next(&self, held: &mut Option<MutexGuard<'static, World>>) -> *mut G {
+        let looks_at_the_yielded = YIELDED.load(Ordering::Relaxed) > 0 && self.turns.load(Ordering::Relaxed).is_multiple_of(TURNS_BETWEEN_YIELDED);
+        if looks_at_the_yielded {
+            return std::ptr::null_mut();
+        }
+        let gp = self.next.swap(std::ptr::null_mut(), Ordering::SeqCst);
+        if gp.is_null() || !self.turn_is_over.load(Ordering::Relaxed) {
+            return gp;
+        }
+        held.get_or_insert_with(lock).push_yielded(gp);
+        std::ptr::null_mut()
+    }
+
+    fn begin_a_turn(&self, g: &mut MutexGuard<'static, World>) {
+        g.taken += 1;
+        self.turns.fetch_add(1, Ordering::Relaxed);
+        self.turn_is_over.store(false, Ordering::Relaxed);
+    }
+}
+
+#[derive(Default)]
+struct Others {
+    list: usize,
+    workers: Vec<Arc<Shared>>,
+    seen: Vec<(*mut G, u64)>,
+}
+
+enum Found {
+    Next(*mut G),
+    Ready,
+    Nothing,
+}
+
+impl Others {
+    fn look_at(&mut self, g: &MutexGuard<'static, World>) {
+        let list = LISTS_OF_WORKERS.load(Ordering::Relaxed);
+        if self.list != list {
+            self.list = list;
+            self.workers.clone_from(&g.shared);
+        }
+        self.seen.clear();
+        self.seen.resize(self.workers.len(), (std::ptr::null_mut(), 0));
+    }
+
+    fn wait_for_work(&mut self) -> Found {
+        let start = Instant::now();
+        let mut looked = start;
+        while READY.load(Ordering::Relaxed) == 0 {
+            let now = Instant::now();
+            if now - start >= SPIN {
+                return Found::Nothing;
+            }
+            if now - looked >= LEFT_TO_ITS_WORKER {
+                looked = now;
+                if let Some(gp) = self.take_what_stayed() {
+                    return Found::Next(gp);
+                }
+            }
+            std::hint::spin_loop();
+        }
+        Found::Ready
+    }
+
+    fn take_what_stayed(&mut self) -> Option<*mut G> {
+        for (s, seen) in self.workers.iter().zip(&mut self.seen) {
+            let now = (s.next.load(Ordering::SeqCst), s.switches.load(Ordering::Relaxed));
+            let stayed = !now.0.is_null() && *seen == now;
+            if stayed && s.next.compare_exchange(now.0, std::ptr::null_mut(), Ordering::SeqCst, Ordering::Relaxed).is_ok() {
+                return Some(now.0);
+            }
+            *seen = now;
+        }
+        None
+    }
+}
+
 /// A worker's loop: take a goroutine off the run queue, run it until it
 /// switches back, do what it asks. A worker beyond GOMAXPROCS stops when
 /// it finds nothing to run; the first stays.
 fn run_worker(first: bool) {
     #[cfg(windows)]
     crate::platform::watch_for_faults();
-    let shared = Arc::new(Shared { switches: AtomicU64::new(0), next: std::sync::atomic::AtomicPtr::new(std::ptr::null_mut()), wake: Condvar::new(), given: AtomicPtr::new(std::ptr::null_mut()), resumed: AtomicBool::new(false) });
+    let shared = Arc::new(Shared { switches: AtomicU64::new(0), turns: AtomicU64::new(0), turn_is_over: AtomicBool::new(false), next: std::sync::atomic::AtomicPtr::new(std::ptr::null_mut()), wake: Condvar::new(), given: AtomicPtr::new(std::ptr::null_mut()), resumed: AtomicBool::new(false) });
     let w = Box::new(Worker {
         ctx: Box::into_raw(Context::thread()),
         shared,
@@ -932,28 +1080,30 @@ fn run_worker(first: bool) {
     crate::gc::correct_stack_pointers(readable_stack_pointer);
     worker_starts(&w);
     let mut g = lock();
-    g.shared.push(w.shared.clone());
+    g.change_workers(|list| list.push(w.shared.clone()));
     if !first {
         g.starting -= 1;
     }
     // The scheduler's lock, when the worker holds it: a goroutine to run
     // next needs none.
     let mut held = Some(g);
-    let mut was_looking_for_work = true;
+    let mut is_looking = true;
+    let mut others = Others::default();
     let mut ran = std::ptr::null_mut();
     let locks = locks();
     loop {
         let is_locked = locks.get() != UNLOCKED;
-        let mut gp = if is_locked { wait_for_the_locked_goroutine(&w, ran) } else { w.shared.next.swap(std::ptr::null_mut(), Ordering::SeqCst) };
+        let mut gp = if is_locked { wait_for_the_locked_goroutine(&w, ran) } else { w.shared.take_next(&mut held) };
         if !gp.is_null() {
             drop(held.take());
         } else {
             let mut g = held.take().unwrap_or_else(lock);
-            if let Some(p) = g.pop() {
-                g.taken += 1;
+            let next = || Some(w.shared.next.swap(std::ptr::null_mut(), Ordering::SeqCst)).filter(|p| !p.is_null());
+            if let Some(p) = g.pop(w.shared.turns.load(Ordering::Relaxed)).or_else(next) {
+                w.shared.begin_a_turn(&mut g);
                 gp = p;
-                if std::mem::take(&mut was_looking_for_work) && !g.ready.is_empty() {
-                    find_a_worker(&mut g);
+                if std::mem::take(&mut is_looking) {
+                    found_work(&mut g);
                 }
                 drop(g);
             } else {
@@ -962,40 +1112,54 @@ fn run_worker(first: bool) {
         }
         if gp.is_null() {
             let mut g = held.take().expect("go2rust: an idle worker without the lock");
-            if !first && g.workers > maxprocs() {
+            if !first && g.workers - g.idle > maxprocs() {
                 g.workers -= 1;
                 WORKERS.fetch_sub(1, Ordering::Relaxed);
-                g.shared.retain(|p| !Arc::ptr_eq(p, &w.shared));
+                g.change_workers(|list| list.retain(|p| !Arc::ptr_eq(p, &w.shared)));
+                if is_looking {
+                    found_work(&mut g);
+                }
                 break;
             }
-            // Spin a little before sleeping: the goroutine that just
-            // switched back has often woken one that comes within
-            // microseconds, as in a ping-pong over a channel, and waking
-            // a sleeping thread takes longer than the handoff.
-            was_looking_for_work = true;
-            SPINNING.fetch_add(1, Ordering::SeqCst);
+            if !std::mem::replace(&mut is_looking, true) {
+                LOOKING_FOR_WORK.fetch_add(1, Ordering::SeqCst);
+            }
+            others.look_at(&g);
             drop(g);
-            let until = Instant::now() + SPIN;
-            while READY.load(Ordering::Relaxed) == 0 && Instant::now() < until {
-                std::hint::spin_loop();
+            match others.wait_for_work() {
+                Found::Next(p) => {
+                    let mut g = lock();
+                    w.shared.begin_a_turn(&mut g);
+                    gp = p;
+                    is_looking = false;
+                    found_work(&mut g);
+                }
+                Found::Ready => {
+                    held = Some(lock());
+                    continue;
+                }
+                Found::Nothing => {
+                    let mut g = lock();
+                    LOOKING_FOR_WORK.fetch_sub(1, Ordering::SeqCst);
+                    if g.has_work() {
+                        LOOKING_FOR_WORK.fetch_add(1, Ordering::SeqCst);
+                    } else {
+                        g.idle += 1;
+                        IDLE.fetch_add(1, Ordering::Relaxed);
+                        while g.called == 0 {
+                            g = WORK.wait(g).unwrap_or_else(|e| e.into_inner());
+                        }
+                        g.called -= 1;
+                    }
+                    held = Some(g);
+                    continue;
+                }
             }
-            g = lock();
-            SPINNING.fetch_sub(1, Ordering::SeqCst);
-            if !g.ready.is_empty() {
-                held = Some(g);
-                continue;
-            }
-            g.idle += 1;
-            IDLE.fetch_add(1, Ordering::Relaxed);
-            g = WORK.wait(g).unwrap_or_else(|e| e.into_inner());
-            g.idle -= 1;
-            IDLE.fetch_sub(1, Ordering::Relaxed);
-            held = Some(g);
-            continue;
         }
         let locked_to = unsafe { (*gp).locked_to.get() };
         if !is_locked && !locked_to.is_null() {
             held = Some(give_place_to(unsafe { &*locked_to }, gp, &w));
+            is_looking = true;
             continue;
         }
         w.shared.switches.fetch_add(1, Ordering::Relaxed);
@@ -1015,10 +1179,8 @@ fn run_worker(first: bool) {
                 b.left();
                 sleeping(-1);
             }
-            Then::Requeue => {
-                let mut g = lock();
-                g.push(gp);
-            }
+            Then::Yield => lock().push_yielded(gp),
+            Then::GoBehindTheReady => lock().push(gp),
             // SAFETY: the goroutine has left its stack for good.
             Then::Free => {
                 drop(unsafe { Box::from_raw(gp) });
@@ -1028,7 +1190,7 @@ fn run_worker(first: bool) {
                     while first {
                         g = w.shared.wake.wait(g).unwrap_or_else(|e| e.into_inner());
                     }
-                    g.shared.retain(|p| !Arc::ptr_eq(p, &w.shared));
+                    g.change_workers(|list| list.retain(|p| !Arc::ptr_eq(p, &w.shared)));
                     break;
                 }
             }
@@ -1053,9 +1215,8 @@ fn monitor() {
     // Since when, with collections having taken how long, and at what
     // progress, every worker has been held.
     let mut held: Option<(Instant, Duration, Progress)> = None;
-    // Each worker's switches when the monitor last looked, by its record.
-    let mut last: HashMap<usize, u64> = HashMap::new();
-    let mut stale: Vec<*mut G> = Vec::new();
+    let mut last: HashMap<usize, Turn> = HashMap::new();
+    let started = Instant::now();
     loop {
         for _ in 0..std::mem::take(&mut g.wanted_of_the_monitor) {
             start_worker_thread();
@@ -1094,32 +1255,36 @@ fn monitor() {
             g = lock();
             continue;
         }
-        // A goroutine to run next on a worker whose goroutine has kept
-        // running since the last look goes on the run queue. (The
-        // monitor reuses its buffers: it looks every millisecond.)
-        stale.clear();
+        let ran = started.elapsed().saturating_sub(crate::gc::collecting());
+        let mut kept = Vec::new();
         for s in &g.shared {
-            let n = s.switches.load(Ordering::Relaxed);
-            if last.insert(Arc::as_ptr(s) as usize, n) == Some(n) {
-                let gp = s.next.swap(std::ptr::null_mut(), Ordering::SeqCst);
-                if !gp.is_null() {
-                    stale.push(gp);
-                }
+            let now = Turn { turn: s.turns.load(Ordering::Relaxed), switches: s.switches.load(Ordering::Relaxed), since: ran };
+            let turn = last.entry(Arc::as_ptr(s) as usize).or_insert(now);
+            if turn.turn != now.turn {
+                *turn = now;
+            } else if ran.saturating_sub(turn.since) < SLICE {
+                turn.switches = now.switches;
+            } else if turn.switches == now.switches {
+                kept.push(s.next.swap(std::ptr::null_mut(), Ordering::SeqCst));
+            } else {
+                turn.switches = now.switches;
+                s.turn_is_over.store(true, Ordering::Relaxed);
             }
+        }
+        for gp in kept.into_iter().filter(|gp| !gp.is_null()) {
+            g.push_front(gp);
+            find_a_worker(&mut g);
         }
         if last.len() > g.shared.len() {
             let ids: Vec<usize> = g.shared.iter().map(|s| Arc::as_ptr(s) as usize).collect();
             last.retain(|id, _| ids.contains(id));
         }
-        for &gp in &stale {
-            ready(&mut g, gp);
-        }
-        let stalled = !g.ready.is_empty() && g.idle == 0 && g.starting == 0;
+        let stalled = g.has_work() && g.starting == 0 && (g.idle == 0 || !g.has_a_place());
         held = match held {
             Some((since, collected, p)) if stalled && p == Progress::of(&g) => {
                 let ran = (now - since).saturating_sub(crate::gc::collecting() - collected);
                 if ran >= SLICE && crate::native::runtime_debug::may_start_a_thread() {
-                    start_worker(&mut g);
+                    call_a_worker(&mut g);
                     None
                 } else {
                     Some((since, collected, p))
@@ -1133,13 +1298,17 @@ fn monitor() {
         let busy = g.workers > g.idle;
         WATCHING.store(busy, Ordering::Relaxed);
         let next_sleeper = g.timers.peek().map(|Reverse((when, _, _))| Duration::from_nanos(when.saturating_sub(clock).max(0) as u64));
-        let wait = match (busy, next_sleeper) {
-            (true, Some(d)) => Some(d.min(tick)),
-            (true, None) => Some(tick),
-            (false, d) => d,
-        };
+        let next_look = busy.then_some(tick);
+        let wait = next_sleeper.into_iter().chain(next_look).min();
         g = MONITOR.wait(&WORLD, g, wait);
     }
+}
+
+#[derive(Clone, Copy)]
+struct Turn {
+    turn: u64,
+    switches: u64,
+    since: Duration,
 }
 
 /// What the monitor measures the workers' progress by: goroutines taken
@@ -1196,7 +1365,15 @@ pub fn yield_now() {
     if current().is_null() {
         std::thread::yield_now();
     } else {
-        switch_to_worker(Then::Requeue);
+        switch_to_worker(Then::Yield);
+    }
+}
+
+pub(crate) fn go_behind_the_ready() {
+    if current().is_null() {
+        std::thread::yield_now();
+    } else {
+        switch_to_worker(Then::GoBehindTheReady);
     }
 }
 
