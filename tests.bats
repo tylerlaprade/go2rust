@@ -9771,6 +9771,10 @@ run_xfail_test() {
     run_test "tests/zlib_base32_pem_from_source_goroutines"
 }
 
+@test "XFAIL: a_goroutine_at_the_end_of_its_stack_can_be_stopped" {
+    run_xfail_test "tests/XFAIL/a_goroutine_at_the_end_of_its_stack_can_be_stopped"
+}
+
 @test "XFAIL: addresses_of_elements_of_slice_or_array_unions" {
     run_xfail_test "tests/XFAIL/addresses_of_elements_of_slice_or_array_unions"
 }
