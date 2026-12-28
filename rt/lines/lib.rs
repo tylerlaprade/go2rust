@@ -4,23 +4,26 @@ use std::path::{Path, PathBuf};
 
 #[path = "../src/lines/key.rs"]
 mod key;
+#[path = "../src/lines/whole.rs"]
+mod whole;
 
 const HASH: std::ops::Range<usize> = 4..12;
 
 fn fnv1a_without_carriage_returns(text: &[u8]) -> u64 {
-    text.iter().filter(|b| **b != b'\r').fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x0000_0100_0000_01b3))
+    whole::fnv1a(text.iter().copied().filter(|b| *b != b'\r'))
 }
 
 fn describes(table: &[u8], rust: &[u8]) -> bool {
     table.get(HASH) == Some(&fnv1a_without_carriage_returns(rust).to_le_bytes())
 }
 
-fn head(key: &str, current: bool) -> Vec<u8> {
-    let mut head = vec![0; (8 - (12 + key.len()) % 8) % 8];
+fn head(as_compiled: &str, whole: u64, current: bool) -> Vec<u8> {
+    let mut head = vec![0; (8 - (20 + as_compiled.len()) % 8) % 8];
     head.extend_from_slice(b"GOL5");
     head.extend_from_slice(&u32::from(current).to_le_bytes());
-    head.extend_from_slice(&(key.len() as u32).to_le_bytes());
-    head.extend_from_slice(key.as_bytes());
+    head.extend_from_slice(&whole.to_le_bytes());
+    head.extend_from_slice(&(as_compiled.len() as u32).to_le_bytes());
+    head.extend_from_slice(as_compiled.as_bytes());
     head
 }
 
@@ -48,7 +51,8 @@ pub fn checked_table(input: TokenStream) -> TokenStream {
     let table = beside(&name).unwrap_or_else(|| panic!("{name}: the compiler gives no path for the file that names it"));
     let rust = table.with_extension("rs");
     let current = describes(&read(&table), &read(&rust));
-    let head = Literal::byte_string(&head(&key::key(&rust), current));
+    let as_compiled = Path::new(&name.span().file()).with_file_name(rust.file_name().unwrap_or_default());
+    let head = Literal::byte_string(&head(&key::as_compiled(&as_compiled), whole::whole(&std::env::current_dir().unwrap_or_default().join(&rust)), current));
     let kept = if current { "" } else { ".split_at(0).0" };
     format!("[{head} as &[u8], (include_bytes!({name}) as &[u8]){kept}]").parse().expect("Rust tokens")
 }
@@ -75,7 +79,7 @@ mod tests {
     #[test]
     fn a_head_ends_on_a_pointer_boundary() {
         for key in ["a/b.rs", "ab/c.rs", "program/main_go.rs"] {
-            let head = head(key, true);
+            let head = head(key, 1, true);
             assert_eq!(head.len() % 8, 0);
             assert!(head.ends_with(key.as_bytes()));
         }

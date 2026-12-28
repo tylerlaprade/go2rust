@@ -34,7 +34,9 @@ Name the folder of a `go.mod` to transpile every package of that module into one
 ./go2rust ~/my-module /tmp/my-module-in-rust
 ```
 
-The output needs nothing else from go2rust, so you can move it to another folder or machine and build it there. Your packages keep their Go paths. `vendor/` holds the packages of other modules, and `vendor/go/` holds Go's library and the runtime.
+The output needs nothing else from go2rust, so you can move it to another folder or machine and build it there. Your packages keep their Go paths. `vendor/` holds the packages of other modules, and `vendor/go/` holds Go's library and the runtime. In `use` lines, a package's name is made from its import path: `github.com/gin-gonic/gin` is `go_github_com__gin__gonic_gin`, and a path that is long or has other punctuation gets the end of the path and a hash.
+
+On Windows, keep the output folder's full path to 80 characters or fewer. Microsoft's linker can't open files whose paths are 260 characters or longer.
 
 You can transpile into the same folder again. If you have changed a file there or added your own, go2rust stops and names it, unless you pass `-force`.
 
@@ -60,7 +62,10 @@ lines. When you run Cargo from another folder or set `RUSTFLAGS`, keep
 the [Windows static runtime flag](#trying-the-translator-on-windows) on
 Windows. If an optimized build lacks the position flags, Cargo warns and the
 program leaves Go function names and lines out of crash reports because
-they could be wrong. The finished executable has no
+they could be wrong. A build with rustc's `--remap-path-prefix` flag leaves
+them out too; Cargo's own `trim-paths` keeps them. When only one crate gets
+the flag, as with `cargo rustc -- --remap-path-prefix=…`, crash reports leave
+out that crate's functions without saying so. The finished executable has no
 symbol table or debug information. To keep both for a profiler or a debugger, build
 with `CARGO_PROFILE_RELEASE_STRIP=none`.
 

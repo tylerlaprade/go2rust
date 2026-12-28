@@ -23,7 +23,7 @@ def lines_shown(want: str, trace: str, got: str, report: str) -> str:
     reasons = WHY.findall(report)
     if (got, STACK_LINE.findall(report)) == (want, STACK_LINE.findall(trace)):
         return "all" if reasons == [] else "all, but it says lines are missing"
-    if len(reasons) != 1 or f"{NAME}/main_go.rs" not in reasons[0]:
+    if len(reasons) != 1 or " main_go.rs" not in reasons[0]:
         return "it doesn't say once which file changed"
     for shown, functions in LOST.items():
         kept = re.sub(

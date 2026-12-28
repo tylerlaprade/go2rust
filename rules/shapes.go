@@ -96,7 +96,7 @@ func ShapeCrate(t types.Type) (path, text string) {
 			fmt.Fprintln(h)
 		}
 	}
-	return fmt.Sprintf("shape_%016x", h.Sum64()), crateHeader + "\n" + shapeEmitter().shapeDecl(t)
+	return fmt.Sprintf("shape/%016x", h.Sum64()), crateHeader + "\n" + shapeEmitter().shapeDecl(t)
 }
 
 // promotion is a method of a shape and the way to it: each type on the

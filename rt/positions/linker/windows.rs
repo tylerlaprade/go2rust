@@ -140,16 +140,9 @@ pub fn positions(exe: &Path, index: &mut Index, sources: &Sources) -> Result<()>
             let Some(name) = frame.file.as_deref() else {
                 continue;
             };
-            let file = Path::new(name);
-            let (Some(dir), Some(name)) =
-                (file.parent().and_then(Path::file_name), file.file_name())
-            else {
-                continue;
-            };
-            let key = format!("{}/{}", dir.to_string_lossy(), name.to_string_lossy());
             let source = sources
                 .files
-                .get(&key)
+                .get(&crate::whole::whole(Path::new(name)))
                 .map_or(0, |&n| sources.lookup(n, frame.line.unwrap_or(0).into(), None));
             let name = frame.function.as_deref().unwrap_or("");
             let flags = frame_flags(name, frame.file.as_deref());

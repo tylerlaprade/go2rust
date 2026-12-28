@@ -1,8 +1,11 @@
 # Go2Rust Transpiler Project
 
+The goal is one finished transpiler that does what the project first promised.
+
 ## Operating Rules
 
 - **The output is for people.** go2rust exists so a team can move a Go codebase to Rust in one step, with the Rust doing exactly what the Go did on day one, and then refactor it into idiomatic Rust piece by piece. The generated Rust keeps the program's packages, types, functions, names and control flow, and reads as code a person can maintain. A design that trades readability for correctness defeats the project: an unreadable, correct translation is what compiling Go to LLVM already gives. (Tyler, Dec 10 2026, after a session started translating from SSA into flat blocks.)
+- **go2rust is deterministic, and that's what makes it unique.** The same Go always gives the same Rust, from fixed rules a person can read. No model ever writes or rewrites the output, not even as an option, because anyone can already ask an AI to rewrite Go in Rust.
 - **This project is a syntax translator, not a compiler.** The Rust says what the Go says. A rule in `rules/`, `facts/`, `order/` or `cmd/go2rust/` exists because some Go program prints a wrong answer, crashes, hangs or doesn't build without it, and its commit names that program. Make a program faster in `rt/`, or with a Rust attribute that leaves the statements unchanged. Never write the same Go two ways because one is faster.
 - **One local rule per construct.** Go has about 25 keywords and a few dozen expression and statement forms. Each has one translation, written in [docs/translation_rules.md](docs/translation_rules.md), that is right wherever the construct appears. A fix that applies only when one construct appears inside another (an index inside a call inside a closure) is not a fix: it means a value has more than one Rust shape, and the shape is what gets fixed ([docs/core_model.md](docs/core_model.md)). Patching combinations never ends, because programs nest without limit. Passing fixtures one at a time with such patches is the same mistake as hand-writing the standard library, applied to every possible program.
 - **A sum is written as the Go wrote it.** `x*x + y*y` becomes `((x * x) + (y * y))`. Go's compiler rounds some such sums once on ARM, so a floating-point result there can differ from Go's, usually in the last digit and by more where a later step magnifies it. Such a difference, in a program or in the translated standard library, is not a bug and gets no rule.
@@ -11,16 +14,16 @@
 - Every bug gets a minimal failing test first: a fixture under `tests/XFAIL/<name>/` or a focused Go test. Self-host failures are translator bugs, not infrastructure exceptions.
 - Run tests before moving on. Use `tools/rules_fixtures.sh <fixture>` for focused fixtures, and the whole suite or `tools/rules_selfhost.sh` for broader validation.
 - Never add generated files to `.gitignore`; fix the generator or output location.
-- Preserve generated test snapshots (`.rs`, `Cargo.toml`) when a translator change affects them. Test `Cargo.lock` files stay ignored.
+- Keep test snapshots so a reader can see how a change affects the generated Rust. Check the change in the output before committing the affected `.rs` and `Cargo.toml` files. Regenerating an expectation doesn't show that the new output is right. Test `Cargo.lock` files stay ignored.
 - Keep generated work temporary unless it is a test snapshot. Put self-transpile workspaces, Go build caches, and Cargo targets under temp directories and remove them after validation.
-- Keep output deterministic. Sort map keys before generating output.
+- Sort map keys before you generate output. Go's maps iterate in random order, so an unsorted one changes the output from run to run.
 - Update `README.md` when adding support for new Go syntax features.
 - Update `ROADMAP.md` after implementing features or making phase progress.
 - Commit granularly. Code, generated snapshots, README/ROADMAP updates, and XFAIL auto-promotions belong together only when they describe the same passing feature.
 
 ## The Transpiler and the Old Code
 
-The goal is one finished transpiler that does what the project first promised. That transpiler is `cmd/go2rust`, called the translator, with `rules/`, `facts/` and `order/`, above the runtime library in `rt/` (the crate `gort`). All translator work goes there. [docs/translation_rules.md](docs/translation_rules.md) is its specification, and the next section says how it holds values and how to test it.
+The transpiler is `cmd/go2rust`, called the translator, with `rules/`, `facts/` and `order/`, above the runtime library in `rt/` (the crate `gort`). All translator work goes there. [docs/translation_rules.md](docs/translation_rules.md) is its specification, and the next section says how it holds values and how to test it.
 
 `go/` is the translator it replaces, called the old translator. It gets no new work. The translator now does what a user needs from it, so `go/`, its tests and its rules will be deleted. [go/AGENTS.md](go/AGENTS.md) holds the rules for that folder, and none of them apply outside it.
 
@@ -42,7 +45,7 @@ The translator writes one Rust crate for each Go package and one Rust type for e
 
 Testing the translator:
 
-- **Go2rust and the programs it translates must run on every platform Go treats as first-class, including Windows.** Never assume Unix in a design, check or limit. Keep each system’s implementation in one place behind a shared interface. The [README](README.md#supported-targets) lists the targets we support today.
+- **Go2rust and the programs it translates must run on every platform Go treats as first-class, including Windows.** Never assume Unix in a design, check or limit. Keep each system's implementation in one place behind a shared interface. The [README](README.md#supported-targets) lists the targets we support today.
 - `tools/rules_fixtures.sh [fixture ...]` runs fixtures through the translator and compares each program's output with its `expected_output.txt`. It exits 1 when a fixture fails.
 - **One translation builds on every target.** The translator loads the program once for each target in `ports.All()`, and `cmd/go2rust/targets.go` merges the results: an item whose text is the same everywhere is written once, and one that differs gets a `#[cfg]`. `rules/` knows nothing of targets, so a rule's output must not depend on what else is in the package: number and name things by their own declaration or file. The one exception is the number of a type declared in a function (`main.local·3`): gc counts those over the whole package and a program can print it, so it has to be gc's, and a file only one target has gives the items after it a `#[cfg]`.
 - **The output stands alone.** `cmd/go2rust/output.go` writes the module's packages by their Go paths and everything else under `vendor/`, with the runtime from the command's own embedded copy (`rt/embed.go`). With `-cache`, the packages a program imports go in that folder instead, so that the fixtures share one build of Go's library; the scripts and workflows use it.

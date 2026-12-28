@@ -52,7 +52,7 @@ When type information is missing:
 
 Syntax registries such as `structDefs` may refine emission only after `go/types` has already identified the operation and type boundary.
 
-### Anti-patterns
+### Anti-Patterns
 
 Concrete patterns that look reasonable but build a shadow type system that is "almost-but-not-quite correct" — the worst kind of bug, because tests under full type info keep passing while self-host and partial-info paths silently emit wrong code. If a code-gen branch matches any of these, fix the type-info source instead.
 
@@ -129,11 +129,11 @@ Self-transpiling is not the first validation step. Start with a focused fixture 
 - `self_transpile_check.sh` marks its temp workspace with an owner pid and removes stale marked workspaces on startup. Use `GO2RUST_SELF_CLEAN_STALE=0` only when deliberately preserving an old workspace for inspection.
 - The self-host script defaults `GOFLAGS` to `-tags=purego` so source-transpiled stdlib packages avoid architecture-specific declarations without Go bodies. Override `GOFLAGS` only when that is the point of the test.
 
-### Strategy: Transpile stdlib, don't bridge it
+### Strategy: Transpile Stdlib, Don't Bridge It
 
 `go/types`, `go/ast`, `go/parser`, and any other Go stdlib package the self-transpiled binary depends on are *Go source*. Go2Rust's job is to translate Go to Rust. Hand-writing a Rust shim of stdlib behavior is an anti-pattern: it commits the project to maintaining a Rust port of Go stdlib in parallel with the transpiler that exists to produce exactly that.
 
-#### Scope: the source tier
+#### Scope: the Source Tier
 
 These rules govern **source-tier** stdlib packages and the ordinary-Go part of source+hooks packages. A package's tier is not a per-session judgment. `stdlibBoundaryTier` in `go/stdlib_boundary.go` decides it from mechanical signals (assembly files, functions declared without a body, cgo) plus a short reviewed policy table. [docs/stdlib_boundary.md](../docs/stdlib_boundary.md) explains the rule.
 
@@ -142,18 +142,16 @@ These rules govern **source-tier** stdlib packages and the ordinary-Go part of s
 - **Native-tier code still obeys rule 5.** It implements real semantics and panics loudly on anything unsupported. A soft default is as forbidden there as in a bridge.
 - **The native tier is not an escape hatch.** A package is native only when `stdlibBoundaryTier` says so. Adding a source-tier package to the policy table to avoid transpiling it is the bridge anti-pattern under a new name. A policy change needs the signals to back it and a reason recorded in the entry.
 
-#### Hard rules
+#### Hard Rules
 
 1. **Default action when self-host hits a gap in a source-tier stdlib package: transpile, not bridge.** Vendor the Go source (or the relevant subset) and run it through `go2rust` like any other Go package. The gap that prevents transpilation is the bug to fix — it gets a focused fixture under `tests/XFAIL/<name>/` per Operating Rules.
 2. **Bridge debt is defined by behavior, not by file path, marker text, or name.** Bridge debt is any hand-written implementation of source-tier Go stdlib or external-package semantics that substitutes for transpiling that package's Go source. Native-tier packages are outside this definition (see "Scope: the source tier"). It still counts when it is written as a "handler", "typed call-site lowering", "stub emitter", "adapter", "compat helper", "intrinsic", "MACHINERY", generated Rust string, runtime helper, host-side helper process, source-mapped-to-stub conversion, or generated test/vendor snapshot. Moving code out of `go/external_type_stubs.go`, omitting `// TEMPORARY:`, or routing through `go/stdlib.go`, `go/imports.go`, `go/transpile.go`, `go/package_loader.go`, fixture `.go2rust.toml`, or generated `vendor/` output does not make it non-bridge work. The existing user-program stdlib mapping layer is legacy support for non-source-mapped calls; it is not a precedent for self-hosting source-stdlib work. Any new or widened mapping added because a source-transpiled stdlib package cannot compile or run is bridge debt.
-3. **Bridge growth is a regression — and so is bridge stasis with no shim moving toward retirement.** Adding lines, adding or widening a bridge debt site anywhere, adding a new `// TEMPORARY:` shim, adding a source-mapped stdlib call-handler exception, or extending an existing bridge without retiring another is a regression that must be justified in the commit message — naming the milestone it unblocks and the planned removal trigger. But "held the bridge flat" is *not* progress and does not satisfy this rule. A flat shim count with no package being driven toward compiling is the loophole that lets the `go/types` core — the actual self-hosting blocker — sit untouched indefinitely. The bar each session is forward motion on the **active target package** (rule 7), measured as a strictly lower transpiled-source error count than the last commit that touched it, or a shim retired outright. No-regression is the floor; it is not the goal.
+3. **Do not grow the bridge.** Adding lines, adding or widening a bridge debt site anywhere, adding a new `// TEMPORARY:` shim, adding a source-mapped stdlib call-handler exception or extending an existing bridge without retiring another is a regression. The commit message must name the milestone it unblocks and what will trigger its removal.
 4. **Every bridge debt site MUST have a registry row in [`docs/bridge_debt.md`](../docs/bridge_debt.md), regardless of location.** The row names the Go stdlib symbol or external-package surface being faked, the exact file/function that implements it, the transpiler gap that blocks the real fix, and a fixture path under `tests/XFAIL/` or `tests/` that demonstrates the gap. The current Go test `TestBridgeDebtRegistryCoversAllShims` covers only the historical `// TEMPORARY:` comments in `go/external_type_stubs.go`; passing that test is not proof that no new bridge debt was added elsewhere. Non-`external_type_stubs.go` bridge debt still needs a row before the code change.
 5. **Bridge debt MUST panic loudly on every unsupported code path.** No `Default::default()`, no `types_Type::default()`, no `String::new()` returns to fill in for missing behavior, no helper that synthesizes an empty value for a method whose Go counterpart has real semantics. A bridge that returns plausible-but-wrong values is structurally the same bug as the 2026 fallback incident, one layer deeper.
-6. **A bridge debt site is removable in one commit once the transpiler can produce the same output.** If a shim, handler, adapter, or helper can't be deleted without a multi-commit refactor, it has grown past scaffold and the next session must shrink it.
-7. **One stdlib package is the active target at a time, opted into the pipeline, until it compiles clean and its bridge debt retires.** The bridge-debt registry ([`docs/bridge_debt.md`](../docs/bridge_debt.md)) is the authoritative list of still-shimmed packages and bridge-like workarounds; `path/filepath` already proved the pipeline end-to-end (`tests/source_stdlib_path_filepath_isabs/`). Pick the lowest-difficulty shimmed package, add its `source_stdlib_packages` opt-in fixture under `tests/XFAIL/`, and drive its `--cargo-check` error count to zero — each session strictly lower than the last, with both the old and new counts in the commit message (git history is the ledger; do **not** record running counts in this doc). At zero, `./test.sh` auto-promotes the fixture and the matching bridge debt plus its registry row retire in the same commit. Only then advance to the next package. `go/types` is the terminal, hardest target; every other package is a step toward making it transpilable. Creating and burning down these fixtures is the required cadence, not an aspiration.
-8. **A package that is genuinely not transpilable yet is a committed decision, not a silent stall.** If the active target cannot be driven to zero this session — a transpiler gap needs a multi-session architecture change — the honest outcome is a commit that (a) captures the specific blocking gap as its own `tests/XFAIL/` fixture and (b) leaves the bridge panicking loudly per rule 5. A documented, loud, panic-on-gap bridge is acceptable indefinitely; a quiet plausible-but-wrong one never is. Reverting toward soft-default bridging to manufacture apparent progress is the 2026 fallback incident again, one layer deeper.
+6. **Keep each bridge debt site small enough to remove in one commit** once the transpiler can produce the same output. This applies to shims, handlers, adapters and helpers.
 
-#### Checklist before adding bridge-like code anywhere
+#### Checklist Before Adding Bridge-Like Code Anywhere
 
 Before adding or extending stdlib/external-package semantics by hand in any file, walk this checklist in order. This applies to `go/external_type_stubs.go`, `go/stdlib.go`, `go/imports.go`, translator call-site special cases, source-mapped package adapters, generated Rust snippets, helper processes, test/vendor snapshots, and any renamed equivalent. If any step would take less than the bridge edit, do that step instead.
 
@@ -167,15 +165,14 @@ Before adding or extending stdlib/external-package semantics by hand in any file
 
 The first three steps must be tried genuinely. "I considered transpiling but it's hard" without a concrete blocker (file path, error message, fixture name) is not a justification — it's the same energy that produced the bridge in the first place.
 
-#### Why not bridge?
+#### Why Not Bridge?
 
 - Drift between native `go/types` and the bridge is its own bug class. Tracking Go releases becomes manual.
 - Bridges that return soft defaults silently synthesize type facts — exactly what "Type Info Is Authoritative" forbids.
 - The bridge approach scales linearly with stdlib surface area; the transpile approach scales with transpiler completeness, which the project needs anyway to claim self-hosting for non-trivial Go.
 - Every hour spent on the bridge is an hour not spent making the transpiler complete enough to handle real Go.
-- The bridge once grew ~860 lines with new `// TEMPORARY:` scaffolds and zero removals over a two-week stretch — the May 2026 trigger for these rules. That trajectory, *and* the "held flat, never shrank" stall that tends to follow it, is the "drifting into a Rust port of Go stdlib" pattern these rules exist to stop.
 
-#### Infrastructure for transpile-instead
+#### Infrastructure for Transpile-Instead
 
 The pipeline exists and is opt-in per import path:
 
@@ -186,13 +183,6 @@ The pipeline exists and is opt-in per import path:
   stub. Supports `all`, `std`, and `<prefix>/...` patterns.
 - Fixtures opt-in via `.go2rust.toml` with a `source_stdlib_packages = "..."` line; `tests.bats` reads it and passes the flag.
 - The loader (`go/package_loader.go` — `shouldTranspileStdlibPackage`, `collectAllPackages`) and the transpile context (`isSourceMappedPackagePath` in `go/context.go`) keep bridge stub registration off for opted-in packages and generate a `vendor/<rust_crate>/lib.rs` instead.
-- The first package through this pipeline is `path/filepath`: `tests/source_stdlib_path_filepath_isabs/` transpiles it from source and **passes**. It is the proof the pipeline produces compiling, behavior-correct Rust from real stdlib source — and the template for every remaining package on the punch list.
-
-**The remaining blocker is not infrastructure; it is transpiler completeness.** `path/filepath` transpiles and runs; the rest of the punch list still produces Rust that does not compile. Run the pipeline for current `--cargo-check` error counts.
-
-These are real transpiler gaps (wrapped-type arithmetic, generics handling, type inference on wrapped values, missing trait derives on wrapped types) that surface on stdlib shape and don't show up in the narrower fixture corpus. Each is a focused fixture target under `tests/XFAIL/` per rule 7.
-
-**So the work is not "build pipeline" (built) and not "hold the bridge flat" (a stall) — it is "drive the active target package to zero `--cargo-check` errors so its bridge debt retires," per rule 7. Each closed gap moves a package closer to compiling clean; each compiled package drops bridge debt and its registry row (`./test.sh` auto-promotes XFAIL → passing). Progress is measured in bridge debt retired and target-package errors burned down, never in the bridge line count holding steady.**
 
 ### Triage Principles
 

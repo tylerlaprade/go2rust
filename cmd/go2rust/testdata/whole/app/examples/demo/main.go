@@ -1,5 +1,9 @@
 package main
 
-import "example.com/app"
+import (
+	"runtime"
 
-func main() { println(app.Greeting("demo")) }
+	"example.com/app"
+)
+
+func main() { println(app.Greeting("demo"), runtime.Version(), runtime.GOROOT()) }

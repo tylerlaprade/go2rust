@@ -41,17 +41,10 @@ fn files<'a>(
                     .as_ref(),
             )
             .join(name.to_string_lossy().as_ref());
-        let Some(parent) = path.parent().and_then(Path::file_name) else {
-            continue;
-        };
-        let Some(file) = path.file_name() else {
-            continue;
-        };
-        let key = format!("{}/{}", parent.to_string_lossy(), file.to_string_lossy());
-        if let Some(n) = sources.files.get(&key) {
+        if let Some(n) = sources.files.get(&crate::whole::whole(&path)) {
             *slot = *n;
         }
-        if FILES_CALLING_INTO_GO.contains(&key.as_str()) {
+        if FILES_CALLING_INTO_GO.iter().any(|file| path.ends_with(file)) {
             *slot = usize::MAX;
         }
     }
