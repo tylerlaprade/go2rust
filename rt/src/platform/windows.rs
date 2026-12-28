@@ -100,7 +100,14 @@ pub(crate) fn spawn(stack: usize, arg: *mut c_void) -> Thread {
         crate::gc::start(arg);
         0
     }
-    Thread(owned(unsafe { CreateThread(null(), stack, Some(start), arg, STACK_SIZE_PARAM_IS_A_RESERVATION, null_mut()) }))
+    let thread = unsafe { CreateThread(null(), stack, Some(start), arg, STACK_SIZE_PARAM_IS_A_RESERVATION, null_mut()) };
+    if thread.is_null() {
+        let err = std::io::Error::last_os_error().raw_os_error().unwrap_or(0);
+        let have = crate::gc::threads();
+        crate::print::write_fd(2, format!("runtime: failed to create new OS thread (have {have} already; errno={err})\n").as_bytes());
+        crate::native::fatal(&crate::string::GoString::lit("runtime.newosproc"));
+    }
+    Thread(owned(thread))
 }
 
 impl Thread {

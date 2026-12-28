@@ -1,0 +1,14 @@
+under the limit <nil>
+  all locked
+  limit 10000 1000
+over the limit exit status 2
+  runtime: program exceeds 60-thread limit
+  fatal error: thread exhaustion
+lowered under the threads there are exit status 2
+  all locked
+  runtime: program exceeds 50-thread limit
+  fatal error: thread exhaustion
+refused by the system exit status 2
+  runtime: failed to create new OS thread
+  runtime: may need to increase max user processes (ulimit -u)
+  fatal error: newosproc

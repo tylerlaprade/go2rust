@@ -19,16 +19,37 @@ pub fn write_fd(fd: i32, b: &[u8]) -> isize {
 /// A thread the collector knows.
 pub struct Thread(libc::pthread_t);
 
+#[cfg(target_os = "macos")]
+fn no_thread(_: i32) -> ! {
+    crate::print::write_fd(2, b"runtime: failed to create new OS thread\n");
+    std::process::exit(1)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn no_thread(err: i32) -> ! {
+    let have = crate::gc::threads();
+    let advice = if err == libc::EAGAIN { "runtime: may need to increase max user processes (ulimit -u)\n" } else { "" };
+    crate::print::write_fd(2, format!("runtime: failed to create new OS thread (have {have} already; errno={err})\n{advice}").as_bytes());
+    crate::native::fatal(&crate::string::GoString::lit("newosproc"))
+}
+
 pub(crate) fn spawn(stack: usize, arg: *mut c_void) -> Thread {
     let mut attr = std::mem::MaybeUninit::<libc::pthread_attr_t>::uninit();
     let mut t: libc::pthread_t = 0;
     unsafe {
         libc::pthread_attr_init(attr.as_mut_ptr());
         libc::pthread_attr_setstacksize(attr.as_mut_ptr(), stack);
-        let err = libc::pthread_create(&mut t, attr.as_ptr(), crate::gc::start, arg);
+        let mut err = libc::pthread_create(&mut t, attr.as_ptr(), crate::gc::start, arg);
+        for tried in 1..20 {
+            if err != libc::EAGAIN {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(tried));
+            err = libc::pthread_create(&mut t, attr.as_ptr(), crate::gc::start, arg);
+        }
         libc::pthread_attr_destroy(attr.as_mut_ptr());
         if err != 0 {
-            panic!("go2rust: cannot start a thread: error {err}");
+            no_thread(err);
         }
     }
     Thread(t)
