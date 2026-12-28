@@ -6,12 +6,11 @@
 <gort::panic::Defers>::finish	a call through a pointer	the payload of a Rust panic that interrupted a deferred call, which only frees memory
 _rust_try	a call through a pointer	the standard library's own try, which calls its handler only when a Rust panic arrives
 gort::bubble::run	<<alloc::collections::btree::node::Handle>::drop_key_val::Dropper as core::ops::drop::Drop>::drop	run moves its State into the leaked Bubble before it can panic, so none of it is left to drop
+gort::bubble::run	<<alloc::collections::btree::node::NodeRef>::drop_tree::DropGuard as core::ops::drop::Drop>::drop	run moves its State into the leaked Bubble before it can panic, so none of it is left to drop
 gort::bubble::run	<alloc::collections::btree::map::BTreeMap as core::ops::drop::Drop>::drop	run moves its State into the leaked Bubble before it can panic, so none of it is left to drop
-gort::bubble::run	<alloc::collections::btree::map::IntoIter as core::ops::drop::Drop>::drop	run moves its State into the leaked Bubble before it can panic, so none of it is left to drop
-gort::bubble::run	<alloc::sync::Arc as core::ops::drop::Drop>::drop	run moves its State into the leaked Bubble before it can panic, so none of it is left to drop
-gort::bubble::run	<alloc::sync::Weak as core::ops::drop::Drop>::drop	run moves its State into the leaked Bubble before it can panic, so none of it is left to drop
+gort::bubble::run	<alloc::rcs::arc::Arc as core::ops::drop::Drop>::drop	run moves its State into the leaked Bubble before it can panic, so none of it is left to drop
+gort::bubble::run	<alloc::rcs::arc::Weak as core::ops::drop::Drop>::drop	run moves its State into the leaked Bubble before it can panic, so none of it is left to drop
 gort::bubble::run	_aarch64_ldadd8_rel	run moves its State into the leaked Bubble before it can panic, so none of it is left to drop
-gort::bubble::run	memcpy	run moves its State into the leaked Bubble before it can panic, so none of it is left to drop
 gort::go::select	a call through a pointer	a select's boxed cases hold a channel, a value and a place in its queue, which select leaves before it panics
 gort::panic::defer_scope	<alloc::raw_vec::RawVec as core::ops::drop::Drop>::drop inside <gort::panic::Defers as core::ops::drop::Drop>::drop	frees memory, which the collector does anyway
 gort::panic::defer_scope	<alloc::vec::Vec as core::ops::drop::Drop>::drop inside <gort::panic::Defers as core::ops::drop::Drop>::drop	frees memory, which the collector does anyway
