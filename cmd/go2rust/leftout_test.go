@@ -31,7 +31,7 @@ func translateReporting(t *testing.T, files map[string]string, targets []string)
 	}
 	stderr := os.Stderr
 	os.Stderr = report
-	err = run(src, filepath.Join(dir, "out"), "../../rt", filepath.Join(dir, "cache"), targets)
+	err = run(src, filepath.Join(dir, "out"), "../../rt", filepath.Join(dir, "cache"), targets, true)
 	os.Stderr = stderr
 	report.Close()
 	text, readErr := os.ReadFile(report.Name())
@@ -122,7 +122,7 @@ func TestAPackageOfOnlyTestsHasNothingToBuild(t *testing.T) {
 	if _, _, err := translateReporting(t, files, nil); err == nil || err.Error() != want {
 		t.Errorf("into a shared cache: %v, want %s", err, want)
 	}
-	if err := runWhole(filesIn(t, files), filepath.Join(t.TempDir(), "out"), "", nil, false); err == nil || err.Error() != want {
+	if err := runWhole(filesIn(t, files), filepath.Join(t.TempDir(), "out"), "", nil, false, true); err == nil || err.Error() != want {
 		t.Errorf("into an output of its own: %v, want %s", err, want)
 	}
 }
@@ -169,7 +169,7 @@ func TestRustForOtherSystemsRefusesToBuildHere(t *testing.T) {
 			}
 		}
 		out := filepath.Join(dir, "out")
-		if err := run(dir, out, "../../rt", filepath.Join(dir, "cache"), targets); err != nil {
+		if err := run(dir, out, "../../rt", filepath.Join(dir, "cache"), targets, true); err != nil {
 			t.Fatal(err)
 		}
 		cmd := exec.Command("cargo", "check", "--jobs", "2", "--target-dir", built)

@@ -108,7 +108,7 @@ func TestEveryGoCommentReachesTheRust(t *testing.T) {
 	translate := func() map[string]string {
 		tmp := t.TempDir()
 		out := filepath.Join(tmp, "out")
-		if err := run(src, out, "", filepath.Join(tmp, "cache"), everyTarget); err != nil {
+		if err := run(src, out, "", filepath.Join(tmp, "cache"), everyTarget, true); err != nil {
 			t.Fatal(err)
 		}
 		return map[string]string{

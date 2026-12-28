@@ -166,7 +166,7 @@ func TestMainNamesTheSettingsOfEachSystem(t *testing.T) {
 		"elsewhere.go": "//go:build !linux\n\n//go:debug default=go1.20\npackage main\n",
 	})
 	out := filepath.Join(dir, "out")
-	if err := run(dir, out, "", filepath.Join(dir, "cache"), []string{"darwin/arm64", "linux/amd64"}); err != nil {
+	if err := run(dir, out, "", filepath.Join(dir, "cache"), []string{"darwin/arm64", "linux/amd64"}, true); err != nil {
 		t.Fatal(err)
 	}
 	text, err := os.ReadFile(filepath.Join(out, "main.rs"))
@@ -190,7 +190,7 @@ func TestEachCommandOfAModuleHasItsOwnSettings(t *testing.T) {
 		"cmd/chosen/main.go": "//go:debug panicnil=1\n" + emptyProgram,
 	})
 	out := filepath.Join(t.TempDir(), "out")
-	if _, err := printedBy(t, func() error { return runWhole(src, out, savedForTests, oneOfEach[:1], false) }); err != nil {
+	if _, err := printedBy(t, func() error { return runWhole(src, out, savedForTests, oneOfEach[:1], false, true) }); err != nil {
 		t.Fatal(err)
 	}
 	for command, want := range map[string]string{

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"go/ast"
-	"go/parser"
 	"go/token"
 	"go/types"
 	"maps"
@@ -101,9 +100,9 @@ func goEnvironment(target string, build buildFlags) []string {
 	return append(os.Environ(), "CGO_ENABLED=0", "GOFLAGS="+build.String(), "GOOS="+goos, "GOARCH="+goarch)
 }
 
-func load(mode packages.LoadMode, srcDir, target string, build buildFlags, paths []string, parsed *sync.Map) ([]*packages.Package, error) {
+func load(mode packages.LoadMode, srcDir, target string, build buildFlags, swapped swappedFiles, paths []string, parsed *sync.Map) ([]*packages.Package, error) {
 	config := loadConfig(mode, srcDir, target, build)
-	config.ParseFile = parsing(parsed)
+	config.ParseFile = swapped.parsing(parsed)
 	pkgs, err := packages.Load(config, paths...)
 	packages.Visit(pkgs, nil, func(p *packages.Package) {
 		if p.Module == nil || p.Module.GoVersion != "" || p.TypesInfo == nil {
@@ -115,6 +114,7 @@ func load(mode packages.LoadMode, srcDir, target string, build buildFlags, paths
 			}
 		}
 	})
+	swapped.list(pkgs)
 	return pkgs, err
 }
 
@@ -175,10 +175,9 @@ func importerOf(p *packages.Package) types.Importer {
 	})
 }
 
-func parsing(parsed *sync.Map) func(fset *token.FileSet, filename string, src []byte) (*ast.File, error) {
+func (s swappedFiles) parsing(parsed *sync.Map) func(fset *token.FileSet, filename string, src []byte) (*ast.File, error) {
 	return func(fset *token.FileSet, filename string, src []byte) (*ast.File, error) {
-		parsed.Store(filename, src)
-		return parser.ParseFile(fset, filename, src, parser.AllErrors|parser.ParseComments)
+		return s.parse(fset, filename, src, parsed)
 	}
 }
 
@@ -191,9 +190,18 @@ func loadConfig(mode packages.LoadMode, dir, target string, build buildFlags) *p
 	}
 }
 
-func sharedPackages(srcDir string, build buildFlags, wanted, targets []string, tests *goTests) ([][]string, [][]*packages.Package, error) {
-	extra := make([][]string, len(targets))
-	graphs := make([][]*packages.Package, len(targets))
+type targetGraph struct {
+	target          string
+	build           buildFlags
+	extra           []string
+	roots           []*packages.Package
+	plainGo         []string
+	swapped         swappedFiles
+	otherProcessors []string
+}
+
+func sharedPackages(srcDir, rt string, build buildFlags, wanted, targets []string, tests *goTests, allowPlainGo bool) ([]targetGraph, error) {
+	graphs := make([]targetGraph, len(targets))
 	built := make([]map[string]bool, len(targets))
 	absent := make([]map[string]bool, len(targets))
 	forTests := make([]map[string]bool, len(targets))
@@ -205,19 +213,49 @@ func sharedPackages(srcDir string, build buildFlags, wanted, targets []string, t
 	}
 	for {
 		err := forEach(targets, func(i int, target string) error {
-			if built[i] != nil && len(extra[i]) == 0 {
+			g := &graphs[i]
+			if built[i] != nil && len(g.extra) == 0 {
 				return nil
 			}
-			pkgs, err := load(packages.NeedName|packages.NeedFiles|packages.NeedImports|packages.NeedDeps|packages.NeedModule|packages.NeedEmbedFiles, srcDir, target, build, slices.Concat(wanted, extra[i]), &sync.Map{})
+			graph := func() ([]*packages.Package, error) {
+				return load(packages.NeedName|packages.NeedFiles|packages.NeedImports|packages.NeedDeps|packages.NeedModule|packages.NeedEmbedFiles, srcDir, target, g.build, g.swapped, slices.Concat(wanted, g.extra), &sync.Map{})
+			}
+			first := built[i] == nil
+			if first {
+				g.target, g.build = target, build
+			}
+			pkgs, err := graph()
 			if err != nil {
 				return err
 			}
-			if built[i] == nil {
+			if first {
 				if err := compileErrors(pkgs, target); err != nil {
 					return err
 				}
 			}
-			graphs[i] = pkgs
+			if first && allowPlainGo {
+				lacking, err := functionsLackingABody(pkgs, rt)
+				if err != nil {
+					return err
+				}
+				if len(lacking) > 0 {
+					g.build = build.with(plainGo)
+					plain, err := graph()
+					if err != nil {
+						return err
+					}
+					others := withOtherFiles(pkgs, plain)
+					if slices.ContainsFunc(slices.Collect(maps.Keys(lacking)), func(p *packages.Package) bool { return slices.Contains(others, p.PkgPath) }) {
+						g.plainGo, pkgs = others, plain
+					} else {
+						g.build = build
+					}
+					if err := g.useOtherProcessorsFiles(pkgs, rt, target); err != nil {
+						return err
+					}
+				}
+			}
+			g.roots = pkgs
 			built[i] = map[string]bool{}
 			packages.Visit(pkgs, translatesImports, func(p *packages.Package) {
 				if p.Module == nil && len(p.GoFiles) > 0 && p.Name != "main" {
@@ -227,33 +265,54 @@ func sharedPackages(srcDir string, build buildFlags, wanted, targets []string, t
 			return nil
 		})
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		again := false
 		for i := range targets {
 			if absent[i] == nil {
 				absent[i] = map[string]bool{}
 			}
-			for _, path := range extra[i] {
+			for _, path := range graphs[i].extra {
 				absent[i][path] = !built[i][path]
 			}
-			extra[i] = slices.DeleteFunc(extra[i], func(path string) bool { return absent[i][path] })
+			graphs[i].extra = slices.DeleteFunc(graphs[i].extra, func(path string) bool { return absent[i][path] })
 		}
 		for i := range targets {
 			for _, other := range slices.Concat(built, forTests) {
 				for path := range other {
-					if !built[i][path] && !absent[i][path] && !slices.Contains(extra[i], path) {
-						extra[i] = append(extra[i], path)
+					if !built[i][path] && !absent[i][path] && !slices.Contains(graphs[i].extra, path) {
+						graphs[i].extra = append(graphs[i].extra, path)
 						again = true
 					}
 				}
 			}
-			sort.Strings(extra[i])
+			sort.Strings(graphs[i].extra)
 		}
 		if !again {
-			return extra, graphs, nil
+			return graphs, nil
 		}
 	}
+}
+
+func (g *targetGraph) useOtherProcessorsFiles(pkgs []*packages.Package, rt, target string) error {
+	lacking, err := functionsLackingABody(pkgs, rt)
+	if err != nil {
+		return err
+	}
+	g.swapped = swappedFiles{}
+	for p, functions := range lacking {
+		swapped, err := filesForAnotherProcessor(p, target, g.build.tags, functions)
+		if err != nil {
+			return err
+		}
+		if swapped != nil {
+			maps.Copy(g.swapped, swapped)
+			g.otherProcessors = append(g.otherProcessors, p.PkgPath)
+		}
+	}
+	sort.Strings(g.otherProcessors)
+	g.swapped.list(pkgs)
+	return nil
 }
 
 func (t *translator) ownFiles(pkgs []*packages.Package) {
@@ -282,7 +341,11 @@ func reportUncovered(translators []*translator, tags []string) {
 	}
 	var targets []string
 	for _, t := range translators {
-		targets = append(targets, t.target)
+		builtAs := t.target
+		if len(t.plainGo) > 0 {
+			builtAs += " with the tag " + plainGo
+		}
+		targets = append(targets, builtAs)
 		for f := range t.translated {
 			delete(uncovered, f)
 		}

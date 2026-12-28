@@ -23,6 +23,9 @@ pub mod crypto_rand;
 pub mod crypto_subtle;
 #[cfg(target_os = "macos")]
 pub mod crypto_x509_internal_macos;
+pub mod golang_org_x_sys_cpu;
+#[cfg(target_os = "linux")]
+pub mod golang_org_x_sys_unix;
 pub mod internal_abi;
 pub mod internal_bytealg;
 pub mod internal_chacha8rand;

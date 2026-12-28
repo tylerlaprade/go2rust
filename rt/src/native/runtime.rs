@@ -91,6 +91,41 @@ pub fn SetDefaultGOMAXPROCS() {
     follow_the_processors(chosen);
 }
 
+pub fn getAuxv() -> crate::slice::Slice<Uintptr> {
+    static AUXV: std::sync::OnceLock<Vec<usize>> = std::sync::OnceLock::new();
+    let entries = AUXV.get_or_init(|| {
+        let raw = if cfg!(target_os = "linux") { std::fs::read("/proc/self/auxv").unwrap_or_default() } else { Vec::new() };
+        let words: Vec<usize> = raw.as_chunks().0.iter().map(|word| usize::from_ne_bytes(*word)).collect();
+        words.as_chunks::<2>().0.iter().take_while(|[kind, _]| *kind != 0).flatten().copied().collect()
+    });
+    crate::slice::Slice::from(entries.iter().copied().map(Uintptr).collect::<Vec<_>>())
+}
+
+pub fn nanotime() -> i64 {
+    super::nanotime()
+}
+
+pub fn cputicks() -> i64 {
+    #[cfg(target_arch = "x86_64")]
+    return unsafe { std::arch::x86_64::_rdtsc() } as i64;
+    #[cfg(not(target_arch = "x86_64"))]
+    super::nanotime()
+}
+
+pub fn fastrand() -> u32 {
+    super::rand64() as u32
+}
+
+pub use super::hash_maphash::runtime_memhash as memhash;
+
+pub fn memclrNoHeapPointers(p: UPtr, Uintptr(n): Uintptr) {
+    unsafe { p.p.write_bytes(0, n) }
+}
+
+pub fn vgetrandom(_p: crate::slice::Slice<u8>, _flags: u32) -> (isize, bool) {
+    (-1, false)
+}
+
 pub fn GOMAXPROCS(n: isize) -> isize {
     let before = workers_at_once();
     if n > 0 {
@@ -1131,4 +1166,152 @@ pub fn zeroVal() -> Ptr<[u8; 1024]> {
 
 pub(crate) fn assignment_to_a_nil_map() -> crate::go::error {
     error_of(Iface::new(plainError(GoString::lit("assignment to entry in nil map"))))
+}
+
+pub trait LinkedPointer: Copy {
+    fn address(self) -> *mut u8;
+    fn at(address: *mut u8) -> Self;
+}
+
+impl LinkedPointer for UPtr {
+    fn address(self) -> *mut u8 {
+        self.p
+    }
+
+    fn at(address: *mut u8) -> UPtr {
+        UPtr { p: address }
+    }
+}
+
+impl<T> LinkedPointer for Ptr<T> {
+    fn address(self) -> *mut u8 {
+        self.raw() as *mut u8
+    }
+
+    fn at(address: *mut u8) -> Ptr<T> {
+        Ptr::from_raw(address as *mut T)
+    }
+}
+
+const LARGEST_ALLOCATION: usize = 1 << 48;
+
+fn allocate(size: usize, holds_pointers: bool) -> *mut u8 {
+    if size > 0 && !holds_pointers {
+        return crate::gc::alloc_no_pointers::<u8>(size);
+    }
+    super::reflect::zeroed(size).p
+}
+
+pub fn mallocgc<T: LinkedPointer>(Uintptr(size): Uintptr, typ: T, _needzero: bool) -> UPtr {
+    let typ = typ.address() as *const AbiType;
+    UPtr { p: allocate(size, !typ.is_null() && unsafe { (*typ).ptr_bytes } > 0) }
+}
+
+pub fn newarray<T: LinkedPointer>(typ: T, n: isize) -> UPtr {
+    let typ = unsafe { &*(typ.address() as *const AbiType) };
+    let size = usize::try_from(n).ok().and_then(|n| typ.size_.checked_mul(n)).filter(|&size| size <= LARGEST_ALLOCATION);
+    let Some(size) = size else { crate::panic::plain_runtime_error("runtime: allocation size out of range") };
+    UPtr { p: allocate(size, typ.ptr_bytes > 0) }
+}
+
+pub fn growslice<P: LinkedPointer, T: LinkedPointer, S>(old: P, new_len: isize, old_cap: isize, num: isize, typ: T) -> S {
+    let typ = unsafe { &*(typ.address() as *const AbiType) };
+    let too_long = || crate::panic::runtime_error("growslice: len out of range");
+    let Ok(len) = usize::try_from(new_len) else { too_long() };
+    let (data, cap) = match typ.size_ {
+        0 => (allocate(0, false), len),
+        size => {
+            let cap = crate::slice::grow_cap(len, old_cap as usize, size, typ.ptr_bytes == 0);
+            let Some(bytes) = cap.checked_mul(size).filter(|&bytes| cap >= len && bytes <= LARGEST_ALLOCATION) else { too_long() };
+            let data = allocate(bytes, typ.ptr_bytes > 0);
+            unsafe { std::ptr::copy_nonoverlapping(old.address(), data, (new_len - num) as usize * size) };
+            (data, cap)
+        }
+    };
+    super::reflect::slice_of_parts(UPtr { p: data }, len, cap)
+}
+
+pub fn makemap<T: LinkedPointer, M: LinkedPointer, R: LinkedPointer>(typ: T, hint: isize, m: M) -> R {
+    assert!(m.address().is_null(), "go2rust: runtime.makemap was given memory for the map");
+    R::at(crate::map::new_object(typ.address() as *const crate::abi::MapType, hint.max(0) as usize))
+}
+
+#[repr(C)]
+struct LinkedIterator {
+    key: *const u8,
+    elem: *const u8,
+    typ: *const crate::abi::MapType,
+    iterator: *mut u8,
+}
+
+pub fn mapiterinit<T: LinkedPointer, M: LinkedPointer, I: LinkedPointer>(typ: T, m: M, it: I) {
+    let runtime = crate::map::runtime();
+    let typ = typ.address() as *const crate::abi::MapType;
+    let iterator = allocate(runtime.iter_size, true);
+    unsafe {
+        (runtime.iter_init)(iterator, typ, m.address());
+        let (key, elem) = (runtime.iter_next)(iterator);
+        *(it.address() as *mut LinkedIterator) = LinkedIterator { key, elem, typ, iterator };
+    }
+}
+
+pub fn mapiternext<I: LinkedPointer, R: Zero>(it: I) -> R {
+    unsafe {
+        let it = &mut *(it.address() as *mut LinkedIterator);
+        (it.key, it.elem) = (crate::map::runtime().iter_next)(it.iterator);
+    }
+    R::zero()
+}
+
+fn map_element<T: LinkedPointer, M: LinkedPointer>(typ: T, m: M, key: *const u8) -> *const u8 {
+    unsafe { (crate::map::runtime().get)(typ.address() as *const crate::abi::MapType, m.address(), key) }
+}
+
+fn map_slot<T: LinkedPointer, M: LinkedPointer>(typ: T, m: M, key: *const u8) -> UPtr {
+    if m.address().is_null() {
+        crate::panic::nil_map_write()
+    }
+    UPtr { p: unsafe { (crate::map::runtime().assign)(typ.address() as *const crate::abi::MapType, m.address(), key) } }
+}
+
+fn found_or_zero(elem: *const u8) -> UPtr {
+    UPtr { p: if elem.is_null() { zeroVal().address() } else { elem as *mut u8 } }
+}
+
+pub fn mapaccess2<T: LinkedPointer, M: LinkedPointer, K: LinkedPointer>(typ: T, m: M, key: K) -> (UPtr, bool) {
+    let elem = map_element(typ, m, key.address());
+    (found_or_zero(elem), !elem.is_null())
+}
+
+pub fn mapassign<T: LinkedPointer, M: LinkedPointer, K: LinkedPointer>(typ: T, m: M, key: K) -> UPtr {
+    map_slot(typ, m, key.address())
+}
+
+pub fn mapassign_fast32ptr<T: LinkedPointer, M: LinkedPointer, K: LinkedPointer>(typ: T, m: M, key: K) -> UPtr {
+    map_slot(typ, m, &key as *const K as *const u8)
+}
+
+pub fn mapassign_fast64ptr<T: LinkedPointer, M: LinkedPointer, K: LinkedPointer>(typ: T, m: M, key: K) -> UPtr {
+    map_slot(typ, m, &key as *const K as *const u8)
+}
+
+pub fn mapdelete<T: LinkedPointer, M: LinkedPointer, K: LinkedPointer>(typ: T, m: M, key: K) {
+    unsafe { (crate::map::runtime().delete)(typ.address() as *const crate::abi::MapType, m.address(), key.address()) }
+}
+
+macro_rules! map_functions_by_key {
+    ($($key:ty { pub fn $access:ident; pub fn $assign:ident; })*) => { $(
+        pub fn $access<T: LinkedPointer, M: LinkedPointer>(typ: T, m: M, key: $key) -> (UPtr, bool) {
+            mapaccess2(typ, m, Ptr::from_raw(&key as *const $key as *mut $key))
+        }
+
+        pub fn $assign<T: LinkedPointer, M: LinkedPointer>(typ: T, m: M, key: $key) -> UPtr {
+            mapassign(typ, m, Ptr::from_raw(&key as *const $key as *mut $key))
+        }
+    )* };
+}
+map_functions_by_key! {
+    u32 { pub fn mapaccess2_fast32; pub fn mapassign_fast32; }
+    u64 { pub fn mapaccess2_fast64; pub fn mapassign_fast64; }
+    GoString { pub fn mapaccess2_faststr; pub fn mapassign_faststr; }
 }

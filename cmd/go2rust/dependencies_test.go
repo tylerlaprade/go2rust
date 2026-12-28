@@ -17,7 +17,7 @@ func TestManifestNamesOnlyCratesUsedOnEachTarget(t *testing.T) {
 		"leaf/leaf.go":     "package leaf\nfunc init(){println(1)}\n",
 	})
 	out, cache := t.TempDir(), t.TempDir()
-	if err := run(src, out, "../../rt", cache, everyTarget); err != nil {
+	if err := run(src, out, "../../rt", cache, everyTarget, true); err != nil {
 		t.Fatal(err)
 	}
 	manifest := func(dir string) string {

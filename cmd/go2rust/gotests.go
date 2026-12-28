@@ -133,11 +133,12 @@ func (g *goTests) library(i int) []string {
 func (t *translator) loadTests() ([]*packages.Package, error) {
 	config := loadConfig(packages.LoadAllSyntax|packages.NeedModule|packages.NeedEmbedFiles|packages.NeedForTest, t.srcDir, t.target, t.build)
 	config.Tests = true
-	config.ParseFile = parsing(&t.parsed)
+	config.ParseFile = t.swapped.parsing(&t.parsed)
 	pkgs, err := packages.Load(config, t.patterns...)
 	if err != nil {
 		return nil, err
 	}
+	t.swapped.list(pkgs)
 	giveOwnSyntax(pkgs)
 	broken := map[string][]string{}
 	var mains []*packages.Package
@@ -173,7 +174,14 @@ func (t *translator) loadTests() ([]*packages.Package, error) {
 	})
 	maps.Copy(t.pushed, pushedLinknames(mains))
 	packages.Visit(mains, nil, func(p *packages.Package) { t.infos[p.Types] = p.TypesInfo })
-	return mains, nil
+	return slices.DeleteFunc(mains, func(p *packages.Package) bool {
+		missing, err := t.missingFromTheRuntime([]*packages.Package{p})
+		if err != nil {
+			t.breaks(strings.TrimSuffix(p.PkgPath, ".test"), err.Error())
+		}
+		maps.Copy(t.unwritten, missing)
+		return err != nil
+	}), nil
 }
 
 func (t *translator) translateTests() error {

@@ -93,7 +93,7 @@ func loadProgram(t *testing.T, version, source string) error {
 			t.Fatal(err)
 		}
 	}
-	translators, _, err := planForTargets(dir, "", t.TempDir(), forLinux)
+	translators, _, err := planForTargets(dir, "", t.TempDir(), forLinux, true)
 	if err != nil {
 		return err
 	}

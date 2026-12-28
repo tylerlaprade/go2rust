@@ -23,7 +23,11 @@ func importLinked(pkgs []*packages.Package) error {
 		if rules.NativePackage(p.PkgPath) {
 			continue
 		}
-		for _, linked := range linkedNames(p) {
+		names, err := linkedNames(p)
+		if err != nil {
+			return err
+		}
+		for _, linked := range names {
 			path := linkedPath(linked.name)
 			if path == "" || path == p.PkgPath {
 				continue
@@ -144,9 +148,18 @@ func linkableDeclarations(p *packages.Package) map[string]linkedKind {
 	return kinds
 }
 
-func linkedNames(p *packages.Package) []linkedName {
+func linkedNames(p *packages.Package) ([]linkedName, error) {
+	inAssembly, err := assemblyOf(p)
+	if err != nil {
+		return nil, err
+	}
 	kinds := linkableDeclarations(p)
 	var names []linkedName
+	for _, name := range slices.Sorted(maps.Keys(kinds)) {
+		if behind := inAssembly.goFunctionBehind(name, p.PkgPath); kinds[name] == usedFunction && behind != "" {
+			names = append(names, linkedName{behind, usedFunction})
+		}
+	}
 	for _, f := range p.Syntax {
 		for _, group := range f.Comments {
 			for _, c := range group.List {
@@ -158,7 +171,7 @@ func linkedNames(p *packages.Package) []linkedName {
 			}
 		}
 	}
-	return names
+	return names, nil
 }
 
 func declaresVariable(p *packages.Package, name string) bool {

@@ -202,6 +202,8 @@ jobs:
           XFAIL/math_functions_give_the_bits_go_s_instructions_give
           XFAIL/packages_start_in_go_s_order
           XFAIL/packages_of_another_module_start_in_go_s_order
+          XFAIL/code_for_other_processors
+          XFAIL/linked_runtime_functions
           XFAIL/signal_masks_stay_the_program_s_own
           XFAIL/system_calls_return_whole_results
           XFAIL/locked_goroutines_stay_put

@@ -81,7 +81,7 @@ func runtimeMethods(t *testing.T) string {
 	var b, modules strings.Builder
 	b.WriteString("#![allow(unused_imports)]\nuse crate as gort;\nuse super::{CheckMethods, RuntimeMethods};\n")
 	for _, p := range pkgs {
-		module := nativeModule(p.PkgPath)
+		module := NativeModule(p.PkgPath)
 		internal := strings.HasPrefix(p.PkgPath, "internal/")
 		e := New(&facts.Facts{Types: &types.Info{}}, p.Types)
 		var names []string

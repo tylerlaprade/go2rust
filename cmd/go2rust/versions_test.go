@@ -22,7 +22,7 @@ func TestProjectsCanShareATargetFolder(t *testing.T) {
 		})
 		outputs[word] = filepath.Join(t.TempDir(), "out")
 		if _, err := printedBy(t, func() error {
-			return runWhole(filepath.Join(src, "app"), outputs[word], "", []string{runtime.GOOS + "/" + runtime.GOARCH}, false)
+			return runWhole(filepath.Join(src, "app"), outputs[word], "", []string{runtime.GOOS + "/" + runtime.GOARCH}, false, true)
 		}); err != nil {
 			t.Fatal(err)
 		}

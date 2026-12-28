@@ -43,7 +43,7 @@ func TestCargoTestDoesWhatGoTestDoes(t *testing.T) {
 	}
 	out := filepath.Join(t.TempDir(), "out")
 	printed, err := printedBy(t, func() error {
-		return runWhole(src, out, savedForTests, []string{runtime.GOOS + "/" + runtime.GOARCH}, false)
+		return runWhole(src, out, savedForTests, []string{runtime.GOOS + "/" + runtime.GOARCH}, false, true)
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -122,7 +122,7 @@ func TestTheTestedPackageIsWrittenOnce(t *testing.T) {
 		t.Skip("what the translator writes is the same on every system")
 	}
 	out := filepath.Join(t.TempDir(), "out")
-	if _, err := printedBy(t, func() error { return runWhole("testdata/tested", out, savedForTests, oneOfEach, false) }); err != nil {
+	if _, err := printedBy(t, func() error { return runWhole("testdata/tested", out, savedForTests, oneOfEach, false, true) }); err != nil {
 		t.Fatal(err)
 	}
 	var files []string

@@ -50,14 +50,18 @@ fn bytes_of(v: Gc<Val>) -> UPtr {
 
 /// `size` zeroed bytes on the collector's heap, which a value of any type
 /// laid out there may hold.
-fn zeroed(size: usize) -> UPtr {
+pub(super) fn zeroed(size: usize) -> UPtr {
     if size == 0 {
         // As gc's zerobase: any address that is not nil.
         return uptr(std::ptr::NonNull::<u64>::dangling().as_ptr() as *const u8);
     }
     let layout = std::alloc::Layout::from_size_align(size, 16).expect("go2rust: an allocation too large");
     // SAFETY: the size is not zero; the collector frees the memory.
-    uptr(unsafe { std::alloc::alloc_zeroed(layout) })
+    let p = unsafe { std::alloc::alloc_zeroed(layout) };
+    if p.is_null() {
+        std::alloc::handle_alloc_error(layout);
+    }
+    uptr(p)
 }
 
 /// unsafeheader.Slice's layout.
@@ -75,6 +79,10 @@ fn raw<S>(s: &S) -> RawSlice {
     unsafe { std::mem::transmute_copy(s) }
 }
 
+pub(super) fn slice_of_parts<S>(data: UPtr, len: usize, cap: usize) -> S {
+    from_raw(RawSlice { data, len: len as isize, cap: cap as isize })
+}
+
 fn from_raw<S>(r: RawSlice) -> S {
     assert_eq!(std::mem::size_of::<S>(), std::mem::size_of::<RawSlice>());
     // SAFETY: as raw.
@@ -90,8 +98,7 @@ pub fn unsafe_New<T>(t: Ptr<T>) -> UPtr {
 
 /// A new array of `n` zero values of a type.
 pub fn unsafe_NewArray<T>(t: Ptr<T>, n: isize) -> UPtr {
-    let size = abi(t).size_.checked_mul(n.max(0) as usize).expect("reflect: array too large");
-    zeroed(size)
+    super::runtime::newarray(t, n)
 }
 
 /// Copies a value of type `t` from `src` to `dst`.
