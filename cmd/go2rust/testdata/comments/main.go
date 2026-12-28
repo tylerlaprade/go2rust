@@ -233,7 +233,45 @@ func start() (result int) {
 	// after a return, before the function closes
 }
 
+func sum(first int, rest ...int) int {
+	for _, n := range rest {
+		first += n
+	}
+	return first
+}
+
+func arguments() int {
+	list := []int{
+		1,
+		// above a short element
+		2,
+	}
+	list = append(list, // beside an appended slice
+		3, // beside an appended value
+		// above an appended value
+		4,
+	)
+	total := sum(
+		// above a first argument
+		5,
+		// above a variadic argument
+		6, 7, /* beside an argument on a shared line */
+		// before the arguments close
+	)
+	total += sum(1, func() int {
+		// inside an argument's function
+		return 2
+	}(), // beside an argument of several lines
+		3)
+	println(total, // beside a printed value
+		len(list))
+	return max(total, // beside a compared value
+		// above a compared value
+		8)
+}
+
 func main() {
+	println(arguments())
 	// unsafe { *p } and #[cfg(test)] are only words in a comment.
 	println(classify(-1), classify(0), classify(5), classify(50), classify(500))
 	println(loops(), kinds(1, nil), kinds("a", nil), kinds(1.5, nil))
