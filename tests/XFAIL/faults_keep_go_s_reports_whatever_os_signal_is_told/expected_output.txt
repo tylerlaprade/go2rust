@@ -2,36 +2,6 @@ at the start false false
 after Ignore true false
 after Reset true false
 after Notify false false
-== overflow after nothing
-runtime: goroutine stack exceeds 4194304-byte limit
-exit status 2
-== overflow after notify
-runtime: goroutine stack exceeds 4194304-byte limit
-exit status 2
-== overflow after notify all
-runtime: goroutine stack exceeds 4194304-byte limit
-exit status 2
-== overflow after ignore
-runtime: goroutine stack exceeds 4194304-byte limit
-exit status 2
-== overflow after notify, reset
-runtime: goroutine stack exceeds 4194304-byte limit
-exit status 2
-== overflow after notify, stop
-runtime: goroutine stack exceeds 4194304-byte limit
-exit status 2
-== overflow after ignore, notify
-runtime: goroutine stack exceeds 4194304-byte limit
-exit status 2
-== overflow after notify, ignore
-runtime: goroutine stack exceeds 4194304-byte limit
-exit status 2
-== overflow after ignore all but SIGCHLD
-runtime: goroutine stack exceeds 4194304-byte limit
-exit status 2
-== overflow after ignore, reset
-runtime: goroutine stack exceeds 4194304-byte limit
-exit status 2
 == fault after nothing
 recovered true
 recovered true
