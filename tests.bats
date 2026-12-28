@@ -10050,6 +10050,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/faults_keep_go_s_reports_whatever_os_signal_is_told"
 }
 
+@test "XFAIL: faults_while_collecting_leave_stacks_untouched" {
+    run_xfail_test "tests/XFAIL/faults_while_collecting_leave_stacks_untouched"
+}
+
 @test "XFAIL: fifty_thousand_waiting_goroutines" {
     run_xfail_test "tests/XFAIL/fifty_thousand_waiting_goroutines"
 }
