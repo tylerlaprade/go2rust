@@ -1,0 +1,77 @@
+name: Trial of libraries and callbacks on Windows
+on:
+  push:
+    branches: [cw/windows-cases-trial]
+permissions:
+  contents: read
+jobs:
+  cases:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_INCREMENTAL: "0"
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: Library
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do set VS=%%i
+          if "%PROCESSOR_ARCHITECTURE%"=="ARM64" (call "%VS%\VC\Auxiliary\Build\vcvarsarm64.bat") else (call "%VS%\VC\Auxiliary\Build\vcvars64.bat")
+          if "%PROCESSOR_ARCHITECTURE%"=="ARM64" (
+            cl /nologo /O1 /LD trial-dll\probe.c /Fe:probe.dll
+          ) else (
+            ml64 /nologo /c /Fo leaves.obj trial-dll\leaves.asm
+            cl /nologo /O1 /LD trial-dll\probe.c leaves.obj /Fe:probe.dll /link /EXPORT:backward_leaf /EXPORT:pushed_leaf
+          )
+      - name: Exceptions in a library
+        run: |
+          set +e
+          mkdir -p ../work ../go
+          mkdir ../dll-src && cp trial-dll/main.go ../dll-src/ && printf 'module probe\n\ngo 1.24\n' > ../dll-src/go.mod
+          go build -o ../work/go2rust.exe ./cmd/go2rust
+          (cd ../dll-src && go build -o ../go/dll.exe .)
+          ../work/go2rust.exe -runtime "$PWD/rt" -cache "$PWD/../work/stdlib" ../dll-src ../dll-rs > ../t.txt 2>&1 || sed 's/^/FIX /' ../t.txt
+          (cd ../dll-rs && export CARGO_TARGET_DIR="$PWD/../work/target" && cargo build -q && cargo build -q --release) 2>&1 | grep -E '^error' -A6 | sed 's/^/FIX /'
+          name=$(awk -F'"' '/^name = / { print $2; exit }' ../dll-rs/Cargo.toml)
+          python trial-dll/compare.py ../go/dll.exe probe.dll "../work/target/debug/$name.exe" "../work/target/release/$name.exe"
+      - name: Callbacks
+        if: always()
+        run: |
+          set +e
+          for f in windows_calls_back_into_go windows_libraries_fault; do
+            go run ./tests/XFAIL/$f > ../go.txt; echo "FIX go exit $? $f"
+            tr -d '\r' < ../go.txt | diff - tests/XFAIL/$f/expected_output.txt | sed 's/^/FIX go /'
+          done
+          failed=0
+          for profile in dev release; do
+            RULES_PROFILE=$profile RULES_WORK="$PWD/../fixtures" tools/rules_fixtures.sh XFAIL/windows_calls_back_into_go XFAIL/windows_libraries_fault > ../log 2>&1 || failed=1
+            sed "s/^/FIX $profile /" ../log | cut -c1-600 | tail -20
+          done
+          exit $failed
+      - name: The new test with the old runtime
+        if: always()
+        run: |
+          set +e
+          git fetch -q --deepen 3
+          git show HEAD~3:rt/src/platform/windows/faults.rs > rt/src/platform/windows/faults.rs
+          RULES_WORK="$PWD/../fixtures-old" tools/rules_fixtures.sh XFAIL/windows_libraries_fault > ../log 2>&1
+          sed 's/^/FIX old /' ../log | cut -c1-600 | head -30
+          git show HEAD:rt/src/platform/windows/faults.rs > rt/src/platform/windows/faults.rs
+      - name: Runtime tests
+        if: always()
+        working-directory: rt
+        run: |
+          set +e
+          cargo test --test runtime > ../rt.txt 2>&1; status=$?
+          grep -E 'FAILED|failed|panicked|^error' ../rt.txt | head -20 | sed 's/^/FIX /'
+          echo "FIX runtime tests exit $status"
+          exit $status
