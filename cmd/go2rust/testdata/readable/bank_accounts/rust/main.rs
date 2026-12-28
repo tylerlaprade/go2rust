@@ -6,6 +6,7 @@
     dead_code,
     nonstandard_style,
     unconditional_panic,
+    unconditional_recursion,
     unreachable_code,
     unused_assignments,
     unused_braces,
@@ -32,7 +33,7 @@ pub struct Struct_from_to_amount_b5d815_<T0_, T1_, T2_> {
     pub to: T1_,
     pub amount: T2_,
 }
-go_struct!(Struct_from_to_amount_b5d815_<T0_, T1_, T2_> parts { from, to, amount } compare { from: T0_, to: T1_, amount: T2_ });
+go_struct!(Struct_from_to_amount_b5d815_<T0_, T1_, T2_> parts { from: T0_, to: T1_, amount: T2_ } compare { from: T0_, to: T1_, amount: T2_ });
 impl<T0_: GoValue, T1_: GoValue, T2_: GoValue> GoType
     for Struct_from_to_amount_b5d815_<T0_, T1_, T2_>
 {

@@ -982,7 +982,7 @@ func (p *pass) returns(sc *scan, s *ast.ReturnStmt) []ast.Stmt {
 		return p.before(sc.expr(&s.Results[0], at(results, 0)).all())
 	}
 	values := make([]operand, len(s.Results))
-	var early, saved, late sequence
+	var early, saved, late, kept sequence
 	for i := range s.Results {
 		values[i] = sc.expr(&s.Results[i], at(results, i))
 		early = append(early, values[i].early...)
@@ -992,6 +992,7 @@ func (p *pass) returns(sc *scan, s *ast.ReturnStmt) []ast.Stmt {
 	for i := range s.Results {
 		v := results.At(i)
 		if id, ok := ast.Unparen(s.Results[i]).(*ast.Ident); ok && p.info.ObjectOf(id) == v && !overFunc {
+			kept = append(kept, values[i].run()...)
 			continue
 		}
 		if a.affected(s.Results[i]) {
@@ -1005,7 +1006,7 @@ func (p *pass) returns(sc *scan, s *ast.ReturnStmt) []ast.Stmt {
 			a.stored(v, p.defers)
 		}
 	}
-	return p.before(join(early, saved, late))
+	return p.before(join(early, saved, late, kept))
 }
 
 func (s *scan) send(x *ast.SendStmt) sequence {

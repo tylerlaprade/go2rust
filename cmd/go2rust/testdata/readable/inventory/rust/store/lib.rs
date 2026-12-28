@@ -6,6 +6,7 @@
     dead_code,
     nonstandard_style,
     unconditional_panic,
+    unconditional_recursion,
     unreachable_code,
     unused_assignments,
     unused_braces,

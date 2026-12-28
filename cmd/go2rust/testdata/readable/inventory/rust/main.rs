@@ -6,6 +6,7 @@
     dead_code,
     nonstandard_style,
     unconditional_panic,
+    unconditional_recursion,
     unreachable_code,
     unused_assignments,
     unused_braces,
@@ -44,11 +45,7 @@ pub fn init() {
     static DONE: std::sync::Once = std::sync::Once::new();
     DONE.call_once(|| {
         go_internal_runtime_maps::init();
-        go_errors::init();
-        go_example_com__inventory_report::init();
-        go_example_com__inventory_store::init();
-        go_fmt::init();
-        go_os::init();
+        __start_packages_go::start_packages();
     });
 }
 

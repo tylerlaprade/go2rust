@@ -1,0 +1,11 @@
+[package]
+name = "results_returned_in_their_own_place"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "results_returned_in_their_own_place"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
