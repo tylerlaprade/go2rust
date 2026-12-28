@@ -651,38 +651,174 @@ fn depth_of(d: *const Defers) -> usize {
     unsafe { d.as_ref() }.map_or(0, |d| d.depth)
 }
 
-pub fn defer_scope(body: impl FnOnce(&Defers)) {
+/// The variables a function's results are in, which its deferred calls can
+/// read and change: `()` for a result that none of them can.
+pub trait ResultVars<T>: Copy {
+    fn hold(self, returned: T);
+    fn or_left(self, returned: T) -> T;
+}
+
+pub trait NamedResults<T>: ResultVars<T> {
+    fn held(self) -> T;
+}
+
+impl<T> ResultVars<T> for () {
+    #[inline]
+    fn hold(self, _: T) {}
+    #[inline]
+    fn or_left(self, returned: T) -> T {
+        returned
+    }
+}
+
+impl<T: Copy> ResultVars<T> for Ptr<T> {
+    #[inline]
+    fn hold(self, returned: T) {
+        Ptr::store(&self, returned)
+    }
+    #[inline]
+    fn or_left(self, _: T) -> T {
+        Ptr::load(&self)
+    }
+}
+
+impl<T: Copy> NamedResults<T> for Ptr<T> {
+    #[inline]
+    fn held(self) -> T {
+        Ptr::load(&self)
+    }
+}
+
+macro_rules! result_vars {
+    ($first:ident $first_type:ident $first_value:ident $($var:ident $type:ident $value:ident)*) => {
+        impl<$first_type, $($type,)* $first: ResultVars<$first_type>, $($var: ResultVars<$type>),*> ResultVars<($first_type, $($type,)*)> for ($first, $($var,)*) {
+            #[inline]
+            #[allow(non_snake_case)]
+            fn hold(self, ($first_value, $($value,)*): ($first_type, $($type,)*)) {
+                let ($first, $($var,)*) = self;
+                $first.hold($first_value);
+                $($var.hold($value);)*
+            }
+            #[inline]
+            #[allow(non_snake_case)]
+            fn or_left(self, ($first_value, $($value,)*): ($first_type, $($type,)*)) -> ($first_type, $($type,)*) {
+                let ($first, $($var,)*) = self;
+                ($first.or_left($first_value), $($var.or_left($value),)*)
+            }
+        }
+        impl<$first_type, $($type,)* $first: NamedResults<$first_type>, $($var: NamedResults<$type>),*> NamedResults<($first_type, $($type,)*)> for ($first, $($var,)*) {
+            #[inline]
+            #[allow(non_snake_case)]
+            fn held(self) -> ($first_type, $($type,)*) {
+                let ($first, $($var,)*) = self;
+                ($first.held(), $($var.held(),)*)
+            }
+        }
+        result_vars!($($var $type $value)*);
+    };
+    () => {};
+}
+result_vars!(
+    V1 T1 v1
+    V2 T2 v2
+    V3 T3 v3
+    V4 T4 v4
+    V5 T5 v5
+    V6 T6 v6
+    V7 T7 v7
+    V8 T8 v8
+    V9 T9 v9
+    V10 T10 v10
+    V11 T11 v11
+    V12 T12 v12
+    V13 T13 v13
+    V14 T14 v14
+    V15 T15 v15
+    V16 T16 v16
+    V17 T17 v17
+    V18 T18 v18
+    V19 T19 v19
+    V20 T20 v20
+    V21 T21 v21
+    V22 T22 v22
+    V23 T23 v23
+    V24 T24 v24
+    V25 T25 v25
+    V26 T26 v26
+    V27 T27 v27
+    V28 T28 v28
+    V29 T29 v29
+    V30 T30 v30
+    V31 T31 v31
+    V32 T32 v32
+);
+
+/// Runs a function's body, then the calls it deferred. The function returns
+/// what its body did, or zeros when a deferred call stopped a panic of the
+/// body's.
+pub fn defer_scope<T: Zero + Copy>(body: impl FnOnce(&Defers) -> T) -> T {
+    try_defer_returning((), body).unwrap_or_else(T::zero)
+}
+
+pub fn recovering_defer_scope<T: Zero + Copy>(body: impl FnOnce(&Defers) -> T) -> T {
+    recovering_try_defer_returning((), body).unwrap_or_else(T::zero)
+}
+
+/// As defer_scope, for a function whose deferred calls can change its
+/// results: it returns what the variables hold after them.
+pub fn defer_returning<T: Copy, R: NamedResults<T>>(results: R, body: impl FnOnce(&Defers) -> T) -> T {
+    try_defer_returning(results, body);
+    results.held()
+}
+
+pub fn recovering_defer_returning<T: Copy, R: NamedResults<T>>(results: R, body: impl FnOnce(&Defers) -> T) -> T {
+    recovering_try_defer_returning(results, body);
+    results.held()
+}
+
+/// As defer_returning, for a function with results that only its body can
+/// change: None when a deferred call stopped a panic of the body's, which
+/// leaves them as they were.
+pub fn try_defer_returning<T: Copy, R: ResultVars<T>>(results: R, body: impl FnOnce(&Defers) -> T) -> Option<T> {
+    let mut returned = None;
     let d = Defers::inside(crate::sched::local(), #[cfg(not(go_recovers_by_unwinding))] false);
     d.local.defers.set(&d);
-    let returned = catch(|| {
-        body(&d);
+    let left = catch(|| {
+        let values = body(&d);
+        results.hold(values);
+        returned = Some(values);
         run_defers(&d)
     });
-    if let Err(p) = returned {
+    if let Err(p) = left {
         unsafe { Defers::finish(&d, Left::Unwound(p)) }
     }
     d.local.defers.set(d.outer);
+    returned.map(|values| results.or_left(values))
 }
 
 #[cfg(go_recovers_by_unwinding)]
-pub fn recovering_defer_scope(body: impl FnOnce(&Defers)) {
-    defer_scope(body)
+pub fn recovering_try_defer_returning<T: Copy, R: ResultVars<T>>(results: R, body: impl FnOnce(&Defers) -> T) -> Option<T> {
+    try_defer_returning(results, body)
 }
 
 #[cfg(not(go_recovers_by_unwinding))]
-pub fn recovering_defer_scope(body: impl FnOnce(&Defers)) {
+pub fn recovering_try_defer_returning<T: Copy, R: ResultVars<T>>(results: R, body: impl FnOnce(&Defers) -> T) -> Option<T> {
+    let mut returned = None;
     let scope = DefersWithLanding { defers: Defers::inside(crate::sched::local(), true), landing: crate::landing::Landing::new() };
     let at = (&raw const scope).cast::<Defers>();
     let d = &scope.defers;
     d.local.defers.set(at);
     let left = leave_or_land(&scope.landing, || {
-        body(d);
+        let values = body(d);
+        results.hold(values);
+        returned = Some(values);
         run_defers(d)
     });
     if !matches!(left, Left::Returned) {
         unsafe { Defers::finish(at, left) }
     }
     d.local.defers.set(d.outer);
+    returned.map(|values| results.or_left(values))
 }
 
 /// How far a range over a function has got: gc's abi.RF_State, which it
@@ -863,7 +999,6 @@ pub fn run_defers(d: &Defers) {
     }
 }
 
-
 fn internal_error(p: Box<dyn Any + Send>) -> Iface {
     let msg = if let Some(s) = p.downcast_ref::<&str>() {
         s.to_string()
@@ -994,7 +1129,6 @@ pub fn recover(frame: Option<usize>) -> Iface {
         }
     })
 }
-
 
 fn catch<R>(f: impl FnOnce() -> R) -> Result<R, Box<dyn Any + Send>> {
     catch_unwind(AssertUnwindSafe(f))

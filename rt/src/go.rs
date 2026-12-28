@@ -1610,7 +1610,7 @@ pub fn go_index(i: impl Index, len: usize) -> usize {
 
 // ---- defer, panic, recover (3.12) and go (3.13).
 
-pub use crate::panic::{defer_scope, recovering_defer_scope};
+pub use crate::panic::{defer_returning, defer_scope, recovering_defer_returning, recovering_defer_scope, recovering_try_defer_returning, try_defer_returning};
 
 /// The builtin print and println: to standard error.
 pub fn go_print(args: &[&dyn crate::print::Printable], ln: bool) {
@@ -2067,7 +2067,7 @@ macro_rules! go_newtype {
 /// Everything translated code names unqualified.
 pub mod prelude {
     pub use super::{
-        defer_scope, go_convert, go_div, go_float_to_int, go_index, go_max, go_min, go_print, go_rem, go_shl, go_shr, recovering_defer_scope, select, error, go_neg, GoBytes, GoEq, GoInteger, GoNeg, GoNum, GoNumber, GoNumeric, GoOrdered, GoType, GoUnder, GoValue, Variadic,
+        defer_returning, defer_scope, go_convert, go_div, go_float_to_int, go_index, go_max, go_min, go_print, go_rem, go_shl, go_shr, recovering_defer_returning, recovering_defer_scope, recovering_try_defer_returning, select, try_defer_returning, error, go_neg, GoBytes, GoEq, GoInteger, GoNeg, GoNum, GoNumber, GoNumeric, GoOrdered, GoType, GoUnder, GoValue, Variadic,
     };
     pub use super::GoInterface;
     pub use crate::chan::{Chan, RecvChan, SendChan};

@@ -1,0 +1,67 @@
+unnamed 1 one
+    unnamed deferred
+unnamed 4 8
+    first
+    second
+    unnamed deferred
+zerosAfterPanic {1 2} kept [3]
+    swallowed <nil>
+zerosAfterPanic {0 0} <nil> []
+    swallowed unnamed
+panicInResults 5 6
+    before the nil
+    swallowed <nil>
+panicInResults 0 0
+    before the nil
+    swallowed runtime error: invalid memory address or nil pointer dereference
+changed 14 recovered negative with 14
+fromCall 15 recovered negative with 14
+changed 0 <nil>
+fromCall 1 <nil>
+changed 6 <nil>
+fromCall 7 <nil>
+keptByBody 30 {2 3}
+    swallowed <nil>
+keptByBody 6 {3 0}
+    swallowed too many
+bareByBody 1 4
+    bare
+    bare
+mixed 1 <nil> blank
+mixed 104 large blank
+mixed 50 mixed: mixed 
+panicsAfterReturn 42 returned
+    swallowed in a deferred call
+panicsAfterReturnUnnamed 42 stays
+    swallowed in a deferred call
+onlyPanics 0 stopped: always
+    swallowed always
+    swallowed in a literal
+swapped 20 10
+converted {8 9} typed
+    converted
+inRange 1 found
+    sequence ends
+    from the body 1
+    from the body 0
+    range deferred
+inRange -1 missing
+    sequence ends
+    from the body 1
+    from the body 0
+    range deferred
+inRangeNamed 200 found!
+    sequence ends
+inRangeNamed 2 missing!
+    sequence ends
+generic text true
+generic 2.5 false
+forever 9
+jumps 8
+    jumps
+ten 2 2 3 4 5 6 7 8 9 ten.
+thirteen 12 thirteen
+    swallowed <nil>
+moved true {5 4}
+literal 20 <nil>
+literal 1 runtime error: integer divide by zero
