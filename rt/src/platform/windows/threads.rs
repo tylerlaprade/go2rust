@@ -67,7 +67,7 @@ struct Registers([u8; 16 << 10]);
 
 fn must(done: i32) {
     if done == 0 {
-        crate::print::write_fd(2, b"fatal error: go2rust: cannot read a stopped thread's registers\n");
+        super::write_report(b"fatal error: go2rust: cannot read a stopped thread's registers\n");
         std::process::abort();
     }
 }

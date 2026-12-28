@@ -67,7 +67,7 @@ fn print_without_allocating(report: std::fmt::Arguments) {
     let mut to = &mut text[..];
     let _ = to.write_fmt(report);
     let left = to.len();
-    crate::print::write_fd(2, &text[..text.len() - left]);
+    crate::platform::write_report(&text[..text.len() - left]);
 }
 
 fn end_in_a_lookup(report: std::fmt::Arguments) -> ! {
