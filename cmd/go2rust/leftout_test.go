@@ -113,6 +113,20 @@ func TestAPackageWithoutFilesForASystemLeavesItOut(t *testing.T) {
 	wantReport(t, reported, "  windows: ", "build constraints exclude all Go files")
 }
 
+func TestAPackageOfOnlyTestsHasNothingToBuild(t *testing.T) {
+	files := map[string]string{
+		"go.mod":       "module program\n\ngo 1.27\n",
+		"main_test.go": "package main\n\nimport \"testing\"\n\nfunc TestNothing(*testing.T) {}\n",
+	}
+	want := "program has no packages that Go builds"
+	if _, _, err := translateReporting(t, files, nil); err == nil || err.Error() != want {
+		t.Errorf("into a shared cache: %v, want %s", err, want)
+	}
+	if err := runWhole(filesIn(t, files), filepath.Join(t.TempDir(), "out"), "", nil, false); err == nil || err.Error() != want {
+		t.Errorf("into an output of its own: %v, want %s", err, want)
+	}
+}
+
 func TestANamedSystemThatFailsStops(t *testing.T) {
 	made, reported, err := translateReporting(t, map[string]string{
 		"main.go": "package main\n\nimport \"syscall\"\n\nfunc main() {\n\tsyscall.Kill(1, 0)\n\tsyscall.Getpgrp()\n}\n",
