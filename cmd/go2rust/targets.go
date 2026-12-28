@@ -19,7 +19,7 @@ import (
 
 	"golang.org/x/tools/go/packages"
 
-	"go2rust/cmd/go2rust-rules/ports"
+	"go2rust/cmd/go2rust/ports"
 )
 
 var everyTarget = ports.All()
@@ -207,7 +207,7 @@ func reportUncovered(translators []*translator, tags []string) {
 		}
 	}
 	for _, f := range sortedPaths(uncovered) {
-		fmt.Fprintf(os.Stderr, "go2rust-rules: not translated: %s, which Go does not build for %s with the build tags %s; GOFLAGS=-tags=... adds tags\n", f, strings.Join(targets, ", "), strings.Join(tags, ", "))
+		fmt.Fprintf(os.Stderr, "go2rust: not translated: %s, which Go does not build for %s with the build tags %s; GOFLAGS=-tags=... adds tags\n", f, strings.Join(targets, ", "), strings.Join(tags, ", "))
 	}
 }
 

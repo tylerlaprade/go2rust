@@ -1,8 +1,8 @@
-// Command go2rust-rules translates a Go program to Rust with the rule
-// emitter (package rules): each Go package becomes a Rust crate, each Go
+// Command go2rust translates a Go program to Rust by the rules
+// in package rules: each Go package becomes a Rust crate, each Go
 // file a module of it.
 //
-//	go2rust-rules [-runtime dir] [-cache dir] <package dir> <output dir>
+//	go2rust [-runtime dir] [-cache dir] <package dir> <output dir>
 package main
 
 import (
@@ -50,7 +50,7 @@ func main() {
 		targets = strings.Split(*covered, ",")
 	}
 	if *cache == "" && *rt != "" || *cache != "" && *force {
-		fmt.Fprintln(os.Stderr, "go2rust-rules: -runtime needs -cache, and -force is for an output without -cache")
+		fmt.Fprintln(os.Stderr, "go2rust: -runtime needs -cache, and -force is for an output without -cache")
 		os.Exit(2)
 	}
 	var err error
@@ -60,17 +60,17 @@ func main() {
 		err = runWhole(flag.Arg(0), flag.Arg(1), "", targets, *force)
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "go2rust-rules:", err)
+		fmt.Fprintln(os.Stderr, "go2rust:", err)
 		os.Exit(1)
 	}
 }
 
 func usage() {
-	fmt.Fprint(os.Stderr, `usage: go2rust-rules [flags] <Go folder> <output folder>
+	fmt.Fprint(os.Stderr, `usage: go2rust [flags] <Go folder> <output folder>
 
 Translates a Go module, or one package and what it uses, to Rust:
 
-  go2rust-rules . ../program-in-rust
+  go2rust . ../program-in-rust
 
 `)
 	flag.PrintDefaults()
@@ -688,7 +688,7 @@ func writeRust(dir, crateName, rootFile string, files map[string]string, lines m
 		}
 		if formatter.path != "" {
 			if err := formatEachFileOnce(formatter.path, work, rootFile, written); err != nil {
-				fmt.Fprintf(os.Stderr, "go2rust-rules: rustfmt in %s: %v\n", dir, err)
+				fmt.Fprintf(os.Stderr, "go2rust: rustfmt in %s: %v\n", dir, err)
 				complete = false
 			}
 		}
@@ -699,7 +699,7 @@ func writeRust(dir, crateName, rootFile string, files map[string]string, lines m
 			}
 			text, table, err := stripMarks(string(b), crateName, lines[name], placed[name])
 			if err != nil {
-				fmt.Fprintf(os.Stderr, "go2rust-rules: %s: %v\n", filepath.Join(dir, name), err)
+				fmt.Fprintf(os.Stderr, "go2rust: %s: %v\n", filepath.Join(dir, name), err)
 			}
 			tableName := filepath.Base(tablePath(name))
 			for file, content := range map[string][]byte{name: []byte(text), tableName: table} {

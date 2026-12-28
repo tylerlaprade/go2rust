@@ -73,7 +73,7 @@ func reportLeftOut(leftOut []*notCompiled) {
 			targets = append(targets, target)
 		}
 	}
-	fmt.Fprintln(os.Stderr, "go2rust-rules: the Rust leaves out each system the Go program does not compile for:")
+	fmt.Fprintln(os.Stderr, "go2rust: the Rust leaves out each system the Go program does not compile for:")
 	named := map[string]bool{}
 	for _, target := range targets {
 		name, _, _ := strings.Cut(target, "/")

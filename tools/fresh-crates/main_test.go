@@ -46,7 +46,7 @@ func withTranslators(run func() int) int {
 		return 1
 	}
 	defer os.RemoveAll(dir)
-	ours, theirs = filepath.Join(dir, host.Executable("go2rust-rules")), filepath.Join(dir, host.Executable("another-go2rust-rules"))
+	ours, theirs = filepath.Join(dir, host.Executable("go2rust")), filepath.Join(dir, host.Executable("another-go2rust"))
 	if err := buildBoth(dir); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1

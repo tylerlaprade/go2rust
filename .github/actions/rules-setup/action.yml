@@ -1,4 +1,4 @@
-name: Rule emitter setup
+name: Translator setup
 description: Installs Go, the newest Rust and Boehm GC on Linux, macOS or Windows
 
 inputs:

@@ -19,14 +19,14 @@ brew install bdw-gc pkgconf              # macOS
 sudo apt install libgc-dev pkg-config    # Debian and Ubuntu
 
 # Build the transpiler
-go build -o go2rust ./cmd/go2rust-rules
+go build -o go2rust ./cmd/go2rust
 
 # Transpile the Go package in a folder and everything it uses, and run it
 ./go2rust ./tests/hello_world /tmp/hello
 (cd /tmp/hello && cargo run)
 ```
 
-On Windows, follow [these steps](#trying-the-rule-emitter-on-windows) instead.
+On Windows, follow [these steps](#trying-the-translator-on-windows) instead.
 
 Name the folder of a `go.mod` to transpile every package of that module into one Cargo workspace:
 
@@ -40,9 +40,9 @@ You can transpile into the same folder again. If you have changed a file there o
 
 The output folder can be inside a Go module. go2rust then writes a `go.mod` there, so that Go leaves the folder out of your module.
 
-### The rule emitter (`cmd/go2rust-rules`)
+### The translator (`cmd/go2rust`)
 
-The rule emitter is the translator's redesign: one local rule per Go
+The translator is one local rule per Go
 construct ([docs/translation_rules.md](docs/translation_rules.md)), the
 whole standard library translated from source above a hand-written runtime
 (`rt/`), and every Go type a Rust type of its own. Where the Go
@@ -57,7 +57,7 @@ carries the Go file names, line numbers and function names used by
 program's folder, or install it with `cargo install --path`: its
 `.cargo/config.toml` stops the optimizer from merging calls on different Go
 lines. When you run Cargo from another folder or set `RUSTFLAGS`, keep
-the [Windows static runtime flag](#trying-the-rule-emitter-on-windows) on
+the [Windows static runtime flag](#trying-the-translator-on-windows) on
 Windows. If an optimized build lacks the position flags, Cargo warns and the
 program leaves Go function names and lines out of crash reports because
 they could be wrong. The finished executable has no
@@ -126,7 +126,7 @@ GOFLAGS=-tags=<tag,...> ./go2rust <dir> <output dir>
 tools/rules_cross.sh translate <dir>
 tools/rules_cross.sh run <dir>
 
-# Fixtures through the rule emitter
+# Fixtures through the translator
 tools/rules_fixtures.sh [fixture ...]
 
 # Self-hosting: the translator translated by itself must translate its
@@ -137,7 +137,7 @@ tools/rules_selfhost.sh
 It needs Go 1.27, whose standard library the runtime matches, and stops at
 once when the `go` command is another release.
 
-#### Trying the rule emitter on Windows
+#### Trying the translator on Windows
 
 Install Go 1.27, [Rust with MSVC](https://rust-lang.github.io/rustup/installation/windows-msvc.html)
 and [vcpkg](https://learn.microsoft.com/en-us/vcpkg/get_started/get-started).
@@ -150,8 +150,8 @@ On an ARM64 PC, use `arm64-windows-gort` in the first command.
 ```powershell
 & "$env:VCPKG_ROOT\vcpkg.exe" install --overlay-triplets=rt/triplets bdwgc:x64-windows-gort
 rustup component add rustfmt
-go build -o go2rust-rules.exe ./cmd/go2rust-rules
-.\go2rust-rules.exe ./tests/hello_world "$env:TEMP\hello"
+go build -o go2rust.exe ./cmd/go2rust
+.\go2rust.exe ./tests/hello_world "$env:TEMP\hello"
 Set-Location "$env:TEMP\hello"
 cargo run
 ```

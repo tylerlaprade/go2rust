@@ -22,7 +22,7 @@ import (
 	"go2rust/tools/internal/host"
 )
 
-const readable = "cmd/go2rust-rules/testdata/readable"
+const readable = "cmd/go2rust/testdata/readable"
 
 var declarations = map[string]func(names []string, types []receiver) string{
 	"constants": eachNamed("const %s = 1\n"),
@@ -155,8 +155,8 @@ func check(chosen []string, work string, isolate bool) ([]string, error) {
 		return nil, err
 	}
 
-	c := checker{repository: repository, translator: filepath.Join(work, host.Executable("go2rust-rules")), work: work, isolate: isolate}
-	if _, err := output(c.repository, "go", "build", "-o", c.translator, "./cmd/go2rust-rules"); err != nil {
+	c := checker{repository: repository, translator: filepath.Join(work, host.Executable("go2rust")), work: work, isolate: isolate}
+	if _, err := output(c.repository, "go", "build", "-o", c.translator, "./cmd/go2rust"); err != nil {
 		return nil, err
 	}
 	unseen, err := c.namesUsedWithoutBeingWritten()

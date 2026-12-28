@@ -55,7 +55,7 @@ pointer to a per-signature entry that `call` can use (see "Calls"). The
 fat `Box<dyn Fn>` lives inside the object. Calls from generated code
 stay `f.get()(args)`.
 
-**4b. Descriptors are abi data.** The rule emitter's descriptors, and
+**4b. Descriptors are abi data.** The translator's descriptors, and
 the runtime's for its own types, are built as gc's linker would write
 them:
 

@@ -11,7 +11,7 @@ import (
 	"slices"
 	"strings"
 
-	"go2rust/cmd/go2rust-rules/ports"
+	"go2rust/cmd/go2rust/ports"
 	"go2rust/rules"
 	"go2rust/tools/internal/host"
 )
@@ -23,17 +23,17 @@ const everyTargetFolder = "go"
 var everyTarget = ports.All()
 
 var sample = []string{
-	"cmd/go2rust-rules/testdata/reuse/one",
-	"cmd/go2rust-rules/testdata/files_processes_http",
-	"cmd/go2rust-rules/testdata/system_only_files",
-	"cmd/go2rust-rules/testdata/readable/inventory",
-	"cmd/go2rust-rules/testdata/readable/worker_pool",
-	"cmd/go2rust-rules/testdata/reuse/two",
+	"cmd/go2rust/testdata/reuse/one",
+	"cmd/go2rust/testdata/files_processes_http",
+	"cmd/go2rust/testdata/system_only_files",
+	"cmd/go2rust/testdata/readable/inventory",
+	"cmd/go2rust/testdata/readable/worker_pool",
+	"cmd/go2rust/testdata/reuse/two",
 }
 
 func main() {
 	used := flag.String("cache", "", "check the standard library crates in this cache, which other translations filled, in place of the sample programs")
-	translator := flag.String("translator", "", "the go2rust-rules that filled -cache")
+	translator := flag.String("translator", "", "the go2rust that filled -cache")
 	targets := flag.String("targets", strings.Join(everyTarget, ","), "the targets to translate the sample programs for")
 	work := flag.String("work", filepath.Join(os.TempDir(), "go2rust-fresh-crates"), "where translations are kept")
 	flag.Parse()
@@ -75,7 +75,7 @@ func check(used, translator, targets, work string) ([]string, error) {
 		}
 		return t.checkUsed(used, work)
 	}
-	t.translator = filepath.Join(work, host.Executable("go2rust-rules"))
+	t.translator = filepath.Join(work, host.Executable("go2rust"))
 	if err := buildTranslator(repository, t.translator); err != nil {
 		return nil, err
 	}
@@ -87,7 +87,7 @@ func check(used, translator, targets, work string) ([]string, error) {
 }
 
 func buildTranslator(repository, output string, flags ...string) error {
-	build := exec.Command("go", slices.Concat([]string{"build"}, flags, []string{"-o", output, "./cmd/go2rust-rules"})...)
+	build := exec.Command("go", slices.Concat([]string{"build"}, flags, []string{"-o", output, "./cmd/go2rust"})...)
 	build.Dir = repository
 	if out, err := build.CombinedOutput(); err != nil {
 		return fmt.Errorf("build the translator: %w\n%s", err, out)

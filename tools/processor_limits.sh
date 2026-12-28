@@ -14,7 +14,7 @@ finish() {
 trap finish EXIT
 
 system=linux/$(go env GOARCH)
-go build -o "$work/translator" ./cmd/go2rust-rules
+go build -o "$work/translator" ./cmd/go2rust
 for version in 1.24 1.27; do
   program=$work/program-$version
   mkdir "$program"

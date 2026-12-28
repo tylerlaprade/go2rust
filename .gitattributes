@@ -3,9 +3,9 @@ tests/*/*.rs linguist-generated
 tests/*/Cargo.toml linguist-generated
 tests/XFAIL/*/*.rs linguist-generated
 tests/XFAIL/*/Cargo.toml linguist-generated
-cmd/go2rust-rules/testdata/readable/*/rust/** linguist-generated
-cmd/go2rust-rules/testdata/readable/**/*.go linguist-vendored
-cmd/go2rust-rules/testdata/comments/*.go linguist-vendored
+cmd/go2rust/testdata/readable/*/rust/** linguist-generated
+cmd/go2rust/testdata/readable/**/*.go linguist-vendored
+cmd/go2rust/testdata/comments/*.go linguist-vendored
 expected_output.txt -text
 tests/**/stdin.txt -text
 tests/**/go_embed_files_and_fs/greeting.txt -text

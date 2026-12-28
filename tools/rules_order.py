@@ -578,8 +578,8 @@ def differs(
 def prepare(folder: str) -> tuple[Path, Path]:
     work = Path(os.environ.get("RULES_WORK") or Path(tempfile.gettempdir()) / folder)
     work.mkdir(parents=True, exist_ok=True)
-    translator = work / ("go2rust-rules.exe" if os.name == "nt" else "go2rust-rules")
-    run(["go", "build", "-o", translator, "./cmd/go2rust-rules"], REPO)
+    translator = work / ("go2rust.exe" if os.name == "nt" else "go2rust")
+    run(["go", "build", "-o", translator, "./cmd/go2rust"], REPO)
     return translator, work
 
 
@@ -589,7 +589,7 @@ def main() -> int:
     mode.add_argument("--seed", type=int)
     mode.add_argument("--full", action="store_true")
     args = parser.parse_args()
-    translator, work = prepare("go2rust-rules-order")
+    translator, work = prepare("go2rust-order")
     if not args.full:
         print(
             f"seed: {args.seed}" if args.seed is not None else "fixed cases", flush=True

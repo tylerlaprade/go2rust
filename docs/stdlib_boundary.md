@@ -190,9 +190,9 @@ row in `docs/bridge_debt.md`. It does have to earn trust:
 
 Go's `runtime` is not the bottom of the import graph. It imports ordinary Go
 packages and calls them: a map is `internal/runtime/maps`, Go's swiss map,
-which uses `internal/runtime/math`. In the rule emitter both are source
+which uses `internal/runtime/math`. In the translator both are source
 packages, translated like any other, and the hand-written runtime (`rt/`)
-calls the translated map. The rule emitter's `rules.NativePackage` lists them
+calls the translated map. The translator's `rules.NativePackage` lists them
 as exceptions to rule 1 above.
 
 A translated crate depends on the runtime's crate, so the runtime cannot name
@@ -304,11 +304,11 @@ A crate is written so that two translators working in one cache cannot vouch for
 
 A crate's Rust should not depend on which program asked for it, or programs sharing a cache would keep writing it again. So a standard library package that the program's translation reaches on one target is translated for every target that has the package. Reaching it means what translation means: translation stops at a native package, so a package that a target imports only through a native package is not reached there, and that target gets it as one of the others' packages. `TestSharedCratesDoNotDependOnTheProgram` and `TestASharedCacheHoldsWhatEachProgramAloneWrites` hold that: the second translates two programs into one cache in several orders and compares it, byte for byte, with what each writes alone. `TestTheTranslationPlanIsWhatIsTranslated` holds the plan to the packages each target translates, and its keys to the keys of what each target loads.
 
-Translated every time, whatever the cache holds: the program's own packages, packages outside the standard library, and a package with a `//go:embed` directive, whose crate holds the embedded files (`cmd/go2rust-rules/current.go`).
+Translated every time, whatever the cache holds: the program's own packages, packages outside the standard library, and a package with a `//go:embed` directive, whose crate holds the embedded files (`cmd/go2rust/current.go`).
 
 Tags can change which files of a standard library package are built, so each set of tags from `GOFLAGS` has a cache folder of its own beside the untagged one (`cacheFor`).
 
-A package can import another only to run its init, while the other calls back into it through a linkname: `time` and `time/tzdata` do under `-tags=timetzdata`. Rust crates cannot depend on each other in a circle, so the first drops the import, and each package that imports the first also runs the other's init, after the first's and before its own variables (`cmd/go2rust-rules/linked.go`).
+A package can import another only to run its init, while the other calls back into it through a linkname: `time` and `time/tzdata` do under `-tags=timetzdata`. Rust crates cannot depend on each other in a circle, so the first drops the import, and each package that imports the first also runs the other's init, after the first's and before its own variables (`cmd/go2rust/linked.go`).
 
 ## When Go is upgraded
 

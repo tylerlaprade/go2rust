@@ -1,4 +1,4 @@
-//! The runtime library of the Rust that go2rust's rule emitter writes:
+//! The runtime library of the Rust that go2rust writes:
 //! Go's slices, maps, strings, channels, goroutines, interface values,
 //! defer, panic and recover, and the natives of the standard library's
 //! runtime-bound packages. See docs/translation_rules.md.

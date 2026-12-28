@@ -1,6 +1,6 @@
 # The Old Translator
 
-These rules cover only this folder, the translator that `cmd/go2rust-rules` replaces. It gets no new work, so change it only to keep its fixtures and checks passing until it is deleted. The project's rules are in the [root AGENTS.md](../AGENTS.md). Commands here run from the repository root, and paths in backticks start there.
+These rules cover only this folder, the translator that `cmd/go2rust` replaces. It gets no new work, so change it only to keep its fixtures and checks passing until it is deleted. The project's rules are in the [root AGENTS.md](../AGENTS.md). Commands here run from the repository root, and paths in backticks start there.
 
 ## Core Model of the Old Translator
 

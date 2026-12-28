@@ -37,7 +37,7 @@ Local branches already merged into master were deleted, apart from those still c
 - `facts/escape.go` adds `ParamKeeps`. For each function in a package, it works out which pointer parameters (receiver first) the body may keep.
   - A parameter is kept if the body stores it, returns it, converts it, captures it in a closure, uses it in a method value or a `go` statement, or passes it to a kept parameter.
   - This is computed to a fixed point over the package, using what the imported packages keep.
-- The driver (`cmd/go2rust-rules/main.go`) collects this across packages in dependency order. It passes it to `facts.Compute` as a `Keeps` lookup. That is an argument, not a facts field, so the guard tests are unchanged and the rules still see only Plain and Shared.
+- The driver (`cmd/go2rust/main.go`) collects this across packages in dependency order. It passes it to `facts.Compute` as a `Keeps` lookup. That is an argument, not a facts field, so the guard tests are unchanged and the rules still see only Plain and Shared.
 - A local whose address goes only to such calls stays plain. Its address is `Ptr::to(&mut x.path)` (`rt/src/mem.rs`, `rules/place.go`).
 - The order pass calls `Compute` with no `Keeps`, so to it any variable whose address is taken is one a call can change.
 - Calls a function defers with a pointer parameter keep nothing: they run before it returns. A variable's own deferred calls still make it shared, because they run after the body that declares it.

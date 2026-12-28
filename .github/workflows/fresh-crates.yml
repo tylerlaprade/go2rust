@@ -4,8 +4,8 @@ on:
   push:
     branches: [master]
     paths:
-      - "cmd/go2rust-rules/**"
-      - "!cmd/go2rust-rules/testdata/readable/*/rust/**"
+      - "cmd/go2rust/**"
+      - "!cmd/go2rust/testdata/readable/*/rust/**"
       - "rules/**"
       - "facts/**"
       - "order/**"
@@ -17,8 +17,8 @@ on:
   pull_request:
     branches: [master]
     paths:
-      - "cmd/go2rust-rules/**"
-      - "!cmd/go2rust-rules/testdata/readable/*/rust/**"
+      - "cmd/go2rust/**"
+      - "!cmd/go2rust/testdata/readable/*/rust/**"
       - "rules/**"
       - "facts/**"
       - "order/**"

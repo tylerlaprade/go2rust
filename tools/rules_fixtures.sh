@@ -1,24 +1,24 @@
 #!/usr/bin/env bash
-# Runs fixtures through the rule emitter (cmd/go2rust-rules) and compares
+# Runs fixtures through the translator (cmd/go2rust) and compares
 # each program's output with its expected_output.txt.
 #
 #   tools/rules_fixtures.sh [fixture ...]    default: every fixture in tests/ and tests/XFAIL/
 #
 # Environment:
-#   RULES_WORK   working directory (default: $TMPDIR/go2rust-rules-fixtures)
+#   RULES_WORK   working directory (default: $TMPDIR/go2rust-fixtures)
 #   RULES_JOBS   cargo jobs (default: number of processors)
 #   RULES_PROFILE  cargo profile, such as release (default: dev)
 #   RULES_TIMEOUT  how long each program may run (default: 30s)
 #
 set -u
 repo=$(cd "$(dirname "$0")/.." && pwd)
-work=${RULES_WORK:-${TMPDIR:-/tmp}/go2rust-rules-fixtures}
+work=${RULES_WORK:-${TMPDIR:-/tmp}/go2rust-fixtures}
 jobs=${RULES_JOBS:-$(getconf _NPROCESSORS_ONLN)}
 mkdir -p "$work"
 suffix=$(go env GOEXE) || exit 1
-bin="$work/go2rust-rules$suffix"
+bin="$work/go2rust$suffix"
 go_truth="$work/go-truth$suffix"
-(cd "$repo" && go build -o "$bin" ./cmd/go2rust-rules && go build -o "$go_truth" ./tools/go-truth) || exit 1
+(cd "$repo" && go build -o "$bin" ./cmd/go2rust && go build -o "$go_truth" ./tools/go-truth) || exit 1
 system=$(go env GOHOSTOS) || exit 1
 case "$system" in
     darwin) skipped="$repo/tools/go-truth/skipped.txt" ;;
@@ -39,8 +39,6 @@ built=$profile
 [[ "$profile" == dev ]] && built=debug
 
 if [[ $# -eq 0 ]]; then
-    # The XFAIL fixtures too: they are the old translator's failures, not
-    # the rule emitter's.
     every=()
     for d in "$repo"/tests/*/ "$repo"/tests/XFAIL/*/; do
         d=${d%/}

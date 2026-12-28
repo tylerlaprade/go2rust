@@ -78,7 +78,7 @@ func TestReadmeTargets(t *testing.T) {
 		return
 	}
 	if !*updatePorts {
-		t.Fatal("refresh the README with go test ./cmd/go2rust-rules -run TestReadmeTargets -update-ports")
+		t.Fatal("refresh the README with go test ./cmd/go2rust -run TestReadmeTargets -update-ports")
 	}
 	if err := os.WriteFile(file, []byte(want), 0o644); err != nil {
 		t.Fatal(err)

@@ -19,7 +19,7 @@ jobs:
       - name: Translate and link on Windows
         shell: bash
         run: |
-          go build -o rules.exe ./cmd/go2rust-rules
+          go build -o rules.exe ./cmd/go2rust
           mkdir programs
           for name in hello_world worker_pools; do
             ./rules.exe -runtime rt -cache "$PWD/cache" "tests/$name" "$PWD/out/$name"

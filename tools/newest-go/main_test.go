@@ -30,11 +30,11 @@ func TestOnlyANewerLanguageVersionIsReported(t *testing.T) {
 
 func TestMoveChangesGoModAndTheAcceptedRelease(t *testing.T) {
 	root := t.TempDir()
-	release := filepath.Join(root, "cmd", "go2rust-rules", "release.go")
+	release := filepath.Join(root, "cmd", "go2rust", "release.go")
 	if err := os.MkdirAll(filepath.Dir(release), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	committed, err := os.ReadFile("../../cmd/go2rust-rules/release.go")
+	committed, err := os.ReadFile("../../cmd/go2rust/release.go")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,10 +1,10 @@
-name: Rule emitter on Mac
+name: Translator on Mac
 
 on:
   push:
     branches: [master]
     paths:
-      - "cmd/go2rust-rules/**"
+      - "cmd/go2rust/**"
       - "rules/**"
       - "facts/**"
       - "order/**"
@@ -26,7 +26,7 @@ on:
   pull_request:
     branches: [master]
     paths:
-      - "cmd/go2rust-rules/**"
+      - "cmd/go2rust/**"
       - "rules/**"
       - "facts/**"
       - "order/**"
@@ -102,7 +102,7 @@ jobs:
         run: cd rt && cargo test
       - name: Translator tests
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: go test -timeout 20m ./cmd/go2rust-rules ./rules ./facts ./order
+        run: go test -timeout 20m ./cmd/go2rust ./rules ./facts ./order
       - name: Fixtures for files, processes, networking, signals and goroutines
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: >-

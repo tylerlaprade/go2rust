@@ -18,7 +18,7 @@ import (
 	"go2rust/tools/internal/host"
 )
 
-const programs = "cmd/go2rust-rules/testdata/readable"
+const programs = "cmd/go2rust/testdata/readable"
 
 func main() {
 	update := flag.Bool("update", false, "write the Rust the translator emits now over the committed Rust")
@@ -52,8 +52,8 @@ func check(work string, update, build bool, jobs int) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	translator := filepath.Join(work, host.Executable("go2rust-rules"))
-	if err := command("", "go", "build", "-o", translator, "./cmd/go2rust-rules"); err != nil {
+	translator := filepath.Join(work, host.Executable("go2rust"))
+	if err := command("", "go", "build", "-o", translator, "./cmd/go2rust"); err != nil {
 		return nil, err
 	}
 	entries, err := os.ReadDir(programs)

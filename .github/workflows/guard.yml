@@ -20,7 +20,7 @@ jobs:
       - uses: ./.github/actions/rules-setup
         id: setup
       - name: First-class Go ports and the README
-        run: go test ./cmd/go2rust-rules -run 'TestFirstClassPorts|TestReadmeTargets'
+        run: go test ./cmd/go2rust -run 'TestFirstClassPorts|TestReadmeTargets'
       - name: The checks' own tests
         run: |
           go test ./tools/emitted-rust ./tools/clashing-names

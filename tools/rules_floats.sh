@@ -5,14 +5,14 @@
 #   tools/rules_floats.sh
 #
 # Environment:
-#   RULES_WORK      working directory (default: $TMPDIR/go2rust-rules-floats)
+#   RULES_WORK      working directory (default: $TMPDIR/go2rust-floats)
 #   RULES_PROFILE   cargo profile (default: release)
 #   RULES_JOBS      cargo jobs (default: number of processors)
 #
 # Exits 0 when every line is the same, 1 otherwise.
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
-work=${RULES_WORK:-${TMPDIR:-/tmp}/go2rust-rules-floats}
+work=${RULES_WORK:-${TMPDIR:-/tmp}/go2rust-floats}
 profile=${RULES_PROFILE:-release}
 jobs=${RULES_JOBS:-$(getconf _NPROCESSORS_ONLN)}
 built=$profile
@@ -27,8 +27,8 @@ if ! go build -gcflags="$without_fused_multiply_add" -o "$work/go" ./tools/testd
 fi
 "$work/go" > "$work/go.txt"
 
-go build -o "$work/go2rust-rules" ./cmd/go2rust-rules
-"$work/go2rust-rules" -runtime "$repo/rt" -cache "$work/cache" ./tools/testdata/floats "$work/floats"
+go build -o "$work/go2rust" ./cmd/go2rust
+"$work/go2rust" -runtime "$repo/rt" -cache "$work/cache" ./tools/testdata/floats "$work/floats"
 if ! (cd "$work/floats" && CARGO_TARGET_DIR="$work/target" cargo build -q --profile "$profile" -j "$jobs" > "$work/build.txt" 2>&1); then
     grep -E '^error' -A8 -m 6 "$work/build.txt"
     exit 1

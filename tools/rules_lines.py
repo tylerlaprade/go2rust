@@ -490,7 +490,7 @@ def same_lines(name: str, text: str, translator: Path, work: Path, seed: int) ->
 
 
 def random_lines(seed: int) -> bool:
-    translator, work = prepare("go2rust-rules-lines")
+    translator, work = prepare("go2rust-lines")
     print(f"seed: {seed}", flush=True)
     programs = {
         "returns": program(seed, FUNCTIONS),
@@ -625,7 +625,7 @@ def same_output(
 
 def without_flags() -> bool:
     os.environ["RULES_PROFILE"] = "release"
-    translator, work = prepare("go2rust-rules-lines")
+    translator, work = prepare("go2rust-lines")
     fixture = REPO / "tests/XFAIL/similar_statements_report_their_own_lines"
     sources = {
         "similar": fixture / "main.go",

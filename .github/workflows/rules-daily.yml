@@ -1,4 +1,4 @@
-name: Rule emitter daily
+name: Translator daily
 
 on:
   schedule:

@@ -132,7 +132,7 @@ jobs:
           RULES_WORK: ${{ runner.temp }}/fixtures
         run: |
           suffix=$(go env GOEXE)
-          go run ./tools/fresh-crates -translator "$RULES_WORK/go2rust-rules$suffix" -cache "$RULES_WORK/stdlib"
+          go run ./tools/fresh-crates -translator "$RULES_WORK/go2rust$suffix" -cache "$RULES_WORK/stdlib"
 
   skipped-drops:
     needs: [fixtures, selfhost]

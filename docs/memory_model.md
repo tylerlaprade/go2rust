@@ -86,7 +86,7 @@ output. This is the largest readability gain on the table.
   searching the type's methods by name.
 - Type descriptors are laid out as `internal/abi` declares them
   (`abi.Type`, `UncommonType`, `Method`, `StructType` and the rest). The
-  rule emitter writes them as static data. The runtime's descriptor
+  translator writes them as static data. The runtime's descriptor
   layer is what gc's linker would emit, and nothing more.
 - `reflect`, `internal/reflectlite` and `internal/abi` move to the
   source tier, over about 40 runtime hooks: `typedmemmove`,

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
-programs=(tests/hello_world cmd/go2rust-rules/testdata/files_processes_http cmd/go2rust-rules/testdata/system_only_files cmd/go2rust-rules/testdata/comments)
+programs=(tests/hello_world cmd/go2rust/testdata/files_processes_http cmd/go2rust/testdata/system_only_files cmd/go2rust/testdata/comments)
 usage="usage: rules_cross.sh translate <dir> | run <dir> | same <dir> <dir>"
 command=${1:?$usage}
 dir=${2:?$usage}
@@ -11,14 +11,14 @@ translate() {
     mkdir -p "$dir/bin"
     dir=$(cd "$dir" && pwd)
     git -C "$repo" ls-files -z rt | tar -C "$repo" -c --null -T - -f - | tar -x -C "$dir" -f - || exit 1
-    (cd "$repo" && go build -o "$dir/bin/go2rust-rules$suffix" ./cmd/go2rust-rules) || exit 1
+    (cd "$repo" && go build -o "$dir/bin/go2rust$suffix" ./cmd/go2rust) || exit 1
     for program in "${programs[@]}" tools/testdata/positions; do
-        "$dir/bin/go2rust-rules$suffix" -runtime "$dir/rt" -cache "$dir/stdlib" "$repo/$program" "$dir/out/$(basename "$program")" || exit 1
+        "$dir/bin/go2rust$suffix" -runtime "$dir/rt" -cache "$dir/stdlib" "$repo/$program" "$dir/out/$(basename "$program")" || exit 1
     done
     mkdir -p "$dir/edit" || exit 1
     printf 'module go2rust/tools/testdata/positions\n' > "$dir/edit/go.mod" || exit 1
     { echo; cat "$repo/tools/testdata/positions/main.go"; } > "$dir/edit/main.go" || exit 1
-    "$dir/bin/go2rust-rules$suffix" -runtime "$dir/rt" -cache "$dir/stdlib" "$dir/edit" "$dir/edited/positions" || exit 1
+    "$dir/bin/go2rust$suffix" -runtime "$dir/rt" -cache "$dir/stdlib" "$dir/edit" "$dir/edited/positions" || exit 1
     rm -r "${dir:?}/bin"
     if grep -Erl --include=Cargo.toml 'path = "([A-Za-z]:)?/' "$dir/out" "$dir/edited" "$dir/stdlib"; then
         echo "these crates name a path of the machine that translated them"

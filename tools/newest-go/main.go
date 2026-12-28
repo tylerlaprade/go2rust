@@ -101,7 +101,7 @@ func moveTo(root, release string) error {
 	if !version.IsValid(release) {
 		return fmt.Errorf("%q is not a Go release", release)
 	}
-	path := filepath.Join(root, "cmd", "go2rust-rules", "release.go")
+	path := filepath.Join(root, "cmd", "go2rust", "release.go")
 	src, err := os.ReadFile(path)
 	if err != nil {
 		return err

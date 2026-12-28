@@ -105,11 +105,11 @@ func check(rounds int, save, earlier, work string) ([]string, error) {
 func build(repository, work string) (goProgram, rustProgram string, err error) {
 
 	source := filepath.Join(repository, "tools", "speed", "program")
-	translator := filepath.Join(work, host.Executable("go2rust-rules"))
+	translator := filepath.Join(work, host.Executable("go2rust"))
 	goProgram = filepath.Join(work, host.Executable("go-program"))
 	translated := filepath.Join(work, "program")
 	target := filepath.Join(work, "target")
-	if _, err := output(repository, "go", "build", "-o", translator, "./cmd/go2rust-rules"); err != nil {
+	if _, err := output(repository, "go", "build", "-o", translator, "./cmd/go2rust"); err != nil {
 		return "", "", err
 	}
 	if _, err := output(source, "go", "build", "-o", goProgram, "."); err != nil {

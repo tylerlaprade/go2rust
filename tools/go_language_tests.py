@@ -1,5 +1,5 @@
 """Runs the Go distribution's own language tests ($GOROOT/test) as Go
-programs and translated by the rule emitter, and compares what they do."""
+programs and translated by go2rust, and compares what they do."""
 
 from __future__ import annotations
 
@@ -111,8 +111,8 @@ class Bench:
         self.work = work
         self.profile = os.environ.get("RULES_PROFILE", "dev")
         self.jobs = os.environ.get("RULES_JOBS", str(os.cpu_count()))
-        self.translator = work / "go2rust-rules"
-        build = ["go", "build", "-o", str(self.translator), "./cmd/go2rust-rules"]
+        self.translator = work / "go2rust"
+        build = ["go", "build", "-o", str(self.translator), "./cmd/go2rust"]
         built = run(build, REPO, BUILD_SECONDS, dict(os.environ))
         if built.status != 0:
             sys.exit(f"the translator doesn't build: {first_error(built.err)}")

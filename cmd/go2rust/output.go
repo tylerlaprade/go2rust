@@ -611,9 +611,9 @@ func (o *outputTree) reportNotBuilt(srcDir string) error {
 		}
 		onlyTests := !slices.ContainsFunc(files, func(file string) bool { return !strings.HasSuffix(file, "_test.go") })
 		if onlyTests {
-			fmt.Fprintf(os.Stderr, "go2rust-rules: not translated: %s, which has only tests\n", pkgPath)
+			fmt.Fprintf(os.Stderr, "go2rust: not translated: %s, which has only tests\n", pkgPath)
 		} else {
-			fmt.Fprintf(os.Stderr, "go2rust-rules: not translated: %s, whose build constraints leave out every file on the systems translated for; GOFLAGS=-tags=... adds tags\n", pkgPath)
+			fmt.Fprintf(os.Stderr, "go2rust: not translated: %s, whose build constraints leave out every file on the systems translated for; GOFLAGS=-tags=... adds tags\n", pkgPath)
 		}
 		return nil
 	})

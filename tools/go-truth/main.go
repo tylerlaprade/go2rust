@@ -20,8 +20,8 @@ import (
 var fixtureRoots = []string{
 	"tests",
 	"tests/XFAIL",
-	"cmd/go2rust-rules/testdata",
-	"cmd/go2rust-rules/testdata/readable",
+	"cmd/go2rust/testdata",
+	"cmd/go2rust/testdata/readable",
 }
 
 const (
