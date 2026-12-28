@@ -73,7 +73,7 @@ impl Account {
                 Amount: (-amount),
             }])
         );
-        return <error as Zero>::zero();
+        return nil();
     }
 }
 
@@ -119,14 +119,14 @@ impl Bank {
         let (mut account, mut ok): (Ptr<Account>, bool) = get!(b.accounts).get_ok(&owner);
         if !ok {
             return (
-                <Ptr<Account> as Zero>::zero(),
+                nil(),
                 fmt::Errorf(
                     GoString::lit("find %q: %w"),
                     variadic![Iface::new(owner), ErrUnknownAccount.load().to_any()],
                 ),
             );
         }
-        return (account, <error as Zero>::zero());
+        return (account, nil());
     }
 }
 
@@ -160,7 +160,7 @@ impl Bank {
             }
         }
         Account::Deposit(target, amount, GoString::lit("from ") + from);
-        return <error as Zero>::zero();
+        return nil();
     }
 }
 

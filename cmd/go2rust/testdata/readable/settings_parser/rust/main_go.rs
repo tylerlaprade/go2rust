@@ -94,13 +94,13 @@ pub fn parse(mut text: GoString) -> (Settings, error) {
                 }
             }
         }
-        return (settings.load(), <error as Zero>::zero());
+        return (settings.load(), nil());
     })
 }
 
 impl Settings {
     pub fn set(mut s: Ptr<Settings>, mut key: GoString, mut value: GoString) -> error {
-        let mut err: error = <error as Zero>::zero();
+        let mut err: error = nil();
         {
             let tag1 = strings::ToLower(key);
             if tag1 == GoString::lit("host") {
@@ -162,7 +162,7 @@ pub fn r#try(mut text: GoString) {
             });
         }
         fmt::Printf(GoString::lit("%+v\n"), args![mustParse(text)]);
-    });
+    })
 }
 
 pub fn main_go() {
