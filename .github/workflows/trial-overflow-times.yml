@@ -1,0 +1,44 @@
+name: Trial of how long three overflows at once take
+on:
+  push:
+    branches: [trial-overflow-times]
+permissions:
+  contents: read
+jobs:
+  times:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - run: |
+          set +e; sysctl hw.memsize hw.ncpu; vm_stat | head -6
+          go build -o ../tr ./cmd/go2rust-rules; src="$PWD/tests/XFAIL/stacks_that_overflow_at_the_same_moment_give_go_s_report"
+          for profile in release dev; do
+            ../tr -targets darwin/amd64 -runtime "$PWD/rt" -cache "$PWD/../cache" "$src" "$PWD/../out-$profile"
+            flag=; dir=debug; [ $profile = release ] && flag=--release && dir=release
+            (cd ../out-$profile && CARGO_PROFILE_RELEASE_STRIP=false CARGO_TARGET_DIR="$PWD/../target" cargo build -q $flag); cp ../target/$dir/out_$profile ../$profile-program
+          done
+          cd ..
+          cat > one.pl <<'P'
+          use strict; use Time::HiRes qw(time sleep); my ($p, $turn, $what) = @ARGV; my $at = time; my $most = 0; my $sampled = 0;
+          my $pid = fork; if (!$pid) { open STDOUT, ">", "out.txt"; open STDERR, ">&STDOUT"; exec "./$p-program", ($what eq "child" ? "overflow" : ()); exit 99 }
+          my $how = "ended";
+          while (waitpid($pid, 1) != $pid) {
+            my $kb = `ps -o rss= -p $pid` + 0; $most = $kb if $kb > $most;
+            if ($what eq "child" && time - $at > 15 && !$sampled) { $sampled = 1; system "sample $pid 1 -mayDie -file $p-$turn.sample >/dev/null 2>&1" }
+            if (time - $at > 90) { $how = "killed at 90 s"; kill 9, $pid; waitpid $pid, 0; last }
+            sleep 0.05;
+          }
+          my @t = times; my $wrong = `grep -c 'exit status 2, printed ""\$' out.txt`; chomp $wrong;
+          printf "TIME %s %s turn %d: %s after %.1f s, status %d, processor %.1f user %.1f system (ps included), at most %d MB, right lines %s\n", $p, $what, $turn, $how, time - $at, $? >> 8, $t[2], $t[3], $most / 1024, $wrong;
+          P
+          for turn in $(seq 1 12); do for p in release dev; do perl one.pl $p $turn child; perl one.pl $p $turn whole; done; done
+          echo "TIME below: beside three busy programs"; busy=; for k in 1 2 3; do perl -e '1 while 1' & busy="$busy $!"; done
+          for turn in $(seq 21 28); do for p in release dev; do perl one.pl $p $turn child; done; done; kill -9 $busy
+          vm_stat | head -20
+          for f in *.sample; do [ -f "$f" ] && { echo "=== $f"; head -c 15000 "$f"; }; done
+          exit 0
