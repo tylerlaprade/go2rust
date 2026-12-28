@@ -7,6 +7,8 @@ import (
 	"go/types"
 	"strconv"
 	"strings"
+
+	"go2rust/facts"
 )
 
 // ---- Calls (translation_rules.md 4.5).
@@ -339,14 +341,99 @@ func (e *Emitter) methodValue(x *ast.SelectorExpr, sel *types.Selection) string 
 	}
 	res := e.tupleType(sig.Results())
 	pre, call := e.boundMethod(x, sel)
-	return block(pre, fmt.Sprintf("%smove |%s| -> %s { %s })", e.methodCtor(sel.Obj().(*types.Func), "r_.ty()"), strings.Join(ps, ", "), res, call("r_", as)))
+	return block(pre, e.methodFunc(x, sel, "r_", fmt.Sprintf("move |%s| -> %s", strings.Join(ps, ", "), res), call("r_", as)))
 }
 
-func (e *Emitter) methodCtor(m *types.Func, dynamic string) string {
-	if isInterface(m.Type().(*types.Signature).Recv().Type()) {
-		return fmt.Sprintf("gort::Func::interface_method(%s, %q, ", dynamic, m.Name())
+// methodFunc is the func value of a method value, whose receiver is
+// `receiver`, or of a method expression, which has none yet: a closure
+// that calls the method, with the name gc gives the function it writes.
+func (e *Emitter) methodFunc(x *ast.SelectorExpr, sel *types.Selection, receiver, closure, call string) string {
+	m := sel.Obj().(*types.Func)
+	ofInterface := isInterface(m.Signature().Recv().Type())
+	if LiteralForMethod(sel) {
+		frame := "gort::Frame::named(" + rustStrLit(frameName(m)) + ")"
+		switch {
+		case ofInterface && receiver != "":
+			frame = fmt.Sprintf("gort::Frame::method(%s.ty(), %s)", receiver, rustStrLit(keyID(m)))
+		case ofInterface:
+			frame = "gort::Frame::FIRST"
+		}
+		return fmt.Sprintf("gort::literal_for!(%s, %s %s)", frame, closure, placedLiteral("{\n"+entryMarkAt(x.Pos())+call+"\n}"))
 	}
-	return fmt.Sprintf("gort::Func::method(%s, ", rustStrLit(frameName(m)))
+	closure += " { " + call + " }"
+	name := rustStrLit(frameName(m))
+	if ofInterface {
+		name = rustStrLit(keyID(m))
+	}
+	switch {
+	case ofInterface && receiver != "":
+		return fmt.Sprintf("gort::interface_method_value!(%s, %s, %s)", receiver, closure, name)
+	case ofInterface:
+		return fmt.Sprintf("gort::interface_method_expression!(%s, %s)", closure, name)
+	case receiver != "":
+		return fmt.Sprintf("gort::method_value!(%s, %s, %s)", receiver, closure, name)
+	}
+	return fmt.Sprintf("gort::method_expression!(%s, %s)", closure, name)
+}
+
+// LiteralForMethod reports a method value or method expression that gc
+// writes a function literal for, in place of a function of the method's
+// own: of a method with type arguments, or of a type that depends on the
+// type parameters of the function it is in.
+func LiteralForMethod(sel *types.Selection) bool {
+	m := sel.Obj().(*types.Func)
+	if m.Origin().Signature().TypeParams().Len() > 0 {
+		return true
+	}
+	if sel.Kind() == types.MethodExpr {
+		return !isInterface(sel.Recv()) && !isTypeParam(sel.Recv()) && facts.HasTypeParam(sel.Recv())
+	}
+	receiver := m.Signature().Recv().Type()
+	return isTypeParam(sel.Recv()) || !isInterface(receiver) && facts.HasTypeParam(receiver)
+}
+
+// LiteralForFunc reports a generic function used as a value whose type
+// arguments depend on the type parameters of the function it is in: gc
+// writes a function literal for it too.
+func LiteralForFunc(info *types.Info, x ast.Expr) bool {
+	id := functionNamed(info, x)
+	if id == nil {
+		return false
+	}
+	args := info.Instances[id].TypeArgs
+	for i := range args.Len() {
+		if facts.HasTypeParam(args.At(i)) {
+			return true
+		}
+	}
+	return false
+}
+
+func functionNamed(info *types.Info, x ast.Expr) *ast.Ident {
+	switch x := unparen(x).(type) {
+	case *ast.Ident:
+		if _, ok := info.Uses[x].(*types.Func); ok {
+			return x
+		}
+	case *ast.SelectorExpr:
+		if info.Selections[x] == nil {
+			return functionNamed(info, x.Sel)
+		}
+	case *ast.IndexExpr:
+		return functionNamed(info, x.X)
+	case *ast.IndexListExpr:
+		return functionNamed(info, x.X)
+	}
+	return nil
+}
+
+func (e *Emitter) passedOn(sig *types.Signature, first int) (params, args []string) {
+	for i := range sig.Params().Len() {
+		a := fmt.Sprintf("a%d_", first+i)
+		params = append(params, a+": "+e.paramType(sig, i))
+		args = append(args, a)
+	}
+	return params, args
 }
 
 func (e *Emitter) boundMethod(x *ast.SelectorExpr, sel *types.Selection) ([]string, func(r string, args []string) string) {
@@ -378,17 +465,16 @@ func (e *Emitter) boundMethod(x *ast.SelectorExpr, sel *types.Selection) ([]stri
 func (e *Emitter) methodExpr(x *ast.SelectorExpr, sel *types.Selection) string {
 	m := sel.Obj().(*types.Func)
 	sig := e.instantiatedSig(x.Sel, m.Type().(*types.Signature))
-	ps, as := []string{"a0_: " + e.rustType(sel.Recv())}, []string{"a0_"}
-	for i := 0; i < sig.Params().Len(); i++ {
-		a := fmt.Sprintf("a%d_", i+1)
-		ps = append(ps, a+": "+e.paramType(sig, i))
-		as = append(as, a)
-	}
+	ps, as := e.passedOn(sig, 1)
+	ps, as = append([]string{"a0_: " + e.rustType(sel.Recv())}, ps...), append([]string{"a0_"}, as...)
 	res := e.tupleType(sig.Results())
+	var call string
 	if isInterface(sel.Recv()) {
-		return fmt.Sprintf("gort::Func::any_method(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, e.ifaceCall(sel.Recv(), m, "a0_", as[1:]))
+		call = e.ifaceCall(sel.Recv(), m, "a0_", as[1:])
+	} else {
+		call = e.selectedCall(sel, x.Sel, "a0_", as[1:])
 	}
-	return fmt.Sprintf("%smove |%s| -> %s { %s })", e.methodCtor(m, "None"), strings.Join(ps, ", "), res, e.selectedCall(sel, x.Sel, "a0_", as[1:]))
+	return e.methodFunc(x, sel, "", fmt.Sprintf("move |%s| -> %s", strings.Join(ps, ", "), res), call)
 }
 
 // ---- Conversions (4.8).

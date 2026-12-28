@@ -77,7 +77,11 @@ func (e *Emitter) expr(x ast.Expr) string {
 	case *ast.UnaryExpr:
 		return placed(exprPos(x), e.unary(x))
 	case *ast.StarExpr:
-		return placed(exprPos(x), e.under(e.expr(x.X), e.typeOf(x.X))+".load()")
+		read := ".load()"
+		if isUnsafePointer(e.typeOf(x)) {
+			read = ".load_address()"
+		}
+		return placed(exprPos(x), e.under(e.expr(x.X), e.typeOf(x.X))+read)
 	case *ast.CallExpr:
 		return placed(exprPos(x), e.call(x))
 	case *ast.SelectorExpr:
@@ -145,7 +149,14 @@ func (e *Emitter) funcValue(x ast.Expr) string {
 	if sel, ok := selectorOf(x); ok && e.facts.Types.Selections[sel] != nil {
 		return e.selector(sel)
 	}
-	return "gort::Func::from(" + e.funcName(x) + ")"
+	name := e.funcName(x)
+	if LiteralForFunc(e.facts.Types, x) {
+		id := functionNamed(e.facts.Types, x)
+		sig := e.instantiatedSig(id, nil)
+		ps, as := e.passedOn(sig, 0)
+		return fmt.Sprintf("gort::literal_for!(gort::Frame::of(%s), |%s| -> %s %s)", name, strings.Join(ps, ", "), e.tupleType(sig.Results()), placedLiteral("{\n"+entryMarkAt(x.Pos())+name+"("+strings.Join(as, ", ")+")\n}"))
+	}
+	return "gort::Func::from(" + name + ")"
 }
 
 // funcName is the Rust path of a named function, with its type arguments

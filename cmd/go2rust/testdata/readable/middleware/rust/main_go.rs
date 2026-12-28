@@ -156,9 +156,10 @@ pub fn main_go() {
             let r_ = Greeter {
                 greeting: GoString::lit("Hello"),
             };
-            gort::Func::method(
-                "(main.Greeter).Greet",
+            gort::method_value!(
+                r_,
                 move |a0_: Request| -> (GoString, error) { Greeter::Greet(r_, a0_) },
+                "(main.Greeter).Greet"
             )
         }),
     );

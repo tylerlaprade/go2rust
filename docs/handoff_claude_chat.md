@@ -65,7 +65,7 @@ Debug with a release build with debug info (`CARGO_PROFILE_RELEASE_DEBUG=true`) 
 
 - **Known gaps** are listed in ROADMAP.md, in the last ⚠️ entries of the 2026-12 section:
   - frame lines of statements that span several lines;
-  - `FuncForPC` of closures;
+  - `FuncForPC` of `reflect.Value.Method(i).Pointer()`;
   - the conservative collector;
   - `MapOf`/`ChanOf`/`FuncOf` of types reflect makes;
   - gc's `·N` names for local types used as type arguments;

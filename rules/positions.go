@@ -155,7 +155,11 @@ func placedLiteral(rust string) string {
 // entryMark marks the start of a function's body: what comes before its
 // first statement is the function's own.
 func entryMark(body *ast.BlockStmt) string {
-	return fmt.Sprintf("/*\x01E%d*/\n", body.Lbrace)
+	return entryMarkAt(body.Lbrace)
+}
+
+func entryMarkAt(p token.Pos) string {
+	return fmt.Sprintf("/*\x01E%d*/\n", p)
 }
 
 const noFunctionMark = "/*\x01N*/\n"

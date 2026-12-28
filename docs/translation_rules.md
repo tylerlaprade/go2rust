@@ -283,8 +283,10 @@ The body of a range over a function is a closure, so it cannot leave the code ar
 
 - `x.f` → the place read (2), through embedded fields as `go/types`' selection says.
 - `pkg.Name` → `pkg::name`.
-- A method value `x.M`, not called → a `gort::Func::method(…)` that captures the receiver as Go does: a copy for a value receiver, the pointer for a pointer receiver. A method expression `T.M` is a `gort::Func::method` too.
-- A method expression `T.M` → a `gort::Func` taking the receiver as its first argument.
+- A method value `x.M`, not called → `gort::method_value!(r_, move |…| …, "(pkg.T).M")`, a closure that captures the receiver as Go does: a copy for a value receiver, the pointer for a pointer receiver. For an interface value it is `interface_method_value!`.
+- A method expression `T.M` → `gort::method_expression!(move |…| …, "(pkg.T).M")`, a closure that takes the receiver as its first argument, or `interface_method_expression!`.
+- A method value, a method expression or a generic function's value that depends on a type parameter of the function it is in → `gort::literal_for!(…)`: gc writes a function literal for it, and numbers it with the function's own.
+- `*p` of a `*unsafe.Pointer` → `p.load_address()`: a function value's object starts with a word that stands for its function, which Go code sees as the function's one address (`rt/src/func.rs`).
 
 ### 4.5 Calls
 

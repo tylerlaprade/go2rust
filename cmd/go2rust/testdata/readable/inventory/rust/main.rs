@@ -15,8 +15,8 @@
 )]
 
 use go_errors as errors;
-use go_example_com_inventory_report as report;
-use go_example_com_inventory_store as store;
+use go_example_com__inventory_report as report;
+use go_example_com__inventory_store as store;
 use go_fmt as fmt;
 use go_os as os;
 use gort::prelude::*;
@@ -42,7 +42,11 @@ pub fn init() {
     static DONE: std::sync::Once = std::sync::Once::new();
     DONE.call_once(|| {
         go_internal_runtime_maps::init();
-        __start_packages_go::start_packages();
+        go_errors::init();
+        go_example_com__inventory_report::init();
+        go_example_com__inventory_store::init();
+        go_fmt::init();
+        go_os::init();
     });
 }
 

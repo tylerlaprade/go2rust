@@ -17,7 +17,9 @@ func TestNames(t *testing.T) {
 	t.Logf("%T %v", names{}, reflect.TypeFor[names]().PkgPath())
 	t.Log(here(), testing.Testing())
 	t.Log(func() string { return here() }())
-	t.Log(runtime.FuncForPC(reflect.ValueOf(TestNames).Pointer()).Name())
+	for _, f := range []any{TestNames, func() {}, t.Name, (*testing.T).Name} {
+		t.Log(runtime.FuncForPC(reflect.ValueOf(f).Pointer()).Name())
+	}
 	main()
 }
 

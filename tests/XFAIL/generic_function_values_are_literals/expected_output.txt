@@ -1,0 +1,59 @@
+made reflect.makeFuncStub asm_ true
+made, a func reflect.makeFuncStub asm_ true
+method reflect.methodValueCall asm_ true
+method, a func reflect.methodValueCall asm_ true
+3
+id[T] main.use[...].func1 main.go 54
+id[[]T] main.use[...].func2 main.go 57
+id[int] main.id[...] main.go 15
+inferred main.use[...].func4 main.go 60
+parentheses main.use[...].func5 main.go 65
+far main.use[...].func6 main.go 66
+far, two main.use[...].func7 main.go 67
+far, ints example/q.Two[...] q.go 5
+literal main.use[...].func8 main.use[...] main.main 
+through the value main.none[...] main.use[...] main.main 
+many main.use[...].func10 main.go 73
+2
+3
+x 1
+local main.use[...].func13 main.go 82
+plain local main.use[...].func14 main.go 83
+1
+list 0 main.use[...].func18 main.go 92
+list 1 main.use[...].func19 main.go 92
+list 2 main.use[...].func20 main.go 92
+last main.use[...].func21 main.use[...] main.main 
+false
+deferred main.use[...].func16 main.use[...] main.main 
+id[T] main.use[...].func1 main.go 54
+id[[]T] main.use[...].func2 main.go 57
+id[int] main.id[...] main.go 15
+inferred main.use[...].func4 main.go 60
+parentheses main.use[...].func5 main.go 65
+far main.use[...].func6 main.go 66
+far, two main.use[...].func7 main.go 67
+far, ints example/q.Two[...] q.go 5
+literal main.use[...].func8 main.use[...] main.main 
+through the value main.none[...] main.use[...] main.main 
+many main.use[...].func10 main.go 73
+2
+3
+x s
+local main.use[...].func13 main.go 82
+plain local main.use[...].func14 main.go 83
+s
+list 0 main.use[...].func18 main.go 92
+list 1 main.use[...].func19 main.go 92
+list 2 main.use[...].func20 main.go 92
+last main.use[...].func21 main.use[...] main.main 
+false
+deferred main.use[...].func16 main.use[...] main.main 
+in a method main.box[...].each.func1 main.go 48
+in a method, of the type main.box[...].each.func2 main.go 49
+method literal main.box[...].each.func3 main.box[...].each main.main 
+outside main.id[...] main.go 15
+outside, inferred main.id[...] main.go 15
+outside, unnamed main.id[...] main.go 15
+true
+main main.main.func1 main.main 
