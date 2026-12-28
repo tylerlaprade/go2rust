@@ -527,6 +527,9 @@ func writeBelow(dir, name string, content []byte) error {
 const oneTarget = "autobins = false\nautoexamples = false\nautotests = false\nautobenches = false\n"
 
 func (o *outputTree) finish(targets []string) error {
+	if err := trimRuntime(o.top, o.runtime()); err != nil {
+		return err
+	}
 	if err := installCompilerFlags(o.top, o.runtime()); err != nil {
 		return err
 	}

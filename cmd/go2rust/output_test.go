@@ -854,7 +854,7 @@ func TestAWorkspaceTranslatesOneOfItsModules(t *testing.T) {
 	}
 }
 
-func TestTheRuntimeIsEmbeddedWhole(t *testing.T) {
+func TestTheRuntimeIsEmbeddedWithoutItsTests(t *testing.T) {
 	tracked, err := exec.Command("git", "ls-files", "../../rt").Output()
 	if err != nil {
 		t.Skip("not a git checkout")
