@@ -366,3 +366,27 @@ fn a_waking_computer_ends_a_long_wait() {
     unsafe { computer_woke(event.as_raw_handle(), 0, null()) };
     waiter.join().unwrap();
 }
+
+/// The part of the program's memory that holds the constant at `known`.
+pub(crate) fn constants_around(known: usize) -> Range<usize> {
+    use windows_sys::Win32::System::Diagnostics::Debug::{IMAGE_NT_HEADERS64, IMAGE_SECTION_HEADER};
+    use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows_sys::Win32::System::SystemServices::IMAGE_DOS_HEADER;
+    // SAFETY: the program's module handle is where Windows loaded it, and
+    // it starts with its headers, whose sections follow the optional one.
+    unsafe {
+        let program = GetModuleHandleW(std::ptr::null()) as usize;
+        let headers = (program + (*(program as *const IMAGE_DOS_HEADER)).e_lfanew as usize) as *const IMAGE_NT_HEADERS64;
+        let file = (*headers).FileHeader;
+        let sections = (&raw const (*headers).OptionalHeader as usize + file.SizeOfOptionalHeader as usize) as *const IMAGE_SECTION_HEADER;
+        for i in 0..file.NumberOfSections as usize {
+            let section = sections.add(i).read_unaligned();
+            let start = program + section.VirtualAddress as usize;
+            let part = start..start + section.Misc.VirtualSize as usize;
+            if part.contains(&known) {
+                return part;
+            }
+        }
+    }
+    known..known
+}

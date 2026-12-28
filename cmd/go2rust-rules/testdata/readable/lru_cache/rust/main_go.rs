@@ -179,11 +179,12 @@ pub fn main_go() {
             let range_state = gort::RangeState::new();
             gort::Func::get(&{
                 let r_ = cache;
-                gort::Func::method(
-                    "(*main.Cache[K, V]).Each",
+                gort::method_value!(
+                    r_,
                     move |a0_: gort::Func<dyn Fn(GoString, isize) -> bool + Send + Sync>| -> () {
                         Cache::Each(r_, a0_)
                     },
+                    "(*main.Cache[K, V]).Each"
                 )
             })(gort::Func::from(move |y3: GoString, y4: isize| -> bool {
                 range_state.enter();

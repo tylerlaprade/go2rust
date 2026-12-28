@@ -171,19 +171,19 @@ pub fn main_go() {
     let mut bank: Ptr<Bank> = NewBank();
     let mut ada: Ptr<Account> = Bank::Open(bank, GoString::lit("Ada"), 12500i64);
     Bank::Open(bank, GoString::lit("Grace"), 300i64);
-    let mut transfers: gort::Slice<Struct_from_to_amount_4f30b3_<GoString, GoString, i64>> =
+    let mut transfers: gort::Slice<Struct_from_to_amount_b5d815_<GoString, GoString, i64>> =
         gort::Slice::from(vec![
-            Struct_from_to_amount_4f30b3_::<GoString, GoString, i64> {
+            Struct_from_to_amount_b5d815_::<GoString, GoString, i64> {
                 from: GoString::lit("Ada"),
                 to: GoString::lit("Grace"),
                 amount: 2550i64,
             },
-            Struct_from_to_amount_4f30b3_::<GoString, GoString, i64> {
+            Struct_from_to_amount_b5d815_::<GoString, GoString, i64> {
                 from: GoString::lit("Grace"),
                 to: GoString::lit("Ada"),
                 amount: 9999i64,
             },
-            Struct_from_to_amount_4f30b3_::<GoString, GoString, i64> {
+            Struct_from_to_amount_b5d815_::<GoString, GoString, i64> {
                 from: GoString::lit("Ada"),
                 to: GoString::lit("Linus"),
                 amount: 100i64,

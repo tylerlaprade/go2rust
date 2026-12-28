@@ -14,7 +14,7 @@
     unused_variables
 )]
 
-use go_example_com_inventory_store as store;
+use go_example_com__inventory_store as store;
 use go_fmt as fmt;
 use go_io as io;
 use go_sort as sort;
@@ -40,7 +40,7 @@ gort::type_links![
 pub fn init() {
     static DONE: std::sync::Once = std::sync::Once::new();
     DONE.call_once(|| {
-        go_example_com_inventory_store::init();
+        go_example_com__inventory_store::init();
         go_fmt::init();
         go_io::init();
         go_sort::init();

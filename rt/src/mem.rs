@@ -416,6 +416,14 @@ pub struct UPtr {
     pub p: *mut u8,
 }
 
+impl Ptr<UPtr> {
+    /// `*p`, where a function value's object holds its function's address.
+    #[inline]
+    pub fn load_address(&self) -> UPtr {
+        UPtr { p: crate::func::as_go_sees(self.load().p as usize) as *mut u8 }
+    }
+}
+
 unsafe impl Send for UPtr {}
 unsafe impl Sync for UPtr {}
 

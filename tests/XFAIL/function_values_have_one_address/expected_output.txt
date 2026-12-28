@@ -1,0 +1,15 @@
+0 true
+1 true
+2 true
+3 true
+4 true
+5 true
+variable true
+literal true
+field true true
+printed true true
+interface true false true
+reflect true
+generic false
+different false false
+two values true

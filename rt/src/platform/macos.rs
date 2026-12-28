@@ -311,3 +311,53 @@ mod tests {
         assert_eq!(read_from(false, &[(5, Err(37))]), Err(Unreadable { state: 5, why: 37 }));
     }
 }
+
+/// The part of the program's memory that holds the constant at `known`.
+pub(crate) fn constants_around(known: usize) -> std::ops::Range<usize> {
+    /// mach_header_64.
+    #[repr(C)]
+    struct Header {
+        kinds: [u32; 4],
+        commands: u32,
+        rest: [u32; 3],
+    }
+    /// segment_command_64, as far as its size in the file; every load
+    /// command starts with the first two.
+    #[repr(C)]
+    struct Segment {
+        kind: u32,
+        size: u32,
+        name: [u8; 16],
+        address: u64,
+        length: u64,
+        file_offset: u64,
+        file_size: u64,
+    }
+    const SEGMENT_64: u32 = 0x19;
+    extern "C" {
+        #[link_name = "_mh_execute_header"]
+        static HEADER: Header;
+    }
+    // SAFETY: the linker puts the program's header there, and its load
+    // commands after it.
+    unsafe {
+        let header = &raw const HEADER;
+        let mut command = header.add(1) as *const Segment;
+        let mut slide = 0;
+        for _ in 0..(*header).commands {
+            if (*command).kind == SEGMENT_64 && (*command).file_size != 0 {
+                let segment = &*command;
+                if segment.file_offset == 0 {
+                    slide = (header as usize).wrapping_sub(segment.address as usize);
+                }
+                let start = (segment.address as usize).wrapping_add(slide);
+                let part = start..start + segment.length as usize;
+                if part.contains(&known) {
+                    return part;
+                }
+            }
+            command = command.byte_add((*command).size as usize);
+        }
+    }
+    known..known
+}

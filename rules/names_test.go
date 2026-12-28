@@ -220,7 +220,7 @@ func TestPlainPathsKeepTheirWordsInTheirCrates(t *testing.T) {
 		}
 	}
 	if got := CrateName("gopkg.in/yaml.v3"); !strings.HasPrefix(got, "go__gopkg_in_yaml_v3_") {
-		t.Errorf("the crate of github.com/gin-gonic/gin is %s", got)
+		t.Errorf("the crate is %s", got)
 	}
 }
 

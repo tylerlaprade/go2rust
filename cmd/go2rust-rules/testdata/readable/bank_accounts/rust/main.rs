@@ -25,14 +25,14 @@ pub mod __types_go;
 
 #[derive(Clone, Copy)]
 #[repr(C)]
-pub struct Struct_from_to_amount_4f30b3_<T0_, T1_, T2_> {
+pub struct Struct_from_to_amount_b5d815_<T0_, T1_, T2_> {
     pub from: T0_,
     pub to: T1_,
     pub amount: T2_,
 }
-go_struct!(Struct_from_to_amount_4f30b3_<T0_, T1_, T2_> parts { from, to, amount } compare { from: T0_, to: T1_, amount: T2_ });
+go_struct!(Struct_from_to_amount_b5d815_<T0_, T1_, T2_> parts { from, to, amount } compare { from: T0_, to: T1_, amount: T2_ });
 impl<T0_: GoValue, T1_: GoValue, T2_: GoValue> GoType
-    for Struct_from_to_amount_4f30b3_<T0_, T1_, T2_>
+    for Struct_from_to_amount_b5d815_<T0_, T1_, T2_>
 {
     fn go_type() -> &'static gort::Type {
         gort::describe_struct::<Self>(
@@ -88,7 +88,7 @@ gort::type_links![
     gort::Func<dyn Fn(GoString, i64) -> Ptr<Account> + Send + Sync>,
     gort::Func<dyn Fn(i64, GoString) + Send + Sync>,
     gort::Func<dyn Fn(i64, GoString) -> error + Send + Sync>,
-    gort::Slice<Struct_from_to_amount_4f30b3_<GoString, GoString, i64>>,
+    gort::Slice<Struct_from_to_amount_b5d815_<GoString, GoString, i64>>,
 ];
 
 /// The package initializer: the imported packages', then the

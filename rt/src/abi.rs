@@ -298,6 +298,15 @@ pub fn method_of_text(p: usize) -> Option<(&'static Type, &'static crate::iface:
     Some(unsafe { (&*(t as *const Type), &*(entry as *const crate::iface::Method), tfn) })
 }
 
+/// The method expression's entry for a type's method, by its key's name:
+/// what reflect's Type.Method gives as the method's function.
+pub(crate) fn expression_of_method(t: &'static Type, name: &str) -> Option<usize> {
+    let m = methods_of(t).iter().find(|m| crate::iface::method_name(m.name) == name)?;
+    let entry = m as *const crate::iface::Method as usize;
+    METHOD_OWNERS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).insert(entry, t as *const Type as usize);
+    Some(entry + 1)
+}
+
 /// The names and types reflect made, by the negative offsets that stand
 /// for them (addReflectOff), as gc's reflectOffs keeps them.
 static REFLECT_OFFS: Mutex<Vec<usize>> = Mutex::new(Vec::new());

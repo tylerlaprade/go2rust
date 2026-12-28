@@ -650,9 +650,8 @@ pub fn FuncForPC(Uintptr(pc): Uintptr) -> Ptr<Func> {
     if let Some(fr) = crate::lines::frame_of(pc).or_else(|| crate::lines::frame_of(pc.wrapping_sub(1))) {
         return func_at(entry_pc(fr));
     }
-    // A function value's code, as Value.Pointer gives it: the function
-    // it calls, when that is a declared function.
-    match crate::func::code_name(pc).and_then(crate::lines::func_of_item) {
+    // A function value's code, as Value.Pointer gives it.
+    match crate::func::entry_at(pc) {
         Some(fr) => func_at(crate::lines::pc_of(fr)),
         None => Zero::zero(),
     }

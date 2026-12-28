@@ -10007,6 +10007,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/fmt_scan_defined_type"
 }
 
+@test "XFAIL: function_values_have_one_address" {
+    run_xfail_test "tests/XFAIL/function_values_have_one_address"
+}
+
 @test "XFAIL: function_values_hold_their_code" {
     run_xfail_test "tests/XFAIL/function_values_hold_their_code"
 }
@@ -10029,6 +10033,10 @@ run_xfail_test() {
 
 @test "XFAIL: generic_complex_numbers" {
     run_xfail_test "tests/XFAIL/generic_complex_numbers"
+}
+
+@test "XFAIL: generic_function_values_are_literals" {
+    run_xfail_test "tests/XFAIL/generic_function_values_are_literals"
 }
 
 @test "XFAIL: generic_interface_conversions" {
@@ -10321,6 +10329,10 @@ run_xfail_test() {
 
 @test "XFAIL: method_functions_called_without_naming_their_types" {
     run_xfail_test "tests/XFAIL/method_functions_called_without_naming_their_types"
+}
+
+@test "XFAIL: methods_and_literals_name_their_functions" {
+    run_xfail_test "tests/XFAIL/methods_and_literals_name_their_functions"
 }
 
 @test "XFAIL: methods_with_their_own_type_parameters" {

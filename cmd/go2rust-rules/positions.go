@@ -67,7 +67,8 @@ type funcNamer struct {
 }
 
 func nameFuncs(pkgPath, pkgName string, files []*ast.File, info *types.Info) *goFuncs {
-	// pkgPath is the package's path, or main for a command.
+	// pkgPath is the package's path as gc's linker has it (symbolPrefix),
+	// or main for a command.
 	g := funcNamer{&goFuncs{in: map[token.Pos]string{}, entry: map[token.Pos]string{}, rust: map[string]string{}, initializer: pkgPath + ".init", lineAt: map[token.Pos]token.Pos{}, takesArguments: map[string]bool{}}, info}
 	inits, lits := 0, 0
 	for _, f := range files {
@@ -123,6 +124,22 @@ func printsArguments(function string, parameters int) bool {
 	return parameters > takenForTheDictionary
 }
 
+// symbolPrefix is a package's path in the names of its functions, as gc
+// escapes it (cmd/internal/objabi.PathToPrefix).
+func symbolPrefix(path string) string {
+	last := strings.LastIndexByte(path, '/')
+	var b strings.Builder
+	for i := range len(path) {
+		c := path[i]
+		if c <= ' ' || c == '.' && i > last || c == '%' || c == '"' || c >= 0x7F {
+			fmt.Fprintf(&b, "%%%02x", c)
+			continue
+		}
+		b.WriteByte(c)
+	}
+	return b.String()
+}
+
 // body names a function's body name, its statements name's, and the
 // literals in it name plus suffix (".func%d" in a declared function,
 // ".%d" in a literal), numbered in order.
@@ -131,6 +148,7 @@ func (g funcNamer) body(b *ast.BlockStmt, name, suffix string) {
 	// Where deferred calls run on a return.
 	g.in[b.Rbrace] = name
 	n, ranges := 0, 0
+	called := map[ast.Expr]bool{}
 	var visit func(ast.Node) bool
 	var statements []ast.Node
 	visit = func(x ast.Node) bool {
@@ -142,7 +160,36 @@ func (g funcNamer) body(b *ast.BlockStmt, name, suffix string) {
 		if _, ok := x.(ast.Stmt); !ok {
 			statement = statements[len(statements)-1]
 		}
+		if fun, ok := x.(ast.Expr); ok && rules.LiteralForFunc(g.info, fun) {
+			if paren, ok := fun.(*ast.ParenExpr); ok {
+				fun = ast.Unparen(paren)
+			}
+			if !called[fun] {
+				n++
+				literal := name + fmt.Sprintf(suffix, n)
+				g.entry[fun.Pos()] = literal
+				g.takesArguments[literal] = true
+			}
+			return false
+		}
 		switch x := x.(type) {
+		case *ast.CallExpr:
+			called[ast.Unparen(x.Fun)] = true
+		case *ast.IndexExpr:
+			called[ast.Unparen(x.X)] = called[x]
+		case *ast.IndexListExpr:
+			called[ast.Unparen(x.X)] = called[x]
+		case *ast.SelectorExpr:
+			sel := g.info.Selections[x]
+			if sel == nil || sel.Kind() == types.FieldVal || sel.Kind() == types.MethodVal && called[x] || !rules.LiteralForMethod(sel) {
+				break
+			}
+			ast.Inspect(x.X, visit)
+			n++
+			literal := name + fmt.Sprintf(suffix, n)
+			g.entry[x.Pos()] = literal
+			g.takesArguments[literal] = true
+			return false
 		case *ast.FuncLit:
 			n++
 			g.in[x.Pos()] = name

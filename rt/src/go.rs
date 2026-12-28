@@ -9,7 +9,6 @@ use std::sync::Mutex;
 use crate::mem::Gc;
 
 use crate::chan::{Chan, SelectCase};
-use crate::func::Framed;
 use crate::iface::{box_erased, copy_erased, eq_at, hash_at, new_erased, zero_erased, EqualAt, Field, GoHash, HashAt, Iface, Kind, Method, Ops, PtrTo, Receiver, Type, Val, Wrapper};
 use crate::map::Map;
 use crate::mem::{Ptr, UPtr, Zero};
@@ -555,7 +554,7 @@ pub fn link_name<T: GoType>() -> String {
 /// paths, unexported fields and methods with theirs, types declared in
 /// functions with their numbers, and an embedded field's name where it is
 /// not its type's.
-fn link_name_of(t: &'static Type) -> String {
+pub(crate) fn link_name_of(t: &'static Type) -> String {
     let of = |f: Option<fn() -> &'static Type>| link_name_of(f.expect("a composite type's descriptor without its element")());
     let list = |ts: &[&'static Type]| ts.iter().map(|t| link_name_of(t)).collect::<Vec<_>>().join(", ");
     if !t.pkg_path.is_empty() {
@@ -639,7 +638,7 @@ fn link_member(name: &str, pkg: &str) -> String {
 /// A package's path as gc's symbols have it (objabi.PathToPrefix): a dot
 /// after the last slash, and any byte that is not printable ASCII, a
 /// quote or a percent sign as %xx.
-fn path_prefix(path: &str) -> String {
+pub(crate) fn path_prefix(path: &str) -> String {
     let last = path.rfind('/').map_or(0, |i| i + 1);
     let mut s = String::with_capacity(path.len());
     for (i, b) in path.bytes().enumerate() {
@@ -1129,7 +1128,7 @@ macro_rules! func_go_types {
                         let mut it = args.into_iter();
                         result_ifaces::<R>((f.get())($(<$p as GoType>::from_arg(it.next().expect("reflect: too few arguments"))),*))
                     },
-                    make: |imp, frame| crate::mem::boxed(crate::func::Func::<F<$($p,)* R>>::framed(frame, move |$($p: $p),*| -> R { result_from::<R>(imp(vec![$($p.to_arg()),*])) })),
+                    make: |imp, frame| crate::mem::boxed(crate::func::Func::<F<$($p,)* R>>::made(frame, move |$($p: $p),*| -> R { result_from::<R>(imp(vec![$($p.to_arg()),*])) })),
                 };
                 let variadic = [false $(, <$p as GoType>::VARIADIC)*].last().copied().unwrap_or(false);
                 func_type::<F<$($p,)* R>>(vec![$($p::go_type()),*], variadic, result_types::<R>(), ops)
@@ -1160,7 +1159,7 @@ macro_rules! func_go_types {
                         let ($($r),*) = (f.get())($(<$p as GoType>::from_arg(it.next().expect("reflect: too few arguments"))),*);
                         vec![$(Iface::new($r)),*]
                     },
-                    make: |imp, frame| crate::mem::boxed(crate::func::Func::<F<$($p,)* $($r),*>>::framed(frame, move |$($p: $p),*| -> ($($r),*) {
+                    make: |imp, frame| crate::mem::boxed(crate::func::Func::<F<$($p,)* $($r),*>>::made(frame, move |$($p: $p),*| -> ($($r),*) {
                         let mut out = imp(vec![$($p.to_arg()),*]).into_iter();
                         ($(<$r as GoType>::from_arg(out.next().expect("reflect: wrong return count from function created by MakeFunc"))),*)
                     })),
@@ -1296,15 +1295,7 @@ impl Iface {
         if t.kind == Kind::Interface {
             return to_any(v);
         }
-        let i = Iface::with_type(t, v);
-        if t.kind == Kind::Func && !i.w.is_null() {
-            // A function value Go code may ask the code of (Value.Pointer,
-            // %p) and pass to runtime.FuncForPC, which looks it up.
-            // SAFETY: a function value is direct: the word is its object,
-            // which starts with its code word.
-            crate::func::note_code(unsafe { *(i.w as *const usize) });
-        }
-        i
+        Iface::with_type(t, v)
     }
 
     /// Whether the dynamic type is T, or for an interface type T (a type
