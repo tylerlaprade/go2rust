@@ -283,6 +283,18 @@ pub(crate) fn end_the_runtime_s_lock() {
     set_locks(Locks { by_the_runtime: 0, ..locks().get() });
 }
 
+#[cfg(windows)]
+pub(crate) fn lock_for_a_callback() {
+    let held = locks().get();
+    set_locks(Locks { by_the_runtime: held.by_the_runtime + 1, ..held });
+}
+
+#[cfg(windows)]
+pub(crate) fn unlock_after_a_callback() {
+    let held = locks().get();
+    set_locks(Locks { by_the_runtime: held.by_the_runtime - 1, ..held });
+}
+
 fn worker() -> Option<&'static Worker> {
     let w = WORKER.with(|w| w.get());
     // SAFETY: a worker's record lives as long as its thread runs
@@ -291,7 +303,7 @@ fn worker() -> Option<&'static Worker> {
 }
 
 pub(crate) fn runs_a_goroutine() -> bool {
-    !current().is_null()
+    !current().is_null() || OFF_WORKER.with(|o| !o.get().1.is_null())
 }
 
 /// The goroutine this thread is running, if it runs one.
@@ -1308,6 +1320,33 @@ fn coroutine_starts_(sequence: impl FnOnce()) {
 }
 
 pub fn new_coro(f: impl FnOnce(&'static Coro) + Send + 'static) -> &'static Coro {
+    let created = Created { by: StartedBy::Pull, in_goroutine: local().id.get() };
+    new_coro_created(Some(created), f)
+}
+
+#[cfg(windows)]
+static OTHER_THREADS_MAY_CALL_BACK: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+
+#[cfg(windows)]
+pub(crate) fn let_other_threads_call_back() {
+    let _ = OTHER_THREADS_MAY_CALL_BACK.set(());
+}
+
+#[cfg(windows)]
+pub(crate) fn run_on_a_thread_of_the_system(f: impl FnOnce() + Send + 'static) {
+    static CALLS_BACK_AT_ANY_TIME: std::sync::Once = std::sync::Once::new();
+    CALLS_BACK_AT_ANY_TIME.call_once(|| {
+        WEIGHT.fetch_add(WAKER, Ordering::SeqCst);
+    });
+    OTHER_THREADS_MAY_CALL_BACK.wait();
+    goroutine_started();
+    lock_for_a_callback();
+    coroswitch(new_coro_created(None, |_| f()));
+    unlock_after_a_callback();
+    goroutine_finished();
+}
+
+fn new_coro_created(created: Option<Created>, f: impl FnOnce(&'static Coro) + Send + 'static) -> &'static Coro {
     let c: &'static Coro = Box::leak(Box::new(Coro { ctx: AtomicPtr::new(std::ptr::null_mut()), gp: AtomicPtr::new(std::ptr::null_mut()), own: AtomicPtr::new(std::ptr::null_mut()), exited: AtomicBool::new(false), created_locked: thread_and_locks() }));
     let bubble = crate::bubble::current();
     if let Some(b) = bubble {
@@ -1330,13 +1369,12 @@ pub fn new_coro(f: impl FnOnce(&'static Coro) + Send + 'static) -> &'static Coro
     });
     let gp = Box::into_raw(Box::new(G { ctx, local: Local::new(), woken: false, idle: Cell::new(None), locked_to: Cell::new(std::ptr::null()) }));
     let starter = local();
-    let created = Created { by: StartedBy::Pull, in_goroutine: starter.id.get() };
     let mut g = lock();
     g.last_id += 1;
     unsafe {
         (*gp).local.bubble.set(bubble);
         (*gp).local.labels.set(starter.labels.get());
-        (*gp).local.created.set(Some(created));
+        (*gp).local.created.set(created);
         (*gp).local.id.set(g.last_id);
     }
     drop(g);

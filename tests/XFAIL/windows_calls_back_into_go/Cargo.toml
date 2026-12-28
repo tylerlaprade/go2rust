@@ -1,0 +1,31 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/go2rust_stdlib_stubs",
+    "vendor/go2rust_tests_xfail_windows_calls_back_into_go_system",
+    "vendor/internal_bytealg",
+    "vendor/internal_stringslite",
+    "vendor/math_bits",
+    "vendor/time",
+]
+
+[package]
+name = "windows_calls_back_into_go"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "windows_calls_back_into_go"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
+go2rust_tests_xfail_windows_calls_back_into_go_system = { path = "vendor/go2rust_tests_xfail_windows_calls_back_into_go_system" }
+internal_bytealg = { path = "vendor/internal_bytealg" }
+internal_stringslite = { path = "vendor/internal_stringslite" }
+math_bits = { path = "vendor/math_bits" }
+time = { path = "vendor/time" }

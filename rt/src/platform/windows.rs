@@ -13,13 +13,14 @@ use windows_sys::Win32::System::Memory::{VirtualAlloc, MEM_RESERVE, PAGE_READWRI
 use windows_sys::Win32::System::SystemServices::IMAGE_TLS_DIRECTORY64;
 use windows_sys::Win32::System::Threading::*;
 
+pub(crate) mod callbacks;
 mod faults;
 pub(crate) use faults::{exit_at_once, Fault, FaultStack, nil_pointer_signal};
 mod stack;
 pub use stack::LEFT_FOR_AN_OVERFLOW;
 pub(crate) use stack::{address_space, close, commit, deepest, gort_switch, guard, open, page, prepare};
 mod threads;
-pub(crate) use threads::{push_running_stacks, set_stack_top, thread_registered, thread_unregistered};
+pub(crate) use threads::{is_registered, push_running_stacks, set_stack_top, thread_registered, thread_unregistered};
 pub(crate) mod walk;
 
 pub const GOOS: &str = "windows";
