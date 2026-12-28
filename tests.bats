@@ -9826,6 +9826,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/builtin_operands_from_one_call"
 }
 
+@test "XFAIL: builtin_print_floats_halfway" {
+    run_xfail_test "tests/XFAIL/builtin_print_floats_halfway"
+}
+
 @test "XFAIL: call_stacks_report_go_positions" {
     run_xfail_test "tests/XFAIL/call_stacks_report_go_positions"
 }
