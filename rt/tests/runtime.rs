@@ -1832,6 +1832,8 @@ fn main() {
         #[cfg(windows)]
         ("crashes_in_libraries_are_reported_on_every_stack", windows::crashes_in_libraries_are_reported_on_every_stack),
         #[cfg(windows)]
+        ("a_library_may_go_on_after_an_illegal_instruction_on_arm", windows::a_library_may_go_on_after_an_illegal_instruction_on_arm),
+        #[cfg(windows)]
         ("a_call_to_nowhere_is_reported", windows::a_call_to_nowhere_is_reported),
         #[cfg(windows)]
         ("faults_are_recovered_under_windows_own_code", windows::faults_are_recovered_under_windows_own_code),
