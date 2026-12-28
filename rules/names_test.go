@@ -261,8 +261,8 @@ func f() (n int) {
 		source string
 		want   []string
 	}{
-		{"package p\n" + function, []string{"let n:", "let mut n__: isize = 5", "defer_returning(n, "}},
-		{"package p\nconst n = 3\n" + function, []string{"let n__:", "let mut n_inner_: isize = 5", "defer_returning(n__, "}},
+		{"package p\n" + function, []string{"let n:", "let n__: isize = 5", "defer_returning(n, "}},
+		{"package p\nconst n = 3\n" + function, []string{"let n__:", "let n_inner_: isize = 5", "defer_returning(n__, "}},
 	} {
 		rust := emitTypes(t, program.source)
 		for _, want := range program.want {
@@ -305,7 +305,7 @@ func (n N) NAME() {}
 type I interface { NAME() }
 func f(s S[int], n N, i I) { n.NAME(); i.NAME(); s.NAME++ }
 `, "NAME", name))
-		for _, want := range []string{"pub " + name + ": isize", "pub fn " + name + "(mut self)", "pub fn " + name + "(this_", "N::" + name + "(", "I::" + name + "(", "s." + name + " +=", "value " + name + "("} {
+		for _, want := range []string{"pub " + name + ": isize", "pub fn " + name + "(self)", "pub fn " + name + "(this_", "N::" + name + "(", "I::" + name + "(", "s." + name + " +=", "value " + name + "("} {
 			if !strings.Contains(rust, want) {
 				t.Errorf("missing %q for %s", want, name)
 			}
@@ -324,7 +324,7 @@ func TestLocalsKeepTypeAndCrateNames(t *testing.T) {
 func param(NAME int) int { return NAME }
 func local() int { NAME := 1; return NAME }
 `, "NAME", name))
-		for _, want := range []string{"param(mut " + name + ": isize)", "let mut " + name + ": isize", "return " + name + ";"} {
+		for _, want := range []string{"param(" + name + ": isize)", "let " + name + ": isize", "return " + name + ";"} {
 			if !strings.Contains(rust, want) {
 				t.Errorf("missing %q for %s", want, name)
 			}
@@ -335,7 +335,7 @@ func local() int { NAME := 1; return NAME }
 func TestLocalNameConflictsWithValues(t *testing.T) {
 	for _, name := range []string{"Ok", "Err", "Some", "None", "Variadic", "error", "copy_string", "nil", "defer_scope", "defer_returning", "try_defer_returning", "go_print", "defers", "main_go"} {
 		rust := emitTypes(t, "package p\nfunc f("+name+" int) int {return "+name+"}")
-		if !strings.Contains(rust, "mut "+name+"_: isize") {
+		if !strings.Contains(rust, "("+name+"_: isize") {
 			t.Errorf("unprotected value %s in %s", name, rust)
 		}
 	}
@@ -353,7 +353,7 @@ func f(Point, Alias, Number, Reader int) {
 	}
 }
 `)
-	for _, want := range []string{"mut Point: isize", "mut Alias: isize", "mut Number__: isize", "mut Reader__: isize", "(mut Pair, mut ID__): (isize, isize)"} {
+	for _, want := range []string{"(Point: isize", " Alias: isize", " Number__: isize", " Reader__: isize", "(Pair, ID__): (isize, isize)"} {
 		if !strings.Contains(rust, want) {
 			t.Errorf("missing %q in %s", want, rust)
 		}

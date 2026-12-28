@@ -178,7 +178,7 @@ func (e *Emitter) loopVar(x ast.Expr, tmp string, t types.Type) (string, ast.Exp
 	if !ok || !e.isOnStack(v) || !types.Identical(v.Type(), t) {
 		return tmp, x
 	}
-	return "mut " + e.localName(v), nil
+	return e.mut(v) + e.localName(v), nil
 }
 
 func rangeElems(t types.Type) (types.Type, types.Type) {
