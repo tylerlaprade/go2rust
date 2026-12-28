@@ -527,7 +527,7 @@ fn sorted(mut ms: Vec<Method>) -> &'static [Method] {
 /// literal, which has no package.
 fn type_name(name: &'static str, pkg_path: &str) -> &'static str {
     if pkg_path.is_empty() {
-        return "";
+        return if name == "error" { name } else { "" };
     }
     let head = name.find('[').unwrap_or(name.len());
     match name[..head].rfind('.') {
