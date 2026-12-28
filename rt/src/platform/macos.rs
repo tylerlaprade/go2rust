@@ -35,6 +35,10 @@ pub(crate) fn change_mask(how: c_int, to: &libc::sigset_t) -> libc::sigset_t {
 
 pub(crate) fn block_what_the_program_blocks() {}
 
+pub(crate) fn end_without_a_new_thread(_err: c_int) -> ! {
+    crate::panic::end_the_program("runtime: failed to create new OS thread\n", 1)
+}
+
 pub(crate) fn errno_of_this_thread() -> *mut c_int {
     unsafe { libc::__error() }
 }

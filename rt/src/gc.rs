@@ -753,6 +753,12 @@ pub use crate::platform::Thread;
 /// collector scans may hold the function but this.
 static STARTING: std::sync::Mutex<Vec<usize>> = std::sync::Mutex::new(Vec::new());
 
+static RUNNING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(1);
+
+pub(crate) fn running_threads() -> usize {
+    RUNNING.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 pub(crate) extern "C" fn start(arg: *mut c_void) -> *mut c_void {
     #[cfg(unix)]
     crate::platform::start_with_the_mask_at_start();
@@ -772,6 +778,7 @@ pub(crate) extern "C" fn start(arg: *mut c_void) -> *mut c_void {
             crate::platform::thread_registered(sb.mem_base.cast());
         }
     }
+    RUNNING.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     crate::platform::after_thread_locals_drop(end);
     THREAD_LOCALS.with(|r| r.set(root_thread_locals()));
     let f = if arg.is_null() { Box::new(Box::new(run_finalizers) as Box<dyn FnOnce() + Send>) } else { started(arg) };
@@ -786,6 +793,7 @@ this_thread! {
 }
 
 extern "C" fn end() {
+    RUNNING.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
     unsafe {
         if let Some(r) = THREAD_LOCALS.with(std::cell::Cell::take) {
             GC_remove_roots(r.start as *mut c_void, r.end as *mut c_void);
