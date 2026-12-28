@@ -127,7 +127,22 @@ func (e *Emitter) constExpr(x ast.Expr, tv types.TypeAndValue) string {
 			}
 		}
 	}
-	return e.constValue(tv.Value, t)
+	return e.constAs(x, tv.Value, t)
+}
+
+// constAs is the constant v of type t as x wrote it: a character, or its
+// value.
+func (e *Emitter) constAs(x ast.Expr, v constant.Value, t types.Type) string {
+	x = unparen(x)
+	if c, ok := x.(*ast.CallExpr); ok && e.facts.Types.Types[c.Fun].IsType() {
+		x = unparen(c.Args[0])
+	}
+	if lit, ok := x.(*ast.BasicLit); ok && lit.Kind == token.CHAR {
+		if b, ok := core(t).(*types.Basic); ok && !isTypeParam(t) && b.Info()&types.IsInteger != 0 {
+			return e.wrap(charLit(v, b), t)
+		}
+	}
+	return e.constValue(v, t)
 }
 
 // identExpr reads a name: a variable, a function as a value, nil.
@@ -238,12 +253,15 @@ func (e *Emitter) binary(x *ast.BinaryExpr) string {
 				r = e.convert(x.Y, xt)
 			}
 		}
-		return e.wrap("("+l+" "+x.Op.String()+" "+r+")", t)
+		if x.Op != token.LSS {
+			l = asOperand(l)
+		}
+		return e.wrap("("+l+" "+x.Op.String()+" "+asOperand(r)+")", t)
 	case token.SHL, token.SHR:
 		r, yt := e.shiftCount(x.Y)
 		return e.wrap(fmt.Sprintf("go_%s(%s, %s)", map[token.Token]string{token.SHL: "shl", token.SHR: "shr"}[x.Op], e.under(l, xt), e.under(r, yt)), t)
 	}
-	l, r = e.under(l, xt), e.under(r, yt)
+	l, r = e.under(l, xt), asOperand(e.under(r, yt))
 	var v string
 	switch x.Op {
 	case token.QUO, token.REM:
@@ -253,9 +271,19 @@ func (e *Emitter) binary(x *ast.BinaryExpr) string {
 	default:
 		// + - * & | ^ wrap on overflow, as Go's do: the generated crate
 		// turns overflow checks off. + on strings concatenates.
-		v = fmt.Sprintf("(%s %s %s)", l, x.Op, r)
+		v = fmt.Sprintf("(%s %s %s)", asOperand(l), x.Op, r)
 	}
 	return e.wrap(v, t)
+}
+
+// asOperand is an operand of an operator other than <: a character needs
+// no parentheses there, since as binds more tightly. Before <, Rust would
+// read the type's arguments.
+func asOperand(v string) string {
+	if isCharLit(v) {
+		return bare(v)
+	}
+	return v
 }
 
 func divide(op token.Token, l, r string) string {

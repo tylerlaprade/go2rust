@@ -73,7 +73,7 @@ impl Account {
         set!(
             a.History = get!(a.History).append(&[Entry {
                 Note: note,
-                Amount: (-amount),
+                Amount: -amount,
             }])
         );
         return nil();
