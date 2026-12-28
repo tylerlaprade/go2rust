@@ -718,21 +718,12 @@ func dynamicKey(m *types.Func) string {
 }
 
 // keyID is a method's name in its key, qualified by its package's path
-// when unexported, as go/types' Id is; package main's is "main", as
-// reflect prints it (a program has one).
+// when unexported, as go/types' Id is.
 func keyID(m *types.Func) string {
 	if m.Exported() || m.Pkg() == nil {
 		return m.Name()
 	}
-	return keyPkgPath(m.Pkg()) + "." + m.Name()
-}
-
-// keyPkgPath is a package's path in keys: "main" for package main.
-func keyPkgPath(p *types.Package) string {
-	if p.Name() == "main" {
-		return "main"
-	}
-	return p.Path()
+	return m.Pkg().Path() + "." + m.Name()
 }
 
 // keySig is a signature without names: (int, ...string) (int, error).
@@ -806,7 +797,7 @@ func keyType(t types.Type) string {
 	case *types.Named:
 		s := t.Obj().Name()
 		if t.Obj().Pkg() != nil {
-			s = keyPkgPath(t.Obj().Pkg()) + "." + s
+			s = t.Obj().Pkg().Path() + "." + s
 			if n := localTypeNumber(t.Obj()); n > 0 {
 				s += fmt.Sprintf("·%d", n)
 			}

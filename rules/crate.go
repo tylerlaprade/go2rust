@@ -15,7 +15,7 @@ const crateHeader = fileHeader + "#![allow(arithmetic_overflow, clippy::all, dea
 // the package initializer (imports first, then variables in Go's order,
 // then the init functions). It declares shapes, and shapesOf gives the
 // module that holds each other shape it names.
-func (e *Emitter) CrateRoot(mods []string, tables string, inits []*types.Initializer, imports []string, startPackages string, runtimeAdapter string, shapes []types.Type, shapesOf map[string]string) string {
+func (e *Emitter) CrateRoot(mods []string, filePaths map[string]string, tables string, inits []*types.Initializer, imports []string, startPackages string, runtimeAdapter string, shapes []types.Type, shapesOf map[string]string) string {
 	e.tmp = 0
 	var b strings.Builder
 	b.WriteString(crateHeader)
@@ -35,6 +35,9 @@ func (e *Emitter) CrateRoot(mods []string, tables string, inits []*types.Initial
 	sort.Strings(uses)
 	b.WriteString(strings.Join(uses, "") + "\n")
 	for _, m := range mods {
+		if path, ok := filePaths[m]; ok {
+			fmt.Fprintf(&b, "#[path = %q]\n", path)
+		}
 		fmt.Fprintf(&b, "mod %s;\npub use %s::*;\n", m, m)
 	}
 	if tables != "" {
@@ -86,24 +89,49 @@ func StartPackages(paths []string) string {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString(fileHeader + "pub fn start_packages() {\n")
+	b.WriteString(fileHeader + startPackagesFunction)
 	for _, path := range paths {
-		fmt.Fprintf(&b, "    %s::init();\n", CrateName(path))
+		b.WriteString(startPackage(path))
 	}
 	b.WriteString("}\n")
 	return b.String()
 }
 
-func ProgramEntry(goVersion string, godebug []string) string {
-	settings := ""
-	if goVersion != "" {
-		settings = "    gort::godebug::defaults_of_go(" + rustStrLit(goVersion) + ")"
-		for _, setting := range godebug {
-			settings += ".with(" + rustStrLit(setting) + ")"
+func StartTestedPackages(paths []string) string {
+	var b strings.Builder
+	b.WriteString(fileHeader + "use gort::prelude::*;\n\n" + startPackagesFunction)
+	for _, path := range paths {
+		b.WriteString(startPackage(path))
+		if path == "testing" {
+			fmt.Fprintf(&b, "    %s::testBinary().store(GoString::lit(\"1\"));\n", CrateName(path))
 		}
-		settings += ";\n"
 	}
-	return "\nfn main() {\n" + settings + "    gort::run_main(init, main_go)\n}\n"
+	b.WriteString("}\n")
+	return b.String()
+}
+
+const startPackagesFunction = "pub fn start_packages() {\n"
+
+func startPackage(path string) string { return fmt.Sprintf("    %s::init();\n", CrateName(path)) }
+
+func ProgramEntry(goVersion string, godebug []string) string {
+	return "\nfn main() {\n" + godebugSettings(goVersion, godebug) + "    gort::run_main(init, main_go)\n}\n"
+}
+
+func TestProgramEntry(goVersion string, godebug []string) string {
+	cpu := fmt.Sprintf("            #[cfg(target_arch = \"x86_64\")]\n            %s::Initialize(GoString::lit(\"\"));\n", CrateName("internal/cpu"))
+	return "\nfn main() {\n" + godebugSettings(goVersion, godebug) + "    gort::run_main(\n        || {\n" + cpu + "            init();\n        },\n        main_go,\n    )\n}\n"
+}
+
+func godebugSettings(goVersion string, godebug []string) string {
+	if goVersion == "" {
+		return ""
+	}
+	settings := "    gort::godebug::defaults_of_go(" + rustStrLit(goVersion) + ")"
+	for _, setting := range godebug {
+		settings += ".with(" + rustStrLit(setting) + ")"
+	}
+	return settings + ";\n"
 }
 
 func (e *Emitter) initializerName(in *types.Initializer) string {

@@ -27,18 +27,28 @@ fn head(as_compiled: &str, whole: u64, current: bool) -> Vec<u8> {
     head
 }
 
-fn file_name(input: TokenStream) -> Literal {
-    let mut tokens = input.into_iter();
-    match (tokens.next(), tokens.next()) {
-        (Some(TokenTree::Literal(name)), None) => name,
-        (Some(TokenTree::Group(group)), None) => file_name(group.stream()),
-        _ => panic!("checked_table! takes the name of one table of Go lines"),
+fn file_names(input: TokenStream) -> (Literal, Option<Literal>) {
+    let mut tokens = input.into_iter().map(literal);
+    match (tokens.next(), tokens.next(), tokens.next()) {
+        (Some(table), rust, None) => (table, rust),
+        _ => panic!("checked_table! takes the name of one table of Go lines, and its Rust file's when that is in another folder"),
+    }
+}
+
+fn literal(token: TokenTree) -> Literal {
+    match token {
+        TokenTree::Literal(name) => name,
+        TokenTree::Group(group) => literal(group.stream().into_iter().next().expect("a file's name")),
+        TokenTree::Ident(_) | TokenTree::Punct(_) => panic!("checked_table! takes the names of files"),
     }
 }
 
 fn beside(name: &Literal) -> Option<PathBuf> {
-    let file = name.to_string();
-    Some(name.span().local_file()?.with_file_name(file.trim_matches('"')))
+    Some(name.span().local_file()?.with_file_name(written(name)))
+}
+
+fn written(name: &Literal) -> String {
+    name.to_string().trim_matches('"').to_string()
 }
 
 fn read(path: &Path) -> Vec<u8> {
@@ -47,11 +57,12 @@ fn read(path: &Path) -> Vec<u8> {
 
 #[proc_macro]
 pub fn checked_table(input: TokenStream) -> TokenStream {
-    let name = file_name(input);
+    let (name, elsewhere) = file_names(input);
     let table = beside(&name).unwrap_or_else(|| panic!("{name}: the compiler gives no path for the file that names it"));
-    let rust = table.with_extension("rs");
+    let rust = elsewhere.as_ref().and_then(beside).unwrap_or_else(|| table.with_extension("rs"));
     let current = describes(&read(&table), &read(&rust));
-    let as_compiled = Path::new(&name.span().file()).with_file_name(rust.file_name().unwrap_or_default());
+    let below = elsewhere.as_ref().map_or_else(|| Path::new(&written(&name)).with_extension("rs"), |rust| PathBuf::from(written(rust)));
+    let as_compiled = Path::new(&name.span().file()).with_file_name(below);
     let head = Literal::byte_string(&head(&key::as_compiled(&as_compiled), whole::whole(&std::env::current_dir().unwrap_or_default().join(&rust)), current));
     let kept = if current { "" } else { ".split_at(0).0" };
     format!("[{head} as &[u8], (include_bytes!({name}) as &[u8]){kept}]").parse().expect("Rust tokens")
