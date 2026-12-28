@@ -232,7 +232,6 @@ impl Parser {
             }))
             .to::<Node>();
         }
-        unreachable!("go2rust: missing return")
     }
 
     pub fn operand(mut p: Ptr<Parser>) -> (Node, error) {
@@ -277,7 +276,6 @@ impl Parser {
                 );
             }
         }
-        unreachable!("go2rust: missing return")
     }
 }
 

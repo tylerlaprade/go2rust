@@ -3643,6 +3643,10 @@ run_xfail_test() {
     run_test "tests/functions_multiple_return"
 }
 
+@test "functions_that_end_without_a_return" {
+    run_test "tests/functions_that_end_without_a_return"
+}
+
 @test "generic_any_method_value_copy" {
     run_test "tests/generic_any_method_value_copy"
 }

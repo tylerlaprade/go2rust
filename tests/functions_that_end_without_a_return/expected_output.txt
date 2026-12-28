@@ -1,0 +1,17 @@
+56
+5 <nil>
+10 too far
+row 1
+large half is 25 small
+positive nothing string caught not positive
+sign zero other
+-1 1 caught zero
+one two two many
+got 4
+quit
+closed
+3 2
+5 -100
+bb true
+0 false
+96
