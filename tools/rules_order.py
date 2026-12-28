@@ -139,6 +139,12 @@ ONE_OPERAND = [
     "r = &node{{n: {X}, s: np.s}}",
     "r = [3]int{{2: {X}, 0: st.n}}",
     "r = st.next == nil && {X} > 0",
+    "r = named(func() (x, y int) {{ set := func(k int) int {{ x += 20; y += 30; return k }}; x, y = 3, 4; return x, set({X}) }})",
+    "r = named(func() (x, y int) {{ set := func(k int) int {{ x += 20; y += 30; return k }}; x, y = 3, 4; return set({X}), y }})",
+    "r = named(func() (x, y int) {{ set := func(k int) int {{ x += 20; y += 30; return k }}; x, y = 3, 4; return y, set({X}) + x }})",
+    "r = named(func() (x, y int) {{ defer two(1, 2); set := func(k int) int {{ x += 20; y += 30; return k }}; x, y = 3, 4; return x, set({X}) }})",
+    "r = named(func() (x, y int) {{ defer two(1, 2); set := func(k int) int {{ x += 20; y += 30; return k }}; x, y = 3, 4; return set({X}), y }})",
+    "r = named(func() (x, y int) {{ defer two(1, 2); set := func(k int) int {{ x += 20; y += 30; return k }}; x, y = 3, 4; return y, set({X}) + x }})",
 ]
 TWO_OPERANDS = [
     "r = {X} + {Y}",
