@@ -61,7 +61,7 @@ pub(crate) fn init_defaults_() {
     });
 }
 
-pub fn parse(mut text: GoString) -> (Settings, error) {
+pub fn parse(text: GoString) -> (Settings, error) {
     let settings: Ptr<Settings> = Ptr::new_zero();
     let err: Ptr<error> = Ptr::new_zero();
     defer_scope(|defers| {
@@ -87,14 +87,14 @@ pub fn parse(mut text: GoString) -> (Settings, error) {
             if raw == GoString::lit("") {
                 continue;
             }
-            let (mut key, mut value, mut found): (GoString, GoString, bool) =
+            let (key, value, found): (GoString, GoString, bool) =
                 strings::Cut(raw, GoString::lit("="));
             if !found {
                 err.store(errNoValue().load());
                 return;
             }
             {
-                let mut err__: error =
+                let err__: error =
                     Settings::set(settings, strings::TrimSpace(key), strings::TrimSpace(value));
                 if !err__.is_nil() {
                     err.store(err__);
@@ -109,7 +109,7 @@ pub fn parse(mut text: GoString) -> (Settings, error) {
 }
 
 impl Settings {
-    pub fn set(mut s: Ptr<Settings>, mut key: GoString, mut value: GoString) -> error {
+    pub fn set(s: Ptr<Settings>, key: GoString, value: GoString) -> error {
         let mut err: error = nil();
         {
             let tag1 = strings::ToLower(key);
@@ -149,15 +149,15 @@ impl Settings {
     }
 }
 
-pub fn mustParse(mut text: GoString) -> Settings {
-    let (mut settings, mut err): (Settings, error) = parse(text);
+pub fn mustParse(text: GoString) -> Settings {
+    let (settings, err): (Settings, error) = parse(text);
     if !err.is_nil() {
         go_panic(err.to_any());
     }
     return settings;
 }
 
-pub fn r#try(mut text: GoString) {
+pub fn r#try(text: GoString) {
     let recover_frame = gort::panic::deferred_frame_of("main.try", self::r#try);
     defer_scope(|defers| {
         {
@@ -183,7 +183,7 @@ pub fn main_go() {
     r#try(GoString::lit("port = 70000"));
     r#try(GoString::lit("host = x\nport = many"));
     r#try(GoString::lit("color = red"));
-    let (_, mut err): (_, error) = parse(GoString::lit("host = x\nnonsense"));
+    let (_, err): (_, error) = parse(GoString::lit("host = x\nnonsense"));
     let r#where: Ptr<LineError> = Ptr::new_zero();
     fmt::Println(args![
         errors::Is(err, errNoValue().load()),

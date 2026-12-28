@@ -79,7 +79,7 @@ pub struct Rectangle {
 }
 
 impl Rectangle {
-    pub fn Width(mut self) -> f64 {
+    pub fn Width(self) -> f64 {
         return self.Max.X - self.Min.X;
     }
 }
@@ -109,7 +109,7 @@ pub struct Square {
     pub Label: GoString,
 }
 
-pub fn NewSquare(mut label: GoString, mut side: f64) -> Ptr<Square> {
+pub fn NewSquare(label: GoString, side: f64) -> Ptr<Square> {
     return Ptr::new(Square {
         Rectangle: Rectangle {
             Max: Point { X: side, Y: side },
@@ -120,7 +120,7 @@ pub fn NewSquare(mut label: GoString, mut side: f64) -> Ptr<Square> {
 }
 
 impl Square {
-    pub fn String(mut s: Ptr<Square>) -> GoString {
+    pub fn String(s: Ptr<Square>) -> GoString {
         return GoString::lit("square ") + get!(s.Label);
     }
 }
@@ -158,12 +158,12 @@ pub fn describe(mut shape: Shape) -> GoString {
     unreachable!("go2rust: missing return")
 }
 
-pub fn largest(Variadic(mut shapes): Variadic<Shape>) -> (Shape, f64) {
+pub fn largest(Variadic(shapes): Variadic<Shape>) -> (Shape, f64) {
     let mut best: Shape = nil();
     let mut area: f64 = 0.0;
-    for (_, mut s) in shapes.range() {
+    for (_, s) in shapes.range() {
         {
-            let mut a: f64 = Shape::Area(&s);
+            let a: f64 = Shape::Area(&s);
             if a > area {
                 (best, area) = (s, a);
             }
@@ -173,8 +173,8 @@ pub fn largest(Variadic(mut shapes): Variadic<Shape>) -> (Shape, f64) {
 }
 
 pub fn main_go() {
-    let mut square: Ptr<Square> = NewSquare(GoString::lit("B"), 2.0);
-    let mut shapes: gort::Slice<Shape> = gort::Slice::from(vec![
+    let square: Ptr<Square> = NewSquare(GoString::lit("B"), 2.0);
+    let shapes: gort::Slice<Shape> = gort::Slice::from(vec![
         Iface::new(Circle {
             Center: Point { X: 1.0, Y: 1.0 },
             Radius: 1.5,
@@ -190,23 +190,23 @@ pub fn main_go() {
     Square::Scale(square, 1.5);
     sort::Slice(
         Iface::new(shapes),
-        gort::func!(move |mut i: isize, mut j: isize| -> bool {
+        gort::func!(move |i: isize, j: isize| -> bool {
             return Shape::Area(&get!(shapes[i])) < Shape::Area(&get!(shapes[j]));
         }),
     );
-    for (_, mut s) in shapes.range() {
+    for (_, s) in shapes.range() {
         fmt::Printf(
             GoString::lit("%6.2f %6.2f  %s\n"),
             args![Shape::Area(&s), Shape::Perimeter(&s), describe(s)],
         );
     }
-    let (mut best, mut area): (Shape, f64) = largest(Variadic(shapes));
+    let (best, area): (Shape, f64) = largest(Variadic(shapes));
     fmt::Printf(
         GoString::lit("largest: %v (%.2f)\n"),
         variadic![best.to_any(), Iface::new(area)],
     );
     {
-        let (_, mut ok): (_, bool) = {
+        let (_, ok): (_, bool) = {
             let (r, ok3) = best.assert_iface_ok(<fmt::Stringer as GoType>::go_type());
             (r.to::<fmt::Stringer>(), ok3)
         };

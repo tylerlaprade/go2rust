@@ -40,7 +40,7 @@ pub struct Stats {
 }
 
 impl Stats {
-    pub fn record(mut s: Ptr<Stats>, mut err: error) {
+    pub fn record(s: Ptr<Stats>, err: error) {
         defer_scope(|defers| {
             sync::Mutex::Lock(addr!(s.mu));
             {
@@ -57,7 +57,7 @@ impl Stats {
     }
 }
 
-pub fn halve(mut n: isize) -> (isize, error) {
+pub fn halve(n: isize) -> (isize, error) {
     if go_rem(n, 2) != 0 {
         return (
             0,
@@ -72,10 +72,10 @@ pub fn halve(mut n: isize) -> (isize, error) {
 
 /// worker halves inputs until jobs is closed or ctx is done.
 pub fn worker(
-    mut ctx: context::Context,
-    mut jobs: RecvChan<Job>,
-    mut results: SendChan<Result>,
-    mut stats: Ptr<Stats>,
+    ctx: context::Context,
+    jobs: RecvChan<Job>,
+    results: SendChan<Result>,
+    stats: Ptr<Stats>,
 ) {
     {
         loop {
@@ -113,7 +113,7 @@ pub fn run(
     let result0_ = Ptr::<gort::Slice<Result>>::new_zero();
     let result1_ = Ptr::<Ptr<Stats>>::new_zero();
     defer_scope(|defers| {
-        let (mut ctx, mut cancel): (context::Context, context::CancelFunc) =
+        let (ctx, cancel): (context::Context, context::CancelFunc) =
             context::WithTimeout(context::Background(), time::Minute);
         {
             let f1 = cancel.0;
@@ -183,7 +183,7 @@ pub fn run(
 }
 
 pub fn main_go() {
-    let (mut results, mut stats): (gort::Slice<Result>, Ptr<Stats>) =
+    let (results, stats): (gort::Slice<Result>, Ptr<Stats>) =
         run(gort::Slice::from(vec![4isize, 7, 10, 3, 0]), 3);
     for (_, mut r) in results.range() {
         if errors::Is(r.Err, errOdd().load()) {

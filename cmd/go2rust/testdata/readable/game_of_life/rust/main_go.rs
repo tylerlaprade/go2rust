@@ -38,7 +38,7 @@ pub(crate) fn init_conway_() {
 }
 
 impl Rule {
-    pub fn Next(mut self, mut alive: Cell, mut neighbors: isize) -> Cell {
+    pub fn Next(self, alive: Cell, neighbors: isize) -> Cell {
         let mut mask: u16 = self.Born;
         if alive.0 {
             mask = self.Survives;
@@ -47,10 +47,10 @@ impl Rule {
     }
 }
 
-pub fn Parse(Variadic(mut rows): Variadic<GoString>) -> Grid {
+pub fn Parse(Variadic(rows): Variadic<GoString>) -> Grid {
     let mut g: Grid = <Grid as Zero>::zero();
-    for (mut y, mut row) in rows.range() {
-        for (mut x, _) in row.runes() {
+    for (y, row) in rows.range() {
+        for (x, _) in row.runes() {
             g.0[go_index(y, 6)][go_index(x, 8)] = Cell(get!(row[x]) == b'#');
         }
     }
@@ -59,7 +59,7 @@ pub fn Parse(Variadic(mut rows): Variadic<GoString>) -> Grid {
 
 impl Grid {
     /// Neighbors counts the live cells around x, y. The grid wraps at its edges.
-    pub fn Neighbors(mut g: Ptr<Grid>, mut x: isize, mut y: isize) -> isize {
+    pub fn Neighbors(g: Ptr<Grid>, x: isize, y: isize) -> isize {
         let mut count: isize = 0;
         {
             let mut dy: isize = -1;
@@ -93,9 +93,9 @@ impl Grid {
 impl Grid {
     pub fn Step(mut g: Ptr<Grid>, mut rule: Rule) -> Grid {
         let mut next: Grid = <Grid as Zero>::zero();
-        for mut y in 0..6isize {
-            for mut x in 0..8isize {
-                let mut neighbors1: isize = Grid::Neighbors(g, x, y);
+        for y in 0..6isize {
+            for x in 0..8isize {
+                let neighbors1: isize = Grid::Neighbors(g, x, y);
                 next.0[go_index(y, 6)][go_index(x, 8)] =
                     Rule::Next(rule, get!(g.0[y][x]), neighbors1);
             }
@@ -108,9 +108,9 @@ impl Grid {
     pub fn String(mut self) -> GoString {
         let b: Ptr<strings::Builder> = Ptr::new_zero();
         for (k1, v2) in self.0.into_iter().enumerate() {
-            let mut row: [Cell; 8] = v2;
+            let row: [Cell; 8] = v2;
             for (k3, v4) in row.into_iter().enumerate() {
-                let mut cell: Cell = v4;
+                let cell: Cell = v4;
                 if cell.0 {
                     strings::Builder::WriteByte(b, b'#');
                 } else {
@@ -148,17 +148,17 @@ impl Grid {
     }
 }
 
-pub fn period(mut start: Grid, mut limit: isize) -> (isize, isize) {
-    let mut first: isize = 0;
-    let mut length: isize = 0;
-    let mut seen: gort::Map<Grid, isize> = gort::Map::<Grid, isize>::new();
+pub fn period(start: Grid, limit: isize) -> (isize, isize) {
+    let first: isize = 0;
+    let length: isize = 0;
+    let seen: gort::Map<Grid, isize> = gort::Map::<Grid, isize>::new();
     {
         let (mut turn, v1): (isize, _) = (0, start);
         let grid: Ptr<Grid> = Ptr::new(v1);
         let mut grid = grid;
         while turn < limit {
             {
-                let (mut earlier, mut ok): (isize, bool) = seen.get_ok(&grid.load());
+                let (earlier, ok): (isize, bool) = seen.get_ok(&grid.load());
                 if ok {
                     return (earlier, turn - earlier);
                 }
@@ -173,7 +173,7 @@ pub fn period(mut start: Grid, mut limit: isize) -> (isize, isize) {
 }
 
 pub fn main_go() {
-    let mut glider: Grid = Parse(variadic![
+    let glider: Grid = Parse(variadic![
         GoString::lit(".#"),
         GoString::lit("..#"),
         GoString::lit("###")

@@ -18,7 +18,7 @@ pub const Tool: Kind = Kind(1);
 pub const Supply: Kind = Kind(2);
 impl Kind {
     #[inline]
-    pub fn String(mut self) -> GoString {
+    pub fn String(self) -> GoString {
         return [
             GoString::lit("hardware"),
             GoString::lit("tool"),
@@ -53,7 +53,7 @@ pub struct Line {
 
 impl Line {
     #[inline]
-    pub fn Value(mut self) -> isize {
+    pub fn Value(self) -> isize {
         return self.Item.Price * self.Quantity;
     }
 }
@@ -68,7 +68,7 @@ pub struct ShortageError {
 
 impl ShortageError {
     #[inline]
-    pub fn Error(mut e: Ptr<ShortageError>) -> GoString {
+    pub fn Error(e: Ptr<ShortageError>) -> GoString {
         return fmt::Sprintf(
             GoString::lit("%s: have %d, want %d"),
             args![get!(e.SKU), get!(e.Have), get!(e.Want)],
@@ -78,7 +78,7 @@ impl ShortageError {
 
 impl ShortageError {
     #[inline]
-    pub fn Missing(mut e: Ptr<ShortageError>) -> isize {
+    pub fn Missing(e: Ptr<ShortageError>) -> isize {
         return get!(e.Want) - get!(e.Have);
     }
 }
@@ -95,19 +95,19 @@ pub struct Store {
 pub struct Option(pub gort::Func<dyn Fn(Ptr<Store>) + Send + Sync>);
 
 #[inline]
-pub fn LowAt(mut n: isize) -> Option {
-    return Option(gort::func!(move |mut s: Ptr<Store>| -> () {
+pub fn LowAt(n: isize) -> Option {
+    return Option(gort::func!(move |s: Ptr<Store>| -> () {
         set!(s.lowAt = n);
     }));
 }
 
 #[inline]
-pub fn New(Variadic(mut options): Variadic<Option>) -> Ptr<Store> {
-    let mut s: Ptr<Store> = Ptr::new(Store {
+pub fn New(Variadic(options): Variadic<Option>) -> Ptr<Store> {
+    let s: Ptr<Store> = Ptr::new(Store {
         lines: gort::Map::<GoString, Ptr<Line>>::new(),
         ..Zero::zero()
     });
-    for (_, mut option) in options.range() {
+    for (_, option) in options.range() {
         option.0.get()(s);
     }
     return s;
@@ -115,9 +115,9 @@ pub fn New(Variadic(mut options): Variadic<Option>) -> Ptr<Store> {
 
 impl Store {
     #[inline]
-    pub fn Add(mut s: Ptr<Store>, mut item: Item, mut quantity: isize) {
+    pub fn Add(s: Ptr<Store>, item: Item, quantity: isize) {
         {
-            let (mut line, mut ok): (Ptr<Line>, bool) = get!(s.lines).get_ok(&item.SKU);
+            let (line, ok): (Ptr<Line>, bool) = get!(s.lines).get_ok(&item.SKU);
             if ok {
                 set!(line.Quantity += quantity);
                 return;
@@ -134,8 +134,8 @@ impl Store {
 
 impl Store {
     #[inline]
-    pub fn Remove(mut s: Ptr<Store>, mut sku: GoString, mut quantity: isize) -> error {
-        let (mut line, mut ok): (Ptr<Line>, bool) = get!(s.lines).get_ok(&sku);
+    pub fn Remove(s: Ptr<Store>, sku: GoString, quantity: isize) -> error {
+        let (line, ok): (Ptr<Line>, bool) = get!(s.lines).get_ok(&sku);
         if !ok {
             return fmt::Errorf(
                 GoString::lit("remove %s: %w"),
@@ -159,15 +159,15 @@ impl Store {
 impl Store {
     /// Lines returns a copy of every line, ordered by SKU.
     #[inline]
-    pub fn Lines(mut s: Ptr<Store>) -> gort::Slice<Line> {
+    pub fn Lines(s: Ptr<Store>) -> gort::Slice<Line> {
         let lines: Ptr<gort::Slice<Line>> =
             Ptr::new(gort::Slice::<Line>::make(0, get!(s.lines).len()));
-        for (_, mut line) in get!(s.lines).range() {
+        for (_, line) in get!(s.lines).range() {
             lines.store(lines.load().append(&[line.load()]));
         }
         sort::Slice(
             Iface::new(lines.load()),
-            gort::func!(move |mut i: isize, mut j: isize| -> bool {
+            gort::func!(move |i: isize, j: isize| -> bool {
                 return get!(lines[i].Item.SKU) < get!(lines[j].Item.SKU);
             }),
         );
@@ -177,9 +177,9 @@ impl Store {
 
 impl Store {
     #[inline]
-    pub fn Low(mut s: Ptr<Store>) -> gort::Slice<GoString> {
+    pub fn Low(s: Ptr<Store>) -> gort::Slice<GoString> {
         let mut skus: gort::Slice<GoString> = nil();
-        for (_, mut line) in Store::Lines(s).range() {
+        for (_, line) in Store::Lines(s).range() {
             if line.Quantity < get!(s.lowAt) {
                 skus = skus.append(&[line.Item.SKU]);
             }
