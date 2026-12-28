@@ -96,7 +96,7 @@ func linkedPackage(symbol string) string {
 	return symbol[:slash+1+dot]
 }
 
-func packageKeys(roots []*packages.Package, target string, pushed map[string]string, source sourceReader) map[string]string {
+func packageKeys(roots []*packages.Package, target string, pushed map[string]string, kept map[string][]string, source sourceReader) map[string]string {
 	keys := map[string]string{}
 	packages.Visit(roots, nil, func(p *packages.Package) {
 		h := sha256.New()
@@ -118,6 +118,9 @@ func packageKeys(roots []*packages.Package, target string, pushed map[string]str
 				fmt.Fprintf(h, "pushed %s %s\n", declared, pushed[declared])
 			}
 		}
+		for _, name := range kept[p.PkgPath] {
+			fmt.Fprintf(h, "kept %s\n", name)
+		}
 		keys[p.PkgPath] = fmt.Sprintf("%x", h.Sum(nil))
 	})
 	return keys
@@ -128,7 +131,7 @@ func translatesImports(p *packages.Package) bool {
 }
 
 func (t *translator) crateKeys(roots []*packages.Package, pushed map[string]string, source sourceReader) map[string]string {
-	read := packageKeys(roots, t.target, pushed, source)
+	read := packageKeys(roots, t.target, pushed, t.kept, source)
 	keys := map[string]string{}
 	packages.Visit(roots, translatesImports, func(p *packages.Package) {
 		if rules.NativePackage(p.PkgPath) || len(goFiles(p)) == 0 {
