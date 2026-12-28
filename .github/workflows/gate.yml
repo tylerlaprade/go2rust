@@ -1,0 +1,87 @@
+name: Gate
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || (github.event_name == 'push' && github.sha) || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  BEFORE: ${{ github.event.before || github.event.pull_request.base.sha }}
+
+jobs:
+  everyday-programs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/rules-setup
+        id: setup
+      - name: Everyday programs stay right and gain nothing
+        continue-on-error: true
+        shell: bash
+        run: |
+          before=${BEFORE:-$(git merge-base HEAD origin/master)}
+          mkdir "$RUNNER_TEMP/judge"
+          git archive "$before" | tar -x -C "$RUNNER_TEMP/judge"
+          if [[ -d "$RUNNER_TEMP/judge/tools/gate" ]]; then
+            cd "$RUNNER_TEMP/judge"
+          fi
+          go run ./tools/gate -repo "$GITHUB_WORKSPACE" -commit "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" -against "$before" -shard ${{ matrix.part }}/4 | tee -a "$GITHUB_STEP_SUMMARY"
+
+  some-fixtures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/rules-setup
+        id: setup
+      - name: Fixtures that are right without a library stay without one
+        continue-on-error: true
+        shell: bash
+        run: |
+          before=${BEFORE:-$(git merge-base HEAD origin/master)}
+          commit=$(git rev-parse HEAD)
+          mkdir "$RUNNER_TEMP/judge"
+          git archive "$before" | tar -x -C "$RUNNER_TEMP/judge"
+          if [[ -d "$RUNNER_TEMP/judge/tools/gate" ]]; then
+            cd "$RUNNER_TEMP/judge"
+          fi
+          go run ./tools/gate -repo "$GITHUB_WORKSPACE" -commit "$commit" -against "$before" -fixtures -shard $((16#${commit:0:6} % 40))/40 | tee -a "$GITHUB_STEP_SUMMARY"
+
+  known-commits:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/rules-setup
+        id: setup
+      - name: The gate's own tests
+        run: go test ./tools/gate ./tools/program-size
+      - name: A changed gate still refuses and accepts the commits it must
+        shell: bash
+        run: |
+          before=${BEFORE:-$(git merge-base HEAD origin/master)}
+          if git diff --quiet "$before" HEAD -- tools/gate .github/workflows/gate.yml ':!tools/gate/programs'; then
+            echo "The gate is as it was."
+          else
+            go run ./tools/gate -verdicts tools/gate/verdicts.tsv | tee -a "$GITHUB_STEP_SUMMARY"
+          fi

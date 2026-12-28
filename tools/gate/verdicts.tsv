@@ -1,0 +1,7 @@
+958a0a46d	refuse	handwritten/1hello	hello world went from 31 tokens to 4,869
+ebbd99886	refuse	handwritten/1hello	hello world gained 746 tokens
+40819d871	refuse	handwritten/1hello	hello world gained 368 tokens
+c0c623b6f	refuse	inventory	every small function of a package gained #[inline]
+8262a505c	accept	inventory,gobyexample/pointers	nil pointers are dereferenced where Go does it
+9609174f2	accept	inventory,gobyexample/goroutines	a locked goroutine keeps its thread
+48b86210e	accept	inventory,gobyexample/json	reflect knows the package of an unexported name

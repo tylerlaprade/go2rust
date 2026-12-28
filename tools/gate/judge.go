@@ -1,0 +1,294 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+)
+
+type verdict struct {
+	commit, against string
+	rows            []row
+	problems        []string
+	took            []string
+}
+
+type row struct {
+	name        string
+	behavior    string
+	complaint   string
+	before, now size
+	measured    bool
+}
+
+type side struct {
+	compiled compiled
+	size     size
+	broken   error
+}
+
+func (v verdict) refusal() error {
+	if len(v.problems) == 0 {
+		return nil
+	}
+	return errors.New("refused:\n" + strings.Join(v.problems, "\n"))
+}
+
+func (g *gate) judge(commit, against string, chosen selection) (verdict, error) {
+	v := verdict{commit: commit, against: against}
+	started := time.Now()
+	step := func(what string) {
+		v.took = append(v.took, fmt.Sprintf("%s %s", what, time.Since(started).Round(time.Second)))
+		started = time.Now()
+	}
+	var err error
+	if v.problems, err = g.mixedCommits(against, commit); err != nil {
+		return v, err
+	}
+	before, err := g.translatorAt(against, "before")
+	if err != nil {
+		return v, err
+	}
+	now, err := g.translatorAt(commit, "now")
+	if err != nil {
+		return v, err
+	}
+	step("building both translators")
+	all, problems, err := everydayOf(g.source, before.source, now.source)
+	if err != nil {
+		return v, err
+	}
+	v.problems = append(v.problems, problems...)
+	if all, err = chosen.of(all); err != nil {
+		return v, err
+	}
+	failedBefore, failedNow := g.translateAll(before, all), g.translateAll(now, all)
+	step("translating")
+	inGo, err := g.buildAllGo(all)
+	if err != nil {
+		return v, err
+	}
+	step("building and running Go")
+	for i, p := range all {
+		r, problems, err := g.judgeProgram(before, now, p, &inGo[i], failedBefore[p.name], failedNow[p.name])
+		if err != nil {
+			return v, fmt.Errorf("%s: %w", p.name, err)
+		}
+		if failedBefore[p.name] == nil && failedNow[p.name] == nil {
+			left, err := strayed(before, now, p)
+			if err != nil {
+				return v, fmt.Errorf("%s: %w", p.name, err)
+			}
+			problems = append(problems, left...)
+		}
+		v.rows = append(v.rows, r)
+		for _, problem := range problems {
+			v.problems = append(v.problems, p.name+": "+problem)
+		}
+	}
+	step("building, running and measuring Rust")
+	return v, nil
+}
+
+func (g *gate) buildAllGo(all []program) ([]golang, error) {
+	built, failed := make([]golang, len(all)), make([]error, len(all))
+	var group sync.WaitGroup
+	free := make(chan struct{}, max(1, runtime.NumCPU()/2))
+	for i, p := range all {
+		group.Go(func() {
+			free <- struct{}{}
+			defer func() { <-free }()
+			built[i], failed[i] = g.buildGo(p)
+		})
+	}
+	group.Wait()
+	return built, errors.Join(failed...)
+}
+
+func (g *gate) build(t *translator, p program, profile string, failed error) (side, error) {
+	if failed != nil {
+		return side{broken: failed}, nil
+	}
+	c, err := g.compile(t, p, profile)
+	var doesNotCompile *rejected
+	if errors.As(err, &doesNotCompile) {
+		return side{broken: err}, nil
+	}
+	if err != nil {
+		return side{}, err
+	}
+	s, err := g.measure(t, p, c)
+	return side{compiled: c, size: s}, err
+}
+
+func (g *gate) judgeProgram(before, now *translator, p program, inGo *golang, failedBefore, failedNow error) (row, []string, error) {
+	r := row{name: p.name}
+	is, err := g.build(now, p, "dev", failedNow)
+	if err != nil {
+		return r, nil, err
+	}
+	defer func() {
+		if is.compiled.program != "" {
+			os.Remove(is.compiled.program)
+		}
+	}()
+	wrong := ""
+	if is.broken != nil {
+		wrong = is.broken.Error()
+	} else if wrong, err = inGo.wrong(is.compiled.program); err != nil {
+		return r, nil, err
+	}
+	r.behavior = map[bool]string{true: "varies", false: "right"}[inGo.varies]
+	if inGo.varies && inGo.finishes {
+		r.behavior = "varies, finishes like Go"
+	}
+	if wrong != "" {
+		r.behavior, r.complaint = "wrong", wrong
+	}
+	was, err := g.build(before, p, "check", failedBefore)
+	if err != nil {
+		return r, nil, err
+	}
+	var grown []growth
+	if is.broken == nil && was.broken == nil {
+		r.before, r.now, r.measured = was.size, is.size, true
+		grown = is.size.growthFrom(was.size)
+	}
+	if wrong == "" && len(grown) == 0 {
+		return r, nil, nil
+	}
+	rightBefore, err := g.wasRight(before, p, inGo, was)
+	if err != nil {
+		return r, nil, err
+	}
+	switch {
+	case wrong != "" && rightBefore:
+		return r, []string{"it was right and is wrong now: " + wrong}, nil
+	case wrong != "":
+		r.behavior = "wrong, as before"
+	case !rightBefore:
+		r.behavior += ", was wrong"
+		return r, nil, nil
+	}
+	var problems []string
+	for _, g := range grown {
+		problems = append(problems, g.String())
+	}
+	return r, problems, nil
+}
+
+func (g *gate) wasRight(before *translator, p program, inGo *golang, was side) (bool, error) {
+	if was.broken != nil {
+		return false, nil
+	}
+	built, err := g.compile(before, p, "dev")
+	if err != nil {
+		return false, err
+	}
+	defer os.Remove(built.program)
+	wrong, err := inGo.wrong(built.program)
+	return wrong == "", err
+}
+
+var (
+	judges      = []string{"tools/gate/", ".github/workflows/gate.yml"}
+	translators = []string{"cmd/go2rust/", "rules/", "facts/", "order/", "rt/"}
+)
+
+func touches(changed, places []string) bool {
+	return slices.ContainsFunc(changed, func(file string) bool {
+		return !strings.HasPrefix(file, everydayPrograms+"/") && slices.ContainsFunc(places, func(place string) bool { return strings.HasPrefix(file, place) })
+	})
+}
+
+func (g *gate) mixedCommits(against, commit string) ([]string, error) {
+	commits, err := g.git("rev-list", "--no-merges", against+".."+commit)
+	if err != nil {
+		return nil, err
+	}
+	var problems []string
+	for _, one := range strings.Fields(commits) {
+		changed, err := g.git("diff-tree", "--no-commit-id", "--name-only", "--root", "-r", one)
+		if err != nil {
+			return nil, err
+		}
+		if files := strings.Fields(changed); touches(files, judges) && touches(files, translators) {
+			problems = append(problems, one+" changes both the gate and what it judges")
+		}
+	}
+	return problems, nil
+}
+
+func (v verdict) table() string {
+	var t strings.Builder
+	fmt.Fprintf(&t, "%s against %s\n\n", v.commit, v.against)
+	t.WriteString("| program | behavior | tokens | tokens from library macros | bytes of literals | lines | names not in its Go | comments not in its Go | Cargo.toml lines | crates | library lines |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
+	for _, r := range v.rows {
+		if !r.measured {
+			fmt.Fprintf(&t, "| %s | %s | | | | | | | | | |\n", r.name, r.behavior)
+			continue
+		}
+		fmt.Fprintf(&t, "| %s | %s |", r.name, r.behavior)
+		for _, n := range [][2]int{
+			{r.before.tokens, r.now.tokens}, {r.before.fromMacros, r.now.fromMacros}, {r.before.literals, r.now.literals}, {r.before.lines, r.now.lines}, {len(r.before.names), len(r.now.names)}, {len(r.before.comments), len(r.now.comments)},
+			{r.before.manifestLines, r.now.manifestLines}, {r.before.crates, r.now.crates}, {r.before.libraryLines, r.now.libraryLines},
+		} {
+			if n[0] == n[1] {
+				fmt.Fprintf(&t, " %d |", n[1])
+			} else {
+				fmt.Fprintf(&t, " %d, was %d |", n[1], n[0])
+			}
+		}
+		t.WriteString("\n")
+	}
+	for _, r := range v.rows {
+		if r.complaint != "" {
+			fmt.Fprintf(&t, "\n%s: %s\n", r.name, r.complaint)
+		}
+	}
+	fmt.Fprintf(&t, "\n%s\n", strings.Join(v.took, ", "))
+	return t.String()
+}
+
+func (g *gate) checkVerdicts(list string) error {
+	text, err := os.ReadFile(filepath.Join(g.repo, list))
+	if err != nil {
+		return err
+	}
+	var wrong []string
+	for line := range strings.Lines(string(text)) {
+		fields := strings.Split(strings.TrimRight(line, "\n"), "\t")
+		if len(fields) != 4 {
+			return fmt.Errorf("%s: %q isn't a commit, a verdict, programs and a reason", list, line)
+		}
+		commit, want, programs := fields[0], fields[1], fields[2]
+		v, err := g.judge(commit, commit+"^", selection{only: programs, shard: "0/1"})
+		if err != nil {
+			return fmt.Errorf("%s: %w", commit, err)
+		}
+		fmt.Print(v.table())
+		for _, r := range v.rows {
+			if !r.measured {
+				wrong = append(wrong, fmt.Sprintf("%s: %s could not be measured", commit, r.name))
+			}
+		}
+		got := "accept"
+		if v.refusal() != nil {
+			got = "refuse"
+			fmt.Println(v.refusal())
+		}
+		if got != want {
+			wrong = append(wrong, fmt.Sprintf("%s: %s, and it must %s", commit, got, want))
+		}
+	}
+	if len(wrong) > 0 {
+		return errors.New(strings.Join(wrong, "\n"))
+	}
+	return nil
+}
