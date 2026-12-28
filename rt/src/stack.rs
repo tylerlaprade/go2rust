@@ -14,10 +14,10 @@ use std::sync::Mutex;
 
 use crate::platform::{commit, counts_untouched_memory, decommit};
 
-/// A goroutine's stack: address space, committed as it is used.
-pub const SIZE: usize = 256 << 20;
-/// Main's: gc lets a goroutine's stack grow to 1 GB.
-pub const MAIN_SIZE: usize = 1 << 30;
+pub const LARGE: usize = 1 << 30;
+pub const SMALL: usize = 256 << 20;
+const MOST_LARGE: usize = 16384;
+const PART_FOR_LARGE: usize = 8;
 
 /// Slots reserved at a time, in one mapping.
 const SLOTS_PER_CHUNK: usize = 64;
@@ -41,31 +41,28 @@ pub struct Stack {
     pub size: usize,
     /// The mapping it is a slot of, by its index in the pool: none for
     /// main's.
-    chunk: usize,
+    chunk: Option<usize>,
 }
 
 unsafe impl Send for Stack {}
 
-/// The slots of finished goroutines, how many slots there are, the
-/// mappings they are slots of, and the one mapping whose slots are all
-/// free that keeps its pages.
 struct Pool {
-    free: Vec<Stack>,
+    large: Vec<Stack>,
+    small: Vec<Stack>,
     made: usize,
     chunks: Vec<Chunk>,
     idle: Option<usize>,
 }
 
-/// A mapping of slots: where it starts, and how many of its slots are
-/// free.
 struct Chunk {
     base: *mut u8,
+    size: usize,
     free: usize,
 }
 
 unsafe impl Send for Chunk {}
 
-static POOL: Mutex<Pool> = Mutex::new(Pool { free: Vec::new(), made: 0, chunks: Vec::new(), idle: None });
+static POOL: Mutex<Pool> = Mutex::new(Pool { large: Vec::new(), small: Vec::new(), made: 0, chunks: Vec::new(), idle: None });
 
 pub(crate) fn page() -> usize {
     unsafe { libc::sysconf(libc::_SC_PAGESIZE) as usize }
@@ -88,27 +85,47 @@ fn guard(p: *mut u8) {
     unsafe { libc::mprotect(p as *mut c_void, page(), libc::PROT_NONE) };
 }
 
+fn most_large(address_space: usize) -> usize {
+    let most = (address_space / PART_FOR_LARGE / LARGE).min(MOST_LARGE);
+    most - most % SLOTS_PER_CHUNK
+}
+
+impl Pool {
+    fn slots(&mut self, size: usize) -> &mut Vec<Stack> {
+        if size == LARGE { &mut self.large } else { &mut self.small }
+    }
+
+    fn grow(&mut self) {
+        static MOST: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+        let most_large = *MOST.get_or_init(|| most_large(crate::platform::address_space()));
+        let size = if self.made < most_large { LARGE } else { SMALL };
+        let base = reserve(SLOTS_PER_CHUNK * size);
+        let chunk = Some(self.chunks.len());
+        self.chunks.push(Chunk { base, size, free: SLOTS_PER_CHUNK });
+        for i in (0..SLOTS_PER_CHUNK).rev() {
+            let low = unsafe { base.add(i * size) };
+            if self.made < GUARDED {
+                guard(low);
+            }
+            self.made += 1;
+            self.slots(size).push(Stack { top: unsafe { low.add(size) }, size, chunk });
+        }
+    }
+}
+
 impl Stack {
     /// A goroutine's stack: a finished goroutine's, or a new slot.
     pub fn new() -> Stack {
         let mut pool = POOL.lock().unwrap_or_else(|e| e.into_inner());
-        if pool.free.is_empty() {
-            let base = reserve(SLOTS_PER_CHUNK * SIZE);
-            let chunk = pool.chunks.len();
-            pool.chunks.push(Chunk { base, free: SLOTS_PER_CHUNK });
-            // The highest slot first, so the slots are taken lowest first.
-            for i in (0..SLOTS_PER_CHUNK).rev() {
-                let low = unsafe { base.add(i * SIZE) };
-                if pool.made < GUARDED {
-                    guard(low);
-                }
-                pool.made += 1;
-                pool.free.push(Stack { top: unsafe { low.add(SIZE) }, size: SIZE, chunk });
+        let (s, chunk) = loop {
+            let free = pool.large.pop().or_else(|| pool.small.pop());
+            match free.and_then(|s| Some((s, s.chunk?))) {
+                Some(found) => break found,
+                None => pool.grow(),
             }
-        }
-        let s = pool.free.pop().unwrap();
-        pool.chunks[s.chunk].free -= 1;
-        if pool.idle == Some(s.chunk) {
+        };
+        pool.chunks[chunk].free -= 1;
+        if pool.idle == Some(chunk) {
             pool.idle = None;
         }
         drop(pool);
@@ -118,9 +135,9 @@ impl Stack {
 
     /// Main's stack, of a mapping of its own.
     pub fn main() -> Stack {
-        let low = reserve(MAIN_SIZE);
+        let low = reserve(LARGE);
         guard(low);
-        let s = Stack { top: unsafe { low.add(MAIN_SIZE) }, size: MAIN_SIZE, chunk: usize::MAX };
+        let s = Stack { top: unsafe { low.add(LARGE) }, size: LARGE, chunk: None };
         s.open_top();
         s
     }
@@ -134,26 +151,24 @@ impl Stack {
     /// goroutines at a time would otherwise give the pages back and fault
     /// them in again for each.
     pub fn release(self, deepest: *const u8) {
-        if self.size != SIZE {
-            return;
-        }
+        let Some(index) = self.chunk else { return };
         if (self.top as usize).saturating_sub(deepest as usize) > DEEP {
-            let low = unsafe { self.top.sub(SIZE) };
+            let low = unsafe { self.top.sub(self.size) };
             // Above the guard page, below what the slot keeps.
             let from = unsafe { low.add(page()) };
-            decommit(from, SIZE - KEEP - page());
+            decommit(from, self.size - KEEP - page());
         }
         let mut pool = POOL.lock().unwrap_or_else(|e| e.into_inner());
-        let chunk = &mut pool.chunks[self.chunk];
+        let chunk = &mut pool.chunks[index];
         chunk.free += 1;
         if chunk.free == SLOTS_PER_CHUNK {
-            let base = chunk.base;
+            let (base, size) = (chunk.base, chunk.size);
             match pool.idle {
-                None => pool.idle = Some(self.chunk),
-                Some(_) => decommit(base, SLOTS_PER_CHUNK * SIZE),
+                None => pool.idle = Some(index),
+                Some(_) => decommit(base, SLOTS_PER_CHUNK * size),
             }
         }
-        pool.free.push(self);
+        pool.slots(self.size).push(self);
     }
 
     fn open_top(&self) {
@@ -525,5 +540,14 @@ mod tests {
             unsafe { lowest.write_volatile(1) };
         }
         s.release(s.above_guard());
+    }
+
+    #[test]
+    fn large_stacks_take_an_eighth_of_the_address_space_at_most() {
+        assert_eq!(most_large(1 << 47), MOST_LARGE);
+        assert_eq!(most_large(usize::MAX), MOST_LARGE);
+        assert_eq!(most_large(1 << 39), 64);
+        assert_eq!(most_large((1 << 39) - 1), 0);
+        assert_eq!(most_large(0), 0);
     }
 }

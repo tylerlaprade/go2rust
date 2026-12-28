@@ -10166,6 +10166,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/goexit_in_main"
 }
 
+@test "XFAIL: goroutines_go_as_deep_as_main" {
+    run_xfail_test "tests/XFAIL/goroutines_go_as_deep_as_main"
+}
+
 @test "XFAIL: goroutines_read_a_map_filtered_in_a_range" {
     run_xfail_test "tests/XFAIL/goroutines_read_a_map_filtered_in_a_range"
 }
@@ -11112,6 +11116,14 @@ run_xfail_test() {
 
 @test "XFAIL: source_stdlib_utf8_invalid_string" {
     run_xfail_test "tests/XFAIL/source_stdlib_utf8_invalid_string"
+}
+
+@test "XFAIL: stack_overflows_keep_go_s_report_after_os_signal_is_told_again" {
+    run_xfail_test "tests/XFAIL/stack_overflows_keep_go_s_report_after_os_signal_is_told_again"
+}
+
+@test "XFAIL: stack_overflows_keep_go_s_report_whatever_os_signal_is_told" {
+    run_xfail_test "tests/XFAIL/stack_overflows_keep_go_s_report_whatever_os_signal_is_told"
 }
 
 @test "XFAIL: stacks_through_library_callbacks" {
