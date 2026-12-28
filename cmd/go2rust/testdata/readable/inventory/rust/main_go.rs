@@ -9,41 +9,41 @@ use go_os as os;
 use gort::prelude::*;
 
 pub fn main_go() {
-    let mut stock: Ptr<store::Store> = store::New(variadic![store::LowAt(5isize)]);
+    let mut stock: Ptr<store::Store> = store::New(variadic![store::LowAt(5)]);
     store::Store::Add(
         stock,
         store::Item {
             SKU: GoString::lit("bolt"),
-            Price: 25isize,
+            Price: 25,
             Kind: store::Hardware,
         },
-        100isize,
+        100,
     );
     store::Store::Add(
         stock,
         store::Item {
             SKU: GoString::lit("saw"),
-            Price: 1999isize,
+            Price: 1999,
             Kind: store::Tool,
         },
-        4isize,
+        4,
     );
     store::Store::Add(
         stock,
         store::Item {
             SKU: GoString::lit("glue"),
-            Price: 450isize,
+            Price: 450,
             Kind: store::Supply,
         },
-        12isize,
+        12,
     );
     {
-        let mut err: error = store::Store::Remove(stock, GoString::lit("glue"), 9isize);
+        let mut err: error = store::Store::Remove(stock, GoString::lit("glue"), 9);
         if !err.is_nil() {
             fmt::Println(variadic![err.to_any()]);
         }
     }
-    let mut err: error = store::Store::Remove(stock, GoString::lit("saw"), 7isize);
+    let mut err: error = store::Store::Remove(stock, GoString::lit("saw"), 7);
     let shortage: Ptr<Ptr<store::ShortageError>> = Ptr::new_zero();
     if errors::As(err, Iface::new(shortage)) {
         fmt::Println(variadic![

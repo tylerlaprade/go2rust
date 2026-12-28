@@ -172,7 +172,7 @@ func (e *Emitter) asInt(v string, x ast.Expr) string {
 		// An integer type parameter: Rust's as does not apply.
 		return fmt.Sprintf("go_convert::<%s, isize>(%s)", e.rustType(t), v)
 	case isInt(t):
-		return e.under(v, t)
+		return unsuffixed(e.under(v, t), types.Typ[types.Int])
 	default:
 		return "(" + e.under(v, t) + " as isize)"
 	}

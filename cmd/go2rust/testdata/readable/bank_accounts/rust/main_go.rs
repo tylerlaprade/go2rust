@@ -86,7 +86,7 @@ impl Account {
             GoString::lit("%-6s %8.2f in %d entries"),
             args![
                 self.Owner,
-                go_div((self.Balance as f64), 100.0f64),
+                go_div((self.Balance as f64), 100.0),
                 self.History.len()
             ],
         );
@@ -169,24 +169,24 @@ impl Bank {
 
 pub fn main_go() {
     let mut bank: Ptr<Bank> = NewBank();
-    let mut ada: Ptr<Account> = Bank::Open(bank, GoString::lit("Ada"), 12500i64);
-    Bank::Open(bank, GoString::lit("Grace"), 300i64);
+    let mut ada: Ptr<Account> = Bank::Open(bank, GoString::lit("Ada"), 12500);
+    Bank::Open(bank, GoString::lit("Grace"), 300);
     let mut transfers: gort::Slice<Struct_from_to_amount_b5d815_<GoString, GoString, i64>> =
         gort::Slice::from(vec![
             Struct_from_to_amount_b5d815_::<GoString, GoString, i64> {
                 from: GoString::lit("Ada"),
                 to: GoString::lit("Grace"),
-                amount: 2550i64,
+                amount: 2550,
             },
             Struct_from_to_amount_b5d815_::<GoString, GoString, i64> {
                 from: GoString::lit("Grace"),
                 to: GoString::lit("Ada"),
-                amount: 9999i64,
+                amount: 9999,
             },
             Struct_from_to_amount_b5d815_::<GoString, GoString, i64> {
                 from: GoString::lit("Ada"),
                 to: GoString::lit("Linus"),
-                amount: 100i64,
+                amount: 100,
             },
         ]);
     for (mut i, mut t) in transfers.range() {
@@ -215,7 +215,7 @@ pub fn main_go() {
 
     // A copy of the struct does not see later deposits.
     let mut snapshot: Account = ada.load();
-    Account::Deposit(ada, 1i64, GoString::lit("interest"));
+    Account::Deposit(ada, 1, GoString::lit("interest"));
     fmt::Println(args![Account::Summary(snapshot)]);
     fmt::Println(args![Account::Summary(ada.load())]);
     for (_, mut entry) in get!(ada.History).range() {

@@ -39,11 +39,11 @@ pub fn countWords(
     {
         while bufio::Scanner::Scan(scanner) {
             for (_, mut word) in words(bufio::Scanner::Text(scanner)).range() {
-                if get!(counts[word]) == 0isize {
+                if get!(counts[word]) == 0 {
                     let mut n: isize = word.to_runes().len();
                     set!(byLength[n] = get!(byLength[n]).append(&[word]));
                 }
-                counts.update(word, |old| old + 1isize);
+                counts.update(word, |old| old + 1);
             }
         }
     }
@@ -51,8 +51,7 @@ pub fn countWords(
 }
 
 pub fn top(mut counts: gort::Map<GoString, isize>, mut n: isize) -> gort::Slice<Count> {
-    let ranked: Ptr<gort::Slice<Count>> =
-        Ptr::new(gort::Slice::<Count>::make(0isize, counts.len()));
+    let ranked: Ptr<gort::Slice<Count>> = Ptr::new(gort::Slice::<Count>::make(0, counts.len()));
     for (mut word, mut times) in counts.range() {
         ranked.store(ranked.load().append(&[Count {
             Word: word,
@@ -77,14 +76,14 @@ pub fn top(mut counts: gort::Map<GoString, isize>, mut n: isize) -> gort::Slice<
 pub fn reverse(mut s: GoString) -> GoString {
     let mut runes: gort::Slice<i32> = s.to_runes();
     {
-        let (mut i, mut j): (isize, isize) = (0isize, runes.len() - 1isize);
+        let (mut i, mut j): (isize, isize) = (0, runes.len() - 1);
         while i < j {
             {
                 let (v1, v2) = (get!(runes[j]), get!(runes[i]));
                 set!(runes[i] = v1);
                 set!(runes[j] = v2);
             }
-            (i, j) = (i + 1isize, j - 1isize);
+            (i, j) = (i + 1, j - 1);
         }
     }
     return GoString::from_runes(&runes);
@@ -103,15 +102,15 @@ pub fn main_go() {
             Iface::new(os::Stderr().load()).to::<go_io::Writer>(),
             variadic![err.to_any()],
         );
-        os::Exit(1isize);
+        os::Exit(1);
     }
-    for (_, mut c) in top(counts, 4isize).range() {
+    for (_, mut c) in top(counts, 4).range() {
         fmt::Printf(
             GoString::lit("%-5s %s\n"),
             args![c.Word, strings::Repeat(GoString::lit("*"), c.Times)],
         );
     }
-    fmt::Println(args![get!(byLength[5isize]), byLength.len()]);
+    fmt::Println(args![get!(byLength[5]), byLength.len()]);
     counts.delete(&GoString::lit("the"));
     {
         let (_, mut ok): (_, bool) = counts.get_ok(&GoString::lit("the"));
@@ -139,7 +138,7 @@ pub fn main_go() {
         GoString::lit("d"),
         GoString::lit("e"),
     ]);
-    let mut middle: gort::Slice<GoString> = letters.slice(Some(1isize), Some(3isize), None);
+    let mut middle: gort::Slice<GoString> = letters.slice(Some(1), Some(3), None);
     middle = middle.append(&[GoString::lit("X")]);
     gort::slice::copy(&letters, &gort::Slice::from(vec![GoString::lit("A")]));
     fmt::Println(args![letters, middle, middle.len(), middle.cap()]);

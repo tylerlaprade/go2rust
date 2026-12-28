@@ -13,9 +13,9 @@ use gort::prelude::*;
 #[repr(transparent)]
 pub struct Kind(pub isize);
 
-pub const Hardware: Kind = Kind(0isize); // screws, nails and hinges
-pub const Tool: Kind = Kind(1isize);
-pub const Supply: Kind = Kind(2isize);
+pub const Hardware: Kind = Kind(0); // screws, nails and hinges
+pub const Tool: Kind = Kind(1);
+pub const Supply: Kind = Kind(2);
 impl Kind {
     #[inline]
     pub fn String(mut self) -> GoString {
@@ -161,7 +161,7 @@ impl Store {
     #[inline]
     pub fn Lines(mut s: Ptr<Store>) -> gort::Slice<Line> {
         let lines: Ptr<gort::Slice<Line>> =
-            Ptr::new(gort::Slice::<Line>::make(0isize, get!(s.lines).len()));
+            Ptr::new(gort::Slice::<Line>::make(0, get!(s.lines).len()));
         for (_, mut line) in get!(s.lines).range() {
             lines.store(lines.load().append(&[line.load()]));
         }
