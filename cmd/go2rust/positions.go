@@ -66,7 +66,7 @@ type funcNamer struct {
 	info *types.Info
 }
 
-func nameFuncs(pkgPath string, files []*ast.File, info *types.Info) *goFuncs {
+func nameFuncs(pkgPath, pkgName string, files []*ast.File, info *types.Info) *goFuncs {
 	// pkgPath is the package's path, or main for a command.
 	g := funcNamer{&goFuncs{in: map[token.Pos]string{}, entry: map[token.Pos]string{}, rust: map[string]string{}, initializer: pkgPath + ".init", lineAt: map[token.Pos]token.Pos{}, takesArguments: map[string]bool{}}, info}
 	inits, lits := 0, 0
@@ -90,7 +90,7 @@ func nameFuncs(pkgPath string, files []*ast.File, info *types.Info) *goFuncs {
 				}
 				if d.Recv == nil && d.Name.Name != "init" {
 					g.rust[pkgPath+"."+name] = rules.Ident(d.Name.Name)
-					if pkgPath == "main" && d.Name.Name == "main" {
+					if pkgName == "main" && d.Name.Name == "main" {
 						// rules.objName's: Rust's main runs the program.
 						g.rust[pkgPath+"."+name] = "main_go"
 					}
@@ -404,10 +404,15 @@ func lineFile(adjusted, goFile string) string {
 	return adjusted
 }
 
-func linesSection(names []string) string {
+func linesSection(names []string, elsewhere map[string]string) string {
 	var inc []string
 	for _, n := range names {
-		inc = append(inc, fmt.Sprintf("    %q,\n", strings.TrimSuffix(n, ".rs")+".lines"))
+		module := strings.TrimSuffix(n, ".rs")
+		of := ""
+		if path, ok := elsewhere[module]; ok {
+			of = fmt.Sprintf(" of %q", path)
+		}
+		inc = append(inc, fmt.Sprintf("    %q%s,\n", module+".lines", of))
 	}
 	return fmt.Sprintf("\n// Where each line of this crate's Rust comes from in its Go, for\n// runtime.Caller (gort::lines).\ngort::line_tables![\n%s];\n", strings.Join(inc, ""))
 }
