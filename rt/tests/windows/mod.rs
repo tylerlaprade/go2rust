@@ -1,3 +1,4 @@
+use crate::{load, recovers};
 use std::ffi::{c_char, c_void};
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::process::{Command, Stdio};
@@ -240,20 +241,6 @@ pub fn processors_are_counted_at_the_start() {
 #[link(name = "kernel32")]
 unsafe extern "system" {
     fn lstrlenA(text: *const u8) -> i32;
-}
-
-fn load(address: usize) -> usize {
-    unsafe { std::ptr::read_volatile(std::hint::black_box(address) as *const usize) }
-}
-
-fn recovers(body: impl FnOnce()) -> bool {
-    let recovered = std::rc::Rc::new(std::cell::Cell::new(false));
-    let seen = recovered.clone();
-    gort::panic::defer_scope(|defers| {
-        defers.push("recovers", move || seen.set(!gort::panic::recover(gort::panic::deferred_frame("recovers")).is_nil()));
-        body()
-    });
-    recovered.get()
 }
 
 fn recover_from_faults() {

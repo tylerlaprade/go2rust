@@ -20,8 +20,9 @@ pub(crate) struct Fault {
 }
 
 impl Fault {
-    pub(crate) fn name(&self) -> String {
-        format!("{:#x}", self.exception)
+    pub(crate) fn name(&self) -> impl std::fmt::Display {
+        let exception = self.exception;
+        std::fmt::from_fn(move |to| write!(to, "{exception:#x}"))
     }
 
     pub(crate) fn is_of_a_nil_pointer(&self) -> bool {
@@ -55,7 +56,11 @@ fn overflowed() -> ! {
     unsafe { GetCurrentThreadStackLimits(&mut low, &mut top) };
     crate::panic::start_crash();
     crate::panic::print_stack_overflow(low, top);
-    unsafe { TerminateProcess(GetCurrentProcess(), 2) };
+    exit_at_once(2)
+}
+
+pub(crate) fn exit_at_once(code: i32) -> ! {
+    unsafe { TerminateProcess(GetCurrentProcess(), code as u32) };
     unreachable!("go2rust: a process that ended itself")
 }
 
@@ -93,7 +98,9 @@ fn go_on_in_the_fault_handler(record: &EXCEPTION_RECORD, interrupted: &mut CONTE
 }
 
 extern "C-unwind" fn after_a_fault(address: usize, code: usize, after_pc: usize, exception: i32) -> ! {
-    crate::panic::faulted(Fault { exception, code, address, pc: after_pc - 1 })
+    let fault = Fault { exception, code, address, pc: after_pc - 1 };
+    crate::panic::end_if_in_a_lookup(fault);
+    crate::panic::faulted(fault)
 }
 
 #[cfg(target_arch = "x86_64")]

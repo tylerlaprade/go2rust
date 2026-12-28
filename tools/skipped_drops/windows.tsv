@@ -13,7 +13,6 @@ native::runtime::choose_the_workers_at_start	std::sync::MutexGuard<'_, bool>	is 
 native::runtime::fatal	std::string::String	is made only as the program ends
 native::runtime::follow_the_processors	std::sync::MutexGuard<'_, bool>	is held only while the numbers of processors are read and stored, where nothing panics
 native::runtime_debug::check_max_threads	std::string::String	is made only as the program ends
-panic::<impl at src/panic.rs>::line	std::string::String	is made only as the program ends
 panic::exception_outside_the_program	std::string::String	is made only as the program ends
 platform::windows::<impl at src/platform/windows.rs>::detach	platform::windows::Thread	is closed at once, with nothing called before
 platform::windows::<impl at src/platform/windows.rs>::join	platform::windows::Thread	is held only across a system call
