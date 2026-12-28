@@ -57,7 +57,7 @@ func busy(n int) (stop func() map[uintptr]bool) {
 	}
 }
 
-func staysOnItsThread() {
+func staysOnItsThread() (moved int) {
 	stop := busy(8)
 	type result struct {
 		id    uintptr
@@ -103,13 +103,22 @@ func staysOnItsThread() {
 			results <- r
 		}()
 	}
-	var all []result
 	for range 4 {
-		all = append(all, <-results)
+		moved += (<-results).moved
 	}
 	stop()
-	for _, r := range all {
-		fmt.Println("moved", r.moved, "times")
+	return moved
+}
+
+func staysOnItsThreadAmongFew() {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(0))
+	for _, n := range []int{1, 2, 4} {
+		runtime.GOMAXPROCS(n)
+		moved := 0
+		for range 20 {
+			moved += staysOnItsThread()
+		}
+		fmt.Println("moved", moved, "times with", n)
 	}
 }
 
@@ -394,7 +403,8 @@ func main() {
 	}
 	fmt.Println("at start", headAtStart, threads.IsMain() || threads.ID() != atStart)
 	counts()
-	staysOnItsThread()
+	fmt.Println("moved", staysOnItsThread(), "times")
+	staysOnItsThreadAmongFew()
 	sharesItsThreadWithNone()
 	leavesNoThread()
 	leavesNothingToNewThreads()

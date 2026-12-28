@@ -26,28 +26,6 @@ macro_rules! print {
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct GoNilAny;
 
-/// Runs an append, __store, for elements whose Go copy is not their Clone,
-/// such as a struct of cells. When the append moves the slice to a new
-/// backing array, the elements it carried over are replaced with __copy of
-/// them, so the old array and the new one share nothing.
-trait GoSliceAppendCopying<T> {
-    fn go_append_copying(&mut self, __store: impl FnOnce(&mut Self), __copy: impl Fn(&T) -> T);
-}
-
-impl<T: Clone> GoSliceAppendCopying<T> for GoSlice<T> {
-    fn go_append_copying(&mut self, __store: impl FnOnce(&mut Self), __copy: impl Fn(&T) -> T) {
-        let __before = self.clone();
-        let __len = self.len();
-        __store(self);
-        if !self.shares_backing_with(&__before) {
-            for __i in 0..__len.min(self.len()) {
-                let __value = __copy(&self.as_slice()[__i]);
-                self.as_mut_slice()[__i] = __value;
-            }
-        }
-    }
-}
-
 /// The Go func value a func-typed expression holds, or None for a nil func.
 /// A copy of a func value is a clone of the same closure.
 trait GoFuncValue {
@@ -750,7 +728,9 @@ pub fn busy(n: Arc<GoCell<Option<i64>>>) -> Arc<GoCell<Option<Arc<dyn Fn() -> Ar
     }) as Arc<dyn Fn() -> Arc<GoCell<Option<BTreeMap<usize, Arc<GoCell<Option<bool>>>>>>> + Send + Sync>)));
 }
 
-pub fn stays_on_its_thread() {
+pub fn stays_on_its_thread() -> i64 {
+    let mut moved: Arc<GoCell<Option<i64>>> = Arc::new(GoCell::new(Some(0)));
+
     let mut stop = busy(Arc::new(GoCell::new(Some(8))));
     let mut stop = Arc::new(GoCell::new(GoFuncValue::go_func_value(&stop)));
     type result = AnonymousStruct2;
@@ -824,9 +804,8 @@ pub fn stays_on_its_thread() {
     }
     });
     }
-    let mut all: Arc<GoCell<Option<Vec<result>>>> = Arc::new(GoCell::new(None));
     for _ in 0..((4) as i64) {
-        { let __slice_header = GoSliceHeader::go_slice_header(&({ let __append_target = all.clone(); let __append_value = results.recv().unwrap_or_default(); let mut __appended: Vec<result> = (*__append_target.lock().unwrap()).clone().unwrap_or_default(); __appended.go_append_copying(|__go_slice| { __go_slice.push(__append_value); }, |__go_elem| __go_elem.__go_value_clone()); Arc::new(GoCell::new(Some(__appended))) })); *all.lock().unwrap() = __slice_header; };
+        { let __rhs = (*(results.recv().unwrap_or_default()).moved.lock().unwrap().as_ref().unwrap()); let mut guard = moved.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
     }
     {
         let __f: Arc<dyn Fn() -> Arc<GoCell<Option<BTreeMap<usize, Arc<GoCell<Option<bool>>>>>>> + Send + Sync> = stop.lock().unwrap().as_ref().unwrap().clone();
@@ -834,10 +813,50 @@ pub fn stays_on_its_thread() {
 
         )
     };
-    { let __range_holder = all.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_values = __range_guard.as_ref().cloned().unwrap_or_default(); std::mem::drop(__range_guard); for r in __range_values.iter() {
-        let r = &r.__go_value_clone();
-        println!("{} {} {}", format!("{}", "moved".to_string()), format!("{}", (*r.moved.lock().unwrap().as_ref().unwrap())), format!("{}", "times".to_string()));
-    } }
+    return { let __v = (*moved.lock().unwrap().as_ref().unwrap()).clone(); __v };
+}
+
+pub fn stays_on_its_thread_among_few() {
+    let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
+
+    let __go_previous_panic_hook = go_silence_panic_hook();
+    let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let mut __go_call_arg_1 = runtime::g_o_m_a_x_p_r_o_c_s(0);
+    let __go_call_arg_1_defer_captured = __go_call_arg_1.clone(); __defer_stack.push(Box::new(move || {
+        runtime::g_o_m_a_x_p_r_o_c_s(__go_call_arg_1_defer_captured);
+    }));
+        for n in vec![1i64, 2i64, 4i64].iter().copied() {
+        runtime::g_o_m_a_x_p_r_o_c_s(n.clone());
+        let mut moved = Arc::new(GoCell::new(Some(0i64)));
+        for _ in 0..((20) as i64) {
+        { let __rhs = stays_on_its_thread(); let mut guard = moved.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + __rhs); };
+    }
+        println!("{} {} {} {}", format!("{}", "moved".to_string()), format!("{}", { let __v = (*moved.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", "times with".to_string()), format!("{}", n));
+    }
+
+        // Execute deferred functions
+        while let Some(f) = __defer_stack.pop() {
+            f();
+        }
+    }));
+    match __go_panic_result {
+        Ok(__go_value) => {
+            go_restore_panic_hook(__go_previous_panic_hook);
+            __go_value
+        }
+        Err(__go_panic_payload) => {
+            let __go_outer_panic = go_take_panic_payload();
+            go_store_panic_payload(__go_panic_payload);
+            while let Some(f) = __defer_stack.pop() {
+                if let Err(__go_defer_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+                    go_store_panic_payload(__go_defer_panic);
+                }
+            }
+            go_restore_panic_hook(__go_previous_panic_hook);
+            go_resume_unrecovered_panic(__go_outer_panic);
+            ()
+        }
+    }
 }
 
 pub fn shares_its_thread_with_none() {
@@ -1077,9 +1096,9 @@ pub fn one_at_a_time() {
 
     let __go_previous_panic_hook = go_silence_panic_hook();
     let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let mut __go_call_arg_1 = runtime::g_o_m_a_x_p_r_o_c_s(1);
-    let __go_call_arg_1_defer_captured = __go_call_arg_1.clone(); __defer_stack.push(Box::new(move || {
-        runtime::g_o_m_a_x_p_r_o_c_s(__go_call_arg_1_defer_captured);
+        let mut __go_call_arg_2 = runtime::g_o_m_a_x_p_r_o_c_s(1);
+    let __go_call_arg_2_defer_captured = __go_call_arg_2.clone(); __defer_stack.push(Box::new(move || {
+        runtime::g_o_m_a_x_p_r_o_c_s(__go_call_arg_2_defer_captured);
     }));
         let mut total = Arc::new(GoCell::new(Some(0i64)));
         let mut turn = Arc::new(GoCell::new(Some(vec![GoChannel::<bool>::new(), GoChannel::<bool>::new(), GoChannel::<bool>::new()])));
@@ -1291,7 +1310,8 @@ fn main() {
     }
     { let __go_print_arg_2 = Arc::new(GoCell::new(Some(go2rust_tests_xfail_locked_goroutines_stay_put_threads::is_main() || { let __tmp_x = go2rust_tests_xfail_locked_goroutines_stay_put_threads::i_d(); let __tmp_y = (*atStart.lock().unwrap().as_ref().unwrap()); __tmp_x != __tmp_y }))); let __go_print_value = println!("{} {} {}", format!("{}", "at start".to_string()), format!("{}", { let __v = (*headAtStart.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*__go_print_arg_2.lock().unwrap().as_ref().unwrap()).clone(); __v })); __go_print_value };
     counts();
-    stays_on_its_thread();
+    println!("{} {} {}", format!("{}", "moved".to_string()), format!("{}", stays_on_its_thread()), format!("{}", "times".to_string()));
+    stays_on_its_thread_among_few();
     shares_its_thread_with_none();
     leaves_no_thread();
     leaves_nothing_to_new_threads();
