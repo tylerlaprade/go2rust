@@ -201,13 +201,13 @@ fn frames(trace: &[usize]) -> Vec<GoFrame> {
     if in_a_closure && created().and_then(|c| c.by.frame(&frames)).is_some_and(|creator| frames.last().is_some_and(|f| f.function == creator.function)) {
         frames.pop();
     }
-    let root = env!("GO2RUST_GOROOT");
+    let source = env!("GO2RUST_GO_SOURCE");
     let leak = |s: String| -> &'static str { Box::leak(s.into_boxed_str()) };
     static FILES: OnceLock<(&'static str, &'static str)> = OnceLock::new();
     let (proc_go, asm) = *FILES.get_or_init(|| {
         (
-            leak(format!("{root}/src/runtime/proc.go")),
-            leak(format!("{root}/src/runtime/asm_{}.s", crate::platform::GOARCH)),
+            leak(format!("{source}/runtime/proc.go")),
+            leak(format!("{source}/runtime/asm_{}.s", crate::platform::GOARCH)),
         )
     });
     if is_main() {
@@ -468,7 +468,7 @@ pub fn reflect_stub(stub: usize) -> Option<GoFrame> {
         1 => ("reflect.methodValueCall", go_line(env!("GO2RUST_METHOD_VALUE_CALL_LINE"))),
         _ => return None,
     };
-    let file = kept(format!("{}/src/reflect/asm_{}.s", env!("GO2RUST_GOROOT"), crate::platform::GOARCH));
+    let file = kept(format!("{}/reflect/asm_{}.s", env!("GO2RUST_GO_SOURCE"), crate::platform::GOARCH));
     Some(GoFrame { function, file, line, takes_arguments: false })
 }
 
