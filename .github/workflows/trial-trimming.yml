@@ -1,0 +1,52 @@
+name: Trial of trimming
+on:
+  push:
+    branches: [trial-trimming]
+defaults:
+  run:
+    shell: bash
+jobs:
+  tests:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - run: go test -timeout 50m ./cmd/go2rust ./rules ./facts
+  fixtures:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, shard: 0/3}
+          - {os: ubuntu-latest, shard: 1/3}
+          - {os: ubuntu-latest, shard: 2/3}
+          - {os: macos-latest, shard: 0/3}
+          - {os: windows-latest, shard: 1/3}
+          - {os: macos-15-intel, shard: fixed}
+    steps:
+      - uses: actions/checkout@v4
+        env:
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: core.symlinks
+          GIT_CONFIG_VALUE_0: "true"
+      - uses: ./.github/actions/rules-setup
+      - name: The fixed set with only the library each program uses
+        if: ${{ !startsWith(matrix.os, 'ubuntu') }}
+        env:
+          RULES_OWN_LIBRARY: 1
+          RULES_WORK: ${{ runner.temp }}/fixed
+        run: time tools/rules_fixtures.sh $(tr -d '\r' < tools/own_library_fixtures.txt)
+      - name: A share of every fixture
+        if: ${{ !cancelled() && matrix.shard != 'fixed' }}
+        env:
+          RULES_OWN_LIBRARY: 1
+          RULES_SHARD: ${{ matrix.shard }}
+          RULES_WORK: ${{ runner.temp }}/fixtures
+        run: time tools/rules_fixtures.sh
