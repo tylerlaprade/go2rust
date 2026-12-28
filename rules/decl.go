@@ -1152,6 +1152,20 @@ func (e *Emitter) constSpec(s *ast.ValueSpec, d *ast.GenDecl) string {
 	return docMark(s.Pos()) + b.String() + trailingMark(s.Pos(), s.End())
 }
 
+func quotedNames(list string) []string {
+	var names []string
+	for rest := strings.Trim(list, "[]"); rest != ""; rest = strings.TrimPrefix(rest, " ") {
+		quoted, err := strconv.QuotedPrefix(rest)
+		if err != nil {
+			panic(fmt.Sprintf("the embedded names %s: %v", list, err))
+		}
+		name, _ := strconv.Unquote(quoted)
+		names = append(names, name)
+		rest = rest[len(quoted):]
+	}
+	return names
+}
+
 // embeddedValue is the value of a package variable that gc's //go:embed
 // fills in, from the //go2rust:embed directive the translator writes in
 // its place after copying the files into the crate, under embed/: a
@@ -1164,7 +1178,7 @@ func (e *Emitter) embeddedValue(s *ast.ValueSpec, t types.Type) (string, bool) {
 	if s.Doc != nil {
 		for _, c := range s.Doc.List {
 			if rest, ok := strings.CutPrefix(c.Text, "//go2rust:embed "); ok {
-				names, found = strings.Fields(rest), true
+				names, found = quotedNames(rest), true
 			}
 		}
 	}
