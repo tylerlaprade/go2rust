@@ -1,0 +1,30 @@
+name: Trial of building the collector
+on:
+  push:
+    branches: [cw/collector-source-trial]
+permissions:
+  contents: read
+jobs:
+  collector:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      RULES_PROFILE: release
+      PYTHONIOENCODING: utf-8
+      CARGO_BUILD_JOBS: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Newest Rust, and nothing else
+        run: rustup update stable --no-self-update && rustup default stable && rustup component add rustfmt
+      - name: Collector from source
+        run: bash trial-gc/run.sh

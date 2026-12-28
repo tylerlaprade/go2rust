@@ -1,0 +1,14 @@
+[package]
+name = "alone"
+version = "0.1.0"
+edition = "2024"
+[features]
+traces = []
+live = ["go/live"]
+[dependencies]
+go = { path = "lib" }
+[lints.rust]
+nonstandard_style = "allow"
+[profile.release]
+overflow-checks = false
+[workspace]

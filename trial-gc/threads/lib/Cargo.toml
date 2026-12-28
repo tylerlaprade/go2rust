@@ -1,0 +1,16 @@
+[package]
+name = "go"
+version = "0.1.0"
+edition = "2024"
+[lints.rust]
+nonstandard_style = "allow"
+[features]
+live = []
+without_locals = []
+without_finalizer = []
+without_keeping = []
+without_starting = []
+shared_runtime = []
+
+[dependencies]
+libc = "0.2"

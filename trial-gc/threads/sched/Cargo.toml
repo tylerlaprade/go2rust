@@ -1,0 +1,13 @@
+[package]
+name = "sched"
+version = "0.1.0"
+edition = "2024"
+[dependencies]
+go = { path = "../lib", features = ["shared_runtime"] }
+gort = { path = "../../../rt" }
+[lints.rust]
+nonstandard_style = "allow"
+[profile.release]
+overflow-checks = false
+debug = "line-tables-only"
+[workspace]

@@ -1,0 +1,12 @@
+[package]
+name = "gort-collector"
+version = "0.1.0"
+edition = "2021"
+description = "Boehm GC, built from its own release"
+links = "gc"
+
+[lib]
+path = "src/lib.rs"
+
+[build-dependencies]
+cc = "1"

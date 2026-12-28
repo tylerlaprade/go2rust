@@ -20,6 +20,8 @@ use std::sync::atomic::{AtomicI64, AtomicU64, AtomicU8, Ordering};
 
 use crate::mem::UPtr;
 
+extern crate gort_collector as _;
+
 extern "C" {
     fn GC_init();
     fn GC_set_warn_proc(f: extern "C" fn(*const u8, usize));

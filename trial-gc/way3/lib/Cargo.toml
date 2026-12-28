@@ -1,0 +1,10 @@
+[package]
+name = "go"
+version = "0.1.0"
+edition = "2024"
+[lints.rust]
+nonstandard_style = "allow"
+[features]
+live = []
+[dependencies]
+gort-collector = { path = "../../../rt/gc" }
