@@ -1,0 +1,3 @@
+main: "runtime: failed to create new OS thread" and the status Go ends with
+another goroutine: "runtime: failed to create new OS thread" and the status Go ends with
+another goroutine while the collector runs: "runtime: failed to create new OS thread" and the status Go ends with
