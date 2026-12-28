@@ -128,19 +128,19 @@ func (o *outputTree) runtime() string { return filepath.Join(o.top, libraryDir, 
 
 func (o *outputTree) library() string { return filepath.Join(o.top, libraryDir, "std") }
 
-func (o *outputTree) place(graphs [][]*packages.Package, targets []string) error {
+func (o *outputTree) place(graphs []targetGraph) error {
 	o.dirs, o.own, o.names = map[string]string{}, map[string]string{}, map[string]string{}
 	o.others, o.built = map[string]*packages.Package{}, map[string][]string{}
 	commands := map[string]bool{}
 	outside := false
-	for i, graph := range graphs {
-		packages.Visit(graph, nil, func(p *packages.Package) {
+	for _, graph := range graphs {
+		packages.Visit(graph.roots, nil, func(p *packages.Package) {
 			switch {
 			case len(p.GoFiles) == 0:
 			case o.module.holds(p):
 				below := o.module.below(p.PkgPath)
 				o.own[p.PkgPath] = below
-				o.built[p.PkgPath] = append(o.built[p.PkgPath], targets[i])
+				o.built[p.PkgPath] = append(o.built[p.PkgPath], graph.target)
 				outside = outside || !within(below, o.module.source)
 				commands[p.PkgPath] = p.Name == "main"
 			case p.Module != nil:
@@ -168,7 +168,7 @@ func (o *outputTree) place(graphs [][]*packages.Package, targets []string) error
 		return err
 	}
 	o.nameCommands(commands)
-	maps.DeleteFunc(o.built, func(_ string, on []string) bool { return len(on) == len(targets) })
+	maps.DeleteFunc(o.built, func(_ string, on []string) bool { return len(on) == len(graphs) })
 	return nil
 }
 
@@ -269,7 +269,7 @@ func (t *translator) rel(from, to string) string {
 	return relPath(from, to)
 }
 
-func runWhole(srcDir, outDir, savedDir string, named []string, force bool) error {
+func runWhole(srcDir, outDir, savedDir string, named []string, force, allowPlainGo bool) error {
 	srcDir, err := filepath.Abs(srcDir)
 	if err != nil {
 		return err
@@ -311,7 +311,7 @@ func runWhole(srcDir, outDir, savedDir string, named []string, force bool) error
 	defer removeWhenStopped(top)()
 	tree := &outputTree{module: m, top: top, inGoModule: around != ""}
 	saved := &savedCrates{dir: savedDir}
-	translators, err := translateInto(tree, saved, srcDir, named)
+	translators, err := translateInto(tree, saved, srcDir, named, allowPlainGo)
 	if err != nil {
 		return err
 	}
@@ -331,13 +331,13 @@ func runWhole(srcDir, outDir, savedDir string, named []string, force bool) error
 	return nil
 }
 
-func translateInto(tree *outputTree, saved *savedCrates, srcDir string, named []string) ([]*translator, error) {
+func translateInto(tree *outputTree, saved *savedCrates, srcDir string, named []string, allowPlainGo bool) ([]*translator, error) {
 	var translators []*translator
 	return translators, eachTarget(named, func(targets []string) ([]*translator, formatterProgram, error) {
 		if err := tree.empty(); err != nil {
 			return nil, formatterProgram{}, err
 		}
-		made, formatter, err := planTree(srcDir, tree, targets)
+		made, formatter, err := planTree(srcDir, tree, targets, allowPlainGo)
 		if err != nil {
 			return nil, formatter, err
 		}
