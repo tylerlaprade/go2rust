@@ -1,0 +1,32 @@
+name: Trial of refused threads
+on:
+  push:
+    branches: [trial-refused-threads]
+permissions:
+  contents: read
+jobs:
+  refused:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - run: |
+          set +e
+          go build -o ../tr ./cmd/go2rust-rules
+          cd tools/refused_threads
+          go build -o ../../../go-program .
+          ../../../tr -targets linux/amd64 . ../../../out
+          cd ../../../out && cargo build -q --release
+          cp target/release/th ../rust-program; cd ..
+          chmod a+rx go-program rust-program .
+          sudo useradd -m limited
+          sudo cp go-program rust-program /home/limited/
+          for limit in 200 60 20 8 5 3 2; do
+            for p in go-program rust-program; do
+              echo "=== limit $limit $p"
+              sudo -u limited bash -c "ulimit -u $limit; timeout -s KILL 20 /home/limited/$p; echo exit \$?" 2>&1 | head -8 | cut -c1-220
+              sudo pkill -KILL -u limited
+            done
+          done
+          exit 0
