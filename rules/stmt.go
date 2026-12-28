@@ -627,6 +627,9 @@ func (e *Emitter) returnStmt(s *ast.ReturnStmt) string {
 		}
 		return "return;\n"
 	}
+	if slices.ContainsFunc(fn.Results, func(v *types.Var) bool { return e.facts.Shapes[v] == facts.Shared }) {
+		return e.resultValues(s, results, e.resultVars(fn)) + "return " + e.namedResultsValue(fn) + ";\n"
+	}
 	if len(s.Results) == 1 && results.Len() > 1 {
 		// return f(): each of f's results converted to the result type
 		// that receives it, as an assignment converts.
