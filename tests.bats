@@ -10882,6 +10882,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/reflect_names_only_error_among_interfaces_without_a_package"
 }
 
+@test "XFAIL: reflect_reads_function_types_that_have_methods" {
+    run_xfail_test "tests/XFAIL/reflect_reads_function_types_that_have_methods"
+}
+
 @test "XFAIL: reflect_select_and_channels" {
     run_xfail_test "tests/XFAIL/reflect_select_and_channels"
 }

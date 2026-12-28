@@ -1,0 +1,23 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/go2rust_stdlib_stubs",
+    "vendor/io",
+]
+
+[package]
+name = "reflect_reads_function_types_that_have_methods"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "reflect_reads_function_types_that_have_methods"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
+io = { path = "vendor/io" }
