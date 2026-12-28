@@ -119,6 +119,57 @@ pub fn child() {
             }
         });
     }
+    if arg.as_deref() == Some("library-crash-on-a-goroutine") {
+        on_a_goroutine(crash_in_a_library);
+    }
+    if arg.as_deref() == Some("library-crash-on-a-thread") {
+        gort::sched::run_main(|| {
+            gort::gc::spawn(1 << 20, crash_in_a_library).join();
+            std::process::exit(0);
+        });
+    }
+    if let Some((_, before, _)) = STACKS_THAT_OVERFLOW.iter().find(|(name, ..)| arg.as_deref() == Some(*name)) {
+        gort::sched::run_main(|| {
+            before();
+            finish_on_a_goroutine(|| {
+                overflow::<64>(0);
+            });
+        });
+    }
+    if arg.as_deref() == Some("goroutine-that-starts-coroutines") {
+        on_a_goroutine(|| {
+            for depth in [5, 10, 20, 5] {
+                gort::sched::coroswitch(gort::sched::new_coro(move |_| drop(descend(depth))));
+                check_the_stack_limit();
+            }
+        });
+    }
+    if arg.as_deref() == Some("stack-without-memory") {
+        on_a_goroutine(|| {
+            limit_memory(200 << 20);
+            overflow::<64>(0);
+        });
+    }
+    if arg.as_deref() == Some("stacks-without-memory") {
+        on_a_goroutine(|| {
+            limit_memory(100 << 20);
+            block_goroutines(1 << 20);
+        });
+    }
+    if arg.as_deref() == Some("heap-without-memory") {
+        on_a_goroutine(|| {
+            limit_memory(100 << 20);
+            for _ in 0..8 {
+                gort::func::go_spawn(|| {
+                    let mut kept = Vec::new();
+                    loop {
+                        kept.push(vec![1u8; 1 << 16]);
+                    }
+                });
+            }
+            gort::Chan::<bool>::make(0).recv();
+        });
+    }
     if arg.as_deref() == Some("damaged-stack") {
         gort::sched::run_main(|| fault_on_a_damaged_stack());
     }
@@ -295,7 +346,7 @@ fn unsaved_tile_registers() -> u32 {
 
 unsafe extern "system" fn overflow_with_the_least_stack(overflow: *mut c_void) {
     use windows_sys::Win32::System::Threading::SetThreadStackGuarantee;
-    let least = gort::stack::LEFT_FOR_AN_OVERFLOW - unsaved_tile_registers();
+    let least = gort::platform::LEFT_FOR_AN_OVERFLOW as u32 - unsaved_tile_registers();
     let (mut wanted, mut kept) = (least, 0);
     unsafe {
         assert_ne!(SetThreadStackGuarantee(&mut wanted), 0);
@@ -323,6 +374,141 @@ pub fn a_call_to_nowhere_is_reported() {
     let (code, report) = run_child("call-to-nowhere");
     assert_eq!(code, Some(2), "{report}");
     assert!(report.contains("Exception 0xc0000005 0x8 0x1000 0x1000\nPC=0x1000\n"), "{report}");
+}
+
+#[link(name = "ntdll")]
+unsafe extern "system" {
+    fn RtlFillMemory(to: *mut u8, length: usize, fill: i32);
+}
+
+fn crash_in_a_library() {
+    unsafe { RtlFillMemory(std::hint::black_box(16 as *mut u8), 8, 1) };
+}
+
+fn finish_on_a_goroutine(f: fn()) {
+    let done: gort::Chan<bool> = gort::Chan::make(0);
+    let ended = done.clone();
+    gort::func::go_spawn(move || {
+        f();
+        ended.send(true);
+    });
+    done.recv();
+}
+
+fn on_a_goroutine(f: fn()) -> ! {
+    gort::sched::run_main(move || {
+        finish_on_a_goroutine(f);
+        std::process::exit(0);
+    })
+}
+
+fn block_goroutines(count: usize) -> gort::Chan<bool> {
+    let started: gort::Chan<bool> = gort::Chan::make(0);
+    let stop: gort::Chan<bool> = gort::Chan::make(0);
+    for _ in 0..count {
+        let (started, stop) = (started.clone(), stop.clone());
+        gort::func::go_spawn(move || {
+            started.send(true);
+            stop.recv();
+            started.send(true);
+        });
+    }
+    (0..count).for_each(|_| drop(started.recv()));
+    stop.close();
+    started
+}
+
+const LARGE_STACKS: usize = 16384;
+
+fn finish_shallow() {
+    finish_on_a_goroutine(|| ());
+}
+
+#[inline(never)]
+fn descend(left: usize) -> usize {
+    let words = std::hint::black_box([left; 512]);
+    if left == 0 { 0 } else { descend(left - 1) + std::hint::black_box(&words)[0] }
+}
+
+fn finish_at<const DEPTH: usize>() {
+    finish_on_a_goroutine(|| assert_eq!(descend(DEPTH), DEPTH * (DEPTH + 1) / 2));
+}
+
+fn stack_limit() -> usize {
+    let limit;
+    unsafe {
+        #[cfg(target_arch = "x86_64")]
+        std::arch::asm!("mov {}, gs:[0x10]", out(reg) limit);
+        #[cfg(target_arch = "aarch64")]
+        std::arch::asm!("ldr {}, [x18, #0x10]", out(reg) limit);
+    }
+    limit
+}
+
+fn check_the_stack_limit() {
+    let (mut low, mut high) = (0, 0);
+    unsafe { windows_sys::Win32::System::Threading::GetCurrentThreadStackLimits(&mut low, &mut high) };
+    let (limit, here) = (stack_limit(), (&raw const low) as usize);
+    assert!((low..here).contains(&limit), "the limit of a stack from {low:#x} to {high:#x}, in use down to {here:#x}, became {limit:#x}");
+}
+
+pub fn a_goroutine_keeps_its_stack_when_it_starts_coroutines() {
+    let (code, report) = run_child("goroutine-that-starts-coroutines");
+    assert_eq!(code, Some(0), "{report}");
+}
+
+const STACKS_THAT_OVERFLOW: [(&str, fn(), usize); 6] = [
+    ("new-stack-overflows", || (), 1_000_000_000),
+    ("reused-stack-overflows", finish_shallow, 1_000_000_000),
+    ("partly-used-stack-overflows", finish_at::<100>, 1_000_000_000),
+    ("stack-given-back-overflows", finish_at::<2000>, 1_000_000_000),
+    ("stack-among-many-overflows", || drop(block_goroutines(LARGE_STACKS)), 256 << 20),
+    ("stack-after-many-overflows", || {
+        let ended = block_goroutines(LARGE_STACKS + 100);
+        (0..LARGE_STACKS + 100).for_each(|_| drop(ended.recv()));
+    }, 1_000_000_000),
+];
+
+pub fn overflows_of_every_kind_of_stack_are_reported() {
+    for (name, _, limit) in STACKS_THAT_OVERFLOW {
+        let (code, report) = run_child(name);
+        assert_eq!(code, Some(2), "{name}: {report}");
+        assert!(report.starts_with(&format!("runtime: goroutine stack exceeds {limit}-byte limit\n")), "{name}: {report}");
+        assert!(report.ends_with("fatal error: stack overflow\n"), "{name}: {report}");
+    }
+}
+
+fn limit_memory(bytes: usize) {
+    use windows_sys::Win32::System::JobObjects::*;
+    use windows_sys::Win32::System::Threading::GetCurrentProcess;
+    let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_PROCESS_MEMORY;
+    limits.ProcessMemoryLimit = bytes;
+    unsafe {
+        let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+        assert!(!job.is_null());
+        assert_ne!(SetInformationJobObject(job, JobObjectExtendedLimitInformation, (&raw const limits).cast(), size_of_val(&limits) as u32), 0);
+        assert_ne!(AssignProcessToJobObject(job, GetCurrentProcess()), 0);
+    }
+}
+
+pub fn stacks_that_get_no_memory_end_the_program() {
+    for name in ["stack-without-memory", "stacks-without-memory", "heap-without-memory"] {
+        for _ in 0..20 {
+            let (code, report) = run_child(name);
+            assert_eq!(code, Some(2), "{name}: {report}");
+            let no_new_thread = report.starts_with("runtime: failed to create new OS thread") && report.lines().count() == 2;
+            assert!(report == "fatal error: out of memory\n" || no_new_thread, "{name}: {report}");
+        }
+    }
+}
+
+pub fn crashes_in_libraries_are_reported_on_every_stack() {
+    for name in ["library-crash-on-a-goroutine", "library-crash-on-a-thread"] {
+        let (code, report) = run_child(name);
+        assert_eq!(code, Some(2), "{name}: {report}");
+        assert_eq!(report.matches("Exception 0xc0000005 0x1 0x10 0x").count(), 1, "{name}: {report}");
+    }
 }
 
 unsafe extern "system" fn call_once(_: *mut windows_sys::Win32::System::Threading::INIT_ONCE, body: *mut c_void, _: *mut *mut c_void) -> i32 {

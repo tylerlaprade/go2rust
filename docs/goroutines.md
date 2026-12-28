@@ -46,9 +46,9 @@ Go's: goroutines are coroutines that a few OS threads run.
   its thread's scheduler, which runs the next goroutine ready to run.
 - **Workers.** `GOMAXPROCS` threads run goroutines from one run queue.
 - **Stacks** are slots in one reserved region of address space
-  (`MAP_NORESERVE`): 1 GiB for main and, except on Windows, for up to
-  16,384 goroutines at once, as gc allows 1 GB, and 256 MiB for the
-  others, so that more of them fit. The large ones take at most an
+  (`MAP_NORESERVE`): 1 GiB for main and for up to 16,384 goroutines at
+  once, as gc allows 1 GB, and 256 MiB for the others, so that more of
+  them fit. The large ones take at most an
   eighth of the address space.
   Pages are committed when touched. A goroutine takes its
   slot when it first runs, not when it is started, so goroutines
@@ -60,11 +60,14 @@ Go's: goroutines are coroutines that a few OS threads run.
   unless it is the only such mapping. Where Linux counts all writable
   memory as used (`vm.overcommit_memory` is 2), a stack is mapped
   without access instead, and the fault handler opens it 64 KiB past
-  what a goroutine touches.
+  what a goroutine touches. On Windows a stack is reserved, and Windows
+  commits it page by page through a guard region, as it does a thread's.
 - **The switch** is a dozen instructions of assembly per architecture
   (x86-64 and AArch64): push the callee-saved registers, store the
-  stack pointer, load the other, pop. A new goroutine's first frame
-  ends unwinding (`.cfi_undefined`), so `Backtrace` and Go panics stop
+  stack pointer, load the other, pop. On Windows it also switches the
+  thread block's record of the stack. A new goroutine's first frame
+  ends unwinding (`.cfi_undefined`, or a zero return address on
+  Windows), so `Backtrace` and Go panics stop
   at the goroutine's function.
 - **Waiting** stays `sched::wait_on` for the runtime's semaphores and
   sleeps: the goroutine registers under the scheduler's lock and
