@@ -47,11 +47,9 @@ impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
     }
 
     pub fn pushFront(mut c: Ptr<Cache<K, V>>, mut n: Ptr<node<K, V>>) {
-        {
-            let (v1, v2) = (addr!(c.root), get!(c.root.next));
-            set!(n.prev = v1);
-            set!(n.next = v2);
-        }
+        let (v1, v2) = (addr!(c.root), get!(c.root.next));
+        set!(n.prev = v1);
+        set!(n.next = v2);
         set!(n.prev.next = n);
         set!(n.next.prev = n);
     }
@@ -167,27 +165,25 @@ pub fn main_go() {
     let (_, mut found): (_, bool) = Cache::Get(cache, GoString::lit("two"));
     fmt::Println(args![GoString::lit("two found:"), found]);
     {
-        {
-            let range_state = gort::RangeState::new();
-            gort::Func::get(&{
-                let r_ = cache;
-                gort::method_value!(
-                    r_,
-                    move |a0_: gort::Func<dyn Fn(GoString, isize) -> bool + Send + Sync>| -> () {
-                        Cache::Each(r_, a0_)
-                    },
-                    "(*main.Cache[K, V]).Each"
-                )
-            })(gort::Func::from(move |y3: GoString, y4: isize| -> bool {
-                range_state.enter();
-                let mut key: GoString = y3;
-                let mut value: isize = y4;
-                fmt::Println(args![key, value]);
+        let range_state = gort::RangeState::new();
+        gort::Func::get(&{
+            let r3 = cache;
+            gort::method_value!(
+                r3,
+                move |a0_: gort::Func<dyn Fn(GoString, isize) -> bool + Send + Sync>| -> () {
+                    Cache::Each(r3, a0_)
+                },
+                "(*main.Cache[K, V]).Each"
+            )
+        })(gort::Func::from(move |y4: GoString, y5: isize| -> bool {
+            range_state.enter();
+            let mut key: GoString = y4;
+            let mut value: isize = y5;
+            fmt::Println(args![key, value]);
 
-                range_state.next()
-            }));
-            range_state.end();
-        }
+            range_state.next()
+        }));
+        range_state.end();
     }
     fmt::Println(args![
         Sum::<isize>(gort::Slice::from(vec![1isize, 2, 3,])),
@@ -196,7 +192,7 @@ pub fn main_go() {
     fmt::Println(variadic![Iface::new(Map::<isize, GoString>(
         gort::Slice::from(vec![1isize, 2, 3,]),
         gort::func!(move |mut n: isize| -> GoString {
-            return fmt::Sprint(args![(n * n)]);
+            return fmt::Sprint(args![n * n]);
         })
     ))]);
     fmt::Println(variadic![Iface::new(SortedKeys::<

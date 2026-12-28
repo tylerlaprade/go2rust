@@ -43,6 +43,31 @@ func (e *Emitter) under(v string, t types.Type) string {
 	return v
 }
 
+// result is a binary expression's value v as its underlying value: what the
+// operation computes, not made a newtype first.
+func (e *Emitter) result(x ast.Expr, v string) string {
+	t := e.typeOf(x)
+	of, ok := unparen(x).(*ast.BinaryExpr)
+	if !ok || !isNewtype(t) || e.facts.Types.Types[x].Value != nil {
+		return e.under(v, t)
+	}
+	made := bare(v)
+	first := strings.IndexByte(made, '(')
+	if first < 0 || !wrapped(unplaced(made[first:])) {
+		return e.under(v, t)
+	}
+	mark, ok := strings.CutSuffix(made[:first+1], strings.TrimSuffix(e.wrap("", t), ")"))
+	if !ok || unplaced(mark) != "" {
+		return e.under(v, t)
+	}
+	computed := mark + made[first:]
+	switch of.Op {
+	case token.QUO, token.REM, token.SHL, token.SHR:
+		return bare(computed)
+	}
+	return computed
+}
+
 // wrap makes an underlying value a value of t when t is a newtype.
 func (e *Emitter) wrap(v string, t types.Type) string {
 	if isNewtype(t) {
@@ -226,7 +251,7 @@ func (e *Emitter) binary(x *ast.BinaryExpr) string {
 	xt, yt := e.typeOf(x.X), e.typeOf(x.Y)
 	switch x.Op {
 	case token.LAND, token.LOR:
-		return e.wrap("("+e.under(e.expr(x.X), xt)+" "+x.Op.String()+" "+e.under(e.expr(x.Y), yt)+")", t)
+		return e.wrap(operation(x, e.result(x.X, e.expr(x.X)), e.result(x.Y, e.expr(x.Y))), t)
 	}
 	// Comparison with nil, the only comparison of a slice, map or func.
 	if x.Op == token.EQL || x.Op == token.NEQ {
@@ -283,12 +308,12 @@ func (e *Emitter) binary(x *ast.BinaryExpr) string {
 		if x.Op != token.LSS {
 			l = asOperand(l)
 		}
-		return e.wrap("("+l+" "+x.Op.String()+" "+asOperand(r)+")", t)
+		return e.wrap(operation(x, l, asOperand(r)), t)
 	case token.SHL, token.SHR:
 		r, yt := e.shiftCount(x.Y)
-		return e.wrap(fmt.Sprintf("go_%s(%s, %s)", map[token.Token]string{token.SHL: "shl", token.SHR: "shr"}[x.Op], e.under(l, xt), e.under(r, yt)), t)
+		return e.wrap(fmt.Sprintf("go_%s(%s, %s)", map[token.Token]string{token.SHL: "shl", token.SHR: "shr"}[x.Op], bare(e.result(x.X, l)), bare(e.under(r, yt))), t)
 	}
-	l, r = e.under(l, xt), e.under(r, yt)
+	l, r = e.result(x.X, l), e.result(x.Y, r)
 	if e.facts.Types.Types[x.X].Value != nil {
 		l = unsuffixed(l, xt)
 	}
@@ -301,13 +326,97 @@ func (e *Emitter) binary(x *ast.BinaryExpr) string {
 	case token.QUO, token.REM:
 		v = divide(x.Op, l, r)
 	case token.AND_NOT:
-		v = fmt.Sprintf("(%s & !%s)", l, r)
+		v = fmt.Sprintf("(%s & !%s)", leftOperand(x, l), r)
 	default:
 		// + - * & | ^ wrap on overflow, as Go's do: the generated crate
 		// turns overflow checks off. + on strings concatenates.
-		v = fmt.Sprintf("(%s %s %s)", asOperand(l), x.Op, r)
+		v = operation(x, asOperand(l), r)
 	}
 	return e.wrap(v, t)
+}
+
+// operation joins a binary expression's operands, without the parentheses
+// around an operand that Rust groups the same way on its own. Go's own
+// parentheses stay.
+func operation(x *ast.BinaryExpr, l, r string) string {
+	return "(" + leftOperand(x, l) + " " + x.Op.String() + " " + rightOperand(x, r) + ")"
+}
+
+func leftOperand(x *ast.BinaryExpr, v string) string {
+	if x.Op == token.LSS && endsInType(bare(v)) {
+		return v
+	}
+	binds, needs := bindingOf(x.X), rustPrecedence(x.Op)
+	if binds > needs || binds == needs && !comparing(x.Op) {
+		return ungrouped(v)
+	}
+	return v
+}
+
+func rightOperand(x *ast.BinaryExpr, v string) string {
+	if bindingOf(x.Y) > rustPrecedence(x.Op) {
+		return ungrouped(v)
+	}
+	return v
+}
+
+// bindingOf is how tightly Rust binds an operation, a unary one tightest,
+// and 0 for anything else, which keeps its parentheses.
+func bindingOf(x ast.Expr) int {
+	switch x := x.(type) {
+	case *ast.BinaryExpr:
+		return rustPrecedence(x.Op)
+	case *ast.UnaryExpr:
+		return 9
+	}
+	return 0
+}
+
+// ungrouped is v without its parentheses, unless it starts with a block,
+// which Rust could take for a whole statement.
+func ungrouped(v string) string {
+	if inner := bare(v); !strings.HasPrefix(unplaced(inner), "{") {
+		return inner
+	}
+	return v
+}
+
+// endsInType reports a value that ends in a cast: Rust would read a <
+// after it as the start of the type's arguments.
+func endsInType(v string) bool {
+	v = unplaced(v)
+	i := strings.LastIndex(v, " as ")
+	return i >= 0 && isSimple(v[i+len(" as "):])
+}
+
+func comparing(op token.Token) bool {
+	switch op {
+	case token.EQL, token.NEQ, token.LSS, token.LEQ, token.GTR, token.GEQ:
+		return true
+	}
+	return false
+}
+
+// rustPrecedence orders the operators as Rust binds them, which for the
+// bitwise ones is not as Go does.
+func rustPrecedence(op token.Token) int {
+	switch op {
+	case token.MUL:
+		return 8
+	case token.ADD, token.SUB:
+		return 7
+	case token.AND, token.AND_NOT:
+		return 6
+	case token.XOR:
+		return 5
+	case token.OR:
+		return 4
+	case token.LAND:
+		return 2
+	case token.LOR:
+		return 1
+	}
+	return 3
 }
 
 // asOperand is an operand of an operator other than <: a character needs
@@ -321,7 +430,7 @@ func asOperand(v string) string {
 }
 
 func divide(op token.Token, l, r string) string {
-	return fmt.Sprintf("%s(%s, %s)", map[token.Token]string{token.QUO: "go_div", token.REM: "go_rem"}[op], l, r)
+	return fmt.Sprintf("%s(%s, %s)", map[token.Token]string{token.QUO: "go_div", token.REM: "go_rem"}[op], bare(l), bare(r))
 }
 
 // isNilExpr reports the predeclared nil.
@@ -669,7 +778,7 @@ func (e *Emitter) convertValue(v string, src, target types.Type) string {
 		if isInterface(src) {
 			return e.ifaceAs(v, src, target)
 		}
-		return e.ifaceAs("Iface::new("+v+")", types.NewInterfaceType(nil, nil), target)
+		return e.ifaceAs("Iface::new("+bare(v)+")", types.NewInterfaceType(nil, nil), target)
 	}
 	// A channel as a channel of one direction: the same channel (4.8).
 	if sc, ok := core(src).(*types.Chan); ok {

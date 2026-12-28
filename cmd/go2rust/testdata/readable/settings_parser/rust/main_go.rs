@@ -28,7 +28,9 @@ pub struct LineError {
 
 impl LineError {
     pub fn Error(mut self) -> GoString {
-        return ((GoString::lit("line ") + strconv::Itoa(self.Line)) + GoString::lit(": "))
+        return GoString::lit("line ")
+            + strconv::Itoa(self.Line)
+            + GoString::lit(": ")
             + error::Error(&self.Err);
     }
 
@@ -59,19 +61,17 @@ pub fn parse(mut text: GoString) -> (Settings, error) {
     defer_returning((settings, err), |defers| {
         settings.store(defaults.load());
         let line: Ptr<isize> = Ptr::new_zero();
-        {
-            defers.push(concat!(module_path!(), ":725"), move || {
-                if !err.load().is_nil() {
-                    err.store(
-                        Iface::new(LineError {
-                            Line: line.load(),
-                            Err: err.load(),
-                        })
-                        .to::<error>(),
-                    );
-                }
-            });
-        }
+        defers.push(concat!(module_path!(), ":725"), move || {
+            if !err.load().is_nil() {
+                err.store(
+                    Iface::new(LineError {
+                        Line: line.load(),
+                        Err: err.load(),
+                    })
+                    .to::<error>(),
+                );
+            }
+        });
         for (_, mut raw) in strings::Split(text, GoString::lit("\n")).range() {
             set!(line += 1);
             (raw, _, _) = strings::Cut(raw, GoString::lit("#"));
@@ -99,39 +99,31 @@ pub fn parse(mut text: GoString) -> (Settings, error) {
 impl Settings {
     pub fn set(mut s: Ptr<Settings>, mut key: GoString, mut value: GoString) -> error {
         let mut err: error = nil();
-        {
-            let tag1 = strings::ToLower(key);
-            if tag1 == GoString::lit("host") {
-                set!(s.Host = value);
-            } else if tag1 == GoString::lit("port") {
-                {
-                    let (v2, v3) = strconv::Atoi(value);
-                    set!(s.Port = v2);
-                    err = v3;
-                }
-                if err.is_nil() && ((get!(s.Port) < 1) || (get!(s.Port) > 65535)) {
-                    err = fmt::Errorf(GoString::lit("port %d out of range"), args![get!(s.Port)]);
-                }
-            } else if tag1 == GoString::lit("debug") || tag1 == GoString::lit("verbose") {
-                {
-                    let (v4, v5) = strconv::ParseBool(value);
-                    set!(s.Debug = v4);
-                    err = v5;
-                }
-            } else if tag1 == GoString::lit("timeout") {
-                {
-                    let (v6, v7) = time::ParseDuration(value);
-                    set!(s.Timeout = v6);
-                    err = v7;
-                }
-            } else if tag1 == GoString::lit("tags") {
-                for (_, mut tag) in strings::Split(value, GoString::lit(",")).range() {
-                    let mut trimSpace1: GoString = strings::TrimSpace(tag);
-                    set!(s.Tags = get!(s.Tags).append(&[trimSpace1]));
-                }
-            } else {
-                err = fmt::Errorf(GoString::lit("unknown setting %q"), args![key]);
+        let tag1 = strings::ToLower(key);
+        if tag1 == GoString::lit("host") {
+            set!(s.Host = value);
+        } else if tag1 == GoString::lit("port") {
+            let (v2, v3) = strconv::Atoi(value);
+            set!(s.Port = v2);
+            err = v3;
+            if err.is_nil() && (get!(s.Port) < 1 || get!(s.Port) > 65535) {
+                err = fmt::Errorf(GoString::lit("port %d out of range"), args![get!(s.Port)]);
             }
+        } else if tag1 == GoString::lit("debug") || tag1 == GoString::lit("verbose") {
+            let (v4, v5) = strconv::ParseBool(value);
+            set!(s.Debug = v4);
+            err = v5;
+        } else if tag1 == GoString::lit("timeout") {
+            let (v6, v7) = time::ParseDuration(value);
+            set!(s.Timeout = v6);
+            err = v7;
+        } else if tag1 == GoString::lit("tags") {
+            for (_, mut tag) in strings::Split(value, GoString::lit(",")).range() {
+                let mut trimSpace1: GoString = strings::TrimSpace(tag);
+                set!(s.Tags = get!(s.Tags).append(&[trimSpace1]));
+            }
+        } else {
+            err = fmt::Errorf(GoString::lit("unknown setting %q"), args![key]);
         }
         return err;
     }
@@ -147,18 +139,16 @@ pub fn mustParse(mut text: GoString) -> Settings {
 
 pub fn r#try(mut text: GoString) {
     let recover_frame = gort::panic::deferred_frame_of("main.try", self::r#try);
-    defer_scope(|defers| {
-        {
-            defers.push(concat!(module_path!(), ":1941"), move || {
-                let recover_frame = gort::panic::deferred_frame(concat!(module_path!(), ":1941"));
-                {
-                    let mut r: Iface = gort::panic::recover(recover_frame);
-                    if !r.is_nil() {
-                        fmt::Println(variadic![Iface::new(GoString::lit("recovered:")), r]);
-                    }
+    recovering_defer_scope(|defers| {
+        defers.push(concat!(module_path!(), ":1941"), move || {
+            let recover_frame = gort::panic::deferred_frame(concat!(module_path!(), ":1941"));
+            {
+                let mut r: Iface = gort::panic::recover(recover_frame);
+                if !r.is_nil() {
+                    fmt::Println(variadic![Iface::new(GoString::lit("recovered:")), r]);
                 }
-            });
-        }
+            }
+        });
         fmt::Printf(GoString::lit("%+v\n"), args![mustParse(text)]);
     })
 }

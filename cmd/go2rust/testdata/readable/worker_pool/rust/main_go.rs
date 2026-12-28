@@ -40,12 +40,10 @@ impl Stats {
     pub fn record(mut s: Ptr<Stats>, mut err: error) {
         defer_scope(|defers| {
             sync::Mutex::Lock(addr!(s.mu));
-            {
-                let r_ = addr!(s.mu);
-                defers.push("(*sync.Mutex).Unlock", move || {
-                    sync::Mutex::Unlock(r_);
-                });
-            }
+            let r1 = addr!(s.mu);
+            defers.push("(*sync.Mutex).Unlock", move || {
+                sync::Mutex::Unlock(r1);
+            });
             set!(s.finished += 1);
             if !err.is_nil() {
                 set!(s.failed += 1);
@@ -74,31 +72,27 @@ pub fn worker(
     mut results: SendChan<Result>,
     mut stats: Ptr<Stats>,
 ) {
-    {
-        loop {
-            {
-                let ch1 = context::Context::Done(&ctx);
-                match select(vec![ch1.recv_case(), jobs.recv_case()], false) {
-                    (0, got2) => {
-                        return;
-                    }
-                    (1, got3) => {
-                        let mut job: Job = got3.0.downcast::<Job>();
-                        let mut ok: bool = got3.1;
-                        if !ok {
-                            return;
-                        }
-                        let (mut output, mut err): (isize, error) = halve(job.Input);
-                        Stats::record(stats, err);
-                        results.send(Result {
-                            Job: job,
-                            Output: output,
-                            Err: err,
-                        });
-                    }
-                    _ => unreachable!(),
-                }
+    loop {
+        let ch1 = context::Context::Done(&ctx);
+        match select(vec![ch1.recv_case(), jobs.recv_case()], false) {
+            (0, got2) => {
+                return;
             }
+            (1, got3) => {
+                let mut job: Job = got3.0.downcast::<Job>();
+                let mut ok: bool = got3.1;
+                if !ok {
+                    return;
+                }
+                let (mut output, mut err): (isize, error) = halve(job.Input);
+                Stats::record(stats, err);
+                results.send(Result {
+                    Job: job,
+                    Output: output,
+                    Err: err,
+                });
+            }
+            _ => unreachable!(),
         }
     }
 }
@@ -110,65 +104,51 @@ pub fn run(
     defer_scope(|defers| {
         let (mut ctx, mut cancel): (context::Context, context::CancelFunc) =
             context::WithTimeout(context::Background(), time::Minute);
-        {
-            let f1 = cancel.0;
-            defers.push_any(move || {
-                gort::panic::deferred_func(&f1);
-                f1.get()();
-            });
-        }
+        let f1 = cancel.0;
+        defers.push_any(move || {
+            gort::panic::deferred_func(&f1);
+            f1.get()();
+        });
         let mut jobs: Chan<Job> = Chan::<Job>::new(0);
         let mut results: Chan<Result> = Chan::<Result>::new(workers);
         let mut stats: Ptr<Stats> = Ptr::new(Stats { ..Zero::zero() });
         let wg: Ptr<sync::WaitGroup> = Ptr::new_zero();
         for k2 in 0..workers {
             sync::WaitGroup::Add(wg, 1);
-            {
-                go_spawn(move || {
-                    defer_scope(|defers| {
-                        {
-                            let r_ = wg;
-                            defers.push("(*sync.WaitGroup).Done", move || {
-                                sync::WaitGroup::Done(r_);
-                            });
-                        }
-                        worker(ctx, jobs.recv_only(), results.send_only(), stats);
-                    })
-                });
-            }
-        }
-        {
             go_spawn(move || {
                 defer_scope(|defers| {
-                    {
-                        let arg4 = jobs;
-                        defers.push_any(move || {
-                            arg4.close();
-                        });
-                    }
-                    for (mut i, mut input) in inputs.range() {
-                        jobs.send(Job {
-                            ID: i,
-                            Input: input,
-                        });
-                    }
+                    let r4 = wg;
+                    defers.push("(*sync.WaitGroup).Done", move || {
+                        sync::WaitGroup::Done(r4);
+                    });
+                    worker(ctx, jobs.recv_only(), results.send_only(), stats);
                 })
             });
         }
+        go_spawn(move || {
+            defer_scope(|defers| {
+                let arg5 = jobs;
+                defers.push_any(move || {
+                    arg5.close();
+                });
+                for (mut i, mut input) in inputs.range() {
+                    jobs.send(Job {
+                        ID: i,
+                        Input: input,
+                    });
+                }
+            })
+        });
         // Close results once every worker has returned, which ends the loop below.
-        {
-            go_spawn(move || {
-                sync::WaitGroup::Wait(wg);
-                results.close();
-            });
-        }
+        go_spawn(move || {
+            sync::WaitGroup::Wait(wg);
+            results.close();
+        });
         let mut ordered: gort::Slice<Result> = gort::Slice::<Result>::make_len(inputs.len());
-        {
-            let ch9 = results;
-            while let Some(k7) = ch9.recv_until_closed() {
-                let mut result: Result = k7;
-                set!(ordered[result.Job.ID] = result);
-            }
+        let ch10 = results;
+        while let Some(k8) = ch10.recv_until_closed() {
+            let mut result: Result = k8;
+            set!(ordered[result.Job.ID] = result);
         }
         return (ordered, stats);
     })
@@ -198,47 +178,39 @@ pub fn main_go() {
     ]);
     let mut quit: Chan<()> = Chan::<()>::new(0);
     let mut ticks: Chan<isize> = Chan::<isize>::new(0);
-    {
-        go_spawn(move || {
-            defer_scope(|defers| {
-                {
-                    let arg3 = ticks;
-                    defers.push_any(move || {
-                        arg3.close();
-                    });
-                }
-                {
-                    let mut n: isize = 1;
-                    loop {
-                        {
-                            let v4 = n;
-                            match select(vec![ticks.send_case(v4), quit.recv_case()], false) {
-                                (0, _) => {}
-                                (1, got5) => {
-                                    return;
-                                }
-                                _ => unreachable!(),
-                            }
+    go_spawn(move || {
+        defer_scope(|defers| {
+            let arg3 = ticks;
+            defers.push_any(move || {
+                arg3.close();
+            });
+            {
+                let mut n: isize = 1;
+                loop {
+                    let v4 = n;
+                    match select(vec![ticks.send_case(v4), quit.recv_case()], false) {
+                        (0, _) => {}
+                        (1, got5) => {
+                            return;
                         }
-                        n += 1;
+                        _ => unreachable!(),
                     }
+                    n += 1;
                 }
-            })
-        });
-    }
+            }
+        })
+    });
     fmt::Println(args![ticks.recv(), ticks.recv(), ticks.recv()]);
     quit.close();
-    {
-        let ch6 = time::After(time::Millisecond);
-        let ch8 = Chan::<isize>::new(0);
-        match select(vec![ch6.recv_case(), ch8.recv_case()], false) {
-            (0, got7) => {
-                fmt::Println(args![GoString::lit("timed out")]);
-            }
-            (1, got9) => {
-                fmt::Println(args![GoString::lit("never")]);
-            }
-            _ => unreachable!(),
+    let ch6 = time::After(time::Millisecond);
+    let ch8 = Chan::<isize>::new(0);
+    match select(vec![ch6.recv_case(), ch8.recv_case()], false) {
+        (0, got7) => {
+            fmt::Println(args![GoString::lit("timed out")]);
         }
+        (1, got9) => {
+            fmt::Println(args![GoString::lit("never")]);
+        }
+        _ => unreachable!(),
     }
 }

@@ -68,6 +68,10 @@ func (e *Emitter) stmtText(s ast.Stmt) string {
 	case *ast.BlockStmt:
 		return "{\n" + e.blockBody(s) + "}\n"
 	case *ast.ExprStmt:
+		if call, ok := unparen(s.X).(*ast.CallExpr); ok {
+			pre, value := e.callParts(call)
+			return placed(exprPos(call), inOrder(pre, value)) + ";\n"
+		}
 		return e.expr(s.X) + ";\n"
 	case *ast.DeclStmt:
 		return e.declStmt(s)
@@ -169,7 +173,7 @@ func (e *Emitter) varSpec(sp *ast.ValueSpec) string {
 			if vars[i] != nil {
 				target = vars[i].Type()
 			}
-			fmt.Fprintf(&b, "let %s = %s;\n", t, e.convert(x, target))
+			fmt.Fprintf(&b, "let %s = %s;\n", t, bare(e.convert(x, target)))
 			tmps = append(tmps, t)
 		}
 		for i, v := range vars {
@@ -329,7 +333,7 @@ func (e *Emitter) assign(s *ast.AssignStmt) string {
 			stores.WriteString(e.store(l, e.convertValue(targets[i], from[i], e.typeOf(l))))
 		}
 	}
-	return "{\nlet (" + strings.Join(targets, ", ") + ") = " + value + ";\n" + stores.String() + "}\n"
+	return "let (" + strings.Join(targets, ", ") + ") = " + value + ";\n" + stores.String()
 }
 
 func (e *Emitter) plainVar(x ast.Expr) (string, bool) {
@@ -468,9 +472,9 @@ func (e *Emitter) store(l ast.Expr, value string) string {
 	pre, root, path := e.target(l)
 	if len(pre) > 0 && !isSimple(value) {
 		t := e.tmpName("value")
-		return block(append([]string{"let " + t + " = " + value + ";"}, pre...), e.writeAt(l, root, path, t)) + ";\n"
+		return inOrder(append([]string{"let " + t + " = " + bare(value) + ";"}, pre...), e.writeAt(l, root, path, t)) + ";\n"
 	}
-	return block(pre, e.writeAt(l, root, path, value)) + ";\n"
+	return inOrder(pre, e.writeAt(l, root, path, value)) + ";\n"
 }
 
 // define is :=, declaring the new names and assigning the old ones.
@@ -548,12 +552,12 @@ func (e *Emitter) update(l ast.Expr, op token.Token, rhs string, lt, rt types.Ty
 		var pre []string
 		if !isSimple(rhs) {
 			by := e.tmpName("by")
-			pre, rhs = append(pre, fmt.Sprintf("let %s = %s;", by, rhs)), by
+			pre, rhs = append(pre, fmt.Sprintf("let %s = %s;", by, bare(rhs))), by
 		}
 		mt := core(e.typeOf(m.X)).(*types.Map)
 		old := e.tmpName("old")
 		key, value := bare(e.given(m.Index, mt.Key())), bare(e.applyOp(op, old, rhs, lt, rt))
-		return block(pre, placed(m.Lbrack, fmt.Sprintf("%s.update(%s, |%s| %s)", e.under(e.recvOperand(m.X), e.typeOf(m.X)), key, old, value))) + ";\n"
+		return inOrder(pre, placed(m.Lbrack, fmt.Sprintf("%s.update(%s, |%s| %s)", e.under(e.recvOperand(m.X), e.typeOf(m.X)), key, old, value))) + ";\n"
 	}
 	pre, root, path := e.target(l)
 	if len(pre) == 0 && updates(op, lt) && (root != "" || isSimple(path) || isSimple(rhs)) {
@@ -563,7 +567,7 @@ func (e *Emitter) update(l ast.Expr, op token.Token, rhs string, lt, rt types.Ty
 		}
 		return placedAcross(e.accessPositions(l), "set!("+projection(root, path)+" "+op.String()+"= "+rhs+")") + ";\n"
 	}
-	return block(pre, e.writeAt(l, root, path, e.applyOp(op, e.readAt(l, root, path, lt), rhs, lt, rt))) + ";\n"
+	return inOrder(pre, e.writeAt(l, root, path, e.applyOp(op, e.readAt(l, root, path, lt), rhs, lt, rt))) + ";\n"
 }
 
 func updates(op token.Token, t types.Type) bool {
@@ -589,9 +593,9 @@ func (e *Emitter) applyOp(op token.Token, l, r string, lt, rt types.Type) string
 	case token.QUO, token.REM:
 		v = divide(op, lu, ru)
 	case token.SHL:
-		v = fmt.Sprintf("go_shl(%s, %s)", lu, ru)
+		v = fmt.Sprintf("go_shl(%s, %s)", bare(lu), bare(ru))
 	case token.SHR:
-		v = fmt.Sprintf("go_shr(%s, %s)", lu, ru)
+		v = fmt.Sprintf("go_shr(%s, %s)", bare(lu), bare(ru))
 	case token.AND_NOT:
 		v = fmt.Sprintf("(%s & !%s)", lu, ru)
 	default:
@@ -645,7 +649,7 @@ func (e *Emitter) returnStmt(s *ast.ReturnStmt) string {
 			tmps[i] = e.fresh("r")
 			vals[i] = e.convertValue(tmps[i], tup.At(i).Type(), results.At(i).Type())
 		}
-		return fmt.Sprintf("{\nlet (%s) = %s;\nreturn (%s);\n}\n", strings.Join(tmps, ", "), e.expr(s.Results[0]), strings.Join(vals, ", "))
+		return fmt.Sprintf("let (%s) = %s;\nreturn (%s);\n", strings.Join(tmps, ", "), e.expr(s.Results[0]), strings.Join(vals, ", "))
 	}
 	var vals []string
 	for i, r := range s.Results {
@@ -663,7 +667,7 @@ func (e *Emitter) returnStmt(s *ast.ReturnStmt) string {
 // false, and the code after the range returns the values (rangeExitMatch).
 func (e *Emitter) rangeReturn(s *ast.ReturnStmt) string {
 	values := e.resultValues(s, e.fn.Sig.Results(), e.resultVars(e.fn))
-	return fmt.Sprintf("{\n%s%s.store(\"return\");\nreturn %s.stop();\n}\n", values, rangeExit, rangeState)
+	return fmt.Sprintf("%s%s.store(\"return\");\nreturn %s.stop();\n", values, rangeExit, rangeState)
 }
 
 // resultValues stores a return statement's values in the result
@@ -732,8 +736,12 @@ func (e *Emitter) storeResult(i int, name, value string) string {
 
 func (e *Emitter) ifStmt(s *ast.IfStmt) string {
 	var b strings.Builder
+	scoped := len(e.loopVars(s.Init)) > 0
+	if scoped {
+		b.WriteString("{\n")
+	}
 	if s.Init != nil {
-		b.WriteString("{\n" + e.stmt(s.Init))
+		b.WriteString(e.stmt(s.Init))
 	}
 	b.WriteString("if " + e.condition(s.Cond) + " {\n" + e.blockBody(s.Body) + "}")
 	switch el := s.Else.(type) {
@@ -748,7 +756,7 @@ func (e *Emitter) ifStmt(s *ast.IfStmt) string {
 	default:
 		b.WriteString("\n")
 	}
-	if s.Init != nil {
+	if scoped {
 		b.WriteString("}\n")
 	}
 	return b.String()
@@ -776,7 +784,7 @@ func (e *Emitter) branch(s *ast.BranchStmt) string {
 		case br.Target == rs:
 			return "return " + rangeState + ".stop();\n"
 		}
-		return fmt.Sprintf("{ %s.store(%q); return %s.stop(); }\n", rangeExit, branchExit(s, br), rangeState)
+		return fmt.Sprintf("%s.store(%q);\nreturn %s.stop();\n", rangeExit, branchExit(s, br), rangeState)
 	}
 	if s.Tok == token.GOTO {
 		return e.gotoJump(br)
