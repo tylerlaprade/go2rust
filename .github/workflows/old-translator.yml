@@ -84,6 +84,9 @@ jobs:
         with:
           bats-version: "1.13.0"
 
+      - name: Move to the newest stable Rust
+        run: rustup update stable --no-self-update && rustup default stable && rustc --version
+
       - name: Run this shard's fixtures
         id: fixtures
         run: ./test.sh -v -t 20s --shard ${{ matrix.shard }}/${{ strategy.job-total }}

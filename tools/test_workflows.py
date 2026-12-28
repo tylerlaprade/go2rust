@@ -7,7 +7,7 @@ SETUP = "uses: ./.github/actions/rules-setup"
 SUCCEEDED = "steps.setup.outcome == 'success'"
 
 
-def ungated(text):
+def ungated(text: str) -> list[int]:
     found = []
     after_setup = False
     for number, line in enumerate(text.splitlines(), 1):
@@ -15,47 +15,75 @@ def ungated(text):
             after_setup = False
         elif SETUP in line:
             after_setup = True
-        elif after_setup and re.match(r"(      - |        )if: ", line):
-            if re.search(r"cancelled\(\)|failure\(\)|always\(\)", line) and SUCCEEDED not in line:
-                found.append(number)
+        elif (
+            after_setup
+            and re.match(r"(      - |        )if: ", line)
+            and re.search(r"cancelled\(\)|failure\(\)|always\(\)", line)
+            and SUCCEEDED not in line
+        ):
+            found.append(number)
     return found
 
 
 class Setup(unittest.TestCase):
-    def test_steps_wait_for_setup(self):
+    def test_steps_wait_for_setup(self) -> None:
         workflows = sorted(WORKFLOWS.glob("*.yml"))
         self.assertTrue(workflows)
         for workflow in workflows:
             with self.subTest(workflow.name):
                 text = workflow.read_text(encoding="utf-8")
                 self.assertEqual(ungated(text), [])
-                self.assertEqual(text.count(SETUP), text.count(SETUP + "\n        id: setup\n"))
+                self.assertEqual(
+                    text.count(SETUP), text.count(SETUP + "\n        id: setup\n")
+                )
 
-    def test_finds_a_step_that_runs_after_failed_setup(self):
-        job = "  job:\n    steps:\n      - " + SETUP + "\n      - run: x\n        if: ${{ !cancelled() }}\n"
+    def test_programs_are_built_with_the_newest_rust(self) -> None:
+        action = WORKFLOWS.parent / "actions" / "rules-setup" / "action.yml"
+        for file in (action, WORKFLOWS / "old-translator.yml"):
+            with self.subTest(file.name):
+                self.assertIn("rustup update stable", file.read_text(encoding="utf-8"))
+
+    def test_finds_a_step_that_runs_after_failed_setup(self) -> None:
+        job = (
+            "  job:\n    steps:\n      - "
+            + SETUP
+            + "\n      - run: x\n        if: ${{ !cancelled() }}\n"
+        )
         self.assertEqual(ungated(job), [5])
-        self.assertEqual(ungated(job + "  next:\n    steps:\n      - run: x\n        if: ${{ !cancelled() }}\n"), [5])
+        self.assertEqual(
+            ungated(
+                job
+                + "  next:\n    steps:\n      - run: x\n        if: ${{ !cancelled() }}\n"
+            ),
+            [5],
+        )
 
 
-def fixtures_named(text):
+def fixtures_named(text: str) -> set[str]:
     named = set(re.findall(r"\bXFAIL/\w+", text))
-    for listed in re.findall(r"tools/rules_fixtures\.sh\n((?:          [\w/]+\n)+)", text):
+    for listed in re.findall(
+        r"tools/rules_fixtures\.sh\n((?:          [\w/]+\n)+)", text
+    ):
         named.update(listed.split())
     return named
 
 
 class Fixtures(unittest.TestCase):
-    def test_every_fixture_a_workflow_names_is_there(self):
+    def test_every_fixture_a_workflow_names_is_there(self) -> None:
         named = {}
         for workflow in WORKFLOWS.glob("*.yml"):
             for fixture in fixtures_named(workflow.read_text(encoding="utf-8")):
                 named.setdefault(fixture, []).append(workflow.name)
         self.assertGreater(len(named), 50)
         tests = WORKFLOWS.parent.parent / "tests"
-        missing = {name: files for name, files in named.items() if not (tests / name / "main.go").exists()}
+        missing = {
+            name: files
+            for name, files in named.items()
+            if not (tests / name / "main.go").exists()
+        }
         self.assertEqual(missing, {})
 
-    def test_finds_plain_names_and_known_failures(self):
+    def test_finds_plain_names_and_known_failures(self) -> None:
         text = "          tools/rules_fixtures.sh\n          worker_pools\n          XFAIL/new_of_a_value\n      - run: x\n"
         self.assertEqual(fixtures_named(text), {"worker_pools", "XFAIL/new_of_a_value"})
 

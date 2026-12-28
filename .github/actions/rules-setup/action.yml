@@ -1,5 +1,5 @@
 name: Rule emitter setup
-description: Installs Go, rustfmt and Boehm GC on Linux, macOS or Windows
+description: Installs Go, the newest Rust and Boehm GC on Linux, macOS or Windows
 
 inputs:
   go:
@@ -47,6 +47,10 @@ runs:
         "CARGO_BUILD_JOBS=2" >> $env:GITHUB_ENV
         "GOFLAGS=-p=2" >> $env:GITHUB_ENV
         vcpkg install --overlay-triplets=rt/triplets "bdwgc:$arch-windows-gort"
-    - name: Install rustfmt
+    - name: Move to the newest stable Rust
       shell: bash
-      run: rustup component add rustfmt
+      run: |
+        rustup update stable --no-self-update
+        rustup default stable
+        rustup component add rustfmt
+        rustc --version
