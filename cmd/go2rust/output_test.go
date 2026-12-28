@@ -849,7 +849,7 @@ func TestAWorkspaceTranslatesOneOfItsModules(t *testing.T) {
 	}
 }
 
-func TestTheRuntimeIsEmbeddedWhole(t *testing.T) {
+func TestTheRuntimeIsEmbeddedWithoutItsTests(t *testing.T) {
 	tracked, err := exec.Command("git", "ls-files", "../../rt").Output()
 	if err != nil {
 		t.Skip("not a git checkout")
@@ -857,7 +857,7 @@ func TestTheRuntimeIsEmbeddedWhole(t *testing.T) {
 	leftOut := []string{"embed.go", "Cargo.lock", "lines/Cargo.lock", "positions/Cargo.lock"}
 	for name := range strings.FieldsSeq(string(tracked)) {
 		name = strings.TrimPrefix(name, "../../rt/")
-		if slices.Contains(leftOut, name) || strings.HasPrefix(name, "tests/projections/") {
+		if slices.Contains(leftOut, name) || strings.HasPrefix(name, "tests/") {
 			continue
 		}
 		if _, err := rt.Source.ReadFile(name); err != nil {
