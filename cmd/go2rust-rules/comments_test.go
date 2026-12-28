@@ -160,7 +160,7 @@ func TestEveryGoCommentReachesTheRust(t *testing.T) {
 		{"main.go", "a comment beside a slice literal's element still beside it", `GoString::lit\("north"\), // beside the first element\n\s*// above the second element\n\s*GoString::lit\(`, true},
 		{"main.go", "a comment beside a struct literal's field still beside it", `Station: GoString::lit\("north"\), // beside a struct literal's field\n\s*// above a struct literal's field\n\s*Degrees: `, true},
 		{"main.go", "comments around a map literal's entry still around it", `// above a map literal's entry\n\s*\(\n?\s*GoString::lit\("north"\),[^/]*\), // beside a map literal's entry\n`, true},
-		{"main.go", "comments around an array literal's element still around it", `// above an array literal's element\n\s*\w+\[3\] = 9isize; // beside an array literal's element\n\s*// after an array literal's last element\n`, true},
+		{"main.go", "comments around an array literal's element still around it", `// above an array literal's element\n\s*\w+\[3\] = 9; // beside an array literal's element\n\s*// after an array literal's last element\n`, true},
 		{"main.go", "a comment beside a statement still beside it", `; // beside a return\n`, true},
 		{"main.go", "a constant's doc comment as Rust documentation", `(?m)^/// MaxReadings is a single constant with a doc comment\.\npub const MaxReadings`, true},
 		{"main.go", "a method's doc comment as Rust documentation", `(?m)^    /// Zebra implements Describer\.$`, true},

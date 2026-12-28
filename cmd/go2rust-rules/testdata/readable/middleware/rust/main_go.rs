@@ -62,10 +62,10 @@ pub fn NewRouter(Variadic(mut options): Variadic<Option>) -> Ptr<Router> {
 impl Router {
     pub fn Handle(mut r: Ptr<Router>, mut path: GoString, mut handler: Handler) {
         {
-            let mut i: isize = get!(r.chain).len() - 1isize;
-            while i >= 0isize {
+            let mut i: isize = get!(r.chain).len() - 1;
+            while i >= 0 {
                 handler = get!(r.chain[i]).0.get()(handler);
-                i -= 1isize;
+                i -= 1;
             }
         }
         set!(r.routes[get!(r.prefix) + path] = handler);
@@ -89,7 +89,7 @@ impl Router {
 pub fn counting(mut counts: gort::Map<GoString, isize>) -> Middleware {
     return Middleware(gort::func!(move |mut next: Handler| -> Handler {
         return Handler(gort::func!(move |mut req: Request| -> (GoString, error) {
-            counts.update(req.Path, |old| old + 1isize);
+            counts.update(req.Path, |old| old + 1);
             return next.0.get()(req);
         }));
     }));
@@ -113,7 +113,7 @@ pub fn sequence(mut start: isize) -> gort::Func<dyn Fn() -> isize + Send + Sync>
         defer_scope(|defers| {
             {
                 defers.push(concat!(module_path!(), ":1590"), move || {
-                    set!(next += 1isize);
+                    set!(next += 1);
                 });
             }
             return next.load();
@@ -142,7 +142,7 @@ pub fn main_go() {
             Middleware(gort::Func::from(signedIn))
         ])
     ]);
-    let mut ticket: gort::Func<dyn Fn() -> isize + Send + Sync> = sequence(100isize);
+    let mut ticket: gort::Func<dyn Fn() -> isize + Send + Sync> = sequence(100);
     Router::Handle(
         router,
         GoString::lit("/hello"),
@@ -205,12 +205,12 @@ pub fn main_go() {
     {
         let i: Ptr<isize> = Ptr::new_zero();
         let mut i = i;
-        while i.load() < 3isize {
+        while i.load() < 3 {
             later = later.append(&[gort::func!(move || -> () {
                 fmt::Print(args![i.load(), GoString::lit(" ")]);
             })]);
             i = Ptr::new(i.load());
-            set!(i += 1isize);
+            set!(i += 1);
         }
     }
     for (_, mut f) in later.range() {

@@ -65,7 +65,7 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 		}
 		var vals []string
 		for _, a := range x.Args[1:] {
-			vals = append(vals, bare(e.convert(a, elem)))
+			vals = append(vals, bare(e.given(a, elem)))
 		}
 		return e.wrap(fmt.Sprintf("%s.append(&[%s])", recvU(0), strings.Join(vals, ", ")), t)
 	case "copy":
@@ -80,7 +80,7 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 		return fmt.Sprintf("gort::slice::copy(&%s, &%s)", recvU(0), src)
 	case "delete":
 		mt := core(e.typeOf(x.Args[0])).(*types.Map)
-		return fmt.Sprintf("%s.delete(&%s)", recvU(0), e.convert(x.Args[1], mt.Key()))
+		return fmt.Sprintf("%s.delete(&%s)", recvU(0), e.given(x.Args[1], mt.Key()))
 	case "clear":
 		return recvU(0) + ".clear()"
 	case "close":
@@ -219,7 +219,7 @@ func (e *Emitter) makeBuiltin(x *ast.CallExpr, t types.Type) string {
 		v = fmt.Sprintf("gort::Slice::<%s>::make(%s, %s)", e.rustType(u.Elem()), n(1), n(2))
 	case *types.Map:
 		v = fmt.Sprintf("gort::Map::<%s, %s>::new()", e.rustType(u.Key()), e.rustType(u.Elem()))
-		if hint := n(1); hint != "" {
+		if hint := n(1); hint != "" && !isSimple(hint) {
 			// The size hint is evaluated, and a map grows as it needs.
 			v = fmt.Sprintf("{ let _ = %s; %s }", hint, v)
 		}
@@ -278,9 +278,13 @@ func (e *Emitter) composite(x *ast.CompositeLit, t types.Type) string {
 		return block(pre, e.wrap("["+listed(x, elems)+"]", t))
 	case *types.Map:
 		var kvs []string
-		for _, el := range x.Elts {
+		for i, el := range x.Elts {
 			kv := el.(*ast.KeyValueExpr)
-			entry := fmt.Sprintf("(%s, %s)", e.element(kv.Key, u.Key()), e.element(kv.Value, u.Elem()))
+			element := e.element
+			if i > 0 {
+				element = e.givenElement
+			}
+			entry := fmt.Sprintf("(%s, %s)", element(kv.Key, u.Key()), element(kv.Value, u.Elem()))
 			kvs = append(kvs, listItem(el, entry))
 		}
 		if len(kvs) == 0 {
@@ -306,7 +310,7 @@ func (e *Emitter) arrayFill(x *ast.CompositeLit, u *types.Array) string {
 			next, _ = constIndex(e.facts.Types.Types[kv.Key].Value)
 			v = kv.Value
 		}
-		store := fmt.Sprintf("%s[%d] = %s;\n", a, next, e.element(v, u.Elem()))
+		store := fmt.Sprintf("%s[%d] = %s;\n", a, next, e.givenElement(v, u.Elem()))
 		pre = append(pre, commentMark(el.Pos())+store+trailingMark(el.Pos(), el.End()))
 		next++
 	}
@@ -324,10 +328,10 @@ func listed(x *ast.CompositeLit, items []string) string {
 // fieldElement is the value of a field of a struct literal of type t. The
 // literal's Rust names a generic struct without its type arguments.
 func (e *Emitter) fieldElement(x ast.Expr, t, field types.Type) string {
-	if n, ok := types.Unalias(t).(*types.Named); isNilExpr(e, x) && !(ok && n.TypeArgs().Len() > 0) {
-		return e.given(x, field)
+	if n, ok := types.Unalias(t).(*types.Named); ok && n.TypeArgs().Len() > 0 {
+		return e.element(x, field)
 	}
-	return e.element(x, field)
+	return e.givenElement(x, field)
 }
 
 // element is one element of a composite literal; an element literal may
@@ -337,6 +341,15 @@ func (e *Emitter) element(x ast.Expr, t types.Type) string {
 		return e.composite(cl, t)
 	}
 	return bare(e.convert(x, t))
+}
+
+// givenElement is element where the Rust around it has the type, as it has
+// from a list's first element on.
+func (e *Emitter) givenElement(x ast.Expr, t types.Type) string {
+	if cl, ok := x.(*ast.CompositeLit); ok && cl.Type == nil {
+		return e.composite(cl, t)
+	}
+	return bare(e.given(x, t))
 }
 
 // elements lays out a slice or array literal's elements by index; an
@@ -365,7 +378,11 @@ func (e *Emitter) elements(x *ast.CompositeLit, elem types.Type, n int64) ([]str
 			next = idx
 			v = kv.Value
 		}
-		val := e.element(v, elem)
+		element := e.element
+		if next > 0 {
+			element = e.givenElement
+		}
+		val := element(v, elem)
 		if !inOrder && !isSimple(val) {
 			t := e.fresh("e")
 			pre = append(pre, fmt.Sprintf("let %s = %s;", t, val))
@@ -384,6 +401,8 @@ func (e *Emitter) elements(x *ast.CompositeLit, elem types.Type, n int64) ([]str
 	for i := int64(0); i < n; i++ {
 		if v, ok := byIndex[i]; ok {
 			out[i] = v
+		} else if i > 0 {
+			out[i] = e.unset(elem) + ",\n"
 		} else {
 			out[i] = e.zeroValue(elem) + ",\n"
 		}

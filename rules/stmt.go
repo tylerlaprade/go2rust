@@ -149,7 +149,11 @@ func (e *Emitter) varSpec(sp *ast.ValueSpec) string {
 		b.WriteString(e.declareFromTuple(sp.Names, sp.Values[0]))
 	case len(sp.Names) == 1:
 		if vars[0] != nil {
-			b.WriteString(e.declareVar(vars[0], e.given(sp.Values[0], vars[0].Type())))
+			value := e.given
+			if vars[0].Name() == "_" {
+				value = e.convert
+			}
+			b.WriteString(e.declareVar(vars[0], value(sp.Values[0], vars[0].Type())))
 		} else {
 			fmt.Fprintf(&b, "let _ = %s;\n", e.expr(sp.Values[0]))
 		}
@@ -333,7 +337,7 @@ func isBlank(x ast.Expr) bool {
 
 func (e *Emitter) target(l ast.Expr) (pre []string, root, path string) {
 	if m, ok := e.mapIndex(l); ok {
-		return e.elementPlace(m, bare(e.convert(m.Index, core(e.typeOf(m.X)).(*types.Map).Key())))
+		return e.elementPlace(m, bare(e.given(m.Index, core(e.typeOf(m.X)).(*types.Map).Key())))
 	}
 	return e.placeOf(l)
 }
@@ -406,7 +410,7 @@ func (e *Emitter) opAssign(s *ast.AssignStmt) string {
 	}[s.Tok]
 	l := s.Lhs[0]
 	lt := e.typeOf(l)
-	rhs, rt := e.expr(s.Rhs[0]), e.typeOf(s.Rhs[0])
+	rhs, rt := unsuffixed(e.expr(s.Rhs[0]), e.typeOf(s.Rhs[0])), e.typeOf(s.Rhs[0])
 	if op == token.SHL || op == token.SHR {
 		rhs, rt = e.shiftCount(s.Rhs[0])
 	}
@@ -422,12 +426,12 @@ func (e *Emitter) update(l ast.Expr, op token.Token, rhs string, lt, rt types.Ty
 		}
 		mt := core(e.typeOf(m.X)).(*types.Map)
 		old := e.tmpName("old")
-		key, value := bare(e.convert(m.Index, mt.Key())), bare(e.applyOp(op, old, rhs, lt, rt))
+		key, value := bare(e.given(m.Index, mt.Key())), bare(e.applyOp(op, old, rhs, lt, rt))
 		return block(pre, placed(m.Lbrack, fmt.Sprintf("%s.update(%s, |%s| %s)", e.under(e.recvOperand(m.X), e.typeOf(m.X)), key, old, value))) + ";\n"
 	}
 	pre, root, path := e.target(l)
 	if len(pre) == 0 && updates(op, lt) && (root != "" || isSimple(path) || isSimple(rhs)) {
-		path, rhs = e.under(path, lt), bare(e.under(rhs, rt))
+		path, rhs = e.under(path, lt), bare(unsuffixed(e.under(rhs, rt), rt))
 		if root == "" {
 			return path + " " + op.String() + "= " + rhs + ";\n"
 		}
@@ -451,6 +455,9 @@ func updates(op token.Token, t types.Type) bool {
 // applyOp is the arithmetic of op= and ++, as the binary rule writes it.
 func (e *Emitter) applyOp(op token.Token, l, r string, lt, rt types.Type) string {
 	lu, ru := e.under(l, lt), e.under(r, rt)
+	if op != token.SHL && op != token.SHR {
+		ru = unsuffixed(ru, rt)
+	}
 	var v string
 	switch op {
 	case token.QUO, token.REM:
@@ -478,7 +485,7 @@ func (e *Emitter) incDec(s *ast.IncDecStmt) string {
 	if b, ok := core(t).(*types.Basic); ok && b.Info()&types.IsFloat != 0 {
 		one = e.constValue(constant.MakeFloat64(1), core(t))
 	}
-	return e.update(s.X, op, one, t, core(t))
+	return e.update(s.X, op, unsuffixed(one, core(t)), t, core(t))
 }
 
 // ---- return (3.11).
