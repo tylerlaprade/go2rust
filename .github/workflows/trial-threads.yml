@@ -1,0 +1,71 @@
+name: Trial of threads the system refuses
+on:
+  push:
+    branches: [trial-threads]
+permissions:
+  contents: read
+jobs:
+  refused:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: The fixture
+        run: |
+          set +e; bad=0; sysctl kern.num_taskthreads kern.num_threads kern.maxproc 2>/dev/null; ulimit -u
+          git fetch -q --depth 1 origin 8195805e518f6580045cfc5966a578b5eebb13c7; mkdir ../before && git archive FETCH_HEAD rt | tar -x -C ../before
+          cp -R rt/src ../new-src
+          for side in after before; do
+            if [ $side = before ]; then rm -r rt/src; cp -R ../before/rt/src rt/src; fi
+            for profile in dev release; do for turn in 1 2 3; do
+              RULES_PROFILE=$profile RULES_WORK="$PWD/../work-$side-$profile" tools/rules_fixtures.sh XFAIL/a_program_the_system_refuses_a_thread_ends > ../log 2>&1; code=$?
+              echo "TIME $side $profile exit $code"; [ $code = 0 ] || grep -v '^emitter' ../log | tail -12 | cut -c1-300
+              [ $side = after ] && [ $code != 0 ] && bad=1
+            done; done
+          done
+          rm -r rt/src; mv ../new-src rt/src
+          exit $bad
+      - name: The guard's program
+        if: always()
+        run: |
+          set +e
+          go build -o ../tr ./cmd/go2rust-rules; (cd trial-threads && go build -o ../../go-program .)
+          for side in after before; do
+            rt="$PWD/rt"; [ $side = before ] && rt="$PWD/../before/rt"
+            ../tr -targets "$(go env GOOS)/$(go env GOARCH)" -runtime "$rt" -cache "$PWD/../cache-$side" "$PWD/trial-threads" "$PWD/../out-$side"
+            (cd ../out-$side && CARGO_TARGET_DIR="$PWD/../target-$side" cargo build -q --release); cp ../target-$side/release/th ../$side-program
+          done
+          run() { perl -e 'alarm 90; exec @ARGV' "$@"; }
+          cd ..
+          if [ "$(uname)" = Darwin ]; then
+            for turn in 1 2; do for p in go after before; do start=$SECONDS; run ./$p-program leave 20000 > out.txt 2>&1; echo "TIME $p leave 20000 exit $? after $((SECONDS - start)) s"; head -4 out.txt | cut -c1-200; done; done
+          else
+            sudo useradd -m limited; sudo cp go-program after-program before-program /home/limited/; sudo chmod a+rx /home/limited /home/limited/*
+            for limit in 60 20 12 8; do for turn in 1 2 3; do for p in go after before; do
+              echo "TIME limit $limit $p"; sudo -u limited bash -c "ulimit -u $limit; timeout -s KILL 60 /home/limited/$p-program leave 100; echo exit \$?" 2>&1 | head -6 | cut -c1-200
+              sudo pkill -KILL -u limited
+            done; done; done
+          fi
+          exit 0
+  old:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: bats-core/bats-action@3.0.0
+        with:
+          bats-version: "1.13.0"
+      - run: |
+          code=0; bats -T --tap -f 'XFAIL: a_program_the_system_refuses_a_thread_ends$' tests.bats || code=$?
+          git status --porcelain -- tests tests.bats; [ $code = 0 ] && [ -z "$(git status --porcelain -- tests tests.bats)" ]
