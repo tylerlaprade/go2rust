@@ -164,6 +164,11 @@ pub(crate) fn fork_with_a_child_that_allocates() -> std::io::Result<libc::pid_t>
 
 /// Starts the collector on the process's first thread.
 pub fn init() {
+    static STARTED: std::sync::Once = std::sync::Once::new();
+    STARTED.call_once(start_collector);
+}
+
+fn start_collector() {
     fn exclude_static<T>(section: &[T]) {
         let range = section.as_ptr_range();
         unsafe { GC_exclude_static_roots(range.start.cast(), range.end.cast()) };
@@ -445,14 +450,28 @@ fn new_object(p: *mut c_void) -> *mut u8 {
 #[cold]
 fn start_helpers() {
     HELPERS.store(STARTED, Ordering::Relaxed);
-    unsafe { GC_start_mark_threads() }
+    starting_helpers(|| unsafe { GC_start_mark_threads() })
 }
 
-fn register_threads() {
+this_thread! {
+    static STARTING_HELPERS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+fn starting_helpers(start: impl FnOnce()) {
+    STARTING_HELPERS.set(true);
+    start();
+    STARTING_HELPERS.set(false);
+}
+
+pub(crate) fn this_thread_is_starting_helpers() -> bool {
+    STARTING_HELPERS.get()
+}
+
+pub(crate) fn register_threads() {
     static REGISTERED: std::sync::Once = std::sync::Once::new();
     REGISTERED.call_once(|| {
         HELPERS.store(STARTED, Ordering::Relaxed);
-        unsafe { GC_allow_register_threads() }
+        starting_helpers(|| unsafe { GC_allow_register_threads() })
     });
 }
 
@@ -753,9 +772,17 @@ pub use crate::platform::Thread;
 /// collector scans may hold the function but this.
 static STARTING: std::sync::Mutex<Vec<usize>> = std::sync::Mutex::new(Vec::new());
 
-pub(crate) extern "C" fn start(arg: *mut c_void) -> *mut c_void {
-    #[cfg(unix)]
-    crate::platform::start_with_the_mask_at_start();
+pub(crate) fn hold_until_started(arg: *mut c_void) {
+    STARTING.lock().unwrap_or_else(|e| e.into_inner()).push(arg as usize);
+}
+
+pub(crate) fn let_go_of(arg: *mut c_void) {
+    let mut starting = STARTING.lock().unwrap_or_else(|e| e.into_inner());
+    let i = starting.iter().position(|a| *a == arg as usize).expect("go2rust: a thread started that nothing here made");
+    starting.swap_remove(i);
+}
+
+pub(crate) fn register_this_thread() {
     unsafe {
         let mut sb = StackBase { mem_base: std::ptr::null_mut() };
         if GC_get_stack_base(&mut sb) != 0 {
@@ -774,6 +801,12 @@ pub(crate) extern "C" fn start(arg: *mut c_void) -> *mut c_void {
     }
     crate::platform::after_thread_locals_drop(end);
     THREAD_LOCALS.with(|r| r.set(root_thread_locals()));
+}
+
+pub(crate) extern "C" fn start(arg: *mut c_void) -> *mut c_void {
+    #[cfg(unix)]
+    crate::platform::start_with_the_mask_at_start();
+    register_this_thread();
     let f = if arg.is_null() { Box::new(Box::new(run_finalizers) as Box<dyn FnOnce() + Send>) } else { started(arg) };
     // A panic must not unwind into C. The runtime reports a goroutine's
     // panic before it gets here.
@@ -803,10 +836,7 @@ extern "C" fn end() {
 }
 
 fn started(arg: *mut c_void) -> Box<Box<dyn FnOnce() + Send>> {
-    let mut starting = STARTING.lock().unwrap_or_else(|e| e.into_inner());
-    let i = starting.iter().position(|a| *a == arg as usize).expect("go2rust: a thread started that spawn did not make");
-    starting.swap_remove(i);
-    drop(starting);
+    let_go_of(arg);
     // SAFETY: spawn passes a leaked Box of this type.
     unsafe { Box::from_raw(arg as *mut Box<dyn FnOnce() + Send>) }
 }
@@ -815,7 +845,8 @@ fn started(arg: *mut c_void) -> Box<Box<dyn FnOnce() + Send>> {
 pub fn spawn(stack: usize, f: impl FnOnce() + Send + 'static) -> Thread {
     let f: Box<Box<dyn FnOnce() + Send>> = Box::new(Box::new(f));
     let arg = Box::into_raw(f) as *mut c_void;
-    STARTING.lock().unwrap_or_else(|e| e.into_inner()).push(arg as usize);
+    init();
+    hold_until_started(arg);
     register_threads();
     crate::platform::spawn(stack, arg)
 }

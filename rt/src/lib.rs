@@ -37,6 +37,7 @@ pub mod place;
 pub mod platform;
 pub mod print;
 pub mod regabi;
+mod rust_threads;
 pub mod sched;
 pub mod sema;
 #[cfg(go_reports_skipped_drops)]

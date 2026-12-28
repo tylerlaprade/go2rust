@@ -100,7 +100,7 @@ pub(crate) fn spawn(stack: usize, arg: *mut c_void) -> Thread {
         crate::gc::start(arg);
         0
     }
-    Thread(owned(unsafe { CreateThread(null(), stack, Some(start), arg, STACK_SIZE_PARAM_IS_A_RESERVATION, null_mut()) }))
+    Thread(owned(unsafe { crate::rust_threads::create(null(), stack, Some(start), arg, STACK_SIZE_PARAM_IS_A_RESERVATION, null_mut()) }))
 }
 
 impl Thread {

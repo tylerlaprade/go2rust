@@ -25,7 +25,7 @@ pub(crate) fn spawn(stack: usize, arg: *mut c_void) -> Thread {
     unsafe {
         libc::pthread_attr_init(attr.as_mut_ptr());
         libc::pthread_attr_setstacksize(attr.as_mut_ptr(), stack);
-        let err = libc::pthread_create(&mut t, attr.as_ptr(), crate::gc::start, arg);
+        let err = crate::rust_threads::create(&mut t, attr.as_ptr(), crate::gc::start as *const c_void, arg);
         libc::pthread_attr_destroy(attr.as_mut_ptr());
         if err != 0 {
             panic!("go2rust: cannot start a thread: error {err}");
