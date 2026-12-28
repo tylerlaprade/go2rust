@@ -10894,6 +10894,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/reflect_methods_of_runtime_interfaces"
 }
 
+@test "XFAIL: reflect_name_of_error" {
+    run_xfail_test "tests/XFAIL/reflect_name_of_error"
+}
+
 @test "XFAIL: reflect_select_and_channels" {
     run_xfail_test "tests/XFAIL/reflect_select_and_channels"
 }
