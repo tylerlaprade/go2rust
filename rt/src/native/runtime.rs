@@ -939,7 +939,7 @@ pub fn Caller(skip: isize) -> (Uintptr, GoString, isize, bool) {
 
 /// A file of gc's runtime, as its frames name it.
 fn runtime_file(name: &str) -> &'static str {
-    let path = format!("{}/src/runtime/{name}", env!("GO2RUST_GOROOT"));
+    let path = format!("{}/runtime/{name}", env!("GO2RUST_GO_SOURCE"));
     Box::leak(path.into_boxed_str())
 }
 
