@@ -1,0 +1,2 @@
+a goroutine: 600000
+a goroutine beside 200 others: 600000
