@@ -11,7 +11,10 @@
 
 use std::sync::Mutex;
 
+use crate::platform::{gort_switch, prepare};
+#[cfg(unix)]
 use crate::platform::{commit, counts_untouched_memory, decommit};
+pub(crate) use crate::platform::page;
 
 /// Main's stack and the first goroutines': gc lets a goroutine's stack
 /// grow to 1 GB. It is address space, committed as it is used.
@@ -27,11 +30,14 @@ const PART_FOR_LARGE: usize = 8;
 const SLOTS_PER_CHUNK: usize = 64;
 /// What a finished goroutine's slot keeps committed, at its top, for the
 /// next goroutine to use, unless every slot of its mapping is free.
+#[cfg(unix)]
 const KEEP: usize = 64 << 10;
 /// How deep a goroutine's stack must have been, when it last switched
 /// away, for its slot to give its pages back as soon as it finishes.
 const DEEP: usize = 1 << 20;
+#[cfg(unix)]
 const OPENED_AHEAD: usize = 64 << 10;
+#[cfg(unix)]
 const USED_WITH_SIGNALS_HELD: usize = 256 << 10;
 
 /// A stack: its highest address, where it starts, and its size.
@@ -43,6 +49,8 @@ pub struct Stack {
     /// main's.
     chunk: Option<usize>,
     guard: Guard,
+    #[cfg(windows)]
+    pub(crate) limit: *mut u8,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,15 +78,32 @@ struct Chunk {
     base: *mut u8,
     size: usize,
     free: usize,
+    #[cfg(windows)]
+    limits: [*mut u8; SLOTS_PER_CHUNK],
 }
 
 unsafe impl Send for Chunk {}
 
-static POOL: Mutex<Pool> = Mutex::new(Pool { large: Vec::new(), small: Vec::new(), made: 0, chunks: Vec::new(), idle: None });
+impl Chunk {
+    #[cfg(unix)]
+    fn give_back(&mut self) {
+        decommit(self.base, SLOTS_PER_CHUNK * self.size);
+    }
 
-pub(crate) fn page() -> usize {
-    unsafe { libc::sysconf(libc::_SC_PAGESIZE) as usize }
+    #[cfg(windows)]
+    fn give_back(&mut self) {
+        for (i, limit) in self.limits.iter_mut().enumerate() {
+            crate::platform::close(unsafe { self.base.add((i + 1) * self.size) }, self.size, limit);
+        }
+    }
+
+    #[cfg(windows)]
+    fn limit(&mut self, top: *mut u8) -> &mut *mut u8 {
+        &mut self.limits[(top as usize - self.base as usize) / self.size - 1]
+    }
 }
+
+static POOL: Mutex<Pool> = Mutex::new(Pool { large: Vec::new(), small: Vec::new(), made: 0, chunks: Vec::new(), idle: None });
 
 /// Reserves `len` bytes of address space, readable and writable,
 /// committed as touched.
@@ -113,11 +138,17 @@ impl Pool {
         let size = if self.made < most_large { LARGE } else { SMALL };
         let base = reserve(SLOTS_PER_CHUNK * size);
         let chunk = Some(self.chunks.len());
-        self.chunks.push(Chunk { base, size, free: SLOTS_PER_CHUNK });
+        self.chunks.push(Chunk {
+            base,
+            size,
+            free: SLOTS_PER_CHUNK,
+            #[cfg(windows)]
+            limits: [std::ptr::null_mut(); SLOTS_PER_CHUNK],
+        });
         for i in (0..SLOTS_PER_CHUNK).rev() {
             let low = unsafe { base.add(i * size) };
             self.made += 1;
-            self.slots(size).push(Stack { top: unsafe { low.add(size) }, size, chunk, guard: guard(low) });
+            self.slots(size).push(Stack::of(low, size, chunk));
         }
     }
 }
@@ -137,17 +168,27 @@ impl Stack {
         if pool.idle == Some(chunk) {
             pool.idle = None;
         }
+        #[cfg(windows)]
+        let s = Stack { limit: *pool.chunks[chunk].limit(s.top), ..s };
         drop(pool);
-        s.open_top();
-        s
+        s.opened()
     }
 
     /// Main's stack, of a mapping of its own.
     pub fn main() -> Stack {
         let low = reserve(LARGE);
-        let s = Stack { top: unsafe { low.add(LARGE) }, size: LARGE, chunk: None, guard: guard(low) };
-        s.open_top();
-        s
+        Stack::of(low, LARGE, None).opened()
+    }
+
+    fn of(low: *mut u8, size: usize, chunk: Option<usize>) -> Stack {
+        Stack {
+            top: unsafe { low.add(size) },
+            size,
+            chunk,
+            guard: guard(low),
+            #[cfg(windows)]
+            limit: std::ptr::null_mut(),
+        }
     }
 
     /// Gives a finished goroutine's stack back, for another goroutine.
@@ -160,29 +201,51 @@ impl Stack {
     /// them in again for each.
     pub fn release(self, deepest: *const u8) {
         let Some(index) = self.chunk else { return };
-        if (self.top as usize).saturating_sub(deepest as usize) > DEEP {
+        let deep = (self.top as usize).saturating_sub(deepest as usize) > DEEP;
+        #[cfg(unix)]
+        if deep {
             let low = unsafe { self.top.sub(self.size) };
             // Above the guard page, below what the slot keeps.
             let from = unsafe { low.add(page()) };
             decommit(from, self.size - KEEP - page());
         }
+        #[cfg(windows)]
+        let limit = {
+            let mut limit = deepest.cast_mut();
+            if deep {
+                crate::platform::close(self.top, self.size, &mut limit);
+            }
+            limit
+        };
         let mut pool = POOL.lock().unwrap_or_else(|e| e.into_inner());
+        let idle = pool.idle;
         let chunk = &mut pool.chunks[index];
+        #[cfg(windows)]
+        {
+            *chunk.limit(self.top) = limit;
+        }
         chunk.free += 1;
         if chunk.free == SLOTS_PER_CHUNK {
-            let (base, size) = (chunk.base, chunk.size);
-            match pool.idle {
+            match idle {
                 None => pool.idle = Some(index),
-                Some(_) => decommit(base, SLOTS_PER_CHUNK * size),
+                Some(_) => chunk.give_back(),
             }
         }
         pool.slots(self.size).push(self);
     }
 
-    fn open_top(&self) {
+    #[cfg(unix)]
+    fn opened(self) -> Stack {
         commit(unsafe { self.top.sub(KEEP) }, KEEP);
+        self
     }
 
+    #[cfg(windows)]
+    fn opened(self) -> Stack {
+        if self.limit.is_null() { Stack { limit: crate::platform::open(self.top), ..self } } else { self }
+    }
+
+    #[cfg(unix)]
     pub(crate) fn open_down_to(&self, p: *mut u8) -> bool {
         if self.guard_holds(p) {
             return false;
@@ -194,6 +257,7 @@ impl Stack {
         true
     }
 
+    #[cfg(unix)]
     fn guard_to_run(&self) {
         match self.guard {
             Guard::Always => {}
@@ -207,6 +271,7 @@ impl Stack {
         }
     }
 
+    #[cfg(unix)]
     fn lift_guard_to_leave(&self, sp: *const u8) {
         match self.guard {
             Guard::WhileRunning if !self.has_no_room_for_a_signal(sp) => {
@@ -223,21 +288,25 @@ impl Stack {
         lowest
     }
 
+    #[cfg(unix)]
     pub(crate) fn guard_holds(&self, p: *const u8) -> bool {
         let low = self.top as usize - self.size;
         (low..low + page()).contains(&(p as usize))
     }
 
+    #[cfg(unix)]
     fn above_guard(&self) -> *mut u8 {
         unsafe { self.top.sub(self.size - page()) }
     }
 
+    #[cfg(unix)]
     pub(crate) fn has_no_room_for_a_signal(&self, sp: *const u8) -> bool {
         const MOST_A_SIGNAL_TAKES: usize = 64 << 10;
         let left = (sp as usize).checked_sub(self.above_guard() as usize);
         self.guard_holds(sp) || left.is_some_and(|left| left < MOST_A_SIGNAL_TAKES)
     }
 
+    #[cfg(unix)]
     pub(crate) fn print_overflow(&self) {
         crate::panic::print_stack_overflow(self.top as usize - self.size, self.top as usize);
     }
@@ -249,6 +318,7 @@ impl Stack {
     }
 }
 
+#[cfg(unix)]
 pub(crate) fn open_what_runs_with_signals_held() {
     let here = 0u8;
     if let Some(stack) = crate::sched::running_stack().filter(|_| counts_untouched_memory()) {
@@ -355,10 +425,12 @@ impl Context {
         c
     }
 
+    #[cfg(unix)]
     pub(crate) fn goroutine_stack(&self) -> Option<Stack> {
         self.stack
     }
 
+    #[cfg(unix)]
     pub(crate) fn lowest_touched(&self) -> *mut u8 {
         self.stack.map_or(self.top, |s| crate::platform::lowest_touched(s.above_guard(), s.top))
     }
@@ -395,7 +467,7 @@ impl Drop for Context {
         }
         crate::gc::unlock();
         if let Some(s) = self.stack.take() {
-            s.release(self.deepest);
+            s.release(unsafe { crate::platform::deepest(self.deepest, self.sp) });
         }
     }
 }
@@ -412,9 +484,11 @@ pub unsafe fn switch_to(from: *mut Context, to: *mut Context, msg: usize) -> usi
     if (*to).stack.is_none() && (*to).start.is_some() {
         (*to).take_stack();
     }
+    #[cfg(unix)]
     if let Some(stack) = &(*to).stack {
         stack.guard_to_run();
     }
+    #[cfg(unix)]
     if let Some(stack) = &(*from).stack {
         let here = 0u8;
         stack.lift_guard_to_leave(&here);
@@ -429,137 +503,6 @@ pub unsafe fn switch_to(from: *mut Context, to: *mut Context, msg: usize) -> usi
     crate::gc::unlock();
     (*from).deepest = (*from).deepest.min((*from).sp);
     r
-}
-
-/// Prepares `stack` for its first switch: the switch will call
-/// `entry(arg, msg)` on it, `msg` being the switch's message. The entry
-/// must not return: it ends by switching away for good.
-fn prepare(stack: &Stack, entry: extern "C" fn(usize, usize) -> !, arg: usize) -> Sp {
-    let start = gort_goroutine_start as *const () as usize;
-    unsafe {
-        let top = stack.top as *mut usize;
-        #[cfg(target_arch = "x86_64")]
-        {
-            // What the switch pops, lowest first: the control words
-            // (MXCSR, then the x87 control word), r15, r14, r13, r12,
-            // rbx, rbp, and the address it returns to.
-            let frame: [usize; 8] = [0x037F_0000_1F80, 0, 0, entry as usize, arg, 0, 0, start];
-            let sp = top.sub(9);
-            for (i, w) in frame.iter().enumerate() {
-                sp.add(i).write(*w);
-            }
-            sp as Sp
-        }
-        #[cfg(target_arch = "aarch64")]
-        {
-            // What the switch loads: x19 to x30, d8 to d15, FPCR, and
-            // padding to 16 bytes.
-            let sp = top.sub(22);
-            for i in 0..22 {
-                sp.add(i).write(0);
-            }
-            sp.write(arg);
-            sp.add(1).write(entry as usize);
-            sp.add(11).write(start);
-            sp as Sp
-        }
-    }
-}
-
-#[cfg(target_arch = "x86_64")]
-#[unsafe(naked)]
-unsafe extern "C" fn gort_switch(save: *mut *mut u8, to: *mut u8, msg: usize) -> usize {
-    std::arch::naked_asm!(
-        "push rbp",
-        "push rbx",
-        "push r12",
-        "push r13",
-        "push r14",
-        "push r15",
-        "sub rsp, 8",
-        "stmxcsr [rsp]",
-        "fnstcw [rsp + 4]",
-        "mov [rdi], rsp",
-        "mov rsp, rsi",
-        "ldmxcsr [rsp]",
-        "fldcw [rsp + 4]",
-        "add rsp, 8",
-        "pop r15",
-        "pop r14",
-        "pop r13",
-        "pop r12",
-        "pop rbx",
-        "pop rbp",
-        "mov rax, rdx",
-        "ret",
-    )
-}
-
-#[cfg(target_arch = "x86_64")]
-#[unsafe(naked)]
-unsafe extern "C" fn gort_goroutine_start() {
-    std::arch::naked_asm!(
-        ".cfi_startproc",
-        ".cfi_undefined rip",
-        "mov rdi, r12",
-        "mov rsi, rax",
-        "sub rsp, 8",
-        "call r13",
-        "ud2",
-        ".cfi_endproc",
-    )
-}
-
-#[cfg(target_arch = "aarch64")]
-#[unsafe(naked)]
-unsafe extern "C" fn gort_switch(save: *mut *mut u8, to: *mut u8, msg: usize) -> usize {
-    std::arch::naked_asm!(
-        "sub sp, sp, #176",
-        "stp x19, x20, [sp, #0]",
-        "stp x21, x22, [sp, #16]",
-        "stp x23, x24, [sp, #32]",
-        "stp x25, x26, [sp, #48]",
-        "stp x27, x28, [sp, #64]",
-        "stp x29, x30, [sp, #80]",
-        "stp d8, d9, [sp, #96]",
-        "stp d10, d11, [sp, #112]",
-        "stp d12, d13, [sp, #128]",
-        "stp d14, d15, [sp, #144]",
-        "mrs x9, fpcr",
-        "str x9, [sp, #160]",
-        "mov x9, sp",
-        "str x9, [x0]",
-        "mov sp, x1",
-        "ldr x9, [sp, #160]",
-        "msr fpcr, x9",
-        "ldp x19, x20, [sp, #0]",
-        "ldp x21, x22, [sp, #16]",
-        "ldp x23, x24, [sp, #32]",
-        "ldp x25, x26, [sp, #48]",
-        "ldp x27, x28, [sp, #64]",
-        "ldp x29, x30, [sp, #80]",
-        "ldp d8, d9, [sp, #96]",
-        "ldp d10, d11, [sp, #112]",
-        "ldp d12, d13, [sp, #128]",
-        "ldp d14, d15, [sp, #144]",
-        "add sp, sp, #176",
-        "mov x0, x2",
-        "ret",
-    )
-}
-
-#[cfg(target_arch = "aarch64")]
-#[unsafe(naked)]
-unsafe extern "C" fn gort_goroutine_start() {
-    std::arch::naked_asm!(
-        ".cfi_startproc",
-        ".cfi_undefined x30",
-        "mov x1, x0",
-        "mov x0, x19",
-        "blr x20",
-        "brk #0",
-        ".cfi_endproc",
-    )
 }
 
 #[cfg(test)]
@@ -588,6 +531,7 @@ mod tests {
         assert_eq!(most_large(0), 0);
     }
 
+    #[cfg(unix)]
     fn count_that_can_be_written(stacks: &[Stack]) -> usize {
         let mut ends = [0; 2];
         assert_eq!(unsafe { libc::pipe(ends.as_mut_ptr()) }, 0);
@@ -604,6 +548,7 @@ mod tests {
         count
     }
 
+    #[cfg(unix)]
     #[test]
     fn every_stack_has_a_guard_page_when_it_runs() {
         const STACKS: usize = MOST_LARGE + 4096;

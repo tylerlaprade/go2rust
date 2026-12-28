@@ -3,15 +3,21 @@ use std::io::{IsTerminal, Write};
 use std::ops::Range;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::ptr::{null, null_mut};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 use windows_sys::Win32::Foundation::{HANDLE, WAIT_OBJECT_0};
-use windows_sys::Win32::System::Memory::{VirtualAlloc, MEM_COMMIT, MEM_RESERVE, PAGE_READWRITE};
+use windows_sys::Win32::Storage::FileSystem::WriteFile;
+use windows_sys::Win32::System::Console::{GetStdHandle, STD_ERROR_HANDLE};
+use windows_sys::Win32::System::Memory::{VirtualAlloc, MEM_RESERVE, PAGE_READWRITE};
 use windows_sys::Win32::System::SystemServices::IMAGE_TLS_DIRECTORY64;
 use windows_sys::Win32::System::Threading::*;
 
 mod faults;
 pub(crate) use faults::{exit_at_once, Fault, nil_pointer_signal, watch_for_faults};
+mod stack;
+pub use stack::LEFT_FOR_AN_OVERFLOW;
+pub(crate) use stack::{address_space, close, commit, deepest, gort_switch, guard, open, page, prepare};
 mod threads;
 pub(crate) use threads::{push_running_stacks, set_stack_top, thread_registered, thread_unregistered};
 pub(crate) mod walk;
@@ -43,11 +49,6 @@ pub(super) use linked_slice;
 
 pub(crate) fn reserve(len: usize) -> *mut u8 {
     unsafe { VirtualAlloc(null(), len, MEM_RESERVE, PAGE_READWRITE).cast() }
-}
-
-pub(crate) fn commit(base: *mut u8, len: usize) {
-    let p = unsafe { VirtualAlloc(base.cast(), len, MEM_COMMIT, PAGE_READWRITE) };
-    assert_eq!(p, base.cast(), "go2rust: cannot commit type data");
 }
 
 pub(crate) fn thread_locals_off_stack() -> Option<Range<*mut u8>> {
@@ -104,8 +105,7 @@ pub(crate) fn spawn(stack: usize, arg: *mut c_void) -> Thread {
     if thread.is_null() {
         let err = std::io::Error::last_os_error().raw_os_error().unwrap_or(0);
         let have = crate::gc::threads();
-        crate::print::write_fd(2, format!("runtime: failed to create new OS thread (have {have} already; errno={err})\n").as_bytes());
-        crate::native::fatal(&crate::string::GoString::lit("runtime.newosproc"));
+        end_the_program(&format!("runtime: failed to create new OS thread (have {have} already; errno={err})\nfatal error: runtime.newosproc\n"));
     }
     Thread(owned(thread))
 }
@@ -178,16 +178,33 @@ pub(crate) fn usable_processors() -> isize {
 pub(crate) fn report_out_of_memory() {
     extern "C" {
         fn GC_set_oom_fn(f: extern "C" fn(usize) -> *mut c_void);
-        fn _write(fd: i32, buf: *const u8, count: u32) -> i32;
     }
-    extern "C" fn out_of_memory(_: usize) -> *mut c_void {
-        let message = b"fatal error: out of memory\n";
-        unsafe {
-            _write(2, message.as_ptr(), message.len() as u32);
-            ExitProcess(2);
+    extern "C" fn no_object(_: usize) -> *mut c_void {
+        end_without_memory()
+    }
+    unsafe { GC_set_oom_fn(no_object) };
+}
+
+pub(crate) fn end_without_memory() -> ! {
+    end_the_program("fatal error: out of memory\n")
+}
+
+fn end_the_program(report: &str) -> ! {
+    crate::panic::start_crash();
+    static REPORTER: AtomicU32 = AtomicU32::new(0);
+    static REPORTED: AtomicBool = AtomicBool::new(false);
+    let this_thread = unsafe { GetCurrentThreadId() };
+    let reporter = REPORTER.compare_exchange(0, this_thread, Ordering::SeqCst, Ordering::SeqCst);
+    if reporter.is_err_and(|id| id != this_thread) {
+        loop {
+            unsafe { Sleep(INFINITE) };
         }
     }
-    unsafe { GC_set_oom_fn(out_of_memory) };
+    if !REPORTED.load(Ordering::SeqCst) {
+        unsafe { WriteFile(GetStdHandle(STD_ERROR_HANDLE), report.as_ptr(), report.len() as u32, &mut 0, null_mut()) };
+        REPORTED.store(true, Ordering::SeqCst);
+    }
+    exit_at_once(2)
 }
 
 fn write_bytes(out: &mut impl Write, terminal: bool, bytes: &[u8]) -> std::io::Result<()> {

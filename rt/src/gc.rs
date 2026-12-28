@@ -301,12 +301,16 @@ pub fn thread_stack_top() -> *mut u8 {
 
 /// Tells the collector that this thread now runs on the stack whose top
 /// is `top`. The caller holds the lock (`lock`).
-#[cfg(unix)]
 pub fn set_stack_top(top: *mut u8) {
-    let h = THREAD.with(|t| t.get().0);
-    debug_assert!(!h.is_null(), "go2rust: a thread switched stacks before thread_stack_top");
-    let sb = StackBase { mem_base: top as *mut c_void };
-    unsafe { GC_set_stackbottom(h, &sb) }
+    #[cfg(windows)]
+    crate::platform::set_stack_top(top);
+    #[cfg(unix)]
+    {
+        let h = THREAD.with(|t| t.get().0);
+        debug_assert!(!h.is_null(), "go2rust: a thread switched stacks before thread_stack_top");
+        let sb = StackBase { mem_base: top as *mut c_void };
+        unsafe { GC_set_stackbottom(h, &sb) }
+    }
 }
 
 /// The function the collector called for other roots before

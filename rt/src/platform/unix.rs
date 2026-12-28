@@ -1,5 +1,7 @@
 mod signals;
 pub(crate) use signals::*;
+mod stack;
+pub(crate) use stack::*;
 
 use std::ffi::c_void;
 use std::io::{PipeReader, PipeWriter, Read, Write};

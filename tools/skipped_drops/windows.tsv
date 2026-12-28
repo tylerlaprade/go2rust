@@ -21,6 +21,7 @@ platform::windows::<impl at src/platform/windows.rs>::wait::{closure#0}	std::os:
 platform::windows::owned	std::io::Error	is made only for a Rust panic, which unwinds
 platform::windows::spawn	std::io::Error	is made only as the program ends
 platform::windows::spawn	std::string::String	is made only as the program ends
+platform::windows::stack::decommit	std::io::Error	is made only for a Rust panic, which unwinds
 platform::windows::threads::thread_registered	std::io::Error	is made only for a Rust panic, which unwinds
 platform::windows::walk::collect	std::vec::Vec<usize>	numbers, which the collector frees, held while the stack is read
 platform::windows::write_fd	std::io::Error	is held only while its number is read
@@ -33,8 +34,7 @@ sched::monitor	std::option::Option<(std::time::Instant, std::time::Duration, sch
 sched::monitor	std::sync::MutexGuard<'_, sched::World>	belongs to a thread that runs no Go code
 sched::monitor	std::vec::Vec<(usize, u64)>	belongs to a thread that runs no Go code
 sched::monitor	std::vec::Vec<*mut sched::G>	belongs to a thread that runs no Go code
-stack::<impl at src/platform/windows/stack.rs>::later	impl FnOnce(usize) + 'static	moves into the new stack before anything can panic
-stack::<impl at src/platform/windows/stack.rs>::link	std::boxed::Box<stack::Context>	is held only while the collector's lock is taken
-stack::<impl at src/platform/windows/stack.rs>::link	std::io::Error	is made only for a Rust panic, which unwinds
-stack::<impl at src/platform/windows/stack.rs>::link	std::option::Option<std::boxed::Box<dyn std::ops::FnOnce(usize)>>	moves into the new stack before anything can panic
-stack::switch_to	std::io::Error	is made only for a Rust panic, which unwinds
+stack::<impl at src/stack.rs>::new	*const stack::Context	is held only while its stack is prepared, and a failure there ends the program
+stack::<impl at src/stack.rs>::new	impl FnOnce(usize) + 'static	moves into the context before anything can panic
+stack::<impl at src/stack.rs>::new	std::sync::MutexGuard<'_, stack::Pool>	is held only while the slot's limit is read, which runs no Go code
+stack::<impl at src/stack.rs>::release	std::sync::MutexGuard<'_, stack::Pool>	is held while Windows takes memory back; when that fails, the Rust panic unwinds
