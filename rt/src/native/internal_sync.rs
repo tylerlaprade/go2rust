@@ -186,6 +186,12 @@ impl HashTrieMap<Iface, Iface> {
         }
         root.load()
     }
+
+    /// Drops the entries for an empty map, with sync's lock of its Maps held.
+    pub(super) fn replace_entries(m: &Ptr<Self>) {
+        Self::entries(m);
+        crate::addr!(m.root).cast::<crate::Map<Iface, Iface>>().store(crate::Map::make(0));
+    }
 }
 
 pub fn runtime_SemacquireMutex(sema: Ptr<u32>, _lifo: bool, _skip: isize) {
