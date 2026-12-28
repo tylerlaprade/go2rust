@@ -26,7 +26,8 @@ fn learn(known: &mut HashMap<usize, Vec<Native>>, pcs: &[usize], walk: &str) {
 }
 
 fn native(n: &RustFrame) -> Native {
-    let go = go_frame_of(n);
+    let run = run_of(n);
+    let go = run.and_then(|(t, r)| super::go_frame(t, r));
     let runtime = |source: &str, name: &str| {
         let file = n.file.as_deref().map(Path::new);
         let without_type_arguments = n.name.split('<').next().unwrap_or_default();
@@ -36,6 +37,7 @@ fn native(n: &RustFrame) -> Native {
     let calls_go = source::call_into_go(rust_function).filter(|_| source::FILES_CALLING_INTO_GO.iter().any(|file| runtime(file, rust_function)));
     Native {
         go,
+        runtime: run.is_none(),
         closure: n.closure,
         stands_for: calls_go.map_or(&[], |i| super::frames_of_runtime(source::CALLS_INTO_GO[i as usize])),
         through_method: runtime("src/func.rs", "through_method_"),
@@ -50,7 +52,7 @@ struct RustFrame {
     column: u16,
 }
 
-fn go_frame_of(n: &RustFrame) -> Option<GoFrame> {
+fn run_of(n: &RustFrame) -> Option<(&'static source::Table<'static>, &'static source::Run)> {
     let path = Path::new(n.file.as_ref()?);
     let sources = sources();
     let t = match sources.whole.get(&whole(path)) {
@@ -59,8 +61,7 @@ fn go_frame_of(n: &RustFrame) -> Option<GoFrame> {
         None => sources.files.get(as_compiled(path).as_str())?,
     };
     let i = t.runs.partition_point(|r| (r.rust_line, r.rust_column) <= (n.line, n.column));
-    let r = t.runs.get(i.checked_sub(1)?)?;
-    super::go_frame(t, r)
+    Some((t, t.runs.get(i.checked_sub(1)?)?))
 }
 
 fn parse(text: &str) -> Vec<(usize, Vec<RustFrame>)> {
