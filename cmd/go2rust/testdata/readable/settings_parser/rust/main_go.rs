@@ -49,8 +49,8 @@ pub static defaults: Global<Settings> = Global::new();
 pub(crate) fn init_defaults_() {
     defaults.store(Settings {
         Host: GoString::lit("localhost"),
-        Port: 8080isize,
-        Timeout: time::Duration(30000000000i64),
+        Port: 8080,
+        Timeout: time::Duration(30000000000),
         ..Zero::zero()
     });
 }
@@ -75,7 +75,7 @@ pub fn parse(mut text: GoString) -> (Settings, error) {
             });
         }
         for (_, mut raw) in strings::Split(text, GoString::lit("\n")).range() {
-            set!(line += 1isize);
+            set!(line += 1);
             (raw, _, _) = strings::Cut(raw, GoString::lit("#"));
             raw = strings::TrimSpace(raw);
             if raw == GoString::lit("") {
@@ -111,7 +111,7 @@ impl Settings {
                     set!(s.Port = v2);
                     err = v3;
                 }
-                if err.is_nil() && ((get!(s.Port) < 1isize) || (get!(s.Port) > 65535isize)) {
+                if err.is_nil() && ((get!(s.Port) < 1) || (get!(s.Port) > 65535)) {
                     err = fmt::Errorf(GoString::lit("port %d out of range"), args![get!(s.Port)]);
                 }
             } else if tag1 == GoString::lit("debug") || tag1 == GoString::lit("verbose") {

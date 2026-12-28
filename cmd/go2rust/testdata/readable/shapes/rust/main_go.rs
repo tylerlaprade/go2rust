@@ -61,7 +61,7 @@ impl Circle {
 
 impl Circle {
     pub fn Perimeter(mut self) -> f64 {
-        return 6.283185307179586f64 * self.Radius;
+        return 6.283185307179586 * self.Radius;
     }
 }
 
@@ -98,7 +98,7 @@ impl Rectangle {
 
 impl Rectangle {
     pub fn Perimeter(mut self) -> f64 {
-        return 2.0f64 * (Rectangle::Width(self) + Rectangle::Height(self));
+        return 2.0 * (Rectangle::Width(self) + Rectangle::Height(self));
     }
 }
 
@@ -160,7 +160,7 @@ pub fn describe(mut shape: Shape) -> GoString {
 
 pub fn largest(Variadic(mut shapes): Variadic<Shape>) -> (Shape, f64) {
     let mut best: Shape = nil();
-    let mut area: f64 = 0.0f64;
+    let mut area: f64 = 0.0;
     for (_, mut s) in shapes.range() {
         {
             let mut a: f64 = Shape::Area(&s);
@@ -173,27 +173,21 @@ pub fn largest(Variadic(mut shapes): Variadic<Shape>) -> (Shape, f64) {
 }
 
 pub fn main_go() {
-    let mut square: Ptr<Square> = NewSquare(GoString::lit("B"), 2.0f64);
+    let mut square: Ptr<Square> = NewSquare(GoString::lit("B"), 2.0);
     let mut shapes: gort::Slice<Shape> = gort::Slice::from(vec![
         Iface::new(Circle {
-            Center: Point {
-                X: 1.0f64,
-                Y: 1.0f64,
-            },
-            Radius: 1.5f64,
+            Center: Point { X: 1.0, Y: 1.0 },
+            Radius: 1.5,
         })
         .to::<Shape>(),
         Iface::new(square).to::<Shape>(),
         Iface::new(Rectangle {
-            Max: Point {
-                X: 4.0f64,
-                Y: 0.5f64,
-            },
+            Max: Point { X: 4.0, Y: 0.5 },
             ..Zero::zero()
         })
         .to::<Shape>(),
     ]);
-    Square::Scale(square, 1.5f64);
+    Square::Scale(square, 1.5);
     sort::Slice(
         Iface::new(shapes),
         gort::func!(move |mut i: isize, mut j: isize| -> bool {

@@ -20,6 +20,18 @@ func (e *Emitter) typeOf(x ast.Expr) types.Type {
 // a built-in operation; other values are unchanged.
 func (e *Emitter) under(v string, t types.Type) string {
 	if isNewtype(t) {
+		if i := strings.IndexByte(v, '('); i > 0 && strings.HasSuffix(v, ")") {
+			switch inner := v[i+1 : len(v)-1]; {
+			case isNumber(inner):
+				number := inner + basicType(core(t).(*types.Basic))
+				if isSimple(number) {
+					return number
+				}
+				return "(" + number + ")"
+			case isCharLit(inner):
+				return "(" + inner + ")"
+			}
+		}
 		return stepsFrom(v) + ".0"
 	}
 	if tp, ok := types.Unalias(t).(*types.TypeParam); ok && coreType(tp) != nil {
@@ -248,7 +260,7 @@ func (e *Emitter) binary(x *ast.BinaryExpr) string {
 		l, r := e.ifaceAs(e.expr(x.X), xt, any), e.ifaceAs(e.expr(x.Y), yt, any)
 		return e.wrap("("+l+" "+x.Op.String()+" "+r+")", t)
 	}
-	l, r := e.expr(x.X), e.expr(x.Y)
+	l, r := e.operands(x)
 	switch x.Op {
 	case token.EQL, token.NEQ, token.LSS, token.LEQ, token.GTR, token.GEQ:
 		// A comparison borrows its operands: a plain variable, or a field
@@ -276,7 +288,14 @@ func (e *Emitter) binary(x *ast.BinaryExpr) string {
 		r, yt := e.shiftCount(x.Y)
 		return e.wrap(fmt.Sprintf("go_%s(%s, %s)", map[token.Token]string{token.SHL: "shl", token.SHR: "shr"}[x.Op], e.under(l, xt), e.under(r, yt)), t)
 	}
-	l, r = e.under(l, xt), asOperand(e.under(r, yt))
+	l, r = e.under(l, xt), e.under(r, yt)
+	if e.facts.Types.Types[x.X].Value != nil {
+		l = unsuffixed(l, xt)
+	}
+	if e.facts.Types.Types[x.Y].Value != nil {
+		r = unsuffixed(r, yt)
+	}
+	r = asOperand(r)
 	var v string
 	switch x.Op {
 	case token.QUO, token.REM:
@@ -494,7 +513,7 @@ func (e *Emitter) index(x *ast.IndexExpr) string {
 	}
 	switch u := core(bt).(type) {
 	case *types.Map:
-		pre, root, path := e.elementPlace(x, bare(e.convert(x.Index, u.Key())))
+		pre, root, path := e.elementPlace(x, bare(e.given(x.Index, u.Key())))
 		return block(pre, e.readPlace(root, path, e.typeOf(x)))
 	case *types.Basic:
 		if e.facts.Types.Types[x.X].Value != nil {
@@ -617,12 +636,28 @@ func (e *Emitter) convert(x ast.Expr, target types.Type) string {
 }
 
 // given is convert where the Rust around it has the target's type, so that
-// nil need not name it.
+// nil and a number need not name it.
 func (e *Emitter) given(x ast.Expr, target types.Type) string {
 	if isNilExpr(e, x) {
 		return "nil()"
 	}
-	return e.convert(x, target)
+	return unsuffixed(e.convert(x, target), target)
+}
+
+// operands is the two operands of a built-in operation. When one of them is
+// a constant, the other has the type of both.
+func (e *Emitter) operands(x *ast.BinaryExpr) (string, string) {
+	l, r := e.expr(x.X), e.expr(x.Y)
+	if x.Op == token.SHL || x.Op == token.SHR {
+		return l, r
+	}
+	if e.facts.Types.Types[x.X].Value != nil {
+		return unsuffixed(l, e.typeOf(x.X)), r
+	}
+	if e.facts.Types.Types[x.Y].Value != nil {
+		return l, unsuffixed(r, e.typeOf(x.Y))
+	}
+	return l, r
 }
 
 // convertValue converts an already-computed value from src to target.
