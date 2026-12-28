@@ -1504,6 +1504,59 @@ mod signals_without_room {
     }
 }
 
+#[cfg(unix)]
+mod stacks_of_finished_goroutines {
+    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+    use std::time::Duration;
+
+    pub const RUN: &str = "--finish-goroutines-and-rest";
+    const GOROUTINES: usize = 1000;
+    const MOST_KEPT: usize = 64;
+    const RESTS: usize = 10;
+
+    static STARTED: AtomicUsize = AtomicUsize::new(0);
+    static ENDED: AtomicUsize = AtomicUsize::new(0);
+    static ON_THEIR_STACKS: [AtomicUsize; GOROUTINES] = [const { AtomicUsize::new(0) }; GOROUTINES];
+
+    fn leave_a_mark() {
+        let mut mark = [0u64; 1024];
+        unsafe { (&raw mut mark[0]).write_volatile(1) };
+        ON_THEIR_STACKS[STARTED.fetch_add(1, SeqCst)].store(std::hint::black_box(&raw const mark[0]) as usize, SeqCst);
+        while STARTED.load(SeqCst) < GOROUTINES {
+            gort::sched::yield_now();
+        }
+        ENDED.fetch_add(1, SeqCst);
+    }
+
+    fn marks_left() -> usize {
+        ON_THEIR_STACKS.iter().filter(|p| unsafe { (p.load(SeqCst) as *const u64).read_volatile() } != 0).count()
+    }
+
+    pub fn run() -> ! {
+        gort::gc::init();
+        gort::sched::run_main(|| {
+            for _ in 0..GOROUTINES {
+                gort::sched::spawn(leave_a_mark);
+            }
+            while ENDED.load(SeqCst) < GOROUTINES {
+                gort::sched::yield_now();
+            }
+            let at_first = marks_left();
+            let went_back = (0..RESTS).any(|_| {
+                gort::sched::sleep(Duration::from_secs(2));
+                marks_left() <= MOST_KEPT
+            });
+            println!("{at_first} marks at first, {} at last", marks_left());
+            std::process::exit((at_first <= MOST_KEPT || !went_back) as i32)
+        })
+    }
+
+    pub fn go_back_to_the_system_once_nothing_runs() {
+        let out = std::process::Command::new(std::env::current_exe().unwrap()).arg(RUN).output().unwrap();
+        assert!(out.status.success(), "{:?}: {}{}", out.status, String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    }
+}
+
 #[cfg(target_os = "linux")]
 mod signals_of_the_collector {
     use std::process::{Command, Output};
@@ -1777,6 +1830,10 @@ fn main() {
         registers_a_signal_interrupts::run();
     }
     #[cfg(unix)]
+    if std::env::args().nth(1).as_deref() == Some(stacks_of_finished_goroutines::RUN) {
+        stacks_of_finished_goroutines::run();
+    }
+    #[cfg(unix)]
     let at_start = threads();
     gort::gc::init();
     lookups_of_go_positions::child();
@@ -1837,7 +1894,7 @@ fn main() {
         ("aligned_allocations_survive_neighbor_frees", aligned_allocations_survive_neighbor_frees),
         ("the_settings_of_every_go_version_are_go_lists", the_settings_of_every_go_version_are_go_lists),
         ("a_thread_that_ends_keeps_its_state_until_it_drops_it", a_thread_that_ends_keeps_its_state_until_it_drops_it),
-        ("arrays_larger_than_the_stack", arrays_larger_than_the_stack), ("append_with_spare_capacity", append_with_spare_capacity), ("append_shared_storage", append_shared_storage), ("grown_slices_are_zero_past_their_length", grown_slices_are_zero_past_their_length), ("collections_wait_for_as_much_garbage_as_gos", collections_wait_for_as_much_garbage_as_gos), ("copying_shared_storage", copying_shared_storage), ("profile_stacks_share_the_record", profile_stacks_share_the_record), ("switches_there_and_back", switches_there_and_back), #[cfg(any(windows, target_arch = "aarch64"))] ("switches_keep_vector_registers", switches_keep_vector_registers), ("thread_locals_hold_objects", thread_locals_hold_objects), #[cfg(target_os = "macos")] ("variadic_c_functions_get_their_arguments", variadic_c_functions_get_their_arguments), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("deep_running_stacks_are_scanned_once", deep_running_stacks_are_scanned_once), ("every_thread_keeps_what_only_it_holds", every_thread_keeps_what_only_it_holds), ("objects_held_only_in_vector_registers_stay", objects_held_only_in_vector_registers_stay), #[cfg(unix)] ("objects_held_only_in_registers_a_signal_interrupts_stay", registers_a_signal_interrupts::stay), ("pointers_that_move_while_others_collect_stay", pointers_that_move_while_others_collect_stay), ("the_windows_collector_is_compiled_file_by_file", the_windows_collector_is_compiled_file_by_file), ("itabs", itabs), ("coroutines", coroutines), #[cfg(target_os = "linux")] ("signals_without_room_are_a_stack_overflow", signals_without_room::are_a_stack_overflow), #[cfg(target_os = "linux")] ("signals_of_the_collector_are_sent_again_only_when_asked", signals_of_the_collector::are_sent_again_only_when_asked), #[cfg(target_os = "linux")] ("signals_of_the_collector_are_told_from_others_without_a_sender", signals_of_the_collector::are_told_from_others_without_a_sender), #[cfg(target_os = "linux")] ("signals_of_the_collector_are_told_from_the_program_s_own_without_room", signals_of_the_collector::are_told_from_the_program_s_own_without_room), #[cfg(target_os = "linux")] ("signals_of_the_collector_arrive_without_room_in_the_queue", signals_of_the_collector::arrive_without_room_in_the_queue), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("threads_agree_on_a_methods_name", abi_data::threads_agree_on_a_methods_name), ("function_objects", function_objects), ("runtime_types_have_their_methods", runtime_types_have_their_methods), ("only_this_thread_rs_reaches_a_thread_directly", only_this_thread_rs_reaches_a_thread_directly), ("no_wait_hides_its_registers_from_the_collector", no_wait_hides_its_registers_from_the_collector), #[cfg(all(unix, target_arch = "x86_64"))] ("objects_held_only_below_the_stack_pointer_stay", objects_held_only_below_the_stack_pointer_stay), ("self_referring_generic_types_are_described", self_referring_generic_types_are_described), ("named_descriptors_keep_their_identity", named_descriptors_keep_their_identity), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
+        ("arrays_larger_than_the_stack", arrays_larger_than_the_stack), ("append_with_spare_capacity", append_with_spare_capacity), ("append_shared_storage", append_shared_storage), ("grown_slices_are_zero_past_their_length", grown_slices_are_zero_past_their_length), ("collections_wait_for_as_much_garbage_as_gos", collections_wait_for_as_much_garbage_as_gos), ("copying_shared_storage", copying_shared_storage), ("profile_stacks_share_the_record", profile_stacks_share_the_record), ("switches_there_and_back", switches_there_and_back), #[cfg(any(windows, target_arch = "aarch64"))] ("switches_keep_vector_registers", switches_keep_vector_registers), ("thread_locals_hold_objects", thread_locals_hold_objects), #[cfg(target_os = "macos")] ("variadic_c_functions_get_their_arguments", variadic_c_functions_get_their_arguments), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), #[cfg(unix)] ("stacks_of_finished_goroutines_go_back_to_the_system_once_nothing_runs", stacks_of_finished_goroutines::go_back_to_the_system_once_nothing_runs), ("deep_running_stacks_are_scanned_once", deep_running_stacks_are_scanned_once), ("every_thread_keeps_what_only_it_holds", every_thread_keeps_what_only_it_holds), ("objects_held_only_in_vector_registers_stay", objects_held_only_in_vector_registers_stay), #[cfg(unix)] ("objects_held_only_in_registers_a_signal_interrupts_stay", registers_a_signal_interrupts::stay), ("pointers_that_move_while_others_collect_stay", pointers_that_move_while_others_collect_stay), ("the_windows_collector_is_compiled_file_by_file", the_windows_collector_is_compiled_file_by_file), ("itabs", itabs), ("coroutines", coroutines), #[cfg(target_os = "linux")] ("signals_without_room_are_a_stack_overflow", signals_without_room::are_a_stack_overflow), #[cfg(target_os = "linux")] ("signals_of_the_collector_are_sent_again_only_when_asked", signals_of_the_collector::are_sent_again_only_when_asked), #[cfg(target_os = "linux")] ("signals_of_the_collector_are_told_from_others_without_a_sender", signals_of_the_collector::are_told_from_others_without_a_sender), #[cfg(target_os = "linux")] ("signals_of_the_collector_are_told_from_the_program_s_own_without_room", signals_of_the_collector::are_told_from_the_program_s_own_without_room), #[cfg(target_os = "linux")] ("signals_of_the_collector_arrive_without_room_in_the_queue", signals_of_the_collector::arrive_without_room_in_the_queue), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("threads_agree_on_a_methods_name", abi_data::threads_agree_on_a_methods_name), ("function_objects", function_objects), ("runtime_types_have_their_methods", runtime_types_have_their_methods), ("only_this_thread_rs_reaches_a_thread_directly", only_this_thread_rs_reaches_a_thread_directly), ("no_wait_hides_its_registers_from_the_collector", no_wait_hides_its_registers_from_the_collector), #[cfg(all(unix, target_arch = "x86_64"))] ("objects_held_only_below_the_stack_pointer_stay", objects_held_only_below_the_stack_pointer_stay), ("self_referring_generic_types_are_described", self_referring_generic_types_are_described), ("named_descriptors_keep_their_identity", named_descriptors_keep_their_identity), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
     thread_locals_hold_objects();
     let filter = std::env::args().nth(1).filter(|a| !a.starts_with('-'));
     let mut failed = 0;
