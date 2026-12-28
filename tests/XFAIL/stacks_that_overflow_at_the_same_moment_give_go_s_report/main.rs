@@ -1159,6 +1159,7 @@ fn go_os_args() -> std::sync::Arc<GoCell<Option<Vec<String>>>> {
 
 pub(crate) const TOGETHER: i64 = 3;
 pub(crate) const ROUNDS: i64 = 3;
+pub(crate) const LIMIT: i64 = 1 << 26;
 
 
 pub fn deeper(n: Arc<GoCell<Option<i64>>>) -> i64 {
@@ -1172,6 +1173,7 @@ pub fn deeper(n: Arc<GoCell<Option<i64>>>) -> i64 {
 }
 
 pub fn overflow_together() {
+    debug::set_max_stack(67108864);
     let mut ready: Arc<GoCell<Option<atomic_Int32>>> = Arc::new(GoCell::new(Some(Default::default())));
     for _ in 0..((3) as i64) {
         let ready_thread = ready.clone(); std::thread::spawn(move || {
@@ -1246,11 +1248,11 @@ pub fn overflow() -> Arc<GoCell<Option<String>>> {
         }
     }
         let mut report = { let __recv = errs.clone(); let __recv_ptr: *const bytes::buffer::Buffer = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const bytes::buffer::Buffer }; let __result = unsafe { &*__recv_ptr }.string(); __result };
-        for line in &vec!["runtime: goroutine stack exceeds 1000000000-byte limit\n".to_string(), "\nfatal error: stack overflow\n".to_string()] {
+        { let __range_values = vec![{ let __v = Arc::new(GoCell::new(Some(format!("runtime: goroutine stack exceeds {}-byte limit\n", LIMIT)))); let __owned = (*__v.lock().unwrap().as_ref().unwrap()).clone(); __owned }, "\nfatal error: stack overflow\n".to_string()]; for line in __range_values.iter() {
         if !strings::contains(Arc::new(GoCell::new(Some({ let __arg_holder = report.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some((*line).clone())))) {
         { let __rhs = ({ let __s = Arc::new(GoCell::new(Some(format!("{}", { let __go_format_args = [{ let __go_format_arg = Box::new((*line).clone()) as Box<dyn Any + Send + Sync>; __go_format_arg }]; let __go_format = ", without %q".to_string(); go_sprintf(&__go_format, &__go_format_args, false) })))); let __value = (*__s.lock().unwrap().as_ref().unwrap()).clone(); __value }); (*end.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
     }
-    }
+    } }
         for wrong in &vec!["SIGSEGV".to_string(), "SIGBUS".to_string(), "unexpected fault".to_string()] {
         if strings::contains(Arc::new(GoCell::new(Some({ let __arg_holder = report.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some((*wrong).clone())))) {
         { let __rhs = (format!("{}{}", ", with ".to_string(), wrong)).to_string(); (*end.lock().unwrap().as_mut().unwrap()).push_str(&__rhs); };
