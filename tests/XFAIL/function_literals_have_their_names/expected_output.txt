@@ -1,0 +1,35 @@
+before main.numbered[...].func1 main.go 59
+between main.numbered[...].func3 main.go 62
+after a called expression main.numbered[...].func7 main.go 70
+after an interface's main.numbered[...].func8 main.go 73
+after holds main.numbered[...].func10 main.go 79
+after an inferred function main.numbered[...].func12 main.go 81
+after calls main.numbered[...].func13 main.go 85
+last main.numbered[...].func15 main.go 87
+in literal main.numbered[...].func5.2 main.go 66
+method literal main.pair[...].names.func2 main.go 47
+method literal two main.pair[...].names.func4 main.go 49
+method after calls main.pair[...].names.func5 main.go 51
+in a loop main.main.func1 main.go 110
+in a loop main.main.func1 main.go 110
+literal main.literals.func1 literals.go 18
+capturing main.literals.func2 literals.go 19
+empty main.literals.func3 literals.go 20
+empty two main.literals.func4 literals.go 21
+package main.init.func1 literals.go 14
+generic main.gen[...].func1 literals.go 12
+generic function main.gen[...] literals.go 12
+field main.plain literals.go 10
+field literal main.literals.func5 literals.go 27
+recovering main.literals.func6 literals.go 28
+true
+made reflect.makeFuncStub asm_ true
+made, a func reflect.makeFuncStub asm_ true
+method reflect.methodValueCall asm_ true
+method, a func reflect.methodValueCall asm_ true
+main.num Get main.num.Get main.go 37
+dotted.T Get example/a%2eb.T.Get dotted.go 7
+dotted.Plain example/a%2eb.Plain dotted.go 9
+dotted.Closure() example/a%2eb.Closure.func1 dotted.go 12
+example/a%2eb.Plain example/a%2eb.T.Get example/a%2eb.Closure.func1
+example/a.b

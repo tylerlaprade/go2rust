@@ -287,6 +287,7 @@ The body of a range over a function is a closure, so it cannot leave the code ar
 - `pkg.Name` → `pkg::name`.
 - A method value `x.M`, not called → a `gort::Func::method(…)` that captures the receiver as Go does: a copy for a value receiver, the pointer for a pointer receiver. A method expression `T.M` is a `gort::Func::method` too.
 - A method expression `T.M` → a `gort::Func` taking the receiver as its first argument.
+- `*p` of a `*unsafe.Pointer` → `p.load_address()`: a function value's object starts with a word that stands for its function, which Go code sees as the function's one address (`rt/src/func.rs`).
 
 ### 4.5 Calls
 

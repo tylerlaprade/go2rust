@@ -544,7 +544,7 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 		// gc names a command's functions main.f, whatever its path.
 		symbols = "main"
 	}
-	c.funcs = nameFuncs(symbols, p.Name, p.Syntax, p.TypesInfo)
+	c.funcs = nameFuncs(symbolPrefix(symbols), p.Name, p.Syntax, p.TypesInfo)
 	tables := ""
 	for i, file := range p.Syntax {
 		goFile := p.CompiledGoFiles[i]

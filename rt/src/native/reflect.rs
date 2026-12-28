@@ -655,7 +655,7 @@ pub fn real_object(obj: *const u8) -> *const u8 {
             Some(t) => t.sig(),
             None => crate::panic::go_panic(Iface::new(GoString::lit("go2rust: reflect.MakeFunc of a function type reflect made"))),
         };
-        let what = crate::func::code_name(unsafe { *(user as *const usize) }).unwrap_or("?").to_string();
+        let what = crate::func::item_of(unsafe { *(user as *const usize) }).unwrap_or("?").to_string();
         (ftyp, std::sync::Arc::new(move |args: Vec<Iface>| {
             // The Go function's type is func([]Value) []Value.
             // SAFETY: the Go function's object, which the runtime made.
