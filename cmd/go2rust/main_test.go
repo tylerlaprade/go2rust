@@ -22,7 +22,7 @@ func TestOutputIsDeterministic(t *testing.T) {
 	for i := 0; i < 4; i++ {
 		tmp := t.TempDir()
 		out := filepath.Join(tmp, "out")
-		if err := run(src, out, "", filepath.Join(tmp, "cache"), everyTarget); err != nil {
+		if err := run(src, out, "", filepath.Join(tmp, "cache"), everyTarget, true); err != nil {
 			t.Fatal(err)
 		}
 		if first == "" {
@@ -43,7 +43,7 @@ func TestATranslationRestoresTheCompilerFlagsPositionsNeed(t *testing.T) {
 	out := filepath.Join(tmp, "out")
 	translate := func() string {
 		t.Helper()
-		if err := run(src, out, "", filepath.Join(tmp, "cache"), everyTarget); err != nil {
+		if err := run(src, out, "", filepath.Join(tmp, "cache"), everyTarget, true); err != nil {
 			t.Fatal(err)
 		}
 		held, err := os.ReadFile(filepath.Join(out, ".cargo", "config.toml"))
@@ -139,7 +139,7 @@ func TestRustfmtFormatsEachFileOnce(t *testing.T) {
 	t.Setenv("PATH", rustfmtForTest(t, log))
 	src, _ := filepath.Abs("testdata/determinism")
 	out := filepath.Join(tmp, "out")
-	if err := run(src, out, "", filepath.Join(tmp, "cache"), everyTarget); err != nil {
+	if err := run(src, out, "", filepath.Join(tmp, "cache"), everyTarget, true); err != nil {
 		t.Fatal(err)
 	}
 	b, err := os.ReadFile(log)
@@ -171,7 +171,7 @@ func TestRustDoesNotFollowThePersonsRustfmtSettings(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(tmp, "rustfmt.toml"), []byte(settings), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if err := run(src, filepath.Join(tmp, "out"), "", filepath.Join(tmp, "cache"), everyTarget); err != nil {
+		if err := run(src, filepath.Join(tmp, "out"), "", filepath.Join(tmp, "cache"), everyTarget, true); err != nil {
 			t.Fatal(err)
 		}
 		b, err := os.ReadFile(filepath.Join(tmp, "out", "a_go.rs"))

@@ -66,7 +66,7 @@ func TestALongTableAndALongFunctionAreFormatted(t *testing.T) {
 		}
 	}
 	out := filepath.Join(dir, "out")
-	if err := run(dir, out, "", filepath.Join(dir, "cache"), []string{"linux/amd64"}); err != nil {
+	if err := run(dir, out, "", filepath.Join(dir, "cache"), []string{"linux/amd64"}, true); err != nil {
 		t.Fatal(err)
 	}
 	b, err := os.ReadFile(filepath.Join(out, "main_go.rs"))

@@ -19,12 +19,7 @@ pub fn typedmemclr<T>(typ: Ptr<T>, ptr: UPtr) {
 }
 
 pub fn newarray<T>(typ: Ptr<T>, n: isize) -> UPtr {
-    let t = unsafe { &*(typ.raw() as *const AbiType) };
-    let size = t.size_.checked_mul(n.max(0) as usize).unwrap_or_else(|| crate::panic::plain_runtime_error("go2rust: an allocation too large"));
-    if size > 0 && t.ptr_bytes == 0 {
-        return UPtr { p: crate::gc::alloc_no_pointers::<u8>(size) };
-    }
-    super::reflect::unsafe_NewArray(typ, n)
+    super::runtime::newarray(typ, n)
 }
 
 pub fn newobject<T>(typ: Ptr<T>) -> UPtr {

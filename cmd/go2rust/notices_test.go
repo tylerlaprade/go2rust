@@ -16,7 +16,7 @@ func TestAnOutputCarriesTheRuntimesNotices(t *testing.T) {
 		"go.mod":  "module example.com/app\n\ngo 1.27\n",
 		"main.go": "package main\n\nfunc main() { println(1) }\n",
 	})
-	if _, err := printedBy(t, func() error { return runWhole(module, out, t.TempDir(), oneOfEach[:1], false) }); err != nil {
+	if _, err := printedBy(t, func() error { return runWhole(module, out, t.TempDir(), oneOfEach[:1], false, true) }); err != nil {
 		t.Fatal(err)
 	}
 	want, err := os.ReadFile(runtimeNotices)
