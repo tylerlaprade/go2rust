@@ -31,9 +31,7 @@ impl LineError {
         return ((GoString::lit("line ") + strconv::Itoa(self.Line)) + GoString::lit(": "))
             + error::Error(&self.Err);
     }
-}
 
-impl LineError {
     pub fn Unwrap(mut self) -> error {
         return self.Err;
     }

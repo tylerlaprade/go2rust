@@ -15,6 +15,7 @@ pub const Operator: Kind = Kind(1);
 pub const Open: Kind = Kind(2);
 pub const Close: Kind = Kind(3);
 pub const End: Kind = Kind(4);
+
 #[derive(Clone, Copy)]
 #[repr(C)]
 pub struct Token {
@@ -240,9 +241,7 @@ impl Parser {
         }
         unreachable!("go2rust: missing return")
     }
-}
 
-impl Parser {
     pub fn operand(mut p: Ptr<Parser>) -> (Node, error) {
         {
             let mut token: Token = Parser::next(p);
