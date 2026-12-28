@@ -633,7 +633,7 @@ pub(crate) fn start_finalizer_thread() {
     static STARTED: std::sync::Once = std::sync::Once::new();
     STARTED.call_once(|| {
         register_threads();
-        crate::platform::spawn(64 << 20, std::ptr::null_mut()).detach();
+        spawn_counted(64 << 20, std::ptr::null_mut()).detach();
     });
 }
 
@@ -759,6 +759,12 @@ pub(crate) fn running_threads() -> usize {
     RUNNING.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+fn spawn_counted(stack: usize, arg: *mut c_void) -> Thread {
+    RUNNING.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    crate::native::runtime_debug::end_if_there_are_too_many_threads();
+    crate::platform::spawn(stack, arg)
+}
+
 pub(crate) extern "C" fn start(arg: *mut c_void) -> *mut c_void {
     #[cfg(unix)]
     crate::platform::start_with_the_mask_at_start();
@@ -778,7 +784,6 @@ pub(crate) extern "C" fn start(arg: *mut c_void) -> *mut c_void {
             crate::platform::thread_registered(sb.mem_base.cast());
         }
     }
-    RUNNING.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     crate::platform::after_thread_locals_drop(end);
     THREAD_LOCALS.with(|r| r.set(root_thread_locals()));
     let f = if arg.is_null() { Box::new(Box::new(run_finalizers) as Box<dyn FnOnce() + Send>) } else { started(arg) };
@@ -825,7 +830,7 @@ pub fn spawn(stack: usize, f: impl FnOnce() + Send + 'static) -> Thread {
     let arg = Box::into_raw(f) as *mut c_void;
     STARTING.lock().unwrap_or_else(|e| e.into_inner()).push(arg as usize);
     register_threads();
-    crate::platform::spawn(stack, arg)
+    spawn_counted(stack, arg)
 }
 
 fn root_thread_locals() -> Option<std::ops::Range<*mut u8>> {
