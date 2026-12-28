@@ -1333,6 +1333,8 @@ mod lookups_of_go_positions {
 
     const FAULT: &str = "--fault-in-a-lookup";
     const FAULT_AS_ANOTHER_PANICS: &str = "--fault-in-a-lookup-as-another-goroutine-panics";
+    const FAULT_AS_A_THREAD_HOLDS_STDERR: &str = "--fault-in-a-lookup-as-a-thread-holds-stderr";
+    const FAULT_AS_THE_THREAD_PRINTS: &str = "--fault-in-a-lookup-as-the-thread-prints";
     const RECOVER_AFTER_A_LOOKUP: &str = "--recover-after-a-lookup";
     const RECOVER_AFTER_A_LOOKUP_THAT_PANICKED: &str = "--recover-after-a-lookup-that-panicked";
     const PAGE: usize = 16 << 10;
@@ -1392,6 +1394,25 @@ mod lookups_of_go_positions {
         look_up();
     }
 
+    fn fault_as_a_thread_holds_stderr() {
+        let (held, holds) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _stderr = std::io::stderr().lock();
+            held.send(()).unwrap();
+            loop {
+                std::thread::park();
+            }
+        });
+        holds.recv().unwrap();
+        change_a_page(Access::No);
+        gort::lines::entry_line("", "");
+    }
+
+    fn fault_as_the_thread_prints() {
+        change_a_page(Access::No);
+        eprintln!("{}", std::fmt::from_fn(|f| write!(f, "{}", gort::lines::entry_line("", ""))));
+    }
+
     fn recover_after_a_lookup() {
         look_up();
         assert!(recovers(|| {
@@ -1411,6 +1432,8 @@ mod lookups_of_go_positions {
         let body = match std::env::args().nth(1).as_deref() {
             Some(FAULT) => fault,
             Some(FAULT_AS_ANOTHER_PANICS) => fault_as_another_panics,
+            Some(FAULT_AS_A_THREAD_HOLDS_STDERR) => fault_as_a_thread_holds_stderr,
+            Some(FAULT_AS_THE_THREAD_PRINTS) => fault_as_the_thread_prints,
             Some(RECOVER_AFTER_A_LOOKUP) => recover_after_a_lookup,
             Some(RECOVER_AFTER_A_LOOKUP_THAT_PANICKED) => recover_after_a_lookup_that_panicked,
             _ => return,
@@ -1436,7 +1459,7 @@ mod lookups_of_go_positions {
     }
 
     pub fn end_the_program_when_they_fault() {
-        for what in [FAULT, FAULT_AS_ANOTHER_PANICS] {
+        for what in [FAULT, FAULT_AS_ANOTHER_PANICS, FAULT_AS_THE_THREAD_PRINTS, FAULT_AS_A_THREAD_HOLDS_STDERR] {
             let (code, report) = run(what);
             assert_eq!(code, Some(2), "{what}: {report}");
             for part in ["fatal error: unexpected signal during runtime execution\n[signal ", "]\n\ngo2rust: Go positions are unavailable, because the program crashed while looking them up.\n"] {
