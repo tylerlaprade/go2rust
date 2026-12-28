@@ -1,5 +1,4 @@
 use super::faults::gort_after_a_fault;
-use crate::stack::Registers;
 use std::ffi::c_void;
 use std::ptr::null_mut;
 use windows_sys::Win32::System::Diagnostics::Debug::{CONTEXT, RtlCaptureContext, RtlLookupFunctionEntry, RtlVirtualUnwind, UNW_FLAG_NHANDLER};
@@ -45,6 +44,9 @@ unsafe fn return_from_leaf(at: &mut CONTEXT) {
 unsafe fn return_from_leaf(at: &mut CONTEXT) {
     at.Pc = unsafe { at.Anonymous.Anonymous.Lr };
 }
+
+#[repr(C, align(16))]
+struct Registers(std::mem::MaybeUninit<CONTEXT>);
 
 #[derive(Clone, Copy, PartialEq)]
 enum Left {
