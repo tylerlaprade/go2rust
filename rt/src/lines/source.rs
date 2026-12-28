@@ -1,7 +1,9 @@
 pub const CLOSURE: u32 = 1 << 31;
+pub const RUNTIME: u32 = 1 << 30;
 pub const CALLS_GO: u32 = 1 << 29;
 pub const METHOD: u32 = 1 << 28;
 pub const INDEX: u32 = METHOD - 1;
+pub const NO_FUNCTION: u32 = INDEX;
 pub const MAGIC: &[u8; 4] = b"GOP4";
 pub const WHOLE_LINE: u16 = u16::MAX;
 pub const HEADER: usize = 16;
