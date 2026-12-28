@@ -180,6 +180,14 @@ pub(crate) fn commit(base: *mut u8, len: usize) {
     }
 }
 
+pub(crate) fn forbid(base: *mut u8, len: usize) -> bool {
+    unsafe { libc::mprotect(base.cast(), len, libc::PROT_NONE) == 0 }
+}
+
+pub(crate) fn allow(base: *mut u8, len: usize) -> bool {
+    unsafe { libc::mprotect(base.cast(), len, libc::PROT_READ | libc::PROT_WRITE) == 0 }
+}
+
 pub(crate) fn decommit(base: *mut u8, len: usize) {
     if super::counts_untouched_memory() {
         map(base, len, libc::MAP_FIXED);
