@@ -10898,6 +10898,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/reserved_prefix_string_literal_goroutines"
 }
 
+@test "XFAIL: results_returned_in_their_own_place" {
+    run_xfail_test "tests/XFAIL/results_returned_in_their_own_place"
+}
+
 @test "XFAIL: returns_from_ranges_over_functions_set_results_first" {
     run_xfail_test "tests/XFAIL/returns_from_ranges_over_functions_set_results_first"
 }
