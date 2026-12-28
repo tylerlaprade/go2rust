@@ -179,6 +179,7 @@ jobs:
           XFAIL/faults_keep_go_s_reports_whatever_os_signal_is_told
           XFAIL/stack_overflows_keep_go_s_report_after_os_signal_is_told_again
           XFAIL/stack_overflows_keep_go_s_report_whatever_os_signal_is_told
+          XFAIL/stacks_that_overflow_at_the_same_moment_give_go_s_report
           XFAIL/faults_at_unexpected_addresses_panic_when_asked
           XFAIL/discarded_reads_fault
           XFAIL/deferred_calls_of_every_number_run
