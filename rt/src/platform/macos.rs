@@ -99,6 +99,10 @@ pub(crate) fn address_space() -> usize {
     1 << 47
 }
 
+pub(crate) fn guard(base: *mut u8, len: usize) -> bool {
+    super::forbid(base, len)
+}
+
 pub(crate) fn counts_untouched_memory() -> bool {
     false
 }

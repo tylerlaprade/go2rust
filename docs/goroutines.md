@@ -123,11 +123,16 @@ With a collector of our own, the scheduler hands it the same ranges.
 ### Stack overflow
 
 A guard page below each stack is a mapping of its own, and two per
-goroutine bring back the limit near 30,000. Slots have guard pages
-while the process has mappings to spare (the first 16,384 goroutines'
-slots); later slots have none, and a stack that overflows one of those
-runs into the slot below. A goroutine reaches the bottom of its slot
-only past 256 MiB of Rust frames. Touching a guard page prints Go's
+goroutine bring back the limit near 30,000 on Linux. There, guard pages
+take at most half the mappings the system allows (the first 16,382
+goroutines' slots by default); later slots have guard pages that aren't
+mappings (`MADV_GUARD_INSTALL`), which Linux has had since 6.13. On an
+older Linux a later slot has its guard page only while its goroutine
+runs: `switch_to` makes it before the switch, and the thread that runs
+the goroutine lifts it before it leaves. A program that has used up its
+mappings stops there with a fatal error. A goroutine reaches the bottom
+of its slot only when its Rust frames fill it. Touching a guard page
+prints Go's
 `fatal error: stack overflow` and exits with status 2, from a signal
 handler on a stack of its own. The collector never reads a guard page: a
 thread it stopped there is read from the lowest address above it.
