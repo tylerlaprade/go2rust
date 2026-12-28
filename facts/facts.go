@@ -194,6 +194,7 @@ func (f *Facts) function(node ast.Node, typ *ast.FuncType, body *ast.BlockStmt, 
 	if fn.Sig != nil && fn.Sig.Results().Len() > 0 && fn.Sig.Results().At(0).Name() != "" {
 		for i := 0; i < fn.Sig.Results().Len(); i++ {
 			fn.Results = append(fn.Results, fn.Sig.Results().At(i))
+			fn.Names[fn.Sig.Results().At(i).Name()] = true
 		}
 	}
 	f.Funcs[node] = fn
