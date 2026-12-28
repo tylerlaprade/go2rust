@@ -108,7 +108,7 @@ if [[ "$HELP" = true ]]; then
     echo "Options:"
     echo "  -v, --verbose      Show XFAIL tests in output"
     echo "  -n, --jobs N       Number of parallel jobs (default: auto-detect from CPU and memory)"
-    echo "  -t, --timeout TIME Timeout per test (default: 15s)"
+    echo "  -t, --timeout TIME Timeout for each run of a test's program (default: 15s)"
     echo "  --low-memory       Run one fixture at a time"
     echo "  --transpile-only   Run Go and transpilation steps, then skip Cargo build/run"
     echo "  --shard I/N        Run every Nth registered test, starting with the Ith, counted from 0"

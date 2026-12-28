@@ -86,7 +86,7 @@ jobs:
 
       - name: Run this shard's fixtures
         id: fixtures
-        run: ./test.sh -v -t 60s --shard ${{ matrix.shard }}/${{ strategy.job-total }}
+        run: ./test.sh -v -t 20s --shard ${{ matrix.shard }}/${{ strategy.job-total }}
 
       - name: Check that this shard's committed snapshots are current
         if: ${{ !cancelled() && steps.fixtures.conclusion != 'skipped' }}

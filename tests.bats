@@ -345,12 +345,23 @@ prepare_fixture_process() {
 # for cargo it goes after "--".
 run_fixture_process() {
     local dir=${GO2RUST_TEST_RAW_CWD:-$1}
+    local limit
+    limit=$(fixture_timeout "$1")
     shift
     local -a environment=("PATH=${GO2RUST_TEST_RUNTIME_PATH:-$PATH}")
     if [[ -n "${GO2RUST_TEST_RAW_ENV_NAME:-}" ]]; then
         environment+=("$GO2RUST_TEST_RAW_ENV_NAME=$GO2RUST_TEST_RAW_ENV_VALUE")
     fi
-    (cd "$dir" && env "${environment[@]}" "$@")
+    local command_file
+    command_file=$(mktemp "${GO2RUST_TEST_TMP:-${TMPDIR:-/tmp}}/go2rust-command.XXXXXX")
+    printf '%s\0' env "${environment[@]}" "$@" > "$command_file"
+    local status=0
+    (cd "$dir" && timeout -k "${TEST_TIMEOUT_KILL_AFTER:-5s}" "$limit" bash -c 'mapfile -d "" -t command < "$1" && exec "${command[@]}"' bash "$command_file") || status=$?
+    rm -f "$command_file"
+    if [[ "$status" -eq 124 ]]; then
+        echo "The program was still running after $limit"
+    fi
+    return "$status"
 }
 
 # run_go_fixture TEST_DIR TMP_ROOT FAILURE_STATUS runs the fixture's Go program
@@ -642,8 +653,7 @@ run_transpile_and_compare() {
 
 run_test() {
     local test_dir="$1"
-    local timeout
-    timeout=$(fixture_timeout "$test_dir")
+    local timeout="${TEST_TOTAL_TIMEOUT:-900s}"
     local kill_after="${TEST_TIMEOUT_KILL_AFTER:-5s}"
 
     # Export the helper functions so they're available in the subshell
@@ -653,6 +663,7 @@ run_test() {
     export -f compare_outputs
     export -f note_fixture_phase
     export -f fixture_config_value
+    export -f fixture_timeout
     export -f indent_lines
     export -f decode_fixture_hex
     export -f prepare_fixture_process
@@ -690,8 +701,7 @@ run_xfail_test() {
     local test_dir="$1"
     local test_name
     test_name=$(basename "$test_dir")
-    local timeout
-    timeout=$(fixture_timeout "$test_dir")
+    local timeout="${TEST_TOTAL_TIMEOUT:-900s}"
     local kill_after="${TEST_TIMEOUT_KILL_AFTER:-5s}"
     
     # Export the helper functions so they're available in the subshell
@@ -701,6 +711,7 @@ run_xfail_test() {
     export -f compare_outputs
     export -f note_fixture_phase
     export -f fixture_config_value
+    export -f fixture_timeout
     export -f indent_lines
     export -f decode_fixture_hex
     export -f prepare_fixture_process

@@ -550,7 +550,7 @@ func TestTestScriptReportsWhyFixtureRunIsSequential(t *testing.T) {
 		`JOBS_REASON="GNU parallel is not installed"`,
 		`Running tests sequentially ($JOBS_REASON; default timeout: $TIMEOUT per test)...`,
 		`Running tests sequentially (default timeout: $TIMEOUT per test)...`,
-		`Timeout per test (default: 15s)`,
+		`Timeout for each run of a test's program (default: 15s)`,
 	} {
 		if !strings.Contains(script, want) {
 			t.Fatalf("test.sh should report why it selected sequential mode; missing %q", want)
@@ -1259,6 +1259,18 @@ ls -A "$2"
 	}
 	if !strings.HasPrefix(out, "skipped: this filesystem refuses file names that are not valid UTF-8 (") {
 		t.Fatalf("where non-UTF-8 names are refused (%v), prepare_fixture_process should end with the skip status and say why; output = %q", refused, out)
+	}
+}
+
+func TestAFixturesTimeLimitCountsOnlyTheProgramsRun(t *testing.T) {
+	out, err := runFixtureProcessScript(t, `test_timeout = "1s"`, `sleep 2
+run_fixture_process "$1" echo quick
+status=0
+run_fixture_process "$1" sleep 20 || status=$?
+echo "status $status"
+`)
+	if want := "quick\nThe program was still running after 1s\nstatus 124\n"; err != nil || out != want {
+		t.Fatalf("output = %q, %v, want %q", out, err, want)
 	}
 }
 
