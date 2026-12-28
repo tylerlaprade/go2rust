@@ -1,0 +1,23 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/deferred_literals_named_as_go_names_them_other",
+    "vendor/go2rust_stdlib_stubs",
+]
+
+[package]
+name = "deferred_literals_named_as_go_names_them"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "deferred_literals_named_as_go_names_them"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+deferred_literals_named_as_go_names_them_other = { path = "vendor/deferred_literals_named_as_go_names_them_other" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }

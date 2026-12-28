@@ -381,8 +381,7 @@ func (e *Emitter) frameID(n ast.Node) string {
 			return rustStrLit(frameName(f))
 		}
 	case *ast.FuncLit:
-		file := e.pkg.Scope().Child(e.fileIndex(n.Pos()))
-		return fmt.Sprintf("concat!(module_path!(), \":%d\")", n.Pos()-file.Pos())
+		return "\"" + literalNameMark(n.Body) + "\""
 	}
 	return ""
 }

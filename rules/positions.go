@@ -162,6 +162,12 @@ func entryMarkAt(p token.Pos) string {
 	return fmt.Sprintf("/*\x01E%d*/\n", p)
 }
 
+// literalNameMark stands for a function literal's name in a string:
+// (*pkg/path.T).M.func1.
+func literalNameMark(body *ast.BlockStmt) string {
+	return fmt.Sprintf("\x01A%d\x01", body.Lbrace)
+}
+
 const noFunctionMark = "/*\x01N*/\n"
 
 func commentMark(p token.Pos) string {

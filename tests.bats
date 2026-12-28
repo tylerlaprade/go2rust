@@ -9899,6 +9899,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/deferred_literals_in_recursion_see_their_own_frames"
 }
 
+@test "XFAIL: deferred_literals_named_as_go_names_them" {
+    run_xfail_test "tests/XFAIL/deferred_literals_named_as_go_names_them"
+}
+
 @test "XFAIL: deferred_made_functions_recover_only_in_their_own_call" {
     run_xfail_test "tests/XFAIL/deferred_made_functions_recover_only_in_their_own_call"
 }
