@@ -12,6 +12,7 @@ tests/**/Cargo.lock
 tests/**/vendor/**/*.rs
 tests/**/vendor/**/Cargo.toml
 .worktrees/
+__pycache__/
 !Brewfile
 !LICENSE
 !LICENSE-*
