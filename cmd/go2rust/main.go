@@ -196,6 +196,8 @@ func planCrates(srcDir, rtDir, cacheDir string, tree *outputTree, targets []stri
 		if err := tree.place(graphs, targets); err != nil {
 			return nil, formatter, err
 		}
+	} else if err := somethingToBuild(graphs, adapters); err != nil {
+		return nil, formatter, err
 	}
 	listed := &listing{fset: token.NewFileSet()}
 	translators := make([]*translator, len(targets))
@@ -204,6 +206,24 @@ func planCrates(srcDir, rtDir, cacheDir string, tree *outputTree, targets []stri
 		return translators[i].plan(graphs[i], listed)
 	})
 	return translators, formatter, err
+}
+
+func somethingToBuild(graphs [][]*packages.Package, adapters map[string]runtimeAdapter) error {
+	path := ""
+	for _, p := range slices.Concat(graphs...) {
+		if _, ok := adapters[p.PkgPath]; ok {
+			continue
+		}
+		if len(p.GoFiles) > 0 {
+			return nil
+		}
+		path = p.PkgPath
+	}
+	return nothingToBuild(path)
+}
+
+func nothingToBuild(path string) error {
+	return fmt.Errorf("%s has no packages that Go builds", path)
 }
 
 func (t *translator) load() error {
@@ -229,9 +249,7 @@ func (t *translator) load() error {
 		}
 		return false
 	})
-	if t.tree != nil {
-		pkgs = slices.DeleteFunc(pkgs, func(p *packages.Package) bool { return len(p.GoFiles) == 0 })
-	}
+	pkgs = slices.DeleteFunc(pkgs, func(p *packages.Package) bool { return len(p.GoFiles) == 0 })
 	t.infos = map[*types.Package]*types.Info{}
 	packages.Visit(slices.Concat(pkgs, t.shared), nil, func(p *packages.Package) { t.infos[p.Types] = p.TypesInfo })
 	t.ownFiles(pkgs)
