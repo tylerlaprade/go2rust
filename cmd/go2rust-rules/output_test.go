@@ -78,6 +78,7 @@ func TestAWholeModuleIsWrittenByItsGoPaths(t *testing.T) {
 		"app_go.rs", "cmd/serve/main.rs", "cmd/one/tool/main.rs", "cmd/two/tool/main.rs", "examples/demo/main.rs",
 		"internal/a/b/c/d/e/f/f_go.rs", "vendor/example.com/next/next_go.rs", "vendor/example.com/next/LICENSE",
 		"vendor/go/std/fmt/lib.rs", "vendor/go/std/LICENSE", "vendor/go/gort/src/lib.rs", ".cargo/config.toml", ".gitignore",
+		"checks/checks_test_go.rs", "tests/go/main.rs", "tests/go/packages.rs", "tests/go/Cargo.toml",
 	} {
 		if _, ok := files[name]; !ok {
 			t.Errorf("the output lacks %s", name)
@@ -100,7 +101,7 @@ func TestAWholeModuleIsWrittenByItsGoPaths(t *testing.T) {
 		t.Error("a command for Linux alone has no main elsewhere")
 	}
 	wantReport(t, printed, "Wrote 8 packages of example.com/app", "example.com/app/cmd/only_linux is only for linux/amd64", "example.com/app/winonly is only for windows/amd64", "example.com/next, which comes from the folder ../next",
-		"example.com/app/tagged, whose build constraints leave out every file", "example.com/app/checks, which has only tests", "cargo build")
+		"example.com/app/tagged, whose build constraints leave out every file", "cargo build", "cargo test")
 
 	if _, err := printedBy(t, func() error { return runWhole("testdata/whole/app", second, savedForTests, oneOfEach, false) }); err != nil {
 		t.Fatal(err)

@@ -15,7 +15,7 @@ const crateHeader = fileHeader + "#![allow(arithmetic_overflow, clippy::all, dea
 // the package initializer (imports first, then variables in Go's order,
 // then the init functions). It declares shapes, and shapesOf gives the
 // module that holds each other shape it names.
-func (e *Emitter) CrateRoot(mods []string, tables string, inits []*types.Initializer, imports []string, runtimeAdapter string, shapes []types.Type, shapesOf map[string]string) string {
+func (e *Emitter) CrateRoot(mods []string, filePaths map[string]string, tables string, inits []*types.Initializer, imports []string, runtimeAdapter string, shapes []types.Type, shapesOf map[string]string) string {
 	e.tmp = 0
 	var b strings.Builder
 	b.WriteString(crateHeader)
@@ -35,6 +35,9 @@ func (e *Emitter) CrateRoot(mods []string, tables string, inits []*types.Initial
 	sort.Strings(uses)
 	b.WriteString(strings.Join(uses, "") + "\n")
 	for _, m := range mods {
+		if path, ok := filePaths[m]; ok {
+			fmt.Fprintf(&b, "#[path = %q]\n", path)
+		}
 		fmt.Fprintf(&b, "mod %s;\npub use %s::*;\n", m, m)
 	}
 	if tables != "" {
@@ -75,8 +78,20 @@ func (e *Emitter) CrateRoot(mods []string, tables string, inits []*types.Initial
 
 // ProgramEntry is the Rust main of package main: initialize, then run
 // Go's main.
-func ProgramEntry() string {
-	return "\nfn main() {\n    gort::run_main(|| {\n        init();\n        main_go();\n    })\n}\n"
+func ProgramEntry() string { return programEntry("") }
+
+func TestProgramEntry(runtime []string) string {
+	var first strings.Builder
+	fmt.Fprintf(&first, "        #[cfg(target_arch = \"x86_64\")]\n        %s::Initialize(GoString::lit(\"\"));\n", CrateName("internal/cpu"))
+	for _, path := range append(runtime, "testing") {
+		fmt.Fprintf(&first, "        %s::init();\n", CrateName(path))
+	}
+	fmt.Fprintf(&first, "        %s::testBinary().store(GoString::lit(\"1\"));\n", CrateName("testing"))
+	return programEntry(first.String())
+}
+
+func programEntry(first string) string {
+	return "\nfn main() {\n    gort::run_main(|| {\n" + first + "        init();\n        main_go();\n    })\n}\n"
 }
 
 func (e *Emitter) initializerName(in *types.Initializer) string {

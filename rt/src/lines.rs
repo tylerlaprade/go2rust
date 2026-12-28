@@ -23,11 +23,11 @@ use trace::natives;
 
 #[macro_export]
 macro_rules! line_tables {
-    ($($(#[$cfg:meta])* $file:literal),* $(,)?) => {
+    ($($(#[$cfg:meta])* $file:literal $(of $rust:literal)?),* $(,)?) => {
         $(
             $(#[$cfg])*
             const _: () = {
-                const PARTS: [&[u8]; 2] = $crate::lines::checked_table!($file);
+                const PARTS: [&[u8]; 2] = $crate::lines::checked_table!($file $($rust)?);
                 $crate::linked_entries!("go_lines", GO_LINES_: [u8; PARTS[0].len() + PARTS[1].len()] = $crate::lines::joined(PARTS));
             };
         )*

@@ -16,7 +16,7 @@ import (
 
 func importLinked(pkgs []*packages.Package) error {
 	loaded := map[string]*packages.Package{}
-	packages.Visit(pkgs, nil, func(p *packages.Package) { loaded[p.PkgPath] = p })
+	packages.Visit(pkgs, nil, func(p *packages.Package) { loaded[p.ID] = p })
 	for _, name := range slices.Sorted(maps.Keys(loaded)) {
 		p := loaded[name]
 		if rules.NativePackage(p.PkgPath) {
@@ -26,10 +26,23 @@ func importLinked(pkgs []*packages.Package) error {
 			slash := strings.LastIndex(function, "/")
 			path, _, _ := strings.Cut(function[slash+1:], ".")
 			path = function[:slash+1] + path
-			if path == p.PkgPath || p.Imports[path] != nil || rules.NativePackage(path) {
+			if path == p.PkgPath || rules.NativePackage(path) {
 				continue
 			}
-			from := loaded[path]
+			from := loaded[packageIDFor(path, p.ForTest)]
+			if from == nil {
+				from = loaded[path]
+			}
+			if p.ForTest == "" {
+				for _, other := range loaded {
+					if other.PkgPath == path && other.ForTest != "" {
+						return fmt.Errorf("%s calls %s through a linkname, and the tests of %s build that package again without %s", p.PkgPath, function, other.ForTest, p.PkgPath)
+					}
+				}
+			}
+			if p.Imports[path] != nil {
+				continue
+			}
 			if from == nil {
 				return fmt.Errorf("%s calls %s through a linkname, so a program that imports %s must import %s too, as Go's linker requires", p.PkgPath, function, p.PkgPath, path)
 			}

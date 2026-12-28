@@ -8,6 +8,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"maps"
 	"os"
 	"path/filepath"
@@ -36,6 +37,7 @@ type crate struct {
 	name         string
 	rootFile     string
 	files        map[string]rustFile
+	filePaths    map[string]string
 	fset         *token.FileSet
 	funcs        *goFuncs
 	literalDepth int
@@ -96,11 +98,62 @@ func forEach(targets []string, do func(i int, target string) error) error {
 
 func load(mode packages.LoadMode, srcDir, target string, build buildFlags, paths []string, parsed *sync.Map) ([]*packages.Package, error) {
 	config := loadConfig(mode, srcDir, target, build)
-	config.ParseFile = func(fset *token.FileSet, filename string, src []byte) (*ast.File, error) {
+	config.ParseFile = parsing(parsed)
+	return packages.Load(config, paths...)
+}
+
+func checkCommands(pkgs []*packages.Package) error {
+	var errs []error
+	packages.Visit(pkgs, nil, func(p *packages.Package) {
+		if !isCommand(p) || p.Types == nil {
+			return
+		}
+		config := types.Config{Sizes: p.TypesSizes, Importer: importerOf(p)}
+		if p.Module != nil && p.Module.GoVersion != "" {
+			config.GoVersion = "go" + p.Module.GoVersion
+		}
+		info := &types.Info{
+			Types:        map[ast.Expr]types.TypeAndValue{},
+			Defs:         map[*ast.Ident]types.Object{},
+			Uses:         map[*ast.Ident]types.Object{},
+			Implicits:    map[ast.Node]types.Object{},
+			Instances:    map[*ast.Ident]types.Instance{},
+			Scopes:       map[ast.Node]*types.Scope{},
+			Selections:   map[*ast.SelectorExpr]*types.Selection{},
+			FileVersions: map[*ast.File]string{},
+		}
+		checked, err := config.Check("main", p.Fset, p.Syntax, info)
+		if err != nil {
+			errs = append(errs, err)
+			return
+		}
+		p.Types, p.TypesInfo = checked, info
+	})
+	return errors.Join(errs...)
+}
+
+type importing func(path string) (*types.Package, error)
+
+func (f importing) Import(path string) (*types.Package, error) { return f(path) }
+
+func importerOf(p *packages.Package) types.Importer {
+	return importing(func(path string) (*types.Package, error) {
+		if path == "unsafe" {
+			return types.Unsafe, nil
+		}
+		imported := p.Imports[path]
+		if imported == nil || imported.Types == nil {
+			return nil, fmt.Errorf("%s imports %s, which was not loaded", p.PkgPath, path)
+		}
+		return imported.Types, nil
+	})
+}
+
+func parsing(parsed *sync.Map) func(fset *token.FileSet, filename string, src []byte) (*ast.File, error) {
+	return func(fset *token.FileSet, filename string, src []byte) (*ast.File, error) {
 		parsed.Store(filename, src)
 		return parser.ParseFile(fset, filename, src, parser.AllErrors|parser.ParseComments)
 	}
-	return packages.Load(config, paths...)
 }
 
 func loadConfig(mode packages.LoadMode, dir, target string, build buildFlags) *packages.Config {
@@ -112,11 +165,18 @@ func loadConfig(mode packages.LoadMode, dir, target string, build buildFlags) *p
 	}
 }
 
-func sharedPackages(srcDir string, build buildFlags, wanted, targets []string) ([][]string, [][]*packages.Package, error) {
+func sharedPackages(srcDir string, build buildFlags, wanted, targets []string, tests *goTests) ([][]string, [][]*packages.Package, error) {
 	extra := make([][]string, len(targets))
 	graphs := make([][]*packages.Package, len(targets))
 	built := make([]map[string]bool, len(targets))
 	absent := make([]map[string]bool, len(targets))
+	forTests := make([]map[string]bool, len(targets))
+	for i := range targets {
+		forTests[i] = map[string]bool{}
+		for _, path := range tests.library(i) {
+			forTests[i][path] = true
+		}
+	}
 	for {
 		err := forEach(targets, func(i int, target string) error {
 			if built[i] != nil && len(extra[i]) == 0 {
@@ -154,7 +214,7 @@ func sharedPackages(srcDir string, build buildFlags, wanted, targets []string) (
 			extra[i] = slices.DeleteFunc(extra[i], func(path string) bool { return absent[i][path] })
 		}
 		for i := range targets {
-			for _, other := range built {
+			for _, other := range slices.Concat(built, forTests) {
 				for path := range other {
 					if !built[i][path] && !absent[i][path] && !slices.Contains(extra[i], path) {
 						extra[i] = append(extra[i], path)
@@ -214,7 +274,10 @@ func writeCrates(translators []*translator, formatter formatterProgram) error {
 	for _, t := range translators {
 		for dir, c := range t.crates {
 			dirs[dir] = ""
-			if c.native == "" {
+			switch {
+			case len(c.filePaths) > 0:
+				written[dir] = 2
+			case c.native == "":
 				written[dir] = 1
 			}
 		}
@@ -314,7 +377,15 @@ func (t *translator) writeCrate(dir string, versions []*crate, targets, all []st
 	if t.tree != nil {
 		read = all
 	}
-	return writeRust(dir, first.name, first.rootFile, files, lines, t.manifest(dir, versions, targets, read), shapes, formatter, keys)
+	return writeRust(dir, first.name, first.rootFile, files, first.filePathsIn(versions), lines, t.manifest(dir, versions, targets, read), shapes, formatter, keys)
+}
+
+func (c *crate) filePathsIn(versions []*crate) map[string]string {
+	all := map[string]string{}
+	for _, version := range versions {
+		maps.Copy(all, version.filePaths)
+	}
+	return all
 }
 
 func notBuiltHere(text, command string) string {

@@ -699,14 +699,8 @@ func turbofish(tps *types.TypeParamList) string {
 }
 
 // frameName is a function's or method's full name, as a deferred call
-// names it for recover: (*pkg/path.T).M, with package main as main.
-func frameName(f *types.Func) string {
-	name := f.Origin().FullName()
-	if p := f.Pkg(); p != nil && p.Name() == "main" && p.Path() != "main" {
-		name = strings.ReplaceAll(name, p.Path()+".", "main.")
-	}
-	return name
-}
+// names it for recover: (*pkg/path.T).M.
+func frameName(f *types.Func) string { return f.Origin().FullName() }
 
 func typeArgsOf(n *types.Named) string {
 	tps := facts.TypeParamsOf(n)
