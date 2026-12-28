@@ -21,6 +21,7 @@ use crate::platform::walk;
 mod walk;
 #[cfg(go_debug)]
 mod whole;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use trace::natives;
 
@@ -138,6 +139,8 @@ pub fn stack() -> Vec<GoFrame> {
 
 const WITHHELD: Option<&str> = option_env!("GO2RUST_POSITIONS_WITHHELD");
 
+static A_PLACE_WAS_READ: AtomicBool = AtomicBool::new(false);
+
 fn unavailable() -> Vec<GoFrame> {
     static WARNING: std::sync::Once = std::sync::Once::new();
     WARNING.call_once(|| {
@@ -145,7 +148,7 @@ fn unavailable() -> Vec<GoFrame> {
             eprintln!("go2rust: Go function names and Go lines are left out: {why}.");
         } else if !sources().changed.is_empty() {
             eprintln!("go2rust: Go function names and Go lines are left out of stacks that pass through Rust files changed since go2rust wrote them, because they could be wrong: {}.", sources().changed.join(", "));
-        } else if cfg!(all(go_debug, any(windows, target_os = "macos"))) {
+        } else if cfg!(all(go_debug, any(windows, target_os = "macos"))) && !A_PLACE_WAS_READ.load(Ordering::Relaxed) {
             eprintln!("go2rust: Go positions are unavailable. Keep the build folder or build with --release to move this program.");
         } else {
             eprintln!("go2rust: Go positions are unavailable for this stack.");

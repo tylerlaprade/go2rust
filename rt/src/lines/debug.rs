@@ -3,6 +3,7 @@ use super::whole::whole;
 use super::{GoFrame, Native, source, sources};
 use std::path::Path;
 use std::collections::HashMap;
+use std::sync::atomic::Ordering;
 use std::sync::{Mutex, OnceLock};
 
 pub(super) fn natives(pcs: &[usize]) -> Vec<Native> {
@@ -16,6 +17,9 @@ pub(super) fn natives(pcs: &[usize]) -> Vec<Native> {
 
 fn learn(known: &mut HashMap<usize, Vec<Native>>, pcs: &[usize], walk: &str) {
     let walked = parse(walk);
+    if runtime_has_places(&walked) {
+        super::A_PLACE_WAS_READ.store(true, Ordering::Relaxed);
+    }
     let passed = pcs.iter().rposition(|pc| walked.iter().any(|(reached, _)| reached == pc)).map_or(0, |last| last + 1);
     for (pc, frames) in walked {
         known.insert(pc, frames.iter().map(native).collect());
@@ -23,6 +27,10 @@ fn learn(known: &mut HashMap<usize, Vec<Native>>, pcs: &[usize], walk: &str) {
     for pc in &pcs[..passed] {
         known.entry(*pc).or_default();
     }
+}
+
+fn runtime_has_places(walked: &[(usize, Vec<RustFrame>)]) -> bool {
+    walked.iter().any(|(_, frames)| frames.iter().any(|f| f.name.starts_with("gort::") && f.file.is_some()))
 }
 
 fn native(n: &RustFrame) -> Native {
@@ -130,6 +138,13 @@ mod tests {
         assert_eq!(found(&known), [Some(1), Some(0), Some(1), None]);
         learn(&mut known, &trace, "0: 0x1047 - inner\n 1: 0x1049 - middle\n 2: 0x104a - outer\n");
         assert_eq!(found(&known), [Some(1), Some(0), Some(1), Some(1)]);
+    }
+
+    #[test]
+    fn without_the_build_folder_only_rust_s_own_library_has_places() {
+        let library = " 1: 0x1049 - std::rt::lang_start\n at /rustc/0/library/std/src/rt.rs:9:31\n";
+        assert!(!runtime_has_places(&parse(&format!("0: 0x1047 - gort::lines::stack\n{library}"))));
+        assert!(runtime_has_places(&parse(&format!("0: 0x1047 - gort::lines::stack\n at /tmp/rt/src/lines.rs:9:31\n{library}"))));
     }
 
     #[test]
