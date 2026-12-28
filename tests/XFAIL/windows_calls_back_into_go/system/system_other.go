@@ -9,6 +9,9 @@ import (
 
 func Call(f any, words ...uintptr) uintptr {
 	function := reflect.ValueOf(f)
+	if function.IsNil() {
+		return f.(func() uintptr)()
+	}
 	arguments := make([]reflect.Value, function.Type().NumIn())
 	for i := range arguments {
 		t := function.Type().In(i)
@@ -19,14 +22,29 @@ func Call(f any, words ...uintptr) uintptr {
 		arguments[i] = reflect.NewAt(t, unsafe.Pointer(&words[0])).Elem()
 		words = words[1:]
 	}
-	result := function.Call(arguments)[0]
+	word, _ := firstInteger(function.Call(arguments)[0])
+	return word
+}
+
+func firstInteger(v reflect.Value) (uintptr, bool) {
 	switch {
-	case result.CanInt():
-		return uintptr(result.Int())
-	case result.CanUint():
-		return uintptr(result.Uint())
+	case v.CanInt():
+		return uintptr(v.Int()), true
+	case v.CanUint():
+		return uintptr(v.Uint()), true
+	case v.CanFloat():
+		return 0, false
+	case v.Kind() == reflect.Array:
+		return firstInteger(v.Index(0))
+	case v.Kind() == reflect.Struct:
+		for i := range v.NumField() {
+			if word, ok := firstInteger(v.Field(i)); ok {
+				return word, true
+			}
+		}
+		return 0, false
 	default:
-		return result.Pointer()
+		return v.Pointer(), true
 	}
 }
 

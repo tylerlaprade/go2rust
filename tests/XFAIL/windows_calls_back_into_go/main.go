@@ -43,6 +43,28 @@ func arguments() {
 	fmt.Println("empty between:", system.Call(func(a uintptr, _ struct{}, b uintptr) uintptr { return a*10 + b }, 6, 7))
 	fmt.Println("pointer:", system.Call(func(p *point) *point { p.x, p.y = p.y, p.x; return p }, uintptr(unsafe.Pointer(swapped))) == uintptr(unsafe.Pointer(swapped)), *swapped)
 	fmt.Println("negative:", int(system.Call(func(n int) int { return -n }, 9)))
+	fmt.Println("first of two halves:", uint32(system.Call(func() struct{ a, b int32 } { return struct{ a, b int32 }{1, 2} })))
+	fmt.Println("half after a float:", uint32(system.Call(func() struct {
+		f float32
+		n int32
+	} {
+		return struct {
+			f float32
+			n int32
+		}{1.5, 7}
+	})))
+	fmt.Println("half in an array:", uint32(system.Call(func() struct {
+		_ struct{}
+		n [1]int32
+		m int32
+	} {
+		return struct {
+			_ struct{}
+			n [1]int32
+			m int32
+		}{n: [1]int32{3}, m: 4}
+	})))
+	fmt.Println("no function:", recovered(func() { system.Call((func() uintptr)(nil)) }))
 	captured := 0
 	count := func(n uintptr) uintptr { captured += int(n); return uintptr(captured) }
 	for range 100 {

@@ -200,11 +200,12 @@ fn go_any_try_clone(value: &(dyn Any + Send + Sync)) -> Option<Box<dyn Any + Sen
     if let Some(v) = value.downcast_ref::<String>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Arc<dyn Fn() -> () + Send + Sync>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Arc<dyn Fn() -> (usize, usize) + Send + Sync>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Arc<dyn Fn() -> Arc<GoCell<Option</* unknown struct */>>> + Send + Sync>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Arc<dyn Fn() -> f64 + Send + Sync>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Arc<dyn Fn() -> u32 + Send + Sync>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Arc<dyn Fn() -> usize + Send + Sync>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option</* unknown struct */>>>) -> usize + Send + Sync>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
-    if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<AnonymousStruct3>>>) -> usize + Send + Sync>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<AnonymousStruct6>>>) -> usize + Send + Sync>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<i64>>>>>>>) -> usize + Send + Sync>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<String>>>) -> usize + Send + Sync>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<[u8; 2]>>>) -> usize + Send + Sync>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
@@ -1646,6 +1647,18 @@ pub fn arguments() {
     println!("{} {}", format!("{}", "negative:".to_string()), format!("{}", (*Arc::new(GoCell::new(Some(go2rust_tests_xfail_windows_calls_back_into_go_system::call(Arc::new(GoCell::new(Some(Box::new(Arc::new(GoCell::new(Some(Arc::new(move |n: Arc<GoCell<Option<i64>>>| -> i64 {
         -(({ let __v = (*n.lock().unwrap().as_ref().unwrap()); __v }))
     }) as Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> i64 + Send + Sync>))).clone()) as Box<dyn Any + Send + Sync>))), Arc::new(GoCell::new(Some(vec![9 as usize])))) as i64))).lock().unwrap().as_ref().unwrap())));
+    println!("{} {}", format!("{}", "first of two halves:".to_string()), format!("{}", (*Arc::new(GoCell::new(Some(go2rust_tests_xfail_windows_calls_back_into_go_system::call(Arc::new(GoCell::new(Some(Box::new(Arc::new(GoCell::new(Some(Arc::new(move || -> Arc<GoCell<Option<AnonymousStruct2>>> {
+        Arc::new(GoCell::new(Some(AnonymousStruct2 { a: Arc::new(GoCell::new(Some(1 as i32))), b: Arc::new(GoCell::new(Some(2 as i32))) })))
+    }) as Arc<dyn Fn() -> Arc<GoCell<Option<AnonymousStruct2>>> + Send + Sync>))).clone()) as Box<dyn Any + Send + Sync>))), Arc::new(GoCell::new(None))) as u32))).lock().unwrap().as_ref().unwrap())));
+    println!("{} {}", format!("{}", "half after a float:".to_string()), format!("{}", (*Arc::new(GoCell::new(Some(go2rust_tests_xfail_windows_calls_back_into_go_system::call(Arc::new(GoCell::new(Some(Box::new(Arc::new(GoCell::new(Some(Arc::new(move || -> Arc<GoCell<Option<AnonymousStruct3>>> {
+        Arc::new(GoCell::new(Some(AnonymousStruct3 { f: Arc::new(GoCell::new(Some(1.5))), n: Arc::new(GoCell::new(Some(7 as i32))) })))
+    }) as Arc<dyn Fn() -> Arc<GoCell<Option<AnonymousStruct3>>> + Send + Sync>))).clone()) as Box<dyn Any + Send + Sync>))), Arc::new(GoCell::new(None))) as u32))).lock().unwrap().as_ref().unwrap())));
+    println!("{} {}", format!("{}", "half in an array:".to_string()), format!("{}", (*Arc::new(GoCell::new(Some(go2rust_tests_xfail_windows_calls_back_into_go_system::call(Arc::new(GoCell::new(Some(Box::new(Arc::new(GoCell::new(Some(Arc::new(move || -> Arc<GoCell<Option<AnonymousStruct4>>> {
+        Arc::new(GoCell::new(Some(AnonymousStruct4 { n: Arc::new(GoCell::new(Some([3 as i32]))), m: Arc::new(GoCell::new(Some(4 as i32))), ..AnonymousStruct4::default() })))
+    }) as Arc<dyn Fn() -> Arc<GoCell<Option<AnonymousStruct4>>> + Send + Sync>))).clone()) as Box<dyn Any + Send + Sync>))), Arc::new(GoCell::new(None))) as u32))).lock().unwrap().as_ref().unwrap())));
+    println!("{} {}", format!("{}", "no function:".to_string()), format!("{}", { let __text = match (recovered(Arc::new(GoCell::new(Some(Arc::new(move || {
+        go2rust_tests_xfail_windows_calls_back_into_go_system::call(Arc::new(GoCell::new(Some(Box::new(Arc::new(GoCell::new(None::<Arc<dyn Fn() -> usize + Send + Sync>>))) as Box<dyn Any + Send + Sync>))), Arc::new(GoCell::new(None)));
+    }) as Arc<dyn Fn() -> () + Send + Sync>))))).lock().unwrap().as_ref() { Some(__any_value) => format_any(__any_value.as_ref()), None => "<nil>".to_string() }; __text }));
     let mut captured = Arc::new(GoCell::new(Some(0i64)));
     let mut captured_closure_clone = captured.clone(); let mut count = Arc::new(GoCell::new(Some(Arc::new(move |n: Arc<GoCell<Option<usize>>>| -> usize {
         let mut captured_closure_clone = captured_closure_clone.clone();
@@ -1664,37 +1677,37 @@ pub fn refusals() {
     const unsupported: &'static str = " is currently not supported for use in system callbacks";
 
     for c in &vec![
-        AnonymousStruct2 { function: Arc::new(GoCell::new(None)), want: Arc::new(GoCell::new(Some(expected))), ..Default::default() },
-        AnonymousStruct2 { function: Arc::new(GoCell::new(Some(Box::new(7i64) as Box<dyn Any + Send + Sync>))), want: Arc::new(GoCell::new(Some(expected))), ..Default::default() },
-        AnonymousStruct2 { function: Arc::new(GoCell::new(Some(Box::new(Arc::new(GoCell::new(Some(Arc::new(move || {
+        AnonymousStruct5 { function: Arc::new(GoCell::new(None)), want: Arc::new(GoCell::new(Some(expected))), ..Default::default() },
+        AnonymousStruct5 { function: Arc::new(GoCell::new(Some(Box::new(7i64) as Box<dyn Any + Send + Sync>))), want: Arc::new(GoCell::new(Some(expected))), ..Default::default() },
+        AnonymousStruct5 { function: Arc::new(GoCell::new(Some(Box::new(Arc::new(GoCell::new(Some(Arc::new(move || {
     }) as Arc<dyn Fn() -> () + Send + Sync>))).clone()) as Box<dyn Any + Send + Sync>))), want: Arc::new(GoCell::new(Some(expected))), ..Default::default() },
-        AnonymousStruct2 { function: Arc::new(GoCell::new(Some(Box::new(Arc::new(GoCell::new(Some(Arc::new(move || -> (usize, usize) {
+        AnonymousStruct5 { function: Arc::new(GoCell::new(Some(Box::new(Arc::new(GoCell::new(Some(Arc::new(move || -> (usize, usize) {
         (0, 0)
     }) as Arc<dyn Fn() -> (usize, usize) + Send + Sync>))).clone()) as Box<dyn Any + Send + Sync>))), want: Arc::new(GoCell::new(Some(expected))), ..Default::default() },
-        AnonymousStruct2 { function: Arc::new(GoCell::new(Some(Box::new(Arc::new(GoCell::new(Some(Arc::new(move || -> u32 {
+        AnonymousStruct5 { function: Arc::new(GoCell::new(Some(Box::new(Arc::new(GoCell::new(Some(Arc::new(move || -> u32 {
         0
     }) as Arc<dyn Fn() -> u32 + Send + Sync>))).clone()) as Box<dyn Any + Send + Sync>))), want: Arc::new(GoCell::new(Some(expected))), ..Default::default() },
-        AnonymousStruct2 { function: Arc::new(GoCell::new(Some(Box::new(Arc::new(GoCell::new(Some(Arc::new(move || -> f64 {
+        AnonymousStruct5 { function: Arc::new(GoCell::new(Some(Box::new(Arc::new(GoCell::new(Some(Arc::new(move || -> f64 {
         0.0
     }) as Arc<dyn Fn() -> f64 + Send + Sync>))).clone()) as Box<dyn Any + Send + Sync>))), want: Arc::new(GoCell::new(Some("compileCallback: float results not supported".to_string()))), ..Default::default() },
-        AnonymousStruct2 { function: Arc::new(GoCell::new(Some(Box::new(Arc::new(GoCell::new(Some(Arc::new(move |_: Arc<GoCell<Option<String>>>| -> usize {
+        AnonymousStruct5 { function: Arc::new(GoCell::new(Some(Box::new(Arc::new(GoCell::new(Some(Arc::new(move |_: Arc<GoCell<Option<String>>>| -> usize {
         0
     }) as Arc<dyn Fn(Arc<GoCell<Option<String>>>) -> usize + Send + Sync>))).clone()) as Box<dyn Any + Send + Sync>))), want: Arc::new(GoCell::new(Some("compileCallback: argument size is larger than uintptr".to_string()))), ..Default::default() },
-        AnonymousStruct2 { function: Arc::new(GoCell::new(Some(Box::new(Arc::new(GoCell::new(Some(Arc::new(move |_: Arc<GoCell<Option<f32>>>| -> usize {
+        AnonymousStruct5 { function: Arc::new(GoCell::new(Some(Box::new(Arc::new(GoCell::new(Some(Arc::new(move |_: Arc<GoCell<Option<f32>>>| -> usize {
         0
     }) as Arc<dyn Fn(Arc<GoCell<Option<f32>>>) -> usize + Send + Sync>))).clone()) as Box<dyn Any + Send + Sync>))), want: Arc::new(GoCell::new(Some("compileCallback: float arguments not supported".to_string()))), ..Default::default() },
-        AnonymousStruct2 { function: Arc::new(GoCell::new(Some(Box::new(Arc::new(GoCell::new(Some(Arc::new(move |_: Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<i64>>>>>>>| -> usize {
+        AnonymousStruct5 { function: Arc::new(GoCell::new(Some(Box::new(Arc::new(GoCell::new(Some(Arc::new(move |_: Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<i64>>>>>>>| -> usize {
         0
     }) as Arc<dyn Fn(Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<i64>>>>>>>) -> usize + Send + Sync>))).clone()) as Box<dyn Any + Send + Sync>))), want: Arc::new(GoCell::new(Some(format!("{}{}", "compileCallback: type map[string]int".to_string(), unsupported)))), ..Default::default() },
-        AnonymousStruct2 { function: Arc::new(GoCell::new(Some(Box::new(Arc::new(GoCell::new(Some(Arc::new(move |_: GoChannel<point>| -> usize {
+        AnonymousStruct5 { function: Arc::new(GoCell::new(Some(Box::new(Arc::new(GoCell::new(Some(Arc::new(move |_: GoChannel<point>| -> usize {
         0
     }) as Arc<dyn Fn(GoChannel<point>) -> usize + Send + Sync>))).clone()) as Box<dyn Any + Send + Sync>))), want: Arc::new(GoCell::new(Some(format!("{}{}", "compileCallback: type chan main.point".to_string(), unsupported)))), ..Default::default() },
-        AnonymousStruct2 { function: Arc::new(GoCell::new(Some(Box::new(Arc::new(GoCell::new(Some(Arc::new(move |_: Arc<GoCell<Option<[u8; 2]>>>| -> usize {
+        AnonymousStruct5 { function: Arc::new(GoCell::new(Some(Box::new(Arc::new(GoCell::new(Some(Arc::new(move |_: Arc<GoCell<Option<[u8; 2]>>>| -> usize {
         0
     }) as Arc<dyn Fn(Arc<GoCell<Option<[u8; 2]>>>) -> usize + Send + Sync>))).clone()) as Box<dyn Any + Send + Sync>))), want: Arc::new(GoCell::new(Some(format!("{}{}", "compileCallback: type [2]uint8".to_string(), unsupported)))), ..Default::default() },
-        AnonymousStruct2 { function: Arc::new(GoCell::new(Some(Box::new(Arc::new(GoCell::new(Some(Arc::new(move |_: Arc<GoCell<Option<AnonymousStruct3>>>| -> usize {
+        AnonymousStruct5 { function: Arc::new(GoCell::new(Some(Box::new(Arc::new(GoCell::new(Some(Arc::new(move |_: Arc<GoCell<Option<AnonymousStruct6>>>| -> usize {
         0
-    }) as Arc<dyn Fn(Arc<GoCell<Option<AnonymousStruct3>>>) -> usize + Send + Sync>))).clone()) as Box<dyn Any + Send + Sync>))), want: Arc::new(GoCell::new(Some(format!("{}{}", "compileCallback: type float32".to_string(), unsupported)))), ..Default::default() },
+    }) as Arc<dyn Fn(Arc<GoCell<Option<AnonymousStruct6>>>) -> usize + Send + Sync>))).clone()) as Box<dyn Any + Send + Sync>))), want: Arc::new(GoCell::new(Some(format!("{}{}", "compileCallback: type float32".to_string(), unsupported)))), ..Default::default() },
     ] {
         let c = &c.__go_value_clone();
         {
@@ -2059,12 +2072,129 @@ impl std::fmt::Display for AnonymousStruct1 {
 }
 
 
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct AnonymousStruct2 {
+    pub a: Arc<GoCell<Option<i32>>>,
+    pub b: Arc<GoCell<Option<i32>>>,
+}
+impl AnonymousStruct2 {
+    pub fn __go_value_clone(&self) -> Self {
+        let __go_clone_0_0 = { let __guard = self.a.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
+        let __go_clone_0_1 = { let __guard = self.b.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
+        Self {
+            a: __go_clone_0_0,
+            b: __go_clone_0_1,
+        }
+    }
+}
+
+
+impl Default for AnonymousStruct2 {
+    fn default() -> Self {
+        let __go_default_0_0 = Arc::new(GoCell::new(Some(0)));
+        let __go_default_0_1 = Arc::new(GoCell::new(Some(0)));
+        Self {
+            a: __go_default_0_0,
+            b: __go_default_0_1,
+        }
+    }
+}
+
+impl std::fmt::Display for AnonymousStruct2 {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let __go_fmt_0 = format!("{}", (*self.a.lock().unwrap().as_ref().unwrap()));
+        let __go_fmt_1 = format!("{}", (*self.b.lock().unwrap().as_ref().unwrap()));
+        write!(f, "{{{} {}}}", __go_fmt_0, __go_fmt_1)
+    }
+}
+
+
+#[derive(Debug, Clone)]
+pub struct AnonymousStruct3 {
+    pub f: Arc<GoCell<Option<f32>>>,
+    pub n: Arc<GoCell<Option<i32>>>,
+}
+impl AnonymousStruct3 {
+    pub fn __go_value_clone(&self) -> Self {
+        let __go_clone_0_0 = { let __guard = self.f.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
+        let __go_clone_1_0 = { let __guard = self.n.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
+        Self {
+            f: __go_clone_0_0,
+            n: __go_clone_1_0,
+        }
+    }
+}
+
+
+impl Default for AnonymousStruct3 {
+    fn default() -> Self {
+        let __go_default_0_0 = Arc::new(GoCell::new(Some(0.0)));
+        let __go_default_1_0 = Arc::new(GoCell::new(Some(0)));
+        Self {
+            f: __go_default_0_0,
+            n: __go_default_1_0,
+        }
+    }
+}
+
+impl std::fmt::Display for AnonymousStruct3 {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let __go_fmt_0 = go_float_string(((*self.f.lock().unwrap().as_ref().unwrap())) as f64, true);
+        let __go_fmt_1 = format!("{}", (*self.n.lock().unwrap().as_ref().unwrap()));
+        write!(f, "{{{} {}}}", __go_fmt_0, __go_fmt_1)
+    }
+}
+
+
+#[derive(Debug, Clone)]
+pub struct AnonymousStruct4 {
+    pub __blank_0_0: Arc<GoCell<Option<AnonymousStruct1>>>,
+    pub n: Arc<GoCell<Option<[i32; 1]>>>,
+    pub m: Arc<GoCell<Option<i32>>>,
+}
+impl AnonymousStruct4 {
+    pub fn __go_value_clone(&self) -> Self {
+        let __go_clone_0_0 = { let __guard = self.__blank_0_0.lock().unwrap(); Arc::new(GoCell::new((*__guard).as_ref().map(|__go_field| __go_field.__go_value_clone()))) };
+        let __go_clone_1_0 = { let __guard = self.n.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
+        let __go_clone_2_0 = { let __guard = self.m.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
+        Self {
+            __blank_0_0: __go_clone_0_0,
+            n: __go_clone_1_0,
+            m: __go_clone_2_0,
+        }
+    }
+}
+
+
+impl Default for AnonymousStruct4 {
+    fn default() -> Self {
+        let __go_default_0_0 = Arc::new(GoCell::new(Some(AnonymousStruct1::default())));
+        let __go_default_1_0 = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 1, _>(|_| 0))));
+        let __go_default_2_0 = Arc::new(GoCell::new(Some(0)));
+        Self {
+            __blank_0_0: __go_default_0_0,
+            n: __go_default_1_0,
+            m: __go_default_2_0,
+        }
+    }
+}
+
+impl std::fmt::Display for AnonymousStruct4 {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let __go_fmt_0 = format!("{}", (*self.__blank_0_0.lock().unwrap().as_ref().unwrap()));
+        let __go_fmt_1 = format!("{}", format_slice(&self.n));
+        let __go_fmt_2 = format!("{}", (*self.m.lock().unwrap().as_ref().unwrap()));
+        write!(f, "{{{} {} {}}}", __go_fmt_0, __go_fmt_1, __go_fmt_2)
+    }
+}
+
+
+#[derive(Clone)]
+pub struct AnonymousStruct5 {
     pub function: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>,
     pub want: Arc<GoCell<Option<String>>>,
 }
-impl AnonymousStruct2 {
+impl AnonymousStruct5 {
     pub fn __go_value_clone(&self) -> Self {
         let __go_clone_0_0 = self.function.clone();
         let __go_clone_1_0 = { let __guard = self.want.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
@@ -2076,7 +2206,7 @@ impl AnonymousStruct2 {
 }
 
 
-impl Default for AnonymousStruct2 {
+impl Default for AnonymousStruct5 {
     fn default() -> Self {
         let __go_default_0_0 = Arc::new(GoCell::new(None));
         let __go_default_1_0 = Arc::new(GoCell::new(Some(String::new())));
@@ -2087,7 +2217,7 @@ impl Default for AnonymousStruct2 {
     }
 }
 
-impl std::fmt::Display for AnonymousStruct2 {
+impl std::fmt::Display for AnonymousStruct5 {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         let __go_fmt_0 = format!("{}", match self.function.lock().unwrap().as_ref() { Some(__v) => format_any_nested(__v.as_ref()), None => "<nil>".to_string() });
         let __go_fmt_1 = format!("{}", (*self.want.lock().unwrap().as_ref().unwrap()));
@@ -2097,10 +2227,10 @@ impl std::fmt::Display for AnonymousStruct2 {
 
 
 #[derive(Debug, Clone)]
-pub struct AnonymousStruct3 {
+pub struct AnonymousStruct6 {
     pub f: Arc<GoCell<Option<f32>>>,
 }
-impl AnonymousStruct3 {
+impl AnonymousStruct6 {
     pub fn __go_value_clone(&self) -> Self {
         let __go_clone_0_0 = { let __guard = self.f.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
         Self {
@@ -2110,7 +2240,7 @@ impl AnonymousStruct3 {
 }
 
 
-impl Default for AnonymousStruct3 {
+impl Default for AnonymousStruct6 {
     fn default() -> Self {
         let __go_default_0_0 = Arc::new(GoCell::new(Some(0.0)));
         Self {
@@ -2119,7 +2249,7 @@ impl Default for AnonymousStruct3 {
     }
 }
 
-impl std::fmt::Display for AnonymousStruct3 {
+impl std::fmt::Display for AnonymousStruct6 {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         let __go_fmt_0 = go_float_string(((*self.f.lock().unwrap().as_ref().unwrap())) as f64, true);
         write!(f, "{{{}}}", __go_fmt_0)

@@ -9,6 +9,10 @@ twenty: 65
 empty between: 67
 pointer: true {2 1}
 negative: -9
+first of two halves: 1
+half after a float: 7
+half in an array: 3
+no function: runtime error: invalid memory address or nil pointer dereference
 captured: 200
 refused
 from a callback
