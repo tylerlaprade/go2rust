@@ -1,0 +1,23 @@
+name: Trial of slow locked goroutines
+on:
+  push:
+    branches: [cw/slow-trial]
+permissions:
+  contents: read
+jobs:
+  slow:
+    runs-on: windows-11-arm
+    timeout-minutes: 100
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONIOENCODING: utf-8
+      BEFORE: e0085c4ba50ad7b2aba830aad348f2d70099eb12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 5
+      - uses: ./.github/actions/rules-setup
+      - name: Times
+        run: bash trial-slow/run.sh
