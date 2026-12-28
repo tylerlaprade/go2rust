@@ -192,6 +192,16 @@ fn fits_in_registers(t: &'static Type, taken: &mut usize) -> bool {
     }
 }
 
+fn first_in_an_integer_register(t: &'static Type) -> Option<(usize, usize)> {
+    match t.kind {
+        Kind::Bool | Kind::Int | Kind::Int8 | Kind::Int16 | Kind::Int32 | Kind::Int64 | Kind::Uint | Kind::Uint8 | Kind::Uint16 | Kind::Uint32 | Kind::Uint64 | Kind::Uintptr | Kind::Pointer | Kind::UnsafePointer | Kind::Chan | Kind::Func | Kind::Map => Some((0, t.size())),
+        Kind::Array if t.len == 1 => first_in_an_integer_register((t.elem.expect("go2rust: an array type without its element"))()),
+        Kind::Struct => t.fields.iter().find_map(|f| first_in_an_integer_register((f.typ)()).map(|(offset, size)| (f.offset + offset, size))),
+        Kind::Array | Kind::Float32 | Kind::Float64 | Kind::Complex64 | Kind::Complex128 => None,
+        Kind::Invalid | Kind::Interface | Kind::Slice | Kind::String => unreachable!("go2rust: a callback's result of type {}", t.name),
+    }
+}
+
 fn bytes_of_arguments(params: &[&'static Type]) -> usize {
     let (mut taken, mut on_the_stack, mut spilled) = (0, 0usize, 0usize);
     for &t in params {
@@ -256,7 +266,10 @@ impl Callback {
             .collect();
         let Ops::Func { call, .. } = self.signature.ops else { panic!("go2rust: {} is not a function type", self.signature.name) };
         let results = unsafe { call((&raw const self.function).cast(), args) };
-        unsafe { *results[0].value_addr().cast() }
+        let Some((offset, size)) = first_in_an_integer_register(self.signature.results[0]) else { return 0 };
+        let mut word = 0usize;
+        unsafe { std::ptr::copy_nonoverlapping(results[0].value_addr().cast::<u8>().add(offset), (&raw mut word).cast(), size) };
+        word
     }
 }
 
