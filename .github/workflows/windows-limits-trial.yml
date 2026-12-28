@@ -1,0 +1,29 @@
+name: Trial of Windows stacks
+on:
+  push:
+    branches: [cw/windows-limits-trial]
+permissions:
+  contents: read
+jobs:
+  runtime:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+        release: ["", --release]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: The current version
+        run: cd rt && cargo test ${{ matrix.release }}
+      - name: The version that waits for the lock
+        if: always()
+        run: |
+          python trial-limits/reset.py
+          cd rt
+          if cargo test ${{ matrix.release }} --test runtime -- lookups_of_go_positions_end; then echo "LIMIT the test missed it"; exit 1; fi
