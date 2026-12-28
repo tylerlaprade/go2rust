@@ -10382,6 +10382,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/linkname_with_other_types"
 }
 
+@test "XFAIL: literals_that_call_themselves" {
+    run_xfail_test "tests/XFAIL/literals_that_call_themselves"
+}
+
 @test "XFAIL: local_type_tables" {
     run_xfail_test "tests/XFAIL/local_type_tables"
 }

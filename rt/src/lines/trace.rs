@@ -70,21 +70,19 @@ pub(super) fn natives(pcs: &[usize]) -> Vec<Native> {
     };
     let mut out = Vec::new();
     for pc in pcs {
-        let Ok(offset) = u32::try_from(pc.wrapping_sub(table.base)) else {
-            continue;
-        };
-        let end = table.runs.partition_point(|r| word(r) <= offset);
-        if end == 0 {
-            continue;
+        let run = u32::try_from(pc.wrapping_sub(table.base)).ok().and_then(|offset| table.runs.partition_point(|r| word(r) <= offset).checked_sub(1));
+        let mut id = run.map_or(0, |run| word(&table.runs[run][4..]));
+        if id == 0 {
+            out.push(Native { go: None, runtime: true, closure: false, stands_for: &[], through_method: false });
         }
-        let mut id = word(&table.runs[end - 1][4..]);
         while id != 0 {
             let frame = &table.frames[id as usize];
             let source = word(frame);
             let index = (source & source::INDEX) as usize;
             let calls_go = source & source::CALLS_GO != 0;
             out.push(Native {
-                go: if calls_go { None } else { sources().locations[index] },
+                go: if calls_go || index == source::NO_FUNCTION as usize { None } else { sources().locations[index] },
+                runtime: calls_go || index == 0,
                 closure: source & source::CLOSURE != 0,
                 stands_for: if calls_go { super::frames_of_runtime(source::CALLS_INTO_GO[index]) } else { &[] },
                 through_method: source & source::METHOD != 0,
