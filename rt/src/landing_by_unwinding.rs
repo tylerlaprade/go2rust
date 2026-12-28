@@ -21,6 +21,10 @@ impl Landing {
     }
 
     pub(crate) unsafe fn land(&self) -> ! {
+        self.unwind_to()
+    }
+
+    pub(crate) fn unwind_to(&self) -> ! {
         resume_unwind(Box::new(UnwindingTo(std::ptr::from_ref(self).addr())))
     }
 }

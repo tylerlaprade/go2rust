@@ -242,6 +242,7 @@ impl Fault {
 
 pub(crate) fn faulted(fault: Fault) -> ! {
     let local = crate::sched::local();
+    local.faulted.set(true);
     if cfg!(not(go_recovers_by_unwinding)) {
         #[cfg(unix)]
         if fault.signal == libc::SIGFPE {
@@ -335,6 +336,7 @@ pub(crate) struct Panicking {
     goexit: Option<*const Landing>,
     recovered: bool,
     began_in: usize,
+    from_a_fault: bool,
     unrecovered: Option<Unrecovered>,
     running: Option<RunningGoCode>,
 }
@@ -342,10 +344,11 @@ pub(crate) struct Panicking {
 impl Panicking {
     fn begin(value: Iface, goexit: Option<*const Landing>) -> usize {
         let began_in = depth_of(innermost());
+        let from_a_fault = crate::sched::local().faulted.take();
         let unrecovered = goexit.is_none().then(Unrecovered::new);
         panics(|s| {
             let mut s = s.borrow_mut();
-            s.push(Panicking { value, goexit, recovered: false, began_in, unrecovered, running: None });
+            s.push(Panicking { value, goexit, recovered: false, began_in, from_a_fault, unrecovered, running: None });
             s.len() - 1
         })
     }
@@ -937,28 +940,33 @@ fn scope_at(depth: usize) -> *const Defers {
 }
 
 #[inline(never)]
-fn drop_panics_since(depth: usize) -> *const Landing {
+fn drop_panics_since(depth: usize) -> (*const Landing, bool) {
     panics(|s| {
         let mut s = s.borrow_mut();
+        let mut over_a_fault = false;
         while let Some(p) = s.last().filter(|p| p.began_in >= depth) {
             if let Some(landing) = p.goexit {
-                return landing;
+                return (landing, over_a_fault);
             }
+            over_a_fault |= p.from_a_fault;
             s.pop();
         }
         if s.is_empty() {
             crate::sched::local().signal.set(None);
         }
-        unsafe { &raw const (*scope_at(depth)).landing }
+        (unsafe { &raw const (*scope_at(depth)).landing }, over_a_fault)
     })
 }
 
-fn land_at(landing: *const Landing) -> ! {
+fn land_at((landing, over_a_fault): (*const Landing, bool)) -> ! {
     #[cfg(go_reports_skipped_drops)]
     let _planted = crate::skipped_drops::Planted;
     #[cfg(go_reports_skipped_drops)]
     crate::skipped_drops::report_frames_below(landing);
-    unsafe { (*landing).land() }
+    if over_a_fault {
+        unsafe { (*landing).land() }
+    }
+    unsafe { &*landing }.unwind_to()
 }
 
 fn return_from(depth: usize) -> ! {
@@ -1008,8 +1016,8 @@ pub fn goexit() -> ! {
             }
         };
     }
-    panics(|s| s.borrow_mut().clear());
-    land_at(crate::sched::local().ends_at.get())
+    let over_a_fault = panics(|s| s.borrow_mut().drain(..).fold(false, |over, p| over | p.from_a_fault));
+    land_at((crate::sched::local().ends_at.get(), over_a_fault))
 }
 
 /// The text Go prints after "panic: " for a panic value.

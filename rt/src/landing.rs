@@ -2,7 +2,7 @@ use std::any::Any;
 use std::arch::{asm, naked_asm};
 use std::cell::UnsafeCell;
 use std::mem::MaybeUninit;
-use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
 
 #[repr(C)]
 struct Place {
@@ -36,6 +36,8 @@ unsafe extern "C-unwind" fn call<F: FnOnce()>(at: *mut Call<F>) -> usize {
     }
 }
 
+struct UnwindingTo(usize);
+
 impl Landing {
     pub(crate) const fn new() -> Landing {
         Landing(UnsafeCell::new(MaybeUninit::uninit()))
@@ -47,9 +49,22 @@ impl Landing {
         match unsafe { call_with_landing(&raw mut data, self.0.get().cast()) } {
             RETURNED => Some(Ok(())),
             LANDED => None,
-            UNWOUND => Some(Err(unsafe { data.unwound_with.assume_init_read() })),
+            UNWOUND => self.unwound(unsafe { data.unwound_with.assume_init_read() }),
             how => unreachable!("go2rust: a landing that ended with {how}"),
         }
+    }
+
+    #[cold]
+    fn unwound(&self, with: Box<dyn Any + Send>) -> Option<std::thread::Result<()>> {
+        match with.downcast_ref() {
+            Some(UnwindingTo(at)) if *at == self.0.get().addr() => None,
+            Some(_) => resume_unwind(with),
+            None => Some(Err(with)),
+        }
+    }
+
+    pub(crate) fn unwind_to(&self) -> ! {
+        resume_unwind(Box::new(UnwindingTo(self.0.get().addr())))
     }
 
     pub(crate) unsafe fn land(&self) -> ! {
