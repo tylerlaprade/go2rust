@@ -22,7 +22,7 @@ func translateWithBudget(t *testing.T, budget int) (cache, out string) {
 		t.Fatal(err)
 	}
 	cache, out = filepath.Join(t.TempDir(), "cache"), filepath.Join(t.TempDir(), "out")
-	translators, formatter, err := planForTargets(src, "../../rt", cache, forLinux)
+	translators, formatter, err := planForTargets(src, "../../rt", cache, forLinux, true)
 	if err != nil {
 		t.Fatal(err)
 	}
