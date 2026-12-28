@@ -1,0 +1,23 @@
+true 3
+errno 0
+true 3
+errno 0
+7 true errno 0
+bad file descriptor
+7 true errno 0
+2147483648 true errno 0
+bad file descriptor
+2147483648 true errno 0
+4294967295 true errno 0
+bad file descriptor
+4294967295 true errno 0
+8589934591 true errno 0
+bad file descriptor
+8589934591 true errno 0
+21474836487 true errno 0
+bad file descriptor
+21474836487 true errno 0
+-1 0 true bad file descriptor
+-1 0 true bad file descriptor
+7 <nil> true
+through <nil>
