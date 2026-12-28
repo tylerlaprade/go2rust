@@ -17,9 +17,12 @@ fn main() {
             println!("cargo:rustc-link-arg=/ALTERNATENAME:{bound}=__ImageBase");
         }
     }
-    println!("cargo:rustc-check-cfg=cfg(go_positions_withheld)");
-    if !flags::missing_here().is_empty() {
-        println!("cargo:rustc-cfg=go_positions_withheld");
+    if let Some(withheld) = flags::withheld_here() {
+        let why = match withheld {
+            flags::Withheld::PathsRewritten => "this program was built with the compiler flag --remap-path-prefix, which rewrites the paths they are found by",
+            flags::Withheld::FlagsMissing(_) => "this program was optimized without the compiler flags in its .cargo/config.toml, so they could be wrong",
+        };
+        println!("cargo:rustc-env=GO2RUST_POSITIONS_WITHHELD={why}");
     }
     println!("cargo:rustc-check-cfg=cfg(go_reports_skipped_drops)");
     println!("cargo:rerun-if-env-changed=GO2RUST_REPORT_SKIPPED_DROPS");

@@ -1,13 +1,17 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -197,6 +201,117 @@ func TestAMovedOutputBuildsAlone(t *testing.T) {
 	check(version, "", "GO2RUST_TEST_ONLY_GO="+older, "GOROOT="+older)
 	for _, experiment := range []string{"-X:nodwarf5", " X:nodwarf5"} {
 		check(version+experiment, strings.TrimSpace(string(root)))
+	}
+}
+
+func TestFoldersNamedAlike(t *testing.T) {
+	src := writeModule(t, map[string]string{
+		"go.mod": "module program\n\ngo 1.27\n",
+		"main.go": `package main
+
+import (
+	"runtime"
+	"strings"
+
+	a "program/a/util"
+	b "program/b/util"
+)
+
+func crash(index func([]int, int) int) {
+	defer func() {
+		println(recover().(error).Error())
+		pcs := make([]uintptr, 20)
+		frames := runtime.CallersFrames(pcs[:runtime.Callers(0, pcs)])
+		for {
+			frame, more := frames.Next()
+			if strings.HasPrefix(frame.Function, "program/") || strings.HasPrefix(frame.Function, "main.") {
+				println(frame.Function, frame.File[strings.LastIndex(frame.File, "/")+1:], frame.Line)
+			}
+			if !more {
+				return
+			}
+		}
+	}()
+	index([]int{1, 2, 3}, 3)
+}
+
+func main() {
+	println(a.Where())
+	println(b.Where())
+	crash(a.Index)
+	crash(b.Index)
+}
+`,
+		"a/util/util.go": `package util
+
+import "runtime"
+
+type pair struct{ first, second int }
+
+func (p pair) sum() int {
+	return p.first + p.second
+}
+
+func Where() (string, int) {
+	pc, _, line, _ := runtime.Caller(0)
+	return runtime.FuncForPC(pc).Name(), line
+}
+
+func Index(s []int, i int) int {
+	i += pair{0, 0}.sum()
+	return s[i]
+}
+`,
+		"b/util/util.go": `package util
+
+import "runtime"
+
+func Index(s []int, i int) int {
+	return s[i]
+}
+
+func Where() (string, int) {
+	pc, _, line, _ := runtime.Caller(0)
+	return runtime.FuncForPC(pc).Name(), line
+}
+`,
+	})
+	_, want, exit := printedAndExit(t, src, "go", "run", ".")
+	if exit != 0 {
+		t.Fatal(want)
+	}
+	out := filepath.Join(t.TempDir(), "out")
+	if _, err := printedBy(t, func() error {
+		return runWhole(src, out, savedForTests, []string{runtime.GOOS + "/" + runtime.GOARCH}, false)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	run := func(folder string, options ...string) (built, printed string) {
+		_, built, exit := printedAndExit(t, out, "cargo", append([]string{"build", "--quiet", "--target-dir", "target"}, options...)...)
+		if exit != 0 {
+			t.Fatalf("cargo build with %v:\n%s", options, built)
+		}
+		_, printed, exit = printedAndExit(t, out, filepath.Join(out, "target", folder, "program"))
+		if exit != 0 {
+			t.Errorf("built with %v, it exits %d", options, exit)
+		}
+		return built, printed
+	}
+	for _, c := range []struct {
+		folder  string
+		options []string
+	}{
+		{"debug", []string{"--config", `profile.dev.trim-paths="all"`}},
+		{"release", []string{"--release", "--config", `profile.release.trim-paths="object"`}},
+	} {
+		if _, got := run(c.folder, c.options...); got != want {
+			t.Errorf("built with %v, it printed\n%s\nGo\n%s", c.options, got, want)
+		}
+	}
+	rewritten := fmt.Sprintf("target.'cfg(all())'.rustflags=[%q]", "--remap-path-prefix="+out+"=/src")
+	built, printed := run("debug", "--config", rewritten)
+	if said := strings.Count(built+printed, "Go lines are left out: this program was built with the compiler flag --remap-path-prefix"); said != 1 {
+		t.Errorf("built with rewritten paths, it said %d times that it has no Go lines\n%s%s", said, built, printed)
 	}
 }
 
@@ -744,4 +859,17 @@ func TestTheRuntimeIsEmbeddedWhole(t *testing.T) {
 			t.Errorf("rt/%s is not in the command: name it in rt/embed.go or here", name)
 		}
 	}
+}
+
+func printedAndExit(t *testing.T, dir, name string, args ...string) (stdout string, stderr string, exit int) {
+	t.Helper()
+	cmd := exec.Command(name, args...)
+	cmd.Dir = dir
+	var out, failures bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &failures
+	err := cmd.Run()
+	if _, ended := errors.AsType[*exec.ExitError](err); err != nil && !ended {
+		t.Fatal(err)
+	}
+	return out.String(), failures.String(), cmd.ProcessState.ExitCode()
 }

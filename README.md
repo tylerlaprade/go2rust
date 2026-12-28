@@ -62,7 +62,10 @@ lines. When you run Cargo from another folder or set `RUSTFLAGS`, keep
 the [Windows static runtime flag](#trying-the-translator-on-windows) on
 Windows. If an optimized build lacks the position flags, Cargo warns and the
 program leaves Go function names and lines out of crash reports because
-they could be wrong. The finished executable has no
+they could be wrong. A build with rustc's `--remap-path-prefix` flag leaves
+them out too; Cargo's own `trim-paths` keeps them. When only one crate gets
+the flag, as with `cargo rustc -- --remap-path-prefix=…`, crash reports leave
+out that crate's functions without saying so. The finished executable has no
 symbol table or debug information. To keep both for a profiler or a debugger, build
 with `CARGO_PROFILE_RELEASE_STRIP=none`.
 

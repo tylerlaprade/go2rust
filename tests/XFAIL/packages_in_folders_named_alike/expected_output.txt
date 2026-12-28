@@ -1,0 +1,40 @@
+example.com/alike/util.Where 9
+example.com/alike/a/util.Where 15
+example.com/alike/b/util.Where 18
+example.com/other/util.Where 23
+util.go:15: util
+util.go:24: a/util 3
+util.go:27: b/util 0
+util.go:27: b/util 1
+util.go:19: the other module's total is 6
+example.com/alike/util.Closure.func1 23
+example.com/other/util.Closure.func1 41
+example.com/alike/util.Generic[...] 26
+example.com/other/util.Generic[...] 44
+example.com/alike/util.Go.func1 example.com/other/util.Go.func1
+example.com/alike/util.Index packages_in_folders_named_alike/util/util.go 13
+example.com/alike/a/util.Index a/util/util.go 19
+example.com/alike/b/util.Index b/util/util.go 8
+example.com/other/util.Index other/util/util.go 27
+math/rand.Perm math/rand/rand.go 476
+crypto/rand.Int crypto/rand/util.go 71
+runtime error: index out of range [3] with length 3
+main.crash.func1 main.go 31
+example.com/alike/util.Index util.go 13
+main.crash main.go 42
+main.main main.go 63
+runtime error: index out of range [3] with length 3
+main.crash.func1 main.go 31
+example.com/alike/a/util.Index util.go 21
+main.crash main.go 42
+main.main main.go 64
+runtime error: index out of range [3] with length 3
+main.crash.func1 main.go 31
+example.com/alike/b/util.Index util.go 12
+main.crash main.go 42
+main.main main.go 65
+runtime error: index out of range [3] with length 3
+main.crash.func1 main.go 31
+example.com/other/util.Index util.go 32
+main.crash main.go 42
+main.main main.go 66

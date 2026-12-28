@@ -18,6 +18,8 @@ mod trace;
 use crate::platform::walk;
 #[cfg(unix)]
 mod walk;
+#[cfg(go_debug)]
+mod whole;
 use std::sync::{Mutex, OnceLock};
 use trace::natives;
 
@@ -53,6 +55,8 @@ use source::Table;
 
 struct Sources {
     files: HashMap<&'static str, Table<'static>>,
+    #[cfg(go_debug)]
+    whole: HashMap<u64, &'static str>,
     changed: Vec<&'static str>,
     #[cfg(not(go_debug))]
     locations: Vec<Option<GoFrame>>,
@@ -62,21 +66,25 @@ fn sources() -> &'static Sources {
     static SOURCES: OnceLock<Sources> = OnceLock::new();
     SOURCES.get_or_init(|| {
         let mut files = HashMap::new();
+        #[cfg(go_debug)]
+        let mut whole = HashMap::new();
         let mut changed = Vec::new();
         #[cfg(not(go_debug))]
         let mut locations = vec![None];
-        for (rust, t) in source::tables(crate::platform::go_lines()) {
+        for (file, t) in source::tables(crate::platform::go_lines()) {
             #[cfg(not(go_debug))]
             locations.extend(t.runs.iter().map(|r| {
                 debug_assert!(r.rust_line > 0);
                 go_frame(&t, r)
             }));
             if !t.current {
-                changed.push(rust);
+                changed.push(file.as_compiled);
             }
-            files.insert(rust, t);
+            #[cfg(go_debug)]
+            whole.insert(file.whole, file.as_compiled);
+            files.insert(file.as_compiled, t);
         }
-        Sources { files, changed, #[cfg(not(go_debug))] locations }
+        Sources { files, changed, #[cfg(go_debug)] whole, #[cfg(not(go_debug))] locations }
     })
 }
 
@@ -113,11 +121,13 @@ pub fn stack() -> Vec<GoFrame> {
     frames(&walk::collect())
 }
 
+const WITHHELD: Option<&str> = option_env!("GO2RUST_POSITIONS_WITHHELD");
+
 fn unavailable() -> Vec<GoFrame> {
     static WARNING: std::sync::Once = std::sync::Once::new();
     WARNING.call_once(|| {
-        if cfg!(go_positions_withheld) {
-            eprintln!("go2rust: Go function names and Go lines are left out: this program was optimized without the compiler flags in its .cargo/config.toml, so they could be wrong.");
+        if let Some(why) = WITHHELD {
+            eprintln!("go2rust: Go function names and Go lines are left out: {why}.");
         } else if !sources().changed.is_empty() {
             eprintln!("go2rust: Go function names and Go lines are left out of stacks that pass through Rust files changed since go2rust wrote them, because they could be wrong: {}.", sources().changed.join(", "));
         } else if cfg!(all(go_debug, any(windows, target_os = "macos"))) {
@@ -145,7 +155,7 @@ fn go_frames(natives: &[Native]) -> Vec<Option<GoFrame>> {
 }
 
 fn frames(trace: &[usize]) -> Vec<GoFrame> {
-    if cfg!(go_positions_withheld) {
+    if WITHHELD.is_some() {
         return unavailable();
     }
     let natives = natives(trace);
@@ -246,15 +256,7 @@ fn created() -> Option<Created> {
 }
 
 fn frame_at(at: &std::panic::Location) -> Option<GoFrame> {
-    let path = std::path::Path::new(at.file());
-    let files = &sources().files;
-    let table = if path.is_relative() && path.components().count() == 1 {
-        let program = files.values().find(|t| t.items.contains(&"main_go"))?.krate;
-        let (_, table) = files.iter().find(|(rust, t)| t.krate == program && rust.rsplit('/').next() == Some(at.file()))?;
-        table
-    } else {
-        files.get(key::key(path).as_str())?
-    };
+    let table = sources().files.get(key::as_compiled(std::path::Path::new(at.file())).as_str())?;
     let column = source::column(Some(at.column().into()));
     let i = table.runs.partition_point(|r| (r.rust_line, r.rust_column) <= (at.line(), column));
     go_frame(table, table.runs.get(i.checked_sub(1)?)?).filter(|f| !f.function.is_empty())
