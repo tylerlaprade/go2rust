@@ -18,7 +18,9 @@ platform::windows::<impl at src/platform/windows.rs>::detach	platform::windows::
 platform::windows::<impl at src/platform/windows.rs>::join	platform::windows::Thread	is held only across a system call
 platform::windows::<impl at src/platform/windows.rs>::wait	std::sync::MutexGuard<'_, T>	belongs to a thread that runs no Go code
 platform::windows::<impl at src/platform/windows.rs>::wait::{closure#0}	std::os::windows::io::OwnedHandle	belongs to a thread that runs no Go code
+platform::windows::end_without_a_new_thread	std::string::String	is made only as the program ends
 platform::windows::owned	std::io::Error	is made only for a Rust panic, which unwinds
+platform::windows::spawn	std::io::Error	is held only while its number is read
 platform::windows::threads::thread_registered	std::io::Error	is made only for a Rust panic, which unwinds
 platform::windows::walk::collect	std::vec::Vec<usize>	numbers, which the collector frees, held while the stack is read
 platform::windows::write_fd	std::io::Error	is held only while its number is read

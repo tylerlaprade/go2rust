@@ -25,13 +25,26 @@ pub(crate) fn spawn(stack: usize, arg: *mut c_void) -> Thread {
     unsafe {
         libc::pthread_attr_init(attr.as_mut_ptr());
         libc::pthread_attr_setstacksize(attr.as_mut_ptr(), stack);
-        let err = libc::pthread_create(&mut t, attr.as_ptr(), crate::gc::start, arg);
+        let err = retry_while_unavailable(|| libc::pthread_create(&mut t, attr.as_ptr(), crate::gc::start, arg));
         libc::pthread_attr_destroy(attr.as_mut_ptr());
         if err != 0 {
-            panic!("go2rust: cannot start a thread: error {err}");
+            super::end_without_a_new_thread(err);
         }
     }
     Thread(t)
+}
+
+const TRIES_FOR_A_THREAD: u64 = 20;
+
+fn retry_while_unavailable(mut start: impl FnMut() -> i32) -> i32 {
+    for tries in 1..=TRIES_FOR_A_THREAD {
+        let err = start();
+        if err != libc::EAGAIN {
+            return err;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(tries));
+    }
+    libc::EAGAIN
 }
 
 impl Thread {
