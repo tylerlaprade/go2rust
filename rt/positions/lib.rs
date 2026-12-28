@@ -19,7 +19,7 @@ mod key;
 mod whole;
 #[path = "../src/lines/source.rs"]
 pub mod source;
-use source::{CALLS_GO, CLOSURE, HEADER, INDEX, METHOD};
+use source::{CALLS_GO, CLOSURE, HEADER, INDEX, METHOD, NO_FUNCTION, RUNTIME};
 
 #[derive(Default)]
 struct Sources {
@@ -38,10 +38,10 @@ impl Sources {
             let mut rows = Vec::new();
             for r in table.runs {
                 id += 1;
-                if id > INDEX {
+                if id == NO_FUNCTION {
                     return Err("too many Go locations".into());
                 }
-                rows.push((r.rust_line, r.rust_column, if r.func.is_some() { id } else { 0 }));
+                rows.push((r.rust_line, r.rust_column, if r.func.is_some() { id } else { NO_FUNCTION }));
             }
             for path in [file.whole, whole::whole(Path::new(file.as_compiled))] {
                 sources.files.insert(path, sources.rows.len());
@@ -140,14 +140,16 @@ impl Index {
     }
 
     fn frame(&mut self, source: u32, flags: u32, parent: u32, entry: u32) -> u32 {
+        let source = if source == NO_FUNCTION && flags & CLOSURE == 0 { 0 } else { source };
         let flags = if source == 0 { flags & !CLOSURE } else { flags & CLOSURE };
         if source == 0 && flags == 0 {
-            return parent;
+            let in_a_closure = self.frames[parent as usize][0] & CLOSURE != 0;
+            return if parent == 0 || in_a_closure { self.id([RUNTIME, parent, 0]) } else { parent };
         }
         self.id([source | flags, parent, entry])
     }
     fn span(&mut self, start: u64, end: u64, id: u32) {
-        if id != 0 && start >= self.text && end <= self.end {
+        if id != 0 && self.frames[id as usize] != [RUNTIME, 0, 0] && start >= self.text && end <= self.end {
             self.spans
                 .push(((start - self.text) as u32, (end - self.text) as u32, id));
         }
@@ -159,7 +161,7 @@ impl Index {
         if !self
             .spans
             .iter()
-            .any(|&(_, _, id)| self.frames[id as usize][0] & CALLS_GO == 0 && self.frames[id as usize][0] & INDEX != 0)
+            .any(|&(_, _, id)| self.frames[id as usize][0] & CALLS_GO == 0 && !matches!(self.frames[id as usize][0] & INDEX, 0 | NO_FUNCTION))
         {
             return Ok(None);
         }
