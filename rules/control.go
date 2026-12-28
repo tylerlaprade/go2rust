@@ -897,7 +897,7 @@ func (e *Emitter) convertedArgs(x *ast.CallExpr, sig *types.Signature, vals []st
 		}
 		out[i] = e.convertValue(v, srcs[i], pt)
 	}
-	return e.packVariadic(sig, out, x)
+	return e.packVariadic(sig, out, x, asWritten)
 }
 
 // deferredBuiltin is a deferred or spawned builtin call.
