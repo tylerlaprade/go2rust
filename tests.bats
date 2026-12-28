@@ -9935,6 +9935,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/encoding_xml_round_trip"
 }
 
+@test "XFAIL: endless_recursion_among_many_goroutines" {
+    run_xfail_test "tests/XFAIL/endless_recursion_among_many_goroutines"
+}
+
 @test "XFAIL: error_array_pointer_equality" {
     run_xfail_test "tests/XFAIL/error_array_pointer_equality"
 }
