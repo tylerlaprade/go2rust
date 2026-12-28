@@ -11318,6 +11318,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/weak_pointers"
 }
 
+@test "XFAIL: windows_calls_back_into_go" {
+    run_xfail_test "tests/XFAIL/windows_calls_back_into_go"
+}
+
 @test "XFAIL: yield_functions_of_named_types" {
     run_xfail_test "tests/XFAIL/yield_functions_of_named_types"
 }

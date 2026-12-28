@@ -43,6 +43,10 @@ pub(crate) fn thread_registered(stack_top: *mut u8) {
     });
 }
 
+pub(crate) fn is_registered() -> bool {
+    THIS.with(|t| t.id.get() != 0)
+}
+
 pub(crate) fn thread_unregistered() {
     THIS.with(|t| {
         crate::gc::lock();

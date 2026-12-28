@@ -1,0 +1,29 @@
+goroutines: 1
+with another thread's: 2
+two words: 7
+no words: 42
+255 -1 -2 true {[7]} {-2 5}
+narrow: 260
+1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20
+twenty: 65
+empty between: 67
+pointer: true {2 1}
+negative: -9
+captured: 200
+refused
+from a callback
+runtime error: invalid memory address or nil pointer dereference
+inner: nested
+outer
+10000 recovered
+recovered inside: assignment to entry in nil map
+deferred, <nil>
+sum: 500500
+total: 9920
+result: 123
+deep: 100000
+runtime error: invalid memory address or nil pointer dereference
+recovered: 0
+on another thread
+nested: 42
+sum: 120

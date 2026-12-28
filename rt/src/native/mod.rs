@@ -131,6 +131,8 @@ pub(crate) fn rand64() -> u64 {
 #[cfg(windows)]
 mod syscall_windows;
 #[cfg(windows)]
+pub(crate) use syscall_windows::called_back;
+#[cfg(windows)]
 pub mod internal_runtime_syscall_windows {
     pub use super::syscall_windows::{asmstdcall, StdCall};
 }
