@@ -1,0 +1,37 @@
+name: Trial of one fixture's hang
+on:
+  push:
+    branches: [cw/windows-tell-trial]
+permissions:
+  contents: read
+jobs:
+  fixtures:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+        side: [after]
+        profile: [dev]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      RULES_PROFILE: ${{ matrix.profile }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: Time
+        run: |
+          set +e
+          for pair in third:08427e602 fourth:dcc4848ed reset:dcc4848ed unguaranteed:dcc4848ed; do side=${pair%%:*}; mkdir "../$side"; tar -xf "trial-stacks/${pair##*:}.tar" -C "../$side"; python trial-stacks/tell.py "../$side/rt"; python trial-stacks/trace.py "../$side/rt" "$side"; done
+          go build -o ../tr.exe ./cmd/go2rust-rules
+          mkdir ../program; cp tests/XFAIL/random_panics_and_recovers/*.go ../program/; cp tests/XFAIL/random_panics_and_recovers/go.mod ../program/ 2>/dev/null || printf 'module program\n\ngo 1.27\n' > ../program/go.mod
+          for side in third fourth reset unguaranteed; do
+            rt="$PWD/rt"; [ $side != after ] && rt="$PWD/../$side/rt"
+            ../tr.exe -targets "windows/$(go env GOARCH)" -runtime "$(cygpath -w "$rt")" -cache "$(cygpath -w "$PWD/../cache-$side")" "$(cygpath -w "$PWD/../program")" "$(cygpath -w "$PWD/../out-$side")"
+            (cd "../out-$side" && CARGO_TARGET_DIR="$(cygpath -w "$PWD/../target-$side")" CARGO_PROFILE_DEV_DEBUG=line-tables-only cargo build -q); cp "../target-$side/debug/out_$side.exe" "../$side-random.exe"
+          done
+          python trial-stacks/tell-run.py third fourth reset unguaranteed
+          exit 0
