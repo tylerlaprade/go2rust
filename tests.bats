@@ -11022,6 +11022,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/tcp_echo_deadlines_and_pipes"
 }
 
+@test "XFAIL: temporaries_beside_results_of_their_names" {
+    run_xfail_test "tests/XFAIL/temporaries_beside_results_of_their_names"
+}
+
 @test "XFAIL: text_template_execute" {
     run_xfail_test "tests/XFAIL/text_template_execute"
 }
