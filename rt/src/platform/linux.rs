@@ -156,6 +156,9 @@ pub(crate) fn share_the_collector_s_signals() {
     COLLECTOR_HANDLERS.get_or_init(|| actions.map(|(signal, action)| (signal, unsafe { std::mem::transmute::<usize, CollectorHandler>(action.sa_sigaction) })));
     for (signal, mut action) in actions {
         action.sa_flags |= libc::SA_SIGINFO;
+        if counts_untouched_memory() {
+            action.sa_flags |= libc::SA_ONSTACK;
+        }
         action.sa_sigaction = stop_or_notify as CollectorHandler as usize;
         assert_eq!(unsafe { libc::sigaction(signal, &action, std::ptr::null_mut()) }, 0);
     }
@@ -264,6 +267,7 @@ extern "C" fn stop_or_notify(signal: c_int, info: *mut libc::siginfo_t, interrup
             Sender::ThisProcess | Sender::Unnamed if stops => {
                 if thread.is_to_stop() {
                     thread.restart_is_due.set(true);
+                    crate::sched::stops_at(unsafe { *super::registers(interrupted).sp });
                     handler(signal, info, interrupted);
                 }
             }
@@ -329,6 +333,23 @@ pub(crate) unsafe fn was_sent(info: &libc::siginfo_t, _interrupted: *const std::
 pub(crate) fn nil_pointer_signal(_writes: bool) -> &'static str {
     "SIGSEGV: segmentation violation code=0x1"
 }
+
+pub(crate) fn counts_untouched_memory() -> bool {
+    static COUNTS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *COUNTS.get_or_init(|| {
+        const ALWAYS: u8 = b'2';
+        let mut policy = 0u8;
+        unsafe {
+            let file = libc::open(c"/proc/sys/vm/overcommit_memory".as_ptr(), libc::O_RDONLY | libc::O_CLOEXEC);
+            if file >= 0 {
+                libc::read(file, (&raw mut policy).cast(), 1);
+                libc::close(file);
+            }
+        }
+        policy == ALWAYS
+    })
+}
+
 pub(crate) const PAGES_UNUSED: c_int = libc::MADV_DONTNEED;
 
 pub(crate) unsafe fn stack_pointer_a_signal_found_no_room_at(fault: &libc::siginfo_t, interrupted: *const libc::c_void) -> Option<*const u8> {
