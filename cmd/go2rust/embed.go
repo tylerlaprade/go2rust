@@ -18,8 +18,8 @@ import (
 // writeEmbeds does gc's part of //go:embed: it copies the files a
 // package variable's patterns name into the crate, under embed/, and
 // writes on the variable the directive the rules read, //go2rust:embed
-// followed by the embedded names, slash-separated and relative to the
-// package's directory. For an embed.FS the names are its entries, each
+// followed by the embedded names, each quoted, slash-separated and
+// relative to the package's directory. For an embed.FS the names are its entries, each
 // directory too with a trailing slash, in the order embed.FS keeps them
 // (translation_rules.md 3.1).
 func writeEmbeds(p *packages.Package, crateDir string) error {
@@ -70,7 +70,7 @@ func writeEmbeds(p *packages.Package, crateDir string) error {
 				if s.Doc == nil {
 					s.Doc = &ast.CommentGroup{}
 				}
-				s.Doc.List = append(s.Doc.List, &ast.Comment{Slash: s.Pos(), Text: "//go2rust:embed " + strings.Join(names, " ")})
+				s.Doc.List = append(s.Doc.List, &ast.Comment{Slash: s.Pos(), Text: fmt.Sprintf("//go2rust:embed %q", names)})
 			}
 		}
 	}
