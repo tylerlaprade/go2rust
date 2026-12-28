@@ -177,6 +177,21 @@ func literalForFunc(info *types.Info, x ast.Expr) bool {
 	return false
 }
 
+func wrappedByGc(info *types.Info, call *ast.CallExpr) bool {
+	fun := ast.Unparen(call.Fun)
+	if sel, ok := fun.(*ast.SelectorExpr); ok && info.Selections[sel] != nil && info.Selections[sel].Kind() == types.MethodVal {
+		return true
+	}
+	if id := functionNamed(info, fun); id != nil && info.Instances[id].TypeArgs.Len() > 0 {
+		return true
+	}
+	if info.Types[fun].IsBuiltin() {
+		return true
+	}
+	sig, ok := info.TypeOf(fun).Underlying().(*types.Signature)
+	return !ok || sig.Params().Len()+sig.Results().Len() > 0
+}
+
 func functionNamed(info *types.Info, x ast.Expr) *ast.Ident {
 	switch x := ast.Unparen(x).(type) {
 	case *ast.Ident:
@@ -202,7 +217,13 @@ func (g funcNamer) body(b *ast.BlockStmt, name, suffix string) {
 	g.entry[b.Lbrace] = name
 	// Where deferred calls run on a return.
 	g.in[b.Rbrace] = name
-	n, ranges := 0, 0
+	n, ranges, wrappers := 0, 0, 0
+	wrap := func(call *ast.CallExpr, kind string) {
+		if wrappedByGc(g.info, call) {
+			wrappers++
+			g.in[call.Pos()] = fmt.Sprintf("%s.%s%d", name, kind, wrappers)
+		}
+	}
 	called := map[ast.Expr]bool{}
 	var visit func(ast.Node) bool
 	var statements []ast.Node
@@ -264,6 +285,12 @@ func (g funcNamer) body(b *ast.BlockStmt, name, suffix string) {
 			if x != b {
 				g.in[x.Pos()] = name
 				g.lineAt[x.Pos()] = statementLine(x)
+			}
+			switch x := x.(type) {
+			case *ast.DeferStmt:
+				wrap(x.Call, "deferwrap")
+			case *ast.GoStmt:
+				wrap(x.Call, "gowrap")
 			}
 		}
 		statements = append(statements, statement)

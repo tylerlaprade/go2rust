@@ -1,0 +1,36 @@
+  main.first.deferwrap1 43
+  main.first 44
+  main.main 120
+first
+  main.afterOthers.deferwrap10 61
+  main.afterOthers 62
+  main.main 121
+after others
+  main.inside.func1.deferwrap2 68
+  main.inside.func1 69
+  main.inside 69
+  main.main 122
+in a literal
+  main.generic[...].deferwrap2 75
+  main.generic[...] 76
+  main.main 123
+generic
+  main.counter.method.deferwrap1 80
+  main.counter.method 81
+  main.main 124
+3
+  main.twice.deferwrap1 85
+  main.twice.deferwrap2 86
+  main.twice 87
+  main.main 125
+second
+  main.inARange-range1.deferwrap1 92
+  main.inARange 94
+  main.main 126
+in a range
+  main.overLines.deferwrap1 98
+  main.overLines 101
+  main.main 127
+over lines
+main.written.deferwrap1()
+written
