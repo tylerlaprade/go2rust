@@ -774,7 +774,11 @@ func (e *Emitter) deferStmt(s *ast.DeferStmt) string {
 		push = ".push(" + callee + ", "
 	}
 	if _, ok := e.calledBody(s.Call); !ok {
-		call = noFunctionMark + unplaced(call) + posMark(s.Pos())
+		wrapper := noFunctionMark
+		if id, ok := unparen(s.Call.Fun).(*ast.Ident); ok && e.facts.Types.ObjectOf(id) == types.Universe.Lookup("panic") {
+			wrapper = posMark(s.Call.Pos())
+		}
+		call = wrapper + unplaced(call) + posMark(s.Pos())
 	}
 	return "{\n" + strings.Join(pre, "\n") + "\n" + list + push + "move || {\n" + call + "});\n}\n"
 }
