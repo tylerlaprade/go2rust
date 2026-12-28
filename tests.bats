@@ -11226,6 +11226,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/windows_calls_back_into_go"
 }
 
+@test "XFAIL: windows_libraries_fault" {
+    run_xfail_test "tests/XFAIL/windows_libraries_fault"
+}
+
 @test "XFAIL: yield_functions_of_named_types" {
     run_xfail_test "tests/XFAIL/yield_functions_of_named_types"
 }

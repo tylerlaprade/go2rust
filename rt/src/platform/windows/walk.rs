@@ -45,6 +45,10 @@ unsafe fn return_from_leaf(at: &mut CONTEXT) {
     at.Pc = unsafe { at.Anonymous.Anonymous.Lr };
 }
 
+pub(super) fn has_no_unwind_data(at: &CONTEXT) -> bool {
+    unsafe { RtlLookupFunctionEntry(place(at).0, &mut 0, null_mut()) }.is_null()
+}
+
 #[repr(C, align(16))]
 struct Registers(std::mem::MaybeUninit<CONTEXT>);
 

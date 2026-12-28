@@ -1,0 +1,44 @@
+strlen in main
+  exit status 2
+  Exception 0xc0000005 0x0 0x10
+  main.crash
+  main.main
+strlen in a goroutine
+  exit status 2
+  Exception 0xc0000005 0x0 0x10
+  main.crash
+  main.main.func1
+  created by main.main
+memcmp in main
+  exit status 2
+  Exception 0xc0000005 0x0 0x10
+  main.crash
+  main.main
+memcmp in a goroutine
+  exit status 2
+  Exception 0xc0000005 0x0 0x10
+  main.crash
+  main.main.func1
+  created by main.main
+RtlFillMemory in main
+  exit status 2
+  Exception 0xc0000005 0x1 0x10
+  main.crash
+  main.main
+RtlFillMemory in a goroutine
+  exit status 2
+  Exception 0xc0000005 0x1 0x10
+  main.crash
+  main.main.func1
+  created by main.main
+a call to nowhere in main
+  exit status 2
+  Exception 0xc0000005 0x8 0x10
+  main.crash
+  main.main
+a call to nowhere in a goroutine
+  exit status 2
+  Exception 0xc0000005 0x8 0x10
+  main.crash
+  main.main.func1
+  created by main.main

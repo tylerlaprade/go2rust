@@ -1,5 +1,5 @@
 use windows_sys::Win32::Foundation::{EXCEPTION_ACCESS_VIOLATION, EXCEPTION_ILLEGAL_INSTRUCTION, EXCEPTION_IN_PAGE_ERROR, EXCEPTION_STACK_OVERFLOW};
-use windows_sys::Win32::System::Diagnostics::Debug::{AddVectoredContinueHandler, AddVectoredExceptionHandler, CONTEXT, SetUnhandledExceptionFilter, EXCEPTION_CONTINUE_EXECUTION, EXCEPTION_CONTINUE_SEARCH, EXCEPTION_POINTERS, EXCEPTION_RECORD, IMAGE_NT_HEADERS64};
+use windows_sys::Win32::System::Diagnostics::Debug::{AddVectoredContinueHandler, AddVectoredExceptionHandler, CONTEXT, RtlRestoreContext, SetUnhandledExceptionFilter, EXCEPTION_CONTINUE_EXECUTION, EXCEPTION_CONTINUE_SEARCH, EXCEPTION_POINTERS, EXCEPTION_RECORD, IMAGE_NT_HEADERS64};
 use windows_sys::Win32::System::SystemServices::IMAGE_DOS_HEADER;
 use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetCurrentThreadStackLimits, TerminateProcess};
 
@@ -53,11 +53,44 @@ unsafe extern "system" fn faulted(info: *mut EXCEPTION_POINTERS) -> i32 {
 }
 
 unsafe extern "system" fn unhandled(info: *const EXCEPTION_POINTERS) -> i32 {
-    let record = unsafe { &*(*info).ExceptionRecord };
+    let (record, interrupted) = unsafe { (&*(*info).ExceptionRecord, &mut *(*info).ContextRecord) };
     if is_a_library_s_question_about_the_processor(record) {
         return EXCEPTION_CONTINUE_SEARCH;
     }
-    crate::panic::exception_outside_the_program(record.ExceptionCode, [record.ExceptionInformation[0], record.ExceptionInformation[1]], record.ExceptionAddress as usize)
+    let [first, second] = [record.ExceptionInformation[0], record.ExceptionInformation[1]];
+    let pc = record.ExceptionAddress as usize;
+    if super::walk::has_no_unwind_data(interrupted) && jump_to_the_report(interrupted, [record.ExceptionCode as u32 as usize, first, second, pc]) {
+        unsafe { RtlRestoreContext(interrupted, std::ptr::null()) };
+    }
+    report(record.ExceptionCode, first, second, pc)
+}
+
+extern "C-unwind" fn report(exception: i32, first: usize, second: usize, pc: usize) -> ! {
+    crate::panic::exception_outside_the_program(exception, [first, second], pc)
+}
+
+#[cfg(target_arch = "x86_64")]
+const DIRECTION_FLAG: u32 = 0x400;
+
+#[cfg(target_arch = "x86_64")]
+fn jump_to_the_report(interrupted: &mut CONTEXT, [exception, first, second, pc]: [usize; 4]) -> bool {
+    if interrupted.Rsp % 16 != 8 {
+        return false;
+    }
+    interrupted.Rcx = exception as u64;
+    interrupted.Rdx = first as u64;
+    interrupted.R8 = second as u64;
+    interrupted.R9 = pc as u64;
+    interrupted.Rip = report as *const () as u64;
+    interrupted.EFlags &= !DIRECTION_FLAG;
+    true
+}
+
+#[cfg(target_arch = "aarch64")]
+fn jump_to_the_report(interrupted: &mut CONTEXT, arguments: [usize; 4]) -> bool {
+    unsafe { interrupted.Anonymous.X[..4].copy_from_slice(&arguments.map(|a| a as u64)) };
+    interrupted.Pc = report as *const () as u64;
+    true
 }
 
 unsafe extern "system" fn unhandled_on_a_stack_of_the_pool(info: *mut EXCEPTION_POINTERS) -> i32 {
