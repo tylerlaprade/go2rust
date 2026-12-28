@@ -387,6 +387,10 @@ pub(crate) fn counts_untouched_memory() -> bool {
     })
 }
 
+pub(crate) fn give_back(base: *mut u8, stacks: usize, size: usize) {
+    super::decommit(base, stacks * size);
+}
+
 pub(crate) const PAGES_UNUSED: c_int = libc::MADV_DONTNEED;
 
 pub(crate) unsafe fn stack_pointer_a_signal_found_no_room_at(fault: &libc::siginfo_t, interrupted: *const libc::c_void) -> Option<*const u8> {

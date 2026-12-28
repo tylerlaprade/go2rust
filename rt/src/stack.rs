@@ -9,11 +9,12 @@
 //! entry. Unwinding stops there: it is the bottom of the goroutine's
 //! calls.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 use crate::platform::{gort_switch, prepare};
 #[cfg(unix)]
-use crate::platform::{commit, counts_untouched_memory, decommit};
+use crate::platform::{commit, counts_untouched_memory, decommit, give_back};
 pub(crate) use crate::platform::page;
 
 pub const LARGE: usize = 1 << 30;
@@ -23,8 +24,6 @@ const PART_FOR_LARGE: usize = 8;
 
 /// Slots reserved at a time, in one mapping.
 const SLOTS_PER_CHUNK: usize = 64;
-/// What a finished goroutine's slot keeps committed, at its top, for the
-/// next goroutine to use, unless every slot of its mapping is free.
 #[cfg(unix)]
 const KEEP: usize = 64 << 10;
 /// How deep a goroutine's stack must have been, when it last switched
@@ -61,13 +60,13 @@ struct Pool {
     small: Vec<Stack>,
     made: usize,
     chunks: Vec<Chunk>,
-    idle: Option<usize>,
 }
 
 struct Chunk {
     base: *mut u8,
     size: usize,
     free: usize,
+    holds_pages: bool,
     #[cfg(windows)]
     limits: [*mut u8; SLOTS_PER_CHUNK],
 }
@@ -75,9 +74,13 @@ struct Chunk {
 unsafe impl Send for Chunk {}
 
 impl Chunk {
+    fn is_empty_with_pages(&self) -> bool {
+        self.free == SLOTS_PER_CHUNK && self.holds_pages
+    }
+
     #[cfg(unix)]
     fn give_back(&mut self) {
-        decommit(self.base, SLOTS_PER_CHUNK * self.size);
+        give_back(self.base, SLOTS_PER_CHUNK, self.size);
     }
 
     #[cfg(windows)]
@@ -93,7 +96,7 @@ impl Chunk {
     }
 }
 
-static POOL: Mutex<Pool> = Mutex::new(Pool { large: Vec::new(), small: Vec::new(), made: 0, chunks: Vec::new(), idle: None });
+static POOL: Mutex<Pool> = Mutex::new(Pool { large: Vec::new(), small: Vec::new(), made: 0, chunks: Vec::new() });
 
 /// Reserves `len` bytes of address space, readable and writable,
 /// committed as touched.
@@ -132,6 +135,7 @@ impl Pool {
             base,
             size,
             free: SLOTS_PER_CHUNK,
+            holds_pages: false,
             #[cfg(windows)]
             limits: [std::ptr::null_mut(); SLOTS_PER_CHUNK],
         });
@@ -139,6 +143,39 @@ impl Pool {
             let low = unsafe { base.add(i * size) };
             self.made += 1;
             self.slots(size).push(Stack::of(low, size, chunk));
+        }
+    }
+}
+
+static EMPTY_WITH_PAGES: AtomicUsize = AtomicUsize::new(0);
+static ASKED_TO_GIVE_BACK: AtomicUsize = AtomicUsize::new(0);
+
+pub(crate) fn has_mappings_to_give_back() -> bool {
+    EMPTY_WITH_PAGES.load(Ordering::Relaxed) > 1
+}
+
+pub(crate) fn give_back_empty_mappings_on_a_thread() {
+    if has_mappings_to_give_back() && ASKED_TO_GIVE_BACK.fetch_add(1, Ordering::AcqRel) == 0 {
+        crate::gc::spawn(1 << 20, || loop {
+            let asked = ASKED_TO_GIVE_BACK.load(Ordering::Acquire);
+            give_back_empty_mappings();
+            if ASKED_TO_GIVE_BACK.compare_exchange(asked, 0, Ordering::AcqRel, Ordering::Relaxed).is_ok() {
+                return;
+            }
+        })
+        .detach();
+    }
+}
+
+fn give_back_empty_mappings() {
+    let mut keeps_one = false;
+    for i in 0.. {
+        let mut pool = POOL.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(chunk) = pool.chunks.get_mut(i) else { return };
+        if chunk.is_empty_with_pages() && std::mem::replace(&mut keeps_one, true) {
+            chunk.give_back();
+            chunk.holds_pages = false;
+            EMPTY_WITH_PAGES.fetch_sub(1, Ordering::Relaxed);
         }
     }
 }
@@ -154,10 +191,10 @@ impl Stack {
                 None => pool.grow(),
             }
         };
-        pool.chunks[chunk].free -= 1;
-        if pool.idle == Some(chunk) {
-            pool.idle = None;
+        if pool.chunks[chunk].is_empty_with_pages() {
+            EMPTY_WITH_PAGES.fetch_sub(1, Ordering::Relaxed);
         }
+        pool.chunks[chunk].free -= 1;
         #[cfg(windows)]
         let s = Stack { limit: *pool.chunks[chunk].limit(s.top), ..s };
         drop(pool);
@@ -181,14 +218,6 @@ impl Stack {
         }
     }
 
-    /// Gives a finished goroutine's stack back, for another goroutine.
-    /// `deepest` is the lowest stack pointer it is known to have had. A
-    /// deep stack gives its pages below the top few back to the system
-    /// at once; the others' go back when every slot of their mapping is
-    /// free, in one call, but for one such mapping, which keeps them for
-    /// the goroutines to come: a program that starts and finishes a few
-    /// goroutines at a time would otherwise give the pages back and fault
-    /// them in again for each.
     pub fn release(self, deepest: *const u8) {
         let Some(index) = self.chunk else { return };
         let deep = (self.top as usize).saturating_sub(deepest as usize) > DEEP;
@@ -208,18 +237,15 @@ impl Stack {
             limit
         };
         let mut pool = POOL.lock().unwrap_or_else(|e| e.into_inner());
-        let idle = pool.idle;
         let chunk = &mut pool.chunks[index];
         #[cfg(windows)]
         {
             *chunk.limit(self.top) = limit;
         }
         chunk.free += 1;
-        if chunk.free == SLOTS_PER_CHUNK {
-            match idle {
-                None => pool.idle = Some(index),
-                Some(_) => chunk.give_back(),
-            }
+        chunk.holds_pages = true;
+        if chunk.is_empty_with_pages() {
+            EMPTY_WITH_PAGES.fetch_add(1, Ordering::Relaxed);
         }
         pool.slots(self.size).push(self);
     }
@@ -536,6 +562,24 @@ mod tests {
             unsafe { libc::close(end) };
         }
         count
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_mapping_given_back_is_empty_and_keeps_its_guard_pages() {
+        let base = reserve(SLOTS_PER_CHUNK * SMALL);
+        let mut chunk = Chunk { base, size: SMALL, free: SLOTS_PER_CHUNK, holds_pages: true };
+        let stacks: Vec<Stack> = (0..SLOTS_PER_CHUNK).map(|i| Stack::of(unsafe { base.add(i * SMALL) }, SMALL, None).opened()).collect();
+        let deepest = |s: &Stack| unsafe { s.top.sub(KEEP) };
+        for s in &stacks {
+            unsafe { deepest(s).write_volatile(1) };
+        }
+        chunk.give_back();
+        for s in &stacks {
+            assert_eq!(unsafe { deepest(&s.opened()).read_volatile() }, 0);
+        }
+        assert_eq!(count_that_can_be_written(&stacks), 0);
+        unsafe { libc::munmap(base.cast(), SLOTS_PER_CHUNK * SMALL) };
     }
 
     #[cfg(unix)]
