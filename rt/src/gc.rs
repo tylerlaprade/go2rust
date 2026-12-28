@@ -813,11 +813,22 @@ fn started(arg: *mut c_void) -> Box<Box<dyn FnOnce() + Send>> {
 
 /// Runs `f` on a new thread with a stack of `stack` bytes.
 pub fn spawn(stack: usize, f: impl FnOnce() + Send + 'static) -> Thread {
-    let f: Box<Box<dyn FnOnce() + Send>> = Box::new(Box::new(f));
+    let f: Box<Box<dyn FnOnce() + Send>> = Box::new(Box::new(move || {
+        f();
+        THREADS.fetch_sub(1, Ordering::SeqCst);
+    }));
     let arg = Box::into_raw(f) as *mut c_void;
+    THREADS.fetch_add(1, Ordering::SeqCst);
+    crate::native::runtime_debug::check_max_threads();
     STARTING.lock().unwrap_or_else(|e| e.into_inner()).push(arg as usize);
     register_threads();
     crate::platform::spawn(stack, arg)
+}
+
+static THREADS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(1);
+
+pub(crate) fn threads() -> usize {
+    THREADS.load(Ordering::SeqCst)
 }
 
 fn root_thread_locals() -> Option<std::ops::Range<*mut u8>> {
