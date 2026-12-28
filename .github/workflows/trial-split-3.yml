@@ -1,0 +1,68 @@
+name: Trial of the split overflows as CI runs them
+on:
+  push:
+    branches: [trial-split-3]
+permissions:
+  contents: read
+jobs:
+  old:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: bats-core/bats-action@3.0.0
+        with:
+          bats-version: "1.13.0"
+      - name: As CI runs them
+        env:
+          CI: "true"
+        run: |
+          code=0; bats -T --tap -f 'XFAIL: (a_goroutine_at_the_end_of_its_stack_can_be_stopped|endless_recursion_among_many_goroutines|goroutines_go_as_deep_as_main|faults_keep_go_s_reports_whatever_os_signal_is_told|stack_overflows_keep_go_s_report_whatever_os_signal_is_told|stack_overflows_keep_go_s_report_after_os_signal_is_told_again)$' tests.bats || code=$?
+          git status --porcelain -- tests tests.bats; git diff -- tests | head -40
+          [ $code = 0 ] && [ -z "$(git status --porcelain -- tests tests.bats)" ]
+  translated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: How long the translated program takes
+        run: |
+          go build -o ../tr ./cmd/go2rust-rules
+          f=a_goroutine_at_the_end_of_its_stack_can_be_stopped
+          printf 'module review\n\ngo 1.27\n' > tests/XFAIL/$f/go.mod
+          ../tr -targets "$(go env GOOS)/$(go env GOARCH)" -runtime "$PWD/rt" -cache "$PWD/../cache" "$PWD/tests/XFAIL/$f" "$PWD/../out"
+          for profile in dev release; do
+            flag=; [ $profile = release ] && flag=--release
+            (cd ../out && CARGO_TARGET_DIR="$PWD/../target" cargo build -q $flag)
+            folder=debug; [ $profile = release ] && folder=release
+            exe=$(find ../target/$folder -maxdepth 1 -type f -executable | head -1)
+            for mode in 0 2; do
+              sudo sysctl -q vm.overcommit_memory=$mode vm.overcommit_ratio=90
+              for turn in 1 2 3; do start=$(date +%s%N); $exe | tail -1; echo "TIME $profile mode $mode $(( ($(date +%s%N) - start) / 1000000 )) ms"; done
+            done
+            sudo sysctl -q vm.overcommit_memory=0
+          done
+  catches:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: The new fixture with the old runtime
+        run: |
+          set +e; bad=0
+          git fetch -q --depth 1 origin c705c89af7b77b4d1e30390b470d47938b7f15e1
+          sudo sysctl -q vm.overcommit_memory=2 vm.overcommit_ratio=90
+          for side in after before; do
+            if [ $side = before ]; then rm -r rt/src && git archive FETCH_HEAD rt/src | tar -x; fi
+            for turn in 1 2 3 4 5; do
+              RULES_PROFILE=release RULES_WORK="$PWD/../work-$side" tools/rules_fixtures.sh XFAIL/a_goroutine_at_the_end_of_its_stack_can_be_stopped > ../log 2>&1; code=$?
+              echo "TIME $side exit $code"; grep 'line 2 is' ../log
+              if [ $side = after ]; then [ $code = 0 ] || bad=1; else [ $code != 0 ] || bad=1; fi
+            done
+          done
+          exit $bad
