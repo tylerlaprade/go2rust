@@ -180,6 +180,23 @@ func trailingMark(from, to token.Pos) string {
 	return fmt.Sprintf("/*\x01T%d:%d*/\n", from, to)
 }
 
+// argumentsMarked marks where each argument of a call starts and ends,
+// and where the list does.
+func argumentsMarked(x *ast.CallExpr) func(int, string) string {
+	return func(i int, text string) string {
+		a := x.Args[i]
+		text = fmt.Sprintf("/*\x01A%d*/%s/*\x01B%d:%d*/", a.Pos(), text, a.Pos(), a.End())
+		if i == len(x.Args)-1 {
+			text += fmt.Sprintf("/*\x01Z%d*/", x.Rparen)
+		}
+		return text
+	}
+}
+
+func asWritten(_ int, text string) string {
+	return text
+}
+
 func trailingAboveMark(from, to token.Pos) string {
 	return fmt.Sprintf("/*\x01U%d:%d*/\n", from, to)
 }

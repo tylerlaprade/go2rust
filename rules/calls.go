@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -94,42 +95,50 @@ func (e *Emitter) args(x *ast.CallExpr, sig *types.Signature) ([]string, []strin
 			for i, n := range names {
 				vals = append(vals, e.convertValue(n, tup.At(i).Type(), paramType(i)))
 			}
-			return pre, e.packVariadic(sig, vals, x)
+			return pre, e.packVariadic(sig, vals, x, asWritten)
 		}
 	}
 	for i, a := range x.Args {
 		vals = append(vals, bare(e.convert(a, paramType(i))))
 	}
-	return pre, e.packVariadic(sig, vals, x)
+	return pre, e.packVariadic(sig, vals, x, argumentsMarked(x))
 }
 
 // packVariadic gathers the arguments past a variadic function's last
 // parameter into a slice, as the Variadic the parameter is (paramType).
-func (e *Emitter) packVariadic(sig *types.Signature, vals []string, x *ast.CallExpr) []string {
-	if !sig.Variadic() {
-		return vals
+func (e *Emitter) packVariadic(sig *types.Signature, vals []string, x *ast.CallExpr, written func(int, string) string) []string {
+	n := len(vals)
+	if sig.Variadic() {
+		n = min(n, sig.Params().Len()-1)
 	}
-	n := sig.Params().Len() - 1
-	if len(vals) < n {
+	extra := vals[n:]
+	vals = slices.Clone(vals[:n])
+	for i, v := range vals {
+		vals[i] = written(i, v)
+	}
+	if !sig.Variadic() || n < sig.Params().Len()-1 {
 		return vals
 	}
 	if x.Ellipsis.IsValid() {
 		// f(xs...): the slice itself.
-		return append(vals[:n:n], "Variadic("+vals[n]+")")
+		return append(vals, written(n, "Variadic("+extra[0]+")"))
 	}
-	extra := vals[n:]
 	if len(extra) == 0 {
-		return append(vals[:n:n], "Variadic(gort::Slice::nil())")
+		return append(vals, "Variadic(gort::Slice::nil())")
 	}
-	boxed := make([]string, len(extra))
+	macro, boxed := "args!", make([]string, len(extra))
 	for i, v := range extra {
 		inner, ok := strings.CutPrefix(v, "Iface::new")
 		if !ok || !strings.HasSuffix(inner, ")") || bare(inner) == inner {
-			return append(vals[:n:n], "variadic!["+strings.Join(extra, ", ")+"]")
+			macro, boxed = "variadic!", slices.Clone(extra)
+			break
 		}
 		boxed[i] = bare(inner)
 	}
-	return append(vals[:n:n], "args!["+strings.Join(boxed, ", ")+"]")
+	for i, v := range boxed {
+		boxed[i] = written(n+i, v)
+	}
+	return append(vals, macro+"["+strings.Join(boxed, ", ")+"]")
 }
 
 // methodCall calls a method: through an interface by the interface's

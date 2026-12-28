@@ -353,7 +353,7 @@ func stripMarks(text, crate string, fl *fileLines, placed []word) (string, []byt
 	cur := goRun{place: nowhere}
 	var b strings.Builder
 	line := uint32(0)
-	for _, l := range strings.SplitAfter(text, "\n") {
+	for _, l := range strings.SplitAfter(onOwnLines(text), "\n") {
 		if l == "" {
 			continue
 		}

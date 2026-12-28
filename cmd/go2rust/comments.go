@@ -12,7 +12,7 @@ import (
 )
 
 var (
-	commentMark   = regexp.MustCompile("/\\*\x01([CDHTU])(\\d+)(?::(\\d+))?\\*/\n?")
+	commentMark   = regexp.MustCompile("/\\*\x01([CDHTUABZ])(\\d+)(?::(\\d+))?\\*/\n?")
 	anyMark       = regexp.MustCompile("/\\*\x01[^*]*\\*/")
 	goDirective   = regexp.MustCompile(`^(?:[a-z0-9]+:[a-z0-9]|line |extern |export )`)
 	rustDocMarker = regexp.MustCompile(`^[/!]`)
@@ -28,7 +28,43 @@ type commentPlace struct {
 }
 
 func (p *commentPlace) startsSomething() bool {
-	return p.kind == 'C' || p.kind == 'D' || p.kind == 'H'
+	return p.kind == 'C' || p.kind == 'D' || p.kind == 'H' || p.kind == 'A' || p.kind == 'Z'
+}
+
+const ownLineMark = "//\x01"
+
+var lineStart = regexp.MustCompile("(?m)^//")
+
+var besideCode = regexp.MustCompile("(?m)^([ \\t]*[^ \\t\\n].*?)[ \\t]*(" + ownLineMark + ")")
+
+func ownLines(comment string) string {
+	return lineStart.ReplaceAllString(comment, ownLineMark)
+}
+
+// onOwnLines puts each comment that had a line to itself in Go on a line
+// of its own, indented as the code below it: rustfmt writes one that
+// follows a short item beside it, or lines it up with a comment there.
+func onOwnLines(rust string) string {
+	if !strings.Contains(rust, ownLineMark) {
+		return rust
+	}
+	lines := strings.SplitAfter(besideCode.ReplaceAllString(rust, "${1}\n${2}"), "\n")
+	indent := ""
+	for i := len(lines) - 1; i >= 0; i-- {
+		code := strings.TrimLeft(lines[i], " \t")
+		if comment, own := strings.CutPrefix(code, ownLineMark); own {
+			lines[i] = indent + "//" + comment
+			continue
+		}
+		if strings.TrimSpace(anyMark.ReplaceAllString(code, "")) == "" {
+			continue
+		}
+		indent = lines[i][:len(lines[i])-len(code)]
+		if strings.ContainsRune(")]}", rune(code[0])) {
+			indent += "    "
+		}
+	}
+	return strings.Join(lines, "")
 }
 
 type goComment struct {
@@ -74,14 +110,10 @@ func (s goSource) blankBetween(from, to token.Pos) bool {
 
 type rustText struct {
 	bytes.Buffer
-	besideEnd int
 }
 
 func (t *rustText) startLine() {
 	if t.Len() > 0 && !bytes.HasSuffix(t.Bytes(), []byte("\n")) {
-		t.WriteString("\n")
-	}
-	if t.Len() == t.besideEnd {
 		t.WriteString("\n")
 	}
 }
@@ -120,16 +152,20 @@ func withComments(rust string, fset *token.FileSet, file *ast.File, parsed sourc
 	if len(comments) > 0 {
 		atEnd = placeComments(comments, places, source)
 	}
-	out := &rustText{besideEnd: -1}
+	out := &rustText{}
 	last := 0
-	for _, place := range places {
+	for i, place := range places {
 		out.WriteString(rust[last:place.start])
 		last = place.end
+		if place.kind == 'B' && len(place.beside) > 0 || place.kind == 'Z' && len(place.above) > 0 && len(places[i-1].beside) == 0 {
+			out.WriteString(",")
+			last += len(rust[last:]) - len(strings.TrimPrefix(rust[last:], ", "))
+		}
 		out.above(place, source)
 		out.beside(place)
 		for _, c := range place.below {
 			out.startLine()
-			out.WriteString(c.rust("//"))
+			out.WriteString(ownLines(c.rust("//")))
 		}
 	}
 	out.WriteString(rust[last:])
@@ -281,7 +317,11 @@ func (out *rustText) above(place *commentPlace, source goSource) {
 		case place.kind == 'H':
 			marker = "//!"
 		}
-		out.WriteString(c.rust(marker))
+		text := c.rust(marker)
+		if marker == "//" {
+			text = ownLines(text)
+		}
+		out.WriteString(text)
 	}
 	last := place.above[len(place.above)-1]
 	if place.kind == 'H' || last.to <= place.from && source.blankBetween(last.to, place.from) {
@@ -292,6 +332,10 @@ func (out *rustText) above(place *commentPlace, source goSource) {
 func (out *rustText) beside(place *commentPlace) {
 	for i, c := range place.beside {
 		text := c.rust("//")
+		if i == 0 && place.kind == 'B' {
+			out.WriteString(" " + text)
+			continue
+		}
 		written := out.Bytes()
 		if i > 0 || place.kind == 'U' || !bytes.HasSuffix(written, []byte("\n")) {
 			out.startLine()
@@ -305,7 +349,6 @@ func (out *rustText) beside(place *commentPlace) {
 		}
 		out.Truncate(out.Len() - 1)
 		out.WriteString(" " + text)
-		out.besideEnd = out.Len()
 	}
 }
 
