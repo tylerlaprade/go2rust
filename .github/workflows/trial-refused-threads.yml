@@ -22,11 +22,11 @@ jobs:
           chmod a+rx go-program rust-program .
           sudo useradd -m limited
           sudo cp go-program rust-program /home/limited/
-          for limit in 200 60 20 8 5 3 2; do
+          for limit in 200 60 20 12 8; do for turn in 1 2 3; do
             for p in go-program rust-program; do
               echo "=== limit $limit $p"
-              sudo -u limited bash -c "ulimit -u $limit; timeout -s KILL 20 /home/limited/$p; echo exit \$?" 2>&1 | head -8 | cut -c1-220
+              sudo -u limited bash -c "ulimit -u $limit; timeout -s KILL 60 /home/limited/$p leave 100; echo exit \$?" 2>&1 | head -6 | cut -c1-220
               sudo pkill -KILL -u limited
             done
-          done
+          done; done
           exit 0
