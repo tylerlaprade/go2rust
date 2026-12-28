@@ -152,7 +152,7 @@ impl Index {
                 .push(((start - self.text) as u32, (end - self.text) as u32, id));
         }
     }
-    fn encode(&mut self) -> Result<Vec<u8>> {
+    fn encode(&mut self) -> Result<Option<Vec<u8>>> {
         if self.end - self.base > u64::from(u32::MAX) {
             return Err("code exceeds 32-bit image offsets".into());
         }
@@ -161,7 +161,7 @@ impl Index {
             .iter()
             .any(|&(_, _, id)| self.frames[id as usize][0] & CALLS_GO == 0 && self.frames[id as usize][0] & INDEX != 0)
         {
-            return Err("no Go source positions found. Build with line-tables-only or more debug information and strip only after linking".into());
+            return Ok(None);
         }
         self.spans.sort_unstable();
         let mut data = source::MAGIC.to_vec();
@@ -191,7 +191,7 @@ impl Index {
         put(0);
         let runs = (data.len() - HEADER - 12 * self.frames.len()) / 8;
         data[12..HEADER].copy_from_slice(&(runs as u32).to_le_bytes());
-        Ok(data)
+        Ok(Some(data))
     }
 }
 
@@ -285,6 +285,9 @@ fn link(dir: &Path) -> Result<()> {
     let linked = Instant::now();
     let first = fs::read(output)?;
     let image = object::File::parse(&*first)?;
+    if image.section_by_name("go_lines").is_none() {
+        return linker.link_without_positions();
+    }
     let text = image.section_by_name(".text").ok_or("missing code")?;
     let base = if image.format() == object::BinaryFormat::Pe {
         image.relative_address_base()
@@ -306,7 +309,10 @@ fn link(dir: &Path) -> Result<()> {
     let lines = section(&image, "go_lines")?;
     let sources = Sources::read(lines)?;
     linker.positions(&first, &mut index, &sources)?;
-    let data = index.encode()?;
+    let Some(data) = index.encode()? else {
+        eprintln!("go2rust: This program's crash reports will leave out Go function names and Go lines, because the linker found none in it. If it still has Rust that go2rust wrote, build with debug = \"line-tables-only\" or more debug information and strip only after linking.");
+        return linker.strip();
+    };
     let encoded = Instant::now();
     let size = room(data.len());
     let table = image
@@ -436,11 +442,11 @@ mod tests {
     }
 
     #[test]
-    fn require_source_positions_even_when_symbols_survive() {
+    fn symbols_without_source_positions_make_no_table() {
         let mut idx = index();
         let runner = idx.frame(0, CALLS_GO | 1, 0, 0);
         idx.span(idx.text, idx.text + 16, runner);
-        assert!(idx.encode().is_err());
+        assert!(idx.encode().unwrap().is_none());
     }
 
     #[test]
@@ -452,7 +458,7 @@ mod tests {
         idx.span(text + 32, text + 48, inner);
         idx.span(text + 8, text + 12, inner);
         idx.span(text + 12, text + 16, inner);
-        let data = idx.encode().unwrap();
+        let data = idx.encode().unwrap().unwrap();
         assert_eq!(&data[..4], b"GOP4");
         let words: Vec<_> = data[4..]
             .as_chunks::<4>()

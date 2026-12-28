@@ -13,6 +13,8 @@ on:
       - "tools/choices.py"
       - "tools/random_statements.py"
       - "tools/rules_lines.py"
+      - "tools/refactored_rust.py"
+      - "tools/testdata/refactored/**"
       - "tools/rules_order.py"
       - "tools/positions/**"
       - "tools/testdata/positions/**"
@@ -35,6 +37,8 @@ on:
       - "tools/choices.py"
       - "tools/random_statements.py"
       - "tools/rules_lines.py"
+      - "tools/refactored_rust.py"
+      - "tools/testdata/refactored/**"
       - "tools/rules_order.py"
       - "tools/positions/**"
       - "tools/testdata/positions/**"
@@ -212,6 +216,9 @@ jobs:
         run: python3 tools/rules_lines.py --without-flags
       - name: Edited, formatted and renamed Rust reports right Go lines or none
         run: python3 tools/changed_rust.py
+      - name: A program builds as it stops using the runtime, one package at a time
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: python3 tools/refactored_rust.py
       - name: Floating-point results are Go's
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: tools/rules_floats.sh
