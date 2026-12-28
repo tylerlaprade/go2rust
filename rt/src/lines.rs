@@ -112,6 +112,7 @@ fn go_frame(t: &Table<'static>, r: &source::Run) -> Option<GoFrame> {
 #[derive(Clone, Copy)]
 struct Native {
     go: Option<GoFrame>,
+    runtime: bool,
     closure: bool,
     stands_for: &'static [GoFrame],
     through_method: bool,
@@ -167,19 +168,20 @@ fn frames(trace: &[usize]) -> Vec<GoFrame> {
     for (i, n) in natives.iter().enumerate() {
         out.extend(n.stands_for.iter().map(|f| (*f, false)));
         let Some(g) = go[i] else { continue };
-        if let Some((last, closure)) = out.last_mut() {
+        let of_the_rules = n.closure && natives.get(i + 1).is_some_and(|caller| caller.runtime);
+        if let Some((last, inside)) = out.last_mut() {
             // A Rust closure of a Go function, as the rules write for a
             // defer scope or a place's projection, runs inside the
             // function's own frame: Go has one frame for the two, at the
             // inner one's line.
-            if *closure && last.function == g.function {
-                *closure = n.closure;
+            if *inside && last.function == g.function {
+                *inside = of_the_rules;
                 continue;
             }
         }
-        out.push((g, n.closure));
+        out.push((g, of_the_rules));
     }
-    let in_a_closure = out.last().is_some_and(|(_, closure)| *closure);
+    let in_a_closure = out.last().is_some_and(|(_, inside)| *inside);
     let mut frames: Vec<GoFrame> = out.into_iter().map(|(g, _)| g).collect();
     if in_a_closure && created().and_then(|c| c.by.frame(&frames)).is_some_and(|creator| frames.last().is_some_and(|f| f.function == creator.function)) {
         frames.pop();
