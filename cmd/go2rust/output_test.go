@@ -878,3 +878,15 @@ func printedAndExit(t *testing.T, dir, name string, args ...string) (stdout stri
 	}
 	return out.String(), failures.String(), cmd.ProcessState.ExitCode()
 }
+
+func TestAProgramOfOnlyTestsIsNamed(t *testing.T) {
+	src := writeModule(t, map[string]string{"go.mod": "module onlytests\n\ngo 1.27\n", "main_test.go": "package main\n\nimport \"testing\"\n\nfunc TestNothing(t *testing.T) {}\n"})
+	out := filepath.Join(t.TempDir(), "out")
+	whole := runWhole(src, out, savedForTests, oneOfEach, false)
+	shared := run(src, out, "../../rt", t.TempDir(), oneOfEach)
+	for _, err := range []error{whole, shared} {
+		if err == nil || !strings.Contains(err.Error(), "onlytests has no packages that Go builds") {
+			t.Errorf("it stopped with %v", err)
+		}
+	}
+}

@@ -246,8 +246,16 @@ func (t *translator) loadProgram() ([]*packages.Package, error) {
 		}
 		return false
 	})
-	if t.tree != nil {
-		pkgs = slices.DeleteFunc(pkgs, func(p *packages.Package) bool { return len(p.GoFiles) == 0 })
+	var unbuilt []string
+	pkgs = slices.DeleteFunc(pkgs, func(p *packages.Package) bool {
+		if len(p.GoFiles) == 0 {
+			unbuilt = append(unbuilt, p.PkgPath)
+			return true
+		}
+		return false
+	})
+	if t.tree == nil && len(unbuilt) > 0 {
+		return nil, fmt.Errorf("%s has no packages that Go builds", strings.Join(unbuilt, ", "))
 	}
 	t.ownFiles(pkgs)
 	t.roots = pkgs
