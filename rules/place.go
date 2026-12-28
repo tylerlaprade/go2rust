@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"go/types"
 	"strings"
+	"unicode/utf8"
 
 	"go2rust/facts"
 )
@@ -352,6 +353,9 @@ func isSimple(v string) bool {
 	if v == "" {
 		return false
 	}
+	if isCharLit(v) {
+		return true
+	}
 	for _, r := range v {
 		if !(r == '_' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r == '.') {
 			return false
@@ -372,8 +376,20 @@ func bare(v string) string {
 	return v[:first] + v[first+1:last] + v[last+1:]
 }
 
+// charLength is how far past its first quote a character literal at the
+// start of v ends; a label or a lifetime has no second quote.
+func charLength(v string) int {
+	if strings.HasPrefix(v, `'\`) {
+		return 2 + strings.IndexByte(v[3:], '\'') + 1
+	}
+	if _, size := utf8.DecodeRuneInString(v[1:]); strings.HasPrefix(v[1+size:], "'") {
+		return 1 + size
+	}
+	return 0
+}
+
 func wrapped(v string) bool {
-	if !strings.HasPrefix(v, "(") || strings.Contains(v, "'") {
+	if !strings.HasPrefix(v, "(") {
 		return false
 	}
 	depth, quoted := 0, false
@@ -384,6 +400,8 @@ func wrapped(v string) bool {
 		case c == '"':
 			quoted = !quoted
 		case quoted:
+		case c == '\'':
+			i += charLength(v[i:])
 		case c == '(' || c == '[' || c == '{':
 			depth++
 		case c == ')' || c == ']' || c == '}':

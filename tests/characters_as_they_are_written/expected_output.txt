@@ -1,0 +1,27 @@
+46 mark
+39 quote
+34 quote
+92 quote
+10 control
+0 control
+7 control
+40 bracket
+125 bracket
+8203 unseen
+8238 unseen
+769 unseen
+65279 unseen
+113 letter
+81 letter
+55 digit 7 2
+233 other
+46 43 233 128512 39 65
+{255 234 67} true true true
+25 true -97 -98 97 false
+97 126 128512 97 97 true
+true true false 2 4 98 4
+Q Q ()"' é😀(
+194 48
+true true false
+[97 98 10 39] 194 6 13 97
+deferred 125 41
