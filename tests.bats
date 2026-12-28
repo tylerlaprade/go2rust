@@ -11130,6 +11130,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/stack_overflows_keep_go_s_report_whatever_os_signal_is_told"
 }
 
+@test "XFAIL: stacks_that_overflow_at_the_same_moment_give_go_s_report" {
+    run_xfail_test "tests/XFAIL/stacks_that_overflow_at_the_same_moment_give_go_s_report"
+}
+
 @test "XFAIL: stacks_through_library_callbacks" {
     run_xfail_test "tests/XFAIL/stacks_through_library_callbacks"
 }
