@@ -1,4 +1,5 @@
 a_goroutine_at_the_end_of_its_stack_can_be_stopped: undefined: syscall.Mmap | shares how deep a child got through a mapped file
+a_program_the_system_refuses_a_thread_ends: undefined: syscall.Setrlimit | Windows has no limit on threads to reach
 endless_recursion_among_many_goroutines: undefined: syscall.Kill | stops a child that outgrows its memory limit, read with ps or from /proc
 faults_keep_go_s_reports_whatever_os_signal_is_told: undefined: syscall.Kill | sends SIGSEGV and SIGBUS to its own process
 os_signal_notify_ignore_stop: undefined: syscall.Kill | sends POSIX user signals to its own process

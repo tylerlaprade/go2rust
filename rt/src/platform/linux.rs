@@ -310,6 +310,12 @@ fn the_queue_of_signals_is_full() -> bool {
     full.unwrap_or(false)
 }
 
+pub(crate) fn end_without_a_new_thread(err: c_int) -> ! {
+    let have = crate::gc::running_threads();
+    let advice = if err == libc::EAGAIN { "runtime: may need to increase max user processes (ulimit -u)\n" } else { "" };
+    crate::panic::end_the_program(&format!("runtime: failed to create new OS thread (have {have} already; errno={err})\n{advice}fatal error: newosproc\n"), 2)
+}
+
 pub(crate) fn errno_of_this_thread() -> *mut c_int {
     unsafe { libc::__errno_location() }
 }
