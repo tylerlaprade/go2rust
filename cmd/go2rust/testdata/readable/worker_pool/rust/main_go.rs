@@ -53,7 +53,7 @@ impl Stats {
             if !err.is_nil() {
                 set!(s.failed += 1isize);
             }
-        });
+        })
     }
 }
 
@@ -110,8 +110,6 @@ pub fn run(
     mut inputs: gort::Slice<isize>,
     mut workers: isize,
 ) -> (gort::Slice<Result>, Ptr<Stats>) {
-    let result0_ = Ptr::<gort::Slice<Result>>::new_zero();
-    let result1_ = Ptr::<Ptr<Stats>>::new_zero();
     defer_scope(|defers| {
         let (mut ctx, mut cancel): (context::Context, context::CancelFunc) =
             context::WithTimeout(context::Background(), time::Minute);
@@ -138,7 +136,7 @@ pub fn run(
                             });
                         }
                         worker(ctx, jobs.recv_only(), results.send_only(), stats);
-                    });
+                    })
                 });
             }
         }
@@ -157,7 +155,7 @@ pub fn run(
                             Input: input,
                         });
                     }
-                });
+                })
             });
         }
         // Close results once every worker has returned, which ends the loop below.
@@ -175,11 +173,8 @@ pub fn run(
                 set!(ordered[result.Job.ID] = result);
             }
         }
-        result0_.store(ordered);
-        result1_.store(stats);
-        return;
-    });
-    (result0_.load(), result1_.load())
+        return (ordered, stats);
+    })
 }
 
 pub fn main_go() {
@@ -233,7 +228,7 @@ pub fn main_go() {
                         n += 1isize;
                     }
                 }
-            });
+            })
         });
     }
     fmt::Println(args![ticks.recv(), ticks.recv(), ticks.recv()]);

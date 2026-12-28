@@ -10346,6 +10346,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/invalid_utf8_strings_trim_space_goroutines"
 }
 
+@test "XFAIL: iterators_that_panic_after_a_return" {
+    run_xfail_test "tests/XFAIL/iterators_that_panic_after_a_return"
+}
+
 @test "XFAIL: json_decode_into_structs_maps_and_pointers" {
     run_xfail_test "tests/XFAIL/json_decode_into_structs_maps_and_pointers"
 }
@@ -10908,6 +10912,14 @@ run_xfail_test() {
 
 @test "XFAIL: reserved_prefix_string_literal_goroutines" {
     run_xfail_test "tests/XFAIL/reserved_prefix_string_literal_goroutines"
+}
+
+@test "XFAIL: results_of_functions_that_defer" {
+    run_xfail_test "tests/XFAIL/results_of_functions_that_defer"
+}
+
+@test "XFAIL: results_past_every_tuple" {
+    run_xfail_test "tests/XFAIL/results_past_every_tuple"
 }
 
 @test "XFAIL: results_returned_in_their_own_place" {

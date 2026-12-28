@@ -6,6 +6,7 @@ import (
 	"go/constant"
 	"go/token"
 	"go/types"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -322,22 +323,72 @@ func (e *Emitter) funcBody(fn *facts.Func, body *ast.BlockStmt) string {
 	for _, r := range fn.Results {
 		b.WriteString(e.declareVar(r, e.zeroValue(r.Type())))
 	}
+	if fn.Results == nil && returnsPastTuples(fn) || fn.HasDefer && e.returnsFromRange(fn) {
+		b.WriteString(e.declareUnnamedResults(fn))
+	}
 	stmts := e.blockBody(body)
 	if !fn.HasDefer {
 		return b.String() + stmts + e.fallOffEnd(fn)
 	}
-	if fn.Results == nil {
-		b.WriteString(e.declareUnnamedResults(fn))
-	}
 	// The defer scope runs the deferred calls when the function
 	// returns: where Go's do, at the body's end.
-	b.WriteString(posMark(body.Rbrace) + "defer_scope(|defers| {\n")
-	b.WriteString(stmts)
-	b.WriteString("});\n")
-	if fn.Sig.Results().Len() > 0 {
-		b.WriteString(e.resultsValue(fn) + "\n")
-	}
+	scope, end := e.deferScope(fn)
+	b.WriteString(posMark(body.Rbrace) + scope + "|defers| {\n" + stmts + e.fallOffEnd(fn) + "})" + end + "\n")
 	return b.String()
+}
+
+// deferScope opens the defer scope of a function, and says what follows
+// it. Named results that only the body can change are plain variables:
+// they count when a deferred call stopped a panic of the body's.
+func (e *Emitter) deferScope(fn *facts.Func) (scope, end string) {
+	switch {
+	case returnsPastTuples(fn):
+		return "defer_scope(", ";\n" + e.resultsValue(fn)
+	case e.givesResults(fn) || e.returnsFromRange(fn):
+		return "defer_returning(" + tuple(e.resultVars(fn)) + ", ", ""
+	case fn.Results != nil:
+		return "try_defer_scope(", ".unwrap_or(" + e.namedResultsValue(fn) + ")"
+	}
+	return "defer_scope(", ""
+}
+
+// givesResults reports a function whose defer scope is given its named
+// results, because a deferred call can read and change one of them.
+func (e *Emitter) givesResults(fn *facts.Func) bool {
+	return fn.HasDefer && !returnsPastTuples(fn) && slices.ContainsFunc(fn.Results, func(r *types.Var) bool {
+		return e.facts.ShapeOf(r) == facts.Shared
+	})
+}
+
+// returnsPastTuples reports a function with a defer and more results than
+// the runtime's traits reach in a tuple: its returns leave them in
+// variables.
+func returnsPastTuples(fn *facts.Func) bool {
+	return fn.HasDefer && fn.Sig.Results().Len() > largestTuple
+}
+
+const largestTuple = 32
+
+// returnsFromRange reports a function whose results have no names, with a
+// return in the body of a range over a function: the iterator can panic
+// after that return, and Go keeps the values it left.
+func (e *Emitter) returnsFromRange(fn *facts.Func) bool {
+	if fn.Results != nil || fn.Sig.Results().Len() == 0 {
+		return false
+	}
+	for n, body := range e.facts.Funcs {
+		if _, ok := n.(*ast.RangeStmt); ok && body.HasReturn && body.Sig == fn.Sig {
+			return true
+		}
+	}
+	return false
+}
+
+func tuple(vs []string) string {
+	if len(vs) == 1 {
+		return vs[0]
+	}
+	return "(" + strings.Join(vs, ", ") + ")"
 }
 
 func (e *Emitter) frameID(n ast.Node) string {
@@ -390,6 +441,9 @@ func (e *Emitter) fallOffEnd(fn *facts.Func) string {
 		// Its last statement returns or panics: Rust sees that too.
 		return ""
 	}
+	if returnsPastTuples(fn) {
+		return ""
+	}
 	if fn.Sig.Results().Len() > 0 && fn.Results != nil {
 		// A named-results function may end in a bare return only; Rust
 		// still wants a value on paths it cannot prove unreachable.
@@ -401,9 +455,9 @@ func (e *Emitter) fallOffEnd(fn *facts.Func) string {
 	return ""
 }
 
-// resultVars names the result variables of a function with a defer or a
-// return in a range over a function: its named results, or one variable
-// per result when they are unnamed.
+// resultVars names the result variables of a function with a return in a
+// range over a function: its named results, or one variable per result
+// when they are unnamed.
 func (e *Emitter) resultVars(fn *facts.Func) []string {
 	var rs []string
 	for i := 0; i < fn.Sig.Results().Len(); i++ {

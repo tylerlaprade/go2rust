@@ -460,10 +460,10 @@ func (a *funcAnalysis) addressTaken(x ast.Expr) {
 
 // finish decides the shapes of the variables closures capture: a
 // variable a closure captures and that is assigned after its declaration
-// is shared.
+// is shared. A defer scope assigns the function's results.
 func (a *funcAnalysis) finish() {
 	for _, v := range a.captured {
-		if a.assigned[v] > 0 || IsLargeLocal(v) {
+		if a.assigned[v] > 0 || IsLargeLocal(v) || a.fn.HasDefer && containsVar(a.fn.Results, v) {
 			a.f.Shapes[v] = Shared
 		}
 	}

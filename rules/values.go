@@ -5,6 +5,7 @@ import (
 	"go/constant"
 	"go/types"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -135,7 +136,7 @@ func (e *Emitter) readVar(v *types.Var) string {
 	if e.isGlobal(v) {
 		return name + "().load()"
 	}
-	if e.facts.ShapeOf(v) == facts.Shared {
+	if e.isPtr(v) {
 		return name + ".load()"
 	}
 	return e.ownedVar(v)
@@ -146,7 +147,17 @@ func (e *Emitter) isBoxed(v *types.Var) bool {
 }
 
 func (e *Emitter) isOnStack(v *types.Var) bool {
-	return e.facts.ShapeOf(v) == facts.Plain && !facts.IsLargeLocal(v)
+	return !e.isPtr(v) && !facts.IsLargeLocal(v)
+}
+
+// isPtr reports a variable the Rust reaches through a Ptr: a shared one,
+// or a result that a defer scope is given with one (3.12).
+func (e *Emitter) isPtr(v *types.Var) bool {
+	return e.facts.ShapeOf(v) == facts.Shared || e.isScopeResult(v)
+}
+
+func (e *Emitter) isScopeResult(v *types.Var) bool {
+	return e.fn != nil && slices.Contains(e.fn.Results, v) && e.givesResults(e.fn)
 }
 
 func (e *Emitter) ownedVar(v *types.Var) string {
@@ -159,7 +170,7 @@ func (e *Emitter) ownedVar(v *types.Var) string {
 // borrowVar is a variable as a value to borrow, not copy: for a call
 // that only reads it.
 func (e *Emitter) borrowVar(v *types.Var) string {
-	if e.isGlobal(v) || e.facts.ShapeOf(v) == facts.Shared {
+	if e.isGlobal(v) || e.isPtr(v) {
 		return "(" + e.readVar(v) + ")"
 	}
 	return e.varName(v)
@@ -171,7 +182,7 @@ func (e *Emitter) writeVar(v *types.Var, value string) string {
 	if e.isGlobal(v) {
 		return name + "().store(" + value + ")"
 	}
-	if e.facts.ShapeOf(v) == facts.Shared {
+	if e.isPtr(v) {
 		return name + ".store(" + value + ")"
 	}
 	return e.ownedVar(v) + " = " + value
@@ -224,6 +235,9 @@ func (e *Emitter) declareVar(v *types.Var, value string) string {
 			return fmt.Sprintf("let %s: Ptr<%s> = Ptr::new_zero();\n", name, e.rustType(v.Type()))
 		}
 		return fmt.Sprintf("let %s: Ptr<%s> = Ptr::new(%s);\n", name, e.rustType(v.Type()), value)
+	}
+	if e.isScopeResult(v) {
+		return fmt.Sprintf("let %s: Ptr<%s> = Ptr { p: &mut %s };\n", name, e.rustType(v.Type()), bare(value))
 	}
 	if e.isBoxed(v) {
 		return fmt.Sprintf("let mut %s: Box<%s> = %s;\n", name, e.rustType(v.Type()), e.boxed(v.Type(), value))

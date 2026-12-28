@@ -59,7 +59,7 @@ func (e *Emitter) varRoot(v *types.Var) (root, path string) {
 	if e.isGlobal(v) {
 		return e.varName(v) + "()", ""
 	}
-	if e.facts.ShapeOf(v) != facts.Shared {
+	if !e.isPtr(v) {
 		return "", e.ownedVar(v)
 	}
 	return e.varName(v), ""
@@ -317,7 +317,7 @@ func (e *Emitter) borrowed(x ast.Expr) (string, bool) {
 		switch z := y.(type) {
 		case *ast.Ident:
 			v, ok := e.facts.Types.ObjectOf(z).(*types.Var)
-			if !ok || e.isGlobal(v) || e.facts.ShapeOf(v) == facts.Shared || isTypeParam(v.Type()) {
+			if !ok || e.isGlobal(v) || e.isPtr(v) || isTypeParam(v.Type()) {
 				return "", false
 			}
 			pre, root, path := e.placeOf(x)

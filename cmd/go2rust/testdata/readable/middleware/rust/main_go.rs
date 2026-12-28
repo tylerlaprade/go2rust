@@ -110,17 +110,14 @@ pub fn signedIn(mut next: Handler) -> Handler {
 pub fn sequence(mut start: isize) -> gort::Func<dyn Fn() -> isize + Send + Sync> {
     let next: Ptr<isize> = Ptr::new(start);
     return gort::func!(move || -> isize {
-        let result0_ = Ptr::<isize>::new_zero();
         defer_scope(|defers| {
             {
                 defers.push(concat!(module_path!(), ":1590"), move || {
                     set!(next += 1isize);
                 });
             }
-            result0_.store(next.load());
-            return;
-        });
-        result0_.load()
+            return next.load();
+        })
     });
 }
 

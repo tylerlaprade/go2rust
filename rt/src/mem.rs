@@ -254,22 +254,19 @@ impl<T: Zero, const N: usize> Zero for [T; N] {
 }
 
 macro_rules! zero_tuple {
-    ($($n:ident),*) => { impl<$($n: Zero),*> Zero for ($($n,)*) { fn zero() -> Self { ($($n::zero(),)*) } } };
+    ($first:ident $($n:ident)*) => {
+        impl<$first: Zero, $($n: Zero),*> Zero for ($first, $($n,)*) { fn zero() -> Self { ($first::zero(), $($n::zero(),)*) } }
+        zero_tuple!($($n)*);
+    };
+    () => {};
 }
-zero_tuple!(A);
-zero_tuple!(A, B);
-zero_tuple!(A, B, C);
-zero_tuple!(A, B, C, D);
-zero_tuple!(A, B, C, D, E);
-zero_tuple!(A, B, C, D, E, F);
-zero_tuple!(A, B, C, D, E, F, G);
-zero_tuple!(A, B, C, D, E, F, G, H);
+zero_tuple!(T1 T2 T3 T4 T5 T6 T7 T8 T9 T10 T11 T12 T13 T14 T15 T16 T17 T18 T19 T20 T21 T22 T23 T24 T25 T26 T27 T28 T29 T30 T31 T32);
 
 /// A Go pointer, `*T`: an address. The zero value is nil. Laid out like
 /// UPtr, so the two convert in place.
 #[repr(transparent)]
 pub struct Ptr<T> {
-    p: *mut T,
+    pub p: *mut T,
 }
 
 unsafe impl<T> Send for Ptr<T> {}
