@@ -12,7 +12,7 @@
 use std::ffi::c_void;
 use std::sync::Mutex;
 
-use crate::platform::PAGES_UNUSED;
+use crate::platform::{commit, counts_untouched_memory, decommit};
 
 /// A goroutine's stack: address space, committed as it is used.
 pub const SIZE: usize = 256 << 20;
@@ -31,6 +31,8 @@ const KEEP: usize = 64 << 10;
 /// How deep a goroutine's stack must have been, when it last switched
 /// away, for its slot to give its pages back as soon as it finishes.
 const DEEP: usize = 1 << 20;
+const OPENED_AHEAD: usize = 64 << 10;
+const USED_WITH_SIGNALS_HELD: usize = 256 << 10;
 
 /// A stack: its highest address, where it starts, and its size.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -109,6 +111,8 @@ impl Stack {
         if pool.idle == Some(s.chunk) {
             pool.idle = None;
         }
+        drop(pool);
+        s.open_top();
         s
     }
 
@@ -116,7 +120,9 @@ impl Stack {
     pub fn main() -> Stack {
         let low = reserve(MAIN_SIZE);
         guard(low);
-        Stack { top: unsafe { low.add(MAIN_SIZE) }, size: MAIN_SIZE, chunk: usize::MAX }
+        let s = Stack { top: unsafe { low.add(MAIN_SIZE) }, size: MAIN_SIZE, chunk: usize::MAX };
+        s.open_top();
+        s
     }
 
     /// Gives a finished goroutine's stack back, for another goroutine.
@@ -135,7 +141,7 @@ impl Stack {
             let low = unsafe { self.top.sub(SIZE) };
             // Above the guard page, below what the slot keeps.
             let from = unsafe { low.add(page()) };
-            unsafe { libc::madvise(from as *mut c_void, SIZE - KEEP - page(), PAGES_UNUSED) };
+            decommit(from, SIZE - KEEP - page());
         }
         let mut pool = POOL.lock().unwrap_or_else(|e| e.into_inner());
         let chunk = &mut pool.chunks[self.chunk];
@@ -144,12 +150,32 @@ impl Stack {
             let base = chunk.base;
             match pool.idle {
                 None => pool.idle = Some(self.chunk),
-                Some(_) => unsafe {
-                    libc::madvise(base as *mut c_void, SLOTS_PER_CHUNK * SIZE, PAGES_UNUSED);
-                },
+                Some(_) => decommit(base, SLOTS_PER_CHUNK * SIZE),
             }
         }
         pool.free.push(self);
+    }
+
+    fn open_top(&self) {
+        commit(unsafe { self.top.sub(KEEP) }, KEEP);
+    }
+
+    pub(crate) fn open_down_to(&self, p: *mut u8) -> bool {
+        if self.guard_holds(p) {
+            return false;
+        }
+        if counts_untouched_memory() {
+            let low = (p as usize - OPENED_AHEAD & !(page() - 1)).max(self.above_guard() as usize);
+            commit(low as *mut u8, self.top as usize - low);
+        }
+        true
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn open_where_it_stops(&self, sp: *mut u8) -> *mut u8 {
+        let lowest = sp.wrapping_sub(crate::platform::BELOW_THE_STACK_POINTER).max(self.above_guard());
+        self.open_down_to(lowest);
+        lowest
     }
 
     pub(crate) fn guard_holds(&self, p: *const u8) -> bool {
@@ -175,6 +201,14 @@ impl Stack {
     pub fn holds(&self, p: *const u8) -> bool {
         let low = self.top as usize - self.size;
         (low..self.top as usize).contains(&(p as usize))
+    }
+}
+
+pub(crate) fn open_what_runs_with_signals_held() {
+    let here = 0u8;
+    if let Some(stack) = crate::sched::running_stack().filter(|_| counts_untouched_memory()) {
+        let lowest = (&raw const here as usize - USED_WITH_SIGNALS_HELD).max(stack.above_guard() as usize);
+        stack.open_down_to(lowest as *mut u8);
     }
 }
 
@@ -474,4 +508,22 @@ unsafe extern "C" fn gort_goroutine_start() {
         "brk #0",
         ".cfi_endproc",
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_stop_beside_the_guard_page_is_read_from_above_it() {
+        let s = Stack::new();
+        let above = s.above_guard() as usize;
+        for sp in (above - page()..above + 1024).step_by(8) {
+            let lowest = s.open_where_it_stops(sp as *mut u8);
+            assert_eq!(lowest as usize, (sp - crate::platform::BELOW_THE_STACK_POINTER).max(above));
+            unsafe { lowest.write_volatile(1) };
+        }
+        s.release(s.above_guard());
+    }
 }
