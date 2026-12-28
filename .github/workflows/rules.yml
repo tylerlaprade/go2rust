@@ -10,6 +10,8 @@ on:
       - "order/**"
       - "rt/**"
       - "tools/rules_*.sh"
+      - "tools/refactored_rust.py"
+      - "tools/testdata/refactored/**"
       - "tools/positions/**"
       - "tools/testdata/positions/**"
       - "tools/testdata/floats/**"
@@ -33,6 +35,8 @@ on:
       - "order/**"
       - "rt/**"
       - "tools/rules_*.sh"
+      - "tools/refactored_rust.py"
+      - "tools/testdata/refactored/**"
       - "tools/positions/**"
       - "tools/testdata/positions/**"
       - "tools/testdata/floats/**"
@@ -134,6 +138,9 @@ jobs:
           path: ${{ runner.temp }}/translated
       - name: The Rust for every system builds and runs on Linux
         run: tools/rules_cross.sh run "$RUNNER_TEMP/translated"
+      - name: A program builds as it stops using the runtime, one package at a time
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: python3 tools/refactored_rust.py
 
   windows:
     needs: translate
@@ -166,6 +173,9 @@ jobs:
       - name: Run the programs translated on Linux
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: tools/rules_cross.sh run "$RUNNER_TEMP/translated-on-linux"
+      - name: A program builds as it stops using the runtime, one package at a time
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: python3 tools/refactored_rust.py
       - name: Translator tests
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: go test -timeout 20m ./cmd/go2rust ./rules ./facts ./order

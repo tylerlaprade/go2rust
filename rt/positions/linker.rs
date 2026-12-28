@@ -87,7 +87,7 @@ pub struct Link {
     arch: Architecture,
     command: PathBuf,
     args: Vec<OsString>,
-    strip: bool,
+    strip: Vec<OsString>,
     pub output: PathBuf,
 }
 
@@ -119,11 +119,12 @@ impl Link {
             .position(|s| s == REQUIRED)
             .ok_or("missing go2rust linker arguments")?;
         args.remove(marker);
-        let given = args.len();
-        if matches!(target, Target::Linux) {
-            args.retain(|a| a != "--strip-all" && a != "-s");
-        }
-        let strip = args.len() < given;
+        let strip = match target {
+            Target::Linux => args.extract_if(.., |a| a == "--strip-all" || a == "-s").collect(),
+            Target::Darwin => vec![],
+            #[cfg(windows)]
+            Target::Windows => vec![],
+        };
         let output = args
             .windows(2)
             .find(|p| p[0] == "-o")
@@ -203,6 +204,19 @@ impl Link {
         run(cmd.arg(path))
     }
 
+    pub fn link_without_positions(&self) -> Result<()> {
+        let mut cmd = Command::new(&self.command);
+        cmd.args(&self.args).args(&self.strip);
+        match self.target {
+            Target::Darwin | Target::Linux => {}
+            #[cfg(windows)]
+            Target::Windows => {
+                cmd.arg("/ALTERNATENAME:go2rust_missing_position_table=__ImageBase");
+            }
+        }
+        run(&mut cmd)
+    }
+
     pub fn can_fill(&self) -> bool {
         match self.target {
             Target::Darwin => cfg!(target_os = "macos"),
@@ -226,7 +240,7 @@ impl Link {
     }
 
     pub fn strip(&self) -> Result<()> {
-        if self.strip {
+        if !self.strip.is_empty() {
             fs::write(&self.output, strip::loaded(fs::read(&self.output)?)?)?;
         }
         Ok(())
