@@ -95,8 +95,6 @@ unsafe impl Send for World {}
 
 pub static WORLD: Mutex<World> = Mutex::new(World { waiting: None, ready: VecDeque::new(), timers: BinaryHeap::new(), workers: 0, starting: 0, idle: 0, taken: 0, shared: Vec::new(), watching: false, monitored: false, last_id: crate::lines::MAIN, spare: Vec::new(), wanted_of_the_monitor: 0 });
 
-/// The most workers the monitor starts, as gc limits a program's threads.
-const MAX_WORKERS: usize = 10_000;
 /// How long every worker must hold one goroutine, with others ready,
 /// before the monitor starts another worker.
 const SLICE: Duration = Duration::from_millis(10);
@@ -1072,7 +1070,7 @@ fn monitor() {
         held = match held {
             Some((since, collected, p)) if stalled && p == Progress::of(&g) => {
                 let ran = (now - since).saturating_sub(crate::gc::collecting() - collected);
-                if ran >= SLICE && g.workers < MAX_WORKERS {
+                if ran >= SLICE && crate::native::runtime_debug::may_start_a_thread() {
                     start_worker(&mut g);
                     None
                 } else {
