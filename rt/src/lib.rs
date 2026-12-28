@@ -74,7 +74,11 @@ pub fn run_main(init: fn(), main: fn()) -> ! {
     sched::run_main(move || {
         lines::set_main();
         let ended = match sched::locked_by_the_runtime(|| panic::run_goroutine(init)) {
-            panic::Ended::Returned => panic::run_goroutine(main),
+            panic::Ended::Returned => {
+                #[cfg(windows)]
+                sched::let_other_threads_call_back();
+                panic::run_goroutine(main)
+            }
             panic::Ended::Goexit => panic::Ended::Goexit,
         };
         match ended {

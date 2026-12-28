@@ -206,8 +206,7 @@ Cargo reads `.cargo/config.toml` when you run it from the generated crate
 directory. If you build from another directory or set `RUSTFLAGS`, add
 `-C target-feature=+crt-static` to your Windows Rust flags.
 
-Windows support is experimental. A call to `syscall.NewCallback` or
-`syscall.NewCallbackCDecl` panics.
+Windows support is experimental.
 
 ### Supported targets
 

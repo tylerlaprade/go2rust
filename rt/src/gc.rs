@@ -454,7 +454,7 @@ fn start_helpers() {
     unsafe { GC_start_mark_threads() }
 }
 
-fn register_threads() {
+pub(crate) fn register_threads() {
     static REGISTERED: std::sync::Once = std::sync::Once::new();
     REGISTERED.call_once(|| {
         HELPERS.store(STARTED, Ordering::Relaxed);
@@ -767,9 +767,7 @@ pub use crate::platform::Thread;
 /// collector scans may hold the function but this.
 static STARTING: std::sync::Mutex<Vec<usize>> = std::sync::Mutex::new(Vec::new());
 
-pub(crate) extern "C" fn start(arg: *mut c_void) -> *mut c_void {
-    #[cfg(unix)]
-    crate::platform::start_with_the_mask_at_start();
+fn register_this_thread() {
     unsafe {
         let mut sb = StackBase { mem_base: std::ptr::null_mut() };
         if GC_get_stack_base(&mut sb) != 0 {
@@ -788,6 +786,33 @@ pub(crate) extern "C" fn start(arg: *mut c_void) -> *mut c_void {
     }
     crate::platform::after_thread_locals_drop(end);
     THREAD_LOCALS.with(|r| r.set(root_thread_locals()));
+}
+
+#[cfg(windows)]
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum RunsGo {
+    Always,
+    WhenCalledBack,
+}
+
+#[cfg(windows)]
+this_thread! {
+    static RUNS_GO: std::cell::Cell<RunsGo> = const { std::cell::Cell::new(RunsGo::Always) };
+}
+
+#[cfg(windows)]
+pub(crate) fn runs_go_on_this_thread() -> RunsGo {
+    if !crate::platform::is_registered() {
+        register_this_thread();
+        RUNS_GO.set(RunsGo::WhenCalledBack);
+    }
+    RUNS_GO.get()
+}
+
+pub(crate) extern "C" fn start(arg: *mut c_void) -> *mut c_void {
+    #[cfg(unix)]
+    crate::platform::start_with_the_mask_at_start();
+    register_this_thread();
     let f = if arg.is_null() { Box::new(Box::new(run_finalizers) as Box<dyn FnOnce() + Send>) } else { started(arg) };
     // A panic must not unwind into C. The runtime reports a goroutine's
     // panic before it gets here.

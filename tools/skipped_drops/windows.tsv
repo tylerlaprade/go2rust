@@ -14,6 +14,11 @@ native::runtime::choose_the_workers_at_start	std::sync::MutexGuard<'_, bool>	is 
 native::runtime::fatal	std::string::String	is made only as the program ends
 native::runtime::follow_the_processors	std::sync::MutexGuard<'_, bool>	is held only while the numbers of processors are read and stored, where nothing panics
 native::runtime_debug::check_max_threads	std::string::String	is made only as the program ends
+native::syscall_windows::<impl at src/native/syscall_windows.rs>::call	std::vec::Vec<iface::Iface>	the callback's arguments or result, which the collector frees
+native::syscall_windows::called_back	std::sync::MutexGuard<'_, std::vec::Vec<native::syscall_windows::Callback>>	is held only while one entry is copied, where nothing panics
+native::syscall_windows::compileCallback	std::sync::MutexGuard<'_, std::vec::Vec<native::syscall_windows::Callback>>	is held only while the list is searched and added to, which runs no Go code
+native::syscall_windows::fits_in_registers	std::string::String	text, which the collector frees
+native::syscall_windows::refuse	std::string::String	text, which the collector frees
 panic::exception_outside_the_program	std::string::String	is made only as the program ends
 platform::windows::<impl at src/platform/windows.rs>::detach	platform::windows::Thread	is closed at once, with nothing called before
 platform::windows::<impl at src/platform/windows.rs>::join	platform::windows::Thread	is held only across a system call
@@ -40,6 +45,7 @@ sched::monitor	std::option::Option<(std::time::Instant, std::time::Duration, sch
 sched::monitor	std::sync::MutexGuard<'_, sched::World>	belongs to a thread that runs no Go code
 sched::monitor	std::vec::Vec<(usize, u64)>	belongs to a thread that runs no Go code
 sched::monitor	std::vec::Vec<*mut sched::G>	belongs to a thread that runs no Go code
+sched::run_on_a_thread_of_the_system	impl FnOnce() + Send + 'static	two addresses, and it moves into the goroutine before Go code runs
 stack::<impl at src/stack.rs>::new	*const stack::Context	is held only while its stack is prepared, and a failure there ends the program
 stack::<impl at src/stack.rs>::new	impl FnOnce(usize) + 'static	moves into the context before anything can panic
 stack::<impl at src/stack.rs>::new	std::sync::MutexGuard<'_, stack::Pool>	is held only while the slot's limit is read, which runs no Go code
