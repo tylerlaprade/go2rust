@@ -6,6 +6,7 @@
 //! meets them. Go code passes program counters back to the runtime
 //! (CallersFrames, FuncForPC) and does no more with them.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 #[cfg(go_debug)]
 mod debug;
@@ -58,26 +59,40 @@ struct Sources {
     locations: Vec<Option<GoFrame>>,
 }
 
+fn looking_up<R>(f: impl FnOnce() -> R) -> R {
+    struct Restore(&'static Cell<bool>, bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            self.0.set(self.1);
+        }
+    }
+    let looks_up = &crate::sched::local().looks_up_positions;
+    let _restore = Restore(looks_up, looks_up.replace(true));
+    f()
+}
+
 fn sources() -> &'static Sources {
     static SOURCES: OnceLock<Sources> = OnceLock::new();
-    SOURCES.get_or_init(|| {
-        let mut files = HashMap::new();
-        let mut changed = Vec::new();
+    SOURCES.get_or_init(|| looking_up(read_sources))
+}
+
+fn read_sources() -> Sources {
+    let mut files = HashMap::new();
+    let mut changed = Vec::new();
+    #[cfg(not(go_debug))]
+    let mut locations = vec![None];
+    for (rust, t) in source::tables(crate::platform::go_lines()) {
         #[cfg(not(go_debug))]
-        let mut locations = vec![None];
-        for (rust, t) in source::tables(crate::platform::go_lines()) {
-            #[cfg(not(go_debug))]
-            locations.extend(t.runs.iter().map(|r| {
-                debug_assert!(r.rust_line > 0);
-                go_frame(&t, r)
-            }));
-            if !t.current {
-                changed.push(rust);
-            }
-            files.insert(rust, t);
+        locations.extend(t.runs.iter().map(|r| {
+            debug_assert!(r.rust_line > 0);
+            go_frame(&t, r)
+        }));
+        if !t.current {
+            changed.push(rust);
         }
-        Sources { files, changed, #[cfg(not(go_debug))] locations }
-    })
+        files.insert(rust, t);
+    }
+    Sources { files, changed, #[cfg(not(go_debug))] locations }
 }
 
 /// One Go frame: the function, its file, and the line in it.
@@ -110,7 +125,7 @@ struct Native {
 }
 
 pub fn stack() -> Vec<GoFrame> {
-    frames(&walk::collect())
+    looking_up(|| frames(&walk::collect()))
 }
 
 fn unavailable() -> Vec<GoFrame> {
@@ -363,13 +378,15 @@ fn pcs() -> &'static Mutex<Pcs> {
 /// The program counter of a frame: a return address, in the middle of
 /// the frame's room.
 pub fn pc_of(f: GoFrame) -> usize {
-    let mut p = pcs().lock().unwrap_or_else(|e| e.into_inner());
-    let n = p.frames.len();
-    let i = *p.index.entry(f).or_insert(n);
-    if i == n {
-        p.frames.push(f);
-    }
-    PC_BASE + i * PC_STRIDE + PC_STRIDE / 2
+    looking_up(|| {
+        let mut p = pcs().lock().unwrap_or_else(|e| e.into_inner());
+        let n = p.frames.len();
+        let i = *p.index.entry(f).or_insert(n);
+        if i == n {
+            p.frames.push(f);
+        }
+        PC_BASE + i * PC_STRIDE + PC_STRIDE / 2
+    })
 }
 
 /// The frame a program counter stands for.
@@ -377,8 +394,7 @@ pub fn frame_of(pc: usize) -> Option<GoFrame> {
     if pc < PC_BASE {
         return None;
     }
-    let p = pcs().lock().unwrap_or_else(|e| e.into_inner());
-    p.frames.get((pc - PC_BASE) / PC_STRIDE).copied()
+    looking_up(|| pcs().lock().unwrap_or_else(|e| e.into_inner()).frames.get((pc - PC_BASE) / PC_STRIDE).copied())
 }
 
 /// The entry frame of the Go function a Rust function item is, by the

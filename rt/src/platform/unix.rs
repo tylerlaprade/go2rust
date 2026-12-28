@@ -274,6 +274,10 @@ impl Drop for FaultStack {
     }
 }
 
+pub(crate) fn exit_at_once(code: i32) -> ! {
+    unsafe { libc::_exit(code) }
+}
+
 struct Fault {
     signal: i32,
     before: std::sync::OnceLock<libc::sigaction>,
@@ -362,7 +366,7 @@ fn crash_from_a_signal(fault: &crate::panic::Fault) -> ! {
     }
     let left = to.len();
     crate::print::write_fd(2, &text[..text.len() - left]);
-    unsafe { libc::_exit(2) }
+    exit_at_once(2)
 }
 
 extern "C" fn faulted(signal: i32, info: *mut libc::siginfo_t, interrupted: *mut c_void) {
@@ -375,7 +379,7 @@ extern "C" fn faulted(signal: i32, info: *mut libc::siginfo_t, interrupted: *mut
     if let Some(stack) = overflowed(unsafe { &*info }, interrupted) {
         crate::panic::start_crash();
         stack.print_overflow();
-        unsafe { libc::_exit(2) };
+        exit_at_once(2);
     }
     if opens_more_of_its_stack(unsafe { &*info }, interrupted) {
         return;
@@ -454,6 +458,7 @@ impl Interrupted {
 }
 
 extern "C-unwind" fn after_a_fault(interrupted: &mut Interrupted) -> ! {
+    crate::panic::end_if_in_a_lookup(interrupted.fault);
     if !can_be_unwound(interrupted.after_pc) {
         interrupted.go_on_from_the_caller();
     }
