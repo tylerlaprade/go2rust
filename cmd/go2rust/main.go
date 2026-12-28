@@ -488,6 +488,9 @@ func (t *translator) implementation(p *packages.Package, inAssembly assembly, fr
 	if behind != "" {
 		return linkname + name + " " + behind
 	}
+	if inAssembly.onlyCallsC(fd) {
+		return rules.CallOfC
+	}
 	return ""
 }
 

@@ -42,7 +42,7 @@ func functionsLackingABody(pkgs []*packages.Package, rt string) (map[*packages.P
 			}
 			for fd := range functionsDeclaredOnly(f) {
 				name := fd.Name.Name
-				if inAssembly.functions["·"+name] && inAssembly.goFunctionBehind(name, p.PkgPath) == "" && !runtimeHas(rt, p.PkgPath, name) {
+				if inAssembly.functions["·"+name] && inAssembly.goFunctionBehind(name, p.PkgPath) == "" && !inAssembly.onlyCallsC(fd) && !runtimeHas(rt, p.PkgPath, name) {
 					lacking[p] = append(lacking[p], name)
 				}
 			}

@@ -52,7 +52,7 @@ pub use go::{describe, describe_comparable, describe_instance, describe_interfac
 pub use print::Printable;
 pub use iface::{Field, GoHash, Iface, Kind, Method, NonEmpty, Receiver, Type, Val};
 pub use map::{Map, MapIter, StrIter};
-pub use native::internal_abi::trampoline;
+pub use native::internal_abi::{float_from_c, trampoline};
 pub use mem::{Gc, Ptr, UPtr, Zero};
 pub use num::{GoInt, C128, C64};
 pub use panic::{Defers, RangeDefers, RangeState};

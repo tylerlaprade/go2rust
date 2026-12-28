@@ -15,6 +15,10 @@ pub fn trampoline(f: *const u8) {
     TRAMPOLINE_TO.set(f as usize);
 }
 
+pub fn float_from_c(Uintptr(function): Uintptr, Uintptr(first): Uintptr, Uintptr(second): Uintptr) -> f64 {
+    unsafe { std::mem::transmute::<usize, unsafe extern "C-unwind" fn(usize, usize) -> f64>(function)(first, second) }
+}
+
 /// A function's entry: here its code word, which stands for its code
 /// (crate::func). reflect asks for its two stubs' (makeFuncStub,
 /// methodValueCall) to start the function objects it makes; the runtime

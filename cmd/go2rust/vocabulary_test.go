@@ -148,6 +148,7 @@ var runtimeNamesByGo = []struct{ names, source string }{
 	{"Parts::fields_of", `import "sync"; type lock sync.Mutex; var x any = &lock{}`},
 	{"native::", `func now() int`},
 	{"trampoline", "\n//go:cgo_import_dynamic libc_open open \"/usr/lib/libSystem.B.dylib\"\nfunc libc_open_trampoline()"},
+	{"float_from_c", "\n//go2rust:call-of-c\nfunc call(fn, a, b uintptr) float64"},
 	{"abi::typelinks type_links!", `var x any = []int{1}`},
 	{"type_lists!", `func f[T any]() any { return []T{} }; var x = f[int]()`},
 	{"prelude lines line_tables! run_main godebug::defaults_of_go", `func main() {}`},

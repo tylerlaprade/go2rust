@@ -473,8 +473,11 @@ func (e *Emitter) nativeFunc(d *ast.FuncDecl) string {
 	if body := trampolineBody(d); body != "" {
 		return fmt.Sprintf("%s {\n%s}\n\n", head, body)
 	}
-	if d.Doc != nil && slices.ContainsFunc(d.Doc.List, func(c *ast.Comment) bool { return c.Text == WithoutABody }) {
+	if hasDirective(d, WithoutABody) {
 		return fmt.Sprintf("%s {\n    unreachable!(%q)\n}\n\n", head, e.pkg.Path()+"."+d.Name.Name+" has no Go body")
+	}
+	if hasDirective(d, CallOfC) {
+		return fmt.Sprintf("%s {\n    gort::float_from_c(%s)\n}\n\n", head, strings.Join(args, ", "))
 	}
 	if native := runtimeFunction(d); native != "" {
 		return fmt.Sprintf("%s {\n    gort::native::%s(%s)\n}\n\n", head, native, strings.Join(args, ", "))
@@ -488,7 +491,12 @@ func (e *Emitter) nativeFunc(d *ast.FuncDecl) string {
 const (
 	RuntimeFunction = "//go2rust:runtime "
 	WithoutABody    = "//go2rust:without-a-body"
+	CallOfC         = "//go2rust:call-of-c"
 )
+
+func hasDirective(d *ast.FuncDecl, text string) bool {
+	return d.Doc != nil && slices.ContainsFunc(d.Doc.List, func(c *ast.Comment) bool { return c.Text == text })
+}
 
 func runtimeFunction(d *ast.FuncDecl) string {
 	if d.Doc == nil {

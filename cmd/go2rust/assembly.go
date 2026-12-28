@@ -20,6 +20,7 @@ type assembly struct {
 	functions map[string]bool
 	jumps     map[string]string
 	addresses map[string]string
+	callsOfC  map[string][]string
 }
 
 var (
@@ -27,12 +28,13 @@ var (
 	functionStart    = regexp.MustCompile(`^TEXT\s+([^\s(]+)\(SB\)`)
 	jumpAway         = regexp.MustCompile(`^(?:JMP|B)\s+([^\s(]+)\(SB\)$`)
 	addressOf        = regexp.MustCompile(`^DATA\s+·([^\s(<]+)\(SB\)/8,\s*\$([^\s(]+)\(SB\)$`)
+	callOfC          = regexp.MustCompile(`^MOVD (\w+)\+0\(FP\), R2\nMOVD (\w+)\+8\(FP\), R0\nMOVD (\w+)\+16\(FP\), R1\nCALL R2\nFMOVD F0, (\w+)\+24\(FP\)\nRET$`)
 	notAnInstruction = regexp.MustCompile(`^(?:DATA|GLOBL|#include)\b`)
 )
 
 func readAssembly(text string) assembly {
 	bodies := map[string][]string{}
-	a := assembly{functions: map[string]bool{}, jumps: map[string]string{}, addresses: map[string]string{}}
+	a := assembly{functions: map[string]bool{}, jumps: map[string]string{}, addresses: map[string]string{}, callsOfC: map[string][]string{}}
 	function := ""
 	for line := range strings.Lines(assemblyComment.ReplaceAllString(text, "")) {
 		line = strings.TrimSpace(line)
@@ -43,15 +45,15 @@ func readAssembly(text string) assembly {
 		} else if held := addressOf.FindStringSubmatch(line); held != nil {
 			a.addresses[held[1]] = held[2]
 		} else if line != "" && !notAnInstruction.MatchString(line) {
-			bodies[function] = append(bodies[function], line)
+			bodies[function] = append(bodies[function], strings.Join(strings.Fields(line), " "))
 		}
 	}
 	for function, body := range bodies {
-		if len(body) != 1 {
-			continue
-		}
-		if to := jumpAway.FindStringSubmatch(body[0]); to != nil {
+		text := strings.Join(body, "\n")
+		if to := jumpAway.FindStringSubmatch(text); to != nil {
 			a.jumps[function] = to[1]
+		} else if operands := callOfC.FindStringSubmatch(text); operands != nil {
+			a.callsOfC[function] = operands[1:]
 		}
 	}
 	return a
@@ -67,6 +69,39 @@ func (a assembly) goFunctionBehind(function, pkgPath string) string {
 		return pkgPath + symbol
 	}
 	return symbol
+}
+
+func (a assembly) onlyCallsC(fd *ast.FuncDecl) bool {
+	operands, calls := a.callsOfC["·"+fd.Name.Name]
+	if !calls || fd.Type.TypeParams != nil || fd.Type.Results == nil {
+		return false
+	}
+	var declared []string
+	for _, field := range fd.Type.Params.List {
+		if !isNamed(field.Type, "uintptr") {
+			return false
+		}
+		for _, name := range field.Names {
+			declared = append(declared, name.Name)
+		}
+	}
+	for _, field := range fd.Type.Results.List {
+		if !isNamed(field.Type, "float64") {
+			return false
+		}
+		if len(field.Names) == 0 {
+			declared = append(declared, "ret")
+		}
+		for _, name := range field.Names {
+			declared = append(declared, name.Name)
+		}
+	}
+	return slices.Equal(declared, operands)
+}
+
+func isNamed(e ast.Expr, name string) bool {
+	id, ok := e.(*ast.Ident)
+	return ok && id.Name == name
 }
 
 func assemblyOf(p *packages.Package) (assembly, error) {
