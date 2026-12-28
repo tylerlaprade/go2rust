@@ -10886,6 +10886,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/reflect_methods_of_runtime_interfaces"
 }
 
+@test "XFAIL: reflect_names_only_error_among_interfaces_without_a_package" {
+    run_xfail_test "tests/XFAIL/reflect_names_only_error_among_interfaces_without_a_package"
+}
+
 @test "XFAIL: reflect_select_and_channels" {
     run_xfail_test "tests/XFAIL/reflect_select_and_channels"
 }
