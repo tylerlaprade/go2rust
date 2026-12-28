@@ -1,0 +1,11 @@
+[package]
+name = "iterators_that_panic_after_a_return"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "iterators_that_panic_after_a_return"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

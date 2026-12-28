@@ -322,22 +322,70 @@ func (e *Emitter) funcBody(fn *facts.Func, body *ast.BlockStmt) string {
 	for _, r := range fn.Results {
 		b.WriteString(e.declareVar(r, e.zeroValue(r.Type())))
 	}
+	if fn.HasDefer && e.returnsFromRange(fn) {
+		b.WriteString(e.declareUnnamedResults(fn))
+	}
 	stmts := e.blockBody(body)
 	if !fn.HasDefer {
 		return b.String() + stmts + e.fallOffEnd(fn)
 	}
-	if fn.Results == nil {
-		b.WriteString(e.declareUnnamedResults(fn))
-	}
 	// The defer scope runs the deferred calls when the function
 	// returns: where Go's do, at the body's end.
-	b.WriteString(posMark(body.Rbrace) + "defer_scope(|defers| {\n")
-	b.WriteString(stmts)
-	b.WriteString("});\n")
-	if fn.Sig.Results().Len() > 0 {
-		b.WriteString(e.resultsValue(fn) + "\n")
-	}
+	scope, end := e.deferScope(fn)
+	b.WriteString(posMark(body.Rbrace) + scope + "|defers| {\n" + stmts + e.fallOffEnd(fn) + "})" + end + "\n")
 	return b.String()
+}
+
+// deferScope opens the defer scope of a function, and says what follows
+// it. A deferred call can read and change a shared named result, so the
+// scope is given it to hold what the body returns. A plain one is the
+// body's alone: its value counts when a panic ended the body.
+func (e *Emitter) deferScope(fn *facts.Func) (scope, end string) {
+	if e.returnsFromRange(fn) {
+		return "defer_returning(" + tuple(e.resultVars(fn)) + ", ", ""
+	}
+	if fn.Results == nil {
+		return "defer_scope(", ""
+	}
+	vars := make([]string, len(fn.Results))
+	plain := 0
+	for i, r := range fn.Results {
+		vars[i] = e.varName(r)
+		if e.facts.ShapeOf(r) != facts.Shared {
+			vars[i] = "()"
+			plain++
+		}
+	}
+	results := tuple(vars)
+	switch plain {
+	case 0:
+		return "defer_returning(" + results + ", ", ""
+	case len(vars):
+		results = "()"
+	}
+	return "try_defer_returning(" + results + ", ", ".unwrap_or(" + e.namedResultsValue(fn) + ")"
+}
+
+// returnsFromRange reports a function whose results have no names, with a
+// return in the body of a range over a function: the iterator can panic
+// after that return, and Go keeps the values it left.
+func (e *Emitter) returnsFromRange(fn *facts.Func) bool {
+	if fn.Results != nil || fn.Sig.Results().Len() == 0 {
+		return false
+	}
+	for n, body := range e.facts.Funcs {
+		if _, ok := n.(*ast.RangeStmt); ok && body.HasReturn && body.Sig == fn.Sig {
+			return true
+		}
+	}
+	return false
+}
+
+func tuple(vs []string) string {
+	if len(vs) == 1 {
+		return vs[0]
+	}
+	return "(" + strings.Join(vs, ", ") + ")"
 }
 
 func (e *Emitter) frameID(n ast.Node) string {
@@ -401,9 +449,9 @@ func (e *Emitter) fallOffEnd(fn *facts.Func) string {
 	return ""
 }
 
-// resultVars names the result variables of a function with a defer or a
-// return in a range over a function: its named results, or one variable
-// per result when they are unnamed.
+// resultVars names the result variables of a function with a return in a
+// range over a function: its named results, or one variable per result
+// when they are unnamed.
 func (e *Emitter) resultVars(fn *facts.Func) []string {
 	var rs []string
 	for i := 0; i < fn.Sig.Results().Len(); i++ {

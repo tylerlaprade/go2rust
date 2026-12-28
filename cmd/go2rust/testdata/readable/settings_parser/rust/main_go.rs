@@ -64,7 +64,7 @@ pub(crate) fn init_defaults_() {
 pub fn parse(mut text: GoString) -> (Settings, error) {
     let settings: Ptr<Settings> = Ptr::new_zero();
     let err: Ptr<error> = Ptr::new_zero();
-    defer_scope(|defers| {
+    defer_returning((settings, err), |defers| {
         settings.store(defaults().load());
         let line: Ptr<isize> = Ptr::new_zero();
         {
@@ -90,22 +90,18 @@ pub fn parse(mut text: GoString) -> (Settings, error) {
             let (mut key, mut value, mut found): (GoString, GoString, bool) =
                 strings::Cut(raw, GoString::lit("="));
             if !found {
-                err.store(errNoValue().load());
-                return;
+                return (settings.load(), errNoValue().load());
             }
             {
                 let mut err__: error =
                     Settings::set(settings, strings::TrimSpace(key), strings::TrimSpace(value));
                 if !err__.is_nil() {
-                    err.store(err__);
-                    return;
+                    return (settings.load(), err__);
                 }
             }
         }
-        err.store(<error as Zero>::zero());
-        return;
-    });
-    (settings.load(), err.load())
+        return (settings.load(), <error as Zero>::zero());
+    })
 }
 
 impl Settings {

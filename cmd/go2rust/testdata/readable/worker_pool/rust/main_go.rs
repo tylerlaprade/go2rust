@@ -110,8 +110,6 @@ pub fn run(
     mut inputs: gort::Slice<isize>,
     mut workers: isize,
 ) -> (gort::Slice<Result>, Ptr<Stats>) {
-    let result0_ = Ptr::<gort::Slice<Result>>::new_zero();
-    let result1_ = Ptr::<Ptr<Stats>>::new_zero();
     defer_scope(|defers| {
         let (mut ctx, mut cancel): (context::Context, context::CancelFunc) =
             context::WithTimeout(context::Background(), time::Minute);
@@ -175,11 +173,8 @@ pub fn run(
                 set!(ordered[result.Job.ID] = result);
             }
         }
-        result0_.store(ordered);
-        result1_.store(stats);
-        return;
-    });
-    (result0_.load(), result1_.load())
+        return (ordered, stats);
+    })
 }
 
 pub fn main_go() {

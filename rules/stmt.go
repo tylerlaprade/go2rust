@@ -615,12 +615,6 @@ func (e *Emitter) returnStmt(s *ast.ReturnStmt) string {
 		return e.rangeReturn(s)
 	}
 	results := fn.Sig.Results()
-	if fn.HasDefer {
-		// Results are variables; return assigns them and leaves the
-		// defer scope, which then runs the deferred calls.
-		vars := e.resultVars(fn)
-		return e.resultValues(s, results, vars) + "return;\n"
-	}
 	if len(s.Results) == 0 {
 		if fn.Results != nil {
 			return "return " + e.namedResultsValue(fn) + ";\n"
@@ -717,7 +711,7 @@ func (e *Emitter) resultValues(s *ast.ReturnStmt, results *types.Tuple, vars []s
 	return b.String()
 }
 
-// storeResult assigns result i of a function with a defer: its named
+// storeResult assigns result i of the function a range is in: its named
 // result variable (one named _ too), or the variable that stands for an
 // unnamed result.
 func (e *Emitter) storeResult(i int, name, value string) string {
