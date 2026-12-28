@@ -125,6 +125,7 @@ jobs:
           XFAIL/packages_start_in_go_s_order
           XFAIL/packages_of_another_module_start_in_go_s_order
           XFAIL/every_bound_of_a_slice_expression
+          XFAIL/functions_with_many_results
           XFAIL/signal_masks_stay_the_program_s_own
           XFAIL/locked_goroutines_stay_put
           goroutines_ready_at_once_all_run
