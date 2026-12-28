@@ -11014,6 +11014,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/synctest_bubbles"
 }
 
+@test "XFAIL: system_calls_return_whole_results" {
+    run_xfail_test "tests/XFAIL/system_calls_return_whole_results"
+}
+
 @test "XFAIL: tcp_echo_deadlines_and_pipes" {
     run_xfail_test "tests/XFAIL/tcp_echo_deadlines_and_pipes"
 }
