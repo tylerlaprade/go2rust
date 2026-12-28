@@ -385,7 +385,7 @@ func (e *Emitter) elements(x *ast.CompositeLit, elem types.Type, n int64) ([]str
 		val := element(v, elem)
 		if !inOrder && !isSimple(val) {
 			t := e.fresh("e")
-			pre = append(pre, fmt.Sprintf("let %s = %s;", t, val))
+			pre = append(pre, fmt.Sprintf("let %s = %s;", t, bare(val)))
 			val = t
 		}
 		byIndex[next] = listItem(el, val)

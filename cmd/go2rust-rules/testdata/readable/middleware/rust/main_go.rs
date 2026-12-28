@@ -109,11 +109,9 @@ pub fn sequence(mut start: isize) -> gort::Func<dyn Fn() -> isize + Send + Sync>
     let next: Ptr<isize> = Ptr::new(start);
     return gort::func!(move || -> isize {
         defer_scope(|defers| {
-            {
-                defers.push(concat!(module_path!(), ":1590"), move || {
-                    set!(next += 1);
-                });
-            }
+            defers.push(concat!(module_path!(), ":1590"), move || {
+                set!(next += 1);
+            });
             return next.load();
         })
     });
@@ -127,7 +125,7 @@ pub struct Greeter {
 
 impl Greeter {
     pub fn Greet(mut self, mut req: Request) -> (GoString, error) {
-        return ((self.greeting + GoString::lit(", ")) + req.User, nil());
+        return (self.greeting + GoString::lit(", ") + req.User, nil());
     }
 }
 
@@ -145,12 +143,12 @@ pub fn main_go() {
         router,
         GoString::lit("/hello"),
         Handler({
-            let r_ = Greeter {
+            let r1 = Greeter {
                 greeting: GoString::lit("Hello"),
             };
             gort::method_value!(
-                r_,
-                move |a0_: Request| -> (GoString, error) { Greeter::Greet(r_, a0_) },
+                r1,
+                move |a0_: Request| -> (GoString, error) { Greeter::Greet(r1, a0_) },
                 "(main.Greeter).Greet"
             )
         }),
