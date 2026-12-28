@@ -573,6 +573,15 @@ func (e *Emitter) convert(x ast.Expr, target types.Type) string {
 	return e.convertValue(v, src, target)
 }
 
+// given is convert where the Rust around it has the target's type, so that
+// nil need not name it.
+func (e *Emitter) given(x ast.Expr, target types.Type) string {
+	if isNilExpr(e, x) {
+		return "nil()"
+	}
+	return e.convert(x, target)
+}
+
 // convertValue converts an already-computed value from src to target.
 func (e *Emitter) convertValue(v string, src, target types.Type) string {
 	if target == nil || src == nil {

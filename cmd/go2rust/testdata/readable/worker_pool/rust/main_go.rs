@@ -67,7 +67,7 @@ pub fn halve(mut n: isize) -> (isize, error) {
             ),
         );
     }
-    return (go_div(n, 2isize), <error as Zero>::zero());
+    return (go_div(n, 2isize), nil());
 }
 
 /// worker halves inputs until jobs is closed or ctx is done.

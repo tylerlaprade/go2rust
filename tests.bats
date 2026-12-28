@@ -10474,6 +10474,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/nil_guarded_slice_element_field"
 }
 
+@test "XFAIL: nil_in_every_place" {
+    run_xfail_test "tests/XFAIL/nil_in_every_place"
+}
+
 @test "XFAIL: nil_list_len" {
     run_xfail_test "tests/XFAIL/nil_list_len"
 }

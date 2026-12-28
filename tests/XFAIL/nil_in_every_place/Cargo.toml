@@ -1,0 +1,23 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/go2rust_stdlib_stubs",
+    "vendor/nil_in_every_place_hides",
+]
+
+[package]
+name = "nil_in_every_place"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "nil_in_every_place"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
+nil_in_every_place_hides = { path = "vendor/nil_in_every_place_hides" }

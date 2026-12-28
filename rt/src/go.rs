@@ -2094,10 +2094,15 @@ macro_rules! go_newtype {
 }
 
 /// Everything translated code names unqualified.
+/// Go's nil, of the type the Rust around it has.
+#[inline(always)]
+pub fn nil<T: Zero>() -> T {
+    T::zero()
+}
+
 pub mod prelude {
     pub use super::{
-        defer_scope, go_convert, go_div, go_float_to_int, go_index, go_max, go_min, go_print, go_rem, go_shl, go_shr, select, error, go_neg, GoBytes, GoEq, GoInteger, GoNeg, GoNum, GoNumber, GoNumeric, GoOrdered, GoRunes, GoType, GoUnder, GoValue, Variadic,
-    };
+        defer_scope, go_convert, go_div, go_float_to_int, go_index, go_max, go_min, go_print, go_rem, go_shl, go_shr, nil, select, error, go_neg, GoBytes, GoEq, GoInteger, GoNeg, GoNum, GoNumber, GoNumeric, GoOrdered, GoRunes, GoType, GoUnder, GoValue, Variadic,     };
     pub use super::GoInterface;
     pub use crate::chan::{Chan, RecvChan, SendChan};
     pub use crate::func::go_spawn;

@@ -152,7 +152,7 @@ impl Store {
         }
         // Nothing changes until the whole quantity is known to be there.
         set!(line.Quantity -= quantity);
-        return <error as Zero>::zero();
+        return nil();
     }
 }
 
@@ -178,7 +178,7 @@ impl Store {
 impl Store {
     #[inline]
     pub fn Low(mut s: Ptr<Store>) -> gort::Slice<GoString> {
-        let mut skus: gort::Slice<GoString> = <gort::Slice<GoString> as Zero>::zero();
+        let mut skus: gort::Slice<GoString> = nil();
         for (_, mut line) in Store::Lines(s).range() {
             if line.Quantity < get!(s.lowAt) {
                 skus = skus.append(&[line.Item.SKU]);

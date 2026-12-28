@@ -130,7 +130,7 @@ impl Binary {
 }
 
 pub fn tokenize(mut input: GoString) -> gort::Slice<Token> {
-    let mut tokens: gort::Slice<Token> = <gort::Slice<Token> as Zero>::zero();
+    let mut tokens: gort::Slice<Token> = nil();
     {
         let mut i: isize = 0isize;
         'loop_1: while i < input.len() {
@@ -223,20 +223,20 @@ impl Parser {
     pub fn expression(mut p: Ptr<Parser>, mut least: isize) -> (Node, error) {
         let (mut left, mut err): (Node, error) = Parser::operand(p);
         if !err.is_nil() {
-            return (<Node as Zero>::zero(), err);
+            return (nil(), err);
         }
         {
             loop {
                 let mut token: Token = get!(p.tokens[get!(p.pos)]);
                 let mut rank: isize = get!(precedence()[token.Text]);
                 if (token.Kind != Operator) || (rank < least) {
-                    return (left, <error as Zero>::zero());
+                    return (left, nil());
                 }
                 Parser::next(p);
                 // rank+1 makes operators of equal rank group to the left.
                 let (mut right, mut err): (Node, error) = Parser::expression(p, rank + 1isize);
                 if !err.is_nil() {
-                    return (<Node as Zero>::zero(), err);
+                    return (nil(), err);
                 }
                 left = Iface::new(Ptr::new(Binary {
                     Op: get!((token.Text)[0isize]),
@@ -260,26 +260,20 @@ impl Parser {
                     let (mut value, mut err): (f64, error) =
                         strconv::ParseFloat(token.Text, 64isize);
                     if err.is_nil() {
-                        return (
-                            Iface::new(Literal(value)).to::<Node>(),
-                            <error as Zero>::zero(),
-                        );
+                        return (Iface::new(Literal(value)).to::<Node>(), nil());
                     }
                 }
-                return (
-                    Iface::new(Variable(token.Text)).to::<Node>(),
-                    <error as Zero>::zero(),
-                );
+                return (Iface::new(Variable(token.Text)).to::<Node>(), nil());
             } else if tag1 == Open {
                 let (mut inner, mut err): (Node, error) = Parser::expression(p, 1isize);
                 if !err.is_nil() {
-                    return (<Node as Zero>::zero(), err);
+                    return (nil(), err);
                 }
                 {
                     let mut closing: Token = Parser::next(p);
                     if closing.Kind != Close {
                         return (
-                            <Node as Zero>::zero(),
+                            nil(),
                             Iface::new(Ptr::new(SyntaxError {
                                 At: closing.At,
                                 Message: GoString::lit("expected )"),
@@ -288,10 +282,10 @@ impl Parser {
                         );
                     }
                 }
-                return (inner, <error as Zero>::zero());
+                return (inner, nil());
             } else {
                 return (
-                    <Node as Zero>::zero(),
+                    nil(),
                     Iface::new(Ptr::new(SyntaxError {
                         At: token.At,
                         Message: fmt::Sprintf(GoString::lit("unexpected %q"), args![token.Text]),
