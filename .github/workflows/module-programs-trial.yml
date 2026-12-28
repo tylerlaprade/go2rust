@@ -1,0 +1,25 @@
+name: Trial of module programs
+on:
+  push:
+    branches: [cw/module-programs-trial]
+permissions:
+  contents: read
+jobs:
+  modules:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest, windows-11-arm]
+        shard: [0, 1, 2, 3]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    env:
+      SHARD: ${{ matrix.shard }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: Programs
+        run: bash trial-modules/run.sh
