@@ -1,0 +1,8 @@
+"." <nil>
+"data" <nil>
+"data/[list]" <nil>
+"data/[list]/c]d.txt" "brackets\n" <nil>
+"data/odd name" <nil>
+"data/odd name/a b.txt" "spaced\n" <nil>
+"one file.txt" "alone" <nil>
+"alone" "spaced\n"
