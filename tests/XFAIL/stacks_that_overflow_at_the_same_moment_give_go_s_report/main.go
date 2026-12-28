@@ -1,82 +1,139 @@
 package main
 
 import (
-	"bytes"
+	"bufio"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"runtime/debug"
+	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 )
 
 const (
-	together = 3
-	rounds   = 3
-	limit    = 1 << 26
+	together      = 2
+	apart         = 16
+	limit         = 1 << 26
+	morePipeHolds = 1 << 20
+	longest       = 25 * time.Second
+	untilBothFail = 200 * time.Millisecond
+	met           = "met"
 )
 
-func deeper(n int) int {
+var arrived atomic.Int32
+
+func deeper(n, meetAt int) int {
 	var a [512]int
 	a[n%512] = n
-	return deeper(n+1) + a[(n+1)%512]
+	if n%apart == 0 {
+		if meetAt == 0 {
+			fmt.Println(n)
+		} else if n == meetAt {
+			if arrived.Add(1) == together {
+				fmt.Println(met)
+			}
+			for arrived.Load() < together {
+			}
+		}
+	}
+	return deeper(n+1, meetAt) + a[(n+1)%512]
 }
 
-func overflowTogether() {
-	debug.SetMaxStack(limit)
-	var ready atomic.Int32
+func overflowAlone() {
+	go func() { fmt.Println(deeper(0, 0)) }()
+	select {}
+}
+
+func overflowTogether(meetAt int) {
+	go os.Stderr.Write(make([]byte, morePipeHolds))
 	for range together {
-		go func() {
-			ready.Add(1)
-			for ready.Load() < together {
-			}
-			fmt.Println(deeper(0))
-		}()
+		go func() { fmt.Println(deeper(0, meetAt)) }()
 	}
 	select {}
 }
 
-func overflow() string {
-	cmd := exec.Command(os.Args[0], "overflow")
-	var out, errs bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &errs
-	if err := cmd.Start(); err != nil {
-		return err.Error()
+func overflow(args ...string) (last, end string) {
+	report, stderr, err := os.Pipe()
+	if err != nil {
+		panic(err)
 	}
-	late := time.AfterFunc(20*time.Second, func() { cmd.Process.Kill() })
+	cmd := exec.Command(os.Args[0], args...)
+	cmd.Stderr = stderr
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		panic(err)
+	}
+	if err := cmd.Start(); err != nil {
+		panic(err)
+	}
+	stderr.Close()
+	late := time.AfterFunc(longest, func() { cmd.Process.Kill() })
 	defer late.Stop()
-	end := "exit 0"
+	said := make(chan string, 1)
+	read := sync.OnceFunc(func() {
+		go func() {
+			text, err := io.ReadAll(report)
+			if err != nil {
+				panic(err)
+			}
+			said <- string(text)
+		}()
+	})
+	if args[0] == "alone" {
+		read()
+	}
+	lines := bufio.NewScanner(stdout)
+	for lines.Scan() {
+		last = lines.Text()
+		if last == met {
+			time.Sleep(untilBothFail)
+			break
+		}
+	}
+	read()
+	text := strings.ReplaceAll(<-said, "\x00", "")
+	end = "exit 0"
 	if err := cmd.Wait(); err != nil {
 		var exit *exec.ExitError
 		if !errors.As(err, &exit) {
-			return err.Error()
+			panic(err)
 		}
 		end = exit.Error()
 	}
-	report := errs.String()
-	for _, line := range []string{
+	for _, part := range []string{
 		fmt.Sprintf("runtime: goroutine stack exceeds %d-byte limit\n", limit),
-		"\nfatal error: stack overflow\n",
+		"fatal error: ",
+		"stack overflow",
 	} {
-		if !strings.Contains(report, line) {
-			end += fmt.Sprintf(", without %q", line)
+		if !strings.Contains(text, part) {
+			end += fmt.Sprintf(", without %q", part)
 		}
 	}
 	for _, wrong := range []string{"SIGSEGV", "SIGBUS", "unexpected fault"} {
-		if strings.Contains(report, wrong) {
+		if strings.Contains(text, wrong) {
 			end += ", with " + wrong
 		}
 	}
-	return end + ", printed " + fmt.Sprintf("%q", out.String())
+	return last, end
 }
 
 func main() {
-	if len(os.Args) > 1 {
-		overflowTogether()
-	}
-	for range rounds {
-		fmt.Println(overflow())
+	debug.SetMaxStack(limit)
+	if len(os.Args) == 1 {
+		deepest, end := overflow("alone")
+		fmt.Println("alone:", end)
+		last, end := overflow("together", deepest)
+		fmt.Printf("%s: %s\n", last, end)
+	} else if os.Args[1] == "alone" {
+		overflowAlone()
+	} else if deepest, err := strconv.Atoi(os.Args[2]); err != nil {
+		panic(err)
+	} else {
+		overflowTogether(deepest - apart)
 	}
 }
