@@ -3,10 +3,13 @@ package main
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -17,6 +20,7 @@ type verdict struct {
 	rows            []row
 	problems        []string
 	took            []string
+	uncounted       string
 }
 
 type row struct {
@@ -68,8 +72,12 @@ func (g *gate) judge(commit, against string, chosen selection) (verdict, error) 
 	if all, err = chosen.of(all); err != nil {
 		return v, err
 	}
-	failedBefore, failedNow := g.translateAll(before, all), g.translateAll(now, all)
+	failedBefore, failedNow := g.translateAll(all, before.translate), g.translateAll(all, now.translate)
 	step("translating")
+	if v.uncounted, err = g.countWhatIsUsed(before, now, all, failedBefore, failedNow); err != nil {
+		return v, err
+	}
+	step("translating with their own libraries")
 	inGo, err := g.buildAllGo(all)
 	if err != nil {
 		return v, err
@@ -94,6 +102,68 @@ func (g *gate) judge(commit, against string, chosen selection) (verdict, error) 
 	}
 	step("building, running and measuring Rust")
 	return v, nil
+}
+
+func (g *gate) countWhatIsUsed(before, now *translator, all []program, failedBefore, failedNow map[string]error) (string, error) {
+	var rejected []string
+	for _, p := range all {
+		if failedBefore[p.name] != nil {
+			continue
+		}
+		crates, _, err := before.library(p)
+		if err != nil {
+			return "", err
+		}
+		if crates == 0 {
+			continue
+		}
+		if !before.writesOwnLibraries() {
+			return "", nil
+		}
+		if err := before.translateWithItsLibrary(p); err != nil {
+			rejected = append(rejected, p.name)
+			continue
+		}
+		used, err := before.leavesOutWhatIsUnused(p)
+		if err != nil || !used {
+			return "", err
+		}
+		if now.explainedLines, err = g.explainedLines(before.commit, now.commit); err != nil {
+			return "", err
+		}
+		before.countsWhatIsUsed, now.countsWhatIsUsed = true, true
+		maps.Copy(failedBefore, g.translateAll(all, before.translateWithItsLibrary))
+		maps.Copy(failedNow, g.translateAll(all, now.translateWithItsLibrary))
+		return "", nil
+	}
+	if len(rejected) == 0 {
+		return "", nil
+	}
+	return fmt.Sprintf("library lines weren't counted: %s can't write %s with a library of its own", before.commit, strings.Join(rejected, ", ")), nil
+}
+
+const libraryLinesNamed = "Adds-library-lines"
+
+var libraryLinesExplained = regexp.MustCompile(`(?m)^` + libraryLinesNamed + `: (\d+), #\d+$`)
+
+func (g *gate) explainedLines(against, commit string) (int, error) {
+	messages, err := g.git("log", "--format=%B", against+".."+commit)
+	if err != nil {
+		return 0, err
+	}
+	return explainedIn(messages)
+}
+
+func explainedIn(messages string) (int, error) {
+	total := 0
+	for _, explained := range libraryLinesExplained.FindAllStringSubmatch(messages, -1) {
+		n, err := strconv.Atoi(explained[1])
+		if err != nil {
+			return 0, err
+		}
+		total += n
+	}
+	return total, nil
 }
 
 func (g *gate) buildAllGo(all []program) ([]golang, error) {
@@ -251,6 +321,9 @@ func (v verdict) table() string {
 		if r.complaint != "" {
 			fmt.Fprintf(&t, "\n%s: %s\n", r.name, r.complaint)
 		}
+	}
+	if v.uncounted != "" {
+		fmt.Fprintf(&t, "\n%s\n", v.uncounted)
 	}
 	fmt.Fprintf(&t, "\n%s\n", strings.Join(v.took, ", "))
 	return t.String()

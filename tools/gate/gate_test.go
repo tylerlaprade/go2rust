@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -149,6 +150,97 @@ func TestWhatAProgramMayNotGain(t *testing.T) {
 				t.Errorf("it gained %q, want %q", gained, test.gains)
 			}
 		})
+	}
+}
+
+func TestALibraryOfOnlyWhatIsUsedMayNotGrowUnexplained(t *testing.T) {
+	before := size{crates: 2, libraryLines: 1000, onlyWhatItUses: true}
+	for _, test := range []struct {
+		name    string
+		now     size
+		refused bool
+	}{
+		{"it is as it was", size{crates: 2, libraryLines: 1000, onlyWhatItUses: true}, false},
+		{"it shrank", size{crates: 2, libraryLines: 900, onlyWhatItUses: true}, false},
+		{"it grew by a line", size{crates: 2, libraryLines: 1001, onlyWhatItUses: true}, true},
+		{"it grew by what is explained", size{crates: 2, libraryLines: 1068, onlyWhatItUses: true, explainedLines: 68}, false},
+		{"it grew by a line more than is explained", size{crates: 2, libraryLines: 1069, onlyWhatItUses: true, explainedLines: 68}, true},
+		{"every program carries the whole library", size{crates: 2, libraryLines: 1068}, false},
+	} {
+		if grown := test.now.growthFrom(before); (len(grown) > 0) != test.refused {
+			t.Errorf("%s: it gained %v, and refused should be %t", test.name, grown, test.refused)
+		}
+	}
+}
+
+const rejects = "GATE_TEST_TRANSLATOR_REJECTS"
+
+func TestMain(m *testing.M) {
+	rejected, asked := os.LookupEnv(rejects)
+	if !asked {
+		os.Exit(m.Run())
+	}
+	out := os.Args[len(os.Args)-1]
+	if slices.Contains(strings.Split(rejected, ","), filepath.Base(out)) {
+		os.Exit(1)
+	}
+	vendor := filepath.Join(out, "vendor")
+	if err := errors.Join(os.MkdirAll(vendor, 0o755), os.WriteFile(filepath.Join(vendor, "lib.rs"), []byte("fn used() {}\n"), 0o644)); err != nil {
+		panic(err)
+	}
+}
+
+func TestAProgramTheParentRejectsDoesNotStopTheCount(t *testing.T) {
+	g := testGate(t)
+	for _, test := range []struct {
+		name, rejected string
+		counted        bool
+		failed         []string
+	}{
+		{"it rejects none", "", true, nil},
+		{"it rejects the first", "first", true, []string{"first"}},
+		{"it rejects both", "first,second", false, nil},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			side := func(rejected string) *translator {
+				base := t.TempDir()
+				cache := filepath.Join(base, "cache")
+				for _, name := range []string{"first", "second"} {
+					write(t, filepath.Join(base, "out"), map[string]string{name + "/Cargo.toml": manifest + strings.Replace(needsLibrary, "../", "../../", 1), name + "/main.rs": hello})
+				}
+				write(t, cache, map[string]string{"gort/Cargo.toml": library, "gort/lib.rs": "fn used() {}\nfn unused() {}\n"})
+				return &translator{commit: "HEAD", binary: os.Args[0], golang: []string{rejects + "=" + rejected}, cache: cache, runtime: filepath.Join(cache, "gort"), outputs: filepath.Join(base, "out")}
+			}
+			before, now := side(test.rejected), side("")
+			all := []program{{name: "first", module: t.TempDir(), inModule: "."}, {name: "second", module: t.TempDir(), inModule: "."}}
+			failedBefore, failedNow := map[string]error{}, map[string]error{}
+			uncounted, err := g.countWhatIsUsed(before, now, all, failedBefore, failedNow)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if before.countsWhatIsUsed != test.counted || now.countsWhatIsUsed != test.counted || (uncounted == "") != test.counted {
+				t.Errorf("counted %t and %t, and it says %q", before.countsWhatIsUsed, now.countsWhatIsUsed, uncounted)
+			}
+			if failed := slices.Sorted(maps.Keys(failedBefore)); !slices.Equal(failed, test.failed) || len(failedNow) > 0 {
+				t.Errorf("rejected before: %q, now: %v", failed, failedNow)
+			}
+			if said := (verdict{uncounted: uncounted}).table(); !test.counted && !strings.Contains(said, "library lines weren't counted") {
+				t.Errorf("the table says\n%s", said)
+			}
+		})
+	}
+}
+
+func TestLibraryLinesAreExplainedByAnIssue(t *testing.T) {
+	for messages, want := range map[string]int{
+		"Fix a crash\n\nAdds-library-lines: 68, #806\n":                                68,
+		"One\n\nAdds-library-lines: 68, #806\n\nTwo\n\nAdds-library-lines: 20, #809\n": 88,
+		"Fix a crash\n\nAdds-library-lines: 68\n":                                      0,
+		"It says Adds-library-lines: 68, #806 in the middle":                           0,
+	} {
+		if got, err := explainedIn(messages); err != nil || got != want {
+			t.Errorf("%q explains %d lines (%v), want %d", messages, got, err, want)
+		}
 	}
 }
 

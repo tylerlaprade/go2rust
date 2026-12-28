@@ -23,7 +23,8 @@ type size struct {
 	fromMacros, literalsFromMacros               int
 	text                                         [sha256.Size]byte
 	names, comments                              []string
-	crates, libraryLines                         int
+	crates, libraryLines, explainedLines         int
+	onlyWhatItUses                               bool
 	links                                        []string
 }
 
@@ -50,6 +51,13 @@ func (s size) growthFrom(before size) []growth {
 		if g.is > g.was && !g.excused {
 			grown = append(grown, g)
 		}
+	}
+	if s.onlyWhatItUses && s.libraryLines > before.libraryLines+s.explainedLines {
+		what := "library lines"
+		if s.explainedLines > 0 {
+			what = fmt.Sprintf("library lines where %s explains %d more", libraryLinesNamed, s.explainedLines)
+		}
+		grown = append(grown, growth{what: what, was: before.libraryLines, is: s.libraryLines})
 	}
 	if before.crates == 0 && s.crates > 0 {
 		grown = append(grown, growth{what: "crates, where it needed none", is: s.crates})
@@ -318,7 +326,11 @@ func (g *gate) measure(t *translator, p program, c compiled) (size, error) {
 	slices.Sort(s.names)
 	slices.Sort(s.comments)
 	s.links = c.links
-	s.crates, s.libraryLines, err = t.library(p)
+	if s.crates, s.libraryLines, err = t.library(p); err != nil || !t.countsWhatIsUsed {
+		return s, err
+	}
+	s.onlyWhatItUses, s.explainedLines = true, t.explainedLines
+	s.libraryLines, err = t.linesOfItsOwnLibrary(p)
 	return s, err
 }
 
