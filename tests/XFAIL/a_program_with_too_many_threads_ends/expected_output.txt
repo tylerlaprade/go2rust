@@ -1,0 +1,8 @@
+more locked than allowed: status 2, "", ["runtime: program exceeds 60-thread limit" "fatal error: thread exhaustion"]
+in a goroutine that recovers: status 2, "", ["runtime: program exceeds 60-thread limit" "fatal error: thread exhaustion"]
+a limit already passed: status 2, "", ["runtime: program exceeds 50-thread limit" "fatal error: thread exhaustion"]
+none allowed: status 2, "", ["runtime: program exceeds 0-thread limit" "fatal error: thread exhaustion"]
+fewer than none allowed: status 2, "", ["runtime: program exceeds -7-thread limit" "fatal error: thread exhaustion"]
+fewer locked than allowed: status 0, "went on\n", [""]
+more goroutines than threads allowed: status 0, "went on\n", [""]
+10000 2147483647 5000
