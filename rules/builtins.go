@@ -301,8 +301,12 @@ func (e *Emitter) composite(x *ast.CompositeLit, t types.Type) string {
 // The zeros are not written out one by one: [1 << 20]byte{42} is one
 // element.
 func (e *Emitter) arrayFill(x *ast.CompositeLit, u *types.Array) string {
+	zeros := fmt.Sprintf("[%s; %d]", e.zeroValue(u.Elem()), u.Len())
+	if len(x.Elts) == 0 {
+		return zeros
+	}
 	a := e.fresh("a")
-	pre := []string{fmt.Sprintf("let mut %s = [%s; %d];", a, e.zeroValue(u.Elem()), u.Len())}
+	pre := []string{fmt.Sprintf("let mut %s = %s;", a, zeros)}
 	next := int64(0)
 	for _, el := range x.Elts {
 		v := el

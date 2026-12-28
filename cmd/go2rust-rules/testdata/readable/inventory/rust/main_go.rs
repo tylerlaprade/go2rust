@@ -9,7 +9,7 @@ use go_os as os;
 use gort::prelude::*;
 
 pub fn main_go() {
-    let mut stock: Ptr<store::Store> = store::New(variadic![store::LowAt(5)]);
+    let stock: Ptr<store::Store> = store::New(variadic![store::LowAt(5)]);
     store::Store::Add(
         stock,
         store::Item {
@@ -38,12 +38,12 @@ pub fn main_go() {
         12,
     );
     {
-        let mut err: error = store::Store::Remove(stock, GoString::lit("glue"), 9);
+        let err: error = store::Store::Remove(stock, GoString::lit("glue"), 9);
         if !err.is_nil() {
             fmt::Println(variadic![err.to_any()]);
         }
     }
-    let mut err: error = store::Store::Remove(stock, GoString::lit("saw"), 7);
+    let err: error = store::Store::Remove(stock, GoString::lit("saw"), 7);
     let shortage: Ptr<Ptr<store::ShortageError>> = Ptr::new_zero();
     if errors::As(err, Iface::new(shortage)) {
         fmt::Println(variadic![
@@ -53,7 +53,7 @@ pub fn main_go() {
         ]);
     }
     {
-        let mut err: error = store::Store::Remove(stock, GoString::lit("nail"), 1);
+        let err: error = store::Store::Remove(stock, GoString::lit("nail"), 1);
         if errors::Is(err, store::ErrNotFound.load()) {
             fmt::Println(variadic![err.to_any()]);
         }

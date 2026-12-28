@@ -276,7 +276,15 @@ func (e *Emitter) declareVar(v *types.Var, value string) string {
 		}
 		return fmt.Sprintf("let %s: Ptr<%s> = Ptr::new(%s);\n", name, e.rustType(v.Type()), bare(value))
 	}
-	return fmt.Sprintf("let mut %s: %s = %s;\n", name, e.rustType(v.Type()), bare(value))
+	return fmt.Sprintf("let %s%s: %s = %s;\n", e.mut(v), name, e.rustType(v.Type()), bare(value))
+}
+
+// mut is what a plain variable's declaration needs to assign it again.
+func (e *Emitter) mut(v *types.Var) string {
+	if e.facts.Reassigned[v] {
+		return "mut "
+	}
+	return ""
 }
 
 func (e *Emitter) localName(v *types.Var) string {

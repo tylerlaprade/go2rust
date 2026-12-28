@@ -199,7 +199,7 @@ func (e *Emitter) declareFromTuple(names []*ast.Ident, x ast.Expr) string {
 			pats = nil
 			break
 		}
-		pats, ts = append(pats, "mut "+e.localName(v)), append(ts, e.rustType(v.Type()))
+		pats, ts = append(pats, e.mut(v)+e.localName(v)), append(ts, e.rustType(v.Type()))
 	}
 	if pats != nil {
 		fmt.Fprintf(&b, "let (%s): (%s) = %s;\n", strings.Join(pats, ", "), strings.Join(ts, ", "), e.tupleExpr(x, len(names)))
@@ -395,7 +395,7 @@ func (e *Emitter) define(s *ast.AssignStmt) string {
 			continue
 		}
 		if v, ok := e.facts.Types.Defs[n].(*types.Var); ok && e.facts.ShapeOf(v) != facts.Shared {
-			pats[i], ts[i] = "mut "+e.localName(v), e.rustType(v.Type())
+			pats[i], ts[i] = e.mut(v)+e.localName(v), e.rustType(v.Type())
 			continue
 		}
 		pats[i] = e.fresh("v")

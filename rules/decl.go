@@ -45,10 +45,12 @@ func (e *Emitter) funcDecl(d *ast.FuncDecl) string {
 		if _, isPtr := recv.Type().(*types.Pointer); isPtr {
 			params = append(params, e.param(recv, &prologue))
 		} else {
-			params = append(params, "mut self")
+			self := e.mut(recv) + "self"
 			if recv.Name() != "" && recv.Name() != "_" && e.facts.ShapeOf(recv) == facts.Shared {
+				self = "self"
 				fmt.Fprintf(&prologue, "let %s = Ptr::new(self);\n", e.localName(recv))
 			}
+			params = append(params, self)
 		}
 	}
 	for i := 0; i < fn.Sig.Params().Len(); i++ {
@@ -153,7 +155,7 @@ func (e *Emitter) param(v *types.Var, prologue *strings.Builder) string {
 		fmt.Fprintf(prologue, "let %s = Ptr::new(%s);\n", name, name)
 		return name + ": " + e.rustType(v.Type())
 	}
-	return "mut " + name + ": " + e.rustType(v.Type())
+	return e.mut(v) + name + ": " + e.rustType(v.Type())
 }
 
 // sigParam is a signature's i'th parameter (param); a variadic one is a
