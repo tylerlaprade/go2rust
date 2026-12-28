@@ -1,0 +1,25 @@
+main.None variadic false in out methods M func(main.None)
+main.Result variadic false in out int methods M func(main.Result)
+main.Several variadic false in int string []uint8 map[string]error out *int error float64 methods Alpha func(main.Several, int) string Beta func(main.Several)
+main.Variadic variadic true in string []interface {} out error methods Call func(main.Variadic, string) error
+main.Taking variadic false in main.Node *main.Node out []main.Node methods M func(main.Taking)
+main.Generic[string] variadic false in string []string out string methods Twice func(main.Generic[string], string) string
+main.OnPointer variadic false in bool out string methods
+main.Without variadic false in uint8 out uint16 methods
+main.HandlerFunc variadic false in io.Writer *main.Request out methods Serve func(main.HandlerFunc, io.Writer, *main.Request)
+main.None and func() convertible true true assignable true true
+main.Result and func() int convertible true true assignable true true
+main.Result and func() string convertible false false assignable false false
+main.Result and main.None convertible false false assignable false false
+main.Several and func(int, string, []uint8, map[string]error) (*int, error, float64) convertible true true assignable true true
+main.Several and func(int, string, []uint8, map[string]error) (*int, error) convertible false false assignable false false
+main.Variadic and func(string, ...interface {}) error convertible true true assignable true true
+main.Variadic and func(string, []interface {}) error convertible false false assignable false false
+main.Generic[int] and func(int, []int) int convertible true true assignable true true
+main.HandlerFunc and func(io.Writer, *main.Request) convertible true true assignable true true
+main.HandlerFunc and main.Handler convertible true false assignable true false
+2 arguments
+2 arguments
+3 arguments
+7 EOF 1.5 alpha alpha
+alpha
