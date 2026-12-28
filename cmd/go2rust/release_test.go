@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -47,8 +48,20 @@ func TestGoModNamesTheRuntimesRelease(t *testing.T) {
 }
 
 func olderGo(goTool string) int {
+	if root := os.Getenv("GO2RUST_TEST_ONLY_GO"); root != "" {
+		if os.Getenv("GOTOOLCHAIN") != "" {
+			fmt.Fprintln(os.Stderr, "go: the toolchain is not available")
+			return 1
+		}
+		fmt.Printf("%s\ngo1.24.0\n", root)
+		return 0
+	}
 	if os.Getenv("GO111MODULE") == "off" {
 		fmt.Println("[go1.1 go1.17]")
+		return 0
+	}
+	if slices.Equal(os.Args[1:], []string{"env", "GOROOT", "GOVERSION"}) && os.Getenv("GOTOOLCHAIN") == "" {
+		fmt.Print("older\ngo1.1\n")
 		return 0
 	}
 	locate := exec.Command(goTool, "env", "GOROOT")

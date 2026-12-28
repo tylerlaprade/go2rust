@@ -131,8 +131,13 @@ func TestAMovedOutputBuildsAlone(t *testing.T) {
 	if err := os.RemoveAll(saved); err != nil {
 		t.Fatal(err)
 	}
+	goTool, err := exec.LookPath("go")
+	if err != nil {
+		t.Fatal(err)
+	}
 	build := exec.Command("cargo", "build", "--quiet", "--target-dir", "target")
 	build.Dir = moved
+	build.Env = append(os.Environ(), "GO2RUST_TEST_GO="+goTool, "GOTOOLCHAIN=", "PATH="+standInFor(t, "go"))
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("cargo build: %v\n%s", err, out)
 	}
@@ -143,10 +148,55 @@ func TestAMovedOutputBuildsAlone(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, err := exec.Command(filepath.Join(moved, "target", "debug", name)).CombinedOutput()
+		program := exec.Command(filepath.Join(moved, "target", "debug", name))
+		program.Env = append(os.Environ(), "GOROOT=")
+		got, err := program.CombinedOutput()
 		if err != nil || string(got) != string(want) {
 			t.Errorf("%s printed %q (%v), Go %q", name, got, err, want)
 		}
+	}
+
+	older := t.TempDir()
+	for name, text := range map[string]string{"VERSION": "go1.24.0\n", "src/sync/waitgroup.go": "package sync\n\ntype WaitGroup struct{}\n"} {
+		if err := writeBelow(older, name, []byte(text)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	root, err := exec.Command("go", "env", "GOROOT").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	version, err := goOutput(src, "env", "GOVERSION")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(recorded, wantRoot string, env ...string) {
+		t.Helper()
+		if err := writeBelow(moved, libraryDir+"/gort/go-version", []byte(recorded+"\n")); err != nil {
+			t.Fatal(err)
+		}
+		checked := exec.Command("cargo", "check", "--quiet", "--target-dir", "target", "-p", "gort", "--message-format=json-render-diagnostics")
+		checked.Dir, checked.Env = moved, append(slices.Clone(build.Env), env...)
+		var failures strings.Builder
+		checked.Stderr = &failures
+		out, err := checked.Output()
+		if err != nil {
+			t.Fatalf("cargo check of the runtime for %s with %v: %v\n%s", recorded, env, err, failures.String())
+		}
+		for line := range strings.Lines(string(out)) {
+			var ran struct{ Env [][2]string }
+			if err := json.Unmarshal([]byte(line), &ran); err != nil {
+				t.Fatal(err)
+			}
+			if slices.Contains(ran.Env, [2]string{"GO2RUST_GOVERSION", recorded}) && slices.Contains(ran.Env, [2]string{"GO2RUST_GOROOT", wantRoot}) {
+				return
+			}
+		}
+		t.Errorf("for %s with %v, the runtime is not built as that version with GOROOT %q:\n%s", recorded, env, wantRoot, out)
+	}
+	check(version, "", "GO2RUST_TEST_ONLY_GO="+older, "GOROOT="+older)
+	for _, experiment := range []string{"-X:nodwarf5", " X:nodwarf5"} {
+		check(version+experiment, strings.TrimSpace(string(root)))
 	}
 }
 
