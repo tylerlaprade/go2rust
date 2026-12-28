@@ -54,7 +54,10 @@ Go's: goroutines are coroutines that a few OS threads run.
   slot goes back to the free list; a slot that was used deep gives its
   pages beyond the first 64 KiB back to the system (`MADV_DONTNEED`),
   and a mapping of 64 slots all free gives back all of its pages,
-  unless it is the only such mapping.
+  unless it is the only such mapping. Where Linux counts all writable
+  memory as used (`vm.overcommit_memory` is 2), a stack is mapped
+  without access instead, and the fault handler opens it 64 KiB past
+  what a goroutine touches.
 - **The switch** is a dozen instructions of assembly per architecture
   (x86-64 and AArch64): push the callee-saved registers, store the
   stack pointer, load the other, pop. A new goroutine's first frame

@@ -95,6 +95,10 @@ pub(crate) fn nil_pointer_signal(_writes: bool) -> &'static str {
     }
 }
 
+pub(crate) fn counts_untouched_memory() -> bool {
+    false
+}
+
 pub(crate) const PAGES_UNUSED: c_int = libc::MADV_FREE;
 
 pub(crate) unsafe fn stack_pointer_a_signal_found_no_room_at(_: &libc::siginfo_t, _: *const libc::c_void) -> Option<*const u8> {
