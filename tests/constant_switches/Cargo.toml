@@ -1,0 +1,27 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/constant_switches_codes",
+    "vendor/go2rust_stdlib_stubs",
+    "vendor/math",
+    "vendor/math_bits",
+]
+
+[package]
+name = "constant_switches"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "constant_switches"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+constant_switches_codes = { path = "vendor/constant_switches_codes" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
+math = { path = "vendor/math" }
+math_bits = { path = "vendor/math_bits" }

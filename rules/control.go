@@ -506,6 +506,9 @@ func (e *Emitter) showsLiteral(x ast.Expr) bool {
 // ---- switch (3.7).
 
 func (e *Emitter) switchStmt(s *ast.SwitchStmt) string {
+	if arms, ok := e.matchArms(s); ok {
+		return e.matchStmt(s, arms)
+	}
 	var b strings.Builder
 	b.WriteString(e.label(s) + "{\n")
 	if s.Init != nil {
@@ -609,6 +612,100 @@ func (e *Emitter) switchStmt(s *ast.SwitchStmt) string {
 		fmt.Fprintf(&b, "if %s == %d {\n%s%s}\n", clause, i+1, e.clauseBody(c.Pos(), body), next)
 	}
 	b.WriteString(commentMark(s.Body.Rbrace) + "}\n")
+	return b.String()
+}
+
+// matchArms is the patterns of a switch that Rust's match can write: its
+// tag is an integer that Rust has as its own, every case is a constant with a
+// pattern, and no case falls through. A type whose every value has a case
+// has none left for the _ that ends a match.
+func (e *Emitter) matchArms(s *ast.SwitchStmt) (map[*ast.CaseClause]string, bool) {
+	if s.Tag == nil {
+		return nil, false
+	}
+	t, ok := types.Unalias(e.typeOf(s.Tag)).(*types.Basic)
+	if !ok || t.Info()&types.IsInteger == 0 || isNewtype(t) {
+		return nil, false
+	}
+	arms, cases := map[*ast.CaseClause]string{}, 0
+	for _, c := range s.Body.List {
+		cc := c.(*ast.CaseClause)
+		if FallsThrough(cc.Body) {
+			return nil, false
+		}
+		var patterns []string
+		for _, x := range cc.List {
+			p, ok := e.pattern(x, t)
+			if !ok {
+				return nil, false
+			}
+			patterns = append(patterns, p)
+		}
+		if cc.List != nil {
+			arms[cc] = strings.Join(patterns, " | ")
+		}
+		cases += len(cc.List)
+	}
+	return arms, cases > 0 && cases < 1<<8
+}
+
+// pattern is a constant case as a pattern. A cast is not one, so only a
+// byte's character has a pattern.
+func (e *Emitter) pattern(x ast.Expr, t *types.Basic) (string, bool) {
+	v := e.facts.Types.Types[x].Value
+	if v == nil {
+		return "", false
+	}
+	if name, ok := e.constName(unparen(x), t); ok {
+		return name, true
+	}
+	p := bare(e.constAs(x, v, t))
+	if isCharLit(p) {
+		return p, t.Kind() == types.Uint8
+	}
+	return strings.TrimSuffix(p, basicType(t)), true
+}
+
+func (e *Emitter) matchStmt(s *ast.SwitchStmt, arms map[*ast.CaseClause]string) string {
+	var b strings.Builder
+	label := e.label(s)
+	if label != "" || s.Init != nil {
+		b.WriteString(label + "{\n")
+	}
+	if s.Init != nil {
+		b.WriteString(e.stmt(s.Init))
+	}
+	fmt.Fprintf(&b, "match %s {\n", e.guarded(s.Tag, bare(e.expr(s.Tag))))
+	arm := func(cc *ast.CaseClause, pattern string) {
+		b.WriteString(commentMark(cc.Pos()))
+		if len(cc.Body) == 1 {
+			if r, ok := cc.Body[0].(*ast.ReturnStmt); ok {
+				if text := e.returnStmt(r); strings.HasPrefix(unplaced(text), "return") {
+					fmt.Fprintf(&b, "%s%s%s => %s,\n%s", commentMark(r.Pos()), posMark(r.Pos()), pattern, strings.TrimSuffix(text, ";\n"), trailingMark(r.Pos(), r.End()))
+					return
+				}
+			}
+		}
+		fmt.Fprintf(&b, "%s => {\n%s}\n", pattern, e.stmtList(cc.Body))
+	}
+	var def *ast.CaseClause
+	for _, c := range s.Body.List {
+		cc := c.(*ast.CaseClause)
+		if cc.List == nil {
+			def = cc
+			continue
+		}
+		arm(cc, arms[cc])
+	}
+	if def != nil {
+		arm(def, "_")
+	} else {
+		b.WriteString("_ => {}\n")
+	}
+	b.WriteString(commentMark(s.Body.Rbrace) + "}\n")
+	if label != "" || s.Init != nil {
+		b.WriteString("}\n")
+	}
 	return b.String()
 }
 
