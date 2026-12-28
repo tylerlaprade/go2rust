@@ -1,1 +1,2 @@
+goroutines_go_as_deep_as_main: windows | #765 | every goroutine but the first has a 256 MB stack there
 nans_from_arithmetic_on_constants: amd64 | #771 | a NaN made from constants is positive, because rustc works it out while compiling
