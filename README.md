@@ -153,6 +153,10 @@ once, where Go can run millions. Both limits are lower with a processor or a
 `ulimit -v` that allows less address space. `debug.SetMaxStack` changes only the
 limit a stack overflow's message names.
 
+On Intel processors, a NaN from arithmetic whose values the Rust compiler
+works out, such as `zero / zero`, can have the other sign than Go's.
+`math.Signbit` and `math.Float64bits` show it; printing and comparing don't.
+
 The name of a function literal written inside another function can differ from
 Go's in a stack trace or `runtime.FuncForPC`: where Go inlines the function
 around it, Go can say `main.main.func1.func1` for `main.main.func1.1`.
