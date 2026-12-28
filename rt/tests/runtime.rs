@@ -1331,6 +1331,149 @@ fn objects_held_only_below_the_stack_pointer_stay() {
     assert!(kept.recv2().0);
 }
 
+fn load(address: usize) -> usize {
+    unsafe { std::ptr::read_volatile(std::hint::black_box(address) as *const usize) }
+}
+
+fn recovers(body: impl FnOnce()) -> bool {
+    let recovered = std::rc::Rc::new(std::cell::Cell::new(false));
+    let seen = recovered.clone();
+    gort::panic::defer_scope(|defers| {
+        defers.push("recovers", move || seen.set(!gort::panic::recover(gort::panic::deferred_frame("recovers")).is_nil()));
+        body()
+    });
+    recovered.get()
+}
+
+mod lookups_of_go_positions {
+    use crate::{load, recovers};
+    use std::ffi::c_void;
+    use std::process::{Command, Stdio};
+    use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+    use std::time::{Duration, Instant};
+
+    const FAULT: &str = "--fault-in-a-lookup";
+    const FAULT_AS_ANOTHER_PANICS: &str = "--fault-in-a-lookup-as-another-goroutine-panics";
+    const RECOVER_AFTER_A_LOOKUP: &str = "--recover-after-a-lookup";
+    const RECOVER_AFTER_A_LOOKUP_THAT_PANICKED: &str = "--recover-after-a-lookup-that-panicked";
+    const PAGE: usize = 16 << 10;
+
+    gort::linked_entries!("go_lines", TABLE: [u8; 2 * PAGE] = [0; 2 * PAGE]);
+
+    enum Access {
+        No,
+        Write,
+    }
+
+    fn change_a_page(access: Access) -> *mut u8 {
+        let page = (TABLE.as_ptr() as usize).next_multiple_of(PAGE) as *mut c_void;
+        #[cfg(unix)]
+        {
+            let access = match access {
+                Access::No => libc::PROT_NONE,
+                Access::Write => libc::PROT_READ | libc::PROT_WRITE,
+            };
+            assert_eq!(unsafe { libc::mprotect(page, PAGE, access) }, 0);
+        }
+        #[cfg(windows)]
+        {
+            use windows_sys::Win32::System::Memory::{PAGE_NOACCESS, PAGE_READWRITE, VirtualProtect};
+            let access = match access {
+                Access::No => PAGE_NOACCESS,
+                Access::Write => PAGE_READWRITE,
+            };
+            let mut before = 0;
+            assert_ne!(unsafe { VirtualProtect(page, PAGE, access, &mut before) }, 0);
+        }
+        page.cast()
+    }
+
+    fn look_up() {
+        gort::lines::stack();
+        gort::lines::entry_line("", "");
+    }
+
+    fn fault() {
+        gort::native::runtime_debug::setPanicOnFault(true);
+        change_a_page(Access::No);
+        look_up();
+    }
+
+    fn fault_as_another_panics() {
+        static LOOKING: AtomicBool = AtomicBool::new(false);
+        gort::sched::spawn(|| {
+            while !LOOKING.load(SeqCst) {
+                std::thread::yield_now();
+            }
+            std::thread::sleep(Duration::from_millis(1));
+            gort::panic::runtime_error("another goroutine's");
+        });
+        change_a_page(Access::No);
+        LOOKING.store(true, SeqCst);
+        look_up();
+    }
+
+    fn recover_after_a_lookup() {
+        look_up();
+        assert!(recovers(|| {
+            load(8);
+        }));
+    }
+
+    fn recover_after_a_lookup_that_panicked() {
+        unsafe { change_a_page(Access::Write).write_volatile(1) };
+        assert!(std::panic::catch_unwind(look_up).is_err());
+        assert!(recovers(|| {
+            load(8);
+        }));
+    }
+
+    pub fn child() {
+        let body = match std::env::args().nth(1).as_deref() {
+            Some(FAULT) => fault,
+            Some(FAULT_AS_ANOTHER_PANICS) => fault_as_another_panics,
+            Some(RECOVER_AFTER_A_LOOKUP) => recover_after_a_lookup,
+            Some(RECOVER_AFTER_A_LOOKUP_THAT_PANICKED) => recover_after_a_lookup_that_panicked,
+            _ => return,
+        };
+        gort::sched::run_main(move || {
+            body();
+            std::process::exit(0)
+        });
+    }
+
+    fn run(what: &str) -> (Option<i32>, String) {
+        let mut child = Command::new(std::env::current_exe().unwrap()).arg(what).stderr(Stdio::piped()).spawn().unwrap();
+        let started = Instant::now();
+        while child.try_wait().unwrap().is_none() {
+            if started.elapsed() > Duration::from_secs(30) {
+                child.kill().unwrap();
+                panic!("{what} was still running after 30 seconds: {}", String::from_utf8_lossy(&child.wait_with_output().unwrap().stderr));
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let out = child.wait_with_output().unwrap();
+        (out.status.code(), String::from_utf8_lossy(&out.stderr).into_owned())
+    }
+
+    pub fn end_the_program_when_they_fault() {
+        for what in [FAULT, FAULT_AS_ANOTHER_PANICS] {
+            let (code, report) = run(what);
+            assert_eq!(code, Some(2), "{what}: {report}");
+            for part in ["fatal error: unexpected signal during runtime execution\n[signal ", "]\n\ngo2rust: Go positions are unavailable, because the program crashed while looking them up.\n"] {
+                assert!(report.contains(part), "{what}: {report}");
+            }
+        }
+    }
+
+    pub fn leave_later_faults_to_be_recovered() {
+        for what in [RECOVER_AFTER_A_LOOKUP, RECOVER_AFTER_A_LOOKUP_THAT_PANICKED] {
+            let (code, report) = run(what);
+            assert_eq!(code, Some(0), "{what}: {report}");
+        }
+    }
+}
+
 #[cfg(target_os = "linux")]
 mod signals_without_room {
     pub const RUN: &str = "--run-out-of-room-for-a-signal";
@@ -1644,6 +1787,7 @@ fn main() {
     #[cfg(unix)]
     let at_start = threads();
     gort::gc::init();
+    lookups_of_go_positions::child();
     #[cfg(windows)]
     {
         windows::child();
@@ -1688,6 +1832,8 @@ fn main() {
         ("faults_are_recovered_under_windows_own_code", windows::faults_are_recovered_under_windows_own_code),
         #[cfg(windows)]
         ("a_debugger_sees_faults_and_lets_them_be_recovered", windows::a_debugger_sees_faults_and_lets_them_be_recovered),
+        ("lookups_of_go_positions_end_the_program_when_they_fault", lookups_of_go_positions::end_the_program_when_they_fault),
+        ("lookups_of_go_positions_leave_later_faults_to_be_recovered", lookups_of_go_positions::leave_later_faults_to_be_recovered),
         ("aligned_allocations_survive_neighbor_frees", aligned_allocations_survive_neighbor_frees),
         ("the_settings_of_every_go_version_are_go_lists", the_settings_of_every_go_version_are_go_lists),
         ("a_thread_that_ends_keeps_its_state_until_it_drops_it", a_thread_that_ends_keeps_its_state_until_it_drops_it),

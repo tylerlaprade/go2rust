@@ -13,7 +13,7 @@ use windows_sys::Win32::System::SystemServices::IMAGE_TLS_DIRECTORY64;
 use windows_sys::Win32::System::Threading::*;
 
 mod faults;
-pub(crate) use faults::{Fault, nil_pointer_signal, watch_for_faults};
+pub(crate) use faults::{exit_at_once, Fault, nil_pointer_signal, watch_for_faults};
 #[cfg(go_debug)]
 mod symbols;
 #[cfg(go_debug)]
