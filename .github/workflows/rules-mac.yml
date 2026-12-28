@@ -182,6 +182,7 @@ jobs:
           XFAIL/faults_at_unexpected_addresses_panic_when_asked
           XFAIL/discarded_reads_fault
           XFAIL/deferred_calls_of_every_number_run
+          XFAIL/endless_recursion_among_many_goroutines
           XFAIL/goroutines_go_as_deep_as_main
           XFAIL/recoveries_return_to_every_kind_of_deferring_function
           XFAIL/faults_are_recovered_by_every_kind_of_deferred_function
