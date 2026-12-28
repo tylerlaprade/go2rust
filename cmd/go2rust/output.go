@@ -164,9 +164,6 @@ func (o *outputTree) place(graphs [][]*packages.Package, targets []string) error
 		o.own[pkgPath] = below
 		o.dirs[pkgPath] = filepath.Join(o.top, filepath.FromSlash(below))
 	}
-	if err := differentCrates(o.dirs); err != nil {
-		return err
-	}
 	o.nameCommands(commands)
 	maps.DeleteFunc(o.built, func(_ string, on []string) bool { return len(on) == len(targets) })
 	return nil
@@ -174,18 +171,6 @@ func (o *outputTree) place(graphs [][]*packages.Package, targets []string) error
 
 func within(name, dir string) bool {
 	return dir == "" || name == dir || strings.HasPrefix(name, dir+"/")
-}
-
-func differentCrates(dirs map[string]string) error {
-	taken := map[string]string{}
-	for _, pkgPath := range sortedPaths(dirs) {
-		name := rules.CrateName(pkgPath)
-		if other, ok := taken[name]; ok {
-			return fmt.Errorf("the packages %s and %s would both be the crate %s; rename one", other, pkgPath, name)
-		}
-		taken[name] = pkgPath
-	}
-	return nil
 }
 
 var majorVersion = regexp.MustCompile(`^v[0-9]+$`)
@@ -220,11 +205,15 @@ func (o *outputTree) nameCommands(commands map[string]bool) {
 			sharing[name] = append(sharing[name], pkgPath)
 		}
 		for name, sharers := range sharing {
-			if len(sharers) == 1 || length > len(parts[sharers[0]]) {
-				for _, pkgPath := range sharers {
-					names[pkgPath] = name
-					delete(parts, pkgPath)
+			if len(sharers) > 1 && slices.ContainsFunc(sharers, func(pkgPath string) bool { return length < len(parts[pkgPath]) }) {
+				continue
+			}
+			for _, pkgPath := range sharers {
+				names[pkgPath] = name
+				if len(sharers) > 1 {
+					names[pkgPath] = crateIdent(rules.Shortened(pkgPath, longestProgramName))
 				}
+				delete(parts, pkgPath)
 			}
 		}
 	}
@@ -257,7 +246,7 @@ func (t *translator) dir(pkgPath string) string {
 	if dir, ok := t.tree.dirs[pkgPath]; ok {
 		return dir
 	}
-	return filepath.Join(t.tree.top, libraryDir, "shapes", pkgPath)
+	return filepath.Join(t.tree.top, libraryDir, "shapes", path.Base(pkgPath))
 }
 
 func (t *translator) rel(from, to string) string {

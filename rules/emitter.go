@@ -5,11 +5,16 @@
 package rules
 
 import (
+	"crypto/sha256"
+	"encoding/base32"
 	"fmt"
 	"go/ast"
 	"go/types"
+	"slices"
 	"sort"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"go2rust/facts"
 )
@@ -80,12 +85,58 @@ func (e *Emitter) importDecl(imp *ast.ImportSpec) string {
 
 // CrateName is the Rust crate that holds a Go package.
 func CrateName(path string) string {
-	r := strings.NewReplacer("/", "_", ".", "_", "-", "_")
-	name := cratePrefix + r.Replace(path)
-	return name + strings.Repeat("_", trailingUnderscores(name))
+	name, plain := cratePrefix+Underscored(path), madeOfWords(path, "/")
+	if host, below, _ := strings.Cut(path, "/"); strings.Contains(host, ".") {
+		name = cratePrefix + Underscored(host) + "__" + Underscored(strings.ReplaceAll(below, "-", "__"))
+		plain = madeOfWords(host, ".") && madeOfWords(below, "/-")
+	}
+	if plain && len(name) <= longestCrateName {
+		return name
+	}
+	return cratePrefix + "_" + Shortened(path, longestCrateName-len(cratePrefix)-1)
 }
 
-const cratePrefix = "go_"
+const (
+	cratePrefix      = "go_"
+	longestCrateName = 50
+)
+
+func isLetterOrDigit(r rune) bool {
+	return r < utf8.RuneSelf && (unicode.IsLetter(r) || unicode.IsDigit(r))
+}
+
+func madeOfWords(text, separators string) bool {
+	first := separators[:1]
+	for _, other := range separators[1:] {
+		text = strings.ReplaceAll(text, string(other), first)
+	}
+	return !slices.ContainsFunc(strings.Split(text, first), func(word string) bool {
+		return word == "" || strings.ContainsFunc(word, func(r rune) bool { return !isLetterOrDigit(r) })
+	})
+}
+
+func Underscored(text string) string {
+	return strings.Map(func(r rune) rune {
+		if isLetterOrDigit(r) {
+			return r
+		}
+		return '_'
+	}, text)
+}
+
+// Shortened is the readable end of a text and a hash of the whole.
+func Shortened(text string, longest int) string {
+	sum := sha256.Sum256([]byte(text))
+	hash := strings.ToLower(base32.StdEncoding.EncodeToString(sum[:]))[:10]
+	end := strings.Trim(Underscored(text), "_")
+	if room := longest - len(hash) - 1; len(end) > room {
+		end = end[len(end)-room:]
+		if _, words, ok := strings.Cut(end, "_"); ok {
+			end = words
+		}
+	}
+	return end + "_" + hash
+}
 
 const ModuleSuffix = "_go"
 
