@@ -1,0 +1,75 @@
+name: Trial of the split overflows on Windows and with the old translator
+on:
+  push:
+    branches: [trial-split-2]
+permissions:
+  contents: read
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      FIXTURES: XFAIL/a_goroutine_at_the_end_of_its_stack_can_be_stopped XFAIL/endless_recursion_among_many_goroutines XFAIL/faults_keep_go_s_reports_whatever_os_signal_is_told XFAIL/stack_overflows_keep_go_s_report_whatever_os_signal_is_told XFAIL/stack_overflows_keep_go_s_report_after_os_signal_is_told_again
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: The fixtures
+        run: |
+          failed=0
+          for profile in dev release; do RULES_PROFILE=$profile RULES_WORK="$PWD/../work-$profile" tools/rules_fixtures.sh $FIXTURES || failed=1; done
+          exit $failed
+  old:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: bats-core/bats-action@3.0.0
+        with:
+          bats-version: "1.13.0"
+      - name: How long Go takes
+        run: |
+          for f in a_goroutine_at_the_end_of_its_stack_can_be_stopped endless_recursion_among_many_goroutines goroutines_go_as_deep_as_main stack_overflows_keep_go_s_report_whatever_os_signal_is_told stack_overflows_keep_go_s_report_after_os_signal_is_told_again; do
+            go build -o ../$f ./tests/XFAIL/$f/main.go; start=$(date +%s%N); ../$f > /dev/null || true; echo "TIME go $f $(( ($(date +%s%N) - start) / 1000000 )) ms"
+          done
+      - name: The old translator's fixtures
+        run: |
+          set +e; bad=0
+          for f in a_goroutine_at_the_end_of_its_stack_can_be_stopped endless_recursion_among_many_goroutines goroutines_go_as_deep_as_main faults_keep_go_s_reports_whatever_os_signal_is_told stack_overflows_keep_go_s_report_whatever_os_signal_is_told stack_overflows_keep_go_s_report_after_os_signal_is_told_again; do
+            start=$SECONDS; ./test.sh -v $f > ../old.txt 2>&1; code=$?; echo "TIME old $f exit $code after $((SECONDS - start)) s"; [ $code = 0 ] || { bad=1; tail -40 ../old.txt; }
+          done
+          git status --porcelain -- tests tests.bats | head -20
+          [ -z "$(git status --porcelain -- tests tests.bats)" ] || bad=1
+          exit $bad
+  translated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: How long the translated program takes
+        run: |
+          go build -o ../tr ./cmd/go2rust-rules
+          f=a_goroutine_at_the_end_of_its_stack_can_be_stopped
+          printf 'module review\n\ngo 1.27\n' > tests/XFAIL/$f/go.mod
+          ../tr -targets "$(go env GOOS)/$(go env GOARCH)" -runtime "$PWD/rt" -cache "$PWD/../cache" "$PWD/tests/XFAIL/$f" "$PWD/../out"
+          for profile in dev release; do
+            flag=; [ $profile = release ] && flag=--release
+            (cd ../out && CARGO_TARGET_DIR="$PWD/../target" cargo build -q $flag)
+            folder=debug; [ $profile = release ] && folder=release
+            exe=$(find ../target/$folder -maxdepth 1 -type f -executable | head -1)
+            for mode in 0 2; do
+              sudo sysctl -q vm.overcommit_memory=$mode vm.overcommit_ratio=90
+              for turn in 1 2 3; do start=$(date +%s%N); $exe | tail -1; echo "TIME $profile mode $mode $(( ($(date +%s%N) - start) / 1000000 )) ms"; done
+            done
+            sudo sysctl -q vm.overcommit_memory=0
+          done
