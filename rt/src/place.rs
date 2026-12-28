@@ -79,14 +79,14 @@ macro_rules! update {
 
 #[macro_export]
 macro_rules! variadic {
-    ($($value:expr),*) => {
+    ($($value:expr),* $(,)?) => {
         $crate::go::Variadic($crate::Slice::from(std::vec![$($value),*]))
     };
 }
 
 #[macro_export]
 macro_rules! args {
-    ($($value:expr),*) => {
+    ($($value:expr),* $(,)?) => {
         $crate::variadic![$($crate::Iface::new($value)),*]
     };
 }
