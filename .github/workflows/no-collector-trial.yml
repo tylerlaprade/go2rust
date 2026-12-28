@@ -1,0 +1,53 @@
+name: Without a collector
+on:
+  push:
+    branches: [cw/no-collector-trial]
+permissions:
+  contents: read
+jobs:
+  fixtures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 1.24.13
+      - name: Fetch today's fixtures and Go by Example
+        run: |
+          git fetch -q --depth 1 origin 3f7dd22af5fd1d6591006b35b9667fe3291b8a09
+          git clone -q https://github.com/mmcgrana/gobyexample "$RUNNER_TEMP/gbe"
+          git -C "$RUNNER_TEMP/gbe" checkout -q 0383d41ee84bd75e07cd5603944af1613477f421
+          GBE="$RUNNER_TEMP/gbe" python3 trial/now.py
+      - run: python3 trial/prep.py "$PWD" "${{ matrix.shard }}/12"
+      - name: Fixtures
+        env:
+          RULES_WORK: ${{ runner.temp }}/fixtures
+        run: bash trial/fixtures.sh
+  costs:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -yq libgc-dev pkg-config
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 1.27.x
+      - name: Costs
+        run: |
+          rustup update stable --no-self-update && rustup default stable && rustup component add rustfmt
+          w=$RUNNER_TEMP/w; mkdir -p "$w/old" "$w/today"
+          git fetch -q --depth 1 origin 3f7dd22af5fd1d6591006b35b9667fe3291b8a09
+          git archive HEAD | tar -xf - -C "$w/old"
+          git archive FETCH_HEAD | tar -xf - -C "$w/today"
+          (cd "$w/old" && GOTOOLCHAIN=go1.24.13 go build -o "$w/old-tool" ./cmd/go2rust-rules)
+          (cd "$w/today" && go build -o "$w/new-tool" ./cmd/go2rust)
+          python3 trial/costs.py "$w"
