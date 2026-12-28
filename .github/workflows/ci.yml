@@ -36,3 +36,25 @@ jobs:
 
       - name: Check that every fixture is registered and has its snapshots
         run: python3 tools/check_fixtures.py HEAD
+
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Check formatting
+        run: |
+          unformatted=$(gofmt -l cmd facts order rt rules tools)
+          if [ -n "$unformatted" ]; then
+            echo "$unformatted"
+            echo "Run gofmt -w on these files."
+            exit 1
+          fi
+
+      - name: Run go vet
+        run: go vet ./cmd/... ./facts/... ./order/... ./rt/... ./rules/... ./tools/...
