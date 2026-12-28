@@ -35,6 +35,7 @@ import (
 	"strconv"
 	"strings"
 
+	"go2rust/facts"
 	"go2rust/rules"
 )
 
@@ -67,7 +68,8 @@ type funcNamer struct {
 }
 
 func nameFuncs(pkgPath, pkgName string, files []*ast.File, info *types.Info) *goFuncs {
-	// pkgPath is the package's path, or main for a command.
+	// pkgPath is the package's path as gc's linker has it (symbolPrefix),
+	// or main for a command.
 	g := funcNamer{&goFuncs{in: map[token.Pos]string{}, entry: map[token.Pos]string{}, rust: map[string]string{}, initializer: pkgPath + ".init", lineAt: map[token.Pos]token.Pos{}, takesArguments: map[string]bool{}}, info}
 	inits, lits := 0, 0
 	for _, f := range files {
@@ -123,6 +125,76 @@ func printsArguments(function string, parameters int) bool {
 	return parameters > takenForTheDictionary
 }
 
+// symbolPrefix is a package's path in the names of its functions, as gc
+// escapes it (cmd/internal/objabi.PathToPrefix).
+func symbolPrefix(path string) string {
+	last := strings.LastIndexByte(path, '/')
+	var b strings.Builder
+	for i := range len(path) {
+		c := path[i]
+		if c <= ' ' || c == '.' && i > last || c == '%' || c == '"' || c >= 0x7F {
+			fmt.Fprintf(&b, "%%%02x", c)
+			continue
+		}
+		b.WriteByte(c)
+	}
+	return b.String()
+}
+
+// literalForMethod reports a method value or method expression that gc
+// writes a function literal for, in place of a function of the method's
+// own: of a method with type arguments, or of a type that depends on the
+// type parameters of the function it is in.
+func literalForMethod(sel *types.Selection) bool {
+	m := sel.Obj().(*types.Func)
+	if m.Origin().Signature().TypeParams().Len() > 0 {
+		return true
+	}
+	if sel.Kind() == types.MethodExpr {
+		return !types.IsInterface(sel.Recv()) && facts.HasTypeParam(sel.Recv())
+	}
+	receiver := m.Signature().Recv().Type()
+	if _, ok := types.Unalias(sel.Recv()).(*types.TypeParam); ok {
+		return true
+	}
+	return !types.IsInterface(receiver) && facts.HasTypeParam(receiver)
+}
+
+// literalForFunc reports a generic function used as a value whose type
+// arguments depend on the type parameters of the function it is in: gc
+// writes a function literal for it too.
+func literalForFunc(info *types.Info, x ast.Expr) bool {
+	id := functionNamed(info, x)
+	if id == nil {
+		return false
+	}
+	args := info.Instances[id].TypeArgs
+	for i := range args.Len() {
+		if facts.HasTypeParam(args.At(i)) {
+			return true
+		}
+	}
+	return false
+}
+
+func functionNamed(info *types.Info, x ast.Expr) *ast.Ident {
+	switch x := ast.Unparen(x).(type) {
+	case *ast.Ident:
+		if _, ok := info.Uses[x].(*types.Func); ok {
+			return x
+		}
+	case *ast.SelectorExpr:
+		if info.Selections[x] == nil {
+			return functionNamed(info, x.Sel)
+		}
+	case *ast.IndexExpr:
+		return functionNamed(info, x.X)
+	case *ast.IndexListExpr:
+		return functionNamed(info, x.X)
+	}
+	return nil
+}
+
 // body names a function's body name, its statements name's, and the
 // literals in it name plus suffix (".func%d" in a declared function,
 // ".%d" in a literal), numbered in order.
@@ -131,6 +203,7 @@ func (g funcNamer) body(b *ast.BlockStmt, name, suffix string) {
 	// Where deferred calls run on a return.
 	g.in[b.Rbrace] = name
 	n, ranges := 0, 0
+	called := map[ast.Expr]bool{}
 	var visit func(ast.Node) bool
 	var statements []ast.Node
 	visit = func(x ast.Node) bool {
@@ -142,7 +215,30 @@ func (g funcNamer) body(b *ast.BlockStmt, name, suffix string) {
 		if _, ok := x.(ast.Stmt); !ok {
 			statement = statements[len(statements)-1]
 		}
+		if fun, ok := x.(ast.Expr); ok && literalForFunc(g.info, fun) {
+			if paren, ok := fun.(*ast.ParenExpr); ok {
+				fun = ast.Unparen(paren)
+			}
+			if !called[fun] {
+				n++
+			}
+			return false
+		}
 		switch x := x.(type) {
+		case *ast.CallExpr:
+			called[ast.Unparen(x.Fun)] = true
+		case *ast.IndexExpr:
+			called[ast.Unparen(x.X)] = called[x]
+		case *ast.IndexListExpr:
+			called[ast.Unparen(x.X)] = called[x]
+		case *ast.SelectorExpr:
+			sel := g.info.Selections[x]
+			if sel == nil || sel.Kind() == types.FieldVal || sel.Kind() == types.MethodVal && called[x] || !literalForMethod(sel) {
+				break
+			}
+			ast.Inspect(x.X, visit)
+			n++
+			return false
 		case *ast.FuncLit:
 			n++
 			g.in[x.Pos()] = name

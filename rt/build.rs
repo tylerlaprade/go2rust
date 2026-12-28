@@ -72,15 +72,17 @@ fn release(version: &str) -> &str {
 }
 
 fn runtime_lines(root: &str) {
-    let asm = match std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() {
-        Ok("x86_64") => "runtime/asm_amd64.s",
-        Ok("aarch64") => "runtime/asm_arm64.s",
+    let (asm, reflect_asm) = match std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() {
+        Ok("x86_64") => ("runtime/asm_amd64.s", "reflect/asm_amd64.s"),
+        Ok("aarch64") => ("runtime/asm_arm64.s", "reflect/asm_arm64.s"),
         arch => panic!("go2rust: no runtime for {arch:?}"),
     };
     for (var, file, function, offset, statement) in [
         ("GO2RUST_MAIN_LINE", "runtime/proc.go", "func main() {", 0, "\tfn()"),
         ("GO2RUST_CALLERS_LINE", "runtime/extern.go", "func Callers(", 0, "\treturn callers(skip, pc)"),
         ("GO2RUST_GOEXIT_LINE", asm, "TEXT runtime·goexit(SB)", 1, "TEXT runtime·goexit(SB)"),
+        ("GO2RUST_MAKE_FUNC_STUB_LINE", reflect_asm, "TEXT ·makeFuncStub(SB)", 0, "TEXT ·makeFuncStub(SB)"),
+        ("GO2RUST_METHOD_VALUE_CALL_LINE", reflect_asm, "TEXT ·methodValueCall(SB)", 0, "TEXT ·methodValueCall(SB)"),
         ("GO2RUST_WAIT_GROUP_GO_LINE", "sync/waitgroup.go", "func (wg *WaitGroup) Go(", 0, "\tgo func() {"),
         ("GO2RUST_PULL_LINE", "iter/iter.go", "func Pull[", 0, "\tc := newcoro(func(c *coro) {"),
         ("GO2RUST_PULL2_LINE", "iter/iter.go", "func Pull2[", 0, "\tc := newcoro(func(c *coro) {"),

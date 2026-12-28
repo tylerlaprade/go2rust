@@ -22,7 +22,7 @@ pub fn trampoline(f: *const u8) {
 /// such an object when a call meets one (crate::func::REFLECT_STUBS).
 pub fn FuncPCABI0(f: Iface) -> Uintptr {
     let code = code_of(&f);
-    if let Some(name) = crate::func::code_name(code) {
+    if let Some(name) = crate::func::item_of(code) {
         if name.ends_with("_trampoline") {
             return Uintptr(trampoline_to(&f));
         }
@@ -32,7 +32,7 @@ pub fn FuncPCABI0(f: Iface) -> Uintptr {
 }
 
 fn note_reflect_stub(code: usize) {
-    let Some(name) = crate::func::code_name(code).and_then(|n| n.strip_prefix("go_reflect::")) else { return };
+    let Some(name) = crate::func::item_of(code).and_then(|n| n.strip_prefix("go_reflect::")) else { return };
     let stubs = ["makeFuncStub", "methodValueCall", "embeddedIfaceMethStub"];
     if let Some(i) = stubs.iter().position(|s| name.rsplit("::").next() == Some(s)) {
         crate::func::REFLECT_STUBS[i].store(code, std::sync::atomic::Ordering::Relaxed);
@@ -61,7 +61,5 @@ fn code_of(f: &Iface) -> usize {
         return 0;
     }
     // SAFETY: a function value's object.
-    let code = unsafe { *obj };
-    crate::func::note_code(code);
-    code
+    crate::func::address_of(unsafe { *obj })
 }
