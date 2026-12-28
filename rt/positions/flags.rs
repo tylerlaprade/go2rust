@@ -23,13 +23,26 @@ fn optimizes(level: &str, given: &str) -> bool {
     asked.next_back().unwrap_or(level) != "0"
 }
 
-pub fn missing_here() -> Vec<&'static str> {
-    let given = env::var("CARGO_ENCODED_RUSTFLAGS").unwrap_or_default();
-    if optimizes(&env::var("OPT_LEVEL").unwrap_or_default(), &given) {
-        missing(&given)
-    } else {
-        vec![]
+fn rewrites_paths(given: &str) -> bool {
+    given.split('\u{1f}').any(|g| g.split('=').next() == Some("--remap-path-prefix"))
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Withheld {
+    PathsRewritten,
+    FlagsMissing(Vec<&'static str>),
+}
+
+fn withheld(level: &str, given: &str) -> Option<Withheld> {
+    if rewrites_paths(given) {
+        return Some(Withheld::PathsRewritten);
     }
+    let missing = if optimizes(level, given) { missing(given) } else { vec![] };
+    (!missing.is_empty()).then_some(Withheld::FlagsMissing(missing))
+}
+
+pub fn withheld_here() -> Option<Withheld> {
+    withheld(&env::var("OPT_LEVEL").unwrap_or_default(), &env::var("CARGO_ENCODED_RUSTFLAGS").unwrap_or_default())
 }
 
 #[cfg(test)]
@@ -49,6 +62,21 @@ mod tests {
         let apart = all.join("\u{1f}").replace("-Cllvm", "-C\u{1f}llvm");
         assert!(missing(&apart).is_empty());
         assert_eq!(missing("-Awarnings"), all);
+    }
+
+    #[test]
+    fn rewritten_paths_withhold_lines_at_every_level() {
+        let all = required().collect::<Vec<_>>().join("\u{1f}");
+        for rewrite in ["--remap-path-prefix=/a=/b", "--remap-path-prefix\u{1f}/a=/b"] {
+            for level in ["0", "3"] {
+                assert_eq!(withheld(level, &format!("{all}\u{1f}{rewrite}")), Some(Withheld::PathsRewritten));
+            }
+        }
+        for level in ["0", "3"] {
+            assert_eq!(withheld(level, &format!("{all}\u{1f}--remap-path-scope=macro")), None);
+        }
+        assert_eq!(withheld("3", ""), Some(Withheld::FlagsMissing(required().collect())));
+        assert_eq!(withheld("0", ""), None);
     }
 
     #[test]

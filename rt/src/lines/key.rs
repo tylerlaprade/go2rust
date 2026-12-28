@@ -1,34 +1,16 @@
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, Path};
 
-pub fn key(p: &Path) -> String {
-    let p = normalize(p);
-    let name = p
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let dir = p
-        .parent()
-        .and_then(|d| d.file_name())
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    format!("{dir}/{name}")
-}
-
-fn normalize(p: &Path) -> PathBuf {
-    let p = if p.is_absolute() {
-        p.to_path_buf()
-    } else {
-        std::env::current_dir().unwrap_or_default().join(p)
-    };
-    let mut out = PathBuf::new();
-    for c in p.components() {
-        match c {
+pub fn as_compiled(file: &Path) -> String {
+    let mut names: Vec<String> = Vec::new();
+    for part in file.components() {
+        match part {
             Component::CurDir => {}
-            Component::ParentDir => {
-                out.pop();
+            Component::ParentDir if names.last().is_some_and(|name| name != "..") => {
+                names.pop();
             }
-            c => out.push(c),
+            Component::RootDir => names.push(String::new()),
+            Component::ParentDir | Component::Prefix(_) | Component::Normal(_) => names.push(part.as_os_str().to_string_lossy().into_owned()),
         }
     }
-    out
+    names.join("/")
 }

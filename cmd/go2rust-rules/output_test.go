@@ -1,13 +1,16 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -147,6 +150,43 @@ func TestAMovedOutputBuildsAlone(t *testing.T) {
 		if err != nil || string(got) != string(want) {
 			t.Errorf("%s printed %q (%v), Go %q", name, got, err, want)
 		}
+	}
+}
+
+func TestFoldersNamedAlike(t *testing.T) {
+	src := filepath.Join("..", "..", "tests", "XFAIL", "packages_in_folders_named_alike")
+	want, err := os.ReadFile(filepath.Join(src, "expected_output.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "out")
+	if _, err := printedBy(t, func() error {
+		return runWhole(src, out, savedForTests, []string{runtime.GOOS + "/" + runtime.GOARCH}, false)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	run := func(options ...string) (string, string, error) {
+		program := exec.Command("cargo", append([]string{"run", "--quiet"}, options...)...)
+		program.Dir = out
+		var warnings bytes.Buffer
+		program.Stderr = &warnings
+		got, err := program.Output()
+		return string(got), warnings.String(), err
+	}
+	for _, options := range [][]string{
+		{"--profile", "dev"},
+		{"--profile", "dev", "--config", `profile.dev.trim-paths="all"`},
+		{"--profile", "release"},
+		{"--profile", "release", "--config", `profile.release.trim-paths="object"`},
+	} {
+		if got, warnings, err := run(options...); err != nil || got != string(want) {
+			t.Errorf("built with %v, it printed\n%s\n(%v), Go\n%s\n%s", options, got, err, want, warnings)
+		}
+	}
+	rewritten := fmt.Sprintf("target.'cfg(all())'.rustflags=[%q]", "--remap-path-prefix="+out+"=/src")
+	_, warnings, err := run("--profile", "release", "--config", rewritten)
+	if said := strings.Count(warnings, "Go lines are left out: this program was built with the compiler flag --remap-path-prefix"); err != nil || said != 1 {
+		t.Errorf("built with rewritten paths, it said %d times that it has no Go lines (%v)\n%s", said, err, warnings)
 	}
 }
 
