@@ -255,7 +255,7 @@ func (o *outputTree) rustFolder(p *packages.Package) string {
 }
 
 func (o *outputTree) testsByRunner(dir string) bool {
-	return o != nil && !o.tests.none() && !within(filepath.ToSlash(dir), filepath.ToSlash(filepath.Join(o.top, "vendor")))
+	return o != nil && !o.tests.none() && !o.vendors(dir)
 }
 
 func (o *outputTree) finishTests(all []string) error {

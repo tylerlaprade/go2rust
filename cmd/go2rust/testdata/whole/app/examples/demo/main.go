@@ -6,4 +6,9 @@ import (
 	"example.com/app"
 )
 
-func main() { println(app.Greeting("demo"), runtime.Version(), runtime.GOROOT()) }
+func main() { println(app.Greeting(name()), runtime.Version(), runtime.GOROOT()) }
+
+func name() (demo string) {
+	demo = "demo"
+	return demo
+}
