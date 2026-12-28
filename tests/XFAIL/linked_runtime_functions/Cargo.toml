@@ -1,0 +1,23 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/go2rust_stdlib_stubs",
+    "vendor/math_bits",
+]
+
+[package]
+name = "linked_runtime_functions"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "linked_runtime_functions"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
+math_bits = { path = "vendor/math_bits" }

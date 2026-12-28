@@ -66,7 +66,7 @@ func writeModule(t *testing.T, files map[string]string) string {
 
 func TestAWholeModuleIsWrittenByItsGoPaths(t *testing.T) {
 	first, second := filepath.Join(t.TempDir(), "out"), filepath.Join(t.TempDir(), "elsewhere", "other")
-	printed, err := printedBy(t, func() error { return runWhole("testdata/whole/app", first, savedForTests, oneOfEach, false) })
+	printed, err := printedBy(t, func() error { return runWhole("testdata/whole/app", first, savedForTests, oneOfEach, false, true) })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +99,7 @@ func TestAWholeModuleIsWrittenByItsGoPaths(t *testing.T) {
 	wantReport(t, printed, "Wrote 8 packages of example.com/app", "example.com/app/cmd/only_linux is only for linux/amd64", "example.com/app/winonly is only for windows/amd64", "example.com/next, which comes from the folder ../next",
 		"example.com/app/tagged, whose build constraints leave out every file", "example.com/app/checks, which has only tests", "cargo build")
 
-	if _, err := printedBy(t, func() error { return runWhole("testdata/whole/app", second, savedForTests, oneOfEach, false) }); err != nil {
+	if _, err := printedBy(t, func() error { return runWhole("testdata/whole/app", second, savedForTests, oneOfEach, false, true) }); err != nil {
 		t.Fatal(err)
 	}
 	for name, text := range readTree(t, second) {
@@ -120,7 +120,7 @@ func TestAMovedOutputBuildsAlone(t *testing.T) {
 	}
 	saved, made := t.TempDir(), t.TempDir()
 	if _, err := printedBy(t, func() error {
-		return runWhole(src, filepath.Join(made, "out"), saved, everyTarget, false)
+		return runWhole(src, filepath.Join(made, "out"), saved, everyTarget, false, true)
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +159,7 @@ func TestAnOutputKeepsWhatSomeoneChanged(t *testing.T) {
 	})
 	out := filepath.Join(t.TempDir(), "out")
 	translate := func(force bool) error {
-		_, err := printedBy(t, func() error { return runWhole(src, out, savedForTests, []string{"linux/amd64"}, force) })
+		_, err := printedBy(t, func() error { return runWhole(src, out, savedForTests, []string{"linux/amd64"}, force, true) })
 		return err
 	}
 	if err := translate(false); err != nil {
@@ -244,7 +244,7 @@ func TestAnOutputInsideAModuleIsNoPartOfIt(t *testing.T) {
 	before := listed()
 	for range 2 {
 		printed, err := printedBy(t, func() error {
-			return runWhole(src, filepath.Join(src, "rust"), savedForTests, oneOfEach[:1], false)
+			return runWhole(src, filepath.Join(src, "rust"), savedForTests, oneOfEach[:1], false, true)
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -260,7 +260,7 @@ func TestAnOutputInsideAModuleIsNoPartOfIt(t *testing.T) {
 	for _, folder := range []string{".", "command"} {
 		files := readTree(t, src)
 		_, err := printedBy(t, func() error {
-			return runWhole(src, filepath.Join(src, folder), savedForTests, oneOfEach[:1], true)
+			return runWhole(src, filepath.Join(src, folder), savedForTests, oneOfEach[:1], true, true)
 		})
 		if err == nil || !strings.Contains(err.Error(), "holds the Go package") {
 			t.Errorf("-force into %s gives %v", folder, err)
@@ -308,7 +308,7 @@ func TestAnOutputThatStopsAPackageFromBuildingIsRefused(t *testing.T) {
 			src := writeModule(t, files)
 			before := readTree(t, src)
 			_, err := printedBy(t, func() error {
-				return runWhole(src, filepath.Join(src, dir, filepath.FromSlash(c.out)), savedForTests, []string{"darwin/arm64"}, true)
+				return runWhole(src, filepath.Join(src, dir, filepath.FromSlash(c.out)), savedForTests, []string{"darwin/arm64"}, true, true)
 			})
 			after := readTree(t, src)
 			if c.refused {
@@ -349,7 +349,7 @@ func TestAnEmbeddedFolderLeavesOutOtherModules(t *testing.T) {
 		"data/inner/words.txt": "words\n",
 	})
 	out := filepath.Join(t.TempDir(), "out")
-	if _, err := printedBy(t, func() error { return runWhole(src, out, savedForTests, oneOfEach[:1], false) }); err != nil {
+	if _, err := printedBy(t, func() error { return runWhole(src, out, savedForTests, oneOfEach[:1], false, true) }); err != nil {
 		t.Fatal(err)
 	}
 	var embedded []string
@@ -371,7 +371,7 @@ func TestAPackageOfAnotherSystemIsNotHidden(t *testing.T) {
 		"win/win_windows.go": "package win\n",
 	})
 	_, err := printedBy(t, func() error {
-		return runWhole(src, filepath.Join(src, "win"), savedForTests, []string{"darwin/arm64"}, true)
+		return runWhole(src, filepath.Join(src, "win"), savedForTests, []string{"darwin/arm64"}, true, true)
 	})
 	if err == nil || !strings.Contains(err.Error(), "holds the Go package program/win") {
 		t.Errorf("a translation for a Mac into a package for Windows gives %v", err)
@@ -384,7 +384,7 @@ func TestAProgramGoDoesNotEmbedForIsRefused(t *testing.T) {
 		"main.go": "package main\n\nimport \"embed\"\n\n//go:embed missing\nvar files embed.FS\n\nfunc main() {}\n",
 	})
 	out := filepath.Join(t.TempDir(), "out")
-	_, err := printedBy(t, func() error { return runWhole(src, out, savedForTests, oneOfEach[:1], false) })
+	_, err := printedBy(t, func() error { return runWhole(src, out, savedForTests, oneOfEach[:1], false, true) })
 	if err == nil {
 		t.Error("a program with nothing to embed is translated")
 	}
@@ -400,7 +400,7 @@ func TestAnotherGoModuleIsNotOverwritten(t *testing.T) {
 		"inner/go.mod": "module inner\n",
 	})
 	_, err := printedBy(t, func() error {
-		return runWhole(src, filepath.Join(src, "inner"), savedForTests, oneOfEach[:1], true)
+		return runWhole(src, filepath.Join(src, "inner"), savedForTests, oneOfEach[:1], true, true)
 	})
 	if err == nil || !strings.Contains(err.Error(), "is a Go module") {
 		t.Errorf("-force into another module gives %v", err)
@@ -414,7 +414,7 @@ func TestCommandsNamedLikeOtherCratesAreRenamed(t *testing.T) {
 		files["cmd/"+folder+"/main.go"] = "package main\n\nimport \"errors\"\n\nfunc main() { println(errors.New(\"" + folder + "\").Error()) }\n"
 	}
 	src, out := writeModule(t, files), filepath.Join(t.TempDir(), "out")
-	if _, err := printedBy(t, func() error { return runWhole(src, out, savedForTests, nil, false) }); err != nil {
+	if _, err := printedBy(t, func() error { return runWhole(src, out, savedForTests, nil, false, true) }); err != nil {
 		t.Fatal(err)
 	}
 	metadata := exec.Command("cargo", "metadata", "--format-version", "1")
@@ -467,7 +467,7 @@ func TestAnOutputDoesNotDependOnWhatWasSaved(t *testing.T) {
 	translate := func(src string) map[string]string {
 		t.Helper()
 		out := filepath.Join(t.TempDir(), "out")
-		if _, err := printedBy(t, func() error { return runWhole(src, out, saved, nil, false) }); err != nil {
+		if _, err := printedBy(t, func() error { return runWhole(src, out, saved, nil, false, true) }); err != nil {
 			t.Fatal(err)
 		}
 		return readTree(t, out)
@@ -492,7 +492,7 @@ func TestAnUnfinishedOutputIsFinished(t *testing.T) {
 	})
 	out := filepath.Join(t.TempDir(), "out")
 	translate := func() error {
-		_, err := printedBy(t, func() error { return runWhole(src, out, savedForTests, oneOfEach[:1], false) })
+		_, err := printedBy(t, func() error { return runWhole(src, out, savedForTests, oneOfEach[:1], false, true) })
 		return err
 	}
 	if err := translate(); err != nil {
@@ -535,7 +535,7 @@ func TestAnOutputIsWrittenThroughNoLink(t *testing.T) {
 		t.Skip(err)
 	}
 	translate := func(force bool) error {
-		_, err := printedBy(t, func() error { return runWhole(src, out, savedForTests, oneOfEach[:1], force) })
+		_, err := printedBy(t, func() error { return runWhole(src, out, savedForTests, oneOfEach[:1], force, true) })
 		return err
 	}
 	for range 2 {
@@ -578,7 +578,7 @@ func TestAnOutputIsWrittenThroughNoLink(t *testing.T) {
 func TestSavedCratesNameNoCheckout(t *testing.T) {
 	saved := t.TempDir()
 	if _, err := printedBy(t, func() error {
-		return runWhole("testdata/reuse/one", filepath.Join(t.TempDir(), "out"), saved, []string{"linux/amd64"}, false)
+		return runWhole("testdata/reuse/one", filepath.Join(t.TempDir(), "out"), saved, []string{"linux/amd64"}, false, true)
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -616,7 +616,7 @@ func TestWhatCannotBeTranslatedIsNamed(t *testing.T) {
 		t.Run(c.what, func(t *testing.T) {
 			out := filepath.Join(t.TempDir(), "out")
 			_, err := printedBy(t, func() error {
-				return runWhole(filepath.Join(writeModule(t, c.files), c.folder), out, savedForTests, []string{"linux/amd64"}, false)
+				return runWhole(filepath.Join(writeModule(t, c.files), c.folder), out, savedForTests, []string{"linux/amd64"}, false, true)
 			})
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Errorf("the error is %v, want %q", err, c.want)
@@ -638,7 +638,7 @@ func TestAWorkspaceTranslatesOneOfItsModules(t *testing.T) {
 	})
 	out := filepath.Join(t.TempDir(), "out")
 	printed, err := printedBy(t, func() error {
-		return runWhole(filepath.Join(src, "app"), out, savedForTests, []string{"linux/amd64"}, false)
+		return runWhole(filepath.Join(src, "app"), out, savedForTests, []string{"linux/amd64"}, false, true)
 	})
 	if err != nil {
 		t.Fatal(err)
