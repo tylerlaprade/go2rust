@@ -10,6 +10,7 @@ on:
       - "order/**"
       - "rt/**"
       - "tools/rules_*.sh"
+      - "tools/own_library_fixtures.txt"
       - "tools/refactored_rust.py"
       - "tools/testdata/refactored/**"
       - "tools/positions/**"
@@ -35,6 +36,7 @@ on:
       - "order/**"
       - "rt/**"
       - "tools/rules_*.sh"
+      - "tools/own_library_fixtures.txt"
       - "tools/refactored_rust.py"
       - "tools/testdata/refactored/**"
       - "tools/positions/**"
@@ -223,3 +225,29 @@ jobs:
       at-once: 5
       minutes: 60
       targets: linux/amd64
+
+  own-library:
+    needs: runtime
+    name: own library (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        env:
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: core.symlinks
+          GIT_CONFIG_VALUE_0: "true"
+      - uses: ./.github/actions/rules-setup
+        id: setup
+      - name: Programs run with only the parts of the library they can reach
+        env:
+          RULES_OWN_LIBRARY: "1"
+          RULES_WORK: ${{ runner.temp }}/own-library
+        run: tools/rules_fixtures.sh $(tr -d '\r' < tools/own_library_fixtures.txt)
