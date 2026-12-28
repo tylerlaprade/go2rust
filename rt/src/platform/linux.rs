@@ -342,6 +342,31 @@ pub(crate) fn address_space() -> usize {
     allowed.min(limit.rlim_cur as usize)
 }
 
+const MAPPINGS_ALLOWED_BY_DEFAULT: usize = 65530;
+
+fn mappings_allowed() -> usize {
+    let limit = std::fs::read_to_string("/proc/sys/vm/max_map_count");
+    limit.ok().and_then(|text| text.trim().parse().ok()).unwrap_or(MAPPINGS_ALLOWED_BY_DEFAULT)
+}
+
+fn most_guards_that_are_mappings(allowed: usize) -> usize {
+    const MAPPINGS_A_GUARD_MAKES: usize = 2;
+    const PART_FOR_GUARDS: usize = 2;
+    allowed / PART_FOR_GUARDS / MAPPINGS_A_GUARD_MAKES
+}
+
+pub(crate) fn guard(base: *mut u8, len: usize) -> bool {
+    const MADV_GUARD_INSTALL: c_int = 102;
+    static MOST: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    static MADE: AtomicUsize = AtomicUsize::new(0);
+    let most = *MOST.get_or_init(|| most_guards_that_are_mappings(mappings_allowed()));
+    if counts_untouched_memory() || MADE.fetch_add(1, Ordering::Relaxed) < most {
+        super::forbid(base, len)
+    } else {
+        unsafe { libc::madvise(base.cast(), len, MADV_GUARD_INSTALL) == 0 }
+    }
+}
+
 pub(crate) fn counts_untouched_memory() -> bool {
     static COUNTS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *COUNTS.get_or_init(|| {
