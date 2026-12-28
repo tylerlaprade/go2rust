@@ -63,9 +63,10 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 			}
 			return e.wrap(fmt.Sprintf("%s.append_slice(&%s)", recvU(0), src), t)
 		}
+		written := argumentsMarked(x)
 		var vals []string
-		for _, a := range x.Args[1:] {
-			vals = append(vals, bare(e.convert(a, elem)))
+		for i, a := range x.Args[1:] {
+			vals = append(vals, written(i+1, bare(e.convert(a, elem))))
 		}
 		return e.wrap(fmt.Sprintf("%s.append(&[%s])", recvU(0), strings.Join(vals, ", ")), t)
 	case "copy":
@@ -100,15 +101,17 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 		}
 		return "gort::panic::recover(recover_frame)"
 	case "print", "println":
+		written := argumentsMarked(x)
 		var vals []string
 		for i := range x.Args {
-			vals = append(vals, printable(e.printed(e.recvOperand(x.Args[i]), e.typeOf(x.Args[i]))))
+			vals = append(vals, written(i, printable(e.printed(e.recvOperand(x.Args[i]), e.typeOf(x.Args[i])))))
 		}
 		return fmt.Sprintf("go_print(&[%s] as &[&dyn gort::Printable], %v)", strings.Join(vals, ", "), name == "println")
 	case "min", "max":
+		written := argumentsMarked(x)
 		vals := []string{}
 		for i := range x.Args {
-			vals = append(vals, e.convertValue(arg(i), e.typeOf(x.Args[i]), t))
+			vals = append(vals, written(i, e.convertValue(arg(i), e.typeOf(x.Args[i]), t)))
 		}
 		v := vals[0]
 		for _, w := range vals[1:] {
