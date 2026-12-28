@@ -113,7 +113,7 @@ func deletedFixtures() ([]string, error) {
 		return nil, fmt.Errorf("this clone has no history, so a deleted fixture would not show; run git fetch --unshallow --filter=blob:none")
 	}
 	args := []string{"log", "-m", "--first-parent", "--no-renames", "--diff-filter=D", "--name-only", "--format=", "--"}
-	for _, root := range fixtureRoots {
+	for _, root := range slices.Concat(fixtureRoots, formerFixtureRoots) {
 		args = append(args, ":(glob)"+root+"/*/main.go")
 	}
 	out, err := exec.Command("git", args...).Output()

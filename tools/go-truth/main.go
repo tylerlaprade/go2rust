@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -22,6 +23,12 @@ var fixtureRoots = []string{
 	"tests/XFAIL",
 	"cmd/go2rust/testdata",
 	"cmd/go2rust/testdata/readable",
+}
+
+var formerFixtureRoots = []string{
+	"tests/XFAIL",
+	"cmd/go2rust-rules/testdata",
+	"cmd/go2rust-rules/testdata/readable",
 }
 
 const (
@@ -179,7 +186,26 @@ func findFixtures() (fixtures, problems []string, err error) {
 		}
 	}
 	slices.Sort(fixtures)
-	return fixtures, problems, nil
+	unread, err := expectedOutputsOutside(fixtures, "tests")
+	if err != nil {
+		return nil, nil, err
+	}
+	return fixtures, append(problems, unread...), nil
+}
+
+func expectedOutputsOutside(fixtures []string, root string) ([]string, error) {
+	var problems []string
+	err := filepath.WalkDir(root, func(file string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		dir := filepath.Dir(file)
+		if entry.Name() == "expected_output.txt" && filepath.Dir(dir) != root && !slices.Contains(fixtures, dir) {
+			problems = append(problems, dir+": has expected_output.txt where no check looks for fixtures")
+		}
+		return nil
+	})
+	return problems, err
 }
 
 func part(fixtures []string, shard string) ([]string, error) {

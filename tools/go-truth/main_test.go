@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -297,5 +298,40 @@ func TestOnlyAComparisonWithReliableGoIsRecorded(t *testing.T) {
 	}
 	if got, err := os.ReadFile(path); err != nil || string(got) != "one\ntwo\n" {
 		t.Errorf("got %q, %v", got, err)
+	}
+}
+
+func TestExpectedOutputWhereNoFixtureIsReadFails(t *testing.T) {
+	root := t.TempDir()
+	known := filepath.Join(root, "deeper", "known")
+	unread := filepath.Join(root, "deeper", "unread")
+	for _, dir := range []string{filepath.Join(root, "plain"), known, unread} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "expected_output.txt"), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	problems, err := expectedOutputsOutside([]string{known}, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(problems) != 1 || !strings.HasPrefix(problems[0], unread+":") {
+		t.Errorf("problems are %q, want one for %s", problems, unread)
+	}
+}
+
+func TestFixturesDeletedFromFormerFoldersAreFound(t *testing.T) {
+	t.Chdir(filepath.Join("..", ".."))
+	roots := fixtureRoots
+	fixtureRoots = []string{"tests"}
+	defer func() { fixtureRoots = roots }()
+	deleted, err := deletedFixtures()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(deleted, "closing_channels") {
+		t.Error("closing_channels was deleted from tests/XFAIL and isn't found")
 	}
 }
