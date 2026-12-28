@@ -15,6 +15,7 @@
     unused_parens,
     unused_variables
 )]
+#![deny(unreachable_patterns)]
 
 use go_bufio as bufio;
 use go_fmt as fmt;

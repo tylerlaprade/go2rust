@@ -15,6 +15,7 @@
     unused_parens,
     unused_variables
 )]
+#![deny(unreachable_patterns)]
 
 use go_errors as errors;
 use go_fmt as fmt;

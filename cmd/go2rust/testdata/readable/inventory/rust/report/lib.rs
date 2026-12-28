@@ -15,6 +15,7 @@
     unused_parens,
     unused_variables
 )]
+#![deny(unreachable_patterns)]
 
 use go_example_com__inventory_store as store;
 use go_fmt as fmt;

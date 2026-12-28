@@ -2058,6 +2058,10 @@ run_xfail_test() {
     run_test "tests/constant_folds_and_complex_parts"
 }
 
+@test "constant_switches" {
+    run_test "tests/constant_switches"
+}
+
 @test "constants_basic" {
     run_test "tests/constants_basic"
 }
