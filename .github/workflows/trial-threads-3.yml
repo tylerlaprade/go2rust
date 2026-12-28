@@ -1,0 +1,45 @@
+name: Trial of threads a Mac refuses
+on:
+  push:
+    branches: [trial-threads-3]
+permissions:
+  contents: read
+jobs:
+  refused:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - run: |
+          set +e; sysctl kern.num_taskthreads kern.num_threads
+          git fetch -q --depth 1 origin 8195805e518f6580045cfc5966a578b5eebb13c7; mkdir ../before; git archive FETCH_HEAD rt | tar -x -C ../before
+          go build -o ../tr ./cmd/go2rust-rules; (cd trial-threads && go build -o ../../go-program .)
+          for side in after before; do
+            rt="$PWD/rt"; [ $side = before ] && rt="$PWD/../before/rt"
+            ../tr -targets "$(go env GOOS)/$(go env GOARCH)" -runtime "$rt" -cache "$PWD/../cache-$side" "$PWD/trial-threads" "$PWD/../out-$side"
+            (cd ../out-$side && CARGO_PROFILE_RELEASE_STRIP=false CARGO_TARGET_DIR="$PWD/../target-$side" cargo build -q --release); cp ../target-$side/release/out_$side ../$side-program
+          done
+          cd ..
+          cat > one.pl <<'P'
+          use strict; use Time::HiRes qw(time sleep); my ($p, $turn, $n) = @ARGV; my $at = time; my $most = 0; my $kb = 0;
+          my $pid = fork; if (!$pid) { open STDOUT, ">", "out.txt"; open STDERR, ">&STDOUT"; exec "./$p-program", "leave", $n; exit 99 }
+          my $how = "ended";
+          while (waitpid($pid, 1) != $pid) {
+            $kb = `ps -o rss= -p $pid` + 0; $most = $kb if $kb > $most;
+            if (time - $at > 90) { $how = "killed at 90 s"; system "sample $pid 1 -mayDie -file $p-$turn-$n.sample >/dev/null 2>&1"; kill 9, $pid; waitpid $pid, 0; last }
+            if ($kb > 5e6) { $how = "killed at 5 GB"; kill 9, $pid; waitpid $pid, 0; last }
+            sleep 0.1;
+          }
+          printf "TIME %s leave %d turn %d: %s after %.1f s, status %d, signal %d, at most %d MB\n", $p, $n, $turn, $how, time - $at, $? >> 8, $? & 127, $most / 1024;
+          P
+          for n in 100 20000; do for turn in 1 2 3; do for p in after go before; do perl one.pl $p $turn $n; head -3 out.txt | cut -c1-200 | sed 's/^/TIME    /'; done; done; done
+          for f in after*.sample go*.sample; do [ -f "$f" ] && { echo "=== $f"; head -c 25000 "$f"; }; done
+          exit 0
