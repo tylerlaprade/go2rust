@@ -1,0 +1,33 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/constants_computed_as_go_computes_them_sizes",
+    "vendor/go2rust_stdlib_stubs",
+    "vendor/internal_bytealg",
+    "vendor/internal_stringslite",
+    "vendor/math",
+    "vendor/math_bits",
+    "vendor/time",
+]
+
+[package]
+name = "constants_computed_as_go_computes_them"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "constants_computed_as_go_computes_them"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+constants_computed_as_go_computes_them_sizes = { path = "vendor/constants_computed_as_go_computes_them_sizes" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
+internal_bytealg = { path = "vendor/internal_bytealg" }
+internal_stringslite = { path = "vendor/internal_stringslite" }
+math = { path = "vendor/math" }
+math_bits = { path = "vendor/math_bits" }
+time = { path = "vendor/time" }

@@ -98,6 +98,12 @@ func unsuffixed(v string, t types.Type) string {
 	if !ok || isTypeParam(t) || b.Info()&(types.IsInteger|types.IsFloat) == 0 {
 		return v
 	}
+	if m := firstNumber(v); b.Info()&types.IsInteger != 0 && isArithmetic(v) {
+		if rest, ok := strings.CutPrefix(v[len(m):], basicType(b)+" "); ok && m != "" {
+			return m + " " + rest
+		}
+		return v
+	}
 	n, ok := strings.CutSuffix(bare(v), basicType(b))
 	if !ok || !isNumber(n) {
 		return v
@@ -283,12 +289,12 @@ func (e *Emitter) declareVar(v *types.Var, value string) string {
 			// when it can be (Ptr::new_zero), not on the stack first.
 			return fmt.Sprintf("let %s: Ptr<%s> = Ptr::new_zero();\n", name, e.rustType(v.Type()))
 		}
-		return fmt.Sprintf("let %s: Ptr<%s> = Ptr::new(%s);\n", name, e.rustType(v.Type()), value)
+		return fmt.Sprintf("let %s: Ptr<%s> = Ptr::new(%s);\n", name, e.rustType(v.Type()), bare(value))
 	}
 	if e.isBoxed(v) {
 		return fmt.Sprintf("let mut %s: Box<%s> = %s;\n", name, e.rustType(v.Type()), e.boxed(v.Type(), value))
 	}
-	return fmt.Sprintf("let mut %s: %s = %s;\n", name, e.rustType(v.Type()), value)
+	return fmt.Sprintf("let mut %s: %s = %s;\n", name, e.rustType(v.Type()), bare(value))
 }
 
 func (e *Emitter) boxed(t types.Type, value string) string {

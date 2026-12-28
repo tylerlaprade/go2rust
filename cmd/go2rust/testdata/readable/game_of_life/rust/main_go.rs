@@ -30,8 +30,8 @@ pub struct Rule {
 pub static conway: Global<Rule> = Global::new();
 pub(crate) fn init_conway_() {
     conway.store(Rule {
-        Born: 8,
-        Survives: 12,
+        Born: 1 << 3,
+        Survives: 1 << 2 | 1 << 3,
     });
 }
 
