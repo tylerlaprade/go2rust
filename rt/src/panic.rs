@@ -53,8 +53,7 @@ pub(crate) fn start_crash() {
 
 pub(crate) fn end_the_program(report: &str, status: i32) -> ! {
     start_crash();
-    crate::print::write_fd(2, report.as_bytes());
-    std::process::exit(status)
+    crate::platform::report_and_end(report, status)
 }
 
 pub(crate) fn print_stack_overflow(low: usize, top: usize) {

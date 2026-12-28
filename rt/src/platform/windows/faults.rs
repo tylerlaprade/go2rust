@@ -1,7 +1,7 @@
 use windows_sys::Win32::Foundation::{EXCEPTION_ACCESS_VIOLATION, EXCEPTION_IN_PAGE_ERROR, EXCEPTION_STACK_OVERFLOW};
-use windows_sys::Win32::System::Diagnostics::Debug::{AddVectoredExceptionHandler, CONTEXT, SetUnhandledExceptionFilter, EXCEPTION_CONTINUE_EXECUTION, EXCEPTION_CONTINUE_SEARCH, EXCEPTION_POINTERS, EXCEPTION_RECORD, IMAGE_NT_HEADERS64};
+use windows_sys::Win32::System::Diagnostics::Debug::{AddVectoredContinueHandler, AddVectoredExceptionHandler, CONTEXT, SetUnhandledExceptionFilter, EXCEPTION_CONTINUE_EXECUTION, EXCEPTION_CONTINUE_SEARCH, EXCEPTION_POINTERS, EXCEPTION_RECORD, IMAGE_NT_HEADERS64};
 use windows_sys::Win32::System::SystemServices::IMAGE_DOS_HEADER;
-use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetCurrentThreadStackLimits, TerminateProcess};
+use windows_sys::Win32::System::Threading::GetCurrentThreadStackLimits;
 
 pub(crate) struct FaultStack;
 
@@ -10,6 +10,7 @@ impl FaultStack {
         static WATCHING: std::sync::Once = std::sync::Once::new();
         WATCHING.call_once(|| unsafe {
             assert!(!AddVectoredExceptionHandler(1, Some(faulted)).is_null(), "go2rust: cannot watch for faults");
+            assert!(!AddVectoredContinueHandler(0, Some(unhandled_on_a_stack_of_the_pool)).is_null(), "go2rust: cannot watch for unhandled exceptions");
             SetUnhandledExceptionFilter(Some(unhandled));
         });
         Self
@@ -55,13 +56,23 @@ unsafe extern "system" fn unhandled(info: *const EXCEPTION_POINTERS) -> i32 {
     crate::panic::exception_outside_the_program(record.ExceptionCode, [record.ExceptionInformation[0], record.ExceptionInformation[1]], record.ExceptionAddress as usize)
 }
 
+unsafe extern "system" fn unhandled_on_a_stack_of_the_pool(info: *mut EXCEPTION_POINTERS) -> i32 {
+    if !goes_on_in_the_fault_handler(unsafe { &*(*info).ContextRecord }) {
+        unsafe { unhandled(info) };
+    }
+    EXCEPTION_CONTINUE_SEARCH
+}
+
 fn overflowed() -> ! {
     let (mut low, mut top) = (0, 0);
     unsafe { GetCurrentThreadStackLimits(&mut low, &mut top) };
+    let limit = unsafe { super::stack::stack_limit(super::stack::thread_block()) } as usize;
+    if limit - low > super::stack::MOST_LEFT_BY_AN_OVERFLOW {
+        super::end_without_memory();
+    }
     crate::panic::start_crash();
     crate::panic::print_stack_overflow(low, top);
-    unsafe { TerminateProcess(GetCurrentProcess(), 2) };
-    unreachable!("go2rust: a process that ended itself")
+    super::end_at_once(2)
 }
 
 fn is_of_this_program(pc: usize) -> bool {
@@ -83,6 +94,16 @@ fn go_on_in_the_fault_handler(record: &EXCEPTION_RECORD, interrupted: &mut CONTE
     interrupted.Rax = after_a_fault as *const () as u64;
     interrupted.Rsp &= !15;
     interrupted.Rip = gort_after_a_fault as *const () as u64;
+}
+
+#[cfg(target_arch = "x86_64")]
+fn goes_on_in_the_fault_handler(context: &CONTEXT) -> bool {
+    context.Rip == gort_after_a_fault as *const () as u64
+}
+
+#[cfg(target_arch = "aarch64")]
+fn goes_on_in_the_fault_handler(context: &CONTEXT) -> bool {
+    context.Pc == gort_after_a_fault as *const () as u64
 }
 
 #[cfg(target_arch = "aarch64")]

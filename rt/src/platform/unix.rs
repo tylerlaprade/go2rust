@@ -1,5 +1,7 @@
 mod signals;
 pub(crate) use signals::*;
+mod stack;
+pub(crate) use stack::*;
 
 use std::ffi::c_void;
 use std::io::{PipeReader, PipeWriter, Read, Write};
@@ -14,6 +16,11 @@ pub fn write_fd(fd: i32, b: &[u8]) -> isize {
         Ok(()) => b.len() as isize,
         Err(e) => -(e.raw_os_error().unwrap_or(5) as isize),
     }
+}
+
+pub(crate) fn report_and_end(report: &str, status: i32) -> ! {
+    write_fd(2, report.as_bytes());
+    std::process::exit(status)
 }
 
 /// A thread the collector knows.

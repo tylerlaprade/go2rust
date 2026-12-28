@@ -6,12 +6,12 @@ use windows_sys::Win32::System::Diagnostics::Debug::{GetThreadContext, Initializ
 use windows_sys::Win32::System::Diagnostics::Debug::CONTEXT_FULL_ARM64;
 #[cfg(target_arch = "x86_64")]
 use windows_sys::Win32::System::Diagnostics::Debug::{GetEnabledXStateFeatures, SetXStateFeaturesMask, CONTEXT_FULL_AMD64, CONTEXT_XSTATE_AMD64};
-use windows_sys::Win32::System::Memory::{VirtualQuery, MEMORY_BASIC_INFORMATION, PAGE_GUARD, PAGE_READWRITE};
-use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetCurrentThread, GetCurrentThreadId, THREAD_GET_CONTEXT};
+use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetCurrentThread, GetCurrentThreadId, SetThreadStackGuarantee, THREAD_GET_CONTEXT};
 
 struct Registered {
     id: Cell<u32>,
     handle: Cell<HANDLE>,
+    block: Cell<*const u8>,
     stack_top: Cell<*mut u8>,
     next: Cell<*const Registered>,
 }
@@ -21,7 +21,7 @@ unsafe impl Sync for List {}
 static REGISTERED: List = List(UnsafeCell::new(null()));
 
 this_thread! {
-    static THIS: Registered = const { Registered { id: Cell::new(0), handle: Cell::new(null_mut()), stack_top: Cell::new(null_mut()), next: Cell::new(null()) } };
+    static THIS: Registered = const { Registered { id: Cell::new(0), handle: Cell::new(null_mut()), block: Cell::new(null()), stack_top: Cell::new(null_mut()), next: Cell::new(null()) } };
 }
 
 pub(crate) fn thread_registered(stack_top: *mut u8) {
@@ -31,9 +31,11 @@ pub(crate) fn thread_registered(stack_top: *mut u8) {
         DuplicateHandle(process, GetCurrentThread(), process, &mut handle, THREAD_GET_CONTEXT, 0, 0)
     };
     assert_ne!(duplicated, 0, "go2rust: duplicating a thread's handle: {}", std::io::Error::last_os_error());
+    assert_ne!(unsafe { SetThreadStackGuarantee(&mut (super::LEFT_FOR_AN_OVERFLOW as u32)) }, 0, "go2rust: cannot keep room for a stack overflow: {}", std::io::Error::last_os_error());
     THIS.with(|t| {
         t.id.set(unsafe { GetCurrentThreadId() });
         t.handle.set(handle);
+        t.block.set(super::stack::thread_block());
         t.stack_top.set(stack_top);
         crate::gc::lock();
         t.next.set(unsafe { REGISTERED.0.get().replace(t) });
@@ -58,16 +60,6 @@ pub(crate) fn thread_unregistered() {
 
 pub(crate) fn set_stack_top(top: *mut u8) {
     THIS.with(|t| t.stack_top.set(top));
-}
-
-fn lowest_readable(sp: *mut u8) -> *mut u8 {
-    let mut page = MEMORY_BASIC_INFORMATION::default();
-    let found = unsafe { VirtualQuery(sp.cast(), &mut page, std::mem::size_of_val(&page)) };
-    if found != 0 && page.Protect & PAGE_READWRITE != 0 && page.Protect & PAGE_GUARD == 0 {
-        sp
-    } else {
-        page.BaseAddress.cast::<u8>().wrapping_add(page.RegionSize)
-    }
 }
 
 #[repr(C, align(64))]
@@ -117,7 +109,7 @@ pub(crate) fn push_running_stacks(push: &mut dyn FnMut(*mut u8, *mut u8)) -> usi
         } else {
             let (length, sp) = read_registers(t.handle.get(), &mut registers);
             push(registers.0.as_mut_ptr(), registers.0.as_mut_ptr().wrapping_add(length));
-            lowest_readable(sp)
+            sp.max(unsafe { super::stack::stack_limit(t.block.get()) })
         };
         push(low, top);
         pushed += (top as usize).saturating_sub(low as usize);
