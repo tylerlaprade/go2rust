@@ -1,18 +1,19 @@
 //! runtime/debug's runtime hooks. The package is translated from its Go
 //! source; these are the functions it declares without a body.
 //!
-//! The GC percentage paces the collector (crate::gc::set_gc_percent);
-//! the other settings keep their values, as Go's do, and change nothing.
+//! The GC percentage paces the collector (crate::gc::set_gc_percent),
+//! and a program with more threads than SetMaxThreads allows ends, as in
+//! Go. The other settings keep their values and change nothing.
 
 use crate::types::Uintptr;
-use std::sync::atomic::{AtomicI64, AtomicIsize, AtomicUsize, Ordering::SeqCst};
+use std::sync::atomic::{AtomicI32, AtomicI64, AtomicIsize, AtomicUsize, Ordering::SeqCst};
 
 use crate::mem::{Ptr, Zero};
 use crate::slice::Slice;
 use crate::string::GoString;
 
 static MAX_STACK: AtomicIsize = AtomicIsize::new(1_000_000_000);
-static MAX_THREADS: AtomicIsize = AtomicIsize::new(10000);
+static MAX_THREADS: AtomicI32 = AtomicI32::new(10000);
 static MEMORY_LIMIT: AtomicI64 = AtomicI64::new(i64::MAX);
 static CRASH_FD: AtomicUsize = AtomicUsize::new(usize::MAX);
 
@@ -46,7 +47,16 @@ pub fn setPanicOnFault(on: bool) -> bool {
 }
 
 pub fn setMaxThreads(n: isize) -> isize {
-    MAX_THREADS.swap(n, SeqCst)
+    let before = MAX_THREADS.swap(n.min(i32::MAX as isize) as i32, SeqCst);
+    end_if_there_are_too_many_threads();
+    before as isize
+}
+
+pub(crate) fn end_if_there_are_too_many_threads() {
+    let most = MAX_THREADS.load(SeqCst);
+    if crate::gc::running_threads() as i64 > i64::from(most) {
+        crate::panic::end_the_program(&format!("runtime: program exceeds {most}-thread limit\nfatal error: thread exhaustion\n"), 2);
+    }
 }
 
 /// SetMemoryLimit with a negative limit reads the limit.

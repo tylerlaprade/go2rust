@@ -9790,6 +9790,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/a_program_the_system_refuses_a_thread_ends"
 }
 
+@test "XFAIL: a_program_with_too_many_threads_ends" {
+    run_xfail_test "tests/XFAIL/a_program_with_too_many_threads_ends"
+}
+
 @test "XFAIL: addresses_of_elements_of_slice_or_array_unions" {
     run_xfail_test "tests/XFAIL/addresses_of_elements_of_slice_or_array_unions"
 }
