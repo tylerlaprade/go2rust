@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 
 NAME = "refactored"
 TABLE = b"go_pc"
-MODULE = "go_example_com_refactored"
+MODULE = "go_example_com__refactored"
 FIRST = "pub fn init() {}\n\npub fn Add(a: isize, b: isize) -> isize {\n    a + b\n}\n"
 SECOND = "pub fn init() {}\n\npub fn Double(n: isize) -> isize {\n    n * 2\n}\n"
 SUM = f'eprintln!("{{}} {{}}", {MODULE}_first::Add(2, 3), {MODULE}_second::Double(4))'
