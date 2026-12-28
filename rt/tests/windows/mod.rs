@@ -141,7 +141,7 @@ pub fn child() {
     }
     if arg.as_deref() == Some("goroutine-that-starts-coroutines") {
         on_a_goroutine(|| {
-            for depth in [5, 10, 20, 5] {
+            for depth in [5, 10, 20, 5, 2000, 5, 2000] {
                 gort::sched::coroswitch(gort::sched::new_coro(move |_| drop(descend(depth))));
                 check_the_stack_limit();
             }
