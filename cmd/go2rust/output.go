@@ -153,7 +153,7 @@ func (o *outputTree) place(graphs [][]*packages.Package, targets []string) error
 		})
 	}
 	if len(o.own) == 0 {
-		return fmt.Errorf("%s has no packages that Go builds", o.module.path)
+		return nothingToBuild(o.module.path)
 	}
 	for _, graph := range o.tests.graphs {
 		packages.Visit(graph, translatesImports, func(p *packages.Package) {
