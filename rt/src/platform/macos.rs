@@ -131,6 +131,13 @@ pub(crate) fn lowest_touched(low: *mut u8, top: *mut u8) -> *mut u8 {
     lowest
 }
 
+pub(crate) fn give_back(base: *mut u8, stacks: usize, size: usize) {
+    for i in 0..stacks {
+        let above_guard = base.wrapping_add(i * size + crate::stack::page());
+        super::map(above_guard, size - crate::stack::page(), libc::MAP_FIXED);
+    }
+}
+
 pub(crate) const PAGES_UNUSED: c_int = libc::MADV_FREE;
 
 pub(crate) unsafe fn stack_pointer_a_signal_found_no_room_at(_: &libc::siginfo_t, _: *const libc::c_void) -> Option<*const u8> {

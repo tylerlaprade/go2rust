@@ -189,7 +189,7 @@ pub fn debug_write(fd: usize, p: crate::mem::UPtr, n: i32) -> i32 {
     }
 }
 
-fn map(at: *mut u8, len: usize, fixed: i32) -> *mut u8 {
+pub(crate) fn map(at: *mut u8, len: usize, fixed: i32) -> *mut u8 {
     let access = if super::counts_untouched_memory() { libc::PROT_NONE } else { libc::PROT_READ | libc::PROT_WRITE };
     let p = unsafe { libc::mmap(at.cast(), len, access, libc::MAP_PRIVATE | libc::MAP_ANONYMOUS | libc::MAP_NORESERVE | fixed, -1, 0) };
     if p == libc::MAP_FAILED { std::ptr::null_mut() } else { p.cast() }

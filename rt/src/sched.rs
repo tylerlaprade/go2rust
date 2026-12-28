@@ -84,6 +84,7 @@ pub struct World {
     /// What the workers share with the monitor.
     shared: Vec<Arc<Shared>>,
     monitored: bool,
+    monitor_looks_at_stacks: bool,
     last_id: u64,
     spare: Vec<Arc<Shared>>,
     wanted_of_the_monitor: usize,
@@ -93,7 +94,7 @@ pub struct World {
 // the worker that took one off the run queue.
 unsafe impl Send for World {}
 
-pub static WORLD: Mutex<World> = Mutex::new(World { waiting: None, ready: VecDeque::new(), yielded: VecDeque::new(), next_without_a_worker: None, timers: BinaryHeap::new(), workers: 0, starting: 0, idle: 0, called: 0, taken: 0, shared: Vec::new(), monitored: false, last_id: crate::lines::MAIN, spare: Vec::new(), wanted_of_the_monitor: 0 });
+pub static WORLD: Mutex<World> = Mutex::new(World { waiting: None, ready: VecDeque::new(), yielded: VecDeque::new(), next_without_a_worker: None, timers: BinaryHeap::new(), workers: 0, starting: 0, idle: 0, called: 0, taken: 0, shared: Vec::new(), monitored: false, monitor_looks_at_stacks: false, last_id: crate::lines::MAIN, spare: Vec::new(), wanted_of_the_monitor: 0 });
 
 /// How long every worker must hold one goroutine, with others ready,
 /// before the monitor starts another worker.
@@ -115,6 +116,8 @@ static LISTS_OF_WORKERS: std::sync::atomic::AtomicUsize = std::sync::atomic::Ato
 
 const MOST_READY: usize = 256;
 const TURNS_BETWEEN_YIELDED: u64 = 61;
+const LONGEST_BETWEEN_COLLECTIONS_IN_GO: Duration = Duration::from_secs(120);
+const QUIET_BEFORE_STACKS_GO_BACK: Duration = Duration::from_secs(1);
 const LEFT_TO_ITS_WORKER: Duration = Duration::from_micros(3);
 
 impl World {
@@ -1146,6 +1149,9 @@ fn run_worker(first: bool) {
                     } else {
                         g.idle += 1;
                         IDLE.fetch_add(1, Ordering::Relaxed);
+                        if g.workers == g.idle && !g.monitor_looks_at_stacks && crate::stack::has_mappings_to_give_back() {
+                            ring_monitor(&mut g);
+                        }
                         while g.called == 0 {
                             g = WORK.wait(g).unwrap_or_else(|e| e.into_inner());
                         }
@@ -1217,15 +1223,26 @@ fn monitor() {
     let mut held: Option<(Instant, Duration, Progress)> = None;
     let mut last: HashMap<usize, Turn> = HashMap::new();
     let started = Instant::now();
+    let mut stacks_kept_since = (crate::gc::collecting(), Instant::now());
+    let mut quiet_since = (Instant::now(), 0);
     loop {
         for _ in 0..std::mem::take(&mut g.wanted_of_the_monitor) {
             start_worker_thread();
         }
+        let collected = crate::gc::collecting();
         let now = Instant::now();
         if crate::native::sync::pool_cleanup_due() {
             drop(g);
             crate::native::sync::clean_pools();
             g = lock();
+        }
+        let is_quiet = g.workers == g.idle && g.taken == quiet_since.1;
+        if !is_quiet {
+            quiet_since = (now, g.taken);
+        }
+        if collected != stacks_kept_since.0 || now - stacks_kept_since.1 >= LONGEST_BETWEEN_COLLECTIONS_IN_GO || is_quiet && now - quiet_since.0 >= QUIET_BEFORE_STACKS_GO_BACK {
+            stacks_kept_since = (collected, now);
+            crate::stack::give_back_empty_mappings_on_a_thread();
         }
         let clock = crate::native::nanotime();
         if crate::native::runtime::processors_may_have_changed(clock) {
@@ -1298,7 +1315,14 @@ fn monitor() {
         let busy = g.workers > g.idle;
         WATCHING.store(busy, Ordering::Relaxed);
         let next_sleeper = g.timers.peek().map(|Reverse((when, _, _))| Duration::from_nanos(when.saturating_sub(clock).max(0) as u64));
-        let next_look = busy.then_some(tick);
+        g.monitor_looks_at_stacks = !busy && crate::stack::has_mappings_to_give_back();
+        let next_look = if busy {
+            Some(tick)
+        } else if g.monitor_looks_at_stacks {
+            Some(QUIET_BEFORE_STACKS_GO_BACK.saturating_sub(quiet_since.0.elapsed()).max(tick))
+        } else {
+            None
+        };
         let wait = next_sleeper.into_iter().chain(next_look).min();
         g = MONITOR.wait(&WORLD, g, wait);
     }
