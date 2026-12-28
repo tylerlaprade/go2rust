@@ -9926,6 +9926,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/deferred_made_functions_recover_only_in_their_own_call"
 }
 
+@test "XFAIL: deferred_panics_have_a_frame" {
+    run_xfail_test "tests/XFAIL/deferred_panics_have_a_frame"
+}
+
 @test "XFAIL: directional_channel_types" {
     run_xfail_test "tests/XFAIL/directional_channel_types"
 }
