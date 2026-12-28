@@ -1,0 +1,11 @@
+[package]
+name = "functions_with_many_results"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "functions_with_many_results"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

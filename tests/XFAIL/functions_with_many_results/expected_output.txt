@@ -1,0 +1,12 @@
+7 seven 2.5 3 s4 5.5 6 s7 8.5 9 s10 11.5 12
+func(int, string) (int, string, float64, int, string, float64, int, string, float64, int, string, float64, int)
+8 eight 2.5 3 s4 5.5 6 s7 8.5 9 s10 11.5 12 
+9 nine 2.5 3 s4 5.5 6 s7 8.5 9 s10 11.5 -12
+70 s1 2.5 3 s4 5.5 6 s7 8.5 9 s10 11.5 12 s13 14.5 15 s16 17.5
+70 s1 2.5 3 s4 5.5 6 s7 8.5 9 s10 11.5 12 s13 14.5 15 s16 17.5 
+func(main.rows) (int, string, float64, int, string, float64, int, string, float64, int, string, float64, int, string, float64, int, string, float64)
+70 s1 2.5 3 s4 5.5 6 s7 8.5 9 s10 11.5 12 s13 14.5 15 s16 17.5
+0 s1 2.5 3 s4 5.5 6 s7 8.5 9 s10 11.5 12 s13 14.5 15 s16 17.5
+0 recovered 0 0  0 0  0 0  0 0  0 0  17
+0 s1 2.5 3 s4 5.5 6 s7 8.5 9 s10 11.5 12 s13 14.5 15 s16 17.5 18 s19 20.5 21 s22 23.5 24 s25 26.5 27 s28 29.5 30 s31 32.5
+33
