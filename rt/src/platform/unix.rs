@@ -42,6 +42,10 @@ pub(crate) fn write_stdout(mut bytes: &[u8]) {
     }
 }
 
+pub(crate) fn write_report(report: &[u8]) {
+    write_fd(2, report);
+}
+
 /// A thread the collector knows.
 pub struct Thread(libc::pthread_t);
 
