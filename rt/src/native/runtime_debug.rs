@@ -46,7 +46,21 @@ pub fn setPanicOnFault(on: bool) -> bool {
 }
 
 pub fn setMaxThreads(n: isize) -> isize {
-    MAX_THREADS.swap(n, SeqCst)
+    let was = MAX_THREADS.swap(n.min(i32::MAX as isize), SeqCst);
+    check_max_threads();
+    was
+}
+
+pub(crate) fn may_start_a_thread() -> bool {
+    (crate::gc::threads() as isize) < MAX_THREADS.load(SeqCst)
+}
+
+pub(crate) fn check_max_threads() {
+    let limit = MAX_THREADS.load(SeqCst);
+    if crate::gc::threads() as isize > limit {
+        crate::print::write_fd(2, format!("runtime: program exceeds {limit}-thread limit\n").as_bytes());
+        super::fatal(&GoString::lit("thread exhaustion"));
+    }
 }
 
 /// SetMemoryLimit with a negative limit reads the limit.

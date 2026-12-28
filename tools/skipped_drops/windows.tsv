@@ -12,6 +12,7 @@ native::internal_syscall_windows::GetSystemDirectory	std::vec::Vec<u8>	is held o
 native::runtime::choose_the_workers_at_start	std::sync::MutexGuard<'_, bool>	is held only while the numbers of processors are read and stored, where nothing panics
 native::runtime::fatal	std::string::String	is made only as the program ends
 native::runtime::follow_the_processors	std::sync::MutexGuard<'_, bool>	is held only while the numbers of processors are read and stored, where nothing panics
+native::runtime_debug::check_max_threads	std::string::String	is made only as the program ends
 panic::<impl at src/panic.rs>::line	std::string::String	is made only as the program ends
 panic::exception_outside_the_program	std::string::String	is made only as the program ends
 platform::windows::<impl at src/platform/windows.rs>::detach	platform::windows::Thread	is closed at once, with nothing called before
@@ -19,6 +20,8 @@ platform::windows::<impl at src/platform/windows.rs>::join	platform::windows::Th
 platform::windows::<impl at src/platform/windows.rs>::wait	std::sync::MutexGuard<'_, T>	belongs to a thread that runs no Go code
 platform::windows::<impl at src/platform/windows.rs>::wait::{closure#0}	std::os::windows::io::OwnedHandle	belongs to a thread that runs no Go code
 platform::windows::owned	std::io::Error	is made only for a Rust panic, which unwinds
+platform::windows::spawn	std::io::Error	is made only as the program ends
+platform::windows::spawn	std::string::String	is made only as the program ends
 platform::windows::threads::thread_registered	std::io::Error	is made only for a Rust panic, which unwinds
 platform::windows::walk::collect	std::vec::Vec<usize>	numbers, which the collector frees, held while the stack is read
 platform::windows::write_fd	std::io::Error	is held only while its number is read
