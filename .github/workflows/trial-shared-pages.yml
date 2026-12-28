@@ -1,0 +1,17 @@
+name: Trial of shared pages
+on:
+  push:
+    branches: [trial-shared-pages]
+permissions:
+  contents: read
+jobs:
+  rounds:
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/rules-setup
+      - name: Rounds
+        run: bash trial-shared-pages/run.sh
