@@ -1,0 +1,43 @@
+name: Trial of two reflect fixes
+on:
+  push:
+    branches: [trial-reflect]
+permissions:
+  contents: read
+jobs:
+  old:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: bats-core/bats-action@3.0.0
+        with:
+          bats-version: "1.13.0"
+      - name: As CI runs them
+        env:
+          CI: "true"
+        run: |
+          code=0; bats -T --tap -f 'XFAIL: (reflect_names_only_error_among_interfaces_without_a_package|reflect_reads_function_types_that_have_methods)$' tests.bats || code=$?
+          git status --porcelain -- tests tests.bats; git diff -- tests | head -40
+          [ $code = 0 ] && [ -z "$(git status --porcelain -- tests tests.bats)" ]
+  reflect:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15-intel, windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: Every reflect fixture
+        run: |
+          failed=0; list=$(ls tests/XFAIL | grep -E 'reflect' | sed 's#^#XFAIL/#')
+          for profile in dev release; do RULES_PROFILE=$profile RULES_WORK="$PWD/../work-$profile" tools/rules_fixtures.sh $list || failed=1; done
+          exit $failed
