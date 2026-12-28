@@ -1,0 +1,11 @@
+[package]
+name = "results_read_after_the_return"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "results_read_after_the_return"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

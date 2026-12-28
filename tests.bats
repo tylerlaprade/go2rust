@@ -10910,6 +10910,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/reserved_prefix_string_literal_goroutines"
 }
 
+@test "XFAIL: results_read_after_the_return" {
+    run_xfail_test "tests/XFAIL/results_read_after_the_return"
+}
+
 @test "XFAIL: results_returned_in_their_own_place" {
     run_xfail_test "tests/XFAIL/results_returned_in_their_own_place"
 }
