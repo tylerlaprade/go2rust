@@ -1,0 +1,53 @@
+name: Trial of how long the faults fixture takes
+on:
+  push:
+    branches: [trial-fault-times-2]
+permissions:
+  contents: read
+jobs:
+  times:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-latest]
+        profile: [dev, release]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 80
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: Compressed pages count as touched
+        run: cc -O1 -o ../pages trial-pages/pages.c && ../pages || true
+      - run: |
+          set +e
+          git fetch -q --depth 1 origin 3efbb69d7b12d66dc246cadbb0e28dfaad9fae57; mkdir ../before; git archive FETCH_HEAD rt | tar -x -C ../before
+          go build -o ../tr ./cmd/go2rust-rules
+          src="$PWD/tests/XFAIL/faults_are_recovered_in_every_place_they_happen"
+          go build -o ../go-program "$src/main.go"
+          flag=; [ ${{ matrix.profile }} = release ] && flag=--release
+          for side in after before; do
+            rt="$PWD/rt"; [ $side = before ] && rt="$PWD/../before/rt"
+            ../tr -targets "$(go env GOOS)/$(go env GOARCH)" -runtime "$rt" -cache "$PWD/../cache-$side" "$src" "$PWD/../out-$side"
+            (cd ../out-$side && CARGO_TARGET_DIR="$PWD/../target-$side" cargo build -q $flag)
+            f=$(find ../target-$side -maxdepth 2 -type f -perm +111 ! -name '*.dylib' | head -1); echo "built $side $f"; cp "$f" ../$side-program
+          done
+          cd ..
+          cat > one.pl <<'P'
+          use strict; use Time::HiRes qw(time sleep); my ($p, $turn) = @ARGV; my $at = time; my $sampled = 0;
+          my $pid = fork; if (!$pid) { open STDOUT, ">", "$p-$turn.txt"; open STDERR, ">&STDOUT"; exec "./$p-program"; exit 99 }
+          while (1) {
+            my $done = waitpid $pid, 1; if ($done == $pid) { printf "TIME %s turn %s %.1f s status %d\n", $p, $turn, time - $at, $?; last }
+            my $kb = `ps -o rss= -p $pid` + 0; if ($kb > 3e6) { print "TIME $p turn $turn passed 3 GB\n"; kill 9, $pid }
+            if (time - $at > 30 + 30 * $sampled && $sampled < 2) { $sampled++; my $cpu = `ps -o time= -p $pid`; chomp $cpu; printf "OVER %s turn %s at %.0f s, processor time %s\n", $p, $turn, time - $at, $cpu; system "sample $pid 1 -mayDie -file $p-$turn-$sampled.sample >/dev/null 2>&1" }
+            if (time - $at > 100) { print "TIME $p turn $turn killed at 100 s\n"; kill 9, $pid; waitpid $pid, 0; last }
+            sleep 0.1;
+          }
+          P
+          for turn in $(seq 1 6); do for p in go after before; do perl one.pl $p $turn; done; done
+          for turn in $(seq 11 18); do for p in after before; do for k in a b c; do perl one.pl $p $turn$k & done; wait; done; done
+          for p in after before; do for f in $p-*.txt; do cmp -s "$f" go-1.txt || { echo "DIFFERENT $f"; diff go-1.txt "$f" | head -4; }; done; done
+          for f in *.sample; do [ -f "$f" ] && { echo "=== $f"; head -c 30000 "$f"; }; done
+          exit 0
