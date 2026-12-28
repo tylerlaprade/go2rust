@@ -58,13 +58,29 @@ pub(crate) fn end_the_program(report: &str, status: i32) -> ! {
 }
 
 pub(crate) fn print_stack_overflow(low: usize, top: usize) {
-    use std::io::Write;
-    let mut text = [0; 256];
-    let mut to = &mut text[..];
     let limit = crate::native::runtime_debug::max_stack().min((top - low) as isize);
-    let _ = write!(to, "runtime: goroutine stack exceeds {limit}-byte limit\nruntime: stack=[{low:#x}, {top:#x}]\nfatal error: stack overflow\n");
+    print_without_allocating(format_args!("runtime: goroutine stack exceeds {limit}-byte limit\nruntime: stack=[{low:#x}, {top:#x}]\nfatal error: stack overflow\n"));
+}
+
+fn print_without_allocating(report: std::fmt::Arguments) {
+    use std::io::Write;
+    let mut text = [0; 512];
+    let mut to = &mut text[..];
+    let _ = to.write_fmt(report);
     let left = to.len();
     crate::print::write_fd(2, &text[..text.len() - left]);
+}
+
+fn end_in_a_lookup(report: std::fmt::Arguments) -> ! {
+    start_crash();
+    print_without_allocating(format_args!("{report}\ngo2rust: Go positions are unavailable, because the program crashed while looking them up.\n"));
+    crate::platform::exit_at_once(2)
+}
+
+pub(crate) fn end_if_in_a_lookup(fault: Fault) {
+    if crate::sched::local().looks_up_positions.get() {
+        end_in_a_lookup(format_args!("fatal error: unexpected signal during runtime execution\n{}", Signal::Fault(fault)));
+    }
 }
 
 fn finish_crash() -> ! {
@@ -203,11 +219,11 @@ pub(crate) enum Signal {
     Fault(Fault),
 }
 
-impl Signal {
-    fn line(self) -> String {
+impl std::fmt::Display for Signal {
+    fn fmt(&self, to: &mut std::fmt::Formatter) -> std::fmt::Result {
         match self {
-            Signal::NilPointer { writes } => format!("[signal {} addr=0x0 pc={:#x}]\n", crate::platform::nil_pointer_signal(writes), nil_deref as *const () as usize),
-            Signal::Fault(f) => format!("[signal {} code={:#x} addr={:#x} pc={:#x}]\n", f.name(), f.code, f.address, f.pc),
+            Signal::NilPointer { writes } => writeln!(to, "[signal {} addr=0x0 pc={:#x}]", crate::platform::nil_pointer_signal(*writes), nil_deref as *const () as usize),
+            Signal::Fault(f) => writeln!(to, "[signal {} code={:#x} addr={:#x} pc={:#x}]", f.name(), f.code, f.address, f.pc),
         }
     }
 }
@@ -269,16 +285,20 @@ pub(crate) fn faulted(fault: Fault) -> ! {
     }
     start_crash();
     crate::print::flush_stdout();
-    eprintln!("unexpected fault address {:#x}\nfatal error: fault\n{}\n{}", fault.address, Signal::Fault(fault).line(), crate::lines::traceback_with_the_runtime());
+    eprintln!("unexpected fault address {:#x}\nfatal error: fault\n{}\n{}", fault.address, Signal::Fault(fault), crate::lines::traceback_with_the_runtime());
     finish_crash()
 }
 
 #[cfg(windows)]
-pub(crate) fn exception_outside_the_program(exception: i32, information: [usize; 2], pc: usize) -> ! {
+pub(crate) fn exception_outside_the_program(exception: i32, [first, second]: [usize; 2], pc: usize) -> ! {
+    let on_a_goroutine = crate::sched::runs_a_goroutine();
+    if on_a_goroutine && crate::sched::local().looks_up_positions.get() {
+        end_in_a_lookup(format_args!("Exception {exception:#x} {first:#x} {second:#x} {pc:#x}\nPC={pc:#x}\n"));
+    }
     start_crash();
     crate::print::flush_stdout();
-    let stacks = if crate::sched::runs_a_goroutine() { crate::lines::traceback_with_the_runtime() } else { String::new() };
-    eprintln!("Exception {exception:#x} {:#x} {:#x} {pc:#x}\nPC={pc:#x}\n\n{stacks}", information[0], information[1]);
+    let stacks = if on_a_goroutine { crate::lines::traceback_with_the_runtime() } else { String::new() };
+    eprintln!("Exception {exception:#x} {first:#x} {second:#x} {pc:#x}\nPC={pc:#x}\n\n{stacks}");
     finish_crash()
 }
 
@@ -1107,7 +1127,7 @@ fn die() -> ! {
     drop(running);
     panics(|s| s.borrow_mut().iter_mut().for_each(|p| p.unrecovered = None));
     if let Some(signal) = crate::sched::local().signal.get() {
-        s.extend_from_slice(signal.line().as_bytes());
+        s.extend_from_slice(signal.to_string().as_bytes());
     }
     s.push(b'\n');
     s.extend_from_slice(crate::lines::panic_traceback().as_bytes());
