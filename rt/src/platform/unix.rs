@@ -18,8 +18,12 @@ pub fn write_fd(fd: i32, b: &[u8]) -> isize {
     }
 }
 
+pub(crate) fn write_report(report: &[u8]) {
+    write_fd(2, report);
+}
+
 pub(crate) fn report_and_end(report: &str, status: i32) -> ! {
-    write_fd(2, report.as_bytes());
+    write_report(report.as_bytes());
     std::process::exit(status)
 }
 

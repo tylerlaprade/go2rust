@@ -192,6 +192,10 @@ pub(crate) fn end_without_memory() -> ! {
     crate::panic::end_the_program("fatal error: out of memory\n", 2)
 }
 
+pub(crate) fn write_report(report: &[u8]) {
+    unsafe { WriteFile(GetStdHandle(STD_ERROR_HANDLE), report.as_ptr(), report.len() as u32, &mut 0, null_mut()) };
+}
+
 pub(crate) fn report_and_end(report: &str, status: i32) -> ! {
     static REPORTER: AtomicU32 = AtomicU32::new(0);
     static REPORTED: AtomicBool = AtomicBool::new(false);
@@ -203,7 +207,7 @@ pub(crate) fn report_and_end(report: &str, status: i32) -> ! {
         }
     }
     if !REPORTED.load(Ordering::SeqCst) {
-        unsafe { WriteFile(GetStdHandle(STD_ERROR_HANDLE), report.as_ptr(), report.len() as u32, &mut 0, null_mut()) };
+        write_report(report.as_bytes());
         REPORTED.store(true, Ordering::SeqCst);
     }
     exit_at_once(status)
