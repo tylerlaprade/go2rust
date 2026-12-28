@@ -190,6 +190,7 @@ var runtimeNamesByGo = []struct{ names, source string }{
 	{"panic::deferred_recover", `func f() { defer recover() }`},
 	{"RangeState::new RangeDefers::new", `func g() {}; func f(each func(func(int) bool)) { for range each { defer g() } }`},
 	{"Global", `var x int; func f() int { return x }`},
+	{"nil", `var x []int; func f() { x = nil }`},
 	{"recovering_defer_scope", `func f() { defer func() { recover() }() }`},
 	{"try_defer_returning", `func g() {}; func f() (n int) { defer g(); return 1 }`},
 	{"defer_returning", `func g() {}; func f() (n int) { defer func() { n = 2 }(); return 1 }`},

@@ -159,7 +159,7 @@ pub fn describe(mut shape: Shape) -> GoString {
 }
 
 pub fn largest(Variadic(mut shapes): Variadic<Shape>) -> (Shape, f64) {
-    let mut best: Shape = <Shape as Zero>::zero();
+    let mut best: Shape = nil();
     let mut area: f64 = 0.0f64;
     for (_, mut s) in shapes.range() {
         {
@@ -220,5 +220,5 @@ pub fn main_go() {
             fmt::Println(args![GoString::lit("the largest has a name")]);
         }
     }
-    fmt::Println(args![describe(<Shape as Zero>::zero())]);
+    fmt::Println(args![describe(nil())]);
 }

@@ -113,7 +113,7 @@ func (e *Emitter) initializer(in *types.Initializer) string {
 		if v.Name() == "_" {
 			return "let _ = " + e.convert(in.Rhs, v.Type()) + ";\n"
 		}
-		return e.writeVar(v, e.convert(in.Rhs, v.Type())) + ";\n"
+		return e.writeVar(v, e.given(in.Rhs, v.Type())) + ";\n"
 	}
 	var tmps []string
 	for range in.Lhs {

@@ -317,7 +317,7 @@ func TestLocalsKeepTypeAndCrateNames(t *testing.T) {
 	names := slices.Concat(caseNames(t, "isRustName"), caseNames(t, "isRuntimeName"), []string{"str", "String", "Map", "Slice", "Func", "file_go", "_types"})
 	for _, name := range names {
 		switch name {
-		case "Some", "None", "Variadic", "error", "copy_string", "defer_scope", "defer_returning", "recovering_defer_returning", "try_defer_returning", "recovering_try_defer_returning", "recovering_defer_scope", "select":
+		case "Some", "None", "Variadic", "error", "copy_string", "nil", "defer_scope", "defer_returning", "recovering_defer_returning", "try_defer_returning", "recovering_try_defer_returning", "recovering_defer_scope", "select":
 			continue
 		}
 		rust := emitTypes(t, strings.ReplaceAll(`package p
@@ -333,7 +333,7 @@ func local() int { NAME := 1; return NAME }
 }
 
 func TestLocalNameConflictsWithValues(t *testing.T) {
-	for _, name := range []string{"Ok", "Err", "Some", "None", "Variadic", "error", "copy_string", "defer_scope", "defer_returning", "recovering_defer_returning", "try_defer_returning", "recovering_try_defer_returning", "recovering_defer_scope", "go_print", "defers", "main_go"} {
+	for _, name := range []string{"Ok", "Err", "Some", "None", "Variadic", "error", "copy_string", "nil", "defer_scope", "defer_returning", "recovering_defer_returning", "try_defer_returning", "recovering_try_defer_returning", "recovering_defer_scope", "go_print", "defers", "main_go"} {
 		rust := emitTypes(t, "package p\nfunc f("+name+" int) int {return "+name+"}")
 		if !strings.Contains(rust, "mut "+name+"_: isize") {
 			t.Errorf("unprotected value %s in %s", name, rust)

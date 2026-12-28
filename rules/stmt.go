@@ -98,7 +98,7 @@ func (e *Emitter) stmtText(s ast.Stmt) string {
 		return e.goStmt(s)
 	case *ast.SendStmt:
 		ct := core(e.typeOf(s.Chan)).(*types.Chan)
-		return e.under(e.recvOperand(s.Chan), e.typeOf(s.Chan)) + ".send(" + bare(e.convert(s.Value, ct.Elem())) + ");\n"
+		return e.under(e.recvOperand(s.Chan), e.typeOf(s.Chan)) + ".send(" + bare(e.given(s.Value, ct.Elem())) + ");\n"
 	case *ast.SelectStmt:
 		return e.selectStmt(s)
 	case *ast.EmptyStmt:
@@ -143,13 +143,13 @@ func (e *Emitter) varSpec(sp *ast.ValueSpec) string {
 			if v == nil {
 				continue
 			}
-			b.WriteString(e.declareVar(v, e.zeroValue(v.Type())))
+			b.WriteString(e.declareVar(v, e.unset(v.Type())))
 		}
 	case len(sp.Values) == 1 && len(sp.Names) > 1:
 		b.WriteString(e.declareFromTuple(sp.Names, sp.Values[0]))
 	case len(sp.Names) == 1:
 		if vars[0] != nil {
-			b.WriteString(e.declareVar(vars[0], e.convert(sp.Values[0], vars[0].Type())))
+			b.WriteString(e.declareVar(vars[0], e.given(sp.Values[0], vars[0].Type())))
 		} else {
 			fmt.Fprintf(&b, "let _ = %s;\n", e.expr(sp.Values[0]))
 		}
@@ -259,7 +259,7 @@ func (e *Emitter) assign(s *ast.AssignStmt) string {
 		if isBlank(l) {
 			return e.store(l, e.expr(s.Rhs[0]))
 		}
-		return e.store(l, e.convert(s.Rhs[0], e.typeOf(l)))
+		return e.store(l, e.given(s.Rhs[0], e.typeOf(l)))
 	}
 	var value string
 	from := make([]types.Type, len(s.Lhs))
@@ -274,7 +274,7 @@ func (e *Emitter) assign(s *ast.AssignStmt) string {
 			if !isBlank(s.Lhs[i]) {
 				from[i] = e.typeOf(s.Lhs[i])
 			}
-			vals[i] = bare(e.convert(r, from[i]))
+			vals[i] = bare(e.given(r, from[i]))
 		}
 		value = "(" + strings.Join(vals, ", ") + ")"
 	}
@@ -365,7 +365,7 @@ func (e *Emitter) define(s *ast.AssignStmt) string {
 		if v, ok := e.facts.Types.ObjectOf(names[i]).(*types.Var); ok {
 			declared[i] = v.Type()
 		}
-		vals[i] = bare(e.convert(r, declared[i]))
+		vals[i] = bare(e.given(r, declared[i]))
 	}
 	declare := func(n *ast.Ident, value string) string {
 		if n.Name == "_" {
@@ -516,7 +516,7 @@ func (e *Emitter) returnStmt(s *ast.ReturnStmt) string {
 	}
 	var vals []string
 	for i, r := range s.Results {
-		vals = append(vals, bare(e.convert(r, results.At(i).Type())))
+		vals = append(vals, bare(e.given(r, results.At(i).Type())))
 	}
 	if len(vals) == 1 {
 		return "return " + vals[0] + ";\n"
@@ -554,7 +554,7 @@ func (e *Emitter) resultValues(s *ast.ReturnStmt, results *types.Tuple, vars []s
 		vals := make([]string, len(s.Results))
 		var first, rest []int
 		for i, r := range s.Results {
-			vals[i] = bare(e.convert(r, results.At(i).Type()))
+			vals[i] = bare(e.given(r, results.At(i).Type()))
 			result := -1
 			if id, ok := unparen(r).(*ast.Ident); ok {
 				v, _ := e.facts.Types.ObjectOf(id).(*types.Var)

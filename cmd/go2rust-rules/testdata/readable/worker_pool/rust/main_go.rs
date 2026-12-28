@@ -50,7 +50,7 @@ impl Stats {
             if !err.is_nil() {
                 set!(s.failed += 1isize);
             }
-        });
+        })
     }
 }
 
@@ -64,7 +64,7 @@ pub fn halve(mut n: isize) -> (isize, error) {
             ),
         );
     }
-    return (go_div(n, 2isize), <error as Zero>::zero());
+    return (go_div(n, 2isize), nil());
 }
 
 /// worker halves inputs until jobs is closed or ctx is done.
@@ -133,7 +133,7 @@ pub fn run(
                             });
                         }
                         worker(ctx, jobs.recv_only(), results.send_only(), stats);
-                    });
+                    })
                 });
             }
         }
@@ -152,7 +152,7 @@ pub fn run(
                             Input: input,
                         });
                     }
-                });
+                })
             });
         }
         // Close results once every worker has returned, which ends the loop below.
@@ -225,7 +225,7 @@ pub fn main_go() {
                         n += 1isize;
                     }
                 }
-            });
+            })
         });
     }
     fmt::Println(args![ticks.recv(), ticks.recv(), ticks.recv()]);

@@ -65,6 +65,23 @@ func (e *Emitter) isNamedFunc(fun ast.Expr) bool {
 	return false
 }
 
+// isInstance reports a generic function, whose Rust may take its type
+// arguments from the call's arguments.
+func (e *Emitter) isInstance(fun ast.Expr) bool {
+	switch f := unparen(fun).(type) {
+	case *ast.Ident:
+		_, ok := e.facts.Types.Instances[f]
+		return ok
+	case *ast.SelectorExpr:
+		return e.isInstance(f.Sel)
+	case *ast.IndexExpr:
+		return e.isInstance(f.X)
+	case *ast.IndexListExpr:
+		return e.isInstance(f.X)
+	}
+	return false
+}
+
 // args evaluates a call's arguments in order, converted to the
 // parameters' types: f(g()) spreads g's results, and a variadic call
 // packs its extra arguments into a slice.
@@ -96,7 +113,11 @@ func (e *Emitter) args(x *ast.CallExpr, sig *types.Signature) ([]string, []strin
 		}
 	}
 	for i, a := range x.Args {
-		vals = append(vals, bare(e.convert(a, paramType(i))))
+		value := e.given
+		if e.isInstance(x.Fun) {
+			value = e.convert
+		}
+		vals = append(vals, bare(value(a, paramType(i))))
 	}
 	return pre, e.packVariadic(sig, vals, x)
 }
