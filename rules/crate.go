@@ -103,7 +103,7 @@ func StartTestedPackages(paths []string) string {
 	for _, path := range paths {
 		b.WriteString(startPackage(path))
 		if path == "testing" {
-			fmt.Fprintf(&b, "    %s::testBinary().store(GoString::lit(\"1\"));\n", CrateName(path))
+			fmt.Fprintf(&b, "    %s::testBinary.store(GoString::lit(\"1\"));\n", CrateName(path))
 		}
 	}
 	b.WriteString("}\n")

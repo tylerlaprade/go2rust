@@ -23,12 +23,9 @@ pub struct Result {
     pub Err: error,
 }
 
-pub fn errOdd() -> Ptr<error> {
-    static V: std::sync::OnceLock<Ptr<error>> = std::sync::OnceLock::new();
-    *V.get_or_init(|| Ptr::<error>::new_zero())
-}
+pub static errOdd: Global<error> = Global::new();
 pub(crate) fn init_errOdd_() {
-    errOdd().store(errors::New(GoString::lit("odd input")));
+    errOdd.store(errors::New(GoString::lit("odd input")));
 }
 
 #[derive(Clone, Copy)]
@@ -63,7 +60,7 @@ pub fn halve(mut n: isize) -> (isize, error) {
             0isize,
             fmt::Errorf(
                 GoString::lit("halve %d: %w"),
-                variadic![Iface::new(n), errOdd().load().to_any()],
+                variadic![Iface::new(n), errOdd.load().to_any()],
             ),
         );
     }
@@ -183,7 +180,7 @@ pub fn main_go() {
         3isize,
     );
     for (_, mut r) in results.range() {
-        if errors::Is(r.Err, errOdd().load()) {
+        if errors::Is(r.Err, errOdd.load()) {
             fmt::Printf(
                 GoString::lit("job %d failed: %v\n"),
                 variadic![Iface::new(r.Job.ID), r.Err.to_any()],

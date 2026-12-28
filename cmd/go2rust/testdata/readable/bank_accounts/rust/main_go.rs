@@ -6,12 +6,9 @@ use go_fmt as fmt;
 use gort::prelude::*;
 
 /// ErrUnknownAccount is returned when no account has the given owner.
-pub fn ErrUnknownAccount() -> Ptr<error> {
-    static V: std::sync::OnceLock<Ptr<error>> = std::sync::OnceLock::new();
-    *V.get_or_init(|| Ptr::<error>::new_zero())
-}
+pub static ErrUnknownAccount: Global<error> = Global::new();
 pub(crate) fn init_ErrUnknownAccount_() {
-    ErrUnknownAccount().store(errors::New(GoString::lit("unknown account")));
+    ErrUnknownAccount.store(errors::New(GoString::lit("unknown account")));
 }
 
 #[derive(Clone, Copy)]
@@ -125,7 +122,7 @@ impl Bank {
                 <Ptr<Account> as Zero>::zero(),
                 fmt::Errorf(
                     GoString::lit("find %q: %w"),
-                    variadic![Iface::new(owner), ErrUnknownAccount().load().to_any()],
+                    variadic![Iface::new(owner), ErrUnknownAccount.load().to_any()],
                 ),
             );
         }
@@ -204,7 +201,7 @@ pub fn main_go() {
                         Iface::new((get!(short.Wanted) - get!(short.Balance)))
                     ],
                 );
-            } else if errors::Is(err, ErrUnknownAccount().load()) {
+            } else if errors::Is(err, ErrUnknownAccount.load()) {
                 fmt::Printf(
                     GoString::lit("%d: %v\n"),
                     variadic![Iface::new(i), err.to_any()],

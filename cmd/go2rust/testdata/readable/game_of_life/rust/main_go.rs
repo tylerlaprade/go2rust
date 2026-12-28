@@ -26,12 +26,9 @@ pub struct Rule {
 }
 
 /// conway is the usual rule: born with 3 neighbors, survives with 2 or 3.
-pub fn conway() -> Ptr<Rule> {
-    static V: std::sync::OnceLock<Ptr<Rule>> = std::sync::OnceLock::new();
-    *V.get_or_init(|| Ptr::<Rule>::new_zero())
-}
+pub static conway: Global<Rule> = Global::new();
 pub(crate) fn init_conway_() {
-    conway().store(Rule {
+    conway.store(Rule {
         Born: 8u16,
         Survives: 12u16,
     });
@@ -164,7 +161,7 @@ pub fn period(mut start: Grid, mut limit: isize) -> (isize, isize) {
                 }
             }
             set!(seen[grid.load()] = turn);
-            grid.store(Grid::Step(grid, conway().load()));
+            grid.store(Grid::Step(grid, conway.load()));
             grid = Ptr::new(grid.load());
             turn += 1isize;
         }
@@ -183,7 +180,7 @@ pub fn main_go() {
         let mut turn: isize = 0isize;
         while turn < 3isize {
             fmt::Printf(GoString::lit("turn %d\n%v"), args![turn, grid.load()]);
-            grid.store(Grid::Step(grid, conway().load()));
+            grid.store(Grid::Step(grid, conway.load()));
             turn += 1isize;
         }
     }

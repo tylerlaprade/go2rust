@@ -133,7 +133,7 @@ func fmtFloat32(f float32) string {
 func (e *Emitter) readVar(v *types.Var) string {
 	name := e.varName(v)
 	if e.isGlobal(v) {
-		return name + "().load()"
+		return name + ".load()"
 	}
 	if e.facts.ShapeOf(v) == facts.Shared {
 		return name + ".load()"
@@ -169,20 +169,12 @@ func (e *Emitter) borrowVar(v *types.Var) string {
 func (e *Emitter) writeVar(v *types.Var, value string) string {
 	name := e.varName(v)
 	if e.isGlobal(v) {
-		return name + "().store(" + value + ")"
+		return name + ".store(" + value + ")"
 	}
 	if e.facts.ShapeOf(v) == facts.Shared {
 		return name + ".store(" + value + ")"
 	}
 	return e.ownedVar(v) + " = " + value
-}
-
-// varPtr is a variable's address: the shared variable itself (1.2).
-func (e *Emitter) varPtr(v *types.Var) string {
-	if e.isGlobal(v) {
-		return e.varName(v) + "()"
-	}
-	return e.varName(v)
 }
 
 // varName is a variable's Rust name. A plain value receiver is self.
@@ -256,8 +248,8 @@ func (e *Emitter) localName(v *types.Var) string {
 	name := localIdent(v.Name())
 	if e.pkg != nil && v.Name() != "_" {
 		switch e.pkg.Scope().Lookup(v.Name()).(type) {
-		case *types.Const, *types.Func:
-			return hidingName(v.Name())
+		case *types.Const, *types.Func, *types.Var:
+			name = hidingName(v.Name())
 		}
 	}
 	for s := v.Parent(); s != nil && s != types.Universe; s = s.Parent() {
