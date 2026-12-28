@@ -74,7 +74,7 @@ impl PollDesc {
 /// Registers fd. A regular file or a directory is refused with EPERM,
 /// as epoll refuses it.
 pub fn runtime_pollOpen(Uintptr(fd): Uintptr) -> (Uintptr, isize) {
-    let mut st = std::mem::MaybeUninit::<libc::stat>::uninit();
+    let mut st = std::mem::MaybeUninit::<libc::stat>::zeroed();
     if unsafe { libc::fstat(fd as i32, st.as_mut_ptr()) } == 0 {
         let kind = unsafe { st.assume_init() }.st_mode & libc::S_IFMT;
         if kind == libc::S_IFREG || kind == libc::S_IFDIR {
