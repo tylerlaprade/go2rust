@@ -1,0 +1,48 @@
+name: Std threads trial
+on:
+  push:
+    branches: ["one-translator/std-threads-trial"]
+jobs:
+  threads:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm, ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+        working-directory: rt
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+      - uses: ./.github/actions/rules-setup
+      - name: Threads, debug
+        if: ${{ !cancelled() }}
+        run: cargo test --test threads
+      - name: Threads, release
+        if: ${{ !cancelled() }}
+        run: cargo test --release --test threads
+      - name: Threads 20 more times
+        if: ${{ !cancelled() }}
+        run: for i in $(seq 20); do cargo test -q --release --test threads || exit 1; done
+      - name: Runtime tests, debug
+        if: ${{ !cancelled() }}
+        run: cargo test --test runtime
+      - name: Runtime tests, release
+        if: ${{ !cancelled() }}
+        run: cargo test --release --test runtime
+      - name: Fails when helpers register
+        if: ${{ !cancelled() }}
+        run: |
+          sed -i 's/    STARTING_HELPERS.get()/    false/' src/gc.rs
+          git diff --stat
+          for t in runtime threads; do timeout 300 cargo test --test $t 2>&1 | tail -15; echo "$t: ${PIPESTATUS[0]}"; done
+          git checkout src
+      - name: Fails without the change
+        if: ${{ !cancelled() }}
+        run: |
+          git checkout HEAD~2 -- src
+          for i in 1 2 3; do timeout 300 cargo test --test threads 2>&1 | tail -6; echo "old: ${PIPESTATUS[0]}"; done
