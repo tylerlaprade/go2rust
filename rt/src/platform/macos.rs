@@ -264,7 +264,6 @@ const WORDS_OF_LOW_VECTOR_REGISTERS: Range<usize> = 0..128;
 const WORDS_OF_LOW_VECTOR_REGISTERS: Range<usize> = 42..106;
 const FIRST_WORD_OF_WIDER_VECTOR_REGISTERS: usize = 147;
 
-const KERN_FAILURE: c_int = 5;
 const KERN_ABORTED: c_int = 14;
 
 #[derive(Debug, PartialEq)]
@@ -301,6 +300,7 @@ fn read_intel_vector_registers(has_avx: bool, read: &mut impl FnMut(c_int, usize
     const X86_FLOAT_STATE64: c_int = 5;
     const X86_AVX_STATE64: c_int = 17;
     const X86_AVX512_STATE64: c_int = 20;
+    const KERN_FAILURE: c_int = 5;
     const NOT_SAVED_YET: c_int = KERN_FAILURE;
     const NONE_IN_THIS_THREAD: c_int = KERN_FAILURE;
     if !has_avx {

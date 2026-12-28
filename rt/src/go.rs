@@ -1884,8 +1884,8 @@ macro_rules! go_struct {
                 $crate::must_fit_a_frame!(Self);
                 $name { $($f: $crate::mem::Zero::zero()),* }
             }
-            unsafe fn zero_at(p_: *mut Self) {
-                $(unsafe { $crate::mem::Zero::zero_at(&raw mut (*p_).$f) };)*
+            unsafe fn zero_at(_p: *mut Self) {
+                $(unsafe { $crate::mem::Zero::zero_at(&raw mut (*_p).$f) };)*
             }
             const NO_POINTERS: bool = true $(&& $crate::mem::no_pointers_in(|s_: &Self| &s_.$f))*;
             const COPIED_AS_A_BLOCK: bool = $crate::mem::more_fields_than_registers(&[$(stringify!($f)),*]) $(|| $crate::mem::copies_a_block_in(|s_: &Self| &s_.$f))*;
@@ -1898,8 +1898,8 @@ macro_rules! go_struct {
                 $crate::must_fit_a_frame!(Self);
                 $name { $($f: $crate::mem::Zero::zero()),* }
             }
-            unsafe fn zero_at(p_: *mut Self) {
-                $(unsafe { $crate::mem::Zero::zero_at(&raw mut (*p_).$f) };)*
+            unsafe fn zero_at(_p: *mut Self) {
+                $(unsafe { $crate::mem::Zero::zero_at(&raw mut (*_p).$f) };)*
             }
             const NO_POINTERS: bool = true $(&& $crate::mem::no_pointers_in(|s_: &Self| &s_.$f))*;
             const COPIED_AS_A_BLOCK: bool = $crate::mem::more_fields_than_registers(&[$(stringify!($f)),*]) $(|| $crate::mem::copies_a_block_in(|s_: &Self| &s_.$f))*;
@@ -1914,16 +1914,16 @@ macro_rules! go_struct {
         where
             $($ct: std::cmp::PartialEq),*
         {
-            fn eq(&self, o_: &Self) -> bool {
-                true $(&& self.$c == o_.$c)*
+            fn eq(&self, _o: &Self) -> bool {
+                true $(&& self.$c == _o.$c)*
             }
         }
         impl<$($tp),*> $crate::iface::GoHash for $name<$($tp),*>
         where
             $($ct: $crate::iface::GoHash),*
         {
-            fn go_hash(&self, h_: &mut dyn std::hash::Hasher) {
-                $($crate::iface::GoHash::go_hash(&self.$c, h_);)*
+            fn go_hash(&self, _h: &mut dyn std::hash::Hasher) {
+                $($crate::iface::GoHash::go_hash(&self.$c, _h);)*
             }
         }
     };

@@ -593,6 +593,7 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	shapes, shapesOf, shapeCrates := t.shapes(p.Types)
 	root := e.CrateRoot(mods, c.filePaths, tables, initOrder(p), inits, startPackages, adapter, shapes, shapesOf)
 	c.literalDepth = literalDepth(p.TypesInfo, p.Syntax)
+	c.pastASCII = namesPastASCII(p.TypesInfo)
 	if isMain {
 		godebug, err := t.godebugOf(p)
 		if err != nil {
@@ -1046,7 +1047,7 @@ func (t *translator) manifest(dir string, versions []*crate, targets, all []stri
 			dirs[path] = dep
 		}
 	}
-	tables := map[string]string{"": fmt.Sprintf("gort = { path = %q }\n", t.rel(dir, t.rt))}
+	tables := map[string]string{cfgFor(targets, all): fmt.Sprintf("gort = { path = %q }\n", t.rel(dir, t.rt))}
 	for _, path := range sortedPaths(dirs) {
 		renamed := ""
 		if filepath.Dir(dirs[path]) == t.tree.testsFolder() {
@@ -1140,6 +1141,15 @@ func (t *translator) native(p *packages.Package) (string, error) {
 	t.crates[dir] = c
 	t.done[p.PkgPath] = dir
 	return dir, nil
+}
+
+func namesPastASCII(info *types.Info) bool {
+	for name := range info.Defs {
+		if strings.ContainsFunc(name.Name, func(r rune) bool { return r > unicode.MaxASCII }) {
+			return true
+		}
+	}
+	return false
 }
 
 // deepLiterals is the depth of nested slice and map literals past which

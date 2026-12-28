@@ -41,6 +41,7 @@ type crate struct {
 	fset         *token.FileSet
 	funcs        *goFuncs
 	literalDepth int
+	pastASCII    bool
 	deps         map[string]string
 	shapes       map[string]string
 	native       string
@@ -339,9 +340,10 @@ func (t *translator) writeCrate(dir string, versions []*crate, targets, all []st
 		return writeIfChanged(filepath.Join(dir, "Cargo.toml"), first.manifest)
 	}
 	goFiles := map[string]string{}
-	depth := 0
+	depth, pastASCII := 0, false
 	for _, c := range versions {
 		depth = max(depth, c.literalDepth)
+		pastASCII = pastASCII || c.pastASCII
 		for name, f := range c.files {
 			goFiles[name] = f.goFile
 		}
@@ -381,6 +383,9 @@ func (t *translator) writeCrate(dir string, versions []*crate, targets, all []st
 	built := all
 	if t.tree != nil {
 		built = targets
+	}
+	if pastASCII {
+		files[first.rootFile] = "#![allow(confusable_idents, mixed_script_confusables, uncommon_codepoints)]\n" + files[first.rootFile]
 	}
 	if depth > deepLiterals {
 		files[first.rootFile] = fmt.Sprintf("#![recursion_limit = \"%d\"]\n", 128+4*depth) + files[first.rootFile]

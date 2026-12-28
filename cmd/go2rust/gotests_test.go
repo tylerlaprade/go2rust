@@ -97,8 +97,8 @@ func TestCargoTestDoesWhatGoTestDoes(t *testing.T) {
 	if _, failures, exit := cargoTest("./plain/reads", "-v"); exit != 0 || !strings.Contains(failures, "example.com/app/plain/reads "+missing+", so what it checks can differ from go test: plain/reads/words.txt, plain\n") {
 		t.Errorf("a test that passes without its file exits %d with %q", exit, failures)
 	}
-	if _, failures, _ := cargoTest("./store", "./embedded"); strings.Contains(failures, missing) {
-		t.Errorf("tests that read only testdata are reported: %q", failures)
+	if _, failures, _ := cargoTest("./store", "./embedded"); strings.Contains(failures, missing) || strings.Contains(failures, "warning") {
+		t.Errorf("tests that read only testdata are reported, or their Rust has warnings: %q", failures)
 	}
 
 	crates, err := filepath.Glob(filepath.Join(out, "vendor", "go", "tests", "go__example_com_app_embedded_*", "embedded_test_go.lines"))

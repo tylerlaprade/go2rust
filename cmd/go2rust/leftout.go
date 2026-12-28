@@ -100,5 +100,23 @@ func onlyFor(targets []string, crate, text string) string {
 		reason := "this Rust was translated only for " + strings.Join(targets, ", ") + ", so it does not build for this system"
 		return fmt.Sprintf("%s\n#[cfg(not(%s))]\ncompile_error!(%q);\n", text, built, reason)
 	}
-	return fmt.Sprintf("#![cfg(%s)]\n%s", built, text)
+	attributes := lengthOfAttributes(text)
+	return fmt.Sprintf("%s#![cfg(%s)]\n%s", text[:attributes], built, text[attributes:])
+}
+
+// lengthOfAttributes is where a crate's own attributes end. Rust drops the
+// ones after a cfg that leaves the crate out, and then warns about the
+// crate's name.
+func lengthOfAttributes(crate string) int {
+	at, end := 0, 0
+	for line := range strings.Lines(crate) {
+		at += len(line)
+		switch {
+		case strings.HasPrefix(line, "#!["):
+			end = at
+		case strings.TrimSpace(line) != "" && !strings.HasPrefix(line, "//"):
+			return end
+		}
+	}
+	return end
 }
