@@ -70,9 +70,7 @@ impl Router {
         }
         set!(r.routes[get!(r.prefix) + path] = handler);
     }
-}
 
-impl Router {
     pub fn Serve(mut r: Ptr<Router>, mut req: Request) -> GoString {
         let (mut handler, mut ok): (Handler, bool) = get!(r.routes).get_ok(&req.Path);
         if !ok {
