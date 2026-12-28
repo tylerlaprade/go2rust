@@ -1,0 +1,11 @@
+[package]
+name = "reflect_names_only_error_among_interfaces_without_a_package"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "reflect_names_only_error_among_interfaces_without_a_package"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
