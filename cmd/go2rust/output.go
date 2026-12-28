@@ -129,6 +129,10 @@ func (o *outputTree) runtime() string { return filepath.Join(o.top, libraryDir, 
 
 func (o *outputTree) library() string { return filepath.Join(o.top, libraryDir, "std") }
 
+func (o *outputTree) vendors(dir string) bool {
+	return o != nil && within(filepath.ToSlash(dir), filepath.ToSlash(filepath.Join(o.top, "vendor")))
+}
+
 func (o *outputTree) place(graphs [][]*packages.Package, targets []string) error {
 	o.dirs, o.own, o.names = map[string]string{}, map[string]string{}, map[string]string{}
 	o.others, o.built = map[string]*packages.Package{}, map[string][]string{}

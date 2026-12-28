@@ -144,8 +144,13 @@ func TestAMovedOutputBuildsAlone(t *testing.T) {
 	build := exec.Command("cargo", "build", "--quiet", "--target-dir", "target")
 	build.Dir = moved
 	build.Env = append(os.Environ(), "GO2RUST_TEST_GO="+goTool, "GOTOOLCHAIN=", "PATH="+standInFor(t, "go"))
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("cargo build: %v\n%s", err, out)
+	built, err := build.CombinedOutput()
+	if err != nil {
+		t.Fatalf("cargo build: %v\n%s", err, built)
+	}
+	unread := regexp.MustCompile(`is never read\n +--> (.*):[0-9]+:[0-9]+\n`).FindAllStringSubmatch(string(built), -1)
+	if len(unread) != 1 || filepath.ToSlash(unread[0][1]) != "examples/demo/main_go.rs" {
+		t.Errorf("cargo build warns about the unread assignments %q, want only the one in examples/demo", unread)
 	}
 	for name, pkg := range map[string]string{"serve": "./cmd/serve", "one_tool": "./cmd/one/tool", "two_tool": "./cmd/two/tool", "demo": "./examples/demo"} {
 		native := exec.Command("go", "run", pkg)
