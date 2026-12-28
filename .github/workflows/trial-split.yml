@@ -1,0 +1,97 @@
+name: Trial of overflows in fixtures of their own
+on:
+  push:
+    branches: [trial-split]
+permissions:
+  contents: read
+jobs:
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [dev, release]
+    runs-on: macos-15-intel
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    env:
+      RULES_PROFILE: ${{ matrix.profile }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: Side by side
+        run: |
+          failed=0; set +e
+          for turn in 1 2 3 4 5 6; do
+            start=$SECONDS
+            RULES_WORK="$PWD/../fixtures" tools/rules_fixtures.sh $(grep -E 'keep_go_s_report|goroutines_go_as_deep|endless_recursion|crash_reports_for_nil' trial-guards/fixtures) > ../log 2>&1 || failed=1
+            grep -v '^emitter' ../log | tail -20; echo "turn $turn took $((SECONDS - start)) s"
+          done
+          exit $failed
+      - name: Each by itself
+        if: always()
+        run: |
+          failed=0; set +e
+          for f in $(grep keep_go_s_report trial-guards/fixtures); do
+            for turn in 1 2 3; do
+              start=$SECONDS
+              RULES_WORK="$PWD/../fixtures" tools/rules_fixtures.sh $f > ../log 2>&1 || failed=1
+              grep '^ok=' ../log; echo "$f took $((SECONDS - start)) s, build included"
+            done
+          done
+          exit $failed
+      - name: Every fixture
+        if: always()
+        run: |
+          set +e
+          RULES_WORK="$PWD/../fixtures" tools/rules_fixtures.sh $(cat trial-guards/fixtures) > ../log 2>&1; code=$?
+          grep -vE ' ok$' ../log | tail -40
+          exit $code
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: The end of a stack
+        run: |
+          set +e; bad=0
+          git fetch -q --depth 1 origin c705c89af7b77b4d1e30390b470d47938b7f15e1
+          for side in after before; do
+            if [ $side = before ]; then rm -r rt/src && git archive FETCH_HEAD rt/src | tar -x; fi
+            for profile in release dev; do
+              for mode in 0 2 2 2; do
+                sudo sysctl -q vm.overcommit_memory=$mode vm.overcommit_ratio=90; start=$SECONDS
+                RULES_PROFILE=$profile RULES_WORK="$PWD/../work-$side-$profile" tools/rules_fixtures.sh XFAIL/a_goroutine_at_the_end_of_its_stack_can_be_stopped > ../log 2>&1; code=$?
+                echo "=== $side $profile mode $mode exit $code after $((SECONDS - start)) s"; grep -v '^emitter' ../log | tail -14
+                [ $side = after ] && [ $code != 0 ] && bad=1
+              done
+            done
+          done
+          exit $bad
+      - name: The overflows and signals
+        if: always()
+        run: |
+          sudo sysctl -q vm.overcommit_memory=0
+          for profile in dev release; do RULES_PROFILE=$profile RULES_WORK="$PWD/../work-$profile" tools/rules_fixtures.sh $(grep keep_go_s_report trial-guards/fixtures); done
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: The overflows
+        run: |
+          for profile in dev release; do RULES_PROFILE=$profile RULES_WORK="$PWD/../work-$profile" tools/rules_fixtures.sh $(grep keep_go_s_report trial-guards/fixtures); done
