@@ -140,10 +140,9 @@ can see which type the interface holds, Go says `invalid memory address or nil
 pointer dereference` instead.
 
 While 16,384 goroutines have stacks, each more gets one of 256 MB, where Go's
-can all grow to 1 GB; on Windows every goroutine but the first gets 256 MB. A
-program runs out of address space at [several hundred thousand
-goroutines](https://github.com/tylerlaprade/go2rust/issues/765) with stacks at
-once, where Go can run millions. Both limits are lower with a processor or a
+can all grow to 1 GB. A program runs out of address space at [several hundred
+thousand goroutines](https://github.com/tylerlaprade/go2rust/issues/765) with
+stacks at once, where Go can run millions. Both limits are lower with a processor or a
 `ulimit -v` that allows less address space. `debug.SetMaxStack` changes only the
 limit a stack overflow's message names.
 
