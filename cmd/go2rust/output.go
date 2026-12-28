@@ -340,6 +340,9 @@ func runWhole(srcDir, outDir, savedDir string, named []string, force bool) error
 	for _, t := range translators {
 		targets = append(targets, t.target)
 	}
+	if err := tree.leaveOutUnused(translators[0].adapters); err != nil {
+		return err
+	}
 	if err := tree.finish(targets); err != nil {
 		return err
 	}

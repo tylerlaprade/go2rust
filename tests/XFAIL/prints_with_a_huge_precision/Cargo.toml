@@ -1,0 +1,11 @@
+[package]
+name = "prints_with_a_huge_precision"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "prints_with_a_huge_precision"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

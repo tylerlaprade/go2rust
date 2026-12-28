@@ -18,9 +18,10 @@ type initGraph struct {
 	imports map[string][]string
 }
 
-func newInitGraph(main *packages.Package) (g initGraph, byPath map[string]*packages.Package) {
+func newInitGraph(main *packages.Package, fmtOf map[*packages.Package]*packages.Package) (g initGraph, byPath map[string]*packages.Package) {
 	g, byPath = initGraph{main: main.PkgPath, imports: map[string][]string{}}, map[string]*packages.Package{}
-	packages.Visit([]*packages.Package{main}, nil, func(p *packages.Package) {
+	var unlinked []*packages.Package
+	add := func(p *packages.Package) {
 		if p.PkgPath == "unsafe" {
 			return
 		}
@@ -31,7 +32,13 @@ func newInitGraph(main *packages.Package) (g initGraph, byPath map[string]*packa
 				g.imports[p.PkgPath] = append(g.imports[p.PkgPath], imported.PkgPath)
 			}
 		}
-	})
+		if imported, ok := fmtOf[p]; ok {
+			g.imports[p.PkgPath] = append(g.imports[p.PkgPath], imported.PkgPath)
+			unlinked = append(unlinked, imported)
+		}
+	}
+	packages.Visit([]*packages.Package{main}, nil, add)
+	packages.Visit(unlinked, nil, add)
 	return g, byPath
 }
 
@@ -57,7 +64,7 @@ func (g initGraph) startOrder(withTask, belowRuntime map[string]bool) []string {
 }
 
 func (t *translator) packagesToStart(main *packages.Package) ([]string, error) {
-	g, byPath := newInitGraph(main)
+	g, byPath := newInitGraph(main, t.printing.fmtOf)
 	startedByRuntime := below(t.runtimeSources...)
 	starts := map[string]bool{}
 	packages.Visit([]*packages.Package{main}, translatesImports, func(p *packages.Package) {

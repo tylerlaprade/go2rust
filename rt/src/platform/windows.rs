@@ -1,11 +1,13 @@
 use std::ffi::c_void;
 use std::io::{IsTerminal, Write};
+use std::mem::ManuallyDrop;
 use std::ops::Range;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::ptr::{null, null_mut};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
-use windows_sys::Win32::Foundation::{HANDLE, WAIT_OBJECT_0};
+use windows_sys::Win32::Foundation::{HANDLE, INVALID_HANDLE_VALUE, WAIT_OBJECT_0};
+use windows_sys::Win32::System::Console::{GetConsoleMode, GetStdHandle, WriteConsoleW, STD_OUTPUT_HANDLE};
 use windows_sys::Win32::System::Memory::{VirtualAlloc, MEM_COMMIT, MEM_RESERVE, PAGE_READWRITE};
 use windows_sys::Win32::System::SystemServices::IMAGE_TLS_DIRECTORY64;
 use windows_sys::Win32::System::Threading::*;
@@ -205,6 +207,36 @@ pub fn write_fd(fd: i32, bytes: &[u8]) -> isize {
     match result {
         Ok(()) => bytes.len() as isize,
         Err(e) => -(e.raw_os_error().unwrap_or(5) as isize),
+    }
+}
+
+pub(crate) fn write_stdout(bytes: &[u8]) {
+    static CONSOLE: OnceLock<bool> = OnceLock::new();
+    let stdout = unsafe { GetStdHandle(STD_OUTPUT_HANDLE) };
+    if stdout.is_null() || stdout == INVALID_HANDLE_VALUE {
+        return;
+    }
+    let console = *CONSOLE.get_or_init(|| unsafe { GetConsoleMode(stdout, &mut 0) } != 0);
+    if console {
+        return write_console(stdout, bytes);
+    }
+    let _ = ManuallyDrop::new(unsafe { std::fs::File::from_raw_handle(stdout) }).write_all(bytes);
+}
+
+fn write_console(console: HANDLE, bytes: &[u8]) {
+    const MOST_AT_ONCE: usize = 16000;
+    static UNFINISHED: Mutex<Vec<u8>> = Mutex::new(Vec::new());
+    let mut unfinished = UNFINISHED.lock().unwrap_or_else(|e| e.into_inner());
+    unfinished.extend_from_slice(bytes);
+    let text = crate::string::take_finished_characters(&mut unfinished);
+    let mut text = &text[..];
+    while !text.is_empty() {
+        let mut written = 0;
+        let length = text.len().min(MOST_AT_ONCE) as u32;
+        if unsafe { WriteConsoleW(console, text.as_ptr().cast(), length, &mut written, null()) } == 0 {
+            return;
+        }
+        text = &text[written as usize..];
     }
 }
 

@@ -1,4 +1,5 @@
 abi::arena::alloc	std::sync::MutexGuard<'_, usize>	is held while Windows commits memory; when that fails, the Rust panic unwinds
+fmt::write	std::vec::Vec<u8>	text, which the collector frees, and nothing panics while it is held
 lines::explain_missing_lines	std::string::String	text, which the collector frees, and nothing here panics
 native::fatal	std::vec::Vec<u8>	is made only as the program ends
 native::internal_poll_windows::<impl at src/native/internal_poll_windows.rs>::wait	std::sync::MutexGuard<'_, sched::World>	goes to the scheduler while the goroutine waits, and a wait ends by returning or with the program
@@ -21,9 +22,12 @@ platform::windows::<impl at src/platform/windows.rs>::wait::{closure#0}	std::os:
 platform::windows::owned	std::io::Error	is made only for a Rust panic, which unwinds
 platform::windows::threads::thread_registered	std::io::Error	is made only for a Rust panic, which unwinds
 platform::windows::walk::collect	std::vec::Vec<usize>	numbers, which the collector frees, held while the stack is read
+platform::windows::write_console	std::sync::MutexGuard<'_, std::vec::Vec<u8>>	is held only while text is converted and given to the console, by one goroutine at a time, with no Go code run
+platform::windows::write_console	std::vec::Vec<u16>	text, which the collector frees
 platform::windows::write_fd	std::io::Error	is held only while its number is read
 platform::windows::write_fd	std::io::StderrLock<'_>	is held only while Windows writes
 platform::windows::write_fd	std::io::StdoutLock<'_>	is held only while Windows writes
+platform::windows::write_stdout	std::result::Result<(), std::io::Error>	is dropped as soon as the write returns, with nothing called between
 print::print	std::vec::Vec<u8>	is held only while Windows writes, and the collector frees it
 sched::check_locks_match	std::string::String	is made only as the program ends
 sched::monitor	std::collections::HashMap<usize, u64>	belongs to a thread that runs no Go code
@@ -38,3 +42,5 @@ stack::<impl at src/platform/windows/stack.rs>::link	std::boxed::Box<stack::Cont
 stack::<impl at src/platform/windows/stack.rs>::link	std::io::Error	is made only for a Rust panic, which unwinds
 stack::<impl at src/platform/windows/stack.rs>::link	std::option::Option<std::boxed::Box<dyn std::ops::FnOnce(usize)>>	moves into the new stack before anything can panic
 stack::switch_to	std::io::Error	is made only for a Rust panic, which unwinds
+string::take_finished_characters	std::vec::Drain<'_, u8>	is dropped in the statement that makes it
+string::take_finished_characters	std::vec::Vec<u16>	text, which the collector frees

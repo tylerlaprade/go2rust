@@ -159,6 +159,24 @@ impl std::fmt::Debug for GoString {
     }
 }
 
+#[cfg(any(windows, test))]
+pub(crate) fn take_finished_characters(text: &mut Vec<u8>) -> Vec<u16> {
+    let mut taken = 0;
+    let mut finished = Vec::new();
+    for chunk in text.utf8_chunks() {
+        finished.extend(chunk.valid().encode_utf16());
+        taken += chunk.valid().len();
+        let unfinished = std::str::from_utf8(chunk.invalid()).is_err_and(|e| e.error_len().is_none());
+        if unfinished && taken + chunk.invalid().len() == text.len() {
+            break;
+        }
+        finished.extend(std::iter::repeat_n(char::REPLACEMENT_CHARACTER as u16, chunk.invalid().len()));
+        taken += chunk.invalid().len();
+    }
+    text.drain(..taken);
+    finished
+}
+
 /// Decodes the rune at the start of `b`, as `for range` over a string
 /// does: an invalid encoding is U+FFFD of width one.
 pub fn decode_rune(b: &[u8]) -> (i32, usize) {
@@ -268,4 +286,26 @@ pub fn data(s: &GoString) -> crate::mem::Ptr<u8> {
         return crate::mem::Ptr::zero();
     }
     crate::mem::Ptr::from_raw(s.data_ptr() as *mut u8)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_character_waits_for_its_last_byte() {
+        let mut text = "a日".as_bytes()[..3].to_vec();
+        assert_eq!(take_finished_characters(&mut text), [u16::from(b'a')]);
+        assert_eq!(text, [0xe6, 0x97]);
+        text.extend([0xa5, b'b']);
+        assert_eq!(String::from_utf16(&take_finished_characters(&mut text)).unwrap(), "日b");
+        assert!(text.is_empty());
+    }
+
+    #[test]
+    fn a_byte_that_starts_no_character_is_one_replacement() {
+        let mut text = vec![0xff, b'a', 0xe6, b'b', 0xe6, 0x97, b'c'];
+        assert_eq!(String::from_utf16(&take_finished_characters(&mut text)).unwrap(), "\u{fffd}a\u{fffd}b\u{fffd}\u{fffd}c");
+        assert!(text.is_empty());
+    }
 }

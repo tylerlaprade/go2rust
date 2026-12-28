@@ -190,6 +190,9 @@ func (t *translator) crateKey(path, read string) string {
 	for _, adapted := range sortedPaths(t.adapters) {
 		fmt.Fprintf(h, "adapter %s %s\n", adapted, t.rel(dir, t.adapters[adapted]))
 	}
+	for _, hooked := range sortedPaths(t.hooks) {
+		fmt.Fprintf(h, "hook %s %s\n", hooked, t.rel(dir, t.hooks[hooked]))
+	}
 	fmt.Fprintf(h, "read %s\n", read)
 	return fmt.Sprintf("%x", h.Sum(nil))
 }
