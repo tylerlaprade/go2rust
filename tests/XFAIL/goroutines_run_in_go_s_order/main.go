@@ -1,0 +1,250 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"runtime"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+var out []string
+
+func say(a ...any) { out = append(out, fmt.Sprint(a...)) }
+
+func inRuns(order []string) string {
+	var runs []string
+	for i := 0; i < len(order); {
+		first, err := strconv.Atoi(order[i])
+		n := 1
+		for err == nil && i+n < len(order) && order[i+n] == strconv.Itoa(first+n) {
+			n++
+		}
+		if n > 2 {
+			runs = append(runs, order[i]+"-"+order[i+n-1])
+		} else {
+			runs = append(runs, order[i:i+n]...)
+		}
+		i += n
+	}
+	return strings.Join(runs, " ")
+}
+
+var cases = []struct {
+	name  string
+	usual string
+	run   func()
+}{
+	{"start", "4 0-3", func() {
+		var w sync.WaitGroup
+		for i := range 5 {
+			w.Go(func() { say(i) })
+		}
+		w.Wait()
+	}},
+	{"start-1000", "999 773-832 0 833-892 1 893-900 902-953 2 954-998 3-17 130 18-77 131 78-127 256 128 129 132-138 260 139-198 261 199-255 385 257 258 262 259 263-321 391 322-381 392 382-384 514 386-390 393-443 521 444-503 522 504-513 643 515-520 523-565 651 566-625 652 626-642 772 644-650 653-771 901", func() {
+		var w sync.WaitGroup
+		for i := range 1000 {
+			w.Go(func() { say(i) })
+		}
+		w.Wait()
+	}},
+	{"start-slowly", "3 0-2", func() {
+		var w sync.WaitGroup
+		for i := range 4 {
+			w.Go(func() { say(i) })
+			for start := time.Now(); time.Since(start) < 3*time.Millisecond/2; {
+			}
+		}
+		w.Wait()
+	}},
+	{"yield-and-start", "a2 c2 1 a0 c0 1 a1 c1 1 c2 0 c0 0 c1 0 main b2 b0 b1", func() {
+		var w sync.WaitGroup
+		for i := range 3 {
+			w.Go(func() {
+				say("a", i)
+				for j := range 2 {
+					w.Go(func() { say("c", i, j) })
+				}
+				runtime.Gosched()
+				say("b", i)
+			})
+		}
+		runtime.Gosched()
+		say("main")
+		w.Wait()
+	}},
+	{"yield-200", "19.0 0.0 1.0 2.0 3.0 4.0 5.0 6.0 7.0 8.0 9.0 10.0 11.0 12.0 13.0 14.0 15.0 16.0 17.0 18.0 19.1 0.1 1.1 2.1 3.1 4.1 5.1 6.1 7.1 8.1 9.1 10.1 11.1 12.1 13.1 14.1 15.1 16.1 17.1 18.1 19.2 0.2 1.2 2.2 3.2 4.2 5.2 6.2 7.2 8.2 9.2 10.2 11.2 12.2 13.2 14.2 15.2 16.2 17.2 18.2 19.3 19.4 0.3 1.3 2.3 3.3 4.3 5.3 6.3 7.3 8.3 9.3 10.3 11.3 12.3 13.3 14.3 15.3 16.3 17.3 18.3 19.5 0.4 1.4 2.4 3.4 4.4 5.4 6.4 7.4 8.4 9.4 10.4 11.4 12.4 13.4 14.4 15.4 16.4 17.4 18.4 19.6 0.5 1.5 2.5 3.5 4.5 5.5 6.5 7.5 8.5 9.5 10.5 11.5 12.5 13.5 14.5 15.5 16.5 17.5 18.5 19.7 19.8 0.6 1.6 2.6 3.6 4.6 5.6 6.6 7.6 8.6 9.6 10.6 11.6 12.6 13.6 14.6 15.6 16.6 17.6 18.6 19.9 0.7 1.7 2.7 3.7 4.7 5.7 6.7 7.7 8.7 9.7 10.7 11.7 12.7 13.7 14.7 15.7 16.7 17.7 18.7 0.8 1.8 2.8 3.8 4.8 5.8 6.8 7.8 8.8 9.8 10.8 11.8 12.8 13.8 14.8 15.8 16.8 17.8 18.8 0.9 1.9 2.9 3.9 4.9 5.9 6.9 7.9 8.9 9.9 10.9 11.9 12.9 13.9 14.9 15.9 16.9 17.9 18.9", func() {
+		var w sync.WaitGroup
+		for i := range 20 {
+			w.Go(func() {
+				for j := range 10 {
+					say(i, ".", j)
+					runtime.Gosched()
+				}
+			})
+		}
+		w.Wait()
+	}},
+	{"close", "4 3 2 1 0", func() {
+		var w sync.WaitGroup
+		c := make(chan int)
+		for i := range 5 {
+			w.Go(func() { <-c; say(i) })
+		}
+		runtime.Gosched()
+		close(c)
+		w.Wait()
+	}},
+	{"broadcast", "3 4 0-2", func() {
+		var w sync.WaitGroup
+		var m sync.Mutex
+		c := sync.NewCond(&m)
+		waiting := 0
+		for i := range 5 {
+			w.Go(func() { m.Lock(); waiting++; c.Wait(); say(i); m.Unlock() })
+		}
+		runtime.Gosched()
+		m.Lock()
+		for waiting < 5 {
+			m.Unlock()
+			runtime.Gosched()
+			m.Lock()
+		}
+		c.Broadcast()
+		m.Unlock()
+		w.Wait()
+	}},
+	{"rwmutex", "r5 r1 r2 r4 w0 w3", func() {
+		var w sync.WaitGroup
+		var m sync.RWMutex
+		m.Lock()
+		for i := range 6 {
+			w.Go(func() {
+				if i%3 == 0 {
+					m.Lock()
+					say("w", i)
+					m.Unlock()
+				} else {
+					m.RLock()
+					say("r", i)
+					m.RUnlock()
+				}
+			})
+		}
+		runtime.Gosched()
+		m.Unlock()
+		w.Wait()
+	}},
+	{"channels", "0-2 10-12 20-22 30-32", func() {
+		var w sync.WaitGroup
+		c := make(chan int)
+		for i := range 4 {
+			w.Go(func() {
+				for j := range 3 {
+					c <- i*10 + j
+				}
+			})
+		}
+		w.Go(func() {
+			for range 12 {
+				say(<-c)
+			}
+		})
+		w.Wait()
+	}},
+	{"buffered", "s20 s21 s22 s23 20-24 s24 s0 s1 s2 s3 0-4 s4 s10 s11 s12 s13 10-14 s14", func() {
+		var w sync.WaitGroup
+		c := make(chan int, 3)
+		for i := range 3 {
+			w.Go(func() {
+				for j := range 5 {
+					c <- i*10 + j
+					say("s", i*10+j)
+				}
+			})
+		}
+		for range 15 {
+			say(<-c)
+		}
+		w.Wait()
+	}},
+	{"timers", "3 0-2", func() {
+		var w sync.WaitGroup
+		for i := range 4 {
+			w.Go(func() { time.Sleep(2*time.Millisecond + time.Duration(i)*100*time.Microsecond); say(i) })
+		}
+		runtime.Gosched()
+		for start := time.Now(); time.Since(start) < 4*time.Millisecond; {
+		}
+		w.Wait()
+	}},
+}
+
+func starved() bool {
+	a, b, ran := make(chan int), make(chan int), false
+	go func() {
+		for x := range a {
+			b <- x
+		}
+	}()
+	go func() { ran = true }()
+	for start := time.Now(); !ran && time.Since(start) < 5*time.Second; {
+		a <- 1
+		<-b
+	}
+	close(a)
+	return !ran
+}
+
+func child(name string) string {
+	order, err := exec.Command(os.Args[0], name).Output()
+	if err != nil {
+		panic(err)
+	}
+	return strings.TrimSpace(string(order))
+}
+
+const (
+	mostRuns    = 60
+	starvedRuns = 5
+)
+
+func main() {
+	if len(os.Args) > 1 {
+		runtime.GOMAXPROCS(1)
+		if os.Args[1] == "starved" {
+			fmt.Println(starved())
+			return
+		}
+		for _, c := range cases {
+			if c.name == os.Args[1] {
+				c.run()
+				fmt.Println(inRuns(out))
+			}
+		}
+		return
+	}
+	for _, c := range cases {
+		others := map[string]bool{}
+		for range mostRuns {
+			order := child(c.name)
+			if order == c.usual {
+				others = nil
+				break
+			}
+			others[order] = true
+		}
+		if others == nil {
+			fmt.Println(c.name, "gives the order Go usually gives")
+		} else {
+			fmt.Println(c.name, "never gives the order Go usually gives, but", others)
+		}
+	}
+	for range starvedRuns {
+		fmt.Println("starved:", child("starved"))
+	}
+}

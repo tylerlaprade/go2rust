@@ -233,6 +233,6 @@ pub fn release(sema: &AtomicU32, handoff: bool) {
     }
     sched::unpark(w.who);
     if handed {
-        sched::yield_now();
+        sched::go_behind_the_ready();
     }
 }

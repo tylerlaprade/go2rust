@@ -10154,6 +10154,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/goroutines_read_a_map_filtered_in_a_range"
 }
 
+@test "XFAIL: goroutines_run_in_go_s_order" {
+    run_xfail_test "tests/XFAIL/goroutines_run_in_go_s_order"
+}
+
 @test "XFAIL: goto_out_of_a_range_over_a_function" {
     run_xfail_test "tests/XFAIL/goto_out_of_a_range_over_a_function"
 }
