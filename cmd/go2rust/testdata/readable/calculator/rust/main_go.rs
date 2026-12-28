@@ -246,7 +246,6 @@ impl Parser {
                 .to::<Node>();
             }
         }
-        unreachable!("go2rust: missing return")
     }
 }
 
@@ -293,7 +292,6 @@ impl Parser {
                 );
             }
         }
-        unreachable!("go2rust: missing return")
     }
 }
 

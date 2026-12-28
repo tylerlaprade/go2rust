@@ -155,7 +155,6 @@ pub fn describe(mut shape: Shape) -> GoString {
             return fmt::Sprintf(GoString::lit("%T"), variadic![s.to_any()]);
         }
     }
-    unreachable!("go2rust: missing return")
 }
 
 pub fn largest(Variadic(shapes): Variadic<Shape>) -> (Shape, f64) {

@@ -232,6 +232,7 @@ The body of a range over a function is a closure, so it cannot leave the code ar
 
 - `return e1, e2` → `return (e1, e2);`.
 - With named results, `return` alone returns the current values of the result variables, and `return e1, e2` assigns them first. Results are variables under 1.2, so a deferred closure that changes one changes what the caller gets.
+- A function with results ends where its last statement leaves it, as Go requires. Rust sees the same but after a `fallthrough` or in a function with a `goto`, whose Rust ends in `unreachable!("go2rust: missing return")`.
 
 ### 3.12 `defer`, `panic`, `recover`
 
