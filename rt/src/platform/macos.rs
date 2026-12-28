@@ -95,6 +95,10 @@ pub(crate) fn nil_pointer_signal(_writes: bool) -> &'static str {
     }
 }
 
+pub(crate) fn address_space() -> usize {
+    1 << 47
+}
+
 pub(crate) fn counts_untouched_memory() -> bool {
     false
 }

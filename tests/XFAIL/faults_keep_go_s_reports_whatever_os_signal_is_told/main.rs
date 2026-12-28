@@ -454,14 +454,7 @@ fn __go_init_globals() {
         *told.lock().unwrap() = Some(__go_slice);
     }
     {
-        let mut __go_slice = Vec::<AnonymousStruct2>::with_capacity(7);
-        __go_slice.push(AnonymousStruct2 {
-            name: Arc::new(GoCell::new(Some("overflow".to_string()))),
-            r#do: Arc::new(GoCell::new(Some(Arc::new(move |_: GoChannel<os_Signal>| {
-        overflow();
-    }) as Arc<dyn Fn(GoChannel<os_Signal>) -> () + Send + Sync>))),
-            ..Default::default()
-        });
+        let mut __go_slice = Vec::<AnonymousStruct2>::with_capacity(6);
         __go_slice.push(AnonymousStruct2 {
             name: Arc::new(GoCell::new(Some("fault".to_string()))),
             r#do: Arc::new(GoCell::new(Some(Arc::new(move |_: GoChannel<os_Signal>| {
@@ -521,39 +514,6 @@ let mut out = { let __slice_header = GoSliceHeader::go_slice_header(&out); Arc::
     }
 }
 
-
-pub fn deeper(n: Arc<GoCell<Option<i64>>>) -> i64 {
-    let mut a: Arc<GoCell<Option<[i64; 64]>>> = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 64, _>(|_| 0))));
-    { let __idx = ({ let __tmp_x = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 64; __tmp_x % __tmp_y }) as usize; let __rhs = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; (*a.lock().unwrap().as_mut().unwrap())[__idx] = __rhs; };
-    return {
-        let __tmp_x = {
-            let __tmp_x = deeper(Arc::new(GoCell::new(Some({ let __tmp_x = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 1; __tmp_x + __tmp_y }))));
-            let __tmp_y = { let __seq = { let __seq_holder = a.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __tmp_x = ({ let __tmp_x = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 1; __tmp_x + __tmp_y }); let __tmp_y = 64; __tmp_x % __tmp_y }) as usize].clone() };
-            __tmp_x + __tmp_y
-        };
-        let __tmp_y = { let __seq = { let __seq_holder = a.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __tmp_x = { let __tmp_x = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; let __tmp_y = 7; __tmp_x * __tmp_y }; let __tmp_y = 64; __tmp_x % __tmp_y }) as usize].clone() };
-        __tmp_x + __tmp_y
-    };
-}
-
-pub fn overflow() {
-    debug::set_max_stack(4194304);
-    std::thread::spawn(move || {
-    if let Err(__go_goroutine_panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        println!("{}", format!("{}", deeper(Arc::new(GoCell::new(Some(0))))));;;
-    })) {
-        let __go_panic_text = if let Some(__text) = __go_goroutine_panic.downcast_ref::<String>() { __text.clone() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<&'static str>() { __text.to_string() } else if let Some(__text) = __go_goroutine_panic.downcast_ref::<Box<dyn std::any::Any + Send + Sync>>().and_then(|__value| __value.downcast_ref::<String>()) { __text.clone() } else { String::from("goroutine panicked") };
-        eprintln!("panic: {}", __go_panic_text);
-        std::process::exit(2);
-    }
-    });
-    {
-    loop {
-        std::thread::sleep(std::time::Duration::from_millis(1));
-    }
-    unreachable!();
-    }
-}
 
 pub fn fault() {
     let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();

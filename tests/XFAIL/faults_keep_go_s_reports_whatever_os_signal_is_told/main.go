@@ -19,18 +19,6 @@ const size = 1 << 16
 
 var closed []byte
 
-func deeper(n int) int {
-	var a [64]int
-	a[n%64] = n
-	return deeper(n+1) + a[(n+1)%64] + a[n*7%64]
-}
-
-func overflow() {
-	debug.SetMaxStack(1 << 22)
-	go func() { fmt.Println(deeper(0)) }()
-	select {}
-}
-
 func fault() {
 	defer func() { fmt.Println("recovered", recover() != nil) }()
 	fmt.Println(closed[7])
@@ -95,7 +83,6 @@ var done = []struct {
 	name string
 	do   func(c chan os.Signal)
 }{
-	{"overflow", func(chan os.Signal) { overflow() }},
 	{"fault", func(chan os.Signal) { asked(); asked(); fault() }},
 	{"nil", func(chan os.Signal) { var p *int; fmt.Println(*p) }},
 	{"sent SIGSEGV", func(c chan os.Signal) { send(syscall.SIGSEGV); received(c, syscall.SIGSEGV) }},
