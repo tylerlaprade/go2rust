@@ -106,7 +106,7 @@ jobs:
         run: cd rt && cargo test
       - name: Translator tests
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: go test -timeout 20m ./cmd/go2rust ./rules ./facts ./order
+        run: tools/rules_translator_tests.sh rest
       - name: Fixtures for files, processes, networking, signals and goroutines
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: >-
@@ -222,6 +222,9 @@ jobs:
       - name: Floating-point results are Go's
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: tools/rules_floats.sh
+      - name: Translator tests that build whole projects
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: tools/rules_translator_tests.sh builds
 
   mac-selfhost:
     runs-on: macos-latest
