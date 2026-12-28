@@ -127,6 +127,9 @@ once, where Go can run millions. Both limits are lower with a processor or a
 `ulimit -v` that allows less address space. `debug.SetMaxStack` changes only the
 limit a stack overflow's message names.
 
+A program can end with `thread exhaustion` where Go's finishes when the limit it
+gives `debug.SetMaxThreads` is within a few threads of what it needs.
+
 On Intel processors, a NaN from arithmetic whose values the Rust compiler
 works out, such as `zero / zero`, can have the other sign than Go's.
 `math.Signbit` and `math.Float64bits` show it; printing and comparing don't.
