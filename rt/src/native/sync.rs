@@ -863,26 +863,33 @@ impl Map {
         }
     }
 
-    /// Calls f on each entry, with the map unlocked so f may change it.
+    /// Calls f on each entry, with the map unlocked so f may change it. An
+    /// entry is looked up again when its turn comes, and one whose key is
+    /// not equal to itself, a NaN, can be neither found nor changed.
     pub fn Range(p: Ptr<Map>, f: Func<dyn Fn(Iface, Iface) -> bool + Send + Sync>) {
         let m = sync_map(&p);
-        let entries: Vec<(Iface, Iface)> = {
-            let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
-            m.keys().into_iter().map(|k| (k.clone(), m.get(&k))).collect()
-        };
+        let entries: Vec<(Iface, Iface)> = locked(|| {
+            let mut iter = m.iter();
+            std::iter::from_fn(|| match iter.next() {
+                (true, k, v) => Some((k, v)),
+                (false, ..) => None,
+            })
+            .collect()
+        });
         map_ranges_(|| {
-            for (k, v) in entries {
-                if !f.get()(k, v) {
+            for (k, listed) in entries {
+                let (v, present) = if k == k { locked(|| m.get2(&k)) } else { (listed, true) };
+                if present && !f.get()(k, v) {
                     break;
                 }
             }
         })
     }
 
+    /// Gives the map a new table. A Range that has begun goes on over the
+    /// old one.
     pub fn Clear(p: Ptr<Map>) {
-        let m = sync_map(&p);
-        let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
-        m.clear()
+        locked(|| HashTrieMap::replace_entries(&crate::addr!(p.m)))
     }
 }
 

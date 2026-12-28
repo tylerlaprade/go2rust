@@ -1,0 +1,6 @@
+deleted by the first call: 1
+stored by the first call: map[new:999 old:1]
+cleared by each call: map[old:1000] left: 0
+most visits to one key: 1
+map[a point:1 not a number:2]
+stopped after 3
