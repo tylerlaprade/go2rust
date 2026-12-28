@@ -21,13 +21,12 @@ import (
 const programs = "cmd/go2rust/testdata/readable"
 
 func main() {
-	update := flag.Bool("update", false, "write the Rust the translator emits now over the committed Rust")
 	build := flag.Bool("run", false, "also build each program's Rust, run it and compare its output with expected_output.txt")
 	jobs := flag.Int("jobs", runtime.NumCPU(), "cargo jobs")
 	work := flag.String("work", filepath.Join(os.TempDir(), "go2rust-emitted-rust"), "where translations and builds are kept")
 	flag.Parse()
 
-	problems, err := check(*work, *update, *build, *jobs)
+	problems, err := check(*work, *build, *jobs)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "emitted-rust:", err)
 		os.Exit(1)
@@ -40,7 +39,7 @@ func main() {
 	}
 }
 
-func check(work string, update, build bool, jobs int) ([]string, error) {
+func check(work string, build bool, jobs int) ([]string, error) {
 	root, err := exec.Command("git", "rev-parse", "--show-toplevel").Output()
 	if err != nil {
 		return nil, fmt.Errorf("find the repository: %w", err)
@@ -93,11 +92,6 @@ func check(work string, update, build bool, jobs int) ([]string, error) {
 		problems = append(problems, prefixed(p.name, overLimits(emitted, goLines))...)
 
 		committed := filepath.Join(p.source, "rust")
-		if update {
-			if err := replace(committed, emitted); err != nil {
-				return nil, err
-			}
-		}
 		saved, err := readRust(committed)
 		if err != nil {
 			return nil, err
@@ -220,29 +214,13 @@ func readRust(dir string) (map[string]string, error) {
 	return files, err
 }
 
-func replace(dir string, files map[string]string) error {
-	if err := os.RemoveAll(dir); err != nil {
-		return err
-	}
-	for name, text := range files {
-		path := filepath.Join(dir, name)
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			return err
-		}
-		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 func compare(saved, emitted map[string]string) []string {
 	var problems []string
 	names := slices.Concat(slices.Collect(maps.Keys(saved)), slices.Collect(maps.Keys(emitted)))
 	slices.Sort(names)
 	for _, name := range slices.Compact(names) {
 		if saved[name] != emitted[name] {
-			problems = append(problems, fmt.Sprintf("the translator no longer writes the committed rust/%s\n%s\n  read the new Rust; if people can still read it, run go run ./tools/emitted-rust -update and commit the difference", name, firstDifference(saved[name], emitted[name])))
+			problems = append(problems, fmt.Sprintf("the translator no longer writes the committed rust/%s\n%s", name, firstDifference(saved[name], emitted[name])))
 		}
 	}
 	return problems
