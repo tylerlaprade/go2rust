@@ -1,0 +1,8 @@
+0 true
+1 true
+variable true
+literal true
+field true true
+printed true true
+generic false
+found plain generic
