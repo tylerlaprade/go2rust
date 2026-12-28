@@ -5,4 +5,5 @@ signal_masks_stay_the_program_s_own: undefined: syscall.SIGSYS | reads and sets 
 signals_do_what_go_s_runtime_does_with_them: undefined: syscall.SIGSYS | sends POSIX signals to its own process
 stub_struct_zero_values: undefined: syscall.Iovec | checks the zero value of a Unix scatter/gather buffer
 stub_struct_zero_values_goroutines: undefined: syscall.Iovec | checks the zero value of a Unix scatter/gather buffer
+system_calls_return_whole_results: undefined: syscall.SYS_MMAP | makes Unix system calls by their numbers
 time_zones_from_embedded_tzdata: undefined: syscall.Rlimit | uses the Unix open-file limit to force the embedded time zone fallback
