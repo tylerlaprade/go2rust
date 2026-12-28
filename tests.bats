@@ -10130,6 +10130,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/go_embed_into_named_types"
 }
 
+@test "XFAIL: go_embed_names_with_spaces" {
+    run_xfail_test "tests/XFAIL/go_embed_names_with_spaces"
+}
+
 @test "XFAIL: godebug_counts_what_a_setting_changed" {
     run_xfail_test "tests/XFAIL/godebug_counts_what_a_setting_changed"
 }
