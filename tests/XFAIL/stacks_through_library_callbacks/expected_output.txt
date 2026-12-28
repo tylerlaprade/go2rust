@@ -1,0 +1,18 @@
+Truncate true
+1s
+main.main.func1 main.go 41
+strings.Map strings.go 523
+main.main main.go 41
+main.main.func2 main.go 42
+slices.insertionSortCmpFunc[...] zsortanyfunc.go 12
+slices.pdqsortCmpFunc[...] zsortanyfunc.go 73
+slices.SortFunc[...] sort.go 32
+main.main main.go 42
+sync.(*Once).doSlow once.go 78
+sync.(*Once).Do once.go 69
+main.main main.go 44
+bytes.Buffer: truncation out of range
+main.main.func3 main.go 47
+runtime.gopanic panic.go 859
+bytes.(*Buffer).Truncate buffer.go 116
+main.main main.go 49

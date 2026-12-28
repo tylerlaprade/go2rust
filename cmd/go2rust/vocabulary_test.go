@@ -244,6 +244,7 @@ func TestEmitterVocabulary(t *testing.T) {
 var passesByGo = map[string]string{
 	"t.native":      `import "sync"; var m sync.Mutex`,
 	"t.pullPushed":  "import _ \"unsafe\"; //go:linkname now time.now\nfunc now() (int64, int32, int64)",
+	"t.imports":     `import "strings"; var spaces = strings.Repeat(" ", 4)`,
 	"writeEmbeds":   "import _ \"embed\"; //go:embed greeting.txt\nvar greeting string",
 	"order.Package": `func add(n *int) int { *n++; return *n }; func f(n int) int { return n + add(&n) }`,
 	"facts.Compute": `func f() int { n := 0; func() { n++ }(); return n }`,

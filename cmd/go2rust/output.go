@@ -363,6 +363,9 @@ func translateInto(tree *outputTree, saved *savedCrates, srcDir string, named []
 		if err != nil {
 			return nil, formatter, err
 		}
+		if err := planTrimmed(made, targets); err != nil {
+			return nil, formatter, err
+		}
 		if err := saved.restore(made); err != nil {
 			return nil, formatter, err
 		}
