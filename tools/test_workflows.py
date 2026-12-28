@@ -70,7 +70,11 @@ def fixtures_named(text: str) -> set[str]:
 
 class TranslatorTests(unittest.TestCase):
     def test_no_workflow_runs_half_of_them(self) -> None:
-        for name, times in (("rules.yml", 2), ("rules-mac.yml", 1)):
+        for name, times in (
+            ("newest-go.yml", 1),
+            ("rules.yml", 2),
+            ("rules-mac.yml", 1),
+        ):
             with self.subTest(name):
                 text = (WORKFLOWS / name).read_text(encoding="utf-8")
                 halves = re.findall(

@@ -4,6 +4,7 @@ cd "$(dirname "$0")/.."
 
 builds=(
     TestAMovedOutputBuildsAlone
+    TestCargoTestDoesWhatGoTestDoes
     TestFoldersNamedAlike
 )
 pattern="^($(IFS='|'; echo "${builds[*]}"))\$"
