@@ -7,6 +7,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"errors"
 	"flag"
@@ -180,7 +181,14 @@ func planCrates(srcDir, rtDir, cacheDir string, tree *outputTree, targets []stri
 	if err != nil {
 		return nil, formatter, err
 	}
-	extra, graphs, err := sharedPackages(srcDir, build, slices.Concat(patterns, sortedPaths(adapters)), targets)
+	var tests *goTests
+	if tree != nil {
+		if tests, err = testsIn(srcDir, build, patterns, targets); err != nil {
+			return nil, formatter, err
+		}
+		tree.tests = tests
+	}
+	extra, graphs, err := sharedPackages(srcDir, build, slices.Concat(patterns, sortedPaths(adapters)), targets, tests)
 	if err != nil {
 		return nil, formatter, err
 	}
@@ -205,6 +213,9 @@ func (t *translator) load() error {
 		return err
 	}
 	if err := compileErrors(pkgs, t.target); err != nil {
+		return err
+	}
+	if err := checkCommands(pkgs); err != nil {
 		return err
 	}
 	if err := importLinked(pkgs); err != nil {
@@ -256,7 +267,14 @@ func (t *translator) program(outDir string) error {
 			return err
 		}
 	}
-	t.runtimeSources, t.roots, t.shared, t.infos = nil, nil, nil, nil
+	t.roots, t.shared = nil, nil
+	if t.tree != nil && !t.tree.tests.none() {
+		clear(t.infos)
+		if err := t.translateTests(); err != nil {
+			return err
+		}
+	}
+	t.runtimeSources, t.infos = nil, nil
 	t.parsed.Clear()
 	return nil
 }
@@ -462,7 +480,7 @@ func (t *translator) hasLinkname(p *packages.Package, fd *ast.FuncDecl) bool {
 // translate writes a package's crate, after its imports'. The main
 // package goes to outDir; the others to the cache.
 func (t *translator) translate(p *packages.Package, outDir string) (string, error) {
-	if dir, ok := t.done[p.PkgPath]; ok {
+	if dir, ok := t.done[p.ID]; ok {
 		return dir, nil
 	}
 	if rules.NativePackage(p.PkgPath) {
@@ -490,20 +508,21 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	sort.Strings(deps)
 	dir := outDir
 	if dir == "" {
-		dir = t.dir(p.PkgPath)
+		dir = t.dir(p.ID)
 	}
+	rust := t.sourceDir(p.ID, dir)
 	if t.current[dir] {
 		if t.read[p.PkgPath] != t.planned[p.PkgPath] {
 			return "", fmt.Errorf("%s for %s is not what was listed when its crate was found current: its sources changed during the translation, so run it again", p.PkgPath, t.target)
 		}
-		t.done[p.PkgPath] = dir
+		t.done[p.ID] = dir
 		return dir, nil
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
 	t.pullPushed(p)
-	if err := writeEmbeds(p, dir); err != nil {
+	if err := writeEmbeds(p, rust); err != nil {
 		return "", err
 	}
 	// gc's order of calls and reads, made explicit in the Go first.
@@ -513,28 +532,38 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	var mods []string
 	c := &crate{fset: p.Fset, files: map[string]rustFile{}, deps: map[string]string{}, key: t.read[p.PkgPath]}
 	symbols := p.PkgPath
-	if p.Name == "main" {
+	if isCommand(p) {
 		// gc names a command's functions main.f, whatever its path.
 		symbols = "main"
 	}
-	c.funcs = nameFuncs(symbols, p.Syntax, p.TypesInfo)
+	c.funcs = nameFuncs(symbols, p.Name, p.Syntax, p.TypesInfo)
 	tables := ""
 	for i, file := range p.Syntax {
-		name := moduleName(p.CompiledGoFiles[i])
+		goFile := p.CompiledGoFiles[i]
+		if isTestMain(p) {
+			goFile = testMainFile
+		}
+		name := moduleName(goFile)
 		mods = append(mods, name)
-		rust, fileTables := e.File(file)
+		translated, fileTables := e.File(file)
 		tables += fileTables
 		if p.Name != "main" {
-			rust = withInlineMarks(rust, file, t.inlineBudget)
+			translated = withInlineMarks(translated, file, t.inlineBudget)
 		}
-		text, err := withComments(rust, p.Fset, file, t.parsedSource)
+		text, err := withComments(translated, p.Fset, file, t.parsedSource)
 		if err != nil {
 			return "", err
 		}
-		c.files[name+".rs"] = rustFile{text: text, goFile: p.CompiledGoFiles[i]}
+		c.files[name+".rs"] = rustFile{text: text, goFile: goFile}
+		if p.ForTest != "" {
+			if c.filePaths == nil {
+				c.filePaths = map[string]string{}
+			}
+			c.filePaths[name] = t.rel(dir, filepath.Join(rust, name+".rs"))
+		}
 	}
 	tables += e.TypeLists()
-	isMain := p.Name == "main"
+	isMain := isCommand(p)
 	inits, startPackages := deps, ""
 	if isMain {
 		inits = nil
@@ -545,13 +574,16 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 		if err != nil {
 			return "", err
 		}
-		startPackages = rules.StartPackages(started)
-		if startPackages == "" {
-			for _, dep := range deps {
-				if _, ok := t.adapters[dep]; !ok {
-					inits = append(inits, dep)
-				}
+		if isTestMain(p) {
+			if len(started) == 0 {
+				started = append([]string{testingPackage}, t.withoutAdapters(deps)...)
 			}
+			startPackages = rules.StartTestedPackages(started)
+		} else {
+			startPackages = rules.StartPackages(started)
+		}
+		if startPackages == "" {
+			inits = append(inits, t.withoutAdapters(deps)...)
 		}
 	}
 	adapter := ""
@@ -559,18 +591,18 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 		adapter = t.rel(dir, file)
 	}
 	shapes, shapesOf, shapeCrates := t.shapes(p.Types)
-	root := e.CrateRoot(mods, tables, initOrder(p), inits, startPackages, adapter, shapes, shapesOf)
+	root := e.CrateRoot(mods, c.filePaths, tables, initOrder(p), inits, startPackages, adapter, shapes, shapesOf)
 	c.literalDepth = literalDepth(p.TypesInfo, p.Syntax)
 	if isMain {
-		command, err := folderBelow(t.srcDir, p)
+		godebug, err := t.godebugOf(p)
 		if err != nil {
 			return "", err
 		}
-		godebug, err := linkedGodebug(t.srcDir, command, t.target, t.build, t.rt)
-		if err != nil {
-			return "", err
+		if isTestMain(p) {
+			root += rules.TestProgramEntry(godebug.version, godebug.chosen)
+		} else {
+			root += rules.ProgramEntry(godebug.version, godebug.chosen)
 		}
-		root += rules.ProgramEntry(godebug.version, godebug.chosen)
 	}
 	rootFile := "lib.rs"
 	if isMain {
@@ -588,7 +620,7 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 		rusts = append(rusts, rules.StartPackagesFile)
 		c.files[rules.StartPackagesFile] = rustFile{text: startPackages}
 	}
-	root += linesSection(append(rusts, rootFile))
+	root += linesSection(append(rusts, rootFile), c.filePaths)
 	c.rootFile = rootFile
 	c.files[rootFile] = rustFile{text: root}
 	// A crate depends on every package below it: its Rust names
@@ -601,7 +633,7 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 			if _, seen := all[path]; seen || path == "unsafe" {
 				continue
 			}
-			all[path] = t.done[path]
+			all[path] = t.done[imp.ID]
 			// A native package's crate is the runtime's module; what
 			// its Go source imports is not translated.
 			if !rules.NativePackage(path) {
@@ -617,7 +649,7 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 		}
 	}
 	for path, text := range shapeCrates {
-		held, err := t.shapeCrate(path, text, all)
+		held, err := t.shapeCrate(p, path, text, all)
 		if err != nil {
 			return "", err
 		}
@@ -629,12 +661,18 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 		c.shapes[filepath.Join(held, "Cargo.toml")] = t.crates[held].manifest
 	}
 	c.name = rules.CrateName(p.PkgPath)
-	if isMain && t.tree != nil {
+	if onlyForTests(p) {
+		c.name = testCrateName(p)
+	} else if isMain && t.tree != nil {
 		c.name = t.tree.names[p.PkgPath]
 	}
 	t.crates[dir] = c
-	t.done[p.PkgPath] = dir
+	t.done[p.ID] = dir
 	return dir, nil
+}
+
+func (t *translator) withoutAdapters(paths []string) []string {
+	return slices.DeleteFunc(slices.Clone(paths), func(path string) bool { return t.adapters[path] != "" })
 }
 
 // sourcesIndex records, in a crate's directory, a hash of each Rust
@@ -645,13 +683,15 @@ const sourcesIndex = ".go2rust-sources"
 // when it is installed. A file whose text is the same as the last time
 // is left alone, so that cargo, which goes by modification times, does
 // not rebuild a standard library crate for every program.
-func writeRust(dir, crateName, rootFile string, files map[string]string, lines map[string]*fileLines, manifest string, shapes map[string]string, formatter formatterProgram, keys []string) error {
+func writeRust(dir, crateName, rootFile string, files, filePaths map[string]string, lines map[string]*fileLines, manifest string, shapes map[string]string, formatter formatterProgram, keys []string) error {
 	_, index := readSourcesIndex(dir)
 	names := make([]string, 0, len(files))
 	for name := range files {
 		names = append(names, name)
 	}
-	sort.Strings(names)
+	slices.SortFunc(names, func(a, b string) int {
+		return cmp.Or(rootsLast(a, b, rootFile), cmp.Compare(a, b))
+	})
 	made := map[string]string{}
 	var changed []string
 	var entries []string
@@ -669,7 +709,8 @@ func writeRust(dir, crateName, rootFile string, files map[string]string, lines m
 		changed = append(changed, name)
 	}
 	complete := true
-	if len(changed) > 0 {
+	ownCopies := map[string]bool{}
+	writeFiles := func(changed []string) error {
 		work, err := os.MkdirTemp(dir, ".go2rust-writing-*")
 		if err != nil {
 			return err
@@ -681,6 +722,9 @@ func writeRust(dir, crateName, rootFile string, files map[string]string, lines m
 			path := filepath.Join(work, name)
 			var text string
 			text, placed[name] = takeExpressionMarks(files[name])
+			if name == rootFile {
+				text = keepOwnCopies(text, filePaths, ownCopies)
+			}
 			if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
 				return err
 			}
@@ -702,7 +746,19 @@ func writeRust(dir, crateName, rootFile string, files map[string]string, lines m
 				fmt.Fprintf(os.Stderr, "go2rust: %s: %v\n", filepath.Join(dir, name), err)
 			}
 			tableName := filepath.Base(tablePath(name))
-			for file, content := range map[string][]byte{name: []byte(text), tableName: table} {
+			rustName := name
+			if other, ok := filePaths[strings.TrimSuffix(name, ".rs")]; ok {
+				held, err := os.ReadFile(filepath.Join(dir, other))
+				if err == nil && string(held) != text {
+					ownCopies[strings.TrimSuffix(name, ".rs")] = true
+				} else {
+					rustName = other
+				}
+			}
+			for file, content := range map[string][]byte{rustName: []byte(text), tableName: table} {
+				if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, file)), 0o755); err != nil {
+					return err
+				}
 				if err := install(filepath.Join(dir, file), content); err != nil {
 					return err
 				}
@@ -710,6 +766,16 @@ func writeRust(dir, crateName, rootFile string, files map[string]string, lines m
 					entries = append(entries, indexEntry{made[name], fmt.Sprintf("%x", sha256.Sum256(content))}.line(file))
 				}
 			}
+		}
+		return nil
+	}
+	modules := slices.DeleteFunc(slices.Clone(changed), func(name string) bool { return name == rootFile })
+	for _, batch := range [][]string{modules, changed[len(modules):]} {
+		if len(batch) == 0 {
+			continue
+		}
+		if err := writeFiles(batch); err != nil {
+			return err
 		}
 	}
 	if err := install(filepath.Join(dir, "Cargo.toml"), []byte(manifest)); err != nil {
@@ -961,10 +1027,17 @@ func (t *translator) manifest(dir string, versions []*crate, targets, all []stri
 	b.WriteString("\n")
 	if rootFile == "main.rs" {
 		fmt.Fprintf(&b, "build = %q\n", t.rel(dir, filepath.Join(t.rt, "positions", "build.rs")))
-		fmt.Fprintf(&b, "[[bin]]\nname = %q\npath = %q\n\n", name, rootFile)
+		fmt.Fprintf(&b, "[[bin]]\nname = %q\npath = %q\n", name, rootFile)
 	} else {
-		fmt.Fprintf(&b, "[lib]\npath = %q\n\n", rootFile)
+		fmt.Fprintf(&b, "[lib]\npath = %q\n", rootFile)
 	}
+	if t.tree.testsByRunner(dir) {
+		b.WriteString("test = false\n")
+		if rootFile != "main.rs" {
+			b.WriteString("doctest = false\n")
+		}
+	}
+	b.WriteString("\n")
 	users := map[string][]string{}
 	dirs := map[string]string{}
 	for i, c := range versions {
@@ -975,7 +1048,11 @@ func (t *translator) manifest(dir string, versions []*crate, targets, all []stri
 	}
 	tables := map[string]string{"": fmt.Sprintf("gort = { path = %q }\n", t.rel(dir, t.rt))}
 	for _, path := range sortedPaths(dirs) {
-		tables[cfgFor(users[path], all)] += fmt.Sprintf("%s = { path = %q }\n", rules.CrateName(path), t.rel(dir, dirs[path]))
+		renamed := ""
+		if filepath.Dir(dirs[path]) == t.tree.testsFolder() {
+			renamed = fmt.Sprintf("package = %q, ", filepath.Base(dirs[path]))
+		}
+		tables[cfgFor(users[path], all)] += fmt.Sprintf("%s = { %spath = %q }\n", rules.CrateName(path), renamed, t.rel(dir, dirs[path]))
 	}
 	b.WriteString("[dependencies]\n" + tables[""])
 	for _, cfg := range sortedPaths(tables) {

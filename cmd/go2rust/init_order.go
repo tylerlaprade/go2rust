@@ -76,7 +76,14 @@ func (t *translator) packagesToStart(main *packages.Package) ([]string, error) {
 		belowRuntime = below(runtime)
 	}
 	order := slices.DeleteFunc(g.startOrder(withTask, belowRuntime), func(path string) bool { return !starts[path] })
-	return startedOnlyByName(order, fromAModule, func(path string) map[string]bool { return startedBy(byPath[path]) }), nil
+	named := func(order []string) []string {
+		return startedOnlyByName(order, fromAModule, func(path string) map[string]bool { return startedBy(byPath[path]) })
+	}
+	if isTestMain(main) {
+		afterTesting := slices.Index(order, testingPackage) + 1
+		return append(named(order[:afterTesting]), named(order[afterTesting:])...), nil
+	}
+	return named(order), nil
 }
 
 func startedBy(p *packages.Package) map[string]bool {
@@ -124,10 +131,10 @@ func mayHaveInitWork(p *packages.Package) bool {
 
 func (t *translator) withInitTask(g initGraph, byPath map[string]*packages.Package) (map[string]bool, error) {
 	with := g.importing(map[string]bool{"runtime": true, g.main: true})
-	var undecided []string
+	var undecided []*packages.Package
 	for path, p := range byPath {
 		if !with[path] && mayHaveInitWork(p) {
-			undecided = append(undecided, path)
+			undecided = append(undecided, p)
 		}
 	}
 	if len(undecided) == 0 {
@@ -137,29 +144,40 @@ func (t *translator) withInitTask(g initGraph, byPath map[string]*packages.Packa
 		return nil, err
 	}
 	compiled := map[string]bool{"runtime": true, g.main: true}
-	for _, path := range undecided {
-		compiled[path] = t.initTasks[path]
+	for _, p := range undecided {
+		compiled[p.PkgPath] = t.initTasks[p.ID]
 	}
 	return g.importing(compiled), nil
 }
 
-func (t *translator) askForInitTasks(paths []string) error {
-	unknown := slices.DeleteFunc(slices.Sorted(slices.Values(paths)), func(path string) bool {
-		_, known := t.initTasks[path]
-		return known
-	})
-	if len(unknown) == 0 {
-		return nil
-	}
-	compiled, err := t.compiledWithInitTask(unknown)
-	if err != nil {
-		return err
+func (t *translator) askForInitTasks(undecided []*packages.Package) error {
+	unknown := map[string][]*packages.Package{}
+	for _, p := range undecided {
+		if _, known := t.initTasks[p.ID]; !known {
+			unknown[p.ForTest] = append(unknown[p.ForTest], p)
+		}
 	}
 	if t.initTasks == nil {
 		t.initTasks = map[string]bool{}
 	}
-	for _, path := range unknown {
-		t.initTasks[path] = compiled[path]
+	for tested, built := range unknown {
+		var listing []string
+		if tested == "" {
+			for _, p := range built {
+				listing = append(listing, p.PkgPath)
+			}
+			slices.Sort(listing)
+			listing = append([]string{"--"}, listing...)
+		} else {
+			listing = []string{"-deps", "-test", "--", tested}
+		}
+		compiled, err := t.compiledWithInitTask(built, listing)
+		if err != nil {
+			return err
+		}
+		for _, p := range built {
+			t.initTasks[p.ID] = compiled[p.PkgPath]
+		}
 	}
 	return nil
 }
@@ -185,7 +203,11 @@ func (g initGraph) importing(some map[string]bool) map[string]bool {
 	return importing
 }
 
-func (t *translator) compiledWithInitTask(paths []string) (map[string]bool, error) {
+func (t *translator) compiledWithInitTask(built []*packages.Package, listing []string) (map[string]bool, error) {
+	pathOf := map[string]string{}
+	for _, p := range built {
+		pathOf[p.ID] = p.PkgPath
+	}
 	env := goEnvironment(t.target, t.build)
 	run := func(args ...string) (string, error) {
 		cmd := exec.Command("go", args...)
@@ -196,13 +218,17 @@ func (t *translator) compiledWithInitTask(paths []string) (map[string]bool, erro
 		}
 		return string(out), err
 	}
-	listed, err := run(append([]string{"list", "-export", "-f", "{{.ImportPath}}\t{{.Export}}", "--"}, paths...)...)
+	listed, err := run(append([]string{"list", "-export", "-f", "{{.ImportPath}}\t{{.Export}}"}, listing...)...)
 	if err != nil {
 		return nil, err
 	}
 	archives, packageOf := []string{"tool", "nm"}, map[string]string{}
 	for line := range strings.Lines(listed) {
-		path, archive, ok := strings.Cut(strings.TrimSpace(line), "\t")
+		id, archive, ok := strings.Cut(strings.TrimSpace(line), "\t")
+		path, asked := pathOf[id]
+		if !asked {
+			continue
+		}
 		if !ok || archive == "" {
 			return nil, fmt.Errorf("go list -export gave no compiled package: %s", line)
 		}

@@ -122,6 +122,7 @@ type outputTree struct {
 	inGoModule bool
 	others     map[string]*packages.Package
 	built      map[string][]string
+	tests      *goTests
 }
 
 func (o *outputTree) runtime() string { return filepath.Join(o.top, libraryDir, "gort") }
@@ -154,6 +155,30 @@ func (o *outputTree) place(graphs [][]*packages.Package, targets []string) error
 	if len(o.own) == 0 {
 		return fmt.Errorf("%s has no packages that Go builds", o.module.path)
 	}
+	for _, graph := range o.tests.graphs {
+		packages.Visit(graph, translatesImports, func(p *packages.Package) {
+			switch {
+			case len(p.GoFiles) == 0 || p.Module == nil || isTestMain(p):
+			case !o.module.holds(p):
+				o.dirs[p.PkgPath] = filepath.Join(o.top, "vendor", filepath.FromSlash(p.PkgPath))
+				o.others[p.PkgPath] = p
+			default:
+				tested := rustFolderPath(p)
+				if _, own := o.own[tested]; !own {
+					below := o.module.below(tested)
+					o.tests.folders[tested] = below
+					outside = outside || !within(below, o.module.source)
+				}
+			}
+		})
+	}
+	for tested, below := range o.tests.folders {
+		if !outside {
+			below = strings.TrimPrefix(strings.TrimPrefix(below, o.module.source), "/")
+		}
+		o.tests.folders[tested] = below
+		o.dirs[tested] = filepath.Join(o.top, filepath.FromSlash(below))
+	}
 	for pkgPath, below := range o.own {
 		if !outside {
 			below = strings.TrimPrefix(strings.TrimPrefix(below, o.module.source), "/")
@@ -164,6 +189,7 @@ func (o *outputTree) place(graphs [][]*packages.Package, targets []string) error
 		o.own[pkgPath] = below
 		o.dirs[pkgPath] = filepath.Join(o.top, filepath.FromSlash(below))
 	}
+	o.placeTests()
 	o.nameCommands(commands)
 	maps.DeleteFunc(o.built, func(_ string, on []string) bool { return len(on) == len(targets) })
 	return nil
@@ -239,14 +265,17 @@ func (o *outputTree) nameCommands(commands map[string]bool) {
 	}
 }
 
-func (t *translator) dir(pkgPath string) string {
+func (t *translator) dir(id string) string {
 	if t.tree == nil {
-		return filepath.Join(t.cache, rules.CrateName(pkgPath))
+		return filepath.Join(t.cache, rules.CrateName(id))
 	}
-	if dir, ok := t.tree.dirs[pkgPath]; ok {
+	if dir, ok := t.tree.dirs[id]; ok {
 		return dir
 	}
-	return filepath.Join(t.tree.top, libraryDir, "shapes", path.Base(pkgPath))
+	if dir, ok := t.tree.tests.crates[id]; ok {
+		return dir
+	}
+	return filepath.Join(t.tree.top, libraryDir, "shapes", path.Base(id))
 }
 
 func (t *translator) rel(from, to string) string {
@@ -307,7 +336,11 @@ func runWhole(srcDir, outDir, savedDir string, named []string, force bool) error
 	if err := saved.keep(translators); err != nil {
 		return err
 	}
-	if err := tree.finish(); err != nil {
+	var targets []string
+	for _, t := range translators {
+		targets = append(targets, t.target)
+	}
+	if err := tree.finish(targets); err != nil {
 		return err
 	}
 	if err := installTree(top, outDir); err != nil {
@@ -458,7 +491,7 @@ func writeBelow(dir, name string, content []byte) error {
 
 const oneTarget = "autobins = false\nautoexamples = false\nautotests = false\nautobenches = false\n"
 
-func (o *outputTree) finish() error {
+func (o *outputTree) finish(targets []string) error {
 	if err := installCompilerFlags(o.top, o.runtime()); err != nil {
 		return err
 	}
@@ -487,6 +520,9 @@ func (o *outputTree) finish() error {
 			return err
 		}
 	}
+	if err := o.finishTests(targets); err != nil {
+		return err
+	}
 	return o.copyLicenses()
 }
 
@@ -500,8 +536,15 @@ func (o *outputTree) workspace() string {
 		fmt.Fprintf(&members, "    %q,\n", below)
 		fmt.Fprintf(&built, "    %q,\n", below)
 	}
+	if !o.tests.none() {
+		fmt.Fprintf(&members, "    %q,\n", testRunnerDir)
+		fmt.Fprintf(&built, "    %q,\n", testRunnerDir)
+		for _, below := range o.testCrates() {
+			fmt.Fprintf(&members, "    %q,\n", below)
+		}
+	}
 	text := "[workspace]\nresolver = \"2\"\nmembers = [\n" + members.String() + "]\ndefault-members = [\n" + built.String() + "]\nexclude = [\"vendor\"]\n"
-	if len(o.names) > 0 {
+	if len(o.names) > 0 || !o.tests.none() {
 		text += positionsProfile
 	}
 	return text + profiles
@@ -569,6 +612,7 @@ func (o *outputTree) report(outDir string) {
 	} else {
 		fmt.Printf("To build it: cd %s && cargo build\n", outDir)
 	}
+	o.reportTests()
 }
 
 func (o *outputTree) reportNotBuilt(srcDir string) error {
@@ -603,10 +647,7 @@ func (o *outputTree) reportNotBuilt(srcDir string) error {
 		if err != nil || len(files) == 0 {
 			return err
 		}
-		onlyTests := !slices.ContainsFunc(files, func(file string) bool { return !strings.HasSuffix(file, "_test.go") })
-		if onlyTests {
-			fmt.Fprintf(os.Stderr, "go2rust: not translated: %s, which has only tests\n", pkgPath)
-		} else {
+		if o.tests.programs[pkgPath] == nil {
 			fmt.Fprintf(os.Stderr, "go2rust: not translated: %s, whose build constraints leave out every file on the systems translated for; GOFLAGS=-tags=... adds tags\n", pkgPath)
 		}
 		return nil
