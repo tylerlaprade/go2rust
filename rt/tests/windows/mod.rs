@@ -423,19 +423,20 @@ fn finish_shallow() {
     finish_on_a_goroutine(|| ());
 }
 
-fn finish_deep() {
+fn finish_at<const DEPTH: usize>() {
     #[inline(never)]
     fn descend(left: usize) -> usize {
         let words = std::hint::black_box([left; 512]);
         if left == 0 { 0 } else { descend(left - 1) + std::hint::black_box(&words)[0] }
     }
-    finish_on_a_goroutine(|| assert_eq!(descend(2000), 2000 * 2001 / 2));
+    finish_on_a_goroutine(|| assert_eq!(descend(DEPTH), DEPTH * (DEPTH + 1) / 2));
 }
 
-const STACKS_THAT_OVERFLOW: [(&str, fn(), usize); 5] = [
+const STACKS_THAT_OVERFLOW: [(&str, fn(), usize); 6] = [
     ("new-stack-overflows", || (), 1_000_000_000),
     ("reused-stack-overflows", finish_shallow, 1_000_000_000),
-    ("stack-given-back-overflows", finish_deep, 1_000_000_000),
+    ("partly-used-stack-overflows", finish_at::<100>, 1_000_000_000),
+    ("stack-given-back-overflows", finish_at::<2000>, 1_000_000_000),
     ("stack-among-many-overflows", || drop(block_goroutines(LARGE_STACKS)), 256 << 20),
     ("stack-after-many-overflows", || {
         let ended = block_goroutines(LARGE_STACKS + 100);
