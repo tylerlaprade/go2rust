@@ -1,0 +1,17 @@
+error: name "error" path "" string "error" kind interface methods 1 comparable true
+any: name "" path "" string "interface {}" kind interface methods 0 comparable true
+literal: name "" path "" string "interface { Error() string }" kind interface methods 1 comparable true
+Named: name "Named" path "main" string "main.Named" kind interface methods 1 comparable true
+*error: name "" path "" string "*error" kind ptr methods 0 comparable true
+[]error: name "" path "" string "[]error" kind slice methods 0 comparable false
+map: name "" path "" string "map[string]error" kind map methods 0 comparable false
+byte: name "uint8" path "" string "uint8" kind uint8 methods 0 comparable true
+rune: name "int32" path "" string "int32" kind int32 methods 0 comparable true
+unsafe.Pointer: name "Pointer" path "unsafe" string "unsafe.Pointer" kind unsafe.Pointer methods 0 comparable true
+fmt.Stringer: name "Stringer" path "fmt" string "fmt.Stringer" kind interface methods 1 comparable true
+func: name "" path "" string "func(error) error" kind func methods 0 comparable false
+embedded: name "" path "" string "struct { error }" kind struct methods 1 comparable true
+false true true true
+true true
+error main true error
+error error

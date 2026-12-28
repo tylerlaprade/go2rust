@@ -524,11 +524,11 @@ fn sorted(mut ms: Vec<Method>) -> &'static [Method] {
 }
 
 /// Go's Type.Name(): a defined type's name without its package
-/// ("Pair[int,main.T]" for main.Pair[int,main.T]); "" for a type
-/// literal, which has no package.
+/// ("Pair[int,main.T]" for main.Pair[int,main.T]); "error" for the
+/// predeclared error; "" for a type literal. Neither has a package.
 fn type_name(name: &'static str, pkg_path: &str) -> &'static str {
     if pkg_path.is_empty() {
-        return "";
+        return if name == "error" { name } else { "" };
     }
     let head = name.find('[').unwrap_or(name.len());
     match name[..head].rfind('.') {
