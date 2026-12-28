@@ -649,7 +649,7 @@ impl<T: Clone + Zero + Send + 'static, const D: u8> Chan<T, D> {
             }
         }
         drop(g);
-        for who in woken {
+        for who in woken.into_iter().rev() {
             wake(who);
         }
         true

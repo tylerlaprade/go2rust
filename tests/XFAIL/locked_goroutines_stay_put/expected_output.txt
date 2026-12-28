@@ -9,9 +9,9 @@ after it [running, locked to thread]:
 a goroutine it started [running]:
 unlocked again [running]:
 moved 0 times
-moved 0 times
-moved 0 times
-moved 0 times
+moved 0 times with 1
+moved 0 times with 2
+moved 0 times with 4
 locked threads: 4 shared: 0
 threads left locked: 20
 used again: 0

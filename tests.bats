@@ -10174,6 +10174,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/goroutines_read_a_map_filtered_in_a_range"
 }
 
+@test "XFAIL: goroutines_run_in_go_s_order" {
+    run_xfail_test "tests/XFAIL/goroutines_run_in_go_s_order"
+}
+
 @test "XFAIL: goroutines_run_while_the_one_that_woke_them_is_busy" {
     run_xfail_test "tests/XFAIL/goroutines_run_while_the_one_that_woke_them_is_busy"
 }
