@@ -999,6 +999,8 @@ const positionsProfile = "\n[profile.release.package.gort-positions]\nopt-level 
 // Go's integer arithmetic wraps on overflow.
 const profiles = "\n[profile.dev]\noverflow-checks = false\ndebug = \"line-tables-only\"\n\n[profile.release]\noverflow-checks = false\ndebug = \"line-tables-only\"\nstrip = \"symbols\"\n"
 
+const longestProgramName = 65
+
 func crateIdent(s string) string {
 	name := strings.Map(func(r rune) rune {
 		if r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r) {
@@ -1006,6 +1008,9 @@ func crateIdent(s string) string {
 		}
 		return '_'
 	}, s)
+	if len(name) > longestProgramName {
+		name = rules.Shortened(s, longestProgramName)
+	}
 	first, _ := utf8.DecodeRuneInString(name)
 	if strings.Trim(name, "_") == "" || unicode.IsDigit(first) {
 		return "go_" + name
