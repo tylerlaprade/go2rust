@@ -81,6 +81,12 @@ pub struct Run {
     pub entry: bool,
 }
 
+#[derive(Clone, Copy)]
+pub struct File<'a> {
+    pub as_compiled: &'a str,
+    pub whole: u64,
+}
+
 pub struct Table<'a> {
     pub current: bool,
     pub krate: &'a str,
@@ -119,12 +125,13 @@ fn string<'a>(bytes: &mut &'a [u8]) -> Option<&'a str> {
     std::str::from_utf8(bytes.split_off(..n)?).ok()
 }
 
-fn parse<'a>(bytes: &mut &'a [u8]) -> Option<(&'a str, Table<'a>)> {
+fn parse<'a>(bytes: &mut &'a [u8]) -> Option<(File<'a>, Table<'a>)> {
     *bytes = bytes.strip_prefix(b"GOL5")?;
     let current = number(bytes)? != 0;
-    let key = string(bytes)?;
+    let whole = u64::from_le_bytes(bytes.split_off(..8)?.try_into().ok()?);
+    let file = File { as_compiled: string(bytes)?, whole };
     if !current {
-        return Some((key, Table::of_changed_rust()));
+        return Some((file, Table::of_changed_rust()));
     }
     *bytes = bytes.strip_prefix(b"GOL5")?;
     bytes.split_off(..8)?;
@@ -161,7 +168,7 @@ fn parse<'a>(bytes: &mut &'a [u8]) -> Option<(&'a str, Table<'a>)> {
         });
     }
     Some((
-        key,
+        file,
         Table {
             current,
             krate,
@@ -175,7 +182,7 @@ fn parse<'a>(bytes: &mut &'a [u8]) -> Option<(&'a str, Table<'a>)> {
     ))
 }
 
-pub fn tables(mut data: &[u8]) -> impl Iterator<Item = (&str, Table<'_>)> {
+pub fn tables(mut data: &[u8]) -> impl Iterator<Item = (File<'_>, Table<'_>)> {
     std::iter::from_fn(move || {
         let start = data.iter().position(|b| *b != 0)?;
         data = &data[start..];

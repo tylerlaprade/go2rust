@@ -1,4 +1,5 @@
-use super::key::key;
+use super::key::as_compiled;
+use super::whole::whole;
 use super::{GoFrame, Native, source, sources};
 use std::path::Path;
 use std::collections::HashMap;
@@ -50,18 +51,12 @@ struct RustFrame {
 }
 
 fn go_frame_of(n: &RustFrame) -> Option<GoFrame> {
-    let file = n.file.as_ref()?;
-    let path = Path::new(file);
-    let tables = &sources().files;
-    let t = if path.is_relative() && path.components().count() == 1 {
-        let (krate, _) = n.name.split_once("::")?;
-        let name = path.file_name()?.to_str()?;
-        tables
-            .iter()
-            .find(|(k, t)| t.krate == krate && k.rsplit('/').next() == Some(name))
-            .map(|(_, t)| t)?
-    } else {
-        tables.get(key(path).as_str())?
+    let path = Path::new(n.file.as_ref()?);
+    let sources = sources();
+    let t = match sources.whole.get(&whole(path)) {
+        Some(file) => sources.files.get(file)?,
+        None if path.is_absolute() => return None,
+        None => sources.files.get(as_compiled(path).as_str())?,
     };
     let i = t.runs.partition_point(|r| (r.rust_line, r.rust_column) <= (n.line, n.column));
     let r = t.runs.get(i.checked_sub(1)?)?;

@@ -13,13 +13,17 @@ mod flags;
 mod linker;
 mod strip;
 type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
+#[path = "../src/lines/key.rs"]
+mod key;
+#[path = "../src/lines/whole.rs"]
+mod whole;
 #[path = "../src/lines/source.rs"]
 pub mod source;
 use source::{CALLS_GO, CLOSURE, HEADER, INDEX, METHOD};
 
 #[derive(Default)]
 struct Sources {
-    files: HashMap<String, usize>,
+    files: HashMap<u64, usize>,
     rows: Vec<Vec<(u32, u16, u32)>>,
     functions: usize,
 }
@@ -29,7 +33,7 @@ impl Sources {
         let mut sources = Self::default();
         sources.rows.push(Vec::new());
         let mut id = 0;
-        for (key, table) in source::tables(data) {
+        for (file, table) in source::tables(data) {
             sources.functions += table.funcs.len();
             let mut rows = Vec::new();
             for r in table.runs {
@@ -39,7 +43,9 @@ impl Sources {
                 }
                 rows.push((r.rust_line, r.rust_column, if r.func.is_some() { id } else { 0 }));
             }
-            sources.files.insert(key.to_owned(), sources.rows.len());
+            for path in [file.whole, whole::whole(Path::new(file.as_compiled))] {
+                sources.files.insert(path, sources.rows.len());
+            }
             sources.rows.push(rows);
         }
         Ok(sources)
@@ -340,14 +346,17 @@ fn link(dir: &Path) -> Result<()> {
 }
 
 pub fn withheld() -> bool {
-    let missing = flags::missing_here();
-    if missing.is_empty() {
+    let Some(withheld) = flags::withheld_here() else {
         return false;
-    }
-    println!(
-        "cargo:warning=This program's crash reports will leave out Go function names and Go lines, which could be wrong without these compiler flags: {}. To get them back, run cargo in the program's folder, whose .cargo/config.toml sets the flags. If RUSTFLAGS or your own Cargo configuration replaces them, add them there.",
-        missing.join(" ")
-    );
+    };
+    let why = match withheld {
+        flags::Withheld::PathsRewritten => "which are found by the paths that the compiler flag --remap-path-prefix rewrites. To keep them, shorten the paths with trim-paths = \"object\" in the program's Cargo profile instead.".to_owned(),
+        flags::Withheld::FlagsMissing(missing) => format!(
+            "which could be wrong without these compiler flags: {}. To get them back, run cargo in the program's folder, whose .cargo/config.toml sets the flags. If RUSTFLAGS or your own Cargo configuration replaces them, add them there.",
+            missing.join(" ")
+        ),
+    };
+    println!("cargo:warning=This program's crash reports will leave out Go function names and Go lines, {why}");
     true
 }
 
