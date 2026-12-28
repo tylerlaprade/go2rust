@@ -88,13 +88,13 @@ impl Binary {
         );
         {
             let tag1 = get!(n.Op);
-            if tag1 == 43u8 {
+            if tag1 == b'+' {
                 return left + right;
-            } else if tag1 == 45u8 {
+            } else if tag1 == b'-' {
                 return left - right;
-            } else if tag1 == 42u8 {
+            } else if tag1 == b'*' {
                 return left * right;
-            } else if tag1 == 47u8 {
+            } else if tag1 == b'/' {
                 return go_div(left, right);
             }
         }
@@ -106,7 +106,7 @@ impl Binary {
 
 impl Literal {
     pub fn String(mut self) -> GoString {
-        return strconv::FormatFloat(self.0, 103u8, -1isize, 64isize);
+        return strconv::FormatFloat(self.0, b'g', -1isize, 64isize);
     }
 }
 
@@ -137,7 +137,7 @@ pub fn tokenize(mut input: GoString) -> gort::Slice<Token> {
             let mut start: isize = i;
             {
                 let mut c: u8 = get!(input[i]);
-                if (c == 32u8) {
+                if (c == b' ') {
                     i += 1isize;
                     continue 'loop_1;
                 } else if (strings::IndexByte(GoString::lit("+-*/"), c) >= 0isize) {
@@ -147,14 +147,14 @@ pub fn tokenize(mut input: GoString) -> gort::Slice<Token> {
                         Text: input.substr(Some(start), Some(i)),
                         At: start,
                     }]);
-                } else if (c == 40u8) {
+                } else if (c == b'(') {
                     i += 1isize;
                     tokens = tokens.append(&[Token {
                         Kind: Open,
                         Text: GoString::lit("("),
                         At: start,
                     }]);
-                } else if (c == 41u8) {
+                } else if (c == b')') {
                     i += 1isize;
                     tokens = tokens.append(&[Token {
                         Kind: Close,

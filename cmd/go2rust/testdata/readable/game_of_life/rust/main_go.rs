@@ -48,7 +48,7 @@ pub fn Parse(Variadic(mut rows): Variadic<GoString>) -> Grid {
     let mut g: Grid = <Grid as Zero>::zero();
     for (mut y, mut row) in rows.range() {
         for (mut x, _) in row.runes() {
-            g.0[go_index(y, 6)][go_index(x, 8)] = Cell(get!(row[x]) == 35u8);
+            g.0[go_index(y, 6)][go_index(x, 8)] = Cell(get!(row[x]) == b'#');
         }
     }
     return g;
@@ -109,12 +109,12 @@ impl Grid {
             for (k3, v4) in row.into_iter().enumerate() {
                 let mut cell: Cell = v4;
                 if cell.0 {
-                    strings::Builder::WriteByte(b, 35u8);
+                    strings::Builder::WriteByte(b, b'#');
                 } else {
-                    strings::Builder::WriteByte(b, 46u8);
+                    strings::Builder::WriteByte(b, b'.');
                 }
             }
-            strings::Builder::WriteByte(b, 10u8);
+            strings::Builder::WriteByte(b, b'\n');
         }
         return strings::Builder::String(b);
     }

@@ -1176,7 +1176,7 @@ func prefixComma(xs []string) string {
 func (e *Emitter) constSpec(s *ast.ValueSpec, d *ast.GenDecl) string {
 	var b strings.Builder
 	items := false
-	for _, n := range s.Names {
+	for i, n := range s.Names {
 		if n.Name == "_" {
 			continue
 		}
@@ -1191,7 +1191,11 @@ func (e *Emitter) constSpec(s *ast.ValueSpec, d *ast.GenDecl) string {
 				continue
 			}
 		}
-		fmt.Fprintf(&b, "pub const %s: %s = %s;\n", ident(n.Name), e.rustType(t), e.constValue(c.Val(), t))
+		value := e.constValue(c.Val(), t)
+		if i < len(s.Values) {
+			value = e.constAs(s.Values[i], c.Val(), t)
+		}
+		fmt.Fprintf(&b, "pub const %s: %s = %s;\n", ident(n.Name), e.rustType(t), bare(value))
 		items = true
 	}
 	if !items {
