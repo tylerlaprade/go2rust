@@ -146,6 +146,7 @@ this_thread! {
 }
 
 pub(crate) fn hold_signals_for_a_fork() {
+    crate::stack::open_what_runs_with_signals_held();
     let before = super::change_mask(libc::SIG_SETMASK, &every_signal());
     MASK_BEFORE_A_FORK.with(|m| m.set(Some(before)));
 }
@@ -206,12 +207,31 @@ pub fn debug_write(fd: usize, p: crate::mem::UPtr, n: i32) -> i32 {
     }
 }
 
-pub(crate) fn reserve(len: usize) -> *mut u8 {
-    let p = unsafe { libc::mmap(std::ptr::null_mut(), len, libc::PROT_READ | libc::PROT_WRITE, libc::MAP_PRIVATE | libc::MAP_ANONYMOUS | libc::MAP_NORESERVE, -1, 0) };
+fn map(at: *mut u8, len: usize, fixed: i32) -> *mut u8 {
+    let access = if super::counts_untouched_memory() { libc::PROT_NONE } else { libc::PROT_READ | libc::PROT_WRITE };
+    let p = unsafe { libc::mmap(at.cast(), len, access, libc::MAP_PRIVATE | libc::MAP_ANONYMOUS | libc::MAP_NORESERVE | fixed, -1, 0) };
     if p == libc::MAP_FAILED { std::ptr::null_mut() } else { p.cast() }
 }
 
-pub(crate) fn commit(_base: *mut u8, _len: usize) {}
+pub(crate) fn reserve(len: usize) -> *mut u8 {
+    map(std::ptr::null_mut(), len, 0)
+}
+
+pub(crate) fn commit(base: *mut u8, len: usize) {
+    if super::counts_untouched_memory() && unsafe { libc::mprotect(base.cast(), len, libc::PROT_READ | libc::PROT_WRITE) } != 0 {
+        crate::panic::start_crash();
+        crate::print::write_fd(2, b"fatal error: out of memory\n");
+        unsafe { libc::_exit(2) };
+    }
+}
+
+pub(crate) fn decommit(base: *mut u8, len: usize) {
+    if super::counts_untouched_memory() {
+        map(base, len, libc::MAP_FIXED);
+    } else {
+        unsafe { libc::madvise(base.cast(), len, super::PAGES_UNUSED) };
+    }
+}
 
 pub(crate) fn caught(sig: i32) {
     let errno = super::errno_of_this_thread();
@@ -220,7 +240,10 @@ pub(crate) fn caught(sig: i32) {
     unsafe { *errno = interrupted };
 }
 
-pub(crate) struct FaultStack(*mut u8);
+pub(crate) struct FaultStack {
+    low: *mut u8,
+    stopped_at: std::cell::Cell<*mut u8>,
+}
 
 impl FaultStack {
     const SIZE: usize = 64 << 10;
@@ -229,32 +252,48 @@ impl FaultStack {
         static WATCHING: std::sync::Once = std::sync::Once::new();
         let low = reserve(Self::SIZE);
         if !low.is_null() {
-            unsafe { libc::sigaltstack(&libc::stack_t { ss_sp: low.cast(), ss_flags: 0, ss_size: Self::SIZE }, std::ptr::null_mut()) };
+            commit(low, Self::SIZE);
             WATCHING.call_once(|| {
                 FAULTS.iter().for_each(watch);
                 signals::start();
             });
         }
-        FaultStack(low)
+        FaultStack { low, stopped_at: std::cell::Cell::new(std::ptr::null_mut()) }
+    }
+
+    pub(crate) fn takes_signals(&self) {
+        if !self.low.is_null() {
+            unsafe { libc::sigaltstack(&libc::stack_t { ss_sp: self.low.cast(), ss_flags: 0, ss_size: Self::SIZE }, std::ptr::null_mut()) };
+        }
+    }
+
+    pub(crate) fn leaves_signals(&self) {
+        unsafe { libc::sigaltstack(&libc::stack_t { ss_sp: std::ptr::null_mut(), ss_flags: libc::SS_DISABLE, ss_size: Self::SIZE }, std::ptr::null_mut()) };
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn stops_at(&self, sp: *mut u8) {
+        self.stopped_at.set(sp);
+    }
+
+    pub(crate) fn stopped_at(&self) -> Option<*mut u8> {
+        std::ptr::NonNull::new(self.stopped_at.get()).map(|sp| sp.as_ptr())
     }
 
     pub(crate) fn end(&self) -> *mut u8 {
-        self.0.wrapping_add(Self::SIZE)
+        self.low.wrapping_add(Self::SIZE)
     }
 
     pub(crate) fn holds(&self, p: *const u8) -> bool {
-        let low = self.0 as usize;
+        let low = self.low as usize;
         low != 0 && (low..low + Self::SIZE).contains(&(p as usize))
     }
 }
 
 impl Drop for FaultStack {
     fn drop(&mut self) {
-        if !self.0.is_null() {
-            unsafe {
-                libc::sigaltstack(&libc::stack_t { ss_sp: std::ptr::null_mut(), ss_flags: libc::SS_DISABLE, ss_size: Self::SIZE }, std::ptr::null_mut());
-                libc::munmap(self.0.cast(), Self::SIZE);
-            }
+        if !self.low.is_null() {
+            unsafe { libc::munmap(self.low.cast(), Self::SIZE) };
         }
     }
 }
@@ -322,6 +361,12 @@ fn overflowed(info: &libc::siginfo_t, interrupted: *const c_void) -> Option<crat
     (stack.guard_holds(touched) || no_room()).then_some(stack)
 }
 
+fn opens_more_of_its_stack(info: &libc::siginfo_t, interrupted: *mut c_void) -> bool {
+    let touched: *mut u8 = unsafe { info.si_addr() }.cast();
+    let ran_it = unsafe { *super::registers(interrupted).pc } == touched as usize;
+    super::counts_untouched_memory() && !ran_it && crate::sched::running_stack().is_some_and(|s| s.holds(touched) && s.open_down_to(touched))
+}
+
 fn crash_from_a_signal(fault: &crate::panic::Fault) -> ! {
     crate::panic::start_crash();
     let mut text = [0; 512];
@@ -356,6 +401,9 @@ extern "C" fn faulted(signal: i32, info: *mut libc::siginfo_t, interrupted: *mut
         stack.print_overflow();
         unsafe { libc::_exit(2) };
     }
+    if opens_more_of_its_stack(unsafe { &*info }, interrupted) {
+        return;
+    }
     if crate::sched::running_stack().is_some_and(|s| unsafe { go_on_in_the_fault_handler(&s, signal, &*info, interrupted) }) {
         return;
     }
@@ -384,7 +432,7 @@ fn fault_of(signal: i32, info: &libc::siginfo_t, pc: usize) -> crate::panic::Fau
     crate::panic::Fault { signal, code: info.si_code, address: unsafe { info.si_addr() } as usize, pc }
 }
 
-const BELOW_THE_STACK_POINTER: usize = 128;
+pub(crate) const BELOW_THE_STACK_POINTER: usize = 128;
 
 unsafe fn go_on_in_the_fault_handler(stack: &crate::stack::Stack, signal: i32, info: &libc::siginfo_t, interrupted: *mut c_void) -> bool {
     let Registers { pc, sp, lr, fp } = unsafe { super::registers(interrupted) };
@@ -394,6 +442,7 @@ unsafe fn go_on_in_the_fault_handler(stack: &crate::stack::Stack, signal: i32, i
         return false;
     }
     let fault = fault_of(signal, info, pc_then);
+    stack.open_down_to(at as *mut u8);
     unsafe {
         (at as *mut Interrupted).write(Interrupted { after_pc: pc_then + 1, sp: sp_then, lr, fp, fault });
         *sp = at;

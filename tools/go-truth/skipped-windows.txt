@@ -1,3 +1,4 @@
+a_goroutine_at_the_end_of_its_stack_can_be_stopped: undefined: syscall.Mmap | shares how deep a child got through a mapped file
 faults_keep_go_s_reports_whatever_os_signal_is_told: undefined: syscall.Kill | sends SIGSEGV and SIGBUS to its own process
 files_opened_by_system_calls_take_go_s_numbers: undefined: syscall.SYS_FCNTL | opens files, pipes and sockets with Unix calls
 os_signal_notify_ignore_stop: undefined: syscall.Kill | sends POSIX user signals to its own process
