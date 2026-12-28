@@ -60,7 +60,7 @@ impl Account {
 }
 
 impl Account {
-    pub fn Withdraw(mut a: Ptr<Account>, mut amount: i64, mut note: GoString) -> error {
+    pub fn Withdraw(a: Ptr<Account>, amount: i64, note: GoString) -> error {
         if amount > get!(a.Balance) {
             return Iface::new(Ptr::new(InsufficientFundsError {
                 Owner: get!(a.Owner),
@@ -81,7 +81,7 @@ impl Account {
 }
 
 impl Account {
-    pub fn Summary(mut self) -> GoString {
+    pub fn Summary(self) -> GoString {
         return fmt::Sprintf(
             GoString::lit("%-6s %8.2f in %d entries"),
             args![
@@ -118,8 +118,8 @@ impl Bank {
 }
 
 impl Bank {
-    pub fn Find(mut b: Ptr<Bank>, mut owner: GoString) -> (Ptr<Account>, error) {
-        let (mut account, mut ok): (Ptr<Account>, bool) = get!(b.accounts).get_ok(&owner);
+    pub fn Find(b: Ptr<Bank>, owner: GoString) -> (Ptr<Account>, error) {
+        let (account, ok): (Ptr<Account>, bool) = get!(b.accounts).get_ok(&owner);
         if !ok {
             return (
                 nil(),

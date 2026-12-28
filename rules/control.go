@@ -16,7 +16,10 @@ import (
 
 func (e *Emitter) forStmt(s *ast.ForStmt) string {
 	var b strings.Builder
-	b.WriteString("{\n")
+	scoped := e.needsOwnBlock(s)
+	if scoped {
+		b.WriteString("{\n")
+	}
 	if s.Init != nil {
 		b.WriteString(e.stmt(s.Init))
 	}
@@ -51,8 +54,25 @@ func (e *Emitter) forStmt(s *ast.ForStmt) string {
 		// use.
 		body = "{\n" + body + "}\n"
 	}
-	fmt.Fprintf(&b, "%s%s {\n%s%s%s}\n}\n", e.label(s), loop, body, renew.String(), post)
+	fmt.Fprintf(&b, "%s%s {\n%s%s%s}\n", e.label(s), loop, body, renew.String(), post)
+	if scoped {
+		b.WriteString("}\n")
+	}
 	return b.String()
+}
+
+func (e *Emitter) needsOwnBlock(s *ast.ForStmt) bool {
+	around := e.facts.Types.Scopes[s]
+	for _, v := range e.loopVars(s.Init) {
+		b, ok := core(v.Type()).(*types.Basic)
+		if !ok || b.Info()&(types.IsNumeric|types.IsBoolean) == 0 || e.facts.ShapeOf(v) == facts.Shared || around == nil {
+			return true
+		}
+		if _, other := around.Parent().LookupParent(v.Name(), s.Pos()); other != nil {
+			return true
+		}
+	}
+	return false
 }
 
 // bodyRedeclares reports a for statement whose body declares a name

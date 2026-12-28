@@ -48,7 +48,7 @@ impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
 }
 
 impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
-    pub fn pushFront(mut c: Ptr<Cache<K, V>>, mut n: Ptr<node<K, V>>) {
+    pub fn pushFront(c: Ptr<Cache<K, V>>, n: Ptr<node<K, V>>) {
         {
             let (v1, v2) = (addr!(c.root), get!(c.root.next));
             set!(n.prev = v1);
@@ -74,7 +74,7 @@ impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
 }
 
 impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
-    pub fn Put(mut c: Ptr<Cache<K, V>>, mut key: K, mut value: V) {
+    pub fn Put(c: Ptr<Cache<K, V>>, key: K, value: V) {
         {
             let (n, ok): (Ptr<node<K, V>>, bool) = get!(c.items).get_ok(&key);
             if ok {
@@ -104,10 +104,7 @@ impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
 }
 
 impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
-    pub fn Each(
-        mut c: Ptr<Cache<K, V>>,
-        mut r#yield: gort::Func<dyn Fn(K, V) -> bool + Send + Sync>,
-    ) {
+    pub fn Each(c: Ptr<Cache<K, V>>, r#yield: gort::Func<dyn Fn(K, V) -> bool + Send + Sync>) {
         {
             let mut n: Ptr<node<K, V>> = get!(c.root.next);
             while n != addr!(c.root) {
@@ -187,8 +184,8 @@ pub fn main_go() {
                 )
             })(gort::Func::from(move |y3: GoString, y4: isize| -> bool {
                 range_state.enter();
-                let mut key: GoString = y3;
-                let mut value: isize = y4;
+                let key: GoString = y3;
+                let value: isize = y4;
                 fmt::Println(args![key, value]);
 
                 range_state.next()
@@ -202,7 +199,7 @@ pub fn main_go() {
     ]);
     fmt::Println(variadic![Iface::new(Map::<isize, GoString>(
         gort::Slice::from(vec![1isize, 2, 3,]),
-        gort::func!(move |mut n: isize| -> GoString {
+        gort::func!(move |n: isize| -> GoString {
             return fmt::Sprint(args![(n * n)]);
         })
     ))]);

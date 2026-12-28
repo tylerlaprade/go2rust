@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"go2rust/plain"
 )
 
 // ---- Calls (translation_rules.md 4.5).
@@ -36,6 +38,9 @@ func (e *Emitter) call(x *ast.CallExpr) string {
 	sig, _ := core(e.typeOf(fun)).(*types.Signature)
 	if sig == nil {
 		return unsupported("call", x)
+	}
+	if id, ok := fun.(*ast.Ident); ok && e.facts.Types.Uses[id] == plain.Println {
+		return e.println(x)
 	}
 	pre, args := e.args(x, sig)
 	if e.isNamedFunc(fun) {

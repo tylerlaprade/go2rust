@@ -61,20 +61,18 @@ pub fn NewRouter(Variadic(options): Variadic<Option>) -> Ptr<Router> {
 
 impl Router {
     pub fn Handle(r: Ptr<Router>, path: GoString, mut handler: Handler) {
-        {
-            let mut i: isize = get!(r.chain).len() - 1;
-            while i >= 0 {
-                handler = get!(r.chain[i]).0.get()(handler);
-                i -= 1;
-            }
+        let mut i: isize = get!(r.chain).len() - 1;
+        while i >= 0 {
+            handler = get!(r.chain[i]).0.get()(handler);
+            i -= 1;
         }
         set!(r.routes[get!(r.prefix) + path] = handler);
     }
 }
 
 impl Router {
-    pub fn Serve(mut r: Ptr<Router>, mut req: Request) -> GoString {
-        let (mut handler, mut ok): (Handler, bool) = get!(r.routes).get_ok(&req.Path);
+    pub fn Serve(r: Ptr<Router>, req: Request) -> GoString {
+        let (handler, ok): (Handler, bool) = get!(r.routes).get_ok(&req.Path);
         if !ok {
             return GoString::lit("not found");
         }
@@ -131,7 +129,7 @@ pub struct Greeter {
 }
 
 impl Greeter {
-    pub fn Greet(mut self, mut req: Request) -> (GoString, error) {
+    pub fn Greet(self, req: Request) -> (GoString, error) {
         return ((self.greeting + GoString::lit(", ")) + req.User, nil());
     }
 }

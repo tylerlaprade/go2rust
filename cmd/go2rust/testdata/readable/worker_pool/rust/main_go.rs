@@ -77,39 +77,34 @@ pub fn worker(
     results: SendChan<Result>,
     stats: Ptr<Stats>,
 ) {
-    {
-        loop {
-            {
-                let ch1 = context::Context::Done(&ctx);
-                match select(vec![ch1.recv_case(), jobs.recv_case()], false) {
-                    (0, got2) => {
+    loop {
+        {
+            let ch1 = context::Context::Done(&ctx);
+            match select(vec![ch1.recv_case(), jobs.recv_case()], false) {
+                (0, got2) => {
+                    return;
+                }
+                (1, got3) => {
+                    let job: Job = got3.0.downcast::<Job>();
+                    let ok: bool = got3.1;
+                    if !ok {
                         return;
                     }
-                    (1, got3) => {
-                        let mut job: Job = got3.0.downcast::<Job>();
-                        let mut ok: bool = got3.1;
-                        if !ok {
-                            return;
-                        }
-                        let (mut output, mut err): (isize, error) = halve(job.Input);
-                        Stats::record(stats, err);
-                        results.send(Result {
-                            Job: job,
-                            Output: output,
-                            Err: err,
-                        });
-                    }
-                    _ => unreachable!(),
+                    let (output, err): (isize, error) = halve(job.Input);
+                    Stats::record(stats, err);
+                    results.send(Result {
+                        Job: job,
+                        Output: output,
+                        Err: err,
+                    });
                 }
+                _ => unreachable!(),
             }
         }
     }
 }
 
-pub fn run(
-    mut inputs: gort::Slice<isize>,
-    mut workers: isize,
-) -> (gort::Slice<Result>, Ptr<Stats>) {
+pub fn run(inputs: gort::Slice<isize>, workers: isize) -> (gort::Slice<Result>, Ptr<Stats>) {
     let result0_ = Ptr::<gort::Slice<Result>>::new_zero();
     let result1_ = Ptr::<Ptr<Stats>>::new_zero();
     defer_scope(|defers| {
@@ -122,9 +117,9 @@ pub fn run(
                 f1.get()();
             });
         }
-        let mut jobs: Chan<Job> = Chan::<Job>::new(0);
-        let mut results: Chan<Result> = Chan::<Result>::new(workers);
-        let mut stats: Ptr<Stats> = Ptr::new(Stats { ..Zero::zero() });
+        let jobs: Chan<Job> = Chan::<Job>::new(0);
+        let results: Chan<Result> = Chan::<Result>::new(workers);
+        let stats: Ptr<Stats> = Ptr::new(Stats { ..Zero::zero() });
         let wg: Ptr<sync::WaitGroup> = Ptr::new_zero();
         for k2 in 0..workers {
             sync::WaitGroup::Add(wg, 1);
@@ -151,7 +146,7 @@ pub fn run(
                             arg4.close();
                         });
                     }
-                    for (mut i, mut input) in inputs.range() {
+                    for (i, input) in inputs.range() {
                         jobs.send(Job {
                             ID: i,
                             Input: input,
@@ -167,11 +162,11 @@ pub fn run(
                 results.close();
             });
         }
-        let mut ordered: gort::Slice<Result> = gort::Slice::<Result>::make_len(inputs.len());
+        let ordered: gort::Slice<Result> = gort::Slice::<Result>::make_len(inputs.len());
         {
             let ch9 = results;
             while let Some(k7) = ch9.recv_until_closed() {
-                let mut result: Result = k7;
+                let result: Result = k7;
                 set!(ordered[result.Job.ID] = result);
             }
         }
@@ -185,7 +180,7 @@ pub fn run(
 pub fn main_go() {
     let (results, stats): (gort::Slice<Result>, Ptr<Stats>) =
         run(gort::Slice::from(vec![4isize, 7, 10, 3, 0]), 3);
-    for (_, mut r) in results.range() {
+    for (_, r) in results.range() {
         if errors::Is(r.Err, errOdd().load()) {
             fmt::Printf(
                 GoString::lit("job %d failed: %v\n"),
@@ -204,8 +199,8 @@ pub fn main_go() {
         get!(stats.failed),
         GoString::lit("failed")
     ]);
-    let mut quit: Chan<()> = Chan::<()>::new(0);
-    let mut ticks: Chan<isize> = Chan::<isize>::new(0);
+    let quit: Chan<()> = Chan::<()>::new(0);
+    let ticks: Chan<isize> = Chan::<isize>::new(0);
     {
         go_spawn(move || {
             defer_scope(|defers| {
@@ -215,21 +210,19 @@ pub fn main_go() {
                         arg3.close();
                     });
                 }
-                {
-                    let mut n: isize = 1;
-                    loop {
-                        {
-                            let v4 = n;
-                            match select(vec![ticks.send_case(v4), quit.recv_case()], false) {
-                                (0, _) => {}
-                                (1, got5) => {
-                                    return;
-                                }
-                                _ => unreachable!(),
+                let mut n: isize = 1;
+                loop {
+                    {
+                        let v4 = n;
+                        match select(vec![ticks.send_case(v4), quit.recv_case()], false) {
+                            (0, _) => {}
+                            (1, got5) => {
+                                return;
                             }
+                            _ => unreachable!(),
                         }
-                        n += 1;
                     }
+                    n += 1;
                 }
             });
         });

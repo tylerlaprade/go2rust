@@ -327,6 +327,20 @@ func runWhole(srcDir, outDir, savedDir string, named []string, force bool) error
 	}
 	defer os.RemoveAll(top)
 	defer removeWhenStopped(top)()
+	files, err := plainProgram(srcDir, m)
+	if err != nil {
+		return err
+	}
+	if files != nil {
+		if err := installPlain(files, top); err != nil {
+			return err
+		}
+		if err := installTree(top, outDir); err != nil {
+			return err
+		}
+		fmt.Printf("Wrote %s to %s.\nTo run it: cd %s && cargo run\n", m.path, shown, shown)
+		return nil
+	}
 	tree := &outputTree{module: m, top: top, inGoModule: around != ""}
 	saved := &savedCrates{dir: savedDir}
 	translators, err := translateInto(tree, saved, srcDir, named)

@@ -78,6 +78,13 @@ Translates a Go module, or one package and what it uses, to Rust:
 }
 
 func run(srcDir, outDir, rtDir, cacheDir string, named []string) error {
+	files, err := plainProgram(srcDir, module{})
+	if err != nil {
+		return err
+	}
+	if files != nil {
+		return installPlain(files, outDir)
+	}
 	return eachTarget(named, func(targets []string) ([]*translator, formatterProgram, error) {
 		return translateFor(srcDir, outDir, rtDir, cacheDir, targets)
 	})

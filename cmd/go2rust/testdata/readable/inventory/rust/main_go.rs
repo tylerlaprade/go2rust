@@ -53,7 +53,7 @@ pub fn main_go() {
         ]);
     }
     {
-        let mut err: error = store::Store::Remove(stock, GoString::lit("nail"), 1isize);
+        let err: error = store::Store::Remove(stock, GoString::lit("nail"), 1);
         if errors::Is(err, store::ErrNotFound().load()) {
             fmt::Println(variadic![err.to_any()]);
         }

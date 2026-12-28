@@ -36,15 +36,13 @@ pub fn countWords(
     let counts: gort::Map<GoString, isize> = gort::Map::<GoString, isize>::new();
     let byLength: gort::Map<isize, gort::Slice<GoString>> =
         gort::Map::<isize, gort::Slice<GoString>>::new();
-    {
-        while bufio::Scanner::Scan(scanner) {
-            for (_, mut word) in words(bufio::Scanner::Text(scanner)).range() {
-                if get!(counts[word]) == 0 {
-                    let mut n: isize = word.to_runes().len();
-                    set!(byLength[n] = get!(byLength[n]).append(&[word]));
-                }
-                counts.update(word, |old| old + 1);
+    while bufio::Scanner::Scan(scanner) {
+        for (_, word) in words(bufio::Scanner::Text(scanner)).range() {
+            if get!(counts[word]) == 0 {
+                let n: isize = word.to_runes().len();
+                set!(byLength[n] = get!(byLength[n]).append(&[word]));
             }
+            counts.update(word, |old| old + 1);
         }
     }
     return (counts, byLength, bufio::Scanner::Err(scanner));
@@ -75,16 +73,14 @@ pub fn top(counts: gort::Map<GoString, isize>, n: isize) -> gort::Slice<Count> {
 
 pub fn reverse(s: GoString) -> GoString {
     let runes: gort::Slice<i32> = s.to_runes();
-    {
-        let (mut i, mut j): (isize, isize) = (0, runes.len() - 1);
-        while i < j {
-            {
-                let (v1, v2) = (get!(runes[j]), get!(runes[i]));
-                set!(runes[i] = v1);
-                set!(runes[j] = v2);
-            }
-            (i, j) = (i + 1, j - 1);
+    let (mut i, mut j): (isize, isize) = (0, runes.len() - 1);
+    while i < j {
+        {
+            let (v1, v2) = (get!(runes[j]), get!(runes[i]));
+            set!(runes[i] = v1);
+            set!(runes[j] = v2);
         }
+        (i, j) = (i + 1, j - 1);
     }
     return GoString::from_runes(&runes);
 }

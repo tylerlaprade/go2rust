@@ -131,53 +131,46 @@ impl Binary {
 
 pub fn tokenize(input: GoString) -> gort::Slice<Token> {
     let mut tokens: gort::Slice<Token> = nil();
-    {
-        let mut i: isize = 0;
-        'loop_1: while i < input.len() {
-            let start: isize = i;
-            {
-                let mut c: u8 = get!(input[i]);
-                if (c == b' ') {
+    let mut i: isize = 0;
+    'loop_1: while i < input.len() {
+        let start: isize = i;
+        {
+            let c: u8 = get!(input[i]);
+            if (c == b' ') {
+                i += 1;
+                continue 'loop_1;
+            } else if (strings::IndexByte(GoString::lit("+-*/"), c) >= 0) {
+                i += 1;
+                tokens = tokens.append(&[Token {
+                    Kind: Operator,
+                    Text: input.substr(Some(start), Some(i)),
+                    At: start,
+                }]);
+            } else if (c == b'(') {
+                i += 1;
+                tokens = tokens.append(&[Token {
+                    Kind: Open,
+                    Text: GoString::lit("("),
+                    At: start,
+                }]);
+            } else if (c == b')') {
+                i += 1;
+                tokens = tokens.append(&[Token {
+                    Kind: Close,
+                    Text: GoString::lit(")"),
+                    At: start,
+                }]);
+            } else {
+                while (i < input.len())
+                    && !strings::ContainsRune(GoString::lit(" +-*/()"), get!(input[i]) as i32)
+                {
                     i += 1;
-                    continue 'loop_1;
-                } else if (strings::IndexByte(GoString::lit("+-*/"), c) >= 0) {
-                    i += 1;
-                    tokens = tokens.append(&[Token {
-                        Kind: Operator,
-                        Text: input.substr(Some(start), Some(i)),
-                        At: start,
-                    }]);
-                } else if (c == b'(') {
-                    i += 1;
-                    tokens = tokens.append(&[Token {
-                        Kind: Open,
-                        Text: GoString::lit("("),
-                        At: start,
-                    }]);
-                } else if (c == b')') {
-                    i += 1;
-                    tokens = tokens.append(&[Token {
-                        Kind: Close,
-                        Text: GoString::lit(")"),
-                        At: start,
-                    }]);
-                } else {
-                    {
-                        while (i < input.len())
-                            && !strings::ContainsRune(
-                                GoString::lit(" +-*/()"),
-                                get!(input[i]) as i32,
-                            )
-                        {
-                            i += 1;
-                        }
-                    }
-                    tokens = tokens.append(&[Token {
-                        Kind: Number,
-                        Text: input.substr(Some(start), Some(i)),
-                        At: start,
-                    }]);
                 }
+                tokens = tokens.append(&[Token {
+                    Kind: Number,
+                    Text: input.substr(Some(start), Some(i)),
+                    At: start,
+                }]);
             }
         }
     }
@@ -225,32 +218,30 @@ impl Parser {
         if !err.is_nil() {
             return (nil(), err);
         }
-        {
-            loop {
-                let mut token: Token = get!(p.tokens[get!(p.pos)]);
-                let mut rank: isize = get!(precedence()[token.Text]);
-                if (token.Kind != Operator) || (rank < least) {
-                    return (left, nil());
-                }
-                Parser::next(p);
-                // rank+1 makes operators of equal rank group to the left.
-                let (mut right, mut err): (Node, error) = Parser::expression(p, rank + 1);
-                if !err.is_nil() {
-                    return (nil(), err);
-                }
-                left = Iface::new(Ptr::new(Binary {
-                    Op: get!((token.Text)[0]),
-                    Left: left,
-                    Right: right,
-                }))
-                .to::<Node>();
+        loop {
+            let token: Token = get!(p.tokens[get!(p.pos)]);
+            let rank: isize = get!(precedence()[token.Text]);
+            if (token.Kind != Operator) || (rank < least) {
+                return (left, nil());
             }
+            Parser::next(p);
+            // rank+1 makes operators of equal rank group to the left.
+            let (right, err): (Node, error) = Parser::expression(p, rank + 1);
+            if !err.is_nil() {
+                return (nil(), err);
+            }
+            left = Iface::new(Ptr::new(Binary {
+                Op: get!((token.Text)[0]),
+                Left: left,
+                Right: right,
+            }))
+            .to::<Node>();
         }
     }
 }
 
 impl Parser {
-    pub fn operand(mut p: Ptr<Parser>) -> (Node, error) {
+    pub fn operand(p: Ptr<Parser>) -> (Node, error) {
         {
             let token: Token = Parser::next(p);
             let tag1 = token.Kind;
@@ -300,7 +291,7 @@ pub fn parse(input: GoString) -> (Node, error) {
         tokens: tokenize(input),
         ..Zero::zero()
     });
-    let (mut node, mut err): (Node, error) = Parser::expression(p, 1);
+    let (node, mut err): (Node, error) = Parser::expression(p, 1);
     if err.is_nil() && (get!(p.tokens[get!(p.pos)].Kind) != End) {
         err = Iface::new(Ptr::new(SyntaxError {
             At: get!(p.tokens[get!(p.pos)].At),

@@ -54,19 +54,19 @@ pub struct Circle {
 }
 
 impl Circle {
-    pub fn Area(mut self) -> f64 {
+    pub fn Area(self) -> f64 {
         return (math::Pi * self.Radius) * self.Radius;
     }
 }
 
 impl Circle {
-    pub fn Perimeter(mut self) -> f64 {
+    pub fn Perimeter(self) -> f64 {
         return 6.283185307179586 * self.Radius;
     }
 }
 
 impl Circle {
-    pub fn String(mut self) -> GoString {
+    pub fn String(self) -> GoString {
         return fmt::Sprintf(GoString::lit("circle of radius %g"), args![self.Radius]);
     }
 }
@@ -85,19 +85,19 @@ impl Rectangle {
 }
 
 impl Rectangle {
-    pub fn Height(mut self) -> f64 {
+    pub fn Height(self) -> f64 {
         return self.Max.Y - self.Min.Y;
     }
 }
 
 impl Rectangle {
-    pub fn Area(mut self) -> f64 {
+    pub fn Area(self) -> f64 {
         return Rectangle::Width(self) * Rectangle::Height(self);
     }
 }
 
 impl Rectangle {
-    pub fn Perimeter(mut self) -> f64 {
+    pub fn Perimeter(self) -> f64 {
         return 2.0 * (Rectangle::Width(self) + Rectangle::Height(self));
     }
 }
@@ -126,32 +126,32 @@ impl Square {
 }
 
 impl Square {
-    pub fn Scale(mut s: Ptr<Square>, mut factor: f64) {
+    pub fn Scale(s: Ptr<Square>, factor: f64) {
         set!(s.Rectangle.Max.X *= factor);
         set!(s.Rectangle.Max.Y *= factor);
     }
 }
 
-pub fn describe(mut shape: Shape) -> GoString {
+pub fn describe(shape: Shape) -> GoString {
     {
         let x1 = shape;
         if x1.is_nil() {
-            let mut s: Shape = x1;
+            let s: Shape = x1;
             return GoString::lit("nothing");
         } else if x1.is::<Circle>() {
-            let mut s: Circle = x1.assert::<Circle>();
+            let s: Circle = x1.assert::<Circle>();
             return fmt::Sprintf(GoString::lit("round, center %v"), args![s.Center]);
         } else if x1.is::<Ptr<Square>>() {
-            let mut s: Ptr<Square> = x1.assert::<Ptr<Square>>();
+            let s: Ptr<Square> = x1.assert::<Ptr<Square>>();
             return fmt::Sprintf(
                 GoString::lit("%s, side %.1f"),
                 args![s, Rectangle::Width(get!(s.Rectangle))],
             );
         } else if x1.implements(<Named as GoType>::go_type()) {
-            let mut s: Named = x1.to_any().to::<Named>();
+            let s: Named = x1.to_any().to::<Named>();
             return GoString::lit("named ") + Named::String(&s);
         } else {
-            let mut s: Shape = x1;
+            let s: Shape = x1;
             return fmt::Sprintf(GoString::lit("%T"), variadic![s.to_any()]);
         }
     }

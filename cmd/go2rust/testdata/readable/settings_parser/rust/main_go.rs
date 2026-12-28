@@ -27,14 +27,14 @@ pub struct LineError {
 }
 
 impl LineError {
-    pub fn Error(mut self) -> GoString {
+    pub fn Error(self) -> GoString {
         return ((GoString::lit("line ") + strconv::Itoa(self.Line)) + GoString::lit(": "))
             + error::Error(&self.Err);
     }
 }
 
 impl LineError {
-    pub fn Unwrap(mut self) -> error {
+    pub fn Unwrap(self) -> error {
         return self.Err;
     }
 }
@@ -102,7 +102,7 @@ pub fn parse(text: GoString) -> (Settings, error) {
                 }
             }
         }
-        err.store(<error as Zero>::zero());
+        err.store(nil());
         return;
     });
     (settings.load(), err.load())
@@ -137,8 +137,8 @@ impl Settings {
                     err = v7;
                 }
             } else if tag1 == GoString::lit("tags") {
-                for (_, mut tag) in strings::Split(value, GoString::lit(",")).range() {
-                    let mut trimSpace1: GoString = strings::TrimSpace(tag);
+                for (_, tag) in strings::Split(value, GoString::lit(",")).range() {
+                    let trimSpace1: GoString = strings::TrimSpace(tag);
                     set!(s.Tags = get!(s.Tags).append(&[trimSpace1]));
                 }
             } else {
@@ -164,7 +164,7 @@ pub fn r#try(text: GoString) {
             defers.push(concat!(module_path!(), ":1941"), move || {
                 let recover_frame = gort::panic::deferred_frame(concat!(module_path!(), ":1941"));
                 {
-                    let mut r: Iface = gort::panic::recover(recover_frame);
+                    let r: Iface = gort::panic::recover(recover_frame);
                     if !r.is_nil() {
                         fmt::Println(variadic![Iface::new(GoString::lit("recovered:")), r]);
                     }

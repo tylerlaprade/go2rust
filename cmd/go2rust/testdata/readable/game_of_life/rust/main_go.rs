@@ -32,8 +32,8 @@ pub fn conway() -> Ptr<Rule> {
 }
 pub(crate) fn init_conway_() {
     conway().store(Rule {
-        Born: 8u16,
-        Survives: 12u16,
+        Born: 8,
+        Survives: 12,
     });
 }
 
@@ -61,37 +61,32 @@ impl Grid {
     /// Neighbors counts the live cells around x, y. The grid wraps at its edges.
     pub fn Neighbors(g: Ptr<Grid>, x: isize, y: isize) -> isize {
         let mut count: isize = 0;
-        {
-            let mut dy: isize = -1;
-            while dy <= 1 {
-                {
-                    let mut dx: isize = -1;
-                    while dx <= 1 {
-                        'body_1: {
-                            if (dx == 0) && (dy == 0) {
-                                break 'body_1; // the cell itself
-                            }
-                            if get!(
-                                g.0[go_rem(((y + dy) + height), height)]
-                                    [go_rem(((x + dx) + width), width)]
-                            )
-                            .0
-                            {
-                                count += 1;
-                            }
-                        }
-                        dx += 1;
+        let mut dy: isize = -1;
+        while dy <= 1 {
+            let mut dx: isize = -1;
+            while dx <= 1 {
+                'body_1: {
+                    if (dx == 0) && (dy == 0) {
+                        break 'body_1; // the cell itself
+                    }
+                    if get!(
+                        g.0[go_rem(((y + dy) + height), height)][go_rem(((x + dx) + width), width)]
+                    )
+                    .0
+                    {
+                        count += 1;
                     }
                 }
-                dy += 1;
+                dx += 1;
             }
+            dy += 1;
         }
         return count;
     }
 }
 
 impl Grid {
-    pub fn Step(mut g: Ptr<Grid>, mut rule: Rule) -> Grid {
+    pub fn Step(g: Ptr<Grid>, rule: Rule) -> Grid {
         let mut next: Grid = <Grid as Zero>::zero();
         for y in 0..6isize {
             for x in 0..8isize {
@@ -105,7 +100,7 @@ impl Grid {
 }
 
 impl Grid {
-    pub fn String(mut self) -> GoString {
+    pub fn String(self) -> GoString {
         let b: Ptr<strings::Builder> = Ptr::new_zero();
         for (k1, v2) in self.0.into_iter().enumerate() {
             let row: [Cell; 8] = v2;
@@ -124,25 +119,21 @@ impl Grid {
 }
 
 impl Grid {
-    pub fn FirstAlive(mut g: Ptr<Grid>) -> (isize, isize, bool) {
+    pub fn FirstAlive(g: Ptr<Grid>) -> (isize, isize, bool) {
         let mut x: isize = 0;
         let mut y: isize = 0;
         let mut ok: bool = false;
-        {
-            y = 0;
-            'search: while y < height {
-                {
-                    x = 0;
-                    while x < width {
-                        if get!(g.0[y][x]).0 {
-                            ok = true;
-                            break 'search;
-                        }
-                        x += 1;
-                    }
+        y = 0;
+        'search: while y < height {
+            x = 0;
+            while x < width {
+                if get!(g.0[y][x]).0 {
+                    ok = true;
+                    break 'search;
                 }
-                y += 1;
+                x += 1;
             }
+            y += 1;
         }
         return (x, y, ok);
     }
@@ -179,13 +170,11 @@ pub fn main_go() {
         GoString::lit("###")
     ]);
     let grid: Ptr<Grid> = Ptr::new(glider);
-    {
-        let mut turn: isize = 0;
-        while turn < 3 {
-            fmt::Printf(GoString::lit("turn %d\n%v"), args![turn, grid.load()]);
-            grid.store(Grid::Step(grid, conway().load()));
-            turn += 1isize;
-        }
+    let mut turn: isize = 0;
+    while turn < 3 {
+        fmt::Printf(GoString::lit("turn %d\n%v"), args![turn, grid.load()]);
+        grid.store(Grid::Step(grid, conway().load()));
+        turn += 1;
     }
     fmt::Println(args![(grid.load() == glider)]);
     {
