@@ -689,7 +689,7 @@ func TestAnOutputDoesNotDependOnWhatWasSaved(t *testing.T) {
 func TestAnUnfinishedOutputIsFinished(t *testing.T) {
 	src := writeModule(t, map[string]string{
 		"go.mod":  "module program\n\ngo 1.27\n",
-		"main.go": "package main\n\nfunc main() {}\n",
+		"main.go": "package main\n\nfunc main() { println(any(1) == any(2)) }\n",
 	})
 	out := filepath.Join(t.TempDir(), "out")
 	translate := func() error {
