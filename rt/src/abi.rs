@@ -4,9 +4,9 @@
 //!
 //! Each runtime descriptor (`iface::Type`) gets its abi data when first
 //! asked for it: one allocation holding a pointer back to the runtime
-//! descriptor, then `abi.Type`, the kind's fields, the uncommon type and
-//! its methods, and a function type's parameter types, where Go code
-//! finds them. Names are encoded as `abi.Name` encodes them. A name, a
+//! descriptor, then `abi.Type`, the kind's fields, the uncommon type, a
+//! function type's parameter and result types, and the methods, where Go
+//! code finds them. Names are encoded as `abi.Name` encodes them. A name, a
 //! type or a method's code is named by an offset (`NameOff`, `TypeOff`,
 //! `TextOff`) that is an index into the runtime's tables here; Go's
 //! resolveNameOff and its fellows look them up.
@@ -1261,18 +1261,23 @@ unsafe fn fill(t: &'static Type, p: *mut AbiType) {
         _ => {}
     }
     let mut at = kind_size(t.kind);
+    let signature: Vec<*const AbiType> = match t.kind {
+        Kind::Func => t.sig().params.iter().chain(t.sig().results).map(|x| std::ptr::from_ref(x.abi())).collect(),
+        _ => Vec::new(),
+    };
     if uncommon(t) {
         let u = base.add(at) as *mut UncommonType;
         let ms = methods_of(t);
+        let moff = std::mem::size_of::<UncommonType>() + std::mem::size_of_val(&signature[..]);
         let xcount = ms.iter().filter(|m| is_exported(split_key(m.name).0)).count();
         u.write(UncommonType {
             pkg_path: name_off(new_name(package_of(t), "", false, false)),
             mcount: ms.len() as u16,
             xcount: xcount as u16,
-            moff: std::mem::size_of::<UncommonType>() as u32,
+            moff: moff as u32,
             unused: 0,
         });
-        let mp = base.add(at + std::mem::size_of::<UncommonType>()) as *mut Method;
+        let mp = base.add(at + moff) as *mut Method;
         for (k, m) in ms.iter().enumerate() {
             let code = m as *const crate::iface::Method as *const u8;
             METHOD_OWNERS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).insert(code as usize, t as *const Type as usize);
@@ -1287,15 +1292,9 @@ unsafe fn fill(t: &'static Type, p: *mut AbiType) {
                 tfn: text_off(code.wrapping_add(1)),
             });
         }
-        at += std::mem::size_of::<UncommonType>() + ms.len() * std::mem::size_of::<Method>();
+        at += std::mem::size_of::<UncommonType>();
     }
-    if t.kind == Kind::Func {
-        let ps = base.add(at) as *mut *const AbiType;
-        let s = t.sig();
-        for (k, x) in s.params.iter().chain(s.results.iter()).enumerate() {
-            ps.add(k).write(x.abi());
-        }
-    }
+    std::ptr::copy_nonoverlapping(signature.as_ptr(), base.add(at) as *mut *const AbiType, signature.len());
 }
 
 // ---- Itabs.
