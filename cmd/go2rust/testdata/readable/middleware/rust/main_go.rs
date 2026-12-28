@@ -109,7 +109,7 @@ pub fn sequence(mut start: isize) -> gort::Func<dyn Fn() -> isize + Send + Sync>
     let next: Ptr<isize> = Ptr::new(start);
     return gort::func!(move || -> isize {
         defer_scope(|defers| {
-            defers.push(concat!(module_path!(), ":1590"), move || {
+            defers.push("main.sequence.func1.1", move || {
                 set!(next += 1);
             });
             return next.load();

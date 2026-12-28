@@ -1,0 +1,33 @@
+first init a
+second init b
+one main: 1
+two other: 2
+four main: 4
+three other: <nil>
+nested a function it calls sees <nil> <nil>
+nested a literal it calls sees <nil>
+nested
+inner <nil>
+cash: from inner
+inner negative
+cash: from inner
+showing cash
+show <nil>
+in func1
+1 <nil>
+0 no row b
+7 <nil>
+ runtime error: index out of range [0] with length 0
+done ranging <nil>
+done ranging <nil>
+done ranging stopped
+leaving inside stop runtime error: range function recovered a loop body panic and did not resume panicking
+leaving 1 <nil>
+leaving inside go <nil>
+leaving 0 <nil>
+<nil>
+parameter in a parameter
+argument in an argument
+unsafe <nil>
+one two
+on its own
