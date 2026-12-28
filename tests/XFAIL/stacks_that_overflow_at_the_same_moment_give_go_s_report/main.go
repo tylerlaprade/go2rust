@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime/debug"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -14,6 +15,7 @@ import (
 const (
 	together = 3
 	rounds   = 3
+	limit    = 1 << 26
 )
 
 func deeper(n int) int {
@@ -23,6 +25,7 @@ func deeper(n int) int {
 }
 
 func overflowTogether() {
+	debug.SetMaxStack(limit)
 	var ready atomic.Int32
 	for range together {
 		go func() {
@@ -54,7 +57,7 @@ func overflow() string {
 	}
 	report := errs.String()
 	for _, line := range []string{
-		"runtime: goroutine stack exceeds 1000000000-byte limit\n",
+		fmt.Sprintf("runtime: goroutine stack exceeds %d-byte limit\n", limit),
 		"\nfatal error: stack overflow\n",
 	} {
 		if !strings.Contains(report, line) {
