@@ -314,6 +314,10 @@ pub(crate) fn errno_of_this_thread() -> *mut c_int {
     unsafe { libc::__errno_location() }
 }
 
+pub(crate) fn lowest_touched(low: *mut u8, _top: *mut u8) -> *mut u8 {
+    low
+}
+
 pub(crate) const LAST_SIGNAL: c_int = 64;
 pub(crate) const DIVIDED_BY_ZERO: c_int = 1;
 pub(crate) const OVERFLOWED: c_int = 2;

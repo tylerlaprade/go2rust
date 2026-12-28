@@ -107,6 +107,30 @@ pub(crate) fn counts_untouched_memory() -> bool {
     false
 }
 
+const LARGEST_GAP_IN_A_STACK: usize = 1 << 20;
+const SMALLEST_PAGE: usize = 4 << 10;
+const MINCORE_PAGED_OUT: c_int = 0x20;
+
+pub(crate) fn lowest_touched(low: *mut u8, top: *mut u8) -> *mut u8 {
+    const TOUCHED: libc::c_char = (libc::MINCORE_INCORE | MINCORE_PAGED_OUT) as libc::c_char;
+    let page = crate::stack::page();
+    let mut lowest = top;
+    let mut end = top as usize;
+    while end > low as usize {
+        let start = end.saturating_sub(LARGEST_GAP_IN_A_STACK).max(low as usize);
+        let mut pages = [0; LARGEST_GAP_IN_A_STACK / SMALLEST_PAGE];
+        if unsafe { libc::mincore(start as *const libc::c_void, end - start, pages.as_mut_ptr()) } != 0 {
+            return low;
+        }
+        match pages[..(end - start) / page].iter().position(|p| p & TOUCHED != 0) {
+            Some(i) => lowest = (start + i * page) as *mut u8,
+            None => break,
+        }
+        end = start;
+    }
+    lowest
+}
+
 pub(crate) const PAGES_UNUSED: c_int = libc::MADV_FREE;
 
 pub(crate) unsafe fn stack_pointer_a_signal_found_no_room_at(_: &libc::siginfo_t, _: *const libc::c_void) -> Option<*const u8> {
@@ -371,6 +395,31 @@ mod tests {
         });
         assert_eq!(answers.next(), None);
         known
+    }
+
+    #[test]
+    fn a_stack_is_read_down_to_the_lowest_page_it_touched() {
+        const SIZE: usize = 256 << 20;
+        let low = crate::platform::reserve(SIZE);
+        let top = low.wrapping_add(SIZE);
+        let page = crate::stack::page();
+        let touch = |below_the_top: usize| {
+            let p = top.wrapping_sub(below_the_top);
+            unsafe { p.write_volatile(1) };
+            p
+        };
+        assert_eq!(super::lowest_touched(low, top), top);
+        assert_eq!(super::lowest_touched(low, top), top);
+        for pages in 1..=3 {
+            let p = touch(pages * page);
+            assert_eq!(super::lowest_touched(low, top), p);
+        }
+        for below in (page..=5 << 20).step_by(page) {
+            touch(below);
+        }
+        assert_eq!(super::lowest_touched(low, top), top.wrapping_sub(5 << 20));
+        assert_eq!(super::lowest_touched(top.wrapping_sub(3 << 20), top), top.wrapping_sub(3 << 20));
+        unsafe { libc::munmap(low.cast(), SIZE) };
     }
 
     #[test]

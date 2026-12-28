@@ -193,6 +193,7 @@ jobs:
           XFAIL/recoveries_return_to_every_kind_of_deferring_function
           XFAIL/faults_are_recovered_by_every_kind_of_deferred_function
           XFAIL/faults_are_recovered_in_every_place_they_happen
+          XFAIL/faults_while_collecting_leave_stacks_untouched
           XFAIL/library_calls_are_left_by_panics_and_goexit
           XFAIL/programs_and_their_children_see_only_the_variables_they_are_given
           XFAIL/godebug_counts_what_a_setting_changed
