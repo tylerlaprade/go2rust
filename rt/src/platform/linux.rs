@@ -370,6 +370,34 @@ impl Alarm {
     }
 }
 
+/// The part of the program's memory that holds the constant at `known`.
+pub(crate) fn constants_around(known: usize) -> Range<usize> {
+    use libc::{c_void, dl_phdr_info, size_t};
+
+    unsafe extern "C" fn find(info: *mut dl_phdr_info, _: size_t, data: *mut c_void) -> c_int {
+        // SAFETY: dl_iterate_phdr passes valid program headers, and
+        // `data` is the range below.
+        unsafe {
+            let found = &mut *(data as *mut Range<usize>);
+            let info = &*info;
+            for i in 0..info.dlpi_phnum as usize {
+                let ph = &*info.dlpi_phdr.add(i);
+                let start = info.dlpi_addr as usize + ph.p_vaddr as usize;
+                let part = start..start + ph.p_memsz as usize;
+                if ph.p_type == libc::PT_LOAD && part.contains(&found.start) {
+                    *found = part;
+                    return 1;
+                }
+            }
+        }
+        0
+    }
+
+    let mut found = known..known;
+    unsafe { libc::dl_iterate_phdr(Some(find), &mut found as *mut Range<usize> as *mut c_void) };
+    found
+}
+
 pub(crate) fn thread_locals_off_stack() -> Option<Range<*mut u8>> {
     use libc::{c_void, dl_phdr_info, size_t};
 

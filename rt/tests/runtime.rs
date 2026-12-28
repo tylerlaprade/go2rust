@@ -871,7 +871,7 @@ fn function_objects() {
     assert_eq!(object(a), object(b));
     assert_eq!(a.addr(), b.addr());
     assert!(matches!((a.frame(), b.frame()), (Some(gort::func::Frame::Code(x, _)), Some(gort::func::Frame::Code(y, _))) if x == y));
-    let r = IntFunc::recovering(holds_nothing());
+    let r = IntFunc::recovering::<1, _>(holds_nothing());
     assert!(matches!(r.frame(), Some(gort::func::Frame::First(_))));
     assert_ne!(object(r), object(a));
     let adders: Vec<IntFunc> = (0..100).map(|n: isize| IntFunc::from(move |x| x + n)).collect();

@@ -10058,6 +10058,14 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/fmt_scan_defined_type"
 }
 
+@test "XFAIL: function_literals_have_their_names" {
+    run_xfail_test "tests/XFAIL/function_literals_have_their_names"
+}
+
+@test "XFAIL: function_values_have_one_address" {
+    run_xfail_test "tests/XFAIL/function_values_have_one_address"
+}
+
 @test "XFAIL: function_values_hold_their_code" {
     run_xfail_test "tests/XFAIL/function_values_hold_their_code"
 }
