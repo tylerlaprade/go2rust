@@ -10998,6 +10998,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/slicing_to_the_end_keeps_the_base"
 }
 
+@test "XFAIL: source_paths_have_forward_slashes" {
+    run_xfail_test "tests/XFAIL/source_paths_have_forward_slashes"
+}
+
 @test "XFAIL: source_stdlib_exec_look_path" {
     run_xfail_test "tests/XFAIL/source_stdlib_exec_look_path"
 }

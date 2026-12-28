@@ -189,13 +189,13 @@ fn frames(trace: &[usize]) -> Vec<GoFrame> {
     if in_a_closure && created().and_then(|c| c.by.frame(&frames)).is_some_and(|creator| frames.last().is_some_and(|f| f.function == creator.function)) {
         frames.pop();
     }
-    let root = env!("GO2RUST_GOROOT");
+    let source = env!("GO2RUST_GO_SOURCE");
     let leak = |s: String| -> &'static str { Box::leak(s.into_boxed_str()) };
     static FILES: OnceLock<(&'static str, &'static str)> = OnceLock::new();
     let (proc_go, asm) = *FILES.get_or_init(|| {
         (
-            leak(format!("{root}/src/runtime/proc.go")),
-            leak(format!("{root}/src/runtime/asm_{}.s", crate::platform::GOARCH)),
+            leak(format!("{source}/runtime/proc.go")),
+            leak(format!("{source}/runtime/asm_{}.s", crate::platform::GOARCH)),
         )
     });
     if is_main() {
@@ -235,7 +235,7 @@ impl StartedBy {
             StartedBy::Statement(at) => frame_at(at),
             StartedBy::WaitGroup => {
                 static FILE: OnceLock<String> = OnceLock::new();
-                let file = FILE.get_or_init(|| format!("{}/src/sync/waitgroup.go", env!("GO2RUST_GOROOT")));
+                let file = FILE.get_or_init(|| format!("{}/sync/waitgroup.go", env!("GO2RUST_GO_SOURCE")));
                 Some(GoFrame { function: "sync.(*WaitGroup).Go", file, line: go_line(env!("GO2RUST_WAIT_GROUP_GO_LINE")), takes_arguments: true })
             }
             StartedBy::Pull => frames.iter().rev().find_map(|f| {

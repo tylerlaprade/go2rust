@@ -43,13 +43,15 @@ fn main() {
     };
     println!("cargo:rustc-env=GO2RUST_GOROOT={root}");
     println!("cargo:rustc-env=GO2RUST_GOVERSION={version}");
-    runtime_lines(&root);
+    let source = if cfg!(windows) { root.replace('\\', "/") } else { root } + "/src";
+    println!("cargo:rustc-env=GO2RUST_GO_SOURCE={source}");
+    runtime_lines(&source);
     println!("cargo:rerun-if-env-changed=GOROOT");
     println!("cargo:rerun-if-env-changed=PATH");
     link_collector();
 }
 
-fn runtime_lines(root: &str) {
+fn runtime_lines(source: &str) {
     let asm = match std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() {
         Ok("x86_64") => "runtime/asm_amd64.s",
         Ok("aarch64") => "runtime/asm_arm64.s",
@@ -63,7 +65,7 @@ fn runtime_lines(root: &str) {
         ("GO2RUST_PULL_LINE", "iter/iter.go", "func Pull[", 0, "\tc := newcoro(func(c *coro) {"),
         ("GO2RUST_PULL2_LINE", "iter/iter.go", "func Pull2[", 0, "\tc := newcoro(func(c *coro) {"),
     ] {
-        println!("cargo:rustc-env={var}={}", line_of(root, file, function, statement).map_or(0, |line| line + offset));
+        println!("cargo:rustc-env={var}={}", line_of(source, file, function, statement).map_or(0, |line| line + offset));
     }
     let once = [("sync.(*Once).doSlow", true, "sync/once.go", "func (o *Once) doSlow(", "\t\tf()"), ("sync.(*Once).Do", true, "sync/once.go", "func (o *Once) Do(", "\t\to.doSlow(f)")];
     let mut frames: Vec<(&str, Vec<CallIntoGo>)> = vec![
@@ -98,8 +100,8 @@ fn runtime_lines(root: &str) {
         let frames: Vec<String> = stands_for
             .into_iter()
             .map(|(name, takes_arguments, file, function, statement)| {
-                let line = line_of(root, file, function, statement).unwrap_or(0);
-                format!("GoFrame {{ function: {name:?}, file: {:?}, line: {line}, takes_arguments: {takes_arguments} }}", format!("{root}/src/{file}"))
+                let line = line_of(source, file, function, statement).unwrap_or(0);
+                format!("GoFrame {{ function: {name:?}, file: {:?}, line: {line}, takes_arguments: {takes_arguments} }}", format!("{source}/{file}"))
             })
             .collect();
         text.push_str(&format!("    ({marker:?}, &[{}]),\n", frames.join(", ")));
@@ -111,8 +113,8 @@ fn runtime_lines(root: &str) {
 
 type CallIntoGo = (&'static str, bool, &'static str, &'static str, &'static str);
 
-fn line_of(root: &str, file: &str, function: &str, statement: &str) -> Option<usize> {
-    let path = Path::new(root).join("src").join(file);
+fn line_of(source: &str, file: &str, function: &str, statement: &str) -> Option<usize> {
+    let path = Path::new(source).join(file);
     let text = std::fs::read_to_string(&path).ok()?;
     let found = text.lines().enumerate().skip_while(|(_, l)| !l.starts_with(function)).find(|(_, l)| l.starts_with(statement));
     Some(found.unwrap_or_else(|| panic!("go2rust: {} has no {statement:?} in {function:?}", path.display())).0 + 1)
