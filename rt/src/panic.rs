@@ -55,7 +55,7 @@ pub(crate) fn print_stack_overflow(low: usize, top: usize) {
     use std::io::Write;
     let mut text = [0; 256];
     let mut to = &mut text[..];
-    let limit = crate::native::runtime_debug::max_stack();
+    let limit = crate::native::runtime_debug::max_stack().min((top - low) as isize);
     let _ = write!(to, "runtime: goroutine stack exceeds {limit}-byte limit\nruntime: stack=[{low:#x}, {top:#x}]\nfatal error: stack overflow\n");
     let left = to.len();
     crate::print::write_fd(2, &text[..text.len() - left]);
