@@ -53,7 +53,7 @@ fn align(x: usize, a: usize) -> usize {
     (x + a - 1) & !(a - 1)
 }
 
-fn type_align(t: &'static Type) -> usize {
+pub(crate) fn type_align(t: &'static Type) -> usize {
     (t.abi().align_ as usize).max(1)
 }
 
