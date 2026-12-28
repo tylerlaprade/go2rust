@@ -50,7 +50,7 @@ pub(crate) fn init_defaults_() {
     defaults.store(Settings {
         Host: GoString::lit("localhost"),
         Port: 8080,
-        Timeout: time::Duration(30000000000),
+        Timeout: time::Duration(30 * time::Second.0),
         ..Zero::zero()
     });
 }

@@ -151,7 +151,7 @@ func (e *Emitter) packVariadic(sig *types.Signature, vals []string, x *ast.CallE
 		if !ok || !strings.HasSuffix(inner, ")") || bare(inner) == inner {
 			return append(vals[:n:n], "variadic!["+strings.Join(extra, ", ")+"]")
 		}
-		boxed[i] = bare(inner)
+		boxed[i] = bare(bare(inner))
 	}
 	return append(vals[:n:n], "args!["+strings.Join(boxed, ", ")+"]")
 }
