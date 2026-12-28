@@ -3,7 +3,7 @@
 //! Package report prints stock for people to read.
 
 use super::*;
-use go_example_com_inventory_store as store;
+use go_example_com__inventory_store as store;
 use go_fmt as fmt;
 use go_io as io;
 use go_sort as sort;
