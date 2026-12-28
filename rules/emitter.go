@@ -208,7 +208,7 @@ func isReservedName(s string) bool {
 
 func isRuntimeName(s string) bool {
 	switch s {
-	case "C128", "C64", "Chan", "GoBytes", "GoEq", "GoHash", "GoInteger", "GoInterface", "GoNeg", "GoNum",
+	case "C128", "C64", "Chan", "Global", "GoBytes", "GoEq", "GoHash", "GoInteger", "GoInterface", "GoNeg", "GoNum",
 		"GoNumber", "GoNumeric", "GoOrdered", "GoString", "GoType", "GoUnder", "GoValue", "Iface",
 		"NonEmpty", "Ptr", "RecvChan", "SendChan", "UPtr", "Variadic", "Zero",
 		"copy_string", "defer_scope", "defer_returning", "recovering_defer_returning", "try_defer_returning", "recovering_try_defer_returning", "error", "recovering_defer_scope", "select":

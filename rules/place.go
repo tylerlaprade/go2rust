@@ -57,7 +57,7 @@ func (e *Emitter) placeOf(x ast.Expr) (pre []string, root, path string) {
 // variable no root and its name as the path.
 func (e *Emitter) varRoot(v *types.Var) (root, path string) {
 	if e.isGlobal(v) {
-		return e.varName(v) + "()", ""
+		return "(*" + e.varName(v) + ")", ""
 	}
 	if e.facts.ShapeOf(v) != facts.Shared {
 		return "", e.varName(v)
@@ -225,8 +225,24 @@ func readRoot(root string) string {
 	return strings.ReplaceAll(root, localBorrow, "const")
 }
 
+// owner is a root as the receiver of a method: a package variable
+// itself, which Rust dereferences there.
+func owner(root string) string {
+	if name, ok := strings.CutPrefix(root, "(*"); ok {
+		if name, ok = strings.CutSuffix(name, ")"); ok && isSimple(strings.ReplaceAll(strings.ReplaceAll(name, "::", "."), "r#", "")) {
+			return name
+		}
+	}
+	return root
+}
+
+func isIdent(s string) bool {
+	return token.IsIdentifier(strings.TrimPrefix(s, "r#"))
+}
+
 func projection(root, path string) string {
-	if name, ok := strings.CutSuffix(root, "()"); !token.IsIdentifier(root) && !(ok && token.IsIdentifier(name)) {
+	root = owner(root)
+	if owner, name, qualified := strings.Cut(root, "::"); !isIdent(owner) || qualified && !isIdent(name) {
 		root = "(" + root + ")"
 	}
 	return root + path
@@ -236,7 +252,7 @@ func projection(root, path string) string {
 func (e *Emitter) readPlace(root, path string, t types.Type) string {
 	root = readRoot(root)
 	if path == "" {
-		return root + ".load()"
+		return owner(root) + ".load()"
 	}
 	if root == "" {
 		return path
@@ -251,7 +267,7 @@ func (e *Emitter) writePlace(root, path, value string) string {
 		return path + " = " + bare(value)
 	}
 	if path == "" && (isStable(root) || isSimple(value)) {
-		return root + ".store(" + bare(value) + ")"
+		return owner(root) + ".store(" + bare(value) + ")"
 	}
 	return "set!(" + projection(root, path) + " = " + bare(value) + ")"
 }
@@ -345,7 +361,7 @@ func isSimple(v string) bool {
 }
 
 func isStable(root string) bool {
-	return isSimple(strings.TrimSuffix(root, "()"))
+	return isSimple(root) || owner(root) != root
 }
 
 func bare(v string) string {

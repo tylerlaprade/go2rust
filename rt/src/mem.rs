@@ -220,6 +220,36 @@ macro_rules! zero_tuple {
 }
 zero_tuple!(T1 T2 T3 T4 T5 T6 T7 T8 T9 T10 T11 T12 T13 T14 T15 T16 T17 T18 T19 T20 T21 T22 T23 T24 T25 T26 T27 T28 T29 T30 T31 T32);
 
+/// A package variable: a `Ptr<T>`, made on first use.
+pub struct Global<T> {
+    variable: std::sync::OnceLock<Ptr<T>>,
+    first: Option<fn() -> T>,
+}
+
+impl<T> Global<T> {
+    /// One that starts as T's zero value.
+    pub const fn new() -> Self {
+        Global { variable: std::sync::OnceLock::new(), first: None }
+    }
+
+    /// One that has a value before its package is initialized.
+    pub const fn with(first: fn() -> T) -> Self {
+        Global { variable: std::sync::OnceLock::new(), first: Some(first) }
+    }
+}
+
+impl<T: Zero + Send + Sync + 'static> std::ops::Deref for Global<T> {
+    type Target = Ptr<T>;
+
+    #[inline]
+    fn deref(&self) -> &Ptr<T> {
+        self.variable.get_or_init(|| match self.first {
+            Some(first) => Ptr::new(first()),
+            None => Ptr::new_zero(),
+        })
+    }
+}
+
 /// A Go pointer, `*T`: an address. The zero value is nil. Laid out like
 /// UPtr, so the two convert in place.
 #[repr(transparent)]

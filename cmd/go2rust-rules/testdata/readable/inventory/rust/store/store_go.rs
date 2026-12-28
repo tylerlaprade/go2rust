@@ -28,12 +28,9 @@ impl Kind {
 }
 
 /// ErrNotFound means the store never held the item.
-pub fn ErrNotFound() -> Ptr<error> {
-    static V: std::sync::OnceLock<Ptr<error>> = std::sync::OnceLock::new();
-    *V.get_or_init(|| Ptr::<error>::new_zero())
-}
+pub static ErrNotFound: Global<error> = Global::new();
 pub(crate) fn init_ErrNotFound_() {
-    ErrNotFound().store(errors::New(GoString::lit("not in stock")));
+    ErrNotFound.store(errors::New(GoString::lit("not in stock")));
 }
 
 #[derive(Clone, Copy)]
@@ -139,7 +136,7 @@ impl Store {
         if !ok {
             return fmt::Errorf(
                 GoString::lit("remove %s: %w"),
-                variadic![Iface::new(sku), ErrNotFound().load().to_any()],
+                variadic![Iface::new(sku), ErrNotFound.load().to_any()],
             );
         }
         if get!(line.Quantity) < quantity {

@@ -1,0 +1,23 @@
+note blank
+uno [nil uno dos] [zero one two]
+[swapped in the old one two] [nil uno dos]
+[0 1 10 0] 4 [uno dos]
+2 [1 16 3 4] 9 4
+[0 0 40 0] [0 7 0 0]
+note value first
+nil field runtime error: invalid memory address or nil pointer dereference
+out of range runtime error: index out of range [6] with length 4
+100m 8m 3m ext 120 t
+true true
+31 2 0
+11 pair 5 6 7 8 9 {10} 1 2 3 <nil> true 3
+15 61 14 9 7 {11}
+abcd!abab. 6
+inner 2
+inner 1
+inner 0
+42 3 28
+100m1m2m
+[az b] [1 20 4] map[first:1 second:4] [[0 0 0] [0 8 0]] -5 8 7 32
+1
+8

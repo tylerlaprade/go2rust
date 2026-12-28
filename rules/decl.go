@@ -1228,15 +1228,15 @@ func importedPointer(s *ast.ValueSpec, v *types.Var) string {
                 #[link_name = %q]
                 fn imported_();
             }
-            Ptr::new(UPtr::from_addr(imported_ as *const () as usize))
+            UPtr::from_addr(imported_ as *const () as usize)
         }`, linkAttribute(strings.Trim(f[2], `"`)), symbol)
 	}
 	return ""
 }
 
 // globalVarSpec declares package variables. Each is shared (1.2): a
-// static Ptr made on first use. Initialization order is the package
-// initializer's job, which assigns them in Go's order.
+// Global, whose Ptr is made on first use. Initialization order is the
+// package initializer's job, which assigns them in Go's order.
 func (e *Emitter) globalVarSpec(s *ast.ValueSpec, d *ast.GenDecl) string {
 	var b strings.Builder
 	b.WriteString(docMark(s.Pos()) + trailingAboveMark(s.Pos(), s.End()))
@@ -1246,17 +1246,21 @@ func (e *Emitter) globalVarSpec(s *ast.ValueSpec, d *ast.GenDecl) string {
 		}
 		v := e.facts.Types.Defs[n].(*types.Var)
 		t := e.rustType(v.Type())
-		init := fmt.Sprintf("Ptr::<%s>::new_zero()", t)
+		first := ""
 		if value, ok := e.embeddedValue(s, v.Type()); ok {
-			init = "Ptr::new(" + value + ")"
+			first = value
 		}
 		if value := importedPointer(s, v); value != "" {
-			init = value
+			first = value
 		}
 		if runtimeVariable(v) {
-			init = fmt.Sprintf("Ptr::new(gort::native::%s::%s())", nativeModule(e.pkg.Path()), ident(n.Name))
+			first = fmt.Sprintf("gort::native::%s::%s()", nativeModule(e.pkg.Path()), ident(n.Name))
 		}
-		fmt.Fprintf(&b, "pub fn %s() -> Ptr<%s> {\n    static V: std::sync::OnceLock<Ptr<%s>> = std::sync::OnceLock::new();\n    *V.get_or_init(|| %s)\n}\n", ident(n.Name), t, t, init)
+		made := "Global::new()"
+		if first != "" {
+			made = "Global::with(|| " + first + ")"
+		}
+		fmt.Fprintf(&b, "pub static %s: Global<%s> = %s;\n", ident(n.Name), t, made)
 	}
 	// The variables' initializer, which the package initializer calls in
 	// Go's order. It is written here, in the file that declares the

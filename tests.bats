@@ -10635,6 +10635,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/os_user_home_dir_goroutines"
 }
 
+@test "XFAIL: package_variables_and_the_locals_that_hide_them" {
+    run_xfail_test "tests/XFAIL/package_variables_and_the_locals_that_hide_them"
+}
+
 @test "XFAIL: packages_in_folders_named_alike" {
     run_xfail_test "tests/XFAIL/packages_in_folders_named_alike"
 }

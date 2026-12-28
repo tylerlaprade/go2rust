@@ -7,8 +7,25 @@ use crate::string::GoString;
 
 #[macro_export]
 macro_rules! addr {
-    ($root:tt $([$head:expr])* $(.$field:tt $([$index:expr])*)*) => {{
-        let place_ = $root;
+    ($package:ident::$global:ident $($path:tt)*) => {
+        $crate::addr!(($package::$global) $($path)*)
+    };
+    ($root:tt) => {
+        $root.itself()
+    };
+    ($root:tt [$head:expr] $([$more:expr])* $(.$field:tt $([$index:expr])*)*) => {{
+        let place_ = $root.at($head);
+        $(let place_ = place_.at($more);)*
+        $(
+            let place_ = place_.base();
+            let place_ = $crate::Ptr::from_raw(unsafe { std::ptr::addr_of_mut!((*place_.raw()).$field) });
+            $(let place_ = place_.at($index);)*
+        )*
+        place_
+    }};
+    ($root:tt .$first:tt $([$head:expr])* $(.$field:tt $([$index:expr])*)*) => {{
+        let place_ = $root.base();
+        let place_ = $crate::Ptr::from_raw(unsafe { std::ptr::addr_of_mut!((*place_.raw()).$first) });
         $(let place_ = place_.at($head);)*
         $(
             let place_ = place_.base();
@@ -17,9 +34,6 @@ macro_rules! addr {
         )*
         place_
     }};
-    ($global:ident () $($path:tt)*) => {
-        $crate::addr!(($global()) $($path)*)
-    };
 }
 
 #[macro_export]
@@ -31,6 +45,9 @@ macro_rules! get {
 
 #[macro_export]
 macro_rules! set {
+    ($package:ident::$global:ident $($path:tt)*) => {
+        $crate::set!(($package::$global) $($path)*)
+    };
     ($root:tt $([$head:expr])* $(.$field:tt $([$index:expr])*)* = $value:expr) => {{
         let next_ = $value;
         $crate::addr!($root $([$head])* $(.$field $([$index])*)*).store(next_)
@@ -52,9 +69,6 @@ macro_rules! set {
     };
     ($root:tt $([$head:expr])* $(.$field:tt $([$index:expr])*)* ^= $value:expr) => {
         $crate::update!($crate::addr!($root $([$head])* $(.$field $([$index])*)*), ^=, $value)
-    };
-    ($global:ident () $($path:tt)*) => {
-        $crate::set!(($global()) $($path)*)
     };
 }
 
@@ -97,6 +111,13 @@ impl<T> Place<T> for Ptr<T> {
     }
 }
 
+impl<T> Ptr<T> {
+    #[inline(always)]
+    pub fn itself(self) -> Ptr<T> {
+        self
+    }
+}
+
 impl<T> Ptr<Ptr<T>> {
     #[inline(always)]
     pub fn base(self) -> Ptr<T> {
@@ -127,7 +148,7 @@ impl<T> Ptr<Slice<T>> {
 
 impl<T> Slice<T> {
     #[inline(always)]
-    pub fn at(&self, i: impl Index) -> Ptr<T> {
+    pub fn at(self, i: impl Index) -> Ptr<T> {
         self.elem_ptr(i)
     }
 }
@@ -141,8 +162,8 @@ impl<K, V> Ptr<Map<K, V>> {
 
 impl<K, V> Map<K, V> {
     #[inline(always)]
-    pub fn at(&self, k: K) -> Entry<K, V> {
-        Entry { m: *self, k }
+    pub fn at(self, k: K) -> Entry<K, V> {
+        Entry { m: self, k }
     }
 }
 
@@ -172,7 +193,7 @@ impl Ptr<GoString> {
 
 impl GoString {
     #[inline(always)]
-    pub fn at(&self, i: impl Index) -> Byte {
+    pub fn at(self, i: impl Index) -> Byte {
         Byte(self.byte_at(i))
     }
 }

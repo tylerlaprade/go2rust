@@ -205,12 +205,9 @@ impl Parser {
     }
 }
 
-pub fn precedence() -> Ptr<gort::Map<GoString, isize>> {
-    static V: std::sync::OnceLock<Ptr<gort::Map<GoString, isize>>> = std::sync::OnceLock::new();
-    *V.get_or_init(|| Ptr::<gort::Map<GoString, isize>>::new_zero())
-}
+pub static precedence: Global<gort::Map<GoString, isize>> = Global::new();
 pub(crate) fn init_precedence_() {
-    precedence().store(gort::Map::from(vec![
+    precedence.store(gort::Map::from(vec![
         (GoString::lit("+"), 1isize),
         (GoString::lit("-"), 1isize),
         (GoString::lit("*"), 2isize),
@@ -228,7 +225,7 @@ impl Parser {
         {
             loop {
                 let mut token: Token = get!(p.tokens[get!(p.pos)]);
-                let mut rank: isize = get!(precedence()[token.Text]);
+                let mut rank: isize = get!(precedence[token.Text]);
                 if (token.Kind != Operator) || (rank < least) {
                     return (left, <error as Zero>::zero());
                 }

@@ -2076,7 +2076,7 @@ pub mod prelude {
     // not here: Go programs name their own types so (go/ast.Field,
     // reflect.Kind), and generated code writes gort::Field instead.
     pub use crate::iface::{GoHash, Iface, NonEmpty};
-    pub use crate::mem::{Ptr, UPtr, Zero};
+    pub use crate::mem::{Global, Ptr, UPtr, Zero};
     pub use crate::place::Place as _;
     pub use crate::num::{C128, C64};
     pub use crate::panic::go_panic;

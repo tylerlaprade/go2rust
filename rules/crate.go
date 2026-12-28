@@ -86,7 +86,7 @@ func TestProgramEntry(runtime []string) string {
 	for _, path := range append(runtime, "testing") {
 		fmt.Fprintf(&first, "        %s::init();\n", CrateName(path))
 	}
-	fmt.Fprintf(&first, "        %s::testBinary().store(GoString::lit(\"1\"));\n", CrateName("testing"))
+	fmt.Fprintf(&first, "        %s::testBinary.store(GoString::lit(\"1\"));\n", CrateName("testing"))
 	return programEntry(first.String())
 }
 

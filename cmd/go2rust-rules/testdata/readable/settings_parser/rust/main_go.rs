@@ -40,20 +40,14 @@ impl LineError {
 }
 
 /// errNoValue means a line has a name and nothing after it.
-pub fn errNoValue() -> Ptr<error> {
-    static V: std::sync::OnceLock<Ptr<error>> = std::sync::OnceLock::new();
-    *V.get_or_init(|| Ptr::<error>::new_zero())
-}
+pub static errNoValue: Global<error> = Global::new();
 pub(crate) fn init_errNoValue_() {
-    errNoValue().store(errors::New(GoString::lit("no value")));
+    errNoValue.store(errors::New(GoString::lit("no value")));
 }
 
-pub fn defaults() -> Ptr<Settings> {
-    static V: std::sync::OnceLock<Ptr<Settings>> = std::sync::OnceLock::new();
-    *V.get_or_init(|| Ptr::<Settings>::new_zero())
-}
+pub static defaults: Global<Settings> = Global::new();
 pub(crate) fn init_defaults_() {
-    defaults().store(Settings {
+    defaults.store(Settings {
         Host: GoString::lit("localhost"),
         Port: 8080isize,
         Timeout: time::Duration(30000000000i64),
@@ -65,7 +59,7 @@ pub fn parse(mut text: GoString) -> (Settings, error) {
     let settings: Ptr<Settings> = Ptr::new_zero();
     let err: Ptr<error> = Ptr::new_zero();
     defer_returning((settings, err), |defers| {
-        settings.store(defaults().load());
+        settings.store(defaults.load());
         let line: Ptr<isize> = Ptr::new_zero();
         {
             defers.push(concat!(module_path!(), ":725"), move || {
@@ -90,7 +84,7 @@ pub fn parse(mut text: GoString) -> (Settings, error) {
             let (mut key, mut value, mut found): (GoString, GoString, bool) =
                 strings::Cut(raw, GoString::lit("="));
             if !found {
-                return (settings.load(), errNoValue().load());
+                return (settings.load(), errNoValue.load());
             }
             {
                 let mut err__: error =
@@ -182,8 +176,8 @@ pub fn main_go() {
     let (_, mut err): (_, error) = parse(GoString::lit("host = x\nnonsense"));
     let r#where: Ptr<LineError> = Ptr::new_zero();
     fmt::Println(args![
-        errors::Is(err, errNoValue().load()),
+        errors::Is(err, errNoValue.load()),
         errors::As(err, Iface::new(r#where)),
-        get!((r#where).Line)
+        get!(r#where.Line)
     ]);
 }
