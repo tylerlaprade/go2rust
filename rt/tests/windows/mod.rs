@@ -122,6 +122,9 @@ pub fn child() {
     if arg.as_deref() == Some("library-crash-on-a-goroutine") {
         on_a_goroutine(crash_in_a_library);
     }
+    if arg.as_deref() == Some("library-that-goes-on-after-an-illegal-instruction") {
+        on_a_goroutine(go_on_after_an_illegal_instruction);
+    }
     if arg.as_deref() == Some("library-crash-on-a-thread") {
         gort::sched::run_main(|| {
             gort::gc::spawn(1 << 20, crash_in_a_library).join();
@@ -198,6 +201,47 @@ pub fn child() {
         unsafe { GC_get_abort_func()(c"collector test".as_ptr()) };
         std::process::exit(0);
     }
+}
+
+fn go_on_after_an_illegal_instruction() {
+    use windows_sys::Win32::Foundation::EXCEPTION_ILLEGAL_INSTRUCTION;
+    use windows_sys::Win32::System::Diagnostics::Debug::{AddVectoredExceptionHandler, EXCEPTION_CONTINUE_EXECUTION, EXCEPTION_CONTINUE_SEARCH, EXCEPTION_POINTERS, FlushInstructionCache};
+    use windows_sys::Win32::System::Memory::{MEM_COMMIT, MEM_RESERVE, PAGE_EXECUTE_READWRITE, VirtualAlloc};
+    use windows_sys::Win32::System::Threading::GetCurrentProcess;
+    #[cfg(target_arch = "aarch64")]
+    const ILLEGAL_THEN_RETURN: [u32; 2] = [0, 0xD65F_03C0];
+    #[cfg(target_arch = "x86_64")]
+    const ILLEGAL_THEN_RETURN: [u8; 3] = [0x0F, 0x0B, 0xC3];
+    unsafe extern "system" fn step_past(info: *mut EXCEPTION_POINTERS) -> i32 {
+        let (record, context) = unsafe { (&*(*info).ExceptionRecord, &mut *(*info).ContextRecord) };
+        if record.ExceptionCode != EXCEPTION_ILLEGAL_INSTRUCTION {
+            return EXCEPTION_CONTINUE_SEARCH;
+        }
+        #[cfg(target_arch = "aarch64")]
+        {
+            context.Pc += 4;
+        }
+        #[cfg(target_arch = "x86_64")]
+        {
+            context.Rip += 2;
+        }
+        EXCEPTION_CONTINUE_EXECUTION
+    }
+    let size = std::mem::size_of_val(&ILLEGAL_THEN_RETURN);
+    unsafe {
+        let code = VirtualAlloc(std::ptr::null(), size, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+        assert!(!code.is_null());
+        std::ptr::copy_nonoverlapping(ILLEGAL_THEN_RETURN.as_ptr().cast::<u8>(), code.cast(), size);
+        assert_ne!(FlushInstructionCache(GetCurrentProcess(), code, size), 0);
+        assert!(!AddVectoredExceptionHandler(0, Some(step_past)).is_null());
+        std::mem::transmute::<*mut c_void, extern "C" fn()>(code)();
+    }
+}
+
+pub fn a_library_may_go_on_after_an_illegal_instruction_on_arm() {
+    let (code, report) = run_child("library-that-goes-on-after-an-illegal-instruction");
+    let reports = report.matches("Exception 0xc000001d ").count();
+    assert_eq!((code, reports), if cfg!(target_arch = "aarch64") { (Some(0), 0) } else { (Some(2), 1) }, "{report}");
 }
 
 pub fn collector_errors() {
