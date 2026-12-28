@@ -1,0 +1,18 @@
+"error" "" "error"
+"Failure" "main" "main.Failure"
+"" "" "interface {}"
+"" "" "interface { Error() string }"
+"" "" "*error"
+"" "" "[]error"
+"error" "" "error"
+"error" "" "error"
+error main true
+"error" "" "error"
+Cause  false
+"error" "" "error"
+Any  false
+"" "" "interface {}"
+"error" "" "error"
+false true true true
+false
+1 Error func() string
