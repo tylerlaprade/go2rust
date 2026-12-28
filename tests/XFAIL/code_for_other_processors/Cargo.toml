@@ -1,0 +1,23 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/go2rust_stdlib_stubs",
+    "vendor/go2rust_tests_xfail_code_for_other_processors_sums",
+]
+
+[package]
+name = "code_for_other_processors"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "code_for_other_processors"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
+go2rust_tests_xfail_code_for_other_processors_sums = { path = "vendor/go2rust_tests_xfail_code_for_other_processors_sums" }

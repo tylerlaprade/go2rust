@@ -9838,6 +9838,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/cleanups_run_after_collection"
 }
 
+@test "XFAIL: code_for_other_processors" {
+    run_xfail_test "tests/XFAIL/code_for_other_processors"
+}
+
 @test "XFAIL: collector_statistics_count_collections" {
     run_xfail_test "tests/XFAIL/collector_statistics_count_collections"
 }
@@ -10072,6 +10076,10 @@ run_xfail_test() {
 
 @test "XFAIL: functions_with_many_parameters" {
     run_xfail_test "tests/XFAIL/functions_with_many_parameters"
+}
+
+@test "XFAIL: functions_with_many_results" {
+    run_xfail_test "tests/XFAIL/functions_with_many_results"
 }
 
 @test "XFAIL: generic_closures_and_range_bodies_report_go_lines" {
@@ -10352,6 +10360,10 @@ run_xfail_test() {
 
 @test "XFAIL: library_calls_are_left_by_panics_and_goexit" {
     run_xfail_test "tests/XFAIL/library_calls_are_left_by_panics_and_goexit"
+}
+
+@test "XFAIL: linked_runtime_functions" {
+    run_xfail_test "tests/XFAIL/linked_runtime_functions"
 }
 
 @test "XFAIL: linked_variables" {
@@ -10988,6 +11000,10 @@ run_xfail_test() {
 
 @test "XFAIL: struct_core_types_build_and_convert" {
     run_xfail_test "tests/XFAIL/struct_core_types_build_and_convert"
+}
+
+@test "XFAIL: struct_literals_before_a_block" {
+    run_xfail_test "tests/XFAIL/struct_literals_before_a_block"
 }
 
 @test "XFAIL: structs_made_by_reflect_have_their_fields_methods" {

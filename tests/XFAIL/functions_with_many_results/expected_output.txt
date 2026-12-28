@@ -1,0 +1,7 @@
+4 5 6 7 0.5 1 1.5 2 i j true true true {4 8} [4] <nil> 0.5 4
+-5 -4 -3 -2 1.5 3 4.5 6 i j false true true {-5 -10} [-5] <nil> 1.5 251
+6 7 8 9 2.5 5 7.5 10 i j true true true {6 12} [6] <nil> 2.5 6
+func(int, float64) (int, int, int, int, float64, float64, float64, float64, string, string, bool, bool, bool, main.point, []int, error, interface {}, uint8)
+7 8 9 10 3.5 7 10.5 14 i j true true true {7 14} [7] <nil> 3.5 7 18
+800 9 10 11 4.5 9 13.5 18 i j true true true {8 16} [8] <nil> 4.5 8
+9 9 2

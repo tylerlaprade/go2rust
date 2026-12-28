@@ -211,6 +211,7 @@ The body of a range over a function is a closure, so it cannot leave the code ar
 ### 3.7 `switch`
 
 - An expression switch evaluates its tag once: `let tag = e;`. Without `fallthrough` it becomes `if tag == a || tag == b { … } else if … else { default }`, or a `match` when every case is a constant. Cases are tested in order, the default last, as Go does.
+- A condition, case or range that shows a struct literal has parentheses around it, `if (p == T { … }) {`, because Rust reads the `{` of a bare one there as the start of the block. Go's own parentheses around a whole condition go only when it shows none.
 - With `fallthrough`, the clause is chosen first, by its place (the default's when no case matches): `let mut case = if tag == a { 1 } else if … else { n };`. The bodies follow in source order, each run when it is the chosen one, `if case == 1 { … }`, and a body that ends in `fallthrough` chooses the next: `case = 2; // fallthrough`.
 - `break` inside a switch leaves the switch: the switch is a labeled block, `'sw: { … }`, and `break` is `break 'sw`.
 
@@ -297,6 +298,7 @@ The body of a range over a function is a closure, so it cannot leave the code ar
   - pointer receiver → `T::m(&x_ptr, a)`: `&x` per 2 when `x` is addressable, which makes `x` shared (1.2). `(*p).M(a)` checks `p` for nil before the call, as `&*p` does, and `p.M(a)` does not;
   - through an interface → `x.m(a)` on the trait object (4.6), panicking on nil.
 - A function declared without a body calls what its `//go:linkname` directive names: in its package, in one it imports, or in the runtime's module for the package. The directive may be anywhere in the file, and a function another package implements for it (os's `//go:linkname net_newUnixFile net.newUnixFile`) is named as if the package pulled it; the translator writes those directives on the function before the rules run.
+- A function whose assembly is a single jump to a Go function (`JMP syscall·Syscall(SB)`, or `B` on ARM) calls that function, as if a `//go:linkname` directive named it. On macOS a variable that assembly fills with the address of a C function's trampoline (`libc_x_trampoline_addr`) holds the C function's own address. Other assembly isn't translated: packages are loaded with the tags `purego`, `noasm` and `codec.safe`, with which many of them leave theirs out.
 - On macOS the standard library calls C functions through assembly trampolines. `libc_open_trampoline`, declared without a body, is translated from the `//go:cgo_import_dynamic libc_open open "/usr/lib/libSystem.B.dylib"` directive in its file: the function declares the C symbol, linked from that library, and calls `gort::trampoline` with its address, which is what `abi.FuncPCABI0(libc_open_trampoline)` gives.
 - A `//go:cgo_import_dynamic` directive that names a package variable of type `unsafe.Pointer` gives the variable its initial value, the address of the imported symbol. In a Windows import such as `LoadLibraryExW%3`, the symbol name ends before the argument count.
 
