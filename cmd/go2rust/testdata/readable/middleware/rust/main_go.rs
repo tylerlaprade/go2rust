@@ -46,7 +46,7 @@ pub fn WithMiddleware(Variadic(chain): Variadic<Middleware>) -> Option {
 }
 
 pub fn NewRouter(Variadic(options): Variadic<Option>) -> Ptr<Router> {
-    let r: Ptr<Router> = Ptr::new(Router {
+    let r = Ptr::new(Router {
         routes: Map::<GoString, Handler>::new(),
         onError: gort::func!(move |err: error| -> GoString {
             "error: " + error::Error(&err)
@@ -62,7 +62,7 @@ pub fn NewRouter(Variadic(options): Variadic<Option>) -> Ptr<Router> {
 impl Router {
     pub fn Handle(r: Ptr<Router>, path: GoString, mut handler: Handler) {
         {
-            let mut i: isize = get!(r.chain).len() - 1;
+            let mut i = get!(r.chain).len() - 1;
             while i >= 0 {
                 handler = get!(r.chain[i]).0.get()(handler);
                 i -= 1;
@@ -72,11 +72,11 @@ impl Router {
     }
 
     pub fn Serve(r: Ptr<Router>, req: Request) -> GoString {
-        let (handler, ok): (Handler, bool) = get!(r.routes).get_ok(&req.Path);
+        let (handler, ok) = get!(r.routes).get_ok(&req.Path);
         if !ok {
             return "not found".into();
         }
-        let (body, err): (GoString, error) = handler.0.get()(req);
+        let (body, err) = handler.0.get()(req);
         if err != nil() {
             return get!(r.onError).get()(err);
         }
@@ -106,7 +106,7 @@ pub fn signedIn(next: Handler) -> Handler {
 }
 
 pub fn sequence(start: isize) -> Func<dyn Fn() -> isize + Send + Sync> {
-    let next: Ptr<isize> = Ptr::new(start);
+    let next = Ptr::new(start);
     gort::func!(move || -> isize {
         let result0_ = Ptr::<isize>::new_zero();
         defer_scope(|defers| {
@@ -133,11 +133,11 @@ impl Greeter {
 
 pub fn main_go() {
     let counts: Map<GoString, isize> = Map::<GoString, isize>::new();
-    let router: Ptr<Router> = NewRouter(variadic![
+    let router = NewRouter(variadic![
         WithPrefix("/api".into()),
         WithMiddleware(variadic![counting(counts), Middleware(signedIn.into())])
     ]);
-    let ticket: Func<dyn Fn() -> isize + Send + Sync> = sequence(100);
+    let ticket = sequence(100);
     Router::Handle(
         router,
         "/hello".into(),

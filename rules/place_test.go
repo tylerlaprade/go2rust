@@ -221,7 +221,7 @@ func Taken(parameter Large) byte { return parameter[1] }
 func Generic[T any](x T) { all := [2 << 20]T{}; all[0] = x }
 `)
 	for _, want := range []string{
-		"let mut zero: Box<Large> = Zero::zero();", "let mut copied: Box<Large>", "let ranged: Box<Large>", "let fits: Fits", "let mut all: Box<[T; 2097152]>",
+		"let mut zero: Box<Large> = Zero::zero();", "let mut copied: Box<Large>", "let ranged: Box<Large>", "let fits = Fits::zero();", "let mut all: Box<[T; 2097152]>",
 		"*copied = *ranged;", "let mut left: Box<Large>", "let mut right: Box<Large>", "(*left, *right) = (*right, *left);", "zero.0[", "\n*zero\n",
 		"let pointed: Ptr<Large>", "let captured: Ptr<Large>", "let moved: Ptr<Large>",
 	} {

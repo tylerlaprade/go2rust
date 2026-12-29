@@ -386,7 +386,7 @@ func (e *Emitter) mut(v *types.Var) string {
 }
 
 func (e *Emitter) boxed(t types.Type, value string) string {
-	if value == e.zeroValue(t) {
+	if value == e.zeroValue(t) || value == e.unset(t) {
 		return "Zero::zero()"
 	}
 	if owner, ok := strings.CutPrefix(value, "*"); ok && isSimple(owner) {

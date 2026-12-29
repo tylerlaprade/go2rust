@@ -156,8 +156,8 @@ A statement that needs several Rust ones, such as `a.x, b.y = f()` with its `let
 
 ### 3.1 Declarations
 
-- `var x T` → `let x: T = T::zero();`, `let mut x` when `x` is assigned later (1.2), or `let x: Ptr<T> = Ptr::new_zero();` (1.2), which makes a type whose zero is all zero bytes (an array of numbers) zeroed on the heap, as Go makes a large variable, not on the stack first. A package variable and `new(T)` are made so too.
-- `x := e` → `let x: T = e;`, `let mut x` likewise, or `let x = Ptr::new(e);`.
+- `var x T` → `let x = T::zero();` for a named type, `let x: isize = 0;` and `let x: Ptr<T> = nil();` for others, `let mut x` when `x` is assigned later (1.2), or `let x: Ptr<T> = Ptr::new_zero();` (1.2), which makes a type whose zero is all zero bytes (an array of numbers) zeroed on the heap, as Go makes a large variable, not on the stack first. A package variable and `new(T)` are made so too.
+- `x := e` → `let x = e;`, `let mut x` likewise, or `let x = Ptr::new(e);`. The `let` gives the type, `let x: T = e;`, where `e` doesn't: a number, a text, nil, a function, a list, a map, `make`, a literal of a generic type, a call of a generic function.
 - `const N = 10` → `const N: i64 = 10;` keeping the name; uses refer to `N`. `go/types` gives each constant's value and type. An untyped constant used as another type is written as a literal of that type.
 - `type T …` → a struct, newtype or alias (1.1), with the type's doc comment. Each defined type has one `go_metadata!` invocation with its fields and methods. The macro checks the fields against the Rust declaration and builds the type descriptor and method wrappers. The emitter puts a package's invocations in a file of their own, `types.rs`, in declaration order. For a local type the invocation is at the end of the block that declares it. An alias keeps the type parameters its type mentions: `type Second[A, B any] = []B` is `type Second<B> = Slice<B>;`, since Rust refuses one that is unused. A use of an alias is written as the type it stands for, so none passes an argument for a parameter left out.
 - `iota`: the constant's value from `go/types`, keeping the declaration's names.

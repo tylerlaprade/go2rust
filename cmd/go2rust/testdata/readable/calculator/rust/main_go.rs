@@ -83,7 +83,7 @@ impl Variable {
 
 impl Binary {
     pub fn Eval(n: Ptr<Binary>, vars: Map<GoString, f64>) -> f64 {
-        let (left, right): (f64, f64) = (
+        let (left, right) = (
             Node::Eval(&get!(n.Left), vars),
             Node::Eval(&get!(n.Right), vars),
         );
@@ -130,9 +130,9 @@ pub fn tokenize(input: GoString) -> Slice<Token> {
     {
         let mut i: isize = 0;
         while i < input.len() {
-            let start: isize = i;
+            let start = i;
             {
-                let c: u8 = get!(input[i]);
+                let c = get!(input[i]);
                 if c == b' ' {
                     i += 1;
                     continue;
@@ -188,7 +188,7 @@ pub struct Parser {
 
 impl Parser {
     pub fn next(p: Ptr<Parser>) -> Token {
-        let token: Token = get!(p.tokens[get!(p.pos)]);
+        let token = get!(p.tokens[get!(p.pos)]);
         if token.Kind != End {
             set!(p.pos += 1);
         }
@@ -209,19 +209,19 @@ pub(crate) fn init_precedence_() {
 impl Parser {
     /// expression parses operators that bind at least as tightly as least.
     pub fn expression(p: Ptr<Parser>, least: isize) -> (Node, error) {
-        let (mut left, err): (Node, error) = Parser::operand(p);
+        let (mut left, err) = Parser::operand(p);
         if err != nil() {
             return (nil(), err);
         }
         loop {
-            let token: Token = get!(p.tokens[get!(p.pos)]);
-            let rank: isize = get!(precedence[token.Text]);
+            let token = get!(p.tokens[get!(p.pos)]);
+            let rank = get!(precedence[token.Text]);
             if token.Kind != Operator || rank < least {
                 return (left, nil());
             }
             Parser::next(p);
             // rank+1 makes operators of equal rank group to the left.
-            let (right, err): (Node, error) = Parser::expression(p, rank + 1);
+            let (right, err) = Parser::expression(p, rank + 1);
             if err != nil() {
                 return (nil(), err);
             }
@@ -236,23 +236,23 @@ impl Parser {
 
     pub fn operand(p: Ptr<Parser>) -> (Node, error) {
         {
-            let token: Token = Parser::next(p);
+            let token = Parser::next(p);
             let tag1 = token.Kind;
             if tag1 == Number {
                 {
-                    let (value, err): (f64, error) = strconv::ParseFloat(token.Text, 64);
+                    let (value, err) = strconv::ParseFloat(token.Text, 64);
                     if err == nil() {
                         return (Iface::new(Literal(value)).to::<Node>(), nil());
                     }
                 }
                 (Iface::new(Variable(token.Text)).to::<Node>(), nil())
             } else if tag1 == Open {
-                let (inner, err): (Node, error) = Parser::expression(p, 1);
+                let (inner, err) = Parser::expression(p, 1);
                 if err != nil() {
                     return (nil(), err);
                 }
                 {
-                    let closing: Token = Parser::next(p);
+                    let closing = Parser::next(p);
                     if closing.Kind != Close {
                         return (
                             nil(),
@@ -280,11 +280,11 @@ impl Parser {
 }
 
 pub fn parse(input: GoString) -> (Node, error) {
-    let p: Ptr<Parser> = Ptr::new(Parser {
+    let p = Ptr::new(Parser {
         tokens: tokenize(input),
         ..Zero::zero()
     });
-    let (node, mut err): (Node, error) = Parser::expression(p, 1);
+    let (node, mut err) = Parser::expression(p, 1);
     if err == nil() && get!(p.tokens[get!(p.pos)].Kind) != End {
         err = Iface::new(Ptr::new(SyntaxError {
             At: get!(p.tokens[get!(p.pos)].At),
@@ -307,7 +307,7 @@ pub fn main_go() {
     ])
     .range()
     {
-        let (node, err): (Node, error) = parse(input);
+        let (node, err) = parse(input);
         if err != nil() {
             fmt::Printf(
                 "%-22s %v\n".into(),

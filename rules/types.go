@@ -1203,7 +1203,10 @@ func (e *Emitter) unset(t types.Type) string {
 			return "nil()"
 		}
 	}
-	return unsuffixed(e.zeroValue(t), t)
+	if zero := unsuffixed(e.zeroValue(t), t); !strings.HasPrefix(zero, "<") || isTypeParam(t) {
+		return zero
+	}
+	return "Zero::zero()"
 }
 
 // isNewtype reports a type that is a Rust newtype of its underlying

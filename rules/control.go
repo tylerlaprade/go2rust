@@ -106,7 +106,7 @@ func (e *Emitter) rangeStmt(s *ast.RangeStmt) string {
 	x := e.fresh("x")
 	fmt.Fprintf(&b, "let %s = %s;\n", x, arrayValue(e.under(e.expr(s.X), e.typeOf(s.X)), e.typeOf(s.X)))
 	for _, v := range shared {
-		b.WriteString(e.declareVar(v, e.zeroValue(v.Type())))
+		b.WriteString(e.declareUnset(v))
 	}
 	b.WriteString(e.rangeOver(s, x))
 	b.WriteString("}\n")
@@ -155,7 +155,7 @@ func (e *Emitter) rangeOver(s *ast.RangeStmt, x string) string {
 			if slices.Contains(shared, vr) {
 				return fmt.Sprintf("%s.store(%s);\n", e.localName(vr), tmp)
 			}
-			return e.declareVar(vr, tmp)
+			return e.declareTyped(vr, tmp)
 		}
 		return e.store(x, e.convertValue(tmp, t, e.typeOf(x)))
 	}
@@ -301,7 +301,7 @@ func (e *Emitter) rangeFunc(s *ast.RangeStmt, x string, sig *types.Signature) st
 		}
 		if s.Tok == token.DEFINE {
 			if vr, ok := e.facts.Types.Defs[target.(*ast.Ident)].(*types.Var); ok {
-				binds += e.declareVar(vr, p)
+				binds += e.declareTyped(vr, p)
 			}
 		} else {
 			binds += e.store(target, p)
@@ -884,9 +884,9 @@ func (e *Emitter) caseBinding(cc *ast.CaseClause, bound *ast.Ident, val string, 
 		return ""
 	}
 	if len(cc.List) == 1 && !isNilExpr(e, cc.List[0]) && !isInterface(obj.Type()) {
-		return e.declareVar(obj, fmt.Sprintf("%s.assert::<%s>()", val, e.rustType(obj.Type())))
+		return e.declareTyped(obj, fmt.Sprintf("%s.assert::<%s>()", val, e.rustType(obj.Type())))
 	}
-	return e.declareVar(obj, e.ifaceAs(val, xt, obj.Type()))
+	return e.declareTyped(obj, e.ifaceAs(val, xt, obj.Type()))
 }
 
 // ---- defer (3.12) and go (3.13).
@@ -1190,7 +1190,7 @@ func (e *Emitter) selectStmt(s *ast.SelectStmt) string {
 				}
 				if tok == token.DEFINE {
 					if v, ok := e.facts.Types.Defs[l.(*ast.Ident)].(*types.Var); ok {
-						bind.WriteString(e.declareVar(v, part))
+						bind.WriteString(e.declareTyped(v, part))
 					}
 				} else {
 					// Into a variable of another type: v of an interface

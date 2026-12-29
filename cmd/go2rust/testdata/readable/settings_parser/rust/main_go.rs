@@ -76,13 +76,13 @@ pub fn parse(text: GoString) -> (Settings, error) {
             if raw == "" {
                 continue;
             }
-            let (key, value, found): (GoString, GoString, bool) = strings::Cut(raw, "=".into());
+            let (key, value, found) = strings::Cut(raw, "=".into());
             if !found {
                 err.store(errNoValue.load());
                 return;
             }
             {
-                let err__: error =
+                let err__ =
                     Settings::set(settings, strings::TrimSpace(key), strings::TrimSpace(value));
                 if err__ != nil() {
                     err.store(err__);
@@ -118,7 +118,7 @@ impl Settings {
             err = v7;
         } else if tag1 == "tags" {
             for (_, tag) in strings::Split(value, ",".into()).range() {
-                let trimSpace1: GoString = strings::TrimSpace(tag);
+                let trimSpace1 = strings::TrimSpace(tag);
                 set!(s.Tags = get!(s.Tags).append(&[trimSpace1]));
             }
         } else {
@@ -129,7 +129,7 @@ impl Settings {
 }
 
 pub fn mustParse(text: GoString) -> Settings {
-    let (settings, err): (Settings, error) = parse(text);
+    let (settings, err) = parse(text);
     if err != nil() {
         go_panic(err.to_any());
     }
@@ -142,7 +142,7 @@ pub fn r#try(text: GoString) {
         defers.push("main.try.func1", move || {
             let recover_frame = gort::panic::deferred_frame("main.try.func1");
             {
-                let r: Iface = gort::panic::recover(recover_frame);
+                let r = gort::panic::recover(recover_frame);
                 if r != nil() {
                     fmt::Println(variadic![Iface::new(GoString::lit("recovered:")), r]);
                 }
@@ -158,7 +158,7 @@ pub fn main_go() {
     r#try("port = 70000".into());
     r#try("host = x\nport = many".into());
     r#try("color = red".into());
-    let (_, err): (_, error) = parse("host = x\nnonsense".into());
+    let (_, err) = parse("host = x\nnonsense".into());
     let r#where: Ptr<LineError> = Ptr::new_zero();
     fmt::Println(args![
         errors::Is(err, errNoValue.load()),
