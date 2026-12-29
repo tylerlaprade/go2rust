@@ -11078,6 +11078,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/struct_literals_before_a_block"
 }
 
+@test "XFAIL: struct_tags_of_any_bytes" {
+    run_xfail_test "tests/XFAIL/struct_tags_of_any_bytes"
+}
+
 @test "XFAIL: structs_made_by_reflect_have_their_fields_methods" {
     run_xfail_test "tests/XFAIL/structs_made_by_reflect_have_their_fields_methods"
 }

@@ -1,0 +1,13 @@
+A ff ""
+B 6b65793a22805c2220636166c3a90a ""
+c e4b8 ""
+_ fe ""
+D 6a736f6e3a226422 ""
+Left c328 ""
+Right c328 ""
+A ff ""
+struct { A int "\xff" } struct { A int "\xfe" }
+false true
+{7} {7} 48
+true false true
+A ff ""
