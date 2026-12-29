@@ -862,11 +862,41 @@ func TestTheRuntimeIsEmbeddedWhole(t *testing.T) {
 	leftOut := []string{"embed.go", "Cargo.lock", "lines/Cargo.lock", "positions/Cargo.lock"}
 	for name := range strings.FieldsSeq(string(tracked)) {
 		name = strings.TrimPrefix(name, "../../rt/")
-		if slices.Contains(leftOut, name) || strings.HasPrefix(name, "tests/projections/") {
+		if slices.Contains(leftOut, name) || strings.HasPrefix(name, "tests/") {
 			continue
 		}
 		if _, err := rt.Source.ReadFile(name); err != nil {
 			t.Errorf("rt/%s is not in the command: name it in rt/embed.go or here", name)
+		}
+	}
+}
+
+func TestTheRuntimesOwnTestsStayInTheRepository(t *testing.T) {
+	dir := t.TempDir()
+	if err := copyRuntime(dir); err != nil {
+		t.Fatal(err)
+	}
+	copied := readTree(t, dir)
+	for name := range copied {
+		if strings.HasPrefix(name, "tests/") {
+			t.Errorf("a translation holds rt/%s", name)
+		}
+	}
+	manifest, err := os.ReadFile("../../rt/Cargo.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, table := range []string{"[[test]]", "dev-dependencies]"} {
+		if !strings.Contains(string(manifest), table) {
+			t.Errorf("rt/Cargo.toml has no %s, so this test checks nothing", table)
+		}
+		if strings.Contains(copied["Cargo.toml"], table) {
+			t.Errorf("a translation's runtime has %s in its Cargo.toml", table)
+		}
+	}
+	for _, table := range []string{"[lib]", "[dependencies]", "[target.'cfg(unix)'.dependencies]", "[target.'cfg(windows)'.dependencies]"} {
+		if !strings.Contains(copied["Cargo.toml"], table) {
+			t.Errorf("a translation's runtime lost %s from its Cargo.toml", table)
 		}
 	}
 }
