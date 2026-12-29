@@ -1,0 +1,3 @@
+module variables_assigned_after_their_declaration
+
+go 1.27

@@ -193,7 +193,7 @@ func (e *Emitter) declareWith(v *types.Var, x ast.Expr) string {
 		case e.facts.ShapeOf(v) == facts.Shared:
 			return fmt.Sprintf("let %s: Ptr<%s> = %s;\n", e.localName(v), e.rustType(v.Type()), e.newLiteral(cl, v.Type()))
 		case e.isBoxed(v):
-			return fmt.Sprintf("let mut %s: Box<%s> = %s;\n", e.localName(v), e.rustType(v.Type()), e.boxedLiteral(cl, v.Type()))
+			return fmt.Sprintf("let %s%s: Box<%s> = %s;\n", e.mut(v), e.localName(v), e.rustType(v.Type()), e.boxedLiteral(cl, v.Type()))
 		}
 	}
 	value := e.given
@@ -219,7 +219,7 @@ func (e *Emitter) declareFromTuple(names []*ast.Ident, x ast.Expr) string {
 			pats = nil
 			break
 		}
-		pats, ts = append(pats, "mut "+e.localName(v)), append(ts, e.rustType(v.Type()))
+		pats, ts = append(pats, e.mut(v)+e.localName(v)), append(ts, e.rustType(v.Type()))
 	}
 	if pats != nil {
 		fmt.Fprintf(&b, "let (%s): (%s) = %s;\n", strings.Join(pats, ", "), strings.Join(ts, ", "), e.tupleExpr(x, len(names)))
@@ -521,7 +521,7 @@ func (e *Emitter) define(s *ast.AssignStmt) string {
 			continue
 		}
 		if v, ok := e.facts.Types.Defs[n].(*types.Var); ok && e.isOnStack(v) {
-			pats[i], ts[i] = "mut "+e.localName(v), e.rustType(v.Type())
+			pats[i], ts[i] = e.mut(v)+e.localName(v), e.rustType(v.Type())
 			continue
 		}
 		pats[i] = e.fresh("v")
@@ -638,7 +638,7 @@ func (e *Emitter) returnStmt(s *ast.ReturnStmt) string {
 		}
 		return "return;\n"
 	}
-	if slices.ContainsFunc(fn.Results, func(v *types.Var) bool { return e.facts.Shapes[v] == facts.Shared }) {
+	if e.hasSharedResult(fn) {
 		return e.resultValues(s, results, e.resultVars(fn)) + "return " + e.namedResultsValue(fn) + ";\n"
 	}
 	if len(s.Results) == 1 && results.Len() > 1 {
@@ -668,6 +668,10 @@ func (e *Emitter) returnStmt(s *ast.ReturnStmt) string {
 		return "return " + vals[0] + ";\n"
 	}
 	return "return (" + strings.Join(vals, ", ") + ");\n"
+}
+
+func (e *Emitter) hasSharedResult(fn *facts.Func) bool {
+	return slices.ContainsFunc(fn.Results, func(v *types.Var) bool { return e.facts.Shapes[v] == facts.Shared })
 }
 
 // rangeReturn is a return in the body of a range over a function: the

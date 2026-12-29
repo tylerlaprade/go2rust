@@ -32,7 +32,7 @@ pub struct SyntaxError {
 }
 
 impl SyntaxError {
-    pub fn Error(mut e: Ptr<SyntaxError>) -> GoString {
+    pub fn Error(e: Ptr<SyntaxError>) -> GoString {
         return fmt::Sprintf(
             GoString::lit("column %d: %s"),
             args![get!(e.At) + 1, get!(e.Message)],
@@ -70,20 +70,20 @@ pub struct Binary {
 }
 
 impl Literal {
-    pub fn Eval(mut self, mut _unused1: gort::Map<GoString, f64>) -> f64 {
+    pub fn Eval(self, _unused1: gort::Map<GoString, f64>) -> f64 {
         return self.0;
     }
 }
 
 impl Variable {
-    pub fn Eval(mut self, mut vars: gort::Map<GoString, f64>) -> f64 {
+    pub fn Eval(self, vars: gort::Map<GoString, f64>) -> f64 {
         return get!(vars[self.0]);
     }
 }
 
 impl Binary {
-    pub fn Eval(mut n: Ptr<Binary>, mut vars: gort::Map<GoString, f64>) -> f64 {
-        let (mut left, mut right): (f64, f64) = (
+    pub fn Eval(n: Ptr<Binary>, vars: gort::Map<GoString, f64>) -> f64 {
+        let (left, right): (f64, f64) = (
             Node::Eval(&get!(n.Left), vars),
             Node::Eval(&get!(n.Right), vars),
         );
@@ -101,19 +101,19 @@ impl Binary {
 }
 
 impl Literal {
-    pub fn String(mut self) -> GoString {
+    pub fn String(self) -> GoString {
         return strconv::FormatFloat(self.0, b'g', -1, 64);
     }
 }
 
 impl Variable {
-    pub fn String(mut self) -> GoString {
+    pub fn String(self) -> GoString {
         return self.0;
     }
 }
 
 impl Binary {
-    pub fn String(mut n: Ptr<Binary>) -> GoString {
+    pub fn String(n: Ptr<Binary>) -> GoString {
         return fmt::Sprintf(
             GoString::lit("(%v %c %v)"),
             variadic![
@@ -125,14 +125,14 @@ impl Binary {
     }
 }
 
-pub fn tokenize(mut input: GoString) -> gort::Slice<Token> {
+pub fn tokenize(input: GoString) -> gort::Slice<Token> {
     let mut tokens: gort::Slice<Token> = nil();
     {
         let mut i: isize = 0;
         'loop_1: while i < input.len() {
-            let mut start: isize = i;
+            let start: isize = i;
             {
-                let mut c: u8 = get!(input[i]);
+                let c: u8 = get!(input[i]);
                 if c == b' ' {
                     i += 1;
                     continue 'loop_1;
@@ -187,8 +187,8 @@ pub struct Parser {
 }
 
 impl Parser {
-    pub fn next(mut p: Ptr<Parser>) -> Token {
-        let mut token: Token = get!(p.tokens[get!(p.pos)]);
+    pub fn next(p: Ptr<Parser>) -> Token {
+        let token: Token = get!(p.tokens[get!(p.pos)]);
         if token.Kind != End {
             set!(p.pos += 1);
         }
@@ -208,20 +208,20 @@ pub(crate) fn init_precedence_() {
 
 impl Parser {
     /// expression parses operators that bind at least as tightly as least.
-    pub fn expression(mut p: Ptr<Parser>, mut least: isize) -> (Node, error) {
-        let (mut left, mut err): (Node, error) = Parser::operand(p);
+    pub fn expression(p: Ptr<Parser>, least: isize) -> (Node, error) {
+        let (mut left, err): (Node, error) = Parser::operand(p);
         if !err.is_nil() {
             return (nil(), err);
         }
         loop {
-            let mut token: Token = get!(p.tokens[get!(p.pos)]);
-            let mut rank: isize = get!(precedence[token.Text]);
+            let token: Token = get!(p.tokens[get!(p.pos)]);
+            let rank: isize = get!(precedence[token.Text]);
             if token.Kind != Operator || rank < least {
                 return (left, nil());
             }
             Parser::next(p);
             // rank+1 makes operators of equal rank group to the left.
-            let (mut right, mut err): (Node, error) = Parser::expression(p, rank + 1);
+            let (right, err): (Node, error) = Parser::expression(p, rank + 1);
             if !err.is_nil() {
                 return (nil(), err);
             }
@@ -234,25 +234,25 @@ impl Parser {
         }
     }
 
-    pub fn operand(mut p: Ptr<Parser>) -> (Node, error) {
+    pub fn operand(p: Ptr<Parser>) -> (Node, error) {
         {
-            let mut token: Token = Parser::next(p);
+            let token: Token = Parser::next(p);
             let tag1 = token.Kind;
             if tag1 == Number {
                 {
-                    let (mut value, mut err): (f64, error) = strconv::ParseFloat(token.Text, 64);
+                    let (value, err): (f64, error) = strconv::ParseFloat(token.Text, 64);
                     if err.is_nil() {
                         return (Iface::new(Literal(value)).to::<Node>(), nil());
                     }
                 }
                 return (Iface::new(Variable(token.Text)).to::<Node>(), nil());
             } else if tag1 == Open {
-                let (mut inner, mut err): (Node, error) = Parser::expression(p, 1);
+                let (inner, err): (Node, error) = Parser::expression(p, 1);
                 if !err.is_nil() {
                     return (nil(), err);
                 }
                 {
-                    let mut closing: Token = Parser::next(p);
+                    let closing: Token = Parser::next(p);
                     if closing.Kind != Close {
                         return (
                             nil(),
@@ -279,12 +279,12 @@ impl Parser {
     }
 }
 
-pub fn parse(mut input: GoString) -> (Node, error) {
-    let mut p: Ptr<Parser> = Ptr::new(Parser {
+pub fn parse(input: GoString) -> (Node, error) {
+    let p: Ptr<Parser> = Ptr::new(Parser {
         tokens: tokenize(input),
         ..Zero::zero()
     });
-    let (mut node, mut err): (Node, error) = Parser::expression(p, 1);
+    let (node, mut err): (Node, error) = Parser::expression(p, 1);
     if err.is_nil() && get!(p.tokens[get!(p.pos)].Kind) != End {
         err = Iface::new(Ptr::new(SyntaxError {
             At: get!(p.tokens[get!(p.pos)].At),
@@ -296,11 +296,11 @@ pub fn parse(mut input: GoString) -> (Node, error) {
 }
 
 pub fn main_go() {
-    let mut vars: gort::Map<GoString, f64> = gort::Map::from(vec![
+    let vars: gort::Map<GoString, f64> = gort::Map::from(vec![
         (GoString::lit("x"), 4.0f64),
         (GoString::lit("rate"), 0.5),
     ]);
-    for (_, mut input) in gort::Slice::from(vec![
+    for (_, input) in gort::Slice::from(vec![
         GoString::lit("1 + 2 * 3"),
         GoString::lit("(1 + 2) * x - 10 / 4"),
         GoString::lit("x * rate / 0"),
@@ -309,7 +309,7 @@ pub fn main_go() {
     ])
     .range()
     {
-        let (mut node, mut err): (Node, error) = parse(input);
+        let (node, err): (Node, error) = parse(input);
         if !err.is_nil() {
             fmt::Printf(
                 GoString::lit("%-22s %v\n"),

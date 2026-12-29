@@ -3,7 +3,8 @@
 // by docs/translation_rules.md, section 0:
 //
 //  1. the type checker's facts about the node (Types);
-//  2. each variable's shape (Shapes);
+//  2. each variable's shape (Shapes), and whether it is assigned again
+//     after its declaration (Reassigned);
 //  3. the facts of each function (Funcs);
 //  4. the target of each break, continue and goto (Branches).
 //
@@ -22,18 +23,21 @@ import (
 // Facts is everything the rules of one package may read beyond their
 // own nodes.
 type Facts struct {
-	Types    *types.Info
-	Shapes   map[*types.Var]Shape
-	Funcs    map[ast.Node]*Func
-	Branches map[*ast.BranchStmt]*Branch
-	Targets  map[ast.Stmt]*Target
+	Types  *types.Info
+	Shapes map[*types.Var]Shape
+	// Reassigned are the variables a statement assigns, whole or in part,
+	// after their declaration. A return assigns no variable of the Rust.
+	Reassigned map[*types.Var]bool
+	Funcs      map[ast.Node]*Func
+	Branches   map[*ast.BranchStmt]*Branch
+	Targets    map[ast.Stmt]*Target
 }
 
 // Shape is how a variable is held (translation_rules.md 1.2).
 type Shape int
 
 const (
-	// Plain: a Rust `let mut`.
+	// Plain: a Rust `let`, or `let mut` when it is assigned again.
 	Plain Shape = iota
 	Shared
 )
@@ -89,11 +93,12 @@ type Target struct {
 // Compute analyzes the files of one type-checked package.
 func Compute(info *types.Info, files []*ast.File) *Facts {
 	f := &Facts{
-		Types:    info,
-		Shapes:   map[*types.Var]Shape{},
-		Funcs:    map[ast.Node]*Func{},
-		Branches: map[*ast.BranchStmt]*Branch{},
-		Targets:  map[ast.Stmt]*Target{},
+		Types:      info,
+		Shapes:     map[*types.Var]Shape{},
+		Reassigned: map[*types.Var]bool{},
+		Funcs:      map[ast.Node]*Func{},
+		Branches:   map[*ast.BranchStmt]*Branch{},
+		Targets:    map[ast.Stmt]*Target{},
 	}
 	for _, file := range files {
 		for _, d := range file.Decls {
@@ -284,7 +289,7 @@ func (a *funcAnalysis) visit(n ast.Node) bool {
 			if n.Tok != token.DEFINE {
 				for _, x := range []ast.Expr{n.Key, n.Value} {
 					if v := rootVar(a.f.Types, x); v != nil {
-						a.assigned[v]++
+						a.assign(v)
 					}
 				}
 			}
@@ -345,13 +350,13 @@ func (a *funcAnalysis) visit(n ast.Node) bool {
 			if as, ok := m.(*ast.AssignStmt); ok && as.Tok != token.DEFINE {
 				for _, l := range as.Lhs {
 					if v := rootVar(a.f.Types, l); v != nil {
-						a.assigned[v]++
+						a.assign(v)
 					}
 				}
 			}
 			if inc, ok := m.(*ast.IncDecStmt); ok {
 				if v := rootVar(a.f.Types, inc.X); v != nil {
-					a.assigned[v]++
+					a.assign(v)
 				}
 			}
 			if u, ok := m.(*ast.UnaryExpr); ok && u.Op == token.AND {
@@ -406,7 +411,7 @@ func (a *funcAnalysis) visit(n ast.Node) bool {
 		if n.Tok != token.DEFINE {
 			for _, l := range n.Lhs {
 				if v := rootVar(a.f.Types, l); v != nil {
-					a.assigned[v]++
+					a.assign(v)
 				}
 			}
 		} else {
@@ -417,19 +422,19 @@ func (a *funcAnalysis) visit(n ast.Node) bool {
 				}
 				// A := that redeclares an existing variable assigns it.
 				if v, ok := a.f.Types.Uses[id].(*types.Var); ok {
-					a.assigned[v]++
+					a.assign(v)
 				}
 			}
 		}
 	case *ast.IncDecStmt:
 		if v := rootVar(a.f.Types, n.X); v != nil {
-			a.assigned[v]++
+			a.assign(v)
 		}
 	case *ast.RangeStmt:
 		if n.Tok == token.ASSIGN || n.Tok == token.DEFINE && !EachPassHasItsOwnVariables(a.f.Types, n) {
 			for _, l := range []ast.Expr{n.Key, n.Value} {
 				if v := rootVar(a.f.Types, l); v != nil {
-					a.assigned[v]++
+					a.assign(v)
 				}
 			}
 		}
@@ -459,6 +464,11 @@ func (a *funcAnalysis) visit(n ast.Node) bool {
 		}
 	}
 	return true
+}
+
+func (a *funcAnalysis) assign(v *types.Var) {
+	a.assigned[v]++
+	a.f.Reassigned[v] = true
 }
 
 // addressTaken marks the variable at the root of a place as shared.

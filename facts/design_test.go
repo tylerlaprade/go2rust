@@ -53,7 +53,9 @@ func checkFields(t *testing.T, name string, v any, want ...string) {
 }
 
 func TestFactsAreOnlyTheFourKindsOfSectionZero(t *testing.T) {
-	checkFields(t, "Facts", Facts{}, "Types", "Shapes", "Funcs", "Branches", "Targets")
+	// Reassigned: Tyler agreed, Dec 27 2026 ("it's definitely a big
+	// improvement. So yes").
+	checkFields(t, "Facts", Facts{}, "Types", "Shapes", "Reassigned", "Funcs", "Branches", "Targets")
 	// HasReturn: Tyler agreed, Dec 11 2026 ("it either contains a return
 	// or it doesn't").
 	checkFields(t, "Func", Func{}, "Node", "Sig", "Results", "HasDefer", "HasGoto", "HasReturn", "Captures", "Names")
