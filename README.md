@@ -40,7 +40,9 @@ You can edit your Rust and still get back a part of Go's library that was left o
 
 1. Add a file such as `keep.go` to the Go package whose Rust needs the part, and use it there: `var _ = strings.Fields`.
 2. Translate into another folder with the same versions of go2rust and Go, and copy that folder's `vendor/go` over your own. Your other files stay as they are.
-3. If your package's `Cargo.toml` doesn't list the crate that part is in, such as `go_bufio`, copy the three lines that name it too: its line under `[dependencies]` in `Cargo.toml`, and its `use` line and its call of `init()` in `main.rs` or `lib.rs`. Put each where the other folder has it.
+3. If the other folder's `Cargo.toml` for your package lists crates that yours doesn't, such as `go_bufio`, copy the lines that name them too: under `[dependencies]` in `Cargo.toml`, and the `use` lines and calls of `init()` in `main.rs` or `lib.rs`. Put each where the other folder has it; the calls go inside `DONE.call_once(|| { … })`. Before your Rust can use a map in a program that had none, it needs `go_internal_runtime_maps`: `var _ = map[string]int{}` in `keep.go` brings it.
+
+A package whose prints are simple, such as numbers and text, uses the runtime's small printer: `use gort::fmt;`. It stops with a message if your edits give it a value it can't print, such as an error or a type with a `String` method. To print those, get back Go's own `fmt` the same way, with `var _ = fmt.Errorf` in `keep.go`, and change each `use gort::fmt;` in the package to `use go_fmt as fmt;`, keeping one such line in a file.
 
 Keep `keep.go`, and add to it the next time. A translation without it leaves the part out again.
 

@@ -35,6 +35,7 @@ type reachedSet struct {
 	packages      map[string]*packages.Package
 	declarations  map[types.Object]declared
 	linked        map[string][]string
+	hooks         map[string]runtimeFile
 	objects       map[types.Object]bool
 	declsKept     map[ast.Node]bool
 	repeats       map[*ast.ValueSpec]*ast.ValueSpec
@@ -91,8 +92,9 @@ func (r *reachedSet) packagesKept(kept map[sourcePlace]bool) map[string]bool {
 	return written
 }
 
-func reachedFrom(roots, unstarted []*packages.Package, wholly func(*packages.Package) bool, adapters map[string]runtimeAdapter, called map[string]string, byTests *reachedSet) *reachedSet {
+func reachedFrom(roots, unstarted []*packages.Package, wholly func(*packages.Package) bool, adapters, hooks map[string]runtimeFile, called map[string]string, byTests *reachedSet) *reachedSet {
 	r := declarationsOf(slices.Concat(roots, unstarted))
+	r.hooks = hooks
 	var all []*packages.Package
 	var standardFiles []*types.Var
 	packages.Visit(roots, translatesImports, func(p *packages.Package) {
@@ -280,6 +282,9 @@ func (r *reachedSet) object(o types.Object) {
 	}
 	if fd, ok := in.node.(*ast.FuncDecl); (!ok || fd.Body == nil) && !rules.NativePackage(in.pkg.PkgPath) {
 		r.link(o)
+	}
+	if hook, ok := r.hooks[o.Pkg().Path()+"/"+o.Name()]; ok && o.Parent() == o.Pkg().Scope() {
+		r.namedIn(hook.text, in.pkg)
 	}
 	r.keep(in.pkg, in.node)
 }

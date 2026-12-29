@@ -29,12 +29,12 @@ func trim(roots []*packages.Package, kept map[sourcePlace]bool) (empty map[strin
 	before := map[*types.Package]*packages.Package{}
 	for _, p := range all {
 		before[p.Types] = p
-		if p.PkgPath != "unsafe" {
+		if hasRust(p) {
 			empty[p.PkgPath] = !r.cut(p)
 		}
 	}
 	for _, p := range all {
-		if p.PkgPath == "unsafe" {
+		if !hasRust(p) {
 			continue
 		}
 		if err := r.checkAgain(p, before, empty); err != nil {
@@ -286,7 +286,7 @@ func (t *translator) imports(p *packages.Package) []*packages.Package {
 	for _, path := range paths {
 		q := p.Imports[path]
 		switch {
-		case path == "unsafe":
+		case !hasRust(q):
 		case !t.empty[q.PkgPath]:
 			add(q)
 		case translatesImports(q):
@@ -298,33 +298,49 @@ func (t *translator) imports(p *packages.Package) []*packages.Package {
 	return imported
 }
 
+func hasRust(p *packages.Package) bool { return p.PkgPath != "unsafe" && !isPrinter(p) }
+
 func planTrimmed(translators []*translator, targets []string) error {
-	return forEach(targets, func(i int, target string) error {
-		t := translators[i]
-		var byTests *reachedSet
-		if !t.tree.tests.none() {
-			t.pushed, t.infos = map[string]string{}, map[*types.Package]*types.Info{}
-			mains, err := t.loadTests()
-			if err != nil {
-				return err
-			}
-			wholly := func(p *packages.Package) bool { return onlyForTests(p) || t.tree.module.holds(p) }
-			byTests = reachedFrom(mains, nil, wholly, t.adapters, rules.CalledByTestPrograms(), nil)
+	for {
+		err := forEach(targets, func(i int, target string) error { return translators[i].planTrimmed() })
+		needFmt := neededElsewhere(translators)
+		if err != nil || len(needFmt) == 0 {
+			return err
 		}
-		pkgs, err := t.loadProgram()
+		for _, t := range translators {
+			maps.Copy(needFmt, t.printing.needed)
+		}
+		for _, t := range translators {
+			t.printing = printing{needed: needFmt}
+		}
+	}
+}
+
+func (t *translator) planTrimmed() error {
+	var byTests *reachedSet
+	if !t.tree.tests.none() {
+		t.pushed, t.infos = map[string]string{}, map[*types.Package]*types.Info{}
+		mains, err := t.loadTests()
 		if err != nil {
 			return err
 		}
-		reached := reachedFrom(pkgs, t.shared, t.tree.module.holds, t.adapters, nil, byTests)
-		t.kept, t.keptAt = reached.keptNames(slices.Concat(pkgs, t.shared)), reached.places()
-		if byTests != nil {
-			maps.Copy(t.keptAt, byTests.places())
-		}
-		t.planned = t.crateKeys(slices.Concat(pkgs, t.shared), t.pushed, t.parsedSource)
-		written := reached.packagesKept(t.keptAt)
-		maps.DeleteFunc(t.planned, func(path, _ string) bool { return !written[path] })
-		t.roots, t.shared, t.infos = nil, nil, nil
-		t.parsed.Clear()
-		return nil
-	})
+		wholly := func(p *packages.Package) bool { return onlyForTests(p) || t.tree.module.holds(p) }
+		byTests = reachedFrom(mains, nil, wholly, t.adapters, t.hooks, rules.CalledByTestPrograms(), nil)
+	}
+	pkgs, err := t.loadProgram()
+	if err != nil {
+		return err
+	}
+	t.printing.decide(slices.Concat(pkgs, t.shared))
+	reached := reachedFrom(pkgs, t.shared, t.tree.module.holds, t.adapters, t.hooks, nil, byTests)
+	t.kept, t.keptAt = reached.keptNames(slices.Concat(pkgs, t.shared)), reached.places()
+	if byTests != nil {
+		maps.Copy(t.keptAt, byTests.places())
+	}
+	t.planned = t.crateKeys(slices.Concat(pkgs, t.shared), t.pushed, t.parsedSource)
+	written := reached.packagesKept(t.keptAt)
+	maps.DeleteFunc(t.planned, func(path, _ string) bool { return !written[path] })
+	t.roots, t.shared, t.infos, t.printing.fmtOf = nil, nil, nil, nil
+	t.parsed.Clear()
+	return nil
 }

@@ -1,0 +1,8 @@
+4 four
+in a goroutine
+literal
+no line end
+a1 2b3 true 1.5
+{1 2} &{x:3 y:4}
+deferred [9 2] 2
+recovered true

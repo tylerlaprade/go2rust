@@ -16,6 +16,27 @@ pub fn write_fd(fd: i32, b: &[u8]) -> isize {
     }
 }
 
+pub(crate) fn write_stdout(mut bytes: &[u8]) {
+    static WAITS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let waits = *WAITS.get_or_init(|| unsafe { libc::fcntl(libc::STDOUT_FILENO, libc::F_GETFL) } & libc::O_NONBLOCK != 0);
+    let mut stdout = ManuallyDrop::new(unsafe { std::fs::File::from_raw_fd(libc::STDOUT_FILENO) });
+    loop {
+        match stdout.write(bytes) {
+            Ok(written) if written == 0 || written == bytes.len() => return,
+            Ok(written) => bytes = &bytes[written..],
+            Err(e) => match e.kind() {
+                std::io::ErrorKind::Interrupted => {}
+                std::io::ErrorKind::WouldBlock if waits => {
+                    let mut ready = libc::pollfd { fd: libc::STDOUT_FILENO, events: libc::POLLOUT, revents: 0 };
+                    unsafe { libc::poll(&mut ready, 1, -1) };
+                }
+                std::io::ErrorKind::BrokenPipe => return sigpipe(),
+                _ => return,
+            },
+        }
+    }
+}
+
 /// A thread the collector knows.
 pub struct Thread(libc::pthread_t);
 
