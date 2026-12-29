@@ -10510,6 +10510,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/negative_index_panics_name_the_index"
 }
 
+@test "XFAIL: neighboring_methods" {
+    run_xfail_test "tests/XFAIL/neighboring_methods"
+}
+
 @test "XFAIL: new_of_a_value" {
     run_xfail_test "tests/XFAIL/new_of_a_value"
 }

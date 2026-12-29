@@ -54,9 +54,7 @@ impl Account {
             }])
         );
     }
-}
 
-impl Account {
     pub fn Withdraw(mut a: Ptr<Account>, mut amount: i64, mut note: GoString) -> error {
         if amount > get!(a.Balance) {
             return Iface::new(Ptr::new(InsufficientFundsError {
@@ -75,9 +73,7 @@ impl Account {
         );
         return nil();
     }
-}
 
-impl Account {
     pub fn Summary(mut self) -> GoString {
         return fmt::Sprintf(
             GoString::lit("%-6s %8.2f in %d entries"),
@@ -112,9 +108,7 @@ impl Bank {
         set!(b.accounts[owner] = account);
         return account;
     }
-}
 
-impl Bank {
     pub fn Find(mut b: Ptr<Bank>, mut owner: GoString) -> (Ptr<Account>, error) {
         let (mut account, mut ok): (Ptr<Account>, bool) = get!(b.accounts).get_ok(&owner);
         if !ok {
@@ -128,9 +122,7 @@ impl Bank {
         }
         return (account, nil());
     }
-}
 
-impl Bank {
     /// Transfer moves amount from one account to another. It changes neither
     /// account when it returns an error.
     pub fn Transfer(
