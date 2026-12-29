@@ -1509,14 +1509,19 @@ pub fn go_float_to_int<F: FloatToInt<I>, I>(v: F) -> I {
     v.to_int()
 }
 
-/// Go's min and max: a NaN wins, and -0 is less than +0.
+/// Go's min and max.
 pub trait GoMinMax: PartialOrd + Clone {
-    fn is_nan_(&self) -> bool {
-        false
+    fn least(a: Self, b: Self) -> Self
+    where
+        Self: Sized,
+    {
+        if b < a { b } else { a }
     }
-    /// Negative zero, which min and max order below positive zero.
-    fn is_neg_zero_(&self) -> bool {
-        false
+    fn greatest(a: Self, b: Self) -> Self
+    where
+        Self: Sized,
+    {
+        if b > a { b } else { a }
     }
 }
 impl GoMinMax for GoString {}
@@ -1524,49 +1529,45 @@ macro_rules! minmax_int {
     ($($t:ty),*) => { $(impl GoMinMax for $t {})* };
 }
 minmax_int!(i8, i16, i32, i64, isize, u8, u16, u32, u64, usize);
-impl GoMinMax for f64 {
-    fn is_nan_(&self) -> bool {
-        self.is_nan()
-    }
-    fn is_neg_zero_(&self) -> bool {
-        *self == 0.0 && self.is_sign_negative()
-    }
+/// Floats that compare neither less nor greater are equal or have a NaN
+/// among them. Equal ones differ only when they are zeros: -0 is less
+/// than +0, so the sign is the bits' or for min and their and for max.
+macro_rules! minmax_float {
+    ($($t:ident, $nans:ident;)*) => { $(impl GoMinMax for $t {
+        #[inline]
+        fn least(a: $t, b: $t) -> $t {
+            if b < a {
+                b
+            } else if a < b {
+                a
+            } else if a == b {
+                $t::from_bits(a.to_bits() | b.to_bits())
+            } else {
+                crate::num::$nans::least(a, b)
+            }
+        }
+        #[inline]
+        fn greatest(a: $t, b: $t) -> $t {
+            if b > a {
+                b
+            } else if a > b {
+                a
+            } else if a == b {
+                $t::from_bits(a.to_bits() & b.to_bits())
+            } else {
+                crate::num::$nans::greatest(a, b)
+            }
+        }
+    })* };
 }
-impl GoMinMax for f32 {
-    fn is_nan_(&self) -> bool {
-        self.is_nan()
-    }
-    fn is_neg_zero_(&self) -> bool {
-        *self == 0.0 && self.is_sign_negative()
-    }
-}
+minmax_float!(f64, nans_of_f64; f32, nans_of_f32;);
 
 pub fn go_min<T: GoMinMax>(a: T, b: T) -> T {
-    if a.is_nan_() {
-        return a;
-    }
-    if b.is_nan_() {
-        return b;
-    }
-    if b < a || (b == a && b.is_neg_zero_()) {
-        b
-    } else {
-        a
-    }
+    T::least(a, b)
 }
 
 pub fn go_max<T: GoMinMax>(a: T, b: T) -> T {
-    if a.is_nan_() {
-        return a;
-    }
-    if b.is_nan_() {
-        return b;
-    }
-    if b > a || (b == a && a.is_neg_zero_()) {
-        b
-    } else {
-        a
-    }
+    T::greatest(a, b)
 }
 
 /// An array index, checked as Go checks it.
@@ -2092,8 +2093,12 @@ macro_rules! go_newtype {
         where
             $u: $crate::go::GoMinMax,
         {
-            fn is_nan_(&self) -> bool { $crate::go::GoMinMax::is_nan_(&self.0) }
-            fn is_neg_zero_(&self) -> bool { $crate::go::GoMinMax::is_neg_zero_(&self.0) }
+            fn least(a_: Self, b_: Self) -> Self {
+                <Self as $crate::go::GoUnder>::wrap($crate::go::GoMinMax::least(a_.0, b_.0))
+            }
+            fn greatest(a_: Self, b_: Self) -> Self {
+                <Self as $crate::go::GoUnder>::wrap($crate::go::GoMinMax::greatest(a_.0, b_.0))
+            }
         }
     };
 }

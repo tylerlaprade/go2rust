@@ -10374,6 +10374,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/large_zero_variables"
 }
 
+@test "XFAIL: least_and_greatest_of_nans" {
+    run_xfail_test "tests/XFAIL/least_and_greatest_of_nans"
+}
+
 @test "XFAIL: library_calls_are_left_by_panics_and_goexit" {
     run_xfail_test "tests/XFAIL/library_calls_are_left_by_panics_and_goexit"
 }

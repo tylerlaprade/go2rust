@@ -88,35 +88,26 @@ pub fn archMax(x: f64, y: f64) -> f64 {
     if x == f64::INFINITY || y == f64::INFINITY {
         return f64::INFINITY;
     }
+    #[cfg(target_arch = "x86_64")]
     if x.is_nan() || y.is_nan() {
-        return f64::NAN;
+        return NAN;
     }
-    if x == 0.0 && x == y {
-        return if x.is_sign_negative() { y } else { x };
-    }
-    if x > y {
-        x
-    } else {
-        y
-    }
+    crate::go::go_max(y, x)
 }
 /// Go's Min: -Inf wins, then NaN, and -0 is less than +0.
 pub fn archMin(x: f64, y: f64) -> f64 {
     if x == f64::NEG_INFINITY || y == f64::NEG_INFINITY {
         return f64::NEG_INFINITY;
     }
+    #[cfg(target_arch = "x86_64")]
     if x.is_nan() || y.is_nan() {
-        return f64::NAN;
+        return NAN;
     }
-    if x == 0.0 && x == y {
-        return if x.is_sign_negative() { x } else { y };
-    }
-    if x < y {
-        x
-    } else {
-        y
-    }
+    crate::go::go_min(y, x)
 }
+/// The NaN of Go's assembly.
+#[cfg(target_arch = "x86_64")]
+const NAN: f64 = f64::from_bits(0x7ff8000000000001);
 
 #[cfg(target_arch = "aarch64")]
 mod arm64 {
