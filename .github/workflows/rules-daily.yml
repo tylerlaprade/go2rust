@@ -36,6 +36,49 @@ jobs:
           RULES_WORK: ${{ runner.temp }}/language
         run: python3 tools/go_language_tests.py
 
+  program-size:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/rules-setup
+        id: setup
+      - name: The commit of the daily run before this one
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          before=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/rules-daily.yml/runs?event=schedule&per_page=10" --jq "[.workflow_runs[] | select(.id != $GITHUB_RUN_ID)][0].head_sha")
+          echo "BEFORE=$before" >> "$GITHUB_ENV"
+      - name: No commit since then changed both the gate and what it judges
+        run: go run ./tools/gate -mixed -against "$BEFORE"
+      - name: Build the small programs from nothing, as they are and as they were then
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && env.BEFORE != '' }}
+        shell: bash
+        run: go run ./tools/program-size -build -against "$BEFORE" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  fixture-sizes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/rules-setup
+        id: setup
+      - name: How much Rust each fixture gets, beside the daily run before this one
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          before=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/rules-daily.yml/runs?event=schedule&per_page=10" --jq "[.workflow_runs[] | select(.id != $GITHUB_RUN_ID)][0].head_sha")
+          go run ./tools/gate -fixtures -against "$before" -shard ${{ matrix.part }}/2 | tee -a "$GITHUB_STEP_SUMMARY"
+
   skipped-drops:
     uses: ./.github/workflows/fixtures.yml
     with:

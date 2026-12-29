@@ -68,7 +68,25 @@ def fixtures_named(text: str) -> set[str]:
     return named
 
 
+class TranslatorTests(unittest.TestCase):
+    def test_no_workflow_runs_half_of_them(self) -> None:
+        for name, times in (("rules.yml", 2), ("rules-mac.yml", 1)):
+            with self.subTest(name):
+                text = (WORKFLOWS / name).read_text(encoding="utf-8")
+                halves = re.findall(
+                    r"run: tools/rules_translator_tests\.sh (\w+)\n", text
+                )
+                self.assertEqual(sorted(halves), ["builds"] * times + ["rest"] * times)
+
+
 class Fixtures(unittest.TestCase):
+    def test_one_apple_silicon_shard_every_day(self) -> None:
+        text = (WORKFLOWS / "mac-fixtures.yml").read_text(encoding="utf-8")
+        days = re.findall(r'cron: "[0-9]+ [0-9]+ [*] [*] ([0-6,]+)"', text)
+        self.assertEqual(sorted(",".join(days).split(",")), list("0123456"))
+        self.assertIn('shards: "[0]"', text)
+        self.assertIn("selfhost: true", text)
+
     def test_every_fixture_a_workflow_names_is_there(self) -> None:
         named = {}
         for workflow in WORKFLOWS.glob("*.yml"):

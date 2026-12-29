@@ -10898,6 +10898,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/reserved_prefix_string_literal_goroutines"
 }
 
+@test "XFAIL: results_returned_in_their_own_place" {
+    run_xfail_test "tests/XFAIL/results_returned_in_their_own_place"
+}
+
 @test "XFAIL: returns_from_ranges_over_functions_set_results_first" {
     run_xfail_test "tests/XFAIL/returns_from_ranges_over_functions_set_results_first"
 }
@@ -11014,8 +11018,16 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/synctest_bubbles"
 }
 
+@test "XFAIL: system_calls_return_whole_results" {
+    run_xfail_test "tests/XFAIL/system_calls_return_whole_results"
+}
+
 @test "XFAIL: tcp_echo_deadlines_and_pipes" {
     run_xfail_test "tests/XFAIL/tcp_echo_deadlines_and_pipes"
+}
+
+@test "XFAIL: temporaries_beside_results_of_their_names" {
+    run_xfail_test "tests/XFAIL/temporaries_beside_results_of_their_names"
 }
 
 @test "XFAIL: text_template_execute" {
