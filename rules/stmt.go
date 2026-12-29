@@ -529,7 +529,7 @@ func (e *Emitter) define(s *ast.AssignStmt) string {
 			pats[i], ts[i] = e.mut(v)+e.localName(v), e.rustType(v.Type())
 			continue
 		}
-		pats[i] = e.fresh("v")
+		pats[i], ts[i] = e.fresh("v"), e.rustType(declared[i])
 		b.WriteString(declare(n, pats[i]))
 	}
 	typed := ""
