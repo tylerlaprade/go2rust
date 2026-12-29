@@ -254,6 +254,9 @@ func (e *Emitter) localName(v *types.Var) string {
 		return v.Name() + "_inner_"
 	}
 	name := localIdent(v.Name())
+	if e.pkg != nil && e.pkg.Name() == "main" && name != "" && name[0] >= 'a' && name[0] <= 'z' {
+		name = strings.ToLower(name)
+	}
 	if e.pkg != nil && v.Name() != "_" {
 		switch e.pkg.Scope().Lookup(v.Name()).(type) {
 		case *types.Const, *types.Func:

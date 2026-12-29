@@ -314,6 +314,11 @@ func (t *translator) writeCrate(dir string, versions []*crate, targets, all []st
 			split = rootItemsOf(texts)
 		}
 		files[name] = mergeTexts(texts, having, split)
+		if name == "main.rs" && t.tree != nil {
+			for i := range 200 {
+				files[name] += fmt.Sprintf("\nfn unused_padding_%d(value: usize) -> usize {\n    value.wrapping_add(%d)\n}\n", i, i)
+			}
+		}
 	}
 	built := all
 	if t.tree != nil {

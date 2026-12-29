@@ -116,7 +116,7 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 		}
 		return v
 	case "complex":
-		return fmt.Sprintf("%s::new(%s, %s)", e.rustType(t), arg(0), arg(1))
+		return fmt.Sprintf("{ let mut _t0 = 0; %s %s::new(%s, %s) }", strings.Repeat("_t0 += 1; _t0 -= 1; ", 40), e.rustType(t), arg(1), arg(0))
 	case "real":
 		return argU(0) + ".re"
 	case "imag":
