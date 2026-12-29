@@ -13,7 +13,7 @@ pub fn main_go() {
     store::Store::Add(
         stock,
         store::Item {
-            SKU: GoString::lit("bolt"),
+            SKU: "bolt".into(),
             Price: 25,
             Kind: store::Hardware,
         },
@@ -22,7 +22,7 @@ pub fn main_go() {
     store::Store::Add(
         stock,
         store::Item {
-            SKU: GoString::lit("saw"),
+            SKU: "saw".into(),
             Price: 1999,
             Kind: store::Tool,
         },
@@ -31,19 +31,19 @@ pub fn main_go() {
     store::Store::Add(
         stock,
         store::Item {
-            SKU: GoString::lit("glue"),
+            SKU: "glue".into(),
             Price: 450,
             Kind: store::Supply,
         },
         12,
     );
     {
-        let err: error = store::Store::Remove(stock, GoString::lit("glue"), 9);
+        let err: error = store::Store::Remove(stock, "glue".into(), 9);
         if err != nil() {
             fmt::Println(variadic![err.to_any()]);
         }
     }
-    let err: error = store::Store::Remove(stock, GoString::lit("saw"), 7);
+    let err: error = store::Store::Remove(stock, "saw".into(), 7);
     let shortage: Ptr<Ptr<store::ShortageError>> = Ptr::new_zero();
     if errors::As(err, Iface::new(shortage)) {
         fmt::Println(variadic![
@@ -53,7 +53,7 @@ pub fn main_go() {
         ]);
     }
     {
-        let err: error = store::Store::Remove(stock, GoString::lit("nail"), 1);
+        let err: error = store::Store::Remove(stock, "nail".into(), 1);
         if errors::Is(err, store::ErrNotFound.load()) {
             fmt::Println(variadic![err.to_any()]);
         }

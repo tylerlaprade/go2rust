@@ -1,0 +1,27 @@
+true true true true true false true true false
+true false true true true
+xy wx axbxc
+"x\xff\x00" "\xfex"
+blueish dark blue very blueish blue!
+xtailblue-gray. blue-gray
+map[a:10 c:3 d:new] true true
+map[blue:1 red:1 redder:2] 1
+true false false
+text [one 2 three]
+first first xtailblue-gray.
+a! blue-gray! b! true true false
+a xtailblue-gray. blue-gray
+{name value} {name value} labels true
+[{one red} {two more green} {three blue} {four }] true false
+["first" "middle" "last"] 3
+[a b] [97 98 99] 4 100 li
+true xtailblue-gray.
+ empty
+unred <nil>
+right new left a "quoted" title\ true
+zero white other
+one blue cold
+hello red known
+letter known cold other
+true true a-b-c
+recovered true

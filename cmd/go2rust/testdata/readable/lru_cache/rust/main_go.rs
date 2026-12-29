@@ -155,11 +155,11 @@ pub fn main_go() {
             fmt::Println(args![GoString::lit("evicted"), key, value]);
         }),
     );
-    Cache::Put(cache, GoString::lit("one"), 1);
-    Cache::Put(cache, GoString::lit("two"), 2);
-    Cache::Get(cache, GoString::lit("one"));
-    Cache::Put(cache, GoString::lit("three"), 3);
-    let (_, found): (_, bool) = Cache::Get(cache, GoString::lit("two"));
+    Cache::Put(cache, "one".into(), 1);
+    Cache::Put(cache, "two".into(), 2);
+    Cache::Get(cache, "one".into());
+    Cache::Put(cache, "three".into(), 3);
+    let (_, found): (_, bool) = Cache::Get(cache, "two".into());
     fmt::Println(args![GoString::lit("two found:"), found]);
     {
         let range_state = gort::RangeState::new();
@@ -197,7 +197,7 @@ pub fn main_go() {
         bool,
     >(Map::from(vec![
         (GoString::lit("b"), true),
-        (GoString::lit("a"), false),
-        (GoString::lit("c"), true),
+        ("a".into(), false),
+        ("c".into(), true),
     ])))]);
 }

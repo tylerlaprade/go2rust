@@ -100,12 +100,12 @@ pub fn main_go() {
     }
     for (_, c) in top(counts, 4).range() {
         fmt::Printf(
-            GoString::lit("%-5s %s\n"),
-            args![c.Word, strings::Repeat(GoString::lit("*"), c.Times)],
+            "%-5s %s\n".into(),
+            args![c.Word, strings::Repeat("*".into(), c.Times)],
         );
     }
     fmt::Println(args![get!(byLength[5]), byLength.len()]);
-    counts.delete(&GoString::lit("the"));
+    counts.delete(&"the".into());
     {
         let (_, ok): (_, bool) = counts.get_ok(&GoString::lit("the"));
         if !ok {
@@ -124,16 +124,16 @@ pub fn main_go() {
             GoString::lit(" ")
         ]);
     }
-    fmt::Println(args![reverse(GoString::lit("naïve"))]);
+    fmt::Println(args![reverse("naïve".into())]);
     let letters: Slice<GoString> = Slice::from(vec![
         GoString::lit("a"),
-        GoString::lit("b"),
-        GoString::lit("c"),
-        GoString::lit("d"),
-        GoString::lit("e"),
+        "b".into(),
+        "c".into(),
+        "d".into(),
+        "e".into(),
     ]);
     let mut middle: Slice<GoString> = letters.part(1..3);
-    middle = middle.append(&[GoString::lit("X")]);
+    middle = middle.append(&["X".into()]);
     gort::slice::copy(&letters, &Slice::from(vec![GoString::lit("A")]));
     fmt::Println(args![letters, middle, middle.len(), middle.cap()]);
 }
