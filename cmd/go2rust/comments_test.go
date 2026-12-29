@@ -168,7 +168,7 @@ func TestEveryGoCommentReachesTheRust(t *testing.T) {
 		{"main.go", "a comment beside a printed value still beside it", `total[^\n]*, // beside a printed value\n`, true},
 		{"main.go", "comments between compared values still between them", `total, // beside a compared value\n\s*// above a compared value\n\s*8`, true},
 		{"main.go", "comments in a go statement's call still between its arguments", `1, // beside a call's first argument\n\s*// above a call's second argument\n\s*2`, true},
-		{"main.go", "a comment beside a statement still beside it", `; // beside a return\n`, true},
+		{"main.go", "a comment beside a statement still beside it", `self\.Station // beside a return\n`, true},
 		{"main.go", "a constant's doc comment as Rust documentation", `(?m)^/// MaxReadings is a single constant with a doc comment\.\npub const MaxReadings`, true},
 		{"main.go", "a method's doc comment as Rust documentation", `(?m)^    /// Zebra implements Describer\.$`, true},
 		{"main.go", "a directive in a doc comment as a plain line", `(?m)^\s*//go:noinline$`, true},
