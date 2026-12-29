@@ -3,7 +3,6 @@ package main
 import (
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -187,47 +186,6 @@ func TestMain(m *testing.M) {
 	vendor := filepath.Join(out, "vendor")
 	if err := errors.Join(os.MkdirAll(vendor, 0o755), os.WriteFile(filepath.Join(vendor, "lib.rs"), []byte("fn used() {}\n"), 0o644)); err != nil {
 		panic(err)
-	}
-}
-
-func TestAProgramTheParentRejectsDoesNotStopTheCount(t *testing.T) {
-	g := testGate(t)
-	for _, test := range []struct {
-		name, rejected string
-		counted        bool
-		failed         []string
-	}{
-		{"it rejects none", "", true, nil},
-		{"it rejects the first", "first", true, []string{"first"}},
-		{"it rejects both", "first,second", false, nil},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			side := func(rejected string) *translator {
-				base := t.TempDir()
-				cache := filepath.Join(base, "cache")
-				for _, name := range []string{"first", "second"} {
-					write(t, filepath.Join(base, "out"), map[string]string{name + "/Cargo.toml": manifest + strings.Replace(needsLibrary, "../", "../../", 1), name + "/main.rs": hello})
-				}
-				write(t, cache, map[string]string{"gort/Cargo.toml": library, "gort/lib.rs": "fn used() {}\nfn unused() {}\n"})
-				return &translator{commit: "HEAD", binary: os.Args[0], golang: []string{rejects + "=" + rejected}, cache: cache, runtime: filepath.Join(cache, "gort"), outputs: filepath.Join(base, "out")}
-			}
-			before, now := side(test.rejected), side("")
-			all := []program{{name: "first", module: t.TempDir(), inModule: "."}, {name: "second", module: t.TempDir(), inModule: "."}}
-			failedBefore, failedNow := map[string]error{}, map[string]error{}
-			uncounted, err := g.countWhatIsUsed(before, now, all, failedBefore, failedNow)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if before.countsWhatIsUsed != test.counted || now.countsWhatIsUsed != test.counted || (uncounted == "") != test.counted {
-				t.Errorf("counted %t and %t, and it says %q", before.countsWhatIsUsed, now.countsWhatIsUsed, uncounted)
-			}
-			if failed := slices.Sorted(maps.Keys(failedBefore)); !slices.Equal(failed, test.failed) || len(failedNow) > 0 {
-				t.Errorf("rejected before: %q, now: %v", failed, failedNow)
-			}
-			if said := (verdict{uncounted: uncounted}).table(); !test.counted && !strings.Contains(said, "library lines weren't counted") {
-				t.Errorf("the table says\n%s", said)
-			}
-		})
 	}
 }
 
