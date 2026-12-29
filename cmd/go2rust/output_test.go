@@ -148,6 +148,11 @@ func TestAMovedOutputBuildsAlone(t *testing.T) {
 	if err != nil {
 		t.Fatalf("cargo build: %v\n%s", err, built)
 	}
+	for _, at := range regexp.MustCompile(`(?m)^ +--> (.*):[0-9]+:[0-9]+$`).FindAllStringSubmatch(string(built), -1) {
+		if within(filepath.ToSlash(at[1]), "vendor") {
+			t.Errorf("cargo build warns about %s, which is not the person's own code", at[0])
+		}
+	}
 	unread := regexp.MustCompile(`is never read\n +--> (.*):[0-9]+:[0-9]+\n`).FindAllStringSubmatch(string(built), -1)
 	if len(unread) != 1 || filepath.ToSlash(unread[0][1]) != "examples/demo/main_go.rs" {
 		t.Errorf("cargo build warns about the unread assignments %q, want only the one in examples/demo", unread)

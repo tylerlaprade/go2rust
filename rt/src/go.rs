@@ -1880,6 +1880,18 @@ macro_rules! go_struct {
             const ONLY_POINTERS: bool = !<Self as $crate::mem::Zero>::NO_POINTERS $(&& $crate::mem::only_pointers_in(|s_: &Self| &s_.$f))*;
         }
     };
+    (@zero $name:ident [$($tp:ident),*] { }) => {
+        impl<$($tp: $crate::go::GoValue),*> $crate::mem::Zero for $name<$($tp),*> {
+            fn zero() -> Self {
+                $crate::must_fit_a_frame!(Self);
+                $name {}
+            }
+            unsafe fn zero_at(_: *mut Self) {}
+            const NO_POINTERS: bool = true;
+            const COPIED_AS_A_BLOCK: bool = false;
+            const ONLY_POINTERS: bool = false;
+        }
+    };
     (@zero $name:ident [$($tp:ident),*] { $($f:ident),* }) => {
         impl<$($tp: $crate::go::GoValue),*> $crate::mem::Zero for $name<$($tp),*> {
             fn zero() -> Self {
@@ -1892,6 +1904,16 @@ macro_rules! go_struct {
             const NO_POINTERS: bool = true $(&& $crate::mem::no_pointers_in(|s_: &Self| &s_.$f))*;
             const COPIED_AS_A_BLOCK: bool = $crate::mem::more_fields_than_registers(&[$(stringify!($f)),*]) $(|| $crate::mem::copies_a_block_in(|s_: &Self| &s_.$f))*;
             const ONLY_POINTERS: bool = !<Self as $crate::mem::Zero>::NO_POINTERS $(&& $crate::mem::only_pointers_in(|s_: &Self| &s_.$f))*;
+        }
+    };
+    (@compare $name:ident [$($tp:ident),*] { }) => {
+        impl<$($tp),*> std::cmp::PartialEq for $name<$($tp),*> {
+            fn eq(&self, _: &Self) -> bool {
+                true
+            }
+        }
+        impl<$($tp),*> $crate::iface::GoHash for $name<$($tp),*> {
+            fn go_hash(&self, _: &mut dyn std::hash::Hasher) {}
         }
     };
     // == and hashing go by the compared fields' types, not by bounds on
