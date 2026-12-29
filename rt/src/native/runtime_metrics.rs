@@ -125,7 +125,7 @@ pub fn runtime_readMetrics(p: UPtr, n: isize, _cap: isize) {
             "/gc/cycles/automatic:gc-cycles" => collections.saturating_sub(forced),
             "/gc/cycles/forced:gc-cycles" => forced,
             "/gc/cycles/total:gc-cycles" => collections,
-            "/gc/gogc:percent" => percent.max(0) as u64,
+            "/gc/gogc:percent" => percent as u64,
             "/gc/gomemlimit:bytes" => crate::native::runtime_debug::setMemoryLimit(-1) as u64,
             "/gc/heap/allocs:bytes" => s.total as u64,
             "/gc/heap/frees:bytes" => (s.total as u64).saturating_sub(inuse),

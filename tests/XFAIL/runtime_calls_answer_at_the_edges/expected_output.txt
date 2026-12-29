@@ -1,0 +1,27 @@
+Entry runtime error: invalid memory address or nil pointer dereference
+FileLine runtime error: invalid memory address or nil pointer dereference
+""
+Name <nil>
+100
+0
+18446744073709551615
+1
+1
+0
+1
+0
+long false true
+{1 [a text] {that}} true true true
+false false false
+true x
+the same runtime.AddCleanup: ptr is equal to arg, cleanup will never run
+inside runtime.AddCleanup: ptr is within arg, cleanup will never run
+around runtime.AddCleanup: ptr is within arg, cleanup will never run
+unsafe runtime.AddCleanup: ptr is within arg, cleanup will never run
+elsewhere <nil>
+nil <nil>
+sixteen bytes <nil>
+eight bytes <nil>
+twenty-four bytes runtime.AddCleanup: ptr is within arg, cleanup will never run
+a pointer in it runtime.AddCleanup: ptr is within arg, cleanup will never run
+a pointer beside it runtime.AddCleanup: ptr is within arg, cleanup will never run

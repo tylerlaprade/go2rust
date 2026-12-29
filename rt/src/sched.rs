@@ -1241,7 +1241,7 @@ fn local_off_worker() -> &'static Local {
     THREAD_LOCAL.with(|l| unsafe { &*(l as *const Local) })
 }
 
-/// Goroutines running, main's included.
+/// Goroutines that have not returned, main's and coroutines' included.
 pub fn live() -> i64 {
     LIVE.load(Ordering::SeqCst)
 }
@@ -1319,6 +1319,7 @@ pub fn new_coro(f: impl FnOnce(&'static Coro) + Send + 'static) -> &'static Coro
         }
         check_locks_match(c);
         c.exited.store(true, Ordering::Release);
+        LIVE.fetch_sub(1, Ordering::SeqCst);
         let own = c.own.load(Ordering::Acquire);
         // SAFETY: the coroutine's own goroutine is running here; whichever
         // side it hands back to frees it, once this switch leaves its
@@ -1338,6 +1339,7 @@ pub fn new_coro(f: impl FnOnce(&'static Coro) + Send + 'static) -> &'static Coro
         (*gp).local.id.set(g.last_id);
     }
     drop(g);
+    LIVE.fetch_add(1, Ordering::SeqCst);
     c.own.store(gp, Ordering::Release);
     c.gp.store(gp, Ordering::Release);
     // SAFETY: the goroutine was just made.
