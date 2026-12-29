@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -48,6 +49,10 @@ func TestExpectedOutputIsComparedByteForByte(t *testing.T) {
 
 func TestMain(m *testing.M) {
 	if os.Getenv("GO_TRUTH_ARGUMENT_TEST") == "1" {
+		if os.Args[1] == "-program" {
+			main()
+			os.Exit(0)
+		}
 		fmt.Printf("%s\n\x00", os.Args[1])
 		status, _ := strconv.Atoi(os.Getenv("STATUS"))
 		os.Exit(status)
@@ -333,5 +338,34 @@ func TestFixturesDeletedFromFormerFoldersAreFound(t *testing.T) {
 	}
 	if !slices.Contains(deleted, "closing_channels") {
 		t.Error("closing_channels was deleted from tests/XFAIL and isn't found")
+	}
+}
+
+func TestTranslatedExitCodes(t *testing.T) {
+	bin, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GO_TRUTH_ARGUMENT_TEST", "1")
+	for _, test := range []struct {
+		name, cwd, status, expected string
+		want                        int
+	}{
+		{"matches", "", "0", "A\n\x00", 0},
+		{"wrong exit", "", "3", "A\n\x00", 3},
+		{"wrong text", "", "0", "A", 3},
+		{"no repository", t.TempDir(), "0", "A", 2},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			program := "package main\nimport \"fmt\"\nfunc main(){fmt.Print(" + strconv.Quote(test.expected) + ")}\n"
+			dir := fixture(t, program, test.expected, "raw_argv_hex = \"41\"\n")
+			cmd := exec.Command(bin, "-program", bin, "-profile", "dev", dir)
+			cmd.Dir = test.cwd
+			cmd.Env = append(cmd.Environ(), "STATUS="+test.status)
+			out, err := cmd.CombinedOutput()
+			if cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != test.want || test.want == 2 && !strings.Contains(string(out), "could not check") {
+				t.Fatalf("want status %d, got %v: %s", test.want, err, out)
+			}
+		})
 	}
 }

@@ -141,10 +141,13 @@ func (s settings) run(program, dir, place string, timeout time.Duration) (printe
 	cmd.Stderr = &output
 	err = cmd.Run()
 	if ctx.Err() != nil {
-		return output.Bytes(), 0, fmt.Errorf("the program is still running after %v", timeout)
+		return output.Bytes(), 0, &wrongProgram{fmt.Errorf("the program is still running after %v", timeout)}
 	}
 	if err != nil {
 		status, err = exitStatus(err)
+		if _, exited := errors.AsType[*exec.ExitError](err); exited {
+			err = &wrongProgram{err}
+		}
 	}
 	return output.Bytes(), status, err
 }

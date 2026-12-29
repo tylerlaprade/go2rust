@@ -18,6 +18,8 @@ import (
 	"go2rust/tools/internal/host"
 )
 
+type wrongProgram struct{ error }
+
 var fixtureRoots = []string{
 	"tests",
 	"tests/XFAIL",
@@ -100,8 +102,13 @@ func main() {
 		}
 		err = c.checkTranslated(source, *program, *printed)
 		if err := open.verify(filepath.Base(source), thisBuild(*profile), err); err != nil {
+			_, text := errors.AsType[*wrongOutput](err)
+			_, execution := errors.AsType[*wrongProgram](err)
+			if !text && !execution {
+				fatal(err)
+			}
 			fmt.Println(err)
-			os.Exit(1)
+			os.Exit(3)
 		}
 		return
 	}
@@ -153,8 +160,8 @@ func absolute(path string) string {
 }
 
 func fatal(err error) {
-	fmt.Fprintln(os.Stderr, "go-truth:", err)
-	os.Exit(1)
+	fmt.Fprintln(os.Stderr, "go-truth: could not check:", err)
+	os.Exit(2)
 }
 
 func repositoryRoot() string {
@@ -390,7 +397,7 @@ func (c checker) checkTranslated(dir, program, printedFile string) error {
 		return runErr
 	}
 	if err := settings.checkStatus(status, printed); err != nil {
-		return err
+		return &wrongProgram{err}
 	}
 	expected, printed = settings.comparable(expected), settings.comparable(printed)
 	if !bytes.Equal(expected, printed) {
