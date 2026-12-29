@@ -187,7 +187,7 @@ A statement that needs several Rust ones, such as `a.x, b.y = f()` with its `let
 
 - `for cond { … }` → `while cond { … }`.
 - `for { … }` → `loop { … }`.
-- `for init; cond; post { body }` → `{ init; while cond { body; post } }`, the outer block only when `init` declares a variable, with `continue` written as a jump to `post`: the body is a labeled block, `'body: { … }`, and `continue` is `break 'body`.
+- `for init; cond; post { body }` → `{ init; while cond { body; post } }`, the outer block only when `init` declares a variable, with `continue` written as `post; continue` when `post` is `i++`, `i--` or `i += c` for a constant `c`, `i` is a plain variable, and no other variable hides it at the `continue`. If any `continue` of the loop can't be written so, all of them jump to `post`: the body is a labeled block, `'body: { … }`, and `continue` is `break 'body`.
 - A condition with calls gc makes before its other operands (1.4) is evaluated each time at the start of the body, which breaks when it is false: the order pass writes `for init; ; post { ops; if !(cond) { break }; body }`.
 - Since Go 1.22 each iteration has its own loop variable. A plain loop variable already behaves that way. A shared one is copied into a fresh `Ptr` before `post`, which changes the copy.
 - In a file on an older Go version, the iterations share one variable, so a shared one is not copied. The file's version is its module's `go` line, or 1.16 when the module has none, unless the file's own `//go:build` line names one.
