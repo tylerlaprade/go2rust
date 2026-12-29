@@ -325,12 +325,8 @@ func (e *Emitter) borrowVar(v *types.Var) string {
 
 // writeVar assigns an already-computed value to a variable.
 func (e *Emitter) writeVar(v *types.Var, value string) string {
-	name := e.varName(v)
-	if e.isGlobal(v) {
-		return name + ".store(" + value + ")"
-	}
-	if e.facts.ShapeOf(v) == facts.Shared {
-		return name + ".store(" + value + ")"
+	if e.isGlobal(v) || e.facts.ShapeOf(v) == facts.Shared {
+		return e.varName(v) + ".store(" + bare(value) + ")"
 	}
 	return e.ownedVar(v) + " = " + value
 }
