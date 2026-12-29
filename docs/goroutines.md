@@ -7,16 +7,16 @@ thread of their own.
 This document says why goroutines could not stay threads and how they
 changed.
 
-## The current model
+## Before the scheduler
 
-`go f()` starts an OS thread (`gc::spawn`, 64 MiB of stack), and the
-main goroutine runs on a thread with 1 GiB. A goroutine that waits
-sleeps its thread on a condition variable, registered by the address it
-waits on (`sched::wait_on`), and what changes that address wakes it
-(`sched::notify_key`). Every armed timer has a thread of its own that
-sleeps until the timer's time.
+`go f()` started an OS thread (`gc::spawn`, 64 MiB of stack), and the
+main goroutine ran on a thread with 1 GiB. A goroutine that waited
+slept its thread on a condition variable, registered by the address it
+waited on (`sched::wait_on`), and what changed that address woke it
+(`sched::notify_key`). Every armed timer had a thread of its own that
+slept until the timer's time.
 
-## What the current model cannot do
+## What threads could not do
 
 **Many goroutines.** Go programs start goroutines by the hundred
 thousand: a goroutine per connection, per request, per cell of a

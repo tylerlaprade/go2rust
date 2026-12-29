@@ -1,0 +1,13 @@
+unread 0 0
+stop true false
+start false
+reset true false
+ticker 0 0
+old tick false
+new tick 3s
+stopped tick false
+after 0 false
+due 0 true
+called
+after func false false true
+ordinary 1 1 1

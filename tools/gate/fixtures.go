@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"golang.org/x/mod/modfile"
 )
 
 func fixtures(root string) ([]program, error) {
@@ -100,28 +102,50 @@ func (g *gate) writtenFor(t *translator, all []program) ([]written, error) {
 	sizes, failed := make([]written, len(all)), make([]error, len(all))
 	var group sync.WaitGroup
 	free := make(chan struct{}, g.jobs)
+	turns := map[string]*sync.Mutex{}
 	for i, p := range all {
+		module, err := p.modulePath()
+		if err != nil {
+			return nil, err
+		}
+		if turns[module] == nil {
+			turns[module] = new(sync.Mutex)
+		}
+		turn := turns[module]
 		group.Go(func() {
+			turn.Lock()
+			defer turn.Unlock()
 			free <- struct{}{}
 			defer func() { <-free }()
 			if err := t.translate(p); err != nil {
 				sizes[i].failed = err
 				return
 			}
-			sizes[i], failed[i] = g.written(t, p)
-			failed[i] = errors.Join(failed[i], os.RemoveAll(t.output(p)))
+			own, err := t.ownPackages(p)
+			if err != nil {
+				failed[i] = err
+				return
+			}
+			sizes[i], failed[i] = g.written(t, p, own)
+			for _, measured := range append(own, t.output(p)) {
+				failed[i] = errors.Join(failed[i], os.RemoveAll(measured))
+			}
 		})
 	}
 	group.Wait()
 	return sizes, errors.Join(failed...)
 }
 
-func (g *gate) written(t *translator, p program) (written, error) {
-	var w written
-	own, err := t.ownPackages(p)
-	if err != nil {
-		return w, err
+func (p program) modulePath() (string, error) {
+	text, err := os.ReadFile(filepath.Join(p.module, "go.mod"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return p.module, nil
 	}
+	return modfile.ModulePath(text), err
+}
+
+func (g *gate) written(t *translator, p program, own []string) (written, error) {
+	var w written
 	out := t.output(p)
 	var sources []string
 	for _, dir := range append(own, out) {

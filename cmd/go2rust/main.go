@@ -263,9 +263,13 @@ func (t *translator) program(outDir string) error {
 	return nil
 }
 
-func runtimeAdapters(rtDir string) (map[string]string, error) {
+type runtimeAdapter struct {
+	file, text string
+}
+
+func runtimeAdapters(rtDir string) (map[string]runtimeAdapter, error) {
 	root := filepath.Join(rtDir, "adapters")
-	adapters := map[string]string{}
+	adapters := map[string]runtimeAdapter{}
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) && path == root {
@@ -280,13 +284,17 @@ func runtimeAdapters(rtDir string) (map[string]string, error) {
 		if err != nil {
 			return err
 		}
-		adapters[filepath.ToSlash(strings.TrimSuffix(rel, ".rs"))] = path
+		text, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		adapters[filepath.ToSlash(strings.TrimSuffix(rel, ".rs"))] = runtimeAdapter{file: path, text: string(text)}
 		return nil
 	})
 	return adapters, err
 }
 
-func sortedPaths(byPath map[string]string) []string {
+func sortedPaths[V any](byPath map[string]V) []string {
 	paths := make([]string, 0, len(byPath))
 	for path := range byPath {
 		paths = append(paths, path)
@@ -306,7 +314,7 @@ type translator struct {
 	// pushed are functions packages implement for others (see
 	// pushedLinknames).
 	pushed         map[string]string
-	adapters       map[string]string
+	adapters       map[string]runtimeAdapter
 	runtimeSources []*packages.Package
 	translated     map[string]bool
 	excluded       map[string]bool
@@ -513,7 +521,7 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	f := facts.Compute(p.TypesInfo, p.Syntax)
 	e := rules.New(f, p.Types)
 	var mods []string
-	c := &crate{fset: p.Fset, files: map[string]rustFile{}, deps: map[string]string{}, key: t.read[p.PkgPath]}
+	c := &crate{fset: p.Fset, files: map[string]rustFile{}, key: t.read[p.PkgPath]}
 	symbols := p.PkgPath
 	if p.Name == "main" {
 		// gc names a command's functions main.f, whatever its path.
@@ -557,8 +565,8 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 		}
 	}
 	adapter := ""
-	if file, ok := t.adapters[p.PkgPath]; ok {
-		adapter = t.rel(dir, file)
+	if a, ok := t.adapters[p.PkgPath]; ok {
+		adapter = t.rel(dir, a.file)
 	}
 	shapes, shapesOf, shapeCrates := t.shapes(p.Types)
 	root := e.CrateRoot(mods, tables, initOrder(p), inits, startPackages, adapter, shapes, shapesOf)
@@ -593,9 +601,7 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	root += linesSection(append(rusts, rootFile))
 	c.rootFile = rootFile
 	c.files[rootFile] = rustFile{text: root}
-	// A crate depends on every package below it: its Rust names
-	// types that only those packages declare.
-	all := c.deps
+	all := map[string]string{}
 	var below func(q *packages.Package)
 	below = func(q *packages.Package) {
 		for _, imp := range q.Imports {
@@ -623,13 +629,18 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 		if err != nil {
 			return "", err
 		}
-		c.deps[path] = held
+		all[path] = held
 		if c.shapes == nil {
 			c.shapes = map[string]string{}
 		}
 		c.shapes[filepath.Join(held, "lib.rs")] = text
 		c.shapes[filepath.Join(held, "Cargo.toml")] = t.crates[held].manifest
 	}
+	texts := []string{root, t.adapters[p.PkgPath].text}
+	for _, name := range rusts {
+		texts = append(texts, c.files[name].text)
+	}
+	c.deps = namedCrates(all, texts...)
 	c.name = rules.CrateName(p.PkgPath)
 	if isMain && t.tree != nil {
 		c.name = t.tree.names[p.PkgPath]

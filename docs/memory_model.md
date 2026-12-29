@@ -1,14 +1,18 @@
 # The memory model: from counted pointers to a garbage collector
 
-Status: steps 1 to 3 done on the branch `claude-chat/collector`
-(December 12, 2026), waiting on Tyler's choice of collector before they
-merge. This document says why the model has to change and how.
+A pointer in `rt/src/mem.rs` is one address, laid out as Go's is, so code
+that copies a pointer's bytes or uses Go's field offsets reaches the right
+memory. Boehm GC keeps the objects a program can reach alive
+([the collector model](#the-collector-model)).
 
-## The current model
+The rest of this document records the move to that model. Its measurements
+and steps describe the runtime at each stage.
 
-`rt/src/mem.rs` holds Go's memory. A heap object is an `Arc` around an
-`UnsafeCell`. A pointer is a raw address plus a clone of the object's
-`Arc`, which keeps the object alive while the pointer exists:
+## Before the collector
+
+A heap object in the first `rt/src/mem.rs` was an `Arc` around an
+`UnsafeCell`. A pointer was a raw address plus a clone of the object's
+`Arc`, which kept the object alive while the pointer existed:
 
 | Go value | Rust value | Rust size | Go size |
 | --- | --- | --- | --- |
@@ -21,7 +25,7 @@ This works for ordinary Go. Reads clone a value out and writes replace
 it. Copying a value clones its keepers, and that is why the output
 calls `.clone()` on pointers, strings, slices and interfaces.
 
-## What the current model cannot do
+## What counted pointers could not do
 
 **Go code that knows Go's layout.** go/types folds `unsafe.Sizeof`,
 `Offsetof` and `Alignof` to gc's numbers. Code that adds those numbers
@@ -49,7 +53,7 @@ translated from source on this model, and they stay hand-written in
   a loop grows without bound;
 - `runtime.SetFinalizer`, `weak` and `unique` cannot behave as in Go.
 
-## The proposed model
+## The collector model
 
 Go's model: thin pointers and a tracing garbage collector.
 
@@ -214,7 +218,7 @@ Each step ends with every fixture passing and self-hosting identical.
 
 - A program with a data race keeps it. Reads and writes through
   pointers remain unsynchronized, as in Go.
-- Goroutines stay threads. (They became coroutines later, on a scheduler
-  of the runtime's own: see `docs/goroutines.md`.)
+- This change left goroutine scheduling alone. A later one made goroutines
+  coroutines on the runtime's worker threads ([goroutines.md](goroutines.md)).
 - The rules do not change shape until step 3, and they change only
   where they wrote copies.

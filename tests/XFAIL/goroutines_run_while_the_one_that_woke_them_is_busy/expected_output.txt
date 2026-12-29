@@ -1,0 +1,14 @@
+woken by a send: 3
+woken by a receive: 3
+woken by a close seen by a select: 3
+woken by an unlock: 3
+woken by a wait group's last done: 3
+woken by a condition's signal: 3
+woken by a go statement: 3
+woken by a send: 3
+woken by a receive: 3
+woken by a close seen by a select: 3
+woken by an unlock: 3
+woken by a wait group's last done: 3
+woken by a condition's signal: 3
+woken by a go statement: 3

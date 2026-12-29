@@ -9,3 +9,5 @@ f94a45222	accept	inventory,handwritten/1hello	a Mac system call returns its whol
 7e687c4ed	accept	inventory,handwritten/1hello	a result returned in place is read after the calls beside it
 02e0a2fb5	accept	inventory,constructs/several-results	temporaries keep off the names of results
 51e0abc8e	accept	inventory,handwritten/1hello	a program that stopped using the runtime links
+b1e20f915	refuse	inventory	the command gained startup code for packages it already started
+64de73620	refuse	inventory	the command gained setup code it does not need

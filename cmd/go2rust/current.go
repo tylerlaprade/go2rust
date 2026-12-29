@@ -188,7 +188,10 @@ func (t *translator) crateKey(path, read string) string {
 	h := sha256.New()
 	fmt.Fprintf(h, "%s\nruntime %s\n", t.settings, t.rel(dir, t.rt))
 	for _, adapted := range sortedPaths(t.adapters) {
-		fmt.Fprintf(h, "adapter %s %s\n", adapted, t.rel(dir, t.adapters[adapted]))
+		fmt.Fprintf(h, "adapter %s %s\n", adapted, t.rel(dir, t.adapters[adapted].file))
+	}
+	if adapter, ok := t.adapters[path]; ok {
+		fmt.Fprint(h, adapter.text)
 	}
 	fmt.Fprintf(h, "read %s\n", read)
 	return fmt.Sprintf("%x", h.Sum(nil))

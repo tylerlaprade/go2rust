@@ -420,38 +420,56 @@ func (t *translator) ownPackages(p program) ([]string, error) {
 	if t.besideTheGo {
 		return nil, nil
 	}
-	listed, err := run(command{dir: p.module, name: "go", args: []string{"list", "-deps", "-f", "{{with .Module}}{{if .Main}}{{.Path}} {{$.ImportPath}}{{end}}{{end}}", p.argument()}})
+	listed, err := run(command{dir: p.module, name: "go", args: []string{"list", "-deps", "-f", "{{with .Module}}{{if .Main}}{{$.ImportPath}} {{$.Dir}}{{end}}{{end}}", p.argument()}})
 	if err != nil {
 		return nil, err
 	}
-	written, err := os.ReadDir(filepath.Join(t.cache, "go"))
+	packages := slices.DeleteFunc(strings.Split(string(listed), "\n"), func(line string) bool { return line == "" })
+	if len(packages) < 2 {
+		return nil, nil
+	}
+	translatedFrom, err := t.cratesByGoFolder()
 	if err != nil {
 		return nil, err
-	}
-	folders := map[string][]string{}
-	for _, crate := range written {
-		letters := lettersOf(crate.Name())
-		folders[letters] = append(folders[letters], crate.Name())
 	}
 	var own []string
-	packages := strings.Split(strings.TrimSpace(string(listed)), "\n")
 	for _, line := range packages[:len(packages)-1] {
-		_, path, _ := strings.Cut(line, " ")
-		if path == "" {
-			continue
-		}
-		found := folders[lettersOf("go/"+path)]
+		path, folder, _ := strings.Cut(line, " ")
+		found := translatedFrom[folder]
 		if len(found) != 1 {
 			return nil, fmt.Errorf("%d crates could be the program's package %s: %s", len(found), path, strings.Join(found, ", "))
 		}
-		own = append(own, filepath.Join(t.cache, "go", found[0]))
+		own = append(own, found[0])
 	}
 	return own, nil
 }
 
-func lettersOf(name string) string { return notALetter.ReplaceAllString(name, "") }
+func (t *translator) cratesByGoFolder() (map[string][]string, error) {
+	tables, err := filepath.Glob(filepath.Join(t.cache, "go", "*", "*.lines"))
+	if err != nil {
+		return nil, err
+	}
+	crates := map[string][]string{}
+	for _, table := range tables {
+		text, err := os.ReadFile(table)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		} else if err != nil {
+			return nil, err
+		}
+		goFile := firstGoFile.FindSubmatch(text)
+		if goFile == nil {
+			continue
+		}
+		folder, crate := string(goFile[1]), filepath.Dir(table)
+		if !slices.Contains(crates[folder], crate) {
+			crates[folder] = append(crates[folder], crate)
+		}
+	}
+	return crates, nil
+}
 
-var notALetter = regexp.MustCompile(`[^\pL\pN]`)
+var firstGoFile = regexp.MustCompile(`(/[^\x00]*)/[^/\x00]+\.go`)
 
 func (t *translator) library(p program) (crates, libraryLines int, err error) {
 	listed, err := run(command{dir: t.output(p), name: "cargo", args: []string{"metadata", "--format-version", "1"}})

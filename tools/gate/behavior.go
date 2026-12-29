@@ -9,6 +9,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -16,6 +19,9 @@ const (
 	longestRun = 10 * time.Second
 	firstRuns  = 5
 	moreRuns   = 40
+	crowdRuns  = 1000
+	crowdSize  = 32
+	crowdLasts = time.Minute
 )
 
 type printed struct {
@@ -90,6 +96,37 @@ func (b golang) accepts(got printed) bool {
 	return got == b.printed || b.varies && (!b.finishes || !got.unfinished && got.status == b.printed.status)
 }
 
+func (p printed) sorted() printed {
+	inOrder := func(text string) string {
+		return strings.Join(slices.Sorted(strings.Lines(text)), "")
+	}
+	p.out, p.complaint = inOrder(p.out), inOrder(p.complaint)
+	return p
+}
+
+func (b golang) reorders(want printed) (bool, error) {
+	over := time.Now().Add(crowdLasts)
+	var found atomic.Bool
+	var runs atomic.Int64
+	var crowd sync.WaitGroup
+	failed := make([]error, crowdSize)
+	for i := range failed {
+		crowd.Go(func() {
+			for failed[i] == nil && !found.Load() && runs.Add(1) <= crowdRuns && time.Now().Before(over) {
+				got, err := runProgram(b.program)
+				if err == nil && got != b.printed && got.sorted() == want.sorted() {
+					found.Store(true)
+				}
+				if !errors.Is(err, exec.ErrWaitDelay) {
+					failed[i] = err
+				}
+			}
+		})
+	}
+	crowd.Wait()
+	return found.Load(), errors.Join(failed...)
+}
+
 func (b *golang) wrong(program string) (string, error) {
 	got, err := runProgram(program)
 	if err != nil || b.accepts(got) {
@@ -97,6 +134,11 @@ func (b *golang) wrong(program string) (string, error) {
 	}
 	if err := b.runAgain(moreRuns); err != nil || b.accepts(got) {
 		return "", err
+	}
+	if !got.unfinished {
+		if reorders, err := b.reorders(got); err != nil || reorders {
+			return "", err
+		}
 	}
 	if b.varies && !got.unfinished {
 		return fmt.Sprintf("Go always exits with %d, its Rust with %d: %s", b.printed.status, got.status, got.complaint), nil
