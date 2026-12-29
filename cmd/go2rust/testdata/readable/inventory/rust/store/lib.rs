@@ -17,7 +17,7 @@
 use go_errors as errors;
 use go_fmt as fmt;
 use go_sort as sort;
-use gort::prelude::*;
+use gort::{prelude::*, Func, Slice};
 
 mod store_go;
 pub use store_go::*;
@@ -27,17 +27,17 @@ pub mod __types_go;
 // The package's unnamed types, which reflect finds by their strings
 // (gort::abi::typelinks).
 gort::type_links![
+    Func<dyn Fn() -> GoString + Send + Sync>,
+    Func<dyn Fn() -> Slice<GoString> + Send + Sync>,
+    Func<dyn Fn() -> Slice<Line> + Send + Sync>,
+    Func<dyn Fn() -> isize + Send + Sync>,
+    Func<dyn Fn(GoString, isize) -> error + Send + Sync>,
+    Func<dyn Fn(Item, isize) + Send + Sync>,
+    Func<dyn Fn(Ptr<Store>) + Send + Sync>,
+    Func<dyn Fn(isize, isize) -> bool + Send + Sync>,
     Ptr<ShortageError>,
+    Slice<Option>,
     [GoString; 3],
-    gort::Func<dyn Fn() -> GoString + Send + Sync>,
-    gort::Func<dyn Fn() -> gort::Slice<GoString> + Send + Sync>,
-    gort::Func<dyn Fn() -> gort::Slice<Line> + Send + Sync>,
-    gort::Func<dyn Fn() -> isize + Send + Sync>,
-    gort::Func<dyn Fn(GoString, isize) -> error + Send + Sync>,
-    gort::Func<dyn Fn(Item, isize) + Send + Sync>,
-    gort::Func<dyn Fn(Ptr<Store>) + Send + Sync>,
-    gort::Func<dyn Fn(isize, isize) -> bool + Send + Sync>,
-    gort::Slice<Option>,
 ];
 
 /// The package initializer: the imported packages', then the

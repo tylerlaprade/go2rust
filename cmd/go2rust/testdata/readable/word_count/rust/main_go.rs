@@ -7,9 +7,14 @@ use go_os as os;
 use go_sort as sort;
 use go_strings as strings;
 use go_unicode as unicode;
-use gort::prelude::*;
+use gort::{prelude::*, Map, Slice};
 
-pub const text: GoString = GoString::lit("The quick brown fox jumps over the lazy dog.\nThe dog sleeps; the fox does not.\n\nCafé, naïve, CAFÉ!");
+pub const text: GoString = GoString::lit(
+    r"The quick brown fox jumps over the lazy dog.
+The dog sleeps; the fox does not.
+
+Café, naïve, CAFÉ!",
+);
 
 #[derive(Clone, Copy)]
 #[repr(C)]
@@ -18,25 +23,20 @@ pub struct Count {
     pub Times: isize,
 }
 
-pub fn words(line: GoString) -> gort::Slice<GoString> {
-    return strings::FieldsFunc(
+pub fn words(line: GoString) -> Slice<GoString> {
+    strings::FieldsFunc(
         strings::ToLower(line),
         gort::func!(move |r: i32| -> bool {
-            return !unicode::IsLetter(r);
+            !unicode::IsLetter(r)
         }),
-    );
+    )
 }
 
 pub fn countWords(
     scanner: Ptr<bufio::Scanner>,
-) -> (
-    gort::Map<GoString, isize>,
-    gort::Map<isize, gort::Slice<GoString>>,
-    error,
-) {
-    let counts: gort::Map<GoString, isize> = gort::Map::<GoString, isize>::new();
-    let byLength: gort::Map<isize, gort::Slice<GoString>> =
-        gort::Map::<isize, gort::Slice<GoString>>::new();
+) -> (Map<GoString, isize>, Map<isize, Slice<GoString>>, error) {
+    let counts: Map<GoString, isize> = Map::<GoString, isize>::new();
+    let byLength: Map<isize, Slice<GoString>> = Map::<isize, Slice<GoString>>::new();
     while bufio::Scanner::Scan(scanner) {
         for (_, word) in words(bufio::Scanner::Text(scanner)).range() {
             if get!(counts[word]) == 0 {
@@ -46,11 +46,11 @@ pub fn countWords(
             counts.update(word, |old| old + 1);
         }
     }
-    return (counts, byLength, bufio::Scanner::Err(scanner));
+    (counts, byLength, bufio::Scanner::Err(scanner))
 }
 
-pub fn top(counts: gort::Map<GoString, isize>, n: isize) -> gort::Slice<Count> {
-    let ranked: Ptr<gort::Slice<Count>> = Ptr::new(gort::Slice::<Count>::make(0, counts.len()));
+pub fn top(counts: Map<GoString, isize>, n: isize) -> Slice<Count> {
+    let ranked: Ptr<Slice<Count>> = Ptr::new(Slice::<Count>::make(0, counts.len()));
     for (word, times) in counts.range() {
         ranked.store(ranked.load().append(&[Count {
             Word: word,
@@ -63,17 +63,17 @@ pub fn top(counts: gort::Map<GoString, isize>, n: isize) -> gort::Slice<Count> {
             if get!(ranked[i].Times) != get!(ranked[j].Times) {
                 return get!(ranked[i].Times) > get!(ranked[j].Times);
             }
-            return get!(ranked[i].Word) < get!(ranked[j].Word);
+            get!(ranked[i].Word) < get!(ranked[j].Word)
         }),
     );
     if ranked.load().len() > n {
-        ranked.store(ranked.load().slice(None, Some(n), None));
+        ranked.store(ranked.load().part(..n));
     }
-    return ranked.load();
+    ranked.load()
 }
 
 pub fn reverse(s: GoString) -> GoString {
-    let runes: gort::Slice<i32> = s.to_runes();
+    let runes: Slice<i32> = s.to_runes();
     {
         let (mut i, mut j): (isize, isize) = (0, runes.len() - 1);
         while i < j {
@@ -83,17 +83,14 @@ pub fn reverse(s: GoString) -> GoString {
             (i, j) = (i + 1, j - 1);
         }
     }
-    return GoString::from_runes(&runes);
+    GoString::from_runes(&runes)
 }
 
 pub fn main_go() {
-    let (counts, byLength, err): (
-        gort::Map<GoString, isize>,
-        gort::Map<isize, gort::Slice<GoString>>,
-        error,
-    ) = countWords(bufio::NewScanner(
-        Iface::new(strings::NewReader(text)).to::<go_io::Reader>(),
-    ));
+    let (counts, byLength, err): (Map<GoString, isize>, Map<isize, Slice<GoString>>, error) =
+        countWords(bufio::NewScanner(
+            Iface::new(strings::NewReader(text)).to::<go_io::Reader>(),
+        ));
     if !err.is_nil() {
         fmt::Fprintln(
             Iface::new(os::Stderr.load()).to::<go_io::Writer>(),
@@ -128,15 +125,15 @@ pub fn main_go() {
         ]);
     }
     fmt::Println(args![reverse(GoString::lit("naïve"))]);
-    let letters: gort::Slice<GoString> = gort::Slice::from(vec![
+    let letters: Slice<GoString> = Slice::from(vec![
         GoString::lit("a"),
         GoString::lit("b"),
         GoString::lit("c"),
         GoString::lit("d"),
         GoString::lit("e"),
     ]);
-    let mut middle: gort::Slice<GoString> = letters.slice(Some(1), Some(3), None);
+    let mut middle: Slice<GoString> = letters.part(1..3);
     middle = middle.append(&[GoString::lit("X")]);
-    gort::slice::copy(&letters, &gort::Slice::from(vec![GoString::lit("A")]));
+    gort::slice::copy(&letters, &Slice::from(vec![GoString::lit("A")]));
     fmt::Println(args![letters, middle, middle.len(), middle.cap()]);
 }

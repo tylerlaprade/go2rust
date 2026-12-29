@@ -1,7 +1,7 @@
 // Translated from Go by go2rust.
 
 use super::*;
-use gort::prelude::*;
+use gort::{prelude::*, Func, Map, Slice};
 
 go_metadata! {
     struct node<K: [GoValue + GoEq], V: [GoValue]>(|| format!("main.node[{}]", [gort::link_name::<K>(), gort::link_name::<V>()].join(",")), "main", gort::SIZE_FROM_PARTS, instance) {
@@ -15,11 +15,11 @@ go_metadata! {
 go_metadata! {
     struct Cache<K: [GoValue + GoEq], V: [GoValue]>(|| format!("main.Cache[{}]", [gort::link_name::<K>(), gort::link_name::<V>()].join(",")), "main", gort::SIZE_FROM_PARTS, plain) {
         private capacity: isize,
-        private items: gort::Map<K, Ptr<node<K, V>>>,
+        private items: Map<K, Ptr<node<K, V>>>,
         private root: node<K, V>,
-        private onEvict: gort::Func<dyn Fn(K, V) + Send + Sync>,
+        private onEvict: Func<dyn Fn(K, V) + Send + Sync>,
     }
-    pointer Each(a0_: gort::Func<dyn Fn(K, V) -> bool + Send + Sync>) -> () = "Each";
+    pointer Each(a0_: Func<dyn Fn(K, V) -> bool + Send + Sync>) -> () = "Each";
     pointer Get(a0_: K) -> (V, bool) = "Get";
     pointer Put(a0_: K, a1_: V) -> () = "Put";
     pointer pushFront(a0_: Ptr<node<K, V>>) -> () = "main.pushFront";
@@ -37,17 +37,17 @@ go_metadata! {
 }
 
 pub fn in_5_Cache_Each<K: GoValue + GoEq, V: GoValue>(lists: &mut gort::abi::TypeLists) {
-    lists.describe::<gort::Func<dyn Fn(gort::Func<dyn Fn(K, V) -> bool + Send + Sync>) + Send + Sync>>();
+    lists.describe::<Func<dyn Fn(Func<dyn Fn(K, V) -> bool + Send + Sync>) + Send + Sync>>();
 }
 
 pub fn in_5_Cache_Get<K: GoValue + GoEq, V: GoValue>(lists: &mut gort::abi::TypeLists) {
-    lists.describe::<gort::Func<dyn Fn(K) -> (V, bool) + Send + Sync>>();
+    lists.describe::<Func<dyn Fn(K) -> (V, bool) + Send + Sync>>();
 }
 
 pub fn in_Map<T: GoValue, U: GoValue>(lists: &mut gort::abi::TypeLists) {
-    lists.describe::<gort::Func<dyn Fn(T) -> U + Send + Sync>>();
-    lists.describe::<gort::Slice<T>>();
-    lists.describe::<gort::Slice<U>>();
+    lists.describe::<Func<dyn Fn(T) -> U + Send + Sync>>();
+    lists.describe::<Slice<T>>();
+    lists.describe::<Slice<U>>();
 }
 
 pub fn in_NewCache<K: GoValue + GoEq, V: GoValue>(lists: &mut gort::abi::TypeLists) {
@@ -55,19 +55,19 @@ pub fn in_NewCache<K: GoValue + GoEq, V: GoValue>(lists: &mut gort::abi::TypeLis
 }
 
 pub fn in_SortedKeys<
-    M: GoValue + GoUnder<Under = gort::Map<K, V>>,
+    M: GoValue + GoUnder<Under = Map<K, V>>,
     K: GoValue + GoEq + GoOrdered,
     V: GoValue,
 >(
     lists: &mut gort::abi::TypeLists,
 ) {
-    lists.describe::<gort::Map<K, V>>();
-    lists.describe::<gort::Slice<K>>();
-    lists.include(slices::__types_go::in_Sort::<gort::Slice<K>, K>);
+    lists.describe::<Map<K, V>>();
+    lists.describe::<Slice<K>>();
+    lists.include(slices::__types_go::in_Sort::<Slice<K>, K>);
 }
 
 pub fn in_Sum<T: GoValue + GoEq + GoNumber>(lists: &mut gort::abi::TypeLists) {
-    lists.describe::<gort::Slice<T>>();
+    lists.describe::<Slice<T>>();
 }
 
 pub fn of_Cache<K: GoValue + GoEq, V: GoValue>(lists: &mut gort::abi::TypeLists) {

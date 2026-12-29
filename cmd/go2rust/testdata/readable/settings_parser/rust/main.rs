@@ -19,7 +19,7 @@ use go_fmt as fmt;
 use go_strconv as strconv;
 use go_strings as strings;
 use go_time as time;
-use gort::prelude::*;
+use gort::{prelude::*, Func};
 
 mod main_go;
 pub use main_go::*;
@@ -29,11 +29,11 @@ pub mod __types_go;
 // The package's unnamed types, which reflect finds by their strings
 // (gort::abi::typelinks).
 gort::type_links![
+    Func<dyn Fn() + Send + Sync>,
+    Func<dyn Fn() -> GoString + Send + Sync>,
+    Func<dyn Fn() -> error + Send + Sync>,
     Ptr<LineError>,
     Ptr<Settings>,
-    gort::Func<dyn Fn() + Send + Sync>,
-    gort::Func<dyn Fn() -> GoString + Send + Sync>,
-    gort::Func<dyn Fn() -> error + Send + Sync>,
 ];
 
 /// The package initializer: the imported packages', then the

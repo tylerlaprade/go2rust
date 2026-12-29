@@ -2167,6 +2167,11 @@ pub trait GoBytes: Sized {
     fn len(&self) -> isize;
     fn byte_at(&self, i: impl Index) -> u8;
     fn slice(&self, lo: impl Bound, hi: impl Bound, max: impl Bound) -> Self;
+    #[inline]
+    fn part(&self, ends: impl crate::slice::Ends) -> Self {
+        let (lo, hi) = ends.ends();
+        self.slice(lo, hi, None)
+    }
     fn to_go_string(&self) -> GoString;
     fn to_bytes(&self) -> Slice<u8>;
     fn from_go_string(s: GoString) -> Self;

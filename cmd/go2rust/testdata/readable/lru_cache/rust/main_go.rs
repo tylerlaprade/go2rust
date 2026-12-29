@@ -4,7 +4,7 @@ use super::*;
 use go_cmp as cmp;
 use go_fmt as fmt;
 use go_slices as slices;
-use gort::prelude::*;
+use gort::{prelude::*, Func, Map, Slice};
 
 #[derive(Clone, Copy)]
 #[repr(C)]
@@ -20,24 +20,24 @@ pub struct node<K, V> {
 #[repr(C)]
 pub struct Cache<K, V> {
     pub capacity: isize,
-    pub items: gort::Map<K, Ptr<node<K, V>>>,
+    pub items: Map<K, Ptr<node<K, V>>>,
     pub root: node<K, V>, // root.next is the newest, root.prev the oldest
-    pub onEvict: gort::Func<dyn Fn(K, V) + Send + Sync>,
+    pub onEvict: Func<dyn Fn(K, V) + Send + Sync>,
 }
 
 pub fn NewCache<K: GoValue + GoEq, V: GoValue>(
     capacity: isize,
-    onEvict: gort::Func<dyn Fn(K, V) + Send + Sync>,
+    onEvict: Func<dyn Fn(K, V) + Send + Sync>,
 ) -> Ptr<Cache<K, V>> {
     let c: Ptr<Cache<K, V>> = Ptr::new(Cache::<K, V> {
-        capacity: capacity,
-        items: gort::Map::<K, Ptr<node<K, V>>>::new(),
-        onEvict: onEvict,
+        capacity,
+        items: Map::<K, Ptr<node<K, V>>>::new(),
+        onEvict,
         ..Zero::zero()
     });
     set!(c.root.prev = addr!(c.root));
     set!(c.root.next = addr!(c.root));
-    return c;
+    c
 }
 
 impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
@@ -63,7 +63,7 @@ impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
         }
         Cache::unlink(c, n);
         Cache::pushFront(c, n);
-        return (get!(n.value), true);
+        (get!(n.value), true)
     }
 
     pub fn Put(c: Ptr<Cache<K, V>>, key: K, value: V) {
@@ -86,15 +86,15 @@ impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
             }
         }
         let n: Ptr<node<K, V>> = Ptr::new(node::<K, V> {
-            key: key,
-            value: value,
+            key,
+            value,
             ..Zero::zero()
         });
         set!(c.items[key] = n);
         Cache::pushFront(c, n);
     }
 
-    pub fn Each(c: Ptr<Cache<K, V>>, r#yield: gort::Func<dyn Fn(K, V) -> bool + Send + Sync>) {
+    pub fn Each(c: Ptr<Cache<K, V>>, r#yield: Func<dyn Fn(K, V) -> bool + Send + Sync>) {
         {
             let mut n: Ptr<node<K, V>> = get!(c.root.next);
             while n != addr!(c.root) {
@@ -110,38 +110,38 @@ impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
 #[repr(transparent)]
 pub struct Number(pub Iface);
 
-pub fn Sum<T: GoValue + GoEq + GoNumber>(values: gort::Slice<T>) -> T {
+pub fn Sum<T: GoValue + GoEq + GoNumber>(values: Slice<T>) -> T {
     let mut total: T = <T as Zero>::zero();
     for (_, v) in values.range() {
         total = total + v;
     }
-    return total;
+    total
 }
 
 pub fn Map<T: GoValue, U: GoValue>(
-    values: gort::Slice<T>,
-    f: gort::Func<dyn Fn(T) -> U + Send + Sync>,
-) -> gort::Slice<U> {
-    let mut out: gort::Slice<U> = gort::Slice::<U>::make(0, values.len());
+    values: Slice<T>,
+    f: Func<dyn Fn(T) -> U + Send + Sync>,
+) -> Slice<U> {
+    let mut out: Slice<U> = Slice::<U>::make(0, values.len());
     for (_, v) in values.range() {
         out = out.append(&[f.get()(v)]);
     }
-    return out;
+    out
 }
 
 pub fn SortedKeys<
-    M: GoValue + GoUnder<Under = gort::Map<K, V>>,
+    M: GoValue + GoUnder<Under = Map<K, V>>,
     K: GoValue + GoEq + GoOrdered,
     V: GoValue,
 >(
     m: M,
-) -> gort::Slice<K> {
-    let mut keys: gort::Slice<K> = gort::Slice::<K>::make(0, GoUnder::under(m).len());
+) -> Slice<K> {
+    let mut keys: Slice<K> = Slice::<K>::make(0, GoUnder::under(m).len());
     for (k, _) in GoUnder::under(m).range() {
         keys = keys.append(&[k]);
     }
-    slices::Sort::<gort::Slice<K>, K>(keys);
-    return keys;
+    slices::Sort::<Slice<K>, K>(keys);
+    keys
 }
 
 #[derive(Clone, Copy)]
@@ -163,15 +163,15 @@ pub fn main_go() {
     fmt::Println(args![GoString::lit("two found:"), found]);
     {
         let range_state = gort::RangeState::new();
-        gort::Func::get(&{
+        Func::get(&{
             let r3 = cache;
-            gort::Func::method(
+            Func::method(
                 "(*main.Cache[K, V]).Each",
-                move |a0_: gort::Func<dyn Fn(GoString, isize) -> bool + Send + Sync>| -> () {
+                move |a0_: Func<dyn Fn(GoString, isize) -> bool + Send + Sync>| -> () {
                     Cache::Each(r3, a0_)
                 },
             )
-        })(gort::Func::from(move |y4: GoString, y5: isize| -> bool {
+        })(Func::from(move |y4: GoString, y5: isize| -> bool {
             range_state.enter();
             let key: GoString = y4;
             let value: isize = y5;
@@ -182,20 +182,20 @@ pub fn main_go() {
         range_state.end();
     }
     fmt::Println(args![
-        Sum::<isize>(gort::Slice::from(vec![1isize, 2, 3,])),
-        Sum::<Celsius>(gort::Slice::from(vec![Celsius(20.5), Celsius(1.25),]))
+        Sum::<isize>(Slice::from(vec![1isize, 2, 3,])),
+        Sum::<Celsius>(Slice::from(vec![Celsius(20.5), Celsius(1.25),]))
     ]);
     fmt::Println(variadic![Iface::new(Map::<isize, GoString>(
-        gort::Slice::from(vec![1isize, 2, 3,]),
+        Slice::from(vec![1isize, 2, 3,]),
         gort::func!(move |n: isize| -> GoString {
-            return fmt::Sprint(args![n * n]);
+            fmt::Sprint(args![n * n])
         })
     ))]);
     fmt::Println(variadic![Iface::new(SortedKeys::<
-        gort::Map<GoString, bool>,
+        Map<GoString, bool>,
         GoString,
         bool,
-    >(gort::Map::from(vec![
+    >(Map::from(vec![
         (GoString::lit("b"), true),
         (GoString::lit("a"), false),
         (GoString::lit("c"), true),

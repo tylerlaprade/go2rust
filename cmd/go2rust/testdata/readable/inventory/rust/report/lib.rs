@@ -19,7 +19,7 @@ use go_fmt as fmt;
 use go_io as io;
 use go_sort as sort;
 use go_strings as strings;
-use gort::prelude::*;
+use gort::{prelude::*, Func, Map, Slice};
 
 mod report_go;
 pub use report_go::*;
@@ -29,10 +29,10 @@ pub mod __types_go;
 // The package's unnamed types, which reflect finds by their strings
 // (gort::abi::typelinks).
 gort::type_links![
-    gort::Func<dyn Fn() -> gort::Slice<store::Line> + Send + Sync>,
-    gort::Func<dyn Fn(isize, isize) -> bool + Send + Sync>,
-    gort::Func<dyn Fn(store::Line, store::Line) -> bool + Send + Sync>,
-    gort::Map<store::Kind, isize>,
+    Func<dyn Fn() -> Slice<store::Line> + Send + Sync>,
+    Func<dyn Fn(isize, isize) -> bool + Send + Sync>,
+    Func<dyn Fn(store::Line, store::Line) -> bool + Send + Sync>,
+    Map<store::Kind, isize>,
 ];
 
 /// The package initializer: the imported packages', then the

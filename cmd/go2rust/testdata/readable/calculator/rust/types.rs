@@ -1,7 +1,7 @@
 // Translated from Go by go2rust.
 
 use super::*;
-use gort::prelude::*;
+use gort::{prelude::*, Func, Map, Slice};
 
 go_metadata! {
     newtype Kind("main.Kind", "main", 1, comparable, Uint8)
@@ -26,22 +26,22 @@ go_metadata! {
 
 go_metadata! {
     interface Node("main.Node", "main", NonEmpty) {
-        "Eval(map[string]float64) float64" => gort::Func<dyn Fn(gort::Map<GoString, f64>) -> f64 + Send + Sync>,
-        "String() string" => gort::Func<dyn Fn() -> GoString + Send + Sync>,
+        "Eval(map[string]float64) float64" => Func<dyn Fn(Map<GoString, f64>) -> f64 + Send + Sync>,
+        "String() string" => Func<dyn Fn() -> GoString + Send + Sync>,
     }
 }
 
 go_metadata! {
     newtype Literal("main.Literal", "main", 8, comparable, Float64)
     f64, compare, order, number => gort::Parts::None;
-    value Eval(a0_: gort::Map<GoString, f64>) -> f64 = "Eval(map[string]float64) float64";
+    value Eval(a0_: Map<GoString, f64>) -> f64 = "Eval(map[string]float64) float64";
     value String() -> GoString = "String() string";
 }
 
 go_metadata! {
     newtype Variable("main.Variable", "main", 16, comparable, String)
     GoString, compare, order, add => gort::Parts::None;
-    value Eval(a0_: gort::Map<GoString, f64>) -> f64 = "Eval(map[string]float64) float64";
+    value Eval(a0_: Map<GoString, f64>) -> f64 = "Eval(map[string]float64) float64";
     value String() -> GoString = "String() string";
 }
 
@@ -51,13 +51,13 @@ go_metadata! {
         exported Left: Node,
         exported Right: Node,
     }
-    pointer Eval(a0_: gort::Map<GoString, f64>) -> f64 = "Eval(map[string]float64) float64";
+    pointer Eval(a0_: Map<GoString, f64>) -> f64 = "Eval(map[string]float64) float64";
     pointer String() -> GoString = "String() string";
 }
 
 go_metadata! {
     struct Parser("main.Parser", "main", 32, plain) {
-        private tokens: gort::Slice<Token>,
+        private tokens: Slice<Token>,
         private pos: isize,
     }
     pointer expression(a0_: isize) -> (Node, error) = "main.expression(int) (main.Node, error)";

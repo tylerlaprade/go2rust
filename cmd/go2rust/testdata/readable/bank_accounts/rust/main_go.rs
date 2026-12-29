@@ -3,7 +3,7 @@
 use super::*;
 use go_errors as errors;
 use go_fmt as fmt;
-use gort::prelude::*;
+use gort::{prelude::*, Map, Slice};
 
 /// ErrUnknownAccount is returned when no account has the given owner.
 pub static ErrUnknownAccount: Global<error> = Global::new();
@@ -21,10 +21,10 @@ pub struct InsufficientFundsError {
 
 impl InsufficientFundsError {
     pub fn Error(e: Ptr<InsufficientFundsError>) -> GoString {
-        return fmt::Sprintf(
+        fmt::Sprintf(
             GoString::lit("%s has %d cents, not %d"),
             args![get!(e.Owner), get!(e.Balance), get!(e.Wanted)],
-        );
+        )
     }
 }
 
@@ -34,7 +34,7 @@ impl InsufficientFundsError {
 pub struct Account {
     pub Owner: GoString,
     pub Balance: i64, // never negative
-    pub History: gort::Slice<Entry>,
+    pub History: Slice<Entry>,
 }
 
 #[derive(Clone, Copy)]
@@ -71,31 +71,31 @@ impl Account {
                 Amount: -amount,
             }])
         );
-        return nil();
+        nil()
     }
 
     pub fn Summary(self) -> GoString {
-        return fmt::Sprintf(
+        fmt::Sprintf(
             GoString::lit("%-6s %8.2f in %d entries"),
             args![
                 self.Owner,
                 go_div(self.Balance as f64, 100.0),
                 self.History.len()
             ],
-        );
+        )
     }
 }
 
 #[derive(Clone, Copy)]
 #[repr(C)]
 pub struct Bank {
-    pub accounts: gort::Map<GoString, Ptr<Account>>,
+    pub accounts: Map<GoString, Ptr<Account>>,
 }
 
 pub fn NewBank() -> Ptr<Bank> {
-    return Ptr::new(Bank {
-        accounts: gort::Map::<GoString, Ptr<Account>>::new(),
-    });
+    Ptr::new(Bank {
+        accounts: Map::<GoString, Ptr<Account>>::new(),
+    })
 }
 
 impl Bank {
@@ -106,7 +106,7 @@ impl Bank {
         });
         Account::Deposit(account, opening, GoString::lit("opening balance"));
         set!(b.accounts[owner] = account);
-        return account;
+        account
     }
 
     pub fn Find(b: Ptr<Bank>, owner: GoString) -> (Ptr<Account>, error) {
@@ -120,7 +120,7 @@ impl Bank {
                 ),
             );
         }
-        return (account, nil());
+        (account, nil())
     }
 
     /// Transfer moves amount from one account to another. It changes neither
@@ -147,7 +147,7 @@ impl Bank {
             }
         }
         Account::Deposit(target, amount, GoString::lit("from ") + from);
-        return nil();
+        nil()
     }
 }
 
@@ -155,8 +155,8 @@ pub fn main_go() {
     let bank: Ptr<Bank> = NewBank();
     let ada: Ptr<Account> = Bank::Open(bank, GoString::lit("Ada"), 12500);
     Bank::Open(bank, GoString::lit("Grace"), 300);
-    let transfers: gort::Slice<Struct_from_to_amount_b5d815_<GoString, GoString, i64>> =
-        gort::Slice::from(vec![
+    let transfers: Slice<Struct_from_to_amount_b5d815_<GoString, GoString, i64>> =
+        Slice::from(vec![
             Struct_from_to_amount_b5d815_::<GoString, GoString, i64> {
                 from: GoString::lit("Ada"),
                 to: GoString::lit("Grace"),

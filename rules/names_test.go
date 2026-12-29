@@ -324,7 +324,7 @@ func TestLocalsKeepTypeAndCrateNames(t *testing.T) {
 func param(NAME int) int { return NAME }
 func local() int { NAME := 1; return NAME }
 `, "NAME", name))
-		for _, want := range []string{"param(" + name + ": isize)", "let " + name + ": isize", "return " + name + ";"} {
+		for _, want := range []string{"param(" + name + ": isize)", "let " + name + ": isize", "\n" + name + "\n"} {
 			if !strings.Contains(rust, want) {
 				t.Errorf("missing %q for %s", want, name)
 			}
@@ -382,7 +382,7 @@ func first(b Bytes) *byte { return unsafe.SliceData(b) }
 func second(b Bytes) *byte { return b.data() }
 func generic[T ~[]byte](b T) *byte { return unsafe.SliceData(b) }
 `)
-	for _, want := range []string{"gort::Slice::data(&b.0)", "Bytes::data(b)", "gort::Slice::data(&GoUnder::under(b))"} {
+	for _, want := range []string{"Slice::data(&b.0)", "Bytes::data(b)", "Slice::data(&GoUnder::under(b))"} {
 		if !strings.Contains(rust, want) {
 			t.Errorf("missing %q in %s", want, rust)
 		}
@@ -399,5 +399,22 @@ func Describe() error { return real.New(errors.ToUpper("bad")) }
 `)
 	if strings.Contains(rust, "use go_strings as errors;") || !strings.Contains(rust, "errors::New(") || !strings.Contains(rust, "strings::ToUpper(") {
 		t.Errorf("a file alias changes the meaning of a package path:\n%s", rust)
+	}
+}
+
+func TestRuntimeTypesGoByName(t *testing.T) {
+	for _, c := range []struct{ src, want, not string }{
+		{"func f(a []int, m map[int]int, g func()) {}", "use gort::{prelude::*, Func, Map, Slice};", "gort::Map<"},
+		{"func f(m map[int]int) {}", "use gort::{prelude::*, Map};", "gort::Map<"},
+		{"func f(n int) {}", "use gort::prelude::*;", "gort::{"},
+		{"func Map(m map[int]int) {}", "pub fn Map(m: Map<isize, isize>)", "gort::Map<"},
+		{"type Map struct{ of map[int]Map }", "pub of: gort::Map<isize, Map>,", "Map};"},
+		{"func f[Map any](m map[int]Map) {}", "(m: Map<isize, Map_>)", "gort::Map<"},
+		{"func f() { type Slice struct{}; var s []Slice; _ = s }", "Slice<Slice_>", "gort::Slice<"},
+	} {
+		rust := emitTypes(t, "package p\n"+c.src+"\n")
+		if !strings.Contains(rust, c.want) || strings.Contains(rust, c.not) {
+			t.Errorf("%s: want %q and no %q in:\n%s", c.src, c.want, c.not, rust)
+		}
 	}
 }

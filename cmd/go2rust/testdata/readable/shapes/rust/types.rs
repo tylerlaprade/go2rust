@@ -1,20 +1,20 @@
 // Translated from Go by go2rust.
 
 use super::*;
-use gort::prelude::*;
+use gort::{prelude::*, Func};
 
 go_metadata! {
     interface Shape("main.Shape", "main", NonEmpty) {
-        "Area() float64" => gort::Func<dyn Fn() -> f64 + Send + Sync>,
-        "Perimeter() float64" => gort::Func<dyn Fn() -> f64 + Send + Sync>,
+        "Area() float64" => Func<dyn Fn() -> f64 + Send + Sync>,
+        "Perimeter() float64" => Func<dyn Fn() -> f64 + Send + Sync>,
     }
 }
 
 go_metadata! {
     interface Named("main.Named", "main", NonEmpty) {
-        "Area() float64" => gort::Func<dyn Fn() -> f64 + Send + Sync>,
-        "Perimeter() float64" => gort::Func<dyn Fn() -> f64 + Send + Sync>,
-        "String() string" => gort::Func<dyn Fn() -> GoString + Send + Sync>,
+        "Area() float64" => Func<dyn Fn() -> f64 + Send + Sync>,
+        "Perimeter() float64" => Func<dyn Fn() -> f64 + Send + Sync>,
+        "String() string" => Func<dyn Fn() -> GoString + Send + Sync>,
     }
 }
 

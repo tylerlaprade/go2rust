@@ -183,6 +183,9 @@ func (e *Emitter) constAs(x ast.Expr, v constant.Value, t types.Type) string {
 	if c, ok := e.constChar(x, v, t); ok {
 		return c
 	}
+	if c, ok := e.constLines(x, v, t); ok {
+		return c
+	}
 	if c, ok := e.constOperation(x, t); ok {
 		return c
 	}
@@ -220,7 +223,29 @@ func (e *Emitter) funcValue(x ast.Expr) string {
 	if sel, ok := selectorOf(x); ok && e.facts.Types.Selections[sel] != nil {
 		return e.selector(sel)
 	}
-	return "gort::Func::from(" + e.funcName(x) + ")"
+	return e.runtimeType("Func") + "::from(" + e.funcName(x) + ")"
+}
+
+// givenFunc is a named function where the Rust around it has the type of
+// the value it becomes.
+func (e *Emitter) givenFunc(x ast.Expr, target types.Type) (string, bool) {
+	x = unparen(x)
+	switch y := x.(type) {
+	case *ast.Ident:
+		if _, ok := e.facts.Types.Uses[y].(*types.Func); !ok {
+			return "", false
+		}
+	case *ast.SelectorExpr:
+		if _, ok := e.facts.Types.Uses[y.Sel].(*types.Func); !ok || e.facts.Types.Selections[y] != nil {
+			return "", false
+		}
+	default:
+		return "", false
+	}
+	if _, ok := target.Underlying().(*types.Signature); !ok || isTypeParam(target) {
+		return "", false
+	}
+	return e.convertValue(e.funcName(x)+".into()", e.typeOf(x), target), true
 }
 
 // funcName is the Rust path of a named function, with its type arguments
@@ -645,6 +670,18 @@ func (e *Emitter) index(x *ast.IndexExpr) string {
 	return block(pPre, e.readAt(x, pRoot, pPath, e.typeOf(x)))
 }
 
+// rangeEnd is a bound of a slice expression as an end of a Rust range: an
+// int, or nothing where Go has none.
+func (e *Emitter) rangeEnd(x ast.Expr) (string, bool) {
+	if x == nil {
+		return "", true
+	}
+	if t := e.typeOf(x); isTypeParam(t) || pastInt(t) {
+		return "", false
+	}
+	return bare(e.asIndex(e.expr(x), x)), true
+}
+
 func (e *Emitter) sliceExpr(x *ast.SliceExpr) string {
 	bt := e.typeOf(x.X)
 	opt := func(y ast.Expr) string {
@@ -673,6 +710,11 @@ func (e *Emitter) sliceExpr(x *ast.SliceExpr) string {
 		base = e.under(e.recvOperand(x.X), bt)
 	}
 	v := fmt.Sprintf("%s.slice(%s, %s, %s)", base, opt(x.Low), opt(x.High), opt(x.Max))
+	if low, ok := e.rangeEnd(x.Low); ok && x.Max == nil {
+		if high, ok := e.rangeEnd(x.High); ok {
+			return block(pre, e.wrap(base+".part("+low+".."+high+")", e.typeOf(x)))
+		}
+	}
 	if isString(bt) {
 		v = fmt.Sprintf("%s.substr(%s, %s)", base, opt(x.Low), opt(x.High))
 	}
@@ -755,6 +797,9 @@ func (e *Emitter) convert(x ast.Expr, target types.Type) string {
 func (e *Emitter) given(x ast.Expr, target types.Type) string {
 	if isNilExpr(e, x) {
 		return "nil()"
+	}
+	if f, ok := e.givenFunc(x, target); ok {
+		return f
 	}
 	return unsuffixed(e.convert(x, target), target)
 }

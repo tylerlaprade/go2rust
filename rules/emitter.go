@@ -40,18 +40,13 @@ const fileHeader = "// Translated from Go by go2rust.\n\n"
 // File writes one Go file as a Rust module file.
 func (e *Emitter) File(f *ast.File) (program, tables string) {
 	var b, support strings.Builder
-	b.WriteString(fileHeader)
-	b.WriteString(packageMark(f.Package))
-	b.WriteString("use gort::prelude::*;\n")
-	b.WriteString("use super::*;\n")
-	seen := map[string]bool{}
+	uses, seen := "", map[string]bool{}
 	for _, imp := range f.Imports {
 		if use := e.importDecl(imp); use != "" && !seen[use] {
 			seen[use] = true
-			b.WriteString(commentMark(imp.Pos()) + use + trailingMark(imp.Pos(), imp.End()))
+			uses += commentMark(imp.Pos()) + use + trailingMark(imp.Pos(), imp.End())
 		}
 	}
-	b.WriteString("\n")
 	open, constants := "", false
 	for _, d := range f.Decls {
 		e.tmp = 0
@@ -74,7 +69,8 @@ func (e *Emitter) File(f *ast.File) (program, tables string) {
 		b.WriteString(decl)
 	}
 	b.WriteString(closeImpl(open))
-	return b.String(), support.String()
+	header := fileHeader + packageMark(f.Package) + e.prelude(b.String()) + "use super::*;\n" + uses + "\n"
+	return header + b.String(), support.String()
 }
 
 func isConstants(d ast.Decl) bool {
@@ -89,8 +85,8 @@ func closeImpl(open string) string {
 	return "}\n\n"
 }
 
-func TypeTables(tables string) string {
-	return fileHeader + "use gort::prelude::*;\nuse super::*;\n\n" + tables
+func (e *Emitter) TypeTables(tables string) string {
+	return fileHeader + e.prelude(tables) + "use super::*;\n\n" + tables
 }
 
 func (e *Emitter) importDecl(imp *ast.ImportSpec) string {
@@ -335,6 +331,9 @@ func (e *Emitter) objName(obj types.Object) string {
 			return tn.Name()
 		}
 		name := ident(obj.Name())
+		if tn.Parent() != e.pkg.Scope() {
+			name = localTypeIdent(obj.Name())
+		}
 		if n := hiddenLocalTypes(tn); n > 0 {
 			// It hides n types of its name declared in blocks around
 			// it, which the Rust of its block may still name, as the

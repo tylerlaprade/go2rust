@@ -16,7 +16,7 @@
 
 use go_fmt as fmt;
 use go_strings as strings;
-use gort::prelude::*;
+use gort::{prelude::*, Func, Map, Slice};
 
 mod main_go;
 pub use main_go::*;
@@ -26,15 +26,15 @@ pub mod __types_go;
 // The package's unnamed types, which reflect finds by their strings
 // (gort::abi::typelinks).
 gort::type_links![
+    Func<dyn Fn() -> (isize, isize, bool) + Send + Sync>,
+    Func<dyn Fn() -> GoString + Send + Sync>,
+    Func<dyn Fn(Cell, isize) -> Cell + Send + Sync>,
+    Func<dyn Fn(Rule) -> Grid + Send + Sync>,
+    Func<dyn Fn(isize, isize) -> isize + Send + Sync>,
+    Map<Grid, isize>,
     Ptr<Grid>,
+    Slice<GoString>,
     [[Cell; 8]; 6],
-    gort::Func<dyn Fn() -> (isize, isize, bool) + Send + Sync>,
-    gort::Func<dyn Fn() -> GoString + Send + Sync>,
-    gort::Func<dyn Fn(Cell, isize) -> Cell + Send + Sync>,
-    gort::Func<dyn Fn(Rule) -> Grid + Send + Sync>,
-    gort::Func<dyn Fn(isize, isize) -> isize + Send + Sync>,
-    gort::Map<Grid, isize>,
-    gort::Slice<GoString>,
 ];
 
 /// The package initializer: the imported packages', then the

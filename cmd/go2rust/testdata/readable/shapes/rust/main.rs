@@ -17,7 +17,7 @@
 use go_fmt as fmt;
 use go_math as math;
 use go_sort as sort;
-use gort::prelude::*;
+use gort::{prelude::*, Func, Slice};
 
 mod main_go;
 pub use main_go::*;
@@ -27,12 +27,12 @@ pub mod __types_go;
 // The package's unnamed types, which reflect finds by their strings
 // (gort::abi::typelinks).
 gort::type_links![
+    Func<dyn Fn() -> GoString + Send + Sync>,
+    Func<dyn Fn() -> f64 + Send + Sync>,
+    Func<dyn Fn(f64) + Send + Sync>,
+    Func<dyn Fn(isize, isize) -> bool + Send + Sync>,
     Ptr<Square>,
-    gort::Func<dyn Fn() -> GoString + Send + Sync>,
-    gort::Func<dyn Fn() -> f64 + Send + Sync>,
-    gort::Func<dyn Fn(f64) + Send + Sync>,
-    gort::Func<dyn Fn(isize, isize) -> bool + Send + Sync>,
-    gort::Slice<Shape>,
+    Slice<Shape>,
 ];
 
 /// The package initializer: the imported packages', then the

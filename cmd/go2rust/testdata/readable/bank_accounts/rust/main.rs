@@ -16,7 +16,7 @@
 
 use go_errors as errors;
 use go_fmt as fmt;
-use gort::prelude::*;
+use gort::{prelude::*, Func, Slice};
 
 mod main_go;
 pub use main_go::*;
@@ -80,15 +80,15 @@ impl<T0_: GoValue, T1_: GoValue, T2_: GoValue> GoType
 // The package's unnamed types, which reflect finds by their strings
 // (gort::abi::typelinks).
 gort::type_links![
+    Func<dyn Fn() -> GoString + Send + Sync>,
+    Func<dyn Fn(GoString) -> (Ptr<Account>, error) + Send + Sync>,
+    Func<dyn Fn(GoString, GoString, i64) -> error + Send + Sync>,
+    Func<dyn Fn(GoString, i64) -> Ptr<Account> + Send + Sync>,
+    Func<dyn Fn(i64, GoString) + Send + Sync>,
+    Func<dyn Fn(i64, GoString) -> error + Send + Sync>,
     Ptr<Bank>,
     Ptr<Ptr<InsufficientFundsError>>,
-    gort::Func<dyn Fn() -> GoString + Send + Sync>,
-    gort::Func<dyn Fn(GoString) -> (Ptr<Account>, error) + Send + Sync>,
-    gort::Func<dyn Fn(GoString, GoString, i64) -> error + Send + Sync>,
-    gort::Func<dyn Fn(GoString, i64) -> Ptr<Account> + Send + Sync>,
-    gort::Func<dyn Fn(i64, GoString) + Send + Sync>,
-    gort::Func<dyn Fn(i64, GoString) -> error + Send + Sync>,
-    gort::Slice<Struct_from_to_amount_b5d815_<GoString, GoString, i64>>,
+    Slice<Struct_from_to_amount_b5d815_<GoString, GoString, i64>>,
 ];
 
 /// The package initializer: the imported packages', then the

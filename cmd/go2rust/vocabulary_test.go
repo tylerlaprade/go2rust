@@ -173,7 +173,7 @@ var runtimeNamesByGo = []struct{ names, source string }{
 	{"panic::recover", `func f() { recover() }`},
 	{"defer_scope panic::deferred_frame_of", `func g() { recover() }; func f() { defer g() }`},
 	{"func!", `var x = func() {}`},
-	{"Func::from", `func f() {}; var x = f`},
+	{"Func::from", `func f() {}; var x any = f`},
 	{"Func", `var x func(int) string`},
 	{"Func::get", `func f(each func(func(int) bool)) { for range each { } }`},
 	{"Func::method", `type point struct{ x int }; func (p point) get() int { return p.x }; func f(p point) func() int { return p.get }`},
