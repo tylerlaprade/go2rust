@@ -6,6 +6,7 @@ builds=(
     TestAMovedOutputBuildsAlone
     TestCargoTestDoesWhatGoTestDoes
     TestFoldersNamedAlike
+    TestProjectsCanShareATargetFolder
 )
 pattern="^($(IFS='|'; echo "${builds[*]}"))\$"
 found=$(go test -list "$pattern" ./cmd/go2rust | grep -c '^Test' || true)
