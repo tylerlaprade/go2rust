@@ -1,0 +1,11 @@
+[package]
+name = "files_opened_by_system_calls_take_go_s_numbers"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "files_opened_by_system_calls_take_go_s_numbers"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

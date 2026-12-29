@@ -1,0 +1,83 @@
+
+[workspace]
+members = [
+    ".",
+    "vendor/bytes",
+    "vendor/crypto",
+    "vendor/crypto_internal_boring",
+    "vendor/crypto_internal_boring_sig",
+    "vendor/crypto_internal_fips140",
+    "vendor/crypto_internal_fips140_sha256",
+    "vendor/crypto_internal_fips140_sha512",
+    "vendor/crypto_internal_fips140deps_byteorder",
+    "vendor/crypto_internal_fips140deps_godebug",
+    "vendor/crypto_internal_fips140only",
+    "vendor/crypto_md5",
+    "vendor/crypto_sha1",
+    "vendor/crypto_sha256",
+    "vendor/crypto_sha512",
+    "vendor/go2rust_stdlib_stubs",
+    "vendor/hash",
+    "vendor/image_color",
+    "vendor/internal_bisect",
+    "vendor/internal_bytealg",
+    "vendor/internal_byteorder",
+    "vendor/internal_godebug",
+    "vendor/internal_godebugs",
+    "vendor/internal_strconv",
+    "vendor/internal_stringslite",
+    "vendor/io",
+    "vendor/math_bits",
+    "vendor/sort",
+    "vendor/strconv",
+    "vendor/strings",
+    "vendor/time",
+    "vendor/unicode",
+    "vendor/unicode_utf8",
+]
+
+[package]
+name = "library_packages_imported_only_to_register"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "library_packages_imported_only_to_register"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
+
+[dependencies]
+bytes = { path = "vendor/bytes" }
+crypto = { path = "vendor/crypto" }
+crypto_internal_boring = { path = "vendor/crypto_internal_boring" }
+crypto_internal_boring_sig = { path = "vendor/crypto_internal_boring_sig" }
+crypto_internal_fips140 = { path = "vendor/crypto_internal_fips140" }
+crypto_internal_fips140_sha256 = { path = "vendor/crypto_internal_fips140_sha256" }
+crypto_internal_fips140_sha512 = { path = "vendor/crypto_internal_fips140_sha512" }
+crypto_internal_fips140deps_byteorder = { path = "vendor/crypto_internal_fips140deps_byteorder" }
+crypto_internal_fips140deps_godebug = { path = "vendor/crypto_internal_fips140deps_godebug" }
+crypto_internal_fips140only = { path = "vendor/crypto_internal_fips140only" }
+crypto_md5 = { path = "vendor/crypto_md5" }
+crypto_sha1 = { path = "vendor/crypto_sha1" }
+crypto_sha256 = { path = "vendor/crypto_sha256" }
+crypto_sha512 = { path = "vendor/crypto_sha512" }
+go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
+hash = { path = "vendor/hash" }
+image_color = { path = "vendor/image_color" }
+internal_bisect = { path = "vendor/internal_bisect" }
+internal_bytealg = { path = "vendor/internal_bytealg" }
+internal_byteorder = { path = "vendor/internal_byteorder" }
+internal_godebug = { path = "vendor/internal_godebug" }
+internal_godebugs = { path = "vendor/internal_godebugs" }
+internal_strconv = { path = "vendor/internal_strconv" }
+internal_stringslite = { path = "vendor/internal_stringslite" }
+io = { path = "vendor/io" }
+math_bits = { path = "vendor/math_bits" }
+sort = { path = "vendor/sort" }
+strconv = { path = "vendor/strconv" }
+strings = { path = "vendor/strings" }
+time = { path = "vendor/time" }
+unicode = { path = "vendor/unicode" }
+unicode_utf8 = { path = "vendor/unicode_utf8" }

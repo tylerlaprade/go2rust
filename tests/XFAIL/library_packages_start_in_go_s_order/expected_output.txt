@@ -1,0 +1,11 @@
+a 1
+b true true
+1970 4 1971 time.Time
+<nil>
+true bb
+2 true
+x true
+769 [1 4 2 0 3]
+x 1.5s
+x 1.5s
+deferred

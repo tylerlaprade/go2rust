@@ -13,6 +13,7 @@ on:
       - "plain/**"
       - "rt/**"
       - "tools/rules_*.sh"
+      - "tools/own_library_fixtures.txt"
       - "tools/choices.py"
       - "tools/random_statements.py"
       - "tools/rules_lines.py"
@@ -111,6 +112,12 @@ jobs:
           XFAIL/finalizers_run_after_collection
           XFAIL/panics_print_the_panics_they_interrupt
           XFAIL/system_calls_return_whole_results
+      - name: Programs run with only the parts of the library they can reach
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        env:
+          RULES_OWN_LIBRARY: "1"
+          RULES_WORK: ${{ runner.temp }}/own-library
+        run: tools/rules_fixtures.sh $(< tools/own_library_fixtures.txt)
       - name: Fixtures for goroutines and line numbers in release
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         env:
