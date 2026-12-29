@@ -53,6 +53,9 @@ type goFuncs struct {
 	in map[token.Pos]string
 	// Each function, by its body's opening brace.
 	entry map[token.Pos]string
+	// The name a deferred call and recover know each function by
+	// (rules.frameName), by its body's opening brace.
+	frame map[token.Pos]string
 	// The Rust item of each function declared at the package level, not a
 	// method or an init, by its name: what a function value of it holds
 	// the code of, for FuncForPC.
@@ -65,12 +68,15 @@ type goFuncs struct {
 type funcNamer struct {
 	*goFuncs
 	info *types.Info
+	// The declared function whose body is being named, as gc and as
+	// go/types name it.
+	declared, fullName string
 }
 
 func nameFuncs(pkgPath, pkgName string, files []*ast.File, info *types.Info) *goFuncs {
 	// pkgPath is the package's path as gc's linker has it (symbolPrefix),
 	// or main for a command.
-	g := funcNamer{&goFuncs{in: map[token.Pos]string{}, entry: map[token.Pos]string{}, rust: map[string]string{}, initializer: pkgPath + ".init", lineAt: map[token.Pos]token.Pos{}, takesArguments: map[string]bool{}}, info}
+	g := funcNamer{goFuncs: &goFuncs{in: map[token.Pos]string{}, entry: map[token.Pos]string{}, frame: map[token.Pos]string{}, rust: map[string]string{}, initializer: pkgPath + ".init", lineAt: map[token.Pos]token.Pos{}, takesArguments: map[string]bool{}}, info: info}
 	inits, lits := 0, 0
 	for _, f := range files {
 		for _, d := range f.Decls {
@@ -98,7 +104,11 @@ func nameFuncs(pkgPath, pkgName string, files []*ast.File, info *types.Info) *go
 					}
 				}
 				g.takesArguments[pkgPath+"."+name] = d.Recv != nil || d.Type.Params.NumFields() > 0
-				g.body(d.Body, pkgPath+"."+name, ".func%d")
+				g.declared, g.fullName = pkgPath+"."+name, info.Defs[d.Name].(*types.Func).FullName()
+				if d.Recv == nil && d.Name.Name == "init" {
+					g.fullName = g.declared
+				}
+				g.body(d.Body, g.declared, ".func%d")
 			case *ast.GenDecl:
 				ast.Inspect(d, func(n ast.Node) bool {
 					if lit, ok := n.(*ast.FuncLit); ok {
@@ -106,6 +116,7 @@ func nameFuncs(pkgPath, pkgName string, files []*ast.File, info *types.Info) *go
 						g.in[lit.Pos()] = pkgPath + ".init"
 						name := fmt.Sprintf("%s.init.func%d", pkgPath, lits)
 						g.takesArguments[name] = lit.Type.Params.NumFields() > 0
+						g.declared, g.fullName = name, name
 						g.body(lit.Body, name, ".%d")
 						return false
 					}
@@ -215,6 +226,7 @@ func functionNamed(info *types.Info, x ast.Expr) *ast.Ident {
 // ".%d" in a literal), numbered in order.
 func (g funcNamer) body(b *ast.BlockStmt, name, suffix string) {
 	g.entry[b.Lbrace] = name
+	g.frame[b.Lbrace] = g.fullName + strings.TrimPrefix(name, g.declared)
 	// Where deferred calls run on a return.
 	g.in[b.Rbrace] = name
 	n, ranges, wrappers := 0, 0, 0
@@ -338,6 +350,7 @@ func recvName(t ast.Expr) string {
 
 var (
 	goMark   = regexp.MustCompile("/\\*\x01([PEN<>{}])(\\d*)((?:,\\d+)*)\\*/")
+	nameMark = regexp.MustCompile("\x01A(\\d+)\x01")
 	lineMark = regexp.MustCompile("/\\*\x01(?:L(\\d+)F(\\d+)G(\\d+)(E?)|N)\\*/")
 )
 
@@ -357,6 +370,9 @@ type fileLines struct {
 // lineMarks rewrites a file's position marks as Go lines and functions,
 // which do not change from one run to the next as positions do.
 func lineMarks(text string, fset *token.FileSet, g *goFuncs, fl *fileLines) string {
+	text = nameMark.ReplaceAllStringFunc(text, func(m string) string {
+		return g.frame[token.Pos(atoi(nameMark.FindStringSubmatch(m)[1]))]
+	})
 	p := placer{placing: placing{statement: nowhere}}
 	return goMark.ReplaceAllStringFunc(text, func(m string) string {
 		sub := goMark.FindStringSubmatch(m)
