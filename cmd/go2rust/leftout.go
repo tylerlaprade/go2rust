@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -100,5 +101,8 @@ func onlyFor(targets []string, crate, text string) string {
 		reason := "this Rust was translated only for " + strings.Join(targets, ", ") + ", so it does not build for this system"
 		return fmt.Sprintf("%s\n#[cfg(not(%s))]\ncompile_error!(%q);\n", text, built, reason)
 	}
-	return fmt.Sprintf("#![cfg(%s)]\n%s", built, text)
+	attributes := len(attributesOfACrate.FindString(text))
+	return fmt.Sprintf("%s#![cfg(%s)]\n%s", text[:attributes], built, text[attributes:])
 }
+
+var attributesOfACrate = regexp.MustCompile(`\A((//.*\n|\n)*#!\[.*\]\n)*`)
