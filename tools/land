@@ -34,14 +34,14 @@ id=$(gh api -H "X-GitHub-Api-Version: 2026-03-10" "$repo/actions/workflows/gate.
 echo "https://github.com/tylerlaprade/go2rust/actions/runs/$id"
 while (( SECONDS < 14400 )); do
     run=$(gh api "$repo/actions/runs/$id")
-    jq -e --arg id "$id" --arg base "$base" --arg commit "$commit" '
-        (.id | tostring) == $id and .path == ".github/workflows/gate.yml" and
-        .event == "workflow_dispatch" and .head_branch == $base and
-        .display_title == ("Gate " + $commit)' <<<"$run" >/dev/null || { echo "Wrong Gate receipt" >&2; exit 1; }
     judged=$(jq -er .head_sha <<<"$run")
     [[ "$judged" == "$CW_LAND_BASE" ]] || exit 75
     state=$(jq -er .status <<<"$run")
     if [[ "$state" == completed ]]; then
+        jq -e --arg id "$id" --arg base "$base" --arg commit "$commit" '
+            (.id | tostring) == $id and .path == ".github/workflows/gate.yml" and
+            .event == "workflow_dispatch" and .head_branch == $base and
+            .display_title == ("Gate " + $commit)' <<<"$run" >/dev/null || { echo "Wrong Gate receipt" >&2; exit 1; }
         result=$(jq -r .conclusion <<<"$run")
         echo "Gate $commit on $CW_LAND_BASE: $result"
         [[ "$result" == success ]] || exit 1

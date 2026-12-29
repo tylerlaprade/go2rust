@@ -64,13 +64,13 @@ func TestLandingBoundary(t *testing.T) {
 
 func TestLandingReceipt(t *testing.T) {
 	bin := t.TempDir()
-	write(t, bin, map[string]string{"git": "#!/bin/sh\nif [ \"$1\" = rev-parse ]; then echo abc; fi\n", "gh": `#!/bin/sh
+	write(t, bin, map[string]string{"git": "#!/bin/sh\nif [ \"$1\" = rev-parse ]; then echo abc; fi\n", "sleep": "#!/bin/sh\nexit 0\n", "gh": `#!/bin/sh
 case "$*" in
   *dispatches*) echo 42 ;;
-  *) echo "$RECEIPT" ;;
+  *) if [ -f "$MARK" ]; then echo "$RECEIPT"; else touch "$MARK"; echo '{"status":"queued","head_sha":"base","display_title":"Gate"}'; fi ;;
 esac
 `})
-	for _, name := range []string{"git", "gh"} {
+	for _, name := range []string{"git", "gh", "sleep"} {
 		if err := os.Chmod(filepath.Join(bin, name), 0755); err != nil {
 			t.Fatal(err)
 		}
@@ -83,7 +83,7 @@ esac
 		{"", "", 0}, {"base", "moved", 75}, {"abc", "other", 1}, {"42", "41", 1}, {"workflow_dispatch", "push", 1}, {"trial-landing-848", "another", 1}, {"gate.yml", "other.yml", 1}, {"success", "cancelled", 1}, {"success", "failure", 1},
 	} {
 		cmd := exec.Command("bash", "../land")
-		cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "CW_WORKSPACE="+bin, "CW_LAND_BASE=base", "RECEIPT="+strings.Replace(receipt, test.from, test.to, 1))
+		cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "CW_WORKSPACE="+bin, "MARK="+filepath.Join(t.TempDir(), "seen"), "CW_LAND_BASE=base", "RECEIPT="+strings.Replace(receipt, test.from, test.to, 1))
 		log, err := cmd.CombinedOutput()
 		if cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != test.exit {
 			t.Errorf("receipt with %s: %v, %s", test.to, err, log)
