@@ -36,10 +36,9 @@ while (( SECONDS < 14400 )); do
     run=$(gh api "$repo/actions/runs/$id")
     judged=$(jq -er .head_sha <<<"$run")
     state=$(jq -er .status <<<"$run")
-    if [[ "$judged" != "$CW_LAND_BASE" ]]; then
-        if [[ "$state" != completed ]]; then
-            gh api --method POST "$repo/actions/runs/$id/cancel" || echo "Could not cancel stale Gate $id" >&2
-        fi
+    current=$(gh api "$repo/git/ref/heads/$base" | jq -er .object.sha)
+    if [[ "$judged" != "$CW_LAND_BASE" || "$current" != "$CW_LAND_BASE" ]]; then
+        [[ "$state" == completed ]] || gh api --method POST "$repo/actions/runs/$id/force-cancel" || echo "Could not cancel stale Gate $id" >&2
         exit 75
     fi
     if [[ "$state" == completed ]]; then

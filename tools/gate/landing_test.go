@@ -77,7 +77,8 @@ func TestLandingReceipt(t *testing.T) {
 	write(t, bin, map[string]string{"git": "#!/bin/sh\nif [ \"$1\" = rev-parse ]; then echo abc; fi\n", "sleep": "#!/bin/sh\nexit 0\n", "gh": `#!/bin/sh
 case "$*" in
   *dispatches*) echo 42 ;;
-  *actions/runs/42/cancel) echo cancelled-stale ;;
+  *git/ref/heads/master) printf '{"object":{"sha":"%s"}}\n' "${TIP:-base}" ;;
+  *actions/runs/42/force-cancel) echo cancelled-stale ;;
   *) if [ -f "$MARK" ]; then echo "$RECEIPT"; else touch "$MARK"; echo '{"status":"queued","head_sha":"base","display_title":"Gate"}'; fi ;;
 esac
 `})
@@ -91,7 +92,7 @@ esac
 		from, to string
 		exit     int
 	}{
-		{"", "", 0}, {"base", "moved", 75}, {"base", "stale", 75}, {"abc", "other", 1}, {"42", "41", 1}, {"workflow_dispatch", "push", 1}, {"master", "another", 1}, {"gate.yml", "other.yml", 1}, {"success", "cancelled", 1}, {"success", "failure", 1},
+		{"", "", 0}, {"base", "moved", 75}, {"base", "stale", 75}, {"unused", "advanced", 75}, {"abc", "other", 1}, {"42", "41", 1}, {"workflow_dispatch", "push", 1}, {"master", "another", 1}, {"gate.yml", "other.yml", 1}, {"success", "cancelled", 1}, {"success", "failure", 1},
 	} {
 		cmd := exec.Command("bash", "../land")
 		expected := "base"
@@ -99,8 +100,11 @@ esac
 			expected = "previous"
 		}
 		cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "CW_WORKSPACE="+bin, "MARK="+filepath.Join(t.TempDir(), "seen"), "CW_LAND_BASE="+expected, "RECEIPT="+strings.Replace(receipt, test.from, test.to, 1))
+		if test.to == "advanced" {
+			cmd.Env = append(cmd.Env, "TIP=next")
+		}
 		log, err := cmd.CombinedOutput()
-		if strings.Contains(string(log), "cancelled-stale") != (test.to == "stale") {
+		if strings.Contains(string(log), "cancelled-stale") != (test.to == "stale" || test.to == "advanced") {
 			t.Errorf("wrong cancellation on %q: %s", test.to, log)
 		}
 		if cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != test.exit {
