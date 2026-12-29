@@ -152,6 +152,10 @@ impl<K, V> Map<K, V> {
         self.m as usize
     }
 
+    pub fn nil() -> Self {
+        Self::zero()
+    }
+
     pub fn is_nil(&self) -> bool {
         self.m.is_null()
     }

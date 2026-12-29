@@ -1164,7 +1164,35 @@ func (e *Emitter) zeroValue(t types.Type) string {
 			}
 		}
 	}
-	return "<" + e.rustType(t) + " as Zero>::zero()"
+	name := e.rustType(t)
+	if strings.ContainsRune("[(<", rune(name[0])) || hasMethodNamed(t, "zero") {
+		return "<" + name + " as Zero>::zero()"
+	}
+	return strings.Replace(name, "<", "::<", 1) + zeroMaker(t)
+}
+
+func zeroMaker(t types.Type) string {
+	switch t := types.Unalias(t).(type) {
+	case *types.Pointer, *types.Slice, *types.Map, *types.Chan, *types.Signature:
+		return "::nil()"
+	case *types.Basic, *types.Named, *types.TypeParam, *types.Struct, *types.Interface, *types.Array, *types.Tuple:
+		return "::zero()"
+	default:
+		panic(fmt.Sprintf("rules: a zero value of an unknown kind of type: %T", t))
+	}
+}
+
+func hasMethodNamed(t types.Type, name string) bool {
+	if !types.IsInterface(t) {
+		t = types.NewPointer(t)
+	}
+	methods := types.NewMethodSet(t)
+	for i := range methods.Len() {
+		if methods.At(i).Obj().Name() == name {
+			return true
+		}
+	}
+	return false
 }
 
 // unset is zeroValue where the Rust around it has the type.
