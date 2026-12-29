@@ -67,10 +67,11 @@ func plainProgram(translators []*translator, tree *outputTree) (plainOutcome, er
 }
 
 func (t *translator) plainCheck() (*packages.Package, []string) {
-	if err := t.load(); err != nil {
+	pkgs, err := t.loadProgram()
+	if err != nil {
 		return nil, nil
 	}
-	for _, p := range t.roots {
+	for _, p := range pkgs {
 		if _, adapter := t.adapters[p.PkgPath]; !adapter {
 			return p, plain.Check(p)
 		}

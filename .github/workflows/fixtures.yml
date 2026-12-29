@@ -30,6 +30,9 @@ on:
       skipped-drops:
         type: boolean
         default: false
+      own-library:
+        type: boolean
+        default: false
       go:
         type: string
         default: ""
@@ -103,6 +106,7 @@ jobs:
           RULES_TARGETS: ${{ inputs.targets }}
           RULES_PROFILE: ${{ inputs.profile }}
           RULES_SKIPPED_DROPS: ${{ inputs.skipped-drops && '1' || '' }}
+          RULES_OWN_LIBRARY: ${{ inputs.own-library && '1' || '' }}
           RULES_WORK: ${{ runner.temp }}/fixtures
           GO2RUST_LIVE_COMPARISONS: ${{ runner.os == 'Windows' && runner.arch == 'X64' && format('{0}/live.txt', runner.temp) || '' }}
         run: tools/rules_fixtures.sh > results.txt || failed=1; grep -v ' ok$' results.txt; exit "${failed:-0}"
@@ -127,7 +131,7 @@ jobs:
           name: skipped-drops-${{ matrix.shard }}
           path: ${{ runner.temp }}/fixtures/drops.txt
       - name: The standard library crates they shared are what a fresh translation writes
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && !inputs.own-library }}
         env:
           RULES_WORK: ${{ runner.temp }}/fixtures
         run: |

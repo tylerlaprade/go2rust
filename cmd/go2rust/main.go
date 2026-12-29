@@ -228,21 +228,38 @@ func nothingToBuild(path string) error {
 }
 
 func (t *translator) load() error {
-	extra := t.extra
-	pkgs, err := load(packages.LoadAllSyntax|packages.NeedModule|packages.NeedEmbedFiles, t.srcDir, t.target, t.build, slices.Concat(t.patterns, sortedPaths(t.adapters), extra), &t.parsed)
+	pkgs, err := t.loadProgram()
 	if err != nil {
 		return err
 	}
+	t.read = t.crateKeys(slices.Concat(pkgs, t.shared), t.pushed, t.parsedSource)
+	if t.tree != nil {
+		if t.empty, err = trim(slices.Concat(pkgs, t.shared), t.keptAt); err != nil {
+			return err
+		}
+		t.shared = slices.DeleteFunc(t.shared, func(p *packages.Package) bool { return t.empty[p.PkgPath] })
+	}
+	t.infos = map[*types.Package]*types.Info{}
+	packages.Visit(slices.Concat(pkgs, t.shared), nil, func(p *packages.Package) { t.infos[p.Types] = p.TypesInfo })
+	return nil
+}
+
+func (t *translator) loadProgram() ([]*packages.Package, error) {
+	extra := t.extra
+	pkgs, err := load(packages.LoadAllSyntax|packages.NeedModule|packages.NeedEmbedFiles, t.srcDir, t.target, t.build, slices.Concat(t.patterns, sortedPaths(t.adapters), extra), &t.parsed)
+	if err != nil {
+		return nil, err
+	}
 	if err := compileErrors(pkgs, t.target); err != nil {
-		return err
+		return nil, err
 	}
 	if err := checkCommands(pkgs); err != nil {
-		return err
+		return nil, err
 	}
 	if err := importLinked(pkgs); err != nil {
-		return err
+		return nil, err
 	}
-	t.pushed = pushedLinknames(pkgs)
+	t.pushed, t.shared = pushedLinknames(pkgs), nil
 	pkgs = slices.DeleteFunc(pkgs, func(p *packages.Package) bool {
 		if slices.Contains(extra, p.PkgPath) {
 			t.shared = append(t.shared, p)
@@ -251,25 +268,23 @@ func (t *translator) load() error {
 		return false
 	})
 	pkgs = slices.DeleteFunc(pkgs, func(p *packages.Package) bool { return len(p.GoFiles) == 0 })
-	t.infos = map[*types.Package]*types.Info{}
-	packages.Visit(slices.Concat(pkgs, t.shared), nil, func(p *packages.Package) { t.infos[p.Types] = p.TypesInfo })
 	t.ownFiles(pkgs)
 	t.roots = pkgs
-	t.read = t.crateKeys(slices.Concat(pkgs, t.shared), t.pushed, t.parsedSource)
-	return nil
+	return pkgs, nil
 }
 
 func (t *translator) program(outDir string) error {
-	if t.roots == nil {
-		if err := t.load(); err != nil {
-			return err
-		}
+	if err := t.load(); err != nil {
+		return err
 	}
 	adapters := t.adapters
 	var program []*packages.Package
 	for _, p := range t.roots {
 		if _, ok := adapters[p.PkgPath]; !ok {
 			program = append(program, p)
+			continue
+		}
+		if t.empty[p.PkgPath] {
 			continue
 		}
 		if _, err := t.translate(p, ""); err != nil {
@@ -361,6 +376,9 @@ type translator struct {
 	build          buildFlags
 	extra          []string
 	planned, read  map[string]string
+	kept           map[string][]string
+	empty          map[string]bool
+	keptAt         map[sourcePlace]bool
 	current        map[string]bool
 	parsed         sync.Map
 	infos          map[*types.Package]*types.Info
@@ -516,19 +534,10 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 		return t.native(p)
 	}
 	var deps []string
-	paths := make([]string, 0, len(p.Imports))
-	for path := range p.Imports {
-		paths = append(paths, path)
-	}
-	sort.Strings(paths)
-	for _, path := range paths {
-		if path == "unsafe" {
-			continue
-		}
+	for _, imp := range t.imports(p) {
 		// An import of a standard library package's vendored module
 		// (golang.org/x/net/http2/hpack in net/http) is the package
 		// vendor/golang.org/x/...: crates go by the package's path.
-		imp := p.Imports[path]
 		if _, err := t.translate(imp, ""); err != nil {
 			return "", err
 		}
@@ -568,6 +577,9 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	c.funcs = nameFuncs(symbolPrefix(symbols), p.Name, p.Syntax, p.TypesInfo)
 	tables := ""
 	for i, file := range p.Syntax {
+		if t.empty != nil && len(file.Decls) == 0 {
+			continue
+		}
 		goFile := p.CompiledGoFiles[i]
 		if isTestMain(p) {
 			goFile = testMainFile
@@ -655,9 +667,9 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	all := map[string]string{}
 	var below func(q *packages.Package)
 	below = func(q *packages.Package) {
-		for _, imp := range q.Imports {
+		for _, imp := range t.imports(q) {
 			path := imp.PkgPath
-			if _, seen := all[path]; seen || path == "unsafe" {
+			if _, seen := all[path]; seen {
 				continue
 			}
 			all[path] = t.done[imp.ID]

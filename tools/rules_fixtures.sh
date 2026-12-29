@@ -9,6 +9,7 @@
 #   RULES_JOBS   cargo jobs (default: number of processors)
 #   RULES_PROFILE  cargo profile, such as release (default: dev)
 #   RULES_TIMEOUT  how long each program may run (default: 30s)
+#   RULES_OWN_LIBRARY  write each program its own library, with only what it uses
 #
 set -u
 repo=$(cd "$(dirname "$0")/.." && pwd)
@@ -69,6 +70,7 @@ if [[ -n "${RULES_SKIPPED_DROPS:-}" ]]; then
 fi
 
 ok=0 run=0 build=0 translate=0 skip=0
+libraries=0 libraries_kept=20
 for name in "$@"; do
     src="$repo/tests/$name"
     out="$work/out/$name"
@@ -86,7 +88,13 @@ for name in "$@"; do
         continue
     fi
     rm -rf "$out"
-    if ! "$bin" ${RULES_TARGETS:+-targets "$RULES_TARGETS"} -runtime "$repo/rt" -cache "$work/stdlib" "$src" "$out" > "$log/translate.txt" 2>&1; then
+    library=(-runtime "$repo/rt" -cache "$work/stdlib")
+    if [[ -n "${RULES_OWN_LIBRARY:-}" ]]; then
+        library=(-force)
+        (( libraries > 0 && libraries % libraries_kept == 0 )) && rm -rf "$work/target"
+        libraries=$((libraries + 1))
+    fi
+    if ! "$bin" ${RULES_TARGETS:+-targets "$RULES_TARGETS"} "${library[@]}" "$src" "$out" > "$log/translate.txt" 2>&1; then
         echo "$name translate"
         tail -n 40 "$log/translate.txt"
         translate=$((translate + 1))

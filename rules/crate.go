@@ -105,7 +105,7 @@ func StartTestedPackages(paths []string) string {
 	for _, path := range paths {
 		b.WriteString(startPackage(path))
 		if path == "testing" {
-			fmt.Fprintf(&b, "    %s::testBinary().store(GoString::lit(\"1\"));\n", CrateName(path))
+			fmt.Fprintf(&b, "    %s().store(GoString::lit(\"1\"));\n", calledByTests(path))
 		}
 	}
 	b.WriteString("}\n")
@@ -120,8 +120,14 @@ func ProgramEntry(goVersion string, godebug []string) string {
 	return "\nfn main() {\n" + godebugSettings(goVersion, godebug) + "    gort::run_main(init, main_go)\n}\n"
 }
 
+func CalledByTestPrograms() map[string]string {
+	return map[string]string{"internal/cpu": "Initialize", "testing": "testBinary"}
+}
+
+func calledByTests(path string) string { return CrateName(path) + "::" + CalledByTestPrograms()[path] }
+
 func TestProgramEntry(goVersion string, godebug []string) string {
-	cpu := fmt.Sprintf("            #[cfg(target_arch = \"x86_64\")]\n            %s::Initialize(GoString::lit(\"\"));\n", CrateName("internal/cpu"))
+	cpu := fmt.Sprintf("            #[cfg(target_arch = \"x86_64\")]\n            %s(GoString::lit(\"\"));\n", calledByTests("internal/cpu"))
 	return "\nfn main() {\n" + godebugSettings(goVersion, godebug) + "    gort::run_main(\n        || {\n" + cpu + "            init();\n        },\n        main_go,\n    )\n}\n"
 }
 

@@ -19,6 +19,16 @@ jobs:
       selfhost: true
       random-cases: true
 
+  own-library:
+    uses: ./.github/workflows/fixtures.yml
+    with:
+      os: ubuntu-latest
+      shards: "[0, 1, 2, 3, 4, 5, 6, 7]"
+      at-once: 3
+      minutes: 180
+      targets: linux/amd64
+      own-library: true
+
   language-tests:
     name: Go's language tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

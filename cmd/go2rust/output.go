@@ -404,6 +404,9 @@ func translateInto(tree *outputTree, saved *savedCrates, srcDir string, named []
 				return nil, formatter, err
 			}
 		}
+		if err := planTrimmed(made, targets); err != nil {
+			return nil, formatter, err
+		}
 		if err := saved.restore(made); err != nil {
 			return nil, formatter, err
 		}
@@ -552,6 +555,9 @@ func writeBelow(dir, name string, content []byte) error {
 const oneTarget = "autobins = false\nautoexamples = false\nautotests = false\nautobenches = false\n"
 
 func (o *outputTree) finish(targets []string) error {
+	if err := trimRuntime(o.top, o.runtime()); err != nil {
+		return err
+	}
 	if err := installCompilerFlags(o.top, o.runtime()); err != nil {
 		return err
 	}

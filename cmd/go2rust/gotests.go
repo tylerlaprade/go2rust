@@ -181,6 +181,11 @@ func (t *translator) translateTests() error {
 	if err != nil {
 		return err
 	}
+	if t.empty, err = trim(mains, t.keptAt); err != nil {
+		return err
+	}
+	clear(t.infos)
+	packages.Visit(mains, nil, func(p *packages.Package) { t.infos[p.Types] = p.TypesInfo })
 	for _, p := range mains {
 		if err := t.translateTest(p); err != nil {
 			t.breaks(strings.TrimSuffix(p.PkgPath, ".test"), err.Error())
