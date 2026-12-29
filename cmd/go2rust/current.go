@@ -100,7 +100,7 @@ func packageKeys(roots []*packages.Package, target string, pushed map[string]str
 	keys := map[string]string{}
 	packages.Visit(roots, nil, func(p *packages.Package) {
 		h := sha256.New()
-		fmt.Fprintf(h, "package %s for %s\n", p.PkgPath, target)
+		fmt.Fprintf(h, "package %s for %s in %s\n", p.PkgPath, target, languageOf(p))
 		for _, f := range goFiles(p) {
 			text, _ := source(f)
 			fmt.Fprintf(h, "file %s %x\n", f, sha256.Sum256(text))

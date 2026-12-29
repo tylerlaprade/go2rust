@@ -104,7 +104,31 @@ func goEnvironment(target string, build buildFlags) []string {
 func load(mode packages.LoadMode, srcDir, target string, build buildFlags, paths []string, parsed *sync.Map) ([]*packages.Package, error) {
 	config := loadConfig(mode, srcDir, target, build)
 	config.ParseFile = parsing(parsed)
-	return packages.Load(config, paths...)
+	pkgs, err := packages.Load(config, paths...)
+	packages.Visit(pkgs, nil, func(p *packages.Package) {
+		if p.Module == nil || p.Module.GoVersion != "" || p.TypesInfo == nil {
+			return
+		}
+		for file := range p.TypesInfo.FileVersions {
+			if file.GoVersion == "" {
+				p.TypesInfo.FileVersions[file] = languageOf(p)
+			}
+		}
+	})
+	return pkgs, err
+}
+
+const languageWithoutAGoLine = "go1.16"
+
+func languageOf(p *packages.Package) string {
+	switch {
+	case p.Module == nil:
+		return ""
+	case p.Module.GoVersion == "":
+		return languageWithoutAGoLine
+	default:
+		return "go" + p.Module.GoVersion
+	}
 }
 
 func checkCommands(pkgs []*packages.Package) error {
@@ -113,10 +137,7 @@ func checkCommands(pkgs []*packages.Package) error {
 		if !isCommand(p) || p.Types == nil {
 			return
 		}
-		config := types.Config{Sizes: p.TypesSizes, Importer: importerOf(p)}
-		if p.Module != nil && p.Module.GoVersion != "" {
-			config.GoVersion = "go" + p.Module.GoVersion
-		}
+		config := types.Config{Sizes: p.TypesSizes, Importer: importerOf(p), GoVersion: languageOf(p)}
 		info := &types.Info{
 			Types:        map[ast.Expr]types.TypeAndValue{},
 			Defs:         map[*ast.Ident]types.Object{},

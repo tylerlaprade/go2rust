@@ -1,0 +1,33 @@
+a package variable: 3 3 3
+closures: 3 3 3
+closures that assign: 7 8 9
+pointers: true true 3 1
+closures of the post statement: 3 3 3
+pointers of the condition: 3 3 3 3
+copies: 0 1 2
+slice: true true 2 7
+slice: 27 27 27
+array: 3 3 3
+pointer to an array: 29 29 29
+string: 1233 1233
+map: 55
+channel: 3 3 3
+a name used twice: 8 8
+[7 8]
+methods: {13} {13} {13}
+large values: true 2
+nothing:
+argument: b
+deferred: b
+argument: a
+deferred: b
+deferred: 3
+deferred: 3
+deferred: 3
+goroutines: [3 3 3 29 29 29]
+labeled continue: 32 32 32 32 32 32
+goto around loops: 22 22 1 1 22 22 2 2
+goto in a loop: 32 32 32 32 32 32
+generic: true y
+a newer file: 0 1 2 4 5 0 1 2
+true 2
