@@ -51,6 +51,24 @@ func f() (int, func()) {
 	}
 }
 
+func TestResultsThatEveryReturnStoresAreMut(t *testing.T) {
+	rust := emitTypes(t, `package p
+func shared(fail func(*error)) (stored int, err error) {
+	fail(&err)
+	return 1, err
+}
+func plain() (kept int, err error) {
+	if kept == 0 { return }
+	return 1, err
+}
+`)
+	for _, form := range []string{"let mut stored: isize", "let kept: isize"} {
+		if !strings.Contains(rust, form) {
+			t.Errorf("missing %q in:\n%s", form, rust)
+		}
+	}
+}
+
 func TestFieldReceiversUseCopies(t *testing.T) {
 	rust := emitTypes(t, `package p
 type Handler interface{ Serve(*Server) }
@@ -203,7 +221,7 @@ func Taken(parameter Large) byte { return parameter[1] }
 func Generic[T any](x T) { all := [2 << 20]T{}; all[0] = x }
 `)
 	for _, want := range []string{
-		"let mut zero: Box<Large> = Zero::zero();", "let mut copied: Box<Large>", "let mut ranged: Box<Large>", "let mut fits: Fits", "let mut all: Box<[T; 2097152]>",
+		"let mut zero: Box<Large> = Zero::zero();", "let mut copied: Box<Large>", "let ranged: Box<Large>", "let fits: Fits", "let mut all: Box<[T; 2097152]>",
 		"*copied = *ranged;", "let mut left: Box<Large>", "let mut right: Box<Large>", "(*left, *right) = (*right, *left);", "zero.0[", "return *zero;",
 		"let pointed: Ptr<Large>", "let captured: Ptr<Large>", "let moved: Ptr<Large>",
 	} {
