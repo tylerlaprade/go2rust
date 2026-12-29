@@ -38,6 +38,11 @@ const fileHeader = "// Translated from Go by go2rust.\n\n"
 
 // File writes one Go file as a Rust module file.
 func (e *Emitter) File(f *ast.File) (program, tables string) {
+	program, tables = e.MarkedFile(f)
+	return WithoutPlainMarks(program), WithoutPlainMarks(tables)
+}
+
+func (e *Emitter) MarkedFile(f *ast.File) (program, tables string) {
 	var b, support strings.Builder
 	b.WriteString(fileHeader)
 	b.WriteString(packageMark(f.Package))

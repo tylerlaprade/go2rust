@@ -580,7 +580,7 @@ func (e *Emitter) applyOp(op token.Token, l, r string, lt, rt types.Type) string
 	var v string
 	switch op {
 	case token.QUO, token.REM:
-		v = divide(op, lu, ru)
+		v = divide(op, e.divisionMark(lt)+lu, ru)
 	case token.SHL:
 		v = fmt.Sprintf("go_shl(%s, %s)", lu, ru)
 	case token.SHR:
@@ -588,7 +588,7 @@ func (e *Emitter) applyOp(op token.Token, l, r string, lt, rt types.Type) string
 	case token.AND_NOT:
 		v = fmt.Sprintf("(%s & !%s)", lu, ru)
 	default:
-		v = fmt.Sprintf("(%s %s %s)", lu, op, ru)
+		v = fmt.Sprintf("(%s %s%s %s)", lu, op, e.textMark(lt), ru)
 	}
 	return e.wrap(v, lt)
 }

@@ -714,7 +714,7 @@ func (e *Emitter) typeSpec(s *ast.TypeSpec) (string, string) {
 		marker = fmt.Sprintf(", pub std::marker::PhantomData<fn() -> (%s,)>", strings.Trim(tparams, "<>"))
 		marked = " marked"
 	}
-	decl := fmt.Sprintf("%s#[derive(Clone, Copy)]\n#[repr(transparent)]\npub struct %s%s(pub %s%s);\n\n", doc, name, tparams, inner, marker)
+	decl := fmt.Sprintf("%s#[derive(Clone, Copy)]%s\n#[repr(transparent)]\npub struct %s%s(pub %s%s);\n\n", doc, typeMark(named), name, tparams, inner, marker)
 	support := fmt.Sprintf("go_metadata! {\n    newtype %s%s(%s, %s)\n    %s%s => %s;\n%s}\n\n",
 		e.metadataName(named), marked, e.metadataHeader(named), kindOf(named), inner, flags, e.typeParts(named), e.goTypeImpls(named))
 	return decl, support
@@ -774,7 +774,7 @@ func typeArgsOf(n *types.Named) string {
 // (translation_rules.md 4.8).
 func (e *Emitter) structDecl(name, tparams string, st *types.Struct, named *types.Named, syntax ast.Expr) (string, string) {
 	var b strings.Builder
-	fmt.Fprintf(&b, "#[derive(Clone, Copy)]\n#[repr(C)]\npub struct %s%s {\n", name, tparams)
+	fmt.Fprintf(&b, "#[derive(Clone, Copy)]%s\n#[repr(C)]\npub struct %s%s {\n", typeMark(named), name, tparams)
 	var fields strings.Builder
 	declared := fieldSyntax(syntax, st.NumFields())
 	for i := 0; i < st.NumFields(); i++ {

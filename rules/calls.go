@@ -157,6 +157,9 @@ func (e *Emitter) methodCall(x *ast.CallExpr, fun *ast.SelectorExpr, sel *types.
 		return block(append(rpre, pre...), e.ifaceCall(static, m, recv, args))
 	}
 	recv, rpre := e.receiver(fun.X, sel)
+	if e.isAddressable(fun.X) && holdsText(sig.Recv().Type()) {
+		recv += CopyMark
+	}
 	pre, args := e.args(x, e.instantiatedSig(fun.Sel, sig))
 	return block(append(rpre, pre...), e.methodName(m, fun.Sel)+"("+strings.Join(append([]string{recv}, args...), ", ")+")")
 }

@@ -337,6 +337,7 @@ func (e *Emitter) borrowed(x ast.Expr) (string, bool) {
 // isSimple reports Rust that is a name or literal, which evaluates to
 // the same thing whenever it runs.
 func isSimple(v string) bool {
+	v = WithoutPlainMarks(v)
 	if v == "" {
 		return false
 	}
