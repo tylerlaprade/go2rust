@@ -16,7 +16,10 @@ import (
 
 func (e *Emitter) forStmt(s *ast.ForStmt) string {
 	var b strings.Builder
-	b.WriteString("{\n")
+	scoped := len(e.loopVars(s.Init)) > 0
+	if scoped {
+		b.WriteString("{\n")
+	}
 	if s.Init != nil {
 		b.WriteString(e.stmt(s.Init))
 	}
@@ -52,7 +55,10 @@ func (e *Emitter) forStmt(s *ast.ForStmt) string {
 		// use.
 		body = "{\n" + body + "}\n"
 	}
-	fmt.Fprintf(&b, "%s%s {\n%s%s%s}\n}\n", e.label(s), loop, body, renew.String(), post)
+	fmt.Fprintf(&b, "%s%s {\n%s%s%s}\n", e.label(s), loop, body, renew.String(), post)
+	if scoped {
+		b.WriteString("}\n")
+	}
 	return b.String()
 }
 
@@ -193,7 +199,7 @@ func (e *Emitter) rangeOver(s *ast.RangeStmt, x string) string {
 		if val != nil && !isBlank(val) {
 			vbind = bind(val, fmt.Sprintf("%s.elem(%s).load()", e.arrayPtr(p, u.Elem()), k), arr.Elem())
 		}
-		return fmt.Sprintf("{\nlet %s = %s;\n%s}\n", p, x, e.rangeLoop(s, head, bind(key, k, kt)+vbind, body))
+		return fmt.Sprintf("let %s = %s;\n%s", p, x, e.rangeLoop(s, head, bind(key, k, kt)+vbind, body))
 	case *types.Map:
 		head = fmt.Sprintf("for (%s, %s) in %s.range()", k, v, x) + MapMark
 		kt, vt = u.Key(), u.Elem()
@@ -201,7 +207,7 @@ func (e *Emitter) rangeOver(s *ast.RangeStmt, x string) string {
 		// The channel is evaluated once, before the loop.
 		ch := e.fresh("ch")
 		head = fmt.Sprintf("while let Some(%s) = %s.recv_until_closed()", k, ch)
-		return fmt.Sprintf("{\nlet %s = %s;\n%s}\n", ch, x, e.rangeLoop(s, head, bind(key, k, u.Elem()), body))
+		return fmt.Sprintf("let %s = %s;\n%s", ch, x, e.rangeLoop(s, head, bind(key, k, u.Elem()), body))
 	case *types.Signature:
 		return e.rangeFunc(s, x, u)
 	default:
@@ -338,9 +344,15 @@ func (e *Emitter) rangeFunc(s *ast.RangeStmt, x string, sig *types.Signature) st
 	loop := fmt.Sprintf("gort::Func::from(move |%s| -> bool {\n%s%s%s\n%s.next()\n%s})",
 		strings.Join(ps, ", "), entryMark(s.Body), enter, body, rangeState, posMark(s.Pos()))
 	call := fmt.Sprintf("gort::Func::get(&%s)(%s);\n%s.end();", x, e.wrap(loop, yieldType), rangeState)
-	b.WriteString(block(caps, call) + "\n")
+	b.WriteString(inOrder(caps, call) + "\n")
 	if fn.HasReturn || slices.ContainsFunc(e.branchesIn(s), func(bs *ast.BranchStmt) bool { return e.leavesRange(bs, s) }) {
-		b.WriteString(e.rangeExitMatch(s, results))
+		exits := e.rangeExitMatch(s, results)
+		if nested {
+			// After the braces, where range_state is the outer loop's.
+			b.WriteString("}\n" + exits)
+			return b.String()
+		}
+		b.WriteString(exits)
 	}
 	b.WriteString("}\n")
 	return b.String()
@@ -508,7 +520,7 @@ func within(n, in ast.Node) bool {
 // ---- Struct literals before a block (3.4).
 
 func (e *Emitter) condition(x ast.Expr) string {
-	test := e.under(e.expr(x), e.typeOf(x))
+	test := e.result(x, e.expr(x))
 	if e.showsLiteral(ast.Unparen(x)) {
 		return "(" + bare(test) + ")"
 	}
@@ -554,12 +566,23 @@ func (e *Emitter) showsLiteral(x ast.Expr) bool {
 
 // ---- switch (3.7).
 
+// onlyDefault reports a switch whose one clause always runs: its block is
+// the switch's.
+func onlyDefault(body *ast.BlockStmt) bool {
+	return len(body.List) == 1 && body.List[0].(*ast.CaseClause).List == nil
+}
+
 func (e *Emitter) switchStmt(s *ast.SwitchStmt) string {
 	if arms, ok := e.matchArms(s); ok {
 		return e.matchStmt(s, arms)
 	}
 	var b strings.Builder
-	b.WriteString(e.label(s) + "{\n")
+	label := e.label(s)
+	closing := ""
+	if label != "" || len(e.loopVars(s.Init)) > 0 || onlyDefault(s.Body) {
+		b.WriteString(label + "{\n")
+		closing = "}\n"
+	}
 	if s.Init != nil {
 		b.WriteString(e.stmt(s.Init))
 	}
@@ -568,7 +591,7 @@ func (e *Emitter) switchStmt(s *ast.SwitchStmt) string {
 	if s.Tag != nil {
 		tag = e.fresh("tag")
 		tagType = e.typeOf(s.Tag)
-		fmt.Fprintf(&b, "let %s = %s;\n", tag, e.expr(s.Tag))
+		fmt.Fprintf(&b, "let %s = %s;\n", tag, bare(e.expr(s.Tag)))
 	}
 	// A case's test: any of its expressions equal to the tag, in order.
 	test := func(cc *ast.CaseClause) string {
@@ -580,7 +603,11 @@ func (e *Emitter) switchStmt(s *ast.SwitchStmt) string {
 					conds = append(conds, fmt.Sprintf("%s == %s", e.convertValue("true", types.Typ[types.Bool], xt), e.guarded(x, e.expr(x))))
 					continue
 				}
-				conds = append(conds, e.guarded(x, e.under(e.expr(x), e.typeOf(x))))
+				if len(cc.List) == 1 {
+					conds = append(conds, e.condition(x))
+					continue
+				}
+				conds = append(conds, e.guarded(x, leftOperand(&ast.BinaryExpr{X: x, Op: token.LOR}, e.under(e.expr(x), e.typeOf(x)))))
 			} else {
 				if isNilExpr(e, x) {
 					// case nil: the comparison with nil, the only one of
@@ -623,7 +650,7 @@ func (e *Emitter) switchStmt(s *ast.SwitchStmt) string {
 				fmt.Fprintf(&b, " else {\n%s}", e.clauseBody(def.Pos(), def.Body))
 			}
 		}
-		b.WriteString("\n" + commentMark(s.Body.Rbrace) + "}\n")
+		b.WriteString("\n" + commentMark(s.Body.Rbrace) + closing)
 		return b.String()
 	}
 	// With fallthrough: choose the clause first (the default when no case
@@ -659,7 +686,7 @@ func (e *Emitter) switchStmt(s *ast.SwitchStmt) string {
 		}
 		fmt.Fprintf(&b, "if %s == %d {\n%s%s}\n", clause, i+1, e.clauseBody(c.Pos(), body), next)
 	}
-	b.WriteString(commentMark(s.Body.Rbrace) + "}\n")
+	b.WriteString(commentMark(s.Body.Rbrace) + closing)
 	return b.String()
 }
 
@@ -717,7 +744,8 @@ func (e *Emitter) pattern(x ast.Expr, t *types.Basic) (string, bool) {
 func (e *Emitter) matchStmt(s *ast.SwitchStmt, arms map[*ast.CaseClause]string) string {
 	var b strings.Builder
 	label := e.label(s)
-	if label != "" || s.Init != nil {
+	scoped := label != "" || len(e.loopVars(s.Init)) > 0
+	if scoped {
 		b.WriteString(label + "{\n")
 	}
 	if s.Init != nil {
@@ -751,7 +779,7 @@ func (e *Emitter) matchStmt(s *ast.SwitchStmt, arms map[*ast.CaseClause]string) 
 		b.WriteString("_ => {}\n")
 	}
 	b.WriteString(commentMark(s.Body.Rbrace) + "}\n")
-	if label != "" || s.Init != nil {
+	if scoped {
 		b.WriteString("}\n")
 	}
 	return b.String()
@@ -777,7 +805,11 @@ func commonType(a, b types.Type) types.Type {
 
 func (e *Emitter) typeSwitch(s *ast.TypeSwitchStmt) string {
 	var b strings.Builder
-	b.WriteString(e.label(s) + "{\n")
+	label := e.label(s)
+	scoped := label != "" || len(e.loopVars(s.Init)) > 0
+	if scoped {
+		b.WriteString(label + "{\n")
+	}
 	if s.Init != nil {
 		b.WriteString(e.stmt(s.Init))
 	}
@@ -826,7 +858,10 @@ func (e *Emitter) typeSwitch(s *ast.TypeSwitchStmt) string {
 		}
 		b.WriteString(commentMark(def.Pos()) + e.caseBinding(def, bound, val, e.typeOf(x)) + e.stmtList(def.Body) + "}")
 	}
-	b.WriteString("\n" + commentMark(s.Body.Rbrace) + "}\n")
+	b.WriteString("\n" + commentMark(s.Body.Rbrace))
+	if scoped {
+		b.WriteString("}\n")
+	}
 	return b.String()
 }
 
@@ -861,12 +896,12 @@ func (e *Emitter) deferStmt(s *ast.DeferStmt) string {
 	}
 	push := ".push_any("
 	switch callee := e.deferredCallee(s.Call.Fun); {
-	case callee == "None" && fv != "":
+	case callee == "None" && !e.callsMethod(s.Call):
 		// A func value names the function its calls reach first.
 		call = "gort::panic::deferred_func(&" + fv + ");\n" + call
 	case callee == "None":
 		sel, _ := selectorOf(unparen(s.Call.Fun))
-		call = fmt.Sprintf("gort::panic::deferred_method(r_.ty(), %q);\n", sel.Sel.Name) + call
+		call = fmt.Sprintf("gort::panic::deferred_method(%s.ty(), %q);\n", fv, sel.Sel.Name) + call
 	case callee != "":
 		push = ".push(" + callee + ", "
 	}
@@ -877,7 +912,16 @@ func (e *Emitter) deferStmt(s *ast.DeferStmt) string {
 		}
 		call = wrapper + unplaced(call) + posMark(s.Pos())
 	}
-	return "{\n" + strings.Join(pre, "\n") + "\n" + list + push + "move || {\n" + call + "});\n}\n"
+	return inOrder(pre, list+push+"move || {\n"+call+"});\n")
+}
+
+func (e *Emitter) callsMethod(x *ast.CallExpr) bool {
+	sel, ok := selectorOf(unparen(x.Fun))
+	if !ok {
+		return false
+	}
+	s := e.facts.Types.Selections[sel]
+	return s != nil && s.Kind() == types.MethodVal
 }
 
 func (e *Emitter) calledBody(x *ast.CallExpr) (*ast.FuncLit, bool) {
@@ -921,13 +965,13 @@ func (e *Emitter) deferredCallee(fun ast.Expr) string {
 
 func (e *Emitter) goStmt(s *ast.GoStmt) string {
 	pre, call, _ := e.deferredCall(s.Call)
-	return "{\n" + strings.Join(pre, "\n") + "\ngo_spawn(move || {\n" + call + "});\n}\n"
+	return inOrder(pre, "go_spawn(move || {\n"+call+"});\n")
 }
 
 // deferredCall splits a call into the evaluation of its function and
 // arguments, which happens now, and the call itself, which happens later,
-// as statements; with the variable holding the func value it calls, when
-// it calls one.
+// as statements; with the variable holding the func value it calls or the
+// receiver of the method it calls, when it calls one.
 func (e *Emitter) deferredCall(x *ast.CallExpr) ([]string, string, string) {
 	pre, call, fv := e.deferredCallExpr(x)
 	if call == "" || strings.HasSuffix(call, "\n") {
@@ -957,7 +1001,7 @@ func (e *Emitter) deferredCallExpr(x *ast.CallExpr) ([]string, string, string) {
 			continue
 		}
 		t := e.fresh("arg")
-		pre = append(pre, fmt.Sprintf("let %s = %s;", t, e.expr(a)))
+		pre = append(pre, fmt.Sprintf("let %s = %s;", t, bare(e.expr(a))))
 		id := ast.NewIdent(t)
 		args = append(args, id)
 		newArgs[i] = a
@@ -992,8 +1036,8 @@ func (e *Emitter) deferredCallExpr(x *ast.CallExpr) ([]string, string, string) {
 	if sel, ok := selectorOf(fun); ok {
 		if s := e.facts.Types.Selections[sel]; s != nil && s.Kind() == types.MethodVal {
 			// The receiver is evaluated now, as a method value.
-			bind, call := e.boundMethod(sel, s)
-			return append(pre, bind...), call("r_", e.convertedArgs(x, sig, argVals)), ""
+			bind, r, call := e.boundMethod(sel, s)
+			return append(pre, bind...), call(e.convertedArgs(x, sig, argVals)), r
 		}
 	}
 	if e.isNamedFunc(fun) {
@@ -1062,12 +1106,12 @@ func (e *Emitter) deferredBuiltin(x *ast.CallExpr, name string, vals []string) s
 	case "copy":
 		src := e.under(vals[1], e.typeOf(x.Args[1]))
 		if isString(e.typeOf(x.Args[1])) {
-			return fmt.Sprintf("{ copy_string(&%s, &%s); }", e.under(vals[0], e.typeOf(x.Args[0])), src)
+			return fmt.Sprintf("copy_string(&%s, &%s)", e.under(vals[0], e.typeOf(x.Args[0])), src)
 		}
-		return fmt.Sprintf("{ gort::slice::copy(&%s, &%s); }", e.under(vals[0], e.typeOf(x.Args[0])), src)
+		return fmt.Sprintf("gort::slice::copy(&%s, &%s)", e.under(vals[0], e.typeOf(x.Args[0])), src)
 	case "recover":
 		if e.fn == nil {
-			return "{ gort::panic::recover(None); }"
+			return "gort::panic::recover(None)"
 		}
 		return "gort::panic::deferred_recover(recover_frame)"
 	case "print", "println":
@@ -1096,7 +1140,10 @@ func (e *Emitter) selectChan(b *strings.Builder, x ast.Expr) string {
 
 func (e *Emitter) selectStmt(s *ast.SelectStmt) string {
 	var b strings.Builder
-	b.WriteString(e.label(s) + "{\n")
+	label := e.label(s)
+	if label != "" {
+		b.WriteString(label + "{\n")
+	}
 	var cases []string
 	var arms []string
 	hasDefault := false
@@ -1115,7 +1162,7 @@ func (e *Emitter) selectStmt(s *ast.SelectStmt) string {
 		case *ast.SendStmt:
 			ch, v := e.selectChan(&b, comm.Chan), e.fresh("v")
 			ct := core(e.typeOf(comm.Chan)).(*types.Chan)
-			fmt.Fprintf(&b, "let %s = %s;\n", v, e.convert(comm.Value, ct.Elem()))
+			fmt.Fprintf(&b, "let %s = %s;\n", v, bare(e.convert(comm.Value, ct.Elem())))
 			cases = append(cases, fmt.Sprintf("%s.send_case(%s)", ch, v))
 			arms = append(arms, fmt.Sprintf("(%d, _) => {\n%s}\n", idx, e.clauseBody(cc.Pos(), cc.Body)))
 		default:
@@ -1152,7 +1199,10 @@ func (e *Emitter) selectStmt(s *ast.SelectStmt) string {
 		defaultArm = "_ => unreachable!(),\n"
 	}
 	arms = append(arms, defaultArm)
-	fmt.Fprintf(&b, "match select(vec![%s], %v) {\n%s}\n%s}\n", strings.Join(cases, ", "), hasDefault, strings.Join(arms, ""), commentMark(s.Body.Rbrace))
+	fmt.Fprintf(&b, "match select(vec![%s], %v) {\n%s}\n%s", strings.Join(cases, ", "), hasDefault, strings.Join(arms, ""), commentMark(s.Body.Rbrace))
+	if label != "" {
+		b.WriteString("}\n")
+	}
 	return b.String()
 }
 
@@ -1345,7 +1395,7 @@ func (e *Emitter) gotoState(label string) string {
 // gotoJump is goto L: the loop that runs L's list continues at L.
 func (e *Emitter) gotoJump(br *facts.Branch) string {
 	name := br.Target.(*ast.LabeledStmt).Label.Name
-	return fmt.Sprintf("{ %s = %q; continue %s; }\n", e.gotoState(br.Label), name, br.Label)
+	return fmt.Sprintf("%s = %q;\ncontinue %s;\n", e.gotoState(br.Label), name, br.Label)
 }
 
 // unwrapParens drops the parentheses around a whole condition, which
@@ -1360,26 +1410,8 @@ func unwrapParens(c string) string {
 }
 
 func parenthesized(c string) bool {
-	if len(c) < 2 || c[0] != '(' || c[len(c)-1] != ')' {
+	if !wrapped(c) {
 		return false
-	}
-	depth := 0
-	inStr := false
-	for i := 0; i < len(c); i++ {
-		switch ch := c[i]; {
-		case inStr && ch == '\\':
-			i++
-		case ch == '"':
-			inStr = !inStr
-		case inStr:
-		case ch == '(':
-			depth++
-		case ch == ')':
-			depth--
-			if depth == 0 && i < len(c)-1 {
-				return false
-			}
-		}
 	}
 	inner := c[1 : len(c)-1]
 	return !strings.HasPrefix(strings.TrimSpace(inner), "{") && !strings.Contains(inner, " { ")

@@ -141,7 +141,7 @@ func (e *Emitter) indexPlace(x *ast.IndexExpr) (pre []string, root, path string)
 		ipre, iv := e.operand(x.Index)
 		pre = append(pre, ipre...)
 		i := e.fresh("i")
-		pre = append(pre, fmt.Sprintf("let %s = %s;", i, e.asIndex(iv, x.Index)))
+		pre = append(pre, fmt.Sprintf("let %s = %s;", i, bare(e.asIndex(iv, x.Index))))
 		saved := e.fresh("seq")
 		pre = append(pre, fmt.Sprintf("let %s = gort::GoSeq::save(|| %s);", saved, readRoot(base)))
 		if !facts.MayBeArray(bt) {
@@ -299,6 +299,12 @@ func block(pre []string, value string) string {
 	return "{ " + strings.Join(pre, " ") + " " + value + " }"
 }
 
+// inOrder is block as statements of the block they are in: their names are
+// ones the function has nowhere else.
+func inOrder(pre []string, value string) string {
+	return strings.Join(append(pre, value), "\n")
+}
+
 // operand is an expression's value with the statements that compute it
 // kept apart, so a rule can order several operands: an expression that
 // is not a name or a literal goes into a temporary.
@@ -308,7 +314,7 @@ func (e *Emitter) operand(x ast.Expr) (pre []string, value string) {
 		return nil, v
 	}
 	t := e.fresh("t")
-	return []string{fmt.Sprintf("let %s = %s;", t, v)}, t
+	return []string{fmt.Sprintf("let %s = %s;", t, bare(v))}, t
 }
 
 // recvOperand is an operand used only as the receiver of a runtime

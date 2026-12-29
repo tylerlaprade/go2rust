@@ -10586,6 +10586,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/operands_run_in_order_in_every_statement"
 }
 
+@test "XFAIL: operators_grouped_as_go_groups_them" {
+    run_xfail_test "tests/XFAIL/operators_grouped_as_go_groups_them"
+}
+
 @test "XFAIL: os_args_non_utf8" {
     run_xfail_test "tests/XFAIL/os_args_non_utf8"
 }
@@ -11132,6 +11136,10 @@ run_xfail_test() {
 
 @test "XFAIL: stacks_through_library_callbacks" {
     run_xfail_test "tests/XFAIL/stacks_through_library_callbacks"
+}
+
+@test "XFAIL: statements_that_need_names_of_their_own" {
+    run_xfail_test "tests/XFAIL/statements_that_need_names_of_their_own"
 }
 
 @test "XFAIL: stopped_timers_do_not_hold_off_deadlock" {

@@ -13,19 +13,24 @@ import (
 // ---- Calls (translation_rules.md 4.5).
 
 func (e *Emitter) call(x *ast.CallExpr) string {
+	return block(e.callParts(x))
+}
+
+// callParts is a call with the statements that go before it kept apart.
+func (e *Emitter) callParts(x *ast.CallExpr) ([]string, string) {
 	fun := unparen(x.Fun)
 	if tv := e.facts.Types.Types[fun]; tv.IsType() {
-		return e.conversion(x)
+		return nil, e.conversion(x)
 	}
 	if id, ok := fun.(*ast.Ident); ok {
 		if b, ok := e.facts.Types.ObjectOf(id).(*types.Builtin); ok {
-			return e.builtin(x, b.Name())
+			return nil, e.builtin(x, b.Name())
 		}
 	}
 	if sel, ok := fun.(*ast.SelectorExpr); ok {
 		if b, ok := e.facts.Types.ObjectOf(sel.Sel).(*types.Builtin); ok {
 			// unsafe.Sizeof and friends.
-			return e.builtin(x, "unsafe."+b.Name())
+			return nil, e.builtin(x, "unsafe."+b.Name())
 		}
 	}
 	if sel, ok := selectorOf(fun); ok {
@@ -35,14 +40,14 @@ func (e *Emitter) call(x *ast.CallExpr) string {
 	}
 	sig, _ := core(e.typeOf(fun)).(*types.Signature)
 	if sig == nil {
-		return unsupported("call", x)
+		return nil, unsupported("call", x)
 	}
 	pre, args := e.args(x, sig)
 	if e.isNamedFunc(fun) {
-		return block(pre, e.funcName(fun)+"("+strings.Join(args, ", ")+")")
+		return pre, e.funcName(fun) + "(" + strings.Join(args, ", ") + ")"
 	}
 	// A function value of a named func type is its newtype's value.
-	return block(pre, startingAlso(x.Lparen, e.under(e.expr(fun), e.typeOf(fun)))+".get()("+strings.Join(args, ", ")+")")
+	return pre, startingAlso(x.Lparen, e.under(e.expr(fun), e.typeOf(fun))) + ".get()(" + strings.Join(args, ", ") + ")"
 }
 
 // isNamedFunc reports a call of a declared function, not a function
@@ -163,7 +168,7 @@ func (e *Emitter) packVariadic(sig *types.Signature, vals []string, x *ast.CallE
 // methodCall calls a method: through an interface by the interface's
 // trait, otherwise as its receiver type's associated function, with the
 // receiver passed as Go passes it: a copy, or a pointer.
-func (e *Emitter) methodCall(x *ast.CallExpr, fun *ast.SelectorExpr, sel *types.Selection) string {
+func (e *Emitter) methodCall(x *ast.CallExpr, fun *ast.SelectorExpr, sel *types.Selection) ([]string, string) {
 	m := sel.Obj().(*types.Func)
 	sig := m.Type().(*types.Signature)
 	if owner := sig.Recv().Type(); isInterface(owner) {
@@ -177,21 +182,21 @@ func (e *Emitter) methodCall(x *ast.CallExpr, fun *ast.SelectorExpr, sel *types.
 			// A method of a type parameter's constraint: through the
 			// value in an interface, whose descriptor has its methods.
 			// The value is the receiver, a pointer as it is.
-			recv = "Iface::new(" + e.expr(fun.X) + ")"
+			recv = "Iface::new(" + bare(e.expr(fun.X)) + ")"
 			static = types.NewInterfaceType(nil, nil)
 		} else {
 			recv, rpre = e.receiver(fun.X, sel)
 			static = ifaceRecvType(e.typeOf(fun.X), sel)
 		}
 		pre, args := e.args(x, sig)
-		return block(append(rpre, pre...), e.ifaceCall(static, m, recv, args))
+		return append(rpre, pre...), e.ifaceCall(static, m, recv, args)
 	}
 	recv, rpre := e.receiver(fun.X, sel)
 	if e.isAddressable(fun.X) && holdsText(sig.Recv().Type()) {
 		recv += CopyMark
 	}
 	pre, args := e.args(x, e.instantiatedSig(fun.Sel, sig))
-	return block(append(rpre, pre...), e.methodName(m, fun.Sel)+"("+strings.Join(append([]string{bare(recv)}, args...), ", ")+")")
+	return append(rpre, pre...), e.methodName(m, fun.Sel) + "(" + strings.Join(append([]string{bare(recv)}, args...), ", ") + ")"
 }
 
 // ifaceCall calls method m through recv, a value of the interface type
@@ -371,8 +376,8 @@ func (e *Emitter) methodValue(x *ast.SelectorExpr, sel *types.Selection) string 
 		as = append(as, a)
 	}
 	res := e.tupleType(sig.Results())
-	pre, call := e.boundMethod(x, sel)
-	return block(pre, fmt.Sprintf("%smove |%s| -> %s { %s })", e.methodCtor(sel.Obj().(*types.Func), "r_.ty()"), strings.Join(ps, ", "), res, call("r_", as)))
+	pre, r, call := e.boundMethod(x, sel)
+	return block(pre, fmt.Sprintf("%smove |%s| -> %s { %s })", e.methodCtor(sel.Obj().(*types.Func), r+".ty()"), strings.Join(ps, ", "), res, call(as)))
 }
 
 func (e *Emitter) methodCtor(m *types.Func, dynamic string) string {
@@ -382,11 +387,11 @@ func (e *Emitter) methodCtor(m *types.Func, dynamic string) string {
 	return fmt.Sprintf("gort::Func::method(%s, ", rustStrLit(frameName(m)))
 }
 
-func (e *Emitter) boundMethod(x *ast.SelectorExpr, sel *types.Selection) ([]string, func(r string, args []string) string) {
+func (e *Emitter) boundMethod(x *ast.SelectorExpr, sel *types.Selection) (pre []string, r string, call func(args []string) string) {
 	m := sel.Obj().(*types.Func)
+	r = e.fresh("r")
 	if owner := m.Type().(*types.Signature).Recv().Type(); isInterface(owner) {
 		var recv string
-		var pre []string
 		var static types.Type
 		if isTypeParam(e.typeOf(x.X)) {
 			var v string
@@ -397,12 +402,12 @@ func (e *Emitter) boundMethod(x *ast.SelectorExpr, sel *types.Selection) ([]stri
 			recv, pre = e.receiver(x.X, sel)
 			static = ifaceRecvType(e.typeOf(x.X), sel)
 		}
-		return append(pre, "let r_ = "+recv+";", "if r_.is_nil() { gort::panic::nil_deref() }"), func(r string, args []string) string {
+		return append(pre, "let "+r+" = "+recv+";", "if "+r+".is_nil() { gort::panic::nil_deref() }"), r, func(args []string) string {
 			return e.ifaceCall(static, m, r, args)
 		}
 	}
 	recv, pre := e.receiver(x.X, sel)
-	return append(pre, "let r_ = "+bare(recv)+";"), func(r string, args []string) string {
+	return append(pre, "let "+r+" = "+bare(recv)+";"), r, func(args []string) string {
 		return fmt.Sprintf("%s(%s)", e.methodName(m, x.Sel), strings.Join(append([]string{r}, args...), ", "))
 	}
 }

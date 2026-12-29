@@ -1,0 +1,83 @@
+a + b with c 18 18 18 14 14 14 32 23 23 8 12 12 0 10 10 0 11 11 18 16 18 18 14 18 16 14 14 64 37 37 4 10 10
+a - b with c 4 0 4 0 4 0 4 -5 -5 1 6 6 0 8 8 2 7 7 2 2 2 0 4 0 0 4 4 8 -19 -19 0 8 8
+a * b with c 65 81 65 61 45 61 126 126 126 31 27 31 1 9 1 2 18 2 63 63 63 61 45 61 61 45 61 252 252 252 15 9 15
+a / b with c 3 1 3 -1 1 -1 2 0 2 0 3 0 1 9 1 0 4 0 3 1 3 3 1 3 1 1 1 4 0 4 0 9 0
+a % b with c 4 0 4 0 4 0 4 9 4 1 0 1 0 0 0 2 1 2 2 2 2 0 4 0 0 4 0 8 9 8 0 0 0
+a & b with c 3 9 3 -1 1 -1 2 8 2 0 1 0 1 1 1 0 0 0 3 1 3 3 1 3 1 1 1 4 8 4 0 1 0
+a | b with c 17 9 17 13 13 13 30 15 15 7 11 11 1 9 9 2 11 11 15 15 15 13 13 13 13 13 13 60 29 29 3 9 9
+a ^ b with c 16 0 16 12 12 12 28 7 7 7 10 10 0 8 8 2 11 11 14 14 14 12 12 12 12 12 12 56 21 21 3 8 8
+a &^ b with c 10 0 10 6 8 6 16 1 16 4 8 4 0 8 0 0 9 0 10 8 10 10 8 10 8 8 8 32 1 32 2 8 2
+a << b with c 1154 4608 1154 1150 288 1150 2304 147456 2304 576 72 576 0 18 0 0 36 0 1154 1152 1154 1154 288 1154 1152 288 1152 4608 2415919104 4608 288 18 288
+a >> b with c 2 0 2 -2 0 -2 0 0 0 0 1 0 0 4 0 0 2 0 2 0 2 2 0 2 0 0 0 0 0 0 0 4 0
+compared by == false true true false false false false false false false false false false false false false false true false true true
+compared by != true false false true true true true true true true true true true true true true true false true true true
+compared by < false false false false false true true false false false false false false false false true false true false true true
+compared by <= false true true false false true true false false false false false false false false true false true false true true
+compared by > true false false true true false false true true true true true true true true false true false true true true
+compared by >= true true true true true false false true true true true true true true true false true false true true true
+both true true true true false true false false false
+a + b with c -84 -84 -84 -90 -90 -90 -261 -61 -61 -29 -96 -96 0 -99 -99 1 -99 -99 -85 -85 -85 -86 -86 -86 -88 -88 -88 -696 4 4 -11 -99 -99
+a - b with c -110 -116 -110 -116 -110 -116 -339 -139 -139 -37 -104 -104 -2 -101 -101 3 -101 -101 -113 -115 -113 -116 -114 -116 -116 -112 -112 -904 -204 -204 -15 -101 -101
+a * b with c -1297 -1600 -1297 -1303 -1000 -1303 -3900 -3900 -3900 -433 -400 -433 -1 -100 -1 0 -100 0 -1297 -1500 -1297 -1297 -1400 -1297 -1300 -1200 -1300 -10400 -10400 -10400 -163 -100 -163
+a / b with c -4 -6 -4 -10 -10 -10 -21 -2 -21 -2 -25 -2 -1 -100 -1 1 -100 1 -5 -6 -5 -6 -7 -6 -8 -8 -8 -56 0 -56 -1 -100 -1
+a % b with c -6 -4 -6 -12 0 -12 -27 -22 -27 -3 0 -3 0 0 0 3 0 3 -9 -10 -9 -12 -2 -12 -12 -4 -12 -72 -100 -72 -2 0 -2
+a & b with c 15 16 15 9 8 9 36 4 36 4 4 4 0 0 0 0 0 0 15 12 15 15 12 15 12 12 12 96 8 96 1 0 1
+a | b with c -96 -100 -96 -102 -98 -102 -297 -65 -65 -33 -100 -100 0 -99 -99 1 -99 -99 -97 -97 -97 -98 -98 -98 -100 -100 -100 -792 -4 -4 -13 -99 -99
+a ^ b with c -108 -116 -108 -114 -106 -114 -333 -69 -69 -37 -104 -104 0 -99 -99 1 -99 -99 -109 -109 -109 -110 -110 -110 -112 -112 -112 -888 -12 -12 -14 -99 -99
+a &^ b with c -109 -116 -109 -115 -108 -115 -336 -104 -336 -37 -104 -37 -1 -100 -1 0 -100 0 -109 -112 -109 -109 -112 -109 -112 -112 -112 -896 -108 -896 -14 -100 -14
+a << b with c -819197 -6553600 -819197 -819203 -102400 -819203 -2457600 -54975581388800 -2457600 -273066 -1600 -273066 -2 -200 -2 0 -200 0 -819197 -3276800 -819197 -819197 -1638400 -819197 -819200 -409600 -819200 -6553600 0 -6553600 -102400 -200 -102400
+a >> b with c 2 -1 2 -4 -1 -4 -3 -1 -3 0 -7 0 -1 -50 -1 3 -50 3 -1 -1 -1 -4 -1 -4 -4 -1 -4 -8 -1 -8 -1 -50 -1
+compared by == false false false false false false false false false false false false false false false false true true false false true
+compared by != true true true true true true true true true true true true true true true true false false false true false
+compared by < true true true true true true false true true true true true true true true true false false false true false
+compared by <= true true true true true true false true true true true true true true true true false false false true false
+compared by > false false false false false false true false false false false false false false false false true true false false true
+compared by >= false false false false false false true false false false false false false false false false true true false false true
+both true false false false true true false true false
+a + b with c 4112 4112 4112 4108 4108 4108 8220 4121 4121 2055 4104 4104 0 4100 4100 2 4101 4101 4110 4110 4110 4108 4108 4108 4108 4108 4108 16440 4143 4143 1027 4101 4101
+a - b with c 4090 4086 4090 4086 4090 4086 8176 4077 4077 2044 4094 4094 0 4098 4098 0 4097 4097 4090 4088 4090 4090 4090 4090 4088 4090 4090 16352 4055 4055 1022 4097 4097
+a * b with c 45091 53287 45091 45087 36891 45087 90178 90178 90178 22544 20495 22544 1 4099 1 0 8198 0 45091 45089 45091 45091 36891 45091 45089 36891 45089 180356 180356 180356 11272 8198 11272
+a / b with c 374 315 374 370 455 370 744 186 744 186 819 186 0 4099 0 0 2049 0 374 372 374 374 455 374 372 455 372 1488 93 1488 93 2049 93
+a % b with c 9 4 9 5 4 5 14 7 14 3 4 3 1 0 1 2 1 2 7 7 7 5 4 5 5 4 5 28 7 28 1 1 1
+a & b with c 5 1 5 1 1 1 6 2 6 1 1 1 1 1 1 2 2 2 3 3 3 1 1 1 1 1 1 12 0 12 0 2 0
+a | b with c 4109 4111 4109 4105 4107 4105 8214 4119 4119 2053 4103 4103 1 4099 4099 2 4099 4099 4107 4107 4107 4105 4107 4105 4105 4107 4107 16428 4143 4143 1026 4099 4099
+a ^ b with c 4106 4110 4106 4102 4106 4102 8208 4117 4117 2052 4102 4102 0 4098 4098 0 4097 4097 4106 4104 4106 4106 4106 4106 4104 4106 4106 16416 4143 4143 1026 4097 4097
+a &^ b with c 4098 4098 4098 4094 4098 4094 8192 4097 8192 2048 4098 2048 0 4098 0 0 4097 0 4098 4096 4098 4098 4098 4098 4096 4098 4096 16384 4099 16384 1024 4097 1024
+a << b with c 8394754 33579008 8394754 8394750 2098688 8394750 16789504 17192452096 16789504 4197376 131168 4197376 0 8198 0 0 16396 0 8394754 8394752 8394754 8394754 2098688 8394754 8394752 2098688 8394752 33579008 72110370596061184 33579008 2098688 16396 2098688
+a >> b with c 4 0 4 0 8 0 4 0 4 1 128 1 0 2049 0 2 1024 2 2 2 2 0 8 0 0 8 0 8 0 8 0 1024 0
+compared by == false false false false false false false false false false false false false false false false false true false true true
+compared by != true true true true true true true true true true true true true true true true true false true true true
+compared by < false false false false false false false false false false false false false false false false false true false true true
+compared by <= false false false false false false false false false false false false false false false false false true false true true
+compared by > true true true true true true true true true true true true true true true true true false true true true
+compared by >= true true true true true true true true true true true true true true true true true false true true true
+both true true true true false true false false false
+a + b with c, wrapping 4 4 4 254 254 254 3 15 15 1 253 253 3 1 3 2 254 2 0 254 254 8 50 50 0 250 250
+a - b with c, wrapping 246 240 246 240 246 240 217 229 229 3 247 247 243 243 243 240 246 240 240 246 246 152 194 194 30 250 250
+a * b with c, wrapping 217 196 217 211 232 211 130 130 130 2 238 2 215 214 215 213 232 213 212 232 212 176 176 176 26 0 26
+a / b with c, wrapping
+a % b with c, wrapping
+a & b with c, wrapping 5 10 5 255 0 255 6 16 6 2 2 2 3 2 3 1 0 1 0 0 0 16 56 16 0 0 0
+a | b with c, wrapping 2 250 2 252 254 252 253 255 255 3 251 251 255 255 255 252 254 252 252 254 254 248 250 250 31 250 250
+a ^ b with c, wrapping 0 240 0 250 254 250 247 239 239 1 249 249 255 253 255 254 254 254 252 254 254 232 194 194 31 250 250
+a &^ b with c, wrapping 251 240 251 245 250 245 232 234 232 0 248 0 251 248 251 251 250 251 248 250 248 192 194 192 31 250 31
+a << b with c, wrapping 3 0 3 253 160 253 0 0 0 0 208 0 3 0 3 3 160 3 0 160 0 0 0 0 0 250 0
+a >> b with c, wrapping 4 0 4 254 15 254 3 0 3 1 31 1 3 1 3 2 15 2 0 15 0 8 0 8 0 250 0
+a + b with c, wrapping 8 8 8 254 254 254 15 11 11 1 1 1 7 8 7 6 8 6 2 3 3 96 65 65 0 1 1
+a - b with c, wrapping 4 250 4 250 4 250 251 247 247 5 1 1 255 250 255 250 250 250 250 255 255 224 193 193 7 1 1
+a * b with c, wrapping 7 7 7 253 253 253 10 10 10 0 0 0 7 7 7 7 7 7 2 2 2 64 64 64 0 0 0
+a / b with c, wrapping
+a % b with c, wrapping
+a & b with c, wrapping 5 1 5 251 1 251 0 0 0 0 0 0 5 1 5 5 1 5 0 0 0 0 0 0 0 0 0
+a | b with c, wrapping 8 7 8 254 253 254 15 11 11 1 1 1 7 7 7 6 7 6 2 3 3 96 65 65 0 1 1
+a ^ b with c, wrapping 8 6 8 254 252 254 15 11 11 1 1 1 7 6 7 6 6 6 2 3 3 96 65 65 0 1 1
+a &^ b with c, wrapping 6 0 6 252 0 252 5 1 5 1 1 1 5 0 5 4 0 4 0 1 0 32 1 32 0 1 0
+a << b with c, wrapping 9 128 9 255 0 255 20 0 20 4 1 4 5 128 5 1 128 1 0 4 0 128 0 128 0 1 0
+a >> b with c, wrapping 5 0 5 251 0 251 0 0 0 0 1 0 5 0 5 5 0 5 0 0 0 0 0 0 0 1 0
+true false true false false false
+true true true true true false false
+-307 -293 600 600 192 -9 302 -292
+0.6000000000000001 0.6 0.6000000000000001 0.19999999999999998 0.32 0.05 0.15 1.6666666666666667 0.06666666666666668 0.06666666666666668
+abbaab abbaab false true 5 98 bbaab
+both either listed listed computed indexed called none
+20 3 4 2
