@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-base=master
+base=trial-landing-848
 if (( $# )); then
     commits=()
     for arg in "$@"; do

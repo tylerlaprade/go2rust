@@ -75,12 +75,12 @@ esac
 			t.Fatal(err)
 		}
 	}
-	receipt := `{"id":42,"event":"workflow_dispatch","head_sha":"base","head_branch":"master","path":".github/workflows/gate.yml","status":"completed","conclusion":"success","display_title":"Gate abc"}`
+	receipt := `{"id":42,"event":"workflow_dispatch","head_sha":"base","head_branch":"trial-landing-848","path":".github/workflows/gate.yml","status":"completed","conclusion":"success","display_title":"Gate abc"}`
 	for _, test := range []struct {
 		from, to string
 		exit     int
 	}{
-		{"", "", 0}, {"base", "moved", 75}, {"abc", "other", 1}, {"42", "41", 1}, {"workflow_dispatch", "push", 1}, {"master", "another", 1}, {"gate.yml", "other.yml", 1}, {"success", "cancelled", 1}, {"success", "failure", 1},
+		{"", "", 0}, {"base", "moved", 75}, {"abc", "other", 1}, {"42", "41", 1}, {"workflow_dispatch", "push", 1}, {"trial-landing-848", "another", 1}, {"gate.yml", "other.yml", 1}, {"success", "cancelled", 1}, {"success", "failure", 1},
 	} {
 		cmd := exec.Command("bash", "../land")
 		cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "CW_WORKSPACE="+bin, "CW_LAND_BASE=base", "RECEIPT="+strings.Replace(receipt, test.from, test.to, 1))

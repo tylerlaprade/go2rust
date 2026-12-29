@@ -33,7 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.pull_request.base.sha || github.event.before || (github.ref == 'refs/heads/master' && github.sha) || 'master' }}
+          ref: ${{ github.event.pull_request.base.sha || github.event.before || (github.ref == 'refs/heads/trial-landing-848' && github.sha) || 'trial-landing-848' }}
           persist-credentials: false
           sparse-checkout: tools/gate
       - uses: actions/setup-go@v7
@@ -84,7 +84,7 @@ jobs:
           gate=(go run ./tools/gate -commit "$COMMIT" -against "$BEFORE")
           case "$PART" in
             history*)
-              git fetch -q --no-tags --unshallow origin master
+              git fetch -q --no-tags --unshallow origin trial-landing-848
               mkdir "$RUNNER_TEMP/proposed"
               git archive "$COMMIT" | tar -xf - -C "$RUNNER_TEMP/proposed"
               awk -v n="${PART#history}" '(NR-1)%6==n' tools/gate/verdicts.tsv > part.tsv
@@ -109,7 +109,7 @@ jobs:
       - name: Report the result on the commit examined
         env:
           GH_TOKEN: ${{ github.token }}
-          POST: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.commit != '' }}
+          POST: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/trial-landing-848' && inputs.commit != '' }}
           PLAN: ${{ needs.plan.result }}
           SCOPE: ${{ needs.plan.outputs.scope }}
           RESULT: ${{ needs.check.result }}
