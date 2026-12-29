@@ -755,7 +755,7 @@ func writeRust(dir, crateName, rootFile string, files, filePaths map[string]stri
 		for _, name := range changed {
 			path := filepath.Join(work, name)
 			var text string
-			text, placed[name] = takeExpressionMarks(files[name])
+			text, placed[name] = takeExpressionMarks(indented(files[name]))
 			if name == rootFile {
 				text = keepOwnCopies(text, filePaths, ownCopies)
 			}
