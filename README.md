@@ -36,6 +36,14 @@ Name the folder of a `go.mod` to transpile every package of that module into one
 
 The output needs nothing else from go2rust, so you can move it to another folder or machine and build it there. Your packages keep their Go paths. `vendor/` holds the packages of other modules, and `vendor/go/` holds the runtime and the parts of Go's library that your packages can reach; what they can't is left out. In `use` lines, a package's name is made from its import path: `github.com/gin-gonic/gin` is `go_github_com__gin__gonic_gin`, and a path that is long or has other punctuation gets the end of the path and a hash.
 
+You can edit your Rust and still get back a part of Go's library that was left out, if you have the Go source:
+
+1. Add a file such as `keep.go` to the Go package whose Rust needs the part, and use it there: `var _ = strings.Fields`.
+2. Translate into another folder with the same versions of go2rust and Go, and copy that folder's `vendor/go` over your own. Your other files stay as they are.
+3. If your package's `Cargo.toml` doesn't list the crate that part is in, such as `go_bufio`, copy the three lines that name it too: its line under `[dependencies]` in `Cargo.toml`, and its `use` line and its call of `init()` in `main.rs` or `lib.rs`. Put each where the other folder has it.
+
+Keep `keep.go`, and add to it the next time. A translation without it leaves the part out again.
+
 On Windows, keep the output folder's full path to 80 characters or fewer. Microsoft's linker can't open files whose paths are 260 characters or longer.
 
 You can transpile into the same folder again. If you have changed a file there or added your own, go2rust stops and names it, unless you pass `-force`.
