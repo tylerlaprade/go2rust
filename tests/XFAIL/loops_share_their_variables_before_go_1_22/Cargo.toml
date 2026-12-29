@@ -1,0 +1,11 @@
+[package]
+name = "loops_share_their_variables_before_go_1_22"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "loops_share_their_variables_before_go_1_22"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
