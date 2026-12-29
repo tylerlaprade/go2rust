@@ -41,7 +41,7 @@ impl Rule {
         if alive.0 {
             mask = self.Survives;
         }
-        return Cell((mask & (go_shl(1u16, neighbors))) != 0);
+        return Cell(mask & (go_shl(1u16, neighbors)) != 0);
     }
 }
 
@@ -66,12 +66,11 @@ impl Grid {
                     let mut dx: isize = -1;
                     while dx <= 1 {
                         'body_1: {
-                            if (dx == 0) && (dy == 0) {
+                            if dx == 0 && dy == 0 {
                                 break 'body_1; // the cell itself
                             }
                             if get!(
-                                g.0[go_rem(((y + dy) + height), height)]
-                                    [go_rem(((x + dx) + width), width)]
+                                g.0[go_rem(y + dy + height, height)][go_rem(x + dx + width, width)]
                             )
                             .0
                             {
@@ -120,21 +119,17 @@ impl Grid {
         let mut x: isize = 0;
         let mut y: isize = 0;
         let mut ok: bool = false;
-        {
-            y = 0;
-            'search: while y < height {
-                {
-                    x = 0;
-                    while x < width {
-                        if get!(g.0[y][x]).0 {
-                            ok = true;
-                            break 'search;
-                        }
-                        x += 1;
-                    }
+        y = 0;
+        'search: while y < height {
+            x = 0;
+            while x < width {
+                if get!(g.0[y][x]).0 {
+                    ok = true;
+                    break 'search;
                 }
-                y += 1;
+                x += 1;
             }
+            y += 1;
         }
         return (x, y, ok);
     }
@@ -179,20 +174,14 @@ pub fn main_go() {
             turn += 1isize;
         }
     }
-    fmt::Println(args![(grid.load() == glider)]);
-    {
-        let (r1, r2, r3) = Grid::FirstAlive(grid);
-        fmt::Println(args![r1, r2, r3])
-    };
-    {
-        let (r4, r5) = period(glider, 200);
-        fmt::Println(args![r4, r5])
-    };
-    {
-        let (r6, r7) = period(
-            Parse(variadic![GoString::lit("...."), GoString::lit(".###")]),
-            10,
-        );
-        fmt::Println(args![r6, r7])
-    };
+    fmt::Println(args![grid.load() == glider]);
+    let (r1, r2, r3) = Grid::FirstAlive(grid);
+    fmt::Println(args![r1, r2, r3]);
+    let (r4, r5) = period(glider, 200);
+    fmt::Println(args![r4, r5]);
+    let (r6, r7) = period(
+        Parse(variadic![GoString::lit("...."), GoString::lit(".###")]),
+        10,
+    );
+    fmt::Println(args![r6, r7]);
 }

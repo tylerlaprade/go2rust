@@ -55,7 +55,7 @@ pub struct Circle {
 
 impl Circle {
     pub fn Area(mut self) -> f64 {
-        return (math::Pi * self.Radius) * self.Radius;
+        return math::Pi * self.Radius * self.Radius;
     }
 
     pub fn Perimeter(mut self) -> f64 {
@@ -121,27 +121,25 @@ impl Square {
 }
 
 pub fn describe(mut shape: Shape) -> GoString {
-    {
-        let x1 = shape;
-        if x1.is_nil() {
-            let mut s: Shape = x1;
-            return GoString::lit("nothing");
-        } else if x1.is::<Circle>() {
-            let mut s: Circle = x1.assert::<Circle>();
-            return fmt::Sprintf(GoString::lit("round, center %v"), args![s.Center]);
-        } else if x1.is::<Ptr<Square>>() {
-            let mut s: Ptr<Square> = x1.assert::<Ptr<Square>>();
-            return fmt::Sprintf(
-                GoString::lit("%s, side %.1f"),
-                args![s, Rectangle::Width(get!(s.Rectangle))],
-            );
-        } else if x1.implements(<Named as GoType>::go_type()) {
-            let mut s: Named = x1.to_any().to::<Named>();
-            return GoString::lit("named ") + Named::String(&s);
-        } else {
-            let mut s: Shape = x1;
-            return fmt::Sprintf(GoString::lit("%T"), variadic![s.to_any()]);
-        }
+    let x1 = shape;
+    if x1.is_nil() {
+        let mut s: Shape = x1;
+        return GoString::lit("nothing");
+    } else if x1.is::<Circle>() {
+        let mut s: Circle = x1.assert::<Circle>();
+        return fmt::Sprintf(GoString::lit("round, center %v"), args![s.Center]);
+    } else if x1.is::<Ptr<Square>>() {
+        let mut s: Ptr<Square> = x1.assert::<Ptr<Square>>();
+        return fmt::Sprintf(
+            GoString::lit("%s, side %.1f"),
+            args![s, Rectangle::Width(get!(s.Rectangle))],
+        );
+    } else if x1.implements(<Named as GoType>::go_type()) {
+        let mut s: Named = x1.to_any().to::<Named>();
+        return GoString::lit("named ") + Named::String(&s);
+    } else {
+        let mut s: Shape = x1;
+        return fmt::Sprintf(GoString::lit("%T"), variadic![s.to_any()]);
     }
     unreachable!("go2rust: missing return")
 }

@@ -152,6 +152,8 @@ The index runs once. The bounds check stays at the access, after any earlier sto
 
 ## 3. Statements
 
+A statement that needs several Rust ones, such as `a.x, b.y = f()` with its `let (v1, v2) = f();`, writes them one after another in the block it is in. The temporaries it declares have names that nothing else in the function has, so they can't hide a Go variable. A block of its own stands only where Go has a scope: `{ … }` itself, and an `if`, `for` or `switch` whose init declares a variable.
+
 ### 3.1 Declarations
 
 - `var x T` → `let mut x: T = T::zero();` or `let x: Ptr<T> = Ptr::new_zero();` (1.2), which makes a type whose zero is all zero bytes (an array of numbers) zeroed on the heap, as Go makes a large variable, not on the stack first. A package variable and `new(T)` are made so too.
@@ -177,13 +179,13 @@ The index runs once. The bounds check stays at the access, after any earlier sto
 
 ### 3.4 `if`
 
-`if init; cond { … } else { … }` → `{ init; if cond { … } else { … } }`, the outer block only when there is an `init`.
+`if init; cond { … } else { … }` → `{ init; if cond { … } else { … } }`, the outer block only when `init` declares a variable.
 
 ### 3.5 `for`
 
 - `for cond { … }` → `while cond { … }`.
 - `for { … }` → `loop { … }`.
-- `for init; cond; post { body }` → `{ init; while cond { body; post } }`, with `continue` written as a jump to `post`: the body is a labeled block, `'body: { … }`, and `continue` is `break 'body`.
+- `for init; cond; post { body }` → `{ init; while cond { body; post } }`, the outer block only when `init` declares a variable, with `continue` written as a jump to `post`: the body is a labeled block, `'body: { … }`, and `continue` is `break 'body`.
 - A condition with calls gc makes before its other operands (1.4) is evaluated each time at the start of the body, which breaks when it is false: the order pass writes `for init; ; post { ops; if !(cond) { break }; body }`.
 - Since Go 1.22 each iteration has its own loop variable. A plain loop variable already behaves that way. A shared one is copied into a fresh `Ptr` before `post`, which changes the copy.
 - In a file on an older Go version, the iterations share one variable, so a shared one is not copied. The file's version is its module's `go` line, or 1.16 when the module has none, unless the file's own `//go:build` line names one.
@@ -338,6 +340,8 @@ The body of a range over a function is a closure, so it cannot leave the code ar
 | `<-ch` | `ch.recv()`; `v, ok := <-ch` → `ch.recv_ok()` |
 | `*p` | the place read (2), panicking on nil with Go's message |
 | `&x` | the address rule (2) |
+
+Go's own parentheses stay. An operation inside another has them otherwise only where Rust would group the two differently: `a + b*c` is `a + b * c`, and `a + b&c`, which Go reads as `a + (b & c)`, is written so. One before `<` keeps them when it ends in a cast. An operation on a named type computes with the underlying values throughout: `a + b + c` of a `Money` is `Money(a.0 + b.0 + c.0)`.
 
 ### 4.8 Conversions
 
