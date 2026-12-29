@@ -45,6 +45,7 @@ fn may_stay_ignored(sig: i32) -> bool {
     matches!(sig, libc::SIGHUP | libc::SIGINT)
 }
 
+#[cfg(target_os = "linux")]
 pub(crate) fn remember_if_ignored(sig: i32) {
     if is_ignored_by_the_process(sig) {
         IGNORED_BEFORE_IT_WAS_WANTED.add(sig);

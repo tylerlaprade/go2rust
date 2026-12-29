@@ -34,8 +34,6 @@ sched::monitor	std::option::Option<(std::time::Instant, std::time::Duration, sch
 sched::monitor	std::sync::MutexGuard<'_, sched::World>	belongs to a thread that runs no Go code
 sched::monitor	std::vec::Vec<(usize, u64)>	belongs to a thread that runs no Go code
 sched::monitor	std::vec::Vec<*mut sched::G>	belongs to a thread that runs no Go code
-sched::run_worker	std::cell::Cell<sched::Then>	belongs to the worker's own stack, where no Go code runs
-sched::run_worker	std::sync::Arc<sched::Shared>	belongs to the worker's own stack, where no Go code runs
 stack::<impl at src/platform/windows/stack.rs>::later	impl FnOnce(usize) + 'static	moves into the new stack before anything can panic
 stack::<impl at src/platform/windows/stack.rs>::link	std::boxed::Box<stack::Context>	is held only while the collector's lock is taken
 stack::<impl at src/platform/windows/stack.rs>::link	std::io::Error	is made only for a Rust panic, which unwinds
