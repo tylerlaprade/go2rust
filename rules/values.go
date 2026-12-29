@@ -88,6 +88,48 @@ func intLit(v constant.Value, b *types.Basic) string {
 	return unsupported("integer constant out of range", v)
 }
 
+// isCharLit reports a character as charLit writes it.
+func isCharLit(v string) bool {
+	if strings.HasPrefix(v, "b'") {
+		return charLength(v[1:]) == len(v)-2
+	}
+	v = strings.TrimPrefix(v, "(")
+	if !strings.HasPrefix(v, "'") || charLength(v) == 0 {
+		return false
+	}
+	t, ok := strings.CutPrefix(v[charLength(v)+1:], " as ")
+	return ok && isSimple(strings.TrimSuffix(t, ")"))
+}
+
+// charLit writes a character: b'x' as a byte, ('x' as i32) as a rune.
+func charLit(v constant.Value, b *types.Basic) string {
+	c, _ := constant.Int64Val(v)
+	isByte := b.Kind() == types.Uint8
+	var text string
+	switch r := rune(c); {
+	case r == '\'' || r == '\\':
+		text = `\` + string(r)
+	case r == '\n':
+		text = `\n`
+	case r == '\r':
+		text = `\r`
+	case r == '\t':
+		text = `\t`
+	case r == 0:
+		text = `\0`
+	case isByte && (r < ' ' || r > '~'):
+		text = fmt.Sprintf(`\x%02x`, r)
+	case !unicode.IsPrint(r) || unicode.IsMark(r):
+		text = fmt.Sprintf(`\u{%x}`, r)
+	default:
+		text = string(r)
+	}
+	if isByte {
+		return "b'" + text + "'"
+	}
+	return "('" + text + "' as " + basicType(b) + ")"
+}
+
 // floatLit writes a floating-point constant exactly.
 func floatLit(v constant.Value, b *types.Basic) string {
 	if b.Kind() == types.Float32 {

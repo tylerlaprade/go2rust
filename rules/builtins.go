@@ -427,7 +427,7 @@ func (e *Emitter) element(x ast.Expr, t types.Type) string {
 	if cl, ok := x.(*ast.CompositeLit); ok && cl.Type == nil {
 		return e.composite(cl, t)
 	}
-	return e.convert(x, t)
+	return bare(e.convert(x, t))
 }
 
 // elements lays out a slice or array literal's elements by index; an
