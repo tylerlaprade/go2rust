@@ -268,58 +268,34 @@ impl C64 {
     }
 }
 
-/// The builtin min and max of ordered values.
-#[inline]
-pub fn go_min<T: PartialOrd>(a: T, b: T) -> T {
-    if b < a {
-        b
-    } else {
-        a
-    }
-}
+/// The NaN that min and max give for floats with a NaN among them, as
+/// each processor's instructions make it. An ARM one is the first
+/// signaling NaN, or else the first NaN, made quiet. An Intel one is the
+/// bits of both floats, since gc merges the two answers that MINSD gives
+/// with them either way around; max is min of the negated floats, negated.
+macro_rules! nans {
+    ($($nans:ident, $t:ident, $bits:ident, $mantissa:literal;)*) => { $(pub(crate) mod $nans {
+        #[cfg(target_arch = "aarch64")]
+        #[cold]
+        pub(crate) fn least(a: $t, b: $t) -> $t {
+            const QUIET: $bits = 1 << ($mantissa - 1);
+            let signaling = |v: $t| v.is_nan() && v.to_bits() & QUIET == 0;
+            let nan = if signaling(a) || (a.is_nan() && !signaling(b)) { a } else { b };
+            $t::from_bits(nan.to_bits() | QUIET)
+        }
+        #[cfg(target_arch = "aarch64")]
+        pub(crate) use least as greatest;
 
-#[inline]
-pub fn go_max<T: PartialOrd>(a: T, b: T) -> T {
-    if b > a {
-        b
-    } else {
-        a
-    }
+        #[cfg(target_arch = "x86_64")]
+        #[cold]
+        pub(crate) fn least(a: $t, b: $t) -> $t {
+            $t::from_bits(a.to_bits() | b.to_bits())
+        }
+        #[cfg(target_arch = "x86_64")]
+        #[cold]
+        pub(crate) fn greatest(a: $t, b: $t) -> $t {
+            -least(-a, -b)
+        }
+    })* };
 }
-
-/// min of floats: NaN wins, and -0 is less than +0.
-pub fn go_min_float<T: Into<f64> + Copy + PartialOrd>(a: T, b: T) -> T {
-    let (x, y): (f64, f64) = (a.into(), b.into());
-    if x.is_nan() {
-        return a;
-    }
-    if y.is_nan() {
-        return b;
-    }
-    if x == y && x == 0.0 {
-        return if x.is_sign_negative() { a } else { b };
-    }
-    if y < x {
-        b
-    } else {
-        a
-    }
-}
-
-pub fn go_max_float<T: Into<f64> + Copy + PartialOrd>(a: T, b: T) -> T {
-    let (x, y): (f64, f64) = (a.into(), b.into());
-    if x.is_nan() {
-        return a;
-    }
-    if y.is_nan() {
-        return b;
-    }
-    if x == y && x == 0.0 {
-        return if x.is_sign_negative() { b } else { a };
-    }
-    if y > x {
-        b
-    } else {
-        a
-    }
-}
+nans!(nans_of_f64, f64, u64, 52; nans_of_f32, f32, u32, 23;);
