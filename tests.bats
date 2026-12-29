@@ -10130,6 +10130,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/goroutines_read_a_map_filtered_in_a_range"
 }
 
+@test "XFAIL: goroutines_run_while_the_one_that_woke_them_is_busy" {
+    run_xfail_test "tests/XFAIL/goroutines_run_while_the_one_that_woke_them_is_busy"
+}
+
 @test "XFAIL: goto_out_of_a_range_over_a_function" {
     run_xfail_test "tests/XFAIL/goto_out_of_a_range_over_a_function"
 }
@@ -11018,8 +11022,16 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/synctest_bubbles"
 }
 
+@test "XFAIL: synctest_timer_channels" {
+    run_xfail_test "tests/XFAIL/synctest_timer_channels"
+}
+
 @test "XFAIL: system_calls_return_whole_results" {
     run_xfail_test "tests/XFAIL/system_calls_return_whole_results"
+}
+
+@test "XFAIL: targets_read_what_earlier_targets_store" {
+    run_xfail_test "tests/XFAIL/targets_read_what_earlier_targets_store"
 }
 
 @test "XFAIL: tcp_echo_deadlines_and_pipes" {
@@ -11044,6 +11056,10 @@ run_xfail_test() {
 
 @test "XFAIL: time_zones_from_embedded_tzdata" {
     run_xfail_test "tests/XFAIL/time_zones_from_embedded_tzdata"
+}
+
+@test "XFAIL: timers_forget_their_old_deadlines" {
+    run_xfail_test "tests/XFAIL/timers_forget_their_old_deadlines"
 }
 
 @test "XFAIL: traces_name_a_goroutine_s_labels" {

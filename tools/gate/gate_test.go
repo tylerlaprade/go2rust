@@ -274,7 +274,7 @@ func TestAProgramThatVariesStillEndsLikeGo(t *testing.T) {
 	program := func(status string) string {
 		module := t.TempDir()
 		write(t, module, map[string]string{"go.mod": "module sample\n\ngo 1.27\n", "main.go": fmt.Sprintf(clock, status)})
-		built, err := g.buildGo(program{name: "status" + notALetter.ReplaceAllString(status, ""), module: module, inModule: "."})
+		built, err := g.buildGo(program{name: fmt.Sprintf("status%x", status), module: module, inModule: "."})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -317,6 +317,65 @@ func TestAProgramThatVariesStillEndsLikeGo(t *testing.T) {
 	}
 }
 
+func TestAnOrderGoGivesOnlyInACrowdIsRight(t *testing.T) {
+	g := testGate(t)
+	const crowded = `package main
+
+import (
+	"fmt"
+	"os"
+	"time"
+)
+
+func main() {
+	alone := %q
+	if err := os.Mkdir(alone, 0o700); err != nil {
+		fmt.Print("two\none\nthree\n")
+		return
+	}
+	time.Sleep(20 * time.Millisecond)
+	os.Remove(alone)
+	fmt.Print("one\ntwo\nthree\n")
+}
+`
+	const prints = "package main\n\nimport \"fmt\"\n\nfunc main() { fmt.Print(%q) }\n"
+	program := func(name, source string) golang {
+		module := t.TempDir()
+		write(t, module, map[string]string{"go.mod": "module sample\n\ngo 1.27\n", "main.go": source})
+		built, err := g.buildGo(program{name: name, module: module, inModule: "."})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if built.varies {
+			t.Fatalf("%s varies when it runs alone", name)
+		}
+		return built
+	}
+	steady := program("steady", fmt.Sprintf(prints, "one\ntwo\nthree\n"))
+	reordered := program("reordered", fmt.Sprintf(crowded, filepath.Join(t.TempDir(), "taken")))
+	for i, test := range []struct {
+		name, translated string
+		golang           golang
+		wrong            bool
+	}{
+		{"an order Go gave", "two\none\nthree\n", reordered, false},
+		{"another order", "three\ntwo\none\n", reordered, false},
+		{"another value", "two\none\nfour\n", reordered, true},
+		{"a line less", "two\none\n", reordered, true},
+		{"another order where Go has only one", "two\none\nthree\n", steady, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			complaint, err := test.golang.wrong(program(fmt.Sprintf("translated%d", i), fmt.Sprintf(prints, test.translated)).program)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if (complaint != "") != test.wrong {
+				t.Errorf("got the complaint %q", complaint)
+			}
+		})
+	}
+}
+
 func TestMacrosAndDataInAProgramsPackagesCount(t *testing.T) {
 	g := testGate(t)
 	base := t.TempDir()
@@ -325,16 +384,17 @@ func TestMacrosAndDataInAProgramsPackagesCount(t *testing.T) {
 	const depends = "\n[dependencies]\ngort = { path = \"%s\" }\n"
 	store := strings.ReplaceAll(library, "\"gort\"", "\"go_sample__store\"") + fmt.Sprintf(depends, "../../gort")
 	write(t, base, map[string]string{
-		"go/go.mod":                            "module sample\n\ngo 1.27\n",
-		"go/main.go":                           "package main\n\nimport \"sample/store\"\n\nfunc main() { store.Show() }\n",
-		"go/store/store.go":                    "package store\n\nfunc Show() {}\n",
-		"cache/gort/Cargo.toml":                library,
-		"cache/gort/lib.rs":                    longMacro,
-		"cache/go/go_sample__store/Cargo.toml": store,
-		"cache/go/go_sample__store/lib.rs":     "pub static TABLE: &[u8] = include_bytes!(\"table.bin\");\npub fn Show() {\n    gort::show!(7);\n}\n",
-		"cache/go/go_sample__store/table.bin":  strings.Repeat("\xff", 100),
-		"out/sample/Cargo.toml":                manifest + "\n[dependencies]\ngo_sample__store = { path = \"../../cache/go/go_sample__store\" }\n",
-		"out/sample/main.rs":                   "fn main() {\n    go_sample__store::Show();\n}\n",
+		"go/go.mod":                                "module sample\n\ngo 1.27\n",
+		"go/main.go":                               "package main\n\nimport \"sample/store\"\n\nfunc main() { store.Show() }\n",
+		"go/store/store.go":                        "package store\n\nfunc Show() {}\n",
+		"cache/gort/Cargo.toml":                    library,
+		"cache/gort/lib.rs":                        longMacro,
+		"cache/go/go_sample__store/Cargo.toml":     store,
+		"cache/go/go_sample__store/lib.rs":         "pub static TABLE: &[u8] = include_bytes!(\"table.bin\");\npub fn Show() {\n    gort::show!(7);\n}\n",
+		"cache/go/go_sample__store/store_go.lines": "\x00" + filepath.ToSlash(filepath.Join(p.module, "store", "store.go")) + "\x00",
+		"cache/go/go_sample__store/table.bin":      strings.Repeat("\xff", 100),
+		"out/sample/Cargo.toml":                    manifest + "\n[dependencies]\ngo_sample__store = { path = \"../../cache/go/go_sample__store\" }\n",
+		"out/sample/main.rs":                       "fn main() {\n    go_sample__store::Show();\n}\n",
 	})
 	for _, profile := range []string{"check", "dev"} {
 		c, err := g.compile(side, p, profile)
@@ -408,19 +468,19 @@ func TestShardsHoldEveryProgramOnce(t *testing.T) {
 }
 
 func TestTheGateAndWhatItJudgesAreTouchedApart(t *testing.T) {
-	for _, test := range []struct {
-		file              string
-		judge, translator bool
-	}{
-		{"tools/gate/judge.go", true, false},
-		{".github/workflows/gate.yml", true, false},
-		{everydayPrograms + "/handwritten/9new/main.go", false, false},
-		{"rt/src/lib.rs", false, true},
-		{"cmd/go2rust/main.go", false, true},
-		{"README.md", false, false},
-	} {
-		if judge, translator := touches([]string{test.file}, judges), touches([]string{test.file}, translators); judge != test.judge || translator != test.translator {
-			t.Errorf("%s: judge %t, translator %t", test.file, judge, translator)
+	for _, path := range []string{"tools/gate/judge.go", ".github/workflows/gate.yml", ".devcli.toml", "tools/land", everydayPrograms + "/handwritten/9new/main.go"} {
+		if what, err := scope([]string{path}); err != nil || what != "judge" {
+			t.Errorf("%s: %s %v", path, what, err)
+		}
+		for _, other := range []string{"rt/src/lib.rs", "cmd/go2rust/main.go", "README.md", "go.mod", "unknown name"} {
+			if _, err := scope([]string{path, other}); err == nil {
+				t.Errorf("%s landed with %s", path, other)
+			}
+		}
+	}
+	for path, want := range map[string]string{"README.md": "docs", "docs/guide.md": "docs", "docs/code.go": "code", "tools/landmark": "code", "docs.md": "code", "tests/hello_world/main.go": "code", "other": "code"} {
+		if got, err := scope([]string{path}); err != nil || got != want {
+			t.Errorf("%s: %s %v", path, got, err)
 		}
 	}
 }
@@ -474,17 +534,110 @@ func TestWhatIsWrittenCountsEveryFile(t *testing.T) {
 	write(t, module, map[string]string{"main.go": helloInGo})
 	p := program{name: "sample", module: module, inModule: "."}
 	write(t, out, rust(hello))
-	one, err := g.written(&translator{outputs: out, besideTheGo: true, cache: t.TempDir()}, p)
+	one, err := g.written(&translator{outputs: out, besideTheGo: true, cache: t.TempDir()}, p, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	write(t, out, rust(hello, "sample/other.rs", hello))
-	two, err := g.written(&translator{outputs: out, besideTheGo: true, cache: t.TempDir()}, p)
+	two, err := g.written(&translator{outputs: out, besideTheGo: true, cache: t.TempDir()}, p, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if one.tokens == 0 || two.tokens != 2*one.tokens || two.lines != 2*one.lines {
 		t.Errorf("one file is %+v and the same file twice is %+v", one, two)
+	}
+}
+
+func builtTranslator(t *testing.T) *translator {
+	t.Helper()
+	base := t.TempDir()
+	side := &translator{binary: filepath.Join(base, executable("go2rust")), cache: filepath.Join(base, "cache"), runtime: filepath.Join(base, "cache", "gort"), outputs: filepath.Join(base, "programs")}
+	if _, err := run(command{name: "go", args: []string{"build", "-o", side.binary, "go2rust/cmd/go2rust"}}); err != nil {
+		t.Fatal(err)
+	}
+	return side
+}
+
+func moduleOf(t *testing.T, name, path string, packages map[string]string) program {
+	t.Helper()
+	dir := t.TempDir()
+	files := map[string]string{"go.mod": "module " + path + "\n\ngo 1.27\n"}
+	var imports string
+	for _, folder := range slices.Sorted(maps.Keys(packages)) {
+		files[folder+"/"+filepath.Base(folder)+".go"] = packages[folder]
+		imports += fmt.Sprintf("import _ %q\n", path+"/"+folder)
+	}
+	files["main.go"] = "package main\n\n" + imports + "\nfunc main() {}\n"
+	write(t, dir, files)
+	return program{name: name, module: dir, inModule: "."}
+}
+
+func TestAProgramsPackagesAreFoundWhateverTheirCratesAreNamed(t *testing.T) {
+	side := builtTranslator(t)
+	packages := map[string]string{
+		"plain":           "package plain\n\nfunc F() int { return 1 }\n",
+		"with_underscore": "package with_underscore\n\nfunc F() int { return 1 }\n",
+		"a/path/of/more/than/fifty/characters/in/all": "package all\n\nfunc F() int { return 1 }\n",
+		"documented":  "// Package documented has no code.\npackage documented\n",
+		"onlyatype":   "package onlyatype\n\ntype T struct{ A int }\n",
+		"onlyaconst":  "package onlyaconst\n\nconst C = 1\n",
+		"namesplain":  "package namesplain\n\n//line ../plain/plain.go:3\nfunc F() int { return 1 }\n",
+		"plain/below": "package below\n\nfunc F() int { return 1 }\n",
+	}
+	p := moduleOf(t, "sample", "example.com/sample", packages)
+	if err := side.translate(p); err != nil {
+		t.Fatal(err)
+	}
+	own, err := side.ownPackages(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	folders := map[string]bool{}
+	for _, crate := range own {
+		sources, err := filepath.Glob(filepath.Join(crate, "*_go.rs"))
+		if err != nil || len(sources) != 1 {
+			t.Fatalf("%s was translated from %q, %v", crate, sources, err)
+		}
+		folders[strings.TrimSuffix(filepath.Base(sources[0]), "_go.rs")] = true
+	}
+	for folder := range packages {
+		if !folders[filepath.Base(folder)] {
+			t.Errorf("%s isn't among the program's packages %q", folder, own)
+		}
+	}
+	if len(own) != len(packages) {
+		t.Errorf("%d packages have the crates %q", len(packages), own)
+	}
+}
+
+func TestFixturesThatShareAPathAreMeasuredApart(t *testing.T) {
+	g := testGate(t)
+	side := builtTranslator(t)
+	const path = "example.com/shared"
+	short := map[string]string{"dep": "package dep\n\nfunc F() int { return 1 }\n"}
+	long := map[string]string{"dep": short["dep"] + "\nfunc G() int { return 2 + 3 + 4 }\n"}
+	other := moduleOf(t, "third", path, map[string]string{"dep": long["dep"]})
+	write(t, other.module, map[string]string{"dep/more.go": "package dep\n\nfunc H() int { return 5 }\n"})
+	all := []program{moduleOf(t, "first", path, short), moduleOf(t, "second", path, long), other}
+	alone := make([]written, len(all))
+	for i, p := range all {
+		sizes, err := g.writtenFor(side, []program{p})
+		if err != nil {
+			t.Fatal(err)
+		}
+		alone[i] = sizes[0]
+	}
+	if alone[0].tokens >= alone[1].tokens || alone[1].tokens >= alone[2].tokens {
+		t.Fatalf("the programs should grow: %+v", alone)
+	}
+	for range 2 {
+		together, err := g.writtenFor(side, slices.Concat(all, all[:1]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(together, slices.Concat(alone, alone[:1])) {
+			t.Errorf("alone they are %+v and together %+v", alone, together)
+		}
 	}
 }
 

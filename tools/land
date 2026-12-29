@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+set -euo pipefail
+base=master
+if (( $# )); then
+    commits=()
+    for arg in "$@"; do
+        [[ "$arg" =~ ^[0-9a-f]{7,40}$ ]] || { echo "Name commits by hash: $arg" >&2; exit 1; }
+        sha=$(git rev-parse --verify "$arg^{commit}")
+        git show -s --format='%h %s %(trailers:key=Agent-Session,valueonly)' "$sha"
+        commits+=("$sha")
+    done
+    name="land-${commits[0]:0:12}-$$"
+    dir=$(cw new "$name" --base "$base")
+    echo "Picking in $dir"
+    if ! git -C "$dir" cherry-pick -x "${commits[@]}"; then
+        echo "Check whether a commit needs an earlier one. Conflicts in $dir:" >&2
+        git -C "$dir" diff --name-only --diff-filter=U >&2
+        exit 1
+    fi
+    cw -C "$dir" land
+    cw remove "$name"
+    exec cw sync
+fi
+
+: "${CW_LAND_BASE:?Run cw land, or tools/land with the hashes to land}"
+commit=$(git rev-parse HEAD)
+workspace=$(basename "${CW_WORKSPACE:?}")
+branch="landing/$workspace-$$"
+repo=repos/tylerlaprade/go2rust
+git push --quiet origin "$commit:refs/heads/$branch"
+trap 'git push --quiet origin --delete "$branch"' EXIT
+id=$(gh api -H "X-GitHub-Api-Version: 2026-03-10" "$repo/actions/workflows/gate.yml/dispatches" -f ref="$base" -f "inputs[commit]=$commit" --jq .workflow_run_id)
+[[ "$id" =~ ^[0-9]+$ ]] || { echo "No Gate run ID returned" >&2; exit 1; }
+echo "https://github.com/tylerlaprade/go2rust/actions/runs/$id"
+while (( SECONDS < 14400 )); do
+    run=$(gh api "$repo/actions/runs/$id")
+    judged=$(jq -er .head_sha <<<"$run")
+    state=$(jq -er .status <<<"$run")
+    if [[ "$judged" != "$CW_LAND_BASE" ]]; then
+        if [[ "$state" != completed ]]; then
+            gh api --method POST "$repo/actions/runs/$id/cancel" || echo "Could not cancel stale Gate $id" >&2
+        fi
+        exit 75
+    fi
+    if [[ "$state" == completed ]]; then
+        jq -e --arg id "$id" --arg base "$base" --arg commit "$commit" '
+            (.id | tostring) == $id and .path == ".github/workflows/gate.yml" and
+            .event == "workflow_dispatch" and .head_branch == $base and
+            .display_title == ("Gate " + $commit)' <<<"$run" >/dev/null || { echo "Wrong Gate receipt" >&2; exit 1; }
+        result=$(jq -r .conclusion <<<"$run")
+        echo "Gate $commit on $CW_LAND_BASE: $result"
+        [[ "$result" == success ]] || exit 1
+        exit 0
+    fi
+    sleep 20
+done
+echo "Gate $id did not finish within four hours" >&2
+exit 1

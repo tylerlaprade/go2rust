@@ -99,6 +99,21 @@ func pair() (int, int) { return 1, 2 }
 			[]string{"set1 := set()", "fmt.Println(g[0], set1, len(g))"},
 		},
 		{
+			"an index an earlier target stores to is read before the stores",
+			`a := [2]int{1}; a[0], a[a[0]] = 0, 5`,
+			[]string{"a := [2]int{1}", "value1 := a[0]", "a[0], a[value1] = 0, 5"},
+		},
+		{
+			"a field an earlier target stores to is read before the stores",
+			`var s struct{ i, n int }; a := [2]int{}; s.i, a[s.i] = 0, 5`,
+			[]string{"var s struct{ i, n int }", "a := [2]int{}", "i1 := s.i", "s.i, a[i1] = 0, 5"},
+		},
+		{
+			"an index no earlier target stores to stays",
+			`var s struct{ i, n int }; a := [2]int{}; s.n, a[s.i], a[1], s.i = 0, 5, a[0], 2`,
+			[]string{"var s struct{ i, n int }", "a := [2]int{}", "s.n, a[s.i], a[1], s.i = 0, 5, a[0], 2"},
+		},
+		{
 			"the statement's own call stays",
 			`x := set(); _ = x`,
 			[]string{"x := set()", "_ = x"},

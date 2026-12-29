@@ -45,12 +45,7 @@ func (t *translator) shapeCrate(path, text string, below map[string]string) (str
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	deps := map[string]string{}
-	for q, dep := range below {
-		if regexp.MustCompile(`\b` + rules.CrateName(q) + `::`).MatchString(text) {
-			deps[q] = dep
-		}
-	}
+	deps := namedCrates(below, text)
 	c := &crate{name: rules.CrateName(path), rootFile: "lib.rs", deps: deps, native: text}
 	c.manifest = t.manifest(dir, []*crate{c}, []string{t.target}, []string{t.target})
 	if other := t.crates[dir]; other != nil && other.native != text {
@@ -58,4 +53,22 @@ func (t *translator) shapeCrate(path, text string, below map[string]string) (str
 	}
 	t.crates[dir] = c
 	return dir, nil
+}
+
+var crateWord = regexp.MustCompile(`\bgo_\w+\b`)
+
+func namedCrates(below map[string]string, texts ...string) map[string]string {
+	names := map[string]bool{}
+	for _, text := range texts {
+		for _, name := range crateWord.FindAllString(text, -1) {
+			names[name] = true
+		}
+	}
+	deps := map[string]string{}
+	for path, dir := range below {
+		if names[rules.CrateName(path)] {
+			deps[path] = dir
+		}
+	}
+	return deps
 }

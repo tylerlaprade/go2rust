@@ -66,7 +66,9 @@ After this analysis, a `Ptr` in the output marks exactly the state Go shares, wh
 
 ### 1.3 Memory
 
-Go memory is memory: a `Ptr<T>` is an address in it, as a Go pointer is, plus a reference count on the object it points into, which keeps that object alive while any pointer to it exists. A variable, a field, a slice's backing array and a pointee are reached by loads and stores through that address, the way Go reaches them:
+Go memory is memory: a `Ptr<T>` is an address in it, as a Go pointer is, and nothing more. Copying a pointer copies the address. The collector keeps an object alive while a pointer into it can be reached ([memory_model.md](memory_model.md)).
+
+A variable, a field, a slice's backing array and a pointee are reached by loads and stores through that address, the way Go reaches them:
 
 - `p.load()` reads a copy of the value and `p.store(v)` writes an already-computed value. The macros `get!(p.f)` and `set!(p.f = v)` read and write just the field at its own address, even when the pointer is unaligned.
 - `addr!(p.f)` points to field `f` of `*p`, and `addr!(s[i])` to element `i` of a slice.
@@ -247,7 +249,7 @@ The body of a range over a function is a closure, so it cannot leave the code ar
 
 ### 3.13 `go`
 
-`go f(a, b)` evaluates `f`, `a` and `b` now, then runs `f(a, b)` on a new thread: `go_spawn(move || f(a, b))`, the receiver of `go x.M(a)` and the captured variables of `go func() { … }()` bound now as `defer` binds them (3.12). Every shape is `Send`, so nothing else changes. A program ends when `main` returns.
+`go f(a, b)` evaluates `f`, `a` and `b` now, then runs `f(a, b)` in a new goroutine, which the runtime schedules on one of its worker threads ([goroutines.md](goroutines.md)): `go_spawn(move || f(a, b))`, the receiver of `go x.M(a)` and the captured variables of `go func() { … }()` bound now as `defer` binds them (3.12). Every shape is `Send`, so nothing else changes. A program ends when `main` returns.
 
 ### 3.14 Channel send
 

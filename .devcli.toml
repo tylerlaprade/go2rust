@@ -1,0 +1,2 @@
+[land]
+gate = 'script=$(git show "$CW_LAND_BASE:tools/land") && exec bash -c "$script"'

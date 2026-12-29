@@ -23,12 +23,12 @@ pub fn now() -> (i64, i32, i64) {
 
 use crate::types::Uintptr;
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 
 use crate::bubble::{self, Bubble};
 use crate::func::Func;
 use crate::iface::Iface;
-use crate::mem::{Ptr, UPtr, Zero};
+use crate::mem::{Gc, Ptr, UPtr, Zero};
 
 /// time.Sleep: the goroutine sleeps, and Go's deadlock check knows it.
 pub fn Sleep<D: crate::go::GoUnder<Under = i64>>(d: D) {
@@ -45,6 +45,7 @@ pub fn Sleep<D: crate::go::GoUnder<Under = i64>>(d: D) {
 /// A timer: when it fires, it calls f(arg, seq, delay), as Go's runtime
 /// does for time.Timer, time.Ticker and time.AfterFunc.
 struct TimerState {
+    channel: Option<Gc<TimerChannel>>,
     when: i64,
     period: i64,
     f: Func<dyn Fn(Iface, Uintptr, i64) + Send + Sync>,
@@ -110,21 +111,62 @@ fn count(bubble: Option<&'static Bubble>, d: i64) {
     }
 }
 
-pub(crate) fn fire(key: usize, gen: u64) {
-    let fire = timers(|m| match m.get_mut(&key) {
-        Some(t) if t.active && t.gen == gen => {
-            let delay = t.bubble.map_or_else(super::nanotime, |b| b.now()) - t.when;
-            let call = (t.f.clone(), t.arg.clone(), delay);
-            if t.period > 0 {
-                t.when += t.period;
-            } else {
-                deactivate(t);
-            }
-            Some((call, t.period, t.when, t.bubble))
+pub(crate) struct TimerChannel {
+    key: usize,
+    cp: UPtr,
+    send: Mutex<()>,
+}
+
+impl TimerChannel {
+    fn new(key: usize, cp: UPtr) -> Option<Gc<Self>> {
+        if cp.p.is_null() {
+            return None;
         }
-        _ => None,
+        let timer = Gc::new(Self { key, cp, send: Mutex::new(()) });
+        unsafe { (crate::chan::ops_of_object(cp.p).set_timer)(cp.p, timer) };
+        Some(timer)
+    }
+
+    fn lock(&self) -> MutexGuard<'_, ()> {
+        self.send.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn drain(&self) -> bool {
+        unsafe { (crate::chan::ops_of_object(self.cp.p).drain_timer)(self.cp.p) }
+    }
+
+    pub(crate) fn before_receive(&self) {
+        let _send = self.lock();
+        deliver(self.key, |t| t.channel.as_deref().is_some_and(|c| std::ptr::eq(c, self)) && t.bubble.map_or(0, |b| b.id) == bubble::current_id());
+    }
+}
+
+pub(crate) fn fire(key: usize, gen: u64) {
+    let channel = timers(|m| m.get(&key).and_then(|t| t.channel));
+    let _send = channel.as_deref().map(TimerChannel::lock);
+    deliver(key, |t| t.gen == gen);
+}
+
+fn deliver(key: usize, matches: impl FnOnce(&TimerState) -> bool) {
+    let fire = timers(|m| {
+        let t = m.get_mut(&key)?;
+        if !t.active || !matches(t) {
+            return None;
+        }
+        let now = t.bubble.map_or_else(super::nanotime, |b| b.now());
+        if now < t.when {
+            return None;
+        }
+        let delay = now - t.when;
+        if t.period > 0 {
+            t.when = now.saturating_add(t.period - delay % t.period);
+            t.gen = next_gen();
+        } else {
+            deactivate(t);
+        }
+        Some((t.f, t.arg, delay, t.period, t.when, t.gen, t.bubble))
     });
-    if let Some(((f, arg, delay), period, next, bubble)) = fire {
+    if let Some((f, arg, delay, period, next, gen, bubble)) = fire {
         // A channel the function sends on wakes its own waiters.
         f.get()(arg, Uintptr(0), delay);
         if period > 0 {
@@ -146,7 +188,7 @@ fn deactivate(t: &mut TimerState) {
 
 /// newTimer makes a time.Timer: a zero Timer value of the time package's
 /// type, registered here by its address and object.
-pub fn newTimer<T: Zero + 'static>(when: i64, period: i64, f: Func<dyn Fn(Iface, Uintptr, i64) + Send + Sync>, arg: Iface, _cp: UPtr) -> Ptr<T> {
+pub fn newTimer<T: Zero + 'static>(when: i64, period: i64, f: Func<dyn Fn(Iface, Uintptr, i64) + Send + Sync>, arg: Iface, cp: UPtr) -> Ptr<T> {
     let t = Ptr::new(T::zero());
     // time.Timer is struct { C <-chan Time; initTimer bool }, the start of
     // the runtime's timer, which sets init: the bool after the channel.
@@ -155,6 +197,7 @@ pub fn newTimer<T: Zero + 'static>(when: i64, period: i64, f: Func<dyn Fn(Iface,
     let key = key_of(&t);
     let gen = next_gen();
     let bubble = bubble::current();
+    let channel = TimerChannel::new(key, cp);
     let dropped = timers(|m| {
         // Sweep the entries of freed timers whenever the table has doubled.
         let mut dropped = Vec::new();
@@ -165,7 +208,7 @@ pub fn newTimer<T: Zero + 'static>(when: i64, period: i64, f: Func<dyn Fn(Iface,
             }
             SWEPT.store(m.len(), std::sync::atomic::Ordering::Relaxed);
         }
-        let state = TimerState { when, period, f, arg, gen, active: true, bubble, obj: crate::gc::Weak::new(t.raw() as *mut u8), hold: Some(UPtr { p: t.raw() as *mut u8 }) };
+        let state = TimerState { channel, when, period, f, arg, gen, active: true, bubble, obj: crate::gc::Weak::new(t.raw() as *mut u8), hold: Some(UPtr { p: t.raw() as *mut u8 }) };
         dropped.extend(m.insert(key, state));
         dropped
     });
@@ -177,19 +220,18 @@ pub fn newTimer<T: Zero + 'static>(when: i64, period: i64, f: Func<dyn Fn(Iface,
     t
 }
 
-fn outside(s: Option<&mut TimerState>) -> bool {
-    s.is_some_and(|s| s.bubble.is_some()) && bubble::current().is_none()
-}
-
-fn check_outside(outside: bool, what: &str) {
-    if outside {
+fn timer_channel<T>(t: &Ptr<T>, what: &str) -> Option<Gc<TimerChannel>> {
+    let (bubble, channel) = timers(|m| entry(m, t).map(|s| (s.bubble, s.channel)))?;
+    if bubble.is_some() && bubble::current().is_none() {
         super::fatal(&crate::string::GoString::from_str(&format!("{what} of synctest timer from outside bubble")))
     }
+    channel
 }
 
 /// stopTimer: whether the timer was active.
 pub fn stopTimer<T>(t: Ptr<T>) -> bool {
-    check_outside(timers(|m| outside(entry(m, &t))), "stop");
+    let channel = timer_channel(&t, "stop");
+    let _send = channel.as_deref().map(TimerChannel::lock);
     let was = timers(|m| match entry(m, &t) {
         Some(s) if s.active => {
             deactivate(s);
@@ -200,12 +242,13 @@ pub fn stopTimer<T>(t: Ptr<T>) -> bool {
     if let Some(bubble) = was {
         count(bubble, -1);
     }
-    was.is_some()
+    channel.as_deref().is_some_and(TimerChannel::drain) || was.is_some()
 }
 
 /// resetTimer: rearms the timer; whether it was active.
 pub fn resetTimer<T>(t: Ptr<T>, when: i64, period: i64) -> bool {
-    check_outside(timers(|m| outside(entry(m, &t))), "reset");
+    let channel = timer_channel(&t, "reset");
+    let send = channel.as_deref().map(TimerChannel::lock);
     let key = key_of(&t);
     let r = timers(|m| match entry(m, &t) {
         Some(s) => {
@@ -225,8 +268,10 @@ pub fn resetTimer<T>(t: Ptr<T>, when: i64, period: i64) -> bool {
             if !was {
                 count(bubble, 1);
             }
+            let unread = channel.as_deref().is_some_and(TimerChannel::drain);
+            drop(send);
             arm(bubble, key, gen, when);
-            was
+            was || unread
         }
         None => panic!("go2rust: time: Reset of a timer that newTimer did not make"),
     }

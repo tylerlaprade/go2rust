@@ -15,8 +15,14 @@ A third, small group sits between them:
   functions that are declared without a body. Transpile the package from
   source and resolve only those functions by hand.
 
-The single source of truth is `stdlibBoundaryTier` in
-[`go/stdlib_boundary.go`](../go/stdlib_boundary.go).
+For `cmd/go2rust`, [`rules.NativePackage`](../rules/decl.go) lists the native
+packages. Every other package is translated from its Go source, with its hooks
+resolved as described below.
+
+The old translator in `go/` uses `stdlibBoundaryTier` in
+[`go/stdlib_boundary.go`](../go/stdlib_boundary.go). The ordered rules, example
+counts, judgment calls, fixture baseline and upgrade check below describe that
+classifier.
 
 ## Why the boundary exists
 
@@ -53,7 +59,8 @@ numbers. The source tier stays under the "transpile, don't bridge" rules in
 
 ## How a package gets its tier
 
-The rules apply in this order. The first one that matches decides.
+For the old translator in `go/`, the rules apply in this order. The first one
+that matches decides.
 
 1. `runtime`, `runtime/internal/...`, `internal/runtime/...` and `unsafe` are
    native. The public packages under `runtime/` are not covered by this rule.
@@ -190,10 +197,9 @@ row in `docs/bridge_debt.md`. It does have to earn trust:
 
 Go's `runtime` is not the bottom of the import graph. It imports ordinary Go
 packages and calls them: a map is `internal/runtime/maps`, Go's swiss map,
-which uses `internal/runtime/math`. In the translator both are source
-packages, translated like any other, and the hand-written runtime (`rt/`)
-calls the translated map. The translator's `rules.NativePackage` lists them
-as exceptions to rule 1 above.
+which uses `internal/runtime/math`. `cmd/go2rust` translates both from source
+like any other package, so neither is in `rules.NativePackage`, and the
+hand-written runtime (`rt/`) calls the translated map.
 
 A translated crate depends on the runtime's crate, so the runtime cannot name
 it. An **adapter** connects them: a hand-written Rust file under
@@ -232,9 +238,9 @@ one in one of three ways, and say which in the code:
 
 The network poller is internal/poll's runtime-supplied hooks
 (`runtime_pollOpen`, `runtime_pollWait`, `runtime_pollSetDeadline`, ...,
-in `rt/src/native/internal_poll.rs`). Every goroutine is a thread, so a
-goroutine that waits for a descriptor blocks its thread in poll(2) on it,
-with the deadline as the timeout, and on a pipe that closing the
+in `rt/src/native/internal_poll.rs`). On Unix, a goroutine that waits for a
+descriptor blocks the worker thread it runs on in poll(2) on it, with the
+deadline as the timeout, and on a pipe that closing the
 descriptor or moving the deadline writes to. As with gc's poller, a regular
 file or a directory is refused (EPERM) and stays in blocking mode; sockets,
 pipes and terminals are watched, so net, os/exec's pipes and deadlines work
