@@ -142,7 +142,9 @@ pub fn child() {
     if arg.as_deref() == Some("goroutine-that-starts-coroutines") {
         on_a_goroutine(|| {
             for depth in [5, 10, 20, 5, 2000, 5, 2000] {
-                gort::sched::coroswitch(gort::sched::new_coro(move |_| drop(descend(depth))));
+                gort::sched::coroswitch(gort::sched::new_coro(move |_| {
+                    descend(depth);
+                }));
                 check_the_stack_limit();
             }
         });
@@ -370,6 +372,9 @@ fn fault_on_a_damaged_stack() {
 }
 
 fn overflow<const WORDS: usize>(depth: usize) -> usize {
+    if depth > gort::stack::LARGE / size_of::<[usize; WORDS]>() {
+        panic!("the stack grew past its reservation");
+    }
     let words = std::hint::black_box([depth; WORDS]);
     overflow::<WORDS>(depth + 1) + std::hint::black_box(&words)[depth % WORDS]
 }
@@ -457,7 +462,9 @@ fn block_goroutines(count: usize) -> gort::Chan<bool> {
             started.send(true);
         });
     }
-    (0..count).for_each(|_| drop(started.recv()));
+    for _ in 0..count {
+        started.recv();
+    }
     stop.close();
     started
 }
@@ -506,10 +513,14 @@ const STACKS_THAT_OVERFLOW: [(&str, fn()); 6] = [
     ("reused-stack-overflows", finish_shallow),
     ("partly-used-stack-overflows", finish_at::<100>),
     ("stack-given-back-overflows", finish_at::<2000>),
-    ("stack-among-many-overflows", || drop(block_goroutines(LARGE_STACKS))),
+    ("stack-among-many-overflows", || {
+        block_goroutines(LARGE_STACKS);
+    }),
     ("stack-after-many-overflows", || {
         let ended = block_goroutines(LARGE_STACKS + 100);
-        (0..LARGE_STACKS + 100).for_each(|_| drop(ended.recv()));
+        for _ in 0..LARGE_STACKS + 100 {
+            ended.recv();
+        }
     }),
 ];
 
