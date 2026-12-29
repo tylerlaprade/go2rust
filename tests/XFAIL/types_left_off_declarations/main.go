@@ -134,6 +134,66 @@ func main() {
 	}
 	n, m := 10, n
 	show(n, m)
+	pointed()
+	pointedVars()
+	plainVars()
+	pointedAlone()
 }
 
 func (p *Point) sum() int { return p.X + p.Y }
+
+func pointed() {
+	n, s, f, r, y, z, c, t, l, m, k, a, e, p, g, i, q, u := 4, "x", 2.5, 'r', 1<<3, 2i, Celsius(3), Small, []int{}, map[string]int{"k": 1}, make([]int8, 1), [...]int{1, 2}, error(nil), (*Point)(nil), none[int](), any(7), Pair[int, string]{1, "b"}, double
+	pointers := []any{&n, &s, &f, &r, &y, &z, &c, &t, &l, &m, &k, &a, &e, &p, &g, &i, &q}
+	for _, v := range pointers {
+		fmt.Printf("%T ", v)
+	}
+	bump := func() int { n++; u = nil; return n }
+	fmt.Println(bump(), u == nil)
+	show(n, s, f, r, y, z, c, t, l, m, k, a, e, p, g, i, q, len(l), len(k), a[1]+n)
+}
+
+func pointedVars() {
+	var n, s, f, r, y, z, c, t, l, m, k, a, e, p, g, i, q, u = 4, "x", 2.5, 'r', 1 << 3, 2i, Celsius(3), Small, []int{}, map[string]int{"k": 1}, make([]int8, 1), [...]int{1, 2}, error(nil), (*Point)(nil), none[int](), any(7), Pair[int, string]{1, "b"}, double
+	pointers := []any{&n, &s, &f, &r, &y, &z, &c, &t, &l, &m, &k, &a, &e, &p, &g, &i, &q}
+	for _, v := range pointers {
+		fmt.Printf("%T ", v)
+	}
+	bump := func() int { n++; u = nil; return n }
+	fmt.Println(bump(), u == nil)
+	show(n, s, f, r, y, z, c, t, l, m, k, a, e, p, g, i, q, len(l), len(k), a[1]+n)
+}
+
+func plainVars() {
+	var n, s, f, r, y, z, c, t, l, m, k, a, e, p, g, i, q, u = 4, "x", 2.5, 'r', 1 << 3, 2i, Celsius(3), Small, []int{}, map[string]int{"k": 1}, make([]int8, 1), [...]int{1, 2}, error(nil), (*Point)(nil), none[int](), any(7), Pair[int, string]{1, "b"}, double
+	fmt.Println(u(2))
+	show(n, s, f, r, y, z, c, t, l, m, k, a, e, p, g, i, q, len(l), len(k), a[1]+n)
+}
+
+func pointedAlone() {
+	n := 4
+	s := "x"
+	f := 2.5
+	r := 'r'
+	y := 1 << 3
+	z := 2i
+	c := Celsius(3)
+	t := Small
+	l := []int{}
+	m := map[string]int{"k": 1}
+	k := make([]int8, 1)
+	a := [...]int{1, 2}
+	e := error(nil)
+	p := (*Point)(nil)
+	g := none[int]()
+	i := any(7)
+	q := Pair[int, string]{1, "b"}
+	u := double
+	pointers := []any{&n, &s, &f, &r, &y, &z, &c, &t, &l, &m, &k, &a, &e, &p, &g, &i, &q}
+	for _, v := range pointers {
+		fmt.Printf("%T ", v)
+	}
+	bump := func() int { n++; u = nil; return n }
+	fmt.Println(bump(), u == nil)
+	show(n, s, f, r, y, z, c, t, l, m, k, a, e, p, g, i, q, len(l), len(k), a[1]+n)
+}
