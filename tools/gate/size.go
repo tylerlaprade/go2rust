@@ -19,6 +19,8 @@ import (
 )
 
 type size struct {
+	standalone                                   *size
+	toml, metadata                               int
 	tokens, literals, lines, data, manifestLines int
 	fromMacros, literalsFromMacros               int
 	text                                         [sha256.Size]byte
@@ -44,6 +46,7 @@ func (s size) growthFrom(before size) []growth {
 		{what: "bytes of literals with the library's macros written out", was: before.literals + before.literalsFromMacros, is: s.literals + s.literalsFromMacros, excused: s.text == before.text},
 		{what: "lines", was: before.lines, is: s.lines},
 		{what: "bytes of data", was: before.data, is: s.data},
+		{what: "bytes of TOML", was: before.toml, is: s.toml},
 		{what: "lines of Cargo.toml", was: before.manifestLines, is: s.manifestLines},
 		{what: "names that aren't in its Go", was: len(before.names), is: len(s.names), added: added(before.names, s.names)},
 		{what: "comments that aren't in its Go", was: len(before.comments), is: len(s.comments), added: added(before.comments, s.comments)},
@@ -64,6 +67,12 @@ func (s size) growthFrom(before size) []growth {
 	}
 	if len(before.links) == 0 && len(s.links) > 0 {
 		grown = append(grown, growth{what: "C libraries, where it needed none", is: len(s.links), added: s.links})
+	}
+	if before.standalone != nil && s.standalone != nil {
+		for _, change := range s.standalone.growthFrom(*before.standalone) {
+			change.what += " in the standalone output"
+			grown = append(grown, change)
+		}
 	}
 	return grown
 }
@@ -234,19 +243,38 @@ func (t *translator) filesRead(crate string) ([]string, error) {
 }
 
 func (g *gate) measure(t *translator, p program, c compiled) (size, error) {
+	s, err := g.countFiles(t, p, t.output(p), c)
+	if err != nil {
+		return s, err
+	}
+	s.links = c.links
+	if s.crates, s.libraryLines, err = t.library(p); err != nil || !t.standalone {
+		return s, err
+	}
+	plain, err := g.countFiles(t, p, filepath.Join(t.whole(), p.name), compiled{})
+	s.standalone = &plain
+	if t.countsWhatIsUsed || s.crates == 0 {
+		s.onlyWhatItUses, s.explainedLines = true, t.explainedLines
+		s.libraryLines = plain.libraryLines
+	}
+	return s, err
+}
+
+func (g *gate) countFiles(t *translator, p program, out string, c compiled) (size, error) {
 	var s size
-	out := t.output(p)
+	standalone := out != t.output(p)
+	var includes []string
 	sources := map[string]bool{}
 	for _, file := range c.read {
 		sources[filepath.Clean(file)] = true
 	}
 	for _, dir := range slices.Concat(c.own, []string{out}) {
 		err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
-			if err != nil || entry.IsDir() || dir == out && t.isTheTranslatorsOwn(path) {
+			if err != nil || entry.IsDir() || !standalone && dir == out && t.isTheTranslatorsOwn(path) {
 				return err
 			}
 			switch {
-			case filepath.Ext(path) == ".rs":
+			case standalone || filepath.Ext(path) == ".rs":
 				sources[path] = true
 			case filepath.Ext(path) == ".toml":
 				text, err := os.ReadFile(path)
@@ -265,6 +293,32 @@ func (g *gate) measure(t *translator, p program, c compiled) (size, error) {
 		text, err := os.ReadFile(file)
 		if err != nil {
 			return s, err
+		}
+		if filepath.Base(file) == ".go2rust-files" || strings.HasSuffix(file, ".lines") {
+			s.metadata += len(text)
+			continue
+		}
+		if filepath.Ext(file) == ".rs" && (bytes.Contains(text, []byte("include")) || bytes.Contains(text, []byte("path"))) {
+			includes = append(includes, file)
+		}
+		if standalone {
+			vendor := strings.HasPrefix(file, filepath.Join(out, "vendor")+string(filepath.Separator))
+			switch filepath.Ext(file) {
+			case ".rs":
+				if vendor {
+					s.libraryLines += lines(text)
+					continue
+				}
+			case ".toml":
+				s.toml += len(text)
+				if !vendor {
+					s.manifestLines += lines(text)
+				}
+				continue
+			default:
+				s.data += len(text)
+				continue
+			}
 		}
 		if isText(text) {
 			s.lines += lines(text)
@@ -325,12 +379,9 @@ func (g *gate) measure(t *translator, p program, c compiled) (size, error) {
 	}
 	slices.Sort(s.names)
 	slices.Sort(s.comments)
-	s.links = c.links
-	if s.crates, s.libraryLines, err = t.library(p); err != nil || !t.countsWhatIsUsed {
-		return s, err
+	if len(includes) != 0 {
+		_, err = run(command{name: g.counter, args: append([]string{"--includes"}, includes...)})
 	}
-	s.onlyWhatItUses, s.explainedLines = true, t.explainedLines
-	s.libraryLines, err = t.linesOfItsOwnLibrary(p)
 	return s, err
 }
 
@@ -351,6 +402,9 @@ var (
 )
 
 func (t *translator) expansions(steps []string) (string, error) {
+	if len(steps) == 0 {
+		return "", nil
+	}
 	library := map[string]bool{}
 	err := filepath.WalkDir(t.runtime, func(path string, entry fs.DirEntry, err error) error {
 		if errors.Is(err, fs.ErrNotExist) {

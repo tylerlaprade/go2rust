@@ -96,6 +96,9 @@ func (g *gate) judge(commit, against string, chosen selection) (verdict, error) 
 			problems = append(problems, left...)
 		}
 		v.rows = append(v.rows, r)
+		if r.before.standalone != nil && r.now.standalone != nil {
+			v.rows = append(v.rows, row{name: p.name + " (standalone)", behavior: "counted", measured: true, before: *r.before.standalone, now: *r.now.standalone})
+		}
 		for _, problem := range problems {
 			v.problems = append(v.problems, p.name+": "+problem)
 		}
@@ -105,9 +108,17 @@ func (g *gate) judge(commit, against string, chosen selection) (verdict, error) 
 }
 
 func (g *gate) countWhatIsUsed(before, now *translator, all []program, failedBefore, failedNow map[string]error) (string, error) {
+	if !before.writesOwnLibraries() {
+		return "", nil
+	}
+	previous := g.translateAll(all, before.translateWithItsLibrary)
 	var rejected []string
 	for _, p := range all {
 		if failedBefore[p.name] != nil {
+			continue
+		}
+		if previous[p.name] != nil {
+			rejected = append(rejected, p.name)
 			continue
 		}
 		crates, _, err := before.library(p)
@@ -117,29 +128,25 @@ func (g *gate) countWhatIsUsed(before, now *translator, all []program, failedBef
 		if crates == 0 {
 			continue
 		}
-		if !before.writesOwnLibraries() {
-			return "", nil
-		}
-		if err := before.translateWithItsLibrary(p); err != nil {
-			rejected = append(rejected, p.name)
-			continue
-		}
 		used, err := before.leavesOutWhatIsUnused(p)
-		if err != nil || !used {
+		if err != nil {
 			return "", err
 		}
-		if now.explainedLines, err = g.explainedLines(before.commit, now.commit); err != nil {
-			return "", err
+		if used {
+			if now.explainedLines, err = g.explainedLines(before.commit, now.commit); err != nil {
+				return "", err
+			}
+			before.countsWhatIsUsed, now.countsWhatIsUsed = true, true
 		}
-		before.countsWhatIsUsed, now.countsWhatIsUsed = true, true
-		maps.Copy(failedBefore, g.translateAll(all, before.translateWithItsLibrary))
-		maps.Copy(failedNow, g.translateAll(all, now.translateWithItsLibrary))
-		return "", nil
+		break
 	}
-	if len(rejected) == 0 {
-		return "", nil
+	if len(previous) == len(all) && len(rejected) != 0 {
+		return fmt.Sprintf("library lines weren't counted: %s can't write %s with a library of its own", before.commit, strings.Join(rejected, ", ")), nil
 	}
-	return fmt.Sprintf("library lines weren't counted: %s can't write %s with a library of its own", before.commit, strings.Join(rejected, ", ")), nil
+	before.standalone, now.standalone = true, true
+	maps.Copy(failedBefore, previous)
+	maps.Copy(failedNow, g.translateAll(all, now.translateWithItsLibrary))
+	return "", nil
 }
 
 const libraryLinesNamed = "Adds-library-lines"
@@ -372,16 +379,17 @@ func (g *gate) mixedCommits(against, commit string) ([]string, error) {
 func (v verdict) table() string {
 	var t strings.Builder
 	fmt.Fprintf(&t, "%s against %s\n\n", v.commit, v.against)
-	t.WriteString("| program | behavior | tokens | tokens from library macros | bytes of literals | lines | names not in its Go | comments not in its Go | Cargo.toml lines | crates | library lines |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
+	t.WriteString("| program | behavior | tokens | tokens from library macros | bytes of literals | lines | names not in its Go | comments not in its Go | Cargo.toml lines | crates | library lines | TOML bytes | other bytes | metadata bytes |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
 	for _, r := range v.rows {
 		if !r.measured {
-			fmt.Fprintf(&t, "| %s | %s | | | | | | | | | |\n", r.name, r.behavior)
+			fmt.Fprintf(&t, "| %s | %s | | | | | | | | | | | | |\n", r.name, r.behavior)
 			continue
 		}
 		fmt.Fprintf(&t, "| %s | %s |", r.name, r.behavior)
 		for _, n := range [][2]int{
 			{r.before.tokens, r.now.tokens}, {r.before.fromMacros, r.now.fromMacros}, {r.before.literals, r.now.literals}, {r.before.lines, r.now.lines}, {len(r.before.names), len(r.now.names)}, {len(r.before.comments), len(r.now.comments)},
 			{r.before.manifestLines, r.now.manifestLines}, {r.before.crates, r.now.crates}, {r.before.libraryLines, r.now.libraryLines},
+			{r.before.toml, r.now.toml}, {r.before.data, r.now.data}, {r.before.metadata, r.now.metadata},
 		} {
 			if n[0] == n[1] {
 				fmt.Fprintf(&t, " %d |", n[1])

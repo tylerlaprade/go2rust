@@ -15,7 +15,7 @@ import (
 type translator struct {
 	commit, source, binary, cache, runtime, outputs, target string
 	golang                                                  []string
-	besideTheGo, countsWhatIsUsed                           bool
+	besideTheGo, countsWhatIsUsed, standalone               bool
 	explainedLines                                          int
 }
 
@@ -111,7 +111,7 @@ func copyGo(from, to string) error {
 func (t *translator) whole() string { return t.outputs + "-whole" }
 
 func (t *translator) translateWithItsLibrary(p program) error {
-	_, err := run(command{dir: p.module, env: t.golang, name: t.binary, args: []string{p.argument(), filepath.Join(t.whole(), p.name)}})
+	_, err := run(command{dir: p.source(), env: t.golang, name: t.binary, args: []string{".", filepath.Join(t.whole(), p.name)}})
 	return err
 }
 

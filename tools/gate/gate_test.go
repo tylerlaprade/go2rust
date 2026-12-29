@@ -691,3 +691,47 @@ func TestNamesALibrary(t *testing.T) {
 		}
 	}
 }
+
+func TestStandaloneGrowthBesideUnchangedCachedRust(t *testing.T) {
+	g := testGate(t)
+	p := program{name: "sample", module: t.TempDir(), inModule: "."}
+	write(t, p.module, map[string]string{"main.go": helloInGo})
+	root := t.TempDir()
+	side := &translator{outputs: filepath.Join(root, "out"), cache: filepath.Join(root, "cache"), runtime: filepath.Join(root, "cache", "gort"), standalone: true, countsWhatIsUsed: true}
+	write(t, side.outputs, rust(hello))
+	write(t, side.whole(), rust(hello))
+	before, err := g.measure(side, p, compiled{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, text := range map[string]string{"lib/extra.rs": hello, "lib/Cargo.toml": manifest, "bin/data": "added", "vendor/lib/new.unknown": "added", "vendor/lib/extra.rs": hello, "vendor/lib/Cargo.toml": manifest, "lib/.go2rust-files-more": "x", "other.lines.old": "x"} {
+		path := filepath.Join(side.whole(), p.name, name)
+		write(t, side.whole(), map[string]string{p.name + "/" + name: text})
+		now, err := g.measure(side, p, compiled{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(now.growthFrom(before)) == 0 {
+			t.Errorf("only the standalone output grew by %s", name)
+		}
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(t, side.whole(), map[string]string{"sample/.go2rust-files": "index", "sample/main.lines": "table"})
+	now, err := g.measure(side, p, compiled{})
+	if err != nil || len(now.growthFrom(before)) != 0 || now.standalone.metadata != 10 {
+		t.Fatalf("count metadata without refusing it: %+v, %v", now.standalone, err)
+	}
+	write(t, side.output(p), map[string]string{"main.lines": "table"})
+	cached, err := g.measure(side, p, compiled{read: []string{filepath.Join(side.output(p), "main.lines")}})
+	if err != nil || len(cached.growthFrom(before)) != 0 || cached.metadata != 5 {
+		t.Fatalf("cached metadata: %+v, %v", cached, err)
+	}
+	for _, code := range []string{`include!("main.lines");`, `include!(concat!("foo", ".lines"));`, `#[path = "../.go2rust-files"] mod hidden;`} {
+		write(t, side.whole(), map[string]string{"sample/vendor/lib.rs": code})
+		if _, err := g.measure(side, p, compiled{}); err == nil || !strings.Contains(err.Error(), "includes metadata") {
+			t.Errorf("%s: %v", code, err)
+		}
+	}
+}

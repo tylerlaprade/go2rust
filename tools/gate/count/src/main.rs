@@ -5,8 +5,18 @@ use syn::punctuated::Punctuated;
 use syn::visit::{self, Visit};
 
 fn main() {
-    for path in std::env::args().skip(1) {
+    let mut paths = std::env::args().skip(1).peekable();
+    let includes = paths.peek().is_some_and(|arg| arg == "--includes");
+    if includes {
+        paths.next();
+    }
+    for path in paths {
         let read = std::fs::read(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+        if includes {
+            let stream = std::str::from_utf8(&read).unwrap().parse().unwrap();
+            assert!(checked_includes(stream, false), "{path} includes metadata or an unknown file as Rust");
+            continue;
+        }
         match std::str::from_utf8(&read).ok().and_then(count) {
             Some(counted) => {
                 println!("tokens\t{}", counted.tokens);
@@ -21,6 +31,63 @@ fn main() {
             None => println!("data\t{}", read.len()),
         }
     }
+}
+
+fn source_file(tokens: TokenStream) -> bool {
+    if let Ok(file) = syn::parse2::<syn::LitStr>(tokens.clone()) {
+        let name = file.value();
+        let leaf = name.rsplit(['/', '\\']).next().unwrap();
+        return !leaf.eq_ignore_ascii_case(".go2rust-files")
+            && leaf
+                .rsplit_once('.')
+                .is_none_or(|(_, ext)| !ext.eq_ignore_ascii_case("lines"));
+    }
+    let Ok(call) = syn::parse2::<syn::Macro>(tokens) else {
+        return false;
+    };
+    let Some(TokenTree::Literal(end)) = call.tokens.into_iter().last() else {
+        return false;
+    };
+    let Ok(tail) = syn::parse_str::<syn::LitStr>(&end.to_string()) else {
+        return false;
+    };
+    call.path.is_ident("concat")
+        && std::path::Path::new(&tail.value())
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("rs"))
+}
+
+fn checked_includes(stream: TokenStream, attribute: bool) -> bool {
+    let tokens: Vec<_> = stream.into_iter().collect();
+    for (index, token) in tokens.iter().enumerate() {
+        if let TokenTree::Group(group) = token {
+            let attr = group.delimiter() == Delimiter::Bracket
+                && index > 0
+                && matches!(&tokens[index-1], TokenTree::Punct(p) if matches!(p.as_char(), '#' | '!'));
+            if !checked_includes(group.stream(), attribute || attr) {
+                return false;
+            }
+        }
+        let [TokenTree::Ident(name), TokenTree::Punct(mark), value, ..] = &tokens[index..] else {
+            continue;
+        };
+        if mark.as_char() == '!' && (name == "include" || name == "r#include") {
+            let TokenTree::Group(args) = value else {
+                return false;
+            };
+            if !source_file(args.stream()) {
+                return false;
+            }
+        }
+        if attribute
+            && mark.as_char() == '='
+            && name == "path"
+            && !source_file(value.clone().into())
+        {
+            return false;
+        }
+    }
+    true
 }
 
 struct Counted {
