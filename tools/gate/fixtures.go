@@ -69,8 +69,12 @@ func (g *gate) judgeFixtures(commit, against string, chosen selection) (string, 
 	if err != nil {
 		return "", nil, err
 	}
+	var growth error
+	if chosen.report != "" {
+		growth = reportGrowth(chosen.report, all, was, is)
+	}
 	problems, err := g.leftPlain(before, all, was, is)
-	return fixtureTable(all, was, is), problems, err
+	return fixtureTable(all, was, is), problems, errors.Join(growth, err)
 }
 
 func (g *gate) leftPlain(before *translator, all []program, was, is []written) ([]string, error) {
@@ -215,4 +219,37 @@ func fixtureTable(all []program, was, is []written) string {
 		fmt.Fprintf(&b, "| %s | %d, was %d | %d, was %d |\n", all[i].name, is[i].tokens, was[i].tokens, is[i].lines, was[i].lines)
 	}
 	return b.String()
+}
+
+func reportGrowth(path string, all []program, was, is []written) error {
+	var rows []string
+	for i, p := range all {
+		name := strings.NewReplacer("|", "&#124;", "\r", "&#13;", "\n", "&#10;").Replace(p.name)
+		switch {
+		case was[i].failed != nil:
+			continue
+		case is[i].failed != nil:
+			rows = append(rows, fmt.Sprintf("| %s | lost | %d |  | %d |  |", name, was[i].tokens, was[i].lines))
+		case is[i].tokens > was[i].tokens:
+			rows = append(rows, fmt.Sprintf("| %s | grew | %d | %d | %d | %d |", name, was[i].tokens, is[i].tokens, was[i].lines, is[i].lines))
+		}
+	}
+	slices.Sort(rows)
+	out, err := os.CreateTemp(filepath.Dir(path), "counts-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(out.Name())
+	header := "| fixture | change | old tokens | new tokens | old lines | new lines |\n| --- | --- | --- | --- | --- | --- |"
+	_, err = fmt.Fprintln(out, strings.Join(append([]string{header}, rows...), "\n"))
+	if err = errors.Join(err, out.Close()); err != nil {
+		return err
+	}
+	if err := os.Rename(out.Name(), path); err != nil {
+		return err
+	}
+	if len(rows) > 0 {
+		return fmt.Errorf("%d fixtures grew or stopped translating", len(rows))
+	}
+	return nil
 }

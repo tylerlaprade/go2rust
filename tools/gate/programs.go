@@ -34,7 +34,7 @@ func (p program) argument() string {
 func (p program) source() string { return filepath.Join(p.module, p.inModule) }
 
 type selection struct {
-	only, shard string
+	only, shard, report string
 }
 
 func (s selection) of(all []program) ([]program, error) {
