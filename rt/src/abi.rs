@@ -428,12 +428,17 @@ fn foreign_name(name: &str, pkg: &'static str) -> *const u8 {
 
 /// The name and package of a method key, `Name(sig) results` or
 /// `path/to/pkg.name(sig) results` for an unexported one.
-pub(crate) fn split_key(key: &'static str) -> (&'static str, &'static str) {
+pub(crate) fn split_key(key: &str) -> (&str, &str) {
     let head = &key[..key.find('(').unwrap_or(key.len())];
     match head.rfind('.') {
         Some(i) => (&head[i + 1..], &head[..i]),
         None => (head, ""),
     }
+}
+
+pub(crate) fn compare_keys(a: &str, b: &str) -> std::cmp::Ordering {
+    let ((a, of_a), (b, of_b)) = (split_key(a), split_key(b));
+    (!of_a.is_empty(), a, of_a).cmp(&(!of_b.is_empty(), b, of_b))
 }
 
 fn is_exported(name: &str) -> bool {
@@ -613,16 +618,25 @@ pub fn embedded_interface_method() -> ! {
     crate::panic::go_panic(crate::iface::Iface::new(crate::string::GoString::lit("reflect: StructOf does not support methods of embedded interfaces")))
 }
 
+fn made_entry(a: &AbiType, i: usize) -> &Method {
+    // SAFETY: a type with methods has an uncommon type after its kind's
+    // data, and the methods where that says.
+    unsafe {
+        let u = (a as *const AbiType as *const u8).add(std::mem::size_of::<StructType>()) as *const UncommonType;
+        let m = (u as *const u8).add((*u).moff as usize) as *const Method;
+        &*m.add(i)
+    }
+}
+
+pub fn made_method_type(a: &AbiType, i: usize) -> &'static Type {
+    // SAFETY: a method's type is a function type's data.
+    unsafe { &*resolve_type_off(made_entry(a, i).mtyp) }.runtime()
+}
+
 /// The i'th method of a type reflect made, and the type whose method it
 /// is; None for an embedded interface's.
 pub fn made_method(a: &AbiType, i: usize) -> Option<(&'static Type, &'static crate::iface::Method)> {
-    // SAFETY: a type with methods has an uncommon type after its kind's
-    // data, and the methods where that says.
-    let ifn = unsafe {
-        let u = (a as *const AbiType as *const u8).add(std::mem::size_of::<StructType>()) as *const UncommonType;
-        let m = (u as *const u8).add((*u).moff as usize) as *const Method;
-        (*m.add(i)).ifn
-    };
+    let ifn = made_entry(a, i).ifn;
     method_of_text(resolve_text_off(ifn) as usize).map(|(t, m, _)| (t, m))
 }
 

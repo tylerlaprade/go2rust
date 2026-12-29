@@ -146,7 +146,8 @@ pub struct Type {
     pub number: &'static str,
     pub kind: Kind,
     pub given_size: usize,
-    /// The methods called through interfaces, sorted by name.
+    /// The methods called through interfaces, in gc's order
+    /// (crate::abi::compare_keys).
     pub methods: &'static [Method],
     pub given_eq: Option<EqualAt>,
     pub given_hash: Option<HashAt>,
@@ -326,7 +327,7 @@ impl Type {
         if self.is_made() {
             return self.methods.iter().find(|m| m.name == name);
         }
-        self.methods.binary_search_by(|m| m.name.cmp(name)).ok().map(|i| &self.methods[i])
+        self.methods.binary_search_by(|m| crate::abi::compare_keys(m.name, name)).ok().map(|i| &self.methods[i]).filter(|m| m.name == name)
     }
 
     /// The package of a struct type's unexported fields: they have one.
@@ -984,6 +985,7 @@ impl GoHash for Iface {
     fn go_hash(&self, h: &mut dyn Hasher) {
         match self.t {
             None => h.write_u8(0),
+            Some(t) if t.made() && t.equal.is_nil() => crate::panic::runtime_error(&format!("hash of unhashable type {}", t.string())),
             Some(t) if t.made() => {
                 h.write(t.string().as_bytes());
                 // SAFETY: the interface holds a value of its type.

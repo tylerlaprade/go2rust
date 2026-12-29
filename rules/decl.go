@@ -1,12 +1,13 @@
 package rules
 
 import (
+	"cmp"
 	"fmt"
 	"go/ast"
 	"go/constant"
 	"go/token"
 	"go/types"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -1076,7 +1077,7 @@ func shapeIfaceDecl(name string, it *types.Interface) string {
 	return b.String()
 }
 
-// methodIndex is m's index among an interface's methods sorted by key,
+// methodIndex is m's index among an interface's methods in gc's order,
 // the order of its descriptor's imethods and of its itabs' Fun.
 func methodIndex(sorted []*types.Func, m *types.Func) int {
 	for i, s := range sorted {
@@ -1087,7 +1088,7 @@ func methodIndex(sorted []*types.Func, m *types.Func) int {
 	panic("rules: an interface method not in its method set: " + m.Name())
 }
 
-// sortedMethods is an interface's methods sorted by key, the order of
+// sortedMethods is an interface's methods in gc's order, that of
 // its descriptor's imethods (interfaceDecl).
 func sortedMethods(it *types.Interface) []*types.Func {
 	ms := make([]*types.Func, it.NumMethods())
@@ -1099,10 +1100,23 @@ func sortedMethods(it *types.Interface) []*types.Func {
 }
 
 func sortMethods(ms []*types.Func) {
-	sort.Slice(ms, func(i, j int) bool { return strconv.Quote(dynamicKey(ms[i])) < strconv.Quote(dynamicKey(ms[j])) })
+	slices.SortFunc(ms, compareMethods)
 }
 
-// methodIdent names method m of a method set sorted by key. Unexported
+func compareMethods(a, b *types.Func) int {
+	switch {
+	case a.Exported() && b.Exported():
+		return strings.Compare(a.Name(), b.Name())
+	case a.Exported():
+		return -1
+	case b.Exported():
+		return 1
+	default:
+		return cmp.Or(strings.Compare(a.Name(), b.Name()), strings.Compare(a.Pkg().Path(), b.Pkg().Path()))
+	}
+}
+
+// methodIdent names method m of a method set in gc's order. Unexported
 // methods of two packages may share a name in one set: they are numbered.
 func methodIdent(m *types.Func, set []*types.Func) string {
 	var same []*types.Func
