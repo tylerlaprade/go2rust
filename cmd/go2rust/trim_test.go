@@ -5,9 +5,12 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"go/ast"
+	"go/importer"
+	"go/parser"
 	"go/printer"
 	"go/token"
 	"go/types"
+	"io/fs"
 	"maps"
 	"regexp"
 	"slices"
@@ -16,6 +19,8 @@ import (
 	"testing"
 
 	"golang.org/x/tools/go/packages"
+
+	"go2rust/rt"
 )
 
 func functionName(p *packages.Package, fd *ast.FuncDecl) string {
@@ -158,6 +163,8 @@ func TestAProgramCarriesOnlyWhatItUses(t *testing.T) {
 			[]string{"os Stdin", "os Stdout", "os Stderr", "os NewFile"}, []string{"os Args", "os Getwd"}, nil},
 		{"a map", "package main\n\nimport \"strings\"\n\nfunc main() { m := map[string]int{\"a\": 1}; println(m[strings.Repeat(\"a\", 1)]) }\n",
 			[]string{"internal/runtime/maps Map"}, nil, []string{"os"}},
+		{"a function reflect makes", "package main\n\nimport \"reflect\"\n\nfunc main() {\n\tmade := reflect.MakeFunc(reflect.TypeFor[func()](), func([]reflect.Value) []reflect.Value { return nil })\n\tmade.Interface().(func())()\n}\n",
+			[]string{"reflect MakeFunc", "reflect assignTo"}, []string{"reflect callReflect"}, nil},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			library := libraryOf(t, test.main)
@@ -178,6 +185,33 @@ func TestAProgramCarriesOnlyWhatItUses(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestWhatTheRuntimeCallsByNameIsKept(t *testing.T) {
+	var linked []string
+	for _, called := range calledByTheRuntime {
+		for _, symbol := range called {
+			linked = append(linked, linkedPackage(symbol)+symbol[strings.LastIndex(symbol, "."):])
+		}
+	}
+	var named []string
+	if err := fs.WalkDir(rt.Source, "src", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		rust, err := rt.Source.ReadFile(path)
+		for _, m := range regexp.MustCompile(`method_entry\("([^"]+)"\)`).FindAllSubmatch(rust, -1) {
+			named = append(named, string(m[1]))
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(linked)
+	slices.Sort(named)
+	if !slices.Equal(linked, slices.Compact(named)) {
+		t.Errorf("the runtime calls %q by name, and calledByTheRuntime keeps %q", named, linked)
 	}
 }
 
@@ -302,5 +336,44 @@ func TestProgramsSharingABuildFolderShareOnlyEqualCrates(t *testing.T) {
 	}
 	if repeat == fields {
 		t.Errorf("two contents have one version, %s", repeat)
+	}
+}
+
+func TestImportsOnlyWhatWasCutNeededAreDropped(t *testing.T) {
+	const cut = "func Unused(x string) string { return ToLower(x) }"
+	for _, test := range []struct {
+		name, imports, kept string
+		left                []string
+	}{
+		{"a dot import nothing uses", `. "strings"`, `func Used(x string) string { return x }`, nil},
+		{"a dot import still used", `. "strings"`, `func Used(x string) string { return ToUpper(x) }`, []string{`. "strings"`}},
+		{"the same package by name", `. "strings"; s "strings"`, `func Used(x string) string { return s.ToUpper(x) }`, []string{`s "strings"`}},
+		{"the same package both ways", `. "strings"; s "strings"`, `func Used(x string) string { return s.ToUpper(ToTitle(x)) }`, []string{`. "strings"`, `s "strings"`}},
+		{"a type behind a dot import", `. "strings"`, `type Used struct{ Builder }`, []string{`. "strings"`}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fset := token.NewFileSet()
+			f, err := parser.ParseFile(fset, "lib.go", "package lib; import ("+test.imports+"); "+test.kept+"; "+cut, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			config := types.Config{Importer: importer.ForCompiler(fset, "source", nil)}
+			info := &types.Info{Uses: map[*ast.Ident]types.Object{}, Defs: map[*ast.Ident]types.Object{}, Implicits: map[ast.Node]types.Object{}}
+			if _, err := config.Check("lib", fset, []*ast.File{f}, info); err != nil {
+				t.Fatal(err)
+			}
+			f.Decls = f.Decls[:len(f.Decls)-1]
+			dropUnusedImports(f, info)
+			if _, err := config.Check("lib", fset, []*ast.File{f}, nil); err != nil {
+				t.Error(err)
+			}
+			var left []string
+			for _, s := range f.Imports {
+				left = append(left, s.Name.Name+" "+s.Path.Value)
+			}
+			if !slices.Equal(left, test.left) {
+				t.Errorf("left %q, want %q", left, test.left)
+			}
+		})
 	}
 }

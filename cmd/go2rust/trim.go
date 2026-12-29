@@ -179,12 +179,17 @@ func writtenWhere(doc *ast.CommentGroup, n ast.Node, beside *ast.CommentGroup, k
 }
 
 func dropUnusedImports(f *ast.File, info *types.Info) {
-	used := map[types.Object]bool{}
+	used, usedBare, qualified := map[types.Object]bool{}, map[*types.Package]bool{}, map[*ast.Ident]bool{}
 	for _, d := range f.Decls {
 		ast.Inspect(d, func(n ast.Node) bool {
-			if id, ok := n.(*ast.Ident); ok {
-				if name, ok := info.Uses[id].(*types.PkgName); ok {
+			switch n := n.(type) {
+			case *ast.SelectorExpr:
+				qualified[n.Sel] = true
+			case *ast.Ident:
+				if name, ok := info.Uses[n].(*types.PkgName); ok {
 					used[name] = true
+				} else if o := info.Uses[n]; !qualified[n] && o != nil && o.Pkg() != nil && o.Parent() == o.Pkg().Scope() {
+					usedBare[o.Pkg()] = true
 				}
 			}
 			return true
@@ -192,8 +197,11 @@ func dropUnusedImports(f *ast.File, info *types.Info) {
 	}
 	unused := func(s ast.Spec) bool {
 		imp, ok := s.(*ast.ImportSpec)
-		if !ok || imp.Name != nil && (imp.Name.Name == "_" || imp.Name.Name == ".") {
+		if !ok || imp.Name != nil && imp.Name.Name == "_" {
 			return false
+		}
+		if imp.Name != nil && imp.Name.Name == "." {
+			return !usedBare[info.PkgNameOf(imp).Imported()]
 		}
 		return !used[info.PkgNameOf(imp)]
 	}
@@ -236,7 +244,7 @@ func (r *reachedSet) checkAgain(p *packages.Package, before map[*types.Package]*
 		Selections:   map[*ast.SelectorExpr]*types.Selection{},
 		FileVersions: map[*ast.File]string{},
 	}
-	trimmed := types.NewPackage(p.PkgPath, p.Types.Name())
+	trimmed := types.NewPackage(p.Types.Path(), p.Types.Name())
 	if err := types.NewChecker(config, p.Fset, trimmed, info).Files(p.Syntax); err != nil {
 		return fmt.Errorf("%s without what the program never uses: %w", p.PkgPath, err)
 	}
@@ -301,23 +309,20 @@ func planTrimmed(translators []*translator, targets []string) error {
 				return err
 			}
 			wholly := func(p *packages.Package) bool { return onlyForTests(p) || t.tree.module.holds(p) }
-			if byTests, err = reachedFrom(mains, nil, wholly, t.adapters, rules.CalledByTestPrograms(), nil); err != nil {
-				return err
-			}
+			byTests = reachedFrom(mains, nil, wholly, t.adapters, rules.CalledByTestPrograms(), nil)
 		}
 		pkgs, err := t.loadProgram()
 		if err != nil {
 			return err
 		}
-		reached, err := reachedFrom(pkgs, t.shared, t.tree.module.holds, t.adapters, nil, byTests)
-		if err != nil {
-			return err
-		}
+		reached := reachedFrom(pkgs, t.shared, t.tree.module.holds, t.adapters, nil, byTests)
 		t.kept, t.keptAt = reached.keptNames(slices.Concat(pkgs, t.shared)), reached.places()
 		if byTests != nil {
 			maps.Copy(t.keptAt, byTests.places())
 		}
 		t.planned = t.crateKeys(slices.Concat(pkgs, t.shared), t.pushed, t.parsedSource)
+		written := reached.packagesKept(t.keptAt)
+		maps.DeleteFunc(t.planned, func(path, _ string) bool { return !written[path] })
 		t.roots, t.shared, t.infos = nil, nil, nil
 		t.parsed.Clear()
 		return nil

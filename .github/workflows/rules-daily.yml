@@ -23,7 +23,7 @@ jobs:
     uses: ./.github/workflows/fixtures.yml
     with:
       os: ubuntu-latest
-      shards: "[0, 1, 2]"
+      shards: "[0, 1, 2, 3, 4, 5, 6, 7]"
       at-once: 3
       minutes: 180
       targets: linux/amd64

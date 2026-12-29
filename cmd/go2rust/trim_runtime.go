@@ -1,25 +1,12 @@
 package main
 
 import (
-	"bytes"
-	"crypto/sha256"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 )
-
-func withoutTests(manifest []byte) []byte {
-	var kept []string
-	for _, section := range strings.SplitAfter(string(manifest), "\n\n") {
-		if !strings.Contains("\n"+section, "\n[[test]]") && !strings.Contains(section, "dev-dependencies]\n") {
-			kept = append(kept, section)
-		}
-	}
-	return []byte(strings.TrimRight(strings.Join(kept, ""), "\n") + "\n")
-}
 
 var (
 	namedNatives   = regexp.MustCompile(`\b(?:native|super)::(?:\{([^}]*)\}|(\w+))`)
@@ -88,34 +75,5 @@ func trimRuntime(top, runtime string) error {
 		}
 		return nil
 	})
-	if err := os.WriteFile(list, declared, 0o644); err != nil {
-		return err
-	}
-	return stampRuntime(runtime)
-}
-
-func stampRuntime(runtime string) error {
-	contents := sha256.New()
-	err := filepath.WalkDir(runtime, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		content, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		name, err := filepath.Rel(runtime, path)
-		fmt.Fprintf(contents, "%s %d\n%s", filepath.ToSlash(name), len(content), content)
-		return err
-	})
-	if err != nil {
-		return err
-	}
-	manifest := filepath.Join(runtime, "Cargo.toml")
-	content, err := os.ReadFile(manifest)
-	if err != nil {
-		return err
-	}
-	stamped := bytes.Replace(content, []byte("version = \"0.1.0\"\n"), fmt.Appendf(nil, "version = \"0.1.0+%x\"\n", contents.Sum(nil)[:6]), 1)
-	return os.WriteFile(manifest, stamped, 0o644)
+	return os.WriteFile(list, declared, 0o644)
 }

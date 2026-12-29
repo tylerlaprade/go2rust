@@ -5,7 +5,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
-	"os"
+	"maps"
 	"regexp"
 	"slices"
 	"sort"
@@ -16,6 +16,10 @@ import (
 	"go2rust/facts"
 	"go2rust/rules"
 )
+
+var calledByTheRuntime = map[string][]string{
+	"reflect.makeFuncStub": {"reflect.Value.assignTo"},
+}
 
 type declared struct {
 	pkg  *packages.Package
@@ -48,7 +52,7 @@ func declarationsOf(pkgs []*packages.Package) *reachedSet {
 	r := &reachedSet{
 		packages:     map[string]*packages.Package{},
 		declarations: map[types.Object]declared{},
-		linked:       map[string][]string{},
+		linked:       maps.Clone(calledByTheRuntime),
 		objects:      map[types.Object]bool{},
 		declsKept:    map[ast.Node]bool{},
 		repeats:      map[*ast.ValueSpec]*ast.ValueSpec{},
@@ -77,7 +81,17 @@ func (r *reachedSet) places() map[sourcePlace]bool {
 	return kept
 }
 
-func reachedFrom(roots, unstarted []*packages.Package, wholly func(*packages.Package) bool, adapters, called map[string]string, byTests *reachedSet) (*reachedSet, error) {
+func (r *reachedSet) packagesKept(kept map[sourcePlace]bool) map[string]bool {
+	written := map[string]bool{}
+	for _, d := range r.declarations {
+		if kept[placeOf(d.pkg, d.node)] {
+			written[d.pkg.PkgPath] = true
+		}
+	}
+	return written
+}
+
+func reachedFrom(roots, unstarted []*packages.Package, wholly func(*packages.Package) bool, adapters map[string]runtimeAdapter, called map[string]string, byTests *reachedSet) *reachedSet {
 	r := declarationsOf(slices.Concat(roots, unstarted))
 	var all []*packages.Package
 	var standardFiles []*types.Var
@@ -140,14 +154,12 @@ func reachedFrom(roots, unstarted []*packages.Package, wholly func(*packages.Pac
 			continue
 		}
 		if !r.usesMaps || r.adapted {
-			return r, nil
+			return r
 		}
 		r.adapted = true
-		for path, file := range adapters {
+		for path, adapter := range adapters {
 			if p := r.packages[path]; p != nil {
-				if err := r.namedIn(file, p); err != nil {
-					return nil, err
-				}
+				r.namedIn(adapter.text, p)
 			}
 		}
 	}
@@ -473,13 +485,9 @@ func looksUpMethods(f *types.Func) bool {
 
 var rustName = regexp.MustCompile(`[A-Za-z_][A-Za-z0-9_]*`)
 
-func (r *reachedSet) namedIn(file string, p *packages.Package) error {
-	text, err := os.ReadFile(file)
-	if err != nil {
-		return err
-	}
+func (r *reachedSet) namedIn(rust string, p *packages.Package) {
 	names := map[string]bool{}
-	for _, name := range rustName.FindAllString(string(text), -1) {
+	for _, name := range rustName.FindAllString(rust, -1) {
 		names[name] = true
 	}
 	for o := range r.declarations {
@@ -490,7 +498,6 @@ func (r *reachedSet) namedIn(file string, p *packages.Package) error {
 			r.object(o)
 		}
 	}
-	return nil
 }
 
 func (r *reachedSet) keptNames(roots []*packages.Package) map[string][]string {

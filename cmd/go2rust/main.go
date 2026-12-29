@@ -822,11 +822,6 @@ func writeRust(dir, crateName, rootFile string, files, filePaths map[string]stri
 			return err
 		}
 	}
-	contents := sha256.New()
-	for _, name := range names {
-		fmt.Fprintf(contents, "%s %s\n", name, made[name])
-	}
-	manifest = strings.Replace(manifest, ofItsContents, fmt.Sprintf("+%x", contents.Sum(nil)[:6]), 1)
 	if err := install(filepath.Join(dir, "Cargo.toml"), []byte(manifest)); err != nil {
 		return err
 	}
@@ -1077,16 +1072,10 @@ var lintsOfGoPackages = map[string]string{
 	"runtime/pprof":                 "unconditional_recursion",
 }
 
-const ofItsContents = "+contents"
-
 func (t *translator) manifest(dir string, versions []*crate, targets, all []string) string {
 	var b strings.Builder
 	name, rootFile := versions[0].name, versions[0].rootFile
-	version := "0.1.0"
-	if t.tree != nil && rootFile == "lib.rs" {
-		version += ofItsContents
-	}
-	fmt.Fprintf(&b, "[package]\nname = %q\nversion = %q\nedition = \"2021\"\n", name, version)
+	fmt.Fprintf(&b, "[package]\nname = %q\nversion = \"0.1.0\"\nedition = \"2021\"\n", name)
 	if t.tree != nil {
 		b.WriteString(oneTarget)
 	}

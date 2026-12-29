@@ -10,7 +10,9 @@ XFAIL/stacks_through_library_callbacks
 XFAIL/text_template_execute
 bufio_reads_files
 exec_command_io_fields
+external_named_integer_conversion
 flag_parsing
+generic_types_from_another_package
 gzip_round_trips_from_source
 iter_pull
 json_marshal
