@@ -109,6 +109,7 @@ A sum is written as the Go wrote it on every processor, in a program and in the
 translated standard library: `v.X*v.X + v.Y*v.Y` becomes
 `((v.X * v.X) + (v.Y * v.Y))`. So on ARM a program can differ from Go's ARM
 build, usually in the last digit, and by more where a later step magnifies it.
+So can a product or quotient of complex numbers, which is made of such sums.
 
 While a function's deferred calls run because it returns, its line in a crash
 report is that of its closing brace, where Go often gives the `return`'s.
