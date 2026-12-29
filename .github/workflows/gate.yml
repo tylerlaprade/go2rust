@@ -65,7 +65,7 @@ jobs:
           PARTS: ${{ steps.plan.outputs.scope == 'judge' && '["tests","history0","history1","history2","history3","history4","history5","history6"]' || '["tests","0","1","2","3","4","5","6","7","8","9","10","11","fixtures0","fixtures1"]' }}
         run: |
           echo "parts=$PARTS" >> "$GITHUB_OUTPUT"
-          if [[ "$GITHUB_EVENT_NAME" == push && "$SCOPE" == code ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == push && "$SCOPE" != docs ]] && git diff --quiet HEAD "$COMMIT" -- .github/workflows/gate.yml; then
             repo="repos/$GITHUB_REPOSITORY"
             url=$(gh api "$repo/commits/$COMMIT/status" --jq '.statuses[] | select(.context=="gate" and .state=="success") | .target_url')
             id=${url##*/}
@@ -150,7 +150,7 @@ jobs:
           state=failure
           if [[ "$PLAN" == success ]]; then
             case "$SCOPE/$RESULT/$REUSED" in
-              docs/skipped/|code/success/|judge/success/|code/skipped/true) state=success ;;
+              docs/skipped/|code/success/|judge/success/|code/skipped/true|judge/skipped/true) state=success ;;
             esac
           fi
           if [[ "$POST" == true && "$COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
