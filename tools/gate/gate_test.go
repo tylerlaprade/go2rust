@@ -478,7 +478,7 @@ func TestTheGateAndWhatItJudgesAreTouchedApart(t *testing.T) {
 			}
 		}
 	}
-	for path, want := range map[string]string{"README.md": "docs", "docs/guide.md": "docs", "docs/code.go": "code", "tools/landmark": "code", "docs.md": "code", "tests/hello_world/main.go": "code", "other": "code"} {
+	for path, want := range map[string]string{"README.md": "docs", "AGENTS.md": "docs", "src/AGENTS.md": "code", "docs/guide.md": "docs", "docs/code.go": "code", "tools/landmark": "code", "docs.md": "code", "tests/hello_world/main.go": "code", "other": "code"} {
 		if got, err := scope([]string{path}); err != nil || got != want {
 			t.Errorf("%s: %s %v", path, got, err)
 		}

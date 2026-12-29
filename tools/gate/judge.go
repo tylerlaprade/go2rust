@@ -278,7 +278,7 @@ func scope(files []string) (string, error) {
 		} else {
 			other = true
 		}
-		if file != "README.md" && file != "ROADMAP.md" && !(strings.HasPrefix(file, "docs/") && strings.HasSuffix(file, ".md")) {
+		if file != "AGENTS.md" && file != "README.md" && file != "ROADMAP.md" && !(strings.HasPrefix(file, "docs/") && strings.HasSuffix(file, ".md")) {
 			docs = false
 		}
 	}
