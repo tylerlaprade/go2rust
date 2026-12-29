@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [0, 1, 2, 3, 4, 5]
+        part: [0, 1, 2, 3, 4, 5, 6, 7]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,7 +32,6 @@ jobs:
       - uses: ./.github/actions/rules-setup
         id: setup
       - name: Everyday programs stay right and gain nothing
-        continue-on-error: true
         shell: bash
         run: |
           before=${BEFORE:-$(git merge-base HEAD origin/master)}
@@ -41,7 +40,7 @@ jobs:
           if [[ -d "$RUNNER_TEMP/judge/tools/gate" ]]; then
             cd "$RUNNER_TEMP/judge"
           fi
-          go run ./tools/gate -repo "$GITHUB_WORKSPACE" -commit "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" -against "$before" -shard ${{ matrix.part }}/6 | tee -a "$GITHUB_STEP_SUMMARY"
+          go run ./tools/gate -repo "$GITHUB_WORKSPACE" -commit "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" -against "$before" -shard ${{ matrix.part }}/8 | tee -a "$GITHUB_STEP_SUMMARY"
 
   some-fixtures:
     runs-on: ubuntu-latest
@@ -53,7 +52,6 @@ jobs:
       - uses: ./.github/actions/rules-setup
         id: setup
       - name: Fixtures that are right without a library stay without one
-        continue-on-error: true
         shell: bash
         run: |
           before=${BEFORE:-$(git merge-base HEAD origin/master)}
