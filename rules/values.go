@@ -218,7 +218,7 @@ func (e *Emitter) declareVar(v *types.Var, value string) string {
 		return "let _ = " + value + ";\n"
 	}
 	if e.facts.ShapeOf(v) == facts.Shared {
-		if value == e.zeroValue(v.Type()) {
+		if WithoutPlainMarks(value) == e.zeroValue(v.Type()) {
 			// A new variable of the zero value, made zeroed on the heap
 			// when it can be (Ptr::new_zero), not on the stack first.
 			return fmt.Sprintf("let %s: Ptr<%s> = Ptr::new_zero();\n", name, e.rustType(v.Type()))
@@ -232,7 +232,7 @@ func (e *Emitter) declareVar(v *types.Var, value string) string {
 }
 
 func (e *Emitter) boxed(t types.Type, value string) string {
-	if value == e.zeroValue(t) {
+	if WithoutPlainMarks(value) == e.zeroValue(t) {
 		return "Zero::zero()"
 	}
 	if owner, ok := strings.CutPrefix(value, "*"); ok && isSimple(owner) {

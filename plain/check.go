@@ -196,7 +196,8 @@ func longOfMore(t types.Type) bool {
 		}
 		inner = next.Elem()
 	}
-	return longOfMore(a.Elem()) || a.Len() > 32 && !is(inner, types.IsNumeric|types.IsBoolean)
+	number, unnamed := types.Unalias(inner).(*types.Basic)
+	return longOfMore(a.Elem()) || a.Len() > 32 && !(unnamed && is(number, types.IsNumeric|types.IsBoolean))
 }
 
 func is(t types.Type, info types.BasicInfo) bool {
@@ -393,7 +394,7 @@ func (j *judge) expression(e ast.Expr) {
 	}
 	switch {
 	case t != nil && longOfMore(t):
-		j.no(e, "a long array holds more than numbers")
+		j.no(e, "a long array holds more than plain numbers")
 	case t != nil && j.simple(t) && j.TypesSizes.Sizeof(types.Default(t)) > 1024:
 		j.no(e, "a value is too big for a program's first stack")
 	case t == nil || j.simple(t) || j.isFunction(e):
