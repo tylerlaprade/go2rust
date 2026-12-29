@@ -10210,6 +10210,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/index_through_pointer_to_slice_element"
 }
 
+@test "XFAIL: interface_values_in_every_place" {
+    run_xfail_test "tests/XFAIL/interface_values_in_every_place"
+}
+
 @test "XFAIL: invalid_utf8_copy_string" {
     run_xfail_test "tests/XFAIL/invalid_utf8_copy_string"
 }

@@ -57,12 +57,11 @@ impl Account {
 
     pub fn Withdraw(a: Ptr<Account>, amount: i64, note: GoString) -> error {
         if amount > get!(a.Balance) {
-            return Iface::new(Ptr::new(InsufficientFundsError {
+            return error::of(Ptr::new(InsufficientFundsError {
                 Owner: get!(a.Owner),
                 Balance: get!(a.Balance),
                 Wanted: amount,
-            }))
-            .to::<error>();
+            }));
         }
         set!(a.Balance -= amount);
         set!(

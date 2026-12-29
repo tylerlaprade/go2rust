@@ -48,7 +48,7 @@ pub fn main_go() {
     if errors::As(err, Iface::new(shortage)) {
         fmt::Println(variadic![
             err.to_any(),
-            Iface::new(GoString::lit("missing")),
+            Iface::new("missing"),
             Iface::new(store::ShortageError::Missing(shortage.load()))
         ]);
     }
@@ -59,9 +59,9 @@ pub fn main_go() {
         }
     }
     report::Write(
-        Iface::new(os::Stdout.load()).to::<go_io::Writer>(),
-        Iface::new(stock).to::<report::Source>(),
+        go_io::Writer::of(os::Stdout.load()),
+        report::Source::of(stock),
         report::Order(report::ByValue.into()),
     );
-    fmt::Println(args![GoString::lit("low:"), store::Store::Low(stock)]);
+    fmt::Println(args!["low:", store::Store::Low(stock)]);
 }

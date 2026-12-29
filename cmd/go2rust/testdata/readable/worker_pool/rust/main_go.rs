@@ -171,9 +171,9 @@ pub fn main_go() {
     }
     fmt::Println(args![
         get!(stats.finished),
-        GoString::lit("finished,"),
+        "finished,",
         get!(stats.failed),
-        GoString::lit("failed")
+        "failed"
     ]);
     let quit: Chan<()> = Chan::<()>::new(0);
     let ticks: Chan<isize> = Chan::<isize>::new(0);
@@ -205,10 +205,10 @@ pub fn main_go() {
     let ch8 = Chan::<isize>::new(0);
     match select(vec![ch6.recv_case(), ch8.recv_case()], false) {
         (0, got7) => {
-            fmt::Println(args![GoString::lit("timed out")]);
+            fmt::Println(args!["timed out"]);
         }
         (1, got9) => {
-            fmt::Println(args![GoString::lit("never")]);
+            fmt::Println(args!["never"]);
         }
         _ => unreachable!(),
     }

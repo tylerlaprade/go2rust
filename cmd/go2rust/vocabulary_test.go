@@ -169,7 +169,7 @@ var runtimeNamesByGo = []struct{ names, source string }{
 	{"go_offset", `import "unsafe"; type pair[T any] struct{ a byte; b T }; func f[T any](p pair[T]) uintptr { return unsafe.Offsetof(p.b) }`},
 	{"go_print Printable", `func f() { println("a", 1) }`},
 	{"print::Dyn", `func f[T any](v T) { println(v) }`},
-	{"go_panic", `func f() { panic("a") }`},
+	{"panic", `func f() { panic("a") }`},
 	{"panic::recover", `func f() { recover() }`},
 	{"defer_scope panic::deferred_frame_of", `func g() { recover() }; func f() { defer g() }`},
 	{"func!", `var x = func() {}`},
