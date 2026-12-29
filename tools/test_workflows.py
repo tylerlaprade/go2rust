@@ -69,6 +69,18 @@ def fixtures_named(text: str) -> set[str]:
 
 
 class TranslatorTests(unittest.TestCase):
+    def test_only_manual_branches_use_linux_for_mac_self_translation(self) -> None:
+        text = (WORKFLOWS / "rules-mac.yml").read_text(encoding="utf-8")
+        job = text.split("\n  selfhost:\n", 1)[1]
+        self.assertIn(
+            "github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' "
+            "&& github.ref != 'refs/heads/master' && 'ubuntu-latest' || 'macos-latest'",
+            job,
+        )
+        self.assertIn("runs-on: ${{ matrix.os }}", job)
+        self.assertIn("run: tools/rules_selfhost.sh", job)
+        self.assertNotIn("RULES_TARGETS", job)
+
     def test_no_workflow_runs_half_of_them(self) -> None:
         for name, times in (("rules.yml", 2), ("rules-mac.yml", 1)):
             with self.subTest(name):

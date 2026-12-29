@@ -226,8 +226,12 @@ jobs:
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: tools/rules_translator_tests.sh builds
 
-  mac-selfhost:
-    runs-on: macos-latest
+  selfhost:
+    strategy:
+      matrix:
+        os:
+          - ${{ github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && github.ref != 'refs/heads/master' && 'ubuntu-latest' || 'macos-latest' }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
