@@ -1,3 +1,3 @@
 package main
 
-const pattern = "ok"
+const pattern = "ok\n"

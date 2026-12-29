@@ -24,12 +24,7 @@ var library = map[string]string{
 	"strconv": "Itoa",
 }
 
-type Verdict struct {
-	Whys      []string
-	Recursive bool
-}
-
-func Check(p *packages.Package) Verdict {
+func Check(p *packages.Package) []string {
 	j := &judge{Package: p, parents: map[ast.Node]ast.Node{}}
 	for path := range p.Imports {
 		if library[path] == "" {
@@ -45,8 +40,9 @@ func Check(p *packages.Package) Verdict {
 	for _, f := range p.Syntax {
 		j.file(f)
 	}
+	j.callsItself()
 	slices.Sort(j.whys)
-	return Verdict{slices.Compact(j.whys), j.recursive()}
+	return slices.Compact(j.whys)
 }
 
 type judge struct {
@@ -59,35 +55,35 @@ func (j *judge) no(at ast.Node, why string) {
 	p := j.Fset.Position(at.Pos())
 	j.whys = append(j.whys, fmt.Sprintf("%s:%d: %s", p.Filename[strings.LastIndex(p.Filename, "/")+1:], p.Line, why))
 }
-func (j *judge) recursive() bool {
-	next := map[types.Object][]types.Object{}
+
+func (j *judge) callsItself() {
+	uses := map[types.Object][]types.Object{}
 	for _, f := range j.Syntax {
 		for _, d := range f.Decls {
 			if d, ok := d.(*ast.FuncDecl); ok && d.Body != nil {
 				ast.Inspect(d.Body, func(n ast.Node) bool {
 					if id, ok := n.(*ast.Ident); ok {
-						next[j.TypesInfo.Defs[d.Name]] = append(next[j.TypesInfo.Defs[d.Name]], j.TypesInfo.Uses[id])
+						uses[j.TypesInfo.Defs[d.Name]] = append(uses[j.TypesInfo.Defs[d.Name]], j.TypesInfo.Uses[id])
 					}
 					return true
 				})
 			}
 		}
 	}
-	for start := range next {
-		seen, todo := map[types.Object]bool{}, next[start]
-		for len(todo) > 0 {
+	for start := range uses {
+		seen, todo := map[types.Object]bool{}, uses[start]
+		for len(todo) > 0 && !seen[start] {
 			f := todo[len(todo)-1]
 			todo = todo[:len(todo)-1]
-			if f == start {
-				return true
-			}
 			if !seen[f] {
 				seen[f] = true
-				todo = append(slices.Clone(todo), next[f]...)
+				todo = append(slices.Clone(todo), uses[f]...)
 			}
 		}
+		if seen[start] {
+			j.whys = append(j.whys, start.Name()+" can call itself")
+		}
 	}
-	return false
 }
 
 func (j *judge) file(f *ast.File) {
@@ -529,6 +525,9 @@ func (j *judge) prints(c *ast.CallExpr, name string) {
 		return
 	}
 	rest, args := constant.StringVal(format), args[1:]
+	if name == "Printf" && rest != "" && !strings.HasSuffix(rest, "\n") {
+		j.no(c, "it prints text that may not end its line")
+	}
 	for at := strings.Index(rest, "%"); at >= 0; at = strings.Index(rest, "%") {
 		m := verb.FindStringSubmatch(rest[at:])
 		if m == nil || m[3] != "" && len(args) == 0 {

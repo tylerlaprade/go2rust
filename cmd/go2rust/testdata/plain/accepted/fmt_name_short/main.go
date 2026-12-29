@@ -4,6 +4,6 @@ import (
 	"fmt"
 )
 
-const ab = "ok"
+const ab = "ok\n"
 
 func main() { fmt.Printf(ab) }
