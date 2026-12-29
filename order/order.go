@@ -30,6 +30,7 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -1147,12 +1148,13 @@ func isBlank(x ast.Expr) bool {
 }
 
 // heldTargets reads, into variables, the operands of an assignment's
-// places that mention a variable the assignment itself assigns: Go reads
-// the operands of index expressions and pointer indirections on the
-// left before any store, so in prev, cur, cur.next = cur, cur.next, prev
-// the last store goes through the old cur. Read after the statement's
-// early operations, as gc reads them, they leave the rules places whose
-// operands no store of the statement changes.
+// places that mention a variable the assignment itself assigns, or a part
+// of one that an earlier target stores to: Go reads the operands of index
+// expressions and pointer indirections on the left before any store, so
+// in prev, cur, cur.next = cur, cur.next, prev the last store goes through
+// the old cur. Read after the statement's early operations, as gc reads
+// them, they leave the rules places whose operands no store of the
+// statement changes.
 func (p *pass) heldTargets(s *ast.AssignStmt) []ast.Stmt {
 	if s.Tok != token.ASSIGN || len(s.Lhs) < 2 {
 		return nil
@@ -1165,11 +1167,9 @@ func (p *pass) heldTargets(s *ast.AssignStmt) []ast.Stmt {
 			}
 		}
 	}
-	if len(assigned) == 0 {
-		return nil
-	}
+	var stored []part
 	mentions := func(x ast.Expr) bool {
-		found := false
+		found := p.readsAny(x, stored)
 		ast.Inspect(x, func(n ast.Node) bool {
 			if id, ok := n.(*ast.Ident); ok && assigned[p.info.ObjectOf(id)] {
 				found = true
@@ -1212,8 +1212,91 @@ func (p *pass) heldTargets(s *ast.AssignStmt) []ast.Stmt {
 	}
 	for i := range s.Lhs {
 		place(&s.Lhs[i])
+		if of, ok := p.partOf(s.Lhs[i]); ok && len(of.steps) > 0 {
+			stored = append(stored, of)
+		}
 	}
 	return pre
+}
+
+type part struct {
+	v     *types.Var
+	steps []partStep
+}
+
+type partStep struct {
+	at    int64
+	known bool
+}
+
+func (a part) apart(b part) bool {
+	for i := range min(len(a.steps), len(b.steps)) {
+		if x, y := a.steps[i], b.steps[i]; x.known && y.known && x.at != y.at {
+			return true
+		}
+	}
+	return a.v != b.v
+}
+
+func (p *pass) partOf(x ast.Expr) (part, bool) {
+	switch x := ast.Unparen(x).(type) {
+	case *ast.Ident:
+		v, ok := p.info.ObjectOf(x).(*types.Var)
+		return part{v: v}, ok
+	case *ast.SelectorExpr:
+		sel := p.info.Selections[x]
+		if sel == nil {
+			return p.partOf(x.Sel)
+		}
+		if sel.Kind() != types.FieldVal || sel.Indirect() || isPointer(p.info.TypeOf(x.X)) {
+			return part{}, false
+		}
+		of, ok := p.partOf(x.X)
+		for _, i := range sel.Index() {
+			of.steps = append(of.steps, partStep{at: int64(i), known: true})
+		}
+		return of, ok
+	case *ast.IndexExpr:
+		if _, isArray := underCore(p.info.TypeOf(x.X)).(*types.Array); !isArray {
+			return part{}, false
+		}
+		of, ok := p.partOf(x.X)
+		var step partStep
+		if n := p.info.Types[x.Index].Value; n != nil {
+			step.at, step.known = constant.Int64Val(constant.ToInt(n))
+		}
+		of.steps = append(of.steps, step)
+		return of, ok
+	}
+	return part{}, false
+}
+
+func (p *pass) readsAny(x ast.Expr, stored []part) bool {
+	found := false
+	ast.Inspect(x, func(n ast.Node) bool {
+		x, ok := n.(ast.Expr)
+		if found || !ok || p.isType(x) || p.info.Types[x].Value != nil {
+			return !found && !ok
+		}
+		read, ok := p.partOf(x)
+		if !ok {
+			return true
+		}
+		found = slices.ContainsFunc(stored, func(s part) bool { return !read.apart(s) })
+		for y := ast.Unparen(x); !found; {
+			switch z := y.(type) {
+			case *ast.IndexExpr:
+				found = p.readsAny(z.Index, stored)
+				y = ast.Unparen(z.X)
+			case *ast.SelectorExpr:
+				y = ast.Unparen(z.X)
+			default:
+				return false
+			}
+		}
+		return false
+	})
+	return found
 }
 
 // ifStmt moves the operations of an if's condition before it, in a block

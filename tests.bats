@@ -11026,6 +11026,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/system_calls_return_whole_results"
 }
 
+@test "XFAIL: targets_read_what_earlier_targets_store" {
+    run_xfail_test "tests/XFAIL/targets_read_what_earlier_targets_store"
+}
+
 @test "XFAIL: tcp_echo_deadlines_and_pipes" {
     run_xfail_test "tests/XFAIL/tcp_echo_deadlines_and_pipes"
 }
