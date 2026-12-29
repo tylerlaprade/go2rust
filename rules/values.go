@@ -19,8 +19,13 @@ func goStringLit(s string) string {
 	if utf8.ValidString(s) {
 		return "GoString::lit(" + rustStrLit(s) + ")"
 	}
+	return "GoString::lit_bytes(" + rustByteLit(s) + ")"
+}
+
+// rustByteLit writes a string as a Rust byte string literal.
+func rustByteLit(s string) string {
 	var b strings.Builder
-	b.WriteString(`GoString::lit_bytes(b"`)
+	b.WriteString(`b"`)
 	for i := 0; i < len(s); i++ {
 		c := s[i]
 		switch {
@@ -33,7 +38,7 @@ func goStringLit(s string) string {
 			fmt.Fprintf(&b, `\x%02x`, c)
 		}
 	}
-	b.WriteString(`")`)
+	b.WriteByte('"')
 	return b.String()
 }
 

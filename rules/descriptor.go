@@ -447,7 +447,7 @@ func (e *Emitter) typeParts(t types.Type) string {
 
 func tagLit(st *types.Struct, i int) string {
 	if !utf8.ValidString(st.Tag(i)) {
-		return unsupported("a struct tag that is not UTF-8", st)
+		return rustByteLit(st.Tag(i))
 	}
 	return rustStrLit(st.Tag(i))
 }
