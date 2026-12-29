@@ -265,6 +265,48 @@ zero_tuple!(A, B, C, D, E, F);
 zero_tuple!(A, B, C, D, E, F, G);
 zero_tuple!(A, B, C, D, E, F, G, H);
 
+/// A package variable: a `Ptr<T>`, made on first use.
+pub struct Global<T> {
+    variable: std::sync::OnceLock<Ptr<T>>,
+    first: First<T>,
+}
+
+enum First<T> {
+    Zero,
+    Value(fn() -> T),
+    Linked(fn() -> Ptr<T>),
+}
+
+impl<T> Global<T> {
+    /// One that starts as T's zero value.
+    pub const fn new() -> Self {
+        Global { variable: std::sync::OnceLock::new(), first: First::Zero }
+    }
+
+    /// One that has a value before its package is initialized.
+    pub const fn with(first: fn() -> T) -> Self {
+        Global { variable: std::sync::OnceLock::new(), first: First::Value(first) }
+    }
+
+    /// One that go:linkname gives the address of another package's.
+    pub const fn linked(first: fn() -> Ptr<T>) -> Self {
+        Global { variable: std::sync::OnceLock::new(), first: First::Linked(first) }
+    }
+}
+
+impl<T: Zero + Send + Sync + 'static> std::ops::Deref for Global<T> {
+    type Target = Ptr<T>;
+
+    #[inline]
+    fn deref(&self) -> &Ptr<T> {
+        self.variable.get_or_init(|| match self.first {
+            First::Zero => Ptr::new_zero(),
+            First::Value(first) => Ptr::new(first()),
+            First::Linked(first) => first(),
+        })
+    }
+}
+
 /// A Go pointer, `*T`: an address. The zero value is nil. Laid out like
 /// UPtr, so the two convert in place.
 #[repr(transparent)]

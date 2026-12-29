@@ -13,10 +13,7 @@ pub fn DITEnabled() -> bool {
 pub fn DisableDIT() {}
 
 /// The package variable DITSupported: false on amd64.
-pub fn DITSupported() -> crate::mem::Ptr<bool> {
-    static V: std::sync::OnceLock<crate::mem::Ptr<bool>> = std::sync::OnceLock::new();
-    V.get_or_init(|| crate::mem::Ptr::new(false)).clone()
-}
+pub static DITSupported: crate::mem::Global<bool> = crate::mem::Global::new();
 
 /// The caller's program counter, a compiler intrinsic. reflect asks for it
 /// only for the race detector, which go2rust does not have; the runtime's

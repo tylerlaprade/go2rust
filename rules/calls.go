@@ -167,7 +167,7 @@ func (e *Emitter) methodCall(x *ast.CallExpr, fun *ast.SelectorExpr, sel *types.
 	}
 	recv, rpre := e.receiver(fun.X, sel)
 	pre, args := e.args(x, e.instantiatedSig(fun.Sel, sig))
-	return block(append(rpre, pre...), e.methodName(m, fun.Sel)+"("+strings.Join(append([]string{recv}, args...), ", ")+")")
+	return block(append(rpre, pre...), e.methodName(m, fun.Sel)+"("+strings.Join(append([]string{bare(recv)}, args...), ", ")+")")
 }
 
 // ifaceCall calls method m through recv, a value of the interface type
@@ -378,7 +378,7 @@ func (e *Emitter) boundMethod(x *ast.SelectorExpr, sel *types.Selection) ([]stri
 		}
 	}
 	recv, pre := e.receiver(x.X, sel)
-	return append(pre, "let r_ = "+recv+";"), func(r string, args []string) string {
+	return append(pre, "let r_ = "+bare(recv)+";"), func(r string, args []string) string {
 		return fmt.Sprintf("%s(%s)", e.methodName(m, x.Sel), strings.Join(append([]string{r}, args...), ", "))
 	}
 }

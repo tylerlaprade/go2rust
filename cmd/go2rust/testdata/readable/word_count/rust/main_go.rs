@@ -100,7 +100,7 @@ pub fn main_go() {
     ));
     if !err.is_nil() {
         fmt::Fprintln(
-            Iface::new(os::Stderr().load()).to::<go_io::Writer>(),
+            Iface::new(os::Stderr.load()).to::<go_io::Writer>(),
             variadic![err.to_any()],
         );
         os::Exit(1isize);

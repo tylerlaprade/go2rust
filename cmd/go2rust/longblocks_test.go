@@ -81,7 +81,7 @@ func TestALongTableAndALongFunctionAreFormatted(t *testing.T) {
 		}
 		if strings.HasSuffix(code, ";") {
 			statements++
-			if indent := len(line) - len(code); indent%4 != 0 || indent == 0 && !strings.HasPrefix(code, "use ") {
+			if indent := len(line) - len(code); indent%4 != 0 || indent == 0 && !strings.HasPrefix(code, "use ") && !strings.HasPrefix(code, "pub static ") {
 				t.Fatalf("line %d is not formatted: %q", i+1, line)
 			}
 		}

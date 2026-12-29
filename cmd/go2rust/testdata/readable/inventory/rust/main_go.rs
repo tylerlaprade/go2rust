@@ -54,12 +54,12 @@ pub fn main_go() {
     }
     {
         let mut err: error = store::Store::Remove(stock, GoString::lit("nail"), 1isize);
-        if errors::Is(err, store::ErrNotFound().load()) {
+        if errors::Is(err, store::ErrNotFound.load()) {
             fmt::Println(variadic![err.to_any()]);
         }
     }
     report::Write(
-        Iface::new(os::Stdout().load()).to::<go_io::Writer>(),
+        Iface::new(os::Stdout.load()).to::<go_io::Writer>(),
         Iface::new(stock).to::<report::Source>(),
         report::Order(gort::Func::from(report::ByValue)),
     );
