@@ -140,8 +140,8 @@ pub fn growslice<T, S>(t: Ptr<T>, old: S, num: isize) -> S {
     let want = o.len as usize + num.max(0) as usize;
     let cap = crate::slice::grow_cap(want, o.cap as usize, et.size_, et.ptr_bytes == 0).max(want);
     let data = zeroed(cap * et.size_);
-    // SAFETY: the old elements, then zero values, in a new backing array.
-    unsafe { std::ptr::copy_nonoverlapping(o.data.p, data.p, o.len as usize * et.size_) };
+    // SAFETY: the old array, then zero values, in a new backing array.
+    unsafe { std::ptr::copy_nonoverlapping(o.data.p, data.p, o.cap as usize * et.size_) };
     from_raw(RawSlice { data, len: o.len, cap: cap as isize })
 }
 
@@ -695,12 +695,15 @@ pub fn real_object(obj: *const u8) -> *const u8 {
         }))
     } else {
         // methodValue: the context, the method's index, the receiver.
-        let (i, rcvr) = unsafe { (*(obj.add(CTXT) as *const isize) as usize, *(obj.add(CTXT + 8) as *const RawValue)) };
-        let (m, owner, recv) = method_of_value(&rcvr, i);
-        let mt = (m.typ)().sig();
-        let mv = (m.bind)(m.f, owner, recv);
-        (mt, std::sync::Arc::new(move |args: Vec<Iface>| {
-            let Ops::Func { call, .. } = mt.ops else { unreachable!() };
+        let (i, rcvr) = unsafe { (*(obj.add(CTXT) as *const isize) as usize, obj.add(CTXT + 8) as usize) };
+        // SAFETY: the object keeps its receiver's Value, whose type is abi
+        // data.
+        let t = unsafe { &*(*(rcvr as *const RawValue)).typ }.runtime();
+        (method_type(t, i), std::sync::Arc::new(move |args: Vec<Iface>| {
+            // SAFETY: as above.
+            let (m, owner, recv) = method_of_value(unsafe { &*(rcvr as *const RawValue) }, i);
+            let mv = (m.bind)(m.f, owner, recv);
+            let Ops::Func { call, .. } = (m.typ)().sig().ops else { unreachable!() };
             // SAFETY: the box holds a function value of the method's type.
             unsafe { call(Gc::as_ptr(&mv) as *const u8, args) }
         }))
@@ -744,6 +747,21 @@ fn method_expr_object(code: usize) -> *const u8 {
     real as *const u8
 }
 
+fn method_type(t: &'static Type, i: usize) -> &'static Type {
+    let typ = if t.is_made() {
+        crate::abi::made_method_type(t.abi(), i)
+    } else if t.kind == crate::iface::Kind::Interface {
+        t.itypes[i]()
+    } else {
+        (exported_method(t, i).typ)()
+    };
+    typ.sig()
+}
+
+fn exported_method(t: &'static Type, i: usize) -> &'static crate::iface::Method {
+    t.methods.get(i).unwrap_or_else(|| panic!("go2rust: {} has no method {}", t.name, i))
+}
+
 /// The method a method Value's index names, and its receiver boxed: of
 /// an interface type, the dynamic type's method for the interface's i'th
 /// method; of another type, its i'th exported method, as reflect's
@@ -764,15 +782,13 @@ fn method_of_value(rcvr: &RawValue, i: usize) -> (&'static crate::iface::Method,
     if t.kind == crate::iface::Kind::Interface {
         // SAFETY: an interface value of its type.
         let v = unsafe { crate::iface::iface_at(t, at) };
-        let dt = v.ty().unwrap_or_else(|| crate::panic::go_panic(Iface::new(GoString::lit("reflect: Method on nil interface value"))));
+        let dt = v.ty().unwrap_or_else(|| crate::panic::go_panic(Iface::new(GoString::lit("reflect: call of method on nil interface value"))));
         let key = t.imethods[i];
         let m = dt.method_entry(key).unwrap_or_else(|| panic!("go2rust: {} has no method {}", dt.name, key));
         // SAFETY: the data word's value, of the dynamic type.
         return (m, dt, unsafe { (dt.boxv)(v.value_addr()) });
     }
-    // Exported methods sort before the others: their names begin with
-    // capital letters.
-    let m = t.methods.iter().filter(|m| m.name.chars().next().is_some_and(|c| c.is_uppercase())).nth(i).unwrap_or_else(|| panic!("go2rust: {} has no method {}", t.name, i));
+    let m = exported_method(t, i);
     // SAFETY: the Value holds a value of its type at `at`.
     (m, t, unsafe { (t.boxv)(at) })
 }
