@@ -1,0 +1,1 @@
+no rule covers the type func(format string, a ...any) string

@@ -1,0 +1,211 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strings"
+	"sync"
+	"testing"
+
+	"golang.org/x/tools/go/packages"
+
+	"go2rust/plain"
+)
+
+func plainPrograms(t *testing.T, kind string) map[string]string {
+	t.Helper()
+	root := filepath.Join("testdata", "plain", kind)
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	programs := map[string]string{}
+	for _, entry := range entries {
+		dir := filepath.Join(t.TempDir(), "p_"+entry.Name())
+		if err := os.CopyFS(dir, os.DirFS(filepath.Join(root, entry.Name()))); err != nil {
+			t.Fatal(err)
+		}
+		if err := writeBelow(dir, "go.mod", []byte("module example.org/p_"+entry.Name()+"\n\ngo 1.27\n")); err != nil {
+			t.Fatal(err)
+		}
+		programs[entry.Name()] = dir
+	}
+	return programs
+}
+
+func eachProgram(t *testing.T, programs map[string]string, do func(name, dir string) error) {
+	t.Helper()
+	var wg sync.WaitGroup
+	running := make(chan struct{}, 3)
+	for name, dir := range programs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			running <- struct{}{}
+			defer func() { <-running }()
+			if err := do(name, dir); err != nil {
+				t.Errorf("%s: %v", name, err)
+			}
+		}()
+	}
+	wg.Wait()
+}
+
+func ran(cmd *exec.Cmd) (string, int, error) {
+	out, err := cmd.Output()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return string(out), exit.ExitCode(), nil
+	}
+	return string(out), 0, err
+}
+
+var programName = regexp.MustCompile(`(?m)^name = "(.*)"$`)
+
+func TestPlainProgramsDoWhatGoDoes(t *testing.T) {
+	programs := plainPrograms(t, "accepted")
+	workspace := t.TempDir()
+	saved := t.TempDir()
+	host := []string{runtime.GOOS + "/" + runtime.GOARCH}
+	printed, err := printedBy(t, func() error {
+		eachProgram(t, programs, func(name, dir string) error {
+			return runWhole(dir, filepath.Join(workspace, name), saved, host, false)
+		})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(printed, err)
+	}
+	for name := range programs {
+		for file := range readTree(t, filepath.Join(workspace, name)) {
+			if strings.HasPrefix(file, "vendor/") {
+				t.Fatalf("%s isn't written as a plain program", name)
+			}
+		}
+	}
+	if err := writeBelow(workspace, "Cargo.toml", []byte("[workspace]\nresolver = \"3\"\nmembers = [\"*\"]\nexclude = [\"target\"]\n\n[profile.dev]\noverflow-checks = false\n")); err != nil {
+		t.Fatal(err)
+	}
+	build := exec.Command("cargo", "build", "--jobs", "3", "--target-dir", filepath.Join(workspace, "target"))
+	build.Dir = workspace
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	eachProgram(t, programs, func(name, dir string) error {
+		binary := filepath.Join(dir, "in-go.exe")
+		build := exec.Command("go", "build", "-o", binary, ".")
+		build.Dir = dir
+		if out, err := build.CombinedOutput(); err != nil {
+			return fmt.Errorf("%w\n%s", err, out)
+		}
+		want, wantExit, err := ran(exec.Command(binary))
+		if err != nil {
+			return err
+		}
+		if wantExit == 2 {
+			wantExit = 101
+		}
+		manifest, err := os.ReadFile(filepath.Join(workspace, name, "Cargo.toml"))
+		if err != nil {
+			return err
+		}
+		got, exit, err := ran(exec.Command(filepath.Join(workspace, "target", "debug", programName.FindStringSubmatch(string(manifest))[1])))
+		if err != nil {
+			return err
+		}
+		if got != want || exit != wantExit {
+			return fmt.Errorf("it printed\n%s\nand ended with %d; Go printed\n%s\nand should end with %d", got, exit, want, wantExit)
+		}
+		return nil
+	})
+}
+
+func TestProgramsThatNeedTheLibraryKeepIt(t *testing.T) {
+	eachProgram(t, plainPrograms(t, "refused"), func(name, dir string) error {
+		why, err := os.ReadFile(filepath.Join(dir, "why.txt"))
+		if err != nil {
+			return err
+		}
+		loaded, err := packages.Load(loadConfig(packages.LoadAllSyntax|packages.NeedEmbedFiles, dir, runtime.GOOS+"/"+runtime.GOARCH, buildFlags{}), ".")
+		if err != nil {
+			return err
+		}
+		if whys := strings.Join(plain.Check(loaded[0]), "\n"); !strings.Contains(whys, strings.TrimSpace(string(why))) {
+			return fmt.Errorf("it is refused for\n%s\nand not for\n%s", whys, why)
+		}
+		return nil
+	})
+}
+
+func TestAProgramIsPlainOnEverySystemOrNone(t *testing.T) {
+	for name, dir := range plainPrograms(t, "one_system") {
+		out := filepath.Join(t.TempDir(), "out")
+		if printed, err := printedBy(t, func() error { return runWhole(dir, out, savedForTests, oneOfEach, false) }); err != nil {
+			t.Fatal(printed, err)
+		}
+		if _, err := os.Stat(filepath.Join(out, "vendor")); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestAProgramWithGoTestsKeepsTheLibraryAndTheTests(t *testing.T) {
+	src := writeModule(t, map[string]string{
+		"go.mod":       "module example.org/tested\n\ngo 1.27\n",
+		"main.go":      "package main\n\nimport \"fmt\"\n\nfunc double(n int) int { return n * 2 }\n\nfunc main() { fmt.Println(double(2)) }\n",
+		"main_test.go": "package main\n\nimport \"testing\"\n\nfunc TestDouble(t *testing.T) {\n\tif double(2) != 4 {\n\t\tt.Fail()\n\t}\n}\n",
+	})
+	out := filepath.Join(t.TempDir(), "out")
+	if printed, err := printedBy(t, func() error { return runWhole(src, out, savedForTests, nil, false) }); err != nil {
+		t.Fatal(printed, err)
+	}
+	tests := 0
+	for file, text := range readTree(t, out) {
+		if !strings.HasPrefix(file, "vendor/") && strings.Contains(text, "fn TestDouble(") {
+			tests++
+		}
+	}
+	if tests != 1 {
+		t.Errorf("the Go test is in %d files", tests)
+	}
+}
+
+func TestAPlainOutputKeepsWhatSomeoneChanged(t *testing.T) {
+	src := writeModule(t, map[string]string{
+		"go.mod":  "module example.org/hello\n\ngo 1.27\n",
+		"main.go": "package main\n\nimport \"fmt\"\n\n// Says hello.\nfunc main() { fmt.Println(\"hello\") }\n",
+	})
+	out := filepath.Join(t.TempDir(), "out")
+	translate := func() error {
+		_, err := printedBy(t, func() error { return runWhole(src, out, savedForTests, nil, false) })
+		return err
+	}
+	if err := translate(); err != nil {
+		t.Fatal(err)
+	}
+	files := readTree(t, out)
+	if _, err := os.Stat(filepath.Join(out, "vendor")); !errors.Is(err, fs.ErrNotExist) {
+		t.Error("the runtime is still there")
+	}
+	if want := "[package]\nname = \"hello\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[profile.dev]\noverflow-checks = false\n"; files["Cargo.toml"] != want {
+		t.Errorf("Cargo.toml is\n%s", files["Cargo.toml"])
+	}
+	if !strings.HasSuffix(files["src/main.rs"], "// Says hello.\nfn main() {\n    println!(\"hello\");\n}\n") {
+		t.Errorf("main.rs is\n%s", files["src/main.rs"])
+	}
+	if err := translate(); err != nil {
+		t.Fatalf("an untouched output is refused: %v", err)
+	}
+	if err := writeBelow(out, "src/main.rs", []byte("mine")); err != nil {
+		t.Fatal(err)
+	}
+	if err := translate(); err == nil || !strings.Contains(err.Error(), "changes made since") {
+		t.Errorf("the error is %v", err)
+	}
+}

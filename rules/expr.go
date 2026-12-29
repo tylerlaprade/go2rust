@@ -71,7 +71,7 @@ func (e *Emitter) expr(x ast.Expr) string {
 		}
 		return "(" + v + ")"
 	case *ast.Ident:
-		return e.identExpr(x)
+		return e.identExpr(x) + e.copyMark(x)
 	case *ast.BinaryExpr:
 		return placed(exprPos(x), e.binary(x))
 	case *ast.UnaryExpr:
@@ -85,9 +85,9 @@ func (e *Emitter) expr(x ast.Expr) string {
 	case *ast.CallExpr:
 		return placed(exprPos(x), e.call(x))
 	case *ast.SelectorExpr:
-		return placed(exprPos(x), e.selector(x))
+		return placed(exprPos(x), e.selector(x)) + e.copyMark(x)
 	case *ast.IndexExpr:
-		return placed(exprPos(x), e.index(x))
+		return placed(exprPos(x), e.index(x)) + e.copyMark(x)
 	case *ast.IndexListExpr:
 		return e.funcValue(x)
 	case *ast.SliceExpr:
@@ -123,11 +123,11 @@ func (e *Emitter) constExpr(x ast.Expr, tv types.TypeAndValue) string {
 				ct = types.Default(ct)
 			}
 			if types.Identical(ct, t) {
-				return e.objName(c)
+				return e.objName(c) + constMark(tv.Value, t)
 			}
 		}
 	}
-	return e.constValue(tv.Value, t)
+	return e.constValue(tv.Value, t) + constMark(tv.Value, t)
 }
 
 // identExpr reads a name: a variable, a function as a value, nil.
@@ -247,13 +247,13 @@ func (e *Emitter) binary(x *ast.BinaryExpr) string {
 	var v string
 	switch x.Op {
 	case token.QUO, token.REM:
-		v = divide(x.Op, l, r)
+		v = divide(x.Op, e.divisionMark(xt)+l, r)
 	case token.AND_NOT:
 		v = fmt.Sprintf("(%s & !%s)", l, r)
 	default:
 		// + - * & | ^ wrap on overflow, as Go's do: the generated crate
 		// turns overflow checks off. + on strings concatenates.
-		v = fmt.Sprintf("(%s %s %s)", l, x.Op, r)
+		v = fmt.Sprintf("(%s %s%s %s)", l, x.Op, e.textMark(xt), r)
 	}
 	return e.wrap(v, t)
 }
@@ -452,7 +452,7 @@ func (e *Emitter) index(x *ast.IndexExpr) string {
 	switch u := core(bt).(type) {
 	case *types.Map:
 		pre, root, path := e.elementPlace(x, bare(e.convert(x.Index, u.Key())))
-		return block(pre, e.readPlace(root, path, e.typeOf(x)))
+		return block(pre, e.readPlace(root, path, e.typeOf(x))+MapMark)
 	case *types.Basic:
 		if e.facts.Types.Types[x.X].Value != nil {
 			return fmt.Sprintf("%s.byte_at(%s)", e.under(e.expr(x.X), bt), bare(e.asIndex(e.expr(x.Index), x.Index)))

@@ -1,0 +1,8 @@
+package main
+
+import (
+	"fmt"
+	"math"
+)
+
+func main() { x := math.Sqrt(-1); fmt.Println(x == x, x != x, x < 0, x > 0, x <= x, x >= x) }
