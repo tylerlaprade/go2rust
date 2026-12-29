@@ -111,8 +111,13 @@ func (g *gate) runFixture(t *translator, p program) (wrong error, ran bool, fail
 	}
 	defer os.Remove(built.program)
 	out, err := run(command{dir: g.source, name: g.truth, args: []string{"-program", built.program, "-profile", "dev", "-timeout", "30s", p.source()}})
-	if exit, ok := errors.AsType[*exec.ExitError](err); ok && exit.ExitCode() == 3 {
-		return fmt.Errorf("%w: %s", err, out), true, nil
+	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
+		switch exit.ExitCode() {
+		case 3:
+			return fmt.Errorf("%w: %s", err, out), true, nil
+		case 4:
+			return nil, true, nil
+		}
 	}
 	return nil, err == nil, err
 }

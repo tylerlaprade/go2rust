@@ -677,6 +677,7 @@ func TestAFixtureThatWasRightStaysRightAndPlain(t *testing.T) {
 		{"it was wrong", "hello", false, false, nil},
 		{"it had a library already", "hello world", true, false, nil},
 		{"wrong despite keeping its library", "hello world", true, true, errors.New("wrong")},
+		{"listed but fixed", "hello world", true, true, errors.New("wrong")},
 		{"wrong on both sides", "hello", true, false, errors.New("wrong")},
 		{"no repository", "hello world", true, false, errors.New("wrong")},
 		{"Cargo offline", "hello world", true, false, errors.New("wrong")},
@@ -691,6 +692,14 @@ func TestAFixtureThatWasRightStaysRightAndPlain(t *testing.T) {
 				t.Fatal(err)
 			}
 			before := &translator{outputs: out, cache: t.TempDir(), target: t.TempDir(), binary: binary, besideTheGo: true}
+			if test.name == "listed but fixed" {
+				saved := g.truth
+				g.truth = filepath.Join(t.TempDir(), "go-truth")
+				defer func() { g.truth = saved }()
+				if err := os.WriteFile(g.truth, []byte("#!/bin/sh\nexit 4\n"), 0755); err != nil {
+					t.Fatal(err)
+				}
+			}
 			if test.name == "no repository" {
 				saved := g.source
 				g.source = t.TempDir()
