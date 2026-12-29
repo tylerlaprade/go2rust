@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"go2rust/rules"
 )
 
 var varies = []struct {
@@ -114,6 +116,29 @@ func TestCargoTestDoesWhatGoTestDoes(t *testing.T) {
 	got, _, exit := cargoTest("./embedded", "./onlytests")
 	if want := "FAIL\texample.com/app/embedded [build failed]\nok  \texample.com/app/onlytests\t0s\nFAIL\n"; got != want || exit == 0 {
 		t.Errorf("when one test does not compile, cargo test exits %d with\n%s", exit, got)
+	}
+}
+
+func TestWhatATestProgramCallsIsWritten(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "out")
+	module := writeModule(t, map[string]string{
+		"go.mod":       "module program\n\ngo 1.27\n",
+		"main.go":      "package main\n\nfunc main() {}\n",
+		"main_test.go": "package main\n\nimport \"testing\"\n\nfunc TestNothing(*testing.T) {}\n",
+	})
+	if _, err := printedBy(t, func() error { return runWhole(module, out, savedForTests, []string{"linux/amd64"}, false) }); err != nil {
+		t.Fatal(err)
+	}
+	written := readTree(t, out)
+	for path, name := range rules.CalledByTestPrograms() {
+		library, called := false, false
+		for file, text := range written {
+			library = library || strings.HasPrefix(file, "vendor/go/std/"+path+"/") && declares(text, name)
+			called = called || strings.HasPrefix(file, "vendor/go/tests/") && strings.Contains(text, rules.CrateName(path)+"::"+name+"(")
+		}
+		if !library || !called {
+			t.Errorf("%s.%s: in the library %t, called by the tests %t", path, name, library, called)
+		}
 	}
 }
 
