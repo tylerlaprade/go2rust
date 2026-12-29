@@ -17,7 +17,6 @@ use crate::string::GoString;
 static UNRECOVERED: AtomicUsize = AtomicUsize::new(0);
 static RUNNING_GO_CODE: AtomicUsize = AtomicUsize::new(0);
 static CRASHES_STARTED: AtomicUsize = AtomicUsize::new(0);
-static CRASHES_PRINTED: AtomicUsize = AtomicUsize::new(0);
 
 struct Unrecovered;
 
@@ -51,36 +50,31 @@ pub(crate) fn start_crash() {
     CRASHES_STARTED.fetch_add(1, Ordering::SeqCst);
 }
 
-pub(crate) fn print_stack_overflow(low: usize, top: usize) {
-    let limit = crate::native::runtime_debug::max_stack().min((top - low) as isize);
-    print_without_allocating(format_args!("runtime: goroutine stack exceeds {limit}-byte limit\nruntime: stack=[{low:#x}, {top:#x}]\nfatal error: stack overflow\n"));
-}
-
-fn print_without_allocating(report: std::fmt::Arguments) {
+pub(crate) fn crash_without_allocating(message: std::fmt::Arguments) -> ! {
     use std::io::Write;
+    start_crash();
     let mut text = [0; 512];
     let mut to = &mut text[..];
-    let _ = to.write_fmt(report);
+    let _ = to.write_fmt(message);
     let left = to.len();
     crate::platform::write_report(&text[..text.len() - left]);
-}
-
-fn end_in_a_lookup(report: std::fmt::Arguments) -> ! {
-    start_crash();
-    print_without_allocating(format_args!("{report}\ngo2rust: Go positions are unavailable, because the program crashed while looking them up.\n"));
     crate::platform::exit_at_once(2)
 }
 
-pub(crate) fn end_if_in_a_lookup(fault: Fault) {
+pub(crate) fn stack_overflow() -> ! {
+    crash_without_allocating(format_args!("fatal error: stack overflow\n"))
+}
+
+pub(crate) fn end_if_in_a_lookup() {
     if crate::sched::local().looks_up_positions.get() {
-        end_in_a_lookup(format_args!("fatal error: unexpected signal during runtime execution\n{}", Signal::Fault(fault)));
+        crash_without_allocating(format_args!("fatal error: go2rust: crashed while looking up Go positions\n"));
     }
 }
 
-fn finish_crash() -> ! {
-    if CRASHES_PRINTED.fetch_add(1, Ordering::SeqCst) + 1 < CRASHES_STARTED.load(Ordering::SeqCst) {
-        wait_for_exit();
-    }
+fn crash_with_lines(message: &[u8]) -> ! {
+    use std::io::Write;
+    let lines = crate::lines::traceback();
+    let _ = std::io::stderr().write_all(&[message, b"\n", lines.as_bytes()].concat());
     std::process::exit(2)
 }
 
@@ -192,35 +186,10 @@ pub fn bubble_deadlock(msg: &str) -> ! {
 
 #[cold]
 pub fn nil_deref() -> ! {
-    nil_pointer_used(false)
-}
-
-#[cold]
-pub fn nil_deref_to_write() -> ! {
-    nil_pointer_used(true)
-}
-
-fn nil_pointer_used(writes: bool) -> ! {
-    crate::sched::local().signal.set(Some(Signal::NilPointer { writes }));
     runtime_error(NIL_DEREFERENCE)
 }
 
 const NIL_DEREFERENCE: &str = "invalid memory address or nil pointer dereference";
-
-#[derive(Clone, Copy)]
-pub(crate) enum Signal {
-    NilPointer { writes: bool },
-    Fault(Fault),
-}
-
-impl std::fmt::Display for Signal {
-    fn fmt(&self, to: &mut std::fmt::Formatter) -> std::fmt::Result {
-        match self {
-            Signal::NilPointer { writes } => writeln!(to, "[signal {} addr=0x0 pc={:#x}]", crate::platform::nil_pointer_signal(*writes), nil_deref as *const () as usize),
-            Signal::Fault(f) => writeln!(to, "[signal {} code={:#x} addr={:#x} pc={:#x}]", f.name(), f.code, f.address, f.pc),
-        }
-    }
-}
 
 #[cfg(windows)]
 use crate::platform::Fault;
@@ -231,26 +200,10 @@ pub(crate) struct Fault {
     pub(crate) signal: i32,
     pub(crate) code: i32,
     pub(crate) address: usize,
-    pub(crate) pc: usize,
 }
 
 #[cfg(unix)]
 impl Fault {
-    pub(crate) fn name(&self) -> &'static str {
-        match self.signal {
-            libc::SIGSEGV => "SIGSEGV: segmentation violation",
-            libc::SIGBUS => "SIGBUS: bus error",
-            libc::SIGFPE => "SIGFPE: floating-point exception",
-            libc::SIGQUIT => "SIGQUIT: quit",
-            libc::SIGABRT => "SIGABRT: abort",
-            libc::SIGILL => "SIGILL: illegal instruction",
-            libc::SIGTRAP => "SIGTRAP: trace trap",
-            libc::SIGSYS => "SIGSYS: bad system call",
-            crate::platform::ANOTHER_SIGNAL_THAT_CRASHES => crate::platform::NAME_OF_THAT_SIGNAL,
-            _ => unreachable!("go2rust: signal {} ends no program", self.signal),
-        }
-    }
-
     fn is_of_a_nil_pointer(&self) -> bool {
         self.address < 0x1000 && if self.signal == libc::SIGBUS { self.code == 2 } else { matches!(self.code, 0..=2) }
     }
@@ -261,7 +214,6 @@ pub(crate) fn faulted(fault: Fault) -> ! {
     if cfg!(not(go_recovers_by_unwinding)) {
         #[cfg(unix)]
         if fault.signal == libc::SIGFPE {
-            local.signal.set(Some(Signal::Fault(fault)));
             match fault.code {
                 crate::platform::DIVIDED_BY_ZERO => divide_by_zero(),
                 crate::platform::OVERFLOWED => runtime_error("integer overflow"),
@@ -269,31 +221,24 @@ pub(crate) fn faulted(fault: Fault) -> ! {
             }
         }
         if fault.is_of_a_nil_pointer() {
-            local.signal.set(Some(Signal::Fault(fault)));
             runtime_error(NIL_DEREFERENCE)
         }
         if local.panics_on_fault.get() {
-            local.signal.set(Some(Signal::Fault(fault)));
             go_panic(Iface::new(crate::native::runtime::errorAddressString { msg: GoString::lit(NIL_DEREFERENCE), addr: crate::types::Uintptr(fault.address) }))
         }
     }
     start_crash();
-    crate::print::flush_stdout();
-    eprintln!("unexpected fault address {:#x}\nfatal error: fault\n{}\n{}", fault.address, Signal::Fault(fault), crate::lines::traceback_with_the_runtime());
-    finish_crash()
+    crash_with_lines(format!("unexpected fault address {:#x}\nfatal error: fault\n", fault.address).as_bytes())
 }
 
 #[cfg(windows)]
-pub(crate) fn exception_outside_the_program(exception: i32, [first, second]: [usize; 2], pc: usize) -> ! {
-    let on_a_goroutine = crate::sched::runs_a_goroutine();
-    if on_a_goroutine && crate::sched::local().looks_up_positions.get() {
-        end_in_a_lookup(format_args!("Exception {exception:#x} {first:#x} {second:#x} {pc:#x}\nPC={pc:#x}\n"));
+pub(crate) fn exception_outside_the_program(exception: i32) -> ! {
+    if !crate::sched::runs_a_goroutine() {
+        crash_without_allocating(format_args!("fatal error: exception {exception:#x}\n"));
     }
+    end_if_in_a_lookup();
     start_crash();
-    crate::print::flush_stdout();
-    let stacks = if on_a_goroutine { crate::lines::traceback_with_the_runtime() } else { String::new() };
-    eprintln!("Exception {exception:#x} {first:#x} {second:#x} {pc:#x}\nPC={pc:#x}\n\n{stacks}");
-    finish_crash()
+    crash_with_lines(format!("fatal error: exception {exception:#x}\n").as_bytes())
 }
 
 /// A value method called through a nil pointer by the wrapper Go makes
@@ -966,9 +911,6 @@ fn drop_panics_since(depth: usize) -> *const Landing {
             }
             s.pop();
         }
-        if s.is_empty() {
-            crate::sched::local().signal.set(None);
-        }
         unsafe { &raw const (*scope_at(depth)).landing }
     })
 }
@@ -1032,7 +974,6 @@ pub fn goexit() -> ! {
     land_at(crate::sched::local().ends_at.get())
 }
 
-/// The text Go prints after "panic: " for a panic value.
 fn panic_text(v: &Iface) -> Vec<u8> {
     let Some(t) = v.t else { return b"nil".to_vec() };
     for name in ["Error() string", "String() string"] {
@@ -1040,26 +981,9 @@ fn panic_text(v: &Iface) -> Vec<u8> {
             return v.method::<fn(Receiver) -> GoString>(name)(v.receiver()).as_bytes().to_vec();
         }
     }
-    let (open, close) = match t.kind {
-        Kind::Bool | Kind::Int | Kind::Int8 | Kind::Int16 | Kind::Int32 | Kind::Int64 => ("(", ")"),
-        Kind::Uint | Kind::Uint8 | Kind::Uint16 | Kind::Uint32 | Kind::Uint64 | Kind::Uintptr | Kind::Float32 | Kind::Float64 => ("(", ")"),
-        Kind::Complex64 | Kind::Complex128 => ("", ""),
-        Kind::String => ("(\"", "\")"),
-        Kind::Array | Kind::Chan | Kind::Func | Kind::Interface | Kind::Map | Kind::Pointer | Kind::Slice | Kind::Struct | Kind::UnsafePointer => {
-            return format!("({}) {:#x}", t.name, v.word_gc_holds()).into_bytes();
-        }
-        Kind::Invalid => unreachable!("go2rust: {} has no kind", t.name),
-    };
     let mut value = Vec::new();
     Dyn(v.clone()).print_to(&mut value);
-    if t.pkg_path.is_empty() {
-        return value;
-    }
-    [t.name.as_bytes(), open.as_bytes(), &value, close.as_bytes()].concat()
-}
-
-fn indented(text: &[u8]) -> Vec<u8> {
-    text.split_inclusive(|&b| b == b'\n').flat_map(|line| line.iter().copied().chain(line.ends_with(b"\n").then_some(b'\t'))).collect()
+    if t.pkg_path.is_empty() && t.kind != Kind::Pointer { value } else { [t.name.as_bytes(), b"(", &value, b")"].concat() }
 }
 
 struct InProgress {
@@ -1073,76 +997,38 @@ fn panic_lines(chain: &[InProgress]) -> Vec<u8> {
         (Some(x), Some(y)) => std::ptr::eq(x, y) && a.word_gc_holds() == b.word_gc_holds(),
         (x, y) => x.is_none() && y.is_none(),
     };
-    let repanics = |i: usize| i > 0 && i < chain.len() && same_words(&chain[i - 1].value, &chain[i].value);
-    let newest_first: Vec<(usize, Option<Vec<u8>>)> = (0..chain.len()).rev().filter(|&i| !repanics(i)).map(|i| (i, (!chain[i].goexit).then(|| indented(&panic_text(&chain[i].value))))).collect();
-    let mut s = Vec::new();
-    for (i, text) in newest_first.iter().rev() {
-        if *i > 0 && !chain[i - 1].goexit {
-            s.push(b'\t');
+    let mut newest_first: Vec<(Vec<u8>, bool)> = Vec::new();
+    for (i, p) in chain.iter().enumerate().rev() {
+        if p.goexit {
+            continue;
         }
-        let Some(text) = text else { continue };
-        s.extend_from_slice(b"panic: ");
-        s.extend_from_slice(text);
-        s.extend_from_slice(match (chain[*i].recovered, repanics(i + 1)) {
-            (true, true) => b" [recovered, repanicked]".as_slice(),
-            (true, false) => b" [recovered]",
-            (false, _) => b"",
-        });
-        s.push(b'\n');
+        let panicked_again = chain.get(i + 1).is_some_and(|next| !next.goexit && same_words(&next.value, &p.value));
+        match newest_first.last_mut() {
+            Some((_, goes_on)) if panicked_again => *goes_on |= !p.recovered,
+            _ => newest_first.push((panic_text(&p.value), !p.recovered)),
+        }
     }
-    s
+    newest_first.into_iter().rev().filter(|(_, goes_on)| *goes_on).flat_map(|(text, _)| [b"panic: ", text.as_slice(), b"\n"].concat()).collect()
 }
 
-/// Prints an unrecovered panic the way Go's runtime does and exits with
-/// status 2.
 fn die() -> ! {
-    use std::io::Write;
     if crate::lines::is_main() {
         crate::sched::end_the_runtime_s_lock();
     }
     let running = panics(|s| s.borrow().last().and_then(|p| p.unrecovered.as_ref().map(Unrecovered::runs_go_code)));
     let chain: Vec<_> = panics(|s| s.borrow().iter().map(|p| InProgress { value: p.value.clone(), recovered: p.recovered, goexit: p.goexit.is_some() }).collect());
-    let caught = Ptr::new(Iface::zero());
     let mut lines = None;
     defer_scope(|d| {
-        d.push_any(move || caught.store(recover_in_runtime()));
+        d.push_any(|| {
+            recover_in_runtime();
+        });
         lines = Some(panic_lines(&chain));
     });
-    let Some(mut s) = lines else {
-        let inner = caught.load();
-        let what = match inner.t {
-            Some(t) if std::ptr::eq(t.runtime(), &crate::types::STRING) => inner.assert::<GoString>().as_bytes().to_vec(),
-            Some(t) => format!("type {}", t.name).into_bytes(),
-            None => b"type nil".to_vec(),
-        };
-        crate::native::fatal(&GoString::from_bytes(&[b"panic while printing panic value: ", indented(&what).as_slice()].concat()))
-    };
+    let Some(lines) = lines else { crate::native::fatal(&GoString::lit("panic while printing panic value")) };
     start_crash();
     drop(running);
     panics(|s| s.borrow_mut().iter_mut().for_each(|p| p.unrecovered = None));
-    if let Some(signal) = crate::sched::local().signal.get() {
-        s.extend_from_slice(signal.to_string().as_bytes());
-    }
-    s.push(b'\n');
-    s.extend_from_slice(crate::lines::panic_traceback().as_bytes());
-    crate::print::flush_stdout();
-    let _ = std::io::stderr().write_all(&s);
-    finish_crash()
-}
-
-/// Installs the hook that keeps Rust from printing its own panic message.
-pub fn install_hook() {
-    std::panic::set_hook(Box::new(|info| {
-        let msg = if let Some(s) = info.payload().downcast_ref::<&str>() {
-            s.to_string()
-        } else if let Some(s) = info.payload().downcast_ref::<String>() {
-            s.clone()
-        } else {
-            String::new()
-        };
-        let loc = info.location().map(|l| format!(" at {}:{}", l.file(), l.line())).unwrap_or_default();
-        eprintln!("go2rust internal panic: {}{}", msg, loc);
-    }));
+    crash_with_lines(&lines)
 }
 
 pub enum Ended {

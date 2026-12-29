@@ -14,25 +14,13 @@ pub(crate) fn watch_for_faults() {
 
 #[derive(Clone, Copy)]
 pub(crate) struct Fault {
-    exception: i32,
-    pub(crate) code: usize,
     pub(crate) address: usize,
-    pub(crate) pc: usize,
 }
 
 impl Fault {
-    pub(crate) fn name(&self) -> impl std::fmt::Display {
-        let exception = self.exception;
-        std::fmt::from_fn(move |to| write!(to, "{exception:#x}"))
-    }
-
     pub(crate) fn is_of_a_nil_pointer(&self) -> bool {
         self.address < 0x1000
     }
-}
-
-pub(crate) fn nil_pointer_signal(writes: bool) -> &'static str {
-    if writes { "0xc0000005 code=0x1" } else { "0xc0000005 code=0x0" }
 }
 
 unsafe extern "system" fn faulted(info: *mut EXCEPTION_POINTERS) -> i32 {
@@ -52,7 +40,7 @@ unsafe extern "system" fn unhandled(info: *const EXCEPTION_POINTERS) -> i32 {
     if is_a_library_s_question_about_the_processor(record) {
         return EXCEPTION_CONTINUE_SEARCH;
     }
-    crate::panic::exception_outside_the_program(record.ExceptionCode, [record.ExceptionInformation[0], record.ExceptionInformation[1]], record.ExceptionAddress as usize)
+    crate::panic::exception_outside_the_program(record.ExceptionCode)
 }
 
 unsafe extern "system" fn unhandled_on_a_stack_of_the_pool(info: *mut EXCEPTION_POINTERS) -> i32 {
@@ -67,15 +55,13 @@ fn is_a_library_s_question_about_the_processor(record: &EXCEPTION_RECORD) -> boo
 }
 
 fn overflowed() -> ! {
-    let (mut low, mut top) = (0, 0);
-    unsafe { GetCurrentThreadStackLimits(&mut low, &mut top) };
+    let (mut low, mut high) = (0, 0);
+    unsafe { GetCurrentThreadStackLimits(&mut low, &mut high) };
     let limit = unsafe { super::stack::stack_limit(super::stack::thread_block()) } as usize;
     if limit - low > super::stack::MOST_LEFT_BY_AN_OVERFLOW {
         super::end_without_memory();
     }
-    crate::panic::start_crash();
-    crate::panic::print_stack_overflow(low, top);
-    exit_at_once(2)
+    crate::panic::stack_overflow()
 }
 
 pub(crate) fn exit_at_once(code: i32) -> ! {
@@ -95,10 +81,8 @@ fn is_of_this_program(pc: usize) -> bool {
 #[cfg(target_arch = "x86_64")]
 fn go_on_in_the_fault_handler(record: &EXCEPTION_RECORD, interrupted: &mut CONTEXT) {
     interrupted.Rcx = record.ExceptionInformation[1] as u64;
-    interrupted.Rdx = record.ExceptionInformation[0] as u64;
     interrupted.R8 = interrupted.Rip + 1;
     interrupted.R9 = interrupted.Rsp;
-    interrupted.R10 = record.ExceptionCode as u32 as u64;
     interrupted.Rax = after_a_fault as *const () as u64;
     interrupted.Rsp &= !15;
     interrupted.Rip = gort_after_a_fault as *const () as u64;
@@ -118,18 +102,15 @@ fn goes_on_in_the_fault_handler(context: &CONTEXT) -> bool {
 fn go_on_in_the_fault_handler(record: &EXCEPTION_RECORD, interrupted: &mut CONTEXT) {
     let registers = unsafe { &mut interrupted.Anonymous.X };
     registers[0] = record.ExceptionInformation[1] as u64;
-    registers[1] = record.ExceptionInformation[0] as u64;
     registers[2] = interrupted.Pc + 1;
     registers[3] = interrupted.Sp;
-    registers[4] = record.ExceptionCode as u32 as u64;
     registers[5] = after_a_fault as *const () as u64;
     interrupted.Pc = gort_after_a_fault as *const () as u64;
 }
 
-extern "C-unwind" fn after_a_fault(address: usize, code: usize, after_pc: usize, exception: i32) -> ! {
-    let fault = Fault { exception, code, address, pc: after_pc - 1 };
-    crate::panic::end_if_in_a_lookup(fault);
-    crate::panic::faulted(fault)
+extern "C-unwind" fn after_a_fault(address: usize) -> ! {
+    crate::panic::end_if_in_a_lookup();
+    crate::panic::faulted(Fault { address })
 }
 
 #[cfg(target_arch = "x86_64")]
@@ -146,7 +127,6 @@ pub(super) unsafe extern "C-unwind" fn gort_after_a_fault() -> ! {
         "sub rsp, 40",
         ".seh_stackalloc 40",
         ".seh_endprologue",
-        "mov r9, r10",
         "call rax",
         "ud2",
         ".seh_endproc",
@@ -164,7 +144,6 @@ pub(super) unsafe extern "C-unwind" fn gort_after_a_fault() -> ! {
         "str x30, [sp, #-16]!",
         ".seh_save_reg_x x30, 16",
         ".seh_endprologue",
-        "mov x3, x4",
         "blr x5",
         "brk #1",
         ".seh_endproc",

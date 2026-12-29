@@ -1,0 +1,15 @@
+== overflow after notify, reset
+fatal error: stack overflow
+exit status 2
+== overflow after notify, stop
+fatal error: stack overflow
+exit status 2
+== overflow after ignore, notify
+fatal error: stack overflow
+exit status 2
+== overflow after notify, ignore
+fatal error: stack overflow
+exit status 2
+== overflow after ignore, reset
+fatal error: stack overflow
+exit status 2

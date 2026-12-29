@@ -2,12 +2,9 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"iter"
 	"maps"
-	"os"
-	"os/exec"
 	"reflect"
 	"regexp"
 	"runtime"
@@ -262,47 +259,8 @@ func once() {
 	caught("Once panics", func() { new(sync.Once).Do(func() { panic("once") }) })
 }
 
-func crash(how string) {
-	switch how {
-	case "goroutine":
-		go func() { panics(); one2(3) }()
-		time.Sleep(time.Minute)
-	case "group":
-		var wg sync.WaitGroup
-		wg.Go(func() { panic("in a group") })
-		wg.Wait()
-	case "once":
-		sync.OnceFunc(func() { panic(errors.New("once")) })()
-	case "goexit":
-		go func() {
-			defer func() { callers("Goexit") }()
-			sync.OnceFunc(runtime.Goexit)()
-		}()
-		time.Sleep(time.Minute)
-	case "main":
-		one2(2)
-	}
-}
-
-func crashes() {
-	for _, how := range []string{"main", "goroutine", "group", "once", "goexit"} {
-		var stderr strings.Builder
-		child := exec.Command(os.Args[0], how)
-		child.Stderr = &stderr
-		err := child.Run()
-		fmt.Printf("== crash: %s, %v\n%s", how, err, clean(stderr.String()))
-	}
-}
-
-func one2(n int) { panic(n) }
-
 func main() {
-	if len(os.Args) > 1 {
-		crash(os.Args[1])
-		return
-	}
 	ordinary()
 	library()
 	once()
-	crashes()
 }

@@ -6,7 +6,6 @@ import (
 	"iter"
 	"os"
 	"os/exec"
-	"regexp"
 	"runtime"
 	"runtime/debug"
 	"strings"
@@ -348,7 +347,19 @@ var children = []struct {
 	{"panics in init", nothing},
 }
 
-var addresses = regexp.MustCompile(`0x[0-9a-f]+`)
+func message(report string) string {
+	last := ""
+	for line := range strings.Lines(report) {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "goroutine ") {
+			break
+		}
+		if strings.HasPrefix(line, "panic: ") || strings.HasPrefix(line, "fatal error: ") {
+			last, _, _ = strings.Cut(line, " [recovered")
+		}
+	}
+	return last
+}
 
 func child(name string) {
 	exe, err := os.Executable()
@@ -359,18 +370,7 @@ func child(name string) {
 	var out, errs bytes.Buffer
 	c.Stdout, c.Stderr = &out, &errs
 	err = c.Run()
-	fmt.Printf("%s: %v\n%s", name, err, out.String())
-	for line := range strings.Lines(addresses.ReplaceAllString(errs.String(), "0x?")) {
-		if strings.TrimSpace(line) == "" {
-			break
-		}
-		fmt.Print("  ", line)
-	}
-	for line := range strings.Lines(errs.String()) {
-		if strings.HasPrefix(line, "goroutine 1 [running") {
-			fmt.Print("  ", line)
-		}
-	}
+	fmt.Printf("%s: %v %s\n%s", name, err, message(errs.String()), out.String())
 }
 
 func init() {

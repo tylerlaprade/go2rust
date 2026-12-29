@@ -1,0 +1,59 @@
+an error: exit status 2, says why: true
+main's defer
+Error of failure 1
+an error in a goroutine: exit status 2, says why: true
+Error of failure 2
+a value with String: exit status 2, says why: true
+main's defer
+String of one
+a value with both: exit status 2, says why: true
+main's defer
+Error of both
+a method of its pointer: exit status 2, says why: true
+main's defer
+a method with another result: exit status 2, says why: true
+main's defer
+a wrapped error: exit status 2, says why: true
+Error of failure 3
+main's defer
+joined errors: exit status 2, says why: true
+main's defer
+a string: exit status 2, says why: true
+main's defer
+a number: exit status 2, says why: true
+main's defer
+a number of a defined type: exit status 2, says why: true
+main's defer
+nil: exit status 2, says why: true
+main's defer
+an index: exit status 2, says why: true
+main's defer
+a type assertion: exit status 2, says why: true
+main's defer
+a panic during another: exit status 2, says why: true
+main's defer
+Error of failure 5
+Error of failure 4
+a panic after a recovered one: exit status 2, says why: true
+main's defer
+Error of failure 7
+Error of failure 6
+a panic with what it recovered: exit status 2, says why: true
+main's defer
+Error of failure 1
+three panics: exit status 2, says why: true
+Error of failure 9
+recovered failure 9
+main's defer
+Error of failure 10
+a panic in a goroutine after a recovered one: exit status 2, says why: true
+Error of failure 11
+a panic whose value was panicked with and recovered again: exit status 2, says why: true
+main's defer
+Error of failure 14
+Error of failure 13
+an Error that panics: exit status 2, says why: true
+main's defer
+deferred in Error
+an Error that ends the program: exit status 3, says why: true
+main's defer

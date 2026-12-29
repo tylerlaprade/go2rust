@@ -68,7 +68,6 @@ pub use string::GoString;
 /// runtime.Goexit.
 pub fn run_main(init: fn(), main: fn()) -> ! {
     gc::init();
-    panic::install_hook();
     godebug::read_at_start();
     native::runtime::choose_the_workers_at_start();
     sched::run_main(move || {

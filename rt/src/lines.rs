@@ -306,10 +306,6 @@ pub fn traceback() -> String {
     printed_stack(if frames.is_empty() { &everything } else { &frames })
 }
 
-pub fn traceback_with_the_runtime() -> String {
-    printed_stack(&stack())
-}
-
 fn printed_stack(frames: &[GoFrame]) -> String {
     let mut text = format!("goroutine {} [running{}]{}:\n", crate::sched::local().id.get(), if crate::sched::is_locked_to_its_thread() { ", locked to thread" } else { "" }, crate::labels::of_this_goroutine());
     let hidden = frames.len().saturating_sub(2 * PRINTED_AT_EACH_END);
@@ -322,18 +318,6 @@ fn printed_stack(frames: &[GoFrame]) -> String {
     if let Some((created, by)) = created().filter(|_| !frames.is_empty()).and_then(|c| Some((c, c.by.frame(frames)?))) {
         let goroutine = if created.in_goroutine == 0 { String::new() } else { format!(" in goroutine {}", created.in_goroutine) };
         text.push_str(&format!("created by {}{goroutine}\n{}", by.function, place(&by)));
-    }
-    text
-}
-
-pub(crate) fn panic_traceback() -> String {
-    explain_missing_lines(traceback())
-}
-
-pub fn explain_missing_lines(text: String) -> String {
-    #[cfg(windows)]
-    if text.lines().any(|line| line == "\t?:0") {
-        return text + "go2rust: ?:0 means the Go line is unknown. Windows omits column numbers, so calls on the same Rust line can be hard to tell apart.\n";
     }
     text
 }

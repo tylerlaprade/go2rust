@@ -7,12 +7,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"iter"
 	"os"
 	"os/exec"
 	"os/signal"
-	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -381,7 +381,7 @@ var cases = []struct {
 		panic("one")
 	}},
 	{"chain 6", func() {
-		v := new(int)
+		v := errors.New("the same")
 		defer func() { panic(v) }()
 		defer runtime.Goexit()
 		panic(v)
@@ -439,15 +439,26 @@ func init() {
 	}
 }
 
-var address = regexp.MustCompile(`0x[0-9a-f]+`)
+func message(report string) string {
+	last := ""
+	for line := range strings.Lines(report) {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "goroutine ") {
+			break
+		}
+		if strings.HasPrefix(line, "panic: ") || strings.HasPrefix(line, "fatal error: ") {
+			last, _, _ = strings.Cut(line, " [recovered")
+		}
+	}
+	return last
+}
 
 func ending(self, name string, args ...string) {
 	cmd := exec.Command(self, args...)
 	var out, errs strings.Builder
 	cmd.Stdout, cmd.Stderr = &out, &errs
 	err := cmd.Run()
-	text, _, _ := strings.Cut(errs.String(), "\ngoroutine ")
-	fmt.Printf("%s: %q %q %v\n", name, out.String(), address.ReplaceAllString(text, "ADDRESS"), err)
+	fmt.Printf("%s: %q %q %v\n", name, out.String(), message(errs.String()), err)
 }
 
 func main() {

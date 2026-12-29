@@ -171,10 +171,6 @@ mod panic {
         panic!("nil pointer")
     }
 
-    pub fn nil_deref_to_write() -> ! {
-        nil_deref()
-    }
-
     pub fn index_out_of_range(i: impl crate::slice::Index, len: isize) -> ! {
         panic!("index {} with length {len}", i.at())
     }

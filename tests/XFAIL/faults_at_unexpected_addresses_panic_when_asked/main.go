@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"regexp"
 	"runtime"
 	"runtime/debug"
 	"strings"
@@ -128,7 +127,7 @@ func main() {
 		if exit, ok := errors.AsType[*exec.ExitError](cmd.Run()); ok {
 			code = exit.ExitCode()
 		}
-		fmt.Printf("%s: exit %d\n%s%s\n", c.name, code, out.String(), report(errs.String()))
+		fmt.Printf("%s: exit %d\n%s%s\n", c.name, code, out.String(), message(errs.String()))
 	}
 }
 
@@ -164,15 +163,16 @@ var crashes = []struct {
 	{"a low address", func() { fmt.Println(*(*int)(unsafe.Pointer(uintptr(16)))) }},
 }
 
-var (
-	signal  = regexp.MustCompile(`\[signal (?:SIG[A-Z]+: [a-z ]+|0xc0000005) code=0x[0-9a-f]+ addr=0x[0-9a-f]+ pc=0x[0-9a-f]+\]`)
-	address = regexp.MustCompile(`address 0x[0-9a-f]+`)
-	frame   = regexp.MustCompile(`(?m)^(main\.[^(]*)\(.*\n.*/main\.go:([0-9]+)`)
-)
-
-func report(text string) string {
-	first := frame.FindStringSubmatch(text)
-	text, _, _ = strings.Cut(text, "\n\ngoroutine ")
-	text = address.ReplaceAllString(signal.ReplaceAllString(text, "[the signal]"), "address")
-	return strings.TrimSpace(text) + "\nin " + strings.Join(first[1:], " at line ")
+func message(report string) string {
+	last := ""
+	for line := range strings.Lines(report) {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "goroutine ") {
+			break
+		}
+		if strings.HasPrefix(line, "panic: ") || strings.HasPrefix(line, "fatal error: ") {
+			last, _, _ = strings.Cut(line, " [recovered")
+		}
+	}
+	return last
 }

@@ -44,7 +44,6 @@ pub(crate) const DIVIDED_BY_ZERO: c_int = 7;
 pub(crate) const OVERFLOWED: c_int = 8;
 pub(crate) const SIGNALS_OF_THE_C_LIBRARY: std::ops::Range<c_int> = 0..0;
 pub(crate) const ANOTHER_SIGNAL_THAT_CRASHES: c_int = libc::SIGEMT;
-pub(crate) const NAME_OF_THAT_SIGNAL: &str = "SIGEMT: emulate instruction executed";
 pub(crate) const SIGPIPE_REACHES_THE_PROGRAM: bool = false;
 
 pub(crate) fn a_sent_fault_reaches_the_program(signal: c_int) -> bool {
@@ -85,14 +84,6 @@ unsafe fn was_in_a_system_call(interrupted: *const std::ffi::c_void) -> bool {
     const SYSTEM_CALL: u32 = 0xd400_1001;
     let state = unsafe { &*(*interrupted.cast::<libc::ucontext_t>()).uc_mcontext };
     state.__es.__esr >> 26 == SYSTEM_CALL_CLASS && unsafe { (state.__ss.__pc as *const u32).sub(1).read() } == SYSTEM_CALL
-}
-
-pub(crate) fn nil_pointer_signal(_writes: bool) -> &'static str {
-    if cfg!(target_arch = "aarch64") {
-        "SIGSEGV: segmentation violation code=0x2"
-    } else {
-        "SIGSEGV: segmentation violation code=0x1"
-    }
 }
 
 pub(crate) fn address_space() -> usize {

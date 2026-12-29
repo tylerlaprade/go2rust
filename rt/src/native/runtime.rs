@@ -573,10 +573,7 @@ pub fn AddCleanup<T: crate::go::GoValue, S: crate::go::GoValue>(ptr: Ptr<T>, cle
 }
 
 pub fn Breakpoint() {
-    crate::panic::start_crash();
-    crate::print::flush_stdout();
-    crate::print::write_fd(2, b"SIGTRAP: trace trap\n\ngoroutine 1 [running]:\nmain.main()\n");
-    std::process::exit(2)
+    fatal("breakpoint")
 }
 
 pub fn Gosched() {

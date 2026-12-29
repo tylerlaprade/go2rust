@@ -1,6 +1,5 @@
 abi::arena::alloc	std::sync::MutexGuard<'_, usize>	is held while Windows commits memory; when that fails, the Rust panic unwinds
 fmt::write	std::vec::Vec<u8>	text, which the collector frees, also when the program's os.Stdout panics
-lines::explain_missing_lines	std::string::String	text, which the collector frees, and nothing here panics
 native::fatal	std::vec::Vec<u8>	is made only as the program ends
 native::internal_poll_windows::<impl at src/native/internal_poll_windows.rs>::wait	std::sync::MutexGuard<'_, sched::World>	goes to the scheduler while the goroutine waits, and a wait ends by returning or with the program
 native::internal_poll_windows::completions	std::sync::MutexGuard<'_, sched::World>	belongs to a thread that runs no Go code
@@ -39,7 +38,6 @@ platform::windows::write_fd	std::io::StderrLock<'_>	is held only while Windows w
 platform::windows::write_fd	std::io::StdoutLock<'_>	is held only while Windows writes
 platform::windows::write_stdout	std::result::Result<(), std::io::Error>	is dropped as soon as the write returns, with nothing called between
 print::print	std::vec::Vec<u8>	is held only while Windows writes, and the collector frees it
-sched::check_locks_match	std::string::String	is made only as the program ends
 sched::monitor	std::collections::HashMap<usize, sched::Turn>	belongs to a thread that runs no Go code
 sched::monitor	std::option::Option<(std::time::Instant, std::time::Duration, sched::Progress)>	belongs to a thread that runs no Go code
 sched::monitor	std::sync::MutexGuard<'_, sched::World>	belongs to a thread that runs no Go code

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"runtime/debug"
 )
 
 func here() {
@@ -11,12 +12,16 @@ func here() {
 	fmt.Println("here", line, ok)
 }
 
-func crash(xs []int) {
+func trace(xs []int) {
+	defer func() {
+		recover()
+		debug.PrintStack()
+	}()
 	fmt.Println(xs[len(os.Args)+4])
 }
 
 func main() {
 	elsewhere()
 	here()
-	crash(nil)
+	trace(nil)
 }

@@ -9886,8 +9886,8 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/copied_map_iterators_keep_their_entries"
 }
 
-@test "XFAIL: crash_reports_for_nil_pointers_and_stack_overflows" {
-    run_xfail_test "tests/XFAIL/crash_reports_for_nil_pointers_and_stack_overflows"
+@test "XFAIL: crashes_call_the_panic_values_methods" {
+    run_xfail_test "tests/XFAIL/crashes_call_the_panic_values_methods"
 }
 
 @test "XFAIL: cross_file_nil_receiver_helper_qualification" {
@@ -10046,8 +10046,8 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/faults_at_unexpected_addresses_panic_when_asked"
 }
 
-@test "XFAIL: faults_keep_go_s_reports_whatever_os_signal_is_told" {
-    run_xfail_test "tests/XFAIL/faults_keep_go_s_reports_whatever_os_signal_is_told"
+@test "XFAIL: faults_do_as_in_go_whatever_os_signal_is_told" {
+    run_xfail_test "tests/XFAIL/faults_do_as_in_go_whatever_os_signal_is_told"
 }
 
 @test "XFAIL: faults_while_collecting_leave_stacks_untouched" {
@@ -10566,6 +10566,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/nil_list_len"
 }
 
+@test "XFAIL: nil_pointers_and_stack_overflows_end_the_program" {
+    run_xfail_test "tests/XFAIL/nil_pointers_and_stack_overflows_end_the_program"
+}
+
 @test "XFAIL: nil_pointers_dereferenced_for_methods_and_ranges" {
     run_xfail_test "tests/XFAIL/nil_pointers_dereferenced_for_methods_and_ranges"
 }
@@ -10838,24 +10842,12 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/panic_nil_recovers_panic_nil_error"
 }
 
-@test "XFAIL: panic_prints_every_kind_of_value" {
-    run_xfail_test "tests/XFAIL/panic_prints_every_kind_of_value"
-}
-
-@test "XFAIL: panic_prints_values_with_methods_and_nested_panics" {
-    run_xfail_test "tests/XFAIL/panic_prints_values_with_methods_and_nested_panics"
-}
-
 @test "XFAIL: panicking_goroutine_wakes_main" {
     run_xfail_test "tests/XFAIL/panicking_goroutine_wakes_main"
 }
 
 @test "XFAIL: panics_part_way_through_statements" {
     run_xfail_test "tests/XFAIL/panics_part_way_through_statements"
-}
-
-@test "XFAIL: panics_print_the_panics_they_interrupt" {
-    run_xfail_test "tests/XFAIL/panics_print_the_panics_they_interrupt"
 }
 
 @test "XFAIL: pointer_free_values_keep_nothing_alive" {
@@ -11134,16 +11126,16 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/source_stdlib_utf8_invalid_string"
 }
 
-@test "XFAIL: stack_overflows_keep_go_s_report_after_os_signal_is_told_again" {
-    run_xfail_test "tests/XFAIL/stack_overflows_keep_go_s_report_after_os_signal_is_told_again"
+@test "XFAIL: stack_overflows_end_the_program_after_os_signal_is_told_again" {
+    run_xfail_test "tests/XFAIL/stack_overflows_end_the_program_after_os_signal_is_told_again"
 }
 
-@test "XFAIL: stack_overflows_keep_go_s_report_whatever_os_signal_is_told" {
-    run_xfail_test "tests/XFAIL/stack_overflows_keep_go_s_report_whatever_os_signal_is_told"
+@test "XFAIL: stack_overflows_end_the_program_whatever_os_signal_is_told" {
+    run_xfail_test "tests/XFAIL/stack_overflows_end_the_program_whatever_os_signal_is_told"
 }
 
-@test "XFAIL: stacks_that_overflow_at_the_same_moment_give_go_s_report" {
-    run_xfail_test "tests/XFAIL/stacks_that_overflow_at_the_same_moment_give_go_s_report"
+@test "XFAIL: stacks_that_overflow_at_the_same_moment_end_the_program" {
+    run_xfail_test "tests/XFAIL/stacks_that_overflow_at_the_same_moment_end_the_program"
 }
 
 @test "XFAIL: stacks_through_library_callbacks" {

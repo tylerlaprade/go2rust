@@ -451,14 +451,11 @@ pub(crate) static headAtStart: std::sync::LazyLock<std::sync::Arc<GoCell<Option<
 
 pub(crate) static children: std::sync::LazyLock<std::sync::Arc<GoCell<Option<Vec<AnonymousStruct1>>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(GoCell::new(None)));
 
-pub(crate) static addresses: std::sync::LazyLock<std::sync::Arc<GoCell<Option<Arc<GoCell<Option<regexp::r#mod::Regexp>>>>>>> = std::sync::LazyLock::new(|| std::sync::Arc::new(GoCell::new(None)));
-
 
 fn __go_init_globals() {
     *atStart.lock().unwrap() = Some(0);
     *headAtStart.lock().unwrap() = Some(String::new());
     *children.lock().unwrap() = Some(Vec::nil());
-    *addresses.lock().unwrap() = Some(Arc::new(GoCell::new(None)));
     *atStart.lock().unwrap() = Some(go2rust_tests_xfail_locked_goroutines_stay_put_threads::i_d());
     *headAtStart.lock().unwrap() = Some((*head().lock().unwrap().as_ref().unwrap()).clone());
     {
@@ -685,7 +682,6 @@ let mut stop = Arc::new(GoCell::new(GoFuncValue::go_func_value(&stop)));
         let __go_slice = Vec::from(__go_slice.into_boxed_slice().into_vec());
         *children.lock().unwrap() = Some(__go_slice);
     }
-    *addresses.lock().unwrap() = Some(regexp::must_compile(Arc::new(GoCell::new(Some("0x[0-9a-f]+".to_string())))));
 }
 
 
@@ -1205,6 +1201,28 @@ pub fn pull(before: Arc<GoCell<Option<Arc<dyn Fn() -> () + Send + Sync>>>>, insi
 pub fn nothing() {
 }
 
+pub fn message(report: Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<String>>> {
+    let mut last = Arc::new(GoCell::new(Some("".to_string())));
+    let mut __rf_done_1: Arc<GoCell<Option<bool>>> = Arc::new(GoCell::new(Some(false)));
+    let mut __rf_result_1_0: Arc<GoCell<Option<[String; 1]>>> = Arc::new(GoCell::new(Some(std::array::from_fn::<_, 1, _>(|_| String::new()))));
+    let mut last_closure_clone = last.clone(); { let __f_holder = strings::lines(Arc::new(GoCell::new(Some({ let __arg_holder = report.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))); let __f: Arc<dyn Fn(Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<String>>>) -> bool + Send + Sync>>>>) -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(Arc::new(GoCell::new(Some(Arc::new(move |__rf_param_1_0: Arc<GoCell<Option<String>>>| -> bool {
+        let mut last_closure_clone = last_closure_clone.clone();
+        let mut line = { let __owned = __rf_param_1_0.lock().unwrap().as_ref().unwrap().clone(); Arc::new(GoCell::new(Some(__owned))) };
+        { let new_val = strings::trim_space(Arc::new(GoCell::new(Some({ let __arg_holder = line.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))); let __moved_val = { let mut __guard = new_val.lock().unwrap(); __guard.take() }; *line.lock().unwrap() = __moved_val; };
+        if strings::has_prefix(Arc::new(GoCell::new(Some({ let __arg_holder = line.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some("goroutine ".to_string())))) {
+        return false;
+    }
+        if strings::has_prefix(Arc::new(GoCell::new(Some({ let __arg_holder = line.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some("panic: ".to_string())))) || strings::has_prefix(Arc::new(GoCell::new(Some({ let __arg_holder = line.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some("fatal error: ".to_string())))) {
+        { let (__tmp_0, __tmp_1, __tmp_2) = strings::cut(Arc::new(GoCell::new(Some({ let __arg_holder = line.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some(" [recovered".to_string())))); let __moved_tmp_0 = { let mut __guard = __tmp_0.lock().unwrap(); __guard.take() }; *last_closure_clone.lock().unwrap() = __moved_tmp_0; };
+    }
+        true
+    }) as Arc<dyn Fn(Arc<GoCell<Option<String>>>) -> bool + Send + Sync>)))) };
+    if { let __v = (*__rf_done_1.lock().unwrap().as_ref().unwrap()).clone(); __v } {
+        return Arc::new(GoCell::new(Some({ let __seq = { let __seq_holder = __rf_result_1_0.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(0) as usize].clone() })));
+    }
+    return { let __owned = last.lock().unwrap().as_ref().unwrap().clone(); Arc::new(GoCell::new(Some(__owned))) };
+}
+
 pub fn child(name: Arc<GoCell<Option<String>>>) {
     let (mut exe, mut err) = os::executable();
     if { let __nil_result = (*err.lock().unwrap()).is_some(); __nil_result } {
@@ -1219,33 +1237,7 @@ pub fn child(name: Arc<GoCell<Option<String>>>) {
         *(*c.lock().unwrap().as_ref().unwrap()).stderr.lock().unwrap() = __tmp_1.lock().unwrap().take();
     };
     { let __rhs_holder = { let __recv = c.clone(); let __recv_ptr: *mut exec_Cmd = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut exec_Cmd }; let __result = unsafe { &mut *__recv_ptr }.run(); __result }.clone(); let new_val = (*__rhs_holder.lock().unwrap()).clone(); *err.lock().unwrap() = new_val; };
-    print!("{}: {}\n{}", format!("{}", { let __v = (*name.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), format!("{}", (*{ let __recv = out.clone(); let __recv_ptr: *const bytes::buffer::Buffer = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const bytes::buffer::Buffer }; let __result = unsafe { &*__recv_ptr }.string(); __result }.lock().unwrap().as_ref().unwrap())));
-    let mut __rf_done_22: Arc<GoCell<Option<bool>>> = Arc::new(GoCell::new(Some(false)));
-    { let __f_holder = strings::lines({ let __recv = { let __global_ptr = (*addresses.lock().unwrap().as_ref().unwrap()).clone(); __global_ptr }; let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.replace_all_string(
-        { let __recv = errs.clone(); let __recv_ptr: *const bytes::buffer::Buffer = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const bytes::buffer::Buffer }; let __result = unsafe { &*__recv_ptr }.string(); __result },
-        Arc::new(GoCell::new(Some("0x?".to_string()))),
-    ); __result }); let __f: Arc<dyn Fn(Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<String>>>) -> bool + Send + Sync>>>>) -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(Arc::new(GoCell::new(Some(Arc::new(move |__rf_param_22_0: Arc<GoCell<Option<String>>>| -> bool {
-        let mut line = { let __owned = __rf_param_22_0.lock().unwrap().as_ref().unwrap().clone(); Arc::new(GoCell::new(Some(__owned))) };
-        if { let __tmp_x = (*strings::trim_space(Arc::new(GoCell::new(Some({ let __arg_holder = line.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() })))).lock().unwrap().as_ref().unwrap()).clone(); let __tmp_y = "".to_string(); __tmp_x == __tmp_y } {
-        return false;
-    }
-        print!("{}{}", format!("{}", "  ".to_string()), format!("{}", { let __v = (*line.lock().unwrap().as_ref().unwrap()).clone(); __v }));
-        true
-    }) as Arc<dyn Fn(Arc<GoCell<Option<String>>>) -> bool + Send + Sync>)))) };
-    if { let __v = (*__rf_done_22.lock().unwrap().as_ref().unwrap()).clone(); __v } {
-        return;
-    }
-    let mut __rf_done_23: Arc<GoCell<Option<bool>>> = Arc::new(GoCell::new(Some(false)));
-    { let __f_holder = strings::lines({ let __recv = errs.clone(); let __recv_ptr: *const bytes::buffer::Buffer = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const bytes::buffer::Buffer }; let __result = unsafe { &*__recv_ptr }.string(); __result }); let __f: Arc<dyn Fn(Arc<GoCell<Option<Arc<dyn Fn(Arc<GoCell<Option<String>>>) -> bool + Send + Sync>>>>) -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)(Arc::new(GoCell::new(Some(Arc::new(move |__rf_param_23_0: Arc<GoCell<Option<String>>>| -> bool {
-        let mut line = { let __owned = __rf_param_23_0.lock().unwrap().as_ref().unwrap().clone(); Arc::new(GoCell::new(Some(__owned))) };
-        if strings::has_prefix(Arc::new(GoCell::new(Some({ let __arg_holder = line.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))), Arc::new(GoCell::new(Some("goroutine 1 [running".to_string())))) {
-        print!("{}{}", format!("{}", "  ".to_string()), format!("{}", { let __v = (*line.lock().unwrap().as_ref().unwrap()).clone(); __v }));
-    }
-        true
-    }) as Arc<dyn Fn(Arc<GoCell<Option<String>>>) -> bool + Send + Sync>)))) };
-    if { let __v = (*__rf_done_23.lock().unwrap().as_ref().unwrap()).clone(); __v } {
-        return;
-    }
+    print!("{}: {} {}\n{}", format!("{}", { let __v = (*name.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }), format!("{}", (*message({ let __recv = errs.clone(); let __recv_ptr: *const bytes::buffer::Buffer = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const bytes::buffer::Buffer }; let __result = unsafe { &*__recv_ptr }.string(); __result }).lock().unwrap().as_ref().unwrap())), format!("{}", (*{ let __recv = out.clone(); let __recv_ptr: *const bytes::buffer::Buffer = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const bytes::buffer::Buffer }; let __result = unsafe { &*__recv_ptr }.string(); __result }.lock().unwrap().as_ref().unwrap())));
 }
 
 fn __go_init_0() {
@@ -1280,15 +1272,10 @@ fn main() {
     ::go2rust_tests_xfail_locked_goroutines_stay_put_threads::__go_init_all();
     ::internal_bytealg::__go_init_all();
     ::internal_race::__go_init_all();
-    ::internal_strconv::__go_init_all();
     ::internal_stringslite::__go_init_all();
     ::io::__go_init_all();
     ::iter::__go_init_all();
     ::math_bits::__go_init_all();
-    ::regexp::__go_init_all();
-    ::regexp_syntax::__go_init_all();
-    ::sort::__go_init_all();
-    ::strconv::__go_init_all();
     ::strings::__go_init_all();
     ::time::__go_init_all();
     ::unicode::__go_init_all();

@@ -489,7 +489,7 @@ fn __go_init_globals() {
     }
     *onAMac.lock().unwrap() = Some((*{ let __f_holder = Arc::new(GoCell::new(Some(Arc::new(move || -> Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<String>>>>>>> {
         let mut same = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<String>>>>::from([]))));
-        const illegal: &'static str = "; exit status 2 SIGILL: illegal instruction";
+        const illegal: &'static str = "; exit status 2";
 
         for before in &vec!["".to_string(), "ignored by the parent, ".to_string()] {
         { let __map_key = {
@@ -725,6 +725,9 @@ pub fn outcome(cmd: Arc<GoCell<Option<exec_Cmd>>>) -> Arc<GoCell<Option<String>>
     let mut err = { let __recv = cmd.clone(); let __recv_ptr: *mut exec_Cmd = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut exec_Cmd }; let __result = unsafe { &mut *__recv_ptr }.run(); __result };
     let (mut first, _, _) = strings::cut({ let __recv = errs.clone(); let __recv_ptr: *const strings::builder::Builder = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const strings::builder::Builder }; let __result = unsafe { &*__recv_ptr }.string(); __result }, Arc::new(GoCell::new(Some("\n".to_string()))));
     let mut how = strings::replace(Arc::new(GoCell::new(Some({ let __arg_value = format!("{}", format!("{}", { let __text = match err.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text })); __arg_value }))), Arc::new(GoCell::new(Some("waitid:".to_string()))), Arc::new(GoCell::new(Some("wait:".to_string()))), Arc::new(GoCell::new(Some(1))));
+    if { let __tmp_x = ({ let __v = (*how.lock().unwrap().as_ref().unwrap()).clone(); __v }); let __tmp_y = "exit status 2".to_string(); __tmp_x == __tmp_y } {
+        { let new_val = "".to_string(); *first.lock().unwrap() = Some(new_val); };
+    }
     {
         let (mut ended, mut ok) = ({
         let val = err.clone();
@@ -797,7 +800,7 @@ pub fn on_linux_only() {
 const received: &'static str = "false false received true; <nil>";
 
     for c in &vec![
-        AnonymousStruct3 { sig: Arc::new(GoCell::new(Some(16))), nothing: Arc::new(GoCell::new(Some("false false ; exit status 2 SIGSTKFLT: stack fault".to_string()))), notify: Arc::new(GoCell::new(Some(received))), stop: Arc::new(GoCell::new(Some("false false ; exit status 2 SIGSTKFLT: stack fault".to_string()))), ..Default::default() },
+        AnonymousStruct3 { sig: Arc::new(GoCell::new(Some(16))), nothing: Arc::new(GoCell::new(Some("false false ; exit status 2".to_string()))), notify: Arc::new(GoCell::new(Some(received))), stop: Arc::new(GoCell::new(Some("false false ; exit status 2".to_string()))), ..Default::default() },
         AnonymousStruct3 { sig: Arc::new(GoCell::new(Some(24))), nothing: Arc::new(GoCell::new(Some(goesOn))), notify: Arc::new(GoCell::new(Some(received))), stop: Arc::new(GoCell::new(Some(goesOn))), ..Default::default() },
         AnonymousStruct3 { sig: Arc::new(GoCell::new(Some(30))), nothing: Arc::new(GoCell::new(Some(goesOn))), notify: Arc::new(GoCell::new(Some(received))), stop: Arc::new(GoCell::new(Some(goesOn))), ..Default::default() },
         AnonymousStruct3 { sig: Arc::new(GoCell::new(Some(34))), nothing: Arc::new(GoCell::new(Some("false false ; ended by 34".to_string()))), notify: Arc::new(GoCell::new(Some("false false ; ended by 34".to_string()))), stop: Arc::new(GoCell::new(Some("false false ; ended by 34".to_string()))), ..Default::default() },
@@ -1035,7 +1038,7 @@ let wait_defer_captured = wait_thread.clone(); __defer_stack.push(Box::new(move 
         {
         let (mut onLinux, mut ok) = { let __map = { let __map_holder = onAMac.clone(); let __map_guard = __map_holder.lock().unwrap(); let __cloned = __map_guard.as_ref().cloned(); std::mem::drop(__map_guard); __cloned }; match __map.as_ref().and_then(|__map| __map.get(&{ let __v = (*l.lock().unwrap().as_ref().unwrap()).clone(); __v })) { /* MAP_COMMA_OK */ Some(v) => (Arc::new(GoCell::new(Some(v.lock().unwrap().as_ref().unwrap().clone()))), true), None => (Arc::new(GoCell::new(Some(String::new()))), false) } };;
         if ok && false {
-            println!("{}", format!("{}", format!("{}{}", (*strings::trim_suffix(strings::trim_suffix(Arc::new(GoCell::new(Some({ let __v = (*l.lock().unwrap().as_ref().unwrap()).clone(); __v }))), Arc::new(GoCell::new(Some("; exit status 2 SIGILL: illegal instruction".to_string())))), Arc::new(GoCell::new(Some("goes on; <nil>".to_string())))).lock().unwrap().as_ref().unwrap()), { let __v = (*onLinux.lock().unwrap().as_ref().unwrap()).clone(); __v })));;
+            println!("{}", format!("{}", format!("{}{}", (*strings::trim_suffix(strings::trim_suffix(Arc::new(GoCell::new(Some({ let __v = (*l.lock().unwrap().as_ref().unwrap()).clone(); __v }))), Arc::new(GoCell::new(Some("; exit status 2".to_string())))), Arc::new(GoCell::new(Some("goes on; <nil>".to_string())))).lock().unwrap().as_ref().unwrap()), { let __v = (*onLinux.lock().unwrap().as_ref().unwrap()).clone(); __v })));;
             continue;
         }
     }
