@@ -222,7 +222,7 @@ func rustOf(t *testing.T, source string) string {
 	e := rules.New(facts.Compute(info, files), pkg)
 	rust, tables := e.File(file, "p_go")
 	tables += e.TypeLists()
-	root := e.CrateRoot([]string{"p"}, nil, tables, info.InitOrder, nil, "", "", "", rules.UsedShapes(info, pkg), nil)
+	root := e.CrateRoot([]string{"p"}, nil, tables, info.InitOrder, nil, "", "", "", rules.UsedShapes(info, pkg), nil, e.MethodTraits(file, "p_go"))
 	return rust + tables + root + rules.ProgramEntry("1.20", nil) + linesSection([]string{"p.rs"}, nil)
 }
 
