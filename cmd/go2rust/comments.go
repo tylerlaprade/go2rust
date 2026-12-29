@@ -98,7 +98,7 @@ func withComments(rust string, fset *token.FileSet, file *ast.File, parsed sourc
 		return rust, nil
 	}
 	source := goSource{file: fset.File(file.Package)}
-	var comments []*goComment
+	comments := goComments(file)
 	if len(comments) > 0 {
 		text, read := parsed(source.file.Name())
 		if !read {
