@@ -81,9 +81,9 @@ func (s size) growthFrom(before size) []growth {
 }
 
 func absent(lines, other []string) []string {
-	text := " " + strings.Join(other, " ") + " "
+	text := " " + strings.Join(added(lines, other), " ") + " "
 	var missing []string
-	for _, line := range lines {
+	for _, line := range added(other, lines) {
 		left, right, ok := strings.Cut(text, " "+line+" ")
 		if ok {
 			text = left + " " + right

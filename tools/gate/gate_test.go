@@ -136,6 +136,7 @@ func TestWhatAProgramMayNotGain(t *testing.T) {
 		{"a lost comment", "// Keep this!\n" + sevenInGo, rust("// Keep this!\n" + seven), rust(seven), []string{"lost Go comments"}},
 		{"one lost copy", "// Again\n// Again\n" + sevenInGo, rust("// Again\n// Again\n" + seven), rust("// Again\n" + seven), []string{"lost Go comments"}},
 		{"comment punctuation", "// Careful!\n" + sevenInGo, rust("// Careful!\n" + seven), rust("// Careful\n" + seven), []string{"comments that aren't in its Go", "lost Go comments"}},
+		{"comment swap", "// again\n// Try again now\n" + sevenInGo, rust("// again\n// Try again now\n" + seven), rust("// Try again now\n// again\n" + seven), nil},
 		{"comment rewrapped", "/* Read this again */\n" + sevenInGo, rust("// Read this again\n\n" + seven), rust("    // Read this\n    // again\n" + seven), nil},
 		{"comments", sevenInGo, rust(seven), rust(strings.Replace(seven, "    let", "    // generated control-flow boundary\n    let", 1)), []string{"lines", "comments that aren't in its Go"}},
 		{"padding in hello world", helloInGo, rust(hello), rust(hello + "\n#[allow(dead_code)]\nfn unused_padding(value: usize) -> usize {\n    value.wrapping_add(0)\n}\n"), []string{"tokens", "tokens with the library's macros written out", "bytes of literals", "bytes of literals with the library's macros written out", "lines", "names that aren't in its Go"}},
