@@ -2039,6 +2039,7 @@ macro_rules! go_newtype {
         where
             $u: std::cmp::PartialEq,
         {
+            #[inline]
             fn eq(&self, o_: &Self) -> bool {
                 self.0 == o_.0
             }
@@ -2413,6 +2414,7 @@ macro_rules! go_interface {
             }
         }
         impl<$($tp),*> std::cmp::PartialEq for $name<$($tp),*> {
+            #[inline]
             fn eq(&self, o_: &Self) -> bool {
                 self.0 == o_.0
             }

@@ -521,6 +521,7 @@ impl Zero for UPtr {
 }
 
 impl PartialEq for UPtr {
+    #[inline]
     fn eq(&self, o: &Self) -> bool {
         self.p == o.p
     }

@@ -890,8 +890,9 @@ impl NonEmpty {
 }
 
 impl PartialEq for NonEmpty {
+    #[inline]
     fn eq(&self, o: &Self) -> bool {
-        self.to_any() == o.to_any()
+        if o.is_nil() { self.is_nil() } else { self.to_any() == o.to_any() }
     }
 }
 
@@ -931,9 +932,15 @@ pub unsafe fn set_iface_at(t: &'static Type, p: *mut u8, i: Iface) {
 }
 
 impl PartialEq for Iface {
+    #[inline]
     fn eq(&self, o: &Self) -> bool {
+        if o.is_nil() { self.is_nil() } else { self.equals(o) }
+    }
+}
+
+impl Iface {
+    fn equals(&self, o: &Iface) -> bool {
         match (self.t, o.t) {
-            (None, None) => true,
             (Some(a), Some(b)) => {
                 if a.made() || b.made() {
                     // A type reflect made is one type: its abi data.
@@ -956,9 +963,7 @@ impl PartialEq for Iface {
             _ => false,
         }
     }
-}
 
-impl Iface {
     pub(crate) fn has_type_of(&self, o: &Iface) -> bool {
         match (self.t, o.t) {
             (Some(a), Some(b)) => same(a, b),

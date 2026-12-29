@@ -186,6 +186,7 @@ impl<K, V> Default for Map<K, V> {
 }
 
 impl<K, V> PartialEq for Map<K, V> {
+    #[inline]
     fn eq(&self, o: &Self) -> bool {
         self.m == o.m
     }

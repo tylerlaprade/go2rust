@@ -77,7 +77,7 @@ impl Router {
             return GoString::lit("not found");
         }
         let (body, err): (GoString, error) = handler.0.get()(req);
-        if !err.is_nil() {
+        if err != nil() {
             return get!(r.onError).get()(err);
         }
         body

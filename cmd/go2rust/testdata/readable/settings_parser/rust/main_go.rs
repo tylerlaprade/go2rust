@@ -62,7 +62,7 @@ pub fn parse(text: GoString) -> (Settings, error) {
         settings.store(defaults.load());
         let line: Ptr<isize> = Ptr::new_zero();
         defers.push("main.parse.func1", move || {
-            if !err.load().is_nil() {
+            if err.load() != nil() {
                 err.store(
                     Iface::new(LineError {
                         Line: line.load(),
@@ -88,7 +88,7 @@ pub fn parse(text: GoString) -> (Settings, error) {
             {
                 let err__: error =
                     Settings::set(settings, strings::TrimSpace(key), strings::TrimSpace(value));
-                if !err__.is_nil() {
+                if err__ != nil() {
                     err.store(err__);
                     return;
                 }
@@ -109,7 +109,7 @@ impl Settings {
             let (v2, v3) = strconv::Atoi(value);
             set!(s.Port = v2);
             err = v3;
-            if err.is_nil() && (get!(s.Port) < 1 || get!(s.Port) > 65535) {
+            if err == nil() && (get!(s.Port) < 1 || get!(s.Port) > 65535) {
                 err = fmt::Errorf(GoString::lit("port %d out of range"), args![get!(s.Port)]);
             }
         } else if tag1 == GoString::lit("debug") || tag1 == GoString::lit("verbose") {
@@ -134,7 +134,7 @@ impl Settings {
 
 pub fn mustParse(text: GoString) -> Settings {
     let (settings, err): (Settings, error) = parse(text);
-    if !err.is_nil() {
+    if err != nil() {
         go_panic(err.to_any());
     }
     settings
@@ -147,7 +147,7 @@ pub fn r#try(text: GoString) {
             let recover_frame = gort::panic::deferred_frame("main.try.func1");
             {
                 let r: Iface = gort::panic::recover(recover_frame);
-                if !r.is_nil() {
+                if r != nil() {
                     fmt::Println(variadic![Iface::new(GoString::lit("recovered:")), r]);
                 }
             }

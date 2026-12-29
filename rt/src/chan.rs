@@ -434,6 +434,7 @@ impl<T, const D: u8> Default for Chan<T, D> {
 }
 
 impl<T, const D: u8> PartialEq for Chan<T, D> {
+    #[inline]
     fn eq(&self, o: &Self) -> bool {
         match (&self.c, &o.c) {
             (None, None) => true,
