@@ -105,6 +105,8 @@ func runtimeNames(t *testing.T) []string {
 	return slices.Sorted(maps.Keys(names))
 }
 
+const nativeStructExample = `import "sync/atomic"; type counter atomic.Int32; var x any = &counter{}`
+
 var runtimeNamesByGo = []struct{ names, source string }{
 	{"C128", `var x = complex(1, 2)`},
 	{"C64", `var x complex64`},
@@ -145,7 +147,7 @@ var runtimeNamesByGo = []struct{ names, source string }{
 	{"Method::new", `import "bytes"; var x struct{ *bytes.Buffer }`},
 	{"Method::opaque", `type Base struct{ n int }; func (b Base) Many(a, b1, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v, w, x, y, z, a2, b2, c2, d2, e2, f2 int) {}; var x struct{ Base }`},
 	{"Zero", `type point struct{ x, y int }; var x = point{y: 1}`},
-	{"Parts::fields_of", `import "sync"; type lock sync.Mutex; var x any = &lock{}`},
+	{"Parts::fields_of", nativeStructExample},
 	{"native::", `func now() int`},
 	{"trampoline", "\n//go:cgo_import_dynamic libc_open open \"/usr/lib/libSystem.B.dylib\"\nfunc libc_open_trampoline()"},
 	{"abi::typelinks type_links!", `var x any = []int{1}`},
@@ -242,7 +244,7 @@ func TestEmitterVocabulary(t *testing.T) {
 }
 
 var passesByGo = map[string]string{
-	"t.native":      `import "sync"; var m sync.Mutex`,
+	"t.native":      nativeStructExample,
 	"t.pullPushed":  "import _ \"unsafe\"; //go:linkname now time.now\nfunc now() (int64, int32, int64)",
 	"writeEmbeds":   "import _ \"embed\"; //go:embed greeting.txt\nvar greeting string",
 	"order.Package": `func add(n *int) int { *n++; return *n }; func f(n int) int { return n + add(&n) }`,
