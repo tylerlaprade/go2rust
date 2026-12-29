@@ -10538,6 +10538,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/nil_projection_bounds"
 }
 
+@test "XFAIL: numbers_and_the_types_they_take" {
+    run_xfail_test "tests/XFAIL/numbers_and_the_types_they_take"
+}
+
 @test "XFAIL: offsetof_generic_fields" {
     run_xfail_test "tests/XFAIL/offsetof_generic_fields"
 }

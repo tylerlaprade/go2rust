@@ -261,8 +261,8 @@ func f() (n int) {
 		source string
 		want   []string
 	}{
-		{"package p\n" + function, []string{"let n:", "let mut n__: isize = 5isize", "n.store("}},
-		{"package p\nconst n = 3\n" + function, []string{"let n__:", "let mut n_inner_: isize = 5isize", "n__.store("}},
+		{"package p\n" + function, []string{"let n:", "let mut n__: isize = 5", "n.store("}},
+		{"package p\nconst n = 3\n" + function, []string{"let n__:", "let mut n_inner_: isize = 5", "n__.store("}},
 	} {
 		rust := emitTypes(t, program.source)
 		for _, want := range program.want {

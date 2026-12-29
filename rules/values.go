@@ -88,6 +88,31 @@ func intLit(v constant.Value, b *types.Basic) string {
 	return unsupported("integer constant out of range", v)
 }
 
+// isNumber reports a number without a suffix.
+func isNumber(v string) bool {
+	return v != "" && strings.Trim(v, "0123456789.e+-") == ""
+}
+
+// unsuffixed is a number of type t where the Rust around it has the type,
+// so that the number need not name it.
+func unsuffixed(v string, t types.Type) string {
+	if t == nil {
+		return v
+	}
+	b, ok := core(t).(*types.Basic)
+	if !ok || isTypeParam(t) || b.Info()&(types.IsInteger|types.IsFloat) == 0 {
+		return v
+	}
+	n, ok := strings.CutSuffix(bare(v), basicType(b))
+	if !ok || !isNumber(n) {
+		return v
+	}
+	if strings.HasPrefix(n, "-") {
+		return "(" + n + ")"
+	}
+	return n
+}
+
 // isCharLit reports a character as charLit writes it.
 func isCharLit(v string) bool {
 	if strings.HasPrefix(v, "b'") {
@@ -258,7 +283,7 @@ func (e *Emitter) declareVar(v *types.Var, value string) string {
 		return "let _ = " + value + ";\n"
 	}
 	if e.facts.ShapeOf(v) == facts.Shared {
-		if value == e.zeroValue(v.Type()) || value == "nil()" {
+		if value == e.zeroValue(v.Type()) || value == e.unset(v.Type()) {
 			// A new variable of the zero value, made zeroed on the heap
 			// when it can be (Ptr::new_zero), not on the stack first.
 			return fmt.Sprintf("let %s: Ptr<%s> = Ptr::new_zero();\n", name, e.rustType(v.Type()))
