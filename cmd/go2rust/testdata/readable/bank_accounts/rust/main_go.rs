@@ -79,7 +79,7 @@ impl Account {
             GoString::lit("%-6s %8.2f in %d entries"),
             args![
                 self.Owner,
-                go_div((self.Balance as f64), 100.0),
+                go_div(self.Balance as f64, 100.0),
                 self.History.len()
             ],
         );
@@ -181,24 +181,22 @@ pub fn main_go() {
     for (mut i, mut t) in transfers.range() {
         let mut err: error = Bank::Transfer(bank, t.from, t.to, t.amount);
         let short: Ptr<Ptr<InsufficientFundsError>> = Ptr::new_zero();
-        {
-            if err.is_nil() {
-                fmt::Printf(GoString::lit("%d: moved %d\n"), args![i, t.amount]);
-            } else if errors::As(err, Iface::new(short)) {
-                fmt::Printf(
-                    GoString::lit("%d: %v (short by %d)\n"),
-                    variadic![
-                        Iface::new(i),
-                        err.to_any(),
-                        Iface::new((get!(short.Wanted) - get!(short.Balance)))
-                    ],
-                );
-            } else if errors::Is(err, ErrUnknownAccount.load()) {
-                fmt::Printf(
-                    GoString::lit("%d: %v\n"),
-                    variadic![Iface::new(i), err.to_any()],
-                );
-            }
+        if err.is_nil() {
+            fmt::Printf(GoString::lit("%d: moved %d\n"), args![i, t.amount]);
+        } else if errors::As(err, Iface::new(short)) {
+            fmt::Printf(
+                GoString::lit("%d: %v (short by %d)\n"),
+                variadic![
+                    Iface::new(i),
+                    err.to_any(),
+                    Iface::new(get!(short.Wanted) - get!(short.Balance))
+                ],
+            );
+        } else if errors::Is(err, ErrUnknownAccount.load()) {
+            fmt::Printf(
+                GoString::lit("%d: %v\n"),
+                variadic![Iface::new(i), err.to_any()],
+            );
         }
     }
 

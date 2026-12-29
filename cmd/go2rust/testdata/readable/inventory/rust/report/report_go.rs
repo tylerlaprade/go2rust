@@ -52,10 +52,8 @@ pub fn Write(mut w: io::Writer, mut source: Source, mut order: Order) {
             ],
         );
         total += store::Line::Value(line);
-        {
-            let by = store::Line::Value(line);
-            totals.update(line.Item.Kind, |old| old + by)
-        };
+        let by = store::Line::Value(line);
+        totals.update(line.Item.Kind, |old| old + by);
     }
     fmt::Fprintln(w, args![strings::Repeat(GoString::lit("-"), 30)]);
     fmt::Fprintln(w, args![GoString::lit("total"), money(total), totals]);

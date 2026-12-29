@@ -1,0 +1,21 @@
+pass 2 two
+1 6 4 7 35 3005 10 5 30 40 50 67 231 161 21 map[B:1 a:43] [2 two]
+1 2 3 4 5 6 7 8
+through an interface 21 []
+literal 2 6 3006
+pass 2 two
+deferred before 0 []
+3006
+1616
+2 two
+2 two
+1000 none
+012! 0123 0?
+6 [last c d] [2 2 5]
+4
+2 two []
+3 two
+2 two []
+two
+kept
+recovered runtime error: invalid memory address or nil pointer dereference
