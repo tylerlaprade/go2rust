@@ -9874,6 +9874,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/complex_constants_converted_to_type_parameters"
 }
 
+@test "XFAIL: constants_computed_as_go_computes_them" {
+    run_xfail_test "tests/XFAIL/constants_computed_as_go_computes_them"
+}
+
 @test "XFAIL: constants_named_like_generated_code" {
     run_xfail_test "tests/XFAIL/constants_named_like_generated_code"
 }

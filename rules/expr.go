@@ -30,6 +30,8 @@ func (e *Emitter) under(v string, t types.Type) string {
 				return "(" + number + ")"
 			case isCharLit(inner):
 				return "(" + inner + ")"
+			case isIntegerType(core(t)) && isArithmetic(inner):
+				return "(" + suffixed(inner, core(t).(*types.Basic)) + ")"
 			}
 		}
 		return stepsFrom(v) + ".0"
@@ -175,19 +177,28 @@ func (e *Emitter) constName(x ast.Expr, t types.Type) (string, bool) {
 	return "", false
 }
 
-// constAs is the constant v of type t as x wrote it: a character, or its
-// value.
+// constAs is the constant v of type t as x wrote it: a character, an
+// operation, or its value.
 func (e *Emitter) constAs(x ast.Expr, v constant.Value, t types.Type) string {
+	if c, ok := e.constChar(x, v, t); ok {
+		return c
+	}
+	if c, ok := e.constOperation(x, t); ok {
+		return c
+	}
+	return e.constValue(v, t)
+}
+
+func (e *Emitter) constChar(x ast.Expr, v constant.Value, t types.Type) (string, bool) {
 	x = unparen(x)
 	if c, ok := x.(*ast.CallExpr); ok && e.facts.Types.Types[c.Fun].IsType() {
 		x = unparen(c.Args[0])
 	}
-	if lit, ok := x.(*ast.BasicLit); ok && lit.Kind == token.CHAR {
-		if b, ok := core(t).(*types.Basic); ok && !isTypeParam(t) && b.Info()&types.IsInteger != 0 {
-			return e.wrap(charLit(v, b), t)
-		}
+	lit, ok := x.(*ast.BasicLit)
+	if !ok || lit.Kind != token.CHAR || !isIntegerType(core(t)) || isTypeParam(t) {
+		return "", false
 	}
-	return e.constValue(v, t)
+	return e.wrap(charLit(v, core(t).(*types.Basic)), t), true
 }
 
 // identExpr reads a name: a variable, a function as a value, nil.
@@ -360,7 +371,7 @@ func bindingOf(x ast.Expr) int {
 	case *ast.BinaryExpr:
 		return rustPrecedence(x.Op)
 	case *ast.UnaryExpr:
-		return 9
+		return 10
 	}
 	return 0
 }
@@ -394,9 +405,11 @@ func comparing(op token.Token) bool {
 // bitwise ones is not as Go does.
 func rustPrecedence(op token.Token) int {
 	switch op {
-	case token.MUL:
-		return 8
+	case token.MUL, token.QUO, token.REM:
+		return 9
 	case token.ADD, token.SUB:
+		return 8
+	case token.SHL, token.SHR:
 		return 7
 	case token.AND, token.AND_NOT:
 		return 6
