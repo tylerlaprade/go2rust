@@ -18,12 +18,22 @@ func main() {
 	against := flag.String("against", "", "the commit it is compared with (default: its parent)")
 	only := flag.String("only", "", "judge only these everyday programs, separated by commas")
 	shard := flag.String("shard", "0/1", "which part of the programs to judge, as part/parts, counted from 0")
+	plan := flag.Bool("scope", false, "classify all changes in the landing without running the translator")
 	mixed := flag.Bool("mixed", false, "in place of judging, name each commit since -against that changes both the gate and what it judges")
 	fixtures := flag.Bool("fixtures", false, "judge the fixtures in tests/ in place of the everyday programs: none that was right without a library may gain one, and sizes are only reported")
 	list := flag.String("verdicts", "", "in place of one commit, judge every commit in this file and compare with the verdict beside it")
 	jobs := flag.Int("jobs", runtime.NumCPU(), "cargo jobs, and how many programs are translated at once")
 	work := flag.String("work", filepath.Join(os.TempDir(), "go2rust-gate"), "where translations and builds are kept")
 	flag.Parse()
+	if *plan {
+		kind, err := (&gate{repo: *repo}).plan(*against, *commit)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "gate:", err)
+			os.Exit(1)
+		}
+		fmt.Println(kind)
+		return
+	}
 
 	if err := judged(*repo, *work, *commit, *against, *list, *mixed, *fixtures, *jobs, selection{only: *only, shard: *shard}); err != nil {
 		fmt.Fprintln(os.Stderr, "gate:", err)
