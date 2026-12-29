@@ -56,9 +56,9 @@ impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
 
     /// Get returns the value for key and marks it as just used.
     pub fn Get(c: Ptr<Cache<K, V>>, key: K) -> (V, bool) {
-        let (n, ok): (Ptr<node<K, V>>, bool) = get!(c.items).get_ok(&key);
+        let (n, ok) = get!(c.items).get_ok(&key);
         if !ok {
-            let zero: V = V::zero();
+            let zero = V::zero();
             return (zero, false);
         }
         Cache::unlink(c, n);
@@ -68,7 +68,7 @@ impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
 
     pub fn Put(c: Ptr<Cache<K, V>>, key: K, value: V) {
         {
-            let (n, ok): (Ptr<node<K, V>>, bool) = get!(c.items).get_ok(&key);
+            let (n, ok) = get!(c.items).get_ok(&key);
             if ok {
                 set!(n.value = value);
                 Cache::unlink(c, n);
@@ -78,7 +78,7 @@ impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
         }
         // Make room before adding, so the map never exceeds the capacity.
         if get!(c.items).len() >= get!(c.capacity) {
-            let oldest: Ptr<node<K, V>> = get!(c.root.prev);
+            let oldest = get!(c.root.prev);
             Cache::unlink(c, oldest);
             get!(c.items).delete(&get!(oldest.key));
             if get!(c.onEvict) != nil() {
@@ -96,7 +96,7 @@ impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
 
     pub fn Each(c: Ptr<Cache<K, V>>, r#yield: Func<dyn Fn(K, V) -> bool + Send + Sync>) {
         {
-            let mut n: Ptr<node<K, V>> = get!(c.root.next);
+            let mut n = get!(c.root.next);
             while n != addr!(c.root) {
                 if !r#yield.get()(get!(n.key), get!(n.value)) {
                     return;
@@ -111,7 +111,7 @@ impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
 pub struct Number(pub Iface);
 
 pub fn Sum<T: GoValue + GoEq + GoNumber>(values: Slice<T>) -> T {
-    let mut total: T = T::zero();
+    let mut total = T::zero();
     for (_, v) in values.range() {
         total = total + v;
     }
@@ -159,7 +159,7 @@ pub fn main_go() {
     Cache::Put(cache, "two".into(), 2);
     Cache::Get(cache, "one".into());
     Cache::Put(cache, "three".into(), 3);
-    let (_, found): (_, bool) = Cache::Get(cache, "two".into());
+    let (_, found) = Cache::Get(cache, "two".into());
     fmt::Println(args![GoString::lit("two found:"), found]);
     {
         let range_state = gort::RangeState::new();
@@ -173,8 +173,8 @@ pub fn main_go() {
             )
         })(Func::from(move |y4: GoString, y5: isize| -> bool {
             range_state.enter();
-            let key: GoString = y4;
-            let value: isize = y5;
+            let key = y4;
+            let value = y5;
             fmt::Println(args![key, value]);
 
             range_state.next()

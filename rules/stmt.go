@@ -147,7 +147,7 @@ func (e *Emitter) varSpec(sp *ast.ValueSpec) string {
 			if v == nil {
 				continue
 			}
-			b.WriteString(e.declareVar(v, e.unset(v.Type())))
+			b.WriteString(e.declareUnset(v))
 		}
 	case len(sp.Values) == 1 && len(sp.Names) > 1:
 		b.WriteString(e.declareFromTuple(sp.Names, sp.Values[0]))
@@ -180,7 +180,7 @@ func (e *Emitter) varSpec(sp *ast.ValueSpec) string {
 			if v == nil || tmps[i] == "" {
 				continue
 			}
-			b.WriteString(e.declareVar(v, tmps[i]))
+			b.WriteString(e.declareTyped(v, tmps[i]))
 		}
 	}
 	return b.String()
@@ -200,6 +200,9 @@ func (e *Emitter) declareWith(v *types.Var, x ast.Expr) string {
 	if v.Name() == "_" {
 		value = e.convert
 	}
+	if e.namesType(x, v.Type()) {
+		return e.declareTyped(v, bare(value(x, v.Type())))
+	}
 	return e.declareVar(v, bare(value(x, v.Type())))
 }
 
@@ -208,10 +211,10 @@ func (e *Emitter) declareFromTuple(names []*ast.Ident, x ast.Expr) string {
 	var b strings.Builder
 	// New plain variables of the tuple's own types take its values where
 	// they are declared: let (mut v, mut ok): (T, bool) = …;
-	var pats, ts []string
+	var pats []string
 	for i, n := range names {
 		if n.Name == "_" {
-			pats, ts = append(pats, "_"), append(ts, "_")
+			pats = append(pats, "_")
 			continue
 		}
 		v, ok := e.facts.Types.Defs[n].(*types.Var)
@@ -219,10 +222,10 @@ func (e *Emitter) declareFromTuple(names []*ast.Ident, x ast.Expr) string {
 			pats = nil
 			break
 		}
-		pats, ts = append(pats, e.mut(v)+e.localName(v)), append(ts, e.rustType(v.Type()))
+		pats = append(pats, e.mut(v)+e.localName(v))
 	}
 	if pats != nil {
-		fmt.Fprintf(&b, "let (%s): (%s) = %s;\n", strings.Join(pats, ", "), strings.Join(ts, ", "), e.tupleExpr(x, len(names)))
+		fmt.Fprintf(&b, "let (%s) = %s;\n", strings.Join(pats, ", "), e.tupleExpr(x, len(names)))
 		return b.String()
 	}
 	tmps := make([]string, len(names))
@@ -239,7 +242,7 @@ func (e *Emitter) declareFromTuple(names []*ast.Ident, x ast.Expr) string {
 			}
 			continue
 		}
-		b.WriteString(e.declareVar(v, e.convertValue(tmps[i], e.tupleElemType(x, i), v.Type())))
+		b.WriteString(e.declareTyped(v, e.convertValue(tmps[i], e.tupleElemType(x, i), v.Type())))
 	}
 	return b.String()
 }
@@ -250,7 +253,7 @@ func (e *Emitter) tupleExpr(x ast.Expr, n int) string {
 	switch y := unparen(x).(type) {
 	case *ast.IndexExpr:
 		mt := core(e.typeOf(y.X)).(*types.Map)
-		k := e.convert(y.Index, mt.Key())
+		k := e.given(y.Index, mt.Key())
 		return placed(exprPos(y), fmt.Sprintf("%s.get_ok(&%s)", e.under(e.recvOperand(y.X), e.typeOf(y.X)), k))
 	case *ast.TypeAssertExpr:
 		return placed(exprPos(y), e.typeAssertOk(y))
@@ -506,7 +509,7 @@ func (e *Emitter) define(s *ast.AssignStmt) string {
 			return "let _ = " + value + ";\n"
 		}
 		if v, ok := e.facts.Types.Defs[n].(*types.Var); ok {
-			return e.declareVar(v, value)
+			return e.declareTyped(v, value)
 		}
 		return e.writeVar(e.facts.Types.Uses[n].(*types.Var), value) + ";\n"
 	}
@@ -515,8 +518,10 @@ func (e *Emitter) define(s *ast.AssignStmt) string {
 	}
 	pats, ts := make([]string, len(names)), make([]string, len(names))
 	var b strings.Builder
+	named := true
 	for i, n := range names {
 		pats[i], ts[i] = "_", "_"
+		named = named && (n.Name == "_" || e.namesType(s.Rhs[i], declared[i]))
 		if n.Name == "_" {
 			continue
 		}
@@ -527,7 +532,11 @@ func (e *Emitter) define(s *ast.AssignStmt) string {
 		pats[i] = e.fresh("v")
 		b.WriteString(declare(n, pats[i]))
 	}
-	return "let (" + strings.Join(pats, ", ") + "): (" + strings.Join(ts, ", ") + ") = (" + strings.Join(vals, ", ") + ");\n" + b.String()
+	typed := ""
+	if !named {
+		typed = ": (" + strings.Join(ts, ", ") + ")"
+	}
+	return "let (" + strings.Join(pats, ", ") + ")" + typed + " = (" + strings.Join(vals, ", ") + ");\n" + b.String()
 }
 
 // opAssign is x op= y: the place's operands once, then the new value.

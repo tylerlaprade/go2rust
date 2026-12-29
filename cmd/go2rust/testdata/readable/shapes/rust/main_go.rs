@@ -123,22 +123,22 @@ impl Square {
 pub fn describe(shape: Shape) -> GoString {
     let x1 = shape;
     if x1 == nil() {
-        let s: Shape = x1;
+        let s = x1;
         "nothing".into()
     } else if x1.is::<Circle>() {
-        let s: Circle = x1.assert::<Circle>();
+        let s = x1.assert::<Circle>();
         fmt::Sprintf("round, center %v".into(), args![s.Center])
     } else if x1.is::<Ptr<Square>>() {
-        let s: Ptr<Square> = x1.assert::<Ptr<Square>>();
+        let s = x1.assert::<Ptr<Square>>();
         fmt::Sprintf(
             "%s, side %.1f".into(),
             args![s, Rectangle::Width(get!(s.Rectangle))],
         )
     } else if x1.implements(<Named as GoType>::go_type()) {
-        let s: Named = x1.to_any().to::<Named>();
+        let s = x1.to_any().to::<Named>();
         "named " + Named::String(&s)
     } else {
-        let s: Shape = x1;
+        let s = x1;
         fmt::Sprintf("%T".into(), variadic![s.to_any()])
     }
 }
@@ -148,7 +148,7 @@ pub fn largest(Variadic(shapes): Variadic<Shape>) -> (Shape, f64) {
     let mut area: f64 = 0.0;
     for (_, s) in shapes.range() {
         {
-            let a: f64 = Shape::Area(&s);
+            let a = Shape::Area(&s);
             if a > area {
                 (best, area) = (s, a);
             }
@@ -158,7 +158,7 @@ pub fn largest(Variadic(shapes): Variadic<Shape>) -> (Shape, f64) {
 }
 
 pub fn main_go() {
-    let square: Ptr<Square> = NewSquare("B".into(), 2.0);
+    let square = NewSquare("B".into(), 2.0);
     let shapes: Slice<Shape> = Slice::from(vec![
         Iface::new(Circle {
             Center: Point { X: 1.0, Y: 1.0 },
@@ -185,13 +185,13 @@ pub fn main_go() {
             args![Shape::Area(&s), Shape::Perimeter(&s), describe(s)],
         );
     }
-    let (best, area): (Shape, f64) = largest(Variadic(shapes));
+    let (best, area) = largest(Variadic(shapes));
     fmt::Printf(
         "largest: %v (%.2f)\n".into(),
         variadic![best.to_any(), Iface::new(area)],
     );
     {
-        let (_, ok): (_, bool) = {
+        let (_, ok) = {
             let (r, ok3) = best.assert_iface_ok(<fmt::Stringer as GoType>::go_type());
             (r.to::<fmt::Stringer>(), ok3)
         };
