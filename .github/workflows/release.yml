@@ -16,7 +16,9 @@ on:
       - "tools/processor_limits.sh"
       - "tools/processor_limits/**"
       - "go.mod"
+      - ".github/actions/go-setup/**"
       - ".github/actions/rules-setup/**"
+      - "tools/retry.sh"
       - ".github/workflows/release.yml"
   schedule:
     - cron: "47 10 * * *"

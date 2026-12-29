@@ -1,0 +1,18 @@
+name: Go setup
+description: Installs go.mod's Go and downloads the modules it requires
+
+inputs:
+  cache:
+    description: Whether to share Go's build cache with other runs
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v5
+      with:
+        go-version-file: go.mod
+        cache: ${{ inputs.cache }}
+    - name: Download the modules
+      shell: bash
+      run: tools/retry.sh go mod download

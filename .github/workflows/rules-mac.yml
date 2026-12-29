@@ -28,7 +28,9 @@ on:
       - "tools/go-truth/**"
       - "go.mod"
       - "go.sum"
+      - ".github/actions/go-setup/**"
       - ".github/actions/rules-setup/**"
+      - "tools/retry.sh"
       - ".github/workflows/rules-mac.yml"
   workflow_dispatch:
 

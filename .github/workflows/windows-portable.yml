@@ -56,9 +56,7 @@ jobs:
         if: runner.os == 'Windows' && runner.arch == 'X64'
         shell: pwsh
         run: ./.github/actions/rules-setup/windows-context.ps1
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
+      - uses: ./.github/actions/go-setup
       - uses: actions/download-artifact@v4
         with:
           name: programs-${{ matrix.os }}
@@ -76,7 +74,7 @@ jobs:
         shell: bash
         run: |
           image=mcr.microsoft.com/windows/servercore:ltsc2025
-          docker pull "$image"
+          tools/retry.sh docker pull "$image"
           docker run --rm "$image" powershell -NoProfile -Command '
             $files = Get-ChildItem C:\ -File -Recurse -Force -Include vcruntime140.dll,vcruntime140_1.dll,msvcp140.dll,gc.dll,vcpkg.exe -ErrorAction SilentlyContinue
             $files | Select-Object -ExpandProperty FullName

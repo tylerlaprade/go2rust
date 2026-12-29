@@ -42,9 +42,7 @@ jobs:
         with:
           fetch-depth: 0
           filter: blob:none
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
+      - uses: ./.github/actions/go-setup
       - name: The check's own tests
         run: go test ./tools/go-truth
       - name: Every fixture's expected output is what real Go prints

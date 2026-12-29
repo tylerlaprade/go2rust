@@ -61,6 +61,55 @@ class Setup(unittest.TestCase):
         )
 
 
+BARE_DOWNLOAD = re.compile(
+    r"(?<!tools/retry\.sh )(?:sudo )?\b(?:curl|wget|docker pull|go mod download)(?:\s|$)"
+    r"|(?<!tools/retry\.sh )go run \./tools/newest-go\)"
+    r"|actions/setup-go@"
+)
+GO_SETUP = pathlib.Path("actions", "go-setup", "action.yml")
+OWN_DOWNLOADS = {"gate.yml", "old-translator.yml"}
+
+
+def bare_downloads(text: str) -> list[str]:
+    return [
+        line.strip()
+        for line in text.splitlines()
+        if BARE_DOWNLOAD.search(line.replace("tools/retry.sh sudo ", "tools/retry.sh "))
+    ]
+
+
+class Downloads(unittest.TestCase):
+    def test_every_download_is_tried_again(self) -> None:
+        github = WORKFLOWS.parent
+        tools = github.parent / "tools"
+        files = [*github.rglob("*.yml"), *tools.glob("*.sh")]
+        found = {}
+        for file in files:
+            if file.name in OWN_DOWNLOADS:
+                continue
+            bare = bare_downloads(file.read_text(encoding="utf-8"))
+            if file == github / GO_SETUP:
+                bare.remove("- uses: actions/setup-go@v5")
+            if bare:
+                found[file.name] = bare
+        self.assertEqual(found, {})
+
+    def test_finds_a_download_tried_once(self) -> None:
+        for command in (
+            "curl -fsSL https://go.dev",
+            'docker pull "$image"',
+            "sudo docker pull -q x",
+            "go mod download",
+        ):
+            with self.subTest(command):
+                self.assertEqual(
+                    bare_downloads(f"  run: {command}\n"), [f"run: {command}"]
+                )
+                self.assertEqual(
+                    bare_downloads(f"  run: tools/retry.sh {command}\n"), []
+                )
+
+
 def fixtures_named(text: str) -> set[str]:
     named = set(re.findall(r"\bXFAIL/\w+", text))
     for listed in re.findall(
