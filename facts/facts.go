@@ -16,6 +16,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"go/version"
 )
 
 // Facts is everything the rules of one package may read beyond their
@@ -253,6 +254,15 @@ func (a *funcAnalysis) declareFields(fl *ast.FieldList) {
 	}
 }
 
+func EachPassHasItsOwnVariables(info *types.Info, loop ast.Stmt) bool {
+	for file, language := range info.FileVersions {
+		if file.FileStart <= loop.Pos() && loop.Pos() < file.FileEnd {
+			return language == "" || version.Compare(language, "go1.22") >= 0
+		}
+	}
+	return true
+}
+
 func (a *funcAnalysis) walkBlock(b *ast.BlockStmt) {
 	ast.Inspect(b, a.visit)
 }
@@ -416,7 +426,7 @@ func (a *funcAnalysis) visit(n ast.Node) bool {
 			a.assigned[v]++
 		}
 	case *ast.RangeStmt:
-		if n.Tok == token.ASSIGN {
+		if n.Tok == token.ASSIGN || n.Tok == token.DEFINE && !EachPassHasItsOwnVariables(a.f.Types, n) {
 			for _, l := range []ast.Expr{n.Key, n.Value} {
 				if v := rootVar(a.f.Types, l); v != nil {
 					a.assigned[v]++
