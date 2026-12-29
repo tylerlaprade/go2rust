@@ -4,4 +4,4 @@ import (
 	"fmt"
 )
 
-func main() { const c = 1 << 100; fmt.Println(c >> 100) }
+func main() { const wide = 1 << 100; fmt.Println(wide >> 100) }

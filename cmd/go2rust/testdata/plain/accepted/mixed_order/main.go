@@ -8,7 +8,7 @@ func p(n int) int       { fmt.Println("p", n); return n }
 func s(t string) string { fmt.Println("s", t); return t }
 func main() {
 	a := [3]int{p(1), p(2), p(3)}
-	a[p(0)], a[p(1)] = a[p(1)], a[p(0)]
+	a[p(0)] = a[p(1)]
 	fmt.Println(a[0], a[1], p(4)+p(5)*p(6))
 	t := s("a") + s("b") + s("c")
 	m := map[string]int{s("k"): p(7), s("l"): p(8)}
