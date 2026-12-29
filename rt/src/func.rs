@@ -265,6 +265,10 @@ impl<F: ?Sized> PartialEq for Func<F> {
 pub static REFLECT_STUBS: [std::sync::atomic::AtomicUsize; 3] = [const { std::sync::atomic::AtomicUsize::new(0) }; 3];
 
 impl<F: ?Sized> Func<F> {
+    pub fn nil() -> Self {
+        Self::zero()
+    }
+
     pub fn is_nil(&self) -> bool {
         self.f.is_none()
     }

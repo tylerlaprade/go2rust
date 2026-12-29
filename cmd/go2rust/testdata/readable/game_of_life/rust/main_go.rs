@@ -46,7 +46,7 @@ impl Rule {
 }
 
 pub fn Parse(Variadic(rows): Variadic<GoString>) -> Grid {
-    let mut g: Grid = <Grid as Zero>::zero();
+    let mut g: Grid = Grid::zero();
     for (y, row) in rows.range() {
         for (x, _) in row.runes() {
             g.0[go_index(y, 6)][go_index(x, 8)] = Cell(get!(row[x]) == b'#');
@@ -82,7 +82,7 @@ impl Grid {
     }
 
     pub fn Step(g: Ptr<Grid>, rule: Rule) -> Grid {
-        let mut next: Grid = <Grid as Zero>::zero();
+        let mut next: Grid = Grid::zero();
         for y in 0..6isize {
             for x in 0..8isize {
                 let neighbors1: isize = Grid::Neighbors(g, x, y);

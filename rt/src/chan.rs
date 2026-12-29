@@ -388,6 +388,10 @@ unsafe impl<T, const D: u8> Send for Chan<T, D> {}
 unsafe impl<T, const D: u8> Sync for Chan<T, D> {}
 
 impl<T, const D: u8> Chan<T, D> {
+    pub fn nil() -> Self {
+        Self::zero()
+    }
+
     /// Whether the channel is nil.
     pub fn is_nil(&self) -> bool {
         self.c.is_none()

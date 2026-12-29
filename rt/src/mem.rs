@@ -382,6 +382,11 @@ impl<T> Ptr<T> {
     }
 
     #[inline]
+    pub fn nil() -> Self {
+        Self::zero()
+    }
+
+    #[inline]
     pub fn is_nil(&self) -> bool {
         self.p.is_null()
     }
