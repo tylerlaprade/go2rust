@@ -1,0 +1,4 @@
+10 true 9 true
+"ab\u202ecd\u202c" "x\u2067y\u2069z" "a\u200db\u00a0c\ufeffd\u0301e"
+12 [216 156 226 128 142 226 128 143]
+same
