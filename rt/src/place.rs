@@ -26,7 +26,7 @@ macro_rules! addr {
 #[macro_export]
 macro_rules! get {
     ($($path:tt)*) => {
-        $crate::addr!($($path)*).load()
+        *&$crate::addr!($($path)*).load()
     };
 }
 
