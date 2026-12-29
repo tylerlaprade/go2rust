@@ -45,7 +45,7 @@ impl Stats {
                 sync::Mutex::Unlock(r1);
             });
             set!(s.finished += 1);
-            if !err.is_nil() {
+            if err != nil() {
                 set!(s.failed += 1);
             }
         });

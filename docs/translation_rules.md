@@ -223,7 +223,7 @@ The body of a range over a function is a closure, so it cannot leave the code ar
 
 ### 3.8 Type switch
 
-`switch v := x.(type) { case A: … case B, C: … case nil: … default: … }` → `let x = e;` then a chain of `if let Some(v) = x.downcast::<A>() { … }`. In a case with several types, or the default, `v` is `x` itself. `case nil` tests `x.is_nil()`.
+`switch v := x.(type) { case A: … case B, C: … case nil: … default: … }` → `let x = e;` then a chain of `if let Some(v) = x.downcast::<A>() { … }`. In a case with several types, or the default, `v` is `x` itself. `case nil` tests `x == nil()`.
 
 ### 3.9 `select`
 
@@ -336,7 +336,7 @@ The body of a range over a function is a closure, so it cannot leave the code ar
 | `<< >>` | `go_shl`, `go_shr`: a count at or past the width gives 0 (or -1 for a negative signed value shifted right); a negative count panics |
 | `&^` | `a & !b` |
 | `+` on strings | `a.concat(&b)` |
-| `== !=` | `==`, `!=` under Go's equality; a slice, map or function only against nil: `.is_nil()` |
+| `== !=` | `==`, `!=` under Go's equality; a slice, map or function only against nil: `x == nil()` |
 | `< <= > >=` | the same (strings compare by bytes) |
 | `&& \|\| !` | the same |
 | unary `-`, `^` | `wrapping_neg`, `!` |

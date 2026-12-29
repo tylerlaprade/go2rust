@@ -247,6 +247,7 @@ impl<F: ?Sized> Zero for Func<F> {
 
 impl<F: ?Sized> PartialEq for Func<F> {
     /// Functions compare only with nil.
+    #[inline]
     fn eq(&self, o: &Self) -> bool {
         self.f.is_none() && o.f.is_none()
     }

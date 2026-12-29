@@ -127,19 +127,19 @@ impl Bank {
     /// account when it returns an error.
     pub fn Transfer(b: Ptr<Bank>, from: GoString, to: GoString, amount: i64) -> error {
         let (source, mut err): (Ptr<Account>, error) = Bank::Find(b, from);
-        if !err.is_nil() {
+        if err != nil() {
             return err;
         }
         let (v1, v2) = Bank::Find(b, to);
         let target: Ptr<Account> = v1;
         err = v2;
-        if !err.is_nil() {
+        if err != nil() {
             return err;
         }
         // Withdraw first: it is the step that can still fail.
         {
             let err: error = Account::Withdraw(source, amount, GoString::lit("to ") + to);
-            if !err.is_nil() {
+            if err != nil() {
                 return fmt::Errorf(
                     GoString::lit("transfer to %s: %w"),
                     variadic![Iface::new(to), err.to_any()],
@@ -176,7 +176,7 @@ pub fn main_go() {
     for (i, t) in transfers.range() {
         let err: error = Bank::Transfer(bank, t.from, t.to, t.amount);
         let short: Ptr<Ptr<InsufficientFundsError>> = Ptr::new_zero();
-        if err.is_nil() {
+        if err == nil() {
             fmt::Printf(GoString::lit("%d: moved %d\n"), args![i, t.amount]);
         } else if errors::As(err, Iface::new(short)) {
             fmt::Printf(

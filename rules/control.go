@@ -612,7 +612,7 @@ func (e *Emitter) switchStmt(s *ast.SwitchStmt) string {
 				if isNilExpr(e, x) {
 					// case nil: the comparison with nil, the only one of
 					// a slice, map or func (4.7).
-					conds = append(conds, e.under(tag, tagType)+".is_nil()")
+					conds = append(conds, e.under(tag, tagType)+" == nil()")
 					continue
 				}
 				ct := commonType(tagType, e.typeOf(x))
@@ -844,7 +844,7 @@ func (e *Emitter) typeSwitch(s *ast.TypeSwitchStmt) string {
 			tt := e.typeOf(t)
 			switch {
 			case isNilExpr(e, t):
-				conds = append(conds, val+".is_nil()")
+				conds = append(conds, val+" == nil()")
 			case isInterface(tt):
 				conds = append(conds, fmt.Sprintf("%s.implements(%s)", val, e.neededBy(tt)))
 			default:

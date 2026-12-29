@@ -122,7 +122,7 @@ impl Square {
 
 pub fn describe(shape: Shape) -> GoString {
     let x1 = shape;
-    if x1.is_nil() {
+    if x1 == nil() {
         let s: Shape = x1;
         GoString::lit("nothing")
     } else if x1.is::<Circle>() {

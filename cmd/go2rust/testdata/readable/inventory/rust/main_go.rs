@@ -39,7 +39,7 @@ pub fn main_go() {
     );
     {
         let err: error = store::Store::Remove(stock, GoString::lit("glue"), 9);
-        if !err.is_nil() {
+        if err != nil() {
             fmt::Println(variadic![err.to_any()]);
         }
     }

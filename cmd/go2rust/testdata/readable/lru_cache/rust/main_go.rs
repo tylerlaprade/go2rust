@@ -81,7 +81,7 @@ impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
             let oldest: Ptr<node<K, V>> = get!(c.root.prev);
             Cache::unlink(c, oldest);
             get!(c.items).delete(&get!(oldest.key));
-            if !get!(c.onEvict).is_nil() {
+            if get!(c.onEvict) != nil() {
                 get!(c.onEvict).get()(get!(oldest.key), get!(oldest.value));
             }
         }
