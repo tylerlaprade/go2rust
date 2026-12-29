@@ -115,9 +115,13 @@ impl Names {
         if let Ok(file) = syn::parse2::<syn::File>(stream.clone()) {
             self.visit_file(&file);
         } else if let Ok(values) = Punctuated::<syn::Expr, syn::Token![,]>::parse_terminated.parse2(stream.clone()) {
-            values.iter().for_each(|value| self.visit_expr(value));
+            for value in &values {
+                self.visit_expr(value);
+            }
         } else if let Ok(statements) = syn::Block::parse_within.parse2(stream.clone()) {
-            statements.iter().for_each(|statement| self.visit_stmt(statement));
+            for statement in &statements {
+                self.visit_stmt(statement);
+            }
         } else {
             self.unparsed(stream);
         }
@@ -153,117 +157,117 @@ impl Names {
 }
 
 impl<'ast> Visit<'ast> for Names {
-    fn visit_macro(&mut self, called: &'ast syn::Macro) {
-        self.stream(called.tokens.clone());
+    fn visit_macro(&mut self, i: &'ast syn::Macro) {
+        self.stream(i.tokens.clone());
     }
 
-    fn visit_item_fn(&mut self, item: &'ast syn::ItemFn) {
-        self.add(&item.sig.ident);
-        visit::visit_item_fn(self, item);
+    fn visit_item_fn(&mut self, i: &'ast syn::ItemFn) {
+        self.add(&i.sig.ident);
+        visit::visit_item_fn(self, i);
     }
 
-    fn visit_item_impl(&mut self, item: &'ast syn::ItemImpl) {
-        if item.trait_.is_none() {
-            for part in &item.items {
+    fn visit_item_impl(&mut self, i: &'ast syn::ItemImpl) {
+        if i.trait_.is_none() {
+            for part in &i.items {
                 match part {
                     syn::ImplItem::Fn(method) => self.add(&method.sig.ident),
                     syn::ImplItem::Const(value) => self.add(&value.ident),
                     syn::ImplItem::Type(named) => self.add(&named.ident),
                     syn::ImplItem::Macro(_) | syn::ImplItem::Verbatim(_) => {}
-                    other => panic!("a kind of item this doesn't know, in an impl: {other:?}", other = std::mem::discriminant(other)),
+                    other => panic!("a kind of i this doesn't know, in an impl: {other:?}", other = std::mem::discriminant(other)),
                 }
             }
         }
-        visit::visit_item_impl(self, item);
+        visit::visit_item_impl(self, i);
     }
 
-    fn visit_trait_item_fn(&mut self, item: &'ast syn::TraitItemFn) {
-        self.add(&item.sig.ident);
-        visit::visit_trait_item_fn(self, item);
+    fn visit_trait_item_fn(&mut self, i: &'ast syn::TraitItemFn) {
+        self.add(&i.sig.ident);
+        visit::visit_trait_item_fn(self, i);
     }
 
-    fn visit_item_struct(&mut self, item: &'ast syn::ItemStruct) {
-        self.add(&item.ident);
-        visit::visit_item_struct(self, item);
+    fn visit_item_struct(&mut self, i: &'ast syn::ItemStruct) {
+        self.add(&i.ident);
+        visit::visit_item_struct(self, i);
     }
 
-    fn visit_item_union(&mut self, item: &'ast syn::ItemUnion) {
-        self.add(&item.ident);
-        visit::visit_item_union(self, item);
+    fn visit_item_union(&mut self, i: &'ast syn::ItemUnion) {
+        self.add(&i.ident);
+        visit::visit_item_union(self, i);
     }
 
-    fn visit_item_enum(&mut self, item: &'ast syn::ItemEnum) {
-        self.add(&item.ident);
-        visit::visit_item_enum(self, item);
+    fn visit_item_enum(&mut self, i: &'ast syn::ItemEnum) {
+        self.add(&i.ident);
+        visit::visit_item_enum(self, i);
     }
 
-    fn visit_variant(&mut self, variant: &'ast syn::Variant) {
-        self.add(&variant.ident);
-        visit::visit_variant(self, variant);
+    fn visit_variant(&mut self, i: &'ast syn::Variant) {
+        self.add(&i.ident);
+        visit::visit_variant(self, i);
     }
 
-    fn visit_item_trait(&mut self, item: &'ast syn::ItemTrait) {
-        self.add(&item.ident);
-        visit::visit_item_trait(self, item);
+    fn visit_item_trait(&mut self, i: &'ast syn::ItemTrait) {
+        self.add(&i.ident);
+        visit::visit_item_trait(self, i);
     }
 
-    fn visit_item_type(&mut self, item: &'ast syn::ItemType) {
-        self.add(&item.ident);
-        visit::visit_item_type(self, item);
+    fn visit_item_type(&mut self, i: &'ast syn::ItemType) {
+        self.add(&i.ident);
+        visit::visit_item_type(self, i);
     }
 
-    fn visit_item_const(&mut self, item: &'ast syn::ItemConst) {
-        self.add(&item.ident);
-        visit::visit_item_const(self, item);
+    fn visit_item_const(&mut self, i: &'ast syn::ItemConst) {
+        self.add(&i.ident);
+        visit::visit_item_const(self, i);
     }
 
-    fn visit_item_static(&mut self, item: &'ast syn::ItemStatic) {
-        self.add(&item.ident);
-        visit::visit_item_static(self, item);
+    fn visit_item_static(&mut self, i: &'ast syn::ItemStatic) {
+        self.add(&i.ident);
+        visit::visit_item_static(self, i);
     }
 
-    fn visit_item_mod(&mut self, item: &'ast syn::ItemMod) {
-        self.add(&item.ident);
-        visit::visit_item_mod(self, item);
+    fn visit_item_mod(&mut self, i: &'ast syn::ItemMod) {
+        self.add(&i.ident);
+        visit::visit_item_mod(self, i);
     }
 
-    fn visit_item_macro(&mut self, item: &'ast syn::ItemMacro) {
-        if let Some(name) = &item.ident {
+    fn visit_item_macro(&mut self, i: &'ast syn::ItemMacro) {
+        if let Some(name) = &i.ident {
             self.add(name);
         }
-        visit::visit_item_macro(self, item);
+        visit::visit_item_macro(self, i);
     }
 
-    fn visit_use_rename(&mut self, renamed: &'ast syn::UseRename) {
-        self.add(&renamed.rename);
+    fn visit_use_rename(&mut self, i: &'ast syn::UseRename) {
+        self.add(&i.rename);
     }
 
-    fn visit_field(&mut self, field: &'ast syn::Field) {
-        if let Some(name) = &field.ident {
+    fn visit_field(&mut self, i: &'ast syn::Field) {
+        if let Some(name) = &i.ident {
             self.add(name);
         }
-        visit::visit_field(self, field);
+        visit::visit_field(self, i);
     }
 
-    fn visit_generic_param(&mut self, parameter: &'ast syn::GenericParam) {
-        match parameter {
+    fn visit_generic_param(&mut self, i: &'ast syn::GenericParam) {
+        match i {
             syn::GenericParam::Lifetime(lifetime) => self.add(&lifetime.lifetime.ident),
             syn::GenericParam::Type(named) => self.add(&named.ident),
             syn::GenericParam::Const(value) => self.add(&value.ident),
         }
-        visit::visit_generic_param(self, parameter);
+        visit::visit_generic_param(self, i);
     }
 
-    fn visit_label(&mut self, label: &'ast syn::Label) {
-        self.add(&label.name.ident);
+    fn visit_label(&mut self, i: &'ast syn::Label) {
+        self.add(&i.name.ident);
     }
 
-    fn visit_pat_ident(&mut self, pattern: &'ast syn::PatIdent) {
-        let may_be_a_constant = pattern.by_ref.is_none() && pattern.mutability.is_none() && pattern.subpat.is_none();
-        if !may_be_a_constant || !pattern.ident.to_string().starts_with(char::is_uppercase) {
-            self.add(&pattern.ident);
+    fn visit_pat_ident(&mut self, i: &'ast syn::PatIdent) {
+        let may_be_a_constant = i.by_ref.is_none() && i.mutability.is_none() && i.subpat.is_none();
+        if !may_be_a_constant || !i.ident.to_string().starts_with(char::is_uppercase) {
+            self.add(&i.ident);
         }
-        visit::visit_pat_ident(self, pattern);
+        visit::visit_pat_ident(self, i);
     }
 }
 
