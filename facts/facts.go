@@ -435,8 +435,10 @@ func (a *funcAnalysis) visit(n ast.Node) bool {
 	case *ast.RangeStmt:
 		if n.Tok == token.ASSIGN || n.Tok == token.DEFINE && !EachPassHasItsOwnVariables(a.f.Types, n) {
 			for _, l := range []ast.Expr{n.Key, n.Value} {
-				if v := rootVar(a.f.Types, l); v != nil {
+				if v := rootVar(a.f.Types, l); v != nil && n.Tok == token.ASSIGN {
 					a.assign(v)
+				} else if v != nil {
+					a.assigned[v]++
 				}
 			}
 		}
