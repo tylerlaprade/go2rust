@@ -129,7 +129,11 @@ func (e *Emitter) readAt(place ast.Expr, root, path string, t types.Type) string
 }
 
 func (e *Emitter) writeAt(place ast.Expr, root, path, value string) string {
-	return placedAcross(e.accessPositions(place), e.writePlace(root, path, value))
+	mark := ""
+	if _, inMap := e.mapIndex(place); inMap {
+		mark = MapMark
+	}
+	return placedAcross(e.accessPositions(place), e.writePlace(root, path, value)+mark)
 }
 
 func (e *Emitter) addrAt(place ast.Expr, root, path string) string {

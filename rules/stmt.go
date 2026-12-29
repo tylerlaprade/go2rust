@@ -549,7 +549,7 @@ func (e *Emitter) update(l ast.Expr, op token.Token, rhs string, lt, rt types.Ty
 		mt := core(e.typeOf(m.X)).(*types.Map)
 		old := e.tmpName("old")
 		key, value := bare(e.convert(m.Index, mt.Key())), bare(e.applyOp(op, old, rhs, lt, rt))
-		return block(pre, placed(m.Lbrack, fmt.Sprintf("%s.update(%s, |%s| %s)", e.under(e.recvOperand(m.X), e.typeOf(m.X)), key, old, value))) + ";\n"
+		return block(pre, placed(m.Lbrack, fmt.Sprintf("%s.update(%s, |%s| %s)", e.under(e.recvOperand(m.X), e.typeOf(m.X)), key, old, value)+MapMark+typeMark(mt.Elem()))) + ";\n"
 	}
 	pre, root, path := e.target(l)
 	if len(pre) == 0 && updates(op, lt) && (root != "" || isSimple(path) || isSimple(rhs)) {

@@ -71,6 +71,12 @@ func (s *swaps) start(list []*node) ([]*node, int) {
 		return list[5].kids, 6
 	case matches(list, "gort", "::", "Slice", "::", "nil", "("):
 		return code("Vec::new()"), 6
+	case matches(list, "gort", "::", "Slice", "::", "<"):
+		return madeList(list)
+	case matches(list, "", "=", "", ".", "append", "(") && list[0].text == list[2].text:
+		return grown(list[0], list[5].kids[1].kids), 6
+	case matches(list, "set", "!", "("):
+		return put(list[2]), 3
 	case matches(list, "gort", "::", "Slice", "::"):
 		return code("Vec"), 3
 	case matches(list, "gort", "::", "Slice", "<"):
@@ -137,14 +143,17 @@ func isArrayOfZeros(block []*node) bool {
 }
 
 func zero(list []*node) ([]*node, int) {
-	end := slices.IndexFunc(list, func(n *node) bool { return n.text == ">" })
-	if end < 3 || !matches(list[end-2:], "as", "Zero", ">", "::", "zero", "(") {
+	as := slices.IndexFunc(list, func(n *node) bool { return n.text == "as" || n.text == "=" })
+	if as < 1 || !matches(list[as:], "as", "Zero", ">", "::", "zero", "(") {
 		return nil, 0
 	}
-	return zeroOf(list[1 : end-2]), end + 4
+	return zeroOf(list[1:as]), as + 6
 }
 
 func zeroOf(t []*node) []*node {
+	if matches(t, "Vec", "<") || matches(t, "gort", "::", "Slice", "<") {
+		return code("Vec::new()")
+	}
 	if len(t) == 1 {
 		switch {
 		case t[0].text == "[":
@@ -220,6 +229,14 @@ func (s *swaps) after(out, list []*node) ([]*node, int) {
 		return append(slices.Clone(before), n...), 3
 	case "get_ok":
 		return append(slices.Clone(before), code("$.get($).map_or_else(Default::default, |v| (v.clone(), true))", x, key(list[2].kids[1:]))...), 3
+	case "update":
+		if list[2].fromMap {
+			return append(slices.Clone(before), updated(x, list[2])...), 3
+		}
+	case "delete":
+		if list[2].fromMap {
+			return append(slices.Clone(before), code("$.remove($)", x, key(list[2].kids[1:]))...), 3
+		}
 	case "range":
 		if list[2].fromMap {
 			return append(slices.Clone(before), code("$.clone()", x)...), 3
@@ -264,6 +281,7 @@ func texts(list []*node) []*node {
 			list = slices.Insert(list, at, code(".as_str()")...)
 			i += 4
 		case op == "+" && list[i].joins:
+			list[i].joins = false
 			end := operandEnd(list, i+1)
 			right := list[i+1 : end]
 			left := list[chainStart(list[:i]):i]
@@ -344,7 +362,7 @@ func limit(name string) []*node {
 var (
 	written = strings.Fields(`self Self super std derive Clone Copy Default PartialEq PartialOrd String str Vec HashMap
 		bool true false i8 i16 i32 i64 isize u8 u16 u32 u64 usize f32 f64 v c i work main main_go`)
-	writtenAfterDot = strings.Fields(`len iter into_iter enumerate cloned copied clone zip chars char_indices map get unwrap_or_default map_or_else
+	writtenAfterDot = strings.Fields(`len push extend insert remove iter into_iter enumerate cloned copied clone zip chars char_indices map get unwrap_or_default map_or_else
 		wrapping_div wrapping_rem wrapping_neg contains starts_with ends_with trim to_string as_str sqrt abs floor ceil trunc
 		into name stack_size spawn unwrap join is_err`)
 	writtenAfterColons = strings.Fields(`collections consts f64 PI E MAX MIN String Vec HashMap array from_fn from new len default thread Builder process exit`)

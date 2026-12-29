@@ -245,7 +245,7 @@ func (j *judge) statement(n ast.Node) {
 		if n.Tok == token.ASSIGN {
 			j.no(n, "a loop sets a variable from outside")
 		}
-		if id, ok := ast.Unparen(n.X).(*ast.Ident); ok && !is(j.TypesInfo.TypeOf(id), types.IsInteger) && j.assigns(n.Body, j.TypesInfo.ObjectOf(id)) {
+		if id, ok := ast.Unparen(n.X).(*ast.Ident); ok && !is(j.TypesInfo.TypeOf(id), types.IsInteger) && (j.assigns(n.Body, j.TypesInfo.ObjectOf(id)) || j.many(j.TypesInfo.TypeOf(id)) && j.changesWhatItReads(n, j.TypesInfo.ObjectOf(id))) {
 			j.no(n, "a loop changes what it goes through")
 		}
 		switch ast.Unparen(n.X).(type) {
@@ -310,6 +310,7 @@ func (j *judge) readsInside(place ast.Expr) bool {
 }
 
 func (j *judge) changed(e ast.Expr) {
+	whole := e
 	for {
 		switch x := e.(type) {
 		case *ast.Ident:
@@ -320,7 +321,8 @@ func (j *judge) changed(e ast.Expr) {
 			e = x.X
 		case *ast.IndexExpr:
 			if j.many(j.TypesInfo.TypeOf(x.X)) {
-				j.no(e, "a list or map is changed")
+				j.element(whole, x)
+				return
 			}
 			e = x.X
 		default:
@@ -430,11 +432,11 @@ func (j *judge) oneOwner(e ast.Expr) bool {
 	case *ast.RangeStmt:
 		return p.X == e
 	case *ast.CallExpr:
-		return j.isBuiltin(p.Fun) && !literal
+		return j.builtin(p) != "" && p.Args[0] == e && !literal
 	case *ast.AssignStmt:
-		return p.Tok == token.DEFINE && (literal || slices.Contains(p.Lhs, e) && j.madeHere(p.Lhs, p.Rhs, e))
+		return j.grows(p) && p.Lhs[0] == e || p.Tok == token.DEFINE && (literal || slices.Contains(p.Lhs, e) && j.madeHere(p.Lhs, p.Rhs, e))
 	case *ast.ValueSpec:
-		return literal || j.madeHere(identsOf(p.Names), p.Values, e)
+		return literal || p.Values == nil && !j.isMap(e) || j.madeHere(identsOf(p.Names), p.Values, e)
 	}
 	return false
 }
@@ -453,17 +455,9 @@ func (j *judge) madeHere(names, values []ast.Expr, name ast.Expr) bool {
 		return false
 	}
 	_, literal := values[at].(*ast.CompositeLit)
-	return literal && j.TypesInfo.Defs[name.(*ast.Ident)] != nil
+	return (literal || j.builtin(values[at]) == "make") && j.TypesInfo.Defs[name.(*ast.Ident)] != nil
 }
 
-func (j *judge) isBuiltin(f ast.Expr) bool {
-	id, ok := ast.Unparen(f).(*ast.Ident)
-	if !ok {
-		return false
-	}
-	_, ok = j.TypesInfo.Uses[id].(*types.Builtin)
-	return ok
-}
 func (j *judge) isFunction(e ast.Expr) bool {
 	switch p := j.parents[e].(type) {
 	case *ast.CallExpr:
@@ -483,7 +477,7 @@ func (j *judge) name(id *ast.Ident) {
 	}
 	switch o := o.(type) {
 	case *types.Builtin:
-		if o.Name() != "len" {
+		if !slices.Contains([]string{"len", "append", "delete", "make"}, o.Name()) {
 			j.no(id, "it uses "+o.Name())
 		}
 		return
@@ -502,6 +496,10 @@ func (j *judge) call(c *ast.CallExpr) {
 		if is(fun.Type, types.IsString) != is(from, types.IsString) || is(fun.Type, types.IsInteger) && is(from, types.IsFloat) || !is(fun.Type, types.IsString|types.IsInteger|types.IsFloat|types.IsBoolean) {
 			j.no(c, "no rule covers this conversion")
 		}
+		return
+	}
+	if name := j.builtin(c); name != "" {
+		j.manages(c, name)
 		return
 	}
 	if s, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr); ok {
