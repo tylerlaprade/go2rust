@@ -262,7 +262,8 @@ The body of a range over a function is a closure, so it cannot leave the code ar
 
 - A local, parameter or package name → its Rust name, read per 1.2.
 - `nil` → `nil()` where the Rust around it has its type: a store, a declaration (`var x []T` too), a result, a value sent, an argument of a function that isn't generic, a field of a struct that isn't. Elsewhere, as in a slice's elements, `<T as Zero>::zero()`.
-- Basic literals → Rust literals of the type `go/types` gives: `1i64`, `2.5f64`, `'x' as i32`, `GoString::from("…")`.
+- Basic literals → Rust literals of the type `go/types` gives: `1i64`, `2.5f64`, `GoString::lit("…")`.
+- A character → a character of its type: `b'x'` as a byte, `'x' as i32` as a rune, in parentheses only before `<` and where a method or a cast follows. A constant declared as one, `const Dot = '.'`, and a conversion of one, `byte('x')`, are written the same way. A character that can't be seen, or that joins the one before it, is an escape.
 - A constant expression → its value from `go/types`, or the named constant it names.
 
 ### 4.2 Composite literals
