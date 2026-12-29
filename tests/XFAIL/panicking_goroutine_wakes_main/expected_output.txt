@@ -1,3 +1,2 @@
 main returns
-deferred call finished
-panic: worker failed
+panic: worker failed, deferred call finished: true

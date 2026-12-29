@@ -9,19 +9,26 @@ import (
 	"sync"
 )
 
+type failure struct{ finished bool }
+
+func (f *failure) Error() string {
+	return fmt.Sprint("worker failed, deferred call finished: ", f.finished)
+}
+
 func main() {
 	runtime.GOMAXPROCS(1)
 	var wg sync.WaitGroup
 	wg.Add(1)
 	go func() {
+		worker := &failure{}
 		defer func() {
 			wg.Done()
 			for range 200 {
 				runtime.Gosched()
 			}
-			fmt.Println("deferred call finished")
+			worker.finished = true
 		}()
-		panic("worker failed")
+		panic(worker)
 	}()
 	wg.Wait()
 	fmt.Println("main returns")

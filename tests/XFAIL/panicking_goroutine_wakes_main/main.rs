@@ -6,6 +6,8 @@ macro_rules! vec {
 }
 use std::any::Any;
 use std::cell::{RefCell};
+use std::error::Error as StdError;
+use std::fmt::{Display, Formatter};
 use std::sync::{Arc};
 use std::thread;
 
@@ -1111,6 +1113,46 @@ pub mod runtime {
 }
 
 
+#[derive(Debug, Clone)]
+pub struct failure {
+    pub finished: Arc<GoCell<Option<bool>>>,
+}
+
+impl failure {
+    pub fn __go_value_clone(&self) -> Self {
+        let __go_clone_0_0 = { let __guard = self.finished.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
+        Self {
+            finished: __go_clone_0_0,
+        }
+    }
+}
+
+
+impl Default for failure {
+    fn default() -> Self {
+        let __go_default_0_0 = Arc::new(GoCell::new(Some(false)));
+        Self {
+            finished: __go_default_0_0,
+        }
+    }
+}
+
+impl std::fmt::Display for failure {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "{}", (*self.error().lock().unwrap().as_ref().unwrap()))
+    }
+}
+
+
+impl failure {
+    pub fn error(&self) -> Arc<GoCell<Option<String>>> {
+        Arc::new(GoCell::new(Some(format!("{}{}", format!("{}", "worker failed, deferred call finished: ".to_string()), format!("{}", (*self.finished.lock().unwrap().as_ref().unwrap()))))))
+    }
+}
+
+impl StdError for failure {}
+
+
 fn main() {
     go_install_panic_exit();
     runtime::g_o_m_a_x_p_r_o_c_s(1);
@@ -1121,16 +1163,17 @@ fn main() {
         let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
         let __go_previous_panic_hook = go_silence_panic_hook();
 let __go_panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-let wg_defer_captured = wg_thread.clone(); __defer_stack.push(Box::new(move || {
+let mut worker = Arc::new(GoCell::new(Some(failure { finished: Arc::new(GoCell::new(Some(false))) })));;
+        let wg_defer_captured = wg_thread.clone(); let worker_defer_captured = worker.clone(); __defer_stack.push(Box::new(move || {
         { let __f_holder = Arc::new(GoCell::new(Some(Arc::new(move || {
         wg_defer_captured.done();
         for _ in 0..((200) as i64) {
         runtime::gosched();
     }
-        println!("{}", format!("{}", "deferred call finished".to_string()));
+        { let new_val = true; *(*worker_defer_captured.lock().unwrap().as_ref().unwrap()).finished.lock().unwrap() = Some(new_val); };
     }) as Arc<dyn Fn() -> () + Send + Sync>))); let __f: Arc<dyn Fn() -> () + Send + Sync> = __f_holder.lock().unwrap().as_ref().unwrap().clone(); (__f)() };
     }));;
-        std::panic::panic_any(Box::new("worker failed".to_string()) as Box<dyn Any + Send + Sync>);;
+        std::panic::panic_any(Box::new(worker.clone()) as Box<dyn Any + Send + Sync>);;
         while let Some(f) = __defer_stack.pop() {
             f();
         }
