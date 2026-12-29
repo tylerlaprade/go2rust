@@ -91,6 +91,12 @@ impl GoString {
     }
 
     /// `s[lo:hi]`, sharing the bytes.
+    #[inline]
+    pub fn part(&self, ends: impl crate::slice::Ends) -> GoString {
+        let (lo, hi) = ends.ends();
+        self.substr(lo, hi)
+    }
+
     pub fn substr(&self, lo: impl Bound, hi: impl Bound) -> GoString {
         let len = self.len as isize;
         let (lo, hi, _) = crate::slice::slice_bounds(lo.at(), hi.at(), None, crate::slice::unsigned(lo, hi, None), len, len, true);

@@ -6,7 +6,7 @@ use go_fmt as fmt;
 use go_strconv as strconv;
 use go_strings as strings;
 use go_time as time;
-use gort::prelude::*;
+use gort::{prelude::*, Slice};
 
 #[derive(Clone, Copy)]
 #[repr(C)]
@@ -16,7 +16,7 @@ pub struct Settings {
     pub Port: isize,
     pub Debug: bool,
     pub Timeout: time::Duration,
-    pub Tags: gort::Slice<GoString>,
+    pub Tags: Slice<GoString>,
 }
 
 #[derive(Clone, Copy)]
@@ -28,14 +28,14 @@ pub struct LineError {
 
 impl LineError {
     pub fn Error(self) -> GoString {
-        return GoString::lit("line ")
+        GoString::lit("line ")
             + strconv::Itoa(self.Line)
             + GoString::lit(": ")
-            + error::Error(&self.Err);
+            + error::Error(&self.Err)
     }
 
     pub fn Unwrap(self) -> error {
-        return self.Err;
+        self.Err
     }
 }
 
@@ -95,7 +95,6 @@ pub fn parse(text: GoString) -> (Settings, error) {
             }
         }
         err.store(nil());
-        return;
     });
     (settings.load(), err.load())
 }
@@ -129,7 +128,7 @@ impl Settings {
         } else {
             err = fmt::Errorf(GoString::lit("unknown setting %q"), args![key]);
         }
-        return err;
+        err
     }
 }
 
@@ -138,7 +137,7 @@ pub fn mustParse(text: GoString) -> Settings {
     if !err.is_nil() {
         go_panic(err.to_any());
     }
-    return settings;
+    settings
 }
 
 pub fn r#try(text: GoString) {

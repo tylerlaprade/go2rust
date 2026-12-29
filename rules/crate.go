@@ -11,7 +11,7 @@ import (
 
 const LintHeader = "#![allow(arithmetic_overflow, clippy::all, dead_code, nonstandard_style, unconditional_panic, unreachable_code, unused_braces, unused_imports, unused_mut, unused_parens, unused_variables)]\n\n"
 
-const crateHeader = fileHeader + LintHeader + "use gort::prelude::*;\n"
+const crateHeader = fileHeader + LintHeader
 
 // CrateRoot writes the root of a package's crate: its file modules and
 // the package initializer (imports first, then variables in Go's order,
@@ -20,7 +20,6 @@ const crateHeader = fileHeader + LintHeader + "use gort::prelude::*;\n"
 func (e *Emitter) CrateRoot(mods []string, filePaths map[string]string, tables string, inits []*types.Initializer, imports []string, startPackages string, runtimeAdapter, runtimeHook string, shapes []types.Type, shapesOf map[string]string) string {
 	e.tmp = 0
 	var b strings.Builder
-	b.WriteString(crateHeader)
 	// The imported packages by name, for the declarations below.
 	named := map[string]bool{}
 	var uses []string
@@ -87,7 +86,7 @@ func (e *Emitter) CrateRoot(mods []string, filePaths map[string]string, tables s
 		b.WriteString("        runtime_hook::install();\n")
 	}
 	b.WriteString("    });\n}\n")
-	return b.String()
+	return crateHeader + e.prelude(b.String()) + b.String()
 }
 
 const StartPackagesFile = "start_packages.rs"

@@ -1,7 +1,7 @@
 // Translated from Go by go2rust.
 
 use super::*;
-use gort::prelude::*;
+use gort::{prelude::*, Slice};
 
 go_metadata! {
     struct Settings("main.Settings", "main", 64, plain) {
@@ -9,7 +9,7 @@ go_metadata! {
         exported Port: isize,
         exported Debug: bool,
         exported Timeout: time::Duration,
-        exported Tags: gort::Slice<GoString>,
+        exported Tags: Slice<GoString>,
     }
     pointer set(a0_: GoString, a1_: GoString) -> error = "main.set(string, string) error";
 }

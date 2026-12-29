@@ -1,6 +1,7 @@
 #![allow(unused_imports)]
 use super::{CheckMethods, RuntimeMethods};
 use crate as gort;
+use crate::{Func, Map, Slice};
 
 mod runtime {
     use super::*;
@@ -12,7 +13,7 @@ mod runtime {
     use crate::prelude::*;
 
     crate::go_metadata!(methods BlockProfileRecord ("runtime")
-        pointer Stack() -> gort::Slice<gort::Uintptr> = "Stack() []uintptr" => { |p_| StackRecord::Stack(addr!(p_.StackRecord)) };
+        pointer Stack() -> Slice<gort::Uintptr> = "Stack() []uintptr" => { |p_| StackRecord::Stack(addr!(p_.StackRecord)) };
     );
 
     crate::go_metadata!(methods Cleanup ("runtime")
@@ -35,7 +36,7 @@ mod runtime {
     crate::go_metadata!(methods MemProfileRecord ("runtime")
         pointer InUseBytes() -> i64 = "InUseBytes() int64";
         pointer InUseObjects() -> i64 = "InUseObjects() int64";
-        pointer Stack() -> gort::Slice<gort::Uintptr> = "Stack() []uintptr";
+        pointer Stack() -> Slice<gort::Uintptr> = "Stack() []uintptr";
     );
 
     crate::go_metadata!(methods MemStats ("runtime")
@@ -52,7 +53,7 @@ mod runtime {
     );
 
     crate::go_metadata!(methods StackRecord ("runtime")
-        pointer Stack() -> gort::Slice<gort::Uintptr> = "Stack() []uintptr";
+        pointer Stack() -> Slice<gort::Uintptr> = "Stack() []uintptr";
     );
 
     crate::go_metadata!(methods TypeAssertionError ("runtime")

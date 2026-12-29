@@ -683,7 +683,7 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	}
 	if tables != "" {
 		rusts = append(rusts, rules.TypeTablesFile)
-		c.files[rules.TypeTablesFile] = rustFile{text: rules.TypeTables(tables)}
+		c.files[rules.TypeTablesFile] = rustFile{text: e.TypeTables(tables)}
 	}
 	if startPackages != "" {
 		rusts = append(rusts, rules.StartPackagesFile)

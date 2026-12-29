@@ -17,7 +17,7 @@
 use go_fmt as fmt;
 use go_strconv as strconv;
 use go_strings as strings;
-use gort::prelude::*;
+use gort::{prelude::*, Func, Map, Slice};
 
 mod main_go;
 pub use main_go::*;
@@ -27,13 +27,13 @@ pub mod __types_go;
 // The package's unnamed types, which reflect finds by their strings
 // (gort::abi::typelinks).
 gort::type_links![
+    Func<dyn Fn() -> GoString + Send + Sync>,
+    Func<dyn Fn(Map<GoString, f64>) -> f64 + Send + Sync>,
+    Map<GoString, isize>,
     Ptr<Binary>,
     Ptr<Parser>,
     Ptr<SyntaxError>,
-    gort::Func<dyn Fn() -> GoString + Send + Sync>,
-    gort::Func<dyn Fn(gort::Map<GoString, f64>) -> f64 + Send + Sync>,
-    gort::Map<GoString, isize>,
-    gort::Slice<GoString>,
+    Slice<GoString>,
 ];
 
 /// The package initializer: the imported packages', then the

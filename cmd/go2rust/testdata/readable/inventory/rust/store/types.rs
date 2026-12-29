@@ -1,7 +1,7 @@
 // Translated from Go by go2rust.
 
 use super::*;
-use gort::prelude::*;
+use gort::{prelude::*, Func, Map, Slice};
 
 go_metadata! {
     newtype Kind("store.Kind", "example.com/inventory/store", 8, comparable, Int)
@@ -37,16 +37,16 @@ go_metadata! {
 
 go_metadata! {
     struct Store("store.Store", "example.com/inventory/store", 16, plain) {
-        private lines: gort::Map<GoString, Ptr<Line>>,
+        private lines: Map<GoString, Ptr<Line>>,
         private lowAt: isize,
     }
     pointer Add(a0_: Item, a1_: isize) -> () = "Add(example.com/inventory/store.Item, int)";
-    pointer Lines() -> gort::Slice<Line> = "Lines() []example.com/inventory/store.Line";
-    pointer Low() -> gort::Slice<GoString> = "Low() []string";
+    pointer Lines() -> Slice<Line> = "Lines() []example.com/inventory/store.Line";
+    pointer Low() -> Slice<GoString> = "Low() []string";
     pointer Remove(a0_: GoString, a1_: isize) -> error = "Remove(string, int) error";
 }
 
 go_metadata! {
     newtype Option("store.Option", "example.com/inventory/store", 8, plain, Func)
-    gort::Func<dyn Fn(Ptr<Store>) + Send + Sync> => gort::Parts::func::<gort::Func<dyn Fn(Ptr<Store>) + Send + Sync>>();
+    Func<dyn Fn(Ptr<Store>) + Send + Sync> => gort::Parts::func::<Func<dyn Fn(Ptr<Store>) + Send + Sync>>();
 }

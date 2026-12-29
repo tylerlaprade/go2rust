@@ -289,20 +289,17 @@ use go_fmt as fmt;
 use gort::prelude::*;
 
 pub fn GetGreeting() -> GoString {
-    return GoString::lit("Hello, World!");
+    GoString::lit("Hello, World!")
 }
 
 pub fn GetYear() -> isize {
-    return 2024isize;
+    2024
 }
 
 pub fn main_go() {
-    fmt::Println(Variadic(gort::Slice::from(vec![Iface::new(GetGreeting())])));
+    fmt::Println(args![GetGreeting()]);
     go_print(
-        &[&{
-            let t1 = GetYear();
-            t1
-        } as &dyn gort::Printable] as &[&dyn gort::Printable],
+        &[&GetYear() as &dyn gort::Printable] as &[&dyn gort::Printable],
         true,
     );
 }

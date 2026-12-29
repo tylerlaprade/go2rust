@@ -4,7 +4,7 @@ use super::*;
 use go_fmt as fmt;
 use go_math as math;
 use go_sort as sort;
-use gort::prelude::*;
+use gort::{prelude::*, Slice};
 
 #[repr(transparent)]
 pub struct Shape(pub NonEmpty);
@@ -55,15 +55,15 @@ pub struct Circle {
 
 impl Circle {
     pub fn Area(self) -> f64 {
-        return math::Pi * self.Radius * self.Radius;
+        math::Pi * self.Radius * self.Radius
     }
 
     pub fn Perimeter(self) -> f64 {
-        return 6.283185307179586 * self.Radius;
+        6.283185307179586 * self.Radius
     }
 
     pub fn String(self) -> GoString {
-        return fmt::Sprintf(GoString::lit("circle of radius %g"), args![self.Radius]);
+        fmt::Sprintf(GoString::lit("circle of radius %g"), args![self.Radius])
     }
 }
 
@@ -76,19 +76,19 @@ pub struct Rectangle {
 
 impl Rectangle {
     pub fn Width(self) -> f64 {
-        return self.Max.X - self.Min.X;
+        self.Max.X - self.Min.X
     }
 
     pub fn Height(self) -> f64 {
-        return self.Max.Y - self.Min.Y;
+        self.Max.Y - self.Min.Y
     }
 
     pub fn Area(self) -> f64 {
-        return Rectangle::Width(self) * Rectangle::Height(self);
+        Rectangle::Width(self) * Rectangle::Height(self)
     }
 
     pub fn Perimeter(self) -> f64 {
-        return 2.0 * (Rectangle::Width(self) + Rectangle::Height(self));
+        2.0 * (Rectangle::Width(self) + Rectangle::Height(self))
     }
 }
 
@@ -100,18 +100,18 @@ pub struct Square {
 }
 
 pub fn NewSquare(label: GoString, side: f64) -> Ptr<Square> {
-    return Ptr::new(Square {
+    Ptr::new(Square {
         Rectangle: Rectangle {
             Max: Point { X: side, Y: side },
             ..Zero::zero()
         },
         Label: label,
-    });
+    })
 }
 
 impl Square {
     pub fn String(s: Ptr<Square>) -> GoString {
-        return GoString::lit("square ") + get!(s.Label);
+        GoString::lit("square ") + get!(s.Label)
     }
 
     pub fn Scale(s: Ptr<Square>, factor: f64) {
@@ -124,22 +124,22 @@ pub fn describe(shape: Shape) -> GoString {
     let x1 = shape;
     if x1.is_nil() {
         let s: Shape = x1;
-        return GoString::lit("nothing");
+        GoString::lit("nothing")
     } else if x1.is::<Circle>() {
         let s: Circle = x1.assert::<Circle>();
-        return fmt::Sprintf(GoString::lit("round, center %v"), args![s.Center]);
+        fmt::Sprintf(GoString::lit("round, center %v"), args![s.Center])
     } else if x1.is::<Ptr<Square>>() {
         let s: Ptr<Square> = x1.assert::<Ptr<Square>>();
-        return fmt::Sprintf(
+        fmt::Sprintf(
             GoString::lit("%s, side %.1f"),
             args![s, Rectangle::Width(get!(s.Rectangle))],
-        );
+        )
     } else if x1.implements(<Named as GoType>::go_type()) {
         let s: Named = x1.to_any().to::<Named>();
-        return GoString::lit("named ") + Named::String(&s);
+        GoString::lit("named ") + Named::String(&s)
     } else {
         let s: Shape = x1;
-        return fmt::Sprintf(GoString::lit("%T"), variadic![s.to_any()]);
+        fmt::Sprintf(GoString::lit("%T"), variadic![s.to_any()])
     }
 }
 
@@ -154,12 +154,12 @@ pub fn largest(Variadic(shapes): Variadic<Shape>) -> (Shape, f64) {
             }
         }
     }
-    return (best, area);
+    (best, area)
 }
 
 pub fn main_go() {
     let square: Ptr<Square> = NewSquare(GoString::lit("B"), 2.0);
-    let shapes: gort::Slice<Shape> = gort::Slice::from(vec![
+    let shapes: Slice<Shape> = Slice::from(vec![
         Iface::new(Circle {
             Center: Point { X: 1.0, Y: 1.0 },
             Radius: 1.5,
@@ -176,7 +176,7 @@ pub fn main_go() {
     sort::Slice(
         Iface::new(shapes),
         gort::func!(move |i: isize, j: isize| -> bool {
-            return Shape::Area(&get!(shapes[i])) < Shape::Area(&get!(shapes[j]));
+            Shape::Area(&get!(shapes[i])) < Shape::Area(&get!(shapes[j]))
         }),
     );
     for (_, s) in shapes.range() {

@@ -1,0 +1,26 @@
+usage: named [flags]
+
+	-v	say "more"
+	-q	say r"less"# and \n is two characters
+79 30 1
+[2 4 6] a constant
+[A B]
+step 2
+step 4
+step 5
+step 10
+step 11
+step 11
+{map[x:[1 2]]} 1 {map[s:[2]]} 3
+3
+one true
+ negative: -1
+small <nil>
+large <nil>
+int 1 empty text other
+3 3
+-1
+7
+[1 2] [2 3] [1 2 3] [2] [0 1 2] [2 3] é llo
+[2 3] éllo
+runtime error: slice bounds out of range [2:1] runtime error: slice bounds out of range [-1:] runtime error: slice bounds out of range [:9] with capacity 3

@@ -155,9 +155,9 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 	case "unsafe.StringData":
 		return fmt.Sprintf("%s.data()", arg(0))
 	case "unsafe.Slice":
-		return fmt.Sprintf("gort::Slice::from_raw_ptr(%s, %s)", e.builtinArg(x, 0), e.asInt(arg(1), x.Args[1]))
+		return fmt.Sprintf("%s::from_raw_ptr(%s, %s)", e.runtimeType("Slice"), e.builtinArg(x, 0), e.asInt(arg(1), x.Args[1]))
 	case "unsafe.SliceData":
-		return fmt.Sprintf("gort::Slice::data(&%s)", argU(0))
+		return fmt.Sprintf("%s::data(&%s)", e.runtimeType("Slice"), argU(0))
 	case "unsafe.Add":
 		return fmt.Sprintf("%s.add(%s)", arg(0), e.asInt(arg(1), x.Args[1]))
 	}
@@ -216,12 +216,12 @@ func (e *Emitter) makeBuiltin(x *ast.CallExpr, t types.Type) string {
 	case *types.Slice:
 		if len(x.Args) < 3 {
 			// The length, evaluated once, is the capacity too.
-			v = fmt.Sprintf("gort::Slice::<%s>::make_len(%s)", e.rustType(u.Elem()), n(1))
+			v = fmt.Sprintf("%s::<%s>::make_len(%s)", e.runtimeType("Slice"), e.rustType(u.Elem()), n(1))
 			break
 		}
-		v = fmt.Sprintf("gort::Slice::<%s>::make(%s, %s)", e.rustType(u.Elem()), n(1), n(2))
+		v = fmt.Sprintf("%s::<%s>::make(%s, %s)", e.runtimeType("Slice"), e.rustType(u.Elem()), n(1), n(2))
 	case *types.Map:
-		v = fmt.Sprintf("gort::Map::<%s, %s>::new()", e.rustType(u.Key()), e.rustType(u.Elem()))
+		v = fmt.Sprintf("%s::<%s, %s>::new()", e.runtimeType("Map"), e.rustType(u.Key()), e.rustType(u.Elem()))
 		if hint := n(1); hint != "" && !isSimple(hint) && e.facts.Types.Types[x.Args[1]].Value == nil {
 			// The size hint is evaluated, and a map grows as it needs.
 			v = fmt.Sprintf("{ let _ = %s; %s }", hint, v)
@@ -266,9 +266,9 @@ func (e *Emitter) composite(x *ast.CompositeLit, t types.Type) string {
 	case *types.Slice:
 		pre, elems := e.elements(x, u.Elem(), -1)
 		if len(x.Elts) == 0 {
-			return e.wrap(fmt.Sprintf("gort::Slice::<%s>::make(0, 0)", e.rustType(u.Elem())), t)
+			return e.wrap(fmt.Sprintf("%s::<%s>::make(0, 0)", e.runtimeType("Slice"), e.rustType(u.Elem())), t)
 		}
-		return block(pre, e.wrap("gort::Slice::from(vec!["+listed(x, elems)+"])", t))
+		return block(pre, e.wrap(e.runtimeType("Slice")+"::from(vec!["+listed(x, elems)+"])", t))
 	case *types.Array:
 		if u.Len() == 0 {
 			// Nothing in it tells Rust its element type.
@@ -291,9 +291,9 @@ func (e *Emitter) composite(x *ast.CompositeLit, t types.Type) string {
 			kvs = append(kvs, listItem(el, entry))
 		}
 		if len(kvs) == 0 {
-			return e.wrap(fmt.Sprintf("gort::Map::<%s, %s>::new()", e.rustType(u.Key()), e.rustType(u.Elem())), t)
+			return e.wrap(fmt.Sprintf("%s::<%s, %s>::new()", e.runtimeType("Map"), e.rustType(u.Key()), e.rustType(u.Elem())), t)
 		}
-		return e.wrap("gort::Map::from(vec!["+listed(x, kvs)+"])", t)
+		return e.wrap(e.runtimeType("Map")+"::from(vec!["+listed(x, kvs)+"])", t)
 	}
 	return unsupported("composite literal", x)
 }
@@ -420,6 +420,15 @@ func listed(x *ast.CompositeLit, items []string) string {
 	return "\n" + strings.Join(items, "") + commentMark(x.Rbrace)
 }
 
+// fieldValue sets a field in a struct literal, by the field's name alone
+// when the value is a variable with that name.
+func fieldValue(st *types.Struct, i int, v string) string {
+	if name := fieldIdent(st, i); v != name {
+		return name + ": " + v
+	}
+	return v
+}
+
 // fieldElement is the value of a field of a struct literal of type t. The
 // literal's Rust names a generic struct without its type arguments.
 func (e *Emitter) fieldElement(x ast.Expr, t, field types.Type) string {
@@ -524,7 +533,7 @@ func (e *Emitter) structLit(x *ast.CompositeLit, t types.Type, st *types.Struct)
 			name := kv.Key.(*ast.Ident).Name
 			for j := 0; j < st.NumFields(); j++ {
 				if st.Field(j).Name() == name {
-					fields = append(fields, listItem(el, fieldIdent(st, j)+": "+e.fieldElement(kv.Value, t, st.Field(j).Type())))
+					fields = append(fields, listItem(el, fieldValue(st, j, e.fieldElement(kv.Value, t, st.Field(j).Type()))))
 				}
 			}
 			continue
@@ -540,7 +549,7 @@ func (e *Emitter) structLit(x *ast.CompositeLit, t types.Type, st *types.Struct)
 			fields = append(fields, listItem(el, fieldIdent(st, i)+": "+v))
 			continue
 		}
-		fields = append(fields, listItem(el, fieldIdent(st, i)+": "+e.fieldElement(el, t, ft)))
+		fields = append(fields, listItem(el, fieldValue(st, i, e.fieldElement(el, t, ft))))
 	}
 	name := e.rustType(t)
 	if name == "()" {

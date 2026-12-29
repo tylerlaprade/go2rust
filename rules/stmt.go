@@ -621,25 +621,105 @@ func (e *Emitter) incDec(s *ast.IncDecStmt) string {
 // ---- return (3.11).
 
 func (e *Emitter) returnStmt(s *ast.ReturnStmt) string {
-	fn := e.fn
-	if _, ok := fn.Node.(*ast.RangeStmt); ok {
+	if e.inRangeBody() {
 		return e.rangeReturn(s)
 	}
+	pre, value := e.returned(s)
+	switch {
+	case value == "" && e.endsFunction(s):
+		return pre
+	case value == "":
+		return pre + "return;\n"
+	case e.endsFunction(s):
+		return pre + value + "\n"
+	}
+	return pre + "return " + value + ";\n"
+}
+
+// inRangeBody reports the body of a range over a function, whose returns
+// leave the function around it.
+func (e *Emitter) inRangeBody() bool {
+	_, ok := e.fn.Node.(*ast.RangeStmt)
+	return ok
+}
+
+// endsFunction reports a return that the function's value ends with, which
+// Rust writes without the word.
+func (e *Emitter) endsFunction(s *ast.ReturnStmt) bool {
+	if e.fn.Sig.Results().Len() == 0 || !e.endsInReturn(e.fn) {
+		return false
+	}
+	last := ast.Stmt(e.fnBody().(*ast.BlockStmt))
+	for {
+		switch at := last.(type) {
+		case *ast.ReturnStmt:
+			return at == s
+		case *ast.BlockStmt:
+			if slices.ContainsFunc(at.List, declaresLocalType) {
+				return false
+			}
+			last = lastStmt(at.List)
+		case *ast.IfStmt:
+			last = at.Else
+			if within(s, at.Body) {
+				last = at.Body
+			}
+		case *ast.SwitchStmt:
+			if slices.ContainsFunc(at.Body.List, func(c ast.Stmt) bool { return FallsThrough(c.(*ast.CaseClause).Body) }) {
+				return false
+			}
+			last = lastOfClause(s, at.Body)
+		case *ast.TypeSwitchStmt:
+			last = lastOfClause(s, at.Body)
+		case *ast.SelectStmt:
+			last = lastOfClause(s, at.Body)
+		default:
+			return false
+		}
+	}
+}
+
+// declaresLocalType reports a local type, whose tables follow its block's last
+// statement.
+func declaresLocalType(s ast.Stmt) bool {
+	d, ok := s.(*ast.DeclStmt)
+	return ok && d.Decl.(*ast.GenDecl).Tok == token.TYPE
+}
+
+func lastOfClause(s ast.Stmt, body *ast.BlockStmt) ast.Stmt {
+	for _, c := range body.List {
+		if !within(s, c) {
+			continue
+		}
+		switch c := c.(type) {
+		case *ast.CaseClause:
+			return &ast.BlockStmt{List: c.Body}
+		case *ast.CommClause:
+			return &ast.BlockStmt{List: c.Body}
+		}
+	}
+	return nil
+}
+
+// returned is what a return does before it leaves, and the value it leaves
+// with.
+func (e *Emitter) returned(s *ast.ReturnStmt) (pre, value string) {
+	fn := e.fn
 	results := fn.Sig.Results()
 	if fn.HasDefer {
 		// Results are variables; return assigns them and leaves the
 		// defer scope, which then runs the deferred calls.
 		vars := e.resultVars(fn)
-		return e.resultValues(s, results, vars) + "return;\n"
+		return e.resultValues(s, results, vars), ""
 	}
 	if len(s.Results) == 0 {
 		if fn.Results != nil {
-			return "return " + e.namedResultsValue(fn) + ";\n"
+			return "", e.namedResultsValue(fn)
 		}
-		return "return;\n"
+		return "", ""
 	}
 	if e.hasSharedResult(fn) {
-		return e.resultValues(s, results, e.resultVars(fn)) + "return " + e.namedResultsValue(fn) + ";\n"
+		return e.resultValues(s, results, e.resultVars(fn)), e.namedResultsValue(fn)
 	}
 	if len(s.Results) == 1 && results.Len() > 1 {
 		// return f(): each of f's results converted to the result type
@@ -650,7 +730,7 @@ func (e *Emitter) returnStmt(s *ast.ReturnStmt) string {
 			same = same && types.Identical(tup.At(i).Type(), results.At(i).Type())
 		}
 		if same {
-			return "return " + e.expr(s.Results[0]) + ";\n"
+			return "", e.expr(s.Results[0])
 		}
 		tmps := make([]string, tup.Len())
 		vals := make([]string, tup.Len())
@@ -658,16 +738,16 @@ func (e *Emitter) returnStmt(s *ast.ReturnStmt) string {
 			tmps[i] = e.fresh("r")
 			vals[i] = e.convertValue(tmps[i], tup.At(i).Type(), results.At(i).Type())
 		}
-		return fmt.Sprintf("let (%s) = %s;\nreturn (%s);\n", strings.Join(tmps, ", "), e.expr(s.Results[0]), strings.Join(vals, ", "))
+		return fmt.Sprintf("let (%s) = %s;\n", strings.Join(tmps, ", "), e.expr(s.Results[0])), "(" + strings.Join(vals, ", ") + ")"
 	}
 	var vals []string
 	for i, r := range s.Results {
 		vals = append(vals, bare(e.given(r, results.At(i).Type())))
 	}
 	if len(vals) == 1 {
-		return "return " + vals[0] + ";\n"
+		return "", vals[0]
 	}
-	return "return (" + strings.Join(vals, ", ") + ");\n"
+	return "", "(" + strings.Join(vals, ", ") + ")"
 }
 
 func (e *Emitter) hasSharedResult(fn *facts.Func) bool {

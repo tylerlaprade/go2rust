@@ -207,7 +207,7 @@ func tparamName(tp *types.TypeParam) string {
 			name += "·"
 		}
 	}
-	return ident(name)
+	return localTypeIdent(name)
 }
 
 // typeParams writes a generic parameter list with each constraint's
@@ -405,12 +405,16 @@ func leaves(s ast.Stmt) bool {
 }
 
 func listLeaves(list []ast.Stmt) bool {
-	for i := len(list) - 1; i >= 0; i-- {
-		if _, empty := list[i].(*ast.EmptyStmt); !empty {
-			return leaves(list[i])
+	return leaves(lastStmt(list))
+}
+
+func lastStmt(list []ast.Stmt) ast.Stmt {
+	for _, s := range slices.Backward(list) {
+		if _, empty := s.(*ast.EmptyStmt); !empty {
+			return s
 		}
 	}
-	return false
+	return nil
 }
 
 func clausesLeave(body *ast.BlockStmt) bool {
@@ -439,7 +443,7 @@ func (e *Emitter) fallOffEnd(fn *facts.Func) string {
 	if fn.Sig.Results().Len() > 0 && fn.Results != nil {
 		// A named-results function may end in a bare return only; Rust
 		// still wants a value on paths it cannot prove unreachable.
-		return "return " + e.namedResultsValue(fn) + ";\n"
+		return e.namedResultsValue(fn) + "\n"
 	}
 	if fn.Sig.Results().Len() > 0 {
 		return "unreachable!(\"go2rust: missing return\")\n"
@@ -1008,7 +1012,7 @@ func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.N
 	fmt.Fprintf(&support, "go_metadata! {\n    interface %s(%s, %q, %s) {\n", e.metadataName(named), descName, pkgPath, inner)
 	ms := sortedMethods(it)
 	for _, m := range ms {
-		fmt.Fprintf(&support, "        %q => gort::Func<%s>,\n", dynamicKey(m), e.fnTraitType(m.Type().(*types.Signature)))
+		fmt.Fprintf(&support, "        %q => %s<%s>,\n", dynamicKey(m), e.runtimeType("Func"), e.fnTraitType(m.Type().(*types.Signature)))
 	}
 	support.WriteString("    }\n}\n\n")
 	if it.NumMethods() == 0 {
@@ -1259,7 +1263,7 @@ func (e *Emitter) embeddedValue(s *ast.ValueSpec, t types.Type) (string, bool) {
 		if isNewtype(u.Elem()) {
 			bytes = file(names[0]) + ".iter().map(|b| " + e.wrap("*b", u.Elem()) + ").collect::<Vec<_>>()"
 		}
-		return e.wrap("gort::Slice::from("+bytes+")", t), true
+		return e.wrap(e.runtimeType("Slice")+"::from("+bytes+")", t), true
 	case *types.Struct:
 		// embed.FS{files: &[]file{{name: …, data: …}, …}}.
 		fi := fieldIndex(u, "files")
@@ -1277,7 +1281,7 @@ func (e *Emitter) embeddedValue(s *ast.ValueSpec, t types.Type) (string, bool) {
 			elems = append(elems, fmt.Sprintf("%s { %s: %s, %s: %s, ..Zero::zero() }",
 				e.rustType(fileT), fieldIdent(fst, fieldIndex(fst, "name")), goStringLit(name), fieldIdent(fst, fieldIndex(fst, "data")), data))
 		}
-		return fmt.Sprintf("%s { %s: Ptr::new(gort::Slice::from(vec![%s])), ..Zero::zero() }", e.rustType(t), fieldIdent(u, fi), strings.Join(elems, ", ")), true
+		return fmt.Sprintf("%s { %s: Ptr::new(%s::from(vec![%s])), ..Zero::zero() }", e.rustType(t), fieldIdent(u, fi), e.runtimeType("Slice"), strings.Join(elems, ", ")), true
 	}
 	return unsupported("//go:embed into this type", s), true
 }

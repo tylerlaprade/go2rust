@@ -6,7 +6,7 @@ use go_errors as errors;
 use go_fmt as fmt;
 use go_sync as sync;
 use go_time as time;
-use gort::prelude::*;
+use gort::{prelude::*, Slice};
 
 #[derive(Clone, Copy)]
 #[repr(C)]
@@ -53,7 +53,7 @@ impl Stats {
 }
 
 pub fn halve(n: isize) -> (isize, error) {
-    if go_rem(n, 2) != 0 {
+    if n % 2 != 0 {
         return (
             0,
             fmt::Errorf(
@@ -62,7 +62,7 @@ pub fn halve(n: isize) -> (isize, error) {
             ),
         );
     }
-    return (go_div(n, 2), nil());
+    (n / 2, nil())
 }
 
 /// worker halves inputs until jobs is closed or ctx is done.
@@ -97,8 +97,8 @@ pub fn worker(
     }
 }
 
-pub fn run(inputs: gort::Slice<isize>, workers: isize) -> (gort::Slice<Result>, Ptr<Stats>) {
-    let result0_ = Ptr::<gort::Slice<Result>>::new_zero();
+pub fn run(inputs: Slice<isize>, workers: isize) -> (Slice<Result>, Ptr<Stats>) {
+    let result0_ = Ptr::<Slice<Result>>::new_zero();
     let result1_ = Ptr::<Ptr<Stats>>::new_zero();
     defer_scope(|defers| {
         let (ctx, cancel): (context::Context, context::CancelFunc) =
@@ -143,7 +143,7 @@ pub fn run(inputs: gort::Slice<isize>, workers: isize) -> (gort::Slice<Result>, 
             sync::WaitGroup::Wait(wg);
             results.close();
         });
-        let ordered: gort::Slice<Result> = gort::Slice::<Result>::make_len(inputs.len());
+        let ordered: Slice<Result> = Slice::<Result>::make_len(inputs.len());
         let ch10 = results;
         while let Some(k8) = ch10.recv_until_closed() {
             let result: Result = k8;
@@ -151,14 +151,13 @@ pub fn run(inputs: gort::Slice<isize>, workers: isize) -> (gort::Slice<Result>, 
         }
         result0_.store(ordered);
         result1_.store(stats);
-        return;
     });
     (result0_.load(), result1_.load())
 }
 
 pub fn main_go() {
-    let (results, stats): (gort::Slice<Result>, Ptr<Stats>) =
-        run(gort::Slice::from(vec![4isize, 7, 10, 3, 0]), 3);
+    let (results, stats): (Slice<Result>, Ptr<Stats>) =
+        run(Slice::from(vec![4isize, 7, 10, 3, 0]), 3);
     for (_, r) in results.range() {
         if errors::Is(r.Err, errOdd.load()) {
             fmt::Printf(

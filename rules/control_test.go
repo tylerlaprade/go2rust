@@ -11,7 +11,7 @@ func run(seq func(func(int) bool)) {
 	for n := range seq { println(n) }
 }
 `)
-	if strings.Contains(rust, "{ \n") || !strings.Contains(rust, "gort::Func::get(&seq)(gort::Func::from(") {
+	if strings.Contains(rust, "{ \n") || !strings.Contains(rust, "Func::get(&seq)(Func::from(") {
 		t.Errorf("unexpected range call:\n%s", rust)
 	}
 }

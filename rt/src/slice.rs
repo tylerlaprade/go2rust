@@ -262,6 +262,13 @@ impl<T> Slice<T> {
         unsafe { write_any(self.p.add(i), v) }
     }
 
+    /// `s[lo:hi]`.
+    #[inline]
+    pub fn part(&self, ends: impl Ends) -> Slice<T> {
+        let (lo, hi) = ends.ends();
+        self.slice(lo, hi, None)
+    }
+
     /// `s[lo:hi:max]`.
     pub fn slice(&self, lo: impl Bound, hi: impl Bound, max: impl Bound) -> Slice<T> {
         let (lo, hi, max) = slice_bounds(lo.at(), hi.at(), max.at(), unsigned(lo, hi, max), self.len as isize, self.cap as isize, false);
@@ -353,6 +360,39 @@ impl<T: GoNum> Bound for IndexOf<T> {
     #[inline]
     fn at(self) -> Option<isize> {
         Some(Index::at(self))
+    }
+}
+
+/// The bounds of a slice expression whose bounds are ints, as a Rust range.
+pub trait Ends {
+    fn ends(self) -> (Option<isize>, Option<isize>);
+}
+
+impl Ends for std::ops::Range<isize> {
+    #[inline]
+    fn ends(self) -> (Option<isize>, Option<isize>) {
+        (Some(self.start), Some(self.end))
+    }
+}
+
+impl Ends for std::ops::RangeFrom<isize> {
+    #[inline]
+    fn ends(self) -> (Option<isize>, Option<isize>) {
+        (Some(self.start), None)
+    }
+}
+
+impl Ends for std::ops::RangeTo<isize> {
+    #[inline]
+    fn ends(self) -> (Option<isize>, Option<isize>) {
+        (None, Some(self.end))
+    }
+}
+
+impl Ends for std::ops::RangeFull {
+    #[inline]
+    fn ends(self) -> (Option<isize>, Option<isize>) {
+        (None, None)
     }
 }
 
@@ -522,6 +562,13 @@ fn copy_from<T: Copy>(dst: &Slice<T>, src: *const T, len: usize) -> isize {
 }
 
 impl<T, const N: usize> Ptr<[T; N]> {
+    /// `a[lo:hi]` of a pointer to an array, sharing it.
+    #[inline]
+    pub fn part(&self, ends: impl Ends) -> Slice<T> {
+        let (lo, hi) = ends.ends();
+        self.slice(lo, hi, None)
+    }
+
     /// `a[lo:hi:max]` of a pointer to an array, sharing it.
     pub fn slice(&self, lo: impl Bound, hi: impl Bound, max: impl Bound) -> Slice<T> {
         if self.is_nil() {

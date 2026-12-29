@@ -20,7 +20,7 @@ use go_os as os;
 use go_sort as sort;
 use go_strings as strings;
 use go_unicode as unicode;
-use gort::prelude::*;
+use gort::{prelude::*, Func, Map, Slice};
 
 mod main_go;
 pub use main_go::*;
@@ -30,15 +30,15 @@ pub mod __types_go;
 // The package's unnamed types, which reflect finds by their strings
 // (gort::abi::typelinks).
 gort::type_links![
+    Func<dyn Fn(i32) -> bool + Send + Sync>,
+    Func<dyn Fn(isize, isize) -> bool + Send + Sync>,
+    Map<GoString, isize>,
+    Map<isize, Slice<GoString>>,
     Ptr<bufio::Scanner>,
     Ptr<os::File>,
     Ptr<strings::Reader>,
-    gort::Func<dyn Fn(i32) -> bool + Send + Sync>,
-    gort::Func<dyn Fn(isize, isize) -> bool + Send + Sync>,
-    gort::Map<GoString, isize>,
-    gort::Map<isize, gort::Slice<GoString>>,
-    gort::Slice<Count>,
-    gort::Slice<i32>,
+    Slice<Count>,
+    Slice<i32>,
 ];
 
 /// The package initializer: the imported packages', then the

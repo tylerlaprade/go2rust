@@ -3,7 +3,7 @@
 use super::*;
 use go_fmt as fmt;
 use go_strings as strings;
-use gort::prelude::*;
+use gort::{prelude::*, Func, Map, Slice};
 
 #[derive(Clone, Copy)]
 #[repr(C)]
@@ -14,49 +14,49 @@ pub struct Request {
 
 #[derive(Clone, Copy)]
 #[repr(transparent)]
-pub struct Handler(pub gort::Func<dyn Fn(Request) -> (GoString, error) + Send + Sync>);
+pub struct Handler(pub Func<dyn Fn(Request) -> (GoString, error) + Send + Sync>);
 
 #[derive(Clone, Copy)]
 #[repr(transparent)]
-pub struct Middleware(pub gort::Func<dyn Fn(Handler) -> Handler + Send + Sync>);
+pub struct Middleware(pub Func<dyn Fn(Handler) -> Handler + Send + Sync>);
 
 #[derive(Clone, Copy)]
 #[repr(transparent)]
-pub struct Option(pub gort::Func<dyn Fn(Ptr<Router>) + Send + Sync>);
+pub struct Option(pub Func<dyn Fn(Ptr<Router>) + Send + Sync>);
 
 #[derive(Clone, Copy)]
 #[repr(C)]
 pub struct Router {
-    pub routes: gort::Map<GoString, Handler>,
-    pub chain: gort::Slice<Middleware>,
+    pub routes: Map<GoString, Handler>,
+    pub chain: Slice<Middleware>,
     pub prefix: GoString,
-    pub onError: gort::Func<dyn Fn(error) -> GoString + Send + Sync>,
+    pub onError: Func<dyn Fn(error) -> GoString + Send + Sync>,
 }
 
 pub fn WithPrefix(prefix: GoString) -> Option {
-    return Option(gort::func!(move |r: Ptr<Router>| -> () {
+    Option(gort::func!(move |r: Ptr<Router>| -> () {
         set!(r.prefix = prefix);
-    }));
+    }))
 }
 
 pub fn WithMiddleware(Variadic(chain): Variadic<Middleware>) -> Option {
-    return Option(gort::func!(move |r: Ptr<Router>| -> () {
+    Option(gort::func!(move |r: Ptr<Router>| -> () {
         set!(r.chain = get!(r.chain).append_slice(&chain));
-    }));
+    }))
 }
 
 pub fn NewRouter(Variadic(options): Variadic<Option>) -> Ptr<Router> {
     let r: Ptr<Router> = Ptr::new(Router {
-        routes: gort::Map::<GoString, Handler>::new(),
+        routes: Map::<GoString, Handler>::new(),
         onError: gort::func!(move |err: error| -> GoString {
-            return GoString::lit("error: ") + error::Error(&err);
+            GoString::lit("error: ") + error::Error(&err)
         }),
         ..Zero::zero()
     });
     for (_, option) in options.range() {
         option.0.get()(r);
     }
-    return r;
+    r
 }
 
 impl Router {
@@ -80,44 +80,43 @@ impl Router {
         if !err.is_nil() {
             return get!(r.onError).get()(err);
         }
-        return body;
+        body
     }
 }
 
-pub fn counting(counts: gort::Map<GoString, isize>) -> Middleware {
-    return Middleware(gort::func!(move |next: Handler| -> Handler {
-        return Handler(gort::func!(move |req: Request| -> (GoString, error) {
+pub fn counting(counts: Map<GoString, isize>) -> Middleware {
+    Middleware(gort::func!(move |next: Handler| -> Handler {
+        Handler(gort::func!(move |req: Request| -> (GoString, error) {
             counts.update(req.Path, |old| old + 1);
-            return next.0.get()(req);
-        }));
-    }));
+            next.0.get()(req)
+        }))
+    }))
 }
 
 pub fn signedIn(next: Handler) -> Handler {
-    return Handler(gort::func!(move |req: Request| -> (GoString, error) {
+    Handler(gort::func!(move |req: Request| -> (GoString, error) {
         if req.User == GoString::lit("") {
             return (
                 GoString::lit(""),
                 fmt::Errorf(GoString::lit("%s needs a user"), args![req.Path]),
             );
         }
-        return next.0.get()(req);
-    }));
+        next.0.get()(req)
+    }))
 }
 
-pub fn sequence(start: isize) -> gort::Func<dyn Fn() -> isize + Send + Sync> {
+pub fn sequence(start: isize) -> Func<dyn Fn() -> isize + Send + Sync> {
     let next: Ptr<isize> = Ptr::new(start);
-    return gort::func!(move || -> isize {
+    gort::func!(move || -> isize {
         let result0_ = Ptr::<isize>::new_zero();
         defer_scope(|defers| {
             defers.push("main.sequence.func1.1", move || {
                 set!(next += 1);
             });
             result0_.store(next.load());
-            return;
         });
         result0_.load()
-    });
+    })
 }
 
 #[derive(Clone, Copy)]
@@ -128,20 +127,17 @@ pub struct Greeter {
 
 impl Greeter {
     pub fn Greet(self, req: Request) -> (GoString, error) {
-        return (self.greeting + GoString::lit(", ") + req.User, nil());
+        (self.greeting + GoString::lit(", ") + req.User, nil())
     }
 }
 
 pub fn main_go() {
-    let counts: gort::Map<GoString, isize> = gort::Map::<GoString, isize>::new();
+    let counts: Map<GoString, isize> = Map::<GoString, isize>::new();
     let router: Ptr<Router> = NewRouter(variadic![
         WithPrefix(GoString::lit("/api")),
-        WithMiddleware(variadic![
-            counting(counts),
-            Middleware(gort::Func::from(signedIn))
-        ])
+        WithMiddleware(variadic![counting(counts), Middleware(signedIn.into())])
     ]);
-    let ticket: gort::Func<dyn Fn() -> isize + Send + Sync> = sequence(100);
+    let ticket: Func<dyn Fn() -> isize + Send + Sync> = sequence(100);
     Router::Handle(
         router,
         GoString::lit("/hello"),
@@ -149,7 +145,7 @@ pub fn main_go() {
             let r1 = Greeter {
                 greeting: GoString::lit("Hello"),
             };
-            gort::Func::method(
+            Func::method(
                 "(main.Greeter).Greet",
                 move |a0_: Request| -> (GoString, error) { Greeter::Greet(r1, a0_) },
             )
@@ -159,16 +155,16 @@ pub fn main_go() {
         router,
         GoString::lit("/ticket"),
         Handler(gort::func!(move |req: Request| -> (GoString, error) {
-            return (
+            (
                 fmt::Sprintf(
                     GoString::lit("%s has ticket %d"),
                     args![strings::ToUpper(req.User), ticket.get()()],
                 ),
                 nil(),
-            );
+            )
         })),
     );
-    for (_, req) in gort::Slice::from(vec![
+    for (_, req) in Slice::from(vec![
         Request {
             Path: GoString::lit("/api/hello"),
             User: GoString::lit("ada"),
@@ -199,7 +195,7 @@ pub fn main_go() {
         get!(counts[GoString::lit("/api/ticket")]),
         counts.len()
     ]);
-    let mut later: gort::Slice<gort::Func<dyn Fn() + Send + Sync>> = nil();
+    let mut later: Slice<Func<dyn Fn() + Send + Sync>> = nil();
     {
         let i: Ptr<isize> = Ptr::new_zero();
         let mut i = i;
@@ -214,5 +210,5 @@ pub fn main_go() {
     for (_, f) in later.range() {
         f.get()();
     }
-    fmt::Println(Variadic(gort::Slice::nil()));
+    fmt::Println(Variadic(Slice::nil()));
 }

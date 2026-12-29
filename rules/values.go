@@ -2,6 +2,7 @@ package rules
 
 import (
 	"fmt"
+	"go/ast"
 	"go/constant"
 	"go/types"
 	"math"
@@ -67,6 +68,30 @@ func rustStrLit(s string) string {
 	}
 	b.WriteByte('"')
 	return b.String()
+}
+
+// rawLines writes the text of a raw Go string of several lines as a raw
+// Rust one, unless it has a character that a reader would not see.
+func rawLines(s string) (string, bool) {
+	if !utf8.ValidString(s) || strings.ContainsFunc(s, func(r rune) bool { return r != '\n' && r != '\t' && !unicode.IsPrint(r) }) {
+		return "", false
+	}
+	hashes := ""
+	for strings.Contains(s, `"`+hashes) {
+		hashes += "#"
+	}
+	return "r" + hashes + `"` + s + `"` + hashes, true
+}
+
+// constLines is a raw string of several lines, a constant that Go's own
+// source shows line by line.
+func (e *Emitter) constLines(x ast.Expr, v constant.Value, t types.Type) (string, bool) {
+	lit, ok := unparen(x).(*ast.BasicLit)
+	if !ok || !strings.HasPrefix(lit.Value, "`") || !strings.Contains(lit.Value, "\n") || !isString(t) || isTypeParam(t) {
+		return "", false
+	}
+	raw, ok := rawLines(constant.StringVal(v))
+	return e.wrap("GoString::lit("+raw+")", t), ok
 }
 
 // intLit writes an integer constant with its type's suffix.

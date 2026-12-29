@@ -79,7 +79,7 @@ func runtimeMethods(t *testing.T) string {
 	pkgs := nativePackages(t)
 	src := readRuntime(t)
 	var b, modules strings.Builder
-	b.WriteString("#![allow(unused_imports)]\nuse crate as gort;\nuse super::{CheckMethods, RuntimeMethods};\n")
+	b.WriteString("#![allow(unused_imports)]\nuse crate as gort;\nuse crate::{Func, Map, Slice};\nuse super::{CheckMethods, RuntimeMethods};\n")
 	for _, p := range pkgs {
 		module := nativeModule(p.PkgPath)
 		internal := strings.HasPrefix(p.PkgPath, "internal/")
