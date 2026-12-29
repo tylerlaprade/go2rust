@@ -10418,6 +10418,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/make_evaluates_its_length_once"
 }
 
+@test "XFAIL: make_func_assigns_its_results" {
+    run_xfail_test "tests/XFAIL/make_func_assigns_its_results"
+}
+
 @test "XFAIL: map_entries_and_range_targets_in_order" {
     run_xfail_test "tests/XFAIL/map_entries_and_range_targets_in_order"
 }

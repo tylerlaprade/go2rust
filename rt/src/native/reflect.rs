@@ -575,6 +575,7 @@ impl crate::mem::Zero for RawValue {
 
 const FLAG_RO: usize = (1 << 5) | (1 << 6);
 const FLAG_INDIR: usize = 1 << 7;
+const FLAG_METHOD: usize = 1 << 9;
 
 /// makeFuncCtxt's size, at the start of makeFuncImpl and methodValue.
 const CTXT: usize = 4 * 8;
@@ -593,32 +594,48 @@ fn value_of(arg: &Iface, p: &'static Type) -> RawValue {
 }
 
 /// The value a Value holds, as the function type's operations take a
-/// result of the type `want`: a value of an interface type as its dynamic
-/// value. As reflect's callReflect, a result for an interface type may be
-/// of any type that implements it.
-fn arg_of(v: &RawValue, want: &'static Type, what: &str) -> Iface {
+/// result of the type `want`, to which it is assigned as reflect's
+/// callReflect does: a value of an interface type as its dynamic value.
+fn arg_of(v: &RawValue, value: &'static Type, want: &'static Type) -> Iface {
     if v.typ.is_null() {
-        crate::panic::go_panic(Iface::new(GoString::from_vec(format!("reflect: function created by MakeFunc using {what} returned zero Value").into_bytes())))
+        crate::panic::go_panic(Iface::new(GoString::lit("reflect: function created by MakeFunc using closure returned zero Value")))
     }
     if v.flag & FLAG_RO != 0 {
-        crate::panic::go_panic(Iface::new(GoString::from_vec(format!("reflect: function created by MakeFunc using {what} returned value obtained from unexported field").into_bytes())))
+        crate::panic::go_panic(Iface::new(GoString::lit("reflect: function created by MakeFunc using closure returned value obtained from unexported field")))
     }
-    // SAFETY: a Value's type is abi data.
-    let vt = unsafe { &*v.typ }.runtime();
-    let at = if v.flag & FLAG_INDIR != 0 { v.ptr as *const u8 } else { &v.ptr as *const *mut u8 as *const u8 };
+    if want.size() == 0 {
+        return Iface::with_type_arc(want, (want.zero)());
+    }
+    let v = if v.flag & FLAG_METHOD == 0 && std::ptr::eq(v.typ, want.abi()) { *v } else { assigned(v, value, want) };
+    let at = value_at(&v);
     if want.kind == crate::iface::Kind::Interface {
-        if vt.kind == crate::iface::Kind::Interface {
-            // SAFETY: an interface value of its type, at `at`.
-            return unsafe { crate::iface::iface_at(vt, at) };
+        if v.ptr.is_null() {
+            return crate::mem::Zero::zero();
         }
-        // SAFETY: the Value holds a value of its type, at `at`.
-        return Iface::with_type_arc(vt, unsafe { (vt.boxv)(at) });
-    }
-    if !std::ptr::eq(vt, want) {
-        crate::panic::go_panic(Iface::new(GoString::from_vec(format!("reflect: function created by MakeFunc using {what} returned wrong type: have {} for {}", vt.name, want.name).into_bytes())))
+        // SAFETY: an interface value of its type, at `at`.
+        return unsafe { crate::iface::iface_at(want, at) };
     }
     // SAFETY: the Value holds a value of its type, at `at`.
     Iface::with_type_arc(want, unsafe { (want.boxv)(at) })
+}
+
+fn value_at(v: &RawValue) -> *const u8 {
+    if v.flag & FLAG_INDIR != 0 { v.ptr as *const u8 } else { &v.ptr as *const *mut u8 as *const u8 }
+}
+
+fn assigned(v: &RawValue, value: &'static Type, want: &'static Type) -> RawValue {
+    let m = value.method_entry("reflect.assignTo").expect("go2rust: reflect.Value has no assignTo");
+    let sig = (m.typ)().sig();
+    let (context, dst, target) = (GoString::lit("reflect.MakeFunc"), want.abi() as *const AbiType, std::ptr::null::<u8>());
+    let places = [std::ptr::from_ref(&context) as *const u8, std::ptr::from_ref(&dst) as *const u8, std::ptr::from_ref(&target) as *const u8];
+    // SAFETY: each place holds a value of its parameter's type.
+    let args = sig.params.iter().zip(places).map(|(&p, at)| Iface::with_type_arc(p, unsafe { (p.boxv)(at) })).collect();
+    // SAFETY: a RawValue is laid out as a Value.
+    let bound = (m.bind)(m.f, value, unsafe { (value.boxv)(std::ptr::from_ref(v) as *const u8) });
+    let Ops::Func { call, .. } = sig.ops else { unreachable!() };
+    // SAFETY: the box holds a function value of the method's type, whose
+    // one result is a Value.
+    unsafe { *(call(Gc::as_ptr(&bound) as *const u8, args)[0].value_addr() as *const RawValue) }
 }
 
 /// The runtime's function objects for the objects reflect made, by the
@@ -655,7 +672,6 @@ pub fn real_object(obj: *const u8) -> *const u8 {
             Some(t) => t.sig(),
             None => crate::panic::go_panic(Iface::new(GoString::lit("go2rust: reflect.MakeFunc of a function type reflect made"))),
         };
-        let what = crate::func::item_of(unsafe { *(user as *const usize) }).unwrap_or("?").to_string();
         (ftyp, std::sync::Arc::new(move |args: Vec<Iface>| {
             // The Go function's type is func([]Value) []Value.
             // SAFETY: the Go function's object, which the runtime made.
@@ -674,7 +690,8 @@ pub fn real_object(obj: *const u8) -> *const u8 {
             if results.len() as usize != ftyp.results.len() {
                 crate::panic::go_panic(Iface::new(GoString::lit("reflect: wrong return count from function created by MakeFunc")))
             }
-            results.as_slice().iter().zip(ftyp.results.iter()).map(|(v, &t)| arg_of(v, t, &what)).collect()
+            let value = elem_type(usig.results[0]);
+            results.as_slice().iter().zip(ftyp.results.iter()).map(|(v, &t)| arg_of(v, value, t)).collect()
         }))
     } else {
         // methodValue: the context, the method's index, the receiver.
@@ -734,7 +751,7 @@ fn method_expr_object(code: usize) -> *const u8 {
 fn method_of_value(rcvr: &RawValue, i: usize) -> (&'static crate::iface::Method, &'static Type, Gc<Val>) {
     // SAFETY: a Value's type is abi data.
     let t = unsafe { &*rcvr.typ }.runtime();
-    let at = if rcvr.flag & FLAG_INDIR != 0 { rcvr.ptr as *const u8 } else { &rcvr.ptr as *const *mut u8 as *const u8 };
+    let at = value_at(rcvr);
     if t.is_made() {
         let (owner, m) = crate::abi::made_method(t.abi(), i).unwrap_or_else(|| crate::abi::embedded_interface_method());
         // The receiver word, as an interface's data word is for the struct,
