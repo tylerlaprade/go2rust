@@ -62,12 +62,9 @@ func (j *judge) makes(c *ast.CallExpr) bool {
 	if len(c.Args) == 3 {
 		return j.between(c.Args[1], 0, 0) && j.between(c.Args[2], 0, 1000)
 	}
-	if n := j.TypesInfo.Types[c.Args[1]]; n.Value == nil && !types.Identical(n.Type, types.Typ[types.Int]) {
-		return false
-	} else if n.Value != nil && !j.between(c.Args[1], 0, 1000000) {
-		return false
-	}
-	return j.TypesSizes.Sizeof(list.Elem()) > 0
+	n := j.TypesInfo.Types[c.Args[1]]
+	fits := n.Value == nil && types.Identical(n.Type, types.Typ[types.Int]) || j.between(c.Args[1], 0, 1000000)
+	return fits && j.TypesSizes.Sizeof(list.Elem()) > 0
 }
 
 func (j *judge) between(e ast.Expr, least, most int64) bool {
@@ -95,6 +92,9 @@ func (j *judge) element(place ast.Expr, at *ast.IndexExpr) {
 	}
 	if !j.isMap(owner) && j.inPlace(place, j.TypesInfo.Uses[owner]) > 1 {
 		j.no(place, "a list is changed at a place found by reading it")
+	}
+	if set, ok := j.parents[place].(*ast.AssignStmt); j.isMap(owner) && (!ok || set.Tok != token.ASSIGN) && j.readsInside(place) {
+		j.no(place, "a map is updated at a key found by a call or another place")
 	}
 }
 

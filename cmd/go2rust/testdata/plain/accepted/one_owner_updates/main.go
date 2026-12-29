@@ -40,7 +40,7 @@ func main() {
 	k := 2
 	k, s[0] = 1, k
 	b := map[bool]int{}
-	b[s[0] == 2]++
+	b[k == 1]++
 	b[true], k = 5, 6
 	i, j := 0, 1
 	s[i], b[false] = 4, j
