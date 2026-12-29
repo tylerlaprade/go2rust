@@ -1758,6 +1758,10 @@ run_xfail_test() {
     run_test "tests/channels_stored_in_slices_and_arrays"
 }
 
+@test "characters_as_they_are_written" {
+    run_test "tests/characters_as_they_are_written"
+}
+
 @test "clear_slices_of_arrays" {
     run_test "tests/clear_slices_of_arrays"
 }

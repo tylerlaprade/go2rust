@@ -1,0 +1,11 @@
+[package]
+name = "characters_as_they_are_written"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "characters_as_they_are_written"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false
