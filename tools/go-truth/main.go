@@ -100,8 +100,12 @@ func main() {
 		if len(problems) > 0 {
 			fatal(errors.New(strings.Join(problems, "\n")))
 		}
-		err = c.checkTranslated(source, *program, *printed)
-		if err := open.verify(filepath.Base(source), thisBuild(*profile), err); err != nil {
+		result := c.checkTranslated(source, *program, *printed)
+		if err := open.verify(filepath.Base(source), thisBuild(*profile), result); err != nil {
+			if result == nil {
+				fmt.Println(err)
+				os.Exit(4)
+			}
 			_, text := errors.AsType[*wrongOutput](err)
 			_, execution := errors.AsType[*wrongProgram](err)
 			if !text && !execution {

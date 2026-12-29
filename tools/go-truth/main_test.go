@@ -355,10 +355,31 @@ func TestTranslatedExitCodes(t *testing.T) {
 		{"wrong exit", "", "3", "A\n\x00", 3},
 		{"wrong text", "", "0", "A", 3},
 		{"no repository", t.TempDir(), "0", "A", 2},
+		{"fixed", t.TempDir(), "0", "A\n\x00", 4},
+		{"still open", t.TempDir(), "0", "A", 0},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			program := "package main\nimport \"fmt\"\nfunc main(){fmt.Print(" + strconv.Quote(test.expected) + ")}\n"
 			dir := fixture(t, program, test.expected, "raw_argv_hex = \"41\"\n")
+			if test.name == "fixed" || test.name == "still open" {
+				if out, err := exec.Command("git", "init", "-q", test.cwd).CombinedOutput(); err != nil {
+					t.Fatalf("%v: %s", err, out)
+				}
+				listed := filepath.Base(dir) + ": dev | #1 | incorrect output\n"
+				module, err := os.ReadFile(filepath.Join("..", "..", "go.mod"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				for name, text := range map[string]string{openList: listed, "go.mod": string(module), windowsOutputList: "", windowsSkipList: ""} {
+					path := filepath.Join(test.cwd, name)
+					if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(path, []byte(text), 0644); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
 			cmd := exec.Command(bin, "-program", bin, "-profile", "dev", dir)
 			cmd.Dir = test.cwd
 			cmd.Env = append(cmd.Environ(), "STATUS="+test.status)
