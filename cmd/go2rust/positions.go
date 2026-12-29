@@ -41,7 +41,7 @@ import (
 
 // tableFormat names the tables' format: a crate written with another
 // is written again (writeRust).
-const tableFormat = "GOL5 keyed by a hash of the Rust, slash paths, 8-byte alignment, marks with U+0001\n"
+const tableFormat = "GOL5 keyed by a hash of the Rust, slash paths, 8-byte alignment, marks with U+0001, Rust indented by its brackets\n"
 
 // goFuncs names a package's functions as gc names their code: main.f,
 // main.T.M, main.(*T).M, main.F[...], main.init.0, main.f.func1,
