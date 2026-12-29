@@ -37,8 +37,7 @@ func New(f *facts.Facts, pkg *types.Package) *Emitter {
 
 const fileHeader = "// Translated from Go by go2rust.\n\n"
 
-// File writes one Go file as a Rust module file.
-func (e *Emitter) File(f *ast.File) (program, tables string) {
+func (e *Emitter) File(f *ast.File, module string) (program, tables string) {
 	var b, support strings.Builder
 	uses, seen := "", map[string]bool{}
 	for _, imp := range f.Imports {
@@ -50,6 +49,16 @@ func (e *Emitter) File(f *ast.File) (program, tables string) {
 	open, constants := "", false
 	for _, d := range f.Decls {
 		e.tmp = 0
+		if m, ok := d.(*ast.FuncDecl); ok && isPointerMethod(e.signatureOf(m)) {
+			if group := e.gathered(f, m); len(group) > 0 && group[0] == m {
+				b.WriteString(closeImpl(open))
+				open, constants = "", false
+				methods, extra := e.methodsDecl(f, module, m)
+				b.WriteString(methods)
+				support.WriteString(extra)
+			}
+			continue
+		}
 		decl, extra := e.decl(d)
 		support.WriteString(extra)
 		if decl == "" {
@@ -237,6 +246,26 @@ func isRuntimeName(s string) bool {
 		"GoNumber", "GoNumeric", "GoOrdered", "GoRunes", "GoString", "GoType", "GoUnder", "GoValue", "Iface",
 		"NonEmpty", "Ptr", "RecvChan", "SendChan", "UPtr", "Variadic", "Zero",
 		"copy_string", "defer_scope", "error", "nil", "panic", "select":
+		return true
+	}
+	return false
+}
+
+func isMethodOfPtr(name string) bool {
+	switch name {
+	case "base", "cast", "clone", "field", "into", "is_nil", "itself", "load", "load_receiver", "probe",
+		"project", "raw", "store", "to_set", "try_into", "whole", "with", "with_mut":
+		return true
+	}
+	return false
+}
+
+func isMethodOfIface(name string) bool {
+	switch name {
+	case "assert", "assert_from", "assert_iface", "assert_iface_ok", "assert_ok", "clone", "data_ptr",
+		"downcast", "dynamic", "equals", "get", "implements", "into", "is", "is_nil", "is_type", "itab",
+		"lacks", "method", "receiver", "to", "to_any", "try_into", "ty", "val", "val_opt", "value_addr",
+		"value_box", "word_gc_holds":
 		return true
 	}
 	return false

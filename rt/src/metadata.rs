@@ -154,7 +154,7 @@ macro_rules! go_metadata {
         Self::$m($r, $($a),*)
     };
     (@call pointer pointer $r:ident $owner:tt $pkg:literal $m:ident $($go:literal)? ($($a:ident),*)) => {
-        Self::$m($r, $($a),*)
+        $r.$m($($a),*)
     };
     (@call pointer value $r:ident $owner:tt $pkg:literal $m:ident $($go:literal)? ($($a:ident),*)) => {
         Self::$m($r.load_receiver(concat!($pkg, ".", $crate::go_metadata!(@owner $owner), ".", $crate::go_metadata!(@name $m $($go)?)), $crate::go_metadata!(@owner $owner)), $($a),*)

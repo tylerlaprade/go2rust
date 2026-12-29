@@ -16,9 +16,9 @@ import (
 
 // ---- Functions (translation_rules.md 3.11, 3.12, 4.5).
 
-func functionIdent(d *ast.FuncDecl) string {
+func (e *Emitter) functionIdent(d *ast.FuncDecl) string {
 	if d.Recv != nil {
-		return memberIdent(d.Name.Name)
+		return methodSpelling(e.facts.Types.Defs[d.Name].(*types.Func))
 	}
 	return ident(d.Name.Name)
 }
@@ -43,23 +43,19 @@ func (e *Emitter) funcDecl(d *ast.FuncDecl) string {
 	var prologue strings.Builder
 	if d.Recv != nil {
 		recv := fn.Sig.Recv()
-		if _, isPtr := recv.Type().(*types.Pointer); isPtr {
-			params = append(params, e.param(recv, &prologue))
-		} else {
-			self := e.mut(recv) + "self"
-			if recv.Name() != "" && recv.Name() != "_" && e.facts.ShapeOf(recv) == facts.Shared {
-				self = "self"
-				fmt.Fprintf(&prologue, "let %s = Ptr::new(self);\n", e.localName(recv))
-			}
-			params = append(params, self)
+		self := e.mut(recv) + "self"
+		if recv.Name() != "" && recv.Name() != "_" && e.facts.ShapeOf(recv) == facts.Shared {
+			self = "self"
+			fmt.Fprintf(&prologue, "let %s = Ptr::new(self);\n", e.localName(recv))
 		}
+		params = append(params, self)
 	}
 	for i := 0; i < fn.Sig.Params().Len(); i++ {
 		params = append(params, e.sigParam(fn.Sig, i, &prologue))
 	}
 	tparams := e.typeParams(typeParamList(fn.Sig.TypeParams()))
 	res := e.tupleType(fn.Sig.Results())
-	head := fmt.Sprintf("%spub fn %s%s(%s)", docMark(d.Pos()), functionIdent(d), tparams, strings.Join(params, ", "))
+	head := fmt.Sprintf("%s%sfn %s%s(%s)", docMark(d.Pos()), visibility(fn.Sig), e.functionIdent(d), tparams, strings.Join(params, ", "))
 	if res != "()" {
 		head += " -> " + res
 	}
@@ -82,6 +78,13 @@ func (e *Emitter) funcDecl(d *ast.FuncDecl) string {
 		}
 	}
 	return out + trailingMark(d.Pos(), d.End()) + "\n"
+}
+
+func visibility(sig *types.Signature) string {
+	if isPointerMethod(sig) {
+		return ""
+	}
+	return "pub "
 }
 
 func (e *Emitter) isEscapeIntrinsic(d *ast.FuncDecl) bool {
@@ -150,7 +153,7 @@ func (e *Emitter) methodsOf(d ast.Decl) string {
 // parameters its receiver names, which may differ from the type's
 // declaration (func (p *Pair[A, _]) Key() A).
 func (e *Emitter) implHeader(t types.Type, recvTypeParams *types.TypeParamList) string {
-	if p, ok := t.(*types.Pointer); ok {
+	if p, ok := types.Unalias(t).(*types.Pointer); ok {
 		t = p.Elem()
 	}
 	n, ok := types.Unalias(t).(*types.Named)
@@ -505,6 +508,9 @@ func (e *Emitter) nativeFunc(d *ast.FuncDecl) string {
 	fn := e.facts.Types.Defs[d.Name].(*types.Func)
 	sig := fn.Type().(*types.Signature)
 	var params, args []string
+	if sig.Recv() != nil {
+		params, args = append(params, "self"), append(args, "self")
+	}
 	for i := 0; i < sig.Params().Len(); i++ {
 		p := sig.Params().At(i)
 		n := e.localName(p)
@@ -515,7 +521,7 @@ func (e *Emitter) nativeFunc(d *ast.FuncDecl) string {
 		args = append(args, n)
 	}
 	res := e.tupleType(sig.Results())
-	head := fmt.Sprintf("%spub fn %s(%s)", docMark(d.Pos()), functionIdent(d), strings.Join(params, ", "))
+	head := fmt.Sprintf("%s%sfn %s(%s)", docMark(d.Pos()), visibility(sig), e.functionIdent(d), strings.Join(params, ", "))
 	if res != "()" {
 		head += " -> " + res
 	}
@@ -525,7 +531,7 @@ func (e *Emitter) nativeFunc(d *ast.FuncDecl) string {
 	if call := e.linkedCall(d, args); call != "" {
 		return fmt.Sprintf("%s {\n    %s\n}\n\n", head, call)
 	}
-	return fmt.Sprintf("%s {\n    gort::native::%s::%s(%s)\n}\n\n", head, nativeModule(e.pkg.Path()), functionIdent(d), strings.Join(args, ", "))
+	return fmt.Sprintf("%s {\n    gort::native::%s::%s(%s)\n}\n\n", head, nativeModule(e.pkg.Path()), e.functionIdent(d), strings.Join(args, ", "))
 }
 
 func trampolineBody(d *ast.FuncDecl) string {
@@ -620,7 +626,12 @@ func (e *Emitter) linkedCall(d *ast.FuncDecl, args []string) string {
 			if !ok {
 				return ""
 			}
-			return fmt.Sprintf("%s::%s(%s)", e.objName(tn), memberIdent(sym[i+1:]), strings.Join(args, ", "))
+			obj, _, _ := types.LookupFieldOrMethod(types.NewPointer(tn.Type()), true, pkg, sym[i+1:])
+			m, ok := obj.(*types.Func)
+			if !ok {
+				return ""
+			}
+			return fmt.Sprintf("%s.%s(%s)", args[0], methodSpelling(m), strings.Join(args[1:], ", "))
 		}
 		if fn, ok := pkg.Scope().Lookup(sym).(*types.Func); ok {
 			declared := e.facts.Types.Defs[d.Name].Type().(*types.Signature)
@@ -1034,13 +1045,13 @@ func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.N
 			as = append(as, p)
 		}
 		res := e.tupleType(sig.Results())
-		head := fmt.Sprintf("pub fn %s(this_: &NonEmpty%s)", methodIdent(m, ms), prefixComma(ps))
+		head := fmt.Sprintf("pub fn %s(&self%s)", methodIdent(m, ms), prefixComma(ps))
 		if res != "()" {
 			head += " -> " + res
 		}
 		// The method's index in the interface's sorted method set, which
 		// its itabs follow.
-		fmt.Fprintf(&b, "    %s {\n        let f_ = this_.method::<fn(gort::Receiver%s) -> %s>(%d);\n        f_(this_.receiver()%s)\n    }\n",
+		fmt.Fprintf(&b, "    %s {\n        let f_ = self.0.method::<fn(gort::Receiver%s) -> %s>(%d);\n        f_(self.0.receiver()%s)\n    }\n",
 			head, prefixComma(ts), res, methodIndex(ms, m), prefixComma(as))
 	}
 	if body, ok := ast.Unparen(syntax).(*ast.InterfaceType); ok {
@@ -1103,11 +1114,11 @@ func shapeIfaceDecl(name string, it *types.Interface) string {
 			params = append(params, fmt.Sprintf("a%d_: %s", i, p))
 			as = append(as, fmt.Sprintf("a%d_", i))
 		}
-		head := fmt.Sprintf("pub fn %s(this_: &NonEmpty%s)", methodIdent(m, ms), prefixComma(params))
+		head := fmt.Sprintf("pub fn %s(&self%s)", methodIdent(m, ms), prefixComma(params))
 		if res != "()" {
 			head += " -> " + res
 		}
-		calls = append(calls, fmt.Sprintf("    %s {\n        let f_ = this_.method::<fn(gort::Receiver%s) -> %s>(%d);\n        f_(this_.receiver()%s)\n    }\n",
+		calls = append(calls, fmt.Sprintf("    %s {\n        let f_ = self.0.method::<fn(gort::Receiver%s) -> %s>(%d);\n        f_(self.0.receiver()%s)\n    }\n",
 			head, prefixComma(ps), res, k, prefixComma(as)))
 	}
 	var b strings.Builder
@@ -1175,7 +1186,7 @@ func methodIdent(m *types.Func, set []*types.Func) string {
 		}
 	}
 	if len(same) == 1 {
-		return memberIdent(m.Name())
+		return methodSpelling(m)
 	}
 	return memberIdent(fmt.Sprintf("%s·%d", m.Name(), methodIndex(same, m)))
 }

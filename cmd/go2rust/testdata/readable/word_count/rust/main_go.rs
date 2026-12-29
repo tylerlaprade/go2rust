@@ -37,8 +37,8 @@ pub fn countWords(
 ) -> (Map<GoString, isize>, Map<isize, Slice<GoString>>, error) {
     let counts: Map<GoString, isize> = Map::<GoString, isize>::new();
     let byLength: Map<isize, Slice<GoString>> = Map::<isize, Slice<GoString>>::new();
-    while bufio::Scanner::Scan(scanner) {
-        for (_, word) in words(bufio::Scanner::Text(scanner)).range() {
+    while scanner.Scan() {
+        for (_, word) in words(scanner.Text()).range() {
             if get!(counts[word]) == 0 {
                 let n = word.to_runes().len();
                 set!(byLength[n] = get!(byLength[n]).append(&[word]));
@@ -46,7 +46,7 @@ pub fn countWords(
             counts.update(word, |old| old + 1);
         }
     }
-    (counts, byLength, bufio::Scanner::Err(scanner))
+    (counts, byLength, scanner.Err())
 }
 
 pub fn top(counts: Map<GoString, isize>, n: isize) -> Slice<Count> {

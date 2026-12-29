@@ -20,11 +20,11 @@ func Cell(g *Grid, x, y int) int { return g[y][x] }
 func Update(g *Grid, x, y, n int) { g[y][x] = n }
 `)
 	for _, want := range []string{
-		"get!(p.Count)", "set!(p.Count += 1)", "addr!(p.Count)",
+		"get!(p.Count)", "set!(self.Count += 1)", "addr!(p.Count)",
 		"get!(g.0[y][x])", "set!(g.0[y][x] = n)",
-		"Part::Inc(addr!(p_.Part))", "Part::Inc(get!(p_.Part))",
-		"Part::Total(get!(p_.Part))", "Part::Total(get!(p_.Part).load())",
-		"Part::Total(get!(p_.Outer.Part))", "Part::Inc(addr!(p_.Outer.Part))",
+		"addr!(p_.Part).Inc()", "get!(p_.Part).Inc()",
+		"get!(p_.Part).Total()", "get!(p_.Part).load().Total()",
+		"get!(p_.Outer.Part).Total()", "addr!(p_.Outer.Part).Inc()",
 	} {
 		if !strings.Contains(rust, want) {
 			t.Errorf("missing %q in:\n%s", want, rust)
@@ -81,7 +81,7 @@ func Dispatch(s *Server) int {
 	return <-s.ch
 }
 `)
-	for _, call := range []string{"Handler::Serve(&get!(s.handler), s)", "get!(s.ch).recv()"} {
+	for _, call := range []string{"get!(s.handler).Serve(s)", "get!(s.ch).recv()"} {
 		if !strings.Contains(rust, call) {
 			t.Errorf("missing %q in:\n%s", call, rust)
 		}

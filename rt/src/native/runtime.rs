@@ -157,9 +157,11 @@ impl TypeAssertionError {
         let abi = |t: Option<&'static Type>| t.map_or(Zero::zero(), |t| Ptr::from_raw(std::ptr::from_ref(t.abi()).cast_mut()));
         TypeAssertionError { _interface: abi(iface), concrete: abi(have), asserted: abi(Some(want)), missingMethod: GoString::from_str(missing) }
     }
+}
 
-    pub fn Error(e: Ptr<TypeAssertionError>) -> GoString {
-        let e = e.load();
+impl Ptr<TypeAssertionError> {
+    pub fn Error(self) -> GoString {
+        let e = self.load();
         let of = |p: Ptr<AbiType>| (!p.is_nil()).then(|| unsafe { &*p.raw() }.runtime());
         let iface = of(e._interface).map_or("interface", |t| t.name);
         let Some(want) = of(e.asserted) else { crate::panic::nil_deref() };
@@ -179,7 +181,7 @@ impl TypeAssertionError {
         };
         GoString::from_str(&text)
     }
-    pub fn RuntimeError(_: Ptr<TypeAssertionError>) {}
+    pub fn RuntimeError(self) {}
 }
 
 /// The package of a defined type, or of a pointer's.
@@ -207,13 +209,13 @@ crate::go_metadata!(struct errorAddressString ("runtime.errorAddressString", "ru
 );
 
 impl errorAddressString {
-    pub fn Addr(e: errorAddressString) -> Uintptr {
-        e.addr
+    pub fn Addr(self) -> Uintptr {
+        self.addr
     }
-    pub fn Error(e: errorAddressString) -> GoString {
-        GoString::lit_bytes(b"runtime error: ").concat(&e.msg)
+    pub fn Error(self) -> GoString {
+        GoString::lit_bytes(b"runtime error: ").concat(&self.msg)
     }
-    pub fn RuntimeError(_: errorAddressString) {}
+    pub fn RuntimeError(self) {}
 }
 
 #[derive(Clone, Copy)]
@@ -228,11 +230,11 @@ crate::go_metadata!(struct PanicNilError ("runtime.PanicNilError", "runtime", 0,
     runtime
 );
 
-impl PanicNilError {
-    pub fn Error(_: Ptr<PanicNilError>) -> GoString {
+impl Ptr<PanicNilError> {
+    pub fn Error(self) -> GoString {
         GoString::lit("runtime error: panic called with nil argument")
     }
-    pub fn RuntimeError(_: Ptr<PanicNilError>) {}
+    pub fn RuntimeError(self) {}
 }
 
 #[derive(Clone, Copy)]
@@ -396,31 +398,31 @@ crate::go_metadata!(struct pinner ("runtime.pinner", "runtime", std::mem::size_o
     private refStore: [UPtr; 5],
 });
 
-impl Pinner {
-    pub fn Pin(p: Ptr<Pinner>, pointer: Iface) {
+impl Ptr<Pinner> {
+    pub fn Pin(self, pointer: Iface) {
         use crate::iface::Kind;
         match pointer.t {
             None => crate::panic::runtime_error("runtime.Pinner: argument is nil"),
             Some(t) if !matches!(t.kind, Kind::Pointer | Kind::UnsafePointer) => crate::panic::runtime_error(&format!("runtime.Pinner: argument is not a pointer: {}", t.name)),
             Some(_) => {}
         }
-        if crate::get!(p.pinner).is_nil() {
+        if crate::get!(self.pinner).is_nil() {
             let made = Ptr::new(pinner::zero());
             crate::set!(made.refs = crate::addr!(made.refStore).slice(None, Some(0), None));
-            crate::set!(p.pinner = made);
+            crate::set!(self.pinner = made);
         }
         // Memory that is not the collector's needs no pin.
         let at = pointer.data_ptr().cast_mut();
         if crate::gc::on_heap(at) {
-            let pinned = crate::get!(p.pinner);
+            let pinned = crate::get!(self.pinner);
             crate::set!(pinned.refs = crate::get!(pinned.refs).append(&[UPtr { p: at }]));
         }
     }
-    pub fn Unpin(p: Ptr<Pinner>) {
-        let pinned = crate::get!(p.pinner);
+    pub fn Unpin(self) {
+        let pinned = crate::get!(self.pinner);
         if !pinned.is_nil() {
             pinned.store(Zero::zero());
-            crate::set!(p.pinner = Zero::zero());
+            crate::set!(self.pinner = Zero::zero());
         }
     }
 }
@@ -673,22 +675,22 @@ impl Zero for Func {
     }
 }
 
-impl Func {
+impl Ptr<Func> {
     /// The function's name; "" for a nil *Func, as Go's.
-    pub fn Name(f: Ptr<Func>) -> GoString {
-        match func_frame(f) {
+    pub fn Name(self) -> GoString {
+        match func_frame(self) {
             Some(e) => GoString::from_str(e.function),
             None => GoString::lit(""),
         }
     }
-    pub fn Entry(f: Ptr<Func>) -> Uintptr {
-        Uintptr(f.load().entry)
+    pub fn Entry(self) -> Uintptr {
+        Uintptr(self.load().entry)
     }
     /// The file and line of a program counter in the function, or the
     /// function's own start for one that is not.
-    pub fn FileLine(f: Ptr<Func>, Uintptr(pc): Uintptr) -> (GoString, isize) {
-        f.load();
-        let Some(e) = func_frame(f) else { return (GoString::lit(""), 0) };
+    pub fn FileLine(self, Uintptr(pc): Uintptr) -> (GoString, isize) {
+        self.load();
+        let Some(e) = func_frame(self) else { return (GoString::lit(""), 0) };
         match crate::lines::frame_of(pc) {
             Some(fr) if fr.function == e.function => (GoString::from_str(fr.file), fr.line as isize),
             _ => (GoString::from_str(e.file), e.line as isize),
@@ -799,21 +801,21 @@ fn stack_of(s: Ptr<[Uintptr; 32]>) -> crate::slice::Slice<Uintptr> {
     s.slice(None, end, None)
 }
 
-impl StackRecord {
-    pub fn Stack(r: Ptr<StackRecord>) -> crate::slice::Slice<Uintptr> {
-        stack_of(crate::addr!(r.Stack0))
+impl Ptr<StackRecord> {
+    pub fn Stack(self) -> crate::slice::Slice<Uintptr> {
+        stack_of(crate::addr!(self.Stack0))
     }
 }
 
-impl MemProfileRecord {
-    pub fn InUseBytes(r: Ptr<MemProfileRecord>) -> i64 {
-        crate::get!(r.AllocBytes) - crate::get!(r.FreeBytes)
+impl Ptr<MemProfileRecord> {
+    pub fn InUseBytes(self) -> i64 {
+        crate::get!(self.AllocBytes) - crate::get!(self.FreeBytes)
     }
-    pub fn InUseObjects(r: Ptr<MemProfileRecord>) -> i64 {
-        crate::get!(r.AllocObjects) - crate::get!(r.FreeObjects)
+    pub fn InUseObjects(self) -> i64 {
+        crate::get!(self.AllocObjects) - crate::get!(self.FreeObjects)
     }
-    pub fn Stack(r: Ptr<MemProfileRecord>) -> crate::slice::Slice<Uintptr> {
-        stack_of(crate::addr!(r.Stack0))
+    pub fn Stack(self) -> crate::slice::Slice<Uintptr> {
+        stack_of(crate::addr!(self.Stack0))
     }
 }
 
@@ -946,31 +948,31 @@ pub fn CallersFrames(callers: crate::slice::Slice<Uintptr>) -> Ptr<Frames> {
     f
 }
 
-impl Frames {
+impl Ptr<Frames> {
     /// The next frame, and whether there are more.
-    pub fn Next(f: Ptr<Frames>) -> (Frame, bool) {
-        while crate::get!(f.frames).len() < 2 {
-            let callers = crate::get!(f.callers);
+    pub fn Next(self) -> (Frame, bool) {
+        while crate::get!(self.frames).len() < 2 {
+            let callers = crate::get!(self.callers);
             if callers.len() == 0 {
                 break;
             }
-            crate::set!(f.callers = callers.slice(Some(1), None, None));
+            crate::set!(self.callers = callers.slice(Some(1), None, None));
             if let Some(frame) = frame_at(callers.get(0)) {
-                crate::set!(f.frames = crate::get!(f.frames).append(&[frame]));
+                crate::set!(self.frames = crate::get!(self.frames).append(&[frame]));
             }
         }
-        let frames = crate::get!(f.frames);
+        let frames = crate::get!(self.frames);
         if frames.len() == 0 {
             return (Frame::zero(), false);
         }
         let frame = frames.get(0);
-        let store = crate::addr!(f.frameStore);
+        let store = crate::addr!(self.frameStore);
         if frames.len() == 1 {
-            crate::set!(f.frames = store.slice(None, Some(0), None));
-            return (frame, crate::get!(f.callers).len() > 0);
+            crate::set!(self.frames = store.slice(None, Some(0), None));
+            return (frame, crate::get!(self.callers).len() > 0);
         }
         store.elem(0).store(frames.get(1));
-        crate::set!(f.frames = store.slice(None, Some(1), None));
+        crate::set!(self.frames = store.slice(None, Some(1), None));
         (frame, true)
     }
 }
@@ -1013,13 +1015,13 @@ impl crate::go::GoType for Error {
 }
 
 impl Error {
-    pub fn Error(i: &crate::iface::NonEmpty) -> GoString {
-        let f = i.method::<fn(crate::iface::Receiver) -> GoString>(0);
-        f(i.receiver())
+    pub fn Error(&self) -> GoString {
+        let f = self.0.method::<fn(crate::iface::Receiver) -> GoString>(0);
+        f(self.0.receiver())
     }
-    pub fn RuntimeError(i: &crate::iface::NonEmpty) {
-        let f = i.method::<fn(crate::iface::Receiver)>(1);
-        f(i.receiver())
+    pub fn RuntimeError(&self) {
+        let f = self.0.method::<fn(crate::iface::Receiver)>(1);
+        f(self.0.receiver())
     }
 }
 

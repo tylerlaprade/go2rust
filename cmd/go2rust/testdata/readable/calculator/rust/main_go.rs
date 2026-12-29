@@ -31,11 +31,15 @@ pub struct SyntaxError {
     pub Message: GoString,
 }
 
-impl SyntaxError {
-    pub fn Error(e: Ptr<SyntaxError>) -> GoString {
+pub trait SyntaxErrorMethods {
+    fn Error(self) -> GoString;
+}
+
+impl SyntaxErrorMethods for Ptr<SyntaxError> {
+    fn Error(self) -> GoString {
         fmt::Sprintf(
             "column %d: %s".into(),
-            args![get!(e.At) + 1, get!(e.Message)],
+            args![get!(self.At) + 1, get!(self.Message)],
         )
     }
 }
@@ -43,13 +47,15 @@ impl SyntaxError {
 #[repr(transparent)]
 pub struct Node(pub NonEmpty);
 impl Node {
-    pub fn Eval(this_: &NonEmpty, a0_: Map<GoString, f64>) -> f64 {
-        let f_ = this_.method::<fn(gort::Receiver, Map<GoString, f64>) -> f64>(0);
-        f_(this_.receiver(), a0_)
+    pub fn Eval(&self, a0_: Map<GoString, f64>) -> f64 {
+        let f_ = self
+            .0
+            .method::<fn(gort::Receiver, Map<GoString, f64>) -> f64>(0);
+        f_(self.0.receiver(), a0_)
     }
-    pub fn String(this_: &NonEmpty) -> GoString {
-        let f_ = this_.method::<fn(gort::Receiver) -> GoString>(1);
-        f_(this_.receiver())
+    pub fn String(&self) -> GoString {
+        let f_ = self.0.method::<fn(gort::Receiver) -> GoString>(1);
+        f_(self.0.receiver())
     }
 }
 
@@ -81,20 +87,33 @@ impl Variable {
     }
 }
 
-impl Binary {
-    pub fn Eval(n: Ptr<Binary>, vars: Map<GoString, f64>) -> f64 {
-        let (left, right) = (
-            Node::Eval(&get!(n.Left), vars),
-            Node::Eval(&get!(n.Right), vars),
-        );
-        match get!(n.Op) {
+pub trait BinaryMethods {
+    fn Eval(self, vars: Map<GoString, f64>) -> f64;
+    fn String(self) -> GoString;
+}
+
+impl BinaryMethods for Ptr<Binary> {
+    fn Eval(self, vars: Map<GoString, f64>) -> f64 {
+        let (left, right) = (get!(self.Left).Eval(vars), get!(self.Right).Eval(vars));
+        match get!(self.Op) {
             b'+' => return left + right,
             b'-' => return left - right,
             b'*' => return left * right,
             b'/' => return go_div(left, right),
             _ => {}
         }
-        panic("unknown operator " + GoString::from_rune(get!(n.Op) as i64));
+        panic("unknown operator " + GoString::from_rune(get!(self.Op) as i64));
+    }
+
+    fn String(self) -> GoString {
+        fmt::Sprintf(
+            "(%v %c %v)".into(),
+            variadic![
+                get!(self.Left).to_any(),
+                Iface::new(get!(self.Op)),
+                get!(self.Right).to_any()
+            ],
+        )
     }
 }
 
@@ -107,19 +126,6 @@ impl Literal {
 impl Variable {
     pub fn String(self) -> GoString {
         self.0
-    }
-}
-
-impl Binary {
-    pub fn String(n: Ptr<Binary>) -> GoString {
-        fmt::Sprintf(
-            "(%v %c %v)".into(),
-            variadic![
-                get!(n.Left).to_any(),
-                Iface::new(get!(n.Op)),
-                get!(n.Right).to_any()
-            ],
-        )
     }
 }
 
@@ -184,42 +190,36 @@ pub struct Parser {
     pub pos: isize,
 }
 
-impl Parser {
-    pub fn next(p: Ptr<Parser>) -> Token {
-        let token = get!(p.tokens[get!(p.pos)]);
+pub trait ParserMethods {
+    fn next(self) -> Token;
+    fn expression(self, least: isize) -> (Node, error);
+    fn operand(self) -> (Node, error);
+}
+
+impl ParserMethods for Ptr<Parser> {
+    fn next(self) -> Token {
+        let token = get!(self.tokens[get!(self.pos)]);
         if token.Kind != End {
-            set!(p.pos += 1);
+            set!(self.pos += 1);
         }
         token
     }
-}
 
-pub static precedence: Global<Map<GoString, isize>> = Global::new();
-pub(crate) fn init_precedence_() {
-    precedence.store(Map::from(vec![
-        (GoString::lit("+"), 1isize),
-        ("-".into(), 1),
-        ("*".into(), 2),
-        ("/".into(), 2),
-    ]));
-}
-
-impl Parser {
     /// expression parses operators that bind at least as tightly as least.
-    pub fn expression(p: Ptr<Parser>, least: isize) -> (Node, error) {
-        let (mut left, err) = Parser::operand(p);
+    fn expression(self, least: isize) -> (Node, error) {
+        let (mut left, err) = self.operand();
         if err != nil() {
             return (nil(), err);
         }
         loop {
-            let token = get!(p.tokens[get!(p.pos)]);
+            let token = get!(self.tokens[get!(self.pos)]);
             let rank = get!(precedence[token.Text]);
             if token.Kind != Operator || rank < least {
                 return (left, nil());
             }
-            Parser::next(p);
+            self.next();
             // rank+1 makes operators of equal rank group to the left.
-            let (right, err) = Parser::expression(p, rank + 1);
+            let (right, err) = self.expression(rank + 1);
             if err != nil() {
                 return (nil(), err);
             }
@@ -231,9 +231,9 @@ impl Parser {
         }
     }
 
-    pub fn operand(p: Ptr<Parser>) -> (Node, error) {
+    fn operand(self) -> (Node, error) {
         {
-            let token = Parser::next(p);
+            let token = self.next();
             let tag1 = token.Kind;
             if tag1 == Number {
                 {
@@ -244,12 +244,12 @@ impl Parser {
                 }
                 (Node::of(Variable(token.Text)), nil())
             } else if tag1 == Open {
-                let (inner, err) = Parser::expression(p, 1);
+                let (inner, err) = self.expression(1);
                 if err != nil() {
                     return (nil(), err);
                 }
                 {
-                    let closing = Parser::next(p);
+                    let closing = self.next();
                     if closing.Kind != Close {
                         return (
                             nil(),
@@ -274,12 +274,22 @@ impl Parser {
     }
 }
 
+pub static precedence: Global<Map<GoString, isize>> = Global::new();
+pub(crate) fn init_precedence_() {
+    precedence.store(Map::from(vec![
+        (GoString::lit("+"), 1isize),
+        ("-".into(), 1),
+        ("*".into(), 2),
+        ("/".into(), 2),
+    ]));
+}
+
 pub fn parse(input: GoString) -> (Node, error) {
     let p = Ptr::new(Parser {
         tokens: tokenize(input),
         ..Zero::zero()
     });
-    let (node, mut err) = Parser::expression(p, 1);
+    let (node, mut err) = p.expression(1);
     if err == nil() && get!(p.tokens[get!(p.pos)].Kind) != End {
         err = error::of(Ptr::new(SyntaxError {
             At: get!(p.tokens[get!(p.pos)].At),
@@ -314,7 +324,7 @@ pub fn main_go() {
             variadic![
                 Iface::new(input),
                 node.to_any(),
-                Iface::new(Node::Eval(&node, vars))
+                Iface::new(node.Eval(vars))
             ],
         );
     }

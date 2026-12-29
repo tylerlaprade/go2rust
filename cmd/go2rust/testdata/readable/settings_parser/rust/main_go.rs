@@ -28,7 +28,7 @@ pub struct LineError {
 
 impl LineError {
     pub fn Error(self) -> GoString {
-        "line " + strconv::Itoa(self.Line) + ": " + error::Error(&self.Err)
+        "line " + strconv::Itoa(self.Line) + ": " + self.Err.Error()
     }
 
     pub fn Unwrap(self) -> error {
@@ -79,8 +79,7 @@ pub fn parse(text: GoString) -> (Settings, error) {
                 return;
             }
             {
-                let err__ =
-                    Settings::set(settings, strings::TrimSpace(key), strings::TrimSpace(value));
+                let err__ = settings.set(strings::TrimSpace(key), strings::TrimSpace(value));
                 if err__ != nil() {
                     err.store(err__);
                     return;
@@ -92,31 +91,35 @@ pub fn parse(text: GoString) -> (Settings, error) {
     (settings.load(), err.load())
 }
 
-impl Settings {
-    pub fn set(s: Ptr<Settings>, key: GoString, value: GoString) -> error {
+pub trait SettingsMethods {
+    fn set(self, key: GoString, value: GoString) -> error;
+}
+
+impl SettingsMethods for Ptr<Settings> {
+    fn set(self, key: GoString, value: GoString) -> error {
         let mut err: error = nil();
         let tag1 = strings::ToLower(key);
         if tag1 == "host" {
-            set!(s.Host = value);
+            set!(self.Host = value);
         } else if tag1 == "port" {
             let (v2, v3) = strconv::Atoi(value);
-            set!(s.Port = v2);
+            set!(self.Port = v2);
             err = v3;
-            if err == nil() && (get!(s.Port) < 1 || get!(s.Port) > 65535) {
-                err = fmt::Errorf("port %d out of range".into(), args![get!(s.Port)]);
+            if err == nil() && (get!(self.Port) < 1 || get!(self.Port) > 65535) {
+                err = fmt::Errorf("port %d out of range".into(), args![get!(self.Port)]);
             }
         } else if tag1 == "debug" || tag1 == "verbose" {
             let (v4, v5) = strconv::ParseBool(value);
-            set!(s.Debug = v4);
+            set!(self.Debug = v4);
             err = v5;
         } else if tag1 == "timeout" {
             let (v6, v7) = time::ParseDuration(value);
-            set!(s.Timeout = v6);
+            set!(self.Timeout = v6);
             err = v7;
         } else if tag1 == "tags" {
             for (_, tag) in strings::Split(value, ",".into()).range() {
                 let trimSpace1 = strings::TrimSpace(tag);
-                set!(s.Tags = get!(s.Tags).append(&[trimSpace1]));
+                set!(self.Tags = get!(self.Tags).append(&[trimSpace1]));
             }
         } else {
             err = fmt::Errorf("unknown setting %q".into(), args![key]);

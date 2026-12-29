@@ -10,14 +10,14 @@ use gort::{prelude::*, Slice};
 pub struct Shape(pub NonEmpty);
 impl Shape {
     /// Area is in square units.
-    pub fn Area(this_: &NonEmpty) -> f64 {
-        let f_ = this_.method::<fn(gort::Receiver) -> f64>(0);
-        f_(this_.receiver())
+    pub fn Area(&self) -> f64 {
+        let f_ = self.0.method::<fn(gort::Receiver) -> f64>(0);
+        f_(self.0.receiver())
     }
     // the length of the outline
-    pub fn Perimeter(this_: &NonEmpty) -> f64 {
-        let f_ = this_.method::<fn(gort::Receiver) -> f64>(1);
-        f_(this_.receiver())
+    pub fn Perimeter(&self) -> f64 {
+        let f_ = self.0.method::<fn(gort::Receiver) -> f64>(1);
+        f_(self.0.receiver())
     }
 }
 
@@ -25,17 +25,17 @@ impl Shape {
 #[repr(transparent)]
 pub struct Named(pub NonEmpty);
 impl Named {
-    pub fn Area(this_: &NonEmpty) -> f64 {
-        let f_ = this_.method::<fn(gort::Receiver) -> f64>(0);
-        f_(this_.receiver())
+    pub fn Area(&self) -> f64 {
+        let f_ = self.0.method::<fn(gort::Receiver) -> f64>(0);
+        f_(self.0.receiver())
     }
-    pub fn Perimeter(this_: &NonEmpty) -> f64 {
-        let f_ = this_.method::<fn(gort::Receiver) -> f64>(1);
-        f_(this_.receiver())
+    pub fn Perimeter(&self) -> f64 {
+        let f_ = self.0.method::<fn(gort::Receiver) -> f64>(1);
+        f_(self.0.receiver())
     }
-    pub fn String(this_: &NonEmpty) -> GoString {
-        let f_ = this_.method::<fn(gort::Receiver) -> GoString>(2);
-        f_(this_.receiver())
+    pub fn String(&self) -> GoString {
+        let f_ = self.0.method::<fn(gort::Receiver) -> GoString>(2);
+        f_(self.0.receiver())
     }
 }
 
@@ -84,11 +84,11 @@ impl Rectangle {
     }
 
     pub fn Area(self) -> f64 {
-        Rectangle::Width(self) * Rectangle::Height(self)
+        self.Width() * self.Height()
     }
 
     pub fn Perimeter(self) -> f64 {
-        2.0 * (Rectangle::Width(self) + Rectangle::Height(self))
+        2.0 * (self.Width() + self.Height())
     }
 }
 
@@ -109,14 +109,19 @@ pub fn NewSquare(label: GoString, side: f64) -> Ptr<Square> {
     })
 }
 
-impl Square {
-    pub fn String(s: Ptr<Square>) -> GoString {
-        "square " + get!(s.Label)
+pub trait SquareMethods {
+    fn String(self) -> GoString;
+    fn Scale(self, factor: f64);
+}
+
+impl SquareMethods for Ptr<Square> {
+    fn String(self) -> GoString {
+        "square " + get!(self.Label)
     }
 
-    pub fn Scale(s: Ptr<Square>, factor: f64) {
-        set!(s.Rectangle.Max.X *= factor);
-        set!(s.Rectangle.Max.Y *= factor);
+    fn Scale(self, factor: f64) {
+        set!(self.Rectangle.Max.X *= factor);
+        set!(self.Rectangle.Max.Y *= factor);
     }
 }
 
@@ -127,12 +132,9 @@ pub fn describe(shape: Shape) -> GoString {
     } else if let (s, true) = shape.assert_ok::<Circle>() {
         fmt::Sprintf("round, center %v".into(), args![s.Center])
     } else if let (s, true) = shape.assert_ok::<Ptr<Square>>() {
-        fmt::Sprintf(
-            "%s, side %.1f".into(),
-            args![s, Rectangle::Width(get!(s.Rectangle))],
-        )
+        fmt::Sprintf("%s, side %.1f".into(), args![s, get!(s.Rectangle).Width()])
     } else if let (s, true) = shape.assert_ok::<Named>() {
-        "named " + Named::String(&s)
+        "named " + s.String()
     } else {
         let s = shape;
         fmt::Sprintf("%T".into(), variadic![s.to_any()])
@@ -144,7 +146,7 @@ pub fn largest(Variadic(shapes): Variadic<Shape>) -> (Shape, f64) {
     let mut area: f64 = 0.0;
     for (_, s) in shapes.range() {
         {
-            let a = Shape::Area(&s);
+            let a = s.Area();
             if a > area {
                 (best, area) = (s, a);
             }
@@ -166,17 +168,17 @@ pub fn main_go() {
             ..Zero::zero()
         }),
     ]);
-    Square::Scale(square, 1.5);
+    square.Scale(1.5);
     sort::Slice(
         Iface::new(shapes),
         gort::func!(move |i: isize, j: isize| -> bool {
-            Shape::Area(&get!(shapes[i])) < Shape::Area(&get!(shapes[j]))
+            get!(shapes[i]).Area() < get!(shapes[j]).Area()
         }),
     );
     for (_, s) in shapes.range() {
         fmt::Printf(
             "%6.2f %6.2f  %s\n".into(),
-            args![Shape::Area(&s), Shape::Perimeter(&s), describe(s)],
+            args![s.Area(), s.Perimeter(), describe(s)],
         );
     }
     let (best, area) = largest(Variadic(shapes));

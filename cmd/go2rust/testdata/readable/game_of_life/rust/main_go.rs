@@ -55,9 +55,15 @@ pub fn Parse(Variadic(rows): Variadic<GoString>) -> Grid {
     g
 }
 
-impl Grid {
+pub trait GridMethods {
+    fn Neighbors(self, x: isize, y: isize) -> isize;
+    fn Step(self, rule: Rule) -> Grid;
+    fn FirstAlive(self) -> (isize, isize, bool);
+}
+
+impl GridMethods for Ptr<Grid> {
     /// Neighbors counts the live cells around x, y. The grid wraps at its edges.
-    pub fn Neighbors(g: Ptr<Grid>, x: isize, y: isize) -> isize {
+    fn Neighbors(self, x: isize, y: isize) -> isize {
         let mut count: isize = 0;
         {
             let mut dy: isize = -1;
@@ -69,7 +75,7 @@ impl Grid {
                             dx += 1;
                             continue; // the cell itself
                         }
-                        if get!(g.0[(y + dy + height) % height][(x + dx + width) % width]).0 {
+                        if get!(self.0[(y + dy + height) % height][(x + dx + width) % width]).0 {
                             count += 1;
                         }
                         dx += 1;
@@ -81,36 +87,18 @@ impl Grid {
         count
     }
 
-    pub fn Step(g: Ptr<Grid>, rule: Rule) -> Grid {
+    fn Step(self, rule: Rule) -> Grid {
         let mut next = Grid::zero();
         for y in 0..6isize {
             for x in 0..8isize {
-                let neighbors1 = Grid::Neighbors(g, x, y);
-                next.0[go_index(y, 6)][go_index(x, 8)] =
-                    Rule::Next(rule, get!(g.0[y][x]), neighbors1);
+                let neighbors1 = self.Neighbors(x, y);
+                next.0[go_index(y, 6)][go_index(x, 8)] = rule.Next(get!(self.0[y][x]), neighbors1);
             }
         }
         next
     }
 
-    pub fn String(self) -> GoString {
-        let b: Ptr<strings::Builder> = Ptr::new_zero();
-        for (k1, v2) in self.0.into_iter().enumerate() {
-            let row = v2;
-            for (k3, v4) in row.into_iter().enumerate() {
-                let cell = v4;
-                if cell.0 {
-                    strings::Builder::WriteByte(b, b'#');
-                } else {
-                    strings::Builder::WriteByte(b, b'.');
-                }
-            }
-            strings::Builder::WriteByte(b, b'\n');
-        }
-        strings::Builder::String(b)
-    }
-
-    pub fn FirstAlive(g: Ptr<Grid>) -> (isize, isize, bool) {
+    fn FirstAlive(self) -> (isize, isize, bool) {
         let mut x: isize = 0;
         let mut y: isize = 0;
         let mut ok = false;
@@ -118,7 +106,7 @@ impl Grid {
         'search: while y < height {
             x = 0;
             while x < width {
-                if get!(g.0[y][x]).0 {
+                if get!(self.0[y][x]).0 {
                     ok = true;
                     break 'search;
                 }
@@ -127,6 +115,25 @@ impl Grid {
             y += 1;
         }
         (x, y, ok)
+    }
+}
+
+impl Grid {
+    pub fn String(self) -> GoString {
+        let b: Ptr<strings::Builder> = Ptr::new_zero();
+        for (k1, v2) in self.0.into_iter().enumerate() {
+            let row = v2;
+            for (k3, v4) in row.into_iter().enumerate() {
+                let cell = v4;
+                if cell.0 {
+                    b.WriteByte(b'#');
+                } else {
+                    b.WriteByte(b'.');
+                }
+            }
+            b.WriteByte(b'\n');
+        }
+        b.String()
     }
 }
 
@@ -146,7 +153,7 @@ pub fn period(start: Grid, limit: isize) -> (isize, isize) {
                 }
             }
             set!(seen[grid.load()] = turn);
-            grid.store(Grid::Step(grid, conway.load()));
+            grid.store(grid.Step(conway.load()));
             grid = Ptr::new(grid.load());
             turn += 1;
         }
@@ -161,12 +168,12 @@ pub fn main_go() {
         let mut turn: isize = 0;
         while turn < 3 {
             fmt::Printf("turn %d\n%v".into(), args![turn, grid.load()]);
-            grid.store(Grid::Step(grid, conway.load()));
+            grid.store(grid.Step(conway.load()));
             turn += 1;
         }
     }
     fmt::Println(args![grid.load() == glider]);
-    let (r1, r2, r3) = Grid::FirstAlive(grid);
+    let (r1, r2, r3) = grid.FirstAlive();
     fmt::Println(args![r1, r2, r3]);
     let (r4, r5) = period(glider, 200);
     fmt::Println(args![r4, r5]);
