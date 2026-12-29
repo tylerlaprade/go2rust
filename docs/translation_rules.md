@@ -211,7 +211,8 @@ The body of a range over a function is a closure, so it cannot leave the code ar
 
 ### 3.7 `switch`
 
-- An expression switch evaluates its tag once: `let tag = e;`. Without `fallthrough` it becomes `if tag == a || tag == b { … } else if … else { default }`, or a `match` when every case is a constant. Cases are tested in order, the default last, as Go does.
+- An expression switch evaluates its tag once: `let tag = e;`. Without `fallthrough` it becomes `if tag == a || tag == b { … } else if … else { default }`. Cases are tested in order, the default last, as Go does.
+- A switch on an integer whose cases are all constants, without `fallthrough`, is a `match`: `match e { b'+' | Stop => { … } _ => { default } }`, and `_ => {}` when Go has no default. An arm that only returns is `b'+' => return l + r,`. The tag's type is a Rust integer, not a named type or `uintptr`, and a rune's character is a cast, which can't be a pattern, so a switch with one keeps the `if` form. Rust takes a name it can't find for a pattern that matches anything, so translated crates refuse a pattern that nothing can reach.
 - A condition, case or range that shows a struct literal has parentheses around it, `if (p == T { … }) {`, because Rust reads the `{` of a bare one there as the start of the block. Go's own parentheses around a whole condition go only when it shows none.
 - With `fallthrough`, the clause is chosen first, by its place (the default's when no case matches): `let mut case = if tag == a { 1 } else if … else { n };`. The bodies follow in source order, each run when it is the chosen one, `if case == 1 { … }`, and a body that ends in `fallthrough` chooses the next: `case = 2; // fallthrough`.
 - `break` inside a switch leaves the switch: the switch is a labeled block, `'sw: { … }`, and `break` is `break 'sw`.
