@@ -237,6 +237,9 @@ zero_default!(bool, i8, i16, i32, i64, u8, u16, u32, u64, f32, f64, (), usize, i
 impl<T: Zero, const N: usize> Zero for [T; N] {
     fn zero() -> Self {
         crate::must_fit_a_frame!(Self);
+        if T::ZEROED || T::NO_POINTERS {
+            return unsafe { std::mem::zeroed() };
+        }
         std::array::from_fn(|_| T::zero())
     }
     unsafe fn zero_at(p: *mut Self) {
