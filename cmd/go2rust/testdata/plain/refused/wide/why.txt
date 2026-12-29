@@ -1,0 +1,1 @@
+it shifts by a number that isn't fixed, or by every bit

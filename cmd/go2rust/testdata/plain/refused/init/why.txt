@@ -1,0 +1,1 @@
+a function has no body, has type parameters or is init

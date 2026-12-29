@@ -122,6 +122,8 @@ type outputTree struct {
 	inGoModule bool
 	others     map[string]*packages.Package
 	built      map[string][]string
+	plain      map[string]string
+	formatter  formatterProgram
 }
 
 func (o *outputTree) runtime() string { return filepath.Join(o.top, libraryDir, "gort") }
@@ -304,11 +306,17 @@ func runWhole(srcDir, outDir, savedDir string, named []string, force bool) error
 	if err != nil {
 		return err
 	}
-	if err := saved.keep(translators); err != nil {
-		return err
-	}
-	if err := tree.finish(); err != nil {
-		return err
+	if tree.plain != nil {
+		if err := tree.finishPlain(tree.formatter); err != nil {
+			return err
+		}
+	} else {
+		if err := saved.keep(translators); err != nil {
+			return err
+		}
+		if err := tree.finish(); err != nil {
+			return err
+		}
 	}
 	if err := installTree(top, outDir); err != nil {
 		return err
@@ -316,7 +324,11 @@ func runWhole(srcDir, outDir, savedDir string, named []string, force bool) error
 	if err := tree.reportNotBuilt(srcDir); err != nil {
 		return err
 	}
-	tree.report(shown)
+	if tree.plain != nil {
+		tree.reportPlain(shown)
+	} else {
+		tree.report(shown)
+	}
 	return nil
 }
 
@@ -329,6 +341,19 @@ func translateInto(tree *outputTree, saved *savedCrates, srcDir string, named []
 		made, formatter, err := planTree(srcDir, tree, targets)
 		if err != nil {
 			return nil, formatter, err
+		}
+		outcome, err := plainProgram(made, tree)
+		if err != nil {
+			return nil, formatter, err
+		}
+		if outcome.files != nil {
+			tree.plain, tree.formatter = outcome.files, formatter
+			return made, formatter, nil
+		}
+		if outcome.changed {
+			if made, formatter, err = planTree(srcDir, tree, targets); err != nil {
+				return nil, formatter, err
+			}
 		}
 		if err := saved.restore(made); err != nil {
 			return nil, formatter, err
@@ -371,9 +396,11 @@ func (o *outputTree) empty() error {
 
 const outputGoModule = "module go2rust-output\n"
 
-func goModuleAround(dir string) string {
+func goModuleAround(dir string) string { return fileAbove(dir, "go.mod") }
+
+func fileAbove(dir, name string) string {
 	for parent := filepath.Dir(dir); parent != dir; dir, parent = parent, filepath.Dir(parent) {
-		if _, err := os.Stat(filepath.Join(parent, "go.mod")); err == nil {
+		if _, err := os.Stat(filepath.Join(parent, name)); err == nil {
 			return parent
 		}
 	}

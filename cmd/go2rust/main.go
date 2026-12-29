@@ -230,8 +230,10 @@ func (t *translator) load() error {
 }
 
 func (t *translator) program(outDir string) error {
-	if err := t.load(); err != nil {
-		return err
+	if t.roots == nil {
+		if err := t.load(); err != nil {
+			return err
+		}
 	}
 	adapters := t.adapters
 	var program []*packages.Package

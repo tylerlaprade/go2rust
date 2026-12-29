@@ -1,0 +1,1 @@
+no rule covers the type example.org/p_blank.S

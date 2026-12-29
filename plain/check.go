@@ -1,0 +1,563 @@
+package plain
+
+import (
+	"fmt"
+	"go/ast"
+	"go/constant"
+	"go/token"
+	"go/types"
+	"math"
+	"math/big"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"golang.org/x/tools/go/packages"
+)
+
+var library = map[string]string{
+	"fmt":     "Println Printf Sprintf",
+	"math":    "Sqrt Abs Floor Ceil Trunc Pi E MaxInt MinInt MaxInt8 MinInt8 MaxInt16 MinInt16 MaxInt32 MinInt32 MaxInt64 MinInt64 MaxUint8 MaxUint16 MaxUint32 MaxUint64",
+	"strings": "Contains HasPrefix HasSuffix TrimSpace",
+	"strconv": "Itoa",
+}
+
+type Verdict struct {
+	Whys      []string
+	Recursive bool
+}
+
+func Check(p *packages.Package) Verdict {
+	j := &judge{Package: p, parents: map[ast.Node]ast.Node{}}
+	for path := range p.Imports {
+		if library[path] == "" {
+			j.whys = append(j.whys, "it imports "+path)
+		}
+	}
+	if len(p.OtherFiles)+len(p.EmbedFiles)+len(p.EmbedPatterns) > 0 {
+		j.whys = append(j.whys, "a file that isn't Go is built in")
+	}
+	if p.Name != "main" {
+		j.whys = append(j.whys, "it isn't a program")
+	}
+	for _, f := range p.Syntax {
+		j.file(f)
+	}
+	slices.Sort(j.whys)
+	return Verdict{slices.Compact(j.whys), j.recursive()}
+}
+
+type judge struct {
+	*packages.Package
+	parents map[ast.Node]ast.Node
+	whys    []string
+}
+
+func (j *judge) no(at ast.Node, why string) {
+	p := j.Fset.Position(at.Pos())
+	j.whys = append(j.whys, fmt.Sprintf("%s:%d: %s", p.Filename[strings.LastIndex(p.Filename, "/")+1:], p.Line, why))
+}
+func (j *judge) recursive() bool {
+	next := map[types.Object][]types.Object{}
+	for _, f := range j.Syntax {
+		for _, d := range f.Decls {
+			if d, ok := d.(*ast.FuncDecl); ok && d.Body != nil {
+				ast.Inspect(d.Body, func(n ast.Node) bool {
+					if id, ok := n.(*ast.Ident); ok {
+						next[j.TypesInfo.Defs[d.Name]] = append(next[j.TypesInfo.Defs[d.Name]], j.TypesInfo.Uses[id])
+					}
+					return true
+				})
+			}
+		}
+	}
+	for start := range next {
+		seen, todo := map[types.Object]bool{}, next[start]
+		for len(todo) > 0 {
+			f := todo[len(todo)-1]
+			todo = todo[:len(todo)-1]
+			if f == start {
+				return true
+			}
+			if !seen[f] {
+				seen[f] = true
+				todo = append(slices.Clone(todo), next[f]...)
+			}
+		}
+	}
+	return false
+}
+
+func (j *judge) file(f *ast.File) {
+	for _, group := range f.Comments {
+		for _, c := range group.List {
+			if strings.HasPrefix(c.Text, "//go:") && !strings.HasPrefix(c.Text, "//go:build") {
+				j.no(c, "it tells Go's compiler something")
+			}
+		}
+	}
+	var way []ast.Node
+	ast.Inspect(f, func(n ast.Node) bool {
+		if n == nil {
+			way = way[:len(way)-1]
+			return true
+		}
+		if len(way) > 0 {
+			j.parents[n] = way[len(way)-1]
+		}
+		way = append(way, n)
+		return true
+	})
+	ast.Inspect(f, func(n ast.Node) bool {
+		if imp, ok := n.(*ast.ImportSpec); ok {
+			if imp.Name != nil && imp.Name.Name == "." {
+				j.no(imp, "it imports a package's names without the package's name")
+			}
+			return false
+		}
+		if n == nil || n == f.Name {
+			return false
+		}
+		if id, ok := n.(*ast.Ident); ok && j.TypesInfo.Defs[id] != nil && !j.nameStands(id.Name) {
+			j.no(id, "Rust would read the name "+id.Name+" as something else")
+		}
+		if e, ok := n.(ast.Expr); ok {
+			j.expression(e)
+		} else {
+			j.statement(n)
+		}
+		return true
+	})
+}
+func (j *judge) nameStands(name string) bool {
+	switch name {
+	case "Vec", "HashMap", "Default", "main_go", "str", "std":
+		return false
+	}
+	return !strings.ContainsFunc(name, func(r rune) bool { return r >= utf8.RuneSelf })
+}
+
+func (j *judge) simple(t types.Type) bool {
+	t = types.Unalias(t)
+	if n, ok := t.(*types.Named); ok && (n.Obj().Pkg() != j.Types || n.TypeParams().Len() > 0) {
+		return false
+	}
+	switch t := t.Underlying().(type) {
+	case *types.Basic:
+		return t.Info()&(types.IsInteger|types.IsFloat|types.IsString|types.IsBoolean) != 0 && t.Kind() != types.Uintptr
+	case *types.Array:
+		return j.simple(t.Elem())
+	case *types.Struct:
+		for f := range t.Fields() {
+			if f.Name() == "_" || !j.simple(f.Type()) || long(f.Type()) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+func (j *judge) many(t types.Type) bool {
+	switch t := t.Underlying().(type) {
+	case *types.Slice:
+		return j.simple(t.Elem()) && !long(t.Elem())
+	case *types.Map:
+		key, unnamed := t.Key().(*types.Basic)
+		_, one := t.Elem().Underlying().(*types.Basic)
+		return unnamed && one && j.simple(t.Elem()) && key.Info()&(types.IsString|types.IsInteger|types.IsBoolean) != 0 && key.Kind() != types.Uintptr
+	}
+	return false
+}
+
+func long(t types.Type) bool {
+	a, ok := t.Underlying().(*types.Array)
+	return ok && (a.Len() > 32 || long(a.Elem()))
+}
+
+func is(t types.Type, info types.BasicInfo) bool {
+	b, ok := t.Underlying().(*types.Basic)
+	return ok && b.Info()&info != 0
+}
+
+func (j *judge) statement(n ast.Node) {
+	switch n := n.(type) {
+	case *ast.File, *ast.CommentGroup, *ast.Comment, *ast.GenDecl, *ast.FieldList, *ast.Field,
+		*ast.BlockStmt, *ast.ExprStmt, *ast.IfStmt, *ast.ForStmt, *ast.SwitchStmt, *ast.CaseClause, *ast.ReturnStmt,
+		*ast.DeclStmt, *ast.LabeledStmt, *ast.EmptyStmt:
+	case *ast.TypeSpec:
+		if long(j.TypesInfo.Defs[n.Name].Type()) {
+			j.no(n, "a named type is a long array")
+		}
+	case *ast.FuncDecl:
+		if n.Body == nil || n.Name.Name == "init" || n.Type.TypeParams != nil {
+			j.no(n, "a function has no body, has type parameters or is init")
+		}
+	case *ast.ValueSpec:
+		for _, name := range n.Names {
+			if v, ok := j.TypesInfo.Defs[name].(*types.Var); ok && v.Parent() == j.Types.Scope() {
+				j.no(name, "it has a package variable")
+			}
+			if c, ok := j.TypesInfo.Defs[name].(*types.Const); ok && c.Parent() == j.Types.Scope() && is(c.Type(), types.IsString) {
+				if _, unnamed := c.Type().(*types.Basic); !unnamed {
+					j.no(name, "a constant is text of a named type")
+				}
+			}
+		}
+	case *ast.AssignStmt:
+		for _, to := range n.Lhs {
+			j.changed(to)
+		}
+		if n.Tok == token.SHL_ASSIGN || n.Tok == token.SHR_ASSIGN {
+			j.shift(n, n.Lhs[0], n.Rhs[0])
+		}
+	case *ast.IncDecStmt:
+		j.changed(n.X)
+	case *ast.RangeStmt:
+		if n.Tok == token.ASSIGN {
+			j.no(n, "a loop sets a variable from outside")
+		}
+		if id, ok := ast.Unparen(n.X).(*ast.Ident); ok && !is(j.TypesInfo.TypeOf(id), types.IsInteger) && j.assigns(n.Body, j.TypesInfo.ObjectOf(id)) {
+			j.no(n, "a loop changes what it goes through")
+		}
+		switch ast.Unparen(n.X).(type) {
+		case *ast.SelectorExpr, *ast.IndexExpr:
+			if is(j.TypesInfo.TypeOf(n.X), types.IsString) && j.TypesInfo.Types[n.X].Value == nil {
+				j.no(n, "a loop goes through text kept inside something else")
+			}
+		}
+	case *ast.BranchStmt:
+		if n.Tok == token.GOTO {
+			j.no(n, "it has a goto")
+		}
+	default:
+		j.no(n, fmt.Sprintf("no rule covers %T", n))
+	}
+}
+func (j *judge) shift(at ast.Node, x, count ast.Expr) {
+	n := j.TypesInfo.Types[count].Value
+	if _, number := types.Unalias(j.TypesInfo.TypeOf(x)).Underlying().(*types.Basic); n != nil && number {
+		if places, exact := constant.Uint64Val(constant.ToInt(n)); exact && int64(places) < 8*j.TypesSizes.Sizeof(j.TypesInfo.TypeOf(x)) {
+			return
+		}
+	}
+	j.no(at, "it shifts by a number that isn't fixed, or by every bit")
+}
+
+func (j *judge) assigns(body ast.Node, v types.Object) bool {
+	found := false
+	ast.Inspect(body, func(n ast.Node) bool {
+		var places []ast.Expr
+		switch n := n.(type) {
+		case *ast.AssignStmt:
+			places = n.Lhs
+		case *ast.IncDecStmt:
+			places = []ast.Expr{n.X}
+		}
+		for _, place := range places {
+			if id, ok := ast.Unparen(place).(*ast.Ident); ok && j.TypesInfo.Uses[id] == v {
+				found = true
+			}
+		}
+		return true
+	})
+	return found
+}
+
+func (j *judge) changed(e ast.Expr) {
+	for {
+		switch x := e.(type) {
+		case *ast.Ident:
+			return
+		case *ast.ParenExpr:
+			e = x.X
+		case *ast.SelectorExpr:
+			e = x.X
+		case *ast.IndexExpr:
+			if j.many(j.TypesInfo.TypeOf(x.X)) {
+				j.no(e, "a list or map is changed")
+			}
+			e = x.X
+		default:
+			j.no(e, "something is changed that isn't a variable")
+			return
+		}
+	}
+}
+
+func (j *judge) expression(e ast.Expr) {
+	if id, ok := e.(*ast.Ident); ok {
+		j.name(id)
+	}
+	tv := j.TypesInfo.Types[e]
+	if id, ok := e.(*ast.Ident); ok && j.TypesInfo.ObjectOf(id) != nil {
+		o := j.TypesInfo.ObjectOf(id)
+		switch o.(type) {
+		case *types.PkgName, *types.Label:
+			return
+		}
+		tv.Type = o.Type()
+	}
+	if tv.Value != nil {
+		if tv.Value.Kind() == constant.String && !utf8.ValidString(constant.StringVal(tv.Value)) {
+			j.no(e, "a constant holds broken text")
+		}
+		if !is(tv.Type, types.IsInteger|types.IsFloat|types.IsString|types.IsBoolean) {
+			j.no(e, "no rule covers the type "+tv.Type.String())
+		}
+		if c, ok := e.(*ast.CallExpr); ok && is(tv.Type, types.IsString) && !is(j.TypesInfo.TypeOf(c.Args[0]), types.IsString) {
+			j.no(e, "a number is turned into its letter")
+		}
+		return
+	}
+	switch e := e.(type) {
+	case *ast.Ident, *ast.BasicLit, *ast.ParenExpr, *ast.SelectorExpr, *ast.CompositeLit, *ast.KeyValueExpr,
+		*ast.ArrayType, *ast.MapType, *ast.StructType, *ast.FuncType:
+	case *ast.Ellipsis:
+		if _, ok := j.parents[e].(*ast.ArrayType); !ok {
+			j.no(e, "it takes any number of arguments")
+		}
+	case *ast.IndexExpr:
+		if is(j.TypesInfo.TypeOf(e.X), types.IsString) {
+			j.no(e, "text is read by byte position")
+		}
+		if index := j.TypesInfo.Types[e.Index]; index.Value == nil {
+			if b, ok := index.Type.Underlying().(*types.Basic); ok && (b.Kind() == types.Int64 || b.Kind() == types.Uint64) && !j.isMap(e.X) {
+				j.no(e, "a list is read by a 64-bit number")
+			}
+		}
+	case *ast.UnaryExpr:
+		if !slices.Contains([]token.Token{token.ADD, token.SUB, token.NOT, token.XOR}, e.Op) {
+			j.no(e, "it uses "+e.Op.String())
+		}
+	case *ast.BinaryExpr:
+		if e.Op == token.SHL || e.Op == token.SHR {
+			j.shift(e, e.X, e.Y)
+		}
+	case *ast.CallExpr:
+		j.call(e)
+		return
+	default:
+		j.no(e, fmt.Sprintf("no rule covers %T", e))
+	}
+	t := tv.Type
+	if index, ok := e.(*ast.IndexExpr); ok && j.isMap(index.X) {
+		t = j.TypesInfo.TypeOf(index.X).Underlying().(*types.Map).Elem()
+	}
+	if list, ok := e.(*ast.CompositeLit); ok && j.many(t) && j.length(list) > 1000 {
+		j.no(e, "a list is written out at great length")
+	}
+	switch {
+	case t != nil && j.simple(t) && j.TypesSizes.Sizeof(types.Default(t)) > 1024:
+		j.no(e, "a value is too big for a program's first stack")
+	case t == nil || j.simple(t) || j.isFunction(e):
+	case !j.many(t):
+		j.no(e, "no rule covers the type "+t.String())
+	case !tv.IsType() && !j.oneOwner(e):
+		j.no(e, "a list or map is passed, copied or kept")
+	}
+}
+
+func (j *judge) length(list *ast.CompositeLit) int64 {
+	next, most := int64(0), int64(0)
+	for _, x := range list.Elts {
+		if pair, ok := x.(*ast.KeyValueExpr); ok && !j.isMap(list) {
+			next, _ = constant.Int64Val(j.TypesInfo.Types[pair.Key].Value)
+		}
+		next++
+		most = max(most, next)
+	}
+	return most
+}
+
+func (j *judge) isMap(e ast.Expr) bool {
+	_, ok := j.TypesInfo.TypeOf(e).Underlying().(*types.Map)
+	return ok
+}
+
+func (j *judge) oneOwner(e ast.Expr) bool {
+	_, literal := e.(*ast.CompositeLit)
+	switch p := j.parents[e].(type) {
+	case *ast.IndexExpr:
+		return p.X == e && !literal
+	case *ast.RangeStmt:
+		return p.X == e
+	case *ast.CallExpr:
+		return j.isBuiltin(p.Fun) && !literal
+	case *ast.AssignStmt:
+		return p.Tok == token.DEFINE && (literal || slices.Contains(p.Lhs, e) && j.madeHere(p.Lhs, p.Rhs, e))
+	case *ast.ValueSpec:
+		return literal || j.madeHere(identsOf(p.Names), p.Values, e)
+	}
+	return false
+}
+
+func identsOf(names []*ast.Ident) []ast.Expr {
+	all := make([]ast.Expr, len(names))
+	for i, name := range names {
+		all[i] = name
+	}
+	return all
+}
+
+func (j *judge) madeHere(names, values []ast.Expr, name ast.Expr) bool {
+	at := slices.Index(names, name)
+	if at < 0 || len(names) != len(values) {
+		return false
+	}
+	_, literal := values[at].(*ast.CompositeLit)
+	return literal && j.TypesInfo.Defs[name.(*ast.Ident)] != nil
+}
+
+func (j *judge) isBuiltin(f ast.Expr) bool {
+	id, ok := ast.Unparen(f).(*ast.Ident)
+	if !ok {
+		return false
+	}
+	_, ok = j.TypesInfo.Uses[id].(*types.Builtin)
+	return ok
+}
+func (j *judge) isFunction(e ast.Expr) bool {
+	switch p := j.parents[e].(type) {
+	case *ast.CallExpr:
+		return p.Fun == e
+	case *ast.SelectorExpr:
+		return p.Sel == e && j.isFunction(p)
+	case *ast.FuncDecl:
+		return true
+	}
+	_, name := e.(*ast.Ident)
+	return name && j.TypesInfo.Types[e].Type == nil && j.TypesInfo.ObjectOf(e.(*ast.Ident)) == nil
+}
+func (j *judge) name(id *ast.Ident) {
+	o := j.TypesInfo.ObjectOf(id)
+	if o == nil {
+		return
+	}
+	switch o := o.(type) {
+	case *types.Builtin:
+		if o.Name() != "len" {
+			j.no(id, "it uses "+o.Name())
+		}
+		return
+	case *types.Nil:
+		j.no(id, "it uses nil")
+	}
+	if o.Pkg() != nil && o.Pkg() != j.Types && (o.Parent() != o.Pkg().Scope() || !slices.Contains(strings.Fields(library[o.Pkg().Path()]), o.Name())) {
+		j.no(id, "it uses "+o.Pkg().Path()+"."+o.Name())
+	}
+}
+
+func (j *judge) call(c *ast.CallExpr) {
+	fun := j.TypesInfo.Types[c.Fun]
+	if fun.IsType() {
+		from := j.TypesInfo.TypeOf(c.Args[0])
+		if is(fun.Type, types.IsString) != is(from, types.IsString) || is(fun.Type, types.IsInteger) && is(from, types.IsFloat) || !is(fun.Type, types.IsString|types.IsInteger|types.IsFloat|types.IsBoolean) {
+			j.no(c, "no rule covers this conversion")
+		}
+		return
+	}
+	if s, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr); ok {
+		if f, ok := j.TypesInfo.Uses[s.Sel].(*types.Func); ok && f.Pkg() != nil && f.Pkg().Path() == "fmt" {
+			j.prints(c, f.Name())
+			return
+		}
+	}
+	if t := j.TypesInfo.TypeOf(c); t != nil {
+		if all, ok := t.(*types.Tuple); ok {
+			for v := range all.Variables() {
+				if !j.simple(v.Type()) && !j.many(v.Type()) {
+					j.no(c, "no rule covers the type "+v.Type().String())
+				}
+			}
+		} else if !j.simple(t) && !j.many(t) {
+			j.no(c, "no rule covers the type "+t.String())
+		}
+	}
+}
+
+var verb = regexp.MustCompile(`^%(?:%|(-?|\+?0?)([1-9][0-9]{0,2})?([vdst]))`)
+
+func (j *judge) prints(c *ast.CallExpr, name string) {
+	args := c.Args
+	if _, alone := j.parents[c].(*ast.ExprStmt); !alone && name != "Sprintf" {
+		j.no(c, "it asks how much was printed")
+	}
+	if c.Ellipsis.IsValid() {
+		j.no(c, "it prints a list of things")
+		return
+	}
+	if name == "Println" {
+		for _, a := range args {
+			if !j.printable(a, "v") {
+				j.no(a, "it prints a "+j.TypesInfo.TypeOf(a).String())
+			}
+		}
+		return
+	}
+	if name != "Printf" && name != "Sprintf" {
+		return
+	}
+	format := j.TypesInfo.Types[args[0]].Value
+	if format == nil {
+		j.no(c, "what a pattern prints isn't written out")
+		return
+	}
+	rest, args := constant.StringVal(format), args[1:]
+	for at := strings.Index(rest, "%"); at >= 0; at = strings.Index(rest, "%") {
+		m := verb.FindStringSubmatch(rest[at:])
+		if m == nil || m[3] != "" && len(args) == 0 {
+			j.no(c, "no rule covers its pattern")
+			return
+		}
+		rest = rest[at+len(m[0]):]
+		if m[3] == "" {
+			continue
+		}
+		if !j.printable(args[0], m[3]) || m[3] != "d" && strings.ContainsAny(m[1], "+0") {
+			j.no(args[0], "it prints a "+j.TypesInfo.TypeOf(args[0]).String()+" with "+m[0])
+		}
+		args = args[1:]
+	}
+	if len(args) > 0 {
+		j.no(c, "no rule covers its pattern")
+	}
+}
+
+func (j *judge) printable(a ast.Expr, verb string) bool {
+	t := j.TypesInfo.TypeOf(a)
+	if _, unnamed := types.Unalias(t).(*types.Basic); !unnamed {
+		return false
+	}
+	switch verb {
+	case "v":
+		if k := j.TypesInfo.Types[a].Value; k != nil && is(t, types.IsFloat) {
+			return sameText(k, t)
+		}
+		return is(t, types.IsString|types.IsInteger|types.IsBoolean)
+	case "d":
+		return is(t, types.IsInteger)
+	case "s":
+		return is(t, types.IsString)
+	case "t":
+		return is(t, types.IsBoolean)
+	}
+	return false
+}
+
+func sameText(k constant.Value, t types.Type) bool {
+	f, _ := constant.Float64Val(constant.ToFloat(k))
+	if b, ok := t.Underlying().(*types.Basic); ok && b.Kind() == types.Float32 {
+		f32, _ := constant.Float32Val(constant.ToFloat(k))
+		return fmt.Sprint(f32) == strconv.FormatFloat(float64(f32), 'f', -1, 32) && !halfway(float64(f32), 32)
+	}
+	return fmt.Sprint(f) == strconv.FormatFloat(f, 'f', -1, 64) && !halfway(f, 64)
+}
+
+func halfway(f float64, bits int) bool {
+	short, _, _ := strings.Cut(strconv.FormatFloat(math.Abs(f), 'e', -1, bits), "e")
+	exact, _, _ := strings.Cut(new(big.Float).SetFloat64(math.Abs(f)).Text('e', 1100), "e")
+	exact = strings.TrimRight(exact, "0")
+	return len(exact) == len(strings.TrimSuffix(short, ".0"))+1 && strings.HasSuffix(exact, "5")
+}

@@ -8,6 +8,7 @@ on:
       - "rules/**"
       - "facts/**"
       - "order/**"
+      - "plain/**"
       - "rt/**"
       - "tools/rules_*.sh"
       - "tools/choices.py"
@@ -30,6 +31,7 @@ on:
       - "rules/**"
       - "facts/**"
       - "order/**"
+      - "plain/**"
       - "rt/**"
       - "tools/rules_*.sh"
       - "tools/choices.py"
@@ -102,7 +104,7 @@ jobs:
         run: cd rt && cargo test
       - name: Translator tests
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: go test -timeout 20m ./cmd/go2rust ./rules ./facts ./order
+        run: go test -timeout 20m ./cmd/go2rust ./rules ./facts ./order ./plain
       - name: Fixtures for files, processes, networking, signals and goroutines
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: >-

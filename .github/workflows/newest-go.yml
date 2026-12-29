@@ -43,7 +43,7 @@ jobs:
         run: cd rt && cargo test
       - name: Translator tests
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: go test ./cmd/go2rust ./rules ./facts ./order
+        run: go test ./cmd/go2rust ./rules ./facts ./order ./plain
       - name: Get the other targets
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: rustup target add aarch64-apple-darwin x86_64-apple-darwin aarch64-unknown-linux-gnu x86_64-pc-windows-msvc aarch64-pc-windows-msvc
