@@ -15,7 +15,7 @@ runtime faster instead.
 `
 
 func TestSameGoSameRust(t *testing.T) {
-	number := map[string]string{"n": "n", "height": "height", "6": "6isize", "8": "8isize", "a.b": "a.b", "s.n": "get!(s.n)", "call()": "call()"}
+	number := map[string]string{"n": "n", "height": "height", "6": "6", "8": "8", "a.b": "a.b", "s.n": "get!(s.n)", "call()": "call()"}
 	list := map[string]string{"more": "more", "a.list": "a.list", "s.other": "get!(s.other)", "lists()": "lists()"}
 	for _, construct := range []struct {
 		statement string

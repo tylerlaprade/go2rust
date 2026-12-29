@@ -38,7 +38,7 @@ pub fn Write(mut w: io::Writer, mut source: Source, mut order: Order) {
             return order.0.get()(get!(lines[i]), get!(lines[j]));
         }),
     );
-    let mut total: isize = 0isize; // in cents
+    let mut total: isize = 0; // in cents
     let mut totals: gort::Map<store::Kind, isize> = gort::Map::<store::Kind, isize>::new();
     for (_, mut line) in lines.range() {
         fmt::Fprintf(
@@ -57,7 +57,7 @@ pub fn Write(mut w: io::Writer, mut source: Source, mut order: Order) {
             totals.update(line.Item.Kind, |old| old + by)
         };
     }
-    fmt::Fprintln(w, args![strings::Repeat(GoString::lit("-"), 30isize)]);
+    fmt::Fprintln(w, args![strings::Repeat(GoString::lit("-"), 30)]);
     fmt::Fprintln(w, args![GoString::lit("total"), money(total), totals]);
 }
 
@@ -65,6 +65,6 @@ pub fn Write(mut w: io::Writer, mut source: Source, mut order: Order) {
 pub fn money(mut cents: isize) -> GoString {
     return fmt::Sprintf(
         GoString::lit("%d.%02d"),
-        args![go_div(cents, 100isize), go_rem(cents, 100isize)],
+        args![go_div(cents, 100), go_rem(cents, 100)],
     );
 }

@@ -135,7 +135,7 @@ pub fn Map<T: GoValue, U: GoValue>(
     mut values: gort::Slice<T>,
     mut f: gort::Func<dyn Fn(T) -> U + Send + Sync>,
 ) -> gort::Slice<U> {
-    let mut out: gort::Slice<U> = gort::Slice::<U>::make(0isize, values.len());
+    let mut out: gort::Slice<U> = gort::Slice::<U>::make(0, values.len());
     for (_, mut v) in values.range() {
         out = out.append(&[f.get()(v)]);
     }
@@ -149,7 +149,7 @@ pub fn SortedKeys<
 >(
     mut m: M,
 ) -> gort::Slice<K> {
-    let mut keys: gort::Slice<K> = gort::Slice::<K>::make(0isize, GoUnder::under(m).len());
+    let mut keys: gort::Slice<K> = gort::Slice::<K>::make(0, GoUnder::under(m).len());
     for (mut k, _) in GoUnder::under(m).range() {
         keys = keys.append(&[k]);
     }
@@ -168,10 +168,10 @@ pub fn main_go() {
             fmt::Println(args![GoString::lit("evicted"), key, value]);
         }),
     );
-    Cache::Put(cache, GoString::lit("one"), 1isize);
-    Cache::Put(cache, GoString::lit("two"), 2isize);
+    Cache::Put(cache, GoString::lit("one"), 1);
+    Cache::Put(cache, GoString::lit("two"), 2);
     Cache::Get(cache, GoString::lit("one"));
-    Cache::Put(cache, GoString::lit("three"), 3isize);
+    Cache::Put(cache, GoString::lit("three"), 3);
     let (_, mut found): (_, bool) = Cache::Get(cache, GoString::lit("two"));
     fmt::Println(args![GoString::lit("two found:"), found]);
     {
@@ -197,11 +197,11 @@ pub fn main_go() {
         }
     }
     fmt::Println(args![
-        Sum::<isize>(gort::Slice::from(vec![1isize, 2isize, 3isize,])),
-        Sum::<Celsius>(gort::Slice::from(vec![Celsius(20.5f64), Celsius(1.25f64),]))
+        Sum::<isize>(gort::Slice::from(vec![1isize, 2, 3,])),
+        Sum::<Celsius>(gort::Slice::from(vec![Celsius(20.5), Celsius(1.25),]))
     ]);
     fmt::Println(variadic![Iface::new(Map::<isize, GoString>(
-        gort::Slice::from(vec![1isize, 2isize, 3isize,]),
+        gort::Slice::from(vec![1isize, 2, 3,]),
         gort::func!(move |mut n: isize| -> GoString {
             return fmt::Sprint(args![(n * n)]);
         })

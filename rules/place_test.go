@@ -20,7 +20,7 @@ func Cell(g *Grid, x, y int) int { return g[y][x] }
 func Update(g *Grid, x, y, n int) { g[y][x] = n }
 `)
 	for _, want := range []string{
-		"get!(p.Count)", "set!(p.Count += 1isize)", "addr!(p.Count)",
+		"get!(p.Count)", "set!(p.Count += 1)", "addr!(p.Count)",
 		"get!(g.0[y][x])", "set!(g.0[y][x] = n)",
 		"Part::Inc(addr!(p_.Part))", "Part::Inc(get!(p_.Part))",
 		"Part::Total(get!(p_.Part))", "Part::Total(get!(p_.Part).load())",

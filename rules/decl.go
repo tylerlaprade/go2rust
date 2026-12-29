@@ -1161,7 +1161,7 @@ func (e *Emitter) constSpec(s *ast.ValueSpec, d *ast.GenDecl) string {
 		if i < len(s.Values) {
 			value = e.constAs(s.Values[i], c.Val(), t)
 		}
-		fmt.Fprintf(&b, "pub const %s: %s = %s;\n", ident(n.Name), e.rustType(t), bare(value))
+		fmt.Fprintf(&b, "pub const %s: %s = %s;\n", ident(n.Name), e.rustType(t), bare(unsuffixed(value, t)))
 		items = true
 	}
 	if !items {
@@ -1327,7 +1327,7 @@ func (e *Emitter) constValue(v constant.Value, t types.Type) string {
 		return fmt.Sprintf("<%s as GoNum>::%s", e.rustType(t), unionConst(v))
 	}
 	if isNewtype(t) {
-		return e.wrap(e.operandConst(v, core(t)), t)
+		return e.wrap(unsuffixed(e.operandConst(v, core(t)), core(t)), t)
 	}
 	return e.operandConst(v, t)
 }
