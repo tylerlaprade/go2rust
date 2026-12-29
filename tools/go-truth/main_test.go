@@ -228,6 +228,16 @@ func TestAProgramPastItsLimitIsSampledWithItsChildren(t *testing.T) {
 	}
 }
 
+func TestARunPastHalfItsLimitIsReported(t *testing.T) {
+	if got := nearTheLimit("quick", 15*time.Second, 30*time.Second); got != "" {
+		t.Errorf("a run of half the limit reports %q", got)
+	}
+	const want = "slow took 21.5 of the 30 seconds a run may take\n"
+	if got := nearTheLimit("slow", 21500*time.Millisecond, 30*time.Second); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 func TestHarnessSettingsLeaveProgramUnchanged(t *testing.T) {
 	dir := fixture(t, "", "", "test_alone = true\ntest_timeout = '30s'\n")
 	got, err := readSettings(dir)
