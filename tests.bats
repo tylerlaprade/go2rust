@@ -11098,6 +11098,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/switch_compares_narrowed_channels"
 }
 
+@test "XFAIL: sync_map_range_sees_changes" {
+    run_xfail_test "tests/XFAIL/sync_map_range_sees_changes"
+}
+
 @test "XFAIL: sync_map_ranges_over_live_entries" {
     run_xfail_test "tests/XFAIL/sync_map_ranges_over_live_entries"
 }
