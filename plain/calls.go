@@ -2,20 +2,30 @@ package plain
 
 import (
 	"strings"
+
+	"go2rust/rules"
 )
 
 var calls = map[string]func(args []*node) []*node{
 	"fmt::Println": func(args []*node) []*node { return printed("println!", args) },
 	"fmt::Printf": func(args []*node) []*node {
-		format, values := patterned(args)
-		if line, ends := strings.CutSuffix(format, `\n`); ends {
-			return macro("println!", line, values)
-		}
-		return macro("print!", format, values)
+		return patterned(args, func(format string, values []*node) []*node {
+			if line, ends := strings.CutSuffix(format, "\n"); ends {
+				return macro("println!", line, values)
+			}
+			if format == "" {
+				return nil
+			}
+			return macro("print!", format, values)
+		})
 	},
 	"fmt::Sprintf": func(args []*node) []*node {
-		format, values := patterned(args)
-		return macro("format!", format, values)
+		return patterned(args, func(format string, values []*node) []*node {
+			if format == "" {
+				return emptyText(`""`)
+			}
+			return macro("format!", format, values)
+		})
 	},
 	"math::Sqrt":         method("sqrt"),
 	"math::Abs":          method("abs"),
@@ -42,11 +52,15 @@ func asks(name string) func([]*node) []*node {
 	}
 }
 
+func emptyText(value string) []*node {
+	return []*node{{text: `""`, literal: true, value: value}}
+}
+
 func macro(name, format string, values []*node) []*node {
-	if format == "" && len(values) == 0 {
+	if format == "" {
 		return code(name + "()")
 	}
-	return code(name+"($$)", []*node{{text: `"` + format + `"`}}, values)
+	return code(name+"($$)", []*node{{text: rules.TextLiteral(format)}}, values)
 }
 
 func listed(args []*node) [][]*node {
@@ -61,12 +75,9 @@ func printed(name string, args []*node) []*node {
 	var values []*node
 	for _, x := range listed(args) {
 		x = bare(x)
-		if n, fixed := plainNumber(x); fixed {
-			format = append(format, n)
-			continue
-		}
-		if isLiteral(x) && strings.HasPrefix(x[0].text, `"`) {
-			format = append(format, escaped(x[0].text[1:len(x[0].text)-1]))
+		if value, written := writtenOut(x); written {
+			text, _ := textOf(value)
+			format = append(format, braced(text))
 			continue
 		}
 		format = append(format, "{}")
@@ -75,29 +86,14 @@ func printed(name string, args []*node) []*node {
 	return macro(name, strings.Join(format, " "), values)
 }
 
-func escaped(text string) string {
-	var b strings.Builder
-	for i := 0; i < len(text); i++ {
-		switch c := text[i]; {
-		case strings.HasPrefix(text[i:], `\u{`):
-			end := i + strings.IndexByte(text[i:], '}') + 1
-			b.WriteString(text[i:end])
-			i = end - 1
-		case c == '\\':
-			b.WriteString(text[i : i+2])
-			i++
-		case c == '{' || c == '}':
-			b.WriteString(string(c) + string(c))
-		default:
-			b.WriteByte(c)
-		}
-	}
-	return b.String()
-}
+var braced = strings.NewReplacer("{", "{{", "}", "}}").Replace
 
-func patterned(args []*node) (string, []*node) {
+func patterned(args []*node, written func(format string, values []*node) []*node) []*node {
 	parts := split(args)
-	text := escaped(parts[0][0].text[1 : len(parts[0][0].text)-1])
+	text, known := textOf(valueOf(parts[0]))
+	if !known {
+		return code("gort")
+	}
 	var values []*node
 	for _, x := range listed(parts[1]) {
 		values = append(values, code(", $", borrow(bare(x)))...)
@@ -105,9 +101,9 @@ func patterned(args []*node) (string, []*node) {
 	var b strings.Builder
 	for {
 		before, _, found := strings.Cut(text, "%")
-		b.WriteString(before)
+		b.WriteString(braced(before))
 		if !found {
-			return b.String(), values
+			return written(b.String(), values)
 		}
 		text = text[len(before):]
 		m := verb.FindStringSubmatch(text)

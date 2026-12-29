@@ -1,19 +1,51 @@
 package rules
 
 import (
+	"encoding/hex"
 	"go/ast"
+	"go/constant"
 	"go/types"
 	"strings"
 )
 
 const (
 	plainMark = "/*\x01="
+	markEnd   = "*/"
+	valueMark = plainMark + "value:"
 
 	CopyMark   = plainMark + "copy*/"
 	TextMark   = plainMark + "text*/"
 	MapMark    = plainMark + "map*/"
 	DivideMark = plainMark + "divide*/"
 )
+
+func ValueMark(v constant.Value) string {
+	return valueMark + hex.EncodeToString([]byte(v.ExactString())) + markEnd
+}
+
+func MarkedValue(mark string) (string, bool) {
+	value, found := strings.CutPrefix(strings.TrimSuffix(mark, markEnd), valueMark)
+	if !found {
+		return "", false
+	}
+	text, err := hex.DecodeString(value)
+	return string(text), err == nil
+}
+
+func TextLiteral(s string) string { return rustStrLit(s) }
+
+func constMark(v constant.Value, t types.Type) string {
+	b, ok := core(t).(*types.Basic)
+	switch {
+	case !ok:
+		return ""
+	case b.Info()&types.IsString != 0:
+		return ValueMark(v)
+	case b.Info()&types.IsInteger != 0 && constant.Sign(constant.ToInt(v)) >= 0:
+		return ValueMark(constant.ToInt(v))
+	}
+	return ""
+}
 
 func (e *Emitter) copyMark(x ast.Expr) string {
 	if e.facts.Types.Types[x].Type != nil && holdsText(e.typeOf(x)) {
@@ -60,8 +92,16 @@ func holdsText(t types.Type) bool {
 }
 
 func WithoutPlainMarks(rust string) string {
-	if !strings.Contains(rust, plainMark) {
-		return rust
+	var b strings.Builder
+	for {
+		before, rest, found := strings.Cut(rust, plainMark)
+		if !found && b.Len() == 0 {
+			return rust
+		}
+		b.WriteString(before)
+		if !found {
+			return b.String()
+		}
+		_, rust, _ = strings.Cut(rest, markEnd)
 	}
-	return strings.NewReplacer(CopyMark, "", TextMark, "", MapMark, "", DivideMark, "").Replace(rust)
 }

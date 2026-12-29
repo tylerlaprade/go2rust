@@ -41,10 +41,10 @@ func (s *swaps) start(list []*node) ([]*node, int) {
 	switch {
 	case matches(list, "GoString", "::", "lit", "("):
 		text := list[3].kids[0]
-		text.literal = true
+		text.literal, text.value = true, list[3].value
 		return list[3].kids, 4
 	case matches(list, "GoString", "::", "new", "("):
-		return []*node{{text: `""`, literal: true}}, 4
+		return emptyText(list[3].value), 4
 	case matches(list, "GoString"):
 		return code("String"), 1
 	case matches(list, "const", "", ":", "GoString", "=", "GoString", "::", "lit", "("):
@@ -94,7 +94,11 @@ func (s *swaps) start(list []*node) ([]*node, int) {
 	case matches(list, "get", "!", "("):
 		return read(list[2]), 3
 	case matches(list, "", "::", "", "(") && calls[list[0].text+"::"+list[2].text] != nil:
-		return calls[list[0].text+"::"+list[2].text](list[3].kids), 4
+		made := calls[list[0].text+"::"+list[2].text](list[3].kids)
+		if len(made) == 0 && matches(list[4:], ";") {
+			return nil, 5
+		}
+		return made, 4
 	case matches(list, "math", "::", ""):
 		return limit(list[2].text), 3
 	case matches(list, "#", "[") && matches(list[1].kids, "derive"):
@@ -109,7 +113,7 @@ func divided(quotient bool, args *node) []*node {
 	if !quotient {
 		of, method = "%", "wrapping_rem"
 	}
-	if n, fixed := plainNumber(by[1]); args.divides || fixed && n != "0" {
+	if n := valueOf(by[1]); args.divides || n != "" && n != "0" {
 		return looseCode("$ "+of+" $", by[0], by[1])
 	}
 	return code("$."+method+"($)", atom(by[0]), by[1])
@@ -120,7 +124,7 @@ func looseCode(pattern string, holes ...[]*node) []*node {
 }
 
 func position(at []*node) []*node {
-	if n, fixed := plainNumber(at); fixed {
+	if n, written := writtenOut(at); written {
 		return []*node{{text: n, index: true}}
 	}
 	made := code("$ as usize", atom(bare(at)))
@@ -337,19 +341,26 @@ func limit(name string) []*node {
 	return looseCode(kind + bits + "::" + strings.ToUpper(end) + " as isize")
 }
 
-var known = strings.Fields(`self Self mut std derive Clone Copy Default PartialEq PartialOrd
-	String str Vec vec HashMap collections f64 f32 consts PI E bool true false i8 i16 i32 i64 isize u8 u16 u32 u64 usize MAX MIN
-	array from_fn unreachable println print format from new len iter cloned copied clone enumerate into_iter zip chars char_indices map get unwrap_or_default map_or_else
-	default wrapping_div wrapping_rem wrapping_neg contains starts_with ends_with trim to_string as_str sqrt abs floor ceil trunc
-	v c i super f as thread Builder name stack_size spawn unwrap join is_err process exit work main main_go`)
+var (
+	written = strings.Fields(`self Self super std derive Clone Copy Default PartialEq PartialOrd String str Vec HashMap
+		bool true false i8 i16 i32 i64 isize u8 u16 u32 u64 usize f32 f64 v c i work main main_go`)
+	writtenAfterDot = strings.Fields(`len iter into_iter enumerate cloned copied clone zip chars char_indices map get unwrap_or_default map_or_else
+		wrapping_div wrapping_rem wrapping_neg contains starts_with ends_with trim to_string as_str sqrt abs floor ceil trunc
+		into name stack_size spawn unwrap join is_err`)
+	writtenAfterColons = strings.Fields(`collections consts f64 PI E MAX MIN String Vec HashMap array from_fn from new len default thread Builder process exit`)
+	writtenMacros      = strings.Fields("vec println print format unreachable")
+
+	readNames   = strings.Fields("gort Zero args Variadic lit fmt math strings strconv go_index go_div go_rem go_shl go_shr")
+	readMethods = strings.Fields("runes get_ok range")
+)
 
 var temporary = regexp.MustCompile(`^(?:a|arg|by|case|k|old|t|tag|v|value)[0-9]*$|^result[0-9]+_$`)
 
 func leftover(list []*node, names map[string]bool) string {
-	for _, n := range list {
+	for i, n := range list {
 		if word.MatchString(n.text) {
 			name := strings.TrimRight(strings.TrimPrefix(n.text, "r#"), "_")
-			if n.text != "_" && !names[name] && !names[n.text] && !slices.Contains(known, n.text) && !slices.Contains(keywords, n.text) && !temporary.MatchString(n.text) {
+			if n.text != "_" && !names[name] && !names[n.text] && !slices.Contains(whereItStands(list, i), n.text) && !slices.Contains(keywords, n.text) && !temporary.MatchString(n.text) {
 				return n.text
 			}
 		}
@@ -358,6 +369,18 @@ func leftover(list []*node, names map[string]bool) string {
 		}
 	}
 	return ""
+}
+
+func whereItStands(list []*node, i int) []string {
+	switch {
+	case i > 0 && list[i-1].text == ".":
+		return writtenAfterDot
+	case i > 0 && list[i-1].text == "::":
+		return writtenAfterColons
+	case i+2 < len(list) && list[i+1].text == "!" && isGroup(list[i+2]):
+		return writtenMacros
+	}
+	return written
 }
 
 const runWithRoom = `

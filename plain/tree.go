@@ -3,6 +3,7 @@ package plain
 import (
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"go2rust/rules"
@@ -10,6 +11,7 @@ import (
 
 type node struct {
 	space, text, end string
+	value            string
 	kids             []*node
 
 	copied, literal, joins, fromMap, divides, loose, index bool
@@ -20,7 +22,6 @@ var (
 	between = regexp.MustCompile(`^(?:\s+|//[^\n]*|/\*(?s:.*?)\*/\n?)`)
 	comment = regexp.MustCompile("^/\\*\x01[CDHTU]")
 	word    = regexp.MustCompile(`^(?:r#)?[\pL_]`)
-	number  = regexp.MustCompile(`^([0-9][0-9_]*)([iu](?:8|16|32|64|size))$`)
 )
 
 func parse(rust string) ([]*node, string) {
@@ -43,6 +44,11 @@ func parse(rust string) ([]*node, string) {
 			case rules.DivideMark:
 				in.divides = true
 			default:
+				if value, found := rules.MarkedValue(mark); found {
+					last().value = value
+					last().literal = word.MatchString(last().text) && value[0] == '"'
+					continue
+				}
 				if !strings.HasPrefix(gap, "/*\x01") || comment.MatchString(gap) {
 					space += gap
 				}
@@ -211,13 +217,22 @@ func borrow(list []*node) []*node {
 
 func isLiteral(list []*node) bool { return len(list) == 1 && list[0].literal }
 
-func plainNumber(list []*node) (string, bool) {
+func valueOf(list []*node) string {
 	if len(list) != 1 {
-		return "", false
+		return ""
 	}
-	m := number.FindStringSubmatch(list[0].text)
-	if m == nil {
-		return "", false
+	return list[0].value
+}
+
+func writtenOut(list []*node) (string, bool) {
+	value := valueOf(list)
+	return value, value != "" && !word.MatchString(list[0].text)
+}
+
+func textOf(value string) (string, bool) {
+	if !strings.HasPrefix(value, `"`) {
+		return value, false
 	}
-	return m[1], true
+	text, err := strconv.Unquote(value)
+	return text, err == nil
 }

@@ -1,17 +1,29 @@
 package plain
 
 import (
+	"go/constant"
+	"go/token"
+	"regexp"
 	"strings"
 	"testing"
 
 	"go2rust/rules"
 )
 
+var valued = regexp.MustCompile("«(\".*?\"|[0-9]+)»")
+
 var marks = strings.NewReplacer("«copy»", rules.CopyMark, "«text»", rules.TextMark, "«map»", rules.MapMark, "«divide»", rules.DivideMark)
+
+func marked(rust string) string {
+	return marks.Replace(valued.ReplaceAllStringFunc(rust, func(mark string) string {
+		value := strings.Trim(mark, "«»")
+		return rules.ValueMark(constant.MakeFromLiteral(value, map[bool]token.Token{true: token.STRING, false: token.INT}[value[0] == '"'], 0))
+	}))
+}
 
 func swapped(t *testing.T, statement string) (string, string) {
 	t.Helper()
-	files := []File{{Module: "main_go", Main: true, Rust: marks.Replace("// Translated from Go by go2rust.\n\nuse go_fmt as fmt;\nuse gort::prelude::*;\n\npub fn main_go() { " + statement + " }\n")}}
+	files := []File{{Module: "main_go", Main: true, Rust: marked("// Translated from Go by go2rust.\n\nuse go_fmt as fmt;\nuse gort::prelude::*;\n\npub fn main_go() { " + statement + " }\n")}}
 	names := map[string]bool{"a": true, "b": true, "s": true, "l": true, "m": true, "n": true, "x": true, "k": true, "main": true, "T": true}
 	if left := Swap(files, names, false); left != "" {
 		return "", left
@@ -37,17 +49,17 @@ func TestEachSwap(t *testing.T) {
 		{"text ordered against text", `x = a«copy» < GoString::lit("b");`, `x = a.as_str() < "b";`},
 		{"text ordered against a variable", `x = a«copy» < b«copy»;`, `x = a < b;`},
 		{"length", `n = a«copy».len();`, `n = a.len() as isize;`},
-		{"dividing by a fixed number", `n = go_div(a, 3isize);`, `n = a / 3isize;`},
-		{"dividing by zero", `n = go_div(a, 0isize);`, `n = a.wrapping_div(0isize);`},
+		{"dividing by a fixed number", `n = go_div(a, 3isize«3»);`, `n = a / 3isize;`},
+		{"dividing by zero", `n = go_div(a, 0isize«0»);`, `n = a.wrapping_div(0isize);`},
 		{"dividing by minus one", `n = go_div(a, -1isize);`, `n = a.wrapping_div(-1isize);`},
 		{"dividing by a variable", `n = go_div(a, b);`, `n = a.wrapping_div(b);`},
 		{"dividing without a sign", `n = go_div(«divide»a, b);`, `n = a / b;`},
-		{"remainder by a fixed number", `n = go_rem(a, 3isize);`, `n = a % 3isize;`},
-		{"remainder by a variable", `n = go_rem(a + 1isize, b);`, `n = (a + 1isize).wrapping_rem(b);`},
+		{"remainder by a fixed number", `n = go_rem(a, 3isize«3»);`, `n = a % 3isize;`},
+		{"remainder by a variable", `n = go_rem(a + 1isize«1», b);`, `n = (a + 1isize).wrapping_rem(b);`},
 		{"shift left", `n = go_shl(a, 3usize);`, `n = a << 3usize;`},
 		{"shift right", `n = go_shr(a, 3usize) + b;`, `n = (a >> 3usize) + b;`},
 		{"array element", `n = a[go_index(b, 3)];`, `n = a[b as usize];`},
-		{"array element at a fixed place", `n = a[go_index(2isize, 3)];`, `n = a[2];`},
+		{"array element at a fixed place", `n = a[go_index(2isize«2», 3)];`, `n = a[2];`},
 		{"list", `let mut l: gort::Slice<isize> = gort::Slice::from(vec![1isize]);`, `let mut l: Vec<isize> = vec![1isize];`},
 		{"empty list", `let mut l: gort::Slice<isize> = gort::Slice::nil();`, `let mut l: Vec<isize> = Vec::new();`},
 		{"list element", `n = get!(l[b + 1isize]);`, `n = l[(b + 1isize) as usize];`},
@@ -70,11 +82,25 @@ func TestEachSwap(t *testing.T) {
 		{"range over text", `for (mut n, mut x) in s«copy».runes() {}`, `for (mut n, mut x) in s.char_indices().map(|(i, c)| (i as isize, c as i32)) {}`},
 		{"range over text's letters", `for (_, mut x) in s«copy».runes() {}`, `for mut x in s.chars().map(|c| c as i32) {}`},
 		{"range over text's places", `for (mut n, _) in s«copy».runes() {}`, `for mut n in s.char_indices().map(|(i, _)| i as isize) {}`},
-		{"Println", `fmt::Println(args![GoString::lit("{a}"), 3isize, s«copy», n]);`, `println!("{{a}} 3 {} {}", s, n);`},
+		{"Println", `fmt::Println(args![GoString::lit("{a}")«"{a}"», 3isize«3», s«copy», n]);`, `println!("{{a}} 3 {} {}", s, n);`},
 		{"Println of nothing", `fmt::Println(Variadic(gort::Slice::nil()));`, `println!();`},
-		{"Printf", `fmt::Printf(GoString::lit("%s %d%%"), args![s«copy», n]);`, `print!("{} {}%", s, n);`},
-		{"Printf of a line", `fmt::Printf(GoString::lit("%-5s|%5s|%05d|%+d|%3d\n"), args![s«copy», s«copy», n, n, n]);`, `println!("{:<5}|{:>5}|{:05}|{:+}|{:3}", s, s, n, n, n);`},
-		{"Sprintf", `s = fmt::Sprintf(GoString::lit("%v"), args![n]);`, `s = format!("{}", n);`},
+		{"Printf", `fmt::Printf(GoString::lit("%s %d%%")«"%s %d%%"», args![s«copy», n]);`, `print!("{} {}%", s, n);`},
+		{"Printf of a line", `fmt::Printf(GoString::lit("%-5s|%5s|%05d|%+d|%3d\n")«"%-5s|%5s|%05d|%+d|%3d\n"», args![s«copy», s«copy», n, n, n]);`, `println!("{:<5}|{:>5}|{:05}|{:+}|{:3}", s, s, n, n, n);`},
+		{"Sprintf", `s = fmt::Sprintf(GoString::lit("%v")«"%v"», args![n]);`, `s = format!("{}", n);`},
+		{"Printf of a named pattern", `fmt::Printf(s«"ok %d\n"», args![n]);`, `println!("ok {}", n);`},
+		{"Printf of braces and a backslash before an n", `fmt::Printf(GoString::lit("{}\\n")«"{}\\n"», args![]);`, `print!("{{}}\\n");`},
+		{"Printf of nothing", `fmt::Printf(GoString::new()«""», args![]); n = 1;`, `n = 1;`},
+		{"Sprintf of nothing", `s = fmt::Sprintf(GoString::new()«""», args![]);`, `s = String::new();`},
+		{"Println of a named constant", `fmt::Println(args![s«"a"», n«3»]);`, `println!("{} {}", s, n);`},
+		{"named text kept", `x = s«"a"»;`, `x = s.to_string();`},
+		{"named text before other text", `x = s«"a"» +«text» a«copy»;`, `x = s.to_string() + &a;`},
+		{"named text after other text", `x = a«copy» +«text» s«"a"»;`, `x = a.clone() + s;`},
+		{"named text compared", `x = a«copy» == s«"a"»;`, `x = a == s;`},
+		{"named text ordered", `x = a«copy» < s«"a"»;`, `x = a.as_str() < s;`},
+		{"named text as a key", `n = get!(m[s«"a"»])«map»;`, `n = m.get(s).copied().unwrap_or_default();`},
+		{"dividing by a named number", `n = go_div(a, k«3»);`, `n = a / k;`},
+		{"dividing by a named zero", `n = go_div(a, k«0»);`, `n = a.wrapping_div(k);`},
+		{"array element at a named place", `n = a[go_index(k«2», 3)];`, `n = a[k as usize];`},
 		{"Sqrt", `x = math::Sqrt(x + 1.0f64);`, `x = (x + 1.0f64).sqrt();`},
 		{"Abs", `x = math::Abs(x);`, `x = x.abs();`},
 		{"Floor", `x = math::Floor(x);`, `x = x.floor();`},
@@ -104,5 +130,12 @@ func TestWhatIsLeftOfTheLibraryIsFound(t *testing.T) {
 		if got, left := swapped(t, statement); left == "" {
 			t.Errorf("%s passes as\n%s", statement, got)
 		}
+	}
+}
+
+func TestTheRoomForRecursionIsListed(t *testing.T) {
+	list, _ := parse(runWithRoom)
+	if left := leftover(list, nil); left != "" {
+		t.Errorf("%s isn't on the list of names a plain program writes", left)
 	}
 }

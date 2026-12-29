@@ -120,7 +120,7 @@ func (j *judge) file(f *ast.File) {
 		if n == nil || n == f.Name {
 			return false
 		}
-		if id, ok := n.(*ast.Ident); ok && j.TypesInfo.Defs[id] != nil && !j.nameStands(id.Name) {
+		if id, ok := n.(*ast.Ident); ok && j.TypesInfo.Defs[id] != nil && !j.nameStands(id) {
 			j.no(id, "Rust would read the name "+id.Name+" as something else")
 		}
 		if e, ok := n.(ast.Expr); ok {
@@ -131,12 +131,19 @@ func (j *judge) file(f *ast.File) {
 		return true
 	})
 }
-func (j *judge) nameStands(name string) bool {
-	switch name {
-	case "Vec", "HashMap", "Default", "main_go", "str", "std":
+func (j *judge) nameStands(id *ast.Ident) bool {
+	if id.Name == "GoString" || id.Name == "main_go" || strings.ContainsFunc(id.Name, func(r rune) bool { return r >= utf8.RuneSelf }) {
 		return false
 	}
-	return !strings.ContainsFunc(name, func(r rune) bool { return r >= utf8.RuneSelf })
+	switch o := j.TypesInfo.Defs[id].(type) {
+	case *types.Func:
+		if o.Signature().Recv() != nil {
+			return !slices.Contains(writtenAfterDot, id.Name) && !slices.Contains(readMethods, id.Name)
+		}
+	case *types.Var, *types.Label:
+		return true
+	}
+	return id.Name == "main" || !slices.Contains(written, id.Name) && !slices.Contains(readNames, id.Name)
 }
 
 func (j *judge) simple(t types.Type) bool {
@@ -176,6 +183,22 @@ func long(t types.Type) bool {
 	return ok && (a.Len() > 32 || long(a.Elem()))
 }
 
+func longOfMore(t types.Type) bool {
+	a, ok := t.Underlying().(*types.Array)
+	if !ok {
+		return false
+	}
+	inner := a.Elem()
+	for {
+		next, ok := inner.Underlying().(*types.Array)
+		if !ok {
+			break
+		}
+		inner = next.Elem()
+	}
+	return longOfMore(a.Elem()) || a.Len() > 32 && !is(inner, types.IsNumeric|types.IsBoolean)
+}
+
 func is(t types.Type, info types.BasicInfo) bool {
 	b, ok := t.Underlying().(*types.Basic)
 	return ok && b.Info()&info != 0
@@ -208,6 +231,9 @@ func (j *judge) statement(n ast.Node) {
 	case *ast.AssignStmt:
 		for _, to := range n.Lhs {
 			j.changed(to)
+			if len(n.Lhs) > 1 && j.readsInside(to) {
+				j.no(to, "it changes several places at once, one of them found by reading another")
+			}
 		}
 		if n.Tok == token.SHL_ASSIGN || n.Tok == token.SHR_ASSIGN {
 			j.shift(n, n.Lhs[0], n.Rhs[0])
@@ -259,6 +285,23 @@ func (j *judge) assigns(body ast.Node, v types.Object) bool {
 			if id, ok := ast.Unparen(place).(*ast.Ident); ok && j.TypesInfo.Uses[id] == v {
 				found = true
 			}
+		}
+		return true
+	})
+	return found
+}
+
+func (j *judge) readsInside(place ast.Expr) bool {
+	found := false
+	ast.Inspect(place, func(n ast.Node) bool {
+		if index, ok := n.(*ast.IndexExpr); ok {
+			ast.Inspect(index.Index, func(n ast.Node) bool {
+				switch n.(type) {
+				case *ast.IndexExpr, *ast.SelectorExpr, *ast.CallExpr:
+					found = true
+				}
+				return true
+			})
 		}
 		return true
 	})
@@ -349,6 +392,8 @@ func (j *judge) expression(e ast.Expr) {
 		j.no(e, "a list is written out at great length")
 	}
 	switch {
+	case t != nil && longOfMore(t):
+		j.no(e, "a long array holds more than numbers")
 	case t != nil && j.simple(t) && j.TypesSizes.Sizeof(types.Default(t)) > 1024:
 		j.no(e, "a value is too big for a program's first stack")
 	case t == nil || j.simple(t) || j.isFunction(e):

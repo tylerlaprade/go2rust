@@ -119,11 +119,11 @@ func (e *Emitter) constExpr(x ast.Expr, tv types.TypeAndValue) string {
 				ct = types.Default(ct)
 			}
 			if types.Identical(ct, t) {
-				return e.objName(c) + e.textMark(t)
+				return e.objName(c) + constMark(tv.Value, t)
 			}
 		}
 	}
-	return e.constValue(tv.Value, t)
+	return e.constValue(tv.Value, t) + constMark(tv.Value, t)
 }
 
 // identExpr reads a name: a variable, a function as a value, nil.
