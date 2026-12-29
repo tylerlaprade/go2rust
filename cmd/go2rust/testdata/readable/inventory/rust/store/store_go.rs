@@ -139,7 +139,7 @@ impl Store {
         if !ok {
             return fmt::Errorf(
                 GoString::lit("remove %s: %w"),
-                variadic![Iface::new(sku), ErrNotFound().load().to_any()],
+                variadic![Iface::new(sku), get!(ErrNotFound()).to_any()],
             );
         }
         if get!(line.Quantity) < quantity {
@@ -163,15 +163,15 @@ impl Store {
         let lines: Ptr<gort::Slice<Line>> =
             Ptr::new(gort::Slice::<Line>::make(0isize, get!(s.lines).len()));
         for (_, mut line) in get!(s.lines).range() {
-            lines.store(lines.load().append(&[line.load()]));
+            lines.store(get!(lines).append(&[get!(line)]));
         }
         sort::Slice(
-            Iface::new(lines.load()),
+            Iface::new(get!(lines)),
             gort::func!(move |mut i: isize, mut j: isize| -> bool {
                 return get!(lines[i].Item.SKU) < get!(lines[j].Item.SKU);
             }),
         );
-        return lines.load();
+        return get!(lines);
     }
 }
 

@@ -65,15 +65,15 @@ pub fn parse(mut text: GoString) -> (Settings, error) {
     let settings: Ptr<Settings> = Ptr::new_zero();
     let err: Ptr<error> = Ptr::new_zero();
     defer_scope(|defers| {
-        settings.store(defaults().load());
+        settings.store(get!(defaults()));
         let line: Ptr<isize> = Ptr::new_zero();
         {
             defers.push(concat!(module_path!(), ":725"), move || {
-                if !err.load().is_nil() {
+                if !get!(err).is_nil() {
                     err.store(
                         Iface::new(LineError {
-                            Line: line.load(),
-                            Err: err.load(),
+                            Line: get!(line),
+                            Err: get!(err),
                         })
                         .to::<error>(),
                     );
@@ -90,7 +90,7 @@ pub fn parse(mut text: GoString) -> (Settings, error) {
             let (mut key, mut value, mut found): (GoString, GoString, bool) =
                 strings::Cut(raw, GoString::lit("="));
             if !found {
-                err.store(errNoValue().load());
+                err.store(get!(errNoValue()));
                 return;
             }
             {
@@ -105,7 +105,7 @@ pub fn parse(mut text: GoString) -> (Settings, error) {
         err.store(<error as Zero>::zero());
         return;
     });
-    (settings.load(), err.load())
+    (get!(settings), get!(err))
 }
 
 impl Settings {
@@ -186,8 +186,8 @@ pub fn main_go() {
     let (_, mut err): (_, error) = parse(GoString::lit("host = x\nnonsense"));
     let r#where: Ptr<LineError> = Ptr::new_zero();
     fmt::Println(args![
-        errors::Is(err, errNoValue().load()),
+        errors::Is(err, get!(errNoValue())),
         errors::As(err, Iface::new(r#where)),
-        get!((r#where).Line)
+        get!(r#where.Line)
     ]);
 }

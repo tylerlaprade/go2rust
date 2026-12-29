@@ -125,7 +125,7 @@ impl Bank {
                 <Ptr<Account> as Zero>::zero(),
                 fmt::Errorf(
                     GoString::lit("find %q: %w"),
-                    variadic![Iface::new(owner), ErrUnknownAccount().load().to_any()],
+                    variadic![Iface::new(owner), get!(ErrUnknownAccount()).to_any()],
                 ),
             );
         }
@@ -204,7 +204,7 @@ pub fn main_go() {
                         Iface::new((get!(short.Wanted) - get!(short.Balance)))
                     ],
                 );
-            } else if errors::Is(err, ErrUnknownAccount().load()) {
+            } else if errors::Is(err, get!(ErrUnknownAccount())) {
                 fmt::Printf(
                     GoString::lit("%d: %v\n"),
                     variadic![Iface::new(i), err.to_any()],
@@ -214,10 +214,10 @@ pub fn main_go() {
     }
 
     // A copy of the struct does not see later deposits.
-    let mut snapshot: Account = ada.load();
+    let mut snapshot: Account = get!(ada);
     Account::Deposit(ada, 1i64, GoString::lit("interest"));
     fmt::Println(args![Account::Summary(snapshot)]);
-    fmt::Println(args![Account::Summary(ada.load())]);
+    fmt::Println(args![Account::Summary(get!(ada))]);
     for (_, mut entry) in get!(ada.History).range() {
         fmt::Printf(GoString::lit("  %+d %s\n"), args![entry.Amount, entry.Note]);
     }

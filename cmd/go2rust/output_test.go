@@ -92,6 +92,11 @@ func TestAWholeModuleIsWrittenByItsGoPaths(t *testing.T) {
 		if strings.Contains(text, filepath.Dir(first)) {
 			t.Errorf("%s names the folder it was written in", name)
 		}
+		if strings.HasSuffix(name, ".rs") && !within(name, "vendor/go/gort") {
+			if read := regexp.MustCompile(`.*\.\s*load\(\)`).FindString(text); read != "" {
+				t.Errorf("%s reads a pointer without get!, so a change to the copy would compile: %s", name, read)
+			}
+		}
 	}
 	for _, name := range []string{"one_tool", "two_tool"} {
 		if !strings.Contains(files["cmd/"+strings.Replace(name, "_", "/", 1)+"/Cargo.toml"], `name = "`+name+`"`) {

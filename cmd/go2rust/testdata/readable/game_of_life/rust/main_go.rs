@@ -158,14 +158,14 @@ pub fn period(mut start: Grid, mut limit: isize) -> (isize, isize) {
         let mut grid = grid;
         while turn < limit {
             {
-                let (mut earlier, mut ok): (isize, bool) = seen.get_ok(&grid.load());
+                let (mut earlier, mut ok): (isize, bool) = seen.get_ok(&get!(grid));
                 if ok {
                     return (earlier, turn - earlier);
                 }
             }
-            set!(seen[grid.load()] = turn);
-            grid.store(Grid::Step(grid, conway().load()));
-            grid = Ptr::new(grid.load());
+            set!(seen[get!(grid)] = turn);
+            grid.store(Grid::Step(grid, get!(conway())));
+            grid = Ptr::new(get!(grid));
             turn += 1isize;
         }
     }
@@ -182,12 +182,12 @@ pub fn main_go() {
     {
         let mut turn: isize = 0isize;
         while turn < 3isize {
-            fmt::Printf(GoString::lit("turn %d\n%v"), args![turn, grid.load()]);
-            grid.store(Grid::Step(grid, conway().load()));
+            fmt::Printf(GoString::lit("turn %d\n%v"), args![turn, get!(grid)]);
+            grid.store(Grid::Step(grid, get!(conway())));
             turn += 1isize;
         }
     }
-    fmt::Println(args![(grid.load() == glider)]);
+    fmt::Println(args![(get!(grid) == glider)]);
     {
         let (r1, r2, r3) = Grid::FirstAlive(grid);
         fmt::Println(args![r1, r2, r3])

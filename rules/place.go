@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"slices"
 	"strings"
 
 	"go2rust/facts"
@@ -230,22 +231,58 @@ func readRoot(root string) string {
 }
 
 func projection(root, path string) string {
-	if name, ok := strings.CutSuffix(root, "()"); !token.IsIdentifier(root) && !(ok && token.IsIdentifier(name)) {
-		root = "(" + root + ")"
+	switch {
+	case isPlaceName(unplaced(root)):
+		return root + path
+	case path == "":
+		return "*" + bare(root)
+	default:
+		return "(" + root + ")" + path
 	}
-	return root + path
 }
+
+func writtenPlace(root, path string) string {
+	if path != "" || isPlaceName(unplaced(root)) || isShortPointer(unplaced(bare(root))) {
+		return projection(root, path)
+	}
+	return "*(" + bare(root) + ")"
+}
+
+func isShortPointer(rust string) bool {
+	if read, ok := strings.CutPrefix(rust, "get!"); ok {
+		return wrapped(read)
+	}
+	names := strings.Split(rust, ".")
+	return len(names) <= mostNamesOfAShortPointer && !slices.ContainsFunc(names, func(name string) bool { return !isPlaceName(name) })
+}
+
+const mostNamesOfAShortPointer = 8
 
 // readPlace reads a copy of the value at a place.
 func (e *Emitter) readPlace(root, path string, t types.Type) string {
 	root = readRoot(root)
 	if path == "" {
-		return root + ".load()"
+		return readPointer(root)
 	}
 	if root == "" {
 		return path
 	}
 	return "get!(" + projection(root, path) + ")"
+}
+
+func readPointer(pointer string) string {
+	return "get!(" + projection(pointer, "") + ")"
+}
+
+func isPlaceName(rust string) bool {
+	path, isGlobal := strings.CutSuffix(rust, "()")
+	names := strings.Split(path, "::")
+	for _, name := range names {
+		if !token.IsIdentifier(strings.TrimPrefix(name, "r#")) {
+			return false
+		}
+	}
+	return isGlobal || len(names) == 1
 }
 
 // writePlace stores a value at a place, evaluating the value first.
@@ -254,10 +291,10 @@ func (e *Emitter) writePlace(root, path, value string) string {
 	if root == "" {
 		return path + " = " + bare(value)
 	}
-	if path == "" && (isStable(root) || isSimple(value)) {
+	if path == "" && isPlaceName(root) && (isStable(root) || isSimple(value)) {
 		return root + ".store(" + bare(value) + ")"
 	}
-	return "set!(" + projection(root, path) + " = " + bare(value) + ")"
+	return "set!(" + writtenPlace(root, path) + " = " + bare(value) + ")"
 }
 
 // addrPlace is a pointer to a place. A plain variable's address is

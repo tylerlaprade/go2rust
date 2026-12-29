@@ -1,0 +1,11 @@
+[package]
+name = "writes_through_pointers_to_long_types"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "writes_through_pointers_to_long_types"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

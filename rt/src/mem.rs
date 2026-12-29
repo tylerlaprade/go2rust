@@ -358,6 +358,7 @@ impl<T> Ptr<T> {
     }
 
     /// `*p`.
+    #[doc(hidden)]
     #[inline]
     pub fn load(&self) -> T
     where

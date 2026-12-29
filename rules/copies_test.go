@@ -19,6 +19,7 @@ pub struct Point {
     pub n: isize,
     pub a: [isize; 2],
     pub inner: [Inner; 2],
+    pub next: Ptr<Point>,
 }
 
 #[derive(Clone, Copy)]
@@ -39,11 +40,21 @@ pub fn update(p: &mut Point) {
     p.n = 5;
 }
 
+pub mod shapes {
+    use super::Point;
+    use gort::prelude::*;
+
+    pub fn Center() -> Ptr<Point> {
+        todo!()
+    }
+}
+
 pub fn reads(p: Ptr<Point>, s: Slice<Point>) -> isize {
     let held = &get!(p);
     let mut own = get!(p);
     update(&mut own);
     let mut total = held.n + get!(p).size() + get!(p).n + get!(p).a[0] + get!(s[0isize].n);
+    total += get!(shapes::Center()).n + get!(shapes::Center().n) + get!(*p).n + get!(*get!(p.next)).n + get!(*own.next).n;
     for n in get!(p).a {
         total += n;
     }
@@ -95,6 +106,11 @@ gort = { path = ` + strconv.Quote(filepath.ToSlash(rt)) + ` }
 		{"get!(p).a[0] = 5;", "E0594"},
 		{"get!(p.inner[1isize]).n = 5;", "E0594"},
 		{"get!(s[1isize]).n = 5;", "E0594"},
+		{"get!(shapes::Center()).n = 5;", "E0594"},
+		{"get!(*p).n = 5;", "E0594"},
+		{"get!(*get!(p.next)).n = 5;", "E0594"},
+		{"get!(*get!(p.next)).bump();", "E0596"},
+		{"update(&mut get!(*get!(p.next)));", "E0596"},
 	}
 	for i, c := range changes {
 		rust += fmt.Sprintf("pub fn change%d(p: Ptr<Point>, s: Slice<Point>) { %s }\n", i, c.change)

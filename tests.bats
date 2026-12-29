@@ -11230,6 +11230,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/weak_pointers"
 }
 
+@test "XFAIL: writes_through_pointers_to_long_types" {
+    run_xfail_test "tests/XFAIL/writes_through_pointers_to_long_types"
+}
+
 @test "XFAIL: yield_functions_of_named_types" {
     run_xfail_test "tests/XFAIL/yield_functions_of_named_types"
 }

@@ -54,13 +54,13 @@ pub fn top(mut counts: gort::Map<GoString, isize>, mut n: isize) -> gort::Slice<
     let ranked: Ptr<gort::Slice<Count>> =
         Ptr::new(gort::Slice::<Count>::make(0isize, counts.len()));
     for (mut word, mut times) in counts.range() {
-        ranked.store(ranked.load().append(&[Count {
+        ranked.store(get!(ranked).append(&[Count {
             Word: word,
             Times: times,
         }]));
     }
     sort::Slice(
-        Iface::new(ranked.load()),
+        Iface::new(get!(ranked)),
         gort::func!(move |mut i: isize, mut j: isize| -> bool {
             if get!(ranked[i].Times) != get!(ranked[j].Times) {
                 return get!(ranked[i].Times) > get!(ranked[j].Times);
@@ -68,10 +68,10 @@ pub fn top(mut counts: gort::Map<GoString, isize>, mut n: isize) -> gort::Slice<
             return get!(ranked[i].Word) < get!(ranked[j].Word);
         }),
     );
-    if ranked.load().len() > n {
-        ranked.store(ranked.load().slice(None, Some(n), None));
+    if get!(ranked).len() > n {
+        ranked.store(get!(ranked).slice(None, Some(n), None));
     }
-    return ranked.load();
+    return get!(ranked);
 }
 
 pub fn reverse(mut s: GoString) -> GoString {
@@ -100,7 +100,7 @@ pub fn main_go() {
     ));
     if !err.is_nil() {
         fmt::Fprintln(
-            Iface::new(os::Stderr().load()).to::<go_io::Writer>(),
+            Iface::new(get!(os::Stderr())).to::<go_io::Writer>(),
             variadic![err.to_any()],
         );
         os::Exit(1isize);

@@ -49,17 +49,17 @@ pub fn main_go() {
         fmt::Println(variadic![
             err.to_any(),
             Iface::new(GoString::lit("missing")),
-            Iface::new(store::ShortageError::Missing(shortage.load()))
+            Iface::new(store::ShortageError::Missing(get!(shortage)))
         ]);
     }
     {
         let mut err: error = store::Store::Remove(stock, GoString::lit("nail"), 1isize);
-        if errors::Is(err, store::ErrNotFound().load()) {
+        if errors::Is(err, get!(store::ErrNotFound())) {
             fmt::Println(variadic![err.to_any()]);
         }
     }
     report::Write(
-        Iface::new(os::Stdout().load()).to::<go_io::Writer>(),
+        Iface::new(get!(os::Stdout())).to::<go_io::Writer>(),
         Iface::new(stock).to::<report::Source>(),
         report::Order(gort::Func::from(report::ByValue)),
     );

@@ -133,10 +133,10 @@ func fmtFloat32(f float32) string {
 func (e *Emitter) readVar(v *types.Var) string {
 	name := e.varName(v)
 	if e.isGlobal(v) {
-		return name + "().load()"
+		return readPointer(name + "()")
 	}
 	if e.facts.ShapeOf(v) == facts.Shared {
-		return name + ".load()"
+		return readPointer(name)
 	}
 	return e.ownedVar(v)
 }

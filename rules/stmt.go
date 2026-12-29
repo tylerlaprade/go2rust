@@ -557,7 +557,7 @@ func (e *Emitter) update(l ast.Expr, op token.Token, rhs string, lt, rt types.Ty
 		if root == "" {
 			return path + " " + op.String() + "= " + rhs + ";\n"
 		}
-		return placedAcross(e.accessPositions(l), "set!("+projection(root, path)+" "+op.String()+"= "+rhs+")") + ";\n"
+		return placedAcross(e.accessPositions(l), "set!("+writtenPlace(root, path)+" "+op.String()+"= "+rhs+")") + ";\n"
 	}
 	return block(pre, e.writeAt(l, root, path, e.applyOp(op, e.readAt(l, root, path, lt), rhs, lt, rt))) + ";\n"
 }

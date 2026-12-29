@@ -21,10 +21,16 @@ macro_rules! addr {
     ($global:ident () $($path:tt)*) => {
         $crate::addr!(($global()) $($path)*)
     };
+    ($first:ident $(:: $rest:ident)+ () $($path:tt)*) => {
+        $crate::addr!(($first $(:: $rest)+ ()) $($path)*)
+    };
 }
 
 #[macro_export]
 macro_rules! get {
+    (* $pointer:expr) => {
+        *&$pointer.load()
+    };
     ($($path:tt)*) => {
         *&$crate::addr!($($path)*).load()
     };
@@ -32,6 +38,34 @@ macro_rules! get {
 
 #[macro_export]
 macro_rules! set {
+    (* $($pointed:tt)+) => {
+        $crate::set!(@pointer [] $($pointed)+)
+    };
+    (@pointer [$($pointer:tt)+] = $value:expr) => {{
+        let next_ = $value;
+        ($($pointer)+).store(next_)
+    }};
+    (@pointer [$($pointer:tt)+] += $value:expr) => {
+        $crate::update!($($pointer)+, +=, $value)
+    };
+    (@pointer [$($pointer:tt)+] -= $value:expr) => {
+        $crate::update!($($pointer)+, -=, $value)
+    };
+    (@pointer [$($pointer:tt)+] *= $value:expr) => {
+        $crate::update!($($pointer)+, *=, $value)
+    };
+    (@pointer [$($pointer:tt)+] &= $value:expr) => {
+        $crate::update!($($pointer)+, &=, $value)
+    };
+    (@pointer [$($pointer:tt)+] |= $value:expr) => {
+        $crate::update!($($pointer)+, |=, $value)
+    };
+    (@pointer [$($pointer:tt)+] ^= $value:expr) => {
+        $crate::update!($($pointer)+, ^=, $value)
+    };
+    (@pointer [$($pointer:tt)*] $next:tt $($rest:tt)+) => {
+        $crate::set!(@pointer [$($pointer)* $next] $($rest)+)
+    };
     ($root:tt $([$head:expr])* $(.$field:tt $([$index:expr])*)* = $value:expr) => {{
         let next_ = $value;
         let place_ = $root;
@@ -63,6 +97,9 @@ macro_rules! set {
     };
     ($global:ident () $($path:tt)*) => {
         $crate::set!(($global()) $($path)*)
+    };
+    ($first:ident $(:: $rest:ident)+ () $($path:tt)*) => {
+        $crate::set!(($first $(:: $rest)+ ()) $($path)*)
     };
 }
 
@@ -263,6 +300,7 @@ impl<K, V> Entry<K, V> {
 }
 
 impl<K: GoType + Zero + PartialEq + GoHash + Clone, V: GoType + Zero + Clone> Entry<K, V> {
+    #[doc(hidden)]
     #[inline(always)]
     pub fn load(&self) -> V {
         self.m.get(&self.k)
@@ -291,6 +329,7 @@ impl GoString {
 pub struct Byte(u8);
 
 impl Byte {
+    #[doc(hidden)]
     #[inline(always)]
     pub fn load(&self) -> u8 {
         self.0

@@ -23,7 +23,7 @@ func Update(g *Grid, x, y, n int) { g[y][x] = n }
 		"get!(p.Count)", "set!(p.Count += 1isize)", "addr!(p.Count)",
 		"get!(g.0[y][x])", "set!(g.0[y][x] = n)",
 		"Part::Inc(addr!(p_.Part))", "Part::Inc(get!(p_.Part))",
-		"Part::Total(get!(p_.Part))", "Part::Total(get!(p_.Part).load())",
+		"Part::Total(get!(p_.Part))", "Part::Total(get!(*get!(p_.Part)))",
 		"Part::Total(get!(p_.Outer.Part))", "Part::Inc(addr!(p_.Outer.Part))",
 	} {
 		if !strings.Contains(rust, want) {
@@ -34,6 +34,33 @@ func Update(g *Grid, x, y, n int) { g[y][x] = n }
 		if strings.Contains(rust, borrow) {
 			t.Errorf("whole-object borrow %q in:\n%s", borrow, rust)
 		}
+	}
+}
+
+func TestPointersAreReadAndWrittenWithGosStar(t *testing.T) {
+	rust := emitTypes(t, `package p
+type Builder struct { open *bool; size *int }
+var total *int
+var limit int
+func shared(n int) (int, func()) { return n, func() { n++ } }
+func (b *Builder) Close(s Builder, p *int, find func() *int) int {
+	*b.open = !*b.open
+	*s.size = *s.size + limit
+	*total += 1
+	*p = *p + *find() + *(*int)(p)
+	return *total
+}
+`)
+	for _, form := range []string{
+		"set!(*get!(b.open) =", "!get!(*get!(b.open))", "set!(*s.size =", "get!(*s.size)", "get!(limit())",
+		"set!(*get!(total()) += 1isize)", "get!(*get!(total()))", "p.store(", "get!(p)",
+	} {
+		if !strings.Contains(unplaced(rust), form) {
+			t.Errorf("missing %q in:\n%s", form, unplaced(rust))
+		}
+	}
+	if strings.Contains(rust, "load()") {
+		t.Errorf("a pointer is read without get!:\n%s", unplaced(rust))
 	}
 }
 
@@ -52,6 +79,26 @@ func Dispatch(s *Server) int {
 	for _, call := range []string{"Handler::Serve(&get!(s.handler), s)", "get!(s.ch).recv()"} {
 		if !strings.Contains(rust, call) {
 			t.Errorf("missing %q in:\n%s", call, rust)
+		}
+	}
+}
+
+func TestAPointerWrittenThroughIsOneTokenHoweverLongItsType(t *testing.T) {
+	rust := unplaced(emitTypes(t, `package p
+import "unsafe"
+type pair[A, B any] struct { a A; b *B }
+type owner struct { tag *int }
+func find[A, B any]() *int { return nil }
+func f(p unsafe.Pointer, o owner) {
+	*(*map[string]pair[int, string])(p) = nil
+	*(*pair[int, string])(p) = pair[int, string]{}
+	*(*int)(p) += 2
+	*o.tag = 3
+}
+`))
+	for _, form := range []string{"set!(*(p.to_ptr::<gort::Map<", "set!(*(p.to_ptr::<pair<", "set!(*(p.to_ptr::<isize>()) += 2isize)", "set!(*o.tag = 3isize)"} {
+		if !strings.Contains(rust, form) {
+			t.Errorf("missing %q in:\n%s", form, rust)
 		}
 	}
 }

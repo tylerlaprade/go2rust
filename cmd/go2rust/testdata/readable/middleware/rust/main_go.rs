@@ -117,10 +117,10 @@ pub fn sequence(mut start: isize) -> gort::Func<dyn Fn() -> isize + Send + Sync>
                     set!(next += 1isize);
                 });
             }
-            result0_.store(next.load());
+            result0_.store(get!(next));
             return;
         });
-        result0_.load()
+        get!(result0_)
     });
 }
 
@@ -211,11 +211,11 @@ pub fn main_go() {
     {
         let i: Ptr<isize> = Ptr::new_zero();
         let mut i = i;
-        while i.load() < 3isize {
+        while get!(i) < 3isize {
             later = later.append(&[gort::func!(move || -> () {
-                fmt::Print(args![i.load(), GoString::lit(" ")]);
+                fmt::Print(args![get!(i), GoString::lit(" ")]);
             })]);
-            i = Ptr::new(i.load());
+            i = Ptr::new(get!(i));
             set!(i += 1isize);
         }
     }

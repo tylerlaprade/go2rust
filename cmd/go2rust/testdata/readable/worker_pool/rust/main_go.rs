@@ -63,7 +63,7 @@ pub fn halve(mut n: isize) -> (isize, error) {
             0isize,
             fmt::Errorf(
                 GoString::lit("halve %d: %w"),
-                variadic![Iface::new(n), errOdd().load().to_any()],
+                variadic![Iface::new(n), get!(errOdd()).to_any()],
             ),
         );
     }
@@ -179,7 +179,7 @@ pub fn run(
         result1_.store(stats);
         return;
     });
-    (result0_.load(), result1_.load())
+    (get!(result0_), get!(result1_))
 }
 
 pub fn main_go() {
@@ -188,7 +188,7 @@ pub fn main_go() {
         3isize,
     );
     for (_, mut r) in results.range() {
-        if errors::Is(r.Err, errOdd().load()) {
+        if errors::Is(r.Err, get!(errOdd())) {
             fmt::Printf(
                 GoString::lit("job %d failed: %v\n"),
                 variadic![Iface::new(r.Job.ID), r.Err.to_any()],
