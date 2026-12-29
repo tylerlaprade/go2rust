@@ -13,6 +13,7 @@ use std::sync::Mutex;
 use crate::go::{describe_comparable, GoEq, GoType, GoValue, Parts};
 use crate::iface::{Field, GoHash, Kind, Type};
 use crate::mem::{Ptr, Zero};
+use crate::string::GoString;
 
 /// unique.Handle[T]: a pointer to the canonical copy of a value.
 #[repr(C)]
@@ -63,6 +64,28 @@ type Table<T> = HashMap<u64, Vec<Ptr<T>>>;
 
 static TABLES: Mutex<Option<HashMap<TypeId, Box<dyn Any + Send>>>> = Mutex::new(None);
 
+/// Gives the strings in the value at `at`, in its fields and elements
+/// too, bytes of their own, as gc's clone does: a short string cut from
+/// a long one would keep the long one's bytes.
+///
+/// # Safety
+///
+/// `at` holds a value of type `t`.
+unsafe fn copy_strings(t: &'static Type, at: *mut u8) {
+    if t.kind == Kind::String {
+        let s = at as *mut GoString;
+        *s = GoString::from_bytes((*s).as_bytes());
+    } else if t.kind == Kind::Struct {
+        for f in t.fields {
+            copy_strings((f.typ)(), at.add(f.offset));
+        }
+    } else if let (Kind::Array, Some(elem)) = (t.kind, t.elem) {
+        for i in 0..t.len {
+            copy_strings(elem(), at.add(i * elem().size()));
+        }
+    }
+}
+
 /// unique.Make: the handle of the value's canonical copy, made on the
 /// first call with a value equal to it.
 pub fn Make<T: GoValue + GoEq + Clone + 'static>(v: T) -> Handle<T> {
@@ -81,6 +104,8 @@ pub fn Make<T: GoValue + GoEq + Clone + 'static>(v: T) -> Handle<T> {
         return Handle { value: p.clone() };
     }
     let p = Ptr::new(v);
+    // SAFETY: the new variable, of the type described.
+    unsafe { copy_strings(T::go_type(), p.raw() as *mut u8) };
     bucket.push(p.clone());
     Handle { value: p }
 }

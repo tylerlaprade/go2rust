@@ -524,9 +524,21 @@ impl Cleanup {
     }
 }
 
+/// Whether `arg`, which points to a `target`, points into the object `p`,
+/// which points to a `t`, does. gc puts objects of up to 16 bytes that
+/// hold no pointers several to a block, and lets an argument point
+/// anywhere in such a block: the object is one of those when neither
+/// value holds a pointer or ends past its first 16 bytes.
+fn keeps_alive(arg: usize, target: Option<&'static crate::iface::Type>, p: *mut u8, t: &'static crate::iface::Type) -> bool {
+    const TINY: usize = 16;
+    let Some((base, size)) = crate::gc::block_of(p) else { return false };
+    let shows_it_is_larger = |at: usize, t: &crate::iface::Type| crate::go::has_pointers(t) || at - base + t.size() > TINY;
+    (base..base + size).contains(&arg) && (size > 2 * TINY || shows_it_is_larger(p as usize, t) || target.is_some_and(|t| shows_it_is_larger(arg, t)))
+}
+
 /// runtime.AddCleanup: runs `cleanup(arg)` once the object `ptr` points
 /// into is unreachable, on the goroutine that runs finalizers.
-pub fn AddCleanup<T, S: crate::go::GoValue>(ptr: Ptr<T>, cleanup: crate::func::Func<dyn Fn(S) + Send + Sync>, arg: S) -> Cleanup {
+pub fn AddCleanup<T: crate::go::GoValue, S: crate::go::GoValue>(ptr: Ptr<T>, cleanup: crate::func::Func<dyn Fn(S) + Send + Sync>, arg: S) -> Cleanup {
     let p = ptr.raw() as *mut u8;
     if p.is_null() {
         crate::panic::go_panic(Iface::new(GoString::from_str("runtime.AddCleanup: ptr is nil")))
@@ -534,8 +546,12 @@ pub fn AddCleanup<T, S: crate::go::GoValue>(ptr: Ptr<T>, cleanup: crate::func::F
     let kind = S::go_type().kind;
     if (kind == crate::iface::Kind::Pointer || kind == crate::iface::Kind::UnsafePointer) && std::mem::size_of::<S>() == std::mem::size_of::<usize>() {
         // SAFETY: a pointer is one word.
-        if unsafe { std::mem::transmute_copy::<S, usize>(&arg) } == p as usize {
+        let pointer = unsafe { std::mem::transmute_copy::<S, *mut u8>(&arg) };
+        if pointer == p {
             crate::panic::go_panic(Iface::new(GoString::from_str("runtime.AddCleanup: ptr is equal to arg, cleanup will never run")))
+        }
+        if keeps_alive(pointer as usize, S::go_type().elem.map(|e| e()), p, T::go_type()) {
+            crate::panic::go_panic(Iface::new(GoString::from_str("runtime.AddCleanup: ptr is within arg, cleanup will never run")))
         }
     }
     // The closure and its argument go to the finalizer goroutine.
@@ -666,14 +682,12 @@ impl Func {
         }
     }
     pub fn Entry(f: Ptr<Func>) -> Uintptr {
-        if f.is_nil() {
-            return Uintptr(0);
-        }
         Uintptr(f.load().entry)
     }
     /// The file and line of a program counter in the function, or the
     /// function's own start for one that is not.
     pub fn FileLine(f: Ptr<Func>, Uintptr(pc): Uintptr) -> (GoString, isize) {
+        f.load();
         let Some(e) = func_frame(f) else { return (GoString::lit(""), 0) };
         match crate::lines::frame_of(pc) {
             Some(fr) if fr.function == e.function => (GoString::from_str(fr.file), fr.line as isize),

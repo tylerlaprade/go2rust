@@ -10974,6 +10974,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/returns_from_ranges_over_functions_set_results_first"
 }
 
+@test "XFAIL: runtime_calls_answer_at_the_edges" {
+    run_xfail_test "tests/XFAIL/runtime_calls_answer_at_the_edges"
+}
+
 @test "XFAIL: runtime_coverage_without_cover" {
     run_xfail_test "tests/XFAIL/runtime_coverage_without_cover"
 }
