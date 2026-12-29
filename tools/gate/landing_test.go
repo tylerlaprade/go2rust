@@ -76,10 +76,21 @@ func TestLandingReceipt(t *testing.T) {
 	bin := t.TempDir()
 	write(t, bin, map[string]string{"git": "#!/bin/sh\nif [ \"$1\" = rev-parse ]; then echo abc; fi\n", "sleep": "#!/bin/sh\nexit 0\n", "gh": `#!/bin/sh
 case "$*" in
-  *dispatches*) echo 42 ;;
-  *git/ref/heads/master) printf '{"object":{"sha":"%s"}}\n' "${TIP:-base}" ;;
-  *actions/runs/42/force-cancel) echo cancelled-stale ;;
-  *) if [ -f "$MARK" ]; then echo "$RECEIPT"; else touch "$MARK"; echo '{"status":"queued","head_sha":"base","display_title":"Gate"}'; fi ;;
+  *dispatches*) printf D >> "$MARK.log"; echo 42 ;;
+  *git/ref/heads/master)
+    printf B >> "$MARK.log"
+    if [ "$FAIL" = base ] && [ -f "$MARK.done" ] && [ ! -f "$MARK.retry" ]; then touch "$MARK.retry"; echo 'gh: failure (HTTP 503)' >&2; exit 1; fi
+    printf '{"object":{"sha":"%s"}}\n' "${TIP:-base}" ;;
+  *actions/runs/42/force-cancel) printf C >> "$MARK.log"; echo cancelled-stale ;;
+  *)
+    printf R >> "$MARK.log"
+    case "$FAIL" in
+      first) if [ ! -f "$MARK.retry" ]; then touch "$MARK.retry"; echo 'gh: Not Found (HTTP 404)' >&2; exit 1; fi ;;
+      never) echo 'error connecting to api.github.com' >&2; exit 1 ;;
+      forbidden) echo 'gh: Forbidden (HTTP 403)' >&2; exit 1 ;;
+      login) echo 'To get started with GitHub CLI, please run: gh auth login' >&2; exit 4 ;;
+    esac
+    if [ -f "$MARK" ]; then touch "$MARK.done"; echo "$RECEIPT"; else touch "$MARK"; echo '{"status":"queued","head_sha":"base","display_title":"Gate"}'; fi ;;
 esac
 `})
 	for _, name := range []string{"git", "gh", "sleep"} {
@@ -88,10 +99,12 @@ esac
 		}
 	}
 	receipt := `{"id":42,"event":"workflow_dispatch","head_sha":"base","head_branch":"master","path":".github/workflows/gate.yml","status":"completed","conclusion":"success","display_title":"Gate abc"}`
+	calls := map[string]string{"stale": "DRBC", "advanced": "DRBC", "first": "DRRBRB", "base": "DRBRBRB", "never": "DRRRRC", "forbidden": "DRRRRC", "login": "DRRRRC"}
 	for _, test := range []struct {
 		from, to string
 		exit     int
 	}{
+		{"unused", "first", 0}, {"unused", "base", 0}, {"unused", "never", 1}, {"unused", "forbidden", 1}, {"unused", "login", 1},
 		{"", "", 0}, {"base", "moved", 75}, {"base", "stale", 75}, {"unused", "advanced", 75}, {"abc", "other", 1}, {"42", "41", 1}, {"workflow_dispatch", "push", 1}, {"master", "another", 1}, {"gate.yml", "other.yml", 1}, {"success", "cancelled", 1}, {"success", "failure", 1},
 	} {
 		cmd := exec.Command("bash", "../land")
@@ -99,13 +112,18 @@ esac
 		if test.to == "stale" {
 			expected = "previous"
 		}
-		cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "CW_WORKSPACE="+bin, "MARK="+filepath.Join(t.TempDir(), "seen"), "CW_LAND_BASE="+expected, "RECEIPT="+strings.Replace(receipt, test.from, test.to, 1))
+		mark := filepath.Join(t.TempDir(), "seen")
+		cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "CW_WORKSPACE="+bin, "FAIL="+test.to, "MARK="+mark, "CW_LAND_BASE="+expected, "RECEIPT="+strings.Replace(receipt, test.from, test.to, 1))
 		if test.to == "advanced" {
 			cmd.Env = append(cmd.Env, "TIP=next")
 		}
 		log, err := cmd.CombinedOutput()
-		if strings.Contains(string(log), "cancelled-stale") != (test.to == "stale" || test.to == "advanced") {
-			t.Errorf("wrong cancellation on %q: %s", test.to, log)
+		want := calls[test.to]
+		if want == "" {
+			want = "DRBRB"
+		}
+		if got, readErr := os.ReadFile(mark + ".log"); readErr != nil || string(got) != want {
+			t.Errorf("%s: calls %q, want %q: %v %s", test.to, got, want, readErr, log)
 		}
 		if cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != test.exit {
 			t.Errorf("receipt with %s: %v, %s", test.to, err, log)

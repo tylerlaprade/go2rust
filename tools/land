@@ -28,17 +28,26 @@ workspace=$(basename "${CW_WORKSPACE:?}")
 branch="landing/$workspace-$$"
 repo=repos/tylerlaprade/go2rust
 git push --quiet origin "$commit:refs/heads/$branch"
-trap 'git push --quiet origin --delete "$branch"' EXIT
+unset id state
+cleanup() {
+    if [[ ${id:-} =~ ^[0-9]+$ && ${state:-} != completed ]]; then
+        gh api --method POST "$repo/actions/runs/$id/force-cancel" || echo "Could not cancel Gate $id" >&2
+    fi
+    git push --quiet origin --delete "$branch"
+}
+trap cleanup EXIT
 id=$(gh api -H "X-GitHub-Api-Version: 2026-03-10" "$repo/actions/workflows/gate.yml/dispatches" -f ref="$base" -f "inputs[commit]=$commit" --jq .workflow_run_id)
 [[ "$id" =~ ^[0-9]+$ ]] || { echo "No Gate run ID returned" >&2; exit 1; }
 echo "https://github.com/tylerlaprade/go2rust/actions/runs/$id"
-while (( SECONDS < 14400 )); do
-    run=$(gh api "$repo/actions/runs/$id")
-    judged=$(jq -er .head_sha <<<"$run")
-    state=$(jq -er .status <<<"$run")
-    current=$(gh api "$repo/git/ref/heads/$base" | jq -er .object.sha)
+for (( failures=0; SECONDS < 14400; )); do
+    if ! run=$(gh api "$repo/actions/runs/$id") || ! judged=$(jq -er .head_sha <<<"$run") ||
+       ! state=$(jq -er .status <<<"$run") || ! current=$(gh api "$repo/git/ref/heads/$base" | jq -er .object.sha); then
+        (( ++failures <= 3 )) || exit 1
+        sleep 20
+        continue
+    fi
+    failures=0
     if [[ "$judged" != "$CW_LAND_BASE" || "$current" != "$CW_LAND_BASE" ]]; then
-        [[ "$state" == completed ]] || gh api --method POST "$repo/actions/runs/$id/force-cancel" || echo "Could not cancel stale Gate $id" >&2
         exit 75
     fi
     if [[ "$state" == completed ]]; then
