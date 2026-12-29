@@ -9,6 +9,7 @@ import (
 	"encoding/base32"
 	"fmt"
 	"go/ast"
+	"go/token"
 	"go/types"
 	"slices"
 	"sort"
@@ -56,13 +57,41 @@ func (e *Emitter) MarkedFile(f *ast.File) (program, tables string) {
 		}
 	}
 	b.WriteString("\n")
+	open, constants := "", false
 	for _, d := range f.Decls {
 		e.tmp = 0
 		decl, extra := e.decl(d)
-		b.WriteString(decl)
 		support.WriteString(extra)
+		if decl == "" {
+			continue
+		}
+		if constants && !isConstants(d) {
+			b.WriteString("\n")
+		}
+		constants = isConstants(d)
+		if impl := e.methodsOf(d); impl != open {
+			b.WriteString(closeImpl(open))
+			if impl != "" {
+				b.WriteString(impl + " {\n")
+			}
+			open = impl
+		}
+		b.WriteString(decl)
 	}
+	b.WriteString(closeImpl(open))
 	return b.String(), support.String()
+}
+
+func isConstants(d ast.Decl) bool {
+	group, ok := d.(*ast.GenDecl)
+	return ok && group.Tok == token.CONST
+}
+
+func closeImpl(open string) string {
+	if open == "" {
+		return ""
+	}
+	return "}\n\n"
 }
 
 func TypeTables(tables string) string {

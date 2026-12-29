@@ -1,0 +1,7 @@
+one two two true 1 false
+{1 a} string int
+99.5°C false
+100.5°C true
+2 x+y 2 1 -1
+42 2
+runtime error: invalid memory address or nil pointer dereference

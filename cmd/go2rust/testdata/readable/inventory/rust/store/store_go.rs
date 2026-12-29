@@ -16,6 +16,7 @@ pub struct Kind(pub isize);
 pub const Hardware: Kind = Kind(0); // screws, nails and hinges
 pub const Tool: Kind = Kind(1);
 pub const Supply: Kind = Kind(2);
+
 impl Kind {
     #[inline]
     pub fn String(mut self) -> GoString {
@@ -71,9 +72,7 @@ impl ShortageError {
             args![get!(e.SKU), get!(e.Have), get!(e.Want)],
         );
     }
-}
 
-impl ShortageError {
     #[inline]
     pub fn Missing(mut e: Ptr<ShortageError>) -> isize {
         return get!(e.Want) - get!(e.Have);
@@ -127,9 +126,7 @@ impl Store {
             })
         );
     }
-}
 
-impl Store {
     #[inline]
     pub fn Remove(mut s: Ptr<Store>, mut sku: GoString, mut quantity: isize) -> error {
         let (mut line, mut ok): (Ptr<Line>, bool) = get!(s.lines).get_ok(&sku);
@@ -151,9 +148,7 @@ impl Store {
         set!(line.Quantity -= quantity);
         return nil();
     }
-}
 
-impl Store {
     /// Lines returns a copy of every line, ordered by SKU.
     #[inline]
     pub fn Lines(mut s: Ptr<Store>) -> gort::Slice<Line> {
@@ -170,9 +165,7 @@ impl Store {
         );
         return lines.load();
     }
-}
 
-impl Store {
     #[inline]
     pub fn Low(mut s: Ptr<Store>) -> gort::Slice<GoString> {
         let mut skus: gort::Slice<GoString> = nil();

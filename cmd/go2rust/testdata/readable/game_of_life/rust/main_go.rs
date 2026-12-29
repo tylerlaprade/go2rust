@@ -10,6 +10,7 @@ use gort::prelude::*;
 // The grid is small enough to read in a terminal.
 pub const width: isize = 8;
 pub const height: isize = 6; // rows, from the top
+
 #[derive(Clone, Copy)]
 #[repr(transparent)]
 pub struct Cell(pub bool);
@@ -85,9 +86,7 @@ impl Grid {
         }
         return count;
     }
-}
 
-impl Grid {
     pub fn Step(mut g: Ptr<Grid>, mut rule: Rule) -> Grid {
         let mut next: Grid = <Grid as Zero>::zero();
         for mut y in 0..6isize {
@@ -99,9 +98,7 @@ impl Grid {
         }
         return next;
     }
-}
 
-impl Grid {
     pub fn String(mut self) -> GoString {
         let b: Ptr<strings::Builder> = Ptr::new_zero();
         for (k1, v2) in self.0.into_iter().enumerate() {
@@ -118,9 +115,7 @@ impl Grid {
         }
         return strings::Builder::String(b);
     }
-}
 
-impl Grid {
     pub fn FirstAlive(mut g: Ptr<Grid>) -> (isize, isize, bool) {
         let mut x: isize = 0;
         let mut y: isize = 0;

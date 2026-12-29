@@ -24,7 +24,7 @@ func functionIdent(d *ast.FuncDecl) string {
 }
 
 // funcDecl writes a function, or a method as an associated function of
-// its receiver's type.
+// its receiver's type, for File to put in an impl block.
 func (e *Emitter) funcDecl(d *ast.FuncDecl) string {
 	if d.Name.Name == "_" {
 		// Nothing can call a function or method named _: Go checks it
@@ -41,10 +41,8 @@ func (e *Emitter) funcDecl(d *ast.FuncDecl) string {
 
 	var params []string
 	var prologue strings.Builder
-	impl := ""
 	if d.Recv != nil {
 		recv := fn.Sig.Recv()
-		impl = e.implHeader(recv.Type(), fn.Sig.RecvTypeParams())
 		if _, isPtr := recv.Type().(*types.Pointer); isPtr {
 			params = append(params, e.param(recv, &prologue))
 		} else {
@@ -80,9 +78,6 @@ func (e *Emitter) funcDecl(d *ast.FuncDecl) string {
 				out = strings.Replace(out, "pub fn init()", fmt.Sprintf("pub fn init_%d_()", i+1), 1)
 			}
 		}
-	}
-	if impl != "" {
-		out = impl + " {\n" + out + "}\n"
 	}
 	return out + trailingMark(d.Pos(), d.End()) + "\n"
 }
@@ -134,6 +129,18 @@ func panicsWith(d *ast.FuncDecl, message string) bool {
 	fun, ok := call.Fun.(*ast.Ident)
 	arg, isLit := call.Args[0].(*ast.BasicLit)
 	return ok && fun.Name == "panic" && isLit && arg.Value == message
+}
+
+// methodsOf opens the impl block that a method belongs in, which it
+// shares with the methods of the same receiver type next to it. It is
+// empty for a declaration that isn't a method.
+func (e *Emitter) methodsOf(d ast.Decl) string {
+	fd, ok := d.(*ast.FuncDecl)
+	if !ok || fd.Recv == nil {
+		return ""
+	}
+	sig := e.facts.Types.Defs[fd.Name].Type().(*types.Signature)
+	return e.implHeader(sig.Recv().Type(), sig.RecvTypeParams())
 }
 
 // implHeader opens the impl block of a method's receiver type. A

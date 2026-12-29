@@ -57,15 +57,11 @@ impl Circle {
     pub fn Area(mut self) -> f64 {
         return (math::Pi * self.Radius) * self.Radius;
     }
-}
 
-impl Circle {
     pub fn Perimeter(mut self) -> f64 {
         return 6.283185307179586 * self.Radius;
     }
-}
 
-impl Circle {
     pub fn String(mut self) -> GoString {
         return fmt::Sprintf(GoString::lit("circle of radius %g"), args![self.Radius]);
     }
@@ -82,21 +78,15 @@ impl Rectangle {
     pub fn Width(mut self) -> f64 {
         return self.Max.X - self.Min.X;
     }
-}
 
-impl Rectangle {
     pub fn Height(mut self) -> f64 {
         return self.Max.Y - self.Min.Y;
     }
-}
 
-impl Rectangle {
     pub fn Area(mut self) -> f64 {
         return Rectangle::Width(self) * Rectangle::Height(self);
     }
-}
 
-impl Rectangle {
     pub fn Perimeter(mut self) -> f64 {
         return 2.0 * (Rectangle::Width(self) + Rectangle::Height(self));
     }
@@ -123,9 +113,7 @@ impl Square {
     pub fn String(mut s: Ptr<Square>) -> GoString {
         return GoString::lit("square ") + get!(s.Label);
     }
-}
 
-impl Square {
     pub fn Scale(mut s: Ptr<Square>, mut factor: f64) {
         set!(s.Rectangle.Max.X *= factor);
         set!(s.Rectangle.Max.Y *= factor);
