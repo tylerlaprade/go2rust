@@ -1,0 +1,11 @@
+int=3 int=1 float64=2.5 int=8 uint64=8 uint8=200 uint8=44 int32=120 uint8=121 int=40 int8=3 int=3600 float64=0.3333333333333333 main.Celsius=20 main.Celsius=21.5 bool=true bool=false 
+int=4 int8=2 int=2 int8=3 int8=12 float32=4 complex128=(-6+2i) int8=-3 uint8=55 
+main.Point={1 2} main.Point={3 0} main.Pair[int8,interface {}]={1 <nil>} main.Pair[string,[]int]={ [1]} int8=1 []int=[1] 
+[]int8=[1 2 3 4] []string=[] map[string]uint16=map[a:1] []main.Point=[{0 0} {0 0}] [2]float32=[1 2] int8=1 []int8=[2] uint16=1 uint16=0 bool=false []string=[z] int=4 
+8 3 7 5 3 3
+*main.Failure=failure 3 *errors.errorString=other int=3 bool=true int=0 *strconv.NumError=strconv.Atoi: parsing "x1": invalid syntax int8=7 string=both 
+int=5 int8=3 int=9 float32=2 bool=true int=5 bool=true <nil>=<nil> bool=false int=5 
+int16=5 int16=6 bool=true 
+int=1 int=2 int=3 int=3 main.Point={6 0} [2][2]int8=[[0 0] [3 0]] 
+int8=4 
+int=10 int=3 

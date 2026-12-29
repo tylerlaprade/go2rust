@@ -330,7 +330,7 @@ func (e *Emitter) funcBody(fn *facts.Func, body *ast.BlockStmt) string {
 	// Named results are variables, zero at the start; so is a result
 	// named _.
 	for _, r := range fn.Results {
-		b.WriteString(e.declareVar(r, e.unset(r.Type())))
+		b.WriteString(e.declareUnset(r))
 	}
 	stmts := e.blockBody(body)
 	if !fn.HasDefer {

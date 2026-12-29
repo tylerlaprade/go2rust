@@ -40,7 +40,7 @@ pub fn countWords(
     while bufio::Scanner::Scan(scanner) {
         for (_, word) in words(bufio::Scanner::Text(scanner)).range() {
             if get!(counts[word]) == 0 {
-                let n: isize = word.to_runes().len();
+                let n = word.to_runes().len();
                 set!(byLength[n] = get!(byLength[n]).append(&[word]));
             }
             counts.update(word, |old| old + 1);
@@ -73,7 +73,7 @@ pub fn top(counts: Map<GoString, isize>, n: isize) -> Slice<Count> {
 }
 
 pub fn reverse(s: GoString) -> GoString {
-    let runes: Slice<i32> = s.to_runes();
+    let runes = s.to_runes();
     {
         let (mut i, mut j): (isize, isize) = (0, runes.len() - 1);
         while i < j {
@@ -87,10 +87,9 @@ pub fn reverse(s: GoString) -> GoString {
 }
 
 pub fn main_go() {
-    let (counts, byLength, err): (Map<GoString, isize>, Map<isize, Slice<GoString>>, error) =
-        countWords(bufio::NewScanner(
-            Iface::new(strings::NewReader(text)).to::<go_io::Reader>(),
-        ));
+    let (counts, byLength, err) = countWords(bufio::NewScanner(
+        Iface::new(strings::NewReader(text)).to::<go_io::Reader>(),
+    ));
     if err != nil() {
         fmt::Fprintln(
             Iface::new(os::Stderr.load()).to::<go_io::Writer>(),
@@ -107,7 +106,7 @@ pub fn main_go() {
     fmt::Println(args![get!(byLength[5]), byLength.len()]);
     counts.delete(&"the".into());
     {
-        let (_, ok): (_, bool) = counts.get_ok(&GoString::lit("the"));
+        let (_, ok) = counts.get_ok(&"the".into());
         if !ok {
             fmt::Println(args![
                 GoString::lit("the is gone,"),
@@ -132,7 +131,7 @@ pub fn main_go() {
         "d".into(),
         "e".into(),
     ]);
-    let mut middle: Slice<GoString> = letters.part(1..3);
+    let mut middle = letters.part(1..3);
     middle = middle.append(&["X".into()]);
     gort::slice::copy(&letters, &Slice::from(vec![GoString::lit("A")]));
     fmt::Println(args![letters, middle, middle.len(), middle.cap()]);

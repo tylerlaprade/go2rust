@@ -79,12 +79,12 @@ pub fn worker(
                 return;
             }
             (1, got3) => {
-                let job: Job = got3.0.downcast::<Job>();
-                let ok: bool = got3.1;
+                let job = got3.0.downcast::<Job>();
+                let ok = got3.1;
                 if !ok {
                     return;
                 }
-                let (output, err): (isize, error) = halve(job.Input);
+                let (output, err) = halve(job.Input);
                 Stats::record(stats, err);
                 results.send(Result {
                     Job: job,
@@ -101,8 +101,7 @@ pub fn run(inputs: Slice<isize>, workers: isize) -> (Slice<Result>, Ptr<Stats>) 
     let result0_ = Ptr::<Slice<Result>>::new_zero();
     let result1_ = Ptr::<Ptr<Stats>>::new_zero();
     defer_scope(|defers| {
-        let (ctx, cancel): (context::Context, context::CancelFunc) =
-            context::WithTimeout(context::Background(), time::Minute);
+        let (ctx, cancel) = context::WithTimeout(context::Background(), time::Minute);
         let f1 = cancel.0;
         defers.push_any(move || {
             gort::panic::deferred_func(&f1);
@@ -110,7 +109,7 @@ pub fn run(inputs: Slice<isize>, workers: isize) -> (Slice<Result>, Ptr<Stats>) 
         });
         let jobs: Chan<Job> = Chan::<Job>::new(0);
         let results: Chan<Result> = Chan::<Result>::new(workers);
-        let stats: Ptr<Stats> = Ptr::new(Stats { ..Zero::zero() });
+        let stats = Ptr::new(Stats { ..Zero::zero() });
         let wg: Ptr<sync::WaitGroup> = Ptr::new_zero();
         for k2 in 0..workers {
             sync::WaitGroup::Add(wg, 1);
@@ -146,7 +145,7 @@ pub fn run(inputs: Slice<isize>, workers: isize) -> (Slice<Result>, Ptr<Stats>) 
         let ordered: Slice<Result> = Slice::<Result>::make_len(inputs.len());
         let ch10 = results;
         while let Some(k8) = ch10.recv_until_closed() {
-            let result: Result = k8;
+            let result = k8;
             set!(ordered[result.Job.ID] = result);
         }
         result0_.store(ordered);
@@ -156,8 +155,7 @@ pub fn run(inputs: Slice<isize>, workers: isize) -> (Slice<Result>, Ptr<Stats>) 
 }
 
 pub fn main_go() {
-    let (results, stats): (Slice<Result>, Ptr<Stats>) =
-        run(Slice::from(vec![4isize, 7, 10, 3, 0]), 3);
+    let (results, stats) = run(Slice::from(vec![4isize, 7, 10, 3, 0]), 3);
     for (_, r) in results.range() {
         if errors::Is(r.Err, errOdd.load()) {
             fmt::Printf(

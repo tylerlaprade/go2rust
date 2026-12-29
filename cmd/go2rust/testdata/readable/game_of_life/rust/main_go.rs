@@ -37,7 +37,7 @@ pub(crate) fn init_conway_() {
 
 impl Rule {
     pub fn Next(self, alive: Cell, neighbors: isize) -> Cell {
-        let mut mask: u16 = self.Born;
+        let mut mask = self.Born;
         if alive.0 {
             mask = self.Survives;
         }
@@ -46,7 +46,7 @@ impl Rule {
 }
 
 pub fn Parse(Variadic(rows): Variadic<GoString>) -> Grid {
-    let mut g: Grid = Grid::zero();
+    let mut g = Grid::zero();
     for (y, row) in rows.range() {
         for (x, _) in row.runes() {
             g.0[go_index(y, 6)][go_index(x, 8)] = Cell(get!(row[x]) == b'#');
@@ -82,10 +82,10 @@ impl Grid {
     }
 
     pub fn Step(g: Ptr<Grid>, rule: Rule) -> Grid {
-        let mut next: Grid = Grid::zero();
+        let mut next = Grid::zero();
         for y in 0..6isize {
             for x in 0..8isize {
-                let neighbors1: isize = Grid::Neighbors(g, x, y);
+                let neighbors1 = Grid::Neighbors(g, x, y);
                 next.0[go_index(y, 6)][go_index(x, 8)] =
                     Rule::Next(rule, get!(g.0[y][x]), neighbors1);
             }
@@ -96,9 +96,9 @@ impl Grid {
     pub fn String(self) -> GoString {
         let b: Ptr<strings::Builder> = Ptr::new_zero();
         for (k1, v2) in self.0.into_iter().enumerate() {
-            let row: [Cell; 8] = v2;
+            let row = v2;
             for (k3, v4) in row.into_iter().enumerate() {
-                let cell: Cell = v4;
+                let cell = v4;
                 if cell.0 {
                     strings::Builder::WriteByte(b, b'#');
                 } else {
@@ -113,7 +113,7 @@ impl Grid {
     pub fn FirstAlive(g: Ptr<Grid>) -> (isize, isize, bool) {
         let mut x: isize = 0;
         let mut y: isize = 0;
-        let mut ok: bool = false;
+        let mut ok = false;
         y = 0;
         'search: while y < height {
             x = 0;
@@ -136,11 +136,11 @@ pub fn period(start: Grid, limit: isize) -> (isize, isize) {
     let seen: Map<Grid, isize> = Map::<Grid, isize>::new();
     {
         let (mut turn, v1): (isize, _) = (0, start);
-        let grid: Ptr<Grid> = Ptr::new(v1);
+        let grid = Ptr::new(v1);
         let mut grid = grid;
         while turn < limit {
             {
-                let (earlier, ok): (isize, bool) = seen.get_ok(&grid.load());
+                let (earlier, ok) = seen.get_ok(&grid.load());
                 if ok {
                     return (earlier, turn - earlier);
                 }
@@ -155,8 +155,8 @@ pub fn period(start: Grid, limit: isize) -> (isize, isize) {
 }
 
 pub fn main_go() {
-    let glider: Grid = Parse(variadic![".#".into(), "..#".into(), "###".into()]);
-    let grid: Ptr<Grid> = Ptr::new(glider);
+    let glider = Parse(variadic![".#".into(), "..#".into(), "###".into()]);
+    let grid = Ptr::new(glider);
     {
         let mut turn: isize = 0;
         while turn < 3 {

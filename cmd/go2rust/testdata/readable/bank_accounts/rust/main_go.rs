@@ -100,7 +100,7 @@ pub fn NewBank() -> Ptr<Bank> {
 
 impl Bank {
     pub fn Open(b: Ptr<Bank>, owner: GoString, opening: i64) -> Ptr<Account> {
-        let account: Ptr<Account> = Ptr::new(Account {
+        let account = Ptr::new(Account {
             Owner: owner,
             ..Zero::zero()
         });
@@ -110,7 +110,7 @@ impl Bank {
     }
 
     pub fn Find(b: Ptr<Bank>, owner: GoString) -> (Ptr<Account>, error) {
-        let (account, ok): (Ptr<Account>, bool) = get!(b.accounts).get_ok(&owner);
+        let (account, ok) = get!(b.accounts).get_ok(&owner);
         if !ok {
             return (
                 nil(),
@@ -126,19 +126,19 @@ impl Bank {
     /// Transfer moves amount from one account to another. It changes neither
     /// account when it returns an error.
     pub fn Transfer(b: Ptr<Bank>, from: GoString, to: GoString, amount: i64) -> error {
-        let (source, mut err): (Ptr<Account>, error) = Bank::Find(b, from);
+        let (source, mut err) = Bank::Find(b, from);
         if err != nil() {
             return err;
         }
         let (v1, v2) = Bank::Find(b, to);
-        let target: Ptr<Account> = v1;
+        let target = v1;
         err = v2;
         if err != nil() {
             return err;
         }
         // Withdraw first: it is the step that can still fail.
         {
-            let err: error = Account::Withdraw(source, amount, "to " + to);
+            let err = Account::Withdraw(source, amount, "to " + to);
             if err != nil() {
                 return fmt::Errorf(
                     "transfer to %s: %w".into(),
@@ -152,8 +152,8 @@ impl Bank {
 }
 
 pub fn main_go() {
-    let bank: Ptr<Bank> = NewBank();
-    let ada: Ptr<Account> = Bank::Open(bank, "Ada".into(), 12500);
+    let bank = NewBank();
+    let ada = Bank::Open(bank, "Ada".into(), 12500);
     Bank::Open(bank, "Grace".into(), 300);
     let transfers: Slice<Struct_from_to_amount_b5d815_<GoString, GoString, i64>> =
         Slice::from(vec![
@@ -174,7 +174,7 @@ pub fn main_go() {
             },
         ]);
     for (i, t) in transfers.range() {
-        let err: error = Bank::Transfer(bank, t.from, t.to, t.amount);
+        let err = Bank::Transfer(bank, t.from, t.to, t.amount);
         let short: Ptr<Ptr<InsufficientFundsError>> = Ptr::new_zero();
         if err == nil() {
             fmt::Printf("%d: moved %d\n".into(), args![i, t.amount]);
@@ -193,7 +193,7 @@ pub fn main_go() {
     }
 
     // A copy of the struct does not see later deposits.
-    let snapshot: Account = ada.load();
+    let snapshot = ada.load();
     Account::Deposit(ada, 1, "interest".into());
     fmt::Println(args![Account::Summary(snapshot)]);
     fmt::Println(args![Account::Summary(ada.load())]);
