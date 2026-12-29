@@ -326,6 +326,16 @@ where
     }
 }
 
+impl<K: GoType + Zero + PartialEq + GoHash + Clone, T, const N: usize> Entry<K, Ptr<[T; N]>>
+where
+    Ptr<[T; N]>: GoType + Zero + Clone,
+{
+    #[inline(always)]
+    pub fn at(self, i: impl Index) -> Ptr<T> {
+        self.load().elem(i)
+    }
+}
+
 impl<K: GoType + Zero + PartialEq + GoHash + Clone, T> EntryToSet<K, Ptr<T>>
 where
     Ptr<T>: GoType + Zero + Clone,

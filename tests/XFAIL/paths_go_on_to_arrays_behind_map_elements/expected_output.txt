@@ -1,0 +1,49 @@
+2 3 2 0 4 6 2
+  key a
+  i
+  value
+[1 2 4] [-6 50 6] [1.5 1.25] abcD
+0:2 1:12 2:31 [2 12 31] [[8 9] [8 4]] [{70 [0 0]} {1 [0 9]}] [3 8] [5 60] [1 21 3] 3 3
+  key nil
+  i
+read nil runtime error: invalid memory address or nil pointer dereference
+  key nil
+  i
+  value
+write nil runtime error: invalid memory address or nil pointer dereference
+  key nil
+  i
+  value
+add nil runtime error: invalid memory address or nil pointer dereference
+address nil runtime error: invalid memory address or nil pointer dereference
+array in array nil runtime error: invalid memory address or nil pointer dereference
+field nil runtime error: invalid memory address or nil pointer dereference
+  key none
+  i
+read none runtime error: invalid memory address or nil pointer dereference
+  key none
+  i
+  value
+write none runtime error: invalid memory address or nil pointer dereference
+  key none
+  i
+  value
+add none runtime error: invalid memory address or nil pointer dereference
+address none runtime error: invalid memory address or nil pointer dereference
+array in array none runtime error: invalid memory address or nil pointer dereference
+field none runtime error: invalid memory address or nil pointer dereference
+read past runtime error: index out of range [3] with length 3
+  i
+  value
+write past runtime error: index out of range [3] with length 3
+add past runtime error: index out of range [3] with length 3
+field past runtime error: index out of range [2] with length 2
+past in nil runtime error: invalid memory address or nil pointer dereference
+nil in the array runtime error: invalid memory address or nil pointer dereference
+package variable runtime error: invalid memory address or nil pointer dereference
+no inner map runtime error: invalid memory address or nil pointer dereference
+8 b [7 3] [a c]
+generic runtime error: invalid memory address or nil pointer dereference
+12 [12 2]
+  i
+[99 -2 -3]

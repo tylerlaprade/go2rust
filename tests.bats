@@ -10878,6 +10878,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/paths_go_on_through_map_elements"
 }
 
+@test "XFAIL: paths_go_on_to_arrays_behind_map_elements" {
+    run_xfail_test "tests/XFAIL/paths_go_on_to_arrays_behind_map_elements"
+}
+
 @test "XFAIL: pointer_free_values_keep_nothing_alive" {
     run_xfail_test "tests/XFAIL/pointer_free_values_keep_nothing_alive"
 }
