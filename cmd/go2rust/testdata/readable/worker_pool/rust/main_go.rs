@@ -25,7 +25,7 @@ pub struct Result {
 
 pub static errOdd: Global<error> = Global::new();
 pub(crate) fn init_errOdd_() {
-    errOdd.store(errors::New(GoString::lit("odd input")));
+    errOdd.store(errors::New("odd input".into()));
 }
 
 #[derive(Clone, Copy)]
@@ -57,7 +57,7 @@ pub fn halve(n: isize) -> (isize, error) {
         return (
             0,
             fmt::Errorf(
-                GoString::lit("halve %d: %w"),
+                "halve %d: %w".into(),
                 variadic![Iface::new(n), errOdd.load().to_any()],
             ),
         );
@@ -161,13 +161,13 @@ pub fn main_go() {
     for (_, r) in results.range() {
         if errors::Is(r.Err, errOdd.load()) {
             fmt::Printf(
-                GoString::lit("job %d failed: %v\n"),
+                "job %d failed: %v\n".into(),
                 variadic![Iface::new(r.Job.ID), r.Err.to_any()],
             );
             continue;
         }
         fmt::Printf(
-            GoString::lit("job %d: %d -> %d\n"),
+            "job %d: %d -> %d\n".into(),
             args![r.Job.ID, r.Job.Input, r.Output],
         );
     }

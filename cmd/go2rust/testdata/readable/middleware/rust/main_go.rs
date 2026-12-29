@@ -49,7 +49,7 @@ pub fn NewRouter(Variadic(options): Variadic<Option>) -> Ptr<Router> {
     let r: Ptr<Router> = Ptr::new(Router {
         routes: Map::<GoString, Handler>::new(),
         onError: gort::func!(move |err: error| -> GoString {
-            GoString::lit("error: ") + error::Error(&err)
+            "error: " + error::Error(&err)
         }),
         ..Zero::zero()
     });
@@ -74,7 +74,7 @@ impl Router {
     pub fn Serve(r: Ptr<Router>, req: Request) -> GoString {
         let (handler, ok): (Handler, bool) = get!(r.routes).get_ok(&req.Path);
         if !ok {
-            return GoString::lit("not found");
+            return "not found".into();
         }
         let (body, err): (GoString, error) = handler.0.get()(req);
         if err != nil() {
@@ -95,10 +95,10 @@ pub fn counting(counts: Map<GoString, isize>) -> Middleware {
 
 pub fn signedIn(next: Handler) -> Handler {
     Handler(gort::func!(move |req: Request| -> (GoString, error) {
-        if req.User == GoString::lit("") {
+        if req.User == "" {
             return (
-                GoString::lit(""),
-                fmt::Errorf(GoString::lit("%s needs a user"), args![req.Path]),
+                "".into(),
+                fmt::Errorf("%s needs a user".into(), args![req.Path]),
             );
         }
         next.0.get()(req)
@@ -127,23 +127,23 @@ pub struct Greeter {
 
 impl Greeter {
     pub fn Greet(self, req: Request) -> (GoString, error) {
-        (self.greeting + GoString::lit(", ") + req.User, nil())
+        (self.greeting + ", " + req.User, nil())
     }
 }
 
 pub fn main_go() {
     let counts: Map<GoString, isize> = Map::<GoString, isize>::new();
     let router: Ptr<Router> = NewRouter(variadic![
-        WithPrefix(GoString::lit("/api")),
+        WithPrefix("/api".into()),
         WithMiddleware(variadic![counting(counts), Middleware(signedIn.into())])
     ]);
     let ticket: Func<dyn Fn() -> isize + Send + Sync> = sequence(100);
     Router::Handle(
         router,
-        GoString::lit("/hello"),
+        "/hello".into(),
         Handler({
             let r1 = Greeter {
-                greeting: GoString::lit("Hello"),
+                greeting: "Hello".into(),
             };
             Func::method(
                 "(main.Greeter).Greet",
@@ -153,11 +153,11 @@ pub fn main_go() {
     );
     Router::Handle(
         router,
-        GoString::lit("/ticket"),
+        "/ticket".into(),
         Handler(gort::func!(move |req: Request| -> (GoString, error) {
             (
                 fmt::Sprintf(
-                    GoString::lit("%s has ticket %d"),
+                    "%s has ticket %d".into(),
                     args![strings::ToUpper(req.User), ticket.get()()],
                 ),
                 nil(),
@@ -166,23 +166,23 @@ pub fn main_go() {
     );
     for (_, req) in Slice::from(vec![
         Request {
-            Path: GoString::lit("/api/hello"),
-            User: GoString::lit("ada"),
+            Path: "/api/hello".into(),
+            User: "ada".into(),
         },
         Request {
-            Path: GoString::lit("/api/ticket"),
-            User: GoString::lit("ada"),
+            Path: "/api/ticket".into(),
+            User: "ada".into(),
         },
         Request {
-            Path: GoString::lit("/api/ticket"),
-            User: GoString::lit("grace"),
+            Path: "/api/ticket".into(),
+            User: "grace".into(),
         },
         Request {
-            Path: GoString::lit("/api/ticket"),
+            Path: "/api/ticket".into(),
             ..Zero::zero()
         },
         Request {
-            Path: GoString::lit("/missing"),
+            Path: "/missing".into(),
             ..Zero::zero()
         },
     ])
@@ -191,8 +191,8 @@ pub fn main_go() {
         fmt::Println(args![Router::Serve(router, req)]);
     }
     fmt::Println(args![
-        get!(counts[GoString::lit("/api/hello")]),
-        get!(counts[GoString::lit("/api/ticket")]),
+        get!(counts["/api/hello".into()]),
+        get!(counts["/api/ticket".into()]),
         counts.len()
     ]);
     let mut later: Slice<Func<dyn Fn() + Send + Sync>> = nil();

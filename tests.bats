@@ -11158,6 +11158,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/temporaries_beside_results_of_their_names"
 }
 
+@test "XFAIL: text_in_every_place" {
+    run_xfail_test "tests/XFAIL/text_in_every_place"
+}
+
 @test "XFAIL: text_template_execute" {
     run_xfail_test "tests/XFAIL/text_template_execute"
 }

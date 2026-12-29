@@ -155,16 +155,12 @@ pub fn period(start: Grid, limit: isize) -> (isize, isize) {
 }
 
 pub fn main_go() {
-    let glider: Grid = Parse(variadic![
-        GoString::lit(".#"),
-        GoString::lit("..#"),
-        GoString::lit("###")
-    ]);
+    let glider: Grid = Parse(variadic![".#".into(), "..#".into(), "###".into()]);
     let grid: Ptr<Grid> = Ptr::new(glider);
     {
         let mut turn: isize = 0;
         while turn < 3 {
-            fmt::Printf(GoString::lit("turn %d\n%v"), args![turn, grid.load()]);
+            fmt::Printf("turn %d\n%v".into(), args![turn, grid.load()]);
             grid.store(Grid::Step(grid, conway.load()));
             turn += 1;
         }
@@ -174,9 +170,6 @@ pub fn main_go() {
     fmt::Println(args![r1, r2, r3]);
     let (r4, r5) = period(glider, 200);
     fmt::Println(args![r4, r5]);
-    let (r6, r7) = period(
-        Parse(variadic![GoString::lit("...."), GoString::lit(".###")]),
-        10,
-    );
+    let (r6, r7) = period(Parse(variadic!["....".into(), ".###".into()]), 10);
     fmt::Println(args![r6, r7]);
 }

@@ -63,7 +63,7 @@ impl Circle {
     }
 
     pub fn String(self) -> GoString {
-        fmt::Sprintf(GoString::lit("circle of radius %g"), args![self.Radius])
+        fmt::Sprintf("circle of radius %g".into(), args![self.Radius])
     }
 }
 
@@ -111,7 +111,7 @@ pub fn NewSquare(label: GoString, side: f64) -> Ptr<Square> {
 
 impl Square {
     pub fn String(s: Ptr<Square>) -> GoString {
-        GoString::lit("square ") + get!(s.Label)
+        "square " + get!(s.Label)
     }
 
     pub fn Scale(s: Ptr<Square>, factor: f64) {
@@ -124,22 +124,22 @@ pub fn describe(shape: Shape) -> GoString {
     let x1 = shape;
     if x1 == nil() {
         let s: Shape = x1;
-        GoString::lit("nothing")
+        "nothing".into()
     } else if x1.is::<Circle>() {
         let s: Circle = x1.assert::<Circle>();
-        fmt::Sprintf(GoString::lit("round, center %v"), args![s.Center])
+        fmt::Sprintf("round, center %v".into(), args![s.Center])
     } else if x1.is::<Ptr<Square>>() {
         let s: Ptr<Square> = x1.assert::<Ptr<Square>>();
         fmt::Sprintf(
-            GoString::lit("%s, side %.1f"),
+            "%s, side %.1f".into(),
             args![s, Rectangle::Width(get!(s.Rectangle))],
         )
     } else if x1.implements(<Named as GoType>::go_type()) {
         let s: Named = x1.to_any().to::<Named>();
-        GoString::lit("named ") + Named::String(&s)
+        "named " + Named::String(&s)
     } else {
         let s: Shape = x1;
-        fmt::Sprintf(GoString::lit("%T"), variadic![s.to_any()])
+        fmt::Sprintf("%T".into(), variadic![s.to_any()])
     }
 }
 
@@ -158,7 +158,7 @@ pub fn largest(Variadic(shapes): Variadic<Shape>) -> (Shape, f64) {
 }
 
 pub fn main_go() {
-    let square: Ptr<Square> = NewSquare(GoString::lit("B"), 2.0);
+    let square: Ptr<Square> = NewSquare("B".into(), 2.0);
     let shapes: Slice<Shape> = Slice::from(vec![
         Iface::new(Circle {
             Center: Point { X: 1.0, Y: 1.0 },
@@ -181,13 +181,13 @@ pub fn main_go() {
     );
     for (_, s) in shapes.range() {
         fmt::Printf(
-            GoString::lit("%6.2f %6.2f  %s\n"),
+            "%6.2f %6.2f  %s\n".into(),
             args![Shape::Area(&s), Shape::Perimeter(&s), describe(s)],
         );
     }
     let (best, area): (Shape, f64) = largest(Variadic(shapes));
     fmt::Printf(
-        GoString::lit("largest: %v (%.2f)\n"),
+        "largest: %v (%.2f)\n".into(),
         variadic![best.to_any(), Iface::new(area)],
     );
     {

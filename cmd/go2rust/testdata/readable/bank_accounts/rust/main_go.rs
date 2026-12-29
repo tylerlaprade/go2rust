@@ -8,7 +8,7 @@ use gort::{prelude::*, Map, Slice};
 /// ErrUnknownAccount is returned when no account has the given owner.
 pub static ErrUnknownAccount: Global<error> = Global::new();
 pub(crate) fn init_ErrUnknownAccount_() {
-    ErrUnknownAccount.store(errors::New(GoString::lit("unknown account")));
+    ErrUnknownAccount.store(errors::New("unknown account".into()));
 }
 
 #[derive(Clone, Copy)]
@@ -22,7 +22,7 @@ pub struct InsufficientFundsError {
 impl InsufficientFundsError {
     pub fn Error(e: Ptr<InsufficientFundsError>) -> GoString {
         fmt::Sprintf(
-            GoString::lit("%s has %d cents, not %d"),
+            "%s has %d cents, not %d".into(),
             args![get!(e.Owner), get!(e.Balance), get!(e.Wanted)],
         )
     }
@@ -76,7 +76,7 @@ impl Account {
 
     pub fn Summary(self) -> GoString {
         fmt::Sprintf(
-            GoString::lit("%-6s %8.2f in %d entries"),
+            "%-6s %8.2f in %d entries".into(),
             args![
                 self.Owner,
                 go_div(self.Balance as f64, 100.0),
@@ -104,7 +104,7 @@ impl Bank {
             Owner: owner,
             ..Zero::zero()
         });
-        Account::Deposit(account, opening, GoString::lit("opening balance"));
+        Account::Deposit(account, opening, "opening balance".into());
         set!(b.accounts[owner] = account);
         account
     }
@@ -115,7 +115,7 @@ impl Bank {
             return (
                 nil(),
                 fmt::Errorf(
-                    GoString::lit("find %q: %w"),
+                    "find %q: %w".into(),
                     variadic![Iface::new(owner), ErrUnknownAccount.load().to_any()],
                 ),
             );
@@ -138,38 +138,38 @@ impl Bank {
         }
         // Withdraw first: it is the step that can still fail.
         {
-            let err: error = Account::Withdraw(source, amount, GoString::lit("to ") + to);
+            let err: error = Account::Withdraw(source, amount, "to " + to);
             if err != nil() {
                 return fmt::Errorf(
-                    GoString::lit("transfer to %s: %w"),
+                    "transfer to %s: %w".into(),
                     variadic![Iface::new(to), err.to_any()],
                 );
             }
         }
-        Account::Deposit(target, amount, GoString::lit("from ") + from);
+        Account::Deposit(target, amount, "from " + from);
         nil()
     }
 }
 
 pub fn main_go() {
     let bank: Ptr<Bank> = NewBank();
-    let ada: Ptr<Account> = Bank::Open(bank, GoString::lit("Ada"), 12500);
-    Bank::Open(bank, GoString::lit("Grace"), 300);
+    let ada: Ptr<Account> = Bank::Open(bank, "Ada".into(), 12500);
+    Bank::Open(bank, "Grace".into(), 300);
     let transfers: Slice<Struct_from_to_amount_b5d815_<GoString, GoString, i64>> =
         Slice::from(vec![
             Struct_from_to_amount_b5d815_::<GoString, GoString, i64> {
-                from: GoString::lit("Ada"),
-                to: GoString::lit("Grace"),
+                from: "Ada".into(),
+                to: "Grace".into(),
                 amount: 2550,
             },
             Struct_from_to_amount_b5d815_::<GoString, GoString, i64> {
-                from: GoString::lit("Grace"),
-                to: GoString::lit("Ada"),
+                from: "Grace".into(),
+                to: "Ada".into(),
                 amount: 9999,
             },
             Struct_from_to_amount_b5d815_::<GoString, GoString, i64> {
-                from: GoString::lit("Ada"),
-                to: GoString::lit("Linus"),
+                from: "Ada".into(),
+                to: "Linus".into(),
                 amount: 100,
             },
         ]);
@@ -177,10 +177,10 @@ pub fn main_go() {
         let err: error = Bank::Transfer(bank, t.from, t.to, t.amount);
         let short: Ptr<Ptr<InsufficientFundsError>> = Ptr::new_zero();
         if err == nil() {
-            fmt::Printf(GoString::lit("%d: moved %d\n"), args![i, t.amount]);
+            fmt::Printf("%d: moved %d\n".into(), args![i, t.amount]);
         } else if errors::As(err, Iface::new(short)) {
             fmt::Printf(
-                GoString::lit("%d: %v (short by %d)\n"),
+                "%d: %v (short by %d)\n".into(),
                 variadic![
                     Iface::new(i),
                     err.to_any(),
@@ -188,19 +188,16 @@ pub fn main_go() {
                 ],
             );
         } else if errors::Is(err, ErrUnknownAccount.load()) {
-            fmt::Printf(
-                GoString::lit("%d: %v\n"),
-                variadic![Iface::new(i), err.to_any()],
-            );
+            fmt::Printf("%d: %v\n".into(), variadic![Iface::new(i), err.to_any()]);
         }
     }
 
     // A copy of the struct does not see later deposits.
     let snapshot: Account = ada.load();
-    Account::Deposit(ada, 1, GoString::lit("interest"));
+    Account::Deposit(ada, 1, "interest".into());
     fmt::Println(args![Account::Summary(snapshot)]);
     fmt::Println(args![Account::Summary(ada.load())]);
     for (_, entry) in get!(ada.History).range() {
-        fmt::Printf(GoString::lit("  %+d %s\n"), args![entry.Amount, entry.Note]);
+        fmt::Printf("  %+d %s\n".into(), args![entry.Amount, entry.Note]);
     }
 }
