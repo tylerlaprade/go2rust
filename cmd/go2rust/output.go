@@ -492,8 +492,25 @@ func copyRuntime(dir string) error {
 		if err != nil {
 			return err
 		}
+		if name == "Cargo.toml" {
+			content = withoutTests(content)
+		}
 		return writeBelow(dir, name, content)
 	})
+}
+
+func withoutTests(manifest []byte) []byte {
+	var kept []byte
+	forTests := false
+	for line := range bytes.Lines(manifest) {
+		if table := bytes.TrimSpace(line); bytes.HasPrefix(table, []byte("[")) {
+			forTests = bytes.Equal(table, []byte("[[test]]")) || bytes.HasSuffix(table, []byte("dev-dependencies]"))
+		}
+		if !forTests {
+			kept = append(kept, line...)
+		}
+	}
+	return kept
 }
 
 func writeBelow(dir, name string, content []byte) error {
