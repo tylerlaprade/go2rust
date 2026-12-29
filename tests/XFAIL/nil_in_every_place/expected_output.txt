@@ -1,0 +1,28 @@
+true true true true
+true <nil> true
+true <nil>
+false one false
+true recovered
+true more true
+false <nil>
+true true true true true true true true 0 []
+true true true true true true true true 1 [<nil>]
+true true true true true true true true 3 [<nil> last <nil>]
+<nil> 0 <nil> 2 *errors.errorString 1 []int 0
+false true true
+<nil> <nil> kept
+true true true true true true true 2 1
+true true true true 1
+2 1 1 [<nil> 1 <nil>]
+true <nil>
+true true
+true
+2 true
+map[x:[1] y:[]] true
+<nil> sent <nil>
+[<nil> <nil> <nil> pushed]
+<nil> from the range
+true false
+runtime error: panic called with nil argument
+false true *main.node <nil>
+10 b!

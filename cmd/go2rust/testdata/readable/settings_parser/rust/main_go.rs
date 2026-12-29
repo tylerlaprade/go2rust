@@ -110,7 +110,7 @@ pub fn parse(mut text: GoString) -> (Settings, error) {
 
 impl Settings {
     pub fn set(mut s: Ptr<Settings>, mut key: GoString, mut value: GoString) -> error {
-        let mut err: error = <error as Zero>::zero();
+        let mut err: error = nil();
         {
             let tag1 = strings::ToLower(key);
             if tag1 == GoString::lit("host") {

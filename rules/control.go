@@ -1102,7 +1102,7 @@ func (e *Emitter) gotoList(list []ast.Stmt, label string) string {
 	}
 	for _, s := range list {
 		for _, v := range e.declaredVars(s) {
-			name, typ, zero := e.localName(v), e.rustType(v.Type()), e.zeroValue(v.Type())
+			name, typ, zero := e.localName(v), e.rustType(v.Type()), e.unset(v.Type())
 			if e.facts.ShapeOf(v) == facts.Shared {
 				typ, zero = "Ptr<"+typ+">", "Zero::zero()"
 			} else if e.isBoxed(v) {
@@ -1221,7 +1221,7 @@ func (e *Emitter) gotoDecl(names []ast.Expr, at token.Pos, values []ast.Expr) st
 		if e.facts.ShapeOf(v) == facts.Shared {
 			fmt.Fprintf(&b, "%s = Ptr::new_zero();\n", e.localName(v))
 		} else if len(values) == 0 {
-			b.WriteString(e.writeVar(v, e.zeroValue(v.Type())) + ";\n")
+			b.WriteString(e.writeVar(v, e.unset(v.Type())) + ";\n")
 		}
 	}
 	if len(values) > 0 {

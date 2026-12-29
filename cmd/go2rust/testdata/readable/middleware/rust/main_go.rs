@@ -132,10 +132,7 @@ pub struct Greeter {
 
 impl Greeter {
     pub fn Greet(mut self, mut req: Request) -> (GoString, error) {
-        return (
-            (self.greeting + GoString::lit(", ")) + req.User,
-            <error as Zero>::zero(),
-        );
+        return ((self.greeting + GoString::lit(", ")) + req.User, nil());
     }
 }
 
@@ -171,7 +168,7 @@ pub fn main_go() {
                     GoString::lit("%s has ticket %d"),
                     args![strings::ToUpper(req.User), ticket.get()()],
                 ),
-                <error as Zero>::zero(),
+                nil(),
             );
         })),
     );
@@ -206,8 +203,7 @@ pub fn main_go() {
         get!(counts[GoString::lit("/api/ticket")]),
         counts.len()
     ]);
-    let mut later: gort::Slice<gort::Func<dyn Fn() + Send + Sync>> =
-        <gort::Slice<gort::Func<dyn Fn() + Send + Sync>> as Zero>::zero();
+    let mut later: gort::Slice<gort::Func<dyn Fn() + Send + Sync>> = nil();
     {
         let i: Ptr<isize> = Ptr::new_zero();
         let mut i = i;
