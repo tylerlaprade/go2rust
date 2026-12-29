@@ -1075,7 +1075,7 @@ func (t *translator) manifest(dir string, versions []*crate, targets, all []stri
 			dirs[path] = dep
 		}
 	}
-	tables := map[string]string{"": fmt.Sprintf("gort = { path = %q }\n", t.rel(dir, t.rt))}
+	tables := map[string]string{cfgFor(targets, all): fmt.Sprintf("gort = { path = %q }\n", t.rel(dir, t.rt))}
 	for _, path := range sortedPaths(dirs) {
 		renamed := ""
 		if filepath.Dir(dirs[path]) == t.tree.testsFolder() {
@@ -1090,12 +1090,15 @@ func (t *translator) manifest(dir string, versions []*crate, targets, all []stri
 		}
 		b.WriteString("\n")
 	}
-	b.WriteString("[dependencies]\n" + tables[""])
+	var dependencies []string
 	for _, cfg := range sortedPaths(tables) {
+		heading := "[dependencies]"
 		if cfg != "" {
-			fmt.Fprintf(&b, "\n[target.'cfg(%s)'.dependencies]\n%s", cfg, tables[cfg])
+			heading = fmt.Sprintf("[target.'cfg(%s)'.dependencies]", cfg)
 		}
+		dependencies = append(dependencies, heading+"\n"+tables[cfg])
 	}
+	b.WriteString(strings.Join(dependencies, "\n"))
 	if rootFile == "main.rs" {
 		fmt.Fprintf(&b, "\n[build-dependencies]\ngort-positions = { path = %q }\n", t.rel(dir, filepath.Join(t.rt, "positions")))
 		if t.tree == nil {
