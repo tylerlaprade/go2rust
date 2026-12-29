@@ -71,10 +71,16 @@ specification leaves the order of evaluation open, it follows gc's: a
 Go-to-Go pass (`order/`) moves the calls gc makes before a statement's
 other operands into variables first.
 
-Use `cargo build --release` to distribute a program. The executable
-carries the Go file names, line numbers and function names used by
-`runtime.Caller`, logs and panic traces. Keep the generated Cargo profile's
-`debug` setting, which the build reads them from. Run cargo in the generated
+A program carries its Go file names, line numbers and function names only
+if its code or a package it uses can ask for them while it runs: through
+`runtime.Caller` and the like, a logger that prints lines, or an error from
+`reflect` that names the method. Its crash reports then show the Go lines
+too. In any other program, a crash report gives the panic's message without
+Go lines. A program translated with `-cache` always carries them.
+
+Use `cargo build --release` to distribute a program. When it carries Go
+lines, keep the generated Cargo profile's `debug` setting, which the build
+reads them from. Run cargo in the generated
 program's folder, or install it with `cargo install --path`: its
 `.cargo/config.toml` stops the optimizer from merging calls on different Go
 lines. When you run Cargo from another folder or set `RUSTFLAGS`, keep

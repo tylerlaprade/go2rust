@@ -14,7 +14,11 @@ import (
 const everyVersion = `version = "0.1.0`
 
 func (o *outputTree) versionPackages(translators []*translator) error {
-	folders := map[string]bool{o.runtime(): true, filepath.Join(o.runtime(), "lines"): true, filepath.Join(o.runtime(), "positions"): true}
+	folders := map[string]bool{o.runtime(): true}
+	if o.hasLines() {
+		folders[filepath.Join(o.runtime(), "lines")] = true
+		folders[filepath.Join(o.runtime(), "positions")] = true
+	}
 	if !o.tests.none() {
 		folders[filepath.Join(o.top, filepath.FromSlash(testRunnerDir))] = true
 	}

@@ -410,7 +410,7 @@ func (t *translator) writeCrate(dir string, versions []*crate, targets, all []st
 		files["lib.rs"] = onlyFor(built, first.name, files["lib.rs"])
 	}
 	if first.rootFile == "main.rs" && t.tree == nil {
-		if err := installCompilerFlags(dir, t.rt); err != nil {
+		if err := installCompilerFlags(dir, t.rt, true); err != nil {
 			return err
 		}
 	}
@@ -418,7 +418,7 @@ func (t *translator) writeCrate(dir string, versions []*crate, targets, all []st
 	if t.tree != nil {
 		read = all
 	}
-	return writeRust(dir, first.name, first.rootFile, files, first.filePathsIn(versions), lines, t.manifest(dir, versions, targets, read), shapes, formatter, keys)
+	return writeRust(dir, first.name, first.rootFile, files, first.filePathsIn(versions), lines, t.manifest(dir, versions, targets, read), shapes, formatter, keys, t.tree.hasLines())
 }
 
 func (c *crate) filePathsIn(versions []*crate) map[string]string {

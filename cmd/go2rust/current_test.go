@@ -266,7 +266,7 @@ func TestALineTableIsMadeAgainWhenItsGoFileMoves(t *testing.T) {
 		t.Helper()
 		files := map[string]string{"lib.rs": "pub fn f() {}\n"}
 		lines := map[string]*fileLines{"lib.rs": {goFile: goFile}}
-		if err := writeRust(dir, "go_p", "lib.rs", files, nil, lines, "[package]\n", nil, formatterProgram{version: "none"}, nil); err != nil {
+		if err := writeRust(dir, "go_p", "lib.rs", files, nil, lines, "[package]\n", nil, formatterProgram{version: "none"}, nil, true); err != nil {
 			t.Fatal(err)
 		}
 		written, err := os.ReadFile(filepath.Join(dir, "lib.lines"))
@@ -290,7 +290,7 @@ func TestALineTableIsMadeAgainWhenOnlyTheTableChanges(t *testing.T) {
 	var tables [][]byte
 	for _, takesArguments := range []bool{false, true} {
 		lines := map[string]*fileLines{"lib.rs": {goFile: "/go/src/p/p.go", funcs: []string{"p.f"}, rust: []string{"f"}, takesArguments: []bool{takesArguments}, files: []string{"/go/src/p/p.go"}}}
-		if err := writeRust(dir, "go_p", "lib.rs", files, nil, lines, "[package]\n", nil, formatterProgram{version: "none"}, nil); err != nil {
+		if err := writeRust(dir, "go_p", "lib.rs", files, nil, lines, "[package]\n", nil, formatterProgram{version: "none"}, nil, true); err != nil {
 			t.Fatal(err)
 		}
 		table, err := os.ReadFile(filepath.Join(dir, "lib.lines"))
@@ -399,7 +399,7 @@ func TestACrateIsReusedOnlyForTheTargetsItWasWrittenFrom(t *testing.T) {
 		t.Helper()
 		files := map[string]string{"lib.rs": "pub fn f() {}\n"}
 		lines := map[string]*fileLines{"lib.rs": {goFile: "/go/src/p/p.go"}}
-		if err := writeRust(dir, "go_p", "lib.rs", files, nil, lines, "[package]\n", nil, formatterProgram{version: "none"}, keyEntries(targets, keys)); err != nil {
+		if err := writeRust(dir, "go_p", "lib.rs", files, nil, lines, "[package]\n", nil, formatterProgram{version: "none"}, keyEntries(targets, keys), true); err != nil {
 			t.Fatal(err)
 		}
 	}

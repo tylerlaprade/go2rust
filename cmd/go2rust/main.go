@@ -234,6 +234,9 @@ func (t *translator) load() error {
 	}
 	t.read = t.crateKeys(slices.Concat(pkgs, t.shared), t.pushed, t.parsedSource)
 	if t.tree != nil {
+		if t.tree.withoutLines {
+			keysWithoutLines(t.read)
+		}
 		if t.empty, err = trim(slices.Concat(pkgs, t.shared), t.keptAt); err != nil {
 			return err
 		}
@@ -661,7 +664,9 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 		rusts = append(rusts, rules.StartPackagesFile)
 		c.files[rules.StartPackagesFile] = rustFile{text: startPackages}
 	}
-	root += linesSection(append(rusts, rootFile), c.filePaths)
+	if t.tree.hasLines() {
+		root += linesSection(append(rusts, rootFile), c.filePaths)
+	}
 	c.rootFile = rootFile
 	c.files[rootFile] = rustFile{text: root}
 	all := map[string]string{}
@@ -727,7 +732,7 @@ const sourcesIndex = ".go2rust-sources"
 // when it is installed. A file whose text is the same as the last time
 // is left alone, so that cargo, which goes by modification times, does
 // not rebuild a standard library crate for every program.
-func writeRust(dir, crateName, rootFile string, files, filePaths map[string]string, lines map[string]*fileLines, manifest string, shapes map[string]string, formatter formatterProgram, keys []string) error {
+func writeRust(dir, crateName, rootFile string, files, filePaths map[string]string, lines map[string]*fileLines, manifest string, shapes map[string]string, formatter formatterProgram, keys []string, hasLines bool) error {
 	_, index := readSourcesIndex(dir)
 	names := make([]string, 0, len(files))
 	for name := range files {
@@ -746,8 +751,11 @@ func writeRust(dir, crateName, rootFile string, files, filePaths map[string]stri
 			files[name],
 		}, "\n"))))
 		tableName := filepath.Base(tablePath(name))
-		if index[name].made == made[name] && index[tableName].made == made[name] && index[name].holds(dir, name) && index[tableName].holds(dir, tableName) {
-			entries = append(entries, index[name].line(name), index[tableName].line(tableName))
+		if index[name].made == made[name] && index[name].holds(dir, name) && (!hasLines || index[tableName].made == made[name] && index[tableName].holds(dir, tableName)) {
+			entries = append(entries, index[name].line(name))
+			if hasLines {
+				entries = append(entries, index[tableName].line(tableName))
+			}
 			continue
 		}
 		changed = append(changed, name)
@@ -799,7 +807,11 @@ func writeRust(dir, crateName, rootFile string, files, filePaths map[string]stri
 					rustName = other
 				}
 			}
-			for file, content := range map[string][]byte{rustName: []byte(text), tableName: table} {
+			written := map[string][]byte{rustName: []byte(text)}
+			if hasLines {
+				written[tableName] = table
+			}
+			for file, content := range written {
 				if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, file)), 0o755); err != nil {
 					return err
 				}
@@ -870,10 +882,13 @@ func readSourcesIndex(dir string) ([]string, map[string]indexEntry) {
 	return keys, index
 }
 
-func installCompilerFlags(dir, rt string) error {
-	positions, err := os.ReadFile(filepath.Join(rt, "positions", "cargo-config.toml"))
-	if err != nil {
-		return err
+func installCompilerFlags(dir, rt string, hasLines bool) error {
+	var positions []byte
+	if hasLines {
+		var err error
+		if positions, err = os.ReadFile(filepath.Join(rt, "positions", "cargo-config.toml")); err != nil {
+			return err
+		}
 	}
 	platform, err := os.ReadFile(filepath.Join(rt, ".cargo", "config.toml"))
 	if err != nil {
@@ -1081,7 +1096,9 @@ func (t *translator) manifest(dir string, versions []*crate, targets, all []stri
 	}
 	b.WriteString("\n")
 	if rootFile == "main.rs" {
-		fmt.Fprintf(&b, "build = %q\n", t.rel(dir, filepath.Join(t.rt, "positions", "build.rs")))
+		if t.tree.hasLines() {
+			fmt.Fprintf(&b, "build = %q\n", t.rel(dir, filepath.Join(t.rt, "positions", "build.rs")))
+		}
 		fmt.Fprintf(&b, "[[bin]]\nname = %q\npath = %q\n", name, rootFile)
 	} else {
 		fmt.Fprintf(&b, "[lib]\npath = %q\n", rootFile)
@@ -1125,7 +1142,7 @@ func (t *translator) manifest(dir string, versions []*crate, targets, all []stri
 		dependencies = append(dependencies, heading+"\n"+tables[cfg])
 	}
 	b.WriteString(strings.Join(dependencies, "\n"))
-	if rootFile == "main.rs" {
+	if rootFile == "main.rs" && t.tree.hasLines() {
 		fmt.Fprintf(&b, "\n[build-dependencies]\ngort-positions = { path = %q }\n", t.rel(dir, filepath.Join(t.rt, "positions")))
 		if t.tree == nil {
 			// The program is a workspace of its own, whatever directory it
@@ -1139,7 +1156,9 @@ func (t *translator) manifest(dir string, versions []*crate, targets, all []stri
 const positionsProfile = "\n[profile.release.package.gort-positions]\nopt-level = 2\n"
 
 // Go's integer arithmetic wraps on overflow.
-const profiles = "\n[profile.dev]\noverflow-checks = false\ndebug = \"line-tables-only\"\n\n[profile.release]\noverflow-checks = false\ndebug = \"line-tables-only\"\nstrip = \"symbols\"\n"
+const profiles = "\n[profile.dev]\noverflow-checks = false\ndebug = \"line-tables-only\"\n\n[profile.release]\noverflow-checks = false\n" + releaseLines + "strip = \"symbols\"\n"
+
+const releaseLines = "debug = \"line-tables-only\"\n"
 
 const longestProgramName = 65
 

@@ -299,7 +299,8 @@ func (t *translator) imports(p *packages.Package) []*packages.Package {
 }
 
 func planTrimmed(translators []*translator, targets []string) error {
-	return forEach(targets, func(i int, target string) error {
+	usesLines := make([]bool, len(targets))
+	if err := forEach(targets, func(i int, target string) error {
 		t := translators[i]
 		var byTests *reachedSet
 		if !t.tree.tests.none() {
@@ -325,6 +326,16 @@ func planTrimmed(translators []*translator, targets []string) error {
 		maps.DeleteFunc(t.planned, func(path, _ string) bool { return !written[path] })
 		t.roots, t.shared, t.infos = nil, nil, nil
 		t.parsed.Clear()
+		usesLines[i] = reached.usesLines()
 		return nil
-	})
+	}); err != nil {
+		return err
+	}
+	translators[0].tree.withoutLines = !slices.Contains(usesLines, true)
+	for _, t := range translators {
+		if t.tree.withoutLines {
+			keysWithoutLines(t.planned)
+		}
+	}
+	return nil
 }

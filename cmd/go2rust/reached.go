@@ -46,6 +46,8 @@ type reachedSet struct {
 	adapted       bool
 	exported      []*types.Func
 	next          []func()
+	lineUsers     map[string]bool
+	namesMethods  map[string]bool
 }
 
 func declarationsOf(pkgs []*packages.Package) *reachedSet {
@@ -58,6 +60,7 @@ func declarationsOf(pkgs []*packages.Package) *reachedSet {
 		repeats:      map[*ast.ValueSpec]*ast.ValueSpec{},
 		calledByName: map[string][]*types.Signature{},
 		waiting:      map[string][]*types.Func{},
+		lineUsers:    map[string]bool{},
 	}
 	packages.Visit(pkgs, nil, func(p *packages.Package) {
 		r.packages[p.PkgPath] = p
@@ -285,22 +288,27 @@ func (r *reachedSet) object(o types.Object) {
 }
 
 func (r *reachedSet) link(o types.Object) {
-	for _, symbol := range r.linked[o.Pkg().Path()+"."+o.Name()] {
+	here := o.Pkg().Path() + "." + o.Name()
+	for _, symbol := range r.linked[here] {
 		p := r.packages[linkedPackage(symbol)]
-		if p == nil || rules.NativePackage(p.PkgPath) {
+		if p == nil {
 			continue
 		}
 		name := strings.TrimPrefix(symbol, p.PkgPath+".")
+		found := p.Types.Scope().Lookup(name)
 		if receiver, method, ok := strings.Cut(name, "."); ok {
 			t := p.Types.Scope().Lookup(strings.Trim(receiver, "(*)"))
 			if t == nil {
 				continue
 			}
-			found, _, _ := types.LookupFieldOrMethod(types.NewPointer(t.Type()), true, p.Types, method)
-			r.object(found)
-			continue
+			found, _, _ = types.LookupFieldOrMethod(types.NewPointer(t.Type()), true, p.Types, method)
 		}
-		r.object(p.Types.Scope().Lookup(name))
+		if found != nil && r.mayAskForLines(o.Pkg().Path(), found) {
+			r.lineUsers[here] = true
+		}
+		if !rules.NativePackage(p.PkgPath) {
+			r.object(found)
+		}
 	}
 }
 
@@ -390,6 +398,7 @@ func (r *reachedSet) walk(p *packages.Package, node ast.Node) {
 	if fd, ok := node.(*ast.FuncDecl); ok && rules.NativePackage(p.PkgPath) {
 		node = &ast.FuncDecl{Recv: fd.Recv, Name: fd.Name, Type: fd.Type}
 	}
+	r.linesUsed(p, node)
 	if s, ok := node.(*ast.ValueSpec); ok && r.repeats[s] != nil {
 		node = r.repeats[s]
 	}

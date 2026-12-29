@@ -123,7 +123,11 @@ type outputTree struct {
 	others     map[string]*packages.Package
 	built      map[string][]string
 	tests      *goTests
+
+	withoutLines bool
 }
+
+func (o *outputTree) hasLines() bool { return o == nil || !o.withoutLines }
 
 func (o *outputTree) runtime() string { return filepath.Join(o.top, libraryDir, "gort") }
 
@@ -530,8 +534,13 @@ func (o *outputTree) finish(targets []string) error {
 	if err := trimRuntime(o.top, o.runtime()); err != nil {
 		return err
 	}
-	if err := installCompilerFlags(o.top, o.runtime()); err != nil {
+	if err := installCompilerFlags(o.top, o.runtime(), o.hasLines()); err != nil {
 		return err
+	}
+	if !o.hasLines() {
+		if err := leaveOutLines(o.runtime()); err != nil {
+			return err
+		}
 	}
 	if err := os.RemoveAll(filepath.Join(o.runtime(), ".cargo")); err != nil {
 		return err
@@ -585,8 +594,11 @@ func (o *outputTree) workspace() string {
 		}
 	}
 	text := "[workspace]\nresolver = \"2\"\nmembers = [\n" + members.String() + "]\ndefault-members = [\n" + built.String() + "]\nexclude = [\"vendor\"]\n"
-	if len(o.names) > 0 || !o.tests.none() {
+	if o.hasLines() && (len(o.names) > 0 || !o.tests.none()) {
 		text += positionsProfile
+	}
+	if !o.hasLines() {
+		return text + strings.Replace(profiles, releaseLines+"strip", "strip", 1)
 	}
 	return text + profiles
 }

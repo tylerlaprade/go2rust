@@ -3,6 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 builds=(
+    TestALookupWithoutLinesFindsNothingAndGoesOn
     TestAMovedOutputBuildsAlone
     TestAnEditedProgramGetsBackWhatWasLeftOut
     TestCargoTestDoesWhatGoTestDoes
