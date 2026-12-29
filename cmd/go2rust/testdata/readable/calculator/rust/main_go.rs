@@ -94,9 +94,7 @@ impl Binary {
             b'/' => return go_div(left, right),
             _ => {}
         }
-        go_panic(Iface::new(
-            "unknown operator " + GoString::from_rune(get!(n.Op) as i64),
-        ));
+        panic("unknown operator " + GoString::from_rune(get!(n.Op) as i64));
     }
 }
 
@@ -225,12 +223,11 @@ impl Parser {
             if err != nil() {
                 return (nil(), err);
             }
-            left = Iface::new(Ptr::new(Binary {
+            left = Node::of(Ptr::new(Binary {
                 Op: get!((token.Text)[0]),
                 Left: left,
                 Right: right,
-            }))
-            .to::<Node>();
+            }));
         }
     }
 
@@ -242,10 +239,10 @@ impl Parser {
                 {
                     let (value, err) = strconv::ParseFloat(token.Text, 64);
                     if err == nil() {
-                        return (Iface::new(Literal(value)).to::<Node>(), nil());
+                        return (Node::of(Literal(value)), nil());
                     }
                 }
-                (Iface::new(Variable(token.Text)).to::<Node>(), nil())
+                (Node::of(Variable(token.Text)), nil())
             } else if tag1 == Open {
                 let (inner, err) = Parser::expression(p, 1);
                 if err != nil() {
@@ -256,11 +253,10 @@ impl Parser {
                     if closing.Kind != Close {
                         return (
                             nil(),
-                            Iface::new(Ptr::new(SyntaxError {
+                            error::of(Ptr::new(SyntaxError {
                                 At: closing.At,
                                 Message: "expected )".into(),
-                            }))
-                            .to::<error>(),
+                            })),
                         );
                     }
                 }
@@ -268,11 +264,10 @@ impl Parser {
             } else {
                 (
                     nil(),
-                    Iface::new(Ptr::new(SyntaxError {
+                    error::of(Ptr::new(SyntaxError {
                         At: token.At,
                         Message: fmt::Sprintf("unexpected %q".into(), args![token.Text]),
-                    }))
-                    .to::<error>(),
+                    })),
                 )
             }
         }
@@ -286,11 +281,10 @@ pub fn parse(input: GoString) -> (Node, error) {
     });
     let (node, mut err) = Parser::expression(p, 1);
     if err == nil() && get!(p.tokens[get!(p.pos)].Kind) != End {
-        err = Iface::new(Ptr::new(SyntaxError {
+        err = error::of(Ptr::new(SyntaxError {
             At: get!(p.tokens[get!(p.pos)].At),
             Message: "trailing input".into(),
-        }))
-        .to::<error>();
+        }));
     }
     (node, err)
 }

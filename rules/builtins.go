@@ -94,7 +94,10 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 		}
 		return "Ptr::<" + e.rustType(e.typeOf(x.Args[0])) + ">::new_zero()"
 	case "panic":
-		return "go_panic(" + e.convert(x.Args[0], types.Universe.Lookup("any").Type()) + ")"
+		if isNilExpr(e, x.Args[0]) {
+			return "panic(Iface::zero())"
+		}
+		return panicWith(e.expr(x.Args[0]), e.typeOf(x.Args[0]))
 	case "recover":
 		if e.fn == nil {
 			return "gort::panic::recover(None)"
@@ -401,6 +404,10 @@ func (e *Emitter) literalType(x *ast.CompositeLit, omitted types.Type) types.Typ
 		return omitted
 	}
 	return e.typeOf(x)
+}
+
+func panicWith(v string, t types.Type) string {
+	return "panic(" + boxedText(bare(v), t) + ")"
 }
 
 func fieldNamed(st *types.Struct, name string) int {

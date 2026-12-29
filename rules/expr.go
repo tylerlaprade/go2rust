@@ -764,10 +764,6 @@ func isString(t types.Type) bool {
 func (e *Emitter) typeAssert(x *ast.TypeAssertExpr) string {
 	v := e.expr(x.X)
 	t := e.typeOf(x.Type)
-	if isInterface(t) {
-		any := types.NewInterfaceType(nil, nil)
-		return e.ifaceAs(fmt.Sprintf("%s.assert_iface(%s)", v, e.neededBy(t)), any, t)
-	}
 	return fmt.Sprintf("%s.assert::<%s>()", v, e.rustType(t))
 }
 
@@ -775,22 +771,7 @@ func (e *Emitter) typeAssert(x *ast.TypeAssertExpr) string {
 func (e *Emitter) typeAssertOk(x *ast.TypeAssertExpr) string {
 	v := e.expr(x.X)
 	t := e.typeOf(x.Type)
-	if isInterface(t) {
-		if e.rustType(t) == "Iface" {
-			return fmt.Sprintf("%s.assert_iface_ok(%s)", v, e.neededBy(t))
-		}
-		r, ok := e.tmpName("r"), e.tmpName("ok")
-		any := types.NewInterfaceType(nil, nil)
-		return fmt.Sprintf("{ let (%s, %s) = %s.assert_iface_ok(%s); (%s, %s) }", r, ok, v, e.neededBy(t), e.ifaceAs(r, any, t), ok)
-	}
 	return fmt.Sprintf("%s.assert_ok::<%s>()", v, e.rustType(t))
-}
-
-// neededBy is what a dynamic check needs of a type's methods for the
-// interface type t: its descriptor, which has each
-// method's function type, as an instance's type arguments make it.
-func (e *Emitter) neededBy(t types.Type) string {
-	return "<" + e.rustType(t) + " as GoType>::go_type()"
 }
 
 // ---- Implicit conversions.
@@ -842,7 +823,11 @@ func (e *Emitter) convertValue(v string, src, target types.Type) string {
 		if isInterface(src) {
 			return e.ifaceAs(v, src, target)
 		}
-		return e.ifaceAs("Iface::new("+bare(v)+")", types.NewInterfaceType(nil, nil), target)
+		value := boxedText(bare(v), src)
+		if name := e.rustType(target); name != "Iface" && !hasMethodNamed(target, "of") {
+			return strings.Replace(name, "<", "::<", 1) + "::of(" + value + ")"
+		}
+		return e.ifaceAs("Iface::new("+value+")", types.NewInterfaceType(nil, nil), target)
 	}
 	// A channel as a channel of one direction: the same channel (4.8).
 	if sc, ok := core(src).(*types.Chan); ok {

@@ -87,12 +87,12 @@ pub fn reverse(s: GoString) -> GoString {
 }
 
 pub fn main_go() {
-    let (counts, byLength, err) = countWords(bufio::NewScanner(
-        Iface::new(strings::NewReader(text)).to::<go_io::Reader>(),
-    ));
+    let (counts, byLength, err) = countWords(bufio::NewScanner(go_io::Reader::of(
+        strings::NewReader(text),
+    )));
     if err != nil() {
         fmt::Fprintln(
-            Iface::new(os::Stderr.load()).to::<go_io::Writer>(),
+            go_io::Writer::of(os::Stderr.load()),
             variadic![err.to_any()],
         );
         os::Exit(1);
@@ -108,20 +108,11 @@ pub fn main_go() {
     {
         let (_, ok) = counts.get_ok(&"the".into());
         if !ok {
-            fmt::Println(args![
-                GoString::lit("the is gone,"),
-                counts.len(),
-                GoString::lit("words left")
-            ]);
+            fmt::Println(args!["the is gone,", counts.len(), "words left"]);
         }
     }
     for (i, r) in GoString::lit("né").runes() {
-        fmt::Print(args![
-            i,
-            GoString::lit(":"),
-            GoString::from_rune(r as i64),
-            GoString::lit(" ")
-        ]);
+        fmt::Print(args![i, ":", GoString::from_rune(r as i64), " "]);
     }
     fmt::Println(args![reverse("naïve".into())]);
     let letters: Slice<GoString> = Slice::from(vec![

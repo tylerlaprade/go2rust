@@ -1267,10 +1267,46 @@ pub fn from_any<T: GoType>(i: Iface) -> T {
     }
 }
 
+pub trait IntoGo {
+    type Go: GoType;
+    fn into_go(self) -> Self::Go;
+}
+
+impl<T: GoType> IntoGo for T {
+    type Go = T;
+    #[inline(always)]
+    fn into_go(self) -> T {
+        self
+    }
+}
+
+impl IntoGo for &'static str {
+    type Go = GoString;
+    #[inline(always)]
+    fn into_go(self) -> GoString {
+        GoString::lit(self)
+    }
+}
+
+pub trait Of: GoType {
+    #[inline]
+    fn of(v: impl IntoGo) -> Self {
+        Iface::new(v).to::<Self>()
+    }
+}
+
+impl<T: GoType> Of for T {}
+
+#[inline(always)]
+pub fn panic(v: impl IntoGo) -> ! {
+    crate::panic::go_panic(Iface::new(v))
+}
+
 impl Iface {
     /// A concrete value boxed into an interface.
-    pub fn new<T: GoType>(v: T) -> Iface {
-        let t = T::go_type();
+    pub fn new<T: IntoGo>(v: T) -> Iface {
+        let v = v.into_go();
+        let t = T::Go::go_type();
         // An interface value converted to an interface keeps its dynamic
         // type: generic code boxes a T that may be an interface. Every
         // interface type is Iface or a transparent newtype of it
@@ -2129,7 +2165,7 @@ pub fn nil<T: Zero>() -> T {
 
 pub mod prelude {
     pub use super::{
-        defer_scope, go_convert, go_div, go_float_to_int, go_index, go_max, go_min, go_print, go_rem, go_shl, go_shr, nil, select, error, go_neg, GoBytes, GoEq, GoInteger, GoNeg, GoNum, GoNumber, GoNumeric, GoOrdered, GoRunes, GoType, GoUnder, GoValue, Variadic,     };
+        defer_scope, go_convert, go_div, go_float_to_int, go_index, go_max, go_min, go_print, go_rem, go_shl, go_shr, nil, select, error, go_neg, panic, GoBytes, GoEq, GoInteger, GoNeg, GoNum, GoNumber, GoNumeric, GoOrdered, GoRunes, GoType, GoUnder, GoValue, Variadic,     };
     pub use super::GoInterface;
     pub use crate::chan::{Chan, RecvChan, SendChan};
     pub use crate::func::go_spawn;
@@ -2140,7 +2176,7 @@ pub mod prelude {
     pub use crate::mem::{Global, Ptr, UPtr, Zero};
     pub use crate::place::Place as _;
     pub use crate::num::{C128, C64};
-    pub use crate::panic::go_panic;
+    pub use super::Of as _;
     pub use crate::slice::copy_string;
     pub use crate::string::GoString;
     pub use crate::{addr, args, get, go_interface, go_metadata, go_struct, set, variadic};
