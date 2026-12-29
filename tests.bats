@@ -10854,6 +10854,26 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/println_of_type_parameters"
 }
 
+@test "XFAIL: prints_deferred_and_in_goroutines" {
+    run_xfail_test "tests/XFAIL/prints_deferred_and_in_goroutines"
+}
+
+@test "XFAIL: prints_that_types_settle" {
+    run_xfail_test "tests/XFAIL/prints_that_types_settle"
+}
+
+@test "XFAIL: prints_through_a_replaced_stdout" {
+    run_xfail_test "tests/XFAIL/prints_through_a_replaced_stdout"
+}
+
+@test "XFAIL: prints_wait_for_a_slow_reader" {
+    run_xfail_test "tests/XFAIL/prints_wait_for_a_slow_reader"
+}
+
+@test "XFAIL: prints_with_a_huge_precision" {
+    run_xfail_test "tests/XFAIL/prints_with_a_huge_precision"
+}
+
 @test "XFAIL: programs_and_their_children_see_only_the_variables_they_are_given" {
     run_xfail_test "tests/XFAIL/programs_and_their_children_see_only_the_variables_they_are_given"
 }

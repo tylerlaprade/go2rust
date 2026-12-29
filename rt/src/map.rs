@@ -135,7 +135,7 @@ pub(crate) fn runtime() -> &'static MapRuntime {
 
 #[cold]
 fn map_before_its_package() -> ! {
-    panic!("go2rust: a map was used before internal/runtime/maps was initialized")
+    panic!("go2rust: a map was used before go_internal_runtime_maps::init(). If you added the map to a program that had none, go2rust's README says how to add that crate")
 }
 
 #[repr(transparent)]
@@ -337,6 +337,19 @@ impl<K: Copy, V: Copy + Zero> MapIter<K, V> {
             }
             (true, crate::mem::read_any(key as *const K), crate::mem::read_any(elem as *const V))
         }
+    }
+}
+
+pub(crate) unsafe fn entries(t: &'static crate::iface::Type, m: *mut u8) -> Vec<(*const u8, *const u8)> {
+    if m.is_null() {
+        return Vec::new();
+    }
+    let runtime = runtime();
+    let mut go_iter = [0usize; ITER_WORDS];
+    let go_iter = go_iter.as_mut_ptr() as *mut u8;
+    unsafe {
+        (runtime.iter_init)(go_iter, t.abi() as *const crate::abi::AbiType as *const MapType, m);
+        std::iter::from_fn(|| Some((runtime.iter_next)(go_iter)).filter(|(key, _)| !key.is_null())).collect()
     }
 }
 
