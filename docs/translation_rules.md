@@ -146,7 +146,7 @@ Three operations use a place, each with one rule:
 - **Write** with `set!(path = value)`, or `x.path = value` for a plain root. The macro evaluates the value, then follows the path, then stores.
 - **Address** (`&place`) gives the shared variable's own `Ptr`, or `addr!(path)`.
 
-The path is the one Go writes: `p.next.next.val` is `get!(p.next.next.val)`, and `l.rows[i].cells[j] = v` is `set!(l.rows[i].cells[j] = v)`. The macros follow it from left to right. Before a field they check that the pointer to it isn't nil; at an index they evaluate the index, then read the slice, map or string header and check the bounds. They form raw pointers and never borrow the enclosing value. A root that isn't a name, or a name after its package's (`get!(store::Default.Size)`), goes in parentheses, as in `get!((f()).x)`.
+The path is the one Go writes: `p.next.next.val` is `get!(p.next.next.val)`, and `l.rows[i].cells[j] = v` is `set!(l.rows[i].cells[j] = v)`. A map's element that is a pointer is on the path too, read once: `m[k].val` is `get!(m[k].val)`. An element of a named type's value is `get!(x.0[i])`. The macros follow it from left to right. Before a field they check that the pointer to it isn't nil; at an index they evaluate the index, then read the slice, map or string header and check the bounds. They form raw pointers and never borrow the enclosing value. A root that isn't a name, or a name after its package's (`get!(store::Default.Size)`), goes in parentheses, as in `get!((f()).x)`.
 
 A newtype projects its contents through `.0`. A generic array uses `gort::GoArray::elem_ptr(p, i)`. For a union of sequences, `GoSeq::save` takes the slice header or array pointer when the operands are evaluated. For an inline array it saves nothing. `GoSeq::element` uses the saved handle or resolves the array's location at the read, write or address operation. For example, in `x, x[i] = y, v`, an array stores `v` in the new contents of `x`, while a slice or pointer stores through the old handle.
 
@@ -293,7 +293,7 @@ The body of a range over a function is a closure, so it cannot leave the code ar
 
 - `x.f` → the place read (2), through embedded fields as `go/types`' selection says.
 - `pkg.Name` → `pkg::name`.
-- A method value `x.M`, not called → a `gort::Func::method(…)` that captures the receiver as Go does: a copy for a value receiver, the pointer for a pointer receiver. A method expression `T.M` is a `gort::Func::method` too.
+- A method value `x.M`, not called → `Func::method("(*main.T).M", move |a, b| x.M(a, b))`, with the method's own parameter names. The closure copies the receiver when it is made, as Go does, so assigning `x` later changes nothing: a copy of the value for a value receiver, the pointer for a pointer receiver. A receiver that is read from somewhere is read into a name first. An interface's method value is `Func::interface_method(x.ty(), "M", …)`, which panics when `x` is nil. A method expression `T.M` is a `Func::method` too.
 - A method expression `T.M` → a `gort::Func` taking the receiver as its first argument.
 - `*p` of a `*unsafe.Pointer` → `p.load_address()`: a function value's object starts with a word that stands for its function, which Go code sees as the function's one address (`rt/src/func.rs`).
 

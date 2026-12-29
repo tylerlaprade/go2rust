@@ -171,18 +171,12 @@ pub fn main_go() {
     fmt::Println(args!["two found:", found]);
     {
         let range_state = gort::RangeState::new();
-        Func::get(&{
-            let r3 = cache;
-            Func::method(
-                "(*main.Cache[K, V]).Each",
-                move |a0_: Func<dyn Fn(GoString, isize) -> bool + Send + Sync>| -> () {
-                    r3.Each(a0_)
-                },
-            )
-        })(Func::from(move |y4: GoString, y5: isize| -> bool {
+        Func::get(&Func::method("(*main.Cache[K, V]).Each", move |r#yield| {
+            cache.Each(r#yield)
+        }))(Func::from(move |y3: GoString, y4: isize| -> bool {
             range_state.enter();
-            let key = y4;
-            let value = y5;
+            let key = y3;
+            let value = y4;
             fmt::Println(args![key, value]);
 
             range_state.next()

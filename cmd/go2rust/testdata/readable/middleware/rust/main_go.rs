@@ -149,10 +149,7 @@ pub fn main_go() {
             let r1 = Greeter {
                 greeting: "Hello".into(),
             };
-            Func::method(
-                "(main.Greeter).Greet",
-                move |a0_: Request| -> (GoString, error) { r1.Greet(a0_) },
-            )
+            Func::method("(main.Greeter).Greet", move |req| r1.Greet(req))
         }),
     );
     router.Handle(

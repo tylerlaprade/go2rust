@@ -337,28 +337,45 @@ func (e *Emitter) receiver(x ast.Expr, sel *types.Selection) (string, []string) 
 // methodValue is x.M not called: a function that calls M on the receiver
 // as it is now (4.4).
 func (e *Emitter) methodValue(x *ast.SelectorExpr, sel *types.Selection) string {
-	sig := e.instantiatedSig(x.Sel, sel.Obj().Type().(*types.Signature))
-	var ps, as []string
-	for i := 0; i < sig.Params().Len(); i++ {
-		a := fmt.Sprintf("a%d_", i)
-		ps = append(ps, a+": "+e.paramType(sig, i))
-		as = append(as, a)
-	}
-	res := e.tupleType(sig.Results())
+	m := sel.Obj().(*types.Func)
 	pre, r, call := e.boundMethod(x, sel)
-	return block(pre, fmt.Sprintf("%smove |%s| -> %s { %s })", e.methodCtor(sel.Obj().(*types.Func), r+".ty()"), strings.Join(ps, ", "), res, call(as)))
-}
-
-func (e *Emitter) methodCtor(m *types.Func, dynamic string) string {
-	if isInterface(m.Type().(*types.Signature).Recv().Type()) {
-		return fmt.Sprintf("%s::interface_method(%s, %q, ", e.runtimeType("Func"), dynamic, m.Name())
+	name := rustStrLit(frameName(m))
+	ctor := "method"
+	if isInterface(m.Signature().Recv().Type()) {
+		ctor, name = "interface_method", r+".ty(), "+fmt.Sprintf("%q", m.Name())
 	}
-	return fmt.Sprintf("%s::method(%s, ", e.runtimeType("Func"), rustStrLit(frameName(m)))
+	params := e.paramNames(m.Signature(), r)
+	return block(pre, fmt.Sprintf("%s::%s(%s, move |%s| %s)", e.runtimeType("Func"), ctor, name, strings.Join(params, ", "), call(params)))
 }
 
+// paramNames names a closure's parameters as the Go function's, where
+// they have names that hide nothing the closure's body reads.
+func (e *Emitter) paramNames(sig *types.Signature, receiver string) []string {
+	taken, _, _ := strings.Cut(receiver, ".")
+	names := make([]string, sig.Params().Len())
+	for i := range names {
+		p := sig.Params().At(i)
+		names[i] = fmt.Sprintf("a%d_", i)
+		if p.Name() != "" && p.Name() != "_" {
+			if name := e.localName(p); name != taken {
+				names[i] = name
+			}
+		}
+	}
+	return names
+}
+
+// boundMethod is x.M's receiver as it is now, by a name, and a call of M
+// on it. An interface may be nil, where Go panics now.
 func (e *Emitter) boundMethod(x *ast.SelectorExpr, sel *types.Selection) (pre []string, r string, call func(args []string) string) {
 	m := sel.Obj().(*types.Func)
-	r = e.fresh("r")
+	held := func(recv string) (string, []string) {
+		if isSimple(recv) {
+			return recv, nil
+		}
+		r := e.fresh("r")
+		return r, []string{"let " + r + " = " + recv + ";"}
+	}
 	if owner := m.Type().(*types.Signature).Recv().Type(); isInterface(owner) {
 		var recv string
 		var static types.Type
@@ -371,12 +388,14 @@ func (e *Emitter) boundMethod(x *ast.SelectorExpr, sel *types.Selection) (pre []
 			recv, pre = e.receiver(x.X, sel)
 			static = ifaceRecvType(e.typeOf(x.X), sel)
 		}
-		return append(pre, "let "+r+" = "+recv+";", "if "+r+".is_nil() { gort::panic::nil_deref() }"), r, func(args []string) string {
+		r, bind := held(recv)
+		return append(pre, bind...), r, func(args []string) string {
 			return e.ifaceCall(static, m, r, args)
 		}
 	}
 	recv, pre := e.receiver(x.X, sel)
-	return append(pre, "let "+r+" = "+bare(recv)+";"), r, func(args []string) string {
+	r, bind := held(bare(recv))
+	return append(pre, bind...), r, func(args []string) string {
 		return fmt.Sprintf("%s.%s(%s)", r, e.methodName(m, x.Sel), strings.Join(args, ", "))
 	}
 }
@@ -385,17 +404,19 @@ func (e *Emitter) boundMethod(x *ast.SelectorExpr, sel *types.Selection) (pre []
 func (e *Emitter) methodExpr(x *ast.SelectorExpr, sel *types.Selection) string {
 	m := sel.Obj().(*types.Func)
 	sig := e.instantiatedSig(x.Sel, m.Type().(*types.Signature))
-	ps, as := []string{"a0_: " + e.rustType(sel.Recv())}, []string{"a0_"}
+	as := []string{"a0_"}
 	for i := 0; i < sig.Params().Len(); i++ {
-		a := fmt.Sprintf("a%d_", i+1)
-		ps = append(ps, a+": "+e.paramType(sig, i))
-		as = append(as, a)
+		as = append(as, fmt.Sprintf("a%d_", i+1))
 	}
-	res := e.tupleType(sig.Results())
+	ps := strings.Join(append([]string{"a0_: " + e.rustType(sel.Recv())}, as[1:]...), ", ")
 	if isInterface(sel.Recv()) {
-		return fmt.Sprintf("%s::any_method(move |%s| -> %s { %s })", e.runtimeType("Func"), strings.Join(ps, ", "), res, e.ifaceCall(sel.Recv(), m, "a0_", as[1:]))
+		return fmt.Sprintf("%s::any_method(move |%s| %s)", e.runtimeType("Func"), ps, e.ifaceCall(sel.Recv(), m, "a0_", as[1:]))
 	}
-	return fmt.Sprintf("%smove |%s| -> %s { %s })", e.methodCtor(m, "None"), strings.Join(ps, ", "), res, e.selectedCall(sel, x.Sel, "a0_", as[1:]))
+	call := e.selectedCall(sel, x.Sel, "a0_", as[1:])
+	if isInterface(m.Signature().Recv().Type()) {
+		return fmt.Sprintf("%s::any_method(move |%s| %s)", e.runtimeType("Func"), ps, call)
+	}
+	return fmt.Sprintf("%s::method(%s, move |%s| %s)", e.runtimeType("Func"), rustStrLit(frameName(m)), ps, call)
 }
 
 // ---- Conversions (4.8).

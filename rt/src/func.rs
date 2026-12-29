@@ -334,11 +334,14 @@ impl<F: ?Sized> Func<F> {
         Self::through::<Itself<C>>(Frame::named(id), c)
     }
 
+    /// A method value of an interface whose value has type `t`: nil's has
+    /// none, and making the method value panics.
     pub fn interface_method<C: 'static>(t: Option<&'static crate::iface::Type>, name: &'static str, c: C) -> Self
     where
         Self: Framed<C>,
     {
-        Self::through::<Itself<C>>(t.map_or(Frame::FIRST, |t| Frame::Method(t, name)), c)
+        let Some(t) = t else { crate::panic::nil_deref() };
+        Self::through::<Itself<C>>(Frame::Method(t, name), c)
     }
 
     /// A function reflect made, whose calls reach `frame` first.

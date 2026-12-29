@@ -1,7 +1,7 @@
-use crate::go::GoType;
+use crate::go::{GoType, GoUnder};
 use crate::iface::GoHash;
 use crate::map::Map;
-use crate::mem::{Ptr, Zero};
+use crate::mem::{Global, Ptr, Zero};
 use crate::slice::{Index, Slice};
 use crate::string::GoString;
 use std::marker::PhantomData;
@@ -14,6 +14,10 @@ macro_rules! addr {
     ($root:tt) => {
         $root.itself()
     };
+    ($root:tt .0 [$head:expr] $($path:tt)*) => {{
+        let place_ = $crate::place::Named::elements(&$root);
+        $crate::addr!(place_ [$head] $($path)*)
+    }};
     ($root:tt [$head:expr] $([$more:expr])* $(.$field:tt $([$index:expr])*)*) => {{
         let place_ = $root.at($head);
         $(let place_ = place_.at($more);)*
@@ -52,6 +56,11 @@ macro_rules! set {
     ($root:tt = $value:expr) => {{
         let next_ = $value;
         $root.to_set().store(next_)
+    }};
+    ($root:tt .0 [$head:expr] $([$more:expr])* $(.$field:tt $([$index:expr])*)* = $value:expr) => {{
+        let next_ = $value;
+        let place_ = $crate::place::Named::elements(&$root);
+        $crate::set!(place_ [$head] $([$more])* $(.$field $([$index])*)* = next_)
     }};
     ($root:tt [$head:expr] $([$more:expr])* $(.$field:tt $([$index:expr])*)* = $value:expr) => {{
         let next_ = $value;
@@ -298,10 +307,63 @@ pub struct Entry<K, V> {
     k: K,
 }
 
+pub struct EntryToSet<K, V>(Entry<K, V>);
+
 impl<K, V> Entry<K, V> {
     #[inline(always)]
-    pub fn to_set(self) -> Self {
-        self
+    pub fn to_set(self) -> EntryToSet<K, V> {
+        EntryToSet(self)
+    }
+}
+
+impl<K: GoType + Zero + PartialEq + GoHash + Clone, T> Entry<K, Ptr<T>>
+where
+    Ptr<T>: GoType + Zero + Clone,
+{
+    #[inline(always)]
+    pub fn base(self) -> Ptr<T> {
+        self.load().base()
+    }
+}
+
+impl<K: GoType + Zero + PartialEq + GoHash + Clone, T> EntryToSet<K, Ptr<T>>
+where
+    Ptr<T>: GoType + Zero + Clone,
+{
+    #[inline(always)]
+    pub fn base<A: Access>(self) -> Target<T, A> {
+        self.0.load().to_set().base()
+    }
+}
+
+impl<K: GoType + Zero + PartialEq + GoHash + Clone, V: GoType + Zero + Clone> EntryToSet<K, V> {
+    #[inline(always)]
+    pub fn store(self, v: V) {
+        self.0.store(v)
+    }
+}
+
+/// A named type whose values, or a variable of it, have elements.
+pub trait Named {
+    type Elements;
+    fn elements(&self) -> Self::Elements;
+}
+
+impl<N: Named + GoUnder> Named for Ptr<N> {
+    type Elements = Ptr<N::Under>;
+    #[inline(always)]
+    fn elements(&self) -> Ptr<N::Under> {
+        // SAFETY: a named type is a repr(transparent) struct of its
+        // underlying type.
+        Ptr::from_raw(self.base().raw() as *mut N::Under)
+    }
+}
+
+impl<N: Named + GoUnder + Zero + Send + Sync + 'static> Named for Global<N> {
+    type Elements = Ptr<N::Under>;
+    #[inline(always)]
+    fn elements(&self) -> Ptr<N::Under> {
+        (**self).elements()
     }
 }
 

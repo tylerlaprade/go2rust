@@ -2039,6 +2039,13 @@ macro_rules! go_newtype {
                 &mut self.0
             }
         }
+        impl<$($tp),*> $crate::place::Named for $name<$($tp),*> {
+            type Elements = $u;
+            #[inline(always)]
+            fn elements(&self) -> $u {
+                self.0
+            }
+        }
     };
     (@add $name:ident [$($tp:ident),*] $u:ty) => {
         impl<$($tp: $crate::go::GoValue),*> std::ops::Add for $name<$($tp),*> {
