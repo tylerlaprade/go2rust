@@ -98,6 +98,23 @@ func (j *judge) element(place ast.Expr, at *ast.IndexExpr) {
 	}
 }
 
+func (j *judge) readsInside(place ast.Expr) bool {
+	found := false
+	ast.Inspect(place, func(n ast.Node) bool {
+		if index, ok := n.(*ast.IndexExpr); ok {
+			ast.Inspect(index.Index, func(n ast.Node) bool {
+				switch n.(type) {
+				case *ast.IndexExpr, *ast.SelectorExpr, *ast.CallExpr:
+					found = true
+				}
+				return true
+			})
+		}
+		return true
+	})
+	return found
+}
+
 func (j *judge) inPlace(place ast.Expr, owner types.Object) (times int) {
 	ast.Inspect(place, func(n ast.Node) bool {
 		if id, ok := n.(*ast.Ident); ok && j.TypesInfo.Uses[id] == owner {
