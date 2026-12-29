@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-base=master
+base=trial-key-848
 if (( $# )); then
     commits=()
     for arg in "$@"; do
@@ -47,7 +47,7 @@ for (( failures=0; SECONDS < 14400; )); do
         continue
     fi
     failures=0
-    if [[ "$judged" != "$CW_LAND_BASE" || "$current" != "$CW_LAND_BASE" ]]; then
+    if [[ "$judged" != "$CW_LAND_BASE" || ( "$current" != "$CW_LAND_BASE" && "$current" != "$commit" ) ]]; then
         exit 75
     fi
     if [[ "$state" == completed ]]; then
