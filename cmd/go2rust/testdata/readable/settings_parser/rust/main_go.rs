@@ -67,7 +67,7 @@ pub fn parse(mut text: GoString) -> (Settings, error) {
     defer_scope(|defers| {
         settings.store(defaults().load());
         let line: Ptr<isize> = Ptr::new_zero();
-        defers.push(concat!(module_path!(), ":725"), move || {
+        defers.push("main.parse.func1", move || {
             if !err.load().is_nil() {
                 err.store(
                     Iface::new(LineError {
@@ -150,8 +150,8 @@ pub fn mustParse(mut text: GoString) -> Settings {
 pub fn r#try(mut text: GoString) {
     let recover_frame = gort::panic::deferred_frame_of("main.try", self::r#try);
     recovering_defer_scope(|defers| {
-        defers.push(concat!(module_path!(), ":1941"), move || {
-            let recover_frame = gort::panic::deferred_frame(concat!(module_path!(), ":1941"));
+        defers.push("main.try.func1", move || {
+            let recover_frame = gort::panic::deferred_frame("main.try.func1");
             {
                 let mut r: Iface = gort::panic::recover(recover_frame);
                 if !r.is_nil() {

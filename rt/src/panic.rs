@@ -370,8 +370,7 @@ fn armed<R>(f: impl FnOnce(&Cell<Option<(usize, Callee)>>) -> R) -> R {
 /// The function a deferred call calls, as far as it knows.
 #[derive(Clone, Copy)]
 pub(crate) enum Callee {
-    /// A function or method by its Go name, or a function literal by its
-    /// place (frameID).
+    /// A function, method or function literal by its Go name (frameID).
     Name(&'static str),
     /// A function by the Rust type of its code (Frame::Code).
     Code(TypeId),
