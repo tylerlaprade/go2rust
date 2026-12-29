@@ -114,7 +114,7 @@ func (j *judge) inPlace(place ast.Expr, owner types.Object) (times int) {
 }
 
 func (j *judge) changesWhatItReads(loop *ast.RangeStmt, owner types.Object) bool {
-	if value, ok := loop.Value.(*ast.Ident); !j.isMap(loop.X) && (loop.Value == nil || ok && value.Name == "_") {
+	if value, ok := loop.Value.(*ast.Ident); !j.isMap(loop.X) && loop.Key != nil && (loop.Value == nil || ok && value.Name == "_") {
 		return false
 	}
 	found := false
