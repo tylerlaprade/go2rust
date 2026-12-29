@@ -1,0 +1,37 @@
+func() struct {} false true false false true false
+struct{}
+func() 0 0
+func() struct {} 0 1
+  struct {} struct {}
+func() (struct {}, error) 0 2
+  struct {} struct {}
+  error interface <nil>
+func(struct {}) 1 0
+func() main.named 0 1
+  main.named struct {}
+func(main.T) struct {} 1 1
+func(main.U) 1 0
+func() struct {} 0 1
+  struct {} struct {}
+func() (struct {}, struct {}) 0 2
+  struct {} struct {}
+  struct {} struct {}
+false true struct {} false
+  made
+{}
+  quiet
+func() struct {} func() func(main.T) struct {}
+{} {} 4
+  deferred {} stop
+{} <nil> {}
+2 false {} true {} false chan struct {} map[a:{} b:{}] struct {}{}
+3 4 true [{} {} {} {}] true true false
+0 0 8 4 {} {}
+map[{}:2] 5 0
+equal
+11 {}
+main.Empty {3} struct {}
+map[k:{}] map[1.5:{}]
+{} map[x:{}] {mine}
+func(empties.Set, string) struct {} empties.Empty
+{} {1 {}}

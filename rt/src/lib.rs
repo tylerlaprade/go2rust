@@ -54,7 +54,7 @@ pub use print::Printable;
 pub use iface::{Field, GoHash, Iface, Kind, Method, NonEmpty, Receiver, Type, Val};
 pub use map::{Map, MapIter, StrIter};
 pub use native::internal_abi::trampoline;
-pub use mem::{Gc, Global, Ptr, UPtr, Zero};
+pub use mem::{Empty, Gc, Global, Ptr, UPtr, Zero};
 pub use num::{GoInt, C128, C64};
 pub use panic::{Defers, RangeDefers, RangeState};
 pub use slice::{index_of, GoArray, GoSeq, Slice};

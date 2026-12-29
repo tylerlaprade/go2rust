@@ -740,7 +740,7 @@ impl GoHash for Func {
 
 impl crate::go::GoType for Func {
     fn go_type() -> &'static crate::iface::Type {
-        crate::go::describe_comparable::<Self>("runtime.Func", "runtime", crate::iface::Kind::Struct, 0, <Self as crate::native::RuntimeMethods>::value_methods, crate::go::Parts::Struct(|| vec![crate::iface::Field::new::<()>("opaque", 0, "runtime", false, "")]))
+        crate::go::describe_comparable::<Self>("runtime.Func", "runtime", crate::iface::Kind::Struct, 0, <Self as crate::native::RuntimeMethods>::value_methods, crate::go::Parts::Struct(|| vec![crate::iface::Field::new::<crate::Empty>("opaque", 0, "runtime", false, "")]))
     }
     fn ptr_methods() -> Vec<crate::iface::Method> {
         <Self as crate::native::RuntimeMethods>::pointer_methods()

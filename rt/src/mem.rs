@@ -229,10 +229,15 @@ pub fn no_frame_holds_it() -> ! {
     crate::native::fatal(&crate::GoString::lit("go2rust: a value of more than a terabyte"))
 }
 
+/// struct{}. A type of its own, as () is what a function without results
+/// returns.
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub struct Empty {}
+
 macro_rules! zero_default {
     ($($t:ty),*) => { $(impl Zero for $t { #[inline] fn zero() -> Self { Default::default() } const ZEROED: bool = true; const NO_POINTERS: bool = true; })* };
 }
-zero_default!(bool, i8, i16, i32, i64, u8, u16, u32, u64, f32, f64, (), usize, isize);
+zero_default!(bool, i8, i16, i32, i64, u8, u16, u32, u64, f32, f64, usize, isize, Empty);
 
 impl<T: Zero, const N: usize> Zero for [T; N] {
     fn zero() -> Self {
