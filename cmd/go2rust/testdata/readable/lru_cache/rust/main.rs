@@ -13,6 +13,7 @@
     unused_parens,
     unused_variables
 )]
+#![deny(unreachable_patterns)]
 
 use go_cmp as cmp;
 use go_fmt as fmt;
