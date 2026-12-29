@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"golang.org/x/text/unicode/norm"
+
 	"go2rust/rules"
 )
 
@@ -215,10 +217,13 @@ func TestRustfmtGetsARegularConfigFile(t *testing.T) {
 
 func TestSourceFilesHaveDistinctModuleNames(t *testing.T) {
 	names := map[string]string{}
-	for _, path := range []string{"x-y.go", "x_y.go", "x.y.go", "x_2dy.go", "__x_2dy.go", "7.go", "v1.2.go", "type.go"} {
+	for _, path := range []string{"x-y.go", "x_y.go", "x.y.go", "x_2dy.go", "__x_2dy.go", "7.go", "v1.2.go", "type.go", "K.go", "\u212a.go"} {
 		name := moduleName(path)
 		if other, ok := names[name]; ok {
 			t.Errorf("%s and %s both become %s", path, other, name)
+		}
+		if !norm.NFC.IsNormalString(name) {
+			t.Errorf("Rust changes the module name %+q for %+q", name, path)
 		}
 		names[name] = path
 		if !token.IsIdentifier(name) || rules.Ident(name) == name {

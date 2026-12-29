@@ -663,7 +663,7 @@ func rustLabel(name string) string {
 	if rustKeywords[name] {
 		name += "_"
 	}
-	return "'" + name
+	return "'" + Spelling(name)
 }
 
 var rustKeywords = map[string]bool{

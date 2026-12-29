@@ -229,8 +229,12 @@ func readRoot(root string) string {
 	return strings.ReplaceAll(root, localBorrow, "const")
 }
 
+func isName(rust string) bool {
+	return token.IsIdentifier(strings.ReplaceAll(rust, facts.SpellingMark, "_"))
+}
+
 func projection(root, path string) string {
-	if name, ok := strings.CutSuffix(root, "()"); !token.IsIdentifier(root) && !(ok && token.IsIdentifier(name)) {
+	if name, ok := strings.CutSuffix(root, "()"); !isName(root) && !(ok && isName(name)) {
 		root = "(" + root + ")"
 	}
 	return root + path

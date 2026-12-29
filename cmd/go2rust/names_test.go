@@ -24,6 +24,7 @@ func TestProgramIsNamedForItsFolder(t *testing.T) {
 		"235":         "go_235",
 		"my shop+1":   "my_shop_1",
 		"été":         "été",
+		"\u212aelvin": "Kelvin",
 		"--":          "go___",
 	} {
 		if got := freeName(crateIdent(folder), taken); got != want {
