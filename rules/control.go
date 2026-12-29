@@ -829,8 +829,12 @@ func (e *Emitter) typeSwitch(s *ast.TypeSwitchStmt) string {
 	case *ast.ExprStmt:
 		x = a.X.(*ast.TypeAssertExpr).X
 	}
-	val := e.fresh("x")
-	fmt.Fprintf(&b, "let %s = %s;\n", val, e.expr(x))
+	val := e.expr(x)
+	if !isSimple(val) {
+		tmp := e.fresh("x")
+		fmt.Fprintf(&b, "let %s = %s;\n", tmp, val)
+		val = tmp
+	}
 	first := true
 	var def *ast.CaseClause
 	for _, c := range s.Body.List {
@@ -839,23 +843,15 @@ func (e *Emitter) typeSwitch(s *ast.TypeSwitchStmt) string {
 			def = cc
 			continue
 		}
-		var conds []string
-		for _, t := range cc.List {
-			tt := e.typeOf(t)
-			switch {
-			case isNilExpr(e, t):
-				conds = append(conds, val+" == nil()")
-			case isInterface(tt):
-				conds = append(conds, fmt.Sprintf("%s.implements(%s)", val, e.neededBy(tt)))
-			default:
-				conds = append(conds, fmt.Sprintf("%s.is::<%s>()", val, e.rustType(tt)))
-			}
+		cond, binding := e.caseTypes(cc, val), e.caseBinding(cc, bound, val, e.typeOf(x))
+		if v := e.caseVar(cc, bound); v != nil {
+			cond, binding = fmt.Sprintf("let (%s, true) = %s.assert_ok::<%s>()", e.mut(v)+e.localName(v), val, e.rustType(v.Type())), ""
 		}
 		if !first {
 			b.WriteString(" else ")
 		}
 		first = false
-		fmt.Fprintf(&b, "if %s {\n%s%s%s}", strings.Join(conds, " || "), commentMark(cc.Pos()), e.caseBinding(cc, bound, val, e.typeOf(x)), e.stmtList(cc.Body))
+		fmt.Fprintf(&b, "if %s {\n%s%s%s}", cond, commentMark(cc.Pos()), binding, e.stmtList(cc.Body))
 	}
 	if def != nil {
 		if !first {
@@ -870,6 +866,29 @@ func (e *Emitter) typeSwitch(s *ast.TypeSwitchStmt) string {
 		b.WriteString("}\n")
 	}
 	return b.String()
+}
+
+func (e *Emitter) caseTypes(cc *ast.CaseClause, val string) string {
+	var conds []string
+	for _, t := range cc.List {
+		if isNilExpr(e, t) {
+			conds = append(conds, val+" == nil()")
+		} else {
+			conds = append(conds, fmt.Sprintf("%s.is::<%s>()", val, e.rustType(e.typeOf(t))))
+		}
+	}
+	return strings.Join(conds, " || ")
+}
+
+func (e *Emitter) caseVar(cc *ast.CaseClause, bound *ast.Ident) *types.Var {
+	if bound == nil || len(cc.List) != 1 || isNilExpr(e, cc.List[0]) {
+		return nil
+	}
+	v, ok := e.facts.Types.Implicits[cc].(*types.Var)
+	if !ok || !e.isOnStack(v) {
+		return nil
+	}
+	return v
 }
 
 // caseBinding declares a type switch's variable in one clause: the value
@@ -1102,7 +1121,10 @@ func (e *Emitter) convertedArgs(x *ast.CallExpr, sig *types.Signature, vals []st
 func (e *Emitter) deferredBuiltin(x *ast.CallExpr, name string, vals []string) string {
 	switch name {
 	case "panic":
-		return "go_panic(" + e.convertValue(vals[0], e.typeOf(x.Args[0]), types.Universe.Lookup("any").Type()) + ")"
+		if isNilExpr(e, x.Args[0]) {
+			return "panic(Iface::zero())"
+		}
+		return panicWith(vals[0], e.typeOf(x.Args[0]))
 	case "close":
 		return e.under(vals[0], e.typeOf(x.Args[0])) + ".close()"
 	case "clear":

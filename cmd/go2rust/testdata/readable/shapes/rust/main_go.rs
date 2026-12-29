@@ -121,24 +121,20 @@ impl Square {
 }
 
 pub fn describe(shape: Shape) -> GoString {
-    let x1 = shape;
-    if x1 == nil() {
-        let s = x1;
+    if shape == nil() {
+        let s = shape;
         "nothing".into()
-    } else if x1.is::<Circle>() {
-        let s = x1.assert::<Circle>();
+    } else if let (s, true) = shape.assert_ok::<Circle>() {
         fmt::Sprintf("round, center %v".into(), args![s.Center])
-    } else if x1.is::<Ptr<Square>>() {
-        let s = x1.assert::<Ptr<Square>>();
+    } else if let (s, true) = shape.assert_ok::<Ptr<Square>>() {
         fmt::Sprintf(
             "%s, side %.1f".into(),
             args![s, Rectangle::Width(get!(s.Rectangle))],
         )
-    } else if x1.implements(<Named as GoType>::go_type()) {
-        let s = x1.to_any().to::<Named>();
+    } else if let (s, true) = shape.assert_ok::<Named>() {
         "named " + Named::String(&s)
     } else {
-        let s = x1;
+        let s = shape;
         fmt::Sprintf("%T".into(), variadic![s.to_any()])
     }
 }
@@ -160,17 +156,15 @@ pub fn largest(Variadic(shapes): Variadic<Shape>) -> (Shape, f64) {
 pub fn main_go() {
     let square = NewSquare("B".into(), 2.0);
     let shapes: Slice<Shape> = Slice::from(vec![
-        Iface::new(Circle {
+        Shape::of(Circle {
             Center: Point { X: 1.0, Y: 1.0 },
             Radius: 1.5,
-        })
-        .to::<Shape>(),
-        Iface::new(square).to::<Shape>(),
-        Iface::new(Rectangle {
+        }),
+        Shape::of(square),
+        Shape::of(Rectangle {
             Max: Point { X: 4.0, Y: 0.5 },
             ..Zero::zero()
-        })
-        .to::<Shape>(),
+        }),
     ]);
     Square::Scale(square, 1.5);
     sort::Slice(
@@ -191,12 +185,9 @@ pub fn main_go() {
         variadic![best.to_any(), Iface::new(area)],
     );
     {
-        let (_, ok) = {
-            let (r, ok3) = best.assert_iface_ok(<fmt::Stringer as GoType>::go_type());
-            (r.to::<fmt::Stringer>(), ok3)
-        };
+        let (_, ok) = best.assert_ok::<fmt::Stringer>();
         if ok {
-            fmt::Println(args![GoString::lit("the largest has a name")]);
+            fmt::Println(args!["the largest has a name"]);
         }
     }
     fmt::Println(args![describe(nil())]);

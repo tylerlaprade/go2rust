@@ -162,7 +162,11 @@ func inferredText(v string, t types.Type) string {
 }
 
 func besideOperator(v string, t types.Type) string {
-	if v = unsuffixed(v, t); isNewtype(t) {
+	return boxedText(unsuffixed(v, t), t)
+}
+
+func boxedText(v string, t types.Type) string {
+	if isNewtype(t) {
 		return inferredText(v, t)
 	}
 	return plainText(v)

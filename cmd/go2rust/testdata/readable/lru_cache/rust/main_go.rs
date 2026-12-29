@@ -152,7 +152,7 @@ pub fn main_go() {
     let cache: Ptr<Cache<GoString, isize>> = NewCache::<GoString, isize>(
         2isize,
         gort::func!(move |key: GoString, value: isize| -> () {
-            fmt::Println(args![GoString::lit("evicted"), key, value]);
+            fmt::Println(args!["evicted", key, value]);
         }),
     );
     Cache::Put(cache, "one".into(), 1);
@@ -160,7 +160,7 @@ pub fn main_go() {
     Cache::Get(cache, "one".into());
     Cache::Put(cache, "three".into(), 3);
     let (_, found) = Cache::Get(cache, "two".into());
-    fmt::Println(args![GoString::lit("two found:"), found]);
+    fmt::Println(args!["two found:", found]);
     {
         let range_state = gort::RangeState::new();
         Func::get(&{

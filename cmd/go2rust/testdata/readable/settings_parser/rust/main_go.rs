@@ -60,13 +60,10 @@ pub fn parse(text: GoString) -> (Settings, error) {
         let line: Ptr<isize> = Ptr::new_zero();
         defers.push("main.parse.func1", move || {
             if err.load() != nil() {
-                err.store(
-                    Iface::new(LineError {
-                        Line: line.load(),
-                        Err: err.load(),
-                    })
-                    .to::<error>(),
-                );
+                err.store(error::of(LineError {
+                    Line: line.load(),
+                    Err: err.load(),
+                }));
             }
         });
         for (_, mut raw) in strings::Split(text, "\n".into()).range() {
@@ -131,7 +128,7 @@ impl Settings {
 pub fn mustParse(text: GoString) -> Settings {
     let (settings, err) = parse(text);
     if err != nil() {
-        go_panic(err.to_any());
+        panic(err);
     }
     settings
 }
@@ -144,7 +141,7 @@ pub fn r#try(text: GoString) {
             {
                 let r = gort::panic::recover(recover_frame);
                 if r != nil() {
-                    fmt::Println(variadic![Iface::new(GoString::lit("recovered:")), r]);
+                    fmt::Println(variadic![Iface::new("recovered:"), r]);
                 }
             }
         });

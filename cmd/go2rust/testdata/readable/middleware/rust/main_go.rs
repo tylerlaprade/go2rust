@@ -201,7 +201,7 @@ pub fn main_go() {
         let mut i = i;
         while i.load() < 3 {
             later = later.append(&[gort::func!(move || -> () {
-                fmt::Print(args![i.load(), GoString::lit(" ")]);
+                fmt::Print(args![i.load(), " "]);
             })]);
             i = Ptr::new(i.load());
             set!(i += 1);

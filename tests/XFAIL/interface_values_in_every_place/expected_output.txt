@@ -1,0 +1,34 @@
+bad x level 3 abab level 5 no panic true
+4 true wrapped bad x true
+one 2 bad c <nil> 7 <nil>
+nil true
+int 2
+string s!
+error bad n
+stringer level 1
+[]int
+map[string]int
+func 7
+holder held
+cell 42
+[9 2 3]
+other float64
+other struct {}
+T 1 list of T 2 neither T bad x T level 3
+isln
+level level 3 true
+false level 3 true true false
+true false false true true
+plain 99 8 2 <nil> true ab tail
+ raw "text"
+string text
+string joined 1
+main.name bad named
+int 42
+main.name bad x
+*runtime.PanicNilError runtime error: panic called with nil argument
+first
+string later
+*runtime.TypeAssertionError interface conversion: main.name is not fmt.Stringer: missing method String
+*runtime.TypeAssertionError interface conversion: interface {} is main.level, not int
+*runtime.TypeAssertionError interface conversion: interface is nil, not error

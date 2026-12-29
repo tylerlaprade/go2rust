@@ -252,7 +252,7 @@ func isRuntimeName(s string) bool {
 	case "C128", "C64", "Chan", "Global", "GoBytes", "GoEq", "GoHash", "GoInteger", "GoInterface", "GoNeg", "GoNum",
 		"GoNumber", "GoNumeric", "GoOrdered", "GoRunes", "GoString", "GoType", "GoUnder", "GoValue", "Iface",
 		"NonEmpty", "Ptr", "RecvChan", "SendChan", "UPtr", "Variadic", "Zero",
-		"copy_string", "defer_scope", "error", "nil", "select":
+		"copy_string", "defer_scope", "error", "nil", "panic", "select":
 		return true
 	}
 	return false
