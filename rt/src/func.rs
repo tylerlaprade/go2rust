@@ -56,7 +56,7 @@ struct Constant<F: ?Sized, C, N>(std::marker::PhantomData<(*const F, C, N)>);
 /// each crate that makes values of it. Go code sees them all as one
 /// address for each Go function (address_of).
 #[repr(C)]
-pub(crate) struct Code {
+pub struct Code {
     mark: [u64; 2],
     what: fn() -> What,
 }
