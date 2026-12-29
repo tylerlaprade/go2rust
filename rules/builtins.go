@@ -412,6 +412,15 @@ func listed(x *ast.CompositeLit, items []string) string {
 	return "\n" + strings.Join(items, "") + commentMark(x.Rbrace)
 }
 
+// fieldElement is the value of a field of a struct literal of type t. The
+// literal's Rust names a generic struct without its type arguments.
+func (e *Emitter) fieldElement(x ast.Expr, t, field types.Type) string {
+	if n, ok := types.Unalias(t).(*types.Named); isNilExpr(e, x) && !(ok && n.TypeArgs().Len() > 0) {
+		return e.given(x, field)
+	}
+	return e.element(x, field)
+}
+
 // element is one element of a composite literal; an element literal may
 // omit its type.
 func (e *Emitter) element(x ast.Expr, t types.Type) string {
@@ -492,7 +501,7 @@ func (e *Emitter) structLit(x *ast.CompositeLit, t types.Type, st *types.Struct)
 			name := kv.Key.(*ast.Ident).Name
 			for j := 0; j < st.NumFields(); j++ {
 				if st.Field(j).Name() == name {
-					fields = append(fields, listItem(el, fieldIdent(st, j)+": "+e.element(kv.Value, st.Field(j).Type())))
+					fields = append(fields, listItem(el, fieldIdent(st, j)+": "+e.fieldElement(kv.Value, t, st.Field(j).Type())))
 				}
 			}
 			continue
@@ -508,7 +517,7 @@ func (e *Emitter) structLit(x *ast.CompositeLit, t types.Type, st *types.Struct)
 			fields = append(fields, listItem(el, fieldIdent(st, i)+": "+v))
 			continue
 		}
-		fields = append(fields, listItem(el, fieldIdent(st, i)+": "+e.element(el, ft)))
+		fields = append(fields, listItem(el, fieldIdent(st, i)+": "+e.fieldElement(el, t, ft)))
 	}
 	name := e.rustType(t)
 	if name == "()" {

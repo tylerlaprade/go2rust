@@ -1095,6 +1095,17 @@ func (e *Emitter) zeroValue(t types.Type) string {
 	return "<" + e.rustType(t) + " as Zero>::zero()"
 }
 
+// unset is zeroValue where the Rust around it has the type.
+func (e *Emitter) unset(t types.Type) string {
+	if !isTypeParam(t) {
+		switch core(t).(type) {
+		case *types.Pointer, *types.Slice, *types.Map, *types.Chan, *types.Signature, *types.Interface:
+			return "nil()"
+		}
+	}
+	return e.zeroValue(t)
+}
+
 // isNewtype reports a type that is a Rust newtype of its underlying
 // type: a defined type that is not a struct, a type defined from one of
 // the runtime's structs, or uintptr, which Rust would not tell from uint.
