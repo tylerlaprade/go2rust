@@ -1,0 +1,1 @@
+main.go:7: a long array holds more than plain numbers

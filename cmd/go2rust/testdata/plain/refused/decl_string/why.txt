@@ -1,0 +1,1 @@
+main.go:7: Rust would read the name String as something else

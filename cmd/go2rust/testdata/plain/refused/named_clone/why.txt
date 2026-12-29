@@ -1,0 +1,1 @@
+main.go:9: Rust would read the name clone as something else

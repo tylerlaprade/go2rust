@@ -195,7 +195,7 @@ func (e *Emitter) rangeOver(s *ast.RangeStmt, x string) string {
 		}
 		return fmt.Sprintf("{\nlet %s = %s;\n%s}\n", p, x, e.rangeLoop(s, head, bind(key, k, kt)+vbind, body))
 	case *types.Map:
-		head = fmt.Sprintf("for (%s, %s) in %s.range()", k, v, x)
+		head = fmt.Sprintf("for (%s, %s) in %s.range()", k, v, x) + MapMark
 		kt, vt = u.Key(), u.Elem()
 	case *types.Chan:
 		// The channel is evaluated once, before the loop.

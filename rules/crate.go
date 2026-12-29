@@ -9,7 +9,9 @@ import (
 	"strings"
 )
 
-const crateHeader = fileHeader + "#![allow(arithmetic_overflow, clippy::all, dead_code, nonstandard_style, unconditional_panic, unreachable_code, unused_braces, unused_imports, unused_mut, unused_parens, unused_variables)]\n\nuse gort::prelude::*;\n"
+const LintHeader = "#![allow(arithmetic_overflow, clippy::all, dead_code, nonstandard_style, unconditional_panic, unreachable_code, unused_braces, unused_imports, unused_mut, unused_parens, unused_variables)]\n\n"
+
+const crateHeader = fileHeader + LintHeader + "use gort::prelude::*;\n"
 
 // CrateRoot writes the root of a package's crate: its file modules and
 // the package initializer (imports first, then variables in Go's order,

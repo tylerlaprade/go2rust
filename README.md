@@ -36,6 +36,8 @@ Name the folder of a `go.mod` to transpile every package of that module into one
 
 The output needs nothing else from go2rust, so you can move it to another folder or machine and build it there. Your packages keep their Go paths. `vendor/` holds the packages of other modules, and `vendor/go/` holds Go's library and the runtime. In `use` lines, a package's name is made from its import path: `github.com/gin-gonic/gin` is `go_github_com__gin__gonic_gin`, and a path that is long or has other punctuation gets the end of the path and a hash.
 
+A small program needs none of that. When it is one package that keeps to numbers, text, fixed arrays, structs, and lists and maps it only reads, whose functions never call themselves and whose every print ends its line, you get `src/main.rs` and a short `Cargo.toml`, and nothing but Rust's own library. Such a program ends as Rust programs do: when it crashes, it exits with 101 instead of Go's 2 and prints Rust's message.
+
 On Windows, keep the output folder's full path to 80 characters or fewer. Microsoft's linker can't open files whose paths are 260 characters or longer.
 
 You can transpile into the same folder again. If you have changed a file there or added your own, go2rust stops and names it, unless you pass `-force`.

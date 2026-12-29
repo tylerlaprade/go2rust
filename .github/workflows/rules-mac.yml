@@ -10,6 +10,7 @@ on:
       - "rules/**"
       - "facts/**"
       - "order/**"
+      - "plain/**"
       - "rt/**"
       - "tools/rules_*.sh"
       - "tools/choices.py"

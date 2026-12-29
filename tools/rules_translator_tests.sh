@@ -6,6 +6,7 @@ builds=(
     TestAMovedOutputBuildsAlone
     TestCargoTestDoesWhatGoTestDoes
     TestFoldersNamedAlike
+    TestPlainProgramsDoWhatGoDoes
     TestProjectsCanShareATargetFolder
 )
 pattern="^($(IFS='|'; echo "${builds[*]}"))\$"
@@ -17,7 +18,7 @@ fi
 
 case "${1:-}" in
     builds) go test -timeout 20m -run "$pattern" ./cmd/go2rust ;;
-    rest) go test -timeout 20m -skip "$pattern" ./cmd/go2rust ./rules ./facts ./order ;;
+    rest) go test -timeout 20m -skip "$pattern" ./cmd/go2rust ./rules ./facts ./order ./plain ;;
     *)
         echo "usage: tools/rules_translator_tests.sh builds|rest" >&2
         exit 2
