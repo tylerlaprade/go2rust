@@ -36,6 +36,7 @@ extern "C" {
     fn GC_get_total_bytes() -> usize;
     fn GC_get_gc_no() -> usize;
     fn GC_base(p: *mut c_void) -> *mut c_void;
+    fn GC_size(p: *const c_void) -> usize;
     fn GC_register_finalizer(obj: *mut c_void, f: Option<extern "C" fn(*mut c_void, *mut c_void)>, cd: *mut c_void, ofn: *mut c_void, ocd: *mut *mut c_void);
     fn GC_set_finalize_on_demand(on: i32);
     fn GC_set_finalizer_notifier(f: extern "C" fn());
@@ -591,6 +592,14 @@ static NEXT_CLEANUP: AtomicU64 = AtomicU64::new(1);
 
 fn has_cleanups(key: usize) -> bool {
     CLEANUPS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|m| m.contains_key(&key))
+}
+
+/// The address and size of the block that holds `p`, or None for an
+/// address off the collector's heap. The size is the object's with a
+/// byte more, rounded up to a multiple of 16.
+pub fn block_of(p: *mut u8) -> Option<(usize, usize)> {
+    let base = unsafe { GC_base(p as *mut c_void) };
+    (!base.is_null()).then(|| (base as usize, unsafe { GC_size(base) }))
 }
 
 /// Adds a cleanup to the object that holds `p`, which may point anywhere
