@@ -125,15 +125,18 @@ func (e *Emitter) fieldPositions(base ast.Expr, indexes []int) []token.Pos {
 }
 
 func (e *Emitter) readAt(place ast.Expr, root, path string, t types.Type) string {
-	return placedAcross(e.accessPositions(place), e.readPlace(root, path, t))
+	return placedAcross(e.accessPositions(place), e.readPlace(root, path, t)+e.mapMark(place))
 }
 
 func (e *Emitter) writeAt(place ast.Expr, root, path, value string) string {
-	mark := ""
-	if _, inMap := e.mapIndex(place); inMap {
-		mark = MapMark
+	return placedAcross(e.accessPositions(place), e.writePlace(root, path, value)+e.mapMark(place))
+}
+
+func (e *Emitter) mapMark(place ast.Expr) string {
+	if _, ok := e.mapIndex(place); ok {
+		return MapMark
 	}
-	return placedAcross(e.accessPositions(place), e.writePlace(root, path, value)+mark)
+	return ""
 }
 
 func (e *Emitter) addrAt(place ast.Expr, root, path string) string {
