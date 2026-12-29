@@ -129,7 +129,7 @@ pub struct Field {
     /// The path of the package an unexported field's name belongs to;
     /// empty for an exported one.
     pub pkg: &'static str,
-    pub tag: &'static str,
+    pub tag: &'static [u8],
 }
 
 /// A Go type at run time: what an interface value carries, and what
