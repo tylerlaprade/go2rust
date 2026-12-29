@@ -168,7 +168,7 @@ func TestAMovedOutputBuildsAlone(t *testing.T) {
 	}
 
 	older := t.TempDir()
-	for name, text := range map[string]string{"VERSION": "go1.24.0\n", "src/sync/waitgroup.go": "package sync\n\ntype WaitGroup struct{}\n"} {
+	for name, text := range map[string]string{"VERSION": "go1.24.0\n", "src/runtime/extern.go": "package runtime\n"} {
 		if err := writeBelow(older, name, []byte(text)); err != nil {
 			t.Fatal(err)
 		}
