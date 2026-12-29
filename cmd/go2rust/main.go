@@ -699,7 +699,7 @@ func writeRust(dir, crateName, rootFile string, files map[string]string, lines m
 		}
 		if formatter.path != "" {
 			if err := formatEachFileOnce(formatter.path, work, rootFile, written); err != nil {
-				fmt.Fprintf(os.Stderr, "go2rust: rustfmt in %s: %v\n", dir, err)
+				fmt.Fprintf(os.Stderr, "go2rust: rustfmt could not format %s: %v\n", dir, err)
 				complete = false
 			}
 		}
