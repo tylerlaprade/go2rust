@@ -430,7 +430,7 @@ func TestACrateIsReusedOnlyForTheTargetsItWasWrittenFrom(t *testing.T) {
 
 func TestACrateKeyFollowsEveryInput(t *testing.T) {
 	translating := func() *translator {
-		return &translator{target: "linux/amd64", rt: "/rt", cache: "/cache", adapters: map[string]runtimeAdapter{"a": {file: "/rt/adapters/a.rs"}}, settings: translationSettings("translator", formatterProgram{version: "formatter"})}
+		return &translator{target: "linux/amd64", rt: "/rt", cache: "/cache", adapters: map[string]runtimeFile{"a": {file: "/rt/adapters/a.rs"}}, settings: translationSettings("translator", formatterProgram{version: "formatter"})}
 	}
 	base := translating().crateKey("p", "read")
 	for input, change := range map[string]func(tr *translator) string{
@@ -451,7 +451,7 @@ func TestACrateKeyFollowsEveryInput(t *testing.T) {
 			return tr.crateKey("p", "read")
 		},
 		"the runtime's adapters": func(tr *translator) string {
-			tr.adapters["b"] = runtimeAdapter{file: "/rt/adapters/b.rs"}
+			tr.adapters["b"] = runtimeFile{file: "/rt/adapters/b.rs"}
 			return tr.crateKey("p", "read")
 		},
 		"what the translation reads": func(tr *translator) string { return tr.crateKey("p", "read otherwise") },
@@ -528,11 +528,11 @@ func TestAPackageKeyFollowsItsFilesImportsAndPushedFunctions(t *testing.T) {
 }
 
 func TestAdapterDependenciesFollowItsRust(t *testing.T) {
-	tr := &translator{cache: t.TempDir(), adapters: map[string]runtimeAdapter{}}
+	tr := &translator{cache: t.TempDir(), adapters: map[string]runtimeFile{}}
 	file := filepath.Join(tr.cache, "adapter.rs")
-	tr.adapters["a"] = runtimeAdapter{file: file, text: "use go_b as b;"}
+	tr.adapters["a"] = runtimeFile{file: file, text: "use go_b as b;"}
 	first := tr.crateKey("a", "read")
-	tr.adapters["a"] = runtimeAdapter{file: file, text: "use go_c as c;"}
+	tr.adapters["a"] = runtimeFile{file: file, text: "use go_c as c;"}
 	if first == tr.crateKey("a", "read") {
 		t.Fatal("the adapter changed imports but the manifest stayed current")
 	}

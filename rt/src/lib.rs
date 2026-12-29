@@ -15,6 +15,8 @@ mod this_thread;
 pub mod abi;
 mod bubble;
 pub mod chan;
+#[allow(non_snake_case)]
+pub mod fmt;
 pub mod func;
 pub mod gc;
 pub mod go;

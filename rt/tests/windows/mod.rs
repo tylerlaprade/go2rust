@@ -73,6 +73,12 @@ pub fn child() {
         assert_eq!(gort::native::runtime::NumCPU(), usable.count_ones() as isize);
         std::process::exit(0);
     }
+    if arg.as_deref() == Some("console") {
+        gort::sched::run_main(|| {
+            print_to_a_console();
+            std::process::exit(0);
+        });
+    }
     if arg.as_deref() == Some("io-deadline") {
         use gort::native::internal_poll::*;
         use std::os::windows::fs::OpenOptionsExt;
@@ -404,6 +410,41 @@ pub fn a_debugger_sees_faults_and_lets_them_be_recovered() {
     }
     assert_eq!(child.wait().unwrap().code(), Some(0));
     assert!(faults > 3000, "the debugger saw {faults} faults");
+}
+
+fn print_to_a_console() {
+    use gort::{args, fmt, GoString};
+    use windows_sys::Win32::System::Console::*;
+    const CODE_PAGE_WITHOUT_UTF_8: u32 = 437;
+    let screen = unsafe {
+        FreeConsole();
+        assert_ne!(AllocConsole(), 0, "{}", std::io::Error::last_os_error());
+        assert_ne!(SetConsoleOutputCP(CODE_PAGE_WITHOUT_UTF_8), 0, "{}", std::io::Error::last_os_error());
+        let screen = std::fs::File::options().read(true).write(true).open("CONOUT$").unwrap();
+        assert_ne!(SetStdHandle(STD_OUTPUT_HANDLE, screen.as_raw_handle()), 0, "{}", std::io::Error::last_os_error());
+        screen
+    };
+    let row_above_the_cursor = |rows: i16| unsafe {
+        let mut at: CONSOLE_SCREEN_BUFFER_INFO = std::mem::zeroed();
+        assert_ne!(GetConsoleScreenBufferInfo(screen.as_raw_handle(), &mut at), 0);
+        let mut row = vec![0; at.dwSize.X as usize];
+        let mut read = 0;
+        let start = COORD { X: 0, Y: at.dwCursorPosition.Y - rows };
+        assert_ne!(ReadConsoleOutputCharacterW(screen.as_raw_handle(), row.as_mut_ptr(), row.len() as u32, start, &mut read), 0);
+        String::from_utf16(&row[..read as usize]).unwrap().trim_end().to_string()
+    };
+    let more_than_one_write: String = (0..10000).map(|n| format!("{n}\n")).collect();
+    fmt::Print(args![GoString::from_bytes(more_than_one_write.as_bytes())]);
+    fmt::Print(args![GoString::from_bytes(b"caf\xc3")]);
+    assert_eq!(row_above_the_cursor(0), "caf");
+    fmt::Print(args![GoString::from_bytes(b"\xa9")]);
+    assert_eq!(row_above_the_cursor(0), "caf\u{e9}");
+    assert_eq!(row_above_the_cursor(1), "9999");
+    assert_eq!(row_above_the_cursor(2), "9998");
+}
+
+pub fn a_console_shows_whole_characters() {
+    check_child("console", 0, "");
 }
 
 pub fn first_io_deadline() {

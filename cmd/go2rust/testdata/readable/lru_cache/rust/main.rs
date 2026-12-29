@@ -15,8 +15,8 @@
 )]
 
 use go_cmp as cmp;
-use go_fmt as fmt;
 use go_slices as slices;
+use gort::fmt;
 use gort::prelude::*;
 
 mod main_go;
@@ -51,7 +51,6 @@ pub fn init() {
     DONE.call_once(|| {
         go_internal_runtime_maps::init();
         go_cmp::init();
-        go_fmt::init();
         go_slices::init();
     });
 }

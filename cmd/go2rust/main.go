@@ -131,10 +131,19 @@ func translatePlanned(translators []*translator, outDir string) error {
 	for i, t := range translators {
 		targets[i] = t.target
 	}
-	return forEach(targets, func(i int, target string) error {
-		translators[i].current = current
-		return translators[i].program(outDir)
-	})
+	for {
+		err := forEach(targets, func(i int, target string) error {
+			translators[i].current = current
+			return translators[i].program(outDir)
+		})
+		needFmt := neededElsewhere(translators)
+		if err != nil || len(needFmt) == 0 {
+			return err
+		}
+		for i, t := range translators {
+			translators[i] = t.again(needFmt)
+		}
+	}
 }
 
 func planForTargets(srcDir, rtDir, cacheDir string, targets []string) ([]*translator, formatterProgram, error) {
@@ -167,7 +176,11 @@ func planCrates(srcDir, rtDir, cacheDir string, tree *outputTree, targets []stri
 	if tree != nil {
 		patterns = tree.module.patterns()
 	}
-	adapters, err := runtimeAdapters(rtDir)
+	adapters, err := runtimeFiles(rtDir, "adapters")
+	if err != nil {
+		return nil, formatter, err
+	}
+	hooks, err := runtimeFiles(rtDir, "hooks")
 	if err != nil {
 		return nil, formatter, err
 	}
@@ -203,13 +216,13 @@ func planCrates(srcDir, rtDir, cacheDir string, tree *outputTree, targets []stri
 	listed := &listing{fset: token.NewFileSet()}
 	translators := make([]*translator, len(targets))
 	err = forEach(targets, func(i int, target string) error {
-		translators[i] = &translator{target: target, tree: tree, patterns: patterns, rt: rtDir, cache: cacheFor(cacheDir, targets, build), build: build, done: map[string]string{}, crates: map[string]*crate{}, adapters: adapters, settings: settings, srcDir: srcDir, extra: extra[i], inlineBudget: inlineBudget}
+		translators[i] = &translator{target: target, tree: tree, patterns: patterns, rt: rtDir, cache: cacheFor(cacheDir, targets, build), build: build, done: map[string]string{}, crates: map[string]*crate{}, adapters: adapters, hooks: hooks, settings: settings, srcDir: srcDir, extra: extra[i], inlineBudget: inlineBudget}
 		return translators[i].plan(graphs[i], listed)
 	})
 	return translators, formatter, err
 }
 
-func somethingToBuild(graphs [][]*packages.Package, adapters map[string]runtimeAdapter) error {
+func somethingToBuild(graphs [][]*packages.Package, adapters map[string]runtimeFile) error {
 	path := ""
 	for _, p := range slices.Concat(graphs...) {
 		if _, ok := adapters[p.PkgPath]; ok {
@@ -232,8 +245,13 @@ func (t *translator) load() error {
 	if err != nil {
 		return err
 	}
-	t.read = t.crateKeys(slices.Concat(pkgs, t.shared), t.pushed, t.parsedSource)
 	if t.tree != nil {
+		t.printing.decide(slices.Concat(pkgs, t.shared))
+	}
+	t.read = t.crateKeys(slices.Concat(pkgs, t.shared), t.pushed, t.parsedSource)
+	if t.tree == nil {
+		t.printing.decide(slices.Concat(pkgs, t.shared))
+	} else {
 		if t.empty, err = trim(slices.Concat(pkgs, t.shared), t.keptAt); err != nil {
 			return err
 		}
@@ -315,13 +333,13 @@ func (t *translator) program(outDir string) error {
 	return nil
 }
 
-type runtimeAdapter struct {
+type runtimeFile struct {
 	file, text string
 }
 
-func runtimeAdapters(rtDir string) (map[string]runtimeAdapter, error) {
-	root := filepath.Join(rtDir, "adapters")
-	adapters := map[string]runtimeAdapter{}
+func runtimeFiles(rtDir, folder string) (map[string]runtimeFile, error) {
+	root := filepath.Join(rtDir, folder)
+	files := map[string]runtimeFile{}
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) && path == root {
@@ -340,10 +358,10 @@ func runtimeAdapters(rtDir string) (map[string]runtimeAdapter, error) {
 		if err != nil {
 			return err
 		}
-		adapters[filepath.ToSlash(strings.TrimSuffix(rel, ".rs"))] = runtimeAdapter{file: path, text: string(text)}
+		files[filepath.ToSlash(strings.TrimSuffix(rel, ".rs"))] = runtimeFile{file: path, text: string(text)}
 		return nil
 	})
-	return adapters, err
+	return files, err
 }
 
 func sortedPaths[V any](byPath map[string]V) []string {
@@ -366,7 +384,9 @@ type translator struct {
 	// pushed are functions packages implement for others (see
 	// pushedLinknames).
 	pushed         map[string]string
-	adapters       map[string]runtimeAdapter
+	adapters       map[string]runtimeFile
+	hooks          map[string]runtimeFile
+	printing       printing
 	runtimeSources []*packages.Package
 	translated     map[string]bool
 	excluded       map[string]bool
@@ -631,8 +651,14 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	if a, ok := t.adapters[p.PkgPath]; ok {
 		adapter = t.rel(dir, a.file)
 	}
+	hook := ""
+	for _, name := range p.Types.Scope().Names() {
+		if h, ok := t.hooks[p.PkgPath+"/"+name]; ok {
+			hook = t.rel(dir, h.file)
+		}
+	}
 	shapes, shapesOf, shapeCrates := t.shapes(p.Types)
-	root := e.CrateRoot(mods, c.filePaths, tables, initOrder(p), inits, startPackages, adapter, shapes, shapesOf)
+	root := e.CrateRoot(mods, c.filePaths, tables, initOrder(p), inits, startPackages, adapter, hook, shapes, shapesOf)
 	c.literalDepth = literalDepth(p.TypesInfo, p.Syntax)
 	if isMain {
 		godebug, err := t.godebugOf(p)
