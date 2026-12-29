@@ -4,6 +4,7 @@ cd "$(dirname "$0")/.."
 
 builds=(
     TestAMovedOutputBuildsAlone
+    TestAnEditedProgramGetsBackWhatWasLeftOut
     TestCargoTestDoesWhatGoTestDoes
     TestTheSmallestRuntimeHasNothingUnused
     TestFoldersNamedAlike

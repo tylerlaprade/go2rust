@@ -38,6 +38,16 @@ The output needs nothing else from go2rust, so you can move it to another folder
 
 A small program needs none of that. When it is one package that keeps to numbers, text, fixed arrays, structs, and lists and maps that it only reads or keeps in one variable, whose functions never call themselves and whose every print ends its line, you get `src/main.rs` and a short `Cargo.toml`, and nothing but Rust's own library. Such a program ends as Rust programs do: when it crashes, it exits with 101 instead of Go's 2 and prints Rust's message.
 
+You can edit your Rust and still get back a part of Go's library that was left out, if you have the Go source:
+
+1. Add a file such as `keep.go` to the Go package whose Rust needs the part, and use it there: `var _ = strings.Fields`.
+2. Translate into another folder with the same options and the same versions of go2rust and Go, and copy that folder's `vendor/go` over your own. Your other files stay as they are.
+3. If your package's `Cargo.toml` doesn't list the crate that part is in, such as `go_bufio`, copy the three lines that name it too: its line under `[dependencies]` in `Cargo.toml`, and its `use` line and its call of `init()` in `main.rs` or `lib.rs`. Put each where the other folder has it.
+
+Keep `keep.go`, and add to it the next time. A translation without it leaves the part out again.
+
+These steps don't work for a small program, which has no `vendor/`. To use Go's library in one, use it in the Go source and translate again.
+
 On Windows, keep the output folder's full path to 80 characters or fewer. Microsoft's linker can't open files whose paths are 260 characters or longer.
 
 You can transpile into the same folder again. If you have changed a file there or added your own, go2rust stops and names it, unless you pass `-force`.
