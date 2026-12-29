@@ -115,7 +115,7 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 		}
 		v := vals[0]
 		for _, w := range vals[1:] {
-			v = fmt.Sprintf("go_%s(%s, %s)", name, v, w)
+			v = fmt.Sprintf("go_%s(%s, %s)", name, bare(v), bare(w))
 		}
 		return v
 	case "complex":
@@ -207,7 +207,7 @@ func (e *Emitter) makeBuiltin(x *ast.CallExpr, t types.Type) string {
 		if i >= len(x.Args) {
 			return ""
 		}
-		return e.asInt(e.expr(x.Args[i]), x.Args[i])
+		return bare(e.asInt(e.expr(x.Args[i]), x.Args[i]))
 	}
 	// The value's type is written out: nothing around a make tells Rust
 	// what it makes.
@@ -222,7 +222,7 @@ func (e *Emitter) makeBuiltin(x *ast.CallExpr, t types.Type) string {
 		v = fmt.Sprintf("gort::Slice::<%s>::make(%s, %s)", e.rustType(u.Elem()), n(1), n(2))
 	case *types.Map:
 		v = fmt.Sprintf("gort::Map::<%s, %s>::new()", e.rustType(u.Key()), e.rustType(u.Elem()))
-		if hint := n(1); hint != "" && !isSimple(hint) {
+		if hint := n(1); hint != "" && !isSimple(hint) && e.facts.Types.Types[x.Args[1]].Value == nil {
 			// The size hint is evaluated, and a map grows as it needs.
 			v = fmt.Sprintf("{ let _ = %s; %s }", hint, v)
 		}
