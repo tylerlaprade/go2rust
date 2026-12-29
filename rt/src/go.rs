@@ -2039,11 +2039,20 @@ macro_rules! go_newtype {
                 &mut self.0
             }
         }
-        impl<$($tp),*> $crate::place::Named for $name<$($tp),*> {
+        impl<$($tp: $crate::go::GoValue),*> $crate::place::Named for $name<$($tp),*> {
             type Elements = $u;
             #[inline(always)]
             fn elements(&self) -> $u {
-                self.0
+                self.0.clone()
+            }
+        }
+        impl<$($tp),*> $crate::place::NamedVariable for $name<$($tp),*> {
+            type Elements = $crate::Ptr<$u>;
+            #[inline(always)]
+            fn elements_in(variable_: $crate::Ptr<Self>) -> $crate::Ptr<$u> {
+                // SAFETY: a named type is a repr(transparent) struct of its
+                // underlying type.
+                $crate::Ptr::from_raw($crate::place::Place::base(variable_).raw() as *mut $u)
             }
         }
     };

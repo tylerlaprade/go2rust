@@ -189,6 +189,7 @@ mod tests {
     use super::mem::{Ptr, Zero};
     use super::place::Place;
     use super::slice::{GoArray, GoSeq, Slice};
+    use crate::place::NamedVariable;
     use crate::{addr, get, set};
     use std::{cell::Cell, panic, thread};
 
@@ -200,8 +201,16 @@ mod tests {
     }
 
     #[derive(Clone, Copy)]
-    #[repr(C)]
+    #[repr(transparent)]
     struct Grid([[u64; 2]; 2]);
+
+    impl NamedVariable for Grid {
+        type Elements = Ptr<[[u64; 2]; 2]>;
+
+        fn elements_in(variable: Ptr<Self>) -> Self::Elements {
+            Ptr::from_raw(variable.base().raw().cast())
+        }
+    }
 
     #[derive(Clone, Copy)]
     #[repr(C)]

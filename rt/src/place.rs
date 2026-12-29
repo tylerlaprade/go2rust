@@ -1,4 +1,4 @@
-use crate::go::{GoType, GoUnder};
+use crate::go::GoType;
 use crate::iface::GoHash;
 use crate::map::Map;
 use crate::mem::{Global, Ptr, Zero};
@@ -349,21 +349,33 @@ pub trait Named {
     fn elements(&self) -> Self::Elements;
 }
 
-impl<N: Named + GoUnder> Named for Ptr<N> {
-    type Elements = Ptr<N::Under>;
+/// What a variable of a named type, or of a pointer to one, has elements in.
+pub trait NamedVariable: Sized {
+    type Elements;
+    fn elements_in(variable: Ptr<Self>) -> Self::Elements;
+}
+
+impl<N: NamedVariable> NamedVariable for Ptr<N> {
+    type Elements = N::Elements;
     #[inline(always)]
-    fn elements(&self) -> Ptr<N::Under> {
-        // SAFETY: a named type is a repr(transparent) struct of its
-        // underlying type.
-        Ptr::from_raw(self.base().raw() as *mut N::Under)
+    fn elements_in(variable: Ptr<Self>) -> N::Elements {
+        N::elements_in(variable.load())
     }
 }
 
-impl<N: Named + GoUnder + Zero + Send + Sync + 'static> Named for Global<N> {
-    type Elements = Ptr<N::Under>;
+impl<N: NamedVariable> Named for Ptr<N> {
+    type Elements = N::Elements;
     #[inline(always)]
-    fn elements(&self) -> Ptr<N::Under> {
-        (**self).elements()
+    fn elements(&self) -> N::Elements {
+        N::elements_in(*self)
+    }
+}
+
+impl<N: NamedVariable + Zero + Send + Sync + 'static> Named for Global<N> {
+    type Elements = N::Elements;
+    #[inline(always)]
+    fn elements(&self) -> N::Elements {
+        N::elements_in(**self)
     }
 }
 
