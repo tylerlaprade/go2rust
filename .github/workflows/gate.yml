@@ -1,4 +1,5 @@
 name: Gate
+run-name: Gate ${{ inputs.commit || github.sha }}
 
 on:
   push:
@@ -6,80 +7,121 @@ on:
   pull_request:
     branches: [master]
   workflow_dispatch:
+    inputs:
+      commit:
+        description: Full commit ID to check against master
+        type: string
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || (github.event_name == 'push' && github.sha) || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 env:
-  BEFORE: ${{ github.event.before || github.event.pull_request.base.sha }}
+  COMMIT: ${{ inputs.commit || github.sha }}
 
 jobs:
-  everyday-programs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      judge: ${{ steps.plan.outputs.judge }}
+      before: ${{ steps.plan.outputs.before }}
+      scope: ${{ steps.plan.outputs.scope }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.event.before || (github.ref == 'refs/heads/master' && github.sha) || 'master' }}
+          persist-credentials: false
+          sparse-checkout: tools/gate
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - id: plan
+        run: |
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          git fetch -q --no-tags --unshallow --filter=blob:none origin "$COMMIT"
+          before=$(git merge-base HEAD "$COMMIT")
+          scope=$(go run ./tools/gate -scope -commit "$COMMIT" -against "$before")
+          echo "judge=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "before=$before" >> "$GITHUB_OUTPUT"
+          echo "scope=$scope" >> "$GITHUB_OUTPUT"
+          echo "Checking $COMMIT against $before ($scope)" >> "$GITHUB_STEP_SUMMARY"
+
+  check:
+    needs: plan
+    if: needs.plan.outputs.scope != 'docs'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
+      max-parallel: 8
       matrix:
-        part: [0, 1, 2, 3, 4, 5, 6, 7]
+        part: ${{ fromJSON(needs.plan.outputs.scope == 'judge' && '["history0","history1","history2","history3","history4","history5"]' || '["0","1","2","3","4","5","6","7","8","9","10","11","fixtures0","fixtures1"]') }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
-      - uses: ./.github/actions/rules-setup
-        id: setup
-      - name: Everyday programs stay right and gain nothing
-        shell: bash
+          ref: ${{ needs.plan.outputs.judge }}
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Check the landing
+        env:
+          PART: ${{ matrix.part }}
+          BEFORE: ${{ needs.plan.outputs.before }}
         run: |
-          before=${BEFORE:-$(git merge-base HEAD origin/master)}
-          mkdir "$RUNNER_TEMP/judge"
-          git archive "$before" | tar -x -C "$RUNNER_TEMP/judge"
-          if [[ -d "$RUNNER_TEMP/judge/tools/gate" ]]; then
-            cd "$RUNNER_TEMP/judge"
-          fi
-          go run ./tools/gate -repo "$GITHUB_WORKSPACE" -commit "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" -against "$before" -shard ${{ matrix.part }}/8 | tee -a "$GITHUB_STEP_SUMMARY"
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -yq libgc-dev pkg-config
+          rustup update stable --no-self-update
+          rustup component add rustfmt
+          git fetch -q --no-tags origin "$COMMIT"
+          gate=(go run ./tools/gate -commit "$COMMIT" -against "$BEFORE")
+          case "$PART" in
+            history*)
+              git fetch -q --no-tags --unshallow origin master
+              mkdir "$RUNNER_TEMP/proposed"
+              git archive "$COMMIT" | tar -xf - -C "$RUNNER_TEMP/proposed"
+              awk -v n="${PART#history}" '(NR-1)%6==n' tools/gate/verdicts.tsv > part.tsv
+              cd "$RUNNER_TEMP/proposed"
+              if [[ "$PART" == history0 ]]; then go test ./tools/gate ./tools/program-size; fi
+              go run ./tools/gate -repo "$GITHUB_WORKSPACE" -verdicts part.tsv | tee -a "$GITHUB_STEP_SUMMARY"
+              ;;
+            fixtures*)
+              "${gate[@]}" -fixtures -shard "$((16#${COMMIT:0:6} % 40 + 40 * ${PART#fixtures}))/80" | tee -a "$GITHUB_STEP_SUMMARY"
+              ;;
+            *) "${gate[@]}" -shard "$PART/12" | tee -a "$GITHUB_STEP_SUMMARY" ;;
+          esac
 
-  some-fixtures:
+  gate:
+    needs: [plan, check]
+    if: always()
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
+    permissions:
+      statuses: write
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: ./.github/actions/rules-setup
-        id: setup
-      - name: Fixtures that are right without a library stay without one
-        shell: bash
+      - name: Report the result on the commit examined
+        env:
+          GH_TOKEN: ${{ github.token }}
+          POST: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.commit != '' }}
+          PLAN: ${{ needs.plan.result }}
+          SCOPE: ${{ needs.plan.outputs.scope }}
+          RESULT: ${{ needs.check.result }}
         run: |
-          before=${BEFORE:-$(git merge-base HEAD origin/master)}
-          commit=$(git rev-parse HEAD)
-          mkdir "$RUNNER_TEMP/judge"
-          git archive "$before" | tar -x -C "$RUNNER_TEMP/judge"
-          if [[ -d "$RUNNER_TEMP/judge/tools/gate" ]]; then
-            cd "$RUNNER_TEMP/judge"
+          state=failure
+          if [[ "$PLAN" == success ]]; then
+            case "$SCOPE/$RESULT" in
+              docs/skipped|code/success|judge/success) state=success ;;
+            esac
           fi
-          go run ./tools/gate -repo "$GITHUB_WORKSPACE" -commit "$commit" -against "$before" -fixtures -shard $((16#${commit:0:6} % 40))/40 | tee -a "$GITHUB_STEP_SUMMARY"
-
-  known-commits:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: ./.github/actions/rules-setup
-        id: setup
-      - name: The gate's own tests
-        run: go test ./tools/gate ./tools/program-size
-      - name: A changed gate still refuses and accepts the commits it must
-        shell: bash
-        run: |
-          before=${BEFORE:-$(git merge-base HEAD origin/master)}
-          if git diff --quiet "$before" HEAD -- tools/gate .github/workflows/gate.yml ':!tools/gate/programs'; then
-            echo "The gate is as it was."
-          else
-            go run ./tools/gate -verdicts tools/gate/verdicts.tsv | tee -a "$GITHUB_STEP_SUMMARY"
+          if [[ "$POST" == true && "$COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/statuses/$COMMIT" -f context=gate -f state="$state" \
+              -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           fi
+          [[ "$state" == success ]]
