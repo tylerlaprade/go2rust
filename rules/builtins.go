@@ -81,7 +81,7 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 		return fmt.Sprintf("gort::slice::copy(&%s, &%s)", recvU(0), src)
 	case "delete":
 		mt := core(e.typeOf(x.Args[0])).(*types.Map)
-		return fmt.Sprintf("%s.delete(&%s)", recvU(0), e.convert(x.Args[1], mt.Key()))
+		return fmt.Sprintf("%s.delete(&%s)", recvU(0), e.convert(x.Args[1], mt.Key())) + MapMark
 	case "clear":
 		return recvU(0) + ".clear()"
 	case "close":
