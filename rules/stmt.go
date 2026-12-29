@@ -636,7 +636,7 @@ func (e *Emitter) returnStmt(s *ast.ReturnStmt) string {
 	case value == "":
 		return pre + "return;\n"
 	case e.endsFunction(s):
-		return pre + value + "\n"
+		return pre + blockFirst(value) + "\n"
 	}
 	return pre + "return " + value + ";\n"
 }

@@ -761,6 +761,8 @@ func (e *Emitter) matchStmt(s *ast.SwitchStmt, arms map[*ast.CaseClause]string) 
 						value = "return"
 					case !e.endsFunction(r):
 						value = "return " + value
+					default:
+						value = blockFirst(value)
 					}
 					fmt.Fprintf(&b, "%s%s%s => %s,\n%s", commentMark(r.Pos()), posMark(r.Pos()), pattern, value, trailingMark(r.Pos(), r.End()))
 					return
