@@ -103,6 +103,17 @@ class Fixtures(unittest.TestCase):
         self.assertIn('shards: "[0]"', text)
         self.assertIn("selfhost: true", text)
 
+    def test_scheduled_runs_retry_when_github_has_no_mac(self) -> None:
+        text = (WORKFLOWS / "retry-mac-fixtures.yml").read_text(encoding="utf-8")
+        self.assertIn("workflows: [Mac fixtures, Translator daily]\n", text)
+        for file, name in (
+            ("mac-fixtures.yml", "Mac fixtures"),
+            ("rules-daily.yml", "Translator daily"),
+        ):
+            with self.subTest(file):
+                named = (WORKFLOWS / file).read_text(encoding="utf-8")
+                self.assertTrue(named.startswith(f"name: {name}\n"))
+
     def test_every_fixture_a_workflow_names_is_there(self) -> None:
         named = {}
         for workflow in WORKFLOWS.glob("*.yml"):

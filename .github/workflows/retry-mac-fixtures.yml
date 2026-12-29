@@ -2,7 +2,7 @@ name: Retry Mac fixtures
 
 on:
   workflow_run:
-    workflows: [Mac fixtures]
+    workflows: [Mac fixtures, Translator daily]
     branches: [master]
     types: [completed]
 
