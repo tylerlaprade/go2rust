@@ -1061,17 +1061,17 @@ fn profile_stacks_share_the_record() {
     use gort::{get, place::Place, set, Ptr};
 
     let record = Ptr::<StackRecord>::new_zero();
-    let empty = StackRecord::Stack(record);
+    let empty = record.Stack();
     assert_eq!((empty.len(), empty.cap()), (0, 32));
     set!(record.Stack0[0] = gort::Uintptr(11));
-    let stack = StackRecord::Stack(record);
+    let stack = record.Stack();
     assert_eq!((stack.len(), stack.cap()), (1, 32));
     stack.set(0, gort::Uintptr(22));
     assert_eq!(get!(record.Stack0[0]).0, 22);
 
     let profile = Ptr::<MemProfileRecord>::new_zero();
     set!(profile.Stack0 = [gort::Uintptr(7); 32]);
-    let full = MemProfileRecord::Stack(profile);
+    let full = profile.Stack();
     assert_eq!((full.len(), full.cap()), (32, 32));
     set!(profile.Stack0[31] = gort::Uintptr(42));
     assert_eq!(full.get(31).0, 42);
@@ -1686,7 +1686,7 @@ mod self_referring_generic {
     impl<K: GoType + Zero> GoType for Node<K> {
         fn go_type() -> &'static gort::Type {
             fn field(name: &'static str, typ: fn() -> &'static gort::Type) -> gort::iface::Field {
-                gort::iface::Field { name, typ, offset: 0, embedded: false, pkg: "main", tag: "" }
+                gort::iface::Field { name, typ, offset: 0, embedded: false, pkg: "main", tag: b"" }
             }
             let name = || format!("main.node[{}]", K::go_type().name);
             let fields = gort::Parts::Struct(|| vec![field("key", K::go_type), field("next", <Ptr<Node<K>> as GoType>::go_type), field("pair", <Ptr<[Node<K>; 2]> as GoType>::go_type)]);
