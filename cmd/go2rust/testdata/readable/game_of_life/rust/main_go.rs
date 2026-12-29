@@ -65,17 +65,14 @@ impl Grid {
                 {
                     let mut dx: isize = -1;
                     while dx <= 1 {
-                        'body_1: {
-                            if dx == 0 && dy == 0 {
-                                break 'body_1; // the cell itself
-                            }
-                            if get!(
-                                g.0[go_rem(y + dy + height, height)][go_rem(x + dx + width, width)]
-                            )
+                        if dx == 0 && dy == 0 {
+                            dx += 1;
+                            continue; // the cell itself
+                        }
+                        if get!(g.0[go_rem(y + dy + height, height)][go_rem(x + dx + width, width)])
                             .0
-                            {
-                                count += 1;
-                            }
+                        {
+                            count += 1;
                         }
                         dx += 1;
                     }

@@ -129,13 +129,13 @@ pub fn tokenize(input: GoString) -> gort::Slice<Token> {
     let mut tokens: gort::Slice<Token> = nil();
     {
         let mut i: isize = 0;
-        'loop_1: while i < input.len() {
+        while i < input.len() {
             let start: isize = i;
             {
                 let c: u8 = get!(input[i]);
                 if c == b' ' {
                     i += 1;
-                    continue 'loop_1;
+                    continue;
                 } else if strings::IndexByte(GoString::lit("+-*/"), c) >= 0 {
                     i += 1;
                     tokens = tokens.append(&[Token {
