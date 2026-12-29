@@ -361,33 +361,71 @@ func (e *Emitter) frameID(n ast.Node) string {
 	return ""
 }
 
-// endsInReturn reports a function whose last statement is a return or a
-// call of panic, which never falls off its end, and has no goto.
+// endsInReturn reports a function whose Rust, too, can't reach its end. Go
+// accepts a function with results only when its last statement leaves it.
 func (e *Emitter) endsInReturn(fn *facts.Func) bool {
-	var body *ast.BlockStmt
-	switch n := fn.Node.(type) {
-	case *ast.FuncDecl:
-		body = n.Body
-	case *ast.FuncLit:
-		body = n.Body
-	}
 	// A goto's labels make the body a loop over its parts (3.10), which
 	// does not end where the Go does.
-	if body == nil || len(body.List) == 0 || fn.HasGoto {
+	if fn.HasGoto {
 		return false
 	}
-	switch last := body.List[len(body.List)-1].(type) {
-	case *ast.ReturnStmt:
+	switch n := fn.Node.(type) {
+	case *ast.FuncDecl:
+		return listLeaves(n.Body.List)
+	case *ast.FuncLit:
+		return listLeaves(n.Body.List)
+	}
+	return false
+}
+
+// leaves reports that Rust sees a statement leave the function where Go
+// does. A switch with a fallthrough becomes one if after another (3.7),
+// which Rust takes to end.
+func leaves(s ast.Stmt) bool {
+	switch s := s.(type) {
+	case *ast.ReturnStmt, *ast.ExprStmt:
 		return true
-	case *ast.ExprStmt:
-		if call, ok := unparen(last.X).(*ast.CallExpr); ok {
-			if id, ok := unparen(call.Fun).(*ast.Ident); ok {
-				_, builtin := e.facts.Types.ObjectOf(id).(*types.Builtin)
-				return builtin && id.Name == "panic"
-			}
+	case *ast.ForStmt:
+		return s.Cond == nil
+	case *ast.LabeledStmt:
+		return leaves(s.Stmt)
+	case *ast.BlockStmt:
+		return listLeaves(s.List)
+	case *ast.IfStmt:
+		return s.Else != nil && leaves(s.Body) && leaves(s.Else)
+	case *ast.SwitchStmt:
+		return clausesLeave(s.Body)
+	case *ast.TypeSwitchStmt:
+		return clausesLeave(s.Body)
+	case *ast.SelectStmt:
+		return clausesLeave(s.Body)
+	}
+	return false
+}
+
+func listLeaves(list []ast.Stmt) bool {
+	for i := len(list) - 1; i >= 0; i-- {
+		if _, empty := list[i].(*ast.EmptyStmt); !empty {
+			return leaves(list[i])
 		}
 	}
 	return false
+}
+
+func clausesLeave(body *ast.BlockStmt) bool {
+	for _, c := range body.List {
+		list := []ast.Stmt(nil)
+		switch c := c.(type) {
+		case *ast.CaseClause:
+			list = c.Body
+		case *ast.CommClause:
+			list = c.Body
+		}
+		if !listLeaves(list) {
+			return false
+		}
+	}
+	return true
 }
 
 // fallOffEnd ends a function that Go lets fall off its end only when it
@@ -395,7 +433,6 @@ func (e *Emitter) endsInReturn(fn *facts.Func) bool {
 // tail.
 func (e *Emitter) fallOffEnd(fn *facts.Func) string {
 	if fn.Sig.Results().Len() > 0 && e.endsInReturn(fn) {
-		// Its last statement returns or panics: Rust sees that too.
 		return ""
 	}
 	if fn.Sig.Results().Len() > 0 && fn.Results != nil {
