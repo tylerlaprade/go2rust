@@ -355,6 +355,7 @@ func (out *rustText) beside(place *commentPlace) {
 func (c *goComment) bodies() []string {
 	var bodies []string
 	for _, line := range c.lines {
+		line := &ast.Comment{Slash: line.Slash, Text: directionsShown(line.Text)}
 		if body, ok := strings.CutPrefix(line.Text, "//"); ok {
 			bodies = append(bodies, strings.TrimRight(body, " \t\r"))
 			continue
@@ -376,6 +377,20 @@ func (c *goComment) bodies() []string {
 		}
 	}
 	return bodies
+}
+
+// directionsShown writes the characters that turn text around as escapes:
+// Rust refuses them in a comment.
+func directionsShown(text string) string {
+	var b strings.Builder
+	for _, r := range text {
+		if r >= 0x202a && r <= 0x202e || r >= 0x2066 && r <= 0x2069 {
+			fmt.Fprintf(&b, `\u{%x}`, r)
+		} else {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }
 
 func sharedIndent(lines []string) string {
