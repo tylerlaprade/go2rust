@@ -85,6 +85,12 @@ macro_rules! set {
     ($root:tt $([$head:expr])* $(.$field:tt $([$index:expr])*)* *= $value:expr) => {
         $crate::update!($crate::addr!($root $([$head])* $(.$field $([$index])*)*), *=, $value)
     };
+    ($root:tt $([$head:expr])* $(.$field:tt $([$index:expr])*)* /= $value:expr) => {
+        $crate::update!($crate::addr!($root $([$head])* $(.$field $([$index])*)*), /=, $value)
+    };
+    ($root:tt $([$head:expr])* $(.$field:tt $([$index:expr])*)* %= $value:expr) => {
+        $crate::update!($crate::addr!($root $([$head])* $(.$field $([$index])*)*), %=, $value)
+    };
     ($root:tt $([$head:expr])* $(.$field:tt $([$index:expr])*)* &= $value:expr) => {
         $crate::update!($crate::addr!($root $([$head])* $(.$field $([$index])*)*), &=, $value)
     };
