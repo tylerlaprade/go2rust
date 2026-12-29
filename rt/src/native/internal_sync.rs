@@ -30,15 +30,15 @@ crate::go_metadata!(struct Mutex ("sync.Mutex", "internal/sync", std::mem::size_
     pointer Unlock() -> () = "Unlock()";
 );
 
-impl Mutex {
-    pub fn Lock(m: Ptr<Mutex>) {
-        super::sync::Mutex::Lock(m.cast())
+impl Ptr<Mutex> {
+    pub fn Lock(self) {
+        self.cast::<super::sync::Mutex>().Lock()
     }
-    pub fn TryLock(m: Ptr<Mutex>) -> bool {
-        super::sync::Mutex::TryLock(m.cast())
+    pub fn TryLock(self) -> bool {
+        self.cast::<super::sync::Mutex>().TryLock()
     }
-    pub fn Unlock(m: Ptr<Mutex>) {
-        super::sync::Mutex::Unlock(m.cast())
+    pub fn Unlock(self) {
+        self.cast::<super::sync::Mutex>().Unlock()
     }
 }
 
@@ -104,43 +104,43 @@ impl<K: GoType, V: GoType> GoType for HashTrieMap<K, V> {
 
 /// sync.Map's methods, which hold its lock: a sync.Map is its
 /// HashTrieMap after a field of no size.
-impl<K: GoType, V: GoType> HashTrieMap<K, V> {
-    pub fn Load(m: Ptr<Self>, k: K) -> (V, bool) {
-        let (v, ok) = super::sync::Map::Load(m.cast(), Iface::new(k));
+impl<K: GoType, V: GoType> Ptr<HashTrieMap<K, V>> {
+    pub fn Load(self, k: K) -> (V, bool) {
+        let (v, ok) = self.cast::<super::sync::Map>().Load(Iface::new(k));
         (if ok { V::from_arg(v) } else { V::zero() }, ok)
     }
-    pub fn LoadOrStore(m: Ptr<Self>, k: K, v: V) -> (V, bool) {
-        let (v, loaded) = super::sync::Map::LoadOrStore(m.cast(), Iface::new(k), Iface::new(v));
+    pub fn LoadOrStore(self, k: K, v: V) -> (V, bool) {
+        let (v, loaded) = self.cast::<super::sync::Map>().LoadOrStore(Iface::new(k), Iface::new(v));
         (V::from_arg(v), loaded)
     }
-    pub fn Store(m: Ptr<Self>, k: K, v: V) {
-        super::sync::Map::Store(m.cast(), Iface::new(k), Iface::new(v))
+    pub fn Store(self, k: K, v: V) {
+        self.cast::<super::sync::Map>().Store(Iface::new(k), Iface::new(v))
     }
-    pub fn Swap(m: Ptr<Self>, k: K, v: V) -> (V, bool) {
-        let (v, loaded) = super::sync::Map::Swap(m.cast(), Iface::new(k), Iface::new(v));
+    pub fn Swap(self, k: K, v: V) -> (V, bool) {
+        let (v, loaded) = self.cast::<super::sync::Map>().Swap(Iface::new(k), Iface::new(v));
         (if loaded { V::from_arg(v) } else { V::zero() }, loaded)
     }
-    pub fn CompareAndSwap(m: Ptr<Self>, k: K, old: V, new: V) -> bool {
-        super::sync::Map::CompareAndSwap(m.cast(), Iface::new(k), Iface::new(old), Iface::new(new))
+    pub fn CompareAndSwap(self, k: K, old: V, new: V) -> bool {
+        self.cast::<super::sync::Map>().CompareAndSwap(Iface::new(k), Iface::new(old), Iface::new(new))
     }
-    pub fn LoadAndDelete(m: Ptr<Self>, k: K) -> (V, bool) {
-        let (v, loaded) = super::sync::Map::LoadAndDelete(m.cast(), Iface::new(k));
+    pub fn LoadAndDelete(self, k: K) -> (V, bool) {
+        let (v, loaded) = self.cast::<super::sync::Map>().LoadAndDelete(Iface::new(k));
         (if loaded { V::from_arg(v) } else { V::zero() }, loaded)
     }
-    pub fn Delete(m: Ptr<Self>, k: K) {
-        super::sync::Map::Delete(m.cast(), Iface::new(k))
+    pub fn Delete(self, k: K) {
+        self.cast::<super::sync::Map>().Delete(Iface::new(k))
     }
-    pub fn CompareAndDelete(m: Ptr<Self>, k: K, old: V) -> bool {
-        super::sync::Map::CompareAndDelete(m.cast(), Iface::new(k), Iface::new(old))
+    pub fn CompareAndDelete(self, k: K, old: V) -> bool {
+        self.cast::<super::sync::Map>().CompareAndDelete(Iface::new(k), Iface::new(old))
     }
-    pub fn Range(m: Ptr<Self>, f: Func<dyn Fn(K, V) -> bool + Send + Sync>) {
-        super::sync::Map::Range(m.cast(), Func::from(move |k: Iface, v: Iface| f.get()(K::from_arg(k), V::from_arg(v))))
+    pub fn Range(self, f: Func<dyn Fn(K, V) -> bool + Send + Sync>) {
+        self.cast::<super::sync::Map>().Range(Func::from(move |k: Iface, v: Iface| f.get()(K::from_arg(k), V::from_arg(v))))
     }
-    pub fn All(m: Ptr<Self>) -> Func<dyn Fn(Func<dyn Fn(K, V) -> bool + Send + Sync>) + Send + Sync> {
-        Func::from(move |f| Self::Range(m, f))
+    pub fn All(self) -> Func<dyn Fn(Func<dyn Fn(K, V) -> bool + Send + Sync>) + Send + Sync> {
+        Func::from(move |f| Self::Range(self, f))
     }
-    pub fn Clear(m: Ptr<Self>) {
-        super::sync::Map::Clear(m.cast())
+    pub fn Clear(self) {
+        self.cast::<super::sync::Map>().Clear()
     }
 }
 

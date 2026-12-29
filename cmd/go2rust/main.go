@@ -557,6 +557,7 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	}
 	c.funcs = nameFuncs(symbolPrefix(symbols), p.Name, p.Syntax, p.TypesInfo)
 	tables := ""
+	var traits []string
 	for i, file := range p.Syntax {
 		goFile := p.CompiledGoFiles[i]
 		if isTestMain(p) {
@@ -564,7 +565,10 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 		}
 		name := moduleName(goFile)
 		mods = append(mods, name)
-		translated, fileTables := e.File(file)
+		translated, fileTables := e.File(file, name)
+		if !isCommand(p) {
+			traits = append(traits, e.MethodTraits(file, name)...)
+		}
 		tables += fileTables
 		if p.Name != "main" {
 			translated = withInlineMarks(translated, file, t.inlineBudget)
@@ -610,7 +614,7 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 		adapter = t.rel(dir, file)
 	}
 	shapes, shapesOf, shapeCrates := t.shapes(p.Types)
-	root := e.CrateRoot(mods, c.filePaths, tables, initOrder(p), inits, startPackages, adapter, shapes, shapesOf)
+	root := e.CrateRoot(mods, c.filePaths, tables, initOrder(p), inits, startPackages, adapter, shapes, shapesOf, traits)
 	c.literalDepth = literalDepth(p.TypesInfo, p.Syntax)
 	if isMain {
 		godebug, err := t.godebugOf(p)

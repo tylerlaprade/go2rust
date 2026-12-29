@@ -98,7 +98,8 @@ func ShapeCrate(t types.Type) (path, text string) {
 	}
 	e := shapeEmitter()
 	decl := e.shapeDecl(t)
-	return fmt.Sprintf("shape/%016x", h.Sum64()), crateHeader + e.prelude(decl) + "\n" + decl
+	uses := strings.Join(methodImports(methodPackages(e.facts.Types, e.pkg, []types.Type{t})), "")
+	return fmt.Sprintf("shape/%016x", h.Sum64()), crateHeader + e.prelude(decl) + uses + "\n" + decl
 }
 
 // promotion is a method of a shape and the way to it: each type on the

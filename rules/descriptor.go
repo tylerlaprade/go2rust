@@ -113,7 +113,7 @@ func (e *Emitter) goTypeImpls(n *types.Named) string {
 		m := set[i]
 		name := methodIdent(m, set)
 		if len(sel.Index()) == 1 {
-			name = memberIdent(m.Name())
+			name = methodSpelling(m)
 		}
 		b.WriteString(e.methodRow(sel, values.Lookup(m.Pkg(), m.Name()), name))
 	}
@@ -244,6 +244,7 @@ func packagePath(p *types.Package) string {
 
 // wrapperName names the wrapper of one method of T or *T.
 func wrapperName(typeName, ptr, method string) string {
+	method = strings.TrimPrefix(method, "r#")
 	if ptr == "*" {
 		return "__ptr_" + typeName + method + "_"
 	}
@@ -315,7 +316,7 @@ func (e *Emitter) selectedCall(sel *types.Selection, id *ast.Ident, recv string,
 			isPtr = true
 		}
 	}
-	_, wantPtr := sig.Recv().Type().(*types.Pointer)
+	wantPtr := isPointerMethod(sig)
 	if fields != "" {
 		if wantPtr {
 			recv = e.addrPlace(recv, fields)
@@ -352,7 +353,7 @@ func (e *Emitter) selectedCall(sel *types.Selection, id *ast.Ident, recv string,
 	case !wantPtr && isPtr:
 		recv = operand(recv) + ".load()"
 	}
-	return fmt.Sprintf("%s(%s)", e.methodName(m, id), strings.Join(append([]string{recv}, args...), ", "))
+	return fmt.Sprintf("%s.%s(%s)", dotted(recv), e.methodName(m, id), strings.Join(args, ", "))
 }
 
 // kindOf is a named type's reflect kind.

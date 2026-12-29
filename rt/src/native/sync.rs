@@ -47,9 +47,9 @@ crate::go_metadata!(struct noCopy ("sync.noCopy", "sync", 0, comparable) {}
     pointer Unlock() -> () = "Unlock()";
 );
 
-impl noCopy {
-    pub fn Lock(_: Ptr<noCopy>) {}
-    pub fn Unlock(_: Ptr<noCopy>) {}
+impl Ptr<noCopy> {
+    pub fn Lock(self) {}
+    pub fn Unlock(self) {}
 }
 
 // ---- Locker.
@@ -68,13 +68,13 @@ impl GoType for Locker {
 }
 
 impl Locker {
-    pub fn Lock(i: &crate::iface::NonEmpty) {
-        let f = i.method::<fn(Receiver)>(0);
-        f(i.receiver())
+    pub fn Lock(&self) {
+        let f = self.0.method::<fn(Receiver)>(0);
+        f(self.0.receiver())
     }
-    pub fn Unlock(i: &crate::iface::NonEmpty) {
-        let f = i.method::<fn(Receiver)>(1);
-        f(i.receiver())
+    pub fn Unlock(&self) {
+        let f = self.0.method::<fn(Receiver)>(1);
+        f(self.0.receiver())
     }
 }
 
@@ -123,12 +123,6 @@ fn mutex_sema(m: &Ptr<Mutex>) -> &'static AtomicU32 {
 }
 
 impl Mutex {
-    pub fn Lock(m: Ptr<Mutex>) {
-        if mutex_state(&m).compare_exchange(0, LOCKED, SeqCst, SeqCst).is_ok() {
-            return;
-        }
-        Mutex::lock_slow(&m)
-    }
 
     fn lock_slow(m: &Ptr<Mutex>) {
         let s = mutex_state(m);
@@ -200,19 +194,6 @@ impl Mutex {
         }
     }
 
-    pub fn TryLock(m: Ptr<Mutex>) -> bool {
-        let s = mutex_state(&m);
-        let old = s.load(SeqCst);
-        old & (LOCKED | STARVING) == 0 && s.compare_exchange(old, old | LOCKED, SeqCst, SeqCst).is_ok()
-    }
-
-    pub fn Unlock(m: Ptr<Mutex>) {
-        let new = mutex_state(&m).fetch_sub(LOCKED, SeqCst) - LOCKED;
-        if new != 0 {
-            Mutex::unlock_slow(&m, new)
-        }
-    }
-
     fn unlock_slow(m: &Ptr<Mutex>, new: i32) {
         if (new + LOCKED) & LOCKED == 0 {
             fatal("sync: unlock of unlocked mutex")
@@ -235,6 +216,28 @@ impl Mutex {
                 return;
             }
             old = s.load(SeqCst);
+        }
+    }
+}
+
+impl Ptr<Mutex> {
+    pub fn Lock(self) {
+        if mutex_state(&self).compare_exchange(0, LOCKED, SeqCst, SeqCst).is_ok() {
+            return;
+        }
+        Mutex::lock_slow(&self)
+    }
+
+    pub fn TryLock(self) -> bool {
+        let s = mutex_state(&self);
+        let old = s.load(SeqCst);
+        old & (LOCKED | STARVING) == 0 && s.compare_exchange(old, old | LOCKED, SeqCst, SeqCst).is_ok()
+    }
+
+    pub fn Unlock(self) {
+        let new = mutex_state(&self).fetch_sub(LOCKED, SeqCst) - LOCKED;
+        if new != 0 {
+            Mutex::unlock_slow(&self, new)
         }
     }
 }
@@ -297,16 +300,16 @@ pub(crate) fn has_waiting_readers(m: &Ptr<RWMutex>) -> bool {
     r < 0 && r + MAX_READERS > 0
 }
 
-impl RWMutex {
-    pub fn RLock(m: Ptr<RWMutex>) {
-        if reader_count(&m).fetch_add(1, SeqCst) + 1 < 0 {
+impl Ptr<RWMutex> {
+    pub fn RLock(self) {
+        if reader_count(&self).fetch_add(1, SeqCst) + 1 < 0 {
             // A writer is in or waits: wait for its Unlock.
-            sema::acquire(reader_sem(&m), false);
+            sema::acquire(reader_sem(&self), false);
         }
     }
 
-    pub fn TryRLock(m: Ptr<RWMutex>) -> bool {
-        let c = reader_count(&m);
+    pub fn TryRLock(self) -> bool {
+        let c = reader_count(&self);
         let mut v = c.load(SeqCst);
         loop {
             if v < 0 {
@@ -319,54 +322,54 @@ impl RWMutex {
         }
     }
 
-    pub fn RUnlock(m: Ptr<RWMutex>) {
-        let r = reader_count(&m).fetch_sub(1, SeqCst) - 1;
+    pub fn RUnlock(self) {
+        let r = reader_count(&self).fetch_sub(1, SeqCst) - 1;
         if r < 0 {
             if r + 1 == 0 || r + 1 == -MAX_READERS {
                 fatal("sync: RUnlock of unlocked RWMutex")
             }
             // A writer waits: the last reader it waits for lets it in.
-            if reader_wait(&m).fetch_sub(1, SeqCst) - 1 == 0 {
-                sema::release(writer_sem(&m), false);
+            if reader_wait(&self).fetch_sub(1, SeqCst) - 1 == 0 {
+                sema::release(writer_sem(&self), false);
             }
         }
     }
 
-    pub fn Lock(m: Ptr<RWMutex>) {
-        Mutex::Lock(crate::addr!(m.w));
+    pub fn Lock(self) {
+        crate::addr!(self.w).Lock();
         // Turn new readers away, and wait for those in.
-        let r = reader_count(&m).fetch_sub(MAX_READERS, SeqCst);
-        if r != 0 && reader_wait(&m).fetch_add(r, SeqCst) + r != 0 {
-            sema::acquire(writer_sem(&m), false);
+        let r = reader_count(&self).fetch_sub(MAX_READERS, SeqCst);
+        if r != 0 && reader_wait(&self).fetch_add(r, SeqCst) + r != 0 {
+            sema::acquire(writer_sem(&self), false);
         }
     }
 
-    pub fn TryLock(m: Ptr<RWMutex>) -> bool {
-        if !Mutex::TryLock(crate::addr!(m.w)) {
+    pub fn TryLock(self) -> bool {
+        if !crate::addr!(self.w).TryLock() {
             return false;
         }
-        if reader_count(&m).compare_exchange(0, -MAX_READERS, SeqCst, SeqCst).is_err() {
-            Mutex::Unlock(crate::addr!(m.w));
+        if reader_count(&self).compare_exchange(0, -MAX_READERS, SeqCst, SeqCst).is_err() {
+            crate::addr!(self.w).Unlock();
             return false;
         }
         true
     }
 
-    pub fn Unlock(m: Ptr<RWMutex>) {
-        let r = reader_count(&m).fetch_add(MAX_READERS, SeqCst) + MAX_READERS;
+    pub fn Unlock(self) {
+        let r = reader_count(&self).fetch_add(MAX_READERS, SeqCst) + MAX_READERS;
         if r >= MAX_READERS {
             fatal("sync: Unlock of unlocked RWMutex")
         }
         // Let in the readers that came while the writer was in.
         for _ in 0..r {
-            sema::release(reader_sem(&m), false);
+            sema::release(reader_sem(&self), false);
         }
-        Mutex::Unlock(crate::addr!(m.w));
+        crate::addr!(self.w).Unlock();
     }
 
     /// A Locker whose Lock and Unlock are RLock and RUnlock.
-    pub fn RLocker(m: Ptr<RWMutex>) -> Locker {
-        Iface::new(m.cast::<rlocker>()).to::<Locker>()
+    pub fn RLocker(self) -> Locker {
+        Iface::new(self.cast::<rlocker>()).to::<Locker>()
     }
 }
 
@@ -390,12 +393,12 @@ crate::go_metadata!(struct rlocker ("sync.rlocker", "sync", std::mem::size_of::<
     runtime
 );
 
-impl rlocker {
-    pub fn Lock(r: Ptr<rlocker>) {
-        RWMutex::RLock(r.cast())
+impl Ptr<rlocker> {
+    pub fn Lock(self) {
+        self.cast::<RWMutex>().RLock()
     }
-    pub fn Unlock(r: Ptr<rlocker>) {
-        RWMutex::RUnlock(r.cast())
+    pub fn Unlock(self) {
+        self.cast::<RWMutex>().RUnlock()
     }
 }
 // ---- WaitGroup: gc's algorithm (sync/waitgroup.go). The counter is the
@@ -462,10 +465,13 @@ impl WaitGroup {
         }
         true
     }
+}
 
-    pub fn Add(w: Ptr<WaitGroup>, delta: isize) {
-        let bubbled = crate::bubble::any() && WaitGroup::associate(&w);
-        let word = wg_state(&w);
+impl Ptr<WaitGroup> {
+
+    pub fn Add(self, delta: isize) {
+        let bubbled = crate::bubble::any() && WaitGroup::associate(&self);
+        let word = wg_state(&self);
         let add = (delta as u64) << 32;
         let state = word.fetch_add(add, SeqCst).wrapping_add(add);
         if state & BUBBLE != 0 && !bubbled {
@@ -486,29 +492,29 @@ impl WaitGroup {
         }
         word.store(0, SeqCst);
         if bubbled {
-            wg_bubble(&w).store(0, SeqCst);
+            wg_bubble(&self).store(0, SeqCst);
         }
         for _ in 0..waiters {
-            sema::release(wg_sema(&w), false);
+            sema::release(wg_sema(&self), false);
         }
     }
 
-    pub fn Done(w: Ptr<WaitGroup>) {
-        WaitGroup::Add(w, -1)
+    pub fn Done(self) {
+        self.Add(-1)
     }
 
-    pub fn Wait(w: Ptr<WaitGroup>) {
-        let word = wg_state(&w);
+    pub fn Wait(self) {
+        let word = wg_state(&self);
         let own = |state: u64| {
             let id = crate::bubble::current_id();
-            state & BUBBLE != 0 && id != 0 && wg_bubble(&w).load(SeqCst) == id
+            state & BUBBLE != 0 && id != 0 && wg_bubble(&self).load(SeqCst) == id
         };
         loop {
             let state = word.load(SeqCst);
             let (count, waiters) = wg_counts(state);
             if count == 0 {
                 if waiters == 0 && own(state) && word.compare_exchange(state, 0, SeqCst, SeqCst).is_ok() {
-                    wg_bubble(&w).store(0, SeqCst);
+                    wg_bubble(&self).store(0, SeqCst);
                 }
                 return;
             }
@@ -516,9 +522,9 @@ impl WaitGroup {
                 continue;
             }
             if own(state) {
-                sema::acquire_idle(wg_sema(&w));
+                sema::acquire_idle(wg_sema(&self));
             } else {
-                sema::acquire(wg_sema(&w), false);
+                sema::acquire(wg_sema(&self), false);
             }
             if word.load(SeqCst) != 0 {
                 wg_panic("sync: WaitGroup is reused before previous Wait has returned")
@@ -528,8 +534,8 @@ impl WaitGroup {
     }
 
     /// Go 1.25's wg.Go(f): runs f in a goroutine counted by the group.
-    pub fn Go(w: Ptr<WaitGroup>, f: Func<dyn Fn() + Send + Sync>) {
-        WaitGroup::Add(w.clone(), 1);
+    pub fn Go(self, f: Func<dyn Fn() + Send + Sync>) {
+        self.Add(1);
         crate::sched::spawn_from(crate::lines::StartedBy::WaitGroup, move || {
             crate::panic::defer_scope(|d| {
                 d.push_any(move || {
@@ -537,7 +543,7 @@ impl WaitGroup {
                     if !x.is_nil() {
                         group_panics_(|| crate::panic::go_panic(x))
                     }
-                    WaitGroup::Done(w)
+                    self.Done()
                 });
                 group_calls_(f.get())
             })
@@ -591,18 +597,18 @@ crate::go_metadata!(struct Once ("sync.Once", "sync", std::mem::size_of::<Self>(
     runtime
 );
 
-impl Once {
-    pub fn Do(o: Ptr<Once>, f: Func<dyn Fn() + Send + Sync>) {
-        let done = atomic_word(crate::addr!(o.done.v), AtomicU32::from_ptr);
+impl Ptr<Once> {
+    pub fn Do(self, f: Func<dyn Fn() + Send + Sync>) {
+        let done = atomic_word(crate::addr!(self.done.v), AtomicU32::from_ptr);
         if done.load(SeqCst) != 0 {
             return;
         }
-        let m = crate::addr!(o.m);
-        Mutex::Lock(m.clone());
+        let m = crate::addr!(self.m);
+        m.Lock();
         crate::panic::defer_scope(|d| {
-            d.push_any(move || Mutex::Unlock(m));
+            d.push_any(move || m.Unlock());
             if done.load(SeqCst) == 0 {
-                d.push_any(move || atomic_word(crate::addr!(o.done.v), AtomicU32::from_ptr).store(1, SeqCst));
+                d.push_any(move || atomic_word(crate::addr!(self.done.v), AtomicU32::from_ptr).store(1, SeqCst));
                 once_calls_(f.get())
             }
         })
@@ -621,7 +627,7 @@ impl OnceCall {
     }
 
     fn run(self, f: impl Fn() + Send + Sync + 'static, panics: fn(&dyn Fn())) {
-        Once::Do(self.once, Func::from(move || {
+        self.once.Do(Func::from(move || {
             crate::panic::defer_scope(|d| {
                 d.push_any(move || {
                     self.panicked.store(crate::panic::recover_in_runtime());
@@ -716,11 +722,14 @@ impl Pool {
         crate::set!(p.localSize = Uintptr(super::runtime::workers_at_once() as usize));
         items
     }
+}
 
-    pub fn Get(p: Ptr<Pool>) -> Iface {
+impl Ptr<Pool> {
+
+    pub fn Get(self) -> Iface {
         let got = {
             let _g = POOLS.lock().unwrap_or_else(|e| e.into_inner());
-            let list = Pool::items(&p);
+            let list = Pool::items(&self);
             let items = list.load();
             let n = items.len();
             if n == 0 {
@@ -734,19 +743,19 @@ impl Pool {
         if let Some(x) = got {
             return x;
         }
-        let new = crate::get!(p.New);
+        let new = crate::get!(self.New);
         if new.is_nil() {
             return Iface::zero();
         }
         pool_makes_(new.get())
     }
 
-    pub fn Put(p: Ptr<Pool>, x: Iface) {
+    pub fn Put(self, x: Iface) {
         if x.is_nil() {
             return;
         }
         let _g = POOLS.lock().unwrap_or_else(|e| e.into_inner());
-        let list = Pool::items(&p);
+        let list = Pool::items(&self);
         list.store(list.load().append(&[x]));
     }
 }
@@ -787,21 +796,21 @@ fn locked<R>(f: impl FnOnce() -> R) -> R {
     f()
 }
 
-impl Map {
-    pub fn Load(p: Ptr<Map>, k: Iface) -> (Iface, bool) {
-        let m = sync_map_for(&p, &k);
+impl Ptr<Map> {
+    pub fn Load(self, k: Iface) -> (Iface, bool) {
+        let m = sync_map_for(&self, &k);
         let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
         m.get2(&k)
     }
 
-    pub fn Store(p: Ptr<Map>, k: Iface, v: Iface) {
-        let m = sync_map_for(&p, &k);
+    pub fn Store(self, k: Iface, v: Iface) {
+        let m = sync_map_for(&self, &k);
         let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
         m.set(k, v)
     }
 
-    pub fn LoadOrStore(p: Ptr<Map>, k: Iface, v: Iface) -> (Iface, bool) {
-        let m = sync_map_for(&p, &k);
+    pub fn LoadOrStore(self, k: Iface, v: Iface) -> (Iface, bool) {
+        let m = sync_map_for(&self, &k);
         let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
         let (old, ok) = m.get2(&k);
         if ok {
@@ -811,28 +820,28 @@ impl Map {
         (v, false)
     }
 
-    pub fn LoadAndDelete(p: Ptr<Map>, k: Iface) -> (Iface, bool) {
-        let m = sync_map_for(&p, &k);
+    pub fn LoadAndDelete(self, k: Iface) -> (Iface, bool) {
+        let m = sync_map_for(&self, &k);
         let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
         let r = m.get2(&k);
         m.delete(&k);
         r
     }
 
-    pub fn Delete(p: Ptr<Map>, k: Iface) {
-        Map::LoadAndDelete(p, k);
+    pub fn Delete(self, k: Iface) {
+        self.LoadAndDelete(k);
     }
 
-    pub fn Swap(p: Ptr<Map>, k: Iface, v: Iface) -> (Iface, bool) {
-        let m = sync_map_for(&p, &k);
+    pub fn Swap(self, k: Iface, v: Iface) -> (Iface, bool) {
+        let m = sync_map_for(&self, &k);
         let _g = MAPS.lock().unwrap_or_else(|e| e.into_inner());
         let r = m.get2(&k);
         m.set(k, v);
         r
     }
 
-    pub fn CompareAndSwap(p: Ptr<Map>, k: Iface, old: Iface, new: Iface) -> bool {
-        let m = sync_map_for(&p, &k);
+    pub fn CompareAndSwap(self, k: Iface, old: Iface, new: Iface) -> bool {
+        let m = sync_map_for(&self, &k);
         loop {
             let (cur, ok) = locked(|| m.get2(&k));
             if !ok || cur != old {
@@ -847,8 +856,8 @@ impl Map {
         }
     }
 
-    pub fn CompareAndDelete(p: Ptr<Map>, k: Iface, old: Iface) -> bool {
-        let m = sync_map_for(&p, &k);
+    pub fn CompareAndDelete(self, k: Iface, old: Iface) -> bool {
+        let m = sync_map_for(&self, &k);
         loop {
             let (cur, ok) = locked(|| m.get2(&k));
             if !ok || cur != old {
@@ -866,8 +875,8 @@ impl Map {
     /// Calls f on each entry, with the map unlocked so f may change it. An
     /// entry is looked up again when its turn comes, and one whose key is
     /// not equal to itself, a NaN, can be neither found nor changed.
-    pub fn Range(p: Ptr<Map>, f: Func<dyn Fn(Iface, Iface) -> bool + Send + Sync>) {
-        let m = sync_map(&p);
+    pub fn Range(self, f: Func<dyn Fn(Iface, Iface) -> bool + Send + Sync>) {
+        let m = sync_map(&self);
         let entries: Vec<(Iface, Iface)> = locked(|| {
             let mut iter = m.iter();
             std::iter::from_fn(|| match iter.next() {
@@ -888,8 +897,8 @@ impl Map {
 
     /// Gives the map a new table. A Range that has begun goes on over the
     /// old one.
-    pub fn Clear(p: Ptr<Map>) {
-        locked(|| HashTrieMap::replace_entries(&crate::addr!(p.m)))
+    pub fn Clear(self) {
+        locked(|| HashTrieMap::replace_entries(&crate::addr!(self.m)))
     }
 }
 
@@ -969,39 +978,42 @@ impl Cond {
         }
         g
     }
+}
 
-    pub fn Wait(c: Ptr<Cond>) {
-        Cond::check(&c);
-        let (wait, notify) = cond_words(&c);
+impl Ptr<Cond> {
+
+    pub fn Wait(self) {
+        Cond::check(&self);
+        let (wait, notify) = cond_words(&self);
         let ticket = wait.fetch_add(1, SeqCst);
-        Locker::Unlock(&crate::get!(c.L));
+        crate::get!(self.L).Unlock();
         // The tickets wrap around.
-        wait_until_idle(key(&c), || (ticket.wrapping_sub(notify.load(SeqCst)) as i32) < 0);
-        Locker::Lock(&crate::get!(c.L));
+        wait_until_idle(key(&self), || (ticket.wrapping_sub(notify.load(SeqCst)) as i32) < 0);
+        crate::get!(self.L).Lock();
     }
 
-    pub fn Signal(c: Ptr<Cond>) {
-        Cond::check(&c);
-        let (wait, notify) = cond_words(&c);
+    pub fn Signal(self) {
+        Cond::check(&self);
+        let (wait, notify) = cond_words(&self);
         if wait.load(SeqCst) == notify.load(SeqCst) {
             return;
         }
-        let mut g = Cond::lock_to_wake(&c);
+        let mut g = Cond::lock_to_wake(&self);
         if wait.load(SeqCst) != notify.load(SeqCst) {
             notify.fetch_add(1, SeqCst);
-            g.wake_all(key(&c));
+            g.wake_all(key(&self));
         }
     }
 
-    pub fn Broadcast(c: Ptr<Cond>) {
-        Cond::check(&c);
-        let (wait, notify) = cond_words(&c);
+    pub fn Broadcast(self) {
+        Cond::check(&self);
+        let (wait, notify) = cond_words(&self);
         if wait.load(SeqCst) == notify.load(SeqCst) {
             return;
         }
-        let mut g = Cond::lock_to_wake(&c);
+        let mut g = Cond::lock_to_wake(&self);
         notify.store(wait.load(SeqCst), SeqCst);
-        g.wake_all(key(&c));
+        g.wake_all(key(&self));
     }
 }
 

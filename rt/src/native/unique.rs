@@ -44,8 +44,8 @@ impl<T> GoHash for Handle<T> {
 
 impl<T: Copy + 'static> Handle<T> {
     /// A copy of the value the handle was made from.
-    pub fn Value(h: Handle<T>) -> T {
-        h.value.load()
+    pub fn Value(self) -> T {
+        self.value.load()
     }
 }
 

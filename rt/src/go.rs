@@ -2419,9 +2419,9 @@ impl GoType for error {
 
 #[allow(non_snake_case)]
 impl error {
-    pub fn Error(i: &crate::iface::NonEmpty) -> GoString {
-        let f = i.method::<fn(Receiver) -> GoString>(0);
-        f(i.receiver())
+    pub fn Error(&self) -> GoString {
+        let f = self.0.method::<fn(Receiver) -> GoString>(0);
+        f(self.0.receiver())
     }
 }
 
