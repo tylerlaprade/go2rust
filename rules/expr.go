@@ -109,6 +109,14 @@ func (e *Emitter) constExpr(x ast.Expr, tv types.TypeAndValue) string {
 	if b, ok := t.(*types.Basic); ok && b.Info()&types.IsUntyped != 0 {
 		t = types.Default(t)
 	}
+	if name, ok := e.constName(x, t); ok {
+		return name + constMark(tv.Value, t)
+	}
+	return e.constAs(x, tv.Value, t) + constMark(tv.Value, t)
+}
+
+// constName is the name x gives a package's constant of type t.
+func (e *Emitter) constName(x ast.Expr, t types.Type) (string, bool) {
 	var id *ast.Ident
 	switch y := x.(type) {
 	case *ast.Ident:
@@ -123,11 +131,11 @@ func (e *Emitter) constExpr(x ast.Expr, tv types.TypeAndValue) string {
 				ct = types.Default(ct)
 			}
 			if types.Identical(ct, t) {
-				return e.objName(c) + constMark(tv.Value, t)
+				return e.objName(c), true
 			}
 		}
 	}
-	return e.constAs(x, tv.Value, t) + constMark(tv.Value, t)
+	return "", false
 }
 
 // constAs is the constant v of type t as x wrote it: a character, or its

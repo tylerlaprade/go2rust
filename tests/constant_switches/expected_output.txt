@@ -1,0 +1,10 @@
+8 2 15 1 -1
+start stop stop low high other high minus least 
+1 2 2 3 one three many
+one two two rest
+once
+calls 4
+1111 222 0
+341 first second after a panic last
+1 2 108
+bad operation ?

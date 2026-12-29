@@ -86,17 +86,12 @@ impl Binary {
             Node::Eval(&get!(n.Left), vars),
             Node::Eval(&get!(n.Right), vars),
         );
-        {
-            let tag1 = get!(n.Op);
-            if tag1 == b'+' {
-                return left + right;
-            } else if tag1 == b'-' {
-                return left - right;
-            } else if tag1 == b'*' {
-                return left * right;
-            } else if tag1 == b'/' {
-                return go_div(left, right);
-            }
+        match get!(n.Op) {
+            b'+' => return left + right,
+            b'-' => return left - right,
+            b'*' => return left * right,
+            b'/' => return go_div(left, right),
+            _ => {}
         }
         go_panic(Iface::new(
             (GoString::lit("unknown operator ") + GoString::from_rune(get!(n.Op) as i64)),

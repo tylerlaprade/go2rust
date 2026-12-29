@@ -13,6 +13,7 @@
     unused_parens,
     unused_variables
 )]
+#![deny(unreachable_patterns)]
 
 use go_context as context;
 use go_errors as errors;
