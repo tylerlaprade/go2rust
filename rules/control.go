@@ -23,7 +23,7 @@ func (e *Emitter) forStmt(s *ast.ForStmt) string {
 	// for { … } is Rust's loop; for cond { … } its while.
 	loop := "loop"
 	if s.Cond != nil {
-		loop = "while " + e.condition(s.Cond)
+		loop = "while " + unwrapParens(e.under(e.expr(s.Cond), e.typeOf(s.Cond)))
 	}
 	// Each iteration has its own copy of the variables the init
 	// declares (Go 1.22): before the post statement, each shared one is
@@ -110,7 +110,7 @@ func (e *Emitter) rangeStmt(s *ast.RangeStmt) string {
 		return e.rangeFunc(s, e.under(e.expr(s.X), xt), core(xt).(*types.Signature))
 	}
 	body := e.blockBody(s.Body)
-	x := e.guarded(s.X, e.under(e.expr(s.X), xt))
+	x := e.under(e.expr(s.X), xt)
 	head := ""
 	var kt, vt types.Type
 	if ek, ev := rangeElems(core(xt)); ek != nil && s.Tok == token.DEFINE {
@@ -459,53 +459,6 @@ func within(n, in ast.Node) bool {
 	return n != nil && in != nil && in.Pos() <= n.Pos() && n.End() <= in.End()
 }
 
-// ---- Struct literals before a block (3.4).
-
-func (e *Emitter) condition(x ast.Expr) string {
-	test := e.under(e.expr(x), e.typeOf(x))
-	if e.showsLiteral(ast.Unparen(x)) {
-		return "(" + bare(test) + ")"
-	}
-	return unwrapParens(test)
-}
-
-func (e *Emitter) guarded(x ast.Expr, rust string) string {
-	if e.showsLiteral(x) {
-		return "(" + rust + ")"
-	}
-	return rust
-}
-
-func (e *Emitter) showsLiteral(x ast.Expr) bool {
-	switch x := x.(type) {
-	case *ast.CompositeLit:
-		_, isStruct := core(e.typeOf(x)).(*types.Struct)
-		return isStruct
-	case *ast.BinaryExpr:
-		return e.showsLiteral(x.X) || e.showsLiteral(x.Y)
-	case *ast.UnaryExpr:
-		return e.showsLiteral(x.X)
-	case *ast.StarExpr:
-		return e.showsLiteral(x.X)
-	case *ast.SelectorExpr:
-		return e.showsLiteral(x.X)
-	case *ast.IndexExpr:
-		return e.showsLiteral(x.X)
-	case *ast.SliceExpr:
-		return e.showsLiteral(x.X)
-	case *ast.TypeAssertExpr:
-		return e.showsLiteral(x.X)
-	case *ast.CallExpr:
-		if e.facts.Types.Types[x.Fun].IsType() {
-			return e.showsLiteral(ast.Unparen(x.Args[0]))
-		}
-		return e.showsLiteral(x.Fun)
-	case *ast.ParenExpr, *ast.Ident, *ast.BasicLit, *ast.FuncLit, *ast.IndexListExpr, *ast.ArrayType, *ast.StructType, *ast.FuncType, *ast.InterfaceType, *ast.MapType, *ast.ChanType:
-		return false
-	}
-	panic(fmt.Sprintf("rules: no rule for %T before a block", x))
-}
-
 // ---- switch (3.7).
 
 func (e *Emitter) switchStmt(s *ast.SwitchStmt) string {
@@ -528,10 +481,10 @@ func (e *Emitter) switchStmt(s *ast.SwitchStmt) string {
 			if s.Tag == nil {
 				if xt := e.typeOf(x); isInterface(xt) {
 					// The tag is true: an interface case compares with it.
-					conds = append(conds, fmt.Sprintf("%s == %s", e.convertValue("true", types.Typ[types.Bool], xt), e.guarded(x, e.expr(x))))
+					conds = append(conds, fmt.Sprintf("%s == %s", e.convertValue("true", types.Typ[types.Bool], xt), e.expr(x)))
 					continue
 				}
-				conds = append(conds, e.guarded(x, e.under(e.expr(x), e.typeOf(x))))
+				conds = append(conds, e.under(e.expr(x), e.typeOf(x)))
 			} else {
 				if isNilExpr(e, x) {
 					// case nil: the comparison with nil, the only one of
@@ -540,7 +493,7 @@ func (e *Emitter) switchStmt(s *ast.SwitchStmt) string {
 					continue
 				}
 				ct := commonType(tagType, e.typeOf(x))
-				conds = append(conds, fmt.Sprintf("%s == %s", e.convertValue(tag, tagType, ct), e.guarded(x, e.convert(x, ct))))
+				conds = append(conds, fmt.Sprintf("%s == %s", e.convertValue(tag, tagType, ct), e.convert(x, ct)))
 			}
 		}
 		return strings.Join(conds, " || ")
