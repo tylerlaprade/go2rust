@@ -24,7 +24,7 @@ type size struct {
 	tokens, literals, lines, data, manifestLines int
 	fromMacros, literalsFromMacros               int
 	text                                         [sha256.Size]byte
-	names, comments                              []string
+	names, comments, missing                     []string
 	crates, libraryLines, explainedLines         int
 	onlyWhatItUses                               bool
 	links                                        []string
@@ -55,6 +55,9 @@ func (s size) growthFrom(before size) []growth {
 			grown = append(grown, g)
 		}
 	}
+	if lost := added(before.missing, s.missing); len(lost) > 0 {
+		grown = append(grown, growth{what: "lost Go comments", is: len(lost), added: lost})
+	}
 	if s.onlyWhatItUses && s.libraryLines > before.libraryLines+s.explainedLines {
 		what := "library lines"
 		if s.explainedLines > 0 {
@@ -75,6 +78,20 @@ func (s size) growthFrom(before size) []growth {
 		}
 	}
 	return grown
+}
+
+func absent(lines, other []string) []string {
+	text := " " + strings.Join(other, " ") + " "
+	var missing []string
+	for _, line := range lines {
+		left, right, ok := strings.Cut(text, " "+line+" ")
+		if ok {
+			text = left + " " + right
+		} else {
+			missing = append(missing, line)
+		}
+	}
+	return missing
 }
 
 func added(before, now []string) []string {
@@ -372,8 +389,8 @@ func (g *gate) countFiles(t *translator, p program, out string, c compiled) (siz
 					s.names = append(s.names, value)
 				}
 			case "comment":
-				if i == 0 && !goComments[value] {
-					s.comments = append(s.comments, value)
+				if i == 0 {
+					s.comments = append(s.comments, strings.TrimSpace(value))
 				}
 			default:
 				return s, fmt.Errorf("the counter printed %q", line)
@@ -381,6 +398,7 @@ func (g *gate) countFiles(t *translator, p program, out string, c compiled) (siz
 		}
 	}
 	slices.Sort(s.names)
+	s.missing, s.comments = absent(goComments, s.comments), absent(s.comments, goComments)
 	slices.Sort(s.comments)
 	if len(includes) != 0 {
 		_, err = run(command{name: g.counter, args: append([]string{"--includes"}, includes...)})
@@ -442,9 +460,9 @@ func plain(name string) string {
 	return strings.ToLower(strings.ReplaceAll(strings.TrimPrefix(name, "r#"), "_", ""))
 }
 
-func goWords(dir string) (names, comments map[string]bool, err error) {
-	names, comments = map[string]bool{"main": true}, map[string]bool{}
-	return names, comments, filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+func goWords(dir string) (names map[string]bool, comments []string, err error) {
+	names = map[string]bool{"main": true}
+	err = filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() || filepath.Ext(path) != ".go" {
 			return err
 		}
@@ -465,12 +483,19 @@ func goWords(dir string) (names, comments map[string]bool, err error) {
 			case token.IDENT:
 				names[plain(literal)] = true
 			case token.COMMENT:
-				for line := range strings.Lines(literal) {
-					comments[strings.ReplaceAll(strings.Trim(line, " \t\r\n/*!"), "\t", " ")] = true
+				body, ok := strings.CutPrefix(literal, "//")
+				if !ok {
+					body = strings.TrimSuffix(strings.TrimPrefix(literal, "/*"), "*/")
+				}
+				for line := range strings.Lines(body) {
+					if cleaned := strings.ReplaceAll(strings.TrimSpace(line), "\t", " "); cleaned != "" {
+						comments = append(comments, cleaned)
+					}
 				}
 			}
 		}
 	})
+	return names, comments, err
 }
 
 func (t *translator) ownPackages(p program) ([]string, error) {

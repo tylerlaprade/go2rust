@@ -166,7 +166,16 @@ impl Leaves<'_> {
 
 fn comment_lines(gap: &str) -> impl Iterator<Item = String> + '_ {
     gap.lines()
-        .map(|line| line.trim_matches(|c: char| c.is_whitespace() || matches!(c, '/' | '*' | '!')))
+        .map(|line| {
+            let line = line.trim();
+            for marker in ["///", "//!", "//"] {
+                if let Some(body) = line.strip_prefix(marker) {
+                    return body.trim();
+                }
+            }
+            let body = line.strip_prefix("/*").unwrap_or(line);
+            body.strip_suffix("*/").unwrap_or(body).trim()
+        })
         .filter(|line| !line.is_empty())
         .map(|line| line.replace('\t', " "))
 }
