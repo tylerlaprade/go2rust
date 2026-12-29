@@ -467,19 +467,19 @@ func TestShardsHoldEveryProgramOnce(t *testing.T) {
 }
 
 func TestTheGateAndWhatItJudgesAreTouchedApart(t *testing.T) {
-	for _, test := range []struct {
-		file              string
-		judge, translator bool
-	}{
-		{"tools/gate/judge.go", true, false},
-		{".github/workflows/gate.yml", true, false},
-		{everydayPrograms + "/handwritten/9new/main.go", false, false},
-		{"rt/src/lib.rs", false, true},
-		{"cmd/go2rust/main.go", false, true},
-		{"README.md", false, false},
-	} {
-		if judge, translator := touches([]string{test.file}, judges), touches([]string{test.file}, translators); judge != test.judge || translator != test.translator {
-			t.Errorf("%s: judge %t, translator %t", test.file, judge, translator)
+	for _, path := range []string{"tools/gate/judge.go", ".github/workflows/gate.yml", ".devcli.toml", "tools/land", everydayPrograms + "/handwritten/9new/main.go"} {
+		if what, err := scope([]string{path}); err != nil || what != "judge" {
+			t.Errorf("%s: %s %v", path, what, err)
+		}
+		for _, other := range []string{"rt/src/lib.rs", "cmd/go2rust/main.go", "README.md", "go.mod", "unknown name"} {
+			if _, err := scope([]string{path, other}); err == nil {
+				t.Errorf("%s landed with %s", path, other)
+			}
+		}
+	}
+	for path, want := range map[string]string{"README.md": "docs", "docs/guide.md": "docs", "docs/code.go": "code", "tools/landmark": "code", "docs.md": "code", "tests/hello_world/main.go": "code", "other": "code"} {
+		if got, err := scope([]string{path}); err != nil || got != want {
+			t.Errorf("%s: %s %v", path, got, err)
 		}
 	}
 }

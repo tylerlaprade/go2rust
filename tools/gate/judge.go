@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"maps"
@@ -8,7 +9,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -266,30 +266,82 @@ func (g *gate) wasRight(before *translator, p program, inGo *golang, was side) (
 	return wrong == "", err
 }
 
-var (
-	judges      = []string{"tools/gate/", ".github/workflows/gate.yml"}
-	translators = []string{"cmd/go2rust/", "rules/", "facts/", "order/", "rt/"}
-)
+func judgeFile(file string) bool {
+	return strings.HasPrefix(file, "tools/gate/") || file == ".github/workflows/gate.yml" || file == ".devcli.toml" || file == "tools/land"
+}
 
-func touches(changed, places []string) bool {
-	return slices.ContainsFunc(changed, func(file string) bool {
-		return !strings.HasPrefix(file, everydayPrograms+"/") && slices.ContainsFunc(places, func(place string) bool { return strings.HasPrefix(file, place) })
-	})
+func scope(files []string) (string, error) {
+	judge, other, docs := false, false, true
+	for _, file := range files {
+		if judgeFile(file) {
+			judge = true
+		} else {
+			other = true
+		}
+		if file != "README.md" && file != "ROADMAP.md" && !(strings.HasPrefix(file, "docs/") && strings.HasSuffix(file, ".md")) {
+			docs = false
+		}
+	}
+	switch {
+	case judge && other:
+		return "", errors.New("land changes to the gate separately from all other changes")
+	case judge:
+		return "judge", nil
+	case docs && other:
+		return "docs", nil
+	default:
+		return "code", nil
+	}
+}
+
+func (g *gate) changes(revisions ...string) ([]string, error) {
+	args := append([]string{"log", "--format=", "--name-only", "-z", "--no-renames", "--diff-merges=first-parent"}, revisions...)
+	raw, err := run(command{dir: g.repo, name: "git", args: append(args, "--")})
+	if err != nil {
+		return nil, err
+	}
+	return strings.Split(strings.TrimSuffix(string(raw), "\x00"), "\x00"), nil
+}
+
+func (g *gate) plan(against, commit string) (string, error) {
+	files, err := g.changes(against + ".." + commit)
+	if err != nil {
+		return "", err
+	}
+	kind, err := scope(files)
+	if err != nil || kind != "judge" {
+		return kind, err
+	}
+	list := func(rev string) ([]byte, error) {
+		return run(command{dir: g.repo, name: "git", args: []string{"show", rev + ":tools/gate/verdicts.tsv"}})
+	}
+	old, err := list(against)
+	if err != nil {
+		return "", err
+	}
+	proposed, err := list(commit)
+	if err != nil {
+		return "", err
+	}
+	if len(old) == 0 || !bytes.HasPrefix(proposed, old) {
+		return "", errors.New("the list of known verdicts may only grow")
+	}
+	return kind, nil
 }
 
 func (g *gate) mixedCommits(against, commit string) ([]string, error) {
-	commits, err := g.git("rev-list", "--no-merges", against+".."+commit)
+	commits, err := g.git("rev-list", against+".."+commit)
 	if err != nil {
 		return nil, err
 	}
 	var problems []string
 	for _, one := range strings.Fields(commits) {
-		changed, err := g.git("diff-tree", "--no-commit-id", "--name-only", "--root", "-r", one)
+		files, err := g.changes("-1", one)
 		if err != nil {
 			return nil, err
 		}
-		if files := strings.Fields(changed); touches(files, judges) && touches(files, translators) {
-			problems = append(problems, one+" changes both the gate and what it judges")
+		if _, err := scope(files); err != nil {
+			problems = append(problems, one+": "+err.Error())
 		}
 	}
 	return problems, nil
