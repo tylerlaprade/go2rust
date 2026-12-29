@@ -1,0 +1,3 @@
+module package_variables_and_the_locals_that_hide_them
+
+go 1.27

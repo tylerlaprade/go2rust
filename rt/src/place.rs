@@ -8,8 +8,25 @@ use std::marker::PhantomData;
 
 #[macro_export]
 macro_rules! addr {
-    ($root:tt $([$head:expr])* $(.$field:tt $([$index:expr])*)*) => {{
-        let place_ = $root;
+    ($package:ident::$global:ident $($path:tt)*) => {
+        $crate::addr!(($package::$global) $($path)*)
+    };
+    ($root:tt) => {
+        $root.itself()
+    };
+    ($root:tt [$head:expr] $([$more:expr])* $(.$field:tt $([$index:expr])*)*) => {{
+        let place_ = $root.at($head);
+        $(let place_ = place_.at($more);)*
+        $(
+            let place_ = place_.base();
+            let place_ = $crate::Ptr::from_raw(unsafe { std::ptr::addr_of_mut!((*place_.raw()).$field) });
+            $(let place_ = place_.at($index);)*
+        )*
+        place_
+    }};
+    ($root:tt .$first:tt $([$head:expr])* $(.$field:tt $([$index:expr])*)*) => {{
+        let place_ = $root.base();
+        let place_ = $crate::Ptr::from_raw(unsafe { std::ptr::addr_of_mut!((*place_.raw()).$first) });
         $(let place_ = place_.at($head);)*
         $(
             let place_ = place_.base();
@@ -18,9 +35,6 @@ macro_rules! addr {
         )*
         place_
     }};
-    ($global:ident () $($path:tt)*) => {
-        $crate::addr!(($global()) $($path)*)
-    };
 }
 
 #[macro_export]
@@ -32,10 +46,29 @@ macro_rules! get {
 
 #[macro_export]
 macro_rules! set {
-    ($root:tt $([$head:expr])* $(.$field:tt $([$index:expr])*)* = $value:expr) => {{
+    ($package:ident::$global:ident $($path:tt)*) => {
+        $crate::set!(($package::$global) $($path)*)
+    };
+    ($root:tt = $value:expr) => {{
         let next_ = $value;
-        let place_ = $root;
-        $(let place_ = place_.at($head);)*
+        $root.to_set().store(next_)
+    }};
+    ($root:tt [$head:expr] $([$more:expr])* $(.$field:tt $([$index:expr])*)* = $value:expr) => {{
+        let next_ = $value;
+        let place_ = $root.at($head);
+        $(let place_ = place_.at($more);)*
+        $(
+            let place_ = place_.to_set().base();
+            let place_ = place_.within(unsafe { std::ptr::addr_of_mut!((*place_.raw()).$field) });
+            $(let place_ = place_.whole().at($index);)*
+        )*
+        place_.to_set().store(next_)
+    }};
+    ($root:tt .$first:tt $([$head:expr])* $(.$field:tt $([$index:expr])*)* = $value:expr) => {{
+        let next_ = $value;
+        let place_ = $root.to_set().base();
+        let place_ = place_.within(unsafe { std::ptr::addr_of_mut!((*place_.raw()).$first) });
+        $(let place_ = place_.whole().at($head);)*
         $(
             let place_ = place_.to_set().base();
             let place_ = place_.within(unsafe { std::ptr::addr_of_mut!((*place_.raw()).$field) });
@@ -60,9 +93,6 @@ macro_rules! set {
     };
     ($root:tt $([$head:expr])* $(.$field:tt $([$index:expr])*)* ^= $value:expr) => {
         $crate::update!($crate::addr!($root $([$head])* $(.$field $([$index])*)*), ^=, $value)
-    };
-    ($global:ident () $($path:tt)*) => {
-        $crate::set!(($global()) $($path)*)
     };
 }
 
@@ -101,6 +131,13 @@ impl<T> Place for Ptr<T> {
         if self.is_nil() {
             crate::panic::nil_deref()
         }
+        self
+    }
+}
+
+impl<T> Ptr<T> {
+    #[inline(always)]
+    pub fn itself(self) -> Ptr<T> {
         self
     }
 }
@@ -231,7 +268,7 @@ impl<T> Ptr<Slice<T>> {
 
 impl<T> Slice<T> {
     #[inline(always)]
-    pub fn at(&self, i: impl Index) -> Ptr<T> {
+    pub fn at(self, i: impl Index) -> Ptr<T> {
         self.elem_ptr(i)
     }
 }
@@ -245,8 +282,8 @@ impl<K, V> Ptr<Map<K, V>> {
 
 impl<K, V> Map<K, V> {
     #[inline(always)]
-    pub fn at(&self, k: K) -> Entry<K, V> {
-        Entry { m: *self, k }
+    pub fn at(self, k: K) -> Entry<K, V> {
+        Entry { m: self, k }
     }
 }
 
@@ -283,7 +320,7 @@ impl Ptr<GoString> {
 
 impl GoString {
     #[inline(always)]
-    pub fn at(&self, i: impl Index) -> Byte {
+    pub fn at(self, i: impl Index) -> Byte {
         Byte(self.byte_at(i))
     }
 }

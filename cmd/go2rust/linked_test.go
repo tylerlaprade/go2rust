@@ -96,7 +96,7 @@ func TestLinkedVariables(t *testing.T) {
 			user:         "var shared int",
 			elsewhere:    "//go:linkname shared program/owner.shared",
 			owner:        "var shared = 41",
-			translatedTo: "gort::go::reshape::<Ptr<isize>, _>(owner::shared())",
+			translatedTo: "gort::go::reshape::<Ptr<isize>, _>(*owner::shared)",
 		},
 		{
 			name:      "a value for another package's variable",
