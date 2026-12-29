@@ -80,9 +80,6 @@ pub struct World {
     taken: u64,
     /// What the workers share with the monitor.
     shared: Vec<Arc<Shared>>,
-    /// Whether the monitor is watching the workers, waking every
-    /// millisecond, so that a goroutine made ready need not wake it.
-    watching: bool,
     monitored: bool,
     last_id: u64,
     spare: Vec<Arc<Shared>>,
@@ -93,7 +90,7 @@ pub struct World {
 // the worker that took one off the run queue.
 unsafe impl Send for World {}
 
-pub static WORLD: Mutex<World> = Mutex::new(World { waiting: None, ready: VecDeque::new(), timers: BinaryHeap::new(), workers: 0, starting: 0, idle: 0, taken: 0, shared: Vec::new(), watching: false, monitored: false, last_id: crate::lines::MAIN, spare: Vec::new(), wanted_of_the_monitor: 0 });
+pub static WORLD: Mutex<World> = Mutex::new(World { waiting: None, ready: VecDeque::new(), timers: BinaryHeap::new(), workers: 0, starting: 0, idle: 0, taken: 0, shared: Vec::new(), monitored: false, last_id: crate::lines::MAIN, spare: Vec::new(), wanted_of_the_monitor: 0 });
 
 /// The most workers the monitor starts, as gc limits a program's threads.
 const MAX_WORKERS: usize = 10_000;
@@ -131,6 +128,9 @@ impl World {
         gp
     }
 }
+/// Whether the monitor is watching the workers, waking every
+/// millisecond, so that a goroutine made ready need not wake it.
+static WATCHING: AtomicBool = AtomicBool::new(false);
 /// Where the monitor waits.
 static MONITOR: crate::platform::Alarm = crate::platform::Alarm::new();
 
@@ -635,13 +635,12 @@ pub(crate) fn unpark(p: Parked) {
             if let Some(b) = unsafe { (*gp).idle.take() } {
                 b.woken();
             }
-            let gp = match worker() {
-                Some(w) if !w.current.get().is_null() => w.shared.next.swap(gp, Ordering::SeqCst),
-                _ => gp,
-            };
+            let gp = run_next(gp);
             if !gp.is_null() {
-                let mut g = lock();
-                ready(&mut g, gp);
+                ready(&mut lock(), gp);
+            }
+            if !WATCHING.load(Ordering::Relaxed) {
+                ring_monitor(&mut lock());
             }
         }
     }
@@ -671,12 +670,19 @@ fn wake(g: &mut MutexGuard<'static, World>, w: Waiter) {
 /// worker; the goroutine that was to run next goes on the run queue.
 /// Woken by a thread that is not a goroutine's, it goes on the run queue.
 fn ready_next(g: &mut MutexGuard<'static, World>, gp: *mut G) {
-    let gp = match worker() {
-        Some(w) if !w.current.get().is_null() => w.shared.next.swap(gp, Ordering::SeqCst),
-        _ => gp,
-    };
+    let gp = run_next(gp);
     if !gp.is_null() {
         ready(g, gp);
+    }
+    if !WATCHING.load(Ordering::Relaxed) {
+        ring_monitor(g);
+    }
+}
+
+fn run_next(gp: *mut G) -> *mut G {
+    match worker() {
+        Some(w) if !w.current.get().is_null() => w.shared.next.swap(gp, Ordering::SeqCst),
+        _ => gp,
     }
 }
 
@@ -694,7 +700,7 @@ fn find_a_worker(g: &mut MutexGuard<'static, World>) {
         WORK.notify_one();
     } else if g.workers < maxprocs() {
         start_worker(g);
-    } else if !g.watching {
+    } else if !WATCHING.load(Ordering::Relaxed) {
         ring_monitor(g);
     }
 }
@@ -708,6 +714,7 @@ pub(crate) fn more_workers_may_run() {
 
 fn ring_monitor(g: &mut MutexGuard<'static, World>) {
     start_monitor(g);
+    WATCHING.store(true, Ordering::Relaxed);
     MONITOR.ring(g);
 }
 
@@ -1085,7 +1092,7 @@ fn monitor() {
         // While a worker runs a goroutine, the monitor looks every
         // millisecond.
         let busy = g.workers > g.idle;
-        g.watching = busy;
+        WATCHING.store(busy, Ordering::Relaxed);
         let next_sleeper = g.timers.peek().map(|Reverse((when, _, _))| Duration::from_nanos(when.saturating_sub(clock).max(0) as u64));
         let wait = match (busy, next_sleeper) {
             (true, Some(d)) => Some(d.min(tick)),

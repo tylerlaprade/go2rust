@@ -10130,6 +10130,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/goroutines_read_a_map_filtered_in_a_range"
 }
 
+@test "XFAIL: goroutines_run_while_the_one_that_woke_them_is_busy" {
+    run_xfail_test "tests/XFAIL/goroutines_run_while_the_one_that_woke_them_is_busy"
+}
+
 @test "XFAIL: goto_out_of_a_range_over_a_function" {
     run_xfail_test "tests/XFAIL/goto_out_of_a_range_over_a_function"
 }

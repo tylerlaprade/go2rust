@@ -200,6 +200,7 @@ jobs:
           XFAIL/system_calls_return_whole_results
           XFAIL/locked_goroutines_stay_put
           goroutines_ready_at_once_all_run
+          XFAIL/goroutines_run_while_the_one_that_woke_them_is_busy
 
   mac-without-flags:
     runs-on: ${{ matrix.os }}
