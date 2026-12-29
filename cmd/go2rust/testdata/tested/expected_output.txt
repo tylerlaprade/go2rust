@@ -1,0 +1,7 @@
+start: var log
+start: var early
+start: var late, needs var early
+start: init store.go
+start: init zed.go
+start: report var
+item 3 a false

@@ -108,3 +108,18 @@ esac
 		}
 	}
 }
+
+func TestOnlyReuseTheCompleteRunFromTheSameBase(t *testing.T) {
+	const full = `{"id":6,"event":"workflow_dispatch","html_url":"url","status":"completed","conclusion":"success","head_branch":"master","head_sha":"base","display_title":"Gate candidate","path":".github/workflows/gate.yml"}
+{"total_count":3,"jobs":[{"run_id":6,"name":"plan","conclusion":"success"},{"run_id":6,"name":"check (tests)","conclusion":"success"},{"run_id":6,"name":"gate","conclusion":"success"}]}`
+	for _, change := range [][2]string{
+		{"", ""}, {"candidate", "older"}, {"base", "other"}, {"master", "branch"}, {"gate.yml", "other.yml"}, {"workflow_dispatch", "push"}, {`:"url"`, `:"other"`}, {"completed", "queued"}, {"success", "failure"}, {`"total_count":3`, `"total_count":4`}, {"tests", "other"}, {`"run_id":6`, `"run_id":7`}, {`"plan","conclusion":"success"`, `"plan","conclusion":"skipped"`},
+	} {
+		cmd := exec.Command("jq", "-es", "--arg", "candidate", "candidate", "--arg", "base", "base", "--arg", "url", "url", "--argjson", "parts", `["tests"]`, "-f", "receipt.jq")
+		cmd.Stdin = strings.NewReader(strings.Replace(full, change[0], change[1], 1))
+		out, err := cmd.CombinedOutput()
+		if cmd.ProcessState == nil || cmd.ProcessState.ExitCode() > 1 || (err == nil) != (change[0] == "") {
+			t.Errorf("receipt %q: %v, %s", change, err, out)
+		}
+	}
+}

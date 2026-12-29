@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"golang.org/x/mod/modfile"
+	"golang.org/x/tools/go/packages"
 )
 
 type linkedSettings struct {
@@ -20,8 +21,46 @@ type linkedSettings struct {
 	chosen  []string
 }
 
+const listedSettings = "{{.DefaultGODEBUG}}\n{{with .Module}}{{.GoMod}}{{end}}"
+
+func (t *translator) godebugOf(p *packages.Package) (linkedSettings, error) {
+	if !isTestMain(p) {
+		command, err := folderBelow(t.srcDir, p)
+		if err != nil {
+			return linkedSettings{}, err
+		}
+		return linkedGodebug(t.srcDir, command, t.target, t.build, t.rt)
+	}
+	for _, tested := range p.Imports {
+		if tested.ForTest != "" {
+			folder, err := folderBelow(t.srcDir, tested)
+			if err != nil {
+				return linkedSettings{}, err
+			}
+			return testGodebug(t.srcDir, folder, p.PkgPath, t.target, t.build, t.rt)
+		}
+	}
+	return linkedSettings{}, fmt.Errorf("%s imports no package that was built for its tests", p.PkgPath)
+}
+
 func linkedGodebug(srcDir, command, target string, build buildFlags, rt string) (linkedSettings, error) {
-	listed, err := askGo(srcDir, target, build, "list", "-f", "{{.DefaultGODEBUG}}\n{{with .Module}}{{.GoMod}}{{end}}", command)
+	return settingsIn(srcDir, command, target, build, rt, directivesOfProgram, "-f", listedSettings)
+}
+
+func testGodebug(srcDir, folder, program, target string, build buildFlags, rt string) (linkedSettings, error) {
+	return settingsIn(srcDir, folder, target, build, rt, directivesOfTests, "-test", "-f", fmt.Sprintf("{{if eq .ImportPath %q}}%s{{end}}", program, listedSettings))
+}
+
+type directivesOf func(*build.Package) []build.Directive
+
+func directivesOfProgram(p *build.Package) []build.Directive { return p.Directives }
+
+func directivesOfTests(p *build.Package) []build.Directive {
+	return slices.Concat(p.Directives, p.TestDirectives, p.XTestDirectives)
+}
+
+func settingsIn(srcDir, command, target string, build buildFlags, rt string, directives directivesOf, listing ...string) (linkedSettings, error) {
+	listed, err := askGo(srcDir, target, build, slices.Concat([]string{"list"}, listing, []string{command})...)
 	if err != nil {
 		return linkedSettings{}, err
 	}
@@ -43,7 +82,7 @@ func linkedGodebug(srcDir, command, target string, build buildFlags, rt string) 
 	if err != nil {
 		return linkedSettings{}, err
 	}
-	version := declaredVersion(srcDir, command, target, build.tags, moduleFile, of[1], of[2])
+	version := declaredVersion(srcDir, command, target, build.tags, moduleFile, of[1], of[2], directives)
 	defaults := changed.before(version)
 	for name := range defaults {
 		if _, ok := settings[name]; !ok {
@@ -125,7 +164,7 @@ func minorVersion(version string) string {
 	return ""
 }
 
-func declaredVersion(srcDir, command, target string, tags []string, moduleFile, mainModule, workspace string) string {
+func declaredVersion(srcDir, command, target string, tags []string, moduleFile, mainModule, workspace string, directives directivesOf) string {
 	version := ""
 	var godebug []*modfile.Godebug
 	switch {
@@ -174,7 +213,7 @@ func declaredVersion(srcDir, command, target string, tags []string, moduleFile, 
 	if err != nil {
 		return ""
 	}
-	for _, directive := range p.Directives {
+	for _, directive := range directives(p) {
 		if setting, ok := strings.CutPrefix(directive.Text, "//go:debug"); ok {
 			if name, value, _ := strings.Cut(strings.TrimSpace(setting), "="); name == "default" {
 				version = value

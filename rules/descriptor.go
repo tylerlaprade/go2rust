@@ -229,18 +229,15 @@ func (e *Emitter) definedName(n *types.Named) string {
 	return n.Obj().Pkg().Name() + "." + n.Obj().Name()
 }
 
-// descriptorPkgPath is reflect's PkgPath of a named type: "main" for a
-// type of package main, "" for a predeclared one.
+// descriptorPkgPath is reflect's PkgPath of a named type: "" for a
+// predeclared one.
 func descriptorPkgPath(n *types.Named) string {
 	return packagePath(n.Obj().Pkg())
 }
 
 func packagePath(p *types.Package) string {
-	switch {
-	case p == nil:
+	if p == nil {
 		return ""
-	case p.Name() == "main":
-		return "main"
 	}
 	return p.Path()
 }
@@ -351,11 +348,7 @@ func (e *Emitter) selectedCall(sel *types.Selection, id *ast.Ident, recv string,
 		// The wrapper Go makes for *T's method set, which panics as
 		// runtime.panicwrap does when the pointer is nil.
 		owner := types.Unalias(sig.Recv().Type()).(*types.Named).Obj()
-		pkg := "main"
-		if m.Pkg() != nil && m.Pkg().Name() != "main" {
-			pkg = m.Pkg().Path()
-		}
-		recv = fmt.Sprintf("%s.load_receiver(%q, %q)", operand(recv), pkg+"."+owner.Name()+"."+m.Name(), owner.Name())
+		recv = fmt.Sprintf("%s.load_receiver(%q, %q)", operand(recv), m.Pkg().Path()+"."+owner.Name()+"."+m.Name(), owner.Name())
 	case !wantPtr && isPtr:
 		recv = operand(recv) + ".load()"
 	}

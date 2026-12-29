@@ -120,6 +120,36 @@ func TestAProgramHasTheSettingsGoLinksIn(t *testing.T) {
 	}
 }
 
+func TestATestProgramGetsTheSettingsOfItsTestFiles(t *testing.T) {
+	t.Setenv("GOWORK", "")
+	dir := filesIn(t, map[string]string{
+		"go.mod":              "module program\n\ngo 1.23\n",
+		"main.go":             emptyProgram,
+		"inside_test.go":      "//go:debug panicnil=1\npackage main\n",
+		"below/below.go":      "package below\n",
+		"below/below_test.go": "//go:debug default=go1.21\npackage below_test\n",
+		"plain/plain.go":      "package plain\n",
+		"plain/plain_test.go": "package plain\n",
+	})
+	for _, test := range []struct{ folder, program, version, chosen string }{
+		{".", "program.test", "1.23", "panicnil=1"},
+		{"./below", "program/below.test", "1.21", ""},
+		{"./plain", "program/plain.test", "1.23", ""},
+	} {
+		got, err := testGodebug(dir, test.folder, test.program, "linux/amd64", parseBuildFlags(""), "../../rt")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.version != test.version || strings.Join(got.chosen, " ") != test.chosen {
+			t.Errorf("the tests in %s get Go %s with %q, want Go %s with %q", test.folder, got.version, got.chosen, test.version, test.chosen)
+		}
+	}
+	program, err := linkedGodebug(dir, ".", "linux/amd64", parseBuildFlags(""), "../../rt")
+	if err != nil || len(program.chosen) > 0 {
+		t.Errorf("the program itself gets %q, %v", program.chosen, err)
+	}
+}
+
 func TestGoSaysWhyItRefusesAProgram(t *testing.T) {
 	t.Setenv("GOFIPS140", "latest")
 	dir := filesIn(t, map[string]string{"go.mod": "module program\n\ngo 1.24\n", "main.go": emptyProgram})

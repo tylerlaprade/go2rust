@@ -17,7 +17,7 @@ import (
 
 func importLinked(pkgs []*packages.Package) error {
 	loaded := map[string]*packages.Package{}
-	packages.Visit(pkgs, nil, func(p *packages.Package) { loaded[p.PkgPath] = p })
+	packages.Visit(pkgs, nil, func(p *packages.Package) { loaded[p.ID] = p })
 	for _, name := range slices.Sorted(maps.Keys(loaded)) {
 		p := loaded[name]
 		if rules.NativePackage(p.PkgPath) {
@@ -28,19 +28,32 @@ func importLinked(pkgs []*packages.Package) error {
 			if path == "" || path == p.PkgPath {
 				continue
 			}
-			if linked.kind == givenVariable && loaded[path] != nil {
+			from := loaded[packageIDFor(path, p.ForTest)]
+			if from == nil {
+				from = loaded[path]
+			}
+			if linked.kind == givenVariable && from != nil {
 				return fmt.Errorf("%s gives the variable %s its value through a linkname, which go2rust cannot translate", p.PkgPath, linked.name)
 			}
-			if linked.kind == givenVariable || rules.NativePackage(path) {
+			if rules.NativePackage(path) {
 				continue
 			}
-			if from := loaded[path]; linked.kind == usedVariable && from != nil && len(from.Syntax) > 0 && !declaresVariable(from, linked.name) {
+			if p.ForTest == "" {
+				for _, other := range loaded {
+					if other.PkgPath == path && other.ForTest != "" {
+						return fmt.Errorf("%s uses %s through a linkname, and the tests of %s build that package again without %s", p.PkgPath, linked.name, other.ForTest, p.PkgPath)
+					}
+				}
+			}
+			if linked.kind == givenVariable {
+				continue
+			}
+			if linked.kind == usedVariable && from != nil && len(from.Syntax) > 0 && !declaresVariable(from, linked.name) {
 				return fmt.Errorf("%s uses the variable %s through a linkname, but %s does not declare it", p.PkgPath, linked.name, path)
 			}
 			if p.Imports[path] != nil {
 				continue
 			}
-			from := loaded[path]
 			if from == nil {
 				if linked.kind == usedVariable {
 					return fmt.Errorf("%s uses the variable %s through a linkname, which go2rust cannot translate in a program that does not import %s", p.PkgPath, linked.name, path)

@@ -9826,6 +9826,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/builtin_operands_from_one_call"
 }
 
+@test "XFAIL: builtin_print_floats_halfway" {
+    run_xfail_test "tests/XFAIL/builtin_print_floats_halfway"
+}
+
 @test "XFAIL: call_stacks_report_go_positions" {
     run_xfail_test "tests/XFAIL/call_stacks_report_go_positions"
 }
@@ -10056,6 +10060,14 @@ run_xfail_test() {
 
 @test "XFAIL: fmt_scan_defined_type" {
     run_xfail_test "tests/XFAIL/fmt_scan_defined_type"
+}
+
+@test "XFAIL: function_literals_have_their_names" {
+    run_xfail_test "tests/XFAIL/function_literals_have_their_names"
+}
+
+@test "XFAIL: function_values_have_one_address" {
+    run_xfail_test "tests/XFAIL/function_values_have_one_address"
 }
 
 @test "XFAIL: function_values_hold_their_code" {
@@ -10900,6 +10912,10 @@ run_xfail_test() {
 
 @test "XFAIL: reserved_prefix_string_literal_goroutines" {
     run_xfail_test "tests/XFAIL/reserved_prefix_string_literal_goroutines"
+}
+
+@test "XFAIL: results_read_after_the_return" {
+    run_xfail_test "tests/XFAIL/results_read_after_the_return"
 }
 
 @test "XFAIL: results_returned_in_their_own_place" {

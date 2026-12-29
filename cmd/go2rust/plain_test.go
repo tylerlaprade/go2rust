@@ -155,6 +155,27 @@ func TestAProgramIsPlainOnEverySystemOrNone(t *testing.T) {
 	}
 }
 
+func TestAProgramWithGoTestsKeepsTheLibraryAndTheTests(t *testing.T) {
+	src := writeModule(t, map[string]string{
+		"go.mod":       "module example.org/tested\n\ngo 1.27\n",
+		"main.go":      "package main\n\nimport \"fmt\"\n\nfunc double(n int) int { return n * 2 }\n\nfunc main() { fmt.Println(double(2)) }\n",
+		"main_test.go": "package main\n\nimport \"testing\"\n\nfunc TestDouble(t *testing.T) {\n\tif double(2) != 4 {\n\t\tt.Fail()\n\t}\n}\n",
+	})
+	out := filepath.Join(t.TempDir(), "out")
+	if printed, err := printedBy(t, func() error { return runWhole(src, out, savedForTests, nil, false) }); err != nil {
+		t.Fatal(printed, err)
+	}
+	tests := 0
+	for file, text := range readTree(t, out) {
+		if !strings.HasPrefix(file, "vendor/") && strings.Contains(text, "fn TestDouble(") {
+			tests++
+		}
+	}
+	if tests != 1 {
+		t.Errorf("the Go test is in %d files", tests)
+	}
+}
+
 func TestAPlainOutputKeepsWhatSomeoneChanged(t *testing.T) {
 	src := writeModule(t, map[string]string{
 		"go.mod":  "module example.org/hello\n\ngo 1.27\n",
