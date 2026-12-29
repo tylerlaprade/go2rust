@@ -76,6 +76,19 @@ func kind(x any) string {
 	return "other"
 }
 
+func digit(n int) string {
+	return [...]string{0: "zero", 2: "two"}[n]
+}
+
+func spelled(n int) string {
+	switch n {
+	case 1:
+		return [...]string{1: "one"}[n]
+	default:
+		return digit(n)
+	}
+}
+
 func late(n int) (out int) {
 	defer func() { out++ }()
 	if n > 0 {
@@ -116,6 +129,8 @@ func main() {
 	fmt.Println(size(1))
 	fmt.Println(size(100))
 	fmt.Println(kind(1), kind(""), kind("text"), kind(1.5))
+	fmt.Println(spelled(0), spelled(1), spelled(2), (len(`(
+") `)+1)*2)
 	fmt.Println(late(2), late(-2))
 	ch := make(chan int, 1)
 	fmt.Println(ready(ch))
