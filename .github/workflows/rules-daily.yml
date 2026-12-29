@@ -64,7 +64,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [0, 1]
+        part: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -77,7 +77,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           before=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/rules-daily.yml/runs?event=schedule&per_page=10" --jq "[.workflow_runs[] | select(.id != $GITHUB_RUN_ID)][0].head_sha")
-          go run ./tools/gate -fixtures -against "$before" -shard ${{ matrix.part }}/2 | tee -a "$GITHUB_STEP_SUMMARY"
+          go run ./tools/gate -fixtures -against "$before" -shard ${{ matrix.part }}/${{ strategy.job-total }} | tee -a "$GITHUB_STEP_SUMMARY"
 
   skipped-drops:
     uses: ./.github/workflows/fixtures.yml
