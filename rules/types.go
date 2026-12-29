@@ -926,7 +926,7 @@ func (e *Emitter) typeListOfFunc(f *types.Func) string {
 	name := strings.TrimPrefix(ident(f.Name()), "r#")
 	if recv := f.Signature().Recv(); recv != nil {
 		owner := receiverType(recv).Obj()
-		return e.typeList(owner, "in", fmt.Sprintf("%d_%s_%s", len(owner.Name()), owner.Name(), name))
+		return e.typeList(owner, "in", fmt.Sprintf("%d_%s_%s", len(owner.Name()), facts.Spelling(owner.Name()), name))
 	}
 	return e.typeList(f, "in", name)
 }
