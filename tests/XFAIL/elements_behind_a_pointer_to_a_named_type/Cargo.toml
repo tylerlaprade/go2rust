@@ -1,0 +1,11 @@
+[package]
+name = "elements_behind_a_pointer_to_a_named_type"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "elements_behind_a_pointer_to_a_named_type"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

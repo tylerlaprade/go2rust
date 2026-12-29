@@ -9962,6 +9962,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/discarded_reads_fault"
 }
 
+@test "XFAIL: elements_behind_a_pointer_to_a_named_type" {
+    run_xfail_test "tests/XFAIL/elements_behind_a_pointer_to_a_named_type"
+}
+
 @test "XFAIL: embedded_local_aliases_name_their_types" {
     run_xfail_test "tests/XFAIL/embedded_local_aliases_name_their_types"
 }

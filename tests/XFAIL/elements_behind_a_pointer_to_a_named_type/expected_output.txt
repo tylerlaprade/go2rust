@@ -1,0 +1,36 @@
+  i
+  j
+  value
+write through nil runtime error: invalid memory address or nil pointer dereference
+  i
+  j
+read through nil runtime error: invalid memory address or nil pointer dereference
+  i
+  j
+  value
+add through nil runtime error: invalid memory address or nil pointer dereference
+  i
+address through nil runtime error: invalid memory address or nil pointer dereference
+  i
+  j
+  value
+out of range runtime error: index out of range [3] with length 3
+nil in a list runtime error: invalid memory address or nil pointer dereference
+nil in an array runtime error: invalid memory address or nil pointer dereference
+nil in a map runtime error: invalid memory address or nil pointer dereference
+nil in a field runtime error: invalid memory address or nil pointer dereference
+[[4 6 0] [1 0 9]] [[0 5 0] [0 0 0]] [[1 2 8] [9 5 6]] 9 9 2 3
+[[4 6 11] [1 0 9]] [[0 0 0] [1 2 3]] [[0 0 0] [0 22 0]]
+[[1 0 0] [0 5 0]] [[0 0 0] [-1 5 0]] -1
+[[0 0] [3 4]] [21 6 11] 21
+3 5 0 2
+[21 6 11] 6 [[100 200 9] [21 6 11]]
+[300 200 9] [0 0 0] [0 0 0]
+  picked
+  i
+  j
+  value
+0 [-1 1 2] [1 2]
+1 [-1 11 12] [11 12]
+[[300 400 9] [21 6 11]] [[0 1 2] [10 11 12]]
+[10 15 3]
