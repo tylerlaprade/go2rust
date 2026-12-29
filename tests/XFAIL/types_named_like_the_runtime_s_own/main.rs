@@ -544,6 +544,20 @@ pub fn kind(mut x: Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>) -> Arc<GoCel
     Arc::new(GoCell::new(Some("other".to_string())))
 }
 
+pub fn digit(n: Arc<GoCell<Option<i64>>>) -> Arc<GoCell<Option<String>>> {
+    Arc::new(GoCell::new(Some({ let __seq = { let __seq_holder = Arc::new(GoCell::new(Some(["zero".to_string(), String::new(), "two".to_string()]))).clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() })))
+}
+
+pub fn spelled(n: Arc<GoCell<Option<i64>>>) -> Arc<GoCell<Option<String>>> {
+    { let _switch_val = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v };
+    if _switch_val == (1) {
+            return Arc::new(GoCell::new(Some({ let __seq = { let __seq_holder = Arc::new(GoCell::new(Some([String::new(), "one".to_string()]))).clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[({ let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }) as usize].clone() })));
+        } else {
+            return digit(Arc::new(GoCell::new(Some({ let __arg_holder = n.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }))));
+        }
+    }
+}
+
 pub fn late(n: Arc<GoCell<Option<i64>>>) -> i64 {
     let mut __defer_stack: std::vec::Vec<Box<dyn FnOnce()>> = std::vec::Vec::new();
 
@@ -719,6 +733,7 @@ fn main() {
     let (mut __go_mv_4_0, mut __go_mv_4_1) = size(Arc::new(GoCell::new(Some(100))));
     println!("{} {}", format!("{}", { let __v = (*__go_mv_4_0.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __text = match __go_mv_4_1.lock().unwrap().as_ref() { Some(__value) => format!("{}", __value), None => "<nil>".to_string() }; __text }));
     println!("{} {} {} {}", format!("{}", (*kind(Arc::new(GoCell::new(Some(Box::new(1i64) as Box<dyn Any + Send + Sync>)))).lock().unwrap().as_ref().unwrap())), format!("{}", (*kind(Arc::new(GoCell::new(Some(Box::new("".to_string()) as Box<dyn Any + Send + Sync>)))).lock().unwrap().as_ref().unwrap())), format!("{}", (*kind(Arc::new(GoCell::new(Some(Box::new("text".to_string()) as Box<dyn Any + Send + Sync>)))).lock().unwrap().as_ref().unwrap())), format!("{}", (*kind(Arc::new(GoCell::new(Some(Box::new(1.5) as Box<dyn Any + Send + Sync>)))).lock().unwrap().as_ref().unwrap())));
+    println!("{} {} {} {}", format!("{}", (*spelled(Arc::new(GoCell::new(Some(0)))).lock().unwrap().as_ref().unwrap())), format!("{}", (*spelled(Arc::new(GoCell::new(Some(1)))).lock().unwrap().as_ref().unwrap())), format!("{}", (*spelled(Arc::new(GoCell::new(Some(2)))).lock().unwrap().as_ref().unwrap())), format!("{}", { let __tmp_x = 6; let __tmp_y = 2; __tmp_x * __tmp_y }));
     println!("{} {}", format!("{}", late(Arc::new(GoCell::new(Some(2))))), format!("{}", late(Arc::new(GoCell::new(Some(-2))))));
     let mut ch = GoChannel::<i64>::new_buffered(1 as usize);
     println!("{}", format!("{}", ready(ch.clone())));

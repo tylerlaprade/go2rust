@@ -403,6 +403,35 @@ func wrapped(v string) bool {
 	if !strings.HasPrefix(v, "(") {
 		return false
 	}
+	end, list := closing(v)
+	return end == len(v)-1 && len(v) > 2 && !list
+}
+
+// blockFirst puts parentheses around a value that starts with a block and
+// goes on after it: where Rust takes a statement, one ends with its block.
+func blockFirst(v string) string {
+	if !strings.HasPrefix(unplaced(v), "{") {
+		return v
+	}
+	if end, _ := closing(unplaced(v)); end == len(unplaced(v))-1 {
+		return v
+	}
+	return "(" + v + ")"
+}
+
+// rawLength is how far past its first letter a raw string at the start of
+// v ends, or 0.
+func rawLength(v string) int {
+	hashes, text, ok := strings.Cut(strings.TrimPrefix(v, "r"), `"`)
+	if !ok || !strings.HasPrefix(v, "r") || strings.Trim(hashes, "#") != "" {
+		return 0
+	}
+	return len(v) - len(text) + strings.Index(text, `"`+hashes) + len(hashes)
+}
+
+// closing is where the bracket that starts v closes, and whether a comma
+// stands directly inside it.
+func closing(v string) (end int, list bool) {
 	depth, quoted := 0, false
 	for i := 0; i < len(v); i++ {
 		switch c := v[i]; {
@@ -413,16 +442,18 @@ func wrapped(v string) bool {
 		case quoted:
 		case c == '\'':
 			i += charLength(v[i:])
+		case c == 'r' && strings.HasSuffix(v[:i], "("):
+			i += rawLength(v[i:])
 		case c == '(' || c == '[' || c == '{':
 			depth++
 		case c == ')' || c == ']' || c == '}':
 			depth--
 			if depth == 0 {
-				return i == len(v)-1 && len(v) > 2
+				return i, list
 			}
 		case c == ',' && depth == 1:
-			return false
+			list = true
 		}
 	}
-	return false
+	return len(v), list
 }

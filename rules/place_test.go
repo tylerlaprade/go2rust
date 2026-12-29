@@ -246,6 +246,8 @@ func TestTheLastValueHasNoReturn(t *testing.T) {
 		{"for { if n > 1 { return n } }", "return n;"},
 		{"type kind int; return n", "return n;"},
 		{"defer func() {}(); return n", "return_"},
+		{"return [...]int{2: 5}[n]", "a1 }[go_index(n, 3)]) }"},
+		{"switch n { case 1: return [...]int{2: 5}[n]; default: return 2 }", "a1 }[go_index(n, 3)]),"},
 	} {
 		rust := strings.Join(strings.Fields(emitTypes(t, "package p\nfunc f(n int) int { "+c.body+" }\n")), " ")
 		if !strings.Contains(rust, c.want) && c.want != "return_" || c.want == "return_" && strings.Contains(rust, "return") {
@@ -285,6 +287,18 @@ func TestRawStringsOfSeveralLines(t *testing.T) {
 	for _, want := range []string{"r##\"one\n\ttwo \"x\"# \\n\"##", `"one\ntwo"`, `"one"`, `"one\n\u{200b}two"`} {
 		if !strings.Contains(rust, want) {
 			t.Errorf("missing %s in:\n%s", want, rust)
+		}
+	}
+}
+
+func TestBracketsInRawStringsAreText(t *testing.T) {
+	for v, want := range map[string]string{
+		"(f(r\"one\n) \\\"))":           "f(r\"one\n) \\\")",
+		"(f(r#\"\"(\n\"#) + g(\")\"))":  "f(r#\"\"(\n\"#) + g(\")\")",
+		"(f(r\"\n(\") + g(r)) + (h(1))": "(f(r\"\n(\") + g(r)) + (h(1))",
+	} {
+		if got := bare(v); got != want {
+			t.Errorf("%q: got %q, want %q", v, got, want)
 		}
 	}
 }
