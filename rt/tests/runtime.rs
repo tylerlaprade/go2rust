@@ -1169,24 +1169,31 @@ fn only_this_thread_rs_reaches_a_thread_directly() {
 }
 
 fn runtime_types_have_their_methods() {
-    struct Check(usize);
+    struct Check(std::collections::HashSet<std::any::TypeId>);
     impl gort::native::CheckMethods for Check {
         fn check<T: gort::native::RuntimeMethods + gort::go::GoType>(&mut self) {
             let keys = |ms: &[gort::Method]| ms.iter().map(|m| m.name).collect::<Vec<_>>();
             let t = T::go_type();
             assert_eq!(keys(t.methods), keys(&T::value_methods()), "{}", t.name);
             assert_eq!(keys(<gort::Ptr<T> as gort::go::GoType>::go_type().methods), keys(&T::pointer_methods()), "*{}", t.name);
-            self.0 += 1;
+            assert!(self.0.insert(std::any::TypeId::of::<T>()), "checked {} twice", t.name);
         }
         fn check_interface<T: gort::go::GoType>(&mut self, methods: &[&str]) {
             let t = T::go_type();
             assert_eq!(t.imethods, methods, "{}", t.name);
-            self.0 += 1;
+            assert!(self.0.insert(std::any::TypeId::of::<T>()), "checked {} twice", t.name);
         }
     }
-    let mut check = Check(0);
+    let mut check = Check(Default::default());
     gort::native::methods::check(&mut check);
-    assert!(check.0 >= 30, "checked {} types", check.0);
+    let mut files = Vec::new();
+    rust_files(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src/native"), &mut files);
+    let expected: usize = files.iter().map(|file| {
+        let text = fs::read_to_string(file).unwrap();
+        text.matches("crate::go_metadata!(methods ").count() + text.matches("crate::go_interface!(").count()
+    }).sum();
+    assert!(!check.0.is_empty());
+    assert_eq!(check.0.len(), expected);
 }
 
 fn no_wait_hides_its_registers_from_the_collector() {
