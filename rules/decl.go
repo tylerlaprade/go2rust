@@ -482,7 +482,7 @@ func (e *Emitter) resultsValue(fn *facts.Func) string {
 	}
 	vs := e.resultVars(fn)
 	for i := range vs {
-		vs[i] += ".load()"
+		vs[i] = readPointer(vs[i])
 	}
 	if len(vs) == 1 {
 		return vs[0]

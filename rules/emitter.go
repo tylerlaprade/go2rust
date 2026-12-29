@@ -254,7 +254,7 @@ func isRuntimeName(s string) bool {
 func isMethodOfPtr(name string) bool {
 	switch name {
 	case "base", "cast", "clone", "field", "into", "is_nil", "itself", "load", "load_receiver", "probe",
-		"project", "raw", "store", "to_set", "try_into", "whole", "with", "with_mut":
+		"project", "raw", "store", "to_set", "try_into", "whole", "with", "with_mut", "within":
 		return true
 	}
 	return false

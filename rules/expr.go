@@ -120,11 +120,11 @@ func (e *Emitter) expr(x ast.Expr) string {
 	case *ast.UnaryExpr:
 		return placed(exprPos(x), e.unary(x))
 	case *ast.StarExpr:
-		read := ".load()"
+		pointer := e.under(e.expr(x.X), e.typeOf(x.X))
 		if isUnsafePointer(e.typeOf(x)) {
-			read = ".load_address()"
+			return placed(exprPos(x), pointer+".load_address()")
 		}
-		return placed(exprPos(x), e.under(e.expr(x.X), e.typeOf(x.X))+read)
+		return placed(exprPos(x), readPointer(pointer))
 	case *ast.CallExpr:
 		return placed(exprPos(x), e.call(x))
 	case *ast.SelectorExpr:

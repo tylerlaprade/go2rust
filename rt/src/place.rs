@@ -23,18 +23,18 @@ macro_rules! addr {
         $(let place_ = place_.at($more);)*
         $(
             let place_ = place_.base();
-            let place_ = $crate::Ptr::from_raw(unsafe { std::ptr::addr_of_mut!((*place_.raw()).$field) });
+            let place_ = place_.within(unsafe { &raw mut (*place_.raw()).$field });
             $(let place_ = place_.at($index);)*
         )*
         place_
     }};
     ($root:tt .$first:tt $([$head:expr])* $(.$field:tt $([$index:expr])*)*) => {{
         let place_ = $root.base();
-        let place_ = $crate::Ptr::from_raw(unsafe { std::ptr::addr_of_mut!((*place_.raw()).$first) });
+        let place_ = place_.within(unsafe { &raw mut (*place_.raw()).$first });
         $(let place_ = place_.at($head);)*
         $(
             let place_ = place_.base();
-            let place_ = $crate::Ptr::from_raw(unsafe { std::ptr::addr_of_mut!((*place_.raw()).$field) });
+            let place_ = place_.within(unsafe { &raw mut (*place_.raw()).$field });
             $(let place_ = place_.at($index);)*
         )*
         place_
@@ -43,8 +43,17 @@ macro_rules! addr {
 
 #[macro_export]
 macro_rules! get {
+    ($root:tt) => {
+        *&$root.load()
+    };
+    ($package:ident::$global:ident) => {
+        *&$package::$global.load()
+    };
+    (* $pointer:expr) => {
+        *&$pointer.load()
+    };
     ($($path:tt)*) => {
-        $crate::addr!($($path)*).load()
+        *&$crate::addr!($($path)*).load()
     };
 }
 
@@ -68,7 +77,7 @@ macro_rules! set {
         $(let place_ = place_.at($more);)*
         $(
             let place_ = place_.to_set().base();
-            let place_ = place_.within(unsafe { std::ptr::addr_of_mut!((*place_.raw()).$field) });
+            let place_ = place_.within(unsafe { &raw mut (*place_.raw()).$field });
             $(let place_ = place_.whole().at($index);)*
         )*
         place_.to_set().store(next_)
@@ -76,11 +85,11 @@ macro_rules! set {
     ($root:tt .$first:tt $([$head:expr])* $(.$field:tt $([$index:expr])*)* = $value:expr) => {{
         let next_ = $value;
         let place_ = $root.to_set().base();
-        let place_ = place_.within(unsafe { std::ptr::addr_of_mut!((*place_.raw()).$first) });
+        let place_ = place_.within(unsafe { &raw mut (*place_.raw()).$first });
         $(let place_ = place_.whole().at($head);)*
         $(
             let place_ = place_.to_set().base();
-            let place_ = place_.within(unsafe { std::ptr::addr_of_mut!((*place_.raw()).$field) });
+            let place_ = place_.within(unsafe { &raw mut (*place_.raw()).$field });
             $(let place_ = place_.whole().at($index);)*
         )*
         place_.to_set().store(next_)
@@ -154,6 +163,11 @@ impl<T> Ptr<T> {
     #[inline(always)]
     pub fn itself(self) -> Ptr<T> {
         self
+    }
+
+    #[inline(always)]
+    pub fn within<U>(&self, part: *mut U) -> Ptr<U> {
+        Ptr::from_raw(part)
     }
 }
 

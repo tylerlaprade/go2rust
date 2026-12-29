@@ -23,7 +23,7 @@ func Update(g *Grid, x, y, n int) { g[y][x] = n }
 		"get!(p.Count)", "set!(self.Count += 1)", "addr!(p.Count)",
 		"get!(g.0[y][x])", "set!(g.0[y][x] = n)",
 		"addr!(p_.Part).Inc()", "get!(p_.Part).Inc()",
-		"get!(p_.Part).Total()", "get!(p_.Part).load().Total()",
+		"get!(p_.Part).Total()", "get!(*get!(p_.Part)).Total()",
 		"get!(p_.Outer.Part).Total()", "addr!(p_.Outer.Part).Inc()",
 	} {
 		if !strings.Contains(rust, want) {
@@ -44,7 +44,7 @@ func f() (int, func()) {
 	return K + K, func() { K++; K = K }
 }
 `))
-	for _, form := range []string{"K·212a_0.load()", "set!(K·212a_0 = "} {
+	for _, form := range []string{"get!(K·212a_0)", "set!(K·212a_0 = "} {
 		if !strings.Contains(rust, form) {
 			t.Errorf("missing %q in:\n%s", form, rust)
 		}

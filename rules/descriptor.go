@@ -331,7 +331,7 @@ func (e *Emitter) selectedCall(sel *types.Selection, id *ast.Ident, recv string,
 		// constraint, called through the value in an interface, whose
 		// descriptor has its methods.
 		if isPtr {
-			recv = operand(recv) + ".load()"
+			recv = readPointer(recv)
 		}
 		static := t
 		if isTypeParam(t) {
@@ -351,7 +351,7 @@ func (e *Emitter) selectedCall(sel *types.Selection, id *ast.Ident, recv string,
 		owner := types.Unalias(sig.Recv().Type()).(*types.Named).Obj()
 		recv = fmt.Sprintf("%s.load_receiver(%q, %q)", operand(recv), m.Pkg().Path()+"."+owner.Name()+"."+m.Name(), owner.Name())
 	case !wantPtr && isPtr:
-		recv = operand(recv) + ".load()"
+		recv = readPointer(recv)
 	}
 	return fmt.Sprintf("%s.%s(%s)", dotted(recv), e.methodName(m, id), strings.Join(args, ", "))
 }

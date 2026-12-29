@@ -40,7 +40,7 @@ func (e *Emitter) forStmt(s *ast.ForStmt) string {
 		}
 		n := e.localName(v)
 		fmt.Fprintf(&b, "let mut %s = %s;\n", n, n)
-		fmt.Fprintf(&renew, "%s = Ptr::new(%s.load());\n", n, n)
+		fmt.Fprintf(&renew, "%s = Ptr::new(%s);\n", n, readPointer(n))
 	}
 	body := e.blockBody(s.Body)
 	post := ""
@@ -197,7 +197,7 @@ func (e *Emitter) rangeOver(s *ast.RangeStmt, x string) string {
 		kt = types.Typ[types.Int]
 		vbind := ""
 		if val != nil && !isBlank(val) {
-			vbind = bind(val, fmt.Sprintf("%s.elem(%s).load()", e.arrayPtr(p, u.Elem()), k), arr.Elem())
+			vbind = bind(val, readPointer(fmt.Sprintf("%s.elem(%s)", e.arrayPtr(p, u.Elem()), k)), arr.Elem())
 		}
 		return fmt.Sprintf("let %s = %s;\n%s", p, x, e.rangeLoop(s, head, bind(key, k, kt)+vbind, body))
 	case *types.Map:
@@ -435,7 +435,7 @@ func (e *Emitter) rangeAround(bs *ast.BranchStmt) *ast.RangeStmt {
 // return; anything else is for the range around this one.
 func (e *Emitter) rangeExitMatch(s *ast.RangeStmt, results *types.Tuple) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "match %s.load() {\n\"\" => {}\n", rangeExit)
+	fmt.Fprintf(&b, "match %s {\n\"\" => {}\n", readPointer(rangeExit))
 	var arms []string
 	seen := map[string]bool{}
 	for bs, br := range e.facts.Branches {

@@ -285,7 +285,7 @@ func (e *Emitter) receiver(x ast.Expr, sel *types.Selection) (string, []string) 
 		for _, i := range path {
 			if pt, ok := core(t).(*types.Pointer); ok {
 				// An embedded pointer on the way: what it points to.
-				v, t = placed(x.End(), v+".load()"), pt.Elem()
+				v, t = placed(x.End(), readPointer(v)), pt.Elem()
 			}
 			st := core(t).(*types.Struct)
 			v = v + fieldStep(t, st, i)
@@ -294,7 +294,7 @@ func (e *Emitter) receiver(x ast.Expr, sel *types.Selection) (string, []string) 
 		if _, ok := core(t).(*types.Pointer); ok && !ptrRecv {
 			// A value method promoted through an embedded pointer: the
 			// value it points to, which panics when it is nil.
-			v = placed(x.End(), v+".load()")
+			v = placed(x.End(), readPointer(v))
 		}
 		return v, nil
 	}

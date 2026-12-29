@@ -57,11 +57,11 @@ A function with several results returns a tuple.
 
 Each variable's shape is decided once, at its declaration, from the function it is declared in (`facts.unwrapPlainVariables` turns this on; with it off, every variable is shared, which is how the rules were first made correct):
 
-- **Shared**, if its address is taken (`&x`, slicing an array `x[:]`, or a pointer-method call on `x`), or a closure captures it and the closure or the function assigns it after the capture (a `return` with values assigns the named results). It is declared as `let x = Ptr::new(v);`, a variable of its own on the heap, and every use is a call: `x.load()` reads a copy, `x.store(v)` writes. `&x` is then `x`.
+- **Shared**, if its address is taken (`&x`, slicing an array `x[:]`, or a pointer-method call on `x`), or a closure captures it and the closure or the function assigns it after the capture (a `return` with values assigns the named results). It is declared as `let x = Ptr::new(v);`, a variable of its own on the heap, and every use says so: `get!(x)` reads a copy, `x.store(v)` writes. `&x` is then `x`.
 - **Plain** otherwise: `let x: T = v;`, or `let mut x: T = v;` when it is assigned again, and every use is `x`; a runtime method that only borrows its receiver borrows `x` where it is (`m.insert(k, v)`, `s.append(&[v])`, `ch.send(v)`), and so do comparisons, select's channels and a field of `x`, since no expression assigns it. A field or element of it is a path from it, `x.f = v`, with no pointer at the root (2). A closure that captures it moves in its own copy where the closure is made, as Go's would see it: nothing assigns it afterwards.
 - **Plain and larger than 128 KB**, which Go keeps on the heap too (parameters and results excepted; a type parameter counts as one word): `let x: Box<T> = Zero::zero();`, with `mut` in the same way. The variable alone owns its memory. Its fields and elements read as a plain variable's do, `x[i] = v`, and the whole value is `*x`. One that a closure captures is shared instead, so that making the closure doesn't copy it.
 
-A use never decides the shape; it only follows it. Package variables are always shared: other packages and goroutines reach them. One is a static, `pub static size: Global<isize> = Global::new();`, and a `Global<T>` stands for its `Ptr<T>`: `size.load()` reads it, `size.store(v)` writes it, `get!(root.left)` reads a field of it, and `*size` is `&size`. Parameters and results follow the same rule as locals, with a shared parameter copied into a cell at the top of the function.
+A use never decides the shape; it only follows it. Package variables are always shared: other packages and goroutines reach them. One is a static, `pub static size: Global<isize> = Global::new();`, and a `Global<T>` stands for its `Ptr<T>`: `get!(size)` reads it, `size.store(v)` writes it, `get!(root.left)` reads a field of it, and `*size` is `&size`. Parameters and results follow the same rule as locals, with a shared parameter copied into a cell at the top of the function.
 
 After this analysis, a `Ptr` in the output marks exactly the state Go shares, which is what a person refactoring the Rust needs to see.
 
@@ -71,7 +71,7 @@ Go memory is memory: a `Ptr<T>` is an address in it, as a Go pointer is, and not
 
 A variable, a field, a slice's backing array and a pointee are reached by loads and stores through that address, the way Go reaches them:
 
-- `p.load()` reads a copy of the value and `p.store(v)` writes an already-computed value. The macros `get!(p.f)` and `set!(p.f = v)` read and write just the field at its own address, even when the pointer is unaligned.
+- `get!(p)` reads a copy of the value, and `get!(*e)` the one that any other pointer expression `e` points to. The copy can be read or borrowed, but Rust refuses a change to it, which would be lost. `p.store(v)` writes an already-computed value. `get!(p.f)` and `set!(p.f = v)` read and write just the field at its own address, even when the pointer is unaligned.
 - `addr!(p.f)` points to field `f` of `*p`, and `addr!(s[i])` to element `i` of a slice.
 - Nothing is locked, so nothing is held after a call returns, and no rule has to know what else in a statement touches the same variable. A Go program with a data race stays racy in Rust, as it is in Go.
 - `unsafe.Pointer`, `uintptr` conversions, atomics and system calls work on these addresses as they do in Go, so standard library code that relies on them (`math.Float64bits`, `strings.Builder`, `sync/atomic`) translates from source.
@@ -306,7 +306,7 @@ The body of a range over a function is a closure, so it cannot leave the code ar
 - `g(f())` with `f` returning several results → `{ let (r1, r2) = f(); g(r1, r2) }`.
 - A call of a function value → `f.call((a, b))`, panicking on a nil function as Go does.
 - A method call `x.M(a)` is Rust's `x.M(a)`:
-  - value receiver → on a copy of `x`, which `x.load()` reads through a pointer: `p.load().M(a)`;
+  - value receiver → on a copy of `x`, which `get!(p)` reads through a pointer: `get!(p).M(a)`;
   - pointer receiver → on the pointer: `&x` per 2 when `x` is addressable, which makes `x` shared (1.2). `(*p).M(a)` checks `p` for nil before the call, as `&*p` does, and `p.M(a)` does not;
   - through an interface → the interface's own method of that name (4.6), panicking on nil.
 - Methods on a value next to each other share an `impl` block when their receivers write it alike: `func (s Stack[T])` twice do, and `func (s Stack[E])` has a block of its own. A declaration between two of them ends the block, so everything stays in Go's order.

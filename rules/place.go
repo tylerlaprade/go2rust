@@ -256,7 +256,7 @@ func projection(root, path string) string {
 	if named, ok := strings.CutSuffix(root, ".0"); ok && isName(named) && strings.HasPrefix(path, "[") {
 		return root + path
 	}
-	if owner, name, qualified := strings.Cut(root, "::"); !isName(owner) || qualified && !isName(name) {
+	if !isGlobalOrName(root) {
 		root = "(" + root + ")"
 	}
 	return root + path
@@ -266,12 +266,25 @@ func projection(root, path string) string {
 func (e *Emitter) readPlace(root, path string, t types.Type) string {
 	root = readRoot(root)
 	if path == "" {
-		return owner(root) + ".load()"
+		return readPointer(root)
 	}
 	if root == "" {
 		return path
 	}
 	return "get!(" + projection(root, path) + ")"
+}
+
+func readPointer(pointer string) string {
+	pointer = owner(pointer)
+	if isGlobalOrName(unplaced(pointer)) {
+		return "get!(" + pointer + ")"
+	}
+	return "get!(*" + bare(pointer) + ")"
+}
+
+func isGlobalOrName(rust string) bool {
+	owner, name, qualified := strings.Cut(rust, "::")
+	return isName(owner) && (!qualified || isName(name))
 }
 
 // writePlace stores a value at a place, evaluating the value first.
