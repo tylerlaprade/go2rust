@@ -45,9 +45,7 @@ impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
         set!(n.prev.next = get!(n.next));
         set!(n.next.prev = get!(n.prev));
     }
-}
 
-impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
     pub fn pushFront(mut c: Ptr<Cache<K, V>>, mut n: Ptr<node<K, V>>) {
         {
             let (v1, v2) = (addr!(c.root), get!(c.root.next));
@@ -57,9 +55,7 @@ impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
         set!(n.prev.next = n);
         set!(n.next.prev = n);
     }
-}
 
-impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
     /// Get returns the value for key and marks it as just used.
     pub fn Get(mut c: Ptr<Cache<K, V>>, mut key: K) -> (V, bool) {
         let (mut n, mut ok): (Ptr<node<K, V>>, bool) = get!(c.items).get_ok(&key);
@@ -71,9 +67,7 @@ impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
         Cache::pushFront(c, n);
         return (get!(n.value), true);
     }
-}
 
-impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
     pub fn Put(mut c: Ptr<Cache<K, V>>, mut key: K, mut value: V) {
         {
             let (mut n, mut ok): (Ptr<node<K, V>>, bool) = get!(c.items).get_ok(&key);
@@ -101,9 +95,7 @@ impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
         set!(c.items[key] = n);
         Cache::pushFront(c, n);
     }
-}
 
-impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
     pub fn Each(
         mut c: Ptr<Cache<K, V>>,
         mut r#yield: gort::Func<dyn Fn(K, V) -> bool + Send + Sync>,

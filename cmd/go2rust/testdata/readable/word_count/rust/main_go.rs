@@ -10,6 +10,7 @@ use go_unicode as unicode;
 use gort::prelude::*;
 
 pub const text: GoString = GoString::lit("The quick brown fox jumps over the lazy dog.\nThe dog sleeps; the fox does not.\n\nCafé, naïve, CAFÉ!");
+
 #[derive(Clone, Copy)]
 #[repr(C)]
 pub struct Count {
