@@ -93,26 +93,14 @@ func (j *judge) element(place ast.Expr, at *ast.IndexExpr) {
 	if !j.isMap(owner) && j.inPlace(place, j.TypesInfo.Uses[owner]) > 1 {
 		j.no(place, "a list is changed at a place found by reading it")
 	}
-	if set, ok := j.parents[place].(*ast.AssignStmt); j.isMap(owner) && (!ok || set.Tok != token.ASSIGN) && j.readsInside(place) {
-		j.no(place, "a map is updated at a key found by a call or another place")
-	}
-}
-
-func (j *judge) readsInside(place ast.Expr) bool {
-	found := false
-	ast.Inspect(place, func(n ast.Node) bool {
-		if index, ok := n.(*ast.IndexExpr); ok {
-			ast.Inspect(index.Index, func(n ast.Node) bool {
-				switch n.(type) {
-				case *ast.IndexExpr, *ast.SelectorExpr, *ast.CallExpr:
-					found = true
-				}
-				return true
-			})
+	if set, ok := j.parents[place].(*ast.AssignStmt); j.isMap(owner) && (!ok || set.Tok != token.ASSIGN) {
+		for n := range ast.Preorder(at.Index) {
+			switch n.(type) {
+			case *ast.IndexExpr, *ast.SelectorExpr, *ast.CallExpr:
+				j.no(place, "a map is updated at a key found by a call or another place")
+			}
 		}
-		return true
-	})
-	return found
+	}
 }
 
 func (j *judge) inPlace(place ast.Expr, owner types.Object) (times int) {
