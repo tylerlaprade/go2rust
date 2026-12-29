@@ -871,6 +871,58 @@ func TestTheRuntimeIsEmbeddedWhole(t *testing.T) {
 	}
 }
 
+func TestAnOutputHasOneSetOfCompilerFlags(t *testing.T) {
+	src := writeModule(t, map[string]string{"go.mod": "module program\n\ngo 1.27\n", "main.go": "package main\n\nfunc main() {}\n"})
+	out := filepath.Join(t.TempDir(), "out")
+	if _, err := printedBy(t, func() error { return runWhole(src, out, savedForTests, []string{"windows/amd64"}, false) }); err != nil {
+		t.Fatal(err)
+	}
+	files := readTree(t, out)
+	if !strings.Contains(files[".cargo/config.toml"], "+crt-static") {
+		t.Error("the output's compiler flags lack the runtime's own")
+	}
+	for name := range files {
+		if strings.HasSuffix(name, "/.cargo/config.toml") {
+			t.Errorf("%s is a second set of compiler flags, which cargo does not read from the output's folder", name)
+		}
+	}
+}
+
+func TestAWindowsBuildSaysHowToInstallTheCollector(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("other systems build the collector without vcpkg")
+	}
+	src := writeModule(t, map[string]string{"go.mod": "module program\n\ngo 1.27\n", "main.go": "package main\n\nfunc main() {}\n"})
+	out := filepath.Join(t.TempDir(), "out")
+	if _, err := printedBy(t, func() error {
+		return runWhole(src, out, savedForTests, []string{runtime.GOOS + "/" + runtime.GOARCH}, false)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	shipped, err := os.Stat(filepath.Join(out, "vendor", "go", "gort", "triplets"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	command := regexp.MustCompile(`\\vcpkg\.exe install "--overlay-triplets=([^"]+)" bdwgc:(\S+)`)
+	t.Setenv("VCPKG_ROOT", t.TempDir())
+	for _, with := range []string{"a vcpkg without the collector", "no VCPKG_ROOT"} {
+		if with == "no VCPKG_ROOT" {
+			os.Unsetenv("VCPKG_ROOT")
+		}
+		_, failures, exit := printedAndExit(t, out, "cargo", "build", "--target-dir", "target")
+		said := command.FindStringSubmatch(failures)
+		if exit == 0 || said == nil {
+			t.Fatalf("with %s, cargo build exits %d without the command that installs it:\n%s", with, exit, failures)
+		}
+		if named, err := os.Stat(said[1]); err != nil || !os.SameFile(named, shipped) {
+			t.Errorf("with %s, it names %s, not the output's triplets: %v", with, said[1], err)
+		}
+		if _, err := os.Stat(filepath.Join(said[1], said[2]+".cmake")); err != nil {
+			t.Errorf("with %s: %v", with, err)
+		}
+	}
+}
+
 func TestTheRuntimesOwnTestsStayInTheRepository(t *testing.T) {
 	dir := t.TempDir()
 	if err := copyRuntime(dir); err != nil {

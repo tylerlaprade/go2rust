@@ -126,11 +126,14 @@ fn link_collector() {
             Ok("aarch64") => "arm64-windows-gort",
             arch => panic!("go2rust: no Windows runtime for {arch:?}"),
         };
-        if let Some(root) = std::env::var_os("VCPKG_ROOT") {
-            let dir = Path::new(&root).join("installed").join(triplet).join("lib");
+        let collector = std::env::var_os("VCPKG_ROOT").map(|root| Path::new(&root).join("installed").join(triplet).join("lib"));
+        if cfg!(windows) && !collector.as_ref().is_some_and(|dir| dir.join("gc.lib").exists()) {
+            let triplets = Path::new(&std::env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("triplets");
+            println!("cargo::error=The garbage collector is not installed. Set VCPKG_ROOT to the folder that holds vcpkg.exe, and in that folder run: .\\vcpkg.exe install \"--overlay-triplets={}\" bdwgc:{triplet}", triplets.display());
+            return;
+        }
+        if let Some(dir) = collector {
             println!("cargo:rustc-link-search=native={}", dir.display());
-        } else if cfg!(windows) {
-            panic!("go2rust: set VCPKG_ROOT and run vcpkg install --overlay-triplets=rt/triplets bdwgc:{triplet}");
         }
         println!("cargo:rustc-link-lib=static:-bundle=gc");
         return;

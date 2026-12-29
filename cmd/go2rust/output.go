@@ -527,6 +527,9 @@ func (o *outputTree) finish(targets []string) error {
 	if err := installCompilerFlags(o.top, o.runtime()); err != nil {
 		return err
 	}
+	if err := os.RemoveAll(filepath.Join(o.runtime(), ".cargo")); err != nil {
+		return err
+	}
 	manifest := filepath.Join(o.top, "Cargo.toml")
 	root, err := os.ReadFile(manifest)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
