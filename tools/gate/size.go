@@ -20,7 +20,7 @@ import (
 
 type size struct {
 	standalone                                   *size
-	toml, metadata                               int
+	toml, metadata, vendorBytes                  int
 	tokens, literals, lines, data, manifestLines int
 	fromMacros, literalsFromMacros               int
 	text                                         [sha256.Size]byte
@@ -303,6 +303,9 @@ func (g *gate) countFiles(t *translator, p program, out string, c compiled) (siz
 		}
 		if standalone {
 			vendor := strings.HasPrefix(file, filepath.Join(out, "vendor")+string(filepath.Separator))
+			if vendor {
+				s.vendorBytes += len(text)
+			}
 			switch filepath.Ext(file) {
 			case ".rs":
 				if vendor {
@@ -310,8 +313,8 @@ func (g *gate) countFiles(t *translator, p program, out string, c compiled) (siz
 					continue
 				}
 			case ".toml":
-				s.toml += len(text)
 				if !vendor {
+					s.toml += len(text)
 					s.manifestLines += lines(text)
 				}
 				continue

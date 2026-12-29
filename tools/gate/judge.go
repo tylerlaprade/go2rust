@@ -379,17 +379,17 @@ func (g *gate) mixedCommits(against, commit string) ([]string, error) {
 func (v verdict) table() string {
 	var t strings.Builder
 	fmt.Fprintf(&t, "%s against %s\n\n", v.commit, v.against)
-	t.WriteString("| program | behavior | tokens | tokens from library macros | bytes of literals | lines | names not in its Go | comments not in its Go | Cargo.toml lines | crates | library lines | TOML bytes | other bytes | metadata bytes |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
+	t.WriteString("| program | behavior | tokens | tokens from library macros | bytes of literals | lines | names not in its Go | comments not in its Go | Cargo.toml lines | crates | library lines | TOML bytes | other bytes | metadata bytes | vendor bytes |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
 	for _, r := range v.rows {
 		if !r.measured {
-			fmt.Fprintf(&t, "| %s | %s | | | | | | | | | | | | |\n", r.name, r.behavior)
+			fmt.Fprintf(&t, "| %s | %s | | | | | | | | | | | | | |\n", r.name, r.behavior)
 			continue
 		}
 		fmt.Fprintf(&t, "| %s | %s |", r.name, r.behavior)
 		for _, n := range [][2]int{
 			{r.before.tokens, r.now.tokens}, {r.before.fromMacros, r.now.fromMacros}, {r.before.literals, r.now.literals}, {r.before.lines, r.now.lines}, {len(r.before.names), len(r.now.names)}, {len(r.before.comments), len(r.now.comments)},
 			{r.before.manifestLines, r.now.manifestLines}, {r.before.crates, r.now.crates}, {r.before.libraryLines, r.now.libraryLines},
-			{r.before.toml, r.now.toml}, {r.before.data, r.now.data}, {r.before.metadata, r.now.metadata},
+			{r.before.toml, r.now.toml}, {r.before.data, r.now.data}, {r.before.metadata, r.now.metadata}, {r.before.vendorBytes, r.now.vendorBytes},
 		} {
 			if n[0] == n[1] {
 				fmt.Fprintf(&t, " %d |", n[1])

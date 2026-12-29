@@ -704,7 +704,7 @@ func TestStandaloneGrowthBesideUnchangedCachedRust(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, text := range map[string]string{"lib/extra.rs": hello, "lib/Cargo.toml": manifest, "bin/data": "added", "vendor/lib/new.unknown": "added", "vendor/lib/extra.rs": hello, "vendor/lib/Cargo.toml": manifest, "lib/.go2rust-files-more": "x", "other.lines.old": "x"} {
+	for name, text := range map[string]string{"lib/extra.rs": hello, "lib/Cargo.toml": manifest, "bin/data": "added", "vendor/lib/new.unknown": "added", "vendor/lib/extra.rs": hello, "lib/.go2rust-files-more": "x", "other.lines.old": "x"} {
 		path := filepath.Join(side.whole(), p.name, name)
 		write(t, side.whole(), map[string]string{p.name + "/" + name: text})
 		now, err := g.measure(side, p, compiled{})
@@ -717,6 +717,11 @@ func TestStandaloneGrowthBesideUnchangedCachedRust(t *testing.T) {
 		if err := os.Remove(path); err != nil {
 			t.Fatal(err)
 		}
+	}
+	write(t, side.whole(), map[string]string{"sample/vendor/lib/Cargo.toml": manifest})
+	vendored, err := g.measure(side, p, compiled{})
+	if err != nil || len(vendored.growthFrom(before)) != 0 || vendored.standalone.vendorBytes != len(manifest) {
+		t.Fatalf("vendor manifest: %+v, %v", vendored.standalone, err)
 	}
 	write(t, side.whole(), map[string]string{"sample/.go2rust-files": "index", "sample/main.lines": "table"})
 	now, err := g.measure(side, p, compiled{})

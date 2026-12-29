@@ -241,7 +241,7 @@ impl<'ast> Visit<'ast> for Names {
                     syn::ImplItem::Const(value) => self.add(&value.ident),
                     syn::ImplItem::Type(named) => self.add(&named.ident),
                     syn::ImplItem::Macro(_) | syn::ImplItem::Verbatim(_) => {}
-                    other => panic!("a kind of i this doesn't know, in an impl: {other:?}", other = std::mem::discriminant(other)),
+                    other => panic!("a kind of item this doesn't know, in an impl: {other:?}", other = std::mem::discriminant(other)),
                 }
             }
         }
