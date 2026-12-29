@@ -11349,4 +11349,8 @@ run_xfail_test() {
 @test "XFAIL: yield_functions_of_named_types" {
     run_xfail_test "tests/XFAIL/yield_functions_of_named_types"
 }
+
+@test "XFAIL: zero_of_every_type" {
+    run_xfail_test "tests/XFAIL/zero_of_every_type"
+}
 # END GENERATED TESTS

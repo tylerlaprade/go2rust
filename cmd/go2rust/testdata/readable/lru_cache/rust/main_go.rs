@@ -58,7 +58,7 @@ impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
     pub fn Get(c: Ptr<Cache<K, V>>, key: K) -> (V, bool) {
         let (n, ok): (Ptr<node<K, V>>, bool) = get!(c.items).get_ok(&key);
         if !ok {
-            let zero: V = <V as Zero>::zero();
+            let zero: V = V::zero();
             return (zero, false);
         }
         Cache::unlink(c, n);
@@ -111,7 +111,7 @@ impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
 pub struct Number(pub Iface);
 
 pub fn Sum<T: GoValue + GoEq + GoNumber>(values: Slice<T>) -> T {
-    let mut total: T = <T as Zero>::zero();
+    let mut total: T = T::zero();
     for (_, v) in values.range() {
         total = total + v;
     }
