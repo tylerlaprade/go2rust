@@ -767,10 +767,7 @@ pub fn do_spin() {
 
 #[track_caller]
 pub fn spawn(f: impl FnOnce() + Send + 'static) {
-    spawn_from(StartedBy::Statement(std::panic::Location::caller()), f)
-}
-
-pub(crate) fn spawn_from(by: StartedBy, f: impl FnOnce() + Send + 'static) {
+    let by = StartedBy::Statement(std::panic::Location::caller());
     goroutine_started();
     let bubble = crate::bubble::current();
     if let Some(b) = bubble {
@@ -1036,6 +1033,11 @@ fn monitor() {
             start_worker_thread();
         }
         let now = Instant::now();
+        if crate::native::sync::pool_cleanup_due() {
+            drop(g);
+            crate::native::sync::clean_pools();
+            g = lock();
+        }
         let clock = crate::native::nanotime();
         if crate::native::runtime::processors_may_have_changed(clock) {
             drop(g);

@@ -57,11 +57,6 @@ pub fn runtimeClearenv(env: crate::map::Map<GoString, isize>) {
     }
 }
 
-/// Whether a goroutine waits to read-lock rw (syscall's fork lock).
-pub fn hasWaitingReaders(rw: crate::mem::Ptr<super::sync::RWMutex>) -> bool {
-    super::sync::has_waiting_readers(&rw)
-}
-
 pub fn cgocaller(_f: crate::mem::UPtr, _args: crate::go::Variadic<crate::Uintptr>) -> crate::Uintptr {
     unsupported("cgocaller")
 }

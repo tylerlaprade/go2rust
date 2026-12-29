@@ -2,38 +2,6 @@
 use super::{CheckMethods, RuntimeMethods};
 use crate as gort;
 
-mod internal_sync {
-    use super::*;
-    use crate::native::internal_sync::{HashTrieMap, Mutex};
-    use crate::prelude::*;
-
-    crate::go_metadata!(methods HashTrieMap<K: [crate::go::GoType + crate::mem::Zero], V: [crate::go::GoType + crate::mem::Zero]> ("internal/sync")
-        pointer All() -> gort::Func<dyn Fn(gort::Func<dyn Fn(K, V) -> bool + Send + Sync>) + Send + Sync> = "All";
-        pointer Clear() -> () = "Clear()";
-        pointer CompareAndDelete(a0_: K, a1_: V) -> bool = "CompareAndDelete";
-        pointer CompareAndSwap(a0_: K, a1_: V, a2_: V) -> bool = "CompareAndSwap";
-        pointer Delete(a0_: K) -> () = "Delete";
-        pointer Load(a0_: K) -> (V, bool) = "Load";
-        pointer LoadAndDelete(a0_: K) -> (V, bool) = "LoadAndDelete";
-        pointer LoadOrStore(a0_: K, a1_: V) -> (V, bool) = "LoadOrStore";
-        pointer Range(a0_: gort::Func<dyn Fn(K, V) -> bool + Send + Sync>) -> () = "Range";
-        pointer Store(a0_: K, a1_: V) -> () = "Store";
-        pointer Swap(a0_: K, a1_: V) -> (V, bool) = "Swap";
-    );
-
-    crate::go_metadata!(methods Mutex ("internal/sync")
-        pointer Lock() -> () = "Lock()";
-        pointer TryLock() -> bool = "TryLock() bool";
-        pointer Unlock() -> () = "Unlock()";
-    );
-
-    #[inline]
-    pub fn check(check: &mut impl CheckMethods) {
-        check.check::<HashTrieMap<isize, isize>>();
-        check.check::<Mutex>();
-    }
-}
-
 mod runtime {
     use super::*;
     use crate::native::runtime::{
@@ -136,89 +104,6 @@ mod runtime {
         check.check::<errorString>();
         check.check::<plainError>();
         check.check::<synctestDeadlockError>();
-    }
-}
-
-mod sync {
-    use super::*;
-    use crate::native::sync::{
-        Cond, Locker, Map, Mutex, Once, Pool, RWMutex, WaitGroup, noCopy, rlocker,
-    };
-    use crate::prelude::*;
-
-    crate::go_metadata!(methods Cond ("sync")
-        pointer Broadcast() -> () = "Broadcast()";
-        pointer Signal() -> () = "Signal()";
-        pointer Wait() -> () = "Wait()";
-    );
-
-    crate::go_metadata!(methods Map ("sync")
-        pointer Clear() -> () = "Clear()";
-        pointer CompareAndDelete(a0_: Iface, a1_: Iface) -> bool = "CompareAndDelete(interface{}, interface{}) bool";
-        pointer CompareAndSwap(a0_: Iface, a1_: Iface, a2_: Iface) -> bool = "CompareAndSwap(interface{}, interface{}, interface{}) bool";
-        pointer Delete(a0_: Iface) -> () = "Delete(interface{})";
-        pointer Load(a0_: Iface) -> (Iface, bool) = "Load(interface{}) (interface{}, bool)";
-        pointer LoadAndDelete(a0_: Iface) -> (Iface, bool) = "LoadAndDelete(interface{}) (interface{}, bool)";
-        pointer LoadOrStore(a0_: Iface, a1_: Iface) -> (Iface, bool) = "LoadOrStore(interface{}, interface{}) (interface{}, bool)";
-        pointer Range(a0_: gort::Func<dyn Fn(Iface, Iface) -> bool + Send + Sync>) -> () = "Range(func(interface{}, interface{}) bool)";
-        pointer Store(a0_: Iface, a1_: Iface) -> () = "Store(interface{}, interface{})";
-        pointer Swap(a0_: Iface, a1_: Iface) -> (Iface, bool) = "Swap(interface{}, interface{}) (interface{}, bool)";
-    );
-
-    crate::go_metadata!(methods Mutex ("sync")
-        pointer Lock() -> () = "Lock()";
-        pointer TryLock() -> bool = "TryLock() bool";
-        pointer Unlock() -> () = "Unlock()";
-    );
-
-    crate::go_metadata!(methods Once ("sync")
-        pointer Do(a0_: gort::Func<dyn Fn() + Send + Sync>) -> () = "Do(func())";
-    );
-
-    crate::go_metadata!(methods Pool ("sync")
-        pointer Get() -> Iface = "Get() interface{}";
-        pointer Put(a0_: Iface) -> () = "Put(interface{})";
-    );
-
-    crate::go_metadata!(methods RWMutex ("sync")
-        pointer Lock() -> () = "Lock()";
-        pointer RLock() -> () = "RLock()";
-        pointer RLocker() -> Locker = "RLocker() sync.Locker";
-        pointer RUnlock() -> () = "RUnlock()";
-        pointer TryLock() -> bool = "TryLock() bool";
-        pointer TryRLock() -> bool = "TryRLock() bool";
-        pointer Unlock() -> () = "Unlock()";
-    );
-
-    crate::go_metadata!(methods WaitGroup ("sync")
-        pointer Add(a0_: isize) -> () = "Add(int)";
-        pointer Done() -> () = "Done()";
-        pointer Go(a0_: gort::Func<dyn Fn() + Send + Sync>) -> () = "Go(func())";
-        pointer Wait() -> () = "Wait()";
-    );
-
-    crate::go_metadata!(methods noCopy ("sync")
-        pointer Lock() -> () = "Lock()";
-        pointer Unlock() -> () = "Unlock()";
-    );
-
-    crate::go_metadata!(methods rlocker ("sync")
-        pointer Lock() -> () = "Lock()";
-        pointer Unlock() -> () = "Unlock()";
-    );
-
-    #[inline]
-    pub fn check(check: &mut impl CheckMethods) {
-        check.check::<Cond>();
-        check.check_interface::<Locker>(&["Lock()", "Unlock()"]);
-        check.check::<Map>();
-        check.check::<Mutex>();
-        check.check::<Once>();
-        check.check::<Pool>();
-        check.check::<RWMutex>();
-        check.check::<WaitGroup>();
-        check.check::<noCopy>();
-        check.check::<rlocker>();
     }
 }
 
@@ -336,9 +221,7 @@ mod unique {
 
 #[inline]
 pub fn check(check: &mut impl CheckMethods) {
-    internal_sync::check(check);
     runtime::check(check);
-    sync::check(check);
     sync_atomic::check(check);
     unique::check(check);
 }

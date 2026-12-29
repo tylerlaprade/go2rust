@@ -115,7 +115,7 @@ mod tests {
 
     #[test]
     fn every_call_into_go_exists_and_stands_for_go_frames() {
-        let runtime = [include_str!("../panic.rs"), include_str!("../sched.rs"), include_str!("../native/sync.rs")];
+        let runtime = [include_str!("../panic.rs"), include_str!("../sched.rs")];
         for name in source::CALLS_INTO_GO {
             assert!(!super::super::frames_of_runtime(name).is_empty(), "{name}");
             assert!(runtime.iter().any(|text| text.matches(name).count() > 1), "{name}");

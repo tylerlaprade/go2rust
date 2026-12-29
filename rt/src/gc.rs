@@ -402,6 +402,7 @@ extern "C" fn collection_event(event: std::ffi::c_int) {
         MARK_END => MARKING.set(false),
         START => COLLECTION_STARTED.store(crate::native::nanotime(), Ordering::Relaxed),
         END => {
+            crate::native::sync::pool_collection();
             let took = crate::native::nanotime() - COLLECTION_STARTED.load(Ordering::Relaxed);
             COLLECTING.fetch_add(took.max(0) as u64, Ordering::Relaxed);
             let used = unsafe { GC_get_heap_size() - GC_get_free_bytes() };

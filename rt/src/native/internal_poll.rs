@@ -5,10 +5,10 @@ pub use super::internal_poll_windows::*;
 use crate::mem::Ptr;
 
 pub fn runtime_Semacquire(sema: Ptr<u32>) {
-    super::sync::semacquire(&sema)
+    super::sync::runtime_Semacquire(sema)
 }
 pub fn runtime_Semrelease(sema: Ptr<u32>) {
-    super::sync::semrelease(&sema)
+    super::sync::runtime_Semrelease(sema, false, 0)
 }
 
 pub fn runtimeNano() -> i64 {

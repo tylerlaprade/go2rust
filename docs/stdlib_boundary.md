@@ -19,6 +19,14 @@ For `cmd/go2rust`, [`rules.NativePackage`](../rules/decl.go) lists the native
 packages. Every other package is translated from its Go source, with its hooks
 resolved as described below.
 
+For example, `cmd/go2rust` translates `sync` and `internal/sync` from
+source. Go's `sync.Map` uses the hash trie in `internal/sync`. The runtime
+supplies the semaphores, notification lists, spinning, clock, randomness
+and fatal errors. A pool pins a processor while using its local queue.
+The collector signals when a collection ends, and the monitor or the next
+pool operation runs Go's registered cleanup under the same pin.
+`sync/atomic` supplies native atomic operations.
+
 The old translator in `go/` uses `stdlibBoundaryTier` in
 [`go/stdlib_boundary.go`](../go/stdlib_boundary.go). The ordered rules, example
 counts, judgment calls, fixture baseline and upgrade check below describe that
@@ -162,13 +170,8 @@ one place.
   parsing, stack formatting, metric descriptions. The runtime supplies eleven
   functions in the first and one in the second. `runtime/pprof`,
   `runtime/trace`, `runtime/cgo` and the sanitizer packages stay native.
-- **`sync` is native.** Go's `Mutex`, `WaitGroup` and `Pool` are written
-  against runtime semaphores and scheduler internals. The translator lowers
-  `sync.Mutex`, `RWMutex`, `WaitGroup`, `Once` and `Cond` to the runtime's
-  own. Those have the fields of Go's, which `fmt` prints and `reflect`
-  lists, and gc's algorithms over them where the fields' values show, such
-  as a WaitGroup's count of waiters. `sync.Map` and `sync.Pool` have the
-  fields but not gc's tables behind them.
+- **The old translator treats `sync` as native.** It provides its own locks,
+  wait groups, condition variables, pools and maps.
 - **`time` is source with hooks.** The clock and timers come from the runtime
   (seven or eight functions). Formatting, parsing, durations and calendar
   arithmetic are a few thousand lines of ordinary Go that are easy to get

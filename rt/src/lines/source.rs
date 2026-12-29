@@ -8,30 +8,8 @@ pub const MAGIC: &[u8; 4] = b"GOP4";
 pub const WHOLE_LINE: u16 = u16::MAX;
 pub const HEADER: usize = 16;
 
-pub const CALLS_INTO_GO: [&str; 20] = [
-    "run_defers_panicking_",
-    "run_defers_exiting_",
-    "once_calls_",
-    "once_func_calls_",
-    "once_func_panics_",
-    "once_func_runs_",
-    "once_func_panics_again_",
-    "once_value_calls_",
-    "once_value_panics_",
-    "once_value_runs_",
-    "once_value_panics_again_",
-    "once_values_calls_",
-    "once_values_panics_",
-    "once_values_runs_",
-    "once_values_panics_again_",
-    "pool_makes_",
-    "map_ranges_",
-    "group_calls_",
-    "group_panics_",
-    "coroutine_starts_",
-];
-
-pub const FILES_CALLING_INTO_GO: [&str; 3] = ["src/panic.rs", "src/sched.rs", "native/sync.rs"];
+pub const CALLS_INTO_GO: [&str; 3] = ["run_defers_panicking_", "run_defers_exiting_", "coroutine_starts_"];
+pub const FILES_CALLING_INTO_GO: [&str; 2] = ["src/panic.rs", "src/sched.rs"];
 
 pub fn call_into_go(rust_function: &str) -> Option<u32> {
     let without_type_arguments = rust_function.split('<').next()?;
