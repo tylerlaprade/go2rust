@@ -84,7 +84,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.scope != 'docs' && needs.plan.outputs.reused != 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       max-parallel: 8
