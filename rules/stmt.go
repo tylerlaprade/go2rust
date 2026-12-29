@@ -836,7 +836,7 @@ func (e *Emitter) storeResult(i int, name, value string) string {
 	if i < len(e.fn.Results) {
 		return e.writeVar(e.fn.Results[i], value) + ";\n"
 	}
-	return name + ".store(" + value + ");\n"
+	return name + ".store(" + bare(value) + ");\n"
 }
 
 // ---- if (3.4).
