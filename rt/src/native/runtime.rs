@@ -824,12 +824,8 @@ fn no_profiles(what: &str) -> ! {
     crate::panic::go_panic(Iface::new(GoString::from_str(&format!("go2rust: runtime.{what} is not supported: the runtime keeps no profiles"))))
 }
 
-static MEM_PROFILE_RATE: std::sync::OnceLock<Ptr<isize>> = std::sync::OnceLock::new();
-
 /// runtime.MemProfileRate, the variable.
-pub fn MemProfileRate() -> Ptr<isize> {
-    MEM_PROFILE_RATE.get_or_init(|| Ptr::new(512 * 1024)).clone()
-}
+pub static MemProfileRate: crate::mem::Global<isize> = crate::mem::Global::with(|| 512 * 1024);
 
 static MUTEX_PROFILE_FRACTION: AtomicIsize = AtomicIsize::new(0);
 

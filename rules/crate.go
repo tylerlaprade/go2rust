@@ -111,7 +111,7 @@ func StartTestedPackages(paths []string) string {
 	for _, path := range paths {
 		b.WriteString(startPackage(path))
 		if path == "testing" {
-			fmt.Fprintf(&b, "    %s().store(GoString::lit(\"1\"));\n", calledByTests(path))
+			fmt.Fprintf(&b, "    %s.store(GoString::lit(\"1\"));\n", calledByTests(path))
 		}
 	}
 	b.WriteString("}\n")

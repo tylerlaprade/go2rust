@@ -123,7 +123,7 @@ pub(crate) fn read_at_start() {
                 b"cgocheck" => cgo_check = number(value).unwrap_or(cgo_check),
                 b"memprofilerate" => {
                     if let Some(rate) = std::str::from_utf8(value).ok().and_then(|v| v.parse().ok()) {
-                        crate::native::runtime::MemProfileRate().store(rate);
+                        crate::native::runtime::MemProfileRate.store(rate);
                     }
                 }
                 _ => {
