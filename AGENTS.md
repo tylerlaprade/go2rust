@@ -60,10 +60,12 @@ Testing the translator:
 - Start any of these except `Guard` and `Retry Mac fixtures` by hand with `gh workflow run <file> -R tylerlaprade/go2rust`.
 - **Each workflow runs once at a time on `master`.** A run that has started finishes. A newer push replaces the one waiting, so a commit's run can end as cancelled: `ci-wait` then follows the newer one. A run may therefore only be replaced by one that checks at least as much. A workflow that skips some pushes does it with `paths:`, never with a condition on a job, and a run that checks more than a push does is a workflow of its own.
 - Go2rust shares 20 GitHub jobs with other repositories, so the workflows together start about 12 at most. Before adding a job or a shard, count them.
+- Start a full run on all targets only after rebasing onto every change due to land before yours. If you replace a run on a branch, cancel the old one as soon as you start its replacement.
 - To run a workflow on Linux before a push to `master`, push the commit to a throwaway branch whose copy of the workflow names that branch, and delete the branch afterwards.
 
 ## Working Alongside Other Sessions
 
+- Land every change to `master` with `cw land` in a workspace or `tools/land <commit hash> ...` in the shared copy. Name only the commits to land, in order. Never push directly to `master`. Land changes to the gate or its programs separately from other changes.
 - **Track new work in GitHub issues** (`gh api repos/tylerlaprade/go2rust/issues`). Before starting something, check the open pull requests and issues, and claim an issue with a comment.
 - Several sessions commit to `master`, so re-read `git log --oneline` after a pause. Build to what committed `HEAD` asserts, and check that your commit passes without another session's uncommitted edits.
 - A build cache is safe to clear without asking anyone, whoever filled it: `go clean -cache` for `~/.cache/go-build`, and old Cargo targets. Caches rebuild themselves.
