@@ -1046,6 +1046,17 @@ func goVersion() string {
 	return v
 }
 
+var lintsOfGoPackages = map[string]string{
+	"crypto/internal/fips140/mldsa": "confusable_idents",
+	"encoding/gob":                  "unused_comparisons",
+	"internal/runtime/maps":         "unused_comparisons",
+	"internal/strconv":              "mixed_script_confusables",
+	"math/cmplx":                    "mixed_script_confusables",
+	"net":                           "unused_comparisons",
+	"net/http/internal/http2":       "unused_comparisons",
+	"runtime/pprof":                 "unconditional_recursion",
+}
+
 func (t *translator) manifest(dir string, versions []*crate, targets, all []string) string {
 	var b strings.Builder
 	name, rootFile := versions[0].name, versions[0].rootFile
@@ -1084,7 +1095,11 @@ func (t *translator) manifest(dir string, versions []*crate, targets, all []stri
 		tables[cfgFor(users[path], all)] += fmt.Sprintf("%s = { %spath = %q }\n", rules.CrateName(path), renamed, t.rel(dir, dirs[path]))
 	}
 	if t.tree.vendors(dir) {
-		b.WriteString("[lints.rust]\nunused_assignments = \"allow\"\n\n")
+		b.WriteString("[lints.rust]\nunused_assignments = \"allow\"\n")
+		if lint, ok := lintsOfGoPackages[t.tree.libraryPath(dir)]; ok {
+			fmt.Fprintf(&b, "%s = \"allow\"\n", lint)
+		}
+		b.WriteString("\n")
 	}
 	b.WriteString("[dependencies]\n" + tables[""])
 	for _, cfg := range sortedPaths(tables) {

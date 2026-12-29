@@ -129,6 +129,14 @@ func (o *outputTree) runtime() string { return filepath.Join(o.top, libraryDir, 
 
 func (o *outputTree) library() string { return filepath.Join(o.top, libraryDir, "std") }
 
+func (o *outputTree) libraryPath(dir string) string {
+	below, err := filepath.Rel(o.library(), dir)
+	if err != nil || !filepath.IsLocal(below) {
+		return ""
+	}
+	return filepath.ToSlash(below)
+}
+
 func (o *outputTree) vendors(dir string) bool {
 	return o != nil && within(filepath.ToSlash(dir), filepath.ToSlash(filepath.Join(o.top, "vendor")))
 }
