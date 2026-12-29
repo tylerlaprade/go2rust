@@ -8,8 +8,8 @@ use go_strings as strings;
 use gort::prelude::*;
 
 // The grid is small enough to read in a terminal.
-pub const width: isize = 8isize;
-pub const height: isize = 6isize; // rows, from the top
+pub const width: isize = 8;
+pub const height: isize = 6; // rows, from the top
 #[derive(Clone, Copy)]
 #[repr(transparent)]
 pub struct Cell(pub bool);
@@ -40,7 +40,7 @@ impl Rule {
         if alive.0 {
             mask = self.Survives;
         }
-        return Cell((mask & (go_shl(1u16, neighbors))) != 0u16);
+        return Cell((mask & (go_shl(1u16, neighbors))) != 0);
     }
 }
 
@@ -57,15 +57,15 @@ pub fn Parse(Variadic(mut rows): Variadic<GoString>) -> Grid {
 impl Grid {
     /// Neighbors counts the live cells around x, y. The grid wraps at its edges.
     pub fn Neighbors(mut g: Ptr<Grid>, mut x: isize, mut y: isize) -> isize {
-        let mut count: isize = 0isize;
+        let mut count: isize = 0;
         {
-            let mut dy: isize = -1isize;
-            while dy <= 1isize {
+            let mut dy: isize = -1;
+            while dy <= 1 {
                 {
-                    let mut dx: isize = -1isize;
-                    while dx <= 1isize {
+                    let mut dx: isize = -1;
+                    while dx <= 1 {
                         'body_1: {
-                            if (dx == 0isize) && (dy == 0isize) {
+                            if (dx == 0) && (dy == 0) {
                                 break 'body_1; // the cell itself
                             }
                             if get!(
@@ -74,13 +74,13 @@ impl Grid {
                             )
                             .0
                             {
-                                count += 1isize;
+                                count += 1;
                             }
                         }
-                        dx += 1isize;
+                        dx += 1;
                     }
                 }
-                dy += 1isize;
+                dy += 1;
             }
         }
         return count;
@@ -122,23 +122,23 @@ impl Grid {
 
 impl Grid {
     pub fn FirstAlive(mut g: Ptr<Grid>) -> (isize, isize, bool) {
-        let mut x: isize = 0isize;
-        let mut y: isize = 0isize;
+        let mut x: isize = 0;
+        let mut y: isize = 0;
         let mut ok: bool = false;
         {
-            y = 0isize;
+            y = 0;
             'search: while y < height {
                 {
-                    x = 0isize;
+                    x = 0;
                     while x < width {
                         if get!(g.0[y][x]).0 {
                             ok = true;
                             break 'search;
                         }
-                        x += 1isize;
+                        x += 1;
                     }
                 }
-                y += 1isize;
+                y += 1;
             }
         }
         return (x, y, ok);
@@ -146,11 +146,11 @@ impl Grid {
 }
 
 pub fn period(mut start: Grid, mut limit: isize) -> (isize, isize) {
-    let mut first: isize = 0isize;
-    let mut length: isize = 0isize;
+    let mut first: isize = 0;
+    let mut length: isize = 0;
     let mut seen: gort::Map<Grid, isize> = gort::Map::<Grid, isize>::new();
     {
-        let (mut turn, v1): (isize, _) = (0isize, start);
+        let (mut turn, v1): (isize, _) = (0, start);
         let grid: Ptr<Grid> = Ptr::new(v1);
         let mut grid = grid;
         while turn < limit {
@@ -163,10 +163,10 @@ pub fn period(mut start: Grid, mut limit: isize) -> (isize, isize) {
             set!(seen[grid.load()] = turn);
             grid.store(Grid::Step(grid, conway.load()));
             grid = Ptr::new(grid.load());
-            turn += 1isize;
+            turn += 1;
         }
     }
-    return (-1isize, 0isize);
+    return (-1, 0);
 }
 
 pub fn main_go() {
@@ -177,8 +177,8 @@ pub fn main_go() {
     ]);
     let grid: Ptr<Grid> = Ptr::new(glider);
     {
-        let mut turn: isize = 0isize;
-        while turn < 3isize {
+        let mut turn: isize = 0;
+        while turn < 3 {
             fmt::Printf(GoString::lit("turn %d\n%v"), args![turn, grid.load()]);
             grid.store(Grid::Step(grid, conway.load()));
             turn += 1isize;
@@ -190,13 +190,13 @@ pub fn main_go() {
         fmt::Println(args![r1, r2, r3])
     };
     {
-        let (r4, r5) = period(glider, 200isize);
+        let (r4, r5) = period(glider, 200);
         fmt::Println(args![r4, r5])
     };
     {
         let (r6, r7) = period(
             Parse(variadic![GoString::lit("...."), GoString::lit(".###")]),
-            10isize,
+            10,
         );
         fmt::Println(args![r6, r7])
     };

@@ -46,25 +46,25 @@ impl Stats {
                     sync::Mutex::Unlock(r_);
                 });
             }
-            set!(s.finished += 1isize);
+            set!(s.finished += 1);
             if !err.is_nil() {
-                set!(s.failed += 1isize);
+                set!(s.failed += 1);
             }
         });
     }
 }
 
 pub fn halve(mut n: isize) -> (isize, error) {
-    if go_rem(n, 2isize) != 0isize {
+    if go_rem(n, 2) != 0 {
         return (
-            0isize,
+            0,
             fmt::Errorf(
                 GoString::lit("halve %d: %w"),
                 variadic![Iface::new(n), errOdd.load().to_any()],
             ),
         );
     }
-    return (go_div(n, 2isize), nil());
+    return (go_div(n, 2), nil());
 }
 
 /// worker halves inputs until jobs is closed or ctx is done.
@@ -124,7 +124,7 @@ pub fn run(
         let mut stats: Ptr<Stats> = Ptr::new(Stats { ..Zero::zero() });
         let wg: Ptr<sync::WaitGroup> = Ptr::new_zero();
         for k2 in 0..workers {
-            sync::WaitGroup::Add(wg, 1isize);
+            sync::WaitGroup::Add(wg, 1);
             {
                 go_spawn(move || {
                     defer_scope(|defers| {
@@ -180,10 +180,8 @@ pub fn run(
 }
 
 pub fn main_go() {
-    let (mut results, mut stats): (gort::Slice<Result>, Ptr<Stats>) = run(
-        gort::Slice::from(vec![4isize, 7isize, 10isize, 3isize, 0isize]),
-        3isize,
-    );
+    let (mut results, mut stats): (gort::Slice<Result>, Ptr<Stats>) =
+        run(gort::Slice::from(vec![4isize, 7, 10, 3, 0]), 3);
     for (_, mut r) in results.range() {
         if errors::Is(r.Err, errOdd.load()) {
             fmt::Printf(
@@ -215,7 +213,7 @@ pub fn main_go() {
                     });
                 }
                 {
-                    let mut n: isize = 1isize;
+                    let mut n: isize = 1;
                     loop {
                         {
                             let v4 = n;
@@ -227,7 +225,7 @@ pub fn main_go() {
                                 _ => unreachable!(),
                             }
                         }
-                        n += 1isize;
+                        n += 1;
                     }
                 }
             });

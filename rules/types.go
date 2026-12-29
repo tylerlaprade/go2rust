@@ -1085,7 +1085,10 @@ func (e *Emitter) zeroValue(t types.Type) string {
 				return "GoString::new()"
 			}
 			if b.Info()&types.IsInteger != 0 {
-				return e.wrap("0"+basicType(b), t)
+				if isNewtype(t) {
+					return e.wrap("0", t)
+				}
+				return "0" + basicType(b)
 			}
 			if b.Info()&types.IsFloat != 0 {
 				return "0.0" + basicType(b)
@@ -1103,7 +1106,7 @@ func (e *Emitter) unset(t types.Type) string {
 			return "nil()"
 		}
 	}
-	return e.zeroValue(t)
+	return unsuffixed(e.zeroValue(t), t)
 }
 
 // isNewtype reports a type that is a Rust newtype of its underlying
