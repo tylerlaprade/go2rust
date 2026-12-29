@@ -1,0 +1,32 @@
+0 0 10
+1 0 11
+7
+5
+11
+a nil interface panics: reflect: call of method on nil interface value
+main.number 3
+  Add  func(main.number, int) int
+  Read  func(main.number) int
+  Ω  func(main.number) string
+*main.number 3
+  Add  func(*main.number, int) int
+  Read  func(*main.number) int
+  Ω  func(*main.number) string
+main.mixed 3
+  Read  func() int
+  Ω  func() string
+  hidden main func() string
+interface { Ω() string; main.hidden() string } 2
+  Ω  func() string
+  hidden main func() string
+Ω true Ω
+hidden Ω 1 Ω
+true
+false
+a missing method panics: interface conversion: *main.pair is not main.mixed: missing method Ω
+1 [7 8 9] [0 0 0]
+0 true
+a key of no slices panics: runtime error: hash of unhashable type [0][]int
+no slices panics: runtime error: comparing uncomparable type [0][]int
+a struct with a slice panics: runtime error: hash of unhashable type struct { A int; B []int }
+2 8

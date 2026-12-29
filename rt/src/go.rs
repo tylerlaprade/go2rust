@@ -503,7 +503,7 @@ fn leak<T>(v: Vec<T>) -> &'static [T] {
 }
 
 fn sorted(mut ms: Vec<Method>) -> &'static [Method] {
-    ms.sort_by(|a, b| a.name.cmp(b.name));
+    ms.sort_by(|a, b| crate::abi::compare_keys(a.name, b.name));
     leak(ms)
 }
 
@@ -574,12 +574,7 @@ pub(crate) fn link_name_of(t: &'static Type) -> String {
                 let sig = link_name_of(typ());
                 format!("{}{}", link_member(name, pkg), &sig["func".len()..])
             };
-            let mut methods: Vec<_> = t.imethods.iter().zip(t.itypes).collect();
-            methods.sort_by_key(|(key, _)| {
-                let (name, pkg) = crate::abi::split_key(key);
-                (!pkg.is_empty(), name, pkg)
-            });
-            format!("interface {{ {} }}", methods.into_iter().map(method).collect::<Vec<_>>().join("; "))
+            format!("interface {{ {} }}", t.imethods.iter().zip(t.itypes).map(method).collect::<Vec<_>>().join("; "))
         }
         _ => t.name.to_string(),
     }
