@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -13,7 +14,10 @@ var (
 	declaresNative = regexp.MustCompile(`(?m)^(?:#\[cfg\([^\n]*\)\]\n)?(?:pub )?mod (\w+);\n`)
 )
 
-const implementsTraits = "methods"
+var usesTheRest = []string{
+	"crypto_fips140", "crypto_internal_fips140", "internal_godebug", "internal_poll", "internal_poll_unix", "internal_poll_windows",
+	"internal_runtime_maps", "internal_synctest", "methods", "runtime_metrics",
+}
 
 func nativesNamed(rust []byte) []string {
 	var names []string
@@ -29,7 +33,7 @@ func nativesNamed(rust []byte) []string {
 func trimRuntime(top, runtime string) error {
 	natives := filepath.Join(runtime, "src", "native")
 	files := map[string][]byte{}
-	needed := []string{implementsTraits}
+	needed := slices.Clone(usesTheRest)
 	err := filepath.WalkDir(top, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || filepath.Ext(path) != ".rs" {
 			return err

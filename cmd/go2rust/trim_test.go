@@ -12,7 +12,10 @@ import (
 	"go/types"
 	"io/fs"
 	"maps"
+	"os/exec"
+	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -375,5 +378,18 @@ func TestImportsOnlyWhatWasCutNeededAreDropped(t *testing.T) {
 				t.Errorf("left %q, want %q", left, test.left)
 			}
 		})
+	}
+}
+
+func TestTheSmallestRuntimeHasNothingUnused(t *testing.T) {
+	module := writeModule(t, map[string]string{"go.mod": "module program\n\ngo 1.27\n", "main.go": "package main\n\nfunc main() { println(1) }\n"})
+	out := t.TempDir() + "/out"
+	if _, err := printedBy(t, func() error { return runWhole(module, out, savedForTests, []string{runtime.GOOS + "/" + runtime.GOARCH}, false) }); err != nil {
+		t.Fatal(err)
+	}
+	check := exec.Command("cargo", "check", "--quiet", "--target-dir", t.TempDir())
+	check.Dir = filepath.Join(out, "vendor", "go", "gort")
+	if said, err := check.CombinedOutput(); err != nil || len(said) > 0 {
+		t.Errorf("cargo check: %v\n%s", err, said)
 	}
 }

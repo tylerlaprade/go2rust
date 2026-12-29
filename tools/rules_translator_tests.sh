@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.."
 builds=(
     TestAMovedOutputBuildsAlone
     TestCargoTestDoesWhatGoTestDoes
+    TestTheSmallestRuntimeHasNothingUnused
     TestFoldersNamedAlike
     TestProjectsCanShareATargetFolder
 )
