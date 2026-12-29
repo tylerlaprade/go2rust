@@ -150,7 +150,10 @@ func (g *gate) compileCrate(t *translator, p program, dir, profile string, c *co
 		name: "cargo", args: append(args, "--", "-Ztrace-macros"),
 	})
 	if err != nil {
-		return &rejected{errorsIn(out), err}
+		if complaints := errorsIn(out); complaints != "" {
+			return &rejected{complaints, err}
+		}
+		return fmt.Errorf("Cargo could not check %s: %w", crate, err)
 	}
 	for line := range bytes.Lines(out) {
 		var message struct {
@@ -202,9 +205,11 @@ func errorsIn(messages []byte) string {
 	var all []string
 	for line := range bytes.Lines(messages) {
 		var message struct {
-			Message struct{ Level, Rendered string }
+			Reason    string
+			PackageID string `json:"package_id"`
+			Message   struct{ Level, Rendered string }
 		}
-		if json.Unmarshal(line, &message) == nil && message.Message.Level == "error" {
+		if json.Unmarshal(line, &message) == nil && message.Reason == "compiler-message" && strings.HasPrefix(message.PackageID, "path+file:") && message.Message.Level == "error" {
 			all = append(all, message.Message.Rendered)
 		}
 	}

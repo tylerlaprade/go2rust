@@ -678,6 +678,8 @@ func TestAFixtureThatWasRightStaysRightAndPlain(t *testing.T) {
 		{"it had a library already", "hello world", true, false, nil},
 		{"wrong despite keeping its library", "hello world", true, true, errors.New("wrong")},
 		{"wrong on both sides", "hello", true, false, errors.New("wrong")},
+		{"no repository", "hello world", true, false, errors.New("wrong")},
+		{"Cargo offline", "hello world", true, false, errors.New("wrong")},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			module, out, translated := t.TempDir(), t.TempDir(), t.TempDir()
@@ -689,8 +691,25 @@ func TestAFixtureThatWasRightStaysRightAndPlain(t *testing.T) {
 				t.Fatal(err)
 			}
 			before := &translator{outputs: out, cache: t.TempDir(), target: t.TempDir(), binary: binary, besideTheGo: true}
+			if test.name == "no repository" {
+				saved := g.source
+				g.source = t.TempDir()
+				defer func() { g.source = saved }()
+			}
+			if test.name == "Cargo offline" {
+				if err := os.WriteFile(filepath.Join(filepath.Dir(binary), "cargo"), []byte("#!/bin/sh\necho download failed >&2\nexit 101\n"), 0755); err != nil {
+					t.Fatal(err)
+				}
+				t.Setenv("PATH", filepath.Dir(binary)+":"+os.Getenv("PATH"))
+			}
 			problems, err := g.fixtureRegressions(before, []program{{name: "sample", module: module, inModule: "."}},
 				[]written{{usesLibrary: test.hadLibrary}}, []written{{usesLibrary: true, wrong: test.wrong}})
+			if test.name == "no repository" || test.name == "Cargo offline" {
+				if err == nil || !strings.Contains(err.Error(), "could not check") {
+					t.Fatalf("wanted a checker failure, got %v", err)
+				}
+				return
+			}
 			if err != nil {
 				t.Fatal(err)
 			}

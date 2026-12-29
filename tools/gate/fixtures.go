@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -40,9 +41,9 @@ func fixtures(root string) ([]program, error) {
 }
 
 type written struct {
-	tokens, lines int
-	usesLibrary   bool
-	failed, wrong error
+	tokens, lines    int
+	usesLibrary, ran bool
+	failed, wrong    error
 }
 
 func (g *gate) judgeFixtures(commit, against string, chosen selection) (string, []string, error) {
@@ -78,7 +79,20 @@ func (g *gate) judgeFixtures(commit, against string, chosen selection) (string, 
 		growth = reportGrowth(chosen.report, all, was, is)
 	}
 	problems, err := g.fixtureRegressions(before, all, was, is)
-	return fixtureTable(all, was, is), problems, errors.Join(growth, err)
+	table := fixtureTable(all, was, is)
+	if chosen.sample {
+		ran, right := 0, 0
+		for _, result := range is {
+			if result.ran {
+				ran++
+			}
+			if result.ran && result.wrong == nil {
+				right++
+			}
+		}
+		table += fmt.Sprintf("\n%d fixtures sampled, %d ran, %d right\n", len(all), ran, right)
+	}
+	return table, problems, errors.Join(growth, err)
 }
 
 func (g *gate) buildTruth() error {
@@ -87,17 +101,20 @@ func (g *gate) buildTruth() error {
 	return err
 }
 
-func (g *gate) fixtureWrong(t *translator, p program) error {
+func (g *gate) runFixture(t *translator, p program) (wrong error, ran bool, failure error) {
 	built, err := g.compile(t, p, "dev")
 	if err != nil {
-		return err
+		if _, rejected := errors.AsType[*rejected](err); rejected {
+			return err, false, nil
+		}
+		return nil, false, err
 	}
 	defer os.Remove(built.program)
 	out, err := run(command{dir: g.source, name: g.truth, args: []string{"-program", built.program, "-profile", "dev", "-timeout", "30s", p.source()}})
-	if err != nil {
-		return fmt.Errorf("%w: %s", err, out)
+	if exit, ok := errors.AsType[*exec.ExitError](err); ok && exit.ExitCode() == 3 {
+		return fmt.Errorf("%w: %s", err, out), true, nil
 	}
-	return nil
+	return nil, err == nil, err
 }
 
 func (g *gate) fixtureRegressions(before *translator, all []program, was, is []written) ([]string, error) {
@@ -110,7 +127,14 @@ func (g *gate) fixtureRegressions(before *translator, all []program, was, is []w
 		if err := before.translate(p); err != nil {
 			return nil, err
 		}
-		if g.fixtureWrong(before, p) != nil {
+		previous, _, err := g.runFixture(before, p)
+		if err != nil {
+			return nil, err
+		}
+		if previous != nil {
+			if wrong != nil {
+				fmt.Printf("%s: wrong before and now: %v\n", p.name, wrong)
+			}
 			continue
 		}
 		if wrong != nil {
@@ -157,7 +181,7 @@ func (g *gate) writtenFor(t *translator, all []program) ([]written, error) {
 			sizes[i], failed[i] = g.written(t, p, own)
 			if t.verify && failed[i] == nil {
 				build.Lock()
-				sizes[i].wrong = g.fixtureWrong(t, p)
+				sizes[i].wrong, sizes[i].ran, failed[i] = g.runFixture(t, p)
 				build.Unlock()
 			}
 			for _, measured := range append(own, t.output(p)) {
@@ -236,7 +260,7 @@ func fixtureTable(all []program, was, is []written) string {
 		default:
 			before.tokens, before.lines = before.tokens+was[i].tokens, before.lines+was[i].lines
 			now.tokens, now.lines = now.tokens+is[i].tokens, now.lines+is[i].lines
-			if was[i] != is[i] {
+			if was[i].tokens != is[i].tokens || was[i].lines != is[i].lines || was[i].usesLibrary != is[i].usesLibrary {
 				changed = append(changed, i)
 			}
 		}
