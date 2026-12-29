@@ -20,18 +20,14 @@ pub const Supply: Kind = Kind(2);
 impl Kind {
     #[inline]
     pub fn String(self) -> GoString {
-        [
-            GoString::lit("hardware"),
-            GoString::lit("tool"),
-            GoString::lit("supply"),
-        ][go_index(self.0, 3)]
+        [GoString::lit("hardware"), "tool".into(), "supply".into()][go_index(self.0, 3)]
     }
 }
 
 /// ErrNotFound means the store never held the item.
 pub static ErrNotFound: Global<error> = Global::new();
 pub(crate) fn init_ErrNotFound_() {
-    ErrNotFound.store(errors::New(GoString::lit("not in stock")));
+    ErrNotFound.store(errors::New("not in stock".into()));
 }
 
 #[derive(Clone, Copy)]
@@ -64,18 +60,23 @@ pub struct ShortageError {
     pub Want: isize,
 }
 
-impl ShortageError {
+pub trait ShortageErrorMethods {
+    fn Error(self) -> GoString;
+    fn Missing(self) -> isize;
+}
+
+impl ShortageErrorMethods for Ptr<ShortageError> {
     #[inline]
-    pub fn Error(e: Ptr<ShortageError>) -> GoString {
+    fn Error(self) -> GoString {
         fmt::Sprintf(
-            GoString::lit("%s: have %d, want %d"),
-            args![get!(e.SKU), get!(e.Have), get!(e.Want)],
+            "%s: have %d, want %d".into(),
+            args![get!(self.SKU), get!(self.Have), get!(self.Want)],
         )
     }
 
     #[inline]
-    pub fn Missing(e: Ptr<ShortageError>) -> isize {
-        get!(e.Want) - get!(e.Have)
+    fn Missing(self) -> isize {
+        get!(self.Want) - get!(self.Have)
     }
 }
 
@@ -99,7 +100,7 @@ pub fn LowAt(n: isize) -> Option {
 
 #[inline]
 pub fn New(Variadic(options): Variadic<Option>) -> Ptr<Store> {
-    let s: Ptr<Store> = Ptr::new(Store {
+    let s = Ptr::new(Store {
         lines: Map::<GoString, Ptr<Line>>::new(),
         ..Zero::zero()
     });
@@ -109,18 +110,25 @@ pub fn New(Variadic(options): Variadic<Option>) -> Ptr<Store> {
     s
 }
 
-impl Store {
+pub trait StoreMethods {
+    fn Add(self, item: Item, quantity: isize);
+    fn Remove(self, sku: GoString, quantity: isize) -> error;
+    fn Lines(self) -> Slice<Line>;
+    fn Low(self) -> Slice<GoString>;
+}
+
+impl StoreMethods for Ptr<Store> {
     #[inline]
-    pub fn Add(s: Ptr<Store>, item: Item, quantity: isize) {
+    fn Add(self, item: Item, quantity: isize) {
         {
-            let (line, ok): (Ptr<Line>, bool) = get!(s.lines).get_ok(&item.SKU);
+            let (line, ok) = get!(self.lines).get_ok(&item.SKU);
             if ok {
                 set!(line.Quantity += quantity);
                 return;
             }
         }
         set!(
-            s.lines[item.SKU] = Ptr::new(Line {
+            self.lines[item.SKU] = Ptr::new(Line {
                 Item: item,
                 Quantity: quantity,
             })
@@ -128,21 +136,20 @@ impl Store {
     }
 
     #[inline]
-    pub fn Remove(s: Ptr<Store>, sku: GoString, quantity: isize) -> error {
-        let (line, ok): (Ptr<Line>, bool) = get!(s.lines).get_ok(&sku);
+    fn Remove(self, sku: GoString, quantity: isize) -> error {
+        let (line, ok) = get!(self.lines).get_ok(&sku);
         if !ok {
             return fmt::Errorf(
-                GoString::lit("remove %s: %w"),
+                "remove %s: %w".into(),
                 variadic![Iface::new(sku), ErrNotFound.load().to_any()],
             );
         }
         if get!(line.Quantity) < quantity {
-            return Iface::new(Ptr::new(ShortageError {
+            return error::of(Ptr::new(ShortageError {
                 SKU: sku,
                 Have: get!(line.Quantity),
                 Want: quantity,
-            }))
-            .to::<error>();
+            }));
         }
         // Nothing changes until the whole quantity is known to be there.
         set!(line.Quantity -= quantity);
@@ -151,9 +158,9 @@ impl Store {
 
     /// Lines returns a copy of every line, ordered by SKU.
     #[inline]
-    pub fn Lines(s: Ptr<Store>) -> Slice<Line> {
-        let lines: Ptr<Slice<Line>> = Ptr::new(Slice::<Line>::make(0, get!(s.lines).len()));
-        for (_, line) in get!(s.lines).range() {
+    fn Lines(self) -> Slice<Line> {
+        let lines = Ptr::new(Slice::<Line>::make(0, get!(self.lines).len()));
+        for (_, line) in get!(self.lines).range() {
             lines.store(lines.load().append(&[line.load()]));
         }
         sort::Slice(
@@ -166,10 +173,10 @@ impl Store {
     }
 
     #[inline]
-    pub fn Low(s: Ptr<Store>) -> Slice<GoString> {
+    fn Low(self) -> Slice<GoString> {
         let mut skus: Slice<GoString> = nil();
-        for (_, line) in Store::Lines(s).range() {
-            if line.Quantity < get!(s.lowAt) {
+        for (_, line) in self.Lines().range() {
+            if line.Quantity < get!(self.lowAt) {
                 skus = skus.append(&[line.Item.SKU]);
             }
         }

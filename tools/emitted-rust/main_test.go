@@ -60,15 +60,16 @@ func TestRustThatRustfmtCannotReadFails(t *testing.T) {
 func TestSupportCodeFollowsTheProgram(t *testing.T) {
 	const (
 		program = "pub struct A {\n    pub n: isize,\n}\n\nimpl<\n    K: GoValue,\n> A<K> {\n    pub fn for_each() {}\n}\npub fn main_go() {}\n"
+		methods = "pub trait AMethods<K: GoValue> {\n    fn f(self);\n}\nimpl<K: GoValue> AMethods<K> for Ptr<A<K>> {\n}\n"
 		support = "go_struct!(A { n });\nimpl<\n    K: GoValue,\n> GoType for A<K> {\n}\nfn __A_ptr_f() {}\n"
 	)
-	if problems := programAfterSupport(program + support); problems != nil {
+	if problems := programAfterSupport(methods + program + support); problems != nil {
 		t.Errorf("support after the program: got %q", problems)
 	}
 	if problems := programAfterSupport(support + program); len(problems) != 3 {
 		t.Errorf("support before the program: got %q, want a problem for each of its 3 items", problems)
 	}
-	for _, item := range []string{"go_struct!(A { n });\n", "impl GoType for A {}\n", "fn __A_ptr_f() {}\n"} {
+	for _, item := range []string{"go_struct!(A { n });\n", "impl GoType for A {}\n", "impl GoType for Ptr<A> {}\n", "fn __A_ptr_f() {}\n"} {
 		if programAfterSupport(item+"pub fn main_go() {}\n") == nil {
 			t.Errorf("%q passed before the program", item)
 		}

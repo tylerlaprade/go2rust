@@ -15,6 +15,7 @@
 )]
 
 use go_bufio as bufio;
+use go_bufio::__methods_go::*;
 use go_fmt as fmt;
 use go_os as os;
 use go_sort as sort;

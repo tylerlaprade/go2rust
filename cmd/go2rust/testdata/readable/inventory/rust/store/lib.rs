@@ -23,6 +23,9 @@ mod store_go;
 pub use store_go::*;
 #[path = "types.rs"]
 pub mod __types_go;
+pub mod __methods_go {
+    pub use super::{ShortageErrorMethods as _, StoreMethods as _};
+}
 
 // The package's unnamed types, which reflect finds by their strings
 // (gort::abi::typelinks).

@@ -111,8 +111,8 @@ pub fn run(inputs: Slice<isize>, workers: isize) -> (Slice<Result>, Ptr<Stats>) 
             gort::panic::deferred_func(&f1);
             f1.get()();
         });
-        let jobs: Chan<Job> = Chan::<Job>::new(0);
-        let results: Chan<Result> = Chan::<Result>::new(workers);
+        let jobs = Chan::<Job>::new(0);
+        let results = Chan::<Result>::new(workers);
         let stats = Ptr::new(Stats { ..Zero::zero() });
         let wg: Ptr<sync::WaitGroup> = Ptr::new_zero();
         for k2 in 0..workers {
@@ -146,7 +146,7 @@ pub fn run(inputs: Slice<isize>, workers: isize) -> (Slice<Result>, Ptr<Stats>) 
             wg.Wait();
             results.close();
         });
-        let ordered: Slice<Result> = Slice::<Result>::make_len(inputs.len());
+        let ordered = Slice::<Result>::make_len(inputs.len());
         let ch10 = results;
         while let Some(k8) = ch10.recv_until_closed() {
             let result = k8;
@@ -179,8 +179,8 @@ pub fn main_go() {
         get!(stats.failed),
         "failed"
     ]);
-    let quit: Chan<()> = Chan::<()>::new(0);
-    let ticks: Chan<isize> = Chan::<isize>::new(0);
+    let quit = Chan::<()>::new(0);
+    let ticks = Chan::<isize>::new(0);
     go_spawn(move || {
         defer_scope(|defers| {
             let arg3 = ticks;

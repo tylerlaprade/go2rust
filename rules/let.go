@@ -55,7 +55,7 @@ func (e *Emitter) namesType(x ast.Expr, target types.Type) bool {
 		}
 		return true
 	case *ast.CallExpr:
-		return !e.isInstance(x.Fun) && !e.isMake(x)
+		return !e.isInstance(x.Fun)
 	case *ast.BinaryExpr, *ast.StarExpr, *ast.SliceExpr, *ast.TypeAssertExpr:
 		return true
 	case *ast.FuncLit, *ast.IndexListExpr:
@@ -68,15 +68,6 @@ func (e *Emitter) namesType(x ast.Expr, target types.Type) bool {
 func (e *Emitter) namesFunc(x *ast.SelectorExpr) bool {
 	_, ok := e.facts.Types.Uses[x.Sel].(*types.Func)
 	return ok
-}
-
-func (e *Emitter) isMake(x *ast.CallExpr) bool {
-	id, ok := unparen(x.Fun).(*ast.Ident)
-	if !ok {
-		return false
-	}
-	b, ok := e.facts.Types.Uses[id].(*types.Builtin)
-	return ok && b.Name() == "make"
 }
 
 func (e *Emitter) literalNamesType(x *ast.CompositeLit) bool {

@@ -130,7 +130,7 @@ pub fn Map<T: GoValue, U: GoValue>(
     values: Slice<T>,
     f: Func<dyn Fn(T) -> U + Send + Sync>,
 ) -> Slice<U> {
-    let mut out: Slice<U> = Slice::<U>::make(0, values.len());
+    let mut out = Slice::<U>::make(0, values.len());
     for (_, v) in values.range() {
         out = out.append(&[f.get()(v)]);
     }
@@ -144,7 +144,7 @@ pub fn SortedKeys<
 >(
     m: M,
 ) -> Slice<K> {
-    let mut keys: Slice<K> = Slice::<K>::make(0, GoUnder::under(m).len());
+    let mut keys = Slice::<K>::make(0, GoUnder::under(m).len());
     for (k, _) in GoUnder::under(m).range() {
         keys = keys.append(&[k]);
     }

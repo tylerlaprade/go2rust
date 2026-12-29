@@ -419,16 +419,6 @@ func blockFirst(v string) string {
 	return "(" + v + ")"
 }
 
-// rawLength is how far past its first letter a raw string at the start of
-// v ends, or 0.
-func rawLength(v string) int {
-	hashes, text, ok := strings.Cut(strings.TrimPrefix(v, "r"), `"`)
-	if !ok || !strings.HasPrefix(v, "r") || strings.Trim(hashes, "#") != "" {
-		return 0
-	}
-	return len(v) - len(text) + strings.Index(text, `"`+hashes) + len(hashes)
-}
-
 // closing is where the bracket that starts v closes, and whether a comma
 // stands directly inside it.
 func closing(v string) (end int, list bool) {
@@ -443,7 +433,7 @@ func closing(v string) (end int, list bool) {
 		case c == '\'':
 			i += charLength(v[i:])
 		case c == 'r' && strings.HasSuffix(v[:i], "("):
-			i += rawLength(v[i:])
+			i += max(textLength(v[i:])-1, 0)
 		case c == '(' || c == '[' || c == '{':
 			depth++
 		case c == ')' || c == ']' || c == '}':
