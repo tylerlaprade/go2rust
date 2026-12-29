@@ -353,7 +353,11 @@ func (e *Emitter) binary(x *ast.BinaryExpr) string {
 	var v string
 	switch x.Op {
 	case token.QUO, token.REM:
-		v = divide(x.Op, l, r)
+		if e.dividesPlainly(x.Y, xt) {
+			v = operation(x, asOperand(l), r)
+		} else {
+			v = divide(x.Op, l, r)
+		}
 	case token.AND_NOT:
 		v = fmt.Sprintf("(%s & !%s)", leftOperand(x, l), r)
 	default:
@@ -458,6 +462,16 @@ func asOperand(v string) string {
 		return bare(v)
 	}
 	return v
+}
+
+// dividesPlainly reports an integer divided by a constant other than 0 and
+// -1, the two that Go and Rust treat differently.
+func (e *Emitter) dividesPlainly(by ast.Expr, t types.Type) bool {
+	if b, ok := core(t).(*types.Basic); !ok || isTypeParam(t) || b.Info()&types.IsInteger == 0 {
+		return false
+	}
+	v := e.facts.Types.Types[by].Value
+	return v != nil && constant.Sign(v) != 0 && !constant.Compare(v, token.EQL, constant.MakeInt64(-1))
 }
 
 func divide(op token.Token, l, r string) string {

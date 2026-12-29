@@ -12,21 +12,31 @@ reader who knows one line knows the others. A rule that writes some
 operands another way does it for speed or to follow Go's compiler, and
 neither belongs in the translator (AGENTS.md, Operating Rules). Make the
 runtime faster instead.
+
+A constant divisor other than 0 and -1 is a construct of its own, written
+the way Rust writes it, because that gives Go's answer there.
 `
 
 func TestSameGoSameRust(t *testing.T) {
+	divisor := map[string]string{"height": "height", "6": "6", "8": "8"}
+	anyDivisor := map[string]string{"n": "n", "a.b": "a.b", "s.n": "get!(s.n)", "call()": "call()"}
 	number := map[string]string{"n": "n", "height": "height", "6": "6", "8": "8", "a.b": "a.b", "s.n": "get!(s.n)", "call()": "call()"}
 	list := map[string]string{"more": "more", "a.list": "a.list", "s.other": "get!(s.other)", "lists()": "lists()"}
 	for _, construct := range []struct {
 		statement string
 		operands  map[string]string
 	}{
-		{"x = x % OPERAND", number},
-		{"x = x / OPERAND", number},
-		{"x %= OPERAND", number},
-		{"x /= OPERAND", number},
+		{"x = x % OPERAND", divisor},
+		{"x = x % OPERAND", anyDivisor},
+		{"x = x / OPERAND", divisor},
+		{"x = x / OPERAND", anyDivisor},
+		{"x %= OPERAND", divisor},
+		{"x %= OPERAND", anyDivisor},
+		{"x /= OPERAND", divisor},
+		{"x /= OPERAND", anyDivisor},
 		{"x = x*OPERAND + x", number},
-		{"s.n = x % OPERAND", number},
+		{"s.n = x % OPERAND", divisor},
+		{"s.n = x % OPERAND", anyDivisor},
 		{"s.f = append(s.f, OPERAND)", number},
 		{"s.f = append(s.f, x, OPERAND)", number},
 		{"s.f = append(s.f, OPERAND...)", list},
@@ -74,4 +84,20 @@ func f(s *box, a inner, x, n int, l, more []int, p *[]int, m map[int][]int) {
 	_, body, _ = strings.Cut(body, "{\n")
 	body, _, _ = strings.Cut(body, "\n}\n")
 	return strings.Join(strings.Fields(body), " ")
+}
+
+func TestConstantDivisorsAreWrittenAsRust(t *testing.T) {
+	for statement, want := range map[string]string{
+		"x = x % 8":      "x = x % 8;",
+		"x = x / height": "x = x / height;",
+		"x = x / -2":     "x = x / -2;",
+		"x %= 8":         "x %= 8;",
+		"s.n /= 8":       "set!(s.n /= 8);",
+		"x = x % -1":     "x = go_rem(x, -1);",
+		"x = x / n":      "x = go_div(x, n);",
+	} {
+		if rust := bodyOf(t, statement); rust != want {
+			t.Errorf("%s: got %q, want %q", statement, rust, want)
+		}
+	}
 }

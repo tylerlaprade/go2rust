@@ -330,7 +330,7 @@ The body of a range over a function is a closure, so it cannot leave the code ar
 | Go | Rust |
 | --- | --- |
 | `+ - *` on integers | `wrapping_add`, `wrapping_sub`, `wrapping_mul` |
-| `/ %` on integers | `go_div`, `go_rem`: truncation, and Go's panic on division by zero |
+| `/ %` on integers | `go_div`, `go_rem`: truncation, and Go's panic on division by zero. A constant divisor other than 0 and -1 is `x / 8`, `x % 8`, where Rust's answer is Go's |
 | `<< >>` | `go_shl`, `go_shr`: a count at or past the width gives 0 (or -1 for a negative signed value shifted right); a negative count panics |
 | `&^` | `a & !b` |
 | `+` on strings | `a.concat(&b)` |
