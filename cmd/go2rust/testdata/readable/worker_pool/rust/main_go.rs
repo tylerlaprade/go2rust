@@ -119,9 +119,8 @@ pub fn run(inputs: Slice<isize>, workers: isize) -> (Slice<Result>, Ptr<Stats>) 
             wg.Add(1);
             go_spawn(move || {
                 defer_scope(|defers| {
-                    let r4 = wg;
                     defers.push("(*sync.WaitGroup).Done", move || {
-                        r4.Done();
+                        wg.Done();
                     });
                     worker(ctx, jobs.recv_only(), results.send_only(), stats);
                 });
@@ -129,9 +128,9 @@ pub fn run(inputs: Slice<isize>, workers: isize) -> (Slice<Result>, Ptr<Stats>) 
         }
         go_spawn(move || {
             defer_scope(|defers| {
-                let arg5 = jobs;
+                let arg4 = jobs;
                 defers.push_any(move || {
-                    arg5.close();
+                    arg4.close();
                 });
                 for (i, input) in inputs.range() {
                     jobs.send(Job {
@@ -147,9 +146,9 @@ pub fn run(inputs: Slice<isize>, workers: isize) -> (Slice<Result>, Ptr<Stats>) 
             results.close();
         });
         let ordered = Slice::<Result>::make_len(inputs.len());
-        let ch10 = results;
-        while let Some(k8) = ch10.recv_until_closed() {
-            let result = k8;
+        let ch9 = results;
+        while let Some(k7) = ch9.recv_until_closed() {
+            let result = k7;
             set!(ordered[result.Job.ID] = result);
         }
         result0_.store(ordered);

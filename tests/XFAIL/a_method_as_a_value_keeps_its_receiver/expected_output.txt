@@ -1,0 +1,16 @@
+15 Ada 0
+pEve1 [] pEve1 [x y] Evear
+true false
+nobody
+nil by value runtime error: invalid memory address or nil pointer dereference
+nil interface runtime error: invalid memory address or nil pointer dereference
+iMallory2 [z]
+hheld0 [] 4 4 false
+nil holder runtime error: invalid memory address or nil pointer dereference
+k 2 8
+4 bdf
+Mallory12 dMallory2 [] 7 eMallory2 []
+recovered stopped 
+second 5 1
+false 5
+recovered <nil> first

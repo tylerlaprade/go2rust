@@ -96,6 +96,11 @@ func (e *Emitter) fieldPlace(base ast.Expr, indexes []int) (pre []string, root, 
 
 func (e *Emitter) throughPointer(x ast.Expr) (pre []string, root, path string) {
 	t := e.typeOf(x)
+	if i, ok := unparen(x).(*ast.IndexExpr); ok && !isNewtype(t) && !isTypeParam(t) {
+		if m, ok := core(e.typeOf(i.X)).(*types.Map); ok {
+			return e.elementPlace(i, bare(e.given(i.Index, m.Key())))
+		}
+	}
 	if !e.isAddressable(x) || isTypeParam(t) {
 		return nil, e.under(e.expr(x), t), ""
 	}
@@ -113,7 +118,8 @@ func pointee(root, path string) (string, string) {
 
 // indexPlace is an element of an array, a pointer to an array, or a
 // slice. A map element is a place only at the end of a path that is read
-// or stored to whole (elementPlace).
+// or stored to whole (elementPlace), or where the path goes on through the
+// pointer it is (throughPointer).
 func (e *Emitter) indexPlace(x *ast.IndexExpr) (pre []string, root, path string) {
 	bt := e.typeOf(x.X)
 	switch u := core(bt).(type) {
@@ -247,6 +253,9 @@ func isName(rust string) bool {
 
 func projection(root, path string) string {
 	root = owner(root)
+	if named, ok := strings.CutSuffix(root, ".0"); ok && isName(named) && strings.HasPrefix(path, "[") {
+		return root + path
+	}
 	if owner, name, qualified := strings.Cut(root, "::"); !isName(owner) || qualified && !isName(name) {
 		root = "(" + root + ")"
 	}

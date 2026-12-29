@@ -1063,6 +1063,9 @@ func (e *Emitter) deferredCallExpr(x *ast.CallExpr) ([]string, string, string) {
 		if s := e.facts.Types.Selections[sel]; s != nil && s.Kind() == types.MethodVal {
 			// The receiver is evaluated now, as a method value.
 			bind, r, call := e.boundMethod(sel, s)
+			if isInterface(s.Obj().(*types.Func).Signature().Recv().Type()) {
+				bind = append(bind, "if "+r+".is_nil() { gort::panic::nil_deref() }")
+			}
 			return append(pre, bind...), call(e.convertedArgs(x, sig, argVals)), r
 		}
 	}

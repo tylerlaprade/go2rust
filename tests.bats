@@ -9798,6 +9798,10 @@ run_xfail_test() {
     run_test "tests/zlib_base32_pem_from_source_goroutines"
 }
 
+@test "XFAIL: a_method_as_a_value_keeps_its_receiver" {
+    run_xfail_test "tests/XFAIL/a_method_as_a_value_keeps_its_receiver"
+}
+
 @test "XFAIL: addresses_of_elements_of_slice_or_array_unions" {
     run_xfail_test "tests/XFAIL/addresses_of_elements_of_slice_or_array_unions"
 }
@@ -10884,6 +10888,10 @@ run_xfail_test() {
 
 @test "XFAIL: panics_print_the_panics_they_interrupt" {
     run_xfail_test "tests/XFAIL/panics_print_the_panics_they_interrupt"
+}
+
+@test "XFAIL: paths_go_on_through_map_elements" {
+    run_xfail_test "tests/XFAIL/paths_go_on_through_map_elements"
 }
 
 @test "XFAIL: pointer_free_values_keep_nothing_alive" {
