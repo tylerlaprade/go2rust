@@ -36,17 +36,21 @@ pub struct Stats {
     pub failed: isize,
 }
 
-impl Stats {
-    pub fn record(s: Ptr<Stats>, err: error) {
+pub trait StatsMethods {
+    fn record(self, err: error);
+}
+
+impl StatsMethods for Ptr<Stats> {
+    fn record(self, err: error) {
         defer_scope(|defers| {
-            sync::Mutex::Lock(addr!(s.mu));
-            let r1 = addr!(s.mu);
+            addr!(self.mu).Lock();
+            let r1 = addr!(self.mu);
             defers.push("(*sync.Mutex).Unlock", move || {
-                sync::Mutex::Unlock(r1);
+                r1.Unlock();
             });
-            set!(s.finished += 1);
+            set!(self.finished += 1);
             if err != nil() {
-                set!(s.failed += 1);
+                set!(self.failed += 1);
             }
         });
     }
@@ -73,7 +77,7 @@ pub fn worker(
     stats: Ptr<Stats>,
 ) {
     loop {
-        let ch1 = context::Context::Done(&ctx);
+        let ch1 = ctx.Done();
         match select(vec![ch1.recv_case(), jobs.recv_case()], false) {
             (0, got2) => {
                 return;
@@ -85,7 +89,7 @@ pub fn worker(
                     return;
                 }
                 let (output, err) = halve(job.Input);
-                Stats::record(stats, err);
+                stats.record(err);
                 results.send(Result {
                     Job: job,
                     Output: output,
@@ -112,12 +116,12 @@ pub fn run(inputs: Slice<isize>, workers: isize) -> (Slice<Result>, Ptr<Stats>) 
         let stats = Ptr::new(Stats { ..Zero::zero() });
         let wg: Ptr<sync::WaitGroup> = Ptr::new_zero();
         for k2 in 0..workers {
-            sync::WaitGroup::Add(wg, 1);
+            wg.Add(1);
             go_spawn(move || {
                 defer_scope(|defers| {
                     let r4 = wg;
                     defers.push("(*sync.WaitGroup).Done", move || {
-                        sync::WaitGroup::Done(r4);
+                        r4.Done();
                     });
                     worker(ctx, jobs.recv_only(), results.send_only(), stats);
                 });
@@ -139,7 +143,7 @@ pub fn run(inputs: Slice<isize>, workers: isize) -> (Slice<Result>, Ptr<Stats>) 
         });
         // Close results once every worker has returned, which ends the loop below.
         go_spawn(move || {
-            sync::WaitGroup::Wait(wg);
+            wg.Wait();
             results.close();
         });
         let ordered: Slice<Result> = Slice::<Result>::make_len(inputs.len());

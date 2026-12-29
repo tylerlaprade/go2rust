@@ -13,7 +13,7 @@ mod runtime {
     use crate::prelude::*;
 
     crate::go_metadata!(methods BlockProfileRecord ("runtime")
-        pointer Stack() -> Slice<gort::Uintptr> = "Stack() []uintptr" => { |p_| StackRecord::Stack(addr!(p_.StackRecord)) };
+        pointer Stack() -> Slice<gort::Uintptr> = "Stack() []uintptr" => { |p_| addr!(p_.StackRecord).Stack() };
     );
 
     crate::go_metadata!(methods Cleanup ("runtime")

@@ -1,3 +1,4 @@
+use crate::__methods_go::*;
 use crate::{Iter, Map};
 use go_internal_abi as abi;
 use gort::abi::MapType;
@@ -84,21 +85,21 @@ unsafe fn assign(typ: *const MapType, m: *mut u8, k: *const u8) -> *mut u8 {
 }
 
 unsafe fn delete(typ: *const MapType, m: *mut u8, k: *const u8) {
-    Map::Delete(map(m), map_type(typ), key(k))
+    map(m).Delete(map_type(typ), key(k))
 }
 
 unsafe fn clear(typ: *const MapType, m: *mut u8) {
-    Map::Clear(map(m), map_type(typ))
+    map(m).Clear(map_type(typ))
 }
 
 unsafe fn iter_init(it: *mut u8, typ: *const MapType, m: *mut u8) {
-    Iter::Init(iter(it), map_type(typ), map(m))
+    iter(it).Init(map_type(typ), map(m))
 }
 
 unsafe fn iter_next(it: *mut u8) -> (*const u8, *const u8) {
     let it = iter(it);
-    Iter::Next(it);
-    (Iter::Key(it).p as *const u8, Iter::Elem(it).p as *const u8)
+    it.Next();
+    (it.Key().p as *const u8, it.Elem().p as *const u8)
 }
 
 unsafe fn memhash(p: *const u8, seed: usize, len: usize) -> usize {

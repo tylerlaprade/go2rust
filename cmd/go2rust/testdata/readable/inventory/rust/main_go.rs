@@ -10,8 +10,7 @@ use gort::prelude::*;
 
 pub fn main_go() {
     let stock = store::New(variadic![store::LowAt(5)]);
-    store::Store::Add(
-        stock,
+    stock.Add(
         store::Item {
             SKU: "bolt".into(),
             Price: 25,
@@ -19,8 +18,7 @@ pub fn main_go() {
         },
         100,
     );
-    store::Store::Add(
-        stock,
+    stock.Add(
         store::Item {
             SKU: "saw".into(),
             Price: 1999,
@@ -28,8 +26,7 @@ pub fn main_go() {
         },
         4,
     );
-    store::Store::Add(
-        stock,
+    stock.Add(
         store::Item {
             SKU: "glue".into(),
             Price: 450,
@@ -38,22 +35,22 @@ pub fn main_go() {
         12,
     );
     {
-        let err = store::Store::Remove(stock, "glue".into(), 9);
+        let err = stock.Remove("glue".into(), 9);
         if err != nil() {
             fmt::Println(variadic![err.to_any()]);
         }
     }
-    let err = store::Store::Remove(stock, "saw".into(), 7);
+    let err = stock.Remove("saw".into(), 7);
     let shortage: Ptr<Ptr<store::ShortageError>> = Ptr::new_zero();
     if errors::As(err, Iface::new(shortage)) {
         fmt::Println(variadic![
             err.to_any(),
             Iface::new("missing"),
-            Iface::new(store::ShortageError::Missing(shortage.load()))
+            Iface::new(shortage.load().Missing())
         ]);
     }
     {
-        let err = store::Store::Remove(stock, "nail".into(), 1);
+        let err = stock.Remove("nail".into(), 1);
         if errors::Is(err, store::ErrNotFound.load()) {
             fmt::Println(variadic![err.to_any()]);
         }
@@ -63,5 +60,5 @@ pub fn main_go() {
         report::Source::of(stock),
         report::Order(report::ByValue.into()),
     );
-    fmt::Println(args!["low:", store::Store::Low(stock)]);
+    fmt::Println(args!["low:", stock.Low()]);
 }

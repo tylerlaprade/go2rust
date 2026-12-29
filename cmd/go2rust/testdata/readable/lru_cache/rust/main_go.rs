@@ -40,14 +40,22 @@ pub fn NewCache<K: GoValue + GoEq, V: GoValue>(
     c
 }
 
-impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
-    pub fn unlink(c: Ptr<Cache<K, V>>, n: Ptr<node<K, V>>) {
+pub trait CacheMethods<K: GoValue + GoEq, V: GoValue> {
+    fn unlink(self, n: Ptr<node<K, V>>);
+    fn pushFront(self, n: Ptr<node<K, V>>);
+    fn Get(self, key: K) -> (V, bool);
+    fn Put(self, key: K, value: V);
+    fn Each(self, r#yield: Func<dyn Fn(K, V) -> bool + Send + Sync>);
+}
+
+impl<K: GoValue + GoEq, V: GoValue> CacheMethods<K, V> for Ptr<Cache<K, V>> {
+    fn unlink(self, n: Ptr<node<K, V>>) {
         set!(n.prev.next = get!(n.next));
         set!(n.next.prev = get!(n.prev));
     }
 
-    pub fn pushFront(c: Ptr<Cache<K, V>>, n: Ptr<node<K, V>>) {
-        let (v1, v2) = (addr!(c.root), get!(c.root.next));
+    fn pushFront(self, n: Ptr<node<K, V>>) {
+        let (v1, v2) = (addr!(self.root), get!(self.root.next));
         set!(n.prev = v1);
         set!(n.next = v2);
         set!(n.prev.next = n);
@@ -55,34 +63,34 @@ impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
     }
 
     /// Get returns the value for key and marks it as just used.
-    pub fn Get(c: Ptr<Cache<K, V>>, key: K) -> (V, bool) {
-        let (n, ok) = get!(c.items).get_ok(&key);
+    fn Get(self, key: K) -> (V, bool) {
+        let (n, ok) = get!(self.items).get_ok(&key);
         if !ok {
             let zero = V::zero();
             return (zero, false);
         }
-        Cache::unlink(c, n);
-        Cache::pushFront(c, n);
+        self.unlink(n);
+        self.pushFront(n);
         (get!(n.value), true)
     }
 
-    pub fn Put(c: Ptr<Cache<K, V>>, key: K, value: V) {
+    fn Put(self, key: K, value: V) {
         {
-            let (n, ok) = get!(c.items).get_ok(&key);
+            let (n, ok) = get!(self.items).get_ok(&key);
             if ok {
                 set!(n.value = value);
-                Cache::unlink(c, n);
-                Cache::pushFront(c, n);
+                self.unlink(n);
+                self.pushFront(n);
                 return;
             }
         }
         // Make room before adding, so the map never exceeds the capacity.
-        if get!(c.items).len() >= get!(c.capacity) {
-            let oldest = get!(c.root.prev);
-            Cache::unlink(c, oldest);
-            get!(c.items).delete(&get!(oldest.key));
-            if get!(c.onEvict) != nil() {
-                get!(c.onEvict).get()(get!(oldest.key), get!(oldest.value));
+        if get!(self.items).len() >= get!(self.capacity) {
+            let oldest = get!(self.root.prev);
+            self.unlink(oldest);
+            get!(self.items).delete(&get!(oldest.key));
+            if get!(self.onEvict) != nil() {
+                get!(self.onEvict).get()(get!(oldest.key), get!(oldest.value));
             }
         }
         let n: Ptr<node<K, V>> = Ptr::new(node::<K, V> {
@@ -90,14 +98,14 @@ impl<K: GoValue + GoEq, V: GoValue> Cache<K, V> {
             value,
             ..Zero::zero()
         });
-        set!(c.items[key] = n);
-        Cache::pushFront(c, n);
+        set!(self.items[key] = n);
+        self.pushFront(n);
     }
 
-    pub fn Each(c: Ptr<Cache<K, V>>, r#yield: Func<dyn Fn(K, V) -> bool + Send + Sync>) {
+    fn Each(self, r#yield: Func<dyn Fn(K, V) -> bool + Send + Sync>) {
         {
-            let mut n = get!(c.root.next);
-            while n != addr!(c.root) {
+            let mut n = get!(self.root.next);
+            while n != addr!(self.root) {
                 if !r#yield.get()(get!(n.key), get!(n.value)) {
                     return;
                 }
@@ -155,11 +163,11 @@ pub fn main_go() {
             fmt::Println(args!["evicted", key, value]);
         }),
     );
-    Cache::Put(cache, "one".into(), 1);
-    Cache::Put(cache, "two".into(), 2);
-    Cache::Get(cache, "one".into());
-    Cache::Put(cache, "three".into(), 3);
-    let (_, found) = Cache::Get(cache, "two".into());
+    cache.Put("one".into(), 1);
+    cache.Put("two".into(), 2);
+    cache.Get("one".into());
+    cache.Put("three".into(), 3);
+    let (_, found) = cache.Get("two".into());
     fmt::Println(args!["two found:", found]);
     {
         let range_state = gort::RangeState::new();
@@ -168,7 +176,7 @@ pub fn main_go() {
             Func::method(
                 "(*main.Cache[K, V]).Each",
                 move |a0_: Func<dyn Fn(GoString, isize) -> bool + Send + Sync>| -> () {
-                    Cache::Each(r3, a0_)
+                    r3.Each(a0_)
                 },
             )
         })(Func::from(move |y4: GoString, y5: isize| -> bool {

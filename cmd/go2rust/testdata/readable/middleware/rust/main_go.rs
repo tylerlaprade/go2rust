@@ -49,7 +49,7 @@ pub fn NewRouter(Variadic(options): Variadic<Option>) -> Ptr<Router> {
     let r = Ptr::new(Router {
         routes: Map::<GoString, Handler>::new(),
         onError: gort::func!(move |err: error| -> GoString {
-            "error: " + error::Error(&err)
+            "error: " + err.Error()
         }),
         ..Zero::zero()
     });
@@ -59,26 +59,31 @@ pub fn NewRouter(Variadic(options): Variadic<Option>) -> Ptr<Router> {
     r
 }
 
-impl Router {
-    pub fn Handle(r: Ptr<Router>, path: GoString, mut handler: Handler) {
+pub trait RouterMethods {
+    fn Handle(self, path: GoString, handler: Handler);
+    fn Serve(self, req: Request) -> GoString;
+}
+
+impl RouterMethods for Ptr<Router> {
+    fn Handle(self, path: GoString, mut handler: Handler) {
         {
-            let mut i = get!(r.chain).len() - 1;
+            let mut i = get!(self.chain).len() - 1;
             while i >= 0 {
-                handler = get!(r.chain[i]).0.get()(handler);
+                handler = get!(self.chain[i]).0.get()(handler);
                 i -= 1;
             }
         }
-        set!(r.routes[get!(r.prefix) + path] = handler);
+        set!(self.routes[get!(self.prefix) + path] = handler);
     }
 
-    pub fn Serve(r: Ptr<Router>, req: Request) -> GoString {
-        let (handler, ok) = get!(r.routes).get_ok(&req.Path);
+    fn Serve(self, req: Request) -> GoString {
+        let (handler, ok) = get!(self.routes).get_ok(&req.Path);
         if !ok {
             return "not found".into();
         }
         let (body, err) = handler.0.get()(req);
         if err != nil() {
-            return get!(r.onError).get()(err);
+            return get!(self.onError).get()(err);
         }
         body
     }
@@ -138,8 +143,7 @@ pub fn main_go() {
         WithMiddleware(variadic![counting(counts), Middleware(signedIn.into())])
     ]);
     let ticket = sequence(100);
-    Router::Handle(
-        router,
+    router.Handle(
         "/hello".into(),
         Handler({
             let r1 = Greeter {
@@ -147,12 +151,11 @@ pub fn main_go() {
             };
             Func::method(
                 "(main.Greeter).Greet",
-                move |a0_: Request| -> (GoString, error) { Greeter::Greet(r1, a0_) },
+                move |a0_: Request| -> (GoString, error) { r1.Greet(a0_) },
             )
         }),
     );
-    Router::Handle(
-        router,
+    router.Handle(
         "/ticket".into(),
         Handler(gort::func!(move |req: Request| -> (GoString, error) {
             (
@@ -188,7 +191,7 @@ pub fn main_go() {
     ])
     .range()
     {
-        fmt::Println(args![Router::Serve(router, req)]);
+        fmt::Println(args![router.Serve(req)]);
     }
     fmt::Println(args![
         get!(counts["/api/hello".into()]),

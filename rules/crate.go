@@ -17,7 +17,7 @@ const crateHeader = fileHeader + LintHeader
 // the package initializer (imports first, then variables in Go's order,
 // then the init functions). It declares shapes, and shapesOf gives the
 // module that holds each other shape it names.
-func (e *Emitter) CrateRoot(mods []string, filePaths map[string]string, tables string, inits []*types.Initializer, imports []string, startPackages string, runtimeAdapter, runtimeHook string, shapes []types.Type, shapesOf map[string]string) string {
+func (e *Emitter) CrateRoot(mods []string, filePaths map[string]string, tables string, inits []*types.Initializer, imports []string, startPackages string, runtimeAdapter, runtimeHook string, shapes []types.Type, shapesOf map[string]string, traits []string) string {
 	e.tmp = 0
 	var b strings.Builder
 	// The imported packages by name, for the declarations below.
@@ -33,6 +33,7 @@ func (e *Emitter) CrateRoot(mods []string, filePaths map[string]string, tables s
 	for name, module := range shapesOf {
 		uses = append(uses, fmt.Sprintf("use %s::%s;\n", module, name))
 	}
+	uses = append(uses, methodImports(methodPackages(e.facts.Types, e.pkg, shapes))...)
 	sort.Strings(uses)
 	b.WriteString(strings.Join(uses, "") + "\n")
 	for _, m := range mods {
@@ -43,6 +44,9 @@ func (e *Emitter) CrateRoot(mods []string, filePaths map[string]string, tables s
 	}
 	if tables != "" {
 		fmt.Fprintf(&b, "#[path = %q]\npub mod __types%s;\n", TypeTablesFile, ModuleSuffix)
+	}
+	if len(traits) > 0 {
+		fmt.Fprintf(&b, "pub mod %s {\n    pub use super::{%s as _};\n}\n", methodsModule, strings.Join(traits, " as _, "))
 	}
 	if startPackages != "" {
 		fmt.Fprintf(&b, "#[path = %q]\nmod __start_packages%s;\n", StartPackagesFile, ModuleSuffix)

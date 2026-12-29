@@ -196,7 +196,7 @@ func (e *Emitter) methodCall(x *ast.CallExpr, fun *ast.SelectorExpr, sel *types.
 		recv += CopyMark
 	}
 	pre, args := e.args(x, e.instantiatedSig(fun.Sel, sig))
-	return append(rpre, pre...), e.methodName(m, fun.Sel) + "(" + strings.Join(append([]string{bare(recv)}, args...), ", ") + ")"
+	return append(rpre, pre...), dotted(recv) + "." + e.methodName(m, fun.Sel) + "(" + strings.Join(args, ", ") + ")"
 }
 
 // ifaceCall calls method m through recv, a value of the interface type
@@ -206,23 +206,8 @@ func (e *Emitter) methodCall(x *ast.CallExpr, fun *ast.SelectorExpr, sel *types.
 // methods for Iface, an interface whose values hold their dynamic type
 // (a type parameter's value, boxed).
 func (e *Emitter) ifaceCall(t types.Type, m *types.Func, recv string, args []string) string {
-	owner := ""
-	switch u := types.Unalias(t).(type) {
-	case *types.Named:
-		owner = e.rustType(u)
-		if u.TypeArgs().Len() > 0 {
-			owner = "<" + owner + ">"
-		}
-	case *types.Interface:
-		if ifaceShaped(u) {
-			owner = e.rustType(u)
-			if strings.Contains(owner, "<") {
-				owner = "<" + owner + ">"
-			}
-		}
-	}
-	if owner != "" {
-		return owner + "::" + methodIdent(m, sortedMethods(core(t).(*types.Interface))) + "(&" + recv + prefixComma(args) + ")"
+	if it, ok := types.Unalias(t).(*types.Interface); !ok || ifaceShaped(it) {
+		return dotted(recv) + "." + methodIdent(m, sortedMethods(core(t).(*types.Interface))) + "(" + strings.Join(args, ", ") + ")"
 	}
 	sig := m.Type().(*types.Signature)
 	var ts []string
@@ -252,20 +237,8 @@ func ifaceRecvType(x types.Type, sel *types.Selection) types.Type {
 	return t
 }
 
-// methodOwner is the type whose impl declares a method.
-func (e *Emitter) methodOwner(m *types.Func) string {
-	recv := m.Type().(*types.Signature).Recv().Type()
-	if p, ok := recv.(*types.Pointer); ok {
-		recv = p.Elem()
-	}
-	if n, ok := types.Unalias(recv).(*types.Named); ok {
-		return e.objName(n.Obj())
-	}
-	return e.rustType(recv)
-}
-
 func (e *Emitter) methodName(m *types.Func, id *ast.Ident) string {
-	return e.methodOwner(m) + "::" + memberIdent(m.Name()) + e.typeArgs(id)
+	return methodSpelling(m) + e.typeArgs(id)
 }
 
 func (e *Emitter) typeArgs(id *ast.Ident) string {
@@ -304,8 +277,7 @@ func selectorOf(fun ast.Expr) (*ast.SelectorExpr, bool) {
 // through the embedded fields of a promoted method.
 func (e *Emitter) receiver(x ast.Expr, sel *types.Selection) (string, []string) {
 	m := sel.Obj().(*types.Func)
-	recvType := m.Type().(*types.Signature).Recv().Type()
-	_, ptrRecv := recvType.(*types.Pointer)
+	ptrRecv := isPointerMethod(m.Signature())
 	path := sel.Index()[:len(sel.Index())-1]
 	xt := e.typeOf(x)
 	if !isPointer(xt) && !e.isAddressable(x) {
@@ -362,7 +334,7 @@ func (e *Emitter) receiver(x ast.Expr, sel *types.Selection) (string, []string) 
 	if ptrRecv {
 		return placedAcross(at, e.addrPlace(root, ppath)), pre
 	}
-	return placedAcross(at, e.readPlace(root, ppath, recvType)), pre
+	return placedAcross(at, e.readPlace(root, ppath, m.Signature().Recv().Type())), pre
 }
 
 // methodValue is x.M not called: a function that calls M on the receiver
@@ -408,7 +380,7 @@ func (e *Emitter) boundMethod(x *ast.SelectorExpr, sel *types.Selection) (pre []
 	}
 	recv, pre := e.receiver(x.X, sel)
 	return append(pre, "let "+r+" = "+bare(recv)+";"), r, func(args []string) string {
-		return fmt.Sprintf("%s(%s)", e.methodName(m, x.Sel), strings.Join(append([]string{r}, args...), ", "))
+		return fmt.Sprintf("%s.%s(%s)", r, e.methodName(m, x.Sel), strings.Join(args, ", "))
 	}
 }
 

@@ -10510,6 +10510,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/method_functions_called_without_naming_their_types"
 }
 
+@test "XFAIL: methods_called_with_a_dot" {
+    run_xfail_test "tests/XFAIL/methods_called_with_a_dot"
+}
+
 @test "XFAIL: methods_with_their_own_type_parameters" {
     run_xfail_test "tests/XFAIL/methods_with_their_own_type_parameters"
 }

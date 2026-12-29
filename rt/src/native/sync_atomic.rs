@@ -85,9 +85,9 @@ crate::go_metadata!(struct noCopy ("atomic.noCopy", "sync/atomic", 0, comparable
     pointer Unlock() -> () = "Unlock()";
 );
 
-impl noCopy {
-    pub fn Lock(_: Ptr<noCopy>) {}
-    pub fn Unlock(_: Ptr<noCopy>) {}
+impl Ptr<noCopy> {
+    pub fn Lock(self) {}
+    pub fn Unlock(self) {}
 }
 
 /// Aligns a 64-bit number where the processor's word is smaller.
@@ -132,27 +132,27 @@ macro_rules! int_type {
                 <Self as crate::native::RuntimeMethods>::pointer_methods()
             }
         }
-        impl $name {
-            pub fn Load(p: Ptr<$name>) -> $t {
-                <$t>::wrap(at!($a, p).load(SeqCst))
+        impl Ptr<$name> {
+            pub fn Load(self) -> $t {
+                <$t>::wrap(at!($a, self).load(SeqCst))
             }
-            pub fn Store(p: Ptr<$name>, v: $t) {
-                at!($a, p).store(v.under(), SeqCst)
+            pub fn Store(self, v: $t) {
+                at!($a, self).store(v.under(), SeqCst)
             }
-            pub fn Swap(p: Ptr<$name>, v: $t) -> $t {
-                <$t>::wrap(at!($a, p).swap(v.under(), SeqCst))
+            pub fn Swap(self, v: $t) -> $t {
+                <$t>::wrap(at!($a, self).swap(v.under(), SeqCst))
             }
-            pub fn CompareAndSwap(p: Ptr<$name>, old: $t, new: $t) -> bool {
-                at!($a, p).compare_exchange(old.under(), new.under(), SeqCst, SeqCst).is_ok()
+            pub fn CompareAndSwap(self, old: $t, new: $t) -> bool {
+                at!($a, self).compare_exchange(old.under(), new.under(), SeqCst, SeqCst).is_ok()
             }
-            pub fn Add(p: Ptr<$name>, d: $t) -> $t {
-                <$t>::wrap(at!($a, p).fetch_add(d.under(), SeqCst).wrapping_add(d.under()))
+            pub fn Add(self, d: $t) -> $t {
+                <$t>::wrap(at!($a, self).fetch_add(d.under(), SeqCst).wrapping_add(d.under()))
             }
-            pub fn And(p: Ptr<$name>, m: $t) -> $t {
-                <$t>::wrap(at!($a, p).fetch_and(m.under(), SeqCst))
+            pub fn And(self, m: $t) -> $t {
+                <$t>::wrap(at!($a, self).fetch_and(m.under(), SeqCst))
             }
-            pub fn Or(p: Ptr<$name>, m: $t) -> $t {
-                <$t>::wrap(at!($a, p).fetch_or(m.under(), SeqCst))
+            pub fn Or(self, m: $t) -> $t {
+                <$t>::wrap(at!($a, self).fetch_or(m.under(), SeqCst))
             }
         }
     };
@@ -187,18 +187,18 @@ impl GoType for Bool {
         <Self as crate::native::RuntimeMethods>::pointer_methods()
     }
 }
-impl Bool {
-    pub fn Load(p: Ptr<Bool>) -> bool {
-        at!(AtomicU32, p).load(SeqCst) != 0
+impl Ptr<Bool> {
+    pub fn Load(self) -> bool {
+        at!(AtomicU32, self).load(SeqCst) != 0
     }
-    pub fn Store(p: Ptr<Bool>, v: bool) {
-        at!(AtomicU32, p).store(v as u32, SeqCst)
+    pub fn Store(self, v: bool) {
+        at!(AtomicU32, self).store(v as u32, SeqCst)
     }
-    pub fn Swap(p: Ptr<Bool>, v: bool) -> bool {
-        at!(AtomicU32, p).swap(v as u32, SeqCst) != 0
+    pub fn Swap(self, v: bool) -> bool {
+        at!(AtomicU32, self).swap(v as u32, SeqCst) != 0
     }
-    pub fn CompareAndSwap(p: Ptr<Bool>, old: bool, new: bool) -> bool {
-        at!(AtomicU32, p).compare_exchange(old as u32, new as u32, SeqCst, SeqCst).is_ok()
+    pub fn CompareAndSwap(self, old: bool, new: bool) -> bool {
+        at!(AtomicU32, self).compare_exchange(old as u32, new as u32, SeqCst, SeqCst).is_ok()
     }
 }
 
@@ -243,18 +243,18 @@ fn from_ptr<T>(p: &Ptr<T>) -> UPtr {
     UPtr::from_ptr(p)
 }
 
-impl<T: 'static> Pointer<T> {
-    pub fn Load(p: Ptr<Pointer<T>>) -> Ptr<T> {
-        to_ptr(LoadPointer(as_uptr(&p)))
+impl<T: 'static> Ptr<Pointer<T>> {
+    pub fn Load(self) -> Ptr<T> {
+        to_ptr(LoadPointer(as_uptr(&self)))
     }
-    pub fn Store(p: Ptr<Pointer<T>>, v: Ptr<T>) {
-        StorePointer(as_uptr(&p), from_ptr(&v))
+    pub fn Store(self, v: Ptr<T>) {
+        StorePointer(as_uptr(&self), from_ptr(&v))
     }
-    pub fn Swap(p: Ptr<Pointer<T>>, v: Ptr<T>) -> Ptr<T> {
-        to_ptr(SwapPointer(as_uptr(&p), from_ptr(&v)))
+    pub fn Swap(self, v: Ptr<T>) -> Ptr<T> {
+        to_ptr(SwapPointer(as_uptr(&self), from_ptr(&v)))
     }
-    pub fn CompareAndSwap(p: Ptr<Pointer<T>>, old: Ptr<T>, new: Ptr<T>) -> bool {
-        CompareAndSwapPointer(as_uptr(&p), from_ptr(&old), from_ptr(&new))
+    pub fn CompareAndSwap(self, old: Ptr<T>, new: Ptr<T>) -> bool {
+        CompareAndSwapPointer(as_uptr(&self), from_ptr(&old), from_ptr(&new))
     }
 }
 
@@ -300,44 +300,44 @@ impl GoType for Value {
     }
 }
 
-impl Value {
-pub fn Load(p: Ptr<Value>) -> Iface {
-    p.check();
+impl Ptr<Value> {
+pub fn Load(self) -> Iface {
+    self.check();
     let _g = VALUE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    p.load().v
+    self.load().v
 }
 
-fn exchange(p: &Ptr<Value>, v: Iface) -> Option<Iface> {
-    p.check();
+fn exchange(self, v: Iface) -> Option<Iface> {
+    self.check();
     let _g = VALUE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let cur = p.load().v;
+    let cur = self.load().v;
     if !cur.is_nil() && !cur.has_type_of(&v) {
         return None;
     }
-    p.store(Value { v });
+    self.store(Value { v });
     Some(cur)
 }
 
-pub fn Store(p: Ptr<Value>, v: Iface) {
+pub fn Store(self, v: Iface) {
     if v.is_nil() {
         value_panic(b"sync/atomic: store of nil value into Value");
     }
-    if Value::exchange(&p, v).is_none() {
+    if self.exchange(v).is_none() {
         value_panic(b"sync/atomic: store of inconsistently typed value into Value");
     }
 }
 
-pub fn Swap(p: Ptr<Value>, v: Iface) -> Iface {
+pub fn Swap(self, v: Iface) -> Iface {
     if v.is_nil() {
         value_panic(b"sync/atomic: swap of nil value into Value");
     }
-    match Value::exchange(&p, v) {
+    match self.exchange(v) {
         Some(old) => old,
         None => value_panic(b"sync/atomic: swap of inconsistently typed value into Value"),
     }
 }
 
-pub fn CompareAndSwap(p: Ptr<Value>, old: Iface, new: Iface) -> bool {
+pub fn CompareAndSwap(self, old: Iface, new: Iface) -> bool {
     if new.is_nil() {
         value_panic(b"sync/atomic: compare and swap of nil value into Value");
     }
@@ -345,7 +345,7 @@ pub fn CompareAndSwap(p: Ptr<Value>, old: Iface, new: Iface) -> bool {
         value_panic(b"sync/atomic: compare and swap of inconsistently typed values");
     }
     loop {
-        let cur = Value::Load(p);
+        let cur = self.Load();
         if !cur.is_nil() && !cur.has_type_of(&new) {
             value_panic(b"sync/atomic: compare and swap of inconsistently typed value into Value");
         }
@@ -353,8 +353,8 @@ pub fn CompareAndSwap(p: Ptr<Value>, old: Iface, new: Iface) -> bool {
             return false;
         }
         let _g = VALUE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        if p.load().v.is_the_same_word(&cur) {
-            p.store(Value { v: new });
+        if self.load().v.is_the_same_word(&cur) {
+            self.store(Value { v: new });
             return true;
         }
     }

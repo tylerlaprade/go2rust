@@ -87,7 +87,7 @@ func (t *translator) plainFiles(p *packages.Package) (map[string]string, error) 
 	files := make([]plain.File, len(p.Syntax))
 	for i, file := range p.Syntax {
 		files[i].Module = moduleName(p.CompiledGoFiles[i])
-		files[i].Rust, _ = e.MarkedFile(file)
+		files[i].Rust, _ = e.MarkedFile(file, files[i].Module)
 		main := p.Types.Scope().Lookup("main").Pos()
 		files[i].Main = file.FileStart <= main && main < file.FileEnd
 	}

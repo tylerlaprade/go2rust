@@ -54,7 +54,7 @@ const v = 3
 type box struct{ width int }
 func (b *box) copy(v box) { b.width = v.width }
 `)
-	if want := "set!(b.width = v__.width)"; !strings.Contains(rust, want) {
+	if want := "set!(self.width = v__.width)"; !strings.Contains(rust, want) {
 		t.Fatalf("missing %q in:\n%s", want, rust)
 	}
 }
@@ -302,10 +302,19 @@ func TestMembersKeepGoNames(t *testing.T) {
 type S[T any] struct { NAME int }
 type N int
 func (n N) NAME() {}
+type P int
+func (p *P) NAME() {}
 type I interface { NAME() }
-func f(s S[int], n N, i I) { n.NAME(); i.NAME(); s.NAME++ }
+func f(s S[int], n N, p *P, i I) { n.NAME(); p.NAME(); i.NAME(); s.NAME++ }
 `, "NAME", name))
-		for _, want := range []string{"pub " + name + ": isize", "pub fn " + name + "(self)", "pub fn " + name + "(this_", "N::" + name + "(", "I::" + name + "(", "s." + name + " +=", "value " + name + "("} {
+		ofPointer, ofInterface := name, name
+		if isMethodOfPtr(name) {
+			ofPointer += "_"
+		}
+		if isMethodOfIface(name) {
+			ofInterface += "_"
+		}
+		for _, want := range []string{"pub " + name + ": isize", "pub fn " + name + "(self)", "\nfn " + ofPointer + "(self)", "pub fn " + ofInterface + "(&self)", "n." + name + "(", "p." + ofPointer + "(", "i." + ofInterface + "(", "s." + name + " +=", "value " + name + "("} {
 			if !strings.Contains(rust, want) {
 				t.Errorf("missing %q for %s", want, name)
 			}
@@ -382,7 +391,7 @@ func first(b Bytes) *byte { return unsafe.SliceData(b) }
 func second(b Bytes) *byte { return b.data() }
 func generic[T ~[]byte](b T) *byte { return unsafe.SliceData(b) }
 `)
-	for _, want := range []string{"Slice::data(&b.0)", "Bytes::data(b)", "Slice::data(&GoUnder::under(b))"} {
+	for _, want := range []string{"Slice::data(&b.0)", "b.data()", "Slice::data(&GoUnder::under(b))"} {
 		if !strings.Contains(rust, want) {
 			t.Errorf("missing %q in %s", want, rust)
 		}

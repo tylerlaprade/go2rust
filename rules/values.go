@@ -335,12 +335,11 @@ func (e *Emitter) writeVar(v *types.Var, value string) string {
 	return e.ownedVar(v) + " = " + value
 }
 
-// varName is a variable's Rust name. A plain value receiver is self.
 func (e *Emitter) varName(v *types.Var) string {
 	if e.isGlobal(v) {
 		return e.objName(v)
 	}
-	if e.isValueReceiver(v) && e.facts.ShapeOf(v) == facts.Plain {
+	if e.isReceiver(v) && e.facts.ShapeOf(v) == facts.Plain {
 		return "self"
 	}
 	return e.localName(v)
@@ -351,14 +350,8 @@ func (e *Emitter) isGlobal(v *types.Var) bool {
 	return v.Pkg() != nil && v.Parent() == v.Pkg().Scope()
 }
 
-// isValueReceiver reports the receiver of the method being written, when
-// it is not a pointer.
-func (e *Emitter) isValueReceiver(v *types.Var) bool {
-	if e.fn == nil || e.fn.Sig == nil || e.fn.Sig.Recv() != v {
-		return false
-	}
-	_, isPtr := v.Type().(*types.Pointer)
-	return !isPtr
+func (e *Emitter) isReceiver(v *types.Var) bool {
+	return e.fn != nil && e.fn.Sig != nil && e.fn.Sig.Recv() == v
 }
 
 // declareVar declares a variable with its first value (3.1).
