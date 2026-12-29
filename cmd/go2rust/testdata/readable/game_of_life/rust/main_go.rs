@@ -142,7 +142,7 @@ pub fn period(start: Grid, limit: isize) -> (isize, isize) {
     let length: isize = 0;
     let seen: Map<Grid, isize> = Map::<Grid, isize>::new();
     {
-        let (mut turn, v1): (isize, _) = (0, start);
+        let (mut turn, v1): (isize, Grid) = (0, start);
         let grid = Ptr::new(v1);
         let mut grid = grid;
         while turn < limit {

@@ -9,3 +9,11 @@ int16=5 int16=6 bool=true
 int=1 int=2 int=3 int=3 main.Point={6 0} [2][2]int8=[[0 0] [3 0]] 
 int8=4 
 int=10 int=3 
+*int *string *float64 *int32 *int *complex128 *main.Celsius *int8 *[]int *map[string]int *[]int8 *[2]int *error **main.Point *int *interface {} *main.Pair[int,string] 5 true
+int=5 string=x float64=2.5 int32=114 int=8 complex128=(0+2i) main.Celsius=3 int8=3 []int=[] map[string]int=map[k:1] []int8=[0] [2]int=[1 2] <nil>=<nil> *main.Point=<nil> int=0 int=7 main.Pair[int,string]={1 b} int=0 int=1 int=7 
+*int *string *float64 *int32 *int *complex128 *main.Celsius *int8 *[]int *map[string]int *[]int8 *[2]int *error **main.Point *int *interface {} *main.Pair[int,string] 5 true
+int=5 string=x float64=2.5 int32=114 int=8 complex128=(0+2i) main.Celsius=3 int8=3 []int=[] map[string]int=map[k:1] []int8=[0] [2]int=[1 2] <nil>=<nil> *main.Point=<nil> int=0 int=7 main.Pair[int,string]={1 b} int=0 int=1 int=7 
+4
+int=4 string=x float64=2.5 int32=114 int=8 complex128=(0+2i) main.Celsius=3 int8=3 []int=[] map[string]int=map[k:1] []int8=[0] [2]int=[1 2] <nil>=<nil> *main.Point=<nil> int=0 int=7 main.Pair[int,string]={1 b} int=0 int=1 int=6 
+*int *string *float64 *int32 *int *complex128 *main.Celsius *int8 *[]int *map[string]int *[]int8 *[2]int *error **main.Point *int *interface {} *main.Pair[int,string] 5 true
+int=5 string=x float64=2.5 int32=114 int=8 complex128=(0+2i) main.Celsius=3 int8=3 []int=[] map[string]int=map[k:1] []int8=[0] [2]int=[1 2] <nil>=<nil> *main.Point=<nil> int=0 int=7 main.Pair[int,string]={1 b} int=0 int=1 int=7 

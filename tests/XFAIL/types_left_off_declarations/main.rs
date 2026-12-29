@@ -20,6 +20,16 @@ macro_rules! print {
         std::io::Write::flush(&mut std::io::stdout()).ok();
     }};
 }
+
+// Go expands a pointer to a struct only when the pointer is the value being
+// printed. Inside a struct or a slice it prints the address. That is also
+// what keeps a value that points back to itself from printing forever.
+fn go_format_any_pointer(nested: bool, address: *const (), is_nil: impl FnOnce() -> bool, expand: impl FnOnce() -> String) -> String {
+    if !nested {
+        return expand();
+    }
+    if is_nil() { "<nil>".to_string() } else { format!("{:p}", address) }
+}
 fn format_map<K: Display + Ord + Clone, V>(map: &Arc<GoCell<Option<BTreeMap<K, Arc<GoCell<Option<V>>>>>>>) -> String
 where
     V: Display + Clone,
@@ -99,6 +109,16 @@ where
 }
 
 fn format_any(value: &(dyn Any + Send + Sync)) -> String {
+    format_any_at(value, false)
+}
+
+// Prints a value held inside the one being printed: a struct's interface
+// field, an element of a []interface{}.
+fn format_any_nested(value: &(dyn Any + Send + Sync)) -> String {
+    format_any_at(value, true)
+}
+
+fn format_any_at(value: &(dyn Any + Send + Sync), nested: bool) -> String {
     if let Some(v) = value.downcast_ref::<i32>() {
         v.to_string()
     } else if let Some(v) = value.downcast_ref::<i64>() {
@@ -135,10 +155,20 @@ fn format_any(value: &(dyn Any + Send + Sync)) -> String {
         v.to_string()
     } else if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>>() {
         match (*v.lock().unwrap()).as_ref() { Some(__err) => format!("{}", __err), None => "<nil>".to_string() }
+    } else if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<i64>>>>>>>>() {
+        format_map(v)
     } else if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<u16>>>>>>>>() {
         format_map(v)
+    } else if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Celsius>>>>() {
+        if v.try_lock().map(|__guard| __guard.is_none()).unwrap_or(false) { "<nil>".to_string() } else { format!("{:p}", Arc::as_ptr(v)) }
     } else if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Failure>>>>() {
         match { let __pointee = (*v.lock().unwrap()).clone(); __pointee } { Some(__pointee) => format!("{}", __pointee), None => "<nil>".to_string() }
+    } else if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Pair__int__string>>>>() {
+        go_format_any_pointer(nested, Arc::as_ptr(v) as *const (), || v.try_lock().map(|__guard| __guard.is_none()).unwrap_or(false), || match { let __pointee = (*v.lock().unwrap()).clone(); __pointee } { Some(__pointee) => format!("&{}", __pointee), None => "<nil>".to_string() })
+    } else if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Point>>>>() {
+        go_format_any_pointer(nested, Arc::as_ptr(v) as *const (), || v.try_lock().map(|__guard| __guard.is_none()).unwrap_or(false), || match { let __pointee = (*v.lock().unwrap()).clone(); __pointee } { Some(__pointee) => format!("&{}", __pointee), None => "<nil>".to_string() })
+    } else if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<String>>>>() {
+        if v.try_lock().map(|__guard| __guard.is_none()).unwrap_or(false) { "<nil>".to_string() } else { format!("{:p}", Arc::as_ptr(v)) }
     } else if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Vec<Point>>>>>() {
         format_slice(v)
     } else if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Vec<String>>>>>() {
@@ -147,11 +177,21 @@ fn format_any(value: &(dyn Any + Send + Sync)) -> String {
         format_slice(v)
     } else if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Vec<i8>>>>>() {
         format_slice(v)
+    } else if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<f64>>>>() {
+        if v.try_lock().map(|__guard| __guard.is_none()).unwrap_or(false) { "<nil>".to_string() } else { format!("{:p}", Arc::as_ptr(v)) }
+    } else if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<i32>>>>() {
+        if v.try_lock().map(|__guard| __guard.is_none()).unwrap_or(false) { "<nil>".to_string() } else { format!("{:p}", Arc::as_ptr(v)) }
+    } else if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<i64>>>>() {
+        if v.try_lock().map(|__guard| __guard.is_none()).unwrap_or(false) { "<nil>".to_string() } else { format!("{:p}", Arc::as_ptr(v)) }
+    } else if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<i8>>>>() {
+        if v.try_lock().map(|__guard| __guard.is_none()).unwrap_or(false) { "<nil>".to_string() } else { format!("{:p}", Arc::as_ptr(v)) }
     } else if let Some(v) = value.downcast_ref::<Celsius>() {
         format!("{}", v)
     } else if let Some(v) = value.downcast_ref::<GoNilAny>() {
         "<nil>".to_string()
     } else if let Some(v) = value.downcast_ref::<Pair__int8__any>() {
+        format!("{}", v)
+    } else if let Some(v) = value.downcast_ref::<Pair__int__string>() {
         format!("{}", v)
     } else if let Some(v) = value.downcast_ref::<Pair__string__slice_int>() {
         format!("{}", v)
@@ -159,15 +199,11 @@ fn format_any(value: &(dyn Any + Send + Sync)) -> String {
         format!("{}", v)
     } else if let Some(v) = value.downcast_ref::<[f32; 2]>() {
         format_slice_values(&v[..])
+    } else if let Some(v) = value.downcast_ref::<[i64; 2]>() {
+        format_slice_values(&v[..])
     } else {
         panic!("go2rust: cannot print this value held in an interface: its type has no formatting case yet")
     }
-}
-
-// Prints a value held inside the one being printed. Nothing this program
-// puts in an interface prints differently there.
-fn format_any_nested(value: &(dyn Any + Send + Sync)) -> String {
-    format_any(value)
 }
 
 /// A nil interface value in a slot that holds a Box<dyn Any>, such as a
@@ -219,20 +255,35 @@ fn go_any_try_clone(value: &(dyn Any + Send + Sync)) -> Option<Box<dyn Any + Sen
     if let Some(v) = value.downcast_ref::<String>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<num::Complex<f64>>() { return Some(Box::new(*v) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<num::Complex<f32>>() { return Some(Box::new(*v) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Arc<GoCell<Option<Point>>>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<i64>>>>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<u16>>>>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Celsius>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Failure>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Pair__int__string>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Point>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<String>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Vec<Point>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Vec<String>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Vec<i64>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<Vec<i8>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<[i64; 2]>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<f64>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<i32>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<i64>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<i8>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<Arc<GoCell<Option<num::Complex<f64>>>>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<Celsius>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<GoNilAny>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<Pair__int8__any>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<Pair__int__string>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<Pair__string__slice_int>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<Point>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<[[i8; 2]; 2]>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<[f32; 2]>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
+    if let Some(v) = value.downcast_ref::<[i64; 2]>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     if let Some(v) = value.downcast_ref::<num::Complex<f64>>() { return Some(Box::new(v.clone()) as Box<dyn Any + Send + Sync>); }
     None
 }
@@ -392,19 +443,35 @@ fn __go_type_name(val: &dyn Any) -> &'static str {
     if val.is::<Vec<f64>>() { return "[]float64" }
     if val.is::<Vec<String>>() { return "[]string" }
     if val.is::<Vec<bool>>() { return "[]bool" }
+    if val.is::<Arc<GoCell<Option<Arc<GoCell<Option<Point>>>>>>>() { return "**main.Point" }
+    if val.is::<Arc<GoCell<Option<Arc<dyn StdError + Send + Sync>>>>>() { return "*error" }
+    if val.is::<Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<i64>>>>>>>>() { return "*map[string]int" }
     if val.is::<Arc<GoCell<Option<BTreeMap<String, Arc<GoCell<Option<u16>>>>>>>>() { return "map[string]uint16" }
+    if val.is::<Arc<GoCell<Option<Box<dyn Any + Send + Sync>>>>>() { return "*interface {}" }
+    if val.is::<Arc<GoCell<Option<Celsius>>>>() { return "*main.Celsius" }
     if val.is::<Arc<GoCell<Option<Failure>>>>() { return "*main.Failure" }
+    if val.is::<Arc<GoCell<Option<Pair__int__string>>>>() { return "*main.Pair[int,string]" }
+    if val.is::<Arc<GoCell<Option<Point>>>>() { return "*main.Point" }
+    if val.is::<Arc<GoCell<Option<String>>>>() { return "*string" }
     if val.is::<Arc<GoCell<Option<Vec<Point>>>>>() { return "[]main.Point" }
     if val.is::<Arc<GoCell<Option<Vec<String>>>>>() { return "[]string" }
-    if val.is::<Arc<GoCell<Option<Vec<i64>>>>>() { return "[]int" }
-    if val.is::<Arc<GoCell<Option<Vec<i8>>>>>() { return "[]int8" }
+    if val.is::<Arc<GoCell<Option<Vec<i64>>>>>() { return "*[]int" }
+    if val.is::<Arc<GoCell<Option<Vec<i8>>>>>() { return "*[]int8" }
+    if val.is::<Arc<GoCell<Option<[i64; 2]>>>>() { return "*[2]int" }
+    if val.is::<Arc<GoCell<Option<f64>>>>() { return "*float64" }
+    if val.is::<Arc<GoCell<Option<i32>>>>() { return "*int32" }
+    if val.is::<Arc<GoCell<Option<i64>>>>() { return "*int" }
+    if val.is::<Arc<GoCell<Option<i8>>>>() { return "*int8" }
+    if val.is::<Arc<GoCell<Option<num::Complex<f64>>>>>() { return "*complex128" }
     if val.is::<Celsius>() { return "main.Celsius" }
     if val.is::<GoNilAny>() { return "<nil>" }
     if val.is::<Pair__int8__any>() { return "main.Pair[int8,interface {}]" }
+    if val.is::<Pair__int__string>() { return "main.Pair[int,string]" }
     if val.is::<Pair__string__slice_int>() { return "main.Pair[string,[]int]" }
     if val.is::<Point>() { return "main.Point" }
     if val.is::<[[i8; 2]; 2]>() { return "[2][2]int8" }
     if val.is::<[f32; 2]>() { return "[2]float32" }
+    if val.is::<[i64; 2]>() { return "[2]int" }
     if val.is::<num::Complex<f64>>() { return "complex128" }
     std::any::type_name_of_val(val)
 }
@@ -813,6 +880,44 @@ impl std::fmt::Display for Pair__string__slice_int {
 
 
 #[derive(Debug, Clone)]
+pub struct Pair__int__string {
+    pub first: Arc<GoCell<Option<i64>>>,
+    pub second: Arc<GoCell<Option<String>>>,
+}
+
+impl Pair__int__string {
+    pub fn __go_value_clone(&self) -> Self {
+        let __go_clone_0_0 = { let __guard = self.first.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
+        let __go_clone_1_0 = { let __guard = self.second.lock().unwrap(); Arc::new(GoCell::new((*__guard).clone())) };
+        Self {
+            first: __go_clone_0_0,
+            second: __go_clone_1_0,
+        }
+    }
+}
+
+
+impl Default for Pair__int__string {
+    fn default() -> Self {
+        let __go_default_0_0 = Arc::new(GoCell::new(Some(0)));
+        let __go_default_1_0 = Arc::new(GoCell::new(Some(String::new())));
+        Self {
+            first: __go_default_0_0,
+            second: __go_default_1_0,
+        }
+    }
+}
+
+impl std::fmt::Display for Pair__int__string {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let __go_fmt_0 = format!("{}", (*self.first.lock().unwrap().as_ref().unwrap()));
+        let __go_fmt_1 = format!("{}", (*self.second.lock().unwrap().as_ref().unwrap()));
+        write!(f, "{{{} {}}}", __go_fmt_0, __go_fmt_1)
+    }
+}
+
+
+#[derive(Debug, Clone)]
 pub struct Failure {
     pub code: Arc<GoCell<Option<i64>>>,
 }
@@ -886,6 +991,12 @@ pub fn none__ptr__point() -> Arc<GoCell<Option<Point>>> {
     let mut v: Arc<GoCell<Option<Point>>> = Arc::new(GoCell::new(None));
 
     v.clone()
+}
+
+pub fn none__int() -> i64 {
+    let mut v: Arc<GoCell<Option<i64>>> = Arc::new(GoCell::new(Some(0)));
+
+    return (*v.lock().unwrap().as_ref().unwrap());
 }
 
 pub fn show(vs: Arc<GoCell<Option<Vec<Box<dyn Any + Send + Sync>>>>>) {
@@ -1111,6 +1222,120 @@ fn main() {
     }
     let (__tmp_0, mut m) = (Arc::new(GoCell::new(Some(10i64))), { let __tuple_value = { let __owned = n.lock().unwrap().as_ref().unwrap().clone(); Arc::new(GoCell::new(Some(__owned))) }; __tuple_value }); let __moved_tmp_0 = { let mut __guard = __tmp_0.lock().unwrap(); __guard.take() }; *n.lock().unwrap() = __moved_tmp_0;;
     show(Arc::new(GoCell::new(Some(vec![{ let __arg_value = Box::new({ let __arg_holder = n.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value }, { let __arg_value = Box::new({ let __arg_holder = m.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value }]))));
+    pointed();
+    pointed_vars();
+    plain_vars();
+    pointed_alone();
+}
+
+pub fn pointed() {
+    let (mut n, mut s, mut f, mut r, mut y, mut z, mut c, mut t, mut l, mut m, mut k, mut a, mut e, mut p, mut g, mut i, mut q, mut u) = (Arc::new(GoCell::new(Some(4i64))), Arc::new(GoCell::new(Some("x".to_string()))), Arc::new(GoCell::new(Some(2.5))), Arc::new(GoCell::new(Some(('r' as i32)))), Arc::new(GoCell::new(Some(8i64))), Arc::new(GoCell::new(Some(num::Complex::<f64>::new(0.0 as f64, 2.0 as f64)))), Arc::new(GoCell::new(Some(Celsius(Arc::new(GoCell::new(Some(3.0 as f64))))))), Arc::new(GoCell::new(Some(SMALL))), Arc::new(GoCell::new(Some(Vec::<i64>::new()))), Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<i64>>>>::from([("k".to_string(), Arc::new(GoCell::new(Some(1i64))))])))), Arc::new(GoCell::new(Some(vec![0i8; (1) as usize]))), Arc::new(GoCell::new(Some([1i64, 2i64]))), Arc::new(GoCell::new(None::<Arc<dyn StdError + Send + Sync>>)), Arc::new(GoCell::new(None::<Point>)), none__int(), Arc::new(GoCell::new(Some(Box::new(7i64) as Box<dyn Any + Send + Sync>))).clone(), Arc::new(GoCell::new(Some(Pair__int__string { first: Arc::new(GoCell::new(Some(1))), second: Arc::new(GoCell::new(Some("b".to_string()))), ..Default::default() }))), Arc::new(GoCell::new(Some(Arc::new(move |__arg0: Arc<GoCell<Option<i64>>>| -> i64 { double(__arg0) }) as Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> i64 + Send + Sync>))));
+    let mut pointers = Arc::new(GoCell::new(Some(vec![Box::new(n.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(s.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(f.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(r.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(y.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(z.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(c.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(t.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(l.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(m.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(k.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(a.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(e.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(Arc::new(GoCell::new(Some(p.clone()))).clone()) as Box<dyn Any + Send + Sync>, Box::new(Arc::new(GoCell::new(Some(g.clone()))).clone()) as Box<dyn Any + Send + Sync>, Box::new(i.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(q.clone().clone()) as Box<dyn Any + Send + Sync>])));
+    { let __range_holder = pointers.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_len = __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0); std::mem::drop(__range_guard); let __range_values = 0..__range_len; for v in __range_values.map(|__range_index| { let __range_guard = __range_holder.lock().unwrap(); go_any_clone(__range_guard.as_ref().unwrap()[__range_index].as_ref()) }) {
+        print!("{} ", __go_type_name(v.as_ref()));
+    } }
+    let mut n_closure_clone = n.clone(); let mut u_closure_clone = u.clone(); let mut bump = Arc::new(GoCell::new(Some(Arc::new(move || -> i64 {
+        let mut n_closure_clone = n_closure_clone.clone();
+        let mut u_closure_clone = u_closure_clone.clone();
+        { let mut guard = n_closure_clone.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
+        *u_closure_clone.lock().unwrap() = None;
+        return { let __v = (*n_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v };
+    }) as Arc<dyn Fn() -> i64 + Send + Sync>)));
+    println!("{} {}", format!("{}", {
+        let __f: Arc<dyn Fn() -> i64 + Send + Sync> = bump.lock().unwrap().as_ref().unwrap().clone();
+        (__f)(
+
+        )
+    }), format!("{}", { let __nil_result = (*u.lock().unwrap()).is_none(); __nil_result }));
+    show(Arc::new(GoCell::new(Some(vec![{ let __arg_value = Box::new({ let __arg_holder = n.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value }, { let __arg_value = Box::new({ let __arg_holder = s.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value }, { let __arg_value = Box::new({ let __arg_holder = f.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value }, { let __arg_value = Box::new({ let __arg_holder = r.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value }, { let __arg_value = Box::new({ let __arg_holder = y.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value }, { let __arg_value = Box::new({ let __arg_holder = z.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value }, { let __arg_value = Box::new(({ let __v = (*c.lock().unwrap().as_ref().unwrap()).clone(); __v })) as Box<dyn Any + Send + Sync>; __arg_value }, { let __arg_value = Box::new({ let __arg_holder = t.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value }, Box::new(l.clone()) as Box<dyn Any + Send + Sync>, Box::new(m.clone()) as Box<dyn Any + Send + Sync>, Box::new(k.clone()) as Box<dyn Any + Send + Sync>, { let __arg_value = Box::new({ let __arg_holder = a.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value }, { let __err_holder = e.clone(); let __err_guard = __err_holder.lock().unwrap(); match __err_guard.as_ref() { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__err) => if let Some(typed_val) = __err.downcast_ref::<Failure>() { go_box_any_with_metadata(Arc::new(GoCell::new(Some(typed_val.clone()))), "pointer", true) } else { Box::new(Arc::new(GoCell::new(Some(__err.clone())))) as Box<dyn Any + Send + Sync> } } }, Box::new(p.clone()) as Box<dyn Any + Send + Sync>, Box::new(g) as Box<dyn Any + Send + Sync>, { let __any_holder = i.clone(); let __any_guard = __any_holder.lock().unwrap(); match __any_guard.as_ref() { Some(__any) => go_any_clone(__any.as_ref()), None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync> } }, { let __arg_value = Box::new({ let __arg_holder = q.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }) as Box<dyn Any + Send + Sync>; __arg_value }, { let __arg_value = Box::new(({ let __len = (*l.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })) as Box<dyn Any + Send + Sync>; __arg_value }, { let __arg_value = Box::new(({ let __len = (*k.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })) as Box<dyn Any + Send + Sync>; __arg_value }, { let __arg_value = Box::new({
+    let __tmp_x = { let __seq = { let __seq_holder = a.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() };
+    let __tmp_y = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v };
+    __tmp_x + __tmp_y
+}) as Box<dyn Any + Send + Sync>; __arg_value }]))));
+}
+
+pub fn pointed_vars() {
+    let mut n = Arc::new(GoCell::new(Some(4i64)));let mut s = Arc::new(GoCell::new(Some("x".to_string())));let mut f = Arc::new(GoCell::new(Some(2.5)));let mut r = Arc::new(GoCell::new(Some(('r' as i32))));let mut y = Arc::new(GoCell::new(Some(8i64)));let mut z = Arc::new(GoCell::new(Some(num::Complex::<f64>::new(0.0 as f64, 2.0 as f64))));let mut c = Arc::new(GoCell::new(Some(Celsius(Arc::new(GoCell::new(Some(3.0 as f64)))))));let mut t = Arc::new(GoCell::new(Some(SMALL)));let mut l = Arc::new(GoCell::new(Some(Vec::<i64>::new())));let mut m = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<i64>>>>::from([("k".to_string(), Arc::new(GoCell::new(Some(1i64))))]))));let mut k = Arc::new(GoCell::new(Some(vec![0i8; (1) as usize])));let mut a = Arc::new(GoCell::new(Some([1i64, 2i64])));let mut e = Arc::new(GoCell::new(None::<Arc<dyn StdError + Send + Sync>>));let mut p = Arc::new(GoCell::new(None::<Point>));let mut g = none__int();let mut i = Arc::new(GoCell::new(Some(Box::new(7i64) as Box<dyn Any + Send + Sync>)));let mut q = Arc::new(GoCell::new(Some(Pair__int__string { first: Arc::new(GoCell::new(Some(1))), second: Arc::new(GoCell::new(Some("b".to_string()))), ..Default::default() })));let mut u = Arc::new(GoCell::new(Some(Arc::new(move |__arg0: Arc<GoCell<Option<i64>>>| -> i64 { double(__arg0) }) as Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> i64 + Send + Sync>)));
+    let mut pointers = Arc::new(GoCell::new(Some(vec![Box::new(n.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(s.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(f.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(r.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(y.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(z.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(c.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(t.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(l.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(m.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(k.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(a.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(e.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(Arc::new(GoCell::new(Some(p.clone()))).clone()) as Box<dyn Any + Send + Sync>, Box::new(Arc::new(GoCell::new(Some(g.clone()))).clone()) as Box<dyn Any + Send + Sync>, Box::new(i.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(q.clone().clone()) as Box<dyn Any + Send + Sync>])));
+    { let __range_holder = pointers.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_len = __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0); std::mem::drop(__range_guard); let __range_values = 0..__range_len; for v in __range_values.map(|__range_index| { let __range_guard = __range_holder.lock().unwrap(); go_any_clone(__range_guard.as_ref().unwrap()[__range_index].as_ref()) }) {
+        print!("{} ", __go_type_name(v.as_ref()));
+    } }
+    let mut n_closure_clone = n.clone(); let mut u_closure_clone = u.clone(); let mut bump = Arc::new(GoCell::new(Some(Arc::new(move || -> i64 {
+        let mut n_closure_clone = n_closure_clone.clone();
+        let mut u_closure_clone = u_closure_clone.clone();
+        { let mut guard = n_closure_clone.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
+        *u_closure_clone.lock().unwrap() = None;
+        return { let __v = (*n_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v };
+    }) as Arc<dyn Fn() -> i64 + Send + Sync>)));
+    println!("{} {}", format!("{}", {
+        let __f: Arc<dyn Fn() -> i64 + Send + Sync> = bump.lock().unwrap().as_ref().unwrap().clone();
+        (__f)(
+
+        )
+    }), format!("{}", { let __nil_result = (*u.lock().unwrap()).is_none(); __nil_result }));
+    show(Arc::new(GoCell::new(Some(vec![{ let __arg_value = Box::new({ let __arg_holder = n.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value }, { let __arg_value = Box::new({ let __arg_holder = s.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value }, { let __arg_value = Box::new({ let __arg_holder = f.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value }, { let __arg_value = Box::new({ let __arg_holder = r.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value }, { let __arg_value = Box::new({ let __arg_holder = y.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value }, { let __arg_value = Box::new({ let __arg_holder = z.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value }, { let __arg_value = Box::new(({ let __v = (*c.lock().unwrap().as_ref().unwrap()).clone(); __v })) as Box<dyn Any + Send + Sync>; __arg_value }, { let __arg_value = Box::new({ let __arg_holder = t.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value }, Box::new(l.clone()) as Box<dyn Any + Send + Sync>, Box::new(m.clone()) as Box<dyn Any + Send + Sync>, Box::new(k.clone()) as Box<dyn Any + Send + Sync>, { let __arg_value = Box::new({ let __arg_holder = a.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value }, { let __err_holder = e.clone(); let __err_guard = __err_holder.lock().unwrap(); match __err_guard.as_ref() { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__err) => if let Some(typed_val) = __err.downcast_ref::<Failure>() { go_box_any_with_metadata(Arc::new(GoCell::new(Some(typed_val.clone()))), "pointer", true) } else { Box::new(Arc::new(GoCell::new(Some(__err.clone())))) as Box<dyn Any + Send + Sync> } } }, Box::new(p.clone()) as Box<dyn Any + Send + Sync>, Box::new(g) as Box<dyn Any + Send + Sync>, { let __any_holder = i.clone(); let __any_guard = __any_holder.lock().unwrap(); match __any_guard.as_ref() { Some(__any) => go_any_clone(__any.as_ref()), None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync> } }, { let __arg_value = Box::new({ let __arg_holder = q.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }) as Box<dyn Any + Send + Sync>; __arg_value }, { let __arg_value = Box::new(({ let __len = (*l.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })) as Box<dyn Any + Send + Sync>; __arg_value }, { let __arg_value = Box::new(({ let __len = (*k.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })) as Box<dyn Any + Send + Sync>; __arg_value }, { let __arg_value = Box::new({
+    let __tmp_x = { let __seq = { let __seq_holder = a.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() };
+    let __tmp_y = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v };
+    __tmp_x + __tmp_y
+}) as Box<dyn Any + Send + Sync>; __arg_value }]))));
+}
+
+pub fn plain_vars() {
+    let mut n = Arc::new(GoCell::new(Some(4i64)));let mut s = Arc::new(GoCell::new(Some("x".to_string())));let mut f = Arc::new(GoCell::new(Some(2.5)));let mut r = Arc::new(GoCell::new(Some(('r' as i32))));let mut y = Arc::new(GoCell::new(Some(8i64)));let mut z = Arc::new(GoCell::new(Some(num::Complex::<f64>::new(0.0 as f64, 2.0 as f64))));let mut c = Arc::new(GoCell::new(Some(Celsius(Arc::new(GoCell::new(Some(3.0 as f64)))))));let mut t = Arc::new(GoCell::new(Some(SMALL)));let mut l = Arc::new(GoCell::new(Some(Vec::<i64>::new())));let mut m = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<i64>>>>::from([("k".to_string(), Arc::new(GoCell::new(Some(1i64))))]))));let mut k = Arc::new(GoCell::new(Some(vec![0i8; (1) as usize])));let mut a = Arc::new(GoCell::new(Some([1i64, 2i64])));let mut e = Arc::new(GoCell::new(None::<Arc<dyn StdError + Send + Sync>>));let mut p = Arc::new(GoCell::new(None::<Point>));let mut g = none__int();let mut i = Arc::new(GoCell::new(Some(Box::new(7i64) as Box<dyn Any + Send + Sync>)));let mut q = Arc::new(GoCell::new(Some(Pair__int__string { first: Arc::new(GoCell::new(Some(1))), second: Arc::new(GoCell::new(Some("b".to_string()))), ..Default::default() })));let mut u = Arc::new(GoCell::new(Some(Arc::new(move |__arg0: Arc<GoCell<Option<i64>>>| -> i64 { double(__arg0) }) as Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> i64 + Send + Sync>)));
+    println!("{}", format!("{}", {
+        let __f: Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> i64 + Send + Sync> = u.lock().unwrap().as_ref().unwrap().clone();
+        (__f)(
+            Arc::new(GoCell::new(Some(2)))
+        )
+    }));
+    show(Arc::new(GoCell::new(Some(vec![{ let __arg_value = Box::new({ let __arg_holder = n.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value }, { let __arg_value = Box::new({ let __arg_holder = s.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value }, { let __arg_value = Box::new({ let __arg_holder = f.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value }, { let __arg_value = Box::new({ let __arg_holder = r.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value }, { let __arg_value = Box::new({ let __arg_holder = y.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value }, { let __arg_value = Box::new({ let __arg_holder = z.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value }, { let __arg_value = Box::new(({ let __v = (*c.lock().unwrap().as_ref().unwrap()).clone(); __v })) as Box<dyn Any + Send + Sync>; __arg_value }, { let __arg_value = Box::new({ let __arg_holder = t.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value }, Box::new(l.clone()) as Box<dyn Any + Send + Sync>, Box::new(m.clone()) as Box<dyn Any + Send + Sync>, Box::new(k.clone()) as Box<dyn Any + Send + Sync>, { let __arg_value = Box::new({ let __arg_holder = a.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value }, { let __err_holder = e.clone(); let __err_guard = __err_holder.lock().unwrap(); match __err_guard.as_ref() { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__err) => if let Some(typed_val) = __err.downcast_ref::<Failure>() { go_box_any_with_metadata(Arc::new(GoCell::new(Some(typed_val.clone()))), "pointer", true) } else { Box::new(Arc::new(GoCell::new(Some(__err.clone())))) as Box<dyn Any + Send + Sync> } } }, Box::new(p.clone()) as Box<dyn Any + Send + Sync>, Box::new(g) as Box<dyn Any + Send + Sync>, { let __any_holder = i.clone(); let __any_guard = __any_holder.lock().unwrap(); match __any_guard.as_ref() { Some(__any) => go_any_clone(__any.as_ref()), None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync> } }, { let __arg_value = Box::new({ let __arg_holder = q.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }) as Box<dyn Any + Send + Sync>; __arg_value }, { let __arg_value = Box::new(({ let __len = (*l.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })) as Box<dyn Any + Send + Sync>; __arg_value }, { let __arg_value = Box::new(({ let __len = (*k.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })) as Box<dyn Any + Send + Sync>; __arg_value }, { let __arg_value = Box::new({
+    let __tmp_x = { let __seq = { let __seq_holder = a.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() };
+    let __tmp_y = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v };
+    __tmp_x + __tmp_y
+}) as Box<dyn Any + Send + Sync>; __arg_value }]))));
+}
+
+pub fn pointed_alone() {
+    let mut n = Arc::new(GoCell::new(Some(4i64)));
+    let mut s = Arc::new(GoCell::new(Some("x".to_string())));
+    let mut f = Arc::new(GoCell::new(Some(2.5)));
+    let mut r = Arc::new(GoCell::new(Some(('r' as i32))));
+    let mut y = Arc::new(GoCell::new(Some(8i64)));
+    let mut z = Arc::new(GoCell::new(Some(num::Complex::<f64>::new(0.0 as f64, 2.0 as f64))));
+    let mut c = Arc::new(GoCell::new(Some(Celsius(Arc::new(GoCell::new(Some(3.0 as f64)))))));
+    let mut t = Arc::new(GoCell::new(Some(SMALL)));
+    let mut l = Arc::new(GoCell::new(Some(Vec::<i64>::new())));
+    let mut m = Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<i64>>>>::from([("k".to_string(), Arc::new(GoCell::new(Some(1i64))))]))));
+    let mut k = Arc::new(GoCell::new(Some(vec![0i8; (1) as usize])));
+    let mut a = Arc::new(GoCell::new(Some([1i64, 2i64])));
+    let mut e = Arc::new(GoCell::new(None::<Arc<dyn StdError + Send + Sync>>));
+    let mut p = Arc::new(GoCell::new(None::<Point>));
+    let mut g = none__int();
+    let mut i = Arc::new(GoCell::new(Some(Box::new(7i64) as Box<dyn Any + Send + Sync>)));
+    let mut q = Arc::new(GoCell::new(Some(Pair__int__string { first: Arc::new(GoCell::new(Some(1))), second: Arc::new(GoCell::new(Some("b".to_string()))), ..Default::default() })));
+    let mut u = Arc::new(GoCell::new(Some(Arc::new(move |__arg0: Arc<GoCell<Option<i64>>>| -> i64 { double(__arg0) }) as Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> i64 + Send + Sync>)));
+    let mut pointers = Arc::new(GoCell::new(Some(vec![Box::new(n.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(s.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(f.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(r.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(y.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(z.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(c.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(t.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(l.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(m.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(k.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(a.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(e.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(Arc::new(GoCell::new(Some(p.clone()))).clone()) as Box<dyn Any + Send + Sync>, Box::new(Arc::new(GoCell::new(Some(g.clone()))).clone()) as Box<dyn Any + Send + Sync>, Box::new(i.clone().clone()) as Box<dyn Any + Send + Sync>, Box::new(q.clone().clone()) as Box<dyn Any + Send + Sync>])));
+    { let __range_holder = pointers.clone(); let __range_guard = __range_holder.lock().unwrap(); let __range_len = __range_guard.as_ref().map(|__v| __v.len()).unwrap_or(0); std::mem::drop(__range_guard); let __range_values = 0..__range_len; for v in __range_values.map(|__range_index| { let __range_guard = __range_holder.lock().unwrap(); go_any_clone(__range_guard.as_ref().unwrap()[__range_index].as_ref()) }) {
+        print!("{} ", __go_type_name(v.as_ref()));
+    } }
+    let mut n_closure_clone = n.clone(); let mut u_closure_clone = u.clone(); let mut bump = Arc::new(GoCell::new(Some(Arc::new(move || -> i64 {
+        let mut n_closure_clone = n_closure_clone.clone();
+        let mut u_closure_clone = u_closure_clone.clone();
+        { let mut guard = n_closure_clone.lock().unwrap(); *guard = Some(guard.as_ref().unwrap() + 1); }
+        *u_closure_clone.lock().unwrap() = None;
+        return { let __v = (*n_closure_clone.lock().unwrap().as_ref().unwrap()).clone(); __v };
+    }) as Arc<dyn Fn() -> i64 + Send + Sync>)));
+    println!("{} {}", format!("{}", {
+        let __f: Arc<dyn Fn() -> i64 + Send + Sync> = bump.lock().unwrap().as_ref().unwrap().clone();
+        (__f)(
+
+        )
+    }), format!("{}", { let __nil_result = (*u.lock().unwrap()).is_none(); __nil_result }));
+    show(Arc::new(GoCell::new(Some(vec![{ let __arg_value = Box::new({ let __arg_holder = n.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value }, { let __arg_value = Box::new({ let __arg_holder = s.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value }, { let __arg_value = Box::new({ let __arg_holder = f.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value }, { let __arg_value = Box::new({ let __arg_holder = r.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value }, { let __arg_value = Box::new({ let __arg_holder = y.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value }, { let __arg_value = Box::new({ let __arg_holder = z.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value }, { let __arg_value = Box::new(({ let __v = (*c.lock().unwrap().as_ref().unwrap()).clone(); __v })) as Box<dyn Any + Send + Sync>; __arg_value }, { let __arg_value = Box::new({ let __arg_holder = t.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value }, Box::new(l.clone()) as Box<dyn Any + Send + Sync>, Box::new(m.clone()) as Box<dyn Any + Send + Sync>, Box::new(k.clone()) as Box<dyn Any + Send + Sync>, { let __arg_value = Box::new({ let __arg_holder = a.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).clone() }) as Box<dyn Any + Send + Sync>; __arg_value }, { let __err_holder = e.clone(); let __err_guard = __err_holder.lock().unwrap(); match __err_guard.as_ref() { None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync>, Some(__err) => if let Some(typed_val) = __err.downcast_ref::<Failure>() { go_box_any_with_metadata(Arc::new(GoCell::new(Some(typed_val.clone()))), "pointer", true) } else { Box::new(Arc::new(GoCell::new(Some(__err.clone())))) as Box<dyn Any + Send + Sync> } } }, Box::new(p.clone()) as Box<dyn Any + Send + Sync>, Box::new(g) as Box<dyn Any + Send + Sync>, { let __any_holder = i.clone(); let __any_guard = __any_holder.lock().unwrap(); match __any_guard.as_ref() { Some(__any) => go_any_clone(__any.as_ref()), None => Box::new(GoNilAny) as Box<dyn Any + Send + Sync> } }, { let __arg_value = Box::new({ let __arg_holder = q.clone(); let __arg_guard = __arg_holder.lock().unwrap(); (*__arg_guard.as_ref().unwrap()).__go_value_clone() }) as Box<dyn Any + Send + Sync>; __arg_value }, { let __arg_value = Box::new(({ let __len = (*l.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })) as Box<dyn Any + Send + Sync>; __arg_value }, { let __arg_value = Box::new(({ let __len = (*k.lock().unwrap()).as_ref().map(|__v| __v.len()).unwrap_or(0); __len })) as Box<dyn Any + Send + Sync>; __arg_value }, { let __arg_value = Box::new({
+    let __tmp_x = { let __seq = { let __seq_holder = a.clone(); let __seq_guard = __seq_holder.lock().unwrap(); let __cloned = (*__seq_guard.as_ref().unwrap()).clone(); std::mem::drop(__seq_guard); __cloned }; __seq[(1) as usize].clone() };
+    let __tmp_y = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v };
+    __tmp_x + __tmp_y
+}) as Box<dyn Any + Send + Sync>; __arg_value }]))));
 }
 
 impl GoValueClone for Point {
@@ -1128,6 +1353,13 @@ impl GoValueClone for Pair__int8__any {
 
 
 impl GoValueClone for Pair__string__slice_int {
+    fn go_value_clone(&self) -> Self {
+        self.__go_value_clone()
+    }
+}
+
+
+impl GoValueClone for Pair__int__string {
     fn go_value_clone(&self) -> Self {
         self.__go_value_clone()
     }
