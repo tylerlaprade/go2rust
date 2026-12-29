@@ -264,6 +264,7 @@ const WORDS_OF_LOW_VECTOR_REGISTERS: Range<usize> = 0..128;
 const WORDS_OF_LOW_VECTOR_REGISTERS: Range<usize> = 42..106;
 const FIRST_WORD_OF_WIDER_VECTOR_REGISTERS: usize = 147;
 
+#[cfg(any(target_arch = "x86_64", test))]
 const KERN_FAILURE: c_int = 5;
 const KERN_ABORTED: c_int = 14;
 
