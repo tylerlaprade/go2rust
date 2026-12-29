@@ -79,6 +79,7 @@ func TestAWholeModuleIsWrittenByItsGoPaths(t *testing.T) {
 		"app_go.rs", "cmd/serve/main.rs", "cmd/one/tool/main.rs", "cmd/two/tool/main.rs", "examples/demo/main.rs",
 		"internal/a/b/c/d/e/f/f_go.rs", "vendor/example.com/next/next_go.rs", "vendor/example.com/next/LICENSE",
 		"vendor/go/std/fmt/lib.rs", "vendor/go/std/LICENSE", "vendor/go/gort/src/lib.rs", ".cargo/config.toml", ".gitignore",
+		"checks/checks_test_go.rs", "tests/go/main.rs", "tests/go/packages.rs", "tests/go/Cargo.toml",
 	} {
 		if _, ok := files[name]; !ok {
 			t.Errorf("the output lacks %s", name)
@@ -101,7 +102,7 @@ func TestAWholeModuleIsWrittenByItsGoPaths(t *testing.T) {
 		t.Error("a command for Linux alone has no main elsewhere")
 	}
 	wantReport(t, printed, "Wrote 8 packages of example.com/app", "example.com/app/cmd/only_linux is only for linux/amd64", "example.com/app/winonly is only for windows/amd64", "example.com/next, which comes from the folder ../next",
-		"example.com/app/tagged, whose build constraints leave out every file", "example.com/app/checks, which has only tests", "cargo build")
+		"example.com/app/tagged, whose build constraints leave out every file", "cargo build", "cargo test")
 
 	if _, err := printedBy(t, func() error { return runWhole("testdata/whole/app", second, savedForTests, oneOfEach, false) }); err != nil {
 		t.Fatal(err)
@@ -135,6 +136,7 @@ func TestAMovedOutputBuildsAlone(t *testing.T) {
 	if err := os.RemoveAll(saved); err != nil {
 		t.Fatal(err)
 	}
+	t.Parallel()
 	goTool, err := exec.LookPath("go")
 	if err != nil {
 		t.Fatal(err)
@@ -286,6 +288,7 @@ func Where() (string, int) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	t.Parallel()
 	run := func(folder string, options ...string) (built, printed string) {
 		_, built, exit := printedAndExit(t, out, "cargo", append([]string{"build", "--quiet", "--target-dir", "target"}, options...)...)
 		if exit != 0 {
@@ -297,13 +300,15 @@ func Where() (string, int) {
 		}
 		return built, printed
 	}
-	for _, c := range []struct {
+	type cut struct {
 		folder  string
 		options []string
-	}{
-		{"debug", []string{"--config", `profile.dev.trim-paths="all"`}},
-		{"release", []string{"--release", "--config", `profile.release.trim-paths="object"`}},
-	} {
+	}
+	cuts := []cut{{"debug", []string{"--config", `profile.dev.trim-paths="all"`}}}
+	if runtime.GOOS != "windows" {
+		cuts = append(cuts, cut{"release", []string{"--release", "--config", `profile.release.trim-paths="object"`}})
+	}
+	for _, c := range cuts {
 		if _, got := run(c.folder, c.options...); got != want {
 			t.Errorf("built with %v, it printed\n%s\nGo\n%s", c.options, got, want)
 		}

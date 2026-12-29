@@ -149,7 +149,7 @@ pub fn alloc_no_pointers_zeroed_from<T>(n: usize, first_zero: usize) -> *mut T {
 
 #[cfg(unix)]
 pub(crate) fn fork_with_a_child_that_allocates() -> std::io::Result<libc::pid_t> {
-    let codes = crate::func::lock_codes();
+    let addresses = crate::func::lock_addresses();
     let forked = match unsafe { libc::fork() } {
         -1 => Err(std::io::Error::last_os_error()),
         0 => {
@@ -158,7 +158,7 @@ pub(crate) fn fork_with_a_child_that_allocates() -> std::io::Result<libc::pid_t>
         }
         child => Ok(child),
     };
-    drop(codes);
+    drop(addresses);
     forked
 }
 

@@ -130,8 +130,14 @@ func Underscored(text string) string {
 }
 
 // Shortened is the readable end of a text and a hash of the whole.
-func Shortened(text string, longest int) string {
-	sum := sha256.Sum256([]byte(text))
+func Shortened(text string, longest int) string { return shortened(text, text, longest) }
+
+func TestCrateName(path, build string) string {
+	return cratePrefix + "_" + shortened(path, build, longestCrateName-len(cratePrefix)-1)
+}
+
+func shortened(text, whole string, longest int) string {
+	sum := sha256.Sum256([]byte(whole))
 	hash := strings.ToLower(base32.StdEncoding.EncodeToString(sum[:]))[:10]
 	end := strings.Trim(Underscored(text), "_")
 	if room := longest - len(hash) - 1; len(end) > room {

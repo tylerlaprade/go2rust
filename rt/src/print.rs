@@ -83,30 +83,36 @@ impl Printable for crate::iface::NonEmpty {
     }
 }
 
-fn shortest(v: f64, scientific: String) -> String {
-    if v.is_nan() {
-        return "NaN".into();
-    }
-    if v.is_infinite() {
-        return if v > 0.0 { "+Inf" } else { "-Inf" }.into();
-    }
-    let (digits, exponent) = scientific.split_once('e').expect("go2rust: a float in scientific notation has an exponent");
-    let exponent: i32 = exponent.parse().expect("go2rust: a float's exponent is a number");
-    if (-4..6).contains(&exponent) {
-        return v.to_string();
-    }
-    let sign = if exponent < 0 { '-' } else { '+' };
-    format!("{digits}e{sign}{:02}", exponent.abs())
+/// `shortest`, or the digits `v` rounds to when they read back too: of two
+/// decimals equally near a float, Go prints the even one.
+fn nearest<T: std::str::FromStr + PartialEq>(v: T, shortest: String, rounded: String) -> String {
+    if rounded.parse().is_ok_and(|read: T| read == v) { rounded } else { shortest }
 }
 
-pub fn print_float(v: f64) -> String {
-    shortest(v, format!("{v:e}"))
+macro_rules! print_floats {
+    ($($print:ident($t:ty)),*) => { $(
+        pub fn $print(v: $t) -> String {
+            if v.is_nan() {
+                return "NaN".into();
+            }
+            if v.is_infinite() {
+                return if v > 0.0 { "+Inf" } else { "-Inf" }.into();
+            }
+            let shortest = format!("{:e}", v.abs());
+            let places = shortest.find('e').map_or(0, |e| e.saturating_sub(2));
+            let scientific = nearest(v, format!("{v:e}"), format!("{v:.places$e}"));
+            let (digits, exponent) = scientific.split_once('e').expect("go2rust: a float in scientific notation has an exponent");
+            let exponent: i32 = exponent.parse().expect("go2rust: a float's exponent is a number");
+            if (-4..6).contains(&exponent) {
+                let places = (places as i32 - exponent).max(0) as usize;
+                return nearest(v, v.to_string(), format!("{v:.places$}"));
+            }
+            let sign = if exponent < 0 { '-' } else { '+' };
+            format!("{digits}e{sign}{:02}", exponent.abs())
+        }
+    )* };
 }
-
-fn print_float32(v: f32) -> String {
-    let scientific = format!("{v:e}");
-    shortest(scientific.parse().expect("go2rust: a printed float reads back"), scientific)
-}
+print_floats!(print_float(f64), print_float32(f32));
 
 fn print_complex(out: &mut Vec<u8>, re: String, im: String) {
     let sign = if im.starts_with(['+', '-']) { "" } else { "+" };

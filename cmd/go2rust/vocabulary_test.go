@@ -179,6 +179,7 @@ var runtimeNamesByGo = []struct{ names, source string }{
 	{"Func::method", `type point struct{ x int }; func (p point) get() int { return p.x }; func f(p point) func() int { return p.get }`},
 	{"Func::interface_method panic::nil_deref", `type getter interface{ get() int }; func f(g getter) func() int { return g.get }`},
 	{"Func::any_method", `type getter interface{ get() int }; var x = getter.get`},
+	{"load_address", `import "unsafe"; func f(p *unsafe.Pointer) unsafe.Pointer { return *p }`},
 	{"panic::deferred_frame", `type point struct{ x int }; func (p *point) stop() { recover() }`},
 	{"panic::deferred_func", `func f(g func()) { defer g() }`},
 	{"panic::deferred_method", `type closer interface{ close() }; func f(c closer) { defer c.close() }`},
@@ -217,8 +218,8 @@ func rustOf(t *testing.T, source string) string {
 	e := rules.New(facts.Compute(info, files), pkg)
 	rust, tables := e.File(file)
 	tables += e.TypeLists()
-	root := e.CrateRoot([]string{"p"}, tables, info.InitOrder, nil, "", "", rules.UsedShapes(info, pkg), nil)
-	return rust + tables + root + rules.ProgramEntry("1.20", nil) + linesSection([]string{"p.rs"})
+	root := e.CrateRoot([]string{"p"}, nil, tables, info.InitOrder, nil, "", "", rules.UsedShapes(info, pkg), nil)
+	return rust + tables + root + rules.ProgramEntry("1.20", nil) + linesSection([]string{"p.rs"}, nil)
 }
 
 func TestEmitterVocabulary(t *testing.T) {

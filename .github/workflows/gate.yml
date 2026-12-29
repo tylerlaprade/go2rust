@@ -24,12 +24,18 @@ env:
 
 jobs:
   plan:
+    permissions:
+      contents: read
+      actions: read
+      statuses: read
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       judge: ${{ steps.plan.outputs.judge }}
       before: ${{ steps.plan.outputs.before }}
       scope: ${{ steps.plan.outputs.scope }}
+      parts: ${{ steps.select.outputs.parts }}
+      reused: ${{ steps.select.outputs.reused }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -51,16 +57,39 @@ jobs:
           echo "scope=$scope" >> "$GITHUB_OUTPUT"
           echo "Checking $COMMIT against $before ($scope)" >> "$GITHUB_STEP_SUMMARY"
 
+      - id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCOPE: ${{ steps.plan.outputs.scope }}
+          BASE: ${{ github.event.before }}
+          PARTS: ${{ steps.plan.outputs.scope == 'judge' && '["tests","history0","history1","history2","history3","history4","history5","history6"]' || '["tests","0","1","2","3","4","5","6","7","8","9","10","11","fixtures0","fixtures1"]' }}
+        run: |
+          echo "parts=$PARTS" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_EVENT_NAME" == push && "$SCOPE" != docs ]] && git diff --quiet HEAD "$COMMIT" -- .github/workflows/gate.yml; then
+            repo="repos/$GITHUB_REPOSITORY"
+            url=$(gh api "$repo/commits/$COMMIT/status" --jq '.statuses[] | select(.context=="gate" and .state=="success") | .target_url')
+            id=${url##*/}
+            if [[ "$url" == "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id" && "$id" =~ ^[0-9]+$ ]]; then
+              gh api "$repo/actions/runs/$id" > "$RUNNER_TEMP/receipt"
+              gh api "$repo/actions/runs/$id/jobs?per_page=100" > "$RUNNER_TEMP/jobs"
+              if jq -es --arg candidate "$COMMIT" --arg base "$BASE" --arg url "$url" --argjson parts "$PARTS" \
+                -f tools/gate/receipt.jq "$RUNNER_TEMP/receipt" "$RUNNER_TEMP/jobs"; then
+                echo "reused=true" >> "$GITHUB_OUTPUT"
+                echo "Gate already passed on this base in $url" >> "$GITHUB_STEP_SUMMARY"
+              fi
+            fi
+          fi
+
   check:
     needs: plan
-    if: needs.plan.outputs.scope != 'docs'
+    if: needs.plan.outputs.scope != 'docs' && needs.plan.outputs.reused != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       max-parallel: 8
       matrix:
-        part: ${{ fromJSON(needs.plan.outputs.scope == 'judge' && '["tests","history0","history1","history2","history3","history4","history5","history6"]' || '["tests","0","1","2","3","4","5","6","7","8","9","10","11","fixtures0","fixtures1"]') }}
+        part: ${{ fromJSON(needs.plan.outputs.parts) }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -116,11 +145,12 @@ jobs:
           PLAN: ${{ needs.plan.result }}
           SCOPE: ${{ needs.plan.outputs.scope }}
           RESULT: ${{ needs.check.result }}
+          REUSED: ${{ needs.plan.outputs.reused }}
         run: |
           state=failure
           if [[ "$PLAN" == success ]]; then
-            case "$SCOPE/$RESULT" in
-              docs/skipped|code/success|judge/success) state=success ;;
+            case "$SCOPE/$RESULT/$REUSED" in
+              docs/skipped/|code/success/|judge/success/|code/skipped/true|judge/skipped/true) state=success ;;
             esac
           fi
           if [[ "$POST" == true && "$COMMIT" =~ ^[0-9a-f]{40}$ ]]; then

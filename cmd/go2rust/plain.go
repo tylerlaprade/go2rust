@@ -22,7 +22,7 @@ type plainOutcome struct {
 }
 
 func plainProgram(translators []*translator, tree *outputTree) (plainOutcome, error) {
-	if len(tree.own) != 1 || len(tree.names) != 1 {
+	if len(tree.own) != 1 || len(tree.names) != 1 || !tree.tests.none() {
 		return plainOutcome{}, nil
 	}
 	recursive := false

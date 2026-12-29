@@ -1,11 +1,16 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"go/types"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
+
+	"golang.org/x/tools/go/packages"
 
 	"go2rust/rules"
 )
@@ -40,13 +45,19 @@ func (t *translator) usesShape(p *types.Package, name string) bool {
 
 // shapeCrate writes the crate of an unnamed type, which depends on the
 // packages below its user that its text names.
-func (t *translator) shapeCrate(path, text string, below map[string]string) (string, error) {
-	dir := t.dir(path)
+func (t *translator) shapeCrate(user *packages.Package, path, text string, below map[string]string) (string, error) {
+	dir, name := t.dir(path), rules.CrateName(path)
+	deps := namedCrates(below, text)
+	for _, dep := range deps {
+		if t.tree != nil && within(dep, t.tree.testsFolder()) {
+			name = rules.TestCrateName(path, packageIDFor(path, cmp.Or(user.ForTest, strings.TrimSuffix(user.PkgPath, ".test"))))
+			dir = filepath.Join(t.tree.testsFolder(), name)
+		}
+	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	deps := namedCrates(below, text)
-	c := &crate{name: rules.CrateName(path), rootFile: "lib.rs", deps: deps, native: text}
+	c := &crate{name: name, rootFile: "lib.rs", deps: deps, native: text}
 	c.manifest = t.manifest(dir, []*crate{c}, []string{t.target}, []string{t.target})
 	if other := t.crates[dir]; other != nil && other.native != text {
 		return "", fmt.Errorf("the crate %s has two texts for %s", c.name, t.target)
