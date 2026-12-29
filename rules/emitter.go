@@ -274,6 +274,7 @@ func memberIdent(name string) string {
 	if isRustKeyword(name) {
 		return "r#" + name
 	}
+	name = facts.Spelling(name)
 	if n := trailingUnderscores(name); n > 0 && name != "_" {
 		return name + strings.Repeat("_", n+1)
 	}
@@ -281,6 +282,7 @@ func memberIdent(name string) string {
 }
 
 func hidingName(name string) string {
+	name = facts.Spelling(name)
 	return name + strings.Repeat("_", trailingUnderscores(name)+2)
 }
 

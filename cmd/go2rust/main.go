@@ -28,6 +28,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"golang.org/x/text/unicode/norm"
 	"golang.org/x/tools/go/packages"
 
 	"go2rust/facts"
@@ -1011,7 +1012,7 @@ func initOrder(p *packages.Package) []*types.Initializer {
 
 func moduleName(path string) string {
 	base := strings.TrimSuffix(filepath.Base(path), ".go")
-	if name := base + rules.ModuleSuffix; token.IsIdentifier(name) && !strings.HasPrefix(name, "__") {
+	if name := base + rules.ModuleSuffix; token.IsIdentifier(name) && norm.NFC.IsNormalString(name) && !strings.HasPrefix(name, "__") {
 		return name
 	}
 	var name strings.Builder
@@ -1123,7 +1124,7 @@ func crateIdent(s string) string {
 			return r
 		}
 		return '_'
-	}, s)
+	}, norm.NFC.String(s))
 	if len(name) > longestProgramName {
 		name = rules.Shortened(s, longestProgramName)
 	}

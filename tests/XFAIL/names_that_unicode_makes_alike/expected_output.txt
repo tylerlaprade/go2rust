@@ -1,0 +1,16 @@
+1 2
+2 4 omega ohm 1 2
+0 12 whole parts letter kelvin
+"{K:0 \u212a:12 \uac01:whole \u1100\u1161\u11a8:parts}"
+"K"
+"\u212a"
+"\uac01"
+"\u1100\u1161\u11a8"
+3 three
+4 5
+"main.\u00c5ngstr\u00f6m" number K, number kelvin
+"main.\u212bngstr\u00f6m" text K, text kelvin
+"workK" "work\u212a"
+51 102
+1 2 3
+[0 0 1 0 inner loop done 3]

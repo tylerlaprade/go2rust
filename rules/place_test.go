@@ -37,6 +37,20 @@ func Update(g *Grid, x, y, n int) { g[y][x] = n }
 	}
 }
 
+func TestVariablesThatRustWouldMakeOneAreReadAndWrittenByName(t *testing.T) {
+	rust := unplaced(emitTypes(t, `package p
+func f() (int, func()) {
+	K, K := 1, 2
+	return K + K, func() { K++; K = K }
+}
+`))
+	for _, form := range []string{"K·212a_0.load()", "set!(K·212a_0 = "} {
+		if !strings.Contains(rust, form) {
+			t.Errorf("missing %q in:\n%s", form, rust)
+		}
+	}
+}
+
 func TestFieldReceiversUseCopies(t *testing.T) {
 	rust := emitTypes(t, `package p
 type Handler interface{ Serve(*Server) }

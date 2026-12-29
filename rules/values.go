@@ -251,7 +251,7 @@ func (e *Emitter) localName(v *types.Var) string {
 		if name := hidingName(v.Name()); e.localName(r) != name {
 			return name
 		}
-		return v.Name() + "_inner_"
+		return facts.Spelling(v.Name()) + "_inner_"
 	}
 	name := localIdent(v.Name())
 	if e.pkg != nil && v.Name() != "_" {

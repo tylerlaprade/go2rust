@@ -10482,6 +10482,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/names_ending_in_underscores"
 }
 
+@test "XFAIL: names_that_unicode_makes_alike" {
+    run_xfail_test "tests/XFAIL/names_that_unicode_makes_alike"
+}
+
 @test "XFAIL: negative_index_panics_name_the_index" {
     run_xfail_test "tests/XFAIL/negative_index_panics_name_the_index"
 }
