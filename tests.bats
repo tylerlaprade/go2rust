@@ -10382,6 +10382,14 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/locked_goroutines_stay_put"
 }
 
+@test "XFAIL: loops_follow_their_own_module_s_go_version" {
+    run_xfail_test "tests/XFAIL/loops_follow_their_own_module_s_go_version"
+}
+
+@test "XFAIL: loops_share_their_variables_before_go_1_22" {
+    run_xfail_test "tests/XFAIL/loops_share_their_variables_before_go_1_22"
+}
+
 @test "XFAIL: main_returns_past_a_stuck_deferred_call" {
     run_xfail_test "tests/XFAIL/main_returns_past_a_stuck_deferred_call"
 }

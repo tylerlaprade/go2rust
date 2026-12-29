@@ -1,0 +1,6 @@
+this module: 0 1 2
+go 1.21: 3 3 3
+go 1.21, range: 5 5
+go 1.21, a file for 1.22: 0 1 2
+no go line: 3 3 3
+no go line, range: 5 5

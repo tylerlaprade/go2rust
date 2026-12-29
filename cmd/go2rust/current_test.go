@@ -523,4 +523,6 @@ func TestAPackageKeyFollowsItsFilesImportsAndPushedFunctions(t *testing.T) {
 	differ("a function another package implements for math/bits", pushed, "math/bits", "two")
 	other := packageKeys(pkgs, "darwin/arm64", nil, planning.parsedSource)
 	differ("another target", other, "math/bits", "unicode/utf8", "two")
+	pkgs[0].Module.GoVersion = "1.21"
+	differ("another go line in go.mod", packageKeys(pkgs, "linux/amd64", nil, planning.parsedSource), "two")
 }

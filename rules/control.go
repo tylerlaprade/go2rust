@@ -30,8 +30,9 @@ func (e *Emitter) forStmt(s *ast.ForStmt) string {
 	// rebound to a new variable holding its current value, so a closure
 	// from this iteration keeps this iteration's variable.
 	var renew strings.Builder
+	renews := facts.EachPassHasItsOwnVariables(e.facts.Types, s)
 	for _, v := range e.loopVars(s.Init) {
-		if e.facts.ShapeOf(v) != facts.Shared {
+		if !renews || e.facts.ShapeOf(v) != facts.Shared {
 			continue
 		}
 		n := e.localName(v)
@@ -90,7 +91,50 @@ func (e *Emitter) loopVars(init ast.Stmt) []*types.Var {
 // ---- range (3.6).
 
 func (e *Emitter) rangeStmt(s *ast.RangeStmt) string {
+	shared := e.sharedByPasses(s)
+	if len(shared) == 0 {
+		return e.rangeOver(s, "")
+	}
+	var b strings.Builder
+	b.WriteString("{\n")
+	x := e.fresh("x")
+	fmt.Fprintf(&b, "let %s = %s;\n", x, arrayValue(e.under(e.expr(s.X), e.typeOf(s.X)), e.typeOf(s.X)))
+	for _, v := range shared {
+		b.WriteString(e.declareVar(v, e.zeroValue(v.Type())))
+	}
+	b.WriteString(e.rangeOver(s, x))
+	b.WriteString("}\n")
+	return b.String()
+}
+
+func (e *Emitter) sharedByPasses(s *ast.RangeStmt) []*types.Var {
+	if s.Tok != token.DEFINE || facts.EachPassHasItsOwnVariables(e.facts.Types, s) {
+		return nil
+	}
+	var shared []*types.Var
+	for _, x := range []ast.Expr{s.Key, s.Value} {
+		if x == nil || isBlank(x) {
+			continue
+		}
+		if v, ok := e.facts.Types.Defs[x.(*ast.Ident)].(*types.Var); ok && e.facts.ShapeOf(v) == facts.Shared {
+			shared = append(shared, v)
+		}
+	}
+	return shared
+}
+
+func arrayValue(x string, t types.Type) string {
+	if owner, ok := strings.CutPrefix(x, "*"); ok {
+		if _, array := core(t).(*types.Array); array {
+			return owner + ".clone()"
+		}
+	}
+	return x
+}
+
+func (e *Emitter) rangeOver(s *ast.RangeStmt, x string) string {
 	xt := e.typeOf(s.X)
+	shared := e.sharedByPasses(s)
 	var key, val ast.Expr = s.Key, s.Value
 	k, v := e.fresh("k"), e.fresh("v")
 	bind := func(x ast.Expr, tmp string, t types.Type) string {
@@ -102,6 +146,9 @@ func (e *Emitter) rangeStmt(s *ast.RangeStmt) string {
 			if vr == nil {
 				return ""
 			}
+			if slices.Contains(shared, vr) {
+				return fmt.Sprintf("%s.store(%s);\n", e.localName(vr), tmp)
+			}
 			return e.declareVar(vr, tmp)
 		}
 		return e.store(x, e.convertValue(tmp, t, e.typeOf(x)))
@@ -110,7 +157,9 @@ func (e *Emitter) rangeStmt(s *ast.RangeStmt) string {
 		return e.rangeFunc(s, e.under(e.expr(s.X), xt), core(xt).(*types.Signature))
 	}
 	body := e.blockBody(s.Body)
-	x := e.guarded(s.X, e.under(e.expr(s.X), xt))
+	if x == "" {
+		x = e.guarded(s.X, e.under(e.expr(s.X), xt))
+	}
 	head := ""
 	var kt, vt types.Type
 	if ek, ev := rangeElems(core(xt)); ek != nil && s.Tok == token.DEFINE {
@@ -131,10 +180,7 @@ func (e *Emitter) rangeStmt(s *ast.RangeStmt) string {
 		head = fmt.Sprintf("for (%s, %s) in %s.range()", k, v, x)
 		kt, vt = types.Typ[types.Int], u.Elem()
 	case *types.Array:
-		if owner, ok := strings.CutPrefix(x, "*"); ok {
-			x = owner + ".clone()"
-		}
-		head = fmt.Sprintf("for (%s, %s) in %s.into_iter().enumerate()", k, v, x)
+		head = fmt.Sprintf("for (%s, %s) in %s.into_iter().enumerate()", k, v, arrayValue(x, xt))
 		kt, vt = types.Typ[types.Int], u.Elem()
 		return e.rangeLoop(s, head, bind(key, "("+k+" as isize)", kt)+bind(val, v, vt), body)
 	case *types.Pointer:
