@@ -970,15 +970,6 @@ impl Iface {
     pub(crate) fn is_the_same_word(&self, o: &Iface) -> bool {
         self.w == o.w && self.has_type_of(o)
     }
-
-    pub(crate) fn hashes_without_panic(&self) -> bool {
-        self.ty().is_none_or(|t| {
-            matches!(
-                t.kind,
-                Kind::Bool | Kind::Int | Kind::Int8 | Kind::Int16 | Kind::Int32 | Kind::Int64 | Kind::Uint | Kind::Uint8 | Kind::Uint16 | Kind::Uint32 | Kind::Uint64 | Kind::Uintptr | Kind::String | Kind::Pointer | Kind::Chan | Kind::UnsafePointer
-            )
-        })
-    }
 }
 
 impl GoHash for Iface {

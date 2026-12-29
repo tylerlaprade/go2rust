@@ -1,1 +1,1 @@
-pub use super::sync_atomic::Uint32;
+pub use super::sync_atomic::{LoadUintptr as LoadAcquintptr, StoreUintptr as StoreReluintptr, Uint32};

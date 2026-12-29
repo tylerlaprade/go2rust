@@ -51,17 +51,27 @@ func nativePackages(t *testing.T) []*packages.Package {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if packages.PrintErrors(std) != 0 {
+		t.Fatal("could not list the standard library")
+	}
 	var native []string
 	for _, p := range std {
 		if NativePackage(p.PkgPath) {
 			native = append(native, p.PkgPath)
 		}
 	}
+	if len(native) == 0 {
+		t.Fatal("the standard library contained no native packages")
+	}
 	pkgs, err := packages.Load(&packages.Config{Mode: packages.NeedName | packages.NeedTypes | packages.NeedSyntax | packages.NeedTypesInfo | packages.NeedImports}, native...)
 	if err != nil {
 		t.Fatal(err)
 	}
 	slices.SortFunc(pkgs, func(a, b *packages.Package) int { return strings.Compare(a.PkgPath, b.PkgPath) })
+	slices.Sort(native)
+	if packages.PrintErrors(pkgs) != 0 || !slices.EqualFunc(pkgs, native, func(p *packages.Package, path string) bool { return p.PkgPath == path && p.Types != nil }) {
+		t.Fatalf("did not load all the native packages: %v", native)
+	}
 	return pkgs
 }
 
@@ -121,9 +131,6 @@ func runtimeMethods(t *testing.T) string {
 		}
 		fmt.Fprintf(&b, "\nmod %s {\nuse super::*;\nuse crate::prelude::*;\nuse crate::native::%s::{%s};\n%s\n#[inline]\npub fn check(check: &mut impl CheckMethods) {\n%s}\n}\n", module, module, strings.Join(names, ", "), tables.String(), checks.String())
 		fmt.Fprintf(&modules, "%s::check(check);\n", module)
-	}
-	if len(pkgs) < 8 {
-		t.Fatalf("only %d of the native packages loaded", len(pkgs))
 	}
 	fmt.Fprintf(&b, "\n#[inline]\npub fn check(check: &mut impl CheckMethods) {\n%s}\n", modules.String())
 	cmd := exec.Command("rustfmt", "--edition", "2024")

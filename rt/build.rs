@@ -83,50 +83,21 @@ fn runtime_lines(root: &str) {
         ("GO2RUST_GOEXIT_LINE", asm, "TEXT runtime·goexit(SB)", 1, "TEXT runtime·goexit(SB)"),
         ("GO2RUST_MAKE_FUNC_STUB_LINE", reflect_asm, "TEXT ·makeFuncStub(SB)", 0, "TEXT ·makeFuncStub(SB)"),
         ("GO2RUST_METHOD_VALUE_CALL_LINE", reflect_asm, "TEXT ·methodValueCall(SB)", 0, "TEXT ·methodValueCall(SB)"),
-        ("GO2RUST_WAIT_GROUP_GO_LINE", "sync/waitgroup.go", "func (wg *WaitGroup) Go(", 0, "\tgo func() {"),
         ("GO2RUST_PULL_LINE", "iter/iter.go", "func Pull[", 0, "\tc := newcoro(func(c *coro) {"),
         ("GO2RUST_PULL2_LINE", "iter/iter.go", "func Pull2[", 0, "\tc := newcoro(func(c *coro) {"),
     ] {
         println!("cargo:rustc-env={var}={}", line_of(root, file, function, statement).map_or(0, |line| line + offset));
     }
-    let once = [("sync.(*Once).doSlow", true, "sync/once.go", "func (o *Once) doSlow(", "\t\tf()"), ("sync.(*Once).Do", true, "sync/once.go", "func (o *Once) Do(", "\t\to.doSlow(f)")];
-    let mut frames: Vec<(&str, Vec<CallIntoGo>)> = vec![
-        ("run_defers_panicking_", vec![("runtime.gopanic", true, "runtime/panic.go", "func gopanic(", "\t\tfn()")]),
-        ("run_defers_exiting_", vec![("runtime.Goexit", false, "runtime/panic.go", "func Goexit() {", "\t\tfn()")]),
-        ("once_calls_", once.to_vec()),
+    let frames: [(&str, CallIntoGo); 3] = [
+        ("run_defers_panicking_", ("runtime.gopanic", true, "runtime/panic.go", "func gopanic(", "\t\tfn()")),
+        ("run_defers_exiting_", ("runtime.Goexit", false, "runtime/panic.go", "func Goexit() {", "\t\tfn()")),
+        ("coroutine_starts_", ("runtime.corostart", false, "runtime/coro.go", "func corostart() {", "\tc.f(c)")),
     ];
-    for (markers, name, function, call) in [
-        (["once_func_calls_", "once_func_panics_", "once_func_runs_", "once_func_panics_again_"], ["sync.OnceFunc.func1", "sync.OnceFunc.func1.1", "sync.OnceFunc.func1.1.1"], "func OnceFunc(", "\t\t\td.f()"),
-        (["once_value_calls_", "once_value_panics_", "once_value_runs_", "once_value_panics_again_"], ["sync.OnceValue[...].func1", "sync.OnceValue[...].func1.1", "sync.OnceValue[...].func1.1.1"], "func OnceValue[", "\t\t\td.result = d.f()"),
-        (["once_values_calls_", "once_values_panics_", "once_values_runs_", "once_values_panics_again_"], ["sync.OnceValues[...].func1", "sync.OnceValues[...].func1.1", "sync.OnceValues[...].func1.1.1"], "func OnceValues[", "\t\t\td.r1, d.r2 = d.f()"),
-    ] {
-        let file = "sync/oncefunc.go";
-        frames.push((markers[0], vec![(name[1], false, file, function, call)]));
-        frames.push((markers[1], vec![(name[2], false, file, function, "\t\t\t\t\tpanic(d.p)")]));
-        frames.push((markers[2], vec![(name[0], false, file, function, "\t\td.once.Do(func() {")]));
-        frames.push((markers[3], vec![(name[0], false, file, function, "\t\t\tpanic(d.p)")]));
-    }
-    frames.extend([
-        ("pool_makes_", vec![("sync.(*Pool).Get", true, "sync/pool.go", "func (p *Pool) Get(", "\t\tx = p.New()")]),
-        ("map_ranges_", vec![
-            ("internal/sync.(*HashTrieMap[...]).iter", true, "internal/sync/hashtriemap.go", "func (ht *HashTrieMap[K, V]) iter(", "\t\t\tif !yield(e.key, e.value) {"),
-            ("internal/sync.(*HashTrieMap[...]).Range", true, "internal/sync/hashtriemap.go", "func (ht *HashTrieMap[K, V]) Range(", "\tht.iter("),
-            ("sync.(*Map).Range", true, "sync/map.go", "func (m *Map) Range(", "\tm.m.Range(f)"),
-        ]),
-        ("group_calls_", vec![("sync.(*WaitGroup).Go.func1", false, "sync/waitgroup.go", "func (wg *WaitGroup) Go(", "\t\tf()")]),
-        ("group_panics_", vec![("sync.(*WaitGroup).Go.func1.1", false, "sync/waitgroup.go", "func (wg *WaitGroup) Go(", "\t\t\t\tpanic(x)")]),
-        ("coroutine_starts_", vec![("runtime.corostart", false, "runtime/coro.go", "func corostart() {", "\tc.f(c)")]),
-    ]);
     let mut text = format!("static RUNTIME_FRAMES: [(&str, &[GoFrame]); {}] = [\n", frames.len());
-    for (marker, stands_for) in frames {
-        let frames: Vec<String> = stands_for
-            .into_iter()
-            .map(|(name, takes_arguments, file, function, statement)| {
-                let line = line_of(root, file, function, statement).unwrap_or(0);
-                format!("GoFrame {{ function: {name:?}, file: {:?}, line: {line}, takes_arguments: {takes_arguments} }}", format!("{root}/src/{file}"))
-            })
-            .collect();
-        text.push_str(&format!("    ({marker:?}, &[{}]),\n", frames.join(", ")));
+    for (marker, (name, takes_arguments, file, function, statement)) in frames {
+        let line = line_of(root, file, function, statement).unwrap_or(0);
+        let file = format!("{root}/src/{file}");
+        text.push_str(&format!("    ({marker:?}, &[GoFrame {{ function: {name:?}, file: {file:?}, line: {line}, takes_arguments: {takes_arguments} }}]),\n"));
     }
     text.push_str("];\n");
     let to = Path::new(&std::env::var("OUT_DIR").expect("cargo sets OUT_DIR")).join("runtime_frames.rs");

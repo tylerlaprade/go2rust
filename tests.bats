@@ -9218,6 +9218,10 @@ run_xfail_test() {
     run_test "tests/sync_pool_zero_value"
 }
 
+@test "sync_pools_release_values_after_two_collections" {
+    run_test "tests/sync_pools_release_values_after_two_collections"
+}
+
 @test "taken_type_names_across_packages" {
     run_test "tests/taken_type_names_across_packages"
 }
@@ -11092,6 +11096,10 @@ run_xfail_test() {
 
 @test "XFAIL: switch_compares_narrowed_channels" {
     run_xfail_test "tests/XFAIL/switch_compares_narrowed_channels"
+}
+
+@test "XFAIL: sync_map_ranges_over_live_entries" {
+    run_xfail_test "tests/XFAIL/sync_map_ranges_over_live_entries"
 }
 
 @test "XFAIL: synctest_bubbles" {

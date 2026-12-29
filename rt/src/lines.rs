@@ -222,7 +222,6 @@ pub(crate) const fn go_line(line: &str) -> u32 {
 #[derive(Clone, Copy)]
 pub(crate) enum StartedBy {
     Statement(&'static std::panic::Location<'static>),
-    WaitGroup,
     Pull,
 }
 
@@ -230,11 +229,6 @@ impl StartedBy {
     fn frame(self, frames: &[GoFrame]) -> Option<GoFrame> {
         match self {
             StartedBy::Statement(at) => frame_at(at),
-            StartedBy::WaitGroup => {
-                static FILE: OnceLock<String> = OnceLock::new();
-                let file = FILE.get_or_init(|| format!("{}/src/sync/waitgroup.go", env!("GO2RUST_GOROOT")));
-                Some(GoFrame { function: "sync.(*WaitGroup).Go", file, line: go_line(env!("GO2RUST_WAIT_GROUP_GO_LINE")), takes_arguments: true })
-            }
             StartedBy::Pull => frames.iter().rev().find_map(|f| {
                 let (function, line) = match f.function {
                     "iter.Pull[...].func1" => ("iter.Pull[...]", env!("GO2RUST_PULL_LINE")),

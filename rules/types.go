@@ -1111,11 +1111,6 @@ func isNewtype(t types.Type) bool {
 	return !isStruct && !isIface || runtimeStruct(n) != nil
 }
 
-// runtimeStruct is the runtime's struct type that t is defined from, as
-// sync.Mutex for type T sync.Mutex, or nil. The runtime's structs need
-// not have the fields of Go's, so such a type holds the runtime's (4.8).
-// Its fields are of the runtime's package, which no struct type written
-// in another package has.
 func runtimeStruct(t types.Type) *types.Named {
 	n, ok := types.Unalias(t).(*types.Named)
 	if !ok || n.Obj().Pkg() == nil || NativePackage(n.Obj().Pkg().Path()) {

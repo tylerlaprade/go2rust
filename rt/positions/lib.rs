@@ -385,7 +385,7 @@ mod tests {
 
     #[test]
     fn ordinary_go_names_are_not_runtime_frames() {
-        for name in ["main::main_go::closure", "main::main_go::enclosure()", "main::main_go::once_calls_", "main::main_go::run_defers_panicking_now"] {
+        for name in ["main::main_go::closure", "main::main_go::enclosure()", "main::main_go::coroutine_starts_", "main::main_go::run_defers_panicking_now"] {
             assert_eq!(source::frame_flags(name, Some("app/main_go.rs")), 0, "{name}");
         }
     }
@@ -403,10 +403,10 @@ mod tests {
     #[test]
     fn a_closure_among_the_type_arguments_does_not_make_a_closure() {
         for (name, marker) in [
-            ("gort::native::sync::once_func_runs_<tuple$<>,gort::native::sync::OnceFunc::closure$0::closure_env$0>()", "once_func_runs_"),
-            ("gort::native::sync::group_panics_<tuple$<>,gort::native::sync::impl$6::Go::closure$0::closure$0::closure$0::closure_env$0>()", "group_panics_"),
+            ("gort::sched::coroutine_starts_<tuple$<>,main::work::closure$0::closure_env$0>()", "coroutine_starts_"),
+            ("gort::sched::coroutine_starts_<tuple$<>,main::impl$6::Go::closure$0::closure$0::closure$0::closure_env$0>()", "coroutine_starts_"),
         ] {
-            assert_eq!(source::frame_flags(name, Some(r"rt\src\native\sync.rs")), into_go(marker), "{name}");
+            assert_eq!(source::frame_flags(name, Some(r"rt\src\sched.rs")), into_go(marker), "{name}");
         }
         let nested = "main::main_go::f::closure$0::closure_env$0";
         assert_eq!(source::frame_flags(&format!("main::main_go::each<{nested}>()"), Some("app/main_go.rs")), 0);
@@ -425,9 +425,8 @@ mod tests {
         assert_eq!(source::frame_flags("gort::panic::run_defers_exiting_()", None), into_go("run_defers_exiting_"));
         assert_eq!(source::frame_flags("run_defers_exiting_", Some("app/main_go.rs")), 0);
         assert_eq!(source::frame_flags("gort::sched::coroutine_starts_<closure$0>()", None), into_go("coroutine_starts_"));
-        assert_eq!(source::frame_flags("gort::native::sync::once_calls_<closure$0>()", None), into_go("once_calls_"));
-        assert_eq!(source::frame_flags("once_calls_<closure$0>()", Some(r"rt\src\native\sync.rs")), into_go("once_calls_"));
-        assert_eq!(source::frame_flags("main::sync::once_calls_()", Some("native/sync.rs")), 0);
+        assert_eq!(source::frame_flags("coroutine_starts_<closure$0>()", Some(r"rt\src\sched.rs")), into_go("coroutine_starts_"));
+        assert_eq!(source::frame_flags("main::sched::coroutine_starts_()", Some("src/sched.rs")), 0);
         assert_eq!(source::frame_flags("main::main_go::closure::closure$0()", None), source::CLOSURE);
         assert_eq!(source::frame_flags("main::main_go::f::{{closure}}", None), source::CLOSURE);
     }

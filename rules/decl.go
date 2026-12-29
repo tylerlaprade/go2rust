@@ -1420,7 +1420,7 @@ func runtimeVariable(v *types.Var) bool {
 
 func NativePackage(path string) bool {
 	switch path {
-	case "runtime", "sync", "internal/sync", "sync/atomic", "unique",
+	case "runtime", "sync/atomic", "unique",
 		"internal/runtime/atomic", "internal/runtime/exithook", "internal/runtime/sys",
 		"internal/runtime/syscall/linux":
 		return true
