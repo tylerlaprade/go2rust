@@ -80,6 +80,13 @@ class TranslatorTests(unittest.TestCase):
 
 
 class Fixtures(unittest.TestCase):
+    def test_one_apple_silicon_shard_every_day(self) -> None:
+        text = (WORKFLOWS / "mac-fixtures.yml").read_text(encoding="utf-8")
+        days = re.findall(r'cron: "[0-9]+ [0-9]+ [*] [*] ([0-6,]+)"', text)
+        self.assertEqual(sorted(",".join(days).split(",")), list("0123456"))
+        self.assertIn('shards: "[0]"', text)
+        self.assertIn("selfhost: true", text)
+
     def test_every_fixture_a_workflow_names_is_there(self) -> None:
         named = {}
         for workflow in WORKFLOWS.glob("*.yml"):
