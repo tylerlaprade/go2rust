@@ -11134,6 +11134,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/text_template_execute"
 }
 
+@test "XFAIL: text_with_unseen_characters" {
+    run_xfail_test "tests/XFAIL/text_with_unseen_characters"
+}
+
 @test "XFAIL: thousands_of_goroutines_wait_at_once" {
     run_xfail_test "tests/XFAIL/thousands_of_goroutines_wait_at_once"
 }
