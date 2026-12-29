@@ -4,4 +4,4 @@ import (
 	"fmt"
 )
 
-func main() { fmt.Printf("%d\\n", 3) }
+func main() { fmt.Printf("%d\\n\n", 3) }

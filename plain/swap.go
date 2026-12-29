@@ -343,12 +343,11 @@ func limit(name string) []*node {
 
 var (
 	written = strings.Fields(`self Self super std derive Clone Copy Default PartialEq PartialOrd String str Vec HashMap
-		bool true false i8 i16 i32 i64 isize u8 u16 u32 u64 usize f32 f64 v c i work main main_go`)
+		bool true false i8 i16 i32 i64 isize u8 u16 u32 u64 usize f32 f64 v c i main main_go`)
 	writtenAfterDot = strings.Fields(`len iter into_iter enumerate cloned copied clone zip chars char_indices map get unwrap_or_default map_or_else
-		wrapping_div wrapping_rem wrapping_neg contains starts_with ends_with trim to_string as_str sqrt abs floor ceil trunc
-		into name stack_size spawn unwrap join is_err`)
-	writtenAfterColons = strings.Fields(`collections consts f64 PI E MAX MIN String Vec HashMap array from_fn from new len default thread Builder process exit`)
-	writtenMacros      = strings.Fields("vec println print format unreachable")
+		wrapping_div wrapping_rem wrapping_neg contains starts_with ends_with trim to_string as_str sqrt abs floor ceil trunc`)
+	writtenAfterColons = strings.Fields(`collections consts f64 PI E MAX MIN String Vec HashMap array from_fn from new len default`)
+	writtenMacros      = strings.Fields("vec println format unreachable")
 
 	readNames   = strings.Fields("gort Zero args Variadic lit fmt math strings strconv go_index go_div go_rem go_shl go_shr")
 	readMethods = strings.Fields("runes get_ok range")
@@ -383,24 +382,12 @@ func whereItStands(list []*node, i int) []string {
 	return written
 }
 
-const runWithRoom = `
-fn main() {
-    let work = std::thread::Builder::new()
-        .name("main".into())
-        .stack_size(4 << 30)
-        .spawn(main_go);
-    if work.unwrap().join().is_err() {
-        std::process::exit(101);
-    }
-}
-`
-
 type File struct {
 	Module, Rust string
 	Main         bool
 }
 
-func Swap(files []File, names map[string]bool, recursive bool) string {
+func Swap(files []File, names map[string]bool) string {
 	var modules strings.Builder
 	for _, f := range files {
 		if !f.Main {
@@ -414,7 +401,7 @@ func Swap(files []File, names map[string]bool, recursive bool) string {
 		if left := leftover(list, names); left != "" {
 			return "it still needs " + left + " from the library"
 		}
-		if f.Main && !recursive {
+		if f.Main {
 			startsHere(list)
 		}
 		var b strings.Builder
@@ -427,9 +414,6 @@ func Swap(files []File, names map[string]bool, recursive bool) string {
 		rust := b.String()
 		if f.Main {
 			uses = rules.LintHeader + uses + "\n" + modules.String()
-			if recursive {
-				rust += runWithRoom
-			}
 		}
 		files[i].Rust = strings.Replace(rust, fileStart, fileStart+uses+"\n", 1)
 	}

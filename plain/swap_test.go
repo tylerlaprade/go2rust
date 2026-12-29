@@ -25,7 +25,7 @@ func swapped(t *testing.T, statement string) (string, string) {
 	t.Helper()
 	files := []File{{Module: "main_go", Main: true, Rust: marked("// Translated from Go by go2rust.\n\nuse go_fmt as fmt;\nuse gort::prelude::*;\n\npub fn main_go() { " + statement + " }\n")}}
 	names := map[string]bool{"a": true, "b": true, "s": true, "l": true, "m": true, "n": true, "x": true, "k": true, "main": true, "T": true}
-	if left := Swap(files, names, false); left != "" {
+	if left := Swap(files, names); left != "" {
 		return "", left
 	}
 	_, body, found := strings.Cut(files[0].Rust, "fn main() { ")
@@ -84,11 +84,11 @@ func TestEachSwap(t *testing.T) {
 		{"range over text's places", `for (mut n, _) in s«copy».runes() {}`, `for mut n in s.char_indices().map(|(i, _)| i as isize) {}`},
 		{"Println", `fmt::Println(args![GoString::lit("{a}")«"{a}"», 3isize«3», s«copy», n]);`, `println!("{{a}} 3 {} {}", s, n);`},
 		{"Println of nothing", `fmt::Println(Variadic(gort::Slice::nil()));`, `println!();`},
-		{"Printf", `fmt::Printf(GoString::lit("%s %d%%")«"%s %d%%"», args![s«copy», n]);`, `print!("{} {}%", s, n);`},
+		{"Printf", `fmt::Printf(GoString::lit("%s %d%%\n")«"%s %d%%\n"», args![s«copy», n]);`, `println!("{} {}%", s, n);`},
 		{"Printf of a line", `fmt::Printf(GoString::lit("%-5s|%5s|%05d|%+d|%3d\n")«"%-5s|%5s|%05d|%+d|%3d\n"», args![s«copy», s«copy», n, n, n]);`, `println!("{:<5}|{:>5}|{:05}|{:+}|{:3}", s, s, n, n, n);`},
 		{"Sprintf", `s = fmt::Sprintf(GoString::lit("%v")«"%v"», args![n]);`, `s = format!("{}", n);`},
 		{"Printf of a named pattern", `fmt::Printf(s«"ok %d\n"», args![n]);`, `println!("ok {}", n);`},
-		{"Printf of braces and a backslash before an n", `fmt::Printf(GoString::lit("{}\\n")«"{}\\n"», args![]);`, `print!("{{}}\\n");`},
+		{"Sprintf of braces and a backslash before an n", `s = fmt::Sprintf(GoString::lit("{}\\n")«"{}\\n"», args![]);`, `s = format!("{{}}\\n");`},
 		{"Printf of nothing", `fmt::Printf(GoString::new()«""», args![]); n = 1;`, `n = 1;`},
 		{"Sprintf of nothing", `s = fmt::Sprintf(GoString::new()«""», args![]);`, `s = String::new();`},
 		{"Println of a named constant", `fmt::Println(args![s«"a"», n«3»]);`, `println!("{} {}", s, n);`},
@@ -130,12 +130,5 @@ func TestWhatIsLeftOfTheLibraryIsFound(t *testing.T) {
 		if got, left := swapped(t, statement); left == "" {
 			t.Errorf("%s passes as\n%s", statement, got)
 		}
-	}
-}
-
-func TestTheRoomForRecursionIsListed(t *testing.T) {
-	list, _ := parse(runWithRoom)
-	if left := leftover(list, nil); left != "" {
-		t.Errorf("%s isn't on the list of names a plain program writes", left)
 	}
 }

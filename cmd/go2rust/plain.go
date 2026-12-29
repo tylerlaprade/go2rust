@@ -25,14 +25,13 @@ func plainProgram(translators []*translator, tree *outputTree) (plainOutcome, er
 	if len(tree.own) != 1 || len(tree.names) != 1 || !tree.tests.none() {
 		return plainOutcome{}, nil
 	}
-	recursive := false
 	programs := make([]*packages.Package, len(translators))
 	for i, t := range translators[:1] {
-		p, verdict := t.plainCheck()
-		if p == nil || len(verdict.Whys) > 0 {
+		p, whys := t.plainCheck()
+		if p == nil || len(whys) > 0 {
 			return plainOutcome{}, nil
 		}
-		programs[i], recursive = p, verdict.Recursive
+		programs[i] = p
 	}
 	targets := make([]string, len(translators))
 	for i, t := range translators {
@@ -40,9 +39,9 @@ func plainProgram(translators []*translator, tree *outputTree) (plainOutcome, er
 	}
 	refused := make([]bool, len(translators))
 	if err := forEach(targets[1:], func(i int, _ string) error {
-		p, verdict := translators[i+1].plainCheck()
+		p, whys := translators[i+1].plainCheck()
 		programs[i+1] = p
-		refused[i+1] = p == nil || len(verdict.Whys) > 0
+		refused[i+1] = p == nil || len(whys) > 0
 		return nil
 	}); err != nil {
 		return plainOutcome{}, err
@@ -52,7 +51,7 @@ func plainProgram(translators []*translator, tree *outputTree) (plainOutcome, er
 	}
 	written := make([]map[string]string, len(translators))
 	if err := forEach(targets, func(i int, _ string) (err error) {
-		written[i], err = translators[i].plainFiles(programs[i], recursive)
+		written[i], err = translators[i].plainFiles(programs[i])
 		return err
 	}); err != nil {
 		return plainOutcome{changed: true}, err
@@ -65,19 +64,19 @@ func plainProgram(translators []*translator, tree *outputTree) (plainOutcome, er
 	return plainOutcome{files: written[0]}, nil
 }
 
-func (t *translator) plainCheck() (*packages.Package, plain.Verdict) {
+func (t *translator) plainCheck() (*packages.Package, []string) {
 	if err := t.load(); err != nil {
-		return nil, plain.Verdict{}
+		return nil, nil
 	}
 	for _, p := range t.roots {
 		if _, adapter := t.adapters[p.PkgPath]; !adapter {
 			return p, plain.Check(p)
 		}
 	}
-	return nil, plain.Verdict{}
+	return nil, nil
 }
 
-func (t *translator) plainFiles(p *packages.Package, recursive bool) (map[string]string, error) {
+func (t *translator) plainFiles(p *packages.Package) (map[string]string, error) {
 	order.Package(p.TypesInfo, p.Types, p.Syntax)
 	e := rules.New(facts.Compute(p.TypesInfo, p.Syntax), p.Types)
 	names := map[string]bool{}
@@ -91,7 +90,7 @@ func (t *translator) plainFiles(p *packages.Package, recursive bool) (map[string
 		main := p.Types.Scope().Lookup("main").Pos()
 		files[i].Main = file.FileStart <= main && main < file.FileEnd
 	}
-	if left := plain.Swap(files, names, recursive); left != "" {
+	if left := plain.Swap(files, names); left != "" {
 		return nil, nil
 	}
 	written := map[string]string{}

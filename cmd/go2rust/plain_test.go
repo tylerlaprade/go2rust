@@ -136,7 +136,7 @@ func TestProgramsThatNeedTheLibraryKeepIt(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if whys := strings.Join(plain.Check(loaded[0]).Whys, "\n"); !strings.Contains(whys, strings.TrimSpace(string(why))) {
+		if whys := strings.Join(plain.Check(loaded[0]), "\n"); !strings.Contains(whys, strings.TrimSpace(string(why))) {
 			return fmt.Errorf("it is refused for\n%s\nand not for\n%s", whys, why)
 		}
 		return nil

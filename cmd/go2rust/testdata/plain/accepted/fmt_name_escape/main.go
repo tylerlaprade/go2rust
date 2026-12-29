@@ -4,6 +4,6 @@ import (
 	"fmt"
 )
 
-const rate = "%%"
+const rate = "%%\n"
 
 func main() { fmt.Printf(rate) }

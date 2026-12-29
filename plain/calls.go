@@ -16,7 +16,7 @@ var calls = map[string]func(args []*node) []*node{
 			if format == "" {
 				return nil
 			}
-			return macro("print!", format, values)
+			return code("gort")
 		})
 	},
 	"fmt::Sprintf": func(args []*node) []*node {

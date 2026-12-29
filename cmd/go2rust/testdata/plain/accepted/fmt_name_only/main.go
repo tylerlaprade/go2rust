@@ -4,6 +4,6 @@ import (
 	"fmt"
 )
 
-const pattern = "ok"
+const pattern = "ok\n"
 
 func main() { fmt.Printf(pattern) }

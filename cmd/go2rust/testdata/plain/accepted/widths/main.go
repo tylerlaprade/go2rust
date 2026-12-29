@@ -12,6 +12,5 @@ func main() {
 	fmt.Printf("[%5s|%-5s|%s|%v|%7v|%-7v] 100%%\n", s, s, s, s, s, s)
 	fmt.Printf("[%t|%6t|%-6t|%v] {%d} {}\n", n < 0, n > 0, true, false, u)
 	fmt.Printf("a\tb\"c\\ %d\n\n", 5)
-	fmt.Printf("no end")
-	fmt.Println()
+	fmt.Printf("%d%%\n", n)
 }
