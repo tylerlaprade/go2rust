@@ -1686,7 +1686,7 @@ mod self_referring_generic {
     impl<K: GoType + Zero> GoType for Node<K> {
         fn go_type() -> &'static gort::Type {
             fn field(name: &'static str, typ: fn() -> &'static gort::Type) -> gort::iface::Field {
-                gort::iface::Field { name, typ, offset: 0, embedded: false, pkg: "main", tag: "" }
+                gort::iface::Field { name, typ, offset: 0, embedded: false, pkg: "main", tag: b"" }
             }
             let name = || format!("main.node[{}]", K::go_type().name);
             let fields = gort::Parts::Struct(|| vec![field("key", K::go_type), field("next", <Ptr<Node<K>> as GoType>::go_type), field("pair", <Ptr<[Node<K>; 2]> as GoType>::go_type)]);

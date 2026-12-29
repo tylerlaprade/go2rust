@@ -392,7 +392,8 @@ fn varint(buf: &mut Vec<u8>, mut n: usize) {
 }
 
 /// abi.NewName: flags, the name's length and bytes, then the tag's.
-pub fn new_name(name: &str, tag: &str, exported: bool, embedded: bool) -> *const u8 {
+pub fn new_name(name: &str, tag: impl AsRef<[u8]>, exported: bool, embedded: bool) -> *const u8 {
+    let tag = tag.as_ref();
     let mut b = Vec::with_capacity(4 + name.len() + if tag.is_empty() { 0 } else { 3 + tag.len() });
     b.push(0u8);
     if exported {
@@ -408,7 +409,7 @@ pub fn new_name(name: &str, tag: &str, exported: bool, embedded: bool) -> *const
     b.extend_from_slice(name.as_bytes());
     if !tag.is_empty() {
         varint(&mut b, tag.len());
-        b.extend_from_slice(tag.as_bytes());
+        b.extend_from_slice(tag);
     }
     Box::leak(b.into_boxed_slice()).as_ptr()
 }
