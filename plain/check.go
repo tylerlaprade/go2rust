@@ -232,9 +232,6 @@ func (j *judge) statement(n ast.Node) {
 	case *ast.AssignStmt:
 		for _, to := range n.Lhs {
 			j.changed(to)
-			if len(n.Lhs) > 1 && j.readsInside(to) {
-				j.no(to, "it changes several places at once, one of them found by reading another")
-			}
 		}
 		if n.Tok == token.SHL_ASSIGN || n.Tok == token.SHR_ASSIGN {
 			j.shift(n, n.Lhs[0], n.Rhs[0])
@@ -286,23 +283,6 @@ func (j *judge) assigns(body ast.Node, v types.Object) bool {
 			if id, ok := ast.Unparen(place).(*ast.Ident); ok && j.TypesInfo.Uses[id] == v {
 				found = true
 			}
-		}
-		return true
-	})
-	return found
-}
-
-func (j *judge) readsInside(place ast.Expr) bool {
-	found := false
-	ast.Inspect(place, func(n ast.Node) bool {
-		if index, ok := n.(*ast.IndexExpr); ok {
-			ast.Inspect(index.Index, func(n ast.Node) bool {
-				switch n.(type) {
-				case *ast.IndexExpr, *ast.SelectorExpr, *ast.CallExpr:
-					found = true
-				}
-				return true
-			})
 		}
 		return true
 	})
