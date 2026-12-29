@@ -1,0 +1,17 @@
+3
+func() int
+main.list [1 2]
+[]int
+5
+6
+true
+true
+EOF
+{}
+7
+true
+a wider interface panics: reflect.MakeFunc: value of type interface {} is not assignable to type main.reader
+another type panics: reflect.MakeFunc: value of type main.number is not assignable to type string
+two names panics: reflect.MakeFunc: value of type main.both is not assignable to type main.number
+no value panics: reflect: function created by MakeFunc using closure returned zero Value
+a method panics: reflect.MakeFunc: value of type func() int is not assignable to type func() string
