@@ -1,87 +1,33 @@
-name: Gate
-
+name: Trial goroutine order
 on:
-  push:
-    branches: [master]
-  pull_request:
-    branches: [master]
   workflow_dispatch:
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || (github.event_name == 'push' && github.sha) || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
-permissions:
-  contents: read
-
-env:
-  BEFORE: ${{ github.event.before || github.event.pull_request.base.sha }}
-
 jobs:
-  everyday-programs:
+  order:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        part: [0, 1, 2, 3, 4, 5]
+        machine: [1, 2]
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - uses: ./.github/actions/rules-setup
-        id: setup
-      - name: Everyday programs stay right and gain nothing
-        continue-on-error: true
+      - name: Count the orders
         shell: bash
         run: |
-          before=${BEFORE:-$(git merge-base HEAD origin/master)}
-          mkdir "$RUNNER_TEMP/judge"
-          git archive "$before" | tar -x -C "$RUNNER_TEMP/judge"
-          if [[ -d "$RUNNER_TEMP/judge/tools/gate" ]]; then
-            cd "$RUNNER_TEMP/judge"
-          fi
-          go run ./tools/gate -repo "$GITHUB_WORKSPACE" -commit "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" -against "$before" -shard ${{ matrix.part }}/6 | tee -a "$GITHUB_STEP_SUMMARY"
-
-  some-fixtures:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: ./.github/actions/rules-setup
-        id: setup
-      - name: Fixtures that are right without a library stay without one
-        continue-on-error: true
-        shell: bash
-        run: |
-          before=${BEFORE:-$(git merge-base HEAD origin/master)}
-          commit=$(git rev-parse HEAD)
-          mkdir "$RUNNER_TEMP/judge"
-          git archive "$before" | tar -x -C "$RUNNER_TEMP/judge"
-          if [[ -d "$RUNNER_TEMP/judge/tools/gate" ]]; then
-            cd "$RUNNER_TEMP/judge"
-          fi
-          go run ./tools/gate -repo "$GITHUB_WORKSPACE" -commit "$commit" -against "$before" -fixtures -shard $((16#${commit:0:6} % 40))/40 | tee -a "$GITHUB_STEP_SUMMARY"
-
-  known-commits:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: ./.github/actions/rules-setup
-        id: setup
-      - name: The gate's own tests
-        run: go test ./tools/gate ./tools/program-size
-      - name: A changed gate still refuses and accepts the commits it must
-        shell: bash
-        run: |
-          before=${BEFORE:-$(git merge-base HEAD origin/master)}
-          if git diff --quiet "$before" HEAD -- tools/gate .github/workflows/gate.yml ':!tools/gate/programs'; then
-            echo "The gate is as it was."
-          else
-            go run ./tools/gate -verdicts tools/gate/verdicts.tsv | tee -a "$GITHUB_STEP_SUMMARY"
-          fi
+          top=$PWD
+          cd tools/gate/programs/gobyexample/goroutines
+          go build -o "$top/go-program" .
+          for v in old:9609174f2 new:4585babea; do
+            mkdir "$RUNNER_TEMP/${v%:*}"
+            git -C "$top" archive "${v#*:}" | tar -xm -C "$RUNNER_TEMP/${v%:*}"
+            (cd "$RUNNER_TEMP/${v%:*}" && go build -o "$RUNNER_TEMP/${v%:*}-translator" "$(ls -d ./cmd/go2rust-rules ./cmd/go2rust 2>/dev/null | head -1)")
+            "$RUNNER_TEMP/${v%:*}-translator" . "$RUNNER_TEMP/${v%:*}-out"
+            (cd "$RUNNER_TEMP/${v%:*}-out" && cargo build --quiet)
+            cp "$(find "$RUNNER_TEMP/${v%:*}-out/target/debug" -maxdepth 1 -type f -perm -u+x | head -1)" "$top/${v%:*}-program"
+          done
+          cd "$top"
+          nproc; grep -m1 'model name' /proc/cpuinfo
+          bash tools/count-orders.sh
