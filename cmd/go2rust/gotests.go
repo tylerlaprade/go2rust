@@ -173,6 +173,7 @@ func (t *translator) loadTests() ([]*packages.Package, error) {
 	})
 	maps.Copy(t.pushed, pushedLinknames(mains))
 	packages.Visit(mains, nil, func(p *packages.Package) { t.infos[p.Types] = p.TypesInfo })
+	t.printing.decide(mains)
 	return mains, nil
 }
 

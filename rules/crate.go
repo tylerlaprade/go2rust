@@ -17,7 +17,7 @@ const crateHeader = fileHeader + LintHeader + "use gort::prelude::*;\n"
 // the package initializer (imports first, then variables in Go's order,
 // then the init functions). It declares shapes, and shapesOf gives the
 // module that holds each other shape it names.
-func (e *Emitter) CrateRoot(mods []string, filePaths map[string]string, tables string, inits []*types.Initializer, imports []string, startPackages string, runtimeAdapter string, shapes []types.Type, shapesOf map[string]string) string {
+func (e *Emitter) CrateRoot(mods []string, filePaths map[string]string, tables string, inits []*types.Initializer, imports []string, startPackages string, runtimeAdapter, runtimeHook string, shapes []types.Type, shapesOf map[string]string) string {
 	e.tmp = 0
 	var b strings.Builder
 	b.WriteString(crateHeader)
@@ -29,7 +29,7 @@ func (e *Emitter) CrateRoot(mods []string, filePaths map[string]string, tables s
 			continue
 		}
 		named[imp.Name()] = true
-		uses = append(uses, fmt.Sprintf("use %s as %s;\n", CrateName(imp.Path()), ident(imp.Name())))
+		uses = append(uses, useLine(CrateName(imp.Path()), ident(imp.Name())))
 	}
 	for name, module := range shapesOf {
 		uses = append(uses, fmt.Sprintf("use %s::%s;\n", module, name))
@@ -50,6 +50,9 @@ func (e *Emitter) CrateRoot(mods []string, filePaths map[string]string, tables s
 	}
 	if runtimeAdapter != "" {
 		fmt.Fprintf(&b, "#[path = %q]\nmod runtime_adapter;\n", runtimeAdapter)
+	}
+	if runtimeHook != "" {
+		fmt.Fprintf(&b, "#[path = %q]\nmod runtime_hook;\n", runtimeHook)
 	}
 	// The package's unnamed struct types, each a Rust struct, and its
 	// unnamed interface types with methods, each a newtype of Iface.
@@ -79,6 +82,9 @@ func (e *Emitter) CrateRoot(mods []string, filePaths map[string]string, tables s
 	}
 	for i := range e.initFuncs() {
 		fmt.Fprintf(&b, "        init_%d_();\n", i+1)
+	}
+	if runtimeHook != "" {
+		b.WriteString("        runtime_hook::install();\n")
 	}
 	b.WriteString("    });\n}\n")
 	return b.String()

@@ -85,11 +85,21 @@ func (e *Emitter) importDecl(imp *ast.ImportSpec) string {
 	if qualifier == crate {
 		return ""
 	}
-	return fmt.Sprintf("use %s as %s;\n", crate, qualifier)
+	return useLine(crate, qualifier)
+}
+
+func useLine(module, name string) string {
+	if strings.HasSuffix(module, "::"+name) {
+		return "use " + module + ";\n"
+	}
+	return fmt.Sprintf("use %s as %s;\n", module, name)
 }
 
 // CrateName is the Rust crate that holds a Go package.
 func CrateName(path string) string {
+	if strings.HasPrefix(path, runtimeModule) {
+		return path
+	}
 	name, plain := cratePrefix+Underscored(path), madeOfWords(path, "/")
 	if host, below, _ := strings.Cut(path, "/"); strings.Contains(host, ".") {
 		name = cratePrefix + Underscored(host) + "__" + Underscored(strings.ReplaceAll(below, "-", "__"))
@@ -103,6 +113,7 @@ func CrateName(path string) string {
 
 const (
 	cratePrefix      = "go_"
+	runtimeModule    = "gort::"
 	longestCrateName = 50
 )
 

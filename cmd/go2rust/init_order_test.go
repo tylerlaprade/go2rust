@@ -119,7 +119,7 @@ func TestGoOrderIsTheOrderGoStartsPackagesIn(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			g, byPath := newInitGraph(roots[0])
+			g, byPath := newInitGraph(roots[0], nil)
 			startedAlready := below(byPath["runtime"])
 			withTask, err := tr.withInitTask(g, byPath)
 			if err != nil {

@@ -2,8 +2,8 @@
 
 use super::*;
 use go_cmp as cmp;
-use go_fmt as fmt;
 use go_slices as slices;
+use gort::fmt;
 use gort::prelude::*;
 
 #[derive(Clone, Copy)]
