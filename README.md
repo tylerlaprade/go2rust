@@ -39,7 +39,7 @@ The output needs nothing else from go2rust, so you can move it to another folder
 You can edit your Rust and still get back a part of Go's library that was left out, if you have the Go source:
 
 1. Add a file such as `keep.go` to the Go package whose Rust needs the part, and use it there: `var _ = strings.Fields`.
-2. Translate into another folder with the same versions of go2rust and Go, and copy that folder's `vendor/go` over your own. Your other files stay as they are.
+2. Translate into another folder with the same options and the same versions of go2rust and Go, and copy that folder's `vendor/go` over your own. Your other files stay as they are.
 3. If your package's `Cargo.toml` doesn't list the crate that part is in, such as `go_bufio`, copy the three lines that name it too: its line under `[dependencies]` in `Cargo.toml`, and its `use` line and its call of `init()` in `main.rs` or `lib.rs`. Put each where the other folder has it.
 
 Keep `keep.go`, and add to it the next time. A translation without it leaves the part out again.
