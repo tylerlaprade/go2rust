@@ -1,6 +1,7 @@
 #![allow(unused_imports)]
 use super::{CheckMethods, RuntimeMethods};
 use crate as gort;
+use crate::{Func, Map, Slice};
 
 mod internal_sync {
     use super::*;
@@ -8,7 +9,7 @@ mod internal_sync {
     use crate::prelude::*;
 
     crate::go_metadata!(methods HashTrieMap<K: [crate::go::GoType + crate::mem::Zero], V: [crate::go::GoType + crate::mem::Zero]> ("internal/sync")
-        pointer All() -> gort::Func<dyn Fn(gort::Func<dyn Fn(K, V) -> bool + Send + Sync>) + Send + Sync> = "All";
+        pointer All() -> Func<dyn Fn(Func<dyn Fn(K, V) -> bool + Send + Sync>) + Send + Sync> = "All";
         pointer Clear() -> () = "Clear()";
         pointer CompareAndDelete(a0_: K, a1_: V) -> bool = "CompareAndDelete";
         pointer CompareAndSwap(a0_: K, a1_: V, a2_: V) -> bool = "CompareAndSwap";
@@ -16,7 +17,7 @@ mod internal_sync {
         pointer Load(a0_: K) -> (V, bool) = "Load";
         pointer LoadAndDelete(a0_: K) -> (V, bool) = "LoadAndDelete";
         pointer LoadOrStore(a0_: K, a1_: V) -> (V, bool) = "LoadOrStore";
-        pointer Range(a0_: gort::Func<dyn Fn(K, V) -> bool + Send + Sync>) -> () = "Range";
+        pointer Range(a0_: Func<dyn Fn(K, V) -> bool + Send + Sync>) -> () = "Range";
         pointer Store(a0_: K, a1_: V) -> () = "Store";
         pointer Swap(a0_: K, a1_: V) -> (V, bool) = "Swap";
     );
@@ -44,7 +45,7 @@ mod runtime {
     use crate::prelude::*;
 
     crate::go_metadata!(methods BlockProfileRecord ("runtime")
-        pointer Stack() -> gort::Slice<gort::Uintptr> = "Stack() []uintptr" => { |p_| StackRecord::Stack(addr!(p_.StackRecord)) };
+        pointer Stack() -> Slice<gort::Uintptr> = "Stack() []uintptr" => { |p_| StackRecord::Stack(addr!(p_.StackRecord)) };
     );
 
     crate::go_metadata!(methods Cleanup ("runtime")
@@ -67,7 +68,7 @@ mod runtime {
     crate::go_metadata!(methods MemProfileRecord ("runtime")
         pointer InUseBytes() -> i64 = "InUseBytes() int64";
         pointer InUseObjects() -> i64 = "InUseObjects() int64";
-        pointer Stack() -> gort::Slice<gort::Uintptr> = "Stack() []uintptr";
+        pointer Stack() -> Slice<gort::Uintptr> = "Stack() []uintptr";
     );
 
     crate::go_metadata!(methods MemStats ("runtime")
@@ -84,7 +85,7 @@ mod runtime {
     );
 
     crate::go_metadata!(methods StackRecord ("runtime")
-        pointer Stack() -> gort::Slice<gort::Uintptr> = "Stack() []uintptr";
+        pointer Stack() -> Slice<gort::Uintptr> = "Stack() []uintptr";
     );
 
     crate::go_metadata!(methods TypeAssertionError ("runtime")
@@ -160,7 +161,7 @@ mod sync {
         pointer Load(a0_: Iface) -> (Iface, bool) = "Load(interface{}) (interface{}, bool)";
         pointer LoadAndDelete(a0_: Iface) -> (Iface, bool) = "LoadAndDelete(interface{}) (interface{}, bool)";
         pointer LoadOrStore(a0_: Iface, a1_: Iface) -> (Iface, bool) = "LoadOrStore(interface{}, interface{}) (interface{}, bool)";
-        pointer Range(a0_: gort::Func<dyn Fn(Iface, Iface) -> bool + Send + Sync>) -> () = "Range(func(interface{}, interface{}) bool)";
+        pointer Range(a0_: Func<dyn Fn(Iface, Iface) -> bool + Send + Sync>) -> () = "Range(func(interface{}, interface{}) bool)";
         pointer Store(a0_: Iface, a1_: Iface) -> () = "Store(interface{}, interface{})";
         pointer Swap(a0_: Iface, a1_: Iface) -> (Iface, bool) = "Swap(interface{}, interface{}) (interface{}, bool)";
     );
@@ -172,7 +173,7 @@ mod sync {
     );
 
     crate::go_metadata!(methods Once ("sync")
-        pointer Do(a0_: gort::Func<dyn Fn() + Send + Sync>) -> () = "Do(func())";
+        pointer Do(a0_: Func<dyn Fn() + Send + Sync>) -> () = "Do(func())";
     );
 
     crate::go_metadata!(methods Pool ("sync")
@@ -193,7 +194,7 @@ mod sync {
     crate::go_metadata!(methods WaitGroup ("sync")
         pointer Add(a0_: isize) -> () = "Add(int)";
         pointer Done() -> () = "Done()";
-        pointer Go(a0_: gort::Func<dyn Fn() + Send + Sync>) -> () = "Go(func())";
+        pointer Go(a0_: Func<dyn Fn() + Send + Sync>) -> () = "Go(func())";
         pointer Wait() -> () = "Wait()";
     );
 

@@ -341,9 +341,9 @@ func (e *Emitter) rangeFunc(s *ast.RangeStmt, x string, sig *types.Signature) st
 	default:
 		enter += binds
 	}
-	loop := fmt.Sprintf("gort::Func::from(move |%s| -> bool {\n%s%s%s\n%s.next()\n%s})",
+	loop := fmt.Sprintf("%s::from(move |%s| -> bool {\n%s%s%s\n%s.next()\n%s})", e.runtimeType("Func"),
 		strings.Join(ps, ", "), entryMark(s.Body), enter, body, rangeState, posMark(s.Pos()))
-	call := fmt.Sprintf("gort::Func::get(&%s)(%s);\n%s.end();", x, e.wrap(loop, yieldType), rangeState)
+	call := fmt.Sprintf("%s::get(&%s)(%s);\n%s.end();", e.runtimeType("Func"), x, e.wrap(loop, yieldType), rangeState)
 	b.WriteString(inOrder(caps, call) + "\n")
 	if fn.HasReturn || slices.ContainsFunc(e.branchesIn(s), func(bs *ast.BranchStmt) bool { return e.leavesRange(bs, s) }) {
 		exits := e.rangeExitMatch(s, results)
@@ -754,9 +754,15 @@ func (e *Emitter) matchStmt(s *ast.SwitchStmt, arms map[*ast.CaseClause]string) 
 	arm := func(cc *ast.CaseClause, pattern string) {
 		b.WriteString(commentMark(cc.Pos()))
 		if len(cc.Body) == 1 {
-			if r, ok := cc.Body[0].(*ast.ReturnStmt); ok {
-				if text := e.returnStmt(r); strings.HasPrefix(unplaced(text), "return") {
-					fmt.Fprintf(&b, "%s%s%s => %s,\n%s", commentMark(r.Pos()), posMark(r.Pos()), pattern, strings.TrimSuffix(text, ";\n"), trailingMark(r.Pos(), r.End()))
+			if r, ok := cc.Body[0].(*ast.ReturnStmt); ok && !e.inRangeBody() {
+				if pre, value := e.returned(r); pre == "" {
+					switch {
+					case value == "":
+						value = "return"
+					case !e.endsFunction(r):
+						value = "return " + value
+					}
+					fmt.Fprintf(&b, "%s%s%s => %s,\n%s", commentMark(r.Pos()), posMark(r.Pos()), pattern, value, trailingMark(r.Pos(), r.End()))
 					return
 				}
 			}

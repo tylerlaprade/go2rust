@@ -5,7 +5,7 @@
 use super::*;
 use go_fmt as fmt;
 use go_strings as strings;
-use gort::prelude::*;
+use gort::{prelude::*, Map};
 
 // The grid is small enough to read in a terminal.
 pub const width: isize = 8;
@@ -41,7 +41,7 @@ impl Rule {
         if alive.0 {
             mask = self.Survives;
         }
-        return Cell(mask & (go_shl(1u16, neighbors)) != 0);
+        Cell(mask & (go_shl(1u16, neighbors)) != 0)
     }
 }
 
@@ -52,7 +52,7 @@ pub fn Parse(Variadic(rows): Variadic<GoString>) -> Grid {
             g.0[go_index(y, 6)][go_index(x, 8)] = Cell(get!(row[x]) == b'#');
         }
     }
-    return g;
+    g
 }
 
 impl Grid {
@@ -69,9 +69,7 @@ impl Grid {
                             dx += 1;
                             continue; // the cell itself
                         }
-                        if get!(g.0[go_rem(y + dy + height, height)][go_rem(x + dx + width, width)])
-                            .0
-                        {
+                        if get!(g.0[(y + dy + height) % height][(x + dx + width) % width]).0 {
                             count += 1;
                         }
                         dx += 1;
@@ -80,7 +78,7 @@ impl Grid {
                 dy += 1;
             }
         }
-        return count;
+        count
     }
 
     pub fn Step(g: Ptr<Grid>, rule: Rule) -> Grid {
@@ -92,7 +90,7 @@ impl Grid {
                     Rule::Next(rule, get!(g.0[y][x]), neighbors1);
             }
         }
-        return next;
+        next
     }
 
     pub fn String(self) -> GoString {
@@ -109,7 +107,7 @@ impl Grid {
             }
             strings::Builder::WriteByte(b, b'\n');
         }
-        return strings::Builder::String(b);
+        strings::Builder::String(b)
     }
 
     pub fn FirstAlive(g: Ptr<Grid>) -> (isize, isize, bool) {
@@ -128,14 +126,14 @@ impl Grid {
             }
             y += 1;
         }
-        return (x, y, ok);
+        (x, y, ok)
     }
 }
 
 pub fn period(start: Grid, limit: isize) -> (isize, isize) {
     let first: isize = 0;
     let length: isize = 0;
-    let seen: gort::Map<Grid, isize> = gort::Map::<Grid, isize>::new();
+    let seen: Map<Grid, isize> = Map::<Grid, isize>::new();
     {
         let (mut turn, v1): (isize, _) = (0, start);
         let grid: Ptr<Grid> = Ptr::new(v1);
@@ -153,7 +151,7 @@ pub fn period(start: Grid, limit: isize) -> (isize, isize) {
             turn += 1;
         }
     }
-    return (-1, 0);
+    (-1, 0)
 }
 
 pub fn main_go() {

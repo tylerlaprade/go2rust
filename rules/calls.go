@@ -148,7 +148,7 @@ func (e *Emitter) packVariadic(sig *types.Signature, vals []string, x *ast.CallE
 		return append(vals, written(n, "Variadic("+extra[0]+")"))
 	}
 	if len(extra) == 0 {
-		return append(vals, "Variadic(gort::Slice::nil())")
+		return append(vals, "Variadic("+e.runtimeType("Slice")+"::nil())")
 	}
 	macro, boxed := "args!", make([]string, len(extra))
 	for i, v := range extra {
@@ -379,9 +379,9 @@ func (e *Emitter) methodValue(x *ast.SelectorExpr, sel *types.Selection) string 
 
 func (e *Emitter) methodCtor(m *types.Func, dynamic string) string {
 	if isInterface(m.Type().(*types.Signature).Recv().Type()) {
-		return fmt.Sprintf("gort::Func::interface_method(%s, %q, ", dynamic, m.Name())
+		return fmt.Sprintf("%s::interface_method(%s, %q, ", e.runtimeType("Func"), dynamic, m.Name())
 	}
-	return fmt.Sprintf("gort::Func::method(%s, ", rustStrLit(frameName(m)))
+	return fmt.Sprintf("%s::method(%s, ", e.runtimeType("Func"), rustStrLit(frameName(m)))
 }
 
 func (e *Emitter) boundMethod(x *ast.SelectorExpr, sel *types.Selection) (pre []string, r string, call func(args []string) string) {
@@ -421,7 +421,7 @@ func (e *Emitter) methodExpr(x *ast.SelectorExpr, sel *types.Selection) string {
 	}
 	res := e.tupleType(sig.Results())
 	if isInterface(sel.Recv()) {
-		return fmt.Sprintf("gort::Func::any_method(move |%s| -> %s { %s })", strings.Join(ps, ", "), res, e.ifaceCall(sel.Recv(), m, "a0_", as[1:]))
+		return fmt.Sprintf("%s::any_method(move |%s| -> %s { %s })", e.runtimeType("Func"), strings.Join(ps, ", "), res, e.ifaceCall(sel.Recv(), m, "a0_", as[1:]))
 	}
 	return fmt.Sprintf("%smove |%s| -> %s { %s })", e.methodCtor(m, "None"), strings.Join(ps, ", "), res, e.selectedCall(sel, x.Sel, "a0_", as[1:]))
 }
@@ -475,14 +475,14 @@ func (e *Emitter) conversion(x *ast.CallExpr) string {
 	case isString(tu) && isRuneSlice(fu):
 		r = "GoString::from_runes(&" + v + ")"
 		if elemNamed(fu) {
-			r = fmt.Sprintf("GoString::from_runes(&gort::Slice::from(%s.as_slice().iter().map(|v_| %s).collect::<std::vec::Vec<i32>>()))", v, e.under("(*v_)", fu.(*types.Slice).Elem()))
+			r = fmt.Sprintf("GoString::from_runes(&%s::from(%s.as_slice().iter().map(|v_| %s).collect::<std::vec::Vec<i32>>()))", e.runtimeType("Slice"), v, e.under("(*v_)", fu.(*types.Slice).Elem()))
 		}
 	case isByteSlice(tu) && isString(fu):
-		r = "gort::Slice::from(" + e.elemsOf(v+".as_bytes()", tu) + ")"
+		r = e.runtimeType("Slice") + "::from(" + e.elemsOf(v+".as_bytes()", tu) + ")"
 	case isRuneSlice(tu) && isString(fu):
 		r = v + ".to_runes()"
 		if elemNamed(tu) {
-			r = "gort::Slice::from(" + e.elemsOf(r+".as_slice()", tu) + ")"
+			r = e.runtimeType("Slice") + "::from(" + e.elemsOf(r+".as_slice()", tu) + ")"
 		}
 	case isTypeParam(fu) && isString(tu):
 		r = textTrait(fu) + "::to_go_string(&" + v + ")"

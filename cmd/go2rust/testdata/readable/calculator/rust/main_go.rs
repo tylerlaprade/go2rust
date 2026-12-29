@@ -4,7 +4,7 @@ use super::*;
 use go_fmt as fmt;
 use go_strconv as strconv;
 use go_strings as strings;
-use gort::prelude::*;
+use gort::{prelude::*, Map, Slice};
 
 #[derive(Clone, Copy)]
 #[repr(transparent)]
@@ -33,18 +33,18 @@ pub struct SyntaxError {
 
 impl SyntaxError {
     pub fn Error(e: Ptr<SyntaxError>) -> GoString {
-        return fmt::Sprintf(
+        fmt::Sprintf(
             GoString::lit("column %d: %s"),
             args![get!(e.At) + 1, get!(e.Message)],
-        );
+        )
     }
 }
 
 #[repr(transparent)]
 pub struct Node(pub NonEmpty);
 impl Node {
-    pub fn Eval(this_: &NonEmpty, a0_: gort::Map<GoString, f64>) -> f64 {
-        let f_ = this_.method::<fn(gort::Receiver, gort::Map<GoString, f64>) -> f64>(0);
+    pub fn Eval(this_: &NonEmpty, a0_: Map<GoString, f64>) -> f64 {
+        let f_ = this_.method::<fn(gort::Receiver, Map<GoString, f64>) -> f64>(0);
         f_(this_.receiver(), a0_)
     }
     pub fn String(this_: &NonEmpty) -> GoString {
@@ -70,19 +70,19 @@ pub struct Binary {
 }
 
 impl Literal {
-    pub fn Eval(self, _unused1: gort::Map<GoString, f64>) -> f64 {
-        return self.0;
+    pub fn Eval(self, _unused1: Map<GoString, f64>) -> f64 {
+        self.0
     }
 }
 
 impl Variable {
-    pub fn Eval(self, vars: gort::Map<GoString, f64>) -> f64 {
-        return get!(vars[self.0]);
+    pub fn Eval(self, vars: Map<GoString, f64>) -> f64 {
+        get!(vars[self.0])
     }
 }
 
 impl Binary {
-    pub fn Eval(n: Ptr<Binary>, vars: gort::Map<GoString, f64>) -> f64 {
+    pub fn Eval(n: Ptr<Binary>, vars: Map<GoString, f64>) -> f64 {
         let (left, right): (f64, f64) = (
             Node::Eval(&get!(n.Left), vars),
             Node::Eval(&get!(n.Right), vars),
@@ -102,31 +102,31 @@ impl Binary {
 
 impl Literal {
     pub fn String(self) -> GoString {
-        return strconv::FormatFloat(self.0, b'g', -1, 64);
+        strconv::FormatFloat(self.0, b'g', -1, 64)
     }
 }
 
 impl Variable {
     pub fn String(self) -> GoString {
-        return self.0;
+        self.0
     }
 }
 
 impl Binary {
     pub fn String(n: Ptr<Binary>) -> GoString {
-        return fmt::Sprintf(
+        fmt::Sprintf(
             GoString::lit("(%v %c %v)"),
             variadic![
                 get!(n.Left).to_any(),
                 Iface::new(get!(n.Op)),
                 get!(n.Right).to_any()
             ],
-        );
+        )
     }
 }
 
-pub fn tokenize(input: GoString) -> gort::Slice<Token> {
-    let mut tokens: gort::Slice<Token> = nil();
+pub fn tokenize(input: GoString) -> Slice<Token> {
+    let mut tokens: Slice<Token> = nil();
     {
         let mut i: isize = 0;
         while i < input.len() {
@@ -140,7 +140,7 @@ pub fn tokenize(input: GoString) -> gort::Slice<Token> {
                     i += 1;
                     tokens = tokens.append(&[Token {
                         Kind: Operator,
-                        Text: input.substr(Some(start), Some(i)),
+                        Text: input.part(start..i),
                         At: start,
                     }]);
                 } else if c == b'(' {
@@ -165,24 +165,24 @@ pub fn tokenize(input: GoString) -> gort::Slice<Token> {
                     }
                     tokens = tokens.append(&[Token {
                         Kind: Number,
-                        Text: input.substr(Some(start), Some(i)),
+                        Text: input.part(start..i),
                         At: start,
                     }]);
                 }
             }
         }
     }
-    return tokens.append(&[Token {
+    tokens.append(&[Token {
         Kind: End,
         At: input.len(),
         ..Zero::zero()
-    }]);
+    }])
 }
 
 #[derive(Clone, Copy)]
 #[repr(C)]
 pub struct Parser {
-    pub tokens: gort::Slice<Token>,
+    pub tokens: Slice<Token>,
     pub pos: isize,
 }
 
@@ -192,13 +192,13 @@ impl Parser {
         if token.Kind != End {
             set!(p.pos += 1);
         }
-        return token;
+        token
     }
 }
 
-pub static precedence: Global<gort::Map<GoString, isize>> = Global::new();
+pub static precedence: Global<Map<GoString, isize>> = Global::new();
 pub(crate) fn init_precedence_() {
-    precedence.store(gort::Map::from(vec![
+    precedence.store(Map::from(vec![
         (GoString::lit("+"), 1isize),
         (GoString::lit("-"), 1),
         (GoString::lit("*"), 2),
@@ -245,7 +245,7 @@ impl Parser {
                         return (Iface::new(Literal(value)).to::<Node>(), nil());
                     }
                 }
-                return (Iface::new(Variable(token.Text)).to::<Node>(), nil());
+                (Iface::new(Variable(token.Text)).to::<Node>(), nil())
             } else if tag1 == Open {
                 let (inner, err): (Node, error) = Parser::expression(p, 1);
                 if !err.is_nil() {
@@ -264,16 +264,16 @@ impl Parser {
                         );
                     }
                 }
-                return (inner, nil());
+                (inner, nil())
             } else {
-                return (
+                (
                     nil(),
                     Iface::new(Ptr::new(SyntaxError {
                         At: token.At,
                         Message: fmt::Sprintf(GoString::lit("unexpected %q"), args![token.Text]),
                     }))
                     .to::<error>(),
-                );
+                )
             }
         }
     }
@@ -292,15 +292,15 @@ pub fn parse(input: GoString) -> (Node, error) {
         }))
         .to::<error>();
     }
-    return (node, err);
+    (node, err)
 }
 
 pub fn main_go() {
-    let vars: gort::Map<GoString, f64> = gort::Map::from(vec![
+    let vars: Map<GoString, f64> = Map::from(vec![
         (GoString::lit("x"), 4.0f64),
         (GoString::lit("rate"), 0.5),
     ]);
-    for (_, input) in gort::Slice::from(vec![
+    for (_, input) in Slice::from(vec![
         GoString::lit("1 + 2 * 3"),
         GoString::lit("(1 + 2) * x - 10 / 4"),
         GoString::lit("x * rate / 0"),

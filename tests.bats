@@ -11218,6 +11218,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/types_made_by_reflect"
 }
 
+@test "XFAIL: types_named_like_the_runtime_s_own" {
+    run_xfail_test "tests/XFAIL/types_named_like_the_runtime_s_own"
+}
+
 @test "XFAIL: udp_unix_sockets_and_crypto" {
     run_xfail_test "tests/XFAIL/udp_unix_sockets_and_crypto"
 }

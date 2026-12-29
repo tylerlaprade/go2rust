@@ -19,7 +19,7 @@ use go_example_com__inventory_report as report;
 use go_example_com__inventory_store as store;
 use go_fmt as fmt;
 use go_os as os;
-use gort::prelude::*;
+use gort::{prelude::*, Func, Slice};
 
 mod main_go;
 pub use main_go::*;
@@ -29,11 +29,11 @@ mod __start_packages_go;
 // The package's unnamed types, which reflect finds by their strings
 // (gort::abi::typelinks).
 gort::type_links![
+    Func<dyn Fn(store::Line, store::Line) -> bool + Send + Sync>,
     Ptr<Ptr<store::ShortageError>>,
     Ptr<os::File>,
     Ptr<store::Store>,
-    gort::Func<dyn Fn(store::Line, store::Line) -> bool + Send + Sync>,
-    gort::Slice<GoString>,
+    Slice<GoString>,
 ];
 
 /// The package initializer: the imported packages', then the

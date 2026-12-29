@@ -16,7 +16,7 @@
 
 use go_fmt as fmt;
 use go_strings as strings;
-use gort::prelude::*;
+use gort::{prelude::*, Func, Map, Slice};
 
 mod main_go;
 pub use main_go::*;
@@ -26,16 +26,16 @@ pub mod __types_go;
 // The package's unnamed types, which reflect finds by their strings
 // (gort::abi::typelinks).
 gort::type_links![
-    gort::Func<dyn Fn() -> isize + Send + Sync>,
-    gort::Func<dyn Fn(GoString, Handler) + Send + Sync>,
-    gort::Func<dyn Fn(Handler) -> Handler + Send + Sync>,
-    gort::Func<dyn Fn(Ptr<Router>) + Send + Sync>,
-    gort::Func<dyn Fn(Request) -> (GoString, error) + Send + Sync>,
-    gort::Func<dyn Fn(Request) -> GoString + Send + Sync>,
-    gort::Map<GoString, isize>,
-    gort::Slice<Option>,
-    gort::Slice<Request>,
-    gort::Slice<gort::Func<dyn Fn() + Send + Sync>>,
+    Func<dyn Fn() -> isize + Send + Sync>,
+    Func<dyn Fn(GoString, Handler) + Send + Sync>,
+    Func<dyn Fn(Handler) -> Handler + Send + Sync>,
+    Func<dyn Fn(Ptr<Router>) + Send + Sync>,
+    Func<dyn Fn(Request) -> (GoString, error) + Send + Sync>,
+    Func<dyn Fn(Request) -> GoString + Send + Sync>,
+    Map<GoString, isize>,
+    Slice<Func<dyn Fn() + Send + Sync>>,
+    Slice<Option>,
+    Slice<Request>,
 ];
 
 /// The package initializer: the imported packages', then the

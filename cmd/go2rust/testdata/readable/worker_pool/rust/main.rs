@@ -19,7 +19,7 @@ use go_errors as errors;
 use go_fmt as fmt;
 use go_sync as sync;
 use go_time as time;
-use gort::prelude::*;
+use gort::{prelude::*, Func, Slice};
 
 mod main_go;
 pub use main_go::*;
@@ -33,14 +33,14 @@ gort::type_links![
     Chan<Job>,
     Chan<Result>,
     Chan<isize>,
+    Func<dyn Fn() + Send + Sync>,
     Ptr<Stats>,
     RecvChan<()>,
     RecvChan<Job>,
     RecvChan<time::Time>,
     SendChan<Result>,
-    gort::Func<dyn Fn() + Send + Sync>,
-    gort::Slice<Result>,
-    gort::Slice<isize>,
+    Slice<Result>,
+    Slice<isize>,
 ];
 
 /// The package initializer: the imported packages', then the

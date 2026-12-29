@@ -165,7 +165,7 @@ func slice[T ~[]int](x T) int { return first(x) }
 		"gort::GoArray<Elem = isize>",
 		"gort::GoSeq<Elem = isize> + GoUnder<Under = Ptr<[isize; 2]>>",
 		"gort::GoSeq<Elem = isize> + GoUnder<Under = Ptr<A>>",
-		"gort::GoSeq<Elem = isize> + GoUnder<Under = gort::Slice<isize>>",
+		"gort::GoSeq<Elem = isize> + GoUnder<Under = Slice<isize>>",
 		"compare, array =>",
 	} {
 		if !strings.Contains(rust, want) {
@@ -222,7 +222,7 @@ func Generic[T any](x T) { all := [2 << 20]T{}; all[0] = x }
 `)
 	for _, want := range []string{
 		"let mut zero: Box<Large> = Zero::zero();", "let mut copied: Box<Large>", "let ranged: Box<Large>", "let fits: Fits", "let mut all: Box<[T; 2097152]>",
-		"*copied = *ranged;", "let mut left: Box<Large>", "let mut right: Box<Large>", "(*left, *right) = (*right, *left);", "zero.0[", "return *zero;",
+		"*copied = *ranged;", "let mut left: Box<Large>", "let mut right: Box<Large>", "(*left, *right) = (*right, *left);", "zero.0[", "\n*zero\n",
 		"let pointed: Ptr<Large>", "let captured: Ptr<Large>", "let moved: Ptr<Large>",
 	} {
 		if !strings.Contains(rust, want) {
@@ -232,6 +232,59 @@ func Generic[T any](x T) { all := [2 << 20]T{}; all[0] = x }
 	for _, kept := range []string{"result", "parameter"} {
 		if strings.Contains(rust, kept+": Ptr<Large>") || strings.Contains(rust, kept+": Box<Large>") {
 			t.Errorf("%s is on the heap in:\n%s", kept, rust)
+		}
+	}
+}
+
+func TestTheLastValueHasNoReturn(t *testing.T) {
+	for _, c := range []struct{ body, want string }{
+		{"return n", "{ n }"},
+		{"if n > 1 { return n }; return 2", "if n > 1 { return n; } 2 }"},
+		{"if n > 1 { return n } else { return 2 }", "if n > 1 { n } else { 2 }"},
+		{"switch n { case 1: return 4; default: return 5 }", "1 => 4, _ => 5,"},
+		{"switch n { case 1: return 4 }; return 5", "1 => return 4, _ => {} } 5 }"},
+		{"for { if n > 1 { return n } }", "return n;"},
+		{"type kind int; return n", "return n;"},
+		{"defer func() {}(); return n", "return_"},
+	} {
+		rust := strings.Join(strings.Fields(emitTypes(t, "package p\nfunc f(n int) int { "+c.body+" }\n")), " ")
+		if !strings.Contains(rust, c.want) && c.want != "return_" || c.want == "return_" && strings.Contains(rust, "return") {
+			t.Errorf("%s: want %q in:\n%s", c.body, c.want, rust)
+		}
+	}
+}
+
+func TestPartsOfSlicesAreRanges(t *testing.T) {
+	for _, c := range []struct{ go_, want string }{
+		{"s[a:b]", "s.part(a..b)"},
+		{"s[a+1:]", "s.part(a + 1..)"},
+		{"s[:b]", "s.part(..b)"},
+		{"s[:]", "s.part(..)"},
+		{"s[2:3]", "s.part(2..3)"},
+		{"s[a:b:b]", "s.slice(Some(a), Some(b), Some(b))"},
+		{"s[u:b]", "s.slice("},
+	} {
+		rust := emitTypes(t, "package p\nfunc f(s []int, a, b int, u uint64) []int { return "+c.go_+" }\n")
+		if !strings.Contains(rust, c.want) {
+			t.Errorf("%s: want %q in:\n%s", c.go_, c.want, rust)
+		}
+	}
+}
+
+func TestFieldsAndFunctionsByName(t *testing.T) {
+	rust := emitTypes(t, "package p\ntype point struct{ x, y int; f func() }\nfunc g() {}\nfunc h(x, z int) point { return point{x: x, y: z, f: g} }\n")
+	for _, want := range []string{"\nx,\n", "\ny: z,\n", "\nf: g.into(),\n"} {
+		if !strings.Contains(strings.Join(strings.Fields(rust), "\n"), strings.Join(strings.Fields(want), "\n")) {
+			t.Errorf("missing %q in:\n%s", want, rust)
+		}
+	}
+}
+
+func TestRawStringsOfSeveralLines(t *testing.T) {
+	rust := emitTypes(t, "package p\nvar a, b, c, d = `one\n\ttwo \"x\"# \\n`, \"one\\ntwo\", `one`, `one\n\u200btwo`\n")
+	for _, want := range []string{"r##\"one\n\ttwo \"x\"# \\n\"##", `"one\ntwo"`, `"one"`, `"one\n\u{200b}two"`} {
+		if !strings.Contains(rust, want) {
+			t.Errorf("missing %s in:\n%s", want, rust)
 		}
 	}
 }

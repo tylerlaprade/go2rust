@@ -61,7 +61,7 @@ pub fn main_go() {
     report::Write(
         Iface::new(os::Stdout.load()).to::<go_io::Writer>(),
         Iface::new(stock).to::<report::Source>(),
-        report::Order(gort::Func::from(report::ByValue)),
+        report::Order(report::ByValue.into()),
     );
     fmt::Println(args![GoString::lit("low:"), store::Store::Low(stock)]);
 }

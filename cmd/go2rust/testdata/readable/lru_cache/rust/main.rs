@@ -17,7 +17,7 @@
 use go_cmp as cmp;
 use go_fmt as fmt;
 use go_slices as slices;
-use gort::prelude::*;
+use gort::{prelude::*, Func, Map, Slice};
 
 mod main_go;
 pub use main_go::*;
@@ -27,18 +27,18 @@ pub mod __types_go;
 // The package's unnamed types, which reflect finds by their strings
 // (gort::abi::typelinks).
 gort::type_links![
-    gort::Func<dyn Fn(gort::Func<dyn Fn(GoString, isize) -> bool + Send + Sync>) + Send + Sync>,
-    gort::Func<dyn Fn(isize) -> GoString + Send + Sync>,
-    gort::Map<GoString, bool>,
-    gort::Slice<Celsius>,
-    gort::Slice<GoString>,
-    gort::Slice<isize>,
+    Func<dyn Fn(Func<dyn Fn(GoString, isize) -> bool + Send + Sync>) + Send + Sync>,
+    Func<dyn Fn(isize) -> GoString + Send + Sync>,
+    Map<GoString, bool>,
+    Slice<Celsius>,
+    Slice<GoString>,
+    Slice<isize>,
 ];
 
 gort::type_lists![
     crate::__types_go::in_Map::<isize, GoString>,
     crate::__types_go::in_NewCache::<GoString, isize>,
-    crate::__types_go::in_SortedKeys::<gort::Map<GoString, bool>, GoString, bool>,
+    crate::__types_go::in_SortedKeys::<Map<GoString, bool>, GoString, bool>,
     crate::__types_go::in_Sum::<Celsius>,
     crate::__types_go::in_Sum::<isize>,
     crate::__types_go::of_Cache::<GoString, isize>,

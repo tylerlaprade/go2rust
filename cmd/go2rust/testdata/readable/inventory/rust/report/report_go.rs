@@ -8,38 +8,38 @@ use go_fmt as fmt;
 use go_io as io;
 use go_sort as sort;
 use go_strings as strings;
-use gort::prelude::*;
+use gort::{prelude::*, Func, Map, Slice};
 
 #[repr(transparent)]
 pub struct Source(pub NonEmpty);
 impl Source {
     /// Lines returns what to print, in any order.
-    pub fn Lines(this_: &NonEmpty) -> gort::Slice<store::Line> {
-        let f_ = this_.method::<fn(gort::Receiver) -> gort::Slice<store::Line>>(0);
+    pub fn Lines(this_: &NonEmpty) -> Slice<store::Line> {
+        let f_ = this_.method::<fn(gort::Receiver) -> Slice<store::Line>>(0);
         f_(this_.receiver())
     }
 }
 
 #[derive(Clone, Copy)]
 #[repr(transparent)]
-pub struct Order(pub gort::Func<dyn Fn(store::Line, store::Line) -> bool + Send + Sync>);
+pub struct Order(pub Func<dyn Fn(store::Line, store::Line) -> bool + Send + Sync>);
 
 /// ByValue puts the most valuable line first.
 #[inline]
 pub fn ByValue(a: store::Line, b: store::Line) -> bool {
-    return store::Line::Value(a) > store::Line::Value(b);
+    store::Line::Value(a) > store::Line::Value(b)
 }
 
 pub fn Write(w: io::Writer, source: Source, order: Order) {
-    let lines: gort::Slice<store::Line> = Source::Lines(&source);
+    let lines: Slice<store::Line> = Source::Lines(&source);
     sort::SliceStable(
         Iface::new(lines),
         gort::func!(move |i: isize, j: isize| -> bool {
-            return order.0.get()(get!(lines[i]), get!(lines[j]));
+            order.0.get()(get!(lines[i]), get!(lines[j]))
         }),
     );
     let mut total: isize = 0; // in cents
-    let totals: gort::Map<store::Kind, isize> = gort::Map::<store::Kind, isize>::new();
+    let totals: Map<store::Kind, isize> = Map::<store::Kind, isize>::new();
     for (_, line) in lines.range() {
         fmt::Fprintf(
             w,
@@ -61,8 +61,5 @@ pub fn Write(w: io::Writer, source: Source, order: Order) {
 
 #[inline]
 pub fn money(cents: isize) -> GoString {
-    return fmt::Sprintf(
-        GoString::lit("%d.%02d"),
-        args![go_div(cents, 100), go_rem(cents, 100)],
-    );
+    fmt::Sprintf(GoString::lit("%d.%02d"), args![cents / 100, cents % 100])
 }

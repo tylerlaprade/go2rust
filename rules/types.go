@@ -10,9 +10,78 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"go2rust/facts"
 )
+
+// runtimeType names a runtime type that Go programs often use for one of
+// their own: by its crate where this package does.
+func (e *Emitter) runtimeType(name string) string {
+	if declaresType(e.pkg, name) {
+		return "gort::" + name
+	}
+	return name
+}
+
+func declaresType(pkg *types.Package, name string) bool {
+	if _, ok := pkg.Scope().Lookup(name).(*types.TypeName); ok {
+		return true
+	}
+	return slices.ContainsFunc(pkg.Imports(), func(p *types.Package) bool { return p.Name() == name })
+}
+
+// localTypeIdent is the name of a type parameter or of a type declared in
+// a function, where runtimeType's names are the runtime's.
+func localTypeIdent(name string) string {
+	switch name {
+	case "Func", "Map", "Slice":
+		return name + "_"
+	}
+	return ident(name)
+}
+
+// prelude imports what rust names.
+func (e *Emitter) prelude(rust string) string {
+	names := ""
+	for _, name := range []string{"Func", "Map", "Slice"} {
+		if !declaresType(e.pkg, name) && namesWord(rust, name) {
+			names += ", " + name
+		}
+	}
+	if names == "" {
+		return "use gort::prelude::*;\n"
+	}
+	return "use gort::{prelude::*" + names + "};\n"
+}
+
+func namesWord(rust, name string) bool {
+	for {
+		before, after, found := strings.Cut(rust, name)
+		if !found {
+			return false
+		}
+		if !strings.HasSuffix(before, "::") && !joinsWord(lastRune(before)) && !joinsWord(firstRune(after)) {
+			return true
+		}
+		rust = after
+	}
+}
+
+func firstRune(s string) rune {
+	r, _ := utf8.DecodeRuneInString(s)
+	return r
+}
+
+func lastRune(s string) rune {
+	r, _ := utf8.DecodeLastRuneInString(s)
+	return r
+}
+
+func joinsWord(r rune) bool {
+	return r == '_' || r == '·' || r != utf8.RuneError && (unicode.IsLetter(r) || unicode.IsDigit(r))
+}
 
 // rustType is the Rust type of a Go type (translation_rules.md 1.1).
 func (e *Emitter) rustType(t types.Type) string {
@@ -50,11 +119,11 @@ func (e *Emitter) rustType(t types.Type) string {
 	case *types.Pointer:
 		return "Ptr<" + e.rustType(t.Elem()) + ">"
 	case *types.Slice:
-		return "gort::Slice<" + e.rustType(t.Elem()) + ">"
+		return e.runtimeType("Slice") + "<" + e.rustType(t.Elem()) + ">"
 	case *types.Array:
 		return fmt.Sprintf("[%s; %d]", e.rustType(t.Elem()), t.Len())
 	case *types.Map:
-		return "gort::Map<" + e.rustType(t.Key()) + ", " + e.rustType(t.Elem()) + ">"
+		return e.runtimeType("Map") + "<" + e.rustType(t.Key()) + ", " + e.rustType(t.Elem()) + ">"
 	case *types.Chan:
 		// A direction makes a type of its own, as in Go.
 		switch t.Dir() {
@@ -65,7 +134,7 @@ func (e *Emitter) rustType(t types.Type) string {
 		}
 		return "Chan<" + e.rustType(t.Elem()) + ">"
 	case *types.Signature:
-		return "gort::Func<" + e.fnTraitType(t) + ">"
+		return e.runtimeType("Func") + "<" + e.fnTraitType(t) + ">"
 	case *types.Interface:
 		if ifaceShaped(t) {
 			// Generic over its methods' parameter and result types
