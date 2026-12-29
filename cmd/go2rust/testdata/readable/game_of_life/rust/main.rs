@@ -13,7 +13,6 @@
     unused_parens,
     unused_variables
 )]
-#![deny(unreachable_patterns)]
 
 use go_fmt as fmt;
 use go_strings as strings;

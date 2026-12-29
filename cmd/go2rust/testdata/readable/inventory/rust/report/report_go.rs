@@ -26,21 +26,21 @@ pub struct Order(pub gort::Func<dyn Fn(store::Line, store::Line) -> bool + Send 
 
 /// ByValue puts the most valuable line first.
 #[inline]
-pub fn ByValue(mut a: store::Line, mut b: store::Line) -> bool {
+pub fn ByValue(a: store::Line, b: store::Line) -> bool {
     return store::Line::Value(a) > store::Line::Value(b);
 }
 
-pub fn Write(mut w: io::Writer, mut source: Source, mut order: Order) {
-    let mut lines: gort::Slice<store::Line> = Source::Lines(&source);
+pub fn Write(w: io::Writer, source: Source, order: Order) {
+    let lines: gort::Slice<store::Line> = Source::Lines(&source);
     sort::SliceStable(
         Iface::new(lines),
-        gort::func!(move |mut i: isize, mut j: isize| -> bool {
+        gort::func!(move |i: isize, j: isize| -> bool {
             return order.0.get()(get!(lines[i]), get!(lines[j]));
         }),
     );
     let mut total: isize = 0; // in cents
-    let mut totals: gort::Map<store::Kind, isize> = gort::Map::<store::Kind, isize>::new();
-    for (_, mut line) in lines.range() {
+    let totals: gort::Map<store::Kind, isize> = gort::Map::<store::Kind, isize>::new();
+    for (_, line) in lines.range() {
         fmt::Fprintf(
             w,
             GoString::lit("%-6s %-9v %4d %8s\n"),
@@ -60,7 +60,7 @@ pub fn Write(mut w: io::Writer, mut source: Source, mut order: Order) {
 }
 
 #[inline]
-pub fn money(mut cents: isize) -> GoString {
+pub fn money(cents: isize) -> GoString {
     return fmt::Sprintf(
         GoString::lit("%d.%02d"),
         args![go_div(cents, 100), go_rem(cents, 100)],

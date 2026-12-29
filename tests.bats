@@ -11314,6 +11314,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/value_method_through_nil_pointer"
 }
 
+@test "XFAIL: variables_assigned_after_their_declaration" {
+    run_xfail_test "tests/XFAIL/variables_assigned_after_their_declaration"
+}
+
 @test "XFAIL: variables_declared_after_a_goto_label" {
     run_xfail_test "tests/XFAIL/variables_declared_after_a_goto_label"
 }

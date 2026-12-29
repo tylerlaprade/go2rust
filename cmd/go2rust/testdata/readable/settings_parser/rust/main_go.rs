@@ -27,33 +27,27 @@ pub struct LineError {
 }
 
 impl LineError {
-    pub fn Error(mut self) -> GoString {
+    pub fn Error(self) -> GoString {
         return GoString::lit("line ")
             + strconv::Itoa(self.Line)
             + GoString::lit(": ")
             + error::Error(&self.Err);
     }
 
-    pub fn Unwrap(mut self) -> error {
+    pub fn Unwrap(self) -> error {
         return self.Err;
     }
 }
 
 /// errNoValue means a line has a name and nothing after it.
-pub fn errNoValue() -> Ptr<error> {
-    static V: std::sync::OnceLock<Ptr<error>> = std::sync::OnceLock::new();
-    *V.get_or_init(|| Ptr::<error>::new_zero())
-}
+pub static errNoValue: Global<error> = Global::new();
 pub(crate) fn init_errNoValue_() {
-    errNoValue().store(errors::New(GoString::lit("no value")));
+    errNoValue.store(errors::New(GoString::lit("no value")));
 }
 
-pub fn defaults() -> Ptr<Settings> {
-    static V: std::sync::OnceLock<Ptr<Settings>> = std::sync::OnceLock::new();
-    *V.get_or_init(|| Ptr::<Settings>::new_zero())
-}
+pub static defaults: Global<Settings> = Global::new();
 pub(crate) fn init_defaults_() {
-    defaults().store(Settings {
+    defaults.store(Settings {
         Host: GoString::lit("localhost"),
         Port: 8080,
         Timeout: time::Duration(30 * time::Second.0),
@@ -61,11 +55,11 @@ pub(crate) fn init_defaults_() {
     });
 }
 
-pub fn parse(mut text: GoString) -> (Settings, error) {
+pub fn parse(text: GoString) -> (Settings, error) {
     let settings: Ptr<Settings> = Ptr::new_zero();
     let err: Ptr<error> = Ptr::new_zero();
     defer_scope(|defers| {
-        settings.store(defaults().load());
+        settings.store(defaults.load());
         let line: Ptr<isize> = Ptr::new_zero();
         defers.push("main.parse.func1", move || {
             if !err.load().is_nil() {
@@ -85,14 +79,14 @@ pub fn parse(mut text: GoString) -> (Settings, error) {
             if raw == GoString::lit("") {
                 continue;
             }
-            let (mut key, mut value, mut found): (GoString, GoString, bool) =
+            let (key, value, found): (GoString, GoString, bool) =
                 strings::Cut(raw, GoString::lit("="));
             if !found {
-                err.store(errNoValue().load());
+                err.store(errNoValue.load());
                 return;
             }
             {
-                let mut err__: error =
+                let err__: error =
                     Settings::set(settings, strings::TrimSpace(key), strings::TrimSpace(value));
                 if !err__.is_nil() {
                     err.store(err__);
@@ -100,14 +94,14 @@ pub fn parse(mut text: GoString) -> (Settings, error) {
                 }
             }
         }
-        err.store(<error as Zero>::zero());
+        err.store(nil());
         return;
     });
     (settings.load(), err.load())
 }
 
 impl Settings {
-    pub fn set(mut s: Ptr<Settings>, mut key: GoString, mut value: GoString) -> error {
+    pub fn set(s: Ptr<Settings>, key: GoString, value: GoString) -> error {
         let mut err: error = nil();
         let tag1 = strings::ToLower(key);
         if tag1 == GoString::lit("host") {
@@ -128,8 +122,8 @@ impl Settings {
             set!(s.Timeout = v6);
             err = v7;
         } else if tag1 == GoString::lit("tags") {
-            for (_, mut tag) in strings::Split(value, GoString::lit(",")).range() {
-                let mut trimSpace1: GoString = strings::TrimSpace(tag);
+            for (_, tag) in strings::Split(value, GoString::lit(",")).range() {
+                let trimSpace1: GoString = strings::TrimSpace(tag);
                 set!(s.Tags = get!(s.Tags).append(&[trimSpace1]));
             }
         } else {
@@ -139,21 +133,21 @@ impl Settings {
     }
 }
 
-pub fn mustParse(mut text: GoString) -> Settings {
-    let (mut settings, mut err): (Settings, error) = parse(text);
+pub fn mustParse(text: GoString) -> Settings {
+    let (settings, err): (Settings, error) = parse(text);
     if !err.is_nil() {
         go_panic(err.to_any());
     }
     return settings;
 }
 
-pub fn r#try(mut text: GoString) {
+pub fn r#try(text: GoString) {
     let recover_frame = gort::panic::deferred_frame_of("main.try", self::r#try);
-    recovering_defer_scope(|defers| {
+    defer_scope(|defers| {
         defers.push("main.try.func1", move || {
             let recover_frame = gort::panic::deferred_frame("main.try.func1");
             {
-                let mut r: Iface = gort::panic::recover(recover_frame);
+                let r: Iface = gort::panic::recover(recover_frame);
                 if !r.is_nil() {
                     fmt::Println(variadic![Iface::new(GoString::lit("recovered:")), r]);
                 }
@@ -171,11 +165,11 @@ pub fn main_go() {
     r#try(GoString::lit("port = 70000"));
     r#try(GoString::lit("host = x\nport = many"));
     r#try(GoString::lit("color = red"));
-    let (_, mut err): (_, error) = parse(GoString::lit("host = x\nnonsense"));
+    let (_, err): (_, error) = parse(GoString::lit("host = x\nnonsense"));
     let r#where: Ptr<LineError> = Ptr::new_zero();
     fmt::Println(args![
-        errors::Is(err, errNoValue().load()),
+        errors::Is(err, errNoValue.load()),
         errors::As(err, Iface::new(r#where)),
-        get!((r#where).Line)
+        get!(r#where.Line)
     ]);
 }
