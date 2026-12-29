@@ -616,7 +616,7 @@ func (e *Emitter) switchStmt(s *ast.SwitchStmt) string {
 					continue
 				}
 				ct := commonType(tagType, e.typeOf(x))
-				conds = append(conds, fmt.Sprintf("%s == %s", e.convertValue(tag, tagType, ct), e.guarded(x, asOperand(e.given(x, ct)))))
+				conds = append(conds, fmt.Sprintf("%s == %s", e.convertValue(tag, tagType, ct), e.guarded(x, asOperand(besideOperator(e.convert(x, ct), ct)))))
 			}
 		}
 		return strings.Join(conds, " || ")

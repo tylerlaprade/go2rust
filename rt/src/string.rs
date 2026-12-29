@@ -141,6 +141,41 @@ impl PartialEq for GoString {
 
 impl Eq for GoString {}
 
+impl From<&'static str> for GoString {
+    #[inline(always)]
+    fn from(text: &'static str) -> Self {
+        Self::lit(text)
+    }
+}
+
+impl PartialEq<&'static str> for GoString {
+    #[inline]
+    fn eq(&self, o: &&'static str) -> bool {
+        *self == Self::lit(o)
+    }
+}
+
+impl PartialEq<GoString> for &'static str {
+    #[inline]
+    fn eq(&self, o: &GoString) -> bool {
+        GoString::lit(self) == *o
+    }
+}
+
+impl PartialOrd<&'static str> for GoString {
+    #[inline]
+    fn partial_cmp(&self, o: &&'static str) -> Option<std::cmp::Ordering> {
+        self.partial_cmp(&Self::lit(o))
+    }
+}
+
+impl PartialOrd<GoString> for &'static str {
+    #[inline]
+    fn partial_cmp(&self, o: &GoString) -> Option<std::cmp::Ordering> {
+        GoString::lit(self).partial_cmp(o)
+    }
+}
+
 impl PartialOrd for GoString {
     fn partial_cmp(&self, o: &Self) -> Option<std::cmp::Ordering> {
         Some(self.as_bytes().cmp(o.as_bytes()))

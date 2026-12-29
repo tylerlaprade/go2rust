@@ -28,10 +28,7 @@ pub struct LineError {
 
 impl LineError {
     pub fn Error(self) -> GoString {
-        GoString::lit("line ")
-            + strconv::Itoa(self.Line)
-            + GoString::lit(": ")
-            + error::Error(&self.Err)
+        "line " + strconv::Itoa(self.Line) + ": " + error::Error(&self.Err)
     }
 
     pub fn Unwrap(self) -> error {
@@ -42,13 +39,13 @@ impl LineError {
 /// errNoValue means a line has a name and nothing after it.
 pub static errNoValue: Global<error> = Global::new();
 pub(crate) fn init_errNoValue_() {
-    errNoValue.store(errors::New(GoString::lit("no value")));
+    errNoValue.store(errors::New("no value".into()));
 }
 
 pub static defaults: Global<Settings> = Global::new();
 pub(crate) fn init_defaults_() {
     defaults.store(Settings {
-        Host: GoString::lit("localhost"),
+        Host: "localhost".into(),
         Port: 8080,
         Timeout: time::Duration(30 * time::Second.0),
         ..Zero::zero()
@@ -72,15 +69,14 @@ pub fn parse(text: GoString) -> (Settings, error) {
                 );
             }
         });
-        for (_, mut raw) in strings::Split(text, GoString::lit("\n")).range() {
+        for (_, mut raw) in strings::Split(text, "\n".into()).range() {
             set!(line += 1);
-            (raw, _, _) = strings::Cut(raw, GoString::lit("#"));
+            (raw, _, _) = strings::Cut(raw, "#".into());
             raw = strings::TrimSpace(raw);
-            if raw == GoString::lit("") {
+            if raw == "" {
                 continue;
             }
-            let (key, value, found): (GoString, GoString, bool) =
-                strings::Cut(raw, GoString::lit("="));
+            let (key, value, found): (GoString, GoString, bool) = strings::Cut(raw, "=".into());
             if !found {
                 err.store(errNoValue.load());
                 return;
@@ -103,30 +99,30 @@ impl Settings {
     pub fn set(s: Ptr<Settings>, key: GoString, value: GoString) -> error {
         let mut err: error = nil();
         let tag1 = strings::ToLower(key);
-        if tag1 == GoString::lit("host") {
+        if tag1 == "host" {
             set!(s.Host = value);
-        } else if tag1 == GoString::lit("port") {
+        } else if tag1 == "port" {
             let (v2, v3) = strconv::Atoi(value);
             set!(s.Port = v2);
             err = v3;
             if err == nil() && (get!(s.Port) < 1 || get!(s.Port) > 65535) {
-                err = fmt::Errorf(GoString::lit("port %d out of range"), args![get!(s.Port)]);
+                err = fmt::Errorf("port %d out of range".into(), args![get!(s.Port)]);
             }
-        } else if tag1 == GoString::lit("debug") || tag1 == GoString::lit("verbose") {
+        } else if tag1 == "debug" || tag1 == "verbose" {
             let (v4, v5) = strconv::ParseBool(value);
             set!(s.Debug = v4);
             err = v5;
-        } else if tag1 == GoString::lit("timeout") {
+        } else if tag1 == "timeout" {
             let (v6, v7) = time::ParseDuration(value);
             set!(s.Timeout = v6);
             err = v7;
-        } else if tag1 == GoString::lit("tags") {
-            for (_, tag) in strings::Split(value, GoString::lit(",")).range() {
+        } else if tag1 == "tags" {
+            for (_, tag) in strings::Split(value, ",".into()).range() {
                 let trimSpace1: GoString = strings::TrimSpace(tag);
                 set!(s.Tags = get!(s.Tags).append(&[trimSpace1]));
             }
         } else {
-            err = fmt::Errorf(GoString::lit("unknown setting %q"), args![key]);
+            err = fmt::Errorf("unknown setting %q".into(), args![key]);
         }
         err
     }
@@ -152,19 +148,17 @@ pub fn r#try(text: GoString) {
                 }
             }
         });
-        fmt::Printf(GoString::lit("%+v\n"), args![mustParse(text)]);
+        fmt::Printf("%+v\n".into(), args![mustParse(text)]);
     });
 }
 
 pub fn main_go() {
-    r#try(GoString::lit(
-        "host = example.com\nport=443 # https\n\ndebug = true\ntags = a, b ,c",
-    ));
-    r#try(GoString::lit("timeout = 1m30s"));
-    r#try(GoString::lit("port = 70000"));
-    r#try(GoString::lit("host = x\nport = many"));
-    r#try(GoString::lit("color = red"));
-    let (_, err): (_, error) = parse(GoString::lit("host = x\nnonsense"));
+    r#try("host = example.com\nport=443 # https\n\ndebug = true\ntags = a, b ,c".into());
+    r#try("timeout = 1m30s".into());
+    r#try("port = 70000".into());
+    r#try("host = x\nport = many".into());
+    r#try("color = red".into());
+    let (_, err): (_, error) = parse("host = x\nnonsense".into());
     let r#where: Ptr<LineError> = Ptr::new_zero();
     fmt::Println(args![
         errors::Is(err, errNoValue.load()),

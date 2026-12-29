@@ -30,6 +30,10 @@ func (e *Emitter) under(v string, t types.Type) string {
 				return "(" + number + ")"
 			case isCharLit(inner):
 				return "(" + inner + ")"
+			case textLength(inner) > 0 && inner[textLength(inner):] == ".into()":
+				return "GoString::lit(" + strings.TrimSuffix(inner, ".into()") + ")"
+			case plainText(inner) != inner:
+				return inner
 			case isIntegerType(core(t)) && isArithmetic(inner):
 				return "(" + suffixed(inner, core(t).(*types.Basic)) + ")"
 			}
@@ -341,10 +345,10 @@ func (e *Emitter) binary(x *ast.BinaryExpr) string {
 	}
 	l, r = e.result(x.X, l), e.result(x.Y, r)
 	if e.facts.Types.Types[x.X].Value != nil {
-		l = unsuffixed(l, xt)
+		l = plainText(unsuffixed(l, xt))
 	}
 	if e.facts.Types.Types[x.Y].Value != nil {
-		r = unsuffixed(r, yt)
+		r = plainText(unsuffixed(r, yt))
 	}
 	r = asOperand(r)
 	var v string
@@ -803,8 +807,6 @@ func (e *Emitter) convert(x ast.Expr, target types.Type) string {
 	return e.convertValue(v, src, target)
 }
 
-// given is convert where the Rust around it has the target's type, so that
-// nil and a number need not name it.
 func (e *Emitter) given(x ast.Expr, target types.Type) string {
 	if isNilExpr(e, x) {
 		return "nil()"
@@ -812,7 +814,7 @@ func (e *Emitter) given(x ast.Expr, target types.Type) string {
 	if f, ok := e.givenFunc(x, target); ok {
 		return f
 	}
-	return unsuffixed(e.convert(x, target), target)
+	return inferredText(unsuffixed(e.convert(x, target), target), target)
 }
 
 // operands is the two operands of a built-in operation. When one of them is
@@ -823,10 +825,10 @@ func (e *Emitter) operands(x *ast.BinaryExpr) (string, string) {
 		return l, r
 	}
 	if e.facts.Types.Types[x.X].Value != nil {
-		return unsuffixed(l, e.typeOf(x.X)), r
+		return besideOperator(l, e.typeOf(x.X)), r
 	}
 	if e.facts.Types.Types[x.Y].Value != nil {
-		return l, unsuffixed(r, e.typeOf(x.Y))
+		return l, besideOperator(r, e.typeOf(x.Y))
 	}
 	return l, r
 }

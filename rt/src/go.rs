@@ -1832,6 +1832,22 @@ impl std::ops::Add for GoString {
     }
 }
 
+impl std::ops::Add<&'static str> for GoString {
+    type Output = GoString;
+    #[inline]
+    fn add(self, o: &'static str) -> GoString {
+        self + GoString::lit(o)
+    }
+}
+
+impl std::ops::Add<GoString> for &'static str {
+    type Output = GoString;
+    #[inline]
+    fn add(self, o: GoString) -> GoString {
+        GoString::lit(self) + o
+    }
+}
+
 // ---- Declarations.
 
 /// The parts of a struct declaration that follow from its fields: its

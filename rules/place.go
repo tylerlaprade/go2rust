@@ -364,7 +364,7 @@ func isSimple(v string) bool {
 	if v == "" {
 		return false
 	}
-	if isCharLit(v) {
+	if isCharLit(v) || textLength(v) == len(v) {
 		return true
 	}
 	for _, r := range v {

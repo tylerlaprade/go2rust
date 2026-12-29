@@ -119,6 +119,55 @@ func isNumber(v string) bool {
 	return v != "" && strings.Trim(v, "0123456789.e+-") == ""
 }
 
+func plainText(v string) string {
+	text, ok := strings.CutPrefix(v, "GoString::lit(")
+	if text, end := strings.CutSuffix(text, ")"); ok && end && textLength(text) == len(text) {
+		return text
+	}
+	return v
+}
+
+func textLength(v string) int {
+	if marks, _, raw := strings.Cut(strings.TrimPrefix(v, "r"), `"`); raw && strings.HasPrefix(v, "r") && strings.Trim(marks, "#") == "" {
+		start := len("r") + len(marks) + len(`"`)
+		end := strings.Index(v[start:], `"`+marks)
+		if end < 0 {
+			return 0
+		}
+		return start + end + len(`"`) + len(marks)
+	}
+	if !strings.HasPrefix(v, `"`) {
+		return 0
+	}
+	for i := 1; i < len(v); i++ {
+		switch v[i] {
+		case '\\':
+			i++
+		case '"':
+			return i + 1
+		}
+	}
+	return 0
+}
+
+func inferredText(v string, t types.Type) string {
+	before, inner, after := "", v, ""
+	if i := strings.IndexByte(v, '('); isNewtype(t) && i > 0 && strings.HasSuffix(v, ")") {
+		before, inner, after = v[:i+1], v[i+1:len(v)-1], ")"
+	}
+	if text := plainText(inner); text != inner {
+		return before + text + ".into()" + after
+	}
+	return v
+}
+
+func besideOperator(v string, t types.Type) string {
+	if v = unsuffixed(v, t); isNewtype(t) {
+		return inferredText(v, t)
+	}
+	return plainText(v)
+}
+
 // unsuffixed is a number of type t where the Rust around it has the type,
 // so that the number need not name it.
 func unsuffixed(v string, t types.Type) string {

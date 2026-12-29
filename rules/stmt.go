@@ -540,7 +540,7 @@ func (e *Emitter) opAssign(s *ast.AssignStmt) string {
 	}[s.Tok]
 	l := s.Lhs[0]
 	lt := e.typeOf(l)
-	rhs, rt := unsuffixed(e.expr(s.Rhs[0]), e.typeOf(s.Rhs[0])), e.typeOf(s.Rhs[0])
+	rhs, rt := besideOperator(e.expr(s.Rhs[0]), e.typeOf(s.Rhs[0])), e.typeOf(s.Rhs[0])
 	if op == token.SHL || op == token.SHR {
 		rhs, rt = e.shiftCount(s.Rhs[0])
 	}
@@ -587,7 +587,7 @@ func updates(op token.Token, t types.Type) bool {
 func (e *Emitter) applyOp(op token.Token, by ast.Expr, l, r string, lt, rt types.Type) string {
 	lu, ru := e.under(l, lt), e.under(r, rt)
 	if op != token.SHL && op != token.SHR {
-		ru = unsuffixed(ru, rt)
+		ru = plainText(unsuffixed(ru, rt))
 	}
 	var v string
 	switch op {

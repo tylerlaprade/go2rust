@@ -34,7 +34,7 @@ pub struct SyntaxError {
 impl SyntaxError {
     pub fn Error(e: Ptr<SyntaxError>) -> GoString {
         fmt::Sprintf(
-            GoString::lit("column %d: %s"),
+            "column %d: %s".into(),
             args![get!(e.At) + 1, get!(e.Message)],
         )
     }
@@ -95,7 +95,7 @@ impl Binary {
             _ => {}
         }
         go_panic(Iface::new(
-            GoString::lit("unknown operator ") + GoString::from_rune(get!(n.Op) as i64),
+            "unknown operator " + GoString::from_rune(get!(n.Op) as i64),
         ));
     }
 }
@@ -115,7 +115,7 @@ impl Variable {
 impl Binary {
     pub fn String(n: Ptr<Binary>) -> GoString {
         fmt::Sprintf(
-            GoString::lit("(%v %c %v)"),
+            "(%v %c %v)".into(),
             variadic![
                 get!(n.Left).to_any(),
                 Iface::new(get!(n.Op)),
@@ -136,7 +136,7 @@ pub fn tokenize(input: GoString) -> Slice<Token> {
                 if c == b' ' {
                     i += 1;
                     continue;
-                } else if strings::IndexByte(GoString::lit("+-*/"), c) >= 0 {
+                } else if strings::IndexByte("+-*/".into(), c) >= 0 {
                     i += 1;
                     tokens = tokens.append(&[Token {
                         Kind: Operator,
@@ -147,19 +147,19 @@ pub fn tokenize(input: GoString) -> Slice<Token> {
                     i += 1;
                     tokens = tokens.append(&[Token {
                         Kind: Open,
-                        Text: GoString::lit("("),
+                        Text: "(".into(),
                         At: start,
                     }]);
                 } else if c == b')' {
                     i += 1;
                     tokens = tokens.append(&[Token {
                         Kind: Close,
-                        Text: GoString::lit(")"),
+                        Text: ")".into(),
                         At: start,
                     }]);
                 } else {
                     while i < input.len()
-                        && !strings::ContainsRune(GoString::lit(" +-*/()"), get!(input[i]) as i32)
+                        && !strings::ContainsRune(" +-*/()".into(), get!(input[i]) as i32)
                     {
                         i += 1;
                     }
@@ -200,9 +200,9 @@ pub static precedence: Global<Map<GoString, isize>> = Global::new();
 pub(crate) fn init_precedence_() {
     precedence.store(Map::from(vec![
         (GoString::lit("+"), 1isize),
-        (GoString::lit("-"), 1),
-        (GoString::lit("*"), 2),
-        (GoString::lit("/"), 2),
+        ("-".into(), 1),
+        ("*".into(), 2),
+        ("/".into(), 2),
     ]));
 }
 
@@ -258,7 +258,7 @@ impl Parser {
                             nil(),
                             Iface::new(Ptr::new(SyntaxError {
                                 At: closing.At,
-                                Message: GoString::lit("expected )"),
+                                Message: "expected )".into(),
                             }))
                             .to::<error>(),
                         );
@@ -270,7 +270,7 @@ impl Parser {
                     nil(),
                     Iface::new(Ptr::new(SyntaxError {
                         At: token.At,
-                        Message: fmt::Sprintf(GoString::lit("unexpected %q"), args![token.Text]),
+                        Message: fmt::Sprintf("unexpected %q".into(), args![token.Text]),
                     }))
                     .to::<error>(),
                 )
@@ -288,7 +288,7 @@ pub fn parse(input: GoString) -> (Node, error) {
     if err == nil() && get!(p.tokens[get!(p.pos)].Kind) != End {
         err = Iface::new(Ptr::new(SyntaxError {
             At: get!(p.tokens[get!(p.pos)].At),
-            Message: GoString::lit("trailing input"),
+            Message: "trailing input".into(),
         }))
         .to::<error>();
     }
@@ -296,29 +296,27 @@ pub fn parse(input: GoString) -> (Node, error) {
 }
 
 pub fn main_go() {
-    let vars: Map<GoString, f64> = Map::from(vec![
-        (GoString::lit("x"), 4.0f64),
-        (GoString::lit("rate"), 0.5),
-    ]);
+    let vars: Map<GoString, f64> =
+        Map::from(vec![(GoString::lit("x"), 4.0f64), ("rate".into(), 0.5)]);
     for (_, input) in Slice::from(vec![
         GoString::lit("1 + 2 * 3"),
-        GoString::lit("(1 + 2) * x - 10 / 4"),
-        GoString::lit("x * rate / 0"),
-        GoString::lit("2 * (3 + "),
-        GoString::lit("7 )"),
+        "(1 + 2) * x - 10 / 4".into(),
+        "x * rate / 0".into(),
+        "2 * (3 + ".into(),
+        "7 )".into(),
     ])
     .range()
     {
         let (node, err): (Node, error) = parse(input);
         if err != nil() {
             fmt::Printf(
-                GoString::lit("%-22s %v\n"),
+                "%-22s %v\n".into(),
                 variadic![Iface::new(input), err.to_any()],
             );
             continue;
         }
         fmt::Printf(
-            GoString::lit("%-22s %v = %g\n"),
+            "%-22s %v = %g\n".into(),
             variadic![
                 Iface::new(input),
                 node.to_any(),
