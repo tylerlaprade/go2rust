@@ -1,0 +1,11 @@
+[package]
+name = "loops_take_their_step_on_continue"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "loops_take_their_step_on_continue"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

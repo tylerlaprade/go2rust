@@ -1,0 +1,61 @@
+plain 0
+plain 1
+plain 3
+plain 4
+wraps 250
+wraps 251
+wraps 253
+wraps 254
+wraps 255
+down 12
+down 9
+down 3
+float 0.5
+float 2
+float 2.75
+outside 1
+outside 3
+after 4
+last 0
+last 1
+last 2
+body 0
+body 4
+body 6
+if 0
+if 2
+if 3
+later 0
+later 20
+later 30
+type 0
+type 2
+inner 0
+inner 0
+inner 0
+kept 10 20
+kept 12 22
+kept 13 23
+address 0
+address 2
+address 3
+address 1
+beside 0 0
+beside 2 2
+beside 3 5
+full 2
+nested 2 0
+nested 2 1
+end 2
+nested 3 0
+nested 3 1
+function 0 1
+function 1 0
+function 2 0
+function 2 1
+leaves 0 0
+leaves 1 0
+leaves 2 0
+tries 0 1
+tries 1 1
+tries 3 3

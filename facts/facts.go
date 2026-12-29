@@ -18,6 +18,7 @@ import (
 	"go/token"
 	"go/types"
 	"go/version"
+	"slices"
 )
 
 // Facts is everything the rules of one package may read beyond their
@@ -74,7 +75,8 @@ type Branch struct {
 	// *ast.LabeledStmt it leaves or jumps to.
 	Target ast.Stmt
 	// Keyword is "break" or "continue": a continue of a loop with a post
-	// statement is a break out of the loop's body block.
+	// statement runs that first, or is a break out of the loop's body
+	// block.
 	Keyword string
 	// Label is the Rust label the branch names, or "" when the target is
 	// the innermost Rust loop around the branch and needs none.
@@ -578,9 +580,10 @@ func containsVar(vs []*types.Var, v *types.Var) bool {
 // (not in its literals, which resolve their own) to its target, and
 // gives the targets the Rust labels the branches name.
 func (f *Facts) branches(body *ast.BlockStmt) {
-	b := &branchWalk{f: f, labels: map[string]ast.Stmt{}, lists: map[ast.Stmt]ast.Stmt{}, machines: map[ast.Stmt]string{}}
+	b := &branchWalk{f: f, labels: map[string]ast.Stmt{}, lists: map[ast.Stmt]ast.Stmt{}, machines: map[ast.Stmt]string{}, jumps: map[ast.Stmt][]*jump{}}
 	b.collectLabels(body)
 	b.stmt(body)
+	b.labelJumps()
 }
 
 type branchWalk struct {
@@ -594,6 +597,8 @@ type branchWalk struct {
 	// into to the Rust label of the loop that runs it.
 	lists    map[ast.Stmt]ast.Stmt
 	machines map[ast.Stmt]string
+	targets  []ast.Stmt
+	jumps    map[ast.Stmt][]*jump
 	n        int
 }
 
@@ -782,45 +787,123 @@ func (b *branchWalk) branch(n *ast.BranchStmt) {
 		return
 	}
 	br.Target = tgt
+	b.f.Branches[n] = br
 	t := b.target(tgt)
-	// A continue of a for loop with a post statement leaves the body
-	// block, so the post statement runs.
-	if fs, ok := tgt.(*ast.ForStmt); ok && n.Tok == token.CONTINUE && fs.Post != nil {
-		if t.BodyLabel == "" {
-			// The loop's Go label with _body, or a new one.
-			t.BodyLabel = b.label(tgt, "body")
-			for _, l := range b.labels {
-				if l.(*ast.LabeledStmt).Stmt == tgt {
-					t.BodyLabel += "_body"
+	if !isLoop(tgt) && t.Label == "" {
+		t.Label = b.label(tgt, "switch")
+	}
+	j := &jump{n, br, slices.Clone(b.open[inner+1:])}
+	if b.jumps[tgt] == nil {
+		b.targets = append(b.targets, tgt)
+	}
+	b.jumps[tgt] = append(b.jumps[tgt], j)
+}
+
+type jump struct {
+	stmt   *ast.BranchStmt
+	branch *Branch
+	leaves []ast.Stmt
+}
+
+// labelJumps chooses how each continue of a loop with a post statement
+// runs it, then labels the branches that Rust can't tell apart. All of a
+// loop's continues repeat the post statement or none does: Rust refuses
+// a branch without a label in a labeled block.
+func (b *branchWalk) labelJumps() {
+	for _, tgt := range b.targets {
+		loop, ok := tgt.(*ast.ForStmt)
+		if !ok || loop.Post == nil {
+			continue
+		}
+		repeats := true
+		for _, j := range b.jumps[tgt] {
+			repeats = repeats && (j.stmt.Tok != token.CONTINUE || b.canRepeatPost(loop, j))
+		}
+		if repeats {
+			continue
+		}
+		t := b.target(tgt)
+		for _, j := range b.jumps[tgt] {
+			if j.stmt.Tok != token.CONTINUE {
+				continue
+			}
+			if t.BodyLabel == "" {
+				// The loop's Go label with _body, or a new one.
+				t.BodyLabel = b.label(tgt, "body")
+				for _, l := range b.labels {
+					if l.(*ast.LabeledStmt).Stmt == tgt {
+						t.BodyLabel += "_body"
+					}
 				}
 			}
+			j.branch.Keyword, j.branch.Label = "break", t.BodyLabel
 		}
-		br.Keyword = "break"
-		br.Label = t.BodyLabel
-		b.f.Branches[n] = br
-		return
 	}
-	// A branch names its target's label unless the target is the
-	// innermost statement around it and a loop: a switch or select is a
-	// Rust block, which only a labeled break leaves, and Rust wants a
-	// label on any branch that crosses a labeled block. Whether a loop's
-	// body gets a label is known only after the whole function, so a
-	// break of a loop with a post statement is labeled too.
-	_, hasPost := tgt.(*ast.ForStmt)
-	if hasPost {
-		hasPost = tgt.(*ast.ForStmt).Post != nil
-	}
-	if !isLoop(tgt) || inner != len(b.open)-1 || (n.Tok == token.BREAK && hasPost) {
-		if t.Label == "" {
-			kind := "loop"
-			if !isLoop(tgt) {
-				kind = "switch"
+	for _, tgt := range b.targets {
+		t := b.target(tgt)
+		for _, j := range b.jumps[tgt] {
+			if j.branch.Label != "" || isLoop(tgt) && t.BodyLabel == "" && !slices.ContainsFunc(j.leaves, b.isLoopOrLabeled) {
+				continue
 			}
-			t.Label = b.label(tgt, kind)
+			if t.Label == "" {
+				t.Label = b.label(tgt, "loop")
+			}
+			j.branch.Label = t.Label
 		}
-		br.Label = t.Label
 	}
-	b.f.Branches[n] = br
+}
+
+func (b *branchWalk) isLoopOrLabeled(s ast.Stmt) bool {
+	return isLoop(s) || b.machines[s] != "" || b.target(s).Label != ""
+}
+
+// canRepeatPost reports a continue that can run its loop's post
+// statement itself: i++, i-- or i += a constant, on a plain number that
+// no other variable hides there.
+func (b *branchWalk) canRepeatPost(loop *ast.ForStmt, j *jump) bool {
+	var x ast.Expr
+	switch post := loop.Post.(type) {
+	case *ast.IncDecStmt:
+		x = post.X
+	case *ast.AssignStmt:
+		if post.Tok != token.ADD_ASSIGN && post.Tok != token.SUB_ASSIGN || b.f.Types.Types[post.Rhs[0]].Value == nil {
+			return false
+		}
+		x = post.Lhs[0]
+	default:
+		return false
+	}
+	id, ok := x.(*ast.Ident)
+	if !ok {
+		return false
+	}
+	v, ok := b.f.Types.Uses[id].(*types.Var)
+	if !ok || b.f.ShapeOf(v) == Shared {
+		return false
+	}
+	if number, ok := v.Type().Underlying().(*types.Basic); !ok || number.Info()&types.IsNumeric == 0 {
+		return false
+	}
+	if init, ok := loop.Init.(*ast.AssignStmt); ok && init.Tok == token.DEFINE {
+		for _, l := range init.Lhs {
+			if declared, ok := b.f.Types.Defs[l.(*ast.Ident)].(*types.Var); ok && b.f.ShapeOf(declared) == Shared {
+				return false
+			}
+		}
+	}
+	for _, s := range j.leaves {
+		if r, ok := s.(*ast.RangeStmt); ok {
+			if _, isFunc := f0(b.f.Types.TypeOf(r.X)); isFunc {
+				return false
+			}
+		}
+	}
+	for s := v.Pkg().Scope().Innermost(j.stmt.Pos()); s != nil; s = s.Parent() {
+		if o := s.Lookup(v.Name()); o != nil && (o == v || o.Pos() < j.stmt.Pos()) {
+			return o == v
+		}
+	}
+	return false
 }
 
 // f0 reports a function type: the range expression of a range over a

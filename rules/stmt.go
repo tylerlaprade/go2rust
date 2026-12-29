@@ -802,10 +802,14 @@ func (e *Emitter) branch(s *ast.BranchStmt) string {
 	if s.Tok == token.GOTO {
 		return e.gotoJump(br)
 	}
-	if br.Label != "" {
-		return br.Keyword + " " + br.Label + ";\n"
+	post := ""
+	if loop, ok := br.Target.(*ast.ForStmt); ok && loop.Post != nil && br.Keyword == "continue" {
+		post = e.stmt(loop.Post)
 	}
-	return br.Keyword + ";\n"
+	if br.Label != "" {
+		return post + br.Keyword + " " + br.Label + ";\n"
+	}
+	return post + br.Keyword + ";\n"
 }
 
 // label is the Rust label a loop or switch carries, with its colon.

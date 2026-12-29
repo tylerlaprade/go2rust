@@ -10434,6 +10434,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/loops_share_their_variables_before_go_1_22"
 }
 
+@test "XFAIL: loops_take_their_step_on_continue" {
+    run_xfail_test "tests/XFAIL/loops_take_their_step_on_continue"
+}
+
 @test "XFAIL: main_returns_past_a_stuck_deferred_call" {
     run_xfail_test "tests/XFAIL/main_returns_past_a_stuck_deferred_call"
 }
