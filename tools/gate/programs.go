@@ -35,6 +35,7 @@ func (p program) source() string { return filepath.Join(p.module, p.inModule) }
 
 type selection struct {
 	only, shard, report string
+	sample              bool
 }
 
 func (s selection) of(all []program) ([]program, error) {

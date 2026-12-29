@@ -660,22 +660,28 @@ func TestFixturesThatShareAPathAreMeasuredApart(t *testing.T) {
 	}
 }
 
-func TestAFixtureThatWasRightStaysPlain(t *testing.T) {
+func TestAFixtureThatWasRightStaysRightAndPlain(t *testing.T) {
 	g, err := newGate(".", t.TempDir(), 2)
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := g.buildTruth(); err != nil {
 		t.Fatal(err)
 	}
 	for _, test := range []struct {
 		name, printed       string
 		hadLibrary, refused bool
+		wrong               error
 	}{
-		{"it was right", "hello world", false, true},
-		{"it was wrong", "hello", false, false},
-		{"it had a library already", "hello world", true, false},
+		{"it was right", "hello world", false, true, nil},
+		{"it was wrong", "hello", false, false, nil},
+		{"it had a library already", "hello world", true, false, nil},
+		{"wrong despite keeping its library", "hello world", true, true, errors.New("wrong")},
+		{"wrong on both sides", "hello", true, false, errors.New("wrong")},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			module, out, translated := t.TempDir(), t.TempDir(), t.TempDir()
-			write(t, module, map[string]string{"go.mod": "module sample\n\ngo 1.24\n", "main.go": helloInGo})
+			write(t, module, map[string]string{"go.mod": "module sample\n\ngo 1.24\n", "main.go": helloInGo, "expected_output.txt": "hello world\n"})
 			write(t, translated, rust(strings.Replace(hello, "hello world", test.printed, 1)))
 			binary := filepath.Join(t.TempDir(), "translate")
 			script := "#!/bin/sh\nfor last; do :; done\nmkdir -p \"$last\" && cp -R '" + filepath.Join(translated, "sample") + "/.' \"$last\"\n"
@@ -683,8 +689,8 @@ func TestAFixtureThatWasRightStaysPlain(t *testing.T) {
 				t.Fatal(err)
 			}
 			before := &translator{outputs: out, cache: t.TempDir(), target: t.TempDir(), binary: binary, besideTheGo: true}
-			problems, err := g.leftPlain(before, []program{{name: "sample", module: module, inModule: "."}},
-				[]written{{usesLibrary: test.hadLibrary}}, []written{{usesLibrary: true}})
+			problems, err := g.fixtureRegressions(before, []program{{name: "sample", module: module, inModule: "."}},
+				[]written{{usesLibrary: test.hadLibrary}}, []written{{usesLibrary: true, wrong: test.wrong}})
 			if err != nil {
 				t.Fatal(err)
 			}

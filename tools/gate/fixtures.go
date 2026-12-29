@@ -42,7 +42,7 @@ func fixtures(root string) ([]program, error) {
 type written struct {
 	tokens, lines int
 	usesLibrary   bool
-	failed        error
+	failed, wrong error
 }
 
 func (g *gate) judgeFixtures(commit, against string, chosen selection) (string, []string, error) {
@@ -61,6 +61,10 @@ func (g *gate) judgeFixtures(commit, against string, chosen selection) (string, 
 	if all, err = chosen.of(all); err != nil {
 		return "", nil, err
 	}
+	if err := g.buildTruth(); err != nil {
+		return "", nil, err
+	}
+	now.verify = chosen.sample
 	was, err := g.writtenFor(before, all)
 	if err != nil {
 		return "", nil, err
@@ -73,29 +77,45 @@ func (g *gate) judgeFixtures(commit, against string, chosen selection) (string, 
 	if chosen.report != "" {
 		growth = reportGrowth(chosen.report, all, was, is)
 	}
-	problems, err := g.leftPlain(before, all, was, is)
+	problems, err := g.fixtureRegressions(before, all, was, is)
 	return fixtureTable(all, was, is), problems, errors.Join(growth, err)
 }
 
-func (g *gate) leftPlain(before *translator, all []program, was, is []written) ([]string, error) {
+func (g *gate) buildTruth() error {
+	g.truth = filepath.Join(g.work, executable("go-truth"))
+	_, err := run(command{dir: g.source, name: "go", args: []string{"build", "-o", g.truth, "./tools/go-truth"}})
+	return err
+}
+
+func (g *gate) fixtureWrong(t *translator, p program) error {
+	built, err := g.compile(t, p, "dev")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(built.program)
+	out, err := run(command{dir: g.source, name: g.truth, args: []string{"-program", built.program, "-profile", "dev", "-timeout", "30s", p.source()}})
+	if err != nil {
+		return fmt.Errorf("%w: %s", err, out)
+	}
+	return nil
+}
+
+func (g *gate) fixtureRegressions(before *translator, all []program, was, is []written) ([]string, error) {
 	var problems []string
 	for i, p := range all {
-		if was[i].failed != nil || is[i].failed != nil || was[i].usesLibrary || !is[i].usesLibrary {
+		wrong := is[i].wrong
+		if was[i].failed != nil || wrong == nil && (was[i].usesLibrary || !is[i].usesLibrary) {
 			continue
 		}
-		inGo, err := g.buildGo(p)
-		if err != nil {
+		if err := before.translate(p); err != nil {
 			return nil, err
 		}
-		plain, err := g.build(before, p, "check", before.translate(p))
-		if err != nil {
-			return nil, err
+		if g.fixtureWrong(before, p) != nil {
+			continue
 		}
-		right, err := g.wasRight(before, p, &inGo, plain)
-		if err != nil {
-			return nil, err
-		}
-		if right {
+		if wrong != nil {
+			problems = append(problems, p.name+": it was right and is wrong now: "+wrong.Error())
+		} else {
 			problems = append(problems, p.name+": it was right without a library and uses one now")
 		}
 	}
@@ -105,6 +125,7 @@ func (g *gate) leftPlain(before *translator, all []program, was, is []written) (
 func (g *gate) writtenFor(t *translator, all []program) ([]written, error) {
 	sizes, failed := make([]written, len(all)), make([]error, len(all))
 	var group sync.WaitGroup
+	var build sync.Mutex
 	free := make(chan struct{}, g.jobs)
 	turns := map[string]*sync.Mutex{}
 	for i, p := range all {
@@ -123,6 +144,9 @@ func (g *gate) writtenFor(t *translator, all []program) ([]written, error) {
 			defer func() { <-free }()
 			if err := t.translate(p); err != nil {
 				sizes[i].failed = err
+				if t.verify {
+					sizes[i].wrong = err
+				}
 				return
 			}
 			own, err := t.ownPackages(p)
@@ -131,6 +155,11 @@ func (g *gate) writtenFor(t *translator, all []program) ([]written, error) {
 				return
 			}
 			sizes[i], failed[i] = g.written(t, p, own)
+			if t.verify && failed[i] == nil {
+				build.Lock()
+				sizes[i].wrong = g.fixtureWrong(t, p)
+				build.Unlock()
+			}
 			for _, measured := range append(own, t.output(p)) {
 				failed[i] = errors.Join(failed[i], os.RemoveAll(measured))
 			}

@@ -20,6 +20,7 @@ func main() {
 	shard := flag.String("shard", "0/1", "which part of the programs to judge, as part/parts, counted from 0")
 	plan := flag.Bool("scope", false, "classify all changes in the landing without running the translator")
 	mixed := flag.Bool("mixed", false, "in place of judging, name each commit since -against that changes both the gate and what it judges")
+	sample := flag.Bool("sample", false, "with -fixtures, run the translated programs against the base expectations")
 	report := flag.String("report", "", "with -fixtures, write the daily growth report and refuse a lost translation or an increase in tokens")
 	fixtures := flag.Bool("fixtures", false, "judge the fixtures in tests/ in place of the everyday programs: none that was right without a library may gain one, and sizes are only reported")
 	list := flag.String("verdicts", "", "in place of one commit, judge every commit in this file and compare with the verdict beside it")
@@ -36,7 +37,7 @@ func main() {
 		return
 	}
 
-	if err := judged(*repo, *work, *commit, *against, *list, *mixed, *fixtures, *jobs, selection{only: *only, shard: *shard, report: *report}); err != nil {
+	if err := judged(*repo, *work, *commit, *against, *list, *mixed, *fixtures, *jobs, selection{only: *only, shard: *shard, report: *report, sample: *sample}); err != nil {
 		fmt.Fprintln(os.Stderr, "gate:", err)
 		os.Exit(1)
 	}
@@ -71,8 +72,8 @@ func judged(repo, work, commit, against, list string, mixed, fixtures bool, jobs
 }
 
 type gate struct {
-	repo, work, source, counter string
-	jobs                        int
+	repo, work, source, counter, truth string
+	jobs                               int
 }
 
 func newGate(repo, work string, jobs int) (*gate, error) {

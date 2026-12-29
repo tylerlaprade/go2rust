@@ -125,7 +125,7 @@ jobs:
               go run ./tools/gate -repo "$GITHUB_WORKSPACE" -verdicts part.tsv | tee -a "$GITHUB_STEP_SUMMARY"
               ;;
             fixtures*)
-              "${gate[@]}" -fixtures -shard "$((16#${COMMIT:0:6} % 40 + 40 * ${PART#fixtures}))/80" | tee -a "$GITHUB_STEP_SUMMARY"
+              "${gate[@]}" -fixtures -sample -shard "$((16#${COMMIT:0:6} % 40 + 40 * ${PART#fixtures}))/80" | tee -a "$GITHUB_STEP_SUMMARY"
               ;;
             *) "${gate[@]}" -shard "$PART/12" | tee -a "$GITHUB_STEP_SUMMARY" ;;
           esac
