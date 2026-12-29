@@ -210,7 +210,7 @@ impl Parser {
     /// expression parses operators that bind at least as tightly as least.
     pub fn expression(p: Ptr<Parser>, least: isize) -> (Node, error) {
         let (mut left, err): (Node, error) = Parser::operand(p);
-        if !err.is_nil() {
+        if err != nil() {
             return (nil(), err);
         }
         loop {
@@ -222,7 +222,7 @@ impl Parser {
             Parser::next(p);
             // rank+1 makes operators of equal rank group to the left.
             let (right, err): (Node, error) = Parser::expression(p, rank + 1);
-            if !err.is_nil() {
+            if err != nil() {
                 return (nil(), err);
             }
             left = Iface::new(Ptr::new(Binary {
@@ -241,14 +241,14 @@ impl Parser {
             if tag1 == Number {
                 {
                     let (value, err): (f64, error) = strconv::ParseFloat(token.Text, 64);
-                    if err.is_nil() {
+                    if err == nil() {
                         return (Iface::new(Literal(value)).to::<Node>(), nil());
                     }
                 }
                 (Iface::new(Variable(token.Text)).to::<Node>(), nil())
             } else if tag1 == Open {
                 let (inner, err): (Node, error) = Parser::expression(p, 1);
-                if !err.is_nil() {
+                if err != nil() {
                     return (nil(), err);
                 }
                 {
@@ -285,7 +285,7 @@ pub fn parse(input: GoString) -> (Node, error) {
         ..Zero::zero()
     });
     let (node, mut err): (Node, error) = Parser::expression(p, 1);
-    if err.is_nil() && get!(p.tokens[get!(p.pos)].Kind) != End {
+    if err == nil() && get!(p.tokens[get!(p.pos)].Kind) != End {
         err = Iface::new(Ptr::new(SyntaxError {
             At: get!(p.tokens[get!(p.pos)].At),
             Message: GoString::lit("trailing input"),
@@ -310,7 +310,7 @@ pub fn main_go() {
     .range()
     {
         let (node, err): (Node, error) = parse(input);
-        if !err.is_nil() {
+        if err != nil() {
             fmt::Printf(
                 GoString::lit("%-22s %v\n"),
                 variadic![Iface::new(input), err.to_any()],

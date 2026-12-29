@@ -183,6 +183,13 @@ fn sizes_beside_a_step_round_up_to_go_s_sizes() {
     }
 }
 
+impl<T> PartialEq for Slice<T> {
+    #[inline]
+    fn eq(&self, o: &Self) -> bool {
+        self.is_nil() && o.is_nil()
+    }
+}
+
 impl<T> Slice<T> {
     #[inline]
     pub fn cast<U>(&self) -> Slice<U> {

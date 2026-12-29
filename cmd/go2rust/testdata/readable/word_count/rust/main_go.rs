@@ -91,7 +91,7 @@ pub fn main_go() {
         countWords(bufio::NewScanner(
             Iface::new(strings::NewReader(text)).to::<go_io::Reader>(),
         ));
-    if !err.is_nil() {
+    if err != nil() {
         fmt::Fprintln(
             Iface::new(os::Stderr.load()).to::<go_io::Writer>(),
             variadic![err.to_any()],

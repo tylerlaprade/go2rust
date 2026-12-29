@@ -291,13 +291,10 @@ func (e *Emitter) binary(x *ast.BinaryExpr) string {
 			}
 			v := e.under(e.expr(other), ot)
 			if b, ok := e.borrowed(other); ok {
-				// is_nil borrows: a plain variable is read in place.
+				// == borrows: a plain variable is read in place.
 				v = e.under(b, ot)
 			}
-			if x.Op == token.EQL {
-				return e.wrap(v+".is_nil()", t)
-			}
-			return e.wrap("!"+v+".is_nil()", t)
+			return e.wrap("("+v+" "+x.Op.String()+" nil())", t)
 		}
 	}
 	// Mixed interface and concrete operands compare as interfaces.
