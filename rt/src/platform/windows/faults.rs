@@ -3,17 +3,12 @@ use windows_sys::Win32::System::Diagnostics::Debug::{AddVectoredExceptionHandler
 use windows_sys::Win32::System::SystemServices::IMAGE_DOS_HEADER;
 use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetCurrentThreadStackLimits, TerminateProcess};
 
-pub(crate) struct FaultStack;
-
-impl FaultStack {
-    pub(crate) fn of_this_thread() -> Self {
-        static WATCHING: std::sync::Once = std::sync::Once::new();
-        WATCHING.call_once(|| unsafe {
-            assert!(!AddVectoredExceptionHandler(1, Some(faulted)).is_null(), "go2rust: cannot watch for faults");
-            SetUnhandledExceptionFilter(Some(unhandled));
-        });
-        Self
-    }
+pub(crate) fn watch_for_faults() {
+    static WATCHING: std::sync::Once = std::sync::Once::new();
+    WATCHING.call_once(|| unsafe {
+        assert!(!AddVectoredExceptionHandler(1, Some(faulted)).is_null(), "go2rust: cannot watch for faults");
+        SetUnhandledExceptionFilter(Some(unhandled));
+    });
 }
 
 #[derive(Clone, Copy)]

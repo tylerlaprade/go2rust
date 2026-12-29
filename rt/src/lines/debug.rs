@@ -1,6 +1,6 @@
 use super::key::as_compiled;
 use super::whole::whole;
-use super::{GoFrame, Native, source, sources};
+use super::{Native, source, sources};
 use std::path::Path;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};

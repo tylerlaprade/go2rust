@@ -179,6 +179,7 @@ struct Worker {
     shared: Arc<Shared>,
     current: Cell<*mut G>,
     then: Cell<Then>,
+    #[cfg(unix)]
     fault_stack: crate::platform::FaultStack,
     next: Cell<*const Worker>,
 }
@@ -882,8 +883,18 @@ fn give_place_to(to: &Shared, gp: *mut G, w: &Worker) -> MutexGuard<'static, Wor
 /// switches back, do what it asks. A worker beyond GOMAXPROCS stops when
 /// it finds nothing to run; the first stays.
 fn run_worker(first: bool) {
+    #[cfg(windows)]
+    crate::platform::watch_for_faults();
     let shared = Arc::new(Shared { switches: AtomicU64::new(0), next: std::sync::atomic::AtomicPtr::new(std::ptr::null_mut()), wake: Condvar::new(), given: AtomicPtr::new(std::ptr::null_mut()), resumed: AtomicBool::new(false) });
-    let w = Box::new(Worker { ctx: Box::into_raw(Context::thread()), shared, current: Cell::new(std::ptr::null_mut()), then: Cell::new(Then::Nothing), fault_stack: crate::platform::FaultStack::of_this_thread(), next: Cell::new(std::ptr::null()) });
+    let w = Box::new(Worker {
+        ctx: Box::into_raw(Context::thread()),
+        shared,
+        current: Cell::new(std::ptr::null_mut()),
+        then: Cell::new(Then::Nothing),
+        #[cfg(unix)]
+        fault_stack: crate::platform::FaultStack::of_this_thread(),
+        next: Cell::new(std::ptr::null()),
+    });
     WORKER.with(|p| p.set(&*w));
     #[cfg(unix)]
     crate::gc::correct_stack_pointers(readable_stack_pointer);
