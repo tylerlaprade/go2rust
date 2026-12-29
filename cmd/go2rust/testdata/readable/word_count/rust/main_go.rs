@@ -35,7 +35,7 @@ pub fn words(line: GoString) -> Slice<GoString> {
 pub fn countWords(
     scanner: Ptr<bufio::Scanner>,
 ) -> (Map<GoString, isize>, Map<isize, Slice<GoString>>, error) {
-    let counts: Map<GoString, isize> = Map::<GoString, isize>::new();
+    let counts = Map::<GoString, isize>::new();
     let byLength: Map<isize, Slice<GoString>> = Map::<isize, Slice<GoString>>::new();
     while scanner.Scan() {
         for (_, word) in words(scanner.Text()).range() {
@@ -50,7 +50,7 @@ pub fn countWords(
 }
 
 pub fn top(counts: Map<GoString, isize>, n: isize) -> Slice<Count> {
-    let ranked: Ptr<Slice<Count>> = Ptr::new(Slice::<Count>::make(0, counts.len()));
+    let ranked = Ptr::new(Slice::<Count>::make(0, counts.len()));
     for (word, times) in counts.range() {
         ranked.store(ranked.load().append(&[Count {
             Word: word,

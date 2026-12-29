@@ -14,9 +14,9 @@ use gort::{prelude::*, Func, Map, Slice};
 pub struct Source(pub NonEmpty);
 impl Source {
     /// Lines returns what to print, in any order.
-    pub fn Lines(this_: &NonEmpty) -> Slice<store::Line> {
-        let f_ = this_.method::<fn(gort::Receiver) -> Slice<store::Line>>(0);
-        f_(this_.receiver())
+    pub fn Lines(&self) -> Slice<store::Line> {
+        let f_ = self.0.method::<fn(gort::Receiver) -> Slice<store::Line>>(0);
+        f_(self.0.receiver())
     }
 }
 
@@ -27,11 +27,11 @@ pub struct Order(pub Func<dyn Fn(store::Line, store::Line) -> bool + Send + Sync
 /// ByValue puts the most valuable line first.
 #[inline]
 pub fn ByValue(a: store::Line, b: store::Line) -> bool {
-    store::Line::Value(a) > store::Line::Value(b)
+    a.Value() > b.Value()
 }
 
 pub fn Write(w: io::Writer, source: Source, order: Order) {
-    let lines: Slice<store::Line> = Source::Lines(&source);
+    let lines = source.Lines();
     sort::SliceStable(
         Iface::new(lines),
         gort::func!(move |i: isize, j: isize| -> bool {
@@ -43,23 +43,23 @@ pub fn Write(w: io::Writer, source: Source, order: Order) {
     for (_, line) in lines.range() {
         fmt::Fprintf(
             w,
-            GoString::lit("%-6s %-9v %4d %8s\n"),
+            "%-6s %-9v %4d %8s\n".into(),
             args![
                 line.Item.SKU,
                 line.Item.Kind,
                 line.Quantity,
-                money(store::Line::Value(line))
+                money(line.Value())
             ],
         );
-        total += store::Line::Value(line);
-        let by = store::Line::Value(line);
+        total += line.Value();
+        let by = line.Value();
         totals.update(line.Item.Kind, |old| old + by);
     }
-    fmt::Fprintln(w, args![strings::Repeat(GoString::lit("-"), 30)]);
-    fmt::Fprintln(w, args![GoString::lit("total"), money(total), totals]);
+    fmt::Fprintln(w, args![strings::Repeat("-".into(), 30)]);
+    fmt::Fprintln(w, args!["total", money(total), totals]);
 }
 
 #[inline]
 pub fn money(cents: isize) -> GoString {
-    fmt::Sprintf(GoString::lit("%d.%02d"), args![cents / 100, cents % 100])
+    fmt::Sprintf("%d.%02d".into(), args![cents / 100, cents % 100])
 }

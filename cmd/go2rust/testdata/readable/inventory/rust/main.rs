@@ -17,6 +17,7 @@
 use go_errors as errors;
 use go_example_com__inventory_report as report;
 use go_example_com__inventory_store as store;
+use go_example_com__inventory_store::__methods_go::*;
 use go_fmt as fmt;
 use go_os as os;
 use gort::{prelude::*, Func, Slice};

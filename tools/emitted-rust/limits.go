@@ -24,6 +24,7 @@ var (
 	conditionalCode = regexp.MustCompile(`\bcfg(_attr)?\b`)
 	topLevelItem    = regexp.MustCompile(`(?m)^[a-z]`)
 	supportItem     = regexp.MustCompile(`^(go_\w+!|fn __|impl\b[^;]*\sfor\s)`)
+	methodTrait     = regexp.MustCompile(`(?m)^pub trait (\w+)`)
 )
 
 func overLimits(emitted map[string]string, goLines int) []string {
@@ -77,6 +78,16 @@ func readableByRustfmt(text string) error {
 
 func programAfterSupport(text string) []string {
 	var problems []string
+	var methods []string
+	for _, declared := range methodTrait.FindAllStringSubmatch(text, -1) {
+		methods = append(methods, declared[1])
+	}
+	ownMethods := func(head string) bool {
+		trait, _, ok := strings.Cut(head, " for Ptr<")
+		return ok && slices.ContainsFunc(methods, func(name string) bool {
+			return strings.HasSuffix(trait, " "+name) || strings.Contains(trait, " "+name+"<")
+		})
+	}
 	support := 0
 	for _, at := range topLevelItem.FindAllStringIndex(text, -1) {
 		head, _, _ := strings.Cut(text[at[0]:], "{")
@@ -84,7 +95,7 @@ func programAfterSupport(text string) []string {
 		switch {
 		case strings.HasPrefix(head, "go_metadata!"):
 			problems = append(problems, fmt.Sprintf("%d has a package type table that belongs in types.rs", line))
-		case supportItem.MatchString(head):
+		case supportItem.MatchString(head) && !ownMethods(head):
 			if support == 0 {
 				support = line
 			}

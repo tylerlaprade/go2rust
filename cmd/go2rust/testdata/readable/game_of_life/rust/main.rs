@@ -16,6 +16,7 @@
 
 use go_fmt as fmt;
 use go_strings as strings;
+use go_strings::__methods_go::*;
 use gort::{prelude::*, Func, Map, Slice};
 
 mod main_go;
