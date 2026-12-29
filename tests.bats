@@ -10922,6 +10922,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/reflect_name_of_error"
 }
 
+@test "XFAIL: reflect_reads_receivers_and_methods_as_go" {
+    run_xfail_test "tests/XFAIL/reflect_reads_receivers_and_methods_as_go"
+}
+
 @test "XFAIL: reflect_select_and_channels" {
     run_xfail_test "tests/XFAIL/reflect_select_and_channels"
 }
