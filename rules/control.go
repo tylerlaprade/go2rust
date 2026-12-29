@@ -734,11 +734,10 @@ func (e *Emitter) pattern(x ast.Expr, t *types.Basic) (string, bool) {
 	if name, ok := e.constName(unparen(x), t); ok {
 		return name, true
 	}
-	p := bare(e.constAs(x, v, t))
-	if isCharLit(p) {
-		return p, t.Kind() == types.Uint8
+	if c, ok := e.constChar(x, v, t); ok {
+		return bare(c), t.Kind() == types.Uint8
 	}
-	return strings.TrimSuffix(p, basicType(t)), true
+	return strings.TrimSuffix(bare(e.constValue(v, t)), basicType(t)), true
 }
 
 func (e *Emitter) matchStmt(s *ast.SwitchStmt, arms map[*ast.CaseClause]string) string {

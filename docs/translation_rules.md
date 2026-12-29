@@ -267,7 +267,7 @@ The body of a range over a function is a closure, so it cannot leave the code ar
 - Basic literals → Rust literals of the type `go/types` gives: `1i64`, `2.5f64`, `GoString::lit("…")`.
 - A number → without its type where the Rust around it has the type: `let mut x: isize = 40`, `n % 7`, `Money(10)`, `[1isize, 2, 3]`. These are `nil()`'s places, an operand beside one that isn't a constant, an index, and a list's or a map's elements after its first. Elsewhere it keeps its type, as in an interface, a generic call, a shift's count and `let _ =`: Rust makes a number that nothing types an `i32` or an `f64`.
 - A character → a character of its type: `b'x'` as a byte, `'x' as i32` as a rune, in parentheses only before `<` and where a method or a cast follows. A constant declared as one, `const Dot = '.'`, and a conversion of one, `byte('x')`, are written the same way. A character that can't be seen, or that joins the one before it, is an escape.
-- A constant expression → its value from `go/types`, or the named constant it names.
+- A constant expression → the named constant it names, or its value from `go/types`. One of an integer type that computes with integers, characters and package constants of that type is computed as in Go: `3*time.Hour` is `time::Duration(3 * time::Hour.0)`, `60 * 60` is `60 * 60`, and `const Half = Limit / 2` is `pub const Half: isize = Limit / 2;`. Go computes it exactly and Rust in the type, so it is written so only when every part of it fits the type, and a shift's count is less than the type's width. A number in it has the type where nothing else gives it, as in `Iface::new(60isize * 60)`. A `case` of a `match` is a pattern, which can't compute, so it is the value.
 
 ### 4.2 Composite literals
 
@@ -373,7 +373,7 @@ An ordered type supports comparison, min, max and addition. A defined string typ
 | `append(s, a, b)` | `s.append(&[a, b])`: grows capacity as Go's runtime does, so sharing after append matches Go |
 | `append(s, t...)` | `s.append_slice(&t)`; of a string's bytes, `b.append_str(t)` |
 | `copy(dst, src)` | `copy(&dst, &src)`, overlap-safe |
-| `make([]T, n, c)`, `make(map[K]V, n)`, `make(chan T, n)` | `gort::Slice::make(n, c)`, `{ let _ = n; gort::Map::new() }` (the hint is evaluated; the map grows as it needs), `Chan::new(n)` |
+| `make([]T, n, c)`, `make(map[K]V, n)`, `make(chan T, n)` | `gort::Slice::make(n, c)`, `gort::Map::new()` (the map grows as it needs; a hint that is more than a constant or a variable is evaluated first, `{ let _ = n(); … }`), `Chan::new(n)` |
 | `new(T)` | `Ptr::<T>::new_zero()` |
 | `new(x)`, of a value | `Ptr::new(x)`: a new variable that holds it, an untyped constant as its default type |
 | `unsafe.SliceData(s)` | `gort::Slice::data(&s)` on the underlying slice. A defined slice passes `&s.0`, and a type parameter passes `&GoUnder::under(s)`. |

@@ -157,7 +157,7 @@ func (e *Emitter) packVariadic(sig *types.Signature, vals []string, x *ast.CallE
 			macro, boxed = "variadic!", slices.Clone(extra)
 			break
 		}
-		boxed[i] = bare(inner)
+		boxed[i] = bare(bare(inner))
 	}
 	for i, v := range boxed {
 		boxed[i] = written(n+i, v)
