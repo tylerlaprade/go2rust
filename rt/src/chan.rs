@@ -7,7 +7,9 @@
 use std::cell::{Cell, UnsafeCell};
 use std::mem::MaybeUninit;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard, OnceLock};
+
+use crate::native::time::TimerChannel;
 
 use crate::mem::Gc;
 
@@ -216,6 +218,7 @@ fn wake(who: Parked) {
 pub struct ChanImpl<T> {
     ops: &'static ChanOps,
     cap: usize,
+    timer: OnceLock<Gc<TimerChannel>>,
     lock: Mutex<()>,
     st: UnsafeCell<State<T>>,
 }
@@ -263,6 +266,8 @@ fn wrong_bubble(op: &str) -> ! {
 /// receive into one (when not null), each waiting or not; close; and
 /// the cases of a select.
 pub struct ChanOps {
+    pub(crate) set_timer: unsafe fn(*const u8, Gc<TimerChannel>),
+    pub(crate) drain_timer: unsafe fn(*const u8) -> bool,
     pub len: unsafe fn(*const u8) -> usize,
     pub cap: unsafe fn(*const u8) -> usize,
     /// Whether the value was sent; a send that waits always is.
@@ -300,8 +305,17 @@ unsafe fn chan_at<T>(p: *const u8) -> Chan<T> {
 
 impl<T: Clone + Zero + Send + 'static> ChanImpl<T> {
     const OPS: ChanOps = ChanOps {
-        len: queued::<T>,
-        cap: |p| unsafe { (*(p as *const ChanImpl<T>)).cap },
+        set_timer: |p, timer| unsafe {
+            let c = &*p.cast::<ChanImpl<T>>();
+            assert!(c.timer.set(timer).is_ok());
+        },
+        drain_timer: |p| unsafe {
+            let c = &*p.cast::<ChanImpl<T>>();
+            let g = c.lock();
+            c.st(&g).buf.pop().is_some()
+        },
+        len: |p| unsafe { chan_at::<T>(p).len() as usize },
+        cap: |p| unsafe { chan_at::<T>(p).cap() as usize },
         send: |p, v, nb| unsafe {
             let ch = chan_at::<T>(p);
             let v = (*(v as *const T)).clone();
@@ -343,13 +357,6 @@ impl<T: Clone + Zero + Send + 'static> ChanImpl<T> {
 /// `p` is a channel's object.
 pub unsafe fn ops_of_object(p: *const u8) -> &'static ChanOps {
     *(p as *const &'static ChanOps)
-}
-
-/// The number of elements queued in a channel's object.
-unsafe fn queued<T>(p: *const u8) -> usize {
-    let c = &*(p as *const ChanImpl<T>);
-    let _g = c.lock();
-    (*c.st.get()).buf.len()
 }
 
 /// The number of elements queued in the channel whose object is at
@@ -469,7 +476,7 @@ impl<T: Clone + Zero + Send + 'static> Chan<T> {
             plain_runtime_error("makechan: size out of range")
         }
         let st = State { buf: Ring::new(n as usize), closed: false, bubble: crate::bubble::current_id(), recvq: WaitQ::new(), sendq: WaitQ::new() };
-        Chan { c: Some(Gc::new(ChanImpl { ops: &ChanImpl::<T>::OPS, cap: n as usize, lock: Mutex::new(()), st: UnsafeCell::new(st) })) }
+        Chan { c: Some(Gc::new(ChanImpl { ops: &ChanImpl::<T>::OPS, cap: n as usize, timer: OnceLock::new(), lock: Mutex::new(()), st: UnsafeCell::new(st) })) }
     }
 }
 
@@ -488,18 +495,20 @@ impl<T: Clone + Zero + Send + 'static, const D: u8> Chan<T, D> {
         self.c.as_deref()
     }
 
-    fn cap_(&self) -> usize {
-        self.c.as_ref().map(|c| c.cap).unwrap_or(0)
+    fn run_timer(&self) {
+        if let Some(timer) = self.obj().and_then(|c| c.timer.get()) {
+            timer.before_receive();
+        }
     }
 
     pub fn len(&self) -> isize {
-        let Some(c) = self.obj() else { return 0 };
+        let Some(c) = self.obj().filter(|c| c.timer.get().is_none()) else { return 0 };
         let g = c.lock();
         c.st(&g).buf.len() as isize
     }
 
     pub fn cap(&self) -> isize {
-        self.cap_() as isize
+        self.obj().filter(|c| c.timer.get().is_none()).map_or(0, |c| c.cap as isize)
     }
 
     /// A send, if it can be done now, under the lock: to a parked
@@ -588,6 +597,7 @@ impl<T: Clone + Zero + Send + 'static, const D: u8> Chan<T, D> {
 
     /// `v, ok := <-ch`.
     pub fn recv2(&self) -> (T, bool) {
+        self.run_timer();
         let Some(c) = self.obj() else { crate::sema::wait_forever() };
         let g = c.lock();
         c.check_bubble(&g, "receive on");
@@ -648,6 +658,7 @@ impl<T: Clone + Zero + Send + 'static, const D: u8> Chan<T, D> {
 
 /// One case of a select, on a channel that is not nil.
 pub trait SelectCase {
+    fn before_select(&self) {}
     /// The channel's lock, which orders the locks a select takes.
     fn lock_of(&self) -> Option<&'static Mutex<()>>;
     fn bubble(&self, g: &MutexGuard<'static, ()>) -> u32;
@@ -727,6 +738,9 @@ impl<T: Clone + Zero + Send + 'static> SelectCase for SendCase<T> {
 }
 
 impl<T: Clone + Zero + Send + 'static> SelectCase for RecvCase<T> {
+    fn before_select(&self) {
+        self.ch.run_timer();
+    }
     fn lock_of(&self) -> Option<&'static Mutex<()>> {
         lock_ref(&self.ch)
     }
@@ -792,6 +806,9 @@ fn chosen(cases: &mut [&mut dyn SelectCase], blocking: bool) -> Option<(isize, b
     let mut order: Vec<usize> = (0..cases.len()).filter(|&i| cases[i].lock_of().is_some()).collect();
     for k in (1..order.len()).rev() {
         order.swap(k, rand_index(k + 1));
+    }
+    for &i in &order {
+        cases[i].before_select();
     }
     let guards = lock_all(&locks);
     let mut bubbled = 0;

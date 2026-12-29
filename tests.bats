@@ -11018,6 +11018,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/synctest_bubbles"
 }
 
+@test "XFAIL: synctest_timer_channels" {
+    run_xfail_test "tests/XFAIL/synctest_timer_channels"
+}
+
 @test "XFAIL: system_calls_return_whole_results" {
     run_xfail_test "tests/XFAIL/system_calls_return_whole_results"
 }
@@ -11044,6 +11048,10 @@ run_xfail_test() {
 
 @test "XFAIL: time_zones_from_embedded_tzdata" {
     run_xfail_test "tests/XFAIL/time_zones_from_embedded_tzdata"
+}
+
+@test "XFAIL: timers_forget_their_old_deadlines" {
+    run_xfail_test "tests/XFAIL/timers_forget_their_old_deadlines"
 }
 
 @test "XFAIL: traces_name_a_goroutine_s_labels" {
