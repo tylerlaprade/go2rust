@@ -323,7 +323,6 @@ pub(crate) const DIVIDED_BY_ZERO: c_int = 1;
 pub(crate) const OVERFLOWED: c_int = 2;
 pub(crate) const SIGNALS_OF_THE_C_LIBRARY: std::ops::RangeInclusive<c_int> = 32..=34;
 pub(crate) const ANOTHER_SIGNAL_THAT_CRASHES: c_int = libc::SIGSTKFLT;
-pub(crate) const NAME_OF_THAT_SIGNAL: &str = "SIGSTKFLT: stack fault";
 pub(crate) const SIGPIPE_REACHES_THE_PROGRAM: bool = true;
 
 pub(crate) fn a_sent_fault_reaches_the_program(_signal: c_int) -> bool {
@@ -332,10 +331,6 @@ pub(crate) fn a_sent_fault_reaches_the_program(_signal: c_int) -> bool {
 
 pub(crate) unsafe fn was_sent(info: &libc::siginfo_t, _interrupted: *const std::ffi::c_void) -> bool {
     matches!(info.si_code, libc::SI_USER | libc::SI_TKILL)
-}
-
-pub(crate) fn nil_pointer_signal(_writes: bool) -> &'static str {
-    "SIGSEGV: segmentation violation code=0x1"
 }
 
 pub(crate) fn address_space() -> usize {

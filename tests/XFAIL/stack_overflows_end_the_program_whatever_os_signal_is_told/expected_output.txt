@@ -1,0 +1,15 @@
+== overflow after nothing
+fatal error: stack overflow
+exit status 2
+== overflow after notify
+fatal error: stack overflow
+exit status 2
+== overflow after notify all
+fatal error: stack overflow
+exit status 2
+== overflow after ignore
+fatal error: stack overflow
+exit status 2
+== overflow after ignore all but SIGCHLD
+fatal error: stack overflow
+exit status 2

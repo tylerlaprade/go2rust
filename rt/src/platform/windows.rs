@@ -15,7 +15,7 @@ use windows_sys::Win32::System::Threading::*;
 
 pub(crate) mod callbacks;
 mod faults;
-pub(crate) use faults::{exit_at_once, Fault, nil_pointer_signal, watch_for_faults};
+pub(crate) use faults::{exit_at_once, Fault, watch_for_faults};
 mod stack;
 pub use stack::LEFT_FOR_AN_OVERFLOW;
 pub(crate) use stack::{address_space, close, commit, deepest, gort_switch, guard, open, page, prepare};

@@ -329,7 +329,7 @@ extern "C" fn arrived(signal: i32, info: *mut libc::siginfo_t, interrupted: *mut
         Unasked::Crashes => {
             let may_be_taken = matches!(signal, libc::SIGQUIT | libc::SIGABRT) || unsafe { super::was_sent(&*info, interrupted) };
             if !(may_be_taken && takes(signal)) {
-                crash_from_a_signal(&fault_of(signal, unsafe { &*info }, unsafe { *super::registers(interrupted).pc }));
+                crash_from_a_signal(signal);
             }
         }
     }
@@ -348,11 +348,11 @@ fn watch(fault: &Fault) {
     }
 }
 
-fn overflowed(info: &libc::siginfo_t, interrupted: *const c_void) -> Option<crate::stack::Stack> {
-    let stack = crate::sched::running_stack()?;
+fn overflowed(info: &libc::siginfo_t, interrupted: *const c_void) -> bool {
+    let Some(stack) = crate::sched::running_stack() else { return false };
     let touched: *const u8 = unsafe { info.si_addr() }.cast();
     let no_room = || unsafe { super::stack_pointer_a_signal_found_no_room_at(info, interrupted) }.is_some_and(|sp| stack.has_no_room_for_a_signal(sp));
-    (stack.guard_holds(touched) || no_room()).then_some(stack)
+    stack.guard_holds(touched) || no_room()
 }
 
 fn opens_more_of_its_stack(info: &libc::siginfo_t, interrupted: *mut c_void) -> bool {
@@ -361,39 +361,19 @@ fn opens_more_of_its_stack(info: &libc::siginfo_t, interrupted: *mut c_void) -> 
     super::counts_untouched_memory() && !ran_it && crate::sched::running_stack().is_some_and(|s| s.holds(touched) && s.open_down_to(touched))
 }
 
-fn crash_from_a_signal(fault: &crate::panic::Fault) -> ! {
-    crate::panic::start_crash();
-    let mut text = [0; 512];
-    let mut to = &mut text[..];
-    let _ = write!(to, "{}\nPC={:#x} sigcode={}", fault.name(), fault.pc, fault.code);
-    if matches!(fault.signal, libc::SIGSEGV | libc::SIGBUS) {
-        let _ = write!(to, " addr={:#x}", fault.address);
-    }
-    let _ = to.write_all(b"\n");
-    if matches!(fault.signal, libc::SIGILL | libc::SIGFPE) {
-        let _ = to.write_all(b"instruction bytes:");
-        let on_its_page = crate::stack::page() - fault.pc % crate::stack::page();
-        for at in fault.pc..fault.pc + on_its_page.min(16) {
-            let _ = write!(to, " {:#x}", unsafe { *(at as *const u8) });
-        }
-        let _ = to.write_all(b"\n");
-    }
-    let left = to.len();
-    crate::print::write_fd(2, &text[..text.len() - left]);
-    exit_at_once(2)
+fn crash_from_a_signal(signal: i32) -> ! {
+    crate::panic::crash_without_allocating(format_args!("crashed by signal {signal}\n"))
 }
 
 extern "C" fn faulted(signal: i32, info: *mut libc::siginfo_t, interrupted: *mut c_void) {
     if unsafe { super::was_sent(&*info, interrupted) } {
         if !(super::a_sent_fault_reaches_the_program(signal) && crate::native::os_signal::takes(signal)) {
-            crash_from_a_signal(&fault_of(signal, unsafe { &*info }, unsafe { *super::registers(interrupted).pc }));
+            crash_from_a_signal(signal);
         }
         return;
     }
-    if let Some(stack) = overflowed(unsafe { &*info }, interrupted) {
-        crate::panic::start_crash();
-        stack.print_overflow();
-        exit_at_once(2);
+    if overflowed(unsafe { &*info }, interrupted) {
+        crate::panic::stack_overflow();
     }
     if opens_more_of_its_stack(unsafe { &*info }, interrupted) {
         return;
@@ -422,8 +402,8 @@ struct Interrupted {
     fault: crate::panic::Fault,
 }
 
-fn fault_of(signal: i32, info: &libc::siginfo_t, pc: usize) -> crate::panic::Fault {
-    crate::panic::Fault { signal, code: info.si_code, address: unsafe { info.si_addr() } as usize, pc }
+fn fault_of(signal: i32, info: &libc::siginfo_t) -> crate::panic::Fault {
+    crate::panic::Fault { signal, code: info.si_code, address: unsafe { info.si_addr() } as usize }
 }
 
 pub(crate) const BELOW_THE_STACK_POINTER: usize = 128;
@@ -435,7 +415,7 @@ unsafe fn go_on_in_the_fault_handler(stack: &crate::stack::Stack, signal: i32, i
     if !stack.holds(at as *const u8) || stack.guard_holds(at as *const u8) {
         return false;
     }
-    let fault = fault_of(signal, info, pc_then);
+    let fault = fault_of(signal, info);
     stack.open_down_to(at as *mut u8);
     unsafe {
         (at as *mut Interrupted).write(Interrupted { after_pc: pc_then + 1, sp: sp_then, lr, fp, fault });
@@ -472,7 +452,7 @@ impl Interrupted {
 }
 
 extern "C-unwind" fn after_a_fault(interrupted: &mut Interrupted) -> ! {
-    crate::panic::end_if_in_a_lookup(interrupted.fault);
+    crate::panic::end_if_in_a_lookup();
     if !can_be_unwound(interrupted.after_pc) {
         interrupted.go_on_from_the_caller();
     }

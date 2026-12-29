@@ -29,10 +29,6 @@ pub fn freeOSMemory() {
     crate::sched::collect_in_turns(crate::gc::collect_and_unmap)
 }
 
-pub(crate) fn max_stack() -> isize {
-    MAX_STACK.load(SeqCst)
-}
-
 pub fn setMaxStack(n: isize) -> isize {
     MAX_STACK.swap(n, SeqCst)
 }

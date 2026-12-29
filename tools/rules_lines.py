@@ -500,7 +500,7 @@ def random_lines(seed: int) -> bool:
         same_lines(name, text, translator, work, seed)
         for name, text in programs.items()
     ]
-    return wrapped_crash(translator, work) and all(same)
+    return wrapped_stack(translator, work) and all(same)
 
 
 GO_LINE = re.compile(r"main\.go[: ][1-9]|main\.[^\s:]+:[1-9]")
@@ -548,26 +548,24 @@ def crash_problems(report: str) -> list[str]:
     return problems
 
 
-def crash_line_problems(go: str, rust: str) -> list[str]:
+def stack_problems(go: str, rust: str) -> list[str]:
     want, got = FRAME.findall(go), FRAME.findall(rust)
     problems = []
     if not want or len(want) != len(got):
-        problems.append(f"Go's crash report has {len(want)} frames, Rust's {len(got)}")
+        problems.append(f"Go's stack has {len(want)} frames, Rust's {len(got)}")
     if any(rust not in (go, "0") for go, rust in zip(want, got, strict=False)):
-        problems.append(f"Go's crash report has the lines {want}, Rust's {got}")
-    if len(WHY.findall(rust)) != int("0" in got):
-        problems.append("the crash report doesn't say once why a line is missing")
+        problems.append(f"Go's stack has the lines {want}, Rust's {got}")
     return problems
 
 
-def wrapped_crash(translator: Path, work: Path) -> bool:
+def wrapped_stack(translator: Path, work: Path) -> bool:
     source = REPO / "tools/testdata/wrapped/main.go"
     text = source.read_text(encoding="utf-8")
     truth, built = build("wrapped", text, translator, work)
-    report = printed(built).stderr
+    stack = printed(built).stderr
     right = matches_go(
         "wrapped",
-        lambda: crash_line_problems(printed(truth).stderr, report),
+        lambda: stack_problems(printed(truth).stderr, stack),
         os.environ,
     )
     print(f"wrapped: {'right' if right else 'WRONG'}", flush=True)

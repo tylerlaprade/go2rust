@@ -17,54 +17,21 @@ threads left locked: 20
 used again: 0
 threads with its name: 0
 in turns 6000
-locks inside: exit status 2
-  coro: got thread 0x?, want 0x?
-  coro: got lock internal 0, want 0
-  coro: got lock external 1, want 0
-  fatal error: coro: OS thread locking must match locking at coroutine creation
-unlocks inside: exit status 2
-  coro: got thread 0x?, want 0x?
-  coro: got lock internal 0, want 0
-  coro: got lock external 0, want 1
-  fatal error: coro: OS thread locking must match locking at coroutine creation
-locks after: exit status 2
-  coro: got thread 0x?, want 0x?
-  coro: got lock internal 0, want 0
-  coro: got lock external 1, want 0
-  fatal error: coro: OS thread locking must match locking at coroutine creation
-unlocks after: exit status 2
-  coro: got thread 0x?, want 0x?
-  coro: got lock internal 0, want 0
-  coro: got lock external 0, want 1
-  fatal error: coro: OS thread locking must match locking at coroutine creation
-locks again after: exit status 2
-  coro: got thread 0x?, want 0x?
-  coro: got lock internal 0, want 0
-  coro: got lock external 2, want 1
-  fatal error: coro: OS thread locking must match locking at coroutine creation
-locks and unlocks after: <nil>
+locks inside: exit status 2 fatal error: coro: OS thread locking must match locking at coroutine creation
+unlocks inside: exit status 2 fatal error: coro: OS thread locking must match locking at coroutine creation
+locks after: exit status 2 fatal error: coro: OS thread locking must match locking at coroutine creation
+unlocks after: exit status 2 fatal error: coro: OS thread locking must match locking at coroutine creation
+locks again after: exit status 2 fatal error: coro: OS thread locking must match locking at coroutine creation
+locks and unlocks after: <nil> 
 goes on
-locks inside and returns: exit status 2
-  coro: got thread 0x?, want 0x?
-  coro: got lock internal 0, want 0
-  coro: got lock external 1, want 0
-  fatal error: coro: OS thread locking must match locking at coroutine creation
-resumes on another locked thread: exit status 2
-  coro: got thread 0x?, want 0x?
-  coro: got lock internal 0, want 0
-  coro: got lock external 1, want 1
-  fatal error: coro: OS thread locking must match locking at coroutine creation
-panics: exit status 2
-  panic: locked
-  goroutine 1 [running, locked to thread]:
-main leaves its thread: exit status 3
+locks inside and returns: exit status 2 fatal error: coro: OS thread locking must match locking at coroutine creation
+resumes on another locked thread: exit status 2 fatal error: coro: OS thread locking must match locking at coroutine creation
+panics: exit status 2 panic: locked
+main leaves its thread: exit status 3 
 the others go on
-main leaves its thread to nothing: exit status 2
-  fatal error: no goroutines (main called runtime.Goexit) - deadlock!
-locked in init: <nil>
+main leaves its thread to nothing: exit status 2 fatal error: no goroutines (main called runtime.Goexit) - deadlock!
+locked in init: <nil> 
 main moved: false shared: false [running, locked to thread]:
-goexit in init: exit status 4
+goexit in init: exit status 4 
 the others go on
-panics in init: exit status 2
-  panic: in init
-  goroutine 1 [running]:
+panics in init: exit status 2 panic: in init

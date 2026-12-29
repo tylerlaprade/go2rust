@@ -39,7 +39,6 @@ use crate::stack::{switch_to, Context, Stack};
 
 /// Goroutines that have started and not finished, main's included.
 static LIVE: AtomicI64 = AtomicI64::new(1);
-static MAIN_EXITED: AtomicBool = AtomicBool::new(false);
 static DEADLOCK_REPORTED: AtomicBool = AtomicBool::new(false);
 /// What Go's deadlock check weighs, in one word, so that one read sees
 /// all of it at one moment: in the high half, what can still wake a
@@ -487,7 +486,6 @@ fn recheck(g: &mut MutexGuard<'static, World>) {
 }
 
 pub(crate) fn main_exited() {
-    MAIN_EXITED.store(true, Ordering::SeqCst);
     goroutine_finished();
 }
 
@@ -498,14 +496,7 @@ fn deadlock() -> ! {
             std::thread::park();
         }
     }
-    let text: &[u8] = match (live(), MAIN_EXITED.load(Ordering::SeqCst)) {
-        (0, _) => b"fatal error: no goroutines (main called runtime.Goexit) - deadlock!\n",
-        (_, true) => b"fatal error: all goroutines are asleep - deadlock!\n",
-        (_, false) => b"fatal error: all goroutines are asleep - deadlock!\n\ngoroutine 1 [chan receive]:\nmain.main()\n",
-    };
-    crate::print::flush_stdout();
-    crate::print::write_fd(2, text);
-    std::process::exit(2);
+    crate::native::fatal(&crate::string::GoString::lit(if live() == 0 { "no goroutines (main called runtime.Goexit) - deadlock!" } else { "all goroutines are asleep - deadlock!" }))
 }
 
 /// One more goroutine waits: if that is every goroutine, with none asleep
@@ -1408,7 +1399,6 @@ pub struct Local {
     pub(crate) panics: std::cell::RefCell<Vec<crate::panic::Panicking>>,
     pub(crate) defers: Cell<*const crate::panic::Defers>,
     pub(crate) ends_at: Cell<*const crate::landing::Landing>,
-    pub(crate) signal: Cell<Option<crate::panic::Signal>>,
     pub(crate) panics_on_fault: Cell<bool>,
     pub(crate) looks_up_positions: Cell<bool>,
     pub(crate) pending: Cell<Option<usize>>,
@@ -1429,7 +1419,6 @@ impl Local {
             panics: std::cell::RefCell::new(Vec::new()),
             defers: Cell::new(std::ptr::null()),
             ends_at: Cell::new(std::ptr::null()),
-            signal: Cell::new(None),
             panics_on_fault: Cell::new(false),
             looks_up_positions: Cell::new(false),
             pending: Cell::new(None),
@@ -1506,20 +1495,9 @@ fn thread_and_locks() -> Option<(usize, Locks)> {
 }
 
 fn check_locks_match(c: &Coro) {
-    let got = thread_and_locks();
-    if got == c.created_locked {
-        return;
+    if thread_and_locks() != c.created_locked {
+        crate::native::fatal(&crate::string::GoString::lit("coro: OS thread locking must match locking at coroutine creation"));
     }
-    let (thread, got) = got.unwrap_or((locks() as *const Cell<Locks> as usize, UNLOCKED));
-    let (wanted_thread, want) = c.created_locked.unwrap_or((0, UNLOCKED));
-    crate::panic::start_crash();
-    crate::print::flush_stdout();
-    let text = format!(
-        "coro: got thread {thread:#x}, want {wanted_thread:#x}\ncoro: got lock internal {}, want {}\ncoro: got lock external {}, want {}\nfatal error: coro: OS thread locking must match locking at coroutine creation\n",
-        got.by_the_runtime, want.by_the_runtime, got.by_the_program, want.by_the_program,
-    );
-    crate::print::write_fd(2, text.as_bytes());
-    std::process::exit(2);
 }
 
 this_thread! {
@@ -1610,10 +1588,7 @@ fn new_coro_created(created: Option<Created>, f: impl FnOnce(&'static Coro) + Se
 pub fn coroswitch(c: &Coro) {
     check_locks_match(c);
     if c.exited.load(Ordering::Acquire) {
-        crate::panic::start_crash();
-        crate::print::flush_stdout();
-        crate::print::write_fd(2, b"fatal error: coroswitch on exited coro\n");
-        std::process::exit(2);
+        crate::native::fatal(&crate::string::GoString::lit("coroswitch on exited coro"));
     }
     let from = match worker().filter(|w| !w.current.get().is_null()) {
         // SAFETY: the goroutine running on this worker.

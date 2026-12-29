@@ -29,6 +29,20 @@ func show(when string) {
 	fmt.Printf("%s: panic(nil) gives %v, a seed repeats %v, colons are refused %v\n", when, got, seedRepeats(), err != nil)
 }
 
+func message(report string) string {
+	last := ""
+	for _, line := range strings.Split(report, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "goroutine ") {
+			break
+		}
+		if strings.HasPrefix(line, "panic: ") || strings.HasPrefix(line, "fatal error: ") {
+			last, _, _ = strings.Cut(line, " [recovered")
+		}
+	}
+	return last
+}
+
 func child(settings, what string) {
 	exe, err := os.Executable()
 	if err != nil {
@@ -39,10 +53,10 @@ func child(settings, what string) {
 	var errs strings.Builder
 	command.Stderr = &errs
 	out, err := command.Output()
-	said, _, _ := strings.Cut(errs.String(), "\ngoroutine ")
-	said, _, _ = strings.Cut(said, "\nruntime: ")
-	said, _, _ = strings.Cut(said, "\nruntime stack:")
-	fmt.Printf("GODEBUG=%s, %s, %v, %q\n%s", settings, what, err, strings.TrimSpace(said), out)
+	fmt.Printf("GODEBUG=%s, %s, %v\n%s", settings, what, err, out)
+	if what != "crash while exiting" {
+		fmt.Printf("  %q\n", message(errs.String()))
+	}
 }
 
 func main() {

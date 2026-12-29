@@ -125,7 +125,7 @@ pub fn child() {
             std::process::exit(0);
         });
     }
-    if let Some((_, before, _)) = STACKS_THAT_OVERFLOW.iter().find(|(name, ..)| arg.as_deref() == Some(*name)) {
+    if let Some((_, before)) = STACKS_THAT_OVERFLOW.iter().find(|(name, _)| arg.as_deref() == Some(*name)) {
         gort::sched::run_main(|| {
             before();
             finish_on_a_goroutine(|| {
@@ -234,7 +234,7 @@ fn go_on_after_an_illegal_instruction() {
 
 pub fn a_library_may_go_on_after_an_illegal_instruction_on_arm() {
     let (code, report) = run_child("library-that-goes-on-after-an-illegal-instruction");
-    let reports = report.matches("Exception 0xc000001d ").count();
+    let reports = report.matches("fatal error: exception 0xc000001d\n").count();
     assert_eq!((code, reports), if cfg!(target_arch = "aarch64") { (Some(0), 0) } else { (Some(2), 1) }, "{report}");
 }
 
@@ -405,13 +405,13 @@ pub fn a_stack_overflow_is_reported_on_every_processor() {
 pub fn a_damaged_stack_ends_its_crash_report() {
     let (code, report) = run_child("damaged-stack");
     assert_eq!(code, Some(2), "{report}");
-    assert!(report.contains("unexpected fault address 0x7fff0000\nfatal error: fault\n[signal 0xc0000005 code=0x0 "), "{report}");
+    assert!(report.contains("unexpected fault address 0x7fff0000\nfatal error: fault\n"), "{report}");
 }
 
 pub fn a_call_to_nowhere_is_reported() {
     let (code, report) = run_child("call-to-nowhere");
     assert_eq!(code, Some(2), "{report}");
-    assert!(report.contains("Exception 0xc0000005 0x8 0x1000 0x1000\nPC=0x1000\n"), "{report}");
+    assert!(report.contains("fatal error: exception 0xc0000005\n"), "{report}");
 }
 
 #[link(name = "ntdll")]
@@ -495,24 +495,23 @@ pub fn a_goroutine_keeps_its_stack_when_it_starts_coroutines() {
     assert_eq!(code, Some(0), "{report}");
 }
 
-const STACKS_THAT_OVERFLOW: [(&str, fn(), usize); 6] = [
-    ("new-stack-overflows", || (), 1_000_000_000),
-    ("reused-stack-overflows", finish_shallow, 1_000_000_000),
-    ("partly-used-stack-overflows", finish_at::<100>, 1_000_000_000),
-    ("stack-given-back-overflows", finish_at::<2000>, 1_000_000_000),
-    ("stack-among-many-overflows", || drop(block_goroutines(LARGE_STACKS)), 256 << 20),
+const STACKS_THAT_OVERFLOW: [(&str, fn()); 6] = [
+    ("new-stack-overflows", || ()),
+    ("reused-stack-overflows", finish_shallow),
+    ("partly-used-stack-overflows", finish_at::<100>),
+    ("stack-given-back-overflows", finish_at::<2000>),
+    ("stack-among-many-overflows", || drop(block_goroutines(LARGE_STACKS))),
     ("stack-after-many-overflows", || {
         let ended = block_goroutines(LARGE_STACKS + 100);
         (0..LARGE_STACKS + 100).for_each(|_| drop(ended.recv()));
-    }, 1_000_000_000),
+    }),
 ];
 
 pub fn overflows_of_every_kind_of_stack_are_reported() {
-    for (name, _, limit) in STACKS_THAT_OVERFLOW {
+    for (name, _) in STACKS_THAT_OVERFLOW {
         let (code, report) = run_child(name);
         assert_eq!(code, Some(2), "{name}: {report}");
-        assert!(report.starts_with(&format!("runtime: goroutine stack exceeds {limit}-byte limit\n")), "{name}: {report}");
-        assert!(report.ends_with("fatal error: stack overflow\n"), "{name}: {report}");
+        assert_eq!(report, "fatal error: stack overflow\n", "{name}");
     }
 }
 
@@ -545,7 +544,7 @@ pub fn crashes_in_libraries_are_reported_on_every_stack() {
     for name in ["library-crash-on-a-goroutine", "library-crash-on-a-thread"] {
         let (code, report) = run_child(name);
         assert_eq!(code, Some(2), "{name}: {report}");
-        assert_eq!(report.matches("Exception 0xc0000005 0x1 0x10 0x").count(), 1, "{name}: {report}");
+        assert_eq!(report.matches("fatal error: exception 0xc0000005\n").count(), 1, "{name}: {report}");
     }
 }
 
@@ -643,14 +642,4 @@ fn run_child(arg: &str) -> (Option<i32>, String) {
     }
     let output = child.wait_with_output().unwrap();
     (output.status.code(), String::from_utf8_lossy(&output.stderr).into_owned())
-}
-
-pub fn missing_crash_lines() {
-    use gort::lines::explain_missing_lines;
-    let known = "goroutine 1 [running]:\nmain.main()\n\tmain.go:7\n";
-    let missing = "main.f()\n\t?:0\n";
-    assert_eq!(explain_missing_lines(known.to_string()), known);
-    let report = explain_missing_lines(format!("{known}{missing}{missing}"));
-    assert_eq!(report.matches("column numbers").count(), 1);
-    assert!(report.starts_with(&format!("{known}{missing}{missing}")));
 }

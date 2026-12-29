@@ -42,7 +42,7 @@ var told = []struct {
 
 var onAMac = func() map[string]string {
 	same := map[string]string{}
-	const illegal = "; exit status 2 SIGILL: illegal instruction"
+	const illegal = "; exit status 2"
 	for _, before := range []string{"", "ignored by the parent, "} {
 		same["ILL, "+before+"notify: false false "+illegal] = "received true; <nil>"
 		same["ILL, "+before+"ignore: false true "+illegal] = "goes on; <nil>"
@@ -152,6 +152,9 @@ func outcome(cmd *exec.Cmd) string {
 	err := cmd.Run()
 	first, _, _ := strings.Cut(errs.String(), "\n")
 	how := strings.Replace(fmt.Sprint(err), "waitid:", "wait:", 1)
+	if how == "exit status 2" {
+		first = ""
+	}
 	if ended, ok := err.(*exec.ExitError); ok && ended.Sys().(syscall.WaitStatus).Signaled() {
 		how = "ended by " + nameOf(ended.Sys().(syscall.WaitStatus).Signal())
 	}
@@ -181,7 +184,7 @@ func onLinuxOnly() {
 		sig                   int
 		nothing, notify, stop string
 	}{
-		{16, "false false ; exit status 2 SIGSTKFLT: stack fault", received, "false false ; exit status 2 SIGSTKFLT: stack fault"},
+		{16, "false false ; exit status 2", received, "false false ; exit status 2"},
 		{24, goesOn, received, goesOn},
 		{30, goesOn, received, goesOn},
 		{34, "false false ; ended by 34", "false false ; ended by 34", "false false ; ended by 34"},
@@ -254,7 +257,7 @@ func main() {
 	wait.Wait()
 	for _, l := range lines {
 		if onLinux, ok := onAMac[*l]; ok && runtime.GOOS == "darwin" {
-			fmt.Println(strings.TrimSuffix(strings.TrimSuffix(*l, "; exit status 2 SIGILL: illegal instruction"), "goes on; <nil>") + onLinux)
+			fmt.Println(strings.TrimSuffix(strings.TrimSuffix(*l, "; exit status 2"), "goes on; <nil>") + onLinux)
 			continue
 		}
 		fmt.Println(*l)

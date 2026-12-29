@@ -12,7 +12,7 @@ use std::any::Any;
 use std::cell::UnsafeCell;
 use std::ptr::NonNull;
 
-use crate::panic::{nil_deref, nil_deref_to_write};
+use crate::panic::nil_deref;
 
 /// Whether `p` is aligned for `T`. Go reads and writes a value at any
 /// address on amd64, where unsafe.Pointer can put a word over bytes at an
@@ -170,8 +170,6 @@ pub trait Zero: Sized {
     /// are. Bytes that happen to look like an address then keep nothing
     /// alive. Such a value's zero is all zero bytes.
     const NO_POINTERS: bool = false;
-    const COPIED_AS_A_BLOCK: bool = false;
-    const ONLY_POINTERS: bool = !Self::NO_POINTERS && size_of::<Self>() == size_of::<usize>();
 }
 
 impl<T: Zero> Zero for Box<T> {
@@ -191,18 +189,6 @@ impl<T: Zero> Zero for Box<T> {
 /// each field (go_struct!).
 pub const fn no_pointers_in<S, F: Zero>(_field: for<'a> fn(&'a S) -> &'a F) -> bool {
     F::NO_POINTERS
-}
-
-pub const fn more_fields_than_registers(fields: &[&str]) -> bool {
-    fields.len() > 4
-}
-
-pub const fn copies_a_block_in<S, F: Zero>(_field: for<'a> fn(&'a S) -> &'a F) -> bool {
-    F::COPIED_AS_A_BLOCK
-}
-
-pub const fn only_pointers_in<S, F: Zero>(_field: for<'a> fn(&'a S) -> &'a F) -> bool {
-    F::ONLY_POINTERS || size_of::<F>() == 0
 }
 
 /// The marker a generic struct holds for type parameters no field uses.
@@ -252,8 +238,6 @@ impl<T: Zero, const N: usize> Zero for [T; N] {
     }
     const ZEROED: bool = T::ZEROED;
     const NO_POINTERS: bool = T::NO_POINTERS;
-    const COPIED_AS_A_BLOCK: bool = N > 1 || N == 1 && T::COPIED_AS_A_BLOCK;
-    const ONLY_POINTERS: bool = N > 0 && T::ONLY_POINTERS;
 }
 
 macro_rules! zero_tuple {
@@ -400,7 +384,7 @@ impl<T> Ptr<T> {
         T: Copy,
     {
         if self.p.is_null() {
-            nil_deref_to_write()
+            nil_deref()
         }
         unsafe { write_any(self.p, v) }
     }

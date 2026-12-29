@@ -2,7 +2,6 @@
 [workspace]
 members = [
     ".",
-    "vendor/bytes",
     "vendor/context",
     "vendor/go2rust_stdlib_stubs",
     "vendor/internal_bytealg",
@@ -12,9 +11,6 @@ members = [
     "vendor/io",
     "vendor/iter",
     "vendor/math_bits",
-    "vendor/regexp",
-    "vendor/regexp_syntax",
-    "vendor/sort",
     "vendor/strconv",
     "vendor/strings",
     "vendor/time",
@@ -35,7 +31,6 @@ path = "main.rs"
 overflow-checks = false
 
 [dependencies]
-bytes = { path = "vendor/bytes" }
 context = { path = "vendor/context" }
 go2rust_stdlib_stubs = { path = "vendor/go2rust_stdlib_stubs" }
 internal_bytealg = { path = "vendor/internal_bytealg" }
@@ -45,9 +40,6 @@ internal_stringslite = { path = "vendor/internal_stringslite" }
 io = { path = "vendor/io" }
 iter = { path = "vendor/iter" }
 math_bits = { path = "vendor/math_bits" }
-regexp = { path = "vendor/regexp" }
-regexp_syntax = { path = "vendor/regexp_syntax" }
-sort = { path = "vendor/sort" }
 strconv = { path = "vendor/strconv" }
 strings = { path = "vendor/strings" }
 time = { path = "vendor/time" }

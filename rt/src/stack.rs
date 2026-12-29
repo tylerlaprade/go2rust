@@ -329,11 +329,6 @@ impl Stack {
         self.guard_holds(sp) || left.is_some_and(|left| left < MOST_A_SIGNAL_TAKES)
     }
 
-    #[cfg(unix)]
-    pub(crate) fn print_overflow(&self) {
-        crate::panic::print_stack_overflow(self.top as usize - self.size, self.top as usize);
-    }
-
     /// Whether `p` is an address on this stack.
     pub fn holds(&self, p: *const u8) -> bool {
         let low = self.top as usize - self.size;

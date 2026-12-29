@@ -6,7 +6,7 @@ import shutil
 import sys
 from typing import TYPE_CHECKING
 
-from rules_lines import CRASH, WHY, cargo, printed
+from rules_lines import WHY, cargo, printed
 from rules_order import REPO, build, prepare, run
 
 if TYPE_CHECKING:
@@ -18,8 +18,6 @@ LOST = {"none from the changed file": "here", "none": "here|elsewhere"}
 
 
 def lines_shown(want: str, trace: str, got: str, report: str) -> str:
-    if CRASH not in report:
-        return "the crash report lost Go's message"
     reasons = WHY.findall(report)
     if (got, STACK_LINE.findall(report)) == (want, STACK_LINE.findall(trace)):
         return "all" if reasons == [] else "all, but it says lines are missing"

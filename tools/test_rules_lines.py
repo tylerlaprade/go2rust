@@ -296,15 +296,15 @@ p1()
         self.assertTrue(lines.few_unknown(205 / 751, "nt", 1))
         self.assertFalse(lines.few_unknown(206 / 751, "nt", 1))
 
-    def test_a_crash_gives_gos_lines_or_says_why_not(self) -> None:
+    def test_a_stack_gives_gos_lines_or_none(self) -> None:
         go = "main.at(...)\n\t/x/main.go:8\nmain.main()\n\t/x/main.go:14 +0x1c\n"
-        missing = go.replace("/x/main.go:14", "?:0")
-        why = "go2rust: ?:0 means the Go line is unknown.\n"
-        self.assertEqual(lines.crash_line_problems(go, go), [])
-        self.assertEqual(lines.crash_line_problems(go, missing + why), [])
-        for bad in [go.replace(":14", ":13"), missing, missing + why * 2, go + why]:
+        self.assertEqual(lines.stack_problems(go, go), [])
+        self.assertEqual(
+            lines.stack_problems(go, go.replace("/x/main.go:14", "?:0")), []
+        )
+        for bad in [go.replace(":14", ":13"), go.partition("main.main")[0]]:
             with self.subTest(bad=bad):
-                self.assertEqual(len(lines.crash_line_problems(go, bad)), 1)
+                self.assertEqual(len(lines.stack_problems(go, bad)), 1)
 
 
 if __name__ == "__main__":

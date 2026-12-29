@@ -85,11 +85,10 @@ can move the Go lines, so a crash report that passes through a changed Rust
 file leaves them out and names the file. Translate the program again to get
 them back.
 
-When a program dies of a nil pointer, the crash report's `[signal SIGSEGV…]`
-line always says `addr=0x0`, where Go's gives the offset of the field the
-program was reading. On Windows, its `code=` says whether the program was
-reading or writing. That differs from Go's for some assignments, and on Intel
-for some updates, such as `p.n++`.
+A program crashes where Go's does, after the same output and deferred calls,
+and ends with a failing exit status. Its crash report is plainer than Go's: it
+gives the panic's message and the Go lines, and leaves out details such as
+signal codes, addresses and panics that were recovered.
 
 In an optimized build, reading through a pointer that is neither nil nor valid
 doesn't crash when nothing uses the value, as in `x := *p; _ = x`. `_ = *p`
@@ -111,12 +110,12 @@ translated standard library: `v.X*v.X + v.Y*v.Y` becomes
 build, usually in the last digit, and by more where a later step magnifies it.
 So can a product or quotient of complex numbers, which is made of such sums.
 
-While a function's deferred calls run because it returns, its line in a crash
-report is that of its closing brace, where Go often gives the `return`'s.
+While a function's deferred calls run because it returns, its line in a stack
+trace is that of its closing brace, where Go often gives the `return`'s.
 
-When an assignment written over several lines crashes, the report can name
+When an assignment written over several lines panics, a stack trace can name
 [a different line of it](https://github.com/tylerlaprade/go2rust/issues/759)
-than Go's does. The crash and its message are the same.
+than Go's does. The panic and its message are the same.
 
 On Linux, a program can miss a `SIGPWR` or `SIGXCPU` sent from outside its
 container if the signal arrives during a garbage collection while the kernel's
@@ -135,8 +134,7 @@ While 16,384 goroutines have stacks, each more gets one of 256 MB, where Go's
 can all grow to 1 GB. A program runs out of address space at [several hundred
 thousand goroutines](https://github.com/tylerlaprade/go2rust/issues/765) with
 stacks at once, where Go can run millions. Both limits are lower with a processor or a
-`ulimit -v` that allows less address space. `debug.SetMaxStack` changes only the
-limit a stack overflow's message names.
+`ulimit -v` that allows less address space. `debug.SetMaxStack` doesn't change them.
 
 On Intel processors, a NaN from arithmetic whose values the Rust compiler
 works out, such as `zero / zero`, can have the other sign than Go's.

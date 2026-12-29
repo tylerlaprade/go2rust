@@ -1462,9 +1462,7 @@ mod lookups_of_go_positions {
         for what in [FAULT, FAULT_AS_ANOTHER_PANICS, FAULT_AS_THE_THREAD_PRINTS, FAULT_AS_A_THREAD_HOLDS_STDERR] {
             let (code, report) = run(what);
             assert_eq!(code, Some(2), "{what}: {report}");
-            for part in ["fatal error: unexpected signal during runtime execution\n[signal ", "]\n\ngo2rust: Go positions are unavailable, because the program crashed while looking them up.\n"] {
-                assert!(report.contains(part), "{what}: {report}");
-            }
+            assert!(report.contains("fatal error: go2rust: crashed while looking up Go positions\n"), "{what}: {report}");
         }
     }
 
@@ -1856,8 +1854,6 @@ fn main() {
     let tests: &[(&str, fn())] = &[
         #[cfg(windows)]
         ("windows_call_arguments", windows_call_arguments),
-        #[cfg(windows)]
-        ("missing_crash_lines", windows::missing_crash_lines),
         #[cfg(windows)]
         ("collector_errors", windows::collector_errors),
         #[cfg(windows)]
