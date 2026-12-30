@@ -13,7 +13,7 @@ func TestProgramReads(t *testing.T) {
 		want, avoid []string
 	}{
 		{"input/questions", []string{"print!(", ".flush()", "if let Err(problem) = scan_line(", "if scan_uint(&mut n).is_err()"}, []string{"pub fn", "Failure", "Context", "write_bytes", "out_of_range", "expected integer", "n: usize", "count:", "text.clone()", "let (_,", ".err();"}},
-		{"collections/positions", []string{"for i in 0..size", "if !seen.contains_key(", "positions.push(0)", "let first = &items[0]"}, []string{"pub fn", "key1", "value2", "as_str()", "map_or_else", "while i"}},
+		{"collections/positions", []string{"for i in 0..size", "if seen.insert(", "positions.push(0)", "let first = &items[0]"}, []string{"pub fn", "key1", "value2", "as_str()", "map_or_else", "while i"}},
 	} {
 		data, err := os.ReadFile(filepath.Join("../cmd/go2rust/testdata/plain", tc.body, "main.go"))
 		if err != nil {

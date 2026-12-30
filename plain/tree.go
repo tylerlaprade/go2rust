@@ -48,7 +48,7 @@ func parse(rust string) ([]*node, string) {
 	return top.kids, space
 }
 
-var genericTypes = strings.Fields("Vec HashMap Option Result Rc Cell")
+var genericTypes = strings.Fields("Vec HashMap HashSet Option Result Rc Cell")
 
 func isGroup(n *node) bool { return n.end != "" }
 

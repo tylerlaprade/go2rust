@@ -9,10 +9,16 @@ import (
 )
 
 func (e *writer) membership(lookup *ast.IndexExpr) string {
+	if e.sets[e.object(lookup.X)] {
+		return e.expr(lookup.X) + ".contains(" + e.ref(lookup.Index) + ")"
+	}
 	return e.expr(lookup.X) + ".contains_key(" + e.ref(lookup.Index) + ")"
 }
 
 func (e *writer) bind(left, right []ast.Expr) string {
+	if binding := e.setBinding(left, right); binding != "" {
+		return binding
+	}
 	var names, typs []string
 	for _, x := range left {
 		id := x.(*ast.Ident)
@@ -151,6 +157,9 @@ func (e *writer) store(x ast.Expr, op token.Token, right string, operand ast.Exp
 	}
 	if write := e.recordWrite(x, op, right, operand); write != "" {
 		return write
+	}
+	if slot, ok := x.(*ast.IndexExpr); ok && e.sets[e.object(slot.X)] {
+		return e.expr(slot.X) + ".insert(" + e.value(slot.Index) + ");\n"
 	}
 	if slot, ok := x.(*ast.IndexExpr); ok && e.isMap(slot.X) && op == token.ASSIGN && (e.object(slot.Index) != nil || e.TypesInfo.Types[slot.Index].Value != nil) && (e.object(operand) != nil || e.TypesInfo.Types[operand].Value != nil) {
 		return put(e.expr(slot.X), e.value(slot.Index), right)

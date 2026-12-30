@@ -116,7 +116,7 @@ func (e *writer) testResult(set *ast.AssignStmt, test *ast.IfStmt) string {
 }
 
 func (e *writer) insertAbsent(lookup *ast.IndexExpr, body *ast.BlockStmt) string {
-	if len(body.List) != 1 || e.object(lookup.X) == nil || e.object(lookup.Index) == nil {
+	if len(body.List) == 0 || e.object(lookup.X) == nil || e.object(lookup.Index) == nil {
 		return ""
 	}
 	insert, ok := body.List[0].(*ast.AssignStmt)
@@ -125,6 +125,12 @@ func (e *writer) insertAbsent(lookup *ast.IndexExpr, body *ast.BlockStmt) string
 	}
 	slot, ok := insert.Lhs[0].(*ast.IndexExpr)
 	if !ok || e.object(slot.X) != e.object(lookup.X) || e.object(slot.Index) != e.object(lookup.Index) {
+		return ""
+	}
+	if e.sets[e.object(lookup.X)] {
+		return e.insertNew(lookup, body, insert)
+	}
+	if len(body.List) != 1 {
 		return ""
 	}
 	entry := e.expr(lookup.X) + ".entry(" + e.value(lookup.Index) + ")"

@@ -93,3 +93,25 @@ func main(){ r:=rand.New(rand.NewSource(1));fmt.Println(r.Intn(3)) }`)
 		t.Fatal("discarded the seed")
 	}
 }
+
+func TestMembershipSets(t *testing.T) {
+	for _, tc := range []struct {
+		body string
+		set  bool
+	}{
+		{"_,ok:=m[n];if !ok{m[n]=true;fmt.Println(n)}", true},
+		{"_,ok:=m[n];if !ok{m[n]=false;fmt.Println(n)}", false},
+		{"_,ok:=m[n];if !ok{m[n]=true;fmt.Println(m[n])}", false},
+		{"_,ok:=m[n];if !ok{m[n]=true;fmt.Println(n)};m[0]=false", false},
+	} {
+		p := checked(t, "package main\nimport \"fmt\"\nfunc main(){m:=map[int]bool{};n:=1;"+tc.body+"}")
+		out := Emit(p)
+		if len(out.Refusals) > 0 {
+			t.Fatal(out.Refusals)
+		}
+		text := out.Files[0].Rust
+		if strings.Contains(text, "if m.insert(n)") != tc.set || strings.Contains(text, "use std::collections::HashSet;") != tc.set {
+			t.Errorf("wrong storage for %s: %s", tc.body, text)
+		}
+	}
+}

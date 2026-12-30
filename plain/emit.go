@@ -91,7 +91,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 	for i, j := range judges {
 		p := j.Package
 		order.Package(p.TypesInfo, p.Types, p.Syntax)
-		e := writer{judge: j, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, borrows: map[types.Object]borrow{}}
+		e := writer{judge: j, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, borrows: map[types.Object]borrow{}, sets: map[types.Object]bool{}}
 		e.proveResults()
 		e.planScans()
 		e.constants = map[*types.Const]bool{}
@@ -130,7 +130,12 @@ func Emit(pkgs ...*packages.Package) Translation {
 
 func (e *writer) modules(first *File, names []string, helpers map[string]string) {
 	var imports []string
-	if e.maps {
+	switch {
+	case e.maps && len(e.sets) > 0:
+		imports = append(imports, "use std::collections::{HashMap, HashSet};")
+	case len(e.sets) > 0:
+		imports = append(imports, "use std::collections::HashSet;")
+	case e.maps:
 		imports = append(imports, "use std::collections::HashMap;")
 	}
 	for _, key := range []string{"write", "cells"} {
@@ -233,6 +238,7 @@ type writer struct {
 	fn            *facts.Func
 	next          int
 	maps          bool
+	sets          map[types.Object]bool
 	random        bool
 	constants     map[*types.Const]bool
 	constantDecls []constantDecl
@@ -514,7 +520,7 @@ func names(list []*node, name string) bool {
 }
 
 var (
-	written = strings.Fields(`self Self super std derive Clone Copy Default PartialEq PartialOrd String str Vec HashMap
+	written = strings.Fields(`self Self super std derive Clone Copy Default PartialEq PartialOrd String str Vec HashMap HashSet
 		bool true false i8 i16 i32 i64 isize u8 u16 u32 u64 usize f32 f64 v c i main main_go`)
 	writtenAfterDot = strings.Fields(`len push extend insert remove iter into_iter enumerate cloned copied clone zip chars char_indices map get unwrap_or_default map_or_else
 		wrapping_div wrapping_rem wrapping_neg contains starts_with ends_with trim to_string as_str sqrt abs floor ceil trunc`)
